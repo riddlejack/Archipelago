@@ -1,0 +1,306 @@
+// Browser behaviour for Room.astro (T4). Reads the payload the page carries and:
+// - blends the ambient colour from the photos in view, weighted by visible area
+//   (ambient() from lib/ambient.ts), holding the last colour when none is in view;
+// - moves the rail map's dot to the photo with the largest visible area, or to the
+//   hovered or focused photo, and pulses it while a photo is hovered or focused;
+// - stages the staggered arrival of photos that start below the fold;
+// - runs the two-visits toggle and the keyboard-operable viewer.
+// Motion is CSS only, inside prefers-reduced-motion: no-preference. With reduce, no
+// photo is ever held back for arrival and every change lands as its end state.
+import { ambient, ambientCss, type InView } from '../../lib/ambient.ts';
+import { arrivalDelay, visibleArea, type ClientPhoto, type RoomPayload } from './room.ts';
+
+const REDUCE = '(prefers-reduced-motion: reduce)';
+
+export function mountRooms(): void {
+  document.querySelectorAll<HTMLElement>('[data-room]').forEach((root) => {
+    if (!root.dataset.roomReady) mountRoom(root);
+  });
+}
+
+function setMapPhoto(maps: Iterable<HTMLElement>, p: ClientPhoto): void {
+  for (const m of maps) {
+    const dot = m.querySelector<SVGGElement>('[data-map-dot]');
+    if (dot) {
+      dot.style.transform = `translate(${p.x}px, ${p.y}px)`;
+      dot.dataset.photo = p.id;
+      dot.querySelector('[data-map-halo]')?.setAttribute('r', String(p.halo));
+    }
+    const note = m.querySelector('[data-map-note]');
+    if (note) note.textContent = p.note ?? '';
+  }
+}
+
+function mountRoom(root: HTMLElement): void {
+  const raw = root.querySelector('[data-room-payload]')?.textContent;
+  if (!raw) return;
+  const payload = JSON.parse(raw) as RoomPayload;
+  const byId = new Map(payload.photos.map((p) => [p.id, p]));
+  const reduce = window.matchMedia(REDUCE);
+  const viewerEl = root.querySelector<HTMLDialogElement>('[data-viewer]');
+  const railMaps = [...root.querySelectorAll<HTMLElement>('[data-map]')].filter((m) => !viewerEl?.contains(m));
+  const now = root.querySelector<HTMLElement>('[data-room-now]');
+
+  // What counts as "in view": each photo of the scroll, and each pair stage as its shown photo.
+  interface Item {
+    el: HTMLElement;
+    photo: () => string | undefined;
+  }
+  const items: Item[] = [];
+  root.querySelectorAll<HTMLElement>('[data-visit] [data-photo]').forEach((el) => items.push({ el, photo: () => el.dataset.photo }));
+  root.querySelectorAll<HTMLElement>('[data-pair]').forEach((sec) => {
+    const stage = sec.querySelector<HTMLElement>('[data-pair-stage]');
+    if (stage) items.push({ el: stage, photo: () => sec.querySelector<HTMLElement>('[data-pair-item][data-shown="true"]')?.dataset.photo });
+  });
+
+  // --- active photo, map dot and ambient ---------------------------------------------
+  let override: string | null = null;
+  let active: string | null = null;
+  let lastAmbient = '';
+
+  const setActive = (id: string): void => {
+    if (id === active) return;
+    const p = byId.get(id);
+    if (!p) return;
+    active = id;
+    setMapPhoto(railMaps, p);
+    if (now) now.textContent = p.title;
+    root.dataset.active = id;
+  };
+
+  const setAmbient = (css: string): void => {
+    if (css === lastAmbient) return;
+    lastAmbient = css;
+    root.style.setProperty('--ambient', css);
+    document.documentElement.style.backgroundColor = css;
+    root.dataset.ambient = css;
+  };
+
+  if (payload.ambient === 'palette-fixed') {
+    setAmbient(ambientCss(ambient(payload.photos.map((p) => ({ palette: p.palette, area: 1 })))));
+  }
+
+  let scheduled = false;
+  const frame = (): void => {
+    scheduled = false;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const inView: InView[] = [];
+    let best: string | null = null;
+    let bestArea = 0;
+    for (const it of items) {
+      const area = visibleArea(it.el.getBoundingClientRect(), vw, vh);
+      if (area <= 0) continue;
+      const id = it.photo();
+      const p = id ? byId.get(id) : undefined;
+      if (!p) continue;
+      inView.push({ palette: p.palette, area });
+      if (area > bestArea) {
+        bestArea = area;
+        best = p.id;
+      }
+    }
+    // Nothing in view (a header, a gap): hold the last colour rather than flash to neutral.
+    if (payload.ambient === 'palette-live' && inView.length) setAmbient(ambientCss(ambient(inView)));
+    if (!override && best) setActive(best);
+  };
+  const schedule = (): void => {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(frame);
+  };
+  // A tap pins the map to the tapped photo until the visitor scrolls on.
+  let tapPinned = false;
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (tapPinned) {
+        tapPinned = false;
+        override = null;
+        railMaps.forEach((m) => delete m.dataset.pulse);
+      }
+      schedule();
+    },
+    { passive: true },
+  );
+  window.addEventListener('resize', schedule, { passive: true });
+
+  // --- hover and focus: exposure (CSS), dot pulse and position (here) ------------------
+  const hoverOn = (id: string): void => {
+    override = id;
+    setActive(id);
+    railMaps.forEach((m) => (m.dataset.pulse = ''));
+  };
+  const hoverOff = (): void => {
+    override = null;
+    railMaps.forEach((m) => delete m.dataset.pulse);
+    active = null;
+    schedule();
+  };
+  const figures = [...root.querySelectorAll<HTMLElement>('[data-photo]')].filter((f) => !viewerEl?.contains(f));
+  for (const fig of figures) {
+    const id = fig.dataset.photo;
+    if (!id) continue;
+    fig.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'touch') hoverOn(id);
+    });
+    fig.addEventListener('pointerleave', (e) => {
+      if (e.pointerType !== 'touch' && !fig.contains(document.activeElement)) hoverOff();
+    });
+    fig.addEventListener('focusin', () => hoverOn(id));
+    fig.addEventListener('focusout', (e) => {
+      if (!fig.contains(e.relatedTarget as Node | null)) hoverOff();
+    });
+  }
+
+  // --- pair toggles ---------------------------------------------------------------------
+  root.querySelectorAll<HTMLElement>('[data-pair]').forEach((sec) => {
+    const buttons = [...sec.querySelectorAll<HTMLButtonElement>('[data-pair-pick]')];
+    const figs = [...sec.querySelectorAll<HTMLElement>('[data-pair-item]')];
+    for (const b of buttons) {
+      b.addEventListener('click', () => {
+        const pick = b.dataset.pairPick;
+        for (const x of buttons) x.setAttribute('aria-pressed', String(x === b));
+        for (const f of figs) {
+          const on = f.dataset.pairItem === pick;
+          f.dataset.shown = String(on);
+          f.toggleAttribute('inert', !on);
+          if (on) f.removeAttribute('aria-hidden');
+          else f.setAttribute('aria-hidden', 'true');
+        }
+        const id = sec.querySelector<HTMLElement>('[data-pair-item][data-shown="true"]')?.dataset.photo;
+        if (id) setActive(id);
+        schedule();
+      });
+    }
+  });
+
+  // --- viewer -----------------------------------------------------------------------------
+  const viewer = viewerEl ? makeViewer(viewerEl, payload, byId) : null;
+  let touched = false;
+  root.addEventListener('pointerdown', (e) => (touched = e.pointerType === 'touch'), { capture: true, passive: true });
+  root.addEventListener('keydown', () => (touched = false), { capture: true });
+  root.querySelectorAll<HTMLAnchorElement>('[data-open]').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      if (!viewer || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const fig = a.closest<HTMLElement>('[data-photo]');
+      e.preventDefault();
+      // Touch: the first tap shows the exposure, the second opens the viewer.
+      if (touched && fig && !fig.hasAttribute('data-revealed')) {
+        root.querySelectorAll('[data-revealed]').forEach((x) => x.removeAttribute('data-revealed'));
+        fig.setAttribute('data-revealed', '');
+        if (fig.dataset.photo) hoverOn(fig.dataset.photo);
+        tapPinned = true;
+        return;
+      }
+      viewer.open(a.dataset.open ?? '', a);
+    });
+  });
+
+  // --- staggered arrival --------------------------------------------------------------------
+  // Only photos that start below the fold are held back, so nothing on the first screen
+  // (the LCP photo included) waits. Under reduced motion nothing is held back at all.
+  const arriving: HTMLElement[] = [];
+  if (!reduce.matches && 'IntersectionObserver' in window) {
+    const vh = window.innerHeight;
+    for (const el of root.querySelectorAll<HTMLElement>('[data-arrive-target]')) {
+      if (el.getBoundingClientRect().top >= vh) {
+        el.dataset.arrive = 'pending';
+        arriving.push(el);
+      }
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        const incoming = entries
+          .filter((e) => e.isIntersecting)
+          .map((e) => e.target as HTMLElement)
+          .sort((x, y) => (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+        incoming.forEach((el, i) => {
+          el.style.transitionDelay = `${arrivalDelay(i)}ms`;
+          el.dataset.arrive = 'in';
+          io.unobserve(el);
+          el.addEventListener('transitionend', () => (el.style.transitionDelay = ''), { once: true });
+        });
+      },
+      { threshold: 0.02 },
+    );
+    arriving.forEach((el) => io.observe(el));
+    reduce.addEventListener('change', () => {
+      if (!reduce.matches) return;
+      io.disconnect();
+      for (const el of arriving) {
+        el.style.transitionDelay = '';
+        el.dataset.arrive = 'in';
+      }
+    });
+  }
+
+  frame();
+  root.dataset.roomReady = '1';
+}
+
+function makeViewer(dlg: HTMLDialogElement, payload: RoomPayload, byId: Map<string, ClientPhoto>) {
+  const q = <T extends Element>(sel: string): T | null => dlg.querySelector<T>(sel);
+  const img = q<HTMLImageElement>('[data-viewer-img]');
+  const avif = q<HTMLSourceElement>('[data-viewer-avif]');
+  const webp = q<HTMLSourceElement>('[data-viewer-webp]');
+  const title = q<HTMLElement>('[data-viewer-title]');
+  const sig = q<HTMLElement>('[data-viewer-sig]');
+  const exposure = q<HTMLElement>('[data-viewer-exposure]');
+  const count = q<HTMLElement>('[data-viewer-count]');
+  const maps = [...dlg.querySelectorAll<HTMLElement>('[data-map]')];
+  const order = payload.order.filter((id) => byId.has(id));
+  const n = order.length;
+  let index = 0;
+  let opener: HTMLElement | null = null;
+
+  const show = (i: number): void => {
+    index = ((i % n) + n) % n;
+    const p = byId.get(order[index]);
+    if (!p || !img) return;
+    if (avif) avif.srcset = p.avif;
+    if (webp) webp.srcset = p.webp;
+    img.src = p.src;
+    img.width = p.width;
+    img.height = p.height;
+    img.alt = p.alt;
+    if (title) title.textContent = p.title;
+    if (sig) sig.textContent = p.signature;
+    if (exposure) exposure.textContent = p.exposure;
+    if (count) count.textContent = `${index + 1} / ${n}`;
+    dlg.style.setProperty('--ambient', ambientCss(ambient([{ palette: p.palette, area: 1 }])));
+    dlg.dataset.photo = p.id;
+    setMapPhoto(maps, p);
+  };
+
+  q<HTMLButtonElement>('[data-viewer-prev]')?.addEventListener('click', () => show(index - 1));
+  q<HTMLButtonElement>('[data-viewer-next]')?.addEventListener('click', () => show(index + 1));
+  q<HTMLButtonElement>('[data-viewer-close]')?.addEventListener('click', () => dlg.close());
+  dlg.addEventListener('keydown', (e) => {
+    const step: Record<string, () => number> = {
+      ArrowRight: () => index + 1,
+      ArrowLeft: () => index - 1,
+      Home: () => 0,
+      End: () => n - 1,
+    };
+    const to = step[e.key];
+    if (!to) return;
+    e.preventDefault();
+    show(to());
+  });
+  dlg.addEventListener('close', () => {
+    opener?.focus();
+    opener = null;
+  });
+
+  return {
+    open(id: string, from: HTMLElement): void {
+      const i = order.indexOf(id);
+      if (i < 0 || n === 0) return;
+      opener = from;
+      show(i);
+      dlg.showModal();
+      q<HTMLButtonElement>('[data-viewer-close]')?.focus();
+    },
+  };
+}
