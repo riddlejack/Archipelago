@@ -42,6 +42,8 @@ import io
 import json
 import os
 import shutil
+import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -534,6 +536,44 @@ class ScanListsWhatExiftoolRecursionListed(unittest.TestCase):
             self.assertEqual(sorted(r.rel for r in records), want)
             self.assertEqual(len(want), 10)  # the jpg/jpeg/png/tiff files outside .hidden-dir
             self.assertEqual(err, "")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+@unittest.skipUnless(HAVE_EXIFTOOL, "exiftool not available on this machine")
+class ScanSkipsNonRegularFiles(unittest.TestCase):
+    """G7 (the G5 verifier's finding 2): a FIFO named like an image in a trip folder. exiftool
+    blocks opening a FIFO that has no writer, so a scan that passed it on would never return
+    (`exiftool -r` before G5 hung the same way). The scan runs in a child process under a
+    timeout, on a temporary archive of generated images, and must skip the FIFO with a notice
+    and return the folder's own image."""
+
+    TIMEOUT_S = 60
+
+    def test_a_fifo_named_jpg_is_skipped_with_a_notice_instead_of_hanging_the_scan(self):
+        tmp = Path(tempfile.mkdtemp(prefix="g7-scan-fifo-"))
+        try:
+            arch = tmp / "archive"
+            generated_jpeg(arch / "By Location" / "Trip" / "own.jpg", (40, 60, 80), (47.56, 13.65))
+            fifo = arch / "By Location" / "Trip" / "day" / "fifo.jpg"
+            fifo.parent.mkdir(parents=True)
+            os.mkfifo(fifo)
+            self.assertTrue(stat.S_ISFIFO(os.lstat(fifo).st_mode))
+            code = ("import json, sys; from pathlib import Path; from pipeline import geo; "
+                    "print(json.dumps(sorted(r.rel for r in geo.scan_trip(Path(sys.argv[1]), ['By Location/Trip']))))")
+            proc = subprocess.Popen([sys.executable, "-c", code, str(arch)], cwd=paths.REPO_ROOT,
+                                    env=dict(os.environ, PYTHONPATH=str(paths.REPO_ROOT)), stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, text=True, start_new_session=True)
+            try:
+                out, err = proc.communicate(timeout=self.TIMEOUT_S)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)  # the child and the exiftool it started
+                proc.communicate()
+                self.fail(f"geo.scan_trip did not return within {self.TIMEOUT_S} s: the FIFO was passed on to be read")
+            self.assertEqual(proc.returncode, 0, err)
+            self.assertEqual(json.loads(out), ["By Location/Trip/own.jpg"])
+            self.assertIn("trip folder scan: skipped By Location/Trip/day/fifo.jpg (not a regular file)", err)
+            self.assertNotIn("exiftool (trip folder scan", err)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

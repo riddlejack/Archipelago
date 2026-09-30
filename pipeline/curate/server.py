@@ -20,6 +20,10 @@ page says so instead of showing newer bytes under the older record. A people or
 final_confirmed mark is saved only with the sha256 of the photo the page showed,
 which must still be content.json's, and it is written to review.csv's sha256
 column: the pipeline keeps those two marks only while the file has those bytes.
+A people or final_confirmed mark that a row holds with a blank sha256 is tied to
+no file, and the pipeline clears it; a save never ties it to content.json's
+sha256 on its behalf (G7): a save of other marks leaves the sha256 blank, and a
+save that sets the other clearance mark is refused.
 """
 
 import argparse
@@ -229,9 +233,11 @@ def save_marks(cfg: Config, pid, changes, shown_sha256=None, from_page=False) ->
 
     `shown_sha256` is the sha256 of the photo the page showed. When given, it must still be the one in
     content.json. The row's sha256 column is set to content.json's sha256 for the photo; a row that names
-    other bytes is refused (the pipeline clears its clearance marks on its next run). A save from the page
-    (the HTTP endpoint, `from_page`) that sets people or final_confirmed must carry `shown_sha256`, and the
-    photo's webp renditions must be the files content.json records, since those are what the page showed.
+    other bytes is refused (the pipeline clears its clearance marks on its next run), and a people or
+    final_confirmed mark the row holds with a blank sha256 is never bound by a save that does not set it
+    (_bound_sha). A save from the page (the HTTP endpoint, `from_page`) that sets people or final_confirmed
+    must carry `shown_sha256`, and the photo's webp renditions must be the files content.json records, since
+    those are what the page showed.
     Clearing either mark needs neither.
     """
     if not isinstance(pid, str) or not pid:
@@ -263,14 +269,20 @@ def save_marks(cfg: Config, pid, changes, shown_sha256=None, from_page=False) ->
             review.parse_marks(review.serialise_marks(marks), f"mark for {pid}")
         except review.ReviewError as e:
             raise MarkError(400, f"{e}; nothing was saved")
-        row["sha256"] = _bound_sha(cfg, photo, row, changes, shown_sha256, from_page)
+        row["sha256"] = _bound_sha(cfg, photo, row, changes, marks, shown_sha256, from_page)
         row.update(review.serialise_marks(marks))
         review.write_rows(cfg.review, rows)
     return build_state(cfg)
 
 
-def _bound_sha(cfg: Config, photo: dict, row: dict, changes: dict, shown_sha256, from_page: bool):
-    """The sha256 this save binds the row to (content.json's), or MarkError; nothing is written on error."""
+def _bound_sha(cfg: Config, photo: dict, row: dict, changes: dict, marks: dict, shown_sha256, from_page: bool):
+    """The sha256 this save binds the row to (content.json's), or MarkError; nothing is written on error.
+
+    `marks` are the row's marks with this save's changes applied. A people or final_confirmed mark the row
+    already holds with a blank sha256 was tied to no file, and the pipeline clears it (review.stale_clearance).
+    A save that does not set it again must not tie it to content.json's sha256 (G7): a save that sets no
+    clearance mark leaves the sha256 blank, and one that sets the other clearance mark is refused.
+    """
     pid, current = photo["id"], photo.get("sha256")
     # Setting people or final_confirmed clears a photo for publishing; clearing them never does.
     clearance = [k for k in review.CLEARANCE if k in changes and changes[k] not in ("", False)]
@@ -291,6 +303,16 @@ def _bound_sha(cfg: Config, photo: dict, row: dict, changes: dict, shown_sha256,
         raise MarkError(409, f"review.csv's row for {pid} was marked against sha256 {recorded[:12]}…, but "
                              f"content.json has {current[:12]}…; run {RERUN} (it clears marks made for other "
                              f"bytes), then mark it again. Nothing was saved.")
+    unbound = [] if recorded else [k for k in review.CLEARANCE if k not in clearance and marks[k] not in ("", False)]
+    if unbound:
+        held = " and ".join(f"people {marks[k]}" if k == "people" else f"{k} true" for k in unbound)
+        if clearance:
+            raise MarkError(409, f"review.csv's row for {pid} holds {held} with no sha256 recorded for the file it "
+                                 f"describes; saving {' and '.join(clearance)} would tie that mark to "
+                                 f"{current[:12]}…, which it was never checked against. Clear it here or run "
+                                 f"{RERUN} (it clears marks recorded with no sha256), then mark "
+                                 f"{' and '.join(clearance)} again. Nothing was saved.")
+        return ""  # still tied to no file, so the pipeline's next run clears it (G1)
     if clearance and from_page:
         for _, url, f in _webp_sizes(photo, cfg):
             why = rendition_mismatch(photo, url, f) if f.is_file() else f"{url} is missing"

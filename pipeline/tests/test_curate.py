@@ -236,6 +236,38 @@ class Sheet(unittest.TestCase):
         self.assertRegex(err.getvalue(), rf"(?m)^cleared: {CAMELS} \(.*\): marked people strangers, final_confirmed true "
                                          rf"against sha256 {old[:12]}…, but the file is now {new[:12]}…")
 
+    def test_g7_a_save_never_binds_a_clearance_mark_recorded_with_no_sha256(self):
+        # The G1 verifier's finding 1. CAMELS holds people and final_confirmed in a row with no sha256 (this
+        # T0-format sheet has no sha256 column; a pre-G1 sheet or a hand-blanked cell reads the same). Those
+        # marks were tied to no file, and the pipeline clears them (G1). Before G7 a save of any other mark
+        # wrote content.json's sha256 into the row, and the next run kept them.
+        current = next(p["sha256"] for p in self.photos if p["id"] == CAMELS)
+        self.edit(CAMELS, people="strangers", final_confirmed="true")
+        # A save of other marks is kept and leaves the row bound to no file ...
+        for changes in ({"curation": "keep"}, {"notes": "unrelated"}, {"wrong_version": False}):
+            server.save_marks(self.cfg, CAMELS, changes, shown_sha256=current)
+            row = rows_by_id(self.sheet)[CAMELS]
+            self.assertEqual((row["people"], row["final_confirmed"], row["sha256"]), ("strangers", "true", ""), changes)
+        self.assertEqual((row["curation"], row["notes"]), ("keep", "unrelated"))
+        # ... so the pipeline's rule still clears both marks.
+        _, cleared = review.bind_clearance(copy.deepcopy(self.photos), review.read_review(self.sheet))
+        self.assertEqual([pid for pid, _ in cleared], [CAMELS])
+        # Setting one clearance mark while the other has no sha256 would bind the other: refused, nothing written.
+        before = self.sheet.read_bytes()
+        for changes in ({"people": "none"}, {"final_confirmed": True, "wrong_version": False}):
+            with self.assertRaises(server.MarkError) as caught:
+                server.save_marks(self.cfg, CAMELS, changes, shown_sha256=current)
+            self.assertEqual(caught.exception.status, 409, changes)
+            self.assertIn("with no sha256 recorded", caught.exception.message)
+            self.assertEqual(self.sheet.read_bytes(), before, changes)
+        # Clearing one is saved and binds nothing; setting both again binds them to the bytes shown.
+        server.save_marks(self.cfg, CAMELS, {"people": ""}, shown_sha256=current)
+        row = rows_by_id(self.sheet)[CAMELS]
+        self.assertEqual((row["people"], row["final_confirmed"], row["sha256"]), ("", "true", ""))
+        server.save_marks(self.cfg, CAMELS, {"people": "none", "final_confirmed": True}, shown_sha256=current)
+        row = rows_by_id(self.sheet)[CAMELS]
+        self.assertEqual((row["people"], row["final_confirmed"], row["sha256"]), ("none", "true", current))
+
     def test_parallel_saves_are_all_kept(self):
         ids = [p["id"] for p in self.photos]
         errors = []
@@ -663,6 +695,38 @@ class PipelineAppliesMarks(unittest.TestCase):
         p = self.photos()
         self.assertNotIn("people", p[CAMELS])
         self.assertNotIn("wrong_version", p[FLOWERS_CROP])
+
+    def test_g7_an_unrelated_save_leaves_a_mark_with_no_sha256_unbound_and_the_next_run_clears_it(self):
+        # The G1 verifier's probe through the page: people set on the page, the row's sha256 then blanked by
+        # hand (as in a pre-G1 sheet), then an unrelated mark saved on the page. Before G7 that save wrote
+        # content.json's sha256 into the row, and the next run kept people strangers with no notice.
+        current = self.photos()[CAMELS]["sha256"]
+        with self.serve() as (port, _):
+            self.assertEqual(mark(port, CAMELS, people="strangers")[0], 200)
+        rows = rows_by_id(self.sheet)
+        self.assertEqual((rows[CAMELS]["people"], rows[CAMELS]["sha256"]), ("strangers", current))
+        rows[CAMELS]["sha256"] = ""
+        with open(self.sheet, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=review.COLUMNS, lineterminator="\n")
+            w.writeheader()
+            w.writerows(rows.values())
+        with self.serve() as (port, _):
+            status, state = mark(port, CAMELS, curation="keep")
+            self.assertEqual(status, 200, state)
+            status, body = mark(port, CAMELS, final_confirmed=True)
+            self.assertEqual(status, 409, body)
+            self.assertIn("with no sha256 recorded", body["error"])
+        row = rows_by_id(self.sheet)[CAMELS]
+        self.assertEqual((row["curation"], row["people"], row["final_confirmed"], row["sha256"]),
+                         ("keep", "strangers", "false", ""))
+        proc = self.run_pipeline()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertRegex(proc.stderr, rf"(?m)^cleared: {CAMELS} \(.*\): marked people strangers with no sha256 recorded")
+        p = self.photos()[CAMELS]
+        self.assertEqual(p["curation"], "keep")
+        self.assertNotIn("people", p)
+        row = rows_by_id(self.sheet)[CAMELS]
+        self.assertEqual((row["curation"], row["people"], row["sha256"]), ("keep", "", current))
 
     def test_friends_uncleared_must_be_rejected_before_the_pipeline_accepts_it(self):
         with self.serve() as (port, _):

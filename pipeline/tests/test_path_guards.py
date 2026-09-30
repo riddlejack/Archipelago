@@ -536,7 +536,7 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, proc.stdout[-3000:] + proc.stderr[-3000:])
         self.assertEqual(proc.stderr.strip().splitlines(),
                          [f"error: {trips}: trip 'hallstatt-feb': archive folder 'By Location/..' has a '..' component. "
-                          f"Checked: {NAME_ONLY}"])
+                          f"Checked: {WITH_LINKS}"])  # G7: build.py passes the archive root, so the link rule runs too
         self.assertFalse([l for l in proc.stdout.splitlines() if l.startswith(("archive:", "selection:"))], proc.stdout)
         self.assertFalse(proc.out.exists())
         self.assertEqual(proc.audit, [], "nothing under the archive is opened, listed or passed to a subprocess")
