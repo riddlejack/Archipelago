@@ -94,11 +94,13 @@ function mountRoom(root: HTMLElement): void {
     setAmbient(ambient(payload.photos.map((p) => ({ palette: p.palette, area: 1 }))));
   }
 
+  let catchUp: (vw: number, vh: number) => void = () => {};
   let scheduled = false;
   const frame = (): void => {
     scheduled = false;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    catchUp(vw, vh);
     const inView: InView[] = [];
     let best: string | null = null;
     let bestArea = 0;
@@ -225,41 +227,60 @@ function mountRoom(root: HTMLElement): void {
 
   // --- staggered arrival --------------------------------------------------------------------
   // Only photos that start below the fold are held back, so nothing on the first screen
-  // (the LCP photo included) waits. Under reduced motion nothing is held back at all.
-  const arriving: HTMLElement[] = [];
-  if (!reduce.matches && 'IntersectionObserver' in window) {
+  // (the LCP photo included) waits. Under reduced motion nothing is held back at all, and a
+  // page opened hidden (a background tab, a closed preview pane) holds nothing back either.
+  // A held-back photo can never stay dimmed: the observer brings it in as it approaches, the
+  // scroll loop brings in anything already on screen, and hiding the page releases them all.
+  const pending = new Set<HTMLElement>();
+  const bring = (el: HTMLElement, delay = 0): void => {
+    if (!pending.delete(el)) return;
+    el.style.transitionDelay = `${delay}ms`;
+    el.dataset.arrive = 'in';
+    el.addEventListener('transitionend', () => (el.style.transitionDelay = ''), { once: true });
+  };
+  const releaseAll = (): void => {
+    for (const el of [...pending]) {
+      pending.delete(el);
+      el.style.transitionDelay = '';
+      el.dataset.arrive = 'in';
+    }
+  };
+  if (!reduce.matches && !document.hidden && 'IntersectionObserver' in window) {
     const vh = window.innerHeight;
     for (const el of root.querySelectorAll<HTMLElement>('[data-arrive-target]')) {
       if (el.getBoundingClientRect().top >= vh) {
         el.dataset.arrive = 'pending';
-        arriving.push(el);
+        pending.add(el);
       }
     }
     const io = new IntersectionObserver(
       (entries) => {
-        const incoming = entries
+        entries
           .filter((e) => e.isIntersecting)
           .map((e) => e.target as HTMLElement)
-          .sort((x, y) => (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
-        incoming.forEach((el, i) => {
-          el.style.transitionDelay = `${arrivalDelay(i)}ms`;
-          el.dataset.arrive = 'in';
-          io.unobserve(el);
-          el.addEventListener('transitionend', () => (el.style.transitionDelay = ''), { once: true });
-        });
+          .sort((x, y) => (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+          .forEach((el, i) => {
+            io.unobserve(el);
+            bring(el, arrivalDelay(i));
+          });
       },
-      { threshold: 0.02 },
+      { threshold: 0, rootMargin: '0px 0px 8% 0px' },
     );
-    arriving.forEach((el) => io.observe(el));
+    pending.forEach((el) => io.observe(el));
     reduce.addEventListener('change', () => {
-      if (!reduce.matches) return;
-      io.disconnect();
-      for (const el of arriving) {
-        el.style.transitionDelay = '';
-        el.dataset.arrive = 'in';
+      if (reduce.matches) {
+        io.disconnect();
+        releaseAll();
       }
     });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) releaseAll();
+    });
   }
+  // Anything held back that is already on screen comes in now (called from the scroll loop).
+  catchUp = (vw: number, vh: number): void => {
+    for (const el of pending) if (visibleArea(el.getBoundingClientRect(), vw, vh) > 0) bring(el);
+  };
 
   frame();
   root.dataset.roomReady = '1';
