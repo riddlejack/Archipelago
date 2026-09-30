@@ -109,7 +109,9 @@ class SelectionRefusesResearch(unittest.TestCase):
             f.chmod(0o644)
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def refused(self, rel, archive=None, pattern="research/"):
+    # "cannot resolve ... to rule out research/" also names research/, so each case matches the
+    # exact clause of the reason it expects, and a read error cannot pass for a refusal.
+    def refused(self, rel, archive=None, pattern="is in a research/ folder; nothing from the archive's research/ folder enters"):
         write_selection(self.sel, ["Trip/own.jpg", rel])
         with self.assertRaises(ConfigError) as cm:
             load_selection(self.sel, self.trips, archive or self.arch)
@@ -301,7 +303,7 @@ class RunStopsOnResearch(unittest.TestCase):
         proc = run_pipeline(self.tmp, sel, out)
         self.assertEqual(proc.returncode, 2, proc.stdout[-3000:] + proc.stderr[-3000:])
         self.assertIn(f"error: {sel}:3: archive_path {rel!r}", proc.stderr)
-        self.assertIn("research/", proc.stderr)
+        self.assertNotIn("cannot resolve", proc.stderr)
         self.assertNotIn("Traceback", proc.stderr)
         # build.py prints "archive:" right after the config loads and before it opens any archive file.
         self.assertFalse([l for l in proc.stdout.splitlines() if l.startswith(("archive:", "selection:"))], proc.stdout)
@@ -309,7 +311,8 @@ class RunStopsOnResearch(unittest.TestCase):
         return proc
 
     def test_a_planted_research_row_stops_the_run(self):
-        self.planted_run("direct", PLANTED_RESEARCH)
+        proc = self.planted_run("direct", PLANTED_RESEARCH)
+        self.assertIn("is in a research/ folder; nothing from the archive's research/ folder enters the pipeline", proc.stderr)
 
     def test_a_row_through_a_linked_folder_stops_the_run(self):
         proc = self.planted_run("linked", f"{TRIP_DIR}/2025-02-24/linked/planted-by-g2-test.jpg")
