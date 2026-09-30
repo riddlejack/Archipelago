@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-30T03:05:00Z",
+  "generated_at": "2026-09-30T03:23:13Z",
   "photos": [
     {
       "id": "hallstatt-feb-20250224-001",
@@ -19,7 +19,8 @@
         "correction_source": "none",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
-        "basis": "camera-offset"
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
       },
       "location": {
         "lat": 47.56,
@@ -131,7 +132,8 @@
         "correction_source": "none",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
-        "basis": "camera-offset"
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
       },
       "location": {
         "lat": 68.35,
@@ -243,7 +245,8 @@
         "correction_source": "none",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
-        "basis": "camera-offset"
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
       },
       "location": {
         "lat": 68.35,
@@ -355,7 +358,8 @@
         "correction_source": "none",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
-        "basis": "camera-offset"
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
       },
       "location": {
         "lat": 68.35,
@@ -467,7 +471,8 @@
         "correction_source": "none",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
-        "basis": "camera-offset"
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
       },
       "location": {
         "lat": 30.37,
@@ -579,7 +584,8 @@
         "correction_source": "none",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
-        "basis": "camera-offset"
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
       },
       "location": {
         "lat": 30.37,
@@ -691,7 +697,8 @@
         "correction_source": "none",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
-        "basis": "camera-offset"
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
       },
       "location": {
         "lat": 30.37,
@@ -803,7 +810,8 @@
         "correction_source": "none",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
-        "basis": "camera-offset"
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
       },
       "location": {
         "lat": 30.37,
@@ -915,7 +923,8 @@
         "correction_source": "none",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
-        "basis": "camera-offset"
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
       },
       "location": {
         "lat": 39.96,
@@ -1027,7 +1036,8 @@
         "correction_source": "none",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
-        "basis": "camera-offset"
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
       },
       "location": {
         "lat": 47.56,
@@ -1139,7 +1149,8 @@
         "correction_source": "none",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
-        "basis": "camera-offset"
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
       },
       "location": {
         "lat": 39.72,
@@ -1251,7 +1262,8 @@
         "correction_source": "none",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
-        "basis": "camera-offset"
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
       },
       "location": {
         "lat": 39.72,
@@ -1363,7 +1375,8 @@
         "correction_source": "none",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
-        "basis": "camera-offset"
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
       },
       "location": {
         "lat": 43.8,
@@ -1478,7 +1491,8 @@
         "correction_source": "none",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
-        "basis": "camera-offset"
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
       },
       "location": {
         "lat": 43.8,

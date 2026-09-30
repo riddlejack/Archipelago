@@ -1,6 +1,6 @@
-"""Capture time: parse what the camera wrote and record how far it can be trusted.
+"""Capture time: parse what the camera wrote, then correct camera clocks from iPhone anchors.
 
-T0 baseline (T1 replaces the correction step with iPhone-anchor offsets):
+Baseline, per file (T0, unchanged by T1):
 
 * camera_local is DateTimeOriginal exactly as written, even when it is garbage.
 * If the camera wrote a UTC offset (OffsetTimeOriginal), UTC = camera time minus
@@ -8,22 +8,88 @@ T0 baseline (T1 replaces the correction step with iPhone-anchor offsets):
   corrected_local is that instant shown in the trip's zone.
 * correction_source is `gps-exif` only when the file carries GPS coordinates and
   an offset, and, where a GPS timestamp exists, the two clocks agree within
-  GPS_CLOCK_TOLERANCE_S. Everything else is `none`, offset_applied_s is 0, and
-  downstream time-derived features must exclude it until corrected.
+  GPS_CLOCK_TOLERANCE_S. Everything else starts as `none`, offset_applied_s 0.
 * A missing or unparseable DateTimeOriginal never stops the run. The asset gets
   correction_source `none`, camera_clock `missing`/`unparseable`, and the
   corrected fields fall back to 00:00 local on the trip's start date with
   basis `trip-start`, the time equivalent of an area-only location.
 
+Anchor correction, per camera body per trip (T1):
+
+A camera without GPS (the Nikon) has a clock nobody checks. An iPhone's clock is
+network-set, so an iPhone photo taken in the same session as a camera frame
+measures the camera's error: delta = camera UTC (from the camera's own clock and
+offset tag) minus iPhone UTC. The offset is the median delta over the anchors.
+
+Nothing says which iPhone photo belongs with which frame, and the error can be
+hours (a zone never changed) as well as minutes (drift), so the offset is a
+search over hypotheses h, and a coincidence has to be ruled out first. On this
+archive that is the hard part: friends' phones photograph all day, so almost
+any h lines some frames up with some iPhone photo. On the real Brussels folder
+(280 frames, 196 iPhone photos, not a selected trip) the best hypothesis, +58 s,
+has 29 anchors and +1h13m has 28, so even the best-covered trip cannot say
+which is right.
+
+1. Frames are every file of the same body (make, model, serial) in the trip's
+   archive folders, not only the selected ones; identical capture instants
+   (re-exports of one frame) count once. References are iPhone photos in the
+   same folders with DateTimeOriginal and OffsetTimeOriginal, excluding any
+   whose GPS timestamp disagrees with that by more than GPS_CLOCK_TOLERANCE_S.
+2. Bursts and stacks are collapsed: times within BURST_GAP_S of the previous
+   one extend the same shot, an interval. Seven frames in twenty seconds are
+   one piece of evidence, not seven.
+3. At hypothesis h, a camera shot and an iPhone shot coincide when the camera
+   shot shifted by -h comes within ANCHOR_WINDOW_S of the iPhone shot. anchors(h)
+   is the smaller of the number of camera shots and of iPhone shots that take
+   part in a coincidence; sessions(h) is the same count over outings (a new
+   outing starts when a shot begins more than SESSION_GAP_S after the previous
+   shot ended).
+4. h runs from -SEARCH_LIMIT_S to +SEARCH_LIMIT_S in SEARCH_STEP_S steps. The
+   best h has the most anchors, then sessions, then the smallest |h|. Its
+   rival is the best h more than two windows away. The best h is accepted only
+   with at least MIN_ANCHORS anchors in at least MIN_SESSIONS sessions and at
+   least PEAK_RATIO times the rival's anchors.
+5. The offset is the median (frame - iPhone) over the anchors, one pair per
+   camera shot, re-paired once at that median and re-checked. corrected UTC =
+   camera UTC - offset, and offset_applied_s = -offset.
+
+Calibration on this archive (pipeline/tests/test_time.py): shifting each of
+nine trips' real iPhone times by 1 to 3 days either way breaks every true
+pairing; none of those 54 null trials passes the rule, while with PEAK_RATIO
+relaxed to 1 a day-shifted Wyoming passes with a -2h52m "offset". No real trip
+passes it either as of September 29, 2026: the method says "no offset" when the
+data cannot tell, and here it cannot.
+
+When no offset is accepted the frames keep correction_source `none` and
+downstream time-derived features must exclude them until Jack confirms a time.
+A derived offset is a statement about coincidences between two clocks, not
+proof of the capture time.
+
 Extra keys beyond the schema (allowed; the schema is open): camera_offset,
-camera_clock, basis, gps_clock_delta_s.
+camera_clock, basis, gps_clock_delta_s, and on camera frames the anchor
+provenance anchor_status, anchor_count, anchor_sessions, anchor_median_delta_s,
+anchor_window_s.
 """
 
 import re
+import statistics
+from bisect import bisect_left
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
+from typing import Optional
 from zoneinfo import ZoneInfo
 
 GPS_CLOCK_TOLERANCE_S = 600
+
+ANCHOR_WINDOW_S = 600      # "same session": ten minutes, the same radius as the GPS sidecar step
+BURST_GAP_S = 60           # a burst or a stack is one shot
+SESSION_GAP_S = 1800       # shots closer than this belong to one outing, so they are one coincidence
+MIN_ANCHORS = 3
+MIN_SESSIONS = 2
+PEAK_RATIO = 2.0           # the best hypothesis needs this many times the anchors of its best rival
+SEARCH_LIMIT_S = 14 * 3600  # any zone mistake on Earth
+SEARCH_STEP_S = 60
+
 _DT_RE = re.compile(r"^\s*(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})\s*$")
 _OFF_RE = re.compile(r"^([+-])(\d{2}):(\d{2})$")
 
@@ -90,13 +156,24 @@ def capture_date(exif, trip):
     return dt.date() if dt else date.fromisoformat(trip.start)
 
 
+def camera_utc(exif, tz_name):
+    """(UTC instant the camera's own clock and offset tag claim, basis) or (None, None)."""
+    dt = parse_exif_datetime(exif.get("dto"), exif.get("subsec"))
+    if dt is None:
+        return None, None
+    off = parse_offset(exif.get("offset"))
+    if off is not None:
+        return (dt - off).replace(tzinfo=timezone.utc), "camera-offset"
+    return dt.replace(tzinfo=ZoneInfo(tz_name)).astimezone(timezone.utc), "trip-zone"
+
+
 def time_for(exif, trip):
     tz = ZoneInfo(trip.tz)
     raw = exif.get("dto")
     offset_raw = exif.get("offset")
-    dt = parse_exif_datetime(raw, exif.get("subsec"))
+    utc, basis = camera_utc(exif, trip.tz)
 
-    if dt is None:
+    if utc is None:
         local = datetime.fromisoformat(trip.start).replace(tzinfo=tz)
         return {
             "camera_local": "" if raw is None else str(raw),
@@ -110,18 +187,10 @@ def time_for(exif, trip):
             "basis": "trip-start",
         }
 
-    off = parse_offset(offset_raw)
-    if off is not None:
-        utc = (dt - off).replace(tzinfo=timezone.utc)
-        basis = "camera-offset"
-    else:
-        utc = dt.replace(tzinfo=tz).astimezone(timezone.utc)
-        basis = "trip-zone"
-
     source = "none"
     gps_delta = None
     has_gps = exif.get("gps_lat") is not None and exif.get("gps_lon") is not None
-    if has_gps and off is not None:
+    if has_gps and basis == "camera-offset":
         g = _gps_utc(exif)
         if g is not None:
             gps_delta = int(round((utc - g).total_seconds()))
@@ -145,6 +214,290 @@ def time_for(exif, trip):
 
 
 def assign_times(assets, trips):
-    """Batch entry point. T1 keeps this signature and adds anchor-derived offsets."""
+    """Baseline per file. The anchor correction runs later, in apply_anchor_offsets,
+    because it needs the trip folders scanned (geo.trip_centroids has the archive
+    root; build.py calls assign_times without it)."""
     for a in assets:
         a.time = time_for(a.exif, trips[a.trip])
+
+
+# ---------------------------------------------------------------- anchors
+
+def is_iphone(exif) -> bool:
+    return str(exif.get("make") or "").strip().lower() == "apple" and str(exif.get("model") or "").startswith("iPhone")
+
+
+def iphone_utc(exif):
+    """UTC of an iPhone photo, or None when its clock cannot be trusted.
+
+    Needs DateTimeOriginal and OffsetTimeOriginal (the phone's network clock).
+    A GPS timestamp, when present, must agree within GPS_CLOCK_TOLERANCE_S.
+    """
+    dt = parse_exif_datetime(exif.get("dto"), exif.get("subsec"))
+    off = parse_offset(exif.get("offset"))
+    if dt is None or off is None:
+        return None
+    utc = (dt - off).replace(tzinfo=timezone.utc)
+    g = _gps_utc(exif)
+    if g is not None and abs((utc - g).total_seconds()) > GPS_CLOCK_TOLERANCE_S:
+        return None
+    return utc
+
+
+def body_key(make, model, serial):
+    """One physical camera. Frames without a serial only match frames without one."""
+    return (
+        str(make or "").strip().upper(),
+        str(model or "").strip(),
+        None if serial in (None, "") else str(serial).strip(),
+    )
+
+
+def _shots(ts, gap_s):
+    """Sorted unique timestamps -> [(start, end)] where consecutive gaps <= gap_s extend a shot."""
+    out = []
+    for t in ts:
+        if out and t - out[-1][1] <= gap_s:
+            out[-1][1] = t
+        else:
+            out.append([t, t])
+    return [tuple(x) for x in out]
+
+
+def _sessions(shots, gap_s):
+    """Session index per shot: a new session starts when a shot begins more than gap_s after the last one ended."""
+    out, g, prev_end = [], -1, None
+    for start, end in shots:
+        if prev_end is None or start - prev_end > gap_s:
+            g += 1
+        out.append(g)
+        prev_end = end
+    return out
+
+
+@dataclass
+class OffsetResult:
+    status: str  # derived | insufficient | no-iphone-photos | no-camera-frames
+    frames: int
+    references: int
+    camera_shots: int = 0
+    iphone_shots: int = 0
+    offset_s: Optional[int] = None  # median camera-minus-iPhone delta; corrected = camera - offset
+    anchor_count: int = 0  # coincidences counted as in the rule (step 3)
+    sessions: int = 0
+    pairs: list = field(default_factory=list)  # [(camera_utc, iphone_utc)], one per coinciding camera shot
+    best_hypothesis_s: Optional[int] = None
+    best_anchors: int = 0
+    best_sessions: int = 0
+    rival_hypothesis_s: Optional[int] = None
+    rival_anchors: int = 0
+    reason: str = ""
+
+    @property
+    def median_delta_s(self):
+        return self.offset_s
+
+    def describe(self) -> str:
+        head = (f"{self.frames} camera frame(s) in {self.camera_shots} shot(s), "
+                f"{self.references} iPhone photo(s) in {self.iphone_shots} shot(s)")
+        if self.status == "derived":
+            return (f"{head}; offset derived from {self.anchor_count} anchor(s) in {self.sessions} session(s), "
+                    f"best rival {self.rival_anchors} at {fmt_delta(self.rival_hypothesis_s)}: "
+                    f"median camera-minus-iPhone delta {fmt_delta(self.offset_s)} ({self.offset_s:+d} s); "
+                    f"applied {-self.offset_s:+d} s")
+        if self.status == "no-iphone-photos":
+            return f"{head}; no offset: no iPhone photo with a trustworthy clock in the trip folders"
+        if self.status == "no-camera-frames":
+            return f"{head}; no offset: no camera frame with a readable clock"
+        if self.best_hypothesis_s is None:
+            return f"{head}; no offset: no camera shot comes within {ANCHOR_WINDOW_S} s of an iPhone shot at any hypothesis"
+        return (f"{head}; no offset: best hypothesis {fmt_delta(self.best_hypothesis_s)} has "
+                f"{self.best_anchors} anchor(s) in {self.best_sessions} session(s), best rival "
+                f"{self.rival_anchors} at {fmt_delta(self.rival_hypothesis_s)}; {self.reason}")
+
+
+def fmt_delta(s):
+    if s is None:
+        return "n/a"
+    sign = "-" if s < 0 else "+"
+    s = abs(int(round(s)))
+    h, rem = divmod(s, 3600)
+    m, sec = divmod(rem, 60)
+    return f"{sign}{h}h{m:02d}m{sec:02d}s" if h else f"{sign}{m}m{sec:02d}s"
+
+
+def _coincide(cam, ref, h, window_s):
+    """{camera shot index: [iPhone shot index, ...]} for shots that coincide at hypothesis h."""
+    ref_starts = [r[0] for r in ref]
+    ref_ends = [r[1] for r in ref]
+    out = {}
+    for ci, (a, b) in enumerate(cam):
+        lo, hi = a - h - window_s, b - h + window_s
+        j = bisect_left(ref_ends, lo)
+        hits = []
+        while j < len(ref) and ref_starts[j] <= hi:
+            hits.append(j)
+            j += 1
+        if hits:
+            out[ci] = hits
+    return out
+
+
+def _score(hits, cam_session, ref_session):
+    if not hits:
+        return 0, 0
+    refs = {j for js in hits.values() for j in js}
+    anchors = min(len(hits), len(refs))
+    sessions = min(len({cam_session[i] for i in hits}), len({ref_session[j] for j in refs}))
+    return anchors, sessions
+
+
+def _pairs(frame_ts, ref_ts, cam, hits, h):
+    """One (frame, iPhone) pair per coinciding camera shot: the pair closest to agreeing with h."""
+    out = []
+    for ci in sorted(hits):
+        a, b = cam[ci]
+        best = None
+        for f in frame_ts[bisect_left(frame_ts, a):bisect_left(frame_ts, b) + 1]:
+            t = f - h
+            k = bisect_left(ref_ts, t)
+            for j in (k - 1, k):
+                if 0 <= j < len(ref_ts):
+                    d = abs(t - ref_ts[j])
+                    if best is None or d < best[0]:
+                        best = (d, f, ref_ts[j])
+        out.append((best[1], best[2]))
+    return out
+
+
+def derive_offset(frames, references, *, window_s=ANCHOR_WINDOW_S, burst_gap_s=BURST_GAP_S,
+                  session_gap_s=SESSION_GAP_S, min_anchors=MIN_ANCHORS, min_sessions=MIN_SESSIONS,
+                  peak_ratio=PEAK_RATIO, search_limit_s=SEARCH_LIMIT_S, step_s=SEARCH_STEP_S) -> OffsetResult:
+    """Offset of one camera clock against iPhone clocks. frames and references are aware UTC datetimes."""
+    frame_ts = sorted({f.timestamp() for f in frames})
+    ref_ts = sorted({r.timestamp() for r in references})
+    cam, ref = _shots(frame_ts, burst_gap_s), _shots(ref_ts, burst_gap_s)
+    res = OffsetResult(status="insufficient", frames=len(frame_ts), references=len(ref_ts),
+                       camera_shots=len(cam), iphone_shots=len(ref))
+    if not frame_ts:
+        res.status = "no-camera-frames"
+        return res
+    if not ref_ts:
+        res.status = "no-iphone-photos"
+        return res
+    cam_session, ref_session = _sessions(cam, session_gap_s), _sessions(ref, session_gap_s)
+
+    scored = []
+    for h in range(-search_limit_s, search_limit_s + 1, step_s):
+        n, s = _score(_coincide(cam, ref, h, window_s), cam_session, ref_session)
+        if n:
+            scored.append((n, s, h))
+    if not scored:
+        res.reason = "nothing coincides"
+        return res
+    best_n, best_s, best_h = max(scored, key=lambda x: (x[0], x[1], -abs(x[2])))
+    rivals = [x for x in scored if abs(x[2] - best_h) > 2 * window_s]
+    rival = max(rivals, key=lambda x: (x[0], x[1], -abs(x[2] - best_h))) if rivals else (0, 0, None)
+    # The grid keeps the edge of a plateau nearest zero; report its centre, the
+    # median delta of the pairs it makes, whether or not it is accepted.
+    first = _pairs(frame_ts, ref_ts, cam, _coincide(cam, ref, best_h, window_s), best_h)
+    h = statistics.median(f - r for f, r in first)
+    res.best_hypothesis_s, res.best_anchors, res.best_sessions = int(round(h)), best_n, best_s
+    res.rival_anchors, res.rival_hypothesis_s = rival[0], rival[2]
+
+    def failing(n, s):
+        need = []
+        if n < min_anchors:
+            need.append(f">= {min_anchors} anchors")
+        if s < min_sessions:
+            need.append(f">= {min_sessions} sessions")
+        if n < peak_ratio * max(rival[0], 1):
+            need.append(f">= {peak_ratio:g}x the rival's anchors")
+        return "needs " + ", ".join(need) if need else ""
+
+    res.reason = failing(best_n, best_s)
+    if res.reason:
+        return res
+
+    # Re-pair once at the median of the best hypothesis's pairs and check again.
+    hits = _coincide(cam, ref, h, window_s)
+    n, s = _score(hits, cam_session, ref_session)
+    res.reason = failing(n, s)
+    if res.reason:
+        res.reason = f"re-pairing at the median {fmt_delta(h)} left {n} anchor(s) in {s} session(s); " + res.reason
+        return res
+    pairs = _pairs(frame_ts, ref_ts, cam, hits, h)
+    res.status = "derived"
+    res.offset_s = int(round(statistics.median(f - r for f, r in pairs)))
+    res.anchor_count = n
+    res.sessions = s
+    res.pairs = [(datetime.fromtimestamp(f, timezone.utc), datetime.fromtimestamp(r, timezone.utc)) for f, r in pairs]
+    return res
+
+
+def apply_offset(time_dict, exif, tz_name, result: OffsetResult):
+    """Return the time dict with the anchor result applied (derived) or recorded (not derived)."""
+    t = dict(time_dict)
+    if result.status != "derived":
+        t["anchor_status"] = result.status
+        return t
+    utc, _ = camera_utc(exif, tz_name)
+    corrected = utc - timedelta(seconds=result.offset_s)
+    t["corrected_utc"] = iso_utc(corrected)
+    t["corrected_local"] = iso_local(corrected.astimezone(ZoneInfo(tz_name)))
+    t["offset_applied_s"] = -result.offset_s
+    t["correction_source"] = "iphone-anchor"
+    t["anchor_status"] = "derived"
+    t["anchor_count"] = result.anchor_count
+    t["anchor_sessions"] = result.sessions
+    t["anchor_median_delta_s"] = result.offset_s
+    t["anchor_window_s"] = ANCHOR_WINDOW_S
+    return t
+
+
+def needs_anchor(a) -> bool:
+    """Camera frames whose own clock was readable and that carry no GPS clock of their own.
+
+    iPhone photos are the references, never the frames: one would anchor on itself.
+    """
+    return (bool(a.time) and a.time.get("camera_clock") == "ok" and a.time.get("correction_source") == "none"
+            and not is_iphone(a.exif))
+
+
+def apply_anchor_offsets(assets, trips, scans, log=print):
+    """Derive one offset per camera body per trip and apply it to the selected frames.
+
+    scans: {trip_id: [ScanRecord]} from geo.scan_trip (every image in the trip's
+    archive folders). Returns {(trip_id, body): OffsetResult} for the report.
+    """
+    groups = {}
+    for a in assets:
+        if not needs_anchor(a):
+            continue
+        rec = next((r for r in scans.get(a.trip, []) if r.rel == a.sel.archive_path), None)
+        serial = rec.serial if rec is not None else a.exif.get("serial")
+        key = (a.trip, body_key(a.exif.get("make"), a.exif.get("model"), serial))
+        groups.setdefault(key, []).append(a)
+
+    results = {}
+    for (tid, body), members in sorted(groups.items(), key=lambda kv: (trips[kv[0][0]].sequence, str(kv[0][1]))):
+        trip = trips[tid]
+        pool = scans.get(tid, [])
+        frames = []
+        for r in pool:
+            if body_key(r.exif.get("make"), r.exif.get("model"), r.serial) != body:
+                continue
+            utc, _ = camera_utc(r.exif, trip.tz)
+            if utc is not None:
+                frames.append(utc)
+        for a in members:  # the selected files count even if the folder scan missed them
+            utc, _ = camera_utc(a.exif, trip.tz)
+            frames.append(utc)
+        refs = [u for u in (iphone_utc(r.exif) for r in pool if is_iphone(r.exif)) if u is not None]
+        res = derive_offset(frames, refs)
+        results[(tid, body)] = res
+        name = body[1] or body[0] or "unknown camera"
+        log(f"time anchors {tid} / {name}: {res.describe()}")
+        for a in members:
+            a.time = apply_offset(a.time, a.exif, trip.tz, res)
+    return results
