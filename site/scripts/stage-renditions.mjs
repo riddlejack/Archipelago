@@ -2,20 +2,29 @@
 // so straight after `astro build` dist/photos holds a folder for every photo the
 // pipeline rendered, withheld ones included. This step leaves in dist/photos
 // only the folders of the photos this build may show: displayable() for a local
-// build, publishable() for PUBLISH=1 (both from src/lib/content.ts). A stack's
-// intermediates live under its photo's folder (/photos/<id>/stack/...), so they
-// follow the same rule.
+// build, publishable() for PUBLISH=1 (both from src/lib/content.ts).
 //
-// It then fails the build if an allowed photo is missing a rendition file that
-// content.json lists, if a rendition URL is not under its own photo's folder,
-// if any built file still points at a withheld photo's /photos/<id>/ path, or,
-// for PUBLISH=1, if any displayable photo has no people value.
+// Inside each folder it keeps, it keeps only the files content.json lists for
+// that photo (G3): the rendition sizes and, when a stack is declared, each
+// intermediate's file and sizes (/photos/<id>/stack/<n>/...). Every other entry
+// (a stale width, an intermediate from an earlier stack, a stray file, a
+// symlink, a folder left empty) is removed and reported with the reason, in
+// local and publish builds alike. Which files ship is checked, not their bytes.
+//
+// It then fails the build if a listed file of an allowed photo is missing, if a
+// listed URL is not a plain file path under its own photo's folder, if any built
+// file still points at a withheld photo's /photos/<id>/ path or at a file
+// content.json does not list for an allowed photo, or, for PUBLISH=1, if any
+// displayable photo has no people value.
 //
 // Only build output is touched. The one folder it will stage is site/dist, the
 // folder astro build writes (an allow-list of one: --dist may name it, and any
 // other folder is refused, however it is spelled or linked). It also refuses
 // public/ or any folder that contains it, a site/dist that is a symlink, and a
-// folder with no built page. `npm run build` runs it after astro build.
+// folder with no built page. Every removal is of an entry inside site/dist/photos
+// and never follows a symlink: a link is removed as a link, and a dist/photos
+// that is itself a link is removed as one and fails the build. `npm run build`
+// runs it after astro build.
 //
 // Run after astro build: node scripts/stage-renditions.mjs [--dist site/dist] [--content FILE]
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
@@ -79,17 +88,43 @@ function* textFiles(dir, skip) {
   }
 }
 
-function renditionUrls(p) {
+/** Every file URL content.json lists for photo p, with what it is: its rendition sizes, then its stack intermediates. */
+export function listedUrls(p) {
   const out = [];
-  for (const s of p.renditions?.sizes ?? []) out.push(s.avif, s.webp);
+  for (const s of p.renditions?.sizes ?? []) out.push({ url: s?.avif, what: 'rendition' }, { url: s?.webp, what: 'rendition' });
+  const inter = p.stack?.intermediates;
+  for (const it of Array.isArray(inter) ? inter : []) {
+    out.push({ url: it?.file, what: 'stack intermediate' });
+    for (const s of it?.sizes ?? []) out.push({ url: s?.avif, what: 'stack intermediate' }, { url: s?.webp, what: 'stack intermediate' });
+  }
   return out;
 }
 
+// A listed file must be a plain path below its photo's folder: segments of letters, digits, '.', '_' and '-'
+// that start with a letter or digit, so no '.', '..', hidden name, empty segment, query or escape can move it.
+const PLAIN_REL = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
+
+/** Why an unlisted regular file at `rel` (relative to photo p's folder) is not shipped. */
+function unlistedWhy(p, rel) {
+  if (rel.startsWith('stack/')) {
+    if (!p.stack) return 'no stack is declared for this photo in content.json';
+    if (!Array.isArray(p.stack.intermediates) || p.stack.intermediates.length === 0) {
+      return "this photo's stack lists no intermediates in content.json";
+    }
+    return 'not one of the stack intermediates content.json lists for this photo';
+  }
+  return rel.includes('/') ? 'not a file content.json lists for this photo' : 'not a rendition content.json lists for this photo';
+}
+
+const LINK_WHY = 'a symlink; only regular files are staged, and a link is removed, never followed';
+
 /**
  * Stage dist/photos for `mode` ('local' or 'publish'). Returns what was kept,
- * what was left out and why, and every error found; the caller exits non-zero
- * when errors is not empty. Withheld folders are left out even when there are
- * errors, so a failed build never holds more than the policy allows.
+ * what was left out and why (whole photo folders in `removed`, entries inside
+ * kept folders in `unlisted`), and every error found; the caller exits non-zero
+ * when errors is not empty. Withheld folders and unlisted files are removed
+ * even when there are errors, so a failed build never holds more than the
+ * policy and content.json allow.
  * `dist` must pass distProblem() for `siteRoot` (so it must be <siteRoot>/dist);
  * otherwise this throws before touching anything.
  */
@@ -109,50 +144,126 @@ export function stageRenditions({ dist, photos, mode, policy, siteRoot = SITE_RO
 
   if (mode === 'publish') errors.push(...publishBlockers(policy, photos));
 
+  // The files each allowed photo ships, relative to its folder, with what they are.
+  const listed = new Map();
   for (const p of allowed) {
-    for (const url of renditionUrls(p)) {
-      if (typeof url !== 'string' || !url.startsWith(`/${PHOTOS}/${p.id}/`)) {
-        errors.push(`${p.id}: rendition ${url} is not under /${PHOTOS}/${p.id}/, so it cannot be staged with its photo`);
+    const files = new Map();
+    const prefix = `/${PHOTOS}/${p.id}/`;
+    for (const { url, what } of listedUrls(p)) {
+      if (typeof url !== 'string' || !url.startsWith(prefix)) {
+        errors.push(`${p.id}: ${what} ${url} is not under ${prefix}, so it cannot be staged with its photo`);
+      } else if (!PLAIN_REL.test(url.slice(prefix.length))) {
+        errors.push(`${p.id}: ${what} ${url} is not a plain file path under ${prefix}, so it cannot be staged with its photo`);
+      } else if (!files.has(url.slice(prefix.length))) {
+        files.set(url.slice(prefix.length), what);
       }
     }
+    listed.set(p.id, files);
   }
 
   const photosDir = join(dist, PHOTOS);
   const kept = [];
   const removed = [];
-  if (existsSync(photosDir)) {
+  const unlisted = [];
+  let photosReal = null;
+  if (existsSync(photosDir) || isLink(photosDir)) {
+    const st = lstatSync(photosDir);
+    if (st.isDirectory()) {
+      photosReal = realpathSync(photosDir);
+    } else {
+      // Astro writes a real folder here. A link (say, to public/photos) is removed as a link, never followed.
+      const what = st.isSymbolicLink() ? `a symlink (to ${real(photosDir)})` : 'not a folder';
+      rmSync(photosDir, { force: true });
+      errors.push(`${join(dist, PHOTOS)} is ${what}; removed it without following it, so no rendition is staged`);
+    }
+  }
+  const remove = (f) => {
+    // Every removal is of an entry whose parent folder is, on real paths, dist/photos or inside it.
+    const parent = realpathSync(dirname(f));
+    if (!within(parent, photosReal)) throw new Error(`refusing to remove ${f}: it is not inside ${photosReal}`);
+    rmSync(f, { recursive: true, force: true });
+  };
+
+  if (photosReal) {
     for (const name of readdirSync(photosDir).sort()) {
       const f = join(photosDir, name);
-      if (allowedIds.has(name) && lstatSync(f).isDirectory()) {
+      const st = lstatSync(f);
+      if (allowedIds.has(name) && st.isDirectory()) {
         kept.push(name);
         continue;
       }
-      rmSync(f, { recursive: true, force: true });
-      removed.push({ name, why: why(name) });
+      remove(f);
+      let reason = why(name);
+      if (allowedIds.has(name)) reason = st.isSymbolicLink() ? 'a symlink, not a folder; removed as a link, never followed' : 'not a folder';
+      removed.push({ name, why: reason });
     }
+
+    // Inside each kept folder, only the listed files stay (G3).
+    const prune = (p, dir, relDir) => {
+      let keptHere = 0;
+      for (const name of readdirSync(dir).sort()) {
+        const f = join(dir, name);
+        const rel = relDir ? `${relDir}/${name}` : name;
+        const url = `/${PHOTOS}/${p.id}/${rel}`;
+        const st = lstatSync(f);
+        if (st.isDirectory()) {
+          const n = prune(p, f, rel);
+          if (n === 0) {
+            remove(f);
+            unlisted.push({ path: `${url}/`, why: 'an empty folder' });
+          }
+          keptHere += n;
+        } else if (st.isFile() && listed.get(p.id).has(rel)) {
+          keptHere += 1;
+        } else {
+          remove(f);
+          unlisted.push({ path: url, why: st.isSymbolicLink() ? LINK_WHY : st.isFile() ? unlistedWhy(p, rel) : 'not a regular file' });
+        }
+      }
+      return keptHere;
+    };
+    for (const id of kept) prune(byId.get(id), join(photosDir, id), '');
   }
 
   for (const p of allowed) {
-    for (const url of renditionUrls(p)) {
-      if (typeof url === 'string' && url.startsWith('/') && !existsSync(join(dist, url))) {
-        errors.push(`${p.id}: rendition missing from ${dist}: ${url}`);
+    for (const [rel, what] of listed.get(p.id)) {
+      const f = join(photosDir, p.id, ...rel.split('/'));
+      if (!(photosReal && existsSync(f) && lstatSync(f).isFile())) {
+        errors.push(`${p.id}: ${what} missing from ${dist}: /${PHOTOS}/${p.id}/${rel}`);
       }
     }
   }
 
-  const withheld = new Set([...removed.map((r) => r.name), ...photos.map((p) => p.id).filter((id) => !allowedIds.has(id))]);
-  if (withheld.size) {
-    for (const file of textFiles(dist, photosDir)) {
-      const text = readFileSync(file, 'utf8');
-      for (const name of withheld) {
-        if (text.includes(`/${PHOTOS}/${name}/`)) {
-          errors.push(`${relative(dist, file)} points at /${PHOTOS}/${name}/, a photo this build may not show (${why(name)})`);
-        }
+  // Built pages: nothing may point at a withheld photo's folder, or at a file content.json does not list.
+  // (An allowed photo whose folder was not a real folder is not withheld; its listed files are reported missing above.)
+  const withheld = new Set([...removed.map((r) => r.name), ...photos.map((p) => p.id)].filter((id) => !allowedIds.has(id)));
+  const ref = new RegExp(`/${PHOTOS}/([a-z0-9-]+)/([A-Za-z0-9._/-]+)`, 'g');
+  for (const file of textFiles(dist, photosDir)) {
+    const text = readFileSync(file, 'utf8');
+    for (const name of withheld) {
+      if (text.includes(`/${PHOTOS}/${name}/`)) {
+        errors.push(`${relative(dist, file)} points at /${PHOTOS}/${name}/, a photo this build may not show (${why(name)})`);
       }
+    }
+    const seen = new Set();
+    for (const [whole, id, rel] of text.matchAll(ref)) {
+      // A trailing slash names a folder, not a file; a withheld photo's folder is checked above.
+      if (!listed.has(id) || rel.endsWith('/') || listed.get(id).has(rel) || seen.has(whole)) continue;
+      seen.add(whole);
+      errors.push(`${relative(dist, file)} points at ${whole}, which content.json does not list for ${id}, so this build does not ship it`);
     }
   }
 
-  return { allowed: [...allowedIds], kept, removed, errors };
+  const listedCount = kept.reduce((n, id) => n + listed.get(id).size, 0);
+  return { allowed: [...allowedIds], kept, removed, unlisted, listedCount, errors };
+}
+
+function isLink(p) {
+  try {
+    return lstatSync(p).isSymbolicLink();
+  } catch {
+    return false;
+  }
 }
 
 function usage() {
@@ -203,6 +314,7 @@ async function main(argv) {
 
   const r = stageRenditions({ dist, photos, mode, policy });
   for (const { name, why } of r.removed) console.log(`stage-renditions: left out /${PHOTOS}/${name}/ (${why})`);
+  for (const { path, why } of r.unlisted) console.log(`stage-renditions: removed ${path} (${why})`);
   const label = mode === 'publish' ? 'PUBLISH=1, publish build' : 'local build';
   if (r.errors.length) {
     for (const e of r.errors) console.error(`stage-renditions: ${e}`);
@@ -212,6 +324,11 @@ async function main(argv) {
     return 1;
   }
   console.log(`stage-renditions: ${join(dist, PHOTOS)} holds ${r.kept.length} photo folder(s), ${r.removed.length} left out (${label})`);
+  const files = r.unlisted.filter((u) => !u.path.endsWith('/')).length;
+  console.log(
+    `stage-renditions: each kept folder holds exactly the ${r.listedCount} file(s) content.json lists; ` +
+      `${files} other file(s) and ${r.unlisted.length - files} empty folder(s) removed (${label})`,
+  );
   return 0;
 }
 

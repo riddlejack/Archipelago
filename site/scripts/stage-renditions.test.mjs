@@ -18,10 +18,27 @@
 //
 // The last test runs the relief step of `npm run build` exactly as scripts.build
 // spells it, on temp copies of the committed relief outputs (F2 attempt 2).
+//
+// G3: inside a kept folder only the files content.json lists stay. The planted
+// unlisted files (a stale 3000.avif, an intermediate from an earlier stack) and
+// the one stack record below are test inputs in temp copies, labelled as plants;
+// no stack is declared in the real content set yet.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -245,6 +262,241 @@ test('stageRenditions itself refuses a dist that is not <site>/dist, before touc
   }
 });
 
+// --- G3: only listed files inside kept folders ------------------------------------------
+
+/** Every file URL the acceptance names for p: its rendition sizes and, when a stack is declared, each intermediate's file and sizes. */
+function listedOf(p) {
+  const urls = urlsOf(p);
+  for (const it of p.stack?.intermediates ?? []) urls.push(it.file, ...(it.sizes ?? []).flatMap((s) => [s.avif, s.webp]));
+  return [...new Set(urls)].sort();
+}
+
+/** Every entry under `dir` as a /photos/... URL: files as they are, folders with a trailing slash. */
+function entriesUnder(dist, dir) {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    const f = join(dir, name);
+    const url = '/' + f.slice(dist.length + 1).split(/[\\/]/).join('/');
+    if (lstatSync(f).isDirectory()) out.push(`${url}/`, ...entriesUnder(dist, f));
+    else out.push(url);
+  }
+  return out.sort();
+}
+
+/** The files each kept photo folder must hold after staging: exactly the listed files and the folders that lead to them. */
+function expectedEntries(p) {
+  const out = new Set();
+  for (const url of listedOf(p)) {
+    out.add(url);
+    const parts = url.split('/');
+    for (let i = 4; i < parts.length; i++) out.add(parts.slice(0, i).join('/') + '/');
+  }
+  return [...out].sort();
+}
+
+const plant = (dist, url, body = `planted unlisted file ${url}\n`) => {
+  mkdirSync(dirname(join(dist, url)), { recursive: true });
+  writeFileSync(join(dist, url), body);
+};
+
+/** The bytes of every listed file of `photos`, read from `dist`. */
+const listedBytes = (dist, photos) => new Map(photos.flatMap((p) => listedOf(p).map((u) => [u, readFileSync(join(dist, u))])));
+
+for (const mode of ['local', 'publish']) {
+  test(`${mode} build, planted negative: an unlisted stack/8/960.avif and 3000.avif in an allowed folder are removed and reported; listed files stay byte-identical`, () => {
+    const doc = plantedDoc({ peopleOnRest: true });
+    const b = builtDist(doc.photos.slice(3, 5));
+    try {
+      const p = doc.photos[3];
+      const extra = [`/photos/${p.id}/stack/8/960.avif`, `/photos/${p.id}/3000.avif`];
+      for (const url of extra) plant(b.dist, url);
+      const kept = doc.photos.slice(3);
+      const before = listedBytes(b.dist, kept);
+
+      const r = stage(b, doc, mode);
+      assert.deepEqual(r.errors, []);
+      for (const url of extra) assert.equal(existsSync(join(b.dist, url)), false, url);
+      assert.deepEqual(r.unlisted, [
+        { path: `/photos/${p.id}/3000.avif`, why: 'not a rendition content.json lists for this photo' },
+        { path: `/photos/${p.id}/stack/8/960.avif`, why: 'no stack is declared for this photo in content.json' },
+        { path: `/photos/${p.id}/stack/8/`, why: 'an empty folder' },
+        { path: `/photos/${p.id}/stack/`, why: 'an empty folder' },
+      ]);
+      assert.deepEqual(r.kept, kept.map((x) => x.id).sort());
+      for (const x of kept) assert.deepEqual(entriesUnder(b.dist, join(b.dist, 'photos', x.id)), expectedEntries(x), x.id);
+      assert.equal(r.listedCount, kept.reduce((n, x) => n + listedOf(x).length, 0));
+      for (const [url, bytes] of before) assert.deepEqual(readFileSync(join(b.dist, url)), bytes, url);
+    } finally {
+      b.done();
+    }
+  });
+}
+
+test('a declared stack keeps exactly its listed intermediates; stale or unlisted stack files go; a missing listed one fails', () => {
+  const doc = plantedDoc();
+  const p = doc.photos[4];
+  // A plant: a 5-frame stack with the intermediates the pipeline writes for 5 frames (1, 2, 4, 5), two widths each.
+  const at = (n, w, ext) => `/photos/${p.id}/stack/${n}/${w}.${ext}`;
+  p.stack = {
+    frames: 5,
+    method: 'mean',
+    frames_available: true,
+    reconstructed: false,
+    intermediates: [1, 2, 4, 5].map((n) => ({
+      frames: n,
+      file: at(n, 960, 'webp'),
+      sizes: [480, 960].map((w) => ({ w, avif: at(n, w, 'avif'), webp: at(n, w, 'webp') })),
+    })),
+  };
+  const b = builtDist();
+  try {
+    writeRenditions(b.dist, [{ renditions: { sizes: p.stack.intermediates.flatMap((it) => it.sizes) } }]);
+    const stale = [at(8, 960, 'avif'), at(2, 3000, 'avif'), at(3, 480, 'webp')];
+    for (const url of stale) plant(b.dist, url);
+    const before = listedBytes(b.dist, [p]);
+    assert.equal(before.size, urlsOf(p).length + 16, 'the renditions plus 4 intermediates x 2 widths x 2 formats');
+
+    const r = stage(b, doc, 'local');
+    assert.deepEqual(r.errors, []);
+    const why = 'not one of the stack intermediates content.json lists for this photo';
+    assert.deepEqual(r.unlisted, [
+      { path: at(2, 3000, 'avif'), why },
+      { path: at(3, 480, 'webp'), why },
+      { path: `/photos/${p.id}/stack/3/`, why: 'an empty folder' },
+      { path: at(8, 960, 'avif'), why },
+      { path: `/photos/${p.id}/stack/8/`, why: 'an empty folder' },
+    ]);
+    assert.deepEqual(entriesUnder(b.dist, join(b.dist, 'photos', p.id)), expectedEntries(p));
+    for (const [url, bytes] of before) assert.deepEqual(readFileSync(join(b.dist, url)), bytes, url);
+
+    rmSync(join(b.dist, at(4, 480, 'avif')));
+    const again = stage(b, doc, 'local');
+    assert.deepEqual(again.errors, [`${p.id}: stack intermediate missing from ${b.dist}: ${at(4, 480, 'avif')}`]);
+    assert.deepEqual(again.unlisted, []);
+  } finally {
+    b.done();
+  }
+});
+
+test("a stack with no intermediates on file keeps no stack/ files, and says so", () => {
+  const doc = plantedDoc();
+  const p = doc.photos[4];
+  p.stack = { frames: 5, method: 'mean', frames_available: false, reconstructed: true };
+  const b = builtDist();
+  try {
+    plant(b.dist, `/photos/${p.id}/stack/2/960.webp`);
+    const r = stage(b, doc, 'local');
+    assert.deepEqual(r.errors, []);
+    assert.deepEqual(r.unlisted[0], { path: `/photos/${p.id}/stack/2/960.webp`, why: "this photo's stack lists no intermediates in content.json" });
+    assert.equal(existsSync(join(b.dist, 'photos', p.id, 'stack')), false);
+  } finally {
+    b.done();
+  }
+});
+
+test('symlinks inside a kept folder are removed as links, never followed: their targets, public/ included, are untouched', () => {
+  const doc = plantedDoc();
+  const b = builtDist();
+  try {
+    const p = doc.photos[3];
+    const q = doc.photos[4];
+    // Stand-ins outside dist: public/photos/<id>/ (as the pipeline would hold it) and a folder elsewhere.
+    writeRenditions(join(b.site, 'public'), [p, q]);
+    const outside = join(b.root, 'outside');
+    mkdirSync(join(outside, 'deep'), { recursive: true });
+    writeFileSync(join(outside, 'a.avif'), 'outside file\n');
+    writeFileSync(join(outside, 'deep', 'x.avif'), 'outside deep file\n');
+    const listedUrl = largest(p).avif;
+    const folder = join(b.dist, 'photos', p.id);
+    symlinkSync(join(outside, 'a.avif'), join(folder, 'link.avif'));
+    symlinkSync(join(outside, 'deep'), join(folder, 'stack'));
+    rmSync(join(b.dist, listedUrl));
+    symlinkSync(join(b.site, 'public', listedUrl), join(b.dist, listedUrl));
+    // A kept photo's whole folder as a link into public/photos.
+    rmSync(join(b.dist, 'photos', q.id), { recursive: true });
+    symlinkSync(join(b.site, 'public', 'photos', q.id), join(b.dist, 'photos', q.id));
+    const publicBefore = entriesUnder(join(b.site, 'public'), join(b.site, 'public', 'photos'));
+
+    const r = stage(b, doc, 'local');
+    const LINK = 'a symlink; only regular files are staged, and a link is removed, never followed';
+    assert.deepEqual(
+      r.unlisted.filter((u) => u.path.startsWith(`/photos/${p.id}/`)),
+      [
+        { path: listedUrl, why: LINK },
+        { path: `/photos/${p.id}/link.avif`, why: LINK },
+        { path: `/photos/${p.id}/stack`, why: LINK },
+      ].sort((x, y) => (x.path < y.path ? -1 : 1)),
+    );
+    assert.equal(r.removed.find((x) => x.name === q.id).why, 'a symlink, not a folder; removed as a link, never followed');
+    for (const f of [join(folder, 'link.avif'), join(folder, 'stack'), join(b.dist, listedUrl), join(b.dist, 'photos', q.id)]) {
+      assert.throws(() => lstatSync(f), /ENOENT/, f);
+    }
+    assert.equal(readFileSync(join(outside, 'a.avif'), 'utf8'), 'outside file\n');
+    assert.equal(readFileSync(join(outside, 'deep', 'x.avif'), 'utf8'), 'outside deep file\n');
+    assert.deepEqual(entriesUnder(join(b.site, 'public'), join(b.site, 'public', 'photos')), publicBefore);
+    for (const u of [...urlsOf(p), ...urlsOf(q)]) assert.equal(readFileSync(join(b.site, 'public', u), 'utf8'), fileBody(u), u);
+    assert.ok(r.errors.includes(`${p.id}: rendition missing from ${b.dist}: ${listedUrl}`), r.errors.join('\n'));
+    for (const u of urlsOf(q)) assert.ok(r.errors.includes(`${q.id}: rendition missing from ${b.dist}: ${u}`), u);
+  } finally {
+    b.done();
+  }
+});
+
+test('a dist/photos that is a symlink into public/photos is removed as a link and fails; public/photos keeps every file', () => {
+  const doc = plantedDoc();
+  const b = builtDist();
+  try {
+    writeRenditions(join(b.site, 'public'));
+    rmSync(join(b.dist, 'photos'), { recursive: true });
+    symlinkSync(join(b.site, 'public', 'photos'), join(b.dist, 'photos'));
+    plant(join(b.site, 'public'), `/photos/${doc.photos[3].id}/3000.avif`, 'a file in public/ that staging must never touch\n');
+    const publicBefore = entriesUnder(join(b.site, 'public'), join(b.site, 'public', 'photos'));
+
+    const r = stage(b, doc, 'local');
+    assert.match(r.errors[0], /photos is a symlink \(to .*public[/\\]photos\); removed it without following it, so no rendition is staged$/);
+    assert.throws(() => lstatSync(join(b.dist, 'photos')), /ENOENT/);
+    assert.deepEqual(r.removed, []);
+    assert.deepEqual(r.unlisted, []);
+    assert.deepEqual(entriesUnder(join(b.site, 'public'), join(b.site, 'public', 'photos')), publicBefore);
+    for (const id of withheldIds(doc)) assert.ok(existsSync(join(b.site, 'public', 'photos', id)), id);
+  } finally {
+    b.done();
+  }
+});
+
+test('a listed URL that climbs out of its folder with .. is refused, not followed into another photo', () => {
+  const doc = plantedDoc();
+  const [w, p] = [doc.photos[0], doc.photos[4]];
+  const climbing = `/photos/${p.id}/../${w.id}/${largest(w).webp.split('/').pop()}`;
+  const own = largest(p).webp;
+  largest(p).webp = climbing;
+  const b = builtDist();
+  try {
+    const r = stage(b, doc, 'local');
+    assert.deepEqual(r.errors, [`${p.id}: rendition ${climbing} is not a plain file path under /photos/${p.id}/, so it cannot be staged with its photo`]);
+    assert.deepEqual(r.unlisted, [{ path: own, why: 'not a rendition content.json lists for this photo' }]);
+    assert.equal(existsSync(join(b.dist, 'photos', w.id)), false, 'the withheld folder is still left out');
+  } finally {
+    b.done();
+  }
+});
+
+test('a built page that points at a file content.json does not list for an allowed photo fails the step', () => {
+  const doc = plantedDoc();
+  const p = doc.photos[3];
+  const b = builtDist([p]);
+  try {
+    const stray = `/photos/${p.id}/3000.avif`;
+    plant(b.dist, stray);
+    writeFileSync(join(b.dist, 'extra.html'), `<!doctype html><img srcset="${stray} 3000w, ${largest(p).avif} ${largest(p).w}w"><a href="/photos/${p.id}/">folder</a>`);
+    const r = stage(b, doc, 'local');
+    assert.deepEqual(r.errors, [`extra.html points at ${stray}, which content.json does not list for ${p.id}, so this build does not ship it`]);
+    assert.equal(existsSync(join(b.dist, stray)), false);
+  } finally {
+    b.done();
+  }
+});
+
 // --- CLI -------------------------------------------------------------------------------
 
 /** A temp mirror of the repo layout holding byte-identical copies of the scripts, so the CLI's own site/dist is temp. */
@@ -309,6 +561,55 @@ test('CLI refuses --dist anywhere but its own site/dist, and deletes nothing the
     assert.equal(ok.status, 0, ok.stderr);
     assert.match(ok.stdout, new RegExp(`holds ${restIds(doc).length} photo folder\\(s\\), 3 left out \\(local build\\)`));
     assert.deepEqual(readdirSync(join(m.dist, 'photos')).sort(), restIds(doc).sort());
+  } finally {
+    m.done();
+  }
+});
+
+for (const [label, env] of [['local build', {}], ['PUBLISH=1, publish build', { PUBLISH: '1' }]]) {
+  test(`CLI, ${label}: unlisted files in a kept folder are removed and each is printed with its reason`, () => {
+    const doc = plantedDoc({ peopleOnRest: true });
+    const m = mirror(doc, doc.photos.slice(3, 4));
+    try {
+      const id = doc.photos[3].id;
+      plant(m.dist, `/photos/${id}/stack/8/960.avif`);
+      plant(m.dist, `/photos/${id}/3000.avif`);
+      const kept = doc.photos.slice(3);
+      const before = listedBytes(m.dist, kept);
+      const r = cli(m.script, ['--content', m.content], env);
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.equal(r.stderr, '');
+      const lines = r.stdout.split('\n').filter((l) => l.startsWith('stage-renditions: removed '));
+      assert.deepEqual(lines, [
+        `stage-renditions: removed /photos/${id}/3000.avif (not a rendition content.json lists for this photo)`,
+        `stage-renditions: removed /photos/${id}/stack/8/960.avif (no stack is declared for this photo in content.json)`,
+        `stage-renditions: removed /photos/${id}/stack/8/ (an empty folder)`,
+        `stage-renditions: removed /photos/${id}/stack/ (an empty folder)`,
+      ]);
+      const n = kept.reduce((k, p) => k + listedOf(p).length, 0);
+      assert.match(r.stdout, new RegExp(`holds ${kept.length} photo folder\\(s\\), 3 left out \\(${label}\\)`));
+      assert.match(r.stdout, new RegExp(`each kept folder holds exactly the ${n} file\\(s\\) content.json lists; 2 other file\\(s\\) and 2 empty folder\\(s\\) removed`));
+      for (const p of kept) assert.deepEqual(entriesUnder(m.dist, join(m.dist, 'photos', p.id)), expectedEntries(p), p.id);
+      for (const [url, bytes] of before) assert.deepEqual(readFileSync(join(m.dist, url)), bytes, url);
+    } finally {
+      m.done();
+    }
+  });
+}
+
+test('CLI, PUBLISH=1 failing on people: unlisted files in kept folders are still removed, so a failed build holds no more than it may', () => {
+  const doc = plantedDoc({ peopleOnRest: true });
+  delete doc.photos[5].people;
+  const m = mirror(doc, doc.photos.slice(3, 4));
+  try {
+    const id = doc.photos[3].id;
+    plant(m.dist, `/photos/${id}/3000.avif`);
+    const r = cli(m.script, ['--content', m.content], { PUBLISH: '1' });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, new RegExp(`publish: ${doc.photos[5].id}: people is not set`));
+    assert.match(r.stdout, new RegExp(`removed /photos/${id}/3000\\.avif \\(not a rendition content\\.json lists for this photo\\)`));
+    assert.equal(existsSync(join(m.dist, 'photos', id, '3000.avif')), false);
+    assert.ok(existsSync(join(m.dist, largest(doc.photos[3]).avif)), 'the kept folder keeps its listed files');
   } finally {
     m.done();
   }
