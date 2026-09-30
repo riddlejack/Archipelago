@@ -1,0 +1,141 @@
+{
+  "$comment": "Written by site/src/components/ledger/fetch-sky-glow.mjs; do not edit by hand. Re-run with --check to compare against the atlas.",
+  "story": "hallstatt-night",
+  "region": "hallstatt",
+  "dataset": {
+    "name": "New World Atlas of Artificial Night Sky Brightness",
+    "release": "2015 data (VIIRS Day/Night Band, six months of 2014), dataset version 1.1",
+    "data_year": 2014,
+    "doi": "10.5880/GFZ.1.4.2016.001",
+    "doi_url": "https://doi.org/10.5880/GFZ.1.4.2016.001",
+    "paper_doi": "10.1126/sciadv.1600377",
+    "paper_url": "https://doi.org/10.1126/sciadv.1600377",
+    "url": "https://datapub.gfz.de/download/10.5880.GFZ.1.4.2016.001/World_Atlas_2015.zip",
+    "member": "World_Atlas_2015.tif",
+    "licence": "Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)",
+    "licence_short": "CC BY-NC 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+    "citations": [
+      "Falchi, Fabio; Cinzano, Pierantonio; Duriscoe, Dan; Kyba, Christopher C. M.; Elvidge, Christopher D.; Baugh, Kimberly; Portnov, Boris; Rybnikova, Nataliya A.; Furgoni, Riccardo (2016): Supplement to: The New World Atlas of Artificial Night Sky Brightness. GFZ Data Services. https://doi.org/10.5880/GFZ.1.4.2016.001",
+      "Falchi F, Cinzano P, Duriscoe D, Kyba CC, Elvidge CD, Baugh K, Portnov BA, Rybnikova NA, Furgoni R. The new world atlas of artificial night sky brightness. Science Advances. 2016;2(6):e1600377. https://doi.org/10.1126/sciadv.1600377"
+    ],
+    "units": "mcd/m2, artificial zenith sky brightness only (natural sky brightness not included)",
+    "zip_bytes": 684266450,
+    "zip_etag": "\"28c913d2-5979b42028b8c\"",
+    "zip_last_modified": "Mon, 18 Nov 2019 09:06:06 GMT",
+    "member_bytes": 3012927014,
+    "member_crc32": "9a14466d",
+    "grid": {
+      "width": 43200,
+      "height": 17406,
+      "origin_lon": -180.00000000000003,
+      "origin_lat": 85.0541668645001,
+      "pixel_deg": [
+        0.00833333,
+        -0.00833333
+      ],
+      "nodata": -3.4028235e+38
+    },
+    "zip_readme": "This data is subject to the license agreement specified by Fabio Falchi from ISTIL. Please direct questions regarding permitted use to him at Fabio Falchi <falchi@lightpollution.it>.\n\nAs of 15 June 2016, further distribution of these files and commercial use are both generally prohibited. Changes to this policy will be announced via the data access webpage.\n\n\nAll uses of this data must cite BOTH of the two following references:\n\n1) http://doi.org/10.5880/GFZ.1.4.2016.001 - the citation to the dataset itself\n2) http://dx.doi.org/10.1126/sciadv.1600377 - the paper describing the data\n\nSuggested citations are:\n\n1) Falchi, Fabio; Cinzano, Pierantonio; Duriscoe, Dan; Kyba, Christopher C. M.; Elvidge, Christopher D.; Baugh, Kimberly; Portnov, Boris; Rybnikova, Nataliya A.; Furgoni, Riccardo (2016): Supplement to: The New World Atlas of Artificial Night Sky Brightness. GFZ Data Services. http://doi.org/10.5880/GFZ.1.4.2016.001\n\n2) Falchi F, Cinzano P, Duriscoe D, Kyba CC, Elvidge CD, Baugh K, Portnov BA, Rybnikova NA, Furgoni R. The new world atlas of artificial night sky brightness. Science Advances. 2016 Jun 1;2(6):e1600377.\n\n\n\nThe tiff and tpk files contain the entire floating point dataset from the 2015 World Atlas of Artificial Night Sky Brightness. The data represent the artificial component of the night sky brightness (natural sky brightness is not included). More details about the data are available from the data access webpage: http://doi.org/10.5880/GFZ.1.4.2016.001\n\n\nFor further questions about the data, contact Fabio Falchi <falchi@lightpollution.it>",
+    "licence_note": "The landing page and DataCite record give CC BY-NC 4.0 (version history: licence changed to CC BY-NC 4.0 on 13 November 2019, after the embargo). The README inside the zip predates that change and says further distribution and commercial use are prohibited. The site shows one derived value with attribution, non-commercially, and does not redistribute the data."
+  },
+  "tool": "GDAL 3.13.1 \"Iowa City\", released 2026/06/01; gdallocationinfo over /vsizip//vsicurl/ (nothing saved to disk)",
+  "cell": {
+    "col": 23237,
+    "row": 4499,
+    "bounds": {
+      "west": 13.641589209999978,
+      "east": 13.649922539999977,
+      "north": 47.5625151945001,
+      "south": 47.5541818645001
+    },
+    "same_cell_for": [
+      "valley",
+      "top"
+    ]
+  },
+  "points": [
+    {
+      "role": "valley",
+      "name": "Salzbergbahn Hallstatt",
+      "osm_node": 14313436,
+      "lon": 13.645091,
+      "lat": 47.5563809,
+      "col": 23237,
+      "row": 4499,
+      "value_mcd_m2": 0.05701944231987,
+      "neighbourhood_mcd_m2": [
+        [
+          0.0393179766833782,
+          0.0490611791610718,
+          0.0457810238003731
+        ],
+        [
+          0.0487421117722988,
+          0.05701944231987,
+          0.048834465444088
+        ],
+        [
+          0.0334251634776592,
+          0.0379136838018894,
+          0.0385210290551186
+        ]
+      ]
+    },
+    {
+      "role": "top",
+      "name": null,
+      "osm_node": 14313440,
+      "lon": 13.64303,
+      "lat": 47.5603337,
+      "col": 23237,
+      "row": 4499,
+      "value_mcd_m2": 0.05701944231987,
+      "neighbourhood_mcd_m2": [
+        [
+          0.0393179766833782,
+          0.0490611791610718,
+          0.0457810238003731
+        ],
+        [
+          0.0487421117722988,
+          0.05701944231987,
+          0.048834465444088
+        ],
+        [
+          0.0334251634776592,
+          0.0379136838018894,
+          0.0385210290551186
+        ]
+      ]
+    }
+  ],
+  "natural_mcd_m2": 0.174,
+  "natural_basis": "Falchi et al. 2016: 22.0 mag/arcsec2 (V band), taken as 174 µcd/m2, the natural background their levels are ratios of",
+  "caveats": [
+    "Modelled, not measured: VIIRS radiance from 2014 propagated through a standard clear atmosphere; calibrated to about 1 a.m. local time.",
+    "Zenith only; it says nothing of the glare of nearby street lamps, which is what the story describes.",
+    "The model includes Earth curvature but not screening by mountains, which matters in a steep basin such as Hallstatt.",
+    "One 30-arcsecond cell (about 0.9 by 0.6 km here) holds both ends of the funicular, so the atlas cannot tell the lakeshore from the top station."
+  ],
+  "ledger": [
+    {
+      "id": "sky-glow",
+      "label": "Artificial sky glow",
+      "value": 57,
+      "unit": "µcd/m²",
+      "source": "light-pollution-atlas",
+      "estimated": false,
+      "exact_mcd_m2": 0.05701944231987,
+      "ratio_to_natural": 0.328,
+      "percent_above_natural": 33,
+      "level": {
+        "ratio_from": 0.32,
+        "ratio_to": 0.64
+      },
+      "data_year": 2014,
+      "basis": "artificial zenith sky brightness of the atlas cell holding both funicular stations, modelled from 2014 satellite data"
+    }
+  ],
+  "fetched_at": "2026-09-30T05:16:13Z"
+}

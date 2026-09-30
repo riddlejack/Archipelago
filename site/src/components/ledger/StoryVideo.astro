@@ -1,0 +1,42 @@
+---
+// The video slot of a story (T6; vision section 4, item 12). Renders a muted,
+// user-started video only when the story's file is present under
+// content/photography/stories/; with no file it renders nothing at all: no frame,
+// no poster, no "coming soon". Never autoplays; starts muted (no sound on this site).
+import type { StoryMedia } from './ledger';
+
+interface Props {
+  media: StoryMedia | null;
+  /** Accessible name for the video. */
+  label: string;
+}
+
+const { media, label } = Astro.props;
+const url = media && typeof media.url === 'string' && media.url !== '' ? media.url : null;
+---
+
+{
+  url && (
+    <figure class="story-video" data-video={media?.kind}>
+      <video src={url} controls muted playsinline preload="metadata" aria-label={label} />
+      {media?.caption && <figcaption>{media.caption}</figcaption>}
+    </figure>
+  )
+}
+
+<style>
+  .story-video {
+    margin: 0;
+  }
+  .story-video video {
+    display: block;
+    width: 100%;
+    max-height: 80vh;
+    background: #000;
+  }
+  .story-video figcaption {
+    padding-top: 6px;
+    color: var(--ledger-muted, #a8a39a);
+    font: 12px/1.4 system-ui, -apple-system, sans-serif;
+  }
+</style>

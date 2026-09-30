@@ -1,0 +1,165 @@
+---
+// What-It-Took ledger (T6; vision section 4, item 9). One row per entry: the value,
+// what it measures, and where the number came from. Only entries with a source and
+// a value are rendered (renderable() in ledger.ts); an unsourced entry is dropped
+// here even if a caller skipped the story resolver, which already fails the build
+// on one. Estimated values say so beside the number. Licence notices the data
+// requires are printed under the list unless the page shows them elsewhere.
+import { formatValue, renderable } from './ledger';
+
+interface Row {
+  id?: string;
+  label: string;
+  value?: number | string;
+  unit?: string;
+  source?: string;
+  estimated?: boolean;
+  detail?: string;
+  source_label?: string;
+  source_url?: string;
+  links?: { label: string; url: string }[];
+  licence?: string;
+  licence_url?: string;
+  notice?: string;
+}
+
+interface Props {
+  entries: readonly Row[];
+  heading?: string;
+  /** Sources whose notice is already on the page (e.g. "dem" when the relief's caption shows it). */
+  noticesShownElsewhere?: readonly string[];
+}
+
+const { entries, heading = 'What it took', noticesShownElsewhere = [] } = Astro.props;
+const rows = renderable(entries) as (Row & { value: number | string; source: string })[];
+const notices = [...new Set(rows.filter((r) => r.notice && !noticesShownElsewhere.includes(r.source)).map((r) => r.notice as string))];
+const headingId = `ledger-${rows.map((r) => r.id ?? '').join('-').slice(0, 40) || 'entries'}`;
+---
+
+{
+  rows.length > 0 && (
+    <section class="ledger" aria-labelledby={headingId}>
+      <h3 class="ledger__heading" id={headingId}>{heading}</h3>
+      <dl class="ledger__list">
+        {rows.map((r) => (
+          <div class="ledger__row" data-entry={r.id} data-source={r.source}>
+            <dt class="ledger__label">{r.label}</dt>
+            <dd class="ledger__value">
+              {formatValue({ value: r.value, unit: r.unit ?? '' })}
+              {r.estimated && <span class="ledger__estimated"> estimated</span>}
+            </dd>
+            {r.detail && <dd class="ledger__detail">{r.detail}</dd>}
+            <dd class="ledger__source">
+              {r.source_url ? <a href={r.source_url}>{r.source_label ?? r.source}</a> : (r.source_label ?? r.source)}
+              {(r.links ?? []).map((l) => (
+                <>
+                  {' · '}
+                  <a href={l.url}>{l.label}</a>
+                </>
+              ))}
+              {r.licence && (
+                <span class="ledger__licence">
+                  {' · '}
+                  {r.licence_url ? <a href={r.licence_url}>{r.licence}</a> : r.licence}
+                </span>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {notices.length > 0 && (
+        <p class="ledger__notices">
+          {notices.map((n) => (
+            <small>{n}.</small>
+          ))}
+        </p>
+      )}
+    </section>
+  )
+}
+
+<style>
+  .ledger {
+    margin: 0;
+    color: var(--ledger-ink, #ebe7e0);
+    font: 14px/1.45 system-ui, -apple-system, sans-serif;
+  }
+  .ledger__heading {
+    margin: 0 0 10px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ledger-muted, #a8a39a);
+  }
+  .ledger__list {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    border-top: 1px solid rgba(235, 231, 224, 0.14);
+  }
+  .ledger__row {
+    display: grid;
+    grid-template-columns: minmax(9ch, 13rem) 1fr;
+    grid-template-areas:
+      'value label'
+      'value detail'
+      'value source';
+    column-gap: 20px;
+    align-items: baseline;
+    padding: 12px 0;
+    border-bottom: 1px solid rgba(235, 231, 224, 0.14);
+  }
+  .ledger__label {
+    grid-area: label;
+    color: var(--ledger-ink, #ebe7e0);
+  }
+  .ledger__value {
+    grid-area: value;
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .ledger__estimated {
+    font-size: 12px;
+    color: var(--ledger-muted, #a8a39a);
+  }
+  .ledger__detail,
+  .ledger__source {
+    margin: 0;
+    color: var(--ledger-muted, #a8a39a);
+    font-size: 13px;
+  }
+  .ledger__detail {
+    grid-area: detail;
+  }
+  .ledger__source {
+    grid-area: source;
+    font-size: 12px;
+  }
+  .ledger__source a {
+    color: inherit;
+    text-decoration-color: rgba(168, 163, 154, 0.5);
+    text-underline-offset: 2px;
+  }
+  .ledger__source a:focus-visible {
+    outline: 2px solid var(--ledger-ink, #ebe7e0);
+    outline-offset: 2px;
+  }
+  .ledger__notices {
+    display: grid;
+    gap: 4px;
+    margin: 10px 0 0;
+    color: #8a8a8a;
+    font-size: 11px;
+  }
+  @media (max-width: 560px) {
+    .ledger__row {
+      grid-template-columns: 1fr;
+      grid-template-areas: 'label' 'value' 'detail' 'source';
+      row-gap: 2px;
+    }
+  }
+</style>
