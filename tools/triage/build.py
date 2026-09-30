@@ -161,7 +161,7 @@ def main():
     for f in files:
         by_trip.setdefault(f['trip'], []).append(f)
     for trip, items in by_trip.items():
-        nik = [i for i in items if (i.get('make') or '').upper().startswith('NIKON') and parse_dt(i.get('dt'))]
+        nik = [i for i in items if (i.get('make') or '').upper().startswith('NIKON') and parse_dt(i.get('dt')) and i['ext'] not in ('.tif', '.tiff') and '-' not in os.path.splitext(i['name'].split('__')[0])[0]]
         nik.sort(key=lambda i: parse_dt(i['dt']))
         run = []
         def flush(run):

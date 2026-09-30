@@ -44,7 +44,7 @@
 <dialog id="dlg"><img id="dlgimg" alt=""></dialog>
 <script>
 const CLASSES=[['final','Finals'],['process','Process / stacks'],['phone','Phone'],['small','Small'],['other','Other']];
-const MARKTABS=[['maybe','Maybes'],['edit','Edits needed'],['keep','Keeps'],['stack','Stacks'],['reject','Rejected']];
+const MARKTABS=[['sel','Selected'],['keep','Keeps'],['edit','Edits needed'],['maybe','Maybes'],['stack','Stacks'],['reject','Rejected']];
 const MARKS_DEF=[['keep','k','Keep','K'],['maybe','y','Maybe','M'],['edit','e','Edits needed','E'],['reject','r','Reject','R'],['stack','s','Stack','S']];
 let IDX=null, MARKS={}, trip=null, tab='final', ROWS=[], selected=new Set(), anchor=null;
 const $=s=>document.querySelector(s);
@@ -57,10 +57,10 @@ function mark(f){ return (MARKS[f.id]||{}).mark||''; }
 function gkey(f){ return f.sequence||(f.dup_group?'dup:'+f.dup_group:null); }
 function render(){
   const items=IDX.files.filter(f=>trip==='*'||f.trip===trip);
-  const cc={}; items.forEach(f=>{cc[f.class]=(cc[f.class]||0)+1; const m=mark(f); if(m) cc['m:'+m]=(cc['m:'+m]||0)+1;});
+  const cc={}; items.forEach(f=>{cc[f.class]=(cc[f.class]||0)+1; const m=mark(f); if(m) cc['m:'+m]=(cc['m:'+m]||0)+1; if(['keep','edit','maybe','stack'].includes(m)) cc['m:sel']=(cc['m:sel']||0)+1;});
   $('#tabs').innerHTML=CLASSES.filter(([c])=>cc[c]).map(([c,l])=>`<button class="${c===tab?'on':''}" data-c="${c}">${l} <span style="opacity:.6">${cc[c]||0}</span></button>`).join('')+'<span class="sep"></span>'+MARKTABS.map(([m,l])=>`<button class="${'m:'+m===tab?'on':''}" data-c="m:${m}">${l} <span style="opacity:.6">${cc['m:'+m]||0}</span></button>`).join('');
   $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.c;selected.clear();anchor=null;render();});
-  let list=tab.startsWith('m:')?items.filter(f=>mark(f)===tab.slice(2)):items.filter(f=>f.class===tab);
+  let list=tab==='m:sel'?items.filter(f=>['keep','edit','maybe','stack'].includes(mark(f))):tab.startsWith('m:')?items.filter(f=>mark(f)===tab.slice(2)):items.filter(f=>f.class===tab);
   list.sort((a,b)=>a.trip.localeCompare(b.trip)||(a.dt||'').localeCompare(b.dt||'')||a.name.localeCompare(b.name));
   const seen=new Set(); ROWS=[];
   for(const f of list){ const key=gkey(f); if(key){ if(seen.has(key)) continue; seen.add(key); const grp=list.filter(g=>gkey(g)===key); ROWS.push({rep:f.sequence?grp[0]:grp.find(g=>g.dup_rank===0)||grp[0],grp}); } else ROWS.push({rep:f,grp:[f]}); }
@@ -90,9 +90,15 @@ function select(id,range){
   document.querySelectorAll('.card').forEach(c=>c.classList.toggle('selected',selected.has(c.dataset.id))); batchBar();
 }
 function batchBar(){ const n=selected.size; $('#batch').classList.toggle('on',n>0); $('#bcount').textContent=`${n} selected`; }
-async function setMark(rows,m){ const ids=[]; for(const r of rows) for(const f of r.grp){ MARKS[f.id]={...(MARKS[f.id]||{}),id:f.id,mark:m,trip:f.trip,class:f.class,path:f.rel}; ids.push({id:f.id,trip:f.trip,class:f.class,path:f.rel,mark:m}); }
-  await fetch('/api/marks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(ids)}); selected.clear(); anchor=null; render(); }
-async function post(body){ await fetch('/api/mark',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); }
+async function setMark(rows,m){ const ids=[]; for(const r of rows) for(const f of r.grp){ ids.push({id:f.id,trip:f.trip,class:f.class,path:f.rel,mark:m}); }
+  let ok=false;
+  try{ const r=await fetch('/api/marks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(ids)}); ok=r.ok; }catch(e){}
+  if(!ok){ ok=true; for(const b of ids){ try{ const r=await fetch('/api/mark',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}); if(!r.ok) ok=false; }catch(e){ ok=false; } } }
+  if(!ok){ alert('Mark NOT saved: the server refused it. Nothing was changed on screen. Restart tools/triage/triage.sh and try again.'); return; }
+  for(const b of ids){ MARKS[b.id]={...(MARKS[b.id]||{}),...b}; }
+  selected.clear(); anchor=null; render(); flash(`${ids.length} saved`); }
+async function post(body){ try{ const r=await fetch('/api/mark',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); if(!r.ok) throw new Error(r.status); flash('note saved'); }catch(e){ alert('Note NOT saved: '+e); } }
+function flash(t){ const s=$('#stat'); const old=s.textContent; s.textContent=t+' · '+old; setTimeout(()=>{ if(s.textContent.startsWith(t)) s.textContent=old; },1500); }
 $('#batch').querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>setMark(ROWS.filter(r=>selected.has(r.rep.id)),b.dataset.m));
 $('#bclear').onclick=()=>{selected.clear();anchor=null;document.querySelectorAll('.card.selected').forEach(c=>c.classList.remove('selected'));batchBar();};
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('#dlg').open){$('#bclear').click();} });
