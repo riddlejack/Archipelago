@@ -1,0 +1,283 @@
+---
+// Stack scrubber (T5; vision section 4, item 10). Give it a photo whose `stack`
+// came from pipeline/stacks.py. With the frames on file it crossfades the
+// precomputed intermediates at 1, 2, 4 ... 128 and all frames; drag, or use the
+// arrow keys, Home and End. Without the frames it shows a labelled reconstruction:
+// a radial reveal of the finished photograph that claims no frame counts.
+// The label is plain text in the DOM, never behind hover. An inconsistent record
+// fails the build (planScrubber throws). Photos that are rejected or show
+// uncleared friends render nothing.
+import { displayable, srcset, type Photo } from '../../lib/content';
+import {
+  crossfade,
+  intermediateSrcset,
+  planScrubber,
+  revealClipPath,
+  revealText,
+  type StackRecord,
+} from './scrubber';
+
+interface Props {
+  photo: Photo & { stack?: StackRecord };
+  /** Accessible name for the picture; defaults to the photo's title, then its place. */
+  label?: string;
+  /** Centre of the radial reveal, as fractions of width and height. */
+  revealCenter?: [number, number];
+  /** `sizes` for the image srcsets. */
+  sizes?: string;
+}
+
+const { photo, label, revealCenter = [0.5, 0.5], sizes = '100vw' } = Astro.props;
+const visible = displayable([photo]).length === 1;
+const plan = visible ? planScrubber(photo.stack) : null;
+const name = label ?? photo.title ?? photo.place;
+
+const first = plan && plan.stops.length > 0 ? plan.stops[0].intermediate : null;
+const boxW = first?.width ?? photo.width;
+const boxH = first?.height ?? photo.height;
+const aspect = boxW / boxH;
+const count = plan?.stops.length ?? 0;
+const opacity = crossfade(0, count);
+const finalLargest = [...photo.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+const initialReveal = 1;
+---
+
+{
+  plan && (
+    <figure
+      class="stack"
+      data-stack-scrubber
+      data-mode={plan.mode}
+      data-reconstructed={String(plan.reconstructed)}
+      data-total={plan.total}
+      data-photo-id={photo.id}
+      data-name={name}
+      data-aspect={aspect}
+      data-center={revealCenter.join(',')}
+    >
+      <div
+        class="stack__frame"
+        role="img"
+        aria-label={
+          plan.mode === 'reconstructed-reveal'
+            ? `${name}: reconstruction, ${revealText(initialReveal)}`
+            : `${name}: ${plan.stops[0].label} stacked${plan.reconstructed ? ', reconstruction' : ''}`
+        }
+        style={`aspect-ratio:${boxW}/${boxH};background:${photo.renditions.lqip_hex}`}
+      >
+        {plan.mode === 'reconstructed-reveal' ? (
+          <picture class="stack__reveal" style={`clip-path:${revealClipPath(initialReveal, aspect, revealCenter)}`}>
+            <source type="image/avif" srcset={srcset(photo, 'avif')} sizes={sizes} />
+            <source type="image/webp" srcset={srcset(photo, 'webp')} sizes={sizes} />
+            <img src={finalLargest.webp} width={photo.width} height={photo.height} alt="" loading="lazy" decoding="async" />
+          </picture>
+        ) : (
+          plan.stops.map((s, i) => (
+            <picture class="stack__layer" data-layer={i} data-frames={s.frames} data-label={s.label} style={`opacity:${opacity[i]}`}>
+              {s.intermediate.sizes && s.intermediate.sizes.length > 0 && (
+                <>
+                  <source type="image/avif" srcset={intermediateSrcset(s.intermediate, 'avif')} sizes={sizes} />
+                  <source type="image/webp" srcset={intermediateSrcset(s.intermediate, 'webp')} sizes={sizes} />
+                </>
+              )}
+              <img src={s.intermediate.file} width={s.intermediate.width ?? boxW} height={s.intermediate.height ?? boxH} alt="" loading="lazy" decoding="async" />
+            </picture>
+          ))
+        )}
+      </div>
+
+      {plan.notice && (
+        <p class="stack__notice" data-stack-notice role="note">
+          {plan.notice}
+        </p>
+      )}
+
+      <div class="stack__controls">
+        {plan.mode === 'reconstructed-reveal' ? (
+          <input
+            class="stack__slider"
+            type="range"
+            min="0"
+            max="1"
+            step="any"
+            value={initialReveal}
+            aria-label={`${name}: reveal (illustration)`}
+            aria-valuetext={revealText(initialReveal)}
+          />
+        ) : (
+          <input
+            class="stack__slider"
+            type="range"
+            min="0"
+            max={count - 1}
+            step="any"
+            value="0"
+            aria-label={`${name}: frames stacked`}
+            aria-valuetext={plan.stops[0].label}
+          />
+        )}
+        <output class="stack__readout" data-stack-readout aria-hidden="true">
+          {plan.mode === 'reconstructed-reveal' ? 'illustration' : plan.stops[0].label}
+        </output>
+        {plan.mode !== 'reconstructed-reveal' && (
+          <ol class="stack__ticks" aria-hidden="true" style={`--stops:${count}`}>
+            {plan.stops.map((s) => (
+              <li>{s.tick}</li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </figure>
+  )
+}
+
+<style>
+  .stack {
+    margin: 0;
+    color: #d6d6d6;
+    font: 13px/1.45 system-ui, -apple-system, sans-serif;
+  }
+  .stack__frame {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+  }
+  .stack__layer,
+  .stack__reveal {
+    position: absolute;
+    inset: 0;
+  }
+  .stack__layer img,
+  .stack__reveal img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .stack__notice {
+    margin: 10px 0 0;
+    padding: 0 16px;
+    color: #f0f0f0;
+    max-width: 62ch;
+  }
+  .stack__controls {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    column-gap: 14px;
+    padding: 10px 16px 0;
+  }
+  .stack__slider {
+    width: 100%;
+    margin: 0;
+    accent-color: #e8e8e8;
+  }
+  .stack__slider:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 4px;
+  }
+  .stack__readout {
+    min-width: 11ch;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .stack__ticks {
+    grid-column: 1;
+    display: flex;
+    justify-content: space-between;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+    color: #9a9a9a;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .stack__layer {
+      transition: opacity 140ms linear;
+    }
+    .stack.is-snapping .stack__reveal {
+      transition: clip-path 140ms linear;
+    }
+  }
+</style>
+
+<script>
+  import { crossfade, nearestStop, revealClipPath, revealText, stepStop } from './scrubber';
+
+  function setup(root: HTMLElement) {
+    const input = root.querySelector<HTMLInputElement>('.stack__slider');
+    const frame = root.querySelector<HTMLElement>('.stack__frame');
+    const readout = root.querySelector<HTMLElement>('[data-stack-readout]');
+    if (!input || !frame || !readout) return;
+    const name = root.dataset.name ?? '';
+    const reconstructed = root.dataset.reconstructed === 'true';
+
+    if (root.dataset.mode === 'reconstructed-reveal') {
+      const reveal = root.querySelector<HTMLElement>('.stack__reveal');
+      const aspect = Number(root.dataset.aspect);
+      const [cx, cy] = (root.dataset.center ?? '0.5,0.5').split(',').map(Number);
+      const render = () => {
+        const t = Number(input.value);
+        if (reveal) reveal.style.clipPath = revealClipPath(t, aspect, [cx, cy]);
+        input.setAttribute('aria-valuetext', revealText(t));
+        frame.setAttribute('aria-label', `${name}: reconstruction, ${revealText(t)}`);
+      };
+      input.addEventListener('input', render);
+      input.addEventListener('keydown', (e) => {
+        const t = Number(input.value);
+        const next =
+          e.key === 'ArrowRight' || e.key === 'ArrowUp' ? t + 0.1
+          : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? t - 0.1
+          : e.key === 'Home' ? 0
+          : e.key === 'End' ? 1
+          : null;
+        if (next === null) return;
+        e.preventDefault();
+        root.classList.add('is-snapping');
+        input.value = String(Math.min(1, Math.max(0, Math.round(next * 10) / 10)));
+        render();
+      });
+      input.addEventListener('pointerdown', () => root.classList.remove('is-snapping'));
+      render();
+      return;
+    }
+
+    const layers = [...root.querySelectorAll<HTMLElement>('.stack__layer')];
+    const labels = layers.map((l) => l.dataset.label ?? '');
+    const count = layers.length;
+    const render = (announce: boolean) => {
+      const p = Number(input.value);
+      crossfade(p, count).forEach((o, i) => {
+        layers[i].style.opacity = String(o);
+      });
+      const label = labels[nearestStop(p, count)];
+      readout.textContent = label;
+      if (announce) {
+        input.setAttribute('aria-valuetext', label);
+        frame.setAttribute('aria-label', `${name}: ${label} stacked${reconstructed ? ', reconstruction' : ''}`);
+      }
+    };
+    const settle = (i: number) => {
+      input.value = String(i);
+      render(true);
+    };
+    input.addEventListener('input', () => render(false));
+    input.addEventListener('change', () => settle(nearestStop(Number(input.value), count)));
+    input.addEventListener('keydown', (e) => {
+      const p = Number(input.value);
+      const next =
+        e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'PageUp' ? stepStop(p, 1, count)
+        : e.key === 'ArrowLeft' || e.key === 'ArrowDown' || e.key === 'PageDown' ? stepStop(p, -1, count)
+        : e.key === 'Home' ? 0
+        : e.key === 'End' ? count - 1
+        : null;
+      if (next === null) return;
+      e.preventDefault();
+      settle(next);
+    });
+    render(true);
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-stack-scrubber]').forEach(setup);
+</script>

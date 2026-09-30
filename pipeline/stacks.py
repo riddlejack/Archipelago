@@ -1,0 +1,486 @@
+"""Stack intermediates for the stack scrubber (T5). Enrich stage: build.py runs enrich(doc, ctx).
+
+A stack is declared in a manifest (default pipeline/config/stacks.json, or the
+path in PHOTO_STACKS_MANIFEST). Nothing is inferred from a filename or EXIF:
+a photo carries a `stack` only when the manifest says it is one.
+
+    {"stacks": [{
+        "file": "<archive-relative path of the final, exactly as in selection.csv>",
+        "method": "mean" | "lighten" | "startrail" | ... (schema enum),
+        "tool": "Photoshop",                      optional
+        "frames_dir": "<folder of the source frames, archive-relative or absolute>",   optional
+        "frame_glob": "*.NEF",                    optional filter inside frames_dir
+        "frames": 112, "frames_source": "jack"    required only when the frames are not on disk
+    }]}
+
+When the frames are on disk the stage counts them, orders them by capture time,
+stacks the first 1, 2, 4, 8, 16, 32, 64, 128 and all of them, and writes each
+intermediate as AVIF and WebP beside the photo's renditions
+(<renditions>/<id>/stack/<n>/<w>.avif). The record says `frames_available: true`,
+`reconstructed: false`, and carries per-frame shutter, total exposure and span
+read from the frames' EXIF.
+
+When the frames are not on disk the stage writes no image at all. The record
+says `frames_available: false`, `reconstructed: true` (what the site can show is
+an illustration, never the stack), and the frame count comes from the manifest
+with its source. A declared count that disagrees with the frames on disk, a
+method this stage cannot stack, or a missing count is an error that fails the
+run; the stage never substitutes a guess.
+
+Limits, stated in each record: frames are not aligned (`aligned: false`); RAW
+frames are decoded from the camera's embedded full-size JPEG
+(`frame_decode: embedded-jpeg`), i.e. the camera's rendering, not Jack's edit;
+mean is computed on sRGB-encoded values, as Photoshop's mean stack mode does.
+"""
+
+import hashlib
+import io
+import json
+import os
+import shutil
+import statistics
+import subprocess
+import tempfile
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from PIL import Image, ImageChops, ImageCms, ImageMath, ImageOps
+
+from . import exif, paths, renditions
+
+LADDER = (1, 2, 4, 8, 16, 32, 64, 128)
+MANIFEST_ENV = "PHOTO_STACKS_MANIFEST"
+DEFAULT_MANIFEST = paths.PIPELINE_DIR / "config" / "stacks.json"
+PARAMS_VERSION = "s1"  # bump when the stacking or encoding parameters change
+
+# method -> accumulator. Only these produce intermediates; others fail loudly when frames exist.
+ACCUMULATORS = {"mean": "mean", "lighten": "max", "startrail": "max"}
+SCHEMA_METHODS = {"mean", "median", "lighten", "startrail", "hdr", "panorama", "focus", "other"}
+PILLOW_EXT = {".jpg", ".jpeg", ".tif", ".tiff", ".png"}
+RAW_EXT = {".nef", ".nrw", ".dng", ".cr2", ".cr3", ".arw", ".raf", ".orf", ".rw2", ".pef", ".srw"}
+FRAME_EXT = PILLOW_EXT | RAW_EXT
+_SRGB = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB"))
+TRANSPOSE = {
+    2: Image.Transpose.FLIP_LEFT_RIGHT,
+    3: Image.Transpose.ROTATE_180,
+    4: Image.Transpose.FLIP_TOP_BOTTOM,
+    5: Image.Transpose.TRANSPOSE,
+    6: Image.Transpose.ROTATE_270,
+    7: Image.Transpose.TRANSVERSE,
+    8: Image.Transpose.ROTATE_90,
+}
+
+
+class StackError(Exception):
+    pass
+
+
+# --- ladder ---------------------------------------------------------------------
+
+
+def plan_stops(n: int) -> list:
+    """Frame counts to precompute for an n-frame stack: the ladder below n, then all n."""
+    if not isinstance(n, int) or n < 2:
+        raise StackError(f"a stack needs at least 2 frames, got {n!r}")
+    return sorted({s for s in LADDER if s < n} | {n})
+
+
+# --- frames on disk -------------------------------------------------------------
+
+
+def resolve_frames_dir(value, archive: Path):
+    if not value:
+        return None
+    p = Path(os.path.expanduser(str(value)))
+    return p if p.is_absolute() else Path(archive) / p
+
+
+def list_frames(frames_dir: Path, pattern=None) -> list:
+    """Image files directly inside frames_dir (not recursive), sidecars and hidden files excluded."""
+    if frames_dir is None or not frames_dir.is_dir():
+        return []
+    files = frames_dir.glob(pattern) if pattern else frames_dir.iterdir()
+    return sorted(
+        f.resolve() for f in files
+        if f.is_file() and not f.name.startswith(".") and f.suffix.lower() in FRAME_EXT
+    )
+
+
+def _capture(e: dict):
+    s = e.get("dto")
+    if not s:
+        return None
+    try:
+        t = datetime.strptime(str(s).strip()[:19], "%Y:%m:%d %H:%M:%S")
+    except ValueError:
+        return None
+    sub = str(e.get("subsec") or "").strip()
+    if sub.isdigit():
+        t += timedelta(seconds=int(sub) / (10 ** len(sub)))
+    return t
+
+
+def order_frames(frames: list) -> tuple:
+    """Return (ordered paths, normalised EXIF per path). Capture time, then file name."""
+    raw = exif.read_batch(frames)
+    info = {f: exif.normalise(raw.get(str(f), {})) for f in frames}
+    stamped = [(_capture(info[f]), f) for f in frames]
+    if all(t is not None for t, _ in stamped):
+        ordered = [f for _, f in sorted(stamped, key=lambda x: (x[0], x[1].name))]
+    else:
+        ordered = sorted(frames, key=lambda f: f.name)
+    return ordered, info
+
+
+def frame_facts(ordered: list, info: dict) -> dict:
+    """Per-frame shutter (median), total exposure and wall-clock span, only when every frame has the values."""
+    out = {}
+    shutters = []
+    for f in ordered:
+        try:
+            shutters.append(float(info[f].get("exposure_time")))
+        except (TypeError, ValueError):
+            shutters = None
+            break
+    if shutters:
+        out["per_frame_shutter_s"] = round(statistics.median(shutters), 6)
+        out["total_exposure_s"] = round(sum(shutters), 3)
+    first, last = _capture(info[ordered[0]]), _capture(info[ordered[-1]])
+    if first is not None and last is not None and all(_capture(info[f]) is not None for f in ordered):
+        span = (last - first).total_seconds() + (shutters[-1] if shutters else 0.0)
+        out["span_s"] = round(span, 3)
+    return out
+
+
+# --- decoding -------------------------------------------------------------------
+
+
+def _extract_embedded(raws: list, workdir: Path) -> dict:
+    """RAW path -> extracted full-size JPEG path, via one exiftool call per tag tried."""
+    found = {}
+    remaining = list(raws)
+    exe = shutil.which("exiftool")
+    if exe is None:
+        raise exif.ExiftoolMissing("exiftool is not on PATH. Install it with `brew install exiftool`.")
+    for tag in ("JpgFromRaw", "PreviewImage"):
+        if not remaining:
+            break
+        out_dir = workdir / tag
+        out_dir.mkdir(parents=True, exist_ok=True)
+        argfile = workdir / f"{tag}.args"
+        argfile.write_text("".join(f"{p}\n" for p in remaining), encoding="utf-8")
+        proc = subprocess.run(
+            [exe, "-b", f"-{tag}", "-w", str(out_dir) + "/%f.%e.jpg", "-charset", "filename=utf8", "-@", str(argfile)],
+            capture_output=True, text=True,
+        )
+        still = []
+        for p in remaining:
+            cand = out_dir / f"{p.stem}{p.suffix}.jpg"
+            if cand.is_file() and cand.stat().st_size > 0:
+                found[p] = cand
+            else:
+                still.append(p)
+        remaining = still
+        if remaining and proc.returncode not in (0, 1):
+            raise StackError(f"exiftool failed extracting {tag}: {proc.stderr.strip()}")
+    if remaining:
+        raise StackError("no embedded JPEG in RAW frame(s): " + ", ".join(p.name for p in remaining[:5]))
+    return found
+
+
+def decode_frame(path: Path, target_w: int, orientation=None) -> Image.Image:
+    """sRGB RGB image of the frame, oriented, resized to target_w wide (never upscaled)."""
+    with Image.open(path) as src:
+        if src.format == "JPEG":
+            src.draft("RGB", (target_w, max(1, round(target_w * src.height / src.width))))
+        icc = src.info.get("icc_profile")
+        im = ImageOps.exif_transpose(src) if orientation is None else src.copy()
+        if orientation in TRANSPOSE:
+            im = im.transpose(TRANSPOSE[orientation])
+        if icc:
+            prof = ImageCms.ImageCmsProfile(io.BytesIO(icc))
+            if "srgb" not in (ImageCms.getProfileDescription(prof) or "").lower():
+                im = ImageCms.profileToProfile(
+                    im.convert("RGB"), prof, _SRGB,
+                    renderingIntent=ImageCms.Intent.RELATIVE_COLORIMETRIC, outputMode="RGB",
+                )
+        im = im.convert("RGB")
+    if im.width > target_w:
+        im = im.resize((target_w, max(1, round(im.height * target_w / im.width))), Image.Resampling.LANCZOS)
+    return Image.frombytes("RGB", im.size, im.tobytes())
+
+
+class FrameSource:
+    """Decodes frames in order. RAW frames go through their embedded JPEG."""
+
+    def __init__(self, ordered: list, info: dict, target_w: int, workdir: Path):
+        self.ordered = ordered
+        self.target_w = target_w
+        raws = [f for f in ordered if f.suffix.lower() in RAW_EXT]
+        self.embedded = _extract_embedded(raws, workdir) if raws else {}
+        self.orientation = {f: info[f].get("orientation") for f in raws}
+        self.decode = "embedded-jpeg" if raws and len(raws) == len(ordered) else ("mixed" if raws else "file")
+
+    def __iter__(self):
+        size = None
+        for f in self.ordered:
+            if f in self.embedded:
+                o = self.orientation.get(f)
+                im = decode_frame(self.embedded[f], self.target_w, int(o) if o else 1)
+            else:
+                im = decode_frame(f, self.target_w)
+            if size is None:
+                size = im.size
+            elif im.size != size:
+                if abs(im.width / im.height - size[0] / size[1]) > 0.01:
+                    raise StackError(f"frame {f.name} is {im.size}, not the {size} of the first frame; frames must share a framing")
+                im = im.resize(size, Image.Resampling.LANCZOS)
+            yield f, im
+
+
+# --- stacking -------------------------------------------------------------------
+
+
+def progressive_stacks(frames, method: str, stops: list):
+    """Yield (n, image) for each n in stops: the stack of the first n frames.
+
+    mean: per-channel sum in 32-bit float (exact for 8-bit inputs), divided by n,
+    rounded half up. max (lighten, startrail): per-channel maximum, exact.
+    """
+    acc_kind = ACCUMULATORS.get(method)
+    if acc_kind is None:
+        raise StackError(f"method {method!r}: this stage cannot compute intermediates for it (supported: {sorted(ACCUMULATORS)}); no other method is substituted")
+    want = sorted(set(stops))
+    acc = None
+    n = 0
+    for n_frame, (_, im) in enumerate(frames, start=1):
+        n = n_frame
+        if acc_kind == "max":
+            acc = im if acc is None else ImageChops.lighter(acc, im)
+        else:
+            bands = [b.convert("F") for b in im.split()]
+            acc = bands if acc is None else [
+                ImageMath.lambda_eval(lambda a: a["x"] + a["y"], x=s, y=b) for s, b in zip(acc, bands)
+            ]
+        if want and n == want[0]:
+            want.pop(0)
+            if acc_kind == "max":
+                yield n, acc.copy()
+            else:
+                out = [ImageMath.lambda_eval(lambda a: a["s"] / a["n"] + 0.5, s=s, n=float(n)).convert("L") for s in acc]
+                yield n, Image.merge("RGB", out)
+        if not want:
+            return
+    if want:
+        raise StackError(f"only {n} frame(s) decoded; stops {want} not reached")
+
+
+# --- manifest, cache, stage -----------------------------------------------------
+
+
+def load_manifest(path: Path):
+    if path is None or not Path(path).is_file():
+        return None
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise StackError(f"stack manifest {path} is not valid JSON: {e}")
+    entries = doc.get("stacks") if isinstance(doc, dict) else None
+    if not isinstance(entries, list):
+        raise StackError(f"stack manifest {path} must be an object with a 'stacks' list")
+    return entries
+
+
+def manifest_path(ctx: dict):
+    p = ctx.get("stacks_manifest") or os.environ.get(MANIFEST_ENV)
+    return Path(p) if p else DEFAULT_MANIFEST
+
+
+def _signature(frames: list, method: str, widths) -> str:
+    h = hashlib.sha256()
+    h.update(f"{PARAMS_VERSION}|{renditions.PARAMS_VERSION}|{method}|{','.join(map(str, widths))}\n".encode())
+    for f in frames:
+        st = f.stat()
+        h.update(f"{f.name}|{st.st_size}|{st.st_mtime_ns}\n".encode())
+    return h.hexdigest()
+
+
+def _urls_of(intermediate: dict) -> list:
+    urls = [intermediate.get("file")]
+    for s in intermediate.get("sizes") or []:
+        urls += [s.get("avif"), s.get("webp")]
+    return urls
+
+
+def _files_of(intermediates: list, renditions_dir: Path, url_prefix: str) -> list:
+    """Local paths of every URL an intermediate references; a URL outside url_prefix maps to None."""
+    out = []
+    for it in intermediates:
+        for u in _urls_of(it):
+            ok = isinstance(u, str) and u.startswith(url_prefix + "/")
+            out.append(Path(renditions_dir) / u[len(url_prefix) + 1:] if ok else None)
+    return out
+
+
+def build_intermediates(photo_id, ordered, info, method, widths, renditions_dir, url_prefix, cache_dir):
+    """Compute and write the intermediates; returns (intermediates, decode kind, files encoded). Cached by frame signature."""
+    stops = plan_stops(len(ordered))
+    sig = _signature(ordered, method, widths)
+    cache_file = Path(cache_dir) / "stacks.json"
+    try:
+        cache = json.loads(cache_file.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        cache = {}
+    hit = cache.get(photo_id)
+    if hit and hit.get("key") == sig and all(f is not None and f.is_file() for f in _files_of(hit["intermediates"], renditions_dir, url_prefix)):
+        return hit["intermediates"], hit["decode"], 0
+
+    target_w = max(widths)
+    rcache = renditions.RenditionCache(Path(cache_dir) / "stack-renditions")
+    intermediates, encoded = [], 0
+    with tempfile.TemporaryDirectory(prefix="stack-frames-") as work:
+        src = FrameSource(ordered, info, target_w, Path(work))
+        for n, img in progressive_stacks(iter(src), method, stops):
+            rel_id = f"{photo_id}/stack/{n}"
+            sizes, k = renditions.write_renditions(img, rel_id, f"{sig}:{n}", renditions_dir, url_prefix, widths, rcache)
+            encoded += k
+            largest = max(sizes, key=lambda s: s["w"])
+            intermediates.append({
+                "frames": n,
+                "file": largest["webp"],
+                "width": img.width,
+                "height": img.height,
+                "sizes": sizes,
+            })
+    rcache.save()
+    cache[photo_id] = {"key": sig, "intermediates": intermediates, "decode": src.decode}
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    cache_file.write_text(json.dumps(cache, indent=1, sort_keys=True))
+    return intermediates, src.decode, encoded
+
+
+def stack_for(entry: dict, photo_id: str, ctx: dict, widths) -> dict:
+    """The schema `stack` object for one manifest entry. Raises StackError on anything it would have to guess."""
+    method = entry.get("method")
+    if method not in SCHEMA_METHODS:
+        raise StackError(f"method {method!r} is not one of {sorted(SCHEMA_METHODS)}")
+    declared = entry.get("frames")
+    if declared is not None and (not isinstance(declared, int) or isinstance(declared, bool) or declared < 2):
+        raise StackError(f"declared frames {declared!r} must be an integer of at least 2")
+    frames_dir = resolve_frames_dir(entry.get("frames_dir"), ctx["archive"])
+    frames = list_frames(frames_dir, entry.get("frame_glob"))
+
+    stack = {"method": method}
+    if entry.get("tool"):
+        stack["tool"] = str(entry["tool"])
+
+    if frames:
+        if len(frames) < 2:
+            raise StackError(f"{frames_dir} holds 1 frame; a stack needs at least 2")
+        if declared is not None and declared != len(frames):
+            raise StackError(
+                f"manifest declares {declared} frames but {len(frames)} are in {frames_dir}; "
+                "resolve the count before publishing (no partial or padded ladder is built)"
+            )
+        ordered, info = order_frames(frames)
+        intermediates, decode, encoded = build_intermediates(
+            photo_id, ordered, info, method, widths, ctx["renditions_dir"], ctx["renditions_url"], ctx["cache_dir"]
+        )
+        stack.update({"frames": len(frames), "frames_source": "frames-on-disk"})
+        stack.update(frame_facts(ordered, info))
+        stack.update({
+            "frames_available": True,
+            "reconstructed": False,
+            "aligned": False,
+            "frame_decode": decode,
+            "intermediates": intermediates,
+        })
+        print(f"  stack {photo_id}: {len(frames)} frames from {frames_dir}, {method}, "
+              f"intermediates at {[i['frames'] for i in intermediates]}, {encoded} files encoded")
+        return stack
+
+    if declared is None:
+        where = f"no frames in {frames_dir}" if frames_dir else "no frames_dir"
+        raise StackError(f"{where} and no declared frame count; a count must come from the frames or from Jack, never a guess")
+    source = entry.get("frames_source")
+    if not source:
+        raise StackError("a declared frame count without frames on disk needs frames_source (e.g. 'jack')")
+    stack.update({
+        "frames": declared,
+        "frames_source": str(source),
+        "frames_available": False,
+        "reconstructed": True,
+    })
+    print(f"  stack {photo_id}: frames not on disk ({frames_dir or 'no frames_dir'}); "
+          f"{declared} frames per {source}; no intermediates written; site shows the labelled reconstruction")
+    return stack
+
+
+def consistency_errors(doc: dict, renditions_dir: Path, url_prefix: str) -> list:
+    """Rules for every photo's stack, whoever wrote it: nothing unlabelled that the frames do not back."""
+    errs = []
+    for p in doc.get("photos", []):
+        st = p.get("stack")
+        if not st:
+            continue
+        pid = p.get("id", "?")
+        inter = st.get("intermediates") or []
+        avail = st.get("frames_available") is True
+        if not avail and inter and st.get("reconstructed") is not True:
+            errs.append(f"{pid}: intermediates without frames_available and not marked reconstructed")
+        if avail and st.get("reconstructed") is True:
+            errs.append(f"{pid}: frames_available and reconstructed cannot both be true")
+        if avail:
+            if not inter:
+                errs.append(f"{pid}: frames_available but no intermediates")
+            else:
+                got = [i.get("frames") for i in inter]
+                want = plan_stops(st.get("frames")) if isinstance(st.get("frames"), int) and st.get("frames") >= 2 else None
+                if got != want:
+                    errs.append(f"{pid}: intermediates at {got}, expected {want}")
+        for it, f in ((it, f) for it in inter for f in _files_of([it], renditions_dir, url_prefix)):
+            if f is None:
+                errs.append(f"{pid}: intermediate at {it.get('frames')} frames references a URL outside {url_prefix}/")
+            elif not f.is_file():
+                errs.append(f"{pid}: stack intermediate file missing: {f}")
+    return errs
+
+
+def enrich(doc: dict, ctx: dict) -> list:
+    errors = []
+    path = manifest_path(ctx)
+    try:
+        entries = load_manifest(path)
+    except StackError as e:
+        return [str(e)]
+    if entries is None:
+        print(f"stacks: no manifest at {path}; no stacks declared")
+        return consistency_errors(doc, ctx["renditions_dir"], ctx["renditions_url"])
+    by_file = {p["file"]: p for p in doc.get("photos", [])}
+    seen = set()
+    attached = 0
+    for i, entry in enumerate(entries):
+        f = entry.get("file") if isinstance(entry, dict) else None
+        if not f:
+            errors.append(f"manifest entry {i}: missing 'file'")
+            continue
+        if f in seen:
+            errors.append(f"manifest entry {i}: {f} declared twice")
+            continue
+        seen.add(f)
+        photo = by_file.get(f)
+        if photo is None:
+            print(f"stacks: {f} is declared in the manifest but not in this content set; skipped")
+            continue
+        # Intermediates use the photo's own rendition widths, so a run with --widths 480 stays small.
+        widths = list(ctx.get("stack_widths") or [sz["w"] for sz in (photo.get("renditions") or {}).get("sizes", [])]
+                      or paths.DEFAULT_WIDTHS)
+        try:
+            photo["stack"] = stack_for(entry, photo["id"], ctx, widths)
+        except (StackError, OSError) as e:
+            errors.append(f"{photo['id']}: {e}")
+            continue
+        photo.setdefault("exposure", {})["tripod_inferred"] = True
+        attached += 1
+    print(f"stacks: {len(entries)} declared in {path}, {attached} attached")
+    return errors + consistency_errors(doc, ctx["renditions_dir"], ctx["renditions_url"])
