@@ -36,11 +36,11 @@ const SIZES = '(min-width: 960px) calc(100vw - 340px), 100vw';
       </header>
       <div class="hs__lead">
         <StoryText story={s} mode={mode} />
-        <Ledger entries={s.shown} heading="The frames" />
       </div>
       <div class="hs__wide">
         <StackScrubber photo={stack as any} label={`${stack.title}, stacked`} sizes={SIZES} />
       </div>
+      <Ledger entries={s.shown} heading="The frames" layout="grid" />
       <div class="hs__pair">
         {setup && <SetupResult setup={setup} result={stack as any} sizes="(min-width: 960px) 50vw, 100vw" />}
         {view && (
@@ -81,10 +81,7 @@ const SIZES = '(min-width: 960px) calc(100vw - 340px), 100vw';
     letter-spacing: -0.01em;
   }
   .hs__lead {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-    gap: 32px 56px;
-    align-items: start;
+    max-width: 62ch;
   }
   .hs__wide {
     margin: 0 -24px;
@@ -107,17 +104,10 @@ const SIZES = '(min-width: 960px) calc(100vw - 340px), 100vw';
     color: var(--ink);
     font-weight: 500;
   }
-  .hs :global(.ledger__row) {
-    grid-template-columns: 8.5rem minmax(0, 1fr);
-  }
-  .hs :global(.ledger__value) {
-    font-size: 20px;
-  }
   @media (max-width: 959px) {
     .hs {
       padding: 8px 16px 0;
     }
-    .hs__lead,
     .hs__pair {
       grid-template-columns: minmax(0, 1fr);
     }

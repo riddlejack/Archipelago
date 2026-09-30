@@ -29,7 +29,6 @@ const town = basemap.places.find((p) => p.name === 'Hallstatt');
       </header>
       <div class="hs__lead">
         <StoryText story={s} mode={mode} />
-        <Ledger entries={s.shown} heading="The night" noticesShownElsewhere={['dem']} />
       </div>
       {s.relief && (
         <div class="hs__relief">
@@ -47,6 +46,7 @@ const town = basemap.places.find((p) => p.name === 'Hallstatt');
           />
         </div>
       )}
+      <Ledger entries={s.shown} heading="The night" noticesShownElsewhere={['dem']} layout="grid" />
       {videos.length > 0 && (
         <div class="hs__videos">
           <p class="hs__aside">The stairs, on Jack's phone. Muted; they play only if you start them.</p>
@@ -84,10 +84,7 @@ const town = basemap.places.find((p) => p.name === 'Hallstatt');
     letter-spacing: -0.01em;
   }
   .hs__lead {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-    gap: 32px 56px;
-    align-items: start;
+    max-width: 62ch;
   }
   .hs__relief {
     margin: 0 -24px;
@@ -104,22 +101,14 @@ const town = basemap.places.find((p) => p.name === 'Hallstatt');
   }
   .hs__clips {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(180px, 240px));
+    grid-template-columns: repeat(2, minmax(0, 240px));
     gap: 16px;
-  }
-  .hs :global(.ledger__row) {
-    grid-template-columns: 8.5rem minmax(0, 1fr);
-  }
-  .hs :global(.ledger__value) {
-    font-size: 20px;
   }
   @media (max-width: 959px) {
     .hs {
       padding: 8px 16px 0;
     }
-    .hs__lead {
-      grid-template-columns: minmax(0, 1fr);
-    }
+
     .hs__relief {
       margin: 0 -16px;
     }

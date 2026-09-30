@@ -28,9 +28,11 @@ interface Props {
   heading?: string;
   /** Sources whose notice is already on the page (e.g. "dem" when the relief's caption shows it). */
   noticesShownElsewhere?: readonly string[];
+  /** "list": one row per entry (default). "grid": the entries as a grid of figures, value first. */
+  layout?: 'list' | 'grid';
 }
 
-const { entries, heading = 'What it took', noticesShownElsewhere = [] } = Astro.props;
+const { entries, heading = 'What it took', noticesShownElsewhere = [], layout = 'list' } = Astro.props;
 const rows = renderable(entries) as (Row & { value: number | string; source: string })[];
 const notices = [...new Set(rows.filter((r) => r.notice && !noticesShownElsewhere.includes(r.source)).map((r) => r.notice as string))];
 const headingId = `ledger-${rows.map((r) => r.id ?? '').join('-').slice(0, 40) || 'entries'}`;
@@ -38,7 +40,7 @@ const headingId = `ledger-${rows.map((r) => r.id ?? '').join('-').slice(0, 40) |
 
 {
   rows.length > 0 && (
-    <section class="ledger" aria-labelledby={headingId}>
+    <section class:list={['ledger', `ledger--${layout}`]} aria-labelledby={headingId}>
       <h3 class="ledger__heading" id={headingId}>{heading}</h3>
       <dl class="ledger__list">
         {rows.map((r) => (
@@ -154,6 +156,32 @@ const headingId = `ledger-${rows.map((r) => r.id ?? '').join('-').slice(0, 40) |
     margin: 10px 0 0;
     color: #8a8a8a;
     font-size: 11px;
+  }
+  /* Grid: each entry a small figure, value on top, then what it measures, then its source. */
+  .ledger--grid .ledger__list {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    column-gap: 28px;
+    border-top: 0;
+  }
+  .ledger--grid .ledger__row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'value' 'label' 'detail' 'source';
+    align-content: start;
+    row-gap: 3px;
+    padding: 14px 0 18px;
+    border-bottom: 0;
+    border-top: 1px solid rgba(235, 231, 224, 0.14);
+  }
+  .ledger--grid .ledger__value {
+    font-size: 26px;
+    margin-bottom: 4px;
+  }
+  .ledger--grid .ledger__detail {
+    font-size: 12.5px;
+  }
+  .ledger--grid .ledger__source {
+    font-size: 11.5px;
+    margin-top: 2px;
   }
   @media (max-width: 560px) {
     .ledger__row {

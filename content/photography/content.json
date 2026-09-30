@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-30T20:58:57Z",
+  "generated_at": "2026-09-30T21:22:04Z",
   "photos": [
     {
       "id": "hallstatt-feb-20250224-002",
@@ -122,7 +122,8 @@
           "/photos/hallstatt-feb-20250224-002/2200.avif": "07374d2f3d4d36e04541102eb6670cfc9897e3ff85f2569bee41f9e050594cd2",
           "/photos/hallstatt-feb-20250224-002/2200.webp": "7413a5aef1a9431d2572d3aa415d78eccc9bb2bf3589851daf1c4bc7f1fafe77"
         }
-      }
+      },
+      "people": "none"
     },
     {
       "id": "hallstatt-feb-20250224-003",
@@ -245,7 +246,8 @@
           "/photos/hallstatt-feb-20250224-003/2200.avif": "892a8eb3632093433bbfc71ef83ce2867746837b249c3315508ee773d2b23817",
           "/photos/hallstatt-feb-20250224-003/2200.webp": "86a785ec1999af3586928e5377ad2f78016480866f78a6414f55c8676cecb256"
         }
-      }
+      },
+      "people": "none"
     },
     {
       "id": "hallstatt-feb-20250224-004",
@@ -368,7 +370,8 @@
           "/photos/hallstatt-feb-20250224-004/2200.avif": "3dde3ae179e359d9bf65c5fd1a752467d0ae6b1d8838e76724b4ee848af62c09",
           "/photos/hallstatt-feb-20250224-004/2200.webp": "076fc036432e2c3fcdd3ba738bbb988cb671d32201cce2f260124d6acb70557f"
         }
-      }
+      },
+      "people": "none"
     },
     {
       "id": "hallstatt-feb-20250224-005",
@@ -491,7 +494,8 @@
           "/photos/hallstatt-feb-20250224-005/2200.avif": "751471ea90872ab69cf133c2efda5cc9ed10ae341168010667639c8b7cbd42c0",
           "/photos/hallstatt-feb-20250224-005/2200.webp": "5df1f6ded8527d5917d7ff7dc225fabe18e6168f5ecac18b397ae88abf2d9c52"
         }
-      }
+      },
+      "people": "none"
     },
     {
       "id": "hallstatt-feb-20250224-001",
@@ -615,6 +619,7 @@
           "/photos/hallstatt-feb-20250224-001/2200.webp": "8ad8212d6729a0b9f3b143e8026d995e518f9496b349178324c3ad3a020529e6"
         }
       },
+      "people": "none",
       "composition": {
         "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
         "sky": 0.0,
@@ -802,7 +807,8 @@
           "/photos/hallstatt-feb-20250225-001/1674.avif": "4a6af7e3d11d66a33ad187787e9721e6cb87e3ddcab82514270cadaf482a62b3",
           "/photos/hallstatt-feb-20250225-001/1674.webp": "0f58f8fd97340e3d337f7023943694ced62933441fac6e4c29ff87b1bd3c6d21"
         }
-      }
+      },
+      "people": "friends-cleared"
     },
     {
       "id": "hallstatt-feb-20250225-002",
@@ -925,7 +931,8 @@
           "/photos/hallstatt-feb-20250225-002/2200.avif": "1aaa93ec681e48c9959bd2efef368f022115785552a7359dfaefb1f2e1173b3c",
           "/photos/hallstatt-feb-20250225-002/2200.webp": "5a321b80880bc7fafa7f7a4744c124e744d4b17032384bfda7dc142ac6a1806e"
         }
-      }
+      },
+      "people": "none"
     },
     {
       "id": "hallstatt-feb-20250225-003",
@@ -1048,7 +1055,8 @@
           "/photos/hallstatt-feb-20250225-003/2200.avif": "8c966496ce2ad253a9d1faeafd33f32629c85cccfbeab2bb9bfdaa2237df10f7",
           "/photos/hallstatt-feb-20250225-003/2200.webp": "3e524ae61e22948cd67b95cb5de60b29745921f40128597f4548851b96304b63"
         }
-      }
+      },
+      "people": "strangers"
     },
     {
       "id": "hallstatt-feb-20250225-004",
@@ -1171,7 +1179,8 @@
           "/photos/hallstatt-feb-20250225-004/2200.avif": "fd1fbc968c99dfc86bf0ccae999dde4c82a1c53f7d6824b692589db5abf2a8c2",
           "/photos/hallstatt-feb-20250225-004/2200.webp": "4da0927edd44c5d8f98a75a24b4dbc43c9050f26b25f0a1030a6a09bcad9b9bc"
         }
-      }
+      },
+      "people": "strangers"
     },
     {
       "id": "hallstatt-feb-20250225-005",
@@ -1294,7 +1303,8 @@
           "/photos/hallstatt-feb-20250225-005/2200.avif": "834aea75cc0015b40aaf2c995eb0046843dc5aa52747ad7828ea5f1b31661d99",
           "/photos/hallstatt-feb-20250225-005/2200.webp": "d38867ddfc87f63b2a3ba608a946a9abc992080e5dfc49a737dfb719255731f9"
         }
-      }
+      },
+      "people": "none"
     },
     {
       "id": "hallstatt-feb-20250225-006",
@@ -1419,7 +1429,8 @@
           "/photos/hallstatt-feb-20250225-006/2200.avif": "3e6db472e645fa31d21e138da373be6c5561476bb889e09bc780df362da7b74c",
           "/photos/hallstatt-feb-20250225-006/2200.webp": "65db0224814fd90da0fba1d61c7542c9be06a3dd99620f7bd32eeefe01957fad"
         }
-      }
+      },
+      "people": "friends-cleared"
     },
     {
       "id": "abisko-20250322-001",
@@ -2954,7 +2965,8 @@
           "/photos/hallstatt-apr-20250427-002/1242.avif": "60ae2a2d7e0b42c282e167d63b3d3ebdd2b10520fae57aac2b326e74b628bb01",
           "/photos/hallstatt-apr-20250427-002/1242.webp": "3c2f1a4d9c225275b3fa87b0345435a58ad5bcacc43c9a8be6dd51ccff2b19be"
         }
-      }
+      },
+      "people": "none"
     },
     {
       "id": "hallstatt-apr-20250427-001",
@@ -3082,6 +3094,7 @@
           "/photos/hallstatt-apr-20250427-001/2200.webp": "d515446a5677cecea495426ef127b0a49817ccbecba26b5326d2be255801cba2"
         }
       },
+      "people": "none",
       "composition": {
         "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
         "sky": 0.436146,
@@ -3257,7 +3270,8 @@
           "/photos/hallstatt-apr-20250428-002/2200.avif": "e948323bdf03515754981e4eea786ef456a7ea6974806927ae8b182f3ee4414f",
           "/photos/hallstatt-apr-20250428-002/2200.webp": "711a4c84841366e9cec40b532f38a2540d36b3389e0002e0e92b836a2e283a95"
         }
-      }
+      },
+      "people": "friends-cleared"
     },
     {
       "id": "hallstatt-apr-20250428-001",
@@ -3387,6 +3401,7 @@
           "/photos/hallstatt-apr-20250428-001/2200.webp": "90aed510ec8f52c0e49f7ab8516feaadf6adfb2b52bfc9e244f49e7ec72464c7"
         }
       },
+      "people": "none",
       "stack": {
         "method": "mean",
         "tool": "Lightroom",
@@ -3415,200 +3430,200 @@
         "frame_decode": "file",
         "intermediates": [
           {
-            "frames": 1,
             "file": "/photos/hallstatt-apr-20250428-001/stack/1/2200.webp",
-            "width": 2200,
+            "frames": 1,
             "height": 1467,
             "sizes": [
               {
-                "w": 480,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/1/480.avif",
+                "w": 480,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/1/480.webp"
               },
               {
-                "w": 960,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/1/960.avif",
+                "w": 960,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/1/960.webp"
               },
               {
-                "w": 1440,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/1/1440.avif",
+                "w": 1440,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/1/1440.webp"
               },
               {
-                "w": 2200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/1/2200.avif",
+                "w": 2200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/1/2200.webp"
               }
-            ]
+            ],
+            "width": 2200
           },
           {
-            "frames": 2,
             "file": "/photos/hallstatt-apr-20250428-001/stack/2/2200.webp",
-            "width": 2200,
+            "frames": 2,
             "height": 1467,
             "sizes": [
               {
-                "w": 480,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/2/480.avif",
+                "w": 480,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/2/480.webp"
               },
               {
-                "w": 960,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/2/960.avif",
+                "w": 960,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/2/960.webp"
               },
               {
-                "w": 1440,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/2/1440.avif",
+                "w": 1440,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/2/1440.webp"
               },
               {
-                "w": 2200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/2/2200.avif",
+                "w": 2200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/2/2200.webp"
               }
-            ]
+            ],
+            "width": 2200
           },
           {
-            "frames": 4,
             "file": "/photos/hallstatt-apr-20250428-001/stack/4/2200.webp",
-            "width": 2200,
+            "frames": 4,
             "height": 1467,
             "sizes": [
               {
-                "w": 480,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/4/480.avif",
+                "w": 480,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/4/480.webp"
               },
               {
-                "w": 960,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/4/960.avif",
+                "w": 960,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/4/960.webp"
               },
               {
-                "w": 1440,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/4/1440.avif",
+                "w": 1440,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/4/1440.webp"
               },
               {
-                "w": 2200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/4/2200.avif",
+                "w": 2200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/4/2200.webp"
               }
-            ]
+            ],
+            "width": 2200
           },
           {
-            "frames": 8,
             "file": "/photos/hallstatt-apr-20250428-001/stack/8/2200.webp",
-            "width": 2200,
+            "frames": 8,
             "height": 1467,
             "sizes": [
               {
-                "w": 480,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/8/480.avif",
+                "w": 480,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/8/480.webp"
               },
               {
-                "w": 960,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/8/960.avif",
+                "w": 960,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/8/960.webp"
               },
               {
-                "w": 1440,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/8/1440.avif",
+                "w": 1440,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/8/1440.webp"
               },
               {
-                "w": 2200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/8/2200.avif",
+                "w": 2200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/8/2200.webp"
               }
-            ]
+            ],
+            "width": 2200
           },
           {
-            "frames": 16,
             "file": "/photos/hallstatt-apr-20250428-001/stack/16/2200.webp",
-            "width": 2200,
+            "frames": 16,
             "height": 1467,
             "sizes": [
               {
-                "w": 480,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/16/480.avif",
+                "w": 480,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/16/480.webp"
               },
               {
-                "w": 960,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/16/960.avif",
+                "w": 960,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/16/960.webp"
               },
               {
-                "w": 1440,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/16/1440.avif",
+                "w": 1440,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/16/1440.webp"
               },
               {
-                "w": 2200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/16/2200.avif",
+                "w": 2200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/16/2200.webp"
               }
-            ]
+            ],
+            "width": 2200
           },
           {
-            "frames": 32,
             "file": "/photos/hallstatt-apr-20250428-001/stack/32/2200.webp",
-            "width": 2200,
+            "frames": 32,
             "height": 1467,
             "sizes": [
               {
-                "w": 480,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/32/480.avif",
+                "w": 480,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/32/480.webp"
               },
               {
-                "w": 960,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/32/960.avif",
+                "w": 960,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/32/960.webp"
               },
               {
-                "w": 1440,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/32/1440.avif",
+                "w": 1440,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/32/1440.webp"
               },
               {
-                "w": 2200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/32/2200.avif",
+                "w": 2200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/32/2200.webp"
               }
-            ]
+            ],
+            "width": 2200
           },
           {
-            "frames": 68,
             "file": "/photos/hallstatt-apr-20250428-001/stack/68/2200.webp",
-            "width": 2200,
+            "frames": 68,
             "height": 1467,
             "sizes": [
               {
-                "w": 480,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/68/480.avif",
+                "w": 480,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/68/480.webp"
               },
               {
-                "w": 960,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/68/960.avif",
+                "w": 960,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/68/960.webp"
               },
               {
-                "w": 1440,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/68/1440.avif",
+                "w": 1440,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/68/1440.webp"
               },
               {
-                "w": 2200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/68/2200.avif",
+                "w": 2200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/68/2200.webp"
               }
-            ]
+            ],
+            "width": 2200
           }
         ]
       }

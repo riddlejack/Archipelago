@@ -40,10 +40,11 @@ const inPair = pairItem !== undefined;
   data-arrive-target={arrive ? '' : undefined}
   data-pair-item={inPair ? String(pairItem) : undefined}
   data-shown={inPair ? String(shown) : undefined}
+  style={`--ar:${(photo.width / photo.height).toFixed(4)}`}
   aria-hidden={inPair && !shown ? 'true' : undefined}
   inert={inPair && !shown}
 >
-  <div class="photo__stage" style={`--ar:${(photo.width / photo.height).toFixed(4)}`}>
+  <div class="photo__stage">
   {behind && <slot name="behind" />}
   <a class="photo__open" href={largest.webp} data-open={photo.id} aria-label={`${alt}, open full size`}>
     <span
@@ -162,7 +163,11 @@ const inPair = pairItem !== undefined;
     justify-content: space-between;
     column-gap: 24px;
     row-gap: 2px;
-    padding: 12px 24px 0;
+    box-sizing: border-box;
+    /* Aligned with the photograph's edges, whatever its width. */
+    width: min(100%, calc((100vh - 5.5rem) * var(--ar, 1.5)));
+    margin: 0 auto;
+    padding: 12px 0 0;
     min-height: 2.6rem;
     font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
     font-variant-numeric: tabular-nums;
@@ -217,9 +222,7 @@ const inPair = pairItem !== undefined;
     width: min(100%, 560px, calc((100vh - 5.5rem) * var(--ar, 1.5)));
   }
   .photo--small .photo__caption {
-    max-width: 560px;
-    margin: 0 auto;
-    box-sizing: border-box;
+    width: min(100%, 560px, calc((100vh - 5.5rem) * var(--ar, 1.5)));
   }
   /* The night frame sits inside its computed sky: smaller than the column, so the sky shows around it. */
   .photo--sky {
@@ -232,18 +235,21 @@ const inPair = pairItem !== undefined;
   .photo--sky .photo__caption {
     position: relative;
     z-index: 1;
+    width: min(76%, calc((100vh - 12rem) * var(--ar, 1.5)));
   }
   /* In a duo each photo fills its cell; the cells share one height (Room.astro sizes them by aspect). */
   .photo--duo .photo__stage {
     width: 100%;
   }
   .photo--duo .photo__caption {
-    padding-left: 0;
-    padding-right: 0;
+    width: 100%;
   }
 
   @media (max-width: 959px) {
-    .photo__caption {
+    .photo__caption,
+    .photo--small .photo__caption,
+    .photo--sky .photo__caption {
+      width: 100%;
       padding: 10px 16px 0;
     }
     .photo__stage {

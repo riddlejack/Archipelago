@@ -377,6 +377,11 @@ def enrich(doc: dict, ctx: dict, log=print) -> list:
         reqs = story.get("conditions") or []
         if not reqs:
             continue
+        missing = sorted({r.get("photo") for r in reqs} - set(photos))
+        if missing:
+            # Like a stack declared for a photo this run does not produce: the story is not in this content set.
+            log(f"conditions: {story.get('id')}: photo(s) {', '.join(map(str, missing))} not in this content set; skipped")
+            continue
         files = {}
         for req in reqs:
             kind = req.get("kind")
