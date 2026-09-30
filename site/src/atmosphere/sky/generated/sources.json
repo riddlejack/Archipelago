@@ -1,0 +1,29 @@
+{
+  "stage": "pipeline/sky.py (T7)",
+  "attribution": [
+    "Star positions and magnitudes: HYG database v4.4 (astronexus, codeberg.org/astronexus/hyg), CC BY-SA 4.0",
+    "Milky Way brightness derived from ESA/Gaia/DPAC, CC BY-SA 3.0 IGO"
+  ],
+  "sources": {
+    "hyg": {
+      "name": "HYG star database v4.4 (Hipparcos, Yale Bright Star, Gliese)",
+      "url": "https://codeberg.org/astronexus/hyg/media/branch/main/data/hyg/CURRENT/hyg_v44.csv.gz",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "notice": "Star positions and magnitudes: HYG database v4.4 (astronexus, codeberg.org/astronexus/hyg), CC BY-SA 4.0",
+      "sha256": "00b349893b9a53106dd488d8371e8d2fa586043e500bb3cdb8bff3931682197d"
+    },
+    "gaia": {
+      "name": "Gaia's sky in colour (ESA, Gaia Data Release 2, 25 April 2018), HI-RES JPG",
+      "url": "https://www.esa.int/var/esa/storage/images/esa_multimedia/images/2018/04/gaia_s_sky_in_colour2/17475368-10-eng-GB/Gaia_s_sky_in_colour.jpg",
+      "licence": "CC BY-SA 3.0 IGO (ESA offers it under that licence or the ESA Standard Licence)",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/3.0/igo/",
+      "notice": "Milky Way brightness derived from ESA/Gaia/DPAC, CC BY-SA 3.0 IGO",
+      "sha256": "47b0daff232d986251a380fe3db87e60144c0235f3f5492c24411687d01fbd36"
+    }
+  },
+  "plate_solving": {
+    "notice": "Plate solving: astrometry.net (Lang et al. 2010), index files built from 2MASS. This publication makes use of data products from the Two Micron All Sky Survey, which is a joint project of the University of Massachusetts and the Infrared Processing and Analysis Center/California Institute of Technology, funded by the National Aeronautics and Space Administration and the National Science Foundation.",
+    "licence": "GPL-2.0 (http://data.astrometry.net/4200/LICENSE); 2MASS catalogue public domain"
+  }
+}

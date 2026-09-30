@@ -1,0 +1,4 @@
+# Raw downloads (HYG 13.6 MB, Gaia map 2.8 MB; python -m pipeline.sky fetch) and the astrometry.net
+# index files (38 MB; python -m pipeline.sky fetch-index). Re-fetchable and hash-checked; not committed.
+source/
+index/
