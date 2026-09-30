@@ -2,3 +2,7 @@ node_modules/
 dist/
 .DS_Store
 *.tsbuildinfo
+
+# triage thumbnails and index (regenerated)
+tools/triage/cache/
+tools/triage/cache-build.log

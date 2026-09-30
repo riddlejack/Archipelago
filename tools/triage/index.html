@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo triage</title>
+<style>
+  :root{color-scheme:dark;--bg:#0d0d0d;--sf:#1a1a19;--ink:#f2f2ee;--ink2:#b9b8b0;--mut:#7d7c76;--ring:rgba(255,255,255,.12);--keep:#2fbf71;--maybe:#e0a52a;--rej:#d64545;--stack:#4a90e2}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,sans-serif}
+  header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--ring);padding:10px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  header h1{font-size:16px;margin:0 8px 0 0;font-weight:600}
+  select,button,input{font:inherit;color:var(--ink);background:var(--sf);border:1px solid var(--ring);border-radius:8px;padding:6px 10px}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  .stat{color:var(--ink2);margin-left:auto;font-variant-numeric:tabular-nums}
+  main{padding:14px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+  .card{background:var(--sf);border:1px solid var(--ring);border-radius:10px;overflow:hidden;outline:none}
+  .card:focus{border-color:var(--ink)}
+  .card img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;background:#000;cursor:zoom-in}
+  .card .m{padding:8px 10px 4px;font-size:12px;color:var(--ink2);display:flex;justify-content:space-between;gap:8px}
+  .card .m b{color:var(--ink);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .card .x{padding:0 10px;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
+  .card .b{display:flex;gap:6px;padding:8px 10px 10px;align-items:center}
+  .card .b button{padding:5px 10px;font-size:12px}
+  .card .b button.k.on{background:var(--keep);border-color:var(--keep);color:#000}.card .b button.y.on{background:var(--maybe);border-color:var(--maybe);color:#000}.card .b button.r.on{background:var(--rej);border-color:var(--rej);color:#fff}.card .b button.s.on{background:var(--stack);border-color:var(--stack);color:#fff}
+  .card .b input{flex:1;min-width:60px;padding:5px 8px;font-size:12px}
+  .card.keep{border-color:var(--keep)}.card.reject{opacity:.45}.card.maybe{border-color:var(--maybe)}.card.stack{border-color:var(--stack)}
+  .tag{display:inline-block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;border-radius:999px;border:1px solid var(--ring);color:var(--ink2);margin-left:6px}
+  .more{grid-column:1/-1;color:var(--mut);font-size:12px;padding:4px 2px}
+  dialog{border:0;background:transparent;padding:0;max-width:96vw;max-height:96vh}dialog img{max-width:96vw;max-height:96vh;display:block}dialog::backdrop{background:rgba(0,0,0,.9)}
+  .help{color:var(--mut);font-size:12px}
+</style></head><body>
+<header>
+  <h1>Photo triage</h1>
+  <select id="trip"></select>
+  <div class="tabs" id="tabs"></div>
+  <label class="help"><input type="checkbox" id="unmarked"> unmarked only</label>
+  <span class="help">keys: K keep · M maybe · R reject · S stack · Z zoom</span>
+  <span class="stat" id="stat"></span>
+</header>
+<main id="grid"></main>
+<dialog id="dlg"><img id="dlgimg" alt=""></dialog>
+<script>
+const CLASSES=[['final','Finals'],['process','Process / stacks'],['phone','Phone'],['small','Small'],['other','Other']];
+let IDX=null, MARKS={}, trip=null, cls='final';
+const $=s=>document.querySelector(s);
+async function load(){ IDX=await (await fetch('/api/index')).json(); MARKS=await (await fetch('/api/marks')).json();
+  const counts={}; IDX.files.forEach(f=>{counts[f.trip]=(counts[f.trip]||0)+1});
+  $('#trip').innerHTML=IDX.trips.map(t=>`<option value="${t}">${t} (${counts[t]})</option>`).join('');
+  const pref=['hallstatt-feb','hallstatt-apr','abisko','morocco','mallorca','athens-meteora','wyoming'].find(t=>IDX.trips.includes(t)); trip=pref||IDX.trips[0]; $('#trip').value=trip; render(); }
+function fmt(f){ const mb=(f.bytes/1e6).toFixed(1); const d=f.w&&f.h?`${f.w}×${f.h}`:'?'; const e=f.exposure||{}; const ex=[e.t?(e.t>=1?e.t+'s':'1/'+Math.round(1/e.t)):null,e.f?'f/'+e.f:null,e.iso?'ISO '+e.iso:null,e.mm?Math.round(e.mm)+'mm':null].filter(Boolean).join(' · '); return `${d} · ${mb} MB${ex?' · '+ex:''}${f.dt?' · '+f.dt.slice(0,16):''}`; }
+function mark(f){ return (MARKS[f.id]||{}).mark||''; }
+function render(){
+  const items=IDX.files.filter(f=>f.trip===trip);
+  const cc={}; items.forEach(f=>{cc[f.class]=(cc[f.class]||0)+1});
+  $('#tabs').innerHTML=CLASSES.filter(([c])=>cc[c]).map(([c,l])=>`<button class="${c===cls?'on':''}" data-c="${c}">${l} <span style="opacity:.6">${cc[c]||0}</span></button>`).join('');
+  $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{cls=b.dataset.c;render();});
+  let list=items.filter(f=>f.class===cls);
+  // collapse sequences and duplicate groups to one representative each
+  const seen=new Set(); const rows=[];
+  list.sort((a,b)=>(a.dt||'').localeCompare(b.dt||'')||a.name.localeCompare(b.name));
+  for(const f of list){ const key=f.sequence||(f.dup_group?'dup:'+f.dup_group:null); if(key){ if(seen.has(key)) continue; seen.add(key); const grp=list.filter(g=>(g.sequence||(g.dup_group?'dup:'+g.dup_group:null))===key); rows.push({rep:f.sequence?grp[0]:grp.find(g=>g.dup_rank===0)||grp[0],grp}); } else rows.push({rep:f,grp:[f]}); }
+  const unmarkedOnly=$('#unmarked').checked;
+  const shown=rows.filter(r=>!unmarkedOnly||!mark(r.rep));
+  const marked=items.filter(f=>mark(f)).length;
+  $('#stat').textContent=`${trip}: ${items.length} files · ${marked} marked · showing ${shown.length} cards`;
+  $('#grid').innerHTML=shown.map(({rep:f,grp})=>{ const m=mark(f); const note=(MARKS[f.id]||{}).note||''; const tag=f.sequence?`<span class="tag">${grp.length}-frame sequence</span>`:(grp.length>1?`<span class="tag">+${grp.length-1} similar</span>`:''); const src=f.source==='lightroom'?'<span class="tag">lightroom</span>':'';
+    return `<div class="card ${m}" tabindex="0" data-id="${f.id}"><img loading="lazy" src="/thumbs/${f.id}.jpg" alt="${f.name}" data-full="/thumbs/${f.id}.jpg"><div class="m"><b title="${f.rel}">${f.name.split('__')[0]}</b><span>${tag}${src}</span></div><div class="x">${fmt(f)}</div><div class="b"><button class="k ${m==='keep'?'on':''}" data-m="keep">Keep</button><button class="y ${m==='maybe'?'on':''}" data-m="maybe">Maybe</button><button class="r ${m==='reject'?'on':''}" data-m="reject">Reject</button>${f.sequence||f.ext==='.nef'||f.ext==='.dng'?`<button class="s ${m==='stack'?'on':''}" data-m="stack" title="process material: keep for a stack/story, not as a gallery photo">Stack</button>`:''}<input placeholder="note" value="${note.replace(/"/g,'&quot;')}"></div></div>`; }).join('') + (shown.length===0?'<div class="more">Nothing here.</div>':'');
+  $('#grid').querySelectorAll('.card').forEach(card=>{ const f=IDX.files.find(x=>x.id===card.dataset.id); const grp=rows.find(r=>r.rep.id===f.id).grp;
+    card.querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>setMark(grp,b.dataset.m===mark(f)?'':b.dataset.m));
+    card.querySelector('input').onchange=e=>post({id:f.id,trip:f.trip,class:f.class,path:f.rel,note:e.target.value});
+    card.querySelector('img').onclick=()=>{ $('#dlgimg').src=card.querySelector('img').dataset.full; $('#dlg').showModal(); };
+    card.onkeydown=e=>{ const k=e.key.toLowerCase(); const map={k:'keep',m:'maybe',r:'reject',s:'stack'}; if(map[k]){e.preventDefault();setMark(grp,map[k]===mark(f)?'':map[k]);} if(k==='z'){card.querySelector('img').click();} };
+  });
+}
+async function setMark(grp,m){ for(const f of grp){ MARKS[f.id]={...(MARKS[f.id]||{}),id:f.id,mark:m,trip:f.trip,class:f.class,path:f.rel}; await post({id:f.id,trip:f.trip,class:f.class,path:f.rel,mark:m}); } render(); }
+async function post(body){ await fetch('/api/mark',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); }
+$('#trip').onchange=e=>{trip=e.target.value;cls='final';render();}; $('#unmarked').onchange=render; $('#dlg').onclick=()=>$('#dlg').close();
+load();
+</script></body></html>

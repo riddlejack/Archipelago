@@ -6,5 +6,15 @@
     "offset_applied_s is the number of seconds to add to the corrected_local that content.json shows for those frames while their offset_applied_s is 0, to get the true local time. Example of the arithmetic only: shown 18:10:00, truly taken at 17:40:00 local, so offset_applied_s is -1800.",
     "One entry per trip and model. An entry for an unknown trip, an iPhone, a duplicate, an unknown field, or a trip with two bodies of the same model fails the run. An empty 'offsets' list changes nothing."
   ],
-  "offsets": []
+  "offsets": [
+    {
+      "trip": "hallstatt-apr",
+      "model": "NIKON D7500",
+      "make": "NIKON CORPORATION",
+      "offset_applied_s": 0,
+      "basis": "Jack confirmed in chat on 2026-09-30 that the April 28 night frame was taken at about 00:42 CEST from the funicular top station; this matches the skyline-and-star fit (-1 to +3 min), so the shown corrected_local needs no further shift.",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    }
+  ]
 }
