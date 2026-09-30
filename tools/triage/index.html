@@ -2,75 +2,100 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Photo triage</title>
 <style>
-  :root{color-scheme:dark;--bg:#0d0d0d;--sf:#1a1a19;--ink:#f2f2ee;--ink2:#b9b8b0;--mut:#7d7c76;--ring:rgba(255,255,255,.12);--keep:#2fbf71;--maybe:#e0a52a;--rej:#d64545;--stack:#4a90e2}
+  :root{color-scheme:dark;--bg:#0d0d0d;--sf:#1a1a19;--ink:#f2f2ee;--ink2:#b9b8b0;--mut:#7d7c76;--ring:rgba(255,255,255,.12);--keep:#2fbf71;--maybe:#e0a52a;--edit:#b57bee;--rej:#d64545;--stack:#4a90e2;--sel:#ffffff}
   *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,sans-serif}
-  header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--ring);padding:10px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--ring);padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
   header h1{font-size:16px;margin:0 8px 0 0;font-weight:600}
   select,button,input{font:inherit;color:var(--ink);background:var(--sf);border:1px solid var(--ring);border-radius:8px;padding:6px 10px}
-  .tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.tabs .sep{width:1px;background:var(--ring);margin:0 4px}
   .stat{color:var(--ink2);margin-left:auto;font-variant-numeric:tabular-nums}
+  .help{color:var(--mut);font-size:12px}
   main{padding:14px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
-  .card{background:var(--sf);border:1px solid var(--ring);border-radius:10px;overflow:hidden;outline:none}
-  .card:focus{border-color:var(--ink)}
-  .card img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;background:#000;cursor:zoom-in}
+  .card{background:var(--sf);border:2px solid var(--ring);border-radius:10px;overflow:hidden;outline:none;position:relative;cursor:default}
+  .card:focus{border-color:var(--ink2)}
+  .card.selected{border-color:var(--sel);box-shadow:0 0 0 2px var(--sel) inset}
+  .card img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;background:#000}
+  .card .z{position:absolute;top:8px;right:8px;font-size:11px;padding:3px 7px;border-radius:999px;background:rgba(0,0,0,.6);border:1px solid var(--ring);cursor:zoom-in}
   .card .m{padding:8px 10px 4px;font-size:12px;color:var(--ink2);display:flex;justify-content:space-between;gap:8px}
   .card .m b{color:var(--ink);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .card .x{padding:0 10px;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
-  .card .b{display:flex;gap:6px;padding:8px 10px 10px;align-items:center}
-  .card .b button{padding:5px 10px;font-size:12px}
-  .card .b button.k.on{background:var(--keep);border-color:var(--keep);color:#000}.card .b button.y.on{background:var(--maybe);border-color:var(--maybe);color:#000}.card .b button.r.on{background:var(--rej);border-color:var(--rej);color:#fff}.card .b button.s.on{background:var(--stack);border-color:var(--stack);color:#fff}
-  .card .b input{flex:1;min-width:60px;padding:5px 8px;font-size:12px}
-  .card.keep{border-color:var(--keep)}.card.reject{opacity:.45}.card.maybe{border-color:var(--maybe)}.card.stack{border-color:var(--stack)}
+  .card .b{display:flex;gap:5px;padding:8px 10px 10px;align-items:center;flex-wrap:wrap}
+  .card .b button{padding:5px 9px;font-size:12px}
+  .card .b input{flex:1;min-width:80px;padding:5px 8px;font-size:12px}
+  button.k.on{background:var(--keep);border-color:var(--keep);color:#000}button.y.on{background:var(--maybe);border-color:var(--maybe);color:#000}button.e.on{background:var(--edit);border-color:var(--edit);color:#000}button.r.on{background:var(--rej);border-color:var(--rej);color:#fff}button.s.on{background:var(--stack);border-color:var(--stack);color:#fff}
+  .card.keep{border-color:var(--keep)}.card.reject{opacity:.45}.card.maybe{border-color:var(--maybe)}.card.edit{border-color:var(--edit)}.card.stack{border-color:var(--stack)}
+  .card.selected.keep,.card.selected.maybe,.card.selected.edit,.card.selected.stack{border-color:var(--sel)}
   .tag{display:inline-block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;border-radius:999px;border:1px solid var(--ring);color:var(--ink2);margin-left:6px}
   .more{grid-column:1/-1;color:var(--mut);font-size:12px;padding:4px 2px}
+  #batch{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:6;background:var(--sf);border:1px solid var(--ink2);border-radius:12px;padding:10px 14px;display:none;gap:8px;align-items:center;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+  #batch.on{display:flex}#batch b{margin-right:6px}
   dialog{border:0;background:transparent;padding:0;max-width:96vw;max-height:96vh}dialog img{max-width:96vw;max-height:96vh;display:block}dialog::backdrop{background:rgba(0,0,0,.9)}
-  .help{color:var(--mut);font-size:12px}
 </style></head><body>
 <header>
   <h1>Photo triage</h1>
   <select id="trip"></select>
   <div class="tabs" id="tabs"></div>
   <label class="help"><input type="checkbox" id="unmarked"> unmarked only</label>
-  <span class="help">keys: K keep · M maybe · R reject · S stack · Z zoom</span>
+  <span class="help">click a card to select · shift-click for a range · keys K keep · M maybe · E edits needed · R reject · S stack · Z zoom · Esc clear selection</span>
   <span class="stat" id="stat"></span>
 </header>
 <main id="grid"></main>
+<div id="batch"><b id="bcount"></b><button class="k" data-m="keep">Keep</button><button class="y" data-m="maybe">Maybe</button><button class="e" data-m="edit">Edits needed</button><button class="r" data-m="reject">Reject</button><button class="s" data-m="stack">Stack</button><button data-m="">Unmark</button><button id="bclear">Clear selection</button></div>
 <dialog id="dlg"><img id="dlgimg" alt=""></dialog>
 <script>
 const CLASSES=[['final','Finals'],['process','Process / stacks'],['phone','Phone'],['small','Small'],['other','Other']];
-let IDX=null, MARKS={}, trip=null, cls='final';
+const MARKTABS=[['maybe','Maybes'],['edit','Edits needed'],['keep','Keeps'],['stack','Stacks'],['reject','Rejected']];
+const MARKS_DEF=[['keep','k','Keep','K'],['maybe','y','Maybe','M'],['edit','e','Edits needed','E'],['reject','r','Reject','R'],['stack','s','Stack','S']];
+let IDX=null, MARKS={}, trip=null, tab='final', ROWS=[], selected=new Set(), anchor=null;
 const $=s=>document.querySelector(s);
 async function load(){ IDX=await (await fetch('/api/index')).json(); MARKS=await (await fetch('/api/marks')).json();
   const counts={}; IDX.files.forEach(f=>{counts[f.trip]=(counts[f.trip]||0)+1});
-  $('#trip').innerHTML=IDX.trips.map(t=>`<option value="${t}">${t} (${counts[t]})</option>`).join('');
+  $('#trip').innerHTML=`<option value="*">all trips (${IDX.files.length})</option>`+IDX.trips.map(t=>`<option value="${t}">${t} (${counts[t]})</option>`).join('');
   const pref=['hallstatt-feb','hallstatt-apr','abisko','morocco','mallorca','athens-meteora','wyoming'].find(t=>IDX.trips.includes(t)); trip=pref||IDX.trips[0]; $('#trip').value=trip; render(); }
 function fmt(f){ const mb=(f.bytes/1e6).toFixed(1); const d=f.w&&f.h?`${f.w}×${f.h}`:'?'; const e=f.exposure||{}; const ex=[e.t?(e.t>=1?e.t+'s':'1/'+Math.round(1/e.t)):null,e.f?'f/'+e.f:null,e.iso?'ISO '+e.iso:null,e.mm?Math.round(e.mm)+'mm':null].filter(Boolean).join(' · '); return `${d} · ${mb} MB${ex?' · '+ex:''}${f.dt?' · '+f.dt.slice(0,16):''}`; }
 function mark(f){ return (MARKS[f.id]||{}).mark||''; }
+function gkey(f){ return f.sequence||(f.dup_group?'dup:'+f.dup_group:null); }
 function render(){
-  const items=IDX.files.filter(f=>f.trip===trip);
-  const cc={}; items.forEach(f=>{cc[f.class]=(cc[f.class]||0)+1});
-  $('#tabs').innerHTML=CLASSES.filter(([c])=>cc[c]).map(([c,l])=>`<button class="${c===cls?'on':''}" data-c="${c}">${l} <span style="opacity:.6">${cc[c]||0}</span></button>`).join('');
-  $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{cls=b.dataset.c;render();});
-  let list=items.filter(f=>f.class===cls);
-  // collapse sequences and duplicate groups to one representative each
-  const seen=new Set(); const rows=[];
-  list.sort((a,b)=>(a.dt||'').localeCompare(b.dt||'')||a.name.localeCompare(b.name));
-  for(const f of list){ const key=f.sequence||(f.dup_group?'dup:'+f.dup_group:null); if(key){ if(seen.has(key)) continue; seen.add(key); const grp=list.filter(g=>(g.sequence||(g.dup_group?'dup:'+g.dup_group:null))===key); rows.push({rep:f.sequence?grp[0]:grp.find(g=>g.dup_rank===0)||grp[0],grp}); } else rows.push({rep:f,grp:[f]}); }
+  const items=IDX.files.filter(f=>trip==='*'||f.trip===trip);
+  const cc={}; items.forEach(f=>{cc[f.class]=(cc[f.class]||0)+1; const m=mark(f); if(m) cc['m:'+m]=(cc['m:'+m]||0)+1;});
+  $('#tabs').innerHTML=CLASSES.filter(([c])=>cc[c]).map(([c,l])=>`<button class="${c===tab?'on':''}" data-c="${c}">${l} <span style="opacity:.6">${cc[c]||0}</span></button>`).join('')+'<span class="sep"></span>'+MARKTABS.map(([m,l])=>`<button class="${'m:'+m===tab?'on':''}" data-c="m:${m}">${l} <span style="opacity:.6">${cc['m:'+m]||0}</span></button>`).join('');
+  $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.c;selected.clear();anchor=null;render();});
+  let list=tab.startsWith('m:')?items.filter(f=>mark(f)===tab.slice(2)):items.filter(f=>f.class===tab);
+  list.sort((a,b)=>a.trip.localeCompare(b.trip)||(a.dt||'').localeCompare(b.dt||'')||a.name.localeCompare(b.name));
+  const seen=new Set(); ROWS=[];
+  for(const f of list){ const key=gkey(f); if(key){ if(seen.has(key)) continue; seen.add(key); const grp=list.filter(g=>gkey(g)===key); ROWS.push({rep:f.sequence?grp[0]:grp.find(g=>g.dup_rank===0)||grp[0],grp}); } else ROWS.push({rep:f,grp:[f]}); }
   const unmarkedOnly=$('#unmarked').checked;
-  const shown=rows.filter(r=>!unmarkedOnly||!mark(r.rep));
+  const shown=ROWS.filter(r=>!unmarkedOnly||!mark(r.rep)); ROWS=shown;
   const marked=items.filter(f=>mark(f)).length;
-  $('#stat').textContent=`${trip}: ${items.length} files · ${marked} marked · showing ${shown.length} cards`;
-  $('#grid').innerHTML=shown.map(({rep:f,grp})=>{ const m=mark(f); const note=(MARKS[f.id]||{}).note||''; const tag=f.sequence?`<span class="tag">${grp.length}-frame sequence</span>`:(grp.length>1?`<span class="tag">+${grp.length-1} similar</span>`:''); const src=f.source==='lightroom'?'<span class="tag">lightroom</span>':'';
-    return `<div class="card ${m}" tabindex="0" data-id="${f.id}"><img loading="lazy" src="/thumbs/${f.id}.jpg" alt="${f.name}" data-full="/thumbs/${f.id}.jpg"><div class="m"><b title="${f.rel}">${f.name.split('__')[0]}</b><span>${tag}${src}</span></div><div class="x">${fmt(f)}</div><div class="b"><button class="k ${m==='keep'?'on':''}" data-m="keep">Keep</button><button class="y ${m==='maybe'?'on':''}" data-m="maybe">Maybe</button><button class="r ${m==='reject'?'on':''}" data-m="reject">Reject</button>${f.sequence||f.ext==='.nef'||f.ext==='.dng'?`<button class="s ${m==='stack'?'on':''}" data-m="stack" title="process material: keep for a stack/story, not as a gallery photo">Stack</button>`:''}<input placeholder="note" value="${note.replace(/"/g,'&quot;')}"></div></div>`; }).join('') + (shown.length===0?'<div class="more">Nothing here.</div>':'');
-  $('#grid').querySelectorAll('.card').forEach(card=>{ const f=IDX.files.find(x=>x.id===card.dataset.id); const grp=rows.find(r=>r.rep.id===f.id).grp;
-    card.querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>setMark(grp,b.dataset.m===mark(f)?'':b.dataset.m));
-    card.querySelector('input').onchange=e=>post({id:f.id,trip:f.trip,class:f.class,path:f.rel,note:e.target.value});
-    card.querySelector('img').onclick=()=>{ $('#dlgimg').src=card.querySelector('img').dataset.full; $('#dlg').showModal(); };
-    card.onkeydown=e=>{ const k=e.key.toLowerCase(); const map={k:'keep',m:'maybe',r:'reject',s:'stack'}; if(map[k]){e.preventDefault();setMark(grp,map[k]===mark(f)?'':map[k]);} if(k==='z'){card.querySelector('img').click();} };
+  $('#stat').textContent=`${trip==='*'?'all trips':trip}: ${items.length} files · ${marked} marked · ${shown.length} cards`;
+  $('#grid').innerHTML=shown.map(({rep:f,grp})=>{ const m=mark(f); const note=(MARKS[f.id]||{}).note||''; const tag=f.sequence?`<span class="tag">${grp.length}-frame sequence</span>`:(grp.length>1?`<span class="tag">+${grp.length-1} similar</span>`:''); const src=f.source==='lightroom'?'<span class="tag">lightroom</span>':''; const tr=trip==='*'?`<span class="tag">${f.trip}</span>`:'';
+    const btns=MARKS_DEF.filter(([v])=>v!=='stack'||f.sequence||f.ext==='.nef'||f.ext==='.dng').map(([v,c,l])=>`<button class="${c} ${m===v?'on':''}" data-m="${v}">${l}</button>`).join('');
+    return `<div class="card ${m} ${selected.has(f.id)?'selected':''}" tabindex="0" data-id="${f.id}"><img loading="lazy" src="/thumbs/${f.id}.jpg" alt="${f.name}"><span class="z">zoom</span><div class="m"><b title="${f.rel}">${f.name.split('__')[0]}</b><span>${tr}${tag}${src}</span></div><div class="x">${fmt(f)}</div><div class="b">${btns}<input placeholder="note" value="${note.replace(/"/g,'&quot;')}"></div></div>`; }).join('') + (shown.length===0?'<div class="more">Nothing here.</div>':'');
+  $('#grid').querySelectorAll('.card').forEach(card=>{ const row=ROWS.find(r=>r.rep.id===card.dataset.id); const f=row.rep;
+    card.querySelectorAll('button[data-m]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();setMark([row],b.dataset.m===mark(f)?'':b.dataset.m);});
+    const inp=card.querySelector('input'); inp.onchange=e=>post({id:f.id,trip:f.trip,class:f.class,path:f.rel,note:e.target.value}); inp.onkeydown=e=>e.stopPropagation(); inp.onclick=e=>e.stopPropagation();
+    card.querySelector('.z').onclick=ev=>{ev.stopPropagation();zoom(f);};
+    card.onclick=ev=>{ if(ev.target.closest('button,input')) return; select(f.id,ev.shiftKey); };
+    card.onkeydown=e=>{ if(e.target.tagName==='INPUT') return; const k=e.key.toLowerCase(); const map={k:'keep',m:'maybe',e:'edit',r:'reject',s:'stack'};
+      if(map[k]){e.preventDefault(); const rows=selected.size&&selected.has(f.id)?ROWS.filter(r=>selected.has(r.rep.id)):[row]; setMark(rows,map[k]===mark(f)?'':map[k]);}
+      if(k==='z'){e.preventDefault();zoom(f);} if(k===' '){e.preventDefault();select(f.id,e.shiftKey);} };
   });
+  batchBar();
 }
-async function setMark(grp,m){ for(const f of grp){ MARKS[f.id]={...(MARKS[f.id]||{}),id:f.id,mark:m,trip:f.trip,class:f.class,path:f.rel}; await post({id:f.id,trip:f.trip,class:f.class,path:f.rel,mark:m}); } render(); }
+function zoom(f){ $('#dlgimg').src=`/thumbs/${f.id}.jpg`; $('#dlg').showModal(); }
+function select(id,range){
+  const order=ROWS.map(r=>r.rep.id);
+  if(range&&anchor!==null&&order.includes(anchor)){ const a=order.indexOf(anchor), b=order.indexOf(id); const [lo,hi]=a<b?[a,b]:[b,a]; for(let i=lo;i<=hi;i++) selected.add(order[i]); }
+  else { if(selected.has(id)) selected.delete(id); else selected.add(id); anchor=id; }
+  document.querySelectorAll('.card').forEach(c=>c.classList.toggle('selected',selected.has(c.dataset.id))); batchBar();
+}
+function batchBar(){ const n=selected.size; $('#batch').classList.toggle('on',n>0); $('#bcount').textContent=`${n} selected`; }
+async function setMark(rows,m){ const ids=[]; for(const r of rows) for(const f of r.grp){ MARKS[f.id]={...(MARKS[f.id]||{}),id:f.id,mark:m,trip:f.trip,class:f.class,path:f.rel}; ids.push({id:f.id,trip:f.trip,class:f.class,path:f.rel,mark:m}); }
+  await fetch('/api/marks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(ids)}); selected.clear(); anchor=null; render(); }
 async function post(body){ await fetch('/api/mark',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); }
-$('#trip').onchange=e=>{trip=e.target.value;cls='final';render();}; $('#unmarked').onchange=render; $('#dlg').onclick=()=>$('#dlg').close();
+$('#batch').querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>setMark(ROWS.filter(r=>selected.has(r.rep.id)),b.dataset.m));
+$('#bclear').onclick=()=>{selected.clear();anchor=null;document.querySelectorAll('.card.selected').forEach(c=>c.classList.remove('selected'));batchBar();};
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('#dlg').open){$('#bclear').click();} });
+$('#trip').onchange=e=>{trip=e.target.value;selected.clear();anchor=null;render();}; $('#unmarked').onchange=render; $('#dlg').onclick=()=>$('#dlg').close();
 load();
 </script></body></html>

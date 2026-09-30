@@ -38,17 +38,21 @@ class H(SimpleHTTPRequestHandler):
             self.directory = CACHE
         return super().do_GET()
     def do_POST(self):
-        if urlparse(self.path).path != '/api/mark':
+        path = urlparse(self.path).path
+        if path not in ('/api/mark', '/api/marks'):
             self.send_error(404); return
         n = int(self.headers.get('Content-Length', 0)); body = json.loads(self.rfile.read(n) or b'{}')
+        bodies = body if isinstance(body, list) else [body]
         with lock:
             marks = load_marks()
-            r = marks.get(body['id'], {'id': body['id'], 'trip': body.get('trip', ''), 'class': body.get('class', ''), 'path': body.get('path', ''), 'note': '', 'mark': ''})
-            if 'mark' in body: r['mark'] = body['mark']
-            if 'note' in body: r['note'] = body['note']
-            r['updated'] = datetime.now().isoformat(timespec='seconds')
-            marks[body['id']] = r; save_marks(marks)
-        self._json({'ok': True})
+            for b in bodies:
+                r = marks.get(b['id'], {'id': b['id'], 'trip': b.get('trip', ''), 'class': b.get('class', ''), 'path': b.get('path', ''), 'note': '', 'mark': ''})
+                if 'mark' in b: r['mark'] = b['mark']
+                if 'note' in b: r['note'] = b['note']
+                r['updated'] = datetime.now().isoformat(timespec='seconds')
+                marks[b['id']] = r
+            save_marks(marks)
+        self._json({'ok': True, 'n': len(bodies)})
     def _json(self, obj):
         data = json.dumps(obj).encode()
         self.send_response(200); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(data))); self.end_headers(); self.wfile.write(data)
