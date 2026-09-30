@@ -1,0 +1,56 @@
+---
+// Local preview harness for the analytics (T16). Not a site page: it exists only when
+// src/analytics/preview/preview.mjs injects the route /_preview/analytics/ into a
+// build. It renders the block on a dark ground at the ambient clamp's ceiling. With
+// --content FILE (a content.json, e.g. a planted copy with its analytics recomputed by
+// `python -m pipeline.stats --content FILE`), preview.mjs passes that file's photos and
+// analytics here in ANALYTICS_PREVIEW_JSON, and the page renders them instead.
+import Analytics from '../Analytics.astro';
+
+const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
+const file = env.ANALYTICS_PREVIEW_FILE;
+const doc: { photos?: unknown; analytics?: unknown } | undefined = env.ANALYTICS_PREVIEW_JSON ? JSON.parse(env.ANALYTICS_PREVIEW_JSON) : undefined;
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="noindex" />
+    <title>Analytics preview</title>
+  </head>
+  <body>
+    <p class="harness-note" data-harness>
+      Analytics preview harness{file ? ` (content from ${file})` : ' (content.json)'}. Not a site page.
+    </p>
+    <main>
+      {doc ? <Analytics analytics={doc.analytics} photos={doc.photos as never} /> : <Analytics />}
+    </main>
+  </body>
+</html>
+
+<style>
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: oklch(0.14 0.01 60);
+  }
+  main {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 48px 24px 64px;
+  }
+  .harness-note {
+    margin: 0;
+    padding: 6px 12px;
+    font: 11px/1.4 ui-monospace, Menlo, monospace;
+    color: #111;
+    background: #d9c27a;
+  }
+  @media (max-width: 560px) {
+    main {
+      padding: 32px 16px 48px;
+    }
+  }
+</style>

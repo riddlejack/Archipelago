@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-30T05:55:53Z",
+  "generated_at": "2026-09-30T06:47:38Z",
   "photos": [
     {
       "id": "hallstatt-feb-20250224-001",
@@ -112,6 +112,73 @@
             "webp": "/photos/hallstatt-feb-20250224-001/2200.webp"
           }
         ]
+      },
+      "composition": {
+        "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
+        "sky": 0.0,
+        "water": 0.340312,
+        "mountain": 0.472806,
+        "vegetation": 0.038599,
+        "building": 0.11154,
+        "road": 8e-06,
+        "sand": 0.0,
+        "person": 0.0,
+        "other": 0.036735,
+        "unavailable": [
+          "snow"
+        ],
+        "classes": {
+          "mountain": 0.472806,
+          "water": 0.295822,
+          "building": 0.100621,
+          "lake": 0.040485,
+          "tree": 0.038599,
+          "boat": 0.024979,
+          "tower": 0.010919,
+          "pier": 0.0092,
+          "river": 0.004005,
+          "car": 0.002555
+        },
+        "linear_rgb": {
+          "water": [
+            0.016524,
+            0.033099,
+            0.042179
+          ],
+          "mountain": [
+            0.056968,
+            0.073781,
+            0.096129
+          ],
+          "vegetation": [
+            0.020994,
+            0.038422,
+            0.053511
+          ],
+          "building": [
+            0.221983,
+            0.191375,
+            0.179323
+          ],
+          "road": [
+            0.379665,
+            0.30894,
+            0.273396
+          ],
+          "other": [
+            0.224444,
+            0.227463,
+            0.241133
+          ]
+        },
+        "computed": "model",
+        "check": {
+          "verdict": "partly-wrong",
+          "note": "A snowy patch of the mountainside is read as tree. The lake, church, houses, boats and pier are right.",
+          "checked_by": "Claude Opus 5.5",
+          "checker": "ai",
+          "checked_on": "2026-09-30"
+        }
       }
     },
     {
@@ -225,6 +292,69 @@
             "webp": "/photos/abisko-20250322-001/2200.webp"
           }
         ]
+      },
+      "composition": {
+        "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
+        "sky": 0.837118,
+        "water": 0.0,
+        "mountain": 0.016152,
+        "vegetation": 0.010277,
+        "building": 0.031849,
+        "road": 1.3e-05,
+        "sand": 0.0,
+        "person": 0.0,
+        "other": 0.104591,
+        "unavailable": [
+          "snow"
+        ],
+        "classes": {
+          "sky": 0.837118,
+          "earth": 0.104471,
+          "building": 0.02408,
+          "mountain": 0.016152,
+          "tree": 0.010277,
+          "house": 0.007769
+        },
+        "linear_rgb": {
+          "sky": [
+            0.051993,
+            0.188462,
+            0.026813
+          ],
+          "mountain": [
+            0.005466,
+            0.008572,
+            0.00211
+          ],
+          "vegetation": [
+            0.052627,
+            0.016381,
+            0.004832
+          ],
+          "building": [
+            0.15113,
+            0.058802,
+            0.031798
+          ],
+          "road": [
+            0.000304,
+            0.000341,
+            0.000228
+          ],
+          "other": [
+            0.020096,
+            0.017217,
+            0.004406
+          ]
+        },
+        "computed": "model",
+        "check": {
+          "verdict": "right",
+          "note": "The aurora is read as sky. The snowy ground is read as earth (10.4 percent), because the model has no snow class.",
+          "checked_by": "Claude Opus 5.5",
+          "checker": "ai",
+          "checked_on": "2026-09-30"
+        }
       }
     },
     {
@@ -338,6 +468,62 @@
             "webp": "/photos/abisko-20250322-002/2200.webp"
           }
         ]
+      },
+      "composition": {
+        "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
+        "sky": 0.87223,
+        "water": 0.0,
+        "mountain": 0.059683,
+        "vegetation": 0.000366,
+        "building": 0.043267,
+        "road": 0.0,
+        "sand": 0.0,
+        "person": 0.0,
+        "other": 0.024454,
+        "unavailable": [
+          "snow"
+        ],
+        "classes": {
+          "sky": 0.87223,
+          "mountain": 0.059683,
+          "building": 0.043267,
+          "earth": 0.024455
+        },
+        "linear_rgb": {
+          "sky": [
+            0.067301,
+            0.135728,
+            0.051513
+          ],
+          "mountain": [
+            0.0153,
+            0.023059,
+            0.01421
+          ],
+          "vegetation": [
+            0.001999,
+            0.007579,
+            0.004695
+          ],
+          "building": [
+            0.390967,
+            0.243549,
+            0.199391
+          ],
+          "other": [
+            0.018889,
+            0.025499,
+            0.011561
+          ]
+        },
+        "computed": "model",
+        "check": {
+          "verdict": "right",
+          "note": "The aurora is read as sky, the mountains as mountain and the village lights as building. The snowy foreground is read as earth (2.4 percent).",
+          "checked_by": "Claude Opus 5.5",
+          "checker": "ai",
+          "checked_on": "2026-09-30"
+        }
       }
     },
     {
@@ -451,6 +637,51 @@
             "webp": "/photos/abisko-20250323-001/2200.webp"
           }
         ]
+      },
+      "composition": {
+        "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
+        "sky": 0.0,
+        "water": 0.449277,
+        "mountain": 0.542915,
+        "vegetation": 0.0,
+        "building": 0.007808,
+        "road": 0.0,
+        "sand": 0.0,
+        "person": 0.0,
+        "other": 0.0,
+        "unavailable": [
+          "snow"
+        ],
+        "classes": {
+          "mountain": 0.542915,
+          "sea": 0.449277,
+          "house": 0.007808
+        },
+        "linear_rgb": {
+          "water": [
+            0.076084,
+            0.117679,
+            0.143766
+          ],
+          "mountain": [
+            0.217759,
+            0.247414,
+            0.244301
+          ],
+          "building": [
+            0.160279,
+            0.091358,
+            0.037591
+          ]
+        },
+        "computed": "model",
+        "check": {
+          "verdict": "right",
+          "note": "The mountainside is read as mountain and the hut as house. The frozen lake is read as sea (44.9 percent), so here ice counts as water.",
+          "checked_by": "Claude Opus 5.5",
+          "checker": "ai",
+          "checked_on": "2026-09-30"
+        }
       }
     },
     {
@@ -564,6 +795,76 @@
             "webp": "/photos/morocco-20250403-001/2200.webp"
           }
         ]
+      },
+      "composition": {
+        "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
+        "sky": 0.191451,
+        "water": 0.0,
+        "mountain": 0.002245,
+        "vegetation": 0.0,
+        "building": 0.000381,
+        "road": 0.002941,
+        "sand": 0.38562,
+        "person": 0.123376,
+        "other": 0.293986,
+        "unavailable": [
+          "snow"
+        ],
+        "classes": {
+          "sand": 0.38562,
+          "earth": 0.214884,
+          "sky": 0.191451,
+          "person": 0.123376,
+          "animal": 0.079013,
+          "mountain": 0.001834,
+          "road": 0.001565,
+          "dirt track": 0.001376
+        },
+        "linear_rgb": {
+          "sky": [
+            0.865983,
+            0.867565,
+            0.790188
+          ],
+          "mountain": [
+            0.675931,
+            0.383719,
+            0.127656
+          ],
+          "building": [
+            0.88688,
+            0.55271,
+            0.174321
+          ],
+          "road": [
+            0.638921,
+            0.338742,
+            0.095593
+          ],
+          "sand": [
+            0.65388,
+            0.370831,
+            0.121918
+          ],
+          "person": [
+            0.285795,
+            0.184133,
+            0.101251
+          ],
+          "other": [
+            0.567797,
+            0.302136,
+            0.081343
+          ]
+        },
+        "computed": "model",
+        "check": {
+          "verdict": "partly-wrong",
+          "note": "The sunlit dune on the right is read as earth (21.5 percent) instead of sand. The riders are read as person and the camels as animal.",
+          "checked_by": "Claude Opus 5.5",
+          "checker": "ai",
+          "checked_on": "2026-09-30"
+        }
       }
     },
     {
@@ -677,6 +978,45 @@
             "webp": "/photos/morocco-20250403-002/2200.webp"
           }
         ]
+      },
+      "composition": {
+        "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
+        "sky": 0.471199,
+        "water": 0.0,
+        "mountain": 0.0,
+        "vegetation": 0.0,
+        "building": 0.0,
+        "road": 0.0,
+        "sand": 0.528801,
+        "person": 0.0,
+        "other": 0.0,
+        "unavailable": [
+          "snow"
+        ],
+        "classes": {
+          "sand": 0.528801,
+          "sky": 0.471199
+        },
+        "linear_rgb": {
+          "sky": [
+            0.770118,
+            0.805147,
+            0.769599
+          ],
+          "sand": [
+            0.450758,
+            0.222005,
+            0.064334
+          ]
+        },
+        "computed": "model",
+        "check": {
+          "verdict": "right",
+          "note": "Sand and sky, split along the dune line.",
+          "checked_by": "Claude Opus 5.5",
+          "checker": "ai",
+          "checked_on": "2026-09-30"
+        }
       }
     },
     {
@@ -790,6 +1130,45 @@
             "webp": "/photos/morocco-20250403-003/2200.webp"
           }
         ]
+      },
+      "composition": {
+        "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
+        "sky": 0.404922,
+        "water": 0.0,
+        "mountain": 0.0,
+        "vegetation": 0.0,
+        "building": 0.0,
+        "road": 0.0,
+        "sand": 0.595078,
+        "person": 0.0,
+        "other": 0.0,
+        "unavailable": [
+          "snow"
+        ],
+        "classes": {
+          "sand": 0.595078,
+          "sky": 0.404922
+        },
+        "linear_rgb": {
+          "sky": [
+            0.778851,
+            0.814477,
+            0.782136
+          ],
+          "sand": [
+            0.485657,
+            0.242666,
+            0.069817
+          ]
+        },
+        "computed": "model",
+        "check": {
+          "verdict": "right",
+          "note": "Sand and sky, split along the dune line.",
+          "checked_by": "Claude Opus 5.5",
+          "checker": "ai",
+          "checked_on": "2026-09-30"
+        }
       }
     },
     {
@@ -903,6 +1282,68 @@
             "webp": "/photos/morocco-20250403-004/2200.webp"
           }
         ]
+      },
+      "composition": {
+        "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
+        "sky": 0.460075,
+        "water": 0.0,
+        "mountain": 0.042056,
+        "vegetation": 0.0,
+        "building": 0.000416,
+        "road": 0.0,
+        "sand": 0.491575,
+        "person": 0.00194,
+        "other": 0.003938,
+        "unavailable": [
+          "snow"
+        ],
+        "classes": {
+          "sand": 0.491575,
+          "sky": 0.460075,
+          "mountain": 0.042056,
+          "earth": 0.003301,
+          "person": 0.00194
+        },
+        "linear_rgb": {
+          "sky": [
+            0.469216,
+            0.428317,
+            0.311877
+          ],
+          "mountain": [
+            0.426279,
+            0.283112,
+            0.157586
+          ],
+          "building": [
+            0.591214,
+            0.411418,
+            0.221225
+          ],
+          "sand": [
+            0.606278,
+            0.243571,
+            0.032005
+          ],
+          "person": [
+            0.550968,
+            0.405759,
+            0.275784
+          ],
+          "other": [
+            0.432213,
+            0.182606,
+            0.029277
+          ]
+        },
+        "computed": "model",
+        "check": {
+          "verdict": "right",
+          "note": "Sand and sky, the distant hills as mountain, and the walker as person.",
+          "checked_by": "Claude Opus 5.5",
+          "checker": "ai",
+          "checked_on": "2026-09-30"
+        }
       }
     },
     {
@@ -1016,6 +1457,77 @@
             "webp": "/photos/mallorca-20250406-001/2200.webp"
           }
         ]
+      },
+      "composition": {
+        "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
+        "sky": 0.496924,
+        "water": 0.166039,
+        "mountain": 0.142615,
+        "vegetation": 0.003245,
+        "building": 0.012627,
+        "road": 6e-06,
+        "sand": 0.0,
+        "person": 0.0,
+        "other": 0.178544,
+        "unavailable": [
+          "snow"
+        ],
+        "classes": {
+          "sky": 0.496924,
+          "earth": 0.165998,
+          "mountain": 0.142615,
+          "sea": 0.130024,
+          "water": 0.036015,
+          "rock": 0.012544,
+          "building": 0.007166,
+          "house": 0.005461,
+          "tree": 0.003074
+        },
+        "linear_rgb": {
+          "sky": [
+            0.166801,
+            0.261867,
+            0.4311
+          ],
+          "water": [
+            0.005461,
+            0.027725,
+            0.107584
+          ],
+          "mountain": [
+            0.090269,
+            0.073072,
+            0.056681
+          ],
+          "vegetation": [
+            0.003554,
+            0.009613,
+            0.010668
+          ],
+          "building": [
+            0.330165,
+            0.288835,
+            0.277411
+          ],
+          "road": [
+            0.892142,
+            0.815015,
+            0.689743
+          ],
+          "other": [
+            0.12099,
+            0.099568,
+            0.079517
+          ]
+        },
+        "computed": "model",
+        "check": {
+          "verdict": "partly-wrong",
+          "note": "The road under the light trails is not read as road (under 0.1 percent); it goes to earth and mountain along with the scrub. The sky, sea and lighthouse are right.",
+          "checked_by": "Claude Opus 5.5",
+          "checker": "ai",
+          "checked_on": "2026-09-30"
+        }
       }
     },
     {
@@ -1129,6 +1641,57 @@
             "webp": "/photos/hallstatt-apr-20250427-001/2200.webp"
           }
         ]
+      },
+      "composition": {
+        "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
+        "sky": 0.436146,
+        "water": 0.185589,
+        "mountain": 0.143916,
+        "vegetation": 0.234349,
+        "building": 0.0,
+        "road": 0.0,
+        "sand": 0.0,
+        "person": 0.0,
+        "other": 0.0,
+        "unavailable": [
+          "snow"
+        ],
+        "classes": {
+          "sky": 0.436146,
+          "tree": 0.234349,
+          "water": 0.185589,
+          "mountain": 0.143916
+        },
+        "linear_rgb": {
+          "sky": [
+            0.106497,
+            0.100054,
+            0.136191
+          ],
+          "water": [
+            0.293429,
+            0.295684,
+            0.372053
+          ],
+          "mountain": [
+            0.008696,
+            0.006443,
+            0.005937
+          ],
+          "vegetation": [
+            0.01408,
+            0.017393,
+            0.019052
+          ]
+        },
+        "computed": "model",
+        "check": {
+          "verdict": "partly-wrong",
+          "note": "The bright core of the Milky Way is read as water (18.6 percent), so the sky share is short by about that much. The trees and ridge are right.",
+          "checked_by": "Claude Opus 5.5",
+          "checker": "ai",
+          "checked_on": "2026-09-30"
+        }
       }
     },
     {
@@ -1242,6 +1805,69 @@
             "webp": "/photos/athens-meteora-20250504-001/2200.webp"
           }
         ]
+      },
+      "composition": {
+        "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
+        "sky": 0.021894,
+        "water": 0.0,
+        "mountain": 0.649579,
+        "vegetation": 0.29258,
+        "building": 0.009045,
+        "road": 0.000132,
+        "sand": 0.0,
+        "person": 0.0,
+        "other": 0.02677,
+        "unavailable": [
+          "snow"
+        ],
+        "classes": {
+          "mountain": 0.649579,
+          "tree": 0.291876,
+          "sky": 0.021894,
+          "earth": 0.014414,
+          "land": 0.012358,
+          "building": 0.009045
+        },
+        "linear_rgb": {
+          "sky": [
+            0.813008,
+            0.817936,
+            0.850863
+          ],
+          "mountain": [
+            0.145201,
+            0.186012,
+            0.221968
+          ],
+          "vegetation": [
+            0.057216,
+            0.076265,
+            0.051251
+          ],
+          "building": [
+            0.147574,
+            0.085736,
+            0.074755
+          ],
+          "road": [
+            0.447035,
+            0.37059,
+            0.332684
+          ],
+          "other": [
+            0.239357,
+            0.277975,
+            0.259924
+          ]
+        },
+        "computed": "model",
+        "check": {
+          "verdict": "right",
+          "note": "The rock towers and distant ranges are read as mountain, the forest as tree and the monastery buildings as building. The fields are read as earth and land.",
+          "checked_by": "Claude Opus 5.5",
+          "checker": "ai",
+          "checked_on": "2026-09-30"
+        }
       }
     },
     {
@@ -1355,6 +1981,63 @@
             "webp": "/photos/athens-meteora-20250504-002/2200.webp"
           }
         ]
+      },
+      "composition": {
+        "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
+        "sky": 0.260128,
+        "water": 0.0,
+        "mountain": 0.6487,
+        "vegetation": 0.07077,
+        "building": 0.019553,
+        "road": 0.0,
+        "sand": 0.0,
+        "person": 0.0,
+        "other": 0.000849,
+        "unavailable": [
+          "snow"
+        ],
+        "classes": {
+          "mountain": 0.6487,
+          "sky": 0.260128,
+          "tree": 0.0692,
+          "building": 0.019553,
+          "grass": 0.00157
+        },
+        "linear_rgb": {
+          "sky": [
+            0.383678,
+            0.481354,
+            0.490534
+          ],
+          "mountain": [
+            0.11539,
+            0.169651,
+            0.174096
+          ],
+          "vegetation": [
+            0.038675,
+            0.043225,
+            0.023469
+          ],
+          "building": [
+            0.343704,
+            0.209647,
+            0.143051
+          ],
+          "other": [
+            0.175765,
+            0.159816,
+            0.121076
+          ]
+        },
+        "computed": "model",
+        "check": {
+          "verdict": "right",
+          "note": "Sky, the rock and the ranges as mountain, the monastery as building, and the trees.",
+          "checked_by": "Claude Opus 5.5",
+          "checker": "ai",
+          "checked_on": "2026-09-30"
+        }
       }
     },
     {
@@ -1471,7 +2154,66 @@
       },
       "same_frame_as": [
         "wyoming-20250809-002"
-      ]
+      ],
+      "composition": {
+        "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
+        "sky": 0.035802,
+        "water": 0.0,
+        "mountain": 0.051453,
+        "vegetation": 0.911074,
+        "building": 0.0,
+        "road": 0.0,
+        "sand": 0.0,
+        "person": 0.000363,
+        "other": 0.001308,
+        "unavailable": [
+          "snow"
+        ],
+        "classes": {
+          "grass": 0.537145,
+          "flower": 0.246789,
+          "tree": 0.098187,
+          "mountain": 0.051453,
+          "sky": 0.035802,
+          "plant": 0.028953,
+          "wall": 0.001307
+        },
+        "linear_rgb": {
+          "sky": [
+            0.790231,
+            0.851193,
+            0.954605
+          ],
+          "mountain": [
+            0.419726,
+            0.552445,
+            0.811746
+          ],
+          "vegetation": [
+            0.354685,
+            0.347722,
+            0.231149
+          ],
+          "person": [
+            0.132696,
+            0.112339,
+            0.075901
+          ],
+          "other": [
+            0.425828,
+            0.418861,
+            0.536043
+          ]
+        },
+        "computed": "model",
+        "check": {
+          "verdict": "right",
+          "note": "The meadow is read as grass, the flower spikes as flower and the blurred peaks as mountain, with trees and a strip of sky.",
+          "checked_by": "Claude Opus 5.5",
+          "checker": "ai",
+          "checked_on": "2026-09-30"
+        }
+      }
     },
     {
       "id": "wyoming-20250809-002",
@@ -1587,7 +2329,80 @@
       },
       "same_frame_as": [
         "wyoming-20250809-001"
-      ]
+      ],
+      "composition": {
+        "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
+        "sky": 0.025441,
+        "water": 0.000561,
+        "mountain": 0.015021,
+        "vegetation": 0.224243,
+        "building": 0.200896,
+        "road": 0.0,
+        "sand": 0.0,
+        "person": 0.054131,
+        "other": 0.479707,
+        "unavailable": [
+          "snow"
+        ],
+        "classes": {
+          "wall": 0.263881,
+          "earth": 0.205844,
+          "building": 0.200896,
+          "flower": 0.114033,
+          "grass": 0.093059,
+          "person": 0.054131,
+          "sky": 0.025441,
+          "tree": 0.015559,
+          "mountain": 0.015021,
+          "signboard": 0.008955,
+          "plant": 0.001592
+        },
+        "linear_rgb": {
+          "sky": [
+            0.24342,
+            0.306694,
+            0.157041
+          ],
+          "water": [
+            0.269229,
+            0.431538,
+            0.257369
+          ],
+          "mountain": [
+            0.265111,
+            0.397728,
+            0.171468
+          ],
+          "vegetation": [
+            0.211592,
+            0.225529,
+            0.301325
+          ],
+          "building": [
+            0.231076,
+            0.285601,
+            0.304945
+          ],
+          "person": [
+            0.327457,
+            0.265529,
+            0.574643
+          ],
+          "other": [
+            0.27185,
+            0.384859,
+            0.212925
+          ]
+        },
+        "computed": "model",
+        "check": {
+          "verdict": "wrong",
+          "note": "A close-up. The blurred background is read as wall, earth and building (67 percent together) and the bee as person (5.4 percent). Only the flowers and some of the grass are right.",
+          "checked_by": "Claude Opus 5.5",
+          "checker": "ai",
+          "checked_on": "2026-09-30"
+        }
+      }
     }
   ],
   "trips": [
@@ -2042,6 +2857,464 @@
         "file": "pipeline/config/legs.json",
         "present": false
       }
+    }
+  },
+  "analytics": {
+    "basis": {
+      "rule": "the photos the site shows: curation candidate, keep or flagship; people not friends-uncleared; wrong_version absent or false (site/src/lib/content.ts)",
+      "photos": [
+        "hallstatt-feb-20250224-001",
+        "abisko-20250322-001",
+        "abisko-20250322-002",
+        "abisko-20250323-001",
+        "morocco-20250403-001",
+        "morocco-20250403-002",
+        "morocco-20250403-003",
+        "morocco-20250403-004",
+        "mallorca-20250406-001",
+        "hallstatt-apr-20250427-001",
+        "athens-meteora-20250504-001",
+        "athens-meteora-20250504-002",
+        "wyoming-20250809-001",
+        "wyoming-20250809-002"
+      ],
+      "frames": 13,
+      "same_frame": [
+        [
+          "wyoming-20250809-001",
+          "wyoming-20250809-002"
+        ]
+      ],
+      "by_curation": {
+        "candidate": 14,
+        "keep": 0,
+        "flagship": 0
+      },
+      "left_out": 0
+    },
+    "composition": {
+      "weighting": "mean of per-photo pixel fractions; each photo counted once",
+      "computed": "model",
+      "photos_segmented": [
+        "hallstatt-feb-20250224-001",
+        "abisko-20250322-001",
+        "abisko-20250322-002",
+        "abisko-20250323-001",
+        "morocco-20250403-001",
+        "morocco-20250403-002",
+        "morocco-20250403-003",
+        "morocco-20250403-004",
+        "mallorca-20250406-001",
+        "hallstatt-apr-20250427-001",
+        "athens-meteora-20250504-001",
+        "athens-meteora-20250504-002",
+        "wyoming-20250809-001",
+        "wyoming-20250809-002"
+      ],
+      "photos_not_segmented": [],
+      "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
+      "unavailable": [
+        "snow"
+      ],
+      "groups": {
+        "sky": 0.322381,
+        "water": 0.081556,
+        "mountain": 0.199081,
+        "vegetation": 0.127536,
+        "building": 0.031242,
+        "road": 0.000221,
+        "sand": 0.142934,
+        "person": 0.012844,
+        "other": 0.082206
+      },
+      "colours": {
+        "sky": "#99a59c",
+        "water": "#525d6a",
+        "mountain": "#677175",
+        "vegetation": "#818272",
+        "building": "#888482",
+        "road": "#d09d5c",
+        "sand": "#c28c4a",
+        "person": "#957f88",
+        "other": "#948e68"
+      },
+      "check": {
+        "checked": [
+          "hallstatt-feb-20250224-001",
+          "abisko-20250322-001",
+          "abisko-20250322-002",
+          "abisko-20250323-001",
+          "morocco-20250403-001",
+          "morocco-20250403-002",
+          "morocco-20250403-003",
+          "morocco-20250403-004",
+          "mallorca-20250406-001",
+          "hallstatt-apr-20250427-001",
+          "athens-meteora-20250504-001",
+          "athens-meteora-20250504-002",
+          "wyoming-20250809-001",
+          "wyoming-20250809-002"
+        ],
+        "not_checked": [],
+        "by_verdict": {
+          "right": 9,
+          "partly-wrong": 4,
+          "wrong": 1
+        },
+        "checked_by": [
+          "Claude Opus 5.5"
+        ],
+        "checker": [
+          "ai"
+        ],
+        "misread": [
+          {
+            "id": "hallstatt-feb-20250224-001",
+            "verdict": "partly-wrong",
+            "note": "A snowy patch of the mountainside is read as tree. The lake, church, houses, boats and pier are right."
+          },
+          {
+            "id": "morocco-20250403-001",
+            "verdict": "partly-wrong",
+            "note": "The sunlit dune on the right is read as earth (21.5 percent) instead of sand. The riders are read as person and the camels as animal."
+          },
+          {
+            "id": "mallorca-20250406-001",
+            "verdict": "partly-wrong",
+            "note": "The road under the light trails is not read as road (under 0.1 percent); it goes to earth and mountain along with the scrub. The sky, sea and lighthouse are right."
+          },
+          {
+            "id": "hallstatt-apr-20250427-001",
+            "verdict": "partly-wrong",
+            "note": "The bright core of the Milky Way is read as water (18.6 percent), so the sky share is short by about that much. The trees and ridge are right."
+          },
+          {
+            "id": "wyoming-20250809-002",
+            "verdict": "wrong",
+            "note": "A close-up. The blurred background is read as wall, earth and building (67 percent together) and the bee as person (5.4 percent). Only the flowers and some of the grass are right."
+          }
+        ]
+      }
+    },
+    "exposure_ledger": {
+      "entries": [
+        {
+          "id": "frames",
+          "value": 13,
+          "unit": "frames",
+          "op": "count",
+          "source": "exif",
+          "inputs": [
+            "hallstatt-feb-20250224-001",
+            "abisko-20250322-001",
+            "abisko-20250322-002",
+            "abisko-20250323-001",
+            "morocco-20250403-001",
+            "morocco-20250403-002",
+            "morocco-20250403-003",
+            "morocco-20250403-004",
+            "mallorca-20250406-001",
+            "hallstatt-apr-20250427-001",
+            "athens-meteora-20250504-001",
+            "athens-meteora-20250504-002",
+            "wyoming-20250809-001"
+          ]
+        },
+        {
+          "id": "shutter-open",
+          "value": 95.046825,
+          "unit": "s",
+          "op": "sum",
+          "source": "exif",
+          "inputs": [
+            "hallstatt-feb-20250224-001",
+            "abisko-20250322-001",
+            "abisko-20250322-002",
+            "abisko-20250323-001",
+            "morocco-20250403-001",
+            "morocco-20250403-002",
+            "morocco-20250403-003",
+            "morocco-20250403-004",
+            "mallorca-20250406-001",
+            "hallstatt-apr-20250427-001",
+            "athens-meteora-20250504-001",
+            "athens-meteora-20250504-002",
+            "wyoming-20250809-001"
+          ],
+          "stacks_counted": []
+        },
+        {
+          "id": "longest-exposure",
+          "value": 30.0,
+          "unit": "s",
+          "op": "max",
+          "source": "exif",
+          "inputs": [
+            "abisko-20250322-002",
+            "hallstatt-apr-20250427-001"
+          ]
+        },
+        {
+          "id": "highest-iso",
+          "value": 5600,
+          "unit": "ISO",
+          "op": "max",
+          "source": "exif",
+          "inputs": [
+            "hallstatt-feb-20250224-001"
+          ]
+        }
+      ],
+      "withheld": [
+        {
+          "id": "latest-local-time",
+          "reason": "no-corrected-clock",
+          "photos": [
+            "hallstatt-feb-20250224-001",
+            "abisko-20250322-001",
+            "abisko-20250322-002",
+            "abisko-20250323-001",
+            "morocco-20250403-001",
+            "morocco-20250403-002",
+            "morocco-20250403-003",
+            "morocco-20250403-004",
+            "mallorca-20250406-001",
+            "hallstatt-apr-20250427-001",
+            "athens-meteora-20250504-001",
+            "athens-meteora-20250504-002",
+            "wyoming-20250809-001"
+          ]
+        },
+        {
+          "id": "coldest-shoot",
+          "reason": "no-weather-at-capture"
+        },
+        {
+          "id": "highest-shoot",
+          "reason": "no-verified-position"
+        }
+      ]
+    },
+    "exposure_clock": {
+      "included": [],
+      "excluded": [
+        {
+          "id": "hallstatt-feb-20250224-001",
+          "photos": [
+            "hallstatt-feb-20250224-001"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "abisko-20250322-001",
+          "photos": [
+            "abisko-20250322-001"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "abisko-20250322-002",
+          "photos": [
+            "abisko-20250322-002"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "abisko-20250323-001",
+          "photos": [
+            "abisko-20250323-001"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "morocco-20250403-001",
+          "photos": [
+            "morocco-20250403-001"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "morocco-20250403-002",
+          "photos": [
+            "morocco-20250403-002"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "morocco-20250403-003",
+          "photos": [
+            "morocco-20250403-003"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "morocco-20250403-004",
+          "photos": [
+            "morocco-20250403-004"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "mallorca-20250406-001",
+          "photos": [
+            "mallorca-20250406-001"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "hallstatt-apr-20250427-001",
+          "photos": [
+            "hallstatt-apr-20250427-001"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "athens-meteora-20250504-001",
+          "photos": [
+            "athens-meteora-20250504-001"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "athens-meteora-20250504-002",
+          "photos": [
+            "athens-meteora-20250504-002"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "wyoming-20250809-001",
+          "photos": [
+            "wyoming-20250809-001",
+            "wyoming-20250809-002"
+          ],
+          "reason": "correction_source none"
+        }
+      ],
+      "excluded_by_reason": {
+        "correction_source none": 13
+      },
+      "arcs": [],
+      "arcs_note": "no stack record carries its first frame's corrected time"
+    },
+    "histograms": {
+      "hour_of_day": {
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "included": 0,
+        "excluded": 13
+      },
+      "focal_35mm": {
+        "unit": "mm, 35 mm equivalent",
+        "source": "exif",
+        "values": [
+          {
+            "mm": 27.0,
+            "frames": 2,
+            "inputs": [
+              "abisko-20250322-001",
+              "abisko-20250322-002"
+            ]
+          },
+          {
+            "mm": 45.0,
+            "frames": 8,
+            "inputs": [
+              "athens-meteora-20250504-001",
+              "hallstatt-apr-20250427-001",
+              "mallorca-20250406-001",
+              "morocco-20250403-001",
+              "morocco-20250403-002",
+              "morocco-20250403-003",
+              "morocco-20250403-004",
+              "wyoming-20250809-001"
+            ]
+          },
+          {
+            "mm": 48.0,
+            "frames": 1,
+            "inputs": [
+              "hallstatt-feb-20250224-001"
+            ]
+          },
+          {
+            "mm": 78.0,
+            "frames": 1,
+            "inputs": [
+              "athens-meteora-20250504-002"
+            ]
+          },
+          {
+            "mm": 247.0,
+            "frames": 1,
+            "inputs": [
+              "abisko-20250323-001"
+            ]
+          }
+        ],
+        "missing": []
+      },
+      "lens": {
+        "source": "exif",
+        "values": [
+          {
+            "lens": "30.0 mm f/1.4",
+            "frames": 8,
+            "inputs": [
+              "athens-meteora-20250504-001",
+              "hallstatt-apr-20250427-001",
+              "mallorca-20250406-001",
+              "morocco-20250403-001",
+              "morocco-20250403-002",
+              "morocco-20250403-003",
+              "morocco-20250403-004",
+              "wyoming-20250809-001"
+            ]
+          },
+          {
+            "lens": "18.0-300.0 mm f/3.5-5.6",
+            "frames": 5,
+            "inputs": [
+              "abisko-20250322-001",
+              "abisko-20250322-002",
+              "abisko-20250323-001",
+              "athens-meteora-20250504-002",
+              "hallstatt-feb-20250224-001"
+            ]
+          }
+        ],
+        "missing": []
+      },
+      "withheld": [
+        {
+          "id": "camera-split",
+          "reason": "camera-bodies-unconfirmed"
+        }
+      ]
     }
   }
 }

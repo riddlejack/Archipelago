@@ -1,0 +1,177 @@
+---
+// Exposure clock (T16; vision section 4, items 17 and 18). A 24-hour dial, midnight
+// at the top: each exposure with a corrected clock is a tick on the rim at its local
+// time, and the bars inside are the hour-of-day histogram of the same exposures.
+// A photo whose camera clock is not corrected (time.correction_source `none`) is
+// never placed; the number left off is printed under the dial with the reason.
+// Stack sessions would be arcs; no stack record carries its first frame's corrected
+// time yet, so none is drawn. Static SVG, no script and no motion.
+//
+// Props: `analytics` and `photos` default to content.json's (a preview or a planted
+// test passes both).
+import type { Photo } from '../lib/content';
+import { analyticsFor, dialPoint, nameOf, photoCount } from './analytics';
+
+interface Props {
+  analytics?: unknown;
+  photos?: readonly Photo[];
+}
+
+const { a, photos } = analyticsFor(Astro.props.analytics, Astro.props.photos);
+const clock = a.exposure_clock;
+const hours = a.histograms.hour_of_day.counts;
+const nPhotos = a.basis.photos.length;
+const placed = photoCount(clock.included);
+const left = photoCount(clock.excluded);
+
+const C = 160;
+const R = 136;
+const R0 = 46;
+const RMAX = R - 32;
+const pt = (m: number, r: number) => dialPoint(m, r, C, C).join(',');
+/** A radial segment at minute m from radius r1 to r2. */
+const seg = (m: number, r1: number, r2: number) => {
+  const [x1, y1] = dialPoint(m, r1, C, C);
+  const [x2, y2] = dialPoint(m, r2, C, C);
+  return { x1, y1, x2, y2 };
+};
+const hourTicks = Array.from({ length: 24 }, (_, h) => ({ h, ...seg(h * 60, R, R - (h % 6 === 0 ? 9 : 4)) }));
+const hourLabels = [0, 6, 12, 18].map((h) => {
+  const [x, y] = dialPoint(h * 60, R - 21, C, C);
+  return { text: String(h).padStart(2, '0'), x, y };
+});
+const max = Math.max(1, ...hours);
+const bars = hours
+  .map((n, h) => ({ n, h }))
+  .filter((b) => b.n > 0)
+  .map(({ n, h }) => {
+    const m1 = h * 60 + 5;
+    const m2 = (h + 1) * 60 - 5;
+    const r1 = R0 + ((RMAX - R0) * n) / max;
+    return {
+      h,
+      n,
+      d: `M${pt(m1, R0)} L${pt(m1, r1)} A${r1},${r1} 0 0 1 ${pt(m2, r1)} L${pt(m2, R0)} A${R0},${R0} 0 0 0 ${pt(m1, R0)} Z`,
+    };
+  });
+const ticks = clock.included.map((e) => ({ id: e.id, minute: e.minute, ...seg(e.minute, R + 7, R - 13) }));
+
+const one = left === 1;
+const REASON: Record<string, string> = {
+  'correction_source none': one
+    ? 'Its time comes from a camera clock not yet checked against a phone, so it could be off.'
+    : 'Their times come from a camera clock not yet checked against a phone, so they could be off.',
+  'corrected_local unreadable': one ? 'Its corrected time could not be read.' : 'Their corrected times could not be read.',
+};
+const reasons = Object.keys(clock.excluded_by_reason).map((k) => REASON[k] ?? `${k}.`);
+const leftNote = left ? `Left off: ${left} photograph${one ? '' : 's'}. ${reasons.join(' ')}` : '';
+const summary = `${placed} of ${nPhotos} photographs placed on a 24-hour dial${left ? `; ${left} left off` : ''}.`;
+---
+
+<figure class="xc" data-exposure-clock data-placed={placed} data-left-off={left}>
+  <figcaption class="xc__heading" id="exposure-clock-heading">Time of day</figcaption>
+  <svg class="xc__dial" viewBox="0 0 320 320" role="img" aria-labelledby="exposure-clock-heading exposure-clock-desc">
+    <desc id="exposure-clock-desc">{summary}</desc>
+    <circle cx={C} cy={C} r={R} class="xc__rim" />
+    <circle cx={C} cy={C} r={R0} class="xc__base" />
+    {hourTicks.map((t) => <line x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} class={t.h % 6 === 0 ? 'xc__hour xc__hour--major' : 'xc__hour'} />)}
+    {hourLabels.map((l) => <text x={l.x} y={l.y} class="xc__label" text-anchor="middle" dominant-baseline="central">{l.text}</text>)}
+    {bars.map((b) => <path d={b.d} class="xc__bar" data-hour={b.h} data-count={b.n} />)}
+    {ticks.map((t) => <line x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} class="xc__tick" data-photo={t.id} data-minute={t.minute} />)}
+    <text x={C} y={C - 6} class="xc__count" text-anchor="middle" dominant-baseline="central">{placed}</text>
+    <text x={C} y={C + 18} class="xc__of" text-anchor="middle" dominant-baseline="central">of {nPhotos}</text>
+  </svg>
+  {
+    clock.included.length > 0 && (
+      <ol class="xc__list">
+        {clock.included.map((e) => (
+          <li data-photo={e.id}>
+            <span class="xc__time">{e.local.slice(0, 5)}</span> {e.photos.map((id) => nameOf(id, photos)).join(' · ')}
+          </li>
+        ))}
+      </ol>
+    )
+  }
+  <p class="xc__key">Midnight at the top. Each tick on the rim is one exposure at its local time; the bars inside count them by hour.</p>
+  {leftNote && <p class="xc__left" data-left-off-note>{leftNote}</p>}
+</figure>
+
+<style>
+  .xc {
+    margin: 0;
+    color: var(--an-ink, #ebe7e0);
+    font: 400 14px/1.45 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  }
+  .xc__heading {
+    margin: 0 0 12px;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    color: var(--an-muted, #a8a39a);
+  }
+  .xc__dial {
+    display: block;
+    width: 100%;
+    max-width: 320px;
+    height: auto;
+  }
+  .xc__rim {
+    fill: none;
+    stroke: rgba(235, 231, 224, 0.22);
+    stroke-width: 1;
+  }
+  .xc__base {
+    fill: none;
+    stroke: rgba(235, 231, 224, 0.12);
+    stroke-width: 1;
+  }
+  .xc__hour {
+    stroke: rgba(235, 231, 224, 0.3);
+    stroke-width: 1;
+  }
+  .xc__hour--major {
+    stroke: rgba(235, 231, 224, 0.55);
+  }
+  .xc__label {
+    font: 400 10.5px ui-sans-serif, system-ui, -apple-system, sans-serif;
+    fill: var(--an-faint, #8f8a82);
+    font-variant-numeric: tabular-nums;
+  }
+  .xc__bar {
+    fill: rgba(235, 231, 224, 0.26);
+  }
+  .xc__tick {
+    stroke: var(--an-ink, #ebe7e0);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+  }
+  .xc__count {
+    font: 400 40px ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    fill: var(--an-ink, #ebe7e0);
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+  .xc__of {
+    font: 400 11.5px ui-sans-serif, system-ui, -apple-system, sans-serif;
+    fill: var(--an-muted, #a8a39a);
+  }
+  .xc__list {
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 12px;
+    color: var(--an-muted, #a8a39a);
+  }
+  .xc__time {
+    color: var(--an-ink, #ebe7e0);
+    font-variant-numeric: tabular-nums;
+  }
+  .xc__key,
+  .xc__left {
+    margin: 12px 0 0;
+    max-width: 44ch;
+    font-size: 11.5px;
+    color: var(--an-faint, #8f8a82);
+  }
+  .xc__left {
+    color: var(--an-muted, #a8a39a);
+  }
+</style>

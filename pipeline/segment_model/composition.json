@@ -1,0 +1,1091 @@
+{
+  "_about": "Per-photo ADE20K pixel fractions from pipeline/segment.py (T16), keyed by the source file's sha256. Model-computed: the labels describe pixels as the model classes them, not what a photograph is of or what Jack meant. Written by `segment.sh run`; never edit by hand.",
+  "model": {
+    "repo": "microsoft/beit-large-finetuned-ade-640-640",
+    "revision": "a38fe98baf3d5a6f69fa1a07a62b698780e5dcb1",
+    "licence": "Apache-2.0",
+    "publisher": "Microsoft",
+    "paper": "Bao, Dong and Wei, BEiT: BERT Pre-Training of Image Transformers, arXiv:2106.08254 (2021)",
+    "code": "https://github.com/microsoft/unilm/tree/master/beit",
+    "training_data": "ImageNet-21k (self-supervised), ImageNet-1k, then ADE20K SceneParsing (150 classes) at 640 x 640",
+    "url": "https://huggingface.co/microsoft/beit-large-finetuned-ade-640-640",
+    "files": {
+      "config.json": {
+        "bytes": 6969,
+        "sha256": "571891bb54d2fc78c519d06cf426d6041ca274e51257f7edc87eaa5b5313ba79"
+      },
+      "preprocessor_config.json": {
+        "bytes": 276,
+        "sha256": "b96d45f026df0566e5d27b68c71c2b93102cc06bdd332048c377025d71592fc4"
+      },
+      "README.md": {
+        "bytes": 5397,
+        "sha256": "bd1fac542d8a8c56eccf06ecfdceeb5c656a8795dcc60ee02446649c6551c703"
+      },
+      "model.safetensors": {
+        "bytes": 2257394552,
+        "sha256": "49a9dfc6b9d1ee8880886869a6637fe9558fce030e272ecc1cc6b28c408e00be"
+      }
+    }
+  },
+  "inference": {
+    "resize": "short side 640, long side at most 2560, bicubic",
+    "normalise": "mean 0.5, std 0.5 per channel",
+    "mode": "slide",
+    "crop": 640,
+    "stride": 426,
+    "device": "cpu",
+    "dtype": "float32",
+    "fractions": "pixel counts of the argmax label map at the resized size"
+  },
+  "environment": {
+    "python": "3.14.6",
+    "torch": "2.14.0",
+    "transformers": "5.17.0",
+    "numpy": "2.5.3",
+    "threads": 6,
+    "machine": "arm64"
+  },
+  "labels": [
+    "wall",
+    "building",
+    "sky",
+    "floor",
+    "tree",
+    "ceiling",
+    "road",
+    "bed",
+    "windowpane",
+    "grass",
+    "cabinet",
+    "sidewalk",
+    "person",
+    "earth",
+    "door",
+    "table",
+    "mountain",
+    "plant",
+    "curtain",
+    "chair",
+    "car",
+    "water",
+    "painting",
+    "sofa",
+    "shelf",
+    "house",
+    "sea",
+    "mirror",
+    "rug",
+    "field",
+    "armchair",
+    "seat",
+    "fence",
+    "desk",
+    "rock",
+    "wardrobe",
+    "lamp",
+    "bathtub",
+    "railing",
+    "cushion",
+    "base",
+    "box",
+    "column",
+    "signboard",
+    "chest of drawers",
+    "counter",
+    "sand",
+    "sink",
+    "skyscraper",
+    "fireplace",
+    "refrigerator",
+    "grandstand",
+    "path",
+    "stairs",
+    "runway",
+    "case",
+    "pool table",
+    "pillow",
+    "screen door",
+    "stairway",
+    "river",
+    "bridge",
+    "bookcase",
+    "blind",
+    "coffee table",
+    "toilet",
+    "flower",
+    "book",
+    "hill",
+    "bench",
+    "countertop",
+    "stove",
+    "palm",
+    "kitchen island",
+    "computer",
+    "swivel chair",
+    "boat",
+    "bar",
+    "arcade machine",
+    "hovel",
+    "bus",
+    "towel",
+    "light",
+    "truck",
+    "tower",
+    "chandelier",
+    "awning",
+    "streetlight",
+    "booth",
+    "television receiver",
+    "airplane",
+    "dirt track",
+    "apparel",
+    "pole",
+    "land",
+    "bannister",
+    "escalator",
+    "ottoman",
+    "bottle",
+    "buffet",
+    "poster",
+    "stage",
+    "van",
+    "ship",
+    "fountain",
+    "conveyer belt",
+    "canopy",
+    "washer",
+    "plaything",
+    "swimming pool",
+    "stool",
+    "barrel",
+    "basket",
+    "waterfall",
+    "tent",
+    "bag",
+    "minibike",
+    "cradle",
+    "oven",
+    "ball",
+    "food",
+    "step",
+    "tank",
+    "trade name",
+    "microwave",
+    "pot",
+    "animal",
+    "bicycle",
+    "lake",
+    "dishwasher",
+    "screen",
+    "blanket",
+    "sculpture",
+    "hood",
+    "sconce",
+    "vase",
+    "traffic light",
+    "tray",
+    "ashcan",
+    "fan",
+    "pier",
+    "crt screen",
+    "plate",
+    "monitor",
+    "bulletin board",
+    "shower",
+    "radiator",
+    "glass",
+    "clock",
+    "flag"
+  ],
+  "groups": {
+    "sky": [
+      "sky"
+    ],
+    "water": [
+      "water",
+      "sea",
+      "river",
+      "lake",
+      "waterfall",
+      "swimming pool"
+    ],
+    "mountain": [
+      "mountain",
+      "hill"
+    ],
+    "vegetation": [
+      "tree",
+      "grass",
+      "plant",
+      "flower",
+      "palm"
+    ],
+    "building": [
+      "building",
+      "house",
+      "skyscraper",
+      "tower",
+      "hovel"
+    ],
+    "road": [
+      "road",
+      "sidewalk",
+      "path",
+      "dirt track"
+    ],
+    "sand": [
+      "sand"
+    ],
+    "person": [
+      "person"
+    ]
+  },
+  "unavailable": [
+    "snow"
+  ],
+  "photos": {
+    "0a0f0502c5d0bc85b295f8fa8ba61f399058329f566d41a9d17ae9b3766b31e9": {
+      "id": "athens-meteora-20250504-001",
+      "source_px": [
+        5550,
+        2377
+      ],
+      "label_px": [
+        1494,
+        640
+      ],
+      "windows": 4,
+      "fractions": {
+        "mountain": 0.649579,
+        "tree": 0.291876,
+        "sky": 0.021894,
+        "earth": 0.014414,
+        "land": 0.012358,
+        "building": 0.009045,
+        "grass": 0.000704,
+        "path": 0.000132
+      },
+      "linear_rgb": {
+        "mountain": [
+          0.145201,
+          0.186012,
+          0.221968
+        ],
+        "tree": [
+          0.056979,
+          0.076038,
+          0.051205
+        ],
+        "sky": [
+          0.813008,
+          0.817936,
+          0.850863
+        ],
+        "earth": [
+          0.162854,
+          0.166632,
+          0.07765
+        ],
+        "land": [
+          0.328588,
+          0.407843,
+          0.472524
+        ],
+        "building": [
+          0.147574,
+          0.085736,
+          0.074755
+        ],
+        "grass": [
+          0.155269,
+          0.17045,
+          0.070305
+        ],
+        "path": [
+          0.447035,
+          0.37059,
+          0.332684
+        ]
+      }
+    },
+    "23e6d0218d2d7424b3d14cb4b28f53e6d8bd02cee6cc599ac1530374a393e423": {
+      "id": "morocco-20250403-003",
+      "source_px": [
+        5568,
+        3132
+      ],
+      "label_px": [
+        1138,
+        640
+      ],
+      "windows": 3,
+      "fractions": {
+        "sand": 0.595078,
+        "sky": 0.404922
+      },
+      "linear_rgb": {
+        "sand": [
+          0.485657,
+          0.242666,
+          0.069817
+        ],
+        "sky": [
+          0.778851,
+          0.814477,
+          0.782136
+        ]
+      }
+    },
+    "3267b921c184e50237faa126e01d994bdf678c9040279658875bced817f83fcc": {
+      "id": "hallstatt-apr-20250427-001",
+      "source_px": [
+        5568,
+        3712
+      ],
+      "label_px": [
+        960,
+        640
+      ],
+      "windows": 2,
+      "fractions": {
+        "sky": 0.436146,
+        "tree": 0.234349,
+        "water": 0.185589,
+        "mountain": 0.143916
+      },
+      "linear_rgb": {
+        "sky": [
+          0.106497,
+          0.100054,
+          0.136191
+        ],
+        "tree": [
+          0.01408,
+          0.017393,
+          0.019052
+        ],
+        "water": [
+          0.293429,
+          0.295684,
+          0.372053
+        ],
+        "mountain": [
+          0.008696,
+          0.006443,
+          0.005937
+        ]
+      }
+    },
+    "4611ad32767f353d746f387f4ae71b899b460404e59199c04e683131a6ff5250": {
+      "id": "wyoming-20250809-001",
+      "source_px": [
+        5568,
+        3712
+      ],
+      "label_px": [
+        960,
+        640
+      ],
+      "windows": 2,
+      "fractions": {
+        "grass": 0.537145,
+        "flower": 0.246789,
+        "tree": 0.098187,
+        "mountain": 0.051453,
+        "sky": 0.035802,
+        "plant": 0.028953,
+        "wall": 0.001307,
+        "person": 0.000363
+      },
+      "linear_rgb": {
+        "grass": [
+          0.378416,
+          0.411828,
+          0.170703
+        ],
+        "flower": [
+          0.363573,
+          0.248902,
+          0.38095
+        ],
+        "tree": [
+          0.199476,
+          0.224294,
+          0.197297
+        ],
+        "mountain": [
+          0.419726,
+          0.552445,
+          0.811746
+        ],
+        "sky": [
+          0.790231,
+          0.851193,
+          0.954605
+        ],
+        "plant": [
+          0.365014,
+          0.419292,
+          0.190484
+        ],
+        "wall": [
+          0.425828,
+          0.418861,
+          0.536043
+        ],
+        "person": [
+          0.132696,
+          0.112339,
+          0.075901
+        ]
+      }
+    },
+    "486fa62b1566a9c78d61e45485bb8fe87c543bbd4c51ef849647e9fb44b3b161": {
+      "id": "abisko-20250322-001",
+      "source_px": [
+        5320,
+        3547
+      ],
+      "label_px": [
+        960,
+        640
+      ],
+      "windows": 2,
+      "fractions": {
+        "sky": 0.837118,
+        "earth": 0.104471,
+        "building": 0.02408,
+        "mountain": 0.016152,
+        "tree": 0.010277,
+        "house": 0.007769,
+        "car": 0.00012,
+        "road": 1.3e-05
+      },
+      "linear_rgb": {
+        "sky": [
+          0.051993,
+          0.188462,
+          0.026813
+        ],
+        "earth": [
+          0.019436,
+          0.017009,
+          0.00431
+        ],
+        "building": [
+          0.163209,
+          0.059573,
+          0.032125
+        ],
+        "mountain": [
+          0.005466,
+          0.008572,
+          0.00211
+        ],
+        "tree": [
+          0.052627,
+          0.016381,
+          0.004832
+        ],
+        "house": [
+          0.113693,
+          0.056412,
+          0.030786
+        ],
+        "car": [
+          0.594426,
+          0.198546,
+          0.087659
+        ],
+        "road": [
+          0.000304,
+          0.000341,
+          0.000228
+        ]
+      }
+    },
+    "68786df113c3c7f47cbcc822d63680b2b0396d010dcaf7093a57d0b5e8bbb960": {
+      "id": "mallorca-20250406-001",
+      "source_px": [
+        5534,
+        3601
+      ],
+      "label_px": [
+        984,
+        640
+      ],
+      "windows": 2,
+      "fractions": {
+        "sky": 0.496924,
+        "earth": 0.165998,
+        "mountain": 0.142615,
+        "sea": 0.130024,
+        "water": 0.036015,
+        "rock": 0.012544,
+        "building": 0.007166,
+        "house": 0.005461,
+        "tree": 0.003074,
+        "grass": 0.000171,
+        "road": 6e-06
+      },
+      "linear_rgb": {
+        "sky": [
+          0.166801,
+          0.261867,
+          0.4311
+        ],
+        "earth": [
+          0.12171,
+          0.099239,
+          0.07878
+        ],
+        "mountain": [
+          0.090269,
+          0.073072,
+          0.056681
+        ],
+        "sea": [
+          0.005725,
+          0.028637,
+          0.108768
+        ],
+        "water": [
+          0.00451,
+          0.024431,
+          0.10331
+        ],
+        "rock": [
+          0.111467,
+          0.103923,
+          0.089275
+        ],
+        "building": [
+          0.324248,
+          0.319156,
+          0.316125
+        ],
+        "house": [
+          0.33793,
+          0.249047,
+          0.226611
+        ],
+        "tree": [
+          0.003648,
+          0.009601,
+          0.010627
+        ],
+        "grass": [
+          0.001858,
+          0.009837,
+          0.011398
+        ],
+        "road": [
+          0.892142,
+          0.815015,
+          0.689743
+        ]
+      }
+    },
+    "7d50eb7ce65d198f633c6d959ef5f41a6635cbd9904ca036c23d08c3b9f852c9": {
+      "id": "abisko-20250323-001",
+      "source_px": [
+        5522,
+        2794
+      ],
+      "label_px": [
+        1265,
+        640
+      ],
+      "windows": 3,
+      "fractions": {
+        "mountain": 0.542915,
+        "sea": 0.449277,
+        "house": 0.007808
+      },
+      "linear_rgb": {
+        "mountain": [
+          0.217759,
+          0.247414,
+          0.244301
+        ],
+        "sea": [
+          0.076084,
+          0.117679,
+          0.143766
+        ],
+        "house": [
+          0.160279,
+          0.091358,
+          0.037591
+        ]
+      }
+    },
+    "946ef8b2452c77af1d5c9c74ac4189dce86a95e3a68e14845691094f38ce9b7e": {
+      "id": "morocco-20250403-001",
+      "source_px": [
+        4959,
+        2917
+      ],
+      "label_px": [
+        1088,
+        640
+      ],
+      "windows": 3,
+      "fractions": {
+        "sand": 0.38562,
+        "earth": 0.214884,
+        "sky": 0.191451,
+        "person": 0.123376,
+        "animal": 0.079013,
+        "mountain": 0.001834,
+        "road": 0.001565,
+        "dirt track": 0.001376,
+        "hill": 0.000411,
+        "building": 0.000381,
+        "blanket": 6.5e-05,
+        "cushion": 2.6e-05
+      },
+      "linear_rgb": {
+        "sand": [
+          0.65388,
+          0.370831,
+          0.121918
+        ],
+        "earth": [
+          0.660994,
+          0.357706,
+          0.097666
+        ],
+        "sky": [
+          0.865983,
+          0.867565,
+          0.790188
+        ],
+        "person": [
+          0.285795,
+          0.184133,
+          0.101251
+        ],
+        "animal": [
+          0.314305,
+          0.151044,
+          0.036984
+        ],
+        "mountain": [
+          0.663118,
+          0.374988,
+          0.125313
+        ],
+        "road": [
+          0.58993,
+          0.294823,
+          0.073977
+        ],
+        "dirt track": [
+          0.694642,
+          0.388694,
+          0.120179
+        ],
+        "hill": [
+          0.733108,
+          0.422678,
+          0.138111
+        ],
+        "building": [
+          0.88688,
+          0.55271,
+          0.174321
+        ],
+        "blanket": [
+          0.666429,
+          0.321611,
+          0.06589
+        ],
+        "cushion": [
+          0.420333,
+          0.147692,
+          0.018883
+        ]
+      }
+    },
+    "9e4033f8357e9cd330fabf391a7762c00c46ec8bd83d2a90d16769eb3cbae94f": {
+      "id": "abisko-20250322-002",
+      "source_px": [
+        4872,
+        3248
+      ],
+      "label_px": [
+        960,
+        640
+      ],
+      "windows": 2,
+      "fractions": {
+        "sky": 0.87223,
+        "mountain": 0.059683,
+        "building": 0.043267,
+        "earth": 0.024455,
+        "tree": 0.000366
+      },
+      "linear_rgb": {
+        "sky": [
+          0.067301,
+          0.135728,
+          0.051513
+        ],
+        "mountain": [
+          0.0153,
+          0.023059,
+          0.01421
+        ],
+        "building": [
+          0.390967,
+          0.243549,
+          0.199391
+        ],
+        "earth": [
+          0.018889,
+          0.025499,
+          0.011561
+        ],
+        "tree": [
+          0.001999,
+          0.007579,
+          0.004695
+        ]
+      }
+    },
+    "9e6ff81672123fd218a5fc9a81b82afc51bf860724ff2d6831929679b06e98ef": {
+      "id": "morocco-20250403-004",
+      "source_px": [
+        5547,
+        2136
+      ],
+      "label_px": [
+        1662,
+        640
+      ],
+      "windows": 4,
+      "fractions": {
+        "sand": 0.491575,
+        "sky": 0.460075,
+        "mountain": 0.042056,
+        "earth": 0.003301,
+        "person": 0.00194,
+        "field": 0.000636,
+        "building": 0.000416
+      },
+      "linear_rgb": {
+        "sand": [
+          0.606278,
+          0.243571,
+          0.032005
+        ],
+        "sky": [
+          0.469216,
+          0.428317,
+          0.311877
+        ],
+        "mountain": [
+          0.426279,
+          0.283112,
+          0.157586
+        ],
+        "earth": [
+          0.423968,
+          0.179143,
+          0.030142
+        ],
+        "person": [
+          0.550968,
+          0.405759,
+          0.275784
+        ],
+        "field": [
+          0.475005,
+          0.200577,
+          0.024786
+        ],
+        "building": [
+          0.591214,
+          0.411418,
+          0.221225
+        ]
+      }
+    },
+    "c00955f50e281794b4b5c456a550ec42364329a0c6fa2baafa96b1c57a0bedcb": {
+      "id": "morocco-20250403-002",
+      "source_px": [
+        5568,
+        2601
+      ],
+      "label_px": [
+        1370,
+        640
+      ],
+      "windows": 3,
+      "fractions": {
+        "sand": 0.528801,
+        "sky": 0.471199
+      },
+      "linear_rgb": {
+        "sand": [
+          0.450758,
+          0.222005,
+          0.064334
+        ],
+        "sky": [
+          0.770118,
+          0.805147,
+          0.769599
+        ]
+      }
+    },
+    "c08f708e7ae339d9daab235005719bf7daa00f7614a4094f5253769ece5a484a": {
+      "id": "hallstatt-feb-20250224-001",
+      "source_px": [
+        4818,
+        3253
+      ],
+      "label_px": [
+        948,
+        640
+      ],
+      "windows": 2,
+      "fractions": {
+        "mountain": 0.472806,
+        "water": 0.295822,
+        "building": 0.100621,
+        "lake": 0.040485,
+        "tree": 0.038599,
+        "boat": 0.024979,
+        "tower": 0.010919,
+        "pier": 0.0092,
+        "river": 0.004005,
+        "car": 0.002555,
+        "road": 8e-06
+      },
+      "linear_rgb": {
+        "mountain": [
+          0.056968,
+          0.073781,
+          0.096129
+        ],
+        "water": [
+          0.015024,
+          0.028995,
+          0.035499
+        ],
+        "building": [
+          0.207454,
+          0.178447,
+          0.166532
+        ],
+        "lake": [
+          0.024384,
+          0.058912,
+          0.085921
+        ],
+        "tree": [
+          0.020994,
+          0.038422,
+          0.053511
+        ],
+        "boat": [
+          0.241757,
+          0.252925,
+          0.274563
+        ],
+        "tower": [
+          0.355873,
+          0.310511,
+          0.297191
+        ],
+        "pier": [
+          0.177878,
+          0.167403,
+          0.161383
+        ],
+        "river": [
+          0.047844,
+          0.075294,
+          0.093386
+        ],
+        "car": [
+          0.222861,
+          0.1948,
+          0.201469
+        ],
+        "road": [
+          0.379665,
+          0.30894,
+          0.273396
+        ]
+      }
+    },
+    "c8a6941327bbd95f119cc228a1260f1652c8ba7c4061bb7a1426ecdf48ef6911": {
+      "id": "athens-meteora-20250504-002",
+      "source_px": [
+        5204,
+        2498
+      ],
+      "label_px": [
+        1333,
+        640
+      ],
+      "windows": 3,
+      "fractions": {
+        "mountain": 0.6487,
+        "sky": 0.260128,
+        "tree": 0.0692,
+        "building": 0.019553,
+        "grass": 0.00157,
+        "earth": 0.000427,
+        "land": 0.000332,
+        "rock": 9.1e-05
+      },
+      "linear_rgb": {
+        "mountain": [
+          0.11539,
+          0.169651,
+          0.174096
+        ],
+        "sky": [
+          0.383678,
+          0.481354,
+          0.490534
+        ],
+        "tree": [
+          0.03391,
+          0.040309,
+          0.021879
+        ],
+        "building": [
+          0.343704,
+          0.209647,
+          0.143051
+        ],
+        "grass": [
+          0.248688,
+          0.171773,
+          0.093556
+        ],
+        "earth": [
+          0.230407,
+          0.177588,
+          0.110988
+        ],
+        "land": [
+          0.153491,
+          0.180059,
+          0.166336
+        ],
+        "rock": [
+          0.00063,
+          0.00257,
+          0.003291
+        ]
+      }
+    },
+    "dec50d31bbcb1cab6d799f421cfeb649d70ce0b7c848ff0fddef1d7d6c52a381": {
+      "id": "wyoming-20250809-002",
+      "source_px": [
+        4310,
+        5388
+      ],
+      "label_px": [
+        640,
+        800
+      ],
+      "windows": 2,
+      "fractions": {
+        "wall": 0.263881,
+        "earth": 0.205844,
+        "building": 0.200896,
+        "flower": 0.114033,
+        "grass": 0.093059,
+        "person": 0.054131,
+        "sky": 0.025441,
+        "tree": 0.015559,
+        "mountain": 0.015021,
+        "signboard": 0.008955,
+        "plant": 0.001592,
+        "car": 0.000982,
+        "sea": 0.000561,
+        "streetlight": 4.5e-05
+      },
+      "linear_rgb": {
+        "wall": [
+          0.252842,
+          0.365289,
+          0.199895
+        ],
+        "earth": [
+          0.299182,
+          0.420351,
+          0.214899
+        ],
+        "building": [
+          0.231076,
+          0.285601,
+          0.304945
+        ],
+        "flower": [
+          0.183151,
+          0.141814,
+          0.398352
+        ],
+        "grass": [
+          0.262833,
+          0.353218,
+          0.186435
+        ],
+        "person": [
+          0.327457,
+          0.265529,
+          0.574643
+        ],
+        "sky": [
+          0.24342,
+          0.306694,
+          0.157041
+        ],
+        "tree": [
+          0.130832,
+          0.094736,
+          0.299145
+        ],
+        "mountain": [
+          0.265111,
+          0.397728,
+          0.171468
+        ],
+        "signboard": [
+          0.222557,
+          0.181485,
+          0.567069
+        ],
+        "plant": [
+          0.042888,
+          0.036247,
+          0.088571
+        ],
+        "car": [
+          0.108026,
+          0.074314,
+          0.068614
+        ],
+        "sea": [
+          0.269229,
+          0.431538,
+          0.257369
+        ],
+        "streetlight": [
+          0.097022,
+          0.043929,
+          0.267215
+        ]
+      }
+    }
+  }
+}

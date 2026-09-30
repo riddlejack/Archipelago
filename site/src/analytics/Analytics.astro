@@ -1,0 +1,52 @@
+---
+// The analytics block (T16): exposure ledger, time-of-day clock, composition and lens
+// histograms laid out together. Where it sits on a page is a later task's call (T12,
+// T20); the parts can also be placed on their own. Every part checks its numbers
+// against the photos before rendering (analytics.ts).
+//
+// Props: `analytics` and `photos` default to content.json's (a preview or a planted
+// test passes both).
+import type { Photo } from '../lib/content';
+import Composition from './Composition.astro';
+import ExposureClock from './ExposureClock.astro';
+import ExposureLedger from './ExposureLedger.astro';
+import Histograms from './Histograms.astro';
+
+interface Props {
+  analytics?: unknown;
+  photos?: readonly Photo[];
+}
+
+const { analytics, photos } = Astro.props;
+---
+
+<div class="an" data-analytics>
+  <ExposureLedger analytics={analytics} photos={photos} />
+  <div class="an__pair">
+    <ExposureClock analytics={analytics} photos={photos} />
+    <Composition analytics={analytics} photos={photos} />
+  </div>
+  <Histograms analytics={analytics} photos={photos} />
+</div>
+
+<style>
+  .an {
+    display: grid;
+    gap: 56px;
+  }
+  .an__pair {
+    display: grid;
+    grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+    gap: 48px;
+    align-items: start;
+  }
+  @media (max-width: 760px) {
+    .an {
+      gap: 44px;
+    }
+    .an__pair {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 40px;
+    }
+  }
+</style>

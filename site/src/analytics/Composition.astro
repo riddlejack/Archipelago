@@ -1,0 +1,207 @@
+---
+// Composition (T16; vision section 4, item 15). What share of the photographs' pixels
+// a segmentation model puts in each class, averaged over the photos with each counted
+// once, as one bar. Each band is tinted with the average colour of the pixels in it.
+// Model-computed and labelled so on screen, with the model's name, the by-eye sample
+// check (who checked, and every photo it misreads) and the claim boundary: the labels
+// describe pixels, not what a photograph is of or what Jack meant by it.
+//
+// Props: `analytics` and `photos` default to content.json's (a preview or a planted
+// test passes both).
+import type { Photo } from '../lib/content';
+import { analyticsFor, COMPOSITION_GROUPS, GROUP_LABEL, nameOf, percent, type Group } from './analytics';
+
+interface Props {
+  analytics?: unknown;
+  photos?: readonly Photo[];
+}
+
+const { a, photos } = analyticsFor(Astro.props.analytics, Astro.props.photos);
+const comp = a.composition;
+const groups = comp.groups;
+const n = comp.photos_segmented.length;
+const bands = groups
+  ? [...COMPOSITION_GROUPS]
+      .filter((g) => groups[g] > 0)
+      .sort((x, y) => (x === 'other' ? 1 : y === 'other' ? -1 : groups[y] - groups[x]))
+      .map((g: Group) => ({ g, f: groups[g], colour: comp.colours?.[g] ?? '#6f6a63' }))
+  : [];
+const listed = bands.filter((b) => b.f >= 0.005);
+const small = bands.filter((b) => b.f < 0.005);
+const lead = bands.find((b) => b.g !== 'other');
+const people = groups ? groups.person : 0;
+const [repo] = (comp.model ?? '').split('@');
+const modelName = repo === 'microsoft/beit-large-finetuned-ade-640-640' ? 'BEiT-large, trained on the ADE20K scene dataset' : repo;
+const check = comp.check;
+const verdictCounts = check
+  ? [
+      [check.by_verdict.right, 'read right'],
+      [check.by_verdict['partly-wrong'], 'partly misread'],
+      [check.by_verdict.wrong, 'misread'],
+    ].filter(([k]) => Number(k) > 0).map(([k, w]) => `${k} ${w}`)
+  : [];
+const snow = comp.unavailable?.includes('snow');
+// Who checked: an AI checker is named as such and Jack is said not to have checked.
+const checkerText = check
+  ? check.checker.includes('ai')
+    ? `${check.checked_by.filter((c) => c !== 'Jack').join(' and ')}, the AI model that built this section, not by Jack`
+    : check.checked_by.join(' and ')
+  : '';
+const notSegmented = comp.photos_not_segmented.length;
+---
+
+{
+  groups && lead && (
+    <section class="cp" aria-labelledby="composition-heading" data-composition data-model={comp.model}>
+      <h2 class="cp__heading" id="composition-heading">What the frames are made of</h2>
+      <p class="cp__lead">
+        <span class="cp__figure">{percent(lead.f)}%</span>
+        <span class="cp__lead-text">
+          of the pixels read as {GROUP_LABEL[lead.g].toLowerCase()}. People: {percent(people)}{percent(people) === 'under 1' ? ' percent' : '%'}.
+        </span>
+      </p>
+      <div class="cp__bar" role="img" aria-label={bands.map((b) => `${GROUP_LABEL[b.g]} ${percent(b.f)} percent`).join(', ')}>
+        {bands.map((b) => <span class="cp__band" data-group={b.g} style={`flex-grow:${b.f};background:${b.colour}`} />)}
+      </div>
+      <ol class="cp__list">
+        {listed.map((b) => (
+          <li class="cp__row" data-group={b.g}>
+            <span class="cp__swatch" style={`background:${b.colour}`} aria-hidden="true" />
+            <span class="cp__name">{GROUP_LABEL[b.g]}</span>
+            <span class="cp__pct">{percent(b.f)}%</span>
+          </li>
+        ))}
+      </ol>
+      {small.length > 0 && <p class="cp__small">Under 1 percent: {small.map((b) => GROUP_LABEL[b.g]).join(', ')}.</p>}
+      <p class="cp__method">
+        A segmentation model{' '}
+        {repo ? (
+          <a href={`https://huggingface.co/${repo}`} rel="noopener">
+            ({modelName})
+          </a>
+        ) : null}{' '}
+        labeled every pixel, and the shares are averaged over {n} photographs, each counted once. Each band is
+        tinted with the average color of its pixels. The labels describe pixels. They say nothing about what a
+        photograph is about or why it was taken.
+        {snow && ' The model has no snow class, so snow is counted as whatever it resembles, mostly earth or water.'}
+        {notSegmented > 0 && ` ${notSegmented} photographs are not segmented yet and are left out of these shares.`}
+      </p>
+      {
+        check && check.checked.length > 0 && (
+          <div class="cp__check" data-check>
+            <p class="cp__check-line">
+              Checked visually against {check.checked.length === n ? `all ${n}` : `${check.checked.length} of ${n}`} photographs
+              by {checkerText}: {verdictCounts.join(', ')}.
+            </p>
+            {check.misread.length > 0 && (
+              <ul class="cp__misread">
+                {check.misread.map((m) => (
+                  <li data-photo={m.id} data-verdict={m.verdict}>
+                    <span class="cp__misread-name">{nameOf(m.id, photos)}.</span> {m.note}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )
+      }
+    </section>
+  )
+}
+
+<style>
+  .cp {
+    margin: 0;
+    color: var(--an-ink, #ebe7e0);
+    font: 400 14px/1.45 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  }
+  .cp__heading {
+    margin: 0 0 12px;
+    font-size: 12px;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    color: var(--an-muted, #a8a39a);
+  }
+  .cp__lead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    margin: 0 0 16px;
+  }
+  .cp__figure {
+    font: 400 44px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+  .cp__bar {
+    display: flex;
+    gap: 2px;
+    height: 22px;
+    margin: 0 0 14px;
+  }
+  .cp__band {
+    flex-basis: 0;
+    min-width: 0;
+  }
+  .cp__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    gap: 6px 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 13px;
+  }
+  .cp__row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .cp__swatch {
+    flex: none;
+    width: 10px;
+    height: 10px;
+  }
+  .cp__pct {
+    margin-left: auto;
+    color: var(--an-muted, #a8a39a);
+    font-variant-numeric: tabular-nums;
+  }
+  .cp__small,
+  .cp__method,
+  .cp__check-line,
+  .cp__misread {
+    max-width: 62ch;
+    font-size: 11.5px;
+    color: var(--an-faint, #8f8a82);
+  }
+  .cp__small {
+    margin: 8px 0 0;
+  }
+  .cp__method {
+    margin: 16px 0 0;
+  }
+  .cp__method a {
+    color: inherit;
+    text-decoration-color: rgba(235, 231, 224, 0.35);
+    text-underline-offset: 2px;
+  }
+  .cp__method a:focus-visible {
+    outline: 2px solid var(--an-ink, #ebe7e0);
+    outline-offset: 2px;
+  }
+  .cp__check-line {
+    margin: 10px 0 0;
+    color: var(--an-muted, #a8a39a);
+  }
+  .cp__misread {
+    margin: 6px 0 0;
+    padding-left: 1.1em;
+  }
+  .cp__misread li + li {
+    margin-top: 4px;
+  }
+  .cp__misread-name {
+    color: var(--an-muted, #a8a39a);
+  }
+</style>
