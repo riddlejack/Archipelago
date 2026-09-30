@@ -158,7 +158,10 @@ const name = photo.title ?? photo.place;
       played = true;
       show(1);
       video.currentTime = 0;
-      video.play().catch(() => end(false));
+      video.play().catch((e: DOMException) => {
+        // Refused autoplay: show the end state. A pause the browser imposes (a hidden tab) is picked up again.
+        if (e?.name === 'NotAllowedError') end(false);
+      });
     };
 
     if (reduce.matches) {
@@ -180,7 +183,10 @@ const name = photo.title ?? photo.place;
     // A browser may pause a muted video while the tab is hidden; pick up where it stopped.
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && played && !dragging && video.paused && !video.ended && !root.hasAttribute('data-final')) {
-        video.play().catch(() => end(false));
+        video.play().catch((e: DOMException) => {
+        // Refused autoplay: show the end state. A pause the browser imposes (a hidden tab) is picked up again.
+        if (e?.name === 'NotAllowedError') end(false);
+      });
       }
     });
     reduce.addEventListener('change', () => {

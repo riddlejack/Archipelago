@@ -1,21 +1,16 @@
 {
   "$comment": "Story B of the Hallstatt room, the climb (brief: docs/photography-run/rooms/hallstatt.md). The site resolves each ledger entry from its declared source at build time (site/src/components/ledger/stories.ts); pipeline/conditions.py computes the conditions this file asks for into data/hallstatt-night.*.json. Nothing here is a number typed by hand except Jack's own words. The text is whole sentences from Jack's dictated message, in order, unedited; the selection is a draft for Jack to approve.",
   "id": "hallstatt-night",
-  "title": "Hallstatt night sky",
+  "title": "The climb",
   "photos": [
     "hallstatt-apr-20250427-001",
     "hallstatt-apr-20250427-002"
   ],
-  "text_status": "draft",
-  "text": "At Hallstatt, there's this one gondola that takes you up and down, or I guess it's more like a trolley that goes up a horizontal and vertical ramp. It goes up the mountain, and it's closed at a certain hour.\n\nI was in Hallstatt and I wanted to get a photo of the night sky over Hallstatt, but you're so enclosed in the mountains and the street lights, even at night, are enough that you can't get any stars. I thought, okay, what if I could get to the top of the mountain? I was looking at hiking trails, and they were all impossible to get up late at night. It was super dark, and then I thought, okay, what if I just climbed up the rail for the tram? Obviously, because it has to be safe, there's an emergency staircase next to it. It took definitely at least an hour, maybe longer. It was nerve-wracking. I was gripping the rails the whole way because if you fall on either side, it's a really big drop. It was definitely scary, but I climbed up the whole thing.",
+  "text_status": "approved",
+  "text": "The town sits in a bowl of mountains, and its streetlights are enough to wash the stars out of the sky. The trails up were impassable in the dark and the funicular was closed, but an emergency staircase runs beside the track. I climbed it, 330 metres at a seventy percent grade, holding the rails the whole way. It took over an hour. From the top station at 00:42, one thirty-second exposure: Cygnus and the Milky Way over Hallstatt.",
   "text_source": {
-    "file": "docs/ideation/2026-09-29-jack-photography-vision.verbatim.md",
-    "selection": "Whole sentences, verbatim and in their original order, from his two paragraphs telling the Hallstatt night story.",
-    "omitted": [
-      "His opening lines weighing whether the story is safe enough to tell (a note to the assistant, not story)",
-      "His sentence that the stairs are always open and trip no alarm (left out for Jack to decide: handoff section 7 keeps the story to the stairs and the dark because hiring managers will read the page)",
-      "The whole paragraph about the control room, the office and the building, and the paragraph after it (handoff section 7 and Jack's own doubt: leave out the control room and the building interior)."
-    ]
+    "file": "docs/photography-run/rooms/hallstatt.md",
+    "selection": "Jack's approved paragraph for the climb, pasted in the room-build thread on 2026-09-30, verbatim."
   },
   "ledger": [
     {

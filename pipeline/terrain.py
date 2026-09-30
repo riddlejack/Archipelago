@@ -86,6 +86,11 @@ AZIMUTH_DEG = 315.0
 ALTITUDE_DEG = 45.0
 Z_FACTOR = 1.0
 IMAGE_WIDTHS = (1600, 800)
+# A sharper hillshade of the ground around the line, for the room map's zoom onto it: a window
+# DETAIL_FACTOR times the line's extent (4:5, like the map), rendered DETAIL_WIDTH pixels wide.
+DETAIL_FACTOR = 4.4
+DETAIL_ASPECT = 0.8
+DETAIL_WIDTH = 900
 WEBP_QUALITY = 82
 CROP_MARGIN_PX = 3
 PROFILE_STEP_M = 5.0
@@ -792,6 +797,7 @@ def inputs_key(manifest) -> str:
     parts = {
         "code": sha256_file(Path(__file__)),
         "params": [PARAMS_VERSION, AZIMUTH_DEG, ALTITUDE_DEG, Z_FACTOR, IMAGE_WIDTHS, WEBP_QUALITY,
+                   DETAIL_FACTOR, DETAIL_ASPECT, DETAIL_WIDTH,
                    PROFILE_STEP_M, TOLERANCE_M, LEDGER_ROUNDING_M, Image.__version__],
         # A different WebP encoder may encode the same pixels to other bytes: that is new
         # outputs from new inputs, not a hand edit.
@@ -1008,7 +1014,30 @@ def compute_region(region: Region, cache_dir: Path):
             "url": wm["url"], "revision": wm["lastrevid"], "sha256": wm["sha256"], "fetched_at": wm["fetched_at"],
             "licence": WIKIDATA["licence"], "licence_url": WIKIDATA["licence_url"],
         })
+    if doc["line"]:
+        images.append(_line_detail(region, grid, proj, doc["line"]["xy"]))
     return doc, images
+
+
+def _line_detail(region: Region, grid, proj: Projection, xy):
+    """(file name, image, window) of a sharper hillshade around the line: the window is in the main
+    image's pixels, DETAIL_FACTOR times the line's extent at DETAIL_ASPECT, inside the image."""
+    xs = [q[0] for q in xy]
+    ys = [q[1] for q in xy]
+    cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    h = max(max(ys) - min(ys), (max(xs) - min(xs)) / DETAIL_ASPECT) * DETAIL_FACTOR
+    w = h * DETAIL_ASPECT
+    x0 = min(max(0, cx - w / 2), proj.width - w)
+    y0 = min(max(0, cy - h / 2), proj.height - h)
+    win = {"x": round(x0, 2), "y": round(y0, 2), "w": round(w, 2), "h": round(h, 2)}
+    cell = w * proj.cell_m / DETAIL_WIDTH
+    detail = Projection(
+        west=proj.west + x0 * proj.cell_m / proj.mx,
+        north=proj.north - y0 * proj.cell_m / proj.my,
+        mx=proj.mx, my=proj.my, cell_m=cell,
+        width=DETAIL_WIDTH, height=max(1, round(h * proj.cell_m / cell)),
+    )
+    return (f"{region.id}.detail-line.webp", render_hillshade(grid, detail), win)
 
 
 def _encode_webp(im) -> bytes:
@@ -1051,11 +1080,15 @@ def _render(region: Region, cache_dir: Path, out_dir: Path):
 
     doc, images = compute_region(region, cache_dir)
     outputs = []
-    for name, im in images:
+    for name, im, *window in images:
         data = _encode_webp(im)
         outputs.append((name, data))
-        doc["hillshade"]["images"].append({"file": name, "width": im.width, "height": im.height,
-                                           "sha256": sha256_bytes(data)})
+        entry = {"file": name, "width": im.width, "height": im.height, "sha256": sha256_bytes(data)}
+        if window:
+            # A detail: a sharper crop of the relief, placed by its window in the main image's pixels.
+            doc["hillshade"].setdefault("details", []).append({"name": "line", "window": window[0], **entry})
+        else:
+            doc["hillshade"]["images"].append(entry)
     outputs.append((json_path.name, _json_bytes(doc)))
 
     current = None

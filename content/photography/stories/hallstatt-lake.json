@@ -6,25 +6,12 @@
     "hallstatt-apr-20250428-001",
     "hallstatt-apr-20250428-002"
   ],
-  "text_status": "draft",
-  "text": "The tripod I set up in the water, and my legs were all soaked. It was probably 100+ photos that I stacked to get that.",
+  "text_status": "approved",
+  "text": "Hallstatt, 28 April 2025, a few minutes after seven. I carried the tripod out into the lake and stood in the water beside it. Sixty-eight frames in sixty-two seconds, a quarter of a second each, averaged into one photograph so the surface went to glass.",
   "text_source": {
-    "file": "docs/ideation/2026-09-29-jack-photography-vision.verbatim.md",
-    "selection": "The last two sentences, verbatim, of the paragraph on the Hallstatt lake photograph.",
-    "omitted": [
-      "His opening sentence naming the Hallstatt lake shot, the camera nearly underwater (it answers the assistant's question; Jack may want it back)"
-    ]
+    "file": "docs/photography-run/rooms/hallstatt.md",
+    "selection": "Jack's approved paragraph for the lake stack, pasted in the room-build thread on 2026-09-30, verbatim."
   },
-  "corrections": [
-    {
-      "text": "100+",
-      "from": {
-        "photo": "hallstatt-apr-20250428-001",
-        "field": "stack.frames"
-      },
-      "note": "counted: the frames exported from Lightroom"
-    }
-  ],
   "ledger": [
     {
       "id": "frames",

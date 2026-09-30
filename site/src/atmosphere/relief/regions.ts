@@ -18,9 +18,20 @@ export interface ReliefAsset extends ReliefImage {
   src: string;
 }
 
+export interface ReliefDetail {
+  name: string;
+  /** Where the detail sits, in the main hillshade's pixels. */
+  window: { x: number; y: number; w: number; h: number };
+  src: string;
+  width: number;
+  height: number;
+}
+
 export interface Relief {
   data: ReliefData;
   images: ReliefAsset[];
+  /** Sharper crops of the relief (the ground around the line), when the pipeline made them. */
+  details: ReliefDetail[];
 }
 
 export function reliefRegions(): string[] {
@@ -35,7 +46,11 @@ export function relief(region: string): Relief {
   const images = data.hillshade.images
     .map((im) => ({ ...im, src: IMAGES[`${PREFIX}${im.file}`].src }))
     .sort((a, b) => a.width - b.width);
-  return { data, images };
+  const raw = (data.hillshade as { details?: { name: string; window: ReliefDetail['window']; file: string; width: number; height: number }[] }).details ?? [];
+  const details = raw
+    .filter((d) => IMAGES[`${PREFIX}${d.file}`])
+    .map((d) => ({ name: d.name, window: d.window, src: IMAGES[`${PREFIX}${d.file}`].src, width: d.width, height: d.height }));
+  return { data, images, details };
 }
 
 export function reliefLedger(region: string): LedgerEntry[] {

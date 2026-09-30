@@ -91,6 +91,9 @@ export function startSky(root: HTMLElement): void {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   const speed = () => (reduce.matches ? 0 : Math.max(0, Number(root.dataset.drift ?? 0)));
   const [gw, gh, gstep] = (root.dataset.mwSize ?? '720,360,0.5').split(',').map(Number);
+  const gain = Math.max(0.1, Number(root.dataset.gain ?? 1) || 1);
+  const mwGain = Math.max(0, Number(root.dataset.mwGain ?? 1) || 1);
+  const [tr, tg, tb] = (root.dataset.tint ?? '214,222,240').split(',').map((n) => Math.min(255, Math.max(0, Number(n) || 0)));
   const cam = plan.mode === 'frame' && plan.wcs ? frameCamera(plan.wcs) : null;
   const mw = document.createElement('canvas');
   const mwCtx = mw.getContext('2d');
@@ -160,11 +163,11 @@ export function startSky(root: HTMLElement): void {
             const [ra, dec] = vecToRadec(s);
             const v = sampleGrid(grid, gw, gh, gstep, ra, dec) / 255;
             const fade = Math.min(1, up * 6); // thins toward the horizon
-            const a = Math.pow(v, 1.6) * 0.34 * fade;
+            const a = Math.min(0.9, Math.pow(v, 1.6) * 0.34 * fade * mwGain);
             const k = (j * cols + i) * 4;
-            img.data[k] = 214;
-            img.data[k + 1] = 222;
-            img.data[k + 2] = 240;
+            img.data[k] = tr;
+            img.data[k + 1] = tg;
+            img.data[k + 2] = tb;
             img.data[k + 3] = Math.round(a * 255);
           }
         }
@@ -198,8 +201,8 @@ export function startSky(root: HTMLElement): void {
           const alt = (Math.asin(Math.min(1, up)) * 180) / Math.PI;
           const m = st.mag + EXTINCTION_MAG * (airmass(alt) - 1);
           if (m > 7.2) continue;
-          const radius = Math.max(0.45, (7.4 - m) * 0.32) * unit;
-          const alpha = Math.min(1, Math.max(0.12, 0.2 + (6.8 - m) * 0.16));
+          const radius = Math.max(0.45, (7.4 - m) * 0.32) * unit * (0.75 + 0.25 * gain);
+          const alpha = Math.min(1, Math.max(0.12, 0.2 + (6.8 - m) * 0.16) * gain);
           const [r, gg, b] = starColour(st.bv);
           ctx.fillStyle = `rgba(${r},${gg},${b},${alpha.toFixed(3)})`;
           ctx.beginPath();
@@ -220,7 +223,9 @@ export function startSky(root: HTMLElement): void {
       };
 
       geo = measure();
-      kick();
+      // A page opened hidden (a background tab) gets no animation frames: draw the capture instant now.
+      if (document.hidden) tick(performance.now());
+      else kick();
       new ResizeObserver(() => {
         geo = measure();
         mwJd = NaN;

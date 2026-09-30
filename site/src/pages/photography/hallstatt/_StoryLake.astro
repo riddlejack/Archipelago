@@ -17,16 +17,16 @@ const s = story('hallstatt-lake');
 const shown = new Map(displayable().map((p) => [p.id, p]));
 const stack = shown.get(PHOTO.stack) as Photo & { stack?: any };
 const setup = shown.get(PHOTO.setup);
-// The row of three: the setup, the stack building itself, the edited final; one height, widths by aspect.
+// The row of two: the setup, and the stack building itself (it ends on the edited final); one height.
 const seq = stack?.stack?.sequence as { width: number; height: number; frames: number } | undefined;
 const cells = setup && seq
-  ? { setup: setup.width / setup.height, seq: seq.width / seq.height, final: stack.width / stack.height }
+  ? { setup: setup.width / setup.height, seq: seq.width / seq.height }
   : null;
 const gapMin = setup && stack?.stack?.first_frame_local
   ? Math.round((Date.parse(stack.stack.first_frame_local) - Date.parse(setup.time.corrected_utc)) / 60000)
   : null;
 const largest = (p: Photo) => [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
-const CELL = '(min-width: 960px) 34vw, 100vw';
+const CELL = '(min-width: 960px) 52vw, 100vw';
 ---
 
 {
@@ -42,28 +42,19 @@ const CELL = '(min-width: 960px) 34vw, 100vw';
       {cells && setup && (
         <figure class="trio">
           <div class="trio__row">
-            <div class="trio__cell" style={`--grow:${cells.setup.toFixed(4)}`}>
+            <div class="trio__cell" style={`--grow:${cells.setup.toFixed(4)}`} data-hover-photo={setup.id} tabindex="0">
               <picture class="trio__pic" style={`aspect-ratio:${setup.width}/${setup.height}`}>
                 <source type="image/avif" srcset={srcset(setup, 'avif')} sizes={CELL} />
                 <source type="image/webp" srcset={srcset(setup, 'webp')} sizes={CELL} />
                 <img src={largest(setup).webp} width={setup.width} height={setup.height} alt={setup.title ?? 'The setup'} loading="lazy" decoding="async" />
               </picture>
             </div>
-            <div class="trio__cell" style={`--grow:${cells.seq.toFixed(4)}`}>
+            <div class="trio__cell" style={`--grow:${cells.seq.toFixed(4)}`} data-hover-photo={stack.id}>
               <StackSequence photo={stack as any} sizes={CELL} />
-            </div>
-            <div class="trio__cell" style={`--grow:${cells.final.toFixed(4)}`}>
-              <a class="trio__open" href={largest(stack).webp} data-open={stack.id} aria-label={`${stack.title}, open full size`}>
-                <picture class="trio__pic" style={`aspect-ratio:${stack.width}/${stack.height}`}>
-                  <source type="image/avif" srcset={srcset(stack, 'avif')} sizes={CELL} />
-                  <source type="image/webp" srcset={srcset(stack, 'webp')} sizes={CELL} />
-                  <img src={largest(stack).webp} width={stack.width} height={stack.height} alt="" loading="lazy" decoding="async" />
-                </picture>
-              </a>
             </div>
           </div>
           <figcaption class="trio__caption">
-            The setup{gapMin !== null && gapMin > 0 ? `, ${gapMin} minutes before the first frame` : ''} · the {seq!.frames} frames averaged in the order they were taken · the edited final
+            The setup{gapMin !== null && gapMin > 0 ? `, ${gapMin} minutes before the first frame` : ''} · the {seq!.frames} frames averaged in the order they were taken, ending on the edited final
           </figcaption>
         </figure>
       )}

@@ -27,10 +27,48 @@ function setMapPhoto(maps: Iterable<HTMLElement>, p: ClientPhoto): void {
       dot.style.transform = `translate(${p.x}px, ${p.y}px)`;
       dot.dataset.mapPhoto = p.id;
       dot.querySelector('[data-map-halo]')?.setAttribute('r', String(p.halo));
+      // Ping once for every photo the map takes, even at the same place.
+      delete dot.dataset.ping;
+      void (dot as SVGGElement).getBoundingClientRect();
+      dot.dataset.ping = '';
     }
     const note = m.querySelector('[data-map-note]');
     if (note) note.textContent = p.note ?? '';
   }
+}
+
+// The relief map's zoom onto its line: the viewBox moves between the map's window (data-view) and
+// the line's (data-zoom); --zk (how far in) keeps dots, labels and the line's stroke one size on
+// screen. Reduced motion, or a hidden page, lands on the end state.
+const tweens = new WeakMap<SVGSVGElement, number>();
+function zoomMap(map: HTMLElement, on: boolean): void {
+  const svg = map.querySelector<SVGSVGElement>('svg[data-zoom]');
+  if (!svg) return;
+  const parse = (s: string | undefined) => (s ?? '').split(/\s+/).map(Number);
+  const home = parse(svg.dataset.view);
+  const target = on ? parse(svg.dataset.zoom) : home;
+  if (target.length !== 4 || home.length !== 4 || target.some((n) => !Number.isFinite(n))) return;
+  const from = parse(svg.getAttribute('viewBox') ?? svg.dataset.view);
+  const put = (v: number[]) => {
+    svg.setAttribute('viewBox', v.map((n) => n.toFixed(2)).join(' '));
+    svg.style.setProperty('--zk', (home[2] / v[2]).toFixed(4));
+  };
+  const prev = tweens.get(svg);
+  if (prev) cancelAnimationFrame(prev);
+  if (window.matchMedia(REDUCE).matches || document.hidden) {
+    put(target);
+    return;
+  }
+  const t0 = performance.now();
+  const ms = 1100;
+  const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const step = (now: number) => {
+    const t = Math.min(1, (now - t0) / ms);
+    const k = ease(t);
+    put(from.map((a, i) => a + (target[i] - a) * k));
+    if (t < 1) tweens.set(svg, requestAnimationFrame(step));
+  };
+  tweens.set(svg, requestAnimationFrame(step));
 }
 
 function mountRoom(root: HTMLElement): void {
@@ -126,16 +164,19 @@ function mountRoom(root: HTMLElement): void {
     }
     // The map's focus: an element marked data-map-focus (the climb story) filling a good part of the
     // screen zooms the map to its line; the line is drawn the first time, and stays drawn.
+    // Once the element's top passes the middle of the screen the map stays on its line until the
+    // visitor scrolls back above it (the climb is the room's last section).
     let focus: string | null = null;
-    for (const el of focusEls) {
-      const r = el.getBoundingClientRect();
-      if (visibleArea(r, vw, vh) > vw * vh * 0.18 || (r.top < vh * 0.6 && r.bottom > vh * 0.4)) focus = el.dataset.mapFocus ?? null;
-    }
+    for (const el of focusEls) if (el.getBoundingClientRect().top < vh * 0.55) focus = el.dataset.mapFocus ?? null;
     for (const m of railMaps) {
-      if (focus) {
+      if (focus && m.dataset.focus !== focus) {
         m.dataset.focus = focus;
         m.dataset.drawn = '';
-      } else delete m.dataset.focus;
+        zoomMap(m, true);
+      } else if (!focus && m.dataset.focus) {
+        delete m.dataset.focus;
+        zoomMap(m, false);
+      }
     }
     // Nothing in view (a header, a gap): hold the last colour rather than flash to neutral.
     if (payload.ambient === 'palette-live' && inView.length) setAmbient(ambient(inView));
@@ -190,6 +231,23 @@ function mountRoom(root: HTMLElement): void {
       if (!fig.contains(e.relatedTarget as Node | null)) hoverOff();
     });
   }
+
+  // Anything else that stands for a photo (a story's setup photo, the stack as it builds) takes
+  // hover and focus for it the same way.
+  root.querySelectorAll<HTMLElement>('[data-hover-photo]').forEach((el) => {
+    const id = el.dataset.hoverPhoto;
+    if (!id || !byId.has(id)) return;
+    el.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'touch') hoverOn(id);
+    });
+    el.addEventListener('pointerleave', (e) => {
+      if (e.pointerType !== 'touch' && !el.contains(document.activeElement)) hoverOff();
+    });
+    el.addEventListener('focusin', () => hoverOn(id));
+    el.addEventListener('focusout', (e) => {
+      if (!el.contains(e.relatedTarget as Node | null)) hoverOff();
+    });
+  });
 
   // --- pair toggles ---------------------------------------------------------------------
   root.querySelectorAll<HTMLElement>('[data-pair]').forEach((sec) => {

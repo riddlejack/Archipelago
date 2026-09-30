@@ -38,6 +38,7 @@ import {
   type RoomItem,
   type RoomPayload,
   SMALL_CELL,
+  skyTones,
 } from './room';
 
 interface Props {
@@ -53,7 +54,9 @@ if (!sets.length) throw new RoomConfigError(`room ${room.id}: no photograph may 
 const layout = roomLayout(room, sets);
 const all = new Map(sets.flatMap((s) => s.photos).map((p) => [p.id, p]));
 const order = scrollOrder(layout);
-const photos = order.map((id) => all.get(id)!);
+// Every photo of the room has a place on the map and in the payload (a story's setup photo too);
+// the viewer steps through the layout's photos only.
+const photos = [...order.map((id) => all.get(id)!), ...[...all.values()].filter((p) => !order.includes(p.id))];
 const setOf = new Map(sets.map((s) => [s.trip.id, s]));
 const tripOf = (p: Photo) => setOf.get(p.trip)!.trip;
 const mapKind = room.map ?? (room.basemap ? 'basemap' : 'none');
@@ -72,6 +75,7 @@ let reliefMap: {
   credit: string;
   line: any;
   profile: any;
+  detail: { src: string; window: { x: number; y: number; w: number; h: number } } | null;
 } | null = null;
 let points: { id: string; x: number; y: number; note: string | null; halo: number }[];
 if (mapKind === 'relief') {
@@ -90,6 +94,7 @@ if (mapKind === 'relief') {
     credit: 'Relief: Copernicus GLO-30 · lake © OpenStreetMap contributors',
     line: r.data.line,
     profile: r.data.profile,
+    detail: r.details.find((d) => d.name === 'line') ?? null,
   };
 } else {
   points = photos.map((p) => {
@@ -186,6 +191,7 @@ const variants = local ? (room.variants ?? []) : [];
               credit={reliefMap.credit}
               line={reliefMap.line}
               profile={reliefMap.profile}
+              detail={reliefMap.detail}
             />
           ) : (
             <RoomMap view={view} points={points} active={firstId} basemap={room.basemap} label={mapLabel} />
@@ -242,7 +248,17 @@ const variants = local ? (room.variants ?? []) : [];
               const first = it.id === firstId;
               return it.size === 'sky' ? (
                 <RoomPhoto {...photoProps(p)} size="sky" arrive={!first} eager={first}>
-                  <Sky slot="behind" photo={p as any} extent={1.75} drift={30} class="photo-sky" />
+                  <Sky
+                    slot="behind"
+                    photo={p as any}
+                    extent={2.7}
+                    drift={8}
+                    gain={1.9}
+                    milkyWay={3.2}
+                    tint={skyTones(p.palette)?.tint}
+                    field={skyTones(p.palette)?.field}
+                    class="photo-sky"
+                  />
                 </RoomPhoto>
               ) : (
                 <RoomPhoto {...photoProps(p)} size={it.size ?? 'full'} arrive={!first} eager={first} />
@@ -528,8 +544,16 @@ const variants = local ? (room.variants ?? []) : [];
   }
   /* The computed sky behind the night frame fades out into the room. */
   .visit :global(.photo-sky) {
-    -webkit-mask-image: radial-gradient(closest-side, #000 45%, transparent 88%);
-    mask-image: radial-gradient(closest-side, #000 45%, transparent 88%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 70%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 70%, transparent 100%);
+  }
+  /* The sky runs past the column, under the rail; nothing may widen the page. */
+  .room {
+    overflow-x: clip;
+  }
+  .rail {
+    position: relative;
+    z-index: 2;
   }
   .visit__label,
   .pair__head {

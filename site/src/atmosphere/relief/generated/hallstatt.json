@@ -6,7 +6,7 @@
     "hallstatt-apr"
   ],
   "generator": "pipeline/terrain.py t1",
-  "inputs_key": "3d2b02c8c96f212b3f98818a68a115dd50548e6a43f1865127a35a6164729381",
+  "inputs_key": "a11039988eed49423c180d0fa726a7b4bb4f3fc7797de20263cd5605e7a70ffe",
   "bbox": {
     "south": 47.531,
     "west": 13.595,
@@ -53,6 +53,21 @@
         "width": 800,
         "height": 528,
         "sha256": "753acae2dbedd98c39883dac2dfcedd4b2000e8525ae53657708fc572a6e2823"
+      }
+    ],
+    "details": [
+      {
+        "name": "line",
+        "window": {
+          "x": 477.33,
+          "y": 399.05,
+          "w": 252.98,
+          "h": 316.23
+        },
+        "file": "hallstatt.detail-line.webp",
+        "width": 900,
+        "height": 1125,
+        "sha256": "9e27dec3f2a15dfc6849148f725687ab752dc86147d7d9d80b2aa3593d926fb5"
       }
     ]
   },

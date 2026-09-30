@@ -23,12 +23,20 @@ interface Props {
   extent?: number;
   /** Multiple of real time for the drift; 0 holds the capture instant. */
   drift?: number;
+  /** Star brightness and size, as a multiple of the catalogue rendering (default 1). */
+  gain?: number;
+  /** Milky Way strength, as a multiple (default 1). */
+  milkyWay?: number;
+  /** Milky Way colour, "r,g,b" (default a cool white). */
+  tint?: string;
+  /** Soft sky field behind the stars, two CSS colours (the photo's own sky tones), light to dark. */
+  field?: [string, string];
   /** "dome": the whole sky over the place, zenith centred, for a corrected photo without a solve. */
   mode?: 'frame' | 'dome';
   class?: string;
 }
 
-const { photo, extent = 1.6, drift = 30, mode, class: className } = Astro.props;
+const { photo, extent = 1.6, drift = 30, mode, class: className, gain = 1, milkyWay = 1, tint, field } = Astro.props;
 const decision = skyFor(photo, mode);
 const plan = decision.render ? decision.plan : null;
 const mw = skyAssets.milkyway;
@@ -43,11 +51,15 @@ const mw = skyAssets.milkyway;
       data-mode={plan.mode}
       data-extent={plan.mode === 'frame' ? extent : 1}
       data-drift={drift}
+      data-gain={gain}
+      data-mw-gain={milkyWay}
+      data-tint={tint}
       data-stars={skyAssets.starsUrl}
       data-milkyway={skyAssets.milkywayUrl}
       data-mw-size={`${mw.width},${mw.height},${mw.stepDeg}`}
       data-plan={JSON.stringify(plan)}
-      style={`--sky-extent: ${plan.mode === 'frame' ? extent : 1}`}
+      style={`--sky-extent: ${plan.mode === 'frame' ? extent : 1}${field ? `;--sky-field-1:${field[0]};--sky-field-2:${field[1]}` : ''}`}
+      data-field={field ? '' : undefined}
       aria-hidden="true"
     >
       <canvas class="sky__canvas" />
@@ -64,6 +76,10 @@ const mw = skyAssets.milkyway;
     height: calc(var(--sky-extent) * 100%);
     pointer-events: none;
     z-index: 0;
+  }
+  /* The photo's own sky tones as a soft field under the stars, so the sky reads as continuing. */
+  .sky[data-field] {
+    background: radial-gradient(ellipse 34% 30% at 50% 47%, var(--sky-field-1) 0%, var(--sky-field-2) 55%, transparent 100%);
   }
   .sky__canvas {
     display: block;

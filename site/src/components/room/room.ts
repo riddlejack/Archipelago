@@ -662,6 +662,26 @@ export function photoAccent(palette: readonly Swatch[]): string {
   return ambientCss(accent(ambient([{ palette, area: 1 }])));
 }
 
+/**
+ * The night frame's own sky tones, for the computed sky around it: the Milky Way's tint (the
+ * photo's lightest swatch short of white) and a two-stop field (its mid and dark sky swatches),
+ * so the drawn sky continues the photograph's colour rather than a generic one. A re-edit of the
+ * photo re-runs the palette, and the tones follow.
+ */
+export function skyTones(palette: readonly Swatch[]): { tint: string; field: [string, string] } | null {
+  const sw = palette
+    .filter((x) => Array.isArray(x.oklch) && /^#[0-9a-f]{6}$/i.test(x.hex))
+    .sort((a, b) => a.oklch![0] - b.oklch![0]);
+  const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const light = [...sw].reverse().find((x) => x.oklch![0] < 0.85);
+  const dark = sw.find((x) => x.oklch![0] > 0.2);
+  const mid = sw.find((x) => x.oklch![0] > (dark?.oklch![0] ?? 0.2) + 0.08);
+  if (!light || !dark || !mid) return null;
+  const [r, g, b] = rgb(light.hex);
+  const rgba = (hex: string, a: number) => `rgb(${rgb(hex).join(' ')} / ${a})`;
+  return { tint: `${r},${g},${b}`, field: [rgba(mid.hex, 0.5), rgba(dark.hex, 0.42)] };
+}
+
 /** Staggered arrival: the delay for the i-th photo arriving in one batch. */
 export const ARRIVAL_STEP_MS = 110;
 export const ARRIVAL_MAX_MS = 440;

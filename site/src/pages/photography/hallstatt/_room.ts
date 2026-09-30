@@ -39,24 +39,28 @@ export function hallstattRoom(): RoomConfig {
       {
         id: 'february',
         trip: 'hallstatt-feb',
+        // Grouped by tone, warm first, then the lake's blues (Jack, September 30): the room
+        // warms to orange, then darkens to blue before the night.
         items: [
-          { kind: 'row', cells: [{ id: PHOTO.houses }, { id: PHOTO.boat }, { id: PHOTO.cliff }] },
-          { kind: 'row', cells: [{ id: PHOTO.dusk }, { id: PHOTO.classic }] },
+          { kind: 'row', cells: [{ id: PHOTO.cliff }, { id: PHOTO.restaurant }, { id: PHOTO.slope }] },
+          { kind: 'row', cells: [{ id: PHOTO.houses }, { id: PHOTO.jack }] },
           { kind: 'row', cells: [{ id: PHOTO.shoreline }, { id: PHOTO.basin }] },
-          { kind: 'row', cells: [{ id: PHOTO.slope }, { id: PHOTO.restaurant }, { id: PHOTO.group }, { id: PHOTO.jack, small: true }] },
+          { kind: 'row', cells: [{ id: PHOTO.dusk }, { id: PHOTO.boat }] },
+          { kind: 'row', cells: [{ id: PHOTO.classic }, { id: PHOTO.group }] },
         ],
       },
       {
         id: 'april',
         trip: 'hallstatt-apr',
+        // The night frame first, so the visitor sees why the climb mattered; then the climb.
         items: [
+          { kind: 'photo', id: PHOTO.night, size: 'sky' },
+          { kind: 'slot', name: 'night-ledger' },
+          { kind: 'slot', name: 'story-climb' },
           {
             kind: 'row',
             cells: [{ id: PHOTO.route }, { slot: 'stairs-up', ar: CLIP_AR }, { slot: 'stairs-down', ar: CLIP_AR }],
           },
-          { kind: 'slot', name: 'story-climb' },
-          { kind: 'photo', id: PHOTO.night, size: 'sky' },
-          { kind: 'slot', name: 'night-ledger' },
         ],
       },
       { id: 'colophon', items: [{ kind: 'slot', name: 'colophon' }] },
