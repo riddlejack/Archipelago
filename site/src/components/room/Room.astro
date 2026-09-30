@@ -190,7 +190,11 @@ const variants = local ? (room.variants ?? []) : [];
           ) : (
             <RoomMap view={view} points={points} active={firstId} basemap={room.basemap} label={mapLabel} />
           )}
-          <p class="rail__now" data-room-now>{alt(photos[0])}</p>
+          <div class="rail__now" data-room-now aria-live="polite">
+            <p class="now__title" data-now-title>{alt(photos[0])}</p>
+            <p class="now__sig" data-now-sig>{signatureText(sig.get(photos[0].id)!)}</p>
+            <p class="now__exp" data-now-exp>{expo.get(photos[0].id)}</p>
+          </div>
           {variants.length > 0 && (
             <nav class="variants" aria-label="Compare versions of this room">
               <span class="variants__label">Atmosphere</span>
@@ -383,10 +387,26 @@ const variants = local ? (room.variants ?? []) : [];
     border-bottom-color: currentColor;
   }
   .rail__now {
-    margin: 0;
-    min-height: 1.5em;
+    display: grid;
+    gap: 3px;
+    min-height: 5.5em;
     font-size: 12px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
     color: var(--ink-muted);
+  }
+  .rail__now p {
+    margin: 0;
+  }
+  .now__title {
+    font: 400 16px/1.25 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    color: var(--accent, var(--ink));
+  }
+  .now__exp {
+    opacity: 0;
+  }
+  .rail__now[data-hover] .now__exp {
+    opacity: 1;
   }
   .scroll {
     min-width: 0;

@@ -76,7 +76,15 @@ function mountRoom(root: HTMLElement): void {
     if (!p) return;
     active = id;
     setMapPhoto(railMaps, p);
-    if (now) now.textContent = p.title;
+    if (now) {
+      const set = (sel: string, text: string) => {
+        const el = now.querySelector(sel);
+        if (el) el.textContent = text;
+      };
+      set('[data-now-title]', p.title);
+      set('[data-now-sig]', p.signature);
+      set('[data-now-exp]', p.exposure);
+    }
     root.dataset.active = id;
   };
 
@@ -159,10 +167,12 @@ function mountRoom(root: HTMLElement): void {
     override = id;
     setActive(id);
     railMaps.forEach((m) => (m.dataset.pulse = ''));
+    if (now) now.dataset.hover = '';
   };
   const hoverOff = (): void => {
     override = null;
     railMaps.forEach((m) => delete m.dataset.pulse);
+    if (now) delete now.dataset.hover;
     active = null;
     schedule();
   };

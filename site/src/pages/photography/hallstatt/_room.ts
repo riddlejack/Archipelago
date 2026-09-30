@@ -59,6 +59,7 @@ export function hallstattRoom(): RoomConfig {
           { kind: 'slot', name: 'night-ledger' },
         ],
       },
+      { id: 'colophon', items: [{ kind: 'slot', name: 'colophon' }] },
     ],
   };
 }

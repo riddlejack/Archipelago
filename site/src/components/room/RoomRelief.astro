@@ -30,14 +30,14 @@ interface Props {
   active: string;
   basemap?: Basemap;
   label: string;
-  /** Credit line for the terrain. */
-  credit: string;
+  /** Credit line for the terrain (shown in the page's colophon, not under the map). */
+  credit?: string;
   /** The line to draw when the climb story is in view, and its profile. */
   line?: ReliefLine | null;
   profile?: ReliefProfile | null;
 }
 
-const { projection: pr, images, window: win, points, active, basemap, label, credit, line = null, profile = null } = Astro.props;
+const { projection: pr, images, window: win, points, active, basemap, label, line = null, profile = null } = Astro.props;
 const first = points.find((p) => p.id === active) ?? points[0];
 const px = (lon: number, lat: number): [number, number] => [
   ((lon - pr.west) * pr.m_per_deg_lon) / pr.cell_m,
@@ -135,10 +135,6 @@ const [valley, top] = line ? line.stations : [];
       </div>
     )
   }
-  <figcaption class="rmap__caption">
-    <span class="rmap__note" data-map-note>{first?.note ?? ''}</span>
-    <span class="rmap__credit">{credit}</span>
-  </figcaption>
 </figure>
 
 <style>

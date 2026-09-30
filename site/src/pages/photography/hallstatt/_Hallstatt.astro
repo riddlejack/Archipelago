@@ -7,6 +7,7 @@ import StoryClimb from './_StoryClimb.astro';
 import StoryLake from './_StoryLake.astro';
 import StairsClip from './_StairsClip.astro';
 import NightLedger from './_NightLedger.astro';
+import Colophon from './_Colophon.astro';
 import { PHOTO, hallstattRoom } from './_room';
 
 const room = hallstattRoom();
@@ -28,6 +29,7 @@ const title = 'Hallstatt · Photography · Jack Riddle';
       <StoryLake slot="story-lake" />
       <StoryClimb slot="story-climb" />
       <NightLedger slot="night-ledger" />
+      <Colophon slot="colophon" />
       <StairsClip slot="stairs-up" file="media/hallstatt-stairs-up.mp4" />
       <StairsClip slot="stairs-down" file="media/hallstatt-stairs-down.mp4" />
     </Room>
