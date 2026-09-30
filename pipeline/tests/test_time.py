@@ -1,6 +1,6 @@
 """Checks for the iPhone-anchor clock correction in pipeline/time.py.
 
-Two kinds of test, labelled as such:
+Kinds of test, labelled as such:
 
 * Unit tests build timestamps in code to pin the rule's edges (bursts count
   once, one outing is not enough, a rival hypothesis blocks acceptance, the
@@ -8,6 +8,11 @@ Two kinds of test, labelled as such:
 * Manual-offset tests check the loader of pipeline/config/clock-offsets.json
   against the shipped file and against broken copies written to a temp dir,
   and apply entries to constructed assets.
+* GPS-clock tests (G4) feed constructed EXIF records, shaped as
+  exif.normalise() returns them, to time_for: gps-exif needs a GPS date and
+  time that parse and agree, and a geotagged camera frame without one reaches
+  the anchor search. One real D7500 file, copied to a temp dir and geotagged
+  there with exiftool, runs the same check through the real EXIF reader.
 * Real-data tests read the private archive's actual capture times (read-only,
   through the same folder scan the pipeline uses). The null test shifts each
   trip's real iPhone times by whole days, which breaks every true pairing while
@@ -19,12 +24,14 @@ Two kinds of test, labelled as such:
 
 import json
 import shutil
+import subprocess
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
+from pipeline import exif as pexif
 from pipeline import geo, paths
 from pipeline import time as pt
 from pipeline.config import load_trips
@@ -317,6 +324,170 @@ class ManualOffsets(unittest.TestCase):
             self.assertTrue(any("confirmed_by must be 'Jack'" in e for e in a.errors), a.errors)
 
 
+NIKON = {"make": "NIKON CORPORATION", "model": "NIKON D7500"}
+IPHONE = {"make": "Apple", "model": "iPhone 16 Pro Max"}
+WHERE = {"gps_lat": 47.5622, "gps_lon": 13.6493}
+
+
+class GpsClock(unittest.TestCase):
+    """G4: correction_source gps-exif needs a GPS date and time that parse and agree.
+
+    The camera wrote 2025:02:25 17:50:36 with +01:00, so its clock claims
+    16:50:36 UTC. Every record carries coordinates unless a test says otherwise.
+    """
+
+    CAM = dict(NIKON, dto="2025:02:25 17:50:36", offset="+01:00", **WHERE)
+    CAM_UTC = datetime(2025, 2, 25, 16, 50, 36, tzinfo=timezone.utc)
+
+    def outcome(self, base=None, **fields):
+        exif = dict(self.CAM if base is None else base, **fields)
+        t = pt.time_for(exif, TRIPS["hallstatt-feb"])
+        return t, pt.needs_anchor(SimpleNamespace(time=t, exif=exif))
+
+    def assert_none_to_anchor_search(self, t, anchor, status):
+        self.assertEqual(t["correction_source"], "none")
+        self.assertEqual(t["gps_clock"], status)
+        self.assertNotIn("gps_clock_delta_s", t)
+        self.assertEqual((t["camera_clock"], t["basis"], t["offset_applied_s"]), ("ok", "camera-offset", 0))
+        self.assertTrue(anchor)
+
+    def test_planted_negative_coordinates_and_offset_but_no_gps_time(self):
+        t, anchor = self.outcome()
+        self.assert_none_to_anchor_search(t, anchor, "absent")
+
+    def test_planted_negative_garbage_gps_time(self):
+        for ts in ("garbage", "16:50", "16:50:36:00", "25:00:00", "16:60:00", "16:50:60", "-1:50:36",
+                   "nan:nan:nan", "inf:0:0", "16h50m36s", "\uff11\uff16:50:36"):  # the last in full-width digits
+            with self.subTest(gps_timestamp=ts):
+                t, anchor = self.outcome(gps_datestamp="2025:02:25", gps_timestamp=ts)
+                self.assert_none_to_anchor_search(t, anchor, "unparseable")
+
+    def test_garbage_that_a_lenient_reading_would_call_agreeing(self):
+        # 15 h + 110 min + 36 s adds up to 16:50:36, the camera's own claim. Read
+        # leniently it agrees to the second; it is not a GPS time, so it proves nothing.
+        self.assertEqual(datetime(2025, 2, 25, tzinfo=timezone.utc) + timedelta(hours=15, minutes=110, seconds=36),
+                         self.CAM_UTC)
+        t, anchor = self.outcome(gps_datestamp="2025:02:25", gps_timestamp="15:110:36")
+        self.assert_none_to_anchor_search(t, anchor, "unparseable")
+
+    def test_garbage_gps_date(self):
+        for ds in ("garbage", "2025:02:31", "0000:00:00", "2025-02-25", "25:02:25"):
+            with self.subTest(gps_datestamp=ds):
+                t, anchor = self.outcome(gps_datestamp=ds, gps_timestamp="16:50:36")
+                self.assert_none_to_anchor_search(t, anchor, "unparseable")
+
+    def test_half_a_gps_clock_is_not_a_gps_clock(self):
+        t, anchor = self.outcome(gps_datestamp="2025:02:25")
+        self.assert_none_to_anchor_search(t, anchor, "date-only")
+        t, anchor = self.outcome(gps_timestamp="16:50:36")
+        self.assert_none_to_anchor_search(t, anchor, "time-only")
+        t, anchor = self.outcome(gps_datestamp="  ", gps_timestamp="")
+        self.assert_none_to_anchor_search(t, anchor, "absent")
+
+    def test_an_agreeing_gps_time_stays_gps_exif(self):
+        for ts, delta in (("16:51:06", -30), ("16:50:36", 0), ("16:50:35.50", 0), ("16:40:36", 600), ("17:00:36", -600)):
+            with self.subTest(gps_timestamp=ts):
+                t, anchor = self.outcome(gps_datestamp="2025:02:25", gps_timestamp=ts)
+                self.assertEqual(t["correction_source"], "gps-exif")
+                self.assertEqual((t["gps_clock"], t["gps_clock_delta_s"]), ("ok", delta))
+                self.assertEqual(t["corrected_utc"], "2025-02-25T16:50:36Z")  # the camera's time; nothing is shifted
+                self.assertEqual(t["offset_applied_s"], 0)
+                self.assertFalse(anchor)
+
+    def test_a_disagreeing_gps_time_is_none(self):
+        # Just past GPS_CLOCK_TOLERANCE_S either way, and an hour out.
+        for ts, delta in (("16:40:35", 601), ("17:00:37", -601), ("17:50:36", -3600)):
+            with self.subTest(gps_timestamp=ts):
+                t, anchor = self.outcome(gps_datestamp="2025:02:25", gps_timestamp=ts)
+                self.assertEqual(t["correction_source"], "none")
+                self.assertEqual((t["gps_clock"], t["gps_clock_delta_s"]), ("ok", delta))
+                self.assertTrue(anchor)
+
+    def test_the_gps_check_still_needs_coordinates_and_an_offset_tag(self):
+        agreeing = {"gps_datestamp": "2025:02:25", "gps_timestamp": "16:50:36"}
+        no_offset = {k: v for k, v in self.CAM.items() if k != "offset"}
+        t, _ = self.outcome(base=no_offset, **agreeing)
+        self.assertEqual((t["correction_source"], t["basis"]), ("none", "trip-zone"))
+        self.assertNotIn("gps_clock", t)
+        no_coords = {k: v for k, v in self.CAM.items() if k not in WHERE}
+        t, anchor = self.outcome(base=no_coords, **agreeing)
+        self.assertEqual(t["correction_source"], "none")
+        self.assertNotIn("gps_clock", t)
+        self.assertTrue(anchor)
+
+    def test_gps_clock_parses_strictly(self):
+        self.assertEqual(pt.gps_clock({}), ("absent", None))
+        self.assertEqual(pt.gps_clock({"gps_datestamp": "2025:02:25", "gps_timestamp": "16:50:36.25"}),
+                         ("ok", self.CAM_UTC + timedelta(milliseconds=250)))
+        self.assertEqual(pt.gps_clock({"gps_datestamp": "2025:02:25", "gps_timestamp": "0:0:0"}),
+                         ("ok", datetime(2025, 2, 25, tzinfo=timezone.utc)))
+        self.assertEqual(pt.gps_clock({"gps_datestamp": "2025:02:25", "gps_timestamp": "23:59:59.99"})[0], "ok")
+
+    def test_an_iphone_without_a_gps_time_stays_none_but_is_still_a_reference(self):
+        # The gate verifier's note: nothing corrects an iPhone photo (needs_anchor
+        # excludes phones), so this photo's own time stays `none`. T1's anchor rule
+        # is unchanged by G4: it still takes the phone's offset-tagged clock as a
+        # reference, and rejects a reference only on a GPS time that disagrees.
+        phone = dict(IPHONE, dto="2025:02:25 17:50:36", offset="+01:00", **WHERE)
+        t, anchor = self.outcome(base=phone)
+        self.assertEqual((t["correction_source"], t["gps_clock"]), ("none", "absent"))
+        self.assertFalse(anchor)
+        self.assertEqual(pt.iphone_utc(phone), self.CAM_UTC)
+        t, _ = self.outcome(base=phone, gps_datestamp="2025:02:25", gps_timestamp="16:50:40")
+        self.assertEqual(t["correction_source"], "gps-exif")
+
+    def anchored_trip(self, gps_for):
+        """Three iPhone outings and three frames of one D7500 body whose clock is D slow.
+
+        Every frame carries coordinates; gps_for(camera UTC) gives its GPS date and time fields.
+        """
+        refs = [at(0), at(4 * 3600), at(25 * 3600)]
+        scans, assets = [], []
+        for k, r in enumerate(refs):
+            scans.append(geo.ScanRecord(rel=f"phone{k}.heic", serial=None, exif=dict(
+                IPHONE, offset="+01:00", dto=(r + timedelta(hours=1)).strftime("%Y:%m:%d %H:%M:%S"))))
+        for k, r in enumerate(refs):
+            cam_utc = r + timedelta(seconds=D)
+            exif = dict(NIKON, offset="+01:00", serial="A", **WHERE, **gps_for(cam_utc),
+                        dto=(cam_utc + timedelta(hours=1)).strftime("%Y:%m:%d %H:%M:%S"))
+            rel = f"nikon-{k}.jpg"
+            scans.append(geo.ScanRecord(rel=rel, serial="A", exif=exif))
+            assets.append(SimpleNamespace(trip="hallstatt-feb", sel=SimpleNamespace(archive_path=rel), exif=exif,
+                                          errors=[], time=pt.time_for(exif, TRIPS["hallstatt-feb"])))
+        return assets, {"hallstatt-feb": scans}
+
+    def run_anchor_search(self, assets, scans):
+        with tempfile.TemporaryDirectory(prefix="g4-offsets-") as d:
+            empty = Path(d) / "offsets.json"
+            empty.write_text('{"offsets": []}', encoding="utf-8")
+            lines = []
+            pt.apply_anchor_offsets(assets, TRIPS, scans, log=lines.append, offsets_path=empty)
+        return lines
+
+    def test_a_geotagged_frame_without_a_gps_time_reaches_the_anchor_search(self):
+        assets, scans = self.anchored_trip(lambda utc: {})
+        self.assertEqual([a.time["correction_source"] for a in assets], ["none"] * 3)
+        lines = self.run_anchor_search(assets, scans)
+        self.assertTrue(any(line.startswith("time anchors hallstatt-feb / NIKON D7500: ") and "offset derived" in line
+                            for line in lines), lines)
+        for a in assets:
+            self.assertEqual((a.time["correction_source"], a.time["anchor_status"]), ("iphone-anchor", "derived"))
+            self.assertEqual(a.time["offset_applied_s"], -D)
+            self.assertEqual(a.time["gps_clock"], "absent")
+            self.assertEqual(a.errors, [])
+        self.assertEqual(assets[0].time["corrected_utc"], "2025-02-24T09:00:00Z")
+
+    def test_a_frame_whose_gps_time_agrees_skips_the_anchor_search(self):
+        def agreeing(utc):
+            return {"gps_datestamp": utc.strftime("%Y:%m:%d"), "gps_timestamp": utc.strftime("%H:%M:%S")}
+        assets, scans = self.anchored_trip(agreeing)
+        lines = self.run_anchor_search(assets, scans)
+        self.assertFalse(any(line.startswith("time anchors") for line in lines), lines)
+        for a in assets:
+            self.assertEqual((a.time["correction_source"], a.time["gps_clock_delta_s"]), ("gps-exif", 0))
+            self.assertNotIn("anchor_status", a.time)
+
+
 ARCHIVE = paths.DEFAULT_ARCHIVE
 HAVE_ARCHIVE = ARCHIVE.is_dir() and shutil.which("exiftool") is not None
 REAL_TRIPS = ("hallstatt-feb", "hallstatt-apr", "abisko", "morocco", "mallorca", "athens-meteora", "wyoming",
@@ -367,6 +538,73 @@ class RealArchive(unittest.TestCase):
         self.assertEqual(r.status, "derived", r.describe())
         self.assertLessEqual(abs(r.offset_s - D), 5, r.describe())
         self.assertGreaterEqual(r.anchor_count, 20)
+
+
+REAL_NIKON = ("By Location/2025 Abroad/Austria - Hallstatt - February/2025-02-24/"
+              "DSC_8712__B0E170F9-E136-43F7-B233-CB0F899B61A4.jpg")
+
+
+def hms(dt):
+    """HH:MM:SS.ss, the sub-seconds kept to hundredths as the D7500 writes SubSecTimeOriginal."""
+    return f"{dt:%H:%M:%S}.{dt.microsecond // 10000:02d}"
+
+
+@unittest.skipUnless(HAVE_ARCHIVE and (ARCHIVE / REAL_NIKON).is_file(),
+                     "private archive, exiftool or the Hallstatt February D7500 file not available on this machine")
+class GeotaggedRealFrame(unittest.TestCase):
+    """G4 through the real EXIF reader: a real D7500 file, copied to a temp dir and
+    geotagged there with exiftool (the archive is only read), read back with
+    exif.read_batch and exif.normalise as build.py reads a selected photo."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="g4-real-"))
+        self.file = self.tmp / "frame.jpg"
+        shutil.copy2(ARCHIVE / REAL_NIKON, self.file)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def write(self, *tags):
+        proc = subprocess.run(["exiftool", "-overwrite_original", "-P", *tags, str(self.file)],
+                              capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    def read(self):
+        [rec] = pexif.read_batch([self.file]).values()
+        exif = pexif.normalise(rec)
+        t = pt.time_for(exif, TRIPS["hallstatt-feb"])
+        return exif, t, pt.needs_anchor(SimpleNamespace(time=t, exif=exif))
+
+    def test_geotagged_without_then_with_a_gps_time(self):
+        exif, t, _ = self.read()
+        self.assertEqual((exif["make"], exif["model"], exif["offset"]), ("NIKON CORPORATION", "NIKON D7500", "+01:00"))
+        self.assertIsNone(exif["gps_lat"])
+        self.assertEqual(t["correction_source"], "none")
+        cam_utc, basis = pt.camera_utc(exif, "Europe/Vienna")
+        self.assertEqual(basis, "camera-offset")
+
+        # Coordinates written after the fact, no GPS time: the planted negative.
+        self.write("-GPSLatitude=47.5622", "-GPSLatitudeRef=N", "-GPSLongitude=13.6493", "-GPSLongitudeRef=E")
+        exif, t, anchor = self.read()
+        self.assertAlmostEqual(exif["gps_lat"], 47.5622, places=4)
+        self.assertIsNone(exif["gps_timestamp"])
+        self.assertEqual((t["correction_source"], t["gps_clock"]), ("none", "absent"))
+        self.assertNotIn("gps_clock_delta_s", t)
+        self.assertTrue(anchor)
+
+        # A GPS time 30 s after the camera's claim (sub-seconds included): the two clocks agree.
+        g = cam_utc + timedelta(seconds=30)
+        self.write(f"-GPSDateStamp={g:%Y:%m:%d}", f"-GPSTimeStamp={hms(g)}")
+        exif, t, anchor = self.read()
+        self.assertEqual((t["correction_source"], t["gps_clock"], t["gps_clock_delta_s"]), ("gps-exif", "ok", -30))
+        self.assertFalse(anchor)
+
+        # The same GPS time an hour later: they disagree.
+        g += timedelta(hours=1)
+        self.write(f"-GPSTimeStamp={hms(g)}")
+        exif, t, anchor = self.read()
+        self.assertEqual((t["correction_source"], t["gps_clock_delta_s"]), ("none", -3630))
+        self.assertTrue(anchor)
 
 
 if __name__ == "__main__":

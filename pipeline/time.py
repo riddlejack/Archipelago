@@ -1,14 +1,32 @@
 """Capture time: parse what the camera wrote, then correct camera clocks from iPhone anchors.
 
-Baseline, per file (T0, unchanged by T1):
+Baseline, per file (T0, unchanged by T1; the GPS rule tightened by G4):
 
 * camera_local is DateTimeOriginal exactly as written, even when it is garbage.
 * If the camera wrote a UTC offset (OffsetTimeOriginal), UTC = camera time minus
   that offset; otherwise the camera time is read in the trip's IANA zone.
   corrected_local is that instant shown in the trip's zone.
-* correction_source is `gps-exif` only when the file carries GPS coordinates and
-  an offset, and, where a GPS timestamp exists, the two clocks agree within
-  GPS_CLOCK_TOLERANCE_S. Everything else starts as `none`, offset_applied_s 0.
+* correction_source is `gps-exif` only when the file carries GPS coordinates,
+  an offset, and a GPS date and time that both parse (gps_clock: GPSDateStamp
+  YYYY:MM:DD and GPSTimeStamp H:M:S[.fff], one or two ASCII digits each and in
+  range, nothing else) and agree with the camera clock within
+  GPS_CLOCK_TOLERANCE_S. Coordinates alone say nothing about the clock: a
+  geotagging tool can write coordinates into a camera frame after the fact and
+  no GPS time (exiftool does, in tests/test_time.py), and four real iPhone 14
+  photos in the Brussels folder carry coordinates and an offset but no GPS
+  time. So coordinates with no GPS time, with only a GPS date or only a GPS
+  time, or with one that does not parse leave the source `none`, and a camera
+  frame in that state goes to the anchor search below like any frame without
+  GPS. (Before G4, September 30, 2026, a missing or unparseable GPS time
+  counted as agreeing.) Everything else starts as `none`, offset_applied_s 0.
+  An agreeing GPS time shows that the two clocks agree within the tolerance,
+  not that the capture time is right to the second.
+* An iPhone photo with coordinates but no usable GPS time stays `none` for good:
+  iPhones are never anchored frames (needs_anchor), and nothing else corrects
+  them. The anchor search still counts such a photo as a reference (step 1
+  below) when it carries OffsetTimeOriginal, because step 1 trusts the phone's
+  network-set clock and rejects a reference only on a GPS time that parses and
+  disagrees; G4 left that rule as T1 wrote it.
 * A missing or unparseable DateTimeOriginal never stops the run. The asset gets
   correction_source `none`, camera_clock `missing`/`unparseable`, and the
   corrected fields fall back to 00:00 local on the trip's start date with
@@ -80,7 +98,9 @@ iPhone, a duplicate, or an entry that would match two bodies of one model in a
 trip fails the run; an entry that matches no selected frame is only reported.
 
 Extra keys beyond the schema (allowed; the schema is open): camera_offset,
-camera_clock, basis, gps_clock_delta_s, and on camera frames the anchor
+camera_clock, basis; on a file with coordinates and an offset, gps_clock
+(ok | absent | date-only | time-only | unparseable) and, when it is ok,
+gps_clock_delta_s (camera minus GPS, seconds); and on camera frames the anchor
 provenance anchor_status, anchor_count, anchor_sessions, anchor_median_delta_s,
 anchor_window_s, plus manual_basis, manual_confirmed_by and
 manual_confirmed_on when a manual offset applies.
@@ -150,7 +170,46 @@ def parse_offset(raw):
     return sign * timedelta(hours=hours, minutes=minutes)
 
 
+_GPS_DATE_RE = re.compile(r"^\s*(\d{4}):(\d{2}):(\d{2})\s*$", re.ASCII)
+_GPS_TIME_RE = re.compile(r"^\s*(\d{1,2}):(\d{1,2}):(\d{1,2}(?:\.\d+)?)\s*$", re.ASCII)
+
+
+def gps_clock(exif):
+    """(status, UTC) of the file's own GPS date and time, parsed strictly.
+
+    status is `ok` (UTC is an aware datetime), or `absent`, `date-only`,
+    `time-only` or `unparseable` (UTC is None). Strict means exactly
+    YYYY:MM:DD (a real calendar date) and H:M:S[.fff] (one or two ASCII
+    digits each) with hours < 24, minutes < 60 and seconds < 60: a value such
+    as 15:110:36, which a lenient reading would add up to 16:50:36, is
+    unparseable, not a time that happens to agree.
+    """
+    ds, ts = exif.get("gps_datestamp"), exif.get("gps_timestamp")
+    ds = None if ds is None or str(ds).strip() == "" else str(ds)
+    ts = None if ts is None or str(ts).strip() == "" else str(ts)
+    if ds is None and ts is None:
+        return "absent", None
+    if ts is None:
+        return "date-only", None
+    if ds is None:
+        return "time-only", None
+    dm, tm = _GPS_DATE_RE.match(ds), _GPS_TIME_RE.match(ts)
+    if not dm or not tm:
+        return "unparseable", None
+    h, mi, s = int(tm.group(1)), int(tm.group(2)), float(tm.group(3))
+    if h > 23 or mi > 59 or s >= 60:
+        return "unparseable", None
+    try:
+        day = datetime(*(int(g) for g in dm.groups()), tzinfo=timezone.utc)
+    except ValueError:  # 2025:02:31, 0000:00:00
+        return "unparseable", None
+    return "ok", day + timedelta(hours=h, minutes=mi, seconds=s)
+
+
 def _gps_utc(exif):
+    """T1's lenient reading of the GPS time, kept for the reference check in
+    iphone_utc (anchor rule step 1, unchanged by G4). The gps-exif decision in
+    time_for uses gps_clock instead."""
     ds, ts = exif.get("gps_datestamp"), exif.get("gps_timestamp")
     if not ds or not ts:
         return None
@@ -208,15 +267,18 @@ def time_for(exif, trip):
             "basis": "trip-start",
         }
 
+    # gps-exif needs positive evidence: a GPS date and time that parse and agree.
+    # Coordinates without one leave the source `none` (G4).
     source = "none"
+    gps_status = None
     gps_delta = None
     has_gps = exif.get("gps_lat") is not None and exif.get("gps_lon") is not None
     if has_gps and basis == "camera-offset":
-        g = _gps_utc(exif)
+        gps_status, g = gps_clock(exif)
         if g is not None:
             gps_delta = int(round((utc - g).total_seconds()))
-        if gps_delta is None or abs(gps_delta) <= GPS_CLOCK_TOLERANCE_S:
-            source = "gps-exif"
+            if abs(gps_delta) <= GPS_CLOCK_TOLERANCE_S:
+                source = "gps-exif"
 
     out = {
         "camera_local": str(raw),
@@ -229,6 +291,8 @@ def time_for(exif, trip):
         "camera_clock": "ok",
         "basis": basis,
     }
+    if gps_status is not None:
+        out["gps_clock"] = gps_status
     if gps_delta is not None:
         out["gps_clock_delta_s"] = gps_delta
     return out
@@ -496,7 +560,8 @@ def apply_offset(time_dict, exif, tz_name, result: OffsetResult):
 
 
 def needs_anchor(a) -> bool:
-    """Camera frames whose own clock was readable and that carry no GPS clock of their own.
+    """Camera frames whose own clock was readable and that no agreeing GPS time of their own
+    confirms (correction_source `none`: no coordinates, no usable GPS time, or one that disagrees).
 
     iPhone photos are the references, never the frames: one would anchor on itself.
     """
