@@ -248,7 +248,7 @@ def main(argv=None) -> int:
         return 2
     try:
         trips = load_trips(Path(args.trips))
-        selection = load_selection(Path(args.selection), trips)
+        selection = load_selection(Path(args.selection), trips, archive)
         prior_review = review.read_review(review_out)
         registry = ids.load_registry(content_out)
     except (ConfigError, review.ReviewError, ids.RegistryError) as e:

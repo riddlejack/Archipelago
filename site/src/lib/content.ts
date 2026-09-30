@@ -93,10 +93,20 @@ export interface ContentSet {
 export const content = raw as unknown as ContentSet;
 
 /** Why a photo may not appear on any page. */
-export type Withheld = 'reject' | 'curation-unknown' | 'friends-uncleared' | 'wrong-version';
+export type Withheld =
+  | 'reject'
+  | 'curation-unknown'
+  | 'friends-uncleared'
+  | 'wrong-version'
+  | 'research-folder'
+  | 'file-unknown';
 
-/** The fields the policy reads, so callers can pass any photo-shaped record. */
-export type PolicyFields = Pick<Photo, 'curation' | 'people' | 'wrong_version'>;
+/**
+ * The fields the policy reads, so callers can pass any photo-shaped record.
+ * `file` is optional here only so that policy-only records (tests, the Python
+ * mirror's cases) need not carry one; every content.json photo has it.
+ */
+export type PolicyFields = Pick<Photo, 'curation' | 'people' | 'wrong_version'> & { file?: Photo['file'] };
 
 /** Curation values that may appear. Anything else, including a typo, is withheld. */
 export const SHOWN_CURATION: readonly string[] = ['candidate', 'keep', 'flagship'];
@@ -108,6 +118,12 @@ export const CLEARED_PEOPLE: readonly string[] = ['none', 'strangers', 'friends-
  * Every reason a photo is withheld from all pages; empty when it may be shown
  * on a local build. Fails closed: an unknown curation value, or a
  * wrong_version that is anything but absent or false, withholds the photo.
+ * Nothing from the archive's research/ folder is ever shown: a `file` with any
+ * path component named research (any case, either slash, after NFKC, the same
+ * reading as pipeline/config.py names_research) is withheld, and a
+ * `file` that is present but not a string is withheld because it cannot be
+ * shown to lie outside that folder. This reads the path only; the pipeline
+ * refuses a research/ source, symlinks included, before reading it.
  */
 export function withheldReasons(p: PolicyFields): Withheld[] {
   const out: Withheld[] = [];
@@ -117,6 +133,11 @@ export function withheldReasons(p: PolicyFields): Withheld[] {
   if (p.people === 'friends-uncleared') out.push('friends-uncleared');
   const wrong: unknown = p.wrong_version;
   if (wrong !== undefined && wrong !== false) out.push('wrong-version');
+  if ('file' in p) {
+    const file: unknown = p.file;
+    if (typeof file !== 'string') out.push('file-unknown');
+    else if (file.split(/[\\/]/).some((part) => part.normalize('NFKC').toLowerCase() === 'research')) out.push('research-folder');
+  }
   return out;
 }
 

@@ -7,6 +7,11 @@
 // any photo a page would display has no `people` value from Jack, and while the
 // build script does not run the rendition copy (scripts/stage-renditions.mjs).
 // The display and publish rules come from src/lib/content.ts.
+//
+// In both modes it fails on a photo whose `file` is in a research/ folder (or
+// is not a path at all), whatever its curation: nothing from the archive's
+// research/ folder may be in the content set. The path rule is the policy's
+// (withheldReasons in src/lib/content.ts), so the gate and the pages agree.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,6 +62,13 @@ for (const p of doc.photos ?? []) {
   if (seen.has(id)) errors.push(`policy: duplicate photo id ${id}`);
   seen.add(id);
   if (!tripIds.has(p.trip)) errors.push(`policy: ${id}: trip ${p.trip} is not in trips`);
+  const fileReasons = policy.withheldReasons(p);
+  if (fileReasons.includes('research-folder')) {
+    errors.push(`policy: ${id}: file ${JSON.stringify(p.file)} is in a research/ folder; nothing from the archive's research/ folder may be in the content set`);
+  }
+  if (fileReasons.includes('file-unknown')) {
+    errors.push(`policy: ${id}: file ${JSON.stringify(p.file)} is not a path, so it cannot be shown to lie outside research/`);
+  }
   if (p.people === 'friends-uncleared' && p.curation !== 'reject') {
     errors.push(`policy: ${id}: people is friends-uncleared but curation is ${p.curation}, not reject`);
   }

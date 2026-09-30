@@ -11,6 +11,8 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker
 
+from .config import RESEARCH_DIR, names_research
+
 
 class ValidatorSetupError(Exception):
     pass
@@ -47,6 +49,12 @@ def policy_errors(doc: dict, renditions_dir: Path = None, url_prefix: str = "/ph
         seen.add(pid)
         if p.get("trip") not in trip_ids:
             out.append(f"policy: {pid}: trip {p.get('trip')!r} is not in trips")
+        # Whatever its curation: nothing from the archive's research/ folder may be in the content set.
+        f = p.get("file")
+        if not isinstance(f, str):
+            out.append(f"policy: {pid}: file {f!r} is not a path, so it cannot be shown to lie outside {RESEARCH_DIR}/")
+        elif names_research(f):
+            out.append(f"policy: {pid}: file {f!r} is in a {RESEARCH_DIR}/ folder; nothing from the archive's {RESEARCH_DIR}/ folder may be in the content set")
         if p.get("people") == "friends-uncleared" and p.get("curation") != "reject":
             out.append(f"policy: {pid}: people is friends-uncleared but curation is {p.get('curation')!r}, not reject")
         pal = p.get("palette") or []
