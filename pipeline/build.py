@@ -15,6 +15,13 @@ distinguishable colours) is withheld rather than stopping the run. It gets no
 renditions and no content.json record, and a stderr line names it and gives the
 reason; the other photos are written as usual. Its palette is never padded, and
 its review.csv row, if any, is kept. Any other error still fails the run.
+
+A photo that leaves content.json (withheld, dropped from selection.csv, or dropped
+as a duplicate) keeps its id: absent-ids.json beside content.json binds the id to
+its archive file and sha256s (ids.py). When the photo comes back it takes back
+that id, and so its review.csv marks; it never re-enters as a new candidate.
+absent-ids.json is written before content.json, and an id that comes back leaves
+it only after content.json holds it, so no crash between the writes unbinds an id.
 """
 
 import argparse
@@ -243,7 +250,8 @@ def main(argv=None) -> int:
         trips = load_trips(Path(args.trips))
         selection = load_selection(Path(args.selection), trips)
         prior_review = review.read_review(review_out)
-    except (ConfigError, review.ReviewError) as e:
+        registry = ids.load_registry(content_out)
+    except (ConfigError, review.ReviewError, ids.RegistryError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     print(f"archive: {archive}")
@@ -278,11 +286,10 @@ def main(argv=None) -> int:
             a.width, a.height = 1, 1
     assets = resolve_near_duplicates(assets, log)
 
-    registry = ids.load_registry(content_out)
-    # A withheld photo leaves content.json but keeps its review.csv row: reserve every id in the
-    # sheet so that a new photo can never be given another photo's id, and with it that photo's marks.
-    registry[2].update(prior_review)
-    ids.assign_ids(assets, trips, registry)
+    # Every id in review.csv is reserved too, bound or not, so that a new photo can never be given
+    # another photo's id, and with it that photo's marks.
+    registry.used.update(prior_review)
+    returned = ids.assign_ids(assets, trips, registry)
     ptime.assign_times(assets, trips)
     centroids = geo.trip_centroids(archive, trips, {a.trip for a in assets})
     for tid, c in sorted(centroids.items()):
@@ -342,6 +349,10 @@ def main(argv=None) -> int:
         return 1
 
     photos = sorted((photo_dict(a) for a in assets), key=lambda p: (p["time"]["corrected_utc"], p["id"]))
+    produced = {p["id"] for p in photos}
+    returned = [a for a in returned if a.id in produced]  # not those withheld again
+    for a in returned:
+        print(f"returned: {a.id} ({a.sel.archive_path}) takes back its id, and its review.csv marks")
     review.apply_review(photos, prior_review)
     doc = {
         "generated_at": datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -373,6 +384,12 @@ def main(argv=None) -> int:
         print(f"validation failed with {len(errors)} error(s); nothing written; see {bad}", file=sys.stderr)
         return 1
 
+    # The absent-id bindings go down first, including ids that came back this run; those leave the
+    # file only once content.json holds them (below), so every id is bound in at least one file throughout.
+    absent = ids.absent_entries(registry, produced, withheld)
+    back = {a.id: registry.absent[a.id] for a in returned}
+    ids.write_absent(content_out, {**back, **absent})
+
     try:
         previous = json.loads(content_out.read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError):
@@ -386,6 +403,8 @@ def main(argv=None) -> int:
     tmp = Path(str(content_out) + ".tmp")
     tmp.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     os.replace(tmp, content_out)
+    if back:
+        ids.write_absent(content_out, absent)
     orphans = review.write_review(review_out, photos, prior_review, paths.REPO_ROOT, renditions_dir)
 
     tc = Counter(p["time"]["correction_source"] for p in photos)
@@ -396,6 +415,9 @@ def main(argv=None) -> int:
     print(f"location confidence: {dict(sorted(lc.items()))}")
     print(f"renditions: {encoded} files encoded this run under {renditions_dir}")
     print(f"validation: schema and policy passed")
+    if absent:
+        print(f"absent ids: {len(absent)} bound in {ids.absent_path_for(content_out)} "
+              f"({', '.join(sorted(absent))}); a photo that comes back takes back its id and marks")
     print(f"wrote {content_out} ({'changed' if changed else 'unchanged'}) and {review_out}"
           + (f"; kept {orphans} review row(s) for ids no longer produced" if orphans else ""))
     return 0

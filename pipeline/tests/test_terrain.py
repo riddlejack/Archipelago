@@ -426,6 +426,73 @@ class PlantedNegatives(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual({p.name: p.read_bytes() for p in self.out.iterdir()}, clean)
 
+    # F2 attempt 2: `verify` is the step the site's `npm run build` runs before astro builds a page. It
+    # recomputes like `build`, but it never writes, and missing or stale outputs fail it too.
+
+    def snapshot(self):
+        return {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in self.out.iterdir()}
+
+    def test_verify_passes_on_the_generator_outputs_and_writes_nothing(self):
+        self.fresh_out()
+        before = self.snapshot()
+        r = run_terrain("verify", "--out", str(self.out))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("terrain: hallstatt: outputs verified (inputs ", r.stdout)
+        self.assertIn("3 files); nothing written", r.stdout)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_verify_fails_on_every_kind_of_hand_edit_and_writes_nothing(self):
+        clean = self.fresh_out()
+        p = self.out / "hallstatt.json"
+        text = clean["hallstatt.json"].decode("utf-8")
+        self.assertEqual(text.count('"value": 330,'), 1)
+        img = self.out / "hallstatt.hillshade-1600.webp"
+        cases = (
+            (p, text.replace('"value": 330,', '"value": 400,').encode(),
+             r"hallstatt\.json \(\$\.ledger\[0\]\.value: 400 here, generator makes 330\)"),
+            (p, text.replace("\n", "\n ", 1).encode(),  # whitespace only: parses equal, bytes differ
+             r"hallstatt\.json \(sha256 [0-9a-f]{12}, generator makes [0-9a-f]{12}\)"),
+            (img, clean[img.name] + b"\0", r"hallstatt\.hillshade-1600\.webp \(sha256 "),
+        )
+        for path, edited, pattern in cases:
+            with self.subTest(file=path.name, pattern=pattern):
+                path.write_bytes(edited)
+                before = self.snapshot()
+                r = run_terrain("verify", "--out", str(self.out))
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertRegex(r.stderr, pattern)
+                self.assertIn("never hand-edited", r.stderr)
+                self.assertNotIn("outputs verified", r.stdout)
+                self.assertEqual(self.snapshot(), before, "verify writes nothing")
+                path.write_bytes(clean[path.name])
+
+    def test_verify_fails_on_missing_or_stale_outputs_and_writes_nothing(self):
+        clean = self.fresh_out()
+        (self.out / "hallstatt.hillshade-800.webp").unlink()
+        r = run_terrain("verify", "--out", str(self.out))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("missing from", r.stderr)
+        self.assertFalse((self.out / "hallstatt.hillshade-800.webp").exists(), "verify never writes a missing file")
+        (self.out / "hallstatt.hillshade-800.webp").write_bytes(clean["hallstatt.hillshade-800.webp"])
+        # Outputs made from other inputs: the build would rewrite them, verify refuses them.
+        p = self.out / "hallstatt.json"
+        stale = clean["hallstatt.json"].replace(json.loads(clean["hallstatt.json"])["inputs_key"].encode(), b"0" * 64)
+        p.write_bytes(stale)
+        r = run_terrain("verify", "--out", str(self.out))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("were made from other inputs (recorded 000000000000", r.stderr)
+        self.assertEqual(p.read_bytes(), stale)
+        p.unlink()
+        r = run_terrain("verify", "--out", str(self.out))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("no generated hallstatt.json in", r.stderr)
+        self.assertFalse(p.exists())
+
+    def test_committed_outputs_verify(self):
+        r = run_terrain("verify", "--out", str(COMMITTED_OUT))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("outputs verified", r.stdout)
+
     @unittest.skipUnless(HAVE_ARCHIVE, "private archive or exiftool not available: pipeline run skipped")
     def test_pipeline_run_fails_on_an_uncached_region_and_passes_on_the_real_one(self):
         def pipeline(regions=None):

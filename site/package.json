@@ -10,7 +10,7 @@
     "validate": "node scripts/validate-content.mjs",
     "check": "ASTRO_TELEMETRY_DISABLED=1 astro check",
     "dev": "npm run validate && ASTRO_TELEMETRY_DISABLED=1 astro dev",
-    "build": "npm run validate && npm run check && ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/stage-renditions.mjs",
+    "build": "npm run validate && PIPELINE_MODULE=pipeline.terrain ../pipeline/run.sh verify --out src/atmosphere/relief/generated && npm run check && ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/stage-renditions.mjs",
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
     "test": "node --test 'scripts/*.test.mjs'"
   },

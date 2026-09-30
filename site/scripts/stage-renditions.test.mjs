@@ -15,6 +15,9 @@
 //
 // Marks and people values are planted in temp copies of the real content set
 // only; they say nothing about who is in any photograph.
+//
+// The last test runs the relief step of `npm run build` exactly as scripts.build
+// spells it, on temp copies of the committed relief outputs (F2 attempt 2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -347,15 +350,56 @@ test('the real CLI refuses public/, the site root, the repo root and the old roo
   }
 });
 
-test('npm run build runs the rendition copy after astro build, and engines agree in package.json and the lockfile', () => {
+const RELIEF_STEP = 'PIPELINE_MODULE=pipeline.terrain ../pipeline/run.sh verify --out src/atmosphere/relief/generated';
+
+test('npm run build verifies the relief outputs before astro build, runs the rendition copy after it, and engines agree', () => {
   const pkgPath = resolve(SITE_ROOT, 'package.json');
   assert.equal(stageWiringProblem(pkgPath), null);
   const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
   assert.equal(
     pkg.scripts.build,
-    'npm run validate && npm run check && ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/stage-renditions.mjs',
+    `npm run validate && ${RELIEF_STEP} && npm run check && ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/stage-renditions.mjs`,
   );
   const lock = JSON.parse(readFileSync(resolve(SITE_ROOT, 'package-lock.json'), 'utf8'));
   assert.equal(pkg.engines.node, '>=22.18');
   assert.deepEqual(lock.packages[''].engines, pkg.engines);
 });
+
+const venvPython = resolve(repoRoot, 'pipeline/.venv/bin/python');
+test(
+  "npm run build's relief step passes on the committed outputs and fails on a hand-edited one, writing nothing",
+  { skip: existsSync(venvPython) ? false : 'pipeline/.venv is not set up here: run pipeline/run.sh once' },
+  () => {
+    const pkg = JSON.parse(readFileSync(resolve(SITE_ROOT, 'package.json'), 'utf8'));
+    const step = pkg.scripts.build.split(' && ').find((s) => s.includes('pipeline.terrain'));
+    assert.equal(step, RELIEF_STEP);
+    // A temp mirror of the layout the step expects: <tmp>/pipeline is the real pipeline/ (a symlink), and
+    // <tmp>/site/src/atmosphere/relief/generated holds byte copies of the committed outputs.
+    const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'f2b-relief-step-')));
+    try {
+      symlinkSync(resolve(repoRoot, 'pipeline'), join(tmp, 'pipeline'));
+      const committed = resolve(SITE_ROOT, 'src/atmosphere/relief/generated');
+      const gen = join(tmp, 'site/src/atmosphere/relief/generated');
+      mkdirSync(gen, { recursive: true });
+      for (const f of readdirSync(committed)) cpSync(join(committed, f), join(gen, f));
+      const run = () => spawnSync('sh', ['-c', step], { cwd: join(tmp, 'site'), encoding: 'utf8' });
+
+      let r = run();
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.match(r.stdout, /terrain: hallstatt: outputs verified \(inputs [0-9a-f]{12}, 3 files\); nothing written/);
+
+      const json = join(gen, 'hallstatt.json');
+      const clean = readFileSync(json, 'utf8');
+      assert.equal(clean.split('"value": 330,').length, 2, 'the ledger value appears once');
+      const edited = clean.replace('"value": 330,', '"value": 400,');
+      writeFileSync(json, edited);
+      r = run();
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      assert.match(r.stderr, /hallstatt\.json \(\$\.ledger\[0\]\.value: 400 here, generator makes 330\)/);
+      assert.match(r.stderr, /never hand-edited/);
+      assert.equal(readFileSync(json, 'utf8'), edited, 'the step neither trusts nor overwrites the edit');
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  },
+);

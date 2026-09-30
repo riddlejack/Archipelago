@@ -2,7 +2,9 @@
 
     python -m pipeline.terrain fetch [--region ID] [--refresh]    network: DEM tile, OSM line, Wikidata reference
     python -m pipeline.terrain build [--region ID] [--out DIR]    offline: renders from the cache only
-    (pipeline/run.sh runs `build` for every region through enrich(doc, ctx))
+    python -m pipeline.terrain verify [--region ID] [--out DIR]   offline: recomputes, compares, writes nothing
+    (pipeline/run.sh runs `build` for every region through enrich(doc, ctx); the site's `npm run build`
+    runs `verify` on site/src/atmosphere/relief/generated before astro builds a page)
 
 Data, all open and fetched without an account or key:
 
@@ -1015,12 +1017,10 @@ def _first_difference(a, b, path="$"):
     return None if a == b else f"{path}: {json.dumps(a)[:60]} here, generator makes {json.dumps(b)[:60]}"
 
 
-def build_region(region: Region, cache_dir: Path, out_dir: Path, log=print):
-    """Render one region from the cache. Writes only after every check passes; returns the document.
+def _render(region: Region, cache_dir: Path, out_dir: Path):
+    """Every output of one region, in memory, plus what the JSON on disk says (None when absent).
 
-    The outputs are recomputed on every build (every check runs every time). When the JSON on disk
-    records the same inputs_key, the outputs on disk must be byte-identical to that recomputation:
-    a hand-edited or corrupted output fails the build rather than being trusted or silently replaced.
+    Returns (key, doc, outputs, current): outputs is [(file name, bytes)], the JSON last.
     """
     manifest, _, _, _ = load_cached(region, cache_dir)
     json_path = out_dir / f"{region.id}.json"
@@ -1033,8 +1033,7 @@ def build_region(region: Region, cache_dir: Path, out_dir: Path, log=print):
         outputs.append((name, data))
         doc["hillshade"]["images"].append({"file": name, "width": im.width, "height": im.height,
                                            "sha256": sha256_bytes(data)})
-    body = _json_bytes(doc)
-    outputs.append((json_path.name, body))
+    outputs.append((json_path.name, _json_bytes(doc)))
 
     current = None
     if json_path.is_file():
@@ -1044,19 +1043,59 @@ def build_region(region: Region, cache_dir: Path, out_dir: Path, log=print):
             raise TerrainError(
                 f"{json_path} exists but cannot be read ({e}); generated outputs are never hand-edited. "
                 f"Restore it (git checkout -- {json_path}) or delete it and re-run to regenerate")
+    return key, doc, outputs, current
+
+
+def _edited(region: Region, out_dir: Path, key, doc, outputs, current):
+    """Raise TerrainError naming every output on disk whose bytes differ from the recomputation."""
+    edited = []
+    for name, data in outputs:
+        p = out_dir / name
+        if p.is_file() and p.read_bytes() != data:
+            where = _first_difference(current, doc) if name == f"{region.id}.json" else None
+            edited.append(f"{name}" + (f" ({where})" if where else f" (sha256 {sha256_file(p)[:12]}, "
+                                                                 f"generator makes {sha256_bytes(data)[:12]})"))
+    if edited:
+        raise TerrainError(
+            f"{region.id}: generated output(s) in {out_dir} differ from what the generator makes from the same "
+            f"inputs (inputs {key[:12]}): {'; '.join(edited)}. Generated outputs are never hand-edited; "
+            "restore them (git checkout) or delete them and re-run to regenerate")
+
+
+def verify_region(region: Region, cache_dir: Path, out_dir: Path, log=print):
+    """Recompute one region and require the outputs in out_dir to be exactly what the generator makes.
+
+    Writes nothing, ever. Fails on a hand-edited, corrupt or missing output, and on outputs made from
+    other inputs (a stale inputs_key: the generator or the cache changed and nobody re-ran the build).
+    """
+    key, doc, outputs, current = _render(region, cache_dir, out_dir)
+    if not isinstance(current, dict):
+        raise TerrainError(f"{region.id}: no generated {region.id}.json in {out_dir}; run pipeline/run.sh "
+                           "(or python -m pipeline.terrain build) and commit its outputs")
+    if current.get("inputs_key") != key:
+        raise TerrainError(
+            f"{region.id}: the outputs in {out_dir} were made from other inputs (recorded "
+            f"{str(current.get('inputs_key'))[:12]}, the generator and cache now give {key[:12]}); run "
+            "pipeline/run.sh (or python -m pipeline.terrain build) and commit its outputs")
+    _edited(region, out_dir, key, doc, outputs, current)
+    missing = [name for name, _ in outputs if not (out_dir / name).is_file()]
+    if missing:
+        raise TerrainError(f"{region.id}: generated output(s) missing from {out_dir}: {', '.join(missing)}; run "
+                           "pipeline/run.sh (or python -m pipeline.terrain build) and commit its outputs")
+    log(f"terrain: {region.id}: outputs verified (inputs {key[:12]}, {len(outputs)} files); nothing written")
+    return doc
+
+
+def build_region(region: Region, cache_dir: Path, out_dir: Path, log=print):
+    """Render one region from the cache. Writes only after every check passes; returns the document.
+
+    The outputs are recomputed on every build (every check runs every time). When the JSON on disk
+    records the same inputs_key, the outputs on disk must be byte-identical to that recomputation:
+    a hand-edited or corrupted output fails the build rather than being trusted or silently replaced.
+    """
+    key, doc, outputs, current = _render(region, cache_dir, out_dir)
     if isinstance(current, dict) and current.get("inputs_key") == key:
-        edited = []
-        for name, data in outputs:
-            p = out_dir / name
-            if p.is_file() and p.read_bytes() != data:
-                where = _first_difference(current, doc) if name == json_path.name else None
-                edited.append(f"{name}" + (f" ({where})" if where else f" (sha256 {sha256_file(p)[:12]}, "
-                                                                     f"generator makes {sha256_bytes(data)[:12]})"))
-        if edited:
-            raise TerrainError(
-                f"{region.id}: generated output(s) in {out_dir} differ from what the generator makes from the same "
-                f"inputs (inputs {key[:12]}): {'; '.join(edited)}. Generated outputs are never hand-edited; "
-                "restore them (git checkout) or delete them and re-run to regenerate")
+        _edited(region, out_dir, key, doc, outputs, current)
         missing = [name for name, _ in outputs if not (out_dir / name).is_file()]
         if not missing:
             log(f"terrain: {region.id}: outputs current (inputs {key[:12]}); nothing written")
@@ -1098,7 +1137,7 @@ def enrich(doc: dict, ctx: dict) -> list:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m pipeline.terrain", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("fetch", "build"):
+    for name in ("fetch", "build", "verify"):
         sp = sub.add_parser(name)
         sp.add_argument("--region", action="append", help="region id (default: every region)")
         sp.add_argument("--regions", default=os.environ.get(REGIONS_ENV),
@@ -1118,6 +1157,8 @@ def main(argv=None) -> int:
         for rid in chosen:
             if args.cmd == "fetch":
                 fetch_region(regions[rid], Path(args.cache_dir), refresh=args.refresh)
+            elif args.cmd == "verify":
+                verify_region(regions[rid], Path(args.cache_dir), Path(args.out))
             else:
                 build_region(regions[rid], Path(args.cache_dir), Path(args.out))
     except TerrainError as e:

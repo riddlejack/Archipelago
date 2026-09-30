@@ -6,7 +6,7 @@
     "hallstatt-apr"
   ],
   "generator": "pipeline/terrain.py t1",
-  "inputs_key": "03079ac3b9dab02a6841774d9fc94b04745256e8b0ad84efa98672f699850967",
+  "inputs_key": "8bb31f8a29efa7553fd75416ff34caf6fa2576053baf28cfb80182c1c2721058",
   "bbox": {
     "south": 47.531,
     "west": 13.595,
