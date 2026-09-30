@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.astro/
+# Renditions are pipeline output (pipeline/run.sh writes them); regenerate, do not commit.
+public/photos/

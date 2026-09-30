@@ -1,0 +1,1695 @@
+{
+  "generated_at": "2026-09-30T02:33:51Z",
+  "photos": [
+    {
+      "id": "hallstatt-feb-20250224-001",
+      "file": "By Location/2025 Abroad/Austria - Hallstatt - February/2025-02-24/DSC_8920-Enhanced-NR__87CB7253-E415-4519-A54E-333CCE471CFB.jpg",
+      "sha256": "c08f708e7ae339d9daab235005719bf7daa00f7614a4094f5253769ece5a484a",
+      "width": 4818,
+      "height": 3253,
+      "trip": "hallstatt-feb",
+      "place": "Hallstatt",
+      "title": "Hallstatt lakefront",
+      "time": {
+        "camera_local": "2025:02:24 17:16:41",
+        "corrected_utc": "2025-02-24T16:16:41Z",
+        "corrected_local": "2025-02-24T17:16:41+01:00",
+        "tz": "Europe/Vienna",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset"
+      },
+      "location": {
+        "lat": 47.56,
+        "lon": 13.64,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.008,
+        "aperture": 7.1,
+        "iso": 5600,
+        "focal_mm": 32.0,
+        "focal_35mm": 48.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#31414c",
+          "oklch": [
+            0.3659,
+            0.0281,
+            238.56
+          ],
+          "weight": 0.2617
+        },
+        {
+          "hex": "#21323a",
+          "oklch": [
+            0.3058,
+            0.0266,
+            228.82
+          ],
+          "weight": 0.2404
+        },
+        {
+          "hex": "#0f2228",
+          "oklch": [
+            0.2387,
+            0.0274,
+            220.47
+          ],
+          "weight": 0.2383
+        },
+        {
+          "hex": "#4b555e",
+          "oklch": [
+            0.4441,
+            0.0195,
+            245.41
+          ],
+          "weight": 0.1536
+        },
+        {
+          "hex": "#8f8c8e",
+          "oklch": [
+            0.6433,
+            0.0046,
+            337.41
+          ],
+          "weight": 0.106
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#31414c",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/hallstatt-feb-20250224-001/480.avif",
+            "webp": "/photos/hallstatt-feb-20250224-001/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/hallstatt-feb-20250224-001/960.avif",
+            "webp": "/photos/hallstatt-feb-20250224-001/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/hallstatt-feb-20250224-001/1440.avif",
+            "webp": "/photos/hallstatt-feb-20250224-001/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/hallstatt-feb-20250224-001/2200.avif",
+            "webp": "/photos/hallstatt-feb-20250224-001/2200.webp"
+          }
+        ]
+      }
+    },
+    {
+      "id": "abisko-20250322-001",
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-22/DSC_2817__94C01637-7E51-4F1B-AF61-821C4B75CFC3.jpg",
+      "sha256": "486fa62b1566a9c78d61e45485bb8fe87c543bbd4c51ef849647e9fb44b3b161",
+      "width": 5320,
+      "height": 3547,
+      "trip": "abisko",
+      "place": "Abisko",
+      "title": "Abisko aurora",
+      "time": {
+        "camera_local": "2025:03:22 21:52:13",
+        "corrected_utc": "2025-03-22T20:52:13Z",
+        "corrected_local": "2025-03-22T21:52:13+01:00",
+        "tz": "Europe/Stockholm",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset"
+      },
+      "location": {
+        "lat": 68.35,
+        "lon": 18.85,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 20.0,
+        "aperture": 3.5,
+        "iso": 1250,
+        "focal_mm": 18.0,
+        "focal_35mm": 27.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": true
+      },
+      "palette": [
+        {
+          "hex": "#060807",
+          "oklch": [
+            0.1309,
+            0.005,
+            165.18
+          ],
+          "weight": 0.3007
+        },
+        {
+          "hex": "#345429",
+          "oklch": [
+            0.4093,
+            0.0777,
+            138.15
+          ],
+          "weight": 0.2511
+        },
+        {
+          "hex": "#1b2115",
+          "oklch": [
+            0.2376,
+            0.0238,
+            129.65
+          ],
+          "weight": 0.1896
+        },
+        {
+          "hex": "#4da037",
+          "oklch": [
+            0.6311,
+            0.1629,
+            139.67
+          ],
+          "weight": 0.1444
+        },
+        {
+          "hex": "#78d74b",
+          "oklch": [
+            0.7922,
+            0.1974,
+            137.19
+          ],
+          "weight": 0.1142
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#060807",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/abisko-20250322-001/480.avif",
+            "webp": "/photos/abisko-20250322-001/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/abisko-20250322-001/960.avif",
+            "webp": "/photos/abisko-20250322-001/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/abisko-20250322-001/1440.avif",
+            "webp": "/photos/abisko-20250322-001/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/abisko-20250322-001/2200.avif",
+            "webp": "/photos/abisko-20250322-001/2200.webp"
+          }
+        ]
+      }
+    },
+    {
+      "id": "abisko-20250322-002",
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-22/DSC_2892__389DC840-CFEB-46F7-A5EE-56654AA92C4D.jpg",
+      "sha256": "9e4033f8357e9cd330fabf391a7762c00c46ec8bd83d2a90d16769eb3cbae94f",
+      "width": 4872,
+      "height": 3248,
+      "trip": "abisko",
+      "place": "Abisko",
+      "title": "Abisko aurora",
+      "time": {
+        "camera_local": "2025:03:22 23:58:00",
+        "corrected_utc": "2025-03-22T22:58:00Z",
+        "corrected_local": "2025-03-22T23:58:00+01:00",
+        "tz": "Europe/Stockholm",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset"
+      },
+      "location": {
+        "lat": 68.35,
+        "lon": 18.85,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 30.0,
+        "aperture": 3.5,
+        "iso": 2000,
+        "focal_mm": 18.0,
+        "focal_35mm": 27.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": true
+      },
+      "palette": [
+        {
+          "hex": "#495846",
+          "oklch": [
+            0.4419,
+            0.0345,
+            140.42
+          ],
+          "weight": 0.2375
+        },
+        {
+          "hex": "#6c9f4d",
+          "oklch": [
+            0.6472,
+            0.1256,
+            134.89
+          ],
+          "weight": 0.2277
+        },
+        {
+          "hex": "#171b1f",
+          "oklch": [
+            0.2197,
+            0.0099,
+            248.28
+          ],
+          "weight": 0.1959
+        },
+        {
+          "hex": "#1f3330",
+          "oklch": [
+            0.303,
+            0.0264,
+            184.16
+          ],
+          "weight": 0.1898
+        },
+        {
+          "hex": "#3e3d3b",
+          "oklch": [
+            0.3603,
+            0.0037,
+            84.58
+          ],
+          "weight": 0.1491
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#495846",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/abisko-20250322-002/480.avif",
+            "webp": "/photos/abisko-20250322-002/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/abisko-20250322-002/960.avif",
+            "webp": "/photos/abisko-20250322-002/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/abisko-20250322-002/1440.avif",
+            "webp": "/photos/abisko-20250322-002/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/abisko-20250322-002/2200.avif",
+            "webp": "/photos/abisko-20250322-002/2200.webp"
+          }
+        ]
+      }
+    },
+    {
+      "id": "abisko-20250323-001",
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/DSC_3021__1B2C180D-3B4F-49A7-AD83-A3F17D7B7F5E.jpg",
+      "sha256": "7d50eb7ce65d198f633c6d959ef5f41a6635cbd9904ca036c23d08c3b9f852c9",
+      "width": 5522,
+      "height": 2794,
+      "trip": "abisko",
+      "place": "Abisko",
+      "title": "Torneträsk winter landscape",
+      "time": {
+        "camera_local": "2025:03:23 13:02:00",
+        "corrected_utc": "2025-03-23T12:02:00Z",
+        "corrected_local": "2025-03-23T13:02:00+01:00",
+        "tz": "Europe/Stockholm",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset"
+      },
+      "location": {
+        "lat": 68.35,
+        "lon": 18.85,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.004,
+        "aperture": 11.0,
+        "iso": 100,
+        "focal_mm": 165.0,
+        "focal_35mm": 247.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#425865",
+          "oklch": [
+            0.4475,
+            0.0343,
+            234.48
+          ],
+          "weight": 0.3052
+        },
+        {
+          "hex": "#203e4f",
+          "oklch": [
+            0.3484,
+            0.0466,
+            235.11
+          ],
+          "weight": 0.2225
+        },
+        {
+          "hex": "#69777d",
+          "oklch": [
+            0.5597,
+            0.0191,
+            225.42
+          ],
+          "weight": 0.1837
+        },
+        {
+          "hex": "#959c97",
+          "oklch": [
+            0.6855,
+            0.0108,
+            154.99
+          ],
+          "weight": 0.1534
+        },
+        {
+          "hex": "#b1b4aa",
+          "oklch": [
+            0.7646,
+            0.0144,
+            120.36
+          ],
+          "weight": 0.1352
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#425865",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/abisko-20250323-001/480.avif",
+            "webp": "/photos/abisko-20250323-001/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/abisko-20250323-001/960.avif",
+            "webp": "/photos/abisko-20250323-001/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/abisko-20250323-001/1440.avif",
+            "webp": "/photos/abisko-20250323-001/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/abisko-20250323-001/2200.avif",
+            "webp": "/photos/abisko-20250323-001/2200.webp"
+          }
+        ]
+      }
+    },
+    {
+      "id": "morocco-20250403-001",
+      "file": "By Location/2025 Abroad/Morocco/2025-04-03/DSC_5099__2083111D-3F86-436F-8905-9D84A9BA2029.jpg",
+      "sha256": "946ef8b2452c77af1d5c9c74ac4189dce86a95e3a68e14845691094f38ce9b7e",
+      "width": 4959,
+      "height": 2917,
+      "trip": "morocco",
+      "place": "Morocco",
+      "title": "Morocco camel caravan",
+      "time": {
+        "camera_local": "2025:04:03 17:39:34",
+        "corrected_utc": "2025-04-03T16:39:34Z",
+        "corrected_local": "2025-04-03T16:39:34+00:00",
+        "tz": "Africa/Casablanca",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset"
+      },
+      "location": {
+        "lat": 30.37,
+        "lon": -5.77,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.000125,
+        "aperture": 1.6,
+        "iso": 100,
+        "focal_mm": 30.0,
+        "focal_35mm": 45.0,
+        "camera": "NIKON D7500",
+        "lens": "30.0 mm f/1.4",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#eabc6f",
+          "oklch": [
+            0.8202,
+            0.109,
+            79.21
+          ],
+          "weight": 0.3104
+        },
+        {
+          "hex": "#c48d4a",
+          "oklch": [
+            0.684,
+            0.1073,
+            69.71
+          ],
+          "weight": 0.2498
+        },
+        {
+          "hex": "#6c441f",
+          "oklch": [
+            0.4252,
+            0.0754,
+            61.12
+          ],
+          "weight": 0.214
+        },
+        {
+          "hex": "#f5f6f0",
+          "oklch": [
+            0.9707,
+            0.008,
+            114.22
+          ],
+          "weight": 0.1594
+        },
+        {
+          "hex": "#eed9aa",
+          "oklch": [
+            0.8911,
+            0.0655,
+            86.73
+          ],
+          "weight": 0.0664
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#eabc6f",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/morocco-20250403-001/480.avif",
+            "webp": "/photos/morocco-20250403-001/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/morocco-20250403-001/960.avif",
+            "webp": "/photos/morocco-20250403-001/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/morocco-20250403-001/1440.avif",
+            "webp": "/photos/morocco-20250403-001/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/morocco-20250403-001/2200.avif",
+            "webp": "/photos/morocco-20250403-001/2200.webp"
+          }
+        ]
+      }
+    },
+    {
+      "id": "morocco-20250403-002",
+      "file": "By Location/2025 Abroad/Morocco/2025-04-03/DSC_5106__35F2C1B1-3A3F-402B-A2F7-D73F6B2485DE.jpg",
+      "sha256": "c00955f50e281794b4b5c456a550ec42364329a0c6fa2baafa96b1c57a0bedcb",
+      "width": 5568,
+      "height": 2601,
+      "trip": "morocco",
+      "place": "Morocco",
+      "title": "Morocco dunes",
+      "time": {
+        "camera_local": "2025:04:03 17:43:01",
+        "corrected_utc": "2025-04-03T16:43:01Z",
+        "corrected_local": "2025-04-03T16:43:01+00:00",
+        "tz": "Africa/Casablanca",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset"
+      },
+      "location": {
+        "lat": 30.37,
+        "lon": -5.77,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.008,
+        "aperture": 16.0,
+        "iso": 100,
+        "focal_mm": 30.0,
+        "focal_35mm": 45.0,
+        "camera": "NIKON D7500",
+        "lens": "30.0 mm f/1.4",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#ca9654",
+          "oklch": [
+            0.7093,
+            0.1042,
+            71.34
+          ],
+          "weight": 0.3183
+        },
+        {
+          "hex": "#895725",
+          "oklch": [
+            0.5028,
+            0.0926,
+            62.69
+          ],
+          "weight": 0.2073
+        },
+        {
+          "hex": "#e9ebe6",
+          "oklch": [
+            0.9371,
+            0.007,
+            124.45
+          ],
+          "weight": 0.1784
+        },
+        {
+          "hex": "#d4d5c5",
+          "oklch": [
+            0.8678,
+            0.0216,
+            109.75
+          ],
+          "weight": 0.1552
+        },
+        {
+          "hex": "#f4f7f8",
+          "oklch": [
+            0.9741,
+            0.0035,
+            219.53
+          ],
+          "weight": 0.1408
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#ca9654",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/morocco-20250403-002/480.avif",
+            "webp": "/photos/morocco-20250403-002/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/morocco-20250403-002/960.avif",
+            "webp": "/photos/morocco-20250403-002/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/morocco-20250403-002/1440.avif",
+            "webp": "/photos/morocco-20250403-002/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/morocco-20250403-002/2200.avif",
+            "webp": "/photos/morocco-20250403-002/2200.webp"
+          }
+        ]
+      }
+    },
+    {
+      "id": "morocco-20250403-003",
+      "file": "By Location/2025 Abroad/Morocco/2025-04-03/DSC_5107__A94EC861-2C11-4E08-B632-43659C62751C.jpg",
+      "sha256": "23e6d0218d2d7424b3d14cb4b28f53e6d8bd02cee6cc599ac1530374a393e423",
+      "width": 5568,
+      "height": 3132,
+      "trip": "morocco",
+      "place": "Morocco",
+      "title": "Morocco dunes",
+      "time": {
+        "camera_local": "2025:04:03 17:43:01",
+        "corrected_utc": "2025-04-03T16:43:01Z",
+        "corrected_local": "2025-04-03T16:43:01+00:00",
+        "tz": "Africa/Casablanca",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset"
+      },
+      "location": {
+        "lat": 30.37,
+        "lon": -5.77,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.008,
+        "aperture": 16.0,
+        "iso": 100,
+        "focal_mm": 30.0,
+        "focal_35mm": 45.0,
+        "camera": "NIKON D7500",
+        "lens": "30.0 mm f/1.4",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#c89451",
+          "oklch": [
+            0.7029,
+            0.1051,
+            71.63
+          ],
+          "weight": 0.4082
+        },
+        {
+          "hex": "#e7eae5",
+          "oklch": [
+            0.9334,
+            0.0074,
+            132.42
+          ],
+          "weight": 0.2308
+        },
+        {
+          "hex": "#925f2a",
+          "oklch": [
+            0.5307,
+            0.0952,
+            64.02
+          ],
+          "weight": 0.1773
+        },
+        {
+          "hex": "#f5f7f8",
+          "oklch": [
+            0.9749,
+            0.0025,
+            228.78
+          ],
+          "weight": 0.1374
+        },
+        {
+          "hex": "#d3c4a4",
+          "oklch": [
+            0.8244,
+            0.0463,
+            85.85
+          ],
+          "weight": 0.0463
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#c89451",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/morocco-20250403-003/480.avif",
+            "webp": "/photos/morocco-20250403-003/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/morocco-20250403-003/960.avif",
+            "webp": "/photos/morocco-20250403-003/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/morocco-20250403-003/1440.avif",
+            "webp": "/photos/morocco-20250403-003/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/morocco-20250403-003/2200.avif",
+            "webp": "/photos/morocco-20250403-003/2200.webp"
+          }
+        ]
+      }
+    },
+    {
+      "id": "morocco-20250403-004",
+      "file": "By Location/2025 Abroad/Morocco/2025-04-03/DSC_5173__A7131A5D-5DA6-4B05-A95E-4ED4135B5635.jpg",
+      "sha256": "9e6ff81672123fd218a5fc9a81b82afc51bf860724ff2d6831929679b06e98ef",
+      "width": 5547,
+      "height": 2136,
+      "trip": "morocco",
+      "place": "Morocco",
+      "title": "Morocco desert scale",
+      "time": {
+        "camera_local": "2025:04:03 18:00:13",
+        "corrected_utc": "2025-04-03T17:00:13Z",
+        "corrected_local": "2025-04-03T17:00:13+00:00",
+        "tz": "Africa/Casablanca",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset"
+      },
+      "location": {
+        "lat": 30.37,
+        "lon": -5.77,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.0025,
+        "aperture": 8.0,
+        "iso": 100,
+        "focal_mm": 30.0,
+        "focal_35mm": 45.0,
+        "camera": "NIKON D7500",
+        "lens": "30.0 mm f/1.4",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#b9b199",
+          "oklch": [
+            0.7605,
+            0.0344,
+            91.73
+          ],
+          "weight": 0.3933
+        },
+        {
+          "hex": "#d08b33",
+          "oklch": [
+            0.6917,
+            0.1306,
+            68.53
+          ],
+          "weight": 0.2736
+        },
+        {
+          "hex": "#c7802b",
+          "oklch": [
+            0.6599,
+            0.1298,
+            66.09
+          ],
+          "weight": 0.2095
+        },
+        {
+          "hex": "#b6a98b",
+          "oklch": [
+            0.7379,
+            0.044,
+            87.36
+          ],
+          "weight": 0.0966
+        },
+        {
+          "hex": "#c28a46",
+          "oklch": [
+            0.6754,
+            0.1089,
+            69.38
+          ],
+          "weight": 0.027
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#b9b199",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/morocco-20250403-004/480.avif",
+            "webp": "/photos/morocco-20250403-004/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/morocco-20250403-004/960.avif",
+            "webp": "/photos/morocco-20250403-004/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/morocco-20250403-004/1440.avif",
+            "webp": "/photos/morocco-20250403-004/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/morocco-20250403-004/2200.avif",
+            "webp": "/photos/morocco-20250403-004/2200.webp"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mallorca-20250406-001",
+      "file": "By Location/2025 Abroad/Spain - Mallorca/2025-04-06/LighthouseLongExposure__5BF8AA72-107B-43F3-9090-327FF74CB7F3.jpeg",
+      "sha256": "68786df113c3c7f47cbcc822d63680b2b0396d010dcaf7093a57d0b5e8bbb960",
+      "width": 5534,
+      "height": 3601,
+      "trip": "mallorca",
+      "place": "Cap de Formentor",
+      "title": "Cap de Formentor lighthouse",
+      "time": {
+        "camera_local": "2025:04:06 19:52:11",
+        "corrected_utc": "2025-04-06T18:52:11Z",
+        "corrected_local": "2025-04-06T20:52:11+02:00",
+        "tz": "Europe/Madrid",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset"
+      },
+      "location": {
+        "lat": 39.96,
+        "lon": 3.21,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 15.0,
+        "aperture": 4.5,
+        "iso": 100,
+        "focal_mm": 30.0,
+        "focal_35mm": 45.0,
+        "camera": "NIKON D7500",
+        "lens": "30.0 mm f/1.4",
+        "tripod_inferred": true
+      },
+      "palette": [
+        {
+          "hex": "#0e2544",
+          "oklch": [
+            0.2646,
+            0.065,
+            256.66
+          ],
+          "weight": 0.3172
+        },
+        {
+          "hex": "#647c97",
+          "oklch": [
+            0.5776,
+            0.0503,
+            251.68
+          ],
+          "weight": 0.2792
+        },
+        {
+          "hex": "#8095b1",
+          "oklch": [
+            0.6634,
+            0.0482,
+            255.69
+          ],
+          "weight": 0.1557
+        },
+        {
+          "hex": "#3d4751",
+          "oklch": [
+            0.3929,
+            0.0214,
+            248.37
+          ],
+          "weight": 0.1297
+        },
+        {
+          "hex": "#99abca",
+          "oklch": [
+            0.7379,
+            0.0493,
+            261.3
+          ],
+          "weight": 0.1182
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#0e2544",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/mallorca-20250406-001/480.avif",
+            "webp": "/photos/mallorca-20250406-001/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/mallorca-20250406-001/960.avif",
+            "webp": "/photos/mallorca-20250406-001/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/mallorca-20250406-001/1440.avif",
+            "webp": "/photos/mallorca-20250406-001/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/mallorca-20250406-001/2200.avif",
+            "webp": "/photos/mallorca-20250406-001/2200.webp"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hallstatt-apr-20250427-001",
+      "file": "By Location/2025 Abroad/Austria - Hallstatt - April/2025-04-27/DSC_7406__551CA55A-C621-4037-8A18-AA5AE9E8C2C3.jpg",
+      "sha256": "3267b921c184e50237faa126e01d994bdf678c9040279658875bced817f83fcc",
+      "width": 5568,
+      "height": 3712,
+      "trip": "hallstatt-apr",
+      "place": "Hallstatt",
+      "title": "Hallstatt night sky",
+      "time": {
+        "camera_local": "2025:04:27 23:42:33",
+        "corrected_utc": "2025-04-27T22:42:33Z",
+        "corrected_local": "2025-04-28T00:42:33+02:00",
+        "tz": "Europe/Vienna",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset"
+      },
+      "location": {
+        "lat": 47.56,
+        "lon": 13.65,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 30.0,
+        "aperture": 1.4,
+        "iso": 4000,
+        "focal_mm": 30.0,
+        "focal_35mm": 45.0,
+        "camera": "NIKON D7500",
+        "lens": "30.0 mm f/1.4",
+        "tripod_inferred": true
+      },
+      "palette": [
+        {
+          "hex": "#575967",
+          "oklch": [
+            0.4673,
+            0.0227,
+            279.05
+          ],
+          "weight": 0.2448
+        },
+        {
+          "hex": "#8f8d97",
+          "oklch": [
+            0.6483,
+            0.0149,
+            295.16
+          ],
+          "weight": 0.2349
+        },
+        {
+          "hex": "#090a09",
+          "oklch": [
+            0.1431,
+            0.0028,
+            145.43
+          ],
+          "weight": 0.2268
+        },
+        {
+          "hex": "#2e3546",
+          "oklch": [
+            0.3298,
+            0.0317,
+            267.24
+          ],
+          "weight": 0.1624
+        },
+        {
+          "hex": "#17191a",
+          "oklch": [
+            0.2117,
+            0.0037,
+            228.98
+          ],
+          "weight": 0.1311
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#575967",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/hallstatt-apr-20250427-001/480.avif",
+            "webp": "/photos/hallstatt-apr-20250427-001/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/hallstatt-apr-20250427-001/960.avif",
+            "webp": "/photos/hallstatt-apr-20250427-001/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/hallstatt-apr-20250427-001/1440.avif",
+            "webp": "/photos/hallstatt-apr-20250427-001/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/hallstatt-apr-20250427-001/2200.avif",
+            "webp": "/photos/hallstatt-apr-20250427-001/2200.webp"
+          }
+        ]
+      }
+    },
+    {
+      "id": "athens-meteora-20250504-001",
+      "file": "By Location/2025 Abroad/Greece - Athens and Meteora/2025-05-04/DSC_7817__A13D3E2E-92EA-4FFA-80F7-00362B5DA91A.jpg",
+      "sha256": "0a0f0502c5d0bc85b295f8fa8ba61f399058329f566d41a9d17ae9b3766b31e9",
+      "width": 5550,
+      "height": 2377,
+      "trip": "athens-meteora",
+      "place": "Meteora",
+      "title": "Meteora landscape",
+      "time": {
+        "camera_local": "2025:05:04 15:10:28",
+        "corrected_utc": "2025-05-04T14:10:28Z",
+        "corrected_local": "2025-05-04T17:10:28+03:00",
+        "tz": "Europe/Athens",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset"
+      },
+      "location": {
+        "lat": 39.72,
+        "lon": 21.64,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.008,
+        "aperture": 14.0,
+        "iso": 100,
+        "focal_mm": 30.0,
+        "focal_35mm": 45.0,
+        "camera": "NIKON D7500",
+        "lens": "30.0 mm f/1.4",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#a6b9c7",
+          "oklch": [
+            0.7757,
+            0.029,
+            239.78
+          ],
+          "weight": 0.2286
+        },
+        {
+          "hex": "#515849",
+          "oklch": [
+            0.4495,
+            0.0254,
+            127.82
+          ],
+          "weight": 0.2228
+        },
+        {
+          "hex": "#122123",
+          "oklch": [
+            0.2352,
+            0.0208,
+            206.46
+          ],
+          "weight": 0.2219
+        },
+        {
+          "hex": "#373e31",
+          "oklch": [
+            0.353,
+            0.0238,
+            130.67
+          ],
+          "weight": 0.1701
+        },
+        {
+          "hex": "#1e363d",
+          "oklch": [
+            0.3164,
+            0.0324,
+            218.42
+          ],
+          "weight": 0.1566
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#a6b9c7",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/athens-meteora-20250504-001/480.avif",
+            "webp": "/photos/athens-meteora-20250504-001/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/athens-meteora-20250504-001/960.avif",
+            "webp": "/photos/athens-meteora-20250504-001/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/athens-meteora-20250504-001/1440.avif",
+            "webp": "/photos/athens-meteora-20250504-001/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/athens-meteora-20250504-001/2200.avif",
+            "webp": "/photos/athens-meteora-20250504-001/2200.webp"
+          }
+        ]
+      }
+    },
+    {
+      "id": "athens-meteora-20250504-002",
+      "file": "By Location/2025 Abroad/Greece - Athens and Meteora/2025-05-04/DSC_7821__CFE0EAD5-0748-4659-AE09-C6D219C57E32.jpg",
+      "sha256": "c8a6941327bbd95f119cc228a1260f1652c8ba7c4061bb7a1426ecdf48ef6911",
+      "width": 5204,
+      "height": 2498,
+      "trip": "athens-meteora",
+      "place": "Meteora",
+      "title": "Meteora monastery",
+      "time": {
+        "camera_local": "2025:05:04 15:13:22",
+        "corrected_utc": "2025-05-04T14:13:22Z",
+        "corrected_local": "2025-05-04T17:13:22+03:00",
+        "tz": "Europe/Athens",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset"
+      },
+      "location": {
+        "lat": 39.72,
+        "lon": 21.64,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.008,
+        "aperture": 11.0,
+        "iso": 100,
+        "focal_mm": 52.0,
+        "focal_35mm": 78.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#595c54",
+          "oklch": [
+            0.4695,
+            0.0132,
+            123.71
+          ],
+          "weight": 0.2845
+        },
+        {
+          "hex": "#192727",
+          "oklch": [
+            0.26,
+            0.0191,
+            196.04
+          ],
+          "weight": 0.2514
+        },
+        {
+          "hex": "#b0bdbe",
+          "oklch": [
+            0.7886,
+            0.0145,
+            202.42
+          ],
+          "weight": 0.171
+        },
+        {
+          "hex": "#a2aeab",
+          "oklch": [
+            0.7405,
+            0.0141,
+            179.31
+          ],
+          "weight": 0.1527
+        },
+        {
+          "hex": "#799fa5",
+          "oklch": [
+            0.6766,
+            0.0424,
+            208.18
+          ],
+          "weight": 0.1404
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#595c54",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/athens-meteora-20250504-002/480.avif",
+            "webp": "/photos/athens-meteora-20250504-002/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/athens-meteora-20250504-002/960.avif",
+            "webp": "/photos/athens-meteora-20250504-002/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/athens-meteora-20250504-002/1440.avif",
+            "webp": "/photos/athens-meteora-20250504-002/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/athens-meteora-20250504-002/2200.avif",
+            "webp": "/photos/athens-meteora-20250504-002/2200.webp"
+          }
+        ]
+      }
+    },
+    {
+      "id": "wyoming-20250809-001",
+      "file": "By Location/2025 Wyoming/Wyoming - Moosehead Ranch - August 2025/2025-08-09/DSC_8397__474CF4F3-BD3C-4938-987E-64AD4B1938AC.tif",
+      "sha256": "4611ad32767f353d746f387f4ae71b899b460404e59199c04e683131a6ff5250",
+      "width": 5568,
+      "height": 3712,
+      "trip": "wyoming",
+      "place": "Moosehead Ranch, Wyoming",
+      "title": "Moosehead-area flowers",
+      "time": {
+        "camera_local": "2025:08:09 20:13:34",
+        "corrected_utc": "2025-08-09T19:13:34Z",
+        "corrected_local": "2025-08-09T13:13:34-06:00",
+        "tz": "America/Denver",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset"
+      },
+      "location": {
+        "lat": 43.8,
+        "lon": -110.56,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.0002,
+        "aperture": 2.2,
+        "iso": 250,
+        "focal_mm": 30.0,
+        "focal_35mm": 45.0,
+        "camera": "NIKON D7500",
+        "lens": "30.0 mm f/1.4",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#969973",
+          "oklch": [
+            0.6704,
+            0.0535,
+            111.5
+          ],
+          "weight": 0.2591
+        },
+        {
+          "hex": "#abb17b",
+          "oklch": [
+            0.7422,
+            0.0734,
+            113.36
+          ],
+          "weight": 0.2406
+        },
+        {
+          "hex": "#6f5b76",
+          "oklch": [
+            0.5008,
+            0.0486,
+            317.25
+          ],
+          "weight": 0.2073
+        },
+        {
+          "hex": "#cfd7c4",
+          "oklch": [
+            0.8678,
+            0.0271,
+            125.66
+          ],
+          "weight": 0.1576
+        },
+        {
+          "hex": "#b6be89",
+          "oklch": [
+            0.782,
+            0.0719,
+            115.07
+          ],
+          "weight": 0.1354
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#969973",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/wyoming-20250809-001/480.avif",
+            "webp": "/photos/wyoming-20250809-001/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/wyoming-20250809-001/960.avif",
+            "webp": "/photos/wyoming-20250809-001/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/wyoming-20250809-001/1440.avif",
+            "webp": "/photos/wyoming-20250809-001/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/wyoming-20250809-001/2200.avif",
+            "webp": "/photos/wyoming-20250809-001/2200.webp"
+          }
+        ]
+      },
+      "same_frame_as": [
+        "wyoming-20250809-002"
+      ]
+    },
+    {
+      "id": "wyoming-20250809-002",
+      "file": "By Location/2025 Wyoming/Wyoming - Moosehead Ranch - August 2025/2025-08-09/IMG_3306__3BF107A5-C7EF-4943-B8C6-E838161A348F.JPG",
+      "sha256": "dec50d31bbcb1cab6d799f421cfeb649d70ce0b7c848ff0fddef1d7d6c52a381",
+      "width": 4310,
+      "height": 5388,
+      "trip": "wyoming",
+      "place": "Moosehead Ranch, Wyoming",
+      "title": "Moosehead-area bee and flowers",
+      "time": {
+        "camera_local": "2025:08:09 20:13:34",
+        "corrected_utc": "2025-08-09T19:13:34Z",
+        "corrected_local": "2025-08-09T13:13:34-06:00",
+        "tz": "America/Denver",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset"
+      },
+      "location": {
+        "lat": 43.8,
+        "lon": -110.56,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.0002,
+        "aperture": 2.2,
+        "iso": 250,
+        "focal_mm": 30.0,
+        "focal_35mm": 45.0,
+        "camera": "NIKON D7500",
+        "lens": "30.0 mm f/1.4",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#849477",
+          "oklch": [
+            0.6456,
+            0.0459,
+            131.2
+          ],
+          "weight": 0.2827
+        },
+        {
+          "hex": "#9ab48a",
+          "oklch": [
+            0.739,
+            0.0654,
+            133.72
+          ],
+          "weight": 0.2132
+        },
+        {
+          "hex": "#524885",
+          "oklch": [
+            0.4409,
+            0.0982,
+            289.26
+          ],
+          "weight": 0.2029
+        },
+        {
+          "hex": "#91a983",
+          "oklch": [
+            0.706,
+            0.0601,
+            134.11
+          ],
+          "weight": 0.1812
+        },
+        {
+          "hex": "#abc09e",
+          "oklch": [
+            0.7826,
+            0.0524,
+            133.5
+          ],
+          "weight": 0.12
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#849477",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/wyoming-20250809-002/480.avif",
+            "webp": "/photos/wyoming-20250809-002/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/wyoming-20250809-002/960.avif",
+            "webp": "/photos/wyoming-20250809-002/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/wyoming-20250809-002/1440.avif",
+            "webp": "/photos/wyoming-20250809-002/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/wyoming-20250809-002/2200.avif",
+            "webp": "/photos/wyoming-20250809-002/2200.webp"
+          }
+        ]
+      },
+      "same_frame_as": [
+        "wyoming-20250809-001"
+      ]
+    }
+  ],
+  "trips": [
+    {
+      "id": "hallstatt-feb",
+      "name": "Hallstatt, Austria",
+      "sequence": 8,
+      "start": "2025-02-24",
+      "end": "2025-02-25",
+      "nights": 1,
+      "tz": "Europe/Vienna",
+      "centroid": {
+        "lat": 47.56,
+        "lon": 13.64,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "legs": []
+    },
+    {
+      "id": "abisko",
+      "name": "Abisko / Kiruna, Sweden",
+      "sequence": 12,
+      "start": "2025-03-20",
+      "end": "2025-03-24",
+      "nights": 4,
+      "tz": "Europe/Stockholm",
+      "centroid": {
+        "lat": 68.35,
+        "lon": 18.85,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "legs": []
+    },
+    {
+      "id": "morocco",
+      "name": "Morocco: Marrakech and Drâa-Tafilalet corridor",
+      "sequence": 15,
+      "start": "2025-04-03",
+      "end": "2025-04-05",
+      "nights": 2,
+      "tz": "Africa/Casablanca",
+      "centroid": {
+        "lat": 30.37,
+        "lon": -5.77,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "legs": []
+    },
+    {
+      "id": "mallorca",
+      "name": "Mallorca, Spain",
+      "sequence": 16,
+      "start": "2025-04-05",
+      "end": "2025-04-07",
+      "nights": 2,
+      "tz": "Europe/Madrid",
+      "centroid": {
+        "lat": 39.96,
+        "lon": 3.21,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "legs": []
+    },
+    {
+      "id": "hallstatt-apr",
+      "name": "Hallstatt, Austria",
+      "sequence": 21,
+      "start": "2025-04-27",
+      "end": "2025-04-28",
+      "nights": 1,
+      "tz": "Europe/Vienna",
+      "centroid": {
+        "lat": 47.56,
+        "lon": 13.65,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "legs": []
+    },
+    {
+      "id": "athens-meteora",
+      "name": "Athens and Meteora, Greece",
+      "sequence": 22,
+      "start": "2025-05-02",
+      "end": "2025-05-06",
+      "nights": 4,
+      "tz": "Europe/Athens",
+      "centroid": {
+        "lat": 39.72,
+        "lon": 21.64,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "legs": []
+    },
+    {
+      "id": "wyoming",
+      "name": "Moosehead Ranch / Jackson-area Wyoming",
+      "sequence": 24,
+      "start": "2025-08-08",
+      "end": "2025-08-13",
+      "nights": 5,
+      "tz": "America/Denver",
+      "centroid": {
+        "lat": 43.8,
+        "lon": -110.56,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "legs": []
+    }
+  ],
+  "stories": [],
+  "rooms": []
+}

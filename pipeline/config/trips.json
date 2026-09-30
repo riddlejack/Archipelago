@@ -1,0 +1,336 @@
+{
+  "_about": "Trip segments transcribed from the archive's synthesized timeline (research/travel-timeline.csv, reviewed for the website). Public-safe columns only: sequence, dates, place, segment type, approximate nights, synthesis status. Booking references, message ids and caveats are not copied. tz and archive_folders were added by T0 for the pipeline; archive_folders are relative to the archive root and are used only to compute an area centroid from GPS-bearing files.",
+  "trips": [
+    {
+      "id": "vienna",
+      "sequence": 1,
+      "name": "Vienna, Austria",
+      "segment_type": "study-abroad home base",
+      "start": "2025-01-14",
+      "end": "2025-05-10",
+      "nights": 67,
+      "timeline_status": "Supported; duration Derived",
+      "tz": "Europe/Vienna",
+      "archive_folders": [
+        "By Location/2025 Abroad/Austria - Vienna"
+      ],
+      "base": true
+    },
+    {
+      "id": "brussels",
+      "sequence": 2,
+      "name": "Brussels, Belgium",
+      "segment_type": "weekend trip",
+      "start": "2025-01-23",
+      "end": "2025-01-26",
+      "nights": 3,
+      "timeline_status": "Supported",
+      "tz": "Europe/Brussels",
+      "archive_folders": [
+        "By Location/2025 Abroad/Belgium - Brussels"
+      ]
+    },
+    {
+      "id": "prague",
+      "sequence": 3,
+      "name": "Prague, Czech Republic",
+      "segment_type": "weekend trip",
+      "start": "2025-01-31",
+      "end": "2025-02-02",
+      "nights": 2,
+      "timeline_status": "Supported",
+      "tz": "Europe/Prague",
+      "archive_folders": [
+        "By Location/2025 Abroad/Czechia - Prague"
+      ]
+    },
+    {
+      "id": "jerusalem",
+      "sequence": 4,
+      "name": "Jerusalem via Tel Aviv, Israel",
+      "segment_type": "weekend trip",
+      "start": "2025-02-06",
+      "end": "2025-02-09",
+      "nights": 3,
+      "timeline_status": "Supported",
+      "tz": "Asia/Jerusalem",
+      "archive_folders": [
+        "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv"
+      ]
+    },
+    {
+      "id": "florence",
+      "sequence": 5,
+      "name": "Florence, Italy",
+      "segment_type": "weekend trip",
+      "start": "2025-02-14",
+      "end": "2025-02-17",
+      "nights": 3,
+      "timeline_status": "Supported",
+      "tz": "Europe/Rome",
+      "archive_folders": [
+        "By Location/2025 Abroad/Italy - Florence"
+      ]
+    },
+    {
+      "id": "budapest",
+      "sequence": 6,
+      "name": "Budapest, Hungary",
+      "segment_type": "continuous rail trip leg",
+      "start": "2025-02-21",
+      "end": "2025-02-23",
+      "nights": 2,
+      "timeline_status": "Supported",
+      "tz": "Europe/Budapest",
+      "archive_folders": [
+        "By Location/2025 Abroad/Hungary - Budapest"
+      ]
+    },
+    {
+      "id": "salzburg",
+      "sequence": 7,
+      "name": "Salzburg, Austria",
+      "segment_type": "continuous rail trip leg",
+      "start": "2025-02-23",
+      "end": "2025-02-24",
+      "nights": 1,
+      "timeline_status": "Supported",
+      "tz": "Europe/Vienna",
+      "archive_folders": [
+        "By Location/2025 Abroad/Austria - Salzburg"
+      ]
+    },
+    {
+      "id": "hallstatt-feb",
+      "sequence": 8,
+      "name": "Hallstatt, Austria",
+      "segment_type": "continuous rail trip leg",
+      "start": "2025-02-24",
+      "end": "2025-02-25",
+      "nights": 1,
+      "timeline_status": "Supported",
+      "tz": "Europe/Vienna",
+      "archive_folders": [
+        "By Location/2025 Abroad/Austria - Hallstatt - February"
+      ]
+    },
+    {
+      "id": "paris",
+      "sequence": 9,
+      "name": "Paris, France",
+      "segment_type": "weekend trip",
+      "start": "2025-03-01",
+      "end": "2025-03-03",
+      "nights": 2,
+      "timeline_status": "Supported",
+      "tz": "Europe/Paris",
+      "archive_folders": [
+        "By Location/2025 Abroad/France - Paris"
+      ]
+    },
+    {
+      "id": "barcelona",
+      "sequence": 10,
+      "name": "Barcelona, Spain",
+      "segment_type": "city trip",
+      "start": "2025-03-06",
+      "end": "2025-03-10",
+      "nights": 4,
+      "timeline_status": "Supported",
+      "tz": "Europe/Madrid",
+      "archive_folders": [
+        "By Location/2025 Abroad/Spain - Barcelona"
+      ]
+    },
+    {
+      "id": "mauthausen",
+      "sequence": 11,
+      "name": "Mauthausen, Austria",
+      "segment_type": "class day trip from Vienna",
+      "start": "2025-03-16",
+      "end": "2025-03-16",
+      "nights": 0,
+      "timeline_status": "Reported",
+      "tz": "Europe/Vienna",
+      "archive_folders": []
+    },
+    {
+      "id": "abisko",
+      "sequence": 12,
+      "name": "Abisko / Kiruna, Sweden",
+      "segment_type": "four-night trip",
+      "start": "2025-03-20",
+      "end": "2025-03-24",
+      "nights": 4,
+      "timeline_status": "Supported",
+      "tz": "Europe/Stockholm",
+      "archive_folders": [
+        "By Location/2025 Abroad/Sweden - Abisko and Kiruna"
+      ]
+    },
+    {
+      "id": "georgia",
+      "sequence": 13,
+      "name": "Georgia: Kutaisi, Tbilisi, Batumi transit",
+      "segment_type": "three-night trip",
+      "start": "2025-03-28",
+      "end": "2025-03-31",
+      "nights": 3,
+      "timeline_status": "Supported",
+      "tz": "Asia/Tbilisi",
+      "archive_folders": [
+        "By Location/2025 Abroad/Georgia - Tbilisi and Kutaisi"
+      ]
+    },
+    {
+      "id": "barcelona-transfer",
+      "sequence": 14,
+      "name": "Barcelona airport transfer",
+      "segment_type": "disrupted outbound night",
+      "start": "2025-04-02",
+      "end": "2025-04-03",
+      "nights": 1,
+      "timeline_status": "Supported",
+      "tz": "Europe/Madrid",
+      "archive_folders": []
+    },
+    {
+      "id": "morocco",
+      "sequence": 15,
+      "name": "Morocco: Marrakech and Drâa-Tafilalet corridor",
+      "segment_type": "two-night road/desert tour",
+      "start": "2025-04-03",
+      "end": "2025-04-05",
+      "nights": 2,
+      "timeline_status": "Supported",
+      "tz": "Africa/Casablanca",
+      "archive_folders": [
+        "By Location/2025 Abroad/Morocco"
+      ]
+    },
+    {
+      "id": "mallorca",
+      "sequence": 16,
+      "name": "Mallorca, Spain",
+      "segment_type": "island trip",
+      "start": "2025-04-05",
+      "end": "2025-04-07",
+      "nights": 2,
+      "timeline_status": "Supported",
+      "tz": "Europe/Madrid",
+      "archive_folders": [
+        "By Location/2025 Abroad/Spain - Mallorca"
+      ]
+    },
+    {
+      "id": "cinque-terre",
+      "sequence": 17,
+      "name": "Cinque Terre / La Spezia, Italy",
+      "segment_type": "spring-break leg",
+      "start": "2025-04-11",
+      "end": "2025-04-12",
+      "nights": 1,
+      "timeline_status": "Supported",
+      "tz": "Europe/Rome",
+      "archive_folders": [
+        "By Location/2025 Abroad/Italy - Cinque Terre"
+      ]
+    },
+    {
+      "id": "rome-first",
+      "sequence": 18,
+      "name": "Rome / Vatican City",
+      "segment_type": "spring-break leg, first Rome stay",
+      "start": "2025-04-12",
+      "end": "2025-04-14",
+      "nights": 2,
+      "timeline_status": "Supported",
+      "tz": "Europe/Rome",
+      "archive_folders": [
+        "By Location/2025 Abroad/Italy - Rome - April 12 to 14"
+      ]
+    },
+    {
+      "id": "malta",
+      "sequence": 19,
+      "name": "Malta",
+      "segment_type": "spring-break leg",
+      "start": "2025-04-14",
+      "end": "2025-04-18",
+      "nights": 4,
+      "timeline_status": "Supported",
+      "tz": "Europe/Malta",
+      "archive_folders": [
+        "By Location/2025 Abroad/Malta"
+      ]
+    },
+    {
+      "id": "rome-second",
+      "sequence": 20,
+      "name": "Rome / Fiumicino, Italy",
+      "segment_type": "spring-break leg, second Rome stay",
+      "start": "2025-04-18",
+      "end": "2025-04-22",
+      "nights": 4,
+      "timeline_status": "Supported",
+      "tz": "Europe/Rome",
+      "archive_folders": [
+        "By Location/2025 Abroad/Italy - Rome - April 18 to 22"
+      ]
+    },
+    {
+      "id": "hallstatt-apr",
+      "sequence": 21,
+      "name": "Hallstatt, Austria",
+      "segment_type": "return visit",
+      "start": "2025-04-27",
+      "end": "2025-04-28",
+      "nights": 1,
+      "timeline_status": "Supported",
+      "tz": "Europe/Vienna",
+      "archive_folders": [
+        "By Location/2025 Abroad/Austria - Hallstatt - April"
+      ]
+    },
+    {
+      "id": "athens-meteora",
+      "sequence": 22,
+      "name": "Athens and Meteora, Greece",
+      "segment_type": "four-night trip",
+      "start": "2025-05-02",
+      "end": "2025-05-06",
+      "nights": 4,
+      "timeline_status": "Supported",
+      "tz": "Europe/Athens",
+      "archive_folders": [
+        "By Location/2025 Abroad/Greece - Athens and Meteora"
+      ]
+    },
+    {
+      "id": "return-home",
+      "sequence": 23,
+      "name": "Vienna to home",
+      "segment_type": "study-abroad return",
+      "start": "2025-05-10",
+      "end": "2025-05-10",
+      "nights": 0,
+      "timeline_status": "Supported",
+      "tz": "Europe/Vienna",
+      "archive_folders": []
+    },
+    {
+      "id": "wyoming",
+      "sequence": 24,
+      "name": "Moosehead Ranch / Jackson-area Wyoming",
+      "segment_type": "later ranch trip",
+      "start": "2025-08-08",
+      "end": "2025-08-13",
+      "nights": 5,
+      "timeline_status": "Supported",
+      "tz": "America/Denver",
+      "archive_folders": [
+        "By Location/2025 Wyoming/Wyoming - Moosehead Ranch - August 2025"
+      ]
+    }
+  ]
+}

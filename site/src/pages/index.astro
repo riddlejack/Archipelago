@@ -1,0 +1,49 @@
+---
+// Scaffold page (T0): proves the site renders a real photograph from the
+// pipeline's content set. It is not a design; the photography layouts are
+// later tasks. It shows the first displayable photo in content order.
+import { displayable, srcset } from '../lib/content';
+
+const photo = displayable()[0];
+if (!photo) throw new Error('content.json has no displayable photo; run pipeline/run.sh');
+const largest = [...photo.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+const alt = photo.title ?? photo.place;
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Jack Riddle · Photography</title>
+    <style>
+      :root { color-scheme: dark; }
+      html, body { margin: 0; background: #0b0b0c; color: #cfcfcf; }
+      body { font: 14px/1.4 system-ui, -apple-system, sans-serif; }
+      figure { margin: 0; }
+      .frame { width: 100%; }
+      img { display: block; width: 100%; height: auto; }
+      figcaption { padding: 12px 16px; letter-spacing: 0.02em; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <figure>
+        <div class="frame" style={`background:${photo.renditions.lqip_hex};aspect-ratio:${photo.width}/${photo.height}`}>
+          <picture>
+            <source type="image/avif" srcset={srcset(photo, 'avif')} sizes="100vw" />
+            <source type="image/webp" srcset={srcset(photo, 'webp')} sizes="100vw" />
+            <img
+              src={largest.webp}
+              width={photo.width}
+              height={photo.height}
+              alt={alt}
+              fetchpriority="high"
+              data-photo-id={photo.id}
+            />
+          </picture>
+        </div>
+        <figcaption>{photo.place}</figcaption>
+      </figure>
+    </main>
+  </body>
+</html>
