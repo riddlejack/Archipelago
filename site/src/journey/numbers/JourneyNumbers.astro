@@ -1,0 +1,144 @@
+---
+// Journey numbers (T11; vision section 4, item 3). The semester's numbers in a
+// quiet row: the figure, what it counts, and where it came from. Every number is
+// recomputed from its records by readJourney() before anything renders, and the
+// build fails on any disagreement. An estimated number prints "estimated" beside
+// its figure; there is no way to render one without it. A number whose records do
+// not exist yet (flights, distance, flight hours until legs are cleared) is not
+// rendered at all, never as a blank or a stand-in.
+//
+// Props: `journey` defaults to content.json's; `photos` defaults to the photos this
+// build displays. `heading` replaces the default place-and-dates heading.
+import type { Photo } from '../../lib/content';
+import { COVERAGE_NOTE, contentJourney, dateRange, readJourney, shownNumbers } from './numbers';
+
+interface Props {
+  journey?: unknown;
+  photos?: readonly Photo[];
+  heading?: string;
+}
+
+const { journey: raw, photos, heading } = Astro.props;
+const j = raw === undefined ? contentJourney() : readJourney(raw);
+const rows = photos === undefined ? shownNumbers(j) : shownNumbers(j, photos);
+const place = j.scope.name;
+const dates = dateRange(j.scope.start, j.scope.end);
+const headingId = `journey-numbers-${j.scope.base}`;
+---
+
+{
+  rows.length > 0 && (
+    <section class="jn" aria-labelledby={headingId} data-journey-numbers>
+      <h2 class="jn__heading" id={headingId}>
+        {heading ?? (
+          <>
+            <span class="jn__place">{place}</span>
+            <span class="jn__dates">{dates}</span>
+          </>
+        )}
+      </h2>
+      <dl class="jn__list">
+        {rows.map((r) => (
+          <div class="jn__item" data-number={r.id} data-status={r.status} data-estimated={String(r.estimated)}>
+            <dt class="jn__label">{r.label}</dt>
+            <dd class="jn__figure">
+              <span class="jn__value">{r.figure}</span>
+              {r.qualifier && <span class="jn__qualifier">{` ${r.qualifier}`}</span>}
+            </dd>
+            {r.detail && <dd class="jn__detail">{r.detail}</dd>}
+            <dd class="jn__source">{r.provenance}</dd>
+          </div>
+        ))}
+      </dl>
+      <p class="jn__note">{COVERAGE_NOTE}</p>
+    </section>
+  )
+}
+
+<style>
+  .jn {
+    margin: 0;
+    color: var(--jn-ink, #ebe7e0);
+    font: 400 14px/1.45 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  }
+  .jn__heading {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    align-items: baseline;
+    margin: 0 0 18px;
+    font-size: 12px;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    color: var(--jn-muted, #a8a39a);
+  }
+  .jn__place {
+    color: var(--jn-ink, #ebe7e0);
+  }
+  .jn__dates {
+    font-variant-numeric: tabular-nums;
+  }
+  .jn__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 22px 28px;
+    margin: 0;
+  }
+  .jn__item {
+    display: grid;
+    grid-template-areas:
+      'figure'
+      'label'
+      'detail'
+      'source';
+    align-content: start;
+    row-gap: 3px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(235, 231, 224, 0.14);
+  }
+  .jn__figure {
+    grid-area: figure;
+    margin: 0;
+    font: 400 44px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+  .jn__qualifier {
+    font: 400 12px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.02em;
+    color: var(--jn-muted, #a8a39a);
+  }
+  .jn__label {
+    grid-area: label;
+    margin: 4px 0 0;
+    color: var(--jn-ink, #ebe7e0);
+  }
+  .jn__detail,
+  .jn__source {
+    margin: 0;
+    font-size: 12px;
+    color: var(--jn-muted, #a8a39a);
+  }
+  .jn__detail {
+    grid-area: detail;
+  }
+  .jn__source {
+    grid-area: source;
+    font-size: 11.5px;
+    color: var(--jn-faint, #8f8a82);
+  }
+  .jn__note {
+    margin: 20px 0 0;
+    max-width: 60ch;
+    font-size: 11.5px;
+    color: var(--jn-faint, #8f8a82);
+  }
+  @media (max-width: 560px) {
+    .jn__list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px 16px;
+    }
+    .jn__figure {
+      font-size: 34px;
+    }
+  }
+</style>

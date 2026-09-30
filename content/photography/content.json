@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-30T03:23:13Z",
+  "generated_at": "2026-09-30T05:55:53Z",
   "photos": [
     {
       "id": "hallstatt-feb-20250224-001",
@@ -1705,5 +1705,343 @@
     }
   ],
   "stories": [],
-  "rooms": []
+  "rooms": [],
+  "journey": {
+    "scope": {
+      "base": "vienna",
+      "name": "Vienna, Austria",
+      "start": "2025-01-14",
+      "end": "2025-05-10",
+      "status": "supported",
+      "recorded_nights": 67,
+      "recorded_nights_status": "derived"
+    },
+    "segments": [
+      {
+        "id": "brussels",
+        "start": "2025-01-23",
+        "end": "2025-01-26",
+        "nights": 3,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "prague",
+        "start": "2025-01-31",
+        "end": "2025-02-02",
+        "nights": 2,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "jerusalem",
+        "start": "2025-02-06",
+        "end": "2025-02-09",
+        "nights": 3,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "florence",
+        "start": "2025-02-14",
+        "end": "2025-02-17",
+        "nights": 3,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "budapest",
+        "start": "2025-02-21",
+        "end": "2025-02-23",
+        "nights": 2,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "salzburg",
+        "start": "2025-02-23",
+        "end": "2025-02-24",
+        "nights": 1,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "hallstatt-feb",
+        "start": "2025-02-24",
+        "end": "2025-02-25",
+        "nights": 1,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "paris",
+        "start": "2025-03-01",
+        "end": "2025-03-03",
+        "nights": 2,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "barcelona",
+        "start": "2025-03-06",
+        "end": "2025-03-10",
+        "nights": 4,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "mauthausen",
+        "start": "2025-03-16",
+        "end": "2025-03-16",
+        "nights": 0,
+        "status": "reported",
+        "nights_status": "reported"
+      },
+      {
+        "id": "abisko",
+        "start": "2025-03-20",
+        "end": "2025-03-24",
+        "nights": 4,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "georgia",
+        "start": "2025-03-28",
+        "end": "2025-03-31",
+        "nights": 3,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "barcelona-transfer",
+        "start": "2025-04-02",
+        "end": "2025-04-03",
+        "nights": 1,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "morocco",
+        "start": "2025-04-03",
+        "end": "2025-04-05",
+        "nights": 2,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "mallorca",
+        "start": "2025-04-05",
+        "end": "2025-04-07",
+        "nights": 2,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "cinque-terre",
+        "start": "2025-04-11",
+        "end": "2025-04-12",
+        "nights": 1,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "rome-first",
+        "start": "2025-04-12",
+        "end": "2025-04-14",
+        "nights": 2,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "malta",
+        "start": "2025-04-14",
+        "end": "2025-04-18",
+        "nights": 4,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "rome-second",
+        "start": "2025-04-18",
+        "end": "2025-04-22",
+        "nights": 4,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "hallstatt-apr",
+        "start": "2025-04-27",
+        "end": "2025-04-28",
+        "nights": 1,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "athens-meteora",
+        "start": "2025-05-02",
+        "end": "2025-05-06",
+        "nights": 4,
+        "status": "supported",
+        "nights_status": "supported"
+      },
+      {
+        "id": "return-home",
+        "start": "2025-05-10",
+        "end": "2025-05-10",
+        "nights": 0,
+        "status": "supported",
+        "nights_status": "supported"
+      }
+    ],
+    "legs": [],
+    "numbers": [
+      {
+        "id": "semester-nights",
+        "value": 116,
+        "unit": "nights",
+        "op": "span",
+        "inputs": {
+          "kind": "scope",
+          "ids": [
+            "vienna"
+          ]
+        },
+        "status": "supported",
+        "estimated": false,
+        "source": "timeline"
+      },
+      {
+        "id": "nights-away",
+        "value": 49,
+        "unit": "nights",
+        "op": "sum",
+        "field": "nights",
+        "inputs": {
+          "kind": "segments",
+          "ids": [
+            "brussels",
+            "prague",
+            "jerusalem",
+            "florence",
+            "budapest",
+            "salzburg",
+            "hallstatt-feb",
+            "paris",
+            "barcelona",
+            "abisko",
+            "georgia",
+            "barcelona-transfer",
+            "morocco",
+            "mallorca",
+            "cinque-terre",
+            "rome-first",
+            "malta",
+            "rome-second",
+            "hallstatt-apr",
+            "athens-meteora"
+          ]
+        },
+        "status": "supported",
+        "estimated": false,
+        "source": "timeline"
+      },
+      {
+        "id": "vienna-nights",
+        "value": 67,
+        "unit": "nights",
+        "op": "span-minus-sum",
+        "field": "nights",
+        "inputs": {
+          "kind": "segments",
+          "ids": [
+            "brussels",
+            "prague",
+            "jerusalem",
+            "florence",
+            "budapest",
+            "salzburg",
+            "hallstatt-feb",
+            "paris",
+            "barcelona",
+            "abisko",
+            "georgia",
+            "barcelona-transfer",
+            "morocco",
+            "mallorca",
+            "cinque-terre",
+            "rome-first",
+            "malta",
+            "rome-second",
+            "hallstatt-apr",
+            "athens-meteora"
+          ]
+        },
+        "status": "derived",
+        "estimated": false,
+        "source": "timeline"
+      },
+      {
+        "id": "trips-away",
+        "value": 13,
+        "unit": "trips",
+        "op": "chains",
+        "inputs": {
+          "kind": "segments",
+          "ids": [
+            "brussels",
+            "prague",
+            "jerusalem",
+            "florence",
+            "budapest",
+            "salzburg",
+            "hallstatt-feb",
+            "paris",
+            "barcelona",
+            "abisko",
+            "georgia",
+            "barcelona-transfer",
+            "morocco",
+            "mallorca",
+            "cinque-terre",
+            "rome-first",
+            "malta",
+            "rome-second",
+            "hallstatt-apr",
+            "athens-meteora"
+          ]
+        },
+        "status": "derived",
+        "estimated": false,
+        "source": "timeline"
+      }
+    ],
+    "withheld": [
+      {
+        "id": "flights-taken",
+        "reason": "no-cleared-legs"
+      },
+      {
+        "id": "flight-km",
+        "reason": "no-cleared-legs"
+      },
+      {
+        "id": "flight-time",
+        "reason": "no-cleared-legs"
+      },
+      {
+        "id": "ground-km",
+        "reason": "no-cleared-legs"
+      }
+    ],
+    "sources": {
+      "timeline": {
+        "file": "pipeline/config/trips.json"
+      },
+      "legs": {
+        "file": "pipeline/config/legs.json",
+        "present": false
+      }
+    }
+  }
 }
