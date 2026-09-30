@@ -1,46 +1,7 @@
 ---
-// The Hallstatt room (T4): two visits, February and April 2025, rendered by the
-// room component from the content set. This file is data only: which trips form
-// the room, the two-visits pair, and the basemap (OpenStreetMap, provenance inside
-// _basemap.json, written by src/components/room/fetch-basemap.mjs).
-import Room from '../../../components/room/Room.astro';
-import { initialAmbient, type Basemap, type RoomConfig } from '../../../components/room/room';
-import { displayable } from '../../../lib/content';
-import basemap from './_basemap.json';
-
-const room: RoomConfig = {
-  id: 'hallstatt',
-  title: 'Hallstatt',
-  trips: ['hallstatt-feb', 'hallstatt-apr'],
-  ambient: 'palette-live',
-  pairs: [{ kind: 'two-visits', trips: ['hallstatt-feb', 'hallstatt-apr'] }],
-  basemap: basemap as Basemap,
-};
-
-const first = displayable().filter((p) => room.trips.includes(p.trip));
-const amb = initialAmbient(room, first);
+// The Hallstatt room, atmosphere variant 1: the basin relief as the pinned map.
+// The page is _Hallstatt.astro; the room's data is _room.ts.
+import Hallstatt from './_Hallstatt.astro';
 ---
 
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content={amb.hex} />
-    <title>Hallstatt · Photography · Jack Riddle</title>
-  </head>
-  <body style={`background:${amb.hex}`}>
-    <Room room={room} />
-  </body>
-</html>
-
-<style is:global>
-  html,
-  body {
-    margin: 0;
-  }
-  html {
-    color-scheme: dark;
-    -webkit-text-size-adjust: 100%;
-  }
-</style>
+<Hallstatt variant="relief" />

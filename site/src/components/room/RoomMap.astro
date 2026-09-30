@@ -32,7 +32,8 @@ interface Props {
   points: Point[];
   active: string;
   basemap?: Basemap;
-  variant?: 'rail' | 'mini';
+  /** rail: the pinned map; mini: the viewer's; locator: a still map inside a story (its dot never moves). */
+  variant?: 'rail' | 'mini' | 'locator';
   /** Accessible name for the map. */
   label: string;
 }
@@ -65,7 +66,7 @@ const [barX, barY] = quietCorner(bar.units, busy);
   >
     {water.map((w) => <path class="map__water" d={w.d} fill-rule="evenodd" />)}
     {
-      variant === 'rail' &&
+      variant !== 'mini' &&
         water.map(
           (w) =>
             w.label && (
@@ -79,7 +80,7 @@ const [barX, barY] = quietCorner(bar.units, busy);
       places.map((p) => (
         <g class="map__place">
           <rect x={p.x - 5} y={p.y - 5} width="10" height="10" />
-          {variant === 'rail' && (
+          {variant !== 'mini' && (
             <text class="map__label" x={p.tx} y={p.ty} text-anchor={p.anchor} dominant-baseline="middle">
               {p.name}
             </text>
@@ -120,6 +121,9 @@ const [barX, barY] = quietCorner(bar.units, busy);
     overflow: hidden;
   }
   .map--mini .map__svg {
+    aspect-ratio: 1 / 1;
+  }
+  .map--locator .map__svg {
     aspect-ratio: 1 / 1;
   }
   .map__water {

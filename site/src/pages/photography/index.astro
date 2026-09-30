@@ -1,0 +1,122 @@
+---
+// The photography index (vision section 6: "Rooms. Plain index"). One line per
+// room: its name, its visits, how many photographs it shows, and its opening
+// photograph. The homepage comes later; this is the plain list a room links back to.
+import { content, displayable, srcset } from '../../lib/content';
+import { roomLayout, roomSets, scrollOrder, visitDates } from '../../components/room/room';
+import { hallstattRoom, PHOTO } from './hallstatt/_room';
+
+const rooms = [{ config: hallstattRoom('relief'), href: '/photography/hallstatt/', cover: PHOTO.stack }].map((r) => {
+  const sets = roomSets(r.config, displayable(), content.trips);
+  const order = scrollOrder(roomLayout(r.config, sets));
+  const cover = displayable().find((p) => p.id === r.cover)!;
+  return { ...r, visits: sets.map((s) => visitDates(s.trip)), count: order.length, photo: cover };
+});
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Photography · Jack Riddle</title>
+  </head>
+  <body>
+    <main class="index">
+      <h1>Photography</h1>
+      <ol class="rooms">
+        {
+          rooms.map((r) => (
+            <li>
+              <a class="room" href={r.href}>
+                <span class="room__thumb" style={`aspect-ratio:${r.photo.width}/${r.photo.height};background:${r.photo.renditions.lqip_hex}`}>
+                  <picture>
+                    <source type="image/avif" srcset={srcset(r.photo, 'avif')} sizes="(min-width: 700px) 320px, 40vw" />
+                    <img src={r.photo.renditions.sizes[0].webp} srcset={srcset(r.photo, 'webp')} sizes="(min-width: 700px) 320px, 40vw" alt="" width={r.photo.width} height={r.photo.height} />
+                  </picture>
+                </span>
+                <span class="room__text">
+                  <span class="room__name">{r.config.title}</span>
+                  <span class="room__meta">{r.visits.join(' · ')}</span>
+                  <span class="room__meta">{r.count} photographs</span>
+                </span>
+              </a>
+            </li>
+          ))
+        }
+      </ol>
+    </main>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+    background: #0e0f0f;
+    color: #ebe7e0;
+    color-scheme: dark;
+  }
+</style>
+<style>
+  .index {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 56px 24px;
+    font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  h1 {
+    margin: 0 0 32px;
+    font: 400 40px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  .rooms {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid rgb(235 231 224 / 0.14);
+  }
+  .room {
+    display: grid;
+    grid-template-columns: minmax(120px, 320px) 1fr;
+    gap: 24px;
+    align-items: center;
+    padding: 20px 0;
+    border-bottom: 1px solid rgb(235 231 224 / 0.14);
+    color: inherit;
+    text-decoration: none;
+  }
+  .room__thumb {
+    display: block;
+    overflow: hidden;
+  }
+  .room__thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .room:hover .room__thumb img {
+    transform: scale(1.025);
+  }
+  .room__text {
+    display: grid;
+    gap: 4px;
+  }
+  .room__name {
+    font: 400 28px/1.1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  .room__meta {
+    color: #a8a39a;
+    font-variant-numeric: tabular-nums;
+  }
+  .room:focus-visible {
+    outline: 2px solid #ebe7e0;
+    outline-offset: 4px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .room__thumb img {
+      transition: none;
+    }
+  }
+</style>

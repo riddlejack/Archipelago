@@ -2,7 +2,10 @@
 // The video slot of a story (T6; vision section 4, item 12). Renders a muted,
 // user-started video only when the story's file is present under
 // content/photography/stories/; with no file it renders nothing at all: no frame,
-// no poster, no "coming soon". Never autoplays; starts muted (no sound on this site).
+// no poster, no "coming soon". Never autoplays; starts muted (no sound on this site;
+// the room's clips are encoded without an audio track). A poster frame, when the
+// story names one, shows what the clip is before it plays. The caption's time is
+// the clip's own recorded time, read from the story file with its source.
 import type { StoryMedia } from './ledger';
 
 interface Props {
@@ -13,13 +16,23 @@ interface Props {
 
 const { media, label } = Astro.props;
 const url = media && typeof media.url === 'string' && media.url !== '' ? media.url : null;
+const rec = media?.recorded ?? null;
 ---
 
 {
   url && (
     <figure class="story-video" data-video={media?.kind}>
-      <video src={url} controls muted playsinline preload="metadata" aria-label={label} />
-      {media?.caption && <figcaption>{media.caption}</figcaption>}
+      <video src={url} poster={media?.poster ?? undefined} controls muted playsinline preload="metadata" aria-label={label} />
+      {(media?.caption || rec) && (
+        <figcaption>
+          {media?.caption && <span class="story-video__caption">{media.caption}</span>}
+          {rec && (
+            <span class="story-video__time" title={`Recorded time from ${rec.source}`}>
+              {rec.hhmm} {rec.zone}
+            </span>
+          )}
+        </figcaption>
+      )}
     </figure>
   )
 }
@@ -35,8 +48,15 @@ const url = media && typeof media.url === 'string' && media.url !== '' ? media.u
     background: #000;
   }
   .story-video figcaption {
-    padding-top: 6px;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 8px;
     color: var(--ledger-muted, #a8a39a);
     font: 12px/1.4 system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .story-video__caption {
+    color: var(--ledger-ink, #ebe7e0);
   }
 </style>

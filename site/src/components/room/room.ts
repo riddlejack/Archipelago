@@ -42,6 +42,32 @@ export interface PairConfig {
 }
 
 /**
+ * One thing in a room's scroll. A photo (full width, small, or the night frame with
+ * the computed sky behind it); a toggle between two photos of the same place; two
+ * photos side by side at one height (a tall beside a wide); or a slot the page fills
+ * (a story).
+ */
+export type RoomItem =
+  | { kind: 'photo'; id: string; size?: 'full' | 'small' | 'sky' }
+  | { kind: 'toggle'; ids: [string, string]; title: string }
+  | { kind: 'duo'; ids: [string, string] }
+  | { kind: 'slot'; name: string };
+
+/** A stretch of the scroll. A section with a trip is a visit: it gets the visit's dates as its heading and a rail link. */
+export interface RoomSection {
+  id: string;
+  trip?: string;
+  items: RoomItem[];
+}
+
+/** A link to another version of the same room, for comparing atmospheres in a local build. */
+export interface RoomVariantLink {
+  label: string;
+  href: string;
+  current: boolean;
+}
+
+/**
  * What a room page passes to Room.astro. Mirrors the schema's `room` entity where
  * the two overlap (id, ambient, pairs); `trips` is a list because a room can hold
  * more than one visit, which the schema's single `trip` cannot express yet.
@@ -55,6 +81,14 @@ export interface RoomConfig {
   basemap?: Basemap;
   /** Half the map window's width in kilometres. Default: fit the photos and the basemap's water. */
   mapRadiusKm?: number;
+  /** The scroll, in order. Default: every shown photo by visit, then the pairs. */
+  layout?: RoomSection[];
+  /** The pinned map: the OSM basemap (default when there is one), a relief region's hillshade, or none (no rail). */
+  map?: 'basemap' | 'relief' | 'none';
+  /** Relief region for map "relief". */
+  relief?: string;
+  /** Other versions of this room to compare with; shown only in a local build. */
+  variants?: RoomVariantLink[];
 }
 
 export class RoomConfigError extends Error {}
@@ -101,6 +135,62 @@ export function resolvePair(pair: PairConfig, sets: readonly RoomSet[]): [Photo,
   return a && b && a.id !== b.id ? [a, b] : null;
 }
 
+/**
+ * The room's layout, checked against what may be shown. Without a layout: one section
+ * per visit holding its photos, then each pair as a toggle. With one: every photo it
+ * names must be shown in this room (a trip of the room, displayable), and a photo may
+ * appear once, except as the second side of a toggle.
+ */
+export function roomLayout(room: RoomConfig, sets: readonly RoomSet[]): RoomSection[] {
+  const shown = new Map(sets.flatMap((s) => s.photos).map((p) => [p.id, p]));
+  if (!room.layout) {
+    const out: RoomSection[] = sets.map((s) => ({
+      id: `visit-${s.trip.id}`,
+      trip: s.trip.id,
+      items: s.photos.map((p) => ({ kind: 'photo' as const, id: p.id })),
+    }));
+    const toggles = (room.pairs ?? []).flatMap((pair) => {
+      const two = resolvePair(pair, sets);
+      return two ? [{ kind: 'toggle' as const, ids: [two[0].id, two[1].id] as [string, string], title: 'Two visits' }] : [];
+    });
+    if (toggles.length) out.push({ id: `pairs-${room.id}`, items: toggles });
+    return out;
+  }
+  const seen = new Set<string>();
+  const use = (id: string, repeat = false): void => {
+    if (!shown.has(id)) throw new RoomConfigError(`room ${room.id}: layout names ${id}, which is not a photo this room may show`);
+    if (seen.has(id) && !repeat) throw new RoomConfigError(`room ${room.id}: layout shows ${id} twice`);
+    seen.add(id);
+  };
+  for (const sec of room.layout) {
+    if (sec.trip && !sets.some((s) => s.trip.id === sec.trip)) throw new RoomConfigError(`room ${room.id}: section ${sec.id} names trip ${sec.trip}, which has nothing to show`);
+    for (const it of sec.items) {
+      if (it.kind === 'photo') use(it.id);
+      else if (it.kind === 'duo') it.ids.forEach((id) => use(id));
+      else if (it.kind === 'toggle') {
+        use(it.ids[0]);
+        use(it.ids[1], true);
+      }
+    }
+  }
+  return room.layout;
+}
+
+/** Photo ids in scroll order, each once: the viewer's order. */
+export function scrollOrder(layout: readonly RoomSection[]): string[] {
+  const out: string[] = [];
+  const add = (id: string) => {
+    if (!out.includes(id)) out.push(id);
+  };
+  for (const sec of layout)
+    for (const it of sec.items) {
+      if (it.kind === 'photo') add(it.id);
+      else if (it.kind === 'duo') it.ids.forEach(add);
+      else if (it.kind === 'toggle') it.ids.forEach(add);
+    }
+  return out;
+}
+
 // --- dates, times, places ----------------------------------------------------------
 
 const MONTHS = [
@@ -143,7 +233,25 @@ export function visitShort(trip: Trip, room: RoomConfig, trips: readonly Trip[])
   return clash ? visitDates(trip) : `${MONTHS[m - 1]} ${y}`;
 }
 
-type TimeFields = Pick<CaptureTime, 'corrected_local' | 'correction_source'> & { basis?: string };
+type TimeFields = Pick<CaptureTime, 'corrected_local' | 'correction_source'> & {
+  basis?: string;
+  camera_local?: string;
+  camera_clock?: string;
+};
+
+/**
+ * The camera's own clock, for a photo whose time was never corrected: the date and
+ * HH:MM exactly as the camera wrote them. Shown only with "camera clock, unconfirmed"
+ * beside it. Null when the time is corrected, or the camera wrote no usable time.
+ */
+export function cameraClock(t: TimeFields): { date: string; hhmm: string } | null {
+  if (timeVerified(t) || t.camera_clock === 'missing' || t.camera_clock === 'unparseable' || t.basis === 'trip-start') return null;
+  const m = /^(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2})/.exec(t.camera_local ?? '');
+  if (!m) return null;
+  return { date: formatDate(`${m[1]}-${m[2]}-${m[3]}`), hhmm: `${m[4]}:${m[5]}` };
+}
+
+export const CAMERA_CLOCK_NOTE = 'camera clock, unconfirmed';
 
 /** True when a capture time may be shown as a time of day. */
 export function timeVerified(t: TimeFields): boolean {
@@ -194,28 +302,32 @@ export interface Signature {
   place: string;
   coords: string | null;
   note: string | null;
-  /** The capture date when the time is verified, else the visit's dates. */
+  /** The capture date when the time is verified or the camera wrote one, else the visit's dates. */
   date: string;
   time: string | null;
+  /** "camera clock, unconfirmed" when the date and time are the camera's own, uncorrected. */
+  clock: string | null;
 }
 
 /** Place, coordinates, date, time: the line under every photograph. */
 export function signature(photo: Photo, trip: Trip): Signature {
   const t = photo.time as TimeFields;
   const verified = timeVerified(t);
+  const cam = cameraClock(t);
   return {
     place: photo.place,
     coords: formatCoords(photo.location),
     note: locationNote(photo.location),
-    date: verified ? formatDate(t.corrected_local) : visitDates(trip),
-    time: timeLabel(t),
+    date: verified ? formatDate(t.corrected_local) : cam ? cam.date : visitDates(trip),
+    time: timeLabel(t) ?? cam?.hhmm ?? null,
+    clock: cam ? CAMERA_CLOCK_NOTE : null,
   };
 }
 
 /** The signature as one plain string, for the viewer and accessible names. */
 export function signatureText(s: Signature): string {
   const coords = s.coords ? (s.note ? `${s.coords} (${s.note})` : s.coords) : s.note;
-  return [s.place, coords, s.date, s.time].filter(Boolean).join(' · ');
+  return [s.place, coords, s.date, s.time ? (s.clock ? `${s.time} (${s.clock})` : s.time) : null].filter(Boolean).join(' · ');
 }
 
 // --- exposure -----------------------------------------------------------------------
@@ -243,7 +355,8 @@ export function formatFocal(mm: number): string | null {
 }
 
 /**
- * Shutter, aperture, ISO, focal length, time. Reads only those exposure keys;
+ * Shutter, aperture, ISO, focal length, time (corrected; else the camera's own
+ * clock, marked so; else "time unverified"). Reads only those exposure keys;
  * never `camera` or `lens`.
  */
 export function exposureParts(photo: Pick<Photo, 'exposure' | 'time'>): string[] {
@@ -255,8 +368,57 @@ export function exposureParts(photo: Pick<Photo, 'exposure' | 'time'>): string[]
     formatIso(num('iso')),
     formatFocal(num('focal_mm')),
   ].filter((x): x is string => x !== null);
-  parts.push(timeLabel(photo.time as TimeFields) ?? 'time unverified');
+  const t = photo.time as TimeFields;
+  const cam = cameraClock(t);
+  parts.push(timeLabel(t) ?? (cam ? `${cam.hhmm} camera clock` : 'time unverified'));
   return parts;
+}
+
+// --- relief map ---------------------------------------------------------------------
+
+/** The part of a relief's projection the pinned map needs (pipeline/terrain.py writes it). */
+export interface ReliefProjection {
+  west: number;
+  north: number;
+  m_per_deg_lon: number;
+  m_per_deg_lat: number;
+  cell_m: number;
+  width_px: number;
+  height_px: number;
+}
+
+/** A photo's point in hillshade pixels. */
+export function reliefPoint(pr: ReliefProjection, lon: number, lat: number): [number, number] {
+  return [((lon - pr.west) * pr.m_per_deg_lon) / pr.cell_m, ((pr.north - lat) * pr.m_per_deg_lat) / pr.cell_m];
+}
+
+/** Units per degree in hillshade pixels, in the shape haloRadius() reads. */
+export function reliefUnits(pr: ReliefProjection): Pick<MapView, 'ux' | 'uy'> {
+  return { ux: pr.m_per_deg_lon / pr.cell_m, uy: pr.m_per_deg_lat / pr.cell_m };
+}
+
+/**
+ * The window of the hillshade the pinned map shows: a box of the given aspect
+ * (width / height) around the points, `pad` of their extent on each side, never
+ * smaller than `minHeightPx`, kept inside the image.
+ */
+export function reliefWindow(
+  pr: ReliefProjection,
+  points: ReadonlyArray<readonly [number, number]>,
+  aspect = 0.8,
+  minHeightPx = 640,
+  pad = 0.6,
+): { x: number; y: number; w: number; h: number } {
+  const xs = points.map((q) => q[0]);
+  const ys = points.map((q) => q[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  let h = Math.max(minHeightPx, (Math.max(...ys) - Math.min(...ys)) * (1 + 2 * pad), ((Math.max(...xs) - Math.min(...xs)) * (1 + 2 * pad)) / aspect);
+  h = Math.min(h, pr.height_px, pr.width_px / aspect);
+  const w = h * aspect;
+  const x = Math.min(Math.max(0, cx - w / 2), pr.width_px - w);
+  const y = Math.min(Math.max(0, cy - h / 2), pr.height_px - h);
+  return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
 }
 
 // --- map ----------------------------------------------------------------------------
@@ -519,6 +681,7 @@ export interface ClientPhoto {
 
 export interface RoomPayload {
   room: string;
+  map: 'basemap' | 'relief' | 'none';
   ambient: RoomConfig['ambient'];
   /** photo ids in scroll order: the viewer's order */
   order: string[];

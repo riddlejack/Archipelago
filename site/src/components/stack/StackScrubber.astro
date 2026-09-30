@@ -25,9 +25,11 @@ interface Props {
   revealCenter?: [number, number];
   /** `sizes` for the image srcsets. */
   sizes?: string;
+  /** Show how the steps were made, under the slider (default true when the frames are on file). */
+  method?: boolean;
 }
 
-const { photo, label, revealCenter = [0.5, 0.5], sizes = '100vw' } = Astro.props;
+const { photo, label, revealCenter = [0.5, 0.5], sizes = '100vw', method: showMethod = true } = Astro.props;
 const visible = displayable([photo]).length === 1;
 const plan = visible ? planScrubber(photo.stack) : null;
 const name = label ?? photo.title ?? photo.place;
@@ -40,6 +42,13 @@ const count = plan?.stops.length ?? 0;
 const opacity = crossfade(0, count);
 const finalLargest = [...photo.renditions.sizes].sort((a, b) => b.w - a.w)[0];
 const initialReveal = 1;
+// How the steps were made, from the record: they are recomputed here from the frames, not the original edit.
+const st = photo.stack;
+const methodNote =
+  plan && plan.mode === 'frames' && showMethod && st
+    ? `Recomputed from the ${st.frames} exported frames: each step is the ${st.method} of the frames up to that count, ` +
+      `in capture order, not aligned. The original stack was made in ${st.tool ?? 'another tool'}.`
+    : null;
 ---
 
 {
@@ -127,6 +136,7 @@ const initialReveal = 1;
           </ol>
         )}
       </div>
+      {methodNote && <p class="stack__method" data-stack-method>{methodNote}</p>}
     </figure>
   )
 }
@@ -166,6 +176,13 @@ const initialReveal = 1;
     align-items: center;
     column-gap: 14px;
     padding: 10px 16px 0;
+  }
+  .stack__method {
+    margin: 12px 0 0;
+    padding: 0 16px;
+    max-width: 72ch;
+    color: #9a9a9a;
+    font-size: 12px;
   }
   .stack__slider {
     width: 100%;

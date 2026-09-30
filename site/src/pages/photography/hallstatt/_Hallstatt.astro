@@ -1,0 +1,47 @@
+---
+// The Hallstatt room page, shared by its two atmosphere variants (index.astro:
+// relief as the pinned map; palette/index.astro: palette only).
+import Room from '../../../components/room/Room.astro';
+import { initialAmbient } from '../../../components/room/room';
+import { displayable } from '../../../lib/content';
+import StoryClimb from './_StoryClimb.astro';
+import StoryLake from './_StoryLake.astro';
+import { PHOTO, hallstattRoom, type Variant } from './_room';
+
+interface Props {
+  variant: Variant;
+}
+
+const { variant } = Astro.props;
+const room = hallstattRoom(variant);
+const first = displayable().filter((p) => p.id === PHOTO.stack);
+const amb = initialAmbient(room, first);
+const title = variant === 'relief' ? 'Hallstatt · Photography · Jack Riddle' : 'Hallstatt (palette) · Photography · Jack Riddle';
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content={amb.hex} />
+    <title>{title}</title>
+  </head>
+  <body style={`background:${amb.hex}`}>
+    <Room room={room}>
+      <StoryLake slot="story-lake" />
+      <StoryClimb slot="story-climb" />
+    </Room>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+  }
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+</style>

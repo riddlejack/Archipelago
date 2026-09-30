@@ -10,7 +10,7 @@ import { resolveStory, StoryDataError, type Deps, type ResolvedStory } from './l
 const ROOT = '../../../../content/photography/stories/';
 const STORIES = import.meta.glob<unknown>('../../../../content/photography/stories/*.json', { eager: true, import: 'default' });
 const DATA = import.meta.glob<unknown>('../../../../content/photography/stories/data/*.json', { eager: true, import: 'default' });
-const MEDIA = import.meta.glob<string>('../../../../content/photography/stories/media/**/*.{mp4,webm,m4v}', {
+const MEDIA = import.meta.glob<string>('../../../../content/photography/stories/media/**/*.{mp4,webm,m4v,jpg}', {
   eager: true,
   query: '?url',
   import: 'default',

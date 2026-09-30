@@ -1,0 +1,101 @@
+---
+// A story's text (T6, extended for the Hallstatt room): Jack's words, verbatim, as
+// paragraphs. A correction the story declares (a remembered number the data
+// contradicts) is shown in place: his word struck through, the counted value
+// beside it, and a note saying where the value came from. Draft text carries the
+// badge in a local build and is absent from a publish build (storyText in ledger.ts).
+import type { BuildMode } from '../../lib/content';
+import { storyText, type ResolvedStory } from './ledger';
+
+interface Props {
+  story: ResolvedStory;
+  mode: BuildMode;
+}
+
+const { story: s, mode } = Astro.props;
+const text = storyText(s, mode);
+
+type Segment = { text: string } | { was: string; now: string; note: string };
+
+// Split a paragraph around every corrected phrase, in order of appearance.
+function segments(p: string): Segment[] {
+  const out: Segment[] = [];
+  let rest = p;
+  for (;;) {
+    let hit: { i: number; c: (typeof s.corrections)[number] } | null = null;
+    for (const c of s.corrections) {
+      const i = rest.indexOf(c.text);
+      if (i >= 0 && (!hit || i < hit.i)) hit = { i, c };
+    }
+    if (!hit) break;
+    if (hit.i > 0) out.push({ text: rest.slice(0, hit.i) });
+    out.push({ was: hit.c.text, now: hit.c.value, note: hit.c.note });
+    rest = rest.slice(hit.i + hit.c.text.length);
+  }
+  if (rest) out.push({ text: rest });
+  return out;
+}
+---
+
+{
+  text && (
+    <div class="story-text" data-text-status={s.text_status}>
+      {text.draft && (
+        <p class="story-text__badge" data-draft-badge>
+          Draft text, not yet approved by Jack. Shown in local builds only.
+        </p>
+      )}
+      {text.paragraphs.map((p) => (
+        <p>
+          {segments(p).map((g) =>
+            'text' in g ? (
+              g.text
+            ) : (
+              <span class="story-text__fix">
+                <del>{g.was}</del> <ins>{g.now}</ins>
+                {g.note && <span class="story-text__note"> ({g.note})</span>}
+              </span>
+            ),
+          )}
+        </p>
+      ))}
+    </div>
+  )
+}
+
+<style>
+  .story-text {
+    max-width: 58ch;
+    font: 400 19px/1.6 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    color: var(--ink, #ebe7e0);
+  }
+  .story-text p {
+    margin: 0 0 0.9em;
+  }
+  .story-text p:last-child {
+    margin-bottom: 0;
+  }
+  .story-text__badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border: 1px dashed #d9a441;
+    border-radius: 3px;
+    color: #f0c46a;
+    font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  .story-text del {
+    color: var(--ink-muted, #a8a39a);
+    text-decoration-thickness: 1.5px;
+  }
+  .story-text ins {
+    text-decoration: none;
+    font-variant-numeric: tabular-nums;
+    border-bottom: 1px solid currentColor;
+  }
+  .story-text__note {
+    margin-left: 0.4em;
+    font: 400 12.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.02em;
+    color: var(--ink-muted, #a8a39a);
+  }
+</style>

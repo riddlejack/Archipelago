@@ -11,8 +11,9 @@
 import Relief from '../../atmosphere/relief/Relief.astro';
 import type { BuildMode } from '../../lib/content';
 import Ledger from './Ledger.astro';
+import StoryText from './StoryText.astro';
 import StoryVideo from './StoryVideo.astro';
-import { storyText, videoFor, type ResolvedStory } from './ledger';
+import type { ResolvedStory } from './ledger';
 import { currentMode, story as loadStory } from './stories';
 
 interface Props {
@@ -29,8 +30,7 @@ interface Props {
 const { id, story: given, mode = currentMode(), relief: showRelief = true } = Astro.props;
 if (!given && !id) throw new Error('Story needs an id or a resolved story');
 const s = given ?? loadStory(id as string);
-const text = storyText(s, mode);
-const video = videoFor(s, 'climb-video');
+const videos = s.media.filter((m) => m.kind === 'climb-video' && m.url);
 const withRelief = showRelief && s.relief !== null;
 const titleId = `story-${s.id}`;
 ---
@@ -39,20 +39,11 @@ const titleId = `story-${s.id}`;
   s.visible && (
     <article class="story" data-story={s.id} aria-labelledby={titleId}>
       <h2 class="story__title" id={titleId}>{s.title}</h2>
-      {text && (
-        <div class="story__text" data-text-status={s.text_status}>
-          {text.draft && (
-            <p class="story__badge" data-draft-badge>
-              Draft text, not yet approved by Jack. Shown in local builds only.
-            </p>
-          )}
-          {text.paragraphs.map((p) => (
-            <p>{p}</p>
-          ))}
-        </div>
-      )}
+      <StoryText story={s} mode={mode} />
       <Ledger entries={s.shown} noticesShownElsewhere={withRelief ? ['dem'] : []} />
-      <StoryVideo media={video} label={`Video of the climb, ${s.title}`} />
+      {videos.map((v) => (
+        <StoryVideo media={v} label={`${v.caption ?? 'Video'}: ${s.title}`} />
+      ))}
       {withRelief && <Relief region={s.relief as string} sizes="(min-width: 900px) 760px, 100vw" />}
     </article>
   )
@@ -71,23 +62,5 @@ const titleId = `story-${s.id}`;
     font-size: 20px;
     font-weight: 500;
     letter-spacing: 0.01em;
-  }
-  .story__text {
-    max-width: 64ch;
-  }
-  .story__text p {
-    margin: 0 0 1em;
-  }
-  .story__text p:last-child {
-    margin-bottom: 0;
-  }
-  .story__badge {
-    display: inline-block;
-    padding: 3px 8px;
-    border: 1px dashed #d9a441;
-    border-radius: 3px;
-    color: #f0c46a;
-    font-size: 12px;
-    line-height: 1.4;
   }
 </style>

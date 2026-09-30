@@ -19,9 +19,19 @@ interface Props {
   sizes?: string;
   /** Show the line's elevation profile under the relief (default true). */
   profile?: boolean;
+  /** Crop to this window of the hillshade, in its pixels (default: the whole region). */
+  window?: { x: number; y: number; w: number; h: number };
+  /** Draw the line and the profile as ink: a slightly unsteady hand, warm stroke. */
+  ink?: boolean;
+  /** Water to lay over the relief as a flat tone ([lon, lat] rings, e.g. the room's OSM lake). */
+  water?: number[][][];
+  /** Quiet place labels; dx, dy in hillshade pixels at a 560-pixel window. */
+  labels?: { text: string; lon: number; lat: number; dx?: number; dy?: number; italic?: boolean }[];
+  /** Name the line's two stations beside its ends. */
+  stationLabels?: boolean;
 }
 
-const { region, sizes = '100vw', profile: showProfile = true } = Astro.props;
+const { region, sizes = '100vw', profile: showProfile = true, window: crop, ink = false, water = [], labels = [], stationLabels = false } = Astro.props;
 const { data, images } = relief(region);
 const W = data.projection.width_px;
 const H = data.projection.height_px;
@@ -29,7 +39,20 @@ const largest = images[images.length - 1];
 const srcset = images.map((im) => `${im.src} ${im.width}w`).join(', ');
 const line = data.line;
 const prof = line && data.profile && showProfile ? profileView(data.profile) : null;
-const stroke = (W / 320).toFixed(2);
+const win = crop ?? { x: 0, y: 0, w: W, h: H };
+const stroke = (win.w / (ink ? 230 : 320)).toFixed(2);
+const inkId = `relief-ink-${region}`;
+const pr = data.projection as typeof data.projection & { west: number; north: number; m_per_deg_lon: number; m_per_deg_lat: number };
+const toPx = (lon: number, lat: number): [number, number] => [
+  ((lon - pr.west) * pr.m_per_deg_lon) / pr.cell_m,
+  ((pr.north - lat) * pr.m_per_deg_lat) / pr.cell_m,
+];
+const waterPath = water
+  .filter((r) => r.length >= 3)
+  .map((r) => r.map(([lon, lat], i) => `${i ? 'L' : 'M'}${toPx(lon, lat)[0].toFixed(1)} ${toPx(lon, lat)[1].toFixed(1)}`).join('') + 'Z')
+  .join('');
+const k = win.w / 560;
+const fontPx = (13 * k).toFixed(2);
 const [valley, top] = line ? line.stations : [];
 const rise = data.profile?.rise_m ?? null;
 const title = line ? `${line.name} ${line.kind}, ${data.name}` : data.name;
@@ -44,8 +67,12 @@ const OSM_COPYRIGHT = 'https://www.openstreetmap.org/copyright';
 const creditParts = `${data.attribution.join('. ')}.`.split(OSM_NOTICE);
 ---
 
-<figure class="relief" data-relief={data.region} data-rise={rise ?? undefined}>
-  <div class="relief__map" style={`aspect-ratio:${W}/${H}`}>
+<figure class:list={['relief', { 'relief--ink': ink }]} data-relief={data.region} data-rise={rise ?? undefined}>
+  <div class="relief__map" style={`aspect-ratio:${win.w}/${win.h}`}>
+    <div
+      class="relief__layer"
+      style={`width:${((W / win.w) * 100).toFixed(3)}%;left:${((-win.x / win.w) * 100).toFixed(3)}%;top:${((-win.y / win.h) * 100).toFixed(3)}%;aspect-ratio:${W}/${H}`}
+    >
     <img
       class="relief__shade"
       src={largest.src}
@@ -60,24 +87,59 @@ const creditParts = `${data.attribution.join('. ')}.`.split(OSM_NOTICE);
     {
       line && (
         <svg class="relief__overlay" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+          {ink && (
+            <defs>
+              <filter id={inkId} x="-5%" y="-5%" width="110%" height="110%">
+                <feTurbulence type="fractalNoise" baseFrequency="0.16" numOctaves="3" seed="11" result="n" />
+                <feDisplacementMap in="SourceGraphic" in2="n" scale={(win.w / 260).toFixed(2)} xChannelSelector="R" yChannelSelector="G" />
+              </filter>
+            </defs>
+          )}
+          {waterPath && <path class="relief__water" d={waterPath} fill-rule="evenodd" />}
+          {labels.map((l) => {
+            const [x, y] = toPx(l.lon, l.lat);
+            return (
+              <text class:list={['relief__label', { 'relief__label--italic': l.italic }]} x={x + (l.dx ?? 0) * k} y={y + (l.dy ?? 0) * k} text-anchor="middle" style={`font-size:${fontPx}px`}>
+                {l.text}
+              </text>
+            );
+          })}
           {line.extra.map((x) => (
-            <path class="relief__extra" d={linePath(x.xy)} stroke-width={stroke} />
+            <path class="relief__extra" d={linePath(x.xy)} stroke-width={stroke} filter={ink ? `url(#${inkId})` : undefined} />
           ))}
-          <path class="relief__line" data-draw d={linePath(line.xy)} pathLength="1" stroke-width={stroke} />
+          <path class="relief__line" data-draw d={linePath(line.xy)} pathLength="1" stroke-width={stroke} filter={ink ? `url(#${inkId})` : undefined} />
           {[line.xy[0], line.xy[line.xy.length - 1]].map(([x, y]) => (
-            <circle class="relief__station" cx={x} cy={y} r={(W / 220).toFixed(2)} />
+            <circle class="relief__station" cx={x} cy={y} r={(win.w / (ink ? 150 : 220)).toFixed(2)} />
           ))}
+          {stationLabels &&
+            [
+              { xy: line.xy[0], text: 'valley station' },
+              { xy: line.xy[line.xy.length - 1], text: 'top station' },
+            ].map((st) => (
+              <text class="relief__label relief__label--station" x={st.xy[0] - 12 * k} y={st.xy[1] + 4 * k} text-anchor="end" style={`font-size:${(11 * k).toFixed(2)}px`}>
+                {st.text}
+              </text>
+            ))}
         </svg>
       )
     }
+    </div>
   </div>
 
   {
     prof && line && data.profile && valley && top && (
       <div class="relief__profile">
         <svg viewBox={prof.viewBox} role="img" aria-label={profileLabel}>
+          {ink && (
+            <defs>
+              <filter id={`${inkId}-p`} x="-5%" y="-5%" width="110%" height="110%">
+                <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="3" seed="5" result="n" />
+                <feDisplacementMap in="SourceGraphic" in2="n" scale={(prof.width / 110).toFixed(2)} xChannelSelector="R" yChannelSelector="G" />
+              </filter>
+            </defs>
+          )}
           <path class="relief__area" d={prof.area} />
-          <path class="relief__pline" data-draw d={prof.line} pathLength="1" stroke-width={(prof.width / 160).toFixed(2)} />
+          <path class="relief__pline" data-draw d={prof.line} pathLength="1" stroke-width={(prof.width / (ink ? 120 : 160)).toFixed(2)} filter={ink ? `url(#${inkId}-p)` : undefined} />
         </svg>
         <dl class="relief__numbers">
           <div><dt>Valley station</dt><dd>{metres(valley.ele_dem_m)}</dd></div>
@@ -110,12 +172,46 @@ const creditParts = `${data.attribution.join('. ')}.`.split(OSM_NOTICE);
     width: 100%;
     overflow: hidden;
   }
+  .relief__layer {
+    position: absolute;
+  }
   .relief__shade,
   .relief__overlay {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
+  }
+  .relief--ink {
+    --relief-ink: #f1e4c8;
+  }
+  .relief__overlay .relief__water {
+    fill: #141a1f;
+    fill-opacity: 0.82;
+    stroke: none;
+  }
+  .relief__label {
+    fill: #ebe7e0;
+    font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.06em;
+    paint-order: stroke;
+    stroke: rgb(0 0 0 / 0.6);
+    stroke-width: 3px;
+    vector-effect: non-scaling-stroke;
+  }
+  .relief__label--italic {
+    font-family: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font-style: italic;
+    letter-spacing: 0.02em;
+    fill: #a8a39a;
+  }
+  .relief__label--station {
+    fill: #f1e4c8;
+    letter-spacing: 0.04em;
+  }
+  .relief--ink .relief__overlay .relief__extra {
+    stroke-opacity: 0.45;
+    stroke-dasharray: 0.01 2.4;
   }
   .relief__shade {
     display: block;

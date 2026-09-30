@@ -1,8 +1,11 @@
 {
-  "$comment": "Story source for the What-It-Took ledger (T6). The site resolves each ledger entry from its declared source at build time (site/src/components/ledger/stories.ts); nothing here is a number typed by hand except Jack's own words. The text is whole sentences from Jack's dictated message, in order, unedited; the selection is a draft for Jack to approve.",
+  "$comment": "Story B of the Hallstatt room, the climb (brief: docs/photography-run/rooms/hallstatt.md). The site resolves each ledger entry from its declared source at build time (site/src/components/ledger/stories.ts); pipeline/conditions.py computes the conditions this file asks for into data/hallstatt-night.*.json. Nothing here is a number typed by hand except Jack's own words. The text is whole sentences from Jack's dictated message, in order, unedited; the selection is a draft for Jack to approve.",
   "id": "hallstatt-night",
   "title": "Hallstatt night sky",
-  "photos": ["hallstatt-apr-20250427-001"],
+  "photos": [
+    "hallstatt-apr-20250427-001",
+    "hallstatt-apr-20250427-002"
+  ],
   "text_status": "draft",
   "text": "At Hallstatt, there's this one gondola that takes you up and down, or I guess it's more like a trolley that goes up a horizontal and vertical ramp. It goes up the mountain, and it's closed at a certain hour.\n\nI was in Hallstatt and I wanted to get a photo of the night sky over Hallstatt, but you're so enclosed in the mountains and the street lights, even at night, are enough that you can't get any stars. I thought, okay, what if I could get to the top of the mountain? I was looking at hiking trails, and they were all impossible to get up late at night. It was super dark, and then I thought, okay, what if I just climbed up the rail for the tram? Obviously, because it has to be safe, there's an emergency staircase next to it. It took definitely at least an hour, maybe longer. It was nerve-wracking. I was gripping the rails the whole way because if you fall on either side, it's a really big drop. It was definitely scary, but I climbed up the whole thing.",
   "text_source": {
@@ -19,8 +22,31 @@
       "id": "climb-metres",
       "label": "Climbed",
       "source": "dem",
-      "from": { "relief": "hallstatt", "entry": "climb-metres" },
+      "from": {
+        "relief": "hallstatt",
+        "entry": "climb-metres"
+      },
       "detail": "height of the Salzbergbahn's top station above its valley station"
+    },
+    {
+      "id": "track-metres",
+      "label": "Track, along the slope",
+      "source": "dem",
+      "from": {
+        "relief": "hallstatt",
+        "entry": "track-metres"
+      },
+      "detail": "the funicular line the staircase runs beside"
+    },
+    {
+      "id": "mean-grade",
+      "label": "Mean grade",
+      "source": "dem",
+      "from": {
+        "relief": "hallstatt",
+        "entry": "mean-grade"
+      },
+      "detail": "rise over horizontal distance, same profile"
     },
     {
       "id": "climb-time",
@@ -31,20 +57,103 @@
       "quote": "It took definitely at least an hour, maybe longer."
     },
     {
+      "id": "exposure",
+      "label": "Exposure",
+      "source": "exif",
+      "from": {
+        "photo": "hallstatt-apr-20250427-001",
+        "field": "exposure"
+      },
+      "detail": "one frame, not a stack; the stars trailed a little over the exposure, and Jack wants to shoot or edit it again"
+    },
+    {
       "id": "local-time",
       "label": "Local time",
       "source": "exif",
-      "from": { "photo": "hallstatt-apr-20250427-001", "field": "time" }
+      "from": {
+        "photo": "hallstatt-apr-20250427-001",
+        "field": "time"
+      },
+      "detail": "Jack's time, which the fit of skyline and stars agrees with"
+    },
+    {
+      "id": "pointing",
+      "label": "Pointed into",
+      "source": "plate-solve",
+      "from": {
+        "data": "hallstatt-night.pointing",
+        "entry": "pointing"
+      }
+    },
+    {
+      "id": "moon",
+      "label": "Moon",
+      "source": "astronomy",
+      "from": {
+        "data": "hallstatt-night.astronomy",
+        "entry": "moon"
+      }
+    },
+    {
+      "id": "air-temperature",
+      "label": "Air temperature",
+      "source": "open-meteo",
+      "from": {
+        "data": "hallstatt-night.weather",
+        "entry": "air-temperature"
+      }
     },
     {
       "id": "sky-glow",
       "label": "Artificial sky glow",
       "source": "light-pollution-atlas",
-      "from": { "data": "hallstatt-night.sky-glow", "entry": "sky-glow" }
+      "from": {
+        "data": "hallstatt-night.sky-glow",
+        "entry": "sky-glow"
+      }
     }
   ],
   "media": [
-    { "kind": "climb-video", "file": "media/hallstatt-night-staircase.mp4" }
+    {
+      "kind": "climb-video",
+      "file": "media/hallstatt-stairs-up.mp4",
+      "poster": "media/hallstatt-stairs-up.poster.jpg",
+      "caption": "Going up",
+      "recorded_local": "2025-04-27T23:22:56+02:00",
+      "recorded_source": "the clip's own creation time and GPS (iPhone), at the valley station",
+      "source_file": "~/Pictures/Lightroom Exports/video/hallstatt/A65F29A6-EB9F-409D-A28D-B4E1C171188E.mov"
+    },
+    {
+      "kind": "climb-video",
+      "file": "media/hallstatt-stairs-down.mp4",
+      "poster": "media/hallstatt-stairs-down.poster.jpg",
+      "caption": "Coming down",
+      "recorded_local": "2025-04-28T01:04:46+02:00",
+      "recorded_source": "the clip's own creation time and GPS (iPhone), partway down the track",
+      "source_file": "~/Pictures/Lightroom Exports/video/hallstatt/3E2B43B9-52AA-4F9B-8857-5464EC045412.mov"
+    }
   ],
-  "relief": "hallstatt"
+  "relief": "hallstatt",
+  "conditions": [
+    {
+      "id": "pointing",
+      "kind": "pointing",
+      "photo": "hallstatt-apr-20250427-001"
+    },
+    {
+      "id": "moon",
+      "kind": "moon",
+      "photo": "hallstatt-apr-20250427-001"
+    },
+    {
+      "id": "air-temperature",
+      "kind": "air-temperature",
+      "photo": "hallstatt-apr-20250427-001",
+      "at": "capture",
+      "place": "at the top station"
+    }
+  ],
+  "media_omitted": [
+    "~/Pictures/Lightroom Exports/video/hallstatt/2E99672D-4001-4632-A59E-71BD928A379C.mov (the setup clip at the top, 00:51): it shows the tripod inside the station building, not the sky, so the brief leaves it out"
+  ]
 }

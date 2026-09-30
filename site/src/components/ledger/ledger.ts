@@ -17,7 +17,10 @@
 // bypasses the resolver still cannot render an unsourced number.
 import type { BuildMode, Photo } from '../../lib/content';
 
-export const KNOWN_SOURCES = ['dem', 'exif', 'jack', 'light-pollution-atlas'] as const;
+export const KNOWN_SOURCES = ['dem', 'exif', 'jack', 'light-pollution-atlas', 'open-meteo', 'astronomy', 'plate-solve'] as const;
+
+/** Fields of a photo record a ledger entry may read (source "exif"). */
+export const PHOTO_FIELDS = ['time', 'exposure', 'stack.frames', 'stack.total_exposure_s', 'stack.span_s', 'stack.first_frame'] as const;
 export type SourceKey = (typeof KNOWN_SOURCES)[number];
 
 export const MEDIA_KINDS = ['setup-photo', 'climb-video', 'failed-attempt', 'frame-sample'] as const;
@@ -62,6 +65,17 @@ export interface StoryMedia {
   caption?: string;
   /** Built URL when the file is present in content/photography/stories/, else null. */
   url: string | null;
+  /** Built URL of the poster frame, when the story names one and it is present. */
+  poster?: string | null;
+  /** When the clip was recorded, local wall time as HH:MM plus zone, from the clip's own metadata. */
+  recorded?: { hhmm: string; zone: string; source: string } | null;
+}
+
+/** A word in Jack's text that the data corrects on screen: shown struck through, with the value beside it. */
+export interface Correction {
+  text: string;
+  value: string;
+  note: string;
 }
 
 export interface ResolvedStory {
@@ -76,6 +90,7 @@ export interface ResolvedStory {
   withheld: WithheldEntry[];
   media: StoryMedia[];
   relief: string | null;
+  corrections: Correction[];
 }
 
 /** The parts of T8's generated relief data the resolver reads. */
@@ -88,7 +103,7 @@ export interface ReliefLike {
 /** A generated data file beside the stories (content/photography/stories/data/<name>.json). */
 export interface DataFileLike {
   ledger?: { id: string; label: string; value: number | string; unit: string; source: string; estimated?: boolean; [k: string]: unknown }[];
-  dataset?: { name?: string; doi_url?: string; paper_url?: string; licence?: string; licence_short?: string; licence_url?: string; citations?: string[] };
+  dataset?: { name?: string; doi_url?: string; paper_url?: string; licence?: string; licence_short?: string; licence_url?: string; notice?: string; citations?: string[] };
   [k: string]: unknown;
 }
 
@@ -192,8 +207,8 @@ export function validateStoryFile(file: unknown): string[] {
       if (kinds.length !== 1) p.push(`${at}: from needs exactly one of relief, data, photo`);
       else if (kinds[0] === 'photo') {
         if (!nonEmpty(from.photo)) p.push(`${at}: from.photo is empty`);
-        if (from.field !== 'time') p.push(`${at}: from.field must be "time"`);
-        if (raw.source !== 'exif') p.push(`${at}: a capture time's source is "exif"`);
+        if (!(PHOTO_FIELDS as readonly string[]).includes(from.field as string)) p.push(`${at}: from.field must be one of ${PHOTO_FIELDS.join(', ')}`);
+        if (raw.source !== 'exif') p.push(`${at}: a photo field's source is "exif"`);
       } else {
         if (!nonEmpty(from[kinds[0]])) p.push(`${at}: from.${kinds[0]} is empty`);
         if (!nonEmpty(from.entry)) p.push(`${at}: from.entry is missing`);
@@ -212,6 +227,22 @@ export function validateStoryFile(file: unknown): string[] {
       p.push(`media #${i}: a video must be ${VIDEO_EXTENSIONS.join(', ')}`);
     }
     if (m.caption !== undefined && !nonEmpty(m.caption)) p.push(`media #${i}: caption, when present, must be non-empty`);
+    if (nonEmpty(m.caption) && /\d/.test(m.caption as string)) p.push(`media #${i}: caption contains a digit; numbers come from sources`);
+    if (m.poster !== undefined && (!nonEmpty(m.poster) || m.poster.startsWith('/') || m.poster.split('/').includes('..'))) {
+      p.push(`media #${i}: poster must be a path inside content/photography/stories/`);
+    }
+    if (m.recorded_local !== undefined && !(nonEmpty(m.recorded_local) && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?[+-]\d{2}:\d{2}$/.test(m.recorded_local) && nonEmpty(m.recorded_source))) {
+      p.push(`media #${i}: recorded_local must be an ISO local time with its offset, and needs recorded_source`);
+    }
+  }
+  if (file.corrections !== undefined && !Array.isArray(file.corrections)) p.push('corrections must be an array');
+  for (const [i, c] of (Array.isArray(file.corrections) ? file.corrections : []).entries()) {
+    if (!isObj(c) || !nonEmpty(c.text) || !isObj(c.from) || !nonEmpty(c.from.photo) || !(PHOTO_FIELDS as readonly string[]).includes(c.from.field as string)) {
+      p.push(`correction #${i}: needs text and from.photo with a field of ${PHOTO_FIELDS.join(', ')}`);
+      continue;
+    }
+    if (!nonEmpty(file.text) || !(file.text as string).includes(c.text as string)) p.push(`correction #${i}: "${c.text}" is not in the text`);
+    if (c.note !== undefined && (!nonEmpty(c.note) || /\d/.test(c.note as string))) p.push(`correction #${i}: note must be words, no digits`);
   }
   if (file.relief !== undefined && !nonEmpty(file.relief)) p.push('relief, when present, names a relief region');
   return p;
@@ -224,6 +255,29 @@ const TIME_SOURCES: Record<string, { label: string; estimated: boolean }> = {
 };
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** The zone's short name at an instant, e.g. "CEST" for Europe/Vienna in summer. */
+export function zoneName(tz: string, utc: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: tz, timeZoneName: 'short' }).formatToParts(new Date(utc)).find((x) => x.type === 'timeZoneName')?.value ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** A zone name for a fixed ISO offset in central Europe, where the room's clips were recorded. */
+function offsetZone(iso: string): string {
+  const m = /([+-]\d{2}):(\d{2})$/.exec(iso);
+  if (!m) return '';
+  return m[1] === '+01' ? 'CET' : m[1] === '+02' ? 'CEST' : `UTC${m[1]}`;
+}
+
+/** "1/4 s", "30 s", "16.7 s". */
+export function seconds(s: number): string {
+  if (s >= 1) return `${Number(s.toFixed(1))} s`;
+  const n = Math.round(1 / s);
+  return Math.abs(1 / s - n) / n < 0.02 ? `1/${n} s` : `${Number(s.toFixed(2))} s`;
+}
 
 /** "00:42" and "28 April 2025" from an ISO local time, or null. */
 export function localClock(iso: string): { hhmm: string; date: string } | null {
@@ -321,7 +375,7 @@ export function resolveStory(file: unknown, deps: Deps): ResolvedStory {
         problems.push(`${at}: data "${from.data}" does not name its dataset and licence`);
         continue;
       }
-      const detail = e.source === 'light-pollution-atlas' ? atlasDetail(src) : null;
+      const detail = e.source === 'light-pollution-atlas' ? atlasDetail(src) : nonEmpty(src.detail) ? (src.detail as string) : null;
       if (e.source === 'light-pollution-atlas' && !detail) {
         problems.push(`${at}: atlas entry lacks percent_above_natural or data_year`);
         continue;
@@ -337,6 +391,7 @@ export function resolveStory(file: unknown, deps: Deps): ResolvedStory {
         ...(nonEmpty(ds.paper_url) ? { links: [{ label: 'paper', url: ds.paper_url }] } : {}),
         licence: nonEmpty(ds.licence_short) ? ds.licence_short : ds.licence,
         ...(nonEmpty(ds.licence_url) ? { licence_url: ds.licence_url } : {}),
+        ...(nonEmpty(ds.notice) ? { notice: ds.notice } : {}),
       });
     } else if (from.photo !== undefined) {
       const ph = photos.get(from.photo);
@@ -346,6 +401,16 @@ export function resolveStory(file: unknown, deps: Deps): ResolvedStory {
       }
       if (!deps.isDisplayable(ph)) {
         withheld.push({ ...base, reason: 'photo-withheld', message: `photo ${ph.id} may not be shown` });
+        continue;
+      }
+      if (from.field !== 'time') {
+        const r = photoField(ph, from.field);
+        if (typeof r === 'string') {
+          problems.push(`${at}: ${r}`);
+          continue;
+        }
+        const detail = [e.detail, r.detail].filter(Boolean).join('; ');
+        shown.push({ ...base, ...r, ...(detail ? { detail } : {}) });
         continue;
       }
       const cs = ph.time?.correction_source;
@@ -362,20 +427,33 @@ export function resolveStory(file: unknown, deps: Deps): ResolvedStory {
       shown.push({
         ...base,
         value: clock.hhmm,
-        unit: '',
+        unit: ph.time.tz ? zoneName(ph.time.tz, ph.time.corrected_utc) : '',
         estimated: how.estimated,
-        detail: e.detail ? `${e.detail}; ${clock.date}` : clock.date,
+        detail: e.detail ? `${clock.date}; ${e.detail}` : clock.date,
         source_label: how.label,
       });
     }
   }
 
-  const media: StoryMedia[] = ((f.media ?? []) as Record<string, string>[]).map((m) => ({
-    kind: m.kind as MediaKind,
-    file: m.file,
-    ...(m.caption ? { caption: m.caption } : {}),
-    url: deps.media[m.file] ?? null,
-  }));
+  const media: StoryMedia[] = ((f.media ?? []) as Record<string, string>[]).map((m) => {
+    const clock = m.recorded_local ? localClock(m.recorded_local) : null;
+    return {
+      kind: m.kind as MediaKind,
+      file: m.file,
+      ...(m.caption ? { caption: m.caption } : {}),
+      url: deps.media[m.file] ?? null,
+      poster: m.poster ? (deps.media[m.poster] ?? null) : null,
+      recorded: clock ? { hhmm: clock.hhmm, zone: offsetZone(m.recorded_local), source: m.recorded_source } : null,
+    };
+  });
+
+  const corrections: Correction[] = [];
+  for (const c of (f.corrections ?? []) as Record<string, any>[]) {
+    const ph = photos.get(c.from.photo);
+    const r = ph ? photoField(ph, c.from.field) : `photo ${c.from.photo} is not in the content set`;
+    if (typeof r === 'string') problems.push(`correction "${c.text}": ${r}`);
+    else corrections.push({ text: c.text, value: String(r.value), note: c.note ?? '' });
+  }
 
   const relief = (f.relief as string | undefined) ?? null;
   if (relief !== null && !deps.reliefRegions.includes(relief)) problems.push(`relief "${relief}" has no generated data`);
@@ -392,7 +470,63 @@ export function resolveStory(file: unknown, deps: Deps): ResolvedStory {
     withheld,
     media,
     relief,
+    corrections,
   };
+}
+
+type FieldValue = Pick<ShownEntry, 'value' | 'unit' | 'estimated' | 'source_label'> & { detail?: string };
+
+/** A photo record's field as a ledger value, or the reason it has none. Everything is read from the record. */
+export function photoField(ph: Photo, field: string): FieldValue | string {
+  const st = (ph as Photo & { stack?: Record<string, any> }).stack;
+  const e = ph.exposure ?? {};
+  const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+  if (field === 'exposure') {
+    const parts = [
+      num(e.shutter_s) ? seconds(e.shutter_s) : null,
+      num(e.aperture) ? `f/${Number(e.aperture.toFixed(1))}` : null,
+      num(e.iso) ? `ISO ${e.iso}` : null,
+      num(e.focal_mm) ? `${Number(e.focal_mm.toFixed(1))} mm` : null,
+    ].filter(Boolean);
+    if (parts.length < 2) return `photo ${ph.id} has no exposure in its EXIF`;
+    return { value: parts.join(' · '), unit: '', estimated: false, source_label: 'EXIF of the file' };
+  }
+  if (!st) return `photo ${ph.id} has no stack record`;
+  if (st.frames_available !== true) return `photo ${ph.id}'s stack frames are not on file; no frame numbers are shown`;
+  const label = `EXIF of the ${st.frames} exported frames`;
+  if (field === 'stack.frames') {
+    return { value: st.frames, unit: '', estimated: false, source_label: 'The exported frames, counted on disk' };
+  }
+  if (field === 'stack.total_exposure_s') {
+    if (!num(st.total_exposure_s)) return `photo ${ph.id}'s stack has no total exposure`;
+    const mix = Array.isArray(st.shutter_counts)
+      ? st.shutter_counts.map((c: { shutter_s: number; frames: number }) => `${c.frames} at ${seconds(c.shutter_s)}`)
+      : [];
+    return {
+      value: Number(st.total_exposure_s.toFixed(1)),
+      unit: 's',
+      estimated: false,
+      source_label: label,
+      ...(mix.length ? { detail: `${mix.join(' and ')}, added up` } : {}),
+    };
+  }
+  if (field === 'stack.span_s') {
+    if (!num(st.span_s)) return `photo ${ph.id}'s stack has no span`;
+    return { value: Math.round(st.span_s), unit: 's', estimated: false, source_label: label, detail: "from the first frame's shutter opening to the last one's closing" };
+  }
+  if (field === 'stack.first_frame') {
+    const clock = typeof st.first_frame_local === 'string' ? localClock(st.first_frame_local) : null;
+    const how = st.frame_clock ? TIME_SOURCES[st.frame_clock] : undefined;
+    if (!clock || !how) return `photo ${ph.id}'s frames have no corrected clock`;
+    return {
+      value: clock.hhmm,
+      unit: ph.time?.tz ? zoneName(ph.time.tz, ph.time.corrected_utc) : '',
+      estimated: how.estimated,
+      source_label: `${label}; ${how.label.charAt(0).toLowerCase()}${how.label.slice(1)}`,
+      detail: clock.date,
+    };
+  }
+  return `unknown field ${field}`;
 }
 
 function atlasDetail(src: Record<string, unknown>): string | null {

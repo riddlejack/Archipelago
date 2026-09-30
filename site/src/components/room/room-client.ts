@@ -40,13 +40,14 @@ function mountRoom(root: HTMLElement): void {
   const byId = new Map(payload.photos.map((p) => [p.id, p]));
   const reduce = window.matchMedia(REDUCE);
   const viewerEl = root.querySelector<HTMLDialogElement>('[data-viewer]');
-  const railMaps = [...root.querySelectorAll<HTMLElement>('[data-map]')].filter((m) => !viewerEl?.contains(m));
+  // The pinned map (basemap or relief) says data-variant="rail"; a locator inside a story is not moved.
+  const railMaps = [...root.querySelectorAll<HTMLElement>('[data-map][data-variant="rail"]')].filter((m) => !viewerEl?.contains(m));
   const now = root.querySelector<HTMLElement>('[data-room-now]');
 
   // The room's photographs: the figures RoomPhoto draws in the visits and in the pair
   // stages. Only these take hover and focus as a photo. The rail map (and its dot) is
   // a picture of where the photo in view was taken; it never takes hover or focus.
-  const scrollFigures = [...root.querySelectorAll<HTMLElement>('[data-visit] figure[data-photo]')];
+  const scrollFigures = [...root.querySelectorAll<HTMLElement>('[data-visit] figure[data-photo]:not([data-pair-item])')];
   const pairFigures = [...root.querySelectorAll<HTMLElement>('[data-pair-stage] figure[data-photo]')];
 
   // What counts as "in view": each photo of the scroll, and each pair stage as its shown photo.
@@ -56,6 +57,8 @@ function mountRoom(root: HTMLElement): void {
   }
   const items: Item[] = [];
   scrollFigures.forEach((el) => items.push({ el, photo: () => el.dataset.photo }));
+  // A story (or anything else) the page marks with data-room-photo counts as that photo while it is in view.
+  root.querySelectorAll<HTMLElement>('[data-room-photo]').forEach((el) => items.push({ el, photo: () => el.dataset.roomPhoto }));
   root.querySelectorAll<HTMLElement>('[data-pair]').forEach((sec) => {
     const stage = sec.querySelector<HTMLElement>('[data-pair-stage]');
     if (stage) items.push({ el: stage, photo: () => sec.querySelector<HTMLElement>('[data-pair-item][data-shown="true"]')?.dataset.photo });

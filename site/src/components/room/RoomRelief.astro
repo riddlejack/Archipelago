@@ -1,0 +1,225 @@
+---
+// The room's pinned map drawn on terrain (Hallstatt, atmosphere variant "relief as
+// map"): the basin hillshade pipeline/terrain.py made from the Copernicus DEM,
+// cropped to the photos, with the lake's OSM outline as a flat tone, every photo's
+// position marked faintly and one dot on the photo in view. It speaks the same
+// data-map protocol as RoomMap (data-map-dot, data-map-halo, data-map-note), so
+// room-client.ts moves its dot the same way; the points it receives are in
+// hillshade pixels. No line is drawn here: the funicular draws itself once, in the
+// climb story.
+import type { Basemap, ReliefProjection } from './room';
+
+interface Point {
+  id: string;
+  x: number;
+  y: number;
+  note: string | null;
+  halo: number;
+}
+
+interface Props {
+  projection: ReliefProjection;
+  /** Hillshade image URLs by width, narrowest first. */
+  images: { src: string; width: number }[];
+  window: { x: number; y: number; w: number; h: number };
+  points: Point[];
+  active: string;
+  basemap?: Basemap;
+  label: string;
+  /** Credit line for the terrain. */
+  credit: string;
+}
+
+const { projection: pr, images, window: win, points, active, basemap, label, credit } = Astro.props;
+const first = points.find((p) => p.id === active) ?? points[0];
+const px = (lon: number, lat: number): [number, number] => [
+  ((lon - pr.west) * pr.m_per_deg_lon) / pr.cell_m,
+  ((pr.north - lat) * pr.m_per_deg_lat) / pr.cell_m,
+];
+const r1 = (x: number) => Math.round(x * 10) / 10;
+const water = (basemap?.water ?? []).map((w) => ({
+  name: w.name,
+  d: [...w.outer, ...w.inner]
+    .map((ring) => ring.map(([lon, lat], i) => `${i ? 'L' : 'M'}${r1(px(lon, lat)[0])} ${r1(px(lon, lat)[1])}`).join('') + 'Z')
+    .join(''),
+}));
+const places = (basemap?.places ?? []).map((p) => ({ name: p.name, xy: px(p.lon, p.lat) }));
+// Sizes in hillshade pixels, scaled to the window so the dot reads the same at any crop.
+const u = win.w / 280;
+const largest = images[images.length - 1];
+// A scale bar of a round length near a fifth of the window.
+const mPerPx = pr.cell_m;
+const target = (win.w * mPerPx) / 5;
+const barM = [100, 200, 250, 500, 1000, 2000].reduce((b, s) => (Math.abs(s - target) < Math.abs(b - target) ? s : b));
+const barPx = barM / mPerPx;
+---
+
+<figure class="rmap" data-map data-variant="rail" data-map-kind="relief">
+  <svg
+    class="rmap__svg"
+    viewBox={`${win.x} ${win.y} ${win.w} ${win.h}`}
+    preserveAspectRatio="xMidYMid slice"
+    role="img"
+    aria-label={label}
+  >
+    <image class="rmap__shade" href={largest.src} x="0" y="0" width={pr.width_px} height={pr.height_px} preserveAspectRatio="none" />
+    {water.map((w) => <path class="rmap__water" d={w.d} fill-rule="evenodd" />)}
+    {
+      places.map((p) => (
+        <text class="rmap__label" x={p.xy[0] + 8 * u} y={p.xy[1] + 16 * u} text-anchor="start" style={`font-size:${(10.5 * u).toFixed(1)}px`}>
+          {p.name}
+        </text>
+      ))
+    }
+    {points.map((p) => <circle class="rmap__mark" data-map-mark={p.id} cx={p.x} cy={p.y} r={(2.2 * u).toFixed(1)} />)}
+    {
+      first && (
+        <g class="rmap__dot" data-map-dot data-map-photo={first.id} style={`transform:translate(${first.x}px,${first.y}px)`}>
+          <circle class="rmap__halo" data-map-halo r={first.halo} />
+          <circle class="rmap__pulse" r={(7 * u).toFixed(1)} />
+          <circle class="rmap__core" r={(3.4 * u).toFixed(1)} />
+        </g>
+      )
+    }
+    <g class="rmap__scale" transform={`translate(${win.x + win.w * 0.08} ${win.y + win.h * 0.95})`}>
+      <path d={`M0 ${-3 * u}V0H${barPx}V${-3 * u}`} />
+      <text x={barPx / 2} y={-6 * u} text-anchor="middle" style={`font-size:${(9.5 * u).toFixed(1)}px`}>
+        {barM >= 1000 ? `${barM / 1000} km` : `${barM} m`}
+      </text>
+    </g>
+  </svg>
+  <figcaption class="rmap__caption">
+    <span class="rmap__note" data-map-note>{first?.note ?? ''}</span>
+    <span class="rmap__credit">{credit}</span>
+  </figcaption>
+</figure>
+
+<style>
+  .rmap {
+    margin: 0;
+    color: var(--ink-muted);
+  }
+  .rmap__svg {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    border-radius: 2px;
+  }
+  .rmap__shade {
+    opacity: 0.62;
+    filter: grayscale(1) contrast(1.05);
+  }
+  .rmap__water {
+    fill: color-mix(in oklab, var(--ambient, #111) 70%, #1d2a33);
+    fill-opacity: 0.8;
+    stroke: none;
+  }
+  .rmap__label {
+    fill: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.06em;
+    paint-order: stroke;
+    stroke: rgb(0 0 0 / 0.55);
+    stroke-width: 3px;
+    vector-effect: non-scaling-stroke;
+  }
+  .rmap__mark {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+    opacity: 0.55;
+  }
+  .rmap__halo {
+    fill: color-mix(in oklab, var(--ink) 10%, transparent);
+    stroke: color-mix(in oklab, var(--ink) 60%, transparent);
+    stroke-width: 1px;
+    stroke-dasharray: 3 4;
+    vector-effect: non-scaling-stroke;
+  }
+  .rmap__core {
+    fill: var(--ink);
+    stroke: rgb(0 0 0 / 0.6);
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
+  }
+  .rmap__pulse {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  [data-pulse] .rmap__pulse {
+    opacity: 0.9;
+  }
+  .rmap__scale path {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.2px;
+    vector-effect: non-scaling-stroke;
+    opacity: 0.8;
+  }
+  .rmap__scale text {
+    fill: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
+  }
+  .rmap__caption {
+    display: grid;
+    gap: 2px;
+    margin-top: 8px;
+    font: 400 11px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.03em;
+  }
+  .rmap__note {
+    min-height: 1.4em;
+    color: var(--ink);
+  }
+  .rmap__credit {
+    font-size: 10px;
+    opacity: 0.8;
+  }
+  @media (max-width: 959px) {
+    .rmap {
+      display: contents;
+    }
+    .rmap__svg {
+      grid-area: map;
+      aspect-ratio: 1 / 1;
+    }
+    .rmap__caption {
+      grid-area: cap;
+      margin-top: 2px;
+    }
+    .rmap__label,
+    .rmap__scale {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .rmap__dot {
+      transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+    .rmap__halo {
+      transition: r 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+    [data-pulse] .rmap__pulse {
+      animation: rmap-pulse 1.6s ease-out infinite;
+    }
+  }
+  @keyframes rmap-pulse {
+    from {
+      transform: scale(1);
+      opacity: 0.9;
+    }
+    to {
+      transform: scale(2.6);
+      opacity: 0;
+    }
+  }
+</style>

@@ -1,0 +1,42 @@
+{
+  "$comment": "Written by pipeline/conditions.py at build time from the content set; do not edit by hand.",
+  "story": "hallstatt-night",
+  "dataset": {
+    "name": "Plate solve (astrometry.net) with HYG v4.4 star names and IAU constellation boundaries",
+    "doi_url": "https://astrometry.net/",
+    "licence": "HYG database CC BY-SA 4.0; boundaries from Astronomy Engine (MIT)",
+    "licence_short": "CC BY-SA 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  "ledger": [
+    {
+      "id": "pointing",
+      "label": "Pointed into",
+      "value": "Cygnus",
+      "unit": "",
+      "source": "plate-solve",
+      "estimated": false,
+      "detail": "frame centre in Cygnus, from the plate solve; Deneb, Sadr and Aljanah are in frame",
+      "centre": {
+        "ra_deg": 314.1138,
+        "dec_deg": 38.4125
+      },
+      "stars_in_frame": [
+        {
+          "name": "Deneb",
+          "vmag": 1.25
+        },
+        {
+          "name": "Sadr",
+          "vmag": 2.23
+        },
+        {
+          "name": "Aljanah",
+          "vmag": 2.48
+        }
+      ],
+      "solve": "pipeline/sky_cache/solves/hallstatt-apr-20250427-001.json",
+      "photo": "hallstatt-apr-20250427-001"
+    }
+  ]
+}

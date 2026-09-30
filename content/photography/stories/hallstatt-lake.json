@@ -1,0 +1,99 @@
+{
+  "$comment": "Story A of the Hallstatt room (brief: docs/photography-run/rooms/hallstatt.md): the lake stack, under the room's opening photograph. The site resolves each ledger entry from its declared source at build time (site/src/components/ledger/stories.ts); pipeline/conditions.py computes the conditions this file asks for into data/hallstatt-lake.*.json. Nothing here is a number typed by hand except Jack's own words.",
+  "id": "hallstatt-lake",
+  "title": "The lake stack",
+  "photos": [
+    "hallstatt-apr-20250428-001",
+    "hallstatt-apr-20250428-002"
+  ],
+  "text_status": "draft",
+  "text": "The tripod I set up in the water, and my legs were all soaked. It was probably 100+ photos that I stacked to get that.",
+  "text_source": {
+    "file": "docs/ideation/2026-09-29-jack-photography-vision.verbatim.md",
+    "selection": "The last two sentences, verbatim, of the paragraph on the Hallstatt lake photograph.",
+    "omitted": [
+      "His opening sentence naming the Hallstatt lake shot, the camera nearly underwater (it answers the assistant's question; Jack may want it back)"
+    ]
+  },
+  "corrections": [
+    {
+      "text": "100+",
+      "from": {
+        "photo": "hallstatt-apr-20250428-001",
+        "field": "stack.frames"
+      },
+      "note": "counted: the frames exported from Lightroom"
+    }
+  ],
+  "ledger": [
+    {
+      "id": "frames",
+      "label": "Frames",
+      "source": "exif",
+      "from": {
+        "photo": "hallstatt-apr-20250428-001",
+        "field": "stack.frames"
+      }
+    },
+    {
+      "id": "shutter-open",
+      "label": "Shutter open",
+      "source": "exif",
+      "from": {
+        "photo": "hallstatt-apr-20250428-001",
+        "field": "stack.total_exposure_s"
+      }
+    },
+    {
+      "id": "span",
+      "label": "First frame to last",
+      "source": "exif",
+      "from": {
+        "photo": "hallstatt-apr-20250428-001",
+        "field": "stack.span_s"
+      }
+    },
+    {
+      "id": "first-frame",
+      "label": "First frame",
+      "source": "exif",
+      "from": {
+        "photo": "hallstatt-apr-20250428-001",
+        "field": "stack.first_frame"
+      }
+    },
+    {
+      "id": "air-temperature",
+      "label": "Air temperature",
+      "source": "open-meteo",
+      "from": {
+        "data": "hallstatt-lake.weather",
+        "entry": "air-temperature"
+      }
+    },
+    {
+      "id": "sunrise",
+      "label": "Sunrise",
+      "source": "astronomy",
+      "from": {
+        "data": "hallstatt-lake.astronomy",
+        "entry": "sunrise"
+      }
+    }
+  ],
+  "conditions": [
+    {
+      "id": "air-temperature",
+      "kind": "air-temperature",
+      "photo": "hallstatt-apr-20250428-001",
+      "at": "first-frame",
+      "place": "at the lakeshore"
+    },
+    {
+      "id": "sunrise",
+      "kind": "sunrise",
+      "photo": "hallstatt-apr-20250428-001",
+      "at": "first-frame"
+    }
+  ]
+}

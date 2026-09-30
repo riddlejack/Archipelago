@@ -20,16 +20,21 @@ interface Props {
   /** Position in a pair stage, and whether it is the one shown. */
   pairItem?: number;
   shown?: boolean;
+  /** "small" for a photo that should not fill the column; "sky" for the night frame over its computed sky. */
+  size?: 'full' | 'small' | 'sky';
+  /** Inside a duo (two photos side by side at one height): fill the cell's width. */
+  inDuo?: boolean;
 }
 
-const { photo, sig, exposure, sizes, eager = false, arrive = false, pairItem, shown = true } = Astro.props;
+const { photo, sig, exposure, sizes, eager = false, arrive = false, pairItem, shown = true, size = 'full', inDuo = false } = Astro.props;
+const behind = Astro.slots.has('behind');
 const largest = [...photo.renditions.sizes].sort((a, b) => b.w - a.w)[0];
 const alt = photo.title ?? photo.place;
 const inPair = pairItem !== undefined;
 ---
 
 <figure
-  class="photo"
+  class:list={['photo', `photo--${size}`, { 'photo--duo': inDuo }]}
   data-photo={photo.id}
   data-set={photo.trip}
   data-arrive-target={arrive ? '' : undefined}
@@ -38,10 +43,12 @@ const inPair = pairItem !== undefined;
   aria-hidden={inPair && !shown ? 'true' : undefined}
   inert={inPair && !shown}
 >
+  <div class="photo__stage" style={`--ar:${(photo.width / photo.height).toFixed(4)}`}>
+  {behind && <slot name="behind" />}
   <a class="photo__open" href={largest.webp} data-open={photo.id} aria-label={`${alt}, open full size`}>
     <span
       class="photo__frame"
-      style={`aspect-ratio:${photo.width}/${photo.height};--ar:${(photo.width / photo.height).toFixed(4)};background:${photo.renditions.lqip_hex}`}
+      style={`aspect-ratio:${photo.width}/${photo.height};background:${photo.renditions.lqip_hex}`}
     >
       <picture>
         <source type="image/avif" srcset={srcset(photo, 'avif')} sizes={sizes} />
@@ -58,6 +65,7 @@ const inPair = pairItem !== undefined;
       </picture>
     </span>
   </a>
+  </div>
   <figcaption class="photo__caption">
     <p class="sig" data-signature>
       <span class="sig__place">{sig.place}</span>
@@ -88,6 +96,15 @@ const inPair = pairItem !== undefined;
           </>
         )
       }
+      {
+        sig.time && sig.clock && (
+          <>
+            <span class="sig__plain" aria-hidden="true"> (</span>
+            <span class="sig__note sig__note--clock">{sig.clock}</span>
+            <span class="sig__plain" aria-hidden="true">)</span>
+          </>
+        )
+      }
     </p>
     <p class="exposure" data-exposure>{exposure}</p>
   </figcaption>
@@ -98,7 +115,17 @@ const inPair = pairItem !== undefined;
     margin: 0;
     min-width: 0;
   }
+  /* The stage is the photograph's box: never taller than the screen (a tall photo narrows
+     instead of being cropped). Anything slotted behind it (the computed sky) is laid out
+     against this box. */
+  .photo__stage {
+    position: relative;
+    width: min(100%, calc((100vh - 5.5rem) * var(--ar, 1.5)));
+    margin: 0 auto;
+  }
   .photo__open {
+    position: relative;
+    z-index: 1;
     display: block;
     color: inherit;
     text-decoration: none;
@@ -108,9 +135,7 @@ const inPair = pairItem !== undefined;
     display: block;
     position: relative;
     overflow: hidden;
-    /* Never taller than the screen: a tall photo narrows instead of being cropped. */
-    width: min(100%, calc((100vh - 5.5rem) * var(--ar, 1.5)));
-    margin: 0 auto;
+    width: 100%;
   }
   .photo__open:focus-visible .photo__frame::after {
     content: '';
@@ -187,12 +212,45 @@ const inPair = pairItem !== undefined;
     opacity: 0;
   }
 
+  /* A small photo: never wider than a reading column. */
+  .photo--small .photo__stage {
+    width: min(100%, 560px, calc((100vh - 5.5rem) * var(--ar, 1.5)));
+  }
+  .photo--small .photo__caption {
+    max-width: 560px;
+    margin: 0 auto;
+    box-sizing: border-box;
+  }
+  /* The night frame sits inside its computed sky: smaller than the column, so the sky shows around it. */
+  .photo--sky {
+    overflow: clip;
+    padding: 24vh 0 14vh;
+  }
+  .photo--sky .photo__stage {
+    width: min(76%, calc((100vh - 12rem) * var(--ar, 1.5)));
+  }
+  .photo--sky .photo__caption {
+    position: relative;
+    z-index: 1;
+  }
+  /* In a duo each photo fills its cell; the cells share one height (Room.astro sizes them by aspect). */
+  .photo--duo .photo__stage {
+    width: 100%;
+  }
+  .photo--duo .photo__caption {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
   @media (max-width: 959px) {
     .photo__caption {
       padding: 10px 16px 0;
     }
-    .photo__frame {
+    .photo__stage {
       width: 100%;
+    }
+    .photo--sky .photo__stage {
+      width: 88%;
     }
   }
 

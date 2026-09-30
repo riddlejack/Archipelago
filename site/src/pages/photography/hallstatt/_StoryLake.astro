@@ -1,0 +1,128 @@
+---
+// Story A, under the opening photograph: the lake stack. Jack's words with the
+// remembered frame count corrected to the counted one, the ledger, the stack
+// scrubber over the 68 frames, the setup photo fading into the result, and where he
+// stood. Every number comes from the content set (stories/hallstatt-lake.json and
+// the data pipeline/conditions.py computed beside it).
+import { displayable, type Photo } from '../../../lib/content';
+import Ledger from '../../../components/ledger/Ledger.astro';
+import StoryText from '../../../components/ledger/StoryText.astro';
+import { currentMode, story } from '../../../components/ledger/stories';
+import StackScrubber from '../../../components/stack/StackScrubber.astro';
+import SetupResult from '../../../components/stack/SetupResult.astro';
+import RoomMap from '../../../components/room/RoomMap.astro';
+import { formatCoords, haloRadius, locationNote, mapView, project, type Basemap } from '../../../components/room/room';
+import basemap from './_basemap.json';
+import { PHOTO } from './_room';
+
+const mode = currentMode();
+const s = story('hallstatt-lake');
+const shown = new Map(displayable().map((p) => [p.id, p]));
+const stack = shown.get(PHOTO.stack) as Photo & { stack?: any };
+const setup = shown.get(PHOTO.setup);
+const loc = stack?.location as Photo['location'] & { sidecar_delta_s?: number };
+const view = stack ? mapView([loc], { radiusKm: 0.5 }) : null;
+const [x, y] = view ? project(view, loc.lon, loc.lat) : [0, 0];
+const point = { id: PHOTO.stack, x, y, note: locationNote(loc), halo: view ? haloRadius(view, loc) : 0 };
+const SIZES = '(min-width: 960px) calc(100vw - 340px), 100vw';
+---
+
+{
+  s.visible && stack && (
+    <article class="hs" data-room-photo={PHOTO.stack} id="story-lake" data-story="hallstatt-lake" aria-labelledby="story-lake-title">
+      <header class="hs__head">
+        <p class="hs__kicker">What it took</p>
+        <h2 class="hs__title" id="story-lake-title">{s.title}</h2>
+      </header>
+      <div class="hs__lead">
+        <StoryText story={s} mode={mode} />
+        <Ledger entries={s.shown} heading="The frames" />
+      </div>
+      <div class="hs__wide">
+        <StackScrubber photo={stack as any} label={`${stack.title}, stacked`} sizes={SIZES} />
+      </div>
+      <div class="hs__pair">
+        {setup && <SetupResult setup={setup} result={stack as any} sizes="(min-width: 960px) 50vw, 100vw" />}
+        {view && (
+          <figure class="hs__where">
+            <RoomMap view={view} points={[point]} active={PHOTO.stack} basemap={basemap as Basemap} variant="locator" label="Map of the lakeshore with the viewpoint of the lake stack" />
+            <figcaption>
+              <strong>Where I stood:</strong> in the lake, the tripod in the water.
+              {' '}
+              {formatCoords(loc)} ({locationNote(loc)}), from the GPS of the setup photo.
+            </figcaption>
+          </figure>
+        )}
+      </div>
+    </article>
+  )
+}
+
+<style>
+  .hs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 44px;
+    padding: 12px 24px 0;
+    color: var(--ink);
+    --ledger-ink: var(--ink);
+    --ledger-muted: var(--ink-muted);
+  }
+  .hs__kicker {
+    margin: 0 0 6px;
+    font: 600 11px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .hs__title {
+    margin: 0;
+    font: 400 34px/1.1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+  .hs__lead {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 32px 56px;
+    align-items: start;
+  }
+  .hs__wide {
+    margin: 0 -24px;
+  }
+  .hs__pair {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 32px;
+    align-items: start;
+  }
+  .hs__where {
+    margin: 0;
+    color: var(--ink-muted);
+    font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  .hs__where figcaption {
+    margin-top: 10px;
+  }
+  .hs__where strong {
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .hs :global(.ledger__row) {
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+  }
+  .hs :global(.ledger__value) {
+    font-size: 20px;
+  }
+  @media (max-width: 959px) {
+    .hs {
+      padding: 8px 16px 0;
+    }
+    .hs__lead,
+    .hs__pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hs__wide {
+      margin: 0 -16px;
+    }
+  }
+</style>

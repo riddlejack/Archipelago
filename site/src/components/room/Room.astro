@@ -1,14 +1,20 @@
 ---
 // A destination room (T4; vision section 4, items 5 to 8). Everything comes from
 // the content set and the RoomConfig the page passes: the visits (trips), the
-// photos that may be shown (displayable() from lib/content), the pairs, and the
-// basemap. The layout is one scroll of large photographs, grouped by visit, with
-// a rail holding the title, the visits and a pinned map whose dot follows the
-// photo in view; then any curated pairs; then a viewer. Nothing sits over a
-// photograph until the visitor hovers, focuses or taps it.
-import { content, displayable, type Photo, type Trip } from '../../lib/content';
+// photos that may be shown (displayable() from lib/content), the layout, and the
+// map. The layout is one scroll of large photographs; by default grouped by visit
+// with any curated pairs after them, or in the order the config's layout gives,
+// with toggles, side-by-side duos and slots the page fills (stories). A rail holds
+// the title, the visits and a pinned map whose dot follows the photo in view: the
+// OSM basemap, or a relief region's hillshade. With map "none" there is no rail and
+// the photographs run edge to edge under a one-line header. Then a viewer. Nothing
+// sits over a photograph until the visitor hovers, focuses or taps it.
+import { buildMode, content, displayable, type Photo, type Trip } from '../../lib/content';
+import { relief as reliefData } from '../../atmosphere/relief/regions';
+import Sky from '../../atmosphere/sky/Sky.astro';
 import RoomMap from './RoomMap.astro';
 import RoomPhoto from './RoomPhoto.astro';
+import RoomRelief from './RoomRelief.astro';
 import {
   INK,
   INK_MUTED,
@@ -19,12 +25,17 @@ import {
   locationNote,
   mapView,
   project,
-  resolvePair,
+  reliefPoint,
+  reliefUnits,
+  reliefWindow,
+  roomLayout,
   roomSets,
+  scrollOrder,
   signature,
   signatureText,
   type ClientPhoto,
   type RoomConfig,
+  type RoomItem,
   type RoomPayload,
 } from './room';
 
@@ -38,37 +49,67 @@ interface Props {
 const { room, photos: source = content.photos, trips = content.trips } = Astro.props;
 const sets = roomSets(room, displayable(source), trips);
 if (!sets.length) throw new RoomConfigError(`room ${room.id}: no photograph may be shown, so there is no room`);
-const photos = sets.flatMap((s) => s.photos);
+const layout = roomLayout(room, sets);
+const all = new Map(sets.flatMap((s) => s.photos).map((p) => [p.id, p]));
+const order = scrollOrder(layout);
+const photos = order.map((id) => all.get(id)!);
 const setOf = new Map(sets.map((s) => [s.trip.id, s]));
 const tripOf = (p: Photo) => setOf.get(p.trip)!.trip;
+const mapKind = room.map ?? (room.basemap ? 'basemap' : 'none');
+const local = buildMode(process.env.PUBLISH) === 'local';
 
+// Map positions, in the map's own units: the basemap's 1000-unit view, or hillshade pixels.
+const round1 = (x: number) => Math.round(x * 10) / 10;
 const view = mapView(
   photos.map((p) => p.location),
   { radiusKm: room.mapRadiusKm, include: (room.basemap?.water ?? []).flatMap((w) => w.outer.flat()) },
 );
-const round1 = (x: number) => Math.round(x * 10) / 10;
-const points = photos.map((p) => {
-  const [x, y] = project(view, p.location.lon, p.location.lat);
-  return { id: p.id, x: round1(x), y: round1(y), note: locationNote(p.location), halo: haloRadius(view, p.location) };
-});
+let reliefMap: { projection: any; images: { src: string; width: number }[]; window: { x: number; y: number; w: number; h: number }; credit: string } | null = null;
+let points: { id: string; x: number; y: number; note: string | null; halo: number }[];
+if (mapKind === 'relief') {
+  if (!room.relief) throw new RoomConfigError(`room ${room.id}: map "relief" needs a relief region`);
+  const r = reliefData(room.relief);
+  const pr = r.data.projection as any;
+  const units = reliefUnits(pr);
+  points = photos.map((p) => {
+    const [x, y] = reliefPoint(pr, p.location.lon, p.location.lat);
+    return { id: p.id, x: round1(x), y: round1(y), note: locationNote(p.location), halo: haloRadius({ ...view, ...units }, p.location) };
+  });
+  reliefMap = {
+    projection: pr,
+    images: r.images.map((im) => ({ src: im.src, width: im.width })),
+    window: reliefWindow(pr, points.map((q) => [q.x, q.y] as const)),
+    credit: 'Relief: Copernicus GLO-30 · lake © OpenStreetMap contributors',
+  };
+} else {
+  points = photos.map((p) => {
+    const [x, y] = project(view, p.location.lon, p.location.lat);
+    return { id: p.id, x: round1(x), y: round1(y), note: locationNote(p.location), halo: haloRadius(view, p.location) };
+  });
+}
+const pointOf = new Map(points.map((q) => [q.id, q]));
 const sig = new Map(photos.map((p) => [p.id, signature(p, tripOf(p))]));
 const expo = new Map(photos.map((p) => [p.id, exposureParts(p).join(' · ')]));
-const pairs = (room.pairs ?? []).flatMap((pair) => {
-  const two = resolvePair(pair, sets);
-  return two ? [{ pair, two }] : [];
-});
 const amb = initialAmbient(room, photos);
-const SIZES = '(min-width: 960px) calc(100vw - 340px), 100vw';
+const wide = mapKind === 'none';
+const SIZES = wide ? '100vw' : '(min-width: 960px) calc(100vw - 340px), 100vw';
 const alt = (p: Photo) => p.title ?? p.place;
 const mapLabel = `Map of ${room.basemap?.water[0]?.name ?? room.title} with the recorded location of the photograph in view`;
+const firstId = order[0];
+
+// Slots the layout names (the page's stories), rendered here so they sit in the scroll.
+const slotNames = layout.flatMap((s) => s.items.filter((i): i is Extract<RoomItem, { kind: 'slot' }> => i.kind === 'slot').map((i) => i.name));
+const slotHtml: Record<string, string> = {};
+for (const n of slotNames) slotHtml[n] = Astro.slots.has(n) ? await Astro.slots.render(n) : '';
 
 const payload: RoomPayload = {
   room: room.id,
+  map: mapKind,
   ambient: room.ambient,
-  order: photos.map((p) => p.id),
-  photos: photos.map((p, i): ClientPhoto => {
+  order,
+  photos: photos.map((p): ClientPhoto => {
     const largest = [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
-    const s = sig.get(p.id)!;
+    const q = pointOf.get(p.id)!;
     return {
       id: p.id,
       title: alt(p),
@@ -80,76 +121,143 @@ const payload: RoomPayload = {
       avif: [...p.renditions.sizes].sort((a, b) => a.w - b.w).map((r) => `${r.avif} ${r.w}w`).join(', '),
       webp: [...p.renditions.sizes].sort((a, b) => a.w - b.w).map((r) => `${r.webp} ${r.w}w`).join(', '),
       src: largest.webp,
-      signature: signatureText(s),
+      signature: signatureText(sig.get(p.id)!),
       exposure: expo.get(p.id)!,
-      note: points[i].note,
-      halo: points[i].halo,
-      x: points[i].x,
-      y: points[i].y,
+      note: q.note,
+      halo: q.halo,
+      x: q.x,
+      y: q.y,
       palette: p.palette,
     };
   }),
 };
 // Safe inside <script type="application/json">: no "</script>" can survive.
 const json = JSON.stringify(payload).replace(/</g, '\\u003c');
+const photoProps = (p: Photo) => ({ photo: p, sig: sig.get(p.id)!, exposure: expo.get(p.id)!, sizes: SIZES });
+const variants = local ? (room.variants ?? []) : [];
 ---
 
-<div class="room" data-room={room.id} style={`--ambient:${amb.css};--ink:${INK};--ink-muted:${INK_MUTED}`}>
-  <aside class="rail" aria-label={`${room.title}: visits and map`}>
-    <div class="rail__inner">
-      <h1 class="rail__title">{room.title}</h1>
-      <ol class="rail__visits">
-        {
-          sets.map((s) => (
-            <li>
-              <a href={`#visit-${s.trip.id}`}>{s.label}</a>
-            </li>
-          ))
-        }
-      </ol>
-      <RoomMap view={view} points={points} active={photos[0].id} basemap={room.basemap} label={mapLabel} />
-      <p class="rail__now" data-room-now>{alt(photos[0])}</p>
-    </div>
-  </aside>
+<div
+  class:list={['room', { 'room--wide': wide }]}
+  data-room={room.id}
+  data-map-kind={mapKind}
+  style={`--ambient:${amb.css};--ink:${INK};--ink-muted:${INK_MUTED}`}
+>
+  {
+    !wide && (
+      <aside class="rail" aria-label={`${room.title}: visits and map`}>
+        <div class="rail__inner">
+          <h1 class="rail__title">{room.title}</h1>
+          <ol class="rail__visits">
+            {sets.map((s) => (
+              <li>
+                <a href={`#${layout.find((x) => x.trip === s.trip.id)?.id ?? `visit-${s.trip.id}`}`}>{s.label}</a>
+              </li>
+            ))}
+          </ol>
+          {reliefMap ? (
+            <RoomRelief
+              projection={reliefMap.projection}
+              images={reliefMap.images}
+              window={reliefMap.window}
+              points={points}
+              active={firstId}
+              basemap={room.basemap}
+              label={`Shaded relief of the ${room.title} basin with the recorded location of the photograph in view`}
+              credit={reliefMap.credit}
+            />
+          ) : (
+            <RoomMap view={view} points={points} active={firstId} basemap={room.basemap} label={mapLabel} />
+          )}
+          <p class="rail__now" data-room-now>{alt(photos[0])}</p>
+          {variants.length > 0 && (
+            <nav class="variants" aria-label="Compare versions of this room">
+              <span class="variants__label">Atmosphere</span>
+              {variants.map((v) => (
+                <a href={v.href} aria-current={v.current ? 'page' : undefined}>{v.label}</a>
+              ))}
+            </nav>
+          )}
+        </div>
+      </aside>
+    )
+  }
 
   <div class="scroll">
     {
-      sets.map((s, si) => (
-        <section class="visit" id={`visit-${s.trip.id}`} data-visit={s.trip.id} aria-label={s.label}>
-          <h2 class="visit__label">{s.label}</h2>
-          {s.photos.map((p, i) => (
-            <RoomPhoto
-              photo={p}
-              sig={sig.get(p.id)!}
-              exposure={expo.get(p.id)!}
-              sizes={SIZES}
-              eager={si === 0 && i === 0}
-              arrive={!(si === 0 && i === 0)}
-            />
-          ))}
-        </section>
-      ))
+      wide && (
+        <header class="head">
+          <h1 class="head__title">{room.title}</h1>
+          <ol class="head__visits">
+            {sets.map((s) => (
+              <li>
+                <a href={`#${layout.find((x) => x.trip === s.trip.id)?.id ?? `visit-${s.trip.id}`}`}>{s.label}</a>
+              </li>
+            ))}
+          </ol>
+          {variants.length > 0 && (
+            <nav class="variants" aria-label="Compare versions of this room">
+              <span class="variants__label">Atmosphere</span>
+              {variants.map((v) => (
+                <a href={v.href} aria-current={v.current ? 'page' : undefined}>{v.label}</a>
+              ))}
+            </nav>
+          )}
+        </header>
+      )
     }
     {
-      pairs.map(({ two: [a, b] }, k) => (
-        <section class="pair" data-pair={k} data-arrive-target aria-labelledby={`pair-${room.id}-${k}`}>
-          <div class="pair__head">
-            <h2 class="pair__title" id={`pair-${room.id}-${k}`}>
-              Two visits
-            </h2>
-            <div class="pair__toggle" role="group" aria-label="Visit">
-              <button type="button" data-pair-pick="0" aria-pressed="true">
-                {setOf.get(a.trip)!.short}
-              </button>
-              <button type="button" data-pair-pick="1" aria-pressed="false">
-                {setOf.get(b.trip)!.short}
-              </button>
-            </div>
-          </div>
-          <div class="pair__stage" data-pair-stage>
-            <RoomPhoto photo={a} sig={sig.get(a.id)!} exposure={expo.get(a.id)!} sizes={SIZES} pairItem={0} shown />
-            <RoomPhoto photo={b} sig={sig.get(b.id)!} exposure={expo.get(b.id)!} sizes={SIZES} pairItem={1} shown={false} />
-          </div>
+      layout.map((sec) => (
+        <section class="visit" id={sec.id} data-visit={sec.trip ?? sec.id} aria-label={sec.trip ? setOf.get(sec.trip)?.label : undefined}>
+          {sec.trip && <h2 class="visit__label">{setOf.get(sec.trip)?.label}</h2>}
+          {sec.items.map((it, k) => {
+            if (it.kind === 'slot') return <Fragment set:html={slotHtml[it.name]} />;
+            if (it.kind === 'photo') {
+              const p = all.get(it.id)!;
+              const first = it.id === firstId;
+              return it.size === 'sky' ? (
+                <RoomPhoto {...photoProps(p)} size="sky" arrive={!first} eager={first}>
+                  <Sky slot="behind" photo={p as any} extent={1.75} drift={30} class="photo-sky" />
+                </RoomPhoto>
+              ) : (
+                <RoomPhoto {...photoProps(p)} size={it.size ?? 'full'} arrive={!first} eager={first} />
+              );
+            }
+            if (it.kind === 'duo') {
+              const [a, b] = it.ids.map((id) => all.get(id)!);
+              return (
+                <div class="duo" data-arrive-target style={`--ar-a:${(a.width / a.height).toFixed(4)};--ar-b:${(b.width / b.height).toFixed(4)}`}>
+                  <div class="duo__cell duo__cell--a">
+                    <RoomPhoto {...photoProps(a)} inDuo />
+                  </div>
+                  <div class="duo__cell duo__cell--b">
+                    <RoomPhoto {...photoProps(b)} inDuo />
+                  </div>
+                </div>
+              );
+            }
+            const [a, b] = it.ids.map((id) => all.get(id)!);
+            const hid = `pair-${room.id}-${sec.id}-${k}`;
+            return (
+              <div class="pair" data-pair={`${sec.id}-${k}`} data-arrive-target role="group" aria-labelledby={hid}>
+                <div class="pair__head">
+                  <h3 class="pair__title" id={hid}>{it.title}</h3>
+                  <div class="pair__toggle" role="group" aria-label="Visit">
+                    <button type="button" data-pair-pick="0" aria-pressed="true">
+                      {setOf.get(a.trip)!.short}
+                    </button>
+                    <button type="button" data-pair-pick="1" aria-pressed="false">
+                      {setOf.get(b.trip)!.short}
+                    </button>
+                  </div>
+                </div>
+                <div class="pair__stage" data-pair-stage>
+                  <RoomPhoto {...photoProps(a)} pairItem={0} shown />
+                  <RoomPhoto {...photoProps(b)} pairItem={1} shown={false} />
+                </div>
+              </div>
+            );
+          })}
         </section>
       ))
     }
@@ -169,9 +277,13 @@ const json = JSON.stringify(payload).replace(/</g, '\\u003c');
         <p class="viewer__sig" data-viewer-sig></p>
         <p class="viewer__exposure" data-viewer-exposure></p>
       </div>
-      <div class="viewer__map">
-        <RoomMap view={view} points={points} active={photos[0].id} basemap={room.basemap} variant="mini" label={mapLabel} />
-      </div>
+      {
+        mapKind === 'basemap' && (
+          <div class="viewer__map">
+            <RoomMap view={view} points={points} active={firstId} basemap={room.basemap} variant="mini" label={mapLabel} />
+          </div>
+        )
+      }
     </div>
     <div class="viewer__controls">
       <button type="button" data-viewer-prev aria-label="Previous photograph">←</button>
@@ -248,8 +360,100 @@ const json = JSON.stringify(payload).replace(/</g, '\\u003c');
   .visit {
     padding-bottom: 10vh;
   }
-  .visit > :global(.photo + .photo) {
-    margin-top: 4.5rem;
+  .visit > :global(* + *) {
+    margin-top: 5rem;
+  }
+  /* Map "none": no rail, the photographs run edge to edge under a one-line header. */
+  .room--wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 28px;
+    padding: 20px 24px 18px;
+  }
+  .head__title {
+    margin: 0;
+    font: 400 30px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+  .head__visits {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-muted);
+  }
+  .head__visits a {
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+  }
+  .head__visits a:hover,
+  .head__visits a:focus-visible {
+    color: var(--ink);
+    border-bottom-color: currentColor;
+  }
+  .room--wide .head + .visit > :global(.photo:first-child) {
+    margin-top: 0;
+  }
+  /* Local builds only: links between versions of the room, to compare atmospheres. */
+  .variants {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    font: 400 11.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.04em;
+  }
+  .rail .variants {
+    margin: 4px 0 0;
+  }
+  .variants__label {
+    margin-right: 4px;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-size: 10px;
+  }
+  .variants a {
+    padding: 6px 11px;
+    border: 1px solid color-mix(in oklab, var(--ink) 28%, transparent);
+    border-radius: 999px;
+    color: var(--ink-muted);
+    text-decoration: none;
+  }
+  .variants a[aria-current='page'] {
+    background: color-mix(in oklab, var(--ink) 16%, transparent);
+    color: var(--ink);
+  }
+  /* Two photos side by side at one height: each cell's width is proportional to its aspect. */
+  .duo {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    padding: 0 24px;
+  }
+  .duo__cell {
+    min-width: 0;
+  }
+  .duo__cell--a {
+    flex: var(--ar-a) 1 0;
+  }
+  .duo__cell--b {
+    flex: var(--ar-b) 1 0;
+  }
+  /* The computed sky behind the night frame fades out into the room. */
+  .visit :global(.photo-sky) {
+    -webkit-mask-image: radial-gradient(closest-side, #000 45%, transparent 88%);
+    mask-image: radial-gradient(closest-side, #000 45%, transparent 88%);
   }
   .visit__label,
   .pair__head {
@@ -264,7 +468,7 @@ const json = JSON.stringify(payload).replace(/</g, '\\u003c');
     color: var(--ink-muted);
   }
   .pair {
-    padding-bottom: 14vh;
+    padding-bottom: 0;
   }
   .pair__head {
     display: flex;
@@ -422,6 +626,17 @@ const json = JSON.stringify(payload).replace(/</g, '\\u003c');
     .visit__label,
     .pair__head {
       padding: 28px 16px 12px;
+    }
+    .head {
+      padding: 16px 16px 14px;
+    }
+    .duo {
+      flex-direction: column;
+      gap: 3rem;
+      padding: 0;
+    }
+    .duo__cell {
+      width: 100%;
     }
     .viewer__frame {
       padding: 56px 0 8px;
