@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-30T07:54:52Z",
+  "generated_at": "2026-09-30T09:29:00Z",
   "photos": [
     {
       "id": "hallstatt-feb-20250224-001",
@@ -111,7 +111,17 @@
             "avif": "/photos/hallstatt-feb-20250224-001/2200.avif",
             "webp": "/photos/hallstatt-feb-20250224-001/2200.webp"
           }
-        ]
+        ],
+        "sha256": {
+          "/photos/hallstatt-feb-20250224-001/480.avif": "59e3f91cc33d4efd82405e006eb1d13d0b0a14cd5bf9dc09c338456c3bc37162",
+          "/photos/hallstatt-feb-20250224-001/480.webp": "962fa02cac4e596b96274c3d8ab3408448f9be01626178841ea129a80c9664f4",
+          "/photos/hallstatt-feb-20250224-001/960.avif": "dfca9098c4bd719d95688d158aeedc7a8e77607ae738d9eb4b5f174c7fdee930",
+          "/photos/hallstatt-feb-20250224-001/960.webp": "74ee1dbf19c8e7e122ceb3cbd3234759035cff8e0b60a4d7afba7fc8149a1327",
+          "/photos/hallstatt-feb-20250224-001/1440.avif": "ce37f60790113b7a627626b0210a8157e328789e42f80cd5613515ae174fb911",
+          "/photos/hallstatt-feb-20250224-001/1440.webp": "ed11e32efe8dce21fa78c6057419f1c97d4985d91f0059377ceb31f260327785",
+          "/photos/hallstatt-feb-20250224-001/2200.avif": "68c31f145d9723ef83b298b53964bc89af59800c8eaa2aa74fb12d3437ae9517",
+          "/photos/hallstatt-feb-20250224-001/2200.webp": "8ad8212d6729a0b9f3b143e8026d995e518f9496b349178324c3ad3a020529e6"
+        }
       },
       "composition": {
         "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
@@ -291,7 +301,17 @@
             "avif": "/photos/abisko-20250322-001/2200.avif",
             "webp": "/photos/abisko-20250322-001/2200.webp"
           }
-        ]
+        ],
+        "sha256": {
+          "/photos/abisko-20250322-001/480.avif": "1491d1ed72f25b5481eef1bae96f9ecb34157583215701a8bee28318ec1515c6",
+          "/photos/abisko-20250322-001/480.webp": "db893f201e9e9dd9f311199b6a1475f3d99f03e225b7dff3912f334eb9683b33",
+          "/photos/abisko-20250322-001/960.avif": "dd95c52c0a8cb53c9f66bdd0440000c067719dee8fe70defb1bf8cac73408f31",
+          "/photos/abisko-20250322-001/960.webp": "a7edbc717dabb31129d4eb62eea76a675c670a9737714219bead00905618fec7",
+          "/photos/abisko-20250322-001/1440.avif": "f782a39d306644f0f5204daf214ac64723690b27eb240fc5c60184be6d681679",
+          "/photos/abisko-20250322-001/1440.webp": "ca6338e9f08ce32cc36706c24a7393e65031e83a82491ea50a330cedd0483cef",
+          "/photos/abisko-20250322-001/2200.avif": "d5af1d6284ac4330664c58ad63d152a5360b3139facf1a6f59a41d6829471a72",
+          "/photos/abisko-20250322-001/2200.webp": "0e990ceb26ce99a81511cfe39f9cc172b2a996cf4442e29fa7ee967d9523340e"
+        }
       },
       "composition": {
         "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
@@ -467,7 +487,17 @@
             "avif": "/photos/abisko-20250322-002/2200.avif",
             "webp": "/photos/abisko-20250322-002/2200.webp"
           }
-        ]
+        ],
+        "sha256": {
+          "/photos/abisko-20250322-002/480.avif": "162b02b64ee24efdc7a7f78b630044e37dfe8082c2ba5634a5176538df3cb976",
+          "/photos/abisko-20250322-002/480.webp": "cc61a45d868ac4266afb319cf9f7004128b2837e14b956a3a17f5331e8f1c792",
+          "/photos/abisko-20250322-002/960.avif": "ed271310c16f9f7c348e2f4c261003831c7325ee1a38a5a75a399b74d5f07323",
+          "/photos/abisko-20250322-002/960.webp": "dbb248cd844dc0b887961fe8645a6777556f27155e83fa8e502d60f0673973f8",
+          "/photos/abisko-20250322-002/1440.avif": "401eb2f5b62aed770bfae16267851baf7f320c945309e6841b8646b0e6829a01",
+          "/photos/abisko-20250322-002/1440.webp": "220899a4a5feac581c2a3cb0ee35fc77e5c37d4eacfa9df1a8f0f313c9ff233d",
+          "/photos/abisko-20250322-002/2200.avif": "9a36ac36b8bf630f288793f9cb29607f7cf63792da10afc8a6cf1db6ae6786e0",
+          "/photos/abisko-20250322-002/2200.webp": "d81d813fc98da1033895b1b62f409f4b2cefbf040e63c425be64bee61853ac1a"
+        }
       },
       "composition": {
         "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
@@ -636,7 +666,17 @@
             "avif": "/photos/abisko-20250323-001/2200.avif",
             "webp": "/photos/abisko-20250323-001/2200.webp"
           }
-        ]
+        ],
+        "sha256": {
+          "/photos/abisko-20250323-001/480.avif": "d6d41688c7794d3913e08215d2ad162c57a0cea1741dd8346f4716da1a8d4af3",
+          "/photos/abisko-20250323-001/480.webp": "0daa3237bcc1400eb5516d09fa479e91955d4f6f678d3ca3838f1687c6342931",
+          "/photos/abisko-20250323-001/960.avif": "5df5d7d1dd19a98241e1da8e6adc7370689071f49e37a9c239cfecca9b2328d5",
+          "/photos/abisko-20250323-001/960.webp": "34eb5e8a41853826e6707ad7dd8a0ae55a20d70d3e3b18c4ea9e3f5f5a490480",
+          "/photos/abisko-20250323-001/1440.avif": "04ce548aad525575b408de897d41d8906e52bad43356634ba40e5ce0d26f8013",
+          "/photos/abisko-20250323-001/1440.webp": "4e50f2e543825709353662f556b171af26af759f51660efd96e5b982cc9ac34f",
+          "/photos/abisko-20250323-001/2200.avif": "7eae7dd219e7264048d3ecaea1a6c29f7f7ddd6bd969b9ac066ba226f5cf228a",
+          "/photos/abisko-20250323-001/2200.webp": "cd3460db216f1b787553a25875b523d6636027e2a7c262c12617d60046215fa6"
+        }
       },
       "composition": {
         "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
@@ -794,7 +834,17 @@
             "avif": "/photos/morocco-20250403-001/2200.avif",
             "webp": "/photos/morocco-20250403-001/2200.webp"
           }
-        ]
+        ],
+        "sha256": {
+          "/photos/morocco-20250403-001/480.avif": "c3db9b2b0cac268441912e9b02bc5a6c1ed3dacdce8cb1ebab453c7780096302",
+          "/photos/morocco-20250403-001/480.webp": "7420b06d79b92e0624230c9e81127df839d3adbdd7de2c4e9917e47c9a352779",
+          "/photos/morocco-20250403-001/960.avif": "82afa4c999176aba8745254dcf10983a1b06c5733233798e875f50629870b328",
+          "/photos/morocco-20250403-001/960.webp": "ab38d2bbfa808810c0ce610907d235df71bc23388fba72c45edd8c1813c1489e",
+          "/photos/morocco-20250403-001/1440.avif": "360aac5fa3a348c6b0ab381db17a0d6dc4c703bdd1cc5eea03c9f05f36279884",
+          "/photos/morocco-20250403-001/1440.webp": "4c86d207ccd3e678b642d1af2ab4e8dfaec50f27416dbc9525472458d1c1c518",
+          "/photos/morocco-20250403-001/2200.avif": "a45bb412bd80a29f2432d8fb61a2f1105a42c5c2ad683afe2b201f2ab773119c",
+          "/photos/morocco-20250403-001/2200.webp": "b6981ef193ecc26af70e3720b6bfb8963921dece4676dcc22f3a6fb28ed19a47"
+        }
       },
       "composition": {
         "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
@@ -977,7 +1027,17 @@
             "avif": "/photos/morocco-20250403-002/2200.avif",
             "webp": "/photos/morocco-20250403-002/2200.webp"
           }
-        ]
+        ],
+        "sha256": {
+          "/photos/morocco-20250403-002/480.avif": "a54a429d3f93b2915109ab191fdd4867465f1e7d6b0aa76b83be00e7ad2173d5",
+          "/photos/morocco-20250403-002/480.webp": "72b4fc08ea9160cdbf2e41e7589dd468bebadd85060cc99ade30bb679a1edca3",
+          "/photos/morocco-20250403-002/960.avif": "5d5ea23d8f586541a7c89f2738e7d4bc0329d933f5386f3c1a2e910fb5404329",
+          "/photos/morocco-20250403-002/960.webp": "88e87f9315820e8faf6aee9c889ae36c9ad39badf51dd1eca75e0890699d6604",
+          "/photos/morocco-20250403-002/1440.avif": "971a3e63c6b20663e504a66760d1a448a9f5e130ed946c77b67547a9d447e439",
+          "/photos/morocco-20250403-002/1440.webp": "55ca3709189f255613838b8dac73aecd5a920f6b516555d6dc47f56bbbc8f624",
+          "/photos/morocco-20250403-002/2200.avif": "68d7759946879a27442e2fabebd94e702b772690e5efb9b7f213e07a8cdf5f30",
+          "/photos/morocco-20250403-002/2200.webp": "ae4af1d81e494127dd87cfb57598b128205262adc8ac52b1767b8e64bd8c86a9"
+        }
       },
       "composition": {
         "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
@@ -1129,7 +1189,17 @@
             "avif": "/photos/morocco-20250403-003/2200.avif",
             "webp": "/photos/morocco-20250403-003/2200.webp"
           }
-        ]
+        ],
+        "sha256": {
+          "/photos/morocco-20250403-003/480.avif": "3a2b3871dfc4acc59962e1b8da5ca1bca7bdfcff1861d3d627043f65851155d9",
+          "/photos/morocco-20250403-003/480.webp": "3909aaae3023de4f2a9850503c9ef125d7de8880a0669748d3503dd80168f654",
+          "/photos/morocco-20250403-003/960.avif": "1fce45dcccba3fceb93094e66ef50051ab9131f9ee684d38884d998fee40263e",
+          "/photos/morocco-20250403-003/960.webp": "669be17250912edcbadfc67f16c834bb4f8e494e7b43967588829ffa1eed2f46",
+          "/photos/morocco-20250403-003/1440.avif": "089395253414c718780b2056065213edc5107a5354bdf4a8316ebaa5afcdd9a3",
+          "/photos/morocco-20250403-003/1440.webp": "292255cd3904c4afc02beb4354198078d6582e9f5d08fa491e017e49ad07bbf2",
+          "/photos/morocco-20250403-003/2200.avif": "325c5a71ec771fca61979660d02ddb31d6276e3692c416dbda69f548763eb4ef",
+          "/photos/morocco-20250403-003/2200.webp": "c232da0ad9d4a4447551bf9abd7dc36c2ea9fc8304d3bc89f017ec8bfa0007d7"
+        }
       },
       "composition": {
         "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
@@ -1281,7 +1351,17 @@
             "avif": "/photos/morocco-20250403-004/2200.avif",
             "webp": "/photos/morocco-20250403-004/2200.webp"
           }
-        ]
+        ],
+        "sha256": {
+          "/photos/morocco-20250403-004/480.avif": "4765d736862a6a6be4e83584c4c29a73ebadee48ae0c4092ef16359b606faaed",
+          "/photos/morocco-20250403-004/480.webp": "9c728e0856cd88b4a087c91ade378dfb9e026ae10bfedf9a7c57a722d89ac230",
+          "/photos/morocco-20250403-004/960.avif": "2849eb7abb17a0adcd889105b5b3ccf244cb2759bc9cf87a7dac6e2982fdf9fd",
+          "/photos/morocco-20250403-004/960.webp": "3580aced01744ed20925791124c15bbabbf19bbb67822eecefecd79ac3a69e60",
+          "/photos/morocco-20250403-004/1440.avif": "fe5dc5fa095831b337560a969d2391679a61a63a4613f6ecae641c0a431a123f",
+          "/photos/morocco-20250403-004/1440.webp": "daa7ce690a2fc3ce9edef4a02ff4f78f741b7b7c00853e76273af50bf798ef0d",
+          "/photos/morocco-20250403-004/2200.avif": "3f2d9e1b4252262f219f3eb404f1b52ab1ac840026d1e77a1db5a8b7cd741e29",
+          "/photos/morocco-20250403-004/2200.webp": "7a3b721b2c1cab50d0115a2129259f87bbcadb03f3c0e08a6b9a3194d7fc063f"
+        }
       },
       "composition": {
         "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
@@ -1456,7 +1536,17 @@
             "avif": "/photos/mallorca-20250406-001/2200.avif",
             "webp": "/photos/mallorca-20250406-001/2200.webp"
           }
-        ]
+        ],
+        "sha256": {
+          "/photos/mallorca-20250406-001/480.avif": "3e77d5ec205528fec27599d24ed8c8939425bc401b4cea263fd8681f1ac22fe8",
+          "/photos/mallorca-20250406-001/480.webp": "860ed1ca39d849ad60da521daabebb8c265773484238c618c116cc47992c09f2",
+          "/photos/mallorca-20250406-001/960.avif": "08e62f16d18a50969dc5d4654e93ee6991284080366f5b1a24e5c68eb5fb622d",
+          "/photos/mallorca-20250406-001/960.webp": "57b27204b4a7a0d3edcb7fd0440b6d3fde6f0266122006f3275d0f3180624ecc",
+          "/photos/mallorca-20250406-001/1440.avif": "b9fd3fc6cf272c177da21a0428eb67784a37780a5ee6c336a11ca0dc366893b8",
+          "/photos/mallorca-20250406-001/1440.webp": "524c73148e0269b3f5501ab092e620c0c231e7a3a72ef7c81886f0448b4733d2",
+          "/photos/mallorca-20250406-001/2200.avif": "dd436a06d9b5114d737ad2703aad1857fc4786ecfa4949ed3456b66adcd7578f",
+          "/photos/mallorca-20250406-001/2200.webp": "f2d92129c55de22a482b9095b8a1822ec8e9e632a165609ca3f50f51c84d236f"
+        }
       },
       "composition": {
         "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
@@ -1640,7 +1730,17 @@
             "avif": "/photos/hallstatt-apr-20250427-001/2200.avif",
             "webp": "/photos/hallstatt-apr-20250427-001/2200.webp"
           }
-        ]
+        ],
+        "sha256": {
+          "/photos/hallstatt-apr-20250427-001/480.avif": "2d28bc1e2c216e5a75e51a34fcc7ff3f0fe0e24d3423bb23ca5ca486f08a6a65",
+          "/photos/hallstatt-apr-20250427-001/480.webp": "9fe467ce52d8de7ac5c0195c7692e7ee4af7872dbf1460adcf18dca7367a6f34",
+          "/photos/hallstatt-apr-20250427-001/960.avif": "5ec5ff56127b6273d0fdb58e1fef2db95427cec60fdc7153d48ed8c9f3354915",
+          "/photos/hallstatt-apr-20250427-001/960.webp": "0fdb85e48cfe5300deaf7cf5a460ca0a41afc59d4752b2cdea43008a1a7029a1",
+          "/photos/hallstatt-apr-20250427-001/1440.avif": "9cef307273d4f529f25f24dc21db3894867c339b0672444fdb46c03b2fae2c48",
+          "/photos/hallstatt-apr-20250427-001/1440.webp": "b08f52ba19af7f9cfefc584f0233369f09cc140549a24a855bd910107807c476",
+          "/photos/hallstatt-apr-20250427-001/2200.avif": "09a4b47574d07b5852d4ccb678111bc51d6c109e71d86180a31607ba089f7281",
+          "/photos/hallstatt-apr-20250427-001/2200.webp": "d515446a5677cecea495426ef127b0a49817ccbecba26b5326d2be255801cba2"
+        }
       },
       "composition": {
         "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
@@ -1804,7 +1904,17 @@
             "avif": "/photos/athens-meteora-20250504-001/2200.avif",
             "webp": "/photos/athens-meteora-20250504-001/2200.webp"
           }
-        ]
+        ],
+        "sha256": {
+          "/photos/athens-meteora-20250504-001/480.avif": "574a767a4f4b95ce54dde2765c3206e9008b84c89ad7e6e5e00814d61a0c8bb0",
+          "/photos/athens-meteora-20250504-001/480.webp": "b42581e89aa2067f653e0301b3f644500d430ac393831b2146fd00b762daba1c",
+          "/photos/athens-meteora-20250504-001/960.avif": "d7b231aaec590c33433a6437242a6f73a12b6ef68b2eb1fe034ec6b596e31ef0",
+          "/photos/athens-meteora-20250504-001/960.webp": "3376b00779737a87e96dfb115658b795dccd11b1c38c7fda6fcd21054f7f0c1c",
+          "/photos/athens-meteora-20250504-001/1440.avif": "18d17fee3e3a662befa5ce103ad40a36db3408e4dab5b7c58bf9443f672e4f98",
+          "/photos/athens-meteora-20250504-001/1440.webp": "26391081d0c51d9175ef4c8f6155bde7c2223702a316893c9e614b08db91dffb",
+          "/photos/athens-meteora-20250504-001/2200.avif": "6c588f89863c2248678f2638c275d17608082e20bfcced87a2b8a8767bcb00d9",
+          "/photos/athens-meteora-20250504-001/2200.webp": "e5c0d760bf9a29e2d13d7f99c84f0633ae1df37e67e6edba7c591efe0e5b1595"
+        }
       },
       "composition": {
         "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
@@ -1980,7 +2090,17 @@
             "avif": "/photos/athens-meteora-20250504-002/2200.avif",
             "webp": "/photos/athens-meteora-20250504-002/2200.webp"
           }
-        ]
+        ],
+        "sha256": {
+          "/photos/athens-meteora-20250504-002/480.avif": "22ec994a338d0453837737e0cf64840dc292e0a3665e9e656f26df01f782dbfe",
+          "/photos/athens-meteora-20250504-002/480.webp": "928c9f50b4c01ed54e287882602f928ca2718fbcac14bdc073ae6da9c4024cab",
+          "/photos/athens-meteora-20250504-002/960.avif": "ab70244b101998a55cd5db88fdea0907a8ea952d9926009563f90291c2dfa7d9",
+          "/photos/athens-meteora-20250504-002/960.webp": "55938bef782fdde0b5152a0a2bfcff3fb04564d536475906dda0554ca658d766",
+          "/photos/athens-meteora-20250504-002/1440.avif": "353c2a438bdc65731a4184bb1cd82df94b8e0c2bfed78c9ad0a303db2bf09696",
+          "/photos/athens-meteora-20250504-002/1440.webp": "5d6a93cc750bace0ab16ad8a49c9f1617b03ee3311e4ef7e8f2724e22e92676e",
+          "/photos/athens-meteora-20250504-002/2200.avif": "4e0a4891111032bbb5ecc96d138b9d3bd37e059a7c48cf50492398023c149cb8",
+          "/photos/athens-meteora-20250504-002/2200.webp": "f805a28b0e304e1e6c40afdfb262076fcdcb75ac70a7f3409622fbbacfb32667"
+        }
       },
       "composition": {
         "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
@@ -2150,7 +2270,17 @@
             "avif": "/photos/wyoming-20250809-001/2200.avif",
             "webp": "/photos/wyoming-20250809-001/2200.webp"
           }
-        ]
+        ],
+        "sha256": {
+          "/photos/wyoming-20250809-001/480.avif": "5d0cb63c847c41994512c57011c1abd981f06ab05c64742be37ac32718a057f6",
+          "/photos/wyoming-20250809-001/480.webp": "1768ead03f5639f98c4aa96625d803d20b6f6c7cf937fd404135ff4c576941c8",
+          "/photos/wyoming-20250809-001/960.avif": "ae1a26ee5a8cb1231fc6a8f5f9b25dc0d3a9de664c6844264311749349772933",
+          "/photos/wyoming-20250809-001/960.webp": "11c2887467a2e2668bcc1bef332087c30fbc086fc44ef3e2e18a7f946a8aebdf",
+          "/photos/wyoming-20250809-001/1440.avif": "0ada56b470ed9598b81f456b27d650b882e3dfccf9d6427f97db3a30b6d90ca6",
+          "/photos/wyoming-20250809-001/1440.webp": "b72c8159c73cd667c53ef362d339af1e1b23b8379aa88e64f91de88b68399afa",
+          "/photos/wyoming-20250809-001/2200.avif": "7935e4f8a796add21ff34f8a1501280dd95ac4f9c973bbfc4c41c033cbd817f4",
+          "/photos/wyoming-20250809-001/2200.webp": "2778ee7fefee1f331ef699f1e3ee48aedb1156009431b6e4a71391203eee6f7e"
+        }
       },
       "same_frame_as": [
         "wyoming-20250809-002"
@@ -2325,7 +2455,17 @@
             "avif": "/photos/wyoming-20250809-002/2200.avif",
             "webp": "/photos/wyoming-20250809-002/2200.webp"
           }
-        ]
+        ],
+        "sha256": {
+          "/photos/wyoming-20250809-002/480.avif": "3b6d35cb83a62292eee6e4616f6e527abb6db8094898350e1f0bd9ee091a767b",
+          "/photos/wyoming-20250809-002/480.webp": "14e39f041266e1e67e5feeb5d2446175359a9ea3428d9a022a419ca171fc3c03",
+          "/photos/wyoming-20250809-002/960.avif": "11951e49e6d841f7208343eb1ee845f11718f4af810f0c7d8b73c6759cdb4885",
+          "/photos/wyoming-20250809-002/960.webp": "bacb0120406a4018550fcd42c1b5d6cdf1401178be7e9b7f86eb32844749208e",
+          "/photos/wyoming-20250809-002/1440.avif": "45ab23ff10a69e3694f5b1ff32ee17239d09ef789a5cfc5daacdcce55940dd63",
+          "/photos/wyoming-20250809-002/1440.webp": "5ec65539c05ceef62e5cdbc118f9cf49f61ee25c6c4ff0ff33039452768de13d",
+          "/photos/wyoming-20250809-002/2200.avif": "36ac7e46dbc31a608ea3fa530e9bcdc74847d73df80de457b547b5c0a8a0abad",
+          "/photos/wyoming-20250809-002/2200.webp": "90e269ebdb889abca7dd0e7a94e5ec198c9523ea58f1aaf301a63271c5e45b64"
+        }
       },
       "same_frame_as": [
         "wyoming-20250809-001"

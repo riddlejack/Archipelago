@@ -12,6 +12,15 @@
 // is not a path at all), whatever its curation: nothing from the archive's
 // research/ folder may be in the content set. The path rule is the policy's
 // (withheldReasons in src/lib/content.ts), so the gate and the pages agree.
+//
+// Renditions are bound to the bytes content.json records (G1). The pipeline
+// writes renditions.sha256, the sha256 of every rendition file keyed by its URL,
+// in the same content.json as the photo's own sha256 the files were made from.
+// A pipeline run that fails after rendering can leave newer files in public/
+// under the older record. PUBLISH=1 refuses, by name, every photo a page would
+// display whose listed rendition files do not hash to what content.json
+// records (or that records none); a local build lists them on stdout.
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -89,13 +98,53 @@ for (const p of doc.photos ?? []) {
 
 const photos = Array.isArray(doc.photos) ? doc.photos : [];
 const blockers = publishBlockers(policy, photos);
+
+/** Why a displayable photo's rendition files are not the ones content.json records, or null. */
+function renditionBinding(p) {
+  const recorded = p.renditions?.sha256;
+  const source = typeof p.sha256 === 'string' ? `sha256 ${p.sha256.slice(0, 12)}…` : 'no sha256';
+  if (!recorded || typeof recorded !== 'object' || Array.isArray(recorded)) {
+    return `content.json records no sha256 for its renditions (renditions.sha256), so they cannot be shown to be made from its file (${source})`;
+  }
+  const listed = new Set();
+  const wrong = [];
+  for (const s of p.renditions?.sizes ?? []) {
+    for (const url of [s.avif, s.webp]) {
+      if (typeof url !== 'string' || !url.startsWith('/')) continue; // reported above
+      listed.add(url);
+      const file = join(publicDir, url);
+      if (!existsSync(file)) continue; // reported above as missing
+      const want = recorded[url];
+      if (typeof want !== 'string') {
+        wrong.push(`${url} has no recorded sha256`);
+        continue;
+      }
+      const got = createHash('sha256').update(readFileSync(file)).digest('hex');
+      if (got !== want) wrong.push(`${url} hashes to ${got.slice(0, 12)}…, content.json records ${want.slice(0, 12)}…`);
+    }
+  }
+  for (const url of Object.keys(recorded)) if (!listed.has(url)) wrong.push(`a sha256 is recorded for ${url}, which is not a listed rendition`);
+  if (!wrong.length) return null;
+  const more = wrong.length > 1 ? ` (and ${wrong.length - 1} more)` : '';
+  return `its renditions were not made from content.json's file (${source}): ${wrong[0]}${more}`;
+}
+
+const unbound = [];
+for (const p of photos) {
+  if (!policy.isDisplayable(p)) continue; // a withheld photo's renditions never reach dist/
+  const why = renditionBinding(p);
+  if (why) unbound.push(`publish: ${p.id ?? '?'}: ${why}; run pipeline/run.sh, then look at the photo again on the curation page`);
+}
+
 if (mode === 'publish') {
   errors.push(...blockers);
+  errors.push(...unbound);
   const wiring = stageWiringProblem();
   if (wiring) errors.push(wiring);
 }
 
 const modeNote = mode === 'publish' ? 'PUBLISH=1, publish build' : 'local build';
+if (mode === 'local') for (const line of unbound) console.log(`validate-content: note (a PUBLISH=1 build refuses this): ${line}`);
 if (errors.length) {
   for (const e of errors) console.error(e);
   console.error(`validate-content: ${errors.length} error(s) in ${contentPath} (${modeNote})`);
@@ -107,5 +156,6 @@ const cleared = policy.publishable(photos).length;
 console.log(`validate-content: ${doc.photos.length} photos, ${doc.trips.length} trips valid against ${schemaPath}`);
 console.log(
   `validate-content: ${modeNote}; ${shown} displayable, ${cleared} publishable` +
-    (mode === 'local' && blockers.length ? `; a PUBLISH=1 build would refuse ${blockers.length} with people not set` : ''),
+    (mode === 'local' && blockers.length ? `; a PUBLISH=1 build would refuse ${blockers.length} with people not set` : '') +
+    (mode === 'local' && unbound.length ? `; ${unbound.length} whose renditions are not the files content.json records (listed above)` : ''),
 );

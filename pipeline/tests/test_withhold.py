@@ -13,6 +13,7 @@ never padded, and the real photos are written as usual.
 """
 
 import csv
+import hashlib
 import json
 import os
 import shutil
@@ -89,6 +90,16 @@ class OnePhotoWithheld(unittest.TestCase):
             w.writerow(REVIEW_COLUMNS)
             w.writerow(["hallstatt-feb-20250224-001", "", "Hallstatt", "2025-02-24", "reject", "false",
                         "orphan row planted by the test", "", ""])
+        # Since F2 attempt 2 a withheld photo's id stays bound in absent-ids.json, and since G1 a marked row
+        # whose id neither registry file binds stops the run (test_g1_binding covers that refusal). So the
+        # planted orphan is bound the way the pipeline binds a withheld photo: to a file that is not selected
+        # here and to a sha256 no selected file has (the digest of a label, planted by this test).
+        (cls.tmp / "out" / "absent-ids.json").write_text(json.dumps({"absent": [{
+            "id": "hallstatt-feb-20250224-001",
+            "file": f"{TRIP_DIR}/2025-02-24/planted-earlier-export-withheld.jpg",
+            "sha256": [hashlib.sha256(b"planted by test_withhold: an earlier export, not a photograph").hexdigest()],
+            "why": "withheld: palette: planted by test_withhold",
+        }]}), encoding="utf-8")
         cls.proc = run_pipeline(cls.tmp)
         path = cls.tmp / "out" / "content.json"
         cls.doc = json.loads(path.read_text()) if path.exists() else None

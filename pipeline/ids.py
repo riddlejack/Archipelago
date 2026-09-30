@@ -21,7 +21,18 @@ the camera's own calendar date (or the trip start when the camera date is unusab
 first assignment and does not move when a later time correction crosses midnight.
 
 A registry file that exists but cannot be read stops the run (RegistryError): carrying on without it
-would give every photo it binds a new id and silently detach its marks.
+would give every photo it binds a new id and silently detach its marks. That includes a file that parses
+but is not a JSON object (a bare `null`, say: G1, after F2.verify2 found it read as "no file") and a
+content.json that lists one id twice or a photo without an id.
+
+Both files are committed with the pipeline's other outputs. A review.csv row that carries a mark for an id
+neither file binds is refused before anything is read (require_bound, G1): it means a registry file was lost
+or not committed, and running on would bring that photo back under a new id, as a candidate, without its
+marks. The check runs whether the lost file is content.json or absent-ids.json.
+
+Ids bind the photo, not its clearance: review.py (bind_clearance) holds `people` and `final_confirmed` only
+for the bytes they were marked against, so a file that changes under its id keeps its curation and notes and
+loses those two marks until Jack sets them again.
 """
 
 import json
@@ -63,7 +74,12 @@ def absent_path_for(content_path) -> Path:
 
 
 def _read_json(path: Path):
-    """The parsed file, or None when it does not exist. Anything else unreadable raises RegistryError."""
+    """The parsed JSON object, or None only when the file does not exist.
+
+    Anything else raises RegistryError: a file that cannot be read or parsed, and one that parses to
+    something other than an object. A file holding `null` is not "no file": None is kept for a missing
+    file alone, so a registry emptied to null can never renumber photos silently.
+    """
     try:
         text = Path(path).read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -71,9 +87,17 @@ def _read_json(path: Path):
     except (OSError, UnicodeDecodeError) as e:
         raise RegistryError(_unreadable(path, e))
     try:
-        return json.loads(text)
+        doc = json.loads(text)
     except json.JSONDecodeError as e:
         raise RegistryError(_unreadable(path, e))
+    if not isinstance(doc, dict):
+        raise RegistryError(_unreadable(path, f"it holds a JSON {_json_kind(doc)}, not an object"))
+    return doc
+
+
+def _json_kind(v) -> str:
+    return {type(None): "null", bool: "boolean", int: "number", float: "number", str: "string",
+            list: "array"}.get(type(v), type(v).__name__)
 
 
 def _unreadable(path, why):
@@ -110,13 +134,18 @@ def load_registry(content_path: Path) -> Registry:
     reg = Registry()
     doc = _read_json(content_path)
     if doc is not None:
-        photos = doc.get("photos") if isinstance(doc, dict) else None
+        photos = doc.get("photos")
         if not isinstance(photos, list):
             raise RegistryError(f"{content_path}: expected an object with a \"photos\" list")
-        for p in photos:
+        for i, p in enumerate(photos):
             pid = p.get("id") if isinstance(p, dict) else None
-            if not pid:
-                continue
+            if not isinstance(pid, str) or not pid:
+                raise RegistryError(f"{content_path}: photos[{i}] has no id, so it binds no file to an id; "
+                                    f"restore the file (git checkout -- {content_path}) and re-run")
+            if pid in reg.present:
+                raise RegistryError(f"{content_path}: id {pid} is listed twice (photos[{i}] and an earlier "
+                                    f"record); one id binds one photo. Restore the file (git checkout -- "
+                                    f"{content_path}) and re-run")
             reg.used.add(pid)
             reg.present[pid] = {"file": p.get("file"), "sha256": [p["sha256"]] if p.get("sha256") else []}
             if p.get("file"):
@@ -133,6 +162,28 @@ def load_registry(content_path: Path) -> Registry:
         for s in e["sha256"]:
             reg.by_sha.setdefault(s, pid)
     return reg
+
+
+def require_bound(prior_review, registry: Registry, content_path: Path):
+    """Refuse a review.csv mark on an id that neither content.json nor absent-ids.json binds (RegistryError).
+
+    `prior_review` is review.read_review()'s result. A row with any mark (curation other than candidate,
+    final_confirmed, people, wrong_version, or a note) must belong to an id one of the two files binds to a
+    file; otherwise that photo would return under a new id, as a candidate, and the mark would stay behind
+    on a row nothing points to.
+    """
+    from .review import is_marked
+
+    unbound = sorted(pid for pid, r in prior_review.items()
+                     if is_marked(r) and pid not in registry.present and pid not in registry.absent)
+    if unbound:
+        apath = absent_path_for(content_path)
+        raise RegistryError(
+            f"review.csv has marks for {len(unbound)} id(s) that neither {content_path} nor {apath} binds to a "
+            f"file: {', '.join(unbound)}. A registry file was lost or never committed; running on would bring "
+            f"those photos back under new ids, as candidates, without their marks. Restore it (git checkout -- "
+            f"{content_path} {apath}) and re-run. To drop those marks on purpose, clear them in review.csv by hand"
+        )
 
 
 def assign_ids(assets, trips, registry: Registry):

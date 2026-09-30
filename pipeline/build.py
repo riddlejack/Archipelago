@@ -22,6 +22,21 @@ its archive file and sha256s (ids.py). When the photo comes back it takes back
 that id, and so its review.csv marks; it never re-enters as a new candidate.
 absent-ids.json is written before content.json, and an id that comes back leaves
 it only after content.json holds it, so no crash between the writes unbinds an id.
+A review.csv mark on an id neither file binds stops the run before anything is
+read (exit 2): a registry file was lost, and the photo would otherwise come back
+as a new candidate (ids.require_bound).
+
+Clearance and renditions are bound to bytes (G1):
+- people and final_confirmed hold only for the file they were marked against
+  (review.csv's sha256 column). A file that changes under its id keeps the id,
+  curation, wrong_version and notes; those two marks are cleared in content.json
+  and review.csv, and a `cleared:` line on stderr names the id and the reason.
+- renditions.sha256 in content.json records the sha256 of every rendition file,
+  written in the same content.json as the photo's sha256 they were made from.
+  Renditions are still written before validation, so a run that fails after
+  rendering can leave newer files under an older record; the site's publish gate
+  (PUBLISH=1, site/scripts/validate-content.mjs) then refuses that photo by name,
+  because its files no longer hash to what content.json records.
 """
 
 import argparse
@@ -251,6 +266,7 @@ def main(argv=None) -> int:
         selection = load_selection(Path(args.selection), trips, archive)
         prior_review = review.read_review(review_out)
         registry = ids.load_registry(content_out)
+        ids.require_bound(prior_review, registry, content_out)
     except (ConfigError, review.ReviewError, ids.RegistryError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
@@ -314,11 +330,11 @@ def main(argv=None) -> int:
             # This photo only: withheld, never padded; the run goes on for the others.
             withheld.append((a, f"palette: {e}"))
             continue
-        sizes, n = renditions.write_renditions(
+        sizes, n, hashes = renditions.write_bound_renditions(
             img, a.id, a.sha256, renditions_dir, args.renditions_url, widths, cache
         )
         encoded += n
-        a.renditions = {"lqip_hex": a.palette[0]["hex"], "sizes": sizes}
+        a.renditions = {"lqip_hex": a.palette[0]["hex"], "sizes": sizes, "sha256": hashes}
         print(f"  {a.id}: {a.width}x{a.height}, {len(sizes)} widths, {n} files encoded")
     cache.save()
 
@@ -353,7 +369,9 @@ def main(argv=None) -> int:
     returned = [a for a in returned if a.id in produced]  # not those withheld again
     for a in returned:
         print(f"returned: {a.id} ({a.sel.archive_path}) takes back its id, and its review.csv marks")
-    review.apply_review(photos, prior_review)
+    # people and final_confirmed hold only for the bytes they were marked against (G1).
+    bound_review, cleared = review.bind_clearance(photos, prior_review)
+    review.apply_review(photos, bound_review)
     doc = {
         "generated_at": datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "photos": photos,
@@ -405,7 +423,10 @@ def main(argv=None) -> int:
     os.replace(tmp, content_out)
     if back:
         ids.write_absent(content_out, absent)
-    orphans = review.write_review(review_out, photos, prior_review, paths.REPO_ROOT, renditions_dir)
+    files = {p["id"]: p["file"] for p in photos}
+    for pid, why in cleared:  # printed once content.json holds the cleared marks
+        print(review.clearance_notice(pid, files[pid], why), file=sys.stderr)
+    orphans = review.write_review(review_out, photos, bound_review, paths.REPO_ROOT, renditions_dir)
 
     tc = Counter(p["time"]["correction_source"] for p in photos)
     lc = Counter(p["location"]["confidence"] for p in photos)
@@ -415,6 +436,9 @@ def main(argv=None) -> int:
     print(f"location confidence: {dict(sorted(lc.items()))}")
     print(f"renditions: {encoded} files encoded this run under {renditions_dir}")
     print(f"validation: schema and policy passed")
+    if cleared:
+        print(f"clearance: people and final_confirmed cleared on {len(cleared)} photo(s) whose file is not the "
+              f"one they were marked against ({', '.join(pid for pid, _ in cleared)}; reasons on stderr)")
     if absent:
         print(f"absent ids: {len(absent)} bound in {ids.absent_path_for(content_out)} "
               f"({', '.join(sorted(absent))}); a photo that comes back takes back its id and marks")

@@ -143,7 +143,8 @@
           "required": ["lqip_hex", "sizes"],
           "properties": {
             "lqip_hex": { "type": "string", "description": "dominant colour placeholder; never a blur" },
-            "sizes": { "type": "array", "items": { "type": "object", "required": ["w", "avif", "webp"], "properties": { "w": { "type": "integer" }, "avif": { "type": "string" }, "webp": { "type": "string" } } } }
+            "sizes": { "type": "array", "items": { "type": "object", "required": ["w", "avif", "webp"], "properties": { "w": { "type": "integer" }, "avif": { "type": "string" }, "webp": { "type": "string" } } } },
+            "sha256": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }, "description": "sha256 of each rendition file's bytes, keyed by its URL; written by the pipeline run that made the files from the photo's sha256 (G1). A PUBLISH=1 build refuses a photo whose files no longer hash to these" }
           }
         }
       }

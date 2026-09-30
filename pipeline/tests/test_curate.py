@@ -10,10 +10,12 @@ exiftool skip visibly when they are absent; the sheet and schema tests do not
 need them.
 """
 
+import contextlib
 import copy
 import csv
 import hashlib
 import http.client
+import io
 import json
 import os
 import re
@@ -102,7 +104,13 @@ def request(port, method, path, body=None, headers=None):
 
 
 def mark(port, pid, **changes):
-    status, _, payload = request(port, "POST", "/api/marks", {"id": pid, "changes": changes})
+    """POST marks as the page does (curate.js): with the sha256 of the photo the page shows, when it shows it."""
+    state = json.loads(request(port, "GET", "/api/state")[2])
+    shown = next((v for v in state.get("photos", []) if v["id"] == pid), None)
+    body = {"id": pid, "changes": changes}
+    if shown is not None and shown.get("sha256"):  # the page before G1 sent none
+        body["sha256"] = shown["sha256"]
+    status, _, payload = request(port, "POST", "/api/marks", body)
     return status, json.loads(payload)
 
 
@@ -206,6 +214,27 @@ class Sheet(unittest.TestCase):
         after = review.read_review(self.sheet)
         self.assertEqual((after[CAMELS]["curation"], after[CAMELS]["people"]), ("keep", "strangers"))
         self.assertEqual(len(after), len(self.photos))
+
+    def test_g1_a_mark_saved_during_a_run_for_the_old_bytes_is_cleared_when_the_run_writes(self):
+        # The run reads the sheet, Jack marks CAMELS on the page (bound to content.json's sha256, the bytes he
+        # sees), and the run, which produced other bytes for CAMELS, writes the sheet back. Its newer marks are
+        # kept except people and final_confirmed, which were made for the old bytes.
+        rv = review.read_review(self.sheet)
+        old = next(p["sha256"] for p in self.photos if p["id"] == CAMELS)
+        server.save_marks(self.cfg, CAMELS, {"curation": "keep", "people": "strangers", "final_confirmed": True,
+                                             "notes": "marked mid-run"})
+        self.assertEqual(rows_by_id(self.sheet)[CAMELS]["sha256"], old)
+        new = hashlib.sha256(b"G1 test: stands for the bytes the run produced").hexdigest()
+        photos = copy.deepcopy(self.photos)
+        next(p for p in photos if p["id"] == CAMELS)["sha256"] = new
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            review.write_review(self.sheet, photos, rv, paths.REPO_ROOT, self.tmp / "photos")
+        row = rows_by_id(self.sheet)[CAMELS]
+        self.assertEqual((row["curation"], row["notes"], row["people"], row["final_confirmed"], row["sha256"]),
+                         ("keep", "marked mid-run", "", "false", new))
+        self.assertRegex(err.getvalue(), rf"(?m)^cleared: {CAMELS} \(.*\): marked people strangers, final_confirmed true "
+                                         rf"against sha256 {old[:12]}…, but the file is now {new[:12]}…")
 
     def test_parallel_saves_are_all_kept(self):
         ids = [p["id"] for p in self.photos]
@@ -399,6 +428,78 @@ class Page(unittest.TestCase):
                 self.assertEqual(status, 404, path)
                 self.assertNotIn(b"archive_path", payload, path)
 
+    def test_g1_setting_people_or_final_needs_the_sha256_of_the_photo_the_page_showed(self):
+        before = self.sheet.read_bytes()
+        current = next(p["sha256"] for p in self.doc["photos"] if p["id"] == CAMELS)
+        other = hashlib.sha256(b"G1 test: a photo the page no longer shows").hexdigest()
+        with self.serve() as (port, _):
+            for changes in ({"people": "none"}, {"final_confirmed": True}, {"curation": "keep", "people": "strangers"}):
+                status, _, payload = request(port, "POST", "/api/marks", {"id": CAMELS, "changes": changes})
+                self.assertEqual(status, 400, changes)
+                self.assertIn("sha256 of the photo the page showed", json.loads(payload)["error"])
+                status, _, payload = request(port, "POST", "/api/marks", {"id": CAMELS, "sha256": other, "changes": changes})
+                self.assertEqual(status, 409, changes)
+                self.assertIn(f"changed since this page loaded it (it showed sha256 {other[:12]}…, content.json now has "
+                              f"{current[:12]}…)", json.loads(payload)["error"])
+            self.assertEqual(self.sheet.read_bytes(), before, "nothing was saved")
+            # Marks that clear nobody for publishing need no sha256.
+            for changes in ({"curation": "keep"}, {"people": ""}, {"final_confirmed": False}, {"notes": "n"}):
+                self.assertEqual(request(port, "POST", "/api/marks", {"id": CAMELS, "changes": changes})[0], 200, changes)
+            status, _, payload = request(port, "POST", "/api/marks", {"id": CAMELS, "sha256": current,
+                                                                     "changes": {"people": "none"}})
+            self.assertEqual(status, 200, payload)
+        self.assertEqual((rows_by_id(self.sheet)[CAMELS]["people"], rows_by_id(self.sheet)[CAMELS]["sha256"]),
+                         ("none", current))
+
+    def test_g1_the_state_names_each_photo_sha256_and_a_save_records_it_in_the_row(self):
+        with self.serve() as (port, _):
+            state = json.loads(request(port, "GET", "/api/state")[2])
+            self.assertEqual({v["id"]: v["sha256"] for v in state["photos"]},
+                             {p["id"]: p["sha256"] for p in self.doc["photos"]})
+            self.assertEqual(mark(port, FIGURE, final_confirmed=True)[0], 200)
+        self.assertEqual(rows_by_id(self.sheet)[FIGURE]["sha256"],
+                         next(p["sha256"] for p in self.doc["photos"] if p["id"] == FIGURE))
+
+    def test_g1_renditions_that_are_not_the_files_content_json_records_are_not_shown(self):
+        # A pipeline run that failed after rendering leaves newer files under the older record. Planted here by
+        # copying another real photo's rendition over FIGURE's, in a copy of the renditions folder.
+        pdir = self.work / "photos"
+        shutil.copytree(self.photos_dir, pdir)
+        other = next(p["id"] for p in self.doc["photos"] if p["id"] != FIGURE)
+        shutil.copyfile(pdir / other / "480.webp", pdir / FIGURE / "480.webp")
+        before = self.sheet.read_bytes()
+        with serve(self.content, self.sheet, pdir) as (port, _):
+            state = json.loads(request(port, "GET", "/api/state")[2])
+            v = next(x for x in state["photos"] if x["id"] == FIGURE)
+            self.assertIsNone(v["thumb"])
+            self.assertEqual(v["srcset"], "")
+            self.assertIn(f"/photos/{FIGURE}/480.webp is not the file content.json records", v["stale_thumb"])
+            self.assertEqual([x["id"] for x in state["photos"] if x["thumb"] is None], [FIGURE])
+            status, _, payload = request(port, "GET", f"/photos/{FIGURE}/480.webp")
+            self.assertEqual(status, 409)
+            self.assertNotEqual(payload, (pdir / FIGURE / "480.webp").read_bytes())
+            self.assertEqual(request(port, "GET", f"/photos/{other}/480.webp")[0], 200)
+            for changes in ({"people": "none"}, {"final_confirmed": True}):
+                status, body = mark(port, FIGURE, **changes)
+                self.assertEqual(status, 409, changes)
+                self.assertIn("so the page cannot show the file content.json records", body["error"])
+            self.assertEqual(self.sheet.read_bytes(), before)
+            self.assertEqual(mark(port, FIGURE, curation="reject")[0], 200)  # never clears it for publishing
+
+    def test_g1_a_row_marked_for_other_bytes_is_refused_until_the_pipeline_runs(self):
+        rows = rows_by_id(self.sheet)
+        rows[CAMELS]["sha256"] = hashlib.sha256(b"G1 test: bytes the row was marked against").hexdigest()
+        with open(self.sheet, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=review.COLUMNS, lineterminator="\n")
+            w.writeheader()
+            w.writerows(rows.values())
+        before = self.sheet.read_bytes()
+        with self.serve() as (port, _):
+            status, body = mark(port, CAMELS, curation="keep")
+            self.assertEqual(status, 409)
+            self.assertIn("was marked against sha256", body["error"])
+        self.assertEqual(self.sheet.read_bytes(), before)
+
     def test_nothing_from_the_research_folder_is_displayed(self):
         # Planted: a record whose source is in the archive's research/ folder, with a
         # real rendition behind it, so only the withholding rule keeps it off the page.
@@ -445,6 +546,47 @@ class Page(unittest.TestCase):
         text = served.decode("utf-8")
         leaked = sorted(n for n in needles if n in text)
         self.assertEqual(leaked, [])
+
+
+class ResearchRule(unittest.TestCase):
+    """G1 (G2's finding 3): the page withholds a research/ source by the same rule as pipeline.validate
+    (config.names_research) and the site's withheldReasons. Records are planted paths; no file is read."""
+
+    WITHHELD = ["research/x.jpg", "Research/x.jpg", "RESEARCH/x.jpg", "By Location/Trip/research/x.jpg",
+                "research\\x.jpg", "./research/x.jpg", "re\u017fearch/x.jpg", "\uff52esearch/x.jpg", "Trip/Research/y/x.jpg"]
+    SHOWN = ["By Location/Research notes/x.jpg", "researcher/x.jpg", "Trip/research-2025/x.jpg", "research.jpg",
+             "By Location/2025 Abroad/Austria - Hallstatt - February/2025-02-24/x.jpg"]
+
+    def test_research_spellings_are_withheld_and_near_misses_are_not(self):
+        from pipeline.config import names_research
+
+        for f in self.WITHHELD:
+            self.assertEqual(server.withheld_reason({"file": f}), "source is in the archive's research folder", f)
+            self.assertTrue(names_research(f), f)
+        for f in self.SHOWN:
+            self.assertIsNone(server.withheld_reason({"file": f}), f)
+            self.assertFalse(names_research(f), f)
+
+    def test_a_file_that_is_not_a_path_is_withheld_and_a_record_without_file_is_not(self):
+        for bad in (None, 7, ["research", "x.jpg"], {"path": "x.jpg"}):
+            self.assertEqual(server.withheld_reason({"file": bad}), "source is not a path", bad)
+        self.assertIsNone(server.withheld_reason({"curation": "keep"}))
+
+    @unittest.skipUnless(shutil.which("node"), "node not on PATH")
+    def test_the_page_and_the_site_policy_agree_on_every_case(self):
+        cases = [{"curation": "keep", "file": f} for f in self.WITHHELD + self.SHOWN] + [
+            {"curation": "keep", "file": b} for b in (None, 7, ["x"])] + [{"curation": "keep"}]
+        script = ("import { pathToFileURL } from 'node:url'; "
+                  "const { withheldReasons } = await import(pathToFileURL(process.argv[1]).href); "
+                  "console.log(JSON.stringify(JSON.parse(process.argv[2]).map((p) => withheldReasons(p))));")
+        out = subprocess.run(["node", "--input-type=module", "-e", script,
+                              str(paths.REPO_ROOT / "site" / "src" / "lib" / "content.ts"), json.dumps(cases)],
+                             capture_output=True, text=True, cwd=paths.REPO_ROOT / "site")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        site = [bool({"research-folder", "file-unknown"} & set(r)) for r in json.loads(out.stdout)]
+        page = [server.withheld_reason(c) is not None for c in cases]
+        self.assertEqual(page, site, list(zip(cases, page, site)))
+        self.assertEqual(sum(site), len(self.WITHHELD) + 3)
 
 
 @unittest.skipUnless(HAVE_ARCHIVE, "private archive or exiftool not available on this machine")

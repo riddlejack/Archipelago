@@ -1,5 +1,8 @@
 // Local curation page. Every mark is POSTed to the local server, which writes
 // review.csv and nothing else. content.json only changes when the pipeline runs.
+// Each mark carries the sha256 of the photo this page showed: the server refuses
+// it if content.json has moved on to other bytes since, and review.csv keeps it,
+// because people and final_confirmed hold only for the file they were marked on.
 
 const CURATION_LABEL = { candidate: 'Candidate', keep: 'Keep', flagship: 'Flagship', reject: 'Reject' };
 const PEOPLE_LABEL = {
@@ -134,6 +137,9 @@ function buildControls(id) {
 // ---------- cards ----------
 
 function frameContent(p, sizes, lazy) {
+  if (!p.thumb && p.stale_thumb) {
+    return el('span', { class: 'missing', text: `Not shown: ${p.stale_thumb}.` });
+  }
   if (!p.thumb) {
     return el('span', { class: 'missing', text: `Rendition missing: ${p.missing_thumb}. Run ${state.rerun} to write it.` });
   }
@@ -216,7 +222,7 @@ function renderHeader() {
     el('code', { text: state.content_path }), `${generated} changes only when `, el('code', { text: state.rerun }), ' runs.');
   const notes = [];
   if (state.review_error) notes.push(`review.csv cannot be read, so marking is off until it is fixed: ${state.review_error}`);
-  if (state.withheld) notes.push(`${state.withheld} record${state.withheld === 1 ? ' is' : 's are'} withheld because the source path points into the archive's research folder or outside the archive.`);
+  if (state.withheld) notes.push(`${state.withheld} record${state.withheld === 1 ? ' is' : 's are'} withheld because the source path points into the archive's research folder or outside the archive, or is not a path.`);
   if (state.orphan_rows.length) notes.push(`${state.orphan_rows.length} row${state.orphan_rows.length === 1 ? '' : 's'} in ${state.review_path} belong to photos the pipeline no longer produces; they are kept and not shown.`);
   showBanner(notes.join(' '), state.review_error ? 'error' : 'info');
 }
@@ -247,7 +253,8 @@ function syncAll() {
 
 function applyState(next) {
   const sameSet = state && next.photos.length === state.photos.length
-    && next.photos.every((p, i) => p.id === state.photos[i].id && p.thumb === state.photos[i].thumb);
+    && next.photos.every((p, i) => p.id === state.photos[i].id && p.thumb === state.photos[i].thumb
+      && p.sha256 === state.photos[i].sha256 && p.stale_thumb === state.photos[i].stale_thumb);
   state = next;
   if (!sameSet) renderGrid();
   syncAll();
@@ -267,7 +274,8 @@ async function save(id, changes) {
   let next = null;
   try {
     next = await api('/api/marks', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, changes }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, sha256: view(id).sha256, changes }),
     });
   } catch (e) {
     targets.forEach((t) => t.error(`Not saved: ${e.message}`));

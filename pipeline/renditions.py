@@ -6,8 +6,20 @@ files carry no EXIF, XMP or ICC data at all: camera serials and GPS cannot leak,
 and exposure fields live in content.json instead. Colour is converted to sRGB
 from any embedded non-sRGB profile (e.g. the Adobe RGB TIFF), so browsers that
 assume sRGB for untagged images show the intended colour.
+
+Binding to the source bytes (G1). The cache in <cache-dir>/renditions.json records,
+per photo, the source sha256 the renditions were made from (inside its key) and
+the sha256 of every rendition file as written. A cached set is reused only when
+the key matches and every file on disk still hashes to what was recorded, so a
+file overwritten since (by a run that failed after rendering, or by hand) is made
+again rather than trusted. write_bound_renditions returns those file hashes keyed
+by URL; build.py puts them in content.json as renditions.sha256, in the same write
+as the photo's own sha256, and a PUBLISH=1 site build refuses a photo whose files
+no longer hash to them (site/scripts/validate-content.mjs). An entry in the older
+format (key only, no file hashes) is not trusted: the set is encoded again.
 """
 
+import hashlib
 import io
 import json
 import os
@@ -54,6 +66,14 @@ def plan_widths(src_w: int, widths) -> list:
     return sorted(set(out))
 
 
+def file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def _atomic_save(img: Image.Image, dest: Path, fmt: str, opts: dict):
     tmp = dest.with_name(dest.name + ".tmp")
     img.save(tmp, fmt, **opts)
@@ -61,42 +81,68 @@ def _atomic_save(img: Image.Image, dest: Path, fmt: str, opts: dict):
 
 
 class RenditionCache:
+    """photo id -> {"key": "<source sha256>:<params>:<widths>", "files": {file name: sha256 as written}}."""
+
     def __init__(self, cache_dir: Path):
         self.path = Path(cache_dir) / "renditions.json"
         try:
             self.data = json.loads(self.path.read_text())
         except (FileNotFoundError, json.JSONDecodeError):
             self.data = {}
+        if not isinstance(self.data, dict):
+            self.data = {}
 
     def key(self, sha256: str, widths) -> str:
         return f"{sha256}:{PARAMS_VERSION}:{','.join(str(w) for w in widths)}"
 
     def fresh(self, photo_id: str, key: str, files) -> bool:
-        return self.data.get(photo_id) == key and all(Path(f).is_file() for f in files)
+        """True only when the entry was made from this key and every file still has the bytes written then."""
+        entry = self.data.get(photo_id)
+        if not isinstance(entry, dict) or entry.get("key") != key:
+            return False  # another source, other parameters, or the older key-only format
+        recorded = entry.get("files")
+        if not isinstance(recorded, dict) or set(recorded) != {Path(f).name for f in files}:
+            return False
+        for f in files:
+            f = Path(f)
+            if not f.is_file() or file_sha256(f) != recorded[f.name]:
+                return False
+        return True
 
-    def mark(self, photo_id: str, key: str):
-        self.data[photo_id] = key
+    def mark(self, photo_id: str, key: str, hashes: dict):
+        self.data[photo_id] = {"key": key, "files": dict(sorted(hashes.items()))}
+
+    def hashes(self, photo_id: str) -> dict:
+        entry = self.data.get(photo_id)
+        return dict(entry["files"]) if isinstance(entry, dict) and isinstance(entry.get("files"), dict) else {}
 
     def save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps(self.data, indent=1, sort_keys=True))
 
 
-def write_renditions(img, photo_id, sha256, out_dir: Path, url_prefix: str, widths, cache: RenditionCache):
-    """Return (sizes, encoded_count). sizes is the schema's renditions.sizes list."""
+def write_bound_renditions(img, photo_id, sha256, out_dir: Path, url_prefix: str, widths, cache: RenditionCache):
+    """Return (sizes, encoded_count, {url: sha256 of that file's bytes}).
+
+    sizes is the schema's renditions.sizes list. The hashes are those of files made
+    from `sha256` (the source): either encoded now, or a cached set whose every file
+    was checked against the hashes recorded when it was encoded.
+    """
     ws = plan_widths(img.width, widths)
     photo_dir = Path(out_dir) / photo_id
     files = []
     sizes = []
+    urls = {}
     for w in ws:
         avif, webp = photo_dir / f"{w}.avif", photo_dir / f"{w}.webp"
         files += [avif, webp]
-        sizes.append(
-            {"w": w, "avif": f"{url_prefix}/{photo_id}/{w}.avif", "webp": f"{url_prefix}/{photo_id}/{w}.webp"}
-        )
+        size = {"w": w, "avif": f"{url_prefix}/{photo_id}/{w}.avif", "webp": f"{url_prefix}/{photo_id}/{w}.webp"}
+        sizes.append(size)
+        urls[avif.name], urls[webp.name] = size["avif"], size["webp"]
     key = cache.key(sha256, ws)
     if cache.fresh(photo_id, key, files):
-        return sizes, 0
+        recorded = cache.hashes(photo_id)
+        return sizes, 0, {urls[f.name]: recorded[f.name] for f in files}  # listing order, as when encoded
     photo_dir.mkdir(parents=True, exist_ok=True)
     encoded = 0
     for w in sorted(ws, reverse=True):
@@ -105,5 +151,12 @@ def write_renditions(img, photo_id, sha256, out_dir: Path, url_prefix: str, widt
         _atomic_save(r, photo_dir / f"{w}.avif", "AVIF", AVIF_OPTS)
         _atomic_save(r, photo_dir / f"{w}.webp", "WEBP", WEBP_OPTS)
         encoded += 2
-    cache.mark(photo_id, key)
+    hashes = {f.name: file_sha256(f) for f in files}
+    cache.mark(photo_id, key, hashes)
+    return sizes, encoded, {urls[f.name]: hashes[f.name] for f in files}
+
+
+def write_renditions(img, photo_id, sha256, out_dir: Path, url_prefix: str, widths, cache: RenditionCache):
+    """Return (sizes, encoded_count); the same files and cache as write_bound_renditions."""
+    sizes, encoded, _ = write_bound_renditions(img, photo_id, sha256, out_dir, url_prefix, widths, cache)
     return sizes, encoded
