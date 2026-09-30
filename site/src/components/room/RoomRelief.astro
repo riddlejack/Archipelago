@@ -215,7 +215,7 @@ const [valley, top] = line ? line.stations : [];
     font-variant-numeric: tabular-nums;
     color: var(--ink-muted);
   }
-  .rmap[data-drawn] .rmap__profile {
+  .rmap[data-focus] .rmap__profile {
     opacity: 1;
   }
   .rmap__profile svg {
@@ -260,14 +260,14 @@ const [valley, top] = line ? line.stations : [];
     vector-effect: non-scaling-stroke;
   }
   .rmap__core {
-    fill: var(--ink);
+    fill: var(--accent, var(--ink));
     stroke: rgb(0 0 0 / 0.6);
     stroke-width: 1.5px;
     vector-effect: non-scaling-stroke;
   }
   .rmap__pulse {
     fill: none;
-    stroke: var(--ink);
+    stroke: var(--accent, var(--ink));
     stroke-width: 1.5px;
     vector-effect: non-scaling-stroke;
     opacity: 0;

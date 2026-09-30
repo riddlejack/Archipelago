@@ -160,7 +160,7 @@ const variants = local ? (room.variants ?? []) : [];
   class:list={['room', { 'room--wide': wide }]}
   data-room={room.id}
   data-map-kind={mapKind}
-  style={`--ambient:${amb.css};--ink:${INK};--ink-muted:${INK_MUTED}`}
+  style={`--ambient:${amb.css};--accent:${amb.accent};--ink:${INK};--ink-muted:${INK_MUTED}`}
 >
   {
     !wide && (

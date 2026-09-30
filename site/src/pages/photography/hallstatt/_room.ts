@@ -1,6 +1,6 @@
 // The Hallstatt room (brief: docs/photography-run/rooms/hallstatt.md, approved by Jack
 // on September 30, 2026). Data only: the photos by id, their order, the pairs, the
-// story slots, and the two atmosphere variants Jack will choose between.
+// story slots. The basin relief is the room's one map, in the sidebar.
 import type { Basemap, RoomConfig } from '../../../components/room/room';
 import basemap from './_basemap.json';
 
@@ -25,23 +25,15 @@ export const PHOTO = {
 /** The staircase clips are portrait iPhone video, 720 x 1280. */
 export const CLIP_AR = 720 / 1280;
 
-export type Variant = 'relief' | 'palette';
-
-export const VARIANTS: Record<Variant, { label: string; href: string }> = {
-  relief: { label: 'Relief map', href: '/photography/hallstatt/' },
-  palette: { label: 'Palette only', href: '/photography/hallstatt/palette/' },
-};
-
-export function hallstattRoom(variant: Variant): RoomConfig {
+export function hallstattRoom(): RoomConfig {
   return {
     id: 'hallstatt',
     title: 'Hallstatt',
     trips: ['hallstatt-feb', 'hallstatt-apr'],
     ambient: 'palette-live',
     basemap: basemap as Basemap,
-    map: variant === 'relief' ? 'relief' : 'none',
+    map: 'relief',
     relief: 'hallstatt',
-    variants: (Object.keys(VARIANTS) as Variant[]).map((v) => ({ ...VARIANTS[v], current: v === variant })),
     layout: [
       { id: 'lake', items: [{ kind: 'photo', id: PHOTO.stack }, { kind: 'slot', name: 'story-lake' }] },
       {

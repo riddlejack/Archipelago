@@ -12,7 +12,7 @@
 //   "area only" or "approximate" beside anything short of verified.
 // - The camera body (exposure.camera) and the lens are never read.
 import type { CaptureTime, LatLon, Photo, Swatch, Trip } from '../../lib/content.ts';
-import { ambient, ambientCss, oklchToHex } from '../../lib/ambient.ts';
+import { accent, ambient, ambientCss, oklchToHex } from '../../lib/ambient.ts';
 
 // --- configuration ------------------------------------------------------------------
 
@@ -633,14 +633,14 @@ export const INK_MUTED = '#a8a39a';
 export function initialAmbient(
   room: Pick<RoomConfig, 'ambient'>,
   photos: ReadonlyArray<{ palette: readonly Swatch[] }>,
-): { css: string; hex: string } {
+): { css: string; hex: string; accent: string } {
   const c =
     room.ambient === 'neutral' || !photos.length
       ? ambient([])
       : room.ambient === 'palette-fixed'
         ? ambient(photos.map((p) => ({ palette: p.palette, area: 1 })))
         : ambient([{ palette: photos[0].palette, area: 1 }]);
-  return { css: ambientCss(c), hex: oklchToHex(c) };
+  return { css: ambientCss(c), hex: oklchToHex(c), accent: ambientCss(accent(c)) };
 }
 
 /** WCAG 2 contrast ratio of two #rrggbb colours. */
@@ -655,6 +655,11 @@ export function contrast(a: string, b: string): number {
   };
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
+}
+
+/** A photo's own accent (its signature line): the accent of the ambient it would make alone. */
+export function photoAccent(palette: readonly Swatch[]): string {
+  return ambientCss(accent(ambient([{ palette, area: 1 }])));
 }
 
 /** Staggered arrival: the delay for the i-th photo arriving in one batch. */

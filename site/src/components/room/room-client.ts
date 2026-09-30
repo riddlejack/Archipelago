@@ -7,7 +7,7 @@
 // - runs the two-visits toggle and the keyboard-operable viewer.
 // Motion is CSS only, inside prefers-reduced-motion: no-preference. With reduce, no
 // photo is ever held back for arrival and every change lands as its end state.
-import { ambient, ambientCss, type InView } from '../../lib/ambient.ts';
+import { accent, ambient, ambientCss, type InView, type Oklch } from '../../lib/ambient.ts';
 import { arrivalDelay, visibleArea, type ClientPhoto, type RoomPayload } from './room.ts';
 
 const REDUCE = '(prefers-reduced-motion: reduce)';
@@ -80,16 +80,18 @@ function mountRoom(root: HTMLElement): void {
     root.dataset.active = id;
   };
 
-  const setAmbient = (css: string): void => {
+  const setAmbient = (c: Oklch): void => {
+    const css = ambientCss(c);
     if (css === lastAmbient) return;
     lastAmbient = css;
     root.style.setProperty('--ambient', css);
+    root.style.setProperty('--accent', ambientCss(accent(c)));
     document.documentElement.style.backgroundColor = css;
     root.dataset.ambient = css;
   };
 
   if (payload.ambient === 'palette-fixed') {
-    setAmbient(ambientCss(ambient(payload.photos.map((p) => ({ palette: p.palette, area: 1 })))));
+    setAmbient(ambient(payload.photos.map((p) => ({ palette: p.palette, area: 1 }))));
   }
 
   let scheduled = false;
@@ -126,7 +128,7 @@ function mountRoom(root: HTMLElement): void {
       } else delete m.dataset.focus;
     }
     // Nothing in view (a header, a gap): hold the last colour rather than flash to neutral.
-    if (payload.ambient === 'palette-live' && inView.length) setAmbient(ambientCss(ambient(inView)));
+    if (payload.ambient === 'palette-live' && inView.length) setAmbient(ambient(inView));
     if (!override && best) setActive(best);
   };
   const schedule = (): void => {
@@ -292,7 +294,9 @@ function makeViewer(dlg: HTMLDialogElement, payload: RoomPayload, byId: Map<stri
     if (sig) sig.textContent = p.signature;
     if (exposure) exposure.textContent = p.exposure;
     if (count) count.textContent = `${index + 1} / ${n}`;
-    dlg.style.setProperty('--ambient', ambientCss(ambient([{ palette: p.palette, area: 1 }])));
+    const amb = ambient([{ palette: p.palette, area: 1 }]);
+    dlg.style.setProperty('--ambient', ambientCss(amb));
+    dlg.style.setProperty('--accent', ambientCss(accent(amb)));
     dlg.dataset.photo = p.id;
     setMapPhoto(maps, p);
   };

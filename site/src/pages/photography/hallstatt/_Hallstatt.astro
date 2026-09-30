@@ -1,6 +1,5 @@
 ---
-// The Hallstatt room page, shared by its two atmosphere variants (index.astro:
-// relief as the pinned map; palette/index.astro: palette only).
+// The Hallstatt room page (index.astro renders it).
 import Room from '../../../components/room/Room.astro';
 import { initialAmbient } from '../../../components/room/room';
 import { displayable } from '../../../lib/content';
@@ -8,17 +7,12 @@ import StoryClimb from './_StoryClimb.astro';
 import StoryLake from './_StoryLake.astro';
 import StairsClip from './_StairsClip.astro';
 import NightLedger from './_NightLedger.astro';
-import { PHOTO, hallstattRoom, type Variant } from './_room';
+import { PHOTO, hallstattRoom } from './_room';
 
-interface Props {
-  variant: Variant;
-}
-
-const { variant } = Astro.props;
-const room = hallstattRoom(variant);
+const room = hallstattRoom();
 const first = displayable().filter((p) => p.id === PHOTO.stack);
 const amb = initialAmbient(room, first);
-const title = variant === 'relief' ? 'Hallstatt · Photography · Jack Riddle' : 'Hallstatt (palette) · Photography · Jack Riddle';
+const title = 'Hallstatt · Photography · Jack Riddle';
 ---
 
 <html lang="en">

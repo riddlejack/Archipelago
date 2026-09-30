@@ -6,7 +6,7 @@
 // so revealing it moves nothing. The picture is a link to the full-size file,
 // which room-client.ts turns into the viewer.
 import { srcset, type Photo } from '../../lib/content';
-import type { Signature } from './room';
+import { photoAccent, type Signature } from './room';
 
 interface Props {
   photo: Photo;
@@ -40,7 +40,7 @@ const inPair = pairItem !== undefined;
   data-arrive-target={arrive ? '' : undefined}
   data-pair-item={inPair ? String(pairItem) : undefined}
   data-shown={inPair ? String(shown) : undefined}
-  style={`--ar:${(photo.width / photo.height).toFixed(4)}`}
+  style={`--ar:${(photo.width / photo.height).toFixed(4)};--photo-accent:${photoAccent(photo.palette)}`}
   aria-hidden={inPair && !shown ? 'true' : undefined}
   inert={inPair && !shown}
 >
@@ -181,7 +181,7 @@ const inPair = pairItem !== undefined;
   .sig__place {
     font: 400 15px/1.2 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
     letter-spacing: 0.01em;
-    color: var(--ink);
+    color: var(--photo-accent, var(--ink));
   }
   /* The note's separators as plain text, so the line's text (copy and paste,
      textContent) reads like the viewer's: "13.64° E (area only)". On screen the
@@ -194,7 +194,7 @@ const inPair = pairItem !== undefined;
   .sig__note {
     margin-left: 0.5em;
     padding: 0 0.45em;
-    border: 1px solid color-mix(in oklab, var(--ink-muted) 55%, transparent);
+    border: 1px solid color-mix(in oklab, var(--photo-accent, var(--ink-muted)) 55%, transparent);
     border-radius: 3px;
     font-size: 10.5px;
     letter-spacing: 0.05em;

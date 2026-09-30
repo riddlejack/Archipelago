@@ -16,8 +16,20 @@
 // Any input returns a finite colour inside the clamps. No usable swatch at all returns
 // AMBIENT_NEUTRAL. The swatches describe the files, not the scenes, so neither does this.
 
-export const AMBIENT_MAX_L = 0.14;
-export const AMBIENT_MAX_C = 0.05;
+export const AMBIENT_MAX_L = 0.28;
+export const AMBIENT_MAX_C = 0.08;
+
+/**
+ * Hallstatt review (September 30): the room has to visibly change colour, stack green-gold,
+ * February blue-grey, the night black. A photo's lightness is its ground tone, the swatch at
+ * GROUND_SHARE of its pixels counted from the darkest (a night sky stays black even when the
+ * Milky Way is bright), less LIGHTNESS_OFFSET, clamped to 0..AMBIENT_MAX_L; its hue is the
+ * pixel-weighted mean of its swatches, with the chroma raised by CHROMA_GAIN and clamped to
+ * AMBIENT_MAX_C. Photos in view blend by visible area.
+ */
+export const GROUND_SHARE = 0.3;
+export const LIGHTNESS_OFFSET = 0.1;
+export const CHROMA_GAIN = 1.6;
 
 export interface Oklch {
   /** OKLab lightness, 0..AMBIENT_MAX_L */
@@ -162,25 +174,50 @@ export function ambient(inView: readonly InView[] | null | undefined): Oklch {
       pSum += w;
     }
     if (!(pSum > 0) || !Number.isFinite(pSum)) continue;
+    // Hue: the pixel-weighted mean of the swatches. Lightness: the ground tone.
+    let a = 0;
+    let b = 0;
     for (const [lab, w] of usable) {
-      const k = area * (w / pSum);
-      wSum += k;
-      L += k * lab[0];
-      A += k * lab[1];
-      B += k * lab[2];
+      a += (w / pSum) * lab[1];
+      b += (w / pSum) * lab[2];
     }
+    const byL = [...usable].sort((x, y) => x[0][0] - y[0][0]);
+    let acc = 0;
+    let ground = byL[byL.length - 1][0][0];
+    for (const [lab, w] of byL) {
+      acc += w / pSum;
+      if (acc >= GROUND_SHARE) {
+        ground = lab[0];
+        break;
+      }
+    }
+    wSum += area;
+    L += area * ground;
+    A += area * a;
+    B += area * b;
   }
   if (!(wSum > 0)) return { ...AMBIENT_NEUTRAL };
 
-  const l = Math.min(AMBIENT_MAX_L, Math.max(0, L / wSum));
+  const l = Math.min(AMBIENT_MAX_L, Math.max(0, L / wSum - LIGHTNESS_OFFSET));
   const a = A / wSum;
   const b = B / wSum;
   const hue = Math.atan2(b, a);
-  let c = Math.min(AMBIENT_MAX_C, Math.hypot(a, b));
+  let c = Math.min(AMBIENT_MAX_C, Math.hypot(a, b) * CHROMA_GAIN);
   c = gamutChroma(l, c, hue);
   if (!(c > ZERO_C)) return { l, c: 0, h: 0 };
   const h = (((hue * 180) / Math.PI) % 360 + 360) % 360;
   return { l, c: Math.min(AMBIENT_MAX_C, c), h: h >= 360 ? 0 : h };
+}
+
+/**
+ * The accent that goes with an ambient: same hue, light enough to read on it (signature
+ * line, map dot), chroma a little above the ambient's and inside sRGB.
+ */
+export function accent(c: Oklch): Oklch {
+  const l = 0.86;
+  const h = (c.h * Math.PI) / 180;
+  const want = Math.min(0.12, Math.max(0.03, c.c * 1.5 + 0.02));
+  return { l, c: c.c > ZERO_C ? gamutChroma(l, want, h) : 0, h: c.h };
 }
 
 /** CSS Color 4 string, e.g. "oklch(0.1400 0.0213 233.91)". */
