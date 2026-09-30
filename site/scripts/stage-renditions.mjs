@@ -97,6 +97,8 @@ export function listedUrls(p) {
     out.push({ url: it?.file, what: 'stack intermediate' });
     for (const s of it?.sizes ?? []) out.push({ url: s?.avif, what: 'stack intermediate' }, { url: s?.webp, what: 'stack intermediate' });
   }
+  const seq = p.stack?.sequence;
+  if (seq) out.push({ url: seq.file, what: 'stack sequence' }, { url: seq.poster, what: 'stack sequence' });
   return out;
 }
 

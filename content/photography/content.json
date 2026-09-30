@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-30T21:22:04Z",
+  "generated_at": "2026-09-30T21:52:28Z",
   "photos": [
     {
       "id": "hallstatt-feb-20250224-002",
@@ -3424,6 +3424,26 @@
         "first_frame_local": "2025-04-28T07:02:22+02:00",
         "last_frame_local": "2025-04-28T07:03:24+02:00",
         "frame_clock": "manual",
+        "sequence": {
+          "file": "/photos/hallstatt-apr-20250428-001/stack/sequence/sequence.mp4",
+          "poster": "/photos/hallstatt-apr-20250428-001/stack/sequence/poster.webp",
+          "frames": 68,
+          "fps": 11.333333,
+          "seconds": 6.0,
+          "width": 960,
+          "height": 604,
+          "every_frame_a_keyframe": true,
+          "aligned_to_final": {
+            "rotate_deg": 0.75,
+            "offset_px": [
+              145,
+              50
+            ],
+            "scale": 1.0,
+            "score": 5.348,
+            "method": "edge match of the all-frames mean against the final, coarse to fine, at 0.2 of full-frame pixels; rotation is the final's straightening"
+          }
+        },
         "frames_available": true,
         "reconstructed": false,
         "aligned": false,

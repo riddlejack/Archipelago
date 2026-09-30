@@ -8,8 +8,8 @@ import { displayable, type Photo } from '../../../lib/content';
 import Ledger from '../../../components/ledger/Ledger.astro';
 import StoryText from '../../../components/ledger/StoryText.astro';
 import { currentMode, story } from '../../../components/ledger/stories';
-import StackScrubber from '../../../components/stack/StackScrubber.astro';
-import SetupResult from '../../../components/stack/SetupResult.astro';
+import StackSequence from '../../../components/stack/StackSequence.astro';
+import { srcset } from '../../../lib/content';
 import RoomMap from '../../../components/room/RoomMap.astro';
 import { formatCoords, haloRadius, locationNote, mapView, project, type Basemap } from '../../../components/room/room';
 import basemap from './_basemap.json';
@@ -24,7 +24,16 @@ const loc = stack?.location as Photo['location'] & { sidecar_delta_s?: number };
 const view = stack ? mapView([loc], { radiusKm: 0.5 }) : null;
 const [x, y] = view ? project(view, loc.lon, loc.lat) : [0, 0];
 const point = { id: PHOTO.stack, x, y, note: locationNote(loc), halo: view ? haloRadius(view, loc) : 0 };
-const SIZES = '(min-width: 960px) calc(100vw - 340px), 100vw';
+// The row of three: the setup, the stack building itself, the edited final; one height, widths by aspect.
+const seq = stack?.stack?.sequence as { width: number; height: number; frames: number } | undefined;
+const cells = setup && seq
+  ? { setup: setup.width / setup.height, seq: seq.width / seq.height, final: stack.width / stack.height }
+  : null;
+const gapMin = setup && stack?.stack?.first_frame_local
+  ? Math.round((Date.parse(stack.stack.first_frame_local) - Date.parse(setup.time.corrected_utc)) / 60000)
+  : null;
+const largest = (p: Photo) => [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+const CELL = '(min-width: 960px) 34vw, 100vw';
 ---
 
 {
@@ -37,12 +46,36 @@ const SIZES = '(min-width: 960px) calc(100vw - 340px), 100vw';
       <div class="hs__lead">
         <StoryText story={s} mode={mode} />
       </div>
-      <div class="hs__wide">
-        <StackScrubber photo={stack as any} label={`${stack.title}, stacked`} sizes={SIZES} />
-      </div>
+      {cells && setup && (
+        <figure class="trio">
+          <div class="trio__row">
+            <div class="trio__cell" style={`--grow:${cells.setup.toFixed(4)}`}>
+              <picture class="trio__pic" style={`aspect-ratio:${setup.width}/${setup.height}`}>
+                <source type="image/avif" srcset={srcset(setup, 'avif')} sizes={CELL} />
+                <source type="image/webp" srcset={srcset(setup, 'webp')} sizes={CELL} />
+                <img src={largest(setup).webp} width={setup.width} height={setup.height} alt={setup.title ?? 'The setup'} loading="lazy" decoding="async" />
+              </picture>
+            </div>
+            <div class="trio__cell" style={`--grow:${cells.seq.toFixed(4)}`}>
+              <StackSequence photo={stack as any} sizes={CELL} />
+            </div>
+            <div class="trio__cell" style={`--grow:${cells.final.toFixed(4)}`}>
+              <a class="trio__open" href={largest(stack).webp} data-open={stack.id} aria-label={`${stack.title}, open full size`}>
+                <picture class="trio__pic" style={`aspect-ratio:${stack.width}/${stack.height}`}>
+                  <source type="image/avif" srcset={srcset(stack, 'avif')} sizes={CELL} />
+                  <source type="image/webp" srcset={srcset(stack, 'webp')} sizes={CELL} />
+                  <img src={largest(stack).webp} width={stack.width} height={stack.height} alt="" loading="lazy" decoding="async" />
+                </picture>
+              </a>
+            </div>
+          </div>
+          <figcaption class="trio__caption">
+            The setup{gapMin !== null && gapMin > 0 ? `, ${gapMin} minutes before the first frame` : ''} · the {seq!.frames} frames averaged in the order they were taken · the edited final
+          </figcaption>
+        </figure>
+      )}
       <Ledger entries={s.shown} heading="The frames" layout="grid" />
       <div class="hs__pair">
-        {setup && <SetupResult setup={setup} result={stack as any} sizes="(min-width: 960px) 50vw, 100vw" />}
         {view && (
           <figure class="hs__where">
             <RoomMap view={view} points={[point]} active={PHOTO.stack} basemap={basemap as Basemap} variant="locator" label="Map of the lakeshore with the viewpoint of the lake stack" />
@@ -83,12 +116,44 @@ const SIZES = '(min-width: 960px) calc(100vw - 340px), 100vw';
   .hs__lead {
     max-width: 62ch;
   }
-  .hs__wide {
-    margin: 0 -24px;
+  .trio {
+    margin: 0;
+  }
+  .trio__row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .trio__cell {
+    flex: var(--grow) 1 0;
+    min-width: 0;
+  }
+  .trio__pic,
+  .trio__pic img {
+    display: block;
+    width: 100%;
+  }
+  .trio__pic img {
+    height: 100%;
+    object-fit: cover;
+  }
+  .trio__open {
+    display: block;
+    outline: none;
+  }
+  .trio__open:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+  }
+  .trio__caption {
+    margin-top: 10px;
+    color: var(--ink-muted);
+    font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
   }
   .hs__pair {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 320px);
     gap: 32px;
     align-items: start;
   }
@@ -111,8 +176,12 @@ const SIZES = '(min-width: 960px) calc(100vw - 340px), 100vw';
     .hs__pair {
       grid-template-columns: minmax(0, 1fr);
     }
-    .hs__wide {
-      margin: 0 -16px;
+    .trio__row {
+      flex-direction: column;
+      gap: 16px;
+    }
+    .trio__cell {
+      width: 100%;
     }
   }
 </style>

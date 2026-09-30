@@ -1,0 +1,193 @@
+---
+// The stack building itself (Hallstatt room): the sequence pipeline/stacks.py
+// renders, every step from one frame to all of them averaged in capture order, cut
+// to the edited final's framing (fitted, recorded in stack.sequence.aligned_to_final),
+// then a crossfade into the edited final. It plays once, by itself, when it scrolls
+// into view: silent video, no audio track. The slider is an optional control: drag
+// to any step, or to the end for the edited final. Under reduced motion it does not
+// play and shows the end state, the edited final.
+import { srcset, type Photo } from '../../lib/content';
+
+interface Props {
+  photo: Photo & { stack?: { sequence?: { file: string; poster: string; frames: number; fps: number; width: number; height: number } } };
+  sizes?: string;
+}
+
+const { photo, sizes = '100vw' } = Astro.props;
+const seq = photo.stack?.sequence;
+const largest = [...photo.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+const name = photo.title ?? photo.place;
+---
+
+{
+  seq && (
+    <figure class="seq" data-stack-sequence data-frames={seq.frames} data-fps={seq.fps} style={`--ar:${(seq.width / seq.height).toFixed(4)}`}>
+      <div class="seq__box" role="img" aria-label={`${name}: the frames averaged one by one, then the edited final`}>
+        <video class="seq__video" src={seq.file} poster={seq.poster} muted playsinline preload="metadata" width={seq.width} height={seq.height} aria-hidden="true" />
+        <picture class="seq__final" data-seq-final>
+          <source type="image/avif" srcset={srcset(photo, 'avif')} sizes={sizes} />
+          <source type="image/webp" srcset={srcset(photo, 'webp')} sizes={sizes} />
+          <img src={largest.webp} width={photo.width} height={photo.height} alt="" loading="lazy" decoding="async" />
+        </picture>
+      </div>
+      <div class="seq__controls">
+        <input
+          class="seq__slider"
+          type="range"
+          min="1"
+          max={seq.frames + 1}
+          step="1"
+          value="1"
+          aria-label={`${name}: frames averaged`}
+          aria-valuetext="1 frame"
+        />
+        <output class="seq__readout" data-seq-readout aria-hidden="true">1 frame</output>
+      </div>
+    </figure>
+  )
+}
+
+<style>
+  .seq {
+    margin: 0;
+    color: var(--ink-muted, #a8a39a);
+    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .seq__box {
+    position: relative;
+    width: 100%;
+    aspect-ratio: var(--ar);
+    overflow: hidden;
+    background: #000;
+  }
+  .seq__video,
+  .seq__final,
+  .seq__final img {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .seq__final {
+    opacity: 0;
+  }
+  .seq[data-final] .seq__final {
+    opacity: 1;
+  }
+  .seq__controls {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding-top: 8px;
+  }
+  .seq__slider {
+    width: 100%;
+    margin: 0;
+    accent-color: var(--accent, #e8e8e8);
+  }
+  .seq__slider:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 4px;
+  }
+  .seq__readout {
+    min-width: 9ch;
+    text-align: right;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .seq[data-fade] .seq__final {
+      transition: opacity 1400ms ease;
+    }
+  }
+</style>
+
+<script>
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-stack-sequence]')) {
+    const video = root.querySelector<HTMLVideoElement>('video');
+    const input = root.querySelector<HTMLInputElement>('.seq__slider');
+    const readout = root.querySelector<HTMLElement>('[data-seq-readout]');
+    if (!video || !input || !readout) continue;
+    const n = Number(root.dataset.frames);
+    const fps = Number(root.dataset.fps);
+    const label = (k: number) => (k > n ? 'edited final' : k === 1 ? '1 frame' : `${k} frames`);
+    const show = (k: number, fade = false) => {
+      input.value = String(k);
+      readout.textContent = label(k);
+      input.setAttribute('aria-valuetext', label(k));
+      root.toggleAttribute('data-fade', fade);
+      root.toggleAttribute('data-final', k > n);
+    };
+    const seek = (k: number) => {
+      const t = (Math.min(k, n) - 0.5) / fps;
+      if (Number.isFinite(t)) video.currentTime = Math.max(0, t);
+    };
+
+    // The end state: the edited final (reduced motion, and after the sequence plays).
+    const end = (fade: boolean) => {
+      seek(n);
+      show(n + 1, fade);
+    };
+
+    let played = false;
+    let dragging = false;
+    video.addEventListener('timeupdate', () => {
+      if (dragging || video.paused) return;
+      show(Math.min(n, Math.max(1, Math.floor(video.currentTime * fps) + 1)));
+    });
+    video.addEventListener('ended', () => {
+      if (!dragging) end(true);
+    });
+
+    input.addEventListener('input', () => {
+      dragging = true;
+      played = true;
+      video.pause();
+      const k = Number(input.value);
+      if (k <= n) seek(k);
+      show(k);
+    });
+    input.addEventListener('change', () => (dragging = false));
+
+    const play = () => {
+      if (played || reduce.matches) return;
+      played = true;
+      show(1);
+      video.currentTime = 0;
+      video.play().catch(() => end(false));
+    };
+
+    if (reduce.matches) {
+      end(false);
+    } else if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            io.disconnect();
+            play();
+          }
+        },
+        { threshold: 0.6 },
+      );
+      io.observe(root);
+    } else {
+      end(false);
+    }
+    // A browser may pause a muted video while the tab is hidden; pick up where it stopped.
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && played && !dragging && video.paused && !video.ended && !root.hasAttribute('data-final')) {
+        video.play().catch(() => end(false));
+      }
+    });
+    reduce.addEventListener('change', () => {
+      if (reduce.matches) {
+        video.pause();
+        end(false);
+      }
+    });
+  }
+</script>

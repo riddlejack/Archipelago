@@ -67,7 +67,7 @@ import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageCms, ImageMath, ImageOps
+from PIL import Image, ImageChops, ImageCms, ImageFilter, ImageMath, ImageOps, ImageStat
 
 from . import exif, paths, renditions
 from .config import RESEARCH_DIR, names_research, research_reach
@@ -531,6 +531,151 @@ def frame_clock(ordered: list, info: dict, time: dict):
     return out
 
 
+# --- the sequence: every step from 1 frame to all, aligned to the final, as one video ---------
+
+SEQ_VERSION = "q1"  # bump when the sequence's fit, frame size or encoding change
+SEQ_FIT_SCALE = 0.2  # fraction of full-frame pixels the fit works at
+
+
+def _edges(im: Image.Image) -> Image.Image:
+    return ImageOps.autocontrast(im.convert("L").filter(ImageFilter.GaussianBlur(1)).filter(ImageFilter.FIND_EDGES))
+
+
+def _fit_score(frame_e, final_img, rot, dx, dy, margin):
+    tw, th = final_img.size
+    t = _edges(final_img.rotate(rot, resample=Image.Resampling.BICUBIC)).crop((margin, margin, tw - margin, th - margin))
+    c = frame_e.crop((dx + margin, dy + margin, dx + tw - margin, dy + th - margin))
+    return ImageStat.Stat(ImageChops.difference(c, t)).mean[0]
+
+
+def fit_final(mean_full: Image.Image, final: Image.Image, frame_size) -> dict:
+    """Where the edited final sits in the frames: a rotation (degrees, PIL's counter-clockwise) and the
+    top-left of its box in full-frame pixels, at the same pixel scale (a crop, not a resize). Found by
+    matching edges of the all-frames mean against the final, coarse to fine. The score is the mean
+    absolute edge difference (0 to 255) at the best fit; it is recorded, not trusted blindly."""
+    fw_full, fh_full = frame_size
+    tw_full, th_full = final.size
+
+    def search(scale, rots, xs, ys):
+        fw, fh = round(fw_full * scale), round(fh_full * scale)
+        tw, th = round(tw_full * scale), round(th_full * scale)
+        frame_e = _edges(mean_full.resize((fw, fh), Image.Resampling.LANCZOS))
+        fin = final.convert("L").resize((tw, th), Image.Resampling.LANCZOS)
+        margin = max(2, round(150 * scale))
+        best = None
+        for rot in rots:
+            for dx in xs:
+                for dy in ys:
+                    if dx < 0 or dy < 0 or dx + tw > fw or dy + th > fh:
+                        continue
+                    d = _fit_score(frame_e, fin, rot, dx, dy, margin)
+                    if best is None or d < best[0]:
+                        best = (d, rot, dx, dy)
+        return best
+
+    coarse = 0.05
+    slack_x = round((fw_full - tw_full) * coarse)
+    slack_y = round((fh_full - th_full) * coarse)
+    rots = [r / 4 for r in range(-12, 13)]
+    d, rot, dx, dy = search(coarse, rots, range(0, slack_x + 1), range(0, slack_y + 1))
+    k = SEQ_FIT_SCALE / coarse
+    cx, cy = round(dx * k), round(dy * k)
+    fine_rots = [round(rot + r / 20, 3) for r in range(-6, 7)]
+    d, rot, dx, dy = search(SEQ_FIT_SCALE, fine_rots, range(cx - 5, cx + 6), range(cy - 5, cy + 6))
+    return {
+        "rotate_deg": rot,
+        "offset_px": [round(dx / SEQ_FIT_SCALE), round(dy / SEQ_FIT_SCALE)],
+        "scale": 1.0,
+        "score": round(d, 3),
+        "method": "edge match of the all-frames mean against the final, coarse to fine, at "
+                  f"{SEQ_FIT_SCALE:g} of full-frame pixels; rotation is the final's straightening",
+    }
+
+
+def _aligned(frame_img: Image.Image, fit: dict, frame_full_w: int, final_size, out_w: int) -> Image.Image:
+    """The frame cut to the final's box: undo the straightening, crop, resize to out_w."""
+    k = frame_img.width / frame_full_w
+    tw, th = final_size[0] * k, final_size[1] * k
+    x0, y0 = fit["offset_px"][0] * k, fit["offset_px"][1] * k
+    m = 0.04 * tw
+    box = (round(x0 - m), round(y0 - m), round(x0 + tw + m), round(y0 + th + m))
+    big = frame_img.crop(box).rotate(-fit["rotate_deg"], resample=Image.Resampling.BICUBIC)
+    inner = big.crop((round(m), round(m), round(m + tw), round(m + th)))
+    return inner.resize((out_w, max(2, round(out_w * th / tw / 2) * 2)), Image.Resampling.LANCZOS)
+
+
+def build_sequence(photo_id, ordered, info, method, spec, final_path, renditions_dir, url_prefix, cache_dir):
+    """Encode every step, 1 to all frames, as one silent H.264 video in the final's framing (every frame a
+    keyframe, so a slider can seek to any step). Cached by frame signature and parameters."""
+    exe = shutil.which("ffmpeg")
+    if exe is None:
+        raise StackError("ffmpeg is not on PATH; the stack sequence needs it (brew install ffmpeg)")
+    out_w = int(spec.get("width", 1280))
+    seconds = float(spec.get("seconds", 6))
+    n = len(ordered)
+    sig = hashlib.sha256(f"{SEQ_VERSION}|{method}|{out_w}|{seconds}|{_signature(ordered, method, [out_w])}|"
+                         f"{final_path.stat().st_size}|{final_path.stat().st_mtime_ns}".encode()).hexdigest()
+    rel_dir = Path(photo_id) / "stack" / "sequence"
+    out_dir = Path(renditions_dir) / rel_dir
+    video, poster = out_dir / "sequence.mp4", out_dir / "poster.webp"
+    cache_file = Path(cache_dir) / "stack-sequences.json"
+    try:
+        cache = json.loads(cache_file.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        cache = {}
+    hit = cache.get(photo_id)
+    if hit and hit.get("key") == sig and video.is_file() and poster.is_file():
+        return hit["record"], 0
+
+    with Image.open(final_path) as f:
+        final = ImageOps.exif_transpose(f).convert("RGB")
+    work_w = max(out_w + 200, 1600)
+    with tempfile.TemporaryDirectory(prefix="stack-seq-") as work:
+        work = Path(work)
+        src = FrameSource(ordered, info, work_w, work)
+        steps = []
+        for k, img in progressive_stacks(iter(src), method, list(range(1, n + 1))):
+            steps.append((k, img))
+        with Image.open(ordered[0]) as f0:
+            fw_full, fh_full = ImageOps.exif_transpose(f0).size
+        fit = fit_final(steps[-1][1].resize((fw_full, fh_full), Image.Resampling.BICUBIC), final, (fw_full, fh_full))
+        frames_dir = work / "png"
+        frames_dir.mkdir()
+        for k, img in steps:
+            _aligned(img, fit, fw_full, final.size, out_w).save(frames_dir / f"{k:04d}.png")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        fps = n / seconds
+        tmp = video.with_name("sequence.tmp.mp4")
+        proc = subprocess.run(
+            [exe, "-v", "error", "-y", "-framerate", f"{fps:.6f}", "-i", str(frames_dir / "%04d.png"),
+             "-c:v", "libx264", "-preset", "slow", "-crf", "27", "-g", "1", "-pix_fmt", "yuv420p",
+             "-movflags", "+faststart", "-an", "-map_metadata", "-1", str(tmp)],
+            capture_output=True, text=True,
+        )
+        if proc.returncode != 0:
+            raise StackError(f"ffmpeg failed encoding the stack sequence: {proc.stderr.strip()[:400]}")
+        os.replace(tmp, video)
+        first = Image.open(frames_dir / "0001.png").convert("RGB")
+        first.save(poster, "WEBP", quality=82, method=4)
+        w, h = first.size
+    url = f"{url_prefix}/{rel_dir.as_posix()}"
+    record = {
+        "file": f"{url}/sequence.mp4",
+        "poster": f"{url}/poster.webp",
+        "frames": n,
+        "fps": round(n / seconds, 6),
+        "seconds": seconds,
+        "width": w,
+        "height": h,
+        "every_frame_a_keyframe": True,
+        "aligned_to_final": fit,
+    }
+    cache[photo_id] = {"key": sig, "record": record}
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    cache_file.write_text(json.dumps(cache, indent=1, sort_keys=True))
+    return record, 1
+
+
 def stack_for(entry: dict, photo_id: str, ctx: dict, widths, time=None) -> dict:
     """The schema `stack` object for one manifest entry. Raises StackError on anything it would have to guess."""
     method = entry.get("method")
@@ -577,6 +722,13 @@ def stack_for(entry: dict, photo_id: str, ctx: dict, widths, time=None) -> dict:
         stack.update({"frames": len(frames), "frames_source": "frames-on-disk", "frames_declared_source": str(source)})
         stack.update(frame_facts(ordered, info))
         stack.update(frame_clock(ordered, info, time))
+        if entry.get("sequence"):
+            seq, made = build_sequence(photo_id, ordered, info, method, entry["sequence"], final,
+                                       ctx["renditions_dir"], ctx["renditions_url"], ctx["cache_dir"])
+            stack["sequence"] = seq
+            print(f"  stack {photo_id}: sequence of {seq['frames']} steps, {seq['width']}x{seq['height']}, "
+                  f"fit rotate {seq['aligned_to_final']['rotate_deg']} deg, offset {seq['aligned_to_final']['offset_px']}, "
+                  f"score {seq['aligned_to_final']['score']}{', encoded' if made else ', cached'}")
         stack.update({
             "frames_available": True,
             "reconstructed": False,
@@ -628,6 +780,14 @@ def consistency_errors(doc: dict, renditions_dir: Path, url_prefix: str) -> list
                 want = plan_stops(st.get("frames")) if isinstance(st.get("frames"), int) and st.get("frames") >= 2 else None
                 if got != want:
                     errs.append(f"{pid}: intermediates at {got}, expected {want}")
+        seq = st.get("sequence")
+        if seq:
+            for u in (seq.get("file"), seq.get("poster")):
+                ok = isinstance(u, str) and u.startswith(url_prefix + "/")
+                if not ok:
+                    errs.append(f"{pid}: stack sequence references a URL outside {url_prefix}/")
+                elif not (Path(renditions_dir) / u[len(url_prefix) + 1:]).is_file():
+                    errs.append(f"{pid}: stack sequence file missing: {Path(renditions_dir) / u[len(url_prefix) + 1:]}")
         for it, f in ((it, f) for it in inter for f in _files_of([it], renditions_dir, url_prefix)):
             if f is None:
                 errs.append(f"{pid}: intermediate at {it.get('frames')} frames references a URL outside {url_prefix}/")

@@ -7,7 +7,8 @@
       "frames_dir": "~/Pictures/Lightroom Exports/stacks/hallstatt-lake",
       "frame_glob": "*.jpg",
       "frames": 68,
-      "frames_source": "jack (room brief approved 2026-09-30: the 68 frames exported from Lightroom; he remembered 100+)"
+      "frames_source": "jack (room brief approved 2026-09-30: the 68 frames exported from Lightroom; he remembered 100+)",
+      "sequence": {"width": 960, "seconds": 6}
     }
   ]
 }
