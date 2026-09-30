@@ -10,9 +10,6 @@ import StoryText from '../../../components/ledger/StoryText.astro';
 import { currentMode, story } from '../../../components/ledger/stories';
 import StackSequence from '../../../components/stack/StackSequence.astro';
 import { srcset } from '../../../lib/content';
-import RoomMap from '../../../components/room/RoomMap.astro';
-import { formatCoords, haloRadius, locationNote, mapView, project, type Basemap } from '../../../components/room/room';
-import basemap from './_basemap.json';
 import { PHOTO } from './_room';
 
 const mode = currentMode();
@@ -20,10 +17,6 @@ const s = story('hallstatt-lake');
 const shown = new Map(displayable().map((p) => [p.id, p]));
 const stack = shown.get(PHOTO.stack) as Photo & { stack?: any };
 const setup = shown.get(PHOTO.setup);
-const loc = stack?.location as Photo['location'] & { sidecar_delta_s?: number };
-const view = stack ? mapView([loc], { radiusKm: 0.5 }) : null;
-const [x, y] = view ? project(view, loc.lon, loc.lat) : [0, 0];
-const point = { id: PHOTO.stack, x, y, note: locationNote(loc), halo: view ? haloRadius(view, loc) : 0 };
 // The row of three: the setup, the stack building itself, the edited final; one height, widths by aspect.
 const seq = stack?.stack?.sequence as { width: number; height: number; frames: number } | undefined;
 const cells = setup && seq
@@ -76,18 +69,6 @@ const CELL = '(min-width: 960px) 34vw, 100vw';
       )}
       <LedgerLine entries={s.shown} id="lake" label="The lake stack in figures" />
 
-      <div class="hs__pair">
-        {view && (
-          <figure class="hs__where">
-            <RoomMap view={view} points={[point]} active={PHOTO.stack} basemap={basemap as Basemap} variant="locator" label="Map of the lakeshore with the viewpoint of the lake stack" />
-            <figcaption>
-              <strong>Where I stood:</strong> in the lake, the tripod in the water.
-              {' '}
-              {formatCoords(loc)} ({locationNote(loc)}), from the GPS of the setup photo.
-            </figcaption>
-          </figure>
-        )}
-      </div>
     </article>
   )
 }

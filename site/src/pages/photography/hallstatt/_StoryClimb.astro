@@ -6,20 +6,15 @@
 // (stories/hallstatt-night.json and the data beside it).
 import StoryText from '../../../components/ledger/StoryText.astro';
 import { currentMode, story } from '../../../components/ledger/stories';
-import Relief from '../../../atmosphere/relief/Relief.astro';
-import basemap from './_basemap.json';
 import { PHOTO } from './_room';
 
 const mode = currentMode();
 const s = story('hallstatt-night');
-// The window of the hillshade around the funicular, the town and the lakeshore, in its pixels.
-const WINDOW = { x: 380, y: 360, w: 560, h: 315 };
-const town = basemap.places.find((p) => p.name === 'Hallstatt');
 ---
 
 {
   s.visible && (
-    <article class="hs" data-room-photo={PHOTO.night} id="story-climb" data-story="hallstatt-night" aria-labelledby="story-climb-title">
+    <article class="hs" data-room-photo={PHOTO.night} data-map-focus="line" id="story-climb" data-story="hallstatt-night" aria-labelledby="story-climb-title">
       <header class="hs__head">
         <p class="hs__kicker">What it took</p>
         <h2 class="hs__title" id="story-climb-title">The climb</h2>
@@ -27,22 +22,6 @@ const town = basemap.places.find((p) => p.name === 'Hallstatt');
       <div class="hs__lead">
         <StoryText story={s} mode={mode} />
       </div>
-      {s.relief && (
-        <div class="hs__relief">
-          <Relief
-            region={s.relief}
-            window={WINDOW}
-            ink
-            water={basemap.water.flatMap((w) => [...w.outer, ...w.inner])}
-            labels={[
-              ...(town ? [{ text: town.name, lon: town.lon, lat: town.lat, dx: 10, dy: 22 }] : []),
-              { text: 'Hallstätter See', lon: 13.659, lat: 47.5545, italic: true },
-            ]}
-            stationLabels
-            sizes="(min-width: 960px) calc(100vw - 340px), 100vw"
-          />
-        </div>
-      )}
     </article>
   )
 }

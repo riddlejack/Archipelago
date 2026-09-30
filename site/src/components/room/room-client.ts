@@ -43,6 +43,7 @@ function mountRoom(root: HTMLElement): void {
   // The pinned map (basemap or relief) says data-variant="rail"; a locator inside a story is not moved.
   const railMaps = [...root.querySelectorAll<HTMLElement>('[data-map][data-variant="rail"]')].filter((m) => !viewerEl?.contains(m));
   const now = root.querySelector<HTMLElement>('[data-room-now]');
+  const focusEls = [...root.querySelectorAll<HTMLElement>('[data-map-focus]')];
 
   // The room's photographs: the figures RoomPhoto draws in the visits and in the pair
   // stages. Only these take hover and focus as a photo. The rail map (and its dot) is
@@ -110,6 +111,19 @@ function mountRoom(root: HTMLElement): void {
         bestArea = area;
         best = p.id;
       }
+    }
+    // The map's focus: an element marked data-map-focus (the climb story) filling a good part of the
+    // screen zooms the map to its line; the line is drawn the first time, and stays drawn.
+    let focus: string | null = null;
+    for (const el of focusEls) {
+      const r = el.getBoundingClientRect();
+      if (visibleArea(r, vw, vh) > vw * vh * 0.18 || (r.top < vh * 0.6 && r.bottom > vh * 0.4)) focus = el.dataset.mapFocus ?? null;
+    }
+    for (const m of railMaps) {
+      if (focus) {
+        m.dataset.focus = focus;
+        m.dataset.drawn = '';
+      } else delete m.dataset.focus;
     }
     // Nothing in view (a header, a gap): hold the last colour rather than flash to neutral.
     if (payload.ambient === 'palette-live' && inView.length) setAmbient(ambientCss(ambient(inView)));

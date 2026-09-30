@@ -65,7 +65,14 @@ const view = mapView(
   photos.map((p) => p.location),
   { radiusKm: room.mapRadiusKm, include: (room.basemap?.water ?? []).flatMap((w) => w.outer.flat()) },
 );
-let reliefMap: { projection: any; images: { src: string; width: number }[]; window: { x: number; y: number; w: number; h: number }; credit: string } | null = null;
+let reliefMap: {
+  projection: any;
+  images: { src: string; width: number }[];
+  window: { x: number; y: number; w: number; h: number };
+  credit: string;
+  line: any;
+  profile: any;
+} | null = null;
 let points: { id: string; x: number; y: number; note: string | null; halo: number }[];
 if (mapKind === 'relief') {
   if (!room.relief) throw new RoomConfigError(`room ${room.id}: map "relief" needs a relief region`);
@@ -81,6 +88,8 @@ if (mapKind === 'relief') {
     images: r.images.map((im) => ({ src: im.src, width: im.width })),
     window: reliefWindow(pr, points.map((q) => [q.x, q.y] as const)),
     credit: 'Relief: Copernicus GLO-30 · lake © OpenStreetMap contributors',
+    line: r.data.line,
+    profile: r.data.profile,
   };
 } else {
   points = photos.map((p) => {
@@ -175,6 +184,8 @@ const variants = local ? (room.variants ?? []) : [];
               basemap={room.basemap}
               label={`Shaded relief of the ${room.title} basin with the recorded location of the photograph in view`}
               credit={reliefMap.credit}
+              line={reliefMap.line}
+              profile={reliefMap.profile}
             />
           ) : (
             <RoomMap view={view} points={points} active={firstId} basemap={room.basemap} label={mapLabel} />

@@ -5,8 +5,12 @@
 // position marked faintly and one dot on the photo in view. It speaks the same
 // data-map protocol as RoomMap (data-map-dot, data-map-halo, data-map-note), so
 // room-client.ts moves its dot the same way; the points it receives are in
-// hillshade pixels. No line is drawn here: the funicular draws itself once, in the
-// climb story.
+// hillshade pixels. The funicular (the room's one drawn line) and its profile wait,
+// undrawn, until an element marked data-map-focus="line" (the climb story) scrolls
+// into view: then the map zooms to the track, the line draws itself valley to top
+// and the profile beneath the map draws with it (room-client.ts sets data-focus and
+// data-drawn). Reduced motion: no zoom animation, the line and profile simply drawn.
+import { linePath, metres, profileView, type ReliefLine, type ReliefProfile } from '../../atmosphere/relief/relief';
 import type { Basemap, ReliefProjection } from './room';
 
 interface Point {
@@ -28,9 +32,12 @@ interface Props {
   label: string;
   /** Credit line for the terrain. */
   credit: string;
+  /** The line to draw when the climb story is in view, and its profile. */
+  line?: ReliefLine | null;
+  profile?: ReliefProfile | null;
 }
 
-const { projection: pr, images, window: win, points, active, basemap, label, credit } = Astro.props;
+const { projection: pr, images, window: win, points, active, basemap, label, credit, line = null, profile = null } = Astro.props;
 const first = points.find((p) => p.id === active) ?? points[0];
 const px = (lon: number, lat: number): [number, number] => [
   ((lon - pr.west) * pr.m_per_deg_lon) / pr.cell_m,
@@ -52,6 +59,23 @@ const mPerPx = pr.cell_m;
 const target = (win.w * mPerPx) / 5;
 const barM = [100, 200, 250, 500, 1000, 2000].reduce((b, s) => (Math.abs(s - target) < Math.abs(b - target) ? s : b));
 const barPx = barM / mPerPx;
+
+// The zoom onto the track: a window of the same aspect around the line, mapped onto the whole map.
+let zoom: { k: number; tx: number; ty: number } | null = null;
+if (line) {
+  const xs = line.xy.map((q) => q[0]);
+  const ys = line.xy.map((q) => q[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const h2 = Math.max(Math.max(...ys) - Math.min(...ys), (Math.max(...xs) - Math.min(...xs)) / (win.w / win.h)) * 2.6;
+  const w2 = h2 * (win.w / win.h);
+  const k = win.w / w2;
+  const x2 = cx - w2 / 2;
+  const y2 = cy - h2 / 2;
+  zoom = { k, tx: win.x - k * x2, ty: win.y - k * y2 };
+}
+const prof = line && profile ? profileView(profile) : null;
+const [valley, top] = line ? line.stations : [];
 ---
 
 <figure class="rmap" data-map data-variant="rail" data-map-kind="relief">
@@ -62,6 +86,7 @@ const barPx = barM / mPerPx;
     role="img"
     aria-label={label}
   >
+    <g class="rmap__zoom" style={zoom ? `--zk:${zoom.k.toFixed(4)};--ztx:${zoom.tx.toFixed(1)}px;--zty:${zoom.ty.toFixed(1)}px` : undefined}>
     <image class="rmap__shade" href={largest.src} x="0" y="0" width={pr.width_px} height={pr.height_px} preserveAspectRatio="none" />
     {water.map((w) => <path class="rmap__water" d={w.d} fill-rule="evenodd" />)}
     {
@@ -70,6 +95,16 @@ const barPx = barM / mPerPx;
           {p.name}
         </text>
       ))
+    }
+    {
+      line && (
+        <g class="rmap__line">
+          <path class="rmap__track" data-draw d={linePath(line.xy)} pathLength="1" stroke-width={(2.2 * u).toFixed(2)} />
+          {[line.xy[0], line.xy[line.xy.length - 1]].map(([x, y]) => (
+            <circle class="rmap__station" cx={x} cy={y} r={(2 * u).toFixed(2)} />
+          ))}
+        </g>
+      )
     }
     {points.map((p) => <circle class="rmap__mark" data-map-mark={p.id} cx={p.x} cy={p.y} r={(2.2 * u).toFixed(1)} />)}
     {
@@ -81,6 +116,7 @@ const barPx = barM / mPerPx;
         </g>
       )
     }
+    </g>
     <g class="rmap__scale" transform={`translate(${win.x + win.w * 0.08} ${win.y + win.h * 0.95})`}>
       <path d={`M0 ${-3 * u}V0H${barPx}V${-3 * u}`} />
       <text x={barPx / 2} y={-6 * u} text-anchor="middle" style={`font-size:${(9.5 * u).toFixed(1)}px`}>
@@ -88,6 +124,17 @@ const barPx = barM / mPerPx;
       </text>
     </g>
   </svg>
+  {
+    prof && line && profile && valley && top && (
+      <div class="rmap__profile" aria-label={`Elevation profile of the ${line.name} ${line.kind}: ${metres(valley.ele_dem_m)} to ${metres(top.ele_dem_m)} over ${metres(profile.horizontal_m)}, at true scale`} role="img">
+        <svg viewBox={prof.viewBox} aria-hidden="true">
+          <path class="rmap__parea" d={prof.area} />
+          <path class="rmap__pline" data-draw d={prof.line} pathLength="1" stroke-width={(prof.width / 90).toFixed(2)} />
+        </svg>
+        <span class="rmap__pnum">{metres(valley.ele_dem_m)} to {metres(top.ele_dem_m)}, {metres(profile.horizontal_m)} across</span>
+      </div>
+    )
+  }
   <figcaption class="rmap__caption">
     <span class="rmap__note" data-map-note>{first?.note ?? ''}</span>
     <span class="rmap__credit">{credit}</span>
@@ -109,6 +156,80 @@ const barPx = barM / mPerPx;
   .rmap__shade {
     opacity: 0.62;
     filter: grayscale(1) contrast(1.05);
+  }
+  .rmap__zoom {
+    transform-origin: 0 0;
+  }
+  .rmap[data-focus] .rmap__zoom {
+    transform: translate(var(--ztx), var(--zty)) scale(var(--zk));
+  }
+  /* Zoomed in, marks, dot and labels keep their size on screen. */
+  .rmap__mark,
+  .rmap__core,
+  .rmap__pulse,
+  .rmap__station,
+  .rmap__label {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .rmap[data-focus] .rmap__mark,
+  .rmap[data-focus] .rmap__core,
+  .rmap[data-focus] .rmap__station {
+    transform: scale(calc(1 / var(--zk)));
+  }
+  .rmap[data-focus] .rmap__label,
+  .rmap[data-focus] .rmap__scale {
+    opacity: 0;
+  }
+  .rmap__track {
+    fill: none;
+    stroke: #f1e4c8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    stroke-width: 2.4px;
+  }
+  .rmap__station {
+    fill: #f1e4c8;
+    opacity: 0;
+  }
+  .rmap[data-drawn] .rmap__station {
+    opacity: 1;
+  }
+  /* The line and the profile: undrawn until the climb story arrives, then drawn for good. */
+  .rmap [data-draw] {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+  }
+  .rmap[data-drawn] [data-draw] {
+    stroke-dashoffset: 0;
+  }
+  .rmap__profile {
+    display: grid;
+    grid-template-columns: 96px 1fr;
+    align-items: end;
+    gap: 10px;
+    margin-top: 8px;
+    opacity: 0;
+    font: 400 10.5px/1.35 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-muted);
+  }
+  .rmap[data-drawn] .rmap__profile {
+    opacity: 1;
+  }
+  .rmap__profile svg {
+    display: block;
+    width: 96px;
+    height: auto;
+  }
+  .rmap__parea {
+    fill: color-mix(in oklab, var(--ink) 10%, transparent);
+  }
+  .rmap__pline {
+    fill: none;
+    stroke: #f1e4c8;
+    stroke-linecap: round;
   }
   .rmap__water {
     fill: color-mix(in oklab, var(--ambient, #111) 70%, #1d2a33);
@@ -202,6 +323,18 @@ const barPx = barM / mPerPx;
     }
   }
   @media (prefers-reduced-motion: no-preference) {
+    .rmap__zoom,
+    .rmap__mark,
+    .rmap__core,
+    .rmap__station {
+      transition: transform 1100ms cubic-bezier(0.45, 0, 0.25, 1), opacity 600ms ease;
+    }
+    .rmap[data-drawn] [data-draw] {
+      transition: stroke-dashoffset 2.6s cubic-bezier(0.45, 0, 0.25, 1) 500ms;
+    }
+    .rmap__profile {
+      transition: opacity 600ms ease;
+    }
     .rmap__dot {
       transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
     }
