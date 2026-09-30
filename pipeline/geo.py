@@ -3,8 +3,9 @@
 Order of evidence for a photo's location:
 
 1. GPS written in the file's own EXIF -> confidence `verified`, source `exif`.
-2. iPhone sidecar (T1): for a camera frame whose clock was corrected from
-   anchors (correction_source `iphone-anchor` or `manual`), the GPS of the
+2. iPhone sidecar (T1): for a camera frame whose clock was corrected, from
+   iPhone anchors (correction_source `iphone-anchor`) or by an offset Jack
+   confirmed in pipeline/config/clock-offsets.json (`manual`), the GPS of the
    nearest iPhone photo in the trip's archive folders, if that photo was taken
    within SIDECAR_WINDOW_S of the corrected time -> confidence `derived`,
    source `iphone-sidecar`, with sidecar_asset (the iPhone file's

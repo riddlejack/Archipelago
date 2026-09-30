@@ -45,10 +45,14 @@ which is right.
    outing starts when a shot begins more than SESSION_GAP_S after the previous
    shot ended).
 4. h runs from -SEARCH_LIMIT_S to +SEARCH_LIMIT_S in SEARCH_STEP_S steps. The
-   best h has the most anchors, then sessions, then the smallest |h|. Its
-   rival is the best h more than two windows away. The best h is accepted only
-   with at least MIN_ANCHORS anchors in at least MIN_SESSIONS sessions and at
-   least PEAK_RATIO times the rival's anchors.
+   best h has the most anchors, then sessions, then the smallest |h|. The
+   best-scoring range is the run of consecutive grid hypotheses around it with
+   the same anchors and sessions. Its rival is the best h more than two windows
+   from the centre of that range (not from the grid's best h, which sits at the
+   range's edge nearest zero and would let the true peak's own shoulder count
+   as its rival). The best h is accepted only with at least MIN_ANCHORS anchors
+   in at least MIN_SESSIONS sessions and at least PEAK_RATIO times the rival's
+   anchors.
 5. The offset is the median (frame - iPhone) over the anchors, one pair per
    camera shot, re-paired once at that median and re-checked. corrected UTC =
    camera UTC - offset, and offset_applied_s = -offset.
@@ -65,17 +69,31 @@ downstream time-derived features must exclude them until Jack confirms a time.
 A derived offset is a statement about coincidences between two clocks, not
 proof of the capture time.
 
+Manual offsets (T1b): pipeline/config/clock-offsets.json (or the file named by
+the PHOTO_CLOCK_OFFSETS environment variable) holds offsets Jack has confirmed
+himself, one per trip and camera model. Only Jack fills it; it ships empty. An
+entry applies to the same frames the anchor rule would correct, sets
+correction_source `manual` and offset_applied_s to his value, and overrides the
+anchor rule's result, which is still computed and printed beside it. An empty
+list changes nothing. A malformed file, an entry for an unknown trip or an
+iPhone, a duplicate, or an entry that would match two bodies of one model in a
+trip fails the run; an entry that matches no selected frame is only reported.
+
 Extra keys beyond the schema (allowed; the schema is open): camera_offset,
 camera_clock, basis, gps_clock_delta_s, and on camera frames the anchor
 provenance anchor_status, anchor_count, anchor_sessions, anchor_median_delta_s,
-anchor_window_s.
+anchor_window_s, plus manual_basis, manual_confirmed_by and
+manual_confirmed_on when a manual offset applies.
 """
 
+import json
+import os
 import re
 import statistics
 from bisect import bisect_left
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Optional
 from zoneinfo import ZoneInfo
 
@@ -89,6 +107,9 @@ MIN_SESSIONS = 2
 PEAK_RATIO = 2.0           # the best hypothesis needs this many times the anchors of its best rival
 SEARCH_LIMIT_S = 14 * 3600  # any zone mistake on Earth
 SEARCH_STEP_S = 60
+
+DEFAULT_CLOCK_OFFSETS = Path(__file__).resolve().parent / "config" / "clock-offsets.json"
+CLOCK_OFFSETS_ENV = "PHOTO_CLOCK_OFFSETS"
 
 _DT_RE = re.compile(r"^\s*(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})\s*$")
 _OFF_RE = re.compile(r"^([+-])(\d{2}):(\d{2})$")
@@ -291,11 +312,18 @@ class OffsetResult:
     best_sessions: int = 0
     rival_hypothesis_s: Optional[int] = None
     rival_anchors: int = 0
+    best_range_s: Optional[tuple] = None  # (lo, hi): grid hypotheses with the best score, around the best h
     reason: str = ""
 
     @property
     def median_delta_s(self):
         return self.offset_s
+
+    def _range(self) -> str:
+        if self.best_range_s is None:
+            return ""
+        lo, hi = self.best_range_s
+        return f"; best-scoring range {fmt_delta(lo)} to {fmt_delta(hi)}, rival measured from its centre"
 
     def describe(self) -> str:
         head = (f"{self.frames} camera frame(s) in {self.camera_shots} shot(s), "
@@ -304,7 +332,7 @@ class OffsetResult:
             return (f"{head}; offset derived from {self.anchor_count} anchor(s) in {self.sessions} session(s), "
                     f"best rival {self.rival_anchors} at {fmt_delta(self.rival_hypothesis_s)}: "
                     f"median camera-minus-iPhone delta {fmt_delta(self.offset_s)} ({self.offset_s:+d} s); "
-                    f"applied {-self.offset_s:+d} s")
+                    f"applied {-self.offset_s:+d} s{self._range()}")
         if self.status == "no-iphone-photos":
             return f"{head}; no offset: no iPhone photo with a trustworthy clock in the trip folders"
         if self.status == "no-camera-frames":
@@ -313,7 +341,7 @@ class OffsetResult:
             return f"{head}; no offset: no camera shot comes within {ANCHOR_WINDOW_S} s of an iPhone shot at any hypothesis"
         return (f"{head}; no offset: best hypothesis {fmt_delta(self.best_hypothesis_s)} has "
                 f"{self.best_anchors} anchor(s) in {self.best_sessions} session(s), best rival "
-                f"{self.rival_anchors} at {fmt_delta(self.rival_hypothesis_s)}; {self.reason}")
+                f"{self.rival_anchors} at {fmt_delta(self.rival_hypothesis_s)}; {self.reason}{self._range()}")
 
 
 def fmt_delta(s):
@@ -396,8 +424,20 @@ def derive_offset(frames, references, *, window_s=ANCHOR_WINDOW_S, burst_gap_s=B
         res.reason = "nothing coincides"
         return res
     best_n, best_s, best_h = max(scored, key=lambda x: (x[0], x[1], -abs(x[2])))
-    rivals = [x for x in scored if abs(x[2] - best_h) > 2 * window_s]
-    rival = max(rivals, key=lambda x: (x[0], x[1], -abs(x[2] - best_h))) if rivals else (0, 0, None)
+    # The tie-break puts best_h at the edge of its plateau nearest zero. The
+    # rival is measured from the centre of that plateau, the run of consecutive
+    # grid hypotheses with the same score, so the true peak's own shoulder
+    # (extra frames a few minutes from the same iPhone photos) is not its rival.
+    score_at = {h: (n, s) for n, s, h in scored}
+    lo = hi = best_h
+    while score_at.get(lo - step_s) == (best_n, best_s):
+        lo -= step_s
+    while score_at.get(hi + step_s) == (best_n, best_s):
+        hi += step_s
+    centre = (lo + hi) / 2
+    res.best_range_s = (lo, hi)
+    rivals = [x for x in scored if abs(x[2] - centre) > 2 * window_s]
+    rival = max(rivals, key=lambda x: (x[0], x[1], -abs(x[2] - centre))) if rivals else (0, 0, None)
     # The grid keeps the edge of a plateau nearest zero; report its centre, the
     # median delta of the pairs it makes, whether or not it is accepted.
     first = _pairs(frame_ts, ref_ts, cam, _coincide(cam, ref, best_h, window_s), best_h)
@@ -464,12 +504,125 @@ def needs_anchor(a) -> bool:
             and not is_iphone(a.exif))
 
 
-def apply_anchor_offsets(assets, trips, scans, log=print):
+# ---------------------------------------------------------------- manual offsets
+
+class ClockOffsetsError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class ManualOffset:
+    trip: str
+    model: str
+    make: Optional[str]  # upper-cased like body_key, or None to match any make
+    offset_applied_s: int
+    basis: str
+    confirmed_by: str
+    confirmed_on: str
+
+    def matches(self, tid, body) -> bool:
+        return tid == self.trip and body[1] == self.model and (self.make is None or body[0] == self.make)
+
+
+_MANUAL_REQUIRED = ("trip", "model", "offset_applied_s", "basis", "confirmed_by", "confirmed_on")
+_MANUAL_ALLOWED = set(_MANUAL_REQUIRED) | {"make"}
+
+
+def clock_offsets_path(path=None) -> Path:
+    """The manual-offsets file: an explicit path, else $PHOTO_CLOCK_OFFSETS, else the repo default."""
+    if path is not None:
+        return Path(path)
+    env = os.environ.get(CLOCK_OFFSETS_ENV)
+    return Path(env) if env else DEFAULT_CLOCK_OFFSETS
+
+
+def load_clock_offsets(path, trips) -> list:
+    """[ManualOffset] from the file, checked strictly. Raises ClockOffsetsError."""
+    path = Path(path)
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise ClockOffsetsError(f"{path}: file not found (ship it with an empty 'offsets' list)")
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise ClockOffsetsError(f"{path}: not readable JSON: {e}")
+    if not isinstance(raw, dict) or not isinstance(raw.get("offsets"), list):
+        raise ClockOffsetsError(f"{path}: expected an object with an 'offsets' list")
+    stray = sorted(k for k in raw if k != "offsets" and not k.startswith("_"))
+    if stray:
+        raise ClockOffsetsError(f"{path}: unknown top-level key(s) {stray}")
+    out, seen = [], set()
+    for i, e in enumerate(raw["offsets"]):
+        where = f"{path}: offsets[{i}]"
+        if not isinstance(e, dict):
+            raise ClockOffsetsError(f"{where}: expected an object")
+        missing = [k for k in _MANUAL_REQUIRED if k not in e]
+        unknown = sorted(set(e) - _MANUAL_ALLOWED)
+        if missing or unknown:
+            raise ClockOffsetsError(f"{where}: missing {missing}, unknown {unknown}")
+        trip, model, make = e["trip"], e["model"], e.get("make")
+        if trip not in trips:
+            raise ClockOffsetsError(f"{where}: unknown trip {trip!r}")
+        if not isinstance(model, str) or not model.strip():
+            raise ClockOffsetsError(f"{where}: model must be a non-empty string")
+        if make is not None and (not isinstance(make, str) or not make.strip()):
+            raise ClockOffsetsError(f"{where}: make, when given, must be a non-empty string")
+        if model.strip().startswith("iPhone") or (make or "").strip().lower() == "apple":
+            raise ClockOffsetsError(f"{where}: iPhone clocks are network-set; a manual offset is for cameras without GPS")
+        off = e["offset_applied_s"]
+        if isinstance(off, bool) or not isinstance(off, int) or abs(off) > SEARCH_LIMIT_S:
+            raise ClockOffsetsError(f"{where}: offset_applied_s must be whole seconds within +-{SEARCH_LIMIT_S}")
+        if not isinstance(e["basis"], str) or not e["basis"].strip():
+            raise ClockOffsetsError(f"{where}: basis must say how the offset was confirmed")
+        if e["confirmed_by"] != "Jack":
+            raise ClockOffsetsError(f"{where}: confirmed_by must be 'Jack'; only Jack confirms a clock offset")
+        try:
+            date.fromisoformat(str(e["confirmed_on"]))
+        except ValueError:
+            raise ClockOffsetsError(f"{where}: confirmed_on must be YYYY-MM-DD")
+        key = (trip, model.strip())
+        if key in seen:
+            raise ClockOffsetsError(f"{where}: a second entry for trip {trip!r} and model {model.strip()!r}")
+        seen.add(key)
+        out.append(ManualOffset(trip=trip, model=model.strip(), make=None if make is None else make.strip().upper(),
+                                offset_applied_s=off, basis=e["basis"].strip(), confirmed_by=e["confirmed_by"],
+                                confirmed_on=str(e["confirmed_on"])))
+    return out
+
+
+def apply_manual(time_dict, exif, tz_name, entry: ManualOffset):
+    """Return the time dict with Jack's confirmed offset applied (correction_source `manual`)."""
+    t = dict(time_dict)
+    utc, _ = camera_utc(exif, tz_name)
+    corrected = utc + timedelta(seconds=entry.offset_applied_s)
+    t["corrected_utc"] = iso_utc(corrected)
+    t["corrected_local"] = iso_local(corrected.astimezone(ZoneInfo(tz_name)))
+    t["offset_applied_s"] = entry.offset_applied_s
+    t["correction_source"] = "manual"
+    t["manual_basis"] = entry.basis
+    t["manual_confirmed_by"] = entry.confirmed_by
+    t["manual_confirmed_on"] = entry.confirmed_on
+    return t
+
+
+def apply_anchor_offsets(assets, trips, scans, log=print, offsets_path=None):
     """Derive one offset per camera body per trip and apply it to the selected frames.
 
     scans: {trip_id: [ScanRecord]} from geo.scan_trip (every image in the trip's
-    archive folders). Returns {(trip_id, body): OffsetResult} for the report.
+    archive folders). A manual entry for the trip and camera model, if any,
+    then replaces the anchor result on those frames. Returns
+    {(trip_id, body): OffsetResult} for the report.
     """
+    path = clock_offsets_path(offsets_path)
+    try:
+        manual = load_clock_offsets(path, trips)
+    except ClockOffsetsError as e:
+        for a in assets:
+            a.errors.append(f"clock offsets: {e}")
+        log(f"clock offsets: {e}")
+        manual = []
+    else:
+        log(f"clock offsets: {len(manual)} manual entr{'y' if len(manual) == 1 else 'ies'} in {path}")
+
     groups = {}
     for a in assets:
         if not needs_anchor(a):
@@ -478,6 +631,21 @@ def apply_anchor_offsets(assets, trips, scans, log=print):
         serial = rec.serial if rec is not None else a.exif.get("serial")
         key = (a.trip, body_key(a.exif.get("make"), a.exif.get("model"), serial))
         groups.setdefault(key, []).append(a)
+
+    chosen = {}
+    for entry in manual:
+        keys = [k for k in groups if entry.matches(*k)]
+        if not keys:
+            log(f"time manual {entry.trip} / {entry.model}: matched no selected frame; nothing applied")
+        elif len(keys) > 1:
+            msg = (f"clock offsets: the entry for trip {entry.trip!r} and model {entry.model!r} matches "
+                   f"{len(keys)} camera bodies in that trip; a manual offset must name one body")
+            log(msg)
+            for k in keys:
+                for a in groups[k]:
+                    a.errors.append(msg)
+        else:
+            chosen[keys[0]] = entry
 
     results = {}
     for (tid, body), members in sorted(groups.items(), key=lambda kv: (trips[kv[0][0]].sequence, str(kv[0][1]))):
@@ -500,4 +668,15 @@ def apply_anchor_offsets(assets, trips, scans, log=print):
         log(f"time anchors {tid} / {name}: {res.describe()}")
         for a in members:
             a.time = apply_offset(a.time, a.exif, trip.tz, res)
+        entry = chosen.get((tid, body))
+        if entry is None:
+            continue
+        line = (f"time manual {tid} / {name}: offset_applied_s {entry.offset_applied_s:+d} s "
+                f"({fmt_delta(entry.offset_applied_s)}) confirmed by {entry.confirmed_by} on {entry.confirmed_on}, "
+                f"applied to {len(members)} selected frame(s) in place of the anchor rule's result")
+        if res.status == "derived" and abs(-res.offset_s - entry.offset_applied_s) > ANCHOR_WINDOW_S:
+            line += f"; the anchor rule derived {-res.offset_s:+d} s, which differs by more than {ANCHOR_WINDOW_S} s"
+        log(line)
+        for a in members:
+            a.time = apply_manual(a.time, a.exif, trip.tz, entry)
     return results

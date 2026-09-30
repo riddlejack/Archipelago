@@ -22,6 +22,12 @@ Plan (all local times Europe/Vienna, +01:00, the Nikon writes +01:00):
   be derived. UNCORRECTED sits 2 minutes after R1 on its own camera clock; it
   must still get area, because a ten-minute match on an unverified clock is
   not evidence.
+* Manual offsets (T1b) reuse scenario B with a clock-offsets file written to
+  the temp dir and passed through PHOTO_CLOCK_OFFSETS: an entry of +2850 s for
+  hallstatt-feb / NIKON D7500 stands in for an offset Jack confirmed. The
+  planted entry is test input; it says nothing about the real Hallstatt clock.
+  Every other run in this file is given no PHOTO_CLOCK_OFFSETS, so it reads the
+  shipped file, which has no entries.
 """
 
 import csv
@@ -110,7 +116,8 @@ def build_archive(root: Path, with_r3: bool):
     return rel
 
 
-def run_pipeline(tmp: Path, selected):
+def run_pipeline(tmp: Path, selected, out="out", offsets=None):
+    """offsets: a clock-offsets file for PHOTO_CLOCK_OFFSETS; None reads the shipped file."""
     with open(tmp / "selection.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["archive_path", "trip", "place", "title"])
@@ -120,13 +127,16 @@ def run_pipeline(tmp: Path, selected):
         sys.executable, "-m", "pipeline",
         "--archive", str(tmp / "archive"),
         "--selection", str(tmp / "selection.csv"),
-        "--content-out", str(tmp / "out" / "content.json"),
-        "--review-out", str(tmp / "out" / "review.csv"),
-        "--renditions-dir", str(tmp / "out" / "photos"),
+        "--content-out", str(tmp / out / "content.json"),
+        "--review-out", str(tmp / out / "review.csv"),
+        "--renditions-dir", str(tmp / out / "photos"),
         "--cache-dir", str(tmp / "cache"),
         "--widths", "480",
     ]
-    env = dict(os.environ, PYTHONPATH=str(paths.REPO_ROOT))
+    env = {k: v for k, v in os.environ.items() if k != "PHOTO_CLOCK_OFFSETS"}
+    env["PYTHONPATH"] = str(paths.REPO_ROOT)
+    if offsets is not None:
+        env["PHOTO_CLOCK_OFFSETS"] = str(offsets)
     return subprocess.run(cmd, cwd=paths.REPO_ROOT, capture_output=True, text=True, env=env)
 
 
@@ -237,6 +247,98 @@ class UnanchoredTrip(unittest.TestCase):
         self.assertEqual(p["time"]["corrected_local"], "2025-02-24T10:02:00+01:00")  # 2 min after R1, uncorrected
         self.assertEqual(p["location"]["confidence"], "area")
         self.assertEqual(p["location"]["source"], "trip-centroid")
+
+
+def entry(trip="hallstatt-feb", offset=SLOW_S):
+    return {"trip": trip, "model": "NIKON D7500", "offset_applied_s": offset,
+            "basis": "planted test entry", "confirmed_by": "Jack", "confirmed_on": "2026-09-29"}
+
+
+@unittest.skipUnless(HAVE_INPUTS, "private archive or exiftool not available on this machine")
+class ManualOffsetFile(unittest.TestCase):
+    """Scenario B with manual offsets: shipped (empty), an empty file, a planted entry,
+    an entry for another trip, and a refused entry, each through the real CLI."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="t1b-manual-"))
+        cls.rel = build_archive(cls.tmp / "archive", with_r3=False)
+        cls.selected = [cls.rel["A1"], cls.rel["UNCORRECTED"], cls.rel["NEGATIVE"]]
+        files = {
+            "empty": {"offsets": []},
+            "manual": {"offsets": [entry()]},
+            "other": {"offsets": [entry(trip="hallstatt-apr")]},
+            "refused": {"offsets": [dict(entry(), confirmed_by="pipeline")]},
+        }
+        cls.proc, cls.doc, cls.by = {}, {}, {}
+        for name in ("shipped", *files):
+            offsets = None
+            if name in files:
+                offsets = cls.tmp / f"{name}.json"
+                offsets.write_text(json.dumps(files[name]), encoding="utf-8")
+            cls.proc[name] = run_pipeline(cls.tmp, cls.selected, out=f"out-{name}", offsets=offsets)
+            path = cls.tmp / f"out-{name}" / "content.json"
+            cls.doc[name] = json.loads(path.read_text()) if path.exists() else None
+            cls.by[name] = {n: p for n, r in cls.rel.items() for p in (cls.doc[name] or {}).get("photos", [])
+                            if p["file"] == r}
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    @staticmethod
+    def photos(doc):
+        return [{k: v for k, v in p.items() if k != "renditions"} for p in doc["photos"]]
+
+    def test_01_shipped_and_empty_files_change_nothing(self):
+        for name in ("shipped", "empty", "other"):
+            self.assertEqual(self.proc[name].returncode, 0, msg=name + self.proc[name].stdout + self.proc[name].stderr)
+            self.assertNotIn("time manual hallstatt-feb", self.proc[name].stdout, name)
+            for n in ("A1", "UNCORRECTED", "NEGATIVE"):
+                t, loc = self.by[name][n]["time"], self.by[name][n]["location"]
+                self.assertEqual((t["correction_source"], t["offset_applied_s"], t["anchor_status"]),
+                                 ("none", 0, "insufficient"), f"{name} {n}")
+                self.assertEqual((loc["confidence"], loc["source"]), ("area", "trip-centroid"), f"{name} {n}")
+        self.assertIn("clock offsets: 0 manual entries in", self.proc["shipped"].stdout)
+        self.assertEqual(self.photos(self.doc["empty"]), self.photos(self.doc["shipped"]))
+        self.assertEqual(self.photos(self.doc["other"]), self.photos(self.doc["shipped"]))
+        self.assertIn("time manual hallstatt-apr / NIKON D7500: matched no selected frame", self.proc["other"].stdout)
+
+    def test_02_manual_entry_applies_and_both_results_are_printed(self):
+        proc = self.proc["manual"]
+        self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+        self.assertEqual(validate(self.doc["manual"], paths.DEFAULT_SCHEMA, self.tmp / "out-manual" / "photos"), [])
+        self.assertIn("clock offsets: 1 manual entry in", proc.stdout)
+        self.assertIn("no offset: best hypothesis -47m30s has 2 anchor(s) in 2 session(s)", proc.stdout)
+        self.assertIn("time manual hallstatt-feb / NIKON D7500: offset_applied_s +2850 s (+47m30s) confirmed by Jack",
+                      proc.stdout)
+        for n in ("A1", "UNCORRECTED", "NEGATIVE"):
+            t = self.by["manual"][n]["time"]
+            self.assertEqual((t["correction_source"], t["offset_applied_s"]), ("manual", SLOW_S), n)
+            self.assertEqual(t["anchor_status"], "insufficient", n)
+            self.assertEqual(t["manual_basis"], "planted test entry", n)
+        self.assertEqual(self.by["manual"]["A1"]["time"]["corrected_local"], "2025-02-24T10:00:00+01:00")
+
+    def test_03_manual_clock_borrows_gps_within_ten_minutes(self):
+        loc = self.by["manual"]["A1"]["location"]
+        self.assertEqual((loc["confidence"], loc["source"], loc["sidecar_delta_s"]), ("derived", "iphone-sidecar", 0))
+        self.assertEqual(loc["sidecar_asset"], self.rel["R1"])
+
+    def test_04_planted_negative_no_iphone_within_ten_minutes_is_area(self):
+        # NEGATIVE is 11 min after R2 once corrected. UNCORRECTED was 2 min after R1 on
+        # its own clock; corrected it is 49 min 30 s after R1 and far from R2.
+        self.assertEqual(self.by["manual"]["NEGATIVE"]["time"]["corrected_local"], "2025-02-24T14:11:00+01:00")
+        self.assertEqual(self.by["manual"]["UNCORRECTED"]["time"]["corrected_local"], "2025-02-24T10:49:30+01:00")
+        for n in ("NEGATIVE", "UNCORRECTED"):
+            loc = self.by["manual"][n]["location"]
+            self.assertEqual((loc["confidence"], loc["source"]), ("area", "trip-centroid"), n)
+            self.assertNotIn("sidecar_asset", loc)
+
+    def test_05_refused_entry_fails_the_run_and_writes_nothing(self):
+        proc = self.proc["refused"]
+        self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
+        self.assertIn("confirmed_by must be 'Jack'", proc.stderr)
+        self.assertIsNone(self.doc["refused"])
 
 
 if __name__ == "__main__":
