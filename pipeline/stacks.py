@@ -104,11 +104,16 @@ class StackError(Exception):
 # --- ladder ---------------------------------------------------------------------
 
 
+# A ladder stop this close to the whole stack looks the same as it (64 of 68 frames), so it is skipped.
+NEAR_ALL = 1.5
+
+
 def plan_stops(n: int) -> list:
-    """Frame counts to precompute for an n-frame stack: the ladder below n, then all n."""
+    """Frame counts to precompute for an n-frame stack: the ladder below n (less any stop within
+    NEAR_ALL of n), then all n. Same rule as site/src/components/stack/scrubber.ts planStops."""
     if not isinstance(n, int) or n < 2:
         raise StackError(f"a stack needs at least 2 frames, got {n!r}")
-    return sorted({s for s in LADDER if s < n} | {n})
+    return sorted({s for s in LADDER if s * NEAR_ALL <= n} | {n})
 
 
 # --- frames on disk -------------------------------------------------------------
@@ -494,7 +499,39 @@ def build_intermediates(photo_id, ordered, info, method, widths, renditions_dir,
     return intermediates, src.decode, encoded
 
 
-def stack_for(entry: dict, photo_id: str, ctx: dict, widths) -> dict:
+def frame_clock(ordered: list, info: dict, time: dict):
+    """First and last frame as local times on the photo's own corrected clock, and the shutter mix.
+
+    The frames come from the same camera as the final, so the final's correction (its tz and
+    offset_applied_s) applies to them too. Nothing is returned for a clock that was never corrected."""
+    out = {}
+    counts = {}
+    for f in ordered:
+        try:
+            s = round(float(info[f].get("exposure_time")), 6)
+        except (TypeError, ValueError):
+            counts = None
+            break
+        counts[s] = counts.get(s, 0) + 1
+    if counts:
+        out["shutter_counts"] = [{"shutter_s": s, "frames": n} for s, n in sorted(counts.items(), key=lambda x: -x[1])]
+    if not time or time.get("correction_source") in (None, "none") or not time.get("tz"):
+        return out
+    from zoneinfo import ZoneInfo
+    from . import time as ptime
+    ends = []
+    for f in (ordered[0], ordered[-1]):
+        utc, _ = ptime.camera_utc(info[f], time["tz"])
+        if utc is None:
+            return out
+        ends.append((utc + timedelta(seconds=time.get("offset_applied_s") or 0)).astimezone(ZoneInfo(time["tz"])))
+    out["first_frame_local"] = ptime.iso_local(ends[0])
+    out["last_frame_local"] = ptime.iso_local(ends[1])
+    out["frame_clock"] = time["correction_source"]
+    return out
+
+
+def stack_for(entry: dict, photo_id: str, ctx: dict, widths, time=None) -> dict:
     """The schema `stack` object for one manifest entry. Raises StackError on anything it would have to guess."""
     method = entry.get("method")
     if method not in SCHEMA_METHODS:
@@ -539,6 +576,7 @@ def stack_for(entry: dict, photo_id: str, ctx: dict, widths) -> dict:
         )
         stack.update({"frames": len(frames), "frames_source": "frames-on-disk", "frames_declared_source": str(source)})
         stack.update(frame_facts(ordered, info))
+        stack.update(frame_clock(ordered, info, time))
         stack.update({
             "frames_available": True,
             "reconstructed": False,
@@ -633,7 +671,7 @@ def enrich(doc: dict, ctx: dict) -> list:
         widths = list(ctx.get("stack_widths") or [sz["w"] for sz in (photo.get("renditions") or {}).get("sizes", [])]
                       or paths.DEFAULT_WIDTHS)
         try:
-            photo["stack"] = stack_for(entry, photo["id"], ctx, widths)
+            photo["stack"] = stack_for(entry, photo["id"], ctx, widths, photo.get("time"))
         except (StackError, OSError) as e:
             errors.append(f"{photo['id']}: {e}")
             continue

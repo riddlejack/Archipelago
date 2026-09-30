@@ -1,0 +1,26 @@
+{
+  "_readme": [
+    "Manual photo locations, read by pipeline/geo.py after the GPS and sidecar rules. Only Jack's statements go here; an entry never replaces a file's own GPS.",
+    "Either a pin (lat, lon, confidence 'verified': Jack stated where he stood, and the point is a mapped feature), or from_file (confidence 'derived': the GPS of an iPhone photo in the same trip's folders, borrowed because Jack said the two were taken from the same spot).",
+    "Fields: file (archive-relative, exactly as in selection.csv), lat and lon or from_file, confidence, basis (written to content.json, so no private detail), confirmed_by ('Jack'), confirmed_on (YYYY-MM-DD)."
+  ],
+  "locations": [
+    {
+      "file": "By Location/2025 Abroad/Austria - Hallstatt - April/2025-04-27/DSC_7406__551CA55A-C621-4037-8A18-AA5AE9E8C2C3.jpg",
+      "lat": 47.5603337,
+      "lon": 13.64303,
+      "confidence": "verified",
+      "basis": "Jack: taken from the Salzbergbahn top station; pinned at the station's OpenStreetMap node 14313440",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Austria - Hallstatt - April/2025-04-28/hallstattphotostack__FD0A3481-4774-4639-9F0B-C7A98DDFEB8E.jpg",
+      "from_file": "By Location/2025 Abroad/Austria - Hallstatt - April/2025-04-28/IMG_1917__BD77D8BC-BAA1-4F05-A60F-5024396DC6AA.HEIC",
+      "confidence": "derived",
+      "basis": "Jack: the setup photo IMG_1917 shows the camera on its tripod in the lake before the frames; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    }
+  ]
+}

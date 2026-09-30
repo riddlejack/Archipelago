@@ -117,6 +117,9 @@ def sha256_file(path: Path):
 def oriented_size(path: Path, orientation):
     with Image.open(path) as im:
         w, h = im.size
+        # A decoder that has already rotated the pixels (pillow-heif for HEIC) reports orientation 1.
+        if im.format == "HEIF":
+            orientation = im.getexif().get(0x0112, 1)
     return (h, w) if orientation in (5, 6, 7, 8) else (w, h)
 
 
@@ -311,6 +314,11 @@ def main(argv=None) -> int:
     for tid, c in sorted(centroids.items()):
         print(f"centroid {tid}: median of {c['n']} GPS-bearing archive files")
     geo.assign_locations(assets, trips, centroids)
+    try:
+        geo.apply_manual_locations(assets, centroids)
+    except geo.LocationsError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
 
     cache = renditions.RenditionCache(cache_dir)
     encoded = 0

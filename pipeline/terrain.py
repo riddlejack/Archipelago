@@ -970,8 +970,31 @@ def compute_region(region: Region, cache_dir: Path):
                       "Copernicus GLO-30 surface model at the ends of the OpenStreetMap line"),
             "reference": f"published station elevations {refs[0]:g} and {refs[1]:g} m (Wikidata {qid}) give {refs[1] - refs[0]:g} m",
         }
-        _validate_ledger([entry])
-        doc["ledger"] = [entry]
+        # The track itself, from the same profile: its length along the slope and its mean grade.
+        track = {
+            "id": "track-metres",
+            "label": "Track length",
+            "value": int(LEDGER_ROUNDING_M * round(profile["slope_length_m"] / LEDGER_ROUNDING_M)),
+            "unit": "m",
+            "source": "dem",
+            "estimated": False,
+            "exact_m": profile["slope_length_m"],
+            "rounding_m": LEDGER_ROUNDING_M,
+            "basis": (f"length along the slope of the {spec.name} {spec.kind} line as mapped in OpenStreetMap, "
+                      "with heights sampled from the Copernicus GLO-30 surface model"),
+        }
+        grade = {
+            "id": "mean-grade",
+            "label": "Mean grade",
+            "value": int(round(profile["mean_grade_pct"])),
+            "unit": "%",
+            "source": "dem",
+            "estimated": False,
+            "exact_pct": profile["mean_grade_pct"],
+            "basis": f"rise over horizontal distance along the {spec.name} {spec.kind} line, same profile",
+        }
+        _validate_ledger([entry, track, grade])
+        doc["ledger"] = [entry, track, grade]
         doc["attribution"].append(f"{spec.name} line {OSM['notice']}, {OSM['licence']}")
         om, wm = manifest["osm"], manifest["wikidata"]
         doc["sources"].append({

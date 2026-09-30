@@ -6,7 +6,7 @@
     "hallstatt-apr"
   ],
   "generator": "pipeline/terrain.py t1",
-  "inputs_key": "8bb31f8a29efa7553fd75416ff34caf6fa2576053baf28cfb80182c1c2721058",
+  "inputs_key": "3d2b02c8c96f212b3f98818a68a115dd50548e6a43f1865127a35a6164729381",
   "bbox": {
     "south": 47.531,
     "west": 13.595,
@@ -651,6 +651,27 @@
       "rounding_m": 5,
       "basis": "height of the Salzbergbahn funicular top station above its valley station, sampled from the Copernicus GLO-30 surface model at the ends of the OpenStreetMap line",
       "reference": "published station elevations 513 and 838 m (Wikidata Q110063401) give 325 m"
+    },
+    {
+      "id": "track-metres",
+      "label": "Track length",
+      "value": 570,
+      "unit": "m",
+      "source": "dem",
+      "estimated": false,
+      "exact_m": 571.5,
+      "rounding_m": 5,
+      "basis": "length along the slope of the Salzbergbahn funicular line as mapped in OpenStreetMap, with heights sampled from the Copernicus GLO-30 surface model"
+    },
+    {
+      "id": "mean-grade",
+      "label": "Mean grade",
+      "value": 71,
+      "unit": "%",
+      "source": "dem",
+      "estimated": false,
+      "exact_pct": 70.9,
+      "basis": "rise over horizontal distance along the Salzbergbahn funicular line, same profile"
     }
   ],
   "sources": [

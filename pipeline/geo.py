@@ -341,3 +341,86 @@ def assign_locations(assets, trips, centroids):
             a.errors.append(
                 f"no location: file has no GPS and trip {a.trip!r} has no GPS-bearing file to form an area centroid"
             )
+
+
+# --- manual locations ---------------------------------------------------------------
+
+DEFAULT_MANUAL_LOCATIONS = Path(__file__).resolve().parent / "config" / "locations.json"
+MANUAL_LOCATIONS_ENV = "PHOTO_LOCATIONS"
+MANUAL_FIELDS = {"file", "lat", "lon", "from_file", "confidence", "basis", "confirmed_by", "confirmed_on"}
+
+
+class LocationsError(Exception):
+    pass
+
+
+def load_manual_locations(path=None) -> list:
+    """Entries of pipeline/config/locations.json (or PHOTO_LOCATIONS). A missing default file means none."""
+    p = Path(path or os.environ.get(MANUAL_LOCATIONS_ENV) or DEFAULT_MANUAL_LOCATIONS)
+    if not p.is_file():
+        if path or os.environ.get(MANUAL_LOCATIONS_ENV):
+            raise LocationsError(f"manual locations file not found: {p}")
+        return []
+    try:
+        doc = json.loads(p.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise LocationsError(f"{p} is not valid JSON: {e}")
+    entries = doc.get("locations") if isinstance(doc, dict) else None
+    if not isinstance(entries, list):
+        raise LocationsError(f"{p} must be an object with a 'locations' list")
+    for i, e in enumerate(entries):
+        at = f"{p} entry {i}"
+        if not isinstance(e, dict):
+            raise LocationsError(f"{at} is not an object")
+        extra = set(e) - MANUAL_FIELDS
+        if extra:
+            raise LocationsError(f"{at}: unknown field(s) {sorted(extra)}")
+        for k in ("file", "confidence", "basis", "confirmed_by", "confirmed_on"):
+            if not isinstance(e.get(k), str) or not e[k].strip():
+                raise LocationsError(f"{at}: {k} is required")
+        if e["confirmed_by"] != "Jack":
+            raise LocationsError(f"{at}: confirmed_by must be 'Jack'")
+        pinned = "lat" in e or "lon" in e
+        if pinned == ("from_file" in e):
+            raise LocationsError(f"{at}: give either lat and lon, or from_file (an iPhone photo whose GPS is borrowed)")
+        if pinned and not (isinstance(e.get("lat"), (int, float)) and isinstance(e.get("lon"), (int, float))
+                           and _valid_point(e["lat"], e["lon"])):
+            raise LocationsError(f"{at}: lat and lon must be a valid point")
+        if pinned and e["confidence"] != "verified":
+            raise LocationsError(f"{at}: a pinned point is 'verified' (Jack's statement); anything less is not a pin")
+        if not pinned and e["confidence"] != "derived":
+            raise LocationsError(f"{at}: a location borrowed from another photo is 'derived'")
+    return entries
+
+
+def apply_manual_locations(assets, centroids, path=None):
+    """Jack's pins and borrowings, after assign_locations. Never replaces a file's own GPS."""
+    entries = load_manual_locations(path)
+    by_file = {a.sel.archive_path: a for a in assets}
+    scans = getattr(centroids, "scans", {})
+    for e in entries:
+        a = by_file.get(e["file"])
+        if a is None:
+            print(f"manual location: {e['file']} is not selected; skipped")
+            continue
+        if a.location and a.location.get("source") == "exif":
+            raise LocationsError(f"manual location for {e['file']}: the file has its own GPS; a manual entry never replaces it")
+        if "from_file" in e:
+            fix = next((f for f in iphone_fixes(scans.get(a.trip, [])) if f[3] == e["from_file"]), None)
+            if fix is None:
+                raise LocationsError(f"manual location for {e['file']}: {e['from_file']} is not an iPhone photo "
+                                     f"with GPS and a trustworthy clock in trip {a.trip}'s folders")
+            delta = int(round((_parse_utc(a.time["corrected_utc"]) - fix[0]).total_seconds())) if a.time else None
+            a.location = {
+                "lat": round(fix[1], SIDECAR_DECIMALS),
+                "lon": round(fix[2], SIDECAR_DECIMALS),
+                "confidence": "derived",
+                "source": "iphone-sidecar",
+                "sidecar_asset": fix[3],
+                **({"sidecar_delta_s": delta} if delta is not None else {}),
+                "basis": e["basis"],
+            }
+        else:
+            a.location = {"lat": float(e["lat"]), "lon": float(e["lon"]), "confidence": "verified",
+                          "source": "manual", "basis": e["basis"]}
+        print(f"manual location: {a.id}: {a.location['confidence']} ({a.location['source']}), {e['basis']}")

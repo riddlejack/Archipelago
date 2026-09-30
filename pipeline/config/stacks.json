@@ -1,0 +1,13 @@
+{
+  "stacks": [
+    {
+      "file": "By Location/2025 Abroad/Austria - Hallstatt - April/2025-04-28/hallstattphotostack__FD0A3481-4774-4639-9F0B-C7A98DDFEB8E.jpg",
+      "method": "mean",
+      "tool": "Lightroom",
+      "frames_dir": "~/Pictures/Lightroom Exports/stacks/hallstatt-lake",
+      "frame_glob": "*.jpg",
+      "frames": 68,
+      "frames_source": "jack (room brief approved 2026-09-30: the 68 frames exported from Lightroom; he remembered 100+)"
+    }
+  ]
+}

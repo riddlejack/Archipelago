@@ -25,7 +25,12 @@ import json
 import os
 from pathlib import Path
 
+import pillow_heif
 from PIL import Image, ImageCms, ImageOps
+
+# iPhone HEIC files. pillow-heif applies the file's own rotation while decoding and reports
+# orientation 1, so exif_transpose below leaves a decoded HEIC as it is.
+pillow_heif.register_heif_opener()
 
 AVIF_OPTS = {"quality": 62, "speed": 6}
 WEBP_OPTS = {"quality": 82, "method": 4}

@@ -55,6 +55,7 @@ test('the ladder is 1, 2, 4 ... 128, then all', () => {
   assert.deepEqual(planStops(354), [1, 2, 4, 8, 16, 32, 64, 128, 354]);
   assert.deepEqual(planStops(128), [1, 2, 4, 8, 16, 32, 64, 128]);
   assert.deepEqual(planStops(2), [1, 2]);
+  assert.deepEqual(planStops(68), [1, 2, 4, 8, 16, 32, 68]);
   for (const bad of [1, 0, 2.5, NaN, undefined, '12']) assert.throws(() => planStops(bad), StackRecordError);
 });
 

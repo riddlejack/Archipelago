@@ -73,10 +73,13 @@ function isCount(n: unknown, min: number): n is number {
   return typeof n === 'number' && Number.isInteger(n) && n >= min;
 }
 
-/** Frame counts precomputed for an n-frame stack: the ladder below n, then all n. Same rule as pipeline/stacks.py. */
+/** A ladder stop this close to the whole stack looks the same as it (64 of 68 frames), so it is skipped. */
+export const NEAR_ALL = 1.5;
+
+/** Frame counts precomputed for an n-frame stack: the ladder below n (less any stop within NEAR_ALL of n), then all n. Same rule as pipeline/stacks.py. */
 export function planStops(n: number): number[] {
   if (!isCount(n, 2)) throw new StackRecordError(`a stack needs an integer frame count of at least 2, got ${String(n)}`);
-  return [...LADDER.filter((s) => s < n), n];
+  return [...LADDER.filter((s) => s * NEAR_ALL <= n), n];
 }
 
 export function stopLabel(frames: number, total: number): string {

@@ -110,6 +110,7 @@ class Ladder(unittest.TestCase):
         self.assertEqual(stacks.plan_stops(128), [1, 2, 4, 8, 16, 32, 64, 128])
         self.assertEqual(stacks.plan_stops(100), [1, 2, 4, 8, 16, 32, 64, 100])
         self.assertEqual(stacks.plan_stops(2), [1, 2])
+        self.assertEqual(stacks.plan_stops(68), [1, 2, 4, 8, 16, 32, 68])  # 64 of 68 looks like all 68
         for bad in (1, 0, -3, 2.5, None, "12"):
             with self.assertRaises(stacks.StackError, msg=repr(bad)):
                 stacks.plan_stops(bad)
