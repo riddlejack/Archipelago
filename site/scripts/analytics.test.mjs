@@ -84,6 +84,113 @@ function pythonAnalytics(photos) {
   }
 }
 
+/** The Python stage's display policy (pipeline.stats.withheld_reasons) for each record, via the real module. */
+function pythonWithheld(records) {
+  const r = spawnSync(
+    PYTHON,
+    ['-c', 'import json,sys\nfrom pipeline.stats import withheld_reasons\nprint(json.dumps([withheld_reasons(p) for p in json.load(sys.stdin)]))'],
+    { cwd: repoRoot, encoding: 'utf8', input: JSON.stringify(records), env: { ...process.env, PYTHONPATH: repoRoot }, maxBuffer: 64 << 20 },
+  );
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout);
+}
+
+/** The first few records on which the two policies disagree, with both answers. */
+function policyMismatches(records, js, py) {
+  assert.equal(py.length, records.length);
+  return records
+    .map((p, i) => ({ p, js: js[i], py: py[i] }))
+    .filter((x) => JSON.stringify(x.js) !== JSON.stringify(x.py))
+    .slice(0, 10);
+}
+
+/**
+ * `file` values for the policy comparison (undefined: no `file` key). G2's rule withholds a
+ * path with any component that is `research` after NFKC and case-folding, and a `file` that is
+ * present but not a string.
+ */
+const POLICY_FILES = [
+  undefined,
+  '',
+  'By Location/2025 Abroad/Austria - Hallstatt - February/2025-02-24/DSC_8712.jpg',
+  'research/x.jpg',
+  'Research/x.jpg',
+  'research',
+  'By Location/Trip/research/x.jpg',
+  'By Location\\Trip\\RESEARCH\\x.jpg',
+  'a//research//x.jpg',
+  './research/x.jpg',
+  '/research/x.jpg',
+  'reſearch/x.jpg', // long s: NFKC gives s
+  'ｒｅｓｅａｒｃｈ/x.jpg', // fullwidth
+  'ReSeArCh/x.jpg',
+  'researcher/x.jpg',
+  'Research notes/x.jpg',
+  'research-2025/x.jpg',
+  ' research/x.jpg',
+  'research /x.jpg',
+  'Trip/research.jpg',
+  'rеsearch/x.jpg', // Cyrillic e: another letter, not research
+  null,
+  42,
+  true,
+  ['research', 'x.jpg'],
+  { path: 'research/x.jpg' },
+];
+
+let spellingsMemo;
+/**
+ * Every folder name made from `research` by replacing one letter with a code point that NFKC
+ * and case mapping could turn into a letter of it (and each such code point alone), found by
+ * sweeping all of Unicode in both runtimes. A code point that one runtime's Unicode data
+ * assigns and the other's does not (a newer Unicode version in Node's ICU than in Python's
+ * unicodedata) is left out and reported: the two runtimes read it differently by definition.
+ */
+function researchSpellings() {
+  if (spellingsMemo) return spellingsMemo;
+  const letters = new Set('research');
+  const fold = (s) => [s.toLowerCase(), s.toUpperCase().toLowerCase()];
+  const jsCandidates = [];
+  for (let cp = 0; cp <= 0x10ffff; cp++) {
+    if (cp >= 0xd800 && cp <= 0xdfff) continue;
+    const n = String.fromCodePoint(cp).normalize('NFKC');
+    if (fold(n).some((f) => [...f].length >= 1 && [...f].length <= 2 && [...f].every((c) => letters.has(c)))) jsCandidates.push(cp);
+  }
+  const py = spawnSync(
+    PYTHON,
+    [
+      '-c',
+      [
+        'import json, sys, unicodedata',
+        'js = json.load(sys.stdin)',
+        'L = set("research")',
+        'mine = []',
+        'for cp in range(0x110000):',
+        '    if 0xD800 <= cp <= 0xDFFF: continue',
+        '    n = unicodedata.normalize("NFKC", chr(cp))',
+        '    if any(1 <= len(f) <= 2 and set(f) <= L for f in (n.casefold(), n.lower(), n.upper().lower())): mine.append(cp)',
+        'union = sorted(set(mine) | set(js))',
+        'print(json.dumps({"unidata": unicodedata.unidata_version, "union": union,',
+        '                  "unassigned": [cp for cp in union if unicodedata.category(chr(cp)) == "Cn"]}))',
+      ].join('\n'),
+    ],
+    { cwd: repoRoot, encoding: 'utf8', input: JSON.stringify(jsCandidates) },
+  );
+  assert.equal(py.status, 0, py.stderr);
+  const { unidata, union, unassigned } = JSON.parse(py.stdout);
+  const pyUnassigned = new Set(unassigned);
+  const skew = union.filter((cp) => pyUnassigned.has(cp) !== /\p{Cn}/u.test(String.fromCodePoint(cp)));
+  const cases = [];
+  for (const cp of union) {
+    if (skew.includes(cp)) continue;
+    const ch = String.fromCodePoint(cp);
+    for (let i = 0; i < 8; i++) cases.push({ curation: 'keep', file: `By Location/Trip/${'research'.slice(0, i)}${ch}${'research'.slice(i + 1)}/x.jpg` });
+    cases.push({ curation: 'keep', file: `By Location/Trip/${ch}/x.jpg` });
+  }
+  spellingsMemo = { cases, skew, unidata };
+  return spellingsMemo;
+}
+
 describe('real content set', () => {
   test('content.json analytics agree with the photos, recomputed in TypeScript', () => {
     assert.doesNotThrow(() => contentAnalytics());
@@ -152,9 +259,18 @@ describe('planted', () => {
   });
 
   test('planted negative: a left-off count changed by hand is refused', () => {
+    // The forged field is one the analytics really carry, so the refusal is about the count,
+    // not about an unknown key (the test forged the old name `excluded` until G5).
+    assert.equal(REAL.histograms.hour_of_day.photos_left_off, 14);
     const forged = clone(REAL);
-    forged.histograms.hour_of_day.excluded = 0;
-    assert.throws(() => readAnalytics(forged, content.photos), /hour_of_day\.excluded/);
+    forged.histograms.hour_of_day.photos_left_off = 0;
+    assert.deepEqual(Object.keys(forged.histograms.hour_of_day), Object.keys(REAL.histograms.hour_of_day));
+    assert.throws(() => readAnalytics(forged, content.photos), (e) => {
+      assert.ok(e instanceof AnalyticsDataError);
+      assert.match(e.message, /analytics\.histograms\.hour_of_day\.photos_left_off: content\.json has 0, the photos give 14/);
+      assert.doesNotMatch(e.message, /not computable|missing from content\.json/);
+      return true;
+    });
   });
 
   test('planted: a stale content.json that does not record a dropped ISO is refused', () => {
@@ -246,23 +362,62 @@ describe('the Python stage and the site agree', { skip: !HAVE_PYTHON && 'pipelin
     assert.equal(py.basis.left_out, 3);
   });
 
-  test('the Python mirror of the display policy matches withheldReasons() case by case', () => {
+  test('the Python mirror of the display policy matches withheldReasons() case by case, research paths included', () => {
     const cases = [];
     for (const curation of ['candidate', 'keep', 'flagship', 'reject', 'kep', null])
       for (const people of [undefined, 'none', 'strangers', 'friends-cleared', 'friends-uncleared'])
-        for (const wrong_version of [undefined, false, true, 'yes']) {
-          const p = { curation };
-          if (people !== undefined) p.people = people;
-          if (wrong_version !== undefined) p.wrong_version = wrong_version;
-          cases.push(p);
-        }
-    const r = spawnSync(
-      PYTHON,
-      ['-c', 'import json,sys\nfrom pipeline.stats import withheld_reasons\nprint(json.dumps([withheld_reasons(p) for p in json.load(sys.stdin)]))'],
-      { cwd: repoRoot, encoding: 'utf8', input: JSON.stringify(cases), env: { ...process.env, PYTHONPATH: repoRoot } },
-    );
-    assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(JSON.parse(r.stdout), cases.map((p) => withheldReasons(p)));
+        for (const wrong_version of [undefined, false, true, 'yes'])
+          for (const file of POLICY_FILES) {
+            const p = { curation };
+            if (people !== undefined) p.people = people;
+            if (wrong_version !== undefined) p.wrong_version = wrong_version;
+            if (file !== undefined) p.file = file;
+            cases.push(p);
+          }
+    const js = cases.map((p) => withheldReasons(p));
+    assert.deepEqual(policyMismatches(cases, js, pythonWithheld(cases)), []);
+    // Not vacuous: the file rule is exercised in both directions.
+    assert.ok(js.filter((r) => r.includes('research-folder')).length >= 120 * 8);
+    assert.ok(js.filter((r) => r.includes('file-unknown')).length >= 120 * 4);
+    assert.deepEqual(withheldReasons({ curation: 'keep', file: 'research/x.jpg' }), ['research-folder']);
+    assert.deepEqual(withheldReasons({ curation: 'keep', file: 'researcher/x.jpg' }), []);
+  });
+
+  test('the two policies agree on every one-letter Unicode respelling of research/ both runtimes define alike', (t) => {
+    const { cases, skew, unidata } = researchSpellings();
+    const js = cases.map((p) => withheldReasons(p));
+    assert.deepEqual(policyMismatches(cases, js, pythonWithheld(cases)), []);
+    assert.ok(js.filter((r) => r.includes('research-folder')).length >= 250, 'the sweep reaches spellings that are withheld');
+    assert.ok(js.filter((r) => r.length === 0).length >= 1000, 'and spellings that are not');
+    t.diagnostic(`${cases.length} spellings compared (Python Unicode ${unidata}, Node Unicode ${process.versions.unicode}); ` +
+      `left out, as defined differently by the two runtimes: ${skew.map((cp) => `U+${cp.toString(16).toUpperCase().padStart(4, '0')}`).join(', ') || 'none'}`);
+  });
+
+  test('a spelling the two runtimes define differently fails closed: the site refuses the Python analytics', (t) => {
+    const { skew } = researchSpellings();
+    const diverging = skew
+      .map((cp) => `By Location/Trip/re${String.fromCodePoint(cp)}earch/planted.jpg`)
+      .find((file) => JSON.stringify(withheldReasons({ curation: 'keep', file })) !== JSON.stringify(pythonWithheld([{ curation: 'keep', file }])[0]));
+    if (!diverging) return t.skip('the Python and Node Unicode data agree on every candidate here');
+    const photos = clone(content.photos);
+    photos.push({ ...clone(photos.find((p) => p.id === 'abisko-20250323-001')), id: 'planted-skew-001', file: diverging });
+    assert.throws(() => readAnalytics(pythonAnalytics(photos), photos), AnalyticsDataError);
+  });
+
+  test('on a planted research/ photo: both policies withhold it, and the Python analytics are accepted', () => {
+    // G5 planted negative. Before G5 the Python stage counted this photo and the site refused
+    // the render (basis.frames: content.json has 13, the photos give 12).
+    const photos = plantedManual(['hallstatt-apr-20250427-001']);
+    const planted = { ...clone(photos.find((p) => p.id === 'hallstatt-apr-20250427-001')), id: 'planted-research-001', file: 'research/planted-by-g5-test.jpg' };
+    photos.push(planted);
+    assert.deepEqual(withheldReasons(planted), ['research-folder']);
+    assert.deepEqual(pythonWithheld([planted]), [['research-folder']]);
+    const py = pythonAnalytics(photos);
+    assert.doesNotThrow(() => readAnalytics(py, photos));
+    assert.ok(!JSON.stringify(py).includes('planted-research-001'));
+    assert.equal(py.basis.left_out, 1);
+    assert.deepEqual(py.basis.photos, displayable(photos).map((p) => p.id));
+    assert.deepEqual(py.exposure_clock.included.map((e) => e.id), ['hallstatt-apr-20250427-001']);
   });
 });
 
@@ -365,10 +520,20 @@ describe('rendered components', () => {
         id: m[1], counted: Number(m[2]), of: Number(m[3]), missing: m[4] ? m[4].split(' ') : [],
       })),
       withheld: [...html.matchAll(/data-withheld-id="([^"]+)"/g)].map((m) => m[1]),
+      // Each row's source line (the photographs a figure came from), by entry id.
+      details: Object.fromEntries(
+        [...html.matchAll(/data-entry="([^"]+)"[\s\S]*?<\/div>/g)].map((m) => [m[1], m[0].match(/class="xl__detail"[^>]*>([^<]*)</)?.[1] ?? null]),
+      ),
     };
   }
-  function assertLedgerNamesEverything(html, a) {
-    const { rows, withheld } = ledgerParts(html);
+  /** "Title (id)" for each source photo of a figure, joined as the ledger joins them. */
+  const sourcesText = (ids, photos) => ids.map((id) => `${photos.find((p) => p.id === id).title} (${id})`).join(' · ');
+  function assertLedgerNamesEverything(html, a, photos = content.photos) {
+    const { rows, withheld, details } = ledgerParts(html);
+    // G5: every figure that names its source photographs names each by title and id, so two
+    // photographs that share a title (Abisko aurora, Morocco dunes) cannot be confused.
+    for (const e of a.exposure_ledger.entries)
+      if (['longest-exposure', 'highest-iso', 'latest-local-time'].includes(e.id)) assert.equal(details[e.id], sourcesText(e.inputs, photos), e.id);
     assert.deepEqual(rows.map((r) => r.id), a.exposure_ledger.entries.map((e) => e.id));
     for (const [r, e] of rows.map((r, i) => [r, a.exposure_ledger.entries[i]])) assert.deepEqual({ counted: r.counted, of: r.of, missing: r.missing }, e.coverage, r.id);
     assert.deepEqual(withheld, a.exposure_ledger.withheld.map((w) => w.id));
@@ -385,8 +550,8 @@ describe('rendered components', () => {
     assert.deepEqual(ledgerParts(html).rows.map((r) => r.id), ['frames', 'shutter-open', 'longest-exposure', 'highest-iso']);
     const t = text(html);
     assert.match(t, /with the shutter open 1 min 35 s .* From all 13 exposures\. Camera EXIF/);
-    assert.match(t, /longest single exposure 30 s Abisko aurora · Hallstatt night sky From all 13 exposures\. Camera EXIF/);
-    assert.match(t, /highest ISO 5600 Hallstatt lakefront From all 13 exposures\./);
+    assert.match(t, /longest single exposure 30 s Abisko aurora \(abisko-20250322-002\) · Hallstatt night sky \(hallstatt-apr-20250427-001\) From all 13 exposures\. Camera EXIF/);
+    assert.match(t, /highest ISO 5600 Hallstatt lakefront \(hallstatt-feb-20250224-001\) From all 13 exposures\./);
     assert.match(t, /Not shown yet: The latest local time\. No checked camera clock for any of the 13 exposures\. The coldest shoot, which needs the weather at capture\. The highest shoot, which needs a verified position\./);
     assert.doesNotMatch(t, /latest local time \d/);
   });
@@ -397,7 +562,7 @@ describe('rendered components', () => {
     const html = await render('ExposureLedger', { analytics, photos });
     assertLedgerNamesEverything(html, analytics);
     const t = text(html);
-    assert.match(t, /highest ISO among 12 of 13 exposures 4000 Hallstatt night sky No ISO on record for 1 of 13 exposures: Hallstatt lakefront \(hallstatt-feb-20250224-001\)\./);
+    assert.match(t, /highest ISO among 12 of 13 exposures 4000 Hallstatt night sky \(hallstatt-apr-20250427-001\) No ISO on record for 1 of 13 exposures: Hallstatt lakefront \(hallstatt-feb-20250224-001\)\./);
     assert.doesNotMatch(t, /highest ISO 4000/);
     const hist = text(await render('Histograms', { analytics, photos }));
     assert.match(hist, /one dot per exposure\. No focal length on record for 1 of 13 exposures: Hallstatt lakefront \(hallstatt-feb-20250224-001\)\. 8 of the 12 at 45 mm\./);
@@ -412,7 +577,26 @@ describe('rendered components', () => {
     const t = text(html);
     assert.doesNotMatch(t, /with the shutter open \d/);
     assert.match(t, /Not shown yet: The total time with the shutter open\. No exposure time on record for 1 of 13 exposures: Abisko aurora \(abisko-20250322-002\)\./);
-    assert.match(t, /longest single exposure among 12 of 13 exposures 30 s Hallstatt night sky No shutter time on record for 1 of 13 exposures: Abisko aurora \(abisko-20250322-002\)\./);
+    assert.match(t, /longest single exposure among 12 of 13 exposures 30 s Hallstatt night sky \(hallstatt-apr-20250427-001\) No shutter time on record for 1 of 13 exposures: Abisko aurora \(abisko-20250322-002\)\./);
+  });
+
+  test('planted: figures whose sources share a title name each photograph by its id', async () => {
+    // Planted exposure values: both Abisko aurora frames at 30 s, both Morocco dunes frames at ISO 6400,
+    // and both Abisko aurora clocks relabelled `manual` so the latest-local-time figure is shown too.
+    const photos = plantedManual(['abisko-20250322-001', 'abisko-20250322-002']);
+    const byId = (id) => photos.find((p) => p.id === id);
+    byId('abisko-20250322-001').exposure.shutter_s = 30;
+    for (const id of ['morocco-20250403-002', 'morocco-20250403-003']) byId(id).exposure.iso = 6400;
+    assert.equal(byId('abisko-20250322-001').title, byId('abisko-20250322-002').title);
+    assert.equal(byId('morocco-20250403-002').title, byId('morocco-20250403-003').title);
+    const analytics = computeAnalytics(photos);
+    const html = await render('ExposureLedger', { analytics, photos });
+    assertLedgerNamesEverything(html, analytics, photos);
+    const { details } = ledgerParts(html);
+    assert.equal(details['longest-exposure'], 'Abisko aurora (abisko-20250322-001) · Abisko aurora (abisko-20250322-002) · Hallstatt night sky (hallstatt-apr-20250427-001)');
+    assert.equal(details['highest-iso'], 'Morocco dunes (morocco-20250403-002) · Morocco dunes (morocco-20250403-003)');
+    assert.equal(details['latest-local-time'], 'Abisko aurora (abisko-20250322-002)');
+    assert.match(text(html), /highest ISO 6400 Morocco dunes \(morocco-20250403-002\) · Morocco dunes \(morocco-20250403-003\) From all 13 exposures\./);
   });
 
   test('planted: a withheld number or entry the ledger has no words for stops the render', async () => {

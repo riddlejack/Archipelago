@@ -621,14 +621,20 @@ export function nameOf(id: string, photos: readonly Photo[] = content.photos): s
   return p ? p.title ?? p.place : id;
 }
 
+/**
+ * A photo as "Title (id)", or the id alone when the photo has no title or place. Titles
+ * repeat (two photographs are "Abisko aurora", two "Morocco dunes"), so the exposure
+ * ledger names each figure's photographs this way, and every gap (namedIds) names the
+ * photographs it lacks this way.
+ */
+export function titledId(id: string, photos: readonly Photo[] = content.photos): string {
+  const n = nameOf(id, photos);
+  return n === id ? id : `${n} (${id})`;
+}
+
 /** Each id as "Title (id)", or the id alone when the photo has no title or place. */
 export function namedIds(ids: readonly string[], photos: readonly Photo[] = content.photos): string {
-  return ids
-    .map((id) => {
-      const n = nameOf(id, photos);
-      return n === id ? id : `${n} (${id})`;
-    })
-    .join(', ');
+  return ids.map((id) => titledId(id, photos)).join(', ');
 }
 
 /** "all 13 exposures" or "12 of 13 exposures". */

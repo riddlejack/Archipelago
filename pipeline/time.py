@@ -209,7 +209,13 @@ def gps_clock(exif):
 def _gps_utc(exif):
     """T1's lenient reading of the GPS time, kept for the reference check in
     iphone_utc (anchor rule step 1, unchanged by G4). The gps-exif decision in
-    time_for uses gps_clock instead."""
+    time_for uses gps_clock instead.
+
+    None when the value does not parse. That includes a value too large for a
+    date (G5): exiftool reads a GPSTimeStamp of 99999999/1 hours back as
+    99999999:00:00, and inf or 1e400 read as floats overflow too; before G5 the
+    OverflowError stopped the whole run. Every value that parsed before parses
+    to the same instant."""
     ds, ts = exif.get("gps_datestamp"), exif.get("gps_timestamp")
     if not ds or not ts:
         return None
@@ -218,7 +224,7 @@ def _gps_utc(exif):
         parts = [float(x) for x in ts.replace(" ", ":").split(":")]
         h, mi, s = parts[0], parts[1], parts[2]
         return datetime(y, mo, d, tzinfo=timezone.utc) + timedelta(hours=h, minutes=mi, seconds=s)
-    except (ValueError, IndexError):
+    except (ValueError, IndexError, OverflowError):
         return None
 
 

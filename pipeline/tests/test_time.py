@@ -189,6 +189,45 @@ class IphoneClock(unittest.TestCase):
         self.assertFalse(pt.is_iphone({"make": "FUJIFILM", "model": "X100V"}))
 
 
+class LenientGpsClock(unittest.TestCase):
+    """G5: T1's lenient GPS reading (_gps_utc, used only by iphone_utc's reference check)
+    never raises. A GPS time too large for a date is unparseable (None), as any GPS time
+    that does not parse already was, so the reference check treats it as no GPS time.
+    exiftool reads `GPSTimeStamp#=99999999 0 0`, written into a real file, back as
+    99999999:00:00 (GpsTimeTooLargeThroughTheCli in test_geo.py); before G5 that raised
+    OverflowError and stopped the whole run."""
+
+    PHONE = {"make": "Apple", "model": "iPhone 16", "dto": "2025:02:25 17:50:36", "offset": "+01:00",
+             "gps_datestamp": "2025:02:25", "gps_timestamp": "16:50:36"}
+    UTC = datetime(2025, 2, 25, 16, 50, 36, tzinfo=timezone.utc)
+
+    def test_values_too_large_for_a_date_are_unparseable_not_a_crash(self):
+        for ds, ts in [("2025:02:25", "99999999:00:00"), ("2025:02:25", "-99999999:00:00"),
+                       ("2025:02:25", "0:99999999999:0"), ("2025:02:25", "0:0:1e300"),
+                       ("2025:02:25", "inf:0:0"), ("2025:02:25", "16:50:inf"), ("2025:02:25", "1e400:0:0"),
+                       ("99999999999999999999:02:25", "16:50:36"), ("2025:99999999999999999999:25", "16:50:36")]:
+            exif = dict(self.PHONE, gps_datestamp=ds, gps_timestamp=ts)
+            self.assertIsNone(pt._gps_utc(exif), (ds, ts))
+            # No GPS time that parses: the phone's own clock stays a reference, as T1's rule has it.
+            self.assertEqual(pt.iphone_utc(exif), self.UTC, (ds, ts))
+            # G4's strict reading calls the same value unparseable.
+            self.assertEqual(pt.gps_clock(exif), ("unparseable", None), (ds, ts))
+
+    def test_values_that_parsed_before_still_parse_the_same(self):
+        # The lenient reading is otherwise unchanged: these are T1's results (G4's verifier probed
+        # the last three), and a GPS time that parses and disagrees still rejects the reference.
+        day = datetime(2025, 2, 25, tzinfo=timezone.utc)
+        for ts, want in [("16:50:36", day + timedelta(hours=16, minutes=50, seconds=36)),
+                         ("16 50 36", day + timedelta(hours=16, minutes=50, seconds=36)),
+                         ("16:52:00.5", day + timedelta(hours=16, minutes=52, seconds=0.5)),
+                         ("15:110:36", day + timedelta(hours=16, minutes=50, seconds=36)),
+                         ("99:99:99", datetime(2025, 3, 1, 4, 40, 39, tzinfo=timezone.utc)),
+                         ("nan:nan:nan", None), ("16:50", None), ("", None)]:
+            self.assertEqual(pt._gps_utc(dict(self.PHONE, gps_timestamp=ts)), want, ts)
+        self.assertEqual(pt.iphone_utc(dict(self.PHONE, gps_timestamp="15:110:36")), self.UTC)
+        self.assertIsNone(pt.iphone_utc(dict(self.PHONE, gps_timestamp="99:99:99")))  # parses, days apart
+
+
 TRIPS = load_trips(paths.DEFAULT_TRIPS)
 ENTRY = {"trip": "hallstatt-feb", "model": "NIKON D7500", "offset_applied_s": -1800,
          "basis": "unit test entry", "confirmed_by": "Jack", "confirmed_on": "2026-09-29"}

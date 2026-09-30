@@ -24,16 +24,31 @@ given an invented point.
 
 build.py calls trip_centroids(archive, ...) and then assign_locations(...).
 trip_centroids is the only step that receives the archive root, so it scans
-each trip's folders once (exiftool, one call per trip) and keeps the records on
-the returned mapping's `scans` attribute; assign_locations first runs the
-anchor time correction (time.apply_anchor_offsets) on those records, then
-places each photo. Borrowed coordinates are the iPhone's own fix rounded to
-SIDECAR_DECIMALS; they describe where the phone was, not where the camera was.
+each trip's folders once and keeps the records on the returned mapping's
+`scans` attribute; assign_locations first runs the anchor time correction
+(time.apply_anchor_offsets) on those records, then places each photo. Borrowed
+coordinates are the iPhone's own fix rounded to SIDECAR_DECIMALS; they describe
+where the phone was, not where the camera was.
+
+The scan (G5) lists the files itself and hands exiftool only those, in as few
+calls as the command line allows (one per trip on the current archive), because
+`exiftool -r` follows symlinked folders and reads symlinked files. It never
+follows a symlink: a linked folder is not entered, a linked file is not read,
+and a trip folder reached through a link is not scanned. Every folder it would
+enter, the trip folder included, first passes G2's guard: not named research
+(config.names_research), and not the archive's research/ folder or inside it by
+identity (config.research_reach, which catches research/ being itself a link to
+a folder with another name), and a folder that cannot be resolved to rule that
+out is skipped too. Each thing skipped is named on stderr. Otherwise it lists
+what `exiftool -r -ext` did: hidden files yes, hidden folders no, the extension
+in any case. A hard link to, or a copy of, a research file inside a trip folder
+is not detected; the guard reads paths, not bytes.
 """
 
 import json
 import os
 import shutil
+import stat
 import statistics
 import subprocess
 import sys
@@ -45,8 +60,10 @@ from pathlib import Path
 
 from . import exif as pexif
 from . import time as ptime
+from .config import names_research, research_reach
 
 IMAGE_EXTS = ["jpg", "jpeg", "heic", "dng", "tif", "tiff", "png", "nef"]
+SCAN_ARG_BYTES = 200_000  # file paths per exiftool call, well under macOS's 1 MiB ARG_MAX
 AREA_DECIMALS = 2
 SIDECAR_WINDOW_S = 600
 SIDECAR_DECIMALS = 5
@@ -96,27 +113,131 @@ def _serial(rec: dict):
     return None
 
 
+def _skipped(rel, why):
+    print(f"  trip folder scan: skipped {rel} ({why})", file=sys.stderr)
+
+
+def _is_image(name: str) -> bool:
+    """exiftool's -ext test: the text after the last dot, in any case."""
+    return "." in name and name.rsplit(".", 1)[1].lower() in IMAGE_EXTS
+
+
+def _through_link(archive_root: Path, folder: str) -> bool:
+    """True when the folder, or any folder between it and the archive root, is a symlink."""
+    p = Path(archive_root)
+    for part in Path(folder).parts:
+        p = p / part
+        if os.path.islink(p):
+            return True
+    return False
+
+
+def _reaches_research(archive_root: Path, rel: str):
+    """The reason `rel` may not be read (G2's guard), or None."""
+    if names_research(rel):
+        return "a research/ folder; the scan never reads it"
+    try:
+        reach = research_reach(archive_root, rel)
+    except (OSError, RuntimeError) as e:
+        return f"cannot be resolved to rule out research/: {e}"
+    return f"reaches the archive's research/ folder ({reach}); the scan never reads it" if reach else None
+
+
+def trip_files(archive_root: Path, folders) -> list:
+    """The image files under the trip's folders that the scan may read (see the module docstring)."""
+    root = str(archive_root)
+
+    def rel(path):
+        return Path(os.path.relpath(path, root)).as_posix()
+
+    out = []
+    for f in folders:
+        top = Path(archive_root) / f
+        if _through_link(archive_root, f):
+            _skipped(f, "reached through a symlink; the scan never follows links")
+            continue
+        if not top.is_dir():
+            continue
+        why = _reaches_research(archive_root, f)
+        if why:
+            _skipped(f, why)
+            continue
+
+        def unlistable(e, top=top):
+            _skipped(rel(e.filename or top), f"cannot be listed: {e.strerror}")
+
+        for dirpath, dirnames, filenames in os.walk(top, onerror=unlistable, followlinks=False):
+            keep = []
+            for d in sorted(dirnames):
+                path = os.path.join(dirpath, d)
+                if d.startswith("."):
+                    continue  # exiftool -r does not enter hidden folders either
+                if os.path.islink(path):
+                    _skipped(rel(path), "a symlink; the scan never follows links")
+                    continue
+                why = _reaches_research(archive_root, rel(path))
+                if why:
+                    _skipped(rel(path), why)
+                else:
+                    keep.append(d)
+            dirnames[:] = keep
+            for n in sorted(filenames):
+                if not _is_image(n):
+                    continue
+                path = os.path.join(dirpath, n)
+                try:
+                    mode = os.lstat(path).st_mode
+                except OSError as e:
+                    _skipped(rel(path), f"cannot be read: {e.strerror}")
+                    continue
+                if stat.S_ISLNK(mode):
+                    _skipped(rel(path), "a symlink; the scan never follows links")
+                    continue
+                if not stat.S_ISREG(mode):
+                    _skipped(rel(path), "not a regular file")
+                    continue
+                # Its folder passed G2's guard and no link was followed to reach it, so
+                # the file is not in research/ (a hard link or a copy is not detected).
+                out.append(os.path.abspath(path))
+    return out
+
+
 def scan_trip(archive_root: Path, folders) -> list:
-    """Every image under the trip's folders, with the tags time and location need."""
-    exe = shutil.which("exiftool")
-    dirs = [str(Path(archive_root) / f) for f in folders if (Path(archive_root) / f).is_dir()]
-    if not dirs:
+    """Every image under the trip's folders, with the tags time and location need.
+
+    exiftool reads only the files trip_files lists; it is never asked to recurse.
+    """
+    files = trip_files(archive_root, folders)
+    if not files:
         return []
-    cmd = [exe, "-j", "-n", "-G1", "-q", "-r", "-charset", "filename=utf8", "-api", "largefilesupport=1"]
+    exe = shutil.which("exiftool")
+    base = [exe, "-j", "-n", "-G1", "-q", "-charset", "filename=utf8", "-api", "largefilesupport=1"]
     for e in IMAGE_EXTS:
-        cmd += ["-ext", e]
-    cmd += ["-" + t for t in SCAN_TAGS] + dirs
-    proc = subprocess.run(cmd, capture_output=True, text=True)
-    if proc.stderr.strip():
+        base += ["-ext", e]
+    base += ["-" + t for t in SCAN_TAGS]
+    chunks, chunk, size = [], [], 0
+    for path in files:
+        n = len(os.fsencode(path)) + 1
+        if chunk and size + n > SCAN_ARG_BYTES:
+            chunks.append(chunk)
+            chunk, size = [], 0
+        chunk.append(path)
+        size += n
+    chunks.append(chunk)
+    rows, errors = [], []
+    for chunk in chunks:
+        proc = subprocess.run(base + chunk, capture_output=True, text=True)
+        errors += proc.stderr.strip().splitlines()
+        if proc.stdout.strip():
+            rows += json.loads(proc.stdout)
+    if errors:
         # Per-file metadata warnings (e.g. "IPTCDigest is not current") repeat for
         # hundreds of files; report each distinct message once with its count.
-        kinds = Counter(line.split(" - ")[0].strip() for line in proc.stderr.strip().splitlines())
+        kinds = Counter(line.split(" - ")[0].strip() for line in errors)
         for msg, n in sorted(kinds.items()):
             print(f"  exiftool (trip folder scan, {n} file(s)): {msg}", file=sys.stderr)
-    if not proc.stdout.strip():
-        return []
     out = []
-    for r in json.loads(proc.stdout):
+    for r in rows:
         rel = os.path.relpath(r["SourceFile"], str(archive_root))
         out.append(ScanRecord(rel=Path(rel).as_posix(), exif=pexif.normalise(r), serial=_serial(r)))
     return out

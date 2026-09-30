@@ -9,8 +9,10 @@ without running the pipeline:
 The analysed set is the set of photos the site shows: the display policy in
 site/src/lib/content.ts (withheldReasons), mirrored in withheld_reasons() below.
 A photo is in it when its curation is candidate, keep or flagship, `people` is
-not friends-uncleared, and `wrong_version` is absent or false. Nothing here reads
-or changes curation beyond that test; no photo is promoted. The site recomputes
+not friends-uncleared, `wrong_version` is absent or false, and its `file` (when
+the record has one) is a string with no path component named research (G2's
+rule). Nothing here reads or changes curation beyond that test; no photo is
+promoted. The site recomputes
 the whole object from content.json's photos with the TypeScript policy and fails
 its build on any disagreement (site/src/analytics/analytics.ts).
 
@@ -52,6 +54,7 @@ import sys
 from pathlib import Path
 
 from . import paths
+from .config import names_research
 
 SHOWN_CURATION = ("candidate", "keep", "flagship")
 CORRECTED_SOURCES = ("iphone-anchor", "gps-exif", "manual")
@@ -67,7 +70,15 @@ CHECK_VERDICTS = ("right", "partly-wrong", "wrong")
 
 
 def withheld_reasons(p: dict) -> list:
-    """Why a photo may not appear on a page; empty when it may. Mirrors content.ts."""
+    """Why a photo may not appear on a page; empty when it may. Mirrors withheldReasons in
+    site/src/lib/content.ts, reason for reason and in the same order.
+
+    Since G2 that includes the photo's `file`: a path with any component named research
+    (config.names_research, the pipeline's own ingest guard: NFKC, case-folded, either
+    slash) is `research-folder`, and a `file` that is present but not a string is
+    `file-unknown`. A record with no `file` key gets neither, as on the site.
+    site/scripts/analytics.test.mjs runs both implementations on the same inputs.
+    """
     out = []
     cur = p.get("curation")
     if cur == "reject":
@@ -79,6 +90,12 @@ def withheld_reasons(p: dict) -> list:
     wrong = p.get("wrong_version", False)
     if wrong is not False:
         out.append("wrong-version")
+    if "file" in p:
+        file = p["file"]
+        if not isinstance(file, str):
+            out.append("file-unknown")
+        elif names_research(file):
+            out.append("research-folder")
     return out
 
 

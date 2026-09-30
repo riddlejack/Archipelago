@@ -28,9 +28,17 @@ Plan (all local times Europe/Vienna, +01:00, the Nikon writes +01:00):
   planted entry is test input; it says nothing about the real Hallstatt clock.
   Every other run in this file is given no PHOTO_CLOCK_OFFSETS, so it reads the
   shipped file, which has no entries.
+
+G5 adds the trip-folder scan's link and research/ checks. ScanNeverFollowsLinks and
+ScanListsWhatExiftoolRecursionListed use generated images only (no archive bytes)
+in a temporary archive with its own research/ folder and symlinks; the two CLI
+classes reuse scenario A's archive with a linked research/ folder, and with one
+iPhone GPS time rewritten to a value too large for a date.
 """
 
+import contextlib
 import csv
+import io
 import json
 import os
 import shutil
@@ -38,10 +46,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
-from pipeline import paths
+from pipeline import geo, paths
+from pipeline import time as ptime
 from pipeline.validate import validate
 
 ARCHIVE = paths.DEFAULT_ARCHIVE
@@ -339,6 +349,293 @@ class ManualOffsetFile(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
         self.assertIn("confirmed_by must be 'Jack'", proc.stderr)
         self.assertIsNone(self.doc["refused"])
+
+
+# ---------------------------------------------------------------- G5: the trip-folder scan and links
+
+HAVE_EXIFTOOL = shutil.which("exiftool") is not None
+FAR = (10.0, 10.0)  # the planted research/ files' GPS: far from every trip, so a leak moves the centroid
+
+
+def generated_jpeg(path: Path, rgb, gps=None):
+    """A small generated image (no archive bytes), with GPS written by exiftool when given."""
+    from PIL import Image
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fmt = {".png": "PNG", ".tif": "TIFF", ".tiff": "TIFF"}.get(path.suffix.lower(), "JPEG")
+    Image.new("RGB", (32, 24), rgb).save(path, format=fmt)
+    if gps is not None:
+        lat, lon = gps
+        subprocess.run(["exiftool", "-overwrite_original", f"-GPSLatitude={abs(lat)}", f"-GPSLatitudeRef={'N' if lat >= 0 else 'S'}",
+                        f"-GPSLongitude={abs(lon)}", f"-GPSLongitudeRef={'E' if lon >= 0 else 'W'}", str(path)],
+                       check=True, capture_output=True, text=True)
+
+
+def scan_capturing_stderr(archive, folders):
+    buf = io.StringIO()
+    with contextlib.redirect_stderr(buf):
+        records = geo.scan_trip(archive, folders)
+    return records, buf.getvalue()
+
+
+@unittest.skipUnless(HAVE_EXIFTOOL, "exiftool not available on this machine")
+class ScanNeverFollowsLinks(unittest.TestCase):
+    """geo.scan_trip on a synthetic archive (generated images only). The archive has its own
+    research/ folder, and the trip folder holds a linked folder and a linked file into it, a
+    linked folder and a linked file out of the archive, and a real folder named Research.
+    The scan reads none of them: before G5, `exiftool -r` descended the linked folders and
+    read the linked files, so the research/ files' GPS moved the trip centroid."""
+
+    TRIP = "By Location/Trip"
+    OWN = {"By Location/Trip/own-1.jpg": (47.56, 13.65), "By Location/Trip/day/own-2.jpg": (47.58, 13.67)}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="g5-scan-"))
+        cls.arch = arch = cls.tmp / "archive"
+        for rel, gps in cls.OWN.items():
+            generated_jpeg(arch / rel, (40, 60, 80), gps)
+        cls.planted = [arch / "research" / "far-1.jpg", arch / "research" / "far-2.jpg",
+                       arch / "research" / "deeper" / "far-3.jpg", arch / cls.TRIP / "Research" / "nested.jpg",
+                       cls.tmp / "outside" / "out-1.jpg", cls.tmp / "outside" / "out-2.jpg"]
+        for p in cls.planted:
+            generated_jpeg(p, (200, 30, 30), FAR)
+        os.symlink("../../../research", arch / cls.TRIP / "day" / "linked")
+        os.symlink("../../research/far-1.jpg", arch / cls.TRIP / "alias.jpg")
+        os.symlink(str(cls.tmp / "outside"), arch / cls.TRIP / "elsewhere")
+        os.symlink(str(cls.tmp / "outside" / "out-1.jpg"), arch / cls.TRIP / "out-alias.jpg")
+        os.symlink("../research", arch / "By Location" / "LinkedTrip")
+
+    @classmethod
+    def tearDownClass(cls):
+        for p in cls.planted:
+            os.chmod(p, 0o644)
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_1_only_the_trip_folders_own_files_are_scanned(self):
+        records, err = scan_capturing_stderr(self.arch, [self.TRIP])
+        self.assertEqual(sorted(r.rel for r in records), sorted(self.OWN))
+        self.assertEqual({r.rel: (round(r.exif["gps_lat"], 6), round(r.exif["gps_lon"], 6)) for r in records}, self.OWN)
+        for rel, why in [("By Location/Trip/day/linked", "a symlink"), ("By Location/Trip/alias.jpg", "a symlink"),
+                         ("By Location/Trip/elsewhere", "a symlink"), ("By Location/Trip/out-alias.jpg", "a symlink"),
+                         ("By Location/Trip/Research", "a research/ folder")]:
+            self.assertIn(f"trip folder scan: skipped {rel} ({why}", err)
+        self.assertNotIn("exiftool (trip folder scan", err)
+
+    def test_2_the_trip_centroid_is_the_trip_folders_own(self):
+        trips = {"t": SimpleNamespace(archive_folders=(self.TRIP,))}
+        with contextlib.redirect_stderr(io.StringIO()):
+            c = geo.trip_centroids(self.arch, trips, ["t"])
+        self.assertEqual(c["t"], {"lat": 47.57, "lon": 13.66, "n": 2})
+
+    def test_3_a_trip_folder_that_is_itself_a_link_is_not_scanned(self):
+        records, err = scan_capturing_stderr(self.arch, ["By Location/LinkedTrip", "By Location/LinkedTrip/deeper"])
+        self.assertEqual(records, [])
+        self.assertIn("trip folder scan: skipped By Location/LinkedTrip (reached through a symlink", err)
+        self.assertIn("trip folder scan: skipped By Location/LinkedTrip/deeper (reached through a symlink", err)
+
+    def test_4_planted_negative_no_linked_or_research_file_is_even_opened(self):
+        # Unreadable planted files: exiftool reports any it tries to open (control below), and
+        # the scan prints every exiftool message on stderr. The scan must print none.
+        for p in self.planted:
+            os.chmod(p, 0)
+        try:
+            # Asked for tags, as the scan asks, exiftool reports an unreadable file on stderr.
+            control = subprocess.run(["exiftool", "-j", "-n", "-G1", "-q", "-DateTimeOriginal", str(self.planted[0])],
+                                     capture_output=True, text=True)
+            self.assertIn("Error opening file", control.stderr)
+            records, err = scan_capturing_stderr(self.arch, [self.TRIP, "By Location/LinkedTrip"])
+        finally:
+            for p in self.planted:
+                os.chmod(p, 0o644)
+        self.assertEqual(sorted(r.rel for r in records), sorted(self.OWN))
+        self.assertNotIn("exiftool (trip folder scan", err)
+        self.assertNotIn("Error", err)
+
+    def test_5_folders_that_enclose_the_archive_root_skip_its_research_folder(self):
+        # G2's verifier: `.`, `By Location/..` and an absolute path to the archive pass load_trips'
+        # lexical check, and `exiftool -r` then read the root research/ folder.
+        for folder in (".", "By Location/..", str(self.arch.resolve())):
+            records, err = scan_capturing_stderr(self.arch, [folder])
+            files = sorted(Path(r.rel).name for r in records)
+            self.assertEqual(files, ["own-1.jpg", "own-2.jpg"], folder)
+            self.assertIn("research (a research/ folder", err, folder)
+
+
+@unittest.skipUnless(HAVE_EXIFTOOL, "exiftool not available on this machine")
+class ScanHonoursTheResearchGuard(unittest.TestCase):
+    """The archive's research/ folder is itself a link to a folder with another name outside the
+    archive (G2's link-out case), and a trip folder is given as a path that encloses that folder
+    without passing through any link. Only config.research_reach's identity test recognises it;
+    the scan applies it to the trip folder, to every folder it would enter and to every file."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="g5-scan-guard-"))
+        cls.arch = cls.tmp / "archive"
+        (cls.arch / "By Location").mkdir(parents=True)
+        outside = cls.tmp / "shelf"
+        generated_jpeg(outside / "own.jpg", (40, 60, 80), (47.56, 13.65))
+        cls.notes = outside / "private-notes"
+        cls.planted = [cls.notes / "far-1.jpg", cls.notes / "inner" / "far-2.jpg"]
+        for p in cls.planted:
+            generated_jpeg(p, (200, 30, 30), FAR)
+        os.symlink("../shelf/private-notes", cls.arch / "research")
+
+    @classmethod
+    def tearDownClass(cls):
+        os.chmod(cls.notes, 0o755)
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_1_the_folder_that_is_research_is_not_entered(self):
+        records, err = scan_capturing_stderr(self.arch, ["../shelf"])
+        self.assertEqual([r.rel for r in records], ["../shelf/own.jpg"])
+        self.assertIn("trip folder scan: skipped ../shelf/private-notes (reaches the archive's research/ folder", err)
+
+    def test_2_a_trip_folder_that_is_research_is_not_scanned(self):
+        records, err = scan_capturing_stderr(self.arch, ["../shelf/private-notes", "../shelf/private-notes/inner"])
+        self.assertEqual(records, [])
+        self.assertIn("trip folder scan: skipped ../shelf/private-notes (reaches the archive's research/ folder", err)
+        self.assertIn("trip folder scan: skipped ../shelf/private-notes/inner (reaches the archive's research/ folder", err)
+
+    def test_3_planted_negative_the_research_folder_is_not_even_listed(self):
+        # With the folder unlistable, any attempt to walk into it is reported ("cannot be listed"),
+        # and exiftool reports any file it tries to open. Neither may appear.
+        os.chmod(self.notes, 0)
+        try:
+            with self.assertRaises(PermissionError):
+                os.listdir(self.notes)
+            records, err = scan_capturing_stderr(self.arch, ["../shelf"])
+        finally:
+            os.chmod(self.notes, 0o755)
+        self.assertEqual([r.rel for r in records], ["../shelf/own.jpg"])
+        self.assertNotIn("cannot be listed", err)
+        self.assertNotIn("exiftool (trip folder scan", err)
+
+
+@unittest.skipUnless(HAVE_EXIFTOOL, "exiftool not available on this machine")
+class ScanListsWhatExiftoolRecursionListed(unittest.TestCase):
+    """On a folder without links the scan reads the same files `exiftool -r -ext ...` (the scan
+    before G5) did: hidden files yes, hidden folders no, extensions in any case, nothing else."""
+
+    def test_same_files_as_exiftool_recursion(self):
+        tmp = Path(tempfile.mkdtemp(prefix="g5-scan-set-"))
+        try:
+            top = tmp / "archive" / "Top"
+            for rel in ["a.jpg", "B.JPG", ".dot.jpg", "._appledouble.jpg", "sub/c.jpeg", "Sub2/e.Jpg", "Sub2/deep/f.TIFF",
+                        ".hidden-dir/d.jpg", "noext", "g.txt", "h.jpg.bak", "i.png", "space name/j.jpg", "Torneträsk/k.jpg"]:
+                generated_jpeg(top / rel, (90, 90, 90))
+            cmd = ["exiftool", "-j", "-n", "-G1", "-q", "-r", "-charset", "filename=utf8"]
+            for e in geo.IMAGE_EXTS:
+                cmd += ["-ext", e]
+            old = subprocess.run(cmd + ["-FileName", str(top)], capture_output=True, text=True)
+            want = sorted(Path(os.path.relpath(r["SourceFile"], str(tmp / "archive"))).as_posix() for r in json.loads(old.stdout))
+            records, err = scan_capturing_stderr(tmp / "archive", ["Top"])
+            self.assertEqual(sorted(r.rel for r in records), want)
+            self.assertEqual(len(want), 10)  # the jpg/jpeg/png/tiff files outside .hidden-dir
+            self.assertEqual(err, "")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+@unittest.skipUnless(HAVE_INPUTS, "private archive or exiftool not available on this machine")
+class LinkedResearchThroughTheCli(unittest.TestCase):
+    """G5 planted negative through the real CLI: scenario A's archive (real Hallstatt February
+    files, planted times) plus the archive's own research/ folder of generated images with GPS
+    far away, reached from the trip folder by a linked folder and a linked file. The run reads
+    neither: the centroid is the trip's own, the anchor result is scenario A's, and nothing in
+    the outputs names a research/ path."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="g5-cli-links-"))
+        arch = cls.tmp / "archive"
+        cls.rel = build_archive(arch, with_r3=True)
+        for i in range(5):
+            generated_jpeg(arch / "research" / f"far-{i}.jpg", (200, 30, 30), FAR)
+        os.symlink("../../../../research", arch / TRIP_DIR / "2025-02-24" / "linked")
+        os.symlink("../../../../research/far-0.jpg", arch / TRIP_DIR / "2025-02-24" / "alias.jpg")
+        cls.proc = run_pipeline(cls.tmp, [cls.rel["A1"], cls.rel["NEGATIVE"], cls.rel["SIDECAR_OK"]])
+        path = cls.tmp / "out" / "content.json"
+        cls.text = path.read_text() if path.exists() else ""
+        cls.doc = json.loads(cls.text) if cls.text else None
+        cls.fixes = [read_back(arch / cls.rel[k]) for k in ("R1", "R2", "R3")]
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_1_run_succeeds_and_names_what_it_skipped(self):
+        self.assertEqual(self.proc.returncode, 0, msg=self.proc.stdout + self.proc.stderr)
+        self.assertEqual(validate(self.doc, paths.DEFAULT_SCHEMA, self.tmp / "out" / "photos"), [])
+        self.assertIn(f"trip folder scan: skipped {TRIP_DIR}/2025-02-24/linked (a symlink", self.proc.stderr)
+        self.assertIn(f"trip folder scan: skipped {TRIP_DIR}/2025-02-24/alias.jpg (a symlink", self.proc.stderr)
+
+    def test_2_centroid_is_the_trip_folders_own(self):
+        import statistics
+        lat = round(statistics.median(f["Composite:GPSLatitude"] for f in self.fixes), 2)
+        lon = round(statistics.median(f["Composite:GPSLongitude"] for f in self.fixes), 2)
+        [trip] = self.doc["trips"]
+        self.assertEqual((trip["centroid"]["lat"], trip["centroid"]["lon"]), (lat, lon))
+        self.assertNotEqual((lat, lon), FAR)
+
+    def test_3_anchor_result_is_scenario_as(self):
+        self.assertIn(
+            "time anchors hallstatt-feb / NIKON D7500: 5 camera frame(s) in 5 shot(s), 3 iPhone photo(s) in 3 shot(s); "
+            "offset derived from 3 anchor(s) in 3 session(s)", self.proc.stdout)
+
+    def test_4_no_output_names_a_research_path(self):
+        for name in ("linked", "alias.jpg", "far-", "research/"):
+            self.assertNotIn(name, self.text)
+            self.assertNotIn(name, (self.tmp / "out" / "review.csv").read_text())
+
+
+@unittest.skipUnless(HAVE_INPUTS, "private archive or exiftool not available on this machine")
+class GpsTimeTooLargeThroughTheCli(unittest.TestCase):
+    """G5 planted negative through the real CLI: scenario A, with R2's GPS time rewritten by
+    exiftool to the rational 99999999/1 hours (read back as 99999999:00:00). Before G5 the
+    anchor search's reference check raised OverflowError and the run exited 1. Now that GPS
+    time is unparseable, so R2 counts as a reference on its own clock, as T1's rule does for
+    any GPS time that does not parse, and the run derives scenario A's offset unchanged."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="g5-cli-gps-"))
+        arch = cls.tmp / "archive"
+        cls.rel = build_archive(arch, with_r3=True)
+        subprocess.run(["exiftool", "-overwrite_original", "-P", "-GPS:GPSTimeStamp#=99999999 0 0", str(arch / cls.rel["R2"])],
+                       check=True, capture_output=True, text=True)
+        cls.readback = read_back(arch / cls.rel["R2"])
+        with contextlib.redirect_stderr(io.StringIO()):
+            cls.scan = {r.rel: r for r in geo.scan_trip(arch, [TRIP_DIR])}
+        cls.proc = run_pipeline(cls.tmp, [cls.rel["A1"], cls.rel["NEGATIVE"], cls.rel["SIDECAR_OK"]])
+        path = cls.tmp / "out" / "content.json"
+        cls.doc = json.loads(path.read_text()) if path.exists() else None
+        cls.by = {name: p for name, r in cls.rel.items() for p in (cls.doc or {}).get("photos", []) if p["file"] == r}
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_1_the_planted_value_reads_back_and_is_unparseable(self):
+        self.assertEqual(self.readback["GPS:GPSTimeStamp"], "99999999:00:00")
+        exif = self.scan[self.rel["R2"]].exif
+        self.assertEqual(exif["gps_timestamp"], "99999999:00:00")
+        self.assertIsNone(ptime._gps_utc(exif))
+        self.assertEqual(ptime.iphone_utc(exif), datetime(2025, 2, 24, 13, 0, 0, tzinfo=timezone.utc))
+        self.assertEqual(ptime.gps_clock(exif), ("unparseable", None))
+
+    def test_2_run_succeeds_with_scenario_as_offset(self):
+        self.assertEqual(self.proc.returncode, 0, msg=self.proc.stdout + self.proc.stderr)
+        self.assertNotIn("Traceback", self.proc.stderr)
+        self.assertEqual(validate(self.doc, paths.DEFAULT_SCHEMA, self.tmp / "out" / "photos"), [])
+        self.assertIn(
+            "time anchors hallstatt-feb / NIKON D7500: 5 camera frame(s) in 5 shot(s), 3 iPhone photo(s) in 3 shot(s); "
+            "offset derived from 3 anchor(s) in 3 session(s)", self.proc.stdout)
+        self.assertIn("median camera-minus-iPhone delta -47m30s (-2850 s); applied +2850 s", self.proc.stdout)
+        for name in ("A1", "NEGATIVE", "SIDECAR_OK"):
+            t = self.by[name]["time"]
+            self.assertEqual((t["correction_source"], t["offset_applied_s"]), ("iphone-anchor", SLOW_S), name)
 
 
 if __name__ == "__main__":

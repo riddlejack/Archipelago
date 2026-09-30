@@ -235,6 +235,48 @@ class PlantedBasis(unittest.TestCase):
         for p, want in cases:
             self.assertEqual(stats.withheld_reasons(p), want, p)
 
+    def test_policy_withholds_research_files_as_the_site_does(self):
+        # G5: the `file` rule G2 added to withheldReasons (research-folder, file-unknown).
+        # site/scripts/analytics.test.mjs runs these cases, and many more, through both
+        # implementations and requires the same answer.
+        cases = [
+            ({"curation": "keep"}, []),  # no file key: a policy-only record, neither reason
+            ({"curation": "keep", "file": "By Location/2025 Abroad/Trip/2025-02-24/x.jpg"}, []),
+            ({"curation": "keep", "file": "research/x.jpg"}, ["research-folder"]),
+            ({"curation": "keep", "file": "By Location/Trip/Research/x.jpg"}, ["research-folder"]),
+            ({"curation": "keep", "file": "By Location\\Trip\\RESEARCH\\x.jpg"}, ["research-folder"]),
+            ({"curation": "keep", "file": "reſearch/x.jpg"}, ["research-folder"]),  # long s, NFKC
+            ({"curation": "keep", "file": "ｒｅｓｅａｒｃｈ/x.jpg"}, ["research-folder"]),  # fullwidth
+            ({"curation": "keep", "file": "researcher/x.jpg"}, []),
+            ({"curation": "keep", "file": "Research notes/x.jpg"}, []),
+            ({"curation": "keep", "file": "research-2025/x.jpg"}, []),
+            ({"curation": "keep", "file": "Trip/research.jpg"}, []),
+            ({"curation": "keep", "file": None}, ["file-unknown"]),
+            ({"curation": "keep", "file": 42}, ["file-unknown"]),
+            ({"curation": "keep", "file": ["research", "x.jpg"]}, ["file-unknown"]),
+            ({"curation": "reject", "people": "friends-uncleared", "wrong_version": True, "file": "research/x.jpg"},
+             ["reject", "friends-uncleared", "wrong-version", "research-folder"]),
+        ]
+        for p, want in cases:
+            self.assertEqual(stats.withheld_reasons(p), want, p)
+
+    def test_planted_research_photo_leaves_every_view(self):
+        # G5 planted negative: a copy of a real photo pointed into research/ (planted; the
+        # pipeline refuses such a row at ingest) is left out exactly as the site leaves it out.
+        doc = real_doc()
+        want = stats.compute(copy.deepcopy(doc["photos"]))
+        planted = copy.deepcopy(by_id(doc)["hallstatt-apr-20250427-001"])
+        planted["id"] = "planted-research-001"
+        planted["file"] = "research/planted-by-g5-test.jpg"
+        planted["time"]["correction_source"] = "manual"  # planted: it would be placed on the clock if counted
+        doc["photos"].append(planted)
+        self.assertEqual(stats.withheld_reasons(planted), ["research-folder"])
+        a = stats.compute(doc["photos"])
+        self.assertNotIn("planted-research-001", json.dumps(a))
+        self.assertEqual(a["basis"]["left_out"], 1)
+        want["basis"]["left_out"] = 1
+        self.assertEqual(a, want)
+
 
 class PlantedStacks(unittest.TestCase):
     def test_planted_stack_adds_its_total_exposure(self):

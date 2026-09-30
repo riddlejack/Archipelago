@@ -1,8 +1,8 @@
 ---
 // Exposure ledger (T16; vision section 4, item 16). The semester's exposure numbers,
-// each with the photographs it came from, its source and its coverage. Every value is
-// recomputed from the photos by analyticsFor() before anything renders, and the build
-// fails on any disagreement with content.json.
+// each with the photographs it came from (by title and id, since titles repeat), its
+// source and its coverage. Every value is recomputed from the photos by analyticsFor()
+// before anything renders, and the build fails on any disagreement with content.json.
 //
 // Coverage. Every row says how many exposures it stands on. A row over incomplete data
 // says so in its label ("highest ISO among 12 of 13 exposures") and names each exposure
@@ -15,7 +15,7 @@
 // Props: `analytics` and `photos` default to content.json's (a preview or a planted
 // test passes both).
 import type { Photo } from '../lib/content';
-import { analyticsFor, countWord, coveredText, formatSeconds, gapText, nameOf, type Coverage, type LedgerEntry } from './analytics';
+import { analyticsFor, countWord, coveredText, formatSeconds, gapText, titledId, type Coverage, type LedgerEntry } from './analytics';
 
 interface Props {
   analytics?: unknown;
@@ -23,7 +23,7 @@ interface Props {
 }
 
 const { a, photos } = analyticsFor(Astro.props.analytics, Astro.props.photos);
-const names = (e: LedgerEntry) => e.inputs.map((id) => nameOf(id, photos)).join(' · ');
+const names = (e: LedgerEntry) => e.inputs.map((id) => titledId(id, photos)).join(' · ');
 const nPhotos = a.basis.photos.length;
 const inGroups = a.basis.same_frame.reduce((n, g) => n + g.length, 0);
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
