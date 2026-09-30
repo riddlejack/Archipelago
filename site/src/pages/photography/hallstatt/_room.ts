@@ -64,6 +64,7 @@ export function hallstattRoom(variant: Variant): RoomConfig {
           },
           { kind: 'slot', name: 'story-climb' },
           { kind: 'photo', id: PHOTO.night, size: 'sky' },
+          { kind: 'slot', name: 'night-ledger' },
         ],
       },
     ],

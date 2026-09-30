@@ -26,7 +26,8 @@
         "relief": "hallstatt",
         "entry": "climb-metres"
       },
-      "detail": "height of the Salzbergbahn's top station above its valley station"
+      "detail": "height of the Salzbergbahn's top station above its valley station",
+      "inline": "{value} up"
     },
     {
       "id": "track-metres",
@@ -54,7 +55,8 @@
       "value": "at least an hour",
       "unit": "",
       "source": "jack",
-      "quote": "It took definitely at least an hour, maybe longer."
+      "quote": "It took definitely at least an hour, maybe longer.",
+      "inline": "{value} on the stairs"
     },
     {
       "id": "exposure",
@@ -64,7 +66,8 @@
         "photo": "hallstatt-apr-20250427-001",
         "field": "exposure"
       },
-      "detail": "one frame, not a stack; the stars trailed a little over the exposure, and Jack wants to shoot or edit it again"
+      "detail": "one frame, not a stack; the stars trailed a little over the exposure, and Jack wants to shoot or edit it again",
+      "inline": "{value}"
     },
     {
       "id": "local-time",
@@ -74,7 +77,8 @@
         "photo": "hallstatt-apr-20250427-001",
         "field": "time"
       },
-      "detail": "Jack's time, which the fit of skyline and stars agrees with"
+      "detail": "Jack's time, which the fit of skyline and stars agrees with",
+      "inline": "{value}"
     },
     {
       "id": "pointing",
@@ -83,7 +87,8 @@
       "from": {
         "data": "hallstatt-night.pointing",
         "entry": "pointing"
-      }
+      },
+      "inline": "into {value}"
     },
     {
       "id": "moon",
@@ -92,7 +97,8 @@
       "from": {
         "data": "hallstatt-night.astronomy",
         "entry": "moon"
-      }
+      },
+      "inline": "{value}"
     },
     {
       "id": "air-temperature",
@@ -101,7 +107,8 @@
       "from": {
         "data": "hallstatt-night.weather",
         "entry": "air-temperature"
-      }
+      },
+      "inline": "{value}"
     },
     {
       "id": "sky-glow",

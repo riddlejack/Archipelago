@@ -5,7 +5,7 @@
 // stood. Every number comes from the content set (stories/hallstatt-lake.json and
 // the data pipeline/conditions.py computed beside it).
 import { displayable, type Photo } from '../../../lib/content';
-import Ledger from '../../../components/ledger/Ledger.astro';
+import LedgerLine from '../../../components/ledger/LedgerLine.astro';
 import StoryText from '../../../components/ledger/StoryText.astro';
 import { currentMode, story } from '../../../components/ledger/stories';
 import StackSequence from '../../../components/stack/StackSequence.astro';
@@ -74,7 +74,8 @@ const CELL = '(min-width: 960px) 34vw, 100vw';
           </figcaption>
         </figure>
       )}
-      <Ledger entries={s.shown} heading="The frames" layout="grid" />
+      <LedgerLine entries={s.shown} id="lake" label="The lake stack in figures" />
+
       <div class="hs__pair">
         {view && (
           <figure class="hs__where">
@@ -95,7 +96,7 @@ const CELL = '(min-width: 960px) 34vw, 100vw';
   .hs {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 44px;
+    gap: 28px;
     padding: 12px 24px 0;
     color: var(--ink);
     --ledger-ink: var(--ink);
@@ -146,7 +147,7 @@ const CELL = '(min-width: 960px) 34vw, 100vw';
     outline-offset: 3px;
   }
   .trio__caption {
-    margin-top: 10px;
+    margin-top: 8px;
     color: var(--ink-muted);
     font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
     font-variant-numeric: tabular-nums;

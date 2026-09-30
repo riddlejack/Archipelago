@@ -33,7 +33,8 @@
       "from": {
         "photo": "hallstatt-apr-20250428-001",
         "field": "stack.frames"
-      }
+      },
+      "inline": "{value} frames"
     },
     {
       "id": "shutter-open",
@@ -42,7 +43,8 @@
       "from": {
         "photo": "hallstatt-apr-20250428-001",
         "field": "stack.total_exposure_s"
-      }
+      },
+      "inline": "{value} open"
     },
     {
       "id": "span",
@@ -51,7 +53,8 @@
       "from": {
         "photo": "hallstatt-apr-20250428-001",
         "field": "stack.span_s"
-      }
+      },
+      "inline": "{value}"
     },
     {
       "id": "first-frame",
@@ -60,7 +63,8 @@
       "from": {
         "photo": "hallstatt-apr-20250428-001",
         "field": "stack.first_frame"
-      }
+      },
+      "inline": "{value}"
     },
     {
       "id": "air-temperature",
@@ -69,7 +73,8 @@
       "from": {
         "data": "hallstatt-lake.weather",
         "entry": "air-temperature"
-      }
+      },
+      "inline": "{value}"
     },
     {
       "id": "sunrise",
@@ -78,7 +83,8 @@
       "from": {
         "data": "hallstatt-lake.astronomy",
         "entry": "sunrise"
-      }
+      },
+      "inline": "sunrise {value}"
     }
   ],
   "conditions": [

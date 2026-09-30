@@ -1,0 +1,148 @@
+---
+// A story's ledger as one line under its photograph (Hallstatt room): the entries
+// that declare an `inline` form, joined by " · ", e.g. "68 frames · 16.7 s open ·
+// 62 s · 07:02 CEST · ≈ 9 °C". Each figure shows what it is and where it came from
+// on hover or keyboard focus; the full list, with every source, licence and
+// explanation, sits in a collapsed "How these were measured". Estimated values
+// carry "≈" on the line and "estimated" in the list. Only sourced entries with a
+// value render (renderable() in ledger.ts).
+import Ledger from './Ledger.astro';
+import { formatValue, renderable, type ShownEntry } from './ledger';
+
+interface Props {
+  entries: readonly ShownEntry[];
+  /** Sources whose notice is already shown elsewhere on the page. */
+  noticesShownElsewhere?: readonly string[];
+  /** Accessible name of the line. */
+  label: string;
+  /** Unique on the page; prefixes the tooltips' ids. */
+  id: string;
+}
+
+const { entries, noticesShownElsewhere = [], label, id } = Astro.props;
+const rows = renderable(entries) as ShownEntry[];
+const inline = rows
+  .filter((r) => r.inline)
+  .map((r) => {
+    // A value that is itself a list (an exposure) reads with commas inside the line.
+    const value = formatValue(r).replace(/ · /g, ', ');
+    const text = r.inline!.replace('{value}', `${r.estimated ? '≈ ' : ''}${value}`);
+    return { r, text, tipId: `tip-${id}-${r.id}` };
+  });
+---
+
+{
+  rows.length > 0 && (
+    <div class="lline">
+      <p class="lline__line" aria-label={label}>
+        {inline.map(({ r, text, tipId }, i) => (
+          <>
+            {i > 0 && <span class="lline__sep" aria-hidden="true"> · </span>}
+            <span class="lline__item" tabindex="0" aria-describedby={tipId}>
+              {text}
+              <span class="lline__tip" role="tooltip" id={tipId}>
+                <span class="lline__tip-label">{r.label}{r.estimated ? ', estimated' : ''}</span>
+                {r.detail && <span class="lline__tip-detail">{r.detail}</span>}
+                <span class="lline__tip-source">{r.source_label}</span>
+              </span>
+            </span>
+          </>
+        ))}
+      </p>
+      <details class="lline__how">
+        <summary>How these were measured</summary>
+        <Ledger entries={rows} heading="Every figure, with its source" noticesShownElsewhere={noticesShownElsewhere} />
+      </details>
+    </div>
+  )
+}
+
+<style>
+  .lline {
+    color: var(--ink-muted, #a8a39a);
+    font: 400 13px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    --ledger-ink: var(--ink, #ebe7e0);
+    --ledger-muted: var(--ink-muted, #a8a39a);
+  }
+  .lline__line {
+    margin: 0;
+    color: var(--ink, #ebe7e0);
+    font-size: 14px;
+    letter-spacing: 0.01em;
+  }
+  .lline__sep {
+    color: var(--ink-muted, #a8a39a);
+  }
+  .lline__item {
+    position: relative;
+    white-space: nowrap;
+    border-bottom: 1px dotted color-mix(in oklab, var(--ink, #ebe7e0) 35%, transparent);
+    cursor: help;
+    outline: none;
+  }
+  .lline__item:focus-visible {
+    outline: 2px solid var(--ink, #ebe7e0);
+    outline-offset: 2px;
+  }
+  .lline__tip {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 10px);
+    z-index: 5;
+    display: grid;
+    gap: 3px;
+    width: max-content;
+    max-width: 300px;
+    padding: 9px 11px;
+    border: 1px solid color-mix(in oklab, var(--ink, #ebe7e0) 18%, transparent);
+    border-radius: 4px;
+    background: rgb(12 12 12 / 0.94);
+    color: var(--ink-muted, #a8a39a);
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: normal;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  /* Not displayed until asked for, so a tooltip near an edge never widens the page. */
+  .lline__item:not(:hover):not(:focus) .lline__tip {
+    display: none;
+  }
+  .lline__tip-label {
+    color: var(--ink, #ebe7e0);
+  }
+  .lline__tip-source {
+    font-size: 11px;
+  }
+  .lline__how {
+    margin-top: 8px;
+  }
+  .lline__how summary {
+    display: inline-block;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--ink-muted, #a8a39a);
+    list-style: none;
+  }
+  .lline__how summary::-webkit-details-marker {
+    display: none;
+  }
+  .lline__how summary::before {
+    content: '+ ';
+  }
+  .lline__how[open] summary::before {
+    content: '– ';
+  }
+  .lline__how summary:hover,
+  .lline__how summary:focus-visible {
+    color: var(--ink, #ebe7e0);
+  }
+  .lline__how[open] {
+    padding-bottom: 12px;
+  }
+  .lline__how :global(.ledger) {
+    margin-top: 14px;
+    max-width: 760px;
+  }
+</style>

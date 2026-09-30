@@ -47,6 +47,8 @@ export interface ShownEntry {
   licence_url?: string;
   /** Attribution the data's licence requires wherever it is shown. */
   notice?: string;
+  /** How the entry reads in a one-line ledger, "{value} frames"; absent: the entry is in the full list only. */
+  inline?: string;
 }
 
 export type WithheldReason = 'time-uncorrected' | 'photo-withheld';
@@ -188,6 +190,9 @@ export function validateStoryFile(file: unknown): string[] {
       if (nonEmpty(raw[k]) && /\d/.test(raw[k] as string)) p.push(`${at}: ${k} contains a digit; numbers come from sources, not typed text`);
     }
     if (raw.detail !== undefined && !nonEmpty(raw.detail)) p.push(`${at}: detail, when present, must be non-empty`);
+    if (raw.inline !== undefined && !(nonEmpty(raw.inline) && (raw.inline as string).includes('{value}') && !/\d/.test(raw.inline as string))) {
+      p.push(`${at}: inline must contain {value} and no digits`);
+    }
     const from = raw.from;
     if (from === undefined) {
       // A literal entry: only Jack's own words, quoted.
@@ -311,7 +316,13 @@ export function resolveStory(file: unknown, deps: Deps): ResolvedStory {
   const withheld: WithheldEntry[] = [];
   for (const e of f.ledger as Record<string, any>[]) {
     const at = `ledger entry ${e.id}`;
-    const base = { id: e.id as string, label: e.label as string, source: e.source as SourceKey, ...(e.detail ? { detail: e.detail as string } : {}) };
+    const base = {
+      id: e.id as string,
+      label: e.label as string,
+      source: e.source as SourceKey,
+      ...(e.detail ? { detail: e.detail as string } : {}),
+      ...(e.inline ? { inline: e.inline as string } : {}),
+    };
     if (!e.from) {
       shown.push({ ...base, value: e.value, unit: e.unit, estimated: false, source_label: 'Jack, from memory' });
       continue;

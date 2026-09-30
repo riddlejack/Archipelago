@@ -4,7 +4,6 @@
 // basin hillshade with its profile beneath, and the two staircase clips as an
 // optional, muted watch. Every number comes from the content set
 // (stories/hallstatt-night.json and the data beside it).
-import Ledger from '../../../components/ledger/Ledger.astro';
 import StoryText from '../../../components/ledger/StoryText.astro';
 import { currentMode, story } from '../../../components/ledger/stories';
 import Relief from '../../../atmosphere/relief/Relief.astro';
@@ -44,7 +43,6 @@ const town = basemap.places.find((p) => p.name === 'Hallstatt');
           />
         </div>
       )}
-      <Ledger entries={s.shown} heading="The night" noticesShownElsewhere={['dem']} layout="grid" />
     </article>
   )
 }
