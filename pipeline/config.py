@@ -6,8 +6,14 @@ archive's research/ folder through a symlink (a linked folder or a linked file),
 before any archive file is read. It resolves each path (symlink metadata only;
 no file is opened) and compares every folder on the way with the archive's
 research/ folder by identity, so a different spelling or case cannot slip past.
-load_trips refuses a trip whose archive folders name a research folder; that
-check reads the names only (a symlink inside a trip folder is geo.py's to skip).
+load_trips checks each trip's archive folders, which geo.scan_trip reads
+recursively for the trip centroid: by name, a folder must be a relative path whose
+first component is 'By Location', with no '.' or '..' component and no component
+named research; given the archive root, it is also resolved with symlinks
+followed and must stay inside the archive's 'By Location/' folder, must not reach
+the archive's research/ folder, and must not contain it. What lies inside a trip
+folder (a nested research/ folder, a symlink deeper down) is not examined here;
+that is geo.py's scan to skip.
 This guards the path, not what other archive folders contain: a copy of a
 research file saved elsewhere in the archive is not detected.
 """
@@ -69,8 +75,85 @@ class SelectionRow:
     line: int = field(default=0, compare=False)
 
 
-def load_trips(path: Path) -> dict:
+# Every trip folder lies below this folder of the archive root.
+BY_LOCATION = "By Location"
+
+# What load_trips checks, word for word in its error message.
+TRIP_FOLDER_NAME_RULE = (
+    f"by name, a trip folder must be a relative path whose first component is '{BY_LOCATION}', "
+    f"with no '.' or '..' component and no component named {RESEARCH_DIR} in any case or spelling"
+)
+TRIP_FOLDER_LINK_RULE = (
+    f"with symlinks followed from the archive root, it must stay inside the archive's '{BY_LOCATION}/' folder, "
+    f"must not reach the archive's {RESEARCH_DIR}/ folder, and must not contain it"
+)
+
+
+def _trip_folder_name_problem(folder):
+    """Why `folder` fails the by-name rule (TRIP_FOLDER_NAME_RULE), or None. Reads nothing on disk."""
+    if not isinstance(folder, str) or not folder.strip():
+        return "is not a folder path"
+    if names_research(folder):
+        return f"is in a {RESEARCH_DIR}/ folder"
+    posix = folder.replace("\\", "/")
+    if posix.startswith("/"):
+        return "is absolute"
+    parts = [c for c in posix.split("/") if c != ""]
+    if ".." in parts:
+        return "has a '..' component"
+    if "." in parts:
+        return "is '.'" if parts == ["."] else "has a '.' component"
+    if not parts or parts[0] != BY_LOCATION:
+        return f"does not begin with '{BY_LOCATION}/'"
+    return None
+
+
+def _trip_folder_link_problem(archive: Path, folder: str):
+    """Why `folder`, resolved under `archive` with symlinks followed, fails TRIP_FOLDER_LINK_RULE, or None.
+
+    Metadata only (lstat, readlink, stat); no folder is listed and no file is opened.
+    A folder that does not exist passes (geo.scan_trip skips it). A path that cannot
+    be resolved (a symlink loop, a permission error) raises OSError or RuntimeError.
+    """
+    root = Path(archive).resolve(strict=True)
+    reach = research_reach(root, folder)
+    if reach:
+        return f"reaches the archive's {RESEARCH_DIR}/ folder through a symlink ({reach})"
+    base = (root / BY_LOCATION).resolve()
+    target = (root / folder).resolve()
+    if target != base and base not in target.parents:
+        return f"resolves outside the archive's '{BY_LOCATION}/' folder (to {target})"
+    try:
+        research = (root / RESEARCH_DIR).resolve(strict=True)
+        here = _identity(target)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    # The centroid scan is recursive: a trip folder that holds research/, by path or by identity, is refused.
+    for folder_up in (research, *research.parents):
+        if folder_up == target or _identity(folder_up) == here:
+            return f"contains the archive's {RESEARCH_DIR}/ folder (at {research})"
+    return None
+
+
+def load_trips(path: Path, archive: Path = None) -> dict:
+    """Read trips.json and check every trip's archive folders.
+
+    geo.scan_trip reads every image under a trip's archive folders for its
+    centroid, so each folder is checked here before any archive file is read.
+    Always, by name (TRIP_FOLDER_NAME_RULE): a relative path whose first
+    component is 'By Location', with no '.' or '..' component and no component
+    named research (names_research: any case, NFKC spellings). When `archive`
+    is given, also with symlinks followed (TRIP_FOLDER_LINK_RULE): the folder
+    must resolve inside the archive's 'By Location/' folder, must not reach
+    the archive's research/ folder (research_reach, G2's guard), and must not
+    contain it; a folder that cannot be resolved is refused. Without `archive`
+    only the names are checked, and the error message says so. Nothing inside
+    a trip folder is examined: a nested research/ folder or a symlink deeper
+    down is geo.py's scan to skip.
+    """
     data = json.loads(Path(path).read_text(encoding="utf-8"))
+    checked = TRIP_FOLDER_NAME_RULE + (f"; {TRIP_FOLDER_LINK_RULE}" if archive is not None else
+                                       "; symlinks were not followed (no archive root given)")
     trips = {}
     for raw in data["trips"]:
         tid = raw["id"]
@@ -80,12 +163,14 @@ def load_trips(path: Path) -> dict:
             raise ConfigError(f"{path}: duplicate trip id {tid!r}")
         ZoneInfo(raw["tz"])  # raises if the IANA zone is unknown
         for folder in raw.get("archive_folders", []):
-            # geo.scan_trip reads every image under these folders for the trip centroid.
-            if names_research(folder):
-                raise ConfigError(
-                    f"{path}: trip {tid!r}: archive folder {folder!r} is in a {RESEARCH_DIR}/ folder; "
-                    f"the trip-folder scan never reads the archive's {RESEARCH_DIR}/ folder"
-                )
+            problem = _trip_folder_name_problem(folder)
+            if problem is None and archive is not None:
+                try:
+                    problem = _trip_folder_link_problem(archive, folder)
+                except (OSError, RuntimeError) as e:
+                    problem = f"cannot be resolved to rule out the archive's {RESEARCH_DIR}/ folder ({e})"
+            if problem:
+                raise ConfigError(f"{path}: trip {tid!r}: archive folder {folder!r} {problem}. Checked: {checked}")
         trips[tid] = Trip(
             id=tid,
             sequence=int(raw["sequence"]),

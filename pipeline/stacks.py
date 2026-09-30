@@ -37,6 +37,19 @@ with its source. A declared count that disagrees with the frames on disk, a
 method this stage cannot stack, or a missing count or source is an error that
 fails the run; the stage never substitutes a guess.
 
+Nothing is read from the archive's research/ folder. Before any entry is
+stacked, every entry's frame paths are checked with G2's guard (config.py's
+names_research and research_reach): frames_dir must be a path that names no
+research folder (any case or NFKC spelling) and does not reach the archive's
+research/ folder once symlinks are followed (by resolved path or by folder
+identity); frame_glob must be a file-name pattern (no '/', '\\' or '..'); and
+no entry that frames_dir and frame_glob list may name or reach research/. A
+refused entry fails the run, naming the manifest and the entry, before any frame
+is listed from a refused folder or read, and no intermediate is written for any
+entry. These checks read metadata only (lstat, readlink, stat, and the listing
+of a frames folder that passed). They guard paths, not file contents: a copy of
+a research file saved in a frames folder is not detected.
+
 Limits, stated in each record: frames are not aligned (`aligned: false`); RAW
 frames are decoded from the camera's embedded full-size JPEG
 (`frame_decode: embedded-jpeg`), i.e. the camera's rendering, not Jack's edit;
@@ -57,6 +70,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageCms, ImageMath, ImageOps
 
 from . import exif, paths, renditions
+from .config import RESEARCH_DIR, names_research, research_reach
 
 LADDER = (1, 2, 4, 8, 16, 32, 64, 128)
 MANIFEST_ENV = "PHOTO_STACKS_MANIFEST"
@@ -344,6 +358,79 @@ def manifest_path(ctx: dict):
     return Path(p) if p else DEFAULT_MANIFEST
 
 
+def _frames_dir_problem(value, archive: Path):
+    """Why a manifest frames_dir could lead into the archive's research/ folder, or None. Metadata only."""
+    if value is None or value == "":
+        return None  # no frames_dir: no frame is read
+    if not isinstance(value, (str, os.PathLike)):
+        return f"frames_dir {value!r} is not a path, so it cannot be shown to lie outside {RESEARCH_DIR}/"
+    if names_research(os.fspath(value)):
+        return f"frames_dir {os.fspath(value)!r} is in a {RESEARCH_DIR}/ folder"
+    folder = resolve_frames_dir(value, archive)
+    try:
+        reach = research_reach(archive, str(folder))
+    except (OSError, RuntimeError) as e:
+        return f"cannot resolve frames_dir {os.fspath(value)!r} to rule out the archive's {RESEARCH_DIR}/ folder: {e}"
+    if reach:
+        return f"frames_dir {os.fspath(value)!r} reaches the archive's {RESEARCH_DIR}/ folder through a symlink ({reach})"
+    return None
+
+
+def _frame_glob_problem(pattern):
+    if pattern is None:
+        return None
+    if not isinstance(pattern, str) or not pattern or "/" in pattern or "\\" in pattern or ".." in pattern:
+        return f"frame_glob {pattern!r} is not a file-name pattern inside frames_dir (no '/', '\\' or '..')"
+    return None
+
+
+def entry_path_problems(entry: dict, archive: Path) -> list:
+    """Why this manifest entry's frame paths could lead into the archive's research/ folder; [] when they cannot.
+
+    frames_dir and frame_glob are checked first, by name and with symlinks followed,
+    without listing anything; only a frames folder that passes is listed, and each
+    entry it lists (with frame_glob) must neither name research nor reach the
+    archive's research/ folder. Nothing is opened.
+    """
+    problems = [x for x in (_frames_dir_problem(entry.get("frames_dir"), archive),
+                            _frame_glob_problem(entry.get("frame_glob"))) if x]
+    if problems:
+        return problems
+    folder = resolve_frames_dir(entry.get("frames_dir"), archive)
+    if folder is None or not folder.is_dir():
+        return []
+    pattern = entry.get("frame_glob")
+    try:
+        listed = sorted(folder.glob(pattern) if pattern else folder.iterdir())
+    except OSError as e:
+        return [f"cannot list frames_dir {str(folder)!r} to rule out {RESEARCH_DIR}/: {e}"]
+    for f in listed:
+        if names_research(f.name):
+            problems.append(f"{f.name!r} in frames_dir {str(folder)!r} is named {RESEARCH_DIR}")
+            continue
+        try:
+            reach = research_reach(archive, str(f))
+        except (OSError, RuntimeError) as e:
+            problems.append(f"cannot resolve {f.name!r} in frames_dir {str(folder)!r} to rule out {RESEARCH_DIR}/: {e}")
+            continue
+        if reach:
+            problems.append(f"{f.name!r} in frames_dir {str(folder)!r} reaches the archive's {RESEARCH_DIR}/ folder "
+                            f"through a symlink ({reach})")
+    return problems
+
+
+def manifest_path_errors(entries: list, archive: Path, path) -> list:
+    """One error per manifest entry whose frame paths could lead into research/, naming the manifest and the entry."""
+    errors = []
+    for i, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            continue  # malformed entries are reported by enrich
+        for problem in entry_path_problems(entry, archive):
+            errors.append(f"stack manifest {path} entry {i} (file {entry.get('file')!r}): {problem}; "
+                          f"no frame is read from the archive's {RESEARCH_DIR}/ folder, and no stack is built")
+    return errors
+
+
 def _signature(frames: list, method: str, widths) -> str:
     h = hashlib.sha256()
     h.update(f"{PARAMS_VERSION}|{renditions.PARAMS_VERSION}|{method}|{','.join(map(str, widths))}\n".encode())
@@ -415,6 +502,9 @@ def stack_for(entry: dict, photo_id: str, ctx: dict, widths) -> dict:
     declared = entry.get("frames")
     if declared is not None and (not isinstance(declared, int) or isinstance(declared, bool) or declared < 2):
         raise StackError(f"declared frames {declared!r} must be an integer of at least 2")
+    problems = entry_path_problems(entry, ctx["archive"])
+    if problems:
+        raise StackError("; ".join(problems) + f"; no frame is read from the archive's {RESEARCH_DIR}/ folder")
     frames_dir = resolve_frames_dir(entry.get("frames_dir"), ctx["archive"])
     final = Path(ctx["archive"]) / entry["file"] if entry.get("file") else None
     frames, left_out = sort_frames(frames_dir, entry.get("frame_glob"), final)
@@ -518,6 +608,11 @@ def enrich(doc: dict, ctx: dict) -> list:
     if entries is None:
         print(f"stacks: no manifest at {path}; no stacks declared")
         return consistency_errors(doc, ctx["renditions_dir"], ctx["renditions_url"])
+    # Every entry's frame paths are checked before any entry is stacked, so a refused
+    # manifest reads no frame and writes no intermediate, for that entry or any other.
+    refused = manifest_path_errors(entries, ctx["archive"], path)
+    if refused:
+        return refused + consistency_errors(doc, ctx["renditions_dir"], ctx["renditions_url"])
     by_file = {p["file"]: p for p in doc.get("photos", [])}
     seen = set()
     attached = 0
