@@ -2,6 +2,12 @@
 
 exiftool is required. There is no silent fallback: if it is missing the run
 stops and says how to install it (brew install exiftool).
+
+The camera serial is read for camera identity only (the near-duplicate key, and
+telling bodies of one model apart). Nikon writes it only in its maker notes
+(group `Nikon` under -G1) in its NEFs and in-camera JPEGs, so that group is
+read too. No stage writes the serial to content.json, review.csv or a page, and
+renditions carry no metadata at all (renditions.py).
 """
 
 import json
@@ -38,7 +44,7 @@ PREFERENCE = {
     "offset": ["ExifIFD:OffsetTimeOriginal", "XMP-exif:OffsetTimeOriginal"],
     "make": ["IFD0:Make"],
     "model": ["IFD0:Model"],
-    "serial": ["ExifIFD:SerialNumber", "MakerNotes:SerialNumber", "XMP-aux:SerialNumber"],
+    "serial": ["ExifIFD:SerialNumber", "MakerNotes:SerialNumber", "XMP-aux:SerialNumber", "Nikon:SerialNumber"],
     "lens": ["ExifIFD:LensModel", "XMP-aux:Lens"],
     "exposure_time": ["ExifIFD:ExposureTime"],
     "fnumber": ["ExifIFD:FNumber"],

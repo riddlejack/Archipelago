@@ -30,7 +30,12 @@ the network. It refuses, loudly, to render:
   ones by more than 20 m.
 
 Outputs, written to site/src/atmosphere/relief/generated/ (or PHOTO_TERRAIN_OUT),
-only when every check passes, and only when they differ from what is there:
+only when every check passes, and only when they differ from what is there.
+Generated outputs are never hand-edited: every build recomputes them in memory
+(under a second) and, when the recorded inputs_key says the inputs are the same,
+fails on any output file whose bytes differ from what the generator produces,
+naming the file (and, for the JSON, the first differing field). A missing output
+is written; changed inputs rewrite the outputs:
 
 * <region>.hillshade-<w>.webp: monochrome Horn hillshade (azimuth 315, altitude
   45, no vertical exaggeration) of the DEM resampled bicubically to square
@@ -60,7 +65,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, features
 from PIL.TiffImagePlugin import ImageFileDirectory_v2
 
 from . import paths
@@ -786,6 +791,9 @@ def inputs_key(manifest) -> str:
         "code": sha256_file(Path(__file__)),
         "params": [PARAMS_VERSION, AZIMUTH_DEG, ALTITUDE_DEG, Z_FACTOR, IMAGE_WIDTHS, WEBP_QUALITY,
                    PROFILE_STEP_M, TOLERANCE_M, LEDGER_ROUNDING_M, Image.__version__],
+        # A different WebP encoder may encode the same pixels to other bytes: that is new
+        # outputs from new inputs, not a hand edit.
+        "encoder": f"libwebp {features.version('webp')}",
         "dem": manifest["dem"]["sha256"],
         "osm": (manifest.get("osm") or {}).get("sha256"),
         "wikidata": (manifest.get("wikidata") or {}).get("sha256"),
@@ -986,38 +994,78 @@ def _encode_webp(im) -> bytes:
     return buf.getvalue()
 
 
+def _first_difference(a, b, path="$"):
+    """The first JSON path where a and b differ, with both values (short), or None."""
+    if type(a) is not type(b):
+        return f"{path}: {json.dumps(a)[:60]} here, generator makes {json.dumps(b)[:60]}"
+    if isinstance(a, dict):
+        for k in sorted(set(a) | set(b)):
+            if k not in a or k not in b:
+                return f"{path}.{k}: {'missing here' if k not in a else 'not made by the generator'}"
+            d = _first_difference(a[k], b[k], f"{path}.{k}")
+            if d:
+                return d
+        return None
+    if isinstance(a, list):
+        for i, (x, y) in enumerate(zip(a, b)):
+            d = _first_difference(x, y, f"{path}[{i}]")
+            if d:
+                return d
+        return None if len(a) == len(b) else f"{path}: {len(a)} items here, generator makes {len(b)}"
+    return None if a == b else f"{path}: {json.dumps(a)[:60]} here, generator makes {json.dumps(b)[:60]}"
+
+
 def build_region(region: Region, cache_dir: Path, out_dir: Path, log=print):
-    """Render one region from the cache. Writes only after every check passes; returns the document."""
+    """Render one region from the cache. Writes only after every check passes; returns the document.
+
+    The outputs are recomputed on every build (every check runs every time). When the JSON on disk
+    records the same inputs_key, the outputs on disk must be byte-identical to that recomputation:
+    a hand-edited or corrupted output fails the build rather than being trusted or silently replaced.
+    """
     manifest, _, _, _ = load_cached(region, cache_dir)
     json_path = out_dir / f"{region.id}.json"
     key = inputs_key(manifest)
-    try:
-        current = json.loads(json_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        current = None
-    if current and current.get("inputs_key") == key and all(
-        (out_dir / img["file"]).is_file() and sha256_file(out_dir / img["file"]) == img["sha256"]
-        for img in current["hillshade"]["images"]
-    ):
-        # Same inputs, same parameters, outputs intact: re-run the cheap checks, skip the render.
-        compute_checks_only(region, cache_dir, current)
-        log(f"terrain: {region.id}: outputs current (inputs {key[:12]}); nothing written")
-        return current
 
     doc, images = compute_region(region, cache_dir)
-    encoded = []
+    outputs = []
     for name, im in images:
         data = _encode_webp(im)
-        encoded.append((name, data))
+        outputs.append((name, data))
         doc["hillshade"]["images"].append({"file": name, "width": im.width, "height": im.height,
                                            "sha256": sha256_bytes(data)})
-    for name, data in encoded:
+    body = _json_bytes(doc)
+    outputs.append((json_path.name, body))
+
+    current = None
+    if json_path.is_file():
+        try:
+            current = json.loads(json_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+            raise TerrainError(
+                f"{json_path} exists but cannot be read ({e}); generated outputs are never hand-edited. "
+                f"Restore it (git checkout -- {json_path}) or delete it and re-run to regenerate")
+    if isinstance(current, dict) and current.get("inputs_key") == key:
+        edited = []
+        for name, data in outputs:
+            p = out_dir / name
+            if p.is_file() and p.read_bytes() != data:
+                where = _first_difference(current, doc) if name == json_path.name else None
+                edited.append(f"{name}" + (f" ({where})" if where else f" (sha256 {sha256_file(p)[:12]}, "
+                                                                     f"generator makes {sha256_bytes(data)[:12]})"))
+        if edited:
+            raise TerrainError(
+                f"{region.id}: generated output(s) in {out_dir} differ from what the generator makes from the same "
+                f"inputs (inputs {key[:12]}): {'; '.join(edited)}. Generated outputs are never hand-edited; "
+                "restore them (git checkout) or delete them and re-run to regenerate")
+        missing = [name for name, _ in outputs if not (out_dir / name).is_file()]
+        if not missing:
+            log(f"terrain: {region.id}: outputs current (inputs {key[:12]}); nothing written")
+            return doc
+
+    for name, data in outputs:
         p = out_dir / name
         if not p.is_file() or p.read_bytes() != data:
             _atomic_write_bytes(p, data)
-    body = _json_bytes(doc)
-    if not json_path.is_file() or json_path.read_bytes() != body:
-        _atomic_write_bytes(json_path, body)
     msg = f"terrain: {region.id}: hillshade {', '.join(f'{i['width']}x{i['height']}' for i in doc['hillshade']['images'])}"
     if doc["profile"]:
         msg += (f"; {doc['line']['name']} {doc['profile']['horizontal_m']} m horizontal, "
@@ -1025,13 +1073,6 @@ def build_region(region: Region, cache_dir: Path, out_dir: Path, log=print):
                 f"ledger climb-metres {doc['ledger'][0]['value']} m (source dem)")
     log(msg + f"; wrote {out_dir}")
     return doc
-
-
-def compute_checks_only(region: Region, cache_dir: Path, current: dict):
-    """On a skipped render, still refuse outputs whose recorded checks do not pass."""
-    for c in current.get("checks", {}).get("endpoints", []) + current.get("checks", {}).get("reference", []):
-        if not c.get("pass"):
-            raise TerrainError(f"recorded check failed for {c.get('role')}: {c}")
 
 
 def enrich(doc: dict, ctx: dict) -> list:

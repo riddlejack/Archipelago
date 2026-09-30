@@ -38,6 +38,10 @@ const profileLabel =
     ? `Elevation profile of the ${line.name} ${line.kind}: ${metres(valley.ele_dem_m)} at the valley station to ` +
       `${metres(top.ele_dem_m)} at the top station over ${metres(data.profile.horizontal_m)} horizontally, drawn at true scale.`
     : '';
+// The OSM attribution guidelines ask for the notice to link to the copyright page.
+const OSM_NOTICE = '© OpenStreetMap contributors';
+const OSM_COPYRIGHT = 'https://www.openstreetmap.org/copyright';
+const creditParts = `${data.attribution.join('. ')}.`.split(OSM_NOTICE);
 ---
 
 <figure class="relief" data-relief={data.region} data-rise={rise ?? undefined}>
@@ -91,7 +95,7 @@ const profileLabel =
       {line && <>The line is the {line.kind}'s track as mapped in OpenStreetMap, not a GPS track. </>}
       Elevations from the Copernicus GLO-30 surface model, which includes trees and buildings{prof ? '; profile at true scale' : ''}.
     </span>
-    <small class="relief__credit" data-relief-attribution>{data.attribution.join('. ')}.</small>
+    <small class="relief__credit" data-relief-attribution>{creditParts.map((part, i) => (<>{i > 0 && <a href={OSM_COPYRIGHT}>{OSM_NOTICE}</a>}{part}</>))}</small>
   </figcaption>
 </figure>
 
@@ -177,6 +181,9 @@ const profileLabel =
   .relief__credit {
     color: #8a8a8a;
     font-size: 11px;
+  }
+  .relief__credit a {
+    color: inherit;
   }
   /* The line draws itself uphill. Default: drawn (no JavaScript, reduced motion). */
   .relief [data-draw] {

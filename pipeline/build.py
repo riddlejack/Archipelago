@@ -8,6 +8,13 @@ validate (schema + policy) -> write content.json and review.csv.
 Nothing is written to content.json or review.csv unless validation passes and
 every asset processed without error. A failed document is saved to
 <cache-dir>/content.invalid.json for inspection.
+
+One exception to "every asset": a photo whose palette cannot be extracted
+(palette.PaletteError, e.g. a flat or two-tone image with fewer than three
+distinguishable colours) is withheld rather than stopping the run. It gets no
+renditions and no content.json record, and a stderr line names it and gives the
+reason; the other photos are written as usual. Its palette is never padded, and
+its review.csv row, if any, is kept. Any other error still fails the run.
 """
 
 import argparse
@@ -271,7 +278,11 @@ def main(argv=None) -> int:
             a.width, a.height = 1, 1
     assets = resolve_near_duplicates(assets, log)
 
-    ids.assign_ids(assets, trips, ids.load_registry(content_out))
+    registry = ids.load_registry(content_out)
+    # A withheld photo leaves content.json but keeps its review.csv row: reserve every id in the
+    # sheet so that a new photo can never be given another photo's id, and with it that photo's marks.
+    registry[2].update(prior_review)
+    ids.assign_ids(assets, trips, registry)
     ptime.assign_times(assets, trips)
     centroids = geo.trip_centroids(archive, trips, {a.trip for a in assets})
     for tid, c in sorted(centroids.items()):
@@ -280,6 +291,7 @@ def main(argv=None) -> int:
 
     cache = renditions.RenditionCache(cache_dir)
     encoded = 0
+    withheld = []
     for a in assets:
         if a.errors:
             continue
@@ -292,7 +304,8 @@ def main(argv=None) -> int:
         try:
             a.palette = palette.extract_palette(img)
         except palette.PaletteError as e:
-            a.errors.append(f"palette: {e}")
+            # This photo only: withheld, never padded; the run goes on for the others.
+            withheld.append((a, f"palette: {e}"))
             continue
         sizes, n = renditions.write_renditions(
             img, a.id, a.sha256, renditions_dir, args.renditions_url, widths, cache
@@ -304,6 +317,18 @@ def main(argv=None) -> int:
 
     for line in log:
         print(line)
+    for a, why in withheld:
+        print(f"withheld: {a.id} ({a.sel.archive_path}): {why}; not in content.json this run", file=sys.stderr)
+    if withheld:
+        gone = {id(a) for a, _ in withheld}
+        assets = [a for a in assets if id(a) not in gone]
+        for a in assets:
+            a.same_frame_as = [o for o in a.same_frame_as if id(o) not in gone]
+        print(f"withheld: {len(withheld)} photo(s) with no usable palette (listed on stderr); "
+              f"{len(assets)} photo(s) go on")
+        if not assets:
+            print("error: every selected photo was withheld; nothing written", file=sys.stderr)
+            return 1
     failed = [a for a in assets if a.errors]
     for a in failed:
         for e in a.errors:

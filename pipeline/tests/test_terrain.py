@@ -352,6 +352,80 @@ class PlantedNegatives(unittest.TestCase):
             with self.assertRaisesRegex(terrain.TerrainError, "top differs by 24.5 m"):
                 terrain.compute_region(REGION, CACHE)
 
+    # F2: the build's fast path used to trust generated outputs whose inputs_key matched (the T8 verifier
+    # changed the ledger value 330 -> 400 by hand and the build said "outputs current"). Each build below
+    # starts from a fresh build of the real cache into a temp dir, then edits it the way a person would.
+
+    def fresh_out(self):
+        terrain.build_region(REGION, CACHE, self.out, log=lambda *_: None)
+        return {p.name: p.read_bytes() for p in self.out.iterdir()}
+
+    def test_hand_edited_ledger_value_fails_the_build(self):
+        clean = self.fresh_out()
+        p = self.out / "hallstatt.json"
+        text = p.read_text(encoding="utf-8")
+        self.assertEqual(text.count('"value": 330,'), 1)
+        p.write_text(text.replace('"value": 330,', '"value": 400,'), encoding="utf-8")
+        edited = p.read_bytes()
+        r = run_terrain("build", "--out", str(self.out))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("error: terrain: hallstatt: generated output(s) in", r.stderr)
+        self.assertIn("hallstatt.json ($.ledger[0].value: 400 here, generator makes 330)", r.stderr)
+        self.assertIn("never hand-edited", r.stderr)
+        self.assertNotIn("outputs current", r.stdout)
+        self.assertEqual(p.read_bytes(), edited, "the build neither trusts nor silently overwrites the edit")
+        with mock.patch.dict(os.environ, {terrain.OUT_ENV: str(self.out)}):
+            errors = terrain.enrich({}, {})
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("$.ledger[0].value: 400 here, generator makes 330", errors[0])
+        p.write_bytes(clean["hallstatt.json"])
+        r = run_terrain("build", "--out", str(self.out))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("outputs current", r.stdout)
+
+    def test_hand_edited_hillshade_fails_even_with_its_hash_updated(self):
+        self.fresh_out()
+        img = self.out / "hallstatt.hillshade-800.webp"
+        with Image.open(img) as im:
+            im = im.convert("RGB")
+        im.paste((255, 255, 255), (100, 100, 140, 140))
+        im.save(img, format="WEBP", quality=terrain.WEBP_QUALITY, method=6)
+        r = run_terrain("build", "--out", str(self.out))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("hallstatt.hillshade-800.webp (sha256", r.stderr)
+        # The same edit with the JSON's recorded hash changed to match it: still caught.
+        doc = json.loads((self.out / "hallstatt.json").read_text(encoding="utf-8"))
+        rec = next(i for i in doc["hillshade"]["images"] if i["file"] == img.name)
+        rec["sha256"] = terrain.sha256_file(img)
+        (self.out / "hallstatt.json").write_bytes(terrain._json_bytes(doc))
+        r = run_terrain("build", "--out", str(self.out))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("hallstatt.hillshade-800.webp (sha256", r.stderr)
+        self.assertRegex(r.stderr, r"hallstatt\.json \(\$\.hillshade\.images\[1\]\.sha256: ")
+
+    def test_unreadable_output_fails_rather_than_being_replaced(self):
+        self.fresh_out()
+        p = self.out / "hallstatt.json"
+        p.write_text(p.read_text(encoding="utf-8")[:-40], encoding="utf-8")
+        r = run_terrain("build", "--out", str(self.out))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("exists but cannot be read", r.stderr)
+
+    def test_missing_output_is_written_and_changed_inputs_rewrite(self):
+        clean = self.fresh_out()
+        (self.out / "hallstatt.hillshade-800.webp").unlink()
+        r = run_terrain("build", "--out", str(self.out))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("wrote", r.stdout)
+        self.assertEqual({p.name: p.read_bytes() for p in self.out.iterdir()}, clean)
+        # Different inputs (here: an older inputs_key on record) mean new outputs, rewritten from the cache.
+        p = self.out / "hallstatt.json"
+        p.write_text(p.read_text(encoding="utf-8").replace(json.loads(clean["hallstatt.json"])["inputs_key"], "0" * 64),
+                     encoding="utf-8")
+        r = run_terrain("build", "--out", str(self.out))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual({p.name: p.read_bytes() for p in self.out.iterdir()}, clean)
+
     @unittest.skipUnless(HAVE_ARCHIVE, "private archive or exiftool not available: pipeline run skipped")
     def test_pipeline_run_fails_on_an_uncached_region_and_passes_on_the_real_one(self):
         def pipeline(regions=None):

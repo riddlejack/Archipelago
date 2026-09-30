@@ -41,6 +41,8 @@ TRIP_DIR = "By Location/2025 Abroad/Austria - Hallstatt - February"
 IPHONE_GPS = f"{TRIP_DIR}/2025-02-25/IMG_0428__14D92E39-9E07-4C3D-ADFB-7FF83FB731B8.jpg"
 NIKON = f"{TRIP_DIR}/2025-02-24/DSC_8712__B0E170F9-E136-43F7-B233-CB0F899B61A4.jpg"
 HAVE_ARCHIVE = HAVE_EXIFTOOL and all((ARCHIVE / p).is_file() for p in (IPHONE_GPS, NIKON))
+# A real .dng from the same trip folder (iPhone ProRAW), found at run time rather than named here.
+ARCHIVE_DNGS = sorted(f for f in (ARCHIVE / TRIP_DIR).glob("*/*") if f.suffix.lower() == ".dng") if ARCHIVE.is_dir() else []
 
 CONTENT = json.loads(paths.DEFAULT_CONTENT_OUT.read_text(encoding="utf-8"))
 
@@ -198,7 +200,7 @@ class RealFrames(unittest.TestCase):
         cls.tmp = Path(tempfile.mkdtemp(prefix="t5-frames-"))
         link_frames(cls.tmp / "frames", WATERFALL_FRAMES)
         cls.manifest = {"stacks": [{"file": "test/waterfall-sequence", "method": "mean", "tool": "none (test)",
-                                    "frames_dir": str(cls.tmp / "frames")}]}
+                                    "frames_dir": str(cls.tmp / "frames"), "frames": 204, "frames_source": "test-declared"}]}
         cls.ctx = ctx_for(cls.tmp, cls.manifest)
         cls.doc, _ = make_doc()
         cls.errors = stacks.enrich(cls.doc, cls.ctx)
@@ -214,6 +216,7 @@ class RealFrames(unittest.TestCase):
         s = self.stack
         self.assertEqual(s["frames"], 204)
         self.assertEqual(s["frames_source"], "frames-on-disk")
+        self.assertEqual(s["frames_declared_source"], "test-declared")
         self.assertIs(s["frames_available"], True)
         self.assertIs(s["reconstructed"], False)
         self.assertIs(s["aligned"], False)
@@ -308,9 +311,59 @@ class PlantedNegatives(unittest.TestCase):
         self.assertNotIn("stack", photo)
         self.assertEqual(tree_files(self.tmp / "photos"), [])
 
+    def test_frames_on_disk_without_a_declared_count_are_refused(self):
+        # F2: the T5 verifier's probe. Five real frames and no count used to be stacked as the complete stack.
+        link_frames(self.tmp / "five", WATERFALL_FRAMES[:5])
+        errs, photo, _ = self.run_entry(frames_dir=str(self.tmp / "five"))
+        self.assertTrue(any("5 frame(s) are in" in e and "declares no frame count" in e for e in errs), errs)
+        self.assertNotIn("stack", photo)
+        self.assertEqual(tree_files(self.tmp / "photos"), [])
+        errs, photo, _ = self.run_entry(frames_dir=str(self.tmp / "five"), frames=5)
+        self.assertTrue(any("needs frames_source" in e for e in errs), errs)
+        self.assertNotIn("stack", photo)
+        self.assertEqual(tree_files(self.tmp / "photos"), [])
+
+    def test_frames_available_needs_a_declared_source_in_the_record(self):
+        doc, p = make_doc()
+        p["stack"] = {"frames": 2, "method": "mean", "frames_available": True, "reconstructed": False,
+                      "intermediates": [{"frames": n, "file": f"/photos/{p['id']}/stack/{n}/480.webp"} for n in (1, 2)]}
+        e = stacks.consistency_errors(doc, self.tmp / "photos", "/photos")
+        self.assertTrue(any("frames_available without frames_declared_source" in x for x in e), e)
+
+    @unittest.skipUnless(ARCHIVE_DNGS, "no .dng in the Hallstatt February archive folder on this machine")
+    def test_a_dng_is_never_a_frame(self):
+        d = link_frames(self.tmp / "with-dng", WATERFALL_FRAMES[:4] + [ARCHIVE_DNGS[0]])
+        self.assertEqual(len(list(d.iterdir())), 5)
+        errs, photo, _ = self.run_entry(frames_dir=str(d), frames=5, frames_source="test-declared")
+        self.assertTrue(any("declares 5 frames but 4 are in" in e and "1 other file(s) not counted" in e for e in errs), errs)
+        self.assertNotIn("stack", photo)
+        self.assertEqual(tree_files(self.tmp / "photos"), [])
+        errs, photo, _ = self.run_entry(frames_dir=str(d), frames=4, frames_source="test-declared")
+        self.assertEqual(errs, [])
+        self.assertEqual([i["frames"] for i in photo["stack"]["intermediates"]], [1, 2, 4])
+        self.assertEqual(photo["stack"]["frames"], 4)
+
+    @unittest.skipUnless(HAVE_ARCHIVE, "private archive not available on this machine")
+    def test_the_final_is_never_a_frame(self):
+        final = ARCHIVE / NIKON
+        d = link_frames(self.tmp / "with-final", WATERFALL_FRAMES[:4])
+        os.symlink(final, d / final.name)                  # the final itself, by path
+        shutil.copyfile(final, d / "copy-of-the-final.jpg")  # the final's bytes under another name
+        doc, p = make_doc(file_key=NIKON, pid="stacktest-final-20260319-001")
+        errs = stacks.enrich(doc, ctx_for(self.tmp, {"stacks": [
+            {"file": NIKON, "method": "mean", "frames_dir": str(d), "frames": 4, "frames_source": "test-declared"}]}))
+        self.assertEqual(errs, [])
+        self.assertEqual(p["stack"]["frames"], 4)
+        self.assertEqual([i["frames"] for i in p["stack"]["intermediates"]], [1, 2, 4])
+        doc, p = make_doc(file_key=NIKON, pid="stacktest-final-20260319-001")
+        errs = stacks.enrich(doc, ctx_for(self.tmp, {"stacks": [
+            {"file": NIKON, "method": "mean", "frames_dir": str(d), "frames": 6, "frames_source": "test-declared"}]}))
+        self.assertTrue(any("declares 6 frames but 4 are in" in e and "2 other file(s) not counted" in e for e in errs), errs)
+        self.assertNotIn("stack", p)
+
     def test_unsupported_method_with_frames_writes_nothing(self):
         link_frames(self.tmp / "four", WATERFALL_FRAMES[:4])
-        errs, photo, _ = self.run_entry(frames_dir=str(self.tmp / "four"), method="median")
+        errs, photo, _ = self.run_entry(frames_dir=str(self.tmp / "four"), method="median", frames=4, frames_source="test-declared")
         self.assertTrue(any("median" in e and "no other method is substituted" in e for e in errs), errs)
         self.assertNotIn("stack", photo)
         self.assertEqual(tree_files(self.tmp / "photos"), [])
@@ -380,7 +433,8 @@ class CommandLine(unittest.TestCase):
 
     def test_3_frames_present_write_intermediates(self):
         link_frames(self.tmp / "eight", WATERFALL_FRAMES[:8])
-        proc = run_cli(self.tmp, {"stacks": [{"file": NIKON, "method": "mean", "frames_dir": str(self.tmp / "eight")}]})
+        proc = run_cli(self.tmp, {"stacks": [{"file": NIKON, "method": "mean", "frames_dir": str(self.tmp / "eight"),
+                                              "frames": 8, "frames_source": "test-declared"}]})
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         doc = self.content()
         p = next(p for p in doc["photos"] if p["file"] == NIKON)
@@ -390,6 +444,27 @@ class CommandLine(unittest.TestCase):
             self.assertTrue((self.tmp / "out" / "photos" / it["file"][len("/photos/"):]).is_file())
         self.assertEqual(validate(doc, paths.DEFAULT_SCHEMA, self.tmp / "out" / "photos"), [])
         self.assertFalse(any("stack" in q for q in doc["photos"] if q["file"] != NIKON))
+
+    def test_4_fewer_frames_than_declared_exits_1(self):
+        # F2 planted negative: a stack folder with fewer frames than declared fails the run and writes nothing.
+        link_frames(self.tmp / "five", WATERFALL_FRAMES[:5])
+        out = self.tmp / "out"
+        shutil.rmtree(out, ignore_errors=True)
+        proc = run_cli(self.tmp, {"stacks": [{"file": NIKON, "method": "mean", "frames_dir": str(self.tmp / "five"),
+                                              "frames": 8, "frames_source": "test-declared"}]})
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("manifest declares 8 frames but 5 are in", proc.stderr)
+        self.assertFalse((out / "content.json").exists())
+        self.assertEqual([f for f in tree_files(out / "photos") if "/stack/" in f], [])
+
+    def test_5_frames_without_a_declared_count_exit_1(self):
+        link_frames(self.tmp / "five-undeclared", WATERFALL_FRAMES[:5])
+        out = self.tmp / "out"
+        shutil.rmtree(out, ignore_errors=True)
+        proc = run_cli(self.tmp, {"stacks": [{"file": NIKON, "method": "mean", "frames_dir": str(self.tmp / "five-undeclared")}]})
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("declares no frame count", proc.stderr)
+        self.assertFalse((out / "content.json").exists())
 
 
 if __name__ == "__main__":

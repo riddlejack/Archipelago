@@ -10,22 +10,32 @@ a photo carries a `stack` only when the manifest says it is one.
         "tool": "Photoshop",                      optional
         "frames_dir": "<folder of the source frames, archive-relative or absolute>",   optional
         "frame_glob": "*.NEF",                    optional filter inside frames_dir
-        "frames": 112, "frames_source": "jack"    required only when the frames are not on disk
+        "frames": 112, "frames_source": "jack"    always required
     }]}
 
-When the frames are on disk the stage counts them, orders them by capture time,
+The declared count is required even when the frames are on disk: a folder can
+hold part of a stack, and nothing on disk says how many frames the stack had.
+When the frames are on disk the stage counts them and refuses the entry unless
+the count equals the declared one. It then orders them by capture time,
 stacks the first 1, 2, 4, 8, 16, 32, 64, 128 and all of them, and writes each
 intermediate as AVIF and WebP beside the photo's renditions
 (<renditions>/<id>/stack/<n>/<w>.avif). The record says `frames_available: true`,
-`reconstructed: false`, and carries per-frame shutter, total exposure and span
-read from the frames' EXIF.
+`reconstructed: false`, `frames_declared_source` (who declared the matching
+count), and carries per-frame shutter, total exposure and span read from the
+frames' EXIF.
+
+Never a frame: a .dng (in this archive DNG is Lightroom's or Photoshop's output,
+e.g. the stack's own finalhallstattphotostack.dng, an Enhanced-NR or merged
+file, or iPhone ProRAW; the D7500's frames are NEF), and the final itself (the
+manifest's `file`, by path or by identical bytes). Each file left out is
+printed with the reason, and the count check runs on what remains.
 
 When the frames are not on disk the stage writes no image at all. The record
 says `frames_available: false`, `reconstructed: true` (what the site can show is
 an illustration, never the stack), and the frame count comes from the manifest
 with its source. A declared count that disagrees with the frames on disk, a
-method this stage cannot stack, or a missing count is an error that fails the
-run; the stage never substitutes a guess.
+method this stage cannot stack, or a missing count or source is an error that
+fails the run; the stage never substitutes a guess.
 
 Limits, stated in each record: frames are not aligned (`aligned: false`); RAW
 frames are decoded from the camera's embedded full-size JPEG
@@ -57,8 +67,10 @@ PARAMS_VERSION = "s1"  # bump when the stacking or encoding parameters change
 ACCUMULATORS = {"mean": "mean", "lighten": "max", "startrail": "max"}
 SCHEMA_METHODS = {"mean", "median", "lighten", "startrail", "hdr", "panorama", "focus", "other"}
 PILLOW_EXT = {".jpg", ".jpeg", ".tif", ".tiff", ".png"}
-RAW_EXT = {".nef", ".nrw", ".dng", ".cr2", ".cr3", ".arw", ".raf", ".orf", ".rw2", ".pef", ".srw"}
+RAW_EXT = {".nef", ".nrw", ".cr2", ".cr3", ".arw", ".raf", ".orf", ".rw2", ".pef", ".srw"}
 FRAME_EXT = PILLOW_EXT | RAW_EXT
+# Never a frame, whatever the folder holds: an export or merge format here (see the module docstring).
+NOT_FRAME_EXT = {".dng"}
 _SRGB = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB"))
 TRANSPOSE = {
     2: Image.Transpose.FLIP_LEFT_RIGHT,
@@ -96,14 +108,50 @@ def resolve_frames_dir(value, archive: Path):
 
 
 def list_frames(frames_dir: Path, pattern=None) -> list:
-    """Image files directly inside frames_dir (not recursive), sidecars and hidden files excluded."""
+    """Image files directly inside frames_dir (not recursive), sidecars, hidden files and .dng excluded."""
+    return sort_frames(frames_dir, pattern)[0]
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def sort_frames(frames_dir: Path, pattern=None, final=None) -> tuple:
+    """(frames, left_out) for frames_dir. left_out is [(path, reason)] for image files that are never frames:
+    a .dng, and the final (`final`, the manifest's file) found by path or by identical bytes."""
     if frames_dir is None or not frames_dir.is_dir():
-        return []
+        return [], []
     files = frames_dir.glob(pattern) if pattern else frames_dir.iterdir()
-    return sorted(
-        f.resolve() for f in files
-        if f.is_file() and not f.name.startswith(".") and f.suffix.lower() in FRAME_EXT
-    )
+    frames, left_out = [], []
+    final = Path(final).resolve() if final is not None and Path(final).is_file() else None
+    final_size = final.stat().st_size if final else None
+    final_hash = None
+    for f in sorted(files):
+        if not f.is_file() or f.name.startswith("."):
+            continue
+        ext = f.suffix.lower()
+        if ext in NOT_FRAME_EXT:
+            left_out.append((f, "a .dng is never counted as a frame: Lightroom and Photoshop save merges and finals "
+                                 "as DNG, and the D7500's frames are NEF"))
+            continue
+        if ext not in FRAME_EXT:
+            continue
+        r = f.resolve()
+        if final is not None and r == final:
+            left_out.append((f, "it is the final named in the manifest"))
+            continue
+        if final is not None and r.stat().st_size == final_size:
+            if final_hash is None:
+                final_hash = _sha256(final)
+            if _sha256(r) == final_hash:
+                left_out.append((f, "same bytes as the final named in the manifest"))
+                continue
+        frames.append(r)
+    return sorted(frames), left_out
 
 
 def _capture(e: dict):
@@ -368,25 +416,38 @@ def stack_for(entry: dict, photo_id: str, ctx: dict, widths) -> dict:
     if declared is not None and (not isinstance(declared, int) or isinstance(declared, bool) or declared < 2):
         raise StackError(f"declared frames {declared!r} must be an integer of at least 2")
     frames_dir = resolve_frames_dir(entry.get("frames_dir"), ctx["archive"])
-    frames = list_frames(frames_dir, entry.get("frame_glob"))
+    final = Path(ctx["archive"]) / entry["file"] if entry.get("file") else None
+    frames, left_out = sort_frames(frames_dir, entry.get("frame_glob"), final)
+    for f, why in left_out:
+        print(f"  stack {photo_id}: not counted as a frame: {f.name} ({why})")
+    source = entry.get("frames_source")
 
     stack = {"method": method}
     if entry.get("tool"):
         stack["tool"] = str(entry["tool"])
 
     if frames:
+        if declared is None:
+            raise StackError(
+                f"{len(frames)} frame(s) are in {frames_dir} but the manifest declares no frame count; "
+                "frames_available is never set without a declared count that matches the frames on disk "
+                "(add \"frames\": <Jack's count> and \"frames_source\")"
+            )
+        if not source:
+            raise StackError("a declared frame count needs frames_source (who declared it, e.g. 'jack')")
+        if declared != len(frames):
+            raise StackError(
+                f"manifest declares {declared} frames but {len(frames)} are in {frames_dir}"
+                + (f" ({len(left_out)} other file(s) not counted as frames)" if left_out else "")
+                + "; resolve the count before publishing (no partial or padded ladder is built)"
+            )
         if len(frames) < 2:
             raise StackError(f"{frames_dir} holds 1 frame; a stack needs at least 2")
-        if declared is not None and declared != len(frames):
-            raise StackError(
-                f"manifest declares {declared} frames but {len(frames)} are in {frames_dir}; "
-                "resolve the count before publishing (no partial or padded ladder is built)"
-            )
         ordered, info = order_frames(frames)
         intermediates, decode, encoded = build_intermediates(
             photo_id, ordered, info, method, widths, ctx["renditions_dir"], ctx["renditions_url"], ctx["cache_dir"]
         )
-        stack.update({"frames": len(frames), "frames_source": "frames-on-disk"})
+        stack.update({"frames": len(frames), "frames_source": "frames-on-disk", "frames_declared_source": str(source)})
         stack.update(frame_facts(ordered, info))
         stack.update({
             "frames_available": True,
@@ -401,8 +462,7 @@ def stack_for(entry: dict, photo_id: str, ctx: dict, widths) -> dict:
 
     if declared is None:
         where = f"no frames in {frames_dir}" if frames_dir else "no frames_dir"
-        raise StackError(f"{where} and no declared frame count; a count must come from the frames or from Jack, never a guess")
-    source = entry.get("frames_source")
+        raise StackError(f"{where} and no declared frame count; a count must come from Jack, never a guess")
     if not source:
         raise StackError("a declared frame count without frames on disk needs frames_source (e.g. 'jack')")
     stack.update({
@@ -430,6 +490,8 @@ def consistency_errors(doc: dict, renditions_dir: Path, url_prefix: str) -> list
             errs.append(f"{pid}: intermediates without frames_available and not marked reconstructed")
         if avail and st.get("reconstructed") is True:
             errs.append(f"{pid}: frames_available and reconstructed cannot both be true")
+        if avail and not (isinstance(st.get("frames_declared_source"), str) and st["frames_declared_source"].strip()):
+            errs.append(f"{pid}: frames_available without frames_declared_source; the frames on disk must match a declared count")
         if avail:
             if not inter:
                 errs.append(f"{pid}: frames_available but no intermediates")

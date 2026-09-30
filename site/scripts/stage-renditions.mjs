@@ -11,12 +11,15 @@
 // if any built file still points at a withheld photo's /photos/<id>/ path, or,
 // for PUBLISH=1, if any displayable photo has no people value.
 //
-// Only build output is touched: it refuses to run on public/ or on any folder
-// that contains it, and on a folder with no built page.
+// Only build output is touched. The one folder it will stage is site/dist, the
+// folder astro build writes (an allow-list of one: --dist may name it, and any
+// other folder is refused, however it is spelled or linked). It also refuses
+// public/ or any folder that contains it, a site/dist that is a symlink, and a
+// folder with no built page. `npm run build` runs it after astro build.
 //
-// Run after astro build: node scripts/stage-renditions.mjs [--dist DIR] [--content FILE]
-import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { dirname, extname, join, relative, resolve, sep } from 'node:path';
+// Run after astro build: node scripts/stage-renditions.mjs [--dist site/dist] [--content FILE]
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadPolicy, publishBlockers, publishBlockersHint } from './policy-runtime.mjs';
 
@@ -26,12 +29,38 @@ const REPO_ROOT = resolve(SITE_ROOT, '..');
 const PHOTOS = 'photos';
 const TEXT_EXT = new Set(['.html', '.htm', '.js', '.mjs', '.css', '.json', '.xml', '.txt', '.svg', '.webmanifest', '.map']);
 
+/** The folders this step may stage: only `<siteRoot>/dist`, where astro build writes. */
+export function allowedDists(siteRoot = SITE_ROOT) {
+  return [resolve(siteRoot, 'dist')];
+}
+
+const within = (inner, outer) => inner === outer || inner.startsWith(outer.endsWith(sep) ? outer : outer + sep);
+/** The real path of p, with symlinks resolved; for a path that does not exist yet, of its nearest existing ancestor. */
+const real = (p) => {
+  const abs = resolve(p);
+  try {
+    return realpathSync(abs);
+  } catch {
+    const parent = dirname(abs);
+    return parent === abs ? abs : join(real(parent), basename(abs));
+  }
+};
+
 /** Why `dist` must not be staged, or null. Nothing is changed when this returns a reason. */
 export function distProblem(dist, siteRoot = SITE_ROOT) {
   const d = resolve(dist);
   const pub = resolve(siteRoot, 'public');
-  if (d === pub || d.startsWith(pub + sep) || pub.startsWith(d.endsWith(sep) ? d : d + sep)) {
+  if (within(d, pub) || within(pub, d) || within(real(d), real(pub)) || within(real(pub), real(d))) {
     return `refusing to stage ${d}: it is or contains ${pub}, the pipeline's rendition source, not build output`;
+  }
+  // The same folder may be spelled through a symlinked ancestor (/var and /private/var on macOS),
+  // so membership is decided on real paths; a symlink as the folder itself is refused below.
+  const allowed = allowedDists(siteRoot);
+  if (!allowed.includes(d) && !allowed.map(real).includes(real(d))) {
+    return `refusing to stage ${d}: only ${allowed.join(', ')} may be staged (the folder astro build writes)`;
+  }
+  if (existsSync(d) && lstatSync(d).isSymbolicLink()) {
+    return `refusing to stage ${d}: it is a symlink (to ${real(d)}), not the folder astro build writes`;
   }
   if (!existsSync(d) || !statSync(d).isDirectory()) return `${d} is not a directory; run astro build first`;
   if (!readdirSync(d).some((f) => /\.html?$/i.test(f))) {
@@ -61,8 +90,12 @@ function renditionUrls(p) {
  * what was left out and why, and every error found; the caller exits non-zero
  * when errors is not empty. Withheld folders are left out even when there are
  * errors, so a failed build never holds more than the policy allows.
+ * `dist` must pass distProblem() for `siteRoot` (so it must be <siteRoot>/dist);
+ * otherwise this throws before touching anything.
  */
-export function stageRenditions({ dist, photos, mode, policy }) {
+export function stageRenditions({ dist, photos, mode, policy, siteRoot = SITE_ROOT }) {
+  const problem = distProblem(dist, siteRoot);
+  if (problem) throw new Error(problem);
   const errors = [];
   const allowed = mode === 'publish' ? policy.publishable(photos) : policy.displayable(photos);
   const allowedIds = new Set(allowed.map((p) => p.id));
@@ -125,7 +158,7 @@ export function stageRenditions({ dist, photos, mode, policy }) {
 function usage() {
   return [
     'usage: node scripts/stage-renditions.mjs [--dist DIR] [--content FILE]',
-    '  --dist DIR      built site to stage (default site/dist)',
+    '  --dist DIR      built site to stage; only site/dist is accepted (the default)',
     '  --content FILE  content set (default content/photography/content.json)',
     '  PUBLISH=1       publish build: keep publishable photos only and fail while any displayable photo has no people value',
   ].join('\n');
@@ -182,6 +215,16 @@ async function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+/** True when node was started on this file, by any path (a symlinked path included). */
+function invokedDirectly() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+  }
+}
+
+if (invokedDirectly()) {
   process.exitCode = await main(process.argv.slice(2));
 }

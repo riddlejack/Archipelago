@@ -154,7 +154,10 @@ describe('Relief.astro render', () => {
     }
     assert.match(html, /track as mapped in OpenStreetMap, not a GPS track/);
     assert.match(html, /Relief and elevations produced using Copernicus WorldDEM-30 © DLR e\.V\. 2010-2014/);
-    assert.match(html, /Salzbergbahn line © OpenStreetMap contributors, Open Database License 1\.0 \(ODbL\)/);
+    assert.match(html, /Salzbergbahn line <a href="https:\/\/www\.openstreetmap\.org\/copyright"[^>]*>© OpenStreetMap contributors<\/a>, Open Database License 1\.0 \(ODbL\)/);
+    const credit = /<small class="relief__credit[^"]*" data-relief-attribution[^>]*>([\s\S]*?)<\/small>/.exec(html)[1];
+    assert.equal(credit.match(/<a /g).length, 1, 'one link, on the OSM notice');
+    assert.equal(credit.replace(/<[^>]+>/g, ''), `${real.attribution.join('. ')}.`, 'the credit text is unchanged');
   });
 
   test('profile can be left out', async () => {

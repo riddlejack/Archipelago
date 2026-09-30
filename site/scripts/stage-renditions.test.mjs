@@ -1,33 +1,64 @@
-// node --test scripts/: the rendition copy (stage-renditions.mjs) on a copy of
-// the real renditions in public/photos, laid out the way `astro build` leaves
-// dist/. Marks and people values are planted in temp copies of the real
-// content set only; they say nothing about who is in any photograph.
+// node --test scripts/: the rendition copy (stage-renditions.mjs).
+//
+// The tests stage a temp dist/ laid out the way `astro build` leaves it: one
+// page, and a photos/ folder with a file at every rendition URL the real
+// content.json lists. Those files are written here (each holds its own URL, so
+// the tests can tell them apart); the step moves folders and never reads image
+// bytes, and the tests never read the live site/public/photos, so pipeline
+// output on this machine cannot change their result. The live proof is
+// `npm run build`, which runs this step on the real site/dist.
+//
+// The step stages only <site root>/dist. The function tests give it a temp site
+// root; the CLI tests run a byte-identical copy of the scripts inside a temp
+// mirror of the repo layout, so its own site/dist is a temp folder, and run the
+// real CLI only on paths it must refuse before touching anything.
+//
+// Marks and people values are planted in temp copies of the real content set
+// only; they say nothing about who is in any photograph.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as policy from '../src/lib/content.ts';
-import { distProblem, stageRenditions } from './stage-renditions.mjs';
+import { stageWiringProblem } from './policy-runtime.mjs';
+import { allowedDists, distProblem, SITE_ROOT, stageRenditions } from './stage-renditions.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const script = join(here, 'stage-renditions.mjs');
-const publicPhotos = resolve(here, '../public/photos');
-const real = JSON.parse(readFileSync(resolve(here, '../../content/photography/content.json'), 'utf8'));
+const repoRoot = resolve(here, '../..');
+const real = JSON.parse(readFileSync(resolve(repoRoot, 'content/photography/content.json'), 'utf8'));
 const largest = (p) => [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+const urlsOf = (p) => p.renditions.sizes.flatMap((s) => [s.avif, s.webp]);
+const fileBody = (url) => `test rendition file for ${url}\n`;
 
-/** A temp dist/ as astro build leaves it: one page, and public/photos copied whole. */
+/** Every rendition file content.json lists, written under `dir` at its URL path. */
+function writeRenditions(dir, photos = real.photos) {
+  for (const p of photos) {
+    for (const url of urlsOf(p)) {
+      const f = join(dir, url);
+      mkdirSync(dirname(f), { recursive: true });
+      writeFileSync(f, fileBody(url));
+    }
+  }
+}
+
+/** A temp site root whose dist/ is as astro build leaves it: one page, and a folder for every photo. */
 function builtDist(pageFor = []) {
   const root = mkdtempSync(join(tmpdir(), 'stage-renditions-'));
-  const dist = join(root, 'dist');
-  mkdirSync(dist);
-  cpSync(publicPhotos, join(dist, 'photos'), { recursive: true });
+  const site = join(root, 'site');
+  const dist = join(site, 'dist');
+  mkdirSync(dist, { recursive: true });
+  mkdirSync(join(site, 'public'));
+  writeRenditions(dist);
   const imgs = pageFor.map((p) => `<img src="${largest(p).webp}" data-photo-id="${p.id}">`).join('\n');
   writeFileSync(join(dist, 'index.html'), `<!doctype html><html><body>${imgs}</body></html>`);
-  return { root, dist, done: () => rmSync(root, { recursive: true, force: true }) };
+  return { root, site, dist, done: () => rmSync(root, { recursive: true, force: true }) };
 }
+
+const stage = (b, doc, mode) => stageRenditions({ dist: b.dist, photos: doc.photos, mode, policy, siteRoot: b.site });
 
 /** Real content with the planted negative: [0] rejected, [1] uncleared friends (rejected, as policy requires), [2] wrong version. */
 function plantedDoc({ peopleOnRest = false } = {}) {
@@ -47,11 +78,14 @@ function plantedDoc({ peopleOnRest = false } = {}) {
 const withheldIds = (doc) => doc.photos.slice(0, 3).map((p) => p.id);
 const restIds = (doc) => doc.photos.slice(3).map((p) => p.id);
 
-test('before staging, the copy Astro makes holds a folder for every photo, withheld or not', () => {
+test('the temp dist holds, before staging, a folder for every photo and a file for every rendition URL', () => {
   const b = builtDist();
   try {
     const folders = new Set(readdirSync(join(b.dist, 'photos')));
-    for (const p of real.photos) assert.ok(folders.has(p.id), `${p.id} (run pipeline/run.sh)`);
+    for (const p of real.photos) {
+      assert.ok(folders.has(p.id), p.id);
+      for (const url of urlsOf(p)) assert.ok(existsSync(join(b.dist, url)), url);
+    }
   } finally {
     b.done();
   }
@@ -61,7 +95,7 @@ test('local build: rejected, uncleared-friend and wrong-version folders are left
   const doc = plantedDoc();
   const b = builtDist(doc.photos.slice(3, 5));
   try {
-    const r = stageRenditions({ dist: b.dist, photos: doc.photos, mode: 'local', policy });
+    const r = stage(b, doc, 'local');
     assert.deepEqual(r.errors, []);
     assert.deepEqual(readdirSync(join(b.dist, 'photos')).sort(), restIds(doc).sort());
     for (const id of withheldIds(doc)) assert.equal(existsSync(join(b.dist, 'photos', id)), false, id);
@@ -70,11 +104,7 @@ test('local build: rejected, uncleared-friend and wrong-version folders are left
       { [doc.photos[0].id]: 'reject', [doc.photos[1].id]: 'reject, friends-uncleared', [doc.photos[2].id]: 'wrong-version' },
     );
     for (const p of doc.photos.slice(3)) {
-      for (const s of p.renditions.sizes) {
-        for (const url of [s.avif, s.webp]) {
-          assert.deepEqual(readFileSync(join(b.dist, url)), readFileSync(join(publicPhotos, '..', url)), url);
-        }
-      }
+      for (const url of urlsOf(p)) assert.equal(readFileSync(join(b.dist, url), 'utf8'), fileBody(url), url);
     }
   } finally {
     b.done();
@@ -86,7 +116,7 @@ test('publish build: only publishable folders stay, and a displayed photo withou
   delete doc.photos[3].people;
   const b = builtDist(doc.photos.slice(4, 6));
   try {
-    const r = stageRenditions({ dist: b.dist, photos: doc.photos, mode: 'publish', policy });
+    const r = stage(b, doc, 'publish');
     assert.deepEqual(r.errors.filter((e) => /people is not set/.test(e)).length, 1);
     assert.match(r.errors[0], new RegExp(`publish: ${doc.photos[3].id}: people is not set`));
     assert.deepEqual(readdirSync(join(b.dist, 'photos')).sort(), doc.photos.slice(4).map((p) => p.id).sort());
@@ -100,7 +130,7 @@ test('publish build with people set on every displayed photo: no errors, withhel
   const doc = plantedDoc({ peopleOnRest: true });
   const b = builtDist(doc.photos.slice(3));
   try {
-    const r = stageRenditions({ dist: b.dist, photos: doc.photos, mode: 'publish', policy });
+    const r = stage(b, doc, 'publish');
     assert.deepEqual(r.errors, []);
     assert.deepEqual(readdirSync(join(b.dist, 'photos')).sort(), restIds(doc).sort());
   } finally {
@@ -112,7 +142,7 @@ test('a built page that still points at a withheld photo fails the step', () => 
   const doc = plantedDoc();
   const b = builtDist([doc.photos[0], doc.photos[5]]);
   try {
-    const r = stageRenditions({ dist: b.dist, photos: doc.photos, mode: 'local', policy });
+    const r = stage(b, doc, 'local');
     assert.equal(r.errors.length, 1);
     assert.match(r.errors[0], new RegExp(`index\\.html points at /photos/${doc.photos[0].id}/, a photo this build may not show \\(reject\\)`));
     assert.equal(existsSync(join(b.dist, 'photos', doc.photos[0].id)), false);
@@ -128,7 +158,7 @@ test('a folder for no photo in content.json is left out; a missing rendition of 
     cpSync(join(b.dist, 'photos', doc.photos[4].id), join(b.dist, 'photos', 'stale-folder'), { recursive: true });
     const gone = largest(doc.photos[5]).avif;
     rmSync(join(b.dist, gone));
-    const r = stageRenditions({ dist: b.dist, photos: doc.photos, mode: 'local', policy });
+    const r = stage(b, doc, 'local');
     assert.equal(existsSync(join(b.dist, 'photos', 'stale-folder')), false);
     assert.equal(r.removed.find((x) => x.name === 'stale-folder').why, 'not a photo in content.json');
     assert.deepEqual(r.errors, [`${doc.photos[5].id}: rendition missing from ${b.dist}: ${gone}`]);
@@ -142,7 +172,7 @@ test('a rendition URL outside its own photo folder fails, because staging by fol
   doc.photos[4].renditions.sizes[0].webp = `/photos/${doc.photos[5].id}/480.webp`;
   const b = builtDist();
   try {
-    const r = stageRenditions({ dist: b.dist, photos: doc.photos, mode: 'local', policy });
+    const r = stage(b, doc, 'local');
     assert.deepEqual(r.errors, [
       `${doc.photos[4].id}: rendition /photos/${doc.photos[5].id}/480.webp is not under /photos/${doc.photos[4].id}/, so it cannot be staged with its photo`,
     ]);
@@ -161,7 +191,9 @@ test('distProblem refuses public/, any folder containing it, and a folder with n
     assert.match(distProblem(site, site), /it is or contains/);
     assert.match(distProblem(dirname(site), site), /it is or contains/);
     assert.match(distProblem(join(site, 'dist'), site), /no built page/);
-    assert.match(distProblem(join(site, 'nope'), site), /not a directory/);
+    rmSync(join(site, 'dist'), { recursive: true });
+    assert.match(distProblem(join(site, 'dist'), site), /not a directory/);
+    mkdirSync(join(site, 'dist'));
     writeFileSync(join(site, 'dist', 'index.html'), '<!doctype html>');
     assert.equal(distProblem(join(site, 'dist'), site), null);
   } finally {
@@ -169,50 +201,161 @@ test('distProblem refuses public/, any folder containing it, and a folder with n
   }
 });
 
-function cli(args, env = {}) {
-  return spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, PUBLISH: '', ...env } });
+test('distProblem allows <site>/dist only: any other built folder, and a site/dist symlink, are refused', () => {
+  const site = mkdtempSync(join(tmpdir(), 'stage-site-'));
+  try {
+    mkdirSync(join(site, 'public', 'photos'), { recursive: true });
+    for (const d of ['dist', 'elsewhere', join('dist', 'nested')]) {
+      mkdirSync(join(site, d), { recursive: true });
+      writeFileSync(join(site, d, 'index.html'), '<!doctype html>');
+    }
+    assert.deepEqual(allowedDists(site), [join(site, 'dist')]);
+    assert.equal(distProblem(join(site, 'dist'), site), null);
+    assert.equal(distProblem(join(site, 'elsewhere', '..', 'dist'), site), null, 'another spelling of site/dist');
+    assert.equal(distProblem(join(site, 'dist'), realpathSync(site)), null, 'site/dist through a symlinked ancestor');
+    for (const other of [join(site, 'elsewhere'), join(site, 'dist', 'nested'), join(site, '..', 'dist')]) {
+      assert.match(distProblem(other, site), /only .* may be staged \(the folder astro build writes\)/, other);
+    }
+    rmSync(join(site, 'dist'), { recursive: true });
+    symlinkSync(join(site, 'elsewhere'), join(site, 'dist'));
+    assert.match(distProblem(join(site, 'dist'), site), /is a symlink/);
+  } finally {
+    rmSync(site, { recursive: true, force: true });
+  }
+});
+
+test('stageRenditions itself refuses a dist that is not <site>/dist, before touching it', () => {
+  const doc = plantedDoc();
+  const b = builtDist();
+  try {
+    const other = join(b.root, 'other-built-site');
+    cpSync(b.dist, other, { recursive: true });
+    assert.throws(
+      () => stageRenditions({ dist: other, photos: doc.photos, mode: 'local', policy, siteRoot: b.site }),
+      /only .* may be staged/,
+    );
+    assert.deepEqual(readdirSync(join(other, 'photos')).sort(), real.photos.map((p) => p.id).sort());
+    assert.throws(() => stageRenditions({ dist: b.dist, photos: doc.photos, mode: 'local', policy }), /only .* may be staged/,
+      'with the default site root, a temp dist is not site/dist');
+  } finally {
+    b.done();
+  }
+});
+
+// --- CLI -------------------------------------------------------------------------------
+
+/** A temp mirror of the repo layout holding byte-identical copies of the scripts, so the CLI's own site/dist is temp. */
+function mirror(doc, pageFor = []) {
+  const b = builtDist(pageFor);
+  const copies = ['scripts/stage-renditions.mjs', 'scripts/policy-runtime.mjs', 'src/lib/content.ts', 'package.json'];
+  for (const rel of copies) {
+    mkdirSync(dirname(join(b.site, rel)), { recursive: true });
+    cpSync(join(SITE_ROOT, rel), join(b.site, rel));
+    assert.deepEqual(readFileSync(join(b.site, rel)), readFileSync(join(SITE_ROOT, rel)), rel);
+  }
+  const content = join(b.root, 'content', 'photography', 'content.json');
+  mkdirSync(dirname(content), { recursive: true });
+  writeFileSync(content, JSON.stringify(doc));
+  return { ...b, content, script: join(b.site, 'scripts', 'stage-renditions.mjs') };
+}
+
+function cli(scriptPath, args, env = {}) {
+  return spawnSync(process.execPath, [scriptPath, ...args], { encoding: 'utf8', env: { ...process.env, PUBLISH: '', ...env } });
 }
 
 test('CLI, PUBLISH=1: with people unset on displayed photos it exits 1 naming each, and leaves no withheld folder behind', () => {
   const doc = plantedDoc();
-  const b = builtDist(doc.photos.slice(3, 4));
-  const content = join(b.root, 'content.json');
-  writeFileSync(content, JSON.stringify(doc));
+  const m = mirror(doc, doc.photos.slice(3, 4));
   try {
-    const r = cli(['--dist', b.dist, '--content', content], { PUBLISH: '1' });
-    assert.equal(r.status, 1, r.stdout);
+    const r = cli(m.script, ['--content', m.content], { PUBLISH: '1' });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
     for (const id of restIds(doc)) assert.match(r.stderr, new RegExp(`publish: ${id}: people is not set`));
     for (const id of withheldIds(doc)) assert.doesNotMatch(r.stderr, new RegExp(`publish: ${id}:`));
-    assert.deepEqual(readdirSync(join(b.dist, 'photos')), []);
+    assert.deepEqual(readdirSync(join(m.dist, 'photos')), []);
   } finally {
-    b.done();
+    m.done();
   }
 });
 
 test('CLI, PUBLISH=1 with people set: exit 0 and dist/photos holds exactly the publishable photos', () => {
   const doc = plantedDoc({ peopleOnRest: true });
-  const b = builtDist(doc.photos.slice(3, 4));
-  const content = join(b.root, 'content.json');
-  writeFileSync(content, JSON.stringify(doc));
+  const m = mirror(doc, doc.photos.slice(3, 4));
   try {
-    const r = cli(['--dist', b.dist, '--content', content], { PUBLISH: '1' });
+    const r = cli(m.script, ['--dist', m.dist, '--content', m.content], { PUBLISH: '1' });
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, new RegExp(`holds ${restIds(doc).length} photo folder\\(s\\), 3 left out \\(PUBLISH=1, publish build\\)`));
-    assert.deepEqual(readdirSync(join(b.dist, 'photos')).sort(), restIds(doc).sort());
+    assert.deepEqual(readdirSync(join(m.dist, 'photos')).sort(), restIds(doc).sort());
   } finally {
-    b.done();
+    m.done();
   }
 });
 
-// The content path given here does not exist, so even if the guard were broken
-// the CLI would stop at "not found" before touching anything in the real public/.
-test('CLI refuses public/ before it reads anything, and changes nothing there', () => {
-  const before = readdirSync(publicPhotos).sort();
-  const missing = join(tmpdir(), 'stage-renditions-no-such-content.json');
-  for (const target of [resolve(publicPhotos, '..'), publicPhotos, resolve(here, '..')]) {
-    const r = cli(['--dist', target, '--content', missing]);
-    assert.equal(r.status, 1, target);
-    assert.match(r.stderr, /refusing to stage .* it is or contains/, target);
+test('CLI refuses --dist anywhere but its own site/dist, and deletes nothing there', () => {
+  const doc = plantedDoc();
+  const m = mirror(doc);
+  try {
+    // The F1 verifier's case: a built folder with a stray photos/ child elsewhere was pruned by a hand-run --dist.
+    const other = join(m.root, 'other-dist');
+    mkdirSync(join(other, 'photos', 'some-folder'), { recursive: true });
+    writeFileSync(join(other, 'index.html'), '<!doctype html>');
+    const r = cli(m.script, ['--dist', other, '--content', m.content]);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /refusing to stage .*other-dist: only .*site[/\\]dist may be staged/);
+    assert.ok(existsSync(join(other, 'photos', 'some-folder')));
+    const ok = cli(m.script, ['--content', m.content]);
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.match(ok.stdout, new RegExp(`holds ${restIds(doc).length} photo folder\\(s\\), 3 left out \\(local build\\)`));
+    assert.deepEqual(readdirSync(join(m.dist, 'photos')).sort(), restIds(doc).sort());
+  } finally {
+    m.done();
   }
-  assert.deepEqual(readdirSync(publicPhotos).sort(), before);
+});
+
+test('the CLI runs when started through a symlinked path (it used to exit 0 without doing anything)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'stage-link-'));
+  try {
+    const link = join(dir, 'stage-renditions.mjs');
+    symlinkSync(script, link);
+    const r = cli(link, ['--help']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^usage: node scripts\/stage-renditions\.mjs/);
+    const bad = cli(link, ['--no-such-flag']);
+    assert.equal(bad.status, 2, 'an unknown argument fails when started through the link too');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The real script at its real location, on paths it must refuse. The content path does not
+// exist, so even if a guard were broken the CLI would stop at "not found" before touching
+// anything; nothing under the real site/ or repo is read or listed by this test.
+test('the real CLI refuses public/, the site root, the repo root and the old root dist/', () => {
+  const missing = join(tmpdir(), 'stage-renditions-no-such-content.json');
+  const cases = [
+    [resolve(SITE_ROOT, 'public'), /it is or contains/],
+    [resolve(SITE_ROOT, 'public', 'photos'), /it is or contains/],
+    [SITE_ROOT, /it is or contains/],
+    [repoRoot, /it is or contains/],
+    [resolve(repoRoot, 'dist'), /only .* may be staged/],
+    [resolve(repoRoot, 'prototypes'), /only .* may be staged/],
+  ];
+  for (const [target, why] of cases) {
+    const r = cli(script, ['--dist', target, '--content', missing]);
+    assert.equal(r.status, 1, target);
+    assert.match(r.stderr, /refusing to stage /, target);
+    assert.match(r.stderr, why, target);
+  }
+});
+
+test('npm run build runs the rendition copy after astro build, and engines agree in package.json and the lockfile', () => {
+  const pkgPath = resolve(SITE_ROOT, 'package.json');
+  assert.equal(stageWiringProblem(pkgPath), null);
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+  assert.equal(
+    pkg.scripts.build,
+    'npm run validate && npm run check && ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/stage-renditions.mjs',
+  );
+  const lock = JSON.parse(readFileSync(resolve(SITE_ROOT, 'package-lock.json'), 'utf8'));
+  assert.equal(pkg.engines.node, '>=22.18');
+  assert.deepEqual(lock.packages[''].engines, pkg.engines);
 });
