@@ -2,11 +2,17 @@
 // content/photography/photo-schema.json (formats asserted), or breaks a
 // publishing rule the schema cannot express, or points at a rendition file
 // that is not in public/. Run: node scripts/validate-content.mjs [content.json]
+//
+// PUBLISH=1 makes it the publish gate: it also fails, listing every one, while
+// any photo a page would display has no `people` value from Jack, and while the
+// build script does not run the rendition copy (scripts/stage-renditions.mjs).
+// The display and publish rules come from src/lib/content.ts.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
+import { loadPolicy, publishBlockers, publishBlockersHint, stageWiringProblem } from './policy-runtime.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const siteRoot = resolve(here, '..');
@@ -17,6 +23,16 @@ const publicDir = join(siteRoot, 'public');
 
 if (!existsSync(contentPath)) {
   console.error(`validate-content: ${contentPath} not found. Run pipeline/run.sh first.`);
+  process.exit(1);
+}
+
+let policy;
+let mode;
+try {
+  policy = await loadPolicy();
+  mode = policy.buildMode(process.env.PUBLISH);
+} catch (e) {
+  console.error(`validate-content: ${e.message}`);
   process.exit(1);
 }
 
@@ -44,6 +60,9 @@ for (const p of doc.photos ?? []) {
   if (p.people === 'friends-uncleared' && p.curation !== 'reject') {
     errors.push(`policy: ${id}: people is friends-uncleared but curation is ${p.curation}, not reject`);
   }
+  if ('wrong_version' in p && typeof p.wrong_version !== 'boolean') {
+    errors.push(`policy: ${id}: wrong_version must be true or false, got ${JSON.stringify(p.wrong_version)}`);
+  }
   for (const s of p.renditions?.sizes ?? []) {
     for (const url of [s.avif, s.webp]) {
       if (typeof url !== 'string' || !url.startsWith('/')) {
@@ -56,9 +75,25 @@ for (const p of doc.photos ?? []) {
   }
 }
 
+const photos = Array.isArray(doc.photos) ? doc.photos : [];
+const blockers = publishBlockers(policy, photos);
+if (mode === 'publish') {
+  errors.push(...blockers);
+  const wiring = stageWiringProblem();
+  if (wiring) errors.push(wiring);
+}
+
+const modeNote = mode === 'publish' ? 'PUBLISH=1, publish build' : 'local build';
 if (errors.length) {
   for (const e of errors) console.error(e);
-  console.error(`validate-content: ${errors.length} error(s) in ${contentPath}`);
+  console.error(`validate-content: ${errors.length} error(s) in ${contentPath} (${modeNote})`);
+  if (mode === 'publish' && blockers.length) console.error(`validate-content: ${publishBlockersHint(blockers.length)}`);
   process.exit(1);
 }
+const shown = policy.displayable(photos).length;
+const cleared = policy.publishable(photos).length;
 console.log(`validate-content: ${doc.photos.length} photos, ${doc.trips.length} trips valid against ${schemaPath}`);
+console.log(
+  `validate-content: ${modeNote}; ${shown} displayable, ${cleared} publishable` +
+    (mode === 'local' && blockers.length ? `; a PUBLISH=1 build would refuse ${blockers.length} with people not set` : ''),
+);
