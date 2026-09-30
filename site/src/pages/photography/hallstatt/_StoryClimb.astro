@@ -6,7 +6,6 @@
 // (stories/hallstatt-night.json and the data beside it).
 import Ledger from '../../../components/ledger/Ledger.astro';
 import StoryText from '../../../components/ledger/StoryText.astro';
-import StoryVideo from '../../../components/ledger/StoryVideo.astro';
 import { currentMode, story } from '../../../components/ledger/stories';
 import Relief from '../../../atmosphere/relief/Relief.astro';
 import basemap from './_basemap.json';
@@ -14,7 +13,6 @@ import { PHOTO } from './_room';
 
 const mode = currentMode();
 const s = story('hallstatt-night');
-const videos = s.media.filter((m) => m.kind === 'climb-video' && m.url);
 // The window of the hillshade around the funicular, the town and the lakeshore, in its pixels.
 const WINDOW = { x: 380, y: 360, w: 560, h: 315 };
 const town = basemap.places.find((p) => p.name === 'Hallstatt');
@@ -47,16 +45,6 @@ const town = basemap.places.find((p) => p.name === 'Hallstatt');
         </div>
       )}
       <Ledger entries={s.shown} heading="The night" noticesShownElsewhere={['dem']} layout="grid" />
-      {videos.length > 0 && (
-        <div class="hs__videos">
-          <p class="hs__aside">The stairs, on Jack's phone. Muted; they play only if you start them.</p>
-          <div class="hs__clips">
-            {videos.map((v) => (
-              <StoryVideo media={v} label={`${v.caption ?? 'Clip'}: the staircase beside the Salzbergbahn`} />
-            ))}
-          </div>
-        </div>
-      )}
     </article>
   )
 }
@@ -89,20 +77,6 @@ const town = basemap.places.find((p) => p.name === 'Hallstatt');
   .hs__relief {
     margin: 0 -24px;
     --relief-opacity: 0.72;
-  }
-  .hs__videos {
-    display: grid;
-    gap: 12px;
-  }
-  .hs__aside {
-    margin: 0;
-    color: var(--ink-muted);
-    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
-  }
-  .hs__clips {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 240px));
-    gap: 16px;
   }
   @media (max-width: 959px) {
     .hs {

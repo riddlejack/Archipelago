@@ -37,6 +37,7 @@ import {
   type RoomConfig,
   type RoomItem,
   type RoomPayload,
+  SMALL_CELL,
 } from './room';
 
 interface Props {
@@ -98,7 +99,16 @@ const mapLabel = `Map of ${room.basemap?.water[0]?.name ?? room.title} with the 
 const firstId = order[0];
 
 // Slots the layout names (the page's stories), rendered here so they sit in the scroll.
-const slotNames = layout.flatMap((s) => s.items.filter((i): i is Extract<RoomItem, { kind: 'slot' }> => i.kind === 'slot').map((i) => i.name));
+const slotNames = layout.flatMap((s) =>
+  s.items.flatMap((i) => (i.kind === 'slot' ? [i.name] : i.kind === 'row' ? i.cells.flatMap((c) => ('slot' in c ? [c.slot] : [])) : [])),
+);
+// A row's cells: each grows by its aspect ratio (a small one by less), so all share one height.
+const rowCells = (it: Extract<RoomItem, { kind: 'row' }>) =>
+  it.cells.map((c) => {
+    const ar = 'id' in c ? all.get(c.id)!.width / all.get(c.id)!.height : c.ar;
+    const small = 'id' in c && !!c.small;
+    return { c, ar, grow: ar * (small ? SMALL_CELL : 1), small };
+  });
 const slotHtml: Record<string, string> = {};
 for (const n of slotNames) slotHtml[n] = Astro.slots.has(n) ? await Astro.slots.render(n) : '';
 
@@ -221,6 +231,19 @@ const variants = local ? (room.variants ?? []) : [];
                 </RoomPhoto>
               ) : (
                 <RoomPhoto {...photoProps(p)} size={it.size ?? 'full'} arrive={!first} eager={first} />
+              );
+            }
+            if (it.kind === 'row') {
+              const cells = rowCells(it);
+              const sum = cells.reduce((a, x) => a + x.grow, 0);
+              return (
+                <div class="row" data-arrive-target style={`--sum:${sum.toFixed(4)};--n:${cells.length}`}>
+                  {cells.map(({ c, ar, grow, small }) => (
+                    <div class:list={['row__cell', { 'row__cell--small': small }]} style={`--grow:${grow.toFixed(4)};--ar:${ar.toFixed(4)}`}>
+                      {'id' in c ? <RoomPhoto {...photoProps(all.get(c.id)!)} size="thumb" /> : <Fragment set:html={slotHtml[c.slot]} />}
+                    </div>
+                  ))}
+                </div>
               );
             }
             if (it.kind === 'duo') {
@@ -434,6 +457,28 @@ const variants = local ? (room.variants ?? []) : [];
     background: color-mix(in oklab, var(--ink) 16%, transparent);
     color: var(--ink);
   }
+  /* A gallery row: cells share one height, each as wide as its aspect asks; never taller
+     than 72vh (the row narrows and centres instead). A small cell sits at the bottom. */
+  .row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    box-sizing: border-box;
+    width: min(100%, calc(72vh * var(--sum) + (var(--n) - 1) * 12px + 48px));
+    margin-left: auto;
+    margin-right: auto;
+    padding: 0 24px;
+  }
+  .row__cell {
+    flex: var(--grow) 1 0;
+    min-width: 0;
+  }
+  .row__cell--small {
+    align-self: flex-end;
+  }
+  .visit > :global(.row + .row) {
+    margin-top: 12px;
+  }
   /* Two photos side by side at one height: each cell's width is proportional to its aspect. */
   .duo {
     display: flex;
@@ -630,10 +675,17 @@ const variants = local ? (room.variants ?? []) : [];
     .head {
       padding: 16px 16px 14px;
     }
-    .duo {
+    .duo,
+    .row {
       flex-direction: column;
+      align-items: stretch;
       gap: 3rem;
       padding: 0;
+      width: 100%;
+    }
+    .row__cell--small {
+      align-self: center;
+      width: 62%;
     }
     .duo__cell {
       width: 100%;

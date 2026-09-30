@@ -6,6 +6,7 @@ import { initialAmbient } from '../../../components/room/room';
 import { displayable } from '../../../lib/content';
 import StoryClimb from './_StoryClimb.astro';
 import StoryLake from './_StoryLake.astro';
+import StairsClip from './_StairsClip.astro';
 import { PHOTO, hallstattRoom, type Variant } from './_room';
 
 interface Props {
@@ -31,6 +32,8 @@ const title = variant === 'relief' ? 'Hallstatt · Photography · Jack Riddle' :
     <Room room={room}>
       <StoryLake slot="story-lake" />
       <StoryClimb slot="story-climb" />
+      <StairsClip slot="stairs-up" file="media/hallstatt-stairs-up.mp4" />
+      <StairsClip slot="stairs-down" file="media/hallstatt-stairs-down.mp4" />
     </Room>
   </body>
 </html>

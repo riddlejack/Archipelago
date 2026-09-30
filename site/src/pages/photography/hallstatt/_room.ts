@@ -22,6 +22,9 @@ export const PHOTO = {
   night: 'hallstatt-apr-20250427-001', // 14, last photograph, sky behind
 } as const;
 
+/** The staircase clips are portrait iPhone video, 720 x 1280. */
+export const CLIP_AR = 720 / 1280;
+
 export type Variant = 'relief' | 'palette';
 
 export const VARIANTS: Record<Variant, { label: string; href: string }> = {
@@ -45,23 +48,20 @@ export function hallstattRoom(variant: Variant): RoomConfig {
         id: 'february',
         trip: 'hallstatt-feb',
         items: [
-          { kind: 'photo', id: PHOTO.houses },
-          { kind: 'photo', id: PHOTO.shoreline },
-          { kind: 'photo', id: PHOTO.boat },
-          { kind: 'photo', id: PHOTO.dusk },
-          { kind: 'toggle', ids: [PHOTO.classic, PHOTO.stack], title: 'The same view, two visits' },
-          { kind: 'photo', id: PHOTO.jack, size: 'small' },
-          { kind: 'duo', ids: [PHOTO.cliff, PHOTO.basin] },
-          { kind: 'photo', id: PHOTO.slope },
-          { kind: 'photo', id: PHOTO.restaurant },
-          { kind: 'photo', id: PHOTO.group },
+          { kind: 'row', cells: [{ id: PHOTO.houses }, { id: PHOTO.boat }, { id: PHOTO.cliff }] },
+          { kind: 'row', cells: [{ id: PHOTO.dusk }, { id: PHOTO.classic }] },
+          { kind: 'row', cells: [{ id: PHOTO.shoreline }, { id: PHOTO.basin }] },
+          { kind: 'row', cells: [{ id: PHOTO.slope }, { id: PHOTO.restaurant }, { id: PHOTO.group }, { id: PHOTO.jack, small: true }] },
         ],
       },
       {
         id: 'april',
         trip: 'hallstatt-apr',
         items: [
-          { kind: 'photo', id: PHOTO.route },
+          {
+            kind: 'row',
+            cells: [{ id: PHOTO.route }, { slot: 'stairs-up', ar: CLIP_AR }, { slot: 'stairs-down', ar: CLIP_AR }],
+          },
           { kind: 'slot', name: 'story-climb' },
           { kind: 'photo', id: PHOTO.night, size: 'sky' },
         ],

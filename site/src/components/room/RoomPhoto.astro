@@ -21,7 +21,7 @@ interface Props {
   pairItem?: number;
   shown?: boolean;
   /** "small" for a photo that should not fill the column; "sky" for the night frame over its computed sky. */
-  size?: 'full' | 'small' | 'sky';
+  size?: 'full' | 'small' | 'sky' | 'thumb';
   /** Inside a duo (two photos side by side at one height): fill the cell's width. */
   inDuo?: boolean;
 }
@@ -237,6 +237,21 @@ const inPair = pairItem !== undefined;
     z-index: 1;
     width: min(76%, calc((100vh - 12rem) * var(--ar, 1.5)));
   }
+  /* A thumbnail in a gallery row fills its cell; its signature is read out but not
+     drawn on a wide screen (the rail's caption shows it for the photo in view). */
+  .photo--thumb .photo__stage {
+    width: 100%;
+  }
+  .photo--thumb .photo__caption {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   /* In a duo each photo fills its cell; the cells share one height (Room.astro sizes them by aspect). */
   .photo--duo .photo__stage {
     width: 100%;
@@ -248,9 +263,16 @@ const inPair = pairItem !== undefined;
   @media (max-width: 959px) {
     .photo__caption,
     .photo--small .photo__caption,
-    .photo--sky .photo__caption {
+    .photo--sky .photo__caption,
+    .photo--thumb .photo__caption {
+      position: static;
       width: 100%;
+      height: auto;
+      min-height: 2.6rem;
       padding: 10px 16px 0;
+      overflow: visible;
+      clip-path: none;
+      white-space: normal;
     }
     .photo__stage {
       width: 100%;

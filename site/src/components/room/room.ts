@@ -51,7 +51,18 @@ export type RoomItem =
   | { kind: 'photo'; id: string; size?: 'full' | 'small' | 'sky' }
   | { kind: 'toggle'; ids: [string, string]; title: string }
   | { kind: 'duo'; ids: [string, string] }
+  | { kind: 'row'; cells: RowCell[] }
   | { kind: 'slot'; name: string };
+
+/**
+ * One cell of a gallery row: a photo (optionally small: shown at a fraction of the
+ * row's height, bottom-aligned), or a slot the page fills (a video) with its aspect.
+ * The cells of a row share one height: each is as wide as its aspect ratio asks.
+ */
+export type RowCell = { id: string; small?: boolean } | { slot: string; ar: number };
+
+/** How much of the row's height a small cell takes. */
+export const SMALL_CELL = 0.58;
 
 /** A stretch of the scroll. A section with a trip is a visit: it gets the visit's dates as its heading and a rail link. */
 export interface RoomSection {
@@ -167,6 +178,10 @@ export function roomLayout(room: RoomConfig, sets: readonly RoomSet[]): RoomSect
     for (const it of sec.items) {
       if (it.kind === 'photo') use(it.id);
       else if (it.kind === 'duo') it.ids.forEach((id) => use(id));
+      else if (it.kind === 'row') {
+        if (it.cells.length < 2 || it.cells.length > 4) throw new RoomConfigError(`room ${room.id}: a row holds two to four cells`);
+        for (const c of it.cells) if ('id' in c) use(c.id);
+      }
       else if (it.kind === 'toggle') {
         use(it.ids[0]);
         use(it.ids[1], true);
@@ -186,6 +201,7 @@ export function scrollOrder(layout: readonly RoomSection[]): string[] {
     for (const it of sec.items) {
       if (it.kind === 'photo') add(it.id);
       else if (it.kind === 'duo') it.ids.forEach(add);
+      else if (it.kind === 'row') it.cells.forEach((c) => 'id' in c && add(c.id));
       else if (it.kind === 'toggle') it.ids.forEach(add);
     }
   return out;
