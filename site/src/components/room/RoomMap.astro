@@ -2,7 +2,9 @@
 // The room's locator map (T4). Draws the basemap's water and places in a fixed
 // 1000 x 1000 view that the SVG slices to its container, marks every photo's
 // position faintly, and puts one dot on the active photo. room-client.ts moves
-// the dot (every [data-map] on the page) when the photo in view changes.
+// the dot (every [data-map] on the page) when the photo in view changes. The dot
+// names its photo with data-map-photo, not data-photo, so nothing that looks for
+// the room's photographs can mistake it for one: the map takes no hover or focus.
 // The dot is only as exact as the data: an `area` location gets a halo and the
 // caption says "area only". Without a basemap it draws the dot and scale alone.
 import {
@@ -88,7 +90,7 @@ const [barX, barY] = quietCorner(bar.units, busy);
     {points.map((p) => <circle class="map__mark" data-map-mark={p.id} cx={p.x} cy={p.y} r="6" />)}
     {
       first && (
-        <g class="map__dot" data-map-dot data-photo={first.id} style={`transform:translate(${first.x}px,${first.y}px)`}>
+        <g class="map__dot" data-map-dot data-map-photo={first.id} style={`transform:translate(${first.x}px,${first.y}px)`}>
           <circle class="map__halo" data-map-halo r={first.halo} />
           <circle class="map__pulse" r="16" />
           <circle class="map__core" r="9" />

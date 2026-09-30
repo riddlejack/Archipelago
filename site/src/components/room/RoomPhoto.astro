@@ -69,7 +69,15 @@ const inPair = pairItem !== undefined;
           </>
         )
       }
-      {sig.note && <span class="sig__note">{sig.note}</span>}
+      {
+        sig.note && (
+          <>
+            <span class="sig__plain" aria-hidden="true">{sig.coords ? ' (' : ' · '}</span>
+            <span class="sig__note">{sig.note}</span>
+            {sig.coords && <span class="sig__plain" aria-hidden="true">)</span>}
+          </>
+        )
+      }
       <span class="sig__sep" aria-hidden="true"> · </span>
       <span class="sig__date">{sig.date}</span>
       {
@@ -144,6 +152,14 @@ const inPair = pairItem !== undefined;
     font: 400 15px/1.2 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
     letter-spacing: 0.01em;
     color: var(--ink);
+  }
+  /* The note's separators as plain text, so the line's text (copy and paste,
+     textContent) reads like the viewer's: "13.64° E (area only)". On screen the
+     badge's border and margin already set it apart, so they take no space
+     (letter-spacing too: the caption's is inherited as a length). */
+  .sig__plain {
+    font-size: 0;
+    letter-spacing: 0;
   }
   .sig__note {
     margin-left: 0.5em;

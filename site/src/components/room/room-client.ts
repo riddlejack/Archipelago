@@ -18,12 +18,14 @@ export function mountRooms(): void {
   });
 }
 
+// The maps' dots say which photo they show with data-map-photo, never data-photo:
+// in a room, [data-photo] means a photograph the visitor can hover, focus or open.
 function setMapPhoto(maps: Iterable<HTMLElement>, p: ClientPhoto): void {
   for (const m of maps) {
     const dot = m.querySelector<SVGGElement>('[data-map-dot]');
     if (dot) {
       dot.style.transform = `translate(${p.x}px, ${p.y}px)`;
-      dot.dataset.photo = p.id;
+      dot.dataset.mapPhoto = p.id;
       dot.querySelector('[data-map-halo]')?.setAttribute('r', String(p.halo));
     }
     const note = m.querySelector('[data-map-note]');
@@ -41,13 +43,19 @@ function mountRoom(root: HTMLElement): void {
   const railMaps = [...root.querySelectorAll<HTMLElement>('[data-map]')].filter((m) => !viewerEl?.contains(m));
   const now = root.querySelector<HTMLElement>('[data-room-now]');
 
+  // The room's photographs: the figures RoomPhoto draws in the visits and in the pair
+  // stages. Only these take hover and focus as a photo. The rail map (and its dot) is
+  // a picture of where the photo in view was taken; it never takes hover or focus.
+  const scrollFigures = [...root.querySelectorAll<HTMLElement>('[data-visit] figure[data-photo]')];
+  const pairFigures = [...root.querySelectorAll<HTMLElement>('[data-pair-stage] figure[data-photo]')];
+
   // What counts as "in view": each photo of the scroll, and each pair stage as its shown photo.
   interface Item {
     el: HTMLElement;
     photo: () => string | undefined;
   }
   const items: Item[] = [];
-  root.querySelectorAll<HTMLElement>('[data-visit] [data-photo]').forEach((el) => items.push({ el, photo: () => el.dataset.photo }));
+  scrollFigures.forEach((el) => items.push({ el, photo: () => el.dataset.photo }));
   root.querySelectorAll<HTMLElement>('[data-pair]').forEach((sec) => {
     const stage = sec.querySelector<HTMLElement>('[data-pair-stage]');
     if (stage) items.push({ el: stage, photo: () => sec.querySelector<HTMLElement>('[data-pair-item][data-shown="true"]')?.dataset.photo });
@@ -137,8 +145,7 @@ function mountRoom(root: HTMLElement): void {
     active = null;
     schedule();
   };
-  const figures = [...root.querySelectorAll<HTMLElement>('[data-photo]')].filter((f) => !viewerEl?.contains(f));
-  for (const fig of figures) {
+  for (const fig of [...scrollFigures, ...pairFigures]) {
     const id = fig.dataset.photo;
     if (!id) continue;
     fig.addEventListener('pointerenter', (e) => {

@@ -7,9 +7,10 @@
 // layout shift and no loader; staggered arrival and ambient transitions exist
 // with motion allowed and are replaced by their end states under
 // prefers-reduced-motion (the planted negative); the map dot follows the photo in
-// view; hover and focus reveal the exposure; the viewer works from the keyboard;
-// and at 375 px nothing scrolls sideways. It says nothing about how the room looks
-// to Jack.
+// view; hover and focus reveal the exposure; the rail map is never taken for a photo
+// (a pointer resting on its dot, focus, and the page's Tab order); the signature's
+// text reads like the viewer's; the viewer works from the keyboard; and at 375 px
+// nothing scrolls sideways. It says nothing about how the room looks to Jack.
 //
 // Needs `npm run build` first (dist/photography/hallstatt/index.html) and Chrome.
 // Chrome is found at CHROME_PATH, else the standard macOS and Linux paths. When
@@ -229,7 +230,7 @@ describe('Hallstatt room in Chrome', { skip }, () => {
         const room = document.querySelector('[data-room]');
         return { below: below.map((el) => ({ arrive: el.dataset.arrive, opacity: getComputedStyle(el).opacity })),
           transition: getComputedStyle(room).transitionDuration, prop: getComputedStyle(room).transitionProperty,
-          ambient: room.dataset.ambient, dot: document.querySelector('.rail [data-map-dot]').dataset.photo };
+          ambient: room.dataset.ambient, dot: document.querySelector('.rail [data-map-dot]').dataset.mapPhoto };
       })()`);
       assert.ok(before.below.length >= 1, 'something starts below the fold, so the check is not vacuous');
       for (const b of before.below) assert.deepEqual(b, { arrive: 'pending', opacity: '0' });
@@ -246,7 +247,7 @@ describe('Hallstatt room in Chrome', { skip }, () => {
       await new Promise((r) => setTimeout(r, 1400));
       const end = await page.evaluate(`(() => { const room = document.querySelector('[data-room]'); const el = document.querySelector('[data-visit="hallstatt-apr"] [data-photo]');
         return { bg: getComputedStyle(room).backgroundColor, ambient: room.dataset.ambient, arrive: el.dataset.arrive, opacity: getComputedStyle(el).opacity,
-          dot: document.querySelector('.rail [data-map-dot]').dataset.photo, now: document.querySelector('[data-room-now]').textContent }; })()`);
+          dot: document.querySelector('.rail [data-map-dot]').dataset.mapPhoto, now: document.querySelector('[data-room-now]').textContent }; })()`);
       assert.ok(close(oklch(end.bg), oklch(end.ambient)), `settles on the ambient: ${end.bg} vs ${end.ambient}`);
       assert.equal(end.arrive, 'in');
       assert.equal(end.opacity, '1');
@@ -332,6 +333,127 @@ describe('Hallstatt room in Chrome', { skip }, () => {
     }
   });
 
+  // The rail map shows where the photo in view was taken; it is not a photo. Attempt 1
+  // bound the photo listeners to every [data-photo], the map's dot included, so a
+  // resting pointer or keyboard focus on the dot moved the map to the first photo.
+  const jumpToApril = `(() => { const el = document.querySelector('[data-visit="hallstatt-apr"] figure[data-photo]');
+    window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 40, behavior: 'instant' }); return el.dataset.photo; })()`;
+  const railState = `(() => { const map = document.querySelector('.rail [data-map]'); const dot = map.querySelector('[data-map-dot]');
+    return { dot: dot.dataset.mapPhoto, transform: dot.style.transform, pulse: map.hasAttribute('data-pulse'),
+      now: document.querySelector('[data-room-now]').textContent, active: document.querySelector('[data-room]').dataset.active,
+      exposures: [...document.querySelectorAll('figure[data-photo] [data-exposure]')].map((e) => getComputedStyle(e).opacity) }; })()`;
+  const titleOf = async (page, id) => (await page.evaluate(`JSON.parse(document.querySelector('[data-room-payload]').textContent)`)).photos.find((p) => p.id === id).title;
+
+  test('the rail map is not a photo: a pointer resting on its dot leaves the map on the photo in view', async () => {
+    const page = await openPage(browser, { width: 1280, height: 800 });
+    try {
+      await page.goto(base + PAGE);
+      const apr = await page.evaluate(jumpToApril);
+      await new Promise((r) => setTimeout(r, 1000)); // the dot's 700 ms move has finished
+      const rest = await page.evaluate(railState);
+      assert.equal(rest.dot, apr, 'the dot is on the April photo, which fills the screen');
+      assert.equal(rest.now, await titleOf(page, apr));
+      assert.equal(rest.pulse, false);
+      const at = await page.evaluate(`(() => { const r = document.querySelector('.rail [data-map-dot] .map__core').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+      // Not vacuous: the point the pointer will rest on is the dot itself.
+      assert.equal(await page.evaluate(`!!document.elementFromPoint(${at[0]}, ${at[1]})?.closest('.rail [data-map-dot]')`), true);
+      await page.mouse('mouseMoved', at[0], at[1]);
+      // Over 1.4 s with no further movement: no jump to another photo, no flicker, no pulse.
+      for (let i = 0; i < 12; i++) {
+        await new Promise((r) => setTimeout(r, 120));
+        assert.deepEqual(await page.evaluate(railState), rest, `sample ${i} with the pointer resting on the dot`);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
+  test('the rail map is not a photo: its dot cannot take focus, and focus or pointer events on it move nothing', async () => {
+    const page = await openPage(browser, { width: 1280, height: 800, reduce: true });
+    try {
+      await page.goto(base + PAGE);
+      const apr = await page.evaluate(jumpToApril);
+      await page.frames(3);
+      const rest = await page.evaluate(railState);
+      assert.equal(rest.dot, apr);
+      const r = await page.evaluate(`(() => {
+        const map = document.querySelector('.rail [data-map]');
+        const tried = [...map.querySelectorAll('*')].map((el) => { el.focus(); return document.activeElement === el; });
+        // Events sent straight at the dot, bubbling, as a delegated handler would see them.
+        const dot = map.querySelector('[data-map-dot]');
+        for (const type of ['pointerover', 'pointerenter', 'mouseover', 'focus', 'focusin']) {
+          const init = { bubbles: !['pointerenter', 'focus'].includes(type), pointerType: 'mouse' };
+          dot.dispatchEvent(type.startsWith('pointer') ? new PointerEvent(type, init) : type.startsWith('focus') ? new FocusEvent(type, init) : new MouseEvent(type, init));
+        }
+        return { elements: tried.length, focused: tried.filter(Boolean).length, active: document.activeElement === document.body };
+      })()`);
+      assert.ok(r.elements > 5, 'the map has elements to try');
+      assert.equal(r.focused, 0, 'nothing inside the rail map can take focus');
+      assert.equal(r.active, true);
+      await page.frames(3);
+      assert.deepEqual(await page.evaluate(railState), rest, 'the map still shows the photo in view');
+    } finally {
+      await page.close();
+    }
+  });
+
+  test('keyboard: the Tab order is the visits, the photographs, then the pair; no stop is in a map or unnamed', async () => {
+    const page = await openPage(browser, { width: 1280, height: 800, reduce: true });
+    try {
+      await page.goto(base + PAGE);
+      const { order, pairShown, visits } = await page.evaluate(`({ order: JSON.parse(document.querySelector('[data-room-payload]').textContent).order,
+        pairShown: document.querySelector('[data-pair-item][data-shown="true"]').dataset.photo,
+        visits: [...document.querySelectorAll('[data-visit]')].map((v) => v.dataset.visit) })`);
+      const stop = `(() => { const a = document.activeElement; if (!a || a === document.body || a === document.documentElement) return null;
+        return { tag: a.tagName, href: a.getAttribute('href'), open: a.dataset.open ?? null, pick: a.dataset.pairPick ?? null,
+          pair: !!a.closest('[data-pair-stage]'), name: (a.getAttribute('aria-label') ?? a.textContent).trim(),
+          inMap: !!a.closest('[data-map]'), svg: a instanceof SVGElement }; })()`;
+      const stops = [];
+      for (let i = 0; i < 30; i++) {
+        await page.key('Tab');
+        const s = await page.evaluate(stop);
+        if (s) stops.push(s);
+        else if (stops.length) break; // focus has left the page: one full round
+      }
+      for (const s of stops) {
+        assert.equal(s.inMap || s.svg, false, `no Tab stop inside a map: ${JSON.stringify(s)}`);
+        assert.ok(s.name.length > 0, `every Tab stop has a name: ${JSON.stringify(s)}`);
+      }
+      const brief = (s) => (s.tag === 'BUTTON' ? `button ${s.pick}` : s.open ? `${s.pair ? 'pair ' : ''}photo ${s.open}` : `link ${s.href}`);
+      assert.deepEqual(stops.map(brief), [
+        ...visits.map((v) => `link #visit-${v}`),
+        ...order.map((id) => `photo ${id}`),
+        'button 0',
+        'button 1',
+        `pair photo ${pairShown}`,
+      ]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test('the signature line reads as text like the viewer\'s: "13.64° E (area only)", with nothing moved on screen', async () => {
+    const page = await openPage(browser, { width: 1280, height: 800, reduce: true });
+    try {
+      await page.goto(base + PAGE);
+      const s = await page.evaluate(`(() => { const byId = new Map(JSON.parse(document.querySelector('[data-room-payload]').textContent).photos.map((p) => [p.id, p.signature]));
+        return [...document.querySelectorAll('figure[data-photo]')].map((f) => { const sig = f.querySelector('[data-signature]');
+          const coords = sig.querySelector('.sig__coords').getBoundingClientRect(); const note = sig.querySelector('.sig__note').getBoundingClientRect();
+          const plain = [...sig.querySelectorAll('.sig__plain')].map((x) => x.getBoundingClientRect().width);
+          return { id: f.dataset.photo, text: sig.textContent, want: byId.get(f.dataset.photo), gap: note.left - coords.right, margin: parseFloat(getComputedStyle(sig.querySelector('.sig__note')).marginLeft), plain }; }); })()`);
+      assert.ok(s.length >= 2);
+      for (const f of s) {
+        assert.equal(f.text, f.want, f.id);
+        assert.match(f.text, /° E \(area only\) · /);
+        // The separators are text only: on screen the badge's own margin is still the only gap.
+        assert.deepEqual(f.plain, [0, 0]);
+        assert.ok(f.margin > 0 && Math.abs(f.gap - f.margin) < 0.01, `gap ${f.gap}, margin ${f.margin}`);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
   test('the viewer opens, steps and closes from the keyboard, and returns focus', async () => {
     const page = await openPage(browser, { width: 1280, height: 800 });
     try {
@@ -345,7 +467,7 @@ describe('Hallstatt room in Chrome', { skip }, () => {
         return { open: d.open, photo: d.dataset.photo, img: d.querySelector('[data-viewer-img]').getAttribute('src'), count: d.querySelector('[data-viewer-count]').textContent,
           sig: d.querySelector('[data-viewer-sig]').textContent, exposure: d.querySelector('[data-viewer-exposure]').textContent,
           focus: a ? (a.dataset.viewerClose !== undefined ? 'close' : a.dataset.open ?? a.tagName) : null, inDialog: d.contains(a),
-          dot: d.querySelector('[data-map-dot]').dataset.photo }; })()`;
+          dot: d.querySelector('[data-map-dot]').dataset.mapPhoto }; })()`;
       let s = await page.evaluate(state);
       assert.equal(s.open, true);
       assert.equal(s.photo, order[0]);
@@ -390,7 +512,7 @@ describe('Hallstatt room in Chrome', { skip }, () => {
       };
       const read = `(() => { const f = document.querySelector('[data-visit] [data-photo]');
         return { exposure: getComputedStyle(f.querySelector('[data-exposure]')).opacity, revealed: f.hasAttribute('data-revealed'),
-          open: document.querySelector('[data-viewer]').open, dot: document.querySelector('.rail [data-map-dot]').dataset.photo, first: f.dataset.photo }; })()`;
+          open: document.querySelector('[data-viewer]').open, dot: document.querySelector('.rail [data-map-dot]').dataset.mapPhoto, first: f.dataset.photo }; })()`;
       const rest = await page.evaluate(read);
       assert.deepEqual([rest.exposure, rest.revealed, rest.open], ['0', false, false]);
       await tap();

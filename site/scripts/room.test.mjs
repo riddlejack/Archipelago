@@ -325,6 +325,28 @@ describe('rendered through Astro', () => {
     }
   });
 
+  test('the Hallstatt page: each signature\'s text is the plain signature, and only photo figures carry data-photo', async () => {
+    const html = await container.renderToString(Page);
+    const figs = figures(html);
+    assert.ok(figs.length >= 4);
+    for (const f of figs) {
+      const inner = /<p class="sig"[^>]*data-signature[^>]*>([\s\S]*?)<\/p>/.exec(f.html)[1];
+      const p = photo(f.id);
+      // What textContent, copy and paste see: no "13.64° Earea only".
+      assert.equal(inner.replace(/<[^>]+>/g, ''), signatureText(signature(p, trip(p.trip))), f.id);
+    }
+    // [data-photo] means a photograph the visitor can hover, focus and open; the maps' dots use data-map-photo.
+    const tags = [...html.matchAll(/<([a-z]+)\b([^>]*)\sdata-photo=/g)].map((m) => `${m[1]} ${/class="([^"]*)"/.exec(m[2])?.[1] ?? ''}`);
+    assert.deepEqual(tags, figs.map(() => 'figure photo'));
+    const dots = [...html.matchAll(/<g class="map__dot"[^>]*>/g)].map((m) => m[0]);
+    assert.equal(dots.length, 2, 'the rail map and the viewer map');
+    const first = payloadOf(html).order[0];
+    for (const d of dots) {
+      assert.ok(d.includes(`data-map-photo="${first}"`), d);
+      assert.doesNotMatch(d, /tabindex|data-photo=/);
+    }
+  });
+
   test('withheld photos never render: reject, friends-uncleared, wrong-version (constructed copies)', async () => {
     const [feb, apr] = [clone(photo('hallstatt-feb-20250224-001')), clone(photo('hallstatt-apr-20250427-001'))];
     const room = { ...HALLSTATT, pairs: [{ kind: 'two-visits', trips: ['hallstatt-feb', 'hallstatt-apr'] }] };
