@@ -4,6 +4,7 @@
   "checker": "ai",
   "checker_note": "the T16 build worker, an AI model; Jack has not checked these",
   "checked_on": "2026-09-30",
+  "rechecked": "2026-09-30, T16 attempt 2: every note re-read against its overlay (and, for hallstatt-feb-20250224-001 and wyoming-20250809-002, the class masks drawn alone over the photo). Changed: hallstatt-feb-20250224-001 partly-wrong to right (the tree region is the conifer forest below the snow band, read correctly; verifier-T16 finding); the notes for morocco-20250403-001, athens-meteora-20250504-001 and wyoming-20250809-002 made more exact. Tally: 10 right, 3 partly wrong, 1 wrong.",
   "model_revision": "a38fe98baf3d5a6f69fa1a07a62b698780e5dcb1",
   "set": "every photo in the analysed set: 14 photos, fewer than the twenty the handoff asks for",
   "verdicts": {
@@ -14,8 +15,8 @@
   "photos": {
     "c08f708e7ae339d9daab235005719bf7daa00f7614a4094f5253769ece5a484a": {
       "id": "hallstatt-feb-20250224-001",
-      "verdict": "partly-wrong",
-      "note": "A snowy patch of the mountainside is read as tree. The lake, church, houses, boats and pier are right."
+      "verdict": "right",
+      "note": "The conifer forest just below the snow band and the two trees beside the church are read as tree (3.9 percent); the rest of the forested slope counts as mountain. The lake, church, houses, boats and pier are right."
     },
     "486fa62b1566a9c78d61e45485bb8fe87c543bbd4c51ef849647e9fb44b3b161": {
       "id": "abisko-20250322-001",
@@ -35,7 +36,7 @@
     "946ef8b2452c77af1d5c9c74ac4189dce86a95e3a68e14845691094f38ce9b7e": {
       "id": "morocco-20250403-001",
       "verdict": "partly-wrong",
-      "note": "The sunlit dune on the right is read as earth (21.5 percent) instead of sand. The riders are read as person and the camels as animal."
+      "note": "The right half of the dune the caravan is crossing is read as earth (21.5 percent) instead of sand. The riders are read as person and the camels as animal."
     },
     "c00955f50e281794b4b5c456a550ec42364329a0c6fa2baafa96b1c57a0bedcb": {
       "id": "morocco-20250403-002",
@@ -65,7 +66,7 @@
     "0a0f0502c5d0bc85b295f8fa8ba61f399058329f566d41a9d17ae9b3766b31e9": {
       "id": "athens-meteora-20250504-001",
       "verdict": "right",
-      "note": "The rock towers and distant ranges are read as mountain, the forest as tree and the monastery buildings as building. The fields are read as earth and land."
+      "note": "The rock towers and distant ranges are read as mountain, the forest as tree and the monastery buildings as building. The fields and the far valley floor are read as earth and land."
     },
     "c8a6941327bbd95f119cc228a1260f1652c8ba7c4061bb7a1426ecdf48ef6911": {
       "id": "athens-meteora-20250504-002",
@@ -80,7 +81,7 @@
     "dec50d31bbcb1cab6d799f421cfeb649d70ce0b7c848ff0fddef1d7d6c52a381": {
       "id": "wyoming-20250809-002",
       "verdict": "wrong",
-      "note": "A close-up. The blurred background is read as wall, earth and building (67 percent together) and the bee as person (5.4 percent). Only the flowers and some of the grass are right."
+      "note": "A close-up. The blurred background and much of the flower spike are read as wall, earth and building (67 percent together). Person (5.4 percent) covers the bee, but most of it is on pale patches of the petals. Only parts of the flowers are read as flower, and some of the background as grass."
     }
   }
 }

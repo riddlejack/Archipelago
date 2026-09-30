@@ -3,14 +3,17 @@
 // at the top: each exposure with a corrected clock is a tick on the rim at its local
 // time, and the bars inside are the hour-of-day histogram of the same exposures.
 // A photo whose camera clock is not corrected (time.correction_source `none`) is
-// never placed; the number left off is printed under the dial with the reason.
+// never placed, and each photo is placed by its own clock, never its crop partner's.
+// The dial's centre says how many of the photographs are placed; the number left off
+// is printed under it with each reason, and every photo left off is named by title and
+// id unless all of them are.
 // Stack sessions would be arcs; no stack record carries its first frame's corrected
 // time yet, so none is drawn. Static SVG, no script and no motion.
 //
 // Props: `analytics` and `photos` default to content.json's (a preview or a planted
 // test passes both).
 import type { Photo } from '../lib/content';
-import { analyticsFor, dialPoint, nameOf, photoCount } from './analytics';
+import { analyticsFor, dialPoint, namedIds, nameOf, REASONS } from './analytics';
 
 interface Props {
   analytics?: unknown;
@@ -20,9 +23,9 @@ interface Props {
 const { a, photos } = analyticsFor(Astro.props.analytics, Astro.props.photos);
 const clock = a.exposure_clock;
 const hours = a.histograms.hour_of_day.counts;
-const nPhotos = a.basis.photos.length;
-const placed = photoCount(clock.included);
-const left = photoCount(clock.excluded);
+const nPhotos = clock.coverage.of;
+const placed = clock.coverage.counted;
+const left = clock.coverage.missing.length;
 
 const C = 160;
 const R = 136;
@@ -56,15 +59,39 @@ const bars = hours
   });
 const ticks = clock.included.map((e) => ({ id: e.id, minute: e.minute, ...seg(e.minute, R + 7, R - 13) }));
 
-const one = left === 1;
-const REASON: Record<string, string> = {
-  'correction_source none': one
-    ? 'Its time comes from a camera clock not yet checked against a phone, so it could be off.'
-    : 'Their times come from a camera clock not yet checked against a phone, so they could be off.',
-  'corrected_local unreadable': one ? 'Its corrected time could not be read.' : 'Their corrected times could not be read.',
+/** Why photos are left off, as a sentence for one photo or several. Never the raw key. */
+const REASON: Record<string, [string, string]> = {
+  [REASONS.none]: [
+    'Its time comes from a camera clock not yet checked against a phone, so it could be off.',
+    'Their times come from a camera clock not yet checked against a phone, so they could be off.',
+  ],
+  [REASONS.noSource]: ['It has no record of whether its clock was checked.', 'They have no record of whether their clocks were checked.'],
+  [REASONS.unknownSource]: ['Its clock correction is of an unknown kind.', 'Their clock corrections are of an unknown kind.'],
+  [REASONS.unreadable]: ['Its corrected time could not be read.', 'Their corrected times could not be read.'],
+  [REASONS.cropsDisagree]: [
+    'It is a crop of an exposure whose crops carry different corrected times.',
+    'They are crops of one exposure that carry different corrected times.',
+  ],
 };
-const reasons = Object.keys(clock.excluded_by_reason).map((k) => REASON[k] ?? `${k}.`);
-const leftNote = left ? `Left off: ${left} photograph${one ? '' : 's'}. ${reasons.join(' ')}` : '';
+const sentence = (k: string, n: number) => (REASON[k] ?? ['Its clock could not be used.', 'Their clocks could not be used.'])[n === 1 ? 0 : 1];
+const byReason = Object.entries(clock.excluded_by_reason);
+const idsFor = (k: string) => clock.excluded.filter((e) => e.reason === k).flatMap((e) => e.photos);
+const lower = (t: string) => t[0].toLowerCase() + t.slice(1);
+// One reason: the count (every photo named unless all are left off), then the reason.
+// Several reasons: each group counted and named, with its reason.
+const leftNote = !left
+  ? ''
+  : byReason.length === 1
+    ? [
+        left === nPhotos
+          ? `Left off: ${left === 1 ? 'the one photograph' : `all ${left} photographs`}.`
+          : `Left off: ${left} of ${nPhotos} photographs: ${namedIds(clock.coverage.missing, photos)}.`,
+        sentence(byReason[0][0], left),
+      ].join(' ')
+    : [
+        `Left off: ${left} of ${nPhotos} photographs.`,
+        ...byReason.map(([k, n]) => `${n} ${n === 1 ? 'photograph' : 'photographs'}, ${namedIds(idsFor(k), photos)}: ${lower(sentence(k, n))}`),
+      ].join(' ');
 const summary = `${placed} of ${nPhotos} photographs placed on a 24-hour dial${left ? `; ${left} left off` : ''}.`;
 ---
 
@@ -93,7 +120,7 @@ const summary = `${placed} of ${nPhotos} photographs placed on a 24-hour dial${l
     )
   }
   <p class="xc__key">Midnight at the top. Each tick on the rim is one exposure at its local time; the bars inside count them by hour.</p>
-  {leftNote && <p class="xc__left" data-left-off-note>{leftNote}</p>}
+  {leftNote && <p class="xc__left" data-left-off-note data-missing={clock.coverage.missing.join(' ')}>{leftNote}</p>}
 </figure>
 
 <style>
@@ -173,5 +200,6 @@ const summary = `${placed} of ${nPhotos} photographs placed on a 24-hour dial${l
   }
   .xc__left {
     color: var(--an-muted, #a8a39a);
+    overflow-wrap: anywhere;
   }
 </style>

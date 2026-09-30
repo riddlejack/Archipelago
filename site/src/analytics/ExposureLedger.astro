@@ -1,16 +1,21 @@
 ---
 // Exposure ledger (T16; vision section 4, item 16). The semester's exposure numbers,
-// each with the photographs it came from and its source. Every value is recomputed
-// from the photos by analyticsFor() before anything renders, and the build fails on
-// any disagreement with content.json. A number whose data does not exist yet (the
-// latest local time without a corrected clock, the coldest and highest shoots) is
-// named in one line under the row and never shown as a figure. The camera body is
-// never read, so it cannot appear here.
+// each with the photographs it came from, its source and its coverage. Every value is
+// recomputed from the photos by analyticsFor() before anything renders, and the build
+// fails on any disagreement with content.json.
+//
+// Coverage. Every row says how many exposures it stands on. A row over incomplete data
+// says so in its label ("highest ISO among 12 of 13 exposures") and names each exposure
+// it lacks by title and id. A number that is withheld (a total with an exposure missing,
+// the latest local time without a corrected clock, the coldest and highest shoots) is
+// listed under the rows with its reason and the exposures it lacks, never shown as a
+// figure. An entry or withheld number this file has no words for stops the build rather
+// than vanishing from the page. The camera body is never read, so it cannot appear here.
 //
 // Props: `analytics` and `photos` default to content.json's (a preview or a planted
 // test passes both).
 import type { Photo } from '../lib/content';
-import { analyticsFor, countWord, formatSeconds, nameOf, type LedgerEntry } from './analytics';
+import { analyticsFor, countWord, coveredText, formatSeconds, gapText, nameOf, type Coverage, type LedgerEntry } from './analytics';
 
 interface Props {
   analytics?: unknown;
@@ -18,17 +23,15 @@ interface Props {
 }
 
 const { a, photos } = analyticsFor(Astro.props.analytics, Astro.props.photos);
-const byId = new Map(a.exposure_ledger.entries.map((e) => [e.id, e]));
-const withheld = new Set(a.exposure_ledger.withheld.map((w) => w.id));
 const names = (e: LedgerEntry) => e.inputs.map((id) => nameOf(id, photos)).join(' · ');
 const nPhotos = a.basis.photos.length;
 const inGroups = a.basis.same_frame.reduce((n, g) => n + g.length, 0);
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 const cropNote =
   a.basis.same_frame.length === 1
-    ? ` ${cap(countWord(inGroups))} are crops of the same exposure.`
+    ? `${cap(countWord(inGroups))} are crops of the same exposure.`
     : a.basis.same_frame.length > 1
-      ? ` ${inGroups} are crops of ${a.basis.same_frame.length} exposures.`
+      ? `${inGroups} are crops of ${a.basis.same_frame.length} exposures.`
       : '';
 
 interface Row {
@@ -36,74 +39,104 @@ interface Row {
   figure: string;
   label: string;
   detail: string;
+  coverage: Coverage;
+  coverageText: string;
   source: string;
 }
-const rows: Row[] = [];
-const frames = byId.get('frames');
-if (frames)
-  rows.push({
-    id: 'frames',
-    figure: String(frames.value),
-    label: 'exposures',
-    detail: `Behind ${nPhotos} photographs.${cropNote}`,
-    source: 'Counted from the photographs',
-  });
-const shutter = byId.get('shutter-open');
-if (shutter)
-  rows.push({
-    id: 'shutter-open',
-    figure: formatSeconds(Number(shutter.value)),
-    label: 'with the shutter open',
-    detail: shutter.stacks_counted?.length
-      ? `Every frame of ${shutter.stacks_counted.length} stack${shutter.stacks_counted.length === 1 ? '' : 's'} included.`
-      : "One exposure per photograph. No stack's frames are on record yet, so none are counted.",
-    source: 'Camera EXIF',
-  });
-const longest = byId.get('longest-exposure');
-if (longest)
-  rows.push({ id: 'longest-exposure', figure: formatSeconds(Number(longest.value)), label: 'longest single exposure', detail: names(longest), source: 'Camera EXIF' });
-const iso = byId.get('highest-iso');
-if (iso) rows.push({ id: 'highest-iso', figure: String(iso.value), label: 'highest ISO', detail: names(iso), source: 'Camera EXIF' });
-const latest = byId.get('latest-local-time');
-if (latest)
-  rows.push({
-    id: 'latest-local-time',
-    figure: String(latest.value).slice(0, 5),
-    label: 'latest local time',
-    detail:
-      names(latest) +
-      (latest.excluded?.length
-        ? `. ${latest.excluded.length} ${latest.excluded.length === 1 ? 'exposure is' : 'exposures are'} left out because their camera clock has not been checked.`
-        : ''),
-    source: 'Camera EXIF, clock corrected',
-  });
+/** A label scoped to its coverage when the row does not stand on every exposure. */
+const scoped = (label: string, c: Coverage) => (c.counted === c.of ? label : `${label} among ${coveredText(c, 'exposures')}`);
+/** "From all 13 exposures." or the gap, naming each exposure without the data. */
+const covered = (c: Coverage, what: string) => (c.counted === c.of ? `From ${coveredText(c, 'exposures')}.` : gapText(c, what, photos));
 
-const NEEDS: Record<string, string> = {
-  'latest-local-time': 'the latest local time, which needs a camera clock checked against a phone',
-  'coldest-shoot': 'the coldest shoot, which needs the weather at capture',
-  'highest-shoot': 'the highest shoot, which needs a verified position',
+const ROW: Record<string, (e: LedgerEntry) => Omit<Row, 'id' | 'coverage'>> = {
+  frames: (e) => ({
+    figure: String(e.value),
+    label: 'exposures',
+    detail: '',
+    coverageText: `Behind all ${nPhotos} photographs shown.${cropNote ? ` ${cropNote}` : ''}`,
+    source: 'Counted from the photographs',
+  }),
+  'shutter-open': (e) => ({
+    figure: formatSeconds(Number(e.value)),
+    label: 'with the shutter open',
+    detail: e.stacks_counted?.length
+      ? `Every frame of ${e.stacks_counted.length} stack${e.stacks_counted.length === 1 ? '' : 's'} included.`
+      : "One exposure per photograph. No stack's frames are on record yet, so none are counted.",
+    coverageText: covered(e.coverage, 'exposure time on record'),
+    source: 'Camera EXIF',
+  }),
+  'longest-exposure': (e) => ({
+    figure: formatSeconds(Number(e.value)),
+    label: scoped('longest single exposure', e.coverage),
+    detail: names(e),
+    coverageText: covered(e.coverage, 'shutter time on record'),
+    source: 'Camera EXIF',
+  }),
+  'highest-iso': (e) => ({
+    figure: String(e.value),
+    label: scoped('highest ISO', e.coverage),
+    detail: names(e),
+    coverageText: covered(e.coverage, 'ISO on record'),
+    source: 'Camera EXIF',
+  }),
+  'latest-local-time': (e) => ({
+    figure: String(e.value).slice(0, 5),
+    label: scoped('latest local time', e.coverage),
+    detail: names(e),
+    coverageText: covered(e.coverage, 'checked camera clock'),
+    source: 'Camera EXIF, clock corrected',
+  }),
 };
-const missing = Object.keys(NEEDS).filter((id) => withheld.has(id)).map((id) => NEEDS[id]);
-const missingNote = missing.length
-  ? `Not shown yet: ${missing.length > 1 ? `${missing.slice(0, -1).join('; ')}; and ${missing[missing.length - 1]}` : missing[0]}.`
-  : '';
+const rows: Row[] = a.exposure_ledger.entries.map((e) => {
+  const make = ROW[e.id];
+  if (!make) throw new Error(`ExposureLedger: no words for ledger entry ${e.id}; add them before it can be shown`);
+  return { id: e.id, coverage: e.coverage, ...make(e) };
+});
+
+const WITHHELD: Record<string, (c: Coverage | undefined) => string> = {
+  'shutter-open': (c) => `The total time with the shutter open. ${gapText(c!, 'exposure time on record', photos)}`,
+  'longest-exposure': (c) => `The longest single exposure. ${gapText(c!, 'shutter time on record', photos)}`,
+  'highest-iso': (c) => `The highest ISO. ${gapText(c!, 'ISO on record', photos)}`,
+  'latest-local-time': (c) => `The latest local time. ${gapText(c!, 'checked camera clock', photos)}`,
+  'coldest-shoot': () => 'The coldest shoot, which needs the weather at capture.',
+  'highest-shoot': () => 'The highest shoot, which needs a verified position.',
+};
+const withheld = a.exposure_ledger.withheld.map((w) => {
+  const say = WITHHELD[w.id];
+  if (!say) throw new Error(`ExposureLedger: no words for withheld number ${w.id}; add them before it can be shown`);
+  return { id: w.id, reason: w.reason, coverage: w.coverage, text: say(w.coverage) };
+});
 ---
 
 {
-  rows.length > 0 && (
+  (rows.length > 0 || withheld.length > 0) && (
     <section class="xl" aria-labelledby="exposure-ledger-heading" data-exposure-ledger>
       <h2 class="xl__heading" id="exposure-ledger-heading">Exposure</h2>
       <dl class="xl__list">
         {rows.map((r) => (
-          <div class="xl__item" data-entry={r.id}>
+          <div class="xl__item" data-entry={r.id} data-counted={r.coverage.counted} data-of={r.coverage.of} data-missing={r.coverage.missing.join(' ')}>
             <dt class="xl__label">{r.label}</dt>
             <dd class="xl__figure">{r.figure}</dd>
-            <dd class="xl__detail">{r.detail}</dd>
+            {r.detail && <dd class="xl__detail">{r.detail}</dd>}
+            <dd class="xl__coverage">{r.coverageText}</dd>
             <dd class="xl__source">{r.source}</dd>
           </div>
         ))}
       </dl>
-      {missingNote && <p class="xl__note" data-withheld={a.exposure_ledger.withheld.map((w) => w.id).join(' ')}>{missingNote}</p>}
+      {
+        withheld.length > 0 && (
+          <div class="xl__withheld" data-withheld={withheld.map((w) => w.id).join(' ')}>
+            <p class="xl__note">Not shown yet:</p>
+            <ul class="xl__note-list">
+              {withheld.map((w) => (
+                <li data-withheld-id={w.id} data-reason={w.reason} data-missing={w.coverage?.missing.join(' ')}>
+                  {w.text}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
+      }
     </section>
   )
 }
@@ -133,6 +166,7 @@ const missingNote = missing.length
       'figure'
       'label'
       'detail'
+      'coverage'
       'source';
     align-content: start;
     row-gap: 3px;
@@ -151,6 +185,7 @@ const missingNote = missing.length
     margin: 4px 0 0;
   }
   .xl__detail,
+  .xl__coverage,
   .xl__source {
     margin: 0;
     font-size: 12px;
@@ -159,16 +194,32 @@ const missingNote = missing.length
   .xl__detail {
     grid-area: detail;
   }
+  .xl__coverage {
+    grid-area: coverage;
+    font-size: 11.5px;
+    overflow-wrap: anywhere;
+  }
   .xl__source {
     grid-area: source;
     font-size: 11.5px;
     color: var(--an-faint, #8f8a82);
   }
-  .xl__note {
+  .xl__withheld {
     margin: 20px 0 0;
     max-width: 62ch;
     font-size: 11.5px;
     color: var(--an-faint, #8f8a82);
+  }
+  .xl__note {
+    margin: 0;
+  }
+  .xl__note-list {
+    margin: 4px 0 0;
+    padding-left: 1.1em;
+    overflow-wrap: anywhere;
+  }
+  .xl__note-list li + li {
+    margin-top: 3px;
   }
   @media (max-width: 560px) {
     .xl__list {

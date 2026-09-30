@@ -16,19 +16,33 @@ its build on any disagreement (site/src/analytics/analytics.ts).
 
 Frames. Two photos cross-linked in `same_frame_as` are two crops of one exposure.
 Exposure numbers (shutter, ISO, focal length, lens, capture time) count each
-frame once, represented by the first of its photos in id order; composition
-counts each photo, because a crop changes what the frame shows.
+frame once; composition counts each photo, because a crop changes what the frame
+shows. A frame's value for a field is the value its photos carry; a frame none of
+whose photos carries it is missing, and photos of one exposure that disagree stop
+the stage (the same_frame_as link or the EXIF is wrong). A frame is named by its
+first photo in id order.
+
+Coverage. Every ledger entry, every withheld ledger number, both histograms, the
+clock and the composition average carry `coverage`: {counted, of, missing}, where
+`missing` lists the frames (photos, for the clock and the composition) without the
+data. An extreme (longest exposure, highest ISO) over frames that do not all carry
+the field is still the extreme of those that do, and says so in `coverage`; a
+total over incomplete data (the time with the shutter open) is withheld with the
+frames it lacks.
 
 Time. Only a corrected clock is read: `time.correction_source` iphone-anchor,
-gps-exif or manual. A frame whose source is `none` is left off the clock and the
-hour-of-day histogram and out of every time-derived ledger number, and the number
-left off is recorded with the reason. Its uncorrected time is never used.
+gps-exif or manual. Each photo is placed by its own source and corrected time, never
+its crop partner's. A photo whose source is anything else is left off the clock and
+the hour-of-day histogram and out of every time-derived ledger number, and the
+photos left off are recorded with the reason. Its uncorrected time is never used.
+Crops of one exposure placed at different corrected times are left off together.
 
 Withheld, never estimated: the coldest shoot (no weather at capture in the
 content set), the highest shoot (no verified position to take an elevation at),
 the camera split (camera bodies are not confirmed; the camera name is never
-written here), and the shutter total when a declared stack lacks its total
-exposure. Each withheld number is listed with its reason.
+written here), and the shutter total when a frame lacks its shutter time or a
+declared stack lacks its total exposure. Each withheld number is listed with its
+reason.
 """
 
 import argparse
@@ -122,85 +136,147 @@ def local_clock(p: dict):
     return h, mi, s
 
 
+# Why a photo is left off the clock. Fixed strings: the page has a sentence for each.
+REASON_NONE = "correction_source none"
+REASON_NO_SOURCE = "correction_source missing"
+REASON_UNKNOWN_SOURCE = "correction_source unknown"
+REASON_UNREADABLE = "corrected_local unreadable"
+REASON_CROPS_DISAGREE = "crops disagree on corrected time"
+
+
 def _exclusion_reason(p: dict) -> str:
     src = (p.get("time") or {}).get("correction_source")
-    if src not in CORRECTED_SOURCES:
-        return f"correction_source {src}"
-    return "corrected_local unreadable"
+    if src in CORRECTED_SOURCES:
+        return REASON_UNREADABLE
+    if src == "none":
+        return REASON_NONE
+    if not isinstance(src, str) or not src:
+        return REASON_NO_SOURCE
+    return REASON_UNKNOWN_SOURCE
 
 
 def _round(x, nd=6):
     return round(float(x), nd)
 
 
-def _ledger(frames):
-    reps = [f[0] for f in frames]
+def coverage(of: int, missing: list) -> dict:
+    """How much of the set a number stands on: `counted` of `of`, and which are `missing`."""
+    return {"counted": of - len(missing), "of": of, "missing": list(missing)}
+
+
+TEXT_FIELDS = ("lens",)
+
+
+def frame_value(frame: list, field: str):
+    """The frame's value for an exposure field: what its photos carry, or None when none does.
+
+    Numbers must be finite; text is stripped and must be non-empty. Photos of one
+    exposure that carry different values raise ValueError.
+    """
+    vals = []
+    for p in frame:
+        v = (p.get("exposure") or {}).get(field)
+        if field in TEXT_FIELDS:
+            if isinstance(v, str) and v.strip():
+                vals.append((p["id"], v.strip()))
+        elif _num(v):
+            vals.append((p["id"], v))
+    if not vals:
+        return None
+    if any(v != vals[0][1] for _, v in vals):
+        raise ValueError(f"photos of one exposure disagree on exposure.{field}: "
+                         + ", ".join(f"{i} {v!r}" for i, v in vals))
+    return vals[0][1]
+
+
+def frame_stack(frame: list):
+    """The frame's stack record, or None; photos of one exposure with different records raise ValueError."""
+    stacks = [(p["id"], p["stack"]) for p in frame if isinstance(p.get("stack"), dict)]
+    if not stacks:
+        return None
+    if any(s != stacks[0][1] for _, s in stacks):
+        raise ValueError("photos of one exposure carry different stack records: " + ", ".join(i for i, _ in stacks))
+    return stacks[0][1]
+
+
+def _ledger(frames, clock):
+    fids = [f[0]["id"] for f in frames]
+    n = len(frames)
     entries, withheld = [], []
 
     entries.append({
-        "id": "frames", "value": len(reps), "unit": "frames", "op": "count", "source": "exif",
-        "inputs": [r["id"] for r in reps],
+        "id": "frames", "value": n, "unit": "frames", "op": "count", "source": "exif",
+        "inputs": fids, "coverage": coverage(n, []),
     })
 
-    # Shutter-open total: a declared stack contributes its total exposure; a stack
-    # without one withholds the total rather than undercounting it.
+    # Shutter-open total: a declared stack contributes its total exposure; a frame
+    # without a shutter time, or a stack without its total, withholds the total
+    # rather than undercounting it.
     total, missing, stacked = 0.0, [], []
-    for r in reps:
-        st = r.get("stack")
-        if isinstance(st, dict):
+    for f in frames:
+        fid = f[0]["id"]
+        st = frame_stack(f)
+        if st is not None:
             if _num(st.get("total_exposure_s")):
                 total += float(st["total_exposure_s"])
-                stacked.append(r["id"])
+                stacked.append(fid)
             elif _num(st.get("per_frame_shutter_s")) and isinstance(st.get("frames"), int):
                 total += float(st["per_frame_shutter_s"]) * st["frames"]
-                stacked.append(r["id"])
+                stacked.append(fid)
             else:
-                missing.append(r["id"])
+                missing.append(fid)
             continue
-        sh = (r.get("exposure") or {}).get("shutter_s")
-        if _num(sh):
-            total += float(sh)
+        sh = frame_value(f, "shutter_s")
+        if sh is None:
+            missing.append(fid)
         else:
-            missing.append(r["id"])
+            total += float(sh)
     if missing:
-        withheld.append({"id": "shutter-open", "reason": "exposure-missing", "photos": missing})
+        withheld.append({"id": "shutter-open", "reason": "exposure-missing", "coverage": coverage(n, missing)})
     else:
         entries.append({
             "id": "shutter-open", "value": _round(total), "unit": "s", "op": "sum", "source": "exif",
-            "inputs": [r["id"] for r in reps], "stacks_counted": stacked,
+            "inputs": fids, "stacks_counted": stacked, "coverage": coverage(n, []),
         })
 
-    def extreme(eid, field, unit, pick):
-        vals = [(r["exposure"][field], r["id"]) for r in reps if _num((r.get("exposure") or {}).get(field))]
+    def extreme(eid, field, unit):
+        vals, missing = [], []
+        for f in frames:
+            v = frame_value(f, field)
+            if v is None:
+                missing.append(f[0]["id"])
+            else:
+                vals.append((v, f[0]["id"]))
         if not vals:
-            withheld.append({"id": eid, "reason": "exposure-missing", "photos": [r["id"] for r in reps]})
+            withheld.append({"id": eid, "reason": "exposure-missing", "coverage": coverage(n, missing)})
             return
-        best = pick(v for v, _ in vals)
+        best = max(v for v, _ in vals)
         entries.append({
             "id": eid, "value": best, "unit": unit, "op": "max", "source": "exif",
-            "inputs": sorted(i for v, i in vals if v == best),
+            "inputs": sorted(i for v, i in vals if v == best), "coverage": coverage(n, missing),
         })
 
-    extreme("longest-exposure", "shutter_s", "s", max)
-    extreme("highest-iso", "iso", "ISO", max)
+    extreme("longest-exposure", "shutter_s", "s")
+    extreme("highest-iso", "iso", "ISO")
 
-    # Latest local time: the capture furthest past noon, so 00:42 is later than 23:58.
-    timed = [(r, local_clock(r)) for r in reps]
-    placed = [(r, c) for r, c in timed if c is not None]
-    left = [r["id"] for r, c in timed if c is None]
-    if placed:
-        def past_noon(c):
-            h, m, s = c
+    # Latest local time: the placed exposure furthest past noon, so 00:42 is later
+    # than 23:58. Placement is the clock's, so the two cannot disagree.
+    ticks = clock["included"]
+    placed_frames = {e["frame"] for e in ticks}
+    unplaced = [fid for fid in fids if fid not in placed_frames]
+    if ticks:
+        def past_noon(e):
+            h, m, s = (int(x) for x in e["local"].split(":"))
             return ((h - 12) % 24) * 3600 + m * 60 + s
-        best = max(past_noon(c) for _, c in placed)
-        ids = sorted(r["id"] for r, c in placed if past_noon(c) == best)
-        h, m, s = next(c for r, c in placed if r["id"] == ids[0])
+        best = max(past_noon(e) for e in ticks)
+        top = sorted((e for e in ticks if past_noon(e) == best), key=lambda e: e["id"])
         entries.append({
-            "id": "latest-local-time", "value": f"{h:02d}:{m:02d}:{s:02d}", "unit": "local time",
-            "op": "latest-past-noon", "source": "exif, corrected", "inputs": ids, "excluded": left,
+            "id": "latest-local-time", "value": top[0]["local"], "unit": "local time",
+            "op": "latest-past-noon", "source": "exif, corrected", "inputs": [e["id"] for e in top],
+            "coverage": coverage(n, unplaced),
         })
     else:
-        withheld.append({"id": "latest-local-time", "reason": "no-corrected-clock", "photos": left})
+        withheld.append({"id": "latest-local-time", "reason": "no-corrected-clock", "coverage": coverage(n, unplaced)})
 
     withheld.append({"id": "coldest-shoot", "reason": "no-weather-at-capture"})
     withheld.append({"id": "highest-shoot", "reason": "no-verified-position"})
@@ -208,61 +284,69 @@ def _ledger(frames):
 
 
 def _clock(frames):
-    included, excluded, reasons = [], [], {}
+    """Ticks (one per placed exposure) and the photos left off, each photo judged by its own clock."""
+    included, excluded, reasons, left_ids = [], [], {}, []
     for f in frames:
-        r = f[0]
-        c = local_clock(r)
-        if c is None:
-            why = _exclusion_reason(r)
-            excluded.append({"id": r["id"], "photos": [p["id"] for p in f], "reason": why})
-            reasons[why] = reasons.get(why, 0) + 1
-            continue
-        h, m, s = c
-        included.append({
-            "id": r["id"], "photos": [p["id"] for p in f],
-            "local": f"{h:02d}:{m:02d}:{s:02d}", "minute": _round(h * 60 + m + s / 60, 4),
-            "correction_source": r["time"]["correction_source"],
-            "shutter_s": (r.get("exposure") or {}).get("shutter_s"),
-        })
+        own = [(p, local_clock(p)) for p in f]
+        placed = [(p, c) for p, c in own if c is not None]
+        left = [(p, _exclusion_reason(p)) for p, c in own if c is None]
+        if len({c for _, c in placed}) > 1:
+            left = sorted(left + [(p, REASON_CROPS_DISAGREE) for p, _ in placed], key=lambda x: x[0]["id"])
+            placed = []
+        if placed:
+            h, m, s = placed[0][1]
+            included.append({
+                "id": placed[0][0]["id"], "frame": f[0]["id"], "photos": [p["id"] for p, _ in placed],
+                "local": f"{h:02d}:{m:02d}:{s:02d}", "minute": _round(h * 60 + m + s / 60, 4),
+                "correction_sources": sorted({p["time"]["correction_source"] for p, _ in placed}),
+                "shutter_s": frame_value(f, "shutter_s"),
+            })
+        groups = {}
+        for p, why in left:
+            groups.setdefault(why, []).append(p["id"])
+        for why, ids in groups.items():
+            excluded.append({"id": ids[0], "frame": f[0]["id"], "photos": ids, "reason": why})
+            reasons[why] = reasons.get(why, 0) + len(ids)
+            left_ids.extend(ids)
     included.sort(key=lambda e: (e["minute"], e["id"]))
     hours = [0] * 24
     for e in included:
         hours[int(e["minute"] // 60)] += 1
+    n_photos = sum(len(f) for f in frames)
     return (
         {"included": included, "excluded": excluded, "excluded_by_reason": dict(sorted(reasons.items())),
+         "coverage": coverage(n_photos, left_ids),
          "arcs": [], "arcs_note": "no stack record carries its first frame's corrected time"},
-        {"counts": hours, "included": len(included), "excluded": len(excluded)},
+        {"counts": hours, "exposures": len(included), "photos_left_off": len(left_ids)},
     )
 
 
 def _focal(frames):
     buckets, missing = {}, []
     for f in frames:
-        r = f[0]
-        v = (r.get("exposure") or {}).get("focal_35mm")
-        if not _num(v):
-            missing.append(r["id"])
+        v = frame_value(f, "focal_35mm")
+        if v is None:
+            missing.append(f[0]["id"])
             continue
-        buckets.setdefault(float(v), []).append(r["id"])
+        buckets.setdefault(float(v), []).append(f[0]["id"])
     return {
         "unit": "mm, 35 mm equivalent", "source": "exif",
         "values": [{"mm": k, "frames": len(v), "inputs": sorted(v)} for k, v in sorted(buckets.items())],
-        "missing": missing,
+        "coverage": coverage(len(frames), missing),
     }
 
 
 def _lens(frames):
     buckets, missing = {}, []
     for f in frames:
-        r = f[0]
-        v = (r.get("exposure") or {}).get("lens")
-        if not isinstance(v, str) or not v.strip():
-            missing.append(r["id"])
+        v = frame_value(f, "lens")
+        if v is None:
+            missing.append(f[0]["id"])
             continue
-        buckets.setdefault(v.strip(), []).append(r["id"])
+        buckets.setdefault(v, []).append(f[0]["id"])
     rows = [{"lens": k, "frames": len(v), "inputs": sorted(v)} for k, v in buckets.items()]
     rows.sort(key=lambda x: (-x["frames"], x["lens"]))
-    return {"source": "exif", "values": rows, "missing": missing}
+    return {"source": "exif", "values": rows, "coverage": coverage(len(frames), missing)}
 
 
 def linear_to_hex(rgb) -> str:
@@ -301,6 +385,7 @@ def _composition(photos):
         "photos_segmented": [p["id"] for p in seg],
         "photos_not_segmented": [p["id"] for p in photos if not isinstance(p.get("composition"), dict)],
     }
+    out["coverage"] = coverage(len(photos), out["photos_not_segmented"])
     if not seg:
         return out
     models = sorted({p["composition"].get("model") for p in seg})
@@ -337,7 +422,7 @@ def _composition(photos):
 def compute(photos) -> dict:
     kept = analysed(photos)
     frames = frames_of(kept)
-    clock, hours = _clock(frames)
+    clock, hours = _clock(frames)  # before the ledger, whose latest local time uses the clock's placement
     by_cur = {c: sum(1 for p in kept if p["curation"] == c) for c in SHOWN_CURATION}
     return {
         "basis": {
@@ -349,7 +434,7 @@ def compute(photos) -> dict:
             "left_out": len(photos) - len(kept),
         },
         "composition": _composition(kept),
-        "exposure_ledger": _ledger(frames),
+        "exposure_ledger": _ledger(frames, clock),
         "exposure_clock": clock,
         "histograms": {
             "hour_of_day": hours,
@@ -360,15 +445,36 @@ def compute(photos) -> dict:
     }
 
 
+def gaps(a: dict) -> list:
+    """One line per number that stands on less than its whole set, naming what is missing."""
+    out = []
+    for e in a["exposure_ledger"]["entries"] + a["exposure_ledger"]["withheld"]:
+        cov = e.get("coverage")
+        if cov and cov["missing"]:
+            state = "withheld" if e in a["exposure_ledger"]["withheld"] else f"over {cov['counted']} of {cov['of']}"
+            out.append(f"{e['id']} {state}; missing: {_named(cov)}")
+    for key in ("focal_35mm", "lens"):
+        cov = a["histograms"][key]["coverage"]
+        if cov["missing"]:
+            out.append(f"{key} over {cov['counted']} of {cov['of']}; missing: {_named(cov)}")
+    return out
+
+
+def _named(cov: dict) -> str:
+    return f"all {cov['of']}" if cov["counted"] == 0 else ", ".join(cov["missing"])
+
+
 def summary(a: dict) -> str:
     c = a["exposure_clock"]
     led = {e["id"]: e for e in a["exposure_ledger"]["entries"]}
-    shutter = led.get("shutter-open", {}).get("value", "withheld")
-    placed = sum(len(e["photos"]) for e in c["included"])
-    left = sum(len(e["photos"]) for e in c["excluded"])
-    return (f"stats: {len(a['basis']['photos'])} photo(s) in {a['basis']['frames']} frame(s); "
-            f"clock: {placed} photo(s) placed, {left} left off ({len(c['excluded'])} frame(s): {c['excluded_by_reason']}); "
-            f"shutter open {shutter} s; composition over {len(a['composition']['photos_segmented'])} photo(s)")
+    shutter = f"{led['shutter-open']['value']} s" if "shutter-open" in led else "withheld"
+    cov = c["coverage"]
+    lines = [f"stats: {len(a['basis']['photos'])} photo(s) in {a['basis']['frames']} frame(s); "
+             f"clock: {cov['counted']} of {cov['of']} photo(s) placed, {len(cov['missing'])} left off "
+             f"({c['excluded_by_reason']}); "
+             f"shutter open {shutter}; composition over {len(a['composition']['photos_segmented'])} photo(s)"]
+    lines += [f"stats: gap: {g}" for g in gaps(a)]
+    return "\n".join(lines)
 
 
 def enrich(doc: dict, ctx: dict) -> list:

@@ -8,7 +8,15 @@
 // throws AnalyticsDataError listing every disagreement with content.json, so no page
 // builds on numbers the photos do not support. In particular a photo whose clock is
 // not corrected (time.correction_source `none`) can never reach the clock: it is not
-// placed by either implementation, and a clock entry for it is a disagreement.
+// placed by either implementation, and a clock entry for it is a disagreement. Each
+// photo is placed by its own source and time, never by its crop partner's.
+//
+// Coverage. Every ledger entry and withheld ledger number, both histograms, the clock
+// and the composition carry `coverage` ({counted, of, missing}): the frames (photos,
+// for the clock and the composition) a number stands on and the ones it lacks. A frame
+// whose photos carry no value for a field is named in `missing`, so an extreme over
+// incomplete data says so, and a stale content.json that does not record the gap is a
+// disagreement like any other.
 //
 // The camera body is never read here, so it cannot reach any analytics view.
 import { content, displayable, type Photo } from '../lib/content.ts';
@@ -41,6 +49,12 @@ export interface AnalyticsPhoto extends Photo {
   };
 }
 
+/** What a number stands on: `counted` of `of` frames (or photos), and the ids of the ones `missing`. */
+export interface Coverage {
+  counted: number;
+  of: number;
+  missing: string[];
+}
 export interface LedgerEntry {
   id: string;
   value: number | string;
@@ -49,23 +63,25 @@ export interface LedgerEntry {
   source: string;
   inputs: string[];
   stacks_counted?: string[];
-  excluded?: string[];
+  coverage: Coverage;
 }
 export interface Withheld {
   id: string;
   reason: string;
-  photos?: string[];
+  coverage?: Coverage;
 }
 export interface ClockEntry {
   id: string;
+  frame: string;
   photos: string[];
   local: string;
   minute: number;
-  correction_source: string;
+  correction_sources: string[];
   shutter_s: number | null;
 }
 export interface ClockExclusion {
   id: string;
+  frame: string;
   photos: string[];
   reason: string;
 }
@@ -83,6 +99,7 @@ export interface Analytics {
     computed: 'model';
     photos_segmented: string[];
     photos_not_segmented: string[];
+    coverage: Coverage;
     model?: string;
     unavailable?: string[];
     groups?: Record<Group, number>;
@@ -101,13 +118,14 @@ export interface Analytics {
     included: ClockEntry[];
     excluded: ClockExclusion[];
     excluded_by_reason: Record<string, number>;
+    coverage: Coverage;
     arcs: unknown[];
     arcs_note: string;
   };
   histograms: {
-    hour_of_day: { counts: number[]; included: number; excluded: number };
-    focal_35mm: { unit: string; source: string; values: { mm: number; frames: number; inputs: string[] }[]; missing: string[] };
-    lens: { source: string; values: { lens: string; frames: number; inputs: string[] }[]; missing: string[] };
+    hour_of_day: { counts: number[]; exposures: number; photos_left_off: number };
+    focal_35mm: { unit: string; source: string; values: { mm: number; frames: number; inputs: string[] }[]; coverage: Coverage };
+    lens: { source: string; values: { lens: string; frames: number; inputs: string[] }[]; coverage: Coverage };
     withheld: Withheld[];
   };
 }
@@ -166,142 +184,221 @@ export function localClock(p: AnalyticsPhoto): [number, number, number] | null {
   return [h, mi, s];
 }
 
+/** Why a photo is left off the clock. Fixed strings: the clock has a sentence for each. */
+export const REASONS = {
+  none: 'correction_source none',
+  noSource: 'correction_source missing',
+  unknownSource: 'correction_source unknown',
+  unreadable: 'corrected_local unreadable',
+  cropsDisagree: 'crops disagree on corrected time',
+} as const;
+
 function exclusionReason(p: AnalyticsPhoto): string {
   const src: unknown = p.time?.correction_source;
-  if (typeof src !== 'string' || !CORRECTED_SOURCES.includes(src)) return `correction_source ${src ?? 'None'}`;
-  return 'corrected_local unreadable';
+  if (typeof src === 'string' && CORRECTED_SOURCES.includes(src)) return REASONS.unreadable;
+  if (src === 'none') return REASONS.none;
+  if (typeof src !== 'string' || !src) return REASONS.noSource;
+  return REASONS.unknownSource;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const exp = (p: AnalyticsPhoto, k: string): unknown => (p.exposure as Record<string, unknown> | undefined)?.[k];
+const coverage = (of: number, missing: readonly string[]): Coverage => ({ counted: of - missing.length, of, missing: [...missing] });
+const TEXT_FIELDS = ['lens'];
 
-function ledger(frames: AnalyticsPhoto[][]): Analytics['exposure_ledger'] {
-  const reps = frames.map((f) => f[0]);
+/**
+ * The frame's value for an exposure field: what its photos carry, or null when none does.
+ * Numbers must be finite; text is trimmed and must be non-empty. Photos of one exposure
+ * that carry different values throw AnalyticsDataError.
+ */
+export function frameValue(frame: readonly AnalyticsPhoto[], field: string): number | string | null {
+  const vals: [string, number | string][] = [];
+  for (const p of frame) {
+    const v = exp(p, field);
+    if (TEXT_FIELDS.includes(field)) {
+      if (typeof v === 'string' && v.trim()) vals.push([p.id, v.trim()]);
+    } else if (num(v)) vals.push([p.id, v]);
+  }
+  if (!vals.length) return null;
+  if (vals.some(([, v]) => v !== vals[0][1]))
+    throw new AnalyticsDataError([`photos of one exposure disagree on exposure.${field}: ${vals.map(([i, v]) => `${i} ${JSON.stringify(v)}`).join(', ')}`]);
+  return vals[0][1];
+}
+
+function frameStack(frame: readonly AnalyticsPhoto[]): AnalyticsPhoto['stack'] | null {
+  const stacks = frame.filter((p) => p.stack && typeof p.stack === 'object');
+  if (!stacks.length) return null;
+  if (stacks.some((p) => canon(p.stack) !== canon(stacks[0].stack)))
+    throw new AnalyticsDataError([`photos of one exposure carry different stack records: ${stacks.map((q) => q.id).join(', ')}`]);
+  return stacks[0].stack!;
+}
+
+/** JSON with object keys sorted, for exact comparison. */
+function canon(x: unknown): string {
+  if (Array.isArray(x)) return `[${x.map(canon).join(',')}]`;
+  if (x && typeof x === 'object')
+    return `{${Object.keys(x).sort(cmp).map((k) => `${JSON.stringify(k)}:${canon((x as Record<string, unknown>)[k])}`).join(',')}}`;
+  return JSON.stringify(x);
+}
+
+function ledger(frames: AnalyticsPhoto[][], clk: Analytics['exposure_clock']): Analytics['exposure_ledger'] {
+  const fids = frames.map((f) => f[0].id);
+  const n = frames.length;
   const entries: LedgerEntry[] = [];
   const withheld: Withheld[] = [];
-  entries.push({ id: 'frames', value: reps.length, unit: 'frames', op: 'count', source: 'exif', inputs: reps.map((r) => r.id) });
+  entries.push({ id: 'frames', value: n, unit: 'frames', op: 'count', source: 'exif', inputs: fids, coverage: coverage(n, []) });
 
+  // Shutter-open total: a declared stack contributes its total exposure; a frame without a
+  // shutter time, or a stack without its total, withholds the total rather than undercounting it.
   let total = 0;
   const missing: string[] = [];
   const stacked: string[] = [];
-  for (const r of reps) {
-    const st = r.stack;
-    if (st && typeof st === 'object') {
+  for (const f of frames) {
+    const fid = f[0].id;
+    const st = frameStack(f);
+    if (st) {
       if (num(st.total_exposure_s)) {
         total += st.total_exposure_s;
-        stacked.push(r.id);
+        stacked.push(fid);
       } else if (num(st.per_frame_shutter_s) && Number.isInteger(st.frames)) {
         total += st.per_frame_shutter_s * (st.frames as number);
-        stacked.push(r.id);
-      } else missing.push(r.id);
+        stacked.push(fid);
+      } else missing.push(fid);
       continue;
     }
-    const sh = exp(r, 'shutter_s');
-    if (num(sh)) total += sh;
-    else missing.push(r.id);
+    const sh = frameValue(f, 'shutter_s');
+    if (sh === null) missing.push(fid);
+    else total += sh as number;
   }
-  if (missing.length) withheld.push({ id: 'shutter-open', reason: 'exposure-missing', photos: missing });
+  if (missing.length) withheld.push({ id: 'shutter-open', reason: 'exposure-missing', coverage: coverage(n, missing) });
   else
     entries.push({
       id: 'shutter-open', value: round(total), unit: 's', op: 'sum', source: 'exif',
-      inputs: reps.map((r) => r.id), stacks_counted: stacked,
+      inputs: fids, stacks_counted: stacked, coverage: coverage(n, []),
     });
 
   const extreme = (id: string, field: string, unit: string) => {
-    const vals = reps.filter((r) => num(exp(r, field))).map((r) => [exp(r, field) as number, r.id] as const);
+    const vals: [number, string][] = [];
+    const lacking: string[] = [];
+    for (const f of frames) {
+      const v = frameValue(f, field);
+      if (v === null) lacking.push(f[0].id);
+      else vals.push([v as number, f[0].id]);
+    }
     if (!vals.length) {
-      withheld.push({ id, reason: 'exposure-missing', photos: reps.map((r) => r.id) });
+      withheld.push({ id, reason: 'exposure-missing', coverage: coverage(n, lacking) });
       return;
     }
     const best = Math.max(...vals.map(([v]) => v));
-    entries.push({ id, value: best, unit, op: 'max', source: 'exif', inputs: vals.filter(([v]) => v === best).map(([, i]) => i).sort(cmp) });
+    entries.push({
+      id, value: best, unit, op: 'max', source: 'exif',
+      inputs: vals.filter(([v]) => v === best).map(([, i]) => i).sort(cmp), coverage: coverage(n, lacking),
+    });
   };
   extreme('longest-exposure', 'shutter_s', 's');
   extreme('highest-iso', 'iso', 'ISO');
 
-  const timed = reps.map((r) => [r, localClock(r)] as const);
-  const placed = timed.filter(([, c]) => c !== null) as (readonly [AnalyticsPhoto, [number, number, number]])[];
-  const left = timed.filter(([, c]) => c === null).map(([r]) => r.id);
-  if (placed.length) {
-    const pastNoon = ([h, m, s]: [number, number, number]) => (((h - 12) % 24) + 24) % 24 * 3600 + m * 60 + s;
-    const best = Math.max(...placed.map(([, c]) => pastNoon(c)));
-    const ids = placed.filter(([, c]) => pastNoon(c) === best).map(([r]) => r.id).sort(cmp);
-    const [h, m, s] = placed.find(([r]) => r.id === ids[0])![1];
+  // Latest local time: the placed exposure furthest past noon, from the clock's own placement.
+  const ticks = clk.included;
+  const placedFrames = new Set(ticks.map((e) => e.frame));
+  const unplaced = fids.filter((id) => !placedFrames.has(id));
+  if (ticks.length) {
+    const pastNoon = (e: ClockEntry) => {
+      const [h, m, s] = e.local.split(':').map(Number);
+      return ((((h - 12) % 24) + 24) % 24) * 3600 + m * 60 + s;
+    };
+    const best = Math.max(...ticks.map(pastNoon));
+    const top = ticks.filter((e) => pastNoon(e) === best).sort((a, b) => cmp(a.id, b.id));
     entries.push({
-      id: 'latest-local-time', value: `${pad(h)}:${pad(m)}:${pad(s)}`, unit: 'local time', op: 'latest-past-noon',
-      source: 'exif, corrected', inputs: ids, excluded: left,
+      id: 'latest-local-time', value: top[0].local, unit: 'local time', op: 'latest-past-noon',
+      source: 'exif, corrected', inputs: top.map((e) => e.id), coverage: coverage(n, unplaced),
     });
-  } else withheld.push({ id: 'latest-local-time', reason: 'no-corrected-clock', photos: left });
+  } else withheld.push({ id: 'latest-local-time', reason: 'no-corrected-clock', coverage: coverage(n, unplaced) });
   withheld.push({ id: 'coldest-shoot', reason: 'no-weather-at-capture' });
   withheld.push({ id: 'highest-shoot', reason: 'no-verified-position' });
   return { entries, withheld };
 }
 
+/** Ticks (one per placed exposure) and the photos left off, each photo judged by its own clock. */
 function clock(frames: AnalyticsPhoto[][]): [Analytics['exposure_clock'], Analytics['histograms']['hour_of_day']] {
   const included: ClockEntry[] = [];
   const excluded: ClockExclusion[] = [];
   const reasons: Record<string, number> = {};
+  const leftIds: string[] = [];
   for (const f of frames) {
-    const r = f[0];
-    const c = localClock(r);
-    if (c === null) {
-      const why = exclusionReason(r);
-      excluded.push({ id: r.id, photos: f.map((p) => p.id), reason: why });
-      reasons[why] = (reasons[why] ?? 0) + 1;
-      continue;
+    const own = f.map((p) => [p, localClock(p)] as const);
+    let placed = own.filter(([, c]) => c !== null) as (readonly [AnalyticsPhoto, [number, number, number]])[];
+    let left = own.filter(([, c]) => c === null).map(([p]) => [p, exclusionReason(p)] as [AnalyticsPhoto, string]);
+    if (new Set(placed.map(([, c]) => c.join(':'))).size > 1) {
+      left = [...left, ...placed.map(([p]) => [p, REASONS.cropsDisagree] as [AnalyticsPhoto, string])].sort((a, b) => cmp(a[0].id, b[0].id));
+      placed = [];
     }
-    const [h, m, s] = c;
-    const sh = exp(r, 'shutter_s');
-    included.push({
-      id: r.id, photos: f.map((p) => p.id), local: `${pad(h)}:${pad(m)}:${pad(s)}`, minute: round(h * 60 + m + s / 60, 4),
-      correction_source: r.time.correction_source, shutter_s: sh === undefined ? null : (sh as number),
-    });
+    if (placed.length) {
+      const [h, m, s] = placed[0][1];
+      const sh = frameValue(f, 'shutter_s');
+      included.push({
+        id: placed[0][0].id, frame: f[0].id, photos: placed.map(([p]) => p.id),
+        local: `${pad(h)}:${pad(m)}:${pad(s)}`, minute: round(h * 60 + m + s / 60, 4),
+        correction_sources: [...new Set(placed.map(([p]) => p.time.correction_source as string))].sort(cmp),
+        shutter_s: sh === null ? null : (sh as number),
+      });
+    }
+    const groups = new Map<string, string[]>();
+    for (const [p, why] of left) {
+      if (!groups.has(why)) groups.set(why, []);
+      groups.get(why)!.push(p.id);
+    }
+    for (const [why, ids] of groups) {
+      excluded.push({ id: ids[0], frame: f[0].id, photos: ids, reason: why });
+      reasons[why] = (reasons[why] ?? 0) + ids.length;
+      leftIds.push(...ids);
+    }
   }
   included.sort((a, b) => a.minute - b.minute || cmp(a.id, b.id));
   const counts = new Array<number>(24).fill(0);
   for (const e of included) counts[Math.floor(e.minute / 60)] += 1;
   const sortedReasons = Object.fromEntries(Object.entries(reasons).sort(([a], [b]) => cmp(a, b)));
+  const nPhotos = frames.reduce((k, f) => k + f.length, 0);
   return [
-    { included, excluded, excluded_by_reason: sortedReasons, arcs: [], arcs_note: ARCS_NOTE },
-    { counts, included: included.length, excluded: excluded.length },
+    { included, excluded, excluded_by_reason: sortedReasons, coverage: coverage(nPhotos, leftIds), arcs: [], arcs_note: ARCS_NOTE },
+    { counts, exposures: included.length, photos_left_off: leftIds.length },
   ];
 }
 
 function focal(frames: AnalyticsPhoto[][]): Analytics['histograms']['focal_35mm'] {
   const buckets = new Map<number, string[]>();
   const missing: string[] = [];
-  for (const [r] of frames) {
-    const v = exp(r, 'focal_35mm');
-    if (!num(v)) {
-      missing.push(r.id);
+  for (const f of frames) {
+    const v = frameValue(f, 'focal_35mm');
+    if (v === null) {
+      missing.push(f[0].id);
       continue;
     }
-    if (!buckets.has(v)) buckets.set(v, []);
-    buckets.get(v)!.push(r.id);
+    if (!buckets.has(v as number)) buckets.set(v as number, []);
+    buckets.get(v as number)!.push(f[0].id);
   }
   return {
     unit: 'mm, 35 mm equivalent', source: 'exif',
     values: [...buckets.entries()].sort(([a], [b]) => a - b).map(([mm, ids]) => ({ mm, frames: ids.length, inputs: [...ids].sort(cmp) })),
-    missing,
+    coverage: coverage(frames.length, missing),
   };
 }
 
 function lens(frames: AnalyticsPhoto[][]): Analytics['histograms']['lens'] {
   const buckets = new Map<string, string[]>();
   const missing: string[] = [];
-  for (const [r] of frames) {
-    const v = exp(r, 'lens');
-    if (typeof v !== 'string' || !v.trim()) {
-      missing.push(r.id);
+  for (const f of frames) {
+    const v = frameValue(f, 'lens');
+    if (v === null) {
+      missing.push(f[0].id);
       continue;
     }
-    const k = v.trim();
-    if (!buckets.has(k)) buckets.set(k, []);
-    buckets.get(k)!.push(r.id);
+    if (!buckets.has(v as string)) buckets.set(v as string, []);
+    buckets.get(v as string)!.push(f[0].id);
   }
   const values = [...buckets.entries()].map(([l, ids]) => ({ lens: l, frames: ids.length, inputs: [...ids].sort(cmp) }));
   values.sort((a, b) => b.frames - a.frames || cmp(a.lens, b.lens));
-  return { source: 'exif', values, missing };
+  return { source: 'exif', values, coverage: coverage(frames.length, missing) };
 }
 
 /** Linear-light sRGB (0..1) to #rrggbb, rounding half up, as pipeline/stats.py does. */
@@ -320,11 +417,13 @@ export function linearToHex(rgb: readonly number[]): string {
 
 function composition(photos: AnalyticsPhoto[]): Analytics['composition'] {
   const seg = photos.filter((p) => p.composition && typeof p.composition === 'object');
+  const notSegmented = photos.filter((p) => !seg.includes(p)).map((p) => p.id);
   const out: Analytics['composition'] = {
     weighting: WEIGHTING,
     computed: 'model',
     photos_segmented: seg.map((p) => p.id),
-    photos_not_segmented: photos.filter((p) => !(p.composition && typeof p.composition === 'object')).map((p) => p.id),
+    photos_not_segmented: notSegmented,
+    coverage: coverage(photos.length, notSegmented),
   };
   if (!seg.length) return out;
   const models = [...new Set(seg.map((p) => String(p.composition!.model)))].sort(cmp);
@@ -372,7 +471,7 @@ function composition(photos: AnalyticsPhoto[]): Analytics['composition'] {
 export function computeAnalytics(photos: readonly Photo[] = content.photos): Analytics {
   const kept = displayable(photos as Photo[]) as AnalyticsPhoto[];
   const frames = framesOf(kept);
-  const [clk, hours] = clock(frames);
+  const [clk, hours] = clock(frames); // before the ledger, whose latest local time uses the clock's placement
   return {
     basis: {
       rule: BASIS_RULE,
@@ -383,7 +482,7 @@ export function computeAnalytics(photos: readonly Photo[] = content.photos): Ana
       left_out: photos.length - kept.length,
     },
     composition: composition(kept),
-    exposure_ledger: ledger(frames),
+    exposure_ledger: ledger(frames, clk),
     exposure_clock: clk,
     histograms: {
       hour_of_day: hours,
@@ -433,10 +532,42 @@ function diff(a: unknown, b: unknown, path: string, out: string[]): void {
 export function readAnalytics(raw: unknown, photos: readonly Photo[] = content.photos): Analytics {
   if (!raw || typeof raw !== 'object') throw new AnalyticsDataError(['content.json has no analytics; run pipeline/run.sh']);
   const mine = computeAnalytics(photos);
-  const problems: string[] = [];
+  const problems = coverageProblems(mine);
   diff(mine, raw, 'analytics', problems);
   if (problems.length) throw new AnalyticsDataError(problems);
   return raw as Analytics;
+}
+
+/** Numbers withheld for a reason unrelated to the photos' fields; they carry no coverage. */
+const UNCOMPUTED = ['coldest-shoot', 'highest-shoot', 'camera-split'];
+
+/**
+ * Every number states what it stands on: each ledger entry, each withheld ledger number
+ * (except the uncomputed ones), both histograms, the clock and the composition carry a
+ * coverage whose counts add up over the right set and whose missing ids are in it.
+ */
+export function coverageProblems(a: Analytics): string[] {
+  const out: string[] = [];
+  const frames = new Set(framesOfIds(a));
+  const photos = new Set(a.basis.photos);
+  const check = (where: string, c: Coverage | undefined, set: Set<string>) => {
+    if (!c) return void out.push(`${where}: no coverage`);
+    if (c.of !== set.size || c.counted + c.missing.length !== c.of) out.push(`${where}: coverage ${c.counted} + ${c.missing.length} missing is not ${set.size}`);
+    for (const id of c.missing) if (!set.has(id)) out.push(`${where}: coverage names ${id}, which is not in the set`);
+  };
+  for (const e of a.exposure_ledger.entries) check(`exposure_ledger.${e.id}`, e.coverage, frames);
+  for (const w of a.exposure_ledger.withheld) if (!UNCOMPUTED.includes(w.id)) check(`exposure_ledger.withheld.${w.id}`, w.coverage, frames);
+  check('histograms.focal_35mm', a.histograms.focal_35mm.coverage, frames);
+  check('histograms.lens', a.histograms.lens.coverage, frames);
+  check('exposure_clock', a.exposure_clock.coverage, photos);
+  check('composition', a.composition.coverage, photos);
+  return out;
+}
+
+/** The id naming each frame: its first photo in id order. */
+function framesOfIds(a: Analytics): string[] {
+  const inGroup = new Set(a.basis.same_frame.flatMap((g) => g.slice(1)));
+  return a.basis.photos.filter((id) => !inGroup.has(id));
 }
 
 export function contentAnalytics(): Analytics {
@@ -490,9 +621,32 @@ export function nameOf(id: string, photos: readonly Photo[] = content.photos): s
   return p ? p.title ?? p.place : id;
 }
 
-/** Number of photos behind a list of frames (a frame can hold two crops). */
-export function photoCount(entries: readonly { photos: string[] }[]): number {
-  return entries.reduce((n, e) => n + e.photos.length, 0);
+/** Each id as "Title (id)", or the id alone when the photo has no title or place. */
+export function namedIds(ids: readonly string[], photos: readonly Photo[] = content.photos): string {
+  return ids
+    .map((id) => {
+      const n = nameOf(id, photos);
+      return n === id ? id : `${n} (${id})`;
+    })
+    .join(', ');
+}
+
+/** "all 13 exposures" or "12 of 13 exposures". */
+export function coveredText(c: Coverage, plural: string): string {
+  return c.counted === c.of ? `all ${c.of} ${plural}` : `${c.counted} of ${c.of} ${plural}`;
+}
+
+/**
+ * The gap in a number's data as a sentence, or '' when there is none. Every missing frame
+ * is named unless it is all of them:
+ * "No ISO on record for 1 of 13 exposures: Hallstatt lakefront (hallstatt-feb-20250224-001)."
+ * "No ISO on record for any of the 13 exposures."
+ */
+export function gapText(c: Coverage, what: string, photos: readonly Photo[] = content.photos, plural = 'exposures'): string {
+  const k = c.missing.length;
+  if (!k) return '';
+  if (k === c.of) return `No ${what} for any of the ${c.of} ${plural}.`;
+  return `No ${what} for ${k} of ${c.of} ${plural}: ${namedIds(c.missing, photos)}.`;
 }
 
 /** Point on a 24-hour dial: midnight at the top, clockwise. */

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-30T06:47:38Z",
+  "generated_at": "2026-09-30T07:54:52Z",
   "photos": [
     {
       "id": "hallstatt-feb-20250224-001",
@@ -173,8 +173,8 @@
         },
         "computed": "model",
         "check": {
-          "verdict": "partly-wrong",
-          "note": "A snowy patch of the mountainside is read as tree. The lake, church, houses, boats and pier are right.",
+          "verdict": "right",
+          "note": "The conifer forest just below the snow band and the two trees beside the church are read as tree (3.9 percent); the rest of the forested slope counts as mountain. The lake, church, houses, boats and pier are right.",
           "checked_by": "Claude Opus 5.5",
           "checker": "ai",
           "checked_on": "2026-09-30"
@@ -860,7 +860,7 @@
         "computed": "model",
         "check": {
           "verdict": "partly-wrong",
-          "note": "The sunlit dune on the right is read as earth (21.5 percent) instead of sand. The riders are read as person and the camels as animal.",
+          "note": "The right half of the dune the caravan is crossing is read as earth (21.5 percent) instead of sand. The riders are read as person and the camels as animal.",
           "checked_by": "Claude Opus 5.5",
           "checker": "ai",
           "checked_on": "2026-09-30"
@@ -1863,7 +1863,7 @@
         "computed": "model",
         "check": {
           "verdict": "right",
-          "note": "The rock towers and distant ranges are read as mountain, the forest as tree and the monastery buildings as building. The fields are read as earth and land.",
+          "note": "The rock towers and distant ranges are read as mountain, the forest as tree and the monastery buildings as building. The fields and the far valley floor are read as earth and land.",
           "checked_by": "Claude Opus 5.5",
           "checker": "ai",
           "checked_on": "2026-09-30"
@@ -2397,7 +2397,7 @@
         "computed": "model",
         "check": {
           "verdict": "wrong",
-          "note": "A close-up. The blurred background is read as wall, earth and building (67 percent together) and the bee as person (5.4 percent). Only the flowers and some of the grass are right.",
+          "note": "A close-up. The blurred background and much of the flower spike are read as wall, earth and building (67 percent together). Person (5.4 percent) covers the bee, but most of it is on pale patches of the petals. Only parts of the flowers are read as flower, and some of the background as grass.",
           "checked_by": "Claude Opus 5.5",
           "checker": "ai",
           "checked_on": "2026-09-30"
@@ -2912,6 +2912,11 @@
         "wyoming-20250809-002"
       ],
       "photos_not_segmented": [],
+      "coverage": {
+        "counted": 14,
+        "of": 14,
+        "missing": []
+      },
       "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
       "unavailable": [
         "snow"
@@ -2957,8 +2962,8 @@
         ],
         "not_checked": [],
         "by_verdict": {
-          "right": 9,
-          "partly-wrong": 4,
+          "right": 10,
+          "partly-wrong": 3,
           "wrong": 1
         },
         "checked_by": [
@@ -2969,14 +2974,9 @@
         ],
         "misread": [
           {
-            "id": "hallstatt-feb-20250224-001",
-            "verdict": "partly-wrong",
-            "note": "A snowy patch of the mountainside is read as tree. The lake, church, houses, boats and pier are right."
-          },
-          {
             "id": "morocco-20250403-001",
             "verdict": "partly-wrong",
-            "note": "The sunlit dune on the right is read as earth (21.5 percent) instead of sand. The riders are read as person and the camels as animal."
+            "note": "The right half of the dune the caravan is crossing is read as earth (21.5 percent) instead of sand. The riders are read as person and the camels as animal."
           },
           {
             "id": "mallorca-20250406-001",
@@ -2991,7 +2991,7 @@
           {
             "id": "wyoming-20250809-002",
             "verdict": "wrong",
-            "note": "A close-up. The blurred background is read as wall, earth and building (67 percent together) and the bee as person (5.4 percent). Only the flowers and some of the grass are right."
+            "note": "A close-up. The blurred background and much of the flower spike are read as wall, earth and building (67 percent together). Person (5.4 percent) covers the bee, but most of it is on pale patches of the petals. Only parts of the flowers are read as flower, and some of the background as grass."
           }
         ]
       }
@@ -3018,7 +3018,12 @@
             "athens-meteora-20250504-001",
             "athens-meteora-20250504-002",
             "wyoming-20250809-001"
-          ]
+          ],
+          "coverage": {
+            "counted": 13,
+            "of": 13,
+            "missing": []
+          }
         },
         {
           "id": "shutter-open",
@@ -3041,7 +3046,12 @@
             "athens-meteora-20250504-002",
             "wyoming-20250809-001"
           ],
-          "stacks_counted": []
+          "stacks_counted": [],
+          "coverage": {
+            "counted": 13,
+            "of": 13,
+            "missing": []
+          }
         },
         {
           "id": "longest-exposure",
@@ -3052,7 +3062,12 @@
           "inputs": [
             "abisko-20250322-002",
             "hallstatt-apr-20250427-001"
-          ]
+          ],
+          "coverage": {
+            "counted": 13,
+            "of": 13,
+            "missing": []
+          }
         },
         {
           "id": "highest-iso",
@@ -3062,28 +3077,37 @@
           "source": "exif",
           "inputs": [
             "hallstatt-feb-20250224-001"
-          ]
+          ],
+          "coverage": {
+            "counted": 13,
+            "of": 13,
+            "missing": []
+          }
         }
       ],
       "withheld": [
         {
           "id": "latest-local-time",
           "reason": "no-corrected-clock",
-          "photos": [
-            "hallstatt-feb-20250224-001",
-            "abisko-20250322-001",
-            "abisko-20250322-002",
-            "abisko-20250323-001",
-            "morocco-20250403-001",
-            "morocco-20250403-002",
-            "morocco-20250403-003",
-            "morocco-20250403-004",
-            "mallorca-20250406-001",
-            "hallstatt-apr-20250427-001",
-            "athens-meteora-20250504-001",
-            "athens-meteora-20250504-002",
-            "wyoming-20250809-001"
-          ]
+          "coverage": {
+            "counted": 0,
+            "of": 13,
+            "missing": [
+              "hallstatt-feb-20250224-001",
+              "abisko-20250322-001",
+              "abisko-20250322-002",
+              "abisko-20250323-001",
+              "morocco-20250403-001",
+              "morocco-20250403-002",
+              "morocco-20250403-003",
+              "morocco-20250403-004",
+              "mallorca-20250406-001",
+              "hallstatt-apr-20250427-001",
+              "athens-meteora-20250504-001",
+              "athens-meteora-20250504-002",
+              "wyoming-20250809-001"
+            ]
+          }
         },
         {
           "id": "coldest-shoot",
@@ -3100,6 +3124,7 @@
       "excluded": [
         {
           "id": "hallstatt-feb-20250224-001",
+          "frame": "hallstatt-feb-20250224-001",
           "photos": [
             "hallstatt-feb-20250224-001"
           ],
@@ -3107,6 +3132,7 @@
         },
         {
           "id": "abisko-20250322-001",
+          "frame": "abisko-20250322-001",
           "photos": [
             "abisko-20250322-001"
           ],
@@ -3114,6 +3140,7 @@
         },
         {
           "id": "abisko-20250322-002",
+          "frame": "abisko-20250322-002",
           "photos": [
             "abisko-20250322-002"
           ],
@@ -3121,6 +3148,7 @@
         },
         {
           "id": "abisko-20250323-001",
+          "frame": "abisko-20250323-001",
           "photos": [
             "abisko-20250323-001"
           ],
@@ -3128,6 +3156,7 @@
         },
         {
           "id": "morocco-20250403-001",
+          "frame": "morocco-20250403-001",
           "photos": [
             "morocco-20250403-001"
           ],
@@ -3135,6 +3164,7 @@
         },
         {
           "id": "morocco-20250403-002",
+          "frame": "morocco-20250403-002",
           "photos": [
             "morocco-20250403-002"
           ],
@@ -3142,6 +3172,7 @@
         },
         {
           "id": "morocco-20250403-003",
+          "frame": "morocco-20250403-003",
           "photos": [
             "morocco-20250403-003"
           ],
@@ -3149,6 +3180,7 @@
         },
         {
           "id": "morocco-20250403-004",
+          "frame": "morocco-20250403-004",
           "photos": [
             "morocco-20250403-004"
           ],
@@ -3156,6 +3188,7 @@
         },
         {
           "id": "mallorca-20250406-001",
+          "frame": "mallorca-20250406-001",
           "photos": [
             "mallorca-20250406-001"
           ],
@@ -3163,6 +3196,7 @@
         },
         {
           "id": "hallstatt-apr-20250427-001",
+          "frame": "hallstatt-apr-20250427-001",
           "photos": [
             "hallstatt-apr-20250427-001"
           ],
@@ -3170,6 +3204,7 @@
         },
         {
           "id": "athens-meteora-20250504-001",
+          "frame": "athens-meteora-20250504-001",
           "photos": [
             "athens-meteora-20250504-001"
           ],
@@ -3177,6 +3212,7 @@
         },
         {
           "id": "athens-meteora-20250504-002",
+          "frame": "athens-meteora-20250504-002",
           "photos": [
             "athens-meteora-20250504-002"
           ],
@@ -3184,6 +3220,7 @@
         },
         {
           "id": "wyoming-20250809-001",
+          "frame": "wyoming-20250809-001",
           "photos": [
             "wyoming-20250809-001",
             "wyoming-20250809-002"
@@ -3192,7 +3229,27 @@
         }
       ],
       "excluded_by_reason": {
-        "correction_source none": 13
+        "correction_source none": 14
+      },
+      "coverage": {
+        "counted": 0,
+        "of": 14,
+        "missing": [
+          "hallstatt-feb-20250224-001",
+          "abisko-20250322-001",
+          "abisko-20250322-002",
+          "abisko-20250323-001",
+          "morocco-20250403-001",
+          "morocco-20250403-002",
+          "morocco-20250403-003",
+          "morocco-20250403-004",
+          "mallorca-20250406-001",
+          "hallstatt-apr-20250427-001",
+          "athens-meteora-20250504-001",
+          "athens-meteora-20250504-002",
+          "wyoming-20250809-001",
+          "wyoming-20250809-002"
+        ]
       },
       "arcs": [],
       "arcs_note": "no stack record carries its first frame's corrected time"
@@ -3225,8 +3282,8 @@
           0,
           0
         ],
-        "included": 0,
-        "excluded": 13
+        "exposures": 0,
+        "photos_left_off": 14
       },
       "focal_35mm": {
         "unit": "mm, 35 mm equivalent",
@@ -3276,7 +3333,11 @@
             ]
           }
         ],
-        "missing": []
+        "coverage": {
+          "counted": 13,
+          "of": 13,
+          "missing": []
+        }
       },
       "lens": {
         "source": "exif",
@@ -3307,7 +3368,11 @@
             ]
           }
         ],
-        "missing": []
+        "coverage": {
+          "counted": 13,
+          "of": 13,
+          "missing": []
+        }
       },
       "withheld": [
         {

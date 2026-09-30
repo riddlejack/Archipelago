@@ -4,12 +4,14 @@
 // once, as one bar. Each band is tinted with the average colour of the pixels in it.
 // Model-computed and labelled so on screen, with the model's name, the by-eye sample
 // check (who checked, and every photo it misreads) and the claim boundary: the labels
-// describe pixels, not what a photograph is of or what Jack meant by it.
+// describe pixels, not what a photograph is of or what Jack meant by it. Coverage: the
+// shares say how many of the photographs shown they average, and name by title and id
+// every photo not segmented or not checked.
 //
 // Props: `analytics` and `photos` default to content.json's (a preview or a planted
 // test passes both).
 import type { Photo } from '../lib/content';
-import { analyticsFor, COMPOSITION_GROUPS, GROUP_LABEL, nameOf, percent, type Group } from './analytics';
+import { analyticsFor, COMPOSITION_GROUPS, GROUP_LABEL, namedIds, nameOf, percent, type Group } from './analytics';
 
 interface Props {
   analytics?: unknown;
@@ -47,9 +49,24 @@ const checkerText = check
     ? `${check.checked_by.filter((c) => c !== 'Jack').join(' and ')}, the AI model that built this section, not by Jack`
     : check.checked_by.join(' and ')
   : '';
-const notSegmented = comp.photos_not_segmented.length;
+const cov = comp.coverage;
+const over = cov.counted === cov.of ? `all ${cov.of} photographs shown` : `${cov.counted} of the ${cov.of} photographs shown`;
+const notSegmentedNote = cov.missing.length
+  ? cov.counted === 0
+    ? `None of the ${cov.of} photographs shown is segmented yet.`
+    : `Not segmented yet, so left out of these shares: ${namedIds(cov.missing, photos)}.`
+  : '';
+const notCheckedNote = check && check.not_checked.length ? ` Not checked: ${namedIds(check.not_checked, photos)}.` : '';
 ---
 
+{
+  !(groups && lead) && cov.of > 0 && (
+    <section class="cp" aria-labelledby="composition-heading" data-composition data-empty>
+      <h2 class="cp__heading" id="composition-heading">What the frames are made of</h2>
+      <p class="cp__method">{notSegmentedNote || 'No share to show: every segmented pixel is in the everything-else group.'}</p>
+    </section>
+  )
+}
 {
   groups && lead && (
     <section class="cp" aria-labelledby="composition-heading" data-composition data-model={comp.model}>
@@ -80,18 +97,18 @@ const notSegmented = comp.photos_not_segmented.length;
             ({modelName})
           </a>
         ) : null}{' '}
-        labeled every pixel, and the shares are averaged over {n} photographs, each counted once. Each band is
+        labeled every pixel, and the shares are averaged over {over}, each counted once. Each band is
         tinted with the average color of its pixels. The labels describe pixels. They say nothing about what a
         photograph is about or why it was taken.
         {snow && ' The model has no snow class, so snow is counted as whatever it resembles, mostly earth or water.'}
-        {notSegmented > 0 && ` ${notSegmented} photographs are not segmented yet and are left out of these shares.`}
+        {notSegmentedNote && ` ${notSegmentedNote}`}
       </p>
       {
         check && check.checked.length > 0 && (
           <div class="cp__check" data-check>
             <p class="cp__check-line">
               Checked visually against {check.checked.length === n ? `all ${n}` : `${check.checked.length} of ${n}`} photographs
-              by {checkerText}: {verdictCounts.join(', ')}.
+              by {checkerText}: {verdictCounts.join(', ')}.{notCheckedNote}
             </p>
             {check.misread.length > 0 && (
               <ul class="cp__misread">
@@ -174,6 +191,7 @@ const notSegmented = comp.photos_not_segmented.length;
     max-width: 62ch;
     font-size: 11.5px;
     color: var(--an-faint, #8f8a82);
+    overflow-wrap: anywhere;
   }
   .cp__small {
     margin: 8px 0 0;

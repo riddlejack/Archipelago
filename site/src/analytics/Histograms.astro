@@ -1,21 +1,23 @@
 ---
 // Focal length and lens split (T16; vision section 4, item 18). Focal length is a strip
 // on a log scale, one dot per exposure at its 35 mm equivalent; the lens split is one
-// row per lens as EXIF records it. The hour-of-day histogram is inside the exposure
-// clock. The camera split is not drawn: the camera bodies are not confirmed, and this
-// file never reads the camera field.
+// row per lens as EXIF records it. Each says how many exposures it covers and names,
+// by title and id, every exposure without a focal length or lens on record. The
+// hour-of-day histogram is inside the exposure clock. The camera split is not drawn:
+// the camera bodies are not confirmed, and this file never reads the camera field; the
+// page says it is withheld.
 //
 // Props: `analytics` and `photos` default to content.json's (a preview or a planted
 // test passes both).
 import type { Photo } from '../lib/content';
-import { analyticsFor, lensName } from './analytics';
+import { analyticsFor, coveredText, gapText, lensName } from './analytics';
 
 interface Props {
   analytics?: unknown;
   photos?: readonly Photo[];
 }
 
-const { a } = analyticsFor(Astro.props.analytics, Astro.props.photos);
+const { a, photos } = analyticsFor(Astro.props.analytics, Astro.props.photos);
 const focal = a.histograms.focal_35mm;
 const lenses = a.histograms.lens;
 const frames = a.basis.frames;
@@ -41,12 +43,24 @@ const columns = focal.values.map((v) => {
   return { mm: v.mm, n: v.frames, x: cx, labelY: baseY + 16 + row * 13, dots: Array.from({ length: v.frames }, (_, i) => baseY - 6 - i * DOT) };
 });
 const top = focal.values.reduce((b, v) => (v.frames > b.frames ? v : b), { mm: 0, frames: 0, inputs: [] as string[] });
-const focalNote = top.frames > 1 ? `${top.frames} of ${frames - focal.missing.length} at ${top.mm} mm.` : '';
+const fc = focal.coverage;
+const focalCover = fc.counted === fc.of ? '' : gapText(fc, 'focal length on record', photos);
+const focalLead = fc.counted === fc.of ? `for ${coveredText(fc, 'exposures')}, one dot each.` : 'one dot per exposure.';
+const focalNote = top.frames > 1 ? `${top.frames} of the ${fc.counted} at ${top.mm} mm.` : '';
+const lc = lenses.coverage;
+const lensCover = lc.counted === lc.of ? `Lens recorded for ${coveredText(lc, 'exposures')}.` : gapText(lc, 'lens on record', photos);
 const maxLens = Math.max(1, ...lenses.values.map((l) => l.frames));
+const WITHHELD: Record<string, string> = {
+  'camera-split': 'Not shown: a split by camera body, until the bodies are confirmed.',
+};
+const withheld = a.histograms.withheld.map((w) => {
+  if (!WITHHELD[w.id]) throw new Error(`Histograms: no words for withheld view ${w.id}; add them before it can be shown`);
+  return { id: w.id, text: WITHHELD[w.id] };
+});
 ---
 
 {
-  (focal.values.length > 0 || lenses.values.length > 0) && (
+  frames > 0 && (
     <section class="hg" aria-labelledby="histograms-heading" data-histograms>
       <h2 class="hg__heading" id="histograms-heading">Focal length and lens</h2>
       {focal.values.length > 0 && (
@@ -67,11 +81,12 @@ const maxLens = Math.max(1, ...lenses.values.map((l) => l.frames));
               </g>
             ))}
           </svg>
-          <figcaption class="hg__caption">
-            Focal length in mm, 35 mm equivalent, one dot per exposure. {focalNote}
+          <figcaption class="hg__caption" data-counted={fc.counted} data-of={fc.of} data-missing={fc.missing.join(' ')}>
+            Focal length in mm, 35 mm equivalent, {focalLead} {focalCover} {focalNote}
           </figcaption>
         </figure>
       )}
+      {focal.values.length === 0 && <p class="hg__caption" data-counted={fc.counted} data-of={fc.of}>{focalCover}</p>}
       {lenses.values.length > 0 && (
         <ul class="hg__lenses" data-lenses>
           {lenses.values.map((l) => (
@@ -85,7 +100,9 @@ const maxLens = Math.max(1, ...lenses.values.map((l) => l.frames));
           ))}
         </ul>
       )}
+      <p class="hg__caption" data-lens-coverage data-counted={lc.counted} data-of={lc.of} data-missing={lc.missing.join(' ')}>{lensCover}</p>
       <p class="hg__source">Camera EXIF. Lens names as the camera recorded them.</p>
+      {withheld.map((w) => <p class="hg__source" data-withheld-id={w.id}>{w.text}</p>)}
     </section>
   )
 }
@@ -128,6 +145,7 @@ const maxLens = Math.max(1, ...lenses.values.map((l) => l.frames));
     margin: 6px 0 0;
     font-size: 11.5px;
     color: var(--an-faint, #8f8a82);
+    overflow-wrap: anywhere;
   }
   .hg__lenses {
     margin: 18px 0 0;
