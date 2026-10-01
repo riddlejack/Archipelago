@@ -1,0 +1,850 @@
+{
+  "$comment": "Written by pipeline/australia_records.py; do not edit by hand.",
+  "room": "australia",
+  "point": {
+    "lat": -38.66899,
+    "lon": 143.11218,
+    "from": "the GPS of IMG_1309 (a companion's phone photo on Gibson Steps beach, 13:47)"
+  },
+  "local_window": "2026-03-17 12:00 to 18:00 Australia/Melbourne",
+  "units": {
+    "cloud_cover": "% of the sky (instant)",
+    "shortwave_radiation": "W/m², mean of the preceding hour",
+    "direct_radiation": "W/m², mean of the preceding hour",
+    "sunshine_duration": "s of the preceding hour with direct radiation over 120 W/m²"
+  },
+  "models": [
+    {
+      "api": "Open-Meteo Historical Weather API",
+      "model": "ecmwf_ifs",
+      "grid": {
+        "lat": -38.629173,
+        "lon": 143.14285
+      },
+      "usable": true,
+      "hours": [
+        {
+          "utc": "2026-03-17T01:00:00Z",
+          "cloud_cover": 98,
+          "cloud_cover_low": 98,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 415.0,
+          "direct_radiation": 127.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T02:00:00Z",
+          "cloud_cover": 90,
+          "cloud_cover_low": 90,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 550.0,
+          "direct_radiation": 248.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T03:00:00Z",
+          "cloud_cover": 95,
+          "cloud_cover_low": 95,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 593.0,
+          "direct_radiation": 312.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T04:00:00Z",
+          "cloud_cover": 97,
+          "cloud_cover_low": 97,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 581.0,
+          "direct_radiation": 287.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T05:00:00Z",
+          "cloud_cover": 97,
+          "cloud_cover_low": 97,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 603.0,
+          "direct_radiation": 383.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T06:00:00Z",
+          "cloud_cover": 22,
+          "cloud_cover_low": 22,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 455.0,
+          "direct_radiation": 288.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T07:00:00Z",
+          "cloud_cover": 29,
+          "cloud_cover_low": 29,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 331.0,
+          "direct_radiation": 200.0,
+          "sunshine_duration": 3600.0
+        }
+      ],
+      "request": {
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=-38.66899&longitude=143.11218&start_date=2026-03-17&end_date=2026-03-17&hourly=cloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cshortwave_radiation%2Cdirect_radiation%2Csunshine_duration%2Ctemperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
+        "fetched_at": "2026-10-01T18:47:34+00:00",
+        "sha256": "18b268a20b0c3098af04ca76a8fa25980c461b4773b301440917c896acdee9e7"
+      }
+    },
+    {
+      "api": "Open-Meteo Historical Weather API",
+      "model": "era5",
+      "grid": {
+        "lat": -38.75,
+        "lon": 143.25
+      },
+      "usable": true,
+      "hours": [
+        {
+          "utc": "2026-03-17T01:00:00Z",
+          "cloud_cover": 73,
+          "cloud_cover_low": 72,
+          "cloud_cover_mid": 5,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 649.0,
+          "direct_radiation": 525.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T02:00:00Z",
+          "cloud_cover": 73,
+          "cloud_cover_low": 73,
+          "cloud_cover_mid": 1,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 696.0,
+          "direct_radiation": 512.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T03:00:00Z",
+          "cloud_cover": 71,
+          "cloud_cover_low": 71,
+          "cloud_cover_mid": 1,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 722.0,
+          "direct_radiation": 554.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T04:00:00Z",
+          "cloud_cover": 67,
+          "cloud_cover_low": 67,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 624.0,
+          "direct_radiation": 431.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T05:00:00Z",
+          "cloud_cover": 65,
+          "cloud_cover_low": 65,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 577.0,
+          "direct_radiation": 422.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T06:00:00Z",
+          "cloud_cover": 65,
+          "cloud_cover_low": 65,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 475.0,
+          "direct_radiation": 333.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T07:00:00Z",
+          "cloud_cover": 54,
+          "cloud_cover_low": 54,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 312.0,
+          "direct_radiation": 229.0,
+          "sunshine_duration": 3600.0
+        }
+      ],
+      "request": {
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=-38.66899&longitude=143.11218&start_date=2026-03-17&end_date=2026-03-17&hourly=cloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cshortwave_radiation%2Cdirect_radiation%2Csunshine_duration%2Ctemperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=era5",
+        "fetched_at": "2026-10-01T18:47:35+00:00",
+        "sha256": "e77a3e805eeca5ca3bb29f5b4c8bcbee016ab5607bf97447e42dc28a55de98dc"
+      }
+    },
+    {
+      "api": "Open-Meteo Historical Weather API",
+      "model": "era5_seamless",
+      "grid": {
+        "lat": -38.6,
+        "lon": 143.1
+      },
+      "usable": true,
+      "hours": [
+        {
+          "utc": "2026-03-17T01:00:00Z",
+          "cloud_cover": 73,
+          "cloud_cover_low": 72,
+          "cloud_cover_mid": 5,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 649.0,
+          "direct_radiation": 525.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T02:00:00Z",
+          "cloud_cover": 73,
+          "cloud_cover_low": 73,
+          "cloud_cover_mid": 1,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 696.0,
+          "direct_radiation": 512.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T03:00:00Z",
+          "cloud_cover": 71,
+          "cloud_cover_low": 71,
+          "cloud_cover_mid": 1,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 722.0,
+          "direct_radiation": 554.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T04:00:00Z",
+          "cloud_cover": 67,
+          "cloud_cover_low": 67,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 624.0,
+          "direct_radiation": 431.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T05:00:00Z",
+          "cloud_cover": 65,
+          "cloud_cover_low": 65,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 577.0,
+          "direct_radiation": 422.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T06:00:00Z",
+          "cloud_cover": 65,
+          "cloud_cover_low": 65,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 475.0,
+          "direct_radiation": 333.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T07:00:00Z",
+          "cloud_cover": 54,
+          "cloud_cover_low": 54,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 312.0,
+          "direct_radiation": 229.0,
+          "sunshine_duration": 3600.0
+        }
+      ],
+      "request": {
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=-38.66899&longitude=143.11218&start_date=2026-03-17&end_date=2026-03-17&hourly=cloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cshortwave_radiation%2Cdirect_radiation%2Csunshine_duration%2Ctemperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=era5_seamless",
+        "fetched_at": "2026-10-01T18:47:35+00:00",
+        "sha256": "cd65b2f1ffd22a08367907996600f99b4783c669780da25c77c75c6be41c669b"
+      }
+    },
+    {
+      "api": "Open-Meteo Historical Forecast API",
+      "model": "ecmwf_ifs025",
+      "grid": {
+        "lat": -38.5,
+        "lon": 143.0
+      },
+      "usable": true,
+      "hours": [
+        {
+          "utc": "2026-03-17T01:00:00Z",
+          "cloud_cover": 100,
+          "cloud_cover_low": 79,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 388.0,
+          "direct_radiation": 134.8,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T02:00:00Z",
+          "cloud_cover": 100,
+          "cloud_cover_low": 48,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 471.0,
+          "direct_radiation": 176.8,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T03:00:00Z",
+          "cloud_cover": 100,
+          "cloud_cover_low": 25,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 517.0,
+          "direct_radiation": 207.6,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T04:00:00Z",
+          "cloud_cover": 100,
+          "cloud_cover_low": 19,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 520.0,
+          "direct_radiation": 224.8,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T05:00:00Z",
+          "cloud_cover": 100,
+          "cloud_cover_low": 22,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 482.0,
+          "direct_radiation": 226.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T06:00:00Z",
+          "cloud_cover": 95,
+          "cloud_cover_low": 22,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 405.0,
+          "direct_radiation": 200.3,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T07:00:00Z",
+          "cloud_cover": 65,
+          "cloud_cover_low": 15,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 296.0,
+          "direct_radiation": 144.1,
+          "sunshine_duration": 3600.0
+        }
+      ],
+      "request": {
+        "url": "https://historical-forecast-api.open-meteo.com/v1/forecast?latitude=-38.66899&longitude=143.11218&start_date=2026-03-17&end_date=2026-03-17&hourly=cloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cshortwave_radiation%2Cdirect_radiation%2Csunshine_duration%2Ctemperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs025",
+        "fetched_at": "2026-10-01T18:47:36+00:00",
+        "sha256": "2f79a1a7fd4401188ebe16d03c708df067ce60f8463cf95b5ec0689e69b96adc"
+      }
+    },
+    {
+      "api": "Open-Meteo Historical Forecast API",
+      "model": "gfs_seamless",
+      "grid": {
+        "lat": -38.600708,
+        "lon": 143.08594
+      },
+      "usable": true,
+      "hours": [
+        {
+          "utc": "2026-03-17T01:00:00Z",
+          "cloud_cover": 50,
+          "cloud_cover_low": 48,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 659.0,
+          "direct_radiation": 498.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T02:00:00Z",
+          "cloud_cover": 15,
+          "cloud_cover_low": 15,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 730.0,
+          "direct_radiation": 572.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T03:00:00Z",
+          "cloud_cover": 0,
+          "cloud_cover_low": 0,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 780.0,
+          "direct_radiation": 642.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T04:00:00Z",
+          "cloud_cover": 0,
+          "cloud_cover_low": 0,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 813.0,
+          "direct_radiation": 722.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T05:00:00Z",
+          "cloud_cover": 0,
+          "cloud_cover_low": 0,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 727.0,
+          "direct_radiation": 641.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T06:00:00Z",
+          "cloud_cover": 0,
+          "cloud_cover_low": 0,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 586.0,
+          "direct_radiation": 508.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T07:00:00Z",
+          "cloud_cover": 0,
+          "cloud_cover_low": 0,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 401.0,
+          "direct_radiation": 333.0,
+          "sunshine_duration": 3600.0
+        }
+      ],
+      "request": {
+        "url": "https://historical-forecast-api.open-meteo.com/v1/forecast?latitude=-38.66899&longitude=143.11218&start_date=2026-03-17&end_date=2026-03-17&hourly=cloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cshortwave_radiation%2Cdirect_radiation%2Csunshine_duration%2Ctemperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=gfs_seamless",
+        "fetched_at": "2026-10-01T18:47:36+00:00",
+        "sha256": "a734ccec58f9a108156acf6fd46d983abfd83140bfe7c99383ffcf8428775df8"
+      }
+    },
+    {
+      "api": "Open-Meteo Historical Forecast API",
+      "model": "icon_seamless",
+      "grid": {
+        "lat": -38.625,
+        "lon": 143.125
+      },
+      "usable": true,
+      "hours": [
+        {
+          "utc": "2026-03-17T01:00:00Z",
+          "cloud_cover": 81,
+          "cloud_cover_low": 77,
+          "cloud_cover_mid": 6,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 485.0,
+          "direct_radiation": 257.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T02:00:00Z",
+          "cloud_cover": 66,
+          "cloud_cover_low": 66,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 621.0,
+          "direct_radiation": 374.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T03:00:00Z",
+          "cloud_cover": 85,
+          "cloud_cover_low": 85,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 635.0,
+          "direct_radiation": 361.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T04:00:00Z",
+          "cloud_cover": 68,
+          "cloud_cover_low": 68,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 556.0,
+          "direct_radiation": 280.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T05:00:00Z",
+          "cloud_cover": 58,
+          "cloud_cover_low": 58,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 600.0,
+          "direct_radiation": 394.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T06:00:00Z",
+          "cloud_cover": 47,
+          "cloud_cover_low": 47,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 534.0,
+          "direct_radiation": 398.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T07:00:00Z",
+          "cloud_cover": 43,
+          "cloud_cover_low": 43,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 376.0,
+          "direct_radiation": 278.0,
+          "sunshine_duration": 3600.0
+        }
+      ],
+      "request": {
+        "url": "https://historical-forecast-api.open-meteo.com/v1/forecast?latitude=-38.66899&longitude=143.11218&start_date=2026-03-17&end_date=2026-03-17&hourly=cloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cshortwave_radiation%2Cdirect_radiation%2Csunshine_duration%2Ctemperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=icon_seamless",
+        "fetched_at": "2026-10-01T18:47:37+00:00",
+        "sha256": "f6c8d7d77656ae197df004dda5543c13f39d3d6a269c846606530004cc0c1b83"
+      }
+    },
+    {
+      "api": "Open-Meteo Historical Forecast API",
+      "model": "jma_seamless",
+      "grid": {
+        "lat": -38.5,
+        "lon": 143.0
+      },
+      "usable": true,
+      "hours": [
+        {
+          "utc": "2026-03-17T01:00:00Z",
+          "cloud_cover": 30,
+          "cloud_cover_low": 20,
+          "cloud_cover_mid": 23,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": null,
+          "direct_radiation": null,
+          "sunshine_duration": null
+        },
+        {
+          "utc": "2026-03-17T02:00:00Z",
+          "cloud_cover": 22,
+          "cloud_cover_low": 13,
+          "cloud_cover_mid": 18,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": null,
+          "direct_radiation": null,
+          "sunshine_duration": null
+        },
+        {
+          "utc": "2026-03-17T03:00:00Z",
+          "cloud_cover": 14,
+          "cloud_cover_low": 8,
+          "cloud_cover_mid": 13,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": null,
+          "direct_radiation": null,
+          "sunshine_duration": null
+        },
+        {
+          "utc": "2026-03-17T04:00:00Z",
+          "cloud_cover": 7,
+          "cloud_cover_low": 3,
+          "cloud_cover_mid": 8,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": null,
+          "direct_radiation": null,
+          "sunshine_duration": null
+        },
+        {
+          "utc": "2026-03-17T05:00:00Z",
+          "cloud_cover": 2,
+          "cloud_cover_low": 1,
+          "cloud_cover_mid": 3,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": null,
+          "direct_radiation": null,
+          "sunshine_duration": null
+        },
+        {
+          "utc": "2026-03-17T06:00:00Z",
+          "cloud_cover": 0,
+          "cloud_cover_low": 0,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": null,
+          "direct_radiation": null,
+          "sunshine_duration": null
+        },
+        {
+          "utc": "2026-03-17T07:00:00Z",
+          "cloud_cover": 2,
+          "cloud_cover_low": 3,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": null,
+          "direct_radiation": null,
+          "sunshine_duration": null
+        }
+      ],
+      "request": {
+        "url": "https://historical-forecast-api.open-meteo.com/v1/forecast?latitude=-38.66899&longitude=143.11218&start_date=2026-03-17&end_date=2026-03-17&hourly=cloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cshortwave_radiation%2Cdirect_radiation%2Csunshine_duration%2Ctemperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=jma_seamless",
+        "fetched_at": "2026-10-01T18:47:37+00:00",
+        "sha256": "400eafaba37de9d4cb5cbbc3e73113ef4b51405dd51b5b0a4c2c5fce82ad894b"
+      }
+    },
+    {
+      "api": "Open-Meteo Historical Forecast API",
+      "model": "gem_seamless",
+      "grid": {
+        "lat": -38.55,
+        "lon": 143.1
+      },
+      "usable": true,
+      "hours": [
+        {
+          "utc": "2026-03-17T01:00:00Z",
+          "cloud_cover": 58,
+          "cloud_cover_low": 23,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 500.0,
+          "direct_radiation": 261.6,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T02:00:00Z",
+          "cloud_cover": 29,
+          "cloud_cover_low": 0,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 607.0,
+          "direct_radiation": 345.2,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T03:00:00Z",
+          "cloud_cover": 8,
+          "cloud_cover_low": 0,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 691.0,
+          "direct_radiation": 438.6,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T04:00:00Z",
+          "cloud_cover": 0,
+          "cloud_cover_low": 0,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 725.0,
+          "direct_radiation": 507.8,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T05:00:00Z",
+          "cloud_cover": 0,
+          "cloud_cover_low": 0,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 678.0,
+          "direct_radiation": 495.5,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T06:00:00Z",
+          "cloud_cover": 0,
+          "cloud_cover_low": 0,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 542.0,
+          "direct_radiation": 379.5,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T07:00:00Z",
+          "cloud_cover": 0,
+          "cloud_cover_low": 0,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 364.0,
+          "direct_radiation": 224.0,
+          "sunshine_duration": 3600.0
+        }
+      ],
+      "request": {
+        "url": "https://historical-forecast-api.open-meteo.com/v1/forecast?latitude=-38.66899&longitude=143.11218&start_date=2026-03-17&end_date=2026-03-17&hourly=cloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cshortwave_radiation%2Cdirect_radiation%2Csunshine_duration%2Ctemperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=gem_seamless",
+        "fetched_at": "2026-10-01T18:47:38+00:00",
+        "sha256": "45b9071b1f28e7cf25ebf6bc388762a269f32f85cc1a675ab115b0b6ed6fcc53"
+      }
+    },
+    {
+      "api": "Open-Meteo Historical Forecast API",
+      "model": "meteofrance_seamless",
+      "grid": {
+        "lat": -38.75,
+        "lon": 143.0
+      },
+      "usable": true,
+      "hours": [
+        {
+          "utc": "2026-03-17T01:00:00Z",
+          "cloud_cover": 19,
+          "cloud_cover_low": 19,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 651.2,
+          "direct_radiation": 472.5,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T02:00:00Z",
+          "cloud_cover": 5,
+          "cloud_cover_low": 5,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 773.9,
+          "direct_radiation": 588.8,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T03:00:00Z",
+          "cloud_cover": 2,
+          "cloud_cover_low": 2,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 832.6,
+          "direct_radiation": 648.1,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T04:00:00Z",
+          "cloud_cover": 1,
+          "cloud_cover_low": 1,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 812.5,
+          "direct_radiation": 635.0,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T05:00:00Z",
+          "cloud_cover": 0,
+          "cloud_cover_low": 0,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 728.4,
+          "direct_radiation": 564.8,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T06:00:00Z",
+          "cloud_cover": 0,
+          "cloud_cover_low": 0,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 589.5,
+          "direct_radiation": 439.7,
+          "sunshine_duration": 3600.0
+        },
+        {
+          "utc": "2026-03-17T07:00:00Z",
+          "cloud_cover": 0,
+          "cloud_cover_low": 0,
+          "cloud_cover_mid": 0,
+          "cloud_cover_high": 0,
+          "shortwave_radiation": 407.4,
+          "direct_radiation": 273.0,
+          "sunshine_duration": 3600.0
+        }
+      ],
+      "request": {
+        "url": "https://historical-forecast-api.open-meteo.com/v1/forecast?latitude=-38.66899&longitude=143.11218&start_date=2026-03-17&end_date=2026-03-17&hourly=cloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cshortwave_radiation%2Cdirect_radiation%2Csunshine_duration%2Ctemperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=meteofrance_seamless",
+        "fetched_at": "2026-10-01T18:47:38+00:00",
+        "sha256": "81a226c4f250712948e9a4ceadb771021b0a06d396627044fa8bf699e8ed9dd3"
+      }
+    },
+    {
+      "api": "Open-Meteo Historical Forecast API",
+      "model": "bom_access_global",
+      "grid": {
+        "lat": -38.61328,
+        "lon": 143.17383
+      },
+      "usable": false,
+      "hours": [],
+      "request": {
+        "url": "https://historical-forecast-api.open-meteo.com/v1/forecast?latitude=-38.66899&longitude=143.11218&start_date=2026-03-17&end_date=2026-03-17&hourly=cloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cshortwave_radiation%2Cdirect_radiation%2Csunshine_duration%2Ctemperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=bom_access_global",
+        "fetched_at": "2026-10-01T18:47:39+00:00",
+        "sha256": "a95375552d3780ebfee3f5403cc6fcde04ff36a5b0b3ffd680a72f0e47b9fefc"
+      }
+    }
+  ],
+  "satellite": {
+    "dataset": {
+      "name": "NASA Global Imagery Browse Services (GIBS), corrected reflectance (true colour)",
+      "api": "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi",
+      "licence": "NASA imagery, no restrictions on use; acknowledgement requested",
+      "notice": "We acknowledge the use of imagery from the NASA Worldview application (https://worldview.earthdata.nasa.gov), part of the NASA Earth Science Data and Information System (ESDIS)."
+    },
+    "passes": [
+      {
+        "layer": "MODIS_Terra_CorrectedReflectance_TrueColor",
+        "pass": "Terra, morning pass (about 10:30 local solar time, near noon AEDT)",
+        "reading": "low cloud over the coast and inland around the photographs' point",
+        "url": "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=MODIS_Terra_CorrectedReflectance_TrueColor&CRS=EPSG%3A4326&BBOX=-39.3%2C142.3%2C-38.1%2C144.0&WIDTH=850&HEIGHT=600&FORMAT=image%2Fjpeg&TIME=2026-03-17"
+      },
+      {
+        "layer": "VIIRS_SNPP_CorrectedReflectance_TrueColor",
+        "pass": "Suomi NPP, afternoon pass (about 13:30 local solar time, near 3 pm AEDT)",
+        "reading": "the coast clear; fair-weather cumulus in streets a few miles inland and offshore",
+        "url": "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=VIIRS_SNPP_CorrectedReflectance_TrueColor&CRS=EPSG%3A4326&BBOX=-39.3%2C142.3%2C-38.1%2C144.0&WIDTH=850&HEIGHT=600&FORMAT=image%2Fjpeg&TIME=2026-03-17"
+      },
+      {
+        "layer": "VIIRS_NOAA20_CorrectedReflectance_TrueColor",
+        "pass": "NOAA-20, afternoon pass (near 3 pm AEDT)",
+        "reading": "the coast at Gibson Steps clear; cumulus inland, one small cloud just offshore to the west",
+        "url": "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=VIIRS_NOAA20_CorrectedReflectance_TrueColor&CRS=EPSG%3A4326&BBOX=-39.3%2C142.3%2C-38.1%2C144.0&WIDTH=850&HEIGHT=600&FORMAT=image%2Fjpeg&TIME=2026-03-17"
+      },
+      {
+        "layer": "VIIRS_NOAA21_CorrectedReflectance_TrueColor",
+        "pass": "NOAA-21, afternoon pass (near 3 pm AEDT)",
+        "reading": "the coast clear; cumulus inland",
+        "url": "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=VIIRS_NOAA21_CorrectedReflectance_TrueColor&CRS=EPSG%3A4326&BBOX=-39.3%2C142.3%2C-38.1%2C144.0&WIDTH=850&HEIGHT=600&FORMAT=image%2Fjpeg&TIME=2026-03-17"
+      },
+      {
+        "layer": "MODIS_Aqua_CorrectedReflectance_TrueColor",
+        "pass": "Aqua, afternoon pass",
+        "reading": "the coastal strip clear; cumulus inland to the east",
+        "url": "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=MODIS_Aqua_CorrectedReflectance_TrueColor&CRS=EPSG%3A4326&BBOX=-39.3%2C142.3%2C-38.1%2C144.0&WIDTH=850&HEIGHT=600&FORMAT=image%2Fjpeg&TIME=2026-03-17"
+      }
+    ]
+  },
+  "observations": "Bureau of Meteorology station observations (Warrnambool, Cape Otway) could not be read: bom.gov.au refuses scripted requests (HTTP 403), and its station data is Crown copyright rather than openly licensed. The companion phones' frames between 13:40 and 13:49 (GPS time 02:40 to 02:49 UTC) show a clear blue sky over Gibson Steps with small cumulus low on the horizon.",
+  "finding": "The 90 to 98% is all low cloud, and it comes from one model: ECMWF IFS (the Open-Meteo archive's default, a 9 km cell centred about 3 miles inland of the beach) keeps a sheet of morning stratus over its cell all afternoon, then drops it to 22% at 5 pm. Its own radiation does not agree with an overcast: direct sunlight 250 to 380 W/m² and the full hour of sunshine in every hour from noon to 6 pm. ERA5 gives 65 to 73% low cloud; ICON 47 to 85%; GFS, GEM, JMA and Météo-France 0 to 15% from 1 pm, with 730 to 830 W/m² of global radiation at 2 to 3 pm, which is clear-sky sunlight for the sun's height. The satellites settle it: the morning pass shows low cloud over the coast, the afternoon passes show the coastal strip clear with fair-weather cumulus streets a few miles inland. The morning stratus burned off before the photographs; the ECMWF cell, partly over land, kept it and also caught the inland cumulus. The photographs win: cloud is neither drawn nor stated.",
+  "page_rule": "The photographs show blue sky over the coast from 1:40 pm on. No modelled cloud value is drawn or stated on the page."
+}

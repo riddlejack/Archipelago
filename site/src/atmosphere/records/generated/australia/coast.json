@@ -1,0 +1,183 @@
+{
+  "$comment": "Written by pipeline/australia_records.py; do not edit by hand.",
+  "room": "australia",
+  "point": {
+    "lat": -38.66899,
+    "lon": 143.11218,
+    "from": "the GPS of IMG_1309 (a companion's phone photo on Gibson Steps beach, 13:47)"
+  },
+  "local_window": "2026-03-17 12:00 to 18:00 Australia/Melbourne",
+  "estimated": "modelled values for a model grid cell, not measurements",
+  "sea": {
+    "dataset": {
+      "name": "Open-Meteo Marine Weather API",
+      "api": "https://marine-api.open-meteo.com/v1/marine",
+      "doi_url": "https://open-meteo.com/en/docs/marine-weather-api",
+      "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "notice": "Marine data by Open-Meteo.com (CC BY 4.0), from the models it combines (MeteoFrance MFWAM, ECMWF WAM, DWD EWAM/GWAM, NCEP GFS Wave; sea level from MeteoFrance SMOC, tides and surge)"
+    },
+    "grid": {
+      "lat": -38.708336,
+      "lon": 143.12502
+    },
+    "units": {
+      "swell_wave_height": "m",
+      "swell_wave_period": "s",
+      "swell_wave_direction": "degrees, the direction the swell comes from",
+      "wind_wave_height": "m",
+      "sea_level_height_msl": "m relative to mean sea level (tides and surge, modelled)",
+      "wave_height": "m, significant, all waves"
+    },
+    "hours": [
+      {
+        "utc": "2026-03-17T01:00:00Z",
+        "swell_wave_height": 1.78,
+        "swell_wave_period": 8.7,
+        "swell_wave_direction": 216,
+        "wind_wave_height": 0.02,
+        "sea_level_height_msl": -0.12,
+        "wave_height": 1.78
+      },
+      {
+        "utc": "2026-03-17T02:00:00Z",
+        "swell_wave_height": 1.78,
+        "swell_wave_period": 8.65,
+        "swell_wave_direction": 217,
+        "wind_wave_height": 0.02,
+        "sea_level_height_msl": -0.13,
+        "wave_height": 1.78
+      },
+      {
+        "utc": "2026-03-17T03:00:00Z",
+        "swell_wave_height": 1.78,
+        "swell_wave_period": 8.65,
+        "swell_wave_direction": 217,
+        "wind_wave_height": 0.0,
+        "sea_level_height_msl": -0.14,
+        "wave_height": 1.78
+      },
+      {
+        "utc": "2026-03-17T04:00:00Z",
+        "swell_wave_height": 1.76,
+        "swell_wave_period": 8.6,
+        "swell_wave_direction": 217,
+        "wind_wave_height": 0.0,
+        "sea_level_height_msl": -0.18,
+        "wave_height": 1.76
+      },
+      {
+        "utc": "2026-03-17T05:00:00Z",
+        "swell_wave_height": 1.76,
+        "swell_wave_period": 8.5,
+        "swell_wave_direction": 217,
+        "wind_wave_height": 0.0,
+        "sea_level_height_msl": -0.22,
+        "wave_height": 1.76
+      },
+      {
+        "utc": "2026-03-17T06:00:00Z",
+        "swell_wave_height": 1.74,
+        "swell_wave_period": 8.5,
+        "swell_wave_direction": 217,
+        "wind_wave_height": 0.0,
+        "sea_level_height_msl": -0.25,
+        "wave_height": 1.74
+      },
+      {
+        "utc": "2026-03-17T07:00:00Z",
+        "swell_wave_height": 1.8,
+        "swell_wave_period": 8.55,
+        "swell_wave_direction": 216,
+        "wind_wave_height": 0.0,
+        "sea_level_height_msl": -0.26,
+        "wave_height": 1.8
+      }
+    ],
+    "request": {
+      "url": "https://marine-api.open-meteo.com/v1/marine?latitude=-38.66899&longitude=143.11218&hourly=swell_wave_height%2Cswell_wave_period%2Cswell_wave_direction%2Cwind_wave_height%2Csea_level_height_msl%2Cwave_height&start_date=2026-03-17&end_date=2026-03-17&timezone=UTC",
+      "fetched_at": "2026-10-01T18:47:33+00:00",
+      "sha256": "87dd8295beb0d35d96232836dc9e140fd99cfb185104d4bf07aab61575584269"
+    }
+  },
+  "air": {
+    "dataset": {
+      "name": "Open-Meteo Historical Weather API, ECMWF IFS model",
+      "api": "https://archive-api.open-meteo.com/v1/archive",
+      "model": "ecmwf_ifs",
+      "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "notice": "Weather data by Open-Meteo.com (ECMWF IFS, CC BY 4.0)"
+    },
+    "grid": {
+      "lat": -38.629173,
+      "lon": 143.14285,
+      "elevation_m": 32.0
+    },
+    "units": {
+      "temperature_2m": "°C at 2 m",
+      "wind_speed_10m": "m/s at 10 m",
+      "wind_direction_10m": "degrees, the direction the wind blows from"
+    },
+    "hours": [
+      {
+        "utc": "2026-03-17T01:00:00Z",
+        "temperature_2m": 17.7,
+        "wind_speed_10m": 3.38,
+        "wind_direction_10m": 218,
+        "wind_from": "SW"
+      },
+      {
+        "utc": "2026-03-17T02:00:00Z",
+        "temperature_2m": 18.3,
+        "wind_speed_10m": 2.85,
+        "wind_direction_10m": 211,
+        "wind_from": "SSW"
+      },
+      {
+        "utc": "2026-03-17T03:00:00Z",
+        "temperature_2m": 18.6,
+        "wind_speed_10m": 2.96,
+        "wind_direction_10m": 199,
+        "wind_from": "SSW"
+      },
+      {
+        "utc": "2026-03-17T04:00:00Z",
+        "temperature_2m": 18.4,
+        "wind_speed_10m": 3.02,
+        "wind_direction_10m": 196,
+        "wind_from": "SSW"
+      },
+      {
+        "utc": "2026-03-17T05:00:00Z",
+        "temperature_2m": 18.6,
+        "wind_speed_10m": 3.09,
+        "wind_direction_10m": 189,
+        "wind_from": "S"
+      },
+      {
+        "utc": "2026-03-17T06:00:00Z",
+        "temperature_2m": 18.1,
+        "wind_speed_10m": 2.84,
+        "wind_direction_10m": 190,
+        "wind_from": "S"
+      },
+      {
+        "utc": "2026-03-17T07:00:00Z",
+        "temperature_2m": 17.8,
+        "wind_speed_10m": 2.66,
+        "wind_direction_10m": 184,
+        "wind_from": "S"
+      }
+    ],
+    "request": {
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=-38.66899&longitude=143.11218&start_date=2026-03-17&end_date=2026-03-17&hourly=cloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cshortwave_radiation%2Cdirect_radiation%2Csunshine_duration%2Ctemperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
+      "fetched_at": "2026-10-01T18:47:34+00:00",
+      "sha256": "18b268a20b0c3098af04ca76a8fa25980c461b4773b301440917c896acdee9e7"
+    }
+  },
+  "tide": {
+    "prediction": null,
+    "note": "No openly licensed tide prediction for Port Campbell was found: the Bureau of Meteorology's tide predictions are Crown copyright without an open licence, and its pages refuse scripted requests (HTTP 403). The modelled sea level (Open-Meteo Marine, sea_level_height_msl) is the only tide record."
+  }
+}
