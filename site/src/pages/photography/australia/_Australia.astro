@@ -11,6 +11,9 @@ import Compare from './_Compare.astro';
 import Flipbook from './_Flipbook.astro';
 import Rail from './_Rail.astro';
 import Colophon from './_Colophon.astro';
+import LibraryPlan from './_LibraryPlan.astro';
+import Meter from './_Meter.astro';
+import PlanRail from './_PlanRail.astro';
 import { PHOTO, SLOTS, australiaRoom, ev100 } from './_room';
 import { layerPayload } from './_records';
 
@@ -37,7 +40,7 @@ const payload = layerPayload();
   </head>
   <body style={`background:${ground.dayHex}`}>
     <Room room={room}>
-      <div slot={SLOTS.libraryPlan.name} class="au-slot au-slot--plan" data-au-slot={SLOTS.libraryPlan.name} aria-hidden="true"></div>
+      <LibraryPlan slot={SLOTS.libraryPlan.name} />
       <Compare slot="compare-32" pair="library-32" photo={PHOTO.lone} alt={{ original: 'the reading room full of readers, as shot', edit: 'the reading room with one reader left' }} />
       <p slot="ledger-library" class="au-ledger" data-room-photo={PHOTO.lone}>{ledger.join(' · ')}</p>
       <div slot={SLOTS.water.name} class="au-slot au-slot--gap" data-au-slot={SLOTS.water.name} aria-hidden="true"></div>
@@ -47,6 +50,8 @@ const payload = layerPayload();
       <div slot={SLOTS.valley.name} class="au-slot au-slot--valley" data-au-slot={SLOTS.valley.name} aria-hidden="true"></div>
       <div slot={SLOTS.exposure.name} class="au-slot au-slot--exposure" data-au-slot={SLOTS.exposure.name} aria-hidden="true"></div>
       <Rail slot="instrument" />
+      <Meter slot="instrument" />
+      <PlanRail slot="instrument" />
       <Colophon slot="colophon" />
     </Room>
     <script type="application/json" is:inline data-australia-records set:html={JSON.stringify(payload).replace(/</g, '\\u003c')} />

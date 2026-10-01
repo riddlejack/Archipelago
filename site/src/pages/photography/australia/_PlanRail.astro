@@ -1,0 +1,226 @@
+---
+// The reading room's plan, small, in the rail while the library is in view: the octagon, the dais, the desks and
+// tables as the passage draws them, and where Jack stood for the photograph in view with the cone of his lens
+// (read by eye from each photograph: approximate, and labelled so). _library.ts moves it into the rail's `plan`
+// slot, shows it while the library is on screen and swings the cone to each photograph.
+import { G } from './_library-plan';
+import { VIEWS } from './_library-views';
+
+const W = 280;
+const S = 92; // px per plan unit
+const CX = W / 2;
+const CY = S * 1.12 + 4;
+const HGT = Math.round(CY + S * 1.12 + 4);
+const P = (x: number, y: number) => [CX + x * S, CY - y * S];
+const f = (n: number) => n.toFixed(1);
+const oct = (r: number) => {
+  // faces at 0°, 45°, ...: corners at 22.5° + k·45°, at r / cos 22.5°
+  const rc = r / Math.cos(Math.PI / 8);
+  return (
+    Array.from({ length: 8 }, (_, k) => {
+      const a = ((22.5 + k * 45) * Math.PI) / 180;
+      const [x, y] = P(rc * Math.cos(a), rc * Math.sin(a));
+      return `${k ? 'L' : 'M'}${f(x)} ${f(y)}`;
+    }).join('') + 'Z'
+  );
+};
+const spokes = Array.from({ length: 8 }, (_, k) => {
+  const a = ((22.5 + k * 45) * Math.PI) / 180;
+  const [x0, y0] = P(G.spokeIn * Math.cos(a), G.spokeIn * Math.sin(a));
+  const [x1, y1] = P(G.spokeOut * Math.cos(a), G.spokeOut * Math.sin(a));
+  return `M${f(x0)} ${f(y0)}L${f(x1)} ${f(y1)}`;
+}).join('');
+const tables = Array.from({ length: 8 }, (_, k) => {
+  const a = k * 45;
+  const [x, y] = P(G.tableR * Math.cos((a * Math.PI) / 180), G.tableR * Math.sin((a * Math.PI) / 180));
+  return { x: f(x), y: f(y), rot: f(-a) };
+});
+const views = Object.fromEntries(Object.entries(VIEWS).map(([id, v]) => [id, { x: v.x, y: v.y, dir: v.dir, fov: v.fov, where: v.where }]));
+const geometry = { W, S, CX, CY };
+---
+
+<figure class="lplan" data-au-plan data-rail-move="plan" data-geometry={JSON.stringify(geometry)} data-views={JSON.stringify(views)} hidden aria-label="Plan of the La Trobe Reading Room, with where I stood for the photograph in view (approximate)">
+  <figcaption class="lplan__head">
+    <span class="lplan__title">The reading room</span>
+    <span class="lplan__where" data-plan-where>&nbsp;</span>
+  </figcaption>
+  <svg viewBox={`0 0 ${W} ${HGT}`} role="img" aria-hidden="true">
+    <defs>
+      <clipPath id="lplan-room"><path d={oct(1.09)} /></clipPath>
+    </defs>
+    <path class="lplan__wall" d={oct(1)} />
+    <path class="lplan__gallery" d={oct(1.06)} />
+    <path class="lplan__desks" d={spokes} />
+    {tables.map((t) => <rect class="lplan__table" x={-G.tableHalfLen * S} y={-G.tableHalf * S} width={G.tableHalfLen * 2 * S} height={G.tableHalf * 2 * S} transform={`translate(${t.x} ${t.y}) rotate(${t.rot})`} />)}
+    <path class="lplan__dais" d={oct(G.dais)} />
+    <g clip-path="url(#lplan-room)">
+      <path class="lplan__cone" data-plan-cone d="" />
+    </g>
+    <circle class="lplan__dot" data-plan-dot cx={CX} cy={CY} r="3.4" />
+    <path class="lplan__hit" d={oct(1.06)} tabindex="0" data-tip="Where I stood for the photograph in view and which way the lens looked: read by eye from the photograph, so approximate. The dashed line is the gallery that runs round the room above the floor." />
+  </svg>
+  <details class="lplan__about">
+    <summary><span>About this plan</span><svg class="lplan__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8"></path></svg></summary>
+    <div class="lplan__aboutBody">
+      <p>
+        The room drawn as the passage above draws it, from my photographs, not surveyed. The dot is where I stood and the wedge
+        is what the lens took in (30 mm on a cropped sensor, about 44° across). The places and directions are read by eye from
+        each photograph: approximate. Where the two gallery views stood relative to each other is a guess.
+      </p>
+      <p>The four-fold photographs are folded from the frames taken there, so they share their cones.</p>
+    </div>
+  </details>
+  <div class="lplan__tipbox" data-plan-tipbox role="tooltip" hidden></div>
+</figure>
+
+<style>
+  .lplan {
+    position: relative;
+    margin: 0;
+    display: grid;
+    gap: 2px;
+    transition: opacity 400ms ease;
+  }
+  .lplan[hidden] {
+    display: none;
+  }
+  .lplan[data-fading] {
+    opacity: 0;
+  }
+  .lplan__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    font: 400 11px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  .lplan__title {
+    font-weight: 600;
+    font-size: 9.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .lplan__where {
+    color: var(--ink-muted);
+  }
+  .lplan > svg {
+    display: block;
+    width: 100%;
+    max-width: 240px;
+    height: auto;
+    margin: 4px auto 2px;
+    overflow: visible;
+  }
+  .lplan__wall {
+    fill: color-mix(in oklab, #0e1217 70%, transparent);
+    stroke: color-mix(in oklab, var(--ink) 34%, transparent);
+    stroke-width: 0.9;
+  }
+  .lplan__gallery {
+    fill: none;
+    stroke: color-mix(in oklab, var(--ink) 30%, transparent);
+    stroke-width: 0.7;
+    stroke-dasharray: 2 3;
+  }
+  .lplan__desks {
+    fill: none;
+    stroke: #d98a3e;
+    stroke-opacity: 0.85;
+    stroke-width: 5.4;
+    stroke-linecap: butt;
+  }
+  .lplan__table {
+    fill: none;
+    stroke: #d98a3e;
+    stroke-opacity: 0.55;
+    stroke-width: 0.9;
+  }
+  .lplan__dais {
+    fill: none;
+    stroke: #d98a3e;
+    stroke-opacity: 0.6;
+    stroke-width: 1;
+  }
+  .lplan__cone {
+    fill: #f1e2c4;
+    fill-opacity: 0.14;
+    stroke: #f1e2c4;
+    stroke-opacity: 0.55;
+    stroke-width: 0.8;
+    stroke-linejoin: round;
+  }
+  .lplan__dot {
+    fill: var(--accent, #f1e2c4);
+    stroke: rgb(0 0 0 / 0.7);
+    stroke-width: 1.2;
+  }
+  .lplan__hit {
+    fill: transparent;
+    stroke: none;
+    cursor: help;
+    outline: none;
+  }
+  .lplan__hit:focus-visible {
+    stroke: color-mix(in oklab, var(--ink) 30%, transparent);
+    stroke-width: 1;
+  }
+  .lplan__tipbox {
+    position: absolute;
+    z-index: 5;
+    left: 0;
+    max-width: 250px;
+    padding: 7px 9px;
+    border-radius: 4px;
+    background: rgb(10 10 11 / 0.94);
+    color: #e9e4da;
+    font: 400 11.5px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    box-shadow: 0 6px 22px rgb(0 0 0 / 0.35);
+    pointer-events: none;
+  }
+  .lplan__about {
+    position: relative;
+    font: 400 11.5px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: var(--ink-muted);
+  }
+  .lplan__about summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    list-style: none;
+    color: var(--ink);
+    opacity: 0.8;
+  }
+  .lplan__about summary::-webkit-details-marker {
+    display: none;
+  }
+  .lplan__chev {
+    width: 9px;
+    height: 9px;
+    transition: transform 200ms ease;
+  }
+  .lplan__chev path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+  }
+  .lplan__about[open] .lplan__chev {
+    transform: rotate(90deg);
+  }
+  .lplan__aboutBody {
+    position: absolute;
+    z-index: 4;
+    left: -10px;
+    right: -10px;
+    top: calc(100% + 6px);
+    padding: 10px 12px 4px;
+    border-radius: 6px;
+    background: rgb(10 10 11 / 0.95);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.4);
+    color: #d9d3c8;
+  }
+  .lplan__aboutBody p {
+    margin: 0 0 7px;
+  }
+</style>

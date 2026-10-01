@@ -1,0 +1,332 @@
+---
+// The light meter, at the top of the rail in every section (the room's through-line: the room is metered). A
+// stops scale from EV 4 to EV 18 with a needle that glides, damped like a meter's, to the exposure value of the
+// photograph in view; the reading, a plain word for the light, and the span of the section's photographs as a
+// band on the scale. Derived from each photograph's own shutter, aperture and ISO (EV at ISO 100,
+// log2(N²/t) − log2(ISO/100), _room.ts ev100); photographs exported without their exposure leave the needle on
+// their section's median and say so. _library.ts moves it into the rail's `meter` slot and drives the needle.
+import { content } from '../../../lib/content';
+import { evById, evMedians, sectionPhotos } from './_records';
+import { PHOTO } from './_room';
+
+const ev = evById();
+const med = evMedians();
+const secs = sectionPhotos();
+const secOf = new Map<string, string>();
+for (const [s, ids] of Object.entries(secs)) for (const id of ids) secOf.set(id, s);
+// the comparison's frames and the ledger count as the library's
+for (const id of [PHOTO.lone, PHOTO.libraryFull]) secOf.set(id, 'library');
+const tz: Record<string, string> = { opener: 'Australia/Melbourne', library: 'Australia/Melbourne', coast: 'Australia/Melbourne', mountains: 'Australia/Sydney' };
+const hourOf = (utc: string, zone: string) => {
+  const s = new Date(utc).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zone });
+  const [h, m] = s.split(':').map(Number);
+  return h + m / 60;
+};
+/** A plain word for the light, from the section, the reading and the local hour. */
+function word(sec: string, v: number | null, hour: number | null): string {
+  if (v === null) return 'no exposure recorded';
+  if (sec === 'library') return 'lamplight';
+  if (sec === 'mountains') return hour !== null && hour >= 18 ? 'rain, early evening' : 'rain, late afternoon';
+  if (v >= 16.5) return 'full sun';
+  if (hour !== null && hour >= 16.5) return 'late sun';
+  return 'afternoon sun';
+}
+const fmtT = (t: number) => (t >= 1 ? `${Math.round(t * 10) / 10} s` : `1/${Math.round(1 / t)} s`);
+const readings: Record<string, { s: string; ev: number | null; w: string; x: string }> = {};
+for (const p of content.photos) {
+  if (p.trip !== 'australia') continue;
+  const sec = secOf.get(p.id);
+  if (!sec || sec === 'colophon') continue;
+  const v = ev[p.id] ?? null;
+  const t = Number(p.exposure?.shutter_s);
+  const hasTime = !!p.time?.corrected_utc && p.time.correction_source !== 'none' && v !== null;
+  const hour = hasTime ? hourOf(p.time.corrected_utc, tz[sec]) : null;
+  readings[p.id] = {
+    s: sec,
+    ev: v,
+    w: word(sec, v, hour),
+    x: v !== null ? `${fmtT(t)} at f/${p.exposure.aperture}, ISO ${p.exposure.iso}` : '',
+  };
+}
+// The span of each section's photographs (the band on the scale).
+const span: Record<string, [number, number]> = {};
+for (const [id, r] of Object.entries(readings)) {
+  if (r.ev === null) continue;
+  const s = r.s === 'opener' ? 'coast' : r.s;
+  const cur = span[s];
+  span[s] = cur ? [Math.min(cur[0], r.ev), Math.max(cur[1], r.ev)] : [r.ev, r.ev];
+}
+const brightest = Math.max(...Object.values(readings).filter((r) => r.s === 'coast' || r.s === 'opener').map((r) => r.ev ?? -99));
+const stopsOver = Math.round(brightest - (med.library ?? 0));
+const data = { readings, median: { ...med, opener: med.coast }, span };
+
+// The scale: an arc around a pivot below the instrument.
+const W = 280;
+const PX = W / 2;
+const PY = 196;
+const R = 168;
+const EV0 = 4;
+const EV1 = 18;
+const SWEEP = 34; // degrees either side
+const ang = (v: number) => -SWEEP + ((v - EV0) / (EV1 - EV0)) * 2 * SWEEP;
+const pt = (v: number, r: number) => {
+  const a = (ang(v) * Math.PI) / 180;
+  return [PX + r * Math.sin(a), PY - r * Math.cos(a)].map((n) => n.toFixed(2));
+};
+const arc = (v0: number, v1: number, r: number) => {
+  const [x0, y0] = pt(v0, r);
+  const [x1, y1] = pt(v1, r);
+  return `M${x0} ${y0} A${r} ${r} 0 0 1 ${x1} ${y1}`;
+};
+const ticks: { d: string; major: boolean; v: number }[] = [];
+for (let v = EV0; v <= EV1 + 1e-6; v += 0.5) {
+  const major = Math.abs(v - Math.round(v)) < 1e-6;
+  const [x0, y0] = pt(v, R);
+  const [x1, y1] = pt(v, R + (major ? (v % 2 === 0 ? 9 : 6) : 3));
+  ticks.push({ d: `M${x0} ${y0}L${x1} ${y1}`, major, v });
+}
+const labels = [];
+for (let v = EV0; v <= EV1; v += 2) {
+  const [x, y] = pt(v, R + 18);
+  labels.push({ x, y, v, rot: ang(v).toFixed(1) });
+}
+const H = 64;
+const geometry = { PX, PY, R, EV0, EV1, SWEEP };
+---
+
+<figure class="meter" data-au-meter data-rail-move="meter" data-geometry={JSON.stringify(geometry)} aria-label="Light meter: the exposure value of the photograph in view">
+  <figcaption class="meter__head">
+    <span class="meter__title">Light</span>
+    <span class="meter__read" data-meter-read>
+      <span class="meter__ev meter__tip" tabindex="0" data-tip="" data-meter-ev>EV&nbsp;—</span>
+      <span class="meter__word" data-meter-word></span>
+    </span>
+  </figcaption>
+  <svg viewBox={`0 ${PY - R - 34} ${W} ${H}`} role="img" aria-hidden="true">
+    <defs>
+      <clipPath id="meter-clip"><rect x="0" y={PY - R - 34} width={W} height={H - 1} /></clipPath>
+    </defs>
+    <g clip-path="url(#meter-clip)">
+      <path class="meter__arc" d={arc(EV0, EV1, R)} />
+      <path class="meter__band" data-meter-band d="" />
+      {ticks.map((t) => <path class:list={['meter__tick', { 'meter__tick--major': t.major }]} d={t.d} />)}
+      {labels.map((l) => <text class="meter__num" x={l.x} y={l.y} text-anchor="middle" transform={`rotate(${l.rot} ${l.x} ${l.y})`}>{l.v}</text>)}
+      <g class="meter__needle" data-meter-needle style={`transform-origin:${PX}px ${PY}px;transform:rotate(${ang(8)}deg)`}>
+        <line x1={PX} y1={PY - R + 26} x2={PX} y2={PY - R - 7} />
+      </g>
+      <path class="meter__hit" d={arc(EV0, EV1, R + 6)} tabindex="0" data-tip="A stops scale, EV 4 to 18 at ISO 100: each mark is twice the light of the one before it. The pale band is the span of this section's photographs." />
+    </g>
+  </svg>
+  <details class="meter__about">
+    <summary><span>About this</span><svg class="meter__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8"></path></svg></summary>
+    <div class="meter__aboutBody">
+      <p>
+        Read from each photograph's own shutter, aperture and ISO. The brightest frame on the coast was about {stopsOver === 10 ? 'ten' : stopsOver} stops
+        brighter than the reading room.
+      </p>
+      <p>
+        The number is the exposure value at ISO 100: one step is a doubling of light. Photographs exported without their
+        exposure give no reading; for those the needle rests on the middle of their section's readings. It measures the
+        exposure I chose, not the light on the spot.
+      </p>
+    </div>
+  </details>
+  <div class="meter__tipbox" data-meter-tipbox role="tooltip" hidden></div>
+  <script type="application/json" data-meter-data set:html={JSON.stringify(data)} />
+</figure>
+
+<script>
+  // Into the rail's meter slot, as soon as the page is parsed.
+  document.querySelectorAll<HTMLElement>('[data-rail-move]').forEach((el) => {
+    const slot = document.querySelector(`[data-rail-slot="${el.dataset.railMove}"]`);
+    if (slot && el.parentElement !== slot) slot.appendChild(el);
+  });
+  // One tooltip per instrument: hover or focus on anything carrying data-tip.
+  const tipOf = (t: EventTarget | null) => (t instanceof Element ? t.closest('[data-au-meter] [data-tip], [data-au-plan] [data-tip]') : null);
+  const boxOf = (el: Element) => el.closest('[data-au-meter], [data-au-plan]')?.querySelector<HTMLElement>('[data-meter-tipbox], [data-plan-tipbox]');
+  const show = (el: Element, x?: number, y?: number) => {
+    const host = el.closest<HTMLElement>('[data-au-meter], [data-au-plan]');
+    const box = boxOf(el);
+    const tip = el.getAttribute('data-tip');
+    if (!host || !box || !tip) return;
+    box.textContent = tip;
+    box.hidden = false;
+    const d = host.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    box.style.top = `${Math.round((y ?? r.bottom) - d.top + 14)}px`;
+    box.style.left = `${Math.round(Math.max(0, Math.min(d.width - 250, (x ?? r.left) - d.left - 40)))}px`;
+  };
+  const hide = () => document.querySelectorAll<HTMLElement>('[data-meter-tipbox], [data-plan-tipbox]').forEach((b) => (b.hidden = true));
+  document.addEventListener('pointermove', (e) => {
+    const t = tipOf(e.target);
+    if (t) show(t, e.clientX, e.clientY);
+    else hide();
+  });
+  document.addEventListener('focusin', (e) => {
+    const t = tipOf(e.target);
+    if (t) show(t);
+    else hide();
+  });
+  document.addEventListener('focusout', hide);
+</script>
+
+<style>
+  .meter {
+    position: relative;
+    margin: 0;
+    display: grid;
+    gap: 2px;
+    color: var(--ink);
+  }
+  .meter__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    font: 400 11px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  .meter__title {
+    font-weight: 600;
+    font-size: 9.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .meter__read {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 7px;
+    min-width: 0;
+  }
+  .meter__ev {
+    font-variant-numeric: tabular-nums;
+    font-size: 12.5px;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .meter__word {
+    color: var(--ink-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .meter > svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  .meter__arc {
+    fill: none;
+    stroke: color-mix(in oklab, var(--ink) 38%, transparent);
+    stroke-width: 0.8;
+  }
+  .meter__band {
+    fill: none;
+    stroke: var(--accent, currentColor);
+    stroke-opacity: 0.32;
+    stroke-width: 5;
+    stroke-linecap: round;
+    transition: d 600ms ease;
+  }
+  .meter__tick {
+    stroke: color-mix(in oklab, var(--ink) 40%, transparent);
+    stroke-width: 0.7;
+  }
+  .meter__tick--major {
+    stroke: color-mix(in oklab, var(--ink) 70%, transparent);
+    stroke-width: 0.9;
+  }
+  .meter__num {
+    fill: var(--ink-muted);
+    font: 400 8.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .meter__needle line {
+    stroke: var(--accent, currentColor);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+  }
+  .meter__needle {
+    will-change: transform;
+  }
+  .meter__hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 22;
+    pointer-events: stroke;
+    cursor: help;
+    outline: none;
+  }
+  .meter__hit:focus-visible {
+    stroke: color-mix(in oklab, var(--ink) 12%, transparent);
+  }
+  .meter__tip {
+    border-bottom: 1px dotted color-mix(in oklab, var(--ink-muted) 70%, transparent);
+    cursor: help;
+    outline: none;
+  }
+  .meter__tipbox {
+    position: absolute;
+    z-index: 5;
+    left: 0;
+    max-width: 250px;
+    padding: 7px 9px;
+    border-radius: 4px;
+    background: rgb(10 10 11 / 0.94);
+    color: #e9e4da;
+    font: 400 11.5px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    box-shadow: 0 6px 22px rgb(0 0 0 / 0.35);
+    pointer-events: none;
+  }
+  .meter__about {
+    position: relative;
+    font: 400 11.5px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: var(--ink-muted);
+  }
+  .meter__about summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    list-style: none;
+    color: var(--ink);
+    opacity: 0.8;
+  }
+  .meter__about summary::-webkit-details-marker {
+    display: none;
+  }
+  .meter__chev {
+    width: 9px;
+    height: 9px;
+    transition: transform 200ms ease;
+  }
+  .meter__chev path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+  }
+  .meter__about[open] .meter__chev {
+    transform: rotate(90deg);
+  }
+  /* Opened, the text lies over the rail below it; the page does not move. */
+  .meter__aboutBody {
+    position: absolute;
+    z-index: 4;
+    left: -10px;
+    right: -10px;
+    top: calc(100% + 6px);
+    padding: 10px 12px 4px;
+    border-radius: 6px;
+    background: rgb(10 10 11 / 0.95);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.4);
+    color: #d9d3c8;
+  }
+  .meter__aboutBody p {
+    margin: 0 0 7px;
+  }
+  :global(.rail__instrument:has(.meter)) {
+    position: relative;
+    z-index: 3;
+  }
+</style>

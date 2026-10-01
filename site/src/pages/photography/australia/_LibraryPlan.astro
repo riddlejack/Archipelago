@@ -1,0 +1,149 @@
+---
+// The passage at the head of the library: the La Trobe Reading Room drawn from above in light (_library-plan.ts
+// draws it, _library-passage.ts lights its lamps), with one quiet lead sentence and an "About this" disclosure.
+// It also loads the library's layer (_library.ts: the plan, the live kaleidoscope, the rail's plan and light
+// meter, the library's ground) after first paint.
+//
+// Sources for the room's facts: State Library Victoria, "La Trobe Reading Room"
+// (https://www.slv.vic.gov.au/visit/our-magnificent-spaces/la-trobe-reading-room): octagonal, opened in 1913,
+// six storeys high, 320 readers, radiating desks with green glass shades; State Library Victoria blog, "A
+// Melbourne icon turns 100 today" (https://blogs.slv.vic.gov.au/news/exhibitions/a-melbourne-icon-turns-100-today):
+// the dome 34.75 m in diameter and in height, opened 14 November 1913.
+const DOME_M = 34.75;
+const domeFt = Math.round(DOME_M / 0.3048);
+---
+
+<div class="au-slot au-slot--plan plan" data-au-slot="library-plan">
+  <div class="plan__canvas" data-plan-canvas></div>
+  <div
+    class="plan__focus"
+    data-plan-focus
+    tabindex="0"
+    role="img"
+    aria-label="The La Trobe Reading Room drawn from above in light: the desks radiating from the central dais, their green lamps. Arrow keys move a light across the room that switches the lamps on."
+  >
+  </div>
+  <div class="plan__text">
+    <p class="plan__lead">The La Trobe Reading Room from above, as I photographed it on the evening of 16 March.</p>
+    <details class="plan__about">
+      <summary><span>About this</span><svg class="plan__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8"></path></svg></summary>
+      <div class="plan__aboutBody">
+        <p>
+          Drawn from my photographs from the gallery and the floor, not surveyed: the desks, chairs and lamps are where the
+          photographs put them, near enough. Each desk's amber strip is the light under its partition; the green points are its
+          lamps. Point at the desks and the lamps nearby come on; they go out again on their own, one by one.
+        </p>
+        <p>
+          The room is an octagon under a dome {domeFt} feet across and {domeFt} feet high, opened in 1913, with seats for 320
+          readers at desks radiating from the platform in the middle. The colours are sampled from the photographs.
+        </p>
+        <p class="plan__src">
+          Sources: <a href="https://www.slv.vic.gov.au/visit/our-magnificent-spaces/la-trobe-reading-room">State Library Victoria</a>; the
+          dome's size from its <a href="https://blogs.slv.vic.gov.au/news/exhibitions/a-melbourne-icon-turns-100-today">centenary note</a> ({DOME_M} m).
+        </p>
+      </div>
+    </details>
+  </div>
+</div>
+
+<script>
+  // The library's layer mounts after first paint: nothing here delays the opener.
+  const start = () => import('./_library');
+  if ('requestIdleCallback' in window) (window as any).requestIdleCallback(start, { timeout: 1500 });
+  else setTimeout(start, 300);
+</script>
+
+<style>
+  .plan {
+    position: relative;
+    overflow: visible;
+  }
+  .plan__canvas,
+  .plan__focus {
+    position: absolute;
+    inset: 0;
+  }
+  .plan__canvas :global(canvas) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: block;
+    touch-action: pan-y;
+  }
+  .plan__focus {
+    outline: none;
+    touch-action: pan-y;
+  }
+  .plan__text {
+    position: absolute;
+    left: 24px;
+    bottom: 28px;
+    width: min(300px, calc(100% - 48px));
+    z-index: 2;
+    color: var(--ink-muted);
+    font: 400 12.5px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  .plan__lead {
+    margin: 0 0 6px;
+    color: color-mix(in oklab, var(--ink) 82%, transparent);
+    font-family: var(--serif, ui-serif, Georgia, serif);
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  .plan__about summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    list-style: none;
+    font-size: 11.5px;
+    color: var(--ink);
+    opacity: 0.8;
+  }
+  .plan__about summary::-webkit-details-marker {
+    display: none;
+  }
+  .plan__chev {
+    width: 9px;
+    height: 9px;
+    transition: transform 200ms ease;
+  }
+  .plan__chev path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+  }
+  .plan__about[open] .plan__chev {
+    transform: rotate(90deg);
+  }
+  /* Opened, the text rises over the dark corner of the passage: nothing below it moves. */
+  .plan__aboutBody {
+    position: absolute;
+    left: -12px;
+    bottom: calc(100% + 8px);
+    width: min(380px, calc(100vw - 32px));
+    padding: 10px 12px 4px;
+    border-radius: 6px;
+    background: rgb(6 7 8 / 0.94);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+    color: #d6d0c4;
+    font-size: 11.5px;
+  }
+  .plan__aboutBody p {
+    margin: 0 0 7px;
+  }
+  .plan__src {
+    color: #a39d92;
+  }
+  .plan__src a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  @media (max-width: 959px) {
+    .plan__text {
+      left: 16px;
+      bottom: 22px;
+      width: calc(100% - 32px);
+    }
+  }
+</style>
