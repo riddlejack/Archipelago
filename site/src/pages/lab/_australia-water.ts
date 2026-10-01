@@ -1,31 +1,57 @@
-// The water passage (lab): one continuous top-down sea, about two and a half screens tall, that the page
-// scrolls over: deep water at the top, a rock platform, sandy shallows, the swash, wet and dry sand,
-// and at its foot the coast section's flat ground. It opens through an eight-sided iris in the
-// library's black.
+// The water passage: one continuous top-down sea, SEA_SCREENS (2.5) viewport heights tall, that the page
+// scrolls over: an outer reef under the centre of the screen at the top, the open swell, more reef,
+// sandy shallows, the swash, wet and dry sand, and at its foot the coast section's flat ground. It
+// opens through an eight-sided iris in the library's black.
+//
+// API (the room imports this file from its lab path; the lab page uses exactly the same call):
+//
+//   import { mountWater, SEA_SCREENS, SWELL_2PM_MARCH_17 } from '../../lab/_australia-water';
+//   import { SAND_GROUND } from '../../lab/_australia-water-palette';
+//   const water = mountWater(hostEl, {
+//     record: { periodS: 8.6, heightFt: 5.8, fromDeg: 217 },  // optional; default the 2 pm record
+//     sandGround: '#eddbc5',                                    // optional; default SAND_GROUND
+//     getPan: () => number,   // 0 = sea top at screen top .. 1 = sea bottom at screen bottom; may go
+//                             // below 0 while the iris opens; 1:1 with the page; read every frame
+//     getIris: () => number,  // target 0..1; damped inside; read every frame
+//     reducedMotion: boolean, // optional; default the media query; also still below 700 px wide
+//   });
+//   water.setVisible(false);  // hide and pause (e.g. when the passage is far off screen)
+//   water.update();           // request a frame (window scroll and resize are already listened to)
+//   water.destroy();          // stop, lose the GL context, remove the canvas
+//
+// hostEl should be a fixed, full-viewport layer; the canvas is appended to it and fills it, and the
+// sea is sized from its client size. With the passage element of height SEA_SCREENS * 100vh whose top
+// is at `top` in viewport px: getPan = () => -top / ((SEA_SCREENS - 1) * innerHeight), and the iris
+// opens as the library's end reaches mid-screen: getIris = () => clamp((innerHeight / 2 - top) /
+// (innerHeight / 2), 0, 1).
+//
+// Debug query parameters (work through the API): ?water=t:12.3 pins the clock; ?water=scroll:0.5 pins
+// the pan (and opens the iris); ?iris=0.4 pins the aperture; ?water=still draws the still frame;
+// ?perf shows frame and GPU time; ?water=debug:1..4 shows internal fields (swash; aeration, white
+// water, lace; foam layers). Combine with commas: ?water=t:30,scroll:0.4.
 //
 // What is measured and what is drawn. The record (Open-Meteo marine, the hour of 2 pm on March 17,
 // 2026) sets the swell period (one crest every 8.6 s of real time), its height (5.8 ft, which scales
-// how hard the crests shoal and break) and its direction (217 deg, screen-up). Everything else is drawn:
-// the bathymetry, the scale, the currents, the foam, the beach.
+// how hard the crests shoal and break) and its direction (217 deg, screen-up; the direction only fixes
+// the orientation, so it changes nothing on screen). Everything else is drawn: the bathymetry, the
+// scale, the currents, the foam, the beach.
 //
 // How it works.
 //  - Bathymetry (built once on the CPU): depth over sand shelving to a curved beach, a sand bar with a
-//    gap, a rock platform with a few tops that come awash; a stream function for the mean currents
-//    (the rip through the gap, slow eddies). For each column the crest travel time is integrated down
-//    the screen at the shallow-water speed, so crests slow, bunch and bend over the rock.
-//  - The swell (in the shaders): each point knows how long since the last crest passed it; each crest
-//    has its own height, varying along its length. Height shoals by Green's law; where height over
-//    depth passes the breaking limit the crest is white water. The profile sharpens as it shoals.
-//  - Foam (a GPU simulation, one RGBA16F texel per two CSS px over the whole sea): white water is
-//    injected by breaking crests, by surge pouring off the rock and by rock tops awash in the troughs;
-//    it is carried by the swell's to-and-fro, the bore and the currents; it thins into lace that
-//    lasts about ten seconds and tears where it is thinnest. The texel also carries the displacement
-//    to the material point its pattern came from, so the lace drawn at device resolution stretches
-//    and shears with the water instead of sliding over it.
-//  - The swash (analytic, per column): every crest that reaches the beach runs up as a thin sheet,
-//    slows, stalls with a foam line, and draws back; the sand it leaves is dark, then dries.
-//  - The composite runs at device resolution (capped at 2x), dithered, and steps its resolution down
-//    if frames run long.
+//    gap, submerged reef (never exposed); a stream function for the mean currents. Crest arrival
+//    times come from a downward eikonal march at the shallow-water speed, so crests slow, bunch and
+//    bend over the reef.
+//  - The swell (in the shaders): each crest has its own height, varying along its length; height
+//    shoals by Green's law; past the breaking limit it is white water; the front is ragged.
+//  - Simulation (GPU, one texel per two CSS px over the whole sea): white water injected by breaking,
+//    surge off the reef and the reef's flood; carried by the swell, the bores and the currents;
+//    thinning into lace that lasts about ten seconds; aeration (milky water) that lasts about thirty.
+//  - The surface is lit: a heightfield of swell, wind chop and ripple; body colour through the water
+//    column by depth over sand and reef; sky by Fresnel; foam as a churned, lit mass with a bubbly
+//    fringe and lace beyond.
+//  - The swash (analytic, per column): each crest runs up as a glassy sheet, stalls with a wrack line,
+//    draws back leaving lace and wet sand that dries.
+//  - Drawn at device resolution (capped at 2x), dithered; steps its resolution down if frames run long.
 
 import { VS, BAKE_FS, SIM_FS, RENDER_FS, FOAM_BAKE_FS } from './_australia-water-glsl';
 import { SAND_GROUND, WATER_PALETTE } from './_australia-water-palette';
@@ -41,14 +67,35 @@ export const SWELL_2PM_MARCH_17: SwellRecord = { periodS: 8.6, heightFt: 5.8, fr
 /** a moment that composes well, for reduced motion and phones */
 const STILL_T = 64.3;
 
-export interface WaterOptions {
-  canvas: HTMLCanvasElement;
-  /** the element the sea is laid over: its top is the top of the sea, its height the sea's height */
-  passage: HTMLElement;
-  swell?: SwellRecord;
-  ground?: string;
-  /** a box for ?perf readouts */
-  perfEl?: HTMLElement | null;
+/** The sea is this many viewport heights tall: give the passage that scrolls over it this height. */
+export const SEA_SCREENS = 2.5;
+
+export interface WaterMountOptions {
+  /** the swell record: period (s), height (ft), direction it comes from (deg; screen-up) */
+  record?: SwellRecord;
+  /** the coast section's flat CSS ground (hex); the canvas foot draws exactly this colour */
+  sandGround?: string;
+  /** where the window is on the sea, read every frame: 0 = the top of the sea at the top of the
+   *  screen, 1 = the bottom of the sea (the flat sand) at the bottom of the screen, linear and 1:1
+   *  with the page in between (one unit = (SEA_SCREENS - 1) viewport heights). Values below 0 are
+   *  allowed while the iris opens (the sea's top still below the top of the screen), down to the
+   *  equivalent of minus one viewport height. */
+  getPan: () => number;
+  /** the iris target, 0 closed .. 1 full bleed, read every frame; the scene damps it itself (a
+   *  critically damped spring), so this may jump with scroll */
+  getIris: () => number;
+  /** draw one still frame and never animate (also forced below 700 px wide); default: the media query */
+  reducedMotion?: boolean;
+}
+
+export interface WaterHandle {
+  /** stop, release the GL context and remove the canvas */
+  destroy(): void;
+  /** false hides the canvas and pauses the clock and the loop; true resumes */
+  setVisible(visible: boolean): void;
+  /** ask for a frame now (call from your scroll handler if the page scrolls in an element rather than
+   *  the window; window scroll and resize are already listened to) */
+  update(): void;
 }
 
 type RGB = [number, number, number];
@@ -140,7 +187,7 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
       const d = shoreYn(X) - Yn; // seaward distance, fraction of the sea
       let h: number;
       if (d > 0) {
-        h = 18 * (1 - Math.exp(-d / 0.6));
+        h = 17 * (1 - Math.exp(-d / 0.62));
         // sand bar with a gap (the rip)
         const bar = 0.9 * Math.exp(-Math.pow((d - 0.11) / 0.03, 2)) * (1 - Math.exp(-Math.pow((X - 0.63) / 0.06, 2)));
         h -= bar * (0.8 + 0.4 * fbm(X * 5, 1.3, 11, 2));
@@ -152,14 +199,19 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
       }
       // rock platform: warped noise inside a band across the middle of the sea, a big reef on the left
       const bj = 0.07 * (fbm(X * 2.3, 9.1, 71, 3) - 0.5), bk = 0.07 * (fbm(X * 2.1, 3.7, 73, 3) - 0.5);
-      const band = smooth(0.12 + bj, 0.30 + bj, Yn) * (1 - smooth(0.55 + bk, 0.69 + bk, Yn));
+      const band = smooth(0.14 + bj, 0.28 + bj, Yn) * (1 - smooth(0.42 + bk, 0.54 + bk, Yn));
       const wx = x / L, wy = y / L;
       const qx = wx + 0.8 * (fbm(wx * 0.7, wy * 0.7, 21, 3) - 0.5);
       const qy = wy + 0.8 * (fbm(wx * 0.7 + 5.2, wy * 0.7 + 1.3, 22, 3) - 0.5);
-      const reef = 0.17 * Math.exp(-(Math.pow(X - 0.2, 2) / 0.025 + Math.pow(Yn - 0.43, 2) / 0.006));
-      const reef2 = 0.11 * Math.exp(-(Math.pow(X - 0.83, 2) / 0.012 + Math.pow(Yn - 0.33, 2) / 0.003));
-      const r = (fbm(qx, qy, 41, 5) - 0.5) + reef + reef2 - 0.07;
-      const rock = r * band - (1 - band) * 0.25;
+      const reef = 0.17 * Math.exp(-(Math.pow(X - 0.16, 2) / 0.02 + Math.pow(Yn - 0.36, 2) / 0.005));
+      const reef2 = 0.11 * Math.exp(-(Math.pow(X - 0.85, 2) / 0.012 + Math.pow(Yn - 0.30, 2) / 0.003));
+      const r = (fbm(qx, qy, 41, 5) - 0.5) + reef + reef2 - 0.09;
+      // the reef the iris opens onto: under the centre of the screen at the top of the sea
+      const ax = (X - 0.47) * W / (0.42 * VH) + 0.25 * (Yn - 0.13) * S / (0.3 * VH), ay = (Yn - 0.13) * S / (0.3 * VH);
+      const env = Math.exp(-(ax * ax + ay * ay));
+      const knob = fbm(qx * 2.2 + 3.1, qy * 2.2, 43, 4) - 0.5;
+      const rc = env * (0.06 + 0.9 * knob + 0.25 * (fbm(qx * 0.9, qy * 0.9, 47, 3) - 0.5)) - 0.03;
+      const rock = Math.max(r * band - (1 - band) * 0.25, rc);
       if (rock > 0 && d > 0) {
         const inner = smooth(0.0, 0.16, rock);
         const hRock = 3.0 - 2.0 * inner + 0.9 * (fbm(wx * 3, wy * 3, 51, 3) - 0.5);
@@ -305,16 +357,21 @@ function target2(gl: WebGL2RenderingContext, w: number, h: number, levels: numbe
 }
 
 // ---------------------------------------------------------------- mount
-export function mountWater(opts: WaterOptions) {
-  const { canvas, passage } = opts;
-  const swell = opts.swell ?? SWELL_2PM_MARCH_17;
-  const ground = hexToLin(opts.ground ?? SAND_GROUND);
+export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHandle {
+  const swell = opts.record ?? SWELL_2PM_MARCH_17;
+  const groundHex = opts.sandGround ?? SAND_GROUND;
+  const ground = hexToLin(groundHex);
   const dbg = readDebug();
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = opts.reducedMotion ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';
+  host.appendChild(canvas);
+  const noop: WaterHandle = { destroy() { canvas.remove(); }, setVisible(v) { canvas.style.visibility = v ? '' : 'hidden'; }, update() {} };
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance' });
   if (!gl || !gl.getExtension('EXT_color_buffer_float')) {
-    canvas.style.background = `linear-gradient(#06476a, #07536d 40%, #4f97a4 70%, ${SAND_GROUND} 90%)`;
-    return;
+    canvas.style.background = `linear-gradient(#06476a, #07536d 40%, #4f97a4 70%, ${groundHex} 90%)`;
+    return noop;
   }
   const floatLinear = !!gl.getExtension('OES_texture_float_linear');
   const timer = dbg.perf ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null;
@@ -409,10 +466,10 @@ export function mountWater(opts: WaterOptions) {
   }
 
   function build() {
-    W = window.innerWidth;
-    VH = window.innerHeight;
+    W = host.clientWidth || window.innerWidth;
+    VH = host.clientHeight || window.innerHeight;
     S = 2.5 * VH;
-    cDeep = 0.036 * VH;
+    cDeep = 0.055 * VH;
     dom = [0, -0.5 * VH, W, 3.0 * VH];
     sizeCanvas();
     const b = buildBathy(W, VH, cDeep);
@@ -499,12 +556,12 @@ export function mountWater(opts: WaterOptions) {
     gl!.uniform1f(uR('uFrame'), frameNo++);
     gl!.uniform1f(uR('uDebug'), dbg.debug);
     gl!.uniform3f(uR('uGround'), ground[0], ground[1], ground[2]);
-    { const n = parseInt((opts.ground ?? SAND_GROUND).slice(1), 16); gl!.uniform3f(uR('uGroundS'), ((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); }
+    { const n = parseInt(groundHex.slice(1), 16); gl!.uniform3f(uR('uGroundS'), ((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); }
     const pal = WATER_PALETTE;
     const set = (n: string, hex: string) => { const c = hexToLin(hex); gl!.uniform3f(uR(n), c[0], c[1], c[2]); };
     set('P_deep', pal.deep); set('P_body', pal.body); set('P_body2', pal.body2); set('P_aer', pal.aerated);
     set('P_turq', pal.turq); set('P_rock', pal.rock); set('P_kelp', pal.kelp);
-    set('P_foam', pal.foam); set('P_foamS', pal.foamShade); set('P_lip', pal.lip); set('P_sky', pal.sky);
+    set('P_foam', pal.foam); set('P_foamS', pal.foamShade); set('P_foamH', pal.foamHollow); set('P_lip', pal.lip); set('P_sky', pal.sky);
     set('P_amber', pal.amber);
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
     gl!.viewport(0, 0, canvas.width, canvas.height);
@@ -525,12 +582,13 @@ export function mountWater(opts: WaterOptions) {
 
   // ---- scroll: pans the sea 1:1 and sets the iris target; the iris follows through a spring
   let iris = 0, irisV = 0;
+  let shown = true;
   function scrollState() {
-    const r = passage.getBoundingClientRect();
-    let pan = -r.top;
-    if (dbg.scroll != null) pan = dbg.scroll * (S - VH);
-    const target = dbg.iris ?? (dbg.scroll != null ? 1 : Math.min(1, Math.max(0, (VH / 2 - r.top) / (0.5 * VH))));
-    const visible = dbg.scroll != null || (r.bottom > 0 && r.top < VH);
+    let pan = (dbg.scroll ?? opts.getPan()) * (S - VH);
+    pan = Math.min(S, Math.max(-VH, Number.isFinite(pan) ? pan : 0));
+    let target = dbg.iris ?? (dbg.scroll != null ? 1 : opts.getIris());
+    target = Math.min(1, Math.max(0, Number.isFinite(target) ? target : 0));
+    const visible = shown && (dbg.scroll != null || (pan < S && target > 0) || iris > 0);
     return { pan, target, visible };
   }
 
@@ -546,8 +604,12 @@ export function mountWater(opts: WaterOptions) {
   const frameTimes: number[] = [];
   let gpuMs = 0;
   let query: WebGLQuery | null = null;
-  const perfEl = opts.perfEl;
-  if (dbg.perf && perfEl) perfEl.hidden = false;
+  let perfEl: HTMLElement | null = null;
+  if (dbg.perf) {
+    perfEl = document.createElement('pre');
+    perfEl.style.cssText = 'position:fixed;top:8px;right:8px;z-index:9999;margin:0;padding:4px 8px;font:11px/1.4 ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.55);border-radius:3px;pointer-events:none';
+    document.body.appendChild(perfEl);
+  }
 
   const win = window as unknown as { __water?: Record<string, unknown> };
   win.__water = { ready: false };
@@ -608,17 +670,42 @@ export function mountWater(opts: WaterOptions) {
     render(t, s.pan, dbg.iris ?? iris);
     return canvas.toDataURL('image/png');
   };
-  function kick() { if (!raf) raf = requestAnimationFrame(frame); }
-  window.addEventListener('scroll', kick, { passive: true });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });
+  let dead = false;
+  function kick() { if (!raf && !dead) raf = requestAnimationFrame(frame); }
+  const onVis = () => { if (!document.hidden) kick(); };
   let rz = 0;
-  window.addEventListener('resize', () => {
+  const onResize = () => {
     clearTimeout(rz);
     rz = window.setTimeout(() => {
-      if (Math.abs(window.innerWidth - W) < 2 && Math.abs(window.innerHeight - VH) < 60) { sizeCanvas(); kick(); return; }
+      const nw = host.clientWidth || window.innerWidth, nh = host.clientHeight || window.innerHeight;
+      if (Math.abs(nw - W) < 2 && Math.abs(nh - VH) < 60) { sizeCanvas(); kick(); return; }
       build(); prewarm(t, 10); kick();
     }, 150);
-  });
+  };
+  window.addEventListener('scroll', kick, { passive: true });
+  document.addEventListener('visibilitychange', onVis);
+  window.addEventListener('resize', onResize);
   kick();
   void running;
+  return {
+    destroy() {
+      dead = true;
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      clearTimeout(rz);
+      window.removeEventListener('scroll', kick);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('resize', onResize);
+      gl!.getExtension('WEBGL_lose_context')?.loseContext();
+      canvas.remove();
+      perfEl?.remove();
+      delete (window as unknown as { __waterShot?: unknown }).__waterShot;
+    },
+    setVisible(v: boolean) {
+      shown = v;
+      canvas.style.visibility = v ? '' : 'hidden';
+      if (v) kick();
+    },
+    update() { kick(); },
+  };
 }

@@ -44,6 +44,9 @@ export const WATER_PALETTE = {
   foam: '#e5e9ef',
   /** foam in its own shade: Untitled-16 #93a0b1 */
   foamShade: '#8d9aac',
+  /** the hollows of churned white water, in its own shade: medians of the mid-tone pixels inside the
+   *  foam masses of Untitled-15 #919eab, -16 #8c96a8, -18 #8898a7 */
+  foamHollow: '#8c98a8',
   /** translucent lip of a steepening front (the green-teal of Untitled-23's faces) */
   lip: '#1f8492',
   /** a high, hazy sky, seen in the water only as a faint sheen */
