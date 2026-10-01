@@ -121,7 +121,7 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     docLeft = rect.left;
     dpr = Math.min(2, window.devicePixelRatio || 1);
     const narrow = cssW < cssH * 0.8;
-    apo = narrow ? Math.min(cssW * 0.47, cssH * 0.4) : Math.min(cssH * 0.455, cssW * 0.46);
+    apo = narrow ? Math.min(cssW * 0.42, cssH * 0.38) : Math.min(cssH * 0.455, cssW * 0.46);
     cx = cssW / 2;
     cy = narrow ? Math.max(apo * 1.09 + 20, cssH * 0.4) : cssH * 0.47;
     canvas.style.width = `${cssW}px`;

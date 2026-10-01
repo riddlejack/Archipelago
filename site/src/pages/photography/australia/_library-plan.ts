@@ -408,7 +408,7 @@ void main(){
   vec3 b = texture(uBloom, vUv).rgb;
   // the faintest haze in the air: the widest bloom, once more, very low
   vec3 hz = texture(uHaze, vUv).rgb;
-  vec3 c = (s + b*uBloomGain + hz*0.12) * uExposure;
+  vec3 c = (s + b*uBloomGain + hz*0.07) * uExposure;
   // a shoulder that keeps the hue (his amber stays hot orange), whitening only the brightest cores
   float m = max(c.r, max(c.g, c.b));
   vec3 t = c * ((1.0 - exp(-m)) / max(m, 1e-5));
@@ -416,7 +416,8 @@ void main(){
   c = max(t, 0.0);
   // a gentle vignette round the room, and to black well inside the canvas edge (no straight edge)
   vec2 e = min(vUv, 1.0 - vUv) * uRes / min(uRes.x, uRes.y);
-  float v = smoothstep(0.0, 0.07, e.x) * smoothstep(0.0, 0.07, e.y);
+  float v = smoothstep(0.0, 0.15, e.x) * smoothstep(0.0, 0.15, e.y);
+  v *= v;
   vec2 cq = (vUv - 0.5) * uRes / min(uRes.x, uRes.y);
   v *= 1.0 - 0.25 * smoothstep(0.3, 0.8, length(cq));
   c *= v;
@@ -424,8 +425,10 @@ void main(){
   // a little grain, fixed to the page (it does not crawl), stronger in the mid-tones
   float l = dot(c, vec3(0.33));
   float gr = (fract(sin(dot(floor(gl_FragCoord.xy), vec2(41.3, 289.1))) * 15731.743) - 0.5);
-  c += gr * (0.012 + 0.03 * l * (1.0 - l));
-  c += (h(gl_FragCoord.xy) + h(gl_FragCoord.xy + 17.0) - 1.0) / 255.0;
+  // (only where there is light: the empty canvas stays exactly the page's ground)
+  float lit = smoothstep(0.004, 0.03, l);
+  c += gr * (0.012 + 0.03 * l * (1.0 - l)) * lit;
+  c += (h(gl_FragCoord.xy) + h(gl_FragCoord.xy + 17.0) - 1.0) / 255.0 * lit;
   c = max(c, 0.0);
   // light over the page's ground: premultiplied, opaque only where it is bright
   float al = clamp(max(c.r, max(c.g, c.b)) * 1.6, 0.0, 1.0);
