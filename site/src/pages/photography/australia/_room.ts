@@ -1,0 +1,208 @@
+// The Australia room (brief: docs/photography-run/rooms/australia.md, direction approved by Jack on October 1,
+// 2026). Data only: the photos by id, the rows, the grounds, the named slots where the later stages mount their
+// generated layers, and each photograph's exposure value. The opener on the sand ground; the library on black
+// (a cut, no gap); the water passage onto the sand of the coast; the fog passage into the mountains' dark.
+//
+// Slots (the later stages depend on these names and heights; see SLOTS):
+//   library-plan  a full-screen passage at the head of the library section
+//   water         inside the 250vh gap between the library and the coast
+//   gull          a strip in the SAND group, above its first row
+//   fog           inside the 130vh gap between the coast and the mountains
+//   valley        a band at the head of the mountains section
+//   exposure      a column-width band directly under Untitled-8
+//   rail: meter, chart, plan, profile (empty containers in the rail, under the caption's panel)
+import type { RoomConfig } from '../../../components/room/room';
+import { content, type Photo } from '../../../lib/content';
+import registration from '../../../atmosphere/records/generated/australia/registration.json';
+
+export const PHOTO = {
+  // opener
+  apostles: 'australia-20260317-003', // Untitled-27
+  // library
+  libraryFold: 'australia-20260316-002', // biglibraryshot_plus_glow-Edit-Edit, the four-fold of Untitled-32
+  libraryFull: 'australia-20260316-007', // Untitled-6.png, the room full, as shot
+  lone: 'australia-20260316-001', // Untitled-32, the lone reader from above
+  greenLamps: 'australia-20260316-005', // Untitled-37
+  sleeperFull: 'australia-20260316-008', // Untitled-7.png, as shot
+  sleeper: 'australia-20260316-003', // Untitled-30, the one sleeper
+  sleeperFold: 'australia-20260316-004', // lonelylibraryexpanded copy-2-Edit-Edit
+  // coast: SAND
+  gull: 'australia-20260317-001', // Untitled-29
+  tracks: 'australia-20260320-002', // 12apostlesbirdtracksinsand
+  kneeling: 'australia-20260317-022', // IMG_0860
+  beach: 'australia-20260317-002', // Untitled-28
+  pinkSand: 'australia-20260317-017', // Untitled-12
+  gullProcess: 'australia-20260316-006', // IMG_8252, Jack hunched over the camera at the gull (companion's phone)
+  // coast: WATER
+  ranks: 'australia-20260317-007', // Untitled-23
+  ranksHeadland: 'australia-20260317-006', // Untitled-24
+  notch15: 'australia-20260317-014',
+  notch16: 'australia-20260317-013',
+  notch17: 'australia-20260317-012',
+  notch18: 'australia-20260317-011',
+  cove: 'australia-20260317-016', // Untitled-13
+  twoStacks: 'australia-20260317-009', // Untitled-20
+  haze: 'australia-20260317-004', // Untitled-26
+  arch: 'australia-20260317-019', // Untitled-36
+  // coast: THE CLIFFTOP
+  surf: 'australia-20260317-005', // Untitled-25
+  stacks: 'australia-20260317-008', // Untitled-21
+  heathStacks: 'australia-20260317-010', // Untitled-19
+  headland: 'australia-20260317-015', // Untitled-14
+  lookout: 'australia-20260317-023', // IMG_1268
+  shoulders: 'australia-20260317-024', // IMG_0933
+  shouldersShot: 'australia-20260317-025', // IMG_0934, taking Untitled-20
+  coveCliffs: 'australia-20260317-020', // Untitled-35
+  heath: 'australia-20260317-018', // Untitled-11
+  lateLight: 'australia-20260317-021', // Untitled-10
+  // mountains
+  fog: 'australia-20260320-005',
+  rainbow: 'australia-20260320-006',
+  falls: 'australia-20260319-001', // Untitled-9
+  softRock1: 'australia-20260320-004',
+  softRock2: 'australia-20260320-007',
+  mainFalls: 'australia-20260320-001', // Untitled-34
+  silk: 'australia-20260319-002', // Untitled-8
+  longExposure: 'australia-20260320-003',
+  zoomed: 'australia-20260320-008',
+  tripod: 'australia-20260319-003', // IMG_4263
+} as const;
+
+/** The surf notch in the order that reads as one surge and drawback (17, 15, 16, 18; see the flipbook). */
+export const NOTCH_ORDER = [PHOTO.notch17, PHOTO.notch15, PHOTO.notch16, PHOTO.notch18] as const;
+
+/** Slot names and sizes as mounted; the later stages fill them without changing the layout. */
+export const SLOTS = {
+  libraryPlan: { name: 'library-plan', vh: 100 },
+  water: { name: 'water', gapVh: 250 },
+  gull: { name: 'gull', px: 160 },
+  fog: { name: 'fog', gapVh: 130 },
+  valley: { name: 'valley', vh: 80 },
+  exposure: { name: 'exposure', ar: 2.35 },
+  rail: ['meter', 'chart', 'plan', 'profile'],
+} as const;
+
+/** "How it was taken": a hover on the photograph shows, in the rail, the photograph of it being taken. */
+export const HOW = [
+  { photo: PHOTO.twoStacks, process: PHOTO.shouldersShot, text: "Taken from a friend's shoulders, 3:26 pm." },
+  { photo: PHOTO.gull, process: PHOTO.gullProcess, text: 'Taken hunched over the camera on the sand. A friend photographed me at it.' },
+] as const;
+
+const reg = registration as unknown as {
+  pairs: Record<string, { registered: boolean; crop: { w: number; h: number }; sizes: { w: number; webp: string }[]; edit_sizes: { w: number; webp: string }[]; why_not: string | null }>;
+  flipbooks: Record<string, { crop: { w: number; h: number }; frames: { file: string; sizes: { w: number; h: number; webp: string }[] }[] }>;
+};
+export const REG = reg;
+/** The comparison's aspect: the box both the original and the edit are cut to. */
+export const compareAr = (id: string) => reg.pairs[id].crop.w / reg.pairs[id].crop.h;
+export const notchAr = reg.flipbooks.notch.crop.w / reg.flipbooks.notch.crop.h;
+
+const photoOf = (id: string): Photo | undefined => content.photos.find((p) => p.id === id);
+
+/** EV at ISO 100 from the EXIF: log2(N²/t) − log2(ISO/100). Null when the file carries no exposure. */
+export function ev100(p: Pick<Photo, 'exposure'>): number | null {
+  const e = p.exposure;
+  const t = Number(e.shutter_s);
+  const n = Number(e.aperture);
+  const iso = Number(e.iso);
+  if (!(t > 0 && n > 0 && iso > 0)) return null;
+  return Math.log2((n * n) / t) - Math.log2(iso / 100);
+}
+
+/** The sand ground's hue: the pixel-weighted hue of the warm, light swatches of the sand photographs. */
+function sandHue(): number {
+  let a = 0;
+  let b = 0;
+  for (const id of [PHOTO.apostles, PHOTO.tracks, PHOTO.gull, PHOTO.beach, PHOTO.kneeling]) {
+    for (const s of photoOf(id)?.palette ?? []) {
+      if (!Array.isArray(s.oklch)) continue;
+      const [l, c, h] = s.oklch;
+      // sand, not the pink of the edits' warmest shadows: warm hues from 50° to 100°
+      if (l < 0.55 || h < 50 || h > 100 || c < 0.02) continue;
+      a += s.weight * Math.cos((h * Math.PI) / 180);
+      b += s.weight * Math.sin((h * Math.PI) / 180);
+    }
+  }
+  return a || b ? ((((Math.atan2(b, a) * 180) / Math.PI) % 360) + 360) % 360 : 70;
+}
+
+export function australiaRoom(): RoomConfig {
+  const pair32 = reg.pairs['library-32'];
+  return {
+    id: 'australia',
+    title: 'Australia',
+    trips: ['australia'],
+    ambient: 'palette-live',
+    night: { maxL: 0.19, maxC: 0.05 },
+    // Pale warm sand, its hue from the sand photographs (light enough that the day inks hold 4.5:1).
+    dayGround: { l: 0.935, maxC: 0.024, h: sandHue() },
+    captionClears: true,
+    map: 'blank',
+    layout: [
+      { id: 'opener', ground: 'light', items: [{ kind: 'photo', id: PHOTO.apostles }] },
+      {
+        id: 'library',
+        label: '16 March 2026 · Melbourne',
+        ground: 'dark',
+        // A cut to black: no passage between the sun and the reading room.
+        gap: { vh: 0 },
+        items: [
+          { kind: 'slot', name: SLOTS.libraryPlan.name },
+          { kind: 'photo', id: PHOTO.libraryFold },
+          {
+            kind: 'row',
+            cells: [pair32.registered ? { slot: 'compare-32', ar: compareAr('library-32') } : { id: PHOTO.libraryFull }, { id: PHOTO.greenLamps }],
+          },
+          { kind: 'slot', name: 'ledger-library' },
+          // Untitled-30 is a mirrored composite reaching past the frame it was made from: it cannot be registered
+          // to the original, so the two stand side by side at one height, and the four-fold follows.
+          { kind: 'row', cells: [{ id: PHOTO.sleeperFull }, { id: PHOTO.sleeper }] },
+          { kind: 'photo', id: PHOTO.sleeperFold },
+        ],
+      },
+      {
+        id: 'coast',
+        label: '17 March 2026 · Great Ocean Road',
+        ground: 'light',
+        gap: { vh: SLOTS.water.gapVh, slot: SLOTS.water.name },
+        items: [
+          { kind: 'label', text: 'Sand' },
+          { kind: 'slot', name: SLOTS.gull.name },
+          { kind: 'row', cells: [{ id: PHOTO.gull }, { id: PHOTO.tracks }] },
+          { kind: 'row', cells: [{ id: PHOTO.kneeling }, { id: PHOTO.beach }] },
+          { kind: 'photo', id: PHOTO.pinkSand },
+          { kind: 'label', text: 'Water' },
+          { kind: 'row', cells: [{ id: PHOTO.ranks }, { id: PHOTO.ranksHeadland }] },
+          { kind: 'slot', name: 'flipbook' },
+          { kind: 'row', cells: [{ id: PHOTO.cove }, { id: PHOTO.twoStacks }] },
+          { kind: 'row', cells: [{ id: PHOTO.haze }, { id: PHOTO.arch }] },
+          { kind: 'label', text: 'The clifftop' },
+          { kind: 'row', cells: [{ id: PHOTO.surf }, { id: PHOTO.stacks }] },
+          { kind: 'row', cells: [{ id: PHOTO.heathStacks }, { id: PHOTO.headland }] },
+          { kind: 'row', maxVh: 52, cells: [{ id: PHOTO.lookout }, { id: PHOTO.shoulders }, { id: PHOTO.shouldersShot }] },
+          { kind: 'row', cells: [{ id: PHOTO.coveCliffs }, { id: PHOTO.heath }] },
+          { kind: 'photo', id: PHOTO.lateLight },
+        ],
+      },
+      {
+        id: 'mountains',
+        label: '19 March 2026 · Blue Mountains',
+        ground: 'dark',
+        gap: { vh: SLOTS.fog.gapVh, slot: SLOTS.fog.name },
+        items: [
+          { kind: 'slot', name: SLOTS.valley.name },
+          { kind: 'row', cells: [{ id: PHOTO.fog }, { id: PHOTO.rainbow }] },
+          { kind: 'row', cells: [{ id: PHOTO.falls }, { id: PHOTO.softRock1 }] },
+          { kind: 'row', cells: [{ id: PHOTO.softRock2 }, { id: PHOTO.mainFalls }] },
+          { kind: 'photo', id: PHOTO.silk },
+          { kind: 'slot', name: SLOTS.exposure.name },
+          // No clean (non-Log) phone clip of the falls is on disk, so the tripod photograph pairs with a long exposure
+          // and the closer long exposure ends the section at full width.
+          { kind: 'row', cells: [{ id: PHOTO.longExposure }, { id: PHOTO.tripod }] },
+          { kind: 'photo', id: PHOTO.zoomed },
+        ],
+      },
+      { id: 'colophon', ground: 'dark', items: [{ kind: 'slot', name: 'colophon' }] },
+    ],
+  };
+}

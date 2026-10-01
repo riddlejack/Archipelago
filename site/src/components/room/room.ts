@@ -122,8 +122,11 @@ export interface RoomConfig {
   mapRadiusKm?: number;
   /** The scroll, in order. Default: every shown photo by visit, then the pairs. */
   layout?: RoomSection[];
-  /** The pinned map: the OSM basemap (default when there is one), a relief region's hillshade, or none (no rail). */
-  map?: 'basemap' | 'relief' | 'none';
+  /**
+   * The pinned map: the OSM basemap (default when there is one), a relief region's hillshade, none (no rail), or
+   * blank: the rail without a map, for a room whose rail holds its own instruments (the Australia room).
+   */
+  map?: 'basemap' | 'relief' | 'none' | 'blank';
   /** Relief region for map "relief". */
   relief?: string;
   /** Other versions of this room to compare with; shown only in a local build. */
@@ -139,6 +142,11 @@ export interface RoomConfig {
    * comes only with its photograph (the Abisko room). Default: the last caption holds.
    */
   captionClears?: boolean;
+  /**
+   * The light sections' ground, when it is not the default cold off-white (lightness DAY_L, chroma up to DAY_C): the
+   * Australia room's sand. Its hue still comes from the light sections' photographs.
+   */
+  dayGround?: { l: number; maxC: number; h?: number };
 }
 
 export class RoomConfigError extends Error {}
@@ -777,7 +785,7 @@ export interface ClientPhoto {
 
 export interface RoomPayload {
   room: string;
-  map: 'basemap' | 'relief' | 'none';
+  map: 'basemap' | 'relief' | 'none' | 'blank';
   ambient: RoomConfig['ambient'];
   /** photo ids in scroll order: the viewer's order */
   order: string[];
@@ -814,7 +822,10 @@ export interface GroundPalette {
  */
 export const DAY_L = 0.965;
 export const DAY_C = 0.014;
-export function groundPalette(dayPhotos: ReadonlyArray<{ palette: readonly Swatch[] }>): GroundPalette {
+export function groundPalette(
+  dayPhotos: ReadonlyArray<{ palette: readonly Swatch[] }>,
+  opts: { l: number; maxC: number; h?: number } = { l: DAY_L, maxC: DAY_C },
+): GroundPalette {
   let a = 0;
   let b = 0;
   let w = 0;
@@ -826,9 +837,10 @@ export function groundPalette(dayPhotos: ReadonlyArray<{ palette: readonly Swatc
       b += s.weight * s.oklch[1] * Math.sin(h);
       w += s.weight;
     }
-  const hue = w > 0 ? ((((Math.atan2(b, a) * 180) / Math.PI) % 360) + 360) % 360 : 0;
-  const chroma = w > 0 ? Math.min(DAY_C, Math.hypot(a, b) / w) : 0;
-  const day = { l: DAY_L, c: chroma, h: hue };
+  // A room may name the hue itself (the Australia sand, from its sand photographs' warm swatches).
+  const hue = opts.h ?? (w > 0 ? ((((Math.atan2(b, a) * 180) / Math.PI) % 360) + 360) % 360 : 0);
+  const chroma = opts.h !== undefined ? opts.maxC : w > 0 ? Math.min(opts.maxC, Math.hypot(a, b) / w) : 0;
+  const day = { l: opts.l, c: chroma, h: hue };
   const ink = { l: 0.24, c: Math.min(0.03, chroma * 2), h: hue };
   const muted = { l: 0.42, c: Math.min(0.03, chroma * 2), h: hue };
   const acc = { l: 0.42, c: 0.09, h: hue };

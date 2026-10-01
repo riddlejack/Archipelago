@@ -1,0 +1,203 @@
+---
+// The surf notch, four frames from one spot (Untitled-15 to -18), registered by pipeline/register.py so the rock
+// stands still and cut to the region all four cover. Order: one surge and drawback (17, 15, 16, 18). The pointer's
+// x across the cell picks the moment (crossfading between neighbours); arrow keys step; when it is in view and
+// nobody is moving it, it plays itself slowly, round and round. Reduced motion: the flooded shelf (16), still.
+// The caption hangs below in the row gutter's space, out of the photographs' flow.
+import { content } from '../../../lib/content';
+import { NOTCH_ORDER, REG, notchAr } from './_room';
+
+const book = REG.flipbooks.notch;
+const byStem = new Map(book.frames.map((f) => [f.file.split('/').pop()!.replace(/\.[^.]+$/, ''), f]));
+const frames = NOTCH_ORDER.map((id) => {
+  const p = content.photos.find((x) => x.id === id)!;
+  const stem = p.file.split('/').pop()!.replace(/\.[^.]+$/, '');
+  const f = byStem.get(stem)!;
+  return { id, stem, sizes: f.sizes };
+});
+// The interval: the camera wrote 15:36:34.94 (Untitled-18), :47.35 (17), :52.22 (16) and :56.73 (15), corrected
+// local time; the four span 21.8 seconds, so the caption does not say "one second apart".
+const srcset = (s: { w: number; webp: string }[]) => s.map((x) => `${x.webp} ${x.w}w`).join(', ');
+const largest = (s: { w: number; webp: string }[]) => [...s].sort((a, b) => b.w - a.w)[0].webp;
+const still = 2; // the flooded shelf
+---
+
+<figure class="flip" data-flipbook data-room-photo={frames[still].id} data-hover-photo={frames[still].id} data-still={still}>
+  <div
+    class="flip__stage"
+    style={`aspect-ratio:${notchAr.toFixed(4)}`}
+    tabindex="0"
+    role="img"
+    aria-roledescription="flipbook"
+    aria-label="Four frames of the same notch in the cliff, the surf running in over the shelf and draining off it. Move the pointer across it, or use the arrow keys, to step through them."
+  >
+    {
+      frames.map((f, i) => (
+        <img
+          class="flip__frame"
+          data-i={i}
+          src={largest(f.sizes)}
+          srcset={srcset(f.sizes)}
+          sizes="(min-width: 960px) calc(100vw - 388px), 100vw"
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable="false"
+          style={`opacity:${i === still ? 1 : 0}`}
+        />
+      ))
+    }
+  </div>
+  <figcaption class="flip__cap">Four frames of the same notch, over 22 seconds<span class="flip__hint">. Move across it to step through them.</span></figcaption>
+</figure>
+
+<script>
+  const REDUCE = window.matchMedia('(prefers-reduced-motion: reduce)');
+  document.querySelectorAll<HTMLElement>('[data-flipbook]').forEach((fig) => {
+    const stage = fig.querySelector<HTMLElement>('.flip__stage')!;
+    const imgs = [...fig.querySelectorAll<HTMLImageElement>('.flip__frame')];
+    const n = imgs.length;
+    const still = Number(fig.dataset.still ?? 0);
+    // pos is a point on a loop of n frames (0..n); frames i and i+1 crossfade between them.
+    let pos = still;
+    let target = still;
+    let last = performance.now();
+    let idleSince = performance.now();
+    let inView = false;
+    let raf = 0;
+    const draw = () => {
+      const p = ((pos % n) + n) % n;
+      const a = Math.floor(p);
+      const t = p - a;
+      // ease the crossfade so each frame holds a moment before the next comes through
+      const k = t < 0.5 ? 0 : Math.min(1, (t - 0.5) / 0.5);
+      const s = k * k * (3 - 2 * k);
+      imgs.forEach((im, i) => {
+        const o = i === a ? 1 : i === (a + 1) % n ? s : 0;
+        im.style.opacity = String(o);
+        im.style.zIndex = i === (a + 1) % n ? '2' : i === a ? '1' : '0';
+      });
+    };
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      if (REDUCE.matches) {
+        pos = target = still;
+        draw();
+        raf = 0;
+        return;
+      }
+      if (now - idleSince > 1800) target += dt / 2.6; // self-play: about 2.6 s a frame
+      // follow the target through a damped spring with a speed cap (never a snap)
+      let d = target - pos;
+      const v = Math.sign(d) * Math.min(Math.abs(d) * Math.min(1, dt * 7), dt * 4);
+      pos += v;
+      d = target - pos;
+      draw();
+      raf = inView ? requestAnimationFrame(tick) : 0;
+    };
+    const start = () => {
+      if (!raf && inView && !REDUCE.matches) {
+        last = performance.now();
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    const io = new IntersectionObserver((es) => {
+      inView = es.some((e) => e.isIntersecting);
+      start();
+    });
+    io.observe(stage);
+    // The pointer's x picks the moment: left edge the first frame, right edge the last.
+    const fromPointer = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      const r = stage.getBoundingClientRect();
+      const f = Math.min(0.999, Math.max(0, (e.clientX - r.left) / r.width)) * (n - 1);
+      // keep the loop continuous: put the target on the lap nearest the current position
+      const lap = Math.round((pos - f) / n);
+      target = f + lap * n;
+      idleSince = performance.now();
+      start();
+    };
+    stage.addEventListener('pointermove', fromPointer);
+    stage.addEventListener('pointerenter', fromPointer);
+    stage.addEventListener('pointerleave', () => (idleSince = performance.now()));
+    stage.addEventListener('keydown', (e) => {
+      const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      target = Math.round(target) + step;
+      idleSince = performance.now();
+      if (REDUCE.matches) {
+        pos = target;
+        draw();
+      }
+      start();
+    });
+    // touch: a tap steps forward
+    stage.addEventListener('pointerup', (e) => {
+      if (e.pointerType !== 'touch') return;
+      target = Math.round(target) + 1;
+      idleSince = performance.now();
+      start();
+    });
+    REDUCE.addEventListener('change', () => {
+      pos = target = still;
+      draw();
+      start();
+    });
+    draw();
+  });
+</script>
+
+<style>
+  .flip {
+    position: relative;
+    margin: 0;
+    padding-bottom: 30px;
+  }
+  .flip__stage {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    background: #1d5f6b;
+    outline: none;
+    cursor: ew-resize;
+  }
+  .flip__stage:focus-visible::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px rgb(0 0 0 / 0.4);
+  }
+  .flip__frame {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
+  @media (hover: none), (max-width: 959px) {
+    .flip__hint {
+      display: none;
+    }
+    .flip__cap {
+      padding: 0 16px;
+    }
+  }
+  .flip__cap {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.02em;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+</style>

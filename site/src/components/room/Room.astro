@@ -148,7 +148,7 @@ if (hasGrounds)
       else if (it.kind === 'duo' || it.kind === 'toggle') it.ids.forEach((id) => groundOf.set(id, sec.ground!));
     }
   }
-const grounds = hasGrounds ? { ...groundPalette(photos.filter((p) => groundOf.get(p.id) === 'light')), ...(room.night ? { night: room.night } : {}) } : undefined;
+const grounds = hasGrounds ? { ...groundPalette(photos.filter((p) => groundOf.get(p.id) === 'light'), room.dayGround), ...(room.night ? { night: room.night } : {}) } : undefined;
 // A gap of about one viewport wherever the ground changes, for the whiteout or the blue hour.
 const gapBefore = new Map<string, { from: Ground; to: Ground }>();
 let prevGround: Ground | undefined;
@@ -157,6 +157,9 @@ for (const sec of layout) {
   if (prevGround && prevGround !== sec.ground) gapBefore.set(sec.id, { from: prevGround, to: sec.ground });
   prevGround = sec.ground;
 }
+// A room whose first section is light (the Australia opener on the sand) is served on its day ground with the day
+// inks, so nothing flashes dark before the script runs.
+const startsLight = !!grounds && layout.find((sec) => sec.ground)?.ground === 'light';
 const sectionLabel = (sec: (typeof layout)[number]) => sec.label ?? (sec.trip ? setOf.get(sec.trip)?.label : undefined);
 
 const payload: RoomPayload = {
@@ -201,8 +204,10 @@ const variants = local ? (room.variants ?? []) : [];
   class:list={['room', { 'room--wide': wide, 'room--grounds': hasGrounds }]}
   data-room={room.id}
   data-map-kind={mapKind}
-  data-ink={hasGrounds ? 'night' : undefined}
-  style={`--ambient:${amb.css};--accent:${amb.accent};--ink:${INK};--ink-muted:${INK_MUTED}${grounds ? `;--day-ground:${grounds.day};--rise:0;--day:0` : ''}`}
+  data-ink={hasGrounds ? (startsLight ? 'day' : 'night') : undefined}
+  style={startsLight && grounds
+    ? `--ambient:${grounds.day};--accent:${grounds.dayAccent};--ink:${grounds.dayInk};--ink-muted:${grounds.dayInkMuted};--day-ground:${grounds.day};--rise:0;--day:1`
+    : `--ambient:${amb.css};--accent:${amb.accent};--ink:${INK};--ink-muted:${INK_MUTED}${grounds ? `;--day-ground:${grounds.day};--rise:0;--day:0` : ''}`}
 >
   {
     hasGrounds && (
@@ -232,7 +237,7 @@ const variants = local ? (room.variants ?? []) : [];
               </li>
             ))}
           </ol>
-          {reliefMap ? (
+          {mapKind === 'blank' ? null : reliefMap ? (
             <RoomRelief
               projection={reliefMap.projection}
               images={reliefMap.images}
@@ -306,7 +311,7 @@ const variants = local ? (room.variants ?? []) : [];
             data-from={gapBefore.get(sec.id)!.from}
             data-to={gapBefore.get(sec.id)!.to}
             aria-hidden={sec.gap?.slot ? undefined : 'true'}
-            style={sec.gap?.vh ? `--gap:${sec.gap.vh}vh` : undefined}
+            style={sec.gap?.vh !== undefined ? `--gap:${sec.gap.vh}vh` : undefined}
           >
             {sec.gap?.slot && <Fragment set:html={slotHtml[sec.gap.slot]} />}
           </div>

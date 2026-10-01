@@ -1,0 +1,174 @@
+---
+// The Australia room's colophon (skeleton, October 1, 2026): what the room shows now, with its sources and
+// licences, measured and modelled kept apart. The later stages add their entries (the water, the plan, the fog,
+// the exposure band, the drawn things, the names) as they build them.
+import { coast, mountains, sun, registration } from './_records';
+import { evMedians } from './_records';
+import { degF, fahrenheit, mph } from '../../../components/ledger/units';
+
+const r1 = (x: number) => Math.round(x * 10) / 10;
+const ft = (m: number) => r1(m / 0.3048);
+const inches = (mm: number) => Math.round((mm / 25.4) * 100) / 100;
+const at = (hours: { utc: string }[], utc: string) => hours.find((h) => h.utc === utc)!;
+const sea2 = at(coast.sea.hours, '2026-03-17T03:00:00Z') as (typeof coast.sea.hours)[number];
+const seaLevels = coast.sea.hours.map((h) => h.sea_level_height_msl as number);
+const winds = coast.air.hours.map((h) => h.wind_speed_10m as number);
+const temps = coast.air.hours.map((h) => h.temperature_2m as number);
+const mh = mountains.hours;
+const wettest = [...mh].sort((a, b) => (b.precipitation as number) - (a.precipitation as number))[0];
+const localHour = (utc: string, tz: string) => new Date(utc).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz });
+const firstSaturated = mh.find((h) => (h.relative_humidity_2m as number) >= 100);
+const ev = evMedians();
+const pair = registration.pairs['library-32'];
+const pair30 = registration.pairs['library-30'];
+const notch = registration.flipbooks.notch;
+const ml = sun.mountains.events_local;
+const sunRows = sun.coast.photos;
+const first = sunRows[0];
+const last = sunRows[sunRows.length - 1];
+---
+
+<footer class="colophon" aria-labelledby="au-colophon-title">
+  <h2 id="au-colophon-title">Colophon</h2>
+  <dl>
+    <div>
+      <dt>Where</dt>
+      <dd>
+        Verified: Jack's phone photograph of the tripod in the stream at Wentworth Falls, and a companion's of Jack and two
+        friends at the Twelve Apostles lookout, by their own GPS. Area only, to within about half a mile: everything else. The
+        library is placed at State Library Victoria, the gull, the bird tracks and the photographs of Jack on the sand at
+        Gibson Steps beach, the opener at the Twelve Apostles lookout and the mountain photographs at Wentworth Falls, each
+        by a phone's fix at that place; the other coast photographs at the middle of the trip's phone fixes, on the cliffs
+        by the Twelve Apostles. The camera carries no GPS.
+      </dd>
+    </div>
+    <div>
+      <dt>When</dt>
+      <dd>
+        The camera's clock was on Central European Time all trip and says so on every frame: local time is its time plus
+        ten hours. Read that way, its frames agree with companions' phone photographs of the same moments to within half a
+        minute (the gull at Gibson Steps beach, 1:47 pm; Untitled-20 from a friend's shoulders, 3:26 pm). Until Jack
+        confirms it, the camera frames show the camera's own clock, marked unconfirmed. Phone photographs show their own
+        clock. The October 1 exports (the bird tracks and the Blue Mountains photographs other than Untitled-8 and -9) and
+        the averaged falls were exported without their capture time or exposure: they show the day only.
+      </dd>
+    </div>
+    <div>
+      <dt>Light</dt>
+      <dd>
+        Exposure value at ISO 100, from each photograph's own shutter, aperture and ISO: EV = log₂(N²/t) − log₂(ISO/100).
+        Derived from the EXIF, not measured on the spot. The medians: the reading room about EV {ev.library}, the coast
+        about EV {ev.coast}, the falls about EV {ev.mountains}; the coast was about {Math.round((ev.coast ?? 0) - (ev.library ?? 0))} stops
+        brighter than the reading room. Photographs exported without their exposure have no reading.
+      </dd>
+    </div>
+    <div>
+      <dt>Library</dt>
+      <dd>
+        <span class="colophon__line">
+          The comparison shows the reading room as shot (a frame nine seconds before the one Jack edited, full of readers)
+          under his edit, with one reader left. The frame as shot was mapped onto the edit's frame by matching features
+          that stand still in both (desks, lamps, shelves: {pair.inliers} of them, to {pair.rms_px} px RMS at full size) and
+          a perspective transform; both are cut to the box the frame as shot covers, {Math.round(pair.kept * 100)}% of the
+          edit. Untitled-30 is a mirrored composite that reaches past its frame (the frame as shot covers {Math.round(pair30.covered * 100)}% of
+          it), so the two stand side by side instead.
+        </span>
+        <span class="colophon__line">The four-fold photographs are Jack's own compositions, mirrored from his frames.</span>
+      </dd>
+    </div>
+    <div>
+      <dt>Sea</dt>
+      <dd>
+        <span class="colophon__line">
+          Modelled, not measured: the swell at the coast off Gibson Steps on 17 March 2026, from noon to 6 pm, was{' '}
+          {ft(sea2.swell_wave_height as number)} ft from {sea2.swell_wave_direction}° with a period of {sea2.swell_wave_period} s at 2 pm, steady
+          through the afternoon, with almost no wind sea. The modelled sea level (tides and surge) fell from{' '}
+          {ft(seaLevels[0])} to {ft(seaLevels[seaLevels.length - 1])} ft relative to mean sea level over those hours. No openly licensed
+          tide prediction for Port Campbell was found, so there is no tide table. <a href={coast.sea.dataset.doi_url}>{coast.sea.dataset.name}</a>,{' '}
+          {coast.sea.dataset.licence}; {coast.sea.dataset.notice}. Grid point {Math.abs(coast.sea.grid.lat).toFixed(2)}° S,{' '}
+          {coast.sea.grid.lon.toFixed(2)}° E (metric originals in the cached record: swell {sea2.swell_wave_height} m).
+        </span>
+        <span class="colophon__line">
+          The air at the coast, modelled: {Math.round(fahrenheit(Math.min(...temps)))} to {Math.round(fahrenheit(Math.max(...temps)))} °F, wind{' '}
+          {mph(Math.min(...winds))} to {mph(Math.max(...winds))} mph from the south-southwest to the south. {coast.air.dataset.notice}.
+        </span>
+        <span class="colophon__line">
+          The four frames of the notch (taken over 22 seconds) were mapped onto one another the same way, on the rock, and
+          cut to the region all four cover ({Math.round(((notch.crop.w * notch.crop.h) / (3712 * 1580)) * 100)}% of the frame).
+        </span>
+      </dd>
+    </div>
+    <div>
+      <dt>Sun</dt>
+      <dd>
+        Computed with <a href={sun.dataset.doi_url}>{sun.dataset.name}</a> for each timed coast photograph at its place:
+        from {Math.round(first.altitude_deg)}° high in the north at {localHour(first.utc, 'Australia/Melbourne')} to{' '}
+        {Math.round(last.altitude_deg)}° in the west-northwest at {localHour(last.utc, 'Australia/Melbourne')}. At Wentworth Falls on 19 March:
+        sunset {ml.sunset}, civil dusk {ml.civil_dusk}, nautical dusk {ml.nautical_dusk} (AEDT, flat horizon).
+      </dd>
+    </div>
+    <div>
+      <dt>Mountains</dt>
+      <dd>
+        Modelled, not measured, at the model's cell over Wentworth Falls ({Math.round(mountains.grid.elevation_m / 0.3048 / 10) * 10} ft):
+        the wettest hour that afternoon brought {inches(wettest.precipitation as number)} in of rain (the hour to{' '}
+        {localHour(wettest.utc, 'Australia/Sydney')}), then drizzle;{' '}
+        {firstSaturated ? `the air reached 100% humidity by ${localHour(firstSaturated.utc, 'Australia/Sydney')}` : ''}, at{' '}
+        {degF(mh[mh.length - 1].temperature_2m as number)} late in the evening. {mountains.dataset.notice}.
+      </dd>
+    </div>
+  </dl>
+</footer>
+
+<style>
+  .colophon {
+    margin-top: 14vh;
+    padding: 28px 24px 56px;
+    border-top: 1px solid color-mix(in oklab, var(--ink, #ebe7e0) 14%, transparent);
+    color: var(--ink-muted, #a8a39a);
+    font: 400 12px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  h2 {
+    margin: 0 0 14px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  dl {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    max-width: 88ch;
+  }
+  dl div {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 16px;
+  }
+  dt {
+    color: var(--ink, #ebe7e0);
+  }
+  dd {
+    margin: 0;
+  }
+  .colophon__line {
+    display: block;
+  }
+  .colophon__line + .colophon__line {
+    margin-top: 6px;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  @media (max-width: 959px) {
+    .colophon {
+      padding: 24px 16px 48px;
+    }
+    dl div {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+</style>

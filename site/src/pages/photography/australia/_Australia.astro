@@ -1,0 +1,165 @@
+---
+// The Australia room page (index.astro renders it). The opener on the sand; the library on black; the water
+// passage onto the coast's sand; the fog passage into the Blue Mountains' dark. The grounds and rows are declared in
+// _room.ts. The generated layers (the water, the reading room's plan, the kaleidoscope, the gull, the shadows, the
+// fog, the valley, the exposure band, the rail's instruments) mount later in the named slots below, through
+// components/room/layers.ts, without changing this page's structure.
+import Room from '../../../components/room/Room.astro';
+import { groundPalette } from '../../../components/room/room';
+import { content } from '../../../lib/content';
+import Compare from './_Compare.astro';
+import Flipbook from './_Flipbook.astro';
+import Rail from './_Rail.astro';
+import Colophon from './_Colophon.astro';
+import { PHOTO, SLOTS, australiaRoom, ev100 } from './_room';
+import { layerPayload } from './_records';
+
+const room = australiaRoom();
+const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMap((s) => s.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []))));
+const ground = groundPalette(content.photos.filter((p) => lightIds.has(p.id)), room.dayGround);
+const title = 'Australia · Photography · Jack Riddle';
+// The library ledger: the readers in the frame as shot, counted by eye (Untitled-6: about 65 at the desks, besides
+// a few visitors standing at the back), and the frame's exposure.
+const lone = content.photos.find((p) => p.id === PHOTO.lone)!;
+const ev = ev100(lone);
+const shutter = Number(lone.exposure.shutter_s);
+const ledger = ['about 65 readers', 'one left in the edit', `1/${Math.round(1 / shutter)} s`, `f/${lone.exposure.aperture}`, `ISO ${lone.exposure.iso}`, `EV ${ev?.toFixed(1)}`];
+const payload = layerPayload();
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content={ground.dayHex} />
+    <title>{title}</title>
+  </head>
+  <body style={`background:${ground.dayHex}`}>
+    <Room room={room}>
+      <div slot={SLOTS.libraryPlan.name} class="au-slot au-slot--plan" data-au-slot={SLOTS.libraryPlan.name} aria-hidden="true"></div>
+      <Compare slot="compare-32" pair="library-32" photo={PHOTO.lone} alt={{ original: 'the reading room full of readers, as shot', edit: 'the reading room with one reader left' }} />
+      <p slot="ledger-library" class="au-ledger" data-room-photo={PHOTO.lone}>{ledger.join(' · ')}</p>
+      <div slot={SLOTS.water.name} class="au-slot au-slot--gap" data-au-slot={SLOTS.water.name} aria-hidden="true"></div>
+      <div slot={SLOTS.gull.name} class="au-slot au-slot--gull" data-au-slot={SLOTS.gull.name} aria-hidden="true"></div>
+      <Flipbook slot="flipbook" />
+      <div slot={SLOTS.fog.name} class="au-slot au-slot--gap" data-au-slot={SLOTS.fog.name} aria-hidden="true"></div>
+      <div slot={SLOTS.valley.name} class="au-slot au-slot--valley" data-au-slot={SLOTS.valley.name} aria-hidden="true"></div>
+      <div slot={SLOTS.exposure.name} class="au-slot au-slot--exposure" data-au-slot={SLOTS.exposure.name} aria-hidden="true"></div>
+      <Rail slot="instrument" />
+      <Colophon slot="colophon" />
+    </Room>
+    <script type="application/json" is:inline data-australia-records set:html={JSON.stringify(payload).replace(/</g, '\\u003c')} />
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  /* The rail's instrument slot holds this room's panel at every width it has a rail. */
+  .room[data-room='australia'] .rail__instrument {
+    display: block;
+  }
+  /* Named slots for the later stages: real heights now, so the scroll is as long as it will be. */
+  .room[data-room='australia'] .au-slot--plan {
+    height: 100vh;
+  }
+  .room[data-room='australia'] .au-slot--gap {
+    position: absolute;
+    inset: 0;
+  }
+  .room[data-room='australia'] .ground-gap {
+    position: relative;
+  }
+  .room[data-room='australia'] .au-slot--gull {
+    height: 160px;
+  }
+  .room[data-room='australia'] .au-slot--valley {
+    height: 80vh;
+  }
+  .room[data-room='australia'] .au-slot--exposure {
+    box-sizing: border-box;
+    margin-left: 24px;
+    margin-right: 24px;
+    aspect-ratio: 2.35;
+  }
+  /* The full-width photographs, the flipbook and the bands share the rows' edges (24 px in) and sit one gutter
+     (12 px) from their neighbours; like the rows' photographs, their signature is read in the rail. */
+  @media (min-width: 960px) {
+    .room[data-room='australia'] :is(#library, #coast, #mountains) > .photo {
+      box-sizing: border-box;
+      padding: 0 24px;
+    }
+    .room[data-room='australia'] :is(#library, #coast, #mountains) > .photo .photo__stage {
+      width: 100%;
+    }
+    .room[data-room='australia'] :is(#library, #coast, #mountains) > .photo .photo__caption {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      min-height: 0;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .room[data-room='australia'] .flip {
+      margin-left: 24px;
+      margin-right: 24px;
+    }
+    .room[data-room='australia'] :is(#library, #coast, #mountains) > :is(.row, .row-wrap, .photo, .flip, .au-slot--exposure, .au-ledger) + :is(.row, .row-wrap, .photo, .flip, .au-slot--exposure, .au-ledger) {
+      margin-top: 12px;
+    }
+    /* (a component's script, rendered beside it in development, does not count as a neighbour) */
+    .room[data-room='australia'] :is(#library, #coast, #mountains) > :is(.row, .row-wrap, .photo, .flip, .au-slot--exposure, .au-ledger) + script + :is(.row, .row-wrap, .photo, .flip, .au-slot--exposure, .au-ledger) {
+      margin-top: 12px;
+    }
+    /* the flipbook keeps 30 px under it for its caption; the next row follows that */
+    .room[data-room='australia'] #coast > .flip + .row,
+    .room[data-room='australia'] #coast > .flip + script + .row {
+      margin-top: 0;
+    }
+  }
+  /* A sub-label (Sand, Water, The clifftop) after a row stands clear of it. */
+  .room[data-room='australia'] .visit > :is(.row, .row-wrap, .photo, .flip) + .visit__label--sub {
+    padding-top: 40px;
+  }
+  .room[data-room='australia'] .visit > .au-slot--gull + .row {
+    margin-top: 0;
+  }
+  .room[data-room='australia'] .visit > .au-slot--valley + .row {
+    margin-top: 0;
+  }
+  .room[data-room='australia'] .visit > .visit__label + * {
+    margin-top: 0;
+  }
+  .room[data-room='australia'] .visit > .au-slot--plan + .photo {
+    margin-top: 0;
+  }
+  /* The library ledger: one line under the comparison's row. */
+  .room[data-room='australia'] .au-ledger {
+    margin: 0;
+    padding: 2px 24px 4px;
+    font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    color: var(--ink-muted);
+  }
+  @media (max-width: 959px) {
+    .room[data-room='australia'] .au-slot--exposure {
+      margin-left: 0;
+      margin-right: 0;
+    }
+    .room[data-room='australia'] .au-ledger {
+      padding: 0 16px;
+    }
+    .room[data-room='australia'] .au-slot--gull {
+      height: 96px;
+    }
+  }
+</style>

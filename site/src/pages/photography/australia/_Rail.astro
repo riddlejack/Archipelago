@@ -1,0 +1,104 @@
+---
+// The Australia rail under the caption: the "How it was taken" panel (a hover on Untitled-20 or on the gull shows
+// the photograph of it being taken, with one line), and the empty containers the later stages mount their
+// instruments in: meter (the light meter), chart (the coast chart and tide), plan (the reading room's plan),
+// profile (the walk down at Wentworth Falls). Each is empty, and takes no space, until a layer fills it.
+import { content, srcset } from '../../../lib/content';
+import { HOW, SLOTS } from './_room';
+
+const local = (process.env.PUBLISH ?? '') !== '1';
+const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.process)! }));
+---
+
+<div class="au-rail" data-au-rail>
+  <div class="au-how" data-au-how aria-live="polite">
+    {
+      items.map((it) => (
+        <figure class="au-how__item" data-how-for={it.photo} hidden>
+          <span class="au-how__label">How it was taken</span>
+          <span class="au-how__thumb" style={`aspect-ratio:${it.p.width}/${it.p.height};background:${it.p.renditions.lqip_hex}`}>
+            <img srcset={srcset(it.p, 'webp')} sizes="120px" src={it.p.renditions.sizes[0].webp} alt={it.p.title ?? ''} loading="lazy" decoding="async" />
+          </span>
+          <figcaption>
+            {it.text}
+            {local && it.photo !== HOW[0].photo && <span class="au-draft">draft</span>}
+          </figcaption>
+        </figure>
+      ))
+    }
+  </div>
+  {SLOTS.rail.map((name) => <div class="au-rail__slot" data-rail-slot={name} />)}
+</div>
+
+<script>
+  // Show the panel for the photograph under the pointer (or focused, or tapped) when it has one.
+  const root = document.querySelector<HTMLElement>('.room[data-room="australia"]');
+  const now = root?.querySelector<HTMLElement>('[data-room-now]');
+  const items = [...(root?.querySelectorAll<HTMLElement>('[data-how-for]') ?? [])];
+  const update = () => {
+    const hovered = now?.dataset.hover !== undefined;
+    const id = root?.dataset.active;
+    for (const it of items) it.hidden = !(hovered && it.dataset.howFor === id);
+  };
+  if (root && now) {
+    const mo = new MutationObserver(update);
+    mo.observe(root, { attributes: true, attributeFilter: ['data-active'] });
+    mo.observe(now, { attributes: true, attributeFilter: ['data-hover'] });
+  }
+</script>
+
+<style>
+  .au-rail {
+    display: grid;
+    gap: 14px;
+  }
+  .au-rail__slot:empty {
+    display: none;
+  }
+  .au-how:not(:has(figure:not([hidden]))) {
+    display: none;
+  }
+  .au-how__item {
+    display: grid;
+    grid-template-columns: 96px 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 6px 12px;
+    margin: 0;
+    font: 400 12px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: var(--ink-muted);
+  }
+  .au-how__item[hidden] {
+    display: none;
+  }
+  .au-how__label {
+    grid-column: 1 / -1;
+    font: 600 10px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .au-how__thumb {
+    display: block;
+    width: 96px;
+    overflow: hidden;
+  }
+  .au-how__thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .au-how figcaption {
+    align-self: end;
+    color: var(--ink);
+  }
+  .au-draft {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 5px;
+    border: 1px solid #b07a12;
+    border-radius: 3px;
+    color: #b07a12;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+  }
+</style>
