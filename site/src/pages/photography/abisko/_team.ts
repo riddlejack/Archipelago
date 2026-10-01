@@ -6,13 +6,15 @@
 // legs in the lime X-back of IMG_1376), a basket sled with a black brush bow, Jack in the basket at the
 // front with his camera up, and the musher on the runners. The drawing is in _team/.
 //
-// Staging: the team waits just off the left edge of the photo column; as the dog section scrolls up the
-// screen it runs in, leaders first, crosses, and leaves completely off the right edge. Its place follows
-// the scroll through a chase with a top speed and an acceleration limit, so its pace is the scroll's
-// pace, gathering and easing like a team: a walk, a trot, a lope. Scrolling back up, it stops, turns
-// round (a quick dip of the ink as it does) and runs back the other way, facing where it goes. Standing,
-// it comes alive: tails wag, a dog shakes off snow, one sits, the leaders look back at the musher, one
-// lies down if left long enough; Jack lowers his camera now and then.
+// Staging: the team runs on its own clock, always left to right, always facing right; it never turns
+// round and never runs backwards. When the dog section comes into view it enters from off the left edge
+// of the photo column, leaders first, and crosses at a brisk trot; scrolling (either way) may quicken it a
+// little, within a narrow range, never more than a brief lope. If the visitor stops scrolling while it is
+// in the middle of the column it eases to a stand there, so its dogs can be played with, and moves on when
+// they scroll again or after a while. It leaves fully off the right edge and, after a pause, enters again
+// from the left while the section is still in view. Standing, it comes alive: tails wag, a dog shakes off
+// snow, one sits, the leaders look back at the musher, one lies down if left long enough; Jack lowers his
+// camera now and then.
 //
 // Pointer or keyboard: each dog answers with its own small act; the musher waves; Jack turns his camera
 // on you and the shutter blinks. Reduced motion and phones: the team standing, fitted to the width.
@@ -33,6 +35,9 @@ const FAR_DY = -0.3;
 const FAR_S = 0.93;
 const SLED_X = -7.98; // the brush bow's tip
 const TEAM_LEN = 12.3; // nose to the drag mat
+/** The team's pace, withers per second: a brisk trot, and at most a brief lope when the visitor scrolls fast. */
+const TROT = 2.5;
+const LOPE_MAX = 4.6;
 const VERB: Record<string, string> = { tilt: 'tilts its head', bow: 'play-bows', howl: 'howls', shake: 'shakes off the snow', lick: 'licks its nose', bark: 'barks', pant: 'pants and wags', hop: 'hops' };
 const DUR: Record<string, number> = { tilt: 1.5, bow: 1.7, howl: 2.3, shake: 1.2, lick: 1.4, bark: 1.3, pant: 2.2, hop: 1.4, wave: 1.9, jack: 1.7 };
 
@@ -154,9 +159,16 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
   let C = NaN; // the team's centre, strip px
   let v = 0; // px/s
   let acc = 0;
-  let facing = 1;
-  let flipT = -1; // seconds into a turn, or −1
-  let wrongWay = 0;
+  const facing = 1; // always: the team only ever runs left to right
+  const flipT = -1;
+  // its own clock: off (waiting beyond the left edge), running, or standing in the middle
+  let phase: 'off' | 'run' | 'stand' = 'off';
+  let pauseT = 0.4;
+  let standT = 0;
+  let stood = false;
+  let sinceScroll = 99;
+  let scrollV = 0;
+  let lastScrollY = NaN;
   let travel = 0; // units run, for the sled's bumps
   let idle = 0;
   let lastT = 0;
@@ -347,26 +359,70 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
     gy = H - 0.16 * U;
 
     // --- where the team is, and how fast ---
-    let target = placeOf(st, r.top);
+    const startX = cl - (TEAM_LEN / 2) * U - 0.4 * U;
+    const endX = cr + (TEAM_LEN / 2) * U + 0.4 * U;
     if (still) {
-      target = (cl + cr) / 2 + 0.3 * U;
-      facing = 1;
-    }
-    if (!Number.isFinite(C) || still || dbg) {
-      C = target;
+      C = (cl + cr) / 2 + 0.3 * U;
+      v = 0;
+      acc = 0;
+    } else if (dbg) {
+      C = placeOf(st, r.top);
       v = 0;
       acc = 0;
     } else if (dt > 0) {
-      const err = target - C;
-      const vmax = 11 * U;
-      const vd = Math.max(-vmax, Math.min(vmax, err / 0.35));
-      const dv = vd - v;
-      const amax = (Math.sign(dv) === Math.sign(v) || v === 0 ? 8 : 13) * U;
-      const nv = v + Math.max(-amax * dt, Math.min(amax * dt, dv));
-      acc = (nv - v) / dt;
-      v = nv;
-      if (Math.abs(err) < 0.4 && Math.abs(v) < 0.08 * U) v = 0;
-      C += v * dt;
+      // the scroll only nudges the pace: how fast, never which way
+      const dy = Number.isFinite(lastScrollY) ? st.scrollY - lastScrollY : 0;
+      lastScrollY = st.scrollY;
+      sinceScroll = Math.abs(dy) > 0.5 ? 0 : sinceScroll + dt;
+      scrollV += (Math.abs(dy) / dt - scrollV) * (1 - Math.exp(-dt / 0.5));
+      const inView = r.bottom > st.vh * 0.08 && r.top < st.vh * 0.9;
+      if (!Number.isFinite(C)) C = startX;
+      if (!inView && phase !== 'off') {
+        // out of sight: back to the start, to enter again from the left
+        phase = 'off';
+        pauseT = 0.5;
+      }
+      if (phase === 'off') {
+        C = startX;
+        v = 0;
+        if (inView && (pauseT -= dt) <= 0) {
+          phase = 'run';
+          stood = false;
+          v = TROT * U * 0.8;
+        }
+      }
+      let want = 0;
+      if (phase === 'run') {
+        want = (TROT + (LOPE_MAX - TROT) * clamp01(scrollV / 2600)) * U;
+        const third = (cr - cl) / 3;
+        if (!stood && sinceScroll > 0.9 && C > cl + third * 1.05 && C < cl + third * 1.8) {
+          phase = 'stand';
+          standT = 0;
+        }
+        if (C - (TEAM_LEN / 2) * U > cr + 0.3 * U || C > endX) {
+          phase = 'off';
+          pauseT = 2.6;
+          C = startX;
+          v = 0;
+        }
+      }
+      if (phase === 'stand') {
+        want = 0;
+        if (v < 0.05 * U) standT += dt;
+        if ((sinceScroll < 0.15 && standT > 0.6) || standT > 14) {
+          phase = 'run';
+          stood = true;
+        }
+      }
+      if (phase !== 'off') {
+        const dv = want - v;
+        const amax = (dv > 0 ? 2.2 : 2.0) * U;
+        const nv = Math.max(0, v + Math.max(-amax * dt, Math.min(amax * dt, dv)));
+        acc = (nv - v) / dt;
+        v = nv;
+        if (want === 0 && v < 0.04 * U) v = 0;
+        C += v * dt;
+      }
     }
     let speed = Math.abs(v) / U;
     let held: number | null = null;
@@ -375,21 +431,6 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       else if (dbg.v !== null) speed = dbg.v / U;
       else if (dbg.phase !== null) speed = 7;
       if (dbg.phase !== null && Number.isFinite(dbg.phase)) held = dbg.phase;
-    }
-    // turning round: when the scroll runs the other way, the team stops, dips and faces it
-    if (!still && !dbg && dt > 0) {
-      if (flipT < 0) {
-        wrongWay = v * facing < -0.25 * U ? wrongWay + dt : 0;
-        if (wrongWay > 0.1) flipT = 0;
-      } else {
-        const before = flipT;
-        flipT += dt;
-        if (before < 0.16 && flipT >= 0.16) {
-          facing = -facing;
-          for (const d of dogs) d.feet.forEach((f, i) => ((f.x = i % 2 ? 0.75 : 0.03), (f.stance = true)));
-        }
-        if (flipT > 0.32) flipT = -1;
-      }
     }
     travel += speed * dt;
     idle = speed < 0.05 ? idle + dt : 0;
@@ -753,6 +794,8 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
     state: () => ({ C, v, facing, speed: Math.abs(v) / U, idle, U, cl, cr }),
   };
   if (manual) (window as unknown as { __team: typeof api }).__team = api;
+  // for checking the motion from outside (the captures read it): place, speed, facing
+  (window as unknown as { __teamState: () => unknown }).__teamState = () => ({ ...api.state(), phase });
 
   let nextPoke = 0.8;
   return (st: LayerState) => {
