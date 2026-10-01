@@ -194,7 +194,7 @@ void main(){
   // the lower border: soft, a quick rise with a broad glow under it
   float below = min(rel, 0.0);
   float ab = max(rel, 0.0);
-  float rise = 0.6 * exp(below / (3.6 + 2.0 * (1.0 - uRest))) + 0.4 * exp(below / 15.0);
+  float rise = 0.7 * exp(below / (3.6 + 2.0 * (1.0 - uRest))) + 0.3 * exp(below / 26.0);
   // brightest just above the border, then the rays' long faint tails up to each ray's top
   float body = exp(-ab / (8.0 + 10.0 * (1.0 - uAct))) * (0.85 + 0.15 * smoothstep(0.0, 3.0, rel));
   float tail = exp(-ab / (34.0 + 46.0 * uAct)) * smoothstep(topF, topF - 45.0, h);
