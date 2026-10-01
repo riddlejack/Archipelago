@@ -3,13 +3,15 @@
 // Under the coast's last photograph (Untitled-10, late light and sea-spray haze) the haze thickens over the sand,
 // and a cloud bank of four layers (_mountains-cloud.ts) rises out of it, covers the screen and thins away onto the
 // mountains' dark wet ground, its last layer lying long and flat and lingering low, as valley fog. It is warm white
-// at the coast end and cools to blue-grey toward the mountains. Its position follows the scroll through a damped
-// spring with a top speed (`aS` below), never the scroll itself, so a fast scroll never jerks it; it drifts sideways
-// on its own clock. Nothing of it rises above the gap's top line, so it never stands behind the photograph above.
+// at the coast end and cools to blue-grey toward the mountains. Like the Abisko whiteout it is anchored to the page:
+// each layer's top line is a fixed function of the scroll, followed with only a short first-order lag (no spring, so
+// no overshoot or rebound), and it is the same going down and coming back up; its shapes never rescale with the
+// scroll, and it drifts sideways on its own clock. No layer rises above the gap's top line while that line is on
+// screen, so nothing of it stands behind the photograph above, and nothing ever clamps its fluffy top flat.
 //
-// The page's ground and inks turn once, while the bank covers the whole screen: the gap's data-swap is set from the
-// spring's state (not the scroll's), so the ground turns only under full cover; the rail's text, the section's
-// label and the valley's caption fade as the bank climbs over them and come back as it thins behind them.
+// The page's ground and inks turn once, at a fixed place well inside the bank's full cover (the gap's data-swap);
+// the rail's text, the section's label and the valley's caption fade as the bank climbs over them and come back as
+// it thins behind them.
 //
 // Reduced motion and phones: a still bank drawn once into the gap and on under the section's head, anchored to the
 // page; the ground turns while it covers the screen.
@@ -40,25 +42,25 @@ const COOL = { day: [176, 189, 204] as RGB, lit: [212, 221, 231] as RGB, shade: 
 // a: viewport heights scrolled since the gap's top met the viewport's bottom (the gap is 1.3 viewports). Each
 // layer's top line is at H * (1 + c - r * a) on screen, and never above the gap's top line.
 type Look = Omit<CloudLayer, 'edge' | 'drift' | 'dissolve'>;
+// Every layer's start c is at least (r - 1): while the gap's top line is on the screen (a <= 1) no layer's top rises above
+// it, so the bank never needs clamping to that line (a clamp cuts the heads flat into a straight edge).
 const MOVING: { r: number; c: number; v: number; look: Look }[] = [
-  { r: 1.15, c: 0.1, v: 0.004, look: { freq: 0.95, alpha: 0.55, amp: 0.3, depth: 0.5, contrast: 1.0, soft: 0.95, seed: 0.17 } },
-  { r: 1.35, c: 0.18, v: 0.0065, look: { freq: 1.4, alpha: 0.72, amp: 0.3, depth: 0.42, contrast: 1.2, soft: 0.8, seed: 0.43 } },
-  { r: 1.62, c: 0.28, v: 0.0095, look: { freq: 2.0, alpha: 0.86, amp: 0.28, depth: 0.36, contrast: 1.3, soft: 0.6, seed: 0.71 } },
-  { r: 2.0, c: 0.4, v: 0.013, look: { freq: 2.7, alpha: 1, amp: 0.26, depth: 0.3, contrast: 1.35, soft: 0.48, seed: 0.93 } },
+  { r: 1.0, c: 0.04, v: 0.004, look: { freq: 0.95, alpha: 0.55, amp: 0.3, depth: 0.5, contrast: 1.0, soft: 0.95, seed: 0.17 } },
+  { r: 1.08, c: 0.1, v: 0.0065, look: { freq: 1.4, alpha: 0.72, amp: 0.3, depth: 0.42, contrast: 1.2, soft: 0.8, seed: 0.43 } },
+  { r: 1.2, c: 0.22, v: 0.0095, look: { freq: 2.0, alpha: 0.86, amp: 0.28, depth: 0.36, contrast: 1.3, soft: 0.6, seed: 0.71 } },
+  { r: 1.36, c: 0.38, v: 0.013, look: { freq: 2.7, alpha: 1, amp: 0.26, depth: 0.3, contrast: 1.35, soft: 0.48, seed: 0.93 } },
 ];
 /** below a layer's top line, how far down it is opaque everywhere (heads, valleys and the soft ramp) */
 const OPAQUE = 0.68;
-/** Above the gap's top line the bank may rise only once that line has left the screen (nothing then stands behind
- * it), and then quickly: LIFT viewport heights for each viewport height the line is above the screen. */
-const LIFT = 6;
-const topLimit = (gapTopScreen: number, H: number) => gapTopScreen + H * 0.04 - Math.max(0, -gapTopScreen) * LIFT;
-/** a at which the near layer covers the viewport (free of the gap's line, and the line far enough off screen) */
-export const A_COVER = Math.max((1 + MOVING[3].c + OPAQUE) / MOVING[3].r, 1 + (OPAQUE + 0.04) / (1 + LIFT));
-/** a at which the ground turns (inside the cover) */
-export const A_SWAP = A_COVER + 0.07;
+/** a at which the near layer covers the viewport */
+export const A_COVER = (1 + MOVING[3].c + OPAQUE) / MOVING[3].r;
+/** a at which the ground turns (well inside the cover) */
+export const A_SWAP = A_COVER + 0.08;
 /** the near layer thins from here, the top of the screen first, to clear at DIS_END */
-const DIS_START = A_SWAP + 0.03;
-const DIS_END = 1.92;
+const DIS_START = A_SWAP + 0.02;
+const DIS_END = 2.45;
+/** the near layer's shapes, a little long and flat (stratus), fixed: never rescaled while scrolling */
+const FRONT_STRETCH = 1.5;
 /** the still bank: layers' top lines in viewport heights below the gap's top; it runs on under the section's head */
 const STILL_EDGES = [0.0, 0.02, 0.04, 0.06];
 const STILL_LOOK: Look[] = MOVING.map((m) => ({ ...m.look, amp: m.look.amp * 0.35, depth: m.look.depth * 0.35 }));
@@ -68,7 +70,7 @@ const STILL_RUN = 0.4;
 const STILL_FOOT = 0.2;
 
 export interface FogState {
-  /** the spring's place in the passage (a) */
+  /** the bank's place in the passage (a), as followed */
   a: number;
   /** the ground is the mountains' (the bank turned it) */
   dark: boolean;
@@ -112,9 +114,7 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
   let dprNow = 0;
   let drawn = false;
   let aS = -1;
-  /** the spring was set rather than moved (a load, a jump, a pinned debug state): the ground takes its side at once */
-  let jumped = false;
-  let vS = 0;
+  let lastTarget = -1;
   let lastNow = first.now;
   let swapSet = '';
   const docTop = (el: Element | null) => (el ? el.getBoundingClientRect().top + window.scrollY : 0);
@@ -136,7 +136,7 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
     if (v === swapSet) return;
     swapSet = v;
     gapEl.dataset.swap = v;
-    // the room reads the gap on its next scroll pass; ask for one now (the spring may move with no scroll)
+    // the room reads the gap on its next scroll pass; ask for one now
     window.dispatchEvent(new Event('scroll'));
   };
 
@@ -173,34 +173,15 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
     }
   };
 
-  // --- the spring: aS follows the scroll's a, critically damped, with a top speed ---
-  const OMEGA = 7.5;
-  const VMAX = 2.4;
+  // --- the follower: the bank is anchored to the page; aS follows the scroll's a with a short first-order lag (it
+  // can never overshoot or rebound), so wheel steps arrive smoothed; far jumps are taken at once ---
+  const TAU = 0.06;
   const step = (target: number, dt: number) => {
-    if (debug.at !== null) {
+    if (debug.at !== null || aS < -0.99 || Math.abs(target - aS) > 0.8) {
       aS = target;
-      vS = 0;
-      jumped = true;
       return;
     }
-    // far from the passage (a jump by a link, a reload) there is nothing to animate through
-    const inside = (x: number) => x > -0.6 && x < DIS_END + 0.6;
-    if (aS < -0.99 || (!inside(target) && !inside(aS)) || Math.abs(target - aS) > 2.5) {
-      aS = target;
-      vS = 0;
-      jumped = true;
-      return;
-    }
-    let t = dt / 1000;
-    while (t > 0) {
-      const h = Math.min(t, 1 / 120);
-      const acc = -OMEGA * OMEGA * (aS - target) - 2 * OMEGA * vS;
-      // the top speed rises when the spring falls far behind, so it never lags by more than about half a screen
-      const vm = VMAX + 4 * Math.max(0, Math.abs(aS - target) - 0.35);
-      vS = Math.max(-vm, Math.min(vm, vS + acc * h));
-      aS += vS * h;
-      t -= h;
-    }
+    aS += (target - aS) * (1 - Math.exp(-dt / 1000 / TAU));
   };
 
   // --- the texts over the passage: they fade as the bank climbs over them and come back as it thins ---
@@ -261,26 +242,26 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
     }
     drawn = true;
     const t = st.now / 1000;
-    // the gap's line where the page has it, or where the spring has it if that is higher (scrolling back up fast):
-    // so the bank's cover is always the spring's own
-    const gapTopScreen = Math.min(gapTop - st.scrollY, st.vh * (1 - a));
+    const gapTopScreen = gapTop - st.scrollY;
     const k = smooth((a - 0.5) / (DIS_START + 0.2 - 0.5));
-    const dis = smooth((a - DIS_START) / (DIS_END - DIS_START));
+    // linear in its middle, so each step of scroll thins it by about the same amount
+    const dis = clamp01((a - DIS_START) / (DIS_END - DIS_START));
+    void smooth;
     const layers = MOVING.map((m, i): CloudLayer => {
-      const edge = Math.max(H * (1 + m.c - m.r * a), topLimit(gapTopScreen, H));
+      const edge = H * (1 + m.c - m.r * a);
       const front = i === MOVING.length - 1;
       return {
         ...m.look,
         edge,
         drift: t * m.v * (front ? 1 : 1 + i * 0.1),
         // the near layer thins into long, low strata; the others are under it by then and go
-        dissolve: front ? dis * 1.45 : 0,
+        dissolve: front ? dis * 1.3 : 0,
         alpha: front || !state.dark ? m.look.alpha : 0,
-        stretch: front ? 1 + 2.6 * dis : 1,
+        stretch: front ? FRONT_STRETCH : 1,
       };
     });
     const haze = { k: 0.6 * smooth(a / 0.55) * (1 - smooth((a - 0.9) / 0.2)), top: gapTopScreen };
-    bank.draw(layers, colours(k), H, t, [1e6, 1], 0, haze, 1.05);
+    bank.draw(layers, colours(k), H, t, [1e6, 1], 0, haze, 0.6);
     state.body = colours(k).day;
   };
 
@@ -306,6 +287,7 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
     const dt = Math.min(100, Math.max(0, st.now - lastNow));
     lastNow = st.now;
     const target = aOf(st);
+    lastTarget = target;
     if (still) {
       aS = target;
       state.a = target;
@@ -316,24 +298,19 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
     }
     step(target, dt);
     state.a = aS;
-    // the ground's side follows the spring, and turns only while the bank covers the whole screen (the spring's
-    // layers, and the gap's line far enough off screen for the scroll as it is now)
-    const want = aS > A_SWAP;
-    const covered = aS >= A_COVER && aS < DIS_START;
-    const far = Math.abs(aS - A_SWAP) > 0.6;
-    if (want !== state.dark && (covered || far || jumped)) state.dark = want;
-    jumped = false;
-    setSwap(state.dark ? '-1' : '2');
+    // the ground turns at a fixed place in the gap, well inside the bank's full cover (as Abisko's whiteout does)
+    setSwap(Math.min(0.97, ((A_SWAP - 0.5) * H) / Math.max(1, gapH)).toFixed(4));
+    state.dark = st.ground.t < 0.5 && target > 0.5;
     state.veil = 1 - smooth((aS - (DIS_START + 0.12)) / (DIS_END - DIS_START - 0.12));
     draw(st);
-    const edgeTop = Math.min(...MOVING.map((m) => Math.max(H * (1 + m.c - m.r * aS), topLimit(Math.min(gapTop - st.scrollY, H * (1 - aS)), H)))) + H * 0.06;
+    const edgeTop = Math.min(...MOVING.map((m) => H * (1 + m.c - m.r * aS))) + H * 0.06;
     fadeTexts(st, aS, edgeTop);
   };
   return {
     frame,
     state,
-    /** the spring is still moving toward the scroll */
-    busy: () => !still && (Math.abs(vS) > 1e-3 || Math.abs(aS - state.a) > 1e-3),
+    /** the follower is still catching up with the scroll */
+    busy: () => !still && Math.abs(aS - lastTarget) > 1e-3,
     /** the passage is near enough the screen to want frames */
     near: (st: LayerState) => {
       const a = aOf(st);
