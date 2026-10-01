@@ -1,0 +1,9 @@
+{
+  "_readme": "Viewpoints for pipeline/skyline.py: where the Abisko room's night skies are seen from. Points as in records.json (a photo id or an archive file's own GPS), landmarks as Wikidata items. No coordinate is typed here.",
+  "room": "abisko",
+  "out": "site/src/atmosphere/records/generated/abisko/skyline.json",
+  "viewpoints": [
+    {"id": "night-one", "label": "the night-one site, seven kilometres east of Abisko", "point": {"photo": "abisko-20250320-003"}, "landmarks": ["Q734943"]},
+    {"id": "abisko", "label": "Abisko, the phone-aurora spot", "point": {"file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1315__27ECD1F3-5389-4CBA-9531-6C177B325B4C.HEIC", "note": "the phone-aurora spot"}, "landmarks": ["Q734943"]}
+  ]
+}
