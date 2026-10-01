@@ -119,7 +119,7 @@ export class CharacterFilter {
    * its threshold, eased, followed with LIGHT_TAU and rate-limited to LIGHT_RATE per second.
    */
   lightsFor(thresholds: number[], dt: number, jump = false, tauScale = 1): number[] {
-    const k = Math.max(0.01, tauScale);
+    const ks = Math.max(0.01, tauScale);
     const a = this.c.act;
     const h = Math.min(0.25, Math.max(0, dt));
     if (this.lights.length !== thresholds.length) {
@@ -131,8 +131,8 @@ export class CharacterFilter {
       const want = th <= 0 ? 1 : x * x * (3 - 2 * x);
       if (jump) return want;
       const cur = this.lights[k];
-      const next = follow(cur, want, LIGHT_TAU * k, h);
-      const lim = (LIGHT_RATE / k) * h;
+      const next = follow(cur, want, LIGHT_TAU * ks, h);
+      const lim = (LIGHT_RATE / ks) * h;
       return cur + Math.max(-lim, Math.min(lim, next - cur));
     }));
   }

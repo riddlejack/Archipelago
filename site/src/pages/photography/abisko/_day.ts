@@ -333,6 +333,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   const releaseFx = () => {
     for (const c of [frostC, fxC]) c.width = c.height = 1;
     frostCache = null;
+    frostLines = null;
     frostKey = '';
     fxDirty = false;
   };
@@ -379,6 +380,8 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   let stillDrawn = '';
   let frostSegs: FrostSeg[] = [];
   let frostCache: HTMLCanvasElement | null = null;
+  let frostDrawnTo = -1;
+  let frostLines: HTMLCanvasElement | null = null;
   let lakeRows: HTMLElement[] = [];
   let railEls: HTMLElement[] = [];
   let dpr = 1;
@@ -649,46 +652,64 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, st.vw, st.vh);
     if (dayK <= 0.01) return;
-    // the crystals up to the reach, cached until the reach changes
+    // The crystals, grown into a cache: each frame draws only the segments the reach has newly passed,
+    // each at the opacity it has once the frost has reached its target (the soft fade towards the target's
+    // edge), so the growth costs a few strokes a frame and the grown frost is what it always was. A new
+    // target (a warmer or colder photograph), or a reach that shrinks, starts the cache again.
     const rk = Math.round(reachNow);
-    if (!frostCache || frostCache.dataset.reach !== String(rk)) {
+    const T = Math.max(1, Math.round(target));
+    const cw = Math.round(st.vw * dpr);
+    const chh = Math.round(st.vh * dpr);
+    if (!frostCache || frostCache.width !== cw || frostCache.height !== chh || frostCache.dataset.target !== String(T) || rk < frostDrawnTo - 12) {
+      // two layers, the white edges under the lines, so a new segment's edge never covers an older line
       const c = frostCache ?? document.createElement('canvas');
-      c.width = Math.round(st.vw * dpr);
-      c.height = Math.round(st.vh * dpr);
-      const g = c.getContext('2d')!;
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.clearRect(0, 0, st.vw, st.vh);
-      // a milky haze in the corners, as deep as the crystals
-      for (const [cx, cy] of [[0, 0], [st.vw, 0], [0, st.vh], [st.vw, st.vh]]) {
-        const rad = rk * 1.25;
-        const grd = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
-        grd.addColorStop(0, 'rgba(196,214,234,0.6)');
-        grd.addColorStop(0.5, 'rgba(208,224,240,0.26)');
-        grd.addColorStop(1, 'rgba(220,232,244,0)');
-        g.fillStyle = grd;
-        g.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+      const l = frostLines ?? document.createElement('canvas');
+      for (const x of [c, l]) {
+        x.width = cw;
+        x.height = chh;
+        x.getContext('2d')!.clearRect(0, 0, cw, chh);
       }
-      g.lineCap = 'round';
-      // a white edge under each line, then the line: frost reads as a pale relief on the white
-      for (const pass of [0, 1]) {
+      c.dataset.target = String(T);
+      frostCache = c;
+      frostLines = l;
+      frostDrawnTo = -1;
+    }
+    if (rk > frostDrawnTo && frostLines) {
+      const layers = [frostCache.getContext('2d')!, frostLines.getContext('2d')!];
+      layers.forEach((g, pass) => {
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.lineCap = 'round';
         g.strokeStyle = pass ? 'rgba(104,136,174,0.55)' : 'rgba(255,255,255,0.9)';
-        for (const s of frostSegs) {
-          if (s.d > rk) break;
-          const fade = 1 - smooth((s.d - rk * 0.7) / (rk * 0.3));
+        for (const sg of frostSegs) {
+          if (sg.d <= frostDrawnTo) continue;
+          if (sg.d > rk) break;
+          const fade = 1 - smooth((sg.d - T * 0.7) / (T * 0.3));
+          if (fade <= 0) continue;
           g.globalAlpha = fade;
-          g.lineWidth = (pass ? 0.7 : 1.6) * s.w;
+          g.lineWidth = (pass ? 0.7 : 1.6) * sg.w;
           g.beginPath();
-          g.moveTo(s.x0 + (pass ? 0 : 0.4), s.y0 + (pass ? 0 : 0.6));
-          g.lineTo(s.x1 + (pass ? 0 : 0.4), s.y1 + (pass ? 0 : 0.6));
+          g.moveTo(sg.x0 + (pass ? 0 : 0.4), sg.y0 + (pass ? 0 : 0.6));
+          g.lineTo(sg.x1 + (pass ? 0 : 0.4), sg.y1 + (pass ? 0 : 0.6));
           g.stroke();
         }
-      }
-      g.globalAlpha = 1;
-      c.dataset.reach = String(rk);
-      frostCache = c;
+        g.globalAlpha = 1;
+      });
+      frostDrawnTo = rk;
+    }
+    // a milky haze in the corners, as deep as the crystals
+    ctx.globalAlpha = dayK;
+    for (const [cx, cy] of [[0, 0], [st.vw, 0], [0, st.vh], [st.vw, st.vh]]) {
+      const rad = Math.max(1, rk * 1.25);
+      const grd = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+      grd.addColorStop(0, 'rgba(196,214,234,0.6)');
+      grd.addColorStop(0.5, 'rgba(208,224,240,0.26)');
+      grd.addColorStop(1, 'rgba(220,232,244,0)');
+      ctx.fillStyle = grd;
+      ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
     }
     ctx.globalAlpha = dayK;
     ctx.drawImage(frostCache, 0, 0, st.vw, st.vh);
+    if (frostLines) ctx.drawImage(frostLines, 0, 0, st.vw, st.vh);
     ctx.globalAlpha = 1;
     // never up to a photograph: cut a soft margin around every one on screen. The soft-edged cut-outs are
     // drawn at a quarter of CSS resolution (a blur there is cheap) and laid on scaled up.
