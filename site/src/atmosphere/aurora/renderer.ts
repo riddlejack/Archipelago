@@ -81,25 +81,13 @@ export interface AuroraFrame {
   violet: [number, number, number];
 }
 
-const R_EARTH = 6371;
 const N_SAMPLES = 340;
 const MAX_CURTAINS = 8;
-/** floats per vertex: pos xyz, u | h, hl, top, w | n xyz, edge */
-const STRIDE = 12;
 const DEG = Math.PI / 180;
 
 function hash1(i: number): number {
   const s = Math.sin(i * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
-}
-/** 1D gradient noise, quintic fade, about -1..1. */
-function gnoise(x: number): number {
-  const i = Math.floor(x);
-  const f = x - i;
-  const g0 = hash1(i) * 2 - 1;
-  const g1 = hash1(i + 1) * 2 - 1;
-  const u = f * f * f * (f * (f * 6 - 15) + 10);
-  return (g0 * f * (1 - u) + g1 * (f - 1) * u) * 2.2;
 }
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -128,19 +116,86 @@ uniform float uFocal; // CSS px
 uniform vec2 uView;  // CSS px
 `;
 
+// The curtains' geometry is computed here, on the GPU, from a static strip of sample indices: per sample
+// the folded foot line (long swings, S-folds, curls and ripples, all smooth noise on the geometry's clock),
+// the lower border's height, the rays' tops, the patchiness and the distance fade; the sheet's two edges
+// stand on it along the field line. Nothing is rebuilt on the CPU per frame.
 const VERT_STRIP = `#version 300 es
-in vec4 a0; in vec4 a1; in vec4 a2;
+precision highp float;
+in vec2 aJ; // sample index, 0 bottom edge / 1 top edge
 ${CAM_GLSL}
+uniform float uN;
+uniform float uGeoT;
+uniform float uRt;
+uniform float uRichV;
+uniform vec2 uMn; uniform vec2 uMe;
+uniform vec3 uBv; uniform float uSi;
+// this sheet: D, seed, fold, L (0 or 1); its light; up to two curls (centre, radius, wind)
+uniform vec4 uSheet;
+uniform float uLit;
+uniform vec3 uCurl0; uniform vec3 uCurl1;
 out vec3 vPos; out float vU; out float vH; out float vHl; out float vTop; out float vW; out vec3 vN;
+float h1(float i){ return fract(sin(i * 127.1 + 311.7) * 43758.5453); }
+float gn(float x){
+  float i = floor(x); float f = x - i;
+  float g0 = h1(i) * 2.0 - 1.0; float g1 = h1(i + 1.0) * 2.0 - 1.0;
+  float u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  return (g0 * f * (1.0 - u) + g1 * (f - 1.0) * u) * 2.2;
+}
+float sinh_(float x){ return 0.5 * (exp(x) - exp(-x)); }
+float uOf(float j){
+  float Dm = max(abs(uSheet.x), 110.0);
+  float T = log(2600.0 / Dm + sqrt(2600.0 * 2600.0 / (Dm * Dm) + 1.0));
+  return Dm * sinh_(-T + 2.0 * T * j / (uN - 1.0));
+}
+vec2 curl(vec3 c, float u, inout float along){
+  if (c.z < 0.01) return vec2(0.0);
+  float W = c.y * 1.35;
+  float ph = 6.2831853 * smoothstep(c.x - W, c.x + W, u);
+  along += -c.y * sin(ph) * c.z;
+  return vec2(0.0, c.y * (1.0 - cos(ph)) * c.z);
+}
+vec2 foot(float j){
+  float u = uOf(j);
+  float t = uGeoT; float sd = uSheet.y; float fold = uSheet.z;
+  float across = uSheet.x + (uSheet.w - 0.5) * 9.0
+    + gn(u * 0.0021 + sd * 7.1 + t * 0.006) * fold
+    + gn(u * 0.0068 + sd * 1.7 - t * 0.011) * fold * 0.42
+    + gn(u * 0.028 + sd * 3.3 - uRt * 0.22) * 2.4;
+  float along = u + gn(u * 0.0085 + sd * 5.3 + t * 0.009) * fold * 0.38;
+  across += curl(uCurl0, u, along).y;
+  across += curl(uCurl1, u, along).y;
+  return uMe * along + uMn * across;
+}
 void main(){
-  vec3 p = a0.xyz;
-  vPos = p; vU = a0.w; vH = a1.x; vHl = a1.y; vTop = a1.z; vW = a1.w; vN = a2.xyz;
-  float w = dot(p, uF);
-  float x = dot(p, uR);
-  float y = dot(p, uU);
-  gl_Position = vec4((2.0 * uC.x / uView.x - 1.0) * w + (2.0 * uFocal / uView.x) * x,
-                     (1.0 - 2.0 * uC.y / uView.y) * w + (2.0 * uFocal / uView.y) * y,
-                     0.0, w);
+  float j = aJ.x;
+  float u = uOf(j);
+  float t = uGeoT; float sd = uSheet.y;
+  vec2 p = foot(j);
+  vec2 tg = foot(min(uN - 1.0, j + 1.0)) - foot(max(0.0, j - 1.0));
+  vec3 n = vec3(tg.y * uBv.z, -tg.x * uBv.z, tg.x * uBv.y - tg.y * uBv.x);
+  float nl = length(n);
+  n = nl > 0.0 ? n / nl : vec3(1.0, 0.0, 0.0);
+  float s = max(1.0, length(p));
+  float drop = s * s / (2.0 * 6371.0);
+  float hl = 106.0 + gn(u * 0.011 + sd + t * 0.01) * 3.5 + gn(u * 0.05 + sd * 2.0 - uRt * 0.05) * 1.0;
+  float top = hl + 70.0 + (55.0 + 190.0 * uRichV) * (0.5 + 0.5 * gn(u * 0.0042 + sd * 9.1 + t * 0.004));
+  float pn = 0.5 + 0.5 * gn(u * 0.0052 + sd * 4.3 + t * 0.005);
+  float ptch = 0.05 + 0.95 * smoothstep(0.3, 0.8, pn);
+  float fade = (1.0 - smoothstep(1100.0, 2300.0, s)) * (1.0 - smoothstep(1950.0, 2600.0, abs(u)));
+  float w = uLit * ptch * fade;
+  // the sheet's top edge: 70 km over the tallest ray (the light's tail there is under a thousandth of the
+  // body); up to 450 km only when the red tops are lit (rich), whose glow reaches that high
+  float h = aJ.y < 0.5 ? hl - 30.0 : (uRichV < 0.004 ? top + 70.0 : max(top + 70.0, 450.0));
+  float k = (h - hl) / uSi;
+  vec3 pos = vec3(p, hl - drop) + uBv * k;
+  vPos = pos; vU = u + uSheet.w * 173.3; vH = h; vHl = hl; vTop = top; vW = w; vN = n;
+  float ww = dot(pos, uF);
+  float x = dot(pos, uR);
+  float y = dot(pos, uU);
+  gl_Position = vec4((2.0 * uC.x / uView.x - 1.0) * ww + (2.0 * uFocal / uView.x) * x,
+                     (1.0 - 2.0 * uC.y / uView.y) * ww + (2.0 * uFocal / uView.y) * y,
+                     0.0, ww);
 }
 `;
 
@@ -392,7 +447,6 @@ export class AuroraRenderer {
   private u = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   private quad: WebGLBuffer;
   private vbuf: WebGLBuffer;
-  private verts = new Float32Array(MAX_CURTAINS * 2 * (N_SAMPLES - 1) * 6 * STRIDE);
   private light: Target;
   private g1: Target;
   private g2: Target;
@@ -401,6 +455,8 @@ export class AuroraRenderer {
   private quadVao: WebGLVertexArrayObject;
   /** canvas px per CSS px; the page lowers it to hold the frame rate */
   scale = 1;
+  /** blur passes for the glow (each one horizontal and one vertical): 2 at full quality */
+  glowPasses = 2;
   /** debug: wait for the GPU after each draw and record how long the draw took (ms) */
   timing = false;
   lastMs = 0;
@@ -430,11 +486,7 @@ export class AuroraRenderer {
       const p = gl.createProgram()!;
       gl.attachShader(p, sh(gl.VERTEX_SHADER, v));
       gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f));
-      gl.bindAttribLocation(p, 0, v.includes('in vec2 p;') ? 'p' : 'a0');
-      if (!v.includes('in vec2 p;')) {
-        gl.bindAttribLocation(p, 1, 'a1');
-        gl.bindAttribLocation(p, 2, 'a2');
-      }
+      gl.bindAttribLocation(p, 0, v.includes('in vec2 p;') ? 'p' : 'aJ');
       gl.linkProgram(p);
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link');
       this.u.set(p, new Map());
@@ -457,17 +509,17 @@ export class AuroraRenderer {
         gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
       }
     }
+    // one static strip of sample indices, drawn once per lit sheet
+    const idx = new Float32Array(N_SAMPLES * 4);
+    for (let j = 0; j < N_SAMPLES; j++) idx.set([j, 0, j, 1], j * 4);
     this.vbuf = gl.createBuffer()!;
     this.stripVao = gl.createVertexArray()!;
     gl.bindVertexArray(this.stripVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbuf);
-    gl.bufferData(gl.ARRAY_BUFFER, this.verts.byteLength, gl.DYNAMIC_DRAW);
-    ['a0', 'a1', 'a2'].forEach((n, k) => {
-      const a = gl.getAttribLocation(this.strip, n);
-      if (a < 0) return;
-      gl.enableVertexAttribArray(a);
-      gl.vertexAttribPointer(a, 4, gl.FLOAT, false, STRIDE * 4, k * 16);
-    });
+    gl.bufferData(gl.ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+    const aj = gl.getAttribLocation(this.strip, 'aJ');
+    gl.enableVertexAttribArray(aj);
+    gl.vertexAttribPointer(aj, 2, gl.FLOAT, false, 8, 0);
     gl.bindVertexArray(null);
 
     // half floats where the device can render to them, else 8 bits scaled down
@@ -524,132 +576,24 @@ export class AuroraRenderer {
     this.alloc(this.g2, gw, gh);
   }
 
-  /** The curtains' strips as triangles in local km; returns the vertex count. */
-  private geometry(q: AuroraFrame): number {
-    const out = this.verts;
+  /** The sheets to draw this frame: each curtain as two sheets a few kilometres apart (a curtain has
+   * depth; seen edge-on it is a soft band, not a line), with its curls wound for the geometry's clock. */
+  private sheets(q: AuroraFrame): { cu: CurtainDef; L: number; lit: number; curls: [number, number, number][] }[] {
+    const out: { cu: CurtainDef; L: number; lit: number; curls: [number, number, number][] }[] = [];
     const t = q.geoT;
-    const rt = q.rayT;
-    const mn = [Math.sin(q.magNorth * DEG), Math.cos(q.magNorth * DEG)];
-    const me = [Math.cos(q.magNorth * DEG), -Math.sin(q.magNorth * DEG)];
-    const ci = Math.cos(q.incl * DEG);
-    const si = Math.sin(q.incl * DEG);
-    // up along the field: tilted towards magnetic south
-    const bv = [-mn[0] * ci, -mn[1] * ci, si];
-    const rich = q.ch.rich;
-    let n = 0;
-    const PX = new Float32Array(N_SAMPLES);
-    const PY = new Float32Array(N_SAMPLES);
-    const U = new Float32Array(N_SAMPLES);
-    const rec = new Float32Array(N_SAMPLES * 16);
-    // each curtain is drawn as two sheets a few kilometres apart, with their own rays: a curtain has
-    // depth, and seen edge-on it is a soft band rather than a line
-    const layers: [CurtainDef, number, number][] = [];
     q.curtains.forEach((cu, k) => {
-      if (k < MAX_CURTAINS) for (let L = 0; L < 2; L++) layers.push([cu, (q.lights[k] ?? 0) * 0.56, L]);
-    });
-    layers.forEach(([cu, light, L]) => {
-      const lit = light * cu.weight;
+      if (k >= MAX_CURTAINS) return;
+      const lit = (q.lights[k] ?? 0) * 0.56 * cu.weight;
       if (lit < 0.004) return;
       const sd = cu.seed;
-      const Dm = Math.max(Math.abs(cu.D), 110);
-      const Umax = 2600;
-      const T = Math.asinh(Umax / Dm);
-      // curls: where they stand along the line, how big, and how far each is wound (slowly in time)
-      const curls: { c: number; r: number; k: number }[] = [];
-      for (let k = 0; k < cu.curls; k++) {
-        const wind = smoothstep(0.15, 0.85, 0.5 + 0.5 * Math.sin(t * 0.021 + k * 2.4 + sd * 1.3));
-        if (wind < 0.01) continue;
-        curls.push({ c: (hash1(sd * 13 + k) * 2 - 1) * 420 + 90 * Math.sin(t * 0.008 + k + sd), r: 22 + 30 * hash1(sd * 7 + k * 3), k: wind });
+      const curls: [number, number, number][] = [];
+      for (let c = 0; c < Math.min(2, cu.curls); c++) {
+        const wind = smoothstep(0.15, 0.85, 0.5 + 0.5 * Math.sin(t * 0.021 + c * 2.4 + sd * 1.3));
+        curls.push([(hash1(sd * 13 + c) * 2 - 1) * 420 + 90 * Math.sin(t * 0.008 + c + sd), 22 + 30 * hash1(sd * 7 + c * 3), wind]);
       }
-      for (let j = 0; j < N_SAMPLES; j++) {
-        const u = Dm * Math.sinh(-T + (2 * T * j) / (N_SAMPLES - 1));
-        U[j] = u;
-        // the folds: long swings and shorter S-folds on the geometry's clock; small ripples travelling
-        // along the line on the ripples' phase
-        let across =
-          cu.D +
-          (L - 0.5) * 9 +
-          gnoise(u * 0.0021 + sd * 7.1 + t * 0.006) * cu.fold +
-          gnoise(u * 0.0068 + sd * 1.7 - t * 0.011) * cu.fold * 0.42 +
-          gnoise(u * 0.028 + sd * 3.3 - rt * 0.22) * 2.4;
-        let along = u + gnoise(u * 0.0085 + sd * 5.3 + t * 0.009) * cu.fold * 0.38;
-        for (const c of curls) {
-          const W = c.r * 1.35;
-          const ph = 2 * Math.PI * smoothstep(c.c - W, c.c + W, u);
-          along += -c.r * Math.sin(ph) * c.k;
-          across += c.r * (1 - Math.cos(ph)) * c.k;
-        }
-        PX[j] = me[0] * along + mn[0] * across;
-        PY[j] = me[1] * along + mn[1] * across;
-      }
-      for (let j = 0; j < N_SAMPLES; j++) {
-        const u = U[j];
-        const px = PX[j];
-        const py = PY[j];
-        const s = Math.max(1, Math.hypot(px, py));
-        const drop = (s * s) / (2 * R_EARTH);
-        const hl = 106 + gnoise(u * 0.011 + sd + t * 0.01) * 3.5 + gnoise(u * 0.05 + sd * 2 - rt * 0.05) * 1.0;
-        const top = hl + 70 + (55 + 190 * rich) * (0.5 + 0.5 * gnoise(u * 0.0042 + sd * 9.1 + t * 0.004));
-        const pn = 0.5 + 0.5 * gnoise(u * 0.0052 + sd * 4.3 + t * 0.005);
-        const patch = 0.05 + 0.95 * smoothstep(0.3, 0.8, pn);
-        const fade = smoothstep(2300, 1100, s) * smoothstep(Umax, Umax * 0.75, Math.abs(u));
-        const w = lit * patch * fade;
-        const j0 = Math.max(0, j - 1);
-        const j1 = Math.min(N_SAMPLES - 1, j + 1);
-        const tx = PX[j1] - PX[j0];
-        const ty = PY[j1] - PY[j0];
-        // normal = tangent x b
-        let nx = ty * bv[2];
-        let ny = -tx * bv[2];
-        let nz = tx * bv[1] - ty * bv[0];
-        const nl = Math.hypot(nx, ny, nz) || 1;
-        nx /= nl;
-        ny /= nl;
-        nz /= nl;
-        const r = j * 16;
-        rec[r] = px;
-        rec[r + 1] = py;
-        rec[r + 2] = hl - drop;
-        rec[r + 3] = u + L * 173.3;
-        rec[r + 4] = hl;
-        rec[r + 5] = top;
-        rec[r + 6] = w;
-        rec[r + 7] = nx;
-        rec[r + 8] = ny;
-        rec[r + 9] = nz;
-      }
-      const put = (j: number, h: number) => {
-        const r = j * 16;
-        const hl = rec[r + 4];
-        const k = (h - hl) / si;
-        out[n++] = rec[r] + bv[0] * k;
-        out[n++] = rec[r + 1] + bv[1] * k;
-        out[n++] = rec[r + 2] + bv[2] * k;
-        out[n++] = rec[r + 3];
-        out[n++] = h;
-        out[n++] = hl;
-        out[n++] = rec[r + 5];
-        out[n++] = rec[r + 6];
-        out[n++] = rec[r + 7];
-        out[n++] = rec[r + 8];
-        out[n++] = rec[r + 9];
-        out[n++] = 0;
-      };
-      for (let j = 0; j < N_SAMPLES - 1; j++) {
-        if (rec[j * 16 + 6] < 0.002 && rec[(j + 1) * 16 + 6] < 0.002) continue;
-        const b0 = rec[j * 16 + 4] - 30;
-        const b1 = rec[(j + 1) * 16 + 4] - 30;
-        const t0 = Math.max(rec[j * 16 + 5] + 70, 450);
-        const t1 = Math.max(rec[(j + 1) * 16 + 5] + 70, 450);
-        put(j, b0);
-        put(j, t0);
-        put(j + 1, b1);
-        put(j + 1, b1);
-        put(j, t0);
-        put(j + 1, t1);
-      }
+      for (let L = 0; L < 2; L++) out.push({ cu, L, lit, curls });
     });
-    return n / STRIDE;
+    return out;
   }
 
   private camUniforms(p: WebGLProgram, c: Camera): void {
@@ -681,12 +625,12 @@ export class AuroraRenderer {
     const scale = W / c.vw;
 
     // pass 1: the curtains, adding light
-    const count = this.geometry(q);
+    const sheets = this.sheets(q);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.light.fbo);
     gl.viewport(0, 0, W, H);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    if (count > 0) {
+    if (sheets.length > 0) {
       const p = this.strip;
       gl.useProgram(p);
       this.camUniforms(p, c);
@@ -700,12 +644,30 @@ export class AuroraRenderer {
       gl.uniform3f(this.loc(p, 'uPink'), ...q.pink);
       gl.uniform3f(this.loc(p, 'uRed'), ...q.red);
       gl.uniform3f(this.loc(p, 'uViolet'), ...q.violet);
+      const mn = [Math.sin(q.magNorth * DEG), Math.cos(q.magNorth * DEG)];
+      const me = [Math.cos(q.magNorth * DEG), -Math.sin(q.magNorth * DEG)];
+      const ci = Math.cos(q.incl * DEG);
+      const si = Math.sin(q.incl * DEG);
+      gl.uniform1f(this.loc(p, 'uN'), N_SAMPLES);
+      gl.uniform1f(this.loc(p, 'uGeoT'), q.geoT);
+      gl.uniform1f(this.loc(p, 'uRt'), q.rayT);
+      gl.uniform1f(this.loc(p, 'uRichV'), q.ch.rich);
+      gl.uniform2f(this.loc(p, 'uMn'), mn[0], mn[1]);
+      gl.uniform2f(this.loc(p, 'uMe'), me[0], me[1]);
+      gl.uniform3f(this.loc(p, 'uBv'), -mn[0] * ci, -mn[1] * ci, si);
+      gl.uniform1f(this.loc(p, 'uSi'), si);
       gl.bindVertexArray(this.stripVao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.vbuf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.verts, 0, count * STRIDE);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
-      gl.drawArrays(gl.TRIANGLES, 0, count);
+      for (const sh of sheets) {
+        gl.uniform4f(this.loc(p, 'uSheet'), sh.cu.D, sh.cu.seed, sh.cu.fold, sh.L);
+        gl.uniform1f(this.loc(p, 'uLit'), sh.lit);
+        const c0 = sh.curls[0] ?? [0, 1, 0];
+        const c1 = sh.curls[1] ?? [0, 1, 0];
+        gl.uniform3f(this.loc(p, 'uCurl0'), c0[0], c0[1], c0[2]);
+        gl.uniform3f(this.loc(p, 'uCurl1'), c1[0], c1[1], c1[2]);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, N_SAMPLES * 2);
+      }
       gl.disable(gl.BLEND);
     }
 
@@ -721,14 +683,15 @@ export class AuroraRenderer {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.useProgram(this.blur);
     gl.uniform1i(this.loc(this.blur, 'uTex'), 0);
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < this.glowPasses; k++) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.g2.fbo);
       gl.bindTexture(gl.TEXTURE_2D, this.g1.tex);
-      gl.uniform2f(this.loc(this.blur, 'uDir'), (1 + k) / this.g1.w, 0);
+      const step = this.glowPasses === 1 ? 1.6 : 1 + k;
+      gl.uniform2f(this.loc(this.blur, 'uDir'), step / this.g1.w, 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.g1.fbo);
       gl.bindTexture(gl.TEXTURE_2D, this.g2.tex);
-      gl.uniform2f(this.loc(this.blur, 'uDir'), 0, (1 + k) / this.g1.h);
+      gl.uniform2f(this.loc(this.blur, 'uDir'), 0, step / this.g1.h);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
 
@@ -770,6 +733,19 @@ export class AuroraRenderer {
     gl.uniform1f(this.loc(p, 'uIn'), 1 / this.fmt.outScale);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.bindVertexArray(null);
+  }
+
+  /** Let go of the canvas and the buffers (the sky is far off screen); the next draw allocates them again. */
+  release(): void {
+    for (const t of [this.light, this.g1, this.g2]) this.alloc(t, 4, 4);
+    this.canvas.width = 1;
+    this.canvas.height = 1;
+  }
+
+  /** Bytes held by the canvas and the buffers now (an estimate of GPU memory). */
+  bytes(): number {
+    const bpp = this.fmt.internal === this.gl.RGBA16F ? 8 : 4;
+    return this.canvas.width * this.canvas.height * 4 * 2 + [this.light, this.g1, this.g2].reduce((a, t) => a + t.w * t.h * bpp, 0);
   }
 
   clear(): void {

@@ -23,6 +23,7 @@
 // lope), ?team=0.4:0.25:120 (held at that speed, px/s), ?team=0.4:stand, ?team=0.4::120 (legs moving at
 // that speed, in place); &poke=dog1..dog8|musher|jack (repeats every 4 s); &idle=12 (seconds standing);
 // &teamclock=manual (window.__team.step(ms) advances time, for frame captures).
+import { governor, TIER_MAX } from '../../../components/room/governor';
 import type { LayerState } from '../../../components/room/layers';
 import { COATS, Dog, type Gait, type Life } from './_team/dog';
 import { type Pt, type RGBA, TAU, clamp01, grainTile, hash, lerp, parseColor, smooth, softDot } from './_team/ink';
@@ -99,6 +100,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
   const idleQ = qs.has('idle') ? Number(qs.get('idle')) : null;
   const manual = qs.get('teamclock') === 'manual';
 
+  let paperCss0: string | null = null;
   const grain = grainTile();
   const grainPat = lctx.createPattern(grain, 'repeat');
   const puffImg = softDot([236, 242, 250]);
@@ -350,9 +352,10 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
 
   // --- one frame of simulation and drawing ---
   const run = (st: LayerState, dt: number, r: DOMRect) => {
-    const still = forceStill || st.reducedMotion || st.vw < 768;
+    const still = forceStill || st.reducedMotion || st.vw < 768 || governor().tier >= TIER_MAX;
     if (!still) ensureKeys();
-    const paperCss = getComputedStyle(room).getPropertyValue('--day-ground').trim() || '#f2f5f8';
+    // the day ground is fixed for the room: read once, not every frame (a style read forces a recalc)
+    const paperCss = (paperCss0 ??= getComputedStyle(room).getPropertyValue('--day-ground').trim() || '#f2f5f8');
     const paper: RGBA = parseColor(paperCss, [242, 245, 248, 1]);
     // scale: the strip's height sets it; fitted to the column when still
     U = Math.min(H * 0.245, still ? ((cr - cl) * 0.94) / (TEAM_LEN + 0.6) : Infinity);
@@ -806,7 +809,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       return;
     }
     const rr = measure();
-    const still = forceStill || st.reducedMotion || st.vw < 768;
+    const still = forceStill || st.reducedMotion || st.vw < 768 || governor().tier >= TIER_MAX;
     const dt = lastT ? Math.min(0.05, Math.max(0, (st.now - lastT) / 1000)) : 0;
     lastT = st.now;
     if (manual) return;

@@ -109,7 +109,11 @@ const sig = new Map(photos.map((p) => [p.id, signature(p, tripOf(p))]));
 const expo = new Map(photos.map((p) => [p.id, exposureParts(p).join(' · ')]));
 const amb = initialAmbient(room, photos);
 const wide = mapKind === 'none';
-const SIZES = wide ? '100vw' : '(min-width: 960px) calc(100vw - 340px), 100vw';
+const SIZES = wide ? '100vw' : '(min-width: 960px) calc(100vw - 260px), 100vw';
+// A cell of a row is a share of the column (less the row's padding and gaps): its sizes say so, so the
+// browser never fetches and decodes a 2200 px rendition for a 400 px cell. The rail is at least 260 px.
+const cellSizes = (share: number, gaps: number) =>
+  wide ? `calc((100vw - 48px - ${gaps}px) * ${share.toFixed(4)})` : `(min-width: 960px) calc((100vw - 308px - ${gaps}px) * ${share.toFixed(4)}), 100vw`;
 const alt = (p: Photo) => p.title ?? p.place;
 const mapLabel = `Map of ${room.basemap?.water[0]?.name ?? room.title} with the recorded location of the photograph in view`;
 const firstId = order[0];
@@ -196,7 +200,7 @@ const payload: RoomPayload = {
 };
 // Safe inside <script type="application/json">: no "</script>" can survive.
 const json = JSON.stringify(payload).replace(/</g, '\\u003c');
-const photoProps = (p: Photo) => ({ photo: p, sig: sig.get(p.id)!, exposure: expo.get(p.id)!, sizes: SIZES });
+const photoProps = (p: Photo, sizes = SIZES) => ({ photo: p, sig: sig.get(p.id)!, exposure: expo.get(p.id)!, sizes });
 const variants = local ? (room.variants ?? []) : [];
 ---
 
@@ -356,7 +360,7 @@ const variants = local ? (room.variants ?? []) : [];
                     <div class="row row--stacked" style={`--ksum:${ksum.toFixed(4)};--gku:${gku.toFixed(2)}px;--gaps:${(cells.length - 1) * ROW_GAP_PX}px${maxvh}`}>
                       {cells.map(({ c, k, under }) => (
                         <div class:list={['row__cell', { 'row__cell--stack': !!under }]} style={`--k:${k.toFixed(4)}`}>
-                          {'id' in c ? <RoomPhoto {...photoProps(all.get(c.id)!)} size="thumb" /> : <Fragment set:html={slotHtml[c.slot]} />}
+                          {'id' in c ? <RoomPhoto {...photoProps(all.get(c.id)!, cellSizes(k / ksum, (cells.length - 1) * ROW_GAP_PX))} size="thumb" /> : <Fragment set:html={slotHtml[c.slot]} />}
                           {under && <div class="row__under"><Fragment set:html={slotHtml[under.slot]} /></div>}
                         </div>
                       ))}
@@ -368,7 +372,7 @@ const variants = local ? (room.variants ?? []) : [];
                 <div class="row" data-arrive-target style={`--sum:${sum.toFixed(4)};--n:${cells.length}${maxvh}`}>
                   {cells.map(({ c, ar, grow, small }) => (
                     <div class:list={['row__cell', { 'row__cell--small': small }]} style={`--grow:${grow.toFixed(4)};--ar:${ar.toFixed(4)}`}>
-                      {'id' in c ? <RoomPhoto {...photoProps(all.get(c.id)!)} size="thumb" /> : <Fragment set:html={slotHtml[c.slot]} />}
+                      {'id' in c ? <RoomPhoto {...photoProps(all.get(c.id)!, cellSizes(grow / sum, (cells.length - 1) * ROW_GAP_PX))} size="thumb" /> : <Fragment set:html={slotHtml[c.slot]} />}
                     </div>
                   ))}
                 </div>
@@ -379,10 +383,10 @@ const variants = local ? (room.variants ?? []) : [];
               return (
                 <div class="duo" data-arrive-target style={`--ar-a:${(a.width / a.height).toFixed(4)};--ar-b:${(b.width / b.height).toFixed(4)}`}>
                   <div class="duo__cell duo__cell--a">
-                    <RoomPhoto {...photoProps(a)} inDuo />
+                    <RoomPhoto {...photoProps(a, cellSizes(a.width / a.height / (a.width / a.height + b.width / b.height), 14))} inDuo />
                   </div>
                   <div class="duo__cell duo__cell--b">
-                    <RoomPhoto {...photoProps(b)} inDuo />
+                    <RoomPhoto {...photoProps(b, cellSizes(b.width / b.height / (a.width / a.height + b.width / b.height), 14))} inDuo />
                   </div>
                 </div>
               );

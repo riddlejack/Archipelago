@@ -14,7 +14,10 @@
 // - one caption line in the rail: the wind and temperature it is drawing (in mph and °F, units.ts).
 // The sled team over the dog rows is _team.ts.
 //
-// Everything stops while the day section and its gap are off screen. Reduced motion and phones get
+// Everything stops while the day section and its gap are off screen, and the canvases let go of their
+// memory (the cloud bank's, the frost's and the flakes' are each a full screen at device resolution) until
+// the visitor comes near again. Their resolution follows the room's governor (components/room/governor.ts).
+// Reduced motion and phones get
 // still end states: a still bank drawn once into the gap, anchored to the page, a light fixed scatter of flakes (reduced motion at
 // rail widths only), the frost at its reach without growth, no crack.
 //
@@ -28,6 +31,7 @@ import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../co
 import { mountTeam } from './_team';
 import { CloudBank, oklchToRGB, type CloudColours, type CloudLayer } from './_cloud';
 import { degF, mph } from '../../../components/ledger/units';
+import { governor, layerDpr, TIER_MAX } from '../../../components/room/governor';
 
 interface DW {
   t: number;
@@ -311,6 +315,27 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   const fxC = canvas(5);
   const fctx = frostC.getContext('2d')!;
   const xctx = fxC.getContext('2d')!;
+  const maskC = document.createElement('canvas');
+  const mctx = maskC.getContext('2d')!;
+  // the frost and flakes canvases: full size only while the day is near (fxOn), one pixel otherwise
+  let fxOn = false;
+  const sizeFx = () => {
+    for (const c of [frostC, fxC]) {
+      const w = Math.round(W * dpr);
+      const h = Math.round(H * dpr);
+      if (c.width !== w || c.height !== h) {
+        c.width = w;
+        c.height = h;
+      }
+    }
+    frostKey = '';
+  };
+  const releaseFx = () => {
+    for (const c of [frostC, fxC]) c.width = c.height = 1;
+    frostCache = null;
+    frostKey = '';
+    fxDirty = false;
+  };
 
   // the cloud bank (_cloud.ts): on the fixed sky host while it moves; under reduced motion and on
   // phones, a still bank drawn once into the gap itself, anchored to the page
@@ -320,8 +345,19 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   cloudC.className = 'cloud-bank';
   const bank = CloudBank.create(cloudC);
   if (bank) room.dataset.drift = '';
-  const nightRGB = (): RGB => oklchToRGB(getComputedStyle(room).getPropertyValue('--ambient')) ?? [10, 22, 18];
-  const colours = (nightK: number): CloudColours => ({ day: DAY, shade: CLOUD_SHADE, lit: [255, 255, 255], night: nightRGB(), nightK });
+  // the night ground's colour: the ground the room has just set (no style read)
+  let nightCss = '';
+  let nightRgb: RGB = [10, 22, 18];
+  const nightRGB = (css?: string): RGB => {
+    const c = css || getComputedStyle(room).getPropertyValue('--ambient');
+    if (c !== nightCss) {
+      nightCss = c;
+      nightRgb = oklchToRGB(c) ?? [10, 22, 18];
+    }
+    return nightRgb;
+  };
+  const colours = (nightK: number, css?: string): CloudColours => ({ day: DAY, shade: CLOUD_SHADE, lit: [255, 255, 255], night: nightRGB(css), nightK });
+  const gov = governor();
 
   // the caption line, in the rail under the photograph's caption (or under the day label below 960 px)
   const cap = document.createElement('p');
@@ -357,17 +393,10 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     W = st.vw;
     H = st.vh;
     const wasStill = still;
-    still = st.reducedMotion || st.vw < STILL_MAX_W || debug.still;
+    still = st.reducedMotion || st.vw < STILL_MAX_W || debug.still || gov.tier >= TIER_MAX;
     geometry();
-    dpr = Math.min(2, window.devicePixelRatio || 1);
-    for (const c of [frostC, fxC]) {
-      const w = Math.round(W * dpr);
-      const h = Math.round(H * dpr);
-      if (c.width !== w || c.height !== h) {
-        c.width = w;
-        c.height = h;
-      }
-    }
+    dpr = layerDpr(gov.tier, Math.min(2, window.devicePixelRatio || 1), 'frost');
+    if (fxOn) sizeFx();
     if (sizeChanged || !frostSegs.length) {
       frostSegs = growFrost(W, H);
       frostCache = null;
@@ -391,7 +420,8 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       } else {
         if (cloudC.parentElement !== sky) sky.prepend(cloudC);
         Object.assign(cloudC.style, { position: 'absolute', inset: '0', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '3' });
-        if (wasStill || sizeChanged || !cloudC.width) bank.resize(W, H, Math.min(dpr, cloudDpr));
+        // the bank's canvas takes its full size only near the gap (drawCloud); until then it holds nothing
+        if (wasStill || sizeChanged) cloudSized = false;
         stillDrawn = '';
         aCover = coverA();
       }
@@ -410,32 +440,28 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   /** The swap's end, in a: the ground is day from here. */
   const aSwapEnd = () => 0.5 + ((Number(gapEl?.dataset.swap ?? 0.5) + 0.06) * gapH) / Math.max(1, H);
   let cloudOn = false;
-  let cloudLast = 0;
-  let slowFrames = 0;
-  let cloudDpr = 2;
+  let cloudSized = false;
+  let cloudDprNow = 0;
   const drawCloud = (st: LayerState, wind: { w: number; deg: number }) => {
     if (!bank || still) return;
     const a = aOf(st);
     const on = a > -0.05 && a < DISSOLVE_END + 0.05;
+    // the canvas at full size from a screen before the bank rises until it has gone; one pixel otherwise
+    const near = a > -1 && a < DISSOLVE_END + 0.6;
+    const want = layerDpr(gov.tier, Math.min(2, window.devicePixelRatio || 1), 'cloud');
+    if (near && (!cloudSized || cloudDprNow !== want)) {
+      bank.resize(W, H, want);
+      cloudSized = true;
+      cloudDprNow = want;
+    } else if (!near && cloudSized) {
+      bank.resize(1, 1, 1);
+      cloudSized = false;
+    }
     if (!on) {
       if (cloudOn) bank.clear();
       cloudOn = false;
-      cloudLast = 0;
       return;
     }
-    // a slow device: if frames of the moving bank keep running long, draw it at one pixel per CSS
-    // pixel (soft cloud loses almost nothing)
-    if (cloudOn && cloudLast > 0) {
-      const dtc = st.now - cloudLast;
-      if (dtc > 0 && dtc < 200) {
-        slowFrames = dtc > 24 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
-        if (slowFrames > 40 && cloudDpr > 1) {
-          cloudDpr = 1;
-          bank.resize(W, H, cloudDpr);
-        }
-      }
-    }
-    cloudLast = st.now;
     cloudOn = true;
     const t = st.now / 1000;
     const east = Math.sin(((wind.deg + 180) * Math.PI) / 180) * Math.max(0.4, wind.w);
@@ -446,7 +472,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       const front = i === MOVING.length - 1;
       return { ...m.look, edge, drift: t * m.v * east, dissolve: front ? dis : 0, alpha: front || !swapped ? m.look.alpha : 0 };
     });
-    bank.draw(layers, colours(1 - st.ground.t), H, t);
+    bank.draw(layers, colours(1 - st.ground.t, st.ground.css), H, t);
   };
 
   // --- the rail over the bank: its text fades as the cloud climbs over it, switches to the day inks
@@ -664,12 +690,24 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     ctx.globalAlpha = dayK;
     ctx.drawImage(frostCache, 0, 0, st.vw, st.vh);
     ctx.globalAlpha = 1;
-    // never up to a photograph: cut a soft margin around every one on screen
+    // never up to a photograph: cut a soft margin around every one on screen. The soft-edged cut-outs are
+    // drawn at a quarter of CSS resolution (a blur there is cheap) and laid on scaled up.
+    const q = 0.25;
+    const mw = Math.ceil(st.vw * q);
+    const mh = Math.ceil(st.vh * q);
+    if (maskC.width !== mw || maskC.height !== mh) {
+      maskC.width = mw;
+      maskC.height = mh;
+    }
+    mctx.setTransform(1, 0, 0, 1, 0, 0);
+    mctx.clearRect(0, 0, mw, mh);
+    mctx.filter = `blur(${(6 * q).toFixed(2)}px)`;
+    mctx.fillStyle = '#000';
+    for (const r of frostRects(st)) mctx.fillRect((r.left - 18) * q, (r.top - 18) * q, (r.width + 36) * q, (r.height + 36) * q);
+    mctx.filter = 'none';
     ctx.globalCompositeOperation = 'destination-out';
-    ctx.filter = 'blur(6px)';
-    ctx.fillStyle = '#000';
-    for (const r of frostRects(st)) ctx.fillRect(r.left - 18, r.top - 18, r.width + 36, r.height + 36);
-    ctx.filter = 'none';
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(maskC, 0, 0, mw / q, mh / q);
     ctx.globalCompositeOperation = 'source-over';
   };
 
@@ -763,8 +801,12 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     if (gapEl) ro.observe(gapEl);
   }
 
+  let tierSeen = gov.tier;
   return (st: LayerState) => {
-    if (W === -1 || st.vw !== W || st.vh !== H || still !== (st.reducedMotion || st.vw < STILL_MAX_W || debug.still)) measure(st);
+    if (W === -1 || st.vw !== W || st.vh !== H || tierSeen !== gov.tier || still !== (st.reducedMotion || st.vw < STILL_MAX_W || debug.still || gov.tier >= TIER_MAX)) {
+      tierSeen = gov.tier;
+      measure(st);
+    }
     const dt = Math.min(100, Math.max(0, st.now - lastNow));
     lastNow = st.now;
     pick(st);
@@ -780,15 +822,18 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     const dayK = near ? smooth((st.ground.t - 0.5) / 0.5) : 0;
     // phones: no flakes; reduced motion (and ?day=still): a light fixed scatter
     const snowOn = st.vw >= STILL_MAX_W;
-    if (near || fxDirty) {
+    if (near && !fxOn) {
+      fxOn = true;
+      sizeFx();
+    }
+    if (near && fxOn) {
       drawFx(st, snowOn ? dayK : 0, dt);
       stepCrack(st);
       drawCrack(st, dayK);
       drawFrost(st, st.vw < STILL_MAX_W ? dayK * 0.8 : dayK, dt);
-    } else if (frostKey !== '') {
-      fctx.setTransform(1, 0, 0, 1, 0, 0);
-      fctx.clearRect(0, 0, frostC.width, frostC.height);
-      frostKey = '';
+    } else if (fxOn) {
+      fxOn = false;
+      releaseFx();
     }
     const T2 = performance.now();
     updateCap(st, dayK > 0.5 && snowOn);
@@ -810,6 +855,14 @@ const compassOf = (deg: number) => POINTS[Math.round((((deg % 360) + 360) % 360)
 let frameFn: ((st: LayerState) => void) | null = null;
 registerRoomLayer('abisko', {
   animate: true,
+  // frames from a screen before the cloud gap to a screen past the day section; none at night
+  wants(st) {
+    if (!frameFn) return false;
+    const d = st.sections.find((x) => x.id === 'day');
+    if (!d) return false;
+    // the gap before the day is 138vh; a screen and a half before it is soon enough
+    return d.top - st.vh * 1.5 < st.scrollY + st.vh * 2 && d.bottom > st.scrollY - st.vh;
+  },
   mount(hosts, state) {
     if (new URLSearchParams(location.search).get('day') !== 'off') frameFn = mountDay(hosts, state);
   },

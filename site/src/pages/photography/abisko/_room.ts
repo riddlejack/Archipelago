@@ -40,7 +40,10 @@ export const PHOTO = {
   group: 'abisko-20250323-002', // flicks-7
   boat: 'abisko-20250323-003', // flicks-8
   signpost: 'abisko-20250324-014', // IMG_1411
-  cabinAurora: 'abisko-20250320-004', // IMG_5384, the room ends on it
+  cabinAurora: 'abisko-20250320-004', // IMG_5384, the cabin under the aurora
+  woman: 'abisko-20250324-016', // abisko_woman_under_aurora.jpg, under the aurora in a blue coat
+  headOn: 'abisko-20250324-015', // abisko_dogs_running_headon.jpg, four dogs running in harness
+  darkEyes: 'abisko-20250324-017', // abisko_dark_dog_eyes_strip.jpg, the second 3:1 eyes strip
 } as const;
 
 /** A clip's aspect, from the manifest pipeline/clips.py wrote. */
@@ -77,15 +80,12 @@ export function abiskoRoom(): RoomConfig {
         items: [
           // A full screen of sky first: the drawn aurora over the skyline, nothing else on screen.
           { kind: 'slot', name: 'sky-lights' },
-          // The two tall frames early and large: the signpost with the northern-lights clip under it, and the cabin.
-          {
-            kind: 'row',
-            maxVh: 80,
-            cells: [{ id: PHOTO.signpost, under: { slot: 'clip-lights', ar: clipAr('abisko-lights') } }, { id: PHOTO.cabinAurora }],
-          },
+          // Three talls at one height, edge to edge: the signpost, the cabin, the woman under the aurora.
+          { kind: 'row', cells: [{ id: PHOTO.signpost }, { id: PHOTO.cabinAurora }, { id: PHOTO.woman }] },
           { kind: 'photo', id: PHOTO.snowmobiles },
-          // The hunt: the headlamp frames (the process, 20 March, 20:34 to 20:35), then the story.
-          { kind: 'row', cells: [{ id: PHOTO.dig }, { id: PHOTO.headlamps }, { id: PHOTO.red }] },
+          // The hunt: the headlamp frames (the process, 20 March, 20:34 to 20:35), with the northern-lights
+          // clip as the row's fourth cell, then the story.
+          { kind: 'row', cells: [{ id: PHOTO.dig }, { id: PHOTO.headlamps }, { id: PHOTO.red }, { slot: 'clip-lights', ar: clipAr('abisko-lights') }] },
           { kind: 'slot', name: 'story-hunt' },
         ],
       },
@@ -109,10 +109,14 @@ export function abiskoRoom(): RoomConfig {
           { kind: 'label', text: 'The dogs' },
           // The sled team, drawn in ink, runs along its own strip above the dog rows (_team.ts).
           { kind: 'slot', name: 'team' },
+          // The team head-on leads, beside the team running: two wides at half the column each.
+          { kind: 'row', cells: [{ id: PHOTO.headOn }, { id: PHOTO.running }] },
           { kind: 'row', cells: [{ id: PHOTO.dog1373 }, { id: PHOTO.dog1374 }, { id: PHOTO.dog1377 }, { id: PHOTO.dog1379 }] },
           { kind: 'row', cells: [{ id: PHOTO.dog1378 }, { id: PHOTO.dog1380 }, { id: PHOTO.dog1382 }] },
-          { kind: 'row', cells: [{ id: PHOTO.dog1381 }, { id: PHOTO.running }, { id: PHOTO.rolling }] },
-          { kind: 'photo', id: PHOTO.eyes },
+          { kind: 'row', cells: [{ id: PHOTO.dog1381 }, { id: PHOTO.rolling }] },
+          // The two eyes strips as a pair, side by side: the new one is 1987 px wide, sharp at half the
+          // column at a device pixel ratio of 2 and soft at its full width.
+          { kind: 'row', cells: [{ id: PHOTO.eyes }, { id: PHOTO.darkEyes }] },
           {
             kind: 'row',
             cells: [{ id: PHOTO.jackDog }, { slot: 'clip-sled-1', ar: clipAr('abisko-sled-1') }, { slot: 'clip-sled-2', ar: clipAr('abisko-sled-2') }],

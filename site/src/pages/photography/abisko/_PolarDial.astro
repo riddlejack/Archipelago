@@ -55,7 +55,7 @@ const traces = nights.map((n, k) => {
   return { night: n, x0, d, label: String(Number(n.slice(8))) };
 });
 // Night photographs with a corrected time of their own (the phone frames): a tick each.
-const nightIds: string[] = [PHOTO.dig, PHOTO.headlamps, PHOTO.red, PHOTO.snowmobiles, PHOTO.tree, PHOTO.signpost, PHOTO.cabinAurora];
+const nightIds: string[] = [PHOTO.dig, PHOTO.headlamps, PHOTO.red, PHOTO.snowmobiles, PHOTO.tree, PHOTO.signpost, PHOTO.cabinAurora, PHOTO.woman];
 const ticks = content.photos
   .filter((p) => nightIds.includes(p.id) && p.time.correction_source !== 'none' && !(p as any).time?.stated_date)
   .map((p) => {
@@ -105,6 +105,7 @@ const zero = ty(0);
       </g>
     </g>
   </svg>
+  <p class="dial__what" data-r-what aria-live="off">Replaying the night of 20 March</p>
   <figcaption class="dial__read" data-dial-read>
     <span data-r-clock>&nbsp;</span><span aria-hidden="true"> · </span><span class="dial__tip" tabindex="0" data-tip="ΔX: how far the northward part of the magnetic field at Abisko has moved from the evening's quiet level, in nanotesla; big negative swings mean the aurora is overhead.">ΔX</span> <span data-r-dx></span><span aria-hidden="true"> · </span><span class="dial__tip" tabindex="0" data-tip="Kp: a 0-to-9 scale of how disturbed Earth's magnetic field is, published every three hours by GFZ Potsdam; 5 and above is a geomagnetic storm.">Kp</span> <span data-r-kp></span><span aria-hidden="true"> · </span><span data-r-oval></span>
   </figcaption>
@@ -114,7 +115,7 @@ const zero = ty(0);
       <p>The dial looks down on the Arctic from above the North Pole. The green ring is the auroral oval, the band around the magnetic pole where auroras happen; Abisko's dot sits inside it on active nights, {insideMi} miles north of the Arctic Circle.</p>
       <p>Kp is a 0-to-9 scale of how disturbed Earth's magnetic field is, published every three hours; 5 and above is a geomagnetic storm, and the ring swells towards the equator as Kp rises.</p>
       <p>The wiggly line is the strength of the magnetic field measured every minute at the observatory in Abisko across the four nights, 19:00 to 04:00 each night. The dips are the aurora: its electric currents flowing overhead pull the field down.</p>
-      <p>The green tick is the minute the sky is showing. Early in the room it plays the night of 20 March on its own; at the end of the room you can drag through all four nights yourself. The short marks above the line are the headlamp photographs, the only night frames with a real timestamp; no other photograph is tied to any minute.</p>
+      <p>The green tick and the clock are the minute the sky is replaying, not the time a photograph was taken. From the first screen of the room it replays the night of 20 March on its own, a few minutes of the record every few seconds; at the end of the room you can drag through all four nights yourself. The short marks above the line are the headlamp photographs, the only night frames with a real timestamp; no other photograph is tied to any minute.</p>
       <p>The stars in the night sky are computed for that place and that minute. The aurora is drawn: the record sets its strength and mood, minute by minute, but its shapes are not a picture of that night.</p>
       <p>Data: the Abisko observatory of the Geological Survey of Sweden, through INTERMAGNET; Kp from GFZ Potsdam. Every source is in the colophon at the end.</p>
     </div>
@@ -343,6 +344,14 @@ const zero = ty(0);
   }
   .dial__aboutBody p {
     margin: 0 0 7px;
+  }
+  /* What the dial and the clock under it are showing: the replay, in a few words. */
+  .dial__what {
+    margin: 2px 0 -2px;
+    font: 600 9.5px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
   }
   .dial__read {
     min-height: 1.45em;

@@ -1,0 +1,130 @@
+// The room's quality governor: one tier for every generated layer, set from measured frame times, never
+// from the user agent. Tier 0 is the full look. Each step down costs as little as it can: first the internal
+// render scale and the number of passes, then the frame rate, and only at the last tier the still frames
+// that reduced motion and phones already get.
+//
+//   0  full: the aurora at device resolution, 60 fps where the sky is the subject (30 behind photographs,
+//      where it is a faint, slow light); cloud, frost and flakes at device resolution
+//   1  the aurora's buffers at three quarters of device resolution; the cloud bank at one pixel per CSS pixel
+//   2  the aurora at half device resolution (CSS pixels on a 2x screen) with one blur pass for its glow
+//      instead of two; frost and flakes at one pixel per CSS pixel
+//   3  as 2, at a lower scale, and every layer at 30 fps
+//   4  the still frames
+//
+// The loop in room-client.ts reports every frame interval while something animates. Over half-second
+// windows: a window whose typical frame runs long (against the display's own frame period, so a 120 Hz
+// screen is judged at 120 Hz) steps down one tier, and the window after a step is ignored while the page
+// settles; three seconds of comfortable windows step back up, but never to a tier that has failed twice.
+// So the tier settles within a second or two and does not oscillate.
+//
+// Debug: ?tier=2 holds a tier; ?governor logs each change to the console.
+
+export const TIER_MAX = 4;
+const WINDOW_MS = 500;
+const UP_WINDOWS = 6;
+
+type Listener = (tier: number) => void;
+
+class Governor {
+  tier = 0;
+  readonly forced: number | null;
+  private log: boolean;
+  private times: number[] = [];
+  private winStart = 0;
+  private period = 1000 / 60;
+  private settle = 0;
+  private good = 0;
+  private fails = new Map<number, number>();
+  private listeners: Listener[] = [];
+  changes: { at: number; from: number; to: number; why: string }[] = [];
+
+  constructor() {
+    const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+    const t = q.get('tier');
+    this.forced = t !== null && /^[0-4]$/.test(t) ? Number(t) : null;
+    if (this.forced !== null) this.tier = this.forced;
+    this.log = q.has('governor');
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => this.reset());
+  }
+
+  onChange(fn: Listener): void {
+    this.listeners.push(fn);
+  }
+
+  /** Forget the current window (a hidden page, a pause in the animation). */
+  reset(): void {
+    this.times.length = 0;
+    this.winStart = 0;
+  }
+
+  /** One frame interval (ms) of the room's animation loop, at time `now` (ms). */
+  frame(dt: number, now: number): void {
+    if (this.forced !== null) return;
+    if (dt <= 0 || dt > 250) {
+      this.reset();
+      return;
+    }
+    // the display's frame period: the shortest interval seen lately, rounded to a common refresh
+    if (dt < this.period * 0.8) this.period = Math.max(1000 / 144, dt);
+    if (!this.winStart) this.winStart = now;
+    this.times.push(dt);
+    if (now - this.winStart < WINDOW_MS) return;
+    const s = this.times.slice().sort((a, b) => a - b);
+    this.times.length = 0;
+    this.winStart = now;
+    if (s.length < 6) return;
+    if (this.settle > 0) {
+      this.settle--;
+      return;
+    }
+    const med = s[Math.floor(s.length * 0.5)];
+    const p75 = s[Math.floor(s.length * 0.75)];
+    const mean = s.reduce((a, b) => a + b, 0) / s.length;
+    const P = this.period;
+    if ((med > P * 1.35 || (p75 > P * 1.6 && mean > P * 1.25)) && this.tier < TIER_MAX) {
+      this.fails.set(this.tier, (this.fails.get(this.tier) ?? 0) + 1);
+      this.set(this.tier + 1, `median ${med.toFixed(1)} ms, p75 ${p75.toFixed(1)} ms against ${P.toFixed(1)} ms`);
+      this.good = 0;
+      this.settle = 1;
+      return;
+    }
+    if (mean < P * 1.08 && p75 < P * 1.15) this.good++;
+    else this.good = 0;
+    if (this.good >= UP_WINDOWS && this.tier > 0 && (this.fails.get(this.tier - 1) ?? 0) < 2) {
+      this.set(this.tier - 1, `${UP_WINDOWS} comfortable windows`);
+      this.good = 0;
+      this.settle = 1;
+    }
+  }
+
+  private set(t: number, why: string): void {
+    if (t === this.tier) return;
+    const from = this.tier;
+    this.tier = t;
+    this.changes.push({ at: Math.round(performance.now()), from, to: t, why });
+    if (this.log) console.info(`governor: tier ${from} -> ${t} (${why})`);
+    for (const fn of this.listeners) fn(t);
+  }
+}
+
+let instance: Governor | null = null;
+/** The page's one governor. */
+export function governor(): Governor {
+  if (!instance) {
+    instance = new Governor();
+    if (typeof window !== 'undefined') (window as unknown as { __governor: Governor }).__governor = instance;
+  }
+  return instance;
+}
+
+/** The aurora's internal render scale (canvas px per CSS px) at a tier, for a device pixel ratio. */
+export function auroraScale(tier: number, dpr: number): number {
+  const k = [1, 0.75, 0.5, 0.42, 0.42][Math.min(TIER_MAX, Math.max(0, tier))];
+  return Math.max(0.6, dpr * k);
+}
+
+/** Resolution (px per CSS px) for the cloud bank, the frost and the flakes at a tier. */
+export function layerDpr(tier: number, dpr: number, kind: 'cloud' | 'frost'): number {
+  if (kind === 'cloud') return tier >= 1 ? Math.min(dpr, 1) : dpr;
+  return tier >= 2 ? Math.min(dpr, 1) : dpr;
+}

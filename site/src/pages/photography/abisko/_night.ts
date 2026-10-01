@@ -13,12 +13,32 @@
 // night of 20 March (_nights.ts loopOf), faster through the quiet stretches and slower where the record is
 // active; in the ending the visitor's scrubber sets it, and on release it plays on from there. The minute on
 // screen follows its target calmly (pacing.ts: a damped clock with a top speed, the character low-passed,
-// each curtain lighting in no less than about two seconds); a jump farther than JUMP minutes (the loop
-// wrapping, a drag across the nights, the storm button) dissolves the light and the stars and re-forms
-// them at the new minute. The anchors of the old scroll replay are gone: no photograph is tied to a minute.
+// each curtain lighting in no less than about two seconds). While the scrubber is dragged (or stepped with
+// the keys) the sky follows the dragged minute at once: the clock is the dragged minute, the character's time
+// constants shrink to a fifth of a second, and nothing dissolves. A discontinuous jump (the loop wrapping, the
+// storm button, a preset, a click far along the trace) cross-fades from the sky on screen to the sky at the
+// new minute; it never fades to the page's ground. The anchors of the old scroll replay are gone: no
+// photograph is tied to a minute.
+//
+// The curtains' folds, curls, heights and patches run on a clock that is the replayed minute itself
+// (GEO_PER_MIN), so a minute always has the same curtains and different hours look different; only the fine
+// rays shimmer on real time.
+//
+// In the ending the sun is held at least ENDING_MIN_DEP degrees down: the four nights' evenings and dawns
+// (19:00 and 04:00 at 68° N are nautical twilight) would otherwise turn the sky blue at every night boundary
+// of the trace. The dusk passage before it keeps the real twilight.
+//
+// The loop runs whenever a night ground is on screen, from the opener on, so the rail's dial, clock, ΔX and
+// Kp move from the first screen; the rail says which night it is replaying.
+//
+// Cost: the curtains' geometry is computed on the GPU (renderer.ts); the land is drawn once per change and
+// the stars only when the replayed minute has moved; behind the photographs, where the light is faint and
+// slow, the sky is drawn at 30 fps; the render scale and pass count follow the room's governor
+// (components/room/governor.ts); the buffers are let go when the night is far off screen.
 //
 // Debug: ?aurora=20T21:14 (day of month, CET clock) holds the sky at that minute; ?aurora=still draws the
-// reduced-motion stills; ?aurora=loop:<seconds> starts the loop that far in; ?auroraperf logs frame times.
+// reduced-motion stills; ?aurora=loop:<seconds> starts the loop that far in; ?auroraperf logs frame times
+// (window.__aurora, and window.__auroraState); ?tier=0..4 holds the governor's tier.
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import { at, cetOnNight, clockCET } from '../../../atmosphere/aurora/activity';
 import { AuroraRenderer, type AuroraFrame } from '../../../atmosphere/aurora/renderer';
@@ -26,6 +46,7 @@ import { makeCamera, project, dirOf, type Camera } from '../../../atmosphere/aur
 import { CharacterFilter, ReplayClock } from '../../../atmosphere/aurora/pacing';
 import { km, ovalRing, sunAltAz } from '../../../atmosphere/aurora/geo';
 import { oklchToSrgb } from '../../../lib/ambient';
+import { governor, auroraScale, TIER_MAX } from '../../../components/room/governor';
 import { horizonMatrix, julianDate, apply, altAz, decodeStars, starColour, type Star } from '../../../atmosphere/sky/sky';
 import starsUrl from '../../../atmosphere/sky/generated/stars.json?url';
 // The records come as separate fetches after first paint (they would triple this chunk's size).
@@ -60,10 +81,18 @@ const RATE_QUIET = 1.8;
 const RATE_ACTIVE = 0.6;
 /** The ending's playback after the visitor lets go, replayed minutes per second. */
 const PLAY_RATE = 1;
-/** Farther than this (replayed minutes) and the sky dissolves and re-forms rather than running there. */
+/** Farther than this (replayed minutes) and the sky cross-fades to the new minute rather than running there. */
 const JUMP = 75;
-const FADE_OUT = 0.8;
-const FADE_IN = 2.2;
+/** The cross-fade between two skies, seconds. */
+const XFADE = 1.3;
+/** The geometry's clock: seconds of it per replayed minute (folds and curls follow the minute shown). */
+const GEO0 = 37;
+const GEO_PER_MIN = 0.8;
+/** While the scrubber is dragged: the character's time constants times this (about a fifth of a second). */
+const DRAG_TAU = 0.07;
+/** In the ending, the sun is held at least this far below the horizon (degrees). */
+const ENDING_MIN_DEP = 12;
+const geoOf = (g: number) => GEO0 + g * GEO_PER_MIN;
 
 interface View {
   lat: number;
@@ -216,23 +245,46 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
   const day = room.querySelector<HTMLElement>('#day');
   const colophon = room.querySelector<HTMLElement>('#colophon');
   const caps = new Map(bands.map((b) => [b, b.querySelector<HTMLElement>('[data-band-cap]')]));
+  const bandReads = bands.map((b) => b.querySelector<HTMLElement>('[data-band-read]')).filter((e): e is HTMLElement => !!e);
+  const gov = governor();
 
-  // --- canvases on the sky host: the light (WebGL2) and the land and stars (2D) ---
+  // --- where things are on the page: read once per layout change, not every frame ---
+  const tracked = [loopBand, endBand, duskGap, opener, lights, story, day, colophon].filter((e): e is HTMLElement => !!e);
+  let geo: Map<HTMLElement, [number, number]> | null = null;
+  let railW0 = 0;
+  const readGeo = () => {
+    const y = window.scrollY;
+    geo = new Map(tracked.map((el) => {
+      const r = el.getBoundingClientRect();
+      return [el, [r.top + y, r.bottom + y]];
+    }));
+    railW0 = room.querySelector('.rail')?.getBoundingClientRect().width ?? 0;
+  };
+  if ('ResizeObserver' in window) new ResizeObserver(() => (geo = null)).observe(room);
+  window.addEventListener('resize', () => (geo = null), { passive: true });
+  window.addEventListener('load', () => (geo = null));
+  const rectOf = (el: HTMLElement | null, scrollY: number): { top: number; bottom: number; height: number } | undefined => {
+    if (!el) return undefined;
+    if (!geo) readGeo();
+    const g = geo!.get(el);
+    return g ? { top: g[0] - scrollY, bottom: g[1] - scrollY, height: g[1] - g[0] } : undefined;
+  };
+
+  // --- canvases on the sky host: the light (WebGL2), the land and stars (2D), and the cross-fade ---
   const glCanvas = document.createElement('canvas');
   const landCanvas = document.createElement('canvas');
-  for (const c of [glCanvas, landCanvas]) {
+  const xfCanvas = document.createElement('canvas');
+  for (const c of [glCanvas, landCanvas, xfCanvas]) {
     c.setAttribute('aria-hidden', 'true');
     Object.assign(c.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', pointerEvents: 'none' });
     sky.appendChild(c);
   }
+  xfCanvas.style.display = 'none';
   const gl = AuroraRenderer.create(glCanvas);
   const perf = /[?&]auroraperf/.test(location.search);
   if (gl && perf) gl.timing = true;
   const land = landCanvas.getContext('2d');
   const dprOf = () => Math.min(2, window.devicePixelRatio || 1);
-  let quality = 1;
-  let slow = 0;
-  let fast = 0;
 
   // --- stars: HYG to magnitude 4.6, fetched after first paint ---
   let stars: Star[] | null = null;
@@ -248,21 +300,22 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
 
   // --- the dial ---
   const dial = hosts.instrument?.querySelector<HTMLElement>('[data-dial]') ?? null;
-  const geo = dial ? (JSON.parse(dial.dataset.geometry ?? '{}') as { W: number; R: number; CX: number; CY: number; LAT_EDGE: number; LON0: number; NW: number; GAP: number; M0: number; M1: number; nights: string[] }) : null;
+  const dgeo = dial ? (JSON.parse(dial.dataset.geometry ?? '{}') as { W: number; R: number; CX: number; CY: number; LAT_EDGE: number; LON0: number; NW: number; GAP: number; M0: number; M1: number; nights: string[] }) : null;
   const dialOval = dial?.querySelector<SVGPathElement>('[data-dial-oval]');
   const dialFill = dial?.querySelector<SVGPathElement>('[data-dial-ovalfill]');
   const dialNow = dial?.querySelector<SVGGElement>('[data-dial-now]');
   const dialRead = dial?.querySelector<HTMLElement>('[data-dial-read]');
   const dialHit = dial?.querySelector<SVGPathElement>('[data-dial-ovalhit]');
   const rd = (k: string) => dialRead?.querySelector<HTMLElement>(`[data-r-${k}]`) ?? null;
+  const rWhat = dial?.querySelector<HTMLElement>('[data-r-what]') ?? null;
   const rClock = rd('clock');
   const rDx = rd('dx');
   const rKp = rd('kp');
   const rOval = rd('oval');
   const proj = (lat: number, lon: number): [number, number] => {
-    const r = ((90 - lat) / (90 - geo!.LAT_EDGE)) * geo!.R;
-    const t = ((lon - geo!.LON0) * Math.PI) / 180;
-    return [geo!.CX + r * Math.sin(t), geo!.CY + r * Math.cos(t)];
+    const r = ((90 - lat) / (90 - dgeo!.LAT_EDGE)) * dgeo!.R;
+    const t = ((lon - dgeo!.LON0) * Math.PI) / 180;
+    return [dgeo!.CX + r * Math.sin(t), dgeo!.CY + r * Math.cos(t)];
   };
 
   // --- the program: which minute the sky aims for ---
@@ -273,12 +326,16 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
   let mode: Mode = 'loop';
   const clock = new ReplayClock();
   const chf = new CharacterFilter();
-  /** the dissolve: 1 shown, falling to 0 before a jump, then rising again */
-  let fadeK = 1;
-  let fading: 'none' | 'out' | 'in' = 'none';
   let started = false;
   let lastNow = 0;
-  const T0 = performance.now();
+  /** a discontinuous jump asked for (the storm button, a preset, a click far along the trace, a wrap) */
+  let jumpReq = false;
+  /** when the keys last stepped the scrubber: the sky follows them as it follows a drag */
+  let nudgeAt = -1e9;
+  /** the character's time-constant scale: DRAG_TAU while the scrubber is in hand, easing back to 1 */
+  let tsc = 1;
+  /** the cross-fade: 1 when it starts, 0 when the old sky has gone */
+  let xfK = 0;
 
   // --- the scrubber ---
   const scrubEl = endBand?.querySelector<HTMLElement>('[data-scrub]') ?? null;
@@ -287,6 +344,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
   const playBtn = scrubEl?.querySelector<HTMLButtonElement>('[data-scrub-play]') ?? null;
   const presetsEl = scrubEl?.querySelector<HTMLElement>('[data-scrub-presets]') ?? null;
   let stillDirty = true;
+  let trackRect: DOMRect | null = null;
   const setPlaying = (on: boolean) => {
     scrub.playing = on;
     if (playBtn) {
@@ -294,28 +352,49 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       playBtn.setAttribute('aria-label', on ? 'Pause the replay' : 'Play the replay');
     }
   };
+  let shownHandle = -1;
+  const showHandle = () => {
+    const pct = (scrub.g / G_MAX) * 100;
+    if (handle && Math.abs(pct - shownHandle) > 0.004) {
+      handle.style.left = `${pct.toFixed(3)}%`;
+      shownHandle = pct;
+    }
+  };
+  let ariaAt = 0;
+  const setAria = (force = false) => {
+    if (!track) return;
+    const now = performance.now();
+    // the slider's value for assistive technology, at most a few times a second while it moves
+    if (!force && now - ariaAt < 250) return;
+    ariaAt = now;
+    track.setAttribute('aria-valuenow', String(Math.round(scrub.g)));
+    track.setAttribute('aria-valuetext', readoutText(read(scrub.g)));
+  };
   const setScrub = (g: number) => {
     scrub.g = Math.min(G_MAX - 1, Math.max(0, g));
     stillDirty = true;
     showHandle();
+    setAria();
   };
-  const showHandle = () => {
-    if (handle) handle.style.left = `${((scrub.g / G_MAX) * 100).toFixed(3)}%`;
-    if (track) {
-      track.setAttribute('aria-valuenow', String(Math.round(scrub.g)));
-      track.setAttribute('aria-valuetext', readoutText(read(scrub.g)));
-    }
+  const jumpTo = (g: number) => {
+    setScrub(g);
+    jumpReq = true;
+    setAria(true);
   };
   const gAtX = (clientX: number) => {
-    const r = track!.getBoundingClientRect();
-    return (clamp01((clientX - r.left) / Math.max(1, r.width)) * G_MAX);
+    const r = trackRect ?? track!.getBoundingClientRect();
+    return clamp01((clientX - r.left) / Math.max(1, r.width)) * G_MAX;
   };
   if (track) {
     track.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      trackRect = track.getBoundingClientRect();
       scrub.dragging = true;
       track.setPointerCapture(e.pointerId);
-      setScrub(gAtX(e.clientX));
+      const g = gAtX(e.clientX);
+      // a press far from the minute shown is a jump (a cross-fade); from there on the drag is followed
+      if (Math.abs(g - clock.m) > JUMP) jumpTo(g);
+      else setScrub(g);
     });
     track.addEventListener('pointermove', (e) => {
       if (scrub.dragging) setScrub(gAtX(e.clientX));
@@ -323,6 +402,8 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     const release = () => {
       if (!scrub.dragging) return;
       scrub.dragging = false;
+      trackRect = null;
+      setAria(true);
       setPlaying(true);
     };
     track.addEventListener('pointerup', release);
@@ -331,63 +412,82 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     track.addEventListener('keydown', (e) => {
       const big = e.shiftKey ? 60 : 10;
       const step: Record<string, number> = { ArrowRight: big, ArrowUp: big, ArrowLeft: -big, ArrowDown: -big, PageUp: 60, PageDown: -60 };
-      if (e.key in step) setScrub(scrub.g + step[e.key]);
-      else if (e.key === 'Home') setScrub(0);
-      else if (e.key === 'End') setScrub(G_MAX - 1);
+      if (e.key in step) {
+        nudgeAt = performance.now();
+        setScrub(scrub.g + step[e.key]);
+      } else if (e.key === 'Home') jumpTo(0);
+      else if (e.key === 'End') jumpTo(G_MAX - 1);
       else if (e.key === ' ' || e.key === 'Enter') {
         setPlaying(!scrub.playing);
         e.preventDefault();
         return;
       } else return;
+      setAria(true);
       e.preventDefault();
       setPlaying(false);
     });
   }
   playBtn?.addEventListener('click', () => setPlaying(!scrub.playing));
-  scrubEl?.querySelectorAll<HTMLButtonElement>('[data-scrub-go]').forEach((b) =>
-    b.addEventListener('click', () => {
-      setScrub(Number(b.dataset.scrubGo));
-    }),
-  );
+  scrubEl?.querySelectorAll<HTMLButtonElement>('[data-scrub-go]').forEach((b) => b.addEventListener('click', () => jumpTo(Number(b.dataset.scrubGo))));
 
   // --- readouts ---
   const readoutText = (s: Sample) => `${dateOfG(s.g)} · ${clockCET(s.ms)} CET · ${fmtDx(s.dx)} · Kp ${kpAt(s.ms).thirds}`;
-  const updateDial = (s: Sample) => {
-    if (!dial || !geo) return;
+  /** What the rail is showing, in a few plain words: the replay, not the time a photograph was taken. */
+  const whatText = (s: Sample, m: Mode, still: boolean) => {
+    const night = `${Number(s.night.slice(8))} March`;
+    const storm = s.night === '2025-03-21' ? ', the storm night' : '';
+    if (m === 'loop') return still ? 'A minute of the night of 20 March' : 'Replaying the night of 20 March';
+    if (scrub.dragging) return `Scrubbing the night of ${night}${storm}`;
+    if (still || !scrub.playing) return `Held at a minute of the night of ${night}${storm}`;
+    return `Replaying the night of ${night}${storm}`;
+  };
+  let ovalKey = '';
+  const updateDial = (s: Sample, what: string) => {
+    if (!dial || !dgeo) return;
     const k = kpAt(s.ms);
-    const ring = ovalRing(s.ms, k.kp);
-    const d = ring.map((p, i) => `${i ? 'L' : 'M'}${proj(p.lat, p.lon)[0].toFixed(1)} ${proj(p.lat, p.lon)[1].toFixed(1)}`).join('') + 'Z';
-    dialOval?.setAttribute('d', d);
-    dialHit?.setAttribute('d', d);
-    const inner = ring.map((p, i) => `${i ? 'L' : 'M'}${proj(Math.min(89, p.lat + 5), p.lon)[0].toFixed(1)} ${proj(Math.min(89, p.lat + 5), p.lon)[1].toFixed(1)}`).join('') + 'Z';
-    dialFill?.setAttribute('d', d + inner);
-    const ni = geo.nights.indexOf(s.night);
+    // the oval moves with the hour (its rotation) and Kp: recomputed only when either has changed
+    const ok = `${k.kp}|${Math.round(s.ms / 300000)}`;
+    if (ok !== ovalKey) {
+      ovalKey = ok;
+      const ring = ovalRing(s.ms, k.kp);
+      const pts = ring.map((p) => proj(p.lat, p.lon));
+      const d = pts.map((q, i) => `${i ? 'L' : 'M'}${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('') + 'Z';
+      dialOval?.setAttribute('d', d);
+      dialHit?.setAttribute('d', d);
+      const inner = ring.map((p, i) => {
+        const q = proj(Math.min(89, p.lat + 5), p.lon);
+        return `${i ? 'L' : 'M'}${q[0].toFixed(1)} ${q[1].toFixed(1)}`;
+      }).join('') + 'Z';
+      dialFill?.setAttribute('d', d + inner);
+      const edge = ring.reduce((best, p) => (km(VIEW.lat, VIEW.lon, p.lat, p.lon) < km(VIEW.lat, VIEW.lon, best.lat, best.lon) ? p : best), ring[0]);
+      if (rOval) rOval.textContent = `Abisko ${edge.lat < VIEW.lat ? 'inside' : 'outside'} the oval`;
+    }
+    const ni = dgeo.nights.indexOf(s.night);
     if (ni >= 0 && dialNow) {
-      const x = ni * (geo.NW + geo.GAP) + ((Math.max(geo.M0, Math.min(geo.M1, s.m)) - geo.M0) / (geo.M1 - geo.M0)) * geo.NW;
+      const x = ni * (dgeo.NW + dgeo.GAP) + ((Math.max(dgeo.M0, Math.min(dgeo.M1, s.m)) - dgeo.M0) / (dgeo.M1 - dgeo.M0)) * dgeo.NW;
       dialNow.style.transform = `translate(${x.toFixed(1)}px, 0px)`;
     }
-    const edge = ring.reduce((best, p) => (km(VIEW.lat, VIEW.lon, p.lat, p.lon) < km(VIEW.lat, VIEW.lon, best.lat, best.lon) ? p : best), ring[0]);
-    const inside = edge.lat < VIEW.lat;
+    if (rWhat && rWhat.textContent !== what) rWhat.textContent = what;
     if (rClock) rClock.textContent = `${dateOfG(s.g)} · ${clockCET(s.ms)} CET`;
     if (rDx) rDx.textContent = fmtDx(s.dx).replace(/^ΔX /, '');
     if (rKp) rKp.textContent = k.thirds;
-    if (rOval) rOval.textContent = `Abisko ${inside ? 'inside' : 'outside'} the oval`;
   };
   let lastKey = '';
-  const updateReadouts = (s: Sample, force = false) => {
-    const key = String(Math.round(s.g));
+  const updateReadouts = (s: Sample, what: string, force = false) => {
+    const key = `${Math.round(s.g)}|${what}`;
     if (key === lastKey && !force) return;
     lastKey = key;
     const text = readoutText(s);
-    for (const b of bands) {
-      const el = b.querySelector<HTMLElement>('[data-band-read]');
-      if (el) el.textContent = text;
-    }
-    updateDial(s);
+    for (const el of bandReads) el.textContent = text;
+    updateDial(s, what);
   };
 
   // --- the camera: one, held still ---
-  const railWidth = (vw: number) => (vw >= RAIL_MIN_W ? (room.querySelector('.rail')?.getBoundingClientRect().width ?? 0) : 0);
+  const railWidth = (vw: number) => {
+    if (vw < RAIL_MIN_W) return 0;
+    if (!geo) readGeo();
+    return railW0;
+  };
   // ?skycam=yaw,pitch,hfov tries another view (debug)
   const sc = new URLSearchParams(location.search).get('skycam')?.split(',').map(Number);
   if (sc && sc.length === 3 && sc.every(Number.isFinite)) [SKY.yaw, SKY.pitch, SKY.hfov] = sc;
@@ -423,52 +523,50 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     ...palette,
   });
 
-  /** Land and stars, on a 2D canvas in CSS px (its own dpr), through the same camera. */
-  const drawLand = (ctx: CanvasRenderingContext2D, cam: Camera, s: Sample, sunAlt: number, landAlpha: number, ground: string, dpr: number, railW: number, starGain: number) => {
+  /** Stars for this minute at this viewpoint, above the skyline, coming out as the sky darkens. */
+  const drawStars = (ctx: CanvasRenderingContext2D, cam: Camera, s: Sample, sunAlt: number, railW: number, starGain: number) => {
+    const { vw, vh } = cam;
+    const dep = -sunAlt;
+    if (!stars || dep <= 4.5 || starGain <= 0.01) return;
+    const H = horizonMatrix(julianDate(s.ms), VIEW.lat, VIEW.lon);
+    const lim = 1.0 + Math.min(1, (dep - 4.5) / 9) * 3.6;
+    ctx.globalCompositeOperation = 'lighter';
+    const d3: [number, number, number] = [0, 0, 0];
+    for (const st of stars) {
+      if (st.mag > lim) continue;
+      const v = apply(H, st.v);
+      if (v[2] < 0.009) continue;
+      d3[0] = v[0];
+      d3[1] = v[1];
+      d3[2] = v[2];
+      const p = project(cam, d3);
+      if (!p) continue;
+      const [x, y] = p;
+      if (x < 0 || x > vw || y < -4 || y > vh) continue;
+      const [alt, az] = altAz(v);
+      if (alt < skyAlt(az) + 0.2) continue;
+      const ext = Math.exp(-0.25 * (1 / Math.sin(Math.max(alt, 1) * (Math.PI / 180)) - 1));
+      const fadeIn = Math.min(1, (lim - st.mag) / 1.2);
+      const a = Math.min(1, Math.pow(2.512, 2.2 - st.mag) * 0.55) * fadeIn * ext * (x < railW ? 0.45 : 1) * starGain;
+      if (a < 0.03) continue;
+      const [r, g, bl] = starColour(st.bv);
+      ctx.fillStyle = `rgba(${r},${g},${bl},${a.toFixed(3)})`;
+      const rad = Math.max(0.55, 1.5 - (st.mag - 0.5) * 0.22);
+      ctx.beginPath();
+      ctx.arc(x, y, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  };
+  /** The land under the skyline (two ridges from the DEM) and Lapporten's label, at full opacity. */
+  const drawLandShape = (ctx: CanvasRenderingContext2D, cam: Camera, ground: string, railW: number) => {
     const { vw, vh } = cam;
     const horizonY = cam.cy + cam.f * Math.tan((cam.pitch * Math.PI) / 180);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, vw, vh);
     const ppd = (cam.f * Math.PI) / 180;
-    // Stars: the HYG catalogue for this minute at this viewpoint, above the skyline, coming out as the
-    // sky darkens (the brightest first).
-    const dep = -sunAlt;
-    if (stars && dep > 4.5 && starGain > 0.01) {
-      const H = horizonMatrix(julianDate(s.ms), VIEW.lat, VIEW.lon);
-      const lim = 1.0 + Math.min(1, (dep - 4.5) / 9) * 3.6;
-      ctx.globalCompositeOperation = 'lighter';
-      const d3: [number, number, number] = [0, 0, 0];
-      for (const st of stars) {
-        if (st.mag > lim) continue;
-        const v = apply(H, st.v);
-        if (v[2] < 0.009) continue;
-        d3[0] = v[0];
-        d3[1] = v[1];
-        d3[2] = v[2];
-        const p = project(cam, d3);
-        if (!p) continue;
-        const [x, y] = p;
-        if (x < 0 || x > vw || y < -4 || y > vh) continue;
-        const [alt, az] = altAz(v);
-        if (alt < skyAlt(az) + 0.2) continue;
-        const ext = Math.exp(-0.25 * (1 / Math.sin(Math.max(alt, 1) * (Math.PI / 180)) - 1));
-        const fadeIn = Math.min(1, (lim - st.mag) / 1.2);
-        const a = Math.min(1, Math.pow(2.512, 2.2 - st.mag) * 0.55) * fadeIn * ext * (x < railW ? 0.45 : 1) * starGain;
-        if (a < 0.03) continue;
-        const [r, g, bl] = starColour(st.bv);
-        ctx.fillStyle = `rgba(${r},${g},${bl},${a.toFixed(3)})`;
-        const rad = Math.max(0.55, 1.5 - (st.mag - 0.5) * 0.22);
-        ctx.beginPath();
-        ctx.arc(x, y, rad, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalCompositeOperation = 'source-over';
-    }
-    if (landAlpha <= 0.01) return;
     const below = vh - horizonY + 10;
     const path = (far: boolean) => {
       ctx.beginPath();
-      let started = false;
+      let begun = false;
       let lastX = -1e9;
       for (let k = -88; k <= 88; k += 0.25) {
         const bb = SKY.yaw + k;
@@ -476,25 +574,18 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
         const p = project(cam, dirOf(alt, bb));
         if (!p) continue;
         if (p[0] < -40 || p[0] > vw + 40) {
-          if (p[0] > vw + 40 && started) break;
+          if (p[0] > vw + 40 && begun) break;
           continue;
         }
-        if (!started) {
+        if (!begun) {
           ctx.moveTo(p[0], horizonY + below);
           ctx.lineTo(p[0], p[1]);
-          started = true;
+          begun = true;
         } else if (Math.abs(p[0] - lastX) > 0.4) ctx.lineTo(p[0], p[1]);
         lastX = p[0];
       }
       ctx.lineTo(lastX, horizonY + below);
       ctx.closePath();
-    };
-    ctx.globalAlpha = landAlpha;
-    const fill = (top: number, color: string) => {
-      const g = ctx.createLinearGradient(0, top, 0, vh);
-      g.addColorStop(0, color);
-      g.addColorStop(1, color);
-      return g;
     };
     const shade = (alpha: number[]) => {
       const dk = ctx.createLinearGradient(0, horizonY - 9 * ppd, 0, vh);
@@ -509,7 +600,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       path(far);
       ctx.save();
       ctx.clip();
-      ctx.fillStyle = fill(horizonY - 12 * ppd, ground);
+      ctx.fillStyle = ground;
       ctx.fillRect(0, horizonY - 14 * ppd, vw, vh);
       ctx.fillStyle = shade(far ? [0.45, 0.22, 0.12, 0.1] : [0.62, 0.4, 0.3, 0.3]);
       ctx.fillRect(0, horizonY - 14 * ppd, vw, vh);
@@ -531,11 +622,24 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '1.2px';
       ctx.fillText('LAPPORTEN', x, y - 27);
     }
+  };
+  /** Land and stars together, in CSS px (the stills). */
+  const drawLand = (ctx: CanvasRenderingContext2D, cam: Camera, s: Sample, sunAlt: number, landAlpha: number, ground: string, dpr: number, railW: number, starGain: number) => {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cam.vw, cam.vh);
+    drawStars(ctx, cam, s, sunAlt, railW, starGain);
+    if (landAlpha <= 0.01) return;
+    ctx.globalAlpha = landAlpha;
+    drawLandShape(ctx, cam, ground, railW);
     ctx.globalAlpha = 1;
   };
+  // the live land: drawn once into its own canvas per size and ground colour, then laid over the stars
+  const landCache = document.createElement('canvas');
+  let landCacheKey = '';
+  let landKey = '';
 
-  // --- stills: under reduced motion, on phones, or with ?aurora=still ---
-  const stillMode = (st: LayerState) => st.reducedMotion || st.vw < STILL_MAX_W || debug === 'still';
+  // --- stills: under reduced motion, on phones, at the governor's last tier, or with ?aurora=still ---
+  const stillMode = (st: LayerState) => st.reducedMotion || st.vw < STILL_MAX_W || debug === 'still' || gov.tier >= TIER_MAX;
   let stillKey = '';
   const drawStill = (b: HTMLElement, g: number, st: LayerState) => {
     const c = b.querySelector<HTMLCanvasElement>('[data-band-still]');
@@ -554,8 +658,10 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     const capTop = capEl ? capEl.getBoundingClientRect().top - r.top : h;
     const cam = camFor(w, h, railW, Math.max(h * 0.45, Math.min(h * HORIZON, capTop - 28)), colLeft + r.width / 2, r.width);
     const sun = sunAltAz(s.ms, VIEW.lat, VIEW.lon);
+    const sunAlt = b === endBand ? Math.min(sun.alt, -ENDING_MIN_DEP) : sun.alt;
     gl.scale = dpr;
-    gl.draw(frameFor(s, cam, { gain: 1, railW, geoT: 40, sky: 0.75, dusk: 0, duskRange: [-1e5, 1e5, 1], soft: 0, sunAlt: sun.alt, sunAz: sun.az, toGround: 0, lights: lit }));
+    gl.glowPasses = 2;
+    gl.draw(frameFor(s, cam, { gain: 1, railW, geoT: geoOf(g), sky: 0.75, dusk: 0, duskRange: [-1e5, 1e5, 1], soft: 0, sunAlt, sunAz: sun.az, toGround: 0, lights: lit }));
     c.width = Math.round(r.width * dpr);
     c.height = Math.round(h * dpr);
     c.style.display = 'block';
@@ -568,7 +674,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     tmp.width = Math.round(w * dpr);
     tmp.height = c.height;
     const tctx = tmp.getContext('2d')!;
-    drawLand(tctx, cam, s, sun.alt, 1, 'rgb(6,12,11)', dpr, railW, 1);
+    drawLand(tctx, cam, s, sunAlt, 1, 'rgb(6,12,11)', dpr, railW, 1);
     ctx.drawImage(tmp, colLeft * dpr, 0, r.width * dpr, c.height, 0, 0, c.width, c.height);
     const cap = caps.get(b);
     cap?.setAttribute('data-on', '');
@@ -577,14 +683,14 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     const el = b.querySelector<HTMLElement>('[data-band-read]');
     if (el) el.textContent = readoutText(s);
   };
+  let stillDial = '';
+  let wasStill = false;
   const drawStills = (st: LayerState) => {
     const key = `${st.vw}x${st.vh}|${!!stars}`;
     if (stillKey !== key) {
       stillKey = key;
       stillDirty = true;
-      if (loopBand) {
-        drawStill(loopBand, loop.enter, st);
-      }
+      if (loopBand) drawStill(loopBand, loop.enter, st);
     }
     if (stillDirty && endBand) {
       stillDirty = false;
@@ -593,26 +699,49 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     }
     glCanvas.style.display = 'none';
     landCanvas.style.display = 'none';
+    xfCanvas.style.display = 'none';
     gl?.clear();
     if (playBtn) playBtn.hidden = true;
     if (presetsEl) presetsEl.hidden = false;
     // the dial follows whichever band is nearer
     const mid = st.scrollY + st.vh / 2;
-    const dayMid = day ? day.getBoundingClientRect().top + st.scrollY + day.offsetHeight / 2 : Infinity;
-    const want = mid < dayMid ? 'loop' : 'ending';
+    const dr = rectOf(day, st.scrollY);
+    const dayMid = dr ? dr.top + st.scrollY + dr.height / 2 : Infinity;
+    const want: Mode = mid < dayMid ? 'loop' : 'ending';
     if (want !== stillDial) {
       stillDial = want;
-      updateDial(read(want === 'loop' ? loop.enter : scrub.g));
+      const s = read(want === 'loop' ? loop.enter : scrub.g);
+      updateDial(s, whatText(s, want, true));
     }
   };
-  let stillDial = '';
-  let wasStill = false;
 
   let hidden = false;
-  const cover = (el: Element | null | undefined, vh: number) => {
-    if (!el) return 0;
-    const r = el.getBoundingClientRect();
-    return Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0)) / vh;
+  let hiddenSince = 0;
+  let released = false;
+  let odd = false;
+  const cover = (el: HTMLElement | null, st: LayerState) => {
+    const r = rectOf(el, st.scrollY);
+    if (!r) return 0;
+    return Math.max(0, Math.min(r.bottom, st.vh) - Math.max(r.top, 0)) / st.vh;
+  };
+  /** the old sky, frozen on the cross-fade canvas, fading out over the new one */
+  const startXfade = (vw: number, vh: number) => {
+    const dpr = dprOf();
+    const w = Math.round(vw * dpr);
+    const h = Math.round(vh * dpr);
+    if (xfCanvas.width !== w || xfCanvas.height !== h) {
+      xfCanvas.width = w;
+      xfCanvas.height = h;
+    }
+    const x = xfCanvas.getContext('2d');
+    if (!x) return;
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.clearRect(0, 0, w, h);
+    if (glCanvas.width > 1) x.drawImage(glCanvas, 0, 0, w, h);
+    if (landCanvas.width > 1) x.drawImage(landCanvas, 0, 0, w, h);
+    xfK = 1;
+    xfCanvas.style.opacity = '1';
+    xfCanvas.style.display = '';
   };
 
   const frame = (st: LayerState) => {
@@ -628,6 +757,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       wasStill = false;
       glCanvas.style.display = '';
       landCanvas.style.display = '';
+      landKey = '';
       if (playBtn) playBtn.hidden = false;
       if (presetsEl) presetsEl.hidden = true;
       for (const b of bands) {
@@ -641,10 +771,10 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     const night = 1 - st.ground.t;
 
     // --- where we are: the sky as the subject, or a light behind the photographs ---
-    const ownL = smooth(0.55, 0.97, cover(loopBand, vh));
-    const ownE = smooth(0.55, 0.97, cover(endBand, vh));
-    const gr = duskGap?.getBoundingClientRect();
-    const er = endBand?.getBoundingClientRect();
+    const ownL = smooth(0.55, 0.97, cover(loopBand, st));
+    const ownE = smooth(0.55, 0.97, cover(endBand, st));
+    const gr = rectOf(duskGap, st.scrollY);
+    const er = rectOf(endBand, st.scrollY);
     // the dusk sky's region on screen: from the gap's top to the ending band's foot, softly edged
     const duskRange: [number, number, number] = gr && er ? [gr.top, er.bottom, vh * 0.22] : [0, 0, 1];
     const duskOn = gr && er ? Math.max(0, Math.min(er.bottom, vh) - Math.max(gr.top, 0)) / vh : 0;
@@ -661,13 +791,13 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     const darkK0 = clamp01((0.44 - groundL) / 0.24);
     const darkK = Math.max(darkK0 * darkK0 * (3 - 2 * darkK0) * night, duskCov);
     // the opener stands alone: the light under it stays quiet until it has mostly scrolled away
-    const opR = opener?.getBoundingClientRect();
+    const opR = rectOf(opener, st.scrollY);
     const opQ = opR ? clamp01((opR.bottom - vh * 0.1) / (vh * 0.45)) : 0;
     const quiet = 1 - opQ * opQ * (3 - 2 * opQ);
     // behind the story's text, quieter; behind the colophon, low
-    const sr = story?.getBoundingClientRect();
+    const sr = rectOf(story, st.scrollY);
     const storyK = sr ? smooth(0, 0.3, Math.max(0, Math.min(sr.bottom, vh * 0.9) - Math.max(sr.top, vh * 0.1)) / vh) : 0;
-    const colK = smooth(0.1, 0.6, cover(colophon, vh));
+    const colK = smooth(0.1, 0.6, cover(colophon, st));
     const behind = lerp(lerp(FAINT, STORY_GAIN, storyK), COLOPHON_GAIN, colK);
     const full = Math.max(ownL, ownE, inDusk ? 1 : 0);
     // the skyline comes into the dusk only once the dusk sky covers its line, and as the twilight deepens
@@ -676,82 +806,108 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
 
     // --- the program ---
     const mid = st.scrollY + vh / 2;
-    const dr = day?.getBoundingClientRect();
+    const dr = rectOf(day, st.scrollY);
     const dayMid = dr ? dr.top + st.scrollY + dr.height / 2 : Infinity;
     const want: Mode = mid < dayMid ? 'loop' : 'ending';
     const pinned = debug && typeof debug === 'object' && 'g' in debug ? debug.g : null;
-    // the loop runs while the aurora section is near; the ending plays while it is shown
-    const lr = lights?.getBoundingClientRect();
-    const loopNear = !!lr && lr.top < vh * 2 && lr.bottom > -vh;
     if (pinned === null) {
-      if (want === 'loop' && loopNear) {
+      // the loop runs whenever a night ground is on screen, from the opener on
+      if (want === 'loop' && st.ground.t < 0.99) {
         const a = at(signalOf(fromG(loopG).night).activity, fromG(loopG).m);
         loopG += dt * lerp(RATE_QUIET, RATE_ACTIVE, smooth(0.08, 0.4, a));
-        if (loopG > loop.to) loopG = loop.from;
+        if (loopG > loop.to) {
+          loopG = loop.from;
+          jumpReq = true;
+        }
       }
+      // the ending plays while it is shown and the scrubber is not in hand
       if (want === 'ending' && scrub.playing && !scrub.dragging && duskOn > 0) {
         scrub.g += dt * PLAY_RATE;
-        if (scrub.g >= G_MAX - 1) scrub.g = 0;
+        if (scrub.g >= G_MAX - 1) {
+          scrub.g = 0;
+          jumpReq = true;
+        }
         showHandle();
+        setAria();
       }
     }
     const target = pinned ?? (want === 'loop' ? loopG : scrub.g);
-    // the light on screen before the dissolve: a jump while nothing shows needs no dissolve
+    // the light on screen: a jump while nothing shows needs no cross-fade
     const shownGain = quiet * darkK * Math.max(lerp(behind, 1, full), 0);
+    const inHand = want === 'ending' && (scrub.dragging || st.now - nudgeAt < 900);
+    tsc += ((inHand ? DRAG_TAU : 1) - tsc) * (1 - Math.exp(-dt / (inHand ? 0.05 : 0.6)));
+    let chJump = false;
     if (!started || pinned !== null) {
+      chJump = !started;
       clock.set(target);
       started = true;
-      fadeK = 1;
-      fading = 'none';
-    } else if (fading !== 'out' && Math.abs(target - clock.m) > JUMP) {
-      if (shownGain < 0.02 || want !== mode) {
-        clock.set(target);
-      } else fading = 'out';
-    }
+    } else if (want !== mode && shownGain < 0.02) {
+      clock.set(target);
+      chJump = true;
+    } else if (want !== mode || (!inHand && Math.abs(target - clock.m) > JUMP)) jumpReq = true;
     mode = want;
-    if (fading === 'out') {
-      fadeK -= dt / FADE_OUT;
-      if (fadeK <= 0) {
-        fadeK = 0;
-        clock.set(target);
-        fading = 'in';
-      }
-    } else if (fading === 'in') {
-      fadeK += dt / FADE_IN;
-      if (fadeK >= 1) {
-        fadeK = 1;
-        fading = 'none';
-      }
+    if (jumpReq) {
+      jumpReq = false;
+      if (shownGain >= 0.02 && !hidden) startXfade(vw, vh);
+      clock.set(target);
+      chJump = true;
     }
-    const g = fading === 'out' ? clock.m : clock.step(target, dt);
+    let g: number;
+    if (inHand) {
+      // the scrubber in hand: the sky is the dragged minute, smoothed only against the pointer's jitter
+      clock.m += (target - clock.m) * (1 - Math.exp(-dt / 0.035));
+      clock.v = 0;
+      g = clock.m;
+    } else g = clock.step(target, dt);
     const s = read(g);
     const sun = sunAltAz(s.ms, VIEW.lat, VIEW.lon);
     // the dusk passage: the sun's depression from the scroll, from the day page through a long twilight
     // (the blue and the violet held) to the night at the minute the ending opens on
     let dep = -sun.alt;
+    if (want === 'ending') dep = Math.max(dep, ENDING_MIN_DEP);
     if (inDusk || (gp > 0 && gp < 1)) {
       const p = gp;
-      const d = p < 0.28 ? lerp(-1, 3, smooth(0, 0.28, p)) : p < 0.82 ? lerp(3, 9.5, (p - 0.28) / 0.54) : lerp(9.5, Math.max(12, dep), smooth(0.82, 1, p));
-      dep = d;
+      dep = p < 0.28 ? lerp(-1, 3, smooth(0, 0.28, p)) : p < 0.82 ? lerp(3, 9.5, (p - 0.28) / 0.54) : lerp(9.5, Math.max(12, dep), smooth(0.82, 1, p));
     }
-    chf.step({ intensity: s.intensity, restless: s.restless, activity: s.activity, dark: smooth(12, 18, dep) }, dt, false);
-    const lit = shapeLights(chf.lightsFor(SKY.curtains.map((c) => c.thr), dt, false), chf.c.act);
+    chf.step({ intensity: s.intensity, restless: s.restless, activity: s.activity, dark: smooth(12, 18, dep) }, dt, chJump, tsc);
+    const lit = shapeLights(chf.lightsFor(SKY.curtains.map((c) => c.thr), dt, chJump, tsc), chf.c.act);
+    const what = whatText(s, want, false);
 
-    const gain = shownGain * fadeK;
+    // the cross-fade's old sky goes
+    if (xfK > 0) {
+      xfK = Math.max(0, xfK - dt / XFADE);
+      xfCanvas.style.opacity = (xfK * xfK * (3 - 2 * xfK)).toFixed(3);
+      if (xfK <= 0) xfCanvas.style.display = 'none';
+    }
+
+    const gain = shownGain;
     if (gain < 0.01 && duskCov < 0.01 && own < 0.01) {
       if (!hidden) {
         gl?.clear();
         land?.clearRect(0, 0, landCanvas.width, landCanvas.height);
+        landKey = '';
         hidden = true;
+        hiddenSince = st.now;
         glCanvas.style.visibility = 'hidden';
         landCanvas.style.visibility = 'hidden';
+        xfK = 0;
+        xfCanvas.style.display = 'none';
+        for (const [, cap] of caps) cap?.removeAttribute('data-on');
       }
-      for (const [, cap] of caps) cap?.removeAttribute('data-on');
-      updateReadouts(s);
+      // far into the day: let the buffers go (they come back on the way to the dusk)
+      if (!released && st.ground.t > 0.99 && st.now - hiddenSince > 2500) {
+        gl?.release();
+        landCanvas.width = landCanvas.height = 1;
+        landCache.width = landCache.height = 1;
+        landCacheKey = '';
+        released = true;
+      }
+      updateReadouts(s, what);
       return;
     }
     if (hidden) {
       hidden = false;
+      released = false;
       glCanvas.style.visibility = '';
       landCanvas.style.visibility = '';
     }
@@ -767,29 +923,29 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     hover += (hv - hover) * (1 - Math.exp(-dt / 0.6));
     const px = st.pointer && hv && hoverRect ? (st.pointer.x - hoverRect.x) / vw : 0;
     leanX += (px * 70 * hover - leanX) * (1 - Math.exp(-dt / 0.8));
+    updateReadouts(s, what);
+
+    // Behind the photographs the light is faint and slow: drawn every other frame there (and everywhere
+    // at the governor's tier 3). Where the sky is the subject, or while it is hovered, dragged or
+    // cross-fading, every frame.
+    const tier = gov.tier;
+    const calm = own < 0.04 && duskCov < 0.04 && hover < 0.02 && Math.abs(leanX) < 0.5 && !inHand && xfK === 0 && !chJump;
+    odd = !odd;
+    if ((calm || tier >= 3) && odd && !perf) return;
+
     const railW = railWidth(vw);
     const cam = camFor(vw, vh, railW);
-    const geoT = (st.now - T0) / 1000 + 37;
     // the sky's own colour above the skyline in the bands; over the whole region in the dusk and ending
     const skyCov = 0.75 * Math.max(ownL, ownE) * Math.max(night, duskCov);
+    const dpr = dprOf();
     if (gl) {
-      if (dt > 0.024) slow++;
-      else if (dt > 0 && dt < 0.0175) fast++;
-      if (slow > 40) {
-        quality = Math.max(1 / dprOf() - 1e-6, quality * 0.8, 0.5);
-        slow = 0;
-        fast = 0;
-      } else if (fast > 240 && quality < 1) {
-        quality = Math.min(1, quality * 1.15);
-        fast = 0;
-        slow = 0;
-      }
-      gl.scale = Math.max(1, dprOf() * quality);
+      gl.scale = auroraScale(tier, dpr);
+      gl.glowPasses = tier >= 2 ? 1 : 2;
       gl.draw(
         frameFor(s, cam, {
           gain,
           railW,
-          geoT,
+          geoT: geoOf(g),
           sky: skyCov,
           dusk: duskCov * (1 - 0.25 * colK),
           duskRange,
@@ -804,21 +960,47 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       if (perf) {
         const w = window as unknown as { __aurora?: number[]; __auroraState?: unknown };
         (w.__aurora ??= []).push(gl.lastMs);
-        w.__auroraState = { scale: gl.scale, mode, phase: st.ground.phase, gap: st.ground.gap, groundL, duskCov, gain, dep, g: clock.m, target, fadeK, ch: chf.c, ownL, ownE, own };
+        w.__auroraState = { scale: gl.scale, tier, mode, phase: st.ground.phase, gap: st.ground.gap, groundL, duskCov, gain, dep, g: clock.m, target, xfK, tsc, inHand, ch: chf.c, ownL, ownE, own, bytes: gl.bytes() };
       }
     }
     if (land) {
-      const dpr = dprOf();
       const w = Math.round(vw * dpr);
       const h = Math.round(vh * dpr);
       if (landCanvas.width !== w || landCanvas.height !== h) {
         landCanvas.width = w;
         landCanvas.height = h;
+        landKey = '';
       }
-      const starGain = Math.min(1, Math.max(gain * 1.6, duskCov)) * fadeK;
-      drawLand(land, cam, s, -dep, own * Math.max(night, duskCov), st.ground.css || '#0b1210', dpr, railW, starGain);
+      const starGain = Math.min(1, Math.max(gain * 1.6, duskCov));
+      const landAlpha = own * Math.max(night, duskCov);
+      const groundCss = st.ground.css || '#0b1210';
+      // the land, drawn once per size and ground colour
+      const lck = `${w}x${h}|${railW}|${groundCss}`;
+      if (landAlpha > 0.01 && lck !== landCacheKey) {
+        landCacheKey = lck;
+        landCache.width = w;
+        landCache.height = h;
+        const lc = landCache.getContext('2d')!;
+        lc.setTransform(dpr, 0, 0, dpr, 0, 0);
+        lc.clearRect(0, 0, vw, vh);
+        drawLandShape(lc, cam, groundCss, railW);
+      }
+      // the stars and the land are redrawn only when the minute has moved (a quarter of a replayed
+      // minute: under a pixel of the stars' turning), or the land's opacity or colour has changed
+      const key = `${lck}|${Math.round(s.ms / 15000)}|${(Math.round(starGain * 50) / 50).toFixed(2)}|${(Math.round(landAlpha * 80) / 80).toFixed(4)}|${(Math.round(dep * 4) / 4).toFixed(2)}|${!!stars}`;
+      if (key !== landKey) {
+        landKey = key;
+        land.setTransform(dpr, 0, 0, dpr, 0, 0);
+        land.clearRect(0, 0, vw, vh);
+        drawStars(land, cam, s, -dep, railW, starGain);
+        if (landAlpha > 0.01) {
+          land.setTransform(1, 0, 0, 1, 0, 0);
+          land.globalAlpha = landAlpha;
+          land.drawImage(landCache, 0, 0);
+          land.globalAlpha = 1;
+        }
+      }
     }
-    updateReadouts(s);
   };
 
   frame(first);
@@ -828,6 +1010,13 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
 let frameFn: ((st: LayerState) => void) | null = null;
 registerRoomLayer('abisko', {
   animate: true,
+  // frames while a night ground is on screen (the opener included: the rail's replay runs from the first
+  // screen), and from a few screens before the dusk to the end; none in the white day
+  wants(st) {
+    if (!frameFn || st.ground.t < 0.99) return true;
+    const end = st.sections.find((x) => x.id === 'ending');
+    return !!end && end.top - st.scrollY < st.vh * 4;
+  },
   mount(hosts, state) {
     // one retry, a moment later, if a fetch fails
     loadRecords()

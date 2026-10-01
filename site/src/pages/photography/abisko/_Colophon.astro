@@ -93,7 +93,8 @@ const views = skyline.viewpoints.filter((v) => v.id === SKY.viewpoint).map((v) =
           arcs give way to curtains overhead and to the south), and how rich the colour is: the magenta-pink lower
           border and the soft red tops appear only when the field is well disturbed. Where the curtains stand does not
           follow the record: they are sheets of light about {milesText(106)} up on folded lines along magnetic east-west,
-          with occasional curls, drifting slowly on their own clock, their rays along the field lines (inclination about{' '}
+          with occasional curls, whose folds and curls are set by the replayed minute itself (so a minute always
+          has the same curtains, and different hours look different), their rays along the field lines (inclination about{' '}
           {INCLINATION}°, approximate) so that they converge towards the magnetic zenith, drawn through a wide lens
           looking up. It is an illustration of that record, not a photograph or a model of the sky that night, and no
           photograph in the room is tied to any minute of it; only the headlamp frames carry a real time (a mark on
@@ -105,10 +106,12 @@ const views = skyline.viewpoints.filter((v) => v.id === SKY.viewpoint).map((v) =
           stretches, slower where the field is active, about five minutes a loop. At the end of the room the visitor
           sets the minute on the four-night trace, 19:00 to 04:00 CET each night; it opens on {dateOfG(endG)},{' '}
           {clockOfG(endG)}, and plays on from wherever it is let go; the strongest storm of the trip is marked
-          ({dateOfG(storm)}, {clockOfG(storm)} CET, the night's most active minute). However the minute changes, the
-          clock on screen follows it at no more than {CLOCK_CAP} replayed minutes a second, the aurora's character
+          ({dateOfG(storm)}, {clockOfG(storm)} CET, the night's most active minute). While the trace is dragged the
+          sky is the dragged minute, its character following within about a fifth of a second; otherwise the clock
+          on screen follows the minute at no more than {CLOCK_CAP} replayed minutes a second, the aurora's character
           follows with a lag of a few seconds, and no curtain lights in under {Math.round(1 / LIGHT_RATE)} seconds; a
-          jump of more than an hour and a quarter fades the sky out and back in at the new minute.
+          jump of more than an hour and a quarter (the storm button, the loop coming round) cross-fades to the sky
+          at the new minute. The rail's dial and clock replay the same minute from the first screen of the room.
         </span>
         <span class="colophon__line">
           Skyline: computed from {skyline.dataset.tiles.length} Copernicus DEM GLO-30 tiles for {views.join(" and ")},
@@ -123,7 +126,9 @@ const views = skyline.viewpoints.filter((v) => v.id === SKY.viewpoint).map((v) =
           twilight at Abisko on 23 March, from sunset ({clockCET(sunsetMs)} CET) to the sun {endDep} degrees down at{' '}
           {clockOfG(endG)}, where the ending opens; the scroll sets how far into that twilight the page is, and the
           colours themselves are drawn, not measured. No aurora is drawn until the sun is five degrees down, and it
-          reaches full strength once the sun is fourteen degrees down.
+          reaches full strength once the sun is fourteen degrees down. In the ending the sky is held at least
+          twelve degrees into the night: 19:00 and 04:00 at Abisko in March are nautical twilight, and the real
+          colour would turn the sky blue at every night's edge on the trace.
         </span>
         <span class="colophon__line">
           Polar dial: coast from <a href={coast.dataset.licence_url}>{coast.dataset.name}</a> ({coast.dataset.licence}).

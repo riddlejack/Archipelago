@@ -65,6 +65,9 @@ export interface LayerHosts {
 export interface RoomLayer {
   /** set true to be called every animation frame (still only while the page is visible) */
   animate?: boolean;
+  /** with animate: whether the layer has anything to move at this state (default yes). When no layer
+   * wants frames the room's loop stops entirely; scrolls, resizes, hovers and focus still call frame(). */
+  wants?(state: LayerState): boolean;
   mount(hosts: LayerHosts, state: LayerState): void;
   frame(state: LayerState): void;
   unmount?(): void;

@@ -90,20 +90,24 @@ export class CharacterFilter {
     };
   }
 
-  /** Step towards the record's character; `jump` sets it at once (the first frame, a still). */
-  step(i: CharacterIn, dt: number, jump = false): Character {
+  /**
+   * Step towards the record's character; `jump` sets it at once (the first frame, a still). `tauScale`
+   * shortens every time constant (the scrubber while it is dragged: 0.07, about a fifth of a second).
+   */
+  step(i: CharacterIn, dt: number, jump = false, tauScale = 1): Character {
     const t = this.target(i);
     if (!this.started || jump) {
       this.c = t;
       this.started = true;
     } else {
       const h = Math.min(0.25, Math.max(0, dt));
+      const k = Math.max(0.01, tauScale);
       this.c = {
-        bright: follow(this.c.bright, t.bright, CHAR_TAU.bright, h),
-        sharp: follow(this.c.sharp, t.sharp, CHAR_TAU.sharp, h),
-        rich: follow(this.c.rich, t.rich, CHAR_TAU.rich, h),
-        ripple: follow(this.c.ripple, t.ripple, CHAR_TAU.ripple, h),
-        act: follow(this.c.act, t.act, CHAR_TAU.act, h),
+        bright: follow(this.c.bright, t.bright, CHAR_TAU.bright * k, h),
+        sharp: follow(this.c.sharp, t.sharp, CHAR_TAU.sharp * k, h),
+        rich: follow(this.c.rich, t.rich, CHAR_TAU.rich * k, h),
+        ripple: follow(this.c.ripple, t.ripple, CHAR_TAU.ripple * k, h),
+        act: follow(this.c.act, t.act, CHAR_TAU.act * k, h),
       };
     }
     this.rayT += Math.min(0.25, Math.max(0, dt)) * (0.35 + 1.6 * this.c.ripple);
@@ -114,7 +118,8 @@ export class CharacterFilter {
    * Each curtain's light (0..1) for the low-passed activity: a curtain lights once the activity passes
    * its threshold, eased, followed with LIGHT_TAU and rate-limited to LIGHT_RATE per second.
    */
-  lightsFor(thresholds: number[], dt: number, jump = false): number[] {
+  lightsFor(thresholds: number[], dt: number, jump = false, tauScale = 1): number[] {
+    const k = Math.max(0.01, tauScale);
     const a = this.c.act;
     const h = Math.min(0.25, Math.max(0, dt));
     if (this.lights.length !== thresholds.length) {
@@ -126,8 +131,8 @@ export class CharacterFilter {
       const want = th <= 0 ? 1 : x * x * (3 - 2 * x);
       if (jump) return want;
       const cur = this.lights[k];
-      const next = follow(cur, want, LIGHT_TAU, h);
-      const lim = LIGHT_RATE * h;
+      const next = follow(cur, want, LIGHT_TAU * k, h);
+      const lim = (LIGHT_RATE / k) * h;
       return cur + Math.max(-lim, Math.min(lim, next - cur));
     }));
   }

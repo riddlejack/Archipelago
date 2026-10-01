@@ -11,6 +11,7 @@ import { accent, ambient, ambientCss, type InView, type Oklch } from '../../lib/
 import { arrivalDelay, holdNight, visibleArea, INK, INK_MUTED, type ClientPhoto, type RoomPayload } from './room.ts';
 import { groundAt, INK_FLIP_L, parseOklch, type GapBox, type GroundState } from './ground.ts';
 import { onRoomLayer, type LayerHosts, type LayerSection, type LayerState, type RoomLayer } from './layers.ts';
+import { governor } from './governor.ts';
 
 const REDUCE = '(prefers-reduced-motion: reduce)';
 
@@ -73,6 +74,10 @@ function zoomMap(map: HTMLElement, on: boolean): void {
   tweens.set(svg, requestAnimationFrame(step));
 }
 
+// The ambient colour on the page, to a precision the eye cannot tell apart (0.001 in lightness and chroma, a
+// tenth of a degree of hue): it changes less often during a scroll, and every change restyles the room.
+const quant = (c: Oklch): Oklch => ({ l: Math.round(c.l * 1000) / 1000, c: Math.round(c.c * 1000) / 1000, h: Math.round(c.h * 10) / 10 });
+
 function mountRoom(root: HTMLElement): void {
   const raw = root.querySelector('[data-room-payload]')?.textContent;
   if (!raw) return;
@@ -119,20 +124,29 @@ function mountRoom(root: HTMLElement): void {
         sections: [...root.querySelectorAll<HTMLElement>('section[data-visit]')],
       }
     : null;
+  const vars = new Map<string, string>();
+  const setVar = (k: string, v: string): void => {
+    if (vars.get(k) === v) return;
+    vars.set(k, v);
+    root.style.setProperty(k, v);
+  };
   let night: Oklch | null = null;
   let lastGround: (GroundState & { css: string }) | null = null;
   let ink: 'night' | 'day' | '' = '';
   const applyGround = (g: GroundState): void => {
-    const css = ambientCss(g.bg);
+    const css = ambientCss(quant(g.bg));
     lastGround = { ...g, css };
-    root.style.setProperty('--rise', g.rise.toFixed(3));
-    root.style.setProperty('--day', g.t.toFixed(3));
-    root.dataset.groundPhase = g.phase;
+    // Every write below is skipped when its value has not changed: a custom property set on the room
+    // invalidates the style of everything under it, and the layers read layout right after this.
+    setVar('--rise', g.rise.toFixed(3));
+    setVar('--day', g.t.toFixed(3));
+    if (root.dataset.groundPhase !== g.phase) root.dataset.groundPhase = g.phase;
     // The rail sits over the rising whiteness as well as the ground, so the whiteness counts toward the flip.
     const lEff = g.bg.l + (grounds!.day.l - g.bg.l) * g.rise * (1 - g.t) * 0.6;
     const wantInk = lEff > INK_FLIP_L ? 'day' : 'night';
-    if (g.rise > 0.05 && g.t < 0.99) root.dataset.rising = '';
-    else delete root.dataset.rising;
+    if (g.rise > 0.05 && g.t < 0.99) {
+      if (root.dataset.rising === undefined) root.dataset.rising = '';
+    } else if (root.dataset.rising !== undefined) delete root.dataset.rising;
     if (wantInk !== ink && gp) {
       ink = wantInk;
       root.dataset.ink = ink;
@@ -140,7 +154,7 @@ function mountRoom(root: HTMLElement): void {
       root.style.setProperty('--ink-muted', ink === 'day' ? gp.dayInkMuted : INK_MUTED);
       root.style.setProperty('--halo', ink === 'day' ? 'rgb(255 255 255 / 0.85)' : 'rgb(0 0 0 / 0.75)');
     }
-    root.style.setProperty('--accent', ink === 'day' && gp ? gp.dayAccent : ambientCss(accent(night ?? g.bg)));
+    setVar('--accent', ink === 'day' && gp ? gp.dayAccent : ambientCss(quant(accent(night ?? g.bg))));
     if (css === lastAmbient) return;
     lastAmbient = css;
     root.style.setProperty('--ambient', css);
@@ -158,23 +172,35 @@ function mountRoom(root: HTMLElement): void {
     slots: new Map([...root.querySelectorAll<HTMLElement>('[data-layer-slot]')].map((el) => [el.dataset.layerSlot!, el])),
     instrument: root.querySelector<HTMLElement>('[data-instrument]'),
   };
+  // The sections' places on the page, read once per layout change (the ResizeObserver below, a resize,
+  // the load) rather than every frame: a layer's frame then costs no layout read for them.
+  const sectionEls = grounds?.sections ?? [...root.querySelectorAll<HTMLElement>('section[data-visit]')];
+  let sectionGeo: { id: string; ground: LayerSection['ground']; top: number; bottom: number }[] | null = null;
+  const readGeo = (): void => {
+    const y = window.scrollY;
+    sectionGeo = sectionEls.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { id: el.id, ground: (el.dataset.ground as LayerSection['ground']) ?? null, top: r.top + y, bottom: r.bottom + y };
+    });
+  };
   const layerState = (): LayerState => {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const y = window.scrollY;
-    const sections: LayerSection[] = (grounds?.sections ?? [...root.querySelectorAll<HTMLElement>('section[data-visit]')]).map((el) => {
-      const r = el.getBoundingClientRect();
+    if (!sectionGeo) readGeo();
+    const sections: LayerSection[] = sectionGeo!.map((g) => {
+      const top = g.top - y;
+      const bottom = g.bottom - y;
       return {
-        id: el.id,
-        ground: (el.dataset.ground as LayerSection['ground']) ?? null,
-        top: r.top + y,
-        bottom: r.bottom + y,
-        progress: Math.min(1, Math.max(0, (vh - r.top) / (r.height + vh))),
-        visible: Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0)) / vh,
+        id: g.id,
+        ground: g.ground,
+        top: g.top,
+        bottom: g.bottom,
+        progress: Math.min(1, Math.max(0, (vh - top) / (bottom - top + vh))),
+        visible: Math.max(0, Math.min(bottom, vh) - Math.max(top, 0)) / vh,
       };
     });
     const fig = active ? root.querySelector<HTMLElement>(`[data-visit] [data-photo="${active}"]`) : null;
-    const fr = fig?.getBoundingClientRect();
     const max = document.documentElement.scrollHeight - vh;
     return {
       scrollY: y,
@@ -183,29 +209,61 @@ function mountRoom(root: HTMLElement): void {
       progress: max > 0 ? Math.min(1, Math.max(0, y / max)) : 0,
       sections,
       ground: lastGround ?? { t: 0, phase: 'night', gap: null, rise: 0, bg: { l: 0, c: 0, h: 0 }, css: '' },
-      active: active && fr ? { id: active, section: fig?.closest<HTMLElement>('section[data-visit]')?.id ?? null, rect: { left: fr.left, top: fr.top, width: fr.width, height: fr.height }, hovered: override !== null } : null,
+      // the photo's rect is read only when a layer asks for it (a hovered photo): a layout read here would
+      // force the style the room has just changed to be recomputed on every frame
+      active:
+        active && fig
+          ? {
+              id: active,
+              section: fig.closest<HTMLElement>('section[data-visit]')?.id ?? null,
+              get rect() {
+                const fr = fig.getBoundingClientRect();
+                return { left: fr.left, top: fr.top, width: fr.width, height: fr.height };
+              },
+              hovered: override !== null,
+            }
+          : null,
       pointer,
       reducedMotion: reduce.matches,
       now: performance.now(),
     };
   };
+  // One animation-frame loop for the room and its layers. A layer that animates says, through wants(),
+  // whether it has anything to move at this scroll position; when none has, the loop stops altogether and
+  // the next scroll, resize or hover starts it again. A scroll inside a running loop is handled by the loop's
+  // own frame (one pass over the layers per frame, never two).
+  let lastSt: LayerState | null = null;
+  const wanting = (st: LayerState): boolean => mounted.some((l) => l.animate && (!l.wants || l.wants(st)));
   const drawLayers = (): void => {
     if (!mounted.length) return;
     const st = layerState();
+    lastSt = st;
     for (const l of mounted) l.frame(st);
+    if (!looping && wanting(st)) startLoop();
   };
   let looping = false;
-  const loop = (): void => {
-    if (document.hidden || reduce.matches || !mounted.some((l) => l.animate)) {
+  let lastTick = 0;
+  const gov = governor();
+  const loop = (t: number): void => {
+    if (document.hidden || reduce.matches || !mounted.some((l) => l.animate) || (lastSt && !wanting(lastSt))) {
       looping = false;
+      lastTick = 0;
+      gov.reset();
+      // a scroll that arrived on this frame still needs its pass
+      if (scheduled) requestAnimationFrame(frame);
       return;
     }
-    drawLayers();
+    // the governor (governor.ts) sees every frame interval while something animates
+    if (lastTick) gov.frame(t - lastTick, t);
+    lastTick = t;
+    if (scheduled) frame();
+    else drawLayers();
     requestAnimationFrame(loop);
   };
   const startLoop = (): void => {
-    if (looping || reduce.matches || !mounted.some((l) => l.animate)) return;
+    if (looping || reduce.matches || document.hidden || !mounted.some((l) => l.animate)) return;
     looping = true;
+    lastTick = 0;
     requestAnimationFrame(loop);
   };
   document.addEventListener('visibilitychange', startLoop);
@@ -250,11 +308,11 @@ function mountRoom(root: HTMLElement): void {
   };
 
   const setAmbient = (c: Oklch): void => {
-    const css = ambientCss(c);
+    const css = ambientCss(quant(c));
     if (css === lastAmbient) return;
     lastAmbient = css;
     root.style.setProperty('--ambient', css);
-    root.style.setProperty('--accent', ambientCss(accent(c)));
+    root.style.setProperty("--accent", ambientCss(quant(accent(c))));
     document.documentElement.style.backgroundColor = css;
     root.dataset.ambient = css;
   };
@@ -266,6 +324,7 @@ function mountRoom(root: HTMLElement): void {
   let catchUp: (vw: number, vh: number) => void = () => {};
   let scheduled = false;
   const frame = (): void => {
+    if (!scheduled) return;
     scheduled = false;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
@@ -330,7 +389,7 @@ function mountRoom(root: HTMLElement): void {
   const schedule = (): void => {
     if (scheduled) return;
     scheduled = true;
-    requestAnimationFrame(frame);
+    if (!looping) requestAnimationFrame(frame);
   };
   // A tap pins the map to the tapped photo until the visitor scrolls on.
   let tapPinned = false;
@@ -346,14 +405,29 @@ function mountRoom(root: HTMLElement): void {
     },
     { passive: true },
   );
-  window.addEventListener('resize', schedule, { passive: true });
+  window.addEventListener(
+    'resize',
+    () => {
+      sectionGeo = null;
+      schedule();
+    },
+    { passive: true },
+  );
+  window.addEventListener('load', () => {
+    sectionGeo = null;
+    schedule();
+  });
   // Any layout change (a photograph loading, a disclosure opening, a panel in the rail) re-reads the
   // sections and gaps on the next frame, without waiting for a scroll.
   if ('ResizeObserver' in window) {
-    const ro = new ResizeObserver(schedule);
+    const ro = new ResizeObserver(() => {
+      sectionGeo = null;
+      schedule();
+    });
     ro.observe(root.querySelector('.scroll') ?? root);
+    // the rail's size (its caption and readouts change every few frames) moves no section: only redraw
     const rail = root.querySelector('.rail__inner');
-    if (rail) ro.observe(rail);
+    if (rail) new ResizeObserver(schedule).observe(rail);
   }
   // A disclosure the visitor opens or closes stays where it was on screen: whatever the browser's own
   // scroll anchoring did, the page is moved by what is left of the summary's displacement.
@@ -525,6 +599,7 @@ function mountRoom(root: HTMLElement): void {
     for (const el of pending) if (visibleArea(el.getBoundingClientRect(), vw, vh) > 0) bring(el);
   };
 
+  scheduled = true;
   frame();
   root.dataset.roomReady = '1';
   onRoomLayer(payload.room, (layer) => {

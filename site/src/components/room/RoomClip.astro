@@ -26,7 +26,7 @@ const { src, poster, ar, label, caption, recorded, recordedSource } = Astro.prop
     muted
     loop
     playsinline
-    preload="metadata"
+    preload="none"
     aria-label={label}
     data-clip-video
     style={poster ? `background-image:url(${poster})` : undefined}
@@ -51,11 +51,42 @@ const { src, poster, ar, label, caption, recorded, recordedSource } = Astro.prop
       v.pause();
       v.controls = true;
     };
-    if (reduce.matches || !('IntersectionObserver' in window)) return still();
+    if (!('IntersectionObserver' in window)) {
+      v.preload = 'metadata';
+      return still();
+    }
+    // Nothing is fetched until the clip is within a screen of the viewport; three screens away its
+    // decoder and buffer are let go (the poster stays as the cell's background).
+    const src = v.getAttribute('src');
+    const near = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting) {
+          if (src && !v.getAttribute('src')) v.setAttribute('src', src);
+          v.preload = reduce.matches ? 'metadata' : 'auto';
+        }
+      },
+      { rootMargin: '100% 0px' },
+    );
+    near.observe(v);
+    const far = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting && v.getAttribute('src') && v.readyState > 0) {
+          v.pause();
+          v.removeAttribute('src');
+          v.load();
+        }
+      },
+      { rootMargin: '300% 0px' },
+    );
+    far.observe(v);
+    if (reduce.matches) return still();
     const io = new IntersectionObserver(
       ([e]) => {
         if (reduce.matches) return still();
-        if (e.isIntersecting) v.play().catch(() => (v.controls = true));
+        if (e.isIntersecting) {
+          if (src && !v.getAttribute('src')) v.setAttribute('src', src);
+          v.play().catch(() => (v.controls = true));
+        }
         else v.pause();
       },
       { threshold: 0.35 },
