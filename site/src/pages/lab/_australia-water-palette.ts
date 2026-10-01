@@ -8,10 +8,11 @@
 //   Untitled-12 (pink sand into turquoise, from above): turquoise shallows, the pale water over sand,
 //   the wet sand and the dry sunlit sand.
 
-/** The coast section's flat CSS ground. The canvas hands over to it with no seam: at the foot of the
- *  sea it draws exactly this colour. Untitled-12's dry sunlit sand (median #fecdb6) taken a little
- *  toward the cooler sand of the bird-tracks photograph (#8d9fae in shade), so it reads as pale. */
-export const SAND_GROUND = '#f6cfbc';
+/** The coast section's flat CSS ground, and the dry sand the shader draws (wet sand, sand under water
+ *  are derived from it). The canvas hands over to it with no seam: at the foot of the sea it draws
+ *  exactly this colour. A quiet pale warm sand, oklch(0.90 0.035 72), chosen by the design thread to
+ *  sit under the photographs (Untitled-12's sunlit sand, #fecdb6, is too pink to be a page ground). */
+export const SAND_GROUND = '#eddbc5';
 
 export const WATER_PALETTE = {
   /** the top of the sea: Untitled-24 deep blue (#035d96) with Untitled-23's darker teal (#014c62) */
@@ -20,8 +21,9 @@ export const WATER_PALETTE = {
   body: '#07536d',
   /** lighter teal patches in the body: Untitled-15 #0f5e76, #1e627a */
   body2: '#13627a',
-  /** aerated water around and under the foam: Untitled-15 #698ca2, Untitled-18 #49718e */
-  aerated: '#5d8499',
+  /** milky aerated water behind a broken wave: Untitled-16 #6c8ea8, #6a8ba7; Untitled-15 #61849d;
+   *  thinning to Untitled-16 #306c87 and Untitled-18 #406e8b */
+  aerated: '#5f8ea6',
   /** turquoise over sand, 1-2 m: Untitled-12 #609da6, #6198a5 */
   turq: '#4f97a4',
   /** brighter turquoise, Untitled-12 #79adab */

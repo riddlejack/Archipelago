@@ -151,7 +151,8 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
         h = d * 40; // sand above the waterline
       }
       // rock platform: warped noise inside a band across the middle of the sea, a big reef on the left
-      const band = smooth(0.17, 0.27, Yn) * (1 - smooth(0.58, 0.66, Yn));
+      const bj = 0.07 * (fbm(X * 2.3, 9.1, 71, 3) - 0.5), bk = 0.07 * (fbm(X * 2.1, 3.7, 73, 3) - 0.5);
+      const band = smooth(0.12 + bj, 0.30 + bj, Yn) * (1 - smooth(0.55 + bk, 0.69 + bk, Yn));
       const wx = x / L, wy = y / L;
       const qx = wx + 0.8 * (fbm(wx * 0.7, wy * 0.7, 21, 3) - 0.5);
       const qy = wy + 0.8 * (fbm(wx * 0.7 + 5.2, wy * 0.7 + 1.3, 22, 3) - 0.5);
@@ -161,8 +162,8 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
       const rock = r * band - (1 - band) * 0.25;
       if (rock > 0 && d > 0) {
         const inner = smooth(0.0, 0.16, rock);
-        const hRock = 2.8 - 2.3 * inner + 1.1 * (fbm(wx * 3, wy * 3, 51, 3) - 0.5);
-        h = Math.min(h, h + (Math.max(hRock, 0.05) - h) * smooth(0.0, 0.03, rock));
+        const hRock = 3.0 - 2.0 * inner + 0.9 * (fbm(wx * 3, wy * 3, 51, 3) - 0.5);
+        h = Math.min(h, h + (Math.max(hRock, 0.7) - h) * smooth(0.0, 0.05, rock));
       }
       hArr[j * bw + i] = h;
       const o = (j * bw + i) * 4;
@@ -230,7 +231,7 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
   }
   // the swash should run along the beach coherently: pull the arrival times toward their mean, then smooth
   { let mean = 0; for (let i = 0; i < bw; i++) mean += shore[i * 4 + 1]; mean /= bw;
-    for (let i = 0; i < bw; i++) shore[i * 4 + 1] = mean + (shore[i * 4 + 1] - mean) * 0.45; }
+    for (let i = 0; i < bw; i++) shore[i * 4 + 1] = mean + (shore[i * 4 + 1] - mean) * 0.15; }
   // the swash should run along the beach coherently: smooth the arrival times along it
   for (let pass = 0; pass < 40; pass++) {
     const prev = shore.slice();
@@ -279,6 +280,28 @@ function target(gl: WebGL2RenderingContext, w: number, h: number, fmt: number, l
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   return { tex, fb, w, h };
+}
+
+interface Target2 { tex: WebGLTexture; tex2: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number; }
+function target2(gl: WebGL2RenderingContext, w: number, h: number, levels: number): Target2 {
+  const mk = () => {
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA16F, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return tex;
+  };
+  const tex = mk(), tex2 = mk();
+  const fb = gl.createFramebuffer()!;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, tex2, 0);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return { tex, tex2, fb, w, h };
 }
 
 // ---------------------------------------------------------------- mount
@@ -375,7 +398,7 @@ export function mountWater(opts: WaterOptions) {
   let W = 0, VH = 0, S = 0, cDeep = 0;
   let dom: [number, number, number, number] = [0, 0, 0, 0];
   let bathyTex: WebGLTexture | null = null, shoreTex: WebGLTexture | null = null;
-  let simA: Target | null = null, simB: Target | null = null;
+  let simA: Target2 | null = null, simB: Target2 | null = null;
   let quality = 1;
   const dprCap = () => Math.min(2, window.devicePixelRatio || 1);
 
@@ -407,11 +430,11 @@ export function mountWater(opts: WaterOptions) {
     };
     bathyTex = upload(bathyTex, b.bw, b.bh, b.data);
     shoreTex = upload(shoreTex, b.bw, 1, b.shore);
-    for (const t of [simA, simB]) if (t) { gl!.deleteTexture(t.tex); gl!.deleteFramebuffer(t.fb); }
+    for (const t of [simA, simB]) if (t) { gl!.deleteTexture(t.tex); gl!.deleteTexture(t.tex2); gl!.deleteFramebuffer(t.fb); }
     const sw = Math.ceil(W / 2), sh = Math.ceil(dom[3] / 2);
     const levels = Math.floor(Math.log2(Math.max(sw, sh))) + 1;
-    simA = target(gl!, sw, sh, gl!.RGBA16F, levels);
-    simB = target(gl!, sw, sh, gl!.RGBA16F, levels);
+    simA = target2(gl!, sw, sh, levels);
+    simB = target2(gl!, sw, sh, levels);
   }
 
   function common(u: (n: string) => WebGLUniformLocation | null, t: number) {
@@ -439,6 +462,9 @@ export function mountWater(opts: WaterOptions) {
     gl!.activeTexture(gl!.TEXTURE0);
     gl!.bindTexture(gl!.TEXTURE_2D, simA!.tex);
     gl!.uniform1i(uS('uPrev'), 0);
+    gl!.activeTexture(gl!.TEXTURE5);
+    gl!.bindTexture(gl!.TEXTURE_2D, simA!.tex2);
+    gl!.uniform1i(uS('uPrevB'), 5);
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, simB!.fb);
     gl!.viewport(0, 0, simB!.w, simB!.h);
     gl!.drawArrays(gl!.TRIANGLES, 0, 3);
@@ -449,11 +475,16 @@ export function mountWater(opts: WaterOptions) {
   function render(t: number, pan: number, iris: number) {
     gl!.bindTexture(gl!.TEXTURE_2D, simA!.tex);
     gl!.generateMipmap(gl!.TEXTURE_2D);
+    gl!.bindTexture(gl!.TEXTURE_2D, simA!.tex2);
+    gl!.generateMipmap(gl!.TEXTURE_2D);
     gl!.useProgram(pRender);
     common(uR, t);
     gl!.activeTexture(gl!.TEXTURE0);
     gl!.bindTexture(gl!.TEXTURE_2D, simA!.tex);
     gl!.uniform1i(uR('uSim'), 0);
+    gl!.activeTexture(gl!.TEXTURE5);
+    gl!.bindTexture(gl!.TEXTURE_2D, simA!.tex2);
+    gl!.uniform1i(uR('uSimB'), 5);
     gl!.activeTexture(gl!.TEXTURE3);
     gl!.bindTexture(gl!.TEXTURE_2D, shoreTex);
     gl!.uniform1i(uR('uShore'), 3);
@@ -472,8 +503,7 @@ export function mountWater(opts: WaterOptions) {
     const pal = WATER_PALETTE;
     const set = (n: string, hex: string) => { const c = hexToLin(hex); gl!.uniform3f(uR(n), c[0], c[1], c[2]); };
     set('P_deep', pal.deep); set('P_body', pal.body); set('P_body2', pal.body2); set('P_aer', pal.aerated);
-    set('P_turq', pal.turq); set('P_turq2', pal.turq2); set('P_pale', pal.pale); set('P_wet', pal.wet);
-    set('P_dry', pal.dry); set('P_rock', pal.rock); set('P_rock2', pal.rock2); set('P_kelp', pal.kelp);
+    set('P_turq', pal.turq); set('P_rock', pal.rock); set('P_kelp', pal.kelp);
     set('P_foam', pal.foam); set('P_foamS', pal.foamShade); set('P_lip', pal.lip); set('P_sky', pal.sky);
     set('P_amber', pal.amber);
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);

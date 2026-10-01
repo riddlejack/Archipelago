@@ -74,6 +74,10 @@ float crestAmp(float n, float x){
   float lat2 = N(vec2(x / (2.2 * uVH) + n * 0.311, n * 0.217 + 0.53)).a - 0.5;
   return max(0.15, (0.66 + 0.5 * h1) * grp * (1.0 + 0.75 * lat + 0.35 * lat2));
 }
+// where crest n gives way: varies along it and from crest to crest
+float crestBreak(float n, vec2 p){
+  return N(rot(0.3) * p / (2.4 * uVH) + vec2(n * 0.137, n * 0.071)).g - 0.5;
+}
 
 struct Wave {
   float h;      // depth (m)
@@ -83,9 +87,11 @@ struct Wave {
   float H;      // local wave height (m)
   float eta;    // surface elevation (m)
   float deta;   // d eta / d f
+  float detaS;  // the same for a softened profile, for shading
   float steep;  // 0..1 shoaling steepness, before it breaks
   float brk;    // 0..1 broken (white water)
   float cpx;    // local crest speed, CSS px/s
+  vec2 dT;      // gradient of the crest travel time (s per CSS px)
 };
 
 float profile(float f, float k, float s){
@@ -97,30 +103,37 @@ Wave waveAt(vec2 p){
   Wave w;
   vec4 B = texture(uBathy, domUV(p));
   w.h = B.r; w.rock = B.g;
+  vec2 e = uDom.zw / vec2(textureSize(uBathy, 0));
+  float Tx = texture(uBathy, domUV(p + vec2(e.x, 0.0))).b - texture(uBathy, domUV(p - vec2(e.x, 0.0))).b;
+  float Ty = texture(uBathy, domUV(p + vec2(0.0, e.y))).b - texture(uBathy, domUV(p - vec2(0.0, e.y))).b;
+  w.dT = vec2(Tx / (2.0 * e.x), Ty / (2.0 * e.y));
   // crest lines are not ruled: a slow wobble of phase along and across them
   float wob = (N(p / (2.1 * uVH) + vec2(0.31, 0.17)).r - 0.5) * 0.16
             + (N(rot(0.6) * p / (2.4 * uVH) + vec2(0.71, 0.29)).a - 0.5) * 0.06;
   float tt = (uTime - B.b) / uPeriod + wob;
   w.n = floor(tt); w.f = tt - w.n;
-  float a0 = crestAmp(w.n, p.x), a1 = crestAmp(w.n + 1.0, p.x);
-  float a = mix(a0, a1, smoothstep(0.3, 0.7, w.f));
+  // everything that belongs to a crest blends from the one just passed to the one coming, in the trough,
+  // so nothing jumps where the crest number changes
+  float bl = smoothstep(0.3, 0.7, w.f);
+  float a = mix(crestAmp(w.n, p.x), crestAmp(w.n + 1.0, p.x), bl);
+  float bn = mix(crestBreak(w.n, p), crestBreak(w.n + 1.0, p), bl);
   float hh = max(w.h, 0.06);
   float cr = sqrt(tanh(hh / 6.0) / 0.9866);
   w.cpx = uCDeep * max(cr, 0.12);
   float Hs = uH0 * a * inversesqrt(max(cr, 0.18));          // Green's law: H ~ h^-1/4
   float gam = Hs / hh;
-  // where a crest gives way varies along it, and from crest to crest
-  float bn = N(rot(0.3) * p / (2.4 * uVH) + vec2(w.n * 0.137, w.n * 0.071)).g - 0.5;
   w.brk = smoothstep(0.6, 0.95, gam + bn * 0.45);
   w.steep = smoothstep(0.22, 0.7, gam + bn * 0.25);
   w.H = min(Hs, 0.78 * hh + 0.12);
   float k = 1.2 + 6.0 * w.steep;
   float s = 0.18 + 0.62 * w.steep;
   float e0 = profile(w.f, k, s);
-  float ep = profile(fract(w.f + 0.004), k, s), em = profile(fract(w.f - 0.004 + 1.0), k, s);
+  float ep = profile(fract(w.f + 0.015), k, s), em = profile(fract(w.f - 0.015 + 1.0), k, s);
   float mean = inversesqrt(1.0 + TAU * k);
   w.eta = w.H * (e0 - mean) * 0.7;
-  w.deta = w.H * 0.7 * (ep - em) / 0.008;
+  w.deta = w.H * 0.7 * (ep - em) / 0.03;
+  float kS = 1.2 + 2.2 * w.steep, sS = 0.18 + 0.4 * w.steep;
+  w.detaS = w.H * 0.7 * (profile(fract(w.f + 0.03), kS, sS) - profile(fract(w.f - 0.03 + 1.0), kS, sS)) / 0.06;
   return w;
 }
 
@@ -131,104 +144,122 @@ vec2 currentAt(vec2 p, Wave w){
   float orb = clamp(w.eta / hh, -0.35, 0.9);
   float uy = w.cpx * orb * (0.55 + 0.6 * w.brk);
   // mass transport: broken water and steep swell carry their foam shoreward
-  uy += 0.022 * uVH * smoothstep(0.08, 0.6, w.H / hh) * smoothstep(0.05, 0.4, w.h);
+  uy += 0.02 * uVH * smoothstep(0.08, 0.6, w.H / hh) * smoothstep(0.05, 0.4, w.h);
   vec2 e = vec2(uDom.z, uDom.w) / vec2(textureSize(uBathy, 0));
   float pr = texture(uBathy, domUV(p + vec2(e.x, 0.0))).a, pl = texture(uBathy, domUV(p - vec2(e.x, 0.0))).a;
   float pd = texture(uBathy, domUV(p + vec2(0.0, e.y))).a, pu = texture(uBathy, domUV(p - vec2(0.0, e.y))).a;
   vec2 v = vec2((pd - pu) / (2.0 * e.y), -(pr - pl) / (2.0 * e.x));
-  // drifting eddies: curl of slowly moving noise
   float L = 0.6 * uVH, d = 0.02;
   vec2 q = p / L + vec2(uTime * 0.004, -uTime * 0.003);
   float n0 = N(q * 0.25).r, nx = N((q + vec2(d, 0.0)) * 0.25).r, ny = N((q + vec2(0.0, d)) * 0.25).r;
   vec2 ed = vec2(ny - n0, -(nx - n0)) / d;
-  v += ed * (0.004 * uVH) * smoothstep(0.1, 1.5, w.h);
-  // water drains off the rock platform toward deeper water once the crest has passed, and is thrown
+  v += ed * (0.011 * uVH) * smoothstep(0.1, 1.5, w.h);
+  // water drains off the reef toward deeper water once the crest has passed, in streams, and is thrown
   // forward over it as the crest arrives
   float g0 = texture(uBathy, domUV(p)).g;
   vec2 gr = vec2(texture(uBathy, domUV(p + vec2(e.x, 0.0))).g - texture(uBathy, domUV(p - vec2(e.x, 0.0))).g,
                  texture(uBathy, domUV(p + vec2(0.0, e.y))).g - texture(uBathy, domUV(p - vec2(0.0, e.y))).g);
   float gl = length(gr);
   vec2 down = gl > 1e-5 ? -gr / gl : vec2(0.0);
-  float nearRock = smoothstep(-0.12, 0.0, g0) * (1.0 - smoothstep(0.1, 0.3, g0));
-  float after = smoothstep(0.05, 0.2, w.f) * (1.0 - smoothstep(0.55, 0.85, w.f));
-  v += down * nearRock * after * 0.016 * uVH;
-  v.y += smoothstep(-0.05, 0.05, g0) * (exp(-w.f / 0.12)) * 0.015 * uVH;
+  float nearRock = smoothstep(-0.15, 0.0, g0) * (1.0 - smoothstep(0.12, 0.35, g0));
+  float after = smoothstep(0.08, 0.25, w.f) * (1.0 - smoothstep(0.6, 0.9, w.f));
+  float streams = 0.55 + 0.9 * N(rot(0.4) * p / (0.9 * uVH) + 0.6).g;      // the drainage gathers into streams
+  v += down * nearRock * after * streams * 0.024 * uVH;
+  v.y += smoothstep(-0.05, 0.05, g0) * exp(-w.f / 0.12) * 0.02 * uVH;
   return vec2(0.0, uy) + v;
 }
 `;
 
-// The foam simulation: one RGBA16F texel per two CSS px over the whole sea.
-// r: dense white water   g: residual lace   ba: displacement from this texel to the material point
-// its foam pattern came from (CSS px), so the pattern stretches and shears with the water.
+// The simulation: two RGBA16F targets, one texel per two CSS px over the whole sea.
+//  A  r: dense white water   g: residual lace   ba: displacement to the material point its pattern came
+//     from (CSS px), so the lace stretches and shears with the water
+//  B  r: aeration, the milky water a breaking wave leaves behind it, lasting half a minute
 export const SIM_FS = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D uPrev;
+uniform sampler2D uPrevB;
 uniform float uDt;
 uniform float uInit;
-out vec4 o;
+layout(location = 0) out vec4 o;
+layout(location = 1) out vec4 o2;
 ${COMMON}
 void main(){
-  vec2 uv = gl_FragCoord.xy / vec2(textureSize(uPrev, 0));
+  vec2 res = vec2(textureSize(uPrev, 0));
+  vec2 uv = gl_FragCoord.xy / res;
   vec2 p = uDom.xy + uv * uDom.zw;
   Wave w = waveAt(p);
   vec2 u = currentAt(p, w);
   vec2 q = p - u * uDt;
   vec4 s = textureLod(uPrev, domUV(q), 0.0);
-  if (uInit > 0.5) s = vec4(0.0);
+  // aeration: advected and spread a little
+  vec2 tx = 2.5 / res;
+  vec2 qa = domUV(q);
+  float A0 = textureLod(uPrevB, qa, 0.0).r;
+  float An = (textureLod(uPrevB, qa + vec2(tx.x, 0.0), 0.0).r + textureLod(uPrevB, qa - vec2(tx.x, 0.0), 0.0).r
+            + textureLod(uPrevB, qa + vec2(0.0, tx.y), 0.0).r + textureLod(uPrevB, qa - vec2(0.0, tx.y), 0.0).r) * 0.25;
+  float A = mix(A0, An, clamp(uDt * 4.0, 0.0, 1.0));
+  if (uInit > 0.5){ s = vec4(0.0); A = 0.0; }
   float R = s.r, G = s.g; vec2 D = s.ba - u * uDt;
 
-  // breaking: the roller rides the crest and its front face; injection is patchy along the crest
   float fr = w.f;
-  float roller = exp(-fr / 0.10) * 0.8 + exp(-(1.0 - fr) / 0.02);
+  // breaking: the roller rides the crest and its front face; patchy along the crest
+  float roller = exp(-fr / 0.08) * 0.8 + exp(-(1.0 - fr) / 0.02);
   float pat = N(rot(0.2) * p / (3.2 * uVH) + vec2(w.n * 0.27, uTime * 0.02)).r;
   float pat2 = N(rot(-0.5) * p / (0.9 * uVH) + vec2(uTime * 0.05, w.n * 0.19)).b;
-  float inj = w.brk * roller * smoothstep(0.3, 0.7, pat * 0.7 + pat2 * 0.3 + 0.08) * (0.5 + 0.8 * pat2) * 4.0;
-  // spilling caps on the bigger crests further out, short and rare
+  float inj = w.brk * roller * smoothstep(0.3, 0.7, pat * 0.7 + pat2 * 0.3 + 0.08) * (0.5 + 0.8 * pat2) * 4.5;
+  // caps on the crests further out: a thin white line that breaks here and there along the crest
   float ca = crestAmp(w.n + (fr > 0.5 ? 1.0 : 0.0), p.x);
-  float capN = N(vec2(p.x / (2.2 * uVH) + w.n * 0.41, w.n * 0.29 + 0.3)).g * 0.7 + N(rot(0.1) * p / (2.5 * uVH) * vec2(1.0, 4.0)).b * 0.3;
-  float thin = exp(-fr / 0.02) + exp(-(1.0 - fr) / 0.008);
-  inj += (1.0 - w.brk) * thin * smoothstep(0.95, 1.25, ca * (0.45 + 1.0 * capN)) * smoothstep(3.0, 8.0, w.h) * 2.0;
-  // surge over the rock: as the crest passes, water pours off the rock's edges
+  float capN = N(vec2(p.x / (1.6 * uVH) + w.n * 0.41 + (fr > 0.5 ? 0.41 : 0.0), w.n * 0.29 + 0.3)).g * 0.65
+             + N(vec2(p.x / (0.5 * uVH) + uTime * 0.01, w.n * 0.53)).b * 0.35;
+  float thin = exp(-fr / 0.012) + exp(-(1.0 - fr) / 0.006);
+  inj += (1.0 - w.brk) * thin * smoothstep(0.98, 1.22, ca * (0.4 + 1.1 * capN)) * smoothstep(3.0, 8.0, w.h) * 3.0;
+  // surge over the reef: as the crest passes, water pours off its edges
   vec2 e = uDom.zw / vec2(textureSize(uBathy, 0));
   float rr = texture(uBathy, domUV(p + vec2(e.x, 0.0))).g, rl = texture(uBathy, domUV(p - vec2(e.x, 0.0))).g;
   float rd = texture(uBathy, domUV(p + vec2(0.0, e.y))).g, ru = texture(uBathy, domUV(p - vec2(0.0, e.y))).g;
-  float edge = clamp(length(vec2(rr - rl, rd - ru)) * 6.0, 0.0, 1.0) * (1.0 - smoothstep(0.6, 3.0, w.h));
-  float pour = smoothstep(0.02, 0.12, fr) * (1.0 - smoothstep(0.2, 0.5, fr));
-  inj += edge * pour * (0.4 + pat) * 4.0;
-  // rock tops awash in the trough
-  float awash = smoothstep(-0.05, 0.25, -(w.h + w.eta)) * smoothstep(-0.02, 0.06, w.rock);
-  inj += awash * (0.3 + pat2) * 1.2;
+  float edge = clamp(length(vec2(rr - rl, rd - ru)) * 6.0, 0.0, 1.0) * (1.0 - smoothstep(0.8, 3.5, w.h));
+  float pour = smoothstep(0.02, 0.12, fr) * (1.0 - smoothstep(0.25, 0.5, fr));
+  inj += edge * pour * (0.4 + pat) * 3.5;
+  // over the reef the broken crest floods the whole platform white for a moment, then it drains
+  float reefB = smoothstep(-0.08, 0.06, w.rock) * (1.0 - smoothstep(2.0, 4.5, w.h));
+  float flood = exp(-fr / 0.17) * smoothstep(0.25, 0.65, pat * 0.6 + pat2 * 0.4 + 0.15);
+  inj += reefB * flood * 5.0;
+  inj *= smoothstep(0.03, 0.35, w.h);
 
-  float wet = smoothstep(0.03, 0.35, w.h);
-  inj *= wet;
   R += inj * uDt;
-  // white water thins to lace: the bubbles burst, what is left drains into a network
-  float conv = R * 0.22 * uDt;
-  R = R * exp(-uDt / mix(1.1, 2.2, smoothstep(1.0, 4.0, w.h)));
+  // white water lasts a couple of seconds (less over the reef, where it drains), thinning into lace
+  float reef = smoothstep(-0.1, 0.05, w.rock) * (1.0 - smoothstep(1.5, 4.0, w.h));
+  float conv = R * 0.25 * uDt;
+  R *= exp(-uDt / mix(2.0, 0.7, reef));
   G += conv;
-  // the lace lasts about ten seconds, less where it tears first
   float tear = N((p + D) / (1.0 * uVH)).b * 0.5 + N(rot(0.7) * (p + D) / (1.6 * uVH)).g * 0.5;
-  float tl = 10.0 * (0.45 + 1.1 * tear);
-  G *= exp(-uDt / tl);
+  G *= exp(-uDt / (10.0 * (0.45 + 1.1 * tear)));
   R = min(R, 1.3); G = min(G, 0.6);
+  // aeration: fed by the breaking and by the white water, fading over about thirty seconds
+  A += (inj * 0.06 + R * 0.03) * uDt;
+  A *= exp(-uDt / 28.0);
+  A = min(A, 1.0);
   // over the sand the foam goes into the swash, which is drawn analytically
   float shore = smoothstep(0.0, 0.18, w.h);
   R *= mix(exp(-uDt / 0.25), 1.0, shore);
   G *= mix(exp(-uDt / 0.6), 1.0, shore);
+  A *= mix(exp(-uDt / 1.5), 1.0, shore);
   // new foam starts a new pattern; where there is no foam the pattern relaxes back
   D = mix(D, vec2(0.0), clamp(inj * uDt * 1.5, 0.0, 1.0));
-  D *= 1.0 - uDt * (0.3 + 0.4 * (1.0 - smoothstep(0.0, 0.05, R + G)));
+  D *= 1.0 - uDt * (0.25 + 0.4 * (1.0 - smoothstep(0.0, 0.05, R + G)));
   float dl = length(D), dmax = 0.035 * uVH;
   if (dl > dmax) D *= dmax / dl;
   o = vec4(R, G, D);
+  o2 = vec4(A, 0.0, 0.0, 1.0);
 }`;
 
 export const RENDER_FS = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D uSim;
-uniform sampler2D uFoam;   // baked foam potentials (equalised)
+uniform sampler2D uSimB;
+uniform sampler2D uFoam;   // baked foam potentials (equalised): r lace cells, g white-water grain, b long filaments, a spray
 uniform sampler2D uShore;  // per column: r shoreline y (CSS px), g crest arrival time there (s)
 uniform vec2 uRes;         // drawing buffer (device px)
 uniform float uScale;      // device px per CSS px
@@ -239,7 +270,7 @@ uniform float uFrame;
 uniform float uDebug;
 uniform vec3 uGround;      // the CSS ground, linear
 uniform vec3 uGroundS;     // the same, sRGB 0..1, written out exactly where the foot is flat
-uniform vec3 P_deep, P_body, P_body2, P_aer, P_turq, P_turq2, P_pale, P_wet, P_dry, P_rock, P_rock2, P_kelp, P_foam, P_foamS, P_lip, P_sky, P_amber;
+uniform vec3 P_deep, P_body, P_body2, P_aer, P_turq, P_rock, P_kelp, P_foam, P_foamS, P_lip, P_sky, P_amber;
 out vec4 o;
 ${COMMON}
 
@@ -252,8 +283,8 @@ vec2 hash22(vec2 p){
   return vec2(q >> 8) / 16777215.0;
 }
 
-// the baked foam potentials at material point m: two orientations and scales, chosen between by a slow
-// field, so the 1024 texel tile never shows as a repeat
+// the baked foam potentials at m: two orientations and scales, chosen between by a slow field, so the
+// 1024-texel tile never shows as a repeat
 vec4 foamPot(vec2 m){
   vec2 a = rot(0.31) * m / (0.46 * uVH);
   vec2 b = rot(-1.13) * m / (0.61 * uVH) + 0.41;
@@ -261,12 +292,22 @@ vec4 foamPot(vec2 m){
   return mix(texture(uFoam, a), texture(uFoam, b), sel);
 }
 
-// fine ripple height on the surface, carried by the wind (7 mph from 190 deg: down the screen, a little right)
-float ripple(vec2 p, float t){
-  vec2 wd = normalize(vec2(0.45, 1.0));
-  vec2 a = rot(0.42) * (p - wd * t * 2.2) * vec2(1.0, 2.2);
-  vec2 b = rot(-0.2) * (p - wd * t * 1.4) * vec2(1.0, 1.7);
-  return N(a / (0.35 * uVH)).b * 0.55 + N(b / (0.6 * uVH) + 0.31).b * 0.45;
+// the lace potentials stretched along the local flow: four fixed orientations, each compressed along its
+// own direction, weighted by how close the flow is to it (a rotation that follows the flow pixel by
+// pixel would shear the pattern), with the contrast restored after the blend
+vec4 lacePot(vec2 m, vec2 flow, float stretch){
+  float th = atan(flow.x, flow.y + 1e-5);
+  vec4 acc = vec4(0.0); float wsum = 0.0, w2 = 0.0;
+  for (int i = 0; i < 4; i++){
+    float ti = float(i) * 0.785398;
+    float wi = max(cos(2.0 * (th - ti)), 0.0);
+    wi = pow(wi, 3.0);
+    vec2 dir = vec2(sin(ti), cos(ti)), perp = vec2(dir.y, -dir.x);
+    vec2 q = vec2(dot(m, perp), dot(m, dir) / stretch);
+    vec4 v = texture(uFoam, q / ((0.5 + 0.07 * float(i)) * uVH) + vec2(0.13, 0.29) * float(i));
+    acc += v * wi; wsum += wi; w2 += wi * wi;
+  }
+  return acc / max(wsum, 1e-4);
 }
 
 vec3 toSRGB(vec3 c){
@@ -279,132 +320,160 @@ float octagon(vec2 q, float a){
   return max(max(q.x, q.y), (q.x + q.y) * 0.70710678) - a;
 }
 
+// a high, hazy sky as seen reflected: brighter toward the horizon and toward the sun's side, no disc
+vec3 skyRad(vec3 r){
+  vec3 sunDir = normalize(vec3(0.75, -0.2, 0.62));
+  float hz = 1.0 - clamp(r.z, 0.0, 1.0);
+  float sun = pow(max(dot(r, sunDir), 0.0), 3.0);
+  return P_sky * (0.55 + 0.75 * hz * hz + 0.9 * sun);
+}
+
 void main(){
   vec2 sc = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale;   // CSS px from the top left
   vec2 p = vec2(sc.x, sc.y + uPan);                                    // world (CSS px)
   float t = uTime;
 
-  // ---------- the sea ----------
+  // ---------- the surface ----------
   Wave w = waveAt(p);
-  vec4 sim = textureLod(uSim, domUV(p), 0.0);
-  vec4 simB = textureLod(uSim, domUV(p), 3.6);
-  vec2 m = p + sim.ba;                       // material point: the foam pattern moves with the water
+  vec2 suv = domUV(p);
+  vec4 sim = textureLod(uSim, suv, 0.0);
+  float aer = mix(textureLod(uSimB, suv, 1.0).r, textureLod(uSimB, suv, 3.0).r, 0.5);
+  float aerWide = textureLod(uSimB, suv, 3.5).r;
+  vec2 m = p + sim.ba * 0.5;
   float h = w.h;
-  float he = h + w.eta;                       // water over the bottom at this moment
-
-  // surface normal: the swell's slope (exaggerated a little to be seen from above) and the wind ripple
-  float dfdy = -1.0 / (w.cpx * uPeriod);
-  float sy = w.deta * dfdy * 9.0;
-  float r0 = ripple(p, t), rx = ripple(p + vec2(1.5, 0.0), t), ry = ripple(p + vec2(0.0, 1.5), t);
-  float calm = 1.0 - 0.7 * clamp(simB.r + simB.g * 0.5, 0.0, 1.0);
-  vec3 nrm = normalize(vec3(-(rx - r0) * 2.6 * calm, -(ry - r0) * 2.6 * calm - sy, 1.0));
-
-  // large soft variations, sampled so the texture's tile is many times the feature (no visible repeat)
-  float big = N(rot(0.3) * p / (6.0 * uVH) + vec2(0.13, 0.41)).r;               // ~1.5 screens
-  float mid = N(rot(-0.7) * p / (5.0 * uVH) + vec2(0.61, 0.07)).g;              // ~0.3 screens
-  float mid2 = N(rot(1.1) * p / (3.0 * uVH) + vec2(0.21, 0.77)).a;              // ~0.4 screens
-
-  // body colour by depth over sand
-  vec3 col = mix(P_body, P_deep, smoothstep(7.0, 14.0, h + (big - 0.5) * 5.0));
-  col = mix(col, P_body2, 0.45 * smoothstep(0.4, 0.85, mid * 0.6 + mid2 * 0.4) * (1.0 - smoothstep(9.0, 14.0, h)));
-  float hs = max(he, 0.0);
-  col = mix(mix(P_turq, P_turq2, smoothstep(0.35, 0.8, big * 0.5 + mid * 0.5)), col, smoothstep(0.6, 4.5, hs + (mid - 0.5) * 1.5));
-  float rkPre = smoothstep(-0.1, 0.05, w.rock);
-  col = mix(mix(mix(P_pale, P_turq2, 0.35), col, smoothstep(0.02, 0.7, hs)), col, rkPre);
-
-  // submerged rock: dark blue, deepest blue where it drops away, kelp-brown and broken up where it is
-  // shallow; the outline is soft (seen through water) with detail
-  float rd = (N(rot(0.5) * p / (1.4 * uVH)).g - 0.5) * 0.06 + (N(p / (0.6 * uVH)).a - 0.5) * 0.04 + (N(p / (0.5 * uVH)).b - 0.5) * 0.025;
-  float rf = w.rock + rd;
-  float rk = smoothstep(-0.1, 0.12, rf);
-  float rtex = N(rot(0.9) * p / (0.9 * uVH) + 0.2).a * 0.6 + N(p / (0.25 * uVH)).b * 0.4;
-  vec3 rockCol = mix(P_rock2, P_rock, 0.55 + 0.45 * smoothstep(0.35, 0.8, rtex));
-  rockCol = mix(rockCol, P_body, 0.35 * smoothstep(1.8, 4.5, h));
-  col = mix(col, rockCol, rk * 0.85);
-  float kelpN = smoothstep(0.4, 0.75, N(rot(2.0) * p / (0.7 * uVH) + 0.7).g * 0.7 + N(p / (0.6 * uVH)).b * 0.3);
-  float shallowRock = rk * (1.0 - smoothstep(0.1, 1.2, max(he, 0.0)));
-  col = mix(col, P_kelp * (0.9 + 0.5 * kelpN), shallowRock * (0.15 + 0.35 * kelpN));
-
-  // the swell, seen from above: the front face lighter and greener (thin water lit through), the back
-  // and the trough darker; a steepening front turns translucent before it breaks
-  float front = smoothstep(0.62, 0.93, w.f) * (1.0 - smoothstep(0.955, 1.0, w.f));
-  float back = smoothstep(0.0, 0.12, w.f) * (1.0 - smoothstep(0.25, 0.55, w.f));
-  float trough = smoothstep(0.2, 0.45, w.f) * (1.0 - smoothstep(0.55, 0.8, w.f));
-  float hgt = clamp(w.H / 1.8, 0.0, 1.4);
-  float deepK = smoothstep(2.0, 6.0, h) * (1.0 - rk * 0.6);
-  col = mix(col, P_lip, clamp(front * (0.16 * hgt * deepK + 0.45 * w.steep * (1.0 - w.brk)), 0.0, 0.6) * (1.0 - rk * 0.6));
-  col *= 1.0 - (0.10 * trough + 0.06 * back) * hgt * deepK;
-
-  // bubbles under and around the foam lighten the water to a milky blue
-  float bub = clamp(simB.r * 0.8 + simB.g * 0.5, 0.0, 1.0);
-  col = mix(col, P_aer, smoothstep(0.05, 0.8, bub) * 0.3 * (1.0 - 0.7 * rk));
-
-  // diffuse sky in the surface, a faint sheen that carries the ripple; no sun glitter
-  vec3 rdir = reflect(vec3(0.0, 0.0, -1.0), nrm);
-  float sky = 0.55 + 0.9 * clamp(1.0 - rdir.z, 0.0, 1.0) + 0.35 * clamp(dot(rdir.xy, vec2(0.85, 0.3)), -1.0, 1.0);
-  float fres = 0.02 + 0.98 * pow(clamp(1.0 - nrm.z, 0.0, 1.0), 5.0);
-  col += P_sky * sky * fres * 1.1;
-
-  // foam. The sim gives how much white water (r) and residual lace (g) there is; the baked potentials
-  // give its shape: foam where the potential stands above 1 - coverage, so as the amount falls the
-  // filaments thin and break by themselves. Lit softly from the right, with a little self-shadow.
-  vec3 Ldir = normalize(vec3(0.8, 0.15, 0.6));
-  vec2 lo = Ldir.xy * 0.004 * uVH;
-  vec4 P = foamPot(m);
-  vec4 PL = foamPot(m + lo);
-  vec4 simL = textureLod(uSim, domUV(p + lo), 0.0);
-  float aL = 0.34 * pow(smoothstep(0.07, 0.55, sim.g), 0.9);
-  float wL = max(fwidth(P.r) * 1.2, 0.025);
-  float cL = 1.0 + wL - aL * (1.0 + 2.0 * wL);
-  // the lace tears in patches: its coverage varies slowly over the water
-  float tearM = smoothstep(0.25, 0.75, N(rot(0.9) * m / (1.3 * uVH) + 0.33).g * 0.6 + N(m / (0.9 * uVH)).b * 0.4);
-  float aL1 = aL * (0.35 + 1.0 * tearM);
-  float cL1 = 1.0 + wL - aL1 * 0.85 * (1.0 + 2.0 * wL);
-  float wL2 = max(fwidth(P.b) * 1.2, 0.02);
-  float cL2 = 1.0 + wL2 - aL1 * 0.28 * (1.0 + 2.0 * wL2);
-  float lace = max(smoothstep(cL1 - wL, cL1 + wL, P.r), smoothstep(cL2 - wL2, cL2 + wL2, P.b));
-  float laceBody = smoothstep(cL1, cL1 + 0.08, P.r);          // the core of a filament is whiter
-  float aD = 0.72 * (1.0 - exp(-sim.r * 1.4));
-  // white water: a two-phase flow map along the local current, so its texture travels with the water
-  // and renews itself instead of being stretched without end
+  float he = max(h + w.eta, 0.0);
   vec2 uf = currentAt(p, w);
+
+  // heightfield slopes (dimensionless): the shoaling swell, eight trains of wind chop, fine ripple
+  vec2 dfdp = -w.dT / uPeriod;
+  vec2 slope = w.detaS * dfdp * 9.0;
+  float sl = length(slope);
+  if (sl > 0.3) slope *= 0.3 / sl;
+  float chopK = 1.0 - 0.6 * smoothstep(0.1, 0.8, sim.r) ;
+  vec2 chop = vec2(0.0);
+  for (int i = 0; i < 12; i++){
+    float fi = float(i);
+    float ang = 0.3 + (hash1(fi * 3.0 + 1.0) - 0.5) * 2.6;              // around the wind, down-right
+    vec2 dir = vec2(sin(ang), cos(ang));
+    float lam = mix(0.012, 0.08, pow(hash1(fi * 5.0 + 2.0), 1.5)) * uVH;
+    float kk = TAU / lam;
+    float c = 0.03 * uVH * sqrt(lam / (0.1 * uVH));
+    float gust = smoothstep(0.2, 0.9, N(rot(fi) * p / (1.1 * uVH) + vec2(fi * 0.17, t * 0.003)).r) * 1.6;
+    float ph = kk * (dot(dir, p) - c * t) + hash1(fi * 7.0 + 3.0) * TAU;
+    chop += dir * 0.06 * gust * cos(ph);
+  }
+  slope += chop * 0.55 * chopK;
+  vec3 nLow = normalize(vec3(-slope, 1.0));
+  // ripple from the baked noise, moving with the wind: two octaves, gradients by finite difference
+  vec2 wd = normalize(vec2(0.45, 1.0));
+  vec2 ra = rot(0.42) * (p - wd * t * 3.0) * vec2(0.3, 1.0), rb = rot(-0.3) * (p - wd * t * 2.0) * vec2(0.35, 1.0);
+  float sA = 0.30 * uVH, sB = 0.17 * uVH, dd = 0.6;
+  float a0 = N(ra / sA).b, ax = N((ra + vec2(dd, 0.0)) / sA).b, ay = N((ra + vec2(0.0, dd)) / sA).b;
+  float b0 = N(rb / sB + 0.3).b, bx = N((rb + vec2(dd, 0.0)) / sB + 0.3).b, by = N((rb + vec2(0.0, dd)) / sB + 0.3).b;
+  vec2 rip = rot(-0.42) * vec2(ax - a0, ay - a0) * 0.9 + rot(0.3) * vec2(bx - b0, by - b0) * 0.6;
+  slope += rip * 0.7 * chopK;
+  vec3 nrm = normalize(vec3(-slope, 1.0));
+
+  // ---------- what is under it ----------
+  // the bottom, seen through the surface: refracted a little by the slope, so it shimmers
+  vec2 pb = p - nrm.xy * he * 4.0;
+  float rkField = texture(uBathy, domUV(pb)).g;
+  float rdet = (N(rot(0.5) * pb / (1.2 * uVH)).g - 0.5) * 0.10 + (N(pb / (0.55 * uVH)).a - 0.5) * 0.06 + (N(pb / (0.35 * uVH)).b - 0.5) * 0.03;
+  float rk = smoothstep(-0.16, 0.14, rkField + rdet);
+  float mott = N(rot(1.3) * pb / (0.8 * uVH) + 0.4).a * 0.6 + N(pb / (0.3 * uVH) + 0.1).b * 0.4;
+  vec3 reefCol = mix(P_rock, P_kelp, smoothstep(0.35, 0.75, mott));
+  reefCol *= 0.75 + 0.5 * N(pb / (0.12 * uVH) + 0.8).b;
+  // sand on the bottom: wet sand in the water's shade, with ripples and moving caustics
+  vec2 rp = rot(0.47) * pb;
+  float sripple = 0.5 + 0.5 * sin((rp.y + (N(pb / (2.0 * uVH)).g - 0.5) * 0.08 * uVH) / (0.012 * uVH) * TAU);
+  vec3 sandB = uGround * 0.75 * (0.92 + 0.12 * sripple);
+  vec2 ca = rot(0.2) * (pb + vec2(t * 3.0, t * 5.0)), cb = rot(-0.9) * (pb - vec2(t * 4.0, -t * 2.0));
+  float cst = 1.0 - abs(N(ca / (0.22 * uVH)).b + N(cb / (0.3 * uVH)).b - 1.0);
+  cst = pow(cst, 9.0);
+  sandB *= vec3(0.86, 0.95, 1.0) * (1.0 + 0.5 * cst * exp(-he * 1.1));
+  vec3 bottom = mix(sandB, reefCol, rk);
+
+  // the water column: the bottom attenuated, light scattered back in its own colour; aerated water is
+  // milky and hides the bottom
+  float big = N(rot(0.3) * p / (6.0 * uVH) + vec2(0.13, 0.41)).r;
+  float mid = N(rot(-0.7) * p / (5.0 * uVH) + vec2(0.61, 0.07)).g;
+  vec3 ins = mix(P_body, P_deep, smoothstep(6.0, 14.0, h + (big - 0.5) * 5.0));
+  ins = mix(ins, P_body2, 0.35 * smoothstep(0.45, 0.85, mid) * (1.0 - smoothstep(9.0, 14.0, h)));
+  // milky water lies in streaks drawn out along the flow, not in flat patches
+  float aStreak = foamPot(p * vec2(1.0, 0.45)).g;
+  float aerK = smoothstep(0.01, 0.5, aer) * (0.7 + 0.3 * smoothstep(0.2, 0.8, aStreak)) * 0.45;
+  ins = mix(ins, P_aer, aerK * 0.75);
+  vec3 kAtt = vec3(1.7, 0.55, 0.42) * (1.0 + 2.0 * aerK);
+  vec3 T = exp(-kAtt * he);
+  vec3 col = bottom * T + ins * (1.0 - T);
+  // the lip of a steepening front, lit through
+  float front = smoothstep(0.7, 0.93, w.f) * (1.0 - smoothstep(0.95, 1.0, w.f));
+  col = mix(col, P_lip, front * w.steep * (1.0 - w.brk) * 0.35);
+
+  // light: soft sun from the right and the sky; faces toward it brighter, backs and troughs darker
+  vec3 Lsun = normalize(vec3(0.72, -0.2, 0.66));
+  float lam = dot(nLow, Lsun) - Lsun.z;
+  col *= 1.0 + 1.8 * lam;
+  vec3 rdir = reflect(vec3(0.0, 0.0, -1.0), nrm);
+  float fres = 0.025 + 0.975 * pow(1.0 - clamp(nrm.z, 0.0, 1.0), 5.0);
+  col += skyRad(rdir) * fres * 1.5;
+
+  // ---------- foam ----------
+  vec3 Ldir = normalize(vec3(0.8, -0.2, 0.6));
+  vec2 lo = Ldir.xy * 0.004 * uVH;
   float ufl = length(uf);
-  if (ufl > 0.02 * uVH) uf *= 0.02 * uVH / ufl;
+  vec2 ufc = ufl > 0.02 * uVH ? uf * 0.02 * uVH / ufl : uf;
+
+  // white water: a two-phase flow map along the current, so its texture travels and renews
   float ph = t / 1.3;
   float f1 = fract(ph), f2 = fract(ph + 0.5);
   float c1 = floor(ph), c2 = floor(ph + 0.5);
-  vec2 q1 = p - uf * f1 * 1.3 + vec2(hash1(c1 * 2.0) , hash1(c1 * 2.0 + 1.0)) * 0.4 * uVH;
-  vec2 q2 = p - uf * f2 * 1.3 + vec2(hash1(c2 * 2.0 + 7.0), hash1(c2 * 2.0 + 9.0)) * 0.4 * uVH;
+  vec2 q1 = p - ufc * f1 * 0.7 + vec2(hash1(c1 * 2.0), hash1(c1 * 2.0 + 1.0)) * 0.4 * uVH;
+  vec2 q2 = p - ufc * f2 * 0.7 + vec2(hash1(c2 * 2.0 + 7.0), hash1(c2 * 2.0 + 9.0)) * 0.4 * uVH;
   float wa = 1.0 - abs(2.0 * f1 - 1.0), wb = 1.0 - wa;
-  vec4 Q1 = foamPot(q1), Q2 = foamPot(q2);
-  vec4 Q1L = foamPot(q1 + lo), Q2L = foamPot(q2 + lo);
-  float nrmK = inversesqrt(wa * wa + wb * wb);
-  float potD = clamp(0.5 + ((Q1.g * 0.6 + Q1.r * 0.4) * wa + (Q2.g * 0.6 + Q2.r * 0.4) * wb - 0.5) * nrmK, 0.0, 1.0);
-  float potDL = clamp(0.5 + ((Q1L.g * 0.6 + Q1L.r * 0.4) * wa + (Q2L.g * 0.6 + Q2L.r * 0.4) * wb - 0.5) * nrmK, 0.0, 1.0);
-  float wD = max(fwidth(potD), 0.10);
+  vec4 Q1 = foamPot(q1), Q2 = foamPot(q2), Q1L = foamPot(q1 + lo), Q2L = foamPot(q2 + lo);
+  float nk = inversesqrt(wa * wa + wb * wb);
+  float potD = clamp(0.5 + ((Q1.g * 0.6 + Q1.r * 0.4) * wa + (Q2.g * 0.6 + Q2.r * 0.4) * wb - 0.5) * nk, 0.0, 1.0);
+  float potDL = clamp(0.5 + ((Q1L.g * 0.6 + Q1L.r * 0.4) * wa + (Q2L.g * 0.6 + Q2L.r * 0.4) * wb - 0.5) * nk, 0.0, 1.0);
+  float aD = 0.9 * (1.0 - exp(-sim.r * 1.3));
+  float wD = max(fwidth(potD), 0.09);
   float cD = 1.0 + wD - aD * (1.0 + 2.0 * wD);
-  float dense = smoothstep(cD - wD, cD + wD, potD);
-  float coreD = smoothstep(1.0 - aD, 1.0 - aD * 0.3, potD);
+  float dense = smoothstep(cD - wD * 1.5, cD + wD * 2.5, potD) * (0.75 + 0.25 * texture(uFoam, p / (0.07 * uVH) + 0.61).a);
+  float coreD = smoothstep(cD, cD + 0.25, potD);              // deeper into the mass: thicker, whiter
+  vec4 simL = textureLod(uSim, domUV(p + lo), 0.0);
+  float self = clamp((potD - potDL) * 2.2 + (sim.r - simL.r) * 1.5, -1.0, 1.0);
+  float tumble = smoothstep(0.2, 0.9, Q1.a * wa + Q2.a * wb);    // creases in the tumbling interior
+  float litD = clamp(0.5 + 0.5 * coreD + self - 0.25 * tumble * (1.0 - coreD * 0.5), 0.0, 1.0);
+  vec3 denseCol = mix(P_foamS * 0.85, P_foam, litD);
+
+  // lace: long filaments and elongated cells, stretched along the flow, widths from hairline to ribbon
+  float stretch = 1.2 + 1.0 * smoothstep(0.003 * uVH, 0.02 * uVH, ufl);
+  vec4 LP = lacePot(m, uf + vec2(0.0, 0.001 * uVH), stretch);
+  float aL = 0.8 * pow(smoothstep(0.04, 0.45, sim.g), 0.75);
+  float widthN = 0.5 + 0.8 * N(rot(0.9) * m / (1.1 * uVH) + 0.33).g;           // ribbon here, hairline there
+  float aL1 = aL * widthN;
+  // soft ramps above the threshold: a filament has a bright core and feathered edges, never a cut-out
+  float aF = max(aL1 * 0.22, 1e-3), aC = max(aL1 * 0.38, 1e-3);
+  float fil = pow(clamp((LP.b - (1.0 - aF)) / aF, 0.0, 1.0), 0.9);
+  float cell = pow(clamp((LP.r - (1.0 - aC)) / aC, 0.0, 1.0), 1.4);
+  float bub = 0.65 + 0.35 * texture(uFoam, m / (0.09 * uVH) + 0.27).a;
+  float lace = clamp(max(fil * 0.85, cell) * 1.6, 0.0, 1.0) * bub;
+  float laceCore = smoothstep(0.35, 0.9, fil);
+  // a faint veil of old lace drifts wide of where the foam was
+  float aV = 0.14 * smoothstep(0.0, 0.25, aerWide) * smoothstep(0.3, 1.5, h);
+  float cV = 1.02 - aV * 1.04;
+  float veil = pow(clamp((LP.b - (1.0 - aV * 0.6)) / max(aV * 0.6, 1e-3), 0.0, 1.0), 1.2) * 0.4 * bub;
+
+  // foam floats on the water and shades it a little away from the light
+  vec4 simS = textureLod(uSim, domUV(p - lo * 2.0), 1.0);
+  col *= 1.0 - 0.22 * clamp(simS.r - sim.r * 0.5, 0.0, 1.0);
+  float laceA = max(lace * (0.55 + 0.4 * laceCore), veil);
+  col = mix(col, mix(P_foamS, P_foam, 0.55 + 0.4 * laceCore), laceA);
+  col = mix(col, denseCol, dense * (0.7 + 0.3 * coreD));
   // spray speckle ahead of a breaking front
   float roll = w.brk * (exp(-w.f / 0.03) + exp(-(1.0 - w.f) / 0.012));
-  float spray = smoothstep(1.0 - 0.25 * roll, 1.0 - 0.25 * roll + 0.02, P.a) * step(0.02, roll);
-  // a faint veil of old lace drifts wide of where the foam was
-  float wideG = textureLod(uSim, domUV(p), 5.0).g;
-  float aV = 0.16 * smoothstep(0.0, 0.12, wideG) * smoothstep(0.3, 1.5, h);
-  float cV = 1.0 + 0.02 - aV * 1.04;
-  float veil = smoothstep(cV - 0.02, cV + 0.02, P.r) * 0.3;
-  float foamA = max(max(max(dense * (0.75 + 0.25 * coreD), lace * (0.4 + 0.45 * laceBody) * (0.75 + 0.5 * N(m / (0.7 * uVH) + 0.9).a)), spray * 0.8), veil);
-  float slopeL = (potD - potDL) * 1.6 * dense + (P.r - PL.r) * 0.8 * lace;
-  float thick = sim.r - simL.r;
-  float lit = clamp(0.6 + slopeL + thick * 1.2 + 0.3 * coreD + 0.2 * (potD - 0.5) - 0.15 * (1.0 - dense), 0.0, 1.0);
-  vec3 fcol = mix(P_foamS, P_foam, lit);
-  // foam casts a little shade on the water beside it, away from the light
-  vec4 simS = textureLod(uSim, domUV(p - lo * 2.0), 1.0);
-  col *= 1.0 - 0.25 * clamp(simS.r - sim.r * 0.5, 0.0, 1.0);
-  // the body of the white water: a soft milky mass under the crisp foam
-  float milk = smoothstep(0.12, 1.2, textureLod(uSim, domUV(p), 1.5).r);
-  col = mix(col, mix(P_foamS, P_foam, 0.55), milk * 0.3 * (1.0 - 0.5 * rk));
-  col = mix(col, fcol, foamA);
+  float spray = smoothstep(1.0 - 0.2 * roll, 1.0 - 0.2 * roll + 0.02, Q1.a);
+  col = mix(col, P_foam, spray * 0.0);
 
   // ---------- the beach ----------
   vec4 S = texture(uShore, vec2(p.x / uDom.z, 0.5));
@@ -414,13 +483,14 @@ void main(){
   float R0 = 0.13 * uVH, gp = 0.014 * uVH, gb = 0.008 * uVH;
   float tt = (t - S.g) / uPeriod;
   float nc = floor(tt);
-  float film = 0.0, wetness = 0.0, edgeFoam = 0.0, mark = 0.0, sheen = 0.0, sheetE = 0.0, upFoam = 0.0;
+  float film = 0.0, wetness = 0.0, edgeFoam = 0.0, wrack = 0.0, sheetE = 0.0, upFoam = 0.0, backLace = 0.0, sheen = 0.0;
+  float dryN = N(p / (0.7 * uVH) + 0.21).g;
   for (int i = 0; i < 4; i++){
     float k = nc - float(i);
     float tau = t - (S.g + k * uPeriod);
     float lat = N(vec2(p.x / (5.0 * uVH) + k * 0.23, k * 0.37 + 0.71)).r - 0.5;
-    float lat2 = N(vec2(p.x / (2.2 * uVH) + k * 0.41, k * 0.13 + 0.29)).a - 0.5;
-    float R = R0 * clamp(crestAmp(k, p.x) * (1.0 + 0.9 * lat + 0.4 * lat2), 0.2, 2.2);
+    float lat2 = N(vec2(p.x / (1.6 * uVH) + k * 0.41, k * 0.13 + 0.29)).a - 0.5;
+    float R = R0 * clamp(crestAmp(k, p.x) * (1.0 + 0.9 * lat + 0.45 * lat2), 0.2, 2.2);
     float tup = sqrt(2.0 * R / gp);
     float v0 = gp * tup;
     float e;
@@ -430,54 +500,51 @@ void main(){
     float age = exp(-max(tau - tup, 0.0) / 3.0);
     float thick = clamp((e - s) / (0.5 * R + 4.0), 0.0, 1.0) * age * smoothstep(0.0, 1.2, tau);
     if (cv * thick > film){ film = cv * thick; sheetE = e; }
-    upFoam = max(upFoam, cv * smoothstep(0.0, 0.6, tau) * exp(-tau / 2.2) * (1.0 - 0.6 * smoothstep(0.0, 0.7 * R, e - s)));
-    // foam on the leading edge as it runs up, left stranded where it stalls
-    float fe = exp(-max(e - s, 0.0) / (0.005 * uVH)) * cv * (1.0 - smoothstep(tup * 0.85, tup * 1.15, tau));
-    float fs = exp(-abs(s - R) / (0.0035 * uVH)) * smoothstep(tup * 0.8, tup * 1.0, tau) * exp(-max(tau - tup, 0.0) / 2.0);
-    edgeFoam = max(edgeFoam, max(fe, fs));
-    // drying: wet from when the sheet drew back past this point
+    upFoam = max(upFoam, cv * smoothstep(0.0, 0.6, tau) * exp(-tau / 2.0) * (1.0 - 0.7 * smoothstep(0.0, 0.6 * R, e - s)));
+    // lace left on the sand as the sheet draws back
+    backLace = max(backLace, cv * smoothstep(tup * 0.9, tup * 1.3, tau) * exp(-max(tau - tup, 0.0) / 3.0) * smoothstep(0.0, 0.25 * R, s + 0.1 * R));
+    float fe = exp(-max(e - s, 0.0) / (0.004 * uVH)) * cv * (1.0 - smoothstep(tup * 0.85, tup * 1.15, tau));
+    edgeFoam = max(edgeFoam, fe);
+    // the line where it stalled: a broken wrack of foam, fading
+    wrack = max(wrack, exp(-abs(s - R) / (0.003 * uVH)) * smoothstep(tup * 0.8, tup * 1.0, tau) * exp(-max(tau - tup, 0.0) / 3.5));
     if (s > 0.0 && s < R){
       float treach = (v0 - sqrt(max(v0 * v0 - 2.0 * gp * s, 0.0))) / gp;
       float tdry = tup + sqrt(2.0 * max(R - s, 0.0) / gb);
       float reached = smoothstep(treach - 0.15, treach + 0.15, tau);
-      float wt = tau < tdry ? 1.0 : exp(-(tau - tdry) / 6.0);
+      float tdr = 6.0 * (0.5 + dryN);
+      float wt = tau < tdry ? 1.0 : exp(-(tau - tdry) / tdr);
       wetness = max(wetness, wt * reached);
-      sheen = max(sheen, reached * (1.0 - cv) * step(tdry, tau) * exp(-max(tau - tdry, 0.0) / 1.5));
+      sheen = max(sheen, reached * (1.0 - cv) * step(tdry, tau) * exp(-max(tau - tdry, 0.0) / 1.8));
     }
-    // the high-water line of each sheet stays darker a while
-    mark = max(mark, exp(-abs(s - R) / (0.002 * uVH)) * smoothstep(tup * 0.9, tup * 1.1, tau) * exp(-max(tau - tup, 0.0) / 7.0));
   }
-  // the lowest part of the beach never dries in the time between sheets
   wetness = max(wetness, 0.85 * (1.0 - smoothstep(0.0, 0.035 * uVH, s)));
 
-  // sand: dry with faint ripples across the wind, wet darker and smooth
-  vec2 rp = rot(0.47) * p;
+  // sand: fine grain and faint wind ripples when dry; darker, smoother and a little mirror-like when wet
+  vec2 rq = rot(0.47) * p;
   float rw = N(p / (2.0 * uVH)).g - 0.5;
-  float rip = sin((rp.y + rw * 0.08 * uVH) / (0.0085 * uVH) * TAU) * 0.5 + 0.5;
-  rip = mix(rip, N(p / (0.3 * uVH)).b, 0.35);
-  float grain = N(p / (0.25 * uVH) + 0.21).b - 0.5;
-  vec3 dry = uGround * (1.0 + (rip - 0.5) * 0.035 + grain * 0.02);
-  vec3 wetS = P_wet * (0.94 + 0.10 * N(p / (1.2 * uVH)).a);
+  float wrip = sin((rq.y + rw * 0.1 * uVH) / (0.009 * uVH) * TAU);
+  float ripA = 0.5 + 0.5 * N(p / (1.6 * uVH) + 0.5).r;
+  vec2 gq = gl_FragCoord.xy;                                          // grain at device resolution
+  float grain = (hash22(floor(p * uScale * 0.7)).x - 0.5) * 0.6 + (N(p / (0.12 * uVH)).b - 0.5) * 0.4;
+  vec3 dry = uGround * (1.0 + wrip * ripA * 0.022 + grain * 0.045);
+  vec3 wetS = uGround * vec3(0.66, 0.635, 0.63) * (1.0 + grain * 0.03);
   vec3 sand = mix(dry, wetS, smoothstep(0.0, 1.0, wetness));
-  sand *= 1.0 - 0.12 * mark;
-  sand = mix(sand, sand * 0.8 + P_sky * 0.25, sheen * 0.45);
-  // the thin sheet over it: clear water over wet sand, paler and bluer where it is deeper, streaked with
-  // what is left of the foam
-  // thin clear water over the sand: the sand shows through, a little darker and cooler, turning
-  // turquoise only where the sheet is deep; a soft sheen of sky on it
-  vec3 sheetCol = wetS * vec3(0.84, 0.92, 0.96);
-  sheetCol = mix(sheetCol, P_turq2, smoothstep(0.45, 1.0, film) * 0.55);
-  sheetCol += P_sky * (0.05 + 0.08 * film);
-  vec3 beach = mix(sand, sheetCol, smoothstep(0.0, 0.06, film));
-  // the uprush carries white water up the sand, thinning to lace as it slows
+  sand += P_sky * 0.10 * wetness * wetness * (0.6 + 0.4 * N(p / (0.4 * uVH)).b);
+  sand += P_sky * 0.25 * sheen;
+  // the sheet: thin, glassy, clear over the sand; turquoise only where it is deeper
+  vec3 Tf = exp(-vec3(1.7, 0.55, 0.42) * film * 0.45);
+  vec3 sheetCol = wetS * 0.9 * Tf + P_turq * (1.0 - Tf) * 0.8 + P_sky * (0.06 + 0.06 * film);
+  vec3 beach = mix(sand, sheetCol, smoothstep(0.0, 0.05, film));
+  // white water up the sand, a fine bubbly leading edge, lace as it draws back, the wrack line
   vec2 sm = vec2(p.x, s - sheetE * 0.85);
   vec4 PS = foamPot(sm + vec2(0.0, 0.37 * uVH));
   float aS = 0.7 * upFoam;
-  float cS = 1.04 - aS * 1.08;
-  float sf = max(smoothstep(cS - 0.04, cS + 0.04, PS.g * 0.5 + PS.r * 0.5), smoothstep(1.02 - aS * 0.6, 1.06 - aS * 0.6, PS.r) * 0.8);
-  beach = mix(beach, mix(P_foamS, P_foam, 0.4 + 0.6 * PS.g), sf * 0.9);
-  float ef = edgeFoam * (0.5 + 0.7 * N(vec2(p.x / (0.25 * uVH), s / (0.12 * uVH))).b);
-  beach = mix(beach, P_foam, clamp(ef, 0.0, 1.0) * 0.9);
+  float sf = smoothstep(1.04 - aS * 1.08 - 0.04, 1.04 - aS * 1.08 + 0.04, PS.g * 0.5 + PS.r * 0.5);
+  float bubbles = smoothstep(0.55, 0.75, PS.a) * edgeFoam;
+  float bl = smoothstep(1.0 - backLace * 0.18, 1.06 - backLace * 0.18, PS.b) * 0.5;
+  float wr = smoothstep(0.45, 0.7, PS.r) * wrack;
+  float beachFoam = clamp(max(max(sf, bubbles), max(bl, wr * 0.85)) + edgeFoam * 0.35, 0.0, 1.0);
+  beach = mix(beach, mix(P_foamS, P_foam, 0.45 + 0.55 * PS.g), beachFoam * 0.92);
 
   // sea into beach at the shoreline
   float land = smoothstep(-0.02 * uVH, 0.004 * uVH, s);
@@ -488,30 +555,33 @@ void main(){
   col = mix(col, uGround, foot);
 
   // ---------- the iris ----------
-  vec2 c = sc - vec2(uRes.x / uScale, uRes.y / uScale) * 0.5;
   vec2 hv = vec2(uRes.x / uScale, uRes.y / uScale) * 0.5;
-  float aFull = max(max(hv.x, hv.y), (hv.x + hv.y) * 0.70710678) + 0.06 * uVH;
+  vec2 cq = sc - hv;
+  float aFull = max(max(hv.x, hv.y), (hv.x + hv.y) * 0.70710678) + 0.09 * uVH;
   float ir = clamp(uIris, 0.0, 1.0);
   float a = aFull * ir;
-  float twist = 0.22 * (1.0 - ir);
-  float d = octagon(rot(twist) * c, a);
-  float soft = 2.0 + 0.010 * uVH + 0.012 * a;
-  float ap = 1.0 - smoothstep(-soft, soft, d);
-  float rim = 1.0 - 0.45 * (1.0 - smoothstep(-soft * 6.0, -soft * 0.5, d)) * (1.0 - ir);  // darker just inside the rim, like a lens
+  float twist = 0.12 * (1.0 - ir);
+  float d = octagon(rot(twist) * cq, a);
+  float soft = 3.0 + 0.012 * uVH + 0.03 * a;
+  float ap = 1.0 - smoothstep(-soft, soft * 1.4, d);
+  float rim = 1.0 - 0.4 * (1.0 - smoothstep(-soft * 7.0, -soft * 0.3, d)) * (1.0 - ir);
   float glow = exp(-max(d, 0.0) / (0.10 * uVH)) * (1.0 - smoothstep(0.0, 0.5, ir)) * smoothstep(0.0, 0.04, ir) * 0.10;
   vec3 outC = col * rim * ap + P_amber * glow * (1.0 - ap);
-  float full = step(0.9999, ir);
-  outC = mix(outC, col, full);
+  float ir1 = step(0.9999, ir);
+  outC = mix(outC, col, ir1);
 
   if (uDebug > 0.5) outC = vec3(film, wetness, edgeFoam) * step(-0.05 * uVH, s);
+  if (uDebug > 1.5) outC = vec3(aer, sim.r, sim.g);
+  if (uDebug > 2.5) outC = vec3(dense, fil, cell);
+  if (uDebug > 3.5) outC = vec3(laceA, veil, lace);
   vec3 srgb = toSRGB(outC);
-  // dither, except where the canvas must equal the CSS ground exactly
   vec2 dh = hash22(gl_FragCoord.xy + vec2(mod(uFrame, 64.0) * 17.0, mod(uFrame, 61.0) * 29.0));
   float dz = (dh.x + dh.y - 1.0) / 255.0;
   srgb += dz * (1.0 - step(0.9999, foot));
-  srgb = mix(srgb, uGroundS, step(0.9999, foot) * step(0.9999, ir));
+  srgb = mix(srgb, uGroundS, step(0.9999, foot) * ir1);
   o = vec4(clamp(srgb, 0.0, 1.0), 1.0);
 }`;
+
 
 // Baked once at mount, 1024 x 1024, tileable: the foam's potential fields. Each channel is equalised on
 // the CPU afterwards so that "foam where the potential is above 1 - a" covers a fraction a of the water.
@@ -578,7 +648,20 @@ float laceField(vec2 uv, float N, float s){
 void main(){
   vec2 uv = gl_FragCoord.xy / uSize;
   float lace = laceField(uv, 24.0, 1.0);
-  float lace2 = laceField(fract(uv + vec2(0.31, 0.57)), 9.0, 41.0);
+  // long filaments: the zero-lines of warped noise, measured as true distance (|n| / |grad n|) so every
+  // line has an even width and there are no blobs where the noise is merely small
+  vec2 wf = vec2(fbm(uv, 4.0, 101.0, 4), fbm(uv, 4.0, 107.0, 4));
+  vec2 qf = fract(uv + wf * 0.12);
+  float ee = 0.5 / uSize.x;
+  float n1 = gnoise(qf * 16.0, 16.0, 111.0);
+  vec2 g1 = vec2(gnoise((qf + vec2(ee, 0.0)) * 16.0, 16.0, 111.0) - n1, gnoise((qf + vec2(0.0, ee)) * 16.0, 16.0, 111.0) - n1) / ee;
+  float d1 = abs(n1) / max(length(g1), 1e-3);                       // in uv units
+  vec2 qf2 = fract(qf + 0.3);
+  float n2 = gnoise(qf2 * 37.0, 37.0, 113.0);
+  vec2 g2 = vec2(gnoise((qf2 + vec2(ee, 0.0)) * 37.0, 37.0, 113.0) - n2, gnoise((qf2 + vec2(0.0, ee)) * 37.0, 37.0, 113.0) - n2) / ee;
+  float d2 = abs(n2) / max(length(g2), 1e-3);
+  float lace2 = max(1.0 - smoothstep(0.0, 0.006, d1), 0.8 * (1.0 - smoothstep(0.0, 0.004, d2))) + fbm(qf, 40.0, 117.0, 2) * 0.08
+              + (1.0 - smoothstep(0.0, 0.05, d1)) * 0.15;
   // white water: billows, streaks and small bubbles
   float bil = 1.0 - abs(fbm(uv, 6.0, 51.0, 5));
   vec2 Fb = worley(uv, 110.0, 61.0);
