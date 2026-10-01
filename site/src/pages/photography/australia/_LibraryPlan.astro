@@ -31,7 +31,8 @@ const domeFt = Math.round(DOME_M / 0.3048);
         <p>
           Drawn from my photographs from the gallery and the floor, not surveyed: the desks, chairs and lamps are where the
           photographs put them, near enough. Each desk's amber strip is the light under its partition; the green points are its
-          lamps. Point at the desks and the lamps nearby come on; they go out again on their own, one by one.
+          lamps. They come on as you move across the room, and by themselves, outward from the platform in the middle,
+          until every lamp is lit, as the room was when I photographed it.
         </p>
         <p>
           The room is an octagon under a dome {domeFt} feet across and {domeFt} feet high, opened in 1913, with seats for 320
@@ -139,7 +140,11 @@ const domeFt = Math.round(DOME_M / 0.3048);
     color: inherit;
     text-underline-offset: 2px;
   }
+  /* On a narrow screen the octagon is as wide as the screen: the passage is only as tall as it and its sentence. */
   @media (max-width: 959px) {
+    :global(.room[data-room='australia']) .plan.au-slot--plan {
+      height: min(100vh, 132vw);
+    }
     .plan__text {
       left: 16px;
       bottom: 22px;

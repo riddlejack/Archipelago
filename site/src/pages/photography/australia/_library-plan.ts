@@ -117,11 +117,11 @@ void main(){
   float a = atan(p.y, p.x);
   vec3 E = vec3(0.0);
   vec3 A = vec3(0.0);
-  float inside = 1.0 - smoothstep(0.935, 0.975, ro);
+  float inside = 1.0 - smoothstep(0.80, 0.975, ro);
 
   // the floor: blue-teal sheen, a little brighter toward the middle of the room
   float fr = clamp(ro/0.95, 0.0, 1.0);
-  vec3 floorE = mix(uFloorTeal, uFloor, fr) * (0.18 + 0.30*(1.0-fr*fr)*(1.0-fr*fr));
+  vec3 floorE = mix(uFloorTeal, uFloor, fr) * (0.65 + 0.8*(1.0-fr*fr)*(1.0-fr*fr));
   E += floorE * inside;
   A += vec3(0.05,0.07,0.08) * inside;
 
@@ -151,14 +151,14 @@ void main(){
   float spineM = 1.0 - smoothstep(SP-aa, SP+aa, v);
   // light from the strip on the desk top, falling off away from the partition
   float fall = exp(-max(v-SP,0.0)/0.0105);
-  vec3 desk = uAmber * (0.75*exp(-max(v-SP,0.0)/0.015) + 0.10) * mix(1.0, 0.22, inlay);
+  vec3 desk = uAmber * (1.35*exp(-max(v-SP,0.0)/0.014) + 0.14) * mix(1.0, 0.22, inlay);
   // the inlays' wood frames catch the light: a grid of fine bright lines
   float frame = (1.0 - inlay) * (1.0 - spineM) * smoothstep(W-0.004, W-0.010, v);
   desk += uAmberHot * frame * 0.10 * (0.4 + fall);
   // the lit face of the partition, seen edge-on from above: a thin bright line each side of the spine
   float fv = max(v - SP, 0.0);
   float face = smoothstep(SP-aa, SP+aa*0.5, v) * exp(-fv/0.0032);
-  desk += mix(uAmber, uAmberHot, 0.6*exp(-fv/0.0012)) * face * 1.1;
+  desk += mix(uAmber, uAmberHot, 0.7*exp(-fv/0.0012)) * face * 2.6;
   // the spine's own top: dark wood, faintly lit
   desk = mix(desk, uWood*0.10, spineM);
   // the desk's outer edge moulding
@@ -180,7 +180,7 @@ void main(){
   float back = smoothstep(0.0135, 0.0135+aa, length(cq)) * (1.0 - smoothstep(0.0175, 0.0175+aa, length(cq))) * smoothstep(0.004, 0.009, cq.y);
   float chairM = max(chair, back) * step(0.08, ch) * step(cIdx, 11.0) * step(0.0, cIdx);
   float spillFar = exp(-max(v-W,0.0)/0.12) * (1.0-onDesk) * alongSoft * lit;
-  vec3 floorSpill = uAmber * (0.12 * spill + 0.009 * spillFar) + mix(uFloorTeal, uFloor, 0.6) * (0.9 * spill + 0.35 * spillFar);
+  vec3 floorSpill = uAmber * (0.16 * spill + 0.011 * spillFar) + mix(uFloorTeal, uFloor, 0.6) * (0.9 * spill + 0.35 * spillFar);
   floorSpill *= 1.0 - 0.82*chairM;
   // the chairs' rims catch the strip's light on the side facing the desk
   floorSpill += uAmber * back * chairM * 0.05 * spill;
@@ -239,7 +239,7 @@ void main(){
   float books = band * (0.6 + 0.4*inBay) * (0.75 + 0.25*spine) * (1.0 - smoothstep(0.34, 0.41, abs(wt)));
   // the entrance: a gap in the south wall
   books *= 1.0 - (1.0 - smoothstep(0.05, 0.06, abs(wt))) * step(abs(fj - (-2.0)), 0.5);
-  E += vec3(0.55,0.30,0.14) * 0.0028 * books;
+  E += vec3(0.55,0.30,0.14) * 0.0011 * books;
 
   // nothing outside the walls
   float walls = 1.0 - smoothstep(0.99, 1.01, ro);
@@ -268,7 +268,7 @@ void main(){
   if (uMode < 0.5) {
     // the pool sits outward from the shade, longer along the desk than across it
     c += d * (aLevel.w > 1.5 ? 0.03 : 0.016);
-    R = 0.13;
+    R = 0.22;
     q = aPos * R;
     vQ = aPos;
     vec2 pp = c + d*q.x + n*q.y;
@@ -290,15 +290,19 @@ in vec2 vQ;
 in vec4 vLevel;
 out vec4 o;
 void main(){
-  // vQ in quad units (R = 0.13 plan units); x outward from the spine, y along the desk
-  vec2 q = vQ * 0.13;
-  float core = exp(-(q.x*q.x)/(2.0*0.018*0.018) - (q.y*q.y)/(2.0*0.030*0.030));
-  float wide = exp(-dot(q,q)/(2.0*0.055*0.055));
+  // vQ in quad units (R = 0.22 plan units); x outward from the spine, y along the desk
+  vec2 q = vQ * 0.22;
   float L = vLevel.y;
+  // near the pointer the pool widens (a level over 1 is the flare)
+  float g = 1.0 + 0.55 * max(L - 1.0, 0.0) / 0.8;
+  float core = exp(-(q.x*q.x)/(2.0*0.018*0.018*g*g) - (q.y*q.y)/(2.0*0.030*0.030*g*g));
+  float wide = exp(-dot(q,q)/(2.0*0.055*0.055*g*g));
   // an incandescent warming up runs orange first, then warm white; cooling the other way
-  vec3 warm = mix(vec3(1.0,0.32,0.06), vec3(1.0,0.56,0.24), vLevel.z);
-  vec3 c = warm * (core*0.6 + wide*0.08) * L;
-  float edge = 1.0 - smoothstep(0.8, 1.0, length(vQ));
+  vec3 warm = mix(vec3(1.0,0.28,0.05), vec3(1.0,0.46,0.16), vLevel.z);
+  vec3 c = warm * (core*0.28 + wide*0.05) * L;
+  // the green glass's own halation on the floor round it
+  c += vec3(0.02, 0.5, 0.14) * exp(-dot(q,q)/(2.0*0.03*0.03*g*g)) * 0.025 * L;
+  float edge = 1.0 - smoothstep(0.85, 1.0, length(vQ));
   o = vec4(c*edge, 1.0);
 }`;
 
@@ -322,10 +326,12 @@ void main(){
   vec3 hot = vec3(0.12, 3.0, 0.42);
   vec3 mean = vec3(0.022, 0.87, 0.15);
   vec3 on = mix(hot, mean, smoothstep(0.0, R*0.85, r));
+  // a white-green core where the bulb shows through the glass
+  on += vec3(0.9, 1.6, 1.0) * exp(-r*r/(2.0*0.0028*0.0028));
   vec3 c = mix(off, on*(0.3+0.7*L), clamp(L*1.4,0.0,1.0)) * disc;
   // the glass sits over the desk and its pool: it covers what is under it (premultiplied), and its halo adds
   float cover = disc * 0.92;
-  c += mean * exp(-r*r/(2.0*0.016*0.016)) * 0.45 * L * (1.0 - disc);
+  c += mean * exp(-r*r/(2.0*0.016*0.016)) * 0.28 * L * (1.0 - disc);
   o = vec4(c, cover);
 }`;
 
@@ -392,7 +398,7 @@ void main(){
 const FS_OUT = `#version 300 es
 precision highp float;
 in vec2 vUv;
-uniform sampler2D uScene, uBloom;
+uniform sampler2D uScene, uBloom, uHaze;
 uniform vec2 uRes;
 uniform float uExposure, uBloomGain, uSeed;
 out vec4 o;
@@ -400,15 +406,25 @@ float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uSeed)*43758.54
 void main(){
   vec3 s = texture(uScene, vUv).rgb;
   vec3 b = texture(uBloom, vUv).rgb;
-  vec3 c = (s + b*uBloomGain) * uExposure;
-  // a film-like shoulder per channel: bright amber runs toward yellow-white, as in the photographs
-  c = 1.0 - exp(-c);
-  c = max(c, 0.0);
-  // to black well inside the canvas edge: no straight edge on a soft thing
+  // the faintest haze in the air: the widest bloom, once more, very low
+  vec3 hz = texture(uHaze, vUv).rgb;
+  vec3 c = (s + b*uBloomGain + hz*0.12) * uExposure;
+  // a shoulder that keeps the hue (his amber stays hot orange), whitening only the brightest cores
+  float m = max(c.r, max(c.g, c.b));
+  vec3 t = c * ((1.0 - exp(-m)) / max(m, 1e-5));
+  t = mix(t, vec3(1.0 - exp(-dot(c, vec3(0.3,0.5,0.2)))), smoothstep(2.5, 10.0, m) * 0.45);
+  c = max(t, 0.0);
+  // a gentle vignette round the room, and to black well inside the canvas edge (no straight edge)
   vec2 e = min(vUv, 1.0 - vUv) * uRes / min(uRes.x, uRes.y);
   float v = smoothstep(0.0, 0.07, e.x) * smoothstep(0.0, 0.07, e.y);
+  vec2 cq = (vUv - 0.5) * uRes / min(uRes.x, uRes.y);
+  v *= 1.0 - 0.25 * smoothstep(0.3, 0.8, length(cq));
   c *= v;
   c = pow(c, vec3(1.0/2.2));
+  // a little grain, fixed to the page (it does not crawl), stronger in the mid-tones
+  float l = dot(c, vec3(0.33));
+  float gr = (fract(sin(dot(floor(gl_FragCoord.xy), vec2(41.3, 289.1))) * 15731.743) - 0.5);
+  c += gr * (0.012 + 0.03 * l * (1.0 - l));
   c += (h(gl_FragCoord.xy) + h(gl_FragCoord.xy + 17.0) - 1.0) / 255.0;
   c = max(c, 0.0);
   // light over the page's ground: premultiplied, opaque only where it is bright
@@ -616,7 +632,7 @@ export class PlanRenderer {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.levels);
   }
 
-  render(focus: [number, number, number], exposure = 1.0, bloomGain = 0.6): void {
+  render(focus: [number, number, number], exposure = 0.85, bloomGain = 0.7): void {
     const gl = this.gl;
     if (!this.scene || !this.light) return;
     const n = this.lamps.length;
@@ -691,6 +707,7 @@ export class PlanRenderer {
     fs(p);
     this.sampler(p, 'uScene', 0, this.scene.tex);
     this.sampler(p, 'uBloom', 1, this.chain[0].tex);
+    this.sampler(p, 'uHaze', 2, this.chain[Math.min(4, this.chain.length - 1)].tex);
     this.uniforms(p, { uRes: [this.w, this.h], uExposure: exposure, uBloomGain: bloomGain / this.chain.length, uSeed: (performance.now() % 1000) / 1000 });
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }

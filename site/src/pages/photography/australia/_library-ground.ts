@@ -64,6 +64,7 @@ export function mountGround(sky: HTMLElement) {
   sky.appendChild(el);
   const plan = document.querySelector<HTMLElement>('[data-au-slot="library-plan"]');
   let lastPlanBg = '';
+  const room = sky.closest<HTMLElement>('.room') ?? document.querySelector<HTMLElement>('.room');
 
   // eased state
   let cover = 0;
@@ -82,8 +83,11 @@ export function mountGround(sky: HTMLElement) {
       last = t;
       const lib = st.sections.find((s) => s.id === 'library');
       // the library's share of the screen, as the ground's weight (the cut into it is the room's own)
-      const want = lib ? Math.min(1, Math.max(0, (lib.visible - 0.15) / 0.5)) * (st.ground.phase === 'night' ? 1 : 0) : 0;
-      const k = st.reducedMotion ? 1 : 1 - Math.exp(-dt / 0.45);
+      // Only under the room's night inks: the rail's text is light exactly when this black may be behind it. When the
+      // room switches to its day inks the black goes at once (never dark ink on it); it comes up gently.
+      const nightInk = room?.dataset.ink === 'night';
+      const want = lib && nightInk ? Math.min(1, Math.max(0, (lib.visible - 0.15) / 0.5)) : 0;
+      const k = st.reducedMotion || !nightInk ? 1 : 1 - Math.exp(-dt / (want > cover ? 0.45 : 0.25));
       cover += (want - cover) * k;
       let tx = x;
       let tw = 0.45;

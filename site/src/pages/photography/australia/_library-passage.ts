@@ -1,29 +1,32 @@
-// The plan passage's behaviour (the drawing is _library-plan.ts): which lamps are lit, on the plan's own clock.
+// The plan passage's behaviour (the drawing is _library-plan.ts): the lamps coming on, on the plan's own clock.
 //
-// At rest a handful of lamps are on, as readers were in the room; every so often one goes out and another
-// comes on somewhere else. Lamps within reach of the pointer (a keyboard focus moved with the arrow keys, or a
-// finger dragged across on a tablet) warm up with a flicker and stay lit for some seconds after the pointer has
-// gone, then go out one at a time, each on its own uneven delay. Under reduced motion and on phones: one still
-// frame with the resting lamps lit.
+// On arrival the room is dim, a handful of lamps lit as readers had them. Then it lights itself: a few lamps a
+// second, in an uneven scatter spreading outward from the dais, until within about 20 to 25 seconds every lamp is
+// on, as Jack photographed the room. Lamps the pointer passes (or the keyboard focus, moved with the arrow keys, or
+// a finger dragged across on a tablet) come on at once, with the same warm-up flicker. Once lit a lamp stays lit
+// for the visit and breathes very slightly; near the pointer lit lamps flare a little brighter and their pools
+// widen. Under reduced motion and on phones: the fully lit room, still.
 //
-// Debug: ?plan=lamps:all | lamps:none | lamps:rest (pin the lamps, no drift), ?plan=path (a pointer sweeps a
-// slow line across the room on its own), ?plan=still (the reduced-motion frame); window.__plan for the harness.
+// Debug: ?plan=lamps:all | lamps:none | lamps:rest (pin the lamps: no filling), ?plan=fill:12 (the filling as
+// it stands 12 s after it began), ?plan=path (a pointer sweeps a slow line across the room on its own),
+// ?plan=still (the reduced-motion frame); window.__plan for the harness.
 import type { LayerState } from '../../../components/room/layers';
 import { PlanRenderer, type Lamp } from './_library-plan';
 
 const REACH = 0.115; // plan units: how near the pointer a lamp lights
-const HOLD = [3.5, 8.5]; // seconds a lamp stays lit after the pointer leaves
-const FADE = 1.1; // seconds a lamp takes to go out
+const FLARE = 0.17; // plan units: how near the pointer a lit lamp flares
+const FILL = 21; // seconds: the room is fully lit about this long after the filling begins
 
 interface LampState {
   on: boolean;
-  /** seconds: when it came on, when it began going out */
+  /** seconds: when it came on */
   t0: number;
-  tOff: number;
-  /** seconds: stays on until this, unless the pointer keeps it */
-  until: number;
+  /** seconds after the filling begins that it comes on by itself */
+  fillAt: number;
   rest: boolean;
   jit: number;
+  /** 0..1, eased: the pointer's nearness */
+  flare: number;
 }
 
 const rnd = (() => {
@@ -66,7 +69,7 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   }
   const lamps: Lamp[] = r.lamps;
   const N = lamps.length;
-  const S: LampState[] = lamps.map(() => ({ on: false, t0: -99, tOff: -99, until: 0, rest: false, jit: rnd() }));
+  const S: LampState[] = lamps.map(() => ({ on: false, t0: -99, fillAt: Infinity, rest: false, jit: rnd(), flare: 0 }));
   const core = new Float32Array(N);
   const pool = new Float32Array(N);
   const warm = new Float32Array(N);
@@ -86,10 +89,20 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     S[i].rest = true;
     S[i].on = true;
     S[i].t0 = now0 - 10;
-    S[i].until = Infinity;
   }
-  if (debug === 'lamps:all') S.forEach((s) => ((s.on = true), (s.t0 = now0 - 10), (s.until = Infinity)));
-  if (debug === 'lamps:none') S.forEach((s) => ((s.on = false), (s.tOff = now0 - 10)));
+  // The filling: outward from the dais, unevenly. Each lamp's moment: its distance from the centre sets the
+  // broad order, a slow wobble round the room and its own jitter scatter it, so a few come on each second.
+  lamps.forEach((l, i) => {
+    if (S[i].rest) return;
+    const r = Math.min(1, Math.max(0, (Math.hypot(l.x, l.y) - 0.15) / 0.8));
+    const a = Math.atan2(l.y, l.x);
+    const t = 0.8 + (FILL - 3) * Math.pow(r, 1.05) + 1.6 * Math.sin(a * 3 + 1.1) * r + (S[i].jit - 0.5) * 4.5;
+    S[i].fillAt = Math.min(FILL + 1.5, Math.max(0.4, t));
+  });
+  const fullyLit = () => S.forEach((s) => ((s.on = true), (s.t0 = performance.now() / 1000 - 10)));
+  if (debug === 'lamps:all') fullyLit();
+  if (debug === 'lamps:none') S.forEach((s) => (s.on = false));
+  if (opts.still || debug === 'still') fullyLit();
 
   // --- layout ---
   let cssW = 0;
@@ -175,7 +188,8 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   // --- the clock ---
   let alive = true;
   let dirty = true;
-  let nextDrift = now0 + 6 + rnd() * 6;
+  // when the filling began (seconds), or null until the passage has come well into view
+  let fillStart: number | null = debug.startsWith('fill:') ? now0 - Number(debug.slice(5)) : null;
   let visible = false;
   let lastT = now0;
   const kick = () => {
@@ -198,68 +212,55 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
         s.on = true;
         s.t0 = t + delay;
       }
-      s.until = Math.max(s.until, t + HOLD[0] + rnd() * (HOLD[1] - HOLD[0]));
     }
   };
+  const flareTarget = new Float32Array(N);
 
-  const step = (t: number, pointerPlan: [number, number] | null) => {
+  const step = (t: number, pointerPlan: [number, number] | null, dt: number) => {
     if (pointerPlan) near(pointerPlan[0], pointerPlan[1], t, REACH);
     if (focused && focusIdx >= 0) near(lamps[focusIdx].x, lamps[focusIdx].y, t, REACH * 0.8);
-    // the room's own life: now and then a reader leaves, another sits down
-    if (!pinned && t > nextDrift) {
-      nextDrift = t + 7 + rnd() * 9;
-      const rest = [...restIdx];
-      const out = rest[Math.floor(rnd() * rest.length)];
-      restIdx.delete(out);
-      S[out].rest = false;
-      S[out].until = t;
-      // a new post (both shades, a beat apart) somewhere not lit
-      let tries = 0;
-      while (tries++ < 20) {
-        const k = Math.floor(rnd() * 8);
-        const i = Math.floor(rnd() * 6);
-        const pair = post(k, i);
-        if (pair.some((x) => S[x].on)) continue;
-        const one = rnd() < 0.4;
-        pair.slice(0, one ? 1 : 2).forEach((x, n) => {
-          restIdx.add(x);
-          S[x].rest = true;
-          S[x].on = true;
-          S[x].t0 = t + 1.2 + n * (0.4 + rnd() * 0.6);
-          S[x].until = Infinity;
-        });
-        break;
+    // the room lighting itself
+    if (!pinned && fillStart !== null) {
+      const ft = t - fillStart;
+      for (let i = 0; i < N; i++) {
+        const s = S[i];
+        if (!s.on && ft >= s.fillAt) {
+          s.on = true;
+          s.t0 = fillStart + s.fillAt;
+        }
+      }
+    }
+    // the pointer's nearness: lit lamps flare and their pools widen
+    flareTarget.fill(0);
+    const fp = pointerPlan ?? (focused && focusIdx >= 0 ? ([lamps[focusIdx].x, lamps[focusIdx].y] as [number, number]) : null);
+    if (fp) {
+      for (let i = 0; i < N; i++) {
+        const d = Math.hypot(lamps[i].x - fp[0], lamps[i].y - fp[1]);
+        if (d < FLARE) flareTarget[i] = 1 - (d / FLARE) * (d / FLARE);
       }
     }
     let changing = false;
     for (let i = 0; i < N; i++) {
       const s = S[i];
+      const ft = flareTarget[i];
+      s.flare += (ft - s.flare) * (1 - Math.exp(-dt / (ft > s.flare ? 0.12 : 0.8)));
+      if (Math.abs(ft - s.flare) > 0.003) changing = true;
       let c = 0;
       let p = 0;
       let w = 1;
-      if (s.on && t > s.until && !s.rest) {
-        s.on = false;
-        s.tOff = t;
-      }
       if (s.on) {
         const a = t - s.t0;
         if (a < 0) {
-          c = 0;
           changing = true;
         } else {
           c = warmUp(a, s.jit);
           p = Math.min(c, 1 - Math.exp(-a / 0.16));
           w = 1 - Math.exp(-a / 0.45);
           if (a < 1.6) changing = true;
-        }
-      } else {
-        const a = t - s.tOff;
-        if (a < FADE) {
-          // the glass dims fast; the filament's glow on the desk lingers and reddens
-          c = Math.exp(-a / 0.09) * (1 - 0.25 * Math.max(0, Math.sin(a * 60)) * Math.exp(-a / 0.05));
-          p = Math.exp(-a / 0.22);
-          w = Math.exp(-a / 0.12);
-          changing = true;
+          // breathing, very slightly, each lamp on its own slow phase
+          const b = 1 + 0.03 * Math.sin(t * (0.7 + 0.5 * s.jit) + s.jit * 40);
+          c *= b * (1 + 0.45 * s.flare);
+          p *= b * (1 + 0.8 * s.flare);
         }
       }
       if (Math.abs(core[i] - c) > 1e-4 || Math.abs(pool[i] - p) > 1e-4 || Math.abs(warm[i] - w) > 1e-3) dirty = true;
@@ -267,8 +268,8 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
       pool[i] = p;
       warm[i] = w;
     }
-    // a lamp still being held by the pointer has a timer running
-    return changing || S.some((s) => s.on && !s.rest && s.until !== Infinity);
+    const filling = !pinned && (fillStart === null || t - fillStart < FILL + 3);
+    return changing || filling;
   };
 
   let busy = true;
@@ -317,12 +318,10 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
       focusVis += ((focused ? 1 : 0) - focusVis) * Math.min(1, dt * 10);
       if (Math.abs(focusVis - (focused ? 1 : 0)) > 0.01) dirty = true;
       if (still || st.reducedMotion) {
-        step(t, null);
-        // the resting frame: everything already warm
+        // the still frame: the room fully lit, as photographed
         for (let i = 0; i < N; i++) {
-          if (S[i].on) {
-            core[i] = pool[i] = warm[i] = 1;
-          } else core[i] = pool[i] = 0;
+          const on = pinned ? S[i].on : true;
+          core[i] = pool[i] = warm[i] = on ? 1 : 0;
         }
         if (dirty) draw();
         busy = false;
@@ -341,13 +340,15 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
         pp = [u * 0.95, 0.35 * Math.sin(u * 2.4) - 0.1];
       }
       if (pp) (window as unknown as { __planPtr?: number[] }).__planPtr = pp;
-      busy = step(t, pp) || !!pp || focusVis > 0.01;
+      // the filling begins once the passage is well into view
+      if (fillStart === null && top < st.vh * 0.55) fillStart = t;
+      busy = step(t, pp, dt) || !!pp || focusVis > 0.01;
       if (dirty) draw();
     },
     wants(st: LayerState) {
       const top = docTop - st.scrollY;
       const vis = top < st.vh && top + cssH > 0;
-      return vis && !still && (busy || !pinned);
+      return vis && !still && !st.reducedMotion;
     },
   };
   (window as unknown as { __plan?: unknown }).__plan = {
@@ -357,6 +358,9 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     light(fx: number, fy: number) {
       near(...toPlan(fx * cssW, fy * cssH), performance.now() / 1000, REACH);
       dirty = true;
+    },
+    get fillStart() {
+      return fillStart;
     },
     canvas,
   };
