@@ -65,6 +65,15 @@ const payload = layerPayload();
   .room[data-room='australia'] .rail__instrument {
     display: block;
   }
+  /* The caption first, then the panel and the instruments under it, so a hover never moves the caption. */
+  @media (min-width: 960px) {
+    .room[data-room='australia'] .rail__now {
+      order: 1;
+    }
+    .room[data-room='australia'] .rail__instrument {
+      order: 2;
+    }
+  }
   /* Named slots for the later stages: real heights now, so the scroll is as long as it will be. */
   .room[data-room='australia'] .au-slot--plan {
     height: 100vh;
