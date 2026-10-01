@@ -126,11 +126,11 @@ export function rippleTile(scale: number, gain = 1): HTMLCanvasElement {
         d[o] = 255;
         d[o + 1] = 250;
         d[o + 2] = 240;
-        d[o + 3] = Math.min(255, (s * 0.42 + Math.max(0, grain) * 0.07) * 255);
+        d[o + 3] = Math.min(255, (s * 0.3 + Math.max(0, grain) * 0.05) * 255);
       } else {
-        d[o] = 120;
-        d[o + 1] = 124;
-        d[o + 2] = 140;
+        d[o] = 132;
+        d[o + 1] = 112;
+        d[o + 2] = 98;
         d[o + 3] = Math.min(255, (-s * 0.3 + Math.max(0, -grain) * 0.06) * 255);
       }
     }
@@ -184,11 +184,11 @@ export function mountSand(o: SandOptions) {
     s.textContent = `
 .au-sand{position:absolute;inset:0;pointer-events:none;--fadeL:0px}
 .au-sand>div{position:absolute;inset:0}
-.au-sand__tex{background-repeat:repeat;background-size:${TILE}px ${TILE}px;opacity:0;transition:opacity 1.2s ease;
-  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 46vh,#000 calc(100% - 60vh),transparent 100%),linear-gradient(to right,transparent 0,#000 var(--fadeL));
-  mask-image:linear-gradient(to bottom,transparent 0,#000 46vh,#000 calc(100% - 60vh),transparent 100%),linear-gradient(to right,transparent 0,#000 var(--fadeL));
+.au-sand__tex{background-repeat:repeat;background-size:${TILE}px ${TILE}px;opacity:0;transition:opacity 1.2s ease;--texOp:0.55;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 46vh,#000 calc(100% - 60vh),transparent 100%),linear-gradient(to right,transparent 0,#000 var(--fadeL),#000 calc(100% - 80px),transparent 100%);
+  mask-image:linear-gradient(to bottom,transparent 0,#000 46vh,#000 calc(100% - 60vh),transparent 100%),linear-gradient(to right,transparent 0,#000 var(--fadeL),#000 calc(100% - 80px),transparent 100%);
   -webkit-mask-composite:source-in;mask-composite:intersect}
-.au-sand__tints{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 var(--fadeL));mask-image:linear-gradient(to right,transparent 0,#000 var(--fadeL))}
+.au-sand__tints{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 var(--fadeL),#000 calc(100% - 80px),transparent 100%);mask-image:linear-gradient(to right,transparent 0,#000 var(--fadeL),#000 calc(100% - 80px),transparent 100%)}
 .au-sand__tint{position:absolute;left:0;right:0}
 .au-sand__shadow{position:absolute;border-radius:1px}
 `;
@@ -203,7 +203,7 @@ export function mountSand(o: SandOptions) {
       c.toBlob((b) => {
         if (!b) return;
         tex.style.backgroundImage = `url(${URL.createObjectURL(b)})`;
-        tex.style.opacity = '1';
+        tex.style.opacity = '0.55';
       });
     };
     const ric = (window as unknown as { requestIdleCallback?: (f: () => void, o?: object) => void }).requestIdleCallback;
@@ -233,12 +233,21 @@ export function mountSand(o: SandOptions) {
   };
 
   let measured = '';
+  let lastCheck = 0;
   const docTop = (el: Element) => el.getBoundingClientRect().top + window.scrollY;
   const measure = () => {
     const sec = o.section;
     const sr = sec.getBoundingClientRect();
     const top0 = sr.top + window.scrollY;
-    const key = `${Math.round(sr.width)}x${Math.round(sr.height)}`;
+    // the key: the section's size and where its photographs sit in it (a row changing height inside an unchanged
+    // section must move the shadows too)
+    const st0 = sec.querySelectorAll<HTMLElement>('[data-photo] .photo__stage, .flip__stage');
+    let sig = 0;
+    st0.forEach((e, i) => {
+      const r = e.getBoundingClientRect();
+      sig += (i + 1) * (Math.round(r.top - sr.top) * 7 + Math.round(r.height) * 13 + Math.round(r.left - sr.left));
+    });
+    const key = `${Math.round(sr.width)}x${Math.round(sr.height)}|${sig}`;
     if (key === measured) return;
     measured = key;
     // the rail's side: the texture and the tints fade out toward the photo column's left edge (the rail stands on
@@ -250,7 +259,8 @@ export function mountSand(o: SandOptions) {
     const groupOf = (y: number) => (ys.length >= 3 ? (y < ys[1] ? 0 : y < ys[2] ? 1 : 2) : 0);
     // tints: a cool wet turquoise behind WATER, olive heath behind THE CLIFFTOP, over long runs
     tints.textContent = '';
-    if (!tintOff && ys.length >= 3) {
+    // (the group casts are now the room's dynamic ground's to carry: no bands here, which read as panels)
+    if (false && !tintOff && ys.length >= 3) {
       const H = sr.height;
       const vh = window.innerHeight;
       const run = Math.min(0.9 * vh, 700);
@@ -280,17 +290,15 @@ export function mountSand(o: SandOptions) {
       const row = st.closest<HTMLElement>('.row') ?? st;
       return { id, row, x: r.left - sr.left, y, w: r.width, h: r.height, g: groupOf(y + r.height / 2) };
     });
-    // a row of photographs lies on the sand as one strip: its shadow is one shadow, so none falls in the gutters
-    // between its own photographs (the row's photographs share a minute within a few; the row takes the earliest timed)
+    // each photograph casts its own shadow; inside a row, the side facing its neighbour is cut, so no shadow falls in
+    // the gutter between the two
     const rows = new Map<HTMLElement, typeof cells>();
     for (const c of cells) rows.set(c.row, [...(rows.get(c.row) ?? []), c]);
-    const items = [...rows.values()].map((cs) => {
-      const x0 = Math.min(...cs.map((c) => c.x));
-      const y0 = Math.min(...cs.map((c) => c.y));
-      const x1 = Math.max(...cs.map((c) => c.x + c.w));
-      const y1 = Math.max(...cs.map((c) => c.y + c.h));
-      const timed = cs.find((c) => sunBy.get(c.id)?.time_source !== 'none' && sunBy.has(c.id)) ?? cs[0];
-      return { id: timed.id, x: x0, y: y0, w: x1 - x0, h: y1 - y0, g: timed.g };
+    const items = cells.map((c) => {
+      const mates = (rows.get(c.row) ?? []).filter((m) => m !== c);
+      const leftN = mates.some((m) => m.x + m.w <= c.x + 1 && Math.abs(m.y - c.y) < c.h);
+      const rightN = mates.some((m) => m.x >= c.x + c.w - 1 && Math.abs(m.y - c.y) < c.h);
+      return { ...c, leftN, rightN };
     });
     // each group's median minute, for photographs with no time of their own
     const groupMin = [0, 1, 2].map((g) =>
@@ -305,19 +313,22 @@ export function mountSand(o: SandOptions) {
       const alt = (Math.max(5, s.altitude_deg) * Math.PI) / 180;
       // a print lying about a quarter of an inch (6 px at this scale) above the sand: the shadow's length is that
       // height over the tangent of the sun's altitude; its penumbra widens with the length
-      const len = (6 / Math.tan(alt)) * Math.sqrt(shadowGain);
+      const len = (4 / Math.tan(alt)) * Math.sqrt(shadowGain);
       const dx = Math.sin(az) * len;
       const dy = -Math.cos(az) * len;
-      const blur = 7 + len * 1.6;
+      const blur = 3 + len * 0.9;
       const d = document.createElement('div');
       d.className = 'au-sand__shadow';
       d.style.left = `${it.x}px`;
       d.style.top = `${it.y}px`;
       d.style.width = `${it.w}px`;
       d.style.height = `${it.h}px`;
-      const a = Math.min(0.6, 0.27 * shadowGain);
-      // a warm umbra under a cooler, wider penumbra: sun shadows on sand are warm at the core, blue at the edge
-      d.style.boxShadow = `${dx.toFixed(1)}px ${dy.toFixed(1)}px ${blur.toFixed(1)}px -1px rgba(112,72,38,${a.toFixed(3)}), ${(dx * 1.5).toFixed(1)}px ${(dy * 1.5).toFixed(1)}px ${(blur * 2.2).toFixed(1)}px -2px rgba(70,80,110,${(a * 0.35).toFixed(3)})`;
+      const a = Math.min(0.6, 0.22 * shadowGain);
+      // the photograph's own shape, offset away from the sun and softened: warm, as sun shadows on sand are
+      d.style.boxShadow = `${dx.toFixed(1)}px ${dy.toFixed(1)}px ${blur.toFixed(1)}px -${(blur * 0.35).toFixed(1)}px rgba(104,70,40,${a.toFixed(3)})`;
+      // the side toward a neighbour in the same row casts nothing into the gutter
+      const m = 60;
+      d.style.clipPath = `inset(${-m}px ${it.rightN ? 0 : -m}px ${-m}px ${it.leftN ? 0 : -m}px)`;
       d.dataset.id = it.id;
       d.dataset.min = String(min);
       shadows.appendChild(d);
@@ -329,11 +340,19 @@ export function mountSand(o: SandOptions) {
     requestAnimationFrame(measure);
   });
   ro.observe(o.section);
+  // and every child of the section (rows, photographs loading): any layout change re-reads
+  for (const c of o.section.children) ro.observe(c);
   measure();
 
   return {
     measure: () => {
       measured = '';
+      measure();
+    },
+    /** a cheap re-check on scroll frames (every half second at most): re-places the shadows if anything moved */
+    check(now: number) {
+      if (now - lastCheck < 500) return;
+      lastCheck = now;
       measure();
     },
     ground: SAND_GROUND,

@@ -16,14 +16,13 @@
 // Debug: ?gull=sit | walk | walk:0.4 (walking, from that share of the strip) | fly | takeoff | land | call | preen
 // | stretch | peck | look | scrape (repeating that act or state); &gullclock=manual (window.__gull.step(ms) advances
 // time for frame captures; window.__gull.act(name), .chase(x), .state()).
-import { governor, TIER_MAX } from '../../../components/room/governor';
 import type { LayerState } from '../../../components/room/layers';
 import { clamp01, grainTile, hash, lerp, smooth, softDot, TAU } from '../abisko/_team/ink';
 import { depth, drawGull, drawPrint, type FootPose, type GullPose, project, type V3, type View } from './_gull-draw';
 
 type Mode = 'sit' | 'rise' | 'stand' | 'walk' | 'scrape' | 'settle' | 'alarm' | 'run' | 'fly' | 'away' | 'land' | 'forage';
-type Act = 'peck' | 'preen' | 'stretch' | 'call' | 'look' | 'shuffle' | 'eye' | 'eat';
-const ACT_DUR: Record<Act, number> = { peck: 1.3, preen: 2.8, stretch: 2.5, call: 3.4, look: 2.0, shuffle: 1.2, eye: 2.2, eat: 1.15 };
+type Act = 'peck' | 'preen' | 'stretch' | 'call' | 'look' | 'shuffle' | 'eye' | 'eat' | 'flinch';
+const ACT_DUR: Record<Act, number> = { peck: 1.3, preen: 2.8, stretch: 2.5, call: 3.4, look: 2.0, shuffle: 1.2, eye: 2.2, eat: 1.15, flinch: 0.7 };
 
 interface Print {
   x: number;
@@ -106,7 +105,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   if (!document.getElementById('au-gull-style')) {
     const s = document.createElement('style');
     s.id = 'au-gull-style';
-    s.textContent = `.au-gull__hint{position:absolute;top:6px;margin:0;font:600 9.5px/1.4 ui-sans-serif,system-ui,-apple-system,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-muted);opacity:0;transition:opacity .6s ease;pointer-events:none}.au-gull__hint[data-on]{opacity:.9}.au-slot--gull{outline:none}.au-slot--gull:focus-visible::after{content:'';position:absolute;left:var(--gx0,40%);top:var(--gy0,30%);width:var(--gw,80px);height:var(--gh,60px);border:1.5px solid rgba(60,48,36,.45);border-radius:12px;pointer-events:none}`;
+    s.textContent = `.au-gull__hint{position:absolute;top:6px;margin:0;font:600 9.5px/1.4 ui-sans-serif,system-ui,-apple-system,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-muted);opacity:0;transition:opacity .6s ease;pointer-events:none}.au-gull__hint[data-on]{opacity:.9}.au-slot--gull{outline:none;cursor:pointer;border-radius:18px;transition:box-shadow .25s ease}.au-slot--gull:focus-visible{box-shadow:0 0 0 2px rgba(255,250,240,.55),0 0 18px 2px rgba(120,96,60,.28)}`;
     document.head.appendChild(s);
   }
 
@@ -256,8 +255,13 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     act = { name, t: 0 };
     if (name === 'look') lookSide = Math.random() < 0.5 ? 1 : -1;
   };
+  const log: { t: number; from: string; to: string; why: string }[] = [];
+  let why = '';
   const setMode = (m: Mode) => {
     if (m === mode) return;
+    log.push({ t: Math.round(clock * 100) / 100, from: mode, to: m, why });
+    if (log.length > 400) log.shift();
+    why = '';
     if (mode === 'sit' || mode === 'settle') {
       // the hollow stays in the sand when it gets up
       hollows.push({ x: P.x, z: P.z, t: clock, gone: 0 });
@@ -318,6 +322,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     }
     if (chips.length > 14) chips.splice(0, chips.length - 14);
     calm = 6;
+    chipCalmUntil = clock + 6; // the hand that tosses chips is not a threat
+    tosses++;
     if (mode === 'away') {
       awayFor = Math.min(awayFor, modeT + 1.4);
     } else if (mode !== 'fly' && mode !== 'land' && mode !== 'run' && mode !== 'alarm') {
@@ -326,6 +332,10 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     }
   };
   let foraging = false;
+  let chipCalmUntil = 0;
+  let tosses = 0;
+  let wasInStrip = false;
+  let eyed = false;
   const doSomething = () => {
     if (mode === 'away' || mode === 'fly') {
       toss(lerp(cl, cr, 0.4 + 0.3 * Math.random()), EXT + H * 0.2);
@@ -342,21 +352,28 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   };
   let kbN = 0;
   let queued: Act | null = null;
+  /** a few chips just in front of the bird (or mid-strip while it is gone) */
+  const tossNear = () => {
+    if (mode === 'away' || mode === 'fly' || P.x * view.S > W) {
+      toss(lerp(cl, cr, 0.35 + 0.3 * Math.random()), EXT + H * 0.3);
+      return;
+    }
+    const q = project(view, [P.x + Math.cos(P.yaw) * 26, 0, P.z]);
+    toss(Math.min(cr - 20, Math.max(cl + 20, q[0])), EXT + H * 0.25);
+  };
+  // every click, tap and Enter or Space on the strip tosses a few chips, in any state
   slot.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      calm = 0;
-      doSomething();
+      why = 'key';
+      tossNear();
     }
   });
   slot.addEventListener('click', (e) => {
     if ((e as PointerEvent).pointerType === 'touch') return;
     const r = cv.getBoundingClientRect();
-    const x = e.clientX - r.left;
-    const y = e.clientY - r.top;
-    // on the bird: it does something; anywhere else on the strip: a few chips
-    if (x >= box.x0 - 10 && x <= box.x1 + 10 && y >= box.y0 - 10 && y <= box.y1 + 10 && mode !== 'away') doSomething();
-    else toss(x, y);
+    why = 'click';
+    toss(e.clientX - r.left, e.clientY - r.top);
   });
 
   // ---- the swash ----
@@ -444,27 +461,43 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     const vel = ptr && lastVel ? lastVel : [0, 0];
     const toward = ptr && pv > 1 ? ((g[0] - ptr.x) * vel[0] + (g[1] - ptr.y) * vel[1]) / (Math.hypot(g[0] - ptr.x, g[1] - ptr.y) * Math.hypot(vel[0], vel[1]) + 1e-6) : 0;
     const inStrip = !!ptr && ptr.y > EXT - 10 && ptr.y < BOT + 10 && ptr.x > cl - 10 && ptr.x < cr + 10;
-    if (!dbgMode && mode === 'away' && inStrip && !tossedThisAbsence && ptr) {
-      // back in the strip while it is gone: a few chips, to bring it back
+    if (!dbgMode && mode === 'away' && inStrip && !wasInStrip && !tossedThisAbsence && ptr) {
+      // back into the strip while it is gone: a few chips, to bring it back
       tossedThisAbsence = true;
+      why = 'reentry';
       toss(ptr.x, ptr.y);
     }
+    wasInStrip = inStrip;
     if (!dbgMode && grounded) {
-      if (near < 140 && pv > 1100 && toward > 0.6) {
+      if (near < 140 && pv > 1100 && toward > 0.6 && (clock <= chipCalmUntil || mode === 'forage')) {
+        // a swipe while it trusts the hand (chips just thrown, or eating): a flinch, wings half up, and it stays
+        if (act?.name !== 'flinch') startAct('flinch');
+      } else if (near < 140 && pv > 1100 && toward > 0.6 && clock > chipCalmUntil && mode !== 'forage') {
         // a fast swipe straight at it: alarm, then off
         alarmFrom = ptr!.x;
+        why = 'swipe';
         setMode('alarm');
         calm = 0;
         wary = 0;
-      } else if (near < 170 && ptr && (pv > 15 || wary > 0)) {
+      } else if (near < 170 && ptr && (pv > 15 || wary > 0) && mode === 'forage') {
+        // eating, it only glances up at the hand between mouthfuls
+        if (!eyed && act?.name !== 'eat') {
+          eyed = true;
+          startAct('eye');
+        }
+        wary += dt;
+      } else if (near < 170 && ptr && (pv > 15 || wary > 0) && mode !== 'forage') {
         // ordinary hovering is safe: it stands, looks at you, sidesteps, and if you stay close, walks off a little
         calm = 0;
         wary += dt;
         if (mode === 'sit' || mode === 'settle' || mode === 'scrape') {
+          why = 'hover';
           setMode('rise');
           target = { x: P.x, z: P.z };
           queued = 'eye';
-        } else if (mode === 'stand' && !act && wary > 0.3 && wary < 1.4) {
+        } else if ((mode === 'walk' || mode === 'stand') && !eyed && act?.name !== 'eat') {
+          // the first answer to a hand nearby: it turns and looks at you (interrupting whatever it was doing)
+          eyed = true;
           startAct('eye');
         } else if (mode === 'stand' && wary > 1.4 && near < 120) {
           const dir = g[0] >= ptr.x ? 1 : -1;
@@ -474,7 +507,10 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
           setMode('walk');
           wary = 0.6;
         }
-      } else wary = Math.max(0, wary - dt);
+      } else {
+        wary = Math.max(0, wary - dt);
+        if (wary === 0 && (!ptr || near > 220)) eyed = false;
+      }
       if (tapAt !== null) {
         toss(tapAt, tapY);
         tapAt = null;
@@ -527,6 +563,11 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         wantNeck = 0.08;
         wantPitch = 0.07;
         if (dbgMode === 'sit') break;
+        // never frozen: a glance back, a shuffle, every few seconds
+        if (!act && t > nextAct) {
+          startAct(hash(t * 3.1) < 0.5 ? 'shuffle' : 'look');
+          nextAct = t + 3 + 3 * hash(t * 1.7);
+        }
         // left long enough, it may get up and go somewhere else: only now and then
         if (modeT > 40 && hash(Math.floor(t / 10) * 1.3) < 0.08) {
           setMode('rise');
@@ -665,8 +706,9 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         wantV = FLY_V;
         if (P.x * view.S > W + 80) {
           setMode('away');
-          awayFor = 6 + 5 * hash(t);
+          awayFor = chips.some((c) => !c.eaten) ? 1.4 : 6 + 5 * hash(t);
           tossedThisAbsence = false;
+          wasInStrip = true; // re-entry means leaving the strip and coming back
         }
         break;
       }
@@ -759,6 +801,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     }
 
     // ---- acts, overlaid on the pose ----
+    let flinchK = 0;
     let aNeck = 0;
     let aNeckFwd = 0;
     let aHeadYaw = 0;
@@ -831,6 +874,14 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
             aBill = 0.35 * win(u, 0.3, 0.46, 0.04) + 0.3 * win(u, 0.56, 0.72, 0.05);
             break;
           }
+          case 'flinch': {
+            // a start: a dip and a half-raise of the wings, the head up
+            const k = win(u, 0.0, 0.75, 0.12);
+            aPitch = 0.1 * k;
+            aNeck = 0.35 * k;
+            flinchK = k;
+            break;
+          }
           case 'shuffle':
             aRoll = 0.08 * Math.sin(act.t * 14) * win(u, 0, 1, 0.2);
             break;
@@ -886,8 +937,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     for (let i = 0; i < 2; i++) {
       const w = P.wings[i];
       const upstroke = flap > 0 ? Math.max(0, Math.cos(flapPh)) : 0; // the wing rising: the hand folds in a little
-      w.spread = approach(w.spread, wantSpread * (1 - 0.22 * upstroke * flap), dt, wantSpread > w.spread ? 0.08 : 0.22);
-      const dih = wantDih + flap * (0.6 * beat + 0.28);
+      w.spread = approach(w.spread, Math.max(wantSpread * (1 - 0.22 * upstroke * flap), 0.45 * flinchK), dt, wantSpread > w.spread ? 0.08 : 0.22);
+      const dih = wantDih + flap * (0.6 * beat + 0.28) + 0.9 * flinchK;
       w.dihedral = approach(w.dihedral, dih, dt, flap > 0 ? 0.03 : 0.15);
       w.hand = approach(w.hand, wantHand + flap * (upstroke > 0 ? -0.35 * upstroke : 0.12 * beat), dt, flap > 0 ? 0.04 : 0.15);
       // the upstroke: the wrist leads, the primaries fold back
@@ -1305,7 +1356,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
 
   // ---- the loop ----
   const run = (st: LayerState, dt: number) => {
-    const still = o.forceStill || st.reducedMotion || st.vw < 768 || governor().tier >= TIER_MAX;
+    const still = o.forceStill || st.reducedMotion || st.vw < 768;
     sim(st, dt, still);
     draw(still);
   };
@@ -1330,6 +1381,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     },
     takeoff: () => takeOff(null),
     toss: (x: number, y: number) => toss(x, y),
+    log: () => log,
+    tosses: () => tosses,
     chips: () => chips.map((c) => ({ x: c.p[0], y: c.p[1], landed: c.landed, eaten: c.eaten })),
     /** for captures: keep it from wandering off to settle (resets its sense of being left alone, not its alarm) */
     stay: () => {
@@ -1352,7 +1405,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         return;
       }
       measure();
-      const still = o.forceStill || st.reducedMotion || st.vw < 768 || governor().tier >= TIER_MAX;
+      const still = o.forceStill || st.reducedMotion || st.vw < 768;
       const dt = lastT ? Math.min(0.05, Math.max(0, (st.now - lastT) / 1000)) : 0;
       lastT = st.now;
       if (manual) {

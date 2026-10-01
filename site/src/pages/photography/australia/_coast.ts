@@ -124,6 +124,7 @@ registerRoomLayer('australia', {
     lastNow = st.now;
     water?.frame(st);
     gull?.frame(st);
+    sand?.check(st.now);
     // the rail: gone while the water is under it, back on the sand; never half there
     const gone = water ? water.railGone(st, railGone) : false;
     if (gone !== railGone) {
@@ -152,4 +153,3 @@ registerRoomLayer('australia', {
     }
   },
 });
-void sand;

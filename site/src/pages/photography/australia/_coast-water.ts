@@ -117,6 +117,13 @@ export function mountCoastWater(o: { sky: HTMLElement; gap: HTMLElement; record:
       // the water draws its iris at its canvas's centre: the host is widened to the right so that centre is the photo
       // column's (the plan's dais), and cut back to the screen's edge
       const dx = hostDx;
+      // The water's own iris follows a damped spring, which lags a fast reversal by a fraction of a second; the layer's
+      // opacity follows the scroll itself over the iris's first opening, so going down or back up the water appears
+      // and goes at the same place
+      const s0 = irisStart();
+      const tgt = clamp01((s0 - r.top) / s0);
+      const op = tgt >= 0.14 ? '' : (tgt <= 0 ? 0 : (tgt / 0.14) * (tgt / 0.14) * (3 - 2 * (tgt / 0.14))).toFixed(3);
+      if (host.style.opacity !== op) host.style.opacity = op;
       const clip = `inset(${t}px ${2 * dx}px ${b}px 0)`;
       if (clip !== lastClip) {
         lastClip = clip;
