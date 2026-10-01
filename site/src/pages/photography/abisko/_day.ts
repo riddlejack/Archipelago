@@ -547,10 +547,12 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       if (r.height === 0) continue;
       // the night instrument is drawn for the dark: it steps out as soon as the drift reaches it
       if (el.classList.contains('rail__instrument') || el.hasAttribute('data-map')) {
-        el.style.opacity = covered(st, r.left + r.width / 2, r.bottom - 8) ? '0' : '';
+        el.style.opacity = covered(st, r.left + r.width / 2, r.bottom + 60) ? '0' : '';
         continue;
       }
-      const day = covered(st, r.left + Math.min(r.width, 160) / 2, r.top + r.height / 2);
+      // the inks of the larger part: three lines through the block, two of them over the drift
+      const cx = r.left + Math.min(r.width, 160) / 2;
+      const day = [0.2, 0.5, 0.8].filter((f) => covered(st, cx, r.top + r.height * f)).length >= 2;
       const ink = day ? gp.dayInk : INK;
       const muted = day ? gp.dayInkMuted : INK_MUTED;
       el.style.setProperty('--ink', ink);
@@ -560,7 +562,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       el.style.setProperty('color', 'var(--ink)');
       if (day) el.style.setProperty('--accent', gp.dayAccent);
       else el.style.removeProperty('--accent');
-      el.style.setProperty('text-shadow', day ? '0 0 8px rgb(255 255 255 / 0.9)' : '0 0 8px rgb(0 0 0 / 0.7)');
+      el.style.setProperty('text-shadow', day ? '0 0 8px rgb(255 255 255 / 0.95), 0 0 2px rgb(255 255 255 / 0.9)' : '0 0 8px rgb(0 0 0 / 0.8), 0 0 2px rgb(0 0 0 / 0.9)');
     }
   };
 
@@ -680,7 +682,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   const drawFrost = (st: LayerState, dayK: number, dt: number) => {
     // a phone's screen is small: the frost keeps the same share of it
     const target = frostReach(debug.frost ?? wNow?.t ?? tNow) * Math.min(1, Math.max(0.45, st.vw / 1200));
-    if (still) reachNow = target;
+    if (still || debug.frost !== null) reachNow = target;
     else reachNow += Math.sign(target - reachNow) * Math.min(Math.abs(target - reachNow), (dt / 1000) * 90);
     const key = `${Math.round(reachNow)}|${st.scrollY}|${dayK.toFixed(2)}|${st.vw}x${st.vh}`;
     if (key === frostKey) return;
