@@ -425,6 +425,14 @@ void main(){
   }
   th /= float(S);
   glt /= float(S);
+  // the curtain stands off the rock: its soft shadow falls behind it, down and to the right, away from the light
+  float sh = 0.0;
+  for (int i = 0; i < 3; i++){
+    vec2 q = uv - vec2(0.014, 0.025);
+    float ln = uFB[i].y > 0.0 ? ledgeLine(q.x, uFB[i].y, uFA[i].x) : 2.0;
+    sh += fall(i, q, uT - 0.4, q.y > ln).x;
+  }
+  rock *= 1.0 - 0.5 * clamp(sh * 0.9, 0.0, 1.0);
   float a = clamp(th * 1.25, 0.0, 1.0);
   vec3 wc = mix(vec3(0.36, 0.5, 0.62), vec3(0.95, 0.98, 1.0), smoothstep(0.15, 1.0, th)) * min(th, 1.5) * 1.3;
   vec3 col = rock * (1.0 - a * 0.8) + wc + vec3(0.9, 0.95, 1.0) * glt * (uShutter > 0.01 ? 0.25 : 1.0);
@@ -435,6 +443,9 @@ void main(){
   float m1 = exp(-dot(lp, lp) * 0.9) * (0.55 + 0.45 * texture(uN, uv * vec2(3.0, 2.0) + vec2(0.0, uT * 0.05)).g);
   float m2 = smoothstep(0.72, 1.0, uv.y) * (0.45 + 0.55 * texture(uN, uv * vec2(2.2, 1.6) + vec2(uT * 0.01, uT * 0.06)).r) * smoothstep(0.05, 0.25, uv.x) * smoothstep(0.98, 0.75, uv.x);
   col += vec3(0.45, 0.55, 0.64) * (m1 * 0.32 + m2 * 0.3);
+  // mist drifting across the lower third, in front of the far wall and behind nothing: depth between us and the rock
+  float m3 = smoothstep(0.5, 0.72, uv.y) * (1.0 - smoothstep(0.86, 1.0, uv.y)) * smoothstep(0.45, 0.8, texture(uN, vec2(uv.x * 0.8 - uT * 0.012, uv.y * 1.4 + 0.3)).g);
+  col = mix(col, vec3(0.3, 0.38, 0.45), m3 * 0.22);
   o = vec4(col, 1.0);
 }`;
 
