@@ -58,6 +58,9 @@ export function abiskoRoom(): RoomConfig {
     mapLabels: [{ lon: 18.79, lat: 68.395, parts: [{ text: 'Torneträsk', lang: 'sv' }, { text: 'Duortnosjávri', lang: 'se' }] }],
     trips: ['abisko'],
     ambient: 'palette-live',
+    // The nights are dark: the storm stands on a near-black sky with the photographs' green cast, not on
+    // the ambient's mid-teal (its clamps, lightness 0.28, are for a ground under photographs by day too).
+    night: { maxL: 0.17, maxC: 0.045 },
     basemap: basemap as Basemap,
     map: 'relief',
     relief: 'abisko',
@@ -122,7 +125,7 @@ export function abiskoRoom(): RoomConfig {
           // The ending: the signpost with the phone clip under it, and the cabin, tall, last.
           {
             kind: 'row',
-            maxVh: 86,
+            maxVh: 80,
             cells: [{ id: PHOTO.signpost, under: { slot: 'clip-lights', ar: clipAr('abisko-lights') } }, { id: PHOTO.cabinAurora }],
           },
         ],

@@ -35,6 +35,8 @@ const RAIL_MIN_W = 960;
 const STILL_MAX_W = 768;
 const STICK = 0.45; // the horizon holds at this share of the viewport once the band has gone up
 const FAINT = 0.42; // the light's gain behind the content, where no band is open
+const END_HORIZON = 0.84; // night two's ending: the horizon near the foot of the screen
+const END_GAIN = 0.78; // and the light there, behind the last pair
 
 interface View {
   id: string;
@@ -479,6 +481,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
   };
 
   let hidden = false;
+  const opener = room.querySelector<HTMLElement>('#opener');
   const frame = (st: LayerState) => {
     if (st.vw !== lastW || st.vh !== lastH) {
       lastW = st.vw;
@@ -506,11 +509,28 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     // the band's horizon on screen
     const br = b.el.getBoundingClientRect();
     const bandBottom = br.bottom;
-    const horizonY = Math.min(st.vh, Math.max(bandBottom, st.vh * STICK));
+    let horizonY = Math.min(st.vh, Math.max(bandBottom, st.vh * STICK));
+    // the ending: once night two's band has gone up, the horizon eases down towards the foot of the
+    // screen, so the storm stands behind the last photographs and its lower border and rays are seen in
+    // the gutters and above the pair at the peak minute, a little brighter than behind other content
+    let endK = 0;
+    if (b.id === 'night-two') {
+      const k = Math.min(1, Math.max(0, (st.vh * STICK - bandBottom) / (st.vh * 0.8)));
+      endK = k * k * (3 - 2 * k);
+      horizonY += (st.vh * END_HORIZON - horizonY) * endK;
+    }
     const own = 1 - Math.min(1, Math.abs(bandBottom - horizonY) / (st.vh * 0.18));
     const open = Math.max(0, Math.min(br.bottom, st.vh) - Math.max(br.top, 0)) / st.vh;
     if (open > 0 || Math.abs(br.top) < st.vh * 2) loadStars();
-    const gain = night * (FAINT + (1 - FAINT) * Math.min(1, open / 0.35));
+    // and never bright over a light ground (the blue hour): the light is tied to how dark the page is
+    // as well as to the sun's depression (the shader), under the debug minute too
+    const groundL = st.ground.bg?.l ?? 0;
+    const darkK = Math.min(1, Math.max(0, (0.44 - groundL) / 0.24));
+    // the opener stands alone: the strip under it stays quiet until it has mostly scrolled away
+    const opR = opener?.getBoundingClientRect();
+    const opQ = opR ? Math.min(1, Math.max(0, (opR.bottom - st.vh * 0.1) / (st.vh * 0.45))) : 0;
+    const quiet = 1 - opQ * opQ * (3 - 2 * opQ);
+    const gain = quiet * night * darkK * darkK * (3 - 2 * darkK) * (FAINT + (END_GAIN - FAINT) * endK + (1 - FAINT - (END_GAIN - FAINT) * endK) * Math.min(1, open / 0.35));
     if (gain < 0.01) {
       if (!hidden) {
         gl?.clear();

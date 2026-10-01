@@ -8,7 +8,7 @@
 // Motion is CSS only, inside prefers-reduced-motion: no-preference. With reduce, no
 // photo is ever held back for arrival and every change lands as its end state.
 import { accent, ambient, ambientCss, type InView, type Oklch } from '../../lib/ambient.ts';
-import { arrivalDelay, visibleArea, INK, INK_MUTED, type ClientPhoto, type RoomPayload } from './room.ts';
+import { arrivalDelay, holdNight, visibleArea, INK, INK_MUTED, type ClientPhoto, type RoomPayload } from './room.ts';
 import { groundAt, INK_FLIP_L, parseOklch, type GapBox, type GroundState } from './ground.ts';
 import { onRoomLayer, type LayerHosts, type LayerSection, type LayerState, type RoomLayer } from './layers.ts';
 
@@ -292,7 +292,7 @@ function mountRoom(root: HTMLElement): void {
     // Nothing in view (a header, a gap): hold the last colour rather than flash to neutral.
     if (grounds) {
       // Night is the live ambient of the night photographs in view, held when none is.
-      if (inNight.length || !night) night = ambient(inNight);
+      if (inNight.length || !night) night = gp?.night ? holdNight(ambient(inNight), gp.night) : ambient(inNight);
       const gaps: GapBox[] = grounds.gaps.map((el) => {
         const r = el.getBoundingClientRect();
         const swap = el.dataset.swap !== undefined ? Number(el.dataset.swap) : NaN;

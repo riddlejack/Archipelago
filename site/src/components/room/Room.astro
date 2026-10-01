@@ -148,7 +148,7 @@ if (hasGrounds)
       else if (it.kind === 'duo' || it.kind === 'toggle') it.ids.forEach((id) => groundOf.set(id, sec.ground!));
     }
   }
-const grounds = hasGrounds ? groundPalette(photos.filter((p) => groundOf.get(p.id) === 'light')) : undefined;
+const grounds = hasGrounds ? { ...groundPalette(photos.filter((p) => groundOf.get(p.id) === 'light')), ...(room.night ? { night: room.night } : {}) } : undefined;
 // A gap of about one viewport wherever the ground changes, for the whiteout or the blue hour.
 const gapBefore = new Map<string, { from: Ground; to: Ground }>();
 let prevGround: Ground | undefined;

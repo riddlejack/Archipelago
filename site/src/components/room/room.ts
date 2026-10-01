@@ -12,7 +12,7 @@
 //   "area only" or "approximate" beside anything short of verified.
 // - The camera body (exposure.camera) and the lens are never read.
 import type { CaptureTime, LatLon, Photo, Swatch, Trip } from '../../lib/content.ts';
-import { accent, ambient, ambientCss, oklchToHex } from '../../lib/ambient.ts';
+import { accent, ambient, ambientCss, oklchToHex, type Oklch } from '../../lib/ambient.ts';
 
 // --- configuration ------------------------------------------------------------------
 
@@ -131,6 +131,8 @@ export interface RoomConfig {
   titleNote?: { text: string; lang: string };
   /** Names written on the relief map's water, at a point in the water, in each name's language. */
   mapLabels?: { lon: number; lat: number; parts: { text: string; lang: string }[] }[];
+  /** A room with grounds may hold its night ground darker than the ambient's clamps (the Abisko nights). */
+  night?: { maxL: number; maxC: number };
 }
 
 export class RoomConfigError extends Error {}
@@ -671,16 +673,22 @@ export const INK_MUTED = '#a8a39a';
  * first photo alone, for palette-fixed every photo equally, for neutral the neutral.
  */
 export function initialAmbient(
-  room: Pick<RoomConfig, 'ambient'>,
+  room: Pick<RoomConfig, 'ambient' | 'night'>,
   photos: ReadonlyArray<{ palette: readonly Swatch[] }>,
 ): { css: string; hex: string; accent: string } {
-  const c =
+  const c0 =
     room.ambient === 'neutral' || !photos.length
       ? ambient([])
       : room.ambient === 'palette-fixed'
         ? ambient(photos.map((p) => ({ palette: p.palette, area: 1 })))
         : ambient([{ palette: photos[0].palette, area: 1 }]);
+  const c = room.night ? holdNight(c0, room.night) : c0;
   return { css: ambientCss(c), hex: oklchToHex(c), accent: ambientCss(accent(c)) };
+}
+
+/** A night ground held under a room's own clamps (RoomConfig.night). */
+export function holdNight(c: Oklch, night: { maxL: number; maxC: number }): Oklch {
+  return { l: Math.min(c.l, night.maxL), c: Math.min(c.c, night.maxC), h: c.h };
 }
 
 /** WCAG 2 contrast ratio of two #rrggbb colours. */
@@ -785,6 +793,8 @@ export interface GroundPalette {
   dayInkMuted: string;
   /** The accent on the day ground (signature line, map dot): the day photos' hue, dark enough to read. */
   dayAccent: string;
+  /** The room's own clamps on the night ground (RoomConfig.night), if any. */
+  night?: { maxL: number; maxC: number };
 }
 
 // --- grounds (a room whose sections declare dark or light) -----------------------------------
