@@ -9,6 +9,11 @@ import weather from '../../../atmosphere/records/generated/abisko/weather.json';
 import sun from '../../../atmosphere/records/generated/abisko/sun.json';
 import mag from '../../../atmosphere/records/generated/abisko/magnetometer-2025-03-20.json';
 import basemap from './_basemap.json';
+import skyline from '../../../atmosphere/records/generated/abisko/skyline.json';
+import coast from '../../../atmosphere/records/generated/abisko/coast.json';
+import starSources from '../../../atmosphere/sky/generated/sources.json';
+import { OVAL_CITE, DIPOLE_POLE } from '../../../atmosphere/aurora/geo';
+import { DEV_SCALE_NT, RATE_SCALE_NT_MIN, SMOOTH_SIGMA_MIN } from '../../../atmosphere/aurora/activity';
 
 const OSM_NOTICE = '© OpenStreetMap contributors';
 const reliefLines = relief('abisko').data.attribution;
@@ -20,6 +25,8 @@ const dataLines = [
   ).values(),
 ];
 const st = mag.station;
+const lap = skyline.viewpoints[0].landmarks.find((l) => l.qid === 'Q734943');
+const views = skyline.viewpoints.map((v) => `${v.label} (${v.lat.toFixed(4)}° N, ${v.lon.toFixed(4)}° E, from ${v.from.replace(/ \(.*\)$/, '')})`);
 ---
 
 <footer class="colophon" aria-labelledby="colophon-title">
@@ -52,6 +59,39 @@ const st = mag.station;
         <span class="colophon__line">
           Outline of {basemap.water[0]?.name} <a href="https://www.openstreetmap.org/copyright">{OSM_NOTICE}</a>, Open
           Database License.
+        </span>
+      </dd>
+    </div>
+    <div>
+      <dt>Sky</dt>
+      <dd>
+        <span class="colophon__line">
+          The aurora in the night sections is drawn from the Abisko magnetometer, minute by minute: the X component's
+          departure from the night's early-evening level (the median of 16:00 to 18:00 UTC) and its rate of change,
+          smoothed over {SMOOTH_SIGMA_MIN} minutes and saturated at {DEV_SCALE_NT} nT and {RATE_SCALE_NT_MIN} nT per
+          minute, set how bright the curtains are, how high the arc stands, how many curtains there are, how sharp and
+          quick the rays are, and when the pink lower border and red tops appear. It is an illustration of that record,
+          not a photograph or a model of the sky that night. One scroll through a night plays it from 18:00 CET, to
+          03:00 on 20 March and to 04:00 on 21 to 22 March, which holds that night's most active hour; the headlamp
+          photographs sit at the minute the phone took them, and each sky band at its night's most active minute.
+        </span>
+        <span class="colophon__line">
+          Skyline: computed from {skyline.dataset.tiles.length} Copernicus DEM GLO-30 tiles for {views.join(' and ')},
+          every {skyline.step_deg}° of bearing out to 60 km: the highest elevation angle of the terrain above the eye, with
+          the Earth's curvature and refraction taken off; far ridges (beyond 8 km) are drawn paler. Lapporten ({lap?.name_se}) placed from{' '}
+          <a href={`https://www.wikidata.org/wiki/${lap?.qid}`}>Wikidata {lap?.qid}</a>. {skyline.dataset.notice}.
+        </span>
+        <span class="colophon__line">
+          Stars: the HYG catalogue to magnitude 4.6, placed for the replayed minute at the viewpoint. {starSources.attribution[0]}.
+          Twilight from the sun's altitude (NOAA solar position approximation); no aurora is drawn until the sun is three
+          degrees down.
+        </span>
+        <span class="colophon__line">
+          Polar dial: coast from <a href={coast.dataset.licence_url}>{coast.dataset.name}</a> ({coast.dataset.licence}).
+          {coast.dataset.notice} The oval's equatorward edge is approximate, from Kp: the linear fits of the electron
+          boundary to Kp in {OVAL_CITE}, interpolated across the hours the paper does not cover, on a centred dipole
+          with its pole at about {DIPOLE_POLE.lat}° N, {Math.abs(DIPOLE_POLE.lon)}° W. The Arctic Circle at 66.564° N
+          (2025); Abisko's distance inside it is arithmetic from the GPS.
         </span>
       </dd>
     </div>

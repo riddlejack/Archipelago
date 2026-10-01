@@ -84,6 +84,11 @@ const lamp = content.photos.find((p) => p.id === PHOTO.headlamps);
       display: none;
     }
   }
+  /* A row holding a clip keeps room under it for the clip's caption, which hangs out of the flow so the
+     clip is exactly as tall as the photographs beside it. */
+  .room[data-room='abisko'] .row:has([data-clip]) {
+    padding-bottom: 30px;
+  }
   /* The sky band inside the blue-hour gap fills it; its caption sits on the skyline at the foot. */
   .room[data-room='abisko'] .ground-gap > .band {
     height: 100%;

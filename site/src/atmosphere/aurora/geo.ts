@@ -8,17 +8,27 @@
 // 2025.0, the dipole term). Dipole latitude, not corrected geomagnetic latitude: at Abisko the two
 // differ by about a degree, and the dial says "approximate".
 //
-// The oval: the equatorward edge of auroral electron precipitation as a linear function of Kp,
-// from Gussenhoven, Hardy and Heinemann (1983), "Systematic relationship between DMSP precipitation
-// boundaries and Kp", J. Geophys. Res. 88(A7), 5692-5708: at magnetic midnight the edge sits near
-// 66.1 - 1.99 Kp degrees of magnetic latitude. The dial uses that midnight value and gives the oval
-// its usual shape around the clock (the noon edge about eight degrees poleward of midnight), so it is
-// labelled "approximate, from Kp".
+// The oval: the equatorward boundary of auroral electron precipitation as a linear function of Kp,
+// A0 + a Kp degrees of magnetic latitude, from the DMSP F6 fits in Gussenhoven, Hardy and Heinemann
+// (1987), "The equatorward boundary of auroral ion precipitation", J. Geophys. Res. 92(A4),
+// 3273-3283, Table 2 (electrons), which covers 17 to 21 and 04 to 07 MLT. Between the fitted
+// sectors (across midnight, where Abisko's nights fall, and across the day side) the coefficients are
+// interpolated linearly in MLT; that is this page's approximation, not the paper's, so the dial says
+// "approximate, from Kp".
 
 const DEG = Math.PI / 180;
 export const DIPOLE_POLE = { lat: 80.8, lon: -72.8 };
-export const OVAL_MIDNIGHT = { a: 66.1, b: -1.99, cite: 'Gussenhoven, Hardy and Heinemann (1983), J. Geophys. Res. 88, 5692' };
-export const OVAL_NOON_POLEWARD_DEG = 8;
+/** Table 2 (electrons): sector centre MLT (h), A0 (deg), a (deg per Kp). */
+export const OVAL_FITS: [number, number, number][] = [
+  [4.5, 65.9, -1.68],
+  [5.5, 66.7, -1.62],
+  [6.5, 67.5, -1.57],
+  [17.5, 72.5, -1.45],
+  [18.5, 70.6, -1.16],
+  [19.5, 71.4, -2.01],
+  [20.5, 68.8, -1.17],
+];
+export const OVAL_CITE = 'Gussenhoven, Hardy and Heinemann (1987), J. Geophys. Res. 92, 3273, Table 2';
 
 /** Sun altitude and azimuth (degrees) at an instant and place. */
 export function sunAltAz(ms: number, lat: number, lon: number): { alt: number; az: number } {
@@ -89,8 +99,21 @@ export function fromDipole(mlat: number, mlon: number): { lat: number; lon: numb
 
 /** Equatorward edge of the oval at magnetic local time `mlt` (hours) for a Kp value, dipole degrees. */
 export function ovalEdge(kp: number, mlt: number): number {
-  const mid = OVAL_MIDNIGHT.a + OVAL_MIDNIGHT.b * kp;
-  return mid + (OVAL_NOON_POLEWARD_DEG * (1 - Math.cos((mlt / 24) * 2 * Math.PI))) / 2;
+  const m = ((mlt % 24) + 24) % 24;
+  const f = OVAL_FITS;
+  const n = f.length;
+  for (let i = 0; i < n; i++) {
+    const a = f[i];
+    const b = f[(i + 1) % n];
+    const t0 = a[0];
+    const t1 = b[0] > t0 ? b[0] : b[0] + 24;
+    const mm = m >= t0 ? m : m + 24;
+    if (mm >= t0 && mm <= t1) {
+      const k = (mm - t0) / (t1 - t0);
+      return a[1] + (b[1] - a[1]) * k + (a[2] + (b[2] - a[2]) * k) * kp;
+    }
+  }
+  return f[0][1] + f[0][2] * kp;
 }
 
 /** The oval's equatorward edge as geographic points at an instant, one per 5 degrees of MLT. */

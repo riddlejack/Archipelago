@@ -229,6 +229,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
   let leanX = 0;
   let lastMinuteKey = '';
   let stillDrawn = '';
+  let stillDial = '';
 
   const stillMode = (st: LayerState) => st.reducedMotion || st.vw < STILL_MAX_W || debug === 'still';
 
@@ -448,9 +449,11 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       const r = b.el.getBoundingClientRect();
       const colLeft = r.left;
       const w = Math.round(r.width + colLeft);
-      const h = Math.round(r.height);
+      const BELOW = 150; // the land fades out under the band, into the page
+      const hb = Math.round(r.height);
+      const h = hb + BELOW;
       const s = sample(b, st, true);
-      const q = params(b, s, w, h, h, 1, railW, 40);
+      const q = params(b, s, w, h, hb, 1, railW, 40, 0.72, 0);
       gl.draw(q);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       c.width = Math.round(r.width * dpr);
@@ -459,22 +462,20 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       const ctx = c.getContext('2d');
       if (!ctx) continue;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = '#000';
-      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.clearRect(0, 0, c.width, c.height);
       ctx.drawImage(glCanvas, (colLeft / w) * glCanvas.width, 0, (r.width / w) * glCanvas.width, glCanvas.height, 0, 0, c.width, c.height);
-      // land as black (the band canvas is screened over the page: black leaves the ground as it is)
+      // the land, dark over whatever the ground is doing at that moment (the blue hour, the night)
       const tmp = document.createElement('canvas');
       tmp.width = Math.round(w * dpr);
       tmp.height = c.height;
       const tctx = tmp.getContext('2d')!;
-      drawLand(tctx, b, q, s, 1, '#000', dpr, true);
+      drawLand(tctx, b, q, s, 1, 'rgba(0,0,0,0)', dpr, true);
       ctx.drawImage(tmp, colLeft * dpr, 0, r.width * dpr, c.height, 0, 0, c.width, c.height);
       if (b.clock) b.clock.textContent = `${clockCET(s.ms)} CET`;
       if (b.dx) b.dx.textContent = fmtDx(s.dx);
     }
     gl.clear();
-    const active = pick(st);
-    updateDial(sample(active, st, true));
+    stillDial = '';
   };
 
   let hidden = false;
@@ -488,6 +489,11 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     if (stillMode(st)) {
       loadStars();
       drawStills(st);
+      const pb = pick(st);
+      if (pb.id !== stillDial) {
+        stillDial = pb.id;
+        updateDial(sample(pb, st, true));
+      }
       return;
     }
     if (glCanvas.style.display === 'none') {

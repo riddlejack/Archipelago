@@ -62,11 +62,16 @@ const viewLine =
   .band__still {
     position: absolute;
     left: 0;
-    bottom: 0;
+    bottom: -150px;
     width: 100%;
-    height: 100%;
+    height: calc(100% + 150px);
     display: none;
-    mix-blend-mode: screen;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 30%), linear-gradient(to right, transparent 0, #000 48px),
+      linear-gradient(to top, transparent 0, #000 110px);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 30%), linear-gradient(to right, transparent 0, #000 48px),
+      linear-gradient(to top, transparent 0, #000 110px);
+    mask-composite: intersect;
   }
   .band__cap {
     position: absolute;
