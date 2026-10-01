@@ -481,6 +481,7 @@ uniform sampler2D uWipe;
 uniform vec2 uRes;      // device px
 uniform float uDpr;
 uniform float uMix;     // 0 the short shutter, 1 the mean
+uniform float uMist;    // 0..1: the fine condensation on the glass while the shutter stays open
 uniform float uTime;
 uniform vec4 uDrop[48]; // x, y (css px), radius (css px), opacity
 uniform int uN;
@@ -501,13 +502,25 @@ void main(){
   // the smear: where the pointer wiped, the image is softened sideways and a little milky, and clears
   // the mask was drawn top row first, as the screen is read: flip to GL's bottom-up rows, so the smear sits under the cursor
   float w = texture(uWipe, vec2(uv.x, 1.0 - uv.y)).r;
-  vec3 col;
-  if (w > 0.01){
-    vec3 acc = vec3(0.0);
-    for (int i = -4; i <= 4; i++) acc += scene(uv + vec2(float(i) * 3.5 * w / cssRes.x, float(i) * 0.6 * w / cssRes.y));
-    col = mix(scene(uv), acc / 9.0, smoothstep(0.0, 0.5, w));
-    col = mix(col, vec3(0.16, 0.2, 0.24), 0.12 * w);
-  } else col = scene(uv);
+  vec3 col = scene(uv);
+  // the glass: in drizzle a fine condensation gathers on it while the shutter stays open, softening and lifting the
+  // picture; where the pointer has wiped, the glass is clear and the picture crisp, with a faint streaked smear at the
+  // stroke's edges that fades as the mist comes back over about a second and a half
+  if (uMist > 0.002){
+    vec3 blur = vec3(0.0);
+    for (int i = 0; i < 8; i++){
+      float an = float(i) * 0.785 + 0.4;
+      blur += scene(uv + vec2(cos(an), sin(an)) * 2.5 / cssRes);
+    }
+    blur /= 8.0;
+    float grainG = h(floor(css * 0.5));
+    vec3 misted = blur * 0.97 + vec3(0.1, 0.115, 0.13) * (0.85 + 0.3 * grainG);
+    float clearK = smoothstep(0.05, 0.6, w);
+    col = mix(col, misted, uMist * (1.0 - clearK));
+    float smear = w * (1.0 - w) * 4.0;
+    float streak = h(vec2(floor(css.y * 0.6), 7.0)) * 0.6 + 0.4;
+    col += vec3(0.05, 0.06, 0.07) * smear * streak * uMist;
+  }
   // near rocks, between us and the fall: dark, a little out of focus, a cold rim of sky on their tops
   {
     float asp = uRes.x / uRes.y;
@@ -534,11 +547,18 @@ void main(){
     float r = length(v);
     if (r < 1.0){
       float edge = 1.0 - smoothstep(1.0 - 1.6 / D.z, 1.0, r);
-      vec2 look = D.xy - v * D.z * 1.6;
-      vec3 inside = scene(vec2(look.x / cssRes.x, 1.0 - look.y / cssRes.y)) * 1.05 + vec3(0.012, 0.02, 0.03);
-      inside *= 1.0 - 0.75 * smoothstep(0.55, 1.0, r);
-      float hl = exp(-dot(v - vec2(-0.34, -0.4), v - vec2(-0.34, -0.4)) / 0.018);
-      inside += vec3(0.85, 0.9, 1.0) * hl * 0.55;
+      // a lens: the scene behind it upside down and gathered in, brighter than the glass around it
+      vec2 look = D.xy - v * D.z * 3.2;
+      vec3 inside = scene(vec2(look.x / cssRes.x, 1.0 - look.y / cssRes.y)) * 1.25 + vec3(0.03, 0.04, 0.05);
+      // a dark edge where the curved water bends the light away
+      inside *= 1.0 - 0.8 * smoothstep(0.62, 0.97, r);
+      // a bright rim along the top left, and a small hard highlight
+      float rimA = smoothstep(0.7, 0.93, r) * (1.0 - smoothstep(0.93, 1.0, r)) * clamp(-(v.x + v.y) * 0.8, 0.0, 1.0);
+      inside += vec3(0.55, 0.62, 0.7) * rimA * 0.7;
+      float hl = exp(-dot(v - vec2(-0.36, -0.42), v - vec2(-0.36, -0.42)) / 0.012);
+      inside += vec3(0.9, 0.94, 1.0) * hl * 0.85;
+      // and its shadow-side glow: light focused through it on the lower right
+      inside += vec3(0.08, 0.1, 0.12) * exp(-dot(v - vec2(0.35, 0.45), v - vec2(0.35, 0.45)) / 0.05);
       col = mix(col, inside, edge * D.w);
     }
   }
@@ -712,7 +732,7 @@ export class FallsRenderer {
       copy: ['uT', 'uRes'],
       water: ['uRock', 'uN', 'uRes', 'uAsp', 'uT', 'uShutter', 'uFA', 'uFB'],
       acc: ['uMean', 'uFrame', 'uRes', 'uK'],
-      show: ['uLive', 'uMean', 'uWipe', 'uRes', 'uDpr', 'uMix', 'uTime', 'uDrop', 'uN'],
+      show: ['uLive', 'uMean', 'uWipe', 'uRes', 'uDpr', 'uMix', 'uTime', 'uDrop', 'uN', 'uMist'],
     };
     for (const k of Object.keys(names)) {
       this.U[k] = {};
@@ -970,7 +990,7 @@ export class FallsRenderer {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, data);
   }
 
-  show(mix: number, drops: Drop[], time: number) {
+  show(mix: number, drops: Drop[], time: number, mist = 0) {
     const gl = this.gl;
     if (!this.live || this.mean.length < 2) return;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -989,6 +1009,7 @@ export class FallsRenderer {
     gl.uniform2f(U.uRes, this.canvas.width, this.canvas.height);
     gl.uniform1f(U.uDpr, this.dpr);
     gl.uniform1f(U.uMix, this.n > 0 ? mix : 0);
+    gl.uniform1f(U.uMist, mist);
     gl.uniform1f(U.uTime, time);
     const arr = new Float32Array(48 * 4);
     const n = Math.min(48, drops.length);
@@ -1075,7 +1096,7 @@ export function mountFalls(host: HTMLElement) {
     if (!wipeLive) return;
     // the smear clears over about a second and a half
     mctx.globalCompositeOperation = 'destination-out';
-    mctx.fillStyle = `rgba(0,0,0,${Math.min(1, dt / 1.5 + 0.01).toFixed(3)})`;
+    mctx.fillStyle = `rgba(0,0,0,${Math.min(1, dt / 2.6 + 0.004).toFixed(3)})`;
     mctx.fillRect(0, 0, MW, MH);
     mctx.globalCompositeOperation = 'source-over';
     const img = mctx.getImageData(0, 0, MW, MH).data;
@@ -1103,10 +1124,11 @@ export function mountFalls(host: HTMLElement) {
   let open = false;
   let openedAt = 0;
   let mixK = 0;
+  let mistK = 0;
   let camAcc = 0;
   let simT = 0;
   let lastRead = '';
-  const state = { open: false, frames: 0, seconds: 0, drops: 0, mix: 0 };
+  const state = { open: false, frames: 0, seconds: 0, drops: 0, mix: 0, mist: 0 };
 
   const setRead = (txt: string) => {
     if (!readout || txt === lastRead) return;
@@ -1133,7 +1155,8 @@ export function mountFalls(host: HTMLElement) {
 
   const spawnDrop = (now: number) => {
     // drops land anywhere, more toward the top of the glass
-    drops.push({ x: dr() * W, y: Math.pow(dr(), 1.4) * H * 0.95, r: 0, grow: 2.2 + dr() * 4.6, born: now, vy: 0, run: false, a: 0, trail: 0 });
+    // most small, a few large
+    drops.push({ x: dr() * W, y: Math.pow(dr(), 1.3) * H * 0.95, r: 0, grow: 2.6 + Math.pow(dr(), 2.2) * 11, born: now, vy: 0, run: false, a: 0, trail: 0 });
   };
 
   return {
@@ -1226,14 +1249,14 @@ export function mountFalls(host: HTMLElement) {
       if (mixK < 0.999 || !open) R.exposeLive(water);
       // drops on the glass while the shutter is open
       if (pinDrops === null) {
-        if (open && R.n > 6 && dr() < dt * 2.4 && drops.length < 40) spawnDrop(st.now);
+        if (open && R.n > 14 && dr() < dt * 7 && drops.length < 46) spawnDrop(st.now);
         for (const d of drops) {
           const age = (st.now - d.born) / 1000;
           if (!d.run) {
             d.r = d.grow * smooth(age / 2.2);
             d.a = smooth(age / 0.8);
             // the heaviest let go and run
-            if (d.grow > 6 && age > 3 && dr() < dt * 0.4) d.run = true;
+            if (d.grow > 8 && age > 2.5 && dr() < dt * 0.5) d.run = true;
           } else {
             d.vy = Math.min(70, d.vy + dt * 60);
             d.y += d.vy * dt;
@@ -1247,7 +1270,8 @@ export function mountFalls(host: HTMLElement) {
         }
         // closed, the glass is not watched: the drops dry away
         if (!open) for (const d of drops) d.a -= dt * 1.2;
-        drops = drops.filter((d) => d.a > 0 && d.y < H + 20);
+        // (a drop just landing has no opacity yet; only those drying away are let go)
+        drops = drops.filter((d) => (open ? true : d.a > 0) && d.y < H + 20);
       }
       fadeWipe(dt);
       state.open = open;
@@ -1255,7 +1279,11 @@ export function mountFalls(host: HTMLElement) {
       state.seconds = R.n / CAMERA_FPS;
       state.drops = drops.length;
       state.mix = mixK;
-      R.show(mixK, drops, st.now / 1000);
+      // the condensation: it gathers from about a second after the shutter opens, and clears when it closes
+      const mistTarget = open ? 0.72 * smooth((R.n / CAMERA_FPS - 1) / 3.5) : 0;
+      mistK += (mistTarget - mistK) * Math.min(1, dt / (open ? 1.2 : 0.4));
+      state.mist = mistK;
+      R.show(mixK, drops, st.now / 1000, mistK);
       setRead(open && R.n > 0 ? `${R.n} frames · ${(R.n / CAMERA_FPS).toFixed(1)} s` : 'shutter 1/500 s');
     },
   };
