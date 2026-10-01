@@ -52,7 +52,9 @@ export type RoomItem =
   | { kind: 'toggle'; ids: [string, string]; title: string }
   | { kind: 'duo'; ids: [string, string] }
   | { kind: 'row'; cells: RowCell[] }
-  | { kind: 'slot'; name: string };
+  | { kind: 'slot'; name: string }
+  /** A small-caps divider inside a section ("The dogs, 23 March"). */
+  | { kind: 'label'; text: string };
 
 /**
  * One cell of a gallery row: a photo (optionally small: shown at a fraction of the
@@ -68,8 +70,18 @@ export const SMALL_CELL = 0.58;
 export interface RoomSection {
   id: string;
   trip?: string;
+  /** The section's small-caps divider, when it is not a visit's dates ("20 March 2025", "The lights"). */
+  label?: string;
+  /**
+   * The section's ground. A room whose sections declare one gets the ground system: a dark section
+   * takes the live ambient, a light one the room's day ground with dark text, and the room interpolates
+   * across each boundary as the visitor scrolls (ground.ts). Undeclared: the room behaves as before.
+   */
+  ground?: Ground;
   items: RoomItem[];
 }
+
+export type Ground = 'dark' | 'light';
 
 /** A link to another version of the same room, for comparing atmospheres in a local build. */
 export interface RoomVariantLink {
@@ -253,7 +265,14 @@ type TimeFields = Pick<CaptureTime, 'corrected_local' | 'correction_source'> & {
   basis?: string;
   camera_local?: string;
   camera_clock?: string;
+  /** basis "stated-date": the date Jack gives for a file whose own time is an export stamp ("March 2025") */
+  date_label?: string;
 };
+
+/** A file whose written time is not a capture time (pipeline/time.py apply_stated_dates): no time of day at all. */
+export function statedDate(t: TimeFields): string | null {
+  return t.basis === 'stated-date' && typeof t.date_label === 'string' ? t.date_label : null;
+}
 
 /**
  * The camera's own clock, for a photo whose time was never corrected: the date and
@@ -261,7 +280,7 @@ type TimeFields = Pick<CaptureTime, 'corrected_local' | 'correction_source'> & {
  * beside it. Null when the time is corrected, or the camera wrote no usable time.
  */
 export function cameraClock(t: TimeFields): { date: string; hhmm: string } | null {
-  if (timeVerified(t) || t.camera_clock === 'missing' || t.camera_clock === 'unparseable' || t.basis === 'trip-start') return null;
+  if (timeVerified(t) || t.camera_clock === 'missing' || t.camera_clock === 'unparseable' || t.basis === 'trip-start' || statedDate(t)) return null;
   const m = /^(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2})/.exec(t.camera_local ?? '');
   if (!m) return null;
   return { date: formatDate(`${m[1]}-${m[2]}-${m[3]}`), hhmm: `${m[4]}:${m[5]}` };
@@ -334,7 +353,7 @@ export function signature(photo: Photo, trip: Trip): Signature {
     place: photo.place,
     coords: formatCoords(photo.location),
     note: locationNote(photo.location),
-    date: verified ? formatDate(t.corrected_local) : cam ? cam.date : visitDates(trip),
+    date: verified ? formatDate(t.corrected_local) : cam ? cam.date : (statedDate(t) ?? visitDates(trip)),
     time: timeLabel(t) ?? cam?.hhmm ?? null,
     clock: cam ? CAMERA_CLOCK_NOTE : null,
   };
@@ -385,6 +404,8 @@ export function exposureParts(photo: Pick<Photo, 'exposure' | 'time'>): string[]
     formatFocal(num('focal_mm')),
   ].filter((x): x is string => x !== null);
   const t = photo.time as TimeFields;
+  // An export-stamped file shows no time, and no "time unverified" either: it has none to verify.
+  if (statedDate(t)) return parts;
   const cam = cameraClock(t);
   parts.push(timeLabel(t) ?? (cam ? `${cam.hhmm} camera clock` : 'time unverified'));
   return parts;
@@ -718,6 +739,8 @@ export interface ClientPhoto {
   x: number;
   y: number;
   palette: Swatch[];
+  /** The ground of the section the photo sits in, in a room with grounds. */
+  ground?: Ground;
 }
 
 export interface RoomPayload {
@@ -727,4 +750,62 @@ export interface RoomPayload {
   /** photo ids in scroll order: the viewer's order */
   order: string[];
   photos: ClientPhoto[];
+  /** Present when the room's sections declare grounds: the day ground and its inks (ground.ts). */
+  grounds?: GroundPalette;
+}
+
+/** The colours of a room with grounds. Night is the live ambient; day is fixed per room. */
+export interface GroundPalette {
+  /** The day ground, oklch() CSS, and the same as #rrggbb. */
+  day: string;
+  dayHex: string;
+  /** The blue the room passes through from day to night (blue hour). */
+  blue: string;
+  /** Text on the day ground and its muted form; both at least 4.5:1 on it. */
+  dayInk: string;
+  dayInkMuted: string;
+  /** The accent on the day ground (signature line, map dot): the day photos' hue, dark enough to read. */
+  dayAccent: string;
+}
+
+// --- grounds (a room whose sections declare dark or light) -----------------------------------
+
+/**
+ * The day ground from the day photographs' swatches: their pixel-weighted hue, as a cold off-white
+ * (OKLCH lightness DAY_L, chroma at most DAY_C), with the blue-hour stop and the inks for it. The
+ * inks are checked to be at least 4.5:1 on the ground (contrast()); a room whose day photographs
+ * blend to no hue at all gets a neutral white.
+ */
+export const DAY_L = 0.965;
+export const DAY_C = 0.014;
+export function groundPalette(dayPhotos: ReadonlyArray<{ palette: readonly Swatch[] }>): GroundPalette {
+  let a = 0;
+  let b = 0;
+  let w = 0;
+  for (const p of dayPhotos)
+    for (const s of p.palette) {
+      if (!Array.isArray(s.oklch) || !(s.weight > 0)) continue;
+      const h = (s.oklch[2] * Math.PI) / 180;
+      a += s.weight * s.oklch[1] * Math.cos(h);
+      b += s.weight * s.oklch[1] * Math.sin(h);
+      w += s.weight;
+    }
+  const hue = w > 0 ? ((((Math.atan2(b, a) * 180) / Math.PI) % 360) + 360) % 360 : 0;
+  const chroma = w > 0 ? Math.min(DAY_C, Math.hypot(a, b) / w) : 0;
+  const day = { l: DAY_L, c: chroma, h: hue };
+  const ink = { l: 0.24, c: Math.min(0.03, chroma * 2), h: hue };
+  const muted = { l: 0.42, c: Math.min(0.03, chroma * 2), h: hue };
+  const acc = { l: 0.42, c: 0.09, h: hue };
+  const blue = { l: 0.5, c: 0.09, h: 255 };
+  const out: GroundPalette = {
+    day: ambientCss(day),
+    dayHex: oklchToHex(day),
+    blue: ambientCss(blue),
+    dayInk: oklchToHex(ink),
+    dayInkMuted: oklchToHex(muted),
+    dayAccent: oklchToHex(acc),
+  };
+  for (const [k, v] of [['ink', out.dayInk], ['muted ink', out.dayInkMuted], ['accent', out.dayAccent]] as const)
+    if (contrast(v, out.dayHex) < 4.5) throw new RoomConfigError(`day ground ${out.dayHex}: ${k} ${v} is under 4.5:1`);
+  return out;
 }

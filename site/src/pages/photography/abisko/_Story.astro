@@ -1,0 +1,64 @@
+---
+// A story of the Abisko room: the label, the title, Jack's paragraph (a draft until he edits it:
+// the local-only banner shows), and the ledger as one line. Every figure resolves from the content
+// set (content/photography/stories/<id>.json and the data pipeline/conditions.py computed beside it).
+import LedgerLine from '../../../components/ledger/LedgerLine.astro';
+import StoryText from '../../../components/ledger/StoryText.astro';
+import { currentMode, story } from '../../../components/ledger/stories';
+
+interface Props {
+  id: 'abisko-hunt' | 'abisko-lake';
+  /** The photograph the story stands for, for the map and the caption while it is in view. */
+  photo: string;
+}
+const { id, photo } = Astro.props;
+const mode = currentMode();
+const s = story(id);
+---
+
+{
+  s.visible && (
+    <article class="as" data-room-photo={photo} id={`story-${id}`} data-story={id} aria-labelledby={`${id}-title`}>
+      <header>
+        <p class="as__kicker">What it took</p>
+        <h2 class="as__title" id={`${id}-title`}>{s.title}</h2>
+      </header>
+      <div class="as__lead">
+        <StoryText story={s} mode={mode} />
+      </div>
+      <LedgerLine entries={s.shown} id={id} label={`${s.title} in figures`} />
+    </article>
+  )
+}
+
+<style>
+  .as {
+    display: grid;
+    gap: 20px;
+    padding: 4px 24px 0;
+    max-width: 72ch;
+    color: var(--ink);
+    --ledger-ink: var(--ink);
+    --ledger-muted: var(--ink-muted);
+  }
+  .as__kicker {
+    margin: 0 0 6px;
+    font: 600 11px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .as__title {
+    margin: 0;
+    font: 400 34px/1.1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+  .as__lead {
+    max-width: 62ch;
+  }
+  @media (max-width: 959px) {
+    .as {
+      padding: 4px 16px 0;
+    }
+  }
+</style>

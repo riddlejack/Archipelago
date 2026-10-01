@@ -39,6 +39,8 @@ import {
   type RoomPayload,
   SMALL_CELL,
   skyTones,
+  groundPalette,
+  type Ground,
 } from './room';
 
 interface Props {
@@ -126,6 +128,30 @@ const rowCells = (it: Extract<RoomItem, { kind: 'row' }>) =>
 const slotHtml: Record<string, string> = {};
 for (const n of slotNames) slotHtml[n] = Astro.slots.has(n) ? await Astro.slots.render(n) : '';
 
+// Grounds: a room whose sections declare dark or light (ground.ts). Each photo knows its section's ground;
+// the day ground comes from the photographs of the light sections.
+const hasGrounds = layout.some((sec) => sec.ground);
+const groundOf = new Map<string, Ground>();
+if (hasGrounds)
+  for (const sec of layout) {
+    if (!sec.ground) continue;
+    for (const it of sec.items) {
+      if (it.kind === 'photo') groundOf.set(it.id, sec.ground);
+      else if (it.kind === 'row') it.cells.forEach((c) => 'id' in c && groundOf.set(c.id, sec.ground!));
+      else if (it.kind === 'duo' || it.kind === 'toggle') it.ids.forEach((id) => groundOf.set(id, sec.ground!));
+    }
+  }
+const grounds = hasGrounds ? groundPalette(photos.filter((p) => groundOf.get(p.id) === 'light')) : undefined;
+// A gap of about one viewport wherever the ground changes, for the whiteout or the blue hour.
+const gapBefore = new Map<string, { from: Ground; to: Ground }>();
+let prevGround: Ground | undefined;
+for (const sec of layout) {
+  if (!sec.ground) continue;
+  if (prevGround && prevGround !== sec.ground) gapBefore.set(sec.id, { from: prevGround, to: sec.ground });
+  prevGround = sec.ground;
+}
+const sectionLabel = (sec: (typeof layout)[number]) => sec.label ?? (sec.trip ? setOf.get(sec.trip)?.label : undefined);
+
 const payload: RoomPayload = {
   room: room.id,
   map: mapKind,
@@ -152,8 +178,10 @@ const payload: RoomPayload = {
       x: q.x,
       y: q.y,
       palette: p.palette,
+      ...(groundOf.has(p.id) ? { ground: groundOf.get(p.id) } : {}),
     };
   }),
+  ...(grounds ? { grounds } : {}),
 };
 // Safe inside <script type="application/json">: no "</script>" can survive.
 const json = JSON.stringify(payload).replace(/</g, '\\u003c');
@@ -162,11 +190,21 @@ const variants = local ? (room.variants ?? []) : [];
 ---
 
 <div
-  class:list={['room', { 'room--wide': wide }]}
+  class:list={['room', { 'room--wide': wide, 'room--grounds': hasGrounds }]}
   data-room={room.id}
   data-map-kind={mapKind}
-  style={`--ambient:${amb.css};--accent:${amb.accent};--ink:${INK};--ink-muted:${INK_MUTED}`}
+  data-ink={hasGrounds ? 'night' : undefined}
+  style={`--ambient:${amb.css};--accent:${amb.accent};--ink:${INK};--ink-muted:${INK_MUTED}${grounds ? `;--day-ground:${grounds.day};--rise:0;--day:0` : ''}`}
 >
+  {
+    hasGrounds && (
+      <>
+        {/* The generated layers' screen-anchored host (layers.ts), and the whiteness that rises ahead of a day section. */}
+        <div class="room-sky" data-layer-sky aria-hidden="true" />
+        <div class="room-rise" aria-hidden="true" />
+      </>
+    )
+  }
   {
     !wide && (
       <aside class="rail" aria-label={`${room.title}: visits and map`}>
@@ -195,6 +233,11 @@ const variants = local ? (room.variants ?? []) : [];
             />
           ) : (
             <RoomMap view={view} points={points} active={firstId} basemap={room.basemap} label={mapLabel} />
+          )}
+          {hasGrounds && (
+            <div class="rail__instrument" data-instrument="polar-dial">
+              <slot name="instrument" />
+            </div>
           )}
           <div class="rail__now" data-room-now aria-live="polite">
             <p class="now__title" data-now-title>{alt(photos[0])}</p>
@@ -239,10 +282,16 @@ const variants = local ? (room.variants ?? []) : [];
     }
     {
       layout.map((sec) => (
-        <section class="visit" id={sec.id} data-visit={sec.trip ?? sec.id} aria-label={sec.trip ? setOf.get(sec.trip)?.label : undefined}>
-          {sec.trip && <h2 class="visit__label">{setOf.get(sec.trip)?.label}</h2>}
+        <>
+        {gapBefore.has(sec.id) && (
+          <div class="ground-gap" data-ground-gap data-from={gapBefore.get(sec.id)!.from} data-to={gapBefore.get(sec.id)!.to} aria-hidden="true" />
+        )}
+        <section class="visit" id={sec.id} data-visit={sec.trip ?? sec.id} data-ground={sec.ground} aria-label={sectionLabel(sec)}>
+          {hasGrounds && <div class="layer-slot" data-layer-slot={sec.id} aria-hidden="true" />}
+          {sectionLabel(sec) && <h2 class="visit__label">{sectionLabel(sec)}</h2>}
           {sec.items.map((it, k) => {
             if (it.kind === 'slot') return <Fragment set:html={slotHtml[it.name]} />;
+            if (it.kind === 'label') return <h3 class="visit__label visit__label--sub">{it.text}</h3>;
             if (it.kind === 'photo') {
               const p = all.get(it.id)!;
               const first = it.id === firstId;
@@ -313,6 +362,7 @@ const variants = local ? (room.variants ?? []) : [];
             );
           })}
         </section>
+        </>
       ))
     }
   </div>
@@ -757,15 +807,127 @@ const variants = local ? (room.variants ?? []) : [];
     }
   }
 
+  /* Grounds (ground.ts): the generated layers' host and the rising whiteness sit behind everything;
+     the content above them. The rail flips its inks with the ground (room-client.ts sets data-ink). */
+  .room--grounds {
+    position: relative;
+  }
+  .room-sky,
+  .room-rise {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+  .room-rise {
+    background: linear-gradient(
+      to top,
+      var(--day-ground) 0%,
+      var(--day-ground) calc(var(--rise) * 55%),
+      color-mix(in oklab, var(--day-ground) 0%, transparent) calc(var(--rise) * 100%)
+    );
+    opacity: calc(var(--rise) * (1 - var(--day) * var(--day)));
+  }
+  .room--grounds .rail,
+  .room--grounds .scroll {
+    position: relative;
+    z-index: 1;
+  }
+  .room--grounds .rail {
+    z-index: 2;
+  }
+  .room--grounds .visit {
+    position: relative;
+  }
+  .room--grounds .visit > :global(*:not(.layer-slot)) {
+    position: relative;
+    z-index: 1;
+  }
+  .room--grounds .visit > :global(.layer-slot + *) {
+    margin-top: 0;
+  }
+  .layer-slot {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .ground-gap {
+    height: 70vh;
+  }
+  .visit__label--sub {
+    padding-top: 8px;
+  }
+  .visit > :global(.visit__label--sub + *) {
+    margin-top: 0;
+  }
+  .visit > :global(.visit__label + .visit__label--sub) {
+    margin-top: 0;
+  }
+  .rail__instrument:empty {
+    display: none;
+  }
+  /* On the day ground: the photographs' own accents are light colours, so captions take the room's
+     dark accent; the map's water is a pale flat tone, its labels dark. */
+  .room[data-ink='day'] :global(.sig__place),
+  .viewer[data-ground='light'] :global(.sig__place) {
+    color: var(--accent);
+  }
+  .room[data-ink='day'] :global(.sig__note) {
+    border-color: color-mix(in oklab, var(--ink-muted) 55%, transparent);
+  }
+  /* While the ground is changing under the pinned rail, its text carries a soft halo of the
+     opposite tone, so it stays legible over the rising whiteness and the blue hour. */
+  .room--grounds[data-ground-phase='whiteout'] .rail,
+  .room--grounds[data-ground-phase='blue-hour'] .rail,
+  .room--grounds[data-rising] .rail {
+    text-shadow: 0 0 10px var(--halo, transparent), 0 0 3px var(--halo, transparent);
+  }
+  .room[data-ink='day'] :global(.rmap__water) {
+    fill: color-mix(in oklab, var(--ambient) 82%, #9fb4c6);
+    fill-opacity: 1;
+  }
+  .room[data-ink='day'] :global(.rmap__shade) {
+    opacity: 0.5;
+  }
+  .room[data-ink='day'] :global(.rmap__label) {
+    stroke: rgb(255 255 255 / 0.7);
+  }
+  .room[data-ink='day'] :global(.rmap__core) {
+    stroke: rgb(255 255 255 / 0.85);
+  }
+  /* By night the map steps back (the night instrument will take its place in the rail). */
+  .room--grounds[data-ground-phase='night'] :global(.rmap__svg) {
+    opacity: 0.55;
+  }
+  .room[data-ink='day'] :global(.lline__tip) {
+    background: rgb(255 255 255 / 0.97);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 0.12);
+  }
+  .room[data-ink='day'] :global(.story-text__badge) {
+    border-color: #9a6a00;
+    color: #7a5200;
+  }
+  .viewer[data-ground='light']::backdrop {
+    background: rgb(240 244 248 / 0.92);
+  }
+
   /* Motion. Everything below is off under prefers-reduced-motion: reduce, which
      leaves every change at its end state. */
   @media (prefers-reduced-motion: no-preference) {
     :global(html) {
       scroll-behavior: smooth;
     }
-    .room,
+    .room:not(.room--grounds),
     .viewer {
       transition: background-color 900ms ease;
+    }
+    .room--grounds .rail,
+    .room--grounds :global(.rmap__svg) {
+      transition:
+        color 400ms ease,
+        opacity 600ms ease;
     }
     :global([data-arrive='pending']) {
       opacity: 0;

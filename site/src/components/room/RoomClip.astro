@@ -1,0 +1,83 @@
+---
+// A short clip in a gallery row (the Abisko dog sledding, the lights): muted, no audio track (the
+// encoder drops it), looped, inline. It plays while it is on screen and pauses off screen; it never
+// plays with sound because it has none. Under reduced motion it does not play by itself: the poster
+// shows, with controls. The caption is words plus the clip's own recorded time, as the file states it.
+interface Props {
+  src: string;
+  poster?: string | null;
+  ar: number;
+  label: string;
+  caption?: string;
+  /** "14:30 CET", from the clip's own metadata */
+  recorded?: string | null;
+  recordedSource?: string;
+}
+const { src, poster, ar, label, caption, recorded, recordedSource } = Astro.props;
+---
+
+<figure class="clip" data-clip style={`--ar:${ar.toFixed(4)}`}>
+  <video src={src} poster={poster ?? undefined} muted loop playsinline preload="metadata" aria-label={label} data-clip-video></video>
+  {
+    (caption || recorded) && (
+      <figcaption>
+        {caption && <span class="clip__caption">{caption}</span>}
+        {recorded && <span class="clip__time" title={recordedSource ? `Recorded time from ${recordedSource}` : undefined}>{recorded}</span>}
+      </figcaption>
+    )
+  }
+</figure>
+
+<script>
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  document.querySelectorAll<HTMLVideoElement>('[data-clip-video]').forEach((v) => {
+    if (v.dataset.clipReady) return;
+    v.dataset.clipReady = '1';
+    v.muted = true;
+    const still = () => {
+      v.pause();
+      v.controls = true;
+    };
+    if (reduce.matches || !('IntersectionObserver' in window)) return still();
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (reduce.matches) return still();
+        if (e.isIntersecting) v.play().catch(() => (v.controls = true));
+        else v.pause();
+      },
+      { threshold: 0.35 },
+    );
+    io.observe(v);
+    reduce.addEventListener('change', () => reduce.matches && (io.disconnect(), still()));
+  });
+</script>
+
+<style>
+  .clip {
+    margin: 0;
+  }
+  .clip video {
+    display: block;
+    width: 100%;
+    aspect-ratio: var(--ar);
+    object-fit: cover;
+    background: color-mix(in oklab, var(--ink, #ebe7e0) 10%, transparent);
+  }
+  .clip figcaption {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 8px;
+    color: var(--ink-muted, #a8a39a);
+    font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .clip__caption {
+    color: var(--ink, #ebe7e0);
+  }
+  @media (max-width: 959px) {
+    .clip figcaption {
+      padding: 8px 16px 0;
+    }
+  }
+</style>

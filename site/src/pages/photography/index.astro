@@ -5,8 +5,12 @@
 import { content, displayable, srcset } from '../../lib/content';
 import { roomLayout, roomSets, scrollOrder, visitDates } from '../../components/room/room';
 import { hallstattRoom, PHOTO } from './hallstatt/_room';
+import { abiskoRoom, PHOTO as ABISKO } from './abisko/_room';
 
-const rooms = [{ config: hallstattRoom(), href: '/photography/hallstatt/', cover: PHOTO.stack }].map((r) => {
+const rooms = [
+  { config: hallstattRoom(), href: '/photography/hallstatt/', cover: PHOTO.stack },
+  { config: abiskoRoom(), href: '/photography/abisko/', cover: ABISKO.tree },
+].map((r) => {
   const sets = roomSets(r.config, displayable(), content.trips);
   const order = scrollOrder(roomLayout(r.config, sets));
   const cover = displayable().find((p) => p.id === r.cover)!;

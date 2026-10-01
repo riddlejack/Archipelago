@@ -1,0 +1,27 @@
+---
+// One of the room's clips, by its id in _media/clips.json (written by pipeline/clips.py).
+import RoomClip from '../../../components/room/RoomClip.astro';
+import clips from './_media/clips.json';
+
+interface Props {
+  id: string;
+}
+const MEDIA = import.meta.glob<string>('./_media/*.{mp4,jpg}', { eager: true, query: '?url', import: 'default' });
+const { id } = Astro.props;
+const c = clips.clips.find((x) => x.id === id);
+if (!c) throw new Error(`no clip ${id} in _media/clips.json`);
+// The clip's own recorded time, as its file states it: "14:30 CET" from 2025-03-23T14:30:32+01:00.
+const m = 'recorded_local' in c && typeof c.recorded_local === 'string' ? /T(\d{2}:\d{2}).*([+-]\d{2}):(\d{2})$/.exec(c.recorded_local) : null;
+const zone = m ? ({ '+01': 'CET', '+02': 'CEST' } as Record<string, string>)[m[2]] ?? `UTC${m[2]}:${m[3]}` : null;
+const recorded = m && zone ? `${m[1]} ${zone}` : null;
+---
+
+<RoomClip
+  src={MEDIA[`./_media/${c.file}`]}
+  poster={MEDIA[`./_media/${c.poster}`]}
+  ar={c.width / c.height}
+  label={`${c.caption}, a short muted clip`}
+  caption={c.caption}
+  recorded={recorded}
+  recordedSource={'recorded_source' in c ? (c.recorded_source as string) : undefined}
+/>

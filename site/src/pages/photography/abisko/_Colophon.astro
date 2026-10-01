@@ -1,0 +1,142 @@
+---
+// The Abisko room's colophon: how locations and times are shown, and every source the room draws on,
+// with the notices their licences ask for. "Records" names the series the generated layers will draw
+// from (written by pipeline/records.py), even before anything draws them.
+import { relief } from '../../../atmosphere/relief/regions';
+import { story } from '../../../components/ledger/stories';
+import kp from '../../../atmosphere/records/generated/abisko/kp.json';
+import weather from '../../../atmosphere/records/generated/abisko/weather.json';
+import sun from '../../../atmosphere/records/generated/abisko/sun.json';
+import mag from '../../../atmosphere/records/generated/abisko/magnetometer-2025-03-20.json';
+import basemap from './_basemap.json';
+
+const OSM_NOTICE = '© OpenStreetMap contributors';
+const reliefLines = relief('abisko').data.attribution;
+const dataLines = [
+  ...new Map(
+    [...story('abisko-hunt').shown, ...story('abisko-lake').shown]
+      .filter((e) => !['jack', 'exif', 'dem'].includes(e.source))
+      .map((e) => [e.source_label, { label: e.source_label, url: e.source_url, licence: e.licence, notice: e.notice }]),
+  ).values(),
+];
+const st = mag.station;
+---
+
+<footer class="colophon" aria-labelledby="colophon-title">
+  <h2 id="colophon-title">Colophon</h2>
+  <dl>
+    <div>
+      <dt>Where</dt>
+      <dd>
+        Verified: the phone photographs' own GPS (the headlamp frames of the first night, the guide at the ice hole, Jack
+        with the dog). Approximate: the camera frames at the ice hole, placed by the phone photo taken there, and the dog
+        portraits, placed by the phone photo from the dog yard that day. Area only: the aurora frames, the cabin, the
+        afternoon on the lake and the snowmobile frames, which carry no GPS, placed at the middle of the trip's
+        GPS-tagged files, to within about a kilometre.
+      </dd>
+    </div>
+    <div>
+      <dt>When</dt>
+      <dd>
+        Phone photographs show their own clock, checked against their GPS time. Camera frames show what the camera
+        wrote, marked unconfirmed until Jack confirms its clock. The aurora frames, the signpost and the dog portraits
+        were exported from Lightroom on a phone, which stripped their capture time and exposure: they show only the
+        month, or the day Jack gives for them, and no exposure. The cabin under the aurora was recovered with no
+        metadata at all.
+      </dd>
+    </div>
+    <div>
+      <dt>Map</dt>
+      <dd>
+        {reliefLines.map((l) => <span class="colophon__line">{l}.</span>)}
+        <span class="colophon__line">
+          Outline of {basemap.water[0]?.name} <a href="https://www.openstreetmap.org/copyright">{OSM_NOTICE}</a>, Open
+          Database License.
+        </span>
+      </dd>
+    </div>
+    <div>
+      <dt>Conditions</dt>
+      <dd>
+        {dataLines.map((d) => (
+          <span class="colophon__line">
+            {d.url ? <a href={d.url}>{d.label}</a> : d.label}
+            {d.licence && `, ${d.licence}`}
+            {d.notice && `. ${d.notice}`}.
+          </span>
+        ))}
+        <span class="colophon__line">
+          Sunrise, sunset, day length and the moon: <a href={sun.dataset.doi_url}>{sun.dataset.name}</a>, computed for a
+          flat horizon.
+        </span>
+      </dd>
+    </div>
+    <div>
+      <dt>Records</dt>
+      <dd>
+        <span class="colophon__line">
+          Geomagnetic field: the one-minute record of the {st.name} observatory ({st.iaga}, {st.institute}),{' '}
+          {st.data_type}, from <a href={mag.dataset.doi_url}>INTERMAGNET</a> through the BGS Edinburgh Geomagnetic
+          Information Node. {mag.dataset.notice}
+        </span>
+        <span class="colophon__line">
+          <a href={kp.dataset.doi_url}>{kp.dataset.name}</a>, {kp.dataset.licence}.
+        </span>
+        <span class="colophon__line">
+          Hourly air temperature and wind at the photographs' places: {weather.dataset.name}, {weather.dataset.licence}.
+          {weather.dataset.notice}.
+        </span>
+      </dd>
+    </div>
+  </dl>
+</footer>
+
+<style>
+  .colophon {
+    margin-top: 14vh;
+    padding: 28px 24px 56px;
+    border-top: 1px solid color-mix(in oklab, var(--ink, #ebe7e0) 14%, transparent);
+    color: var(--ink-muted, #a8a39a);
+    font: 400 12px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  h2 {
+    margin: 0 0 14px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  dl {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    max-width: 88ch;
+  }
+  dl div {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 16px;
+  }
+  dt {
+    color: var(--ink, #ebe7e0);
+  }
+  dd {
+    margin: 0;
+  }
+  .colophon__line {
+    display: block;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  @media (max-width: 959px) {
+    .colophon {
+      padding: 24px 16px 48px;
+    }
+    dl div {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+</style>

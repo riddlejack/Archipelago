@@ -8,7 +8,9 @@
 // Motion is CSS only, inside prefers-reduced-motion: no-preference. With reduce, no
 // photo is ever held back for arrival and every change lands as its end state.
 import { accent, ambient, ambientCss, type InView, type Oklch } from '../../lib/ambient.ts';
-import { arrivalDelay, visibleArea, type ClientPhoto, type RoomPayload } from './room.ts';
+import { arrivalDelay, visibleArea, INK, INK_MUTED, type ClientPhoto, type RoomPayload } from './room.ts';
+import { groundAt, INK_FLIP_L, parseOklch, type GapBox, type GroundState } from './ground.ts';
+import { onRoomLayer, type LayerHosts, type LayerSection, type LayerState, type RoomLayer } from './layers.ts';
 
 const REDUCE = '(prefers-reduced-motion: reduce)';
 
@@ -93,6 +95,8 @@ function mountRoom(root: HTMLElement): void {
   interface Item {
     el: HTMLElement;
     photo: () => string | undefined;
+    /** the ground of its section, in a room with grounds */
+    ground?: string;
   }
   const items: Item[] = [];
   scrollFigures.forEach((el) => items.push({ el, photo: () => el.dataset.photo }));
@@ -102,6 +106,111 @@ function mountRoom(root: HTMLElement): void {
     const stage = sec.querySelector<HTMLElement>('[data-pair-stage]');
     if (stage) items.push({ el: stage, photo: () => sec.querySelector<HTMLElement>('[data-pair-item][data-shown="true"]')?.dataset.photo });
   });
+  for (const it of items) it.ground = it.el.closest<HTMLElement>('[data-ground]')?.dataset.ground;
+
+  // --- grounds (a room whose sections declare dark or light): see ground.ts -------------
+  const gp = payload.grounds;
+  const grounds = gp
+    ? {
+        day: parseOklch(gp.day),
+        blue: parseOklch(gp.blue),
+        start: (root.querySelector<HTMLElement>('[data-ground]')?.dataset.ground === 'light' ? 'light' : 'dark') as 'dark' | 'light',
+        gaps: [...root.querySelectorAll<HTMLElement>('[data-ground-gap]')],
+        sections: [...root.querySelectorAll<HTMLElement>('section[data-visit]')],
+      }
+    : null;
+  let night: Oklch | null = null;
+  let lastGround: (GroundState & { css: string }) | null = null;
+  let ink: 'night' | 'day' | '' = '';
+  const applyGround = (g: GroundState): void => {
+    const css = ambientCss(g.bg);
+    lastGround = { ...g, css };
+    root.style.setProperty('--rise', g.rise.toFixed(3));
+    root.style.setProperty('--day', g.t.toFixed(3));
+    root.dataset.groundPhase = g.phase;
+    // The rail sits over the rising whiteness as well as the ground, so the whiteness counts toward the flip.
+    const lEff = g.bg.l + (grounds!.day.l - g.bg.l) * g.rise * (1 - g.t) * 0.6;
+    const wantInk = lEff > INK_FLIP_L ? 'day' : 'night';
+    if (g.rise > 0.05 && g.t < 0.99) root.dataset.rising = '';
+    else delete root.dataset.rising;
+    if (wantInk !== ink && gp) {
+      ink = wantInk;
+      root.dataset.ink = ink;
+      root.style.setProperty('--ink', ink === 'day' ? gp.dayInk : INK);
+      root.style.setProperty('--ink-muted', ink === 'day' ? gp.dayInkMuted : INK_MUTED);
+      root.style.setProperty('--halo', ink === 'day' ? 'rgb(255 255 255 / 0.85)' : 'rgb(0 0 0 / 0.75)');
+    }
+    root.style.setProperty('--accent', ink === 'day' && gp ? gp.dayAccent : ambientCss(accent(night ?? g.bg)));
+    if (css === lastAmbient) return;
+    lastAmbient = css;
+    root.style.setProperty('--ambient', css);
+    document.documentElement.style.backgroundColor = css;
+    document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', css);
+    root.dataset.ambient = css;
+  };
+
+  // --- generated layers (layers.ts) ------------------------------------------------------
+  const mounted: RoomLayer[] = [];
+  let pointer: { x: number; y: number } | null = null;
+  const hosts: LayerHosts = {
+    room: root,
+    sky: root.querySelector<HTMLElement>('[data-layer-sky]'),
+    slots: new Map([...root.querySelectorAll<HTMLElement>('[data-layer-slot]')].map((el) => [el.dataset.layerSlot!, el])),
+    instrument: root.querySelector<HTMLElement>('[data-instrument]'),
+  };
+  const layerState = (): LayerState => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const y = window.scrollY;
+    const sections: LayerSection[] = (grounds?.sections ?? [...root.querySelectorAll<HTMLElement>('section[data-visit]')]).map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        id: el.id,
+        ground: (el.dataset.ground as LayerSection['ground']) ?? null,
+        top: r.top + y,
+        bottom: r.bottom + y,
+        progress: Math.min(1, Math.max(0, (vh - r.top) / (r.height + vh))),
+        visible: Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0)) / vh,
+      };
+    });
+    const fig = active ? root.querySelector<HTMLElement>(`[data-visit] [data-photo="${active}"]`) : null;
+    const fr = fig?.getBoundingClientRect();
+    const max = document.documentElement.scrollHeight - vh;
+    return {
+      scrollY: y,
+      vw,
+      vh,
+      progress: max > 0 ? Math.min(1, Math.max(0, y / max)) : 0,
+      sections,
+      ground: lastGround ?? { t: 0, phase: 'night', gap: null, rise: 0, bg: { l: 0, c: 0, h: 0 }, css: '' },
+      active: active && fr ? { id: active, section: fig?.closest<HTMLElement>('section[data-visit]')?.id ?? null, rect: { left: fr.left, top: fr.top, width: fr.width, height: fr.height }, hovered: override !== null } : null,
+      pointer,
+      reducedMotion: reduce.matches,
+      now: performance.now(),
+    };
+  };
+  const drawLayers = (): void => {
+    if (!mounted.length) return;
+    const st = layerState();
+    for (const l of mounted) l.frame(st);
+  };
+  let looping = false;
+  const loop = (): void => {
+    if (document.hidden || reduce.matches || !mounted.some((l) => l.animate)) {
+      looping = false;
+      return;
+    }
+    drawLayers();
+    requestAnimationFrame(loop);
+  };
+  const startLoop = (): void => {
+    if (looping || reduce.matches || !mounted.some((l) => l.animate)) return;
+    looping = true;
+    requestAnimationFrame(loop);
+  };
+  document.addEventListener('visibilitychange', startLoop);
+  window.addEventListener('pointermove', (e) => (pointer = e.pointerType === 'touch' ? null : { x: e.clientX, y: e.clientY }), { passive: true });
+  document.documentElement.addEventListener('pointerleave', () => (pointer = null));
 
   // --- active photo, map dot and ambient ---------------------------------------------
   let override: string | null = null;
@@ -150,6 +259,7 @@ function mountRoom(root: HTMLElement): void {
     const inView: InView[] = [];
     let best: string | null = null;
     let bestArea = 0;
+    const inNight: InView[] = [];
     for (const it of items) {
       const area = visibleArea(it.el.getBoundingClientRect(), vw, vh);
       if (area <= 0) continue;
@@ -157,6 +267,7 @@ function mountRoom(root: HTMLElement): void {
       const p = id ? byId.get(id) : undefined;
       if (!p) continue;
       inView.push({ palette: p.palette, area });
+      if (it.ground !== 'light') inNight.push({ palette: p.palette, area });
       if (area > bestArea) {
         bestArea = area;
         best = p.id;
@@ -179,8 +290,17 @@ function mountRoom(root: HTMLElement): void {
       }
     }
     // Nothing in view (a header, a gap): hold the last colour rather than flash to neutral.
-    if (payload.ambient === 'palette-live' && inView.length) setAmbient(ambient(inView));
+    if (grounds) {
+      // Night is the live ambient of the night photographs in view, held when none is.
+      if (inNight.length || !night) night = ambient(inNight);
+      const gaps: GapBox[] = grounds.gaps.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top + window.scrollY, height: r.height, from: el.dataset.from as 'dark', to: el.dataset.to as 'light' };
+      });
+      applyGround(groundAt(window.scrollY, vh, gaps, grounds.start, night, grounds.day, grounds.blue));
+    } else if (payload.ambient === 'palette-live' && inView.length) setAmbient(ambient(inView));
     if (!override && best) setActive(best);
+    drawLayers();
   };
   const schedule = (): void => {
     if (scheduled) return;
@@ -209,6 +329,7 @@ function mountRoom(root: HTMLElement): void {
     setActive(id);
     railMaps.forEach((m) => (m.dataset.pulse = ''));
     if (now) now.dataset.hover = '';
+    drawLayers();
   };
   const hoverOff = (): void => {
     override = null;
@@ -352,6 +473,12 @@ function mountRoom(root: HTMLElement): void {
 
   frame();
   root.dataset.roomReady = '1';
+  onRoomLayer(payload.room, (layer) => {
+    layer.mount(hosts, layerState());
+    mounted.push(layer);
+    layer.frame(layerState());
+    startLoop();
+  });
 }
 
 function makeViewer(dlg: HTMLDialogElement, payload: RoomPayload, byId: Map<string, ClientPhoto>) {
@@ -384,8 +511,16 @@ function makeViewer(dlg: HTMLDialogElement, payload: RoomPayload, byId: Map<stri
     if (exposure) exposure.textContent = p.exposure;
     if (count) count.textContent = `${index + 1} / ${n}`;
     const amb = ambient([{ palette: p.palette, area: 1 }]);
-    dlg.style.setProperty('--ambient', ambientCss(amb));
-    dlg.style.setProperty('--accent', ambientCss(accent(amb)));
+    const gp = payload.grounds;
+    // A photograph from a day section is shown on the day ground, with its inks.
+    const day = !!gp && p.ground === 'light';
+    dlg.dataset.ground = day ? 'light' : 'dark';
+    dlg.style.setProperty('--ambient', day ? gp!.day : ambientCss(amb));
+    dlg.style.setProperty('--accent', day ? gp!.dayAccent : ambientCss(accent(amb)));
+    if (gp) {
+      dlg.style.setProperty('--ink', day ? gp.dayInk : INK);
+      dlg.style.setProperty('--ink-muted', day ? gp.dayInkMuted : INK_MUTED);
+    }
     dlg.dataset.photo = p.id;
     setMapPhoto(maps, p);
   };

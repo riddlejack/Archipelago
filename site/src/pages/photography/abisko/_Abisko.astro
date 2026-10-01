@@ -1,0 +1,47 @@
+---
+// The Abisko room page (index.astro renders it). Night, day, night: the grounds are declared per
+// section in _room.ts; the generated layers (aurora, snow, frost, the sled team, the polar dial)
+// attach later through components/room/layers.ts without changing this page's structure.
+import Room from '../../../components/room/Room.astro';
+import { initialAmbient } from '../../../components/room/room';
+import { displayable } from '../../../lib/content';
+import Story from './_Story.astro';
+import Clip from './_Clip.astro';
+import Colophon from './_Colophon.astro';
+import { PHOTO, abiskoRoom } from './_room';
+
+const room = abiskoRoom();
+const first = displayable().filter((p) => p.id === PHOTO.tree);
+const amb = initialAmbient(room, first);
+const title = 'Abisko · Photography · Jack Riddle';
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content={amb.hex} />
+    <title>{title}</title>
+  </head>
+  <body style={`background:${amb.hex}`}>
+    <Room room={room}>
+      <Story slot="story-hunt" id="abisko-hunt" photo={PHOTO.snowmobiles} />
+      <Story slot="story-lake" id="abisko-lake" photo={PHOTO.panorama} />
+      <Clip slot="clip-sled-1" id="abisko-sled-1" />
+      <Clip slot="clip-sled-2" id="abisko-sled-2" />
+      <Clip slot="clip-lights" id="abisko-lights" />
+      <Colophon slot="colophon" />
+    </Room>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+</style>
