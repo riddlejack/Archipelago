@@ -211,10 +211,11 @@ def fetch_cached(url: str, prefix: str, kind: str = "json", log=print) -> dict:
     return rec
 
 
-def fetch_weather(lat: float, lon: float, start: str, end: str, log=print) -> dict:
-    """Open-Meteo archive, hourly air temperature and 10 m wind (m/s, degrees from), UTC days start..end."""
+def fetch_weather(lat: float, lon: float, start: str, end: str, log=print, extra: tuple = ()) -> dict:
+    """Open-Meteo archive, hourly air temperature and 10 m wind (m/s, degrees from), UTC days start..end;
+    `extra` adds hourly variables (the records stage asks for precipitation and snowfall)."""
     q = {"latitude": f"{lat:.5f}", "longitude": f"{lon:.5f}", "start_date": start, "end_date": end,
-         "hourly": "temperature_2m,wind_speed_10m,wind_direction_10m", "wind_speed_unit": "ms",
+         "hourly": ",".join(("temperature_2m", "wind_speed_10m", "wind_direction_10m", *extra)), "wind_speed_unit": "ms",
          "timezone": "UTC", "models": OPEN_METEO["model"]}
     rec = fetch_cached(f"{OPEN_METEO['api']}?{urllib.parse.urlencode(q)}", "open-meteo", log=log)
     if "hourly" not in rec["response"]:

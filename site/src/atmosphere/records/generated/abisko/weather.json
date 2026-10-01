@@ -12,7 +12,9 @@
   "units": {
     "t_c": "°C at 2 m",
     "wind_ms": "m/s at 10 m",
-    "wind_from_deg": "degrees, direction the wind blows from"
+    "wind_from_deg": "degrees, direction the wind blows from",
+    "precip_mm": "mm in the preceding hour",
+    "snow_cm": "cm of snowfall in the preceding hour"
   },
   "estimated": "model values for a grid cell, not measurements",
   "segments": [
@@ -38,97 +40,123 @@
           "t_c": -5.6,
           "wind_ms": 4.7,
           "wind_from_deg": 278,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.1,
+          "snow_cm": 0.07
         },
         {
           "utc": "2025-03-20T17:00:00Z",
           "t_c": -5.9,
           "wind_ms": 3.98,
           "wind_from_deg": 276,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.1,
+          "snow_cm": 0.07
         },
         {
           "utc": "2025-03-20T18:00:00Z",
           "t_c": -6.1,
           "wind_ms": 3.76,
           "wind_from_deg": 274,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.1,
+          "snow_cm": 0.07
         },
         {
           "utc": "2025-03-20T19:00:00Z",
           "t_c": -6.1,
           "wind_ms": 3.71,
           "wind_from_deg": 274,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.1,
+          "snow_cm": 0.07
         },
         {
           "utc": "2025-03-20T20:00:00Z",
           "t_c": -6.1,
           "wind_ms": 3.82,
           "wind_from_deg": 275,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.1,
+          "snow_cm": 0.07
         },
         {
           "utc": "2025-03-20T21:00:00Z",
           "t_c": -6.0,
           "wind_ms": 3.96,
           "wind_from_deg": 273,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.1,
+          "snow_cm": 0.07
         },
         {
           "utc": "2025-03-20T22:00:00Z",
           "t_c": -5.9,
           "wind_ms": 4.31,
           "wind_from_deg": 274,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.1,
+          "snow_cm": 0.07
         },
         {
           "utc": "2025-03-20T23:00:00Z",
           "t_c": -5.9,
           "wind_ms": 4.65,
           "wind_from_deg": 272,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-21T00:00:00Z",
           "t_c": -5.8,
           "wind_ms": 4.55,
           "wind_from_deg": 268,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-21T01:00:00Z",
           "t_c": -5.3,
           "wind_ms": 4.05,
           "wind_from_deg": 270,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.2,
+          "snow_cm": 0.14
         },
         {
           "utc": "2025-03-21T02:00:00Z",
           "t_c": -5.3,
           "wind_ms": 3.95,
           "wind_from_deg": 271,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.1,
+          "snow_cm": 0.07
         },
         {
           "utc": "2025-03-21T03:00:00Z",
           "t_c": -5.2,
           "wind_ms": 3.9,
           "wind_from_deg": 272,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.1,
+          "snow_cm": 0.07
         },
         {
           "utc": "2025-03-21T04:00:00Z",
           "t_c": -5.1,
           "wind_ms": 4.17,
           "wind_from_deg": 276,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.1,
+          "snow_cm": 0.07
         }
       ],
       "request": {
-        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.34744&longitude=18.96394&start_date=2025-03-20&end_date=2025-03-21&hourly=temperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
-        "fetched_at": "2026-10-01T05:21:41+00:00",
-        "sha256": "fb96b2829874c4b9bdc1ec27740d964a0760f56a0f81f745af6d80d1ef351d69"
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.34744&longitude=18.96394&start_date=2025-03-20&end_date=2025-03-21&hourly=temperature_2m%2Cwind_speed_10m%2Cwind_direction_10m%2Cprecipitation%2Csnowfall&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
+        "fetched_at": "2026-10-01T07:23:37+00:00",
+        "sha256": "e4d42780cd31c2d38e64460a6f07a2041ac6932b4809a9314c48788f21cc1b69"
       }
     },
     {
@@ -153,41 +181,51 @@
           "t_c": -3.8,
           "wind_ms": 2.36,
           "wind_from_deg": 264,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-21T09:00:00Z",
           "t_c": -3.4,
           "wind_ms": 1.91,
           "wind_from_deg": 264,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-21T10:00:00Z",
           "t_c": -2.8,
           "wind_ms": 1.31,
           "wind_from_deg": 263,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-21T11:00:00Z",
           "t_c": -2.3,
           "wind_ms": 0.84,
           "wind_from_deg": 253,
-          "wind_from": "WSW"
+          "wind_from": "WSW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-21T12:00:00Z",
           "t_c": -2.0,
           "wind_ms": 0.65,
           "wind_from_deg": 270,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         }
       ],
       "request": {
-        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.36118&longitude=18.85378&start_date=2025-03-21&end_date=2025-03-21&hourly=temperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
-        "fetched_at": "2026-10-01T05:21:42+00:00",
-        "sha256": "33ba2343ba35558bbdbea39b5e721e7271bbf2d078e649d1e5a5a994bde65a3c"
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.36118&longitude=18.85378&start_date=2025-03-21&end_date=2025-03-21&hourly=temperature_2m%2Cwind_speed_10m%2Cwind_direction_10m%2Cprecipitation%2Csnowfall&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
+        "fetched_at": "2026-10-01T07:23:38+00:00",
+        "sha256": "1721c47811382f616f96a318097a8e2c711b2f9fa4458dacd9d1f5b7508d5685"
       }
     },
     {
@@ -212,97 +250,123 @@
           "t_c": -2.2,
           "wind_ms": 0.1,
           "wind_from_deg": 360,
-          "wind_from": "N"
+          "wind_from": "N",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-21T17:00:00Z",
           "t_c": -3.1,
           "wind_ms": 0.21,
           "wind_from_deg": 166,
-          "wind_from": "SSE"
+          "wind_from": "SSE",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-21T18:00:00Z",
           "t_c": -3.8,
           "wind_ms": 0.3,
           "wind_from_deg": 189,
-          "wind_from": "S"
+          "wind_from": "S",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-21T19:00:00Z",
           "t_c": -4.5,
           "wind_ms": 0.21,
           "wind_from_deg": 166,
-          "wind_from": "SSE"
+          "wind_from": "SSE",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-21T20:00:00Z",
           "t_c": -5.0,
           "wind_ms": 0.22,
           "wind_from_deg": 153,
-          "wind_from": "SSE"
+          "wind_from": "SSE",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-21T21:00:00Z",
           "t_c": -5.6,
           "wind_ms": 0.11,
           "wind_from_deg": 153,
-          "wind_from": "SSE"
+          "wind_from": "SSE",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-21T22:00:00Z",
           "t_c": -5.5,
           "wind_ms": 0.14,
           "wind_from_deg": 135,
-          "wind_from": "SE"
+          "wind_from": "SE",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-21T23:00:00Z",
           "t_c": -4.8,
           "wind_ms": 0.1,
           "wind_from_deg": 90,
-          "wind_from": "E"
+          "wind_from": "E",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-22T00:00:00Z",
           "t_c": -4.4,
           "wind_ms": 0.16,
           "wind_from_deg": 72,
-          "wind_from": "ENE"
+          "wind_from": "ENE",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-22T01:00:00Z",
           "t_c": -2.2,
           "wind_ms": 0.34,
           "wind_from_deg": 207,
-          "wind_from": "SSW"
+          "wind_from": "SSW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-22T02:00:00Z",
           "t_c": -1.8,
           "wind_ms": 0.4,
           "wind_from_deg": 270,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-22T03:00:00Z",
           "t_c": -1.9,
           "wind_ms": 0.51,
           "wind_from_deg": 259,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-22T04:00:00Z",
           "t_c": -2.2,
           "wind_ms": 0.41,
           "wind_from_deg": 256,
-          "wind_from": "WSW"
+          "wind_from": "WSW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         }
       ],
       "request": {
-        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.35249&longitude=18.83916&start_date=2025-03-21&end_date=2025-03-22&hourly=temperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
-        "fetched_at": "2026-10-01T05:21:43+00:00",
-        "sha256": "eed9fc3fade444465b222322d0555f459f06c711bc3f38134e52421eeb76db17"
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.35249&longitude=18.83916&start_date=2025-03-21&end_date=2025-03-22&hourly=temperature_2m%2Cwind_speed_10m%2Cwind_direction_10m%2Cprecipitation%2Csnowfall&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
+        "fetched_at": "2026-10-01T07:23:39+00:00",
+        "sha256": "d00b9655fa269269fe1557c3b3d7daf4077fdc3f49fd5d247abb29de2e02a036"
       }
     },
     {
@@ -327,41 +391,51 @@
           "t_c": 5.0,
           "wind_ms": 0.18,
           "wind_from_deg": 304,
-          "wind_from": "NW"
+          "wind_from": "NW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-22T15:00:00Z",
           "t_c": 4.3,
           "wind_ms": 0.25,
           "wind_from_deg": 281,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-22T16:00:00Z",
           "t_c": 2.9,
           "wind_ms": 0.25,
           "wind_from_deg": 259,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-22T17:00:00Z",
           "t_c": 1.3,
           "wind_ms": 0.29,
           "wind_from_deg": 239,
-          "wind_from": "WSW"
+          "wind_from": "WSW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-22T18:00:00Z",
           "t_c": -0.4,
           "wind_ms": 0.32,
           "wind_from_deg": 231,
-          "wind_from": "SW"
+          "wind_from": "SW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         }
       ],
       "request": {
-        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.36430&longitude=18.83752&start_date=2025-03-22&end_date=2025-03-22&hourly=temperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
-        "fetched_at": "2026-10-01T05:21:44+00:00",
-        "sha256": "9a846c24df48b429de5cc3428359c14a8ea7d67d591251057fd752d99915f4a7"
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.36430&longitude=18.83752&start_date=2025-03-22&end_date=2025-03-22&hourly=temperature_2m%2Cwind_speed_10m%2Cwind_direction_10m%2Cprecipitation%2Csnowfall&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
+        "fetched_at": "2026-10-01T07:23:39+00:00",
+        "sha256": "ae8cca7db5c0b7f3832274215d8cc973eacebfe69ddeb78b34097f269d22288c"
       }
     },
     {
@@ -386,97 +460,123 @@
           "t_c": 2.9,
           "wind_ms": 0.25,
           "wind_from_deg": 259,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-22T17:00:00Z",
           "t_c": 1.3,
           "wind_ms": 0.29,
           "wind_from_deg": 239,
-          "wind_from": "WSW"
+          "wind_from": "WSW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-22T18:00:00Z",
           "t_c": -0.5,
           "wind_ms": 0.32,
           "wind_from_deg": 231,
-          "wind_from": "SW"
+          "wind_from": "SW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-22T19:00:00Z",
           "t_c": -2.0,
           "wind_ms": 0.21,
           "wind_from_deg": 225,
-          "wind_from": "SW"
+          "wind_from": "SW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-22T20:00:00Z",
           "t_c": -3.2,
           "wind_ms": 0.14,
           "wind_from_deg": 225,
-          "wind_from": "SW"
+          "wind_from": "SW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-22T21:00:00Z",
           "t_c": -4.2,
           "wind_ms": 0.07,
           "wind_from_deg": 225,
-          "wind_from": "SW"
+          "wind_from": "SW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-22T22:00:00Z",
           "t_c": -5.0,
           "wind_ms": 0.05,
           "wind_from_deg": 180,
-          "wind_from": "S"
+          "wind_from": "S",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-22T23:00:00Z",
           "t_c": -5.6,
           "wind_ms": 0.11,
           "wind_from_deg": 243,
-          "wind_from": "WSW"
+          "wind_from": "WSW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-23T00:00:00Z",
           "t_c": -6.0,
           "wind_ms": 0.11,
           "wind_from_deg": 243,
-          "wind_from": "WSW"
+          "wind_from": "WSW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-23T01:00:00Z",
           "t_c": -6.0,
           "wind_ms": 0.15,
           "wind_from_deg": 270,
-          "wind_from": "W"
+          "wind_from": "W",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-23T02:00:00Z",
           "t_c": -7.0,
           "wind_ms": 0.36,
           "wind_from_deg": 254,
-          "wind_from": "WSW"
+          "wind_from": "WSW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-23T03:00:00Z",
           "t_c": -6.3,
           "wind_ms": 0.22,
           "wind_from_deg": 243,
-          "wind_from": "WSW"
+          "wind_from": "WSW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-23T04:00:00Z",
           "t_c": -5.0,
           "wind_ms": 0.11,
           "wind_from_deg": 63,
-          "wind_from": "ENE"
+          "wind_from": "ENE",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         }
       ],
       "request": {
-        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.35249&longitude=18.83916&start_date=2025-03-22&end_date=2025-03-23&hourly=temperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
-        "fetched_at": "2026-10-01T05:21:44+00:00",
-        "sha256": "b1eb55a0263639e6873eeba2a5089180bbab41edb1430175d6c9652c7b7ea0f5"
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.35249&longitude=18.83916&start_date=2025-03-22&end_date=2025-03-23&hourly=temperature_2m%2Cwind_speed_10m%2Cwind_direction_10m%2Cprecipitation%2Csnowfall&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
+        "fetched_at": "2026-10-01T07:23:40+00:00",
+        "sha256": "8f1275bbda5faac0b23f021233feddc38824c08305b13728b8498fc0d299a10e"
       }
     },
     {
@@ -501,41 +601,51 @@
           "t_c": 5.4,
           "wind_ms": 3.51,
           "wind_from_deg": 250,
-          "wind_from": "WSW"
+          "wind_from": "WSW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-23T11:00:00Z",
           "t_c": 5.5,
           "wind_ms": 3.57,
           "wind_from_deg": 248,
-          "wind_from": "WSW"
+          "wind_from": "WSW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-23T12:00:00Z",
           "t_c": 5.4,
           "wind_ms": 3.58,
           "wind_from_deg": 247,
-          "wind_from": "WSW"
+          "wind_from": "WSW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-23T13:00:00Z",
           "t_c": 4.9,
           "wind_ms": 3.5,
           "wind_from_deg": 239,
-          "wind_from": "WSW"
+          "wind_from": "WSW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-23T14:00:00Z",
           "t_c": 4.6,
           "wind_ms": 2.84,
           "wind_from_deg": 229,
-          "wind_from": "SW"
+          "wind_from": "SW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         }
       ],
       "request": {
-        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.34523&longitude=18.83597&start_date=2025-03-23&end_date=2025-03-23&hourly=temperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
-        "fetched_at": "2026-10-01T05:21:45+00:00",
-        "sha256": "6039f5998892316786fd5cb97962ed13f68f3c17898a92c8d845ee37be6bdd2f"
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.34523&longitude=18.83597&start_date=2025-03-23&end_date=2025-03-23&hourly=temperature_2m%2Cwind_speed_10m%2Cwind_direction_10m%2Cprecipitation%2Csnowfall&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
+        "fetched_at": "2026-10-01T07:23:41+00:00",
+        "sha256": "78a5d9e8d9f9550f5e0517505b4be82286286277e9536853b5c0f13ce7336157"
       }
     },
     {
@@ -560,97 +670,123 @@
           "t_c": 2.7,
           "wind_ms": 1.94,
           "wind_from_deg": 226,
-          "wind_from": "SW"
+          "wind_from": "SW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-23T17:00:00Z",
           "t_c": 1.9,
           "wind_ms": 1.14,
           "wind_from_deg": 218,
-          "wind_from": "SW"
+          "wind_from": "SW",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-23T18:00:00Z",
           "t_c": 1.5,
           "wind_ms": 0.4,
           "wind_from_deg": 150,
-          "wind_from": "SSE"
+          "wind_from": "SSE",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-23T19:00:00Z",
           "t_c": -0.1,
           "wind_ms": 0.39,
           "wind_from_deg": 130,
-          "wind_from": "SE"
+          "wind_from": "SE",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-23T20:00:00Z",
           "t_c": -1.8,
           "wind_ms": 0.45,
           "wind_from_deg": 153,
-          "wind_from": "SSE"
+          "wind_from": "SSE",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-23T21:00:00Z",
           "t_c": -3.5,
           "wind_ms": 0.46,
           "wind_from_deg": 167,
-          "wind_from": "SSE"
+          "wind_from": "SSE",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-23T22:00:00Z",
           "t_c": -4.6,
           "wind_ms": 0.3,
           "wind_from_deg": 171,
-          "wind_from": "S"
+          "wind_from": "S",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-23T23:00:00Z",
           "t_c": -5.6,
           "wind_ms": 0.34,
           "wind_from_deg": 153,
-          "wind_from": "SSE"
+          "wind_from": "SSE",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-24T00:00:00Z",
           "t_c": -6.2,
           "wind_ms": 0.29,
           "wind_from_deg": 149,
-          "wind_from": "SSE"
+          "wind_from": "SSE",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-24T01:00:00Z",
           "t_c": -4.3,
           "wind_ms": 0.22,
           "wind_from_deg": 153,
-          "wind_from": "SSE"
+          "wind_from": "SSE",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-24T02:00:00Z",
           "t_c": -5.1,
           "wind_ms": 0.29,
           "wind_from_deg": 149,
-          "wind_from": "SSE"
+          "wind_from": "SSE",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-24T03:00:00Z",
           "t_c": -5.9,
           "wind_ms": 0.52,
           "wind_from_deg": 163,
-          "wind_from": "SSE"
+          "wind_from": "SSE",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         },
         {
           "utc": "2025-03-24T04:00:00Z",
           "t_c": -7.0,
           "wind_ms": 0.96,
           "wind_from_deg": 133,
-          "wind_from": "SE"
+          "wind_from": "SE",
+          "precip_mm": 0.0,
+          "snow_cm": 0.0
         }
       ],
       "request": {
-        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.35249&longitude=18.83916&start_date=2025-03-23&end_date=2025-03-24&hourly=temperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
-        "fetched_at": "2026-10-01T05:21:46+00:00",
-        "sha256": "152d7dd98bbc8909f6dac477cfe562b133507bca40a856e20869d05055a0b7ee"
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.35249&longitude=18.83916&start_date=2025-03-23&end_date=2025-03-24&hourly=temperature_2m%2Cwind_speed_10m%2Cwind_direction_10m%2Cprecipitation%2Csnowfall&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
+        "fetched_at": "2026-10-01T07:23:41+00:00",
+        "sha256": "1c788a64c90b0cedcf8d05a1a245a11ea3895431c4ac2017ee020799c2b093eb"
       }
     }
   ]

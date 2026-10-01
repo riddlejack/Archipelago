@@ -4,7 +4,7 @@ snow, frost and polar dial). Enrich stage, after `conditions` (build.py's ENRICH
 pipeline/config/records.json declares, per room, what to fetch:
 
     "weather":  segments of hours at a point: Open-Meteo archive (ECMWF IFS), hourly air temperature
-                and 10 m wind speed and direction
+                and 10 m wind speed and direction, precipitation and snowfall
     "sun":      sunrise, sunset, day length, moon phase, illumination, moonrise and moonset per local day
                 (Astronomy Engine)
     "kp":       GFZ Potsdam's three-hourly Kp for a span of UTC days
@@ -80,21 +80,25 @@ def _weather(room: dict, photos: dict, archive: Path, log) -> dict:
     for s in room.get("weather", []):
         pt = _point(s["point"], photos, archive)
         start, end = datetime.fromisoformat(s["start_utc"].replace("Z", "+00:00")), datetime.fromisoformat(s["end_utc"].replace("Z", "+00:00"))
-        rec = fetch_weather(pt["lat"], pt["lon"], start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"), log)
+        rec = fetch_weather(pt["lat"], pt["lon"], start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"), log,
+                            extra=("precipitation", "snowfall"))
         h = rec["response"]["hourly"]
         hours = []
-        for t, tc, ws, wd in zip(h["time"], h["temperature_2m"], h["wind_speed_10m"], h["wind_direction_10m"]):
+        for t, tc, ws, wd, pr, sn in zip(h["time"], h["temperature_2m"], h["wind_speed_10m"], h["wind_direction_10m"],
+                                         h["precipitation"], h["snowfall"]):
             ti = datetime.fromisoformat(t).replace(tzinfo=timezone.utc)
             if start <= ti <= end:
                 hours.append({"utc": ISO(ti), "t_c": tc, "wind_ms": ws, "wind_from_deg": wd,
-                              "wind_from": compass(wd) if wd is not None else None})
+                              "wind_from": compass(wd) if wd is not None else None,
+                              "precip_mm": pr, "snow_cm": sn})
         r = rec["response"]
         segs.append({"id": s["id"], "kind": s["kind"], "label": s["label"], "point": pt,
                      "grid": {"lat": r["latitude"], "lon": r["longitude"], "elevation_m": r["elevation"]},
                      "start_utc": ISO(start), "end_utc": ISO(end), "hours": hours,
                      "request": {"url": rec["url"], "fetched_at": rec["fetched_at"], "sha256": rec["sha256"]}})
     return {"dataset": {**{k: OPEN_METEO[k] for k in ("name", "api", "model", "licence", "licence_url", "notice")}},
-            "units": {"t_c": "°C at 2 m", "wind_ms": "m/s at 10 m", "wind_from_deg": "degrees, direction the wind blows from"},
+            "units": {"t_c": "°C at 2 m", "wind_ms": "m/s at 10 m", "wind_from_deg": "degrees, direction the wind blows from",
+                      "precip_mm": "mm in the preceding hour", "snow_cm": "cm of snowfall in the preceding hour"},
             "estimated": "model values for a grid cell, not measurements", "segments": segs}
 
 
