@@ -57,8 +57,8 @@ export const A_COVER = Math.max((1 + MOVING[3].c + OPAQUE) / MOVING[3].r, 1 + (O
 /** a at which the ground turns (inside the cover) */
 export const A_SWAP = A_COVER + 0.07;
 /** the near layer thins from here, the top of the screen first, to clear at DIS_END */
-const DIS_START = A_SWAP + 0.08;
-const DIS_END = 2.12;
+const DIS_START = A_SWAP + 0.03;
+const DIS_END = 1.92;
 /** the still bank: layers' top lines in viewport heights below the gap's top; it runs on under the section's head */
 const STILL_EDGES = [0.0, 0.02, 0.04, 0.06];
 const STILL_LOOK: Look[] = MOVING.map((m) => ({ ...m.look, amp: m.look.amp * 0.35, depth: m.look.depth * 0.35 }));

@@ -146,7 +146,8 @@ float dens(vec2 p, float freq, float amp, float depth, float contrast, float see
   // the structure shows at the edge and flattens with depth: the inside of a bank is a field of white
   float inner = 1.0 - smoothstep(0.02, depth * 2.0, rel);
   float e = smoothstep(-0.03, depth * 0.8, rel);
-  float d = e + (n - 0.5) * contrast * 1.5 * (0.06 + 0.94 * inner) * smoothstep(-0.14, 0.04, rel);
+  // (this room: the inside of the bank keeps more of its structure, so full cover is never a blank screen)
+  float d = e + (n - 0.5) * contrast * 1.5 * (0.3 + 0.7 * inner) * smoothstep(-0.14, 0.04, rel);
   return d - dissolve * (1.25 - 0.6 * n);
 }
 
@@ -162,6 +163,8 @@ vec4 layer(vec4 A, vec4 B, vec4 C, vec2 css, float hash){
   // light from above: clear air over a point lights it, cloud over it shades it
   float du = dens(p - vec2(0.0, 0.06 / A.y * 2.0), A.y, B.y, B.z, B.w, C.y, dz, uTime);
   float lit = clamp(0.56 + (d - du) * 1.25, 0.0, 1.0);
+  // light breaking through in slow, broad patches
+  lit = clamp(lit + 0.22 * (T(p * 0.21 + vec2(uTime * 0.004, C.y)).b - 0.5), 0.0, 1.0);
   vec3 c = lit < 0.56 ? mix(uShade, uDay, lit / 0.56) : mix(uDay, uLit, (lit - 0.56) / 0.44);
   // the thin trailing parts and the shade take a little of the night ground while it is night
   c = mix(c, uNight, uNightK * (0.22 * (1.0 - al) * (1.0 - al) + 0.08 * (1.0 - lit)));

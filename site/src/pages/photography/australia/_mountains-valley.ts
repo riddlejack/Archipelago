@@ -205,9 +205,8 @@ void main(){
   // behind the rail the scene thins into the dark like fog thinning: a long falloff (over 400 px past the rail) whose
   // edge wanders with the valley's own fog noise, so no boundary can be seen
   float wob = (N(vec2(cpx.y / uRes.y * 1.3 + T8 * 0.01, 0.73)).r - 0.5) * 260.0 * uBand.w + (N(vec2(cpx.y / uRes.y * 5.0, cpx.x / uRes.x * 2.0 + 0.2)).g - 0.5) * 120.0 * uBand.w;
-  float rail = uBand.z > 0.0 ? 1.0 - smoothstep(-0.3 * uBand.z, uBand.z + 460.0 * uBand.w, cpx.x + wob) : 0.0;
-  rail = pow(rail, 1.4);
-  float a = aTop * aFoot * (1.0 - 0.7 * rail);
+  float rail = uBand.z > 0.0 ? 1.0 - smoothstep(uBand.z, uBand.z + 460.0 * uBand.w, cpx.x + max(0.0, wob)) : 0.0;
+  float a = aTop * aFoot * (1.0 - 0.92 * rail);
   float grain = (N(gl_FragCoord.xy / 512.0 + vec2(rnd, fract(rnd * 7.0))).a - 0.5);
   col += col * grain * 0.06;
   col += (rnd - 0.5) / 255.0;
@@ -547,8 +546,12 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
         }
         return;
       }
-      // moving: drawn only while the band (and its fading sky and foot) is on screen
-      near = rect.bottom > -rect.height * 0.3 && rect.top < st.vh + rect.height * 0.3;
+      // moving: the valley is far off, so it moves at a little over half the page's speed (parallax), meeting its
+      // place in the column when the slot is near the top of the screen; so its ridges are already rising out of the
+      // fog's last layers while the slot is still coming up from below
+      const home = st.vh * 0.08;
+      const bandTop = home + (rect.top - home) * 0.55;
+      near = bandTop + rect.height * 1.3 > 0 && bandTop - rect.height * 0.3 < st.vh;
       if (!near) {
         if (drawn) r.clear();
         drawn = false;
@@ -587,7 +590,7 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
       }
       state.minute = min;
       state.fade = fade;
-      render(min, sec, fade, { top: rect.top, h: rect.height, rail: railRight(st.vw) });
+      render(min, sec, fade, { top: bandTop, h: rect.height, rail: railRight(st.vw) });
       drawn = true;
     },
   };
