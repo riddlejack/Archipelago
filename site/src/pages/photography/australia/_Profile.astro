@@ -89,6 +89,7 @@ const ft = (m: number) => feetText(m, 10);
   </div>
   <p class="walk__note" data-walk-note aria-live="polite">&nbsp;</p>
   <div class="walk__line-box" id="walk-shoes-line" data-walk-story hidden>
+    <canvas class="walk__vignette" data-walk-vignette role="img" aria-label="Ink and wash drawing: a pair of wet trail shoes on a sandstone step, one tipped on its side against the other, laces loose, a puddle and a fern beside them"></canvas>
     {
       local ? (
         <>
@@ -281,16 +282,24 @@ const ft = (m: number) => feetText(m, 10);
     font: 400 11px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
     color: var(--ink-muted);
   }
+  .walk__vignette {
+    display: block;
+    width: 150px;
+    height: auto;
+    aspect-ratio: 2.4 / 1.55;
+    margin: 0 0 9px;
+    border-radius: 3px;
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.05), 0 4px 14px rgb(0 0 0 / 0.35);
+  }
+  /* The vignette opens in the rail's flow, under the profile (nothing follows it in the rail, so nothing moves). */
   .walk__line-box {
-    position: absolute;
+    position: relative;
     z-index: 4;
-    left: -10px;
-    right: -10px;
-    top: 100%;
-    margin-top: -2px;
-    padding: 9px 11px 3px;
+    width: 172px;
+    margin: 2px 0 4px -1px;
+    padding: 11px 11px 3px;
     border-radius: 6px;
-    background: rgb(6 12 20 / 0.95);
+    background: rgb(6 12 20 / 0.92);
     box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
   }
   .walk__line-box[hidden] {
