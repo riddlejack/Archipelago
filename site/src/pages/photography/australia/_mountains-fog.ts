@@ -48,8 +48,12 @@ const MOVING: { r: number; c: number; v: number; look: Look }[] = [
 ];
 /** below a layer's top line, how far down it is opaque everywhere (heads, valleys and the soft ramp) */
 const OPAQUE = 0.68;
-/** a at which the near layer covers the viewport */
-export const A_COVER = (1 + MOVING[3].c + OPAQUE) / MOVING[3].r;
+/** Above the gap's top line the bank may rise only once that line has left the screen (nothing then stands behind
+ * it), and then quickly: LIFT viewport heights for each viewport height the line is above the screen. */
+const LIFT = 6;
+const topLimit = (gapTopScreen: number, H: number) => gapTopScreen + H * 0.04 - Math.max(0, -gapTopScreen) * LIFT;
+/** a at which the near layer covers the viewport (free of the gap's line, and the line far enough off screen) */
+export const A_COVER = Math.max((1 + MOVING[3].c + OPAQUE) / MOVING[3].r, 1 + (OPAQUE + 0.04) / (1 + LIFT));
 /** a at which the ground turns (inside the cover) */
 export const A_SWAP = A_COVER + 0.07;
 /** the near layer thins from here, the top of the screen first, to clear at DIS_END */
@@ -106,6 +110,8 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
   let dprNow = 0;
   let drawn = false;
   let aS = -1;
+  /** the spring was set rather than moved (a load, a jump, a pinned debug state): the ground takes its side at once */
+  let jumped = false;
   let vS = 0;
   let lastNow = first.now;
   let swapSet = '';
@@ -172,6 +178,7 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
     if (debug.at !== null) {
       aS = target;
       vS = 0;
+      jumped = true;
       return;
     }
     // far from the passage (a jump by a link, a reload) there is nothing to animate through
@@ -179,13 +186,16 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
     if (aS < -0.99 || (!inside(target) && !inside(aS)) || Math.abs(target - aS) > 2.5) {
       aS = target;
       vS = 0;
+      jumped = true;
       return;
     }
     let t = dt / 1000;
     while (t > 0) {
       const h = Math.min(t, 1 / 120);
       const acc = -OMEGA * OMEGA * (aS - target) - 2 * OMEGA * vS;
-      vS = Math.max(-VMAX, Math.min(VMAX, vS + acc * h));
+      // the top speed rises when the spring falls far behind, so it never lags by more than about half a screen
+      const vm = VMAX + 4 * Math.max(0, Math.abs(aS - target) - 0.35);
+      vS = Math.max(-vm, Math.min(vm, vS + acc * h));
       aS += vS * h;
       t -= h;
     }
@@ -245,11 +255,13 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
     }
     drawn = true;
     const t = st.now / 1000;
-    const gapTopScreen = gapTop - st.scrollY;
+    // the gap's line where the page has it, or where the spring has it if that is higher (scrolling back up fast):
+    // so the bank's cover is always the spring's own
+    const gapTopScreen = Math.min(gapTop - st.scrollY, st.vh * (1 - a));
     const k = smooth((a - 0.5) / (DIS_START + 0.2 - 0.5));
     const dis = smooth((a - DIS_START) / (DIS_END - DIS_START));
     const layers = MOVING.map((m, i): CloudLayer => {
-      const edge = Math.max(H * (1 + m.c - m.r * a), gapTopScreen + H * 0.04);
+      const edge = Math.max(H * (1 + m.c - m.r * a), topLimit(gapTopScreen, H));
       const front = i === MOVING.length - 1;
       return {
         ...m.look,
@@ -298,13 +310,17 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
     }
     step(target, dt);
     state.a = aS;
-    // the ground's side follows the spring, and turns only inside the cover
-    const dark = aS > A_SWAP;
-    state.dark = dark;
-    setSwap(dark ? '-1' : '2');
+    // the ground's side follows the spring, and turns only while the bank covers the whole screen (the spring's
+    // layers, and the gap's line far enough off screen for the scroll as it is now)
+    const want = aS > A_SWAP;
+    const covered = aS >= A_COVER && aS < DIS_START;
+    const far = Math.abs(aS - A_SWAP) > 0.6;
+    if (want !== state.dark && (covered || far || jumped)) state.dark = want;
+    jumped = false;
+    setSwap(state.dark ? '-1' : '2');
     state.veil = 1 - smooth((aS - (DIS_START + 0.12)) / (DIS_END - DIS_START - 0.12));
     draw(st);
-    const edgeTop = Math.min(...MOVING.map((m) => Math.max(H * (1 + m.c - m.r * aS), gapTop - st.scrollY + H * 0.04))) + H * 0.06;
+    const edgeTop = Math.min(...MOVING.map((m) => Math.max(H * (1 + m.c - m.r * aS), topLimit(Math.min(gapTop - st.scrollY, H * (1 - aS)), H)))) + H * 0.06;
     fadeTexts(st, aS, edgeTop);
   };
   return {

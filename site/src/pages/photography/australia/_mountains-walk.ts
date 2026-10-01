@@ -112,7 +112,7 @@ function shoe(g: CanvasRenderingContext2D, o: ShoeOpts) {
   // the contour, heavier underneath
   g.lineCap = 'round';
   g.lineJoin = 'round';
-  inkLine(g, out, 0.9, o.seed, 0.9 * (1 - o.far * 0.35), true);
+  inkLine(g, out, 0.62, o.seed, 0.9 * (1 - o.far * 0.35), true);
   // the collar's opening and the heel tab
   inkLine(g, [[1.8, -9.4], [4.2, -8.0], [7.2, -8.6], [9.4, -10.0]], 0.6, o.seed + 3, 0.7);
   inkLine(g, [[0.9, -9.8], [1.5, -11.4], [2.6, -10.8]], 0.55, o.seed + 4, 0.7);
@@ -132,12 +132,12 @@ function shoe(g: CanvasRenderingContext2D, o: ShoeOpts) {
   const sw = o.lace;
   inkLine(g, [[lx, ly], [lx - 1.2 + sw * 0.6, ly + 2.6], [lx - 1.6 + sw * 1.6, ly + 5.4], [lx - 1.0 + sw * 2.6, ly + 7.6]], 0.42, o.seed + 21, 0.8, false);
   inkLine(g, [[lx + 0.4, ly], [lx + 1.6 + sw * 0.4, ly + 1.8], [lx + 2.2 + sw * 1.1, ly + 4.2]], 0.38, o.seed + 23, 0.65, false);
-  // mud and wet speckle on the sole edge
-  for (let i = 0; i < 9; i++) {
+  // grit on the sole's edge
+  for (let i = 0; i < 7; i++) {
     const t = hash(o.seed * 3 + i);
-    g.fillStyle = `rgba(30,36,40,${(0.35 * (1 - o.far * 0.5)).toFixed(3)})`;
+    g.fillStyle = `rgba(20,26,30,${(0.45 * (1 - o.far * 0.5)).toFixed(3)})`;
     g.beginPath();
-    g.arc(1 + t * 22, -1.6 - hash(o.seed + i * 2) * 1.6, 0.25 + hash(i + o.seed) * 0.35, 0, TAU);
+    g.arc(1.5 + t * 21, 0.1 + hash(o.seed + i * 2) * 0.5, 0.18 + hash(i + o.seed) * 0.22, 0, TAU);
     g.fill();
   }
   g.restore();
@@ -170,46 +170,63 @@ export function mountWalk(room: HTMLElement) {
     canvas.width = CW * dpr;
     canvas.height = CH * dpr;
   }
-  const draw = (now: number, still: boolean) => {
-    if (!g) return;
+  const draw = (now: number, still: boolean, gg: CanvasRenderingContext2D | null = g, sc = dpr, force = false) => {
+    if (!gg) return;
+    const g = gg;
     const t = (now - hoverAt) / 1000;
     // the lace: a damped swing after a touch; the drip: gathers, falls, splashes
     const swing = still ? 0 : Math.exp(-t * 1.6) * Math.sin(t * 7.5) * (t >= 0 ? 1 : 0);
     const drip = still || t < 0 || t > 2.6 ? -1 : t;
     const key = `${swing.toFixed(3)}|${drip.toFixed(2)}`;
-    if (key === lastDraw) return;
-    lastDraw = key;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (key === lastDraw && !force) return;
+    if (!force) lastDraw = key;
+    g.setTransform(sc, 0, 0, sc, 0, 0);
     g.clearRect(0, 0, CW, CH);
-    // the far shoe, tipped over on its side behind the near one
-    shoe(g, { x: 19, y: 25.4, rot: -0.42, s: 0.78, far: 0.55, lace: swing * 0.3 + 0.4, seed: 7 });
-    shoe(g, { x: 4, y: 27, rot: 0.02, s: 0.86, far: 0, lace: swing, seed: 3 });
-    // a small dark pool of wet on the stone under them
-    g.fillStyle = 'rgba(0,0,0,0.18)';
+    // the rock by the steps they were left on: a low slab in wash, its top catching the light
+    const rock = smoothPath([
+      [1, 29.6],
+      [2.2, 26.6],
+      [8, 25.4],
+      [22, 25.0],
+      [36, 25.6],
+      [42.5, 27.2],
+      [44, 29.6],
+    ]);
+    const rg = g.createLinearGradient(0, 25, 0, 30);
+    rg.addColorStop(0, 'rgba(120,136,150,0.42)');
+    rg.addColorStop(1, 'rgba(60,72,84,0.12)');
+    g.fillStyle = rg;
+    g.fill(rock);
+    inkLine(g, [[1.2, 29.2], [2.4, 26.6], [8, 25.4], [22, 25.0], [36, 25.6], [42.4, 27.2], [43.8, 29.4]], 0.5, 31, 0.6);
+    // the partner, tipped forward onto its toe against the near one, heel in the air
+    shoe(g, { x: 15.5, y: 17.6, rot: 0.42, s: 0.74, far: 0.5, lace: swing * 0.3 + 0.5, seed: 7 });
+    shoe(g, { x: 6, y: 25.1, rot: 0.0, s: 0.8, far: 0, lace: swing, seed: 3 });
+    // a darker wet patch on the stone under them
+    g.fillStyle = 'rgba(8,12,16,0.32)';
     g.beginPath();
-    g.ellipse(17, 27.6, 15, 1.4, 0, 0, TAU);
+    g.ellipse(18, 25.6, 12, 0.9, 0, 0, TAU);
     g.fill();
     if (drip >= 0) {
       // at the toe of the near shoe: about (24.6, 25.4)
-      const tx = 4 + 23.6 * 0.86;
-      const ty = 27 - 1.8 * 0.86;
+      const tx = 6 + 23.8 * 0.8;
+      const ty = 25.1 - 1.6 * 0.8;
       g.fillStyle = 'rgba(200,214,230,0.85)';
       if (drip < 1.1) {
-        const r = 0.35 + 0.5 * smooth(drip / 1.1);
+        const r = 0.45 + 0.6 * smooth(drip / 1.1);
         g.beginPath();
         g.ellipse(tx, ty + r, r * 0.85, r, 0, 0, TAU);
         g.fill();
       } else if (drip < 1.35) {
         const k = (drip - 1.1) / 0.25;
         g.beginPath();
-        g.ellipse(tx, ty + 0.8 + k * k * 3.4, 0.45, 0.65, 0, 0, TAU);
+        g.ellipse(tx, ty + 0.9 + k * k * 2.6, 0.55, 0.8, 0, 0, TAU);
         g.fill();
       } else {
         const k = smooth((drip - 1.35) / 1.2);
         g.strokeStyle = `rgba(200,214,230,${(0.7 * (1 - k)).toFixed(3)})`;
         g.lineWidth = 0.4;
         g.beginPath();
-        g.ellipse(tx, ty + 4.4, 0.6 + k * 2.6, 0.25 + k * 0.5, 0, 0, TAU);
+        g.ellipse(tx, ty + 3.6, 0.6 + k * 2.6, 0.25 + k * 0.5, 0, 0, TAU);
         g.stroke();
       }
     }
@@ -239,6 +256,20 @@ export function mountWalk(room: HTMLElement) {
   }
   if (poke) window.setInterval(touch, 4000);
   draw(0, true);
+  // debug: a large drawing of the shoes, for judging the hand (window.__shoes(12, ms after a touch))
+  (window as unknown as { __shoes: unknown }).__shoes = (sc = 12, after = -1) => {
+    const c = document.createElement('canvas');
+    c.width = CW * sc;
+    c.height = CH * sc;
+    const x = c.getContext('2d')!;
+    x.fillStyle = '#0d1822';
+    x.fillRect(0, 0, c.width, c.height);
+    const keep = hoverAt;
+    if (after >= 0) hoverAt = performance.now() - after;
+    draw(performance.now(), after < 0, x, sc, true);
+    hoverAt = keep;
+    return c.toDataURL('image/png');
+  };
 
   return {
     wants: () => shown && performance.now() - hoverAt < 3000,

@@ -175,7 +175,7 @@ const ft = (m: number) => feetText(m, 10);
   .walk__plot {
     position: relative;
   }
-  .walk svg {
+  .walk__plot > svg {
     display: block;
     width: 100%;
     height: auto;
@@ -342,6 +342,8 @@ const ft = (m: number) => feetText(m, 10);
     display: none;
   }
   .walk__chev {
+    display: block;
+    flex: none;
     width: 9px;
     height: 9px;
     transition: transform 200ms ease;
