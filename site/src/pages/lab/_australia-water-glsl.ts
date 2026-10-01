@@ -205,7 +205,7 @@ void main(){
   R += inj * uDt;
   // white water thins to lace: the bubbles burst, what is left drains into a network
   float conv = R * 0.22 * uDt;
-  R = R * exp(-uDt / 2.2);
+  R = R * exp(-uDt / mix(1.1, 2.2, smoothstep(1.0, 4.0, w.h)));
   G += conv;
   // the lace lasts about ten seconds, less where it tears first
   float tear = N((p + D) / (1.0 * uVH)).b * 0.5 + N(rot(0.7) * (p + D) / (1.6 * uVH)).g * 0.5;
@@ -310,7 +310,7 @@ void main(){
   float hs = max(he, 0.0);
   col = mix(mix(P_turq, P_turq2, smoothstep(0.35, 0.8, big * 0.5 + mid * 0.5)), col, smoothstep(0.6, 4.5, hs + (mid - 0.5) * 1.5));
   float rkPre = smoothstep(-0.1, 0.05, w.rock);
-  col = mix(mix(P_pale, col, smoothstep(0.02, 0.45, hs)), col, rkPre);
+  col = mix(mix(mix(P_pale, P_turq2, 0.35), col, smoothstep(0.02, 0.7, hs)), col, rkPre);
 
   // submerged rock: dark blue, deepest blue where it drops away, kelp-brown and broken up where it is
   // shallow; the outline is soft (seen through water) with detail
@@ -318,9 +318,9 @@ void main(){
   float rf = w.rock + rd;
   float rk = smoothstep(-0.1, 0.12, rf);
   float rtex = N(rot(0.9) * p / (0.9 * uVH) + 0.2).a * 0.6 + N(p / (0.25 * uVH)).b * 0.4;
-  vec3 rockCol = mix(P_rock2, P_rock, 0.6 * smoothstep(0.35, 0.8, rtex));
+  vec3 rockCol = mix(P_rock2, P_rock, 0.55 + 0.45 * smoothstep(0.35, 0.8, rtex));
   rockCol = mix(rockCol, P_body, 0.35 * smoothstep(1.8, 4.5, h));
-  col = mix(col, rockCol, rk * 0.72);
+  col = mix(col, rockCol, rk * 0.85);
   float kelpN = smoothstep(0.4, 0.75, N(rot(2.0) * p / (0.7 * uVH) + 0.7).g * 0.7 + N(p / (0.6 * uVH)).b * 0.3);
   float shallowRock = rk * (1.0 - smoothstep(0.1, 1.2, max(he, 0.0)));
   col = mix(col, P_kelp * (0.9 + 0.5 * kelpN), shallowRock * (0.15 + 0.35 * kelpN));
@@ -337,7 +337,7 @@ void main(){
 
   // bubbles under and around the foam lighten the water to a milky blue
   float bub = clamp(simB.r * 0.8 + simB.g * 0.5, 0.0, 1.0);
-  col = mix(col, P_aer, smoothstep(0.05, 0.8, bub) * 0.3);
+  col = mix(col, P_aer, smoothstep(0.05, 0.8, bub) * 0.3 * (1.0 - 0.7 * rk));
 
   // diffuse sky in the surface, a faint sheen that carries the ripple; no sun glitter
   vec3 rdir = reflect(vec3(0.0, 0.0, -1.0), nrm);
@@ -403,7 +403,7 @@ void main(){
   col *= 1.0 - 0.25 * clamp(simS.r - sim.r * 0.5, 0.0, 1.0);
   // the body of the white water: a soft milky mass under the crisp foam
   float milk = smoothstep(0.12, 1.2, textureLod(uSim, domUV(p), 1.5).r);
-  col = mix(col, mix(P_foamS, P_foam, 0.55), milk * 0.3);
+  col = mix(col, mix(P_foamS, P_foam, 0.55), milk * 0.3 * (1.0 - 0.5 * rk));
   col = mix(col, fcol, foamA);
 
   // ---------- the beach ----------
@@ -448,7 +448,7 @@ void main(){
     mark = max(mark, exp(-abs(s - R) / (0.002 * uVH)) * smoothstep(tup * 0.9, tup * 1.1, tau) * exp(-max(tau - tup, 0.0) / 7.0));
   }
   // the lowest part of the beach never dries in the time between sheets
-  wetness = max(wetness, 1.0 - smoothstep(0.01 * uVH, 0.07 * uVH, s));
+  wetness = max(wetness, 0.85 * (1.0 - smoothstep(0.0, 0.035 * uVH, s)));
 
   // sand: dry with faint ripples across the wind, wet darker and smooth
   vec2 rp = rot(0.47) * p;

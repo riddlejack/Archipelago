@@ -29,7 +29,7 @@ export const WATER_PALETTE = {
   /** pale water over sand, a hand deep: Untitled-12 #bdb6ae */
   pale: '#c2b8ae',
   /** wet sand by the swash: Untitled-12 #dabba9, #e3b7a4 */
-  wet: '#dcae9b',
+  wet: '#e0b4a1',
   /** dry sunlit sand in the frame: Untitled-12 #fecdb6 */
   dry: '#fbcdb8',
   /** dark blue over submerged rock: Untitled-17 #15213e, Untitled-18 #101933 */
