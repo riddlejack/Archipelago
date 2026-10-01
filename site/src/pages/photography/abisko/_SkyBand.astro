@@ -6,7 +6,8 @@
 // still frame into the band's own canvas instead.
 import kp from '../../../atmosphere/records/generated/abisko/kp.json';
 import skyline from '../../../atmosphere/records/generated/abisko/skyline.json';
-import { NIGHTS, clockOfMinute, peakMinute, signalOf, type NightId } from './_nights';
+import { NIGHTS, clockOfMinute, peakMinute, signalOf, summaryOf, type NightId } from './_nights';
+import './_records';
 
 interface Props {
   night: NightId;
@@ -40,7 +41,7 @@ const viewLine =
     </p>
     {cfg.storm && kpMax && (
       <p class="band__note" data-band-storm>
-        The most active of the four nights: Kp {kpMax.kp_thirds} from {kpMax.start_utc.slice(11, 16)} UTC, and the field at Abisko swung {Math.round(cfg.summary.most_active_hour_x_range_nt)} nT in the hour from {cfg.summary.most_active_hour_utc.slice(11, 16)} UTC.
+        The most active of the four nights: Kp {kpMax.kp_thirds} from {kpMax.start_utc.slice(11, 16)} UTC, and the field at Abisko swung {Math.round(summaryOf(cfg).most_active_hour_x_range_nt)} nT in the hour from {summaryOf(cfg).most_active_hour_utc.slice(11, 16)} UTC.
       </p>
     )}
     <p class="band__note">{viewLine}</p>

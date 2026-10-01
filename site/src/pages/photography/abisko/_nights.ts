@@ -1,17 +1,15 @@
 // The Abisko room's two replayed nights: which magnetometer record each plays, from where its sky is
 // seen, and over which hours. Shared by the page (captions, dial) and _night.ts (the drawing).
-import mag20 from '../../../atmosphere/records/generated/abisko/magnetometer-2025-03-20.json';
-import mag21 from '../../../atmosphere/records/generated/abisko/magnetometer-2025-03-21.json';
-import mag22 from '../../../atmosphere/records/generated/abisko/magnetometer-2025-03-22.json';
-import mag23 from '../../../atmosphere/records/generated/abisko/magnetometer-2025-03-23.json';
+// The records themselves are not imported here, so the night layer's chunk stays small: the page's
+// server components pass them in from _records.ts, and _night.ts fetches them after first paint.
 import { cetOnNight, clockCET, nightSignal, type MagRecord, type NightSignal } from '../../../atmosphere/aurora/activity';
 
-export const RECORDS: Record<string, MagRecord> = {
-  '2025-03-20': mag20 as MagRecord,
-  '2025-03-21': mag21 as MagRecord,
-  '2025-03-22': mag22 as MagRecord,
-  '2025-03-23': mag23 as MagRecord,
-};
+export const RECORDS: Record<string, MagRecord> = {};
+
+/** Hand the four nights' records to this module (before any other call). */
+export function useRecords(r: Record<string, MagRecord>): void {
+  Object.assign(RECORDS, r);
+}
 
 export type NightId = 'night-one' | 'night-two';
 
@@ -30,7 +28,10 @@ export interface NightConfig {
   from: string;
   to: string;
   storm: boolean;
-  summary: MagRecord['summary'];
+}
+
+export function summaryOf(cfg: NightConfig): MagRecord['summary'] {
+  return RECORDS[cfg.record].summary;
 }
 
 export const NIGHTS: Record<NightId, NightConfig> = {
@@ -47,7 +48,6 @@ export const NIGHTS: Record<NightId, NightConfig> = {
     from: '18:00',
     to: '03:00',
     storm: false,
-    summary: mag20.summary,
   },
   // 21 to 22 March, the most active of the four nights. Seen from Abisko looking east to south, over
   // Lapporten: the storm brings the curtains overhead and down over the valley. The replay runs to
@@ -64,7 +64,6 @@ export const NIGHTS: Record<NightId, NightConfig> = {
     from: '18:00',
     to: '04:00',
     storm: true,
-    summary: mag21.summary,
   },
 };
 

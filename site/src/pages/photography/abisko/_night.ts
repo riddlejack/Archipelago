@@ -18,9 +18,15 @@ import { AuroraRenderer, type AuroraParams } from '../../../atmosphere/aurora/re
 import { km, ovalRing, sunAltAz } from '../../../atmosphere/aurora/geo';
 import { horizonMatrix, julianDate, apply, altAz, decodeStars, starColour, type Star } from '../../../atmosphere/sky/sky';
 import starsUrl from '../../../atmosphere/sky/generated/stars.json?url';
-import skyline from '../../../atmosphere/records/generated/abisko/skyline.json';
-import kp from '../../../atmosphere/records/generated/abisko/kp.json';
-import { NIGHTS, RECORDS, minuteOf, peakMinute, signalOf, type NightConfig, type NightId } from './_nights';
+// The records come as separate fetches after first paint (they would triple this chunk's size).
+import skylineUrl from '../../../atmosphere/records/generated/abisko/skyline.json?url';
+import kpUrl from '../../../atmosphere/records/generated/abisko/kp.json?url';
+import mag20Url from '../../../atmosphere/records/generated/abisko/magnetometer-2025-03-20.json?url';
+import mag21Url from '../../../atmosphere/records/generated/abisko/magnetometer-2025-03-21.json?url';
+import mag22Url from '../../../atmosphere/records/generated/abisko/magnetometer-2025-03-22.json?url';
+import mag23Url from '../../../atmosphere/records/generated/abisko/magnetometer-2025-03-23.json?url';
+import type { MagRecord } from '../../../atmosphere/aurora/activity';
+import { useRecords, NIGHTS, RECORDS, minuteOf, peakMinute, signalOf, type NightConfig, type NightId } from './_nights';
 import { PHOTO } from './_room';
 
 type RGB = [number, number, number];
@@ -46,10 +52,32 @@ interface View {
   far: number[];
   step: number;
 }
-const VIEWS = new Map<string, View>(
-  skyline.viewpoints.map((v) => [v.id, { id: v.id, lat: v.lat, lon: v.lon, alt: v.alt, far: v.far, step: skyline.step_deg }]),
-);
-const LAP = skyline.viewpoints.find((v) => v.id === 'abisko')!.landmarks.find((l) => l.qid === 'Q734943')!;
+interface Skyline {
+  step_deg: number;
+  viewpoints: { id: string; lat: number; lon: number; alt: number[]; far: number[]; landmarks: { qid: string; bearing_deg: number }[] }[];
+}
+interface KpSeries {
+  series: { start_utc: string; kp: number; kp_thirds: string }[];
+}
+let VIEWS = new Map<string, View>();
+let LAP: { bearing_deg: number } = { bearing_deg: 149 };
+let kp: KpSeries = { series: [] };
+
+const getJson = <T,>(u: string) => fetch(u).then((r) => r.json() as Promise<T>);
+async function loadRecords(): Promise<void> {
+  const [sky, k, m20, m21, m22, m23] = await Promise.all([
+    getJson<Skyline>(skylineUrl),
+    getJson<KpSeries>(kpUrl),
+    getJson<MagRecord>(mag20Url),
+    getJson<MagRecord>(mag21Url),
+    getJson<MagRecord>(mag22Url),
+    getJson<MagRecord>(mag23Url),
+  ]);
+  VIEWS = new Map(sky.viewpoints.map((v) => [v.id, { id: v.id, lat: v.lat, lon: v.lon, alt: v.alt, far: v.far, step: sky.step_deg }]));
+  LAP = sky.viewpoints.find((v) => v.id === 'abisko')!.landmarks.find((l) => l.qid === 'Q734943')!;
+  kp = k;
+  useRecords({ '2025-03-20': m20, '2025-03-21': m21, '2025-03-22': m22, '2025-03-23': m23 });
+}
 
 function skyAlt(v: View, b: number, far = false): number {
   const arr = far ? v.far : v.alt;
@@ -587,7 +615,9 @@ let frameFn: ((st: LayerState) => void) | null = null;
 registerRoomLayer('abisko', {
   animate: true,
   mount(hosts, state) {
-    frameFn = mountNight(hosts, state);
+    loadRecords()
+      .then(() => (frameFn = mountNight(hosts, state)))
+      .catch((e) => console.warn('aurora: records did not load', e));
   },
   frame(state) {
     frameFn?.(state);

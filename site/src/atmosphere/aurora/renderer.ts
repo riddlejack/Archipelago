@@ -108,8 +108,10 @@ function curtains(arc: number, a: number): Curtain[] {
   const eq = arc - 110 - 60 * a;
   const pole = arc + 120 + 60 * a;
   const far = arc + 260;
+  const farther = arc + 360;
   return [
-    { D: far, seed: 4, weight: smoothstep(0.62, 0.9, a) * 0.4 * away(far) },
+    { D: farther, seed: 5, weight: smoothstep(0.6, 0.9, a) * 0.45 * away(farther) },
+    { D: far, seed: 4, weight: smoothstep(0.62, 0.9, a) * 0.5 * away(far) },
     { D: pole, seed: 2, weight: smoothstep(0.45, 0.85, a) * 0.5 * away(pole) },
     { D: arc, seed: 1, weight: 1 },
     { D: eq, seed: 3, weight: smoothstep(0.32, 0.7, a) * 0.6 * away(eq) },
@@ -342,7 +344,7 @@ export class AuroraRenderer {
   private lc: Record<string, WebGLUniformLocation | null> = {};
   private quad: WebGLBuffer;
   private vbuf: WebGLBuffer;
-  private verts = new Float32Array(4 * (N_SAMPLES - 1) * 6 * STRIDE);
+  private verts = new Float32Array(5 * (N_SAMPLES - 1) * 6 * STRIDE);
   private fbo: WebGLFramebuffer;
   private tex: WebGLTexture;
   private texType: number;
