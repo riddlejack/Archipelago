@@ -258,6 +258,14 @@ def enrich(doc: dict, ctx: dict, log=print) -> list:
     errors = []
     for room in cfg.get("rooms", []):
         out = paths.REPO_ROOT / room["out"]
+        # Like a story whose photos are not in this content set (a test run on a few files): skipped.
+        wanted = {s["point"]["photo"] for s in room.get("weather", []) if "photo" in s["point"]}
+        if "sun" in room and "photo" in room["sun"]["point"]:
+            wanted.add(room["sun"]["point"]["photo"])
+        missing = sorted(wanted - set(photos))
+        if missing:
+            log(f"records: {room.get('id')}: photo(s) {', '.join(missing)} not in this content set; skipped")
+            continue
         try:
             files = {"weather": _weather(room, photos, archive, log), "sun": _sun(room, photos, archive),
                      "kp": _kp(room, log)}

@@ -357,7 +357,10 @@ class PlantedNegatives(unittest.TestCase):
     # starts from a fresh build of the real cache into a temp dir, then edits it the way a person would.
 
     def fresh_out(self):
-        terrain.build_region(REGION, CACHE, self.out, log=lambda *_: None)
+        # The CLI builds and verifies every built-in region (Hallstatt, and since October 1 Abisko), so the
+        # folder it checks holds all of them.
+        for region in terrain.REGIONS.values():
+            terrain.build_region(region, CACHE, self.out, log=lambda *_: None)
         return {p.name: p.read_bytes() for p in self.out.iterdir()}
 
     def test_hand_edited_ledger_value_fails_the_build(self):
