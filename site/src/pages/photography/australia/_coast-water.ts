@@ -18,18 +18,13 @@ import { SAND_GROUND } from '../../lab/_australia-water-palette';
 export { SAND_GROUND };
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const smooth = (x: number) => {
-  const t = clamp01(x);
-  return t * t * (3 - 2 * t);
-};
 
 /** Where the dry sand begins, as a share of the sea's height from its top (the water's beach lies at 0.80 to
- *  0.83 of it, the swash and the wet sand just below). */
+ *  0.83 of it, the swash and the wet sand just below). The sea is SEA_SCREENS viewport heights tall, read from the
+ *  water module (the gap above the coast may be shorter than the sea: the sea's dry foot is then simply cut). */
 const DRY = 0.88;
-/** The share of the gap (its middle's progress) at which the ground and inks turn: the water then covers the
- *  whole screen with a wide margin either side (full bleed from 0.2; the beach reaches the screen's foot after
- *  about 0.58). */
-const SWAP = 0.4;
+/** The beach: where the water stops covering the screen's foot, as a share of the sea's height. */
+const SHORE = 0.8;
 
 export function mountCoastWater(o: { sky: HTMLElement; gap: HTMLElement; record: SwellRecord; reducedMotion: boolean }) {
   const host = document.createElement('div');
@@ -37,8 +32,23 @@ export function mountCoastWater(o: { sky: HTMLElement; gap: HTMLElement; record:
   host.setAttribute('aria-hidden', 'true');
   host.style.cssText = 'position:absolute;inset:0;z-index:1;pointer-events:none;visibility:hidden;';
   o.sky.appendChild(host);
-  o.gap.dataset.swap = String(SWAP);
-  window.dispatchEvent(new Event('scroll'));
+  // The ground and inks turn once, at the middle of the stretch of the gap where the water covers the whole screen:
+  // from the iris at full bleed (the gap's top at the screen's top) to the beach reaching the screen's foot.
+  let swapSet = '';
+  const setSwap = () => {
+    const vhh = window.innerHeight;
+    const gh = o.gap.getBoundingClientRect().height || vhh * SEA_SCREENS;
+    const from = (0.5 * vhh) / gh;
+    const to = (0.5 * vhh - vhh * (1 - SHORE * SEA_SCREENS)) / gh;
+    const v = (Math.min(0.9, (from + Math.max(from + 0.05, to)) / 2)).toFixed(3);
+    if (v === swapSet) return;
+    swapSet = v;
+    o.gap.dataset.swap = v;
+    window.dispatchEvent(new Event('scroll'));
+  };
+  setSwap();
+  window.addEventListener('resize', setSwap);
+  new ResizeObserver(setSwap).observe(o.gap);
 
   const top = () => o.gap.getBoundingClientRect().top;
   const vh = () => host.clientHeight || window.innerHeight;
@@ -60,7 +70,8 @@ export function mountCoastWater(o: { sky: HTMLElement; gap: HTMLElement; record:
     /** Every scroll and layer frame: show the canvas while the gap is near, clip it to the gap. */
     frame(st: { vh: number }) {
       const r = o.gap.getBoundingClientRect();
-      const near = r.top < st.vh * 1.05 && r.bottom > -st.vh * 0.05;
+      // shown a little before the gap arrives and kept a little after it leaves (no toggling at one line)
+      const near = shown ? r.top < st.vh * 1.25 && r.bottom > -st.vh * 0.25 : r.top < st.vh * 1.05 && r.bottom > -st.vh * 0.05;
       if (near) ensure();
       if (near !== shown) {
         shown = near;
@@ -76,16 +87,17 @@ export function mountCoastWater(o: { sky: HTMLElement; gap: HTMLElement; record:
         host.style.clipPath = clip;
       }
     },
-    /** How much of the rail the water hides now (0 none, 1 all): out as the iris opens, back once the dry sand
-     *  has covered the screen to well below the rail's head. A target: the rail eases toward it on its own clock. */
-    railHide(st: { vh: number }): number {
+    /** Whether the rail should be gone now: from the moment the iris starts to open until the dry sand has come up
+     *  over the rail's head. A state with a margin each way, so scrolling back and forth at either line does not
+     *  flicker; the rail fades between its two states in about 200 ms. */
+    railGone(st: { vh: number }, wasGone: boolean): boolean {
       const r = o.gap.getBoundingClientRect();
-      const S = r.height;
-      const irisT = clamp01((st.vh / 2 - r.top) / (st.vh / 2));
-      const hideIn = smooth((irisT - 0.08) / 0.3);
+      const S = SEA_SCREENS * st.vh;
       const dry = r.top + DRY * S; // the dry sand's edge on screen
-      const back = smooth((st.vh * 0.3 - dry) / (st.vh * 0.25));
-      return hideIn * (1 - back);
+      const openIris = r.top < st.vh * (wasGone ? 0.52 : 0.48);
+      const sandUp = dry < st.vh * (wasGone ? 0.22 : 0.3);
+      const below = r.bottom < st.vh * (wasGone ? 0.02 : 0.08) && dry < 0;
+      return openIris && !sandUp && !below && r.bottom > 0;
     },
     destroy() {
       water?.destroy();

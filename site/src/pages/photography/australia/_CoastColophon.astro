@@ -1,5 +1,5 @@
 ---
-// The coast stage's colophon entries (Sand, Gull, Chart), rendered inside the colophon's list; its lines for the
+// The coast stage's colophon entries (Sand, Chart; the gull's lines sit in the mountains stage's Drawn entry), rendered inside the colophon's list; its lines for the
 // water passage and the shadows sit in the colophon's own Sea and Sun entries. Measured, modelled and drawn kept apart.
 import chart from '../../../atmosphere/records/generated/australia/chart.json';
 import { coast } from './_records';
@@ -21,15 +21,6 @@ const islets = chart.islets.length;
     {(air2.wind_from as string).toLowerCase() === 'ssw' ? 'south-southwest' : air2.wind_from}) at about {mph(air2.wind_speed_10m as number)} mph
     ({air2.wind_speed_10m} m/s; {coast.air.dataset.notice}). The slight wet turquoise behind Water and the heath's olive behind
     The clifftop are drawn.
-  </dd>
-</div>
-<div class="ccol">
-  <dt>Gull</dt>
-  <dd>
-    The gull is a silver gull, drawn after Untitled-29 in the hand of Abisko's sled team: how it sits, walks, preens,
-    calls, flies and lands is drawn, and so are its prints, after the tracks photograph. Nothing it does is a record of
-    that bird. The thin sheets of swash that smooth its tracks come at the swell's modelled period, one crest every{' '}
-    {coast.sea.hours.find((h) => h.utc === '2026-03-17T03:00:00Z')!.swell_wave_period as number} s, about one in three reaching the strip.
   </dd>
 </div>
 <div class="ccol">

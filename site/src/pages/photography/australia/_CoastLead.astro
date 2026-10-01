@@ -36,13 +36,22 @@ const periodShown = Math.floor(period * 10) / 10;
 </script>
 
 <style>
+  /* The coast comes up onto the sea's dry foot: its divider and this sentence sit just above where the last sheet of
+     swash draws back, with no empty stretch of sand between (the sea's beach is at 0.80 to 0.86 of its height; this
+     pulls the section up over the dry 0.88 to 1 of it, less a margin). */
+  :global(.room[data-room='australia'] #coast) {
+    margin-top: -26vh;
+  }
   .lead {
     position: relative;
     box-sizing: border-box;
-    max-width: 560px;
-    padding: 2px 24px 26px;
+    padding: 2px 24px 22px;
     color: var(--ink-muted);
     font: 400 12.5px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  .lead__text,
+  .lead__about {
+    max-width: min(520px, 50%);
   }
   .lead__text {
     margin: 0 0 6px;
@@ -78,29 +87,34 @@ const periodShown = Math.floor(period * 10) / 10;
   .lead__about[open] .lead__chev {
     transform: rotate(90deg);
   }
-  /* Opened, the text rises over the dry sand above it: nothing below it moves. */
+  /* Opened, the text sits beside the sentence, on the empty sand to its right: nothing is covered, nothing moves. */
   .lead__aboutBody {
     position: absolute;
     z-index: 4;
-    left: 12px;
-    bottom: calc(100% + 4px);
-    width: min(420px, calc(100vw - 32px));
-    padding: 10px 12px 4px;
-    border-radius: 6px;
-    background: rgb(251 245 236 / 0.97);
-    box-shadow: 0 10px 30px rgb(90 64 34 / 0.16);
-    color: #4a3d30;
+    top: 2px;
+    left: calc(min(520px, 50%) + 48px);
+    right: 24px;
+    max-width: 440px;
+    color: var(--ink-muted);
     font-size: 11.5px;
+    line-height: 1.5;
   }
   .lead__aboutBody p {
     margin: 0 0 7px;
   }
   @media (max-width: 959px) {
     .lead {
-      padding: 2px 16px 22px;
+      padding: 2px 16px 18px;
     }
+    .lead__text,
+    .lead__about {
+      max-width: none;
+    }
+    /* on a phone there is no sand beside it: the text opens in place, under the sentence */
     .lead__aboutBody {
-      left: 4px;
+      position: static;
+      margin-top: 8px;
+      max-width: none;
     }
   }
 </style>

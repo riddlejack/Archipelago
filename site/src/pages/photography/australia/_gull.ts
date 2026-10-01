@@ -21,9 +21,9 @@ import type { LayerState } from '../../../components/room/layers';
 import { clamp01, grainTile, hash, lerp, smooth, softDot, TAU } from '../abisko/_team/ink';
 import { depth, drawGull, drawPrint, type FootPose, type GullPose, project, type V3, type View } from './_gull-draw';
 
-type Mode = 'sit' | 'rise' | 'stand' | 'walk' | 'scrape' | 'settle' | 'run' | 'fly' | 'away' | 'land';
-type Act = 'peck' | 'preen' | 'stretch' | 'call' | 'look' | 'shuffle';
-const ACT_DUR: Record<Act, number> = { peck: 1.3, preen: 2.8, stretch: 2.5, call: 3.4, look: 2.0, shuffle: 1.2 };
+type Mode = 'sit' | 'rise' | 'stand' | 'walk' | 'scrape' | 'settle' | 'alarm' | 'run' | 'fly' | 'away' | 'land' | 'forage';
+type Act = 'peck' | 'preen' | 'stretch' | 'call' | 'look' | 'shuffle' | 'eye' | 'eat';
+const ACT_DUR: Record<Act, number> = { peck: 1.3, preen: 2.8, stretch: 2.5, call: 3.4, look: 2.0, shuffle: 1.2, eye: 2.2, eat: 1.15 };
 
 interface Print {
   x: number;
@@ -45,6 +45,17 @@ interface Fleck {
   age: number;
   life: number;
 }
+/** a chip tossed onto the sand to bring the gull back (drawn; world cm) */
+interface Chip {
+  p: V3;
+  v: V3;
+  rot: number;
+  spin: number;
+  landed: boolean;
+  bounced: boolean;
+  eaten: boolean;
+  seed: number;
+}
 interface Swash {
   t0: number;
   reach: number; // share of the strip's height
@@ -53,7 +64,7 @@ interface Swash {
 
 const ALPHA = (16 * Math.PI) / 180;
 const STAND_Y = 12.8;
-const SIT_Y = 4.2;
+const SIT_Y = 3.4;
 const HIP_W = 2.25;
 const WALK_V = 21; // cm/s
 const HURRY_V = 30;
@@ -95,9 +106,15 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   if (!document.getElementById('au-gull-style')) {
     const s = document.createElement('style');
     s.id = 'au-gull-style';
-    s.textContent = `.au-slot--gull{outline:none}.au-slot--gull:focus-visible::after{content:'';position:absolute;left:var(--gx0,40%);top:var(--gy0,30%);width:var(--gw,80px);height:var(--gh,60px);border:1.5px solid rgba(60,48,36,.45);border-radius:12px;pointer-events:none}`;
+    s.textContent = `.au-gull__hint{position:absolute;top:6px;margin:0;font:600 9.5px/1.4 ui-sans-serif,system-ui,-apple-system,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-muted);opacity:0;transition:opacity .6s ease;pointer-events:none}.au-gull__hint[data-on]{opacity:.9}.au-slot--gull{outline:none}.au-slot--gull:focus-visible::after{content:'';position:absolute;left:var(--gx0,40%);top:var(--gy0,30%);width:var(--gw,80px);height:var(--gh,60px);border:1.5px solid rgba(60,48,36,.45);border-radius:12px;pointer-events:none}`;
     document.head.appendChild(s);
   }
+
+  const hint = document.createElement('p');
+  hint.className = 'au-gull__hint';
+  hint.textContent = 'gone \u2014 toss it a chip';
+  hint.setAttribute('aria-live', 'polite');
+  slot.appendChild(hint);
 
   // ---- size ----
   let W = 0; // canvas css px
@@ -120,7 +137,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     if (w !== W || h !== H) {
       W = w;
       H = h;
-      EXT = Math.round(h * 0.75);
+      EXT = Math.round(h * 1.4);
       BOT = EXT + H;
       dpr = Math.min(2, window.devicePixelRatio || 1);
       cv.width = layer.width = Math.round(W * dpr);
@@ -130,8 +147,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       cv.style.top = `${-EXT}px`;
       stillKey = '';
     }
-    view.S = (H / 160) * 3.3;
-    view.gy = EXT + H * 0.68;
+    view.S = (H / 160) * 4.1;
+    view.gy = EXT + H * 0.8;
     view.dpr = dpr;
     return r;
   };
@@ -193,6 +210,9 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   const prints: Print[] = [];
   const hollows: Hollow[] = [];
   const flecks: Fleck[] = [];
+  const chips: Chip[] = [];
+  let tossedThisAbsence = false;
+  let wary = 0; // how long a pointer has hovered close, s
   const swashes: Swash[] = [];
   let nextCrest = 3.2;
   let crestN = 0;
@@ -200,6 +220,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   const wet: { reach: number; t: number; seed: number }[] = [];
   let pointer: { x: number; y: number } | null = null;
   let pv = 0; // the pointer's speed, px/s, smoothed
+  let lastVel: [number, number] | null = null;
+  let alarmFrom: number | null = null;
   let lastPtr: { x: number; y: number; t: number } | null = null;
   let tapAt: number | null = null;
   let box = { x0: 0, y0: 0, x1: 0, y1: 0 };
@@ -280,9 +302,35 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     if (e.pointerType === 'mouse') return;
     const r = cv.getBoundingClientRect();
     tapAt = e.clientX - r.left;
+    tapY = e.clientY - r.top;
   };
   slot.addEventListener('pointerdown', onDown);
+  let tapY = 0;
+  /** A few chips, tossed from (px, py) in canvas px: they arc out and land on the sand near there. */
+  const toss = (px: number, py: number) => {
+    const n = 3 + Math.floor(Math.random() * 2);
+    const x0 = Math.min(maxX() - 4, Math.max(minX() + 4, cm(px)));
+    // the height they start from: the pointer's height above the ground line, in cm (at the middle depth)
+    const y0 = Math.max(6, (view.gy - py) / (view.S * Math.cos(ALPHA)));
+    for (let i = 0; i < n; i++) {
+      const z = lerp(-6, 12, Math.random());
+      chips.push({ p: [x0, y0, z - 4], v: [(Math.random() - 0.5) * 70, 30 + Math.random() * 40, 10 + Math.random() * 10], rot: Math.random() * TAU, spin: (Math.random() - 0.5) * 18, landed: false, bounced: false, eaten: false, seed: Math.random() * 100 });
+    }
+    if (chips.length > 14) chips.splice(0, chips.length - 14);
+    calm = 6;
+    if (mode === 'away') {
+      awayFor = Math.min(awayFor, modeT + 1.4);
+    } else if (mode !== 'fly' && mode !== 'land' && mode !== 'run' && mode !== 'alarm') {
+      if (mode === 'sit' || mode === 'settle' || mode === 'scrape') setMode('rise');
+      foraging = true;
+    }
+  };
+  let foraging = false;
   const doSomething = () => {
+    if (mode === 'away' || mode === 'fly') {
+      toss(lerp(cl, cr, 0.4 + 0.3 * Math.random()), EXT + H * 0.2);
+      return;
+    }
     if (mode === 'sit') {
       setMode('rise');
       nextAct = clock + 1.0;
@@ -302,10 +350,13 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     }
   });
   slot.addEventListener('click', (e) => {
+    if ((e as PointerEvent).pointerType === 'touch') return;
     const r = cv.getBoundingClientRect();
     const x = e.clientX - r.left;
     const y = e.clientY - r.top;
-    if (x >= box.x0 - 10 && x <= box.x1 + 10 && y >= box.y0 - 10 && y <= box.y1 + 10 && (e as PointerEvent).pointerType !== 'touch') doSomething();
+    // on the bird: it does something; anywhere else on the strip: a few chips
+    if (x >= box.x0 - 10 && x <= box.x1 + 10 && y >= box.y0 - 10 && y <= box.y1 + 10 && mode !== 'away') doSomething();
+    else toss(x, y);
   });
 
   // ---- the swash ----
@@ -340,7 +391,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       placed = true;
       const u = dbgMode === 'walk' && dbgArg ? Number(dbgArg) : 0.62;
       P.x = lerp(minX(), maxX(), Number.isFinite(u) ? u : 0.62);
-      P.z = 2;
+      P.z = -3;
       P.yaw = 0;
       yawGoal = 0;
       plantFeet();
@@ -350,7 +401,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         for (let i = 9; i >= 1; i--) {
           const side = i % 2 ? 1 : -1;
           const [lx, lz] = lat(0);
-          prints.push({ x: P.x - 6 - i * 6.8, z: P.z + 0.6 * Math.sin(i * 0.7) + lz * side * HIP_W, yaw: footYaw(side, 0), t: -100 + i, gone: 0 });
+          prints.push({ x: P.x - 27 - i * 7.6, z: P.z + 0.6 * Math.sin(i * 0.7) + lz * side * HIP_W, yaw: footYaw(side, 0), t: -100 + i, gone: 0 });
           void lx;
         }
       }
@@ -372,40 +423,90 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     // the pointer, in canvas px
     const r = cv.getBoundingClientRect();
     const ptr = st.pointer ? { x: st.pointer.x - r.left, y: st.pointer.y - r.top } : null;
-    if (ptr && lastPtr && t > lastPtr.t) {
-      const sp = Math.hypot(ptr.x - lastPtr.x, ptr.y - lastPtr.y) / Math.max(1 / 120, t - lastPtr.t);
+    // the pointer's own speed is measured on the screen, not against the strip: scrolling the page under a still
+    // pointer is not a hand moving at the bird
+    const raw = st.pointer;
+    if (raw && lastPtr && t > lastPtr.t) {
+      const ddt = Math.max(1 / 120, t - lastPtr.t);
+      const sp = Math.hypot(raw.x - lastPtr.x, raw.y - lastPtr.y) / ddt;
       pv = approach(pv, sp, dt, 0.08);
+      const vx = (raw.x - lastPtr.x) / ddt;
+      const vy = (raw.y - lastPtr.y) / ddt;
+      lastVel = lastVel ? [approach(lastVel[0], vx, dt, 0.08), approach(lastVel[1], vy, dt, 0.08)] : [vx, vy];
     } else if (!ptr) pv = approach(pv, 0, dt, 0.2);
-    lastPtr = ptr ? { ...ptr, t } : null;
+    lastPtr = raw ? { x: raw.x, y: raw.y, t } : null;
     pointer = ptr;
     const g = project(view, [P.x, P.bodyY, P.z]);
     const near = ptr && ptr.y > EXT - 140 && ptr.y < BOT + 120 ? Math.hypot(ptr.x - g[0], (ptr.y - g[1]) * 1.3) : Infinity;
-    const grounded = mode !== 'fly' && mode !== 'away' && mode !== 'land' && mode !== 'run';
+    const grounded = mode !== 'fly' && mode !== 'away' && mode !== 'land' && mode !== 'run' && mode !== 'alarm';
     calm += dt;
+    // the pointer's velocity, px/s, and whether it is coming straight at the bird
+    const vel = ptr && lastVel ? lastVel : [0, 0];
+    const toward = ptr && pv > 1 ? ((g[0] - ptr.x) * vel[0] + (g[1] - ptr.y) * vel[1]) / (Math.hypot(g[0] - ptr.x, g[1] - ptr.y) * Math.hypot(vel[0], vel[1]) + 1e-6) : 0;
+    const inStrip = !!ptr && ptr.y > EXT - 10 && ptr.y < BOT + 10 && ptr.x > cl - 10 && ptr.x < cr + 10;
+    if (!dbgMode && mode === 'away' && inStrip && !tossedThisAbsence && ptr) {
+      // back in the strip while it is gone: a few chips, to bring it back
+      tossedThisAbsence = true;
+      toss(ptr.x, ptr.y);
+    }
     if (!dbgMode && grounded) {
-      if (near < 150 && pv > 950) {
-        takeOff(ptr!.x);
+      if (near < 140 && pv > 1100 && toward > 0.6) {
+        // a fast swipe straight at it: alarm, then off
+        alarmFrom = ptr!.x;
+        setMode('alarm');
         calm = 0;
-      } else if (near < 165 && pv > 40) {
+        wary = 0;
+      } else if (near < 170 && ptr && (pv > 15 || wary > 0)) {
+        // ordinary hovering is safe: it stands, looks at you, sidesteps, and if you stay close, walks off a little
         calm = 0;
+        wary += dt;
         if (mode === 'sit' || mode === 'settle' || mode === 'scrape') {
           setMode('rise');
-          fleeFrom(ptr!.x);
-        } else if (mode === 'stand' || mode === 'walk') {
-          if (mode === 'stand' || Math.abs(target.x - P.x) < 25 || Math.sign(target.x - P.x) === Math.sign(ptr!.x - g[0])) fleeFrom(ptr!.x);
+          target = { x: P.x, z: P.z };
+          queued = 'eye';
+        } else if (mode === 'stand' && !act && wary > 0.3 && wary < 1.4) {
+          startAct('eye');
+        } else if (mode === 'stand' && wary > 1.4 && near < 120) {
+          const dir = g[0] >= ptr.x ? 1 : -1;
+          const room = dir > 0 ? maxX() - P.x : P.x - minX();
+          goTo(P.x + (room > 30 ? dir : -dir) * (28 + 22 * Math.random()), P.z + (Math.random() - 0.5) * 10);
           act = null;
-          if (mode !== 'run') setMode('walk');
+          setMode('walk');
+          wary = 0.6;
         }
-      }
+      } else wary = Math.max(0, wary - dt);
       if (tapAt !== null) {
-        calm = 0;
-        if (mode === 'sit' || mode === 'settle') setMode('rise');
-        fleeFrom(tapAt);
-        if (mode !== 'rise' && mode !== 'run') setMode('walk');
+        toss(tapAt, tapY);
         tapAt = null;
       }
-    } else tapAt = null;
-
+    } else if (tapAt !== null) {
+      toss(tapAt, tapY);
+      tapAt = null;
+    }
+    // chips: they arc, land with a small bounce and lie there
+    for (const c of chips) {
+      if (c.landed || c.eaten) continue;
+      c.v[1] -= 380 * dt;
+      c.p = [c.p[0] + c.v[0] * dt, c.p[1] + c.v[1] * dt, c.p[2] + c.v[2] * dt];
+      c.rot += c.spin * dt;
+      if (c.p[1] <= 0.3) {
+        if (!c.bounced && c.v[1] < -40) {
+          c.bounced = true;
+          c.p[1] = 0.3;
+          c.v = [c.v[0] * 0.35, -c.v[1] * 0.28, c.v[2] * 0.35];
+          c.spin *= 0.4;
+        } else {
+          c.p[1] = 0.3;
+          c.landed = true;
+        }
+      }
+      c.p[0] = Math.min(maxX() + 10, Math.max(minX() - 10, c.p[0]));
+    }
+    // a chip on the sand and the bird on the ground: it goes for it
+    const food = chips.filter((c) => c.landed && !c.eaten);
+    if (!dbgMode && food.length && (mode === 'stand' || (mode === 'walk' && !settleAfter) || foraging) && mode !== 'rise' && grounded && mode !== 'forage' && mode !== 'sit' && mode !== 'settle' && mode !== 'scrape') {
+      setMode('forage');
+    }
     // ---- the modes ----
     modeT += dt;
     let wantY = STAND_Y;
@@ -424,7 +525,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         wantTuck = 1;
         wantHollow = 1;
         wantNeck = 0.08;
-        wantPitch = -0.05;
+        wantPitch = 0.07;
         if (dbgMode === 'sit') break;
         // left long enough, it may get up and go somewhere else: only now and then
         if (modeT > 40 && hash(Math.floor(t / 10) * 1.3) < 0.08) {
@@ -464,7 +565,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         if (!act && t > nextAct && !dbgMode) {
           // first a look back where it came from (or at the pointer), then something of its own
           const r0 = hash(t * 1.7);
-          const pick: Act = calm < 4 ? 'look' : r0 < 0.24 ? 'peck' : r0 < 0.44 ? 'preen' : r0 < 0.6 ? 'stretch' : r0 < 0.78 ? 'call' : 'look';
+          const pick: Act = calm < 4 ? (wary > 0.2 ? 'eye' : 'look') : r0 < 0.24 ? 'peck' : r0 < 0.44 ? 'preen' : r0 < 0.6 ? 'stretch' : r0 < 0.78 ? 'call' : 'look';
           startAct(pick);
         }
         // left alone, it walks to a new spot to settle
@@ -523,25 +624,33 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         if (modeT > 1.2) setMode('sit');
         break;
       }
+      case 'alarm': {
+        // alarmed: a crouch, the head up on a stretched neck, a half-opened bill; then off
+        wantY = STAND_Y - 1.8;
+        wantNeck = 1;
+        wantPitch = 0.12;
+        if (modeT > 0.42) {
+          takeOff(alarmFrom);
+          alarmFrom = null;
+        }
+        break;
+      }
       case 'run': {
-        // a few running steps and wingbeats, then up
-        wantV = RUN_V * smooth(modeT / 0.35);
-        wantSpread = 1;
-        flap = 1;
-        wantDih = -0.05;
-        // already turning a little away from the viewer as it runs, so the wings are seen from above
-        if (modeT > 0.1) yawGoal = Math.cos(P.yaw) >= 0 ? -0.4 : Math.PI + 0.4;
-        wantNeck = 0.6;
-        wantPitch = 0.05;
-        if (modeT > 0.75) {
+        // two or three running steps with the wings opening and beating, then it lifts off
+        wantV = RUN_V * smooth(modeT / 0.3);
+        wantSpread = smooth((modeT - 0.08) / 0.2);
+        flap = smooth((modeT - 0.15) / 0.15);
+        wantDih = 0.1;
+        wantNeck = 0.55;
+        wantPitch = 0.08;
+        if (modeT > 0.55) {
           setMode('fly');
-          // up and away from the viewer a little, so the wings are seen from above
-          yawGoal = Math.cos(P.yaw) >= 0 ? -0.5 : Math.PI + 0.5;
+          yawGoal = Math.cos(P.yaw) >= 0 ? 0 : Math.PI;
         }
         break;
       }
       case 'fly': {
-        wantTuck = 1;
+        wantTuck = smooth((modeT - 0.25) / 0.5); // the legs trail, then tuck
         wantSpread = 1;
         flap = 1;
         wantNeck = 0.3;
@@ -550,13 +659,14 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
           wantY = 24;
           break;
         }
-        wantY = Math.min(22, 14 + modeT * 18);
-        // it leaves by the right, rising away: banking round soon if it took off to the left
-        yawGoal = modeT > (Math.cos(P.yaw) < 0 ? 0.3 : 0.9) ? -0.42 : yawGoal;
+        wantY = Math.min(24, 14 + modeT * 18);
+        // in profile; it leaves by the right, turning round over the strip if it went up to the left
+        yawGoal = modeT > (Math.cos(P.yaw) < 0 ? 0.35 : 9) ? 0 : yawGoal;
         wantV = FLY_V;
         if (P.x * view.S > W + 80) {
           setMode('away');
-          awayFor = 7 + 6 * hash(t);
+          awayFor = 6 + 5 * hash(t);
+          tossedThisAbsence = false;
         }
         break;
       }
@@ -566,50 +676,84 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         wantSpread = 1;
         if (modeT > awayFor) {
           setMode('land');
-          landX = lerp(minX() + 20, maxX() - 30, 0.25 + 0.6 * hash(t * 3.3));
+          const food2 = chips.filter((c) => c.landed && !c.eaten);
+          const fx2 = food2.length ? food2.reduce((a2, c) => a2 + c.p[0], 0) / food2.length : lerp(minX() + 20, maxX() - 30, 0.25 + 0.6 * hash(t * 3.3));
+          // it lands a little short of the chips, on the side it comes in from
+          landX = Math.min(maxX(), Math.max(minX(), fx2 + (food2.length ? 22 : 0)));
           P.x = cm(W) + 40;
-          const tz = lerp(-4, 10, hash(t));
-          P.z = tz - 36;
+          const tz = food2.length ? food2[0].p[2] : lerp(-4, 10, hash(t));
+          P.z = tz;
           P.bodyY = 30;
-          P.yaw = Math.atan2(36, landX - P.x);
-          yawGoal = P.yaw;
+          P.yaw = Math.PI;
+          yawGoal = Math.PI;
           speed = 95;
           P.tuck = 1;
           target = { x: landX, z: tz };
+          brakeT = -1;
         }
         break;
       }
       case 'land': {
-        // a glide in, descending; the last second wings raised, legs down, then the touch-down and a few steps
-        const dx = Math.hypot(P.x - target.x, P.z - target.z);
+        // the glide in, descending; then wings raised, tail fanned, feet reaching; two braking beats; touch-down; the
+        // wings fold and it shuffles them into place
+        const dx = Math.abs(P.x - target.x);
         const k = clamp01(dx / 190);
-        if (P.bodyY > 0.5 + STAND_Y) yawGoal = Math.atan2(target.z - P.z, target.x - P.x);
         wantSpread = 1;
         if (P.bodyY > 0.5 + STAND_Y) {
           wantY = STAND_Y + (30 - STAND_Y) * Math.pow(k, 0.9);
-          wantV = lerp(28, 95, smooth(k));
-          wantTuck = dx < 45 ? 0 : 1;
-          wantDih = dx < 50 ? 0.8 : 0.12;
-          wantHand = dx < 50 ? -0.6 : 0;
-          wantPitch = dx < 50 ? 0.3 : 0.02;
-          flap = dx > 120 ? 0.35 : 0;
+          wantV = lerp(26, 95, smooth(k));
+          wantTuck = dx < 60 ? 0 : 1;
+          landReach = dx < 60 ? 1 : 0;
+          wantDih = dx < 60 ? 1.15 : 0.12;
+          wantHand = dx < 60 ? -0.5 : 0;
+          wantPitch = dx < 60 ? 0.32 : 0.02;
+          if (dx < 34 && brakeT < 0) brakeT = t;
+          flap = brakeT >= 0 && t - brakeT < 0.62 ? 1 : 0;
           if (P.bodyY < STAND_Y + 1.2) {
             P.bodyY = STAND_Y;
             plantFeet();
             landedT = t;
+            landReach = 0;
           }
         } else {
           wantY = STAND_Y;
-          wantDih = 1.0;
-          wantSpread = 1 - smooth((t - landedT - 0.35) / 0.6);
+          wantDih = 1.1;
+          wantSpread = 1 - smooth((t - landedT - 0.3) / 0.55);
           wantHand = -0.4;
           wantV = Math.max(0, 22 - (t - landedT) * 30);
-          if (t - landedT > 1.2) {
+          if (t - landedT > 1.0) {
             setMode('stand');
             calm = 5;
-            queued = 'look';
+            startAct('shuffle');
           }
         }
+        break;
+      }
+      case 'forage': {
+        // to the nearest chip at a trot, then eat it: a peck and a toss of the head to swallow
+        const food2 = chips.filter((c) => c.landed && !c.eaten);
+        if (!food2.length) {
+          foraging = false;
+          setMode('stand');
+          calm = 6;
+          break;
+        }
+        const hx = (c: Chip) => Math.hypot(c.p[0] - (P.x + Math.cos(P.yaw) * 9), c.p[2] - (P.z + Math.sin(P.yaw) * 9));
+        const c0 = food2.reduce((a2, c) => (hx(c) < hx(a2) ? c : a2));
+        const d = hx(c0);
+        if (act?.name === 'eat') {
+          if (act.t > ACT_DUR.eat * 0.42 && !c0.eaten && d < 6) c0.eaten = true;
+          break;
+        }
+        if (d < 3.5) {
+          startAct('eat');
+          break;
+        }
+        // aim so that the bill, not the feet, arrives at the chip
+        yawGoal = Math.atan2(c0.p[2] - P.z, c0.p[0] - P.x);
+        const off = Math.abs(turnDiff(P.yaw, yawGoal));
+        wantV = off > 0.5 ? 0 : HURRY_V * 1.15 * smooth(d / 5) * (1 - off / 0.5);
+        wantNeck = 0.7;
         break;
       }
     }
@@ -669,6 +813,24 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
             aNeck = 0.15 * k;
             break;
           }
+          case 'eye': {
+            // it turns its head and looks at you
+            const k = win(u, 0.06, 0.88, 0.14);
+            aHeadYaw = Math.max(-1.35, Math.min(1.35, wrapPi(P.yaw - Math.PI / 2))) * 0.9 * k;
+            aNeck = 0.25 * k;
+            aHeadPitch = 0.08 * k;
+            break;
+          }
+          case 'eat': {
+            // the peck, then the head tossed up to swallow
+            const down = win(u, 0.08, 0.45, 0.1);
+            const up = win(u, 0.5, 0.86, 0.08);
+            aHeadPitch = -1.2 * down + 0.75 * up;
+            aPitch = -0.32 * down + 0.06 * up;
+            aNeck = 0.15 * down + 0.35 * up;
+            aBill = 0.35 * win(u, 0.3, 0.46, 0.04) + 0.3 * win(u, 0.56, 0.72, 0.05);
+            break;
+          }
           case 'shuffle':
             aRoll = 0.08 * Math.sin(act.t * 14) * win(u, 0, 1, 0.2);
             break;
@@ -714,8 +876,9 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     P.headPitch = approach(P.headPitch, (mode === 'sit' ? 0.06 : 0) + aHeadPitch, dt, 0.09);
     P.bill = approach(P.bill, clamp01(aBill), dt, 0.05);
     P.preen = approach(P.preen, aPreen, dt, 0.12);
-    const hg = act?.name === 'look' ? aHeadYaw : headGoal * (mode === 'walk' || mode === 'run' ? 0.2 : 1);
-    P.headYaw = approach(P.headYaw, hg, dt, act?.name === 'look' ? 0.18 : 0.3);
+    const looking = act?.name === 'look' || act?.name === 'eye';
+    const hg = looking ? aHeadYaw : headGoal * (mode === 'walk' || mode === 'run' || mode === 'forage' || mode === 'alarm' ? 0.2 : 1);
+    P.headYaw = approach(P.headYaw, hg, dt, looking ? 0.2 : 0.3);
     P.headRoll = approach(P.headRoll, mode === 'sit' ? 0.06 : 0, dt, 0.4);
     // wings
     if (flap > 0) flapPh += dt * (mode === 'run' ? 4.2 : 3.3) * TAU * (0.4 + 0.6 * flap);
@@ -724,16 +887,18 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       const w = P.wings[i];
       const upstroke = flap > 0 ? Math.max(0, Math.cos(flapPh)) : 0; // the wing rising: the hand folds in a little
       w.spread = approach(w.spread, wantSpread * (1 - 0.22 * upstroke * flap), dt, wantSpread > w.spread ? 0.08 : 0.22);
-      const dih = wantDih + flap * (0.5 * beat + 0.1);
+      const dih = wantDih + flap * (0.6 * beat + 0.28);
       w.dihedral = approach(w.dihedral, dih, dt, flap > 0 ? 0.03 : 0.15);
-      w.hand = approach(w.hand, wantHand + flap * (beat > 0 ? -0.35 * beat : -0.15 * beat), dt, flap > 0 ? 0.04 : 0.15);
+      w.hand = approach(w.hand, wantHand + flap * (upstroke > 0 ? -0.35 * upstroke : 0.12 * beat), dt, flap > 0 ? 0.04 : 0.15);
+      // the upstroke: the wrist leads, the primaries fold back
+      w.sweep = approach(w.sweep ?? 0, flap * 0.95 * upstroke, dt, 0.05);
       // the stretch: the wing on the viewer's side
       const nearSide = Math.sin(P.yaw) * (i === 0 ? 1 : -1) < 0 ? 1 : 0;
       const sideK = Math.cos(P.yaw) >= 0 ? (i === 1 ? 1 : 0) : i === 0 ? 1 : 0;
       void nearSide;
       w.stretch = approach(w.stretch, aStretch * sideK, dt, 0.14);
     }
-    P.tail = approach(P.tail, aStretch * 1.2 + (mode === 'land' ? 1.5 : 0), dt, 0.2);
+    P.tail = approach(P.tail, aStretch * 1.2 + (mode === 'land' ? 2.2 : 0), dt, 0.2);
 
     // ---- feet: planted, stepping when the body has moved on (or turned) ----
     if (grounded2 && P.tuck < 0.6) {
@@ -777,12 +942,27 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         break;
       }
     } else if (P.tuck >= 0.6 || !grounded2) {
-      // tucked, or in the air: the feet hang under the body (spread for the touch-down when the legs are down)
+      // tucked, or in the air: trailing behind after take-off, reaching forward and down to land
       for (let i = 0; i < 2; i++) {
         const s = i === 0 ? 1 : -1;
         const h = homeOf(s);
         const down = 1 - P.tuck;
-        P.feet[i] = { p: [h[0] - fx * (2.5 - 2 * down), Math.max(0, P.bodyY - 9 - 1.5 * down), h[2] - fz * (2.5 - 2 * down)], yaw: footYaw(s), curl: 1 - 0.8 * down };
+        const reach = landReach;
+        const back = lerp(6.5, -3.5, reach) * down + 2.5 * (1 - down);
+        const drop = lerp(7.5, 10.5, reach) * down + 8.5 * (1 - down);
+        P.feet[i] = { p: [h[0] - fx * back, Math.max(0, P.bodyY - drop), h[2] - fz * back], yaw: footYaw(s), curl: lerp(0.8, 0.15, reach) };
+        swing[i].on = false;
+      }
+    }
+    // the stretch: the leg on the stretching wing's side reaches back and down with it
+    if (act?.name === 'stretch' && grounded2 && P.tuck < 0.6) {
+      const i = Math.cos(P.yaw) >= 0 ? 1 : 0;
+      const k2 = smooth(win(act.t / ACT_DUR.stretch, 0.15, 0.78, 0.15));
+      if (k2 > 0.01) {
+        const s2 = i === 0 ? 1 : -1;
+        const h2 = homeOf(s2);
+        const base = swing[i].on ? P.feet[i].p : h2;
+        P.feet[i] = { p: [lerp(base[0], h2[0] - fx * 8, k2), lerp(base[1], 3.2, k2), lerp(base[2], h2[2] - fz * 8, k2)], yaw: footYaw(s2), curl: 0.6 * k2 };
         swing[i].on = false;
       }
     }
@@ -832,6 +1012,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   };
   let settleAfter = false;
   let landedT = 0;
+  let brakeT = -1;
+  let landReach = 0;
 
   // ---- drawing ----
   const paperOf = () => [237, 219, 197];
@@ -858,6 +1040,50 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       const a = (1 - p.gone) * (0.35 + 0.65 * (1 - smooth(age / 220)));
       drawPrint(ctx, view, p, a);
     }
+    // the chips: small curled golden flakes, lying flat (seen a little from above, like the prints), tumbling in the air
+    for (const c of chips) {
+      if (c.eaten) continue;
+      const q = project(view, c.p);
+      if (!c.landed) {
+        const sq = project(view, [c.p[0], 0, c.p[2]]);
+        ctx.fillStyle = 'rgba(110,84,56,0.18)';
+        ctx.beginPath();
+        ctx.ellipse(sq[0], sq[1], 1.3 * view.S, 0.45 * view.S, 0, 0, TAU);
+        ctx.fill();
+      }
+      const rx = 1.15 * view.S;
+      const ry = (c.landed ? 0.62 : 0.4 + 0.5 * Math.abs(Math.sin(c.rot))) * view.S;
+      ctx.save();
+      ctx.translate(q[0], q[1]);
+      ctx.rotate(c.landed ? (c.seed % 1) - 0.5 : c.rot * 0.3);
+      const pth = new Path2D();
+      for (let i = 0; i <= 9; i++) {
+        const a = (i / 9) * TAU;
+        const wob = 1 + 0.16 * Math.sin(a * 3 + c.seed);
+        const x = Math.cos(a) * rx * wob;
+        const y = Math.sin(a) * ry * wob;
+        if (i === 0) pth.moveTo(x, y);
+        else pth.lineTo(x, y);
+      }
+      pth.closePath();
+      ctx.fillStyle = 'rgb(232,186,92)';
+      ctx.fill(pth);
+      ctx.strokeStyle = 'rgba(120,80,30,0.8)';
+      ctx.lineWidth = Math.max(0.6, 0.18 * view.S);
+      ctx.stroke(pth);
+      ctx.fillStyle = 'rgba(255,240,190,0.7)';
+      ctx.beginPath();
+      ctx.ellipse(-rx * 0.25, -ry * 0.2, rx * 0.35, ry * 0.25, 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+    // the hint, while it is gone
+    const gone = mode === 'away' && modeT > 0.8 && !still;
+    if (gone !== (hint.dataset.on !== undefined)) {
+      if (gone) hint.dataset.on = '';
+      else delete hint.dataset.on;
+    }
+    hint.style.left = `${cl}px`;
     // the gull's shadow on the sand: the sun to the north and 53° up, so it falls a little toward the viewer
     {
       const h = P.bodyY;
@@ -1103,6 +1329,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       else if (mode !== 'run') setMode('walk');
     },
     takeoff: () => takeOff(null),
+    toss: (x: number, y: number) => toss(x, y),
+    chips: () => chips.map((c) => ({ x: c.p[0], y: c.p[1], landed: c.landed, eaten: c.eaten })),
     /** for captures: keep it from wandering off to settle (resets its sense of being left alone, not its alarm) */
     stay: () => {
       calm = 4;

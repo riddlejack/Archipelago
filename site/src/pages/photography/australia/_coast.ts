@@ -31,8 +31,7 @@ let water: ReturnType<typeof mountCoastWater> | null = null;
 let sand: ReturnType<typeof mountSand> | null = null;
 let gull: ReturnType<typeof mountGull> | null = null;
 let rail: HTMLElement | null = null;
-let railOp = 1;
-let railHide = 0;
+let railGone = false;
 let lastNow = 0;
 let chart: HTMLElement | null = null;
 let chartGeo: { places: Record<string, [number, number, string, number, string]>; timeOnly: Record<string, [number, string]> } | null = null;
@@ -91,7 +90,7 @@ function setChart(id: string | null) {
 registerRoomLayer('australia', {
   animate: true,
   wants(st: LayerState) {
-    return !!gull?.wants(st) || Math.abs(railOp - (1 - railHide)) > 0.002;
+    return !!gull?.wants(st);
   },
   mount(hosts: LayerHosts, st: LayerState) {
     const still = phone() || st.reducedMotion;
@@ -117,29 +116,30 @@ registerRoomLayer('australia', {
         chartGeo = null;
       }
     }
-    // the rail eases on its own clock
-    if (rail) rail.style.transition = 'none';
+    // the rail: wholly there or wholly gone, a 200 ms fade between
+    if (rail) rail.style.transition = 'opacity 200ms ease, visibility 0s linear 200ms';
   },
   frame(st: LayerState) {
     const dt = lastNow ? Math.min(0.1, (st.now - lastNow) / 1000) : 0;
     lastNow = st.now;
     water?.frame(st);
     gull?.frame(st);
-    // the rail: out while the water is under it, back on the sand
-    railHide = water ? water.railHide(st) : 0;
-    const want = 1 - railHide;
-    railOp = dt > 0 && !st.reducedMotion ? railOp + (want - railOp) * (1 - Math.exp(-dt / 0.22)) : want;
-    if (Math.abs(railOp - want) < 0.002) railOp = want;
-    if (rail) {
-      const v = railOp > 0.995 ? '' : railOp.toFixed(3);
-      if (rail.style.opacity !== v) rail.style.opacity = v;
-      const vis = railOp < 0.01 ? 'hidden' : '';
-      if (rail.style.visibility !== vis) rail.style.visibility = vis;
+    // the rail: gone while the water is under it, back on the sand; never half there
+    const gone = water ? water.railGone(st, railGone) : false;
+    if (gone !== railGone) {
+      railGone = gone;
+      if (rail) {
+        rail.style.transition = gone ? 'opacity 200ms ease, visibility 0s linear 200ms' : 'opacity 200ms ease, visibility 0s';
+        rail.style.opacity = gone ? '0' : '';
+        rail.style.visibility = gone ? 'hidden' : '';
+      }
     }
+    void dt;
     // the chart: in the rail while the coast is on screen
     if (chart && coastSec) {
       const r = coastSec.getBoundingClientRect();
-      const on = r.top < st.vh * 0.55 && r.bottom > st.vh * 0.35;
+      // with a margin each way, so scrolling back and forth at the coast's head or foot does not toggle it
+      const on = chartShown ? r.top < st.vh * 0.7 && r.bottom > st.vh * 0.2 : r.top < st.vh * 0.5 && r.bottom > st.vh * 0.4;
       if (on !== chartShown) {
         chartShown = on;
         chart.hidden = !on;

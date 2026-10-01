@@ -24,6 +24,8 @@ export interface WingPose {
   hand: number;
   /** a stretch: the wing reaching down and back beside the tail (0..1) */
   stretch: number;
+  /** the hand swept back from the wrist (rad-ish, 0..1.2): the upstroke, wrist leading */
+  sweep?: number;
 }
 export interface FootPose {
   /** world, cm: x along the strip, y up, z toward the viewer */
@@ -76,9 +78,9 @@ const INK = 'rgba(24,27,34,0.92)';
 const WHITE_TOP = [252, 251, 248];
 const WHITE_MID = [238, 240, 242];
 const WHITE_LOW = [196, 205, 216];
-const WING = [164, 198, 216];
-const WING_LIGHT = [198, 222, 234];
-const WING_SHADE = [124, 160, 184];
+const WING = [182, 194, 204];
+const WING_LIGHT = [208, 216, 224];
+const WING_SHADE = [146, 160, 176];
 const BLACK = 'rgba(28,30,36,0.96)';
 const RED = [212, 58, 44];
 const RED_DARK = [140, 34, 30];
@@ -193,6 +195,7 @@ function bodyAt(a: number): [number, number, number] {
   return [0, 0.5, 0.5];
 }
 /** The head's stations along its own axis (cm from the head's centre): [a, centre height, half-height, half-width]. */
+const HEAD_K = 1.16; // the photograph's bird: a large rounded head
 const HEAD: [number, number, number, number][] = [
   [-3.9, 0.1, 2.4, 2.4],
   [-3.2, 0.15, 3.3, 3.0],
@@ -222,7 +225,7 @@ function wingGeom(o: V3, fr: Frame, w: WingPose, side: number) {
   const e1o = norm(add(mul(lat, Math.cos(w.dihedral)), mul(fr.U, Math.sin(w.dihedral))));
   const e2o = back;
   // the stretch: the wing reaching down and back beside the tail
-  const e1s = norm(add(add(mul(back, 0.95), mul(fr.U, -0.32)), mul(lat, 0.35)));
+  const e1s = norm(add(add(mul(back, 0.9), mul(fr.U, -0.45)), mul(lat, 0.3)));
   const e2s = norm(add(mul(fr.U, -0.55), mul(back, -0.45)));
   const k = smooth(sp);
   let e1 = norm(mix3(e1f, e1o, k));
@@ -233,24 +236,26 @@ function wingGeom(o: V3, fr: Frame, w: WingPose, side: number) {
   }
   // orthogonalise the chord against the span
   e2 = norm(sub(e2, mul(e1, dot(e2, e1))));
-  const ko = Math.max(k, w.stretch * 0.6);
+  const ko = Math.max(k, w.stretch * 0.22); // a stretched wing is slim: opened only a little, reaching back
   const spanL = lerp(27.5, 45, Math.max(k, w.stretch * 0.35));
-  const chordK = 1;
+  const chordK = 1 - 0.32 * w.stretch;
   // the root: at the shoulder, on the body's side
   const root = at(o, fr, lerp(6.0, 3.2, k), lerp(4.6, 4.4, k), side * lerp(5.3, 2.6, k));
   // the hand bends at the wrist about the chord axis
   const wristS = 0.44;
   const hand = w.hand * k;
   let e1h = norm(rot(e1, e2, -side * hand * (dot(e1, lat) >= 0 ? 1 : -1)));
-  // a gull's hand sweeps back from the wrist in flight
-  e1h = norm(add(e1h, mul(back, 0.42 * k)));
+  // a gull's hand sweeps back from the wrist in flight, more on the upstroke (wrist leading, primaries trailing)
+  e1h = norm(add(e1h, mul(back, 0.42 * k + (w.sweep ?? 0) * k)));
   // planform: leading and trailing edges (u, cm back from the leading line) along the span s (0..1)
-  const S0 = [0, 0.2, 0.44, 0.6, 0.8, 0.93, 1];
+  const S0 = [0, 0.2, 0.42, 0.52, 0.66, 0.8, 0.92, 1];
   // folded: a long tapering blade with a pointed tip; open: the arm's broad chord, the wrist forward, the hand
-  const LEf = [0.6, -0.2, -0.4, -0.3, 0.2, 0.6, 1.1];
-  const TEf = [5.6, 7.4, 6.8, 5.6, 3.8, 2.5, 1.4];
-  const LEo = [0, -0.6, -1.6, -0.9, 0.6, 2.1, 3.3];
-  const TEo = [12, 11.6, 10.4, 8.8, 6.4, 4.8, 3.6];
+  const LEf = [0.6, -0.2, -0.4, -0.35, -0.2, 0.3, 0.7, 1.1];
+  const TEf = [5.6, 7.4, 6.8, 6.2, 5.2, 3.6, 2.4, 1.4];
+  // open: a broad arm, the wrist's bump on the leading edge, a narrow hand tapering to a pointed tip, the trailing
+  // edge a little concave along the hand
+  const LEo = [0, -0.7, -1.9, -1.7, -0.6, 1.0, 2.7, 4.3];
+  const TEo = [11, 10.6, 9.6, 8.1, 6.9, 5.7, 4.8, 4.4];
   const LE = LEf.map((x, i) => lerp(x, LEo[i], ko));
   const TE = TEf.map((x, i) => lerp(x, TEo[i], ko));
   const P = (s: number, u: number): V3 => {
@@ -271,7 +276,7 @@ function wingGeom(o: V3, fr: Frame, w: WingPose, side: number) {
   const tipLead: V3[] = [];
   const tipTrail: V3[] = [];
   for (let i = 0; i <= 6; i++) {
-    const s = 0.66 + (i / 6) * 0.34;
+    const s = 0.7 + (i / 6) * 0.3;
     const j = S0.findIndex((x) => x >= s);
     const j0 = Math.max(1, j);
     const kk = (s - S0[j0 - 1]) / (S0[j0] - S0[j0 - 1]);
@@ -284,8 +289,9 @@ function wingGeom(o: V3, fr: Frame, w: WingPose, side: number) {
   // a pale band along the secondaries' trailing edge (the white crescent of the folded tertials)
   const band: V3[] = [];
   for (let i = 0; i <= 5; i++) band.push(P(0.05 + i * 0.11, lerp(TE[0], TE[3], i / 5) - 1.3));
-  const normal = norm(cross(e1, e2));
-  return { outline, tip, spots, band, root, normal, e1 };
+  // the upper surface's normal (the left wing's e1 × e2 points up; the right wing's down)
+  const normal = mul(norm(cross(e1, e2)), side);
+  return { outline, tip, spots, band, root, normal, e1, k };
 }
 
 /** Draw the gull. Returns its box. `paper` is the ground colour (for the sand lip of the hollow). */
@@ -353,7 +359,7 @@ export function drawGull(ctx: CanvasRenderingContext2D, v: View, P: GullPose, pa
       const fluff = 1 + 0.1 * (1 - nk) * (1 - nf);
       const h = lerp(p[2], q[2], k) * fluff;
       const w = lerp(p[3], q[3], k) * fluff;
-      head.push({ c: at(headC, hfr, a + 0.4, lerp(p[1], q[1], k), 0), ax: [mul(hF, Math.min(2.4, Math.max(0.6, h * 0.55))), mul(hU, h), mul(hL, w)] });
+      head.push({ c: at(headC, hfr, (a + 0.4) * HEAD_K, lerp(p[1], q[1], k) * HEAD_K, 0), ax: [mul(hF, Math.min(2.8, Math.max(0.6, h * 0.55 * HEAD_K))), mul(hU, h * HEAD_K), mul(hL, w * HEAD_K)] });
     }
   }
 
@@ -363,8 +369,8 @@ export function drawGull(ctx: CanvasRenderingContext2D, v: View, P: GullPose, pa
     const foot = P.feet[i];
     const ankle = add(foot.p, [0, 0.55, 0]);
     // two bones in the plane of the hip, the ankle and the body's forward; the joint bends backward
-    const l1 = 6.6;
-    const l2 = 5.3;
+    const l1 = 5.4;
+    const l2 = 4.8;
     const d = sub(ankle, hip);
     const dist = Math.min(l1 + l2 - 0.05, Math.max(Math.abs(l1 - l2) + 0.05, Math.hypot(d[0], d[1], d[2])));
     const dn = norm(d);
@@ -426,22 +432,52 @@ export function drawGull(ctx: CanvasRenderingContext2D, v: View, P: GullPose, pa
       all.forEach(pushBox);
       // a bill pointing away goes behind the head
       drawHead(ctx, v, headC, hfr, P, lw, seed, 'far');
-      // contour under: each bead grown by the line's weight and nudged down (the shadow side), in ink
+      // the one outline of body, neck and head, traced from the beads' union; the brush goes round it once,
+      // swelling on the shadow side, thinning and breaking where the light falls
+      const sil = silhouette(all, Math.max(0.9, S * 0.3));
+      if (sil.length < 8) return;
+      const silPath = new Path2D();
+      sil.forEach((q, i) => (i ? silPath.lineTo(q[0], q[1]) : silPath.moveTo(q[0], q[1])));
+      silPath.closePath();
       ctx.fillStyle = INK;
-      ctx.beginPath();
-      for (const e of all) ctx.ellipse(e.x, e.y + lw * 0.32, e.r1 + lw * 0.92, e.r2 + lw * 0.92, e.a, 0, TAU);
-      ctx.fill('nonzero');
-      // fills over: one wash for the whole mass, white above, a cool grey under the belly
-      const top = Math.min(...all.map((e) => e.y - Math.max(e.r1, e.r2)));
-      const bot = Math.max(...all.map((e) => e.y + Math.max(e.r1, e.r2)));
+      inkContour(ctx, v, sil, lw * 1.1, seed + 1, { top: 0.3, bottom: 1.55, breaks: 0.62 });
+      // the wash: white, warming a little toward the top where the sun is, a soft cool shade gathering under the
+      // belly and the breast
+      const top = Math.min(...sil.map((q) => q[1]));
+      const bot = Math.max(...sil.map((q) => q[1]));
       const g = ctx.createLinearGradient(0, top, 0, bot);
       g.addColorStop(0, rgb(WHITE_TOP));
-      g.addColorStop(0.55, rgb(WHITE_MID));
+      g.addColorStop(0.6, rgb(WHITE_MID));
       g.addColorStop(1, rgb(WHITE_LOW));
       ctx.fillStyle = g;
-      ctx.beginPath();
-      for (const e of all) ctx.ellipse(e.x, e.y, e.r1, e.r2, e.a, 0, TAU);
-      ctx.fill('nonzero');
+      ctx.fill(silPath);
+      ctx.save();
+      ctx.clip(silPath);
+      {
+        // a soft inner shade along the lower edge: the outline stroked wide and blurred, fading out toward the top
+        const sg = ctx.createLinearGradient(0, top, 0, bot);
+        sg.addColorStop(0, 'rgba(120,136,158,0)');
+        sg.addColorStop(0.45, 'rgba(120,136,158,0)');
+        sg.addColorStop(1, 'rgba(120,136,158,0.42)');
+        ctx.filter = `blur(${(S * 1.1).toFixed(1)}px)`;
+        ctx.strokeStyle = sg;
+        ctx.lineWidth = S * 3.2;
+        ctx.translate(0, S * 0.8);
+        ctx.stroke(silPath);
+        ctx.translate(0, -S * 0.8);
+        // the near wing's shadow on the flank
+        const near = wings.reduce((a, b) => (centroidZ(v, a.g.outline) > centroidZ(v, b.g.outline) ? a : b));
+        if (P.wings[near.i].spread < 0.5 && Math.abs(fr.F[0]) > 0.3) {
+          const wp = near.g.outline.map((p) => project(v, p));
+          ctx.filter = `blur(${(S * 0.7).toFixed(1)}px)`;
+          ctx.fillStyle = 'rgba(110,124,146,0.3)';
+          ctx.translate(0, S * 0.9);
+          ctx.fill(smoothPath(wp));
+          ctx.translate(0, -S * 0.9);
+        }
+        ctx.filter = 'none';
+      }
+      ctx.restore();
       // the mantle: a pale grey saddle on the back between the wings, seen when it faces up
       {
         const pts = [at(O, fr, 6, 4.8, 3.2), at(O, fr, -2, 6.3, 3.6), at(O, fr, -10, 3.6, 2.4), at(O, fr, -10, 3.6, -2.4), at(O, fr, -2, 6.3, -3.6), at(O, fr, 6, 4.8, -3.2)].map((p) => project(v, p));
@@ -450,7 +486,8 @@ export function drawGull(ctx: CanvasRenderingContext2D, v: View, P: GullPose, pa
         for (const e of body.map((b) => beadEllipse(v, b))) ctx.ellipse(e.x, e.y, e.r1, e.r2, e.a, 0, TAU);
         ctx.clip('nonzero');
         const side = Math.abs(fr.F[0]);
-        ctx.fillStyle = rgb(WING, 0.9 * smooth((side - 0.25) / 0.5));
+        ctx.filter = `blur(${(S * 0.5).toFixed(1)}px)`;
+        ctx.fillStyle = rgb(WING, 0.85 * smooth((side - 0.25) / 0.5));
         ctx.fill(smoothPath(pts));
         ctx.restore();
       }
@@ -466,6 +503,7 @@ export function drawGull(ctx: CanvasRenderingContext2D, v: View, P: GullPose, pa
       ctx.fillStyle = g2;
       ctx.fillRect(chin[0] - 7 * S, chin[1] - 5 * S, 14 * S, 14 * S);
       ctx.restore();
+      ctx.filter = 'none';
       // the head's details: the eye, the bill
       drawHead(ctx, v, headC, hfr, P, lw, seed, 'near');
     },
@@ -518,11 +556,11 @@ const TOES: [number, number][] = [
   [0, 4.6],
   [-0.48, 3.7],
 ];
-export function footPoints(f: FootPose): { heel: V3; tips: V3[]; mids: V3[] } {
+export function footPoints(f: FootPose, spread = 1): { heel: V3; tips: V3[]; mids: V3[] } {
   const heel = f.p;
   const c = clamp01(f.curl);
   const tips = TOES.map(([a, l]) => {
-    const ang = f.yaw + a * (1 - 0.7 * c);
+    const ang = f.yaw + a * spread * (1 - 0.7 * c);
     const len = l * (1 - 0.35 * c);
     const flat: V3 = [Math.cos(ang), 0, Math.sin(ang)];
     const dir = norm(mix3(flat, [Math.cos(f.yaw) * 0.3, -1, Math.sin(f.yaw) * 0.3], c * 0.85));
@@ -560,66 +598,82 @@ function drawFoot(ctx: CanvasRenderingContext2D, v: View, f: FootPose, lw: numbe
 /** The brush contour of Abisko's team, drawn in units of 10 cm so its tremor has the same grain at any size. */
 function inkContour(ctx: CanvasRenderingContext2D, v: View, pts: Pt[], lw: number, seed: number, o: { top?: number; bottom?: number; breaks?: number }) {
   const k = v.S * 10;
+  // clockwise on screen, so the brush's outward normal is outward (its weight falls on the underside)
+  let area = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    const q = pts[(i + 1) % pts.length];
+    area += p[0] * q[1] - q[0] * p[1];
+  }
+  const ring = area < 0 ? [...pts].reverse() : pts;
   ctx.save();
   ctx.scale(k, k);
-  contour(ctx, spline(pts.map(([x, y]) => [x / k, y / k] as Pt), true, 0.05), lw / k, seed, o);
+  contour(ctx, spline(ring.map(([x, y]) => [x / k, y / k] as Pt), true, 0.05), lw / k, seed, o);
   ctx.restore();
+}
+
+/** An open wing is drawn as if seen from higher than the bird (up to 46°): seen truly from 16° a wing out to the
+ *  side is a sliver, and a drawing of a flying gull in profile shows its wing's shape. Folded wings are not changed. */
+function wingProjector(v: View, root: V3, k: number) {
+  const a = lerp(v.alpha, 0.8, smooth(k));
+  const r = project(v, root);
+  return {
+    alpha: a,
+    p: (p: V3): Pt => {
+      const d = sub(p, root);
+      return [r[0] + d[0] * v.S, r[1] - (d[1] * Math.cos(a) - d[2] * Math.sin(a)) * v.S];
+    },
+  };
 }
 
 function drawWing(ctx: CanvasRenderingContext2D, v: View, g: ReturnType<typeof wingGeom>, lw: number, seed: number, w: WingPose) {
   const S = v.S;
-  const pts = g.outline.map((p) => project(v, p));
+  const W = wingProjector(v, g.root, g.k);
+  const pts = g.outline.map(W.p);
   const path = smoothPath(pts);
+  // which face shows: the upper (silver grey) or the under (paler, nearly white)
+  const view: V3 = [0, Math.sin(W.alpha), Math.cos(W.alpha)];
+  // the downstroke (a wing below the horizontal) shows its pale underside; otherwise whichever face the view sees
+  const under = g.k > 0.3 && (w.dihedral < -0.05 || dot(g.normal, view) < 0);
   ctx.fillStyle = INK;
-  inkContour(ctx, v, pts, lw * 0.95, seed + 3, { top: 0.55, bottom: 1.4, breaks: 0.3 });
-  // the wash: lighter at the leading edge, a cooler shade toward the trailing edge; the underside (seen from
-  // below in flight) a shade darker
-  const under = g.normal[1] < -0.2 && w.spread > 0.5;
-  const a = project(v, g.outline[2]);
-  const b = project(v, g.outline[g.outline.length - 3]);
+  inkContour(ctx, v, pts, lw * 1.05, seed + 3, { top: 0.35, bottom: 1.7, breaks: 0.5 });
+  // the wash: lighter along the leading edge, a darker grey at the trailing edge (soft)
+  const a = W.p(g.outline[2]);
+  const b = W.p(g.outline[g.outline.length - 3]);
   const gr = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
-  gr.addColorStop(0, rgb(under ? WING : WING_LIGHT));
-  gr.addColorStop(0.6, rgb(under ? WING_SHADE : WING));
-  gr.addColorStop(1, rgb(WING_SHADE));
+  if (under) {
+    gr.addColorStop(0, 'rgb(240,242,244)');
+    gr.addColorStop(0.7, 'rgb(226,230,234)');
+    gr.addColorStop(1, 'rgb(186,194,204)');
+  } else {
+    gr.addColorStop(0, rgb(WING_LIGHT));
+    gr.addColorStop(0.55, rgb(WING));
+    gr.addColorStop(1, rgb(WING_SHADE));
+  }
   ctx.fillStyle = gr;
   ctx.fill(path);
   ctx.save();
   ctx.clip(path);
-  // the pale crescent along the secondaries' edge
-  const band = g.band.map((p) => project(v, p));
-  ctx.strokeStyle = 'rgba(250,251,252,0.6)';
-  ctx.lineWidth = 0.5 * S;
-  ctx.lineCap = 'round';
+  // a soft shade pooled toward the trailing edge, blurred
+  ctx.filter = `blur(${(S * 0.9).toFixed(1)}px)`;
+  ctx.strokeStyle = under ? 'rgba(150,160,174,0.35)' : 'rgba(118,132,150,0.32)';
+  ctx.lineWidth = S * 1.6;
   ctx.beginPath();
-  ctx.moveTo(band[0][0], band[0][1]);
-  for (const p of band.slice(1)) ctx.lineTo(p[0], p[1]);
+  const half = Math.floor(pts.length / 2);
+  for (let i = half; i < pts.length; i++) (i === half ? ctx.moveTo(pts[i][0], pts[i][1]) : ctx.lineTo(pts[i][0], pts[i][1]));
   ctx.stroke();
-  // the black primaries, and the white spots on them
-  const tip = g.tip.map((p) => project(v, p));
+  ctx.filter = 'none';
+  // the black primaries, and the white mirrors on them
+  const tip = g.tip.map(W.p);
   ctx.fillStyle = BLACK;
   ctx.fill(smoothPath(tip));
   ctx.fillStyle = 'rgba(250,250,248,0.95)';
   g.spots.forEach((p, i) => {
-    const q = project(v, p);
+    const q = W.p(p);
     ctx.beginPath();
-    ctx.arc(q[0], q[1], (i ? 0.2 : 0.42) * S * (w.spread > 0.5 ? 1.6 : 1), 0, TAU);
+    ctx.ellipse(q[0], q[1], (i ? 0.22 : 0.48) * S * (w.spread > 0.5 ? 1.5 : 1), (i ? 0.18 : 0.36) * S * (w.spread > 0.5 ? 1.5 : 1), 0, 0, TAU);
     ctx.fill();
   });
-  // the coverts' edges: two soft lines along the wing
-  ctx.strokeStyle = 'rgba(96,118,140,0.28)';
-  ctx.lineWidth = Math.max(0.5, 0.14 * S);
-  for (const k of [0.38, 0.62]) {
-    ctx.beginPath();
-    for (let i = 0; i <= 3; i++) {
-      const p0 = project(v, g.outline[i]);
-      const p1 = project(v, g.outline[g.outline.length - 1 - i]);
-      const x = lerp(p0[0], p1[0], k);
-      const y = lerp(p0[1], p1[1], k);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
   ctx.restore();
 }
 
@@ -689,7 +743,7 @@ function drawHead(ctx: CanvasRenderingContext2D, v: View, hc: V3, fr: Frame, P: 
     if (face < 0.05) continue;
     const e = project(v, B(1.5, 1.05, side * 3.2));
     const k = smooth((face - 0.05) / 0.35);
-    const r = 0.6 * S;
+    const r = 0.66 * S;
     const squash = 0.35 + 0.65 * face;
     const dirx = projVec(v, fr.F);
     const ang = Math.atan2(dirx[1], dirx[0]);
@@ -698,20 +752,28 @@ function drawHead(ctx: CanvasRenderingContext2D, v: View, hc: V3, fr: Frame, P: 
     ctx.rotate(ang);
     ctx.scale(squash, 1);
     ctx.globalAlpha = k;
-    // the red ring
-    ctx.fillStyle = 'rgba(196,72,52,0.9)';
+    // a soft grey hollow round the eye, the socket's shade
+    const sg = ctx.createRadialGradient(0, 0, r * 0.8, 0, 0, r * 2.6);
+    sg.addColorStop(0, 'rgba(120,130,146,0.28)');
+    sg.addColorStop(1, 'rgba(120,130,146,0)');
+    ctx.fillStyle = sg;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.06, 0, TAU);
+    ctx.arc(0, 0, r * 2.6, 0, TAU);
+    ctx.fill();
+    // the fine red orbital ring
+    ctx.fillStyle = 'rgba(200,58,44,0.95)';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.1, 0, TAU);
     ctx.fill();
     if (P.blink < 0.6) {
       // the pale iris and the pupil
-      ctx.fillStyle = 'rgba(246,244,236,1)';
+      ctx.fillStyle = 'rgba(240,236,220,1)';
       ctx.beginPath();
-      ctx.arc(0, 0, r * 0.84, 0, TAU);
+      ctx.arc(0, 0, r * 0.86, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = 'rgba(18,18,22,1)';
+      ctx.fillStyle = 'rgba(16,16,20,1)';
       ctx.beginPath();
-      ctx.arc(r * 0.06, 0, r * 0.36, 0, TAU);
+      ctx.arc(r * 0.08, 0, r * 0.4, 0, TAU);
       ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
       ctx.beginPath();
@@ -730,11 +792,134 @@ function drawHead(ctx: CanvasRenderingContext2D, v: View, hc: V3, fr: Frame, P: 
       ctx.arc(0, -r * (1.05 - 2.1 * clamp01(P.blink)) * 0.5, r * 0.85, 0.15 * Math.PI, 0.85 * Math.PI);
       ctx.stroke();
     }
+    // the upper lid's line: a little weight over the eye, which is most of its expression
+    ctx.strokeStyle = 'rgba(40,44,54,0.75)';
+    ctx.lineWidth = Math.max(0.5, 0.2 * S) / squash;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, r * 0.15, r * 1.25, 1.12 * Math.PI, 1.92 * Math.PI);
+    ctx.stroke();
     ctx.restore();
     ctx.globalAlpha = 1;
   }
   if (billNear) drawBill();
   void seed;
+}
+
+const centroidZ = (v: View, pts: V3[]) => pts.reduce((a, p) => a + depth(v, p), 0) / pts.length;
+
+/**
+ * The outline of a union of ellipses, traced by marching squares on a grid `step` px apart: the one longest loop,
+ * in order. (The beads' union is the bird's silhouette; tracing it gives the brush one line to follow.)
+ */
+export function silhouette(ells: { x: number; y: number; r1: number; r2: number; a: number }[], step: number): Pt[] {
+  if (!ells.length) return [];
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  const E = ells.map((e) => {
+    const r = Math.max(e.r1, e.r2);
+    x0 = Math.min(x0, e.x - r);
+    x1 = Math.max(x1, e.x + r);
+    y0 = Math.min(y0, e.y - r);
+    y1 = Math.max(y1, e.y + r);
+    return { ...e, c: Math.cos(e.a), s: Math.sin(e.a), r, m: Math.min(e.r1, e.r2) || 0.5 };
+  });
+  x0 -= step * 2;
+  y0 -= step * 2;
+  const nx = Math.ceil((x1 + step * 2 - x0) / step) + 1;
+  const ny = Math.ceil((y1 + step * 2 - y0) / step) + 1;
+  const F = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) {
+    const y = y0 + j * step;
+    const row = E.filter((e) => Math.abs(y - e.y) <= e.r + step);
+    for (let i = 0; i < nx; i++) {
+      const x = x0 + i * step;
+      let best = 1e9;
+      for (const e of row) {
+        const dx = x - e.x;
+        const dy = y - e.y;
+        if (Math.abs(dx) > e.r + step) continue;
+        const u = (dx * e.c + dy * e.s) / e.r1;
+        const w = (-dx * e.s + dy * e.c) / Math.max(1e-3, e.r2);
+        const d = (Math.sqrt(u * u + w * w) - 1) * e.m;
+        if (d < best) best = d;
+      }
+      F[j * nx + i] = best;
+    }
+  }
+  // crossings on cell edges, keyed; each cell links two (or four) of them
+  const pts = new Map<number, Pt>();
+  const nbr = new Map<number, number[]>();
+  const hKey = (i: number, j: number) => (j * nx + i) * 2;
+  const vKey = (i: number, j: number) => (j * nx + i) * 2 + 1;
+  const cross = (k: number, ax: number, ay: number, fa: number, bx: number, by: number, fb: number) => {
+    if (!pts.has(k)) {
+      const t = fa / (fa - fb);
+      pts.set(k, [ax + (bx - ax) * t, ay + (by - ay) * t]);
+    }
+    return k;
+  };
+  const link = (a: number, b: number) => {
+    (nbr.get(a) ?? nbr.set(a, []).get(a)!).push(b);
+    (nbr.get(b) ?? nbr.set(b, []).get(b)!).push(a);
+  };
+  for (let j = 0; j < ny - 1; j++)
+    for (let i = 0; i < nx - 1; i++) {
+      const f00 = F[j * nx + i];
+      const f10 = F[j * nx + i + 1];
+      const f01 = F[(j + 1) * nx + i];
+      const f11 = F[(j + 1) * nx + i + 1];
+      const c = (f00 < 0 ? 1 : 0) | (f10 < 0 ? 2 : 0) | (f11 < 0 ? 4 : 0) | (f01 < 0 ? 8 : 0);
+      if (c === 0 || c === 15) continue;
+      const X = x0 + i * step;
+      const Y = y0 + j * step;
+      const top = () => cross(hKey(i, j), X, Y, f00, X + step, Y, f10);
+      const bottom = () => cross(hKey(i, j + 1), X, Y + step, f01, X + step, Y + step, f11);
+      const left = () => cross(vKey(i, j), X, Y, f00, X, Y + step, f01);
+      const right = () => cross(vKey(i + 1, j), X + step, Y, f10, X + step, Y + step, f11);
+      switch (c) {
+        case 1: case 14: link(left(), top()); break;
+        case 2: case 13: link(top(), right()); break;
+        case 3: case 12: link(left(), right()); break;
+        case 4: case 11: link(right(), bottom()); break;
+        case 6: case 9: link(top(), bottom()); break;
+        case 7: case 8: link(left(), bottom()); break;
+        case 5: link(left(), top()); link(right(), bottom()); break;
+        case 10: link(top(), right()); link(left(), bottom()); break;
+      }
+    }
+  // walk the loops, keep the longest
+  const seen = new Set<number>();
+  let best: Pt[] = [];
+  for (const start of nbr.keys()) {
+    if (seen.has(start)) continue;
+    const loop: Pt[] = [];
+    let prev = -1;
+    let cur = start;
+    for (let guard = 0; guard < 100000; guard++) {
+      seen.add(cur);
+      loop.push(pts.get(cur)!);
+      const ns = nbr.get(cur)!;
+      const next = ns[0] !== prev ? ns[0] : ns[1];
+      if (next === undefined || next === start) break;
+      prev = cur;
+      cur = next;
+      if (seen.has(cur)) break;
+    }
+    if (loop.length > best.length) best = loop;
+  }
+  // thin the dense loop a little (every other point) and smooth it once
+  const out: Pt[] = [];
+  const n = best.length;
+  for (let i = 0; i < n; i += 2) {
+    const a = best[(i - 1 + n) % n];
+    const b = best[i];
+    const c2 = best[(i + 1) % n];
+    out.push([(a[0] + 2 * b[0] + c2[0]) / 4, (a[1] + 2 * b[1] + c2[1]) / 4]);
+  }
+  return out;
 }
 
 function convexHull(pts: Pt[]): Pt[] {
@@ -759,32 +944,49 @@ function convexHull(pts: Pt[]): Pt[] {
  *  a lit lip on the side toward the sun. `a` fades it. */
 export function drawPrint(ctx: CanvasRenderingContext2D, v: View, f: { x: number; z: number; yaw: number }, a: number) {
   if (a <= 0.01) return;
-  const fp = footPoints({ p: [f.x, 0, f.z], yaw: f.yaw, curl: 0 });
+  const fp = footPoints({ p: [f.x, 0, f.z], yaw: f.yaw, curl: 0 }, 1.45);
   const h = project(v, fp.heel);
-  // the print's own spread is drawn as if seen from higher (35°) than the bird (16°): a print seen that low is a
+  // the print's own spread is drawn as if seen from higher (40°) than the bird (16°): a print seen that low is a
   // sliver; this keeps its three toes and web legible, as in the tracks photograph
-  const k = Math.sin(0.62) * v.S * 1.15;
-  const t: Pt[] = fp.tips.map((p) => [h[0] + (p[0] - fp.heel[0]) * v.S * 1.15, h[1] + (p[2] - fp.heel[2]) * k]);
-  const S = v.S;
-  // the web's hollow
-  ctx.fillStyle = `rgba(118,92,66,${(0.3 * a).toFixed(3)})`;
-  ctx.beginPath();
-  ctx.moveTo(h[0], h[1]);
-  ctx.lineTo(t[0][0], t[0][1]);
-  ctx.quadraticCurveTo(lerp(t[0][0], t[1][0], 0.5) + (h[0] - t[1][0]) * 0.18, lerp(t[0][1], t[1][1], 0.5) + (h[1] - t[1][1]) * 0.18, t[1][0], t[1][1]);
-  ctx.quadraticCurveTo(lerp(t[1][0], t[2][0], 0.5) + (h[0] - t[1][0]) * 0.18, lerp(t[1][1], t[2][1], 0.5) + (h[1] - t[1][1]) * 0.18, t[2][0], t[2][1]);
-  ctx.closePath();
-  ctx.fill();
-  // the toes' grooves
-  ctx.strokeStyle = `rgba(92,68,48,${(0.5 * a).toFixed(3)})`;
-  ctx.lineWidth = Math.max(0.6, 0.42 * S);
+  const K = 1.35;
+  const k = Math.sin(0.7) * v.S * K;
+  const P = (p: V3): Pt => [h[0] + (p[0] - fp.heel[0]) * v.S * K, h[1] + (p[2] - fp.heel[2]) * k];
+  const t = fp.tips.map(P);
+  // the web's leading edge: a shallow curve from the outer toe's tip to the inner's, drawn in a little at the middle toe
+  const m = P(mix3(fp.heel, fp.tips[1], 0.78));
+  const web = (dx: number, dy: number) => {
+    const p = new Path2D();
+    p.moveTo(h[0] + dx, h[1] + dy);
+    p.lineTo(t[0][0] + dx, t[0][1] + dy);
+    p.quadraticCurveTo(lerp(t[0][0], m[0], 0.6) + dx, lerp(t[0][1], m[1], 0.6) + dy, m[0] + dx, m[1] + dy);
+    p.quadraticCurveTo(lerp(t[2][0], m[0], 0.6) + dx, lerp(t[2][1], m[1], 0.6) + dy, t[2][0] + dx, t[2][1] + dy);
+    p.closePath();
+    return p;
+  };
+  // the lit lip: the sand pushed up round the print, on the side toward the sun (behind the print, north)
+  ctx.fillStyle = `rgba(255,247,230,${(0.6 * a).toFixed(3)})`;
+  ctx.fill(web(0, 1.1));
+  // the pressed hollow, deepest at the heel and along the toes, in a cool shade like the photograph's
+  const top = Math.min(h[1], ...t.map((q) => q[1]));
+  const bot = Math.max(h[1], ...t.map((q) => q[1]));
+  const g = ctx.createLinearGradient(0, top - 1, 0, bot + 1);
+  g.addColorStop(0, `rgba(104,92,94,${(0.5 * a).toFixed(3)})`);
+  g.addColorStop(1, `rgba(140,118,96,${(0.32 * a).toFixed(3)})`);
+  ctx.fillStyle = g;
+  ctx.fill(web(0, 0));
+  // the three toes: thin, tapering, deepest
+  ctx.strokeStyle = `rgba(82,64,52,${(0.55 * a).toFixed(3)})`;
   ctx.lineCap = 'round';
-  for (const p of t) strokePts(ctx, [h, p]);
-  // the lit lip, pushed up in front of the toes (the sun stands behind, to the north)
-  ctx.strokeStyle = `rgba(255,248,232,${(0.55 * a).toFixed(3)})`;
-  ctx.lineWidth = Math.max(0.6, 0.28 * S);
-  ctx.beginPath();
-  ctx.moveTo(t[0][0], t[0][1] + 0.5);
-  ctx.quadraticCurveTo(t[1][0], t[1][1] + 1.6, t[2][0], t[2][1] + 0.5);
-  ctx.stroke();
+  for (const q of t) {
+    for (const [w, k2] of [
+      [0.42, 0.55],
+      [0.22, 1],
+    ] as [number, number][]) {
+      ctx.lineWidth = Math.max(0.5, w * v.S);
+      ctx.beginPath();
+      ctx.moveTo(h[0], h[1]);
+      ctx.lineTo(lerp(h[0], q[0], k2), lerp(h[1], q[1], k2));
+      ctx.stroke();
+    }
+  }
 }

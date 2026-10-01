@@ -272,12 +272,25 @@ export function mountSand(o: SandOptions) {
     shadows.textContent = '';
     if (shadowOff) return;
     const stages = [...sec.querySelectorAll<HTMLElement>('[data-photo] .photo__stage, .flip__stage')];
-    const items = stages.map((st) => {
+    const cells = stages.map((st) => {
       const fig = st.closest<HTMLElement>('[data-photo]') ?? st.closest<HTMLElement>('[data-flipbook]');
       const id = fig?.dataset.photo ?? fig?.dataset.roomPhoto ?? '';
       const r = st.getBoundingClientRect();
       const y = r.top + window.scrollY - top0;
-      return { id, x: r.left - sr.left, y, w: r.width, h: r.height, g: groupOf(y + r.height / 2) };
+      const row = st.closest<HTMLElement>('.row') ?? st;
+      return { id, row, x: r.left - sr.left, y, w: r.width, h: r.height, g: groupOf(y + r.height / 2) };
+    });
+    // a row of photographs lies on the sand as one strip: its shadow is one shadow, so none falls in the gutters
+    // between its own photographs (the row's photographs share a minute within a few; the row takes the earliest timed)
+    const rows = new Map<HTMLElement, typeof cells>();
+    for (const c of cells) rows.set(c.row, [...(rows.get(c.row) ?? []), c]);
+    const items = [...rows.values()].map((cs) => {
+      const x0 = Math.min(...cs.map((c) => c.x));
+      const y0 = Math.min(...cs.map((c) => c.y));
+      const x1 = Math.max(...cs.map((c) => c.x + c.w));
+      const y1 = Math.max(...cs.map((c) => c.y + c.h));
+      const timed = cs.find((c) => sunBy.get(c.id)?.time_source !== 'none' && sunBy.has(c.id)) ?? cs[0];
+      return { id: timed.id, x: x0, y: y0, w: x1 - x0, h: y1 - y0, g: timed.g };
     });
     // each group's median minute, for photographs with no time of their own
     const groupMin = [0, 1, 2].map((g) =>
@@ -295,14 +308,14 @@ export function mountSand(o: SandOptions) {
       const len = (6 / Math.tan(alt)) * Math.sqrt(shadowGain);
       const dx = Math.sin(az) * len;
       const dy = -Math.cos(az) * len;
-      const blur = 4 + len * 0.9;
+      const blur = 7 + len * 1.6;
       const d = document.createElement('div');
       d.className = 'au-sand__shadow';
       d.style.left = `${it.x}px`;
       d.style.top = `${it.y}px`;
       d.style.width = `${it.w}px`;
       d.style.height = `${it.h}px`;
-      const a = Math.min(0.6, 0.2 * shadowGain);
+      const a = Math.min(0.6, 0.27 * shadowGain);
       // a warm umbra under a cooler, wider penumbra: sun shadows on sand are warm at the core, blue at the edge
       d.style.boxShadow = `${dx.toFixed(1)}px ${dy.toFixed(1)}px ${blur.toFixed(1)}px -1px rgba(112,72,38,${a.toFixed(3)}), ${(dx * 1.5).toFixed(1)}px ${(dy * 1.5).toFixed(1)}px ${(blur * 2.2).toFixed(1)}px -2px rgba(70,80,110,${(a * 0.35).toFixed(3)})`;
       d.dataset.id = it.id;
