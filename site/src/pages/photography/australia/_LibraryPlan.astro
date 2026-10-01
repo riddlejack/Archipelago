@@ -106,7 +106,6 @@ const domeFt = Math.round(DOME_M / 0.3048);
     pointer-events: auto;
     /* the sheet's lines run under the words: a soft black halo keeps them legible, no panel */
     text-shadow: 0 0 3px #030304, 0 0 8px #030304, 0 0 14px #030304;
-    transition: opacity 200ms linear;
     color: var(--ink-muted);
     font: 400 12.5px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
   }
@@ -121,6 +120,37 @@ const domeFt = Math.round(DOME_M / 0.3048);
      passage's own ink, and the block is anchored to the passage's foot, so it grows upward and nothing on the page moves. */
   .plan__about {
     max-width: 380px;
+  }
+  /* Opened, the text rises above the sentence, so the summary under the visitor's pointer never moves (and the room's
+     keep-the-summary-in-place scroll has nothing to do: the page does not move). The drawing's lines fade softly
+     behind it (a feathered darkening, no panel). */
+  .plan__about :global(.au-about__body) {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 10px);
+    width: min(330px, calc(100vw - 40px));
+    margin: 0;
+  }
+  .plan__about :global(.au-about__body)::before {
+    content: '';
+    position: absolute;
+    inset: -28px -36px -24px -30px;
+    z-index: -1;
+    background: radial-gradient(closest-side, rgb(3 3 4 / 0.86), rgb(3 3 4 / 0.6) 60%, rgb(3 3 4 / 0));
+    pointer-events: none;
+  }
+  .plan__text {
+    isolation: isolate;
+  }
+  /* The rail's caption while the drawing owns it (the passage sets data-au-plan-now on the room). */
+  :global(.room[data-room='australia'] .rail__now .au-plancap) {
+    display: none;
+  }
+  :global(.room[data-room='australia'][data-au-plan-now] .rail__now > :not(.au-plancap)) {
+    display: none;
+  }
+  :global(.room[data-room='australia'][data-au-plan-now] .rail__now > .au-plancap) {
+    display: block;
   }
 
 

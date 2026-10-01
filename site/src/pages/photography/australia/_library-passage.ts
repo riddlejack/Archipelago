@@ -215,6 +215,26 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   let drawStart: number | null = debug.startsWith('draw:') ? now0 - Number(debug.slice(5)) : fillStart !== null || pinned ? now0 - 99 : null;
   let inkDirty = true;
   let lastSeen = 0;
+  let opCur = 1;
+  let txCur = 1;
+  let fadeT = performance.now() / 1000;
+  let fading = false;
+  let ownsCaption = false;
+  const roomEl = host.closest<HTMLElement>('.room');
+  // the drawing's own caption in the rail, beside the room's (shown only while the drawing owns it)
+  const nowEl = roomEl?.querySelector<HTMLElement>('[data-room-now]');
+  if (nowEl && !nowEl.querySelector('.au-plancap')) {
+    const cid = [...(nowEl.querySelector('.now__title')?.attributes ?? [])].find((a) => a.name.startsWith('data-astro-cid'))?.name;
+    const mk = (cls: string, text: string) => {
+      const el = document.createElement('p');
+      el.className = `${cls} au-plancap`;
+      if (cid) el.setAttribute(cid, '');
+      el.textContent = text;
+      nowEl.appendChild(el);
+    };
+    mk('now__title', 'The reading room, drawn');
+    mk('now__sig', 'State Library Victoria · Melbourne · 16 March 2026 · drawn from photographs, not surveyed');
+  }
   const deskLevel = new Float32Array(8);
   let visible = false;
   let lastT = now0;
@@ -349,16 +369,37 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
       }
       const irisT = gapEl ? Math.min(1, Math.max(0, (s0 - gapTop) / s0)) : 0;
       const sm = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
-      const op = (1 - sm((irisT - 0.12) / 0.6)).toFixed(3);
+      // The fades are pure functions of the scroll, followed by a damped value on the plan's own clock (the same
+      // both ways, never more than a small step a frame), so a fast wheel never snaps the drawing in or out.
+      const fdt = Math.min(0.05, Math.max(0, st.now / 1000 - fadeT));
+      fadeT = st.now / 1000;
+      const opT = 1 - sm((irisT - 0.12) / 0.6);
+      const txT = 1 - sm(irisT / 0.03);
+      const follow = (cur: number, want: number, tau: number, cap: number) => {
+        const d = (want - cur) * (1 - Math.exp(-fdt / tau));
+        return Math.abs(want - cur) < 0.002 ? want : cur + Math.max(-cap, Math.min(cap, d));
+      };
+      opCur = st.reducedMotion ? opT : follow(opCur, opT, 0.14, 0.06);
+      txCur = st.reducedMotion ? txT : follow(txCur, txT, 0.05, 0.25);
+      fading = opCur !== opT || txCur !== txT;
+      const op = opCur.toFixed(3);
       if (pin && op !== lastOp) {
         pin.style.opacity = op;
-        pin.style.pointerEvents = Number(op) > 0.3 ? 'auto' : 'none';
+        pin.style.pointerEvents = opCur > 0.3 ? 'auto' : 'none';
         lastOp = op;
       }
       // no text over the water: the sentence goes before the iris has opened beyond the dais
-      const top2 = (1 - sm(irisT / 0.035)).toFixed(3);
+      const top2 = txCur.toFixed(3);
       if (textEl && top2 !== lastTextOp) textEl.style.opacity = lastTextOp = top2;
-      visible = top < st.vh && top + cssH > 0 && Number(op) > 0;
+      visible = top < st.vh && top + cssH > 0 && opCur > 0;
+      // while the drawing is the main thing on screen it owns the rail's caption (the photograph above has gone)
+      const share = Math.max(0, Math.min(st.vh, top + cssH) - Math.max(0, top)) / st.vh;
+      const owns = share > 0.6 && opCur > 0.5;
+      if (owns !== ownsCaption) {
+        ownsCaption = owns;
+        if (owns) roomEl?.setAttribute('data-au-plan-now', '');
+        else roomEl?.removeAttribute('data-au-plan-now');
+      }
       const near = top < st.vh * 2.5 && top + cssH > -st.vh * 2.5;
       ensure(near);
       if (!alive || !visible) return;
@@ -430,7 +471,7 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     wants(st: LayerState) {
       const slotTop = docTop - st.scrollY;
       const top = Math.min(Math.max(0, slotTop), slotTop + stageH - cssH);
-      const vis = top < st.vh && top + cssH > 0 && lastOp !== '0.000';
+      const vis = (top < st.vh && top + cssH > 0 && lastOp !== '0.000') || fading;
       return vis && !still && !st.reducedMotion;
     },
   };
