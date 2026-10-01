@@ -105,8 +105,8 @@ def skyline(mosaic: Mosaic, lat, lon):
     return {"ground_m": round(ground, 1), "eye_m": round(eye, 1), "alt": alt, "far": far, "dist_hm": dist}
 
 
-def _load_config():
-    cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
+def _load_config(path=None):
+    cfg = json.loads(Path(path or CONFIG).read_text(encoding="utf-8"))
     content = json.loads((paths.REPO_ROOT / "content" / "photography" / "content.json").read_text(encoding="utf-8"))
     photos = {p["id"]: p for p in content["photos"]}
     return cfg, photos
@@ -232,8 +232,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="pipeline.skyline", description=__doc__.split("\n\n")[0])
     ap.add_argument("command", choices=["fetch", "build"])
     ap.add_argument("--archive", default=str(paths.DEFAULT_ARCHIVE))
+    ap.add_argument("--config", help="another room's viewpoints (default config/skyline.json, the Abisko room)")
     a = ap.parse_args(argv)
-    cfg, photos = _load_config()
+    cfg, photos = _load_config(a.config)
     try:
         (fetch if a.command == "fetch" else build)(cfg, photos, Path(a.archive))
     except (SkylineError, terrain.TerrainError) as e:
