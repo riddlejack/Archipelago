@@ -331,6 +331,22 @@
       "basis": "Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026 (Jack does not remember the trails); area from the GPS of Jack's phone photo at Wentworth Falls (IMG_4263), to two decimals",
       "confirmed_by": "Jack",
       "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/abisko/abisko_dogs_running_headon.jpg",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (October 1, 2026): taken at the dog yard on the dog day, like the other dog portraits; the GPS of the phone photo IMG_1319 stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/abisko/abisko_dark_dog_eyes_strip.jpg",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (October 1, 2026): taken at the dog yard on the dog day, like the other dog portraits; the GPS of the phone photo IMG_1319 stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
     }
   ]
 }

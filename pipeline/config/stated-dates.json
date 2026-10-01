@@ -185,6 +185,27 @@
       "basis": "Full-frame render of the frame behind Untitled-30, as shot; its DateTimeOriginal carries the sub-second and zone in one field the pipeline does not parse; Jack (Australia notes, 2026-10-01): the crowded reading room behind Untitled-30, 16 March 2026",
       "confirmed_by": "Jack",
       "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/abisko/abisko_dogs_running_headon.jpg",
+      "date": "2025-03-23",
+      "basis": "Lightroom export with the capture data stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/abisko/abisko_dark_dog_eyes_strip.jpg",
+      "date": "2025-03-23",
+      "basis": "Lightroom export with the capture data stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/abisko/abisko_woman_under_aurora.jpg",
+      "date": "2025-03",
+      "basis": "Lightroom export with the capture data stripped; Jack: taken on the Abisko trip, March 2025",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
     }
   ]
 }

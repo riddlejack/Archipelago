@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-10-01T18:47:05Z",
+  "generated_at": "2026-10-01T18:55:30Z",
   "photos": [
     {
       "id": "hallstatt-feb-20250224-002",
@@ -1895,6 +1895,122 @@
         }
       },
       "people": "none"
+    },
+    {
+      "id": "abisko-20250324-016",
+      "file": "@exports/abisko/abisko_woman_under_aurora.jpg",
+      "sha256": "60c4fb3dfb4d9542f39ff1acc6bce8edbaf6faf95e07038fd26d1831801d6b35",
+      "width": 4024,
+      "height": 6048,
+      "trip": "abisko",
+      "place": "Abisko",
+      "title": "Under the aurora in a blue coat",
+      "time": {
+        "camera_local": "2025:03:24 09:24:31",
+        "corrected_utc": "2025-03-19T23:00:00Z",
+        "corrected_local": "2025-03-20T00:00:00+01:00",
+        "tz": "Europe/Stockholm",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "export-date",
+        "basis": "stated-date",
+        "date_label": "March 2025",
+        "date_basis": "Lightroom export with the capture data stripped; Jack: taken on the Abisko trip, March 2025"
+      },
+      "location": {
+        "lat": 68.35,
+        "lon": 18.85,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {},
+      "palette": [
+        {
+          "hex": "#6a9490",
+          "oklch": [
+            0.6347,
+            0.0464,
+            188.69
+          ],
+          "weight": 0.3582
+        },
+        {
+          "hex": "#587a70",
+          "oklch": [
+            0.5504,
+            0.0418,
+            174.58
+          ],
+          "weight": 0.2656
+        },
+        {
+          "hex": "#4a5f5e",
+          "oklch": [
+            0.4679,
+            0.0255,
+            192.71
+          ],
+          "weight": 0.2278
+        },
+        {
+          "hex": "#162631",
+          "oklch": [
+            0.2598,
+            0.0299,
+            239.46
+          ],
+          "weight": 0.1028
+        },
+        {
+          "hex": "#5bb678",
+          "oklch": [
+            0.7038,
+            0.1266,
+            152.24
+          ],
+          "weight": 0.0456
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#6a9490",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/abisko-20250324-016/480.avif",
+            "webp": "/photos/abisko-20250324-016/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/abisko-20250324-016/960.avif",
+            "webp": "/photos/abisko-20250324-016/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/abisko-20250324-016/1440.avif",
+            "webp": "/photos/abisko-20250324-016/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/abisko-20250324-016/2200.avif",
+            "webp": "/photos/abisko-20250324-016/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/abisko-20250324-016/480.avif": "ecdc1088ff720f24c41dc1c111d15a4dd8a447be9dc3f4dade0690e426eec2a2",
+          "/photos/abisko-20250324-016/480.webp": "4e14e3fd5c3801498cd6a48762cc9b9a78d1a7dd05b43028876c4b9ccf5a869a",
+          "/photos/abisko-20250324-016/960.avif": "4e57dacf869a884ced737e4eec05c393ee98472948b652654a642c34018ecea3",
+          "/photos/abisko-20250324-016/960.webp": "3be15470be5ec4fd850f36a780f137efbf6f3fa01067adef0731f5698958b9ce",
+          "/photos/abisko-20250324-016/1440.avif": "4305e8145c1b6a2abcaf7e969e24e2a6b9e8af5e95160c2cc7d49253648f2732",
+          "/photos/abisko-20250324-016/1440.webp": "14a6faba86ab03175033ec1d4466c273e6016e92f61805637cb551ddaca4049d",
+          "/photos/abisko-20250324-016/2200.avif": "76150431afd728fb1261e6b828f86a6a86d6a128de3463571f1d0f8db071c471",
+          "/photos/abisko-20250324-016/2200.webp": "b094de3a83b6a7e0bc5dc8538717654c11ccc13fd1132b9514a5e545e069452e"
+        }
+      },
+      "people": "friends-cleared"
     },
     {
       "id": "abisko-20250320-001",
@@ -4941,6 +5057,242 @@
           "/photos/abisko-20250324-011/1440.webp": "fe096f713c215afb3567bac97f49d170e3737d3ac12ebe3cf7bf0249c4aaf8b1",
           "/photos/abisko-20250324-011/2200.avif": "c4d23a4c9c97495195e5e1af25a0ccc344d77399ee48fc9c63966d7b7868c9cc",
           "/photos/abisko-20250324-011/2200.webp": "c4485095764fe765f81f335343f7cd7d9becd4d222e82dcf2e23d000f50d008c"
+        }
+      },
+      "people": "none"
+    },
+    {
+      "id": "abisko-20250324-015",
+      "file": "@exports/abisko/abisko_dogs_running_headon.jpg",
+      "sha256": "f2f681189a7a3156868ffac44e5487ee3d12b9279143d362fce04a48a27d9f5e",
+      "width": 2189,
+      "height": 1459,
+      "trip": "abisko",
+      "place": "Abisko",
+      "title": "Four dogs running in harness",
+      "time": {
+        "camera_local": "2025:03:24 09:17:47",
+        "corrected_utc": "2025-03-22T23:00:00Z",
+        "corrected_local": "2025-03-23T00:00:00+01:00",
+        "tz": "Europe/Stockholm",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "export-date",
+        "basis": "stated-date",
+        "date_label": "23 March 2025",
+        "date_basis": "Lightroom export with the capture data stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319"
+      },
+      "location": {
+        "lat": 68.34523,
+        "lon": 18.83597,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+        "basis": "Jack (October 1, 2026): taken at the dog yard on the dog day, like the other dog portraits; the GPS of the phone photo IMG_1319 stands in for the viewpoint"
+      },
+      "heading_source": "none",
+      "exposure": {},
+      "palette": [
+        {
+          "hex": "#abcff6",
+          "oklch": [
+            0.8417,
+            0.067,
+            250.67
+          ],
+          "weight": 0.2611
+        },
+        {
+          "hex": "#869dbb",
+          "oklch": [
+            0.6888,
+            0.0515,
+            255.18
+          ],
+          "weight": 0.2075
+        },
+        {
+          "hex": "#1a2231",
+          "oklch": [
+            0.2516,
+            0.0309,
+            262.63
+          ],
+          "weight": 0.1825
+        },
+        {
+          "hex": "#3d4454",
+          "oklch": [
+            0.3867,
+            0.0288,
+            266.49
+          ],
+          "weight": 0.18
+        },
+        {
+          "hex": "#657083",
+          "oklch": [
+            0.5428,
+            0.0326,
+            261.39
+          ],
+          "weight": 0.1689
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#abcff6",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/abisko-20250324-015/480.avif",
+            "webp": "/photos/abisko-20250324-015/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/abisko-20250324-015/960.avif",
+            "webp": "/photos/abisko-20250324-015/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/abisko-20250324-015/1440.avif",
+            "webp": "/photos/abisko-20250324-015/1440.webp"
+          },
+          {
+            "w": 2189,
+            "avif": "/photos/abisko-20250324-015/2189.avif",
+            "webp": "/photos/abisko-20250324-015/2189.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/abisko-20250324-015/480.avif": "9755b2a9704d69e8faf3c6705302de3c9642d476ab345eb8ad6e53715f40fc19",
+          "/photos/abisko-20250324-015/480.webp": "9677674ffdb1112c8e508bd8ff279454d2c4a5db2de7928912eb37cb8a4be618",
+          "/photos/abisko-20250324-015/960.avif": "cdb09d3128793e31542aeb243b82742699649f0ce22bfc71561ac28cd4d62167",
+          "/photos/abisko-20250324-015/960.webp": "7a4d95b494664c1346eee3981e08251aebd8875848e0e1a4971c2e9bb1ed47b8",
+          "/photos/abisko-20250324-015/1440.avif": "449ee6133564376cd694aab920c1e1ebc2c819dcd463926dce5709870eef89f5",
+          "/photos/abisko-20250324-015/1440.webp": "b3a55e095d52523487ab85e059542f61bd04b60b66b4d1841f57941c10b5564a",
+          "/photos/abisko-20250324-015/2189.avif": "a32ddec2b09943f3cd55d41874d985de33ffb988248cea6ddab3a2da9c7e64c9",
+          "/photos/abisko-20250324-015/2189.webp": "e18a9631fc9d9ee73e8f3b5b7dfff95447153d85b86fb4131119da7cacad2301"
+        }
+      },
+      "people": "none"
+    },
+    {
+      "id": "abisko-20250324-017",
+      "file": "@exports/abisko/abisko_dark_dog_eyes_strip.jpg",
+      "sha256": "3bda905954ccd0230145ad94971d7f44d688d42803cde73ab32c55999de388cc",
+      "width": 1987,
+      "height": 662,
+      "trip": "abisko",
+      "place": "Abisko",
+      "title": "Pale eyes in a dark coat",
+      "time": {
+        "camera_local": "2025:03:24 10:18:07",
+        "corrected_utc": "2025-03-22T23:00:00Z",
+        "corrected_local": "2025-03-23T00:00:00+01:00",
+        "tz": "Europe/Stockholm",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "export-date",
+        "basis": "stated-date",
+        "date_label": "23 March 2025",
+        "date_basis": "Lightroom export with the capture data stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319"
+      },
+      "location": {
+        "lat": 68.34523,
+        "lon": 18.83597,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+        "basis": "Jack (October 1, 2026): taken at the dog yard on the dog day, like the other dog portraits; the GPS of the phone photo IMG_1319 stands in for the viewpoint"
+      },
+      "heading_source": "none",
+      "exposure": {},
+      "palette": [
+        {
+          "hex": "#4a4a4e",
+          "oklch": [
+            0.4106,
+            0.0066,
+            286.11
+          ],
+          "weight": 0.2985
+        },
+        {
+          "hex": "#343234",
+          "oklch": [
+            0.3199,
+            0.0045,
+            325.68
+          ],
+          "weight": 0.2736
+        },
+        {
+          "hex": "#6f6c6c",
+          "oklch": [
+            0.534,
+            0.0037,
+            17.27
+          ],
+          "weight": 0.2033
+        },
+        {
+          "hex": "#95918b",
+          "oklch": [
+            0.6583,
+            0.01,
+            78.26
+          ],
+          "weight": 0.1307
+        },
+        {
+          "hex": "#c5c0b8",
+          "oklch": [
+            0.8096,
+            0.0124,
+            79.78
+          ],
+          "weight": 0.0939
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#4a4a4e",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/abisko-20250324-017/480.avif",
+            "webp": "/photos/abisko-20250324-017/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/abisko-20250324-017/960.avif",
+            "webp": "/photos/abisko-20250324-017/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/abisko-20250324-017/1440.avif",
+            "webp": "/photos/abisko-20250324-017/1440.webp"
+          },
+          {
+            "w": 1987,
+            "avif": "/photos/abisko-20250324-017/1987.avif",
+            "webp": "/photos/abisko-20250324-017/1987.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/abisko-20250324-017/480.avif": "010ebcd9622ed9d0cc6d9ebfd07c7836a38bcfe60364fbba0d1554dc330ec5cf",
+          "/photos/abisko-20250324-017/480.webp": "33f54fe8ab736cdb0351b032111e3d2ca535c08c2090e17fa7a01d30cd47bd8f",
+          "/photos/abisko-20250324-017/960.avif": "f9d1b20a55d8a2e31eb6937a24e2fa76831ab423200832c3a75574f70e2b8114",
+          "/photos/abisko-20250324-017/960.webp": "a7e0f92db6dc77bb02c61b702c7573f483ffd3f6a96b67c789105e44e3a92989",
+          "/photos/abisko-20250324-017/1440.avif": "8c1f79135122e3620ae08db0084428b28426c8da45f124d55e1c7b3ed9428948",
+          "/photos/abisko-20250324-017/1440.webp": "b48779641c38af6c2003f1c2e3842ca8300014c38dafb7cb69833576a9c968ca",
+          "/photos/abisko-20250324-017/1987.avif": "6227041322eba3921ef401f112d6581ed3ea664066eb1a9e2eaca7348f5c78fd",
+          "/photos/abisko-20250324-017/1987.webp": "e6ce10874c252e2d114d9f62c585ca6237b70e91d4ef7976333abf6ace60eda6"
         }
       },
       "people": "none"
@@ -14028,6 +14380,7 @@
         "abisko-20250324-012",
         "abisko-20250324-013",
         "abisko-20250324-014",
+        "abisko-20250324-016",
         "abisko-20250320-001",
         "abisko-20250320-002",
         "abisko-20250320-003",
@@ -14052,6 +14405,8 @@
         "abisko-20250324-009",
         "abisko-20250324-010",
         "abisko-20250324-011",
+        "abisko-20250324-015",
+        "abisko-20250324-017",
         "abisko-20250323-002",
         "abisko-20250323-003",
         "abisko-20250323-004",
@@ -14116,7 +14471,7 @@
         "australia-20260319-001",
         "australia-20260319-002"
       ],
-      "frames": 101,
+      "frames": 104,
       "same_frame": [
         [
           "wyoming-20250809-001",
@@ -14124,7 +14479,7 @@
         ]
       ],
       "by_curation": {
-        "candidate": 102,
+        "candidate": 105,
         "keep": 0,
         "flagship": 0
       },
@@ -14164,6 +14519,7 @@
         "abisko-20250324-012",
         "abisko-20250324-013",
         "abisko-20250324-014",
+        "abisko-20250324-016",
         "abisko-20250320-001",
         "abisko-20250320-002",
         "abisko-20250320-003",
@@ -14186,6 +14542,8 @@
         "abisko-20250324-009",
         "abisko-20250324-010",
         "abisko-20250324-011",
+        "abisko-20250324-015",
+        "abisko-20250324-017",
         "abisko-20250323-002",
         "abisko-20250323-003",
         "abisko-20250323-004",
@@ -14241,7 +14599,7 @@
       ],
       "coverage": {
         "counted": 14,
-        "of": 102,
+        "of": 105,
         "missing": [
           "hallstatt-feb-20250224-002",
           "hallstatt-feb-20250224-003",
@@ -14257,6 +14615,7 @@
           "abisko-20250324-012",
           "abisko-20250324-013",
           "abisko-20250324-014",
+          "abisko-20250324-016",
           "abisko-20250320-001",
           "abisko-20250320-002",
           "abisko-20250320-003",
@@ -14279,6 +14638,8 @@
           "abisko-20250324-009",
           "abisko-20250324-010",
           "abisko-20250324-011",
+          "abisko-20250324-015",
+          "abisko-20250324-017",
           "abisko-20250323-002",
           "abisko-20250323-003",
           "abisko-20250323-004",
@@ -14416,7 +14777,7 @@
       "entries": [
         {
           "id": "frames",
-          "value": 101,
+          "value": 104,
           "unit": "frames",
           "op": "count",
           "source": "exif",
@@ -14436,6 +14797,7 @@
             "abisko-20250324-012",
             "abisko-20250324-013",
             "abisko-20250324-014",
+            "abisko-20250324-016",
             "abisko-20250320-001",
             "abisko-20250320-002",
             "abisko-20250320-003",
@@ -14460,6 +14822,8 @@
             "abisko-20250324-009",
             "abisko-20250324-010",
             "abisko-20250324-011",
+            "abisko-20250324-015",
+            "abisko-20250324-017",
             "abisko-20250323-002",
             "abisko-20250323-003",
             "abisko-20250323-004",
@@ -14524,8 +14888,8 @@
             "australia-20260319-002"
           ],
           "coverage": {
-            "counted": 101,
-            "of": 101,
+            "counted": 104,
+            "of": 104,
             "missing": []
           }
         },
@@ -14541,12 +14905,13 @@
           ],
           "coverage": {
             "counted": 74,
-            "of": 101,
+            "of": 104,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
               "abisko-20250324-013",
               "abisko-20250324-014",
+              "abisko-20250324-016",
               "abisko-20250324-001",
               "abisko-20250324-002",
               "abisko-20250324-003",
@@ -14558,6 +14923,8 @@
               "abisko-20250324-009",
               "abisko-20250324-010",
               "abisko-20250324-011",
+              "abisko-20250324-015",
+              "abisko-20250324-017",
               "hallstatt-apr-20250427-002",
               "australia-20260316-007",
               "australia-20260316-008",
@@ -14584,12 +14951,13 @@
           ],
           "coverage": {
             "counted": 74,
-            "of": 101,
+            "of": 104,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
               "abisko-20250324-013",
               "abisko-20250324-014",
+              "abisko-20250324-016",
               "abisko-20250324-001",
               "abisko-20250324-002",
               "abisko-20250324-003",
@@ -14601,6 +14969,8 @@
               "abisko-20250324-009",
               "abisko-20250324-010",
               "abisko-20250324-011",
+              "abisko-20250324-015",
+              "abisko-20250324-017",
               "hallstatt-apr-20250427-002",
               "australia-20260316-007",
               "australia-20260316-008",
@@ -14627,7 +14997,7 @@
           ],
           "coverage": {
             "counted": 11,
-            "of": 101,
+            "of": 104,
             "missing": [
               "hallstatt-feb-20250224-002",
               "hallstatt-feb-20250224-003",
@@ -14643,6 +15013,7 @@
               "abisko-20250324-012",
               "abisko-20250324-013",
               "abisko-20250324-014",
+              "abisko-20250324-016",
               "abisko-20250321-002",
               "abisko-20250321-003",
               "abisko-20250321-004",
@@ -14663,6 +15034,8 @@
               "abisko-20250324-009",
               "abisko-20250324-010",
               "abisko-20250324-011",
+              "abisko-20250324-015",
+              "abisko-20250324-017",
               "abisko-20250323-002",
               "abisko-20250323-003",
               "abisko-20250323-004",
@@ -14729,12 +15102,13 @@
           "reason": "exposure-missing",
           "coverage": {
             "counted": 74,
-            "of": 101,
+            "of": 104,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
               "abisko-20250324-013",
               "abisko-20250324-014",
+              "abisko-20250324-016",
               "abisko-20250324-001",
               "abisko-20250324-002",
               "abisko-20250324-003",
@@ -14746,6 +15120,8 @@
               "abisko-20250324-009",
               "abisko-20250324-010",
               "abisko-20250324-011",
+              "abisko-20250324-015",
+              "abisko-20250324-017",
               "hallstatt-apr-20250427-002",
               "australia-20260316-007",
               "australia-20260316-008",
@@ -15031,6 +15407,14 @@
           "reason": "correction_source none"
         },
         {
+          "id": "abisko-20250324-016",
+          "frame": "abisko-20250324-016",
+          "photos": [
+            "abisko-20250324-016"
+          ],
+          "reason": "correction_source none"
+        },
+        {
           "id": "abisko-20250321-002",
           "frame": "abisko-20250321-002",
           "photos": [
@@ -15187,6 +15571,22 @@
           "frame": "abisko-20250324-011",
           "photos": [
             "abisko-20250324-011"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "abisko-20250324-015",
+          "frame": "abisko-20250324-015",
+          "photos": [
+            "abisko-20250324-015"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "abisko-20250324-017",
+          "frame": "abisko-20250324-017",
+          "photos": [
+            "abisko-20250324-017"
           ],
           "reason": "correction_source none"
         },
@@ -15641,11 +16041,11 @@
         }
       ],
       "excluded_by_reason": {
-        "correction_source none": 91
+        "correction_source none": 94
       },
       "coverage": {
         "counted": 11,
-        "of": 102,
+        "of": 105,
         "missing": [
           "hallstatt-feb-20250224-002",
           "hallstatt-feb-20250224-003",
@@ -15661,6 +16061,7 @@
           "abisko-20250324-012",
           "abisko-20250324-013",
           "abisko-20250324-014",
+          "abisko-20250324-016",
           "abisko-20250321-002",
           "abisko-20250321-003",
           "abisko-20250321-004",
@@ -15681,6 +16082,8 @@
           "abisko-20250324-009",
           "abisko-20250324-010",
           "abisko-20250324-011",
+          "abisko-20250324-015",
+          "abisko-20250324-017",
           "abisko-20250323-002",
           "abisko-20250323-003",
           "abisko-20250323-004",
@@ -15772,7 +16175,7 @@
           0
         ],
         "exposures": 11,
-        "photos_left_off": 91
+        "photos_left_off": 94
       },
       "focal_35mm": {
         "unit": "mm, 35 mm equivalent",
@@ -16028,13 +16431,14 @@
         ],
         "coverage": {
           "counted": 73,
-          "of": 101,
+          "of": 104,
           "missing": [
             "hallstatt-feb-20250225-001",
             "abisko-20250320-004",
             "abisko-20250324-012",
             "abisko-20250324-013",
             "abisko-20250324-014",
+            "abisko-20250324-016",
             "abisko-20250324-001",
             "abisko-20250324-002",
             "abisko-20250324-003",
@@ -16046,6 +16450,8 @@
             "abisko-20250324-009",
             "abisko-20250324-010",
             "abisko-20250324-011",
+            "abisko-20250324-015",
+            "abisko-20250324-017",
             "hallstatt-apr-20250427-002",
             "australia-20260316-007",
             "australia-20260316-008",
@@ -16188,13 +16594,14 @@
         ],
         "coverage": {
           "counted": 73,
-          "of": 101,
+          "of": 104,
           "missing": [
             "hallstatt-feb-20250225-001",
             "abisko-20250320-004",
             "abisko-20250324-012",
             "abisko-20250324-013",
             "abisko-20250324-014",
+            "abisko-20250324-016",
             "abisko-20250324-001",
             "abisko-20250324-002",
             "abisko-20250324-003",
@@ -16206,6 +16613,8 @@
             "abisko-20250324-009",
             "abisko-20250324-010",
             "abisko-20250324-011",
+            "abisko-20250324-015",
+            "abisko-20250324-017",
             "hallstatt-apr-20250427-002",
             "australia-20260316-007",
             "australia-20260316-008",
