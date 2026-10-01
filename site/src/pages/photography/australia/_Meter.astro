@@ -127,6 +127,8 @@ const geometry = { PX, PY, R, EV0, EV1, SWEEP };
       <path class="meter__band" data-meter-band d="" />
       {ticks.map((t) => <path class:list={['meter__tick', { 'meter__tick--major': t.major }]} d={t.d} />)}
       {labels.map((l) => <text class="meter__num" x={l.x} y={l.y} text-anchor="middle" transform={`rotate(${l.rot} ${l.x} ${l.y})`}>{l.v}</text>)}
+      {/* the scale's own tip lies under the marks, so each mark keeps its own */}
+      <path class="meter__hit" d={arc(EV0, EV1, R + 6)} tabindex="0" data-tip="A stops scale, EV 4 to 18 at ISO 100: each mark is twice the light of the one before it. The pale band is the span of this section's photographs." />
       {marks.map((m) => (
         <g class="meter__mark" tabindex="0" data-tip={`The middle of ${m.name === 'reading room' ? 'the reading room' : m.name === 'falls' ? 'the falls' : 'the coast'}'s readings: EV ${m.v.toFixed(1)}.`}>
           <path d={m.d} />
@@ -139,7 +141,6 @@ const geometry = { PX, PY, R, EV0, EV1, SWEEP };
       <g class="meter__needle" data-meter-needle style={`transform-origin:${PX}px ${PY}px;transform:rotate(${ang(8)}deg)`}>
         <line x1={PX} y1={PY - R + 30} x2={PX} y2={PY - R - 9} />
       </g>
-      <path class="meter__hit" d={arc(EV0, EV1, R + 6)} tabindex="0" data-tip="A stops scale, EV 4 to 18 at ISO 100: each mark is twice the light of the one before it. The pale band is the span of this section's photographs." />
     </g>
   </svg>
   <About class="meter__about">

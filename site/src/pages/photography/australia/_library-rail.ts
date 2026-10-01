@@ -85,7 +85,7 @@ export function mountMeter(el: HTMLElement, opts: { debug: string | null }) {
     evEl.textContent = `EV\u00a0${m.toFixed(1)}`;
     evEl.dataset.tip = `The middle of ${NAME[sec] ?? 'this section'}'s readings, from each photograph's own exposure. One step is a doubling of light.`;
     evEl.classList.remove('meter__ev--none');
-    wordEl.textContent = `${WORD[sec] ?? ''}, median`;
+    wordEl.textContent = `${NAME[sec] ?? WORD[sec] ?? ''}, median`;
   };
   return {
     frame(st: LayerState) {
@@ -104,6 +104,24 @@ export function mountMeter(el: HTMLElement, opts: { debug: string | null }) {
         medianOf = domId;
         id = null;
         r = null;
+      }
+      // (rail stage) In a passage (the fog, the water) no section holds the screen and the photograph the caption
+      // last named has gone: the meter rests on the median of the section nearest the middle of the screen, the one
+      // being entered or left, and says so, rather than show a gone photograph's reading as if current.
+      if (!medianOf && !domId && pinned === null) {
+        const shown = r ? Math.max(0, ...st.sections.filter((x) => sameSec(x.id, r!.s)).map((x) => x.visible)) : 0;
+        if (shown < 0.2) {
+          const mid = st.scrollY + st.vh / 2;
+          const near = st.sections
+            .filter((x) => data.median[x.id] != null)
+            .map((x) => ({ id: x.id, d: Math.max(0, x.top - mid, mid - x.bottom) }))
+            .sort((a, b) => a.d - b.d)[0];
+          if (near) {
+            medianOf = near.id;
+            id = null;
+            r = null;
+          }
+        }
       }
       if (pinned !== null) setText(null);
       else if (medianOf) {

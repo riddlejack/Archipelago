@@ -83,6 +83,8 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
       stage.dataset.show = name || 'none';
       for (const [key, el] of stageItems) {
         window.clearTimeout(timers.get(el));
+        // only the item showing can take focus or the pointer
+        el.inert = key !== name;
         if (key === name) {
           if (el.dataset.state === 'in') continue;
           const wasOff = !el.dataset.state;
@@ -149,8 +151,16 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
       if (on !== (aside.dataset.auHalo !== undefined)) aside.toggleAttribute('data-au-halo', on);
     };
 
+    let inRail = false;
+    aside?.addEventListener('pointerenter', () => {
+      inRail = true;
+      queue();
+    });
+    aside?.addEventListener('pointerleave', () => (inRail = false));
+
     const update = () => {
       halo();
+      slotCaption();
       section = pickSection();
       const inst = SECTIONS.find(([id]) => id === section)?.[1] ?? '';
       const w = desk.matches ? wantHow() : '';
@@ -161,6 +171,11 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
           howOn = w;
           for (const h of how) h.hidden = h.dataset.howFor !== w;
         }
+      } else if (howOn && inRail) {
+        // the pointer has come to the rail (to the instrument's About, say): give the instrument back at once
+        window.clearTimeout(howTimer);
+        howTimer = 0;
+        howOn = '';
       } else if (howOn && !howTimer) {
         howTimer = window.setTimeout(() => {
           howTimer = 0;
@@ -343,15 +358,87 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
       });
       tidy();
       new MutationObserver(() => {
+        if (!writing && slotOn) {
+          // the room named a new photograph while a slot holds the caption: remember it, keep the slot's words
+          saved = read();
+          write(slotOn);
+        }
         tidy();
         soften();
       }).observe(now, { childList: true, characterData: true, subtree: true });
     }
 
+    // --- the caption hook: a passage with no photograph of its own can name itself --------------------------------
+    // Any element in the page column with data-au-caption="Title" (and, optional, data-au-caption-sig="Signature line")
+    // holds the rail's caption while it is the main thing on screen: it spans the middle of the window and covers at
+    // least half its height. A hover on a photograph still wins; when the element leaves, the caption returns to the
+    // photograph the room would name. No exposure is shown for it.
+    let slotOn: HTMLElement | null = null;
+    let saved: [string, string, string] | null = null;
+    let writing = false;
+    function read(): [string, string, string] {
+      const q = (sel: string) => now?.querySelector(sel)?.textContent ?? '';
+      return [q('[data-now-title]'), q('[data-now-sig]'), q('[data-now-exp]')];
+    }
+    function put(v: [string, string, string]) {
+      if (!now) return;
+      writing = true;
+      ['[data-now-title]', '[data-now-sig]', '[data-now-exp]'].forEach((sel, i) => {
+        const el = now.querySelector(sel);
+        if (el && el.textContent !== v[i]) el.textContent = v[i];
+      });
+      // the observer runs after this task: let it see the flag
+      queueMicrotask(() => (writing = false));
+    }
+    function write(el: HTMLElement) {
+      put([el.dataset.auCaption ?? '', el.dataset.auCaptionSig ?? '', '']);
+    }
+    function slotCaption() {
+      if (!now) return;
+      const vh = window.innerHeight;
+      let best: HTMLElement | null = null;
+      if (now.dataset.hover === undefined)
+        for (const el of root!.querySelectorAll<HTMLElement>('.scroll [data-au-caption]')) {
+          const r = el.getBoundingClientRect();
+          const seen = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+          if (r.top < vh / 2 && r.bottom > vh / 2 && seen >= vh * 0.5) best = el;
+        }
+      if (best === slotOn) return;
+      if (best) {
+        if (!slotOn) saved = read();
+        slotOn = best;
+        now.dataset.auSlot = '';
+        write(best);
+      } else {
+        const wasOn = slotOn;
+        slotOn = null;
+        delete now.dataset.auSlot;
+        // back to the photograph (a hover has already written its own caption)
+        if (wasOn && saved && now.dataset.hover === undefined) put(saved);
+        saved = null;
+      }
+    }
+
+    // --- whatever another layer fades to nothing (the fog over the rail's texts and the valley's caption) cannot be
+    // focused or clicked while it is invisible
+    const fadeWatch = () => {
+      for (const el of root!.querySelectorAll<HTMLElement>('.rail__inner > *, [data-valley-cap]')) {
+        const o = parseFloat(el.style.opacity);
+        const gone = Number.isFinite(o) && o < 0.15;
+        if (gone !== el.inert) el.inert = gone;
+      }
+    };
+    const fo = new MutationObserver(fadeWatch);
+    for (const el of root.querySelectorAll<HTMLElement>('.rail__inner > *, [data-valley-cap]')) fo.observe(el, { attributes: true, attributeFilter: ['style'] });
+
     // --- hover: crossing a gutter does not change the caption --------------------------------------------------------
-    // A photograph's pointerleave is held while the pointer is in the gutter of the same row, and for a short grace
-    // otherwise; entering another photograph in that time simply takes over. Then the room's own handler gets it.
+    // A photograph's pointerleave is held while the pointer is in a gutter next to it (between two cells of its row, or
+    // the gap above or below it: within GUTTER px of its edge, on nothing else), and for a short grace otherwise;
+    // entering another photograph simply takes over. Into the rail the hover ends at once. Then the room's own
+    // handler gets the leave.
     const PHOTO_SEL = '[data-visit] figure[data-photo]:not([data-pair-item]), [data-pair-stage] figure[data-photo], [data-hover-photo]';
+    const GUTTER = 28;
+    const scrollCol = root.querySelector('.scroll');
     const synthetic = new WeakSet<Event>();
     let pending: { el: HTMLElement; row: Element | null; timer: number } | null = null;
     const fire = () => {
@@ -368,6 +455,16 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
       window.clearTimeout(pending.timer);
       pending.timer = window.setTimeout(fire, ms);
     };
+    const inGutter = (t: EventTarget | null, x: number, y: number) => {
+      if (!pending || !(t instanceof Element) || t.closest(PHOTO_SEL) || !scrollCol?.contains(t)) return false;
+      // on something of its own (text, a drawn band, a control): not a gutter
+      if (t.closest('a, button, summary, details, p, canvas, [data-tip], [data-au-slot]:not([data-au-slot="gull"])')) return false;
+      if (pending.row?.contains(t)) return true;
+      const r = pending.el.getBoundingClientRect();
+      const dx = Math.max(r.left - x, 0, x - r.right);
+      const dy = Math.max(r.top - y, 0, y - r.bottom);
+      return dx <= GUTTER && dy <= GUTTER;
+    };
     root.addEventListener(
       'pointerleave',
       (e) => {
@@ -376,10 +473,10 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
         if (!(el instanceof HTMLElement) || !el.matches(PHOTO_SEL)) return;
         e.stopPropagation();
         if (pending && pending.el !== el) fire();
-        const row = el.closest('.row, .row--stacked, .duo');
-        pending = { el, row, timer: 0 };
+        pending = { el, row: el.closest('.row, .row--stacked, .duo'), timer: 0 };
         const to = e.relatedTarget;
-        if (!(row && to instanceof Node && row.contains(to))) arm(240);
+        if (to instanceof Node && aside?.contains(to)) fire();
+        else if (!inGutter(to, e.clientX, e.clientY)) arm(240);
       },
       true,
     );
@@ -398,9 +495,12 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
     document.addEventListener(
       'pointermove',
       (e) => {
-        if (!pending || pending.timer) return;
-        const t = e.target;
-        if (!(pending.row && t instanceof Node && pending.row.contains(t))) arm(240);
+        if (!pending) return;
+        if (e.target instanceof Node && aside?.contains(e.target)) return fire();
+        if (inGutter(e.target, e.clientX, e.clientY)) {
+          window.clearTimeout(pending.timer);
+          pending.timer = 0;
+        } else if (!pending.timer) arm(240);
       },
       { passive: true },
     );
@@ -501,6 +601,14 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
   .au-stage :global(.lplan[data-fading]),
   .au-stage :global(.chart[data-fade]) {
     opacity: 1;
+  }
+  /* In the instruments' drawings only what carries a tooltip takes the pointer: the needle, the labels, the sea, the
+     dots never cover a tip. */
+  .au-rail :global(:where(svg *)) {
+    pointer-events: none;
+  }
+  .au-rail :global(:where(svg [data-tip], svg [data-tip] *)) {
+    pointer-events: auto;
   }
   /* Folded while an About needs the room: the title line and its own About summary only. */
   .au-rail :global([data-au-collapsed='title'] figure > :not(:first-child, .au-about, .meter__head)) {

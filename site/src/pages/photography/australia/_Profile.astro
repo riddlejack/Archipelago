@@ -67,13 +67,15 @@ const ft = (m: number) => feetText(m, 10);
       </g>
       <g class="walk__steps" tabindex="0" role="img" aria-label="The steps" data-tip="Steps, from OpenStreetMap: the stair cut into the cliff from the clifftop down to the ledge.">
         <rect x={f(x(stepsFrom))} y={f(y(pts.find((p) => p.steps)!.h) - 6)} width={f(x(stepsTo) - x(stepsFrom))} height={f(y(hMin) - y(pts.find((p) => p.steps)!.h) + 10)} />
+        <text class="walk__label" x={f(x(stepsFrom) + 18)} y={f(y(pts.find((p) => p.steps)!.h) - 3)}>steps</text>
       </g>
-      <text class="walk__label" x={f(x(stepsFrom) + 18)} y={f(y(pts.find((p) => p.steps)!.h) - 3)}>steps</text>
       <g class="walk__end" tabindex="0" role="img" aria-label={`${t(top.utc)}, the top`} data-tip={`${t(top.utc)}: Jack's phone photograph of his tripod in the creek by Weeping Rock, placed by its own GPS (within ${Math.round(top.h_error_m * 3.28)} ft).`}>
+        <circle class="walk__endhit" cx={f(x(top.s_m))} cy={f(y(dotH))} r="9" />
         <circle class="walk__fix" cx={f(x(top.s_m))} cy={f(y(dotH))} r="2" />
         <text class="walk__label walk__label--muted" x={f(x(top.s_m))} y={f(y(dotH) - 8)}>{t(top.utc)}</text>
       </g>
       <g class="walk__end" tabindex="0" role="img" aria-label={`${t(low.utc)}, the ledge`} data-tip={`${t(low.utc)}: Jack's phone photographs of the tripod under the falls, the lowest place the phone recorded, on the ledge below the cliff (GPS within ${Math.round(low.h_error_m * 3.28)} ft; its height reading ${ft(low.gps_alt_m)}).`}>
+        <circle class="walk__endhit" cx={f(x(low.s_m))} cy={f(y(low.gps_alt_m))} r="9" />
         <circle class="walk__fix" cx={f(x(low.s_m))} cy={f(y(low.gps_alt_m))} r="2" />
         <text class="walk__label walk__label--muted" x={f(x(low.s_m))} y={f(y(low.gps_alt_m) + 13)} text-anchor="end">{t(low.utc)}</text>
       </g>
@@ -176,6 +178,9 @@ const ft = (m: number) => feetText(m, 10);
   }
   .walk__end {
     cursor: help;
+  }
+  .walk__endhit {
+    fill: transparent;
   }
   .walk__fix {
     fill: #e6e1d6;
