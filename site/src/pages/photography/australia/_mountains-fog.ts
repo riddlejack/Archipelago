@@ -188,7 +188,7 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
   let textTouched = new Set<HTMLElement>();
   const texts = () => [
     ...(st0.vw >= RAIL_MIN_W ? [...room.querySelectorAll<HTMLElement>('.rail__inner > *')] : []),
-    ...room.querySelectorAll<HTMLElement>('#mountains > .visit__label, [data-valley-cap]'),
+    ...room.querySelectorAll<HTMLElement>('#mountains > .visit__label, [data-valley-cap], [data-passage-title="valley"]'),
   ];
   let st0 = first;
   const fadeTexts = (st: LayerState, a: number, edgeTop: number) => {

@@ -516,11 +516,28 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
     setClock(min, w);
   };
 
+  // the passage's title: in as the fog clears and the valley comes up, out as the first photographs arrive
+  const title = host.querySelector<HTMLElement>('[data-passage-title="valley"] .au-passage-title__body');
+  let titleK = '';
+  const label = document.querySelector<HTMLElement>('#mountains > .visit__label');
+  const setTitle = (rect: DOMRect, vh: number) => {
+    if (!title) return;
+    const k = smooth((vh * 0.85 - rect.top) / (vh * 0.35)) * smooth((rect.bottom - vh * 0.52) / (vh * 0.22));
+    const v = k.toFixed(3);
+    if (v !== titleK) {
+      title.style.setProperty('--pt-k', v);
+      // the section's own small date line steps back while the title, which carries the date, is up
+      label?.style.setProperty('--title-k', v);
+      titleK = v;
+    }
+  };
+
   return {
     state,
     wants: () => near && !still,
     frame(st: { vw: number; vh: number; reducedMotion: boolean; now: number }) {
       const rect = frameEl.getBoundingClientRect();
+      setTitle(rect, st.vh);
       const nowStill = st.reducedMotion || st.vw < 768 || forceStill;
       if (nowStill !== still) {
         still = nowStill;
@@ -550,7 +567,8 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
       // place in the column when the slot is near the top of the screen; so its ridges are already rising out of the
       // fog's last layers while the slot is still coming up from below
       const home = st.vh * 0.08;
-      const bandTop = home + (rect.top - home) * 0.55;
+      // (past its place it moves with the page, so its fading foot stays above the caption and the first photographs)
+      const bandTop = rect.top > home ? home + (rect.top - home) * 0.55 : rect.top;
       near = bandTop + rect.height * 1.3 > 0 && bandTop - rect.height * 0.3 < st.vh;
       if (!near) {
         if (drawn) r.clear();

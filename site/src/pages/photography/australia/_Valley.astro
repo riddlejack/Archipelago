@@ -5,6 +5,7 @@
 import valley from '../../../atmosphere/records/generated/australia/valley.json';
 import { mountains } from './_records';
 import { milesText, feetText } from '../../../components/ledger/units';
+import PassageTitle from './_PassageTitle.astro';
 import About from './_About.astro';
 
 const v = valley.viewpoint;
@@ -14,7 +15,14 @@ const wettest = [...mountains.hours].sort((a, b) => (b.precipitation as number) 
 ---
 
 <div class="au-slot au-slot--valley valley" data-au-slot="valley">
-  <div class="valley__frame" data-valley-frame aria-hidden="true"></div>
+  <div class="valley__frame" data-valley-frame>
+    <PassageTitle
+      name="valley"
+      kicker="19 March 2026 · New South Wales"
+      title="The Blue Mountains"
+      lines={['These ridges are computed from elevation data and drawn in code. The fog replays that afternoon’s weather: rain between two and three, then cloud closing in.']}
+    />
+  </div>
   <div class="valley__cap" data-valley-cap>
     <p class="valley__lead">The Jamison Valley that afternoon: a third of an inch of rain between two and three, then fog.</p>
     <p class="valley__clock" data-valley-clock aria-live="off">
@@ -54,6 +62,7 @@ const wettest = [...mountains.hours].sort((a, b) => (b.precipitation as number) 
   :global(.room[data-room='australia'] #mountains > .visit__label) {
     position: relative;
     z-index: 2;
+    filter: opacity(calc(1 - var(--title-k, 0)));
   }
   .valley__cap {
     position: relative;
@@ -69,6 +78,7 @@ const wettest = [...mountains.hours].sort((a, b) => (b.precipitation as number) 
   }
   .valley__clock {
     margin: 0 0 4px;
+    font-size: 13.5px;
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.01em;
   }
