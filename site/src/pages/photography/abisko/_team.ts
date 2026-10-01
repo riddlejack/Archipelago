@@ -1,118 +1,60 @@
-// The sled team over the Abisko room's dog rows: one ink drawing of a team in harness (three pairs of
-// dogs on a gangline, tug lines and neck lines, a sled and a standing musher), running along a strip of
-// its own between "The dogs" and the first dog row. Three pairs: IMG_1376 (the team running) shows a
-// pair abreast on the gangline in X-back harnesses with the next pair ahead; the sledding clips from
-// the same day show three pairs ahead of the sled.
+// The sled team over the Abisko room's dog rows, drawn in ink and wash. Modelled on what Jack's photographs
+// and his clips from the front of the sled show: four pairs on a red gangline (the clips count four pairs
+// ahead of the sled; the wheel pair both black), the dogs of the yard's portraits (the white dog with pale
+// blue eyes, the grey-and-white masked dog, the tan howler, the wolf-grey, the black-and-white dog with odd
+// eyes, the black dog with a white chest, the black odd-eyed dog with its tongue out, the black dog with tan
+// legs in the lime X-back of IMG_1376), a basket sled with a black brush bow, Jack in the basket at the
+// front with his camera up, and the musher on the runners. The drawing is in _team/.
 //
-// The team's place on the strip follows the scroll, eased, so it gathers speed and slows like a team;
-// the legs follow its speed: a walk, a trot, then a lope with the back level, and a stand when the
-// scrolling stops (the lead dog looks back, the wheel dog's tail wags). The feet do not slide: the
-// stride is the distance travelled while a foot is down. Snow kicks up behind the paws and the runners,
-// and paw prints and the runners' track fade on the white behind the team. The lines are drawn in one
-// hand: a seeded wobble on every stroke, the same on every frame.
+// Staging: the team waits just off the left edge of the photo column; as the dog section scrolls up the
+// screen it runs in, leaders first, crosses, and leaves completely off the right edge. Its place follows
+// the scroll through a chase with a top speed and an acceleration limit, so its pace is the scroll's
+// pace, gathering and easing like a team: a walk, a trot, a lope. Scrolling back up, it stops, turns
+// round (a quick dip of the ink as it does) and runs back the other way, facing where it goes. Standing,
+// it comes alive: tails wag, a dog shakes off snow, one sits, the leaders look back at the musher, one
+// lies down if left long enough; Jack lowers his camera now and then.
 //
-// Reduced motion and phones: the team standing, mid-strip. Debug: ?team=0.4 (place along the strip),
-// ?team=0.4:0.25 (and the gait phase, held, at a lope), ?team=0.4:0.25:120 (at that speed, px/s),
-// ?team=0.4:stand; ?team=0.4::120 runs at that speed with the legs moving.
+// Pointer or keyboard: each dog answers with its own small act; the musher waves; Jack turns his camera
+// on you and the shutter blinks. Reduced motion and phones: the team standing, fitted to the width.
+//
+// Debug: ?team=0.4 (place along the crossing, 0..1), ?team=0.4:0.25 (and the gait phase, held, at a
+// lope), ?team=0.4:0.25:120 (held at that speed, px/s), ?team=0.4:stand, ?team=0.4::120 (legs moving at
+// that speed, in place); &poke=dog1..dog8|musher|jack (repeats every 4 s); &idle=12 (seconds standing);
+// &teamclock=manual (window.__team.step(ms) advances time, for frame captures).
 import type { LayerState } from '../../../components/room/layers';
+import { COATS, Dog, type Gait, type Life } from './_team/dog';
+import { type Pt, type RGBA, TAU, clamp01, grainTile, hash, lerp, parseColor, smooth, softDot } from './_team/ink';
+import { Sled, type JackPose, type MusherPose } from './_team/sled';
 
-type Pt = [number, number];
-const TAU = Math.PI * 2;
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const smooth = (x: number) => {
-  const t = clamp01(x);
-  return t * t * (3 - 2 * t);
-};
-const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+/** Hip stations of the pairs, lead to wheel, in units (withers = 1) behind the lead dog's nose. */
+const PAIR_X = [-1.34, -3.36, -5.38, -7.4];
+const FAR_DX = 0.55;
+const FAR_DY = -0.3;
+const FAR_S = 0.93;
+const SLED_X = -7.98; // the brush bow's tip
+const TEAM_LEN = 12.3; // nose to the drag mat
+const VERB: Record<string, string> = { tilt: 'tilts its head', bow: 'play-bows', howl: 'howls', shake: 'shakes off the snow', lick: 'licks its nose', bark: 'barks', pant: 'pants and wags', hop: 'hops' };
+const DUR: Record<string, number> = { tilt: 1.5, bow: 1.7, howl: 2.3, shake: 1.2, lick: 1.4, bark: 1.3, pant: 2.2, hop: 1.4, wave: 1.9, jack: 1.7 };
 
-/** A smooth value noise in one dimension, seeded: the hand's wobble. */
-function noise(x: number): number {
-  const i = Math.floor(x);
-  const f = x - i;
-  const h = (n: number) => {
-    const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-    return s - Math.floor(s);
-  };
-  const u = f * f * (3 - 2 * f);
-  return (h(i) * (1 - u) + h(i + 1) * u) * 2 - 1;
-}
-
-interface Pen {
-  ctx: CanvasRenderingContext2D;
-  ink: string;
-  paper: string;
-  w: number;
-}
-
-/** A stroke through points (a smooth curve through their midpoints), each point nudged by the seed. */
-function stroke(p: Pen, pts: Pt[], seed: number, opts: { w?: number; fill?: boolean; close?: boolean; wob?: number } = {}) {
-  const { ctx } = p;
-  const wob = opts.wob ?? 0.55;
-  const q = pts.map(([x, y], i): Pt => [x + noise(seed * 7.13 + i * 1.71) * wob, y + noise(seed * 3.91 + i * 2.37 + 50) * wob]);
-  // a Catmull-Rom curve through the points themselves, so a silhouette keeps its corners' places
-  const path = () => {
-    ctx.beginPath();
-    const n = q.length;
-    if (n === 2) {
-      ctx.moveTo(q[0][0], q[0][1]);
-      ctx.lineTo(q[1][0], q[1][1]);
-      return;
-    }
-    const at = (i: number): Pt => (opts.close ? q[(i + n) % n] : q[Math.max(0, Math.min(n - 1, i))]);
-    const T = 0.5 / 3;
-    ctx.moveTo(q[0][0], q[0][1]);
-    const last = opts.close ? n : n - 1;
-    for (let i = 0; i < last; i++) {
-      const p0 = at(i - 1);
-      const p1 = at(i);
-      const p2 = at(i + 1);
-      const p3 = at(i + 2);
-      ctx.bezierCurveTo(p1[0] + (p2[0] - p0[0]) * T, p1[1] + (p2[1] - p0[1]) * T, p2[0] - (p3[0] - p1[0]) * T, p2[1] - (p3[1] - p1[1]) * T, p2[0], p2[1]);
-    }
-    if (opts.close) ctx.closePath();
-  };
-  path();
-  if (opts.fill) {
-    ctx.fillStyle = p.paper;
-    ctx.fill();
-  }
-  ctx.strokeStyle = p.ink;
-  ctx.lineWidth = (opts.w ?? 1) * p.w;
-  ctx.stroke();
-}
-
-/** Two-bone leg from the joint to the foot; `bend` +1 puts the middle joint ahead (front legs), −1 behind. */
-function leg(hip: Pt, foot: Pt, a: number, b: number, bend: number): Pt {
-  const dx = foot[0] - hip[0];
-  const dy = foot[1] - hip[1];
-  const d = Math.min(a + b - 0.01, Math.max(Math.abs(a - b) + 0.01, Math.hypot(dx, dy)));
-  const ang = Math.atan2(dy, dx);
-  const k = Math.acos(clamp01((a * a + d * d - b * b) / (2 * a * d)));
-  const t = ang - bend * k;
-  return [hip[0] + Math.cos(t) * a, hip[1] + Math.sin(t) * a];
-}
-
-// The gait: per leg, the phase offset at a walk, a trot and a lope (a transverse gallop), in the order
-// near hind, near fore, far hind, far fore.
-const OFF = {
-  walk: [0, 0.25, 0.5, 0.75],
-  trot: [0, 0.5, 0.5, 0],
-  lope: [0, 0.55, 0.12, 0.45],
-};
-
-interface Gait {
-  /** cycle position 0..1 */
-  phase: number;
-  /** speed, px/s */
-  v: number;
-}
-
-interface Kick {
+interface Fleck {
   x: number;
   y: number;
   vx: number;
   vy: number;
-  t: number;
+  g: number;
+  r: number;
+  age: number;
+  life: number;
+  rest: number;
+  settled: boolean;
+}
+interface Puff {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  age: number;
   life: number;
 }
 interface Print {
@@ -121,39 +63,10 @@ interface Print {
   t: number;
   far: boolean;
   hind: boolean;
+  dir: number;
 }
 
-/** The same ink at a fraction of its opacity. */
-function fade(ink: string, k: number): string {
-  return ink.replace(/([\d.]+)\)$/, (_, a) => `${(Number(a) * k).toFixed(3)})`);
-}
-const fadePen = (p: Pen, k: number): Pen => ({ ...p, ink: fade(p.ink, k) });
-
-/** A tapered limb through joints, widths per joint (px), filled with paper and outlined. */
-function limb(p: Pen, pts: Pt[], widths: number[], seed: number) {
-  const left: Pt[] = [];
-  const right: Pt[] = [];
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[Math.max(0, i - 1)];
-    const b = pts[Math.min(pts.length - 1, i + 1)];
-    let tx = b[0] - a[0];
-    let ty = b[1] - a[1];
-    const tl = Math.hypot(tx, ty) || 1;
-    tx /= tl;
-    ty /= tl;
-    const w = widths[i] / 2;
-    left.push([pts[i][0] - ty * w, pts[i][1] + tx * w]);
-    right.push([pts[i][0] + ty * w, pts[i][1] - tx * w]);
-  }
-  stroke(p, [...left, ...right.reverse()], seed, { fill: true, close: true, w: 1.1, wob: 0.18 });
-}
-
-/** A paw at the end of a leg: a small rounded foot pointing forward, curled back in the swing. */
-function foot(p: Pen, at: Pt, fold: number, seed: number) {
-  const s = p.w / 0.8;
-  const len = 3 * s * Math.cos(Math.min(1.2, fold));
-  stroke(p, [[at[0] - 0.6 * s, at[1]], [at[0] + len, at[1] - Math.sin(fold) * 1.4 * s]], seed, { w: 2.2, wob: 0.05 });
-}
+type FigureId = 'dog1' | 'dog2' | 'dog3' | 'dog4' | 'dog5' | 'dog6' | 'dog7' | 'dog8' | 'musher' | 'jack';
 
 export function mountTeam(room: HTMLElement, forceStill: boolean) {
   const strip = room.querySelector<HTMLElement>('[data-team]');
@@ -161,471 +74,734 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
   if (!strip || !cv) return null;
   const ctx = cv.getContext('2d');
   if (!ctx) return null;
-  const q = new URLSearchParams(location.search).get('team');
+  const layer = document.createElement('canvas');
+  const lctx = layer.getContext('2d')!;
+  const probe = document.createElement('canvas').getContext('2d')!;
+  const qs = new URLSearchParams(location.search);
+  const q = qs.get('team');
   const dbg = q
     ? (() => {
         const [pos, ph, sp] = q.split(':');
-        return { pos: Number(pos), phase: ph === 'stand' || ph === '' ? null : ph !== undefined ? Number(ph) : null, stand: ph === 'stand', v: sp ? Number(sp) : 230 };
+        return {
+          pos: Number(pos),
+          stand: ph === 'stand',
+          phase: ph && ph !== 'stand' ? Number(ph) : null,
+          v: sp !== undefined && sp !== '' ? Number(sp) : null,
+        };
       })()
     : null;
+  const pokeQ = qs.get('poke') as FigureId | null;
+  const idleQ = qs.has('idle') ? Number(qs.get('idle')) : null;
+  const manual = qs.get('teamclock') === 'manual';
 
-  let W = 0;
+  const grain = grainTile();
+  const grainPat = lctx.createPattern(grain, 'repeat');
+  const puffImg = softDot([236, 242, 250]);
+  const shadowImg = softDot([92, 116, 160]);
+
+  // the cast, lead pair to wheel pair, near dog then far dog
+  const dogs = COATS.map((c, i) => new Dog(c, 11 + i * 17));
+  const sled = new Sled();
+  const ids: FigureId[] = ['dog1', 'dog2', 'dog3', 'dog4', 'dog5', 'dog6', 'dog7', 'dog8', 'musher', 'jack'];
+  const lives: Life[] = dogs.map(() => ({ sit: 0, lie: 0, look: 0, shake: 0, wag: 0, pant: 0, act: null, actT: 0 }));
+  const pokes = new Map<FigureId, number>(); // figure → start time (s)
+
+  // --- keyboard and screen reader: a button over each figure ---
+  const interactive = !forceStill;
+  const keys = new Map<FigureId, HTMLButtonElement>();
+  let focusId: FigureId | null = null;
+  let hoverId: FigureId | null = null;
+  const labelOf = (id: FigureId) =>
+    id === 'musher' ? 'The musher on the runners: wave' : id === 'jack' ? 'Jack in the sled with his camera: take a picture' : `Sled dog, ${COATS[Number(id.slice(3)) - 1].label}: ${VERB[COATS[Number(id.slice(3)) - 1].action]}`;
+  let keysBox: HTMLDivElement | null = null;
+  const ensureKeys = () => {
+    if (keysBox) return;
+    if (!document.getElementById('team-keys-style')) {
+      const s = document.createElement('style');
+      s.id = 'team-keys-style';
+      s.textContent =
+        '.team__keys{position:absolute;inset:0;pointer-events:none}.team__key{position:absolute;left:0;top:0;padding:0;margin:0;border:0;background:none;color:transparent;font-size:1px;border-radius:10px;pointer-events:none}.team__key:focus{outline:none}.team__key:focus-visible{outline:1.5px solid rgba(40,52,72,.45);outline-offset:2px}';
+      document.head.appendChild(s);
+    }
+    strip.removeAttribute('aria-hidden');
+    strip.setAttribute('role', 'group');
+    strip.setAttribute('aria-label', 'The sled team, drawn: eight dogs, Jack in the sled with his camera, and the musher');
+    keysBox = document.createElement('div');
+    keysBox.className = 'team__keys';
+    for (const id of ids) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'team__key';
+      b.setAttribute('aria-label', labelOf(id));
+      b.tabIndex = -1;
+      b.addEventListener('focus', () => (focusId = id));
+      b.addEventListener('blur', () => focusId === id && (focusId = null));
+      b.addEventListener('click', () => poke(id));
+      keys.set(id, b);
+      keysBox.appendChild(b);
+    }
+    strip.appendChild(keysBox);
+  };
+
+  // --- state ---
+  let W = 0; // strip css px
   let H = 0;
   let dpr = 1;
-  let k = 1; // the drawing's scale: the strip's height over 150 px
-  let ground = 0;
-  let x = NaN; // the lead dogs' shoulder, strip px
-  let v = 0;
+  let U = 60; // px per unit (the withers' height)
+  let gy = 0; // the near ground, strip px
+  let cl = 0; // the photo column's edges, strip px
+  let cr = 0;
+  let C = NaN; // the team's centre, strip px
+  let v = 0; // px/s
+  let acc = 0;
+  let facing = 1;
+  let flipT = -1; // seconds into a turn, or −1
+  let wrongWay = 0;
+  let travel = 0; // units run, for the sled's bumps
+  let idle = 0;
   let lastT = 0;
-  let idle = 0; // seconds standing
-  const gait: Gait = { phase: 0, v: 0 };
-  const kicks: Kick[] = [];
+  let clock = 0; // seconds
+  let stillKey = '';
+  let lastSt: LayerState | null = null;
+  const flecks: Fleck[] = [];
+  const puffs: Puff[] = [];
   const prints: Print[] = [];
-  const runner: { x: number; t: number }[] = [];
-  const down = [false, false, false, false, false, false, false, false, false, false, false, false];
+  const tracks: { x: number; t: number; dir: number }[] = [];
+  let pedalT = -1;
+  let nextPedal = 2;
+  let camDownT = -1;
+  let nextCamDown = 7;
+  const musher: MusherPose = { lean: 0.3, bob: 0, pedal: -1, wave: -1, up: 0, shift: 0, look: 0 };
+  const jack: JackPose = { cam: 1, pan: 0, turn: 0, shutter: -1 };
+  const mats = new Map<FigureId, DOMMatrix>();
+  const hitPaths = new Map<FigureId, Path2D>();
+  const boxes = new Map<FigureId, { x0: number; y0: number; x1: number; y1: number }>();
 
-  const resize = () => {
+  const poke = (id: FigureId) => {
+    const now = clock;
+    const prev = pokes.get(id);
+    if (prev !== undefined && now - prev < 0.6 * (DUR[actOf(id)] ?? 1.5)) return;
+    pokes.set(id, now);
+  };
+  const actOf = (id: FigureId): string => (id === 'musher' ? 'wave' : id === 'jack' ? 'jack' : COATS[Number(id.slice(3)) - 1].action);
+
+  const measure = () => {
     const r = strip.getBoundingClientRect();
-    dpr = Math.min(2, window.devicePixelRatio || 1);
-    W = Math.round(r.width);
-    H = Math.round(r.height);
-    cv.width = Math.round(W * dpr);
-    cv.height = Math.round(H * dpr);
-    // the whole team (about 315 units, the runner tails to the far leader's nose) fits the strip's width
-    k = Math.min(H / 104, (W - 20) / 318);
-    ground = H - 9 * Math.min(k, H / 104);
-  };
-
-  /** Where along the strip the scroll puts the lead dogs: entering low on the screen to near its top. */
-  const placeOf = (st: LayerState, top: number) => {
-    const u = clamp01((st.vh * 0.95 - top) / (st.vh * 0.85));
-    return { u, x: lerp(W * 0.3, W * 0.98, u) };
-  };
-
-  // --- drawing -----------------------------------------------------------------------------------
-
-  /**
-   * One dog, facing right, in units of k (withers 32 above the ground), its rump at hx. An Alaskan
-   * husky: a deep chest to the elbow, a tucked flank, long legs with the thigh and the shoulder carrying
-   * mass, a wedge head with a stop and pricked ears, a brush of a tail. The legs are tapered shapes,
-   * not lines: thick at the top, fine at the pastern. At a lope the back flexes with the stride
-   * (rounded as the hind feet gather under, flat as they reach). Drawn back to front: the far legs,
-   * the tail, the body, the near legs over it, the head. `sit` folds the dog down onto its haunches.
-   */
-  const dog = (
-    pen: Pen,
-    hx: number,
-    seed: number,
-    legPhase: number[],
-    g: { lift: number; L: number; bob: number; run: number; beta: number; flex: number },
-    o: { look: number; wag: number; sit: number; tug: Pt | null },
-  ) => {
-    const s = k;
-    const sit = o.sit;
-    const bob = g.bob * (1 - sit);
-    // sitting: the body pivots up about the haunch
-    const ang = -0.4 * sit;
-    const ca = Math.cos(ang);
-    const sa = Math.sin(ang);
-    const PV: Pt = [2, -9];
-    const by = ground - bob * s;
-    const P = (px: number, py: number): Pt => {
-      const dx = px - PV[0];
-      const dy = py - PV[1] + sit * 7.5;
-      return [hx + (PV[0] + dx * ca - dy * sa) * s, by + (PV[1] + dx * sa + dy * ca) * s];
-    };
-    const G = (px: number, py: number): Pt => [hx + px * s, ground + py * s];
-    const f = g.flex * (1 - sit);
-    const feet: { x: number; down: boolean; hind: boolean }[] = [];
-    const legPen = (sideFar: boolean): Pen => (sideFar ? { ...pen, ink: fade(pen.ink, 0.62) } : pen);
-    const drawLeg = (front: boolean, sideFar: boolean, phase: number, id: number) => {
-      const ph = ((phase % 1) + 1) % 1;
-      let fx: number;
-      let fy: number;
-      let swing = 0;
-      if (ph < g.beta) {
-        fx = lerp(g.L / 2, -g.L / 2, ph / g.beta);
-        fy = 0;
-      } else {
-        swing = (ph - g.beta) / (1 - g.beta);
-        fx = lerp(-g.L / 2, g.L / 2, (1 - Math.cos(Math.PI * swing)) / 2);
-        fy = -g.lift * Math.sin(Math.PI * swing) * (front ? 1 : 0.8);
-      }
-      swing *= 1 - sit;
-      const lp = legPen(sideFar);
-      const dx = sideFar ? -3 : 0;
-      if (front) {
-        // shoulder, elbow (behind), wrist, paw; at a lope the foreleg reaches far ahead and folds high
-        const sh = P(29 + dx, -27);
-        const reach = g.run * 4 * Math.sin(Math.PI * swing);
-        let paw = G(31.5 + dx + fx * (1 - sit) + reach, fy * (1 - sit));
-        if (sit > 0) paw = [lerp(paw[0], sh[0] + 1.5 * s, sit), lerp(paw[1], ground, sit)];
-        const fold = Math.sin(Math.PI * swing) * (1.1 + 0.5 * g.run);
-        const wrist: Pt = [paw[0] - Math.sin(-0.12 + fold) * 5 * s, paw[1] - Math.cos(-0.12 + fold) * 5 * s];
-        const elbow = leg(sh, wrist, 12 * s, 11 * s, -1);
-        limb(lp, [sh, elbow, wrist, paw], [5.2 * s, 3.6 * s, 2.5 * s, 2.3 * s], seed + id);
-        foot(lp, paw, fold, seed + id + 1);
-        feet.push({ x: paw[0], down: fy === 0, hind: false });
-      } else {
-        // hip, stifle (forward), hock (behind), paw; the thigh is the leg's mass
-        const hip = P(5 + dx, -23.5);
-        let paw = G(3.5 + dx + fx * (1 - sit) - g.run * 3 * Math.sin(Math.PI * swing), fy * (1 - sit));
-        let hock: Pt;
-        if (sit > 0) {
-          const sp: Pt = [hx + (6.5 + dx) * s, ground];
-          paw = [lerp(paw[0], sp[0], sit), lerp(paw[1], sp[1], sit)];
-        }
-        const kick = Math.sin(Math.PI * swing) * 0.6;
-        hock = [paw[0] - (3 + 3 * kick) * s, paw[1] - 7 * s];
-        if (sit > 0) hock = [lerp(hock[0], hx + (-1 + dx) * s, sit), lerp(hock[1], ground - 1.6 * s, sit)];
-        const stifle = leg(hip, hock, 11.5 * s, 11 * s, 1);
-        limb(lp, [hip, stifle, hock, paw], [9.5 * s, 4.6 * s, 2.5 * s, 2.2 * s], seed + id);
-        foot(lp, paw, 0, seed + id + 1);
-        feet.push({ x: paw[0], down: fy === 0, hind: true });
-      }
-    };
-    drawLeg(false, true, legPhase[2], 21);
-    drawLeg(true, true, legPhase[3], 23);
-    // the tail: a brush streaming out behind at a lope, a sickle at a trot, curled over the back
-    // standing (and wagging)
-    const tw = o.wag * 0.45;
-    const rot = (px: number, py: number): Pt => {
-      const c = Math.cos(tw);
-      const sn = Math.sin(tw);
-      return P(0.5 + px * c - py * sn, -27.5 + px * sn + py * c);
-    };
-    const up = 1 - g.run;
-    const tail: Pt[] = [
-      P(0.8, -27.8),
-      rot(lerp(-7, -4.5, up), lerp(-3, -7.5, up)),
-      rot(lerp(-13.5, -5.5, up), lerp(-4, -14, up)),
-      rot(lerp(-18.5, -0.5, up), lerp(-3, -17, up)),
-      rot(lerp(-21, 3.5, up), lerp(-1.5, -16, up)),
-    ];
-    limb(pen, tail, [4.2 * s, 4.6 * s, 3.8 * s, 2.4 * s, 0.6 * s], seed + 5);
-    // the body, filled with paper over the tops of the far legs
-    const arch = 1.8 * f;
-    const body: Pt[] = [
-      P(0, -27.6),
-      P(3.2, -29.8),
-      P(12, -30.4 - arch),
-      P(20.5, -30.2 - arch * 0.4),
-      P(28, -32),
-      P(33.6, -29.2),
-      P(37.4, -24),
-      P(36.6, -18.8),
-      P(32.2, -14.2),
-      P(25, -15),
-      P(16, -19.6),
-      P(10.6, -20.4),
-      P(7, -17.4),
-      P(1.4, -16.8),
-      P(-1.9, -21),
-      P(-1.5, -25.4),
-    ];
-    stroke(pen, body, seed, { fill: true, close: true, w: 1.35 });
-    drawLeg(false, false, legPhase[0], 25);
-    drawLeg(true, false, legPhase[1], 27);
-    // harness: the X-back's breast strap over the shoulder and its line along the back to the tug
-    stroke(fadePen(pen, 0.8), [P(36.4, -25.4), P(31, -23.4), P(27.6, -31.2)], seed + 11, { w: 0.9, wob: 0.2 });
-    stroke(fadePen(pen, 0.8), [P(27.6, -31.2), P(14, -30.6 - arch * 0.7), P(1.6, -28.4)], seed + 12, { w: 0.85, wob: 0.2 });
-    if (o.tug) stroke(pen, [P(1.6, -28.4), o.tug], seed + 13, { w: 0.9, wob: 0.3 });
-    // neck and head: carried forward and low at a lope, up and alert standing; or turned back over
-    // the shoulder to look at the musher
-    const lift = (1 - g.run) * 3.5 + sit * 1.5;
-    const fwd = g.run * 2.5;
-    const dir = o.look > 0.5 ? -1 : 1;
-    const nx = 31;
-    const H0 = (px: number, py: number): Pt => {
-      const t = clamp01((px - 30) / 10);
-      return P(nx + (px - nx + fwd * t) * dir, py - lift * t + g.run * 1.8 * t);
-    };
-    const mouth = g.run > 0.5 ? 1.8 : 0;
-    const head: Pt[] = [
-      H0(26.5, -31.2),
-      H0(31.5, -35.4),
-      H0(36, -38.8),
-      H0(40.2, -39.8),
-      H0(43.6, -38.4),
-      H0(49.6, -36.8),
-      H0(52.6, -35.5),
-      H0(52.2, -33.8),
-      H0(47.4, -33.4),
-      H0(46.6, -31.8 + mouth * 0.2),
-      H0(42.6, -31.6 + mouth * 0.2),
-      H0(39.6, -30.4),
-      H0(36.6, -27.8),
-      H0(34, -24.6),
-    ];
-    stroke(pen, head, seed + 7, { fill: true, close: true, w: 1.3 });
-    if (mouth) {
-      // the jaw dropped and the tongue out, at a lope
-      stroke(pen, [H0(51.4, -33.6), H0(47.6, -32), H0(43.6, -31.4)], seed + 9, { w: 0.9, wob: 0.1 });
-      stroke({ ...pen, ink: fade(pen.ink, 0.7) }, [H0(46.8, -32.4), H0(46.2, -29.6), H0(44.6, -29.2), H0(44.8, -31.6)], seed + 10, { w: 0.8, wob: 0.1 });
+    const row = strip.nextElementSibling as HTMLElement | null;
+    const cells = row ? (Array.from(row.children) as HTMLElement[]) : [];
+    if (cells.length) {
+      const a = cells[0].getBoundingClientRect();
+      const b = cells[cells.length - 1].getBoundingClientRect();
+      cl = a.left - r.left;
+      cr = b.right - r.left;
+    } else {
+      cl = 0;
+      cr = r.width;
     }
-    // the ears, pricked, laid back a little at speed
-    const eb = g.run * 1.6;
-    stroke({ ...pen, ink: fade(pen.ink, 0.6) }, [H0(36.6, -38.6), H0(37.2 - eb, -44.8 + eb * 0.4), H0(39.4, -39.2)], seed + 18, { w: 1, fill: true, close: true, wob: 0.15 });
-    stroke(pen, [H0(38.8, -39.2), H0(40.1 - eb, -46 + eb * 0.4), H0(42.6, -39.6)], seed + 8, { w: 1.15, fill: true, close: true, wob: 0.15 });
-    // the eye and the nose
-    const e = H0(44.4, -36.6);
-    pen.ctx.fillStyle = pen.ink;
-    pen.ctx.beginPath();
-    pen.ctx.arc(e[0], e[1], 0.85 * s, 0, TAU);
-    pen.ctx.fill();
-    const n = H0(52.1, -34.8);
-    pen.ctx.beginPath();
-    pen.ctx.arc(n[0], n[1], 1.05 * s, 0, TAU);
-    pen.ctx.fill();
-    return feet;
+    const w = Math.round(r.width);
+    const h = Math.round(r.height);
+    if (w !== W || h !== H) {
+      W = w;
+      H = h;
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = layer.width = Math.round(W * dpr);
+      cv.height = layer.height = Math.round(H * dpr);
+      stillKey = '';
+    }
+    return r;
   };
 
-  /**
-   * The sled, a basket sled seen from the side, its bow at (sx, ground): long runners curling up at the
-   * front, stanchions, the bed and the rail, a duffel in the basket, the handlebar rising at the back;
-   * the musher on the runner tails behind it, knees bent, leaning into the bar. Now and then at a
-   * trot one foot comes off the runner and pedals back (`pedal`, 0..1 through one push).
-   */
-  const sled = (pen: Pen, sx: number, seed: number, run: number, bob: number, pedal: number) => {
-    const s = k;
-    const P = (px: number, py: number): Pt => [sx + px * s, ground + py * s];
-    stroke(pen, [P(-72, 0), P(-30, 0.2), P(-4, 0), P(2, -2.5), P(4, -8), P(1.5, -12), P(-2, -12.5)], seed, { w: 1.4 });
-    for (const [i, xx] of [-48, -28, -8].entries()) stroke(pen, [P(xx, 0), P(xx + 0.6, -12.5)], seed + 1 + i, { w: 1.05, wob: 0.2 });
-    stroke(pen, [P(-50, -12.5), P(-28, -12.8), P(-2, -12.5)], seed + 6, { w: 1.15 });
-    stroke(pen, [P(-45, -12.5), P(-43, -19), P(-31, -20.5), P(-21, -17.5), P(-20, -12.5)], seed + 14, { w: 1, fill: true });
-    stroke(pen, [P(-50, -12.5), P(-52.5, -28), P(-49.5, -34)], seed + 7, { w: 1.5 });
-    // the musher: feet on the runner tails, hips back, knees bent forward, the back leaning in so the
-    // hands meet the bar
-    const lean = 1 + run * 0.6;
-    const yb = -bob * 0.35;
-    const hip: Pt = P(-68, -23 + yb);
-    const sh: Pt = P(-68 + 10 * lean, -43.5 + yb + run * 1.5);
-    const bar: Pt = P(-50.2, -33.6);
-    const farPen = { ...pen, ink: fade(pen.ink, 0.62) };
-    // the far leg and boot, and the far arm (lighter)
-    const footF: Pt = P(-61.5, -1);
-    limb(farPen, [P(-66.5, -23 + yb), leg(P(-66.5, -23 + yb), footF, 12 * s, 12.5 * s, 1), footF], [6.4 * s, 4.4 * s, 3.2 * s], seed + 9);
-    stroke(farPen, [[footF[0] - 2.5 * s, footF[1] + 0.5 * s], [footF[0] + 4 * s, footF[1] + 0.5 * s]], seed + 15, { w: 2.4, wob: 0.1 });
-    limb(farPen, [[sh[0] + 1 * s, sh[1] + 1 * s], leg([sh[0] + 1 * s, sh[1] + 1 * s], bar, 8.5 * s, 9 * s, -1), bar], [4.2 * s, 3.4 * s, 2.6 * s], seed + 17);
-    // the near leg: on the runner, or pedalling back
-    const pk = Math.sin(Math.PI * pedal);
-    const footN: Pt = pedal > 0 ? [P(-67, 0)[0] - pk * 17 * s, ground - (1 + pk * 4) * s] : P(-67, -1);
-    const knee = leg(hip, footN, 12 * s, 12.5 * s, 1);
-    limb(pen, [hip, knee, footN], [7 * s, 4.6 * s, 3.3 * s], seed + 8);
-    stroke(pen, [[footN[0] - 2.5 * s, footN[1] + 0.6 * s], [footN[0] + 4 * s, footN[1] + 0.6 * s]], seed + 16, { w: 2.6, wob: 0.1 });
-    // the parka: a body leaning from the hips to the shoulders
-    const mid: Pt = [(hip[0] + sh[0]) / 2 - 0.6 * s, (hip[1] + sh[1]) / 2];
-    limb(pen, [[hip[0] + 0.5 * s, hip[1] + 2.5 * s], mid, sh], [9.5 * s, 10 * s, 8 * s], seed + 10);
-    // the near arm: shoulder, elbow down and back, the hand on the bar
-    const nsh: Pt = [sh[0] + 0.5 * s, sh[1] + 1.5 * s];
-    limb(pen, [nsh, leg(nsh, bar, 8.5 * s, 9 * s, -1), bar], [5 * s, 3.8 * s, 2.8 * s], seed + 11);
-    // the head, forward of the shoulders, looking down the team: a face under a hat with its bobble
-    const hc: Pt = [sh[0] + 3 * s, sh[1] - 7 * s];
-    const face: Pt[] = [
-      [hc[0] - 4 * s, hc[1] + 2.5 * s],
-      [hc[0] - 4.2 * s, hc[1] - 2 * s],
-      [hc[0] + 0.5 * s, hc[1] - 4 * s],
-      [hc[0] + 4 * s, hc[1] - 1.5 * s],
-      [hc[0] + 4.8 * s, hc[1] + 0.6 * s],
-      [hc[0] + 3.6 * s, hc[1] + 1.4 * s],
-      [hc[0] + 3 * s, hc[1] + 3.6 * s],
-      [hc[0] - 0.5 * s, hc[1] + 4.6 * s],
-    ];
-    stroke(pen, face, seed + 19, { w: 1.2, fill: true, close: true });
-    stroke(pen, [[hc[0] - 4.8 * s, hc[1] - 0.5 * s], [hc[0] - 4 * s, hc[1] - 6 * s], [hc[0] + 2.5 * s, hc[1] - 6.6 * s], [hc[0] + 4.4 * s, hc[1] - 1.6 * s]], seed + 12, { w: 1.2, fill: true });
-    const bb: Pt = [hc[0] - 1 * s, hc[1] - 8.2 * s];
-    pen.ctx.beginPath();
-    pen.ctx.arc(bb[0], bb[1], 1.8 * s, 0, TAU);
-    pen.ctx.fillStyle = pen.ink;
-    pen.ctx.fill();
-    return { tail: P(-64, 0), bridle: P(1, -10) };
+  const placeOf = (st: LayerState, top: number) => {
+    const u = dbg && Number.isFinite(dbg.pos) ? clamp01(dbg.pos) : clamp01((st.vh * 0.95 - top) / (st.vh * 1.05));
+    return lerp(cl - (TEAM_LEN / 2) * U - 0.25 * U, cr + (TEAM_LEN / 2) * U + 0.25 * U, u);
   };
 
-  /** A paw print: a heel pad and four toes ahead of it, pointing the way the team went. */
-  const paw = (px: number, py: number, al: number, hind: boolean) => {
-    const sc = (hind ? 0.88 : 1) * Math.max(1.2, k * 1.05);
-    ctx.fillStyle = `rgba(104,124,152,${al.toFixed(3)})`;
+  /** Team space (units, nose at 0, x forward) to strip px. */
+  const tx = (x: number) => C + facing * (x + TEAM_LEN / 2) * U;
+
+  // --- pointer ---
+  const figureAt = (px: number, py: number): FigureId | null => {
+    const order: FigureId[] = ['musher', 'jack', 'dog1', 'dog3', 'dog5', 'dog7', 'dog2', 'dog4', 'dog6', 'dog8'];
+    if (px < cl || px > cr) return null;
+    for (const id of order) {
+      const m = mats.get(id);
+      const p = hitPaths.get(id);
+      if (!m || !p) continue;
+      const inv = m.inverse();
+      const d = inv.transformPoint(new DOMPoint(px * dpr, py * dpr));
+      probe.setTransform(1, 0, 0, 1, 0, 0);
+      if (probe.isPointInPath(p, d.x, d.y)) return id;
+    }
+    return null;
+  };
+  if (interactive) {
+    cv.addEventListener('pointermove', (e) => {
+      const r = cv.getBoundingClientRect();
+      const id = figureAt(e.clientX - r.left, e.clientY - r.top);
+      if (id !== hoverId) {
+        hoverId = id;
+        cv.style.cursor = id ? 'pointer' : '';
+        if (id && e.pointerType === 'mouse') poke(id);
+      }
+    });
+    cv.addEventListener('pointerleave', () => {
+      hoverId = null;
+      cv.style.cursor = '';
+    });
+    cv.addEventListener('click', (e) => {
+      const r = cv.getBoundingClientRect();
+      const id = figureAt(e.clientX - r.left, e.clientY - r.top);
+      if (id) {
+        pokes.delete(id);
+        poke(id);
+      }
+    });
+  }
+
+  // --- the gait from the speed (units/s) ---
+  const gaitOf = (s: number, held: number | null): Gait => {
+    const trotK = smooth((s - 1.4) / 0.9);
+    const lopeK = smooth((s - 4.4) / 1.3);
+    const moveK = smooth(s / 0.25);
+    const f = s < 0.04 ? 0 : Math.min(2.5, Math.max(1.0, 0.95 + 0.3 * s));
+    const beta = lerp(lerp(0.66, 0.46, trotK), 0.3, lopeK);
+    const walk = [0, 0.25, 0.5, 0.75];
+    const trot = [0, 0.5, 0.5, 0.02];
+    const lope = [0, 0.52, 0.08, 0.42];
+    const offs = walk.map((w, i) => lerp(lerp(w, trot[i], trotK), lope[i], lopeK));
+    return { speed: s, f, beta, offs, trotK, lopeK, moveK, held, acc: acc / U };
+  };
+
+  // --- the standing life, scheduled per dog (seconds standing) ---
+  const win = (t: number, a: number, b: number, ramp = 0.3) => smooth((t - a) / ramp) * smooth((b - t) / ramp);
+  const lifeTargets = (i: number, t: number) => {
+    const L = { sit: 0, lie: 0, look: 0, shake: 0, wag: 0, pant: 0 };
+    if (t <= 0) return L;
+    const cyc = (x: number, p: number) => x % p;
+    switch (i) {
+      case 0: // white leader: looks back at the musher, wags slowly
+        L.look = win(cyc(t, 16), 1.4, 3.2, 0.2);
+        L.wag = 0.25;
+        break;
+      case 1: // masked leader: wags, sits after a while
+        L.wag = 0.35;
+        L.sit = smooth((t - 7) / 0.4);
+        L.look = win(cyc(t, 16), 9, 10.4, 0.2);
+        break;
+      case 2: // the tan dog sits
+        L.sit = smooth((t - 3) / 0.4);
+        L.wag = 0.1;
+        break;
+      case 3: // the wolf-grey shakes off the snow
+        L.shake = win(cyc(t, 14), 2.0, 2.9, 0.12);
+        L.wag = 0.15;
+        break;
+      case 4: // the black-and-white dog looks back
+        L.look = win(cyc(t, 13), 4.8, 6.4, 0.2);
+        L.wag = 0.4;
+        break;
+      case 5: // the barker lies down if left long enough
+        L.lie = smooth((t - 9) / 0.6);
+        break;
+      case 6: // the odd-eyed wheel dog pants, tail going
+        L.pant = smooth((t - 1) / 0.5);
+        L.wag = 0.5;
+        break;
+      case 7: // the tan-legged wheel dog: a burst of wagging, a look back
+        L.wag = 0.3 + 0.6 * win(t, 0.4, 3, 0.4);
+        L.look = win(cyc(t, 15), 8, 9.4, 0.2);
+        break;
+    }
+    return L;
+  };
+
+  // --- particles ---
+  const kick = (x: number, y: number, dir: number, n: number, strength: number, puff: boolean) => {
+    for (let j = 0; j < n; j++) {
+      const r = Math.random();
+      flecks.push({
+        x: x + (Math.random() - 0.5) * 0.1 * U,
+        y: y - 0.02 * U,
+        vx: -dir * (0.4 + Math.random() * 1.6) * U * strength,
+        vy: -(0.8 + Math.random() * 1.8) * U * strength,
+        g: 9 * U,
+        r: (0.012 + r * 0.02) * U,
+        age: 0,
+        life: 0.5 + Math.random() * 0.5,
+        rest: y + (Math.random() - 0.3) * 0.04 * U,
+        settled: false,
+      });
+    }
+    if (puff && puffs.length < 90)
+      puffs.push({ x, y: y - 0.06 * U, vx: -dir * (0.3 + Math.random() * 0.6) * U * strength, vy: -(0.15 + Math.random() * 0.3) * U, r: (0.1 + Math.random() * 0.08) * U, age: 0, life: 0.7 + Math.random() * 0.5 });
+  };
+
+  // --- one frame of simulation and drawing ---
+  const run = (st: LayerState, dt: number, r: DOMRect) => {
+    const still = forceStill || st.reducedMotion || st.vw < 768;
+    if (!still) ensureKeys();
+    const paperCss = getComputedStyle(room).getPropertyValue('--day-ground').trim() || '#f2f5f8';
+    const paper: RGBA = parseColor(paperCss, [242, 245, 248, 1]);
+    // scale: the strip's height sets it; fitted to the column when still
+    U = Math.min(H * 0.245, still ? ((cr - cl) * 0.94) / (TEAM_LEN + 0.6) : Infinity);
+    gy = H - 0.16 * U;
+
+    // --- where the team is, and how fast ---
+    let target = placeOf(st, r.top);
+    if (still) {
+      target = (cl + cr) / 2 + 0.3 * U;
+      facing = 1;
+    }
+    if (!Number.isFinite(C) || still || dbg) {
+      C = target;
+      v = 0;
+      acc = 0;
+    } else if (dt > 0) {
+      const err = target - C;
+      const vmax = 11 * U;
+      const vd = Math.max(-vmax, Math.min(vmax, err / 0.35));
+      const dv = vd - v;
+      const amax = (Math.sign(dv) === Math.sign(v) || v === 0 ? 8 : 13) * U;
+      const nv = v + Math.max(-amax * dt, Math.min(amax * dt, dv));
+      acc = (nv - v) / dt;
+      v = nv;
+      if (Math.abs(err) < 0.4 && Math.abs(v) < 0.08 * U) v = 0;
+      C += v * dt;
+    }
+    let speed = Math.abs(v) / U;
+    let held: number | null = null;
+    if (dbg) {
+      if (dbg.stand) speed = 0;
+      else if (dbg.v !== null) speed = dbg.v / U;
+      else if (dbg.phase !== null) speed = 7;
+      if (dbg.phase !== null && Number.isFinite(dbg.phase)) held = dbg.phase;
+    }
+    // turning round: when the scroll runs the other way, the team stops, dips and faces it
+    if (!still && !dbg && dt > 0) {
+      if (flipT < 0) {
+        wrongWay = v * facing < -0.25 * U ? wrongWay + dt : 0;
+        if (wrongWay > 0.1) flipT = 0;
+      } else {
+        const before = flipT;
+        flipT += dt;
+        if (before < 0.16 && flipT >= 0.16) {
+          facing = -facing;
+          for (const d of dogs) d.feet.forEach((f, i) => ((f.x = i % 2 ? 0.75 : 0.03), (f.stance = true)));
+        }
+        if (flipT > 0.32) flipT = -1;
+      }
+    }
+    travel += speed * dt;
+    idle = speed < 0.05 ? idle + dt : 0;
+    if (still || dbg?.stand) idle = Math.max(idle, idleQ ?? (still ? 3.5 : 4));
+    if (idleQ !== null && speed < 0.05) idle = Math.max(idle, idleQ);
+    const g = gaitOf(speed, held);
+    const t = clock;
+
+    // --- the dogs' lives and acts ---
+    dogs.forEach((d, i) => {
+      const L = lives[i];
+      const T = lifeTargets(i, idle);
+      const id = ids[i];
+      const k = still || dt === 0 ? 1 : 1 - Math.exp(-dt / 0.25);
+      L.sit = lerp(L.sit, T.sit * (1 - g.moveK), k);
+      L.lie = lerp(L.lie, T.lie * (1 - g.moveK), still || dt === 0 ? 1 : 1 - Math.exp(-dt / 0.5));
+      L.look = still ? (i === 0 ? 1 : 0) : lerp(L.look, T.look * (1 - g.moveK), k);
+      L.shake = still ? 0 : lerp(L.shake, T.shake * (1 - g.moveK), still ? 1 : 1 - Math.exp(-dt / 0.08));
+      L.wag = lerp(L.wag, T.wag * (1 - g.moveK), k);
+      L.pant = lerp(L.pant, Math.max(T.pant * (1 - g.moveK), COATS[i].tongue > 0.9 ? g.lopeK : 0), k);
+      if (still) {
+        L.sit = i === 2 ? 1 : 0;
+        L.lie = 0;
+        L.wag = 0;
+      }
+      const p0 = pokes.get(id);
+      const dur = DUR[COATS[i].action];
+      if (p0 !== undefined && t - p0 < dur) {
+        L.act = COATS[i].action;
+        L.actT = (t - p0) / dur;
+      } else {
+        L.act = null;
+        if (p0 !== undefined) pokes.delete(id);
+      }
+    });
+
+    // --- musher and Jack ---
+    const now = t;
+    musher.lean = lerp(musher.lean, clamp01(0.2 + 0.45 * g.lopeK + 0.2 * g.trotK + Math.max(0, acc / U) * 0.06), dt > 0 ? 1 - Math.exp(-dt / 0.3) : 1);
+    musher.up = lerp(musher.up, idle > 0.8 ? 1 : 0, dt > 0 ? 1 - Math.exp(-dt / 0.5) : 1);
+    musher.bob = (0.012 * Math.sin(travel * 2.3) + 0.01 * Math.sin(travel * 5.1 + 1)) * g.moveK;
+    musher.shift = Math.sin(now * 1.1) * 0.6 * g.moveK + Math.sin(now * 0.4) * 0.3 * (1 - g.moveK);
+    if (!still && !dbg && speed > 0.8 && speed < 4.6 && pedalT < 0 && now > nextPedal) pedalT = now;
+    musher.pedal = -1;
+    if (pedalT >= 0) {
+      const p = (now - pedalT) / 0.8;
+      if (p >= 1) {
+        pedalT = -1;
+        nextPedal = now + 2.2 + hash(now) * 2.5;
+      } else musher.pedal = p;
+    }
+    if (dbg && held !== null && speed > 0.8 && speed < 4.6) musher.pedal = held;
+    const pw = pokes.get('musher');
+    musher.wave = pw !== undefined && now - pw < DUR.wave ? (now - pw) / DUR.wave : -1;
+    if (musher.wave < 0 && pw !== undefined) pokes.delete('musher');
+    musher.look = musher.wave >= 0 ? smooth(musher.wave / 0.12) * smooth((1 - musher.wave) / 0.12) : 0;
+    // Jack: the camera up; lowered now and then (and for a while when the team stands); panning
+    if (!still && camDownT < 0 && now > nextCamDown) camDownT = now;
+    let camWant = 1;
+    if (camDownT >= 0) {
+      const p = now - camDownT;
+      if (p > 2.4) {
+        camDownT = -1;
+        nextCamDown = now + 6 + hash(now * 1.3) * 6;
+      } else camWant = 0;
+    }
+    if (!still && idle > 2.2 && idle < 5.5) camWant = 0;
+    const pj = pokes.get('jack');
+    const jt = pj !== undefined && now - pj < DUR.jack ? (now - pj) / DUR.jack : -1;
+    if (jt < 0 && pj !== undefined) pokes.delete('jack');
+    if (jt >= 0) camWant = 1;
+    jack.cam = still || dt === 0 ? camWant : lerp(jack.cam, camWant, 1 - Math.exp(-dt / 0.18));
+    jack.pan = Math.sin(now * 0.7) * 0.8 * jack.cam;
+    jack.turn = jt >= 0 ? smooth(jt / 0.15) * smooth((1 - jt) / 0.15) : 0;
+    jack.shutter = jt >= 0 && jt * DUR.jack > 0.5 ? jt * DUR.jack - 0.5 : -1;
+
+    // --- draw ---
+    const L = lctx;
+    L.setTransform(1, 0, 0, 1, 0, 0);
+    L.clearRect(0, 0, layer.width, layer.height);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.save();
+    ctx.scale(dpr, dpr);
     ctx.beginPath();
-    ctx.ellipse(px, py, 1.15 * sc, 0.62 * sc, 0, 0, TAU);
-    ctx.fill();
-    for (const [tx, ty] of [
-      [1.7, -0.95],
-      [2.25, -0.32],
-      [2.25, 0.32],
-      [1.7, 0.95],
-    ]) {
+    ctx.rect(cl, 0, cr - cl, H);
+    ctx.clip();
+
+    // the trail: runner tracks and paw prints, fading on the white
+    for (let i = prints.length - 1; i >= 0; i--) if (now - prints[i].t > 7 || prints.length > 500) prints.splice(i, 1);
+    for (let i = tracks.length - 1; i >= 0; i--) if (now - tracks[i].t > 10) tracks.splice(i, 1);
+    ctx.lineCap = 'round';
+    for (let i = 1; i < tracks.length; i++) {
+      const a = tracks[i - 1];
+      const b = tracks[i];
+      if (Math.abs(a.x - b.x) > 40 || a.dir !== b.dir) continue;
+      const al = 0.28 * (1 - (now - b.t) / 10);
+      ctx.strokeStyle = `rgba(118,140,172,${al.toFixed(3)})`;
+      ctx.lineWidth = Math.max(0.8, 0.03 * U);
+      for (const dy of [0.0, -0.08]) {
+        ctx.beginPath();
+        ctx.moveTo(a.x, gy + (dy + 0.02) * U);
+        ctx.lineTo(b.x, gy + (dy + 0.02) * U);
+        ctx.stroke();
+      }
+    }
+    for (const p of prints) drawPrint(ctx, p, U, 0.42 * (1 - (now - p.t) / 7));
+
+    // soft shadows on the snow under the dogs, the sled and the musher
+    const shadow = (x: number, y: number, w: number, h: number, a: number) => {
+      ctx.globalAlpha = a;
+      ctx.drawImage(shadowImg, x - w / 2, y - h / 2, w, h);
+      ctx.globalAlpha = 1;
+    };
+    PAIR_X.forEach((px) => {
+      shadow(tx(px + FAR_DX + 0.35), gy + FAR_DY * U, 1.3 * U, 0.12 * U, 0.16);
+      shadow(tx(px + 0.35), gy + 0.02 * U, 1.35 * U, 0.14 * U, 0.2);
+    });
+    shadow(tx(SLED_X - 1.9), gy, 4.2 * U, 0.2 * U, 0.2);
+
+    // --- the team, into its own layer: far dogs, gangline, sled, near dogs ---
+    L.lineCap = 'round';
+    L.lineJoin = 'round';
+    const base = new DOMMatrix().scale(dpr, dpr).translate(C, 0).scale(facing, 1).translate((TEAM_LEN / 2) * U, 0);
+    const lw = Math.max(0.022, 1.0 / U);
+    const lift = (id: FigureId) => (id === hoverId || id === focusId ? -0.035 : 0);
+    const poses = dogs.map((d, i) => d.pose(g, lives[i], t + i * 0.37, dt));
+    const dogMat = (i: number) => {
+      const pair = i >> 1;
+      const far = i % 2 === 1;
+      const x = PAIR_X[pair] + (far ? FAR_DX : 0);
+      const s = far ? FAR_S : 1;
+      return base
+        .translate(x * U, gy + (far ? FAR_DY * U : 0) + lift(ids[i]) * U)
+        .scale(U * s, U * s);
+    };
+    // far dogs
+    for (const i of [1, 3, 5, 7]) {
+      const m = dogMat(i);
+      L.setTransform(m);
+      dogs[i].draw(L, poses[i], paper, lives[i].act || ids[i] === hoverId || ids[i] === focusId ? 0.06 : 0.24, lw * 0.9);
+      mats.set(ids[i], m);
+      if (dogs[i].hit) hitPaths.set(ids[i], dogs[i].hit!);
+    }
+    // the gangline and the tug lines: taut on the pull, slack standing
+    const taut = smooth(speed / 1.2);
+    L.setTransform(base.scale(U, U).translate(0, gy / U));
+    const red = `rgba(196,64,48,${(0.88).toFixed(2)})`;
+    const gl: Pt[] = [];
+    const sagY = (a: Pt, b: Pt, k: number): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + (1 - taut) * 0.09 * k];
+    const bridle: Pt = [SLED_X + 0.12, -0.2];
+    gl.push(bridle);
+    for (let p = 3; p >= 0; p--) {
+      const tug: Pt = [PAIR_X[p] - 0.42, -0.5 + FAR_DY * 0.4];
+      gl.push(sagY(gl[gl.length - 1], tug, 1), tug);
+      const neck: Pt = [PAIR_X[p] + 0.85, -0.62];
+      gl.push(sagY(tug, neck, 0.6), neck);
+    }
+    L.strokeStyle = red;
+    L.lineWidth = lw * 1.25;
+    L.beginPath();
+    L.moveTo(gl[0][0], gl[0][1]);
+    for (let i = 1; i < gl.length - 1; i += 2) L.quadraticCurveTo(gl[i][0], gl[i][1], gl[i + 1][0], gl[i + 1][1]);
+    L.stroke();
+    // far tugs, from each far dog's harness at the tail to the gangline
+    const tugLine = (i: number) => {
+      const pair = i >> 1;
+      const far = i % 2 === 1;
+      const P = poses[i];
+      const s = far ? FAR_S : 1;
+      const hx = PAIR_X[pair] + (far ? FAR_DX : 0);
+      const a = P.F(-0.16, -0.2);
+      const A: Pt = [hx + a[0] * s, (far ? FAR_DY : 0) + a[1] * s];
+      const B: Pt = [PAIR_X[pair] - 0.42, -0.5 + FAR_DY * 0.4];
+      L.beginPath();
+      L.moveTo(A[0], A[1]);
+      L.quadraticCurveTo((A[0] + B[0]) / 2, (A[1] + B[1]) / 2 + (1 - taut) * 0.07, B[0], B[1]);
+      L.stroke();
+    };
+    L.lineWidth = lw * 0.9;
+    L.strokeStyle = 'rgba(196,64,48,0.6)';
+    [1, 3, 5, 7].forEach(tugLine);
+    // the sled, Jack and the musher
+    const sm = base.translate(SLED_X * U, gy + lift('musher') * 0 * U).scale(U, U);
+    L.setTransform(sm);
+    sled.draw(L, musher, jack, paper, lw, t);
+    mats.set('musher', sm);
+    mats.set('jack', sm);
+    if (sled.musherHit) hitPaths.set('musher', sled.musherHit);
+    if (sled.jackHit) hitPaths.set('jack', sled.jackHit);
+    // near dogs, and their tugs over them
+    for (const i of [6, 4, 2, 0]) {
+      const m = dogMat(i);
+      L.setTransform(m);
+      dogs[i].draw(L, poses[i], paper, 0, lw);
+      mats.set(ids[i], m);
+      if (dogs[i].hit) hitPaths.set(ids[i], dogs[i].hit!);
+    }
+    L.setTransform(base.scale(U, U).translate(0, gy / U));
+    L.lineWidth = lw * 1.0;
+    L.strokeStyle = red;
+    [6, 4, 2, 0].forEach(tugLine);
+    // the howl, the bark: a few marks of the hand by the muzzle
+    dogs.forEach((d, i) => {
+      const P = poses[i];
+      if (P.howlK > 0.3 || P.barkK > 0.3) {
+        const m = dogMat(i);
+        L.setTransform(m);
+        const [mx, my] = d.mouth;
+        L.strokeStyle = `rgba(22,26,34,${(0.5 * Math.max(P.howlK, P.barkK)).toFixed(3)})`;
+        L.lineWidth = lw * 0.6;
+        const n = P.howlK > 0.3 ? 3 : 2;
+        for (let k = 0; k < n; k++) {
+          const rr = 0.08 + k * 0.07 + ((t * 0.25) % 0.07);
+          L.beginPath();
+          if (P.howlK > 0.3) L.arc(mx, my, rr, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5);
+          else L.arc(mx, my, rr, -0.6, 0.6);
+          L.stroke();
+        }
+      }
+    });
+
+    // the paper's tooth, knocked out of the ink
+    if (grainPat) {
+      L.setTransform(1, 0, 0, 1, 0, 0);
+      grainPat.setTransform(new DOMMatrix().translate(Math.round(C * dpr), 0).scale(dpr * 0.5, dpr * 0.5));
+      L.globalCompositeOperation = 'destination-out';
+      L.globalAlpha = 0.16;
+      L.fillStyle = grainPat;
+      L.fillRect(0, 0, layer.width, layer.height);
+      L.globalAlpha = 1;
+      L.globalCompositeOperation = 'source-over';
+    }
+    // the turn: a quick dip of the ink
+    const dip = flipT >= 0 ? Math.abs(flipT - 0.16) / 0.16 : 1;
+    ctx.globalAlpha = smooth(dip);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(layer, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // --- snow kicked up: paws lifting at a trot and faster, the runners, a shake ---
+    if (!still && dt > 0) {
+      const sp = speed;
+      dogs.forEach((d, i) => {
+        const pair = i >> 1;
+        const far = i % 2 === 1;
+        const s = far ? FAR_S : 1;
+        const hx = PAIR_X[pair] + (far ? FAR_DX : 0);
+        const yg = gy + (far ? FAR_DY * U : 0);
+        for (const e of d.events) {
+          const wx = tx(hx + e.x * s);
+          if (e.down && sp > 0.3 && !dbg) prints.push({ x: wx + facing * 0.02 * U, y: yg + 0.025 * U, t: now, far, hind: e.hind, dir: facing });
+          if (!e.down && sp > 1.3 && Math.random() < 0.6) kick(wx, yg, facing, sp > 4.4 ? 2 : 1, Math.min(1.3, sp / 5), sp > 3 && Math.random() < 0.5);
+        }
+        const P = poses[i];
+        if (P.shake > 0.4 && Math.random() < dt * 40) {
+          const a = P.F(0.2 + Math.random() * 0.5, -0.2);
+          const wx = tx(hx + a[0] * s);
+          const wy = yg + a[1] * s * U;
+          const dir = Math.random() < 0.5 ? 1 : -1;
+          flecks.push({ x: wx, y: wy, vx: dir * (0.5 + Math.random()) * U, vy: -(0.6 + Math.random() * 1.2) * U, g: 7 * U, r: (0.012 + Math.random() * 0.016) * U, age: 0, life: 0.7, rest: yg + 0.02 * U, settled: false });
+        }
+      });
+      const tail = tx(SLED_X - 3.6);
+      if (sp > 0.2 && !dbg) {
+        const last = tracks[tracks.length - 1];
+        if (!last || Math.abs(last.x - tail) > 4) tracks.push({ x: tail, t: now, dir: facing });
+      }
+      if (sp > 2.2 && Math.random() < dt * (6 + sp * 2)) kick(tx(SLED_X - 3.2 - Math.random() * 0.5), gy, facing, 1, Math.min(1.2, sp / 6), Math.random() < 0.4);
+      if (sp > 3.5 && Math.random() < dt * 6) kick(tx(SLED_X - 0.6), gy, facing, 1, 0.6, true);
+    }
+    for (let i = puffs.length - 1; i >= 0; i--) {
+      const p = puffs[i];
+      p.age += dt;
+      if (p.age > p.life) {
+        puffs.splice(i, 1);
+        continue;
+      }
+      p.vx *= Math.exp(-dt * 2.2);
+      p.vy *= Math.exp(-dt * 2.2);
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      const k = p.age / p.life;
+      const rr = p.r * (1 + k * 1.6);
+      ctx.globalAlpha = 0.45 * (1 - k) * smooth(k / 0.1);
+      ctx.drawImage(puffImg, p.x - rr, p.y - rr, rr * 2, rr * 2);
+    }
+    ctx.globalAlpha = 1;
+    for (let i = flecks.length - 1; i >= 0; i--) {
+      const f = flecks[i];
+      f.age += dt;
+      if (!f.settled) {
+        f.vy += f.g * dt;
+        f.vx *= Math.exp(-dt * 1.5);
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+        if (f.vy > 0 && f.y >= f.rest) {
+          f.y = f.rest;
+          f.settled = true;
+          f.age = 0;
+          f.life = 1.6;
+        }
+      }
+      if (f.age > f.life || flecks.length > 600) {
+        flecks.splice(i, 1);
+        continue;
+      }
+      const a = f.settled ? 0.4 * (1 - f.age / f.life) : 0.6;
+      ctx.fillStyle = `rgba(138,160,192,${a.toFixed(3)})`;
       ctx.beginPath();
-      ctx.ellipse(px + tx * sc, py + ty * sc * 0.55, 0.4 * sc, 0.26 * sc, 0, 0, TAU);
+      ctx.arc(f.x, f.y, f.r, 0, TAU);
       ctx.fill();
     }
+    ctx.restore();
+
+    // --- the keys follow their figures ---
+    if (keysBox) {
+      const vis = (b: { x0: number; y0: number; x1: number; y1: number }, m: DOMMatrix) => {
+        const pts = [new DOMPoint(b.x0, b.y0), new DOMPoint(b.x1, b.y0), new DOMPoint(b.x0, b.y1), new DOMPoint(b.x1, b.y1)].map((p) => m.transformPoint(p));
+        const xs = pts.map((p) => p.x / dpr);
+        const ys = pts.map((p) => p.y / dpr);
+        return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+      };
+      ids.forEach((id, i) => {
+        const btn = keys.get(id)!;
+        const m = mats.get(id);
+        if (!m) return;
+        const b0 = i < 8 ? dogs[i].box : id === 'musher' ? sled.musherBox : sled.jackBox;
+        const b = vis(b0, m);
+        boxes.set(id, b);
+        const x0 = Math.max(cl, b.x0);
+        const x1 = Math.min(cr, b.x1);
+        const show = x1 - x0 > 0.25 * (b.x1 - b.x0) && x1 > x0;
+        const ti = show ? 0 : -1;
+        if (btn.tabIndex !== ti) btn.tabIndex = ti;
+        if (show) {
+          btn.style.transform = `translate(${x0.toFixed(1)}px,${b.y0.toFixed(1)}px)`;
+          btn.style.width = `${(x1 - x0).toFixed(1)}px`;
+          btn.style.height = `${(b.y1 - b.y0).toFixed(1)}px`;
+        }
+      });
+    }
   };
 
-  // --- the frame ---------------------------------------------------------------------------------
+  const api = {
+    step(ms: number) {
+      if (!lastSt) return;
+      const n = Math.max(1, Math.round(ms / (1000 / 60)));
+      const r = measure();
+      for (let i = 0; i < n; i++) {
+        clock += ms / 1000 / n;
+        run(lastSt, ms / 1000 / n, r);
+      }
+    },
+    poke: (id: FigureId) => poke(id),
+    scrollRender() {
+      if (!lastSt) return;
+      run({ ...lastSt, vh: window.innerHeight, vw: window.innerWidth }, 0, measure());
+    },
+    state: () => ({ C, v, facing, speed: Math.abs(v) / U, idle, U, cl, cr }),
+  };
+  if (manual) (window as unknown as { __team: typeof api }).__team = api;
 
-  const PAIR_GAP = 78; // withers to withers between pairs, in units
-  const SLED_GAP = 22; // the wheel dogs' rumps to the sled's bow
-  const FAR = { dx: 10, dy: -8 }; // the far dog of a pair: a little ahead and up the strip, in units
-  let sitK = 0;
-  let pedalT = -1;
-  let nextPedal = 1.5;
-
+  let nextPoke = 0.8;
   return (st: LayerState) => {
+    lastSt = st;
     const r = strip.getBoundingClientRect();
     if (r.bottom < -40 || r.top > st.vh + 40) {
       lastT = st.now;
       return;
     }
-    if (Math.round(r.width) !== W || Math.round(r.height) !== H) resize();
+    const rr = measure();
     const still = forceStill || st.reducedMotion || st.vw < 768;
-    const dt = lastT ? Math.min(0.1, Math.max(0, (st.now - lastT) / 1000)) : 0;
+    const dt = lastT ? Math.min(0.05, Math.max(0, (st.now - lastT) / 1000)) : 0;
     lastT = st.now;
-    const place = placeOf(st, r.top);
-    // the team's place: eased towards where the scroll puts it, so it gathers and loses speed
-    let target = place.x;
-    // still: the whole team centred (it spans from 281 units behind the lead dogs to 34 ahead)
-    if (still) target = W / 2 + 123 * k;
-    if (dbg && Number.isFinite(dbg.pos)) target = lerp(W * 0.3, W * 0.98, clamp01(dbg.pos));
-    if (!Number.isFinite(x) || still || dbg) {
-      v = 0;
-      x = target;
-    } else {
-      const nx = x + (target - x) * (1 - Math.exp(-dt / 0.55));
-      v = dt > 0 ? (nx - x) / dt : 0;
-      x = nx;
+    if (manual) return;
+    if (still) {
+      // a still: drawn once per size and ground colour
+      const key = `${W}x${H}|${cl}|${cr}|${getComputedStyle(room).getPropertyValue('--day-ground')}`;
+      if (key === stillKey) return;
+      stillKey = key;
+      clock = 0;
+      run(st, 0, rr);
+      return;
     }
-    let speed = Math.abs(v);
-    if (dbg) speed = dbg.stand ? 0 : dbg.v;
-    // speed to gait: stride and cadence; the stride is what the body covers while a foot is down
-    const run = smooth((speed - 90) / 160); // 0 trot or walk, 1 lope
-    const trot = smooth((speed - 25) / 50);
-    const beta = lerp(lerp(0.64, 0.5, trot), 0.36, run);
-    const move = smooth(speed / 14);
-    const f = speed < 1 ? 0 : Math.max(1.1, Math.min(4.2, (speed * beta) / (24 * k) + 0.8));
-    const L = speed < 1 ? 0 : Math.min(32, (speed * beta) / f / k);
-    if (dbg && dbg.phase !== null && Number.isFinite(dbg.phase)) gait.phase = dbg.phase;
-    else gait.phase = (gait.phase + f * dt) % 1;
-    const lift = (4 + 6 * run + 2 * trot) * move;
-    const bobAmp = (0.5 + 1.8 * run) * move;
-    const bob = run > 0.5 ? bobAmp * (0.5 + 0.5 * Math.sin(TAU * gait.phase)) : bobAmp * Math.abs(Math.sin(TAU * gait.phase));
-    idle = speed < 6 ? idle + dt : 0;
-    if (still || (dbg && dbg.stand)) idle = Math.max(idle, 4);
-    const off = OFF.walk.map((w, i) => lerp(lerp(w, OFF.trot[i], trot), OFF.lope[i], run));
-    // standing: after a moment one dog of the swing pair sits down
-    const sitWant = idle > 1.8 ? 1 : 0;
-    sitK = still || dbg ? sitWant : sitK + (sitWant - sitK) * Math.min(1, dt * (sitWant ? 2.2 : 6));
-    // the musher pedals now and then at a trot
-    const now = st.now / 1000;
-    if (!still && speed > 25 && speed < 170) {
-      if (pedalT < 0 && now > nextPedal) pedalT = now;
+    clock += dt;
+    if (pokeQ && ids.includes(pokeQ) && clock > nextPoke) {
+      pokes.delete(pokeQ);
+      poke(pokeQ);
+      nextPoke = clock + 4;
     }
-    let pedal = 0;
-    if (pedalT >= 0) {
-      pedal = (now - pedalT) / 0.7;
-      if (pedal >= 1) {
-        pedal = 0;
-        pedalT = -1;
-        nextPedal = now + 1.8 + ((now * 7.3) % 1.6);
-      }
-    }
-    if (dbg && dbg.v > 25 && dbg.v < 170 && dbg.phase !== null) pedal = clamp01(dbg.phase * 2) < 1 ? clamp01(dbg.phase * 2) : 0;
-
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
-    const paper = getComputedStyle(room).getPropertyValue('--day-ground').trim() || '#f2f5f8';
-    const ink = 'rgba(28,34,44,0.92)';
-    const pen: Pen = { ctx, ink, paper, w: Math.max(0.9, k * 0.8) };
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    // the trail first: the runners' track and the paw prints, fading
-    for (let i = prints.length - 1; i >= 0; i--) if (now - prints[i].t > 6) prints.splice(i, 1);
-    for (let i = runner.length - 1; i >= 0; i--) if (now - runner[i].t > 9) runner.splice(i, 1);
-    ctx.lineWidth = 0.8;
-    for (let i = 1; i < runner.length; i++) {
-      const a = runner[i - 1];
-      const b = runner[i];
-      if (Math.abs(a.x - b.x) > 30) continue;
-      const al = 0.22 * (1 - (now - b.t) / 9);
-      ctx.strokeStyle = `rgba(120,140,166,${al.toFixed(3)})`;
-      for (const dy of [1.5, -2.5]) {
-        ctx.beginPath();
-        ctx.moveTo(a.x, ground + dy * k);
-        ctx.lineTo(b.x, ground + dy * k);
-        ctx.stroke();
-      }
-    }
-    for (const p of prints) paw(p.x, p.y, 0.5 * (1 - (now - p.t) / 6) * (p.far ? 0.75 : 1), p.hind);
-
-    // the team, back to front: the sled, then the far dogs, the gangline, the near dogs
-    const lead = x;
-    const pairs = [2, 1, 0].map((i) => lead - i * PAIR_GAP * k);
-    const sledFront = pairs[0] - (31 + SLED_GAP) * k;
-    const sl = sled(pen, sledFront, 300, run, bob, pedal);
-    const gy = ground - 25 * k;
-    // the far dogs: solid, in a lighter line, a little ahead and up the strip
-    const farPen: Pen = { ...pen, ink: 'rgba(28,34,44,0.55)' };
-    const allFeet: { x: number; down: boolean; far: boolean; hind: boolean; id: number }[] = [];
-    const gaitOf = (ph: number[]) => ({ lift, L, bob, run, beta, flex: run * Math.sin(TAU * (ph[0] + 0.2)) });
-    pairs.forEach((hx0, pi) => {
-      const hx = hx0 - 31 * k;
-      ctx.save();
-      ctx.translate(FAR.dx * k, FAR.dy * k);
-      const ph = off.map((o) => gait.phase + o + 0.07 * (pi + 1));
-      const wag = idle > 0.6 && pi === 1 ? Math.sin(now * 6 + pi) * 0.5 : 0;
-      const feet = dog(farPen, hx, 100 + pi * 50, ph, gaitOf(ph), { look: 0, wag, sit: 0, tug: [hx - 9 * k, gy + 1 * k] });
-      ctx.restore();
-      feet.forEach((ft, li) => allFeet.push({ ...ft, x: ft.x + FAR.dx * k, far: true, id: pi * 8 + 4 + li }));
-    });
-    const line: Pt[] = [sl.bridle];
-    pairs.forEach((hx0) => {
-      line.push([hx0 - 40 * k, gy + 1.2 * k]);
-      line.push([hx0 + 3 * k, gy - 1 * k]);
-    });
-    line.push([lead + 6 * k, gy - 2 * k]);
-    stroke(pen, line, 400, { w: 1, wob: 0.4 });
-    pairs.forEach((hx0, pi) => {
-      const hx = hx0 - 31 * k;
-      const ph = off.map((o) => gait.phase + o + 0.03 * pi);
-      const leader = pi === 2;
-      const wheel = pi === 0;
-      const swingDog = pi === 1;
-      const look = leader && idle > 1.2 ? smooth((idle - 1.2) / 0.3) * (Math.sin(now * 0.9) > -0.2 || still ? 1 : 0) : 0;
-      const wag = wheel && idle > 0.5 ? Math.sin(now * 9) * (still ? 0.5 : 0.9) : Math.sin(now * 2.2 + pi) * 0.08 * move;
-      const feet = dog(pen, hx, 10 + pi * 50, ph, gaitOf(ph), { look, wag, sit: swingDog ? sitK : 0, tug: swingDog && sitK > 0.5 ? null : [hx - 9 * k, gy + 1 * k] });
-      feet.forEach((ft, li) => allFeet.push({ ...ft, far: false, id: pi * 8 + li }));
-    });
-
-    // prints where a foot comes down, kicked snow where one leaves the ground
-    if (!still && speed > 4 && dt > 0) {
-      allFeet.forEach((ft) => {
-        const was = down[ft.id] ?? false;
-        if (ft.down && !was) prints.push({ x: ft.x + 1.5 * k, y: ground + (ft.far ? FAR.dy + 0.4 : 0.9) * k, t: now, far: ft.far, hind: ft.hind });
-        if (!ft.down && was && speed > 70) {
-          const n = speed > 180 ? 3 : 1;
-          for (let j = 0; j < n; j++)
-            kicks.push({ x: ft.x, y: ground + (ft.far ? FAR.dy : 0) * k, vx: -Math.sign(v || 1) * (20 + Math.random() * 50) * k, vy: -(30 + Math.random() * 60) * k, t: 0, life: 0.45 + Math.random() * 0.35 });
-        }
-        down[ft.id] = ft.down;
-      });
-      const last = runner[runner.length - 1];
-      if (!last || Math.abs(last.x - sl.tail[0]) > 5) runner.push({ x: sl.tail[0], t: now });
-      if (speed > 110 && Math.random() < dt * 14) kicks.push({ x: sl.tail[0] + 4 * k, y: ground, vx: -(30 + Math.random() * 40) * k, vy: -(20 + Math.random() * 40) * k, t: 0, life: 0.6 });
-    }
-    for (let i = kicks.length - 1; i >= 0; i--) {
-      const sn = kicks[i];
-      sn.t += dt;
-      if (sn.t > sn.life) {
-        kicks.splice(i, 1);
-        continue;
-      }
-      sn.vy += 240 * k * dt;
-      sn.x += sn.vx * dt;
-      sn.y = Math.min(ground + 1, sn.y + sn.vy * dt);
-      const al = 0.55 * (1 - sn.t / sn.life);
-      ctx.fillStyle = `rgba(118,138,164,${al.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(sn.x, sn.y, (0.9 + sn.t * 1.6) * k, 0, TAU);
-      ctx.fill();
-    }
+    run(st, dt, rr);
   };
+}
+
+/** A paw print: a heel pad and four toes ahead of it, the way the team went. */
+function drawPrint(ctx: CanvasRenderingContext2D, p: Print, U: number, al: number) {
+  if (al <= 0) return;
+  const sc = (p.hind ? 0.85 : 1) * U * 0.026 * (p.far ? 0.9 : 1);
+  ctx.fillStyle = `rgba(104,124,156,${(al * (p.far ? 0.7 : 1)).toFixed(3)})`;
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y, 1.2 * sc, 0.55 * sc, 0, 0, TAU);
+  ctx.fill();
+  for (const [dx, dy] of [
+    [1.75, -0.8],
+    [2.3, -0.28],
+    [2.3, 0.28],
+    [1.75, 0.8],
+  ]) {
+    ctx.beginPath();
+    ctx.ellipse(p.x + dx * sc * p.dir, p.y + dy * sc * 0.5, 0.42 * sc, 0.26 * sc, 0, 0, TAU);
+    ctx.fill();
+  }
 }
