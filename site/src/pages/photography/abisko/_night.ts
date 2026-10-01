@@ -398,7 +398,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
   let hover = 0;
   let hoverRect: { x: number; y: number; r: number } | null = null;
   let leanX = 0;
-  const frameFor = (s: Sample, cam: Camera, o: { gain: number; railW: number; geoT: number; sky: number; dusk: number; duskRange: [number, number, number]; soft: number; sunAlt: number; sunAz: number; toGround: number; lights: number[] }): AuroraFrame => ({
+  const frameFor = (s: Sample, cam: Camera, o: { landK?: number; gain: number; railW: number; geoT: number; sky: number; dusk: number; duskRange: [number, number, number]; soft: number; sunAlt: number; sunAz: number; toGround: number; lights: number[] }): AuroraFrame => ({
     cam,
     magNorth: s.sig.declination ?? 10.5,
     incl: INCLINATION,
@@ -416,6 +416,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     sky: o.sky,
     dusk: o.dusk,
     duskRange: o.duskRange,
+    landK: o.landK ?? 1,
     soft: o.soft,
     ground: groundRgb,
     toGround: o.toGround,
@@ -548,7 +549,10 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     const s = read(g);
     chf.step({ intensity: s.intensity, restless: s.restless, activity: s.activity, dark: 1 }, 0, true);
     const lit = shapeLights(chf.lightsFor(SKY.curtains.map((x) => x.thr), 0, true), chf.c.act);
-    const cam = camFor(w, h, railW, h * HORIZON, colLeft + r.width / 2, r.width);
+    // the skyline stands just above the caption (on a phone the caption is tall)
+    const capEl = caps.get(b);
+    const capTop = capEl ? capEl.getBoundingClientRect().top - r.top : h;
+    const cam = camFor(w, h, railW, Math.max(h * 0.45, Math.min(h * HORIZON, capTop - 28)), colLeft + r.width / 2, r.width);
     const sun = sunAltAz(s.ms, VIEW.lat, VIEW.lon);
     gl.scale = dpr;
     gl.draw(frameFor(s, cam, { gain: 1, railW, geoT: 40, sky: 0.75, dusk: 0, duskRange: [-1e5, 1e5, 1], soft: 0, sunAlt: sun.alt, sunAz: sun.az, toGround: 0, lights: lit }));
@@ -585,7 +589,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     if (stillDirty && endBand) {
       stillDirty = false;
       drawStill(endBand, scrub.g, st);
-      updateDial(read(scrub.g));
+      stillDial = '';
     }
     glCanvas.style.display = 'none';
     landCanvas.style.display = 'none';
@@ -667,7 +671,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     const behind = lerp(lerp(FAINT, STORY_GAIN, storyK), COLOPHON_GAIN, colK);
     const full = Math.max(ownL, ownE, inDusk ? 1 : 0);
     // the skyline comes into the dusk only once the dusk sky covers its line, and as the twilight deepens
-    const duskLand = gr ? smooth(0, vh * 0.25, vh * HORIZON - gr.top) * smooth(0.12, 0.4, gp) : 0;
+    const duskLand = gr ? smooth(0, vh * 0.25, vh * HORIZON - gr.top) * smooth(0.18, 0.55, gp) : 0;
     const own = Math.max(ownL, ownE, duskCov * duskLand * (1 - colK));
 
     // --- the program ---
@@ -789,6 +793,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
           sky: skyCov,
           dusk: duskCov * (1 - 0.25 * colK),
           duskRange,
+          landK: inDusk ? smooth(0.18, 0.55, gp) : 1,
           soft: (1 - own) * 14,
           sunAlt: -dep,
           sunAz: sun.az,
