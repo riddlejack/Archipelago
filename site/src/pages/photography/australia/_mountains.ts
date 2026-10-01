@@ -222,7 +222,7 @@ registerRoomLayer('australia', {
           const v = mountValley(vHost, vd, {
             hours: data.mountains.hours as unknown as Hour[],
             track: data.sun.mountains.track,
-            veil: () => ({ k: fog ? fog.state.veil * (fog.state.dark ? 1 : 0) : 0, col: fog ? fog.state.body : ([180, 190, 204] as RGB) }),
+            sky: hosts.sky,
           });
           if (!v) return;
           dbg.valley = v.state;
