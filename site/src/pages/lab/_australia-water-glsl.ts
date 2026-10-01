@@ -109,7 +109,8 @@ Wave waveAt(vec2 p){
   w.dT = vec2(Tx / (2.0 * e.x), Ty / (2.0 * e.y));
   // crest lines are not ruled: a slow wobble of phase along and across them
   float wob = (N(p / (2.1 * uVH) + vec2(0.31, 0.17)).r - 0.5) * 0.16
-            + (N(rot(0.6) * p / (2.4 * uVH) + vec2(0.71, 0.29)).a - 0.5) * 0.06;
+            + (N(rot(0.6) * p / (2.4 * uVH) + vec2(0.71, 0.29)).a - 0.5) * 0.06
+            + (N(vec2(p.x / (0.55 * uVH), p.y / (1.5 * uVH)) + vec2(0.37, 0.11)).g - 0.5) * 0.07;
   float tt = (uTime - B.b) / uPeriod + wob;
   w.n = floor(tt); w.f = tt - w.n;
   // everything that belongs to a crest blends from the one just passed to the one coming, in the trough,
@@ -217,10 +218,10 @@ void main(){
   float inj = w.brk * roller * smoothstep(0.3, 0.7, pat * 0.7 + pat2 * 0.3 + 0.08) * (0.5 + 0.8 * pat2) * 4.5;
   // caps on the crests further out: a thin white line that breaks here and there along the crest
   float ca = crestAmp(w.n + (fr > 0.5 ? 1.0 : 0.0), p.x);
-  float capN = N(vec2(p.x / (0.45 * uVH) + w.n * 0.41, w.n * 0.29 + 0.3)).g * 0.65
+  float capN = N(vec2(p.x / (1.1 * uVH) + w.n * 0.41, w.n * 0.29 + 0.3)).g * 0.65
              + N(rot(0.3) * p / (0.5 * uVH) + vec2(uTime * 0.01, w.n * 0.53)).b * 0.35;
-  float thin = exp(-fr / 0.012) * frontRamp;
-  inj += (1.0 - w.brk) * thin * smoothstep(0.95, 1.25, ca * (0.4 + 1.1 * capN)) * smoothstep(3.0, 8.0, w.h) * 3.5;
+  float thin = exp(-fr / 0.009) * frontRamp;
+  inj += (1.0 - w.brk) * thin * smoothstep(0.85, 1.1, ca * (0.4 + 1.1 * capN)) * smoothstep(2.0, 5.0, w.h) * 5.0;
   // surge over the reef: as the crest passes, water pours off its edges
   vec2 e = uDom.zw / vec2(textureSize(uBathy, 0));
   float rr = texture(uBathy, domUV(p + vec2(e.x, 0.0))).g, rl = texture(uBathy, domUV(p - vec2(e.x, 0.0))).g;
@@ -230,19 +231,23 @@ void main(){
   inj += edge * pour * (0.4 + pat) * 3.5;
   // over the reef the broken crest floods the whole platform white for a moment, then it drains
   float reefB = smoothstep(-0.08, 0.06, w.rock) * (1.0 - smoothstep(2.0, 4.5, w.h));
-  float flood = exp(-fr / 0.17) * frontRamp * smoothstep(0.2, 0.7, pat * 0.6 + pat2 * 0.4 + 0.15);
+  float flood = exp(-fr / 0.06) * frontRamp * smoothstep(0.2, 0.7, pat * 0.6 + pat2 * 0.4 + 0.15);
   inj += reefB * flood * 4.5;
   // the sets: bigger crests break hard over the reef, smaller ones barely, so the reef swings from
   // white to drained
   float setK = smoothstep(0.55, 1.0, crestAmp(w.f > 0.85 ? w.n + 1.0 : w.n, p.x));
   inj *= mix(1.0, 0.3 + 1.4 * setK, reefB);
+  // white water leaves the front in streaks along the flow, with windows of dark water between them
+  float stk = N(vec2(p.x / (0.07 * uVH), p.y / (0.9 * uVH)) + vec2(w.n * 0.13, 0.0)).g * 0.65 + N(vec2(p.x / (0.025 * uVH), p.y / (0.4 * uVH)) + 0.3).b * 0.35;
+  float reefS = smoothstep(-0.1, 0.05, w.rock) * (1.0 - smoothstep(2.0, 4.5, w.h));
+  inj *= mix(1.0, 0.25 + 1.5 * smoothstep(0.38, 0.72, stk), reefS);
   inj *= smoothstep(0.03, 0.35, w.h);
 
   R += inj * uDt;
   // white water lasts a couple of seconds (less over the reef, where it drains), thinning into lace
   float reef = smoothstep(-0.1, 0.05, w.rock) * (1.0 - smoothstep(1.5, 4.0, w.h));
-  float conv = R * 0.25 * uDt;
-  R *= exp(-uDt / mix(2.0, 0.7, reef));
+  float conv = R * mix(0.25, 0.45, reef) * uDt;
+  R *= exp(-uDt / mix(2.0, 0.45, reef));
   G += conv;
   float tear = N((p + D) / (1.0 * uVH)).b * 0.5 + N(rot(0.7) * (p + D) / (1.6 * uVH)).g * 0.5;
   G *= exp(-uDt / (10.0 * (0.45 + 1.1 * tear)));
@@ -349,7 +354,7 @@ void main(){
   Wave w = waveAt(p);
   vec2 suv = domUV(p);
   vec4 sim = textureLod(uSim, suv, 0.0);
-  float aer = mix(textureLod(uSimB, suv, 1.0).r, textureLod(uSimB, suv, 3.0).r, 0.5);
+  float aer = mix(textureLod(uSimB, suv, 2.5).r, textureLod(uSimB, suv, 4.0).r, 0.5);
   float aerWide = textureLod(uSimB, suv, 3.5).r;
   vec2 m = p + sim.ba * 0.25;
   float h = w.h;
@@ -358,7 +363,8 @@ void main(){
 
   // heightfield slopes (dimensionless): the shoaling swell, eight trains of wind chop, fine ripple
   vec2 dfdp = -w.dT / uPeriod;
-  vec2 slope = w.detaS * dfdp * 13.0;
+  float deepS = smoothstep(4.0, 9.0, w.h);
+  vec2 slope = mix(w.detaS * 13.0, w.deta * 7.0, 0.5 * deepS) * dfdp;
   float sl = length(slope);
   if (sl > 0.4) slope *= 0.4 / sl;
   float chopK = 1.0 - 0.6 * smoothstep(0.1, 0.8, sim.r) ;
@@ -455,11 +461,14 @@ void main(){
   float Tw = textureLod(uSim, suv, 3.2).r;                         // wide: the halo of spray and bubbles
   float tumble = Q1.a * wa + Q2.a * wb;
   float LPm = foamPot(m * 1.7 + 0.37 * uVH).r;
-  float relief = (potD - 0.5) * 0.9 + (tumble - 0.5) * 0.35;
+  float strk = foamPot(vec2(m.x * 1.4, m.y * 0.3) + 0.53 * uVH).g;          // streaks along the flow
+  float reefR = smoothstep(-0.1, 0.05, w.rock) * (1.0 - smoothstep(1.5, 4.0, h));
+  float relief = (potD - 0.5) * mix(0.9, 0.7, reefR) + (tumble - 0.5) * mix(0.35, 0.3, reefR) + (strk - 0.5) * 0.8 * reefR;
   float edgeK = 1.0 - smoothstep(0.55, 1.1, Th);                   // 1 at the fading edges, 0 in the body
-  float massV = Th * 1.0 + relief * (0.3 + 0.8 * edgeK) + (LPm - 0.5) * 0.35 * edgeK;
+  float massV = Th * 1.0 + (relief * mix(0.3 + 0.8 * edgeK, 0.6 + 0.7 * edgeK, reefR) + (LPm - 0.5) * mix(0.35, 0.45, reefR) * edgeK) * smoothstep(0.04, 0.3, Th);
   float wM = max(fwidth(massV) * 1.2, 0.04);
-  float dense = smoothstep(0.62 - wM, 0.62 + wM * 2.0, massV);
+  float thD = mix(0.62, 0.72, reefR);
+  float dense = smoothstep(thD - wM, thD + wM * mix(2.0, 2.5, reefR), massV);
   float coreD = smoothstep(0.75, 1.4, massV);
   float hgt = Th * 1.2 + relief * 0.6;
   float hgtL = ThL * 1.2 + ((potDL - 0.5) * 0.9 + (tumble - 0.5) * 0.35) * 0.6;
@@ -476,7 +485,7 @@ void main(){
   float stretch = 1.2 + 1.0 * smoothstep(0.003 * uVH, 0.02 * uVH, ufl);
   // stretched along the swell's travel (down the screen), the way the bores draw it out
   vec4 LP = foamPot(vec2(m.x, m.y / (1.0 + 0.6 * stretch)) * 1.25 + vec2(0.0, 0.21 * uVH));
-  float aL = 0.8 * pow(smoothstep(0.04, 0.45, sim.g), 0.75);
+  float aL = 0.8 * pow(smoothstep(0.08, 0.45, sim.g), 0.75) * smoothstep(0.02, 0.15, aerWide + sim.r);
   float widthN = 0.5 + 0.8 * N(rot(0.9) * m / (1.1 * uVH) + 0.33).g;           // ribbon here, hairline there
   float aL1 = aL * widthN;
   // soft ramps above the threshold: a filament has a bright core and feathered edges, never a cut-out
@@ -489,7 +498,7 @@ void main(){
   // a faint veil of old lace drifts wide of where the foam was
   float aV = 0.14 * smoothstep(0.0, 0.25, aerWide) * smoothstep(0.3, 1.5, h);
   float cV = 1.02 - aV * 1.04;
-  float veil = pow(clamp((LP.b - (1.0 - aV * 0.6)) / max(aV * 0.6, 1e-3), 0.0, 1.0), 1.2) * 0.4 * bub;
+  float veil = 0.0 * pow(clamp((LP.b - (1.0 - aV * 0.6)) / max(aV * 0.6, 1e-3), 0.0, 1.0), 1.2) * 0.4 * bub;
 
   // faint streaks of old foam drifting with the wind over the open water
   if (h > 5.0) {
@@ -614,6 +623,9 @@ void main(){
   if (uDebug > 1.5) outC = vec3(aer, sim.r, sim.g);
   if (uDebug > 2.5) outC = vec3(dense, fil, bubF);
   if (uDebug > 3.5) outC = vec3(laceA, veil, lace);
+  if (uDebug > 4.5) outC = vec3(w.f, smoothstep(-0.1, 0.1, w.rock), clamp(h / 15.0, 0.0, 1.0));
+  if (uDebug > 5.5) outC = vec3(w.brk, w.steep, aer);
+  if (uDebug > 6.5) outC = vec3(0.5 + slope * 2.0, lam + 0.5);
   vec3 srgb = toSRGB(outC);
   vec2 dh = hash22(gl_FragCoord.xy + vec2(mod(uFrame, 64.0) * 17.0, mod(uFrame, 61.0) * 29.0));
   float dz = (dh.x + dh.y - 1.0) / 255.0;

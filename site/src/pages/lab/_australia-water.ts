@@ -198,7 +198,8 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
         h = d * 40; // sand above the waterline
       }
       // rock platform: warped noise inside a band across the middle of the sea, a big reef on the left
-      const bj = 0.07 * (fbm(X * 2.3, 9.1, 71, 3) - 0.5), bk = 0.07 * (fbm(X * 2.1, 3.7, 73, 3) - 0.5);
+      // the band's edges wander in both directions, so no reef is cut off along a line
+      const bj = 0.16 * (fbm(X * 3.1, Yn * 4.0 + 9.1, 71, 4) - 0.5), bk = 0.16 * (fbm(X * 2.9, Yn * 4.0 + 3.7, 73, 4) - 0.5);
       const band = smooth(0.14 + bj, 0.28 + bj, Yn) * (1 - smooth(0.42 + bk, 0.54 + bk, Yn));
       const wx = x / L, wy = y / L;
       const qx = wx + 0.8 * (fbm(wx * 0.7, wy * 0.7, 21, 3) - 0.5);
@@ -211,7 +212,8 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
       const env = Math.exp(-(ax * ax + ay * ay));
       const knob = fbm(qx * 2.2 + 3.1, qy * 2.2, 43, 4) - 0.5;
       const rc = env * (0.06 + 0.9 * knob + 0.25 * (fbm(qx * 0.9, qy * 0.9, 47, 3) - 0.5)) - 0.03;
-      const rock = Math.max(r * band - (1 - band) * 0.25, rc);
+      const ra = r * band - (1 - band) * 0.25, kS = 0.04;
+      const rock = kS * Math.log(Math.exp(ra / kS) + Math.exp(rc / kS));   // a smooth max: no crease where the two reefs meet
       if (rock > 0 && d > 0) {
         const inner = smooth(0.0, 0.16, rock);
         const hRock = 3.0 - 2.0 * inner + 0.9 * (fbm(wx * 3, wy * 3, 51, 3) - 0.5);
@@ -232,7 +234,7 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
     for (let i = 0; i < bw; i++) {
       const c = 0.5 * (speed(hArr[j * bw + i]) + speed(hArr[(j - 1) * bw + i]));
       let best = Infinity;
-      for (let di = -3; di <= 3; di++) {
+      for (let di = -10; di <= 10; di++) {
         const ii = Math.min(bw - 1, Math.max(0, i + di));
         const v = T[(j - 1) * bw + ii] + Math.sqrt(dy * dy + di * dx * di * dx) / c;
         if (v < best) best = v;
@@ -250,8 +252,20 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
       }
       T.set(tmp, j * bw);
     }
-    for (let i = 0; i < bw; i++) data[(j * bw + i) * 4 + 2] = T[j * bw + i];
   }
+  // and a vertical blur, so no kink of the march survives as a straight edge in the crest lines
+  { const col = new Float32Array(bh);
+    for (let i = 0; i < bw; i++) {
+      for (let pass = 0; pass < 4; pass++) {
+        for (let j = 0; j < bh; j++) {
+          const u = T[Math.max(0, j - 1) * bw + i], d = T[Math.min(bh - 1, j + 1) * bw + i];
+          col[j] = 0.5 * T[j * bw + i] + 0.25 * (u + d);
+        }
+        for (let j = 0; j < bh; j++) T[j * bw + i] = col[j];
+      }
+    }
+  }
+  for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) data[(j * bw + i) * 4 + 2] = T[j * bw + i];
   // stream function for the mean currents (CSS px^2/s): a pair of cells feeding the rip through the bar
   // gap, slow broad eddies, and water drawn round the big reef
   for (let j = 0; j < bh; j++) {
