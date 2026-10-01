@@ -63,7 +63,7 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figur
       <Clip slot="clip-sled-1" id="abisko-sled-1" />
       <Clip slot="clip-sled-2" id="abisko-sled-2" />
       <Clip slot="clip-lights" id="abisko-lights" />
-      <SkyBand slot="sky-lights" kind="loop" vh={185} />
+      <SkyBand slot="sky-lights" kind="loop" vh={215} />
       <SkyBand slot="sky-ending" kind="ending" vh={185} />
       <PolarDial slot="instrument" />
       <div slot="team" class="team" data-team aria-hidden="true"><canvas></canvas></div>
@@ -133,6 +133,22 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figur
     .room[data-room='abisko'] :is(#day, #lights) > :is(.row, .row-wrap, .photo) + :is(.row, .row-wrap, .photo) {
       margin-top: 12px;
     }
+  }
+  /* "The lights": the sky band's own large title (_SkyBand.astro) is the section's label for the eye; the
+     small label stays for screen readers only. */
+  .room[data-room='abisko'] #lights > .visit__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* The dark dog's eyes strip is 1987 px wide: at the full column on a large 2x screen it is upscaled,
+     so ask for the smoothest scaling the browser has. */
+  .room[data-room='abisko'] [data-photo='abisko-20250324-017'] img {
+    image-rendering: high-quality;
   }
   /* In the day, a sub-section's label after a row of photographs stands clear of it. */
   .room[data-room='abisko'] #day > :is(.row, .row-wrap) + .visit__label--sub {

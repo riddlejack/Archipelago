@@ -111,12 +111,16 @@ export function abiskoRoom(): RoomConfig {
           { kind: 'slot', name: 'team' },
           // The team head-on leads, beside the team running: two wides at half the column each.
           { kind: 'row', cells: [{ id: PHOTO.headOn }, { id: PHOTO.running }] },
+          // The white dog's eyes at the full width of the column, between the running pair and the portraits
+          // (Jack, October 1).
+          { kind: 'photo', id: PHOTO.eyes },
           { kind: 'row', cells: [{ id: PHOTO.dog1373 }, { id: PHOTO.dog1374 }, { id: PHOTO.dog1377 }, { id: PHOTO.dog1379 }] },
           { kind: 'row', cells: [{ id: PHOTO.dog1378 }, { id: PHOTO.dog1380 }, { id: PHOTO.dog1382 }] },
           { kind: 'row', cells: [{ id: PHOTO.dog1381 }, { id: PHOTO.rolling }] },
-          // The two eyes strips as a pair, side by side: the new one is 1987 px wide, sharp at half the
-          // column at a device pixel ratio of 2 and soft at its full width.
-          { kind: 'row', cells: [{ id: PHOTO.eyes }, { id: PHOTO.darkEyes }] },
+          // The dark dog's pale eyes at the full width of the column, under the last portraits. The export is
+          // 1987 px wide, upscaled at this width on a large 2x screen; a larger export from Jack is a swap of
+          // PHOTO.darkEyes's id above (or of the file behind it in the pipeline), nothing else.
+          { kind: 'photo', id: PHOTO.darkEyes },
           {
             kind: 'row',
             cells: [{ id: PHOTO.jackDog }, { slot: 'clip-sled-1', ar: clipAr('abisko-sled-1') }, { slot: 'clip-sled-2', ar: clipAr('abisko-sled-2') }],
