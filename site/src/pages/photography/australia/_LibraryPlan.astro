@@ -100,8 +100,11 @@ const domeFt = Math.round(DOME_M / 0.3048);
     position: absolute;
     left: 24px;
     bottom: 28px;
-    width: min(300px, calc(100% - 48px));
+    width: min(270px, calc(100% - 48px));
     z-index: 2;
+    /* the sheet's lines run under the words: a soft black halo keeps them legible, no panel */
+    text-shadow: 0 0 3px #030304, 0 0 8px #030304, 0 0 14px #030304;
+    transition: opacity 200ms linear;
     color: var(--ink-muted);
     font: 400 12.5px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
   }

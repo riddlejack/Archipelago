@@ -1,3 +1,5 @@
+// Used in ink mode (PlanRenderer(canvas, true)) under the drafted plan of _library-ink.ts: only the light is drawn
+// here then (the lamps, their pools, each desk's amber wash as its lamps come on); the full rendering below is kept.
 // The La Trobe Reading Room from above, lights only: the passage at the head of the library section.
 //
 // Drawn, not surveyed. The room is an octagon (State Library Victoria) with a raised octagonal dais at the centre
