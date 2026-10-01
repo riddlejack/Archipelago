@@ -1,0 +1,111 @@
+---
+// The mountains stage's colophon entries (Fog, Valley, Walk, Exposure band, Drawn), rendered inside _Colophon.astro's
+// list: what is modelled, what is computed, what is drawn, with sources and licences; imperial on screen, the metric
+// originals in the explanations.
+import valley from '../../../atmosphere/records/generated/australia/valley.json';
+import walk from '../../../atmosphere/records/generated/australia/walk.json';
+import { sun } from './_records';
+import { feetText, milesText } from '../../../components/ledger/units';
+
+const v = valley.viewpoint;
+const far = Math.max(...valley.dist[valley.dist.length - 1]) * 10;
+const ml = sun.mountains.events_local;
+const t12 = (hhmm: string) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+};
+const top = walk.frames[0];
+const low = walk.frames[walk.frames.length - 1];
+const hs = walk.points.map((p) => p.h);
+const tl = (utc: string) => new Date(utc).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Australia/Sydney' }).replace(/[\s ]*([AP])M$/, (_, x) => ` ${x.toLowerCase()}m`);
+const osm = walk.dataset.osm;
+const fetched = osm.fetched_at.slice(0, 10);
+---
+
+<div class="mcol">
+  <dt>Fog</dt>
+  <dd>
+    The cloud bank between the coast and the mountains is drawn, not modelled: a copy of the Abisko room's cloud bank (four layers of baked,
+    domain-warped noise, lit from above), re-lit warm white from the spray haze of Untitled-10 and cooled to the blue-grey of the valley fog in
+    bluemountainsfog. It follows the scroll through a damped spring and drifts on its own; the page's ground and inks change once, under its
+    full cover.
+  </dd>
+</div>
+<div class="mcol">
+  <dt>Valley</dt>
+  <dd>
+    <span class="mcol__line">
+      Computed: nine ridgelines from the Copernicus DEM GLO-30 (30 m cells; {valley.dataset.dem.notice}), seen from {v.name} in OpenStreetMap,
+      on the cliff edge {feetText(v.m_from_first_frame, 10)} ({v.m_from_first_frame} m) from where Jack's phone placed his tripod at Weeping Rock.
+      Of the viewpoints within 2,000 ft of it, that one has the most open view over the valley (bearings {v.open_from}° to {v.open_to}°). For
+      each tenth of a degree of bearing, each band of distance (150 m to 60 km, about 500 ft to {milesText(far / 1000)}) keeps the highest
+      angle of its own land above an eye {(v.eye_m - v.ground_m).toFixed(1)} m over the ground, with the Earth's curvature and refraction
+      (k = 0.13) taken off. The heights are drawn one and a half times their true angle; the tree crowns along the crests are drawn.
+    </span>
+    <span class="mcol__line">
+      Modelled, replayed on its own clock from 2 to 8 pm: the fog's depth, the visibility, the rain and the low cloud follow the hourly record
+      above (ECMWF IFS through Open-Meteo, CC BY 4.0). The rules are drawing rules, not physics: the fog's top rises from about 1,250 ft to
+      2,700 ft above sea level (380 to 830 m) as the humidity climbs from 80% to 100% and the low cloud closes; visibility falls with humidity
+      and with rain (about 7 miles at a millimetre an hour). The sky dims by the sun's altitude, computed with Astronomy Engine (sunset
+      {t12(ml.sunset)}, civil dusk {t12(ml.civil_dusk)}, nautical dusk {t12(ml.nautical_dusk)}). Colours sampled from bluemountainsfog.
+    </span>
+  </dd>
+</div>
+<div class="mcol">
+  <dt>Walk</dt>
+  <dd>
+    Computed: the shortest way along OpenStreetMap's paths ({osm.notice}, <a href={osm.licence_url}>{osm.licence}</a>; Overpass API,
+    fetched {fetched}) between two of Jack's phone photographs placed by their own GPS: {tl(top.utc)} by Weeping Rock (within{' '}
+    {feetText(top.h_error_m)}) and {tl(low.utc)} on the National Pass ledge (within {feetText(low.h_error_m)}), {feetText(walk.length_m, 10)}{' '}
+    ({Math.round(walk.length_m)} m). Heights from the DEM on the clifftop; down the steps, whose cliff the 30 m cells cannot resolve, a
+    straight run to the last photograph's GPS altitude ({feetText(low.gps_alt_m, 10)}, {Math.round(low.gps_alt_m)} m), {feetText(Math.max(...hs) - Math.min(...hs), 10)}{' '}
+    down in all. A likely route, not a recorded track. Only the tripod photograph has a place on it; the others are placed by area.
+  </dd>
+</div>
+<div class="mcol">
+  <dt>Exposure band</dt>
+  <dd>
+    Drawn: the waterfall under Untitled-8 is a particle system (strands falling under gravity over about 26 ft (8 m) of cliff, breaking
+    over two ledges into spray, mist at the base), in the blues and blacks of Untitled-8 and BlueMountainsLongExposure. Stopping the page opens
+    its shutter: fifteen frames a second, each a 1/15 s exposure, averaged as a running mean in a half-float buffer, as Jack's stacks are;
+    moving it closes the shutter at 1/500 s. The drops that bead on the glass while it is open are drawn because Jack kept wiping the lens.
+  </dd>
+</div>
+<div class="mcol">
+  <dt>Drawn</dt>
+  <dd>
+    The shoes, in ink and wash, on the steps about where Untitled-34 was taken (approximate; Jack's memory). The section's ground: the wet rock
+    of Untitled-8 and the fern frames' green held dark, darkening by the sun's computed altitude through the photographs with a corrected time
+    (Untitled-9 at 5:01 pm, Untitled-8 at 6:29 pm) to night after civil dusk.
+  </dd>
+</div>
+
+<style>
+  .mcol {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 16px;
+  }
+  dt {
+    color: var(--ink, #ebe7e0);
+  }
+  dd {
+    margin: 0;
+  }
+  .mcol__line {
+    display: block;
+  }
+  .mcol__line + .mcol__line {
+    margin-top: 6px;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  @media (max-width: 959px) {
+    .mcol {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+</style>

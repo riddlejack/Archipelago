@@ -5,6 +5,7 @@
 import { coast, mountains, sun, registration } from './_records';
 import { evById, evMedians } from './_records';
 import { degF, fahrenheit, mph } from '../../../components/ledger/units';
+import MountainsColophon from './_MountainsColophon.astro';
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const ft = (m: number) => r1(m / 0.3048);
@@ -129,6 +130,7 @@ The camera's clock was on Central European Time all trip and says so on every fr
         {degF(mh[mh.length - 1].temperature_2m as number)} late in the evening. {mountains.dataset.notice}.
       </dd>
     </div>
+    <MountainsColophon />
   </dl>
 </footer>
 

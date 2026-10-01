@@ -21,10 +21,11 @@ export interface GapBox {
   from: 'dark' | 'light';
   to: 'dark' | 'light';
   /**
-   * Dark to light only: where in the gap (progress of the viewport's middle, 0..1) the ground may
+   * Where in the gap (progress of the viewport's middle, 0..1) the ground may
    * change, because a layer has covered the whole viewport by then (the Abisko drift sets it on the
    * gap element as data-swap). The ground then holds night until `swap` and is day 6% later, so no
-   * mixture of the two is ever on screen. Without it the colour eases across the whole gap.
+   * mixture of the two is ever on screen. Without it the colour eases across the whole gap. Light to dark
+   * (the Australia fog, October 1, 2026): the same, day until `swap` and night 6% later, with no blue hour.
    */
   swap?: number;
 }
@@ -104,6 +105,12 @@ export function groundAt(
         return { t: k, phase: 'whiteout', gap: p, rise, bg: mix(night, day, k) };
       }
       if (g.from === 'light' && g.to === 'dark') {
+        // A light-to-dark gap whose layer draws its own cover (the Australia fog) says where the ground may
+        // turn, as a dark-to-light one does: day before `swap`, night 6% after, never a blue hour between.
+        if (g.swap !== undefined) {
+          const kk = ease((p - g.swap) / 0.06);
+          return { t: 1 - kk, phase: 'blue-hour', gap: p, rise: 0, bg: mix(day, night, kk) };
+        }
         const bg = p < 0.5 ? mix(day, blue, ease(p * 2)) : mix(blue, night, ease((p - 0.5) * 2));
         return { t: 1 - k, phase: 'blue-hour', gap: p, rise: 0, bg };
       }

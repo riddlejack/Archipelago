@@ -14,6 +14,9 @@ import Colophon from './_Colophon.astro';
 import LibraryPlan from './_LibraryPlan.astro';
 import Meter from './_Meter.astro';
 import PlanRail from './_PlanRail.astro';
+import Valley from './_Valley.astro';
+import Exposure from './_Exposure.astro';
+import Profile from './_Profile.astro';
 import { PHOTO, SLOTS, australiaRoom, ev100 } from './_room';
 import { layerPayload } from './_records';
 
@@ -47,9 +50,10 @@ const payload = layerPayload();
       <div slot={SLOTS.gull.name} class="au-slot au-slot--gull" data-au-slot={SLOTS.gull.name} aria-hidden="true"></div>
       <Flipbook slot="flipbook" />
       <div slot={SLOTS.fog.name} class="au-slot au-slot--gap" data-au-slot={SLOTS.fog.name} aria-hidden="true"></div>
-      <div slot={SLOTS.valley.name} class="au-slot au-slot--valley" data-au-slot={SLOTS.valley.name} aria-hidden="true"></div>
-      <div slot={SLOTS.exposure.name} class="au-slot au-slot--exposure" data-au-slot={SLOTS.exposure.name} aria-hidden="true"></div>
+      <Valley slot={SLOTS.valley.name} />
+      <Exposure slot={SLOTS.exposure.name} />
       <Rail slot="instrument" />
+      <Profile slot="instrument" />
       <Meter slot="instrument" />
       <PlanRail slot="instrument" />
       <Colophon slot="colophon" />

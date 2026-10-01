@@ -1,0 +1,540 @@
+// The valley in fog at the head of the mountains section (slot `valley`; driven by _mountains.ts).
+//
+// The Jamison Valley seen from the cliff edge near Wentworth Falls, south-west over the valley: nine ridgelines
+// computed from the Copernicus DEM by pipeline/australia_mountains.py, one per distance band, drawn far to near as
+// blue silhouettes receding in aerial haze, with fog lying in the valley between them, as in Jack's photograph
+// `bluemountainsfog` (its colours are sampled from that frame: the warm sky, the bands of blue, the pale fog).
+//
+// The afternoon is replayed on its own clock, 2 pm to 8 pm on 19 March 2026, about five minutes of the record a
+// second: the fog's depth, the visibility, the rain and the low cloud follow the hourly modelled record (ECMWF IFS
+// through Open-Meteo, eased between hours): the shower between two and three draws rain veils and hides the far
+// ridges; the fog rises as the air saturates and fills the valley toward the rim by seven, when the low cloud closes
+// in; the sky dims to dusk by the sun's computed altitude. At the end of the replay the valley holds a few seconds in
+// the dark and dissolves back into two o'clock (a cross-fade, never a cut). The fog breathes slowly on real time.
+//
+// Rendering: WebGL2, one full-frame pass at device resolution into the band's own canvas: per pixel, the bearing and
+// the elevation angle; the bands' crest angles and distances read from a half-float texture; the forest canopy along
+// each crest drawn as small crowns scaled by distance (the DSM's own 30 m cells are too coarse to show them); the fog
+// as a sheet in front of each band at the record's fog-top altitude, its top torn by baked tileable noise; aerial
+// perspective from the visibility; film grain and a dither against banding. The heights are drawn 1.5 times their true
+// angle (the camera's vertical scale), and the About says so.
+//
+// Reduced motion and phones: one still frame at 5:40 pm, drawn once.
+//
+// Debug: ?valley=17:40 holds the replay at that local time; ?valley=still draws the still frame.
+import { minutesOf, sunAlt } from './_mountains-sun';
+
+export interface ValleyData {
+  from: number;
+  step_deg: number;
+  n: number;
+  bands: [number, number][];
+  alt: number[][];
+  dist: number[][];
+  viewpoint: { eye_m: number; lat: number; lon: number; name: string | null; open_from: number; open_to: number };
+}
+export interface Hour {
+  utc: string;
+  precipitation: number;
+  relative_humidity_2m: number;
+  cloud_cover_low: number;
+  temperature_2m: number;
+}
+
+type RGB = [number, number, number];
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const smooth = (x: number) => {
+  const t = clamp01(x);
+  return t * t * (3 - 2 * t);
+};
+const mix = (a: number[], b: number[], k: number): RGB => [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * k) as RGB;
+
+/** The view: centre bearing and width (degrees), and the vertical scale. */
+export const VIEW = { yaw: 221, hfov: 58, exaggerate: 1.5, top: 3.4 };
+/** The replay: local minutes, and record minutes per real second. */
+export const REPLAY = { from: 14 * 60, to: 20 * 60, rate: 5, hold: 4, fade: 2.5 };
+/** The still frame's minute. */
+export const STILL_AT = 17 * 60 + 40;
+
+const VS = `#version 300 es
+in vec2 aPos; void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+const BAKE = `#version 300 es
+precision highp float;
+uniform vec2 uSize;
+out vec4 o;
+vec2 h2(vec2 p, float s){ p = vec2(dot(p, vec2(127.1, 311.7)) + s, dot(p, vec2(269.5, 183.3)) + s * 1.7); return -1.0 + 2.0 * fract(sin(p) * 43758.5453123); }
+float gn(vec2 p, float per, float s){
+  vec2 i = floor(p), f = fract(p); vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  float a = dot(h2(mod(i, per), s), f), b = dot(h2(mod(i + vec2(1, 0), per), s), f - vec2(1, 0));
+  float c = dot(h2(mod(i + vec2(0, 1), per), s), f - vec2(0, 1)), d = dot(h2(mod(i + vec2(1, 1), per), s), f - vec2(1, 1));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+float fbm(vec2 uv, float per, float s, int oct){ float v = 0.0, a = 0.5, t = 0.0; for (int k = 0; k < 7; k++){ if (k >= oct) break; v += a * gn(uv * per, per, s + float(k) * 13.1); t += a; a *= 0.5; per *= 2.0; } return v / t; }
+void main(){
+  vec2 uv = gl_FragCoord.xy / uSize;
+  o = clamp(vec4(fbm(uv, 4.0, 1.0, 6) * 0.9 + 0.5, fbm(uv, 8.0, 5.0, 5) * 0.9 + 0.5, fbm(uv, 2.0, 9.0, 4) * 0.9 + 0.5, fbm(uv, 16.0, 17.0, 3) * 0.9 + 0.5), 0.0, 1.0);
+}`;
+
+// The valley. Coordinates: x across the canvas -> bearing; y -> elevation angle (degrees, drawn uEx times).
+const FS = `#version 300 es
+precision highp float;
+uniform vec2 uRes;
+uniform float uTime;        // seconds, real time (the fog's breath, the rain)
+uniform vec4 uView;         // yaw, hfov, top angle, degrees per pixel vertically (true angle)
+uniform vec4 uData;         // from bearing, step, n, bands
+uniform float uEye;         // m
+uniform vec4 uAir;          // fog top (m), visibility (km), cloud base (m), cloud cover 0..1
+uniform vec4 uWet;          // rain 0..1, fog density 0..1, breath (m), exposure
+uniform vec3 uSkyTop, uSkyLow, uAirlight, uFog, uRidge, uCloud;
+uniform float uVeil;        // the passage's fog still over the band (0..1)
+uniform vec3 uVeilCol;
+uniform float uFade;        // the loop's cross-fade to the dark (0..1)
+uniform sampler2D uBands;   // RG16F: x bearing sample, y band; r crest angle (deg), g distance (km)
+uniform sampler2D uNoise;
+uniform float uMid[9];     // each band's middle distance (m)
+out vec4 o;
+
+const float R_E = 6371000.0;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+vec4 N(vec2 p){ return texture(uNoise, p); }
+
+vec2 band(float u, float k){
+  return texture(uBands, vec2(u, (k + 0.5) / uData.w)).rg;
+}
+// elevation angle (deg) of a point at altitude z (m) and distance d (m) from the eye, with curvature and refraction
+float angAt(float z, float d){ return degrees(atan(z - uEye - d * d * 0.87 / (2.0 * R_E), d)); }
+
+void main(){
+  vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+  float b = uView.x + (px.x / uRes.x - 0.5) * uView.y;           // bearing
+  float e = uView.z - px.y * uView.w;                             // elevation angle (true)
+  float u = ((b - uData.x) / uData.y + 0.5) / uData.z;            // texture x
+  float rnd = hash(gl_FragCoord.xy + fract(uTime) * 91.0);
+
+  // the sky: the warm overcast of the photograph, brighter low; the cloud deck's soft undersides
+  float sk = clamp((e - (-2.0)) / (uView.z + 4.0), 0.0, 1.0);
+  vec3 col = mix(uSkyLow, uSkyTop, pow(sk, 0.75));
+  float sn = N(vec2(b * 0.006 + uTime * 0.0012, e * 0.02)).r;
+  col *= 0.94 + 0.12 * sn;
+
+  float vis = max(0.4, uAir.y) * 1000.0;
+  float fogTop = uAir.x;
+  for (int i = 8; i >= 0; i--){
+    float k = float(i);
+    if (k >= uData.w) continue;
+    vec2 bd = band(u, k);
+    float crest = bd.x;
+    // the crest's distance jumps where the highest point moves along the band: for the colour and the fog use it
+    // smoothed across about two degrees, and the fog lies at the band's own middle distance
+    float du = 1.0 / uData.z / uData.y;
+    float ds = (band(u - du, k).y + band(u - du * 0.5, k).y + bd.y + band(u + du * 0.5, k).y + band(u + du, k).y) * 200.0;
+    float d = max(150.0, mix(ds, uMid[i], 0.35));
+    // the canopy along the crest: crowns about 18 m across and up to 22 m high, scaled by distance
+    float xm = radians(b) * d;
+    float crowns = N(vec2(xm / 900.0, k * 0.137)).a * 0.65 + N(vec2(xm / 260.0, k * 0.29 + 0.5)).a * 0.35;
+    float canopy = min(0.22, degrees(14.0 / d)) * smoothstep(0.4, 0.85, crowns);
+    float top = crest + canopy;
+    if (e < top){
+      // this ridge's ground: darkest along its crest, paler toward its foot where the valley's haze lies on it
+      float below = (top - e);
+      float foot = 1.0 - exp(-below / (0.35 + d / 9000.0));
+      vec3 g = uRidge * (0.86 + 0.14 * N(vec2(xm / 1600.0, e * 0.4 + k)).g);
+      g = mix(g, uAirlight, 0.10 + 0.22 * foot);
+      // aerial perspective
+      float T = exp(-d / vis);
+      g = mix(uAirlight, g, T);
+      // the cloud deck: ridges above the cloud base are in the cloud
+      float cb = angAt(uAir.z, d);
+      float inCloud = uAir.w * smoothstep(cb - 0.25, cb + 0.6, e);
+      g = mix(g, uCloud, inCloud * 0.85);
+      // a soft edge on the crest (a lens, not a vector line), wider far off
+      float aa = clamp((top - e) / (uView.w * (1.2 + d / 15000.0)), 0.0, 1.0);
+      col = mix(col, g, aa);
+    }
+    // the fog lying in the valley in front of this ridge: a sheet at the fog's top altitude, torn and breathing
+    float df = uMid[i] * 0.8;
+    float br = uWet.z * (N(vec2(b * 0.011 + uTime * 0.0021, k * 0.31)).r - 0.5) * 2.0;
+    float ft = angAt(fogTop + br, df);
+    float tear = (N(vec2(radians(b) * df / 2400.0 + uTime * 0.0035 * (1.0 + k * 0.1), e * 0.09 + k * 0.17)).g - 0.5);
+    float wisp = (N(vec2(radians(b) * df / 700.0 - uTime * 0.006, e * 0.25 + k)).b - 0.5);
+    float soft = 0.25 + d / 12000.0;
+    float edge = ft + tear * (0.9 + d / 8000.0) + wisp * 0.35 - e;
+    float fa = smoothstep(-soft, soft * 2.2, edge) * uWet.y;
+    // denser the deeper below its top
+    fa *= 0.55 + 0.45 * smoothstep(0.0, 2.5 + d / 4000.0, edge);
+    col = mix(col, uFog, clamp(fa, 0.0, 1.0) * (0.55 + 0.4 * exp(-df / 9000.0)));
+  }
+
+  // rain: veils over the far ridges and fine streaks, when it falls
+  if (uWet.x > 0.002){
+    float veil = N(vec2(b * 0.02 + uTime * 0.01, 0.3)).g;
+    col = mix(col, uAirlight * 1.02, uWet.x * 0.28 * smoothstep(0.35, 0.75, veil) * smoothstep(-6.0, 1.0, e));
+    vec2 rp = vec2(px.x + px.y * 0.16, px.y) / uRes.y;
+    float streak = N(vec2(rp.x * 11.0, rp.y * 0.55 - uTime * 2.1)).a;
+    streak = smoothstep(0.78, 0.95, streak) * (0.5 + 0.5 * N(vec2(rp.x * 3.0, uTime * 0.3)).r);
+    col = mix(col, uFog * 1.05, uWet.x * 0.12 * streak);
+  }
+
+  // the passage's fog still over the band as it clears: thicker low
+  float vy = px.y / uRes.y;
+  float vn = N(vec2(px.x / uRes.y * 0.35 + uTime * 0.01, vy * 0.6)).r;
+  col = mix(col, uVeilCol, clamp(uVeil * (0.7 + 0.5 * vy) + (vn - 0.5) * 0.25 * uVeil, 0.0, 1.0));
+
+  // exposure, the loop's dark, a slight vignette, grain and dither
+  col *= uWet.w;
+  col = mix(col, uSkyTop * 0.0 + vec3(0.016, 0.022, 0.04), uFade);
+  vec2 c2 = (gl_FragCoord.xy / uRes - 0.5) * vec2(1.0, 0.8);
+  col *= 1.0 - 0.18 * dot(c2, c2);
+  float grain = (N(gl_FragCoord.xy / 512.0 + vec2(rnd, fract(rnd * 7.0))).a - 0.5);
+  col += col * grain * 0.06;
+  col += (rnd - 0.5) / 255.0;
+  o = vec4(clamp(col, 0.0, 1.0), 1.0);
+}`;
+
+export interface Weather {
+  minute: number;
+  rh: number;
+  rain: number; // mm/h
+  low: number; // %
+  temp: number;
+}
+
+/** The record at a local minute (Australia/Sydney, UTC+11 that day): humidity and low cloud eased between hours, the
+ * hour's rain over the hour it fell in, eased into its neighbours. */
+export function weatherAt(hours: Hour[], minute: number): Weather {
+  // hour i covers [utc - 1 h, utc); its middle is at local (utcHour + 11) h - 30 min
+  const loc = hours.map((h) => (new Date(h.utc).getUTCHours() + 11) * 60);
+  const at = (f: (h: Hour) => number, mid: number) => {
+    const xs = loc.map((x) => x - mid);
+    if (minute <= xs[0]) return f(hours[0]);
+    for (let i = 1; i < xs.length; i++) {
+      if (minute <= xs[i]) {
+        const k = smooth((minute - xs[i - 1]) / (xs[i] - xs[i - 1]));
+        return f(hours[i - 1]) + (f(hours[i]) - f(hours[i - 1])) * k;
+      }
+    }
+    return f(hours[hours.length - 1]);
+  };
+  return {
+    minute,
+    rh: at((h) => h.relative_humidity_2m, 0),
+    rain: Math.max(0, at((h) => h.precipitation, 30)),
+    low: at((h) => h.cloud_cover_low, 0),
+    temp: at((h) => h.temperature_2m, 0),
+  };
+}
+
+export function rainWord(w: Weather): string {
+  if (w.rain >= 2.5) return 'rain';
+  if (w.rain >= 0.5) return 'light rain';
+  if (w.rain >= 0.1) return 'drizzle';
+  if (w.rh >= 99) return 'fog';
+  return 'overcast';
+}
+
+export function clockText(min: number): string {
+  const h = Math.floor(min / 60);
+  const m = Math.floor(min % 60);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+/** The look for a minute: the record's fog and air, and the light. */
+export function lookAt(w: Weather, alt: number, eye: number) {
+  // the fog's top (m): low wisps on the valley floor in drier air, rising as the air saturates, filling toward the
+  // rim (about 870 m here) once it has been saturated for a while and the low cloud is down
+  const sat = smooth((w.rh - 80) / 20);
+  const fogTop = 380 + 330 * sat + 120 * smooth((w.low - 60) / 40) * sat;
+  const fogDensity = 0.45 + 0.55 * sat;
+  // visibility (km): haze in humid air, rain (about 10 km at 1 mm/h, less in heavier rain), fog
+  const visRH = 45 * Math.pow(1 - 0.92 * smooth((w.rh - 60) / 40), 1.6) + 2.5;
+  const visRain = w.rain > 0.05 ? 11 / Math.pow(w.rain, 0.62) : 99;
+  const vis = Math.min(visRH, visRain);
+  // the cloud's base: about 400 m over the rim, lower as the low cloud closes in
+  const cloudBase = eye + 420 - 330 * smooth((w.low - 30) / 70) * (0.5 + 0.5 * sat);
+  const rain = smooth((w.rain - 0.08) / 6);
+  // the light: full until the sun is low, through sunset and civil dusk to the end of nautical twilight
+  const exposure = 0.16 + 0.84 * Math.pow(smooth((alt + 13) / 24), 1.1);
+  // overcast greys in the shower; the photograph's warm grade otherwise, warmer as the sun gets low
+  const grey = Math.max(rain, 0.25 * smooth((w.low - 50) / 50));
+  const warm = smooth((22 - alt) / 22) * (1 - smooth((-3 - alt) / 6));
+  const dusk = smooth((1 - alt) / 9);
+  // the photograph's swatches: sky 187 162 147 high, 240 197 155 at the horizon; ridges 44 64 94 to 68 90 120; fog
+  // 134 157 182 to 176 188 204
+  let skyTop = mix([176, 160, 152], [187, 162, 147], warm);
+  let skyLow = mix([214, 204, 196], [240, 197, 155], warm);
+  skyTop = mix(skyTop, [150, 153, 160], grey);
+  skyLow = mix(skyLow, [184, 184, 186], grey);
+  skyTop = mix(skyTop, [56, 70, 112], dusk);
+  skyLow = mix(skyLow, [150, 118, 118], dusk * (1 - smooth((-5 - alt) / 5)));
+  skyLow = mix(skyLow, [64, 76, 116], smooth((-4 - alt) / 6));
+  const airlight = mix(mix([150, 166, 190], [156, 162, 172], grey), [70, 86, 126], dusk);
+  const fog = mix(mix([186, 197, 212], [196, 199, 204], grey), [92, 108, 146], dusk);
+  const ridge = mix([42, 61, 92], [24, 36, 66], dusk);
+  const cloud = mix(mix([196, 194, 194], [172, 174, 178], grey), [64, 70, 92], dusk);
+  return { fogTop, fogDensity, vis, cloudBase, cloudCover: w.low / 100, rain, exposure, skyTop, skyLow, airlight, fog, ridge, cloud };
+}
+
+export class ValleyRenderer {
+  readonly canvas: HTMLCanvasElement;
+  private gl: WebGL2RenderingContext;
+  private prog: WebGLProgram;
+  private loc: Record<string, WebGLUniformLocation | null> = {};
+  private bands: WebGLTexture;
+  private noise: WebGLTexture;
+  private data: ValleyData;
+
+  static create(canvas: HTMLCanvasElement, data: ValleyData): ValleyRenderer | null {
+    try {
+      const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true });
+      if (!gl) return null;
+      return new ValleyRenderer(canvas, gl, data);
+    } catch (e) {
+      console.warn('valley:', e);
+      return null;
+    }
+  }
+
+  private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, data: ValleyData) {
+    this.canvas = canvas;
+    this.gl = gl;
+    this.data = data;
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    // the noise, baked once
+    const NS = 1024;
+    const bake = this.program(BAKE);
+    this.noise = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.noise);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, NS, NS, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [p, v] of [[gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, p, v);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.noise, 0);
+    gl.viewport(0, 0, NS, NS);
+    gl.useProgram(bake);
+    this.attrib(bake);
+    gl.uniform2f(gl.getUniformLocation(bake, 'uSize'), NS, NS);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
+    // the bands: crest angle (deg) and distance (km) per bearing sample, one row per band
+    const nb = data.bands.length;
+    const arr = new Float32Array(data.n * nb * 2);
+    for (let k = 0; k < nb; k++) {
+      for (let i = 0; i < data.n; i++) {
+        arr[(k * data.n + i) * 2] = data.alt[k][i] / 100;
+        arr[(k * data.n + i) * 2 + 1] = data.dist[k][i] / 100;
+      }
+    }
+    this.bands = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.bands);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, data.n, nb, 0, gl.RG, gl.FLOAT, arr);
+    for (const [p, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, p, v);
+    this.prog = this.program(FS);
+    gl.useProgram(this.prog);
+    this.attrib(this.prog);
+    for (const u of ['uRes', 'uTime', 'uView', 'uData', 'uEye', 'uAir', 'uWet', 'uSkyTop', 'uSkyLow', 'uAirlight', 'uFog', 'uRidge', 'uCloud', 'uVeil', 'uVeilCol', 'uFade', 'uBands', 'uNoise', 'uMid']) this.loc[u] = gl.getUniformLocation(this.prog, u);
+  }
+
+  private program(fs: string): WebGLProgram {
+    const gl = this.gl;
+    const sh = (type: number, src: string) => {
+      const s = gl.createShader(type)!;
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`valley shader: ${gl.getShaderInfoLog(s)}`);
+      return s;
+    };
+    const p = gl.createProgram()!;
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, VS));
+    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+    gl.bindAttribLocation(p, 0, 'aPos');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`valley program: ${gl.getProgramInfoLog(p)}`);
+    return p;
+  }
+
+  private attrib(p: WebGLProgram) {
+    const gl = this.gl;
+    const a = gl.getAttribLocation(p, 'aPos');
+    gl.enableVertexAttribArray(a);
+    gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+  }
+
+  resize(w: number, h: number, dpr: number) {
+    const W = Math.max(1, Math.round(w * dpr));
+    const H = Math.max(1, Math.round(h * dpr));
+    if (this.canvas.width !== W || this.canvas.height !== H) {
+      this.canvas.width = W;
+      this.canvas.height = H;
+    }
+  }
+
+  release() {
+    this.resize(1, 1, 1);
+  }
+
+  /** Draw the valley for a look; `veil` is the passage's fog still over the band, `fade` the loop's dark. */
+  draw(look: ReturnType<typeof lookAt>, time: number, veil: number, veilCol: RGB, fade: number, breath: number) {
+    const gl = this.gl;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(this.prog);
+    const L = this.loc;
+    const d = this.data;
+    // the view: as wide as the canvas allows on a narrow screen (the band keeps its height)
+    const aspect = W / H;
+    const hfov = Math.min(VIEW.hfov, Math.max(26, VIEW.hfov * (aspect / 1.75)));
+    const degPerPx = hfov / W / VIEW.exaggerate;
+    gl.uniform2f(L.uRes, W, H);
+    gl.uniform1f(L.uTime, time);
+    gl.uniform4f(L.uView, VIEW.yaw, hfov, VIEW.top, degPerPx);
+    gl.uniform4f(L.uData, d.from, d.step_deg, d.n, d.bands.length);
+    gl.uniform1f(L.uEye, d.viewpoint.eye_m);
+    gl.uniform4f(L.uAir, look.fogTop, look.vis, look.cloudBase, look.cloudCover);
+    gl.uniform4f(L.uWet, look.rain, look.fogDensity, breath, look.exposure);
+    const c = (k: string, v: number[]) => gl.uniform3f(L[k], v[0] / 255, v[1] / 255, v[2] / 255);
+    c('uSkyTop', look.skyTop);
+    c('uSkyLow', look.skyLow);
+    c('uAirlight', look.airlight);
+    c('uFog', look.fog);
+    c('uRidge', look.ridge);
+    c('uCloud', look.cloud);
+    gl.uniform1f(L.uVeil, veil);
+    c('uVeilCol', veilCol);
+    gl.uniform1f(L.uFade, fade);
+    gl.uniform1fv(L.uMid, new Float32Array(Array.from({ length: 9 }, (_, k) => (d.bands[k] ? Math.sqrt(d.bands[k][0] * d.bands[k][1]) : 1000))));
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.bands);
+    gl.uniform1i(L.uBands, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.noise);
+    gl.uniform1i(L.uNoise, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+
+interface MountOpts {
+  hours: Hour[];
+  track: { local: string; altitude_deg: number }[];
+  veil: () => { k: number; col: RGB };
+}
+
+/** Mount the valley into its slot. Returns its frame function and whether it wants frames. */
+export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts) {
+  const frameEl = host.querySelector<HTMLElement>('[data-valley-frame]');
+  const canvas = host.querySelector<HTMLCanvasElement>('[data-valley-canvas]');
+  const clockEl = host.querySelector<HTMLElement>('[data-valley-clock]');
+  if (!frameEl || !canvas) return null;
+  const r = ValleyRenderer.create(canvas, data);
+  if (!r) {
+    host.dataset.valleyFailed = '';
+    return null;
+  }
+  host.dataset.valleyOn = '';
+  const q = new URLSearchParams(location.search).get('valley');
+  const pinned = q && /^\d{1,2}:\d{2}$/.test(q) ? minutesOf(q) : null;
+  const forceStill = q === 'still';
+  let W = 0;
+  let H = 0;
+  let still = false;
+  let stillDrawn = '';
+  let t0 = -1;
+  let visible = false;
+  let lastClock = '';
+  let lastDraw = 0;
+  let sized = false;
+  const state = { minute: STILL_AT, fade: 0 };
+  const io = new IntersectionObserver((es) => {
+    for (const e of es) visible = e.isIntersecting;
+  }, { rootMargin: '30% 0px' });
+  io.observe(frameEl);
+
+  const setClock = (min: number, w: Weather) => {
+    if (!clockEl) return;
+    const txt = `${clockText(min)} · humidity ${Math.round(w.rh)}% · ${rainWord(w)}`;
+    if (txt === lastClock) return;
+    lastClock = txt;
+    const [t, h, rw] = txt.split(' · ');
+    const tEl = clockEl.querySelector('[data-c-time]');
+    const hEl = clockEl.querySelector('[data-c-rh]');
+    const wEl = clockEl.querySelector('[data-c-word]');
+    if (tEl) tEl.textContent = t;
+    if (hEl) hEl.textContent = h;
+    if (wEl) wEl.textContent = rw;
+  };
+
+  const render = (min: number, time: number, fade: number) => {
+    const w = weatherAt(opts.hours, min);
+    const alt = sunAlt(opts.track, min);
+    const look = lookAt(w, alt, data.viewpoint.eye_m);
+    const v = opts.veil();
+    r.draw(look, time, v.k, v.col, fade, 38 + 30 * smooth((w.rh - 85) / 15));
+    setClock(min, w);
+  };
+
+  return {
+    state,
+    wants: () => visible && !still,
+    frame(st: { vw: number; reducedMotion: boolean; now: number }) {
+      const rect = frameEl.getBoundingClientRect();
+      const nowStill = st.reducedMotion || st.vw < 768 || forceStill;
+      if (rect.width !== W || rect.height !== H || nowStill !== still) {
+        W = rect.width;
+        H = rect.height;
+        still = nowStill;
+        sized = false;
+        stillDrawn = '';
+      }
+      if (still) {
+        const key = `${W}x${H}`;
+        if (stillDrawn !== key && W > 0) {
+          r.resize(W, H, Math.min(2, window.devicePixelRatio || 1));
+          render(pinned ?? STILL_AT, 11.0, 0);
+          stillDrawn = key;
+        }
+        return;
+      }
+      if (!visible) {
+        if (sized) {
+          r.release();
+          sized = false;
+        }
+        return;
+      }
+      if (!sized) {
+        r.resize(W, H, Math.min(2, window.devicePixelRatio || 1));
+        sized = true;
+        lastDraw = 0;
+      }
+      // the valley moves slowly: 30 frames a second is plenty
+      if (st.now - lastDraw < 30) return;
+      lastDraw = st.now;
+      const sec = st.now / 1000;
+      if (t0 < 0) t0 = sec;
+      // the replay's clock: 2 pm to 8 pm, then a hold in the dark and a cross-fade back to two
+      const span = (REPLAY.to - REPLAY.from) / REPLAY.rate;
+      const cycle = span + REPLAY.hold + REPLAY.fade;
+      const c = (sec - t0) % cycle;
+      let min: number;
+      let fade = 0;
+      if (pinned !== null) min = pinned;
+      else if (c < span) min = REPLAY.from + c * REPLAY.rate;
+      else if (c < span + REPLAY.hold) min = REPLAY.to;
+      else {
+        // hold the end, darken, then come up on two o'clock
+        const f = (c - span - REPLAY.hold) / REPLAY.fade;
+        fade = f < 0.5 ? smooth(f * 2) : 1 - smooth((f - 0.5) * 2);
+        min = f < 0.5 ? REPLAY.to : REPLAY.from;
+      }
+      state.minute = min;
+      state.fade = fade;
+      render(min, sec, fade);
+    },
+  };
+}
