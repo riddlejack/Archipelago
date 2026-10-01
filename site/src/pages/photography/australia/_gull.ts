@@ -53,7 +53,7 @@ interface Swash {
 
 const ALPHA = (16 * Math.PI) / 180;
 const STAND_Y = 12.8;
-const SIT_Y = 5.0;
+const SIT_Y = 4.2;
 const HIP_W = 2.25;
 const WALK_V = 21; // cm/s
 const HURRY_V = 30;
@@ -520,9 +520,16 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         wantV = RUN_V * smooth(modeT / 0.35);
         wantSpread = 1;
         flap = 1;
+        wantDih = -0.05;
+        // already turning a little away from the viewer as it runs, so the wings are seen from above
+        if (modeT > 0.25) yawGoal = Math.cos(P.yaw) >= 0 ? -0.35 : Math.PI + 0.35;
         wantNeck = 0.6;
         wantPitch = 0.05;
-        if (modeT > 0.75) setMode('fly');
+        if (modeT > 0.75) {
+          setMode('fly');
+          // up and away from the viewer a little, so the wings are seen from above
+          yawGoal = Math.cos(P.yaw) >= 0 ? -0.5 : Math.PI + 0.5;
+        }
         break;
       }
       case 'fly': {
@@ -536,8 +543,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
           break;
         }
         wantY = Math.min(30, 15 + modeT * 22);
-        // it leaves by the right: banking round if it took off to the left
-        yawGoal = modeT > 0.9 ? 0 : yawGoal;
+        // it leaves by the right, rising away: banking round if it took off to the left
+        yawGoal = modeT > 0.9 ? -0.42 : yawGoal;
         wantV = FLY_V;
         if (P.x * view.S > W + 80) {
           setMode('away');
@@ -553,27 +560,29 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
           setMode('land');
           landX = lerp(minX() + 20, maxX() - 30, 0.25 + 0.6 * hash(t * 3.3));
           P.x = cm(W) + 40;
-          P.z = lerp(-6, 10, hash(t));
+          const tz = lerp(-4, 10, hash(t));
+          P.z = tz - 36;
           P.bodyY = 30;
-          P.yaw = Math.PI;
-          yawGoal = Math.PI;
+          P.yaw = Math.atan2(36, landX - P.x);
+          yawGoal = P.yaw;
           speed = 95;
           P.tuck = 1;
-          target = { x: landX, z: P.z };
+          target = { x: landX, z: tz };
         }
         break;
       }
       case 'land': {
         // a glide in, descending; the last second wings raised, legs down, then the touch-down and a few steps
-        const dx = P.x - landX;
-        const k = clamp01(dx / 180);
+        const dx = Math.hypot(P.x - target.x, P.z - target.z);
+        const k = clamp01(dx / 190);
+        if (P.bodyY > 0.5 + STAND_Y) yawGoal = Math.atan2(target.z - P.z, target.x - P.x);
         wantSpread = 1;
         if (P.bodyY > 0.5 + STAND_Y) {
           wantY = STAND_Y + (30 - STAND_Y) * Math.pow(k, 0.9);
           wantV = lerp(28, 95, smooth(k));
           wantTuck = dx < 45 ? 0 : 1;
-          wantDih = dx < 50 ? 1.05 : 0.12;
-          wantHand = dx < 50 ? -0.45 : 0;
+          wantDih = dx < 50 ? 0.8 : 0.12;
+          wantHand = dx < 50 ? -0.6 : 0;
           wantPitch = dx < 50 ? 0.3 : 0.02;
           flap = dx > 120 ? 0.35 : 0;
           if (P.bodyY < STAND_Y + 1.2) {
@@ -682,7 +691,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     const [fx, fz] = fwd(P.yaw);
     if (mode !== 'away') {
       P.x += fx * speed * dt;
-      P.z += fz * speed * dt * (mode === 'fly' ? 0.3 : 1);
+      P.z = Math.max(-70, P.z + fz * speed * dt);
     }
     // in flight, a bank into the turn
     const bank = mode === 'fly' || mode === 'land' ? -turnStep / Math.max(dt, 1e-3) * 0.25 : 0;
@@ -705,8 +714,9 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     const beat = Math.sin(flapPh);
     for (let i = 0; i < 2; i++) {
       const w = P.wings[i];
-      w.spread = approach(w.spread, wantSpread, dt, wantSpread > w.spread ? 0.12 : 0.22);
-      const dih = wantDih + flap * (0.62 * beat + 0.12);
+      const upstroke = flap > 0 ? Math.max(0, Math.cos(flapPh)) : 0; // the wing rising: the hand folds in a little
+      w.spread = approach(w.spread, wantSpread * (1 - 0.22 * upstroke * flap), dt, wantSpread > w.spread ? 0.08 : 0.22);
+      const dih = wantDih + flap * (0.5 * beat + 0.1);
       w.dihedral = approach(w.dihedral, dih, dt, flap > 0 ? 0.03 : 0.15);
       w.hand = approach(w.hand, wantHand + flap * (beat > 0 ? -0.35 * beat : -0.15 * beat), dt, flap > 0 ? 0.04 : 0.15);
       // the stretch: the wing on the viewer's side
@@ -758,12 +768,13 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         lastFoot = n.i;
         break;
       }
-    } else if (P.tuck >= 0.6) {
-      // tucked: the feet ride under the body
+    } else if (P.tuck >= 0.6 || !grounded2) {
+      // tucked, or in the air: the feet hang under the body (spread for the touch-down when the legs are down)
       for (let i = 0; i < 2; i++) {
         const s = i === 0 ? 1 : -1;
         const h = homeOf(s);
-        P.feet[i] = { p: [h[0] - fx * 2.5, Math.max(0, P.bodyY - 9), h[2] - fz * 2.5], yaw: P.yaw, curl: 1 };
+        const down = 1 - P.tuck;
+        P.feet[i] = { p: [h[0] - fx * (2.5 - 2 * down), Math.max(0, P.bodyY - 9 - 1.5 * down), h[2] - fz * (2.5 - 2 * down)], yaw: footYaw(s), curl: 1 - 0.8 * down };
         swing[i].on = false;
       }
     }
@@ -839,8 +850,6 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       const a = (1 - p.gone) * (0.35 + 0.65 * (1 - smooth(age / 220)));
       drawPrint(ctx, view, p, a);
     }
-    // the hollow under a sitting gull: its back wall, in shadow
-    if (P.hollow > 0.02) drawHollowMark(P.x, P.z, P.hollow);
     // the gull's shadow on the sand: the sun to the north and 53° up, so it falls a little toward the viewer
     {
       const h = P.bodyY;
@@ -970,53 +979,94 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     ctx.ellipse(q[0], q[1] + h * 0.1, w * 0.46, h * 0.42, 0, 0.15 * Math.PI, 0.85 * Math.PI);
     ctx.stroke();
   };
-  /** The sand heaped up in front of the sitting bird, hiding its belly and the lower wing, as in the photograph. */
+  /** The sand heaped up in front of the sitting bird, hiding its belly and the lower wing, as in the photograph:
+   *  everything of the bird below the heap's crest is taken out of its layer (so the page's own sand shows there),
+   *  and the crest itself is drawn, lit, with its grains. */
   const drawLip = (L: CanvasRenderingContext2D, x: number, z: number, k: number, yaw: number) => {
     void yaw;
-    const top = 5.2 * smooth(k);
+    const top = 6.4 * smooth(k);
     if (top < 0.3) return;
     const pts: [number, number][] = [];
-    const n = 26;
+    const n = 30;
     for (let i = 0; i <= n; i++) {
       const u = i / n;
-      const xx = x - 24 + u * 44;
-      const bump = 0.9 * Math.sin(u * 17 + 1.3) + 0.6 * Math.sin(u * 41 + 0.4) + 0.4 * Math.sin(u * 83);
-      const env = Math.pow(Math.sin(u * Math.PI), 0.55);
-      const q = project(view, [xx, (top + bump * 0.6) * env, z + 6.5 + 2 * Math.cos(u * Math.PI * 2)]);
-      pts.push(q);
+      const xx = x - 25 + u * 46;
+      const bump = 0.8 * Math.sin(u * 17 + 1.3) + 0.55 * Math.sin(u * 41 + 0.4) + 0.35 * Math.sin(u * 83);
+      const env = Math.pow(Math.sin(u * Math.PI), 0.5);
+      pts.push(project(view, [xx, (top + bump * 0.6) * env - 0.6 * (1 - env), z + 6.5 + 2 * Math.cos(u * Math.PI * 2)]));
     }
-    const bl = project(view, [x + 20, 0, z + 9]);
-    const br = project(view, [x - 24, 0, z + 9]);
-    const topY = Math.min(...pts.map((p) => p[1]));
-    const g = L.createLinearGradient(0, topY, 0, bl[1] + 2);
-    // a lit crest of sand grains, then the sand's own colour into the ground
-    g.addColorStop(0, 'rgba(250,236,214,1)');
-    g.addColorStop(0.25, 'rgba(236,214,186,1)');
-    g.addColorStop(0.75, 'rgba(234,216,192,1)');
-    g.addColorStop(1, 'rgba(237,219,197,0)');
-    L.fillStyle = g;
+    // out of the bird's layer: everything under the crest
+    L.save();
+    L.globalCompositeOperation = 'destination-out';
+    L.fillStyle = '#000';
     L.beginPath();
     L.moveTo(pts[0][0], pts[0][1]);
     for (const p of pts.slice(1)) L.lineTo(p[0], p[1]);
-    L.lineTo(bl[0], bl[1] + 3);
-    L.lineTo(br[0], br[1] + 3);
+    L.lineTo(pts[n][0], BOT + 4);
+    L.lineTo(pts[0][0], BOT + 4);
     L.closePath();
     L.fill();
-    // grains and crumbs along the crest; a faint shade under the overhang
-    for (let i = 0; i < 60; i++) {
-      const u = hash(i * 1.37);
-      const p = pts[Math.min(n, Math.floor(u * n))];
-      const yy = p[1] + hash(i * 2.9) * 6;
-      L.fillStyle = hash(i * 5.1) < 0.5 ? 'rgba(180,146,108,0.5)' : 'rgba(255,246,228,0.7)';
+    L.restore();
+    // a soft shade of sand on the feathers just above the crest
+    L.save();
+    L.globalCompositeOperation = 'source-atop';
+    L.strokeStyle = 'rgba(160,128,92,0.22)';
+    L.lineWidth = 4;
+    L.filter = 'blur(2px)';
+    L.beginPath();
+    pts.forEach((p, i) => (i ? L.lineTo(p[0], p[1] - 2) : L.moveTo(p[0], p[1] - 2)));
+    L.stroke();
+    L.restore();
+    // the heap's body: lit at the crest, its face toward the viewer in the sand's own colour, fading into the ground
+    const k2 = smooth(k);
+    {
+      const topY = Math.min(...pts.map((p) => p[1]));
+      const botY = Math.max(...pts.map((p) => p[1])) + 9;
+      const g = L.createLinearGradient(0, topY, 0, botY);
+      g.addColorStop(0, `rgba(250,238,218,${(0.95 * k2).toFixed(3)})`);
+      g.addColorStop(0.35, `rgba(238,220,194,${(0.85 * k2).toFixed(3)})`);
+      g.addColorStop(0.75, `rgba(228,206,178,${(0.45 * k2).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(237,219,197,0)');
+      L.fillStyle = g;
       L.beginPath();
-      L.arc(p[0] + (hash(i * 7.7) - 0.5) * 4, yy, 0.5 + hash(i * 3.3) * 0.8, 0, TAU);
+      L.moveTo(pts[0][0], pts[0][1]);
+      for (const p of pts.slice(1)) L.lineTo(p[0], p[1]);
+      for (let i = n; i >= 0; i--) L.lineTo(pts[i][0], botY - 2 * Math.sin((i / n) * Math.PI));
+      L.closePath();
       L.fill();
     }
-    L.strokeStyle = 'rgba(160,126,90,0.35)';
-    L.lineWidth = 0.8;
+    // the crest: lit grains on the top, a darker underside where the heap turns away from the sun
+    L.lineCap = 'round';
+    // the crest's lines fade out toward the heap's ends, where it sinks into the beach
+    const along = (rgb: string, a: number) => {
+      const g = L.createLinearGradient(pts[0][0], 0, pts[n][0], 0);
+      g.addColorStop(0, `rgba(${rgb},0)`);
+      g.addColorStop(0.25, `rgba(${rgb},${a.toFixed(3)})`);
+      g.addColorStop(0.75, `rgba(${rgb},${a.toFixed(3)})`);
+      g.addColorStop(1, `rgba(${rgb},0)`);
+      return g;
+    };
+    L.strokeStyle = along('252,240,220', 0.9 * k2);
+    L.lineWidth = 1.6;
     L.beginPath();
-    pts.forEach((p, i) => (i ? L.lineTo(p[0], p[1] + 1.2) : L.moveTo(p[0], p[1] + 1.2)));
+    pts.forEach((p, i) => (i ? L.lineTo(p[0], p[1] + 0.6) : L.moveTo(p[0], p[1] + 0.6)));
     L.stroke();
+    L.strokeStyle = along('176,140,100', 0.3 * k2);
+    L.lineWidth = 2.2;
+    L.beginPath();
+    pts.forEach((p, i) => (i ? L.lineTo(p[0], p[1] + 3) : L.moveTo(p[0], p[1] + 3)));
+    L.stroke();
+    for (let i = 0; i < 90; i++) {
+      const u = 0.12 + 0.76 * hash(i * 1.37);
+      const j = Math.min(n, Math.floor(u * n));
+      const p = pts[j];
+      const yy = p[1] + 0.5 + hash(i * 2.9) * 7;
+      const lit = hash(i * 5.1) < 0.55;
+      L.fillStyle = lit ? `rgba(255,246,228,${(0.8 * k2).toFixed(3)})` : `rgba(168,134,96,${(0.45 * k2).toFixed(3)})`;
+      L.beginPath();
+      L.arc(p[0] + (hash(i * 7.7) - 0.5) * 6, yy, 0.45 + hash(i * 3.3) * 0.8, 0, TAU);
+      L.fill();
+    }
   };
 
   // ---- the loop ----

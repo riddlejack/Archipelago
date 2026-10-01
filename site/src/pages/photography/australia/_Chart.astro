@@ -52,8 +52,8 @@ const mi = KM_PER_MILE * K;
 const sea2 = coast.sea.hours.find((h) => h.utc === '2026-03-17T03:00:00Z')!;
 const from = sea2.swell_wave_direction as number;
 const toRad = ((from + 180) * Math.PI) / 180;
-const sx0 = 70;
-const sy0 = 142;
+const sx0 = 52;
+const sy0 = 104;
 const SL = 26;
 const sx1 = sx0 + Math.sin(toRad) * SL;
 const sy1 = sy0 - Math.cos(toRad) * SL;
@@ -135,8 +135,8 @@ const last = hours[hours.length - 1];
     <!-- labels: quiet, on the land side -->
     <g class="chart__labels">
       <circle class="chart__mark" cx={f(gx)} cy={f(gy)} r="1.6" />
-      <text x={f(gx - 4)} y={f(gy - 16)} text-anchor="end">Gibson Steps</text>
-      <line class="chart__lead" x1={f(gx - 2)} y1={f(gy - 13)} x2={f(gx)} y2={f(gy - 3)} />
+      <text class="chart__sea-label" x={f(gx - 9)} y={f(gy + 15)} text-anchor="end">Gibson Steps</text>
+      <line class="chart__lead" x1={f(gx - 8)} y1={f(gy + 8)} x2={f(gx - 2)} y2={f(gy + 2)} />
       <text x={f(ax + 2)} y={f(ay - 22)} text-anchor="middle">Twelve Apostles</text>
       <line class="chart__lead" x1={f(ax + 2)} y1={f(ay - 19)} x2={f(ax + 2)} y2={f(ay - 7)} />
       <circle class="chart__mark" cx={f(lx)} cy={f(ly)} r="1.6" />
@@ -148,7 +148,7 @@ const last = hours[hours.length - 1];
       <text x="0" y="12" text-anchor="middle">N</text>
     </g>
     <!-- scale bar: one mile -->
-    <g class="chart__scale" transform={`translate(${W - 12 - mi} ${H - 14})`} data-tip={`One mile (${KM_PER_MILE.toFixed(2)} km). The chart is drawn north up from OpenStreetMap.`} tabindex="0" role="img" aria-label="Scale: one mile">
+    <g class="chart__scale" transform={`translate(12 ${H - 12})`} data-tip={`One mile (${KM_PER_MILE.toFixed(2)} km). The chart is drawn north up from OpenStreetMap.`} tabindex="0" role="img" aria-label="Scale: one mile">
       <rect class="chart__hitbox" x="-4" y="-12" width={mi + 8} height="18" />
       <path d={`M0 -3 V0 H${f(mi)} V-3`} />
       <text x={f(mi / 2)} y="-4" text-anchor="middle">1 mi</text>
@@ -301,6 +301,9 @@ const last = hours[hours.length - 1];
     paint-order: stroke;
     stroke: rgb(236 222 200 / 0.8);
     stroke-width: 2.5px;
+  }
+  .chart__labels .chart__sea-label {
+    stroke: rgb(205 228 225 / 0.85);
   }
   .chart__mark {
     fill: var(--ink-muted);

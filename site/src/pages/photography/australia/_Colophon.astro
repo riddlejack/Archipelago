@@ -6,6 +6,7 @@ import { coast, mountains, sun, registration } from './_records';
 import { evById, evMedians } from './_records';
 import { degF, fahrenheit, mph } from '../../../components/ledger/units';
 import MountainsColophon from './_MountainsColophon.astro';
+import CoastColophon from './_CoastColophon.astro';
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const ft = (m: number) => r1(m / 0.3048);
@@ -130,6 +131,13 @@ The camera's clock was on Central European Time all trip and says so on every fr
           The four frames of the notch (taken over 22 seconds) were mapped onto one another the same way, on the rock, and
           cut to the region all four cover ({Math.round(((notch.crop.w * notch.crop.h) / (3712 * 1580)) * 100)}% of the frame).
         </span>
+        <span class="colophon__line">
+          The sea between the library and the coast is drawn, not filmed. The record sets its swell: one crest every{' '}
+          {sea2.swell_wave_period} s in real time, a height of {ft(sea2.swell_wave_height as number)} ft that sets how hard the crests shoal and
+          break, and the direction it came from, {sea2.swell_wave_direction}°, which is the top of the screen. Everything else is drawn: the
+          reef, the bars and the currents, the foam and its lace, the swash and the beach. Its colours are sampled from Untitled-12,
+          -15 to -18, -23 and -24. It runs on its own clock; scrolling only carries the page over it.
+        </span>
       </dd>
     </div>
     <div>
@@ -139,6 +147,13 @@ The camera's clock was on Central European Time all trip and says so on every fr
         from {Math.round(first.altitude_deg)}° high in the north at {localHour(first.utc, 'Australia/Melbourne')} to{' '}
         {Math.round(last.altitude_deg)}° in the west-northwest at {localHour(last.utc, 'Australia/Melbourne')}. At Wentworth Falls on 19 March:
         sunset {ml.sunset}, civil dusk {ml.civil_dusk}, nautical dusk {ml.nautical_dusk} (AEDT, flat horizon).
+        <span class="colophon__line">
+          The coast's photographs lie on the sand as if a quarter of an inch above it, each casting a soft warm shadow away
+          from the sun at its own minute and place: short and to the south at 1:47 pm, the sun {Math.round(first.altitude_deg)}° up in the north;
+          longer and to the east-southeast by 4:57 pm, the sun {Math.round(last.altitude_deg)}° up in the west-northwest. The direction and
+          the length (the height over the tangent of the sun's altitude) are computed; the softness is drawn. The bird tracks
+          and the photographs with no time of their own cast their group's median.
+        </span>
       </dd>
     </div>
     <div>
@@ -150,6 +165,7 @@ The camera's clock was on Central European Time all trip and says so on every fr
         {degF(mh[mh.length - 1].temperature_2m as number)} late in the evening. {mountains.dataset.notice}.
       </dd>
     </div>
+    <CoastColophon />
     <MountainsColophon />
   </dl>
 </footer>

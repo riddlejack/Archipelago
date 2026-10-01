@@ -295,14 +295,14 @@ export function mountSand(o: SandOptions) {
       const len = (6 / Math.tan(alt)) * Math.sqrt(shadowGain);
       const dx = Math.sin(az) * len;
       const dy = -Math.cos(az) * len;
-      const blur = 5 + len * 1.1;
+      const blur = 4 + len * 0.9;
       const d = document.createElement('div');
       d.className = 'au-sand__shadow';
       d.style.left = `${it.x}px`;
       d.style.top = `${it.y}px`;
       d.style.width = `${it.w}px`;
       d.style.height = `${it.h}px`;
-      const a = Math.min(0.6, 0.15 * shadowGain);
+      const a = Math.min(0.6, 0.2 * shadowGain);
       // a warm umbra under a cooler, wider penumbra: sun shadows on sand are warm at the core, blue at the edge
       d.style.boxShadow = `${dx.toFixed(1)}px ${dy.toFixed(1)}px ${blur.toFixed(1)}px -1px rgba(112,72,38,${a.toFixed(3)}), ${(dx * 1.5).toFixed(1)}px ${(dy * 1.5).toFixed(1)}px ${(blur * 2.2).toFixed(1)}px -2px rgba(70,80,110,${(a * 0.35).toFixed(3)})`;
       d.dataset.id = it.id;

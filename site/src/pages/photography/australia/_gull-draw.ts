@@ -216,13 +216,13 @@ function wingGeom(o: V3, fr: Frame, w: WingPose, side: number) {
   const lat = mul(fr.L, side);
   const back = mul(fr.F, -1);
   // the folded frame: the span along the body, a little down and in toward the tips; the chord downward
-  const e1f = norm(add(add(mul(back, 1), mul(fr.U, 0.05)), mul(lat, -0.1)));
+  const e1f = norm(add(add(mul(back, 1), mul(fr.U, 0.11)), mul(lat, -0.1)));
   const e2f = norm(add(mul(fr.U, -1), mul(back, 0.12)));
   // the open frame: the span out to the side at the dihedral, the chord backward
   const e1o = norm(add(mul(lat, Math.cos(w.dihedral)), mul(fr.U, Math.sin(w.dihedral))));
   const e2o = back;
   // the stretch: the wing reaching down and back beside the tail
-  const e1s = norm(add(add(mul(back, 0.8), mul(fr.U, -0.5)), mul(lat, 0.45)));
+  const e1s = norm(add(add(mul(back, 0.95), mul(fr.U, -0.32)), mul(lat, 0.35)));
   const e2s = norm(add(mul(fr.U, -0.55), mul(back, -0.45)));
   const k = smooth(sp);
   let e1 = norm(mix3(e1f, e1o, k));
@@ -233,15 +233,17 @@ function wingGeom(o: V3, fr: Frame, w: WingPose, side: number) {
   }
   // orthogonalise the chord against the span
   e2 = norm(sub(e2, mul(e1, dot(e2, e1))));
-  const ko = Math.max(k, w.stretch * 0.8);
-  const spanL = lerp(27.5, 45, Math.max(k, w.stretch * 0.75));
+  const ko = Math.max(k, w.stretch * 0.6);
+  const spanL = lerp(27.5, 45, Math.max(k, w.stretch * 0.35));
   const chordK = 1;
   // the root: at the shoulder, on the body's side
   const root = at(o, fr, lerp(6.0, 3.2, k), lerp(4.6, 4.4, k), side * lerp(5.3, 2.6, k));
   // the hand bends at the wrist about the chord axis
   const wristS = 0.44;
   const hand = w.hand * k;
-  const e1h = norm(rot(e1, e2, -side * hand * (dot(e1, lat) >= 0 ? 1 : -1)));
+  let e1h = norm(rot(e1, e2, -side * hand * (dot(e1, lat) >= 0 ? 1 : -1)));
+  // a gull's hand sweeps back from the wrist in flight
+  e1h = norm(add(e1h, mul(back, 0.42 * k)));
   // planform: leading and trailing edges (u, cm back from the leading line) along the span s (0..1)
   const S0 = [0, 0.2, 0.44, 0.6, 0.8, 0.93, 1];
   // folded: a long tapering blade with a pointed tip; open: the arm's broad chord, the wrist forward, the hand
@@ -277,7 +279,8 @@ function wingGeom(o: V3, fr: Frame, w: WingPose, side: number) {
     tipTrail.push(P(s, lerp(TE[j0 - 1], TE[j0], kk) + 0.2));
   }
   const tip = [...tipLead, ...tipTrail.reverse()];
-  const spots = [P(0.86, lerp(LE[4], TE[4], 0.5) * 0.9 + 0.2), P(0.79, TE[4] - 0.35), P(0.91, lerp(LE[5], TE[5], 0.75))];
+  // the mirror: a white spot on the outer primary near its tip; and a small white tip
+  const spots = [P(0.88, lerp(LE[4], TE[4], 0.55)), P(0.985, lerp(LE[6], TE[6], 0.5))];
   // a pale band along the secondaries' trailing edge (the white crescent of the folded tertials)
   const band: V3[] = [];
   for (let i = 0; i <= 5; i++) band.push(P(0.05 + i * 0.11, lerp(TE[0], TE[3], i / 5) - 1.3));
@@ -597,7 +600,7 @@ function drawWing(ctx: CanvasRenderingContext2D, v: View, g: ReturnType<typeof w
   g.spots.forEach((p, i) => {
     const q = project(v, p);
     ctx.beginPath();
-    ctx.arc(q[0], q[1], (i ? 0.26 : 0.55) * S * (w.spread > 0.5 ? 1.5 : 1), 0, TAU);
+    ctx.arc(q[0], q[1], (i ? 0.2 : 0.42) * S * (w.spread > 0.5 ? 1.6 : 1), 0, TAU);
     ctx.fill();
   });
   // the coverts' edges: two soft lines along the wing
@@ -756,10 +759,13 @@ export function drawPrint(ctx: CanvasRenderingContext2D, v: View, f: { x: number
   if (a <= 0.01) return;
   const fp = footPoints({ p: [f.x, 0, f.z], yaw: f.yaw, curl: 0 });
   const h = project(v, fp.heel);
-  const t = fp.tips.map((p) => project(v, p));
+  // the print's own spread is drawn as if seen from higher (35°) than the bird (16°): a print seen that low is a
+  // sliver; this keeps its three toes and web legible, as in the tracks photograph
+  const k = Math.sin(0.62) * v.S * 1.15;
+  const t: Pt[] = fp.tips.map((p) => [h[0] + (p[0] - fp.heel[0]) * v.S * 1.15, h[1] + (p[2] - fp.heel[2]) * k]);
   const S = v.S;
   // the web's hollow
-  ctx.fillStyle = `rgba(122,96,70,${(0.2 * a).toFixed(3)})`;
+  ctx.fillStyle = `rgba(118,92,66,${(0.3 * a).toFixed(3)})`;
   ctx.beginPath();
   ctx.moveTo(h[0], h[1]);
   ctx.lineTo(t[0][0], t[0][1]);
@@ -768,8 +774,8 @@ export function drawPrint(ctx: CanvasRenderingContext2D, v: View, f: { x: number
   ctx.closePath();
   ctx.fill();
   // the toes' grooves
-  ctx.strokeStyle = `rgba(96,72,52,${(0.42 * a).toFixed(3)})`;
-  ctx.lineWidth = Math.max(0.6, 0.36 * S);
+  ctx.strokeStyle = `rgba(92,68,48,${(0.5 * a).toFixed(3)})`;
+  ctx.lineWidth = Math.max(0.6, 0.42 * S);
   ctx.lineCap = 'round';
   for (const p of t) strokePts(ctx, [h, p]);
   // the lit lip, pushed up in front of the toes (the sun stands behind, to the north)

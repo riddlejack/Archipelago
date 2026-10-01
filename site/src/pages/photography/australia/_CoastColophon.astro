@@ -1,0 +1,69 @@
+---
+// The coast stage's colophon entries (Sand, Gull, Chart), rendered inside the colophon's list; its lines for the
+// water passage and the shadows sit in the colophon's own Sea and Sun entries. Measured, modelled and drawn kept apart.
+import chart from '../../../atmosphere/records/generated/australia/chart.json';
+import { coast } from './_records';
+import { minus, mph } from '../../../components/ledger/units';
+
+const air2 = coast.air.hours.find((h) => h.utc === '2026-03-17T03:00:00Z')!;
+const seaLv = coast.sea.hours.map((h) => h.sea_level_height_msl as number);
+const inch = (m: number) => minus(String(Math.round(m / 0.0254)));
+const fetched = chart.request.fetched_at ? new Date(chart.request.fetched_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
+const islets = chart.islets.length;
+---
+
+<div class="ccol">
+  <dt>Sand</dt>
+  <dd>
+    The coast's ground is the water passage's own dry sand, a quiet pale sand under the photographs. Its grain and wind
+    ripples are drawn: asymmetric, braided, dying out and coming back, after the bird-tracks photograph. The record sets
+    only their bearing: their crests run across the wind modelled for 2 pm, from {air2.wind_direction_10m}° (the
+    {(air2.wind_from as string).toLowerCase() === 'ssw' ? 'south-southwest' : air2.wind_from}) at about {mph(air2.wind_speed_10m as number)} mph
+    ({air2.wind_speed_10m} m/s; {coast.air.dataset.notice}). The slight wet turquoise behind Water and the heath's olive behind
+    The clifftop are drawn.
+  </dd>
+</div>
+<div class="ccol">
+  <dt>Gull</dt>
+  <dd>
+    The gull is a silver gull, drawn after Untitled-29 in the hand of Abisko's sled team: how it sits, walks, preens,
+    calls, flies and lands is drawn, and so are its prints, after the tracks photograph. Nothing it does is a record of
+    that bird. The thin sheets of swash that smooth its tracks come at the swell's modelled period, one crest every{' '}
+    {coast.sea.hours.find((h) => h.utc === '2026-03-17T03:00:00Z')!.swell_wave_period as number} s, about one in three reaching the strip.
+  </dd>
+</div>
+<div class="ccol">
+  <dt>Chart</dt>
+  <dd>
+    The coastline, the {islets} stacks and islets, the beaches and the names from OpenStreetMap, © OpenStreetMap
+    contributors, under the <a href={chart.dataset.licence_url}>{chart.dataset.licence}</a> (<a href={chart.dataset.copyright_url}>copyright</a>),
+    fetched {fetched} through the Overpass API and drawn north up. The dot marks where the photograph in view was taken:
+    solid where its place is verified, hollow where it is approximate, none where only the stretch of coast is known. The
+    line under the chart is the modelled sea level from noon to 6 pm, in inches: {inch(seaLv[0])} to {inch(seaLv[seaLv.length - 1])} in
+    ({minus(String(seaLv[0]))} to {minus(String(seaLv[seaLv.length - 1]))} m, as the record has it); the swell line is the 2 pm hour.
+  </dd>
+</div>
+
+<style>
+  .ccol {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 16px;
+  }
+  dt {
+    color: var(--ink, #ebe7e0);
+  }
+  dd {
+    margin: 0;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  @media (max-width: 959px) {
+    .ccol {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+</style>
