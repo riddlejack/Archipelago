@@ -88,8 +88,8 @@ function mountGround(hosts: LayerHosts, data: Payload, fogDark: () => boolean) {
   const q = new URLSearchParams(location.search).get('dusk');
   const pinned = q !== null && Number.isFinite(Number(q)) ? clamp01(Number(q)) : null;
   // anchors: document y -> local minute. The section's head is the first phone photograph at the falls (16:28);
-  // Untitled-9 at 17:01 and Untitled-8 at 18:29 by their own corrected clocks; the section's foot is civil dusk and
-  // the end of the page nautical dusk (both computed).
+  // Untitled-9 at 17:01 and Untitled-8 at 18:29 by their own corrected clocks; the section's foot is civil dusk, the
+  // colophon nautical dusk and the end of the page astronomical dusk (all computed).
   let anchors: { y: number; min: number }[] = [];
   const docY = (sel: string, at = 0.5) => {
     const e = room.querySelector<HTMLElement>(sel);
@@ -108,7 +108,9 @@ function mountGround(hosts: LayerHosts, data: Payload, fogDark: () => boolean) {
     if (u9 !== null) a.push({ y: u9, min: minutesOf('17:01') });
     if (u8 !== null) a.push({ y: u8, min: minutesOf('18:29') });
     if (foot !== null) a.push({ y: foot, min: minutesOf(ev.civil_dusk) });
-    a.push({ y: end, min: minutesOf(ev.nautical_dusk) });
+    const col = docY('#colophon', 0);
+    if (col !== null) a.push({ y: col + window.innerHeight * 0.5, min: minutesOf(ev.nautical_dusk) });
+    a.push({ y: end, min: minutesOf(ev.astronomical_dusk ?? ev.nautical_dusk) });
     anchors = a.sort((p, q2) => p.y - q2.y);
   };
   const minuteAt = (y: number) => {

@@ -50,7 +50,7 @@ const smooth = (x: number) => {
 const mix = (a: number[], b: number[], k: number): RGB => [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * k) as RGB;
 
 /** The view: centre bearing and width (degrees), and the vertical scale. */
-export const VIEW = { yaw: 221, hfov: 58, exaggerate: 1.5, top: 3.4 };
+export const VIEW = { yaw: 221, hfov: 58, exaggerate: 1.5, top: 5.6 };
 /** The replay: local minutes, and record minutes per real second. */
 export const REPLAY = { from: 14 * 60, to: 20 * 60, rate: 5, hold: 4, fade: 2.5 };
 /** The still frame's minute. */
@@ -114,7 +114,7 @@ void main(){
 
   // the sky: the warm overcast of the photograph, brighter low; the cloud deck's soft undersides
   float sk = clamp((e - (-2.0)) / (uView.z + 4.0), 0.0, 1.0);
-  vec3 col = mix(uSkyLow, uSkyTop, pow(sk, 0.75));
+  vec3 col = mix(uSkyLow, uSkyTop, smoothstep(0.0, 1.0, pow(sk, 0.55)));
   float sn = N(vec2(b * 0.006 + uTime * 0.0012, e * 0.02)).r;
   col *= 0.94 + 0.12 * sn;
 
@@ -247,31 +247,35 @@ export function lookAt(w: Weather, alt: number, eye: number) {
   const fogTop = 380 + 330 * sat + 120 * smooth((w.low - 60) / 40) * sat;
   const fogDensity = 0.45 + 0.55 * sat;
   // visibility (km): haze in humid air, rain (about 10 km at 1 mm/h, less in heavier rain), fog
-  const visRH = 45 * Math.pow(1 - 0.92 * smooth((w.rh - 60) / 40), 1.6) + 2.5;
+  const visRH = 70 * Math.pow(1 - 0.9 * smooth((w.rh - 60) / 40), 1.3) + 4;
   const visRain = w.rain > 0.05 ? 11 / Math.pow(w.rain, 0.62) : 99;
   const vis = Math.min(visRH, visRain);
   // the cloud's base: about 400 m over the rim, lower as the low cloud closes in
   const cloudBase = eye + 420 - 330 * smooth((w.low - 30) / 70) * (0.5 + 0.5 * sat);
   const rain = smooth((w.rain - 0.08) / 6);
-  // the light: full until the sun is low, through sunset and civil dusk to the end of nautical twilight
-  const exposure = 0.16 + 0.84 * Math.pow(smooth((alt + 13) / 24), 1.1);
+  // the light: full until the sun is low, through sunset and civil dusk to the end of nautical twilight (held a
+  // little brighter than the eye would see it, as a photograph would be)
+  const exposure = 0.3 + 0.7 * Math.pow(smooth((alt + 12) / 24), 1.2);
   // overcast greys in the shower; the photograph's warm grade otherwise, warmer as the sun gets low
   const grey = Math.max(rain, 0.25 * smooth((w.low - 50) / 50));
-  const warm = smooth((22 - alt) / 22) * (1 - smooth((-3 - alt) / 6));
-  const dusk = smooth((1 - alt) / 9);
+  const warm = 0.45 + 0.55 * smooth((24 - alt) / 22);
+  const dusk = smooth((2 - alt) / 9);
+  const night = smooth((-5 - alt) / 7);
   // the photograph's swatches: sky 187 162 147 high, 240 197 155 at the horizon; ridges 44 64 94 to 68 90 120; fog
   // 134 157 182 to 176 188 204
-  let skyTop = mix([176, 160, 152], [187, 162, 147], warm);
-  let skyLow = mix([214, 204, 196], [240, 197, 155], warm);
-  skyTop = mix(skyTop, [150, 153, 160], grey);
-  skyLow = mix(skyLow, [184, 184, 186], grey);
-  skyTop = mix(skyTop, [56, 70, 112], dusk);
-  skyLow = mix(skyLow, [150, 118, 118], dusk * (1 - smooth((-5 - alt) / 5)));
-  skyLow = mix(skyLow, [64, 76, 116], smooth((-4 - alt) / 6));
-  const airlight = mix(mix([150, 166, 190], [156, 162, 172], grey), [70, 86, 126], dusk);
-  const fog = mix(mix([186, 197, 212], [196, 199, 204], grey), [92, 108, 146], dusk);
-  const ridge = mix([42, 61, 92], [24, 36, 66], dusk);
-  const cloud = mix(mix([196, 194, 194], [172, 174, 178], grey), [64, 70, 92], dusk);
+  let skyTop = mix([184, 166, 156], [187, 160, 145], warm);
+  let skyLow = mix([226, 206, 186], [242, 196, 152], warm);
+  skyTop = mix(skyTop, [148, 151, 158], grey);
+  skyLow = mix(skyLow, [190, 188, 186], grey * 0.85);
+  // dusk: the sky deepens to blue overhead, a rose band low where the sun went down; then night
+  skyTop = mix(skyTop, [58, 74, 120], dusk);
+  skyLow = mix(skyLow, [178, 122, 130], dusk * (1 - night));
+  skyTop = mix(skyTop, [22, 32, 62], night);
+  skyLow = mix(skyLow, [44, 56, 96], night);
+  const airlight = mix(mix(mix([142, 160, 188], [150, 158, 170], grey), [70, 90, 140], dusk), [30, 42, 76], night);
+  const fog = mix(mix(mix([184, 196, 214], [194, 197, 203], grey), [104, 122, 166], dusk), [40, 52, 86], night);
+  const ridge = mix(mix([36, 56, 90], [30, 46, 78], dusk), [12, 20, 40], night);
+  const cloud = mix(mix(mix([196, 194, 194], [172, 174, 178], grey), [74, 84, 116], dusk), [30, 38, 64], night);
   return { fogTop, fogDensity, vis, cloudBase, cloudCover: w.low / 100, rain, exposure, skyTop, skyLow, airlight, fog, ridge, cloud };
 }
 

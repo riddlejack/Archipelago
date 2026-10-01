@@ -815,7 +815,7 @@ export function mountFalls(host: HTMLElement) {
 
   const spawnDrop = (now: number) => {
     // drops land anywhere, more toward the top of the glass
-    drops.push({ x: dr() * W, y: Math.pow(dr(), 1.4) * H * 0.95, r: 0, grow: 1.6 + dr() * 3.6, born: now, vy: 0, run: false, a: 0, trail: 0 });
+    drops.push({ x: dr() * W, y: Math.pow(dr(), 1.4) * H * 0.95, r: 0, grow: 2.2 + dr() * 4.6, born: now, vy: 0, run: false, a: 0, trail: 0 });
   };
 
   return {
@@ -834,7 +834,8 @@ export function mountFalls(host: HTMLElement) {
       }
       if (still) {
         const key = `${W}x${H}`;
-        if (stillDone !== key && W > 0 && visible) {
+        const onScreen = rect.bottom > -50 && rect.top < window.innerHeight + 50;
+        if (stillDone !== key && W > 0 && onScreen) {
           R.resize(W, H, Math.min(2, window.devicePixelRatio || 1));
           settle(90);
           R.show(1, [], 0);
@@ -914,7 +915,7 @@ export function mountFalls(host: HTMLElement) {
             d.r = d.grow * smooth(age / 2.2);
             d.a = smooth(age / 0.8);
             // the heaviest let go and run
-            if (d.grow > 4.6 && age > 3 && dr() < dt * 0.4) d.run = true;
+            if (d.grow > 6 && age > 3 && dr() < dt * 0.4) d.run = true;
           } else {
             d.vy = Math.min(70, d.vy + dt * 60);
             d.y += d.vy * dt;

@@ -60,10 +60,12 @@ export const A_SWAP = A_COVER + 0.07;
 const DIS_START = A_SWAP + 0.08;
 const DIS_END = 1.95;
 /** the still bank: layers' top lines in viewport heights below the gap's top; it runs on under the section's head */
-const STILL_EDGES = [0.0, 0.03, 0.06, 0.09];
-const STILL_LOOK: Look[] = MOVING.map((m) => ({ ...m.look, amp: m.look.amp * 0.6, depth: m.look.depth * 0.6 }));
-const STILL_OPAQUE = 0.09 + 0.46;
-const STILL_RUN = 1.1;
+const STILL_EDGES = [0.0, 0.02, 0.04, 0.06];
+const STILL_LOOK: Look[] = MOVING.map((m) => ({ ...m.look, amp: m.look.amp * 0.35, depth: m.look.depth * 0.35 }));
+const STILL_OPAQUE = 0.06 + 0.28;
+/** how far (viewport heights) the still bank runs on under the section's head, and its foot's fade */
+const STILL_RUN = 0.4;
+const STILL_FOOT = 0.2;
 
 export interface FogState {
   /** the spring's place in the passage (a) */
@@ -150,14 +152,14 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
       if (canvas.parentElement !== gapEl) gapEl.prepend(canvas);
       const tall = gapH + H * STILL_RUN;
       const left = gapEl.getBoundingClientRect().left;
-      Object.assign(canvas.style, { position: 'absolute', left: `${-left}px`, top: '0', width: `${W}px`, height: `${tall}px`, pointerEvents: 'none', zIndex: '0', inset: 'auto' });
+      Object.assign(canvas.style, { position: 'absolute', inset: 'auto', left: `${-left}px`, top: '0', width: `${W}px`, height: `${tall}px`, pointerEvents: 'none', zIndex: '0' });
       const key = `${W}x${gapH}x${H}x${left}`;
       if (stillKey !== key) {
         bank.resize(W, tall, Math.min(2, window.devicePixelRatio || 1));
         // warm at the gap's top, cool where it lies over the mountains: two draws would show a seam, so the
         // still bank takes the middle of the passage's light
         const layers: CloudLayer[] = STILL_EDGES.map((e, i) => ({ ...STILL_LOOK[i], edge: e * H, drift: 0, dissolve: 0 }));
-        bank.draw(layers, colours(0.55), H, 7.3, [tall, H * 0.35]);
+        bank.draw(layers, colours(0.55), H, 7.3, [tall, H * STILL_FOOT]);
         stillKey = key;
       }
       // the ground turns while the still bank covers the screen: the viewport's middle, in the gap's progress
@@ -209,7 +211,7 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
   ];
   let st0 = first;
   const fadeTexts = (st: LayerState, a: number, edgeTop: number) => {
-    const active = a > 0 && a < DIS_END + 0.1;
+    const active = a > 0 && a < (still ? 1 + gapH / Math.max(1, H) + STILL_RUN + 1.05 : DIS_END + 0.1);
     if (!active) {
       for (const el of textTouched) el.style.removeProperty('opacity');
       textTouched = new Set();
@@ -223,7 +225,11 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
       else {
         // the fog thins from the top of the screen first and lingers low
         const y = clamp01((r.top + r.height / 2) / H);
-        f = still ? smooth((a - (1 + STILL_OPAQUE + 0.25 + 0.3 * y)) / 0.15) : smooth((a - (DIS_START + 0.18 + 0.32 * y)) / 0.16);
+        if (still) {
+          // the still bank's foot, on screen: what is below it is clear
+          const foot = gapTop + gapH + H * (STILL_RUN - STILL_FOOT * 0.5) - st.scrollY;
+          f = smooth((r.top - foot) / (H * 0.08));
+        } else f = smooth((a - (DIS_START + 0.18 + 0.32 * y)) / 0.16);
       }
       if (f >= 0.999) {
         if (textTouched.has(el)) el.style.removeProperty('opacity');
