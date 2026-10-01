@@ -111,7 +111,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
 
   const hint = document.createElement('p');
   hint.className = 'au-gull__hint';
-  hint.textContent = 'gone \u2014 toss it a chip';
+  hint.textContent = 'gone \u2014 toss him some seed';
   hint.setAttribute('aria-live', 'polite');
   slot.appendChild(hint);
 
@@ -152,8 +152,9 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     return r;
   };
   const cm = (px: number) => px / view.S;
-  const minX = () => cm(cl) + 22;
-  const maxX = () => cm(cr) - 26;
+  // he keeps to the strip's inner 80% (unless flying)
+  const minX = () => cm(cl + 0.1 * (cr - cl)) + 8;
+  const maxX = () => cm(cr - 0.1 * (cr - cl)) - 12;
 
   // ---- the bird's state ----
   const P: GullPose = {
@@ -312,13 +313,16 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   let tapY = 0;
   /** A few chips, tossed from (px, py) in canvas px: they arc out and land on the sand near there. */
   const toss = (px: number, py: number) => {
-    const n = 3 + Math.floor(Math.random() * 2);
+    const n = 5 + Math.floor(Math.random() * 3);
     const x0 = Math.min(maxX() - 4, Math.max(minX() + 4, cm(px)));
     // the height they start from: the pointer's height above the ground line, in cm (at the middle depth)
-    const y0 = Math.max(6, (view.gy - py) / (view.S * Math.cos(ALPHA)));
+    const y0 = 8;
     for (let i = 0; i < n; i++) {
-      const z = lerp(-6, 12, Math.random());
-      chips.push({ p: [x0, y0, z - 4], v: [(Math.random() - 0.5) * 70, 30 + Math.random() * 40, 10 + Math.random() * 10], rot: Math.random() * TAU, spin: (Math.random() - 0.5) * 18, landed: false, bounced: false, eaten: false, seed: Math.random() * 100 });
+      // the depth that puts the grain under the pointer on the ground
+      const zg = (py - view.gy) / (view.S * Math.sin(ALPHA));
+      const z = Math.min(16, Math.max(-12, zg)) + (Math.random() - 0.5) * 3;
+      // a small scatter that lands where the pointer is
+      chips.push({ p: [x0 + (Math.random() - 0.5) * 4, y0, z - 2], v: [(Math.random() - 0.5) * 22, 10 + Math.random() * 20, (Math.random() - 0.5) * 8], rot: Math.random() * TAU, spin: (Math.random() - 0.5) * 18, landed: false, bounced: false, eaten: false, seed: Math.random() * 100 });
     }
     if (chips.length > 14) chips.splice(0, chips.length - 14);
     calm = 6;
@@ -332,6 +336,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     }
   };
   let foraging = false;
+  let ateThisPeck = false;
   let chipCalmUntil = 0;
   let tosses = 0;
   let wasInStrip = false;
@@ -369,11 +374,25 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       tossNear();
     }
   });
+  /** on the bird (its drawn box, with a little margin) */
+  const onBird = (x: number, y: number) => mode !== 'away' && mode !== 'fly' && x >= box.x0 - 8 && x <= box.x1 + 8 && y >= box.y0 - 8 && y <= box.y1 + 8;
+  /** click the bird: alarm, a short run, and off; click the sand: seed lands there */
+  const press = (x: number, y: number, how: string) => {
+    if (onBird(x, y)) {
+      why = `${how}-bird`;
+      if (mode !== 'alarm' && mode !== 'run') {
+        alarmFrom = x - 1;
+        setMode('alarm');
+      }
+      return;
+    }
+    why = how;
+    toss(x, y);
+  };
   slot.addEventListener('click', (e) => {
     if ((e as PointerEvent).pointerType === 'touch') return;
     const r = cv.getBoundingClientRect();
-    why = 'click';
-    toss(e.clientX - r.left, e.clientY - r.top);
+    press(e.clientX - r.left, e.clientY - r.top, 'click');
   });
 
   // ---- the swash ----
@@ -512,11 +531,11 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         if (wary === 0 && (!ptr || near > 220)) eyed = false;
       }
       if (tapAt !== null) {
-        toss(tapAt, tapY);
+        press(tapAt, tapY, 'tap');
         tapAt = null;
       }
     } else if (tapAt !== null) {
-      toss(tapAt, tapY);
+      press(tapAt, tapY, 'tap');
       tapAt = null;
     }
     // chips: they arc, land with a small bounce and lie there
@@ -566,7 +585,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         // never frozen: a glance back, a shuffle, every few seconds
         if (!act && t > nextAct) {
           startAct(hash(t * 3.1) < 0.5 ? 'shuffle' : 'look');
-          nextAct = t + 3 + 3 * hash(t * 1.7);
+          nextAct = t + 5 + 4 * hash(t * 1.7);
         }
         // left long enough, it may get up and go somewhere else: only now and then
         if (modeT > 40 && hash(Math.floor(t / 10) * 1.3) < 0.08) {
@@ -784,10 +803,15 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         const c0 = food2.reduce((a2, c) => (hx(c) < hx(a2) ? c : a2));
         const d = hx(c0);
         if (act?.name === 'eat') {
-          if (act.t > ACT_DUR.eat * 0.42 && !c0.eaten && d < 6) c0.eaten = true;
+          // one grain a peck: taken into the bill as the head comes down; then lifted and swallowed
+          if (act.t > ACT_DUR.eat * 0.42 && !ateThisPeck && d < 6) {
+            c0.eaten = true;
+            ateThisPeck = true;
+          }
           break;
         }
         if (d < 3.5) {
+          ateThisPeck = false;
           startAct('eat');
           break;
         }
@@ -821,9 +845,9 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         switch (act.name) {
           case 'peck': {
             const k = win(u, 0.18, 0.62, 0.14);
+            aNeckFwd = k;
             aHeadPitch = -1.25 * k;
-            aPitch = -0.38 * k;
-            aNeck = 0.2 * k;
+            aPitch = -0.5 * k;
             aBill = 0.25 * win(u, 0.38, 0.5, 0.05);
             break;
           }
@@ -868,9 +892,11 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
             // the peck, then the head tossed up to swallow
             const down = win(u, 0.08, 0.45, 0.1);
             const up = win(u, 0.5, 0.86, 0.08);
-            aHeadPitch = -1.2 * down + 0.75 * up;
-            aPitch = -0.32 * down + 0.06 * up;
-            aNeck = 0.15 * down + 0.35 * up;
+            // all the way down: the body tips forward, the neck reaches out and down, the bill to the sand
+            aNeckFwd = down;
+            aHeadPitch = -1.25 * down + 0.85 * up;
+            aPitch = -0.5 * down + 0.08 * up;
+            aNeck = 0.4 * up;
             aBill = 0.35 * win(u, 0.3, 0.46, 0.04) + 0.3 * win(u, 0.56, 0.72, 0.05);
             break;
           }
@@ -1025,7 +1051,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     void k1;
 
     // ---- the swash ----
-    crest(t);
+    void crest; // no swash in the strip (Jack, October 1: he was just resting on dry sand)
     for (let i = swashes.length - 1; i >= 0; i--) {
       const s = swashes[i];
       const u = t - s.t0;
@@ -1068,18 +1094,30 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
 
   // ---- drawing ----
   const paperOf = () => [237, 219, 197];
+  let lastSig = '';
+  let lastBox = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  const q2 = (x: number) => Math.round(x * 20);
   const draw = (still: boolean) => {
     const t = clock;
+    // nothing changed (to a fiftieth of a centimetre, a five-hundredth of a radian): nothing is drawn, the canvas holds
+    const sig = [mode, act?.name ?? '', q2(P.x), q2(P.z), q2(P.bodyY), q2(P.yaw * 10), q2(P.pitch * 10), q2(P.roll * 10), q2(P.neck), q2(P.neckFwd), q2(P.headYaw * 10), q2(P.headPitch * 10), q2(P.bill), Math.round(P.blink * 8), q2(P.tuck), q2(P.hollow), q2(P.preen), q2(P.tail), ...P.wings.map((w) => `${q2(w.spread)}/${q2(w.dihedral * 10)}/${q2(w.hand * 10)}/${q2(w.stretch)}/${q2((w.sweep ?? 0) * 10)}`), ...P.feet.map((f) => `${q2(f.p[0])}/${q2(f.p[1])}/${q2(f.p[2])}/${q2(f.curl)}`), prints.length, Math.floor(t / 4), chips.map((c) => (c.eaten ? 'e' : c.landed ? 'l' : `${q2(c.p[0])},${q2(c.p[1])}`)).join(''), flecks.length, W, H].join('|');
+    // the hint, while it is gone (kept up to date even when nothing is redrawn)
+    const gone = mode === 'away' && modeT > 0.6 && !still;
+    if (gone !== (hint.dataset.on !== undefined)) {
+      if (gone) hint.dataset.on = '';
+      else delete hint.dataset.on;
+    }
+    hint.style.left = `${cl}px`;
+    if (sig === lastSig) return;
+    lastSig = sig;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // wet sand where the swash has been, drying over about eight seconds
-    for (const w of wet) {
-      const age = t - w.t;
-      const a = 0.16 * (1 - smooth(age / 8));
-      if (a <= 0.005) continue;
-      drawSheetShape(w.reach * H, w.seed, t, (y) => y, `rgba(150,118,86,${a.toFixed(3)})`, true);
-    }
+    // the habitat never leaves the photograph's edges, and keeps a gutter above its top edge
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cl, 0, cr - cl, BOT - 12);
+    ctx.clip();
     // hollows left in the sand
     for (const hl of hollows) {
       const a = (1 - hl.gone) * (1 - smooth((t - hl.t - 60) / 90));
@@ -1088,53 +1126,33 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     // the prints
     for (const p of prints) {
       const age = t - p.t;
-      const a = (1 - p.gone) * (0.35 + 0.65 * (1 - smooth(age / 220)));
+      // old tracks simply fade, over two minutes
+      const a = (1 - p.gone) * (1 - smooth(age / 120));
       drawPrint(ctx, view, p, a);
     }
-    // the chips: small curled golden flakes, lying flat (seen a little from above, like the prints), tumbling in the air
+    // the seed: a few pale grains, tumbling as they fall, lying where they land
     for (const c of chips) {
       if (c.eaten) continue;
       const q = project(view, c.p);
       if (!c.landed) {
         const sq = project(view, [c.p[0], 0, c.p[2]]);
-        ctx.fillStyle = 'rgba(110,84,56,0.18)';
+        ctx.fillStyle = 'rgba(110,84,56,0.16)';
         ctx.beginPath();
-        ctx.ellipse(sq[0], sq[1], 1.3 * view.S, 0.45 * view.S, 0, 0, TAU);
+        ctx.ellipse(sq[0], sq[1], 0.6 * view.S, 0.22 * view.S, 0, 0, TAU);
         ctx.fill();
       }
-      const rx = 1.15 * view.S;
-      const ry = (c.landed ? 0.62 : 0.4 + 0.5 * Math.abs(Math.sin(c.rot))) * view.S;
-      ctx.save();
-      ctx.translate(q[0], q[1]);
-      ctx.rotate(c.landed ? (c.seed % 1) - 0.5 : c.rot * 0.3);
-      const pth = new Path2D();
-      for (let i = 0; i <= 9; i++) {
-        const a = (i / 9) * TAU;
-        const wob = 1 + 0.16 * Math.sin(a * 3 + c.seed);
-        const x = Math.cos(a) * rx * wob;
-        const y = Math.sin(a) * ry * wob;
-        if (i === 0) pth.moveTo(x, y);
-        else pth.lineTo(x, y);
-      }
-      pth.closePath();
-      ctx.fillStyle = 'rgb(232,186,92)';
-      ctx.fill(pth);
-      ctx.strokeStyle = 'rgba(120,80,30,0.8)';
-      ctx.lineWidth = Math.max(0.6, 0.18 * view.S);
-      ctx.stroke(pth);
-      ctx.fillStyle = 'rgba(255,240,190,0.7)';
+      const rx = 0.42 * view.S;
+      const ry = (c.landed ? 0.26 : 0.18 + 0.2 * Math.abs(Math.sin(c.rot))) * view.S;
+      const rot = c.landed ? (c.seed % 1) * 3 : c.rot;
+      ctx.fillStyle = 'rgba(120,92,52,0.55)';
       ctx.beginPath();
-      ctx.ellipse(-rx * 0.25, -ry * 0.2, rx * 0.35, ry * 0.25, 0, 0, TAU);
+      ctx.ellipse(q[0] + 0.15 * view.S, q[1] + 0.12 * view.S, rx, ry, rot, 0, TAU);
       ctx.fill();
-      ctx.restore();
+      ctx.fillStyle = c.seed % 3 < 1 ? 'rgb(236,214,160)' : c.seed % 3 < 2 ? 'rgb(226,196,130)' : 'rgb(244,228,186)';
+      ctx.beginPath();
+      ctx.ellipse(q[0], q[1], rx, ry, rot, 0, TAU);
+      ctx.fill();
     }
-    // the hint, while it is gone
-    const gone = mode === 'away' && modeT > 0.8 && !still;
-    if (gone !== (hint.dataset.on !== undefined)) {
-      if (gone) hint.dataset.on = '';
-      else delete hint.dataset.on;
-    }
-    hint.style.left = `${cl}px`;
     // the gull's shadow on the sand: the sun to the north and 53° up, so it falls a little toward the viewer
     {
       const h = P.bodyY;
@@ -1148,14 +1166,25 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       ctx.drawImage(shadowDot, q[0] - w / 2, q[1] - hh / 2, w, hh);
       ctx.globalAlpha = 1;
     }
-    // the gull, into its own layer (for the paper's tooth)
+    // the gull, into its own layer (for the paper's tooth): only the region it occupied last frame is cleared and only
+    // the region it occupies now is grained and copied
     if (mode !== 'away') {
+      const pad = 30;
+      const rx0 = Math.max(0, Math.floor((Math.min(lastBox.x0, box.x0) - pad) * dpr));
+      const ry0 = Math.max(0, Math.floor((Math.min(lastBox.y0, box.y0) - pad) * dpr));
+      const rx1 = Math.min(layer.width, Math.ceil((Math.max(lastBox.x1, box.x1) + pad) * dpr));
+      const ry1 = Math.min(layer.height, Math.ceil((Math.max(lastBox.y1, box.y1) + pad) * dpr));
       lctx.setTransform(1, 0, 0, 1, 0, 0);
       lctx.clearRect(0, 0, layer.width, layer.height);
+      void rx0;
+      void ry0;
+      void rx1;
+      void ry1;
       lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       lctx.lineCap = 'round';
       lctx.lineJoin = 'round';
       const d = drawGull(lctx, view, P, paperOf(), 11);
+      lastBox = box;
       box = d.box;
       // the sand's lip in front of a sitting gull, over its belly (the photograph)
       if (P.hollow > 0.02) drawLip(lctx, P.x, P.z, P.hollow, P.yaw);
@@ -1165,13 +1194,21 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         lctx.globalCompositeOperation = 'destination-out';
         lctx.globalAlpha = 0.13;
         lctx.fillStyle = grainPat;
-        lctx.fillRect(0, 0, layer.width, layer.height);
+        const gx0 = Math.max(0, Math.floor((box.x0 - 30) * dpr));
+        const gy0 = Math.max(0, Math.floor((box.y0 - 30) * dpr));
+        lctx.fillRect(gx0, gy0, Math.min(layer.width, Math.ceil((box.x1 + 30) * dpr)) - gx0, Math.min(layer.height, Math.ceil((box.y1 + 30) * dpr)) - gy0);
         lctx.globalAlpha = 1;
         lctx.globalCompositeOperation = 'source-over';
       }
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(layer, 0, 0);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      {
+        const gx0 = Math.max(0, Math.floor((box.x0 - 30) * dpr));
+        const gy0 = Math.max(0, Math.floor((box.y0 - 30) * dpr));
+        const gw = Math.min(layer.width, Math.ceil((box.x1 + 30) * dpr)) - gx0;
+        const gh = Math.min(layer.height, Math.ceil((box.y1 + 30) * dpr)) - gy0;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        if (gw > 0 && gh > 0) ctx.drawImage(layer, gx0, gy0, gw, gh, gx0, gy0, gw, gh);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
       // the focus ring follows the bird
       slot.style.setProperty('--gx0', `${(box.x0 - 8).toFixed(0)}px`);
       slot.style.setProperty('--gy0', `${Math.max(2, box.y0 - EXT - 8).toFixed(0)}px`);
@@ -1186,14 +1223,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       ctx.arc(q[0], q[1], 0.9, 0, TAU);
       ctx.fill();
     }
-    // the swash: a thin sheet sliding up from the strip's foot, a foam line at its edge
-    for (const s of swashes) {
-      const f = swashFront(s, t);
-      if (f <= 0.002) continue;
-      const u = t - s.t0;
-      const back = u > UP + HOLD;
-      drawSheet(f * H, s.seed, t, back);
-    }
+    ctx.restore();
     void still;
   };
   const drawSheetShape = (reachPx: number, seed: number, t: number, _f: (y: number) => number, fill: string | CanvasGradient, soft: boolean) => {

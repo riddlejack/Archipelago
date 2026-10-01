@@ -87,8 +87,12 @@ export function mountCoastWater(o: { sky: HTMLElement; gap: HTMLElement; record:
     /** Every scroll and layer frame: show the canvas while the gap is near, clip it to the gap. */
     frame(st: { vh: number }) {
       const r = o.gap.getBoundingClientRect();
-      // shown a little before the gap arrives and kept a little after it leaves (no toggling at one line)
-      const near = shown ? r.top < st.vh * 1.25 && r.bottom > -st.vh * 0.25 : r.top < st.vh * 1.05 && r.bottom > -st.vh * 0.05;
+      // shown, and rendering, only while the gap (or the plan above it, where the iris opens) is actually on screen:
+      // a clipped-away WebGL canvas still costs a full-screen render every frame
+      const pr = pin()?.getBoundingClientRect();
+      const reach = pr && pr.bottom > 0 && pr.top < r.top ? Math.min(r.top, pr.top) : r.top;
+      const s00 = irisStart();
+      const near = reach < st.vh && r.bottom > 0 && r.top < s00 + 2;
       {
         // the water draws its iris at its canvas's centre: the host is widened to the right so that centre is the
         // photo column's (the plan's dais), and cut back to the screen's edge below

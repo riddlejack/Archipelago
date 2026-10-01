@@ -1,0 +1,39 @@
+---
+// The water passage's slot (the gap between the library and the coast) with the passage's title over the sea, in the
+// room's shared passage-title style (_PassageTitle.astro, as the valley's): a small-caps line, the heading, two short
+// lines. _coast.ts eases it in as the iris reaches full bleed, holds it over the reef and the open water, and eases it
+// out before the shallows (it sets --pt-k); it is pinned to the viewport by position: sticky inside the gap. The
+// numbers are the record's (Open-Meteo Marine, 2 pm); the sand's lead and the colophon keep the word "modelled".
+import PassageTitle from './_PassageTitle.astro';
+import { coast } from './_records';
+
+const h = coast.sea.hours.find((x) => x.utc === '2026-03-17T03:00:00Z')!;
+const ft = Math.round(((h.swell_wave_height as number) / 0.3048) * 10) / 10;
+const period = Math.floor((h.swell_wave_period as number) * 10) / 10;
+---
+
+<div class="au-slot au-slot--gap" data-au-slot="water">
+  <div class="water-title" data-water-title style="--pt-k:0">
+    <PassageTitle
+      name="water"
+      kicker="17 March 2026 · Great Ocean Road"
+      title="The Twelve Apostles coast"
+      lines={['This sea is drawn in code.', `Its swell keeps that afternoon's: ${ft} feet from the southwest, a crest every ${period} seconds.`]}
+    />
+  </div>
+</div>
+
+<style>
+  .water-title {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    padding: 0 24px;
+    pointer-events: none;
+  }
+  @media (max-width: 959px) {
+    .water-title {
+      padding: 0;
+    }
+  }
+</style>

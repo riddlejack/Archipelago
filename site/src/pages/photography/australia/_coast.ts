@@ -32,6 +32,11 @@ let sand: ReturnType<typeof mountSand> | null = null;
 let gull: ReturnType<typeof mountGull> | null = null;
 let rail: HTMLElement | null = null;
 let railGone = false;
+let titleK = 0;
+let titleWant = 0;
+let waterTitle: HTMLElement | null = null;
+let waterGap: HTMLElement | null = null;
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 let lastNow = 0;
 let chart: HTMLElement | null = null;
 let chartGeo: { places: Record<string, [number, number, string, number, string]>; timeOnly: Record<string, [number, string]> } | null = null;
@@ -90,7 +95,7 @@ function setChart(id: string | null) {
 registerRoomLayer('australia', {
   animate: true,
   wants(st: LayerState) {
-    return !!gull?.wants(st);
+    return !!gull?.wants(st) || Math.abs(titleK - titleWant) > 0.002;
   },
   mount(hosts: LayerHosts, st: LayerState) {
     const still = phone() || st.reducedMotion;
@@ -98,6 +103,8 @@ registerRoomLayer('australia', {
     rail = hosts.room.querySelector<HTMLElement>('.rail');
     // the water
     const gap = hosts.room.querySelector<HTMLElement>('[data-au-slot="water"]')?.closest<HTMLElement>('[data-ground-gap]') ?? null;
+    waterGap = gap;
+    waterTitle = hosts.room.querySelector<HTMLElement>('[data-water-title]');
     if (hosts.sky && gap && !/water:off/.test(coastQ)) tryMount('water', () => (water = mountCoastWater({ sky: hosts.sky!, gap, record, reducedMotion: still })));
     // the sand and the shadows
     const slot = hosts.slots.get('coast');
@@ -123,8 +130,22 @@ registerRoomLayer('australia', {
     const dt = lastNow ? Math.min(0.1, (st.now - lastNow) / 1000) : 0;
     lastNow = st.now;
     water?.frame(st);
+    // the passage's title: in as the iris reaches full bleed, held over the reef and the open water, out before the
+    // shallows come up the screen (the beach is at about 0.8 of the sea's height; it must be gone well before)
+    if (waterTitle && waterGap) {
+      const r = waterGap.getBoundingClientRect();
+      const f = -r.top / st.vh; // screens scrolled since the sea's top met the screen's top
+      const inK = clamp01((f + 0.12) / 0.17);
+      const outK = 1 - clamp01((f - 0.22) / 0.2);
+      const want = Math.min(inK, outK) * (r.bottom > 0 ? 1 : 0);
+      titleWant = want;
+      titleK = dt > 0 && !st.reducedMotion ? titleK + (want - titleK) * (1 - Math.exp(-dt / 0.12)) : want;
+      if (Math.abs(titleK - want) < 0.002) titleK = want;
+      const k = (titleK * titleK * (3 - 2 * titleK)).toFixed(3);
+      if (waterTitle.style.getPropertyValue('--pt-k') !== k) waterTitle.style.setProperty('--pt-k', k);
+    }
     gull?.frame(st);
-    sand?.check(st.now);
+    // (the shadows re-place on layout changes only: ResizeObservers in _coast-sand.ts; no layout reads on scroll)
     // the rail: gone while the water is under it, back on the sand; never half there
     const gone = water ? water.railGone(st, railGone) : false;
     if (gone !== railGone) {

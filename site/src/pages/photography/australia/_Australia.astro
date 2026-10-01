@@ -20,6 +20,7 @@ import Valley from './_Valley.astro';
 import Exposure from './_Exposure.astro';
 import Profile from './_Profile.astro';
 import CoastLead from './_CoastLead.astro';
+import WaterTitle from './_WaterTitle.astro';
 import Chart from './_Chart.astro';
 import Ambient from './_Ambient.astro';
 import { PHOTO, SLOTS, australiaRoom, ev100 } from './_room';
@@ -53,7 +54,7 @@ const payload = layerPayload();
       <SleeperPair slot="sleeper-pair" />
       <Compare slot="compare-32" pair="library-32" photo={PHOTO.lone} alt={{ original: 'the reading room full of readers, as shot', edit: 'the reading room with one reader left' }} />
       <p slot="ledger-library" class="au-ledger" data-room-photo={PHOTO.lone}>{ledger.join(' · ')}</p>
-      <div slot={SLOTS.water.name} class="au-slot au-slot--gap" data-au-slot={SLOTS.water.name} aria-hidden="true"></div>
+      <WaterTitle slot={SLOTS.water.name} />
       <CoastLead slot="coast-lead" />
       <div slot={SLOTS.gull.name} class="au-slot au-slot--gull" data-au-slot={SLOTS.gull.name} aria-hidden="true"></div>
       <Flipbook slot="flipbook" />

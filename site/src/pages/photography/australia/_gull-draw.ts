@@ -459,21 +459,31 @@ export function drawGull(ctx: CanvasRenderingContext2D, v: View, P: GullPose, pa
         sg.addColorStop(0, 'rgba(120,136,158,0)');
         sg.addColorStop(0.45, 'rgba(120,136,158,0)');
         sg.addColorStop(1, 'rgba(120,136,158,0.42)');
-        ctx.filter = `blur(${(S * 1.1).toFixed(1)}px)`;
+        // (no canvas blur filter, which is costly every frame: three strokes of falling weight make the softness)
         ctx.strokeStyle = sg;
-        ctx.lineWidth = S * 3.2;
         ctx.translate(0, S * 0.8);
-        ctx.stroke(silPath);
+        for (const [wk, ak] of [
+          [3.6, 0.35],
+          [2.4, 0.35],
+          [1.2, 0.4],
+        ]) {
+          ctx.globalAlpha = ak;
+          ctx.lineWidth = S * wk;
+          ctx.stroke(silPath);
+        }
+        ctx.globalAlpha = 1;
         ctx.translate(0, -S * 0.8);
         // the near wing's shadow on the flank
         const near = wings.reduce((a, b) => (centroidZ(v, a.g.outline) > centroidZ(v, b.g.outline) ? a : b));
         if (P.wings[near.i].spread < 0.5 && Math.abs(fr.F[0]) > 0.3) {
           const wp = near.g.outline.map((p) => project(v, p));
-          ctx.filter = `blur(${(S * 0.7).toFixed(1)}px)`;
-          ctx.fillStyle = 'rgba(110,124,146,0.3)';
-          ctx.translate(0, S * 0.9);
-          ctx.fill(smoothPath(wp));
-          ctx.translate(0, -S * 0.9);
+          ctx.fillStyle = 'rgba(110,124,146,0.1)';
+          const wpath = smoothPath(wp);
+          for (const oy of [0.5, 0.9, 1.3]) {
+            ctx.translate(0, S * oy);
+            ctx.fill(wpath);
+            ctx.translate(0, -S * oy);
+          }
         }
         ctx.filter = 'none';
       }
@@ -486,8 +496,7 @@ export function drawGull(ctx: CanvasRenderingContext2D, v: View, P: GullPose, pa
         for (const e of body.map((b) => beadEllipse(v, b))) ctx.ellipse(e.x, e.y, e.r1, e.r2, e.a, 0, TAU);
         ctx.clip('nonzero');
         const side = Math.abs(fr.F[0]);
-        ctx.filter = `blur(${(S * 0.5).toFixed(1)}px)`;
-        ctx.fillStyle = rgb(WING, 0.85 * smooth((side - 0.25) / 0.5));
+        ctx.fillStyle = rgb(WING, 0.7 * smooth((side - 0.25) / 0.5));
         ctx.fill(smoothPath(pts));
         ctx.restore();
       }
@@ -605,7 +614,12 @@ function inkContour(ctx: CanvasRenderingContext2D, v: View, pts: Pt[], lw: numbe
     const q = pts[(i + 1) % pts.length];
     area += p[0] * q[1] - q[0] * p[1];
   }
-  const ring = area < 0 ? [...pts].reverse() : pts;
+  const ring0 = area < 0 ? [...pts].reverse() : pts;
+  // start the ring at its topmost point, so the brush's tremor and breaks (seeded along the line's length) stay put from
+  // one frame to the next: the line does not shimmer
+  let top = 0;
+  for (let i = 1; i < ring0.length; i++) if (ring0[i][1] < ring0[top][1]) top = i;
+  const ring = [...ring0.slice(top), ...ring0.slice(0, top)];
   ctx.save();
   ctx.scale(k, k);
   contour(ctx, spline(ring.map(([x, y]) => [x / k, y / k] as Pt), true, 0.05), lw / k, seed, o);
@@ -655,14 +669,14 @@ function drawWing(ctx: CanvasRenderingContext2D, v: View, g: ReturnType<typeof w
   ctx.save();
   ctx.clip(path);
   // a soft shade pooled toward the trailing edge, blurred
-  ctx.filter = `blur(${(S * 0.9).toFixed(1)}px)`;
-  ctx.strokeStyle = under ? 'rgba(150,160,174,0.35)' : 'rgba(118,132,150,0.32)';
-  ctx.lineWidth = S * 1.6;
+  ctx.strokeStyle = under ? 'rgba(150,160,174,0.16)' : 'rgba(118,132,150,0.15)';
   ctx.beginPath();
   const half = Math.floor(pts.length / 2);
   for (let i = half; i < pts.length; i++) (i === half ? ctx.moveTo(pts[i][0], pts[i][1]) : ctx.lineTo(pts[i][0], pts[i][1]));
-  ctx.stroke();
-  ctx.filter = 'none';
+  for (const wk of [2.4, 1.5, 0.7]) {
+    ctx.lineWidth = S * wk;
+    ctx.stroke();
+  }
   // the black primaries, and the white mirrors on them
   const tip = g.tip.map(W.p);
   ctx.fillStyle = BLACK;
@@ -826,8 +840,9 @@ export function silhouette(ells: { x: number; y: number; r1: number; r2: number;
     y1 = Math.max(y1, e.y + r);
     return { ...e, c: Math.cos(e.a), s: Math.sin(e.a), r, m: Math.min(e.r1, e.r2) || 0.5 };
   });
-  x0 -= step * 2;
-  y0 -= step * 2;
+  // the grid is fixed to the canvas (not to the bird), so a still bird is traced the same way every frame
+  x0 = Math.floor(x0 / step - 2) * step;
+  y0 = Math.floor(y0 / step - 2) * step;
   const nx = Math.ceil((x1 + step * 2 - x0) / step) + 1;
   const ny = Math.ceil((y1 + step * 2 - y0) / step) + 1;
   const F = new Float32Array(nx * ny);
