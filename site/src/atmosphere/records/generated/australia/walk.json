@@ -1,0 +1,1002 @@
+{
+ "$comment": "Written by pipeline/australia_mountains.py; do not edit by hand.",
+ "room": "australia",
+ "method": "The phone frames' GPS fixes snapped to the nearest OpenStreetMap path; the walk is the shortest way between the first and the last along the paths. Heights: the DEM on the clifftop (h_from dem); from the top of the first flight of steps, where the DEM's 30 m cells read the clifftop rather than the path cut into the cliff, a straight run from the DEM's height there to the last frame's own GPS altitude at the foot of the steps (h_from steps), held along the ledge beyond (h_from gps).",
+ "units": {
+  "s": "metres along the walk",
+  "h": "metres (EGM2008 for the DEM; the phone's GPS altitude for the last frame)"
+ },
+ "length_m": 499.5,
+ "points": [
+  {
+   "s": 0.0,
+   "h": 819.3,
+   "dem": 819.3,
+   "from": "dem"
+  },
+  {
+   "s": 4.0,
+   "h": 818.3,
+   "dem": 818.3,
+   "from": "dem"
+  },
+  {
+   "s": 8.1,
+   "h": 817.2,
+   "dem": 817.2,
+   "from": "dem"
+  },
+  {
+   "s": 12.1,
+   "h": 816.2,
+   "dem": 816.2,
+   "from": "dem"
+  },
+  {
+   "s": 16.2,
+   "h": 815.2,
+   "dem": 815.2,
+   "from": "dem"
+  },
+  {
+   "s": 20.2,
+   "h": 814.1,
+   "dem": 814.1,
+   "from": "dem"
+  },
+  {
+   "s": 24.9,
+   "h": 812.8,
+   "dem": 812.8,
+   "from": "dem"
+  },
+  {
+   "s": 29.5,
+   "h": 811.3,
+   "dem": 811.3,
+   "from": "dem"
+  },
+  {
+   "s": 34.1,
+   "h": 809.8,
+   "dem": 809.8,
+   "from": "dem"
+  },
+  {
+   "s": 38.7,
+   "h": 808.1,
+   "dem": 808.1,
+   "from": "dem"
+  },
+  {
+   "s": 43.6,
+   "h": 806.3,
+   "dem": 806.3,
+   "from": "dem"
+  },
+  {
+   "s": 48.5,
+   "h": 804.5,
+   "dem": 804.5,
+   "from": "dem"
+  },
+  {
+   "s": 53.3,
+   "h": 802.7,
+   "dem": 802.7,
+   "from": "dem"
+  },
+  {
+   "s": 56.5,
+   "h": 801.8,
+   "dem": 801.8,
+   "from": "dem"
+  },
+  {
+   "s": 60.3,
+   "h": 801.0,
+   "dem": 801.0,
+   "from": "dem"
+  },
+  {
+   "s": 64.1,
+   "h": 800.0,
+   "dem": 800.0,
+   "from": "dem"
+  },
+  {
+   "s": 67.0,
+   "h": 799.7,
+   "dem": 799.7,
+   "from": "dem"
+  },
+  {
+   "s": 72.0,
+   "h": 799.3,
+   "dem": 799.3,
+   "from": "dem"
+  },
+  {
+   "s": 74.9,
+   "h": 799.6,
+   "dem": 799.6,
+   "from": "dem"
+  },
+  {
+   "s": 77.8,
+   "h": 800.0,
+   "dem": 800.0,
+   "from": "dem"
+  },
+  {
+   "s": 81.3,
+   "h": 799.1,
+   "dem": 799.1,
+   "from": "dem"
+  },
+  {
+   "s": 84.6,
+   "h": 798.8,
+   "dem": 798.8,
+   "from": "dem"
+  },
+  {
+   "s": 87.9,
+   "h": 798.6,
+   "dem": 798.6,
+   "from": "dem"
+  },
+  {
+   "s": 90.7,
+   "h": 798.0,
+   "dem": 798.0,
+   "from": "dem"
+  },
+  {
+   "s": 93.6,
+   "h": 797.4,
+   "dem": 797.4,
+   "from": "dem"
+  },
+  {
+   "s": 97.1,
+   "h": 798.1,
+   "dem": 798.1,
+   "from": "dem"
+  },
+  {
+   "s": 100.6,
+   "h": 799.1,
+   "dem": 799.1,
+   "from": "dem"
+  },
+  {
+   "s": 104.1,
+   "h": 799.5,
+   "dem": 799.5,
+   "from": "dem"
+  },
+  {
+   "s": 107.5,
+   "h": 799.9,
+   "dem": 799.9,
+   "from": "dem"
+  },
+  {
+   "s": 110.9,
+   "h": 800.3,
+   "dem": 800.3,
+   "from": "dem"
+  },
+  {
+   "s": 114.3,
+   "h": 799.9,
+   "dem": 799.9,
+   "from": "dem"
+  },
+  {
+   "s": 115.7,
+   "h": 799.7,
+   "dem": 799.7,
+   "from": "dem"
+  },
+  {
+   "s": 119.0,
+   "h": 798.7,
+   "dem": 798.7,
+   "from": "dem"
+  },
+  {
+   "s": 122.4,
+   "h": 797.7,
+   "dem": 797.7,
+   "from": "dem"
+  },
+  {
+   "s": 125.8,
+   "h": 796.8,
+   "dem": 796.8,
+   "from": "dem"
+  },
+  {
+   "s": 130.2,
+   "h": 796.9,
+   "dem": 796.9,
+   "from": "dem"
+  },
+  {
+   "s": 134.6,
+   "h": 797.1,
+   "dem": 797.1,
+   "from": "dem"
+  },
+  {
+   "s": 138.4,
+   "h": 798.4,
+   "dem": 798.4,
+   "from": "dem"
+  },
+  {
+   "s": 142.2,
+   "h": 799.6,
+   "dem": 799.6,
+   "from": "dem"
+  },
+  {
+   "s": 146.0,
+   "h": 800.9,
+   "dem": 800.9,
+   "from": "dem"
+  },
+  {
+   "s": 150.6,
+   "h": 802.1,
+   "dem": 802.1,
+   "from": "dem"
+  },
+  {
+   "s": 155.2,
+   "h": 803.3,
+   "dem": 803.3,
+   "from": "dem"
+  },
+  {
+   "s": 160.0,
+   "h": 802.2,
+   "dem": 802.2,
+   "from": "dem"
+  },
+  {
+   "s": 164.8,
+   "h": 800.2,
+   "dem": 800.2,
+   "from": "dem"
+  },
+  {
+   "s": 169.4,
+   "h": 800.5,
+   "dem": 800.5,
+   "from": "dem"
+  },
+  {
+   "s": 174.1,
+   "h": 800.8,
+   "dem": 800.8,
+   "from": "dem"
+  },
+  {
+   "s": 178.7,
+   "h": 801.2,
+   "dem": 801.2,
+   "from": "dem"
+  },
+  {
+   "s": 183.3,
+   "h": 801.9,
+   "dem": 801.9,
+   "from": "dem"
+  },
+  {
+   "s": 187.2,
+   "h": 802.3,
+   "dem": 802.3,
+   "from": "dem"
+  },
+  {
+   "s": 191.1,
+   "h": 802.9,
+   "dem": 802.9,
+   "from": "dem"
+  },
+  {
+   "s": 195.1,
+   "h": 802.0,
+   "dem": 802.0,
+   "from": "dem"
+  },
+  {
+   "s": 199.0,
+   "h": 801.0,
+   "dem": 801.0,
+   "from": "dem"
+  },
+  {
+   "s": 203.5,
+   "h": 798.0,
+   "dem": 798.0,
+   "from": "dem"
+  },
+  {
+   "s": 208.1,
+   "h": 794.9,
+   "dem": 794.9,
+   "from": "dem"
+  },
+  {
+   "s": 212.7,
+   "h": 791.9,
+   "dem": 791.9,
+   "from": "dem"
+  },
+  {
+   "s": 217.3,
+   "h": 788.8,
+   "dem": 788.8,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 221.2,
+   "h": 786.0,
+   "dem": 785.1,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 225.1,
+   "h": 783.2,
+   "dem": 780.1,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 229.0,
+   "h": 780.4,
+   "dem": 774.9,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 233.0,
+   "h": 777.6,
+   "dem": 771.9,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 236.9,
+   "h": 774.7,
+   "dem": 768.7,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 240.8,
+   "h": 771.9,
+   "dem": 765.4,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 245.4,
+   "h": 768.6,
+   "dem": 765.9,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 250.1,
+   "h": 765.2,
+   "dem": 766.4,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 254.6,
+   "h": 761.9,
+   "dem": 770.0,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 259.2,
+   "h": 758.6,
+   "dem": 773.6,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 263.8,
+   "h": 755.3,
+   "dem": 777.1,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 267.7,
+   "h": 752.5,
+   "dem": 781.8,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 271.7,
+   "h": 749.7,
+   "dem": 786.4,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 275.5,
+   "h": 746.9,
+   "dem": 779.5,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 279.4,
+   "h": 744.1,
+   "dem": 772.7,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 284.0,
+   "h": 740.8,
+   "dem": 765.5,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 288.5,
+   "h": 737.5,
+   "dem": 757.6,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 290.8,
+   "h": 735.8,
+   "dem": 752.8,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 292.0,
+   "h": 735.0,
+   "dem": 751.6,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 296.7,
+   "h": 731.6,
+   "dem": 756.8,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 301.4,
+   "h": 728.3,
+   "dem": 761.8,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 306.0,
+   "h": 724.9,
+   "dem": 762.3,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 307.6,
+   "h": 723.8,
+   "dem": 759.7,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 312.5,
+   "h": 720.2,
+   "dem": 755.6,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 315.3,
+   "h": 718.2,
+   "dem": 751.3,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 318.2,
+   "h": 716.2,
+   "dem": 747.0,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 322.6,
+   "h": 712.9,
+   "dem": 740.0,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 327.1,
+   "h": 709.7,
+   "dem": 732.9,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 331.6,
+   "h": 706.5,
+   "dem": 725.7,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 334.3,
+   "h": 704.5,
+   "dem": 721.7,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 337.1,
+   "h": 702.5,
+   "dem": 717.9,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 338.9,
+   "h": 701.2,
+   "dem": 714.3,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 343.6,
+   "h": 697.8,
+   "dem": 718.6,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 348.4,
+   "h": 694.3,
+   "dem": 723.3,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 352.7,
+   "h": 691.2,
+   "dem": 729.2,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 357.0,
+   "h": 688.1,
+   "dem": 735.1,
+   "from": "steps",
+   "steps": true
+  },
+  {
+   "s": 361.4,
+   "h": 685.0,
+   "dem": 740.8,
+   "from": "steps"
+  },
+  {
+   "s": 366.2,
+   "h": 685.0,
+   "dem": 743.6,
+   "from": "gps"
+  },
+  {
+   "s": 371.0,
+   "h": 685.0,
+   "dem": 746.3,
+   "from": "gps"
+  },
+  {
+   "s": 375.8,
+   "h": 685.0,
+   "dem": 748.9,
+   "from": "gps"
+  },
+  {
+   "s": 380.7,
+   "h": 685.0,
+   "dem": 751.4,
+   "from": "gps"
+  },
+  {
+   "s": 385.5,
+   "h": 685.0,
+   "dem": 754.1,
+   "from": "gps"
+  },
+  {
+   "s": 390.3,
+   "h": 685.0,
+   "dem": 756.6,
+   "from": "gps"
+  },
+  {
+   "s": 395.2,
+   "h": 685.0,
+   "dem": 758.9,
+   "from": "gps"
+  },
+  {
+   "s": 400.1,
+   "h": 685.0,
+   "dem": 762.9,
+   "from": "gps"
+  },
+  {
+   "s": 405.1,
+   "h": 685.0,
+   "dem": 766.7,
+   "from": "gps"
+  },
+  {
+   "s": 410.1,
+   "h": 685.0,
+   "dem": 770.1,
+   "from": "gps"
+  },
+  {
+   "s": 415.1,
+   "h": 685.0,
+   "dem": 773.2,
+   "from": "gps"
+  },
+  {
+   "s": 420.1,
+   "h": 685.0,
+   "dem": 776.1,
+   "from": "gps"
+  },
+  {
+   "s": 424.7,
+   "h": 685.0,
+   "dem": 776.9,
+   "from": "gps"
+  },
+  {
+   "s": 429.2,
+   "h": 685.0,
+   "dem": 777.1,
+   "from": "gps"
+  },
+  {
+   "s": 433.8,
+   "h": 685.0,
+   "dem": 777.2,
+   "from": "gps"
+  },
+  {
+   "s": 438.3,
+   "h": 685.0,
+   "dem": 777.2,
+   "from": "gps"
+  },
+  {
+   "s": 442.9,
+   "h": 685.0,
+   "dem": 777.2,
+   "from": "gps"
+  },
+  {
+   "s": 447.4,
+   "h": 685.0,
+   "dem": 777.1,
+   "from": "gps"
+  },
+  {
+   "s": 451.0,
+   "h": 685.0,
+   "dem": 775.7,
+   "from": "gps"
+  },
+  {
+   "s": 454.5,
+   "h": 685.0,
+   "dem": 774.5,
+   "from": "gps"
+  },
+  {
+   "s": 457.7,
+   "h": 685.0,
+   "dem": 774.6,
+   "from": "gps"
+  },
+  {
+   "s": 461.0,
+   "h": 685.0,
+   "dem": 774.7,
+   "from": "gps"
+  },
+  {
+   "s": 465.2,
+   "h": 685.0,
+   "dem": 772.2,
+   "from": "gps"
+  },
+  {
+   "s": 469.4,
+   "h": 685.0,
+   "dem": 769.7,
+   "from": "gps"
+  },
+  {
+   "s": 473.6,
+   "h": 685.0,
+   "dem": 767.2,
+   "from": "gps"
+  },
+  {
+   "s": 476.3,
+   "h": 685.0,
+   "dem": 766.2,
+   "from": "gps"
+  },
+  {
+   "s": 479.1,
+   "h": 685.0,
+   "dem": 765.4,
+   "from": "gps"
+  },
+  {
+   "s": 482.6,
+   "h": 685.0,
+   "dem": 763.0,
+   "from": "gps"
+  },
+  {
+   "s": 486.1,
+   "h": 685.0,
+   "dem": 760.6,
+   "from": "gps"
+  },
+  {
+   "s": 490.7,
+   "h": 685.0,
+   "dem": 762.1,
+   "from": "gps"
+  },
+  {
+   "s": 494.3,
+   "h": 685.0,
+   "dem": 762.5,
+   "from": "gps"
+  },
+  {
+   "s": 496.9,
+   "h": 685.0,
+   "dem": 764.1,
+   "from": "gps"
+  },
+  {
+   "s": 499.5,
+   "h": 685.0,
+   "dem": 765.7,
+   "from": "gps"
+  }
+ ],
+ "ways": [
+  {
+   "way": 666124093,
+   "name": "Weeping Rock Circuit",
+   "steps": false,
+   "from_m": 0.0
+  },
+  {
+   "way": 666124094,
+   "name": "Wentworth Falls Track",
+   "steps": false,
+   "from_m": 38.7
+  },
+  {
+   "way": 1039817479,
+   "name": "Wentworth Falls Track",
+   "steps": false,
+   "from_m": 81.3
+  },
+  {
+   "way": 1039817478,
+   "name": "Wentworth Falls Track",
+   "steps": false,
+   "from_m": 100.6
+  },
+  {
+   "way": 196775235,
+   "name": "National Pass Track",
+   "steps": false,
+   "from_m": 115.7
+  },
+  {
+   "way": 196775236,
+   "name": "Grand Stairway",
+   "steps": true,
+   "from_m": 217.3
+  },
+  {
+   "way": 1255873146,
+   "name": "National Pass Track",
+   "steps": false,
+   "from_m": 361.4
+  },
+  {
+   "way": 1255873147,
+   "name": "National Pass Track",
+   "steps": false,
+   "from_m": 490.7
+  },
+  {
+   "way": 58868500,
+   "name": "National Pass Track",
+   "steps": false,
+   "from_m": 494.3
+  }
+ ],
+ "frames": [
+  {
+   "name": "IMG_4263",
+   "photo": "australia-20260319-003",
+   "note": "the tripod in the stream (in the room)",
+   "lat": -33.727353,
+   "lon": 150.375014,
+   "gps_alt_m": 809.3,
+   "h_error_m": 4.7,
+   "utc": "2026-03-19T05:28:38Z",
+   "sha256": "dfefc7f0a8e8dd0bce37b478e63fa1828de1a619e6a30044e2b87ed843f584b5",
+   "s_m": 4.0,
+   "off_path_m": 7.6,
+   "path": "Weeping Rock Circuit"
+  },
+  {
+   "name": "IMG_4264",
+   "photo": null,
+   "note": "the tripod under the falls (not in the room)",
+   "lat": -33.727658,
+   "lon": 150.373611,
+   "gps_alt_m": 723.8,
+   "h_error_m": 83.3,
+   "utc": "2026-03-19T06:47:33Z",
+   "sha256": "3101872a8f972df9612b77028aa7fd5a348873a3cb7512a87bb792d46323afc1",
+   "s_m": 499.5,
+   "off_path_m": 15.6,
+   "path": "National Pass Track"
+  },
+  {
+   "name": "IMG_4265",
+   "photo": null,
+   "note": "the tripod under the falls, eight seconds later (not in the room)",
+   "lat": -33.727817,
+   "lon": 150.373475,
+   "gps_alt_m": 685.0,
+   "h_error_m": 14.3,
+   "utc": "2026-03-19T06:47:41Z",
+   "sha256": "6cb2caeec2c6e97f1db9c0bd52eccaf8bbd1f12dec6a7be74f04a43cdb31f98d",
+   "s_m": 499.5,
+   "off_path_m": 2.3,
+   "path": "National Pass Track"
+  }
+ ],
+ "falls": [
+  {
+   "osm_node": 247038697,
+   "name": "Weeping Rock",
+   "lat": -33.7272744,
+   "lon": 150.3751574
+  },
+  {
+   "osm_node": 247038702,
+   "name": "Queen's Cascade",
+   "lat": -33.7280085,
+   "lon": 150.3748349
+  },
+  {
+   "osm_node": 247038705,
+   "name": "Upper Wentworth Falls",
+   "lat": -33.7280205,
+   "lon": 150.3742595
+  },
+  {
+   "osm_node": 247038708,
+   "name": "Lower Wentworth Falls",
+   "lat": -33.7279332,
+   "lon": 150.3730783
+  },
+  {
+   "osm_node": 3614677227,
+   "name": null,
+   "lat": -33.7283708,
+   "lon": 150.3746346
+  },
+  {
+   "osm_node": 4559903790,
+   "name": null,
+   "lat": -33.7254223,
+   "lon": 150.3764512
+  }
+ ],
+ "dataset": {
+  "osm": {
+   "url": "https://overpass-api.de/api/interpreter",
+   "fetched_at": "2026-10-01T19:36:39Z",
+   "sha256": "78b2d0db8b3d4c350b1d1a9a0539520ba6883a12ae0b2dfd0fffaf6619277e63",
+   "notice": "© OpenStreetMap contributors",
+   "licence": "Open Database License 1.0 (ODbL)",
+   "licence_url": "https://www.openstreetmap.org/copyright",
+   "timestamp_osm_base": "2026-10-01T19:35:21Z"
+  },
+  "dem": {
+   "name": "Copernicus DEM GLO-30 Public (COP-DEM_GLO-30-DGED), AWS Open Data Cloud Optimized GeoTIFF",
+   "notice": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
+   "tiles": [
+    {
+     "tile": "Copernicus_DSM_COG_10_S35_00_E149_00_DEM",
+     "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S35_00_E149_00_DEM/Copernicus_DSM_COG_10_S35_00_E149_00_DEM.tif",
+     "sha256": "9b30b85c2156c9f0bec96a85ddaa64a3703ddab9d8dd529f310a93771e4d0262",
+     "last_modified": "Mon, 09 May 2022 15:04:39 GMT",
+     "fetched_at": "2026-10-01T19:07:03Z"
+    },
+    {
+     "tile": "Copernicus_DSM_COG_10_S35_00_E150_00_DEM",
+     "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S35_00_E150_00_DEM/Copernicus_DSM_COG_10_S35_00_E150_00_DEM.tif",
+     "sha256": "65b3aa51e338895440a101cabbe463e43f6c71d6799601a65ba8437e914fdfa2",
+     "last_modified": "Mon, 09 May 2022 15:04:39 GMT",
+     "fetched_at": "2026-10-01T19:07:06Z"
+    },
+    {
+     "tile": "Copernicus_DSM_COG_10_S35_00_E151_00_DEM",
+     "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S35_00_E151_00_DEM/Copernicus_DSM_COG_10_S35_00_E151_00_DEM.tif",
+     "sha256": "8e50e4922bd0ecbb6bfbf335542d7a996dca891da052e8de3efcfd3c1446f039",
+     "last_modified": "Mon, 09 May 2022 15:04:39 GMT",
+     "fetched_at": "2026-10-01T19:07:07Z"
+    },
+    {
+     "tile": "Copernicus_DSM_COG_10_S34_00_E149_00_DEM",
+     "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S34_00_E149_00_DEM/Copernicus_DSM_COG_10_S34_00_E149_00_DEM.tif",
+     "sha256": "c9f6a88bb1d89ceadc84ab4e0c0de7cec454acc0cbc4d76362cfeabac21eb5cb",
+     "last_modified": "Mon, 09 May 2022 15:04:27 GMT",
+     "fetched_at": "2026-10-01T19:07:09Z"
+    },
+    {
+     "tile": "Copernicus_DSM_COG_10_S34_00_E150_00_DEM",
+     "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S34_00_E150_00_DEM/Copernicus_DSM_COG_10_S34_00_E150_00_DEM.tif",
+     "sha256": "9c3979e63a959a7dcf668b0a88b7557c48f6d02b10bbe9589eae34babda83dab",
+     "last_modified": "Mon, 09 May 2022 15:04:28 GMT",
+     "fetched_at": "2026-10-01T19:07:12Z"
+    },
+    {
+     "tile": "Copernicus_DSM_COG_10_S34_00_E151_00_DEM",
+     "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S34_00_E151_00_DEM/Copernicus_DSM_COG_10_S34_00_E151_00_DEM.tif",
+     "sha256": "6e20871096986cd00fc3903ea95670a0d83860236a0e4f1360ac9ac67def485d",
+     "last_modified": "Mon, 09 May 2022 15:04:28 GMT",
+     "fetched_at": "2026-10-01T19:07:14Z"
+    }
+   ]
+  }
+ }
+}
