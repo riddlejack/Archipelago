@@ -110,7 +110,7 @@ export function ev100(p: Pick<Photo, 'exposure'>): number | null {
 }
 
 /** The sand ground's hue: the pixel-weighted hue of the warm, light swatches of the sand photographs. */
-function sandHue(): number {
+export function sandHue(): number {
   let a = 0;
   let b = 0;
   for (const id of [PHOTO.apostles, PHOTO.tracks, PHOTO.gull, PHOTO.beach, PHOTO.kneeling]) {
@@ -135,7 +135,9 @@ export function australiaRoom(): RoomConfig {
     ambient: 'palette-live',
     night: { maxL: 0.19, maxC: 0.05 },
     // Pale warm sand, its hue from the sand photographs (light enough that the day inks hold 4.5:1).
-    dayGround: { l: 0.935, maxC: 0.024, h: sandHue() },
+    // Coast stage (October 1, 2026): the water passage's SAND_GROUND, #eddbc5 (oklch 0.900 0.0355 72.9), so the sea's
+    // foot hands over to the coast's ground with no seam; the opener shares it. (sandHue() gave the first ground.)
+    dayGround: { l: 0.9002, maxC: 0.0355, h: 72.87 },
     captionClears: true,
     map: 'blank',
     layout: [
@@ -168,6 +170,8 @@ export function australiaRoom(): RoomConfig {
         // As built (October 1, 2026, the orchestrator's correction): the 2.35:1 frames mostly run at full column
         // width, one to a row, like a strip of film stills; pairs of them in a row were 221 px thin strips at 1440 px.
         items: [
+          // the coast's lead sentence, on the sand under the divider (_CoastLead.astro)
+          { kind: 'slot', name: 'coast-lead' },
           { kind: 'label', text: 'Sand' },
           { kind: 'slot', name: SLOTS.gull.name },
           { kind: 'photo', id: PHOTO.gull },

@@ -17,6 +17,8 @@ import PlanRail from './_PlanRail.astro';
 import Valley from './_Valley.astro';
 import Exposure from './_Exposure.astro';
 import Profile from './_Profile.astro';
+import CoastLead from './_CoastLead.astro';
+import Chart from './_Chart.astro';
 import { PHOTO, SLOTS, australiaRoom, ev100 } from './_room';
 import { layerPayload } from './_records';
 
@@ -47,6 +49,7 @@ const payload = layerPayload();
       <Compare slot="compare-32" pair="library-32" photo={PHOTO.lone} alt={{ original: 'the reading room full of readers, as shot', edit: 'the reading room with one reader left' }} />
       <p slot="ledger-library" class="au-ledger" data-room-photo={PHOTO.lone}>{ledger.join(' · ')}</p>
       <div slot={SLOTS.water.name} class="au-slot au-slot--gap" data-au-slot={SLOTS.water.name} aria-hidden="true"></div>
+      <CoastLead slot="coast-lead" />
       <div slot={SLOTS.gull.name} class="au-slot au-slot--gull" data-au-slot={SLOTS.gull.name} aria-hidden="true"></div>
       <Flipbook slot="flipbook" />
       <div slot={SLOTS.fog.name} class="au-slot au-slot--gap" data-au-slot={SLOTS.fog.name} aria-hidden="true"></div>
@@ -56,6 +59,7 @@ const payload = layerPayload();
       <Profile slot="instrument" />
       <Meter slot="instrument" />
       <PlanRail slot="instrument" />
+      <Chart slot="instrument" />
       <Colophon slot="colophon" />
     </Room>
     <script type="application/json" is:inline data-australia-records set:html={JSON.stringify(payload).replace(/</g, '\\u003c')} />

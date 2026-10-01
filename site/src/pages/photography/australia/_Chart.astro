@@ -1,0 +1,475 @@
+---
+// The coast chart, in the rail while the coast is on screen (the rail's `chart` slot; _coast.ts moves it there and
+// drives it). A small chart strip of the shore from Gibson Steps to Loch Ard Gorge drawn from OpenStreetMap (the
+// coastline, the stacks and islets, the beaches; pipeline/australia_chart.py caches the query), land in a sand tone,
+// the sea pale turquoise, a scale bar in miles, a north arrow and the modelled swell's arrow from 217°. A dot sits
+// at the photograph in view where its place is known (hollow where the place is approximate; none where only the
+// area is). Under it, the afternoon in one small plot: the modelled sea level from noon to 6 pm, a tick for each
+// timed coast photograph, and the swell in one line. Tooltips on each number; one About disclosure.
+import chart from '../../../atmosphere/records/generated/australia/chart.json';
+import { coast, sun } from './_records';
+import { KM_PER_MILE, minus } from '../../../components/ledger/units';
+
+const W = 280;
+const H = 172;
+// the window: from past Loch Ard Gorge (west) to past Gibson Steps (east)
+const LON0 = 143.0545;
+const LON1 = 143.1215;
+const LAT_TOP = -38.6402;
+const COS = Math.cos((38.656 * Math.PI) / 180);
+const KX = 111.32 * COS; // km per degree of longitude here
+const KY = 110.57;
+const K = W / ((LON1 - LON0) * KX); // px per km
+const px = (lon: number, lat: number): [number, number] => [(lon - LON0) * KX * K, (LAT_TOP - lat) * KY * K];
+const f = (n: number) => n.toFixed(1);
+const path = (pts: number[][], close: boolean) =>
+  pts
+    .map(([lon, lat], i) => {
+      const [x, y] = px(lon, lat);
+      return `${i ? 'L' : 'M'}${f(x)} ${f(y)}`;
+    })
+    .join('') + (close ? 'Z' : '');
+// Land: the mainland coastline (OSM's coastline runs with the land on its left, here the north-east), closed
+// round the top of the window.
+const main = chart.coast[0] as number[][];
+const landD = path([...main, [LON1 + 0.2, -38.75], [LON1 + 0.2, LAT_TOP + 0.2], [LON0 - 0.2, LAT_TOP + 0.2], [LON0 - 0.2, main[0][1]]], true);
+const coastD = path(main, false);
+const isletD = chart.islets.map((i) => path(i.ring as number[][], true)).join('');
+const beachD = chart.beaches.filter((b) => b.ring.length > 2).map((b) => path(b.ring as number[][], true)).join('');
+const place = (name: string, kind?: string) => chart.places.find((p) => p.name === name && (!kind || p.kind === kind))!;
+const gibson = place('Gibson Steps');
+const loch = place('Loch Ard Gorge', 'bay');
+// The Twelve Apostles: the stacks' cluster (the unnamed islets east of the Razorback), labelled at its middle.
+const apostles = chart.islets.filter((i) => !i.name && i.ring[0][0] > 143.08);
+const apC = apostles.reduce((a, i) => [a[0] + i.ring[0][0] / apostles.length, a[1] + i.ring[0][1] / apostles.length], [0, 0]);
+const [gx, gy] = px(gibson.lon, gibson.lat);
+const [lx, ly] = px(loch.lon, loch.lat);
+const [ax, ay] = px(apC[0], apC[1]);
+
+// the scale bar: one mile
+const mi = KM_PER_MILE * K;
+// the swell: from 217° (the record's 2 pm hour), drawn travelling toward 37°
+const sea2 = coast.sea.hours.find((h) => h.utc === '2026-03-17T03:00:00Z')!;
+const from = sea2.swell_wave_direction as number;
+const toRad = ((from + 180) * Math.PI) / 180;
+const sx0 = 70;
+const sy0 = 142;
+const SL = 26;
+const sx1 = sx0 + Math.sin(toRad) * SL;
+const sy1 = sy0 - Math.cos(toRad) * SL;
+const ah = Math.atan2(sy1 - sy0, sx1 - sx0);
+const head = (a: number) => `${f(sx1 - 6 * Math.cos(ah + a))} ${f(sy1 - 6 * Math.sin(ah + a))}`;
+const ft = (m: number) => m / 0.3048;
+const swellFt = Math.round(ft(sea2.swell_wave_height as number) * 10) / 10;
+const period = sea2.swell_wave_period as number;
+const periodShown = Math.floor(period * 10) / 10; // 8.65 s shown as 8.6 s, as the lead sentence says it
+const compass16 = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+const fromWord = compass16[Math.round(from / 22.5) % 16];
+
+// --- the afternoon: modelled sea level, noon to 6 pm local (UTC+11) ---
+const PW = W;
+const PT = H + 30; // the plot's top
+const PH = 44;
+const hours = coast.sea.hours.map((h) => ({ t: (Date.parse(h.utc) - Date.parse('2026-03-17T01:00:00Z')) / 3600000, v: h.sea_level_height_msl as number }));
+const vIn = hours.map((h) => (h.v / 0.0254));
+const vMax = 0;
+const vMin = Math.floor(Math.min(...vIn) / 2) * 2 - 1;
+const tx = (t: number) => 6 + (t / 6) * (PW - 12);
+const ty = (inch: number) => PT + 6 + ((vMax - inch) / (vMax - vMin)) * (PH - 12);
+// a smooth curve through the hourly values (monotone cubic is overkill: a Catmull-Rom with six spans)
+let tideD = '';
+{
+  const P = hours.map((h, i) => [tx(h.t), ty(vIn[i])]);
+  tideD = `M${f(P[0][0])} ${f(P[0][1])}`;
+  for (let i = 0; i < P.length - 1; i++) {
+    const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
+    tideD += `C${f(p1[0] + (p2[0] - p0[0]) / 6)} ${f(p1[1] + (p2[1] - p0[1]) / 6)} ${f(p2[0] - (p3[0] - p1[0]) / 6)} ${f(p2[1] - (p3[1] - p1[1]) / 6)} ${f(p2[0])} ${f(p2[1])}`;
+  }
+}
+const inchAt = (t: number) => {
+  const i = Math.min(hours.length - 2, Math.max(0, Math.floor(t)));
+  return vIn[i] + (vIn[i + 1] - vIn[i]) * (t - i);
+};
+const localT = (utc: string) => (Date.parse(utc) - Date.parse('2026-03-17T01:00:00Z')) / 3600000;
+const sunPhotos = sun.coast.photos.filter((p) => p.time_source !== 'none' || p.id === 'australia-20260317-022');
+const ticks = sunPhotos.map((p) => ({ id: p.id, t: localT(p.utc), x: tx(localT(p.utc)) }));
+const tickXs = [...new Set(ticks.map((t) => Math.round(t.x * 2) / 2))];
+const clock = (t: number) => {
+  const m = Math.round(t * 60) + 12 * 60;
+  const h = Math.floor(m / 60);
+  const mm = m % 60;
+  return `${h > 12 ? h - 12 : h}:${String(mm).padStart(2, '0')} pm`;
+};
+const fmtIn = (inch: number) => `${minus(String(Math.round(inch)))} in`;
+// photograph places for the dot: id → [x, y, kind] (kind: 'solid' a verified place, 'hollow' an approximate one)
+const places: Record<string, [number, number, string, number, string]> = {};
+for (const p of sun.coast.photos) {
+  const c = p.place?.confidence;
+  if (!p.place || (c !== 'verified' && c !== 'derived')) continue;
+  const [x, y] = px(p.place.lon, p.place.lat);
+  const t = localT(p.utc);
+  places[p.id] = [Math.round(x * 10) / 10, Math.round(y * 10) / 10, c === 'verified' ? 'solid' : 'hollow', Math.round(tx(t) * 10) / 10, p.time_source === 'none' ? '' : `${clock(t)} · ${fmtIn(inchAt(t))}`];
+}
+const timeOnly: Record<string, [number, string]> = {};
+for (const p of sun.coast.photos) timeOnly[p.id] = [Math.round(tx(localT(p.utc)) * 10) / 10, p.time_source === 'none' && p.id !== 'australia-20260317-022' ? '' : `${clock(localT(p.utc))} · ${fmtIn(inchAt(localT(p.utc)))}`];
+const geo = { places, timeOnly, PT, PH };
+const first = hours[0];
+const last = hours[hours.length - 1];
+---
+
+<figure class="chart" data-chart data-geometry={JSON.stringify(geo)} hidden aria-label={`Chart of the coast from Gibson Steps to Loch Ard Gorge, with the modelled sea level that afternoon and the swell: ${swellFt} feet from the ${fromWord.toLowerCase()}, ${periodShown} seconds`}>
+  <p class="chart__what">The coast, 17 March</p>
+  <svg viewBox={`0 0 ${W} ${PT + PH + 16}`} role="img" aria-hidden="true">
+    <defs>
+      <clipPath id="chart-clip"><rect x="0" y="0" width={W} height={H} rx="3" /></clipPath>
+    </defs>
+    <g clip-path="url(#chart-clip)">
+      <rect class="chart__sea" x="0" y="0" width={W} height={H} />
+      <path class="chart__land" d={landD} />
+      <path class="chart__beach" d={beachD} />
+      <path class="chart__coast" d={coastD} />
+      <path class="chart__islet" d={isletD} />
+      <path class="chart__hit" d={isletD} data-tip="The stacks and islets, from OpenStreetMap's coastline: limestone left standing as the cliffs retreat." />
+    </g>
+    <rect class="chart__frame" x="0.5" y="0.5" width={W - 1} height={H - 1} rx="3" />
+    <!-- labels: quiet, on the land side -->
+    <g class="chart__labels">
+      <circle class="chart__mark" cx={f(gx)} cy={f(gy)} r="1.6" />
+      <text x={f(gx - 4)} y={f(gy - 16)} text-anchor="end">Gibson Steps</text>
+      <line class="chart__lead" x1={f(gx - 2)} y1={f(gy - 13)} x2={f(gx)} y2={f(gy - 3)} />
+      <text x={f(ax + 2)} y={f(ay - 22)} text-anchor="middle">Twelve Apostles</text>
+      <line class="chart__lead" x1={f(ax + 2)} y1={f(ay - 19)} x2={f(ax + 2)} y2={f(ay - 7)} />
+      <circle class="chart__mark" cx={f(lx)} cy={f(ly)} r="1.6" />
+      <text x={f(lx + 1)} y={f(ly - 9)} text-anchor="middle">Loch Ard Gorge</text>
+    </g>
+    <!-- north arrow -->
+    <g class="chart__north" transform={`translate(${W - 16} 18)`}>
+      <path d="M0 -10 L3.6 2 L0 -0.6 L-3.6 2 Z" />
+      <text x="0" y="12" text-anchor="middle">N</text>
+    </g>
+    <!-- scale bar: one mile -->
+    <g class="chart__scale" transform={`translate(${W - 12 - mi} ${H - 14})`} data-tip={`One mile (${KM_PER_MILE.toFixed(2)} km). The chart is drawn north up from OpenStreetMap.`} tabindex="0" role="img" aria-label="Scale: one mile">
+      <rect class="chart__hitbox" x="-4" y="-12" width={mi + 8} height="18" />
+      <path d={`M0 -3 V0 H${f(mi)} V-3`} />
+      <text x={f(mi / 2)} y="-4" text-anchor="middle">1 mi</text>
+    </g>
+    <!-- the swell -->
+    <g class="chart__swell" data-tip={`The swell, modelled for 2 pm: from ${from}° (the ${fromWord.toLowerCase()}), travelling toward the shore.`} tabindex="0" role="img" aria-label={`Swell from ${from} degrees`}>
+      <rect class="chart__hitbox" x={f(Math.min(sx0, sx1) - 8)} y={f(Math.min(sy0, sy1) - 8)} width={f(Math.abs(sx1 - sx0) + 16)} height={f(Math.abs(sy1 - sy0) + 16)} />
+      <path class="chart__crest" d={`M${f(sx0 - 9 * Math.cos(toRad))} ${f(sy0 - 9 * Math.sin(toRad))} L${f(sx0 + 9 * Math.cos(toRad))} ${f(sy0 + 9 * Math.sin(toRad))}`} />
+      <path class="chart__crest" d={`M${f(sx0 + (sx1 - sx0) * 0.45 - 7 * Math.cos(toRad))} ${f(sy0 + (sy1 - sy0) * 0.45 - 7 * Math.sin(toRad))} L${f(sx0 + (sx1 - sx0) * 0.45 + 7 * Math.cos(toRad))} ${f(sy0 + (sy1 - sy0) * 0.45 + 7 * Math.sin(toRad))}`} />
+      <path class="chart__arrow" d={`M${f(sx0)} ${f(sy0)} L${f(sx1)} ${f(sy1)} M${head(0.45)} L${f(sx1)} ${f(sy1)} L${head(-0.45)}`} />
+      <text x={f(sx0 + 12)} y={f(sy0 + 14)}>swell</text>
+    </g>
+    <!-- the photograph in view -->
+    <g class="chart__dot" data-chart-dot style="opacity:0">
+      <circle class="chart__halo" r="7" />
+      <circle class="chart__pin" r="3.2" />
+    </g>
+
+    <!-- the afternoon -->
+    <g class="chart__plot" data-tip="The sea level off the coast that afternoon, modelled (tides and surge, relative to mean sea level): it fell about half a foot between noon and 6 pm." tabindex="0" role="img" aria-label={`Modelled sea level, noon to 6 pm: from ${fmtIn(vIn[0])} to ${fmtIn(vIn[vIn.length - 1])}`}>
+      <rect class="chart__hitbox" x="0" y={PT} width={PW} height={PH} />
+      <line class="chart__zero" x1="6" y1={f(ty(0))} x2={PW - 6} y2={f(ty(0))} />
+      <text class="chart__axis" x={PW - 6} y={f(ty(0) - 3)} text-anchor="end">mean sea level</text>
+      <path class="chart__tide" d={tideD} />
+      <text class="chart__axis" x="6" y={f(ty(vIn[0]) + 11)}>{fmtIn(vIn[0])}</text>
+      <text class="chart__axis" x={PW - 6} y={f(ty(vIn[vIn.length - 1]) - 4)} text-anchor="end">{fmtIn(vIn[vIn.length - 1])}</text>
+    </g>
+    {tickXs.map((x) => <line class="chart__tick" x1={f(x)} y1={PT + PH - 1} x2={f(x)} y2={PT + PH + 4} />)}
+    <line class="chart__now" data-chart-now x1="0" y1={PT + 2} x2="0" y2={PT + PH + 4} style="opacity:0" />
+    {[0, 2, 4, 6].map((h) => <text class="chart__axis chart__hour" x={f(tx(h))} y={PT + PH + 14} text-anchor={h === 0 ? 'start' : h === 6 ? 'end' : 'middle'}>{h === 0 ? 'noon' : `${h} pm`}</text>)}
+  </svg>
+  <figcaption class="chart__read">
+    <span class="chart__tip" tabindex="0" data-tip={`Swell height: ${swellFt} ft (${sea2.swell_wave_height} m), the significant height of the swell modelled for 2 pm by Open-Meteo Marine. Steady all afternoon.`}>{swellFt} ft</span><span aria-hidden="true"> · </span><span class="chart__tip" tabindex="0" data-tip={`From the ${fromWord.toLowerCase()}: the swell came from ${from}°, out of the Southern Ocean.`}>{fromWord}</span><span aria-hidden="true"> · </span><span class="chart__tip" tabindex="0" data-tip={`Period: one crest every ${period} s at 2 pm (modelled). The water in the passage above breaks at this pace.`}>{periodShown} s</span>
+    <span class="chart__at" data-chart-at></span>
+  </figcaption>
+  <details class="chart__about">
+    <summary><span>About this chart</span><svg class="chart__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8"></path></svg></summary>
+    <div class="chart__aboutBody">
+      <p>The shore from Gibson Steps to Loch Ard Gorge, north up, from OpenStreetMap: the coastline, the stacks and islets, the beaches. The dot is where the photograph in view was taken: hollow where the place is approximate (placed by a companion's phone photograph a few minutes away), missing where only the stretch of coast is known.</p>
+      <p>The line under it is the sea level that afternoon, modelled from noon to 6 pm (tides and surge, relative to mean sea level, from Open-Meteo Marine): it fell from {fmtIn(vIn[0])} to {fmtIn(vIn[vIn.length - 1])}. No openly licensed tide table for Port Campbell exists, so this is the only tide on the page. Each short mark is a photograph's minute.</p>
+      <p>The swell was modelled too: {swellFt} ft from {from}°, one crest every {period} s at 2 pm. The arrow on the chart is where it came from.</p>
+      <p>Map data © OpenStreetMap contributors (ODbL). Every source is in the colophon.</p>
+    </div>
+  </details>
+  <div class="chart__tipbox" data-chart-tipbox role="tooltip" hidden></div>
+</figure>
+
+<script>
+  // One tooltip for the chart, delegated from the document (the chart moves into the rail's slot).
+  const tipOf = (t: EventTarget | null) => (t instanceof Element ? t.closest('[data-chart] [data-tip]') : null);
+  const show = (el: Element, x?: number, y?: number) => {
+    const fig = el.closest<HTMLElement>('[data-chart]');
+    const box = fig?.querySelector<HTMLElement>('[data-chart-tipbox]');
+    const tip = el.getAttribute('data-tip');
+    if (!fig || !box || !tip) return;
+    box.textContent = tip;
+    box.hidden = false;
+    const d = fig.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    box.style.top = `${Math.round((y ?? r.bottom) - d.top + 14)}px`;
+    box.style.left = `${Math.round(Math.max(0, Math.min(d.width - 250, (x ?? r.left) - d.left - 40)))}px`;
+  };
+  const hide = () => document.querySelectorAll<HTMLElement>('[data-chart-tipbox]').forEach((b) => (b.hidden = true));
+  document.addEventListener('pointermove', (e) => {
+    const t = tipOf(e.target);
+    if (t) show(t, e.clientX, e.clientY);
+    else hide();
+  });
+  document.addEventListener('focusin', (e) => {
+    const t = tipOf(e.target);
+    if (t) show(t);
+    else hide();
+  });
+  document.addEventListener('focusout', hide);
+</script>
+
+<style>
+  .chart {
+    position: relative;
+    margin: 0;
+    display: grid;
+    gap: 5px;
+    transition: opacity 500ms ease;
+  }
+  .chart[hidden] {
+    display: none;
+  }
+  .chart[data-fade] {
+    opacity: 0;
+  }
+  .chart > svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  .chart__what {
+    margin: 0;
+    font: 600 9.5px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .chart__sea {
+    fill: #c9e2df;
+  }
+  .chart__land {
+    fill: #e2cdb0;
+  }
+  .chart__beach {
+    fill: #f1e1c6;
+  }
+  .chart__coast {
+    fill: none;
+    stroke: #7d6a55;
+    stroke-width: 0.7;
+    stroke-linejoin: round;
+    stroke-opacity: 0.75;
+  }
+  .chart__islet {
+    fill: #d8c2a2;
+    stroke: #7d6a55;
+    stroke-width: 0.55;
+    stroke-opacity: 0.8;
+  }
+  .chart__hit {
+    fill: transparent;
+    stroke: transparent;
+    stroke-width: 6;
+    cursor: help;
+  }
+  .chart__frame {
+    fill: none;
+    stroke: color-mix(in oklab, var(--ink) 22%, transparent);
+    stroke-width: 0.8;
+  }
+  .chart__labels text,
+  .chart__north text,
+  .chart__scale text,
+  .chart__swell text,
+  .chart__axis {
+    fill: var(--ink-muted);
+    font: 400 9px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+  }
+  .chart__labels text {
+    fill: var(--ink);
+    opacity: 0.82;
+    paint-order: stroke;
+    stroke: rgb(236 222 200 / 0.8);
+    stroke-width: 2.5px;
+  }
+  .chart__mark {
+    fill: var(--ink-muted);
+  }
+  .chart__lead {
+    stroke: var(--ink-muted);
+    stroke-width: 0.6;
+    stroke-opacity: 0.6;
+  }
+  .chart__north path {
+    fill: var(--ink-muted);
+  }
+  .chart__north text {
+    font-size: 8px;
+  }
+  .chart__scale path {
+    fill: none;
+    stroke: var(--ink-muted);
+    stroke-width: 1;
+  }
+  .chart__swell .chart__arrow {
+    fill: none;
+    stroke: #2f6f78;
+    stroke-width: 1.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .chart__crest {
+    stroke: #2f6f78;
+    stroke-opacity: 0.45;
+    stroke-width: 0.8;
+    stroke-linecap: round;
+  }
+  .chart__swell text {
+    fill: #2f6f78;
+  }
+  .chart__dot {
+    transition: transform 700ms cubic-bezier(0.3, 0.7, 0.3, 1), opacity 400ms ease;
+  }
+  .chart__pin {
+    fill: var(--accent);
+    stroke: #fffaf2;
+    stroke-width: 1.2;
+  }
+  .chart__dot[data-kind='hollow'] .chart__pin {
+    fill: #fffaf2;
+    stroke: var(--accent);
+    stroke-width: 1.5;
+  }
+  .chart__halo {
+    fill: var(--accent);
+    opacity: 0.16;
+  }
+  .chart__zero {
+    stroke: color-mix(in oklab, var(--ink) 20%, transparent);
+    stroke-width: 0.6;
+    stroke-dasharray: 2 3;
+  }
+  .chart__tide {
+    fill: none;
+    stroke: #2f6f78;
+    stroke-width: 1.3;
+    stroke-linecap: round;
+  }
+  .chart__tick {
+    stroke: var(--ink-muted);
+    stroke-width: 1;
+    stroke-opacity: 0.55;
+  }
+  .chart__now {
+    stroke: var(--accent);
+    stroke-width: 1.4;
+    transition: transform 700ms cubic-bezier(0.3, 0.7, 0.3, 1), opacity 400ms ease;
+  }
+  .chart__hitbox {
+    fill: transparent;
+    cursor: help;
+  }
+  .chart__scale,
+  .chart__swell,
+  .chart__plot {
+    outline: none;
+  }
+  .chart__scale:focus-visible .chart__hitbox,
+  .chart__swell:focus-visible .chart__hitbox,
+  .chart__plot:focus-visible .chart__hitbox {
+    stroke: color-mix(in oklab, var(--ink) 40%, transparent);
+    stroke-width: 0.8;
+  }
+  .chart__read {
+    min-height: 1.45em;
+    font: 400 11px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-muted);
+  }
+  .chart__tip {
+    color: var(--ink);
+    border-bottom: 1px dotted color-mix(in oklab, var(--ink-muted) 70%, transparent);
+    cursor: help;
+    outline: none;
+  }
+  .chart__at {
+    margin-left: 6px;
+    color: var(--ink-muted);
+  }
+  .chart__at:not(:empty)::before {
+    content: '· ';
+  }
+  .chart__tipbox {
+    position: absolute;
+    z-index: 5;
+    left: 0;
+    max-width: 250px;
+    padding: 7px 9px;
+    border-radius: 4px;
+    background: rgb(52 40 30 / 0.94);
+    color: #f6eee2;
+    font: 400 11.5px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    box-shadow: 0 6px 22px rgb(60 40 20 / 0.25);
+    pointer-events: none;
+  }
+  .chart__about {
+    position: relative;
+    font: 400 11.5px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: var(--ink-muted);
+  }
+  .chart__about summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    list-style: none;
+    color: var(--ink);
+    opacity: 0.85;
+  }
+  .chart__about summary::-webkit-details-marker {
+    display: none;
+  }
+  .chart__chev {
+    display: block;
+    flex: none;
+    width: 9px;
+    height: 9px;
+    transition: transform 200ms ease;
+  }
+  .chart__chev path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+  }
+  .chart__about[open] .chart__chev {
+    transform: rotate(90deg);
+  }
+  .chart__aboutBody {
+    margin: 8px -10px 0;
+    padding: 10px 12px 4px;
+    border-radius: 6px;
+    background: rgb(250 243 233 / 0.97);
+    box-shadow: 0 10px 30px rgb(80 60 30 / 0.18);
+    color: #4a3d30;
+  }
+  .chart__aboutBody p {
+    margin: 0 0 7px;
+  }
+  :global(.rail__instrument:has(.chart:not([hidden]))) {
+    position: relative;
+    z-index: 3;
+  }
+  :global(.au-rail__slot:has(> .chart[hidden])) {
+    display: none;
+  }
+</style>
