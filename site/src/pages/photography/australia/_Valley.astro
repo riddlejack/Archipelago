@@ -75,7 +75,7 @@ const wettest = [...mountains.hours].sort((a, b) => (b.precipitation as number) 
 </script>
 
 <style>
-  .room[data-room='australia'] .valley.au-slot--valley {
+  :global(.room[data-room='australia']) .valley.au-slot--valley {
     height: auto;
     box-sizing: border-box;
     padding: 0 24px;
@@ -87,7 +87,7 @@ const wettest = [...mountains.hours].sort((a, b) => (b.precipitation as number) 
     height: calc(80vh - 104px);
     min-height: 320px;
   }
-  .room[data-room='australia'] #mountains > .visit__label {
+  :global(.room[data-room='australia'] #mountains > .visit__label) {
     position: relative;
     z-index: 2;
   }
@@ -174,7 +174,7 @@ const wettest = [...mountains.hours].sort((a, b) => (b.precipitation as number) 
     margin: 0 0 7px;
   }
   @media (max-width: 959px) {
-    .room[data-room='australia'] .valley.au-slot--valley {
+    :global(.room[data-room='australia']) .valley.au-slot--valley {
       padding: 0;
     }
     .valley__frame {

@@ -202,9 +202,9 @@ void main(){
   float fogFoot = smoothstep(0.6, 0.95, bandY);
   col = mix(col, uFog * uWet.w, fogFoot * 0.55);
   float aFoot = 1.0 - smoothstep(0.76, 1.06, bandY);
-  float rail = uBand.z > 0.0 ? 1.0 - smoothstep(uBand.z * 0.25, uBand.z + 280.0 * uBand.w, cpx.x) : 0.0;
-  rail = rail * rail * (3.0 - 2.0 * rail);
-  float a = aTop * aFoot * (1.0 - 0.72 * rail);
+  // a long, soft falloff: no edge where the rail's shade ends
+  float rail = uBand.z > 0.0 ? 1.0 - smoothstep(-0.2 * uBand.z, uBand.z + 520.0 * uBand.w, cpx.x) : 0.0;
+  float a = aTop * aFoot * (1.0 - 0.66 * rail);
   float grain = (N(gl_FragCoord.xy / 512.0 + vec2(rnd, fract(rnd * 7.0))).a - 0.5);
   col += col * grain * 0.06;
   col += (rnd - 0.5) / 255.0;
@@ -425,7 +425,6 @@ export class ValleyRenderer {
     const hfov = Math.min(VIEW.hfov * 1.15, Math.max(26, VIEW.hfov * (aspect / 1.75)));
     const degPerPx = hfov / W / VIEW.exaggerate;
     gl.uniform4f(L.uBand, band.top * dpr, band.h * dpr, band.rail * dpr, dpr);
-    (window as unknown as { __valleyBand: unknown }).__valleyBand = { ...band, dpr, W, H };
     gl.uniform2f(L.uRes, W, H);
     gl.uniform1f(L.uTime, time);
     gl.uniform4f(L.uView, VIEW.yaw, hfov, VIEW.top, degPerPx);
