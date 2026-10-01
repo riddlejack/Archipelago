@@ -29,23 +29,14 @@ const domeFt = Math.round(DOME_M / 0.3048);
   </div>
   <div class="plan__text">
     <p class="plan__lead">The La Trobe Reading Room from above, as I photographed it on the evening of 16 March.</p>
-    <details class="plan__about">
-      <summary><span>About this</span><svg class="plan__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8"></path></svg></summary>
-      <div class="plan__aboutBody">
+    <details class="au-about plan__about" data-au-about>
+      <summary><span>About this</span><svg class="au-about__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8"></path></svg></summary>
+      <div class="au-about__body">
         <p>
-          A plan drawn from my photographs from the gallery and the floor, not surveyed: the desks, chairs and lamps are where
-          the photographs put them, near enough. No plan of the room with an open licence could be found to trace. The
-          green points are the desks' lamps and the amber the light under each desk's partition; they come on as you move
-          across the room, and by themselves, outward from the platform in the middle, until every lamp is lit, as the room
-          was when I photographed it.
-        </p>
-        <p>
-          The room is an octagon under a dome {domeFt} feet across and {domeFt} feet high, opened in 1913, with seats for 320
-          readers at desks radiating from the platform in the middle. The colours of the light are sampled from the photographs.
-        </p>
-        <p class="plan__src">
-          Sources: <a href="https://www.slv.vic.gov.au/visit/our-magnificent-spaces/la-trobe-reading-room">State Library Victoria</a>; the
-          dome's size from its <a href="https://blogs.slv.vic.gov.au/news/exhibitions/a-melbourne-icon-turns-100-today">centenary note</a> ({DOME_M} m).
+          A plan drawn from my photographs from the gallery and the floor, not surveyed: the desks, chairs and lamps are where the
+          photographs put them, near enough. The lamps come on as you move across the room, and by themselves, until every one is lit,
+          as it was when I photographed it. An octagon under a dome {domeFt} feet across, opened in 1913, with seats for 320 readers.
+          Sources are in the colophon.
         </p>
       </div>
     </details>
@@ -115,52 +106,13 @@ const domeFt = Math.round(DOME_M / 0.3048);
     font-size: 13.5px;
     line-height: 1.45;
   }
-  .plan__about summary {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    cursor: pointer;
-    list-style: none;
-    font-size: 11.5px;
-    color: var(--ink);
-    opacity: 0.8;
-  }
-  .plan__about summary::-webkit-details-marker {
-    display: none;
-  }
-  .plan__chev {
-    width: 9px;
-    height: 9px;
-    transition: transform 200ms ease;
-  }
-  .plan__chev path {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.4;
-  }
-  .plan__about[open] .plan__chev {
-    transform: rotate(90deg);
-  }
-  /* Opened, the text rises over the dark corner of the passage: nothing below it moves. */
-  /* Opened, the text simply follows the summary, in the passage's own ink; the block is anchored to the passage's
-     foot, so it grows upward over the dark corner and nothing on the page moves. */
-  .plan__aboutBody {
-    margin-top: 8px;
+  /* The About: the room's shared inline disclosure (_About.astro's .au-about classes); it follows the summary in the
+     passage's own ink, and the block is anchored to the passage's foot, so it grows upward and nothing on the page moves. */
+  .plan__about {
     max-width: 380px;
-    color: var(--ink-muted);
-    font-size: 11.5px;
-    line-height: 1.5;
   }
-  .plan__aboutBody p {
-    margin: 0 0 7px;
-  }
-  .plan__src {
-    opacity: 0.85;
-  }
-  .plan__src a {
-    color: inherit;
-    text-underline-offset: 2px;
-  }
+
+
   /* On a narrow screen the octagon is as wide as the screen: the passage is only as tall as it and its sentence. */
   @media (max-width: 959px) {
     :global(.room[data-room='australia']) .plan.au-slot--plan {

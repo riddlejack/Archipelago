@@ -138,7 +138,19 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
       return hovered && how.some((h) => h.dataset.howFor === id) ? id : '';
     };
 
+    // Over the full-bleed valley the rail's text sits on a moving mid-tone picture: a soft dark halo under it there.
+    const aside = root.querySelector<HTMLElement>('.rail');
+    const valley = root.querySelector<HTMLElement>('[data-valley-frame]');
+    const halo = () => {
+      if (!aside || !valley) return;
+      const r = valley.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const on = desk.matches && r.top < vh * 1.05 && r.bottom > -vh * 0.05;
+      if (on !== (aside.dataset.auHalo !== undefined)) aside.toggleAttribute('data-au-halo', on);
+    };
+
     const update = () => {
+      halo();
       section = pickSection();
       const inst = SECTIONS.find(([id]) => id === section)?.[1] ?? '';
       const w = desk.matches ? wantHow() : '';
@@ -189,15 +201,38 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
     // --- the Abouts in the rail: one open at a time, and room made for the open one ----------------------------------
     // The room keeps an opened disclosure's summary where it was by scrolling the page (room-client.ts). In the pinned
     // rail that would move the page whenever the About above folds; the rail's own summaries are kept out of it.
+    // And whatever else might nudge the page as the rail changes height (focus, scroll anchoring): the page's scroll is
+    // put back exactly where it was unless the visitor scrolled in the meantime.
+    let intent = 0;
+    const scrolled = () => (intent = performance.now());
+    for (const ev of ['wheel', 'touchmove']) window.addEventListener(ev, scrolled, { passive: true });
+    window.addEventListener('keydown', (e) => /^(Arrow|Page|Home|End| )/.test(e.key) && !(e.target as Element)?.closest?.('summary') && scrolled());
+    const hold = () => {
+      const y = window.scrollY;
+      const at = performance.now();
+      const back = () => {
+        if (intent > at || Math.abs(window.scrollY - y) < 0.5) return;
+        window.scrollTo({ top: y, behavior: 'instant' as ScrollBehavior });
+      };
+      requestAnimationFrame(() => {
+        back();
+        requestAnimationFrame(back);
+      });
+      window.setTimeout(back, 120);
+      window.setTimeout(back, 400);
+    };
     document.addEventListener(
       'click',
       (e) => {
         const s = (e.target as Element | null)?.closest?.('summary');
-        if (s && rail.contains(s)) e.stopPropagation();
+        if (s && rail.contains(s)) {
+          e.stopPropagation();
+          hold();
+        }
       },
       true,
     );
-    const abouts =() => [...rail.querySelectorAll<HTMLDetailsElement>('details[data-au-about]')];
+    const abouts = () => [...rail.querySelectorAll<HTMLDetailsElement>('details[data-au-about]')];
     rail.addEventListener(
       'toggle',
       (e) => {
@@ -264,6 +299,48 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
         if (reduce.matches || !t) return;
         for (const p of now.querySelectorAll<HTMLElement>('[data-now-title], [data-now-sig]')) p.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
       };
+      // The block is as tall as this room's tallest caption at this width, its text sits on the block's foot (so the
+      // meter follows the caption at one even step, and a short caption leaves its room above, under the dates), and
+      // the exposure's line is always kept.
+      const measure = () => {
+        if (!desk.matches) return root.style.removeProperty('--au-cap-h');
+        let photos: { title: string; signature: string }[] = [];
+        try {
+          photos = JSON.parse(root.querySelector('[data-room-payload]')?.textContent ?? '{}').photos ?? [];
+        } catch {
+          return;
+        }
+        const probe = now.cloneNode(true) as HTMLElement;
+        probe.removeAttribute('data-room-now');
+        probe.setAttribute('aria-hidden', 'true');
+        Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', height: 'auto', width: `${now.clientWidth}px`, left: '0', top: '0' });
+        now.parentElement!.appendChild(probe);
+        const t = probe.querySelector<HTMLElement>('.now__title');
+        const g = probe.querySelector<HTMLElement>('.now__sig');
+        const x = probe.querySelector<HTMLElement>('.now__exp');
+        if (x) x.textContent = '1/1000 s';
+        let h = 0;
+        for (const p of photos) {
+          if (t) t.textContent = p.title;
+          if (g) g.textContent = p.signature;
+          h = Math.max(h, probe.offsetHeight);
+        }
+        probe.remove();
+        if (h > 0) root.style.setProperty('--au-cap-h', `${Math.ceil(h)}px`);
+      };
+      measure();
+      let mt = 0;
+      window.addEventListener('resize', () => {
+        window.clearTimeout(mt);
+        mt = window.setTimeout(() => {
+          measure();
+          fit();
+        }, 120);
+      });
+      document.fonts?.ready.then(() => {
+        measure();
+        fit();
+      });
       tidy();
       new MutationObserver(() => {
         tidy();
@@ -349,10 +426,24 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
        nothing under it moves when the photograph or the hover changes */
     :global(.room[data-room='australia'] .rail__now) {
       box-sizing: border-box;
-      height: 118px;
+      height: var(--au-cap-h, 118px);
       min-height: 0;
-      align-content: start;
+      align-content: end;
       overflow: hidden;
+    }
+    /* over the valley (data-au-halo, set while it is on screen): a soft dark halo under every text in the rail */
+    :global(.room[data-room='australia'] .rail[data-au-halo]) {
+      text-shadow: 0 0 2px rgb(9 13 19 / 0.85), 0 0 6px rgb(9 13 19 / 0.8), 0 0 14px rgb(9 13 19 / 0.6);
+    }
+    :global(.room[data-room='australia'] .rail[data-au-halo] svg text) {
+      paint-order: stroke;
+      stroke: rgb(9 13 19 / 0.75);
+      stroke-width: 2.6px;
+      stroke-linejoin: round;
+    }
+    /* nothing in the rail may anchor the page's scroll */
+    :global(.room[data-room='australia'] .rail) {
+      overflow-anchor: none;
     }
     :global(.room[data-room='australia'] .rail__now .now__title) {
       display: -webkit-box;
