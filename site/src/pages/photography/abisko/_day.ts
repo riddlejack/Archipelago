@@ -555,18 +555,28 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       return;
     }
     inked = true;
-    if (room.dataset.ink !== 'night') clearMap();
+    if (room.dataset.ink !== 'night') {
+      clearMap();
+      // the map in the rail with the day inks stands on the day ground, though the ground under the
+      // drift is still night
+      const map = room.querySelector<HTMLElement>('.rail [data-map]');
+      if (map) {
+        map.style.setProperty('--ambient', gp.day);
+        mapOverlay = map;
+      }
+    }
     for (const el of inkEls) {
       const r = el.getBoundingClientRect();
       if (r.height === 0) continue;
       // the night instrument is drawn for the dark: it steps out as soon as the drift reaches it, and
       // the lake map steps in over the same place, so the rail is never half empty
       if (el.classList.contains('rail__instrument')) {
-        const under = covered(st, r.left + r.width / 2, r.bottom + 60);
-        el.style.opacity = under ? '0' : '';
+        // how much of the dial the drift has climbed over: the dial fades out and the map in as it does
+        const fc = Math.min(1, Math.max(0, (r.bottom + 30 - edgeAt(st, r.left + r.width / 2)) / (r.height + 30)));
+        el.style.opacity = fc > 0 ? (1 - fc).toFixed(2) : '';
         const map = room.querySelector<HTMLElement>('.rail [data-map]');
         if (map && room.dataset.ink === 'night' && st.vw >= RAIL_MIN_W) {
-          Object.assign(map.style, { display: 'block', position: 'absolute', top: `${el.offsetTop}px`, left: `${el.offsetLeft}px`, width: `${el.offsetWidth}px`, transition: 'opacity 300ms ease', opacity: under ? '1' : '0' });
+          Object.assign(map.style, { display: 'block', position: 'absolute', top: `${el.offsetTop}px`, left: `${el.offsetLeft}px`, width: `${el.offsetWidth}px`, transition: 'none', opacity: fc.toFixed(2) });
           // drawn on the day ground it is about to stand on
           map.style.setProperty('--ambient', gp.day);
           mapOverlay = map;

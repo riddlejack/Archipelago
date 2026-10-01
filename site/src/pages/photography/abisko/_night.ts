@@ -514,6 +514,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
 
   let hidden = false;
   const opener = room.querySelector<HTMLElement>('#opener');
+  const night2 = room.querySelector<HTMLElement>('#night-two');
   const frame = (st: LayerState) => {
     if (st.vw !== lastW || st.vh !== lastH) {
       lastW = st.vw;
@@ -561,7 +562,10 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     // the opener stands alone: the strip under it stays quiet until it has mostly scrolled away
     const opR = opener?.getBoundingClientRect();
     const opQ = opR ? Math.min(1, Math.max(0, (opR.bottom - st.vh * 0.1) / (st.vh * 0.45))) : 0;
-    const quiet = 1 - opQ * opQ * (3 - 2 * opQ);
+    // and the colophon after the ending is text to read: the light behind it settles low
+    const n2R = b.id === 'night-two' ? night2?.getBoundingClientRect() : null;
+    const past = n2R ? Math.min(1, Math.max(0, (st.vh * 0.6 - n2R.bottom) / (st.vh * 0.5))) : 0;
+    const quiet = (1 - opQ * opQ * (3 - 2 * opQ)) * (1 - 0.7 * past * past * (3 - 2 * past));
     const gain = quiet * night * darkK * darkK * (3 - 2 * darkK) * (FAINT + (END_GAIN - FAINT) * endK + (1 - FAINT - (END_GAIN - FAINT) * endK) * Math.min(1, open / 0.35));
     if (gain < 0.01) {
       if (!hidden) {
@@ -615,7 +619,9 @@ let frameFn: ((st: LayerState) => void) | null = null;
 registerRoomLayer('abisko', {
   animate: true,
   mount(hosts, state) {
+    // one retry, a moment later, if a fetch fails
     loadRecords()
+      .catch(() => new Promise((r) => setTimeout(r, 1500)).then(loadRecords))
       .then(() => (frameFn = mountNight(hosts, state)))
       .catch((e) => console.warn('aurora: records did not load', e));
   },
