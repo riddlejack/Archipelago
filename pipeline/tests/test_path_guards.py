@@ -316,8 +316,8 @@ class TripFolders(unittest.TestCase):
                          f"{path}: trip 'hallstatt-feb': archive folder {folder!r} {reason}. Checked: {checked}")
 
     def test_control_the_committed_table_loads(self):
-        self.assertEqual(len(load_trips(paths.DEFAULT_TRIPS)), 24)
-        self.assertEqual(len(load_trips(paths.DEFAULT_TRIPS, self.arch)), 24)  # its folders do not exist here: skipped
+        self.assertEqual(len(load_trips(paths.DEFAULT_TRIPS)), 25)  # 24 timeline segments and the Australia trip (October 1, 2026)
+        self.assertEqual(len(load_trips(paths.DEFAULT_TRIPS, self.arch)), 25)  # its folders do not exist here: skipped
         for ok in ("By Location/Trip", "By Location", "By Location/Trip/", "By Location/2025 Abroad/Research notes"):
             self.assertIn("hallstatt-feb", load_trips(self.planted(ok), self.arch), ok)
             self.assertIn("hallstatt-feb", load_trips(self.planted(ok)), ok)
@@ -325,7 +325,7 @@ class TripFolders(unittest.TestCase):
     @unittest.skipUnless(ARCHIVE.is_dir(), "private archive not available on this machine")
     def test_control_the_committed_table_passes_the_link_rule_on_the_real_archive(self):
         # Metadata only: the trip folders are resolved and research/ is compared by identity, never listed.
-        self.assertEqual(len(load_trips(paths.DEFAULT_TRIPS, ARCHIVE)), 24)
+        self.assertEqual(len(load_trips(paths.DEFAULT_TRIPS, ARCHIVE)), 25)
 
     def test_by_name_with_or_without_an_archive(self):
         cases = [
