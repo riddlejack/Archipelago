@@ -295,14 +295,14 @@ void main(){
   vec3 light = texture(uLight, vUv).rgb * uIn;
   vec3 glow = texture(uGlow, vUv).rgb * uIn;
   // a long exposure's halo, a little bluer than the light it comes from
-  light += glow * vec3(0.55, 0.75, 0.85) * 0.8;
+  light += glow * vec3(0.55, 0.75, 0.85) * 1.0;
 
   // the veil: the whole sky between and behind the curtains glows faintly when the aurora is up,
   // patchy, strongest in the middle of the sky
   {
     float n = noise2(vec2(b * 0.03 + uT * 0.004, ee * 0.045 - uT * 0.002)) * 0.6 + noise2(vec2(b * 0.09 - uT * 0.003, ee * 0.12)) * 0.4;
     float shape = smoothstep(0.0, 12.0, ee) * (0.55 + 0.45 * exp(-ee / 45.0));
-    light += mix(uTeal, uGreen, 0.45) * (0.015 + 0.09 * smoothstep(0.12, 0.8, uAct)) * shape * (0.4 + 0.9 * n);
+    light += mix(uTeal, uGreen, 0.45) * (0.03 + 0.15 * smoothstep(0.1, 0.75, uAct)) * shape * (0.35 + 0.95 * n);
   }
 
   // atmospheric extinction (Kasten and Young air mass), stronger for blue
