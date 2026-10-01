@@ -751,3 +751,68 @@ def apply_anchor_offsets(assets, trips, scans, log=print, offsets_path=None):
         for a in members:
             a.time = apply_manual(a.time, a.exif, trip.tz, entry)
     return results
+
+
+# ---------------------------------------------------------------- stated dates
+
+DEFAULT_STATED_DATES = Path(__file__).resolve().parent / "config" / "stated-dates.json"
+
+
+class StatedDatesError(Exception):
+    pass
+
+
+def apply_stated_dates(assets, trips, path=None, log=print):
+    """Files whose DateTimeOriginal is not a capture time (a Lightroom iOS export stamps its own export
+    time, and strips the exposure) get the date Jack states for them, or only the month, and no clock
+    time at all: correction_source `none`, camera_clock `export-date` (so no anchor search and no
+    camera-clock line), basis `stated-date`, `date_label` the words a page prints. corrected_utc is
+    00:00 local on the stated day (or the trip's first day for a month), for ordering only. This is
+    not a clock offset: no instant is claimed."""
+    p = Path(path or DEFAULT_STATED_DATES)
+    if not p.is_file():
+        return
+    try:
+        doc = json.loads(p.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise StatedDatesError(f"{p}: not JSON: {e}")
+    by_file = {a.sel.archive_path: a for a in assets}
+    months = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
+              "October", "November", "December"]
+    for i, e in enumerate(doc.get("files", [])):
+        where = f"{p}: files[{i}]"
+        for k in ("file", "date", "basis", "confirmed_by", "confirmed_on"):
+            if not isinstance(e.get(k), str) or not e[k].strip():
+                raise StatedDatesError(f"{where}: {k} is required")
+        a = by_file.get(e["file"])
+        if a is None:
+            log(f"stated date: {e['file']} is not selected; skipped")
+            continue
+        trip = trips[a.trip]
+        tz = ZoneInfo(trip.tz)
+        m = re.fullmatch(r"(\d{4})-(\d{2})(?:-(\d{2}))?", e["date"])
+        if not m:
+            raise StatedDatesError(f"{where}: date must be YYYY-MM or YYYY-MM-DD")
+        y, mo, d = int(m.group(1)), int(m.group(2)), m.group(3)
+        if d:
+            day = date(y, mo, int(d))
+            label = f"{day.day} {months[mo - 1]} {y}"
+        else:
+            start = date.fromisoformat(trip.start)
+            day = start if (start.year, start.month) == (y, mo) else date(y, mo, 1)
+            label = f"{months[mo - 1]} {y}"
+        local = datetime(day.year, day.month, day.day, tzinfo=tz)
+        a.time = {
+            "camera_local": a.time.get("camera_local", "") if a.time else "",
+            "corrected_utc": iso_utc(local),
+            "corrected_local": iso_local(local),
+            "tz": trip.tz,
+            "offset_applied_s": 0,
+            "correction_source": "none",
+            "camera_offset": (a.time or {}).get("camera_offset"),
+            "camera_clock": "export-date",
+            "basis": "stated-date",
+            "date_label": label,
+            "date_basis": e["basis"],
+        }
+        log(f"stated date: {a.id}: {label} ({e['basis']})")

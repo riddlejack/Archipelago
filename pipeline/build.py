@@ -279,9 +279,9 @@ def main(argv=None) -> int:
     log = []
     assets = []
     for row in selection:
-        p = archive / row.archive_path
+        p = paths.source_path(archive, row.archive_path)
         if not p.is_file():
-            print(f"error: selected file not found in archive: {row.archive_path}", file=sys.stderr)
+            print(f"error: selected file not found: {row.archive_path} ({p})", file=sys.stderr)
             return 1
         assets.append(Asset(sel=row, path=p.resolve()))
 
@@ -310,6 +310,11 @@ def main(argv=None) -> int:
     registry.used.update(prior_review)
     returned = ids.assign_ids(assets, trips, registry)
     ptime.assign_times(assets, trips)
+    try:
+        ptime.apply_stated_dates(assets, trips)
+    except ptime.StatedDatesError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
     centroids = geo.trip_centroids(archive, trips, {a.trip for a in assets})
     for tid, c in sorted(centroids.items()):
         print(f"centroid {tid}: median of {c['n']} GPS-bearing archive files")

@@ -262,7 +262,9 @@ def _content_photos(content: Path) -> list:
 def _load_source(p: dict, archive: Path):
     from .renditions import load_srgb
 
-    src = archive / p["file"]
+    from .paths import source_path
+
+    src = source_path(archive, p["file"])
     if not src.is_file():
         raise SegmentError(f"{p['id']}: source not found in the archive: {p['file']}")
     got = sha256_file(src)

@@ -914,7 +914,7 @@ def source_file(photo, archive: Path) -> Path:
     rel = photo["file"]
     if rel.split("/", 1)[0] == "research" or "/research/" in rel:
         raise SkyError(f"{photo['id']}: refusing a file under research/")
-    p = Path(archive) / rel
+    p = paths.source_path(archive, rel)
     if not p.is_file():
         raise SkyError(f"{photo['id']}: archive file not found: {p}")
     got = sha256_file(p)

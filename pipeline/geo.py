@@ -410,7 +410,9 @@ def apply_manual_locations(assets, centroids, path=None):
             if fix is None:
                 raise LocationsError(f"manual location for {e['file']}: {e['from_file']} is not an iPhone photo "
                                      f"with GPS and a trustworthy clock in trip {a.trip}'s folders")
-            delta = int(round((_parse_utc(a.time["corrected_utc"]) - fix[0]).total_seconds())) if a.time else None
+            # A stated date (no capture instant) has no meaningful gap to the borrowed photo.
+            timed = a.time and a.time.get("basis") != "stated-date"
+            delta = int(round((_parse_utc(a.time["corrected_utc"]) - fix[0]).total_seconds())) if timed else None
             a.location = {
                 "lat": round(fix[1], SIDECAR_DECIMALS),
                 "lon": round(fix[2], SIDECAR_DECIMALS),

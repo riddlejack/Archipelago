@@ -27,6 +27,8 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from zoneinfo import ZoneInfo
 
+from .paths import EXPORTS_PREFIX, is_export, source_path
+
 ID_RE = re.compile(r"^[a-z0-9-]+$")
 
 # The archive's private folder. Its contents never enter the repo or the pipeline.
@@ -249,8 +251,13 @@ def load_selection(path: Path, trips: dict, archive: Path) -> list:
                     f"{path}:{i}: archive_path {ap!r} is in a {RESEARCH_DIR}/ folder; "
                     f"nothing from the archive's {RESEARCH_DIR}/ folder enters the pipeline"
                 )
+            if is_export(ap):
+                inner = ap[len(EXPORTS_PREFIX):]
+                if not inner or inner.startswith("/") or ".." in Path(inner).parts:
+                    raise ConfigError(f"{path}:{i}: an exports path must be relative to the exports root: {ap!r}")
             try:
-                reach = research_reach(archive, ap)
+                # An exports file is checked the same way: resolved, it must not reach the archive's research/.
+                reach = research_reach(archive, str(source_path(archive, ap)) if is_export(ap) else ap)
             except (OSError, RuntimeError) as e:
                 raise ConfigError(f"{path}:{i}: cannot resolve archive_path {ap!r} to rule out {RESEARCH_DIR}/: {e}") from e
             if reach:

@@ -1,0 +1,113 @@
+{
+  "_readme": [
+    "Dates Jack states for files whose DateTimeOriginal is not a capture time (Lightroom iOS exports stamp their export time and strip the exposure; a recovered file may carry no EXIF at all). Read by pipeline/time.py apply_stated_dates after the baseline times. Not a clock offset: these photos get no time of day at all.",
+    "Fields: file (exactly as in selection.csv), date (YYYY-MM-DD, or YYYY-MM when only the month is known), basis (written to content.json), confirmed_by, confirmed_on."
+  ],
+  "files": [
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1384__2A2EF39E-8315-4E0C-B276-64FB2CFF7DF1.JPG",
+      "date": "2025-03",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: taken on the Abisko trip, March 2025",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1386__7C099AFB-C064-42D7-92C8-85F9D4FC7CDE.JPG",
+      "date": "2025-03",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: taken on the Abisko trip, March 2025",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1411__76B24AF6-750B-461F-9CEB-515290D7AEED.JPG",
+      "date": "2025-03",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: taken on the Abisko trip, March 2025",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "@exports/abisko/IMG_5384.JPG",
+      "date": "2025-03",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: taken on the Abisko trip, March 2025",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1372__083C754F-3AA1-4AE7-AC1D-F6A59F90F3CD.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1373__CDA34624-1B84-4E3A-8089-91D07E187C9F.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1374__951EC4E8-B678-4712-9B6C-DD014F6C7742.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1375__2D2FCE31-18BF-4E1B-B678-D6D0094900B9.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1376__F43B1E49-4A86-4E32-9A4F-6AACA590542E.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1377__D8F2ABF3-552E-4B9B-A6E1-7E8BCB36A249.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1378__E7C1E3C3-0D92-41C0-9245-134E72E3A9C8.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1379__BF6DF806-5877-4B84-9045-191744FFDA50.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1380__84112C75-4AC6-44EB-B7BB-991F6445D016.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1381__EFEEF7D4-4F6B-4C0B-B50B-56D466B6DCE7.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1382__B24D255B-E7CA-43D6-89B4-15B2D5B58E76.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    }
+  ]
+}
