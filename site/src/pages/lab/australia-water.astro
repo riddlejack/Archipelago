@@ -1,0 +1,40 @@
+---
+// Lab: the Australia room's water passage, alone. A black block stands in for the library, then the
+// passage (the sea the page scrolls over), then a block of the coast's flat sand ground.
+import { SAND_GROUND } from './_australia-water-palette';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Water passage (lab)</title>
+    <style define:vars={{ ground: SAND_GROUND }}>
+      html, body { margin: 0; background: #000; }
+      body { font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; }
+      canvas.water { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; z-index: 0; }
+      .block { position: relative; z-index: 1; }
+      .library { height: 120vh; color: #6d6253; display: flex; align-items: flex-start; padding: 24px; box-sizing: border-box; }
+      .passage { height: 250vh; }
+      .sand { height: 80vh; background: var(--ground); color: #6b5446; padding: 24px; box-sizing: border-box; }
+      .perf { position: fixed; top: 8px; right: 8px; z-index: 2; margin: 0; padding: 4px 8px; font: 11px/1.4 ui-monospace, monospace; color: #fff; background: rgba(0, 0, 0, 0.55); border-radius: 3px; }
+    </style>
+  </head>
+  <body>
+    <canvas class="water" aria-hidden="true"></canvas>
+    <div class="block library">Lab: the water passage. The library would be here.</div>
+    <section class="block passage" aria-label="The sea, drawn"></section>
+    <div class="block sand">The coast would begin here, on this ground.</div>
+    <pre class="perf" hidden></pre>
+    <script>
+      import { mountWater } from './_australia-water';
+      const canvas = document.querySelector<HTMLCanvasElement>('canvas.water')!;
+      const passage = document.querySelector<HTMLElement>('.passage')!;
+      const perfEl = document.querySelector<HTMLElement>('.perf');
+      const go = () => mountWater({ canvas, passage, perfEl });
+      if (document.readyState === 'complete') requestAnimationFrame(go);
+      else addEventListener('load', () => requestAnimationFrame(go), { once: true });
+    </script>
+  </body>
+</html>
