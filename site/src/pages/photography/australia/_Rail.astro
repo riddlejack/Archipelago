@@ -195,12 +195,25 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
         update();
       });
     };
-    window.addEventListener('scroll', queue, { passive: true });
+    // every scroll frame, and once more when the scroll has settled
+    let settleT = 0;
+    window.addEventListener(
+      'scroll',
+      () => {
+        queue();
+        window.clearTimeout(settleT);
+        settleT = window.setTimeout(queue, 160);
+      },
+      { passive: true },
+    );
     window.addEventListener('resize', () => {
       queue();
       fit();
     });
     if (now) new MutationObserver(queue).observe(now, { attributes: true, attributeFilter: ['data-hover'] });
+    // the column changing height without a scroll (a photograph loading, a disclosure) re-reads what is in view
+    const col = root.querySelector('.scroll');
+    if (col && 'ResizeObserver' in window) new ResizeObserver(queue).observe(col);
     new MutationObserver(queue).observe(root, { attributes: true, attributeFilter: ['data-active'] });
     // the layers mount after first paint and may move their instrument in late
     window.addEventListener('load', () => {
@@ -363,6 +376,8 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
           saved = read();
           write(slotOn);
         }
+        // and look again next frame: the room may have named (or cleared) a photograph against what is in view
+        if (!writing) queue();
         tidy();
         soften();
       }).observe(now, { childList: true, characterData: true, subtree: true });
@@ -393,6 +408,50 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
     function write(el: HTMLElement) {
       put([el.dataset.auCaption ?? '', el.dataset.auCaptionSig ?? '', '']);
     }
+    const BLANK = document.createElement('div');
+    const CAPTION_PHOTOS = '.scroll [data-visit] figure[data-photo]:not([data-pair-item]), .scroll [data-pair-stage] figure[data-photo][data-shown="true"], .scroll [data-hover-photo]';
+    const byId = new Map<string, { title: string; signature: string }>();
+    try {
+      for (const p of JSON.parse(root.querySelector('[data-room-payload]')?.textContent ?? '{}').photos ?? []) byId.set(p.id, p);
+    } catch {
+      /* no payload: the room's own caption stands */
+    }
+    const stand = new Map<string, HTMLElement>();
+    const standIn = (id: string) => {
+      let el = stand.get(id);
+      if (!el) {
+        el = document.createElement('div');
+        el.dataset.auCaption = byId.get(id)?.title ?? '';
+        el.dataset.auCaptionSig = byId.get(id)?.signature ?? '';
+        stand.set(id, el);
+      }
+      return el;
+    };
+    const seenOf = (el: Element, vh: number) => {
+      const r = el.getBoundingClientRect();
+      if (r.height < 8 || r.bottom <= 0 || r.top >= vh) return 0;
+      const seen = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+      return seen >= Math.min(r.height * 0.25, vh * 0.5) ? seen * r.width : 0;
+    };
+    const idOf = (el: HTMLElement) => el.dataset.photo ?? el.dataset.hoverPhoto ?? el.dataset.roomPhoto ?? '';
+    /** What the caption should name with no slot and no hover: the room's own choice while its photograph is
+     *  properly on screen (a quarter of its height), else the photograph that is (the most of it), else nothing. */
+    function photoWanted(vh: number): HTMLElement | null {
+      const act = root!.dataset.active ?? '';
+      let best: HTMLElement | null = null;
+      let bestA = 0;
+      for (const el of root!.querySelectorAll<HTMLElement>(CAPTION_PHOTOS)) {
+        const a = seenOf(el, vh);
+        if (!a) continue;
+        const id = idOf(el);
+        if (id && id === act) return null;
+        if (a > bestA && byId.has(id)) {
+          bestA = a;
+          best = el;
+        }
+      }
+      return best ? standIn(idOf(best)) : BLANK;
+    }
     function slotCaption() {
       if (!now) return;
       const vh = window.innerHeight;
@@ -403,11 +462,15 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
           const seen = Math.min(r.bottom, vh) - Math.max(r.top, 0);
           if (r.top < vh / 2 && r.bottom > vh / 2 && seen >= vh * 0.5) best = el;
         }
+      // No slot and no hover: the caption names only a photograph with at least a quarter of its own height on
+      // screen, and with none it is empty (its block keeps its room), rather than name a photograph that has gone.
+      if (!best && now.dataset.hover === undefined) best = photoWanted(vh);
       if (best === slotOn) return;
       if (best) {
         if (!slotOn) saved = read();
         slotOn = best;
-        now.dataset.auSlot = '';
+        if (best !== BLANK && ![...stand.values()].includes(best)) now.dataset.auSlot = '';
+        else delete now.dataset.auSlot;
         write(best);
       } else {
         const wasOn = slotOn;
