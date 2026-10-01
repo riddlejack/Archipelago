@@ -11,6 +11,7 @@ import { content } from '../../../lib/content';
 import { NIGHTS, RECORDS, signalOf } from './_nights';
 import './_records';
 import { PHOTO } from './_room';
+import { miles, milesText } from '../../../components/ledger/units';
 
 const W = 280;
 const R = 112;
@@ -22,7 +23,8 @@ const LON0 = abisko.lon;
 // Arctic Circle for 2025: 90° minus the mean obliquity of the ecliptic (23.4362°, IAU 2006 at 2025.0).
 const ARCTIC = 90 - 23.4362;
 const KM_PER_DEG = 111.19;
-const insideKm = Math.round((abisko.lat - ARCTIC) * KM_PER_DEG);
+const insideKm = (abisko.lat - ARCTIC) * KM_PER_DEG;
+const insideMi = miles(insideKm);
 const proj = (lat: number, lon: number): [number, number] => {
   const r = ((90 - lat) / (90 - LAT_EDGE)) * R;
   const t = ((lon - LON0) * Math.PI) / 180;
@@ -73,7 +75,7 @@ const geometry = { W, R, CX, CY, LAT_EDGE, LON0, NW, GAP, M0, M1, nights, nights
 const zero = ty(0);
 ---
 
-<figure class="dial" data-dial data-geometry={JSON.stringify(geometry)} aria-label={`Polar dial: Abisko ${insideKm} km inside the Arctic Circle, with the auroral oval placed from Kp for the replayed hour, and the four nights of the Abisko magnetometer`}>
+<figure class="dial" data-dial data-geometry={JSON.stringify(geometry)} aria-label={`Polar dial: Abisko ${insideMi} miles inside the Arctic Circle, with the auroral oval placed from Kp for the replayed hour, and the four nights of the Abisko magnetometer`}>
   <svg viewBox={`0 0 ${W} ${TRACE_Y + TRACE_H + 22}`} role="img" aria-hidden="true">
     <circle class="dial__rim" cx={CX} cy={CY} r={R} />
     <path class="dial__coast" d={coastD} />
@@ -81,28 +83,75 @@ const zero = ty(0);
     <text class="dial__label dial__label--arctic" x={CX} y={f(CY - rArctic - 4)} text-anchor="middle">Arctic Circle</text>
     <path class="dial__ovalfill" data-dial-ovalfill d="" />
     <path class="dial__oval" data-dial-oval d="" />
+    <path class="dial__hit" data-dial-ovalhit d="" tabindex="0" role="img" aria-label="The auroral oval" data-tip="The auroral oval: the ring around the magnetic pole where auroras happen, placed from Kp for the minute being replayed (approximate)." />
     <circle class="dial__pole" cx={CX} cy={CY} r="1.6" />
     <g class="dial__abisko">
       <line class="dial__lead" x1={f(ax)} y1={f(ay)} x2={f(ax)} y2={f(CY + rArctic)} />
       <circle class="dial__dot" cx={f(ax)} cy={f(ay)} r="3" />
       <text class="dial__label" x={f(ax + 7)} y={f(ay + 3.5)}>Abisko</text>
-      <text class="dial__label dial__label--muted" x={f(ax + 7)} y={f(ay + 15)}>{insideKm} km inside the circle</text>
+      <text class="dial__label dial__label--muted" x={f(ax + 7)} y={f(ay + 15)}>{milesText(insideKm)} inside the circle</text>
     </g>
     <text class="dial__label dial__label--muted dial__label--oval" data-dial-ovallabel x={CX} y={f(CY + R + 14)} text-anchor="middle">oval edge, approximate, from Kp</text>
 
-    <g class="dial__trace">
+    <g class="dial__trace" tabindex="0" role="img" aria-label="The Abisko magnetometer, four nights" data-tip="The magnetic field measured every minute at the Abisko observatory, 18:00 to 04:00 each night; the deep dips are the aurora's currents overhead.">
+      <rect class="dial__hitbox" x="0" y={TRACE_Y - 8} width={W} height={TRACE_H + 12} />
       <line class="dial__zero" x1="0" y1={f(zero)} x2={W} y2={f(zero)} />
       {traces.map((t) => <path class="dial__line" d={t.d} />)}
       {traces.slice(1).map((t) => <line class="dial__night" x1={f(t.x0 - GAP / 2)} y1={TRACE_Y - 4} x2={f(t.x0 - GAP / 2)} y2={TRACE_Y + TRACE_H + 4} />)}
       {traces.map((t) => <text class="dial__label dial__label--muted" x={f(t.x0)} y={TRACE_Y + TRACE_H + 15}>{t.label}{t.night === nights[nights.length - 1] ? ' March' : ''}</text>)}
       {tickXs.map((x) => <line class="dial__photo" x1={f(x)} y1={TRACE_Y - 7} x2={f(x)} y2={TRACE_Y - 1} />)}
-      <g class="dial__now" data-dial-now style="transform:translate(0px,0px)">
+      <g class="dial__now" data-dial-now style="transform:translate(0px,0px)" data-tip="The minute being replayed as you scroll.">
         <line x1="0" y1={TRACE_Y - 3} x2="0" y2={TRACE_Y + TRACE_H + 3} />
+        <rect class="dial__hitbox" x="-5" y={TRACE_Y - 6} width="10" height={TRACE_H + 10} />
       </g>
     </g>
   </svg>
-  <figcaption class="dial__read" data-dial-read>&nbsp;</figcaption>
+  <figcaption class="dial__read" data-dial-read>
+    <span data-r-clock>&nbsp;</span><span aria-hidden="true"> · </span><span class="dial__tip" tabindex="0" data-tip="ΔX: how far the northward part of the magnetic field at Abisko has moved from the evening's quiet level, in nanotesla; big negative swings mean the aurora is overhead.">ΔX</span> <span data-r-dx></span><span aria-hidden="true"> · </span><span class="dial__tip" tabindex="0" data-tip="Kp: a 0-to-9 scale of how disturbed Earth's magnetic field is, published every three hours by GFZ Potsdam; 5 and above is a geomagnetic storm.">Kp</span> <span data-r-kp></span><span aria-hidden="true"> · </span><span data-r-oval></span>
+  </figcaption>
+  <details class="dial__about">
+    <summary><span>About this sky</span><svg class="dial__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8" /></svg></summary>
+    <div class="dial__aboutBody">
+      <p>The dial looks down on the Arctic from above the North Pole. The green ring is the auroral oval, the band around the magnetic pole where auroras happen; Abisko's dot sits inside it on active nights, {insideMi} miles north of the Arctic Circle.</p>
+      <p>Kp is a 0-to-9 scale of how disturbed Earth's magnetic field is, published every three hours; 5 and above is a geomagnetic storm, and the ring swells towards the equator as Kp rises.</p>
+      <p>The wiggly line is the strength of the magnetic field measured every minute at the observatory in Abisko across the four nights, 18:00 to 04:00 each night. The dips are the aurora: its electric currents flowing overhead pull the field down.</p>
+      <p>The green tick is the minute being replayed as you scroll; the short marks above the line are the headlamp photographs, the only night frames with a real timestamp.</p>
+      <p>The stars in the night sky are computed for that place and that minute. The aurora is drawn: the record sets its strength and mood, minute by minute, but its shapes are not a picture of that night.</p>
+      <p>Data: the Abisko observatory of the Geological Survey of Sweden, through INTERMAGNET; Kp from GFZ Potsdam. Every source is in the colophon at the end.</p>
+    </div>
+  </details>
+  <div class="dial__tipbox" data-dial-tipbox role="tooltip" hidden></div>
 </figure>
+
+<script>
+  // One tooltip for the dial: hover or focus on the oval, the trace, the tick, "ΔX" or "Kp". Delegated
+  // from the document, so it holds whatever the room does with the rail's contents.
+  const tipOf = (t: EventTarget | null) => (t instanceof Element ? t.closest('[data-dial] [data-tip]') : null);
+  const show = (el: Element, x?: number, y?: number) => {
+    const dial = el.closest<HTMLElement>('[data-dial]');
+    const box = dial?.querySelector<HTMLElement>('[data-dial-tipbox]');
+    const tip = el.getAttribute('data-tip');
+    if (!dial || !box || !tip) return;
+    box.textContent = tip;
+    box.hidden = false;
+    const d = dial.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    box.style.top = `${Math.round((y ?? r.bottom) - d.top + 12)}px`;
+    box.style.left = `${Math.round(Math.max(0, Math.min(d.width - 260, (x ?? r.left) - d.left - 40)))}px`;
+  };
+  const hide = () => document.querySelectorAll<HTMLElement>('[data-dial-tipbox]').forEach((b) => (b.hidden = true));
+  document.addEventListener('pointermove', (e) => {
+    const t = tipOf(e.target);
+    if (t) show(t, e.clientX, e.clientY);
+    else hide();
+  });
+  document.addEventListener('focusin', (e) => {
+    const t = tipOf(e.target);
+    if (t) show(t);
+    else hide();
+  });
+  document.addEventListener('focusout', hide);
+</script>
 
 <style>
   .dial {
@@ -110,7 +159,7 @@ const zero = ty(0);
     display: grid;
     gap: 4px;
   }
-  .dial svg {
+  .dial > svg {
     display: block;
     width: 100%;
     height: auto;
@@ -200,6 +249,101 @@ const zero = ty(0);
   .dial__now line {
     stroke: #8ff0b0;
     stroke-width: 1.4;
+  }
+  .dial {
+    position: relative;
+  }
+  /* the dial's tooltip and About text sit above the caption under it in the rail */
+  :global(.rail__instrument:has(.dial)) {
+    position: relative;
+    z-index: 3;
+  }
+  .dial__hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 12;
+    pointer-events: stroke;
+    cursor: help;
+    outline: none;
+  }
+  .dial__hitbox {
+    fill: transparent;
+    cursor: help;
+  }
+  .dial__trace,
+  .dial__now {
+    outline: none;
+  }
+  .dial__hit:focus-visible,
+  .dial__trace:focus-visible .dial__hitbox {
+    stroke: color-mix(in oklab, #8ff0b0 50%, transparent);
+    stroke-width: 1;
+  }
+  .dial__tip {
+    border-bottom: 1px dotted color-mix(in oklab, var(--ink-muted) 70%, transparent);
+    cursor: help;
+    outline: none;
+  }
+  .dial__tip:focus-visible {
+    color: var(--ink);
+  }
+  .dial__tipbox {
+    position: absolute;
+    z-index: 5;
+    left: 0;
+    max-width: 260px;
+    padding: 7px 9px;
+    border-radius: 4px;
+    background: rgb(4 12 10 / 0.94);
+    color: #e9e2cf;
+    font: 400 11.5px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    box-shadow: 0 6px 22px rgb(0 0 0 / 0.4);
+    pointer-events: none;
+  }
+  .dial__about {
+    position: relative;
+    font: 400 11.5px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: var(--ink-muted);
+  }
+  .dial__about summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    list-style: none;
+    color: var(--ink);
+    opacity: 0.85;
+  }
+  .dial__about summary::-webkit-details-marker {
+    display: none;
+  }
+  .dial__chev {
+    display: block;
+    flex: none;
+    width: 9px;
+    height: 9px;
+    transition: transform 200ms ease;
+  }
+  .dial__chev path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+  }
+  .dial__about[open] .dial__chev {
+    transform: rotate(90deg);
+  }
+  /* Opened, the text unfolds inside the pinned rail (which scrolls on its own if it must): the page
+     itself, its height and its ground, do not move. */
+  .dial__aboutBody {
+    margin: 8px -10px 0;
+    padding: 10px 12px 4px;
+    border-radius: 6px;
+    background: rgb(3 10 9 / 0.93);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+    color: #d8d2c2;
+  }
+  .dial__aboutBody p {
+    margin: 0 0 7px;
   }
   .dial__read {
     min-height: 1.45em;

@@ -14,6 +14,11 @@ import coast from '../../../atmosphere/records/generated/abisko/coast.json';
 import starSources from '../../../atmosphere/sky/generated/sources.json';
 import { OVAL_CITE, DIPOLE_POLE } from '../../../atmosphere/aurora/geo';
 import { DEV_SCALE_NT, RATE_SCALE_NT_MIN, SMOOTH_SIGMA_MIN } from '../../../atmosphere/aurora/activity';
+import { CLOCK_CAP } from '../../../atmosphere/aurora/pacing';
+import { INCLINATION, NIGHTS, eveningMinute, minuteOf, signalOf } from './_nights';
+import { sunAltAz } from '../../../atmosphere/aurora/geo';
+import { clockCET } from '../../../atmosphere/aurora/activity';
+import './_records';
 import { daySummary, yardClock } from './_weather';
 import { degF, fahrenheit, mph, milesText } from '../../../components/ledger/units';
 
@@ -31,6 +36,15 @@ const lap = skyline.viewpoints[0].landmarks.find((l) => l.qid === 'Q734943');
 const fmtF = (c: number) => degF(c).replace(' °F', '');
 const days = daySummary();
 const anySnow = days.some((d) => d.snow > 0);
+// the dusk passage: sunset and the sun's depression where it ends, at Abisko on 21 March
+const n2 = NIGHTS['night-two'];
+const n2sig = signalOf(n2.record);
+const abiskoView = skyline.viewpoints.find((v) => v.id === 'abisko')!;
+const sunAt = (m: number) => sunAltAz(n2sig.start + m * 60000, abiskoView.lat, abiskoView.lon).alt;
+let sunsetM = minuteOf(n2, '17:00');
+while (sunAt(sunsetM) > -0.833 && sunsetM < n2sig.n) sunsetM++;
+const duskEndM = eveningMinute(n2);
+const duskEnd = { clock: clockCET(n2sig.start + duskEndM * 60000), dep: Math.round(-sunAt(duskEndM)) };
 const views = skyline.viewpoints.map((v) => `${v.label} (${v.lat.toFixed(4)}° N, ${v.lon.toFixed(4)}° E, from ${v.from.replace(/ \(.*\)$/, '')})`);
 ---
 
@@ -71,17 +85,23 @@ const views = skyline.viewpoints.map((v) => `${v.label} (${v.lat.toFixed(4)}° N
       <dt>Sky</dt>
       <dd>
         <span class="colophon__line">
-          The aurora in the night sections is drawn from the Abisko magnetometer, minute by minute: the X component's
-          departure from the night's early-evening level (the median of 16:00 to 18:00 UTC) and its rate of change,
-          smoothed over {SMOOTH_SIGMA_MIN} minutes and saturated at {DEV_SCALE_NT} nT and {RATE_SCALE_NT_MIN} nT per
-          minute, set how bright the curtains are, how high the arc stands, how many curtains there are, how sharp and
-          quick the rays are, how far the curtains fold, and when the faint pink lower border and red tops appear (only
-          near the storm's peak). The curtains are drawn as sheets standing on folded lines across the sky, each point
-          seen at its own distance, so a fold seen at an angle doubles back and is brighter where the line of sight runs
-          along it. It is an illustration of that record,
-          not a photograph or a model of the sky that night. One scroll through a night plays it from 18:00 CET, to
-          03:00 on 20 March and to 04:00 on 21 to 22 March, which holds that night's most active hour; the headlamp
-          photographs sit at the minute the phone took them, and each sky band at its night's most active minute.
+          The aurora in the night sections follows the Abisko magnetometer, minute by minute: the record sets its
+          strength and character, while its shapes are drawn. The X component's departure from the night's
+          early-evening level (the median of 16:00 to 18:00 UTC) and its rate of change, smoothed over {SMOOTH_SIGMA_MIN}
+          minutes and saturated at {DEV_SCALE_NT} nT and {RATE_SCALE_NT_MIN} nT per minute, set how
+          bright the curtains are, how sharp and quick the rays are, how many curtains are lit (after astronomical dusk
+          there is always at least a soft arc), and how rich the colour is: the magenta-pink lower border and the
+          red-violet tops appear only in the storm. Where the curtains stand does not follow the record: they are
+          sheets of light about {milesText(106)} up on folded lines along magnetic east-west, with
+          occasional curls, drifting slowly on their own clock, their rays along the field lines (inclination
+          about {INCLINATION}°, approximate) so that they converge towards the magnetic zenith, drawn through a wide lens
+          looking up. It is an illustration of that record, not a photograph or a model of the sky that night, and no
+          aurora photograph in the room is claimed for any replayed minute. Scrolling sets the minute the replay aims
+          for; the clock on screen follows it at no more than {CLOCK_CAP} replayed minutes a second, and the aurora's
+          character follows the record with a lag of a few seconds, so a fast scroll is a slow drift. One scroll through
+          a night plays it from 18:00 CET, to 03:00 on 20 March and to 04:00 on 21 to 22 March, which holds that
+          night's most active hour; the headlamp photographs, the only night frames with a real timestamp, sit at the
+          minute the phone took them.
         </span>
         <span class="colophon__line">
           Skyline: computed from {skyline.dataset.tiles.length} Copernicus DEM GLO-30 tiles for {views.join(' and ')},
@@ -90,10 +110,14 @@ const views = skyline.viewpoints.map((v) => `${v.label} (${v.lat.toFixed(4)}° N
           <a href={`https://www.wikidata.org/wiki/${lap?.qid}`}>Wikidata {lap?.qid}</a>. {skyline.dataset.notice}.
         </span>
         <span class="colophon__line">
-          Stars: the HYG catalogue to magnitude 4.6, placed for the replayed minute at the viewpoint. {starSources.attribution[0]}.
-          Twilight from the sun's altitude (NOAA solar position approximation); no aurora is drawn until the sun is four
-          degrees down, and it reaches full strength only once the sun is thirteen degrees down and the page's ground
-          itself is dark.
+          Stars: the HYG catalogue to magnitude 4.6, placed for the minute on the replay clock at the viewpoint (the
+          brightest come out first as the sky darkens). {starSources.attribution[0]}. Twilight from the sun's altitude
+          (NOAA solar position approximation): between the day and the second night the page passes through the colours
+          of that evening's clear twilight, from sunset ({clockCET(n2sig.start + sunsetM * 60000)} CET) to the sun {duskEnd.dep} degrees
+          down at {duskEnd.clock}, the evening's most active minute once the sky is dark, as the replay clock runs from
+          18:00; the colours themselves are drawn, not
+          measured. No aurora is drawn until the sun is five degrees down, and it reaches full strength once the sun is
+          fourteen degrees down.
         </span>
         <span class="colophon__line">
           Polar dial: coast from <a href={coast.dataset.licence_url}>{coast.dataset.name}</a> ({coast.dataset.licence}).

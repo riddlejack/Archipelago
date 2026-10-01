@@ -19,8 +19,9 @@ const first = displayable().filter((p) => p.id === PHOTO.tree);
 const amb = initialAmbient(room, first);
 const title = 'Abisko · Photography · Jack Riddle';
 // The aurora's colours, seeded from Jack's aurora photographs' own swatches (content.json): the most
-// saturated green and the most saturated blue-green among them. Pink and red have no swatch in his
-// frames; they come from the emission lines' hues (N2 lower border, 630 nm oxygen tops).
+// saturated green and the most saturated blue-green among them. Pink, red and violet have no swatch in
+// his frames; they come from the emission lines' hues (N2 lower border, 630 nm oxygen tops, N2+ blue
+// in the high rays), as a camera renders them.
 const auroraIds: string[] = [PHOTO.tree, PHOTO.snowmobiles, PHOTO.cabinAurora];
 const swatches = content.photos
   .filter((p) => auroraIds.includes(p.id))
@@ -30,7 +31,7 @@ const pickHue = (lo: number, hi: number) => swatches.filter((w) => w.oklch[2] >=
 const rgb = (hex: string) => [1, 3, 5].map((i) => Math.round((parseInt(hex.slice(i, i + 2), 16) / 255) * 1000) / 1000);
 const green = pickHue(135, 170);
 const teal = pickHue(170, 200);
-const palette = { ...(green ? { green: rgb(green.hex) } : {}), ...(teal ? { teal: rgb(teal.hex) } : {}), pink: [0.9, 0.28, 0.58], red: [0.55, 0.13, 0.27] };
+const palette = { ...(green ? { green: rgb(green.hex) } : {}), ...(teal ? { teal: rgb(teal.hex) } : {}), pink: [0.9, 0.28, 0.58], red: [0.62, 0.1, 0.17], violet: [0.42, 0.3, 0.8] };
 const lamp = content.photos.find((p) => p.id === PHOTO.headlamps);
 // The day layer's data (_day.ts): the recorded weather for every day photograph, and which rows are
 // the lake's (the crack hover).
@@ -62,7 +63,7 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figur
       <Clip slot="clip-sled-1" id="abisko-sled-1" />
       <Clip slot="clip-sled-2" id="abisko-sled-2" />
       <Clip slot="clip-lights" id="abisko-lights" />
-      <SkyBand slot="sky-night-one" night="night-one" vh={64} />
+      <SkyBand slot="sky-night-one" night="night-one" vh={82} />
       <SkyBand slot="sky-night-two" night="night-two" vh={100} />
       <PolarDial slot="instrument" />
       <div slot="team" class="team" data-team aria-hidden="true"><canvas></canvas></div>

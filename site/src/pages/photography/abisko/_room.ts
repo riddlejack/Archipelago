@@ -119,9 +119,10 @@ export function abiskoRoom(): RoomConfig {
         id: 'night-two',
         label: 'The lights',
         ground: 'dark',
-        // The blue hour before it is the night's open sky: the ground deepens from white through blue to
-        // black while the replayed storm night begins over the skyline at the gap's foot.
-        gap: { vh: 100, slot: 'sky-night-two' },
+        // The dusk before it is the night's open sky: the white page darkens through the colours of that
+        // evening's twilight (the sun's real altitude, drawn by _night.ts) to night, over the skyline at
+        // the gap's foot, in about two thirds of a screen.
+        gap: { vh: 66, slot: 'sky-night-two' },
         items: [
           // The ending: the signpost with the phone clip under it, and the cabin, tall, last.
           {

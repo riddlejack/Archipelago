@@ -1,82 +1,90 @@
-// The aurora drawn in code, in WebGL, on a panorama (bearing across, elevation up, one angular scale
-// both ways), from a few luminous curtains standing on an arc of the sky, the way the real thing
-// stands on a line of field-aligned precipitation.
+// The aurora drawn in code, in WebGL2, through the night sky's camera (camera.ts): a wide lens looking
+// up, so curtains rise from the skyline and tower overhead, their rays converging in perspective
+// towards the magnetic zenith.
 //
-// The geometry is the physical one, simplified. Each curtain is a vertical sheet whose foot is a
-// line in the horizontal plane: an arc along magnetic east-west at a distance D towards magnetic
-// north, folded by smooth noise (long swings, shorter folds and small curls, all slow in time, larger
-// when the field is disturbed). The foot line is sampled point by point and each point projected to
-// its own bearing and distance s, so a fold seen at an angle doubles back on the screen as an S, the
-// way folds look from the ground, rather than dipping into a V. A line of sight at elevation e meets
-// the sheet at height h = s tan(e) + s^2 / 2R, and the light is a function of that height: the lower
-// border near 105 km (lower in a substorm) is the brightest part but soft, green (557.7 nm) fading
-// upward through the rays, which reach their own uneven heights; red (630 nm) high up when the field
-// is well disturbed; a faint pink fringe under the border only near the night's peak. A sheet is
-// optically thin, so where the line of sight runs along it (a fold seen edge-on, the arc's far ends)
-// it is brighter by the path length, and where folds overlap their light adds.
+// The geometry, simplified from the physical one. Each curtain is a sheet of light standing on a foot
+// line about 105 km up, along magnetic east-west at a distance D towards magnetic north (negative:
+// south). The foot line is folded by smooth noise (long swings and shorter S-folds) and, now and then,
+// rolled into a curl; the folds evolve slowly on their own clock, and small ripples travel along them.
+// The sheet's vertical lines are field lines, tilted from the vertical by the field's inclination, so
+// each ray seen from the ground points at the magnetic zenith; an overhead sheet seen edge-on near
+// there is the corona. The foot line sinks with the Earth's curvature, so far curtains sit low on the
+// skyline. A sheet is optically thin: seen along its length (a fold edge-on) it is brighter by the
+// path length, and where sheets overlap their light adds.
 //
-// Two passes. The curtains are drawn as strips of quads (one per sample along the foot line,
-// from under the lower border to above the tallest ray) into an offscreen buffer at the canvas's
-// resolution, adding light. The composite pass blurs that a little across (a sheet has thickness),
-// adds the diffuse glow and the veil, the twilight and the night sky's own light, applies extinction
-// and the brightness from the record, soft-clips, and writes premultiplied light over the page.
+// Light along a sheet: a sharp but anti-aliased lower border; a yellow-green body (557.7 nm oxygen)
+// that is teal where it is dense and low; fine ray bundles of uneven height drifting along the sheet;
+// a magenta-pink fringe under the border of active rays (N2); red-violet in the tall tops at high
+// activity (630 nm oxygen, N2+ blue). How bright, how sharp, how rich and how fast all of that is comes
+// in as the character (pacing.ts), which the page reads from the magnetometer record; where the
+// curtains stand does not.
 //
-// Everything that varies comes in from the activity signal (activity.ts); the page decides which
-// minute is playing. The canvas is rendered at half resolution (the light is soft).
+// Passes: the curtains, adding light into a half-float buffer at device resolution (the quality
+// setting may lower it to hold the frame rate); a glow from a quarter-resolution blur of that light
+// (a long exposure's halo); the composite, which adds the veil between curtains, the twilight and the
+// night sky's own light, extinction, the hover and the rail's dimming, tone-maps, dithers against
+// banding and writes premultiplied light over the page.
 
-export interface AuroraParams {
-  /** CSS px of the viewport the canvas covers */
-  vw: number;
-  vh: number;
-  /** y (CSS px) of elevation zero */
-  horizonY: number;
-  /** CSS px per degree, both axes */
-  ppd: number;
-  /** bearing at CSS x = 0, degrees */
-  bearing0: number;
-  /** bearing of magnetic north, degrees */
+import type { Camera } from './camera';
+import type { Character } from './pacing';
+
+export interface CurtainDef {
+  /** distance of the unfolded foot line, km towards magnetic north (negative: south) */
+  D: number;
+  seed: number;
+  /** amplitude of the folds, km */
+  fold: number;
+  /** how many curls may form along it */
+  curls: number;
+  /** activity (pacing.ts units) at which it lights; 0 = always lit after dusk */
+  thr: number;
+  /** relative brightness */
+  weight: number;
+}
+
+export interface AuroraFrame {
+  cam: Camera;
+  /** bearing of magnetic north (declination) and the field's inclination, degrees */
   magNorth: number;
-  /** signed distance of the main arc, km (positive: towards magnetic north) */
-  arcKm: number;
-  intensity: number;
-  restless: number;
-  activity: number;
-  /** overall gain: 1 in an open sky band, lower behind the content (and with the ground's darkness) */
+  incl: number;
+  curtains: CurtainDef[];
+  lights: number[];
+  ch: Character;
+  /** the geometry's own clock and the ripples' integrated phase, seconds */
+  geoT: number;
+  rayT: number;
+  /** overall gain: 1 in an open sky band, lower behind the content */
   gain: number;
-  /** seconds, for the breathing; scroll does not move it */
-  time: number;
-  /** sun altitude (degrees) and azimuth, for the twilight glow */
   sunAlt: number;
   sunAz: number;
-  /** the rail's width (CSS px): the light is dimmed behind it */
   railW: number;
-  /** hover: centre (CSS px), radius, strength 0..1, and the pointer's x for the lean */
   hover: [number, number, number, number];
   leanX: number;
-  /** how far an open band deepens the ground above the horizon, 0..1 */
-  dark: number;
+  /** coverage of the sky's own colour above the horizon (an open band), 0..1 */
+  sky: number;
+  /** coverage of the sky's own colour over the whole screen, down to the land (the dusk passage) */
+  dusk: number;
   /** degrees over which the light fades out at the horizon when no land is drawn */
   soft: number;
-  /** palette, linear-ish sRGB 0..1 */
   green: [number, number, number];
   teal: [number, number, number];
   pink: [number, number, number];
   red: [number, number, number];
+  violet: [number, number, number];
 }
 
 const R_EARTH = 6371;
-/** samples along each curtain's foot line */
-const N_SAMPLES = 200;
-/** floats per vertex: x, y (CSS px), s, u, hl, top, w, foot */
-const STRIDE = 8;
-
-// --- noise, for the geometry (JS side) -------------------------------------------------------------
+const N_SAMPLES = 340;
+const MAX_CURTAINS = 8;
+/** floats per vertex: pos xyz, u | h, hl, top, w | n xyz, edge */
+const STRIDE = 12;
+const DEG = Math.PI / 180;
 
 function hash1(i: number): number {
   const s = Math.sin(i * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
 }
-/** 1D gradient noise with a quintic fade: smooth to the second derivative, about -1..1. */
+/** 1D gradient noise, quintic fade, about -1..1. */
 function gnoise(x: number): number {
   const i = Math.floor(x);
   const f = x - i;
@@ -90,143 +98,142 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-interface Curtain {
-  /** distance of the unfolded arc, km towards magnetic north */
-  D: number;
-  seed: number;
-  weight: number;
-}
-
-/**
- * The curtains for a state of the field: the main arc where the record puts it; as the field is
- * disturbed, a fainter arc equatorward of it (nearer, so higher in the sky and taller), and in a
- * storm more poleward (farther, lower, fainter). A secondary arc never sits overhead, where a sheet
- * is seen edge-on as a line from the horizon to the zenith.
- */
-function curtains(arc: number, a: number): Curtain[] {
-  const away = (d: number) => smoothstep(70, 170, Math.abs(d));
-  const eq = arc - 110 - 60 * a;
-  const pole = arc + 120 + 60 * a;
-  const far = arc + 260;
-  const farther = arc + 360;
-  return [
-    { D: farther, seed: 5, weight: smoothstep(0.6, 0.9, a) * 0.45 * away(farther) },
-    { D: far, seed: 4, weight: smoothstep(0.62, 0.9, a) * 0.5 * away(far) },
-    { D: pole, seed: 2, weight: smoothstep(0.45, 0.85, a) * 0.5 * away(pole) },
-    { D: arc, seed: 1, weight: 1 },
-    { D: eq, seed: 3, weight: smoothstep(0.32, 0.7, a) * 0.6 * away(eq) },
-  ];
-}
-
-const VERT_STRIP = `
-attribute vec4 a0; // x, y (CSS px), s (km), u (km along)
-attribute vec4 a1; // lower border height, ray top height (km), brightness, km per CSS px across
-uniform vec2 uView; // CSS px
-varying float vS;
-varying float vU;
-varying float vHl;
-varying float vTop;
-varying float vW;
-varying float vFoot;
-void main(){
-  vS = a0.z; vU = a0.w; vHl = a1.x; vTop = a1.y; vW = a1.z; vFoot = a1.w;
-  gl_Position = vec4(a0.x / uView.x * 2.0 - 1.0, 1.0 - a0.y / uView.y * 2.0, 0.0, 1.0);
-}
-`;
-
-const FRAG_STRIP = `
-precision highp float;
-uniform float uResY;    // canvas px
-uniform float uScale;   // canvas px per CSS px
-uniform float uHorizon; // CSS px
-uniform float uPpd;
-uniform float uT;
-uniform float uRest;
-uniform float uAct;
-uniform float uLeanX;
-uniform float uOut;     // scale of what is stored (1 in a float buffer, less in 8 bits)
-uniform vec3 uGreen;
-uniform vec3 uTeal;
-uniform vec3 uPink;
-uniform vec3 uRed;
-varying float vS;
-varying float vU;
-varying float vHl;
-varying float vTop;
-varying float vW;
-varying float vFoot;
-const float R = 6371.0;
-
+const NOISE_GLSL = `
 float hash(float n){ return fract(sin(n) * 43758.5453123); }
 float noise1(float x){
   float i = floor(x); float f = fract(x);
   float u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   return mix(hash(i), hash(i + 1.0), u);
 }
-// an octave's weight: fades out as its wavelength (km) comes near two canvas pixels at this distance
-float band(float lambda, float pxKm){ return smoothstep(2.0, 5.0, lambda / pxKm); }
-
-void main(){
-  if (vW < 0.0005) discard;
-  float y = (uResY - gl_FragCoord.y) / uScale;
-  float e = (uHorizon - y) / uPpd;
-  float te = tan(radians(clamp(e, -10.0, 89.5)));
-  float h = vS * te + vS * vS / (2.0 * R);
-  float rel = h - vHl;
-  float pxKm = vFoot / uScale;
-  // hover lean: the rays tilt towards the pointer, more the higher they reach
-  float uu = vU + uLeanX * clamp(rel / 150.0, 0.0, 1.5);
-  float t = uT;
-  // the rays: three scales along the sheet, drifting slowly (faster when the field is restless);
-  // the finest fade out where they would be finer than the screen can show
-  float drift = t * (0.25 + 2.2 * uRest);
-  float b1 = band(4.0, pxKm);
-  float b2 = band(13.0, pxKm);
-  float r1 = mix(0.5, noise1(uu * 0.21 + drift), b1);
-  float r1b = mix(0.5, noise1(uu * 0.34 - drift * 0.7 + 40.0), b1);
-  float r2 = mix(0.5, noise1(uu * 0.075 - drift * 0.3 + 7.0), b2);
-  float r3 = noise1(uu * 0.02 + t * 0.008 + 3.0);
-  float sharp = 1.3 + 2.6 * uRest + 1.4 * uAct;
-  float fine = 0.5 * (pow(r1, sharp) + pow(r1b, sharp + 0.6));
-  // brightness of a ray, and its own height: uneven, from the coarse and middle scales
-  float rays = 0.35 + 0.9 * fine * (0.5 + r2) + 0.35 * r2;
-  float topF = vHl + (vTop - vHl) * (0.35 + 0.75 * r2 * (0.55 + 0.45 * r3) + 0.25 * fine);
-  // the lower border: soft, a quick rise with a broad glow under it
-  float below = min(rel, 0.0);
-  float ab = max(rel, 0.0);
-  float rise = 0.7 * exp(below / (3.6 + 2.0 * (1.0 - uRest))) + 0.3 * exp(below / 26.0);
-  // brightest just above the border, then the rays' long faint tails up to each ray's top
-  float body = exp(-ab / (8.0 + 10.0 * (1.0 - uAct))) * (0.85 + 0.15 * smoothstep(0.0, 3.0, rel));
-  float tail = exp(-ab / (34.0 + 46.0 * uAct)) * smoothstep(topF, topF - 45.0, h);
-  float g = rise * (body * (0.55 + 0.5 * rays) + tail * 0.8 * rays);
-  // red-violet tops, high and diffuse, only when the field is well disturbed
-  float redAmt = smoothstep(0.75, 0.97, uAct) * 0.07;
-  float rd = exp(-pow((h - 225.0 - 40.0 * r3) / (60.0 + 25.0 * uAct), 2.0)) * redAmt * (0.3 + 0.7 * r2);
-  // a faint pink fringe under the green border, only near a strong substorm's peak
-  float pinkAmt = smoothstep(0.8, 0.98, uAct) * (0.4 + 0.6 * uRest) * 0.14;
-  float pk = exp(-pow((rel + 4.0) / 5.0, 2.0)) * pinkAmt * (0.4 + rays);
-  vec3 col = mix(uGreen, uTeal, clamp(0.08 + ab / 150.0, 0.0, 0.7));
-  vec3 light = (col * g + uRed * rd + uPink * pk) * vW;
-  gl_FragColor = vec4(light * uOut, 1.0);
+float noise2(vec2 x){
+  vec2 i = floor(x); vec2 f = fract(x);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float n = i.x + i.y * 57.0;
+  return mix(mix(hash(n), hash(n + 1.0), u.x), mix(hash(n + 57.0), hash(n + 58.0), u.x), u.y);
 }
 `;
 
-const VERT_QUAD = `
-attribute vec2 p;
-void main(){ gl_Position = vec4(p, 0.0, 1.0); }
+const CAM_GLSL = `
+uniform vec3 uR; uniform vec3 uU; uniform vec3 uF;
+uniform vec2 uC;     // principal point, CSS px
+uniform float uFocal; // CSS px
+uniform vec2 uView;  // CSS px
 `;
 
-const FRAG_COMPOSITE = `
+const VERT_STRIP = `#version 300 es
+in vec4 a0; in vec4 a1; in vec4 a2;
+${CAM_GLSL}
+out vec3 vPos; out float vU; out float vH; out float vHl; out float vTop; out float vW; out vec3 vN;
+void main(){
+  vec3 p = a0.xyz;
+  vPos = p; vU = a0.w; vH = a1.x; vHl = a1.y; vTop = a1.z; vW = a1.w; vN = a2.xyz;
+  float w = dot(p, uF);
+  float x = dot(p, uR);
+  float y = dot(p, uU);
+  gl_Position = vec4((2.0 * uC.x / uView.x - 1.0) * w + (2.0 * uFocal / uView.x) * x,
+                     (1.0 - 2.0 * uC.y / uView.y) * w + (2.0 * uFocal / uView.y) * y,
+                     0.0, w);
+}
+`;
+
+const FRAG_STRIP = `#version 300 es
 precision highp float;
+in vec3 vPos; in float vU; in float vH; in float vHl; in float vTop; in float vW; in vec3 vN;
+uniform float uRayT;
+uniform float uSharp;
+uniform float uRich;
+uniform float uLean;
+uniform float uOut;
+uniform vec3 uGreen; uniform vec3 uTeal; uniform vec3 uPink; uniform vec3 uRed; uniform vec3 uViolet;
+out vec4 o;
+${NOISE_GLSL}
+// an octave fades out as it comes near a pixel's footprint (cycles per pixel f * du)
+float lim(float n, float freq, float du){ return mix(0.5, n, 1.0 - smoothstep(0.18, 0.45, freq * du)); }
+void main(){
+  if (vW < 0.0005) discard;
+  float h = vH;
+  float rel = h - vHl;
+  float du = max(fwidth(vU), 1e-4);
+  float dh = max(fwidth(vH), 1e-3);
+  float uu = vU + uLean * clamp(rel / 150.0, 0.0, 1.5);
+  float t = uRayT;
+  // the rays: four scales along the sheet, drifting at their own speeds
+  float f1 = lim(noise1(uu * 0.62 + t * 0.55), 0.62, du);
+  float f2 = lim(noise1(uu * 0.23 - t * 0.31 + 40.0), 0.23, du);
+  float f3 = lim(noise1(uu * 0.081 + t * 0.12 + 7.0), 0.081, du);
+  float f4 = noise1(uu * 0.024 + t * 0.03 + 3.0);
+  float sh = 1.2 + 3.2 * uSharp;
+  float fine = 0.55 * pow(f1, sh) + 0.45 * pow(f2, sh * 0.8);
+  float rays = clamp(0.26 + 1.15 * fine * (0.4 + f3) + 0.22 * f3 * f4, 0.0, 1.8);
+  // each ray reaches its own height
+  float topF = min(vTop, vHl + (vTop - vHl) * (0.3 + 0.6 * f3 * (0.55 + 0.45 * f4) + 0.15 * fine));
+  float ab = max(rel, 0.0);
+  // the lower border: sharp, but never sharper than a pixel, with a faint glow under it
+  float edgeW = max(1.2, dh * 1.5);
+  float edge = smoothstep(-edgeW, edgeW * 0.6, rel) * 0.85 + 0.15 * exp(min(rel, 0.0) / 12.0);
+  // brightest just above the border, then the rays' long tails up to each ray's own top
+  float prof = 0.6 * exp(-ab / (13.0 + 14.0 * (1.0 - uSharp))) + 0.4 * exp(-ab / (45.0 + 80.0 * uRich)) * smoothstep(topF, topF - 60.0, h);
+  float body = prof;
+  float g = edge * prof * rays;
+  // optically thin: brighter where the line of sight runs along the sheet
+  vec3 v = normalize(vPos);
+  float c = abs(dot(v, vN));
+  float path = min(2.6, inversesqrt(c * c + 0.12));
+  // colour by height, as the emissions layer: the yellow-green body (557.7 nm), teal and blue-green
+  // up the rays, violet-blue where they thin out high up; red-violet in the tall tops when the field is
+  // well disturbed (630 nm); a magenta-pink fringe under the border of active rays (N2)
+  vec3 col = mix(uGreen, uTeal, smoothstep(25.0, 120.0, rel) * 0.85 + 0.15 * (1.0 - rays * 0.7));
+  col = mix(col, uViolet, smoothstep(110.0, 260.0, rel) * (0.45 + 0.35 * uRich));
+  float rd = exp(-pow((h - 250.0 - 40.0 * f4) / 85.0, 2.0)) * uRich * uRich * 0.26 * (0.25 + 0.75 * f4) * (0.5 + 0.5 * rays);
+  float pkW = max(3.5, dh * 1.5);
+  float pk = exp(-pow((rel + 2.5) / pkW, 2.0)) * uRich * uRich * 1.1 * rays * f2 * f2 * smoothstep(0.3, 0.9, uSharp);
+  vec3 light = (col * g + uRed * rd + uPink * pk) * vW * path;
+  o = vec4(light * uOut, 1.0);
+}
+`;
+
+const VERT_QUAD = `#version 300 es
+in vec2 p;
+out vec2 vUv;
+void main(){ vUv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }
+`;
+
+// quarter-resolution downsample (16 texels through 4 bilinear taps)
+const FRAG_DOWN = `#version 300 es
+precision highp float;
+in vec2 vUv;
 uniform sampler2D uTex;
-uniform vec2 uRes;      // canvas px
-uniform float uScale;   // canvas px per CSS px
-uniform float uHorizon; // CSS px
-uniform float uPpd;
-uniform float uB0;
-uniform float uMagN;
-uniform float uArc;
-uniform float uInt;
+uniform vec2 uTexel; // of the source
+out vec4 o;
+void main(){
+  vec2 d = uTexel;
+  o = 0.25 * (texture(uTex, vUv + vec2(-d.x, -d.y)) + texture(uTex, vUv + vec2(d.x, -d.y)) + texture(uTex, vUv + vec2(-d.x, d.y)) + texture(uTex, vUv + vec2(d.x, d.y)));
+}
+`;
+
+const FRAG_BLUR = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uDir; // texel step
+out vec4 o;
+void main(){
+  vec4 s = texture(uTex, vUv) * 0.2270;
+  s += (texture(uTex, vUv + uDir * 1.3846) + texture(uTex, vUv - uDir * 1.3846)) * 0.3162;
+  s += (texture(uTex, vUv + uDir * 3.2308) + texture(uTex, vUv - uDir * 3.2308)) * 0.0703;
+  o = s;
+}
+`;
+
+const FRAG_COMPOSITE = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uLight;
+uniform sampler2D uGlow;
+uniform vec2 uRes;     // canvas px
+uniform float uScale;  // canvas px per CSS px
+${CAM_GLSL}
+uniform float uBright;
 uniform float uAct;
 uniform float uGain;
 uniform float uT;
@@ -236,72 +243,74 @@ uniform float uRail;
 uniform vec4 uHover;
 uniform vec3 uGreen;
 uniform vec3 uTeal;
-uniform float uDark;
+uniform float uSky;
+uniform float uDusk;
 uniform float uSoft;
-uniform float uIn;      // 1 / the strips' storage scale
+uniform float uIn;
+out vec4 o;
+${NOISE_GLSL}
 
-const float R = 6371.0;
-float hash(float n){ return fract(sin(n) * 43758.5453123); }
-float noise1(float x){
-  float i = floor(x); float f = fract(x);
-  float u = f * f * (3.0 - 2.0 * f);
-  return mix(hash(i), hash(i + 1.0), u);
+// The sky's own colour (display RGB), from the sun's depression below the horizon, the elevation and
+// the angle from the sun's bearing: zenith and horizon colours of a clear twilight, interpolated.
+vec3 lerp3(float x, float x0, vec3 a, float x1, vec3 b){ return mix(a, b, clamp((x - x0) / (x1 - x0), 0.0, 1.0)); }
+vec3 zenithCol(float d){
+  vec3 c = lerp3(d, -2.0, vec3(0.66, 0.77, 0.90), 0.0, vec3(0.52, 0.65, 0.84));
+  c = d > 0.0 ? lerp3(d, 0.0, vec3(0.52, 0.65, 0.84), 3.0, vec3(0.31, 0.43, 0.68)) : c;
+  c = d > 3.0 ? lerp3(d, 3.0, vec3(0.31, 0.43, 0.68), 6.0, vec3(0.14, 0.20, 0.42)) : c;
+  c = d > 6.0 ? lerp3(d, 6.0, vec3(0.14, 0.20, 0.42), 9.0, vec3(0.055, 0.075, 0.21)) : c;
+  c = d > 9.0 ? lerp3(d, 9.0, vec3(0.055, 0.075, 0.21), 12.0, vec3(0.022, 0.032, 0.09)) : c;
+  c = d > 12.0 ? lerp3(d, 12.0, vec3(0.022, 0.032, 0.09), 18.0, vec3(0.004, 0.010, 0.016)) : c;
+  return c;
 }
-float noise2(vec2 x){
-  vec2 i = floor(x); vec2 f = fract(x);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  float n = i.x + i.y * 57.0;
-  return mix(mix(hash(n), hash(n + 1.0), u.x), mix(hash(n + 57.0), hash(n + 58.0), u.x), u.y);
+// towards the sun: warm, then deep red, then gone
+vec3 sunHorizon(float d){
+  vec3 c = lerp3(d, -2.0, vec3(0.99, 0.90, 0.74), 0.0, vec3(0.99, 0.80, 0.56));
+  c = d > 0.0 ? lerp3(d, 0.0, vec3(0.99, 0.80, 0.56), 3.0, vec3(0.96, 0.60, 0.38)) : c;
+  c = d > 3.0 ? lerp3(d, 3.0, vec3(0.96, 0.60, 0.38), 6.0, vec3(0.66, 0.34, 0.27)) : c;
+  c = d > 6.0 ? lerp3(d, 6.0, vec3(0.66, 0.34, 0.27), 9.0, vec3(0.25, 0.13, 0.17)) : c;
+  c = d > 9.0 ? lerp3(d, 9.0, vec3(0.25, 0.13, 0.17), 13.0, vec3(0.05, 0.045, 0.08)) : c;
+  c = d > 13.0 ? lerp3(d, 13.0, vec3(0.05, 0.045, 0.08), 18.0, vec3(0.008, 0.016, 0.02)) : c;
+  return c;
+}
+// away from the sun: the pink of the Belt of Venus, then the Earth's shadow, slate blue, then night
+vec3 antiHorizon(float d){
+  vec3 c = lerp3(d, -2.0, vec3(0.90, 0.84, 0.84), 0.0, vec3(0.88, 0.72, 0.74));
+  c = d > 0.0 ? lerp3(d, 0.0, vec3(0.88, 0.72, 0.74), 3.0, vec3(0.62, 0.52, 0.64)) : c;
+  c = d > 3.0 ? lerp3(d, 3.0, vec3(0.62, 0.52, 0.64), 6.0, vec3(0.26, 0.26, 0.42)) : c;
+  c = d > 6.0 ? lerp3(d, 6.0, vec3(0.26, 0.26, 0.42), 9.0, vec3(0.09, 0.10, 0.21)) : c;
+  c = d > 9.0 ? lerp3(d, 9.0, vec3(0.09, 0.10, 0.21), 13.0, vec3(0.025, 0.035, 0.08)) : c;
+  c = d > 13.0 ? lerp3(d, 13.0, vec3(0.025, 0.035, 0.08), 18.0, vec3(0.008, 0.016, 0.02)) : c;
+  return c;
 }
 
 void main(){
-  vec2 frag = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale;  // CSS px, y down
+  vec2 frag = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale; // CSS px, y down
   float x = frag.x;
-  float b = uB0 + x / uPpd;
-  float e = (uHorizon - frag.y) / uPpd;
-  if (e < -2.0 - uSoft) { gl_FragColor = vec4(0.0); return; }
+  vec3 dir = normalize(uF + (frag.x - uC.x) / uFocal * uR - (frag.y - uC.y) / uFocal * uU);
+  float e = degrees(asin(clamp(dir.z, -1.0, 1.0)));
+  float b = degrees(atan(dir.x, dir.y));
   float ee = max(e, 0.05);
+  float dep = -uSunAlt;
 
-  // the curtains, blurred a little across: a sheet has thickness, and a fold's edge is soft
-  vec2 tc = gl_FragCoord.xy / uRes;
-  float dx = 1.0 / uRes.x;
-  vec3 light = (texture2D(uTex, tc).rgb * 0.24
-    + (texture2D(uTex, tc + vec2(dx, 0.0)).rgb + texture2D(uTex, tc - vec2(dx, 0.0)).rgb) * 0.18
-    + (texture2D(uTex, tc + vec2(2.0 * dx, 0.0)).rgb + texture2D(uTex, tc - vec2(2.0 * dx, 0.0)).rgb) * 0.1
-    + (texture2D(uTex, tc + vec2(3.0 * dx, 0.0)).rgb + texture2D(uTex, tc - vec2(3.0 * dx, 0.0)).rgb) * 0.04
-    + (texture2D(uTex, tc + vec2(0.0, 1.0 / uRes.y)).rgb + texture2D(uTex, tc - vec2(0.0, 1.0 / uRes.y)).rgb) * 0.06) * uIn;
+  vec3 light = texture(uLight, vUv).rgb * uIn;
+  vec3 glow = texture(uGlow, vUv).rgb * uIn;
+  // a long exposure's halo, a little bluer than the light it comes from
+  light += glow * vec3(0.55, 0.75, 0.85) * 0.8;
 
-  // the veil: when the field is well disturbed the whole sky between and behind the curtains glows a
-  // faint green, patchy, strongest in the middle heights of the sky
+  // the veil: the whole sky between and behind the curtains glows faintly when the aurora is up,
+  // patchy, strongest in the middle of the sky
   {
-    float va = smoothstep(0.42, 0.85, uAct);
-    float n = noise2(vec2(b * 0.035 + uT * 0.002, ee * 0.05 - uT * 0.001)) * 0.6 + noise2(vec2(b * 0.11, ee * 0.15 + uT * 0.003)) * 0.4;
-    float shape = smoothstep(0.0, 10.0, ee) * exp(-ee / 50.0);
-    light += mix(uGreen, uTeal, 0.35) * va * (0.03 + 0.1 * uInt) * shape * (0.45 + 0.9 * n);
+    float n = noise2(vec2(b * 0.03 + uT * 0.004, ee * 0.045 - uT * 0.002)) * 0.6 + noise2(vec2(b * 0.09 - uT * 0.003, ee * 0.12)) * 0.4;
+    float shape = smoothstep(0.0, 12.0, ee) * (0.55 + 0.45 * exp(-ee / 45.0));
+    light += mix(uTeal, uGreen, 0.45) * (0.015 + 0.09 * smoothstep(0.12, 0.8, uAct)) * shape * (0.4 + 0.9 * n);
   }
 
   // atmospheric extinction (Kasten and Young air mass), stronger for blue
   float am = 1.0 / (sin(radians(ee)) + 0.50572 * pow(ee + 6.07995, -1.6364));
-  vec3 ext = exp(-vec3(0.10, 0.07, 0.16) * (am - 1.0) * 0.6);
-  light *= ext;
-
-  // brightness from the record, with a floor so the quiet arc is still there; none while the sun is
-  // less than four degrees down, full only once it is thirteen degrees down (the sky is too bright before)
-  float dep = -uSunAlt;
-  float bright = (0.32 + 1.25 * pow(uInt, 0.85)) * uGain * smoothstep(4.0, 13.0, dep);
-  light *= bright * 0.95;
-
-  // twilight: the sky's own glow while the sun is less than 18 degrees down, strongest low and
-  // towards the sun's azimuth; it fades with the sun's depression
-  float tw = smoothstep(18.0, 4.0, dep);
-  float toward = 0.5 + 0.5 * cos(radians(b - uSunAz));
-  vec3 twc = mix(vec3(0.05, 0.11, 0.24), vec3(0.22, 0.20, 0.28), toward * smoothstep(9.0, 2.0, dep));
-  light += twc * tw * exp(-ee / (10.0 + 14.0 * tw)) * 0.9 * uGain;
-  // the night sky's own brightness, rising towards the horizon with the air mass (the curtains'
-  // light scattered, airglow): it keeps the land a shade darker than the sky above it
-  light += vec3(0.016, 0.034, 0.030) * (1.0 - exp(-0.35 * am)) * (0.5 + 0.9 * uInt) * uGain * smoothstep(4.0, 13.0, dep);
-  // airglow, a very faint green band about ten degrees up on a dark night
-  light += vec3(0.008, 0.018, 0.010) * exp(-pow((ee - 10.0) / 8.0, 2.0)) * smoothstep(12.0, 18.0, dep) * uGain;
+  light *= exp(-vec3(0.10, 0.07, 0.16) * (am - 1.0) * 0.6);
+  // brightness from the record (the character), with the dusk: no aurora while the sun is less than
+  // five degrees down, full once it is fourteen degrees down
+  light *= uBright * uGain * smoothstep(5.0, 14.0, dep) * 0.72;
 
   // hover: the curtain behind the photograph brightens gently around it
   if (uHover.w > 0.001) {
@@ -310,59 +319,78 @@ void main(){
   }
   // behind the rail, faint
   light *= mix(0.22, 1.0, smoothstep(uRail - 60.0, uRail + 80.0, x));
-  // below the horizon the land takes over (the silhouette layer draws it); with no land drawn (the
-  // band has scrolled away) the light fades out softly instead of stopping at a line
+  // below the horizon the land takes over; with no land drawn the light fades out softly
   light *= smoothstep(-2.0 - uSoft, uSoft * 0.6, e);
 
-  // soft-clip so bright curtains saturate like light, not like paint: on the brightest channel, so a
-  // bright curtain stays green (as in a photograph) instead of washing to white
+  // soft-clip on the brightest channel, so a bright curtain stays green and its core goes towards a
+  // pale yellow-green, as in a photograph, instead of washing to white
   float lm = max(light.r, max(light.g, light.b));
-  light *= lm > 1e-5 ? (1.0 - exp(-lm * 1.6)) / lm : 1.6;
-  light = mix(light, vec3(1.0 - exp(-lm * 1.6)), smoothstep(1.4, 3.5, lm) * 0.35);
-  // a whisper of noise against banding in the faint gradients
-  light += (hash(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) - 0.5) / 255.0;
+  light *= lm > 1e-5 ? (1.0 - exp(-lm * 1.5)) / lm : 1.5;
+  float sat = 1.0 - exp(-lm * 1.5);
+  light += vec3(0.30, 0.10, 0.12) * smoothstep(0.75, 1.0, sat) * sat * 0.5;
   light = max(light, 0.0);
-  // an open band deepens the page's ground to a night sky above the horizon (the band is a window
-  // onto the dark; the gutters keep the page's tint)
-  float dark = uDark * smoothstep(-1.0, 1.5, e);
-  vec3 darkCol = vec3(0.004, 0.012, 0.012) * dark;
+
+  // the sky's own colour: twilight from the sun, and the night sky's own light (the curtains' light
+  // scattered, airglow) brightening towards the horizon
+  float toward = pow(0.5 + 0.5 * cos(radians(b - uSunAz)), 1.6);
+  vec3 hor = mix(antiHorizon(dep), sunHorizon(dep), toward);
+  float sc = 9.0 + 0.6 * clamp(dep, 0.0, 12.0);
+  vec3 sky = mix(hor, zenithCol(dep), 1.0 - exp(-ee / sc));
+  // the Earth's shadow: low and away from the sun, a slate band under the pink, early in the dusk
+  sky = mix(sky, vec3(0.30, 0.36, 0.52) * zenithCol(dep).b * 2.2, (1.0 - toward) * smoothstep(8.0, 1.0, dep) * smoothstep(0.0, 0.5, dep + 0.5) * exp(-ee / (1.5 + 0.6 * max(dep, 0.0))) * 0.55);
+  float night = smoothstep(10.0, 18.0, dep);
+  sky += (vec3(0.010, 0.030, 0.028) * (1.0 - exp(-0.35 * am)) * (0.4 + 0.8 * uBright) + vec3(0.006, 0.014, 0.008) * exp(-pow((ee - 10.0) / 8.0, 2.0))) * night;
+  // land under the dusk: the sky's horizon colour, darkened (the skyline is drawn over it)
+  vec3 land = mix(hor * 0.16, vec3(0.008, 0.012, 0.018), smoothstep(0.0, -5.0, e));
+  vec3 skyCol = e >= 0.0 ? sky : mix(sky, land, smoothstep(0.0, -1.5, e));
+  float cov = max(uSky * smoothstep(-1.0, 1.5, e), uDusk);
+  // dither against banding, a little stronger where the sky is smooth and dark
+  float dn = (hash(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) + hash(dot(gl_FragCoord.xy, vec2(39.3468, 11.135))) - 1.0) / 255.0;
   float m = max(light.r, max(light.g, light.b));
-  // premultiplied light over that: coverage follows the light, so a faint curtain is nearly additive
-  // and a bright one carries its own colour
-  gl_FragColor = vec4(light + darkCol * (1.0 - m), max(dark, m));
+  vec3 outc = light + skyCol * cov * (1.0 - m) + dn;
+  o = vec4(max(outc, 0.0), max(cov, m));
 }
 `;
 
-type GL = WebGLRenderingContext;
+type GL = WebGL2RenderingContext;
+
+interface Target {
+  tex: WebGLTexture;
+  fbo: WebGLFramebuffer;
+  w: number;
+  h: number;
+}
 
 export class AuroraRenderer {
   readonly canvas: HTMLCanvasElement;
   private gl: GL;
   private strip: WebGLProgram;
+  private down: WebGLProgram;
+  private blur: WebGLProgram;
   private comp: WebGLProgram;
-  private ls: Record<string, WebGLUniformLocation | null> = {};
-  private lc: Record<string, WebGLUniformLocation | null> = {};
+  private u = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   private quad: WebGLBuffer;
   private vbuf: WebGLBuffer;
-  private verts = new Float32Array(5 * (N_SAMPLES - 1) * 6 * STRIDE);
-  private fbo: WebGLFramebuffer;
-  private tex: WebGLTexture;
-  private texType: number;
-  private outScale = 1;
-  private fw = 0;
-  private fh = 0;
-  private aStrip0 = -1;
-  private aStrip1 = -1;
-  private aQuad = -1;
-  scale = 0.5;
+  private verts = new Float32Array(MAX_CURTAINS * 2 * (N_SAMPLES - 1) * 6 * STRIDE);
+  private light: Target;
+  private g1: Target;
+  private g2: Target;
+  private fmt: { internal: number; type: number; outScale: number };
+  private stripVao: WebGLVertexArrayObject;
+  private quadVao: WebGLVertexArrayObject;
+  /** canvas px per CSS px; the page lowers it to hold the frame rate */
+  scale = 1;
+  /** debug: wait for the GPU after each draw and record how long the draw took (ms) */
+  timing = false;
+  lastMs = 0;
 
   static create(canvas: HTMLCanvasElement): AuroraRenderer | null {
-    const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false, preserveDrawingBuffer: true, powerPreference: 'low-power' });
+    const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, alpha: true, antialias: false, preserveDrawingBuffer: true, powerPreference: 'default' });
     if (!gl) return null;
     try {
       return new AuroraRenderer(canvas, gl);
     } catch (e) {
-      console.warn('aurora: WebGL program failed', e);
+      console.warn('aurora: WebGL2 program failed', e);
       return null;
     }
   }
@@ -381,248 +409,341 @@ export class AuroraRenderer {
       const p = gl.createProgram()!;
       gl.attachShader(p, sh(gl.VERTEX_SHADER, v));
       gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f));
+      gl.bindAttribLocation(p, 0, v.includes('in vec2 p;') ? 'p' : 'a0');
+      if (!v.includes('in vec2 p;')) {
+        gl.bindAttribLocation(p, 1, 'a1');
+        gl.bindAttribLocation(p, 2, 'a2');
+      }
       gl.linkProgram(p);
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link');
+      this.u.set(p, new Map());
       return p;
     };
     this.strip = prog(VERT_STRIP, FRAG_STRIP);
+    this.down = prog(VERT_QUAD, FRAG_DOWN);
+    this.blur = prog(VERT_QUAD, FRAG_BLUR);
     this.comp = prog(VERT_QUAD, FRAG_COMPOSITE);
-    for (const n of ['uView', 'uResY', 'uScale', 'uHorizon', 'uPpd', 'uT', 'uRest', 'uAct', 'uLeanX', 'uOut', 'uGreen', 'uTeal', 'uPink', 'uRed'])
-      this.ls[n] = gl.getUniformLocation(this.strip, n);
-    for (const n of ['uTex', 'uRes', 'uScale', 'uHorizon', 'uPpd', 'uB0', 'uMagN', 'uArc', 'uInt', 'uAct', 'uGain', 'uT', 'uSunAlt', 'uSunAz', 'uRail', 'uHover', 'uGreen', 'uTeal', 'uDark', 'uSoft', 'uIn'])
-      this.lc[n] = gl.getUniformLocation(this.comp, n);
-    this.aStrip0 = gl.getAttribLocation(this.strip, 'a0');
-    this.aStrip1 = gl.getAttribLocation(this.strip, 'a1');
-    this.aQuad = gl.getAttribLocation(this.comp, 'p');
+
     this.quad = gl.createBuffer()!;
+    this.quadVao = gl.createVertexArray()!;
+    gl.bindVertexArray(this.quadVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    for (const p of [this.down, this.blur, this.comp]) {
+      const a = gl.getAttribLocation(p, 'p');
+      if (a >= 0) {
+        gl.enableVertexAttribArray(a);
+        gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+      }
+    }
     this.vbuf = gl.createBuffer()!;
+    this.stripVao = gl.createVertexArray()!;
+    gl.bindVertexArray(this.stripVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbuf);
     gl.bufferData(gl.ARRAY_BUFFER, this.verts.byteLength, gl.DYNAMIC_DRAW);
-    // the offscreen buffer: half floats where the device can render to them, else 8 bits scaled down
-    const hf = gl.getExtension('OES_texture_half_float');
-    const hfc = gl.getExtension('EXT_color_buffer_half_float');
-    this.tex = gl.createTexture()!;
-    this.fbo = gl.createFramebuffer()!;
-    this.texType = hf && hfc ? hf.HALF_FLOAT_OES : gl.UNSIGNED_BYTE;
-    if (!this.allocTarget(4, 4)) {
-      this.texType = gl.UNSIGNED_BYTE;
-      if (!this.allocTarget(4, 4)) throw new Error('no render target');
+    ['a0', 'a1', 'a2'].forEach((n, k) => {
+      const a = gl.getAttribLocation(this.strip, n);
+      if (a < 0) return;
+      gl.enableVertexAttribArray(a);
+      gl.vertexAttribPointer(a, 4, gl.FLOAT, false, STRIDE * 4, k * 16);
+    });
+    gl.bindVertexArray(null);
+
+    // half floats where the device can render to them, else 8 bits scaled down
+    const cbf = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float');
+    gl.getExtension('OES_texture_float_linear');
+    this.fmt = cbf ? { internal: gl.RGBA16F, type: gl.HALF_FLOAT, outScale: 1 } : { internal: gl.RGBA8, type: gl.UNSIGNED_BYTE, outScale: 0.25 };
+    const mk = (): Target => ({ tex: gl.createTexture()!, fbo: gl.createFramebuffer()!, w: 0, h: 0 });
+    this.light = mk();
+    this.g1 = mk();
+    this.g2 = mk();
+    if (!this.alloc(this.light, 4, 4)) {
+      this.fmt = { internal: gl.RGBA8, type: gl.UNSIGNED_BYTE, outScale: 0.25 };
+      if (!this.alloc(this.light, 4, 4)) throw new Error('no render target');
     }
-    this.outScale = this.texType === gl.UNSIGNED_BYTE ? 0.25 : 1;
   }
 
-  private allocTarget(w: number, h: number): boolean {
+  private loc(p: WebGLProgram, n: string): WebGLUniformLocation | null {
+    const m = this.u.get(p)!;
+    if (!m.has(n)) m.set(n, this.gl.getUniformLocation(p, n));
+    return m.get(n)!;
+  }
+
+  private alloc(t: Target, w: number, h: number): boolean {
+    if (t.w === w && t.h === h) return true;
     const gl = this.gl;
-    gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, this.texType, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.tex, 0);
+    gl.texImage2D(gl.TEXTURE_2D, 0, this.fmt.internal, w, h, 0, gl.RGBA, this.fmt.type, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0);
     const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (ok) {
-      this.fw = w;
-      this.fh = h;
+      t.w = w;
+      t.h = h;
     }
     return ok;
   }
 
-  resize(vw: number, vh: number): void {
+  private resize(vw: number, vh: number): void {
     const w = Math.max(1, Math.round(vw * this.scale));
     const h = Math.max(1, Math.round(vh * this.scale));
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
     }
-    if (this.fw !== w || this.fh !== h) this.allocTarget(w, h);
+    this.alloc(this.light, w, h);
+    const gw = Math.max(1, Math.round(w / 4));
+    const gh = Math.max(1, Math.round(h / 4));
+    this.alloc(this.g1, gw, gh);
+    this.alloc(this.g2, gw, gh);
   }
 
-  /** The curtains' strips for this state, as triangles in CSS px; returns the vertex count. */
-  private geometry(q: AuroraParams): number {
+  /** The curtains' strips as triangles in local km; returns the vertex count. */
+  private geometry(q: AuroraFrame): number {
     const out = this.verts;
-    const a = q.activity;
-    const rest = q.restless;
-    const t = q.time;
-    const bc = q.bearing0 + q.vw / 2 / q.ppd;
-    const toX = (bearing: number) => (bc - q.bearing0 + ((((bearing - bc + 540) % 360) + 360) % 360) - 180) * q.ppd;
-    const elev = (h: number, s: number) => (Math.atan2(h - (s * s) / (2 * R_EARTH), s) * 180) / Math.PI;
-    const kmPerPx = (Math.PI / 180) / q.ppd;
+    const t = q.geoT;
+    const rt = q.rayT;
+    const mn = [Math.sin(q.magNorth * DEG), Math.cos(q.magNorth * DEG)];
+    const me = [Math.cos(q.magNorth * DEG), -Math.sin(q.magNorth * DEG)];
+    const ci = Math.cos(q.incl * DEG);
+    const si = Math.sin(q.incl * DEG);
+    // up along the field: tilted towards magnetic south
+    const bv = [-mn[0] * ci, -mn[1] * ci, si];
+    const rich = q.ch.rich;
     let n = 0;
-    const xs = new Float32Array(N_SAMPLES);
-    const A = new Float32Array(N_SAMPLES);
-    const C = new Float32Array(N_SAMPLES);
-    const rec = new Float32Array(N_SAMPLES * 12);
-    for (const cu of curtains(q.arcKm, a)) {
-      if (cu.weight < 0.01) continue;
-      const Dm = Math.max(Math.abs(cu.D), 140);
-      const Umax = 2200;
-      const T = Math.asinh(Umax / Dm);
+    const PX = new Float32Array(N_SAMPLES);
+    const PY = new Float32Array(N_SAMPLES);
+    const U = new Float32Array(N_SAMPLES);
+    const rec = new Float32Array(N_SAMPLES * 16);
+    // each curtain is drawn as two sheets a few kilometres apart, with their own rays: a curtain has
+    // depth, and seen edge-on it is a soft band rather than a line
+    const layers: [CurtainDef, number, number][] = [];
+    q.curtains.forEach((cu, k) => {
+      if (k < MAX_CURTAINS) for (let L = 0; L < 2; L++) layers.push([cu, (q.lights[k] ?? 0) * 0.56, L]);
+    });
+    layers.forEach(([cu, light, L]) => {
+      const lit = light * cu.weight;
+      if (lit < 0.004) return;
       const sd = cu.seed;
-      for (let j = 0; j < N_SAMPLES; j++) {
-        const tau = -T + (2 * T * j) / (N_SAMPLES - 1);
-        const u = Dm * Math.sinh(tau);
-        // folds: the foot line wanders across the arc in long swings, shorter folds and small curls,
-        // slowly in time; a little shear along the arc lets the folds roll over
-        const fc =
-          gnoise(u * 0.0024 + sd * 7.1 + t * 0.005) * (26 + 50 * a) +
-          gnoise(u * 0.0075 + sd * 1.7 - t * 0.009) * (5 + 16 * a) +
-          gnoise(u * 0.024 + sd * 3.3 - t * 0.016) * (1 + 4 * rest + 2 * a);
-        const fa = gnoise(u * 0.009 + sd * 5.3 + t * 0.007) * (3 + 14 * a);
-        A[j] = u + fa;
-        C[j] = cu.D + fc;
+      const Dm = Math.max(Math.abs(cu.D), 110);
+      const Umax = 2600;
+      const T = Math.asinh(Umax / Dm);
+      // curls: where they stand along the line, how big, and how far each is wound (slowly in time)
+      const curls: { c: number; r: number; k: number }[] = [];
+      for (let k = 0; k < cu.curls; k++) {
+        const wind = smoothstep(0.15, 0.85, 0.5 + 0.5 * Math.sin(t * 0.021 + k * 2.4 + sd * 1.3));
+        if (wind < 0.01) continue;
+        curls.push({ c: (hash1(sd * 13 + k) * 2 - 1) * 420 + 90 * Math.sin(t * 0.008 + k + sd), r: 22 + 30 * hash1(sd * 7 + k * 3), k: wind });
       }
       for (let j = 0; j < N_SAMPLES; j++) {
         const u = Dm * Math.sinh(-T + (2 * T * j) / (N_SAMPLES - 1));
-        const ax = A[j];
-        const cy = C[j];
-        const s = Math.max(1, Math.hypot(ax, cy));
-        const bearing = q.magNorth + (Math.atan2(ax, cy) * 180) / Math.PI;
-        const x = toX(bearing);
-        xs[j] = x;
-        // the line of sight against the sheet: optically thin, so brighter by the path length where
-        // the sheet runs along the line of sight
+        U[j] = u;
+        // the folds: long swings and shorter S-folds on the geometry's clock; small ripples travelling
+        // along the line on the ripples' phase
+        let across =
+          cu.D +
+          (L - 0.5) * 9 +
+          gnoise(u * 0.0021 + sd * 7.1 + t * 0.006) * cu.fold +
+          gnoise(u * 0.0068 + sd * 1.7 - t * 0.011) * cu.fold * 0.42 +
+          gnoise(u * 0.028 + sd * 3.3 - rt * 0.22) * 2.4;
+        let along = u + gnoise(u * 0.0085 + sd * 5.3 + t * 0.009) * cu.fold * 0.38;
+        for (const c of curls) {
+          const W = c.r * 1.35;
+          const ph = 2 * Math.PI * smoothstep(c.c - W, c.c + W, u);
+          along += -c.r * Math.sin(ph) * c.k;
+          across += c.r * (1 - Math.cos(ph)) * c.k;
+        }
+        PX[j] = me[0] * along + mn[0] * across;
+        PY[j] = me[1] * along + mn[1] * across;
+      }
+      for (let j = 0; j < N_SAMPLES; j++) {
+        const u = U[j];
+        const px = PX[j];
+        const py = PY[j];
+        const s = Math.max(1, Math.hypot(px, py));
+        const drop = (s * s) / (2 * R_EARTH);
+        const hl = 106 + gnoise(u * 0.011 + sd + t * 0.01) * 3.5 + gnoise(u * 0.05 + sd * 2 - rt * 0.05) * 1.0;
+        const top = hl + 70 + (55 + 190 * rich) * (0.5 + 0.5 * gnoise(u * 0.0042 + sd * 9.1 + t * 0.004));
+        const pn = 0.5 + 0.5 * gnoise(u * 0.0052 + sd * 4.3 + t * 0.005);
+        const patch = 0.05 + 0.95 * smoothstep(0.3, 0.8, pn);
+        const fade = smoothstep(2300, 1100, s) * smoothstep(Umax, Umax * 0.75, Math.abs(u));
+        const w = lit * patch * fade;
         const j0 = Math.max(0, j - 1);
         const j1 = Math.min(N_SAMPLES - 1, j + 1);
-        const tx = A[j1] - A[j0];
-        const ty = C[j1] - C[j0];
-        const tl = Math.hypot(tx, ty) || 1;
-        const sin = Math.abs(tx * cy - ty * ax) / (tl * s);
-        const path = 1 / Math.sqrt(sin * sin + 0.11);
-        // patches: the curtain bright in places and nearly gone in others (more gaps when quiet)
-        const pn = 0.5 + 0.5 * gnoise(u * 0.0062 + sd * 4.3 + t * 0.004);
-        const patch = 0.12 + 0.88 * smoothstep(0.42 - 0.3 * a, 0.88 - 0.2 * a, pn);
-        // the lower border, a little lower in a substorm, uneven along the arc
-        const hl = 107 - 12 * a + gnoise(u * 0.011 + sd + t * 0.012) * 4 + gnoise(u * 0.045 + sd * 2 + t * 0.03) * 1.2;
-        const top = hl + 70 + (50 + 150 * a) * (0.5 + 0.5 * gnoise(u * 0.004 + sd * 9.1 + t * 0.003));
-        // curtains beyond about fourteen hundred kilometres are under the horizon in fact
-        const fade = smoothstep(1500, 750, s) * smoothstep(Umax, Umax * 0.7, Math.abs(u));
-        const w = cu.weight * patch * path * fade;
-        const eb = elev(hl - 28, s);
-        const et = Math.min(89.5, elev(top + 140, s));
-        const r = j * 12;
-        rec[r] = x;
-        rec[r + 1] = q.horizonY - eb * q.ppd;
-        rec[r + 2] = q.horizonY - et * q.ppd;
-        rec[r + 3] = s;
-        rec[r + 4] = u;
-        rec[r + 5] = hl;
-        rec[r + 6] = top;
-        rec[r + 7] = w;
-        rec[r + 8] = s * kmPerPx;
+        const tx = PX[j1] - PX[j0];
+        const ty = PY[j1] - PY[j0];
+        // normal = tangent x b
+        let nx = ty * bv[2];
+        let ny = -tx * bv[2];
+        let nz = tx * bv[1] - ty * bv[0];
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        nx /= nl;
+        ny /= nl;
+        nz /= nl;
+        const r = j * 16;
+        rec[r] = px;
+        rec[r + 1] = py;
+        rec[r + 2] = hl - drop;
+        rec[r + 3] = u + L * 173.3;
+        rec[r + 4] = hl;
+        rec[r + 5] = top;
+        rec[r + 6] = w;
+        rec[r + 7] = nx;
+        rec[r + 8] = ny;
+        rec[r + 9] = nz;
       }
-      // two triangles per segment; a segment that jumps across the screen (behind the viewer) is left out
-      const put = (j: number, topV: boolean) => {
-        const r = j * 12;
-        out[n++] = rec[r];
-        out[n++] = topV ? rec[r + 2] : rec[r + 1];
+      const put = (j: number, h: number) => {
+        const r = j * 16;
+        const hl = rec[r + 4];
+        const k = (h - hl) / si;
+        out[n++] = rec[r] + bv[0] * k;
+        out[n++] = rec[r + 1] + bv[1] * k;
+        out[n++] = rec[r + 2] + bv[2] * k;
         out[n++] = rec[r + 3];
-        out[n++] = rec[r + 4];
+        out[n++] = h;
+        out[n++] = hl;
         out[n++] = rec[r + 5];
         out[n++] = rec[r + 6];
         out[n++] = rec[r + 7];
         out[n++] = rec[r + 8];
+        out[n++] = rec[r + 9];
+        out[n++] = 0;
       };
       for (let j = 0; j < N_SAMPLES - 1; j++) {
-        if (Math.abs(xs[j + 1] - xs[j]) > q.vw * 0.4) continue;
-        if (rec[j * 12 + 7] < 0.002 && rec[(j + 1) * 12 + 7] < 0.002) continue;
-        const lo = Math.min(xs[j], xs[j + 1]);
-        const hi = Math.max(xs[j], xs[j + 1]);
-        if (hi < -20 || lo > q.vw + 20) continue;
-        put(j, false);
-        put(j, true);
-        put(j + 1, false);
-        put(j + 1, false);
-        put(j, true);
-        put(j + 1, true);
+        if (rec[j * 16 + 6] < 0.002 && rec[(j + 1) * 16 + 6] < 0.002) continue;
+        const b0 = rec[j * 16 + 4] - 30;
+        const b1 = rec[(j + 1) * 16 + 4] - 30;
+        const t0 = Math.max(rec[j * 16 + 5] + 70, 360);
+        const t1 = Math.max(rec[(j + 1) * 16 + 5] + 70, 360);
+        put(j, b0);
+        put(j, t0);
+        put(j + 1, b1);
+        put(j + 1, b1);
+        put(j, t0);
+        put(j + 1, t1);
       }
-    }
+    });
     return n / STRIDE;
   }
 
-  draw(q: AuroraParams): void {
+  private camUniforms(p: WebGLProgram, c: Camera): void {
     const gl = this.gl;
-    this.resize(q.vw, q.vh);
+    gl.uniform3f(this.loc(p, 'uR'), c.R[0], c.R[1], c.R[2]);
+    gl.uniform3f(this.loc(p, 'uU'), c.U[0], c.U[1], c.U[2]);
+    gl.uniform3f(this.loc(p, 'uF'), c.F[0], c.F[1], c.F[2]);
+    gl.uniform2f(this.loc(p, 'uC'), c.cx, c.cy);
+    gl.uniform1f(this.loc(p, 'uFocal'), c.f);
+    gl.uniform2f(this.loc(p, 'uView'), c.vw, c.vh);
+  }
+
+  draw(q: AuroraFrame): void {
+    const t0 = this.timing ? performance.now() : 0;
+    this.drawInner(q);
+    if (this.timing) {
+      const px = new Uint8Array(4);
+      this.gl.readPixels(0, 0, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, px);
+      this.lastMs = performance.now() - t0;
+    }
+  }
+
+  private drawInner(q: AuroraFrame): void {
+    const gl = this.gl;
+    const c = q.cam;
+    this.resize(c.vw, c.vh);
     const W = this.canvas.width;
     const H = this.canvas.height;
-    const scale = W / q.vw;
+    const scale = W / c.vw;
 
-    // pass 1: the curtains, adding light into the offscreen buffer
+    // pass 1: the curtains, adding light
     const count = this.geometry(q);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.light.fbo);
     gl.viewport(0, 0, W, H);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (count > 0) {
-      gl.useProgram(this.strip);
-      const L = this.ls;
-      gl.uniform2f(L.uView, q.vw, q.vh);
-      gl.uniform1f(L.uResY, H);
-      gl.uniform1f(L.uScale, scale);
-      gl.uniform1f(L.uHorizon, q.horizonY);
-      gl.uniform1f(L.uPpd, q.ppd);
-      gl.uniform1f(L.uT, q.time);
-      gl.uniform1f(L.uRest, q.restless);
-      gl.uniform1f(L.uAct, q.activity);
-      gl.uniform1f(L.uLeanX, q.leanX);
-      gl.uniform1f(L.uOut, this.outScale);
-      gl.uniform3f(L.uGreen, ...q.green);
-      gl.uniform3f(L.uTeal, ...q.teal);
-      gl.uniform3f(L.uPink, ...q.pink);
-      gl.uniform3f(L.uRed, ...q.red);
+      const p = this.strip;
+      gl.useProgram(p);
+      this.camUniforms(p, c);
+      gl.uniform1f(this.loc(p, 'uRayT'), q.rayT);
+      gl.uniform1f(this.loc(p, 'uSharp'), q.ch.sharp);
+      gl.uniform1f(this.loc(p, 'uRich'), q.ch.rich);
+      gl.uniform1f(this.loc(p, 'uLean'), q.leanX);
+      gl.uniform1f(this.loc(p, 'uOut'), this.fmt.outScale);
+      gl.uniform3f(this.loc(p, 'uGreen'), ...q.green);
+      gl.uniform3f(this.loc(p, 'uTeal'), ...q.teal);
+      gl.uniform3f(this.loc(p, 'uPink'), ...q.pink);
+      gl.uniform3f(this.loc(p, 'uRed'), ...q.red);
+      gl.uniform3f(this.loc(p, 'uViolet'), ...q.violet);
+      gl.bindVertexArray(this.stripVao);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.vbuf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.verts.subarray(0, count * STRIDE));
-      gl.enableVertexAttribArray(this.aStrip0);
-      gl.enableVertexAttribArray(this.aStrip1);
-      gl.vertexAttribPointer(this.aStrip0, 4, gl.FLOAT, false, STRIDE * 4, 0);
-      gl.vertexAttribPointer(this.aStrip1, 4, gl.FLOAT, false, STRIDE * 4, 16);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.verts, 0, count * STRIDE);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
       gl.drawArrays(gl.TRIANGLES, 0, count);
       gl.disable(gl.BLEND);
-      gl.disableVertexAttribArray(this.aStrip0);
-      gl.disableVertexAttribArray(this.aStrip1);
     }
 
-    // pass 2: the composite onto the canvas
+    // pass 2: the glow, a quarter-resolution blur of the light
+    gl.bindVertexArray(this.quadVao);
+    gl.useProgram(this.down);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.g1.fbo);
+    gl.viewport(0, 0, this.g1.w, this.g1.h);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.light.tex);
+    gl.uniform1i(this.loc(this.down, 'uTex'), 0);
+    gl.uniform2f(this.loc(this.down, 'uTexel'), 1 / W, 1 / H);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.useProgram(this.blur);
+    gl.uniform1i(this.loc(this.blur, 'uTex'), 0);
+    for (let k = 0; k < 2; k++) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.g2.fbo);
+      gl.bindTexture(gl.TEXTURE_2D, this.g1.tex);
+      gl.uniform2f(this.loc(this.blur, 'uDir'), (1 + k) / this.g1.w, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.g1.fbo);
+      gl.bindTexture(gl.TEXTURE_2D, this.g2.tex);
+      gl.uniform2f(this.loc(this.blur, 'uDir'), 0, (1 + k) / this.g1.h);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    // pass 3: the composite onto the canvas
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, W, H);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.useProgram(this.comp);
-    const C = this.lc;
+    const p = this.comp;
+    gl.useProgram(p);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.uniform1i(C.uTex, 0);
-    gl.uniform2f(C.uRes, W, H);
-    gl.uniform1f(C.uScale, scale);
-    gl.uniform1f(C.uHorizon, q.horizonY);
-    gl.uniform1f(C.uPpd, q.ppd);
-    gl.uniform1f(C.uB0, q.bearing0);
-    gl.uniform1f(C.uMagN, q.magNorth);
-    gl.uniform1f(C.uArc, q.arcKm);
-    gl.uniform1f(C.uInt, q.intensity);
-    gl.uniform1f(C.uAct, q.activity);
-    gl.uniform1f(C.uGain, q.gain);
-    gl.uniform1f(C.uT, q.time);
-    gl.uniform1f(C.uSunAlt, q.sunAlt);
-    gl.uniform1f(C.uSunAz, q.sunAz);
-    gl.uniform1f(C.uRail, q.railW);
-    gl.uniform4f(C.uHover, q.hover[0], q.hover[1], q.hover[2], q.hover[3]);
-    gl.uniform3f(C.uGreen, ...q.green);
-    gl.uniform3f(C.uTeal, ...q.teal);
-    gl.uniform1f(C.uDark, q.dark);
-    gl.uniform1f(C.uSoft, q.soft);
-    gl.uniform1f(C.uIn, 1 / this.outScale);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
-    gl.enableVertexAttribArray(this.aQuad);
-    gl.vertexAttribPointer(this.aQuad, 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, this.light.tex);
+    gl.uniform1i(this.loc(p, 'uLight'), 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.g1.tex);
+    gl.uniform1i(this.loc(p, 'uGlow'), 1);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform2f(this.loc(p, 'uRes'), W, H);
+    gl.uniform1f(this.loc(p, 'uScale'), scale);
+    this.camUniforms(p, c);
+    gl.uniform1f(this.loc(p, 'uBright'), q.ch.bright);
+    gl.uniform1f(this.loc(p, 'uAct'), q.ch.act);
+    gl.uniform1f(this.loc(p, 'uGain'), q.gain);
+    gl.uniform1f(this.loc(p, 'uT'), q.geoT);
+    gl.uniform1f(this.loc(p, 'uSunAlt'), q.sunAlt);
+    gl.uniform1f(this.loc(p, 'uSunAz'), q.sunAz);
+    gl.uniform1f(this.loc(p, 'uRail'), q.railW);
+    gl.uniform4f(this.loc(p, 'uHover'), q.hover[0], q.hover[1], q.hover[2], q.hover[3]);
+    gl.uniform3f(this.loc(p, 'uGreen'), ...q.green);
+    gl.uniform3f(this.loc(p, 'uTeal'), ...q.teal);
+    gl.uniform1f(this.loc(p, 'uSky'), q.sky);
+    gl.uniform1f(this.loc(p, 'uDusk'), q.dusk);
+    gl.uniform1f(this.loc(p, 'uSoft'), q.soft);
+    gl.uniform1f(this.loc(p, 'uIn'), 1 / this.fmt.outScale);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    gl.disableVertexAttribArray(this.aQuad);
+    gl.bindVertexArray(null);
   }
 
   clear(): void {
