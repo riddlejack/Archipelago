@@ -66,6 +66,10 @@ export interface AuroraFrame {
   dusk: number;
   /** degrees over which the light fades out at the horizon when no land is drawn */
   soft: number;
+  /** the page's ground (display RGB 0..1) and how far the dusk sky leans to it (while the page's text
+   * still has the day's dark inks, the sky stays as light as the ground under it) */
+  ground: [number, number, number];
+  toGround: number;
   green: [number, number, number];
   teal: [number, number, number];
   pink: [number, number, number];
@@ -170,7 +174,7 @@ void main(){
   float ab = max(rel, 0.0);
   // the lower border: sharp, but never sharper than a pixel, with a faint glow under it
   float edgeW = max(1.2, dh * 1.5);
-  float edge = smoothstep(-edgeW, edgeW * 0.6, rel) * 0.85 + 0.15 * exp(min(rel, 0.0) / 12.0);
+  float edge = smoothstep(-edgeW, edgeW * 0.6, rel) * 0.85 + 0.15 * exp(min(rel, 0.0) / 9.0) * smoothstep(-29.0, -16.0, rel);
   // brightest just above the border, then the rays' long tails up to each ray's own top
   float prof = 0.6 * exp(-ab / (13.0 + 14.0 * (1.0 - uSharp))) + 0.4 * exp(-ab / (45.0 + 80.0 * uRich)) * smoothstep(topF, topF - 60.0, h);
   float body = prof;
@@ -184,7 +188,7 @@ void main(){
   // well disturbed (630 nm); a magenta-pink fringe under the border of active rays (N2)
   vec3 col = mix(uGreen, uTeal, smoothstep(25.0, 120.0, rel) * 0.85 + 0.15 * (1.0 - rays * 0.7));
   col = mix(col, uViolet, smoothstep(110.0, 260.0, rel) * (0.45 + 0.35 * uRich));
-  float rd = exp(-pow((h - 250.0 - 40.0 * f4) / 85.0, 2.0)) * uRich * uRich * 0.26 * (0.25 + 0.75 * f4) * (0.5 + 0.5 * rays);
+  float rd = exp(-pow((h - 250.0 - 40.0 * f4) / 85.0, 2.0)) * uRich * uRich * 0.26 * (0.25 + 0.75 * f4) * (0.5 + 0.5 * rays) * smoothstep(440.0, 360.0, h);
   float pkW = max(3.5, dh * 1.5);
   float pk = exp(-pow((rel + 2.5) / pkW, 2.0)) * uRich * uRich * 1.1 * rays * f2 * f2 * smoothstep(0.3, 0.9, uSharp);
   vec3 light = (col * g + uRed * rd + uPink * pk) * vW * path;
@@ -247,6 +251,8 @@ uniform float uSky;
 uniform float uDusk;
 uniform float uSoft;
 uniform float uIn;
+uniform vec3 uGround;
+uniform float uToGround;
 out vec4 o;
 ${NOISE_GLSL}
 
@@ -274,9 +280,9 @@ vec3 sunHorizon(float d){
 }
 // away from the sun: the pink of the Belt of Venus, then the Earth's shadow, slate blue, then night
 vec3 antiHorizon(float d){
-  vec3 c = lerp3(d, -2.0, vec3(0.90, 0.84, 0.84), 0.0, vec3(0.88, 0.72, 0.74));
-  c = d > 0.0 ? lerp3(d, 0.0, vec3(0.88, 0.72, 0.74), 3.0, vec3(0.62, 0.52, 0.64)) : c;
-  c = d > 3.0 ? lerp3(d, 3.0, vec3(0.62, 0.52, 0.64), 6.0, vec3(0.26, 0.26, 0.42)) : c;
+  vec3 c = lerp3(d, -2.0, vec3(0.93, 0.84, 0.80), 0.0, vec3(0.93, 0.74, 0.68));
+  c = d > 0.0 ? lerp3(d, 0.0, vec3(0.93, 0.74, 0.68), 3.0, vec3(0.80, 0.58, 0.58)) : c;
+  c = d > 3.0 ? lerp3(d, 3.0, vec3(0.80, 0.58, 0.58), 6.0, vec3(0.34, 0.27, 0.40)) : c;
   c = d > 6.0 ? lerp3(d, 6.0, vec3(0.26, 0.26, 0.42), 9.0, vec3(0.09, 0.10, 0.21)) : c;
   c = d > 9.0 ? lerp3(d, 9.0, vec3(0.09, 0.10, 0.21), 13.0, vec3(0.025, 0.035, 0.08)) : c;
   c = d > 13.0 ? lerp3(d, 13.0, vec3(0.025, 0.035, 0.08), 18.0, vec3(0.008, 0.016, 0.02)) : c;
@@ -318,7 +324,7 @@ void main(){
     light *= 1.0 + 0.55 * uHover.w * exp(-d * d * 1.4);
   }
   // behind the rail, faint
-  light *= mix(0.22, 1.0, smoothstep(uRail - 60.0, uRail + 80.0, x));
+  light *= mix(0.12, 1.0, smoothstep(uRail - 40.0, uRail + 90.0, x));
   // below the horizon the land takes over; with no land drawn the light fades out softly
   light *= smoothstep(-2.0 - uSoft, uSoft * 0.6, e);
 
@@ -334,7 +340,7 @@ void main(){
   // scattered, airglow) brightening towards the horizon
   float toward = pow(0.5 + 0.5 * cos(radians(b - uSunAz)), 1.6);
   vec3 hor = mix(antiHorizon(dep), sunHorizon(dep), toward);
-  float sc = 9.0 + 0.6 * clamp(dep, 0.0, 12.0);
+  float sc = 7.0 + 0.5 * clamp(dep, 0.0, 12.0);
   vec3 sky = mix(hor, zenithCol(dep), 1.0 - exp(-ee / sc));
   // the Earth's shadow: low and away from the sun, a slate band under the pink, early in the dusk
   sky = mix(sky, vec3(0.30, 0.36, 0.52) * zenithCol(dep).b * 2.2, (1.0 - toward) * smoothstep(8.0, 1.0, dep) * smoothstep(0.0, 0.5, dep + 0.5) * exp(-ee / (1.5 + 0.6 * max(dep, 0.0))) * 0.55);
@@ -343,6 +349,7 @@ void main(){
   // land under the dusk: the sky's horizon colour, darkened (the skyline is drawn over it)
   vec3 land = mix(hor * 0.16, vec3(0.008, 0.012, 0.018), smoothstep(0.0, -5.0, e));
   vec3 skyCol = e >= 0.0 ? sky : mix(sky, land, smoothstep(0.0, -1.5, e));
+  skyCol = mix(skyCol, uGround, uToGround);
   float cov = max(uSky * smoothstep(-1.0, 1.5, e), uDusk);
   // dither against banding, a little stronger where the sky is smooth and dark
   float dn = (hash(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) + hash(dot(gl_FragCoord.xy, vec2(39.3468, 11.135))) - 1.0) / 255.0;
@@ -618,8 +625,8 @@ export class AuroraRenderer {
         if (rec[j * 16 + 6] < 0.002 && rec[(j + 1) * 16 + 6] < 0.002) continue;
         const b0 = rec[j * 16 + 4] - 30;
         const b1 = rec[(j + 1) * 16 + 4] - 30;
-        const t0 = Math.max(rec[j * 16 + 5] + 70, 360);
-        const t1 = Math.max(rec[(j + 1) * 16 + 5] + 70, 360);
+        const t0 = Math.max(rec[j * 16 + 5] + 70, 450);
+        const t1 = Math.max(rec[(j + 1) * 16 + 5] + 70, 450);
         put(j, b0);
         put(j, t0);
         put(j + 1, b1);
@@ -741,6 +748,8 @@ export class AuroraRenderer {
     gl.uniform1f(this.loc(p, 'uSky'), q.sky);
     gl.uniform1f(this.loc(p, 'uDusk'), q.dusk);
     gl.uniform1f(this.loc(p, 'uSoft'), q.soft);
+    gl.uniform3f(this.loc(p, 'uGround'), ...q.ground);
+    gl.uniform1f(this.loc(p, 'uToGround'), q.toGround);
     gl.uniform1f(this.loc(p, 'uIn'), 1 / this.fmt.outScale);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.bindVertexArray(null);

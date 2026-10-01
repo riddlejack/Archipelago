@@ -21,6 +21,7 @@ import { AuroraRenderer, type AuroraFrame } from '../../../atmosphere/aurora/ren
 import { makeCamera, project, dirOf, type Camera } from '../../../atmosphere/aurora/camera';
 import { CharacterFilter, ReplayClock } from '../../../atmosphere/aurora/pacing';
 import { km, ovalRing, sunAltAz } from '../../../atmosphere/aurora/geo';
+import { oklchToSrgb } from '../../../lib/ambient';
 import { horizonMatrix, julianDate, apply, altAz, decodeStars, starColour, type Star } from '../../../atmosphere/sky/sky';
 import starsUrl from '../../../atmosphere/sky/generated/stars.json?url';
 // The records come as separate fetches after first paint (they would triple this chunk's size).
@@ -334,6 +335,8 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
   const camFor = (b: Band, vw: number, vh: number, railW: number, horizonY: number, pitchAdd = 0): Camera =>
     makeCamera({ vw, vh, centreX: railW + (vw - railW) / 2, width: Math.max(320, vw - railW), hfov: b.cfg.hfov, horizonY, yaw: b.cfg.yaw, pitch: b.cfg.pitch + pitchAdd });
 
+  let groundRgb: [number, number, number] = [0, 0, 0];
+  let toGround = 0;
   const frameFor = (b: Band, s: Sample, cam: Camera, gain: number, railW: number, geoT: number, sky: number, dusk: number, soft: number): AuroraFrame => {
     const sun = sunAltAz(s.sunMs, b.view.lat, b.view.lon);
     return {
@@ -357,6 +360,8 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       sky,
       dusk,
       soft,
+      ground: groundRgb,
+      toGround,
       ...palette,
     };
   };
@@ -631,6 +636,13 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     // never bright over a light ground: the light is tied to how dark the page is (or to the dusk sky
     // covering it) as well as to the sun's depression (the shader)
     const groundL = st.ground.bg?.l ?? 0;
+    // while the page still carries the day's dark inks (its ground lighter than about 0.62), the dusk sky
+    // stays near the ground's own lightness, so the text over it stays legible; past that it is the sky's
+    if (st.ground.bg) {
+      const c = oklchToSrgb(st.ground.bg);
+      groundRgb = [c[0], c[1], c[2]];
+    }
+    toGround = inDusk ? smooth(0.56, 0.72, groundL) * 0.85 : 0;
     const darkK0 = Math.min(1, Math.max(0, (0.44 - groundL) / 0.24));
     const darkK = Math.max(darkK0 * darkK0 * (3 - 2 * darkK0) * night, dusk);
     // the opener stands alone: the strip under it stays quiet until it has mostly scrolled away
@@ -660,7 +672,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     }
     const m = clock.step(target, dt);
     // the twilight follows the scroll more closely (it is a colour, not a structure)
-    sunClock.m += (target - sunClock.m) * (1 - Math.exp(-dt / 0.35));
+    sunClock.m += (target - sunClock.m) * (1 - Math.exp(-dt / 0.15));
     const s = read(sig, m, sunClock.m);
     const sun = sunAltAz(s.sunMs, b.view.lat, b.view.lon);
     const dep = -sun.alt;
@@ -714,8 +726,9 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       gl.scale = Math.max(1, dprOf() * quality);
       gl.draw(frameFor(b, s, cam, gain, railW, geoT, skyCov, dusk, (1 - own) * 14));
       if (perf) {
-        const w = window as unknown as { __aurora?: number[] };
+        const w = window as unknown as { __aurora?: number[]; __auroraState?: unknown };
         (w.__aurora ??= []).push(gl.lastMs);
+        w.__auroraState = { scale: gl.scale, band: b.id, phase: st.ground.phase, gap: st.ground.gap, groundL: st.ground.bg?.l, dusk, gain, sunAlt: sun.alt, m: clock.m, target, ch: chf.c };
       }
     }
     if (land) {
