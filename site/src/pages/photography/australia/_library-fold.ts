@@ -157,7 +157,8 @@ function compile(gl: WebGL2RenderingContext): WebGLProgram {
   return p;
 }
 
-export function mountFolds(defs: { id: string; src: [number, number] }[], opts: { reduced: boolean; debug: string | null }) {
+export function mountFolds(defs: { id: string; src: [number, number] }[], opts: { reduced: boolean; debug: string | null; wake?: () => void }) {
+  const wake = opts.wake ?? (() => {});
   const cells: Cell[] = [];
   const debug = opts.debug ?? '';
   const pinF = /^[\d.]+,[\d.]+$/.test(debug) ? (debug.split(',').map(Number) as [number, number]) : debug === 'canvas' ? ([0.5, 0.5] as [number, number]) : null;
@@ -209,12 +210,14 @@ export function mountFolds(defs: { id: string; src: [number, number] }[], opts: 
     };
     frame.style.touchAction = 'pan-y';
     frame.addEventListener('pointerenter', (e) => {
+      wake();
       if (opts.reduced) return;
       if (e.pointerType === 'touch') return;
       c.hover = true;
       c.T = uvOf(e);
     });
     frame.addEventListener('pointermove', (e) => {
+      wake();
       if (opts.reduced) return;
       if (e.pointerType === 'touch') {
         c.touch = true;
@@ -223,6 +226,7 @@ export function mountFolds(defs: { id: string; src: [number, number] }[], opts: 
       c.T = uvOf(e);
     });
     frame.addEventListener('pointerleave', (e) => {
+      wake();
       if (e.pointerType !== 'touch') c.hover = false;
     });
     frame.addEventListener('pointercancel', () => (c.touchUntil = performance.now() + 600));
@@ -231,6 +235,7 @@ export function mountFolds(defs: { id: string; src: [number, number] }[], opts: 
       if (c.link!.matches(':focus-visible')) c.focus = true;
     });
     c.link?.addEventListener('blur', () => {
+      wake();
       c.focus = false;
       c.T = [0.5, 0.5];
     });
@@ -240,6 +245,7 @@ export function mountFolds(defs: { id: string; src: [number, number] }[], opts: 
       const d = k[e.key];
       if (!d) return;
       e.preventDefault();
+      wake();
       c.focus = true;
       c.T = [Math.min(0.94, Math.max(0.06, c.T[0] + d[0] * 0.04)), Math.min(0.94, Math.max(0.06, c.T[1] + d[1] * 0.04))];
     });

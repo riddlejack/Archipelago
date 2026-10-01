@@ -90,7 +90,21 @@ for (let v = EV0; v <= EV1; v += 2) {
   const [x, y] = pt(v, R + 18);
   labels.push({ x, y, v, rot: ang(v).toFixed(1) });
 }
-const H = 64;
+const H = 70;
+// the three places' medians, marked inside the scale: the room's through-line at a glance
+const marks = [
+  { sec: 'library', name: 'reading room' },
+  { sec: 'mountains', name: 'falls' },
+  { sec: 'coast', name: 'coast' },
+]
+  .filter((m) => med[m.sec] != null)
+  .map((m) => {
+    const v = med[m.sec]!;
+    const [x0, y0] = pt(v, R - 3);
+    const [x1, y1] = pt(v, R - 7);
+    const [lx, ly] = pt(v, R - 15);
+    return { ...m, v, d: `M${x0} ${y0}L${x1} ${y1}`, lx, ly, rot: ang(v).toFixed(1) };
+  });
 const geometry = { PX, PY, R, EV0, EV1, SWEEP };
 ---
 
@@ -107,12 +121,22 @@ const geometry = { PX, PY, R, EV0, EV1, SWEEP };
       <clipPath id="meter-clip"><rect x="0" y={PY - R - 34} width={W} height={H - 1} /></clipPath>
     </defs>
     <g clip-path="url(#meter-clip)">
+      <path class="meter__mirror" d={arc(EV0, EV1, R - 3.5)} />
       <path class="meter__arc" d={arc(EV0, EV1, R)} />
       <path class="meter__band" data-meter-band d="" />
       {ticks.map((t) => <path class:list={['meter__tick', { 'meter__tick--major': t.major }]} d={t.d} />)}
       {labels.map((l) => <text class="meter__num" x={l.x} y={l.y} text-anchor="middle" transform={`rotate(${l.rot} ${l.x} ${l.y})`}>{l.v}</text>)}
+      {marks.map((m) => (
+        <g class="meter__mark" tabindex="0" data-tip={`The middle of ${m.name === 'reading room' ? 'the reading room' : m.name === 'falls' ? 'the falls' : 'the coast'}'s readings: EV ${m.v.toFixed(1)}.`}>
+          <path d={m.d} />
+          <text x={m.lx} y={m.ly} text-anchor="middle" transform={`rotate(${m.rot} ${m.lx} ${m.ly})`}>{m.name}</text>
+        </g>
+      ))}
+      <g class="meter__needle meter__needle--shadow" data-meter-shadow style={`transform-origin:${PX}px ${PY}px;transform:rotate(${ang(8)}deg)`}>
+        <line x1={PX + 1.2} y1={PY - R + 30} x2={PX + 1.2} y2={PY - R - 9} />
+      </g>
       <g class="meter__needle" data-meter-needle style={`transform-origin:${PX}px ${PY}px;transform:rotate(${ang(8)}deg)`}>
-        <line x1={PX} y1={PY - R + 26} x2={PX} y2={PY - R - 7} />
+        <line x1={PX} y1={PY - R + 30} x2={PX} y2={PY - R - 9} />
       </g>
       <path class="meter__hit" d={arc(EV0, EV1, R + 6)} tabindex="0" data-tip="A stops scale, EV 4 to 18 at ISO 100: each mark is twice the light of the one before it. The pale band is the span of this section's photographs." />
     </g>
@@ -200,9 +224,13 @@ const geometry = { PX, PY, R, EV0, EV1, SWEEP };
   }
   .meter__ev {
     font-variant-numeric: tabular-nums;
-    font-size: 12.5px;
+    font-family: var(--serif, ui-serif, Georgia, serif);
+    font-size: 15px;
     color: var(--ink);
     white-space: nowrap;
+  }
+  .meter__ev--none {
+    color: var(--ink-muted);
   }
   .meter__word {
     color: var(--ink-muted);
@@ -220,6 +248,31 @@ const geometry = { PX, PY, R, EV0, EV1, SWEEP };
     fill: none;
     stroke: color-mix(in oklab, var(--ink) 38%, transparent);
     stroke-width: 0.8;
+  }
+  .meter__mirror {
+    fill: none;
+    stroke: color-mix(in oklab, var(--ink) 9%, transparent);
+    stroke-width: 3;
+  }
+  .meter__mark {
+    outline: none;
+    cursor: help;
+  }
+  .meter__mark path {
+    stroke: color-mix(in oklab, var(--ink) 55%, transparent);
+    stroke-width: 0.9;
+  }
+  .meter__mark text {
+    fill: var(--ink-muted);
+    font: 400 7px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.04em;
+  }
+  .meter__mark:focus-visible text {
+    fill: var(--ink);
+  }
+  .meter__needle--shadow line {
+    stroke: #000 !important;
+    stroke-opacity: 0.22;
   }
   .meter__band {
     fill: none;
@@ -328,5 +381,12 @@ const geometry = { PX, PY, R, EV0, EV1, SWEEP };
   :global(.rail__instrument:has(.meter)) {
     position: relative;
     z-index: 3;
+  }
+  /* Below the pinned rail's width the rail is a header at the top of the page, not beside the photographs: the
+     instrument would read nothing in view there, so it steps out. */
+  @media (max-width: 959px) {
+    .meter {
+      display: none;
+    }
   }
 </style>

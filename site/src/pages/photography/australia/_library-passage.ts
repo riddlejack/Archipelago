@@ -49,7 +49,8 @@ export interface PlanPassage {
   wants(st: LayerState): boolean;
 }
 
-export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: string | null }): PlanPassage | null {
+export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: string | null; wake?: () => void }): PlanPassage | null {
+  const wake = opts.wake ?? (() => {});
   const wrap = host.querySelector<HTMLElement>('[data-plan-canvas]') ?? host;
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
@@ -124,9 +125,11 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   let focused = false;
   host.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch') touch = [e.clientX, e.clientY];
+    wake();
   });
   host.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch') touch = [e.clientX, e.clientY];
+    wake();
   });
   const endTouch = () => (touch = null);
   host.addEventListener('pointerup', endTouch);
@@ -146,6 +149,8 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     const d = dir[e.key];
     if (!d) return;
     e.preventDefault();
+    focused = true;
+    if (focusIdx < 0) focusIdx = [...restIdx][0] ?? 0;
     // the nearest lamp in that direction, favouring the straight-on
     const f = lamps[focusIdx];
     let best = -1;
@@ -173,7 +178,10 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   let nextDrift = now0 + 6 + rnd() * 6;
   let visible = false;
   let lastT = now0;
-  const kick = () => (dirty = true);
+  const kick = () => {
+    dirty = true;
+    wake();
+  };
   const path = debug === 'path';
   const pathStart = performance.now() / 1000;
 

@@ -20,6 +20,7 @@ export function mountMeter(el: HTMLElement, opts: { debug: string | null }) {
   };
   const g = JSON.parse(el.dataset.geometry || '{}') as { PX: number; PY: number; R: number; EV0: number; EV1: number; SWEEP: number };
   const needle = el.querySelector<SVGGElement>('[data-meter-needle]')!;
+  const shadow = el.querySelector<SVGGElement>('[data-meter-shadow]');
   const band = el.querySelector<SVGPathElement>('[data-meter-band]')!;
   const evEl = el.querySelector<HTMLElement>('[data-meter-ev]')!;
   const wordEl = el.querySelector<HTMLElement>('[data-meter-word]')!;
@@ -132,7 +133,9 @@ export function mountMeter(el: HTMLElement, opts: { debug: string | null }) {
       moving = Math.abs(target - v) > 0.004 || Math.abs(vel) > 0.004;
       // the faintest tremble while held (a needle on a jewel bearing), on its own clock
       const tremble = st.reducedMotion ? 0 : Math.sin(t / 310) * 0.012 + Math.sin(t / 137 + 1.3) * 0.006;
-      needle.style.transform = `rotate(${ang(v + tremble).toFixed(3)}deg)`;
+      const tr = `rotate(${ang(v + tremble).toFixed(3)}deg)`;
+      needle.style.transform = tr;
+      if (shadow) shadow.style.transform = tr;
     },
     wants() {
       return moving;

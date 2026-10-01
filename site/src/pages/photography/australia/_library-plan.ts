@@ -121,7 +121,7 @@ void main(){
 
   // the floor: blue-teal sheen, a little brighter toward the middle of the room
   float fr = clamp(ro/0.95, 0.0, 1.0);
-  vec3 floorE = mix(uFloorTeal, uFloor, fr) * (0.14 + 0.36*(1.0-fr*fr)*(1.0-fr*fr));
+  vec3 floorE = mix(uFloorTeal, uFloor, fr) * (0.18 + 0.30*(1.0-fr*fr)*(1.0-fr*fr));
   E += floorE * inside;
   A += vec3(0.05,0.07,0.08) * inside;
 
@@ -158,7 +158,7 @@ void main(){
   // the lit face of the partition, seen edge-on from above: a thin bright line each side of the spine
   float fv = max(v - SP, 0.0);
   float face = smoothstep(SP-aa, SP+aa*0.5, v) * exp(-fv/0.0032);
-  desk += mix(uAmber, uAmberHot, exp(-fv/0.0012)) * face * 1.25;
+  desk += mix(uAmber, uAmberHot, 0.6*exp(-fv/0.0012)) * face * 1.1;
   // the spine's own top: dark wood, faintly lit
   desk = mix(desk, uWood*0.10, spineM);
   // the desk's outer edge moulding
@@ -180,7 +180,7 @@ void main(){
   float back = smoothstep(0.0135, 0.0135+aa, length(cq)) * (1.0 - smoothstep(0.0175, 0.0175+aa, length(cq))) * smoothstep(0.004, 0.009, cq.y);
   float chairM = max(chair, back) * step(0.08, ch) * step(cIdx, 11.0) * step(0.0, cIdx);
   float spillFar = exp(-max(v-W,0.0)/0.12) * (1.0-onDesk) * alongSoft * lit;
-  vec3 floorSpill = uAmber * (0.12 * spill + 0.015 * spillFar) + uFloorTeal * (2.0 * spill + 0.5 * spillFar);
+  vec3 floorSpill = uAmber * (0.12 * spill + 0.009 * spillFar) + mix(uFloorTeal, uFloor, 0.6) * (0.9 * spill + 0.35 * spillFar);
   floorSpill *= 1.0 - 0.82*chairM;
   // the chairs' rims catch the strip's light on the side facing the desk
   floorSpill += uAmber * back * chairM * 0.05 * spill;
@@ -236,7 +236,7 @@ void main(){
   float bay = fract(wt/0.118 + 0.5);
   float inBay = smoothstep(0.06, 0.1, bay) * (1.0 - smoothstep(0.9, 0.94, bay));
   float spine = h21(vec2(floor(wt/0.0055), fj));
-  float books = band * inBay * (0.55 + 0.45*spine) * step(abs(wt), 0.40);
+  float books = band * (0.6 + 0.4*inBay) * (0.75 + 0.25*spine) * (1.0 - smoothstep(0.34, 0.41, abs(wt)));
   // the entrance: a gap in the south wall
   books *= 1.0 - (1.0 - smoothstep(0.05, 0.06, abs(wt))) * step(abs(fj - (-2.0)), 0.5);
   E += vec3(0.55,0.30,0.14) * 0.0028 * books;
@@ -296,8 +296,8 @@ void main(){
   float wide = exp(-dot(q,q)/(2.0*0.055*0.055));
   float L = vLevel.y;
   // an incandescent warming up runs orange first, then warm white; cooling the other way
-  vec3 warm = mix(vec3(1.0,0.36,0.08), vec3(1.0,0.66,0.36), vLevel.z);
-  vec3 c = warm * (core*0.9 + wide*0.12) * L;
+  vec3 warm = mix(vec3(1.0,0.32,0.06), vec3(1.0,0.56,0.24), vLevel.z);
+  vec3 c = warm * (core*0.6 + wide*0.08) * L;
   float edge = 1.0 - smoothstep(0.8, 1.0, length(vQ));
   o = vec4(c*edge, 1.0);
 }`;
@@ -348,7 +348,7 @@ void main(){
     float r = length(p - uFocus.xy);
     float w = 1.2/uScale;
     float ring = (1.0 - smoothstep(w, w*2.0, abs(r - 0.07)));
-    c += vec3(0.9,0.75,0.55) * ring * 0.35 * uFocus.z;
+    c += vec3(0.9,0.75,0.55) * ring * 0.2 * uFocus.z;
   }
   o = vec4(c, 1.0);
 }`;
@@ -616,7 +616,7 @@ export class PlanRenderer {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.levels);
   }
 
-  render(focus: [number, number, number], exposure = 1.0, bloomGain = 0.95): void {
+  render(focus: [number, number, number], exposure = 1.0, bloomGain = 0.6): void {
     const gl = this.gl;
     if (!this.scene || !this.light) return;
     const n = this.lamps.length;

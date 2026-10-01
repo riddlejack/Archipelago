@@ -227,4 +227,11 @@ const geometry = { W, S, CX, CY };
   .lplan__aboutBody p {
     margin: 0 0 7px;
   }
+  /* Below the pinned rail's width the rail is a header at the top of the page, not beside the photographs: the
+     instrument would read nothing in view there, so it steps out. */
+  @media (max-width: 959px) {
+    .lplan {
+      display: none;
+    }
+  }
 </style>

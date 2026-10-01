@@ -22,6 +22,30 @@ const FOLDS: { id: string; src: [number, number] }[] = [
 type Part = { frame(st: LayerState): void; wants(st: LayerState): boolean };
 const parts: Part[] = [];
 
+// The room calls frame() on scroll, resize and its own hover changes, and every frame while a layer wants one.
+// A blur or a key press inside this layer's own pieces is not one of those, so they wake it: if the room has
+// not called within a frame, this runs the parts on the last state (with the time brought up to date) until
+// they are still again.
+let lastSt: LayerState | null = null;
+let lastCall = 0;
+let waking = false;
+const wake = () => {
+  if (waking || !lastSt) return;
+  waking = true;
+  const tick = () => {
+    if (!lastSt) return;
+    const now = performance.now();
+    if (now - lastCall > 40) {
+      const st = { ...lastSt, now };
+      for (const p of parts) p.frame(st);
+      lastSt = st;
+    }
+    if (parts.some((p) => p.wants(lastSt!))) requestAnimationFrame(tick);
+    else waking = false;
+  };
+  requestAnimationFrame(tick);
+};
+
 registerRoomLayer('australia', {
   animate: true,
   wants(st: LayerState) {
@@ -42,10 +66,12 @@ registerRoomLayer('australia', {
     const railPlan = document.querySelector<HTMLElement>('[data-au-plan]');
     if (railPlan) tryMount('rail plan', () => mountPlanRail(railPlan));
     const host = document.querySelector<HTMLElement>('[data-au-slot="library-plan"]');
-    if (host) tryMount('plan', () => mountPlan(host, { still: phone() || st.reducedMotion, debug: q.get('plan') }));
-    tryMount('folds', () => mountFolds(FOLDS, { reduced: st.reducedMotion, debug: q.get('fold') }));
+    if (host) tryMount('plan', () => mountPlan(host, { still: phone() || st.reducedMotion, debug: q.get('plan'), wake }));
+    tryMount('folds', () => mountFolds(FOLDS, { reduced: st.reducedMotion, debug: q.get('fold'), wake }));
   },
   frame(st: LayerState) {
+    lastSt = st;
+    lastCall = performance.now();
     for (const p of parts) p.frame(st);
   },
 });
