@@ -47,6 +47,10 @@ const geometry = { W, S, CX, CY };
   <svg viewBox={`0 0 ${W} ${HGT}`} role="img" aria-hidden="true">
     <defs>
       <clipPath id="lplan-room"><path d={oct(1.09)} /></clipPath>
+      <radialGradient id="lplan-fade" gradientUnits="userSpaceOnUse" cx="0" cy="0" r={S * 1.15} data-plan-fade>
+        <stop offset="0" stop-color="#f1e2c4" stop-opacity="0.32" />
+        <stop offset="1" stop-color="#f1e2c4" stop-opacity="0.02" />
+      </radialGradient>
     </defs>
     <path class="lplan__wall" d={oct(1)} />
     <path class="lplan__gallery" d={oct(1.06)} />
@@ -143,11 +147,11 @@ const geometry = { W, S, CX, CY };
     stroke-width: 1;
   }
   .lplan__cone {
-    fill: #f1e2c4;
-    fill-opacity: 0.14;
+    fill: url(#lplan-fade);
+    fill-opacity: 1;
     stroke: #f1e2c4;
-    stroke-opacity: 0.55;
-    stroke-width: 0.8;
+    stroke-opacity: 0.4;
+    stroke-width: 0.7;
     stroke-linejoin: round;
   }
   .lplan__dot {

@@ -322,7 +322,7 @@ export function mountFolds(defs: { id: string; src: [number, number] }[], opts: 
             U = [0, 0];
             c.showing = true;
             c.dirty = true;
-          } else if (c.unfoldPrimed && r.top < st.vh * 0.62) {
+          } else if (c.unfoldPrimed && r.top < st.vh * 0.9) {
             c.unfold = 0;
           } else if (c.unfoldPrimed) {
             U = [0, 0];

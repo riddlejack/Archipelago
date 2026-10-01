@@ -121,7 +121,7 @@ void main(){
 
   // the floor: blue-teal sheen, a little brighter toward the middle of the room
   float fr = clamp(ro/0.95, 0.0, 1.0);
-  vec3 floorE = mix(uFloorTeal, uFloor, fr) * (0.10 + 0.32*(1.0-fr*fr)*(1.0-fr*fr));
+  vec3 floorE = mix(uFloorTeal, uFloor, fr) * (0.14 + 0.36*(1.0-fr*fr)*(1.0-fr*fr));
   E += floorE * inside;
   A += vec3(0.05,0.07,0.08) * inside;
 
@@ -180,7 +180,7 @@ void main(){
   float back = smoothstep(0.0135, 0.0135+aa, length(cq)) * (1.0 - smoothstep(0.0175, 0.0175+aa, length(cq))) * smoothstep(0.004, 0.009, cq.y);
   float chairM = max(chair, back) * step(0.08, ch) * step(cIdx, 11.0) * step(0.0, cIdx);
   float spillFar = exp(-max(v-W,0.0)/0.12) * (1.0-onDesk) * alongSoft * lit;
-  vec3 floorSpill = uAmber * (0.12 * spill + 0.022 * spillFar) + uFloorTeal * 2.5 * spill;
+  vec3 floorSpill = uAmber * (0.12 * spill + 0.015 * spillFar) + uFloorTeal * (2.0 * spill + 0.5 * spillFar);
   floorSpill *= 1.0 - 0.82*chairM;
   // the chairs' rims catch the strip's light on the side facing the desk
   floorSpill += uAmber * back * chairM * 0.05 * spill;
@@ -236,10 +236,10 @@ void main(){
   float bay = fract(wt/0.118 + 0.5);
   float inBay = smoothstep(0.06, 0.1, bay) * (1.0 - smoothstep(0.9, 0.94, bay));
   float spine = h21(vec2(floor(wt/0.0055), fj));
-  float books = band * inBay * (0.25 + 0.75*spine*spine) * step(abs(wt), 0.40);
+  float books = band * inBay * (0.55 + 0.45*spine) * step(abs(wt), 0.40);
   // the entrance: a gap in the south wall
   books *= 1.0 - (1.0 - smoothstep(0.05, 0.06, abs(wt))) * step(abs(fj - (-2.0)), 0.5);
-  E += vec3(0.55,0.30,0.14) * 0.0045 * books;
+  E += vec3(0.55,0.30,0.14) * 0.0028 * books;
 
   // nothing outside the walls
   float walls = 1.0 - smoothstep(0.99, 1.01, ro);
@@ -316,15 +316,17 @@ void main(){
   float aa = uPx*0.05;
   float disc = 1.0 - smoothstep(R-aa, R+aa, r);
   float L = vLevel.x;
-  // the glass: dark green catching a little of the strip's amber when off; emerald, hot at its crown, when on
-  vec3 off = vec3(0.006,0.03,0.012) + vec3(0.02,0.008,0.0)*smoothstep(R*0.4, R, r);
-  vec3 on = mix(uEmeraldHot*1.4, uEmerald*2.0, smoothstep(0.0, R*0.8, r));
-  // a hot crown: the bulb seen through the top of the shade
-  on += vec3(0.3,1.0,0.5) * exp(-r*r/(2.0*0.0026*0.0026)) * 0.3;
-  vec3 c = mix(off, on*(0.35+0.65*L), clamp(L*1.4,0.0,1.0)) * disc;
-  // a tight halo in the glass's own colour (the bloom does the wide one)
-  c += uEmerald * exp(-r*r/(2.0*0.017*0.017)) * 0.6 * L;
-  o = vec4(c, 1.0);
+  // the glass: dark green catching a little of the strip's amber when off; lit, the mean and the brightest tenth of
+  // the lit shades in the photographs (inverted through the tone curve), brightest at the crown over the bulb
+  vec3 off = vec3(0.004,0.022,0.009) + vec3(0.016,0.006,0.0)*smoothstep(R*0.4, R, r);
+  vec3 hot = vec3(0.12, 3.0, 0.42);
+  vec3 mean = vec3(0.022, 0.87, 0.15);
+  vec3 on = mix(hot, mean, smoothstep(0.0, R*0.85, r));
+  vec3 c = mix(off, on*(0.3+0.7*L), clamp(L*1.4,0.0,1.0)) * disc;
+  // the glass sits over the desk and its pool: it covers what is under it (premultiplied), and its halo adds
+  float cover = disc * 0.92;
+  c += mean * exp(-r*r/(2.0*0.016*0.016)) * 0.45 * L * (1.0 - disc);
+  o = vec4(c, cover);
 }`;
 
 // The scene: still emission + reflectance × the lamps' light (+ the keyboard focus ring).
@@ -647,7 +649,7 @@ export class PlanRenderer {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     // the shades on top
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     p = this.progs.shade;
     gl.useProgram(p);
     this.uniforms(p, { uCenter: this.center, uScale: this.scale, uRes: [this.w, this.h], uMode: 1, uEmerald: COLOURS.emerald, uEmeraldHot: COLOURS.emeraldHot, uPx: 1 / (this.scale * 0.05) });

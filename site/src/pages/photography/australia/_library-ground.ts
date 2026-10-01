@@ -62,6 +62,8 @@ export function mountGround(sky: HTMLElement) {
   Object.assign(glow.style, { position: 'absolute', inset: '0' });
   el.appendChild(glow);
   sky.appendChild(el);
+  const plan = document.querySelector<HTMLElement>('[data-au-slot="library-plan"]');
+  let lastPlanBg = '';
 
   // eased state
   let cover = 0;
@@ -107,13 +109,19 @@ export function mountGround(sky: HTMLElement) {
       const rgb = (c: number[], al: number) => `rgb(${c.map((v) => Math.round(v)).join(' ')} / ${a(al)})`;
       const css =
         `radial-gradient(120% 55% at ${(x * 100).toFixed(1)}% 118%, ${rgb(amber, 0.16 * warm)} 0%, ${rgb(amber, 0.05 * warm)} 38%, transparent 70%),` +
-        `radial-gradient(90% 60% at ${((1 - x) * 100).toFixed(1)}% 104%, ${rgb(teal.map((v) => v * 2.2), 0.55)} 0%, transparent 72%),` +
+        `radial-gradient(90% 60% at ${((1 - x) * 100).toFixed(1)}% 104%, ${rgb(teal.map((v) => v * 1.7), 0.32)} 0%, transparent 70%),` +
         `linear-gradient(to bottom, rgb(2 2 3 / 0.96) 0%, rgb(3 3 4 / 0.94) 60%, rgb(5 5 6 / 0.9) 100%)`;
       if (css !== lastCss) {
         glow.style.background = css;
         lastCss = css;
       }
       el.style.opacity = cover.toFixed(3);
+      // the passage at the head of the section is the cut to black: until this ground has come up behind it, it
+      // carries its own black (so the plan's light never sits on the sand)
+      if (plan) {
+        const b = `rgb(3 3 4 / ${(1 - cover).toFixed(3)})`;
+        if (lastPlanBg !== b) plan.style.backgroundColor = lastPlanBg = b;
+      }
     },
     wants() {
       return moving;

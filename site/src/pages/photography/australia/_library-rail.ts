@@ -44,6 +44,7 @@ export function mountMeter(el: HTMLElement, opts: { debug: string | null }) {
     let num: string;
     let tip: string;
     if (pinned !== null) {
+      if (shown === 'pinned') return;
       num = `EV ${pinned.toFixed(1)}`;
       label = 'pinned';
       tip = 'Pinned by ?meter.';
@@ -73,23 +74,46 @@ export function mountMeter(el: HTMLElement, opts: { debug: string | null }) {
     band.setAttribute('d', `M${pt(a, g.R - 6)} A${g.R - 6} ${g.R - 6} 0 0 1 ${pt(b, g.R - 6)}`);
   };
 
+  const WORD: Record<string, string> = { library: 'lamplight', coast: 'afternoon sun', opener: 'full sun', mountains: 'rain, late afternoon' };
+  const NAME: Record<string, string> = { library: 'the reading room', coast: 'the coast', opener: 'the coast', mountains: 'the falls' };
+  const setMedian = (sec: string) => {
+    const m = data.median[sec]!;
+    const key = `median${sec}`;
+    if (key === shown) return;
+    shown = key;
+    evEl.textContent = `EV\u00a0${m.toFixed(1)}`;
+    evEl.dataset.tip = `The middle of ${NAME[sec] ?? 'this section'}'s readings, from each photograph's own exposure. One step is a doubling of light.`;
+    evEl.classList.remove('meter__ev--none');
+    wordEl.textContent = `${WORD[sec] ?? ''}, median`;
+  };
   return {
     frame(st: LayerState) {
       const t = st.now;
       const dt = Math.min(0.05, Math.max(0, (t - last) / 1000));
       last = t;
-      const id = st.active?.id ?? null;
-      const r = id ? data.readings[id] : null;
-      if (r && pinned === null) {
+      let id = st.active?.id ?? null;
+      let r = id ? data.readings[id] : null;
+      // the section that holds most of the screen: over a passage (the reading room's plan, say) whose photograph
+      // the caption still names from elsewhere, the meter reads that section's median instead
+      const dom = [...st.sections].sort((a, b) => b.visible - a.visible)[0];
+      const domId = dom && dom.visible > 0.5 ? dom.id : null;
+      const sameSec = (a: string, b: string) => a === b || (a === 'opener' && b === 'coast') || (a === 'coast' && b === 'opener');
+      let medianOf: string | null = null;
+      if (domId && data.median[domId] != null && (!r || !sameSec(r.s, domId))) {
+        medianOf = domId;
+        id = null;
+        r = null;
+      }
+      if (pinned !== null) setText(null);
+      else if (medianOf) {
+        target = data.median[medianOf]!;
+        setBand(medianOf);
+        setMedian(medianOf);
+      } else if (r) {
         target = r.ev ?? data.median[r.s] ?? target;
         setBand(r.s);
-      } else if (!r) {
-        // between photographs (a passage): the section on screen sets the band; the needle holds
-        const sec = [...st.sections].sort((a, b) => b.visible - a.visible)[0];
-        if (sec && data.span[sec.id === 'opener' ? 'coast' : sec.id]) setBand(sec.id);
-      }
-      if (r || pinned !== null) setText(id);
-      else if (!shown) setText(Object.keys(data.readings)[0]);
+        setText(id);
+      } else if (!shown) setText(Object.keys(data.readings)[0]);
       if (st.reducedMotion || pinned !== null) {
         v = target;
         vel = 0;
@@ -130,6 +154,7 @@ export function mountPlanRail(el: HTMLElement) {
   const cone = el.querySelector<SVGPathElement>('[data-plan-cone]')!;
   const dot = el.querySelector<SVGCircleElement>('[data-plan-dot]')!;
   const where = el.querySelector<HTMLElement>('[data-plan-where]')!;
+  const fade = el.querySelector<SVGRadialGradientElement>('[data-plan-fade]');
   let cur: View | null = null;
   let from: View | null = null;
   let to: View | null = null;
@@ -144,12 +169,14 @@ export function mountPlanRail(el: HTMLElement) {
   };
   const draw = (v: View) => {
     const P = (x: number, y: number) => `${(g.CX + x * g.S).toFixed(1)} ${(g.CY - y * g.S).toFixed(1)}`;
-    const L = 2.4;
+    const L = 1.15;
     const a0 = ((v.dir - v.fov / 2) * Math.PI) / 180;
     const a1 = ((v.dir + v.fov / 2) * Math.PI) / 180;
     cone.setAttribute('d', `M${P(v.x, v.y)} L${P(v.x + L * Math.cos(a0), v.y + L * Math.sin(a0))} L${P(v.x + L * Math.cos(a1), v.y + L * Math.sin(a1))} Z`);
     dot.setAttribute('cx', (g.CX + v.x * g.S).toFixed(1));
     dot.setAttribute('cy', (g.CY - v.y * g.S).toFixed(1));
+    fade?.setAttribute('cx', (g.CX + v.x * g.S).toFixed(1));
+    fade?.setAttribute('cy', (g.CY - v.y * g.S).toFixed(1));
   };
   const show = (yes: boolean) => {
     if (yes === on) return;
@@ -178,7 +205,14 @@ export function mountPlanRail(el: HTMLElement) {
         k = cur ? 0 : 1;
         where.textContent = `${v.where}, approximate`;
       }
-      if (!to) return;
+      if (!to) {
+        // before any library photograph: the first one's place (the passage above it is that room)
+        const first = Object.values(views)[0];
+        if (!first) return;
+        to = from = first;
+        k = 1;
+        where.textContent = `${first.where}, approximate`;
+      }
       k = st.reducedMotion ? 1 : Math.min(1, k + dt / 0.7);
       const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
       cur = { x: from!.x + (to.x - from!.x) * e, y: from!.y + (to.y - from!.y) * e, dir: lerpAng(from!.dir, to.dir, e), fov: to.fov, where: to.where };
