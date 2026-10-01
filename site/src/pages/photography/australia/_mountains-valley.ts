@@ -459,6 +459,8 @@ interface MountOpts {
   hours: Hour[];
   track: { local: string; altitude_deg: number }[];
   sky: HTMLElement | null;
+  /** the fog passage covers the whole screen */
+  covered: () => boolean;
 }
 
 /**
@@ -570,13 +572,10 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
       // (past its place it moves with the page, so its fading foot stays above the caption and the first photographs)
       const bandTop = rect.top > home ? home + (rect.top - home) * 0.55 : rect.top;
       near = bandTop + rect.height * 1.3 > 0 && bandTop - rect.height * 0.3 < st.vh;
-      if (!near) {
+      // off screen, or wholly under the fog bank: no work (the buffer is kept, only cleared)
+      if (!near || opts.covered()) {
         if (drawn) r.clear();
         drawn = false;
-        if (sized) {
-          r.release();
-          sized = '';
-        }
         return;
       }
       const dpr = layerDpr(gov.tier, Math.min(2, window.devicePixelRatio || 1), 'cloud');

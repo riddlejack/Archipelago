@@ -1233,7 +1233,9 @@ export function mountFalls(host: HTMLElement) {
         return;
       }
       if (!visible) {
-        if (sized) {
+        // off screen: no work; the buffers are let go only when it is far away (never while scrolling past)
+        const far = rect.bottom < -st.vh * 3 || rect.top > st.vh * 4;
+        if (sized && far) {
           R.release();
           sized = false;
         }

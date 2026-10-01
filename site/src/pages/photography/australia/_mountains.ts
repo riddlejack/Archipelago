@@ -223,6 +223,7 @@ registerRoomLayer('australia', {
             hours: data.mountains.hours as unknown as Hour[],
             track: data.sun.mountains.track,
             sky: hosts.sky,
+            covered: () => !!fog?.state.covered,
           });
           if (!v) return;
           dbg.valley = v.state;

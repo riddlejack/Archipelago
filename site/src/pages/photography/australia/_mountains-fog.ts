@@ -79,6 +79,8 @@ export interface FogState {
   /** the bank's body colour now */
   body: RGB;
   still: boolean;
+  /** the bank covers the whole screen (what is under it need not be drawn) */
+  covered: boolean;
 }
 
 function readDebug() {
@@ -102,7 +104,7 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
     return null;
   }
   const gov = governor();
-  const state: FogState = { a: -1, dark: false, veil: 0, body: WARM.day, still: false };
+  const state: FogState = { a: -1, dark: false, veil: 0, body: WARM.day, still: false, covered: false };
 
   let W = 0;
   let H = 0;
@@ -230,10 +232,8 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
       bank.resize(W, H, want);
       sized = true;
       dprNow = want;
-    } else if (!near && sized) {
-      bank.resize(1, 1, 1);
-      sized = false;
     }
+    // (once sized, the canvas keeps its buffer: nothing is reallocated while scrolling; off the passage it is only cleared)
     const on = a > -0.05 && a < DIS_END + 0.05;
     if (!on) {
       if (drawn) bank.clear();
@@ -298,6 +298,7 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
     }
     step(target, dt);
     state.a = aS;
+    state.covered = aS > A_COVER + 0.03 && aS < DIS_START;
     // the ground turns at a fixed place in the gap, well inside the bank's full cover (as Abisko's whiteout does)
     setSwap(Math.min(0.97, ((A_SWAP - 0.5) * H) / Math.max(1, gapH)).toFixed(4));
     state.dark = st.ground.t < 0.5 && target > 0.5;
