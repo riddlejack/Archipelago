@@ -19,6 +19,7 @@ import Exposure from './_Exposure.astro';
 import Profile from './_Profile.astro';
 import CoastLead from './_CoastLead.astro';
 import Chart from './_Chart.astro';
+import Ambient from './_Ambient.astro';
 import { PHOTO, SLOTS, australiaRoom, ev100 } from './_room';
 import { layerPayload } from './_records';
 
@@ -60,6 +61,7 @@ const payload = layerPayload();
       <Meter slot="instrument" />
       <PlanRail slot="instrument" />
       <Chart slot="instrument" />
+      <Ambient slot="instrument" />
       <Colophon slot="colophon" />
     </Room>
     <script type="application/json" is:inline data-australia-records set:html={JSON.stringify(payload).replace(/</g, '\\u003c')} />
@@ -120,10 +122,6 @@ const payload = layerPayload();
     .room[data-room='australia'] :is(#library, #coast, #mountains) > .photo .photo__stage {
       width: 100%;
     }
-    /* Untitled-36, a 3:2 among the 2.35:1 frames: full column width, its height capped to fit the screen. */
-    .room[data-room='australia'] #coast > .photo[data-photo='australia-20260317-019'] .photo__stage {
-      width: min(100%, calc(82vh * var(--ar)));
-    }
     .room[data-room='australia'] :is(#library, #coast, #mountains) > .photo .photo__caption {
       position: absolute;
       width: 1px;
@@ -155,7 +153,7 @@ const payload = layerPayload();
   .room[data-room='australia'] .visit > :is(.row, .row-wrap, .photo, .flip) + .visit__label--sub {
     padding-top: 40px;
   }
-  .room[data-room='australia'] .visit > .au-slot--gull + .row {
+  .room[data-room='australia'] .visit > .au-slot--gull + :is(.row, .photo) {
     margin-top: 0;
   }
   .room[data-room='australia'] .visit > .au-slot--valley + .row {

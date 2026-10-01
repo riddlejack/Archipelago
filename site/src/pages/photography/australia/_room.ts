@@ -11,9 +11,11 @@
 //   valley        a band at the head of the mountains section
 //   exposure      a column-width band directly under Untitled-8
 //   rail: meter, chart, plan, profile (empty containers in the rail, under the caption's panel)
-import type { RoomConfig } from '../../../components/room/room';
+import type { RoomConfig, RoomItem } from '../../../components/room/room';
 import { content, type Photo } from '../../../lib/content';
 import registration from '../../../atmosphere/records/generated/australia/registration.json';
+// The water passage's height in screens: the gap the sea fills is exactly that tall, so the two never disagree.
+import { SEA_SCREENS } from '../../lab/_australia-water';
 
 export const PHOTO = {
   // opener
@@ -74,7 +76,7 @@ export const NOTCH_ORDER = [PHOTO.notch17, PHOTO.notch15, PHOTO.notch16, PHOTO.n
 /** Slot names and sizes as mounted; the later stages fill them without changing the layout. */
 export const SLOTS = {
   libraryPlan: { name: 'library-plan', vh: 100 },
-  water: { name: 'water', gapVh: 250 },
+  water: { name: 'water', gapVh: Math.round(SEA_SCREENS * 100) },
   gull: { name: 'gull', px: 160 },
   fog: { name: 'fog', gapVh: 130 },
   valley: { name: 'valley', vh: 80 },
@@ -126,6 +128,41 @@ export function sandHue(): number {
   return a || b ? ((((Math.atan2(b, a) * 180) / Math.PI) % 360) + 360) % 360 : 70;
 }
 
+/**
+ * THE COAST GALLERY, one line per row, top to bottom (Jack's review of October 1, 2026: heroes full width, the rest
+ * in pairs, so the gallery is denser). To change it:
+ * - make a frame full column width: put it on a line of its own as  full(PHOTO.x),
+ * - pair frames (or three): put them on one line as  pair(PHOTO.x, PHOTO.y)  (up to four; they share one height),
+ * - move a line up or down to reorder; a label line starts a group (Sand, Water, The clifftop).
+ * The names are in PHOTO above. The gull's strip stays directly above the gull photograph; the flipbook is a line too.
+ */
+const full = (id: string): RoomItem => ({ kind: 'photo', id });
+const pair = (...ids: string[]): RoomItem => ({ kind: 'row', cells: ids.map((id) => ({ id })) });
+const label = (text: string): RoomItem => ({ kind: 'label', text });
+const slot = (name: string): RoomItem => ({ kind: 'slot', name });
+
+const COAST_ROWS: RoomItem[] = [
+  label('Sand'),
+  slot('gull'),
+  full(PHOTO.gull),
+  pair(PHOTO.kneeling, PHOTO.tracks),
+  full(PHOTO.beach),
+
+  label('Water'),
+  full(PHOTO.pinkSand),
+  pair(PHOTO.ranks, PHOTO.ranksHeadland),
+  slot('flipbook'),
+  pair(PHOTO.cove, PHOTO.twoStacks),
+  pair(PHOTO.haze, PHOTO.arch),
+
+  label('The clifftop'),
+  pair(PHOTO.surf, PHOTO.stacks),
+  pair(PHOTO.heathStacks, PHOTO.headland),
+  { kind: 'row', maxVh: 52, cells: [{ id: PHOTO.lookout }, { id: PHOTO.shoulders }, { id: PHOTO.shouldersShot }] }, // the companions, height capped
+  pair(PHOTO.coveCliffs, PHOTO.heath),
+  full(PHOTO.lateLight),
+];
+
 export function australiaRoom(): RoomConfig {
   const pair32 = reg.pairs['library-32'];
   return {
@@ -167,32 +204,10 @@ export function australiaRoom(): RoomConfig {
         label: '17 March 2026 · Great Ocean Road',
         ground: 'light',
         gap: { vh: SLOTS.water.gapVh, slot: SLOTS.water.name },
-        // As built (October 1, 2026, the orchestrator's correction): the 2.35:1 frames mostly run at full column
-        // width, one to a row, like a strip of film stills; pairs of them in a row were 221 px thin strips at 1440 px.
         items: [
           // the coast's lead sentence, on the sand under the divider (_CoastLead.astro)
           { kind: 'slot', name: 'coast-lead' },
-          { kind: 'label', text: 'Sand' },
-          { kind: 'slot', name: SLOTS.gull.name },
-          { kind: 'photo', id: PHOTO.gull },
-          { kind: 'row', cells: [{ id: PHOTO.kneeling }, { id: PHOTO.tracks }] },
-          { kind: 'photo', id: PHOTO.beach },
-          { kind: 'photo', id: PHOTO.pinkSand },
-          { kind: 'label', text: 'Water' },
-          { kind: 'photo', id: PHOTO.ranks },
-          { kind: 'slot', name: 'flipbook' },
-          { kind: 'row', cells: [{ id: PHOTO.cove }, { id: PHOTO.twoStacks }] },
-          { kind: 'photo', id: PHOTO.haze },
-          // 3:2, at full column width with its height capped to the viewport (_Australia.astro, data-photo rule)
-          { kind: 'photo', id: PHOTO.arch },
-          { kind: 'label', text: 'The clifftop' },
-          { kind: 'photo', id: PHOTO.ranksHeadland },
-          { kind: 'photo', id: PHOTO.surf },
-          { kind: 'photo', id: PHOTO.stacks },
-          { kind: 'row', cells: [{ id: PHOTO.heathStacks }, { id: PHOTO.headland }] },
-          { kind: 'row', maxVh: 52, cells: [{ id: PHOTO.lookout }, { id: PHOTO.shoulders }, { id: PHOTO.shouldersShot }] },
-          { kind: 'row', cells: [{ id: PHOTO.coveCliffs }, { id: PHOTO.heath }] },
-          { kind: 'photo', id: PHOTO.lateLight },
+          ...COAST_ROWS,
         ],
       },
       {
