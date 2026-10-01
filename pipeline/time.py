@@ -816,3 +816,20 @@ def apply_stated_dates(assets, trips, path=None, log=print):
             "date_basis": e["basis"],
         }
         log(f"stated date: {a.id}: {label} ({e['basis']})")
+
+
+# ---------------------------------------------------------------- zones inside a trip
+
+def apply_trip_zones(assets, trips):
+    """A trip that changes zone (trips.json `zones`; Australia: Melbourne, then Sydney from 18 March 2026)
+    shows each photo's corrected_local, and names its tz, in the zone of its local day. corrected_utc is
+    untouched; a trip without zones is untouched."""
+    for a in assets:
+        trip = trips.get(a.trip)
+        if not trip or not trip.zones or not a.time or not a.time.get("corrected_utc"):
+            continue
+        utc = datetime.strptime(a.time["corrected_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        day = utc.astimezone(ZoneInfo(trip.tz)).date().isoformat()
+        tz = trip.zone_on(day)
+        if tz != a.time.get("tz"):
+            a.time = {**a.time, "tz": tz, "corrected_local": iso_local(utc.astimezone(ZoneInfo(tz)))}

@@ -134,6 +134,20 @@ def drop_exact_duplicates(assets, log):
     return kept
 
 
+DISTINCT_FRAMES = paths.PIPELINE_DIR / "config" / "distinct-frames.json"
+
+
+def load_distinct_frames(path=None) -> dict:
+    """{archive_path: basis} of files the near-duplicate check must leave alone (config/distinct-frames.json):
+    a new composition made from a frame, or an export whose DateTimeOriginal is an export stamp shared
+    with other exports (it identifies no frame)."""
+    p = Path(path or DISTINCT_FRAMES)
+    if not p.is_file():
+        return {}
+    doc = json.loads(p.read_text(encoding="utf-8"))
+    return {e["file"]: e["basis"] for e in doc.get("files", [])}
+
+
 def resolve_near_duplicates(assets, log):
     """Same camera, same serial, same capture instant to the sub-second = same frame.
 
@@ -143,10 +157,16 @@ def resolve_near_duplicates(assets, log):
     so Jack can mark the wrong version in review.
     """
     groups = {}
+    distinct = load_distinct_frames()
     for a in assets:
         if ptime.parse_exif_datetime(a.exif.get("dto")) is None:
             continue
         key = (a.exif.get("model"), str(a.exif.get("serial")), a.exif.get("dto"), a.exif.get("subsec"))
+        if a.sel.archive_path in distinct:
+            # Its own photograph (the Australia library's four-fold mirrors; the export-stamped Blue
+            # Mountains files, which share one stamp): never dropped as a near-duplicate.
+            log.append(f"distinct frame, not checked for near-duplicates: {a.sel.archive_path} ({distinct[a.sel.archive_path]})")
+            continue
         groups.setdefault(key, []).append(a)
     dropped = set()
     for members in groups.values():
@@ -324,6 +344,7 @@ def main(argv=None) -> int:
     except geo.LocationsError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
+    ptime.apply_trip_zones(assets, trips)
 
     cache = renditions.RenditionCache(cache_dir)
     encoded = 0

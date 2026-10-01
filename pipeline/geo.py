@@ -58,6 +58,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import paths
 from . import exif as pexif
 from . import time as ptime
 from .config import names_research, research_reach
@@ -205,8 +206,20 @@ def trip_files(archive_root: Path, folders) -> list:
 def scan_trip(archive_root: Path, folders) -> list:
     """Every image under the trip's folders, with the tags time and location need.
 
-    exiftool reads only the files trip_files lists; it is never asked to recurse.
+    exiftool reads only the files trip_files lists; it is never asked to recurse. A folder named
+    '@exports/<folder>' (a trip held only in the Lightroom exports root, Australia) is scanned under
+    that root with the same guard, and its records' paths keep the '@exports/' prefix, so they match
+    selection.csv and locations.json.
     """
+    arch = [f for f in folders if not paths.is_export(f)]
+    exp = [f[len(paths.EXPORTS_PREFIX):] for f in folders if paths.is_export(f)]
+    out = _scan_root(archive_root, arch, "") if arch else []
+    if exp:
+        out += _scan_root(paths.DEFAULT_EXPORTS.expanduser(), exp, paths.EXPORTS_PREFIX)
+    return out
+
+
+def _scan_root(archive_root: Path, folders, prefix: str) -> list:
     files = trip_files(archive_root, folders)
     if not files:
         return []
@@ -239,7 +252,7 @@ def scan_trip(archive_root: Path, folders) -> list:
     out = []
     for r in rows:
         rel = os.path.relpath(r["SourceFile"], str(archive_root))
-        out.append(ScanRecord(rel=Path(rel).as_posix(), exif=pexif.normalise(r), serial=_serial(r)))
+        out.append(ScanRecord(rel=prefix + Path(rel).as_posix(), exif=pexif.normalise(r), serial=_serial(r)))
     return out
 
 
@@ -386,8 +399,10 @@ def load_manual_locations(path=None) -> list:
         if pinned and not (isinstance(e.get("lat"), (int, float)) and isinstance(e.get("lon"), (int, float))
                            and _valid_point(e["lat"], e["lon"])):
             raise LocationsError(f"{at}: lat and lon must be a valid point")
-        if pinned and e["confidence"] != "verified":
-            raise LocationsError(f"{at}: a pinned point is 'verified' (Jack's statement); anything less is not a pin")
+        # An area (Australia, October 1, 2026): Jack named the place, not the spot; the point is given to
+        # two decimals (about half a mile) and shown "area only".
+        if pinned and e["confidence"] not in ("verified", "area"):
+            raise LocationsError(f"{at}: a pinned point is 'verified' (Jack's statement) or 'area' (the place he named)")
         if not pinned and e["confidence"] != "derived":
             raise LocationsError(f"{at}: a location borrowed from another photo is 'derived'")
     return entries
@@ -423,6 +438,8 @@ def apply_manual_locations(assets, centroids, path=None):
                 "basis": e["basis"],
             }
         else:
-            a.location = {"lat": float(e["lat"]), "lon": float(e["lon"]), "confidence": "verified",
-                          "source": "manual", "basis": e["basis"]}
+            area = e["confidence"] == "area"
+            a.location = {"lat": round(float(e["lat"]), AREA_DECIMALS) if area else float(e["lat"]),
+                          "lon": round(float(e["lon"]), AREA_DECIMALS) if area else float(e["lon"]),
+                          "confidence": e["confidence"], "source": "manual", "basis": e["basis"]}
         print(f"manual location: {a.id}: {a.location['confidence']} ({a.location['source']}), {e['basis']}")

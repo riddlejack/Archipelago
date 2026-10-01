@@ -1,0 +1,44 @@
+{
+  "_readme": [
+    "Files the near-duplicate check (build.py resolve_near_duplicates) leaves alone. Either a new composition made from a camera frame, not a re-export of it: it carries the source frame's capture time and serial, so without this list the pipeline would treat it as a larger export of its source and drop the source. Or an export whose DateTimeOriginal is an export stamp shared with other exports, which identifies no frame.",
+    "Fields: file (exactly as in selection.csv), basis."
+  ],
+  "files": [
+    {
+      "file": "@exports/australia/biglibraryshot_plus_glow-Edit-Edit.jpg",
+      "basis": "Jack's four-fold mirrored composition of Untitled-32 (Australia brief, approved 2026-10-01)"
+    },
+    {
+      "file": "@exports/australia/lonelylibraryexpanded copy-2-Edit-Edit.jpg",
+      "basis": "Jack's four-fold mirrored composition of Untitled-30 (Australia brief, approved 2026-10-01)"
+    },
+    {
+      "file": "@exports/australia/12apostlesbirdtracksinsand.jpg",
+      "basis": "Lightroom export stamped 2026:03:20 19:54:28 like the other six October 1 additions, with no camera model or exposure: the stamp identifies no frame"
+    },
+    {
+      "file": "@exports/australia/BlueMountainsLongExposure.jpg",
+      "basis": "Lightroom export stamped 2026:03:20 19:54:28 like the other six October 1 additions, with no camera model or exposure: the stamp identifies no frame"
+    },
+    {
+      "file": "@exports/australia/BlueMountainsSoftRockLongExposure1.jpg",
+      "basis": "Lightroom export stamped 2026:03:20 19:54:28 like the other six October 1 additions, with no camera model or exposure: the stamp identifies no frame"
+    },
+    {
+      "file": "@exports/australia/bluemountainssoftrocklongexposure2.jpg",
+      "basis": "Lightroom export stamped 2026:03:20 19:54:28 like the other six October 1 additions, with no camera model or exposure: the stamp identifies no frame"
+    },
+    {
+      "file": "@exports/australia/bluemountainsfog.jpg",
+      "basis": "Lightroom export stamped 2026:03:20 19:54:28 like the other six October 1 additions, with no camera model or exposure: the stamp identifies no frame"
+    },
+    {
+      "file": "@exports/australia/bluemountainszoomedlongexposure.jpg",
+      "basis": "Lightroom export stamped 2026:03:20 19:54:28 like the other six October 1 additions, with no camera model or exposure: the stamp identifies no frame"
+    },
+    {
+      "file": "@exports/australia/bluemountainsfoggyrainbow.jpg",
+      "basis": "Lightroom export stamped 2026:03:20 19:54:28 like the other six October 1 additions, with no camera model or exposure: the stamp identifies no frame"
+    }
+  ]
+}

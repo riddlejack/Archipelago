@@ -66,6 +66,16 @@ class Trip:
     base: bool = False
     segment_type: str = ""
     timeline_status: str = ""
+    # Optional zone changes inside a trip (Australia: Melbourne, then Sydney): ((first local date, IANA zone), ...).
+    # time.apply_trip_zones shows each photo's corrected_local in the zone of its day; the trip's tz is the first.
+    zones: tuple = ()
+
+    def zone_on(self, day: str) -> str:
+        tz = self.tz
+        for first, zone in self.zones:
+            if day >= first:
+                tz = zone
+        return tz
 
 
 @dataclass(frozen=True)
@@ -105,6 +115,10 @@ def _trip_folder_name_problem(folder):
         return "has a '..' component"
     if "." in parts:
         return "is '.'" if parts == ["."] else "has a '.' component"
+    # A trip whose files live only in the Lightroom exports root (Australia, October 1, 2026) names
+    # its folder there: '@exports/<folder>', scanned under that root (geo.scan_trip).
+    if is_export(posix) and len(parts) > 1:
+        return None
     if not parts or parts[0] != BY_LOCATION:
         return f"does not begin with '{BY_LOCATION}/'"
     return None
@@ -117,6 +131,8 @@ def _trip_folder_link_problem(archive: Path, folder: str):
     A folder that does not exist passes (geo.scan_trip skips it). A path that cannot
     be resolved (a symlink loop, a permission error) raises OSError or RuntimeError.
     """
+    if is_export(folder):
+        return None  # not under the archive; the scan checks it under the exports root (geo.scan_trip)
     root = Path(archive).resolve(strict=True)
     reach = research_reach(root, folder)
     if reach:
@@ -185,6 +201,7 @@ def load_trips(path: Path, archive: Path = None) -> dict:
             base=bool(raw.get("base", False)),
             segment_type=raw.get("segment_type", ""),
             timeline_status=raw.get("timeline_status", ""),
+            zones=tuple((z["from"], z["tz"]) for z in raw.get("zones", []) if ZoneInfo(z["tz"])),
         )
     return trips
 

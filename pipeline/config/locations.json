@@ -2,7 +2,8 @@
   "_readme": [
     "Manual photo locations, read by pipeline/geo.py after the GPS and sidecar rules. Only Jack's statements go here; an entry never replaces a file's own GPS.",
     "Either a pin (lat, lon, confidence 'verified': Jack stated where he stood, and the point is a mapped feature), or from_file (confidence 'derived': the GPS of an iPhone photo in the same trip's folders, borrowed because Jack said the two were taken from the same spot).",
-    "Fields: file (archive-relative, exactly as in selection.csv), lat and lon or from_file, confidence, basis (written to content.json, so no private detail), confirmed_by ('Jack'), confirmed_on (YYYY-MM-DD)."
+    "Fields: file (archive-relative, exactly as in selection.csv), lat and lon or from_file, confidence, basis (written to content.json, so no private detail), confirmed_by ('Jack'), confirmed_on (YYYY-MM-DD).",
+    "An area (Australia, October 1, 2026): lat and lon with confidence 'area', for a photograph Jack placed by name (a building, a beach, a lookout, the Blue Mountains) but not to the spot; the point is a phone fix at that place, rounded to two decimals (about half a mile), and the page shows it as area only."
   ],
   "locations": [
     {
@@ -26,7 +27,7 @@
       "file": "@exports/abisko/abisko_additional_flicks.jpg",
       "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
       "confidence": "derived",
-      "basis": "Jack (Abisko brief, approved 2026-09-30): the ice-fishing frames were taken at the hole on Torneträsk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the ice-fishing frames were taken at the hole on Tornetr\u00e4sk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
       "confirmed_by": "Jack",
       "confirmed_on": "2026-09-30"
     },
@@ -34,7 +35,7 @@
       "file": "@exports/abisko/abisko_additional_flicks-2.jpg",
       "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
       "confidence": "derived",
-      "basis": "Jack (Abisko brief, approved 2026-09-30): the ice-fishing frames were taken at the hole on Torneträsk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the ice-fishing frames were taken at the hole on Tornetr\u00e4sk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
       "confirmed_by": "Jack",
       "confirmed_on": "2026-09-30"
     },
@@ -42,7 +43,7 @@
       "file": "@exports/abisko/abisko_additional_flicks-3.jpg",
       "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
       "confidence": "derived",
-      "basis": "Jack (Abisko brief, approved 2026-09-30): the ice-fishing frames were taken at the hole on Torneträsk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the ice-fishing frames were taken at the hole on Tornetr\u00e4sk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
       "confirmed_by": "Jack",
       "confirmed_on": "2026-09-30"
     },
@@ -50,7 +51,7 @@
       "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/DSC_2014__A9DA141F-AA49-4548-B78B-D2C829915CB5.jpg",
       "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
       "confidence": "derived",
-      "basis": "Jack (Abisko brief, approved 2026-09-30): the ice-fishing frames were taken at the hole on Torneträsk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the ice-fishing frames were taken at the hole on Tornetr\u00e4sk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
       "confirmed_by": "Jack",
       "confirmed_on": "2026-09-30"
     },
@@ -141,6 +142,195 @@
       "basis": "Jack (Abisko brief, approved 2026-09-30): the dog portraits were taken at the dog yard on the day of the phone photo IMG_1319; its GPS stands in for the viewpoint",
       "confirmed_by": "Jack",
       "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "@exports/australia/biglibraryshot_plus_glow-Edit-Edit.jpg",
+      "lat": -37.809911666666665,
+      "lon": 144.965775,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): the library frames were taken in the La Trobe Reading Room, State Library Victoria; area from a companion's phone photo taken there at 16:57 (its Apple Photos location), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-6.png",
+      "lat": -37.809911666666665,
+      "lon": 144.965775,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): the library frames were taken in the La Trobe Reading Room, State Library Victoria; area from a companion's phone photo taken there at 16:57 (its Apple Photos location), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-32.jpg",
+      "lat": -37.809911666666665,
+      "lon": 144.965775,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): the library frames were taken in the La Trobe Reading Room, State Library Victoria; area from a companion's phone photo taken there at 16:57 (its Apple Photos location), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-37.jpg",
+      "lat": -37.809911666666665,
+      "lon": 144.965775,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): the library frames were taken in the La Trobe Reading Room, State Library Victoria; area from a companion's phone photo taken there at 16:57 (its Apple Photos location), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-7.png",
+      "lat": -37.809911666666665,
+      "lon": 144.965775,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): the library frames were taken in the La Trobe Reading Room, State Library Victoria; area from a companion's phone photo taken there at 16:57 (its Apple Photos location), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-30.jpg",
+      "lat": -37.809911666666665,
+      "lon": 144.965775,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): the library frames were taken in the La Trobe Reading Room, State Library Victoria; area from a companion's phone photo taken there at 16:57 (its Apple Photos location), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/lonelylibraryexpanded copy-2-Edit-Edit.jpg",
+      "lat": -37.809911666666665,
+      "lon": 144.965775,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): the library frames were taken in the La Trobe Reading Room, State Library Victoria; area from a companion's phone photo taken there at 16:57 (its Apple Photos location), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-29.jpg",
+      "lat": -38.66898666666667,
+      "lon": 143.11218333333332,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken on Gibson Steps beach; area from the GPS of a companion's phone photo there at 13:47 (IMG_1309), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/12apostlesbirdtracksinsand.jpg",
+      "lat": -38.66898666666667,
+      "lon": 143.11218333333332,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken on Gibson Steps beach; area from the GPS of a companion's phone photo there at 13:47 (IMG_1309), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/IMG_0860__5ADCC930.jpg",
+      "lat": -38.66898666666667,
+      "lon": 143.11218333333332,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken on Gibson Steps beach; area from the GPS of a companion's phone photo there at 13:47 (IMG_1309), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/IMG_8252__AA64B8A7.jpeg",
+      "lat": -38.66898666666667,
+      "lon": 143.11218333333332,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken on Gibson Steps beach; area from the GPS of a companion's phone photo there at 13:47 (IMG_1309), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-27.jpg",
+      "lat": -38.66400333333333,
+      "lon": 143.10405,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken from the Twelve Apostles lookout; area from the GPS of a companion's phone photo there at 14:19 (IMG_8261), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-9.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken at Wentworth Falls in the Blue Mountains on 19 March 2026; area from the GPS of Jack's phone photo at the falls at 16:28 (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-8.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken at Wentworth Falls in the Blue Mountains on 19 March 2026; area from the GPS of Jack's phone photo at the falls at 16:28 (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-34.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken at Wentworth Falls in the Blue Mountains on 19 March 2026; area from the GPS of Jack's phone photo at the falls at 16:28 (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/bluemountainsfog.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026 (Jack does not remember the trails); area from the GPS of Jack's phone photo at Wentworth Falls (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/bluemountainsfoggyrainbow.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026 (Jack does not remember the trails); area from the GPS of Jack's phone photo at Wentworth Falls (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/BlueMountainsSoftRockLongExposure1.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026 (Jack does not remember the trails); area from the GPS of Jack's phone photo at Wentworth Falls (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/bluemountainssoftrocklongexposure2.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026 (Jack does not remember the trails); area from the GPS of Jack's phone photo at Wentworth Falls (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/BlueMountainsLongExposure.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026 (Jack does not remember the trails); area from the GPS of Jack's phone photo at Wentworth Falls (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/bluemountainszoomedlongexposure.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026 (Jack does not remember the trails); area from the GPS of Jack's phone photo at Wentworth Falls (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
     }
   ]
 }

@@ -331,6 +331,26 @@
       "archive_folders": [
         "By Location/2025 Wyoming/Wyoming - Moosehead Ranch - August 2025"
       ]
+    },
+    {
+      "id": "australia",
+      "sequence": 25,
+      "name": "Melbourne, the Great Ocean Road and the Blue Mountains, Australia",
+      "segment_type": "five-night trip",
+      "start": "2026-03-16",
+      "end": "2026-03-21",
+      "nights": 5,
+      "timeline_status": "Reported",
+      "tz": "Australia/Melbourne",
+      "zones": [
+        {
+          "from": "2026-03-18",
+          "tz": "Australia/Sydney"
+        }
+      ],
+      "archive_folders": [
+        "@exports/australia"
+      ]
     }
   ]
 }
