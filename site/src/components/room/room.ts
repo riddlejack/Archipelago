@@ -127,6 +127,10 @@ export interface RoomConfig {
   relief?: string;
   /** Other versions of this room to compare with; shown only in a local build. */
   variants?: RoomVariantLink[];
+  /** A second name under the title (the Abisko room: the Northern Sámi name), with its language tag. */
+  titleNote?: { text: string; lang: string };
+  /** Names written on the relief map's water, at a point in the water, in each name's language. */
+  mapLabels?: { lon: number; lat: number; parts: { text: string; lang: string }[] }[];
 }
 
 export class RoomConfigError extends Error {}

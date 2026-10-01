@@ -37,9 +37,11 @@ interface Props {
   profile?: ReliefProfile | null;
   /** A sharper crop around the line, shown while the map is zoomed onto it. */
   detail?: { src: string; window: { x: number; y: number; w: number; h: number } } | null;
+  /** Names written on the water (RoomConfig.mapLabels), one line per part. */
+  waterLabels?: { lon: number; lat: number; parts: { text: string; lang: string }[] }[];
 }
 
-const { projection: pr, images, window: win, points, active, basemap, label, line = null, profile = null, detail = null } = Astro.props;
+const { projection: pr, images, window: win, points, active, basemap, label, line = null, profile = null, detail = null, waterLabels = [] } = Astro.props;
 const first = points.find((p) => p.id === active) ?? points[0];
 const px = (lon: number, lat: number): [number, number] => [
   ((lon - pr.west) * pr.m_per_deg_lon) / pr.cell_m,
@@ -53,6 +55,7 @@ const water = (basemap?.water ?? []).map((w) => ({
     .join(''),
 }));
 const places = (basemap?.places ?? []).map((p) => ({ name: p.name, xy: px(p.lon, p.lat) }));
+const wlabels = waterLabels.map((l) => ({ parts: l.parts, xy: px(l.lon, l.lat) }));
 // Sizes in hillshade pixels, scaled to the window so the dot reads the same at any crop.
 const u = win.w / 280;
 const largest = images[images.length - 1];
@@ -93,6 +96,17 @@ const [valley, top] = line ? line.stations : [];
     <image class="rmap__shade" href={largest.src} x="0" y="0" width={pr.width_px} height={pr.height_px} preserveAspectRatio="none" />
     {detail && <image class="rmap__detail" href={detail.src} x={detail.window.x} y={detail.window.y} width={detail.window.w} height={detail.window.h} preserveAspectRatio="none" />}
     {water.map((w) => <path class="rmap__water" d={w.d} fill-rule="evenodd" />)}
+    {
+      wlabels.map((l) => (
+        <text class="rmap__wlabel" x={l.xy[0]} y={l.xy[1]} text-anchor="middle" style={`font-size:${(10 * u).toFixed(1)}px`}>
+          {l.parts.map((t, i) => (
+            <tspan x={l.xy[0]} dy={i ? `${1.25}em` : 0} lang={t.lang} class={i ? 'rmap__wlabel-alt' : undefined}>
+              {t.text}
+            </tspan>
+          ))}
+        </text>
+      ))
+    }
     {
       places.map((p) => (
         <text class="rmap__label" x={p.xy[0] + 8 * u} y={p.xy[1] + 16 * u} text-anchor="start" style={`font-size:${(10.5 * u).toFixed(1)}px`}>
@@ -238,6 +252,15 @@ const [valley, top] = line ? line.stations : [];
     fill: color-mix(in oklab, var(--ambient, #111) 70%, #1d2a33);
     fill-opacity: 0.8;
     stroke: none;
+  }
+  .rmap__wlabel {
+    fill: color-mix(in oklab, var(--ink) 55%, transparent);
+    font-family: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font-style: italic;
+    letter-spacing: 0.04em;
+  }
+  .rmap[data-focus] .rmap__wlabel {
+    opacity: 0;
   }
   .rmap__label {
     fill: var(--ink);

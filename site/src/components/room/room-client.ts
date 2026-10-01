@@ -295,7 +295,8 @@ function mountRoom(root: HTMLElement): void {
       if (inNight.length || !night) night = ambient(inNight);
       const gaps: GapBox[] = grounds.gaps.map((el) => {
         const r = el.getBoundingClientRect();
-        return { top: r.top + window.scrollY, height: r.height, from: el.dataset.from as 'dark', to: el.dataset.to as 'light' };
+        const swap = el.dataset.swap !== undefined ? Number(el.dataset.swap) : NaN;
+        return { top: r.top + window.scrollY, height: r.height, from: el.dataset.from as 'dark', to: el.dataset.to as 'light', ...(Number.isFinite(swap) ? { swap } : {}) };
       });
       applyGround(groundAt(window.scrollY, vh, gaps, grounds.start, night, grounds.day, grounds.blue));
     } else if (payload.ambient === 'palette-live' && inView.length) setAmbient(ambient(inView));

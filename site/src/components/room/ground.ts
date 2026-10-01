@@ -6,7 +6,8 @@
 // room puts a gap of about one viewport (.ground-gap), and the ground is interpolated as the middle
 // of the viewport crosses it:
 // - dark to light, a whiteout: the ground lightens to the day ground, and a pale whiteness rises
-//   from the bottom of the viewport ahead of it (`rise`, led by the viewport's bottom edge);
+//   from the bottom of the viewport ahead of it (`rise`, led by the viewport's bottom edge); when a
+//   layer draws its own cover (GapBox.swap), the ground holds night under it and changes at once;
 // - light to dark, blue hour: white to a deep blue at the gap's middle, then to the night ambient.
 // Ordinary scrolling only: nothing here moves the page.
 import type { Oklch } from '../../lib/ambient.ts';
@@ -19,6 +20,13 @@ export interface GapBox {
   height: number;
   from: 'dark' | 'light';
   to: 'dark' | 'light';
+  /**
+   * Dark to light only: where in the gap (progress of the viewport's middle, 0..1) the ground may
+   * change, because a layer has covered the whole viewport by then (the Abisko drift sets it on the
+   * gap element as data-swap). The ground then holds night until `swap` and is day 6% later, so no
+   * mixture of the two is ever on screen. Without it the colour eases across the whole gap.
+   */
+  swap?: number;
 }
 
 export interface GroundState {
@@ -89,7 +97,7 @@ export function groundAt(
     }
     if (centre < g.top + g.height) {
       const p = (centre - g.top) / g.height;
-      const k = ease(p);
+      const k = g.from === 'dark' && g.to === 'light' && g.swap !== undefined ? ease((p - g.swap) / 0.06) : ease(p);
       if (g.from === 'dark' && g.to === 'light') {
         return { t: k, phase: 'whiteout', gap: p, rise: ease(clamp01((bottom - g.top) / g.height)), bg: mix(night, day, k) };
       }

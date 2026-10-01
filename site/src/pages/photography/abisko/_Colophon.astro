@@ -14,6 +14,7 @@ import coast from '../../../atmosphere/records/generated/abisko/coast.json';
 import starSources from '../../../atmosphere/sky/generated/sources.json';
 import { OVAL_CITE, DIPOLE_POLE } from '../../../atmosphere/aurora/geo';
 import { DEV_SCALE_NT, RATE_SCALE_NT_MIN, SMOOTH_SIGMA_MIN } from '../../../atmosphere/aurora/activity';
+import { daySummary, yardClock } from './_weather';
 
 const OSM_NOTICE = '© OpenStreetMap contributors';
 const reliefLines = relief('abisko').data.attribution;
@@ -26,6 +27,9 @@ const dataLines = [
 ];
 const st = mag.station;
 const lap = skyline.viewpoints[0].landmarks.find((l) => l.qid === 'Q734943');
+const fmt = (x: number) => (x < 0 ? `−${Math.abs(x)}` : `${x}`);
+const days = daySummary();
+const anySnow = days.some((d) => d.snow > 0);
 const views = skyline.viewpoints.map((v) => `${v.label} (${v.lat.toFixed(4)}° N, ${v.lon.toFixed(4)}° E, from ${v.from.replace(/ \(.*\)$/, '')})`);
 ---
 
@@ -92,6 +96,47 @@ const views = skyline.viewpoints.map((v) => `${v.label} (${v.lat.toFixed(4)}° N
           boundary to Kp in {OVAL_CITE}, interpolated across the hours the paper does not cover, on a centred dipole
           with its pole at about {DIPOLE_POLE.lat}° N, {Math.abs(DIPOLE_POLE.lon)}° W. The Arctic Circle at 66.564° N
           (2025); Abisko's distance inside it is arithmetic from the GPS.
+        </span>
+      </dd>
+    </div>
+    <div>
+      <dt>Day</dt>
+      <dd>
+        <span class="colophon__line">
+          Recorded: the wind, the air temperature and the snowfall for each day photograph, from the hourly
+          {' '}{weather.dataset.name} at the photographs' places ({weather.estimated}), between the two model hours
+          around the photograph's time; the dog portraits, which carry no time, take the time of Jack's phone photograph
+          from the dog yard ({yardClock()}).{' '}
+          {days.map((d) => `${d.label}: ${fmt(d.tMin)} to ${fmt(d.tMax)} °C, wind ${d.wMin} to ${d.wMax} m/s, ${d.snow > 0 ? `${Math.round(d.snow * 10) / 10} cm of snow` : 'no snowfall'}`).join('; ')}.
+        </span>
+        <span class="colophon__line">
+          Drawn: the flakes in the day section are an illustration.{' '}
+          {anySnow
+            ? 'Their density follows the recorded snowfall.'
+            : 'The archive records no snowfall in any hour of the three day shoots, so what drifts is spindrift, snow lifted off the lake, kept sparse.'}{' '}
+          They move at the bearing of the recorded 10 m wind (seen from above, north up) and at a speed in proportion to
+          it, and there are more of them when it blew harder; the line in the sidebar gives the values for the photograph
+          in view. The frost at the screen's edges is drawn too; how far it reaches follows the recorded air
+          temperature, about 26 px more for each degree below +1 °C, and above that only a trace in the corners. The
+          crack that grows under a resting pointer in the lake rows copies the pattern of the ice-crack photograph:
+          long straight fractures from one node, finer ones off them. The white drift between the first night and the day
+          is drawn and records nothing.
+        </span>
+        <span class="colophon__line">
+          The sled team is drawn by hand in code: three pairs on a gangline, as in the photograph of the team running
+          and the sledding clips from the same day, a sled and a musher. Its pace follows the scroll, not a record.
+        </span>
+      </dd>
+    </div>
+    <div>
+      <dt>Names</dt>
+      <dd>
+        <span class="colophon__line">
+          Northern Sámi names: Ábeskovvu, the name Abisko was made from, as the Institute for Language and Folklore
+          (Isof) gives it in{' '}
+          <a href="https://www.isof.se/namn/ortnamn/lar-dig-mer-om-ortnamn-i-sverige/ortnamn-pa-finska-meankieli-och-samiska/ortnamn-pa-samiska">Ortnamn på samiska</a>;
+          Duortnosjávri for Torneträsk, the Northern Sámi label of{' '}
+          <a href="https://www.wikidata.org/wiki/Q215818">Wikidata Q215818</a>.
         </span>
       </dd>
     </div>

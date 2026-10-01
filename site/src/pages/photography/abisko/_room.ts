@@ -52,6 +52,10 @@ export function abiskoRoom(): RoomConfig {
   return {
     id: 'abisko',
     title: 'Abisko',
+    // The Northern Sámi names: Ábeskovvu from the Institute for Language and Folklore (Isof), "Ortnamn på
+    // samiska"; Duortnosjávri from Wikidata Q215818's Northern Sámi (se) label. Sources in the colophon.
+    titleNote: { text: 'Ábeskovvu', lang: 'se' },
+    mapLabels: [{ lon: 18.79, lat: 68.395, parts: [{ text: 'Torneträsk', lang: 'sv' }, { text: 'Duortnosjávri', lang: 'se' }] }],
     trips: ['abisko'],
     ambient: 'palette-live',
     basemap: basemap as Basemap,
@@ -75,15 +79,22 @@ export function abiskoRoom(): RoomConfig {
         id: 'day',
         label: '21–23 March 2025',
         ground: 'light',
+        // The whiteout: a full screen for the drift (_day.ts) to rise, cover and clear.
+        gap: { vh: 100 },
         items: [
-          { kind: 'label', text: 'Ice fishing on Torneträsk' },
+          { kind: 'label', text: 'Ice fishing on Torneträsk · Duortnosjávri' },
           { kind: 'row', cells: [{ id: PHOTO.figure }, { id: PHOTO.lying }, { id: PHOTO.hole }] },
           { kind: 'photo', id: PHOTO.panorama },
           { kind: 'slot', name: 'story-lake' },
           { kind: 'row', cells: [{ id: PHOTO.char }, { id: PHOTO.crack }] },
+          // The afternoon of 22 March, two wides at one height. The tele view of the cabin was taken on the
+          // 23rd (13:02) on the snowmobile outing and stands with the boat there; three wides in one row sat
+          // at a third of the dog rows' height.
           { kind: 'label', text: 'The lake by afternoon' },
-          { kind: 'row', cells: [{ id: PHOTO.cabinWide }, { id: PHOTO.cabinTele }, { id: PHOTO.sled }] },
+          { kind: 'row', cells: [{ id: PHOTO.cabinWide }, { id: PHOTO.sled }] },
           { kind: 'label', text: 'The dogs' },
+          // The sled team, drawn in ink, runs along its own strip above the dog rows (_team.ts).
+          { kind: 'slot', name: 'team' },
           { kind: 'row', cells: [{ id: PHOTO.dog1373 }, { id: PHOTO.dog1374 }, { id: PHOTO.dog1377 }, { id: PHOTO.dog1379 }] },
           { kind: 'row', cells: [{ id: PHOTO.dog1378 }, { id: PHOTO.dog1380 }, { id: PHOTO.dog1382 }] },
           { kind: 'row', cells: [{ id: PHOTO.dog1381 }, { id: PHOTO.running }, { id: PHOTO.rolling }] },
@@ -93,9 +104,11 @@ export function abiskoRoom(): RoomConfig {
             cells: [{ id: PHOTO.jackDog }, { slot: 'clip-sled-1', ar: clipAr('abisko-sled-1') }, { slot: 'clip-sled-2', ar: clipAr('abisko-sled-2') }],
           },
           { kind: 'label', text: 'Snowmobiles' },
-          // The brief's last row (the boat beside IMG_1319) would leave the boat alone, IMG_1319 being in the
-          // dog row above; the boat joins this row instead, a four of two talls and two wides.
-          { kind: 'row', cells: [{ id: PHOTO.snowmobileTall }, { id: PHOTO.guide }, { id: PHOTO.group }, { id: PHOTO.boat }] },
+          // Two talls either side of the guide, at the dog rows' height; then the boat and the cabin from far
+          // off, both from the outing's stops (12:51 and 13:02 on 23 March). The brief's last row (the boat
+          // beside IMG_1319) would leave the boat alone, IMG_1319 being in the dog row above.
+          { kind: 'row', cells: [{ id: PHOTO.snowmobileTall }, { id: PHOTO.guide }, { id: PHOTO.group }] },
+          { kind: 'row', cells: [{ id: PHOTO.boat }, { id: PHOTO.cabinTele }] },
         ],
       },
       {

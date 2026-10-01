@@ -216,7 +216,14 @@ const variants = local ? (room.variants ?? []) : [];
     !wide && (
       <aside class="rail" aria-label={`${room.title}: visits and map`}>
         <div class="rail__inner">
-          <h1 class="rail__title">{room.title}</h1>
+          {room.titleNote ? (
+            <div class="rail__titles">
+              <h1 class="rail__title">{room.title}</h1>
+              <p class="rail__alt" lang={room.titleNote.lang}>{room.titleNote.text}</p>
+            </div>
+          ) : (
+            <h1 class="rail__title">{room.title}</h1>
+          )}
           <ol class="rail__visits">
             {sets.map((s) => (
               <li>
@@ -237,6 +244,7 @@ const variants = local ? (room.variants ?? []) : [];
               line={reliefMap.line}
               profile={reliefMap.profile}
               detail={reliefMap.detail}
+              waterLabels={room.mapLabels}
             />
           ) : (
             <RoomMap view={view} points={points} active={firstId} basemap={room.basemap} label={mapLabel} />
@@ -467,6 +475,11 @@ const variants = local ? (room.variants ?? []) : [];
     margin: 0;
     font: 400 44px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
     letter-spacing: -0.01em;
+  }
+  .rail__alt {
+    margin: 8px 0 0;
+    font: italic 400 17px/1.2 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    color: var(--ink-muted);
   }
   .rail__visits {
     list-style: none;
@@ -823,6 +836,13 @@ const variants = local ? (room.variants ?? []) : [];
     .rail__title {
       grid-area: title;
       font-size: 34px;
+    }
+    .rail__titles {
+      grid-area: title;
+    }
+    .rail__alt {
+      margin-top: 4px;
+      font-size: 15px;
     }
     .rail__visits {
       grid-area: visits;

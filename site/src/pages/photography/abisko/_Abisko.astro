@@ -12,6 +12,7 @@ import SkyBand from './_SkyBand.astro';
 import PolarDial from './_PolarDial.astro';
 import { content } from '../../../lib/content';
 import { PHOTO, abiskoRoom } from './_room';
+import { dayWeather } from './_weather';
 
 const room = abiskoRoom();
 const first = displayable().filter((p) => p.id === PHOTO.tree);
@@ -31,6 +32,12 @@ const green = pickHue(135, 170);
 const teal = pickHue(170, 200);
 const palette = { ...(green ? { green: rgb(green.hex) } : {}), ...(teal ? { teal: rgb(teal.hex) } : {}), pink: [0.9, 0.28, 0.58], red: [0.55, 0.13, 0.27] };
 const lamp = content.photos.find((p) => p.id === PHOTO.headlamps);
+// The day layer's data (_day.ts): the recorded weather for every day photograph, and which rows are
+// the lake's (the crack hover).
+const daySec = room.layout!.find((s) => s.id === 'day')!;
+const dayIds = daySec.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []));
+const lakeIds: string[] = [PHOTO.figure, PHOTO.lying, PHOTO.hole, PHOTO.panorama, PHOTO.char, PHOTO.crack, PHOTO.cabinWide, PHOTO.sled];
+const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figure };
 ---
 
 <html lang="en">
@@ -51,13 +58,18 @@ const lamp = content.photos.find((p) => p.id === PHOTO.headlamps);
       <SkyBand slot="sky-night-one" night="night-one" vh={64} />
       <SkyBand slot="sky-night-two" night="night-two" vh={100} />
       <PolarDial slot="instrument" />
+      <div slot="team" class="team" data-team aria-hidden="true"><canvas></canvas></div>
       <Colophon slot="colophon" />
     </Room>
     <script type="application/json" is:inline data-abisko-palette set:html={JSON.stringify(palette)} />
+    <script type="application/json" is:inline data-abisko-day set:html={JSON.stringify(dayData).replace(/</g, '\\u003c')} />
     <span hidden data-abisko-times data-headlamps={lamp ? String(Date.parse(lamp.time.corrected_utc)) : ''}></span>
     <script>
       // The night layer mounts after first paint: nothing here delays the opener.
-      const start = () => import('./_night');
+      const start = () => {
+        import('./_night');
+        import('./_day');
+      };
       if ('requestIdleCallback' in window) (window as any).requestIdleCallback(start, { timeout: 1200 });
       else setTimeout(start, 200);
     </script>
@@ -88,6 +100,43 @@ const lamp = content.photos.find((p) => p.id === PHOTO.headlamps);
      clip is exactly as tall as the photographs beside it. */
   .room[data-room='abisko'] .row:has([data-clip]) {
     padding-bottom: 30px;
+  }
+  /* The sled team's strip (_team.ts), above the dog rows. */
+  .room[data-room='abisko'] .team {
+    height: 150px;
+    margin: -4px 0 10px;
+  }
+  .room[data-room='abisko'] .visit > .team + .row {
+    margin-top: 0;
+  }
+  .room[data-room='abisko'] .team canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  @media (max-width: 767px) {
+    .room[data-room='abisko'] .team {
+      height: 120px;
+    }
+  }
+  /* The drift (_day.ts) replaces the plain rising whiteness once it has mounted. */
+  .room[data-room='abisko'][data-drift] .room-rise {
+    display: none;
+  }
+  .room[data-room='abisko'] .rail__instrument {
+    transition: opacity 300ms ease;
+  }
+  /* The day layer's caption line: the wind and temperature it draws. */
+  .room[data-room='abisko'] .day-wind {
+    margin: 0;
+    font: 400 11.5px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: var(--ink-muted);
+    opacity: 0;
+    transition: opacity 600ms ease;
+  }
+  .room[data-room='abisko'] #day > .day-wind {
+    padding: 0 24px 10px;
+    margin-top: -8px;
   }
   /* The sky band inside the blue-hour gap fills it; its caption sits on the skyline at the foot. */
   .room[data-room='abisko'] .ground-gap > .band {
