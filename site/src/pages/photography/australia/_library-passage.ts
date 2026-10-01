@@ -214,6 +214,7 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   // when the drawing began drawing itself (seconds), or null until the passage has come into view
   let drawStart: number | null = debug.startsWith('draw:') ? now0 - Number(debug.slice(5)) : fillStart !== null || pinned ? now0 - 99 : null;
   let inkDirty = true;
+  let lastSeen = 0;
   const deskLevel = new Float32Array(8);
   let visible = false;
   let lastT = now0;
@@ -339,7 +340,14 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
       // the drawing's place on screen: with the slot, then held at the top of the screen while the stage lasts
       const top = Math.min(Math.max(0, slotTop), slotTop + stageH - cssH);
       // the water's iris, as the coast's passage computes it (its gap's top passing mid-screen)
-      const irisT = gapEl ? Math.min(1, Math.max(0, (st.vh / 2 - (gapDocTop - st.scrollY)) / (st.vh / 2))) : 0;
+      // (as _coast-water.ts irisStart: mid-screen on a wide screen; on a phone, as the plan's centre passes it)
+      const gapTop = gapDocTop - st.scrollY;
+      let s0 = st.vh / 2;
+      if (st.vw < 960) {
+        const d = gapTop - (top + cssH / 2);
+        if (d > 0) s0 = st.vh / 2 + d;
+      }
+      const irisT = gapEl ? Math.min(1, Math.max(0, (s0 - gapTop) / s0)) : 0;
       const sm = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
       const op = (1 - sm((irisT - 0.12) / 0.6)).toFixed(3);
       if (pin && op !== lastOp) {
@@ -348,13 +356,21 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
         lastOp = op;
       }
       // no text over the water: the sentence goes before the iris has opened beyond the dais
-      const top2 = (1 - sm(irisT / 0.1)).toFixed(3);
+      const top2 = (1 - sm(irisT / 0.035)).toFixed(3);
       if (textEl && top2 !== lastTextOp) textEl.style.opacity = lastTextOp = top2;
       visible = top < st.vh && top + cssH > 0 && Number(op) > 0;
       const near = top < st.vh * 2.5 && top + cssH > -st.vh * 2.5;
       ensure(near);
       if (!alive || !visible) return;
       const t = st.now / 1000;
+      // the room's clocks run only while it is on screen: back after a while away, it carries on where it was
+      // (no burst of lamps all at once, no replay of the drawing)
+      if (lastSeen > 0 && t - lastSeen > 0.25) {
+        const away = t - lastSeen;
+        if (drawStart !== null) drawStart += away;
+        if (fillStart !== null) fillStart += away;
+      }
+      lastSeen = t;
       const dt = Math.min(0.1, t - lastT);
       lastT = t;
       focusVis += ((focused ? 1 : 0) - focusVis) * Math.min(1, dt * 10);
@@ -428,6 +444,12 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     },
     get fillStart() {
       return fillStart;
+    },
+    get drawStart() {
+      return drawStart;
+    },
+    get alive() {
+      return alive;
     },
     canvas,
   };

@@ -62,8 +62,6 @@ export function mountGround(sky: HTMLElement) {
   Object.assign(glow.style, { position: 'absolute', inset: '0' });
   el.appendChild(glow);
   sky.appendChild(el);
-  const plan = document.querySelector<HTMLElement>('[data-au-slot="library-plan"]');
-  let lastPlanBg = '';
   const room = sky.closest<HTMLElement>('.room') ?? document.querySelector<HTMLElement>('.room');
 
   // eased state
@@ -120,12 +118,6 @@ export function mountGround(sky: HTMLElement) {
         lastCss = css;
       }
       el.style.opacity = cover.toFixed(3);
-      // the passage at the head of the section is the cut to black: until this ground has come up behind it, it
-      // carries its own black (so the plan's light never sits on the sand)
-      if (plan) {
-        const b = `rgb(3 3 4 / ${(1 - cover).toFixed(3)})`;
-        if (lastPlanBg !== b) plan.style.backgroundColor = lastPlanBg = b;
-      }
     },
     wants() {
       return moving;
