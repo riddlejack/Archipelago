@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-10-01T19:02:06Z",
+  "generated_at": "2026-10-01T19:27:26Z",
   "photos": [
     {
       "id": "hallstatt-feb-20250224-002",
@@ -8770,11 +8770,14 @@
         "corrected_local": "2026-03-16T17:28:50+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
         "lat": -37.81,
@@ -8895,11 +8898,14 @@
         "corrected_local": "2026-03-16T17:28:50+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
         "lat": -37.81,
@@ -9020,11 +9026,14 @@
         "corrected_local": "2026-03-16T17:34:11+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
         "lat": -37.81,
@@ -9145,11 +9154,14 @@
         "corrected_local": "2026-03-16T17:34:11+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
         "lat": -37.81,
@@ -9270,11 +9282,14 @@
         "corrected_local": "2026-03-16T17:40:34+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
         "lat": -37.81,
@@ -9608,18 +9623,22 @@
         "corrected_local": "2026-03-17T13:47:26+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
-        "lat": -38.67,
-        "lon": 143.11,
-        "confidence": "area",
-        "source": "manual",
-        "basis": "Jack (Australia brief, approved 2026-10-01): taken on Gibson Steps beach; area from the GPS of a companion's phone photo there at 13:47 (IMG_1309), to two decimals"
+        "lat": -38.66899,
+        "lon": 143.11218,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "@exports/australia/phone-references/IMG_1309__EC81C7E0.jpg",
+        "sidecar_delta_s": 10
       },
       "heading_source": "none",
       "exposure": {
@@ -9739,11 +9758,13 @@
         "basis": "camera-offset"
       },
       "location": {
-        "lat": -38.67,
-        "lon": 143.11,
-        "confidence": "area",
-        "source": "manual",
-        "basis": "Jack (Australia brief, approved 2026-10-01): taken on Gibson Steps beach; area from the GPS of a companion's phone photo there at 13:47 (IMG_1309), to two decimals"
+        "lat": -38.66925,
+        "lon": 143.11176,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "@exports/australia/phone-references/IMG_8258__1450FCD1.jpeg",
+        "sidecar_delta_s": -16,
+        "basis": "A companion's phone photograph on Gibson Steps beach 15 s later (13:49:30) stands in for the spot; per Jack in chat, October 1, 2026, the phone data place the photographs"
       },
       "heading_source": "none",
       "exposure": {
@@ -9857,17 +9878,22 @@
         "corrected_local": "2026-03-17T13:51:57+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
-        "lat": -38.66,
-        "lon": 143.11,
-        "confidence": "area",
-        "source": "trip-centroid"
+        "lat": -38.66925,
+        "lon": 143.11176,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "@exports/australia/phone-references/IMG_8258__1450FCD1.jpeg",
+        "sidecar_delta_s": 146
       },
       "heading_source": "none",
       "exposure": {
@@ -9981,18 +10007,22 @@
         "corrected_local": "2026-03-17T14:21:33+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
-        "lat": -38.66,
-        "lon": 143.1,
-        "confidence": "area",
-        "source": "manual",
-        "basis": "Jack (Australia brief, approved 2026-10-01): taken from the Twelve Apostles lookout; area from the GPS of a companion's phone photo there at 14:19 (IMG_8261), to two decimals"
+        "lat": -38.664,
+        "lon": 143.10405,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "@exports/australia/phone-references/IMG_8261__07753EE8.jpeg",
+        "sidecar_delta_s": 150
       },
       "heading_source": "none",
       "exposure": {
@@ -10098,7 +10128,7 @@
       "width": 5467,
       "height": 2326,
       "trip": "australia",
-      "place": "Great Ocean Road",
+      "place": "Twelve Apostles lookout",
       "title": "Cliffs in the spray haze",
       "time": {
         "camera_local": "2026:03:17 04:27:01",
@@ -10106,17 +10136,22 @@
         "corrected_local": "2026-03-17T14:27:01+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
-        "lat": -38.66,
-        "lon": 143.11,
-        "confidence": "area",
-        "source": "trip-centroid"
+        "lat": -38.66423,
+        "lon": 143.10387,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "@exports/australia/phone-references/IMG_8262__A509EA0A.jpeg",
+        "sidecar_delta_s": 77
       },
       "heading_source": "none",
       "exposure": {
@@ -10348,7 +10383,7 @@
       "width": 5379,
       "height": 2289,
       "trip": "australia",
-      "place": "Great Ocean Road",
+      "place": "Twelve Apostles",
       "title": "Surf along the cliffs",
       "time": {
         "camera_local": "2026:03:17 04:48:16",
@@ -10356,17 +10391,22 @@
         "corrected_local": "2026-03-17T14:48:16+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
-        "lat": -38.66,
-        "lon": 143.11,
-        "confidence": "area",
-        "source": "trip-centroid"
+        "lat": -38.66574,
+        "lon": 143.10472,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "@exports/australia/phone-references/IMG_8280__17C2A490.jpeg",
+        "sidecar_delta_s": 120
       },
       "heading_source": "none",
       "exposure": {
@@ -10472,7 +10512,7 @@
       "width": 5534,
       "height": 2355,
       "trip": "australia",
-      "place": "Great Ocean Road",
+      "place": "Twelve Apostles",
       "title": "The swell in ranks, a headland",
       "time": {
         "camera_local": "2026:03:17 04:50:22",
@@ -10480,17 +10520,22 @@
         "corrected_local": "2026-03-17T14:50:22+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
-        "lat": -38.66,
-        "lon": 143.11,
-        "confidence": "area",
-        "source": "trip-centroid"
+        "lat": -38.66574,
+        "lon": 143.10472,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "@exports/australia/phone-references/IMG_8280__17C2A490.jpeg",
+        "sidecar_delta_s": 246
       },
       "heading_source": "none",
       "exposure": {
@@ -10596,7 +10641,7 @@
       "width": 5554,
       "height": 2363,
       "trip": "australia",
-      "place": "Great Ocean Road",
+      "place": "Twelve Apostles",
       "title": "The swell in ranks",
       "time": {
         "camera_local": "2026:03:17 04:54:51",
@@ -10604,17 +10649,22 @@
         "corrected_local": "2026-03-17T14:54:51+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
-        "lat": -38.66,
-        "lon": 143.11,
-        "confidence": "area",
-        "source": "trip-centroid"
+        "lat": -38.66574,
+        "lon": 143.10472,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "@exports/australia/phone-references/IMG_8280__17C2A490.jpeg",
+        "sidecar_delta_s": 515
       },
       "heading_source": "none",
       "exposure": {
@@ -10728,11 +10778,14 @@
         "corrected_local": "2026-03-17T14:58:04+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
         "lat": -38.66,
@@ -10852,11 +10905,14 @@
         "corrected_local": "2026-03-17T15:26:32+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
         "lat": -38.66,
@@ -11222,11 +11278,14 @@
         "corrected_local": "2026-03-17T15:29:35+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
         "lat": -38.66,
@@ -11346,11 +11405,14 @@
         "corrected_local": "2026-03-17T15:36:34+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
         "lat": -38.66,
@@ -11470,11 +11532,14 @@
         "corrected_local": "2026-03-17T15:36:47+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
         "lat": -38.66,
@@ -11594,11 +11659,14 @@
         "corrected_local": "2026-03-17T15:36:52+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
         "lat": -38.66,
@@ -11718,11 +11786,14 @@
         "corrected_local": "2026-03-17T15:36:56+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
         "lat": -38.66,
@@ -11842,11 +11913,14 @@
         "corrected_local": "2026-03-17T15:42:19+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
         "lat": -38.66,
@@ -11958,7 +12032,7 @@
       "width": 5483,
       "height": 2333,
       "trip": "australia",
-      "place": "Great Ocean Road",
+      "place": "Loch Ard Gorge",
       "title": "A turquoise cove under the cliffs",
       "time": {
         "camera_local": "2026:03:17 05:53:31",
@@ -11966,17 +12040,22 @@
         "corrected_local": "2026-03-17T15:53:31+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
-        "lat": -38.66,
-        "lon": 143.11,
-        "confidence": "area",
-        "source": "trip-centroid"
+        "lat": -38.64833,
+        "lon": 143.06885,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "@exports/australia/phone-references/IMG_8290__F6E6B8CB.jpeg",
+        "sidecar_delta_s": -441
       },
       "heading_source": "none",
       "exposure": {
@@ -12082,7 +12161,7 @@
       "width": 5568,
       "height": 2369,
       "trip": "australia",
-      "place": "Great Ocean Road",
+      "place": "Loch Ard Gorge",
       "title": "Pink sand into turquoise",
       "time": {
         "camera_local": "2026:03:17 05:57:22",
@@ -12090,17 +12169,22 @@
         "corrected_local": "2026-03-17T15:57:22+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
-        "lat": -38.66,
-        "lon": 143.11,
-        "confidence": "area",
-        "source": "trip-centroid"
+        "lat": -38.64833,
+        "lon": 143.06885,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "@exports/australia/phone-references/IMG_8290__F6E6B8CB.jpeg",
+        "sidecar_delta_s": -210
       },
       "heading_source": "none",
       "exposure": {
@@ -12206,7 +12290,7 @@
       "width": 5568,
       "height": 2369,
       "trip": "australia",
-      "place": "Great Ocean Road",
+      "place": "Loch Ard Gorge",
       "title": "Heath above the coast",
       "time": {
         "camera_local": "2026:03:17 06:01:30",
@@ -12214,17 +12298,22 @@
         "corrected_local": "2026-03-17T16:01:30+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
-        "lat": -38.66,
-        "lon": 143.11,
-        "confidence": "area",
-        "source": "trip-centroid"
+        "lat": -38.64833,
+        "lon": 143.06885,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "@exports/australia/phone-references/IMG_8290__F6E6B8CB.jpeg",
+        "sidecar_delta_s": 38
       },
       "heading_source": "none",
       "exposure": {
@@ -12330,7 +12419,7 @@
       "width": 5543,
       "height": 3695,
       "trip": "australia",
-      "place": "Great Ocean Road",
+      "place": "Loch Ard Gorge",
       "title": "An arch in the sea",
       "time": {
         "camera_local": "2026:03:17 06:05:49",
@@ -12338,17 +12427,22 @@
         "corrected_local": "2026-03-17T16:05:49+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
-        "lat": -38.66,
-        "lon": 143.11,
-        "confidence": "area",
-        "source": "trip-centroid"
+        "lat": -38.64833,
+        "lon": 143.06885,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "@exports/australia/phone-references/IMG_8290__F6E6B8CB.jpeg",
+        "sidecar_delta_s": 297
       },
       "heading_source": "none",
       "exposure": {
@@ -12454,7 +12548,7 @@
       "width": 5293,
       "height": 2252,
       "trip": "australia",
-      "place": "Great Ocean Road",
+      "place": "Loch Ard Gorge",
       "title": "A cove between the cliffs",
       "time": {
         "camera_local": "2026:03:17 06:08:33",
@@ -12462,17 +12556,22 @@
         "corrected_local": "2026-03-17T16:08:33+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
-        "lat": -38.66,
-        "lon": 143.11,
-        "confidence": "area",
-        "source": "trip-centroid"
+        "lat": -38.64833,
+        "lon": 143.06885,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "@exports/australia/phone-references/IMG_8290__F6E6B8CB.jpeg",
+        "sidecar_delta_s": 461
       },
       "heading_source": "none",
       "exposure": {
@@ -12586,11 +12685,14 @@
         "corrected_local": "2026-03-17T16:57:10+11:00",
         "tz": "Australia/Melbourne",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
         "lat": -38.66,
@@ -13655,11 +13757,14 @@
         "corrected_local": "2026-03-19T17:01:53+11:00",
         "tz": "Australia/Sydney",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
         "lat": -33.73,
@@ -13780,11 +13885,14 @@
         "corrected_local": "2026-03-19T18:29:01+11:00",
         "tz": "Australia/Sydney",
         "offset_applied_s": 0,
-        "correction_source": "none",
+        "correction_source": "manual",
         "camera_offset": "+01:00",
         "camera_clock": "ok",
         "basis": "camera-offset",
-        "anchor_status": "insufficient"
+        "anchor_status": "insufficient",
+        "manual_basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+        "manual_confirmed_by": "Jack",
+        "manual_confirmed_on": "2026-10-01"
       },
       "location": {
         "lat": -33.73,
@@ -14996,7 +15104,7 @@
             "abisko-20250321-001"
           ],
           "coverage": {
-            "counted": 11,
+            "counted": 39,
             "of": 104,
             "missing": [
               "hallstatt-feb-20250224-002",
@@ -15052,46 +15160,18 @@
               "wyoming-20250809-001",
               "australia-20260316-007",
               "australia-20260316-008",
-              "australia-20260316-001",
-              "australia-20260316-002",
-              "australia-20260316-003",
-              "australia-20260316-004",
-              "australia-20260316-005",
               "australia-20260316-006",
               "australia-20260320-002",
-              "australia-20260317-001",
               "australia-20260317-022",
-              "australia-20260317-002",
-              "australia-20260317-003",
-              "australia-20260317-004",
-              "australia-20260317-005",
-              "australia-20260317-006",
-              "australia-20260317-007",
-              "australia-20260317-008",
-              "australia-20260317-009",
               "australia-20260317-024",
               "australia-20260317-025",
-              "australia-20260317-010",
-              "australia-20260317-011",
-              "australia-20260317-012",
-              "australia-20260317-013",
-              "australia-20260317-014",
-              "australia-20260317-015",
-              "australia-20260317-016",
-              "australia-20260317-017",
-              "australia-20260317-018",
-              "australia-20260317-019",
-              "australia-20260317-020",
-              "australia-20260317-021",
               "australia-20260320-001",
               "australia-20260320-003",
               "australia-20260320-004",
               "australia-20260320-005",
               "australia-20260320-006",
               "australia-20260320-007",
-              "australia-20260320-008",
-              "australia-20260319-001",
-              "australia-20260319-002"
+              "australia-20260320-008"
             ]
           }
         }
@@ -15202,6 +15282,32 @@
           "shutter_s": 0.0002139952921
         },
         {
+          "id": "australia-20260317-001",
+          "frame": "australia-20260317-001",
+          "photos": [
+            "australia-20260317-001"
+          ],
+          "local": "13:47:26",
+          "minute": 827.4333,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.001
+        },
+        {
+          "id": "australia-20260317-002",
+          "frame": "australia-20260317-002",
+          "photos": [
+            "australia-20260317-002"
+          ],
+          "local": "13:51:57",
+          "minute": 831.95,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.00125
+        },
+        {
           "id": "abisko-20250323-006",
           "frame": "abisko-20250323-006",
           "photos": [
@@ -15213,6 +15319,32 @@
             "gps-exif"
           ],
           "shutter_s": 0.0001619957881
+        },
+        {
+          "id": "australia-20260317-003",
+          "frame": "australia-20260317-003",
+          "photos": [
+            "australia-20260317-003"
+          ],
+          "local": "14:21:33",
+          "minute": 861.55,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.002
+        },
+        {
+          "id": "australia-20260317-004",
+          "frame": "australia-20260317-004",
+          "photos": [
+            "australia-20260317-004"
+          ],
+          "local": "14:27:01",
+          "minute": 867.0167,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.00125
         },
         {
           "id": "australia-20260317-023",
@@ -15228,6 +15360,214 @@
           "shutter_s": 0.00024600246
         },
         {
+          "id": "australia-20260317-005",
+          "frame": "australia-20260317-005",
+          "photos": [
+            "australia-20260317-005"
+          ],
+          "local": "14:48:16",
+          "minute": 888.2667,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.001
+        },
+        {
+          "id": "australia-20260317-006",
+          "frame": "australia-20260317-006",
+          "photos": [
+            "australia-20260317-006"
+          ],
+          "local": "14:50:22",
+          "minute": 890.3667,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.001
+        },
+        {
+          "id": "australia-20260317-007",
+          "frame": "australia-20260317-007",
+          "photos": [
+            "australia-20260317-007"
+          ],
+          "local": "14:54:51",
+          "minute": 894.85,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.001
+        },
+        {
+          "id": "australia-20260317-008",
+          "frame": "australia-20260317-008",
+          "photos": [
+            "australia-20260317-008"
+          ],
+          "local": "14:58:04",
+          "minute": 898.0667,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.001
+        },
+        {
+          "id": "australia-20260317-009",
+          "frame": "australia-20260317-009",
+          "photos": [
+            "australia-20260317-009"
+          ],
+          "local": "15:26:32",
+          "minute": 926.5333,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.004
+        },
+        {
+          "id": "australia-20260317-010",
+          "frame": "australia-20260317-010",
+          "photos": [
+            "australia-20260317-010"
+          ],
+          "local": "15:29:35",
+          "minute": 929.5833,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.003125
+        },
+        {
+          "id": "australia-20260317-011",
+          "frame": "australia-20260317-011",
+          "photos": [
+            "australia-20260317-011"
+          ],
+          "local": "15:36:34",
+          "minute": 936.5667,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.00125
+        },
+        {
+          "id": "australia-20260317-012",
+          "frame": "australia-20260317-012",
+          "photos": [
+            "australia-20260317-012"
+          ],
+          "local": "15:36:47",
+          "minute": 936.7833,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.00125
+        },
+        {
+          "id": "australia-20260317-013",
+          "frame": "australia-20260317-013",
+          "photos": [
+            "australia-20260317-013"
+          ],
+          "local": "15:36:52",
+          "minute": 936.8667,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.00125
+        },
+        {
+          "id": "australia-20260317-014",
+          "frame": "australia-20260317-014",
+          "photos": [
+            "australia-20260317-014"
+          ],
+          "local": "15:36:56",
+          "minute": 936.9333,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.00125
+        },
+        {
+          "id": "australia-20260317-015",
+          "frame": "australia-20260317-015",
+          "photos": [
+            "australia-20260317-015"
+          ],
+          "local": "15:42:19",
+          "minute": 942.3167,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.00125
+        },
+        {
+          "id": "australia-20260317-016",
+          "frame": "australia-20260317-016",
+          "photos": [
+            "australia-20260317-016"
+          ],
+          "local": "15:53:31",
+          "minute": 953.5167,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.00125
+        },
+        {
+          "id": "australia-20260317-017",
+          "frame": "australia-20260317-017",
+          "photos": [
+            "australia-20260317-017"
+          ],
+          "local": "15:57:22",
+          "minute": 957.3667,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.00125
+        },
+        {
+          "id": "australia-20260317-018",
+          "frame": "australia-20260317-018",
+          "photos": [
+            "australia-20260317-018"
+          ],
+          "local": "16:01:30",
+          "minute": 961.5,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.00125
+        },
+        {
+          "id": "australia-20260317-019",
+          "frame": "australia-20260317-019",
+          "photos": [
+            "australia-20260317-019"
+          ],
+          "local": "16:05:49",
+          "minute": 965.8167,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.00125
+        },
+        {
+          "id": "australia-20260317-020",
+          "frame": "australia-20260317-020",
+          "photos": [
+            "australia-20260317-020"
+          ],
+          "local": "16:08:33",
+          "minute": 968.55,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.0025
+        },
+        {
           "id": "australia-20260319-003",
           "frame": "australia-20260319-003",
           "photos": [
@@ -15241,6 +15581,97 @@
           "shutter_s": 0.0101010101
         },
         {
+          "id": "australia-20260317-021",
+          "frame": "australia-20260317-021",
+          "photos": [
+            "australia-20260317-021"
+          ],
+          "local": "16:57:10",
+          "minute": 1017.1667,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.0125
+        },
+        {
+          "id": "australia-20260319-001",
+          "frame": "australia-20260319-001",
+          "photos": [
+            "australia-20260319-001"
+          ],
+          "local": "17:01:53",
+          "minute": 1021.8833,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.06666666667
+        },
+        {
+          "id": "australia-20260316-001",
+          "frame": "australia-20260316-001",
+          "photos": [
+            "australia-20260316-001"
+          ],
+          "local": "17:28:50",
+          "minute": 1048.8333,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.005
+        },
+        {
+          "id": "australia-20260316-002",
+          "frame": "australia-20260316-002",
+          "photos": [
+            "australia-20260316-002"
+          ],
+          "local": "17:28:50",
+          "minute": 1048.8333,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.005
+        },
+        {
+          "id": "australia-20260316-003",
+          "frame": "australia-20260316-003",
+          "photos": [
+            "australia-20260316-003"
+          ],
+          "local": "17:34:11",
+          "minute": 1054.1833,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.005
+        },
+        {
+          "id": "australia-20260316-004",
+          "frame": "australia-20260316-004",
+          "photos": [
+            "australia-20260316-004"
+          ],
+          "local": "17:34:11",
+          "minute": 1054.1833,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.005
+        },
+        {
+          "id": "australia-20260316-005",
+          "frame": "australia-20260316-005",
+          "photos": [
+            "australia-20260316-005"
+          ],
+          "local": "17:40:34",
+          "minute": 1060.5667,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.003125
+        },
+        {
           "id": "hallstatt-feb-20250225-006",
           "frame": "hallstatt-feb-20250225-006",
           "photos": [
@@ -15252,6 +15683,19 @@
             "gps-exif"
           ],
           "shutter_s": 0.03333333333
+        },
+        {
+          "id": "australia-20260319-002",
+          "frame": "australia-20260319-002",
+          "photos": [
+            "australia-20260319-002"
+          ],
+          "local": "18:29:01",
+          "minute": 1109.0167,
+          "correction_sources": [
+            "manual"
+          ],
+          "shutter_s": 0.06666666667
         },
         {
           "id": "abisko-20250320-001",
@@ -15720,46 +16164,6 @@
           "reason": "correction_source none"
         },
         {
-          "id": "australia-20260316-001",
-          "frame": "australia-20260316-001",
-          "photos": [
-            "australia-20260316-001"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260316-002",
-          "frame": "australia-20260316-002",
-          "photos": [
-            "australia-20260316-002"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260316-003",
-          "frame": "australia-20260316-003",
-          "photos": [
-            "australia-20260316-003"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260316-004",
-          "frame": "australia-20260316-004",
-          "photos": [
-            "australia-20260316-004"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260316-005",
-          "frame": "australia-20260316-005",
-          "photos": [
-            "australia-20260316-005"
-          ],
-          "reason": "correction_source none"
-        },
-        {
           "id": "australia-20260316-006",
           "frame": "australia-20260316-006",
           "photos": [
@@ -15776,82 +16180,10 @@
           "reason": "correction_source none"
         },
         {
-          "id": "australia-20260317-001",
-          "frame": "australia-20260317-001",
-          "photos": [
-            "australia-20260317-001"
-          ],
-          "reason": "correction_source none"
-        },
-        {
           "id": "australia-20260317-022",
           "frame": "australia-20260317-022",
           "photos": [
             "australia-20260317-022"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-002",
-          "frame": "australia-20260317-002",
-          "photos": [
-            "australia-20260317-002"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-003",
-          "frame": "australia-20260317-003",
-          "photos": [
-            "australia-20260317-003"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-004",
-          "frame": "australia-20260317-004",
-          "photos": [
-            "australia-20260317-004"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-005",
-          "frame": "australia-20260317-005",
-          "photos": [
-            "australia-20260317-005"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-006",
-          "frame": "australia-20260317-006",
-          "photos": [
-            "australia-20260317-006"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-007",
-          "frame": "australia-20260317-007",
-          "photos": [
-            "australia-20260317-007"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-008",
-          "frame": "australia-20260317-008",
-          "photos": [
-            "australia-20260317-008"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-009",
-          "frame": "australia-20260317-009",
-          "photos": [
-            "australia-20260317-009"
           ],
           "reason": "correction_source none"
         },
@@ -15868,102 +16200,6 @@
           "frame": "australia-20260317-025",
           "photos": [
             "australia-20260317-025"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-010",
-          "frame": "australia-20260317-010",
-          "photos": [
-            "australia-20260317-010"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-011",
-          "frame": "australia-20260317-011",
-          "photos": [
-            "australia-20260317-011"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-012",
-          "frame": "australia-20260317-012",
-          "photos": [
-            "australia-20260317-012"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-013",
-          "frame": "australia-20260317-013",
-          "photos": [
-            "australia-20260317-013"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-014",
-          "frame": "australia-20260317-014",
-          "photos": [
-            "australia-20260317-014"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-015",
-          "frame": "australia-20260317-015",
-          "photos": [
-            "australia-20260317-015"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-016",
-          "frame": "australia-20260317-016",
-          "photos": [
-            "australia-20260317-016"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-017",
-          "frame": "australia-20260317-017",
-          "photos": [
-            "australia-20260317-017"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-018",
-          "frame": "australia-20260317-018",
-          "photos": [
-            "australia-20260317-018"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-019",
-          "frame": "australia-20260317-019",
-          "photos": [
-            "australia-20260317-019"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-020",
-          "frame": "australia-20260317-020",
-          "photos": [
-            "australia-20260317-020"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260317-021",
-          "frame": "australia-20260317-021",
-          "photos": [
-            "australia-20260317-021"
           ],
           "reason": "correction_source none"
         },
@@ -16022,29 +16258,13 @@
             "australia-20260320-008"
           ],
           "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260319-001",
-          "frame": "australia-20260319-001",
-          "photos": [
-            "australia-20260319-001"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "australia-20260319-002",
-          "frame": "australia-20260319-002",
-          "photos": [
-            "australia-20260319-002"
-          ],
-          "reason": "correction_source none"
         }
       ],
       "excluded_by_reason": {
-        "correction_source none": 94
+        "correction_source none": 66
       },
       "coverage": {
-        "counted": 11,
+        "counted": 39,
         "of": 105,
         "missing": [
           "hallstatt-feb-20250224-002",
@@ -16101,46 +16321,18 @@
           "wyoming-20250809-002",
           "australia-20260316-007",
           "australia-20260316-008",
-          "australia-20260316-001",
-          "australia-20260316-002",
-          "australia-20260316-003",
-          "australia-20260316-004",
-          "australia-20260316-005",
           "australia-20260316-006",
           "australia-20260320-002",
-          "australia-20260317-001",
           "australia-20260317-022",
-          "australia-20260317-002",
-          "australia-20260317-003",
-          "australia-20260317-004",
-          "australia-20260317-005",
-          "australia-20260317-006",
-          "australia-20260317-007",
-          "australia-20260317-008",
-          "australia-20260317-009",
           "australia-20260317-024",
           "australia-20260317-025",
-          "australia-20260317-010",
-          "australia-20260317-011",
-          "australia-20260317-012",
-          "australia-20260317-013",
-          "australia-20260317-014",
-          "australia-20260317-015",
-          "australia-20260317-016",
-          "australia-20260317-017",
-          "australia-20260317-018",
-          "australia-20260317-019",
-          "australia-20260317-020",
-          "australia-20260317-021",
           "australia-20260320-001",
           "australia-20260320-003",
           "australia-20260320-004",
           "australia-20260320-005",
           "australia-20260320-006",
           "australia-20260320-007",
-          "australia-20260320-008",
-          "australia-20260319-001",
-          "australia-20260319-002"
+          "australia-20260320-008"
         ]
       },
       "arcs": [],
@@ -16162,20 +16354,20 @@
           1,
           0,
           0,
+          3,
+          7,
+          9,
+          5,
+          7,
           1,
-          1,
-          0,
-          1,
-          1,
-          0,
           0,
           3,
           0,
           0,
           0
         ],
-        "exposures": 11,
-        "photos_left_off": 94
+        "exposures": 39,
+        "photos_left_off": 66
       },
       "focal_35mm": {
         "unit": "mm, 35 mm equivalent",

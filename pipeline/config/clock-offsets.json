@@ -15,6 +15,15 @@
       "basis": "Jack confirmed in chat on 2026-09-30 that the April 28 night frame was taken at about 00:42 CEST from the funicular top station; this matches the skyline-and-star fit (-1 to +3 min), so the shown corrected_local needs no further shift.",
       "confirmed_by": "Jack",
       "confirmed_on": "2026-09-30"
+    },
+    {
+      "trip": "australia",
+      "model": "NIKON D7500",
+      "make": "NIKON CORPORATION",
+      "offset_applied_s": 0,
+      "basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
     }
   ]
 }
