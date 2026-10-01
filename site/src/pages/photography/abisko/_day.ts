@@ -9,8 +9,9 @@
 //   the recorded 10 m wind for the photograph in view, denser and faster when it blew harder;
 // - frost at the viewport's edges, its reach from the recorded air temperature (colder, deeper),
 //   never up to a photograph;
-// - in the ice-fishing and lake rows, a hairline crack grown from under a resting pointer in the
-//   pattern of the room's ice-crack photograph, then healing;
+// - in the ice-fishing and lake sub-sections, the ice under the pointer (_ice.ts): a resting pointer grows a
+//   fracture in the pattern of the room's ice-crack photograph, a slow one drags a crack, a click opens
+//   black ice; all of it heals;
 // - one caption line in the rail: the wind and temperature it is drawing (in mph and °F, units.ts).
 // The sled team over the dog rows is _team.ts.
 //
@@ -19,19 +20,21 @@
 // the visitor comes near again. Their resolution follows the room's governor (components/room/governor.ts).
 // Reduced motion and phones get
 // still end states: a still bank drawn once into the gap, anchored to the page, a light fixed scatter of flakes (reduced motion at
-// rail widths only), the frost at its reach without growth, no crack.
+// rail widths only), the frost at its reach without growth; a click on the ice draws a finished black-ice
+// fracture that fades (_ice.ts).
 //
 // Debug: ?day=whiteout:0.6 scrolls to that point of the whiteout, in viewport heights scrolled since the
 // gap's top met the viewport's bottom (about 0.9: the story has left; 1.5: covered; 1.7: the day's first
 // row comes up; 2: clear); ?day=still forces the still states;
 // ?day=off leaves the layer out; ?perf collects its time per frame in window.__dayPerf;
-// ?wind=6,270 (m/s, from degrees) and ?frost=-12 (°C) override the record; ?crack=900,-20 grows a
-// crack at that x on the screen and that y below the top of the ice-crack row, and holds it.
+// ?wind=6,270 (m/s, from degrees) and ?frost=-12 (°C) override the record; ?ice=dwell:3, ?ice=click,
+// ?ice=trail and ?ice=off are the ice's (_ice.ts).
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import { mountTeam } from './_team';
 import { CloudBank, oklchToRGB, type CloudColours, type CloudLayer } from './_cloud';
 import { degF, mph } from '../../../components/ledger/units';
 import { governor, layerDpr, TIER_MAX } from '../../../components/room/governor';
+import { mountIce, readIceDebug } from './_ice';
 
 interface DW {
   t: number;
@@ -85,13 +88,11 @@ function readDebug() {
   const wo = day && /^whiteout:(-?[\d.]+)$/.exec(day);
   const wind = q.get('wind')?.split(',').map(Number);
   const frost = q.get('frost');
-  const crack = q.get('crack')?.split(',').map(Number);
   return {
     whiteout: wo ? Number(wo[1]) : null,
     still: day === 'still',
     wind: wind && wind.length === 2 && wind.every(Number.isFinite) ? { w: wind[0], deg: wind[1] } : null,
     frost: frost !== null && Number.isFinite(Number(frost)) ? Number(frost) : null,
-    crack: crack && crack.length === 2 && crack.every(Number.isFinite) ? { x: crack[0], y: crack[1] } : null,
   };
 }
 
@@ -229,63 +230,6 @@ export function frostReach(t: number): number {
   return t >= 0 ? 0 : Math.min(260, 50 + -t * 30);
 }
 
-// --- the crack -------------------------------------------------------------------------------------
-
-interface CrackSeg {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-  d: number;
-  w: number;
-  milk: number;
-}
-interface Crack {
-  x: number;
-  y: number;
-  segs: CrackSeg[];
-  len: number;
-  born: number;
-  hold: boolean;
-}
-
-/** A crack like the room's ice-crack photograph: long, nearly straight primaries from one node, fine branches. */
-function makeCrack(x: number, y: number, seed: number, now: number, hold = false): Crack {
-  const r = rng(seed);
-  const segs: CrackSeg[] = [];
-  const n = 4 + Math.floor(r() * 3);
-  const start = r() * Math.PI * 2;
-  const run = (px: number, py: number, a: number, len: number, d0: number, w: number, milk: number, depth: number) => {
-    let d = d0;
-    let s = 0;
-    while (s < len) {
-      const step = depth === 0 ? 34 + r() * 60 : 14 + r() * 26;
-      a += (r() - 0.5) * (depth === 0 ? 0.12 : 0.3);
-      const nx = px + Math.cos(a) * step;
-      const ny = py + Math.sin(a) * step;
-      segs.push({ x0: px, y0: py, x1: nx, y1: ny, d, w: w * (1 - (0.5 * s) / len), milk: milk * Math.max(0, 1 - s / (len * 0.45)) });
-      px = nx;
-      py = ny;
-      d += step;
-      s += step;
-      if (depth < 2 && r() < (depth === 0 ? 0.42 : 0.2)) {
-        const side = r() < 0.5 ? -1 : 1;
-        run(px, py, a + side * (0.4 + r() * 0.6), (len - s) * (0.25 + r() * 0.35) + 20, d, w * 0.55, milk * 0.3, depth + 1);
-      }
-    }
-  };
-  for (let i = 0; i < n; i++) {
-    const a = start + (i / n) * Math.PI * 2 + (r() - 0.5) * 0.7;
-    run(x, y, a, 220 + r() * 380, 0, 1, 1, 0);
-  }
-  const len = segs.reduce((m, s) => Math.max(m, s.d + Math.hypot(s.x1 - s.x0, s.y1 - s.y0)), 0);
-  return { x, y, segs, len, born: now, hold };
-}
-
-const CRACK_GROW_MS = 1300;
-const CRACK_HOLD_MS = 1600;
-const CRACK_HEAL_MS = 2600;
-
 // ---------------------------------------------------------------------------------------------------
 
 function mountDay(hosts: LayerHosts, first: LayerState) {
@@ -383,7 +327,6 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   let frostCache: HTMLCanvasElement | null = null;
   let frostDrawnTo = -1;
   let frostLines: HTMLCanvasElement | null = null;
-  let lakeRows: HTMLElement[] = [];
   let railEls: HTMLElement[] = [];
   let dpr = 1;
   /** a at which the near layer covers the whole viewport (moving), or the still bank does */
@@ -432,9 +375,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       // where the ground may change: once the cloud covers the whole viewport
       gapEl.dataset.swap = (((aCover + 0.03) - 0.5) * H / Math.max(1, gapH)).toFixed(4);
     }
-    lakeRows = [...room.querySelectorAll<HTMLElement>('#day [data-photo]')]
-      .filter((f) => lake.has(f.dataset.photo ?? ''))
-      .map((f) => f.closest<HTMLElement>('.row') ?? f);
+    ice?.measure();
     railEls = [...room.querySelectorAll<HTMLElement>('.rail__inner > *')];
     placeCap(W);
   };
@@ -740,74 +681,9 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     ctx.globalCompositeOperation = 'source-over';
   };
 
-  // --- the crack ---
-  let crack: Crack | null = null;
-  let rest: { x: number; y: number; since: number } | null = null;
-  let lastCrackAt: { x: number; y: number } | null = null;
-  let crackSeed = 5;
-  const inLake = (st: LayerState, x: number, y: number) => {
-    if (st.vw >= RAIL_MIN_W && x < (room.querySelector('.rail')?.getBoundingClientRect().right ?? 0)) return false;
-    return lakeRows.some((el) => {
-      const r = el.getBoundingClientRect();
-      return y >= r.top - 14 && y <= r.bottom + 14;
-    });
-  };
-  const stepCrack = (st: LayerState) => {
-    if (debug.crack && !crack) {
-      // ?crack=x,y: x on the screen, y below the top of the row with the ice-crack photograph
-      const row = lakeRows[lakeRows.length - 3] ?? lakeRows[0];
-      if (row) crack = makeCrack(debug.crack.x, row.getBoundingClientRect().top + st.scrollY + debug.crack.y, 9, st.now - CRACK_GROW_MS, true);
-    }
-    if (still) return;
-    const p = st.pointer;
-    if (p && !debug.crack) {
-      if (!rest || Math.hypot(p.x - rest.x, p.y - rest.y) > 5) rest = { x: p.x, y: p.y, since: st.now };
-      const quiet = !crack || st.now - crack.born > CRACK_GROW_MS + CRACK_HOLD_MS;
-      const moved = !lastCrackAt || Math.hypot(p.x - lastCrackAt.x, p.y + st.scrollY - lastCrackAt.y) > 90;
-      if (st.now - rest.since > 320 && quiet && moved && inLake(st, p.x, p.y)) {
-        crack = makeCrack(p.x, p.y + st.scrollY, crackSeed++, st.now);
-        lastCrackAt = { x: p.x, y: p.y + st.scrollY };
-      }
-    }
-  };
-  const drawCrack = (st: LayerState, dayK: number) => {
-    if (!crack) return;
-    const age = st.now - crack.born;
-    const grow = crack.hold ? 1 : 1 - Math.pow(1 - Math.min(1, age / CRACK_GROW_MS), 2.2);
-    const heal = crack.hold ? 1 : 1 - smooth((age - CRACK_GROW_MS - CRACK_HOLD_MS) / CRACK_HEAL_MS);
-    if (heal <= 0) {
-      crack = null;
-      return;
-    }
-    const reach = grow * crack.len;
-    const ctx = xctx;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.lineCap = 'round';
-    const oy = -st.scrollY;
-    // milky edges near the node first, then the hairlines
-    for (const pass of [0, 1]) {
-      for (const s of crack.segs) {
-        if (s.d > reach) continue;
-        const L = Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
-        const k = Math.min(1, (reach - s.d) / L);
-        const x1 = s.x0 + (s.x1 - s.x0) * k;
-        const y1 = s.y0 + (s.y1 - s.y0) * k;
-        if (pass === 0) {
-          if (s.milk < 0.05) continue;
-          ctx.strokeStyle = `rgba(150,172,196,${(0.13 * s.milk * heal * dayK).toFixed(3)})`;
-          ctx.lineWidth = 2 + 7 * s.milk;
-        } else {
-          ctx.strokeStyle = `rgba(92,116,144,${(0.45 * heal * dayK).toFixed(3)})`;
-          ctx.lineWidth = 0.45 + 0.7 * s.w;
-        }
-        ctx.beginPath();
-        ctx.moveTo(s.x0, s.y0 + oy);
-        ctx.lineTo(x1, y1 + oy);
-        ctx.stroke();
-      }
-    }
-    fxDirty = true;
-  };
+  // --- the ice under the pointer (_ice.ts) ---
+  const iceDebug = readIceDebug();
+  const ice = iceDebug === 'off' ? null : mountIce(room, sky, lake, iceDebug);
 
   // --- the sled team ---
   const teamFrame = mountTeam(room, debug.still);
@@ -857,8 +733,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     }
     if (near && fxOn) {
       drawFx(st, snowOn ? dayK : 0, dt);
-      stepCrack(st);
-      drawCrack(st, dayK);
+      ice?.frame(st, dayK, still, dpr);
       drawFrost(st, st.vw < STILL_MAX_W ? dayK * 0.8 : dayK, dt);
     } else if (fxOn) {
       fxOn = false;
