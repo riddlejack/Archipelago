@@ -1,5 +1,14 @@
-// The Abisko room's two replayed nights: which magnetometer record each plays, from where its sky is
-// seen, and over which hours. Shared by the page (captions, dial) and _night.ts (the drawing).
+// The Abisko room's sky: one viewpoint, one set of curtains, and one timeline through the four nights of
+// the Abisko magnetometer record (20 to 24 March 2025). Shared by the page (captions, the polar dial, the
+// scrubber) and _night.ts (the drawing).
+//
+// The room no longer ties any minute to a place in the scroll or to a photograph. The sky plays on its
+// own: in the aurora section it loops through the evening of 20 March (LOOP); in the ending the visitor
+// scrubs the four nights (the scrubber), starting from ENDING_START. Only the headlamp phone frames carry
+// a real time; they are ticks on the trace, nothing more.
+//
+// The timeline: each night from 19:00 to 04:00 CET (minutes M0 to M1 of its record, which starts at
+// 17:00 CET), the four nights end to end, so a global minute g runs from 0 to G_MAX.
 // The records themselves are not imported here, so the night layer's chunk stays small: the page's
 // server components pass them in from _records.ts, and _night.ts fetches them after first paint.
 import { cetOnNight, clockCET, nightSignal, type MagRecord, type NightSignal } from '../../../atmosphere/aurora/activity';
@@ -15,92 +24,41 @@ export function useRecords(r: Record<string, MagRecord>): void {
 /** The field's inclination at Abisko, degrees (IGRF, about 77.5° in 2025; approximate). */
 export const INCLINATION = 77.5;
 
-export type NightId = 'night-one' | 'night-two';
+export const NIGHT_KEYS = ['2025-03-20', '2025-03-21', '2025-03-22', '2025-03-23'] as const;
+export type NightKey = (typeof NIGHT_KEYS)[number];
+/** Each night on the timeline: 19:00 to 04:00 CET, minutes into a record that starts at 17:00 CET. */
+export const SPAN_FROM = '19:00';
+export const SPAN_TO = '04:00';
+export const M0 = 120;
+export const M1 = 660;
+export const NL = M1 - M0;
+export const G_MAX = NIGHT_KEYS.length * NL;
 
-export interface NightConfig {
-  /** the magnetometer night (its evening's date) */
-  record: string;
-  dateLabel: string;
-  /** skyline viewpoint id in skyline.json */
-  viewpoint: string;
-  viewLabel: string;
-  /** where the band's sky is seen from, in plain words for its caption */
-  seenFrom: string;
-  /** the band's camera: the bearing it faces, the degrees across the column, how far it looks up */
-  yaw: number;
-  hfov: number;
-  pitch: number;
-  /** the curtains that may light over this night, from the far north to overhead and south */
-  curtains: CurtainDef[];
-  showLapporten: boolean;
-  /** the replay runs from `from` to `to`, CET clock on that night */
-  from: string;
-  to: string;
-  storm: boolean;
-}
-
-export function summaryOf(cfg: NightConfig): MagRecord['summary'] {
-  return RECORDS[cfg.record].summary;
-}
-
-export const NIGHTS: Record<NightId, NightConfig> = {
-  // 20 March: the headlamp photographs (20:34 to 20:35 by the phone's own clock). Seen from the
-  // night-one site, looking north-east over Torneträsk, along the arcs as they recede towards magnetic
-  // east, so the curtains sweep from the horizon up and overhead.
-  'night-one': {
-    record: '2025-03-20',
-    dateLabel: '20 March 2025',
-    viewpoint: 'night-one',
-    viewLabel: 'the night-one site',
-    seenFrom: 'from where the headlamp photographs were taken, east of the village',
-    yaw: 42,
-    hfov: 112,
-    pitch: 34,
-    // a soft arc low in the north always (after dusk); nearer arcs light as the field is disturbed, and
-    // at the substorm's height a folded curtain stands overhead
-    curtains: [
-      { D: 260, seed: 11, fold: 45, curls: 0, thr: 0, weight: 0.8 },
-      { D: 130, seed: 12, fold: 60, curls: 1, thr: 0, weight: 0.9 },
-      { D: 30, seed: 13, fold: 80, curls: 2, thr: 0.18, weight: 1 },
-      { D: -60, seed: 14, fold: 85, curls: 2, thr: 0.34, weight: 1 },
-      { D: -24, seed: 17, fold: 30, curls: 0, thr: 0.62, weight: 0.8 },
-      { D: -150, seed: 15, fold: 70, curls: 1, thr: 0.56, weight: 0.85 },
-      { D: -290, seed: 16, fold: 50, curls: 1, thr: 0.8, weight: 0.6 },
-    ],
-    showLapporten: false,
-    from: '18:00',
-    to: '03:00',
-    storm: false,
-  },
-  // 21 to 22 March, the most active of the four nights. Seen from Abisko looking south-east, over
-  // Lapporten: the storm brings the curtains overhead and down over the valley. The replay runs to
-  // 04:00, an hour longer than night one, so that it holds the record's most active hour
-  // (02:00 to 03:00 UTC, 03:00 to 04:00 CET).
-  'night-two': {
-    record: '2025-03-21',
-    dateLabel: '21–22 March 2025',
-    viewpoint: 'abisko',
-    viewLabel: 'Abisko',
-    seenFrom: 'from the village, looking south-east over the valley to Lapporten',
-    yaw: 128,
-    hfov: 116,
-    pitch: 38,
-    // the storm: curtains from the north to overhead, where one folds around the magnetic zenith (the
-    // corona), and on south over the valley and Lapporten
-    curtains: [
-      { D: 380, seed: 11, fold: 35, curls: 0, thr: 0, weight: 0.8 },
-      { D: 210, seed: 12, fold: 55, curls: 1, thr: 0.12, weight: 0.9 },
-      { D: 90, seed: 13, fold: 70, curls: 2, thr: 0.24, weight: 1 },
-      { D: -25, seed: 14, fold: 85, curls: 2, thr: 0.42, weight: 1 },
-      { D: -24, seed: 17, fold: 30, curls: 0, thr: 0.62, weight: 0.8 },
-      { D: -130, seed: 15, fold: 70, curls: 1, thr: 0.58, weight: 0.9 },
-      { D: -270, seed: 16, fold: 50, curls: 1, thr: 0.72, weight: 0.75 },
-    ],
-    showLapporten: true,
-    from: '18:00',
-    to: '04:00',
-    storm: true,
-  },
+/**
+ * The sky's camera and curtains, for the whole room: from the village, looking east-south-east along the
+ * arcs as they recede towards magnetic east, with Lapporten on the skyline to the right. A wide lens looking
+ * up, so arcs in the north sweep from the left horizon up and overhead. One view, held still: the skyline
+ * never moves on screen.
+ */
+export const SKY = {
+  viewpoint: 'abisko',
+  viewLabel: 'Abisko',
+  seenFrom: 'from the village, looking east along Torneträsk to Lapporten',
+  yaw: 104,
+  hfov: 118,
+  pitch: 36,
+  // a soft arc in the north always (after dusk); nearer arcs light as the field is disturbed; in a storm
+  // a folded curtain stands overhead and more come south over the valley
+  curtains: [
+    { D: 300, seed: 11, fold: 45, curls: 0, thr: 0, weight: 0.85 },
+    { D: 150, seed: 12, fold: 60, curls: 1, thr: 0, weight: 0.95 },
+    { D: 55, seed: 13, fold: 80, curls: 2, thr: 0.16, weight: 1 },
+    { D: -40, seed: 14, fold: 85, curls: 2, thr: 0.32, weight: 1 },
+    { D: -140, seed: 15, fold: 70, curls: 1, thr: 0.55, weight: 0.85 },
+    { D: -280, seed: 16, fold: 50, curls: 1, thr: 0.74, weight: 0.65 },
+  ] as CurtainDef[],
+  /** at most this much curtain light in all (in curtains at full): a storm stays readable, never a tangle */
+  maxLit: 2.8,
 };
 
 const signals = new Map<string, NightSignal>();
@@ -110,22 +68,79 @@ export function signalOf(record: string): NightSignal {
   return s;
 }
 
-/** Minute index (into the record) of a CET clock time on the night. */
-export function minuteOf(cfg: NightConfig, hhmm: string): number {
-  return (cetOnNight(cfg.record, hhmm) - signalOf(cfg.record).start) / 60000;
+const clampG = (g: number) => Math.min(G_MAX - 1e-6, Math.max(0, g));
+
+/** The night and the minute of its record at a global minute. */
+export function fromG(g: number): { k: number; night: NightKey; m: number } {
+  const x = clampG(g);
+  const k = Math.min(NIGHT_KEYS.length - 1, Math.floor(x / NL));
+  return { k, night: NIGHT_KEYS[k], m: M0 + (x - k * NL) };
 }
 
-/** The night's most active minute inside its replay window: the still frame, and the storm's moment. */
-export function peakMinute(cfg: NightConfig): number {
-  return signalOf(cfg.record).peak(Math.round(minuteOf(cfg, cfg.from)), Math.round(minuteOf(cfg, cfg.to)));
+/** The global minute of a minute of a night's record. */
+export function toG(night: string, m: number): number {
+  const k = NIGHT_KEYS.indexOf(night as NightKey);
+  return k * NL + Math.min(NL, Math.max(0, m - M0));
 }
 
-export function clockOfMinute(cfg: NightConfig, m: number): string {
-  return clockCET(signalOf(cfg.record).start + m * 60000);
+/** Minute index (into the night's record) of a CET clock time on that night. */
+export function minuteOf(night: string, hhmm: string): number {
+  return (cetOnNight(night, hhmm) - signalOf(night).start) / 60000;
 }
 
-/** Night two's dusk ends on the evening's most active minute once the sky is dark enough to show it
- * (20:30 to 21:45 CET, the sun 13 to 17 degrees down). */
-export function eveningMinute(cfg: NightConfig): number {
-  return signalOf(cfg.record).peak(Math.round(minuteOf(cfg, '20:30')), Math.round(minuteOf(cfg, '21:45')));
+/** The global minute of a CET clock time on a night ("22:40" on the night of the 20th). */
+export function gOf(night: NightKey, hhmm: string): number {
+  return toG(night, minuteOf(night, hhmm));
+}
+
+/** The instant (ms) of a global minute. */
+export function msOfG(g: number): number {
+  const p = fromG(g);
+  return signalOf(p.night).start + p.m * 60000;
+}
+
+export function clockOfG(g: number): string {
+  return clockCET(msOfG(g));
+}
+
+/** "20 March" for the night a global minute is on, by its calendar date (after midnight, the next day). */
+export function dateOfG(g: number): string {
+  const d = new Date(msOfG(g) + 60 * 60000);
+  return `${d.getUTCDate()} March`;
+}
+
+/** The most active minute (global) between two global minutes. */
+export function peakG(g0: number, g1: number): number {
+  let best = g0;
+  let bestA = -1;
+  for (let g = Math.ceil(g0); g <= g1; g++) {
+    const p = fromG(g);
+    const a = signalOf(p.night).activity[Math.round(p.m)];
+    if (a > bestA) {
+      bestA = a;
+      best = g;
+    }
+  }
+  return best;
+}
+
+/**
+ * The loop the sky plays in the aurora section, through the night of 20 March: it enters at 22:40 on the
+ * fading edge of the evening's substorm (moderately active, the ribboned arcs), drifts on through the calm
+ * hours after midnight into the active spell after 02:00, then wraps to 21:50, rises through the substorm's
+ * height at 22:20 and comes round to where it entered.
+ */
+export function loopOf() {
+  return { from: gOf('2025-03-20', '21:50'), to: gOf('2025-03-20', '02:40'), enter: gOf('2025-03-20', '22:40') };
+}
+
+/** Where the ending's scrubber starts: the last night, 23 to 24 March, at 01:40, as the field wakes for
+ * the active spell before dawn (moderate, ribboned arcs; it plays on into livelier hours). */
+export function endingStart(): number {
+  return gOf('2025-03-23', '01:40');
+}
+
+/** The storm: the most active minute of the night of 21 to 22 March (Kp 6−, GFZ). */
+export function stormG(): number {
+  return peakG(toG('2025-03-21', M0), toG('2025-03-21', M1));
 }

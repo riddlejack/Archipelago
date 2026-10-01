@@ -108,8 +108,8 @@ const OPAQUE = 0.68;
 /** a at which the near layer covers the viewport */
 const coverA = () => (1 + MOVING[3].c + OPAQUE) / MOVING[3].r;
 /** the near layer thins to nothing over this span of a, after the ground has turned */
-const DISSOLVE_START = 1.55;
-const DISSOLVE_END = 1.98;
+const DISSOLVE_START = 1.6;
+const DISSOLVE_END = 2.02;
 /** the rail's text comes back over this span of a once the ground is day */
 const RAIL_BACK = 0.12;
 /** the still bank, anchored in the gap: top lines in viewport heights below the gap's top */
@@ -452,11 +452,31 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   // --- the rail over the bank: its text fades as the cloud climbs over it, switches to the day inks
   // once, while the bank covers it, and comes back ---
   let railTouched = false;
+  let mapTouched = false;
+  /** The day map comes in with the day's first row: from nothing as the row's top enters the screen to
+   * full as the row's top reaches the map's own top edge in the pinned rail, so the two arrive together
+   * and the map never stands alone on an empty white screen. */
+  const setMap = (st: LayerState) => {
+    const map = room.querySelector<HTMLElement>('.rail [data-map]');
+    const row = room.querySelector<HTMLElement>('#day > .row, #day > .row-wrap');
+    if (!map || !row || st.vw < RAIL_MIN_W) return;
+    const rowTop = row.getBoundingClientRect().top;
+    const mapTop = map.getBoundingClientRect().top;
+    const k = st.ground.t < 0.5 ? 0 : smooth((st.vh - rowTop) / Math.max(1, st.vh - mapTop));
+    if (k >= 0.999) {
+      if (mapTouched) map.style.removeProperty('opacity');
+      mapTouched = false;
+      return;
+    }
+    mapTouched = true;
+    map.style.opacity = k.toFixed(3);
+  };
   const setRail = (st: LayerState) => {
+    setMap(st);
     const a = aOf(st);
     const active = !!bank && st.vw >= RAIL_MIN_W && a > 0 && a < aSwapEnd() + RAIL_BACK + 0.05;
     if (!active) {
-      if (railTouched) for (const el of railEls) el.style.removeProperty('opacity');
+      if (railTouched) for (const el of railEls) if (!el.matches('[data-map]')) el.style.removeProperty('opacity');
       railTouched = false;
       return;
     }
@@ -469,6 +489,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       : Math.min(...MOVING.map((m) => Math.max(H * (1 + m.c - m.r * a), H * (1 - a) + H * 0.04))) + H * 0.06;
     const night = st.ground.t < 0.5;
     for (const el of railEls) {
+      if (el.matches('[data-map]')) continue;
       const r = el.getBoundingClientRect();
       if (r.height === 0) continue;
       const f = night ? 1 - smooth((r.bottom - half) / (Math.min(r.height, 140) + H * 0.1)) : back;

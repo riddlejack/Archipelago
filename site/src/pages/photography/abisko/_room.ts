@@ -1,7 +1,9 @@
 // The Abisko room (brief: docs/photography-run/rooms/abisko.md, approved by Jack on September 30,
-// 2026). Data only: the photos by id, the rows, the grounds and the story slots. Night, day, night:
-// the night sections are dark (the live ambient), the day section light (the day ground); the room
-// interpolates between them (components/room/ground.ts).
+// 2026; restructured after his review of October 1). Data only: the photos by id, the rows, the grounds and
+// the story slots. The opener; the aurora section, all the night material together, opening on a full
+// screen of sky; the cloud passage into the day; the day; and back under the sky for the ending, the
+// four-night scrubber. The night sections are dark (the live ambient), the day section light (the day
+// ground); the room interpolates between them (components/room/ground.ts).
 import type { Basemap, RoomConfig } from '../../../components/room/room';
 import basemap from './_basemap.json';
 import clips from './_media/clips.json';
@@ -61,20 +63,29 @@ export function abiskoRoom(): RoomConfig {
     // The nights are dark: the storm stands on a near-black sky with the photographs' green cast, not on
     // the ambient's mid-teal (its clamps, lightness 0.28, are for a ground under photographs by day too).
     night: { maxL: 0.17, maxC: 0.045 },
+    captionClears: true,
     basemap: basemap as Basemap,
     map: 'relief',
     relief: 'abisko',
     layout: [
       { id: 'opener', ground: 'dark', items: [{ kind: 'photo', id: PHOTO.tree }] },
       {
-        id: 'night-one',
-        label: '20 March 2025',
+        // All the night material together, with no dates: nobody knows which night each aurora frame is from.
+        id: 'lights',
+        label: 'The lights',
         ground: 'dark',
         items: [
-          { kind: 'row', cells: [{ id: PHOTO.dig }, { id: PHOTO.headlamps }, { id: PHOTO.red }] },
-          // "Then the sky went green": the open sky after the headlamps, the night's replay at its height.
-          { kind: 'slot', name: 'sky-night-one' },
+          // A full screen of sky first: the drawn aurora over the skyline, nothing else on screen.
+          { kind: 'slot', name: 'sky-lights' },
+          // The two tall frames early and large: the signpost with the northern-lights clip under it, and the cabin.
+          {
+            kind: 'row',
+            maxVh: 80,
+            cells: [{ id: PHOTO.signpost, under: { slot: 'clip-lights', ar: clipAr('abisko-lights') } }, { id: PHOTO.cabinAurora }],
+          },
           { kind: 'photo', id: PHOTO.snowmobiles },
+          // The hunt: the headlamp frames (the process, 20 March, 20:34 to 20:35), then the story.
+          { kind: 'row', cells: [{ id: PHOTO.dig }, { id: PHOTO.headlamps }, { id: PHOTO.red }] },
           { kind: 'slot', name: 'story-hunt' },
         ],
       },
@@ -82,9 +93,9 @@ export function abiskoRoom(): RoomConfig {
         id: 'day',
         label: '21–23 March 2025',
         ground: 'light',
-        // The whiteout: a screen and two thirds for the cloud bank (_day.ts, _cloud.ts) to rise from under the hunt
-        // story, cover the screen and thin away into the day page; none of it is ever behind the story.
-        gap: { vh: 170 },
+        // The whiteout: the cloud bank (_day.ts, _cloud.ts) rises from under the hunt story, covers the
+        // screen and thins away as the day's first row comes up over it; none of it is ever behind the story.
+        gap: { vh: 138 },
         items: [
           { kind: 'label', text: 'Ice fishing on Torneträsk · Duortnosjávri' },
           { kind: 'row', cells: [{ id: PHOTO.figure }, { id: PHOTO.lying }, { id: PHOTO.hole }] },
@@ -92,8 +103,7 @@ export function abiskoRoom(): RoomConfig {
           { kind: 'slot', name: 'story-lake' },
           { kind: 'row', cells: [{ id: PHOTO.char }, { id: PHOTO.crack }] },
           // The afternoon of 22 March, two wides at one height. The tele view of the cabin was taken on the
-          // 23rd (13:02) on the snowmobile outing and stands with the boat there; three wides in one row sat
-          // at a third of the dog rows' height.
+          // 23rd (13:02) on the snowmobile outing and stands with the boat there.
           { kind: 'label', text: 'The lake by afternoon' },
           { kind: 'row', cells: [{ id: PHOTO.cabinWide }, { id: PHOTO.sled }] },
           { kind: 'label', text: 'The dogs' },
@@ -108,29 +118,17 @@ export function abiskoRoom(): RoomConfig {
             cells: [{ id: PHOTO.jackDog }, { slot: 'clip-sled-1', ar: clipAr('abisko-sled-1') }, { slot: 'clip-sled-2', ar: clipAr('abisko-sled-2') }],
           },
           { kind: 'label', text: 'Snowmobiles' },
-          // Two talls either side of the guide, at the dog rows' height; then the boat and the cabin from far
-          // off, both from the outing's stops (12:51 and 13:02 on 23 March). The brief's last row (the boat
-          // beside IMG_1319) would leave the boat alone, IMG_1319 being in the dog row above.
           { kind: 'row', cells: [{ id: PHOTO.snowmobileTall }, { id: PHOTO.guide }, { id: PHOTO.group }] },
           { kind: 'row', cells: [{ id: PHOTO.boat }, { id: PHOTO.cabinTele }] },
         ],
       },
       {
-        id: 'night-two',
-        label: 'The lights',
+        // Back under the sky: the white page darkens through the computed dusk (the gap, _night.ts), then
+        // one last full screen of sky with the four-night magnetometer trace as a scrubber. No photographs.
+        id: 'ending',
         ground: 'dark',
-        // The dusk before it is the night's open sky: the white page darkens through the colours of that
-        // evening's twilight (the sun's real altitude, drawn by _night.ts) to night, over the skyline at
-        // the gap's foot, in about two thirds of a screen.
-        gap: { vh: 66, slot: 'sky-night-two' },
-        items: [
-          // The ending: the signpost with the phone clip under it, and the cabin, tall, last.
-          {
-            kind: 'row',
-            maxVh: 80,
-            cells: [{ id: PHOTO.signpost, under: { slot: 'clip-lights', ar: clipAr('abisko-lights') } }, { id: PHOTO.cabinAurora }],
-          },
-        ],
+        gap: { vh: 150 },
+        items: [{ kind: 'slot', name: 'sky-ending' }],
       },
       { id: 'colophon', ground: 'dark', items: [{ kind: 'slot', name: 'colophon' }] },
     ],

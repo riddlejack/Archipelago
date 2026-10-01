@@ -1,6 +1,6 @@
 ---
-// The Abisko room page (index.astro renders it). Night, day, night: the grounds are declared per
-// section in _room.ts; the generated layers (aurora, snow, frost, the sled team, the polar dial)
+// The Abisko room page (index.astro renders it). The opener, the aurora section, the day, and back under
+// the sky: the grounds are declared per section in _room.ts; the generated layers (aurora, snow, frost, the sled team, the polar dial)
 // attach later through components/room/layers.ts without changing this page's structure.
 import Room from '../../../components/room/Room.astro';
 import { initialAmbient } from '../../../components/room/room';
@@ -63,8 +63,8 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figur
       <Clip slot="clip-sled-1" id="abisko-sled-1" />
       <Clip slot="clip-sled-2" id="abisko-sled-2" />
       <Clip slot="clip-lights" id="abisko-lights" />
-      <SkyBand slot="sky-night-one" night="night-one" vh={82} />
-      <SkyBand slot="sky-night-two" night="night-two" vh={100} />
+      <SkyBand slot="sky-lights" kind="loop" vh={185} />
+      <SkyBand slot="sky-ending" kind="ending" vh={185} />
       <PolarDial slot="instrument" />
       <div slot="team" class="team" data-team aria-hidden="true"><canvas></canvas></div>
       <Colophon slot="colophon" />
@@ -109,18 +109,18 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figur
   .room[data-room='abisko'] .row:has([data-clip]) {
     padding-bottom: 30px;
   }
-  /* The day's full-width photographs (the ice-fishing panorama, the eyes strip) share the rows' edges and
-     sit 12 px from the rows beside them, the rows' own gutter; like the rows' photographs, their
-     signature is read in the rail (Jack, October 1). */
+  /* The full-width photographs between rows (the snowmobiles under the aurora, the ice-fishing panorama,
+     the eyes strip) share the rows' edges and sit 12 px from the rows beside them, the rows' own gutter;
+     like the rows' photographs, their signature is read in the rail (Jack, October 1). */
   @media (min-width: 960px) {
-    .room[data-room='abisko'] #day > .photo {
+    .room[data-room='abisko'] :is(#day, #lights) > .photo {
       box-sizing: border-box;
       padding: 0 24px;
     }
-    .room[data-room='abisko'] #day > .photo .photo__stage {
+    .room[data-room='abisko'] :is(#day, #lights) > .photo .photo__stage {
       width: 100%;
     }
-    .room[data-room='abisko'] #day > .photo .photo__caption {
+    .room[data-room='abisko'] :is(#day, #lights) > .photo .photo__caption {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -130,7 +130,7 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figur
       clip-path: inset(50%);
       white-space: nowrap;
     }
-    .room[data-room='abisko'] #day > :is(.row, .photo) + :is(.row, .photo) {
+    .room[data-room='abisko'] :is(#day, #lights) > :is(.row, .row-wrap, .photo) + :is(.row, .row-wrap, .photo) {
       margin-top: 12px;
     }
   }
@@ -182,9 +182,5 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figur
   .room[data-room='abisko'] #day > .day-wind {
     padding: 0 24px 10px;
     margin-top: -8px;
-  }
-  /* The sky band inside the blue-hour gap fills it; its caption sits on the skyline at the foot. */
-  .room[data-room='abisko'] .ground-gap > .band {
-    height: 100%;
   }
 </style>

@@ -223,6 +223,7 @@ function mountRoom(root: HTMLElement): void {
     if (!p) return;
     active = id;
     setMapPhoto(railMaps, p);
+    if (now) delete now.dataset.empty;
     if (now) {
       const set = (sel: string, text: string) => {
         const el = now.querySelector(sel);
@@ -233,6 +234,19 @@ function mountRoom(root: HTMLElement): void {
       set('[data-now-exp]', p.exposure);
     }
     root.dataset.active = id;
+  };
+
+  const clearActive = (): void => {
+    if (active === null && now?.dataset.empty !== undefined) return;
+    active = null;
+    if (now) {
+      now.dataset.empty = '';
+      for (const sel of ['[data-now-title]', '[data-now-sig]', '[data-now-exp]']) {
+        const el = now.querySelector(sel);
+        if (el) el.textContent = '';
+      }
+    }
+    delete root.dataset.active;
   };
 
   const setAmbient = (c: Oklch): void => {
@@ -259,6 +273,7 @@ function mountRoom(root: HTMLElement): void {
     const inView: InView[] = [];
     let best: string | null = null;
     let bestArea = 0;
+    let activeArea = 0;
     const inNight: InView[] = [];
     for (const it of items) {
       const area = visibleArea(it.el.getBoundingClientRect(), vw, vh);
@@ -267,6 +282,7 @@ function mountRoom(root: HTMLElement): void {
       const p = id ? byId.get(id) : undefined;
       if (!p) continue;
       inView.push({ palette: p.palette, area });
+      if (p.id === active) activeArea = Math.max(activeArea, area);
       if (it.ground !== 'light') inNight.push({ palette: p.palette, area });
       if (area > bestArea) {
         bestArea = area;
@@ -300,7 +316,15 @@ function mountRoom(root: HTMLElement): void {
       });
       applyGround(groundAt(window.scrollY, vh, gaps, grounds.start, night, grounds.day, grounds.blue));
     } else if (payload.ambient === 'palette-live' && inView.length) setAmbient(ambient(inView));
-    if (!override && best) setActive(best);
+    if (payload.captionClears) {
+      // A photograph counts for the caption once a real part of it is on screen (a sliver at an edge does
+      // not), and with none in view the caption clears rather than naming what has gone.
+      const minArea = vw * vh * 0.04;
+      if (!override) {
+        if (best && bestArea >= minArea) setActive(best);
+        else if (!(active && activeArea > 0)) clearActive();
+      }
+    } else if (!override && best) setActive(best);
     drawLayers();
   };
   const schedule = (): void => {

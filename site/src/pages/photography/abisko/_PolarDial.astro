@@ -4,11 +4,11 @@
 // Arctic Circle, the coast north of 54° N (Natural Earth), Abisko's dot with its distance inside the
 // circle, and the auroral oval's equatorward edge, which _night.ts places for the replayed minute
 // from Kp (approximate). Under it, the four nights of the Abisko magnetometer as one thin line, the
-// night boundaries, a tick for each night photograph with a real time, and the replay's position.
+// night boundaries, a tick for each night photograph with a real time, and the minute the sky shows.
 import coast from '../../../atmosphere/records/generated/abisko/coast.json';
 import skyline from '../../../atmosphere/records/generated/abisko/skyline.json';
 import { content } from '../../../lib/content';
-import { NIGHTS, RECORDS, signalOf } from './_nights';
+import { M0, M1, NIGHT_KEYS, signalOf } from './_nights';
 import './_records';
 import { PHOTO } from './_room';
 import { miles, milesText } from '../../../components/ledger/units';
@@ -37,14 +37,13 @@ const coastD = coast.lines
 const rArctic = ((90 - ARCTIC) / (90 - LAT_EDGE)) * R;
 const [ax, ay] = proj(abisko.lat, abisko.lon);
 
-// The trace: each night 18:00 to 04:00 CET (minutes 60 to 660 of the record), X less the night's baseline.
+// The trace: each night 19:00 to 04:00 CET (minutes 120 to 660 of the record), X less the night's baseline:
+// the same span as the ending's scrubber, so the two agree.
 const TRACE_Y = CY + R + 30;
 const TRACE_H = 46;
-const nights = Object.keys(RECORDS);
+const nights: string[] = [...NIGHT_KEYS];
 const GAP = 8;
 const NW = (W - GAP * (nights.length - 1)) / nights.length;
-const M0 = 60;
-const M1 = 660;
 const UP = 160;
 const DOWN = 960;
 const ty = (dx: number) => TRACE_Y + ((UP - Math.max(-DOWN, Math.min(UP, dx))) / (UP + DOWN)) * TRACE_H;
@@ -71,11 +70,11 @@ const ticks = content.photos
   })
   .filter((t): t is { id: string; x: number } => t !== null);
 const tickXs = [...new Set(ticks.map((t) => Math.round(t.x * 2) / 2))];
-const geometry = { W, R, CX, CY, LAT_EDGE, LON0, NW, GAP, M0, M1, nights, nightsCfg: Object.fromEntries(Object.entries(NIGHTS).map(([k, v]) => [k, v.record])) };
+const geometry = { W, R, CX, CY, LAT_EDGE, LON0, NW, GAP, M0, M1, nights };
 const zero = ty(0);
 ---
 
-<figure class="dial" data-dial data-geometry={JSON.stringify(geometry)} aria-label={`Polar dial: Abisko ${insideMi} miles inside the Arctic Circle, with the auroral oval placed from Kp for the replayed hour, and the four nights of the Abisko magnetometer`}>
+<figure class="dial" data-dial data-geometry={JSON.stringify(geometry)} aria-label={`Polar dial: Abisko ${insideMi} miles inside the Arctic Circle, with the auroral oval placed from Kp for the minute the sky shows, and the four nights of the Abisko magnetometer`}>
   <svg viewBox={`0 0 ${W} ${TRACE_Y + TRACE_H + 22}`} role="img" aria-hidden="true">
     <circle class="dial__rim" cx={CX} cy={CY} r={R} />
     <path class="dial__coast" d={coastD} />
@@ -83,7 +82,7 @@ const zero = ty(0);
     <text class="dial__label dial__label--arctic" x={CX} y={f(CY - rArctic - 4)} text-anchor="middle">Arctic Circle</text>
     <path class="dial__ovalfill" data-dial-ovalfill d="" />
     <path class="dial__oval" data-dial-oval d="" />
-    <path class="dial__hit" data-dial-ovalhit d="" tabindex="0" role="img" aria-label="The auroral oval" data-tip="The auroral oval: the ring around the magnetic pole where auroras happen, placed from Kp for the minute being replayed (approximate)." />
+    <path class="dial__hit" data-dial-ovalhit d="" tabindex="0" role="img" aria-label="The auroral oval" data-tip="The auroral oval: the ring around the magnetic pole where auroras happen, placed from Kp for the minute the sky shows (approximate)." />
     <circle class="dial__pole" cx={CX} cy={CY} r="1.6" />
     <g class="dial__abisko">
       <line class="dial__lead" x1={f(ax)} y1={f(ay)} x2={f(ax)} y2={f(CY + rArctic)} />
@@ -93,14 +92,14 @@ const zero = ty(0);
     </g>
     <text class="dial__label dial__label--muted dial__label--oval" data-dial-ovallabel x={CX} y={f(CY + R + 14)} text-anchor="middle">oval edge, approximate, from Kp</text>
 
-    <g class="dial__trace" tabindex="0" role="img" aria-label="The Abisko magnetometer, four nights" data-tip="The magnetic field measured every minute at the Abisko observatory, 18:00 to 04:00 each night; the deep dips are the aurora's currents overhead.">
+    <g class="dial__trace" tabindex="0" role="img" aria-label="The Abisko magnetometer, four nights" data-tip="The magnetic field measured every minute at the Abisko observatory, 19:00 to 04:00 each night; the deep dips are the aurora's currents overhead.">
       <rect class="dial__hitbox" x="0" y={TRACE_Y - 8} width={W} height={TRACE_H + 12} />
       <line class="dial__zero" x1="0" y1={f(zero)} x2={W} y2={f(zero)} />
       {traces.map((t) => <path class="dial__line" d={t.d} />)}
       {traces.slice(1).map((t) => <line class="dial__night" x1={f(t.x0 - GAP / 2)} y1={TRACE_Y - 4} x2={f(t.x0 - GAP / 2)} y2={TRACE_Y + TRACE_H + 4} />)}
       {traces.map((t) => <text class="dial__label dial__label--muted" x={f(t.x0)} y={TRACE_Y + TRACE_H + 15}>{t.label}{t.night === nights[nights.length - 1] ? ' March' : ''}</text>)}
       {tickXs.map((x) => <line class="dial__photo" x1={f(x)} y1={TRACE_Y - 7} x2={f(x)} y2={TRACE_Y - 1} />)}
-      <g class="dial__now" data-dial-now style="transform:translate(0px,0px)" data-tip="The minute being replayed as you scroll.">
+      <g class="dial__now" data-dial-now style="transform:translate(0px,0px)" data-tip="The minute the sky is showing.">
         <line x1="0" y1={TRACE_Y - 3} x2="0" y2={TRACE_Y + TRACE_H + 3} />
         <rect class="dial__hitbox" x="-5" y={TRACE_Y - 6} width="10" height={TRACE_H + 10} />
       </g>
@@ -114,8 +113,8 @@ const zero = ty(0);
     <div class="dial__aboutBody">
       <p>The dial looks down on the Arctic from above the North Pole. The green ring is the auroral oval, the band around the magnetic pole where auroras happen; Abisko's dot sits inside it on active nights, {insideMi} miles north of the Arctic Circle.</p>
       <p>Kp is a 0-to-9 scale of how disturbed Earth's magnetic field is, published every three hours; 5 and above is a geomagnetic storm, and the ring swells towards the equator as Kp rises.</p>
-      <p>The wiggly line is the strength of the magnetic field measured every minute at the observatory in Abisko across the four nights, 18:00 to 04:00 each night. The dips are the aurora: its electric currents flowing overhead pull the field down.</p>
-      <p>The green tick is the minute being replayed as you scroll; the short marks above the line are the headlamp photographs, the only night frames with a real timestamp.</p>
+      <p>The wiggly line is the strength of the magnetic field measured every minute at the observatory in Abisko across the four nights, 19:00 to 04:00 each night. The dips are the aurora: its electric currents flowing overhead pull the field down.</p>
+      <p>The green tick is the minute the sky is showing. Early in the room it plays the night of 20 March on its own; at the end of the room you can drag through all four nights yourself. The short marks above the line are the headlamp photographs, the only night frames with a real timestamp; no other photograph is tied to any minute.</p>
       <p>The stars in the night sky are computed for that place and that minute. The aurora is drawn: the record sets its strength and mood, minute by minute, but its shapes are not a picture of that night.</p>
       <p>Data: the Abisko observatory of the Geological Survey of Sweden, through INTERMAGNET; Kp from GFZ Potsdam. Every source is in the colophon at the end.</p>
     </div>

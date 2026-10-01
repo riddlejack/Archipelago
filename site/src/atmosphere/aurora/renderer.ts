@@ -64,6 +64,8 @@ export interface AuroraFrame {
   sky: number;
   /** coverage of the sky's own colour over the whole screen, down to the land (the dusk passage) */
   dusk: number;
+  /** where on screen the dusk sky lies: top and bottom (CSS px) and the softness of its edges (px) */
+  duskRange?: [number, number, number];
   /** degrees over which the light fades out at the horizon when no land is drawn */
   soft: number;
   /** the page's ground (display RGB 0..1) and how far the dusk sky leans to it (while the page's text
@@ -166,7 +168,7 @@ void main(){
   float f2 = lim(noise1(uu * 0.23 - t * 0.31 + 40.0), 0.23, du);
   float f3 = lim(noise1(uu * 0.081 + t * 0.12 + 7.0), 0.081, du);
   float f4 = noise1(uu * 0.024 + t * 0.03 + 3.0);
-  float sh = 1.2 + 3.2 * uSharp;
+  float sh = 1.2 + 3.2 * uSharp * (1.0 - 0.3 * uRich);
   float fine = 0.55 * pow(f1, sh) + 0.45 * pow(f2, sh * 0.8);
   float rays = clamp(0.26 + 1.15 * fine * (0.4 + f3) + 0.22 * f3 * f4, 0.0, 1.8);
   // each ray reaches its own height
@@ -182,16 +184,20 @@ void main(){
   // optically thin: brighter where the line of sight runs along the sheet
   vec3 v = normalize(vPos);
   float c = abs(dot(v, vN));
-  float path = min(2.6, inversesqrt(c * c + 0.12));
+  // in a storm, softer: a fold seen edge-on is a glow, not a hard crease
+  float path = min(mix(2.4, 1.45, uRich), inversesqrt(c * c + mix(0.14, 0.42, uRich)));
   // colour by height, as the emissions layer: the yellow-green body (557.7 nm), teal and blue-green
   // up the rays, violet-blue where they thin out high up; red-violet in the tall tops when the field is
   // well disturbed (630 nm); a magenta-pink fringe under the border of active rays (N2)
   vec3 col = mix(uGreen, uTeal, smoothstep(25.0, 120.0, rel) * 0.85 + 0.15 * (1.0 - rays * 0.7));
   col = mix(col, uViolet, smoothstep(110.0, 260.0, rel) * (0.45 + 0.35 * uRich));
-  float rd = exp(-pow((h - 250.0 - 40.0 * f4) / 85.0, 2.0)) * uRich * uRich * 0.26 * (0.25 + 0.75 * f4) * (0.5 + 0.5 * rays) * smoothstep(440.0, 360.0, h);
+  float rd = exp(-pow((h - 255.0 - 30.0 * f4) / 120.0, 2.0)) * uRich * uRich * 0.12 * (0.55 + 0.45 * f4) * (0.88 + 0.12 * min(rays, 1.0)) * smoothstep(480.0, 380.0, h);
   float pkW = max(3.5, dh * 1.5);
   float pk = exp(-pow((rel + 2.5) / pkW, 2.0)) * uRich * uRich * 1.1 * rays * f2 * f2 * smoothstep(0.3, 0.9, uSharp);
   vec3 light = (col * g + uRed * rd + uPink * pk) * vW * path;
+  // a sheet seen exactly edge-on can make a non-finite value; it must never reach the buffer
+  light = clamp(light, vec3(0.0), vec3(48.0));
+  if (any(isnan(light))) light = vec3(0.0);
   o = vec4(light * uOut, 1.0);
 }
 `;
@@ -249,6 +255,7 @@ uniform vec3 uGreen;
 uniform vec3 uTeal;
 uniform float uSky;
 uniform float uDusk;
+uniform vec3 uDuskRange;
 uniform float uSoft;
 uniform float uIn;
 uniform vec3 uGround;
@@ -300,6 +307,8 @@ void main(){
 
   vec3 light = texture(uLight, vUv).rgb * uIn;
   vec3 glow = texture(uGlow, vUv).rgb * uIn;
+  if (any(isnan(light)) || any(isinf(light))) light = vec3(0.0);
+  if (any(isnan(glow)) || any(isinf(glow))) glow = vec3(0.0);
   // a long exposure's halo, a little bluer than the light it comes from
   light += glow * vec3(0.55, 0.75, 0.85) * 1.0;
 
@@ -350,7 +359,8 @@ void main(){
   vec3 land = mix(hor * 0.16, vec3(0.008, 0.012, 0.018), smoothstep(0.0, -5.0, e));
   vec3 skyCol = e >= 0.0 ? sky : mix(sky, land, smoothstep(0.0, -1.5, e));
   skyCol = mix(skyCol, uGround, uToGround);
-  float cov = max(uSky * smoothstep(-1.0, 1.5, e), uDusk);
+  float inDusk = smoothstep(uDuskRange.x - uDuskRange.z, uDuskRange.x + uDuskRange.z * 0.3, frag.y) * (1.0 - smoothstep(uDuskRange.y - uDuskRange.z * 0.3, uDuskRange.y + uDuskRange.z, frag.y));
+  float cov = max(uSky * smoothstep(-1.0, 1.5, e), uDusk * inDusk);
   // dither against banding, a little stronger where the sky is smooth and dark
   float dn = (hash(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) + hash(dot(gl_FragCoord.xy, vec2(39.3468, 11.135))) - 1.0) / 255.0;
   float m = max(light.r, max(light.g, light.b));
@@ -747,6 +757,8 @@ export class AuroraRenderer {
     gl.uniform3f(this.loc(p, 'uTeal'), ...q.teal);
     gl.uniform1f(this.loc(p, 'uSky'), q.sky);
     gl.uniform1f(this.loc(p, 'uDusk'), q.dusk);
+    const dr = q.duskRange ?? [-1e5, 1e5, 1];
+    gl.uniform3f(this.loc(p, 'uDuskRange'), dr[0], dr[1], Math.max(1, dr[2]));
     gl.uniform1f(this.loc(p, 'uSoft'), q.soft);
     gl.uniform3f(this.loc(p, 'uGround'), ...q.ground);
     gl.uniform1f(this.loc(p, 'uToGround'), q.toGround);

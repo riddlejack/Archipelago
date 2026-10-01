@@ -134,6 +134,11 @@ export interface RoomConfig {
   mapLabels?: { lon: number; lat: number; parts: { text: string; lang: string }[] }[];
   /** A room with grounds may hold its night ground darker than the ambient's clamps (the Abisko nights). */
   night?: { maxL: number; maxC: number };
+  /**
+   * The rail's caption clears once no photograph is in view (a gap, an open sky), and the next caption
+   * comes only with its photograph (the Abisko room). Default: the last caption holds.
+   */
+  captionClears?: boolean;
 }
 
 export class RoomConfigError extends Error {}
@@ -779,6 +784,8 @@ export interface RoomPayload {
   photos: ClientPhoto[];
   /** Present when the room's sections declare grounds: the day ground and its inks (ground.ts). */
   grounds?: GroundPalette;
+  /** RoomConfig.captionClears */
+  captionClears?: boolean;
 }
 
 /** The colours of a room with grounds. Night is the live ambient; day is fixed per room. */

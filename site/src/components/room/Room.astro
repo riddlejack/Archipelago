@@ -189,6 +189,7 @@ const payload: RoomPayload = {
     };
   }),
   ...(grounds ? { grounds } : {}),
+  ...(room.captionClears ? { captionClears: true } : {}),
 };
 // Safe inside <script type="application/json">: no "</script>" can survive.
 const json = JSON.stringify(payload).replace(/</g, '\\u003c');
