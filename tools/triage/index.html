@@ -19,6 +19,9 @@
   .card .m{padding:8px 10px 4px;font-size:12px;color:var(--ink2);display:flex;justify-content:space-between;gap:8px}
   .card .m b{color:var(--ink);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .card .x{padding:0 10px;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
+  .card .h{margin:6px 10px 0;padding:5px 7px;font-size:11px;line-height:1.35;color:var(--ink2);background:rgba(255,255,255,.04);border-left:2px solid var(--mut);border-radius:4px;max-height:6.2em;overflow:auto}
+  .card .h i{font-style:normal;color:var(--mut);letter-spacing:.04em;text-transform:uppercase;font-size:9.5px;margin-right:4px}
+  .card .h.warn{border-left-color:var(--rej);color:#f0b3b3}
   .card .b{display:flex;gap:5px;padding:8px 10px 10px;align-items:center;flex-wrap:wrap}
   .card .b button{padding:5px 9px;font-size:12px}
   .card .b input{flex:1;min-width:80px;padding:5px 8px;font-size:12px}
@@ -51,8 +54,11 @@ const $=s=>document.querySelector(s);
 async function load(){ IDX=await (await fetch('/api/index')).json(); MARKS=await (await fetch('/api/marks')).json();
   const counts={}; IDX.files.forEach(f=>{counts[f.trip]=(counts[f.trip]||0)+1});
   $('#trip').innerHTML=`<option value="*">all trips (${IDX.files.length})</option>`+IDX.trips.map(t=>`<option value="${t}">${t} (${counts[t]})</option>`).join('');
-  const pref=['hallstatt-feb','hallstatt-apr','abisko','morocco','mallorca','athens-meteora','wyoming'].find(t=>IDX.trips.includes(t)); trip=pref||IDX.trips[0]; $('#trip').value=trip; render(); }
-function fmt(f){ const mb=(f.bytes/1e6).toFixed(1); const d=f.w&&f.h?`${f.w}×${f.h}`:'?'; const e=f.exposure||{}; const ex=[e.t?(e.t>=1?e.t+'s':'1/'+Math.round(1/e.t)):null,e.f?'f/'+e.f:null,e.iso?'ISO '+e.iso:null,e.mm?Math.round(e.mm)+'mm':null].filter(Boolean).join(' · '); return `${d} · ${mb} MB${ex?' · '+ex:''}${f.dt?' · '+f.dt.slice(0,16):''}`; }
+  const want=decodeURIComponent(location.hash.slice(1));
+  const pref=[want,'hallstatt-feb','hallstatt-apr','abisko','morocco','mallorca','athens-meteora','wyoming'].find(t=>IDX.trips.includes(t)); trip=pref||IDX.trips[0]; $('#trip').value=trip; render(); }
+function fmt(f){ const mb=(f.bytes/1e6).toFixed(1); const d=f.w&&f.h?`${f.w}×${f.h}`:'?'; const e=f.exposure||{}; const ex=[e.t?(e.t>=1?e.t+'s':'1/'+Math.round(1/e.t)):null,e.f?'f/'+e.f:null,e.iso?'ISO '+e.iso:null,e.mm?Math.round(e.mm)+'mm':null].filter(Boolean).join(' · '); const cam=f.lens?` · ${f.model||''} · ${f.lens}`:''; return `${d} · ${mb} MB${ex?' · '+ex:''}${f.dt?' · '+f.dt.slice(0,16):''}${cam}`; }
+function esc(t){ return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function hint(f){ return f.hint?`<div class="h${/NOT JACK/.test(f.hint)?' warn':''}" title="${esc(f.hint)}"><i>auto hint, not your note</i>${esc(f.hint)}</div>`:''; }
 function mark(f){ return (MARKS[f.id]||{}).mark||''; }
 function gkey(f){ return f.sequence||(f.dup_group?'dup:'+f.dup_group:null); }
 function render(){
@@ -70,7 +76,7 @@ function render(){
   $('#stat').textContent=`${trip==='*'?'all trips':trip}: ${items.length} files · ${marked} marked · ${shown.length} cards`;
   $('#grid').innerHTML=shown.map(({rep:f,grp})=>{ const m=mark(f); const note=(MARKS[f.id]||{}).note||''; const tag=f.sequence?`<span class="tag">${grp.length}-frame sequence</span>`:(grp.length>1?`<span class="tag">+${grp.length-1} similar</span>`:''); const src=f.source==='lightroom'?'<span class="tag">lightroom</span>':''; const tr=trip==='*'?`<span class="tag">${f.trip}</span>`:'';
     const btns=MARKS_DEF.filter(([v])=>v!=='stack'||f.sequence||f.ext==='.nef'||f.ext==='.dng').map(([v,c,l])=>`<button class="${c} ${m===v?'on':''}" data-m="${v}">${l}</button>`).join('');
-    return `<div class="card ${m} ${selected.has(f.id)?'selected':''}" tabindex="0" data-id="${f.id}"><img loading="lazy" src="/thumbs/${f.id}.jpg" alt="${f.name}"><span class="z">zoom</span><div class="m"><b title="${f.rel}">${f.name.split('__')[0]}</b><span>${tr}${tag}${src}</span></div><div class="x">${fmt(f)}</div><div class="b">${btns}<input placeholder="note" value="${note.replace(/"/g,'&quot;')}"></div></div>`; }).join('') + (shown.length===0?'<div class="more">Nothing here.</div>':'');
+    return `<div class="card ${m} ${selected.has(f.id)?'selected':''}" tabindex="0" data-id="${f.id}"><img loading="lazy" src="/thumbs/${f.id}.jpg" alt="${f.name}"><span class="z">zoom</span><div class="m"><b title="${f.rel}">${f.name.split('__')[0]}</b><span>${tr}${tag}${src}</span></div><div class="x">${fmt(f)}</div>${hint(f)}<div class="b">${btns}<input placeholder="note" value="${note.replace(/"/g,'&quot;')}"></div></div>`; }).join('') + (shown.length===0?'<div class="more">Nothing here.</div>':'');
   $('#grid').querySelectorAll('.card').forEach(card=>{ const row=ROWS.find(r=>r.rep.id===card.dataset.id); const f=row.rep;
     card.querySelectorAll('button[data-m]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();setMark([row],b.dataset.m===mark(f)?'':b.dataset.m);});
     const inp=card.querySelector('input'); inp.onchange=e=>post({id:f.id,trip:f.trip,class:f.class,path:f.rel,note:e.target.value}); inp.onkeydown=e=>e.stopPropagation(); inp.onclick=e=>e.stopPropagation();
@@ -102,6 +108,6 @@ function flash(t){ const s=$('#stat'); const old=s.textContent; s.textContent=t+
 $('#batch').querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>setMark(ROWS.filter(r=>selected.has(r.rep.id)),b.dataset.m));
 $('#bclear').onclick=()=>{selected.clear();anchor=null;document.querySelectorAll('.card.selected').forEach(c=>c.classList.remove('selected'));batchBar();};
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('#dlg').open){$('#bclear').click();} });
-$('#trip').onchange=e=>{trip=e.target.value;selected.clear();anchor=null;render();}; $('#unmarked').onchange=render; $('#dlg').onclick=()=>$('#dlg').close();
+$('#trip').onchange=e=>{trip=e.target.value;history.replaceState(null,'','#'+encodeURIComponent(trip));selected.clear();anchor=null;render();}; $('#unmarked').onchange=render; $('#dlg').onclick=()=>$('#dlg').close();
 load();
 </script></body></html>
