@@ -405,7 +405,7 @@ vec2 fall(int i, vec2 uv, float t, bool lowerSeg){
 void main(){
   vec2 uv = vec2(gl_FragCoord.x / uRes.x, 1.0 - gl_FragCoord.y / uRes.y);
   vec3 rock = texture(uRock, gl_FragCoord.xy / uRes).rgb;
-  int S = uShutter > 0.01 ? 10 : 1;
+  int S = uShutter > 0.01 ? 7 : 1;
   float th = 0.0, glt = 0.0;
   for (int k = 0; k < 10; k++){
     if (k >= S) break;
