@@ -186,7 +186,6 @@ export function australiaRoom(): RoomConfig {
         // A cut to black: no passage between the sun and the reading room.
         gap: { vh: 0 },
         items: [
-          { kind: 'slot', name: SLOTS.libraryPlan.name },
           { kind: 'photo', id: PHOTO.libraryFold },
           {
             kind: 'row',
@@ -197,6 +196,8 @@ export function australiaRoom(): RoomConfig {
           // to the original, so the two stand side by side at one height, and the four-fold follows.
           { kind: 'row', cells: [{ id: PHOTO.sleeperFull }, { id: PHOTO.sleeper }] },
           { kind: 'photo', id: PHOTO.sleeperFold },
+          // the reading room drawn, after the photographs; it leads into the water's iris
+          { kind: 'slot', name: SLOTS.libraryPlan.name },
         ],
       },
       {

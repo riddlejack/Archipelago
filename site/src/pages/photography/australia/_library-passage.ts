@@ -12,6 +12,7 @@
 // ?plan=still (the reduced-motion frame); window.__plan for the harness.
 import type { LayerState } from '../../../components/room/layers';
 import { PlanRenderer, type Lamp } from './_library-plan';
+import { makeInk, DRAW_S } from './_library-ink';
 
 const REACH = 0.115; // plan units: how near the pointer a lamp lights
 const FLARE = 0.17; // plan units: how near the pointer a lit lamp flares
@@ -60,7 +61,7 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   wrap.appendChild(canvas);
   let r: PlanRenderer;
   try {
-    r = new PlanRenderer(canvas);
+    r = new PlanRenderer(canvas, true);
   } catch (e) {
     console.warn('plan: no WebGL2', e);
     canvas.remove();
@@ -68,6 +69,12 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     return null;
   }
   const lamps: Lamp[] = r.lamps;
+  // the drafted plan, over the light
+  const inkCanvas = document.createElement('canvas');
+  inkCanvas.setAttribute('aria-hidden', 'true');
+  inkCanvas.className = 'plan__ink';
+  wrap.appendChild(inkCanvas);
+  const ink = makeInk(inkCanvas, lamps);
   const N = lamps.length;
   const S: LampState[] = lamps.map(() => ({ on: false, t0: -99, fillAt: Infinity, rest: false, jit: rnd(), flare: 0 }));
   const core = new Float32Array(N);
@@ -85,23 +92,24 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   const dais = (k: number, s: number) => k * 18 + 16 + s;
   for (const i of [...post(0, 3), ...post(2, 1), post(3, 4)[0], ...post(5, 2), post(6, 0)[1], ...table(4), dais(1, 0), dais(6, 1), post(7, 5)[0]]) restIdx.add(i);
   const now0 = performance.now() / 1000;
-  for (const i of restIdx) {
+  // the readers' lamps are the first to come on once the drawing is done
+  [...restIdx].forEach((i, n) => {
     S[i].rest = true;
-    S[i].on = true;
-    S[i].t0 = now0 - 10;
-  }
+    S[i].fillAt = 0.05 + n * 0.09 + S[i].jit * 0.2;
+  });
   // The filling: outward from the dais, unevenly. Each lamp's moment: its distance from the centre sets the
   // broad order, a slow wobble round the room and its own jitter scatter it, so a few come on each second.
   lamps.forEach((l, i) => {
     if (S[i].rest) return;
     const r = Math.min(1, Math.max(0, (Math.hypot(l.x, l.y) - 0.15) / 0.8));
     const a = Math.atan2(l.y, l.x);
-    const t = 0.8 + (FILL - 3) * Math.pow(r, 1.05) + 1.6 * Math.sin(a * 3 + 1.1) * r + (S[i].jit - 0.5) * 4.5;
+    const t = 2.2 + (FILL - 4) * Math.pow(r, 1.05) + 1.6 * Math.sin(a * 3 + 1.1) * r + (S[i].jit - 0.5) * 4.5;
     S[i].fillAt = Math.min(FILL + 1.5, Math.max(0.4, t));
   });
   const fullyLit = () => S.forEach((s) => ((s.on = true), (s.t0 = performance.now() / 1000 - 10)));
   if (debug === 'lamps:all') fullyLit();
   if (debug === 'lamps:none') S.forEach((s) => (s.on = false));
+  if (debug === 'lamps:rest') restIdx.forEach((i) => ((S[i].on = true), (S[i].t0 = now0 - 10)));
   if (opts.still || debug === 'still') fullyLit();
 
   // --- layout ---
@@ -113,17 +121,30 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   let cy = 0;
   let apo = 1;
   let dpr = 1;
+  const stage = host.querySelector<HTMLElement>('[data-plan-stage]');
+  const pin = host.querySelector<HTMLElement>('[data-plan-pin]');
+  const textEl = host.querySelector<HTMLElement>('.plan__text');
+  const gapEl = document.querySelector<HTMLElement>('[data-au-slot="water"]')?.closest<HTMLElement>('.ground-gap') ?? null;
+  let stageH = 0;
+  let gapDocTop = 0;
+  let lastOp = '';
+  let lastTextOp = '';
   const layout = () => {
     const rect = host.getBoundingClientRect();
     cssW = rect.width;
-    cssH = rect.height;
+    cssH = pin ? pin.getBoundingClientRect().height : rect.height;
+    stageH = stage ? stage.getBoundingClientRect().height : cssH;
+    if (gapEl) gapDocTop = gapEl.getBoundingClientRect().top + window.scrollY;
     docTop = rect.top + window.scrollY;
     docLeft = rect.left;
     dpr = Math.min(2, window.devicePixelRatio || 1);
     const narrow = cssW < cssH * 0.8;
-    apo = narrow ? Math.min(cssW * 0.42, cssH * 0.38) : Math.min(cssH * 0.455, cssW * 0.46);
+    // the dais at the passage's centre (where the water's iris opens), the dimension string above the room
+    apo = narrow ? Math.min(cssW * 0.4, cssH * 0.34) : Math.min(cssH * 0.395, cssW * 0.4);
     cx = cssW / 2;
-    cy = narrow ? Math.max(apo * 1.09 + 20, cssH * 0.4) : cssH * 0.47;
+    cy = narrow ? apo * 1.32 + 6 : cssH * 0.5;
+    ink.layout({ cssW, cssH, cx, cy, apo, dpr, narrow: cssW < 600 });
+    inkDirty = true;
     canvas.style.width = `${cssW}px`;
     canvas.style.height = `${cssH}px`;
     if (alive) r.resize(Math.round(cssW * dpr), Math.round(cssH * dpr), cx * dpr, (cssH - cy) * dpr, apo * dpr);
@@ -190,6 +211,10 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   let dirty = true;
   // when the filling began (seconds), or null until the passage has come well into view
   let fillStart: number | null = debug.startsWith('fill:') ? now0 - Number(debug.slice(5)) : null;
+  // when the drawing began drawing itself (seconds), or null until the passage has come into view
+  let drawStart: number | null = debug.startsWith('draw:') ? now0 - Number(debug.slice(5)) : fillStart !== null || pinned ? now0 - 99 : null;
+  let inkDirty = true;
+  const deskLevel = new Float32Array(8);
   let visible = false;
   let lastT = now0;
   const kick = () => {
@@ -302,13 +327,30 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   new ResizeObserver(() => {
     const h = host.getBoundingClientRect();
     if (Math.abs(h.width - cssW) > 0.5 || Math.abs(h.height - cssH) > 0.5) layout();
-    else docTop = h.top + window.scrollY;
+    else {
+      docTop = h.top + window.scrollY;
+      if (gapEl) gapDocTop = gapEl.getBoundingClientRect().top + window.scrollY;
+    }
   }).observe(host);
 
   const api = {
     frame(st: LayerState) {
-      const top = docTop - st.scrollY;
-      visible = top < st.vh && top + cssH > 0;
+      const slotTop = docTop - st.scrollY;
+      // the drawing's place on screen: with the slot, then held at the top of the screen while the stage lasts
+      const top = Math.min(Math.max(0, slotTop), slotTop + stageH - cssH);
+      // the water's iris, as the coast's passage computes it (its gap's top passing mid-screen)
+      const irisT = gapEl ? Math.min(1, Math.max(0, (st.vh / 2 - (gapDocTop - st.scrollY)) / (st.vh / 2))) : 0;
+      const sm = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+      const op = (1 - sm((irisT - 0.12) / 0.6)).toFixed(3);
+      if (pin && op !== lastOp) {
+        pin.style.opacity = op;
+        pin.style.pointerEvents = Number(op) > 0.3 ? 'auto' : 'none';
+        lastOp = op;
+      }
+      // no text over the water: the sentence goes before the iris has opened beyond the dais
+      const top2 = (1 - sm(irisT / 0.1)).toFixed(3);
+      if (textEl && top2 !== lastTextOp) textEl.style.opacity = lastTextOp = top2;
+      visible = top < st.vh && top + cssH > 0 && Number(op) > 0;
       const near = top < st.vh * 2.5 && top + cssH > -st.vh * 2.5;
       ensure(near);
       if (!alive || !visible) return;
@@ -322,6 +364,11 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
         for (let i = 0; i < N; i++) {
           const on = pinned ? S[i].on : true;
           core[i] = pool[i] = warm[i] = on ? 1 : 0;
+        }
+        r.desk.fill(1);
+        if (inkDirty) {
+          ink.draw(99);
+          inkDirty = false;
         }
         if (dirty) draw();
         busy = false;
@@ -341,13 +388,33 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
       }
       if (pp) (window as unknown as { __planPtr?: number[] }).__planPtr = pp;
       // the filling begins once the passage is well into view
-      if (fillStart === null && top < st.vh * 0.55) fillStart = t;
-      busy = step(t, pp, dt) || !!pp || focusVis > 0.01;
+      // the drawing draws itself once it is well into view; the lamps begin as it finishes
+      if (drawStart === null && top < st.vh * 0.85) drawStart = t;
+      if (drawStart !== null) {
+        const dt2 = t - drawStart;
+        if (dt2 <= DRAW_S + 0.5 || inkDirty) {
+          ink.draw(debug.startsWith('draw:') ? Number(debug.slice(5)) : dt2);
+          inkDirty = false;
+        }
+        if (fillStart === null && dt2 >= DRAW_S - 0.3 && !debug.startsWith('draw:')) fillStart = t;
+      }
+      busy = step(t, pp, dt) || !!pp || focusVis > 0.01 || (drawStart !== null && t - drawStart < DRAW_S + 0.5);
+      // each desk's strip comes up with its lamps
+      for (let k = 0; k < 8; k++) {
+        let n = 0;
+        for (let i = 0; i < 12; i++) if (core[k * 18 + i] > 0.5) n++;
+        const want = Math.min(1, n / 3);
+        const v = deskLevel[k] + (want - deskLevel[k]) * (1 - Math.exp(-dt / 0.7));
+        if (Math.abs(v - r.desk[k]) > 1e-3) dirty = true;
+        deskLevel[k] = v;
+        r.desk[k] = v;
+      }
       if (dirty) draw();
     },
     wants(st: LayerState) {
-      const top = docTop - st.scrollY;
-      const vis = top < st.vh && top + cssH > 0;
+      const slotTop = docTop - st.scrollY;
+      const top = Math.min(Math.max(0, slotTop), slotTop + stageH - cssH);
+      const vis = top < st.vh && top + cssH > 0 && lastOp !== '0.000';
       return vis && !still && !st.reducedMotion;
     },
   };

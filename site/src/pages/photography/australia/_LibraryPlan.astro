@@ -14,13 +14,17 @@ const domeFt = Math.round(DOME_M / 0.3048);
 ---
 
 <div class="au-slot au-slot--plan plan" data-au-slot="library-plan">
+  <!-- The drawing holds still at the centre of the screen for one more screen of scroll, so the water's iris opens
+       in the middle of the room (at the dais), then fades as the iris widens. -->
+  <div class="plan__stage" data-plan-stage>
+  <div class="plan__pin" data-plan-pin>
   <div class="plan__canvas" data-plan-canvas></div>
   <div
     class="plan__focus"
     data-plan-focus
     tabindex="0"
     role="img"
-    aria-label="The La Trobe Reading Room drawn from above in light: the desks radiating from the central dais, their green lamps. Arrow keys move a light across the room that switches the lamps on."
+    aria-label="A plan of the La Trobe Reading Room, drawn in fine line: the octagon, the central dais, the desks radiating from it, their green lamps coming on. Arrow keys move a light across the room that switches the lamps on."
   >
   </div>
   <div class="plan__text">
@@ -29,14 +33,15 @@ const domeFt = Math.round(DOME_M / 0.3048);
       <summary><span>About this</span><svg class="plan__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8"></path></svg></summary>
       <div class="plan__aboutBody">
         <p>
-          Drawn from my photographs from the gallery and the floor, not surveyed: the desks, chairs and lamps are where the
-          photographs put them, near enough. Each desk's amber strip is the light under its partition; the green points are its
-          lamps. They come on as you move across the room, and by themselves, outward from the platform in the middle,
-          until every lamp is lit, as the room was when I photographed it.
+          A plan drawn from my photographs from the gallery and the floor, not surveyed: the desks, chairs and lamps are where
+          the photographs put them, near enough. No plan of the room with an open licence could be found to trace. The
+          green points are the desks' lamps and the amber the light under each desk's partition; they come on as you move
+          across the room, and by themselves, outward from the platform in the middle, until every lamp is lit, as the room
+          was when I photographed it.
         </p>
         <p>
           The room is an octagon under a dome {domeFt} feet across and {domeFt} feet high, opened in 1913, with seats for 320
-          readers at desks radiating from the platform in the middle. The colours are sampled from the photographs.
+          readers at desks radiating from the platform in the middle. The colours of the light are sampled from the photographs.
         </p>
         <p class="plan__src">
           Sources: <a href="https://www.slv.vic.gov.au/visit/our-magnificent-spaces/la-trobe-reading-room">State Library Victoria</a>; the
@@ -44,6 +49,8 @@ const domeFt = Math.round(DOME_M / 0.3048);
         </p>
       </div>
     </details>
+  </div>
+  </div>
   </div>
 </div>
 
@@ -58,6 +65,20 @@ const domeFt = Math.round(DOME_M / 0.3048);
   .plan {
     position: relative;
     overflow: visible;
+  }
+  .plan__stage {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 200%;
+    pointer-events: none;
+  }
+  .plan__pin {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    pointer-events: auto;
   }
   .plan__canvas,
   .plan__focus {
@@ -118,23 +139,20 @@ const domeFt = Math.round(DOME_M / 0.3048);
     transform: rotate(90deg);
   }
   /* Opened, the text rises over the dark corner of the passage: nothing below it moves. */
+  /* Opened, the text simply follows the summary, in the passage's own ink; the block is anchored to the passage's
+     foot, so it grows upward over the dark corner and nothing on the page moves. */
   .plan__aboutBody {
-    position: absolute;
-    left: -12px;
-    bottom: calc(100% + 8px);
-    width: min(380px, calc(100vw - 32px));
-    padding: 10px 12px 4px;
-    border-radius: 6px;
-    background: rgb(6 7 8 / 0.94);
-    box-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
-    color: #d6d0c4;
+    margin-top: 8px;
+    max-width: 380px;
+    color: var(--ink-muted);
     font-size: 11.5px;
+    line-height: 1.5;
   }
   .plan__aboutBody p {
     margin: 0 0 7px;
   }
   .plan__src {
-    color: #a39d92;
+    opacity: 0.85;
   }
   .plan__src a {
     color: inherit;
@@ -144,6 +162,14 @@ const domeFt = Math.round(DOME_M / 0.3048);
   @media (max-width: 959px) {
     :global(.room[data-room='australia']) .plan.au-slot--plan {
       height: min(100vh, 132vw);
+    }
+    .plan__stage {
+      height: 100%;
+    }
+    .plan__pin {
+      position: absolute;
+      inset: 0;
+      height: auto;
     }
     .plan__text {
       left: 16px;

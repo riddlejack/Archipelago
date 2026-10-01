@@ -100,6 +100,7 @@ precision highp float;
 uniform vec2 uCenter;
 uniform float uScale;
 uniform vec3 uAmber, uAmberHot, uFloor, uFloorTeal, uWood;
+uniform float uInk;     // 1: the light only, under the drafted plan (_library-ink.ts)
 layout(location=0) out vec4 oEmit;
 layout(location=1) out vec4 oAlb;
 const float D = 0.017453293;
@@ -241,6 +242,16 @@ void main(){
   books *= 1.0 - (1.0 - smoothstep(0.05, 0.06, abs(wt))) * step(abs(fj - (-2.0)), 0.5);
   E += vec3(0.55,0.30,0.14) * 0.0011 * books;
 
+  if (uInk > 0.5) {
+    // under the ink: only light. The strip's amber washing its desk (soft, no edges of its own) and a little onto
+    // the floor; the desks and tables catch the lamps' pools faintly; nothing else.
+    float wash = exp(-max(v - SP, 0.0) / 0.013) * (1.0 - smoothstep(W - 0.004, W + 0.02, v));
+    float lineGlow = exp(-max(v - SP, 0.0) / 0.0028) * smoothstep(SP - aa, SP + aa, v);
+    float floorW = exp(-max(v - W, 0.0) / 0.05) * smoothstep(W - 0.01, W + 0.01, v);
+    E = uAmber * (0.42 * wash + 0.5 * lineGlow + 0.05 * floorW) * alongSoft * lit;
+    E += uAmber * 0.02 * cases * onDais;
+    A = vec3(0.012, 0.014, 0.016) * inside + (vec3(0.16, 0.09, 0.05) - vec3(0.012)) * max(onDesk, onTable);
+  }
   // nothing outside the walls
   float walls = 1.0 - smoothstep(0.99, 1.01, ro);
   oEmit = vec4(E*walls, 1.0);
@@ -312,17 +323,18 @@ in vec2 vQ;
 in vec4 vLevel;
 uniform vec3 uEmerald, uEmeraldHot;
 uniform float uPx;      // one device pixel in quad units
+uniform float uInk;     // under the drafted plan: smaller points, a quieter halo, nothing when off
 out vec4 o;
 void main(){
   vec2 q = vQ * 0.05;    // plan units
   float r = length(q*vec2(1.0, 0.9));
-  float R = 0.0105;
+  float R = mix(0.0105, 0.0078, uInk);
   float aa = uPx*0.05;
   float disc = 1.0 - smoothstep(R-aa, R+aa, r);
   float L = vLevel.x;
   // the glass: dark green catching a little of the strip's amber when off; lit, the mean and the brightest tenth of
   // the lit shades in the photographs (inverted through the tone curve), brightest at the crown over the bulb
-  vec3 off = vec3(0.004,0.022,0.009) + vec3(0.016,0.006,0.0)*smoothstep(R*0.4, R, r);
+  vec3 off = (vec3(0.004,0.022,0.009) + vec3(0.016,0.006,0.0)*smoothstep(R*0.4, R, r)) * (1.0 - uInk);
   vec3 hot = vec3(0.12, 3.0, 0.42);
   vec3 mean = vec3(0.022, 0.87, 0.15);
   vec3 on = mix(hot, mean, smoothstep(0.0, R*0.85, r));
@@ -330,8 +342,8 @@ void main(){
   on += vec3(0.9, 1.6, 1.0) * exp(-r*r/(2.0*0.0028*0.0028));
   vec3 c = mix(off, on*(0.3+0.7*L), clamp(L*1.4,0.0,1.0)) * disc;
   // the glass sits over the desk and its pool: it covers what is under it (premultiplied), and its halo adds
-  float cover = disc * 0.92;
-  c += mean * exp(-r*r/(2.0*0.016*0.016)) * 0.28 * L * (1.0 - disc);
+  float cover = disc * 0.92 * mix(1.0, clamp(L * 3.0, 0.0, 1.0), uInk);
+  c += mean * exp(-r*r/(2.0*0.016*0.016)) * mix(0.28, 0.1, uInk) * L * (1.0 - disc);
   o = vec4(c, cover);
 }`;
 
@@ -343,9 +355,16 @@ uniform sampler2D uEmit, uAlb, uLight;
 uniform vec2 uCenter;
 uniform float uScale;
 uniform vec3 uFocus;   // plan x, y, visible 0..1
+uniform float uDesk[8]; // each desk's strip, 0..1 (comes up with its lamps)
 out vec4 o;
 void main(){
   vec3 E = texture(uEmit, vUv).rgb;
+  {
+    vec2 pp = (gl_FragCoord.xy - uCenter)/uScale;
+    float a = atan(pp.y, pp.x);
+    int k = int(mod(floor((a - 0.39269908)/0.78539816 + 0.5) + 8.0, 8.0));
+    E *= uDesk[k];
+  }
   vec3 A = texture(uAlb, vUv).rgb;
   vec3 L = texture(uLight, vUv).rgb;
   vec3 c = E + A*L;
@@ -400,7 +419,7 @@ precision highp float;
 in vec2 vUv;
 uniform sampler2D uScene, uBloom, uHaze;
 uniform vec2 uRes;
-uniform float uExposure, uBloomGain, uSeed;
+uniform float uExposure, uBloomGain, uSeed, uInk;
 out vec4 o;
 float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uSeed)*43758.5453); }
 void main(){
@@ -408,7 +427,7 @@ void main(){
   vec3 b = texture(uBloom, vUv).rgb;
   // the faintest haze in the air: the widest bloom, once more, very low
   vec3 hz = texture(uHaze, vUv).rgb;
-  vec3 c = (s + b*uBloomGain + hz*0.07) * uExposure;
+  vec3 c = (s + b*uBloomGain + hz*0.07*(1.0-uInk)) * uExposure;
   // a shoulder that keeps the hue (his amber stays hot orange), whitening only the brightest cores
   float m = max(c.r, max(c.g, c.b));
   vec3 t = c * ((1.0 - exp(-m)) / max(m, 1e-5));
@@ -419,7 +438,7 @@ void main(){
   float v = smoothstep(0.0, 0.15, e.x) * smoothstep(0.0, 0.15, e.y);
   v *= v;
   vec2 cq = (vUv - 0.5) * uRes / min(uRes.x, uRes.y);
-  v *= 1.0 - 0.25 * smoothstep(0.3, 0.8, length(cq));
+  v *= 1.0 - 0.25 * (1.0 - uInk) * smoothstep(0.3, 0.8, length(cq));
   c *= v;
   c = pow(c, vec3(1.0/2.2));
   // a little grain, fixed to the page (it does not crawl), stronger in the mid-tones
@@ -427,7 +446,7 @@ void main(){
   float gr = (fract(sin(dot(floor(gl_FragCoord.xy), vec2(41.3, 289.1))) * 15731.743) - 0.5);
   // (only where there is light: the empty canvas stays exactly the page's ground)
   float lit = smoothstep(0.004, 0.03, l);
-  c += gr * (0.012 + 0.03 * l * (1.0 - l)) * lit;
+  c += gr * (0.012 + 0.03 * l * (1.0 - l)) * lit * (1.0 - uInk);
   c += (h(gl_FragCoord.xy) + h(gl_FragCoord.xy + 17.0) - 1.0) / 255.0 * lit;
   c = max(c, 0.0);
   // light over the page's ground: premultiplied, opaque only where it is bright
@@ -464,7 +483,7 @@ export class PlanRenderer {
   scale = 1;
   readonly lamps: Lamp[];
 
-  constructor(public canvas: HTMLCanvasElement) {
+  constructor(public canvas: HTMLCanvasElement, public ink = false) {
     const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: true, powerPreference: 'default' });
     if (!gl) throw new Error('no webgl2');
     this.gl = gl;
@@ -617,12 +636,14 @@ export class PlanRenderer {
     gl.disable(gl.BLEND);
     const p = this.progs.static;
     gl.useProgram(p);
-    this.uniforms(p, { uCenter: this.center, uScale: this.scale, uAmber: COLOURS.amber, uAmberHot: COLOURS.amberHot, uFloor: COLOURS.floor, uFloorTeal: COLOURS.floorTeal, uWood: COLOURS.wood });
+    this.uniforms(p, { uCenter: this.center, uScale: this.scale, uAmber: COLOURS.amber, uAmberHot: COLOURS.amberHot, uFloor: COLOURS.floor, uFloorTeal: COLOURS.floorTeal, uWood: COLOURS.wood, uInk: this.ink ? 1 : 0 });
     gl.bindVertexArray(this.vaoFull);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
   }
 
+  /** Each desk's strip level (ink mode: the strips come up with their lamps). */
+  desk = new Float32Array(8).fill(1);
   /** Per lamp: core level, pool level, warmth. */
   setLevels(core: Float32Array, pool: Float32Array, warmth: Float32Array): void {
     for (let i = 0; i < this.lamps.length; i++) {
@@ -665,13 +686,14 @@ export class PlanRenderer {
     this.sampler(p, 'uAlb', 1, this.alb!);
     this.sampler(p, 'uLight', 2, this.light.tex);
     this.uniforms(p, { uCenter: this.center, uScale: this.scale, uFocus: focus });
+    gl.uniform1fv(gl.getUniformLocation(p, 'uDesk'), this.desk);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     // the shades on top
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     p = this.progs.shade;
     gl.useProgram(p);
-    this.uniforms(p, { uCenter: this.center, uScale: this.scale, uRes: [this.w, this.h], uMode: 1, uEmerald: COLOURS.emerald, uEmeraldHot: COLOURS.emeraldHot, uPx: 1 / (this.scale * 0.05) });
+    this.uniforms(p, { uCenter: this.center, uScale: this.scale, uRes: [this.w, this.h], uMode: 1, uEmerald: COLOURS.emerald, uEmeraldHot: COLOURS.emeraldHot, uPx: 1 / (this.scale * 0.05), uInk: this.ink ? 1 : 0 });
     gl.bindVertexArray(this.vaoLamp);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     gl.disable(gl.BLEND);
@@ -711,7 +733,7 @@ export class PlanRenderer {
     this.sampler(p, 'uScene', 0, this.scene.tex);
     this.sampler(p, 'uBloom', 1, this.chain[0].tex);
     this.sampler(p, 'uHaze', 2, this.chain[Math.min(4, this.chain.length - 1)].tex);
-    this.uniforms(p, { uRes: [this.w, this.h], uExposure: exposure, uBloomGain: bloomGain / this.chain.length, uSeed: (performance.now() % 1000) / 1000 });
+    this.uniforms(p, { uRes: [this.w, this.h], uExposure: exposure, uBloomGain: (this.ink ? bloomGain * 0.4 : bloomGain) / this.chain.length, uSeed: (performance.now() % 1000) / 1000, uInk: this.ink ? 1 : 0 });
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
