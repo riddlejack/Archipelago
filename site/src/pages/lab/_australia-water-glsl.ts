@@ -503,7 +503,10 @@ void main(){
   float stretch = 1.2 + 1.0 * smoothstep(0.003 * uVH, 0.02 * uVH, ufl);
   // stretched along the swell's travel (down the screen), the way the bores draw it out
   vec4 LP = foamPot(vec2(m.x, m.y / (1.0 + 0.6 * stretch)) * 1.25 + vec2(0.0, 0.21 * uVH));
-  float aL = 0.8 * pow(smoothstep(0.08, 0.45, sim.g), 0.75) * smoothstep(0.02, 0.15, aerWide + sim.r);
+  // lace only near water that has just broken: gated by the white water around it (a wide blur of the
+  // white-water field), so it thins to nothing a short way off instead of netting the open water
+  float nearW = smoothstep(0.004, 0.07, max(textureLod(uSim, suv, 3.5).r, textureLod(uSim, suv, 4.5).r * 1.3)) * (1.0 - smoothstep(6.0, 10.0, h) * 0.85);
+  float aL = 0.8 * pow(smoothstep(0.08, 0.45, sim.g), 0.75) * nearW;
   float widthN = 0.5 + 0.8 * N(rot(0.9) * m / (1.1 * uVH) + 0.33).g;           // ribbon here, hairline there
   float aL1 = aL * widthN;
   // soft ramps above the threshold: a filament has a bright core and feathered edges, never a cut-out
@@ -511,7 +514,9 @@ void main(){
   float fil = pow(clamp((LP.b - (1.0 - aF)) / aF, 0.0, 1.0), 0.9);
   float cell = pow(clamp((LP.r - (1.0 - aC)) / aC, 0.0, 1.0), 1.4);
   float bub = 0.65 + 0.35 * texture(uFoam, m / (0.09 * uVH) + 0.27).a;
-  float lace = clamp(max(fil * 0.6, cell) * 1.5, 0.0, 1.0) * bub;
+  // the network is broken: whole stretches of it torn away, so it never reads as a regular net
+  float torn = smoothstep(0.35, 0.6, NL(rot(0.6) * m / (0.35 * uVH) + 0.4).g * 0.6 + NL(m / (0.12 * uVH) + 0.8).b * 0.4);
+  float lace = clamp(max(fil * 0.7, cell * 0.75 * torn) * 1.5, 0.0, 1.0) * bub;
   float laceCore = smoothstep(0.35, 0.9, fil);
   // a faint veil of old lace drifts wide of where the foam was
   float aV = 0.14 * smoothstep(0.0, 0.25, aerWide) * smoothstep(0.3, 1.5, h);
