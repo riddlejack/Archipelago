@@ -291,9 +291,9 @@ export function localClock(iso: string): { hhmm: string; date: string } | null {
   return { hhmm: `${m[4]}:${m[5]}`, date: `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` };
 }
 
-/** Value and unit as printed: "330 m", "57 µcd/m²", "at least an hour". */
+/** Value and unit as printed: "330 m", "57 µcd/m²", "at least an hour", "−6 °C" (a true minus sign). */
 export function formatValue(e: { value: number | string; unit: string }): string {
-  const v = typeof e.value === 'number' ? e.value.toLocaleString('en-US') : e.value;
+  const v = typeof e.value === 'number' ? e.value.toLocaleString('en-US').replace(/^-/, '\u2212') : e.value;
   return e.unit ? `${v} ${e.unit}` : v;
 }
 
