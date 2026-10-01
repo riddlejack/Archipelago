@@ -51,17 +51,34 @@ export function mountCoastWater(o: { sky: HTMLElement; gap: HTMLElement; record:
   new ResizeObserver(setSwap).observe(o.gap);
 
   const top = () => o.gap.getBoundingClientRect().top;
+  // the library's drawn plan, which the iris opens through (at its dais, the screen's centre): on a wide screen it
+  // holds at the centre while the iris opens; on a phone it scrolls on, and the iris begins as its centre passes the
+  // screen's centre
+  const pin = () => document.querySelector<HTMLElement>('[data-au-slot="library-plan"] .plan__pin') ?? document.querySelector<HTMLElement>('[data-au-slot="library-plan"]');
+  /** the gap's top on screen at which the iris starts to open */
+  const irisStart = () => {
+    const v = vh();
+    if (window.innerWidth >= 960) return v / 2;
+    const p = pin()?.getBoundingClientRect();
+    if (!p || p.height < 10) return v / 2;
+    const d = top() - (p.top + p.height / 2);
+    return d > 0 ? v / 2 + d : v / 2;
+  };
   const vh = () => host.clientHeight || window.innerHeight;
   let water: WaterHandle | null = null;
   let shown = false;
   let lastClip = '';
+  let hostDx = 0;
   const ensure = () => {
     if (water) return;
     water = mountWater(host, {
       record: o.record,
       sandGround: SAND_GROUND,
       getPan: () => -top() / ((SEA_SCREENS - 1) * vh()),
-      getIris: () => clamp01((vh() / 2 - top()) / (vh() / 2)),
+      getIris: () => {
+        const s0 = irisStart();
+        return clamp01((s0 - top()) / s0);
+      },
       reducedMotion: o.reducedMotion,
     });
   };
@@ -72,6 +89,17 @@ export function mountCoastWater(o: { sky: HTMLElement; gap: HTMLElement; record:
       const r = o.gap.getBoundingClientRect();
       // shown a little before the gap arrives and kept a little after it leaves (no toggling at one line)
       const near = shown ? r.top < st.vh * 1.25 && r.bottom > -st.vh * 0.25 : r.top < st.vh * 1.05 && r.bottom > -st.vh * 0.05;
+      {
+        // the water draws its iris at its canvas's centre: the host is widened to the right so that centre is the
+        // photo column's (the plan's dais), and cut back to the screen's edge below
+        const vw = document.documentElement.clientWidth;
+        const dx = Math.max(0, Math.round(r.left + r.width / 2 - vw / 2));
+        if (dx !== hostDx) {
+          hostDx = dx;
+          host.style.right = `${-2 * dx}px`;
+          if (water) window.dispatchEvent(new Event('resize'));
+        }
+      }
       if (near) ensure();
       if (near !== shown) {
         shown = near;
@@ -79,9 +107,17 @@ export function mountCoastWater(o: { sky: HTMLElement; gap: HTMLElement; record:
         water?.setVisible(near);
       }
       if (!near) return;
-      const t = Math.max(0, Math.round(r.top));
+      // the top edge: the gap's, except while the plan is on screen above it, where the canvas reaches up to the plan's
+      // top, so the iris and its halo open whole over the drawing (outside the octagon the water draws only the dark
+      // and the lamplight's glow, under the plan); never over the library's rows above the plan
+      const p = pin()?.getBoundingClientRect();
+      const upTo = p && p.bottom > 0 && p.top < r.top ? p.top : r.top;
+      const t = Math.max(0, Math.round(upTo));
       const b = Math.max(0, Math.round(st.vh - r.bottom));
-      const clip = `inset(${t}px 0 ${b}px 0)`;
+      // the water draws its iris at its canvas's centre: the host is widened to the right so that centre is the photo
+      // column's (the plan's dais), and cut back to the screen's edge
+      const dx = hostDx;
+      const clip = `inset(${t}px ${2 * dx}px ${b}px 0)`;
       if (clip !== lastClip) {
         lastClip = clip;
         host.style.clipPath = clip;
