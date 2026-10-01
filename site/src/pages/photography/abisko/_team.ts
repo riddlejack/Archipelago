@@ -159,8 +159,9 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
     H = Math.round(r.height);
     cv.width = Math.round(W * dpr);
     cv.height = Math.round(H * dpr);
-    k = H / 104;
-    ground = H - 9 * k;
+    // the whole team (about 300 units, the musher's back to the leaders' noses) fits the strip's width
+    k = Math.min(H / 104, (W - 24) / 300);
+    ground = H - 9 * Math.min(k, H / 104);
   };
 
   /** Where along the strip the scroll puts the lead dogs: entering low on the screen to near its top. */
@@ -390,7 +391,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
     const place = placeOf(st, r.top);
     // the team's place: eased towards where the scroll puts it, so it gathers and loses speed
     let target = place.x;
-    if (still) target = W * 0.62;
+    if (still) target = W / 2 + 125 * k;
     if (dbg && Number.isFinite(dbg.pos)) target = lerp(W * 0.3, W * 0.98, clamp01(dbg.pos));
     if (!Number.isFinite(x) || still || dbg) {
       v = 0;

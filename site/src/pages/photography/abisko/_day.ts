@@ -20,8 +20,9 @@
 //
 // Debug: ?day=whiteout:0.6 scrolls to that point of the whiteout (0 = the gap's top at the viewport's
 // bottom, 1 = the day section's top there, 1.6 = clear); ?day=still forces the still states;
-// ?wind=6,270 (m/s, from degrees) and ?frost=-12 (°C) override the record; ?crack=700,400 grows a
-// crack at that viewport point and holds it.
+// ?day=off leaves the layer out; ?perf collects its time per frame in window.__dayPerf;
+// ?wind=6,270 (m/s, from degrees) and ?frost=-12 (°C) override the record; ?crack=900,-20 grows a
+// crack at that x on the screen and that y below the top of the ice-crack row, and holds it.
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import { INK, INK_MUTED } from '../../../components/room/room';
 import { mountTeam } from './_team';
@@ -677,7 +678,8 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     return out;
   };
   const drawFrost = (st: LayerState, dayK: number, dt: number) => {
-    const target = frostReach(debug.frost ?? wNow?.t ?? tNow);
+    // a phone's screen is small: the frost keeps the same share of it
+    const target = frostReach(debug.frost ?? wNow?.t ?? tNow) * Math.min(1, Math.max(0.45, st.vw / 1200));
     if (still) reachNow = target;
     else reachNow += Math.sign(target - reachNow) * Math.min(Math.abs(target - reachNow), (dt / 1000) * 90);
     const key = `${Math.round(reachNow)}|${st.scrollY}|${dayK.toFixed(2)}|${st.vw}x${st.vh}`;
@@ -749,8 +751,12 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       return y >= r.top - 14 && y <= r.bottom + 14;
     });
   };
-  if (debug.crack) crack = makeCrack(debug.crack.x, debug.crack.y + first.scrollY, 9, first.now - CRACK_GROW_MS, true);
   const stepCrack = (st: LayerState) => {
+    if (debug.crack && !crack) {
+      // ?crack=x,y: x on the screen, y below the top of the row with the ice-crack photograph
+      const row = lakeRows[lakeRows.length - 3] ?? lakeRows[0];
+      if (row) crack = makeCrack(debug.crack.x, row.getBoundingClientRect().top + st.scrollY + debug.crack.y, 9, st.now - CRACK_GROW_MS, true);
+    }
     if (still) return;
     const p = st.pointer;
     if (p && !debug.crack) {
@@ -790,7 +796,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
           ctx.strokeStyle = `rgba(150,172,196,${(0.13 * s.milk * heal * dayK).toFixed(3)})`;
           ctx.lineWidth = 2 + 7 * s.milk;
         } else {
-          ctx.strokeStyle = `rgba(88,112,140,${(0.6 * heal * dayK).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(92,116,144,${(0.45 * heal * dayK).toFixed(3)})`;
           ctx.lineWidth = 0.45 + 0.7 * s.w;
         }
         ctx.beginPath();
@@ -812,6 +818,8 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     window.addEventListener('load', () => setTimeout(go, 50));
   }
 
+  const perf = new URLSearchParams(location.search).has('perf') ? { drift: 0, fx: 0, team: 0, n: 0 } : null;
+  if (perf) (window as unknown as { __dayPerf: typeof perf }).__dayPerf = perf;
   measure(first);
   window.addEventListener('resize', () => (W = -1), { passive: true });
   window.addEventListener('load', () => (W = -1));
@@ -822,8 +830,10 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     const dt = Math.min(100, Math.max(0, st.now - lastNow));
     lastNow = st.now;
     pick(st);
+    const T0 = performance.now();
     drawDrift(st, wind);
     setInks(st);
+    const T1 = performance.now();
     const dayRec = st.sections.find((s) => s.id === 'day');
     const near = !!dayRec && dayRec.top < st.scrollY + st.vh * 2 && dayRec.bottom > st.scrollY - st.vh;
     const dayK = near ? smooth((st.ground.t - 0.5) / 0.5) : 0;
@@ -839,8 +849,16 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       fctx.clearRect(0, 0, frostC.width, frostC.height);
       frostKey = '';
     }
+    const T2 = performance.now();
     updateCap(st, dayK > 0.5 && snowOn);
     teamFrame?.(st);
+    const T3 = performance.now();
+    if (perf) {
+      perf.drift += T1 - T0;
+      perf.fx += T2 - T1;
+      perf.team += T3 - T2;
+      perf.n++;
+    }
     lastScroll = st.scrollY;
   };
 }
@@ -852,7 +870,7 @@ let frameFn: ((st: LayerState) => void) | null = null;
 registerRoomLayer('abisko', {
   animate: true,
   mount(hosts, state) {
-    frameFn = mountDay(hosts, state);
+    if (new URLSearchParams(location.search).get('day') !== 'off') frameFn = mountDay(hosts, state);
   },
   frame(state) {
     frameFn?.(state);

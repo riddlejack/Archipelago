@@ -101,6 +101,10 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figur
   .room[data-room='abisko'] .row:has([data-clip]) {
     padding-bottom: 30px;
   }
+  /* In the day, a sub-section's label after a row of photographs stands clear of it. */
+  .room[data-room='abisko'] #day > :is(.row, .row-wrap) + .visit__label--sub {
+    padding-top: 40px;
+  }
   /* The sled team's strip (_team.ts), above the dog rows. */
   .room[data-room='abisko'] .team {
     height: 150px;
