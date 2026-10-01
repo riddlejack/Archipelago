@@ -156,11 +156,11 @@ const COAST_ROWS: RoomItem[] = [
   pair(PHOTO.haze, PHOTO.arch),
 
   label('The clifftop'),
+  full(PHOTO.lateLight), // Jack, October 1: among his best photographs, so it leads the clifftop
   pair(PHOTO.surf, PHOTO.stacks),
   pair(PHOTO.heathStacks, PHOTO.headland),
   { kind: 'row', maxVh: 52, cells: [{ id: PHOTO.lookout }, { id: PHOTO.shoulders }, { id: PHOTO.shouldersShot }] }, // the companions, height capped
   pair(PHOTO.coveCliffs, PHOTO.heath),
-  full(PHOTO.lateLight),
 ];
 
 export function australiaRoom(): RoomConfig {
