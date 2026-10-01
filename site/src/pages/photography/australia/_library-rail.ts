@@ -4,6 +4,7 @@
 // The meter's needle glides to the reading of the photograph in view like a meter's needle: a damped spring
 // that overshoots a little and settles, with the faintest tremble while it is held. Debug: ?meter=14.6 pins it.
 import type { LayerState } from '../../../components/room/layers';
+import { entryProgress } from './_library-entry';
 
 interface Reading {
   s: string;
@@ -123,8 +124,24 @@ export function mountMeter(el: HTMLElement, opts: { debug: string | null }) {
           }
         }
       }
+      const ep = entryProgress();
       if (pinned !== null) setText(null);
-      else if (medianOf) {
+      else if (ep !== null && ep > 0.02 && ep < 0.98) {
+        // the way into the library: the needle swings from the opener's full sun down to the reading room's lamplight
+        const e0 = data.readings['australia-20260317-003']?.ev ?? data.median.opener ?? 17.6;
+        const e1 = data.median.library ?? 7.9;
+        const k = ep < 0.3 ? 0 : ep > 0.75 ? 1 : (ep - 0.3) / 0.45;
+        target = e0 + (e1 - e0) * (k * k * (3 - 2 * k));
+        setBand('library');
+        const key = `entry${target.toFixed(1)}`;
+        if (key !== shown) {
+          shown = key;
+          evEl.textContent = `EV\u00a0${target.toFixed(1)}`;
+          evEl.dataset.tip = 'From the opener in full sun to the reading room by lamplight, the evening before: about ten stops.';
+          evEl.classList.remove('meter__ev--none');
+          wordEl.textContent = 'indoors, the evening before';
+        }
+      } else if (medianOf) {
         target = data.median[medianOf]!;
         setBand(medianOf);
         setMedian(medianOf);
@@ -167,6 +184,7 @@ interface View {
   dir: number;
   fov: number;
   where: string;
+  level?: 'gallery' | 'floor';
 }
 
 export function mountPlanRail(el: HTMLElement) {
@@ -225,6 +243,7 @@ export function mountPlanRail(el: HTMLElement) {
         to = v;
         k = cur ? 0 : 1;
         where.textContent = `${v.where}, approximate`;
+        dot.dataset.level = v.level ?? 'gallery';
       }
       if (!to) {
         // before any library photograph: the first one's place (the passage above it is that room)
@@ -233,10 +252,11 @@ export function mountPlanRail(el: HTMLElement) {
         to = from = first;
         k = 1;
         where.textContent = `${first.where}, approximate`;
+        dot.dataset.level = first.level ?? 'gallery';
       }
       k = st.reducedMotion ? 1 : Math.min(1, k + dt / 0.7);
       const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-      cur = { x: from!.x + (to.x - from!.x) * e, y: from!.y + (to.y - from!.y) * e, dir: lerpAng(from!.dir, to.dir, e), fov: to.fov, where: to.where };
+      cur = { x: from!.x + (to.x - from!.x) * e, y: from!.y + (to.y - from!.y) * e, dir: lerpAng(from!.dir, to.dir, e), fov: to.fov, where: to.where, level: to.level };
       draw(cur);
       moving = k < 1;
     },

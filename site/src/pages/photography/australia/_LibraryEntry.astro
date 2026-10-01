@@ -1,0 +1,45 @@
+---
+// The way into the library (the 70vh gap before the reading room): the light falling from the opener's sand to the
+// library's black, the green lamps coming on in the dark, one line. _library-entry.ts draws it.
+import { evById, evMedians } from './_records';
+import { PHOTO } from './_room';
+
+const ev = evById();
+const med = evMedians();
+const opener = ev[PHOTO.apostles] ?? med.coast ?? 0;
+const stops = Math.round(opener - (med.library ?? 0));
+const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const n = words[stops] ?? String(stops);
+---
+
+<div class="entry" data-au-slot="library-entry" aria-hidden="true">
+  <div class="entry__canvas" data-entry-canvas></div>
+  <p class="entry__line" data-entry-line>The evening before, in Melbourne: {n} stops darker.</p>
+</div>
+
+<style>
+  .entry {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .entry__canvas {
+    position: absolute;
+    inset: 0;
+  }
+  /* set where the passage is dark, a little above the reading room's first photograph */
+  .entry__line {
+    position: absolute;
+    left: 24px;
+    right: 24px;
+    top: 72%;
+    margin: 0;
+    text-align: center;
+    color: var(--ink);
+    font-family: var(--serif, ui-serif, Georgia, serif);
+    font-size: 15px;
+    line-height: 1.45;
+    letter-spacing: 0.01em;
+    opacity: 0;
+  }
+</style>

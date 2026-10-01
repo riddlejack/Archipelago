@@ -35,6 +35,8 @@ interface Label {
 }
 
 export const DRAW_S = 2.7;
+/** seconds into the drawing at which the subjects' marks are written (once the room is lit) */
+export const LATE_S = 24.5;
 const D2R = Math.PI / 180;
 const WIDTH: Record<Weight, number> = { heavy: 1.55, medium: 1.0, light: 0.7, hair: 0.45 };
 const ALPHA: Record<Weight, number> = { heavy: 0.92, medium: 0.82, light: 0.62, hair: 0.46 };
@@ -245,7 +247,25 @@ export function makeInk(canvas: HTMLCanvasElement, lamps: Lamp[]) {
     }
     labels.push({ text: "114'-0\"  ACROSS THE DOME", x: 0, y: dimY + 0.035, size: lay.narrow ? 8.5 : 9.5, align: 'center', t0: 2.2, t1: 2.55 });
     labels.push({ text: 'DAIS', x: 0, y: 0.02, size: 8, align: 'center', t0: 1.9, t1: 2.1, alpha: 0.7 });
-    labels.push({ text: 'GALLERY OVER', x: 0, y: -0.875, size: 7.5, align: 'center', t0: 2.0, t1: 2.25, alpha: 0.6 });
+    labels.push({ text: 'GALLERY OVER', x: 0, y: 0.89, size: 7.5, align: 'center', t0: 2.0, t1: 2.25, alpha: 0.6 });
+    // --- once the room is lit: the two people in Jack's photographs, marked where they sat ---
+    const L0 = LATE_S;
+    const mark = (cx: number, cy: number, lx: number, ly: number, text: string, rot: number, t: number) => {
+      const r = 0.011;
+      const pts: [number, number][] = [];
+      for (let j = 0; j <= 14; j++) pts.push([cx + r * Math.cos((j / 14) * 2 * Math.PI), cy + r * Math.sin((j / 14) * 2 * Math.PI)]);
+      strokes.push({ pts, w: 'light', t0: t, t1: t + 0.25, len: 2 * Math.PI * r * lay.apo });
+      const dx = lx - cx;
+      const dy = ly - cy;
+      const d = Math.hypot(dx, dy);
+      seg([cx + (dx / d) * r * 1.4, cy + (dy / d) * r * 1.4], [lx, ly], 'hair', t + 0.2, t + 0.5);
+      labels.push({ text, x: lx + (dx / d) * 0.012, y: ly + (dy / d) * 0.012, size: 7.5, align: 'center', t0: t + 0.45, t1: t + 0.85, rot, alpha: 0.85 });
+    };
+    // the reader, at the table at 6 o'clock; the sleeper, at the table at 10:30
+    mark(-0.028, -G.tableR - 0.06, -0.0, -0.84, 'THE READER', 0, L0);
+    const sx = (G.tableR + 0.07) * Math.cos(135 * D2R);
+    const sy = (G.tableR + 0.07) * Math.sin(135 * D2R);
+    mark(sx + 0.02, sy + 0.02, -0.6, 0.6, 'THE SLEEPER', 45, L0 + 0.5);
     labels.push({ text: 'DOME OVER', x: 0.6, y: 0.6, size: 7.5, align: 'center', t0: 2.05, t1: 2.3, alpha: 0.6, rot: -45 });
   };
 

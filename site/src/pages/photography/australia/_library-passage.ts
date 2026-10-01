@@ -12,7 +12,7 @@
 // ?plan=still (the reduced-motion frame); window.__plan for the harness.
 import type { LayerState } from '../../../components/room/layers';
 import { PlanRenderer, type Lamp } from './_library-plan';
-import { makeInk, DRAW_S } from './_library-ink';
+import { makeInk, DRAW_S, LATE_S } from './_library-ink';
 
 const REACH = 0.115; // plan units: how near the pointer a lamp lights
 const FLARE = 0.17; // plan units: how near the pointer a lit lamp flares
@@ -449,7 +449,7 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
       if (drawStart === null && top < st.vh * 0.85) drawStart = t;
       if (drawStart !== null) {
         const dt2 = t - drawStart;
-        if (dt2 <= DRAW_S + 0.5 || inkDirty) {
+        if (dt2 <= DRAW_S + 0.5 || (dt2 >= LATE_S - 0.1 && dt2 <= LATE_S + 1.6) || inkDirty) {
           ink.draw(debug.startsWith('draw:') ? Number(debug.slice(5)) : dt2);
           inkDirty = false;
         }

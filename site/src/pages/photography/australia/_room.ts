@@ -183,8 +183,8 @@ export function australiaRoom(): RoomConfig {
         id: 'library',
         label: '16 March 2026 · Melbourne',
         ground: 'dark',
-        // A cut to black: no passage between the sun and the reading room.
-        gap: { vh: 0 },
+        // The way in (_library-entry.ts): the light falls from the sand to the reading room's black over 70vh.
+        gap: { vh: 70, slot: 'library-entry' },
         items: [
           { kind: 'photo', id: PHOTO.libraryFold },
           {
@@ -194,8 +194,8 @@ export function australiaRoom(): RoomConfig {
           { kind: 'slot', name: 'ledger-library' },
           // Untitled-30 is a mirrored composite reaching past the frame it was made from: it cannot be registered
           // to the original, so the two stand side by side at one height, and the four-fold follows.
-          { kind: 'row', cells: [{ id: PHOTO.sleeperFull }, { id: PHOTO.sleeper }] },
-          { kind: 'photo', id: PHOTO.sleeperFold },
+          // the edit with its frame as shot behind a toggle (_SleeperPair.astro), beside its four-fold
+          { kind: 'row', cells: [{ slot: 'sleeper-pair', ar: photoOf(PHOTO.sleeper)!.width / photoOf(PHOTO.sleeper)!.height }, { id: PHOTO.sleeperFold }] },
           // the reading room drawn, after the photographs; it leads into the water's iris
           { kind: 'slot', name: SLOTS.libraryPlan.name },
         ],

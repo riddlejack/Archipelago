@@ -4,7 +4,7 @@
 // (read by eye from each photograph: approximate, and labelled so). _library.ts moves it into the rail's `plan`
 // slot, shows it while the library is on screen and swings the cone to each photograph.
 import { G } from './_library-plan';
-import { VIEWS } from './_library-views';
+import { VIEWS, SUBJECTS } from './_library-views';
 import About from './_About.astro';
 
 const W = 280;
@@ -36,8 +36,16 @@ const tables = Array.from({ length: 8 }, (_, k) => {
   const [x, y] = P(G.tableR * Math.cos((a * Math.PI) / 180), G.tableR * Math.sin((a * Math.PI) / 180));
   return { x: f(x), y: f(y), rot: f(-a) };
 });
-const views = Object.fromEntries(Object.entries(VIEWS).map(([id, v]) => [id, { x: v.x, y: v.y, dir: v.dir, fov: v.fov, where: v.where }]));
+const views = Object.fromEntries(Object.entries(VIEWS).map(([id, v]) => [id, { x: v.x, y: v.y, dir: v.dir, fov: v.fov, where: v.where, level: v.level }]));
 const geometry = { W, S, CX, CY };
+const subj = Object.values(SUBJECTS).map((t) => {
+  const [x, y] = P(t.x, t.y);
+  // the label outward from the centre, away from the desks
+  const ax = t.x / Math.hypot(t.x, t.y);
+  const ay = t.y / Math.hypot(t.x, t.y);
+  const [lx, ly] = P(t.x + ax * 0.2, t.y + ay * 0.2);
+  return { x: f(x), y: f(y), lx: f(lx), ly: f(ly), label: t.label, anchor: ax < -0.3 ? 'end' : ax > 0.3 ? 'start' : 'middle' };
+});
 ---
 
 <figure class="lplan" data-au-plan data-rail-move="plan" data-geometry={JSON.stringify(geometry)} data-views={JSON.stringify(views)} hidden aria-label="Plan of the La Trobe Reading Room, with where I stood for the photograph in view (approximate)">
@@ -61,15 +69,22 @@ const geometry = { W, S, CX, CY };
     <g clip-path="url(#lplan-room)">
       <path class="lplan__cone" data-plan-cone d="" />
     </g>
+    {subj.map((t) => (
+      <g class="lplan__subj">
+        <circle cx={t.x} cy={t.y} r="2.2" />
+        <text x={t.lx} y={t.ly} text-anchor={t.anchor}>{t.label}</text>
+      </g>
+    ))}
     <circle class="lplan__dot" data-plan-dot cx={CX} cy={CY} r="3.4" />
-    <path class="lplan__hit" d={oct(1.06)} tabindex="0" data-tip="Where I stood for the photograph in view and which way the lens looked: read by eye from the photograph, so approximate. The dashed line is the gallery that runs round the room above the floor." />
+    <path class="lplan__hit" d={oct(1.06)} tabindex="0" data-tip="Where I stood for the photograph in view (a ring on the gallery, filled on the floor) and which way the lens looked: read by eye from the photograph, so approximate. The dashed line is the gallery that runs round the room above the floor. The two small dots are the reader's table and the sleeper's." />
   </svg>
   <About label="About this plan" class="lplan__about">
     <p>
-      The room as the large plan in this section draws it, from my photographs, not surveyed. The dot is where I stood and the wedge what
-      the lens took in (30 mm on a cropped sensor, about 44° across). Places and directions are read by eye from each photograph, so they
+      The room as the large plan in this section draws it, from my photographs, not surveyed. The dot is where I stood (a ring on the gallery, filled
+      on the floor) and the wedge what the lens took in (30 mm on a cropped sensor, about 43° across). Places and directions are read by eye from each photograph, so they
       are approximate. The four-fold photographs share the cones of the frames they are made from.
     </p>
+    <p>Look behind the reader: the sleeper in orange is three tables back.</p>
   </About>
 </figure>
 
@@ -149,9 +164,23 @@ const geometry = { W, S, CX, CY };
     stroke-linejoin: round;
   }
   .lplan__dot {
+    fill: rgb(0 0 0 / 0.6);
+    stroke: var(--accent, #f1e2c4);
+    stroke-width: 1.6;
+  }
+  .lplan__dot[data-level='floor'] {
     fill: var(--accent, #f1e2c4);
     stroke: rgb(0 0 0 / 0.7);
     stroke-width: 1.2;
+  }
+  .lplan__subj circle {
+    fill: #f1e2c4;
+    fill-opacity: 0.85;
+  }
+  .lplan__subj text {
+    fill: var(--ink-muted);
+    font: italic 400 8px/1 var(--serif, ui-serif, Georgia, serif);
+    letter-spacing: 0.02em;
   }
   .lplan__hit {
     fill: transparent;
