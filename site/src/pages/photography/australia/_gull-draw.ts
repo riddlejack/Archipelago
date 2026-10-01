@@ -76,9 +76,9 @@ const INK = 'rgba(24,27,34,0.92)';
 const WHITE_TOP = [252, 251, 248];
 const WHITE_MID = [238, 240, 242];
 const WHITE_LOW = [196, 205, 216];
-const WING = [180, 200, 214];
-const WING_LIGHT = [208, 222, 232];
-const WING_SHADE = [146, 168, 188];
+const WING = [164, 198, 216];
+const WING_LIGHT = [198, 222, 234];
+const WING_SHADE = [124, 160, 184];
 const BLACK = 'rgba(28,30,36,0.96)';
 const RED = [212, 58, 44];
 const RED_DARK = [140, 34, 30];
@@ -323,7 +323,8 @@ export function drawGull(ctx: CanvasRenderingContext2D, v: View, P: GullPose, pa
   for (let i = 0; i <= 10; i++) {
     const t = i / 10;
     const p = add(add(mul(base, (1 - t) * (1 - t)), mul(ctrl, 2 * t * (1 - t))), mul(headC, t * t));
-    const r = lerp(4.8, 3.5, t) * lerp(1.0, 0.88, nk);
+    // sunk into its shoulders (sitting, as in the photograph) the neck's feathers fluff out
+    const r = lerp(4.8, 3.5, t) * lerp(1.12, 0.88, nk);
     neck.push({ c: p, ax: [mul(fr.F, r), mul(fr.U, r), mul(fr.L, r * 0.92)] });
   }
   // the head's frame: the body's, turned by the head's yaw and pitch
@@ -349,8 +350,9 @@ export function drawGull(ctx: CanvasRenderingContext2D, v: View, P: GullPose, pa
     for (let j = 0; j < n + (i === HEAD.length - 2 ? 1 : 0); j++) {
       const k = j / n;
       const a = lerp(p[0], q[0], k);
-      const h = lerp(p[2], q[2], k);
-      const w = lerp(p[3], q[3], k);
+      const fluff = 1 + 0.1 * (1 - nk) * (1 - nf);
+      const h = lerp(p[2], q[2], k) * fluff;
+      const w = lerp(p[3], q[3], k) * fluff;
       head.push({ c: at(headC, hfr, a + 0.4, lerp(p[1], q[1], k), 0), ax: [mul(hF, Math.min(2.4, Math.max(0.6, h * 0.55))), mul(hU, h), mul(hL, w)] });
     }
   }

@@ -253,7 +253,12 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     const gx = P.x * view.S;
     let dir = gx >= px ? 1 : -1;
     const room = dir > 0 ? maxX() - P.x : P.x - minX();
-    if (room < 40) dir = -dir; // cornered: it goes the other way (round the pointer, by the far side)
+    if (room < 40 && mode !== 'sit' && mode !== 'rise') {
+      // cornered at the end of the strip: it would rather fly than walk back past the hand
+      takeOff(px);
+      return;
+    }
+    if (room < 40) dir = -dir;
     const dist = 70 + Math.random() * 60;
     goTo(P.x + dir * dist, lerp(-10, 14, Math.random()));
   };
@@ -263,7 +268,9 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       P.bodyY = Math.max(P.bodyY, 9);
       plantFeet();
     }
-    const dir = awayFromPx === null ? (Math.cos(P.yaw) >= 0 ? 1 : -1) : P.x * view.S >= awayFromPx ? 1 : -1;
+    let dir = awayFromPx === null ? (Math.cos(P.yaw) >= 0 ? 1 : -1) : P.x * view.S >= awayFromPx ? 1 : -1;
+    // it leaves by the right; with little room to its left it takes off that way, past the pointer
+    if (dir < 0 && P.x * view.S - cl < 380) dir = 1;
     yawGoal = dir > 0 ? 0 : Math.PI;
     setMode('run');
   };
@@ -387,14 +394,14 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         } else if (mode === 'stand' || mode === 'walk') {
           if (mode === 'stand' || Math.abs(target.x - P.x) < 25 || Math.sign(target.x - P.x) === Math.sign(ptr!.x - g[0])) fleeFrom(ptr!.x);
           act = null;
-          setMode('walk');
+          if (mode !== 'run') setMode('walk');
         }
       }
       if (tapAt !== null) {
         calm = 0;
         if (mode === 'sit' || mode === 'settle') setMode('rise');
         fleeFrom(tapAt);
-        if (mode !== 'rise') setMode('walk');
+        if (mode !== 'rise' && mode !== 'run') setMode('walk');
         tapAt = null;
       }
     } else tapAt = null;
@@ -486,6 +493,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
           break;
         }
         yawGoal = Math.atan2(dz, dx);
+        if (act?.name === 'look' && speed > 4) act = null;
         const off = Math.abs(turnDiff(P.yaw, yawGoal));
         // turn on the spot first, stepping round; then walk
         wantV = off > 0.5 ? 0 : (calm < 2 ? HURRY_V : WALK_V) * smooth(d / 6) * (1 - off / 0.5);
@@ -522,7 +530,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         flap = 1;
         wantDih = -0.05;
         // already turning a little away from the viewer as it runs, so the wings are seen from above
-        if (modeT > 0.25) yawGoal = Math.cos(P.yaw) >= 0 ? -0.35 : Math.PI + 0.35;
+        if (modeT > 0.1) yawGoal = Math.cos(P.yaw) >= 0 ? -0.4 : Math.PI + 0.4;
         wantNeck = 0.6;
         wantPitch = 0.05;
         if (modeT > 0.75) {
@@ -542,9 +550,9 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
           wantY = 24;
           break;
         }
-        wantY = Math.min(30, 15 + modeT * 22);
-        // it leaves by the right, rising away: banking round if it took off to the left
-        yawGoal = modeT > 0.9 ? -0.42 : yawGoal;
+        wantY = Math.min(22, 14 + modeT * 18);
+        // it leaves by the right, rising away: banking round soon if it took off to the left
+        yawGoal = modeT > (Math.cos(P.yaw) < 0 ? 0.3 : 0.9) ? -0.42 : yawGoal;
         wantV = FLY_V;
         if (P.x * view.S > W + 80) {
           setMode('away');
@@ -684,14 +692,14 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     const k1 = (tau: number) => 1 - Math.exp(-dt / tau);
     speed = approach(speed, wantV, dt, mode === 'fly' || mode === 'land' ? 0.6 : 0.18);
     const yd = turnDiff(P.yaw, yawGoal);
-    const turnRate = mode === 'fly' ? 2.0 : 3.2;
+    const turnRate = mode === 'fly' ? 2.6 : 3.2;
     const turnStep = Math.sign(yd) * Math.min(Math.abs(yd), turnRate * dt * smooth(Math.abs(yd) / 0.4 + 0.15));
     const grounded2 = mode !== 'fly' && mode !== 'away' && !(mode === 'land' && P.bodyY > STAND_Y + 0.5) && mode !== 'sit';
     if (mode !== 'sit' && mode !== 'settle' && mode !== 'scrape' && mode !== 'away') P.yaw += turnStep;
     const [fx, fz] = fwd(P.yaw);
     if (mode !== 'away') {
       P.x += fx * speed * dt;
-      P.z = Math.max(-70, P.z + fz * speed * dt);
+      P.z = Math.max(mode === 'fly' || mode === 'run' ? -26 : -70, P.z + fz * speed * dt);
     }
     // in flight, a bank into the turn
     const bank = mode === 'fly' || mode === 'land' ? -turnStep / Math.max(dt, 1e-3) * 0.25 : 0;
@@ -1090,10 +1098,16 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     chase: (pxX: number) => {
       fleeFrom(pxX);
       calm = 0;
+      act = null;
       if (mode === 'sit') setMode('rise');
-      else setMode('walk');
+      else if (mode !== 'run') setMode('walk');
     },
     takeoff: () => takeOff(null),
+    /** for captures: keep it from wandering off to settle (resets its sense of being left alone, not its alarm) */
+    stay: () => {
+      calm = 4;
+      modeT = 0;
+    },
     mode: (m: Mode) => setMode(m),
     state: () => ({ mode, modeT, x: P.x, z: P.z, yaw: P.yaw, bodyY: P.bodyY, act: act?.name ?? null, prints: prints.length, box, S: view.S, W, H, cl, cr, swashes: swashes.length }),
     pointer: () => pointer,
