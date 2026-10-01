@@ -3,6 +3,7 @@
 // passage (the sea the page scrolls over), then a block of the coast's flat sand ground. The water is
 // mounted through the same API the room uses (mountWater in _australia-water.ts).
 import { SAND_GROUND } from './_australia-water-palette';
+import { SEA_SCREENS } from './_australia-water';
 ---
 <!doctype html>
 <html lang="en">
@@ -11,13 +12,13 @@ import { SAND_GROUND } from './_australia-water-palette';
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>Water passage (lab)</title>
-    <style define:vars={{ ground: SAND_GROUND }}>
+    <style define:vars={{ ground: SAND_GROUND, sea: `${SEA_SCREENS * 100}vh` }}>
       html, body { margin: 0; background: #000; }
       body { font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; }
       .water-host { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
       .block { position: relative; z-index: 1; }
       .library { height: 120vh; color: #6d6253; display: flex; align-items: flex-start; padding: 24px; box-sizing: border-box; }
-      .passage { height: 250vh; }
+      .passage { height: var(--sea); }
       .sand { height: 80vh; background: var(--ground); color: #6b5446; padding: 24px; box-sizing: border-box; }
     </style>
   </head>

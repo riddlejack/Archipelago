@@ -368,27 +368,36 @@ void main(){
   float sl = length(slope);
   if (sl > 0.4) slope *= 0.4 / sl;
   float chopK = 1.0 - 0.6 * smoothstep(0.1, 0.8, sim.r) ;
+  // wind chop: ten trains, none crossing another at a near right angle (all within about 45 deg of
+  // the wind), wavelengths on a non-harmonic ladder, each in its own irregular gust patches, all
+  // read through a slow domain warp so no crest of one train stays aligned with another
+  vec2 warp = (vec2(N(p / (1.7 * uVH) + 0.21).r, N(p / (1.3 * uVH) + 0.67).a) - 0.5) * 0.09 * uVH
+            + (vec2(N(rot(0.7) * p / (0.45 * uVH)).g, N(rot(-0.4) * p / (0.38 * uVH) + 0.3).g) - 0.5) * 0.02 * uVH;
+  vec2 pw = p + warp;
   vec2 chop = vec2(0.0);
-  for (int i = 0; i < 8; i++){
+  for (int i = 0; i < 10; i++){
     float fi = float(i);
-    float ang = 0.3 + (hash1(fi * 3.0 + 1.0) - 0.5) * 2.6;              // around the wind, down-right
+    float u = fract(fi * 0.6180339 + 0.137) * 2.0 - 1.0;
+    float ang = 0.38 + 0.78 * u * abs(u) + (hash1(fi * 3.0 + 1.0) - 0.5) * 0.12;
     vec2 dir = vec2(sin(ang), cos(ang));
-    float lam = mix(0.012, 0.08, pow(hash1(fi * 5.0 + 2.0), 1.5)) * uVH;
+    float lam = 0.0115 * pow(1.262, fi) * (0.92 + 0.16 * hash1(fi * 5.0 + 2.0)) * uVH;
     float kk = TAU / lam;
     float c = 0.03 * uVH * sqrt(lam / (0.1 * uVH));
-    float gust = smoothstep(0.2, 0.9, N(rot(fi) * p / (1.1 * uVH) + vec2(fi * 0.17, t * 0.003)).r) * 1.6;
-    float ph = kk * (dot(dir, p) - c * t) + hash1(fi * 7.0 + 3.0) * TAU;
-    chop += dir * 0.072 * gust * cos(ph);
+    vec2 gq = rot(fi * 2.399) * pw / ((0.5 + 0.09 * fi) * uVH) + vec2(fi * 0.173, t * 0.004);
+    float gust = smoothstep(0.32, 0.86, N(gq).r * 0.7 + N(gq * 2.3 + 0.5).a * 0.3) * 1.9;
+    float ph = kk * (dot(dir, pw) - c * t) + hash1(fi * 7.0 + 3.0) * TAU;
+    chop += dir * 0.06 * gust * cos(ph);
   }
   slope += chop * 0.55 * chopK;
   vec3 nLow = normalize(vec3(-slope, 1.0));
-  // ripple from the baked noise, moving with the wind: two octaves, gradients by finite difference
+  // fine ripple from multi-octave baked noise (no single-lattice channel), stretched across the wind,
+  // two orientations, moving with it
   vec2 wd = normalize(vec2(0.45, 1.0));
-  vec2 ra = rot(0.42) * (p - wd * t * 3.0) * vec2(0.3, 1.0), rb = rot(-0.3) * (p - wd * t * 2.0) * vec2(0.35, 1.0);
-  float sA = 0.30 * uVH, sB = 0.17 * uVH, dd = 0.6;
-  float a0 = N(ra / sA).b, ax = N((ra + vec2(dd, 0.0)) / sA).b, ay = N((ra + vec2(0.0, dd)) / sA).b;
-  float b0 = N(rb / sB + 0.3).b, bx = N((rb + vec2(dd, 0.0)) / sB + 0.3).b, by = N((rb + vec2(0.0, dd)) / sB + 0.3).b;
-  vec2 rip = rot(-0.42) * vec2(ax - a0, ay - a0) * 0.9 + rot(0.3) * vec2(bx - b0, by - b0) * 0.6;
+  vec2 ra = rot(0.42) * (pw - wd * t * 3.0) * vec2(0.45, 1.0), rb = rot(0.05) * (pw - wd * t * 2.0) * vec2(0.5, 1.0);
+  float sA = 1.9 * uVH, sB = 1.15 * uVH, dd = 0.6;
+  float a0 = N(ra / sA).r, ax = N((ra + vec2(dd, 0.0)) / sA).r, ay = N((ra + vec2(0.0, dd)) / sA).r;
+  float b0 = N(rb / sB + 0.3).a, bx = N((rb + vec2(dd, 0.0)) / sB + 0.3).a, by = N((rb + vec2(0.0, dd)) / sB + 0.3).a;
+  vec2 rip = rot(-0.42) * vec2(ax - a0, ay - a0) * 2.2 + rot(-0.05) * vec2(bx - b0, by - b0) * 1.4;
   slope += rip * 0.7 * chopK;
   vec3 nrm = normalize(vec3(-slope, 1.0));
 

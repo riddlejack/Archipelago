@@ -1,4 +1,4 @@
-// The water passage: one continuous top-down sea, SEA_SCREENS (2.5) viewport heights tall, that the page
+// The water passage: one continuous top-down sea, SEA_SCREENS (1.9) viewport heights tall, that the page
 // scrolls over: an outer reef under the centre of the screen at the top, the open swell, more reef,
 // sandy shallows, the swash, wet and dry sand, and at its foot the coast section's flat ground. It
 // opens through an eight-sided iris in the library's black.
@@ -68,7 +68,7 @@ export const SWELL_2PM_MARCH_17: SwellRecord = { periodS: 8.6, heightFt: 5.8, fr
 const STILL_T = 64.3;
 
 /** The sea is this many viewport heights tall: give the passage that scrolls over it this height. */
-export const SEA_SCREENS = 2.5;
+export const SEA_SCREENS = 1.9;
 
 export interface WaterMountOptions {
   /** the swell record: period (s), height (ft), direction it comes from (deg; screen-up) */
@@ -169,8 +169,13 @@ interface Bathy {
 }
 
 function buildBathy(W: number, VH: number, cDeep: number): Bathy {
-  const S = 2.5 * VH;
-  const y0 = -0.5 * VH, domH = 3.0 * VH;
+  // The sea was laid out on 2.5 screens; the quiet stretch of open water between the reefs and the
+  // shallows is taken out by mapping each point to that layout: identity down to the reefs, a smooth
+  // squeeze over the open water, then a constant offset, so the reefs, the shallows, the swash and the
+  // beach keep their size and look.
+  const S0 = 2.5 * VH, S = SEA_SCREENS * VH, CUT = S0 - S;
+  const toOld = (y: number) => y + CUT * smooth(0.8 * VH, 1.16 * VH, y);
+  const y0 = -0.5 * VH, domH = S + 0.5 * VH;
   const bw = 320;
   const bh = Math.round((bw * domH) / W);
   const data = new Float32Array(bw * bh * 4);
@@ -180,7 +185,7 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
   const hArr = new Float32Array(bw * bh);
   for (let j = 0; j < bh; j++) {
     const y = y0 + ((j + 0.5) / bh) * domH;
-    const Yn = y / S;
+    const yO = toOld(y), Yn = yO / S0;
     for (let i = 0; i < bw; i++) {
       const X = (i + 0.5) / bw;
       const x = X * W;
@@ -200,15 +205,15 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
       // rock platform: warped noise inside a band across the middle of the sea, a big reef on the left
       // the band's edges wander in both directions, so no reef is cut off along a line
       const bj = 0.16 * (fbm(X * 3.1, Yn * 4.0 + 9.1, 71, 4) - 0.5), bk = 0.16 * (fbm(X * 2.9, Yn * 4.0 + 3.7, 73, 4) - 0.5);
-      const band = smooth(0.14 + bj, 0.28 + bj, Yn) * (1 - smooth(0.42 + bk, 0.54 + bk, Yn));
-      const wx = x / L, wy = y / L;
+      const band = smooth(0.14 + bj, 0.28 + bj, Yn) * (1 - smooth(0.33 + bk, 0.41 + bk, Yn));
+      const wx = x / L, wy = yO / L;
       const qx = wx + 0.8 * (fbm(wx * 0.7, wy * 0.7, 21, 3) - 0.5);
       const qy = wy + 0.8 * (fbm(wx * 0.7 + 5.2, wy * 0.7 + 1.3, 22, 3) - 0.5);
       const reef = 0.17 * Math.exp(-(Math.pow(X - 0.16, 2) / 0.02 + Math.pow(Yn - 0.36, 2) / 0.005));
       const reef2 = 0.11 * Math.exp(-(Math.pow(X - 0.85, 2) / 0.012 + Math.pow(Yn - 0.30, 2) / 0.003));
       const r = (fbm(qx, qy, 41, 5) - 0.5) + reef + reef2 - 0.09;
       // the reef the iris opens onto: under the centre of the screen at the top of the sea
-      const ax = (X - 0.47) * W / (0.42 * VH) + 0.25 * (Yn - 0.13) * S / (0.3 * VH), ay = (Yn - 0.13) * S / (0.3 * VH);
+      const ax = (X - 0.47) * W / (0.42 * VH) + 0.25 * (Yn - 0.13) * S0 / (0.3 * VH), ay = (Yn - 0.13) * S0 / (0.3 * VH);
       const env = Math.exp(-(ax * ax + ay * ay));
       const knob = fbm(qx * 2.2 + 3.1, qy * 2.2, 43, 4) - 0.5;
       const rc = env * (0.06 + 0.9 * knob + 0.25 * (fbm(qx * 0.9, qy * 0.9, 47, 3) - 0.5)) - 0.03;
@@ -270,7 +275,7 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
   // gap, slow broad eddies, and water drawn round the big reef
   for (let j = 0; j < bh; j++) {
     const y = y0 + ((j + 0.5) / bh) * domH;
-    const Yn = y / S;
+    const Yn = toOld(y) / S0;
     for (let i = 0; i < bw; i++) {
       const X = (i + 0.5) / bw;
       const x = X * W;
@@ -288,7 +293,7 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
   // the shoreline and when a crest reaches it, per column
   const shore = new Float32Array(bw * 4);
   for (let i = 0; i < bw; i++) {
-    const ys = S * shoreYn((i + 0.5) / bw);
+    const ys = S0 * shoreYn((i + 0.5) / bw) - CUT;
     const fj = Math.min(bh - 1.001, Math.max(0, ((ys - y0) / domH) * bh - 0.5));
     const j0 = Math.floor(fj), f = fj - j0;
     const Ts = data[(j0 * bw + i) * 4 + 2] * (1 - f) + data[((j0 + 1) * bw + i) * 4 + 2] * f;
@@ -482,9 +487,9 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
   function build() {
     W = host.clientWidth || window.innerWidth;
     VH = host.clientHeight || window.innerHeight;
-    S = 2.5 * VH;
+    S = SEA_SCREENS * VH;
     cDeep = 0.055 * VH;
-    dom = [0, -0.5 * VH, W, 3.0 * VH];
+    dom = [0, -0.5 * VH, W, S + 0.5 * VH];
     sizeCanvas();
     const b = buildBathy(W, VH, cDeep);
     const ifmt = floatLinear ? gl!.RGBA32F : gl!.RGBA16F;
