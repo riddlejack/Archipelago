@@ -9,6 +9,7 @@
 import walk from '../../../atmosphere/records/generated/australia/walk.json';
 import { feetText } from '../../../components/ledger/units';
 import { PHOTO } from './_room';
+import About from './_About.astro';
 
 const local = (process.env.PUBLISH ?? '') !== '1';
 const VW = 280;
@@ -101,55 +102,14 @@ const ft = (m: number) => feetText(m, 10);
       )
     }
   </div>
-  <details class="walk__about">
-    <summary><span>About this walk</span><svg class="walk__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8" /></svg></summary>
-    <div class="walk__aboutBody">
-      <p>
-        Two of Jack's phone photographs place the walk by their own GPS: the tripod in the creek by Weeping Rock at {t(top.utc)}, and the tripod
-        under the falls at {t(low.utc)}, on the National Pass ledge below the cliff in OpenStreetMap. The line is the shortest way between them along
-        OpenStreetMap's paths, down the steps cut into the cliff; it is a likely route, not a recorded track.
-      </p>
-      <p>
-        Heights come from the Copernicus elevation model on the clifftop. Its cells are about 100 ft across, too coarse to see a stair cut into a
-        cliff, so down the steps the line runs straight to the phone's own height reading at the bottom. Drawn true to scale.
-      </p>
-      <p>
-        The dot marks the photograph in view when its place is known; only the tripod photograph's is. The other photographs from the falls are
-        placed by area only. The shoes are where Jack remembers leaving them, on the steps near where he photographed the main fall; the place is
-        approximate.
-      </p>
-    </div>
-  </details>
-  <div class="walk__tipbox" data-walk-tipbox role="tooltip" hidden></div>
+  <About label="About this walk" class="walk__about">
+    <p>
+      Two of Jack's phone photographs place the walk by their own GPS: the tripod by Weeping Rock at {t(top.utc)} and under the
+      falls at {t(low.utc)}. The line is the shortest way between them along OpenStreetMap's paths, down the steps cut into the cliff: a likely route,
+      not a recorded track, drawn true to scale. Only the tripod photograph's place is known; the shoes' place is approximate.
+    </p>
+  </About>
 </figure>
-
-<script>
-  const tipOf = (t: EventTarget | null) => (t instanceof Element ? t.closest('[data-walk] [data-tip]') : null);
-  const show = (el: Element, x?: number, y?: number) => {
-    const fig = el.closest<HTMLElement>('[data-walk]');
-    const box = fig?.querySelector<HTMLElement>('[data-walk-tipbox]');
-    const tip = el.getAttribute('data-tip');
-    if (!fig || !box || !tip) return;
-    box.textContent = tip;
-    box.hidden = false;
-    const d = fig.getBoundingClientRect();
-    const r = el.getBoundingClientRect();
-    box.style.top = `${Math.round((y ?? r.bottom) - d.top + 14)}px`;
-    box.style.left = `${Math.round(Math.max(0, Math.min(d.width - 250, (x ?? r.left) - d.left - 40)))}px`;
-  };
-  const hide = () => document.querySelectorAll<HTMLElement>('[data-walk-tipbox]').forEach((b) => (b.hidden = true));
-  document.addEventListener('pointermove', (e) => {
-    const t = tipOf(e.target);
-    if (t) show(t, e.clientX, e.clientY);
-    else hide();
-  });
-  document.addEventListener('focusin', (e) => {
-    const t = tipOf(e.target);
-    if (t) show(t);
-    else hide();
-  });
-  document.addEventListener('focusout', hide);
-</script>
 
 <style>
   .walk {
@@ -159,13 +119,7 @@ const ft = (m: number) => feetText(m, 10);
     gap: 4px;
     transition: opacity 700ms ease;
   }
-  .walk[hidden] {
-    display: none;
-  }
-  :global(.rail__instrument:has(.walk)) {
-    position: relative;
-    z-index: 3;
-  }
+
   .walk__what {
     margin: 0;
     font: 600 9.5px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -278,37 +232,67 @@ const ft = (m: number) => feetText(m, 10);
   }
   .walk__note {
     margin: 0;
-    min-height: 1.45em;
+    min-height: 2.9em; /* two lines reserved: the note changes length with the photograph, nothing below may jump */
     font: 400 11px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
     color: var(--ink-muted);
   }
-  .walk__vignette {
-    display: block;
-    width: 150px;
-    height: auto;
-    aspect-ratio: 2.4 / 1.55;
-    margin: 0 0 9px;
-    border-radius: 3px;
-    box-shadow: 0 1px 0 rgb(255 255 255 / 0.05), 0 4px 14px rgb(0 0 0 / 0.35);
+  /* The shoes' card takes the profile's place, in the same spot (the pointer on the shoes is then on the card, which
+     keeps it open): the profile fades out under it and comes back when it closes. No panel: the rail's own ground. */
+  .walk > * {
+    grid-column: 1;
   }
-  /* The vignette opens in the rail's flow, under the profile (nothing follows it in the rail, so nothing moves). */
+  .walk__what {
+    grid-row: 1;
+  }
+  .walk__plot {
+    grid-row: 2;
+  }
+  .walk__note {
+    grid-row: 3;
+  }
+  .walk > :global(.au-about) {
+    grid-row: 4;
+  }
+  .walk__what,
+  .walk__plot,
+  .walk__note {
+    transition: opacity 240ms ease, visibility 0s linear 0s;
+  }
+  .walk:has(> .walk__line-box:not([hidden])) > :is(.walk__what, .walk__plot, .walk__note) {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 240ms ease, visibility 0s linear 240ms;
+  }
   .walk__line-box {
-    position: relative;
-    z-index: 4;
-    width: 172px;
-    margin: 2px 0 4px -1px;
-    padding: 11px 11px 3px;
-    border-radius: 6px;
-    background: rgb(6 12 20 / 0.92);
-    box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+    grid-row: 1 / 4;
+    z-index: 2;
+    display: block;
+    align-self: stretch;
+    margin: 0;
+    padding: 2px 0 0;
+    opacity: 1;
+    transition: opacity 260ms ease 60ms, visibility 0s;
   }
   .walk__line-box[hidden] {
-    display: none;
+    display: block;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 200ms ease, visibility 0s linear 200ms;
+  }
+  .walk__vignette {
+    display: block;
+    width: 120px;
+    height: auto;
+    aspect-ratio: 2.4 / 1.55;
+    margin: 0 0 8px;
+    border-radius: 2px;
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.05), 0 3px 10px rgb(0 0 0 / 0.3);
   }
   .walk__badge {
     display: inline-block;
-    margin: 0 0 7px;
-    padding: 2px 7px;
+    margin: 0 0 5px;
+    padding: 1px 6px;
     border: 1px solid #b07a12;
     border-radius: 3px;
     color: #d8a339;
@@ -316,66 +300,12 @@ const ft = (m: number) => feetText(m, 10);
     letter-spacing: 0.04em;
   }
   .walk__story {
-    margin: 0 0 7px;
-    font: 400 13.5px/1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-    color: #ebe7e0;
-  }
-  .walk__tipbox {
-    position: absolute;
-    z-index: 5;
-    left: 0;
-    max-width: 250px;
-    padding: 7px 9px;
-    border-radius: 4px;
-    background: rgb(6 12 20 / 0.95);
-    color: #dfe4ea;
-    font: 400 11.5px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    box-shadow: 0 6px 22px rgb(0 0 0 / 0.4);
-    pointer-events: none;
-  }
-  .walk__about {
-    position: relative;
-    font: 400 11.5px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    color: var(--ink-muted);
-  }
-  .walk__about summary {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    cursor: pointer;
-    list-style: none;
+    margin: 0;
+    font: 400 13px/1.42 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
     color: var(--ink);
-    opacity: 0.85;
+    text-wrap: pretty;
   }
-  .walk__about summary::-webkit-details-marker {
-    display: none;
-  }
-  .walk__chev {
-    display: block;
-    flex: none;
-    width: 9px;
-    height: 9px;
-    transition: transform 200ms ease;
-  }
-  .walk__chev path {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.4;
-  }
-  .walk__about[open] .walk__chev {
-    transform: rotate(90deg);
-  }
-  .walk__aboutBody {
-    margin: 8px -10px 0;
-    padding: 10px 12px 4px;
-    border-radius: 6px;
-    background: rgb(6 12 20 / 0.95);
-    box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
-    color: #d6dce3;
-  }
-  .walk__aboutBody p {
-    margin: 0 0 7px;
-  }
+
   @media (prefers-reduced-motion: reduce) {
     .walk__line {
       stroke-dashoffset: 0;

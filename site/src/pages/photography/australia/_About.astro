@@ -1,0 +1,130 @@
+---
+// The room's one way to explain itself, as Abisko's rail does it: a small "About this ›" summary; opened, plain text
+// directly under it in the inks of whatever it sits on (no panel, no box, no border, no shadow), pushing what is below
+// it down. Used in the rail's instruments and in the page (the coast's lead, the valley). In the rail only one is open
+// at a time, and _Rail.astro makes room for it (see there).
+//
+// Use:   <About label="About this chart"><p>…</p></About>
+// Or the bare markup, styled by the same global classes:
+//   <details class="au-about" data-au-about>
+//     <summary><span>About this</span><svg class="au-about__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8" /></svg></summary>
+//     <div class="au-about__body"><p>…</p></div>
+//   </details>
+//
+// The tooltip is shared the same way: put data-tip="…" (and tabindex="0") on any number or mark inside the room, and add
+// class="au-tip" to a text trigger for the dotted underline. One box, one style, one script (_tips.ts), loaded here.
+interface Props {
+  label?: string;
+  class?: string;
+}
+const { label = 'About this', class: cls } = Astro.props;
+---
+
+<details class:list={['au-about', cls]} data-au-about>
+  <summary><span>{label}</span><svg class="au-about__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8"></path></svg></summary>
+  <div class="au-about__body"><slot /></div>
+</details>
+
+<script>
+  import { installTips } from './_tips';
+  installTips();
+</script>
+
+<style is:global>
+  .room[data-room='australia'] .au-about {
+    font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: var(--ink-muted);
+  }
+  .room[data-room='australia'] .au-about > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 0;
+    cursor: pointer;
+    list-style: none;
+    font-size: 11.5px;
+    color: var(--ink);
+    opacity: 0.8;
+    border-radius: 2px;
+  }
+  .room[data-room='australia'] .au-about > summary:hover,
+  .room[data-room='australia'] .au-about[open] > summary {
+    opacity: 1;
+  }
+  .room[data-room='australia'] .au-about > summary::-webkit-details-marker {
+    display: none;
+  }
+  .room[data-room='australia'] .au-about > summary:focus-visible {
+    outline: 1.5px solid color-mix(in oklab, var(--ink) 70%, transparent);
+    outline-offset: 2px;
+  }
+  .room[data-room='australia'] .au-about__chev {
+    display: block;
+    flex: none;
+    width: 9px;
+    height: 9px;
+    transition: transform 200ms ease;
+  }
+  .room[data-room='australia'] .au-about__chev path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+  }
+  .room[data-room='australia'] .au-about[open] .au-about__chev {
+    transform: rotate(90deg);
+  }
+  /* Opened: plain text, straight under the summary, on whatever ground is there. */
+  .room[data-room='australia'] .au-about__body {
+    margin: 4px 0 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    color: var(--ink-muted);
+    text-wrap: pretty;
+  }
+  .room[data-room='australia'] .au-about__body p {
+    margin: 0 0 6px;
+  }
+  .room[data-room='australia'] .au-about__body p:last-child {
+    margin-bottom: 0;
+  }
+
+  /* Tooltip triggers: a dotted underline on text, a help cursor, a visible focus. */
+  .room[data-room='australia'] .au-tip,
+  .room[data-room='australia'] [data-tip] {
+    cursor: help;
+  }
+  .room[data-room='australia'] .au-tip {
+    border-bottom: 1px dotted color-mix(in oklab, var(--ink-muted) 70%, transparent);
+  }
+  .room[data-room='australia'] [data-tip]:focus-visible {
+    outline: 1.5px solid color-mix(in oklab, var(--ink) 65%, transparent);
+    outline-offset: 2px;
+  }
+  /* The one tooltip (_tips.ts appends it to the body). */
+  .au-tipbox {
+    position: fixed;
+    z-index: 60;
+    top: 0;
+    left: 0;
+    box-sizing: border-box;
+    max-width: 260px;
+    padding: 6px 9px 7px;
+    border: 1px solid rgb(70 52 32 / 0.22);
+    border-radius: 3px;
+    background: #fbf7ef;
+    color: #3b3127;
+    font: 400 12.5px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    text-wrap: pretty;
+    pointer-events: none;
+  }
+  .au-tipbox[data-paper='dark'] {
+    border-color: rgb(235 228 214 / 0.2);
+    background: #12171d;
+    color: #ddd8cd;
+  }
+  .au-tipbox[hidden] {
+    display: none;
+  }
+</style>

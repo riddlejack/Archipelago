@@ -9,6 +9,7 @@
 import chart from '../../../atmosphere/records/generated/australia/chart.json';
 import { coast, sun } from './_records';
 import { KM_PER_MILE, minus } from '../../../components/ledger/units';
+import About from './_About.astro';
 
 const W = 280;
 const H = 172;
@@ -119,7 +120,7 @@ const last = hours[hours.length - 1];
 
 <figure class="chart" data-chart data-geometry={JSON.stringify(geo)} hidden aria-label={`Chart of the coast from Gibson Steps to Loch Ard Gorge, with the modelled sea level that afternoon and the swell: ${swellFt} feet from the ${fromWord.toLowerCase()}, ${periodShown} seconds`}>
   <p class="chart__what">The coast, 17 March</p>
-  <svg viewBox={`0 0 ${W} ${PT + PH + 16}`} role="img" aria-hidden="true">
+  <svg viewBox={`0 0 ${W} ${PT + PH + 16}`} preserveAspectRatio="xMidYMin slice" style={`--ar-full:${W}/${PT + PH + 16};--ar-map:${W}/${H + 2}`} role="img" aria-hidden="true">
     <defs>
       <clipPath id="chart-clip"><rect x="0" y="0" width={W} height={H} rx="3" /></clipPath>
     </defs>
@@ -181,49 +182,17 @@ const last = hours[hours.length - 1];
     {[0, 2, 4, 6].map((h) => <text class="chart__axis chart__hour" x={f(tx(h))} y={PT + PH + 14} text-anchor={h === 0 ? 'start' : h === 6 ? 'end' : 'middle'}>{h === 0 ? 'noon' : `${h} pm`}</text>)}
   </svg>
   <figcaption class="chart__read">
-    <span class="chart__tip" tabindex="0" data-tip={`Swell height: ${swellFt} ft (${sea2.swell_wave_height} m), the significant height of the swell modelled for 2 pm by Open-Meteo Marine. Steady all afternoon.`}>{swellFt} ft</span><span aria-hidden="true"> · </span><span class="chart__tip" tabindex="0" data-tip={`From the ${fromWord.toLowerCase()}: the swell came from ${from}°, out of the Southern Ocean.`}>{fromWord}</span><span aria-hidden="true"> · </span><span class="chart__tip" tabindex="0" data-tip={`Period: one crest every ${period} s at 2 pm (modelled). The water in the passage above breaks at this pace.`}>{periodShown} s</span>
+    <span class="chart__tip au-tip" tabindex="0" data-tip={`Swell height: ${swellFt} ft (${sea2.swell_wave_height} m), the significant height of the swell modelled for 2 pm by Open-Meteo Marine. Steady all afternoon.`}>{swellFt} ft</span><span aria-hidden="true"> · </span><span class="chart__tip au-tip" tabindex="0" data-tip={`From the ${fromWord.toLowerCase()}: the swell came from ${from}°, out of the Southern Ocean.`}>{fromWord}</span><span aria-hidden="true"> · </span><span class="chart__tip au-tip" tabindex="0" data-tip={`Period: one crest every ${period} s at 2 pm (modelled). The water in the passage above breaks at this pace.`}>{periodShown} s</span>
     <span class="chart__at" data-chart-at></span>
   </figcaption>
-  <details class="chart__about">
-    <summary><span>About this chart</span><svg class="chart__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8"></path></svg></summary>
-    <div class="chart__aboutBody">
-      <p>The shore from Gibson Steps to Loch Ard Gorge, north up, from OpenStreetMap: the coastline, the stacks and islets, the beaches. The dot is where the photograph in view was taken: hollow where the place is approximate (placed by a companion's phone photograph a few minutes away), missing where only the stretch of coast is known.</p>
-      <p>The line under it is the sea level that afternoon, modelled from noon to 6 pm (tides and surge, relative to mean sea level, from Open-Meteo Marine): it fell from {fmtIn(vIn[0])} to {fmtIn(vIn[vIn.length - 1])}. No openly licensed tide table for Port Campbell exists, so this is the only tide on the page. Each short mark is a photograph's minute.</p>
-      <p>The swell was modelled too: {swellFt} ft from {from}°, one crest every {period} s at 2 pm. The arrow on the chart is where it came from.</p>
-      <p>Map data © OpenStreetMap contributors (ODbL). Every source is in the colophon.</p>
-    </div>
-  </details>
-  <div class="chart__tipbox" data-chart-tipbox role="tooltip" hidden></div>
+  <About label="About this chart" class="chart__about">
+    <p>
+      The shore from Gibson Steps to Loch Ard Gorge, north up, from OpenStreetMap. The dot is where the photograph in view was taken:
+      hollow where the place is approximate, missing where only the stretch of coast is known. The line under it is the sea level that
+      afternoon, modelled (tides and surge), noon to 6 pm; each mark is a photograph's minute. The arrow is where the swell came from.
+    </p>
+  </About>
 </figure>
-
-<script>
-  // One tooltip for the chart, delegated from the document (the chart moves into the rail's slot).
-  const tipOf = (t: EventTarget | null) => (t instanceof Element ? t.closest('[data-chart] [data-tip]') : null);
-  const show = (el: Element, x?: number, y?: number) => {
-    const fig = el.closest<HTMLElement>('[data-chart]');
-    const box = fig?.querySelector<HTMLElement>('[data-chart-tipbox]');
-    const tip = el.getAttribute('data-tip');
-    if (!fig || !box || !tip) return;
-    box.textContent = tip;
-    box.hidden = false;
-    const d = fig.getBoundingClientRect();
-    const r = el.getBoundingClientRect();
-    box.style.top = `${Math.round((y ?? r.bottom) - d.top + 14)}px`;
-    box.style.left = `${Math.round(Math.max(0, Math.min(d.width - 250, (x ?? r.left) - d.left - 40)))}px`;
-  };
-  const hide = () => document.querySelectorAll<HTMLElement>('[data-chart-tipbox]').forEach((b) => (b.hidden = true));
-  document.addEventListener('pointermove', (e) => {
-    const t = tipOf(e.target);
-    if (t) show(t, e.clientX, e.clientY);
-    else hide();
-  });
-  document.addEventListener('focusin', (e) => {
-    const t = tipOf(e.target);
-    if (t) show(t);
-    else hide();
-  });
-  document.addEventListener('focusout', hide);
-</script>
 
 <style>
   .chart {
@@ -233,9 +202,7 @@ const last = hours[hours.length - 1];
     gap: 5px;
     transition: opacity 500ms ease;
   }
-  .chart[hidden] {
-    display: none;
-  }
+
   .chart[data-fade] {
     opacity: 0;
   }
@@ -243,7 +210,12 @@ const last = hours[hours.length - 1];
     display: block;
     width: 100%;
     height: auto;
-    overflow: visible;
+    aspect-ratio: var(--ar-full);
+    overflow: hidden;
+  }
+  /* A short window: the rail drops the afternoon's strip and keeps the chart (the svg crops to the map). */
+  :global(.au-rail[data-tight]) .chart > svg {
+    aspect-ratio: var(--ar-map);
   }
   .chart__what {
     margin: 0;
@@ -401,9 +373,6 @@ const last = hours[hours.length - 1];
   }
   .chart__tip {
     color: var(--ink);
-    border-bottom: 1px dotted color-mix(in oklab, var(--ink-muted) 70%, transparent);
-    cursor: help;
-    outline: none;
   }
   .chart__at {
     margin-left: 6px;
@@ -412,67 +381,5 @@ const last = hours[hours.length - 1];
   .chart__at:not(:empty)::before {
     content: '· ';
   }
-  .chart__tipbox {
-    position: absolute;
-    z-index: 5;
-    left: 0;
-    max-width: 250px;
-    padding: 7px 9px;
-    border-radius: 4px;
-    background: rgb(52 40 30 / 0.94);
-    color: #f6eee2;
-    font: 400 11.5px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    box-shadow: 0 6px 22px rgb(60 40 20 / 0.25);
-    pointer-events: none;
-  }
-  .chart__about {
-    position: relative;
-    font: 400 11.5px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    color: var(--ink-muted);
-  }
-  .chart__about summary {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    cursor: pointer;
-    list-style: none;
-    color: var(--ink);
-    opacity: 0.85;
-  }
-  .chart__about summary::-webkit-details-marker {
-    display: none;
-  }
-  .chart__chev {
-    display: block;
-    flex: none;
-    width: 9px;
-    height: 9px;
-    transition: transform 200ms ease;
-  }
-  .chart__chev path {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.4;
-  }
-  .chart__about[open] .chart__chev {
-    transform: rotate(90deg);
-  }
-  .chart__aboutBody {
-    margin: 8px -10px 0;
-    padding: 10px 12px 4px;
-    border-radius: 6px;
-    background: rgb(250 243 233 / 0.97);
-    box-shadow: 0 10px 30px rgb(80 60 30 / 0.18);
-    color: #4a3d30;
-  }
-  .chart__aboutBody p {
-    margin: 0 0 7px;
-  }
-  :global(.rail__instrument:has(.chart:not([hidden]))) {
-    position: relative;
-    z-index: 3;
-  }
-  :global(.au-rail__slot:has(> .chart[hidden])) {
-    display: none;
-  }
+
 </style>

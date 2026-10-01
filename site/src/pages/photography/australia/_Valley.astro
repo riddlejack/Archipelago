@@ -5,6 +5,7 @@
 import valley from '../../../atmosphere/records/generated/australia/valley.json';
 import { mountains } from './_records';
 import { milesText, feetText } from '../../../components/ledger/units';
+import About from './_About.astro';
 
 const v = valley.viewpoint;
 const far = Math.max(...valley.dist[valley.dist.length - 1]) * 10;
@@ -17,27 +18,16 @@ const wettest = [...mountains.hours].sort((a, b) => (b.precipitation as number) 
   <div class="valley__cap" data-valley-cap>
     <p class="valley__lead">The Jamison Valley that afternoon: a third of an inch of rain between two and three, then fog.</p>
     <p class="valley__clock" data-valley-clock aria-live="off">
-      <span class="valley__tip" tabindex="0" data-tip="The valley replays the afternoon of 19 March 2026 on its own, 2 pm to 8 pm, about five minutes of the record each second.">Replaying</span>&nbsp;<span data-c-time>5:40 pm</span><span aria-hidden="true"> · </span><span class="valley__tip" tabindex="0" data-tip="Relative humidity at 6 ft, modelled for that hour (ECMWF IFS, through Open-Meteo), eased between hours. At 100% the air is saturated and fog forms."><span data-c-rh>humidity 96%</span></span><span aria-hidden="true"> · </span><span class="valley__tip" tabindex="0" data-tip={`The modelled rain in that hour: ${inches(wettest.precipitation as number)} in between two and three, then drizzle, and none after seven. Fog once the air is saturated.`}><span data-c-word>drizzle</span></span>
+      <span class="valley__tip au-tip" tabindex="0" data-tip="The valley replays the afternoon of 19 March 2026 on its own, 2 pm to 8 pm, about five minutes of the record each second.">Replaying</span>&nbsp;<span data-c-time>5:40 pm</span><span aria-hidden="true"> · </span><span class="valley__tip au-tip" tabindex="0" data-tip="Relative humidity at 6 ft, modelled for that hour (ECMWF IFS, through Open-Meteo), eased between hours. At 100% the air is saturated and fog forms."><span data-c-rh>humidity 96%</span></span><span aria-hidden="true"> · </span><span class="valley__tip au-tip" tabindex="0" data-tip={`The modelled rain in that hour: ${inches(wettest.precipitation as number)} in between two and three, then drizzle, and none after seven. Fog once the air is saturated.`}><span data-c-word>drizzle</span></span>
     </p>
-    <details class="valley__about">
-      <summary><span>About this valley</span><svg class="valley__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8" /></svg></summary>
-      <div class="valley__aboutBody">
-        <p>
-          The ridges are computed from the Copernicus elevation model, looking south-west across the Jamison Valley from the cliff edge near
-          Wentworth Falls ({v.name} in OpenStreetMap, {feetText(v.m_from_first_frame, 10)} from where Jack set up his tripod in the creek; the
-          viewpoint is chosen for its open view of the valley, not a place a photograph was taken). Each of the nine layers is the skyline of
-          the land in one band of distance, the nearest under half a mile away and the farthest about {milesText(far / 1000)}; their heights are
-          drawn one and a half times their true angle.
-        </p>
-        <p>
-          The fog, the rain and the light are drawn from the modelled record for that afternoon, hour by hour, replayed on their own: the
-          shower between two and three hides the far ridges; the fog rises as the air saturates and fills the valley toward the rim by seven,
-          when the low cloud closes in; the sky dims to dusk by the sun's computed altitude (sunset 7:11 pm). The record sets how deep the fog
-          lies and how far you can see; its shapes are drawn. The colours come from Jack's photograph of fog in the valley.
-        </p>
-      </div>
-    </details>
-    <div class="valley__tipbox" data-valley-tipbox role="tooltip" hidden></div>
+    <About label="About this valley" class="valley__about">
+      <p>
+        The ridges are computed from the Copernicus elevation model, looking south-west across the Jamison Valley from the cliff edge near
+        Wentworth Falls: nine layers of skyline, the nearest under half a mile away and the farthest about {milesText(far / 1000)}, drawn one
+        and a half times their true height. The rain, the fog and the light follow the modelled record for that afternoon, replayed on their
+        own; their shapes are drawn.
+      </p>
+    </About>
   </div>
 </div>
 
@@ -46,32 +36,6 @@ const wettest = [...mountains.hours].sort((a, b) => (b.precipitation as number) 
   const start = () => import('./_mountains');
   if ('requestIdleCallback' in window) (window as any).requestIdleCallback(start, { timeout: 1500 });
   else setTimeout(start, 300);
-  // One tooltip for the valley's clock line.
-  const tipOf = (t: EventTarget | null) => (t instanceof Element ? t.closest('[data-valley-cap] [data-tip]') : null);
-  const show = (el: Element, x?: number, y?: number) => {
-    const cap = el.closest<HTMLElement>('[data-valley-cap]');
-    const box = cap?.querySelector<HTMLElement>('[data-valley-tipbox]');
-    const tip = el.getAttribute('data-tip');
-    if (!cap || !box || !tip) return;
-    box.textContent = tip;
-    box.hidden = false;
-    const d = cap.getBoundingClientRect();
-    const r = el.getBoundingClientRect();
-    box.style.top = `${Math.round((y ?? r.bottom) - d.top + 14)}px`;
-    box.style.left = `${Math.round(Math.max(0, Math.min(d.width - 300, (x ?? r.left) - d.left - 40)))}px`;
-  };
-  const hide = () => document.querySelectorAll<HTMLElement>('[data-valley-tipbox]').forEach((b) => (b.hidden = true));
-  document.addEventListener('pointermove', (e) => {
-    const t = tipOf(e.target);
-    if (t) show(t, e.clientX, e.clientY);
-    else hide();
-  });
-  document.addEventListener('focusin', (e) => {
-    const t = tipOf(e.target);
-    if (t) show(t);
-    else hide();
-  });
-  document.addEventListener('focusout', hide);
 </script>
 
 <style>
@@ -108,71 +72,10 @@ const wettest = [...mountains.hours].sort((a, b) => (b.precipitation as number) 
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.01em;
   }
-  .valley__tip {
-    border-bottom: 1px dotted color-mix(in oklab, var(--ink-muted) 70%, transparent);
-    cursor: help;
-    outline: none;
-  }
   .valley__tip:focus-visible {
     color: var(--ink);
   }
-  .valley__tipbox {
-    position: absolute;
-    z-index: 5;
-    left: 0;
-    max-width: 300px;
-    padding: 7px 9px;
-    border-radius: 4px;
-    background: rgb(6 12 20 / 0.95);
-    color: #dfe4ea;
-    font: 400 11.5px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    box-shadow: 0 6px 22px rgb(0 0 0 / 0.4);
-    pointer-events: none;
-  }
-  .valley__about {
-    font: 400 11.5px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
-  }
-  .valley__about summary {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    cursor: pointer;
-    list-style: none;
-    color: var(--ink);
-    opacity: 0.85;
-  }
-  .valley__about summary::-webkit-details-marker {
-    display: none;
-  }
-  .valley__chev {
-    width: 9px;
-    height: 9px;
-    transition: transform 200ms ease;
-  }
-  .valley__chev path {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.4;
-  }
-  .valley__about[open] .valley__chev {
-    transform: rotate(90deg);
-  }
-  /* Opened, the text lies over the row below rather than pushing the page: nothing under it moves. */
-  .valley__aboutBody {
-    position: absolute;
-    z-index: 4;
-    left: -12px;
-    right: 0;
-    margin-top: 8px;
-    padding: 10px 12px 4px;
-    border-radius: 6px;
-    background: rgb(6 12 20 / 0.95);
-    box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
-    color: #d6dce3;
-  }
-  .valley__aboutBody p {
-    margin: 0 0 7px;
-  }
+
   @media (max-width: 959px) {
     :global(.room[data-room='australia']) .valley.au-slot--valley {
       padding: 0;

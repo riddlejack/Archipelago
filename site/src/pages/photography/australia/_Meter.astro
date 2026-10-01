@@ -8,6 +8,7 @@
 import { content } from '../../../lib/content';
 import { evById, evMedians, sectionPhotos } from './_records';
 import { PHOTO } from './_room';
+import About from './_About.astro';
 
 const ev = evById();
 const med = evMedians();
@@ -112,7 +113,7 @@ const geometry = { PX, PY, R, EV0, EV1, SWEEP };
   <figcaption class="meter__head">
     <span class="meter__title">Light</span>
     <span class="meter__read" data-meter-read>
-      <span class="meter__ev meter__tip" tabindex="0" data-tip="" data-meter-ev>EV&nbsp;—</span>
+      <span class="meter__ev au-tip" tabindex="0" data-tip="" data-meter-ev>EV&nbsp;—</span>
       <span class="meter__word" data-meter-word></span>
     </span>
   </figcaption>
@@ -141,21 +142,13 @@ const geometry = { PX, PY, R, EV0, EV1, SWEEP };
       <path class="meter__hit" d={arc(EV0, EV1, R + 6)} tabindex="0" data-tip="A stops scale, EV 4 to 18 at ISO 100: each mark is twice the light of the one before it. The pale band is the span of this section's photographs." />
     </g>
   </svg>
-  <details class="meter__about">
-    <summary><span>About this</span><svg class="meter__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8"></path></svg></summary>
-    <div class="meter__aboutBody">
-      <p>
-        Read from each photograph's own shutter, aperture and ISO. The brightest frame on the coast was about {stopsOver === 10 ? 'ten' : stopsOver} stops
-        brighter than the reading room.
-      </p>
-      <p>
-        The number is the exposure value at ISO 100: one step is a doubling of light. Photographs exported without their
-        exposure give no reading; for those the needle rests on the middle of their section's readings. It measures the
-        exposure I chose, not the light on the spot.
-      </p>
-    </div>
-  </details>
-  <div class="meter__tipbox" data-meter-tipbox role="tooltip" hidden></div>
+  <About class="meter__about">
+    <p>
+      Read from each photograph's own shutter, aperture and ISO, as the exposure value at ISO 100: one step is twice the light.
+      The brightest frame on the coast was about {stopsOver === 10 ? 'ten' : stopsOver} stops brighter than the reading room. It measures
+      the exposure I chose, not the light on the spot; frames exported without their exposure rest on their section's middle.
+    </p>
+  </About>
   <script type="application/json" data-meter-data set:html={JSON.stringify(data)} />
 </figure>
 
@@ -165,33 +158,6 @@ const geometry = { PX, PY, R, EV0, EV1, SWEEP };
     const slot = document.querySelector(`[data-rail-slot="${el.dataset.railMove}"]`);
     if (slot && el.parentElement !== slot) slot.appendChild(el);
   });
-  // One tooltip per instrument: hover or focus on anything carrying data-tip.
-  const tipOf = (t: EventTarget | null) => (t instanceof Element ? t.closest('[data-au-meter] [data-tip], [data-au-plan] [data-tip]') : null);
-  const boxOf = (el: Element) => el.closest('[data-au-meter], [data-au-plan]')?.querySelector<HTMLElement>('[data-meter-tipbox], [data-plan-tipbox]');
-  const show = (el: Element, x?: number, y?: number) => {
-    const host = el.closest<HTMLElement>('[data-au-meter], [data-au-plan]');
-    const box = boxOf(el);
-    const tip = el.getAttribute('data-tip');
-    if (!host || !box || !tip) return;
-    box.textContent = tip;
-    box.hidden = false;
-    const d = host.getBoundingClientRect();
-    const r = el.getBoundingClientRect();
-    box.style.top = `${Math.round((y ?? r.bottom) - d.top + 14)}px`;
-    box.style.left = `${Math.round(Math.max(0, Math.min(d.width - 250, (x ?? r.left) - d.left - 40)))}px`;
-  };
-  const hide = () => document.querySelectorAll<HTMLElement>('[data-meter-tipbox], [data-plan-tipbox]').forEach((b) => (b.hidden = true));
-  document.addEventListener('pointermove', (e) => {
-    const t = tipOf(e.target);
-    if (t) show(t, e.clientX, e.clientY);
-    else hide();
-  });
-  document.addEventListener('focusin', (e) => {
-    const t = tipOf(e.target);
-    if (t) show(t);
-    else hide();
-  });
-  document.addEventListener('focusout', hide);
 </script>
 
 <style>
@@ -313,74 +279,6 @@ const geometry = { PX, PY, R, EV0, EV1, SWEEP };
   }
   .meter__hit:focus-visible {
     stroke: color-mix(in oklab, var(--ink) 12%, transparent);
-  }
-  .meter__tip {
-    border-bottom: 1px dotted color-mix(in oklab, var(--ink-muted) 70%, transparent);
-    cursor: help;
-    outline: none;
-  }
-  .meter__tipbox {
-    position: absolute;
-    z-index: 5;
-    left: 0;
-    max-width: 250px;
-    padding: 7px 9px;
-    border-radius: 4px;
-    background: rgb(10 10 11 / 0.94);
-    color: #e9e4da;
-    font: 400 11.5px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    box-shadow: 0 6px 22px rgb(0 0 0 / 0.35);
-    pointer-events: none;
-  }
-  .meter__about {
-    position: relative;
-    font: 400 11.5px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    color: var(--ink-muted);
-  }
-  .meter__about summary {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    cursor: pointer;
-    list-style: none;
-    color: var(--ink);
-    opacity: 0.8;
-  }
-  .meter__about summary::-webkit-details-marker {
-    display: none;
-  }
-  .meter__chev {
-    width: 9px;
-    height: 9px;
-    transition: transform 200ms ease;
-  }
-  .meter__chev path {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.4;
-  }
-  .meter__about[open] .meter__chev {
-    transform: rotate(90deg);
-  }
-  /* Opened, the text lies over the rail below it; the page does not move. */
-  .meter__aboutBody {
-    position: absolute;
-    z-index: 4;
-    left: -10px;
-    right: -10px;
-    top: calc(100% + 6px);
-    padding: 10px 12px 4px;
-    border-radius: 6px;
-    background: rgb(10 10 11 / 0.95);
-    box-shadow: 0 10px 30px rgb(0 0 0 / 0.4);
-    color: #d9d3c8;
-  }
-  .meter__aboutBody p {
-    margin: 0 0 7px;
-  }
-  :global(.rail__instrument:has(.meter)) {
-    position: relative;
-    z-index: 3;
   }
   /* Below the pinned rail's width the rail is a header at the top of the page, not beside the photographs: the
      instrument would read nothing in view there, so it steps out. */
