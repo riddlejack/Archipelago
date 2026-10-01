@@ -108,7 +108,7 @@
       }
     ],
     "blue_mountains_day": "Jack's own phone frames at the falls carry GPS date and time 2026-03-19 05:28:38Z (IMG_4263) and 06:47:33Z (IMG_4264), at 33.727° S, 150.375° E: 4:28 pm and 5:47 pm AEDT on 19 March. The D7500 frames Untitled-9 and Untitled-8 read 2026-03-19 07:01 and 08:29 +01:00, i.e. 5:01 pm and 6:29 pm AEDT on 19 March. The Blue Mountains day is 19 March.",
-    "anchor_rule": "The pipeline's iPhone-anchor search (time.py) does not accept an offset for this trip: its best hypothesis, +32m49s with 15 anchors in 5 sessions, has a rival with 13 at +10m, short of the 2x the rule needs, because the companions' phones photographed through the whole afternoon. The checks above pair frames with phone photographs of the same moment by content, which the rule cannot.",
+    "anchor_rule": "The pipeline's iPhone-anchor search (time.py) does not accept an offset for this trip: its best hypothesis, +32m49s with 15 anchors in 5 sessions, has a rival with 13 at +10m, short of the 2x the rule needs, because the companions' phones photographed through the whole afternoon. The checks above pair frames with phone photographs of the same moment by content, which the rule cannot. The manual entry overrides it for this trip.",
     "proposed_entry": {
       "trip": "australia",
       "model": "NIKON D7500",
@@ -116,8 +116,8 @@
       "offset_applied_s": 0,
       "basis": "The camera was set to CET and wrote +01:00 on every frame; read through that tag its frames agree with the companions' phone photographs of the same moments to within 11 to 29 s (the gull, Gibson Steps beach; Untitled-20 and the shoulders photograph). Local time is the camera time plus ten hours.",
       "confirmed_by": "Jack",
-      "confirmed_on": "YYYY-MM-DD",
-      "status": "proposed, not written: only Jack adds entries to clock-offsets.json"
+      "confirmed_on": "2026-10-01",
+      "status": "written to clock-offsets.json on 2026-10-01: Jack told the orchestrator in chat to use the phone data to establish the times"
     }
   }
 }

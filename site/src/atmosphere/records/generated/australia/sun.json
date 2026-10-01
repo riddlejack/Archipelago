@@ -17,11 +17,11 @@
         "title": "A silver gull on the sand",
         "utc": "2026-03-17T02:47:26Z",
         "local": "2026-03-17T13:47:26+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
-          "lat": -38.67,
-          "lon": 143.11,
-          "confidence": "area"
+          "lat": -38.66899,
+          "lon": 143.11218,
+          "confidence": "derived"
         },
         "azimuth_deg": 355.28,
         "altitude_deg": 52.63
@@ -33,11 +33,11 @@
         "local": "2026-03-17T13:49:15+11:00",
         "time_source": "none",
         "place": {
-          "lat": -38.67,
-          "lon": 143.11,
-          "confidence": "area"
+          "lat": -38.66925,
+          "lon": 143.11176,
+          "confidence": "derived"
         },
-        "azimuth_deg": 354.54,
+        "azimuth_deg": 354.53,
         "altitude_deg": 52.6
       },
       {
@@ -45,41 +45,41 @@
         "title": "The beach below the cliffs",
         "utc": "2026-03-17T02:51:57Z",
         "local": "2026-03-17T13:51:57+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
-          "lat": -38.66,
-          "lon": 143.11,
-          "confidence": "area"
+          "lat": -38.66925,
+          "lon": 143.11176,
+          "confidence": "derived"
         },
         "azimuth_deg": 353.43,
-        "altitude_deg": 52.56
+        "altitude_deg": 52.55
       },
       {
         "id": "australia-20260317-003",
         "title": "The Twelve Apostles in full sun",
         "utc": "2026-03-17T03:21:33Z",
         "local": "2026-03-17T14:21:33+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
-          "lat": -38.66,
-          "lon": 143.1,
-          "confidence": "area"
+          "lat": -38.664,
+          "lon": 143.10405,
+          "confidence": "derived"
         },
-        "azimuth_deg": 341.61,
-        "altitude_deg": 51.3
+        "azimuth_deg": 341.6,
+        "altitude_deg": 51.29
       },
       {
         "id": "australia-20260317-004",
         "title": "Cliffs in the spray haze",
         "utc": "2026-03-17T03:27:01Z",
         "local": "2026-03-17T14:27:01+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
-          "lat": -38.66,
-          "lon": 143.11,
-          "confidence": "area"
+          "lat": -38.66423,
+          "lon": 143.10387,
+          "confidence": "derived"
         },
-        "azimuth_deg": 339.49,
+        "azimuth_deg": 339.5,
         "altitude_deg": 50.94
       },
       {
@@ -101,27 +101,27 @@
         "title": "Surf along the cliffs",
         "utc": "2026-03-17T03:48:16Z",
         "local": "2026-03-17T14:48:16+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
-          "lat": -38.66,
-          "lon": 143.11,
-          "confidence": "area"
+          "lat": -38.66574,
+          "lon": 143.10472,
+          "confidence": "derived"
         },
-        "azimuth_deg": 331.66,
-        "altitude_deg": 49.22
+        "azimuth_deg": 331.67,
+        "altitude_deg": 49.21
       },
       {
         "id": "australia-20260317-006",
         "title": "The swell in ranks, a headland",
         "utc": "2026-03-17T03:50:22Z",
         "local": "2026-03-17T14:50:22+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
-          "lat": -38.66,
-          "lon": 143.11,
-          "confidence": "area"
+          "lat": -38.66574,
+          "lon": 143.10472,
+          "confidence": "derived"
         },
-        "azimuth_deg": 330.92,
+        "azimuth_deg": 330.93,
         "altitude_deg": 49.02
       },
       {
@@ -129,13 +129,13 @@
         "title": "The swell in ranks",
         "utc": "2026-03-17T03:54:51Z",
         "local": "2026-03-17T14:54:51+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
-          "lat": -38.66,
-          "lon": 143.11,
-          "confidence": "area"
+          "lat": -38.66574,
+          "lon": 143.10472,
+          "confidence": "derived"
         },
-        "azimuth_deg": 329.35,
+        "azimuth_deg": 329.36,
         "altitude_deg": 48.58
       },
       {
@@ -143,7 +143,7 @@
         "title": "The stacks along the coast",
         "utc": "2026-03-17T03:58:04Z",
         "local": "2026-03-17T14:58:04+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
           "lat": -38.66,
           "lon": 143.11,
@@ -157,7 +157,7 @@
         "title": "Two stacks in the turquoise sea",
         "utc": "2026-03-17T04:26:32Z",
         "local": "2026-03-17T15:26:32+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
           "lat": -38.66,
           "lon": 143.11,
@@ -199,7 +199,7 @@
         "title": "Two stacks from the clifftop heath",
         "utc": "2026-03-17T04:29:35Z",
         "local": "2026-03-17T15:29:35+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
           "lat": -38.66,
           "lon": 143.11,
@@ -210,10 +210,10 @@
       },
       {
         "id": "australia-20260317-011",
-        "title": "The notch, fourth frame",
+        "title": "Surf in the notch",
         "utc": "2026-03-17T04:36:34Z",
         "local": "2026-03-17T15:36:34+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
           "lat": -38.66,
           "lon": 143.11,
@@ -224,10 +224,10 @@
       },
       {
         "id": "australia-20260317-012",
-        "title": "The notch, third frame",
+        "title": "Surf in the notch",
         "utc": "2026-03-17T04:36:47Z",
         "local": "2026-03-17T15:36:47+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
           "lat": -38.66,
           "lon": 143.11,
@@ -238,10 +238,10 @@
       },
       {
         "id": "australia-20260317-013",
-        "title": "The notch, second frame",
+        "title": "Surf in the notch",
         "utc": "2026-03-17T04:36:52Z",
         "local": "2026-03-17T15:36:52+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
           "lat": -38.66,
           "lon": 143.11,
@@ -252,10 +252,10 @@
       },
       {
         "id": "australia-20260317-014",
-        "title": "The notch, first frame",
+        "title": "Surf in the notch",
         "utc": "2026-03-17T04:36:56Z",
         "local": "2026-03-17T15:36:56+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
           "lat": -38.66,
           "lon": 143.11,
@@ -269,7 +269,7 @@
         "title": "Blue water past a green headland",
         "utc": "2026-03-17T04:42:19Z",
         "local": "2026-03-17T15:42:19+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
           "lat": -38.66,
           "lon": 143.11,
@@ -283,77 +283,77 @@
         "title": "A turquoise cove under the cliffs",
         "utc": "2026-03-17T04:53:31Z",
         "local": "2026-03-17T15:53:31+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
-          "lat": -38.66,
-          "lon": 143.11,
-          "confidence": "area"
+          "lat": -38.64833,
+          "lon": 143.06885,
+          "confidence": "derived"
         },
-        "azimuth_deg": 311.35,
-        "altitude_deg": 41.23
+        "azimuth_deg": 311.39,
+        "altitude_deg": 41.27
       },
       {
         "id": "australia-20260317-017",
         "title": "Pink sand into turquoise",
         "utc": "2026-03-17T04:57:22Z",
         "local": "2026-03-17T15:57:22+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
-          "lat": -38.66,
-          "lon": 143.11,
-          "confidence": "area"
+          "lat": -38.64833,
+          "lon": 143.06885,
+          "confidence": "derived"
         },
-        "azimuth_deg": 310.32,
-        "altitude_deg": 40.66
+        "azimuth_deg": 310.36,
+        "altitude_deg": 40.7
       },
       {
         "id": "australia-20260317-018",
         "title": "Heath above the coast",
         "utc": "2026-03-17T05:01:30Z",
         "local": "2026-03-17T16:01:30+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
-          "lat": -38.66,
-          "lon": 143.11,
-          "confidence": "area"
+          "lat": -38.64833,
+          "lon": 143.06885,
+          "confidence": "derived"
         },
-        "azimuth_deg": 309.24,
-        "altitude_deg": 40.04
+        "azimuth_deg": 309.28,
+        "altitude_deg": 40.08
       },
       {
         "id": "australia-20260317-019",
         "title": "An arch in the sea",
         "utc": "2026-03-17T05:05:49Z",
         "local": "2026-03-17T16:05:49+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
-          "lat": -38.66,
-          "lon": 143.11,
-          "confidence": "area"
+          "lat": -38.64833,
+          "lon": 143.06885,
+          "confidence": "derived"
         },
-        "azimuth_deg": 308.13,
-        "altitude_deg": 39.39
+        "azimuth_deg": 308.16,
+        "altitude_deg": 39.42
       },
       {
         "id": "australia-20260317-020",
         "title": "A cove between the cliffs",
         "utc": "2026-03-17T05:08:33Z",
         "local": "2026-03-17T16:08:33+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
-          "lat": -38.66,
-          "lon": 143.11,
-          "confidence": "area"
+          "lat": -38.64833,
+          "lon": 143.06885,
+          "confidence": "derived"
         },
-        "azimuth_deg": 307.44,
-        "altitude_deg": 38.96
+        "azimuth_deg": 307.47,
+        "altitude_deg": 39.0
       },
       {
         "id": "australia-20260317-021",
         "title": "Late light and spray haze",
         "utc": "2026-03-17T05:57:10Z",
         "local": "2026-03-17T16:57:10+11:00",
-        "time_source": "none",
+        "time_source": "manual",
         "place": {
           "lat": -38.66,
           "lon": 143.11,

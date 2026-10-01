@@ -3,7 +3,7 @@
 // licences, measured and modelled kept apart. The later stages add their entries (the water, the plan, the fog,
 // the exposure band, the drawn things, the names) as they build them.
 import { coast, mountains, sun, registration } from './_records';
-import { evMedians } from './_records';
+import { evById, evMedians } from './_records';
 import { degF, fahrenheit, mph } from '../../../components/ledger/units';
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -16,9 +16,18 @@ const winds = coast.air.hours.map((h) => h.wind_speed_10m as number);
 const temps = coast.air.hours.map((h) => h.temperature_2m as number);
 const mh = mountains.hours;
 const wettest = [...mh].sort((a, b) => (b.precipitation as number) - (a.precipitation as number))[0];
-const localHour = (utc: string, tz: string) => new Date(utc).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz });
+const localHour = (utc: string, tz: string) => new Date(utc).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz }).replace(/[\s\u202f]*([AP])M$/, (_, x) => ` ${x.toLowerCase()}m`);
+// Open-Meteo's precipitation is the total of the hour before its timestamp: "2 to 3 pm" for 3 pm.
+const hourSpan = (utc: string) => {
+  const parts = (t: number) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', timeZone: 'Australia/Sydney' }).split(/[\s\u202f]+/);
+  const end = Date.parse(utc);
+  const [a] = parts(end - 3600000);
+  const [b, m] = parts(end);
+  return `${a} to ${b} ${m.toLowerCase()}`;
+};
 const firstSaturated = mh.find((h) => (h.relative_humidity_2m as number) >= 100);
 const ev = evMedians();
+const evAll = { opener: evById()['australia-20260317-003'] };
 const pair = registration.pairs['library-32'];
 const pair30 = registration.pairs['library-30'];
 const notch = registration.flipbooks.notch;
@@ -34,23 +43,26 @@ const last = sunRows[sunRows.length - 1];
     <div>
       <dt>Where</dt>
       <dd>
-        Verified: Jack's phone photograph of the tripod in the stream at Wentworth Falls, and a companion's of Jack and two
-        friends at the Twelve Apostles lookout, by their own GPS. Area only, to within about half a mile: everything else. The
-        library is placed at State Library Victoria, the gull, the bird tracks and the photographs of Jack on the sand at
-        Gibson Steps beach, the opener at the Twelve Apostles lookout and the mountain photographs at Wentworth Falls, each
-        by a phone's fix at that place; the other coast photographs at the middle of the trip's phone fixes, on the cliffs
-        by the Twelve Apostles. The camera carries no GPS.
+Verified: Jack's phone photograph of the tripod in the stream at Wentworth Falls, and a companion's of Jack and two
+        friends at the Twelve Apostles lookout, by their own GPS. Approximate: the coast photographs taken within ten
+        minutes of a companion's phone fix, placed by that fix (Gibson Steps beach, the Twelve Apostles, Loch Ard Gorge),
+        and Jack kneeling on the beach, placed by the phone photograph taken 15 seconds later. Area only, to within about
+        half a mile: the library (State Library Victoria), the bird tracks and the photograph of Jack at the gull (Gibson
+        Steps beach), the mountain photographs (Wentworth Falls), each by a phone's fix at that place; and the coast
+        photographs between 3 and 3:45 pm and at 5 pm, which no phone fix brackets closely enough to name a place, at the
+        middle of the trip's phone fixes. The camera carries no GPS.
       </dd>
     </div>
     <div>
       <dt>When</dt>
       <dd>
-        The camera's clock was on Central European Time all trip and says so on every frame: local time is its time plus
-        ten hours. Read that way, its frames agree with companions' phone photographs of the same moments to within half a
-        minute (the gull at Gibson Steps beach, 1:47 pm; Untitled-20 from a friend's shoulders, 3:26 pm). Until Jack
-        confirms it, the camera frames show the camera's own clock, marked unconfirmed. Phone photographs show their own
-        clock. The October 1 exports (the bird tracks and the Blue Mountains photographs other than Untitled-8 and -9) and
-        the averaged falls were exported without their capture time or exposure: they show the day only.
+The camera's clock was on Central European Time all trip and says so on every frame: local time is its time plus
+        ten hours. Read that way, its frames agree with companions' phone photographs of the same moments to within 11
+        seconds (the gull at Gibson Steps beach against the phone's GPS time, 1:47 pm; Untitled-20 from a friend's
+        shoulders against the phone's clock, 3:26 pm), and the camera frames show that corrected local time (Jack, October
+        1, 2026). Phone photographs show their own clock. The October 1 exports (the bird tracks and the Blue Mountains
+        photographs other than Untitled-8 and -9) and the averaged falls were exported without their capture time or
+        exposure: they show the day only.
       </dd>
     </div>
     <div>
@@ -58,8 +70,9 @@ const last = sunRows[sunRows.length - 1];
       <dd>
         Exposure value at ISO 100, from each photograph's own shutter, aperture and ISO: EV = log₂(N²/t) − log₂(ISO/100).
         Derived from the EXIF, not measured on the spot. The medians: the reading room about EV {ev.library}, the coast
-        about EV {ev.coast}, the falls about EV {ev.mountains}; the coast was about {Math.round((ev.coast ?? 0) - (ev.library ?? 0))} stops
-        brighter than the reading room. Photographs exported without their exposure have no reading.
+        about EV {ev.coast}, about {Math.round((ev.coast ?? 0) - (ev.library ?? 0))} stops brighter than the reading room, and the falls about
+        EV {ev.mountains}. The brightest frame is the opener, at about EV {Math.round((evAll.opener ?? 0) * 2) / 2}. Photographs exported
+        without their exposure have no reading.
       </dd>
     </div>
     <div>
@@ -111,8 +124,7 @@ const last = sunRows[sunRows.length - 1];
       <dt>Mountains</dt>
       <dd>
         Modelled, not measured, at the model's cell over Wentworth Falls ({Math.round(mountains.grid.elevation_m / 0.3048 / 10) * 10} ft):
-        the wettest hour that afternoon brought {inches(wettest.precipitation as number)} in of rain (the hour to{' '}
-        {localHour(wettest.utc, 'Australia/Sydney')}), then drizzle;{' '}
+        the wettest hour that afternoon, {hourSpan(wettest.utc)}, brought {inches(wettest.precipitation as number)} in of rain, then drizzle;{' '}
         {firstSaturated ? `the air reached 100% humidity by ${localHour(firstSaturated.utc, 'Australia/Sydney')}` : ''}, at{' '}
         {degF(mh[mh.length - 1].temperature_2m as number)} late in the evening. {mountains.dataset.notice}.
       </dd>
