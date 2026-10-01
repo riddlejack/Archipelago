@@ -7,7 +7,7 @@
       "clips": [
         {"id": "abisko-sled-1", "caption": "Dog sledding", "source": "@exports/video/abisko/IMG_1333.MOV"},
         {"id": "abisko-sled-2", "caption": "Dog sledding", "source": "@exports/video/abisko/IMG_1336.MOV"},
-        {"id": "abisko-lights", "caption": "The lights overhead, a phone screen recording of the original clip", "source": "@exports/video/abisko/ScreenRecording_03-23-2025 18-28-00_1.mp4", "start_s": 2.5, "duration_s": 12, "crop": "1328:884:296:0", "crf": 25}
+        {"id": "abisko-lights", "caption": "The northern lights overhead", "source": "@exports/video/abisko/ScreenRecording_03-23-2025 18-28-00_1.mp4", "start_s": 2.5, "duration_s": 12, "crop": "1328:846:296:0", "crf": 25, "_crop": "the picture spans x 296 to 1623 of the 1920 by 884 frame; the phone's home-indicator bar sits at y 855 to 868 (solid for the first seconds, faint after), so the crop stops at y 846"}
       ]
     }
   ]
