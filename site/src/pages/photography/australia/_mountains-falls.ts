@@ -31,7 +31,11 @@ const smooth = (x: number) => {
 
 /** One stack frame's exposure (s), the stack's frame rate, the short shutter. */
 const FRAME_S = 1 / 15;
-const CAMERA_FPS = 15;
+/** stack frames a second: a watchable pace, the silk fully formed at about eight to ten seconds */
+const CAMERA_FPS = 6;
+/** how long the page must be still before the shutter opens (ms), and how far it may drift while open (px) */
+const STILL_MS = 600;
+const JITTER_PX = 6;
 const SHORT_S = 1 / 500;
 /** Metres of cliff the band's height shows, and gravity. */
 const CLIFF_M = 8;
@@ -48,6 +52,8 @@ export const FALLS = [
   { cx: 0.838, w: 0.0065, spread: 1.2, flow: 0.45, ledge: -1, fan: 0, seed: 7.7 },
 ];
 const BASE_V = 0.93;
+/** the ledge's line (band fractions), the same in both shaders */
+const ledgeLineJS = (x: number, ly: number, mid: number) => ly + 0.022 * Math.sin(x * 23 + 1) + 0.009 * Math.sin(x * 61 + 2) - (x - mid) * 0.12;
 /** the wander of a fall's centre with drop (m) and time (s), shared with the shader */
 const wanderOf = (seed: number, dm: number, t: number) => 0.03 * Math.sin(t * 0.23 + seed * 5 + dm * 0.32) * (dm / CLIFF_M) + 0.008 * Math.sin(t * 0.11 + seed) + 0.012 * Math.sin(dm * 0.55 + seed * 2) * (dm / CLIFF_M);
 /** a fall's centre and half-width (fractions of the band) at band height v */
@@ -267,9 +273,15 @@ void main(){
     float span = smoothstep(lx0 - 0.05 + rag, lx0 + 0.04 + rag, uv.x) * (1.0 - smoothstep(lx1 - 0.04 - rag, lx1 + 0.05 - rag, uv.x));
     float line = ly + 0.022 * sin(uv.x * 23.0 + 1.0) + 0.009 * sin(uv.x * 61.0 + 2.0) - (uv.x - uLedgeMid) * 0.12 + (fbm(vec2(uv.x * 40.0, 2.0)) - 0.5) * 0.006;
     float dy = uv.y - line;
-    col = col * (1.0 - 0.7 * span * (dy > 0.0 ? exp(-dy / 0.06) : 0.0));
+    // the shelf's top surface, wet and catching the sky, from 0.036 above the lip down to it; its front edge; the
+    // shadowed rock under the lip
+    float top = smoothstep(-0.044, -0.034, dy) * (1.0 - smoothstep(-0.004, 0.001, dy));
+    float ragE = smoothstep(0.35, 0.6, fbm(vec2(uv.x * 9.0, 3.0)));
+    col = mix(col, vec3(0.045, 0.066, 0.08) * (0.7 + 0.6 * fbm(p * vec2(26.0, 7.0))), top * span * (0.35 + 0.4 * ragE));
+    // the shelf's front edge, a thin dark seam of shadow under the lip
+    col *= 1.0 - 0.5 * span * exp(-((dy - 0.002) / 0.004) * ((dy - 0.002) / 0.004));
+    col = col * (1.0 - 0.75 * span * (dy > 0.0 ? exp(-dy / 0.07) : 0.0));
     col += vec3(0.06, 0.1, 0.13) * span * exp(-(dy / 0.006) * (dy / 0.006)) * (0.5 + 0.5 * fbm(vec2(uv.x * 30.0, 1.0)));
-    col += vec3(0.03, 0.05, 0.065) * span * (dy < 0.0 ? exp(dy / 0.03) : 0.0);
   }
   // the crest's overhang: a wet rim catching the sky right at the lip, deep shadow under it
   float sk1 = texture(uHF, tuv - vec2(0.0, px.y * 2.0)).b;
@@ -363,21 +375,23 @@ const float CM = ${CLIFF_M.toFixed(1)};
 // one fall's thickness and glitter at uv, time t
 // the ledge's line, the same in the rock's drawing
 float ledgeLine(float x, float ly, float mid){ return ly + 0.022 * sin(x * 23.0 + 1.0) + 0.009 * sin(x * 61.0 + 2.0) - (x - mid) * 0.12; }
-vec2 fall(int i, vec2 uv, float t, bool lowerSeg){
+// lowerSeg: the fall below the ledge, which leaves the ledge's lip (at l2) afresh
+vec2 fall(int i, vec2 uv, float t, bool lowerSeg, float l2){
   vec4 A = uFA[i]; vec4 B = uFB[i];
   if (uv.y < B.x - 0.02) return vec2(0.0);
   float dm = max(0.0, uv.y - B.x) * CM;
   bool below = B.y > 0.0 && lowerSeg;
   float d1 = below ? (B.y - B.x) * CM : dm;
   float w = A.y * (1.0 + A.z * d1 / CM);
-  float d2 = below ? max(0.0, uv.y - B.y) * CM : 0.0;
+  float d2 = below ? max(0.0, uv.y - l2) * CM : 0.0;
   if (below) w *= 1.0 + B.z * d2 / 4.0;
   // the curtain drifts and sways: slowly in time, more the farther it has fallen, and bends with the air
   float c = A.x + 0.03 * sin(t * 0.23 + B.w * 5.0 + dm * 0.32) * (dm / CM) + 0.008 * sin(t * 0.11 + B.w) + 0.012 * sin(dm * 0.55 + B.w * 2.0) * (dm / CM) + (below ? 0.012 * sin(B.w * 3.0 + d2 * 0.8) : 0.0);
   float xl = (uv.x - c) / w;
   if (abs(xl) > 1.7) return vec2(0.0);
   // time of flight: from the lip, or (restarting slowly) from the ledge
-  float T = below ? sqrt(2.0 * (d2 + 0.1) / 9.81) + 1.3 : sqrt(2.0 * dm / 9.81);
+  // the lower fall starts slow off the lip and accelerates again: a fresh, smooth film, then ropes
+  float T = below ? sqrt(2.0 * (d2 + 0.02) / 9.81) + 1.3 : sqrt(2.0 * dm / 9.81);
   float ph = T - t;
   // lateral position in units of the lip's width, so ropes keep their count as the fall widens
   float xs = xl * A.y * uAsp;
@@ -390,7 +404,7 @@ vec2 fall(int i, vec2 uv, float t, bool lowerSeg){
   float ropes2 = texture(uN, vec2((xs - warp * 0.7) * 7.0 + B.w * 2.0, ph * 0.11 + 0.37)).r;
   float film = 0.22 + 0.9 * smoothstep(0.4, 0.8, ropes * 0.65 + ropes2 * 0.45);
   // breakup with the drop: lumps, gaps, beads
-  float brk = smoothstep(0.3, 5.5, below ? d2 + 2.0 : dm);
+  float brk = smoothstep(0.3, 5.5, below ? d2 * 1.3 : dm);
   float lump = texture(uN, vec2((xs + warp * 0.4) * 16.0 + B.w * 3.0, ph * 1.6)).a;
   float th = prof * film * mix(1.0, 0.25 + 1.5 * smoothstep(0.38, 0.72, lump), 0.65 * brk) * A.w;
   // over the lip: the water comes round the crest's edge, thin and bright, the lip itself ragged
@@ -413,13 +427,27 @@ void main(){
     for (int i = 0; i < 3; i++){
       vec2 f;
       if (uFB[i].y > 0.0){
-        // across the ledge the upper fall gives way to the lower one along the ledge's own line
+        // the ledge: the fall strikes its top (a shelf about 15 px deep), boils there and spreads sideways along it,
+        // then leaves its lip as a new, wider fall that starts slow
         float ln = ledgeLine(uv.x, uFB[i].y, uFA[i].x);
-        float kk = smoothstep(ln - 0.006, ln + 0.014, uv.y);
-        vec2 fu = kk < 0.999 ? fall(i, uv, t, false) * (1.0 - smoothstep(ln - 0.004, ln + 0.004, uv.y)) : vec2(0.0);
-        vec2 fl = kk > 0.001 ? fall(i, uv, t, true) : vec2(0.0);
-        f = fu + fl * kk;
-      } else f = fall(i, uv, t, false);
+        float shelf = ln - 0.036;
+        vec2 fu = uv.y < shelf + 0.006 ? fall(i, uv, t, false, ln) * (1.0 - smoothstep(shelf - 0.006, shelf + 0.004, uv.y)) : vec2(0.0);
+        // the boil: the water arriving at the shelf, spread half as wide again, churning white
+        float boilK = smoothstep(shelf - 0.03, shelf + 0.004, uv.y) * (1.0 - smoothstep(ln - 0.002, ln + 0.006, uv.y));
+        vec2 fb = vec2(0.0);
+        if (boilK > 0.001){
+          float cx = uFA[i].x;
+          vec2 q = vec2(cx + (uv.x - cx) / 1.45, shelf - 0.004);
+          vec2 arrive = fall(i, q, t, false, ln);
+          float churn = texture(uN, vec2(uv.x * 9.0 + t * 0.6, uv.y * 4.0 - t * 1.7)).a;
+          float churn2 = texture(uN, vec2(uv.x * 23.0 - t * 0.9, uv.y * 9.0 + t * 0.4)).r;
+          // foam thrown up over the shelf above the impact, the white water across the shelf
+          float up = 1.0 - smoothstep(shelf - 0.03, shelf, uv.y);
+          fb = vec2(arrive.x * (1.0 + 1.2 * smoothstep(0.3, 0.75, churn * 0.6 + churn2 * 0.4)) * (1.6 - 0.9 * up), arrive.x * pow(churn2, 5.0) * 3.0) * boilK;
+        }
+        vec2 fl = uv.y > ln - 0.004 ? fall(i, uv, t, true, ln) * smoothstep(ln - 0.004, ln + 0.01, uv.y) : vec2(0.0);
+        f = fu + fb + fl;
+      } else f = fall(i, uv, t, false, 0.0);
       th += f.x; glt += f.y;
     }
   }
@@ -430,7 +458,7 @@ void main(){
   for (int i = 0; i < 3; i++){
     vec2 q = uv - vec2(0.014, 0.025);
     float ln = uFB[i].y > 0.0 ? ledgeLine(q.x, uFB[i].y, uFA[i].x) : 2.0;
-    sh += fall(i, q, uT - 0.4, q.y > ln).x;
+    sh += fall(i, q, uT - 0.4, q.y > ln, ln).x;
   }
   rock *= 1.0 - 0.5 * clamp(sh * 0.9, 0.0, 1.0);
   float a = clamp(th * 1.25, 0.0, 1.0);
@@ -656,10 +684,11 @@ class Water {
         const at = fallAt(f, lip, f.ledge - 0.002, t);
         let k2 = dt * 220 * f.flow;
         while (k2 > 0) {
-          if (r() < k2) this.add((at.c + (r() * 2 - 1) * at.w * 1.1) * W, f.ledge * H, (r() - 0.5) * 2.6 * ppm, -(0.4 + r() * 1.6) * ppm, 0.45 + r() * 0.55, 0.32 + r() * 0.25, 0.25 + r() * 0.45, 1);
+          const sx = at.c + (r() * 2 - 1) * at.w * 1.3;
+          if (r() < k2) this.add(sx * W, (ledgeLineJS(sx, f.ledge, f.cx) - 0.036) * H, (r() - 0.5) * 2.6 * ppm, -(0.4 + r() * 1.6) * ppm, 0.45 + r() * 0.55, 0.32 + r() * 0.25, 0.25 + r() * 0.45, 1);
           k2 -= 1;
         }
-        if (r() < dt * 7) this.add((at.c + (r() - 0.5) * at.w * 2) * W, f.ledge * H, (r() - 0.5) * 0.4 * ppm, -(0.1 + r() * 0.3) * ppm, 18 + r() * 26, 0.03 + r() * 0.02, 1.5 + r() * 1.5, 2);
+        if (r() < dt * 7) this.add((at.c + (r() - 0.5) * at.w * 2) * W, (ledgeLineJS(at.c, f.ledge, f.cx) - 0.03) * H, (r() - 0.5) * 0.4 * ppm, -(0.1 + r() * 0.3) * ppm, 18 + r() * 26, 0.03 + r() * 0.02, 1.5 + r() * 1.5, 2);
       }
       // the plunge: spray off the pool and mist
       const atB = fallAt(f, lip, BASE_V, t);
@@ -1102,6 +1131,11 @@ export function mountFalls(host: HTMLElement) {
     wipeLive = true;
   };
   frameEl.addEventListener('pointermove', onMove);
+  // a hidden tab is not a still page: the next exposure starts fresh when it comes back
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) movedAt = performance.now() + 1e9;
+    else movedAt = performance.now();
+  });
   frameEl.addEventListener('pointerleave', () => (lastPt = null));
   const fadeWipe = (dt: number) => {
     if (!wipeLive) return;
@@ -1134,6 +1168,8 @@ export function mountFalls(host: HTMLElement) {
   let movedAt = -1e9;
   let open = false;
   let openedAt = 0;
+  let openScroll = 0;
+  let nextFrameAt = 0;
   let mixK = 0;
   let mistK = 0;
   let camAcc = 0;
@@ -1173,7 +1209,7 @@ export function mountFalls(host: HTMLElement) {
   return {
     state,
     wants: () => visible && !still,
-    frame(st: { vw: number; scrollY: number; reducedMotion: boolean; now: number }) {
+    frame(st: { vw: number; vh: number; scrollY: number; reducedMotion: boolean; now: number }) {
       const rect = frameEl.getBoundingClientRect();
       const nowStill = st.reducedMotion || st.vw < 768 || forceStill;
       if (rect.width !== W || rect.height !== H || nowStill !== still) {
@@ -1224,13 +1260,16 @@ export function mountFalls(host: HTMLElement) {
       }
       const dt = last < 0 ? 1 / 60 : Math.min(0.05, (st.now - last) / 1000);
       last = st.now;
-      // the shutter: closed while the page moves, opened a moment after it stops
+      // the shutter: it opens once the page has been still for STILL_MS with the band well on screen, and stays open
+      // through small jitters (a trackpad at rest); a real scroll closes it and the count starts again from zero
       if (lastScroll !== st.scrollY) {
-        if (lastScroll >= 0) movedAt = st.now;
+        if (lastScroll >= 0 && (!open || Math.abs(st.scrollY - openScroll) > JITTER_PX)) movedAt = st.now;
         lastScroll = st.scrollY;
       }
-      const still4 = st.now - movedAt > 420;
-      const wantOpen = pinOpen !== null ? true : pinShort ? false : still4;
+      const onScreen = Math.min(rect.bottom, st.vh) - Math.max(rect.top, 0) > rect.height * 0.5;
+      if (!onScreen) movedAt = st.now;
+      const settled = st.now - movedAt > STILL_MS && !document.hidden;
+      const wantOpen = pinOpen !== null ? true : pinShort ? false : settled;
       if (pinOpen === null) {
         simT += dt;
         water.step(dt, simT);
@@ -1238,19 +1277,19 @@ export function mountFalls(host: HTMLElement) {
       if (wantOpen && !open) {
         open = true;
         openedAt = st.now;
+        openScroll = st.scrollY;
         R.open();
-        camAcc = 1 / CAMERA_FPS;
+        nextFrameAt = st.now;
       } else if (!wantOpen && open) {
         open = false;
       }
       // the stack: a frame every 1/15 s while open (none more once held)
       if (open && pinOpen === null) {
-        camAcc += dt;
-        let k = 0;
-        while (camAcc >= 1 / CAMERA_FPS && k < 3) {
-          camAcc -= 1 / CAMERA_FPS;
+        // on the camera's own clock: a frame when one is due, never more than one per animation frame, and no debt
+        // carried over a stall (a frame that comes late moves the next one on)
+        if (st.now >= nextFrameAt) {
           if (R.n < 9999) R.addFrame(water);
-          k++;
+          nextFrameAt = Math.max(nextFrameAt + 1000 / CAMERA_FPS, st.now + 1000 / CAMERA_FPS * 0.5);
         }
       }
       // the cross-dissolve between the short shutter and the mean
@@ -1260,7 +1299,7 @@ export function mountFalls(host: HTMLElement) {
       if (mixK < 0.999 || !open) R.exposeLive(water);
       // drops on the glass while the shutter is open
       if (pinDrops === null) {
-        if (open && R.n > 14 && dr() < dt * 7 && drops.length < 46) spawnDrop(st.now);
+        if (open && R.n > 8 && dr() < dt * 7 && drops.length < 46) spawnDrop(st.now);
         for (const d of drops) {
           const age = (st.now - d.born) / 1000;
           if (!d.run) {
@@ -1295,7 +1334,7 @@ export function mountFalls(host: HTMLElement) {
       mistK += (mistTarget - mistK) * Math.min(1, dt / (open ? 1.2 : 0.4));
       state.mist = mistK;
       R.show(mixK, drops, st.now / 1000, mistK);
-      setRead(open && R.n > 0 ? `${R.n} frames · ${(R.n / CAMERA_FPS).toFixed(1)} s` : 'shutter 1/500 s');
+      setRead(open && R.n > 0 ? `${R.n} frames · ${((st.now - openedAt) / 1000).toFixed(1)} s open` : 'shutter 1/500 s');
     },
   };
 }
