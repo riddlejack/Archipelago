@@ -83,8 +83,18 @@ const domeFt = Math.round(DOME_M / 0.3048);
     display: block;
     touch-action: pan-y;
   }
+  /* The focus layer is for the keyboard only and the canvases take no clicks: the pointer and a finger reach the
+     lamps through the pin (the layer reads the pointer itself), and nothing can ever lie over the sentence or its
+     About. */
+  .plan__focus,
+  .plan__canvas {
+    pointer-events: none;
+  }
   .plan__focus {
     outline: none;
+    touch-action: pan-y;
+  }
+  .plan__pin {
     touch-action: pan-y;
   }
   .plan__text {
@@ -92,7 +102,8 @@ const domeFt = Math.round(DOME_M / 0.3048);
     left: 24px;
     bottom: 28px;
     width: min(270px, calc(100% - 48px));
-    z-index: 2;
+    z-index: 3;
+    pointer-events: auto;
     /* the sheet's lines run under the words: a soft black halo keeps them legible, no panel */
     text-shadow: 0 0 3px #030304, 0 0 8px #030304, 0 0 14px #030304;
     transition: opacity 200ms linear;
