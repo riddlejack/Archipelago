@@ -13,9 +13,7 @@ const wettest = [...mountains.hours].sort((a, b) => (b.precipitation as number) 
 ---
 
 <div class="au-slot au-slot--valley valley" data-au-slot="valley">
-  <div class="valley__frame" data-valley-frame>
-    <canvas class="valley__canvas" data-valley-canvas aria-hidden="true"></canvas>
-  </div>
+  <div class="valley__frame" data-valley-frame aria-hidden="true"></div>
   <div class="valley__cap" data-valley-cap>
     <p class="valley__lead">The Jamison Valley that afternoon: a third of an inch of rain between two and three, then fog.</p>
     <p class="valley__clock" data-valley-clock aria-live="off">
@@ -82,19 +80,16 @@ const wettest = [...mountains.hours].sort((a, b) => (b.precipitation as number) 
     box-sizing: border-box;
     padding: 0 24px;
   }
+  /* The valley itself is drawn behind the page across the whole window (_mountains-valley.ts); this is the room it
+     takes in the column, with no box of its own. */
   .valley__frame {
     position: relative;
     height: calc(80vh - 104px);
     min-height: 320px;
-    overflow: hidden;
-    background: linear-gradient(to bottom, #b9a596 0%, #c9b8a8 38%, #4f6584 52%, #2c3f5d 70%, #8c9bb1 100%);
   }
-  .valley__canvas {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    display: block;
+  .room[data-room='australia'] #mountains > .visit__label {
+    position: relative;
+    z-index: 2;
   }
   .valley__cap {
     position: relative;
@@ -183,9 +178,8 @@ const wettest = [...mountains.hours].sort((a, b) => (b.precipitation as number) 
       padding: 0;
     }
     .valley__frame {
-      height: auto;
+      height: 58vh;
       min-height: 0;
-      aspect-ratio: 4 / 3;
     }
     .valley__cap {
       padding: 10px 16px 18px;
