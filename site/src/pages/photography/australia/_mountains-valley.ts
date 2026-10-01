@@ -202,9 +202,12 @@ void main(){
   float fogFoot = smoothstep(0.6, 0.95, bandY);
   col = mix(col, uFog * uWet.w, fogFoot * 0.55);
   float aFoot = 1.0 - smoothstep(0.76, 1.06, bandY);
-  // a long, soft falloff: no edge where the rail's shade ends
-  float rail = uBand.z > 0.0 ? 1.0 - smoothstep(-0.2 * uBand.z, uBand.z + 520.0 * uBand.w, cpx.x) : 0.0;
-  float a = aTop * aFoot * (1.0 - 0.66 * rail);
+  // behind the rail the scene thins into the dark like fog thinning: a long falloff (over 400 px past the rail) whose
+  // edge wanders with the valley's own fog noise, so no boundary can be seen
+  float wob = (N(vec2(cpx.y / uRes.y * 1.3 + T8 * 0.01, 0.73)).r - 0.5) * 260.0 * uBand.w + (N(vec2(cpx.y / uRes.y * 5.0, cpx.x / uRes.x * 2.0 + 0.2)).g - 0.5) * 120.0 * uBand.w;
+  float rail = uBand.z > 0.0 ? 1.0 - smoothstep(-0.3 * uBand.z, uBand.z + 460.0 * uBand.w, cpx.x + wob) : 0.0;
+  rail = pow(rail, 1.4);
+  float a = aTop * aFoot * (1.0 - 0.7 * rail);
   float grain = (N(gl_FragCoord.xy / 512.0 + vec2(rnd, fract(rnd * 7.0))).a - 0.5);
   col += col * grain * 0.06;
   col += (rnd - 0.5) / 255.0;

@@ -37,23 +37,30 @@ const SHORT_S = 1 / 500;
 const CLIFF_M = 8;
 const G = 9.81;
 /**
- * Where the water comes over the crest, as in Untitled-8: broad veils left of centre where the dome is highest, a narrower
- * one to the right, thin trickles at the sides. u (fraction of the band's width), half-width (fraction), flow (0..1).
+ * The falls, as in Untitled-8 and BlueMountainsLongExposure: a broad main curtain left of centre that strikes a ledge at
+ * mid-height and fans again, a narrower side fall, a thin trickle. cx and w: the centre and half-width at the lip
+ * (fractions of the band's width); spread: how much it widens over the fall; ledge: the band height where it strikes
+ * stone (negative: none); fan: how much it fans below the ledge; seed.
  */
-const FLOWS: { u: number; w: number; f: number }[] = [
-  { u: 0.205, w: 0.0261, f: 0.45 },
-  { u: 0.29, w: 0.0653, f: 1 },
-  { u: 0.375, w: 0.0406, f: 0.85 },
-  { u: 0.455, w: 0.0725, f: 1 },
-  { u: 0.555, w: 0.0435, f: 0.75 },
-  { u: 0.64, w: 0.0319, f: 0.7 },
-  { u: 0.72, w: 0.0101, f: 0.45 },
-  { u: 0.775, w: 0.0232, f: 0.38 },
-  { u: 0.815, w: 0.0072, f: 0.32 },
-  { u: 0.865, w: 0.0174, f: 0.3 },
-  { u: 0.9, w: 0.0058, f: 0.25 },
-  { u: 0.115, w: 0.0058, f: 0.22 },
+export const FALLS = [
+  { cx: 0.36, w: 0.084, spread: 0.3, flow: 1.15, ledge: 0.57, fan: 0.5, seed: 1.3 },
+  { cx: 0.655, w: 0.022, spread: 0.55, flow: 0.7, ledge: -1, fan: 0, seed: 4.1 },
+  { cx: 0.838, w: 0.0065, spread: 1.2, flow: 0.45, ledge: -1, fan: 0, seed: 7.7 },
 ];
+const BASE_V = 0.93;
+/** the wander of a fall's centre with drop (m) and time (s), shared with the shader */
+const wanderOf = (seed: number, dm: number, t: number) => 0.03 * Math.sin(t * 0.23 + seed * 5 + dm * 0.32) * (dm / CLIFF_M) + 0.008 * Math.sin(t * 0.11 + seed) + 0.012 * Math.sin(dm * 0.55 + seed * 2) * (dm / CLIFF_M);
+/** a fall's centre and half-width (fractions of the band) at band height v */
+function fallAt(f: (typeof FALLS)[number], lip: number, v: number, t: number) {
+  const dm = Math.max(0, (v - lip) * CLIFF_M);
+  const below = f.ledge > 0 && v > f.ledge;
+  const d1 = below ? (f.ledge - lip) * CLIFF_M : dm;
+  let w = f.w * (1 + (f.spread * d1) / CLIFF_M);
+  const d2 = below ? (v - f.ledge) * CLIFF_M : 0;
+  if (below) w *= 1 + (f.fan * d2) / 4;
+  const c = f.cx + wanderOf(f.seed, dm, t) + (below ? 0.012 * Math.sin(f.seed * 3 + d2 * 0.8) : 0);
+  return { c, w, dm, below, d2 };
+}
 const MAXP = 64000;
 /** the heightfield's grid */
 const HF_W = 480;
@@ -193,6 +200,8 @@ const ROCK_FS = `#version 300 es
 precision highp float;
 uniform vec2 uRes;
 uniform sampler2D uHF;   // r dome, g riser, b sky, a tree
+uniform vec3 uLedge;     // the main fall's ledge: x from, x to, y
+uniform float uLedgeMid; // its line's pivot (the fall's lip centre)
 out vec4 o;
 float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -228,8 +237,8 @@ void main(){
   float bed = fbm(vec2(p.x * 3.0, p.y * 60.0 + fbm(p * 4.0) * 6.0));
   float grain = fbm(p * 140.0);
   float crack = smoothstep(0.012, 0.0, abs(fbm(vec2(p.x * 3.0, p.y * 0.7) + 4.0) - 0.5)) * 0.6;
-  vec3 rockDark = vec3(0.003, 0.009, 0.016);
-  vec3 rockFace = vec3(0.05, 0.095, 0.125);
+  vec3 rockDark = vec3(0.012, 0.024, 0.034);
+  vec3 rockFace = vec3(0.1, 0.16, 0.2);
   vec3 col = mix(rockDark, rockFace, clamp(lit * 0.7 + dome * 0.5 - 0.15, 0.0, 1.0));
   col *= 0.75 + 0.5 * bed * (0.6 + 0.4 * grain);
   col *= 1.0 - 0.5 * crack;
@@ -241,9 +250,27 @@ void main(){
   float above = texture(uHF, tuv - vec2(0.0, px.y * 3.0)).g;
   float lip = max(0.0, rs - above) ;
   float below = texture(uHF, tuv + vec2(0.0, px.y * 7.0)).g;
-  col *= 1.0 - 0.6 * rs;
+  col *= 1.0 - 0.45 * rs;
   col += vec3(0.03, 0.06, 0.08) * smoothstep(0.1, 0.5, lip) * smoothstep(0.45, 0.75, fbm(p * vec2(18.0, 3.0)));
   col *= 1.0 - 0.3 * below * (1.0 - rs);
+  // vertical staining where water has run for years, and moss-dark patches in the damp recesses
+  float stain = fbm(vec2(p.x * 26.0, p.y * 1.2 + 3.0));
+  col *= 0.78 + 0.32 * smoothstep(0.3, 0.75, stain);
+  float moss = smoothstep(0.58, 0.75, fbm(p * 3.4 + 11.0)) * (1.0 - lit * 0.6);
+  col = mix(col, vec3(0.03, 0.045, 0.032), moss * 0.55);
+  // wet highlights on the convex faces, where the overcast catches them
+  col += vec3(0.05, 0.09, 0.11) * pow(lit, 3.0) * smoothstep(0.3, 0.9, dome) * (0.4 + 0.6 * fbm(p * vec2(9.0, 30.0)));
+  // the main fall's ledge at mid-height: a lit, wet lip, the shadow under its overhang
+  {
+    float lx0 = uLedge.x, lx1 = uLedge.y, ly = uLedge.z;
+    float rag = (fbm(vec2(uv.y * 30.0, 9.0)) - 0.5) * 0.04;
+    float span = smoothstep(lx0 - 0.05 + rag, lx0 + 0.04 + rag, uv.x) * (1.0 - smoothstep(lx1 - 0.04 - rag, lx1 + 0.05 - rag, uv.x));
+    float line = ly + 0.022 * sin(uv.x * 23.0 + 1.0) + 0.009 * sin(uv.x * 61.0 + 2.0) - (uv.x - uLedgeMid) * 0.12 + (fbm(vec2(uv.x * 40.0, 2.0)) - 0.5) * 0.006;
+    float dy = uv.y - line;
+    col = col * (1.0 - 0.7 * span * (dy > 0.0 ? exp(-dy / 0.06) : 0.0));
+    col += vec3(0.06, 0.1, 0.13) * span * exp(-(dy / 0.006) * (dy / 0.006)) * (0.5 + 0.5 * fbm(vec2(uv.x * 30.0, 1.0)));
+    col += vec3(0.03, 0.05, 0.065) * span * (dy < 0.0 ? exp(dy / 0.03) : 0.0);
+  }
   // the crest's overhang: a wet rim catching the sky right at the lip, deep shadow under it
   float sk1 = texture(uHF, tuv - vec2(0.0, px.y * 2.0)).b;
   float sk2 = texture(uHF, tuv - vec2(0.0, px.y * 9.0)).b;
@@ -252,7 +279,7 @@ void main(){
   col *= 1.0 - 0.55 * max(sk2, sk3 * 0.7) * (1.0 - sk1);
   // the far wall to the right, set back behind the fall: paler with the mist between, less distinct
   float farW = smoothstep(0.8, 0.86, uv.x + (fbm(vec2(uv.y * 5.0, 2.0)) - 0.5) * 0.06);
-  col = mix(col, vec3(0.05, 0.085, 0.11) * (0.8 + 0.4 * fbm(p * vec2(4.0, 12.0))), farW * 0.75);
+  col = mix(col, vec3(0.085, 0.13, 0.16) * (0.75 + 0.5 * fbm(p * vec2(4.0, 12.0))), farW * 0.7);
   col *= 1.0 - 0.6 * smoothstep(0.012, 0.0, abs(uv.x + (fbm(vec2(uv.y * 5.0, 2.0)) - 0.5) * 0.06 - 0.81));
   // the trees' shadow just under the crest, and the pool's dark water and mist at the foot
   col = mix(col, vec3(0.025, 0.05, 0.065), smoothstep(0.88, 1.0, uv.y) * 0.6);
@@ -262,7 +289,7 @@ void main(){
     vec3 c = sky * (0.97 + 0.03 * fbm(p * 3.0));
     float lf = fbm(p * 70.0) * 0.6 + fbm(p * 260.0) * 0.4;
     // the trees run down to the stone: take their cover from just above where the crest blurs
-    float ta = max(H.a, texture(uHF, tuv - vec2(0.0, px.y * 2.5)).a);
+    float ta = max(max(H.a, texture(uHF, tuv - vec2(0.0, px.y * 2.5)).a), texture(uHF, tuv - vec2(0.0, px.y * 5.0)).a);
     c = mix(c, vec3(0.02, 0.03, 0.035), smoothstep(0.42, 0.8, ta * (0.5 + lf)));
     col = mix(col, c, skyK);
   }
@@ -311,6 +338,121 @@ void main(){
   float d = length(vec2(dx, vL.y)) / vR;
   float a = exp(-d * d * 2.2) * vB;
   o = vec4(uWater * a, a);
+}`;
+
+// The body of the falls as a flowing field, not particles: per pixel, which fall and where across it; the water's
+// time of flight from the lip (or the ledge) sets the phase of anisotropic, domain-warped noise that moves down with the
+// water at free-fall speed, so the film leaving the lip is smooth and coherent, thickens into braided ropes that wander
+// and converge, and breaks into lumps and beads lower down, with ragged edges. The shutter integrates it: one sample at
+// 1/500 s (a sharp, glittering snapshot), many across 1/15 s (each stack frame), and the running mean of those frames is
+// silk with bright cores and gauzy edges. Light from above and the front: thick ropes bright, a shade on their lee side.
+// Mist at the ledge's impact and the plunge pool drifts up on its own clock.
+const WATER_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uRock;
+uniform sampler2D uN;
+uniform vec2 uRes;
+uniform float uAsp;
+uniform float uT;
+uniform float uShutter;
+uniform vec4 uFA[3];   // cx, w, spread, flow
+uniform vec4 uFB[3];   // lip v, ledge v, fan, seed
+out vec4 o;
+float N1(vec2 p){ return texture(uN, p).r; }
+const float CM = ${CLIFF_M.toFixed(1)};
+// one fall's thickness and glitter at uv, time t
+// the ledge's line, the same in the rock's drawing
+float ledgeLine(float x, float ly, float mid){ return ly + 0.022 * sin(x * 23.0 + 1.0) + 0.009 * sin(x * 61.0 + 2.0) - (x - mid) * 0.12; }
+vec2 fall(int i, vec2 uv, float t, bool lowerSeg){
+  vec4 A = uFA[i]; vec4 B = uFB[i];
+  if (uv.y < B.x - 0.02) return vec2(0.0);
+  float dm = max(0.0, uv.y - B.x) * CM;
+  bool below = B.y > 0.0 && lowerSeg;
+  float d1 = below ? (B.y - B.x) * CM : dm;
+  float w = A.y * (1.0 + A.z * d1 / CM);
+  float d2 = below ? max(0.0, uv.y - B.y) * CM : 0.0;
+  if (below) w *= 1.0 + B.z * d2 / 4.0;
+  // the curtain drifts and sways: slowly in time, more the farther it has fallen, and bends with the air
+  float c = A.x + 0.03 * sin(t * 0.23 + B.w * 5.0 + dm * 0.32) * (dm / CM) + 0.008 * sin(t * 0.11 + B.w) + 0.012 * sin(dm * 0.55 + B.w * 2.0) * (dm / CM) + (below ? 0.012 * sin(B.w * 3.0 + d2 * 0.8) : 0.0);
+  float xl = (uv.x - c) / w;
+  if (abs(xl) > 1.7) return vec2(0.0);
+  // time of flight: from the lip, or (restarting slowly) from the ledge
+  float T = below ? sqrt(2.0 * (d2 + 0.1) / 9.81) + 1.3 : sqrt(2.0 * dm / 9.81);
+  float ph = T - t;
+  // lateral position in units of the lip's width, so ropes keep their count as the fall widens
+  float xs = xl * A.y * uAsp;
+  // ragged, wandering edges, more so lower down
+  float en = texture(uN, vec2(xs * 1.3 + B.w, ph * 0.33)).g - 0.5;
+  float prof = 1.0 - smoothstep(0.45, 1.1, abs(xl + en * (0.5 + 0.7 * dm / CM)));
+  // braiding: the ropes' positions wander along the fall
+  float warp = (texture(uN, vec2(B.w * 0.3 + ph * 0.045, xs * 0.6)).b - 0.5) * 0.12;
+  float ropes = texture(uN, vec2((xs + warp) * 3.2 + B.w, ph * 0.05)).r;
+  float ropes2 = texture(uN, vec2((xs - warp * 0.7) * 7.0 + B.w * 2.0, ph * 0.11 + 0.37)).r;
+  float film = 0.22 + 0.9 * smoothstep(0.4, 0.8, ropes * 0.65 + ropes2 * 0.45);
+  // breakup with the drop: lumps, gaps, beads
+  float brk = smoothstep(0.3, 5.5, below ? d2 + 2.0 : dm);
+  float lump = texture(uN, vec2((xs + warp * 0.4) * 16.0 + B.w * 3.0, ph * 1.6)).a;
+  float th = prof * film * mix(1.0, 0.25 + 1.5 * smoothstep(0.38, 0.72, lump), 0.65 * brk) * A.w;
+  // over the lip: the water comes round the crest's edge, thin and bright, the lip itself ragged
+  float lipK = smoothstep(B.x - 0.02 + (en - 0.0) * 0.012, B.x + 0.015, uv.y);
+  th *= lipK * (1.0 + 0.6 * (1.0 - smoothstep(B.x, B.x + 0.05, uv.y)));
+  // the lee shade of each rope (light from the upper left)
+  float rl = texture(uN, vec2((xs + warp - 0.012) * 3.2 + B.w, ph * 0.05)).r;
+  th *= 0.8 + 0.35 * clamp((rl - ropes) * 6.0 + 0.5, 0.0, 1.0);
+  float glint = pow(lump, 14.0) * brk * prof * 2.5;
+  return vec2(th, glint);
+}
+void main(){
+  vec2 uv = vec2(gl_FragCoord.x / uRes.x, 1.0 - gl_FragCoord.y / uRes.y);
+  vec3 rock = texture(uRock, gl_FragCoord.xy / uRes).rgb;
+  int S = uShutter > 0.01 ? 10 : 1;
+  float th = 0.0, glt = 0.0;
+  for (int k = 0; k < 10; k++){
+    if (k >= S) break;
+    float t = uT - uShutter * (float(k) + 0.5) / float(S);
+    for (int i = 0; i < 3; i++){
+      vec2 f;
+      if (uFB[i].y > 0.0){
+        // across the ledge the upper fall gives way to the lower one along the ledge's own line
+        float ln = ledgeLine(uv.x, uFB[i].y, uFA[i].x);
+        float kk = smoothstep(ln - 0.006, ln + 0.014, uv.y);
+        vec2 fu = kk < 0.999 ? fall(i, uv, t, false) * (1.0 - smoothstep(ln - 0.004, ln + 0.004, uv.y)) : vec2(0.0);
+        vec2 fl = kk > 0.001 ? fall(i, uv, t, true) : vec2(0.0);
+        f = fu + fl * kk;
+      } else f = fall(i, uv, t, false);
+      th += f.x; glt += f.y;
+    }
+  }
+  th /= float(S);
+  glt /= float(S);
+  float a = clamp(th * 1.25, 0.0, 1.0);
+  vec3 wc = mix(vec3(0.36, 0.5, 0.62), vec3(0.95, 0.98, 1.0), smoothstep(0.15, 1.0, th)) * min(th, 1.5) * 1.3;
+  vec3 col = rock * (1.0 - a * 0.8) + wc + vec3(0.9, 0.95, 1.0) * glt * (uShutter > 0.01 ? 0.25 : 1.0);
+  // mist: blooming where the main fall strikes the ledge, and over the plunge pool, drifting up
+  vec4 A0 = uFA[0]; vec4 B0 = uFB[0];
+  float asp = uAsp;
+  vec2 lp = vec2((uv.x - A0.x) * asp / (A0.y * asp * 2.4), (uv.y - B0.y) / 0.08);
+  float m1 = exp(-dot(lp, lp) * 0.9) * (0.55 + 0.45 * texture(uN, uv * vec2(3.0, 2.0) + vec2(0.0, uT * 0.05)).g);
+  float m2 = smoothstep(0.72, 1.0, uv.y) * (0.45 + 0.55 * texture(uN, uv * vec2(2.2, 1.6) + vec2(uT * 0.01, uT * 0.06)).r) * smoothstep(0.05, 0.25, uv.x) * smoothstep(0.98, 0.75, uv.x);
+  col += vec3(0.45, 0.55, 0.64) * (m1 * 0.32 + m2 * 0.3);
+  o = vec4(col, 1.0);
+}`;
+
+const NOISE_FS = `#version 300 es
+precision highp float;
+uniform vec2 uSize;
+out vec4 o;
+vec2 h2(vec2 p, float s){ p = vec2(dot(p, vec2(127.1, 311.7)) + s, dot(p, vec2(269.5, 183.3)) + s * 1.7); return -1.0 + 2.0 * fract(sin(p) * 43758.5453123); }
+float gn(vec2 p, float per, float s){
+  vec2 i = floor(p), f = fract(p); vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  float a = dot(h2(mod(i, per), s), f), b = dot(h2(mod(i + vec2(1, 0), per), s), f - vec2(1, 0));
+  float c = dot(h2(mod(i + vec2(0, 1), per), s), f - vec2(0, 1)), d = dot(h2(mod(i + vec2(1, 1), per), s), f - vec2(1, 1));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+float fbm(vec2 uv, float per, float s, int oct){ float v = 0.0, a = 0.5, t = 0.0; for (int k = 0; k < 7; k++){ if (k >= oct) break; v += a * gn(uv * per, per, s + float(k) * 13.1); t += a; a *= 0.5; per *= 2.0; } return v / t; }
+void main(){
+  vec2 uv = gl_FragCoord.xy / uSize;
+  o = clamp(vec4(fbm(uv, 4.0, 1.0, 6) * 0.9 + 0.5, fbm(uv, 8.0, 5.0, 5) * 0.9 + 0.5, fbm(uv, 2.0, 9.0, 4) * 0.9 + 0.5, fbm(uv, 16.0, 17.0, 3) * 0.9 + 0.5), 0.0, 1.0);
 }`;
 
 const COPY_FS = `#version 300 es
@@ -379,8 +521,8 @@ void main(){
     float inR = smoothstep(edgeR - soft, edgeR + soft, yd);
     float rimL = (1.0 - smoothstep(0.0, soft * 6.0, abs(yd - edgeL - soft * 3.0))) * inL;
     float rimR = (1.0 - smoothstep(0.0, soft * 6.0, abs(yd - edgeR - soft * 3.0))) * inR;
-    col = mix(col, vec3(0.006, 0.011, 0.016), max(inL, inR) * 0.97);
-    col += vec3(0.05, 0.08, 0.1) * max(rimL, rimR) * 0.6;
+    col = mix(col, vec3(0.012, 0.02, 0.026) * (0.8 + 0.4 * h(floor(gl_FragCoord.xy / 3.0))), max(inL, inR) * 0.97);
+    col += vec3(0.09, 0.13, 0.15) * max(rimL, rimR) * 0.7;
   }
   // the drops: each a tiny lens, the scene behind it upside down and smaller, a dark rim, a highlight
   for (int i = 0; i < 48; i++){
@@ -430,31 +572,20 @@ function rng(seed: number) {
 }
 
 class Water {
-  // x, y, vx, vy, r, b, life, kind (0 water, 1 spray, 2 mist, 3 glint), state (0 on the rock, 1 falling), from step, land
+  // x, y, vx, vy, r, b, life, kind (1 spray, 2 mist, 3 bead), -, -, -
   static S = 11;
   p = new Float32Array(MAXP * Water.S);
   n = 0;
-  strands: { u: number; flow: number; phase: number; wob: number }[] = [];
+  /** simulation time (s): the water field's clock */
+  t = 0;
   private r = rng(4071);
   W = 1;
   H = 1;
-  constructor() {
-    const r = this.r;
-    // each flow is a bundle of threads about a pixel and a half apart, fullest in its middle
-    for (const f of FLOWS) {
-      const n = Math.max(2, Math.round(f.w * 2 * 520));
-      for (let i = 0; i < n; i++) {
-        const t = (i + 0.5) / n;
-        const core = Math.exp(-((t - 0.5) * (t - 0.5)) / 0.06);
-        this.strands.push({ u: f.u + (t - 0.5) * 2 * f.w + (r() - 0.5) * (f.w / n), flow: f.f * (0.25 + 0.75 * core) * (0.5 + r()), phase: r() * 100, wob: 0.3 + r() * 0.9 });
-      }
-    }
-  }
   size(W: number, H: number) {
     this.W = W;
     this.H = H;
   }
-  private add(x: number, y: number, vx: number, vy: number, rad: number, b: number, life: number, kind: number, state = 0, from = -99, land = 0) {
+  private add(x: number, y: number, vx: number, vy: number, rad: number, b: number, life: number, kind: number) {
     if (this.n >= MAXP) return;
     const o = this.n++ * Water.S;
     const p = this.p;
@@ -466,121 +597,69 @@ class Water {
     p[o + 5] = b;
     p[o + 6] = life;
     p[o + 7] = kind;
-    p[o + 8] = state;
-    p[o + 9] = from;
-    p[o + 10] = land;
   }
   step(dt: number, t: number) {
+    this.t = t;
     const W = this.W;
     const H = this.H;
     const r = this.r;
-    const R = rock();
     const ppm = H / CLIFF_M;
     const g = G * ppm;
-    // emit along the crest: water arrives in clumps, so a short exposure sees beads strung along each thread
-    const rate = 330;
-    for (const s of this.strands) {
-      const c = Math.sin(t * (6.0 + s.wob * 5) + s.phase) + 0.7 * Math.sin(t * (2.1 + s.wob) + s.phase * 1.7);
-      const pulse = Math.max(0, 0.4 + 0.6 * c) * (0.75 + 0.25 * Math.sin(t * 0.29 + s.phase));
-      let k = rate * s.flow * pulse * dt;
+    for (const f of FALLS) {
+      const lip = crestAt(f.cx) + 0.004;
+      // beads breaking off the ragged edges, more lower down, flung a little outward
+      let k = dt * 260 * f.flow * (0.4 + f.w * 12);
       while (k > 0) {
         if (r() < k) {
-          const u = s.u + Math.sin(t * 0.7 * s.wob + s.phase) * 0.0012 + (r() - 0.5) * 0.0015;
-          const y = crestAt(u) * H + 1 + r() * 2;
-          const glint = r() < 0.025;
-          // over the lip and into free fall, thrown a little outward: a waterfall off an overhang, not a stream down a slope
-          const gi = Math.min(HF_W - 1, Math.max(0, u * HF_W)) | 0;
-          const gj = Math.min(HF_H - 1, Math.max(0, (y / H) * HF_H + 2)) | 0;
-          this.add(u * W, y, (r() - 0.5) * 0.12 * ppm, (0.6 + r() * 0.6) * ppm, glint ? 0.55 : 0.6 + r() * 0.8, glint ? 1.5 : 0.24 + r() * 0.24, 5, glint ? 3 : 0, 1, R.step[gj * HF_W + gi], 0.6 + r() * 0.3);
+          const v = lip + Math.pow(r(), 0.7) * (BASE_V - lip);
+          const at = fallAt(f, lip, v, t);
+          const side = r() < 0.5 ? -1 : 1;
+          const x = (at.c + side * at.w * (0.75 + r() * 0.35)) * W;
+          const fallV = Math.sqrt(2 * G * (at.below ? at.d2 + 0.1 : Math.max(0.05, at.dm))) * ppm;
+          this.add(x, v * H, side * (0.15 + r() * 0.6) * ppm, fallV * (0.85 + r() * 0.2), 0.5 + r() * 0.6, 0.35 + r() * 0.3, 0.12 + r() * 0.25, 3);
         }
         k -= 1;
       }
-    }
-    // spray haze where the water spills over the crest, as in Untitled-8
-    for (const f of FLOWS) {
-      if (r() < dt * 22 * f.f * (f.w / 0.03)) {
-        const u = f.u + (r() - 0.5) * 2 * f.w;
-        this.add(u * W, crestAt(u) * H + 4 + r() * 10, (r() - 0.5) * 0.3 * ppm, (0.05 + r() * 0.25) * ppm, 10 + r() * 16, 0.02 + r() * 0.02, 1.5 + r() * 1.5, 2);
+      // where it strikes the ledge: spray thrown up and out, and mist
+      if (f.ledge > 0) {
+        const at = fallAt(f, lip, f.ledge - 0.002, t);
+        let k2 = dt * 220 * f.flow;
+        while (k2 > 0) {
+          if (r() < k2) this.add((at.c + (r() * 2 - 1) * at.w * 1.1) * W, f.ledge * H, (r() - 0.5) * 2.6 * ppm, -(0.4 + r() * 1.6) * ppm, 0.45 + r() * 0.55, 0.32 + r() * 0.25, 0.25 + r() * 0.45, 1);
+          k2 -= 1;
+        }
+        if (r() < dt * 7) this.add((at.c + (r() - 0.5) * at.w * 2) * W, f.ledge * H, (r() - 0.5) * 0.4 * ppm, -(0.1 + r() * 0.3) * ppm, 18 + r() * 26, 0.03 + r() * 0.02, 1.5 + r() * 1.5, 2);
       }
+      // the plunge: spray off the pool and mist
+      const atB = fallAt(f, lip, BASE_V, t);
+      let k3 = dt * 160 * f.flow * (0.5 + f.w * 10);
+      while (k3 > 0) {
+        if (r() < k3) this.add((atB.c + (r() * 2 - 1) * atB.w) * W, BASE_V * H + r() * 6, (r() - 0.5) * 2.4 * ppm, -(0.5 + r() * 1.8) * ppm, 0.45 + r() * 0.55, 0.3, 0.3 + r() * 0.5, 1);
+        k3 -= 1;
+      }
+      if (r() < dt * 6 * (0.4 + f.w * 12)) this.add((atB.c + (r() - 0.5) * atB.w * 2.5) * W, H * (0.9 + r() * 0.08), (r() - 0.5) * 0.3 * ppm, -(0.08 + r() * 0.2) * ppm, 26 + r() * 40, 0.03 + r() * 0.03, 3 + r() * 3, 2);
     }
-    // mist at the foot, slow and large
-    if (r() < dt * 6) this.add((0.18 + r() * 0.55) * W, H * (0.92 + r() * 0.1), (r() - 0.5) * 0.3 * ppm, -(0.08 + r() * 0.2) * ppm, 24 + r() * 40, 0.03 + r() * 0.03, 3 + r() * 3, 2);
     const p = this.p;
     const S = Water.S;
     let j = 0;
     for (let i = 0; i < this.n; i++) {
       const o = i * S;
-      let x = p[o];
-      let y = p[o + 1];
+      const kind = p[o + 7];
       let vx = p[o + 2];
       let vy = p[o + 3];
-      const kind = p[o + 7];
-      let state = p[o + 8];
-      let from = p[o + 9];
-      let land = p[o + 10];
-      let life = p[o + 6] - dt;
-      if (kind === 2 || kind === 1) {
-        if (kind === 1) vy += g * dt;
-        vx *= 1 - dt * (kind === 1 ? 1.2 : 0.2);
-        x += vx * dt;
-        y += vy * dt;
-      } else {
-        const gi = Math.min(HF_W - 1, Math.max(0, (x / W) * HF_W)) | 0;
-        const gj = Math.min(HF_H - 1, Math.max(0, (y / H) * HF_H)) | 0;
-        const k = gj * HF_W + gi;
-        if (state === 0) {
-          // on the rock: sliding down the bench and toward the gullies between the domes, held back by the stone
-          vy += g * 0.5 * dt;
-          vx += -R.gu[k] * 0.7 * ppm * dt;
-          vx *= 1 - 2.2 * dt;
-          vy = Math.min(vy, 3.4 * ppm);
-          x += vx * dt;
-          y += vy * dt;
-          // off a ledge: it leaves the stone and falls free
-          if (R.riser[k] > 0.2 && R.frac[k] > 0.7) {
-            state = 1;
-            from = R.step[k];
-            // how far it falls before it meets stone again: farther off the strongest ledges (overhangs)
-            land = 0.12 + 0.75 * R.strength[k] * R.strength[k] * (0.6 + r() * 0.7);
-            vx += (r() - 0.5) * 0.25 * ppm;
-          }
-        } else {
-          vy += g * dt;
-          vx *= 1 - 0.05 * dt;
-          // the sheet breathes and frays as it falls
-          vx += (r() - 0.5) * 1.8 * ppm * dt;
-          x += vx * dt;
-          y += vy * dt;
-          const s2 = R.step[k];
-          // it meets stone only on a real ledge; elsewhere it falls on past the face to the foot
-          if (s2 > from && R.strength[k] > 0.55 && R.frac[k] < 0.6 && R.frac[k] > 0.08 && R.sky[k] < 0.5) {
-            // it lands on the bench below: spreads, slows, and throws up a little spray and mist
-            state = 0;
-            if (r() < 0.16) for (let q = 0; q < 2; q++) this.add(x + (r() - 0.5) * 3, y - 1, (r() - 0.5) * 2.2 * ppm, -(0.3 + r() * 1.1) * ppm, 0.4 + r() * 0.5, 0.26 + r() * 0.2, 0.25 + r() * 0.4, 1);
-            if (r() < 0.0012 * (1 + vy / ppm)) this.add(x, y, (r() - 0.5) * 0.4 * ppm, -(0.05 + r() * 0.2) * ppm, 14 + r() * 22, 0.018 + r() * 0.015, 1.5 + r() * 2, 2);
-            vx = vx * 0.35 + (r() - 0.5) * 0.9 * ppm * Math.min(1, vy / (5 * ppm));
-            vy = (0.2 + r() * 0.5) * ppm;
-          }
-        }
-        if (y > H * 0.975) {
-          if (r() < 0.25) this.add(x, y, (r() - 0.5) * 2.0 * ppm, -(0.4 + r() * 1.3) * ppm, 0.5 + r() * 0.7, 0.26, 0.3 + r() * 0.4, 1);
-          if (r() < 0.004) this.add(x, H * 0.98, (r() - 0.5) * 0.4 * ppm, -(0.1 + r() * 0.25) * ppm, 20 + r() * 30, 0.03, 2 + r() * 2, 2);
-          life = -1;
-        }
-      }
+      if (kind !== 2) vy += g * dt;
+      vx *= 1 - dt * (kind === 2 ? 0.2 : 0.8);
+      const x = p[o] + vx * dt;
+      const y = p[o + 1] + vy * dt;
+      const life = p[o + 6] - dt;
       if (life <= 0 || y > H + 40 || x < -40 || x > W + 40 || y < -60) continue;
       const q = j * S;
+      if (q !== o) for (let c = 4; c < S; c++) p[q + c] = p[o + c];
       p[q] = x;
       p[q + 1] = y;
       p[q + 2] = vx;
       p[q + 3] = vy;
-      p[q + 4] = p[o + 4];
-      p[q + 5] = p[o + 5];
       p[q + 6] = life;
-      p[q + 7] = kind;
-      p[q + 8] = state;
-      p[q + 9] = from;
-      p[q + 10] = land;
       j++;
     }
     this.n = j;
@@ -602,6 +681,7 @@ export class FallsRenderer {
   private mean: { tex: WebGLTexture; fb: WebGLFramebuffer }[] = [];
   private cur = 0;
   private wipe: WebGLTexture;
+  private noise: WebGLTexture;
   private fmt: { internal: number; type: number };
   W = 1;
   H = 1;
@@ -625,11 +705,12 @@ export class FallsRenderer {
     // half-float colour targets (float where half is not renderable)
     const half = gl.getExtension('EXT_color_buffer_half_float') || gl.getExtension('EXT_color_buffer_float');
     this.fmt = half ? { internal: gl.RGBA16F, type: gl.HALF_FLOAT } : { internal: gl.RGBA8, type: gl.UNSIGNED_BYTE };
-    for (const [k, fs, vs] of [['rock', ROCK_FS, VS_Q], ['part', PART_FS, PART_VS], ['copy', COPY_FS, VS_Q], ['acc', ACC_FS, VS_Q], ['show', SHOW_FS, VS_Q]] as const) this.progs[k] = this.program(vs, fs, k);
+    for (const [k, fs, vs] of [['rock', ROCK_FS, VS_Q], ['part', PART_FS, PART_VS], ['copy', COPY_FS, VS_Q], ['acc', ACC_FS, VS_Q], ['show', SHOW_FS, VS_Q], ['water', WATER_FS, VS_Q]] as const) this.progs[k] = this.program(vs, fs, k);
     const names: Record<string, string[]> = {
-      rock: ['uRes', 'uHF'],
+      rock: ['uRes', 'uHF', 'uLedge', 'uLedgeMid'],
       part: ['uCss', 'uShutter', 'uWater'],
       copy: ['uT', 'uRes'],
+      water: ['uRock', 'uN', 'uRes', 'uAsp', 'uT', 'uShutter', 'uFA', 'uFB'],
       acc: ['uMean', 'uFrame', 'uRes', 'uK'],
       show: ['uLive', 'uMean', 'uWipe', 'uRes', 'uDpr', 'uMix', 'uTime', 'uDrop', 'uN'],
     };
@@ -663,6 +744,28 @@ export class FallsRenderer {
     gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 24, 16);
     gl.vertexAttribDivisor(2, 1);
     gl.bindVertexArray(null);
+    // tileable noise for the water field, baked once
+    {
+      const NS = 1024;
+      const bake = this.program(VS_Q, NOISE_FS, 'noise');
+      this.noise = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, this.noise);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, NS, NS, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      const fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.noise, 0);
+      gl.viewport(0, 0, NS, NS);
+      gl.useProgram(bake);
+      gl.uniform2f(gl.getUniformLocation(bake, 'uSize'), NS, NS);
+      gl.bindVertexArray(this.quad);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.deleteFramebuffer(fb);
+    }
     this.wipe = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.wipe);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([0]));
@@ -756,6 +859,12 @@ export class FallsRenderer {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, HF_W, HF_H, 0, gl.RGBA, gl.FLOAT, hf);
     this.params(gl.LINEAR);
     gl.uniform1i(U.uHF, 0);
+    {
+      const f = FALLS[0];
+      const at = fallAt(f, crestAt(f.cx) + 0.004, f.ledge - 0.01, 0);
+      gl.uniform3f(U.uLedge, at.c - at.w * 1.25, at.c + at.w * 1.35, f.ledge);
+      gl.uniform1f(U.uLedgeMid, f.cx);
+    }
     gl.bindVertexArray(this.quad);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.deleteTexture(ht);
@@ -773,16 +882,25 @@ export class FallsRenderer {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    // the rock
-    gl.useProgram(this.progs.copy);
+    // the rock and the body of the falls
+    gl.useProgram(this.progs.water);
+    const U = this.U.water;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.rock!.tex);
-    gl.uniform1i(this.U.copy.uT, 0);
-    gl.uniform2f(this.U.copy.uRes, this.canvas.width, this.canvas.height);
+    gl.uniform1i(U.uRock, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.noise);
+    gl.uniform1i(U.uN, 1);
+    gl.uniform2f(U.uRes, this.canvas.width, this.canvas.height);
+    gl.uniform1f(U.uAsp, this.W / this.H);
+    gl.uniform1f(U.uT, water.t);
+    gl.uniform1f(U.uShutter, shutter);
+    gl.uniform4fv(U.uFA, FALLS.flatMap((f) => [f.cx, f.w, f.spread, f.flow]));
+    gl.uniform4fv(U.uFB, FALLS.flatMap((f) => [crestAt(f.cx) + 0.004, f.ledge, f.fan, f.seed]));
     gl.disable(gl.BLEND);
     gl.bindVertexArray(this.quad);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    // the water, added
+    // the spray, the beads breaking off the edges, the mist: particles, added
     const n = water.n;
     const d = this.instData;
     const p = water.p;
@@ -795,7 +913,7 @@ export class FallsRenderer {
       d[q + 3] = p[o + 3];
       d[q + 4] = p[o + 4];
       // spray and mist fade as they go
-      d[q + 5] = p[o + 5] * (p[o + 7] === 0 || p[o + 7] === 3 ? Math.min(1, (5 - p[o + 6]) / 0.18) : Math.min(1, p[o + 6] * (p[o + 7] === 2 ? 0.6 : 3)));
+      d[q + 5] = p[o + 5] * Math.min(1, p[o + 6] * (p[o + 7] === 2 ? 0.6 : 4));
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.inst);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, d, 0, n * 6);
