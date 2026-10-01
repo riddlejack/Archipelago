@@ -359,8 +359,10 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     ctx.fillStyle = fade(horizonY - 12 * ppd, ground, 0).g;
     ctx.fillRect(0, horizonY - 14 * ppd, vw, 14 * ppd + 161);
     const fk = ctx.createLinearGradient(0, horizonY - 9 * ppd, 0, horizonY + 150);
-    fk.addColorStop(0, 'rgba(2,8,10,0.72)');
-    fk.addColorStop(0.3, 'rgba(2,8,10,0.6)');
+    const f0 = (9 * ppd) / (9 * ppd + 150);
+    fk.addColorStop(0, 'rgba(2,8,10,0.45)');
+    fk.addColorStop(f0, 'rgba(2,8,10,0.22)');
+    fk.addColorStop(f0 + (1 - f0) * 0.45, 'rgba(2,8,10,0.07)');
     fk.addColorStop(1, 'rgba(2,8,10,0)');
     ctx.fillStyle = fk;
     ctx.fillRect(0, horizonY - 14 * ppd, vw, 14 * ppd + 161);
@@ -370,12 +372,14 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     ctx.clip();
     ctx.fillStyle = fade(horizonY - 12 * ppd, ground, 0).g;
     ctx.fillRect(0, horizonY - 14 * ppd, vw, 14 * ppd + 161);
+    // the near land: the ground's own colour, shaded only along the ridges, so its foot is the page's
+    // ground with no band where the drawing ends
     const dk = ctx.createLinearGradient(0, horizonY - 9 * ppd, 0, horizonY + 150);
     const k0 = (9 * ppd) / (9 * ppd + 150);
-    dk.addColorStop(0, 'rgba(0,4,6,0.86)');
-    dk.addColorStop(k0, 'rgba(0,4,6,0.8)');
-    dk.addColorStop(k0 + (1 - k0) * 0.35, 'rgba(0,4,6,0.45)');
-    dk.addColorStop(k0 + (1 - k0) * 0.7, 'rgba(0,4,6,0.14)');
+    dk.addColorStop(0, 'rgba(0,4,6,0.6)');
+    dk.addColorStop(k0, 'rgba(0,4,6,0.34)');
+    dk.addColorStop(k0 + (1 - k0) * 0.4, 'rgba(0,4,6,0.14)');
+    dk.addColorStop(k0 + (1 - k0) * 0.75, 'rgba(0,4,6,0.04)');
     dk.addColorStop(1, 'rgba(0,4,6,0)');
     ctx.fillStyle = dk;
     ctx.fillRect(0, horizonY - 14 * ppd, vw, 14 * ppd + 161);
