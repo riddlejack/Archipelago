@@ -196,8 +196,7 @@ void main(){
   float pk = exp(-pow((rel + 2.5) / pkW, 2.0)) * uRich * uRich * 1.1 * rays * f2 * f2 * smoothstep(0.3, 0.9, uSharp);
   vec3 light = (col * g + uRed * rd + uPink * pk) * vW * path;
   // a sheet seen exactly edge-on can make a non-finite value; it must never reach the buffer
-  light = clamp(light, vec3(0.0), vec3(48.0));
-  if (any(isnan(light))) light = vec3(0.0);
+  light = min(max(light, vec3(0.0)), vec3(48.0));
   o = vec4(light * uOut, 1.0);
 }
 `;

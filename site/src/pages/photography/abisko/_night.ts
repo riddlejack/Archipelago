@@ -699,7 +699,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       started = true;
       fadeK = 1;
       fading = 'none';
-    } else if (fading === 'none' && Math.abs(target - clock.m) > JUMP) {
+    } else if (fading !== 'out' && Math.abs(target - clock.m) > JUMP) {
       if (shownGain < 0.02 || want !== mode) {
         clock.set(target);
       } else fading = 'out';
