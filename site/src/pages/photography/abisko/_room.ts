@@ -82,8 +82,9 @@ export function abiskoRoom(): RoomConfig {
         id: 'day',
         label: '21–23 March 2025',
         ground: 'light',
-        // The whiteout: a full screen for the drift (_day.ts) to rise, cover and clear.
-        gap: { vh: 100 },
+        // The whiteout: a screen and two thirds for the cloud bank (_day.ts, _cloud.ts) to rise from under the hunt
+        // story, cover the screen and thin away into the day page; none of it is ever behind the story.
+        gap: { vh: 170 },
         items: [
           { kind: 'label', text: 'Ice fishing on Torneträsk · Duortnosjávri' },
           { kind: 'row', cells: [{ id: PHOTO.figure }, { id: PHOTO.lying }, { id: PHOTO.hole }] },

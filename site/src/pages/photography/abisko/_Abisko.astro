@@ -37,7 +37,14 @@ const lamp = content.photos.find((p) => p.id === PHOTO.headlamps);
 const daySec = room.layout!.find((s) => s.id === 'day')!;
 const dayIds = daySec.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []));
 const lakeIds: string[] = [PHOTO.figure, PHOTO.lying, PHOTO.hole, PHOTO.panorama, PHOTO.char, PHOTO.crack, PHOTO.cabinWide, PHOTO.sled];
-const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figure };
+// The cloud's shade (_cloud.ts): the most saturated cold blue among the day photographs' light swatches.
+const dayShade = content.photos
+  .filter((p) => dayIds.includes(p.id))
+  .flatMap((p) => p.palette)
+  .filter((w): w is typeof w & { oklch: [number, number, number] } => Array.isArray(w.oklch) && w.oklch[0] >= 0.66 && w.oklch[0] <= 0.84 && w.oklch[2] >= 225 && w.oklch[2] <= 260)
+  .sort((a, b) => b.oklch[1] - a.oklch[1])[0];
+const hex3 = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figure, ...(dayShade ? { shade: hex3(dayShade.hex) } : {}) };
 ---
 
 <html lang="en">
@@ -126,6 +133,14 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figur
   /* The drift (_day.ts) replaces the plain rising whiteness once it has mounted. */
   .room[data-room='abisko'][data-drift] .room-rise {
     display: none;
+  }
+  /* Over the cloud bank the rail needs no halo: its text fades as the cloud climbs over it and returns
+     in the day inks once the bank covers it (_day.ts). */
+  .room[data-room='abisko'][data-drift] .rail {
+    text-shadow: none !important;
+  }
+  .room[data-room='abisko'] .rail__inner > * {
+    transition: none;
   }
   .room[data-room='abisko'] .rail__instrument {
     transition: opacity 300ms ease;

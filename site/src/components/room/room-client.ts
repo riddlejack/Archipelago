@@ -323,6 +323,35 @@ function mountRoom(root: HTMLElement): void {
     { passive: true },
   );
   window.addEventListener('resize', schedule, { passive: true });
+  // Any layout change (a photograph loading, a disclosure opening, a panel in the rail) re-reads the
+  // sections and gaps on the next frame, without waiting for a scroll.
+  if ('ResizeObserver' in window) {
+    const ro = new ResizeObserver(schedule);
+    ro.observe(root.querySelector('.scroll') ?? root);
+    const rail = root.querySelector('.rail__inner');
+    if (rail) ro.observe(rail);
+  }
+  // A disclosure the visitor opens or closes stays where it was on screen: whatever the browser's own
+  // scroll anchoring did, the page is moved by what is left of the summary's displacement.
+  root.addEventListener(
+    'click',
+    (e) => {
+      const summary = (e.target as Element | null)?.closest?.('summary');
+      const details = summary?.parentElement;
+      if (!summary || !(details instanceof HTMLDetailsElement)) return;
+      const before = summary.getBoundingClientRect().top;
+      details.addEventListener(
+        'toggle',
+        () => {
+          const dy = summary.getBoundingClientRect().top - before;
+          if (Math.abs(dy) > 0.5) window.scrollBy({ top: dy, behavior: 'instant' as ScrollBehavior });
+          schedule();
+        },
+        { once: true },
+      );
+    },
+    true,
+  );
 
   // --- hover and focus: exposure (CSS), dot pulse and position (here) ------------------
   const hoverOn = (id: string): void => {

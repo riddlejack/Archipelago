@@ -92,14 +92,16 @@ export function groundAt(
   for (const g of gaps) {
     if (centre < g.top) {
       // Ahead of this gap: only the whiteness rising from the bottom can show it coming.
-      const rise = g.from === 'dark' && g.to === 'light' ? clamp01((bottom - g.top) / g.height) : 0;
+      // (A gap whose layer draws its own cover, `swap`, has no plain whiteness: the layer is the rise.)
+      const rise = g.from === 'dark' && g.to === 'light' && g.swap === undefined ? clamp01((bottom - g.top) / g.height) : 0;
       return settled(ground, night, day, ease(rise));
     }
     if (centre < g.top + g.height) {
       const p = (centre - g.top) / g.height;
       const k = g.from === 'dark' && g.to === 'light' && g.swap !== undefined ? ease((p - g.swap) / 0.06) : ease(p);
       if (g.from === 'dark' && g.to === 'light') {
-        return { t: k, phase: 'whiteout', gap: p, rise: ease(clamp01((bottom - g.top) / g.height)), bg: mix(night, day, k) };
+        const rise = g.swap === undefined ? ease(clamp01((bottom - g.top) / g.height)) : 0;
+        return { t: k, phase: 'whiteout', gap: p, rise, bg: mix(night, day, k) };
       }
       if (g.from === 'light' && g.to === 'dark') {
         const bg = p < 0.5 ? mix(day, blue, ease(p * 2)) : mix(blue, night, ease((p - 0.5) * 2));

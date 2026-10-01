@@ -24,8 +24,8 @@
 // ?wind=6,270 (m/s, from degrees) and ?frost=-12 (°C) override the record; ?crack=900,-20 grows a
 // crack at that x on the screen and that y below the top of the ice-crack row, and holds it.
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
-import { INK, INK_MUTED } from '../../../components/room/room';
 import { mountTeam } from './_team';
+import { CloudBank, oklchToRGB, type CloudColours, type CloudLayer } from './_cloud';
 
 interface DW {
   t: number;
@@ -42,6 +42,8 @@ interface DayData {
   weather: Record<string, DW>;
   lake: string[];
   first: string;
+  /** the cloud's shade: a cold blue from the day photographs' swatches */
+  shade?: RGB;
 }
 
 const RAIL_MIN_W = 960;
@@ -52,8 +54,6 @@ const smooth = (x: number) => {
   const t = clamp01(x);
   return t * t * (3 - 2 * t);
 };
-const rgba = (c: RGB, a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
-const mixRGB = (a: RGB, b: RGB, k: number): RGB => [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * k)) as RGB;
 const hexRGB = (hex: string): RGB => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as RGB;
 
 /** A small seeded generator, so the drift, the frost and the cracks are the same on every visit. */
@@ -89,121 +89,31 @@ function readDebug() {
   };
 }
 
-// --- the drift ---------------------------------------------------------------------------------
-
-interface DriftLayer {
-  /** pre-rendered band: the billowed edge and the interior shading, at half resolution */
-  band: HTMLCanvasElement;
-  /** band height, CSS px */
-  h: number;
-  /** the solid colour below the band */
-  fill: RGB;
-  /** for each 8 px of x, the y in the band where the edge is half opaque */
-  edge: Float32Array;
-  /** rises s viewports per viewport scrolled, starting a0 viewports before the gap's top */
-  s: number;
-  a0: number;
-  /** horizontal drift, px per second per m/s of wind */
-  wx: number;
-}
-
-const DRIFT_SCALE = 0.5;
-const EDGE_STEP = 8;
-
-function makeDriftLayer(vw: number, vh: number, seed: number, opts: { rMin: number; rMax: number; interior: number; colour: RGB; shade: RGB; s: number; a0: number; wx: number; shadeA: number }): DriftLayer {
-  const r = rng(seed);
-  const E = vh * 0.26;
-  const h = E + opts.interior * vh;
-  const band = document.createElement('canvas');
-  band.width = Math.ceil(vw * DRIFT_SCALE);
-  band.height = Math.ceil(h * DRIFT_SCALE);
-  const ctx = band.getContext('2d')!;
-  ctx.scale(DRIFT_SCALE, DRIFT_SCALE);
-  const base = E * 0.62;
-  // puffs along the edge, in two tiers, wrapped at the sides
-  const puffs: { x: number; y: number; r: number }[] = [];
-  for (let x = -vh * 0.1; x < vw + vh * 0.1; ) {
-    const rad = (opts.rMin + (opts.rMax - opts.rMin) * r()) * vh;
-    puffs.push({ x, y: base + (r() - 0.35) * rad * 0.5, r: rad });
-    if (r() < 0.7) {
-      const rr = rad * (0.45 + r() * 0.25);
-      puffs.push({ x: x + (r() - 0.5) * rad, y: base - rad * (0.35 + r() * 0.35), r: rr });
-    }
-    x += rad * (0.55 + r() * 0.4);
-  }
-  const all = puffs.flatMap((p) => [p, { ...p, x: p.x - vw }, { ...p, x: p.x + vw }]).filter((p) => p.x + p.r > 0 && p.x - p.r < vw);
-  // (no blur filter: it would thin the band at the canvas's sides, where it wraps)
-  ctx.fillStyle = rgba(opts.colour, 1);
-  ctx.fillRect(0, base + vh * 0.02, vw, h);
-  for (const p of all) {
-    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
-    g.addColorStop(0, rgba(opts.colour, 1));
-    g.addColorStop(0.62, rgba(opts.colour, 1));
-    g.addColorStop(0.82, rgba(opts.colour, 0.55));
-    g.addColorStop(1, rgba(opts.colour, 0));
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // shade: the lower part of each puff a little bluer, as cloud is under its own top
-  ctx.globalCompositeOperation = 'source-atop';
-  for (const p of all) {
-    const g = ctx.createRadialGradient(p.x, p.y + p.r * 0.75, 0, p.x, p.y + p.r * 0.75, p.r * 1.1);
-    g.addColorStop(0, rgba(opts.shade, opts.shadeA));
-    g.addColorStop(1, rgba(opts.shade, 0));
-    ctx.fillStyle = g;
-    ctx.fillRect(p.x - p.r * 1.2, p.y - p.r * 0.4, p.r * 2.4, p.r * 2.4);
-  }
-  // the interior: soft shading that thins with depth, so the bank has body as it passes. Drawn on a
-  // coarse canvas and scaled up, so the faint gradients do not band.
-  ctx.filter = 'none';
-  const C = 8;
-  const ic = document.createElement('canvas');
-  ic.width = Math.ceil(vw / C);
-  ic.height = Math.ceil(h / C);
-  const ix = ic.getContext('2d')!;
-  ix.scale(1 / C, 1 / C);
-  const n = Math.round((opts.interior * vw) / 70);
-  for (let i = 0; i < n; i++) {
-    const y = base + r() * opts.interior * vh;
-    const rad = vh * (0.07 + r() * 0.16);
-    const x = r() * vw;
-    const a = opts.shadeA * 0.8 * Math.pow(1 - (y - base) / (opts.interior * vh + 1), 1.4) * (0.5 + r() * 0.5);
-    for (const ox of [0, -vw, vw]) {
-      const g = ix.createRadialGradient(x + ox, y, 0, x + ox, y, rad);
-      g.addColorStop(0, rgba(opts.shade, a));
-      g.addColorStop(1, rgba(opts.shade, 0));
-      ix.fillStyle = g;
-      ix.fillRect(x + ox - rad, y - rad, rad * 2, rad * 2);
-    }
-  }
-  ctx.save();
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(ic, 0, 0, vw, h);
-  ctx.restore();
-  // the band fades into the solid fill at its foot
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.filter = 'none';
-  const foot = ctx.createLinearGradient(0, h - vh * 0.08, 0, h);
-  foot.addColorStop(0, rgba(opts.colour, 0));
-  foot.addColorStop(1, rgba(opts.colour, 1));
-  ctx.fillStyle = foot;
-  ctx.fillRect(0, h - vh * 0.08, vw, vh * 0.08);
-  // where the edge is half opaque, for the inks
-  const edge = new Float32Array(Math.ceil(vw / EDGE_STEP) + 1);
-  for (let i = 0; i < edge.length; i++) {
-    const x = i * EDGE_STEP;
-    let top = base + vh * 0.02;
-    for (const p of all) {
-      const dx = Math.abs(x - p.x);
-      const rr = p.r * 0.8;
-      if (dx < rr) top = Math.min(top, p.y - Math.sqrt(rr * rr - dx * dx));
-    }
-    edge[i] = top;
-  }
-  return { band, h, fill: opts.colour, edge, s: opts.s, a0: opts.a0, wx: opts.wx };
-}
+// --- the cloud bank's geometry -------------------------------------------------------------------
+// In viewport heights. a = 0 when the gap's top meets the viewport's bottom; the gap is 1.7 viewports.
+// Each moving layer's top line is at H * (1 + c - r * a) on screen: r is its speed against the page
+// (the far ones slower than the page, the near ones faster), c where it starts; none ever rises above
+// the gap's top, so nothing of the bank is ever behind the story above it.
+type Look = Omit<CloudLayer, 'edge' | 'drift' | 'dissolve'>;
+const MOVING: { r: number; c: number; v: number; look: Look }[] = [
+  { r: 0.95, c: 0.04, v: 0.0035, look: { freq: 1.05, alpha: 0.6, amp: 0.3, depth: 0.5, contrast: 1.1, soft: 0.95, seed: 0.13 } },
+  { r: 1.05, c: 0.1, v: 0.006, look: { freq: 1.5, alpha: 0.76, amp: 0.3, depth: 0.42, contrast: 1.25, soft: 0.75, seed: 0.41 } },
+  { r: 1.2, c: 0.26, v: 0.009, look: { freq: 2.1, alpha: 0.86, amp: 0.28, depth: 0.34, contrast: 1.35, soft: 0.55, seed: 0.67 } },
+  { r: 1.5, c: 0.56, v: 0.013, look: { freq: 2.9, alpha: 1, amp: 0.26, depth: 0.3, contrast: 1.4, soft: 0.45, seed: 0.89 } },
+];
+/** below a layer's top line, how far down it is opaque everywhere (heads, valleys and the soft ramp) */
+const OPAQUE = 0.68;
+/** a at which the near layer covers the viewport */
+const coverA = () => (1 + MOVING[3].c + OPAQUE) / MOVING[3].r;
+/** the near layer thins to nothing over this span of a, after the ground has turned */
+const DISSOLVE_START = 1.55;
+const DISSOLVE_END = 1.98;
+/** the rail's text comes back over this span of a once the ground is day */
+const RAIL_BACK = 0.12;
+/** the still bank, anchored in the gap: top lines in viewport heights below the gap's top */
+const STILL_LAYERS: { edge: number; look: Look }[] = MOVING.map((m, i) => ({ edge: [0.02, 0.06, 0.1, 0.14][i], look: m.look }));
+const STILL_OPAQUE = STILL_LAYERS[3].edge + OPAQUE;
+const stillLayers = (vh: number): CloudLayer[] => STILL_LAYERS.map((l) => ({ ...l.look, edge: l.edge * vh, drift: 0, dissolve: 0 }));
 
 // --- frost ---------------------------------------------------------------------------------------
 
@@ -383,24 +293,33 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   if (!gp) return null;
   const debug = readDebug();
   const DAY: RGB = hexRGB(gp.dayHex);
-  const SHADE: RGB = [132, 152, 180];
+  // the shade a quarter of the way to the day white: cloud shadow on a bright day is never deep
+  const sw: RGB = data.shade ?? [136, 164, 190];
+  const CLOUD_SHADE: RGB = [0, 1, 2].map((i) => Math.round(sw[i] + (DAY[i] - sw[i]) * 0.25)) as RGB;
   const lake = new Set(data.lake);
 
-  const canvas = (z: number, scale = 1) => {
+  const canvas = (z: number) => {
     const c = document.createElement('canvas');
     c.setAttribute('aria-hidden', 'true');
     Object.assign(c.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: String(z) });
-    c.dataset.scale = String(scale);
     sky.appendChild(c);
     return c;
   };
-  const driftC = canvas(3, DRIFT_SCALE);
   const frostC = canvas(4);
   const fxC = canvas(5);
-  const dctx = driftC.getContext('2d')!;
   const fctx = frostC.getContext('2d')!;
   const xctx = fxC.getContext('2d')!;
-  room.dataset.drift = '';
+
+  // the cloud bank (_cloud.ts): on the fixed sky host while it moves; under reduced motion and on
+  // phones, a still bank drawn once into the gap itself, anchored to the page
+  const gapEl = room.querySelector<HTMLElement>('[data-ground-gap][data-to="light"]');
+  const cloudC = document.createElement('canvas');
+  cloudC.setAttribute('aria-hidden', 'true');
+  cloudC.className = 'cloud-bank';
+  const bank = CloudBank.create(cloudC);
+  if (bank) room.dataset.drift = '';
+  const nightRGB = (): RGB => oklchToRGB(getComputedStyle(room).getPropertyValue('--ambient')) ?? [10, 22, 18];
+  const colours = (nightK: number): CloudColours => ({ day: DAY, shade: CLOUD_SHADE, lit: [255, 255, 255], night: nightRGB(), nightK });
 
   // the caption line, in the rail under the photograph's caption (or under the day label below 960 px)
   const cap = document.createElement('p');
@@ -411,196 +330,147 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     if (at && cap.previousElementSibling !== at) at.after(cap);
   };
 
-  const gapEl = room.querySelector<HTMLElement>('[data-ground-gap][data-to="light"]');
-  const docTop = (el: HTMLElement | null) => {
-    let top = 0;
-    for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) top += e.offsetTop;
-    return top;
-  };
+  const docTop = (el: HTMLElement | null) => (el ? el.getBoundingClientRect().top + window.scrollY : 0);
 
-  // --- layout, measured on resize and as photographs load ---
+  // --- layout ---
   let W = 0;
   let H = 0;
   let gapTop = 0;
   let gapH = 0;
-  let layers: DriftLayer[] = [];
   let still = false;
+  let stillDrawn = '';
   let frostSegs: FrostSeg[] = [];
   let frostCache: HTMLCanvasElement | null = null;
   let lakeRows: HTMLElement[] = [];
-  let inkEls: HTMLElement[] = [];
+  let railEls: HTMLElement[] = [];
   let dpr = 1;
+  /** a at which the near layer covers the whole viewport (moving), or the still bank does */
+  let aCover = 1.5;
+  const geometry = () => {
+    gapTop = docTop(gapEl);
+    gapH = gapEl?.offsetHeight ?? H * 2;
+  };
   const measure = (st: LayerState) => {
     const sizeChanged = st.vw !== W || st.vh !== H;
     W = st.vw;
     H = st.vh;
+    const wasStill = still;
     still = st.reducedMotion || st.vw < STILL_MAX_W || debug.still;
-    gapTop = docTop(gapEl);
-    gapH = gapEl?.offsetHeight ?? H;
+    geometry();
     dpr = Math.min(2, window.devicePixelRatio || 1);
-    for (const c of [driftC, frostC, fxC]) {
-      const k = Number(c.dataset.scale) * (c === driftC ? 1 : dpr);
-      const w = Math.round(W * k);
-      const h = Math.round(H * k);
+    for (const c of [frostC, fxC]) {
+      const w = Math.round(W * dpr);
+      const h = Math.round(H * dpr);
       if (c.width !== w || c.height !== h) {
         c.width = w;
         c.height = h;
       }
     }
-    if (sizeChanged || !layers.length) {
-      const sky2: RGB = mixRGB(DAY, SHADE, 0.42);
-      const sky1: RGB = mixRGB(DAY, SHADE, 0.22);
-      layers = still
-        ? [makeDriftLayer(W, H, 11, { rMin: 0.05, rMax: 0.12, interior: 0.3, colour: DAY, shade: SHADE, s: 0, a0: 0, wx: 0, shadeA: 0.22 })]
-        : [
-            makeDriftLayer(W, H, 31, { rMin: 0.07, rMax: 0.17, interior: 0.2, colour: sky2, shade: SHADE, s: 1.5, a0: -0.12, wx: 1.2, shadeA: 0.3 }),
-            makeDriftLayer(W, H, 21, { rMin: 0.055, rMax: 0.13, interior: 0.25, colour: sky1, shade: SHADE, s: 1.75, a0: -0.04, wx: 2.4, shadeA: 0.26 }),
-            makeDriftLayer(W, H, 11, { rMin: 0.045, rMax: 0.11, interior: 1.5, colour: DAY, shade: SHADE, s: 2.1, a0: 0.05, wx: 4, shadeA: 0.24 }),
-          ];
+    if (sizeChanged || !frostSegs.length) {
       frostSegs = growFrost(W, H);
       frostCache = null;
     }
-    // where the ground may change: once the front layer covers the viewport (or, still, the bank)
-    if (gapEl) {
-      const front = layers[layers.length - 1];
-      const aCover = still ? 1 + 0.05 * (gapH / H) + (front.h * 0 + H * 0.26) / H : front.a0 + (H + 2 * H * 0.26) / (front.s * H) + 0.02;
-      const p = (aCover * H - H / 2) / Math.max(1, gapH);
-      gapEl.dataset.swap = p.toFixed(3);
+    if (bank && gapEl) {
+      if (still) {
+        if (cloudC.parentElement !== gapEl) gapEl.prepend(cloudC);
+        // the still bank runs on past the gap's foot, solid, behind the day's first rows, and fades out
+        // there on the day ground: so it covers the viewport before the ground turns
+        // and across the whole width of the window, under the pinned rail as well as the column
+        const tall = gapH + H * 0.7;
+        const left = gapEl.getBoundingClientRect().left;
+        Object.assign(cloudC.style, { position: 'absolute', left: `${-left}px`, top: '0', width: `${W}px`, height: `${tall}px`, pointerEvents: 'none', zIndex: '0' });
+        const key = `${W}x${gapH}x${H}x${left}`;
+        if (stillDrawn !== key) {
+          bank.resize(W, tall, Math.min(2, window.devicePixelRatio || 1));
+          bank.draw(stillLayers(H), colours(1 - (st.ground.t ?? 0)), H, 7.3, [tall, H * 0.3]);
+          stillDrawn = key;
+        }
+        aCover = STILL_OPAQUE + 1;
+      } else {
+        if (cloudC.parentElement !== sky) sky.prepend(cloudC);
+        Object.assign(cloudC.style, { position: 'absolute', inset: '0', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '3' });
+        if (wasStill || sizeChanged || !cloudC.width) bank.resize(W, H, Math.min(dpr, cloudDpr));
+        stillDrawn = '';
+        aCover = coverA();
+      }
+      // where the ground may change: once the cloud covers the whole viewport
+      gapEl.dataset.swap = (((aCover + 0.03) - 0.5) * H / Math.max(1, gapH)).toFixed(4);
     }
     lakeRows = [...room.querySelectorAll<HTMLElement>('#day [data-photo]')]
       .filter((f) => lake.has(f.dataset.photo ?? ''))
       .map((f) => f.closest<HTMLElement>('.row') ?? f);
-    inkEls = [...room.querySelectorAll<HTMLElement>('.rail__inner > *, #night-one .as > *')];
+    railEls = [...room.querySelectorAll<HTMLElement>('.rail__inner > *')];
     placeCap(W);
   };
 
-  // --- the drift: where each layer's band top is on screen ---
+  // --- the bank: a = viewports scrolled since the gap's top met the viewport's bottom ---
   const aOf = (st: LayerState) => (st.scrollY + st.vh - gapTop) / st.vh;
-  const tops = (st: LayerState) => {
-    if (still) return [gapTop + gapH * 0.05 - st.scrollY];
+  /** The swap's end, in a: the ground is day from here. */
+  const aSwapEnd = () => 0.5 + ((Number(gapEl?.dataset.swap ?? 0.5) + 0.06) * gapH) / Math.max(1, H);
+  let cloudOn = false;
+  let cloudLast = 0;
+  let slowFrames = 0;
+  let cloudDpr = 2;
+  const drawCloud = (st: LayerState, wind: { w: number; deg: number }) => {
+    if (!bank || still) return;
     const a = aOf(st);
-    return layers.map((l) => st.vh + st.vh * 0.02 - l.s * (a - l.a0) * st.vh);
-  };
-  let driftDrawn = false;
-  const drawDrift = (st: LayerState, wind: { w: number; deg: number }) => {
-    const a = aOf(st);
-    const ys = tops(st);
-    const swapped = st.ground.t > 0.999;
-    const on = still ? ys[0] < st.vh && ys[0] + layers[0].h > -st.vh * 3 && a > -0.3 : a > -0.2 && a < 1.7;
+    const on = a > -0.05 && a < DISSOLVE_END + 0.05;
     if (!on) {
-      if (driftDrawn) {
-        dctx.setTransform(1, 0, 0, 1, 0, 0);
-        dctx.clearRect(0, 0, driftC.width, driftC.height);
-        driftDrawn = false;
-      }
+      if (cloudOn) bank.clear();
+      cloudOn = false;
+      cloudLast = 0;
       return;
     }
-    driftDrawn = true;
-    dctx.setTransform(DRIFT_SCALE, 0, 0, DRIFT_SCALE, 0, 0);
-    dctx.clearRect(0, 0, st.vw, st.vh);
-    // the wind's eastward part moves the bank sideways, slowly
-    const east = Math.sin(((wind.deg + 180) * Math.PI) / 180) * Math.max(0.3, wind.w);
-    const fade = still ? 1 : swapped ? 1 - smooth((a - 1.05) / 0.45) : 1;
-    layers.forEach((l, i) => {
-      const front = i === layers.length - 1;
-      if (swapped && !front && !still) return;
-      const y = ys[i];
-      if (y > st.vh) return;
-      dctx.globalAlpha = front ? fade : 1;
-      const ox0 = still ? 0 : ((((st.now / 1000) * l.wx * east) % st.vw) + st.vw) % st.vw;
-      const ox = Math.round(ox0 * DRIFT_SCALE) / DRIFT_SCALE;
-      const yy = Math.round(y * DRIFT_SCALE) / DRIFT_SCALE;
-      const ov = 2 / DRIFT_SCALE;
-      if (ox > 0) dctx.drawImage(l.band, 0, 0, l.band.width, l.band.height, ox - st.vw - ov, yy, st.vw + ov, l.h);
-      dctx.drawImage(l.band, 0, 0, l.band.width, l.band.height, ox, yy, st.vw + (ox > 0 ? 0 : ov), l.h);
-      const foot = yy + l.h - 2;
-      if (foot < st.vh) {
-        dctx.fillStyle = rgba(l.fill, 1);
-        dctx.fillRect(0, Math.max(0, foot), st.vw, st.vh - Math.max(0, foot));
+    // a slow device: if frames of the moving bank keep running long, draw it at one pixel per CSS
+    // pixel (soft cloud loses almost nothing)
+    if (cloudOn && cloudLast > 0) {
+      const dtc = st.now - cloudLast;
+      if (dtc > 0 && dtc < 200) {
+        slowFrames = dtc > 24 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+        if (slowFrames > 40 && cloudDpr > 1) {
+          cloudDpr = 1;
+          bank.resize(W, H, cloudDpr);
+        }
       }
+    }
+    cloudLast = st.now;
+    cloudOn = true;
+    const t = st.now / 1000;
+    const east = Math.sin(((wind.deg + 180) * Math.PI) / 180) * Math.max(0.4, wind.w);
+    const swapped = st.ground.t > 0.999;
+    const dis = smooth((a - DISSOLVE_START) / (DISSOLVE_END - DISSOLVE_START));
+    const layers = MOVING.map((m, i): CloudLayer => {
+      const edge = Math.max(H * (1 + m.c - m.r * a), H * (1 - a) + H * 0.04);
+      const front = i === MOVING.length - 1;
+      return { ...m.look, edge, drift: t * m.v * east, dissolve: front ? dis : 0, alpha: front || !swapped ? m.look.alpha : 0 };
     });
-    dctx.globalAlpha = 1;
+    bank.draw(layers, colours(1 - st.ground.t), H, t);
   };
-  /** Is the drift opaque at this viewport point (the edge's half-opaque line passed it)? */
-  const covered = (st: LayerState, x: number, y: number) => {
-    const ys = tops(st);
-    const i = Math.max(0, Math.min(layers[0].edge.length - 1, Math.round(x / EDGE_STEP)));
-    return layers.some((l, k) => {
-      // the sideways drift is slow; the edge is taken unshifted
-      return y > ys[k] + l.edge[i];
-    });
-  };
-  /** The viewport y above which the drift is not yet opaque, at this x. */
-  const edgeAt = (st: LayerState, x: number) => {
-    const ys = tops(st);
-    const i = Math.max(0, Math.min(layers[0].edge.length - 1, Math.round(x / EDGE_STEP)));
-    return Math.min(...layers.map((l, k) => ys[k] + l.edge[i]));
-  };
-  // text over the drift: the day inks while the drift is behind it, until the ground itself turns
-  let inked = false;
-  let mapOverlay: HTMLElement | null = null;
-  const clearMap = () => {
-    if (!mapOverlay) return;
-    for (const p of ['display', 'position', 'top', 'left', 'width', 'transition', 'opacity', '--ambient']) mapOverlay.style.removeProperty(p);
-    mapOverlay = null;
-  };
-  const setInks = (st: LayerState) => {
-    const active = st.ground.phase === 'whiteout' || (st.ground.phase === 'night' && st.ground.rise > 0);
-    if (!active || st.ground.t > 0.5) {
-      if (inked) {
-        for (const el of inkEls) for (const p of ['--ink', '--ink-muted', '--ledger-ink', '--ledger-muted', '--accent', 'text-shadow', 'color', 'opacity']) el.style.removeProperty(p);
-        clearMap();
-        inked = false;
-      }
+
+  // --- the rail over the bank: its text fades as the cloud climbs over it, switches to the day inks
+  // once, while the bank covers it, and comes back ---
+  let railTouched = false;
+  const setRail = (st: LayerState) => {
+    const a = aOf(st);
+    const active = !!bank && st.vw >= RAIL_MIN_W && a > 0 && a < aSwapEnd() + RAIL_BACK + 0.05;
+    if (!active) {
+      if (railTouched) for (const el of railEls) el.style.removeProperty('opacity');
+      railTouched = false;
       return;
     }
-    inked = true;
-    if (room.dataset.ink !== 'night') {
-      clearMap();
-      // the map in the rail with the day inks stands on the day ground, though the ground under the
-      // drift is still night
-      const map = room.querySelector<HTMLElement>('.rail [data-map]');
-      if (map) {
-        map.style.setProperty('--ambient', gp.day);
-        mapOverlay = map;
-      }
-    }
-    for (const el of inkEls) {
+    railTouched = true;
+    const back = smooth((a - aSwapEnd()) / RAIL_BACK);
+    // the line where the near layer is about half opaque (its heads' tops plus a little)
+    // the line where the bank first reads as cloud: the highest of the layers' heads, a little down
+    const half = still
+      ? gapTop - st.scrollY + H * (STILL_LAYERS[0].edge + 0.06)
+      : Math.min(...MOVING.map((m) => Math.max(H * (1 + m.c - m.r * a), H * (1 - a) + H * 0.04))) + H * 0.06;
+    const night = st.ground.t < 0.5;
+    for (const el of railEls) {
       const r = el.getBoundingClientRect();
       if (r.height === 0) continue;
-      // the night instrument is drawn for the dark: it steps out as soon as the drift reaches it, and
-      // the lake map steps in over the same place, so the rail is never half empty
-      if (el.classList.contains('rail__instrument')) {
-        // how much of the dial the drift has climbed over: the dial fades out and the map in as it does
-        const fc = Math.min(1, Math.max(0, (r.bottom + 30 - edgeAt(st, r.left + r.width / 2)) / (r.height + 30)));
-        el.style.opacity = fc > 0 ? (1 - fc).toFixed(2) : '';
-        const map = room.querySelector<HTMLElement>('.rail [data-map]');
-        if (map && room.dataset.ink === 'night' && st.vw >= RAIL_MIN_W) {
-          Object.assign(map.style, { display: 'block', position: 'absolute', top: `${el.offsetTop}px`, left: `${el.offsetLeft}px`, width: `${el.offsetWidth}px`, transition: 'none', opacity: fc.toFixed(2) });
-          // drawn on the day ground it is about to stand on
-          map.style.setProperty('--ambient', gp.day);
-          mapOverlay = map;
-        } else clearMap();
-        continue;
-      }
-      if (el.hasAttribute('data-map')) continue;
-      // the inks of the larger part, and the block fades out as the drift's edge crosses it and back in
-      // with the new inks, so no line ever needs a heavy halo to be read on the wrong ground
-      const cx = r.left + Math.min(r.width, 160) / 2;
-      const f = Math.min(1, Math.max(0, (r.bottom - edgeAt(st, cx)) / r.height));
-      const day = f > 0.5;
-      const op = f > 0 && f < 1 ? Math.max(0.12, Math.abs(2 * f - 1)) : 1;
-      el.style.setProperty('opacity', op.toFixed(2));
-      const ink = day ? gp.dayInk : INK;
-      const muted = day ? gp.dayInkMuted : INK_MUTED;
-      el.style.setProperty('--ink', ink);
-      el.style.setProperty('--ink-muted', muted);
-      el.style.setProperty('--ledger-ink', ink);
-      el.style.setProperty('--ledger-muted', muted);
-      el.style.setProperty('color', 'var(--ink)');
-      if (day) el.style.setProperty('--accent', gp.dayAccent);
-      else el.style.removeProperty('--accent');
-      el.style.setProperty('text-shadow', day ? '0 0 6px rgb(255 255 255 / 0.6)' : '0 0 6px rgb(0 0 0 / 0.55)');
+      const f = night ? 1 - smooth((r.bottom - half) / (Math.min(r.height, 140) + H * 0.1)) : back;
+      el.style.opacity = f >= 0.999 ? '' : f.toFixed(3);
     }
   };
 
@@ -864,7 +734,11 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   measure(first);
   window.addEventListener('resize', () => (W = -1), { passive: true });
   window.addEventListener('load', () => (W = -1));
-  if ('ResizeObserver' in window) new ResizeObserver(() => (W = -1)).observe(room);
+  if ('ResizeObserver' in window) {
+    const ro = new ResizeObserver(() => (W = -1));
+    ro.observe(room);
+    if (gapEl) ro.observe(gapEl);
+  }
 
   return (st: LayerState) => {
     if (W === -1 || st.vw !== W || st.vh !== H || still !== (st.reducedMotion || st.vw < STILL_MAX_W || debug.still)) measure(st);
@@ -872,8 +746,11 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     lastNow = st.now;
     pick(st);
     const T0 = performance.now();
-    drawDrift(st, wind);
-    setInks(st);
+    // the gap's place is read every frame, so a layout change above it (a disclosure opening, a
+    // photograph loading) never leaves the bank or the swap a frame behind
+    geometry();
+    drawCloud(st, wind);
+    setRail(st);
     const T1 = performance.now();
     const dayRec = st.sections.find((s) => s.id === 'day');
     const near = !!dayRec && dayRec.top < st.scrollY + st.vh * 2 && dayRec.bottom > st.scrollY - st.vh;
