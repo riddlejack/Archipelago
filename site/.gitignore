@@ -3,3 +3,5 @@ dist/
 .astro/
 # Renditions are pipeline output (pipeline/run.sh writes them); regenerate, do not commit.
 public/photos/
+# Registered and warped renditions (pipeline/register.py); regenerate, do not commit.
+public/derived/

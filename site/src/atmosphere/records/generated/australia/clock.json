@@ -25,14 +25,16 @@
       "camera_time": "2026-03-17 04:21:33 +01:00",
       "utc": "03:21:33Z",
       "phone": "IMG_8260 and IMG_8261, GPS time 03:18:57Z and 03:19:02Z at the Twelve Apostles lookout",
-      "delta_s": 151
+      "delta_s": null,
+      "note": "not the same moment: the camera frame is 2.5 minutes after the phone fixes at the lookout, which places it there but does not time it"
     },
     {
       "camera_frame": "Untitled-10 (last coast frame)",
       "camera_time": "2026-03-17 06:57:10 +01:00",
       "utc": "05:57:10Z",
       "phone": "IMG_0973, a companion's iPhone 17, 16:56:41 +11:00 (phone clock)",
-      "delta_s": 29
+      "delta_s": 29,
+      "note": "the phone photograph is from the same stop, not of the same moment"
     }
   ],
   "blue_mountains_day": "Jack's own phone frames at the falls carry GPS date and time 2026-03-19 05:28:38Z (IMG_4263) and 06:47:33Z (IMG_4264), at 33.727° S, 150.375° E: 4:28 pm and 5:47 pm AEDT on 19 March. The D7500 frames Untitled-9 and Untitled-8 read 2026-03-19 07:01 and 08:29 +01:00, i.e. 5:01 pm and 6:29 pm AEDT on 19 March. The Blue Mountains day is 19 March.",

@@ -1,0 +1,13 @@
+{
+  "_readme": "Registrations for pipeline/register.py (the Australia room's library comparisons and the surf-notch flipbook). Files as in selection.csv.",
+  "room": "australia",
+  "out": "site/src/atmosphere/records/generated/australia/registration.json",
+  "pairs": [
+    {"id": "library-32", "original": "@exports/australia/Untitled-6.png", "edit": "@exports/australia/Untitled-32.jpg"},
+    {"id": "library-30", "original": "@exports/australia/Untitled-7.png", "edit": "@exports/australia/Untitled-30.jpg"}
+  ],
+  "flipbooks": [
+    {"id": "notch", "reference": "@exports/australia/Untitled-16.jpg",
+     "frames": ["@exports/australia/Untitled-18.jpg", "@exports/australia/Untitled-17.jpg", "@exports/australia/Untitled-16.jpg", "@exports/australia/Untitled-15.jpg"]}
+  ]
+}
