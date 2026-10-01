@@ -4,7 +4,7 @@
 //   as the gap before the day section scrolls through, covers the screen, and the day arrives out of
 //   it. The ground holds night under the drift and changes only once the drift covers the whole
 //   viewport (the gap's data-swap, read by room-client.ts), so no mixture of night and day is ever on
-//   screen. Text over the drift takes the day inks the moment the drift passes behind it.
+//   screen. Text over the drift fades out as the drift's edge crosses it and back in with the day inks.
 // - spindrift: sparse flakes in the margins and gutters, moving at the bearing and relative speed of
 //   the recorded 10 m wind for the photograph in view, denser and faster when it blew harder;
 // - frost at the viewport's edges, its reach from the recorded air temperature (colder, deeper),
@@ -378,7 +378,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   const raw = document.querySelector('[data-abisko-day]')?.textContent;
   if (!sky || !raw) return null;
   const data = JSON.parse(raw) as DayData;
-  const payload = JSON.parse(room.querySelector('[data-room-payload]')?.textContent ?? '{}') as { grounds?: { dayHex: string; dayInk: string; dayInkMuted: string; dayAccent: string } };
+  const payload = JSON.parse(room.querySelector('[data-room-payload]')?.textContent ?? '{}') as { grounds?: { day: string; dayHex: string; dayInk: string; dayInkMuted: string; dayAccent: string } };
   const gp = payload.grounds;
   if (!gp) return null;
   const debug = readDebug();
@@ -530,29 +530,57 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       return y > ys[k] + l.edge[i];
     });
   };
+  /** The viewport y above which the drift is not yet opaque, at this x. */
+  const edgeAt = (st: LayerState, x: number) => {
+    const ys = tops(st);
+    const i = Math.max(0, Math.min(layers[0].edge.length - 1, Math.round(x / EDGE_STEP)));
+    return Math.min(...layers.map((l, k) => ys[k] + l.edge[i]));
+  };
   // text over the drift: the day inks while the drift is behind it, until the ground itself turns
   let inked = false;
+  let mapOverlay: HTMLElement | null = null;
+  const clearMap = () => {
+    if (!mapOverlay) return;
+    for (const p of ['display', 'position', 'top', 'left', 'width', 'transition', 'opacity', '--ambient']) mapOverlay.style.removeProperty(p);
+    mapOverlay = null;
+  };
   const setInks = (st: LayerState) => {
     const active = st.ground.phase === 'whiteout' || (st.ground.phase === 'night' && st.ground.rise > 0);
     if (!active || st.ground.t > 0.5) {
       if (inked) {
         for (const el of inkEls) for (const p of ['--ink', '--ink-muted', '--ledger-ink', '--ledger-muted', '--accent', 'text-shadow', 'color', 'opacity']) el.style.removeProperty(p);
+        clearMap();
         inked = false;
       }
       return;
     }
     inked = true;
+    if (room.dataset.ink !== 'night') clearMap();
     for (const el of inkEls) {
       const r = el.getBoundingClientRect();
       if (r.height === 0) continue;
-      // the night instrument is drawn for the dark: it steps out as soon as the drift reaches it
-      if (el.classList.contains('rail__instrument') || el.hasAttribute('data-map')) {
-        el.style.opacity = covered(st, r.left + r.width / 2, r.bottom + 60) ? '0' : '';
+      // the night instrument is drawn for the dark: it steps out as soon as the drift reaches it, and
+      // the lake map steps in over the same place, so the rail is never half empty
+      if (el.classList.contains('rail__instrument')) {
+        const under = covered(st, r.left + r.width / 2, r.bottom + 60);
+        el.style.opacity = under ? '0' : '';
+        const map = room.querySelector<HTMLElement>('.rail [data-map]');
+        if (map && room.dataset.ink === 'night' && st.vw >= RAIL_MIN_W) {
+          Object.assign(map.style, { display: 'block', position: 'absolute', top: `${el.offsetTop}px`, left: `${el.offsetLeft}px`, width: `${el.offsetWidth}px`, transition: 'opacity 300ms ease', opacity: under ? '1' : '0' });
+          // drawn on the day ground it is about to stand on
+          map.style.setProperty('--ambient', gp.day);
+          mapOverlay = map;
+        } else clearMap();
         continue;
       }
-      // the inks of the larger part: three lines through the block, two of them over the drift
+      if (el.hasAttribute('data-map')) continue;
+      // the inks of the larger part, and the block fades out as the drift's edge crosses it and back in
+      // with the new inks, so no line ever needs a heavy halo to be read on the wrong ground
       const cx = r.left + Math.min(r.width, 160) / 2;
-      const day = [0.2, 0.5, 0.8].filter((f) => covered(st, cx, r.top + r.height * f)).length >= 2;
+      const f = Math.min(1, Math.max(0, (r.bottom - edgeAt(st, cx)) / r.height));
+      const day = f > 0.5;
+      const op = f > 0 && f < 1 ? Math.max(0.12, Math.abs(2 * f - 1)) : 1;
+      el.style.setProperty('opacity', op.toFixed(2));
       const ink = day ? gp.dayInk : INK;
       const muted = day ? gp.dayInkMuted : INK_MUTED;
       el.style.setProperty('--ink', ink);
@@ -562,7 +590,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       el.style.setProperty('color', 'var(--ink)');
       if (day) el.style.setProperty('--accent', gp.dayAccent);
       else el.style.removeProperty('--accent');
-      el.style.setProperty('text-shadow', day ? '0 0 8px rgb(255 255 255 / 0.95), 0 0 2px rgb(255 255 255 / 0.9)' : '0 0 8px rgb(0 0 0 / 0.8), 0 0 2px rgb(0 0 0 / 0.9)');
+      el.style.setProperty('text-shadow', day ? '0 0 6px rgb(255 255 255 / 0.6)' : '0 0 6px rgb(0 0 0 / 0.55)');
     }
   };
 
