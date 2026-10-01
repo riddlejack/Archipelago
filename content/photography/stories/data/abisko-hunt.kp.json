@@ -1,0 +1,37 @@
+{
+  "$comment": "Written by pipeline/conditions.py at build time from the content set; do not edit by hand.",
+  "story": "abisko-hunt",
+  "dataset": {
+    "name": "Geomagnetic Kp index, GFZ German Research Centre for Geosciences (Matzka et al. 2021)",
+    "api": "https://kp.gfz.de/app/json/",
+    "doi_url": "https://doi.org/10.5880/Kp.0001",
+    "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+    "licence_short": "CC BY 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "notice": "Kp index from GFZ Potsdam (doi:10.5880/Kp.0001, CC BY 4.0)"
+  },
+  "ledger": [
+    {
+      "id": "kp",
+      "label": "Kp index",
+      "value": "3+",
+      "unit": "",
+      "source": "gfz-kp",
+      "estimated": false,
+      "kp_max": 3.333,
+      "kp_max_interval_utc": "2025-03-21T00:00:00Z",
+      "kp_at_photo": 0.667,
+      "detail": "highest three-hour Kp of the night of 20 March 2025 (planetary, not measured at Abisko); UTC intervals 15–18 1−, 18–21 1−, 21–00 2+, 00–03 3+, 03–06 3o; 1− at the photo's 20:35 CET",
+      "night_utc": [
+        "2025-03-20T16:00:00Z",
+        "2025-03-21T04:00:00Z"
+      ],
+      "request": {
+        "url": "https://kp.gfz.de/app/json/?start=2025-03-20T00:00:00Z&end=2025-03-21T23:59:59Z&index=Kp&status=def",
+        "fetched_at": "2026-10-01T05:21:39+00:00",
+        "sha256": "f21a05aaa773683a39ea06524b698951b3d2f5c1f9c85272f49a075c3372f899"
+      },
+      "photo": "abisko-20250320-003"
+    }
+  ]
+}

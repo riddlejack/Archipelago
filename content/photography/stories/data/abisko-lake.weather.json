@@ -1,0 +1,68 @@
+{
+  "$comment": "Written by pipeline/conditions.py at build time from the content set; do not edit by hand.",
+  "story": "abisko-lake",
+  "dataset": {
+    "name": "Open-Meteo Historical Weather API, ECMWF IFS model",
+    "api": "https://archive-api.open-meteo.com/v1/archive",
+    "model": "ecmwf_ifs",
+    "doi_url": "https://open-meteo.com/en/docs/historical-weather-api",
+    "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+    "licence_short": "CC BY 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "notice": "Weather data by Open-Meteo.com (ECMWF IFS, CC BY 4.0)"
+  },
+  "ledger": [
+    {
+      "id": "air-temperature",
+      "label": "Air temperature",
+      "value": -3,
+      "unit": "°C",
+      "source": "open-meteo",
+      "estimated": true,
+      "exact_c": -3.12,
+      "detail": "modelled at the fishing hole on Torneträsk at 10:27 CET, not measured: hourly ECMWF IFS values of -3.4 and -2.8 °C around that minute, for a grid cell at 68.37° N 18.75° E adjusted to 341 m",
+      "instant_utc": "2025-03-21T09:27:52Z",
+      "point": {
+        "lat": 68.36118,
+        "lon": 18.85378
+      },
+      "grid": {
+        "lat": 68.365555,
+        "lon": 18.75,
+        "elevation_m": 341.0
+      },
+      "hourly_c": [
+        -3.4,
+        -2.8
+      ],
+      "request": {
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.36118&longitude=18.85378&start_date=2025-03-21&end_date=2025-03-21&hourly=temperature_2m&timezone=UTC&models=ecmwf_ifs",
+        "fetched_at": "2026-10-01T05:21:40+00:00",
+        "sha256": "d1b658f2f7aa45388832296b7d09a8ef3b6ec64f4b24ea08762acf7b916632d8"
+      },
+      "photo": "abisko-20250321-001"
+    },
+    {
+      "id": "wind",
+      "label": "Wind",
+      "value": 1.6,
+      "unit": "m/s from the W",
+      "source": "open-meteo",
+      "estimated": true,
+      "speed_ms": 1.63,
+      "direction_deg": 263.5,
+      "detail": "modelled 10 m wind at the fishing hole on Torneträsk at 10:27 CET, not measured: hourly values of 1.91 and 1.31 m/s from 264° and 263°, for a grid cell at 68.37° N 18.75° E",
+      "instant_utc": "2025-03-21T09:27:52Z",
+      "point": {
+        "lat": 68.36118,
+        "lon": 18.85378
+      },
+      "request": {
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.36118&longitude=18.85378&start_date=2025-03-21&end_date=2025-03-22&hourly=temperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
+        "fetched_at": "2026-10-01T05:21:41+00:00",
+        "sha256": "372c9fb5a59df4c988de16af2fd1f14c5e918fa38f3a6e864f57324f0b7c8867"
+      },
+      "photo": "abisko-20250321-001"
+    }
+  ]
+}

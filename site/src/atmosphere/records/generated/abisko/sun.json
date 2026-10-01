@@ -1,0 +1,72 @@
+{
+  "$comment": "Written by pipeline/records.py; do not edit by hand.",
+  "room": "abisko",
+  "dataset": {
+    "name": "Astronomy Engine 2.1.19",
+    "doi_url": "https://github.com/cosinekitty/astronomy",
+    "licence": "MIT licence (the library; the results are computed here)",
+    "licence_url": "https://github.com/cosinekitty/astronomy/blob/master/LICENSE"
+  },
+  "point": {
+    "lat": 68.36118,
+    "lon": 18.85378,
+    "from": "photo abisko-20250321-001 (The guide with his head in the ice hole)"
+  },
+  "tz": "Europe/Stockholm",
+  "horizon": "flat horizon, standard refraction",
+  "note": "moon phase and illumination at 23:00 local; moonrise and moonset are the first within the 24 hours after local midnight, null when there was none (moon_max_altitude_deg below zero: the moon stayed under the horizon all day)",
+  "days": [
+    {
+      "date": "2025-03-20",
+      "sunrise_utc": "2025-03-20T04:43:43Z",
+      "sunset_utc": "2025-03-20T17:02:14Z",
+      "day_length_min": 739,
+      "moon_at": "2025-03-20T22:00:00Z",
+      "moon_phase": "Last quarter",
+      "moon_phase_deg": 252.34,
+      "moon_illuminated": 0.6523,
+      "moon_max_altitude_deg": -4.2,
+      "moonrise": null,
+      "moonset": null
+    },
+    {
+      "date": "2025-03-21",
+      "sunrise_utc": "2025-03-21T04:39:27Z",
+      "sunset_utc": "2025-03-21T17:05:56Z",
+      "day_length_min": 746,
+      "moon_at": "2025-03-21T22:00:00Z",
+      "moon_phase": "Last quarter",
+      "moon_phase_deg": 263.57,
+      "moon_illuminated": 0.5571,
+      "moon_max_altitude_deg": -6.5,
+      "moonrise": null,
+      "moonset": null
+    },
+    {
+      "date": "2025-03-22",
+      "sunrise_utc": "2025-03-22T04:35:10Z",
+      "sunset_utc": "2025-03-22T17:09:38Z",
+      "day_length_min": 754,
+      "moon_at": "2025-03-22T22:00:00Z",
+      "moon_phase": "Last quarter",
+      "moon_phase_deg": 275.07,
+      "moon_illuminated": 0.4573,
+      "moon_max_altitude_deg": -7.4,
+      "moonrise": null,
+      "moonset": null
+    },
+    {
+      "date": "2025-03-23",
+      "sunrise_utc": "2025-03-23T04:30:53Z",
+      "sunset_utc": "2025-03-23T17:13:20Z",
+      "day_length_min": 762,
+      "moon_at": "2025-03-23T22:00:00Z",
+      "moon_phase": "Last quarter",
+      "moon_phase_deg": 286.92,
+      "moon_illuminated": 0.3562,
+      "moon_max_altitude_deg": -6.7,
+      "moonrise": null,
+      "moonset": null
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "$comment": "Written by pipeline/clips.py; do not edit by hand.",
+  "room": "abisko",
+  "clips": [
+    {
+      "id": "abisko-sled-1",
+      "caption": "Dog sledding",
+      "file": "abisko-sled-1.mp4",
+      "poster": "abisko-sled-1.poster.jpg",
+      "width": 960,
+      "height": 540,
+      "duration_s": 8.07,
+      "bytes": 2761075,
+      "audio": false,
+      "source": "@exports/video/abisko/IMG_1333.MOV",
+      "trim": null,
+      "crop": null,
+      "recorded_local": "2025-03-23T14:30:32+01:00",
+      "recorded_source": "the clip's own QuickTime creation date",
+      "gps": {
+        "lat": 68.3404,
+        "lon": 18.7969,
+        "source": "the clip's own ISO 6709 location"
+      }
+    },
+    {
+      "id": "abisko-sled-2",
+      "caption": "Dog sledding",
+      "file": "abisko-sled-2.mp4",
+      "poster": "abisko-sled-2.poster.jpg",
+      "width": 960,
+      "height": 540,
+      "duration_s": 5.73,
+      "bytes": 1242617,
+      "audio": false,
+      "source": "@exports/video/abisko/IMG_1336.MOV",
+      "trim": null,
+      "crop": null,
+      "recorded_local": "2025-03-23T14:50:39+01:00",
+      "recorded_source": "the clip's own QuickTime creation date",
+      "gps": {
+        "lat": 68.3238,
+        "lon": 18.8244,
+        "source": "the clip's own ISO 6709 location"
+      }
+    },
+    {
+      "id": "abisko-lights",
+      "caption": "The lights overhead, a phone screen recording of the original clip",
+      "file": "abisko-lights.mp4",
+      "poster": "abisko-lights.poster.jpg",
+      "width": 960,
+      "height": 640,
+      "duration_s": 12.0,
+      "bytes": 1186674,
+      "audio": false,
+      "source": "@exports/video/abisko/ScreenRecording_03-23-2025 18-28-00_1.mp4",
+      "trim": {
+        "start_s": 2.5,
+        "duration_s": 12
+      },
+      "crop": "1328:884:296:0",
+      "recorded_utc": "2025-03-23T17:28:00Z",
+      "recorded_source": "the file's creation time (for a screen recording, when the recording was made)"
+    }
+  ]
+}

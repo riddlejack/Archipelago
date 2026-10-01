@@ -164,6 +164,14 @@ REGIONS = {
             extra_ways=(81178718,),
         ),
     ),
+    # The Torneträsk shore around Abisko: the night-one site east of the village, the fishing hole,
+    # the afternoon lake and the dog yard (Abisko brief, approved 2026-09-30). No line.
+    "abisko": Region(
+        id="abisko",
+        name="Torneträsk shore at Abisko",
+        bbox=(68.30, 18.70, 68.42, 18.99),  # east edge kept inside tile N68 E018
+        trips=("abisko",),
+    ),
 }
 
 

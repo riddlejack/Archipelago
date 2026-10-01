@@ -1,0 +1,259 @@
+{
+  "$comment": "Written by pipeline/records.py; do not edit by hand.",
+  "room": "abisko",
+  "dataset": {
+    "name": "Geomagnetic Kp index, GFZ German Research Centre for Geosciences (Matzka et al. 2021)",
+    "doi_url": "https://doi.org/10.5880/Kp.0001",
+    "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "notice": "Kp index from GFZ Potsdam (doi:10.5880/Kp.0001, CC BY 4.0)"
+  },
+  "interval_h": 3,
+  "series": [
+    {
+      "start_utc": "2025-03-20T00:00:00Z",
+      "kp": 1.667,
+      "kp_thirds": "2−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-20T03:00:00Z",
+      "kp": 1.667,
+      "kp_thirds": "2−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-20T06:00:00Z",
+      "kp": 1.667,
+      "kp_thirds": "2−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-20T09:00:00Z",
+      "kp": 0.667,
+      "kp_thirds": "1−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-20T12:00:00Z",
+      "kp": 1.333,
+      "kp_thirds": "1+",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-20T15:00:00Z",
+      "kp": 0.667,
+      "kp_thirds": "1−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-20T18:00:00Z",
+      "kp": 0.667,
+      "kp_thirds": "1−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-20T21:00:00Z",
+      "kp": 2.333,
+      "kp_thirds": "2+",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-21T00:00:00Z",
+      "kp": 3.333,
+      "kp_thirds": "3+",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-21T03:00:00Z",
+      "kp": 3.0,
+      "kp_thirds": "3o",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-21T06:00:00Z",
+      "kp": 1.667,
+      "kp_thirds": "2−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-21T09:00:00Z",
+      "kp": 1.667,
+      "kp_thirds": "2−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-21T12:00:00Z",
+      "kp": 2.667,
+      "kp_thirds": "3−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-21T15:00:00Z",
+      "kp": 4.0,
+      "kp_thirds": "4o",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-21T18:00:00Z",
+      "kp": 5.333,
+      "kp_thirds": "5+",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-21T21:00:00Z",
+      "kp": 5.0,
+      "kp_thirds": "5o",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-22T00:00:00Z",
+      "kp": 5.667,
+      "kp_thirds": "6−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-22T03:00:00Z",
+      "kp": 5.0,
+      "kp_thirds": "5o",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-22T06:00:00Z",
+      "kp": 2.667,
+      "kp_thirds": "3−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-22T09:00:00Z",
+      "kp": 2.667,
+      "kp_thirds": "3−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-22T12:00:00Z",
+      "kp": 4.0,
+      "kp_thirds": "4o",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-22T15:00:00Z",
+      "kp": 4.333,
+      "kp_thirds": "4+",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-22T18:00:00Z",
+      "kp": 3.667,
+      "kp_thirds": "4−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-22T21:00:00Z",
+      "kp": 4.333,
+      "kp_thirds": "4+",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-23T00:00:00Z",
+      "kp": 4.0,
+      "kp_thirds": "4o",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-23T03:00:00Z",
+      "kp": 2.0,
+      "kp_thirds": "2o",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-23T06:00:00Z",
+      "kp": 2.667,
+      "kp_thirds": "3−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-23T09:00:00Z",
+      "kp": 1.667,
+      "kp_thirds": "2−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-23T12:00:00Z",
+      "kp": 2.0,
+      "kp_thirds": "2o",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-23T15:00:00Z",
+      "kp": 1.0,
+      "kp_thirds": "1o",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-23T18:00:00Z",
+      "kp": 2.0,
+      "kp_thirds": "2o",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-23T21:00:00Z",
+      "kp": 1.333,
+      "kp_thirds": "1+",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-24T00:00:00Z",
+      "kp": 4.0,
+      "kp_thirds": "4o",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-24T03:00:00Z",
+      "kp": 4.333,
+      "kp_thirds": "4+",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-24T06:00:00Z",
+      "kp": 2.667,
+      "kp_thirds": "3−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-24T09:00:00Z",
+      "kp": 3.0,
+      "kp_thirds": "3o",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-24T12:00:00Z",
+      "kp": 3.667,
+      "kp_thirds": "4−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-24T15:00:00Z",
+      "kp": 3.667,
+      "kp_thirds": "4−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-24T18:00:00Z",
+      "kp": 2.667,
+      "kp_thirds": "3−",
+      "status": "def"
+    },
+    {
+      "start_utc": "2025-03-24T21:00:00Z",
+      "kp": 1.667,
+      "kp_thirds": "2−",
+      "status": "def"
+    }
+  ],
+  "request": {
+    "url": "https://kp.gfz.de/app/json/?start=2025-03-20T00:00:00Z&end=2025-03-24T23:59:59Z&index=Kp&status=def",
+    "fetched_at": "2026-10-01T05:21:46+00:00",
+    "sha256": "41e2178a14ff6ee97b2abece5137eaeba94adc66e4ee6dcc863432589aa9da30"
+  }
+}

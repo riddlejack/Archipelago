@@ -1,0 +1,14 @@
+{
+  "_readme": "Room clips for pipeline/clips.py: sources under ~/Pictures/Lightroom Exports (@exports/), optional trim (seconds) and crop (ffmpeg crop=w:h:x:y after rotation). Captions are words only.",
+  "rooms": [
+    {
+      "id": "abisko",
+      "out": "site/src/pages/photography/abisko/_media",
+      "clips": [
+        {"id": "abisko-sled-1", "caption": "Dog sledding", "source": "@exports/video/abisko/IMG_1333.MOV"},
+        {"id": "abisko-sled-2", "caption": "Dog sledding", "source": "@exports/video/abisko/IMG_1336.MOV"},
+        {"id": "abisko-lights", "caption": "The lights overhead, a phone screen recording of the original clip", "source": "@exports/video/abisko/ScreenRecording_03-23-2025 18-28-00_1.mp4", "start_s": 2.5, "duration_s": 12, "crop": "1328:884:296:0", "crf": 25}
+      ]
+    }
+  ]
+}

@@ -8,6 +8,10 @@ A story file (content/photography/stories/<id>.json) asks for conditions in its 
     {"id": "sunrise", "kind": "sunrise", "photo": "<photo id>"}
     {"id": "moon", "kind": "moon", "photo": "<photo id>"}
     {"id": "pointing", "kind": "pointing", "photo": "<photo id>"}
+    {"id": "kp", "kind": "kp", "photo": "<photo id>"}               GFZ Potsdam Kp, the night of the photo
+    {"id": "wind", "kind": "wind", "photo": "<photo id>", "at": "capture", "place": "..."}   10 m wind
+    {"id": "day-length", "kind": "day-length", "photo": "<photo id>"}  sunrise to sunset, that day
+    {"id": "arctic-circle", "kind": "arctic-circle", "photo": "<photo id>"}  latitude and distance north
 
 Every value is computed here, at build time, from the content set's corrected capture time and
 location of that photo; nothing is typed. The instant is the photo's corrected_utc ("capture") or
@@ -20,6 +24,7 @@ shape site/src/components/ledger/stories.ts reads:
     content/photography/stories/data/<story>.weather.json    Open-Meteo historical weather (ECMWF IFS)
     content/photography/stories/data/<story>.astronomy.json  Astronomy Engine (sunrise, moon)
     content/photography/stories/data/<story>.pointing.json   the plate solve, HYG star names, IAU boundaries
+    content/photography/stories/data/<story>.kp.json         GFZ Potsdam geomagnetic Kp index (CC BY 4.0)
 
 Open-Meteo responses are cached in pipeline/conditions_cache/ (committed) with the URL and the
 fetch time, so a rebuild reproduces the same numbers offline; delete a cached file to fetch again.
@@ -76,6 +81,16 @@ POINTING = {
     "licence": "HYG database CC BY-SA 4.0; boundaries from Astronomy Engine (MIT)",
     "licence_short": "CC BY-SA 4.0",
     "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+}
+
+GFZ_KP = {
+    "name": "Geomagnetic Kp index, GFZ German Research Centre for Geosciences (Matzka et al. 2021)",
+    "api": "https://kp.gfz.de/app/json/",
+    "doi_url": "https://doi.org/10.5880/Kp.0001",
+    "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+    "licence_short": "CC BY 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "notice": "Kp index from GFZ Potsdam (doi:10.5880/Kp.0001, CC BY 4.0)",
 }
 
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
@@ -171,6 +186,127 @@ def fetch_hourly(lat: float, lon: float, day: str, log=print) -> dict:
     path.write_text(json.dumps(rec, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     log(f"conditions: fetched {url}")
     return rec
+
+
+def fetch_cached(url: str, prefix: str, kind: str = "json", log=print) -> dict:
+    """Any open-data response, fetched once and cached as {url, fetched_at, sha256, response} in
+    conditions_cache/<prefix>-<hash of url>.json; `response` is parsed JSON or the body as text.
+    A rebuild reads the cache and reproduces the same numbers offline."""
+    key = hashlib.sha256(url.encode()).hexdigest()[:16]
+    path = _cache_dir() / f"{prefix}-{key}.json"
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            body = r.read()
+    except OSError as e:
+        raise ConditionsError(f"fetch failed ({url}): {e}")
+    response = json.loads(body) if kind == "json" else body.decode("utf-8")
+    rec = {"url": url, "fetched_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+           "sha256": hashlib.sha256(body).hexdigest(), "response": response}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(rec, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    log(f"conditions: fetched {url}")
+    return rec
+
+
+def fetch_weather(lat: float, lon: float, start: str, end: str, log=print) -> dict:
+    """Open-Meteo archive, hourly air temperature and 10 m wind (m/s, degrees from), UTC days start..end."""
+    q = {"latitude": f"{lat:.5f}", "longitude": f"{lon:.5f}", "start_date": start, "end_date": end,
+         "hourly": "temperature_2m,wind_speed_10m,wind_direction_10m", "wind_speed_unit": "ms",
+         "timezone": "UTC", "models": OPEN_METEO["model"]}
+    rec = fetch_cached(f"{OPEN_METEO['api']}?{urllib.parse.urlencode(q)}", "open-meteo", log=log)
+    if "hourly" not in rec["response"]:
+        raise ConditionsError(f"Open-Meteo returned no hourly data for {rec['url']}: {rec['response'].get('reason')}")
+    return rec
+
+
+def fetch_kp(start: str, end: str, log=print) -> dict:
+    """GFZ Kp, three-hourly, for the UTC days start..end (definitive values only)."""
+    url = f"{GFZ_KP['api']}?start={start}T00:00:00Z&end={end}T23:59:59Z&index=Kp&status=def"
+    rec = fetch_cached(url, "gfz-kp", log=log)
+    r = rec["response"]
+    if not isinstance(r, dict) or len(r.get("Kp", [])) != len(r.get("datetime", [])) or not r.get("Kp"):
+        raise ConditionsError(f"GFZ returned no Kp series for {url}")
+    return rec
+
+
+def kp_words(k: float) -> str:
+    """Kp in its thirds notation: 3.333 -> 3+, 2.667 -> 3-, 3.0 -> 3o."""
+    n = round(k * 3)
+    base, rem = divmod(n, 3)
+    return f"{base}o" if rem == 0 else (f"{base}+" if rem == 1 else f"{base + 1}\u2212")
+
+
+def compass(deg: float) -> str:
+    pts = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
+    return pts[int((deg % 360) / 22.5 + 0.5) % 16]
+
+
+def _hourly_at(rec: dict, at: datetime, var: str) -> tuple:
+    h = rec["response"]["hourly"]
+    times, vals = h["time"], h[var]
+    h0 = at.replace(minute=0, second=0, microsecond=0)
+    i = times.index(h0.strftime("%Y-%m-%dT%H:00"))
+    if i + 1 >= len(vals) or vals[i] is None or vals[i + 1] is None:
+        raise ConditionsError(f"Open-Meteo has no {var} around {at.isoformat()}")
+    return vals[i], vals[i + 1], (at - h0).total_seconds() / 3600
+
+
+def wind(photo: dict, req: dict, tz: str, log=print) -> dict:
+    at = instant(photo, req.get("at", "capture"))
+    lat, lon = place(photo)
+    day = at.strftime("%Y-%m-%d")
+    rec = fetch_weather(lat, lon, day, (at + timedelta(days=1)).strftime("%Y-%m-%d"), log)
+    s0, s1, f = _hourly_at(rec, at, "wind_speed_10m")
+    d0, d1, _ = _hourly_at(rec, at, "wind_direction_10m")
+    speed = s0 + (s1 - s0) * f
+    # Directions interpolate along the shorter arc.
+    dd = ((d1 - d0 + 540) % 360) - 180
+    direction = (d0 + dd * f) % 360
+    lt = local(at, tz)
+    resp = rec["response"]
+    return {
+        "id": req["id"], "label": "Wind", "value": round(speed, 1), "unit": f"m/s from the {compass(direction)}",
+        "source": "open-meteo", "estimated": True, "speed_ms": round(speed, 2), "direction_deg": round(direction, 1),
+        "detail": (f"modelled 10 m wind {req.get('place') or 'at the viewpoint'} at {hhmm(lt)} {zone_abbr(lt)}, not measured: "
+                   f"hourly values of {s0:g} and {s1:g} m/s from {d0:g}° and {d1:g}°, for a grid cell at "
+                   f"{resp['latitude']:.2f}° N {resp['longitude']:.2f}° E"),
+        "instant_utc": at.replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "point": {"lat": round(lat, 5), "lon": round(lon, 5)},
+        "request": {"url": rec["url"], "fetched_at": rec["fetched_at"], "sha256": rec["sha256"]},
+    }
+
+
+NIGHT_UTC = (16, 4)  # a night: 16:00 UTC on its date to 04:00 UTC the next day
+
+
+def kp(photo: dict, req: dict, tz: str, log=print) -> dict:
+    at = instant(photo, req.get("at", "capture"))
+    night = (at - timedelta(hours=NIGHT_UTC[1] + 1)).date() if at.hour < NIGHT_UTC[1] else at.date()
+    start = datetime(night.year, night.month, night.day, NIGHT_UTC[0], tzinfo=timezone.utc)
+    end = start + timedelta(hours=24 - NIGHT_UTC[0] + NIGHT_UTC[1])
+    rec = fetch_kp(night.isoformat(), (night + timedelta(days=1)).isoformat(), log)
+    r = rec["response"]
+    rows = [(_utc(t), k) for t, k in zip(r["datetime"], r["Kp"]) if k is not None]
+    rows = [(t, k) for t, k in rows if t < end and t + timedelta(hours=3) > start]
+    if not rows:
+        raise ConditionsError(f"{photo['id']}: no Kp for the night of {night}")
+    top_t, top = max(rows, key=lambda x: x[1])
+    at_photo = next((k for t, k in rows if t <= at < t + timedelta(hours=3)), None)
+    lt = local(at, tz)
+    listed = ", ".join(f"{t.strftime('%H')}\u2013{(t + timedelta(hours=3)).strftime('%H')} {kp_words(k)}" for t, k in rows)
+    return {
+        "id": req["id"], "label": "Kp index", "value": kp_words(top), "unit": "", "source": "gfz-kp", "estimated": False,
+        "kp_max": top, "kp_max_interval_utc": top_t.isoformat().replace("+00:00", "Z"),
+        "kp_at_photo": at_photo,
+        "detail": (f"highest three-hour Kp of the night of {day_words(start)} (planetary, not measured at Abisko); "
+                   f"UTC intervals {listed}"
+                   + (f"; {kp_words(at_photo)} at the photo's {hhmm(lt)} {zone_abbr(lt)}" if at_photo is not None else "")),
+        "night_utc": [start.isoformat().replace("+00:00", "Z"), end.isoformat().replace("+00:00", "Z")],
+        "request": {"url": rec["url"], "fetched_at": rec["fetched_at"], "sha256": rec["sha256"]},
+    }
 
 
 def air_temperature(photo: dict, req: dict, tz: str, log=print) -> dict:
@@ -279,6 +415,70 @@ def moon(photo: dict, req: dict, tz: str) -> dict:
     }
 
 
+def sun_day(lat: float, lon: float, day, tz: str) -> dict:
+    """Sunrise, sunset and day length (flat horizon) on a local calendar day."""
+    midnight = datetime(day.year, day.month, day.day, tzinfo=ZoneInfo(tz))
+    obs = astronomy.Observer(lat, lon, 0)
+    rise = astronomy.SearchRiseSet(astronomy.Body.Sun, obs, astronomy.Direction.Rise, _atime(midnight), 1)
+    sets = astronomy.SearchRiseSet(astronomy.Body.Sun, obs, astronomy.Direction.Set, _atime(midnight), 1)
+    if rise is None or sets is None:
+        raise ConditionsError(f"no sunrise or sunset on {day} at {lat}, {lon}")
+    r, st = _from_atime(rise), _from_atime(sets)
+    return {"sunrise": r, "sunset": st, "minutes": round((st - r).total_seconds() / 60)}
+
+
+def day_length(photo: dict, req: dict, tz: str) -> dict:
+    at = instant(photo, req.get("at", "capture"))
+    lat, lon = place(photo)
+    lt = local(at, tz)
+    d = sun_day(lat, lon, lt.date(), tz)
+    h, m = divmod(d["minutes"], 60)
+    r, st = local(d["sunrise"], tz), local(d["sunset"], tz)
+    return {
+        "id": req["id"], "label": "Day length", "value": f"{h} h {m:02d} min", "unit": "", "source": "astronomy",
+        "estimated": False, "minutes": d["minutes"],
+        "detail": (f"sunrise {hhmm(r)} to sunset {hhmm(st)} {zone_abbr(r)} on {day_words(lt)}, computed over a flat "
+                   f"horizon at the photo's point"),
+        "sunrise_utc": d["sunrise"].replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "sunset_utc": d["sunset"].replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "point": {"lat": round(lat, 5), "lon": round(lon, 5)},
+    }
+
+
+def obliquity_deg(dt: datetime) -> float:
+    """Mean obliquity of the ecliptic (IAU 2006, Capitaine et al. 2003), degrees."""
+    t = (dt - datetime(2000, 1, 1, 12, tzinfo=timezone.utc)).total_seconds() / 86400 / 36525
+    arcsec = 84381.406 - 46.836769 * t - 0.0001831 * t ** 2 + 0.00200340 * t ** 3
+    return arcsec / 3600
+
+
+def meridian_km(lat1: float, lat2: float) -> float:
+    """Distance along a meridian between two latitudes on the WGS 84 ellipsoid, by numerical integration."""
+    a, f = 6378.137, 1 / 298.257223563
+    e2 = f * (2 - f)
+    n = 1000
+    total = 0.0
+    for i in range(n):
+        phi = math.radians(lat1 + (lat2 - lat1) * (i + 0.5) / n)
+        total += a * (1 - e2) / (1 - e2 * math.sin(phi) ** 2) ** 1.5
+    return total * math.radians(lat2 - lat1) / n
+
+
+def arctic_circle(photo: dict, req: dict, tz: str) -> dict:
+    at = instant(photo, req.get("at", "capture"))
+    lat, lon = place(photo)
+    circle = 90 - obliquity_deg(at)
+    km = meridian_km(circle, lat)
+    return {
+        "id": req["id"], "label": "North of the Arctic Circle", "source": "astronomy", "estimated": False,
+        "value": f"{lat:.2f}° N, {round(km)} km north of the Arctic Circle", "unit": "",
+        "latitude": round(lat, 5), "circle_deg": round(circle, 5), "km": round(km, 2),
+        "detail": (f"the photo's GPS latitude; the Arctic Circle lies at 90° minus the mean obliquity of the ecliptic, "
+                   f"{circle:.4f}° N on {day_words(local(at, tz))}, and the distance is measured along the meridian on "
+                   f"the WGS 84 ellipsoid"),
+    }
+
+
 # --- pointing -----------------------------------------------------------------------------
 
 
@@ -348,6 +548,10 @@ KINDS = {
     "sunrise": ("astronomy", ASTRONOMY),
     "moon": ("astronomy", ASTRONOMY),
     "pointing": ("pointing", POINTING),
+    "kp": ("kp", GFZ_KP),
+    "wind": ("weather", OPEN_METEO),
+    "day-length": ("astronomy", ASTRONOMY),
+    "arctic-circle": ("astronomy", ASTRONOMY),
 }
 
 
@@ -400,6 +604,14 @@ def enrich(doc: dict, ctx: dict, log=print) -> list:
                     entry = sunrise(photo, req, tz)
                 elif kind == "moon":
                     entry = moon(photo, req, tz)
+                elif kind == "kp":
+                    entry = kp(photo, req, tz, log)
+                elif kind == "wind":
+                    entry = wind(photo, req, tz, log)
+                elif kind == "day-length":
+                    entry = day_length(photo, req, tz)
+                elif kind == "arctic-circle":
+                    entry = arctic_circle(photo, req, tz)
                 else:
                     entry = pointing(photo, req, tz)
             except ConditionsError as e:

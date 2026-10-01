@@ -1,0 +1,47 @@
+{
+  "region": "abisko",
+  "bbox": [
+    68.3,
+    18.7,
+    68.42,
+    18.99
+  ],
+  "dem": {
+    "file": "dem.tif",
+    "sha256": "ca10c0a9c33a36b430197e261be3a3623ae117bb1655f27161aa94937c23ec46",
+    "grid": {
+      "lon0": 18.697777777777777,
+      "lat0": 68.42111111111112,
+      "dlon": 0.0005555555555555556,
+      "dlat": 0.0002777777777777778,
+      "width": 530,
+      "height": 441,
+      "pixel_is": "point"
+    },
+    "window_in_source": {
+      "col0": 1256,
+      "row0": 2084,
+      "width": 530,
+      "height": 441
+    },
+    "min_m": 340.5,
+    "max_m": 1162.31,
+    "source": {
+      "dataset": "Copernicus DEM GLO-30 Public (COP-DEM_GLO-30-DGED), AWS Open Data Cloud Optimized GeoTIFF",
+      "licence": "Copernicus DEM licence: GLO-30 is available worldwide free of charge to the general public",
+      "licence_url": "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
+      "notice": "© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
+      "derived_notice": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
+      "surface": "surface model (DSM): buildings and vegetation included",
+      "vertical_datum": "EGM2008 geoid",
+      "tile": "Copernicus_DSM_COG_10_N68_00_E018_00_DEM",
+      "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N68_00_E018_00_DEM/Copernicus_DSM_COG_10_N68_00_E018_00_DEM.tif",
+      "bytes": 20943743,
+      "md5": "0e5db6445e8b670e7801f1ab489b7acc",
+      "etag": "0e5db6445e8b670e7801f1ab489b7acc",
+      "last_modified": "Mon, 09 May 2022 14:44:50 GMT",
+      "sha256": "3598e552b56d3febdd92173cafcad8cc1ff4891d46125462cd961994357548a1",
+      "fetched_at": "2026-10-01T05:23:04Z"
+    }
+  }
+}

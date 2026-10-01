@@ -1,0 +1,77 @@
+{
+  "region": "abisko",
+  "name": "Torneträsk shore at Abisko",
+  "trips": [
+    "abisko"
+  ],
+  "generator": "pipeline/terrain.py t1",
+  "inputs_key": "5dfec2ea5abd9b11a61412e6ae8b3cc34567970fe67ca7b7a4be9b457709abc5",
+  "bbox": {
+    "south": 68.3,
+    "west": 18.7,
+    "north": 68.42,
+    "east": 18.99
+  },
+  "projection": {
+    "kind": "local equirectangular, north up, square pixels",
+    "west": 18.7,
+    "north": 68.42,
+    "south": 68.2999788,
+    "east": 18.99,
+    "m_per_deg_lon": 41170.925,
+    "m_per_deg_lat": 111540.599,
+    "cell_m": 7.4622,
+    "width_px": 1600,
+    "height_px": 1794,
+    "width_m": 11939.6,
+    "height_m": 13387.2
+  },
+  "dem": {
+    "min_m": 340.5,
+    "max_m": 1156.8,
+    "surface": "surface model (DSM): buildings and vegetation included",
+    "vertical_datum": "EGM2008 geoid",
+    "resolution": "1 arcsecond"
+  },
+  "hillshade": {
+    "algorithm": "Horn",
+    "azimuth_deg": 315.0,
+    "altitude_deg": 45.0,
+    "z_factor": 1.0,
+    "resample": "bicubic to square metre cells",
+    "monochrome": true,
+    "images": [
+      {
+        "file": "abisko.hillshade-1600.webp",
+        "width": 1600,
+        "height": 1794,
+        "sha256": "338e4e9d75694efc2c33753d099b1d836cff316bbf7aadea256058e44bbc696c"
+      },
+      {
+        "file": "abisko.hillshade-800.webp",
+        "width": 800,
+        "height": 897,
+        "sha256": "344a01993fc6f7ecf35500a1826deae8ba93be8138b2d06f3e24d66ecff2c7fe"
+      }
+    ]
+  },
+  "line": null,
+  "profile": null,
+  "checks": {},
+  "ledger": [],
+  "sources": [
+    {
+      "name": "Copernicus DEM GLO-30",
+      "use": "hillshade and elevation profile",
+      "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N68_00_E018_00_DEM/Copernicus_DSM_COG_10_N68_00_E018_00_DEM.tif",
+      "sha256": "3598e552b56d3febdd92173cafcad8cc1ff4891d46125462cd961994357548a1",
+      "fetched_at": "2026-10-01T05:23:04Z",
+      "licence": "Copernicus DEM licence: GLO-30 is available worldwide free of charge to the general public",
+      "licence_url": "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
+      "notice": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved"
+    }
+  ],
+  "attribution": [
+    "Relief and elevations produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved"
+  ]
+}

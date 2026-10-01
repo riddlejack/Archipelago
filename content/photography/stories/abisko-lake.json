@@ -1,0 +1,68 @@
+{
+  "$comment": "Story B of the Abisko room, the lake (brief: docs/photography-run/rooms/abisko.md), under the ice-fishing panorama. Figures are taken at the phone photo at the hole (IMG_1294, GPS and clock).",
+  "id": "abisko-lake",
+  "title": "The lake",
+  "photos": [
+    "abisko-20250321-004",
+    "abisko-20250321-001",
+    "abisko-20250321-005"
+  ],
+  "text_status": "draft",
+  "text": "Torneträsk, 21 March 2025. A hole through the ice, a line, and a long time lying on the lake looking down it. One Arctic char.",
+  "text_source": {
+    "file": "docs/photography-run/rooms/abisko.md",
+    "selection": "The brief's draft for Story B, verbatim; Jack edits it in the build thread."
+  },
+  "ledger": [
+    {
+      "id": "air-temperature",
+      "label": "Air temperature",
+      "source": "open-meteo",
+      "from": {
+        "data": "abisko-lake.weather",
+        "entry": "air-temperature"
+      },
+      "inline": "{value}"
+    },
+    {
+      "id": "wind",
+      "label": "Wind",
+      "source": "open-meteo",
+      "from": {
+        "data": "abisko-lake.weather",
+        "entry": "wind"
+      }
+    },
+    {
+      "id": "day-length",
+      "label": "Day length",
+      "source": "astronomy",
+      "from": {
+        "data": "abisko-lake.astronomy",
+        "entry": "day-length"
+      },
+      "inline": "{value} of daylight"
+    }
+  ],
+  "conditions": [
+    {
+      "id": "air-temperature",
+      "kind": "air-temperature",
+      "photo": "abisko-20250321-001",
+      "at": "capture",
+      "place": "at the fishing hole on Torneträsk"
+    },
+    {
+      "id": "wind",
+      "kind": "wind",
+      "photo": "abisko-20250321-001",
+      "at": "capture",
+      "place": "at the fishing hole on Torneträsk"
+    },
+    {
+      "id": "day-length",
+      "kind": "day-length",
+      "photo": "abisko-20250321-001"
+    }
+  ]
+}

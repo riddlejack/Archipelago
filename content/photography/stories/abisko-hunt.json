@@ -1,0 +1,83 @@
+{
+  "$comment": "Story A of the Abisko room, the hunt (brief: docs/photography-run/rooms/abisko.md), under the snowmobile frame. The site resolves each ledger entry from its declared source at build time (site/src/components/ledger/stories.ts); pipeline/conditions.py computes the conditions this file asks for into data/abisko-hunt.*.json. The snowmobile frame's EXIF is stripped, so every figure is taken at the headlamp photos of the same night (IMG_1285, phone, GPS and clock).",
+  "id": "abisko-hunt",
+  "title": "The hunt",
+  "photos": [
+    "abisko-20250324-013",
+    "abisko-20250320-003",
+    "abisko-20250320-002",
+    "abisko-20250320-001"
+  ],
+  "text_status": "draft",
+  "text": "Abisko, 20 March 2025. We rode snowmobiles seven kilometres east of the village to get clear of its lights, and worked in the snow by headlamp while we waited. Then the sky went green.",
+  "text_source": {
+    "file": "docs/photography-run/rooms/abisko.md",
+    "selection": "The brief's draft for Story A, verbatim; Jack edits it in the build thread."
+  },
+  "ledger": [
+    {
+      "id": "kp",
+      "label": "Kp index",
+      "source": "gfz-kp",
+      "from": {
+        "data": "abisko-hunt.kp",
+        "entry": "kp"
+      },
+      "inline": "Kp {value} that night"
+    },
+    {
+      "id": "air-temperature",
+      "label": "Air temperature",
+      "source": "open-meteo",
+      "from": {
+        "data": "abisko-hunt.weather",
+        "entry": "air-temperature"
+      },
+      "inline": "{value}"
+    },
+    {
+      "id": "arctic-circle",
+      "label": "North of the Arctic Circle",
+      "source": "astronomy",
+      "from": {
+        "data": "abisko-hunt.astronomy",
+        "entry": "arctic-circle"
+      },
+      "inline": "{value}"
+    },
+    {
+      "id": "moon",
+      "label": "Moon",
+      "source": "astronomy",
+      "from": {
+        "data": "abisko-hunt.astronomy",
+        "entry": "moon"
+      },
+      "inline": "{value}"
+    }
+  ],
+  "conditions": [
+    {
+      "id": "kp",
+      "kind": "kp",
+      "photo": "abisko-20250320-003"
+    },
+    {
+      "id": "air-temperature",
+      "kind": "air-temperature",
+      "photo": "abisko-20250320-003",
+      "at": "capture",
+      "place": "at the night-one site east of the village"
+    },
+    {
+      "id": "arctic-circle",
+      "kind": "arctic-circle",
+      "photo": "abisko-20250320-003"
+    },
+    {
+      "id": "moon",
+      "kind": "moon",
+      "photo": "abisko-20250320-003"
+    }
+  ]
+}

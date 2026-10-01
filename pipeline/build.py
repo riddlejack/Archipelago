@@ -67,7 +67,7 @@ ASPECT_TOLERANCE = 0.01
 # Present stages run in this order after assembly and before validation;
 # absent ones are skipped. ctx keys: archive, trips, assets (id -> Asset),
 # renditions_dir, renditions_url, cache_dir, repo_root.
-ENRICH_STAGES = ("stacks", "sky", "terrain", "conditions", "journey", "segment", "stats")
+ENRICH_STAGES = ("stacks", "sky", "terrain", "conditions", "records", "journey", "segment", "stats")
 
 
 def load_stages(names=ENRICH_STAGES):

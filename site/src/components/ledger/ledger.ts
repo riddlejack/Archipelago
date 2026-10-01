@@ -17,7 +17,7 @@
 // bypasses the resolver still cannot render an unsourced number.
 import type { BuildMode, Photo } from '../../lib/content';
 
-export const KNOWN_SOURCES = ['dem', 'exif', 'jack', 'light-pollution-atlas', 'open-meteo', 'astronomy', 'plate-solve'] as const;
+export const KNOWN_SOURCES = ['dem', 'exif', 'jack', 'light-pollution-atlas', 'open-meteo', 'astronomy', 'plate-solve', 'gfz-kp'] as const;
 
 /** Fields of a photo record a ledger entry may read (source "exif"). */
 export const PHOTO_FIELDS = ['time', 'exposure', 'stack.frames', 'stack.total_exposure_s', 'stack.span_s', 'stack.first_frame'] as const;
