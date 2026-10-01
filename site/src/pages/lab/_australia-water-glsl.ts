@@ -58,6 +58,9 @@ const float TAU = 6.28318530718;
 
 vec2 domUV(vec2 p){ return (p - uDom.xy) / uDom.zw; }
 vec4 N(vec2 uv){ return texture(uNoise, uv); }
+// for use inside branches that differ between neighbouring pixels: implicit derivatives are undefined
+// there and pick a wrong mip level per 2x2 quad (a seam two pixels wide)
+vec4 NL(vec2 uv){ return textureLod(uNoise, uv, 0.0); }
 mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
 float hash1(float n){
@@ -302,6 +305,12 @@ vec2 hash22(vec2 p){
 
 // the baked foam potentials at m: two orientations and scales, chosen between by a slow field, so the
 // 1024-texel tile never shows as a repeat
+vec4 foamPotL(vec2 m){
+  vec2 a = rot(0.31) * m / (0.46 * uVH);
+  vec2 b = rot(-1.13) * m / (0.61 * uVH) + 0.41;
+  float sel = smoothstep(0.4, 0.6, NL(rot(0.2) * m / (4.0 * uVH) + 0.2).r);
+  return mix(textureLod(uFoam, a, 0.0), textureLod(uFoam, b, 0.0), sel);
+}
 vec4 foamPot(vec2 m){
   vec2 a = rot(0.31) * m / (0.46 * uVH);
   vec2 b = rot(-1.13) * m / (0.61 * uVH) + 0.41;
@@ -512,8 +521,8 @@ void main(){
   // faint streaks of old foam drifting with the wind over the open water
   if (h > 5.0) {
   vec2 wq = rot(0.42) * (p - vec2(0.45, 1.0) * t * 0.004 * uVH);
-  float wsv = foamPot(vec2(wq.x, wq.y * 0.12)).b * 0.7 + N(wq / (1.5 * uVH)).r * 0.3;
-  float windrow = smoothstep(0.86, 0.97, wsv) * smoothstep(5.0, 10.0, h) * (0.5 + 0.5 * N(wq / (0.8 * uVH) + 0.4).g);
+  float wsv = foamPotL(vec2(wq.x, wq.y * 0.12)).b * 0.7 + NL(wq / (1.5 * uVH)).r * 0.3;
+  float windrow = smoothstep(0.86, 0.97, wsv) * smoothstep(5.0, 10.0, h) * (0.5 + 0.5 * NL(wq / (0.8 * uVH) + 0.4).g);
   col = mix(col, mix(P_foamS, P_foam, 0.4), windrow * 0.22);
   }
   // foam floats on the water and shades it a little away from the light
@@ -531,17 +540,22 @@ void main(){
   float ys = S.r + cusp;
   float s = p.y - ys;                        // CSS px up the beach (down the screen)
   float film = 0.0, wetness = 0.0, edgeFoam = 0.0;
+  vec3 dbgSw = vec3(0.0);
   if (s > -0.03 * uVH) {
   float R0 = 0.13 * uVH, gp = 0.014 * uVH, gb = 0.008 * uVH;
   float tt = (t - S.g) / uPeriod;
   float nc = floor(tt);
+  float sumE = 0.0, sumW = 0.0;
   float wrack = 0.0, sheetE = 0.0, upFoam = 0.0, backLace = 0.0, sheen = 0.0;
-  float dryN = N(p / (0.7 * uVH) + 0.21).g;
-  for (int i = 0; i < 4; i++){
+  float dryN = NL(p / (0.7 * uVH) + 0.21).g;
+  // five sheets, the oldest faded out by the time it is dropped: the sheet set changes where the phase
+  // wraps along the beach, and a sheet dropped with any wetness left would draw a vertical seam there
+  for (int i = 0; i < 5; i++){
     float k = nc - float(i);
     float tau = t - (S.g + k * uPeriod);
-    float lat = N(vec2(p.x / (5.0 * uVH) + k * 0.23, k * 0.37 + 0.71)).r - 0.5;
-    float lat2 = N(vec2(p.x / (1.6 * uVH) + k * 0.41, k * 0.13 + 0.29)).a - 0.5;
+    float wk = i == 4 ? 1.0 - fract(tt) : 1.0;
+    float lat = NL(vec2(p.x / (5.0 * uVH) + k * 0.23, k * 0.37 + 0.71)).r - 0.5;
+    float lat2 = NL(vec2(p.x / (1.6 * uVH) + k * 0.41, k * 0.13 + 0.29)).a - 0.5;
     float R = R0 * clamp(crestAmp(k, p.x) * (1.0 + 0.9 * lat + 0.45 * lat2), 0.2, 2.2);
     float tup = sqrt(2.0 * R / gp);
     float v0 = gp * tup;
@@ -551,53 +565,57 @@ void main(){
     float cv = smoothstep(-1.0, 1.0, e - s);
     float age = exp(-max(tau - tup, 0.0) / 3.0);
     float thick = clamp((e - s) / (0.5 * R + 4.0), 0.0, 1.0) * age * smoothstep(0.0, 1.2, tau);
-    if (cv * thick > film){ film = cv * thick; sheetE = e; }
+    film = max(film, cv * thick);
+    sumE += e * cv * thick; sumW += cv * thick;
     upFoam = max(upFoam, cv * smoothstep(0.0, 0.6, tau) * exp(-tau / 2.0) * (1.0 - 0.7 * smoothstep(0.0, 0.6 * R, e - s)));
     // lace left on the sand as the sheet draws back
     backLace = max(backLace, cv * smoothstep(tup * 0.9, tup * 1.3, tau) * exp(-max(tau - tup, 0.0) / 1.6) * smoothstep(0.0, 0.25 * R, s + 0.1 * R));
-    float fe = exp(-max(e - s, 0.0) / (0.004 * uVH)) * cv * (1.0 - smoothstep(tup * 0.85, tup * 1.15, tau));
+    float fe = exp(-max(e - s, 0.0) / (0.004 * uVH)) * cv * (1.0 - smoothstep(tup * 0.85, tup * 1.15, tau)) * smoothstep(0.0, 0.5, tau);
     edgeFoam = max(edgeFoam, fe);
     // the line where it stalled: a broken wrack of foam, fading
-    wrack = max(wrack, exp(-abs(s - R) / (0.003 * uVH)) * smoothstep(tup * 0.8, tup * 1.0, tau) * exp(-max(tau - tup, 0.0) / 3.5));
+    wrack = max(wrack, wk * exp(-abs(s - R) / (0.003 * uVH)) * smoothstep(tup * 0.8, tup * 1.0, tau) * exp(-max(tau - tup, 0.0) / 3.5));
     if (s > 0.0 && s < R){
       float treach = (v0 - sqrt(max(v0 * v0 - 2.0 * gp * s, 0.0))) / gp;
       float tdry = tup + sqrt(2.0 * max(R - s, 0.0) / gb);
-      float reached = smoothstep(treach - 0.15, treach + 0.15, tau);
+      float reached = smoothstep(treach, treach + 0.3, tau);   // never before the sheet arrives (a sheet that has just
+                                                               // joined the set must add nothing, or its column seams)
       float tdr = 6.0 * (0.5 + dryN);
       float wt = tau < tdry ? 1.0 : exp(-(tau - tdry) / tdr);
-      wetness = max(wetness, wt * reached);
-      sheen = max(sheen, reached * (1.0 - cv) * step(tdry, tau) * exp(-max(tau - tdry, 0.0) / 1.8));
+      wetness = max(wetness, wt * reached * wk);
+      sheen = max(sheen, wk * reached * (1.0 - cv) * step(tdry, tau) * exp(-max(tau - tdry, 0.0) / 1.8));
     }
   }
+  sheetE = sumE / max(sumW, 1e-4);
+  dbgSw = vec3(fract(nc * 0.5) * 2.0, fract(tt), wetness);
   wetness = max(wetness, 0.85 * (1.0 - smoothstep(0.0, 0.035 * uVH, s)));
 
   // sand: fine grain and faint wind ripples when dry; darker, smoother and a little mirror-like when wet
   vec2 rq = rot(0.47) * p;
-  float rw = N(p / (2.0 * uVH)).g - 0.5;
+  float rw = NL(p / (2.0 * uVH)).g - 0.5;
   float wrip = sin((rq.y + rw * 0.1 * uVH) / (0.009 * uVH) * TAU);
-  float ripA = 0.5 + 0.5 * N(p / (1.6 * uVH) + 0.5).r;
+  float ripA = 0.5 + 0.5 * NL(p / (1.6 * uVH) + 0.5).r;
   vec2 gq = gl_FragCoord.xy;                                          // grain at device resolution
-  float grain = (hash22(floor(p * uScale * 0.7)).x - 0.5) * 0.6 + (N(p / (0.12 * uVH)).b - 0.5) * 0.4;
+  float grain = (hash22(floor(p * uScale * 0.7)).x - 0.5) * 0.6 + (NL(p / (0.12 * uVH)).b - 0.5) * 0.4;
   vec3 dry = uGround * (1.0 + wrip * ripA * 0.022 + grain * 0.045);
   vec3 wetS = uGround * vec3(0.66, 0.635, 0.63) * (1.0 + grain * 0.03);
   vec3 sand = mix(dry, wetS, smoothstep(0.0, 1.0, wetness));
-  sand += P_sky * 0.10 * wetness * wetness * (0.6 + 0.4 * N(p / (0.4 * uVH)).b);
+  sand += P_sky * 0.10 * wetness * wetness * (0.6 + 0.4 * NL(p / (0.4 * uVH)).b);
   sand += P_sky * 0.25 * sheen;
   // the sheet: thin, glassy, clear over the sand; turquoise only where it is deeper
   vec3 Tf = exp(-vec3(1.1, 0.36, 0.28) * film * 0.8);
   // the same lit surface as the sea, over a few centimetres of water: wind ripple, sky by Fresnel, a
   // little caustic light on the sand under it
-  float cstS = pow(1.0 - abs(N(ca / (0.16 * uVH)).b + N(cb / (0.21 * uVH)).b - 1.0), 8.0);
+  float cstS = pow(1.0 - abs(NL(ca / (0.16 * uVH)).b + NL(cb / (0.21 * uVH)).b - 1.0), 8.0);
   vec3 sheetCol = (wetS * 0.92 * Tf * (1.0 + 0.35 * cstS) + P_turq * (1.0 - Tf) * 0.8) * (1.0 + 0.9 * lam) + skyRad(rdir) * fres * 1.1;
   vec3 beach = mix(sand, sheetCol, smoothstep(0.0, 0.05, film));
   // white water up the sand, a fine bubbly leading edge, lace as it draws back, the wrack line
   vec2 sm = vec2(p.x, s - sheetE * 0.85);
-  vec4 PS = foamPot(sm + vec2(0.0, 0.37 * uVH));
+  vec4 PS = foamPotL(sm + vec2(0.0, 0.37 * uVH));
   float aS = 0.7 * upFoam;
   float sf = smoothstep(1.04 - aS * 1.08 - 0.04, 1.04 - aS * 1.08 + 0.04, PS.g * 0.5 + PS.r * 0.5);
   float bubbles = smoothstep(0.55, 0.75, PS.a) * edgeFoam;
-  vec4 PSf = foamPot(rot(0.7) * sm * 2.4 + vec2(0.31, 0.17) * uVH);
-  float blv = PSf.b * 0.6 + PSf.r * 0.4 + (N(sm / (0.2 * uVH)).b - 0.5) * 0.25;
+  vec4 PSf = foamPotL(rot(0.7) * sm * 2.4 + vec2(0.31, 0.17) * uVH);
+  float blv = PSf.b * 0.6 + PSf.r * 0.4 + (NL(sm / (0.2 * uVH)).b - 0.5) * 0.25;
   float bl = smoothstep(1.0 - backLace * 0.22, 1.03 - backLace * 0.22, blv) * 0.55;
   float wr = smoothstep(0.45, 0.7, PS.r) * wrack;
   float beachFoam = clamp(max(max(sf, bubbles), max(bl, wr * 0.85)) + edgeFoam * 0.35, 0.0, 1.0);
@@ -629,6 +647,7 @@ void main(){
   outC = mix(outC, col, ir1);
 
   if (uDebug > 0.5) outC = vec3(film, wetness, edgeFoam) * step(-0.05 * uVH, s);
+  if (uDebug > 7.5) outC = dbgSw;
   if (uDebug > 1.5) outC = vec3(aer, sim.r, sim.g);
   if (uDebug > 2.5) outC = vec3(dense, fil, bubF);
   if (uDebug > 3.5) outC = vec3(laceA, veil, lace);
