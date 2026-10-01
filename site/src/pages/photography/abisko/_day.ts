@@ -308,9 +308,9 @@ function growFrost(vw: number, vh: number): FrostSeg[] {
   return segs.sort((p, q) => p.d - q.d);
 }
 
-/** How far the frost reaches (px of path from a corner) at an air temperature. */
+/** How far the frost reaches (px of path from a corner) at an air temperature: none at or above 0 °C. */
 export function frostReach(t: number): number {
-  return Math.min(260, Math.max(14, 30 + (1 - t) * 26));
+  return t >= 0 ? 0 : Math.min(260, 50 + -t * 30);
 }
 
 // --- the crack -------------------------------------------------------------------------------------
@@ -599,10 +599,11 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     f: number;
     a: number;
   }
+  // three depths: far flakes small and faint, the nearest few larger and soft, as if out of focus
   const LAYERS = [
-    { r: 0.9, speed: 0.55, par: 0.12, alpha: 0.34 },
-    { r: 1.4, speed: 0.8, par: 0.24, alpha: 0.36 },
-    { r: 2.3, speed: 1.15, par: 0.38, alpha: 0.28 },
+    { r: 1.1, speed: 0.55, par: 0.12, alpha: 0.62, soft: 0.45 },
+    { r: 1.7, speed: 0.8, par: 0.24, alpha: 0.6, soft: 0.5 },
+    { r: 3.6, speed: 1.15, par: 0.38, alpha: 0.42, soft: 0.9 },
   ];
   const NMAX = 72;
   const fr = rng(1376);
@@ -614,9 +615,9 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     c.width = c.height = s;
     const g = c.getContext('2d')!;
     const grd = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-    grd.addColorStop(0, 'rgba(92,116,146,0.85)');
-    grd.addColorStop(0.45, 'rgba(110,134,162,0.45)');
-    grd.addColorStop(1, 'rgba(120,144,170,0)');
+    grd.addColorStop(0, 'rgba(104,128,160,0.9)');
+    grd.addColorStop(1 - L.soft * 0.6, 'rgba(112,136,166,0.7)');
+    grd.addColorStop(1, 'rgba(124,146,174,0)');
     g.fillStyle = grd;
     g.fillRect(0, 0, s, s);
     return c;
@@ -704,8 +705,8 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       for (const [cx, cy] of [[0, 0], [st.vw, 0], [0, st.vh], [st.vw, st.vh]]) {
         const rad = rk * 1.25;
         const grd = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
-        grd.addColorStop(0, 'rgba(206,222,238,0.55)');
-        grd.addColorStop(0.5, 'rgba(214,228,242,0.22)');
+        grd.addColorStop(0, 'rgba(196,214,234,0.6)');
+        grd.addColorStop(0.5, 'rgba(208,224,240,0.26)');
         grd.addColorStop(1, 'rgba(220,232,244,0)');
         g.fillStyle = grd;
         g.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
@@ -713,12 +714,12 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       g.lineCap = 'round';
       // a white edge under each line, then the line: frost reads as a pale relief on the white
       for (const pass of [0, 1]) {
-        g.strokeStyle = pass ? 'rgba(118,148,182,0.34)' : 'rgba(255,255,255,0.85)';
+        g.strokeStyle = pass ? 'rgba(104,136,174,0.55)' : 'rgba(255,255,255,0.9)';
         for (const s of frostSegs) {
           if (s.d > rk) break;
           const fade = 1 - smooth((s.d - rk * 0.7) / (rk * 0.3));
           g.globalAlpha = fade;
-          g.lineWidth = (pass ? 0.55 : 1.5) * s.w;
+          g.lineWidth = (pass ? 0.7 : 1.6) * s.w;
           g.beginPath();
           g.moveTo(s.x0 + (pass ? 0 : 0.4), s.y0 + (pass ? 0 : 0.6));
           g.lineTo(s.x1 + (pass ? 0 : 0.4), s.y1 + (pass ? 0 : 0.6));
