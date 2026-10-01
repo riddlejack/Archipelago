@@ -108,6 +108,31 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figur
   .room[data-room='abisko'] .row:has([data-clip]) {
     padding-bottom: 30px;
   }
+  /* The day's full-width photographs (the ice-fishing panorama, the eyes strip) share the rows' edges and
+     sit 12 px from the rows beside them, the rows' own gutter; like the rows' photographs, their
+     signature is read in the rail (Jack, October 1). */
+  @media (min-width: 960px) {
+    .room[data-room='abisko'] #day > .photo {
+      box-sizing: border-box;
+      padding: 0 24px;
+    }
+    .room[data-room='abisko'] #day > .photo .photo__stage {
+      width: 100%;
+    }
+    .room[data-room='abisko'] #day > .photo .photo__caption {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      min-height: 0;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .room[data-room='abisko'] #day > :is(.row, .photo) + :is(.row, .photo) {
+      margin-top: 12px;
+    }
+  }
   /* In the day, a sub-section's label after a row of photographs stands clear of it. */
   .room[data-room='abisko'] #day > :is(.row, .row-wrap) + .visit__label--sub {
     padding-top: 40px;
