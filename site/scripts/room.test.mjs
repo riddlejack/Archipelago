@@ -173,7 +173,10 @@ test('map: the two visits project to their own points; the halo is the printed p
   assert.ok(km > 0.6 && km < 0.75, `${km}`);
   assert.equal(haloRadius(v, { ...feb.location, confidence: 'verified' }), 0);
   assert.ok(haloRadius(v, { ...feb.location, confidence: 'derived' }) < haloRadius(v, feb.location) / 5);
-  assert.deepEqual(scaleBar(v), { km: 1, units: 1000 / 6, label: '1 km' });
+  // Imperial on screen (Jack, October 1, 2026): half a mile is the round length nearest a fifth of 6 km.
+  const bar = scaleBar(v);
+  assert.equal(bar.label, '½ mi');
+  assert.ok(Math.abs(bar.km - 0.804672) < 1e-9 && Math.abs(bar.units - (0.804672 * 1000) / 6) < 1e-6, JSON.stringify(bar));
 });
 
 test('map: the default view holds every photo point and the whole shoreline', () => {

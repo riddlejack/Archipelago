@@ -1,31 +1,33 @@
 // The Abisko room's day layer (registered on the room's layer hook, components/room/layers.ts), all of
 // it behind the photographs, on the fixed sky host:
-// - the whiteout: a bank of snow-cloud in three parallax layers rises from the bottom of the viewport
-//   as the gap before the day section scrolls through, covers the screen, and the day arrives out of
-//   it. The ground holds night under the drift and changes only once the drift covers the whole
-//   viewport (the gap's data-swap, read by room-client.ts), so no mixture of night and day is ever on
-//   screen. Text over the drift fades out as the drift's edge crosses it and back in with the day inks.
+// - the whiteout: a cloud bank of four layers (_cloud.ts) rises from under the first night's story,
+//   never behind it, as the gap before the day section scrolls through; it covers the screen and thins
+//   away into the day page, white into white. The ground holds night under it and changes only once it
+//   covers the whole viewport (the gap's data-swap, read by room-client.ts). The pinned rail's text fades
+//   as the cloud climbs over it, switches to the day inks once while it is covered, and comes back.
 // - spindrift: sparse flakes in the margins and gutters, moving at the bearing and relative speed of
 //   the recorded 10 m wind for the photograph in view, denser and faster when it blew harder;
 // - frost at the viewport's edges, its reach from the recorded air temperature (colder, deeper),
 //   never up to a photograph;
 // - in the ice-fishing and lake rows, a hairline crack grown from under a resting pointer in the
 //   pattern of the room's ice-crack photograph, then healing;
-// - one caption line in the rail: the wind and temperature it is drawing.
+// - one caption line in the rail: the wind and temperature it is drawing (in mph and °F, units.ts).
 // The sled team over the dog rows is _team.ts.
 //
 // Everything stops while the day section and its gap are off screen. Reduced motion and phones get
-// still end states: a page-anchored bank in the gap, a light fixed scatter of flakes (reduced motion at
+// still end states: a still bank drawn once into the gap, anchored to the page, a light fixed scatter of flakes (reduced motion at
 // rail widths only), the frost at its reach without growth, no crack.
 //
-// Debug: ?day=whiteout:0.6 scrolls to that point of the whiteout (0 = the gap's top at the viewport's
-// bottom, 1 = the day section's top there, 1.6 = clear); ?day=still forces the still states;
+// Debug: ?day=whiteout:0.6 scrolls to that point of the whiteout, in viewport heights scrolled since the
+// gap's top met the viewport's bottom (about 0.9: the story has left; 1.5: covered; 1.7: the day's first
+// row comes up; 2: clear); ?day=still forces the still states;
 // ?day=off leaves the layer out; ?perf collects its time per frame in window.__dayPerf;
 // ?wind=6,270 (m/s, from degrees) and ?frost=-12 (°C) override the record; ?crack=900,-20 grows a
 // crack at that x on the screen and that y below the top of the ice-crack row, and holds it.
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import { mountTeam } from './_team';
 import { CloudBank, oklchToRGB, type CloudColours, type CloudLayer } from './_cloud';
+import { degF, mph } from '../../../components/ledger/units';
 
 interface DW {
   t: number;
@@ -492,8 +494,8 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     const key = `${show}|${ww.w}|${from}|${t}`;
     if (key === capKey) return;
     capKey = key;
-    cap.textContent = `Snow drifting at the recorded wind · ${ww.w.toFixed(1)} m/s from ${from} · ${num(Math.round(t))} °C`;
-    cap.title = `${w.segment}: Open-Meteo ECMWF IFS model values for ${w.at}${w.basis === 'dog-yard' ? ' (the dog portraits carry no time; the time of Jack’s phone photograph from the dog yard)' : ''}, between the two model hours, at ${w.point.lat.toFixed(3)}° N ${w.point.lon.toFixed(3)}° E: 10 m wind ${w.w.toFixed(2)} m/s from ${w.deg}°, air ${num(w.t, 1)} °C. No snow fell in that hour; the flakes are drawn.`;
+    cap.textContent = `Snow drifting at the recorded wind · ${mph(ww.w)} mph from ${from} · ${degF(t)}`;
+    cap.title = `${w.segment}: Open-Meteo ECMWF IFS model values for ${w.at}${w.basis === 'dog-yard' ? ' (the dog portraits carry no time; the time of Jack’s phone photograph from the dog yard)' : ''}, between the two model hours, at ${w.point.lat.toFixed(3)}° N ${w.point.lon.toFixed(3)}° E: wind at 33 ft ${mph(w.w)} mph (${w.w.toFixed(2)} m/s) from ${w.deg}°, air ${degF(w.t)} (${num(w.t, 1)} °C). No snow fell in that hour; the flakes are drawn.`;
     cap.style.opacity = show ? '1' : '0';
     void st;
   };

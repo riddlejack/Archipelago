@@ -6,6 +6,7 @@
 import { buildMode, content, isDisplayable, type BuildMode } from '../../lib/content';
 import { relief, reliefRegions } from '../../atmosphere/relief/regions';
 import { resolveStory, StoryDataError, type Deps, type ResolvedStory } from './ledger';
+import { imperialEntry } from './units';
 
 const ROOT = '../../../../content/photography/stories/';
 const STORIES = import.meta.glob<unknown>('../../../../content/photography/stories/*.json', { eager: true, import: 'default' });
@@ -46,11 +47,12 @@ export function storyFile(id: string): unknown {
   return STORIES[`${ROOT}${id}.json`];
 }
 
-/** A resolved story. Throws StoryDataError (failing the build) when it is missing or invalid. */
+/** A resolved story, its figures in the display units. Throws StoryDataError (failing the build) when it is missing or invalid. */
 export function story(id: string, deps: Deps = storyDeps()): ResolvedStory {
   const file = storyFile(id);
   if (file === undefined) throw new StoryDataError(id, [`no story file content/photography/stories/${id}.json`]);
   const s = resolveStory(file, deps);
   if (s.id !== id) throw new StoryDataError(id, [`file ${id}.json holds story "${s.id}"`]);
-  return s;
+  // The records stay metric; the visitor reads imperial units (units.ts).
+  return { ...s, shown: s.shown.map(imperialEntry) };
 }

@@ -177,10 +177,13 @@ describe('the Hallstatt night story, resolved from the real files', () => {
 describe("story text is Jack's verbatim words", () => {
   const sentences = (t) => t.split(/\n\s*\n/).flatMap((p) => p.match(/[^.?!]+[.?!]+/g).map((x) => x.trim()));
   const flat = JACK.replace(/\s+/g, ' ');
+  // The one sanctioned difference: the climb in feet, after Jack asked for imperial units site-wide (October 1,
+  // 2026); the story file's text_source records it, pending his confirmation of the sentence.
+  const UNIT_SWAP = ['1,080 feet', '330 metres'];
 
   test('every sentence appears verbatim in the message, in the original order', () => {
     let at = 0;
-    for (const sentence of sentences(STORY.text)) {
+    for (const sentence of sentences(STORY.text.replace(...UNIT_SWAP))) {
       const i = flat.indexOf(sentence, at);
       assert.ok(i >= 0, `not verbatim or out of order: ${sentence}`);
       at = i + sentence.length;

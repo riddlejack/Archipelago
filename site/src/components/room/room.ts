@@ -11,6 +11,7 @@
 // - Coordinates are printed at the precision their confidence supports, with
 //   "area only" or "approximate" beside anything short of verified.
 // - The camera body (exposure.camera) and the lens are never read.
+import { scaleLabel, scaleStep } from '../ledger/units.ts';
 import type { CaptureTime, LatLon, Photo, Swatch, Trip } from '../../lib/content.ts';
 import { accent, ambient, ambientCss, oklchToHex, type Oklch } from '../../lib/ambient.ts';
 
@@ -653,13 +654,12 @@ export function quietCorner(units: number, busy: ReadonlyArray<readonly [number,
   return corners.reduce((b, c) => (clearance(c) > clearance(b) ? c : b));
 }
 
-/** A round scale-bar length (km) near a fifth of the view width, and its length in units. */
+/** A round imperial scale-bar length (feet or miles, units.ts) near a fifth of the view width: its length in km, in units, and its label. */
 export function scaleBar(v: MapView): { km: number; units: number; label: string } {
-  const target = (v.radiusKm * 2) / 5;
-  const steps = [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100];
-  const km = steps.reduce((b, s) => (Math.abs(s - target) < Math.abs(b - target) ? s : b));
+  const m = scaleStep(((v.radiusKm * 2) / 5) * 1000);
+  const km = m / 1000;
   const units = (km * MAP_SIZE) / (v.radiusKm * 2);
-  return { km, units, label: km < 1 ? `${Math.round(km * 1000)} m` : `${km} km` };
+  return { km, units, label: scaleLabel(m) };
 }
 
 // --- ambient, colour, motion ------------------------------------------------------------
@@ -825,7 +825,8 @@ export function groundPalette(dayPhotos: ReadonlyArray<{ palette: readonly Swatc
   const ink = { l: 0.24, c: Math.min(0.03, chroma * 2), h: hue };
   const muted = { l: 0.42, c: Math.min(0.03, chroma * 2), h: hue };
   const acc = { l: 0.42, c: 0.09, h: hue };
-  const blue = { l: 0.5, c: 0.09, h: 255 };
+  // the dusk's middle stop: a deep slate twilight blue, not a flat mid-blue (Jack, October 1)
+  const blue = { l: 0.36, c: 0.06, h: 268 };
   const out: GroundPalette = {
     day: ambientCss(day),
     dayHex: oklchToHex(day),

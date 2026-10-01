@@ -10,7 +10,8 @@
 // into view: then the map zooms to the track, the line draws itself valley to top
 // and the profile beneath the map draws with it (room-client.ts sets data-focus and
 // data-drawn). Reduced motion: no zoom animation, the line and profile simply drawn.
-import { linePath, metres, profileView, type ReliefLine, type ReliefProfile } from '../../atmosphere/relief/relief';
+import { linePath, profileView, type ReliefLine, type ReliefProfile } from '../../atmosphere/relief/relief';
+import { feetText, scaleLabel, scaleStep } from '../ledger/units';
 import type { Basemap, ReliefProjection } from './room';
 
 interface Point {
@@ -59,11 +60,13 @@ const wlabels = waterLabels.map((l) => ({ parts: l.parts, xy: px(l.lon, l.lat) }
 // Sizes in hillshade pixels, scaled to the window so the dot reads the same at any crop.
 const u = win.w / 280;
 const largest = images[images.length - 1];
-// A scale bar of a round length near a fifth of the window.
+// A scale bar of a round imperial length (feet or miles, units.ts) near a fifth of the window.
 const mPerPx = pr.cell_m;
 const target = (win.w * mPerPx) / 5;
-const barM = [100, 200, 250, 500, 1000, 2000].reduce((b, s) => (Math.abs(s - target) < Math.abs(b - target) ? s : b));
+const barM = scaleStep(target);
 const barPx = barM / mPerPx;
+// Elevations in feet, to the nearest ten (the model's own heights are good to a few metres).
+const ft = (m: number) => feetText(m, 10);
 
 // The zoom onto the track: a window of the map's aspect around the line (ZOOM times its extent),
 // inside the sharper detail crop. room-client.ts moves the viewBox between the two windows.
@@ -138,18 +141,18 @@ const [valley, top] = line ? line.stations : [];
     <g class="rmap__scale" transform={`translate(${win.x + win.w * 0.08} ${win.y + win.h * 0.95})`}>
       <path d={`M0 ${-3 * u}V0H${barPx}V${-3 * u}`} />
       <text x={barPx / 2} y={-6 * u} text-anchor="middle" style={`font-size:${(9.5 * u).toFixed(1)}px`}>
-        {barM >= 1000 ? `${barM / 1000} km` : `${barM} m`}
+        {scaleLabel(barM)}
       </text>
     </g>
   </svg>
   {
     prof && line && profile && valley && top && (
-      <div class="rmap__profile" aria-label={`Elevation profile of the ${line.name} ${line.kind}: ${metres(valley.ele_dem_m)} to ${metres(top.ele_dem_m)} over ${metres(profile.horizontal_m)}, at true scale`} role="img">
+      <div class="rmap__profile" aria-label={`Elevation profile of the ${line.name} ${line.kind}: ${ft(valley.ele_dem_m)} to ${ft(top.ele_dem_m)} over ${ft(profile.horizontal_m)}, at true scale`} role="img">
         <svg viewBox={prof.viewBox} aria-hidden="true">
           <path class="rmap__parea" d={prof.area} />
           <path class="rmap__pline" data-draw d={prof.line} pathLength="1" stroke-width={(prof.width / 90).toFixed(2)} />
         </svg>
-        <span class="rmap__pnum">{metres(valley.ele_dem_m)} to {metres(top.ele_dem_m)}, {metres(profile.horizontal_m)} across</span>
+        <span class="rmap__pnum">{ft(valley.ele_dem_m)} to {ft(top.ele_dem_m)}, {ft(profile.horizontal_m)} across</span>
       </div>
     )
   }

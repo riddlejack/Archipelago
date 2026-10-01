@@ -15,6 +15,7 @@ import starSources from '../../../atmosphere/sky/generated/sources.json';
 import { OVAL_CITE, DIPOLE_POLE } from '../../../atmosphere/aurora/geo';
 import { DEV_SCALE_NT, RATE_SCALE_NT_MIN, SMOOTH_SIGMA_MIN } from '../../../atmosphere/aurora/activity';
 import { daySummary, yardClock } from './_weather';
+import { degF, fahrenheit, mph, milesText } from '../../../components/ledger/units';
 
 const OSM_NOTICE = '© OpenStreetMap contributors';
 const reliefLines = relief('abisko').data.attribution;
@@ -27,7 +28,7 @@ const dataLines = [
 ];
 const st = mag.station;
 const lap = skyline.viewpoints[0].landmarks.find((l) => l.qid === 'Q734943');
-const fmt = (x: number) => (x < 0 ? `−${Math.abs(x)}` : `${x}`);
+const fmtF = (c: number) => degF(c).replace(' °F', '');
 const days = daySummary();
 const anySnow = days.some((d) => d.snow > 0);
 const views = skyline.viewpoints.map((v) => `${v.label} (${v.lat.toFixed(4)}° N, ${v.lon.toFixed(4)}° E, from ${v.from.replace(/ \(.*\)$/, '')})`);
@@ -43,7 +44,7 @@ const views = skyline.viewpoints.map((v) => `${v.label} (${v.lat.toFixed(4)}° N
         with the dog). Approximate: the camera frames at the ice hole, placed by the phone photo taken there, and the dog
         portraits, placed by the phone photo from the dog yard that day. Area only: the aurora frames, the cabin, the
         afternoon on the lake and the snowmobile frames, which carry no GPS, placed at the middle of the trip's
-        GPS-tagged files, to within about a kilometre.
+        GPS-tagged files, to within about half a mile.
       </dd>
     </div>
     <div>
@@ -84,8 +85,8 @@ const views = skyline.viewpoints.map((v) => `${v.label} (${v.lat.toFixed(4)}° N
         </span>
         <span class="colophon__line">
           Skyline: computed from {skyline.dataset.tiles.length} Copernicus DEM GLO-30 tiles for {views.join(' and ')},
-          every {skyline.step_deg}° of bearing out to 60 km: the highest elevation angle of the terrain above the eye, with
-          the Earth's curvature and refraction taken off; far ridges (beyond 8 km) are drawn paler. Lapporten ({lap?.name_se}) placed from{' '}
+          every {skyline.step_deg}° of bearing out to {milesText(60)}: the highest elevation angle of the terrain above the eye, with
+          the Earth's curvature and refraction taken off; far ridges (beyond {milesText(8)}) are drawn paler. Lapporten ({lap?.name_se}) placed from{' '}
           <a href={`https://www.wikidata.org/wiki/${lap?.qid}`}>Wikidata {lap?.qid}</a>. {skyline.dataset.notice}.
         </span>
         <span class="colophon__line">
@@ -111,20 +112,28 @@ const views = skyline.viewpoints.map((v) => `${v.label} (${v.lat.toFixed(4)}° N
           {' '}{weather.dataset.name} at the photographs' places ({weather.estimated}), between the two model hours
           around the photograph's time; the dog portraits, which carry no time, take the time of Jack's phone photograph
           from the dog yard ({yardClock()}).{' '}
-          {days.map((d) => `${d.label}: ${fmt(d.tMin)} to ${fmt(d.tMax)} °C, wind ${d.wMin} to ${d.wMax} m/s, ${d.snow > 0 ? `${Math.round(d.snow * 10) / 10} cm of snow` : 'no snowfall'}`).join('; ')}.
+          {days.map((d) => `${d.label}: ${fmtF(d.tMin)} to ${fmtF(d.tMax)} °F, wind ${mph(d.wMin)} to ${mph(d.wMax)} mph, ${d.snow > 0 ? `${Math.round((d.snow / 2.54) * 10) / 10} in of snow` : 'no snowfall'}`).join('; ')} (converted from the archive's °C, m/s and cm).
         </span>
         <span class="colophon__line">
           Drawn: the flakes in the day section are an illustration.{' '}
           {anySnow
             ? 'Their density follows the recorded snowfall.'
             : 'The archive records no snowfall in any hour of the three day shoots, so what drifts is spindrift, snow lifted off the lake, kept sparse.'}{' '}
-          They move at the bearing of the recorded 10 m wind (seen from above, north up) and at a speed in proportion to
+          They move at the bearing of the recorded wind at 33 ft (10 m) (seen from above, north up) and at a speed in proportion to
           it, and there are more of them when it blew harder; the line in the sidebar gives the values for the photograph
           in view. The frost at the screen's edges is drawn too; how far it reaches follows the recorded air
-          temperature: none at or above 0 °C, and below freezing about 50 px from each corner plus 30 px for each degree of frost on a wide screen (less on a phone's). The ice-fishing morning, at about −3 °C, is the only shoot that had any. The
+          temperature: none at or above 32 °F, and below freezing about 50 px from each corner plus about 17 px for each degree Fahrenheit of frost on a wide screen (less on a phone's). The ice-fishing morning, at about {Math.round(fahrenheit(-3))} °F, is the only shoot that had any. The
           crack that grows under a resting pointer in the lake rows copies the pattern of the ice-crack photograph:
-          long straight fractures from one node, finer ones off them. The white drift between the first night and the day
-          is drawn and records nothing.
+          long straight fractures from one node, finer ones off them.
+        </span>
+        <span class="colophon__line">
+          The cloud bank between the first night and the day is drawn and records nothing: four layers of fractal noise,
+          folded by domain warping and lit from above by their own density, the far ones larger, paler and slower, the
+          near one finer, brighter and faster; each drifts sideways with the recorded wind's east-west part. The near
+          layer's body is the day ground's own white and its shade a cold blue from the day photographs' swatches; while
+          the ground is night, its thin edges take a little of the night's green-black. It rises only below the first
+          night's story and covers the screen before the ground turns to day. Under reduced motion and on phones it is a
+          still bank, drawn once.
         </span>
         <span class="colophon__line">
           The sled team is drawn by hand in code: three pairs on a gangline, as in the photograph of the team running

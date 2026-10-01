@@ -49,6 +49,8 @@ export interface ShownEntry {
   notice?: string;
   /** How the entry reads in a one-line ledger, "{value} frames"; absent: the entry is in the full list only. */
   inline?: string;
+  /** The record's unrounded metric figure, when it has one (for the display units, units.ts). */
+  exact?: number;
 }
 
 export type WithheldReason = 'time-uncorrected' | 'photo-withheld';
@@ -358,6 +360,10 @@ export function resolveStory(file: unknown, deps: Deps): ResolvedStory {
         value: src.value,
         unit: src.unit,
         estimated: src.estimated === true,
+        ...(() => {
+          const x = (src as unknown as { exact_m?: unknown }).exact_m;
+          return typeof x === 'number' && Number.isFinite(x) ? { exact: x } : {};
+        })(),
         source_label: /GLO-30/.test(dem.name) ? 'Copernicus GLO-30 elevation model' : dem.name,
         source_url: dem.licence_url ?? dem.url,
         notice,
@@ -397,6 +403,10 @@ export function resolveStory(file: unknown, deps: Deps): ResolvedStory {
         value: src.value,
         unit: src.unit,
         estimated: src.estimated === true,
+        ...(() => {
+          const x = [src.exact_c, src.exact_m, src.speed_ms, src.km].find((v) => typeof v === 'number' && Number.isFinite(v));
+          return typeof x === 'number' ? { exact: x } : {};
+        })(),
         source_label: e.source === 'light-pollution-atlas' ? `${ds.name} (Falchi et al. 2016)` : ds.name,
         ...(nonEmpty(ds.doi_url) ? { source_url: ds.doi_url } : {}),
         ...(nonEmpty(ds.paper_url) ? { links: [{ label: 'paper', url: ds.paper_url }] } : {}),
