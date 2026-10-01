@@ -1,0 +1,110 @@
+---
+// An open band of night sky in the Abisko room: the aurora replayed from the magnetometer plays here
+// over the skyline computed from the DEM (both drawn by _night.ts on the room's sky layer, behind
+// the page). The band itself is empty space with a quiet caption at its foot: the replayed clock and
+// the live value, then what the drawing is. Under reduced motion and on phones _night.ts draws one
+// still frame into the band's own canvas instead.
+import kp from '../../../atmosphere/records/generated/abisko/kp.json';
+import skyline from '../../../atmosphere/records/generated/abisko/skyline.json';
+import { NIGHTS, clockOfMinute, peakMinute, signalOf, type NightId } from './_nights';
+
+interface Props {
+  night: NightId;
+  /** height of the open sky, vh */
+  vh?: number;
+}
+const { night, vh = 62 } = Astro.props;
+const cfg = NIGHTS[night];
+const still = peakMinute(cfg);
+const stillDx = Math.round(signalOf(cfg.record).dx[still]);
+const view = skyline.viewpoints.find((v) => v.id === cfg.viewpoint)!;
+const lap = view.landmarks.find((l) => l.qid === 'Q734943');
+const from = cfg.viewFrom;
+const to = (cfg.viewFrom + cfg.viewFov) % 360;
+const compass = (b: number) => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round((((b % 360) + 360) % 360) / 45) % 8];
+// The night's strongest three-hour Kp, from GFZ, for the night of the storm.
+const t0 = Date.parse(`${cfg.record}T15:00:00Z`);
+const t1 = t0 + 15 * 3600000;
+const kpMax = kp.series.filter((s) => Date.parse(s.start_utc) >= t0 && Date.parse(s.start_utc) < t1).sort((a, b) => b.kp - a.kp)[0];
+const viewLine =
+  `Skyline computed from the Copernicus DEM, from ${cfg.viewLabel}, bearings ${from}° to ${to}° (${compass(from)} to ${compass(to)})` +
+  (lap && cfg.showLapporten ? `; Lapporten (${lap.name_se}) at ${Math.round(lap.bearing_deg)}°, ${lap.distance_km} km.` : '.');
+---
+
+<div class="band" data-sky-band={night} style={`--band:${vh}vh`} aria-label={`Night sky drawn from the Abisko magnetometer, ${cfg.dateLabel}`} role="img">
+  <span class="band__anchor" id={`sky-${night}`} aria-hidden="true"></span>
+  <canvas class="band__still" data-band-still aria-hidden="true"></canvas>
+  <div class="band__cap">
+    <p class="band__line">
+      <span>Drawn from the Abisko magnetometer</span><span class="band__sep" aria-hidden="true"> · </span><span>{cfg.dateLabel}</span><span class="band__sep" aria-hidden="true"> · </span><span class="band__clock" data-band-clock>{clockOfMinute(cfg, still)} CET</span><span class="band__sep" aria-hidden="true"> · </span><span class="band__dx" data-band-dx>ΔX {stillDx > 0 ? '+' : stillDx < 0 ? '−' : ''}{Math.abs(stillDx)} nT</span>
+    </p>
+    {cfg.storm && kpMax && (
+      <p class="band__note" data-band-storm>
+        The most active of the four nights: Kp {kpMax.kp_thirds} from {kpMax.start_utc.slice(11, 16)} UTC, and the field at Abisko swung {Math.round(cfg.summary.most_active_hour_x_range_nt)} nT in the hour from {cfg.summary.most_active_hour_utc.slice(11, 16)} UTC.
+      </p>
+    )}
+    <p class="band__note">{viewLine}</p>
+  </div>
+</div>
+
+<style>
+  .band {
+    position: relative;
+    height: var(--band);
+    min-height: 320px;
+    pointer-events: none;
+  }
+  .band__anchor {
+    position: absolute;
+    left: 0;
+    bottom: 72vh;
+  }
+  .band__still {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    display: none;
+    mix-blend-mode: screen;
+  }
+  .band__cap {
+    position: absolute;
+    left: 24px;
+    right: 24px;
+    bottom: 14px;
+    display: grid;
+    gap: 3px;
+    font: 400 11px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-muted);
+    text-shadow: 0 0 8px rgb(0 0 0 / 0.6);
+  }
+  .band__cap p {
+    margin: 0;
+  }
+  .band__line {
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink);
+    opacity: 0.86;
+  }
+  .band__note {
+    max-width: 78ch;
+    opacity: 0.8;
+  }
+  .band__clock,
+  .band__dx {
+    display: inline-block;
+    min-width: 3.2em;
+  }
+  .band__dx {
+    min-width: 7em;
+  }
+  @media (max-width: 959px) {
+    .band__cap {
+      left: 16px;
+      right: 16px;
+    }
+  }
+</style>

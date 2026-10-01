@@ -65,6 +65,8 @@ export function abiskoRoom(): RoomConfig {
         ground: 'dark',
         items: [
           { kind: 'row', cells: [{ id: PHOTO.dig }, { id: PHOTO.headlamps }, { id: PHOTO.red }] },
+          // "Then the sky went green": the open sky after the headlamps, the night's replay at its height.
+          { kind: 'slot', name: 'sky-night-one' },
           { kind: 'photo', id: PHOTO.snowmobiles },
           { kind: 'slot', name: 'story-hunt' },
         ],
@@ -100,10 +102,15 @@ export function abiskoRoom(): RoomConfig {
         id: 'night-two',
         label: 'The lights',
         ground: 'dark',
+        // The blue hour before it is the night's open sky: the ground deepens from white through blue to
+        // black while the replayed storm night begins over the skyline at the gap's foot.
+        gap: { vh: 100, slot: 'sky-night-two' },
         items: [
+          // The ending: the signpost with the phone clip under it, and the cabin, tall, last.
           {
             kind: 'row',
-            cells: [{ slot: 'clip-lights', ar: clipAr('abisko-lights') }, { id: PHOTO.signpost }, { id: PHOTO.cabinAurora }],
+            maxVh: 86,
+            cells: [{ id: PHOTO.signpost, under: { slot: 'clip-lights', ar: clipAr('abisko-lights') } }, { id: PHOTO.cabinAurora }],
           },
         ],
       },

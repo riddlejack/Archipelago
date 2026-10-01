@@ -1,0 +1,209 @@
+---
+// The Abisko room's night instrument, in the rail's `instrument` slot (it replaces the lake map by
+// night). A polar dial in the hand of Hallstatt's lines: the geographic pole at the centre, the
+// Arctic Circle, the coast north of 54° N (Natural Earth), Abisko's dot with its distance inside the
+// circle, and the auroral oval's equatorward edge, which _night.ts places for the replayed minute
+// from Kp (approximate). Under it, the four nights of the Abisko magnetometer as one thin line, the
+// night boundaries, a tick for each night photograph with a real time, and the replay's position.
+import coast from '../../../atmosphere/records/generated/abisko/coast.json';
+import skyline from '../../../atmosphere/records/generated/abisko/skyline.json';
+import { content } from '../../../lib/content';
+import { NIGHTS, RECORDS, signalOf } from './_nights';
+import { PHOTO } from './_room';
+
+const W = 280;
+const R = 112;
+const CX = W / 2;
+const CY = R + 14;
+const LAT_EDGE = 54;
+const abisko = skyline.viewpoints.find((v) => v.id === 'abisko')!;
+const LON0 = abisko.lon;
+// Arctic Circle for 2025: 90° minus the mean obliquity of the ecliptic (23.4362°, IAU 2006 at 2025.0).
+const ARCTIC = 90 - 23.4362;
+const KM_PER_DEG = 111.19;
+const insideKm = Math.round((abisko.lat - ARCTIC) * KM_PER_DEG);
+const proj = (lat: number, lon: number): [number, number] => {
+  const r = ((90 - lat) / (90 - LAT_EDGE)) * R;
+  const t = ((lon - LON0) * Math.PI) / 180;
+  return [CX + r * Math.sin(t), CY + r * Math.cos(t)];
+};
+const f = (n: number) => n.toFixed(1);
+const coastD = coast.lines
+  .map((ln) => ln.map(([lon, lat], i) => `${i ? 'L' : 'M'}${f(proj(lat, lon)[0])} ${f(proj(lat, lon)[1])}`).join(''))
+  .join('');
+const rArctic = ((90 - ARCTIC) / (90 - LAT_EDGE)) * R;
+const [ax, ay] = proj(abisko.lat, abisko.lon);
+
+// The trace: each night 18:00 to 04:00 CET (minutes 60 to 660 of the record), X less the night's baseline.
+const TRACE_Y = CY + R + 30;
+const TRACE_H = 46;
+const nights = Object.keys(RECORDS);
+const GAP = 8;
+const NW = (W - GAP * (nights.length - 1)) / nights.length;
+const M0 = 60;
+const M1 = 660;
+const UP = 160;
+const DOWN = 960;
+const ty = (dx: number) => TRACE_Y + ((UP - Math.max(-DOWN, Math.min(UP, dx))) / (UP + DOWN)) * TRACE_H;
+const traces = nights.map((n, k) => {
+  const s = signalOf(n);
+  const x0 = k * (NW + GAP);
+  let d = '';
+  for (let m = M0; m <= M1; m += 3) d += `${m === M0 ? 'M' : 'L'}${f(x0 + ((m - M0) / (M1 - M0)) * NW)} ${f(ty(s.dx[Math.min(m, s.n - 1)]))}`;
+  return { night: n, x0, d, label: String(Number(n.slice(8))) };
+});
+// Night photographs with a corrected time of their own (the phone frames): a tick each.
+const nightIds: string[] = [PHOTO.dig, PHOTO.headlamps, PHOTO.red, PHOTO.snowmobiles, PHOTO.tree, PHOTO.signpost, PHOTO.cabinAurora];
+const ticks = content.photos
+  .filter((p) => nightIds.includes(p.id) && p.time.correction_source !== 'none' && !(p as any).time?.stated_date)
+  .map((p) => {
+    const ms = Date.parse(p.time.corrected_utc);
+    const k = nights.findIndex((n) => {
+      const s = signalOf(n);
+      return ms >= s.start + M0 * 60000 && ms <= s.start + M1 * 60000;
+    });
+    if (k < 0) return null;
+    const m = (ms - signalOf(nights[k]).start) / 60000;
+    return { id: p.id, x: k * (NW + GAP) + ((m - M0) / (M1 - M0)) * NW };
+  })
+  .filter((t): t is { id: string; x: number } => t !== null);
+const tickXs = [...new Set(ticks.map((t) => Math.round(t.x * 2) / 2))];
+const geometry = { W, R, CX, CY, LAT_EDGE, LON0, NW, GAP, M0, M1, nights, nightsCfg: Object.fromEntries(Object.entries(NIGHTS).map(([k, v]) => [k, v.record])) };
+const zero = ty(0);
+---
+
+<figure class="dial" data-dial data-geometry={JSON.stringify(geometry)} aria-label={`Polar dial: Abisko ${insideKm} km inside the Arctic Circle, with the auroral oval placed from Kp for the replayed hour, and the four nights of the Abisko magnetometer`}>
+  <svg viewBox={`0 0 ${W} ${TRACE_Y + TRACE_H + 22}`} role="img" aria-hidden="true">
+    <circle class="dial__rim" cx={CX} cy={CY} r={R} />
+    <path class="dial__coast" d={coastD} />
+    <circle class="dial__arctic" cx={CX} cy={CY} r={f(rArctic)} />
+    <text class="dial__label dial__label--arctic" x={CX} y={f(CY - rArctic - 4)} text-anchor="middle">Arctic Circle</text>
+    <path class="dial__ovalfill" data-dial-ovalfill d="" />
+    <path class="dial__oval" data-dial-oval d="" />
+    <circle class="dial__pole" cx={CX} cy={CY} r="1.6" />
+    <g class="dial__abisko">
+      <line class="dial__lead" x1={f(ax)} y1={f(ay)} x2={f(ax)} y2={f(CY + rArctic)} />
+      <circle class="dial__dot" cx={f(ax)} cy={f(ay)} r="3" />
+      <text class="dial__label" x={f(ax + 7)} y={f(ay + 3.5)}>Abisko</text>
+      <text class="dial__label dial__label--muted" x={f(ax + 7)} y={f(ay + 15)}>{insideKm} km inside the circle</text>
+    </g>
+    <text class="dial__label dial__label--muted dial__label--oval" data-dial-ovallabel x={CX} y={f(CY + R + 14)} text-anchor="middle">oval edge, approximate, from Kp</text>
+
+    <g class="dial__trace">
+      <line class="dial__zero" x1="0" y1={f(zero)} x2={W} y2={f(zero)} />
+      {traces.map((t) => <path class="dial__line" d={t.d} />)}
+      {traces.slice(1).map((t) => <line class="dial__night" x1={f(t.x0 - GAP / 2)} y1={TRACE_Y - 4} x2={f(t.x0 - GAP / 2)} y2={TRACE_Y + TRACE_H + 4} />)}
+      {traces.map((t) => <text class="dial__label dial__label--muted" x={f(t.x0)} y={TRACE_Y + TRACE_H + 15}>{t.label}{t.night === nights[nights.length - 1] ? ' March' : ''}</text>)}
+      {tickXs.map((x) => <line class="dial__photo" x1={f(x)} y1={TRACE_Y - 7} x2={f(x)} y2={TRACE_Y - 1} />)}
+      <g class="dial__now" data-dial-now style="transform:translate(0px,0px)">
+        <line x1="0" y1={TRACE_Y - 3} x2="0" y2={TRACE_Y + TRACE_H + 3} />
+      </g>
+    </g>
+  </svg>
+  <figcaption class="dial__read" data-dial-read>&nbsp;</figcaption>
+</figure>
+
+<style>
+  .dial {
+    margin: 0;
+    display: grid;
+    gap: 4px;
+  }
+  .dial svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  .dial__rim {
+    fill: none;
+    stroke: color-mix(in oklab, #f1e4c8 22%, transparent);
+    stroke-width: 1;
+  }
+  .dial__coast {
+    fill: none;
+    stroke: color-mix(in oklab, #f1e4c8 42%, transparent);
+    stroke-width: 0.75;
+    stroke-linejoin: round;
+  }
+  .dial__arctic {
+    fill: none;
+    stroke: #f1e4c8;
+    stroke-opacity: 0.6;
+    stroke-width: 0.9;
+    stroke-dasharray: 2 3;
+  }
+  .dial__oval {
+    fill: none;
+    stroke: #8ff0b0;
+    stroke-opacity: 0.9;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
+  .dial__ovalfill {
+    fill: #5ee08f;
+    fill-opacity: 0.1;
+    fill-rule: evenodd;
+  }
+  .dial__pole {
+    fill: #f1e4c8;
+    opacity: 0.7;
+  }
+  .dial__dot {
+    fill: var(--accent, #f1e4c8);
+    stroke: rgb(0 0 0 / 0.6);
+    stroke-width: 1.2;
+  }
+  .dial__lead {
+    stroke: #f1e4c8;
+    stroke-opacity: 0.45;
+    stroke-width: 0.8;
+  }
+  .dial__label {
+    fill: var(--ink);
+    font: 400 9.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    paint-order: stroke;
+    stroke: rgb(0 0 0 / 0.55);
+    stroke-width: 3px;
+  }
+  .dial__label--muted {
+    fill: var(--ink-muted);
+  }
+  .dial__label--arctic {
+    font-size: 8.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    fill: var(--ink-muted);
+  }
+  .dial__zero {
+    stroke: color-mix(in oklab, #f1e4c8 18%, transparent);
+    stroke-width: 0.6;
+  }
+  .dial__line {
+    fill: none;
+    stroke: #f1e4c8;
+    stroke-opacity: 0.8;
+    stroke-width: 0.9;
+    stroke-linejoin: round;
+  }
+  .dial__night {
+    stroke: color-mix(in oklab, #f1e4c8 30%, transparent);
+    stroke-width: 0.6;
+  }
+  .dial__photo {
+    stroke: var(--accent, #f1e4c8);
+    stroke-width: 1.4;
+  }
+  .dial__now line {
+    stroke: #8ff0b0;
+    stroke-width: 1.4;
+  }
+  .dial__read {
+    min-height: 1.45em;
+    font: 400 11px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-muted);
+  }
+</style>

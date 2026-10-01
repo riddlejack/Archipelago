@@ -3,6 +3,9 @@
 // encoder drops it), looped, inline. It plays while it is on screen and pauses off screen; it never
 // plays with sound because it has none. Under reduced motion it does not play by itself: the poster
 // shows, with controls. The caption is words plus the clip's own recorded time, as the file states it.
+// The poster is also the video's background, so the cell shows the poster frame at once and keeps
+// showing it whatever the player is doing (loading, paused in a hidden tab). The caption hangs below
+// the cell, out of the flow, so a clip in a row is exactly as tall as the photographs beside it.
 interface Props {
   src: string;
   poster?: string | null;
@@ -17,7 +20,17 @@ const { src, poster, ar, label, caption, recorded, recordedSource } = Astro.prop
 ---
 
 <figure class="clip" data-clip style={`--ar:${ar.toFixed(4)}`}>
-  <video src={src} poster={poster ?? undefined} muted loop playsinline preload="metadata" aria-label={label} data-clip-video></video>
+  <video
+    src={src}
+    poster={poster ?? undefined}
+    muted
+    loop
+    playsinline
+    preload="metadata"
+    aria-label={label}
+    data-clip-video
+    style={poster ? `background-image:url(${poster})` : undefined}
+  ></video>
   {
     (caption || recorded) && (
       <figcaption>
@@ -54,6 +67,7 @@ const { src, poster, ar, label, caption, recorded, recordedSource } = Astro.prop
 
 <style>
   .clip {
+    position: relative;
     margin: 0;
   }
   .clip video {
@@ -61,9 +75,15 @@ const { src, poster, ar, label, caption, recorded, recordedSource } = Astro.prop
     width: 100%;
     aspect-ratio: var(--ar);
     object-fit: cover;
-    background: color-mix(in oklab, var(--ink, #ebe7e0) 10%, transparent);
+    background-color: color-mix(in oklab, var(--ink, #ebe7e0) 10%, transparent);
+    background-size: cover;
+    background-position: center;
   }
   .clip figcaption {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
     display: flex;
     justify-content: space-between;
     gap: 12px;

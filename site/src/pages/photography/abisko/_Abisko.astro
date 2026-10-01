@@ -8,12 +8,29 @@ import { displayable } from '../../../lib/content';
 import Story from './_Story.astro';
 import Clip from './_Clip.astro';
 import Colophon from './_Colophon.astro';
+import SkyBand from './_SkyBand.astro';
+import PolarDial from './_PolarDial.astro';
+import { content } from '../../../lib/content';
 import { PHOTO, abiskoRoom } from './_room';
 
 const room = abiskoRoom();
 const first = displayable().filter((p) => p.id === PHOTO.tree);
 const amb = initialAmbient(room, first);
 const title = 'Abisko · Photography · Jack Riddle';
+// The aurora's colours, seeded from Jack's aurora photographs' own swatches (content.json): the most
+// saturated green and the most saturated blue-green among them. Pink and red have no swatch in his
+// frames; they come from the emission lines' hues (N2 lower border, 630 nm oxygen tops).
+const auroraIds: string[] = [PHOTO.tree, PHOTO.snowmobiles, PHOTO.cabinAurora];
+const swatches = content.photos
+  .filter((p) => auroraIds.includes(p.id))
+  .flatMap((p) => p.palette)
+  .filter((w): w is typeof w & { oklch: [number, number, number] } => Array.isArray(w.oklch));
+const pickHue = (lo: number, hi: number) => swatches.filter((w) => w.oklch[2] >= lo && w.oklch[2] < hi).sort((a, b) => b.oklch[1] - a.oklch[1])[0];
+const rgb = (hex: string) => [1, 3, 5].map((i) => Math.round((parseInt(hex.slice(i, i + 2), 16) / 255) * 1000) / 1000);
+const green = pickHue(135, 170);
+const teal = pickHue(170, 200);
+const palette = { ...(green ? { green: rgb(green.hex) } : {}), ...(teal ? { teal: rgb(teal.hex) } : {}), pink: [0.9, 0.28, 0.58], red: [0.55, 0.13, 0.27] };
+const lamp = content.photos.find((p) => p.id === PHOTO.headlamps);
 ---
 
 <html lang="en">
@@ -31,8 +48,19 @@ const title = 'Abisko · Photography · Jack Riddle';
       <Clip slot="clip-sled-1" id="abisko-sled-1" />
       <Clip slot="clip-sled-2" id="abisko-sled-2" />
       <Clip slot="clip-lights" id="abisko-lights" />
+      <SkyBand slot="sky-night-one" night="night-one" vh={64} />
+      <SkyBand slot="sky-night-two" night="night-two" vh={100} />
+      <PolarDial slot="instrument" />
       <Colophon slot="colophon" />
     </Room>
+    <script type="application/json" is:inline data-abisko-palette set:html={JSON.stringify(palette)} />
+    <span hidden data-abisko-times data-headlamps={lamp ? String(Date.parse(lamp.time.corrected_utc)) : ''}></span>
+    <script>
+      // The night layer mounts after first paint: nothing here delays the opener.
+      const start = () => import('./_night');
+      if ('requestIdleCallback' in window) (window as any).requestIdleCallback(start, { timeout: 1200 });
+      else setTimeout(start, 200);
+    </script>
   </body>
 </html>
 
@@ -43,5 +71,21 @@ const title = 'Abisko · Photography · Jack Riddle';
   }
   html {
     -webkit-text-size-adjust: 100%;
+  }
+  /* The rail by night: the polar dial and trace take the lake map's place; by day the map returns. */
+  .room[data-room='abisko'] .rail__instrument {
+    display: none;
+  }
+  @media (min-width: 960px) {
+    .room[data-room='abisko'][data-ink='night'] .rail__instrument {
+      display: block;
+    }
+    .room[data-room='abisko'][data-ink='night'] .rail [data-map] {
+      display: none;
+    }
+  }
+  /* The sky band inside the blue-hour gap fills it; its caption sits on the skyline at the foot. */
+  .room[data-room='abisko'] .ground-gap > .band {
+    height: 100%;
   }
 </style>

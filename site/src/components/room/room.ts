@@ -51,7 +51,8 @@ export type RoomItem =
   | { kind: 'photo'; id: string; size?: 'full' | 'small' | 'sky' }
   | { kind: 'toggle'; ids: [string, string]; title: string }
   | { kind: 'duo'; ids: [string, string] }
-  | { kind: 'row'; cells: RowCell[] }
+  /** maxVh: the row's height cap (default 72vh); the Abisko ending uses a taller pair. */
+  | { kind: 'row'; cells: RowCell[]; maxVh?: number }
   | { kind: 'slot'; name: string }
   /** A small-caps divider inside a section ("The dogs, 23 March"). */
   | { kind: 'label'; text: string };
@@ -61,7 +62,16 @@ export type RoomItem =
  * row's height, bottom-aligned), or a slot the page fills (a video) with its aspect.
  * The cells of a row share one height: each is as wide as its aspect ratio asks.
  */
-export type RowCell = { id: string; small?: boolean } | { slot: string; ar: number };
+export type RowCell = { id: string; small?: boolean; under?: RowUnder } | { slot: string; ar: number };
+
+/**
+ * A slot stacked under a photo in its row cell (the Abisko lights clip under the signpost): the two
+ * share the cell's width, and the cell is exactly as tall as the row's other photographs.
+ */
+export interface RowUnder {
+  slot: string;
+  ar: number;
+}
 
 /** How much of the row's height a small cell takes. */
 export const SMALL_CELL = 0.58;
@@ -78,6 +88,11 @@ export interface RoomSection {
    * across each boundary as the visitor scrolls (ground.ts). Undeclared: the room behaves as before.
    */
   ground?: Ground;
+  /**
+   * The gap the room puts before this section where the ground changes (ground.ts): its height
+   * (default 70vh) and a slot the page fills inside it (the Abisko blue hour holds a sky band).
+   */
+  gap?: { vh?: number; slot?: string };
   items: RoomItem[];
 }
 

@@ -115,16 +115,23 @@ const mapLabel = `Map of ${room.basemap?.water[0]?.name ?? room.title} with the 
 const firstId = order[0];
 
 // Slots the layout names (the page's stories), rendered here so they sit in the scroll.
-const slotNames = layout.flatMap((s) =>
-  s.items.flatMap((i) => (i.kind === 'slot' ? [i.name] : i.kind === 'row' ? i.cells.flatMap((c) => ('slot' in c ? [c.slot] : [])) : [])),
-);
+const slotNames = layout.flatMap((s) => [
+  ...(s.gap?.slot ? [s.gap.slot] : []),
+  ...s.items.flatMap((i) =>
+    i.kind === 'slot' ? [i.name] : i.kind === 'row' ? i.cells.flatMap((c) => ('slot' in c ? [c.slot] : 'under' in c && c.under ? [c.under.slot] : [])) : [],
+  ),
+]);
 // A row's cells: each grows by its aspect ratio (a small one by less), so all share one height.
 const rowCells = (it: Extract<RoomItem, { kind: 'row' }>) =>
   it.cells.map((c) => {
     const ar = 'id' in c ? all.get(c.id)!.width / all.get(c.id)!.height : c.ar;
     const small = 'id' in c && !!c.small;
-    return { c, ar, grow: ar * (small ? SMALL_CELL : 1), small };
+    const under = 'id' in c ? c.under : undefined;
+    // A cell with a slot under its photo: as wide as the photo and the slot stacked, at one height.
+    const k = under ? 1 / (1 / ar + 1 / under.ar) : ar;
+    return { c, ar, grow: ar * (small ? SMALL_CELL : 1), small, under, k };
   });
+const ROW_GAP_PX = 12;
 const slotHtml: Record<string, string> = {};
 for (const n of slotNames) slotHtml[n] = Astro.slots.has(n) ? await Astro.slots.render(n) : '';
 
@@ -284,7 +291,16 @@ const variants = local ? (room.variants ?? []) : [];
       layout.map((sec) => (
         <>
         {gapBefore.has(sec.id) && (
-          <div class="ground-gap" data-ground-gap data-from={gapBefore.get(sec.id)!.from} data-to={gapBefore.get(sec.id)!.to} aria-hidden="true" />
+          <div
+            class="ground-gap"
+            data-ground-gap
+            data-from={gapBefore.get(sec.id)!.from}
+            data-to={gapBefore.get(sec.id)!.to}
+            aria-hidden={sec.gap?.slot ? undefined : 'true'}
+            style={sec.gap?.vh ? `--gap:${sec.gap.vh}vh` : undefined}
+          >
+            {sec.gap?.slot && <Fragment set:html={slotHtml[sec.gap.slot]} />}
+          </div>
         )}
         <section class="visit" id={sec.id} data-visit={sec.trip ?? sec.id} data-ground={sec.ground} aria-label={sectionLabel(sec)}>
           {hasGrounds && <div class="layer-slot" data-layer-slot={sec.id} aria-hidden="true" />}
@@ -316,8 +332,26 @@ const variants = local ? (room.variants ?? []) : [];
             if (it.kind === 'row') {
               const cells = rowCells(it);
               const sum = cells.reduce((a, x) => a + x.grow, 0);
+              const maxvh = it.maxVh ? `;--maxvh:${it.maxVh}vh` : '';
+              if (cells.some((x) => x.under)) {
+                // Explicit widths from one row height H: H = (W - gaps + gap * sum(k of stacked cells)) / sum(k).
+                const ksum = cells.reduce((a, x) => a + x.k, 0);
+                const gku = cells.reduce((a, x) => a + (x.under ? x.k : 0), 0) * ROW_GAP_PX;
+                return (
+                  <div class="row-wrap" data-arrive-target>
+                    <div class="row row--stacked" style={`--ksum:${ksum.toFixed(4)};--gku:${gku.toFixed(2)}px;--gaps:${(cells.length - 1) * ROW_GAP_PX}px${maxvh}`}>
+                      {cells.map(({ c, k, under }) => (
+                        <div class:list={['row__cell', { 'row__cell--stack': !!under }]} style={`--k:${k.toFixed(4)}`}>
+                          {'id' in c ? <RoomPhoto {...photoProps(all.get(c.id)!)} size="thumb" /> : <Fragment set:html={slotHtml[c.slot]} />}
+                          {under && <div class="row__under"><Fragment set:html={slotHtml[under.slot]} /></div>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              }
               return (
-                <div class="row" data-arrive-target style={`--sum:${sum.toFixed(4)};--n:${cells.length}`}>
+                <div class="row" data-arrive-target style={`--sum:${sum.toFixed(4)};--n:${cells.length}${maxvh}`}>
                   {cells.map(({ c, ar, grow, small }) => (
                     <div class:list={['row__cell', { 'row__cell--small': small }]} style={`--grow:${grow.toFixed(4)};--ar:${ar.toFixed(4)}`}>
                       {'id' in c ? <RoomPhoto {...photoProps(all.get(c.id)!)} size="thumb" /> : <Fragment set:html={slotHtml[c.slot]} />}
@@ -561,7 +595,7 @@ const variants = local ? (room.variants ?? []) : [];
     align-items: flex-start;
     gap: 12px;
     box-sizing: border-box;
-    width: min(100%, calc(72vh * var(--sum) + (var(--n) - 1) * 12px + 48px));
+    width: min(100%, calc(var(--maxvh, 72vh) * var(--sum) + (var(--n) - 1) * 12px + 48px));
     margin-left: auto;
     margin-right: auto;
     padding: 0 24px;
@@ -572,6 +606,29 @@ const variants = local ? (room.variants ?? []) : [];
   }
   .row__cell--small {
     align-self: flex-end;
+  }
+  /* A row with a slot stacked under a photo: one height H for the row, explicit widths. */
+  .row-wrap {
+    container-type: inline-size;
+  }
+  .row--stacked {
+    --H: min(var(--maxvh, 72vh), calc((100cqw - 48px - var(--gaps) + var(--gku)) / var(--ksum)));
+    width: auto;
+    justify-content: center;
+  }
+  .row--stacked .row__cell {
+    flex: none;
+    width: calc(var(--H) * var(--k));
+  }
+  .row--stacked .row__cell--stack {
+    width: calc((var(--H) - 12px) * var(--k));
+  }
+  .row__under {
+    margin-top: 12px;
+  }
+  .visit > :global(.row-wrap + .row),
+  .visit > :global(.row + .row-wrap) {
+    margin-top: 12px;
   }
   .visit > :global(.row + .row) {
     margin-top: 12px;
@@ -792,6 +849,13 @@ const variants = local ? (room.variants ?? []) : [];
       align-self: center;
       width: 62%;
     }
+    .row--stacked .row__cell,
+    .row--stacked .row__cell--stack {
+      width: 100%;
+    }
+    .row__under {
+      margin-top: 3rem;
+    }
     .duo__cell {
       width: 100%;
     }
@@ -854,7 +918,9 @@ const variants = local ? (room.variants ?? []) : [];
     overflow: hidden;
   }
   .ground-gap {
-    height: 70vh;
+    position: relative;
+    z-index: 1;
+    height: var(--gap, 70vh);
   }
   .visit__label--sub {
     padding-top: 8px;
