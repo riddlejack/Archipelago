@@ -645,7 +645,8 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     const c = b.querySelector<HTMLCanvasElement>('[data-band-still]');
     if (!c || !gl) return;
     const railW = railWidth(st.vw);
-    const dpr = dprOf();
+    // at the governor's last tier (a slow machine) the still is drawn at one pixel per CSS pixel
+    const dpr = gov.tier >= TIER_MAX ? 1 : dprOf();
     const r = b.getBoundingClientRect();
     const colLeft = r.left;
     const w = Math.round(r.width + colLeft);
@@ -686,21 +687,28 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
   let stillDial = '';
   let wasStill = false;
   const drawStills = (st: LayerState) => {
-    const key = `${st.vw}x${st.vh}|${!!stars}`;
+    const key = `${st.vw}x${st.vh}|${!!stars}|${gov.tier >= TIER_MAX}`;
     if (stillKey !== key) {
       stillKey = key;
       stillDirty = true;
       if (loopBand) drawStill(loopBand, loop.enter, st);
+      released = false;
     }
     if (stillDirty && endBand) {
       stillDirty = false;
       drawStill(endBand, scrub.g, st);
       stillDial = '';
+      released = false;
     }
     glCanvas.style.display = 'none';
     landCanvas.style.display = 'none';
     xfCanvas.style.display = 'none';
-    gl?.clear();
+    // the stills hold their own pictures: the live sky's buffers can go
+    if (!released) {
+      gl?.release();
+      landCanvas.width = landCanvas.height = 1;
+      released = true;
+    }
     if (playBtn) playBtn.hidden = true;
     if (presetsEl) presetsEl.hidden = false;
     // the dial follows whichever band is nearer
@@ -755,6 +763,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     }
     if (wasStill) {
       wasStill = false;
+      released = false;
       glCanvas.style.display = '';
       landCanvas.style.display = '';
       landKey = '';
@@ -877,7 +886,10 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     if (xfK > 0) {
       xfK = Math.max(0, xfK - dt / XFADE);
       xfCanvas.style.opacity = (xfK * xfK * (3 - 2 * xfK)).toFixed(3);
-      if (xfK <= 0) xfCanvas.style.display = 'none';
+      if (xfK <= 0) {
+        xfCanvas.style.display = 'none';
+        xfCanvas.width = xfCanvas.height = 1;
+      }
     }
 
     const gain = shownGain;

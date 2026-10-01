@@ -332,6 +332,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   };
   const releaseFx = () => {
     for (const c of [frostC, fxC]) c.width = c.height = 1;
+    for (const c of [frostCache, frostLines]) if (c) c.width = c.height = 1;
     frostCache = null;
     frostLines = null;
     frostKey = '';
@@ -658,6 +659,13 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     // target (a warmer or colder photograph), or a reach that shrinks, starts the cache again.
     const rk = Math.round(reachNow);
     const T = Math.max(1, Math.round(target));
+    // above freezing there is no frost: no cache is held for it
+    if (rk <= 0 && target <= 0) {
+      for (const c of [frostCache, frostLines]) if (c) c.width = c.height = 1;
+      frostCache = null;
+      frostLines = null;
+      return;
+    }
     const cw = Math.round(st.vw * dpr);
     const chh = Math.round(st.vh * dpr);
     if (!frostCache || frostCache.width !== cw || frostCache.height !== chh || frostCache.dataset.target !== String(T) || rk < frostDrawnTo - 12) {

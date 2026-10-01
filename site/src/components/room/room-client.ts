@@ -74,9 +74,9 @@ function zoomMap(map: HTMLElement, on: boolean): void {
   tweens.set(svg, requestAnimationFrame(step));
 }
 
-// The ambient colour on the page, to a precision the eye cannot tell apart (0.001 in lightness and chroma, a
-// tenth of a degree of hue): it changes less often during a scroll, and every change restyles the room.
-const quant = (c: Oklch): Oklch => ({ l: Math.round(c.l * 1000) / 1000, c: Math.round(c.c * 1000) / 1000, h: Math.round(c.h * 10) / 10 });
+// The ambient colour on the page, to about the precision an 8-bit display shows (1/300 in lightness, 1/500
+// in chroma, a degree of hue): it changes less often during a scroll, and every change restyles the room.
+const quant = (c: Oklch): Oklch => ({ l: Math.round(c.l * 300) / 300, c: Math.round(c.c * 500) / 500, h: Math.round(c.h) });
 
 function mountRoom(root: HTMLElement): void {
   const raw = root.querySelector('[data-room-payload]')?.textContent;

@@ -12,10 +12,11 @@
 //   4  the still frames
 //
 // The loop in room-client.ts reports every frame interval while something animates. Over half-second
-// windows: a window whose typical frame runs long (against the display's own frame period, so a 120 Hz
-// screen is judged at 120 Hz) steps down one tier, and the window after a step is ignored while the page
-// settles; three seconds of comfortable windows step back up, but never to a tier that has failed twice.
-// So the tier settles within a second or two and does not oscillate.
+// windows: two windows in a row whose typical frame runs long (against the display's own frame period, so a
+// 120 Hz screen is judged at 120 Hz) step down one tier, and the window after a step is ignored while the
+// page settles; the stills need most frames at half rate. Three seconds of comfortable windows step back up,
+// but never to a tier that has failed twice. So the tier settles within one to two seconds per step and
+// does not oscillate.
 //
 // Debug: ?tier=2 holds a tier; ?governor logs each change to the console.
 
@@ -34,6 +35,7 @@ class Governor {
   private period = 1000 / 60;
   private settle = 0;
   private good = 0;
+  private slowRun = 0;
   private fails = new Map<number, number>();
   private listeners: Listener[] = [];
   changes: { at: number; from: number; to: number; why: string }[] = [];
@@ -81,7 +83,14 @@ class Governor {
     const p75 = s[Math.floor(s.length * 0.75)];
     const mean = s.reduce((a, b) => a + b, 0) / s.length;
     const P = this.period;
-    if ((med > P * 1.35 || (p75 > P * 1.6 && mean > P * 1.25)) && this.tier < TIER_MAX) {
+    // slow: most frames late, or a quarter of them doubled; it takes two such windows in a row (a second)
+    // to step down, so a burst of image decoding as photographs scroll in does not cost the sky its quality;
+    // the still frames (tier 4) only when most frames run at half rate or worse at tier 3
+    const slow = med > P * 1.35 || (p75 > P * 1.6 && mean > P * 1.25);
+    this.slowRun = slow ? this.slowRun + 1 : 0;
+    const enough = this.tier + 1 >= TIER_MAX ? this.slowRun >= 2 && med > P * 1.35 : this.slowRun >= 2;
+    if (slow && enough && this.tier < TIER_MAX) {
+      this.slowRun = 0;
       this.fails.set(this.tier, (this.fails.get(this.tier) ?? 0) + 1);
       this.set(this.tier + 1, `median ${med.toFixed(1)} ms, p75 ${p75.toFixed(1)} ms against ${P.toFixed(1)} ms`);
       this.good = 0;
