@@ -36,6 +36,12 @@ const periodShown = Math.floor(period * 10) / 10;
   /* The coast comes up onto the sea's dry foot: its divider and this sentence sit just above where the last sheet of
      swash draws back, with no empty stretch of sand between (the sea's beach is at 0.80 to 0.86 of its height; this
      pulls the section up over the dry 0.88 to 1 of it, less a margin). */
+  /* Nothing in the water passage is interactive: its gap and its layer never take a click from the plan above */
+  :global(.room[data-room='australia'] [data-au-slot='water']),
+  :global(.room[data-room='australia'] .ground-gap:has([data-au-slot='water'])),
+  :global(.au-water) {
+    pointer-events: none;
+  }
   :global(.room[data-room='australia'] #coast) {
     margin-top: -26vh;
   }
