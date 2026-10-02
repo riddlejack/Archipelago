@@ -16,7 +16,7 @@
 //
 // Debug: ?entry=0.6 pins the passage's progress (0..1) for every layer of the passage.
 import type { LayerState } from '../../../components/room/layers';
-import { GAP_VH, LINE_AT, MARGINS_FROM, SWAP, groundAt, lightDensity, lightVis, lineOpacity, passageAt } from './_library-dusk';
+import { GAP_VH, LINE_AT, MARGINS_FROM, SWAP, groundAt, lightDensity, lightVis, lineOpacity, passageAt, railHidden } from './_library-dusk';
 
 export { SWAP as ENTRY_SWAP };
 
@@ -66,6 +66,12 @@ export function mountEntry(host: HTMLElement, _sky: HTMLElement | null, opts: { 
   gap.dataset.swap = String(SWAP);
   const room = host.closest<HTMLElement>('.room');
   const line = host.querySelector<HTMLElement>('[data-entry-line]');
+  // The rail through the fall: fully readable or fully gone (the room's rule for passages). Through the stretch where
+  // no rail ink holds 4.5:1 on the ground (railHideRange in _library-dusk.ts) the rail fades out on its own clock
+  // and comes back, in the new inks, once both night inks hold again: the same hook the water uses (_coast.ts),
+  // inline opacity and visibility on .rail; the two passages are never on screen together.
+  const rail = room?.querySelector<HTMLElement>('.rail') ?? null;
+  let railGone = false;
 
   // the canvas: fixed over the whole screen, over the grounds (the sky host, the living ground's fields) and under the
   // page (z-index 0, after them in the room; the column and the rail stand at 1 and 2)
@@ -249,6 +255,13 @@ export function mountEntry(host: HTMLElement, _sky: HTMLElement | null, opts: { 
       if (line) {
         const o = (p === null ? 0 : lineOpacity(p)).toFixed(3);
         if (o !== lastLine) line.style.opacity = lastLine = o;
+      }
+      const gone = p !== null && railHidden(p, st.vh, railGone);
+      if (gone !== railGone && rail) {
+        railGone = gone;
+        rail.style.transition = gone ? 'opacity 160ms ease, visibility 0s linear 160ms' : 'opacity 200ms ease, visibility 0s';
+        rail.style.opacity = gone ? '0' : '';
+        rail.style.visibility = gone ? 'hidden' : '';
       }
       if (st.vw !== vw || st.vh !== vh) layout(st.vw, st.vh);
       const density = p === null ? 0 : lightDensity(p);

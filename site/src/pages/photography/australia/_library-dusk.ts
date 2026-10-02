@@ -240,3 +240,45 @@ export function passageAt(st: { scrollY: number; vh: number; sections: { id: str
   if (!op || !lib) return null;
   return passageProgress(op.bottom - st.scrollY, lib.top - op.bottom, st.vh);
 }
+
+// --- the rail through the fall (the room's rule for passages: fully readable or fully gone) ------------------------
+
+/** The rail's inks, as the room sets them: day (room.ts groundPalette on this sand: L 0.24 and 0.42, chroma
+ *  min(0.03, 2 x the sand's), its hue) and night (room.ts INK, INK_MUTED). The scratch check asserts they match. */
+const dayInk = (l: number) => labToRgb(toLab([l, Math.min(0.03, SAND[1] * 2), SAND[2]]));
+export const RAIL_INKS = {
+  day: [dayInk(0.24), dayInk(0.42)],
+  night: [hexToRgb('#ebe7e0'), hexToRgb('#a8a39a')],
+};
+/** Whether every rail ink of a set holds 4.5:1 at every height of the screen at progress p. */
+export function railReadable(p: number, set: 'day' | 'night', rows = 48): boolean {
+  for (let i = 0; i <= rows; i++) {
+    const g = labToRgb(groundAt(p, i / rows));
+    for (const ink of RAIL_INKS[set]) if (contrast(ink, g) < 4.5) return false;
+  }
+  return true;
+}
+let range: [number, number] | null = null;
+/** The stretch of the passage (progress) the colours give the rail no readable inks: from the first progress at
+ *  which the day inks fail anywhere on the screen to the last at which the night inks do. The ground darkens with
+ *  scroll at every height, so the day inks fail everywhere after the first and the night inks everywhere before the
+ *  last: with the room's ink flip inside it, this is exactly the stretch where the inks in force fail. */
+export function railHideRange(): [number, number] {
+  if (range) return range;
+  let a = 1;
+  let b = 0;
+  for (let p = 0; p <= 1.2; p += 0.0005) {
+    if (a === 1 && !railReadable(p, 'day')) a = p - 0.0005;
+    if (!railReadable(p, 'night')) b = p + 0.0005;
+  }
+  return (range = [a, b]);
+}
+/** Padding each side, px of scroll: the rail starts to go this far before the first unreadable position (its fade
+ *  takes 160 ms) and comes back this far after the last; leaving the hidden state needs twice it (no flapping). */
+export const RAIL_PAD_PX = 48;
+export function railHidden(p: number, vh: number, wasHidden: boolean): boolean {
+  const [a, b] = railHideRange();
+  // entering: within the padded range; leaving: only once outside a range padded twice over
+  const pad = (RAIL_PAD_PX / (GAP_VH * vh)) * (wasHidden ? 2 : 1);
+  return p > a - pad && p < b + pad;
+}
