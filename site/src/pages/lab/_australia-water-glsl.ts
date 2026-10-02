@@ -502,7 +502,7 @@ void main(){
   float hgt = Th * 1.2 + relief * 0.6;
   float hgtL = ThL * 1.2 + ((potDL - 0.5) * 0.9 + (tumble - 0.5) * 0.35) * 0.6;
   float slopeM = clamp((hgt - hgtL) * 2.4, -1.0, 1.0);
-  float hollow = smoothstep(0.1, -0.3, relief) * (0.4 + 0.6 * coreD);  // ambient occlusion in the troughs
+  float hollow = (1.0 - smoothstep(-0.3, 0.1, relief)) * (0.4 + 0.6 * coreD);  // ambient occlusion in the troughs
   float litD = clamp(0.62 + slopeM * 0.6 + 0.18 * coreD - 0.55 * hollow, 0.0, 1.0);
   vec3 denseCol = mix(P_foamH, P_foam, litD);
   // the fringe: fine bubbles where the mass thins out, beyond it lace
