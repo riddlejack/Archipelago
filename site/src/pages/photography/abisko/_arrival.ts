@@ -13,8 +13,32 @@
 
 /** The gap before the day, in vh (was 138 until October 2: the first row came up under the thinning cloud). */
 export const GAP_VH = 185;
-/** The ice's title stands this far above the gap's foot, in vh (_Abisko.astro): mid-screen as the day comes on. */
+/**
+ * The ice's title (_Abisko.astro). Where the bank moves it is pinned at the top of the photograph column, its
+ * name on the rail title's line (_day.ts measures the two baselines; CALL_TOP_PX is the fallback), from before
+ * the day switches on until the gap's foot would push it out. Where the bank is still (reduced motion, phones)
+ * it is in the page, this far above the gap's foot, in vh.
+ */
 export const CALL_BOTTOM_VH = 38;
+export const CALL_TOP_PX = 27;
+/** What dismisses it: the first click or tap on the ice, for good (a quick fade); or scrolling on once it has
+ * appeared: this many px from where the scroll came to rest, or, if the scroll that brought it in never
+ * rested, this share of a screen past the place it appeared. A scroll counts as at rest after CALL_REST_MS. */
+export const CALL_CLICK_MS = 300;
+export const CALL_SCROLL_MS = 400;
+export const CALL_REST_PX = 24;
+export const CALL_REST_MS = 180;
+export const CALL_RUN = 0.3;
+/** Whether a scroll of `d` px since the title's reference point dismisses it (`rested`: the reference is where
+ * the scroll came to rest; otherwise where the title appeared, and only scrolling on counts). */
+export const callScrolledAway = (d: number, rested: boolean, H: number) => (rested ? Math.abs(d) > CALL_REST_PX : d > CALL_RUN * H);
+/** The span of a over which the pinned title is stuck at its place: from the gap's top passing it to the gap's
+ * foot reaching its own foot (top and height in px). */
+export const callStuck = (gap: number, H: number, top: number, height: number): [number, number] => [1 - top / H, gap + 1 - (top + height) / H];
+/** A change of the governor's last tier (moving bank to still, or back) waits until the passage is off
+ * screen: a outside (PASSAGE_FROM, PASSAGE_TO). The two banks cover different parts of it. */
+export const PASSAGE_FROM = -0.05;
+export const PASSAGE_TO = 2.45;
 
 /** below a layer's top line, how far down it is opaque everywhere (heads, valleys and the soft ramp) */
 export const OPAQUE = 0.68;

@@ -16,10 +16,12 @@
 //   crack network; a resting pointer grows a fracture, a slow one drags a crack, a click or tap opens black
 //   ice and runs a fracture out through what is there; all of it heals by frosting over. Its range runs up
 //   through the cloud gap; this layer says each frame where the ground is ice (iceGround, below);
-// - the ice's title, "Click the ice" (_Abisko.astro), in the white above the first rows: it scrolls with
-//   the page and fades once the visitor has made a fracture; a line in the rail says it again afterwards;
-// - one caption line in the rail: the wind and temperature it is drawing (in mph and °F, units.ts).
-// The first row and the rail's map come up after that beat (the gap's foot).
+// - the ice's title, "Click the ice" (_Abisko.astro), pinned at the top of the column on the rail title's
+//   line: it goes at the visitor's first click or tap on the ice, or as soon as they scroll on; a line in
+//   the rail says it again afterwards;
+// - the day rail, as one piece: the title, the Sámi name, the dates, the lake map and the caption line (the
+//   wind and temperature being drawn, in mph and °F, units.ts).
+// The first row comes up after that beat (the gap's foot).
 // The sled team over the dog rows is _team.ts.
 //
 // Everything stops while the day section and its gap are off screen, and the canvases let go of their
@@ -45,6 +47,13 @@ import { degF, mph } from '../../../components/ledger/units';
 import { governor, layerDpr, TIER_MAX } from '../../../components/room/governor';
 import { mountIce, readIceDebug } from './_ice';
 import {
+  CALL_CLICK_MS,
+  CALL_REST_MS,
+  CALL_SCROLL_MS,
+  CALL_TOP_PX,
+  PASSAGE_FROM,
+  PASSAGE_TO,
+  callScrolledAway,
   DAY_IN_MS,
   DAY_OUT_MS,
   DISSOLVE_SPAN,
@@ -380,13 +389,51 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     gapTop = docTop(gapEl);
     gapH = gapEl?.offsetHeight ?? H * 2;
   };
+  // Whether the bank is the still one. Reduced motion, phones and ?day=still say so at once; the governor's
+  // last tier only while the passage is off screen (the still bank does not cover the top of the screen
+  // where the moving one does, so a change in the middle of the passage showed the night ground there).
+  let tierStill = gov.tier >= TIER_MAX;
+  const wantStill = (st: LayerState) => {
+    const t = gov.tier >= TIER_MAX;
+    if (t !== tierStill) {
+      const a = (st.scrollY + st.vh - gapTop) / Math.max(1, st.vh);
+      if (!bank || !gapEl || a <= PASSAGE_FROM || a >= PASSAGE_TO) tierStill = t;
+    }
+    return st.reducedMotion || st.vw < STILL_MAX_W || debug.still || tierStill;
+  };
+  /** The baseline of an element's first line, viewport px (a zero-size inline-block sits on it). */
+  const baseOf = (el: HTMLElement) => {
+    const p = document.createElement('span');
+    p.style.cssText = 'display:inline-block;width:0;height:0';
+    el.appendChild(p);
+    const y = p.getBoundingClientRect().top;
+    p.remove();
+    return y;
+  };
+  const placeCall = (st: LayerState) => {
+    if (!call) return;
+    call.toggleAttribute('data-still', still);
+    if (still) {
+      call.style.top = '';
+      return;
+    }
+    // pinned: the name's baseline on the rail title's, where the rail is pinned beside it
+    const name = call.querySelector<HTMLElement>('h2');
+    const railTitle = st.vw >= RAIL_MIN_W ? room.querySelector<HTMLElement>('.rail__title') : null;
+    const inner = railTitle?.closest<HTMLElement>('.rail__inner');
+    let top = CALL_TOP_PX;
+    if (name && railTitle && inner) top = baseOf(railTitle) - inner.getBoundingClientRect().top + inner.scrollTop - (baseOf(name) - call.getBoundingClientRect().top);
+    call.style.top = `${top.toFixed(1)}px`;
+  };
   const measure = (st: LayerState) => {
     const sizeChanged = st.vw !== W || st.vh !== H;
     W = st.vw;
     H = st.vh;
     const wasStill = still;
-    still = st.reducedMotion || st.vw < STILL_MAX_W || debug.still || gov.tier >= TIER_MAX;
+    still = wantStill(st);
     geometry();
+    // the title: in the page where the bank is still, pinned on the rail title's line where it moves
+    placeCall(st);
     dpr = layerDpr(gov.tier, Math.min(2, window.devicePixelRatio || 1), 'frost');
     if (fxOn) sizeFx();
     if (sizeChanged || !frostSegs.length) {
@@ -492,34 +539,17 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     bank.draw(layers, colours(1 - st.ground.t, st.ground.css), H, t);
   };
 
-  // --- the rail over the bank: its text fades as the cloud climbs over it, switches to the day inks
-  // once, while the bank covers it, and comes back ---
+  // --- the rail over the bank: its text fades as the cloud climbs over it, switches to the day inks once,
+  // while the bank covers it, and comes back as one piece with the day (Jack, October 2: the map used to wait
+  // for the first row and left a hole under the dates): the title, the Sámi name, the dates, the map, the
+  // caption and the wind line all take the day's beat. The caption's words still come only with a photograph
+  // in view. Where the bank is still, they come back with the ground's turn, the map with them. ---
   let railTouched = false;
-  let mapTouched = false;
-  /** The day map comes in with the day's first row: from nothing as the row's top enters the screen to
-   * full as the row's top reaches the map's own top edge in the pinned rail, so the two arrive together
-   * and the map never stands alone on an empty white screen. */
-  const setMap = (st: LayerState) => {
-    const map = room.querySelector<HTMLElement>('.rail [data-map]');
-    const row = room.querySelector<HTMLElement>('#day > .row, #day > .row-wrap');
-    if (!map || !row || st.vw < RAIL_MIN_W) return;
-    const rowTop = row.getBoundingClientRect().top;
-    const mapTop = map.getBoundingClientRect().top;
-    const k = st.ground.t < 0.5 ? 0 : smooth((st.vh - rowTop) / Math.max(1, st.vh - mapTop));
-    if (k >= 0.999) {
-      if (mapTouched) map.style.removeProperty('opacity');
-      mapTouched = false;
-      return;
-    }
-    mapTouched = true;
-    map.style.opacity = k.toFixed(3);
-  };
-  /** the map (setMap) and the day's own lines (updateCap, setHint) have their own opacity: not the rail's */
-  const ownOpacity = (el: HTMLElement) => el === cap || el === hint || el.matches('[data-map]');
+  /** the day's own lines (updateCap, setHint) set their own opacity, from the same signal */
+  const ownOpacity = (el: HTMLElement) => el === cap || el === hint;
   const setRail = (st: LayerState) => {
-    setMap(st);
     const a = aOf(st);
-    const active = !!bank && st.vw >= RAIL_MIN_W && a > 0 && a < aSwapEnd() + RAIL_BACK + 0.05;
+    const active = !!bank && st.vw >= RAIL_MIN_W && a > 0 && (still ? a < aSwapEnd() + RAIL_BACK + 0.05 : beat < 0.999 || a < aOn);
     if (!active) {
       if (railTouched) for (const el of railEls) if (!ownOpacity(el)) el.style.removeProperty('opacity');
       railTouched = false;
@@ -527,11 +557,10 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       return;
     }
     railTouched = true;
-    const back = smooth((a - aSwapEnd()) / RAIL_BACK);
+    const back = still ? smooth((a - aSwapEnd()) / RAIL_BACK) : beat;
     // the ice's veils under the rail's words go with the words (where the bank is still the ice can be
     // live, on its white panel, while the rail's text is still away)
     ice?.railText(st.ground.t < 0.5 ? 0 : back);
-    // the line where the near layer is about half opaque (its heads' tops plus a little)
     // the line where the bank first reads as cloud: the highest of the layers' heads, a little down
     const half = still
       ? gapTop - st.scrollY + H * (STILL_LAYERS[0].edge + 0.06)
@@ -539,9 +568,12 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     const night = st.ground.t < 0.5;
     for (const el of railEls) {
       if (ownOpacity(el)) continue;
-      const r = el.getBoundingClientRect();
-      if (r.height === 0) continue;
-      const f = night ? 1 - smooth((r.bottom - half) / (Math.min(r.height, 140) + H * 0.1)) : back;
+      let f = back;
+      if (night) {
+        const r = el.getBoundingClientRect();
+        if (r.height === 0) continue;
+        f = 1 - smooth((r.bottom - half) / (Math.min(r.height, 140) + H * 0.1));
+      }
       el.style.opacity = f >= 0.999 ? '' : f.toFixed(3);
     }
   };
@@ -555,19 +587,21 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     if (id && data.weather[id]) wNow = data.weather[id];
   };
   let capKey = '';
-  const updateCap = (st: LayerState, show: boolean) => {
+  let capO = '';
+  /** The wind line: its words from the photograph in view, its opacity the day's signal itself. */
+  const updateCap = (o: number) => {
+    const op = o >= 0.999 ? '1' : o <= 0.001 ? '0' : o.toFixed(3);
+    if (op !== capO) cap.style.opacity = capO = op;
     const w = wNow;
     if (!w) return;
     const ww = debug.wind ?? { w: w.w, deg: w.deg };
     const from = debug.wind ? compassOf(ww.deg) : w.from;
     const t = debug.frost ?? w.t;
-    const key = `${show}|${ww.w}|${from}|${t}`;
+    const key = `${ww.w}|${from}|${t}`;
     if (key === capKey) return;
     capKey = key;
     cap.textContent = `Snow drifting at the recorded wind · ${mph(ww.w)} mph from ${from} · ${degF(t)}`;
     cap.title = `${w.segment}: Open-Meteo ECMWF IFS model values for ${w.at}${w.basis === 'dog-yard' ? ' (the dog portraits carry no time; the time of Jack’s phone photograph from the dog yard)' : ''}, between the two model hours, at ${w.point.lat.toFixed(3)}° N ${w.point.lon.toFixed(3)}° E: wind at 33 ft ${mph(w.w)} mph (${w.w.toFixed(2)} m/s) from ${w.deg}°, air ${degF(w.t)} (${num(w.t, 1)} °C). No snow fell in that hour; the flakes are drawn.`;
-    cap.style.opacity = show ? '1' : '0';
-    void st;
   };
 
   // --- spindrift ---
@@ -794,11 +828,14 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   // Still (reduced motion, phones) and without WebGL: it is the ground's own turn, with the scroll.
   let dayOn = false;
   let dayP = -1;
+  /** the beat alone, 0..1: the signal without the ground's share (the rail takes it; its inks follow the ground) */
+  let beat = 0;
   const daySignal = (st: LayerState, near: boolean, dt: number) => {
     const ground = near ? smooth((st.ground.t - 0.5) / 0.5) : 0;
     if (!bank || still) {
       dayOn = ground > 0.5;
       dayP = -1;
+      beat = 1;
       return ground;
     }
     const a = aOf(st);
@@ -806,53 +843,105 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     // not seen yet (the page opened here, or came from far away): no fade to play
     if (!near || dayP < 0) dayP = near ? (dayOn ? 1 : 0) : -1;
     else dayP = clamp01(dayP + (dayOn ? dt / DAY_IN_MS : -dt / DAY_OUT_MS));
-    return ground * smooth(Math.max(0, dayP)) * dayBound(a, aOn);
+    beat = dayP < 0 ? (a >= aOn ? 1 : 0) : smooth(dayP) * dayBound(a, aOn);
+    return ground * beat;
   };
 
-  // --- the ice's title: on with the day (always, where the bank is still); gone for good a little after
-  // the visitor's first fracture, except under reduced motion, where it is simply there ---
+  // --- the ice's title. Where the bank moves it is pinned at the top of the column and its opacity is the
+  // day's signal: it comes in with the snow, the frost, the live ice and the rail. Where the bank is still
+  // it is in the page, on the bank's white panel, simply there. It goes:
+  // - for good, in a quick fade, at the visitor's first click or tap on the ice (anywhere, whenever);
+  // - where it is pinned, as soon as they scroll on once it has appeared: a few px from where the scroll came
+  //   to rest, or, if the scroll that brought it in never rested, a third of a screen past where it appeared.
+  //   Gone that way, it is back only if they go up through the cloud and come down again.
+  // Resting or moving the pointer, and the cracks that grows, leave it alone. Nothing moves when it goes.
   const coarse = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
-  let callOn: boolean | null = null;
-  let callGone = false;
-  let callTimer = 0;
+  let callGone = false; // dismissed by a click or tap
+  let callScrolled = false; // dismissed by scrolling on
+  let callOut = false; // its fade out has been started
+  let callVis = false; // it is on screen (the data-on attribute: its sentence takes the ice's veil)
+  let callWant = false;
+  let callAt = 0;
+  let callRest = false;
+  let callMoveT = 0;
+  let callLastY = 0;
+  let callO = '';
   if (call && ice) call.style.color = gp.dayInk;
-  const setCall = (on: boolean) => {
-    if (!call || !ice || callOn === on) return;
-    callOn = on;
+  const setVis = (on: boolean) => {
+    if (!call || on === callVis) return;
+    callVis = on;
     call.toggleAttribute('data-on', on);
+    // its lines join or leave the text the ice keeps a veil under (pinned, they are read with the rail's)
+    if (still && bank) ice?.measure();
+    else ice?.retext();
+  };
+  const dismissCall = (why: 'click' | 'scroll') => {
+    if (!call || !ice) return;
+    if (why === 'click') callGone = true;
+    else callScrolled = true;
+    if (callOut) return;
+    callOut = true;
+    call.style.transition = `opacity ${why === 'click' ? CALL_CLICK_MS : CALL_SCROLL_MS}ms ease`;
+    call.style.opacity = callO = '0';
+    setVis(false);
+  };
+  const updateCall = (st: LayerState, day: number) => {
+    if (!call || !ice || callGone) return;
+    const pinned = !(still && bank);
+    // gone by scrolling on: armed again once the visitor is back above the line and the day has gone
+    if (callScrolled && pinned && !dayOn && day <= 0.001) callScrolled = callOut = false;
+    if (callScrolled) return;
+    const want = pinned ? dayOn && st.ground.t > 0.5 : true;
+    if (pinned && want) {
+      if (!callWant) {
+        callAt = callLastY = st.scrollY;
+        callRest = false;
+        callMoveT = st.now;
+      }
+      if (st.scrollY !== callLastY) callMoveT = st.now;
+      else if (!callRest && st.now - callMoveT > CALL_REST_MS) {
+        callRest = true;
+        callAt = st.scrollY;
+      }
+      callLastY = st.scrollY;
+      if (callScrolledAway(st.scrollY - callAt, callRest, H)) {
+        callWant = false;
+        dismissCall('scroll');
+        return;
+      }
+    }
+    callWant = want;
+    const o = pinned ? day : 1;
+    const op = o >= 0.999 ? '1' : o <= 0.001 ? '0' : o.toFixed(3);
+    if (op !== callO) {
+      call.style.transition = 'none';
+      call.style.opacity = callO = op;
+    }
+    setVis(o > 0.5);
   };
   function onFracture(kind: 'click' | 'dwell' | 'trail') {
-    if (!call || callGone) return;
+    if (!call) return;
     // from the first fracture on, the name carries its halo (_Abisko.astro): there may be black ice under it
     call.dataset.halo = '';
-    if (callOn !== true || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    // a click or a tap is the visitor's own doing: they have the message. A crack grown under a resting or
-    // slowly moving pointer may not have been meant: leave them time to read the two lines.
-    const hold = kind === 'click' ? 2400 : 8000;
-    if (callTimer && kind !== 'click') return;
-    window.clearTimeout(callTimer);
-    callTimer = window.setTimeout(() => {
-      if (callGone) return;
-      callGone = true;
-      call.dataset.done = '';
-      // once it has faded, its lines no longer hold a veil over the ice
-      window.setTimeout(() => {
-        call.dataset.gone = '';
-        ice?.measure();
-      }, 1500);
-    }, hold);
+    if (kind === 'click' && !callGone) dismissCall('click');
   }
-  // the rail's line, once the title has gone or scrolled away: the same thing said small
+  // the rail's line, once the title has gone: the same thing said small. It comes in over HINT_MS and
+  // otherwise takes the day's signal, like the wind line above it.
   hint.textContent = coarse ? 'The ice cracks where you tap.' : 'The ice cracks where you click.';
-  let hintOn: boolean | null = null;
-  const setHint = (st: LayerState, day: number) => {
+  const HINT_MS = 600;
+  let hintP = 0;
+  let hintO = '';
+  const setHint = (st: LayerState, day: number, dt: number) => {
     const rail = st.vw >= RAIL_MIN_W && !!ice;
     if (rail && cap.nextElementSibling !== hint && cap.parentElement) cap.after(hint);
     else if (!rail && hint.parentElement) hint.remove();
-    const on = rail && day > 0.5 && ice!.inRange(st) && (callGone || !call || st.scrollY > callBottom);
-    if (on === hintOn) return;
-    hintOn = on;
-    hint.style.opacity = on ? '1' : '0';
+    // the title is the one saying it until it has been dismissed (or, where it is in the page, scrolled past)
+    const titled = !!call && !callGone && !callScrolled && !(still && bank && st.scrollY > callBottom);
+    const on = rail && ice!.inRange(st) && !titled;
+    hintP = clamp01(hintP + (on ? dt : -dt) / HINT_MS);
+    const o = smooth(hintP) * day;
+    const op = o >= 0.999 ? '1' : o <= 0.001 ? '0' : o.toFixed(3);
+    if (op !== hintO) hint.style.opacity = hintO = op;
   };
 
   // --- the sled team ---
@@ -878,7 +967,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
 
   let tierSeen = gov.tier;
   return (st: LayerState) => {
-    if (W === -1 || st.vw !== W || st.vh !== H || tierSeen !== gov.tier || still !== (st.reducedMotion || st.vw < STILL_MAX_W || debug.still || gov.tier >= TIER_MAX)) {
+    if (W === -1 || st.vw !== W || st.vh !== H || tierSeen !== gov.tier || still !== wantStill(st)) {
       tierSeen = gov.tier;
       measure(st);
     }
@@ -889,13 +978,13 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     // the gap's place is read every frame, so a layout change above it (a disclosure opening, a
     // photograph loading) never leaves the bank or the swap a frame behind
     geometry();
+    const dayRec = st.sections.find((s) => s.id === 'day');
+    const near = !!dayRec && dayRec.top < st.scrollY + st.vh * 2 && dayRec.bottom > st.scrollY - st.vh;
+    // the one signal: the flakes, the frost, the ice, its title and the rail all take it
+    const day = daySignal(st, near, dt);
     drawCloud(st, wind);
     setRail(st);
     const T1 = performance.now();
-    const dayRec = st.sections.find((s) => s.id === 'day');
-    const near = !!dayRec && dayRec.top < st.scrollY + st.vh * 2 && dayRec.bottom > st.scrollY - st.vh;
-    // the one signal: the flakes, the frost, the ice, its title and the rail's lines all take it
-    const day = daySignal(st, near, dt);
     // phones: no flakes; reduced motion (and ?day=still): a light fixed scatter
     const snowOn = st.vw >= STILL_MAX_W;
     if (near && !fxOn) {
@@ -914,11 +1003,10 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       fxOn = false;
       releaseFx();
     }
-    // the title: with the day; where the bank is still it stands on the bank's white panel, simply there
-    setCall(still && bank ? true : dayOn && st.ground.t > 0.5);
+    updateCall(st, day);
     const T2 = performance.now();
-    updateCap(st, day > 0.5 && snowOn);
-    setHint(st, day);
+    updateCap(snowOn ? day : 0);
+    setHint(st, day, dt);
     teamFrame?.(st);
     const T3 = performance.now();
     if (perf) {

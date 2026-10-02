@@ -11,7 +11,7 @@
 // the same number the flakes and the frost are drawn with, so the ice is live, at full strength, exactly
 // while they are on screen. While the bank is on screen the ice is neither started nor shown.
 // Its title, "Click the ice" (in the gap, _Abisko.astro), is text like any other: a click on it is a click
-// on the ice; its sentence gets the veil, its large name a halo round the letters.
+// on the ice; its sentence gets the veil, its name a halo round the letters.
 // One pointer listener for the window; whether a point is ice is a hit test against the photographs' and
 // controls' rectangles (read once per layout), not against the element under the pointer, so headings and
 // paragraphs that run the column's full width no longer hide the ice around them.
@@ -112,7 +112,8 @@ function lineRects(el: Element, range: Range, y0: number): Rect[] {
  * -Infinity when the bank moves). `lakeIds` are the photographs of the sub-sections (they bound the ice
  * below). `onFracture` is told of every fracture the visitor starts (the title leaves after the first).
  * Also returned: inRange(st), whether any of the ice's range is on screen; clipTop(y), a document y
- * above which nothing of the ice is drawn (null: none); railText(f), how far the rail's words are there.
+ * above which nothing of the ice is drawn (null: none); railText(f), how far the rail's words are there;
+ * retext(), for when the pinned title comes or goes.
  */
 export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<string>, debug: IceDebug | null, onFracture?: (kind: 'click' | 'dwell' | 'trail') => void) {
   const gov = governor();
@@ -181,10 +182,10 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
       if (!near(r)) continue;
       words.push(...lineRects(el, range, y));
     }
-    // the ice's title in the gap, until it has gone: its sentence takes the veil like any text; its large
-    // name carries a halo of the ground's colour round its own letters instead (_Abisko.astro), where a
-    // veil the size of its line would grey a whole window of black ice
-    for (const el of gap?.querySelectorAll<HTMLElement>('[data-ice-call]:not([data-gone]) p') ?? []) words.push(...lineRects(el, range, y));
+    // the ice's title in the gap, while it is shown and in the page (the still layout): its sentence takes
+    // the veil like any text; its name carries a halo of the ground's colour round its own letters instead
+    // (_Abisko.astro). Pinned, its lines are measured with the rail's, in viewport px (measureRail).
+    for (const el of gap?.querySelectorAll<HTMLElement>('[data-ice-call][data-on][data-still] p') ?? []) words.push(...lineRects(el, range, y));
     const story = day.querySelector<HTMLElement>('[id^="story-abisko-lake"], .story');
     storyTop = story ? story.getBoundingClientRect().top + y : zone.top + 400;
     const para = [...(story?.querySelectorAll<HTMLElement>('.story-text p') ?? [])].find((p) => !p.hasAttribute('data-draft-badge')) ?? story?.querySelector('p') ?? null;
@@ -214,6 +215,12 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
   const measureRail = () => {
     blockRail = [];
     railWords = [];
+    // the pinned title (while it is shown it is stuck at its place, so its lines are where they will stay)
+    const pinned = room.querySelectorAll<HTMLElement>('[data-ice-call][data-on]:not([data-still]) p');
+    if (pinned.length) {
+      const range = document.createRange();
+      for (const el of pinned) railWords.push(...lineRects(el, range, 0));
+    }
     const rail = room.querySelector<HTMLElement>('.rail');
     if (!rail || window.innerWidth < 960) return;
     for (const el of rail.querySelectorAll<HTMLElement>('a, button, summary, [tabindex], input, [role="slider"], figure.rmap, [data-instrument]')) {
@@ -544,5 +551,10 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
     railF = f;
     if (!fading) painter.railVeil.style.opacity = String(shown * railF);
   };
-  return { frame, measure, inRange, clipTop, railText };
+  /** The pinned text has changed (the title has come or gone): read it again, without the whole layout. */
+  const retext = () => {
+    measureRail();
+    painter.setText(words, railWords);
+  };
+  return { frame, measure, retext, inRange, clipTop, railText };
 }

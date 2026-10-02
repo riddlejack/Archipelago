@@ -10,6 +10,13 @@ import assert from 'node:assert/strict';
 
 import {
   CALL_BOTTOM_VH,
+  CALL_REST_PX,
+  CALL_RUN,
+  CALL_TOP_PX,
+  PASSAGE_FROM,
+  PASSAGE_TO,
+  callScrolledAway,
+  callStuck,
   DAY_BOUND,
   DAY_HYST,
   DISSOLVE_SPAN,
@@ -39,8 +46,8 @@ const SIZES = [
   [2560, 1440],
 ];
 const clamp = (lo, x, hi) => Math.min(hi, Math.max(lo, x));
-/** the title's height, px (_Abisko.astro: the name, its margin, two lines of the sentence) */
-const callHeight = (w, h) => clamp(60, 0.064 * w, 104) * 0.95 + clamp(18, 0.03 * h, 30) + 2 * clamp(18, 0.0145 * w, 22) * 1.42;
+/** the title's height, px (_Abisko.astro: the name, its margin, two lines of the sentence; three on a phone) */
+const callHeight = (w) => (w < 960 ? 40 + 10 + 3 * 16 * 1.45 : 52 + 10 + 2 * 17 * 1.45);
 /** px from the gap's foot to the day label's words, and to the first row (measured: 36 + 8, and 134) */
 const LABEL_TEXT = 44;
 const FIRST_ROW = 134;
@@ -79,13 +86,14 @@ describe('the Abisko day arrives in order', () => {
       assert.ok(rowIn - t.dayOn <= 1, 'and for no more than a screen');
     });
 
-    test(`${w}×${h}: the title is whole and near the middle of the screen as the day comes on`, () => {
-      const footY = (1 - (t.dayOn - t.foot)) * h; // the gap's foot on screen at the beat
-      const bottom = footY - (CALL_BOTTOM_VH / 100) * h;
-      const top = bottom - callHeight(w, h);
-      assert.ok(top > 0.25 * h && bottom < 0.75 * h, `title at ${(top / h).toFixed(2)} to ${(bottom / h).toFixed(2)} of the screen`);
-      // and it stays whole on screen for a third of a screen of scrolling or more
-      assert.ok(top / h >= 0.33);
+    test(`${w}×${h}: the title is pinned at the top of the column as the day comes on, and long enough after`, () => {
+      const [from, to] = callStuck(gap, h, CALL_TOP_PX, callHeight(w));
+      assert.ok(from < t.swapStart, 'pinned before anything of the day shows');
+      // an unbroken scroll dismisses it CALL_RUN of a screen past the line: it is still pinned there, clear
+      // of the gap's foot, and the day's label and first row are far below it
+      assert.ok(t.dayOn + CALL_RUN + 0.1 < to, `pinned until ${to.toFixed(2)}`);
+      const footY = (1 - (t.dayOn + CALL_RUN - t.foot)) * h;
+      assert.ok(footY > CALL_TOP_PX + callHeight(w) + 0.3 * h, 'the first rows are well below the title when it goes');
     });
   }
 
@@ -106,6 +114,34 @@ describe('the Abisko day arrives in order', () => {
   });
 });
 
+describe('what dismisses the title, and when the bank may change', () => {
+  test('a little scroll once it has come to rest; a third of a screen on if the scroll never rested', () => {
+    for (const h of [720, 900, 1220, 1440]) {
+      assert.equal(callScrolledAway(CALL_REST_PX, true, h), false);
+      assert.equal(callScrolledAway(CALL_REST_PX + 1, true, h), true, 'down');
+      assert.equal(callScrolledAway(-CALL_REST_PX - 1, true, h), true, 'or up');
+      // one notch of a wheel is 40 px or more
+      assert.equal(callScrolledAway(40, true, h), true);
+      // the scroll that brought it in: not until it has run on a third of a screen
+      assert.equal(callScrolledAway(0.29 * h, false, h), false);
+      assert.equal(callScrolledAway(CALL_RUN * h + 1, false, h), true);
+      assert.equal(callScrolledAway(-0.5 * h, false, h), false, 'going back up is the day leaving, not a dismissal');
+    }
+  });
+
+  test('the governor\'s last tier changes the bank only with the passage off screen', () => {
+    const gap = GAP_VH / 100;
+    const t = arrival(gap, R, C);
+    assert.ok(PASSAGE_FROM <= 0, 'before the moving bank rises');
+    assert.ok(PASSAGE_TO > t.dissolveEnd, 'after the moving bank has gone');
+    for (const [w, h] of [[1280, 720], [1440, 900], [2000, 1220], [2560, 1440]]) {
+      // and after the still bank's foot has left the top of the screen
+      const g = stillGeometry(gap * h, h, gap * h - (CALL_BOTTOM_VH / 100) * h - callHeight(w));
+      assert.ok(PASSAGE_TO >= 1 + g.foot / h, `${w}×${h}: still foot leaves at ${(1 + g.foot / h).toFixed(2)}`);
+    }
+  });
+});
+
 describe('the still bank (reduced motion, phones)', () => {
   const STILL = [
     [390, 844],
@@ -118,7 +154,7 @@ describe('the still bank (reduced motion, phones)', () => {
   for (const [w, h] of STILL) {
     test(`${w}×${h}: bank, clean white, title, live ice; the ground turns unseen`, () => {
       const gapH = (GAP_VH / 100) * h;
-      const callTop = gapH - (CALL_BOTTOM_VH / 100) * h - callHeight(w, h);
+      const callTop = gapH - (CALL_BOTTOM_VH / 100) * h - callHeight(w);
       const g = stillGeometry(gapH, h, callTop);
       assert.ok(g.solidTo >= STILL_OPAQUE * h + 0.05 * h, 'the bank has a solid part');
       assert.ok(g.panelTop < g.solidTo, 'the panel begins under the bank\'s solid part');
