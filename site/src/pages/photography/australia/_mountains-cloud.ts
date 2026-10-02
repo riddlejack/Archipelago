@@ -113,7 +113,7 @@ uniform float uDpr, uVH, uYOff, uTime;
 uniform sampler2D uNoise;
 uniform vec4 uA[4]; // edge (css px), freq, drift, dissolve
 uniform vec4 uB[4]; // alpha, amp, depth, contrast
-uniform vec4 uC[4]; // soft, seed, stretch, lean (0..1: how much the lower part of the screen holds the clearing)
+uniform vec4 uC[4]; // soft, seed, stretch, low (0..1: how much the last of the thinning cloud lies low on the screen)
 uniform vec2 uHaze; // strength, top (css px)
 uniform vec3 uDay, uShade, uLit, uNight;
 uniform float uNightK;
@@ -153,25 +153,33 @@ float dens(vec2 p, float freq, float amp, float depth, float contrast, float see
 }
 
 vec4 layer(vec4 A, vec4 B, vec4 C, vec2 css, float hash){
+  // a layer with no opacity costs nothing (the far layers once the ground has turned: the whole of the clearing)
+  if (B.x <= 0.0) return vec4(0.0);
   vec2 p = vec2(css.x / uVH / max(1.0, C.z) + A.z, (css.y - A.x) / uVH);
   if (p.y < -0.16) return vec4(0.0);
-  // The clearing (D = A.w, 0..1): the layer thins the way cloud does, everywhere at once and a little unevenly, so the
-  // valley shows through ever thinner cloud; nothing is cut out of it and it has no edge anywhere. Each place's
-  // thickness falls along one wide ramp, offset by a soft field v carried with the layer and drifting with it: two broad
-  // scales of the baked noise, wider than tall as fog lies, and the cloud's own main billows, so its denser parts
-  // linger. The lower part of the screen, where the valley's hollows are, holds it a little longer (C.w; the noise
-  // outweighs that lean about threefold, so it never reads as a line). Every place is clear at D = 1.
+  // The clearing (D = A.w, 0..1): the layer thins the way cloud does, everywhere at once and unevenly, so the valley
+  // shows through ever thinner cloud; nothing is cut out of it and it has no edge or front anywhere. Each place's
+  // opacity is smoothstep(x), x = the ramp's middle plus a soft field n times a spread. The middle is the inverse of
+  // smoothstep at 1 - D, so the screen's mean opacity falls in step with the scroll (no slow start, no rush, no tail).
+  // n is about unit-spread: two broad scales of the baked noise (features some 900 by 500 and 500 by 300 CSS px,
+  // wider than tall as fog lies), carried with the layer and drifting, and the cloud's own main billows, so its denser
+  // parts linger. The spread is widest in the middle of the clearing and narrows to nothing at both ends, so full
+  // cover is whole and D = 1 is wholly clear. Toward the end the field leans a little toward the foot of the screen
+  // (C.w, growing as D squared: the last wisps lie low, where the valley's hollows are; in the middle of the clearing
+  // it is a fraction of the field, so it never reads as a front).
   float D = A.w;
   float thin = 1.0;
   if (D > 0.0) {
-    vec2 bp = vec2(p.x * 0.5, p.y * 0.8);
-    float v = T(bp * 0.5 + vec2(C.y * 0.31, 0.47 + uTime * 0.002)).b * 0.6 + T(rot(0.6) * bp * 1.1 + vec2(0.13 - uTime * 0.0015, C.y)).a * 0.4;
+    if (D >= 1.0) return vec4(0.0);
+    vec2 bp = vec2(p.x * 1.3, p.y * 1.5);
+    float f = T(bp + vec2(C.y * 0.31, 0.47 + uTime * 0.002)).b * 0.62 + T(rot(0.6) * bp * 1.7 + vec2(0.13 - uTime * 0.0015, C.y)).a * 0.38;
     float body = T(rot(1.1 + C.y) * p * (A.y / 4.0) + vec2(C.y * 0.21, uTime * 0.0009)).r;
-    v = clamp(0.5 + (mix(v, body, 0.45) - 0.5) * 3.0, 0.0, 1.0);
+    float n = (mix(f, body, 0.35) - 0.5) * 17.0;
     float yN = clamp((css.y - uYOff) / (uRes.y / uDpr), 0.0, 1.0);
-    v = mix(v, smoothstep(0.3, 0.8, yN), C.w);
-    float s = 0.8;
-    thin = 1.0 - smoothstep(0.0, 1.0, D * (1.0 + s) - s * v);
+    n += C.w * D * D * (yN - 0.5) * 2.0;
+    float x0 = 0.5 - sin(asin(2.0 * D - 1.0) / 3.0);
+    float x = x0 + 0.3 * D * pow(1.0 - D, 0.6) * n;
+    thin = smoothstep(0.0, 1.0, x);
     if (thin <= 0.0) return vec4(0.0);
   }
   // and its own structure shows more as it thins (Abisko's dissolve, gently, on a ramp that widens as it goes)
@@ -318,8 +326,11 @@ export class CloudBank {
     gl.clear(gl.COLOR_BUFFER_BIT);
   }
 
-  /** Draw the four layers (back to front: far, far, mid, near). `vh` is the viewport height the layers are measured in. */
-  draw(layers: CloudLayer[], col: CloudColours, vh: number, time: number, foot: [number, number] = [1e6, 1], yOff = 0, haze: Haze = { k: 0, top: 1e6 }, lean = 0) {
+  /**
+   * Draw the four layers (back to front: far, far, mid, near). `vh` is the viewport height the layers are measured in;
+   * `low` (0..1): how much the last of a thinning layer lies low on the screen.
+   */
+  draw(layers: CloudLayer[], col: CloudColours, vh: number, time: number, foot: [number, number] = [1e6, 1], yOff = 0, haze: Haze = { k: 0, top: 1e6 }, low = 0) {
     const gl = this.gl;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.useProgram(this.prog);
@@ -338,7 +349,7 @@ export class CloudBank {
     for (const l of layers) {
       A.push(l.edge, l.freq, l.drift, l.dissolve);
       B.push(l.alpha, l.amp, l.depth, l.contrast);
-      C.push(l.soft, l.seed, l.stretch ?? 1, lean);
+      C.push(l.soft, l.seed, l.stretch ?? 1, low);
     }
     gl.uniform4fv(L.uA, A);
     gl.uniform4fv(L.uB, B);

@@ -17,7 +17,8 @@
 // _mountains-valley.ts): it is never seen over fog.
 //
 // Reduced motion and phones: a still bank drawn once into the gap and on under the section's head, anchored to the
-// page; the ground turns while it covers the screen.
+// page; the ground turns while it covers the screen. Never at the governor's last tier (see stillFor): its straight
+// foot over the moving valley was the "solid line layer" Jack saw on October 2.
 //
 // Debug: ?fog=0.9 scrolls to that point of the passage (viewport heights scrolled since the gap's top met the
 // viewport's bottom: 0.5 the bank rising, about 1.52 covered, 1.6 the ground turns and it starts to thin, 2.3
@@ -73,8 +74,8 @@ export function clearAt(a: number, still = false): number {
   if (still) return smooth((a - (1 + 1.3 + STILL_RUN - 0.1)) / 0.1);
   return smooth((a - DIS_END) / 0.1);
 }
-/** how much the lower part of the screen (the valley's hollows) holds the thinning cloud longest (_mountains-cloud.ts) */
-const LEAN = 0.25;
+/** how much the last wisps of the thinning cloud lie low on the screen, in the valley's hollows (_mountains-cloud.ts) */
+const LOW = 0.6;
 /** the near layer's shapes, a little long and flat (stratus), fixed: never rescaled while scrolling */
 const FRONT_STRETCH = 1.5;
 /** the still bank: layers' top lines in viewport heights below the gap's top; it runs on under the section's head */
@@ -134,6 +135,8 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
   let aS = -1;
   let lastTarget = -1;
   let lastNow = first.now;
+  let clock = first.now / 1000;
+  let lastKey = '';
   let swapSet = '';
   const docTop = (el: Element | null) => (el ? el.getBoundingClientRect().top + window.scrollY : 0);
   const geometry = () => {
@@ -152,6 +155,13 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
     nightK: (0.25 + 0.75 * k) * (1 - smooth(dis / 0.25)),
   });
 
+  // The still bank goes with the still valley (reduced motion, phones: _mountains-valley.ts uses the same rule): it is
+  // drawn into the gap with a soft foot that lies over the still valley's top. It is never the governor's answer to slow
+  // frames: over the moving valley that foot is a straight line across the ridges, which the clearing never has, and the
+  // swap itself would be a pop. At the governor's last tier the moving bank stays, at fewer pixels, with its own clock
+  // stopped, drawn only when the scroll moves it (draw).
+  const stillFor = (st: LayerState) => st.reducedMotion || st.vw < STILL_MAX_W || debug.still;
+
   const setSwap = (v: string) => {
     if (v === swapSet) return;
     swapSet = v;
@@ -165,7 +175,7 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
     W = st.vw;
     H = st.vh;
     const wasStill = still;
-    still = st.reducedMotion || st.vw < STILL_MAX_W || debug.still || gov.tier >= TIER_MAX;
+    still = stillFor(st);
     state.still = still;
     geometry();
     if (still) {
@@ -241,22 +251,27 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
   const draw = (st: LayerState) => {
     const a = aS;
     const near = a > -1 && a < DIS_END + 0.6;
-    // at most about 2.5 megapixels whatever the window (the cloud is soft; this keeps scrolling over it light)
-    const want = Math.min(layerDpr(gov.tier, Math.min(2, window.devicePixelRatio || 1), 'cloud'), Math.sqrt(2.5e6 / Math.max(1, W * H)));
+    // at most about 2.5 megapixels whatever the window (the cloud is soft; this keeps scrolling over it light), and
+    // about 1.2 at the governor's last two tiers
+    const cap = gov.tier >= TIER_MAX - 1 ? 1.2e6 : 2.5e6;
+    const want = Math.min(layerDpr(gov.tier, Math.min(2, window.devicePixelRatio || 1), 'cloud'), Math.sqrt(cap / Math.max(1, W * H)));
     if (near && (!sized || dprNow !== want)) {
       bank.resize(W, H, want);
       sized = true;
       dprNow = want;
+      lastKey = '';
     }
     // (once sized, the canvas keeps its buffer: nothing is reallocated while scrolling; off the passage it is only cleared)
     const on = a > -0.05 && a < DIS_END + 0.05;
     if (!on) {
       if (drawn) bank.clear();
       drawn = false;
+      lastKey = '';
       return;
     }
     drawn = true;
-    const t = st.now / 1000;
+    // the bank's own clock (its sideways drift): 30 steps a second at the governor's tier 3, stopped at its last tier
+    const t = gov.tier >= TIER_MAX - 1 ? Math.floor(clock * 30) / 30 : clock;
     const gapTopScreen = gapTop - st.scrollY;
     const k = smooth((a - 0.5) / (DIS_START + 0.2 - 0.5));
     // linear, so each step of scroll thins it by about the same amount; 1 (all gone) at DIS_END
@@ -276,8 +291,12 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
     });
     const haze = { k: 0.6 * smooth(a / 0.55) * (1 - smooth((a - 0.9) / 0.2)), top: gapTopScreen };
     const col = colours(k, dis);
-    bank.draw(layers, col, H, t, [1e6, 1], 0, haze, LEAN);
     state.body = col.day;
+    // nothing has moved (the clock stopped and the scroll still): the frame on the canvas stands
+    const key = `${a.toFixed(5)}|${t.toFixed(4)}|${gapTopScreen.toFixed(1)}|${state.dark}|${col.night.join(',')}|${dprNow}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    bank.draw(layers, col, H, t, [1e6, 1], 0, haze, LOW);
   };
 
   measure(first);
@@ -294,13 +313,14 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
   let tierSeen = gov.tier;
   const frame = (st: LayerState) => {
     st0 = st;
-    if (W === -1 || st.vw !== W || st.vh !== H || tierSeen !== gov.tier || still !== (st.reducedMotion || st.vw < STILL_MAX_W || debug.still || gov.tier >= TIER_MAX)) {
+    if (W === -1 || st.vw !== W || st.vh !== H || tierSeen !== gov.tier || still !== stillFor(st)) {
       tierSeen = gov.tier;
       measure(st);
     }
     geometry();
     const dt = Math.min(100, Math.max(0, st.now - lastNow));
     lastNow = st.now;
+    if (gov.tier < TIER_MAX) clock += dt / 1000;
     const target = aOf(st);
     lastTarget = target;
     if (still) {
