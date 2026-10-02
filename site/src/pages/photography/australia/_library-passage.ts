@@ -18,6 +18,7 @@
 import type { LayerState } from '../../../components/room/layers';
 import { PlanRenderer, type Lamp } from './_library-plan';
 import { makeInk, DRAW_S, LATE_S } from './_library-ink';
+import { followIris, irisRangeNarrow, irisRangeWide, irisScrollProgress, type IrisFollow } from '../../lab/_australia-passage';
 
 const REACH = 0.115; // plan units: how near the pointer a lamp lights
 const FLARE = 0.17; // plan units: how near the pointer a lit lamp flares
@@ -52,6 +53,24 @@ function warmUp(t: number, j: number): number {
   for (let i = 1; i < 6; i++) if (t < k[i]) return v[i - 1] + ((v[i] - v[i - 1]) * (t - k[i - 1])) / (k[i] - k[i - 1]);
   return 1;
 }
+
+const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+
+/**
+ * The water's iris as the room's coast computes it (_coast-water.ts passageNow, lab/_australia-passage.ts): its scroll
+ * target from the water gap's top on screen. Wide screens: the plan holds from its stage's top reaching the screen's
+ * top (`holdStartGap`, the gap's top minus the stage's top: a fixed page distance); narrow: from the plan's centre
+ * passing the screen's centre (`gapMinusPlanCentre`). The plan follows it with the water's own follower (followIris).
+ */
+export function planIrisTarget(gapTop: number, vh: number, vw: number, holdStartGap: number, gapMinusPlanCentre: number): number {
+  const range = vw >= 960 ? irisRangeWide(holdStartGap, vh) : irisRangeNarrow(gapMinusPlanCentre, vh);
+  return irisScrollProgress(gapTop, range.start, range.span);
+}
+/** The drawing's opacity against the followed iris: whole until a third of the way open (inside the opening the
+ *  water's mask already dims its lines to 0.12), gone by 0.8, well before full bleed, where that mask is removed. */
+export const planOpacity = (ip: number) => 1 - smooth((ip - 0.35) / 0.45);
+/** The lead sentence: gone as the first glint comes (no text over the water). */
+export const planTextOpacity = (ip: number) => 1 - smooth(ip / 0.03);
 
 /**
  * The plan's visits: given whether any part of the drawing is on screen now and whether it has been drawn on this
@@ -149,6 +168,8 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   const gapEl = document.querySelector<HTMLElement>('[data-au-slot="water"]')?.closest<HTMLElement>('.ground-gap') ?? null;
   let stageH = 0;
   let gapDocTop = 0;
+  let stageDocTop = 0;
+  let pinDocCentre = 0;
   let lastOp = '';
   let lastTextOp = '';
   const layout = () => {
@@ -158,6 +179,9 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     stageH = stage ? stage.getBoundingClientRect().height : cssH;
     if (gapEl) gapDocTop = gapEl.getBoundingClientRect().top + window.scrollY;
     docTop = rect.top + window.scrollY;
+    stageDocTop = stage ? stage.getBoundingClientRect().top + window.scrollY : docTop;
+    // (the pin is not held on a narrow screen, so its centre is a fixed page place there)
+    pinDocCentre = pin ? pin.getBoundingClientRect().top + window.scrollY + cssH / 2 : docTop + cssH / 2;
     docLeft = rect.left;
     dpr = Math.min(2, window.devicePixelRatio || 1);
     const narrow = cssW < cssH * 0.8;
@@ -238,6 +262,7 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   let inkDirty = true;
   let lastSeen = 0;
   let opCur = 1;
+  let iris: IrisFollow = { p: 0, v: 0 };
   let txCur = 1;
   let fadeT = performance.now() / 1000;
   let fading = false;
@@ -393,6 +418,8 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     else {
       docTop = h.top + window.scrollY;
       if (gapEl) gapDocTop = gapEl.getBoundingClientRect().top + window.scrollY;
+      stageDocTop = stage ? stage.getBoundingClientRect().top + window.scrollY : docTop;
+      if (window.innerWidth < 960 && pin) pinDocCentre = pin.getBoundingClientRect().top + window.scrollY + cssH / 2;
     }
   }).observe(host);
 
@@ -401,29 +428,17 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
       const slotTop = docTop - st.scrollY;
       // the drawing's place on screen: with the slot, then held at the top of the screen while the stage lasts
       const top = Math.min(Math.max(0, slotTop), slotTop + stageH - cssH);
-      // the water's iris, as the coast's passage computes it (its gap's top passing mid-screen)
-      // (as _coast-water.ts irisStart: mid-screen on a wide screen; on a phone, as the plan's centre passes it)
+      // The water's iris, from the same pure functions the water uses (lab/_australia-passage.ts): its scroll target,
+      // followed by the same critically damped follower, so the drawing goes exactly as the opening passes it and
+      // comes back as it closes, the same both ways; the fades are pure functions of the followed iris.
       const gapTop = gapDocTop - st.scrollY;
-      let s0 = st.vh / 2;
-      if (st.vw < 960) {
-        const d = gapTop - (top + cssH / 2);
-        if (d > 0) s0 = st.vh / 2 + d;
-      }
-      const irisT = gapEl ? Math.min(1, Math.max(0, (s0 - gapTop) / s0)) : 0;
-      const sm = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
-      // The fades are pure functions of the scroll, followed by a damped value on the plan's own clock (the same
-      // both ways, never more than a small step a frame), so a fast wheel never snaps the drawing in or out.
-      const fdt = Math.min(0.05, Math.max(0, st.now / 1000 - fadeT));
+      const tgt = gapEl ? planIrisTarget(gapTop, st.vh, st.vw, gapDocTop - stageDocTop, gapDocTop - pinDocCentre) : 0;
+      const fdt = Math.max(0, st.now / 1000 - fadeT);
       fadeT = st.now / 1000;
-      const opT = 1 - sm((irisT - 0.12) / 0.6);
-      const txT = 1 - sm(irisT / 0.03);
-      const follow = (cur: number, want: number, tau: number, cap: number) => {
-        const d = (want - cur) * (1 - Math.exp(-fdt / tau));
-        return Math.abs(want - cur) < 0.002 ? want : cur + Math.max(-cap, Math.min(cap, d));
-      };
-      opCur = st.reducedMotion ? opT : follow(opCur, opT, 0.14, 0.06);
-      txCur = st.reducedMotion ? txT : follow(txCur, txT, 0.05, 0.25);
-      fading = opCur !== opT || txCur !== txT;
+      iris = st.reducedMotion ? { p: tgt, v: 0 } : followIris(iris, tgt, fdt);
+      opCur = planOpacity(iris.p);
+      txCur = planTextOpacity(iris.p);
+      fading = iris.p !== tgt;
       const op = opCur.toFixed(3);
       if (pin && op !== lastOp) {
         pin.style.opacity = op;
@@ -443,7 +458,8 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
         else roomEl?.removeAttribute('data-au-plan-now');
       }
       // a new visit after the drawing has wholly left the screen: a blank sheet, drawn again from the start
-      const onScreen = top < st.vh && top + cssH > 0;
+      // (while the iris is part open the drawing counts as on screen, wherever it is: it is only faded under the water)
+      const onScreen = (top < st.vh && top + cssH > 0 && iris.p < 1) || (iris.p > 0 && iris.p < 1) || (tgt > 0 && tgt < 1);
       if (planVisit(visit, onScreen, drawStart !== null) && !still && !st.reducedMotion && !pinned && !debug.startsWith('fill:') && !debug.startsWith('draw:')) restart();
       const near = top < st.vh * 2.5 && top + cssH > -st.vh * 2.5;
       ensure(near);
