@@ -3,10 +3,11 @@
 // stands and walks off along the strip with a gull's walk (the head steady, the body rocking, each foot planted and
 // never sliding), leaving the alternating, slightly pigeon-toed webbed track of the bird-tracks photograph. It
 // stops, looks back, and now and then pecks, preens, stretches a wing, or gives the long call, head thrown forward
-// and then up, bill open (silent). Chased quickly it runs a few steps and takes off, flies off the strip, and comes
-// back later, gliding in and landing with its wings raised. Left alone it walks to a new spot, scrapes a hollow
-// and settles. Now and then a thin sheet of swash slides up from the strip's lower edge, timed to the swell's
-// period (the record's 8.65 s), and smooths the oldest tracks as it draws back, leaving the sand dark a while.
+// and then up, bill open (silent). Clicked (or chased quickly) it runs a few steps and takes off: from the run until
+// it has landed again it is drawn on a flight layer fixed to the viewport, above the photographs and the water, and
+// climbs up and away over the sea, smaller with distance, leaving by the top or the side (_gull-flight.ts). It comes
+// back later from above the top edge, descends, and lands with its wings raised, back in its strip. Left alone it
+// walks to a new spot, scrapes a hollow and settles. (The swash code remains but is off: Jack, October 1.)
 // It turns round as a bird does, stepping round on the spot; it never flips.
 //
 // Everything runs on the gull's own clock; scrolling does nothing to it. Keyboard: the strip is focusable; Enter or
@@ -15,12 +16,35 @@
 //
 // Debug: ?gull=sit | walk | walk:0.4 (walking, from that share of the strip) | fly | takeoff | land | call | preen
 // | stretch | peck | look | scrape (repeating that act or state); &gullclock=manual (window.__gull.step(ms) advances
-// time for frame captures; window.__gull.act(name), .chase(x), .state()).
+// time for frame captures; window.__gull.act(name), .chase(x), .state(), .flight()).
 import type { LayerState } from '../../../components/room/layers';
 import { clamp01, grainTile, hash, lerp, smooth, softDot, TAU } from '../abisko/_team/ink';
 import { depth, drawGull, drawPrint, type FootPose, type GullPose, project, type V3, type View } from './_gull-draw';
-
-type Mode = 'sit' | 'rise' | 'stand' | 'walk' | 'scrape' | 'settle' | 'alarm' | 'run' | 'fly' | 'away' | 'land' | 'forage';
+import {
+  awayTime,
+  bodyOnStrip,
+  departureAt,
+  EDGES,
+  flightView,
+  GROUND_HALF_CM,
+  groundZMax,
+  type Mode,
+  newDeparture,
+  newPt,
+  newReturn,
+  onFlightLayer,
+  planDeparture,
+  planReturn,
+  pressBird,
+  RETURN_CM,
+  returnAt,
+  returnWeight,
+  seedEffect,
+  shadowOf,
+  TIMED,
+  wantsForage,
+  FLIGHT_EXT,
+} from './_gull-flight';
 type Act = 'peck' | 'preen' | 'stretch' | 'call' | 'look' | 'shuffle' | 'eye' | 'eat' | 'flinch';
 const ACT_DUR: Record<Act, number> = { peck: 1.3, preen: 2.8, stretch: 2.5, call: 3.4, look: 2.0, shuffle: 1.2, eye: 2.2, eat: 1.15, flinch: 0.7 };
 
@@ -130,12 +154,15 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     const pr = photo?.getBoundingClientRect();
     cl = pr ? pr.left - r.left : 24;
     cr = pr ? pr.right - r.left : r.width - 24;
-    const vw = document.documentElement.clientWidth;
+    vw = document.documentElement.clientWidth;
+    vh = window.innerHeight;
     const w = Math.round(Math.max(r.width, vw - r.left));
     const h = Math.round(r.height);
     if (w !== W || h !== H) {
       W = w;
       H = h;
+      // room above the strip for the tallest pose on the ground (a flinch, the call): 33 cm above the body's centre;
+      // flight is drawn on the flight layer, not here
       EXT = Math.round(h * 1.4);
       BOT = EXT + H;
       dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -149,12 +176,86 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     view.S = (H / 160) * 4.1;
     view.gy = EXT + H * 0.8;
     view.dpr = dpr;
+    sOX = r.left;
+    sOY = r.top - EXT;
     return r;
   };
   const cm = (px: number) => px / view.S;
-  // he keeps to the strip's inner 80% (unless flying)
-  const minX = () => cm(cl + 0.1 * (cr - cl)) + 8;
-  const maxX = () => cm(cr - 0.1 * (cr - cl)) - 12;
+  // he keeps to the strip's inner 80% (unless flying), and never so near an end that a stretched wing would pass the
+  // photograph's edge: on the ground nothing of him is clipped, by construction
+  const edgeCm = () => GROUND_HALF_CM + cm(3);
+  const minX = () => Math.max(cm(cl + 0.1 * (cr - cl)) + 8, cm(cl) + edgeCm());
+  const maxX = () => Math.max(minX(), Math.min(cm(cr - 0.1 * (cr - cl)) - 12, cm(cr) - edgeCm()));
+  /** the nearest the viewer he may stand: his toes stay above the strip's 12 px gutter */
+  const zMax = () => Math.min(18, groundZMax(view.S, 1.2));
+
+  // ---- the flight layer: a small canvas fixed to the viewport, above the photographs and the water passage, moved by
+  // a transform; it exists only after the first take-off and is hidden whenever the bird is not on it ----
+  let fcv: HTMLCanvasElement | null = null;
+  let fctx: CanvasRenderingContext2D | null = null;
+  let fgrain: CanvasPattern | null = null;
+  let fW = 0;
+  let fH = 0;
+  let fdpr = 0;
+  let fShown = false;
+  let fOrg: [number, number] = [0, 0];
+  const fMat = new DOMMatrix();
+  const fView: View = { S: 1, ox: 0, gy: 0, alpha: ALPHA, dpr: 1, gridX: 0, gridY: 0 };
+  const fLocal: [number, number] = [0, 0];
+  /** the strip canvas's top-left on the viewport, read with the strip's rectangle each frame */
+  let sOX = 0;
+  let sOY = 0;
+  let vw = 0;
+  let vh = 0;
+  /** where the flight layer draws the body's centre (viewport px) and at what scale */
+  const fa = newPt();
+  const dep = newDeparture();
+  const ret = newReturn();
+  let depPlanned = false;
+  let landW = 0;
+  let depT0 = 0;
+  let touchedDown = false;
+  const reachPx = () => Math.max(FLIGHT_EXT.u, FLIGHT_EXT.d, FLIGHT_EXT.l) * view.S + FLIGHT_EXT.padPx;
+  const ensureFlight = () => {
+    if (!fcv) {
+      fcv = document.createElement('canvas');
+      fcv.className = 'au-gull-flight';
+      fcv.setAttribute('aria-hidden', 'true');
+      // z-index 1 at the end of the body: above the room's column (the photographs, the water passage: z-index 1, earlier
+      // in the page), below the rail (2) and anything modal
+      fcv.style.cssText = 'position:fixed;left:0;top:0;z-index:1;pointer-events:none;display:none;will-change:transform;';
+      document.body.appendChild(fcv);
+      fctx = fcv.getContext('2d');
+      fgrain = fctx ? fctx.createPattern(grain, 'repeat') : null;
+    }
+    const w = Math.ceil((FLIGHT_EXT.l + FLIGHT_EXT.r) * view.S + 2 * FLIGHT_EXT.padPx);
+    const h = Math.ceil((FLIGHT_EXT.u + FLIGHT_EXT.d) * view.S + 2 * FLIGHT_EXT.padPx);
+    if (w !== fW || h !== fH || dpr !== fdpr) {
+      fW = w;
+      fH = h;
+      fdpr = dpr;
+      fcv.width = Math.round(w * dpr);
+      fcv.height = Math.round(h * dpr);
+      fcv.style.width = `${w}px`;
+      fcv.style.height = `${h}px`;
+    }
+    return fctx;
+  };
+  const hideFlight = () => {
+    if (!fShown || !fcv || !fctx) return;
+    fShown = false;
+    fctx.setTransform(1, 0, 0, 1, 0, 0);
+    fctx.clearRect(0, 0, fcv.width, fcv.height);
+    fcv.style.display = 'none';
+  };
+  /** the body's centre as the strip draws it, on the viewport */
+  const stripAnchor = (out: { x: number; y: number }) => {
+    const b = bodyOnStrip(view, P.x, P.bodyY, P.z);
+    out.x = sOX + b[0];
+    out.y = sOY + b[1];
+    return out;
+  };
+  const sa = { x: 0, y: 0 };
 
   // ---- the bird's state ----
   const P: GullPose = {
@@ -252,14 +353,20 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     return d;
   };
 
-  const startAct = (name: Act) => {
+  const startAct = (name0: Act) => {
+    // a stretched wing reaches 4.7 cm below the ground line on the screen: only stretched where that stays above the
+    // gutter (standing nearer the viewer, it preens instead)
+    const name: Act = name0 === 'stretch' && P.z > groundZMax(view.S, 4.7) ? 'preen' : name0;
     act = { name, t: 0 };
     if (name === 'look') lookSide = Math.random() < 0.5 ? 1 : -1;
   };
   const log: { t: number; from: string; to: string; why: string }[] = [];
   let why = '';
-  const setMode = (m: Mode) => {
+  const setMode = (m: Mode, forced = false) => {
     if (m === mode) return;
+    if (import.meta.env.DEV && !forced && !dbgMode && !EDGES[mode].includes(m)) console.warn(`gull: unlisted transition ${mode} -> ${m} (${why})`);
+    if (m === 'fly') depPlanned = false;
+    if (m === 'land') touchedDown = false;
     log.push({ t: Math.round(clock * 100) / 100, from: mode, to: m, why });
     if (log.length > 400) log.shift();
     why = '';
@@ -274,7 +381,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     if (m === 'stand') nextAct = clock + 0.4;
   };
   const goTo = (x: number, z: number) => {
-    target = { x: Math.min(maxX(), Math.max(minX(), x)), z: Math.min(18, Math.max(-14, z)) };
+    target = { x: Math.min(maxX(), Math.max(minX(), x)), z: Math.min(zMax(), Math.max(-14, z)) };
   };
   const fleeFrom = (px: number) => {
     const gx = P.x * view.S;
@@ -320,7 +427,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     for (let i = 0; i < n; i++) {
       // the depth that puts the grain under the pointer on the ground
       const zg = (py - view.gy) / (view.S * Math.sin(ALPHA));
-      const z = Math.min(16, Math.max(-12, zg)) + (Math.random() - 0.5) * 3;
+      const z = Math.min(zMax() - 1.5, Math.max(-12, zg)) + (Math.random() - 0.5) * 3;
       // a small scatter that lands where the pointer is
       chips.push({ p: [x0 + (Math.random() - 0.5) * 4, y0, z - 2], v: [(Math.random() - 0.5) * 22, 10 + Math.random() * 20, (Math.random() - 0.5) * 8], rot: Math.random() * TAU, spin: (Math.random() - 0.5) * 18, landed: false, bounced: false, eaten: false, seed: Math.random() * 100 });
     }
@@ -328,12 +435,10 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     calm = 6;
     chipCalmUntil = clock + 6; // the hand that tosses chips is not a threat
     tosses++;
-    if (mode === 'away') {
-      awayFor = Math.min(awayFor, modeT + 1.4);
-    } else if (mode !== 'fly' && mode !== 'land' && mode !== 'run' && mode !== 'alarm') {
-      if (mode === 'sit' || mode === 'settle' || mode === 'scrape') setMode('rise');
-      foraging = true;
-    }
+    const fx = seedEffect(mode);
+    if (fx.shortenAway) awayFor = Math.min(awayFor, modeT + awayTime(true, 0));
+    if (fx.mode) setMode(fx.mode);
+    if (fx.foraging) foraging = true;
   };
   let foraging = false;
   let ateThisPeck = false;
@@ -380,9 +485,10 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   const press = (x: number, y: number, how: string) => {
     if (onBird(x, y)) {
       why = `${how}-bird`;
-      if (mode !== 'alarm' && mode !== 'run') {
+      const next = pressBird(mode, touchedDown);
+      if (next) {
         alarmFrom = x - 1;
-        setMode('alarm');
+        setMode(next);
       }
       return;
     }
@@ -559,7 +665,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     }
     // a chip on the sand and the bird on the ground: it goes for it
     const food = chips.filter((c) => c.landed && !c.eaten);
-    if (!dbgMode && food.length && (mode === 'stand' || (mode === 'walk' && !settleAfter) || foraging) && mode !== 'rise' && grounded && mode !== 'forage' && mode !== 'sit' && mode !== 'settle' && mode !== 'scrape') {
+    if (!dbgMode && wantsForage(mode, food.length > 0, settleAfter, foraging)) {
+      why = why || 'seed';
       setMode('forage');
     }
     // ---- the modes ----
@@ -599,7 +706,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         wantTuck = 0;
         wantNeck = 0.75;
         if (P.tuck > 0.85) plantFeet();
-        if (modeT > 0.75) setMode(Math.abs(target.x - P.x) > 8 ? 'walk' : 'stand');
+        if (modeT > TIMED.rise) setMode(Math.abs(target.x - P.x) > 8 ? 'walk' : 'stand');
         break;
       }
       case 'stand': {
@@ -672,7 +779,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
           const h = homeOf(s);
           for (let k = 0; k < 2; k++) flecks.push({ p: [h[0] - fx * 2, 0.4, h[2] - fz * 2], v: [-fx * (20 + Math.random() * 30) + (Math.random() - 0.5) * 12, 18 + Math.random() * 24, -fz * 20 + (Math.random() - 0.5) * 14], age: 0, life: 0.8 });
         }
-        if (modeT > 2.3) setMode('settle');
+        if (modeT > TIMED.scrape) setMode('settle');
         break;
       }
       case 'settle': {
@@ -681,7 +788,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         wantHollow = 1;
         wantNeck = 0.12;
         wantPitch = -0.04;
-        if (modeT > 1.2) setMode('sit');
+        if (modeT > TIMED.settle) setMode('sit');
         break;
       }
       case 'alarm': {
@@ -689,7 +796,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         wantY = STAND_Y - 1.8;
         wantNeck = 1;
         wantPitch = 0.12;
-        if (modeT > 0.42) {
+        if (modeT > TIMED.alarm) {
           takeOff(alarmFrom);
           alarmFrom = null;
         }
@@ -703,7 +810,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         wantDih = 0.1;
         wantNeck = 0.55;
         wantPitch = 0.08;
-        if (modeT > 0.55) {
+        if (modeT > TIMED.run) {
           setMode('fly');
           yawGoal = Math.cos(P.yaw) >= 0 ? 0 : Math.PI;
         }
@@ -714,35 +821,35 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         wantSpread = 1;
         flap = 1;
         wantNeck = 0.3;
-        wantPitch = 0.04;
+        wantPitch = 0.04 + 0.1 * smooth(modeT / 0.6); // nose up a little into the climb
         if (dbgMode === 'fly') {
           wantY = 24;
           break;
         }
         wantY = Math.min(24, 14 + modeT * 18);
-        // in profile; it leaves by the right, turning round over the strip if it went up to the left
-        yawGoal = modeT > (Math.cos(P.yaw) < 0 ? 0.35 : 9) ? 0 : yawGoal;
         wantV = FLY_V;
-        if (P.x * view.S > W + 80) {
-          setMode('away');
-          awayFor = chips.some((c) => !c.eaten) ? 1.4 : 6 + 5 * hash(t);
-          tossedThisAbsence = false;
-          wasInStrip = true; // re-entry means leaving the strip and coming back
-        }
+        // it climbs out the way it ran, up and away toward the sea (above the strip in the page), on the flight layer
+        // (the path: below, after the move); a slight turn away from the viewer as it climbs, banking into it
+        const dir = Math.cos(P.yaw) >= 0 ? 1 : -1;
+        yawGoal = modeT > 0.25 ? (dir > 0 ? -0.3 : Math.PI + 0.3) : dir > 0 ? 0 : Math.PI;
         break;
       }
       case 'away': {
         wantY = 28;
         wantTuck = 1;
         wantSpread = 1;
-        if (modeT > awayFor) {
+        // it comes back only to a strip that is on the screen (off screen, it waits)
+        const stripOn = sOY + EXT < vh && sOY + BOT > 0;
+        if (modeT > awayFor && stripOn) {
           setMode('land');
           const food2 = chips.filter((c) => c.landed && !c.eaten);
           const fx2 = food2.length ? food2.reduce((a2, c) => a2 + c.p[0], 0) / food2.length : lerp(minX() + 20, maxX() - 30, 0.25 + 0.6 * hash(t * 3.3));
           // it lands a little short of the chips, on the side it comes in from
           landX = Math.min(maxX(), Math.max(minX(), fx2 + (food2.length ? 22 : 0)));
-          P.x = cm(W) + 40;
-          const tz = food2.length ? food2[0].p[2] : lerp(-4, 10, hash(t));
+          // the strip's own glide starts RETURN_CM out; on the screen it comes in from above the top edge, and the two
+          // meet (returnWeight reaches 1) before the flare
+          P.x = landX + RETURN_CM;
+          const tz = food2.length ? Math.min(zMax(), food2[0].p[2]) : lerp(-4, Math.min(10, zMax()), hash(t));
           P.z = tz;
           P.bodyY = 30;
           P.yaw = Math.PI;
@@ -751,6 +858,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
           P.tuck = 1;
           target = { x: landX, z: tz };
           brakeT = -1;
+          landW = 0;
+          planReturn(ret, sOX + bodyOnStrip(view, landX, STAND_Y, tz)[0], vw, vh, reachPx());
         }
         break;
       }
@@ -775,6 +884,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
             plantFeet();
             landedT = t;
             landReach = 0;
+            touchedDown = true;
           }
         } else {
           wantY = STAND_Y;
@@ -782,7 +892,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
           wantSpread = 1 - smooth((t - landedT - 0.3) / 0.55);
           wantHand = -0.4;
           wantV = Math.max(0, 22 - (t - landedT) * 30);
-          if (t - landedT > 1.0) {
+          if (t - landedT > TIMED.landFold) {
             setMode('stand');
             calm = 5;
             startAct('shuffle');
@@ -1050,6 +1160,36 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     if (mode === 'walk' && stanceSide !== 0) P.bodyY -= 0.0; // the head stays level: the bob lives in the roll
     void k1;
 
+    // ---- where the flight layer draws it (viewport px; the strip's own position wherever the two must agree) ----
+    if (mode === 'run' || (mode === 'fly' && dbgMode === 'fly')) {
+      stripAnchor(sa);
+      fa.x = sa.x;
+      fa.y = sa.y;
+      fa.k = 1;
+    } else if (mode === 'fly') {
+      if (!depPlanned) {
+        // lift-off: the climb starts exactly where the run has brought the body this frame
+        depPlanned = true;
+        depT0 = modeT;
+        stripAnchor(sa);
+        // the exit stays over the room's column (the rail is above the flight layer): not left of the strip
+        planDeparture(dep, sa.x, sa.y, Math.cos(P.yaw) >= 0 ? 1 : -1, vw, reachPx(), speed * view.S, FLY_V * view.S, sOX);
+      }
+      departureAt(dep, modeT - depT0, fa);
+      if (fa.done) {
+        why = 'gone';
+        setMode('away');
+        awayFor = awayTime(chips.some((c) => !c.eaten), hash(t));
+        tossedThisAbsence = false;
+        wasInStrip = true; // re-entry means leaving the strip and coming back
+      }
+    } else if (mode === 'land') {
+      stripAnchor(sa);
+      // the blend never goes back (the glide can overshoot its mark a little); once down it is the strip's position
+      landW = touchedDown ? 1 : Math.max(landW, returnWeight(Math.abs(P.x - target.x)));
+      returnAt(ret, sa.x, sa.y, landW, fa);
+    }
+
     // ---- the swash ----
     void crest; // no swash in the strip (Jack, October 1: he was just resting on dry sand)
     for (let i = swashes.length - 1; i >= 0; i--) {
@@ -1095,12 +1235,33 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   // ---- drawing ----
   const paperOf = () => [237, 219, 197];
   let lastSig = '';
-  let lastBox = { x0: 0, y0: 0, x1: 0, y1: 0 };
   const q2 = (x: number) => Math.round(x * 20);
+  /** the pose, to a fiftieth of a centimetre and a five-hundredth of a radian */
+  const poseSig = () =>
+    [mode, act?.name ?? '', q2(P.x), q2(P.z), q2(P.bodyY), q2(P.yaw * 10), q2(P.pitch * 10), q2(P.roll * 10), q2(P.neck), q2(P.neckFwd), q2(P.headYaw * 10), q2(P.headPitch * 10), q2(P.bill), Math.round(P.blink * 8), q2(P.tuck), q2(P.hollow), q2(P.preen), q2(P.tail), ...P.wings.map((w) => `${q2(w.spread)}/${q2(w.dihedral * 10)}/${q2(w.hand * 10)}/${q2(w.stretch)}/${q2((w.sweep ?? 0) * 10)}`), ...P.feet.map((f) => `${q2(f.p[0])}/${q2(f.p[1])}/${q2(f.p[2])}/${q2(f.curl)}`)].join('|');
+  /** the bird's shadow on the sand this frame: its centre (canvas px), size and strength */
+  const sh = { x: 0, y: 0, w: 0, h: 0, a: 0 };
+  const shadowNow = () => {
+    const air = onFlightLayer(mode);
+    // the body's height over the sand, cm: on the flight layer, from where that layer draws it
+    const gz = view.gy + P.z * Math.sin(ALPHA) * view.S;
+    const hCm = air ? (gz - (fa.y - sOY)) / (view.S * Math.cos(ALPHA)) : P.bodyY;
+    const x = air ? fa.x - sOX : project(view, [P.x, 0, P.z])[0];
+    const s = shadowOf(hCm, STAND_Y);
+    // the sun to the north and 53° up: the shadow falls a little toward the viewer
+    const q = project(view, [(x - view.ox) / view.S, 0, P.z + Math.min(Math.max(hCm, 0), 16) * 0.3]);
+    sh.x = x;
+    sh.y = q[1];
+    sh.w = (26 + 6 * P.wings[0].spread) * view.S * s.widthK;
+    sh.h = 6.5 * view.S * s.widthK;
+    sh.a = mode === 'away' ? 0 : s.alpha * (P.hollow > 0.5 ? 0.5 : 1);
+  };
   const draw = (still: boolean) => {
     const t = clock;
-    // nothing changed (to a fiftieth of a centimetre, a five-hundredth of a radian): nothing is drawn, the canvas holds
-    const sig = [mode, act?.name ?? '', q2(P.x), q2(P.z), q2(P.bodyY), q2(P.yaw * 10), q2(P.pitch * 10), q2(P.roll * 10), q2(P.neck), q2(P.neckFwd), q2(P.headYaw * 10), q2(P.headPitch * 10), q2(P.bill), Math.round(P.blink * 8), q2(P.tuck), q2(P.hollow), q2(P.preen), q2(P.tail), ...P.wings.map((w) => `${q2(w.spread)}/${q2(w.dihedral * 10)}/${q2(w.hand * 10)}/${q2(w.stretch)}/${q2((w.sweep ?? 0) * 10)}`), ...P.feet.map((f) => `${q2(f.p[0])}/${q2(f.p[1])}/${q2(f.p[2])}/${q2(f.curl)}`), prints.length, Math.floor(t / 4), chips.map((c) => (c.eaten ? 'e' : c.landed ? 'l' : `${q2(c.p[0])},${q2(c.p[1])}`)).join(''), flecks.length, W, H].join('|');
+    const inAir = onFlightLayer(mode);
+    shadowNow();
+    // nothing changed on the sand (and, on the ground, in the pose): nothing is drawn, the canvas holds
+    const sig = [inAir || mode === 'away' ? mode : poseSig(), prints.length, Math.floor(t / 4), chips.map((c) => (c.eaten ? 'e' : c.landed ? 'l' : `${q2(c.p[0])},${q2(c.p[1])}`)).join(''), flecks.length, W, H, sh.a < 0.004 ? '0' : `${Math.round(sh.x)},${Math.round(sh.y)},${Math.round(sh.a * 200)},${Math.round(sh.w)}`].join('|');
     // the hint, while it is gone (kept up to date even when nothing is redrawn)
     const gone = mode === 'away' && modeT > 0.6 && !still;
     if (gone !== (hint.dataset.on !== undefined)) {
@@ -1108,12 +1269,13 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       else delete hint.dataset.on;
     }
     hint.style.left = `${cl}px`;
+    drawFlight(still);
     if (sig === lastSig) return;
     lastSig = sig;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // the habitat never leaves the photograph's edges, and keeps a gutter above its top edge
+    // the sand's marks never leave the photograph's edges, and keep a gutter above its top edge
     ctx.save();
     ctx.beginPath();
     ctx.rect(cl, 0, cr - cl, BOT - 12);
@@ -1153,62 +1315,46 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       ctx.ellipse(q[0], q[1], rx, ry, rot, 0, TAU);
       ctx.fill();
     }
-    // the gull's shadow on the sand: the sun to the north and 53° up, so it falls a little toward the viewer
-    {
-      const h = P.bodyY;
-      const sx = P.x;
-      const sz = P.z + h * 0.75 * 0.7;
-      const q = project(view, [sx, 0, sz]);
-      const air = clamp01((h - STAND_Y) / 30);
-      const w = (26 + 6 * P.wings[0].spread) * view.S * (1 - 0.3 * air);
-      const hh = 6.5 * view.S * (1 - 0.3 * air);
-      ctx.globalAlpha = (P.hollow > 0.5 ? 0.12 : 0.24) * (1 - 0.6 * air) * (mode === 'away' ? 0 : 1);
-      ctx.drawImage(shadowDot, q[0] - w / 2, q[1] - hh / 2, w, hh);
+    // the gull's shadow on the sand: full under a standing bird, shrinking and fading as it climbs, back as it lands
+    if (sh.a > 0.004) {
+      ctx.globalAlpha = sh.a;
+      ctx.drawImage(shadowDot, sh.x - sh.w / 2, sh.y - sh.h / 2, sh.w, sh.h);
       ctx.globalAlpha = 1;
     }
-    // the gull, into its own layer (for the paper's tooth): only the region it occupied last frame is cleared and only
-    // the region it occupies now is grained and copied
-    if (mode !== 'away') {
-      const pad = 30;
-      const rx0 = Math.max(0, Math.floor((Math.min(lastBox.x0, box.x0) - pad) * dpr));
-      const ry0 = Math.max(0, Math.floor((Math.min(lastBox.y0, box.y0) - pad) * dpr));
-      const rx1 = Math.min(layer.width, Math.ceil((Math.max(lastBox.x1, box.x1) + pad) * dpr));
-      const ry1 = Math.min(layer.height, Math.ceil((Math.max(lastBox.y1, box.y1) + pad) * dpr));
+    ctx.restore();
+    // the gull on the ground, into its own layer (for the paper's tooth). Its walking bounds keep it inside the
+    // photograph's edges, so it is not clipped there; only the gutter above the photograph is kept
+    if (!inAir && mode !== 'away') {
       lctx.setTransform(1, 0, 0, 1, 0, 0);
       lctx.clearRect(0, 0, layer.width, layer.height);
-      void rx0;
-      void ry0;
-      void rx1;
-      void ry1;
       lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       lctx.lineCap = 'round';
       lctx.lineJoin = 'round';
       const d = drawGull(lctx, view, P, paperOf(), 11);
-      lastBox = box;
       box = d.box;
       // the sand's lip in front of a sitting gull, over its belly (the photograph)
       if (P.hollow > 0.02) drawLip(lctx, P.x, P.z, P.hollow, P.yaw);
-      if (grainPat) {
+      const gx0 = Math.max(0, Math.floor((box.x0 - 30) * dpr));
+      const gy0 = Math.max(0, Math.floor((box.y0 - 30) * dpr));
+      const gw = Math.min(layer.width, Math.ceil((box.x1 + 30) * dpr)) - gx0;
+      const gh = Math.min(layer.height, Math.ceil((box.y1 + 30) * dpr)) - gy0;
+      if (grainPat && gw > 0 && gh > 0) {
         lctx.setTransform(1, 0, 0, 1, 0, 0);
         grainPat.setTransform(new DOMMatrix().scale(dpr * 0.5, dpr * 0.5));
         lctx.globalCompositeOperation = 'destination-out';
         lctx.globalAlpha = 0.13;
         lctx.fillStyle = grainPat;
-        const gx0 = Math.max(0, Math.floor((box.x0 - 30) * dpr));
-        const gy0 = Math.max(0, Math.floor((box.y0 - 30) * dpr));
-        lctx.fillRect(gx0, gy0, Math.min(layer.width, Math.ceil((box.x1 + 30) * dpr)) - gx0, Math.min(layer.height, Math.ceil((box.y1 + 30) * dpr)) - gy0);
+        lctx.fillRect(gx0, gy0, gw, gh);
         lctx.globalAlpha = 1;
         lctx.globalCompositeOperation = 'source-over';
       }
-      {
-        const gx0 = Math.max(0, Math.floor((box.x0 - 30) * dpr));
-        const gy0 = Math.max(0, Math.floor((box.y0 - 30) * dpr));
-        const gw = Math.min(layer.width, Math.ceil((box.x1 + 30) * dpr)) - gx0;
-        const gh = Math.min(layer.height, Math.ceil((box.y1 + 30) * dpr)) - gy0;
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        if (gw > 0 && gh > 0) ctx.drawImage(layer, gx0, gy0, gw, gh, gx0, gy0, gw, gh);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      }
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.beginPath();
+      ctx.rect(0, 0, cv.width, Math.floor((BOT - 12) * dpr));
+      ctx.clip();
+      if (gw > 0 && gh > 0) ctx.drawImage(layer, gx0, gy0, gw, gh, gx0, gy0, gw, gh);
+      ctx.restore();
       // the focus ring follows the bird
       slot.style.setProperty('--gx0', `${(box.x0 - 8).toFixed(0)}px`);
       slot.style.setProperty('--gy0', `${Math.max(2, box.y0 - EXT - 8).toFixed(0)}px`);
@@ -1216,6 +1362,10 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       slot.style.setProperty('--gh', `${(Math.min(H - 2, box.y1 - EXT + 8) - Math.max(2, box.y0 - EXT - 8)).toFixed(0)}px`);
     }
     // sand kicked back
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cl, 0, cr - cl, BOT - 12);
+    ctx.clip();
     ctx.fillStyle = 'rgba(176,146,110,0.75)';
     for (const f of flecks) {
       const q = project(view, f.p);
@@ -1224,7 +1374,71 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       ctx.fill();
     }
     ctx.restore();
-    void still;
+  };
+  /** The flight layer: the bird from the take-off run to the folded wings after landing, at `fa` (viewport px) and
+   *  scale fa.k, in the strip's ink and paper; the canvas is cleared and hidden the moment the bird is not on it. */
+  let lastFSig = '';
+  const fBox = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  const drawFlight = (still: boolean) => {
+    if (still || !onFlightLayer(mode)) {
+      hideFlight();
+      lastFSig = '';
+      return;
+    }
+    const c = ensureFlight();
+    if (!c || !fcv) return;
+    // the body's centre sits at a fixed spot of the canvas; the canvas moves by whole px
+    const lx = FLIGHT_EXT.l * view.S + FLIGHT_EXT.padPx;
+    const ly = FLIGHT_EXT.u * view.S + FLIGHT_EXT.padPx;
+    const ox = Math.round(fa.x - lx);
+    const oy = Math.round(fa.y - ly);
+    fLocal[0] = fa.x - ox;
+    fLocal[1] = fa.y - oy;
+    flightView(view, fView, P.x, P.bodyY, P.z, fLocal, fa.k);
+    fView.dpr = dpr;
+    // the tracing grid anchored where the strip canvas's origin is, so the hand-off frame traces identically
+    fView.gridX = sOX - ox;
+    fView.gridY = sOY - oy;
+    const fs = `${poseSig()}|${ox},${oy}|${q2(fLocal[0])},${q2(fLocal[1])},${q2(fa.k * 50)}|${q2(sOX)},${q2(sOY)}`;
+    if (fs === lastFSig && fShown) return;
+    lastFSig = fs;
+    if (ox !== fOrg[0] || oy !== fOrg[1] || !fShown) {
+      fOrg = [ox, oy];
+      fcv.style.transform = `translate3d(${ox}px,${oy}px,0)`;
+    }
+    if (!fShown) {
+      fcv.style.display = 'block';
+      fShown = true;
+    }
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, fcv.width, fcv.height);
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    const d = drawGull(c, fView, P, paperOf(), 11);
+    if (fgrain) {
+      // the paper's tooth, in phase with the strip canvas's (anchored at the strip canvas's origin)
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      fMat.a = dpr * 0.5;
+      fMat.b = 0;
+      fMat.c = 0;
+      fMat.d = dpr * 0.5;
+      fMat.e = (sOX - ox) * dpr;
+      fMat.f = (sOY - oy) * dpr;
+      fgrain.setTransform(fMat);
+      c.globalCompositeOperation = 'destination-out';
+      c.globalAlpha = 0.13;
+      c.fillStyle = fgrain;
+      c.fillRect(0, 0, fcv.width, fcv.height);
+      c.globalAlpha = 1;
+      c.globalCompositeOperation = 'source-over';
+    }
+    // its box in the strip canvas's px (a click on a bird that has just landed)
+    fBox.x0 = d.box.x0 + ox - sOX;
+    fBox.y0 = d.box.y0 + oy - sOY;
+    fBox.x1 = d.box.x1 + ox - sOX;
+    fBox.y1 = d.box.y1 + oy - sOY;
+    box = fBox;
   };
   const drawSheetShape = (reachPx: number, seed: number, t: number, _f: (y: number) => number, fill: string | CanvasGradient, soft: boolean) => {
     ctx.beginPath();
@@ -1406,8 +1620,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       fleeFrom(pxX);
       calm = 0;
       act = null;
-      if (mode === 'sit') setMode('rise');
-      else if (mode !== 'run') setMode('walk');
+      if (mode === 'sit') setMode('rise', true);
+      else if (mode !== 'run') setMode('walk', true);
     },
     takeoff: () => takeOff(null),
     toss: (x: number, y: number) => toss(x, y),
@@ -1419,7 +1633,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       calm = 4;
       modeT = 0;
     },
-    mode: (m: Mode) => setMode(m),
+    mode: (m: Mode) => setMode(m, true),
+    flight: () => ({ x: fa.x, y: fa.y, k: fa.k, shown: fShown, origin: fOrg, strip: [sOX, sOY], landW }),
     state: () => ({ mode, modeT, x: P.x, z: P.z, yaw: P.yaw, bodyY: P.bodyY, act: act?.name ?? null, prints: prints.length, box, S: view.S, W, H, cl, cr, swashes: swashes.length }),
     pointer: () => pointer,
     set: (k: string, v: number) => ((P as unknown as Record<string, number>)[k] = v),
@@ -1430,8 +1645,10 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     frame(st: LayerState) {
       lastSt = st;
       const r = slot.getBoundingClientRect();
-      if (r.bottom < -60 || r.top > st.vh + 60) {
+      // off screen it rests; but a bird in the air finishes its flight (in viewport space, over whatever is there)
+      if ((r.bottom < -60 || r.top > st.vh + 60) && !onFlightLayer(mode)) {
         lastT = st.now;
+        hideFlight();
         return;
       }
       measure();
@@ -1456,6 +1673,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       run(st, dt);
     },
     wants(st: LayerState) {
+      if (onFlightLayer(mode) && !manual) return true;
       const r = slot.getBoundingClientRect();
       return r.bottom > -60 && r.top < st.vh + 60;
     },

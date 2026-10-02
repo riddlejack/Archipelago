@@ -72,6 +72,10 @@ export interface View {
   /** the camera's pitch down (rad) */
   alpha: number;
   dpr: number;
+  /** where the silhouette's tracing grid is anchored, in this canvas's px (default 0, 0). The flight layer anchors it
+   *  where the strip canvas's origin is on the screen, so the bird is traced identically on both at the hand-off. */
+  gridX?: number;
+  gridY?: number;
 }
 
 const INK = 'rgba(24,27,34,0.92)';
@@ -434,7 +438,7 @@ export function drawGull(ctx: CanvasRenderingContext2D, v: View, P: GullPose, pa
       drawHead(ctx, v, headC, hfr, P, lw, seed, 'far');
       // the one outline of body, neck and head, traced from the beads' union; the brush goes round it once,
       // swelling on the shadow side, thinning and breaking where the light falls
-      const sil = silhouette(all, Math.max(0.9, S * 0.3));
+      const sil = silhouette(all, Math.max(0.9, S * 0.3), v.gridX ?? 0, v.gridY ?? 0);
       if (sil.length < 8) return;
       const silPath = new Path2D();
       sil.forEach((q, i) => (i ? silPath.lineTo(q[0], q[1]) : silPath.moveTo(q[0], q[1])));
@@ -617,12 +621,22 @@ function inkContour(ctx: CanvasRenderingContext2D, v: View, pts: Pt[], lw: numbe
   const ring0 = area < 0 ? [...pts].reverse() : pts;
   // start the ring at its topmost point, so the brush's tremor and breaks (seeded along the line's length) stay put from
   // one frame to the next: the line does not shimmer
+  // (points traced on one grid row share a y exactly; ties are broken by order, not by float noise, so the strip and
+  // the flight layer, whose coordinates differ by a translation, start the ring at the same point)
+  let minY = Infinity;
+  for (const p of ring0) minY = Math.min(minY, p[1]);
   let top = 0;
-  for (let i = 1; i < ring0.length; i++) if (ring0[i][1] < ring0[top][1]) top = i;
+  while (top < ring0.length - 1 && ring0[top][1] > minY + 1e-6) top++;
   const ring = [...ring0.slice(top), ...ring0.slice(0, top)];
+  // drawn relative to that point, rounded to a millionth of the brush's unit: the spline's sampling (the ceiling of
+  // each segment's length) then sees the same numbers wherever the canvas's origin is, so the strip and the flight
+  // layer draw the same strokes
+  const [rx, ry] = ring[0];
+  const q = 1e6;
   ctx.save();
+  ctx.translate(rx, ry);
   ctx.scale(k, k);
-  contour(ctx, spline(ring.map(([x, y]) => [x / k, y / k] as Pt), true, 0.05), lw / k, seed, o);
+  contour(ctx, spline(ring.map(([x, y]) => [Math.round(((x - rx) / k) * q) / q, Math.round(((y - ry) / k) * q) / q] as Pt), true, 0.05), lw / k, seed, o);
   ctx.restore();
 }
 
@@ -826,7 +840,7 @@ const centroidZ = (v: View, pts: V3[]) => pts.reduce((a, p) => a + depth(v, p), 
  * The outline of a union of ellipses, traced by marching squares on a grid `step` px apart: the one longest loop,
  * in order. (The beads' union is the bird's silhouette; tracing it gives the brush one line to follow.)
  */
-export function silhouette(ells: { x: number; y: number; r1: number; r2: number; a: number }[], step: number): Pt[] {
+export function silhouette(ells: { x: number; y: number; r1: number; r2: number; a: number }[], step: number, gx = 0, gy = 0): Pt[] {
   if (!ells.length) return [];
   let x0 = Infinity;
   let y0 = Infinity;
@@ -841,8 +855,8 @@ export function silhouette(ells: { x: number; y: number; r1: number; r2: number;
     return { ...e, c: Math.cos(e.a), s: Math.sin(e.a), r, m: Math.min(e.r1, e.r2) || 0.5 };
   });
   // the grid is fixed to the canvas (not to the bird), so a still bird is traced the same way every frame
-  x0 = Math.floor(x0 / step - 2) * step;
-  y0 = Math.floor(y0 / step - 2) * step;
+  x0 = gx + Math.floor((x0 - gx) / step - 2) * step;
+  y0 = gy + Math.floor((y0 - gy) / step - 2) * step;
   const nx = Math.ceil((x1 + step * 2 - x0) / step) + 1;
   const ny = Math.ceil((y1 + step * 2 - y0) / step) + 1;
   const F = new Float32Array(nx * ny);
