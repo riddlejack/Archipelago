@@ -1,9 +1,14 @@
-// The ice under the pointer (Abisko, the ice-fishing and lake-by-afternoon sub-sections). Jack, October 1, asked for cracks to grow slowly wherever the pointer rests and for a click to crack the ice black, like his photograph beside the trout; and after the first version: it must work
+// The ice under the pointer (Abisko: the white ground from where the cloud clears, through the ice-fishing
+// and lake-by-afternoon sub-sections, to the dogs' label). Jack, October 1, asked for cracks to grow slowly wherever the pointer rests and for a click to crack the ice black, like his photograph beside the trout; and after the first version: it must work
 // above and between the photographs, never white out the ground near text, and the cracks must interact,
-// look three-dimensional and look like real black ice.
+// look three-dimensional and look like real black ice. And October 2: it must work anywhere on the white
+// ground once the cloud has gone, not only from the ice-fishing label down.
 //
 // Everything on the page there that is not a photograph, a clip, a link or a control is ice: the gutters
 // between photographs, the space above and beside the rows, around the story text, and the rail's ground.
+// The range runs up through the cloud gap to its top, so nothing is ever cut along a line; what bounds the
+// ice at the top is the state the day layer passes each frame (_day.ts, iceGround): the ground has turned
+// to day and the cloud has cleared. While the bank is on screen the ice is neither started nor shown.
 // One pointer listener for the window; whether a point is ice is a hit test against the photographs' and
 // controls' rectangles (read once per layout), not against the element under the pointer, so headings and
 // paragraphs that run the column's full width no longer hide the ice around them.
@@ -95,8 +100,11 @@ function lineRects(el: Element, range: Range, y0: number): Rect[] {
 }
 
 /**
- * Mount the ice. Returns frame(st, dayK, still) for every frame while the day section is near, and
- * measure() for layout changes. `lakeIds` are the photographs of the sub-sections (they bound the ice).
+ * Mount the ice. Returns frame(st, k, still, top) for every frame while the day section is near, and
+ * measure() for layout changes. `k` is how far the ground is ice to the eye, 0..1 (the day ground, with
+ * the cloud bank gone from the screen); `top` a document y above which a page-anchored bank still lies
+ * (the still bank's foot; -Infinity when the bank moves). `lakeIds` are the photographs of the
+ * sub-sections (they bound the ice below).
  */
 export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<string>, debug: IceDebug | null) {
   const gov = governor();
@@ -113,6 +121,8 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
 
   // --- layout, read once per layout change ---
   let zone = { top: 0, bottom: -1 };
+  /** no ice starts above this document y (frame's `top`) */
+  let coverTop = -Infinity;
   let blockCol: Rect[] = []; // photographs, clips, links and controls (document px)
   let blockRail: Rect[] = []; // the rail's links, controls and map (viewport px: the rail is pinned)
   let words: Rect[] = []; // lines of text in the column (document px)
@@ -136,7 +146,11 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
     const first = labels[0].getBoundingClientRect();
     const dogs = labels.find((l) => /dogs/i.test(l.textContent ?? ''));
     const lastLake = lakeEls[lakeEls.length - 1].getBoundingClientRect();
-    zone = { top: Math.round(first.top + y - 60), bottom: Math.round((dogs ? dogs.getBoundingClientRect().top : lastLake.bottom + 80) + y - 10) };
+    // from the top of the cloud gap before the day (all of the white ground above the first rows lies in
+    // it; where in it the ice may be is the state's to say, see frame) to the dogs' label
+    const gap = day.previousElementSibling?.matches('[data-ground-gap]') ? day.previousElementSibling : null;
+    const top = gap ? gap.getBoundingClientRect().top : first.top - 60;
+    zone = { top: Math.round(top + y), bottom: Math.round((dogs ? dogs.getBoundingClientRect().top : lastLake.bottom + 80) + y - 10) };
     const width = document.documentElement.clientWidth || W;
     S = Math.min(1.3, Math.max(0.7, width / 1440));
     const key = `${zone.top}:${zone.bottom}:${width}`;
@@ -198,7 +212,7 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
     }
   };
 
-  const inZone = (x: number, docY: number) => zone.bottom > zone.top && docY >= zone.top && docY <= zone.bottom && x >= 0 && x <= W;
+  const inZone = (x: number, docY: number) => zone.bottom > zone.top && docY >= Math.max(zone.top, coverTop) && docY <= zone.bottom && x >= 0 && x <= W;
   /** Is this point ice? vy is the viewport y (for the pinned rail). Dwell also keeps off the words. */
   const isIce = (x: number, vy: number, docY: number, dwell: boolean) => {
     if (!inZone(x, docY)) return false;
@@ -239,10 +253,14 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
   window.addEventListener('pointerdown', (e) => (ptr.touch = e.pointerType === 'touch'), { passive: true, capture: true });
 
   let stillNow = false;
-  let dayK = 1;
+  /** frame's `k`: the day ground with the cloud gone, 0..1 (the host's opacity; ice starts above 0.5) */
+  let iceK = 1;
   let fading = false;
   let lastClick = { x: -1e9, y: -1e9, t: -1e9 };
+  /** the opacity the host has been given */
+  let shown = 1;
   const setOpacity = (o: number, transition = 'none') => {
+    shown = o;
     for (const el of [painter.host, painter.railVeil]) {
       el.style.transition = transition;
       el.style.opacity = String(o);
@@ -269,21 +287,22 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
     const sel = window.getSelection();
     if (sel && !sel.isCollapsed) return;
     const docY = e.clientY + window.scrollY;
-    if (!isIce(e.clientX, e.clientY, docY, false) || dayK < 0.5) return;
+    if (!isIce(e.clientX, e.clientY, docY, false) || iceK < 0.5) return;
     const g = net.click(e.clientX, docY);
     // the pointer resting where it clicked is not a dwell
     lastClick = { x: e.clientX, y: docY, t: performance.now() };
     if (stillNow) {
       // finished at once, then the whole ice fades by CSS: no frames needed under reduced motion
-      setOpacity(dayK);
+      setOpacity(iceK);
       void painter.host.offsetWidth;
       finish(g);
       fading = true;
       setOpacity(0, 'opacity 6s ease 3s');
     }
   });
-  painter.host.addEventListener('transitionend', () => {
-    if (!fading || painter.host.style.opacity !== '0') return;
+  painter.host.addEventListener('transitionend', (e) => {
+    // the host's own fade only: the text veils inside it end transitions too, and those bubble
+    if (e.target !== painter.host || !fading || painter.host.style.opacity !== '0') return;
     fading = false;
     net.reset();
     painter.clear();
@@ -303,11 +322,12 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
   (window as unknown as { __ice: unknown }).__ice = {
     net,
     painter,
-    state: () => ({ ...painter.bytes(), segments: net.segTotal, groups: net.groups.length, active: net.active.length, tier: gov.tier, dpr: painter.dpr }),
+    state: () => ({ ...painter.bytes(), segments: net.segTotal, groups: net.groups.length, active: net.active.length, tier: gov.tier, dpr: painter.dpr, k: iceK, top: Math.max(zone.top, coverTop), bottom: zone.bottom }),
   };
 
-  const frame = (st: LayerState, k: number, still: boolean) => {
+  const frame = (st: LayerState, k: number, still: boolean, top = -Infinity) => {
     const T0 = performance.now();
+    coverTop = top;
     if (st.vw !== W || st.vh !== H) measure();
     if (gov.tier !== tierSeen) {
       tierSeen = gov.tier;
@@ -333,13 +353,14 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
       dwellG = trailG = null;
       return;
     }
-    if (Math.abs(k - dayK) > 0.004 && !fading) setOpacity(k);
-    dayK = k;
+    // against the opacity last set, not last frame's k: a slow scroll moves k by less than the step a frame
+    if (!fading && (Math.abs(k - shown) > 0.004 || (k !== shown && (k <= 0 || k >= 1)))) setOpacity(k);
+    iceK = k;
     if (still !== stillNow) {
       stillNow = still;
       if (!still && fading) {
         fading = false;
-        setOpacity(dayK);
+        setOpacity(iceK);
       } else if (still && (net.busy || !painter.empty)) {
         // gone still (reduced motion, or the governor's last tier) with ice on screen: let it fade
         fading = true;

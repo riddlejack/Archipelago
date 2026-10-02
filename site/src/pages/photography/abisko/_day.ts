@@ -9,9 +9,10 @@
 //   the recorded 10 m wind for the photograph in view, denser and faster when it blew harder;
 // - frost at the viewport's edges, its reach from the recorded air temperature (colder, deeper),
 //   never up to a photograph;
-// - in the ice-fishing and lake sub-sections, the ice under the pointer (_ice.ts, _ice/): one shared crack
-//   network; a resting pointer grows a fracture, a slow one drags a crack, a click or tap opens black ice
-//   and runs a fracture out through what is there; all of it heals by frosting over;
+// - from where the bank clears to the dogs' label, the ice under the pointer (_ice.ts, _ice/): one shared
+//   crack network; a resting pointer grows a fracture, a slow one drags a crack, a click or tap opens black
+//   ice and runs a fracture out through what is there; all of it heals by frosting over. Its range runs up
+//   through the cloud gap; this layer says each frame where the ground is ice (iceGround, below);
 // - one caption line in the rail: the wind and temperature it is drawing (in mph and °F, units.ts).
 // The sled team over the dog rows is _team.ts.
 //
@@ -120,6 +121,9 @@ const RAIL_BACK = 0.12;
 /** the still bank, anchored in the gap: top lines in viewport heights below the gap's top */
 const STILL_LAYERS: { edge: number; look: Look }[] = MOVING.map((m, i) => ({ edge: [0.02, 0.06, 0.1, 0.14][i], look: m.look }));
 const STILL_OPAQUE = STILL_LAYERS[3].edge + OPAQUE;
+/** the still bank runs this far past the gap's foot (viewport heights), thinning to nothing over the last STILL_FADE */
+const STILL_RUN = 0.7;
+const STILL_FADE = 0.3;
 const stillLayers = (vh: number): CloudLayer[] => STILL_LAYERS.map((l) => ({ ...l.look, edge: l.edge * vh, drift: 0, dissolve: 0 }));
 
 // --- frost ---------------------------------------------------------------------------------------
@@ -354,13 +358,13 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
         // the still bank runs on past the gap's foot, solid, behind the day's first rows, and fades out
         // there on the day ground: so it covers the viewport before the ground turns
         // and across the whole width of the window, under the pinned rail as well as the column
-        const tall = gapH + H * 0.7;
+        const tall = gapH + H * STILL_RUN;
         const left = gapEl.getBoundingClientRect().left;
         Object.assign(cloudC.style, { position: 'absolute', left: `${-left}px`, top: '0', width: `${W}px`, height: `${tall}px`, pointerEvents: 'none', zIndex: '0' });
         const key = `${W}x${gapH}x${H}x${left}`;
         if (stillDrawn !== key) {
           bank.resize(W, tall, Math.min(2, window.devicePixelRatio || 1));
-          bank.draw(stillLayers(H), colours(1 - (st.ground.t ?? 0)), H, 7.3, [tall, H * 0.3]);
+          bank.draw(stillLayers(H), colours(1 - (st.ground.t ?? 0)), H, 7.3, [tall, H * STILL_FADE]);
           stillDrawn = key;
         }
         aCover = STILL_OPAQUE + 1;
@@ -684,6 +688,33 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   // --- the ice under the pointer (_ice.ts) ---
   const iceDebug = readIceDebug();
   const ice = iceDebug === 'off' ? null : mountIce(room, sky, lake, iceDebug);
+  // Where the ground is ice. The ice's range runs from the top of the cloud gap down (its host lies behind
+  // this sky host, so the bank is always over it); what bounds it at the top is the state: the ground has
+  // turned to day and the bank has gone. `k` is that, 0..1 (the ice's opacity; it starts above a half);
+  // `top` a document y above which a bank anchored to the page still lies.
+  // - Moving: from the swap on, only the near layer is left; it lies over the whole viewport and thins
+  //   evenly, so one number serves every point of the screen: its opacity at the shader's mean noise
+  //   (_cloud.ts: smoothstep(lo, hi, d - dissolve * (1.25 - 0.6 n)) with d = 1 inside the bank, n = 0.5).
+  //   The ice comes in as the last third of it goes: none over or through the bank, all of it once the
+  //   screen is white, at any window size (the measure is the bank's, not a place on the page).
+  // - Still (reduced motion, phones, the last tier): the bank is anchored in the gap and ends in a soft
+  //   foot under the day's first rows; ice starts where that foot has thinned, and the foot, lying over
+  //   the ice, fades whatever runs up under it.
+  const iceAt = { k: 0, top: -Infinity };
+  const NEAR = MOVING[MOVING.length - 1].look;
+  const iceGround = (st: LayerState, dayK: number) => {
+    iceAt.k = dayK;
+    iceAt.top = -Infinity;
+    if (!bank || !gapEl) return iceAt;
+    if (still) {
+      iceAt.top = gapTop + gapH + H * (STILL_RUN - STILL_FADE * 0.4);
+      return iceAt;
+    }
+    const dis = smooth((aOf(st) - DISSOLVE_START) / (DISSOLVE_END - DISSOLVE_START));
+    const cover = NEAR.alpha * smooth((1 - dis * 0.95 - (0.5 - 0.45 * NEAR.soft)) / (0.9 * NEAR.soft));
+    iceAt.k = dayK * (1 - smooth((cover - 0.1) / 0.5));
+    return iceAt;
+  };
 
   // --- the sled team ---
   const teamFrame = mountTeam(room, debug.still);
@@ -734,7 +765,10 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     if (near && fxOn) {
       drawFx(st, snowOn ? dayK : 0, dt);
       // the ice keeps its growth on phones (taps); it is still under reduced motion and at the still tier
-      ice?.frame(st, dayK, st.reducedMotion || debug.still || gov.tier >= TIER_MAX);
+      if (ice) {
+        const at = iceGround(st, dayK);
+        ice.frame(st, at.k, st.reducedMotion || debug.still || gov.tier >= TIER_MAX, at.top);
+      }
       drawFrost(st, st.vw < STILL_MAX_W ? dayK * 0.8 : dayK, dt);
     } else if (fxOn) {
       fxOn = false;
