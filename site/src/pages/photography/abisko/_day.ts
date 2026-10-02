@@ -5,28 +5,36 @@
 //   away into the day page, white into white. The ground holds night under it and changes only once it
 //   covers the whole viewport (the gap's data-swap, read by room-client.ts). The pinned rail's text fades
 //   as the cloud climbs over it, switches to the day inks once while it is covered, and comes back.
+// - then the day switches on, in one beat, once the cloud has gone from the whole screen (daySignal below;
+//   the timeline is _arrival.ts): everything in this list from here down comes in together and goes
+//   together, so a visitor who sees snow can crack the ice:
 // - spindrift: sparse flakes in the margins and gutters, moving at the bearing and relative speed of
 //   the recorded 10 m wind for the photograph in view, denser and faster when it blew harder;
 // - frost at the viewport's edges, its reach from the recorded air temperature (colder, deeper),
 //   never up to a photograph;
-// - from where the bank clears to the dogs' label, the ice under the pointer (_ice.ts, _ice/): one shared
+// - to the dogs' label, the ice under the pointer (_ice.ts, _ice/): one shared
 //   crack network; a resting pointer grows a fracture, a slow one drags a crack, a click or tap opens black
 //   ice and runs a fracture out through what is there; all of it heals by frosting over. Its range runs up
 //   through the cloud gap; this layer says each frame where the ground is ice (iceGround, below);
+// - the ice's title, "Click the ice" (_Abisko.astro), in the white above the first rows: it scrolls with
+//   the page and fades once the visitor has made a fracture; a line in the rail says it again afterwards;
 // - one caption line in the rail: the wind and temperature it is drawing (in mph and °F, units.ts).
+// The first row and the rail's map come up after that beat (the gap's foot).
 // The sled team over the dog rows is _team.ts.
 //
 // Everything stops while the day section and its gap are off screen, and the canvases let go of their
 // memory (the cloud bank's, the frost's and the flakes' are each a full screen at device resolution) until
 // the visitor comes near again. Their resolution follows the room's governor (components/room/governor.ts).
 // Reduced motion and phones get
-// still end states: a still bank drawn once into the gap, anchored to the page, a light fixed scatter of flakes (reduced motion at
-// rail widths only), the frost at its reach without growth; under reduced motion a click on the ice draws a
-// finished fracture that fades (_ice.ts); phones keep the ice's growth on tap.
+// still end states: a still bank drawn once into the gap, anchored to the page, ending in a soft foot above
+// the ice's title with clean white ground from there down (a panel of the day ground, anchored to the page,
+// so the ice and its title stand on white whatever the room's ground is doing); a light fixed scatter of
+// flakes (reduced motion at rail widths only), the frost at its reach without growth; under reduced motion a
+// click on the ice draws a finished fracture that fades (_ice.ts); phones keep the ice's growth on tap.
 //
 // Debug: ?day=whiteout:0.6 scrolls to that point of the whiteout, in viewport heights scrolled since the
-// gap's top met the viewport's bottom (about 0.9: the story has left; 1.5: covered; 1.7: the day's first
-// row comes up; 2: clear); ?day=still forces the still states;
+// gap's top met the viewport's bottom (about 0.9: the story has left; 1.5: covered; 1.65 to 1.85: the cloud
+// thins; 1.86: the day switches on; 1.94: the first row comes up); ?day=still forces the still states;
 // ?day=off leaves the layer out; ?perf collects its time per frame in window.__dayPerf;
 // ?wind=6,270 (m/s, from degrees) and ?frost=-12 (°C) override the record; ?ice=dwell:3, ?ice=click,
 // ?ice=ring, ?ice=gutter, ?ice=text, ?ice=trail, ?ice=off and ?iceperf are the ice's (_ice.ts).
@@ -36,6 +44,22 @@ import { CloudBank, oklchToRGB, type CloudColours, type CloudLayer } from './_cl
 import { degF, mph } from '../../../components/ledger/units';
 import { governor, layerDpr, TIER_MAX } from '../../../components/room/governor';
 import { mountIce, readIceDebug } from './_ice';
+import {
+  DAY_IN_MS,
+  DAY_OUT_MS,
+  DISSOLVE_SPAN,
+  PANEL_FADE,
+  STILL_EDGE,
+  STILL_FADE,
+  SWAP_LEAD,
+  coverA as coverAt,
+  dayBound,
+  dayLatch,
+  dayOnA,
+  dissolveAt,
+  dissolveStartA,
+  stillGeometry,
+} from './_arrival';
 
 interface DW {
   t: number;
@@ -98,7 +122,8 @@ function readDebug() {
 }
 
 // --- the cloud bank's geometry -------------------------------------------------------------------
-// In viewport heights. a = 0 when the gap's top meets the viewport's bottom; the gap is 1.7 viewports.
+// In viewport heights. a = 0 when the gap's top meets the viewport's bottom; the gap is 1.85 viewports
+// (_arrival.ts has the timeline: cover, swap, dissolve, day on, the gap's foot).
 // Each moving layer's top line is at H * (1 + c - r * a) on screen: r is its speed against the page
 // (the far ones slower than the page, the near ones faster), c where it starts; none ever rises above
 // the gap's top, so nothing of the bank is ever behind the story above it.
@@ -109,21 +134,14 @@ const MOVING: { r: number; c: number; v: number; look: Look }[] = [
   { r: 1.2, c: 0.26, v: 0.009, look: { freq: 2.1, alpha: 0.86, amp: 0.28, depth: 0.34, contrast: 1.35, soft: 0.55, seed: 0.67 } },
   { r: 1.5, c: 0.56, v: 0.013, look: { freq: 2.9, alpha: 1, amp: 0.26, depth: 0.3, contrast: 1.4, soft: 0.45, seed: 0.89 } },
 ];
-/** below a layer's top line, how far down it is opaque everywhere (heads, valleys and the soft ramp) */
-const OPAQUE = 0.68;
 /** a at which the near layer covers the viewport */
-const coverA = () => (1 + MOVING[3].c + OPAQUE) / MOVING[3].r;
-/** the near layer thins to nothing over this span of a, after the ground has turned */
-const DISSOLVE_START = 1.6;
-const DISSOLVE_END = 2.02;
+const coverA = () => coverAt(MOVING[3].r, MOVING[3].c);
 /** the rail's text comes back over this span of a once the ground is day */
 const RAIL_BACK = 0.12;
-/** the still bank, anchored in the gap: top lines in viewport heights below the gap's top */
-const STILL_LAYERS: { edge: number; look: Look }[] = MOVING.map((m, i) => ({ edge: [0.02, 0.06, 0.1, 0.14][i], look: m.look }));
-const STILL_OPAQUE = STILL_LAYERS[3].edge + OPAQUE;
-/** the still bank runs this far past the gap's foot (viewport heights), thinning to nothing over the last STILL_FADE */
-const STILL_RUN = 0.7;
-const STILL_FADE = 0.3;
+/** the still bank, anchored in the gap: top lines in viewport heights below the gap's top. It ends in a soft
+ * foot a little above the ice's title, with clean white ground (a panel of the day ground, anchored to the
+ * page) from under its solid part to past the gap's foot: stillGeometry, _arrival.ts */
+const STILL_LAYERS: { edge: number; look: Look }[] = MOVING.map((m, i) => ({ edge: [0.02, 0.06, 0.1, STILL_EDGE][i], look: m.look }));
 const stillLayers = (vh: number): CloudLayer[] => STILL_LAYERS.map((l) => ({ ...l.look, edge: l.edge * vh, drift: 0, dissolve: 0 }));
 
 // --- frost ---------------------------------------------------------------------------------------
@@ -295,6 +313,14 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   cloudC.className = 'cloud-bank';
   const bank = CloudBank.create(cloudC);
   if (bank) room.dataset.drift = '';
+  // the ice's title (_Abisko.astro), in the gap above the day's first label
+  const call = room.querySelector<HTMLElement>('[data-ice-call]');
+  // the still bank's clean white ground (PANEL_TOP), behind the ice and everything else
+  const panel = document.createElement('div');
+  panel.setAttribute('aria-hidden', 'true');
+  panel.dataset.dayPanel = '';
+  Object.assign(panel.style, { position: 'absolute', left: '0', top: '0', width: '100%', height: '0', display: 'none', pointerEvents: 'none', zIndex: '0' });
+  room.insertBefore(panel, sky);
   // the night ground's colour: the ground the room has just set (no style read)
   let nightCss = '';
   let nightRgb: RGB = [10, 22, 18];
@@ -313,6 +339,9 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   const cap = document.createElement('p');
   cap.className = 'day-wind';
   cap.dataset.dayWind = '';
+  // and under it in the rail, the ice's reminder (setHint)
+  const hint = document.createElement('p');
+  hint.className = 'day-wind day-ice';
   const placeCap = (vw: number) => {
     const at = vw >= RAIL_MIN_W ? room.querySelector('[data-room-now]') : room.querySelector('#day > .visit__label');
     if (at && cap.previousElementSibling !== at) at.after(cap);
@@ -335,6 +364,18 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   let dpr = 1;
   /** a at which the near layer covers the whole viewport (moving), or the still bank does */
   let aCover = 1.5;
+  /** a at which the near layer starts to dissolve, and at which the day switches on (_arrival.ts) */
+  let aDis = 1.53;
+  let aOn = 1.86;
+  /** the still bank's foot and where the ice may start, px below the gap's top; the document y to which
+   * its panel is solid */
+  let stillFoot = 0;
+  let stillIce = 0;
+  let panelEnd = -Infinity;
+  /** the document y of the title's foot (the rail's line takes over once it has scrolled away) */
+  let callBottom = Infinity;
+  /** a document y above which nothing of the ice is drawn (the still bank's solid part), or null */
+  let clipY: number | null = null;
   const geometry = () => {
     gapTop = docTop(gapEl);
     gapH = gapEl?.offsetHeight ?? H * 2;
@@ -355,19 +396,36 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     if (bank && gapEl) {
       if (still) {
         if (cloudC.parentElement !== gapEl) gapEl.prepend(cloudC);
-        // the still bank runs on past the gap's foot, solid, behind the day's first rows, and fades out
-        // there on the day ground: so it covers the viewport before the ground turns
-        // and across the whole width of the window, under the pinned rail as well as the column
-        const tall = gapH + H * STILL_RUN;
+        // The still bank ends in a soft foot a little above the ice's title (without one, 0.6 of a screen
+        // above the gap's foot), across the whole width of the window, under the pinned rail as well as the
+        // column. From under its solid part on down past the gap's foot the ground is the panel: clean white,
+        // anchored to the page, so the bank and the panel cover the viewport before the room's ground turns,
+        // and the title and the ice stand on white from the moment they scroll into view.
+        const sg = stillGeometry(gapH, H, call && ice ? docTop(call) - gapTop : null);
+        stillFoot = sg.foot;
+        stillIce = sg.iceTop;
+        const tall = stillFoot;
         const left = gapEl.getBoundingClientRect().left;
         Object.assign(cloudC.style, { position: 'absolute', left: `${-left}px`, top: '0', width: `${W}px`, height: `${tall}px`, pointerEvents: 'none', zIndex: '0' });
-        const key = `${W}x${gapH}x${H}x${left}`;
+        const key = `${W}x${tall}x${H}x${left}`;
         if (stillDrawn !== key) {
           bank.resize(W, tall, Math.min(2, window.devicePixelRatio || 1));
           bank.draw(stillLayers(H), colours(1 - (st.ground.t ?? 0)), H, 7.3, [tall, H * STILL_FADE]);
           stillDrawn = key;
         }
-        aCover = STILL_OPAQUE + 1;
+        aCover = sg.cover;
+        // the panel: solid until the viewport's bottom at the end of the ground's turn, and a little more
+        panelEnd = gapTop + sg.panelSolidEnd;
+        const fade = Math.round(H * PANEL_FADE);
+        Object.assign(panel.style, {
+          display: 'block',
+          top: `${Math.round(gapTop + sg.panelTop - docTop(room))}px`,
+          height: `${Math.round(sg.panelEnd - sg.panelTop)}px`,
+          background: `linear-gradient(to bottom, var(--day-ground) 0, var(--day-ground) calc(100% - ${fade}px), color-mix(in oklab, var(--day-ground) 0%, transparent) 100%)`,
+        });
+        // nothing of the ice shows above the panel (a crack that runs up under the bank stops being drawn
+        // under the bank's solid part)
+        clipY = gapTop + sg.panelTop;
       } else {
         if (cloudC.parentElement !== sky) sky.prepend(cloudC);
         Object.assign(cloudC.style, { position: 'absolute', inset: '0', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '3' });
@@ -375,10 +433,19 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
         if (wasStill || sizeChanged) cloudSized = false;
         stillDrawn = '';
         aCover = coverA();
+        panel.style.display = 'none';
+        panelEnd = -Infinity;
+        clipY = null;
       }
       // where the ground may change: once the cloud covers the whole viewport
-      gapEl.dataset.swap = (((aCover + 0.03) - 0.5) * H / Math.max(1, gapH)).toFixed(4);
+      gapEl.dataset.swap = (((aCover + SWAP_LEAD) - 0.5) * H / Math.max(1, gapH)).toFixed(4);
+      // the dissolve starts where the ground has turned by the time the first pixel thins; the day
+      // switches on where the last has gone
+      aDis = dissolveStartA(aSwapEnd());
+      aOn = dayOnA(aDis);
     }
+    callBottom = call ? docTop(call) + call.offsetHeight : Infinity;
+    ice?.clipTop(clipY);
     ice?.measure();
     railEls = [...room.querySelectorAll<HTMLElement>('.rail__inner > *')];
     placeCap(W);
@@ -394,9 +461,10 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   const drawCloud = (st: LayerState, wind: { w: number; deg: number }) => {
     if (!bank || still) return;
     const a = aOf(st);
-    const on = a > -0.05 && a < DISSOLVE_END + 0.05;
+    const dEnd = aDis + DISSOLVE_SPAN;
+    const on = a > -0.05 && a < dEnd + 0.05;
     // the canvas at full size from a screen before the bank rises until it has gone; one pixel otherwise
-    const near = a > -1 && a < DISSOLVE_END + 0.6;
+    const near = a > -1 && a < dEnd + 0.6;
     const want = layerDpr(gov.tier, Math.min(2, window.devicePixelRatio || 1), 'cloud');
     if (near && (!cloudSized || cloudDprNow !== want)) {
       bank.resize(W, H, want);
@@ -415,7 +483,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     const t = st.now / 1000;
     const east = Math.sin(((wind.deg + 180) * Math.PI) / 180) * Math.max(0.4, wind.w);
     const swapped = st.ground.t > 0.999;
-    const dis = smooth((a - DISSOLVE_START) / (DISSOLVE_END - DISSOLVE_START));
+    const dis = dissolveAt(a, aDis);
     const layers = MOVING.map((m, i): CloudLayer => {
       const edge = Math.max(H * (1 + m.c - m.r * a), H * (1 - a) + H * 0.04);
       const front = i === MOVING.length - 1;
@@ -446,17 +514,23 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     mapTouched = true;
     map.style.opacity = k.toFixed(3);
   };
+  /** the map (setMap) and the day's own lines (updateCap, setHint) have their own opacity: not the rail's */
+  const ownOpacity = (el: HTMLElement) => el === cap || el === hint || el.matches('[data-map]');
   const setRail = (st: LayerState) => {
     setMap(st);
     const a = aOf(st);
     const active = !!bank && st.vw >= RAIL_MIN_W && a > 0 && a < aSwapEnd() + RAIL_BACK + 0.05;
     if (!active) {
-      if (railTouched) for (const el of railEls) if (!el.matches('[data-map]')) el.style.removeProperty('opacity');
+      if (railTouched) for (const el of railEls) if (!ownOpacity(el)) el.style.removeProperty('opacity');
       railTouched = false;
+      ice?.railText(1);
       return;
     }
     railTouched = true;
     const back = smooth((a - aSwapEnd()) / RAIL_BACK);
+    // the ice's veils under the rail's words go with the words (where the bank is still the ice can be
+    // live, on its white panel, while the rail's text is still away)
+    ice?.railText(st.ground.t < 0.5 ? 0 : back);
     // the line where the near layer is about half opaque (its heads' tops plus a little)
     // the line where the bank first reads as cloud: the highest of the layers' heads, a little down
     const half = still
@@ -464,7 +538,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       : Math.min(...MOVING.map((m) => Math.max(H * (1 + m.c - m.r * a), H * (1 - a) + H * 0.04))) + H * 0.06;
     const night = st.ground.t < 0.5;
     for (const el of railEls) {
-      if (el.matches('[data-map]')) continue;
+      if (ownOpacity(el)) continue;
       const r = el.getBoundingClientRect();
       if (r.height === 0) continue;
       const f = night ? 1 - smooth((r.bottom - half) / (Math.min(r.height, 140) + H * 0.1)) : back;
@@ -687,33 +761,98 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
 
   // --- the ice under the pointer (_ice.ts) ---
   const iceDebug = readIceDebug();
-  const ice = iceDebug === 'off' ? null : mountIce(room, sky, lake, iceDebug);
+  const ice = iceDebug === 'off' ? null : mountIce(room, sky, lake, iceDebug, (kind) => onFracture(kind));
   // Where the ground is ice. The ice's range runs from the top of the cloud gap down (its host lies behind
-  // this sky host, so the bank is always over it); what bounds it at the top is the state: the ground has
-  // turned to day and the bank has gone. `k` is that, 0..1 (the ice's opacity; it starts above a half);
+  // this sky host, so the bank is always over it); what bounds it at the top is the state, not a place on
+  // the page. `k` is the ice's opacity and whether it is live (it takes clicks while k is above nothing);
   // `top` a document y above which a bank anchored to the page still lies.
-  // - Moving: from the swap on, only the near layer is left; it lies over the whole viewport and thins
-  //   evenly, so one number serves every point of the screen: its opacity at the shader's mean noise
-  //   (_cloud.ts: smoothstep(lo, hi, d - dissolve * (1.25 - 0.6 n)) with d = 1 inside the bank, n = 0.5).
-  //   The ice comes in as the last third of it goes: none over or through the bank, all of it once the
-  //   screen is white, at any window size (the measure is the bank's, not a place on the page).
+  // - Moving: k is the day's signal itself (daySignal below), the same number the flakes and the frost are
+  //   drawn with: they are on screen together or not at all, and the ice is at full strength whenever they
+  //   are. The signal comes on only where the cloud has gone from every pixel, so none of the ice is ever
+  //   seen through the bank or on the night ground.
   // - Still (reduced motion, phones, the last tier): the bank is anchored in the gap and ends in a soft
-  //   foot under the day's first rows; ice starts where that foot has thinned, and the foot, lying over
-  //   the ice, fades whatever runs up under it.
+  //   foot above the title; ice starts where that foot has thinned to about a third, and the foot, lying
+  //   over the ice, fades whatever runs up under it. There the ground is the panel, white whatever the
+  //   room's ground is doing, so the ice is live as soon as it scrolls into view: full while the panel
+  //   reaches the viewport's bottom, and the day's signal after that (the room's ground has turned by then).
   const iceAt = { k: 0, top: -Infinity };
-  const NEAR = MOVING[MOVING.length - 1].look;
-  const iceGround = (st: LayerState, dayK: number) => {
-    iceAt.k = dayK;
+  const iceGround = (st: LayerState, day: number) => {
+    iceAt.k = day;
     iceAt.top = -Infinity;
-    if (!bank || !gapEl) return iceAt;
-    if (still) {
-      iceAt.top = gapTop + gapH + H * (STILL_RUN - STILL_FADE * 0.4);
-      return iceAt;
-    }
-    const dis = smooth((aOf(st) - DISSOLVE_START) / (DISSOLVE_END - DISSOLVE_START));
-    const cover = NEAR.alpha * smooth((1 - dis * 0.95 - (0.5 - 0.45 * NEAR.soft)) / (0.9 * NEAR.soft));
-    iceAt.k = dayK * (1 - smooth((cover - 0.1) / 0.5));
+    if (!bank || !gapEl || !still) return iceAt;
+    iceAt.top = gapTop + stillIce;
+    if (st.scrollY + H <= panelEnd) iceAt.k = 1;
     return iceAt;
+  };
+
+  // --- the day is here: one signal, 0..1, for the flakes, the frost, the ice, its title and the rail's
+  // lines (Jack, October 2, asked that the ice take cracks only once the flakes have appeared).
+  // Moving: it latches on where the cloud has gone from the whole screen (aOn) and comes in over DAY_IN_MS
+  // in time, not with the scroll, so there is no place to stop where the snow shows and the ice is half
+  // there; scrolling back up it goes the same way, and by the scroll alone just above the line, before the
+  // cloud forms again. At the day's far end it follows the ground into the dusk, as it always did.
+  // Still (reduced motion, phones) and without WebGL: it is the ground's own turn, with the scroll.
+  let dayOn = false;
+  let dayP = -1;
+  const daySignal = (st: LayerState, near: boolean, dt: number) => {
+    const ground = near ? smooth((st.ground.t - 0.5) / 0.5) : 0;
+    if (!bank || still) {
+      dayOn = ground > 0.5;
+      dayP = -1;
+      return ground;
+    }
+    const a = aOf(st);
+    dayOn = dayLatch(a, dayOn, aOn);
+    // not seen yet (the page opened here, or came from far away): no fade to play
+    if (!near || dayP < 0) dayP = near ? (dayOn ? 1 : 0) : -1;
+    else dayP = clamp01(dayP + (dayOn ? dt / DAY_IN_MS : -dt / DAY_OUT_MS));
+    return ground * smooth(Math.max(0, dayP)) * dayBound(a, aOn);
+  };
+
+  // --- the ice's title: on with the day (always, where the bank is still); gone for good a little after
+  // the visitor's first fracture, except under reduced motion, where it is simply there ---
+  const coarse = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+  let callOn: boolean | null = null;
+  let callGone = false;
+  let callTimer = 0;
+  if (call && ice) call.style.color = gp.dayInk;
+  const setCall = (on: boolean) => {
+    if (!call || !ice || callOn === on) return;
+    callOn = on;
+    call.toggleAttribute('data-on', on);
+  };
+  function onFracture(kind: 'click' | 'dwell' | 'trail') {
+    if (!call || callGone) return;
+    // from the first fracture on, the name carries its halo (_Abisko.astro): there may be black ice under it
+    call.dataset.halo = '';
+    if (callOn !== true || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // a click or a tap is the visitor's own doing: they have the message. A crack grown under a resting or
+    // slowly moving pointer may not have been meant: leave them time to read the two lines.
+    const hold = kind === 'click' ? 2400 : 8000;
+    if (callTimer && kind !== 'click') return;
+    window.clearTimeout(callTimer);
+    callTimer = window.setTimeout(() => {
+      if (callGone) return;
+      callGone = true;
+      call.dataset.done = '';
+      // once it has faded, its lines no longer hold a veil over the ice
+      window.setTimeout(() => {
+        call.dataset.gone = '';
+        ice?.measure();
+      }, 1500);
+    }, hold);
+  }
+  // the rail's line, once the title has gone or scrolled away: the same thing said small
+  hint.textContent = coarse ? 'The ice cracks where you tap.' : 'The ice cracks where you click.';
+  let hintOn: boolean | null = null;
+  const setHint = (st: LayerState, day: number) => {
+    const rail = st.vw >= RAIL_MIN_W && !!ice;
+    if (rail && cap.nextElementSibling !== hint && cap.parentElement) cap.after(hint);
+    else if (!rail && hint.parentElement) hint.remove();
+    const on = rail && day > 0.5 && ice!.inRange(st) && (callGone || !call || st.scrollY > callBottom);
+    if (on === hintOn) return;
+    hintOn = on;
+    hint.style.opacity = on ? '1' : '0';
   };
 
   // --- the sled team ---
@@ -755,7 +894,8 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     const T1 = performance.now();
     const dayRec = st.sections.find((s) => s.id === 'day');
     const near = !!dayRec && dayRec.top < st.scrollY + st.vh * 2 && dayRec.bottom > st.scrollY - st.vh;
-    const dayK = near ? smooth((st.ground.t - 0.5) / 0.5) : 0;
+    // the one signal: the flakes, the frost, the ice, its title and the rail's lines all take it
+    const day = daySignal(st, near, dt);
     // phones: no flakes; reduced motion (and ?day=still): a light fixed scatter
     const snowOn = st.vw >= STILL_MAX_W;
     if (near && !fxOn) {
@@ -763,19 +903,22 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       sizeFx();
     }
     if (near && fxOn) {
-      drawFx(st, snowOn ? dayK : 0, dt);
+      drawFx(st, snowOn ? day : 0, dt);
       // the ice keeps its growth on phones (taps); it is still under reduced motion and at the still tier
       if (ice) {
-        const at = iceGround(st, dayK);
+        const at = iceGround(st, day);
         ice.frame(st, at.k, st.reducedMotion || debug.still || gov.tier >= TIER_MAX, at.top);
       }
-      drawFrost(st, st.vw < STILL_MAX_W ? dayK * 0.8 : dayK, dt);
+      drawFrost(st, st.vw < STILL_MAX_W ? day * 0.8 : day, dt);
     } else if (fxOn) {
       fxOn = false;
       releaseFx();
     }
+    // the title: with the day; where the bank is still it stands on the bank's white panel, simply there
+    setCall(still && bank ? true : dayOn && st.ground.t > 0.5);
     const T2 = performance.now();
-    updateCap(st, dayK > 0.5 && snowOn);
+    updateCap(st, day > 0.5 && snowOn);
+    setHint(st, day);
     teamFrame?.(st);
     const T3 = performance.now();
     if (perf) {
@@ -799,8 +942,8 @@ registerRoomLayer('abisko', {
     if (!frameFn) return false;
     const d = st.sections.find((x) => x.id === 'day');
     if (!d) return false;
-    // the gap before the day is 138vh; a screen and a half before it is soon enough
-    return d.top - st.vh * 1.5 < st.scrollY + st.vh * 2 && d.bottom > st.scrollY - st.vh;
+    // the gap before the day is 185vh; two screens before the day's top is soon enough
+    return d.top - st.vh * 2 < st.scrollY + st.vh * 2 && d.bottom > st.scrollY - st.vh;
   },
   mount(hosts, state) {
     if (new URLSearchParams(location.search).get('day') !== 'off') frameFn = mountDay(hosts, state);

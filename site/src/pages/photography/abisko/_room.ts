@@ -7,6 +7,7 @@
 import type { Basemap, RoomConfig } from '../../../components/room/room';
 import basemap from './_basemap.json';
 import clips from './_media/clips.json';
+import { GAP_VH } from './_arrival';
 
 export const PHOTO = {
   tree: 'abisko-20250324-012', // IMG_1384, opener: aurora over the lone tree
@@ -94,8 +95,10 @@ export function abiskoRoom(): RoomConfig {
         label: '21–23 March 2025',
         ground: 'light',
         // The whiteout: the cloud bank (_day.ts, _cloud.ts) rises from under the hunt story, covers the
-        // screen and thins away as the day's first row comes up over it; none of it is ever behind the story.
-        gap: { vh: 138 },
+        // screen and thins away to clean white; none of it is ever behind the story. Then the day switches
+        // on (snow, frost, live ice) with the ice's title, "Click the ice", in the gap's last stretch (the
+        // slot, _Abisko.astro); then the gap's foot: the day's label and the first row (_arrival.ts).
+        gap: { vh: GAP_VH, slot: 'ice-call' },
         items: [
           { kind: 'label', text: 'Ice fishing on Torneträsk · Duortnosjávri' },
           { kind: 'row', cells: [{ id: PHOTO.figure }, { id: PHOTO.lying }, { id: PHOTO.hole }] },

@@ -7,8 +7,11 @@
 // Everything on the page there that is not a photograph, a clip, a link or a control is ice: the gutters
 // between photographs, the space above and beside the rows, around the story text, and the rail's ground.
 // The range runs up through the cloud gap to its top, so nothing is ever cut along a line; what bounds the
-// ice at the top is the state the day layer passes each frame (_day.ts, iceGround): the ground has turned
-// to day and the cloud has cleared. While the bank is on screen the ice is neither started nor shown.
+// ice at the top is the state the day layer passes each frame (_day.ts, iceGround): the day's one signal,
+// the same number the flakes and the frost are drawn with, so the ice is live, at full strength, exactly
+// while they are on screen. While the bank is on screen the ice is neither started nor shown.
+// Its title, "Click the ice" (in the gap, _Abisko.astro), is text like any other: a click on it is a click
+// on the ice; its sentence gets the veil, its large name a halo round the letters.
 // One pointer listener for the window; whether a point is ice is a hit test against the photographs' and
 // controls' rectangles (read once per layout), not against the element under the pointer, so headings and
 // paragraphs that run the column's full width no longer hide the ice around them.
@@ -43,6 +46,9 @@ import { Network, type Group } from './_ice/network';
 import { Painter } from './_ice/paint';
 import { noiseTex, grainCanvas } from './_ice/noise';
 
+/** the ice takes clicks and the pointer while its opacity is above this (the flakes and the frost are drawn
+ * above the same number in _day.ts: snow on screen means live ice) */
+const LIVE = 0.01;
 const DWELL_MS = 380;
 const DWELL_SPEED = 28;
 const TRAIL_SPEED = 240;
@@ -101,12 +107,14 @@ function lineRects(el: Element, range: Range, y0: number): Rect[] {
 
 /**
  * Mount the ice. Returns frame(st, k, still, top) for every frame while the day section is near, and
- * measure() for layout changes. `k` is how far the ground is ice to the eye, 0..1 (the day ground, with
- * the cloud bank gone from the screen); `top` a document y above which a page-anchored bank still lies
- * (the still bank's foot; -Infinity when the bank moves). `lakeIds` are the photographs of the
- * sub-sections (they bound the ice below).
+ * measure() for layout changes. `k` is the day's signal, 0..1 (the ice's opacity; it is live while k is
+ * above LIVE); `top` a document y above which a page-anchored bank still lies (the still bank's foot;
+ * -Infinity when the bank moves). `lakeIds` are the photographs of the sub-sections (they bound the ice
+ * below). `onFracture` is told of every fracture the visitor starts (the title leaves after the first).
+ * Also returned: inRange(st), whether any of the ice's range is on screen; clipTop(y), a document y
+ * above which nothing of the ice is drawn (null: none); railText(f), how far the rail's words are there.
  */
-export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<string>, debug: IceDebug | null) {
+export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<string>, debug: IceDebug | null, onFracture?: (kind: 'click' | 'dwell' | 'trail') => void) {
   const gov = governor();
   const net = new Network();
   const painter = new Painter(room, sky);
@@ -173,6 +181,10 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
       if (!near(r)) continue;
       words.push(...lineRects(el, range, y));
     }
+    // the ice's title in the gap, until it has gone: its sentence takes the veil like any text; its large
+    // name carries a halo of the ground's colour round its own letters instead (_Abisko.astro), where a
+    // veil the size of its line would grey a whole window of black ice
+    for (const el of gap?.querySelectorAll<HTMLElement>('[data-ice-call]:not([data-gone]) p') ?? []) words.push(...lineRects(el, range, y));
     const story = day.querySelector<HTMLElement>('[id^="story-abisko-lake"], .story');
     storyTop = story ? story.getBoundingClientRect().top + y : zone.top + 400;
     const para = [...(story?.querySelectorAll<HTMLElement>('.story-text p') ?? [])].find((p) => !p.hasAttribute('data-draft-badge')) ?? story?.querySelector('p') ?? null;
@@ -191,6 +203,13 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
     }
     measureRail();
     painter.setText(words, railWords);
+    applyClip();
+  };
+  /** a document y above which nothing of the ice is drawn (the still bank's solid part lies there), or null */
+  let clipAt: number | null = null;
+  const applyClip = () => {
+    const v = clipAt === null ? '' : `inset(${Math.max(0, Math.round(clipAt - zone.top))}px 0 0 0)`;
+    if (painter.host.style.clipPath !== v) painter.host.style.clipPath = v;
   };
   const measureRail = () => {
     blockRail = [];
@@ -259,11 +278,13 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
   let lastClick = { x: -1e9, y: -1e9, t: -1e9 };
   /** the opacity the host has been given */
   let shown = 1;
+  /** how far the rail's own text is there, 0..1 (railText below): its veils go with it */
+  let railF = 1;
   const setOpacity = (o: number, transition = 'none') => {
     shown = o;
     for (const el of [painter.host, painter.railVeil]) {
       el.style.transition = transition;
-      el.style.opacity = String(o);
+      el.style.opacity = String(el === painter.railVeil ? o * railF : o);
     }
   };
   const view = () => ({ top: window.scrollY, h: window.innerHeight });
@@ -287,8 +308,9 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
     const sel = window.getSelection();
     if (sel && !sel.isCollapsed) return;
     const docY = e.clientY + window.scrollY;
-    if (!isIce(e.clientX, e.clientY, docY, false) || iceK < 0.5) return;
+    if (!isIce(e.clientX, e.clientY, docY, false) || iceK <= LIVE) return;
     const g = net.click(e.clientX, docY);
+    onFracture?.('click');
     // the pointer resting where it clicked is not a dwell
     lastClick = { x: e.clientX, y: docY, t: performance.now() };
     if (stillNow) {
@@ -375,7 +397,7 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
     if (still || frozen) return;
 
     // the pointer: dwell feeds a fracture, slow motion drags one, fast motion does nothing
-    if (!debug && ptr.on && !ptr.touch && k > 0.5) {
+    if (!debug && ptr.on && !ptr.touch && k > LIVE) {
       const idle = now - ptr.t;
       const speed = idle > 90 ? 0 : ptr.speed;
       const docY = ptr.y + st.scrollY;
@@ -387,13 +409,19 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
           const afterClick = performance.now() - lastClick.t < 1600 && Math.hypot(ptr.x - lastClick.x, docY - lastClick.y) < NEAR_PX;
           if (afterClick) dwellAt.since = now;
           else if (now - dwellAt.since > DWELL_MS) {
-            if (!dwellG || dwellG.healAt >= 0 || Math.hypot(dwellG.x - ptr.x, dwellG.y - docY) > NEAR_PX) dwellG = net.dwell(ptr.x, docY);
+            if (!dwellG || dwellG.healAt >= 0 || Math.hypot(dwellG.x - ptr.x, dwellG.y - docY) > NEAR_PX) {
+              dwellG = net.dwell(ptr.x, docY);
+              onFracture?.('dwell');
+            }
             net.feed(dwellG, dt);
           }
         } else dwellAt = null;
       } else if (speed < TRAIL_SPEED && !ptr.control && isIce(ptr.x, ptr.y, docY, false)) {
         dwellAt = null;
-        if (!trailG || trailG.healAt >= 0) trailG = net.trail(ptr.x, docY);
+        if (!trailG || trailG.healAt >= 0) {
+          trailG = net.trail(ptr.x, docY);
+          onFracture?.('trail');
+        }
         if (!net.drag(trailG, ptr.x, docY)) {
           trailG = net.trail(ptr.x, docY);
           net.drag(trailG, ptr.x, docY);
@@ -505,5 +533,16 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
     window.addEventListener('load', () => setTimeout(go, 60));
   }
 
-  return { frame, measure };
+  const inRange = (st: LayerState) => zone.bottom > zone.top && zone.top < st.scrollY + st.vh && zone.bottom > st.scrollY + st.vh * 0.2;
+  const clipTop = (y: number | null) => {
+    clipAt = y;
+    applyClip();
+  };
+  /** The rail's text is hidden (0) or back (1) under the bank (_day.ts): no veil where there are no words. */
+  const railText = (f: number) => {
+    if (Math.abs(f - railF) < 0.01 && !(f !== railF && (f <= 0 || f >= 1))) return;
+    railF = f;
+    if (!fading) painter.railVeil.style.opacity = String(shown * railF);
+  };
+  return { frame, measure, inRange, clipTop, railText };
 }

@@ -506,8 +506,10 @@ export class Painter {
         width: `${r.w + 6}px`,
         height: `${r.h + 4}px`,
         borderRadius: '6px',
-        background: 'var(--ambient)',
-        boxShadow: '0 0 7px 4px var(--ambient)',
+        // the day ground's colour: the ice is only ever on it (where the bank is still, on its white panel
+        // before the room's own ground has turned, so not --ambient)
+        background: 'var(--day-ground, var(--ambient))',
+        boxShadow: '0 0 7px 4px var(--day-ground, var(--ambient))',
         opacity: '0',
         transition: 'opacity 500ms ease',
       });

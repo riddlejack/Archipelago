@@ -13,6 +13,7 @@ import PolarDial from './_PolarDial.astro';
 import { content } from '../../../lib/content';
 import { PHOTO, abiskoRoom } from './_room';
 import { dayWeather } from './_weather';
+import { CALL_BOTTOM_VH } from './_arrival';
 
 const room = abiskoRoom();
 const first = displayable().filter((p) => p.id === PHOTO.tree);
@@ -67,6 +68,22 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figur
       <SkyBand slot="sky-ending" kind="ending" vh={160} />
       <PolarDial slot="instrument" />
       <div slot="team" class="team" data-team aria-hidden="true"><canvas></canvas></div>
+      {/* The ice's title moment, the day's sibling of "The lights" (_SkyBand.astro): in the cloud gap's last
+          stretch, laid over it (the gap's height is its own), shown by _day.ts with the snow, the frost and
+          the live ice. One wording is displayed at a time (the others are display: none, so a screen reader
+          hears one): a pointer that can rest, a touch screen, or reduced motion, where only a click cracks it. */}
+      <div slot="ice-call" class="icecall" data-ice-call style={`bottom:${CALL_BOTTOM_VH}vh`}>
+        <h2 class="icecall__name">
+          <span class="icecall__fine">Click the ice</span>
+          <span class="icecall__coarse">Tap the ice</span>
+        </h2>
+        <p class="icecall__say">
+          This page is a frozen lake.<br />
+          <span class="icecall__fine icecall__moving">Rest your pointer on it, or click, and it cracks.</span>
+          <span class="icecall__fine icecall__reduced">Click it, and it cracks.</span>
+          <span class="icecall__coarse">Tap it, and it cracks.</span>
+        </p>
+      </div>
       <Colophon slot="colophon" />
     </Room>
     <script type="application/json" is:inline data-abisko-palette set:html={JSON.stringify(palette)} />
@@ -187,6 +204,85 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figur
   .room[data-room='abisko'] .rail__instrument {
     transition: opacity 300ms ease;
   }
+  /* The ice's title moment: "Click the ice", in the last stretch of the cloud gap, above the day's first
+     label. The sibling of "The lights" (_SkyBand.astro): the same display serif and scale, the same lead
+     paragraph, in the day's ink on the white ground (_day.ts sets the ink: the title can be on white before
+     the room's ink has turned, where the bank is still). It is laid over the gap, so it takes no room and
+     nothing moves when it fades; it scrolls away with the page. Hidden until _day.ts says the day is on. */
+  .room[data-room='abisko'] .icecall {
+    position: absolute;
+    left: 0;
+    box-sizing: border-box;
+    width: min(688px, 62%);
+    padding: 0 24px;
+    opacity: 0;
+    transition: opacity 420ms ease;
+  }
+  .room[data-room='abisko'] .icecall[data-on] {
+    opacity: 1;
+    transition: opacity 900ms ease;
+  }
+  .room[data-room='abisko'] .icecall[data-done] {
+    opacity: 0;
+    transition: opacity 1400ms ease;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .room[data-room='abisko'] .icecall :is(h2, p) {
+    margin: 0;
+  }
+  .room[data-room='abisko'] .icecall__name {
+    font: 400 clamp(60px, 6.4vw, 104px)/0.95 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+    margin-bottom: clamp(18px, 3vh, 30px) !important;
+  }
+  /* Over black ice the name keeps a halo of the ground's colour round its own letters; a veil the size of
+     its line would grey the whole window (_ice.ts). On from the visitor's first fracture (_day.ts): until
+     then there is no ice to stand on, and the title is ink on the ground and nothing else. */
+  .room[data-room='abisko'] .icecall[data-halo] .icecall__name {
+    text-shadow:
+      0 0 2px var(--day-ground),
+      0 0 4px var(--day-ground),
+      0 0 4px var(--day-ground),
+      0 0 9px var(--day-ground),
+      0 0 9px var(--day-ground),
+      0 0 18px var(--day-ground),
+      0 0 30px var(--day-ground);
+  }
+  .room[data-room='abisko'] .icecall__say {
+    max-width: 30em;
+    font: 400 clamp(18px, 1.45vw, 22px)/1.42 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  .room[data-room='abisko'] :is(.icecall__coarse, .icecall__reduced) {
+    display: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .room[data-room='abisko'] .icecall,
+    .room[data-room='abisko'] .icecall[data-on] {
+      transition: none;
+    }
+    .room[data-room='abisko'] .icecall__moving {
+      display: none;
+    }
+    .room[data-room='abisko'] .icecall__reduced {
+      display: inline;
+    }
+  }
+  @media (hover: none) and (pointer: coarse) {
+    .room[data-room='abisko'] .icecall__fine {
+      display: none !important;
+    }
+    .room[data-room='abisko'] .icecall__coarse {
+      display: inline;
+    }
+  }
+  @media (max-width: 959px) {
+    .room[data-room='abisko'] .icecall {
+      width: 100%;
+      padding: 0 16px;
+    }
+  }
   /* The day layer's caption line: the wind and temperature it draws. */
   .room[data-room='abisko'] .day-wind {
     margin: 0;
@@ -198,5 +294,9 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figur
   .room[data-room='abisko'] #day > .day-wind {
     padding: 0 24px 10px;
     margin-top: -8px;
+  }
+  /* and, under it in the rail, the ice's reminder once its title has gone: one more quiet line */
+  .room[data-room='abisko'] .rail .day-ice {
+    margin-top: -16px;
   }
 </style>
