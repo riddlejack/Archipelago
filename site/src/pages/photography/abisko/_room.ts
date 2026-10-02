@@ -1,8 +1,8 @@
 // The Abisko room (brief: docs/photography-run/rooms/abisko.md, approved by Jack on September 30,
 // 2026; restructured after his review of October 1). Data only: the photos by id, the rows, the grounds and
 // the story slots. The opener; the aurora section, all the night material together, opening on a full
-// screen of sky; the cloud passage into the day; the day; and back under the sky for the ending, the
-// four-night scrubber. The night sections are dark (the live ambient), the day section light (the day
+// screen of sky (the title, then the four-night scrubber); the cloud passage into the day; the day; and back
+// under the sky for the ending, the storm night replaying by itself. The night sections are dark (the live ambient), the day section light (the day
 // ground); the room interpolates between them (components/room/ground.ts).
 import type { Basemap, RoomConfig } from '../../../components/room/room';
 import basemap from './_basemap.json';
@@ -78,7 +78,7 @@ export function abiskoRoom(): RoomConfig {
         label: 'The lights',
         ground: 'dark',
         items: [
-          // A full screen of sky first: the drawn aurora over the skyline, nothing else on screen.
+          // The sky first, full screen: the title, then the four-night scrubber (_SkyBand.astro).
           { kind: 'slot', name: 'sky-lights' },
           // Three talls at one height, edge to edge: the signpost, the cabin, the woman under the aurora.
           { kind: 'row', cells: [{ id: PHOTO.signpost }, { id: PHOTO.cabinAurora }, { id: PHOTO.woman }] },
@@ -132,7 +132,7 @@ export function abiskoRoom(): RoomConfig {
       },
       {
         // Back under the sky: the white page darkens through the computed dusk (the gap, _night.ts), then
-        // one last full screen of sky with the four-night magnetometer trace as a scrubber. No photographs.
+        // one last full screen of sky, the storm night of 21 March replaying on a slow loop. No photographs.
         id: 'ending',
         ground: 'dark',
         gap: { vh: 150 },

@@ -1,7 +1,7 @@
 // The Abisko room's night layer (registered on the room's layer hook, components/room/layers.ts): the
 // aurora drawn from the Abisko magnetometer on the fixed sky host behind the page, over the skyline
 // computed from the DEM, with real stars for the minute shown; the dusk passage from the day back to night;
-// the captions' readings; the polar dial and trace in the rail; the ending's scrubber; the night hover.
+// the captions' readings; the polar dial and trace in the rail; the four-night scrubber; the night hover.
 //
 // One camera for the whole room, held still: from the village looking east-south-east to Lapporten, the
 // horizon at a fixed height near the foot of the screen (HORIZON). Nothing about it follows the scroll.
@@ -9,9 +9,12 @@
 // and the sky's own colour fade in and out at that height; behind the photographs the aurora is a quiet
 // light in the gutters and margins, quieter still behind the story and the colophon.
 //
-// Which minute plays. Scrolling never sets it. In the aurora section the sky loops on its own through the
-// night of 20 March (_nights.ts loopOf), faster through the quiet stretches and slower where the record is
-// active; in the ending the visitor's scrubber sets it, and on release it plays on from there. The minute on
+// Which minute plays. Scrolling never sets it. In the aurora section (and from the opener) the sky loops on
+// its own through the night of 20 March (_nights.ts loopOf), faster through the quiet stretches and slower
+// where the record is active, until the visitor takes the scrubber at the head of the section; from then on
+// the scrubber's minute plays on from wherever it is let go, through the four nights, and the photographs
+// below keep it in their gutters. Leaving the section freezes it; coming back carries on from there. In the
+// ending the storm night loops on its own (stormLoop), slowly; nothing there is in the visitor's hand. The minute on
 // screen follows its target calmly (pacing.ts: a damped clock with a top speed, the character low-passed,
 // each curtain lighting in no less than about two seconds). While the scrubber is dragged (or stepped with
 // the keys) the sky follows the dragged minute at once: the clock is the dragged minute, the character's time
@@ -24,9 +27,9 @@
 // (GEO_PER_MIN), so a minute always has the same curtains and different hours look different; only the fine
 // rays shimmer on real time.
 //
-// In the ending the sun is held at least ENDING_MIN_DEP degrees down: the four nights' evenings and dawns
-// (19:00 and 04:00 at 68° N are nautical twilight) would otherwise turn the sky blue at every night boundary
-// of the trace. The dusk passage before it keeps the real twilight.
+// Away from the dusk passage the sun is held at least MIN_DEP degrees down: the four nights' evenings and
+// dawns (19:00 and 04:00 at 68° N are nautical twilight) would otherwise turn the sky blue at every night
+// boundary of the trace. The dusk passage keeps the real twilight.
 //
 // The loop runs whenever a night ground is on screen, from the opener on, so the rail's dial, clock, ΔX and
 // Kp move from the first screen; the rail says which night it is replaying.
@@ -38,7 +41,8 @@
 //
 // Debug: ?aurora=20T21:14 (day of month, CET clock) holds the sky at that minute; ?aurora=still draws the
 // reduced-motion stills; ?aurora=loop:<seconds> starts the loop that far in; ?auroraperf logs frame times
-// (window.__aurora, and window.__auroraState); ?tier=0..4 holds the governor's tier.
+// (window.__aurora, and window.__auroraState); ?tier=0..4 holds the governor's tier; ?storm=<seconds> starts
+// the ending's loop that far in.
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import { at, cetOnNight, clockCET } from '../../../atmosphere/aurora/activity';
 import { AuroraRenderer, type AuroraFrame } from '../../../atmosphere/aurora/renderer';
@@ -57,7 +61,7 @@ import mag21Url from '../../../atmosphere/records/generated/abisko/magnetometer-
 import mag22Url from '../../../atmosphere/records/generated/abisko/magnetometer-2025-03-22.json?url';
 import mag23Url from '../../../atmosphere/records/generated/abisko/magnetometer-2025-03-23.json?url';
 import type { MagRecord, NightSignal } from '../../../atmosphere/aurora/activity';
-import { useRecords, INCLINATION, SKY, G_MAX, M0, M1, NIGHT_KEYS, dateOfG, endingStart, fromG, loopOf, signalOf, toG } from './_nights';
+import { useRecords, INCLINATION, SKY, G_MAX, M0, M1, NIGHT_KEYS, dateOfG, fromG, loopOf, signalOf, stormLoop, toG } from './_nights';
 
 type RGB = [number, number, number];
 interface Palette {
@@ -79,8 +83,10 @@ const COLOPHON_GAIN = 0.26;
 /** The loop's pace, replayed minutes per real second: quick through quiet stretches, slow where it is active. */
 const RATE_QUIET = 1.8;
 const RATE_ACTIVE = 0.6;
-/** The ending's playback after the visitor lets go, replayed minutes per second. */
+/** The scrubber's playback after the visitor lets go, replayed minutes per second. */
 const PLAY_RATE = 1;
+/** The ending's storm loop, replayed minutes per second: slow, an hour of the record in about 100 s. */
+const STORM_RATE = 0.6;
 /** Farther than this (replayed minutes) and the sky cross-fades to the new minute rather than running there. */
 const JUMP = 75;
 /** The cross-fade between two skies, seconds. */
@@ -90,8 +96,8 @@ const GEO0 = 37;
 const GEO_PER_MIN = 0.8;
 /** While the scrubber is dragged: the character's time constants times this (about a fifth of a second). */
 const DRAG_TAU = 0.07;
-/** In the ending, the sun is held at least this far below the horizon (degrees). */
-const ENDING_MIN_DEP = 12;
+/** Outside the dusk passage, the sun is held at least this far below the horizon (degrees). */
+const MIN_DEP = 12;
 const geoOf = (g: number) => GEO0 + g * GEO_PER_MIN;
 
 interface View {
@@ -320,8 +326,13 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
 
   // --- the program: which minute the sky aims for ---
   const loop = loopOf();
-  let loopG = debug && typeof debug === 'object' && 'loop' in debug ? loop.enter + debug.loop * RATE_QUIET : loop.enter;
-  const scrub = { g: endingStart(), playing: true, dragging: false };
+  const stormL = stormLoop();
+  const stormQ = Number(new URLSearchParams(location.search).get('storm'));
+  let stormG = stormL.from + (Number.isFinite(stormQ) && stormQ > 0 ? stormQ * STORM_RATE : 0);
+  // the scrubber's minute is the sky's minute in the aurora section: it runs the 20 March loop by itself
+  // until the visitor touches it (`touched`), and plays on through the four nights after that
+  const g0 = debug && typeof debug === 'object' && 'loop' in debug ? loop.enter + debug.loop * RATE_QUIET : loop.enter;
+  const scrub = { g: g0, playing: true, dragging: false, touched: false };
   type Mode = 'loop' | 'ending';
   let mode: Mode = 'loop';
   const clock = new ReplayClock();
@@ -338,7 +349,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
   let xfK = 0;
 
   // --- the scrubber ---
-  const scrubEl = endBand?.querySelector<HTMLElement>('[data-scrub]') ?? null;
+  const scrubEl = loopBand?.querySelector<HTMLElement>('[data-scrub]') ?? null;
   const track = scrubEl?.querySelector<HTMLElement>('[data-scrub-track]') ?? null;
   const handle = scrubEl?.querySelector<HTMLElement>('[data-scrub-handle]') ?? null;
   const playBtn = scrubEl?.querySelector<HTMLButtonElement>('[data-scrub-play]') ?? null;
@@ -377,6 +388,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     setAria();
   };
   const jumpTo = (g: number) => {
+    scrub.touched = true;
     setScrub(g);
     jumpReq = true;
     setAria(true);
@@ -390,6 +402,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       if (e.button !== 0) return;
       trackRect = track.getBoundingClientRect();
       scrub.dragging = true;
+      scrub.touched = true;
       track.setPointerCapture(e.pointerId);
       const g = gAtX(e.clientX);
       // a press far from the minute shown is a jump (a cross-fade); from there on the drag is followed
@@ -414,6 +427,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       const step: Record<string, number> = { ArrowRight: big, ArrowUp: big, ArrowLeft: -big, ArrowDown: -big, PageUp: 60, PageDown: -60 };
       if (e.key in step) {
         nudgeAt = performance.now();
+        scrub.touched = true;
         setScrub(scrub.g + step[e.key]);
       } else if (e.key === 'Home') jumpTo(0);
       else if (e.key === 'End') jumpTo(G_MAX - 1);
@@ -436,7 +450,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
   const whatText = (s: Sample, m: Mode, still: boolean) => {
     const night = `${Number(s.night.slice(8))} March`;
     const storm = s.night === '2025-03-21' ? ', the storm night' : '';
-    if (m === 'loop') return still ? 'A minute of the night of 20 March' : 'Replaying the night of 20 March';
+    if (m === 'ending') return still ? `A minute of the night of ${night}${storm}` : `Replaying the night of ${night}${storm}`;
     if (scrub.dragging) return `Scrubbing the night of ${night}${storm}`;
     if (still || !scrub.playing) return `Held at a minute of the night of ${night}${storm}`;
     return `Replaying the night of ${night}${storm}`;
@@ -659,7 +673,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     const capTop = capEl ? capEl.getBoundingClientRect().top - r.top : h;
     const cam = camFor(w, h, railW, Math.max(h * 0.45, Math.min(h * HORIZON, capTop - 28)), colLeft + r.width / 2, r.width);
     const sun = sunAltAz(s.ms, VIEW.lat, VIEW.lon);
-    const sunAlt = b === endBand ? Math.min(sun.alt, -ENDING_MIN_DEP) : sun.alt;
+    const sunAlt = Math.min(sun.alt, -MIN_DEP);
     gl.scale = dpr;
     gl.glowPasses = 2;
     gl.draw(frameFor(s, cam, { gain: 1, railW, geoT: geoOf(g), sky: 0.75, dusk: 0, duskRange: [-1e5, 1e5, 1], soft: 0, sunAlt, sunAz: sun.az, toGround: 0, lights: lit }));
@@ -677,10 +691,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     const tctx = tmp.getContext('2d')!;
     drawLand(tctx, cam, s, sunAlt, 1, 'rgb(6,12,11)', dpr, railW, 1);
     ctx.drawImage(tmp, colLeft * dpr, 0, r.width * dpr, c.height, 0, 0, c.width, c.height);
-    const cap = caps.get(b);
-    cap?.setAttribute('data-on', '');
-    cap?.querySelector('[data-lead-live]')?.toggleAttribute('hidden', true);
-    cap?.querySelector('[data-lead-still]')?.toggleAttribute('hidden', false);
+    caps.get(b)?.setAttribute('data-on', '');
     const el = b.querySelector<HTMLElement>('[data-band-read]');
     if (el) el.textContent = readoutText(s);
   };
@@ -691,12 +702,12 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     if (stillKey !== key) {
       stillKey = key;
       stillDirty = true;
-      if (loopBand) drawStill(loopBand, loop.enter, st);
+      if (endBand) drawStill(endBand, stormL.still, st);
       released = false;
     }
-    if (stillDirty && endBand) {
+    if (stillDirty && loopBand) {
       stillDirty = false;
-      drawStill(endBand, scrub.g, st);
+      drawStill(loopBand, scrub.g, st);
       stillDial = '';
       released = false;
     }
@@ -718,7 +729,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     const want: Mode = mid < dayMid ? 'loop' : 'ending';
     if (want !== stillDial) {
       stillDial = want;
-      const s = read(want === 'loop' ? loop.enter : scrub.g);
+      const s = read(want === 'loop' ? scrub.g : stormL.still);
       updateDial(s, whatText(s, want, true));
     }
   };
@@ -772,8 +783,6 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       for (const b of bands) {
         const c = b.querySelector<HTMLCanvasElement>('[data-band-still]');
         if (c) c.style.display = 'none';
-        caps.get(b)?.querySelector('[data-lead-live]')?.toggleAttribute('hidden', false);
-        caps.get(b)?.querySelector('[data-lead-still]')?.toggleAttribute('hidden', true);
       }
     }
     const { vw, vh } = st;
@@ -820,30 +829,41 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     const want: Mode = mid < dayMid ? 'loop' : 'ending';
     const pinned = debug && typeof debug === 'object' && 'g' in debug ? debug.g : null;
     if (pinned === null) {
-      // the loop runs whenever a night ground is on screen, from the opener on
-      if (want === 'loop' && st.ground.t < 0.99) {
-        const a = at(signalOf(fromG(loopG).night).activity, fromG(loopG).m);
-        loopG += dt * lerp(RATE_QUIET, RATE_ACTIVE, smooth(0.08, 0.4, a));
-        if (loopG > loop.to) {
-          loopG = loop.from;
-          jumpReq = true;
-        }
-      }
-      // the ending plays while it is shown and the scrubber is not in hand
-      if (want === 'ending' && scrub.playing && !scrub.dragging && duskOn > 0) {
-        scrub.g += dt * PLAY_RATE;
-        if (scrub.g >= G_MAX - 1) {
-          scrub.g = 0;
-          jumpReq = true;
+      // the aurora section's minute runs whenever a night ground is on screen there, from the opener on,
+      // while the scrubber is playing and not in hand: the 20 March loop until the visitor has touched the
+      // scrubber, then on through the four nights from wherever it was let go
+      if (want === 'loop' && st.ground.t < 0.99 && scrub.playing && !scrub.dragging) {
+        if (!scrub.touched) {
+          const p = fromG(scrub.g);
+          const a = at(signalOf(p.night).activity, p.m);
+          scrub.g += dt * lerp(RATE_QUIET, RATE_ACTIVE, smooth(0.08, 0.4, a));
+          if (scrub.g > loop.to || scrub.g < loop.from) {
+            scrub.g = loop.from;
+            jumpReq = true;
+          }
+        } else {
+          scrub.g += dt * PLAY_RATE;
+          if (scrub.g >= G_MAX - 1) {
+            scrub.g = 0;
+            jumpReq = true;
+          }
         }
         showHandle();
         setAria();
       }
+      // the ending's storm loop plays while it is shown
+      if (want === 'ending' && duskOn > 0) {
+        stormG += dt * STORM_RATE;
+        if (stormG > stormL.to) {
+          stormG = stormL.from;
+          jumpReq = true;
+        }
+      }
     }
-    const target = pinned ?? (want === 'loop' ? loopG : scrub.g);
+    const target = pinned ?? (want === 'loop' ? scrub.g : stormG);
     // the light on screen: a jump while nothing shows needs no cross-fade
     const shownGain = quiet * darkK * Math.max(lerp(behind, 1, full), 0);
-    const inHand = want === 'ending' && (scrub.dragging || st.now - nudgeAt < 900);
+    const inHand = want === 'loop' && (scrub.dragging || st.now - nudgeAt < 900);
     tsc += ((inHand ? DRAG_TAU : 1) - tsc) * (1 - Math.exp(-dt / (inHand ? 0.05 : 0.6)));
     let chJump = false;
     if (!started || pinned !== null) {
@@ -872,8 +892,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     const sun = sunAltAz(s.ms, VIEW.lat, VIEW.lon);
     // the dusk passage: the sun's depression from the scroll, from the day page through a long twilight
     // (the blue and the violet held) to the night at the minute the ending opens on
-    let dep = -sun.alt;
-    if (want === 'ending') dep = Math.max(dep, ENDING_MIN_DEP);
+    let dep = Math.max(-sun.alt, MIN_DEP);
     if (inDusk || (gp > 0 && gp < 1)) {
       const p = gp;
       dep = p < 0.28 ? lerp(-1, 3, smooth(0, 0.28, p)) : p < 0.82 ? lerp(3, 9.5, (p - 0.28) / 0.54) : lerp(9.5, Math.max(12, dep), smooth(0.82, 1, p));
@@ -924,8 +943,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       landCanvas.style.visibility = '';
     }
     loadStars();
-    // the captions show while their band fills the screen
-    if (loopBand) caps.get(loopBand)?.toggleAttribute('data-on', ownL > 0.6);
+    // the ending's line shows while its band fills the screen (the lights band's beats are its own script's)
     if (endBand) caps.get(endBand)?.toggleAttribute('data-on', ownE > 0.6);
 
     // hover: a night photograph under the pointer or focused brightens the curtains around it

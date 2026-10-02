@@ -6,6 +6,7 @@
 // from Kp (approximate). Under it, the four nights of the Abisko magnetometer as one thin line, the
 // night boundaries, a tick for each night photograph with a real time, and the minute the sky shows.
 import coast from '../../../atmosphere/records/generated/abisko/coast.json';
+import kp from '../../../atmosphere/records/generated/abisko/kp.json';
 import skyline from '../../../atmosphere/records/generated/abisko/skyline.json';
 import { content } from '../../../lib/content';
 import { M0, M1, NIGHT_KEYS, signalOf } from './_nights';
@@ -72,6 +73,11 @@ const ticks = content.photos
 const tickXs = [...new Set(ticks.map((t) => Math.round(t.x * 2) / 2))];
 const geometry = { W, R, CX, CY, LAT_EDGE, LON0, NW, GAP, M0, M1, nights };
 const zero = ty(0);
+// The trip's strongest three hours on Kp (GFZ), for About this sky: over the four nights' spans.
+const tripKp = kp.series
+  .filter((x) => Date.parse(x.start_utc) >= Date.parse('2025-03-20T15:00:00Z') && Date.parse(x.start_utc) < Date.parse('2025-03-24T03:00:00Z'))
+  .sort((a, b) => b.kp - a.kp)[0];
+const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 3600000 + 3600000).getUTCDate() : 21;
 ---
 
 <figure class="dial" data-dial data-geometry={JSON.stringify(geometry)} aria-label={`Polar dial: Abisko ${insideMi} miles inside the Arctic Circle, with the auroral oval placed from Kp for the minute the sky shows, and the four nights of the Abisko magnetometer`}>
@@ -109,16 +115,20 @@ const zero = ty(0);
   <figcaption class="dial__read" data-dial-read>
     <span data-r-clock>&nbsp;</span><span aria-hidden="true"> · </span><span class="dial__tip" tabindex="0" data-tip="ΔX: how far the northward part of the magnetic field at Abisko has moved from the evening's quiet level, in nanotesla; big negative swings mean the aurora is overhead.">ΔX</span> <span data-r-dx></span><span aria-hidden="true"> · </span><span class="dial__tip" tabindex="0" data-tip="Kp: a 0-to-9 scale of how disturbed Earth's magnetic field is, published every three hours by GFZ Potsdam; 5 and above is a geomagnetic storm.">Kp</span> <span data-r-kp></span><span aria-hidden="true"> · </span><span data-r-oval></span>
   </figcaption>
-  <details class="dial__about">
+  <details class="dial__about" id="dial-about">
     <summary><span>About this sky</span><svg class="dial__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8" /></svg></summary>
-    <div class="dial__aboutBody">
-      <p>The dial looks down on the Arctic from above the North Pole. The green ring is the auroral oval, the band around the magnetic pole where auroras happen; Abisko's dot sits inside it on active nights, {insideMi} miles north of the Arctic Circle.</p>
-      <p>Kp is a 0-to-9 scale of how disturbed Earth's magnetic field is, published every three hours; 5 and above is a geomagnetic storm, and the ring swells towards the equator as Kp rises.</p>
-      <p>The wiggly line is the strength of the magnetic field measured every minute at the observatory in Abisko across the four nights, 19:00 to 04:00 each night. The dips are the aurora: its electric currents flowing overhead pull the field down.</p>
-      <p>The green tick and the clock are the minute the sky is replaying, not the time a photograph was taken. From the first screen of the room it replays the night of 20 March on its own, a few minutes of the record every few seconds; at the end of the room you can drag through all four nights yourself. The short marks above the line are the headlamp photographs, the only night frames with a real timestamp; no other photograph is tied to any minute.</p>
-      <p>The stars in the night sky are computed for that place and that minute. The aurora is drawn: the record sets its strength and mood, minute by minute, but its shapes are not a picture of that night.</p>
-      <p>Data: the Abisko observatory of the Geological Survey of Sweden, through INTERMAGNET; Kp from GFZ Potsdam. Every source is in the colophon at the end.</p>
-    </div>
+    <dl class="dial__aboutBody">
+      <dt>The ring</dt>
+      <dd>The auroral oval, seen from above the pole: the band where auroras happen. Abisko sits right under it, {insideMi} miles inside the Arctic Circle.</dd>
+      <dt>Kp</dt>
+      <dd>How disturbed Earth's magnetic field is, from 0 to 9. Five and up is a geomagnetic storm; this trip peaked at {tripKp?.kp_thirds ?? '6−'}, on the night of {tripKpNight} March, and the ring swelled south to meet it.</dd>
+      <dt>The line</dt>
+      <dd>The field at the Abisko observatory, every minute of my four nights. Each deep dip is the aurora's electric current passing overhead. The short marks are the headlamp photographs, the only night frames with a real time.</dd>
+      <dt>How it was made</dt>
+      <dd>The observatory's public record, a star catalogue turned to this latitude and each minute, and the skyline from satellite elevation data, all drawn in code as you watch.</dd>
+      <dt>What is invented</dt>
+      <dd>The curtains' shapes. The record sets how bright and restless they are, never where they fold. Sources are in the colophon.</dd>
+    </dl>
   </details>
   <div class="dial__tipbox" data-dial-tipbox role="tooltip" hidden></div>
 </figure>
@@ -151,6 +161,23 @@ const zero = ty(0);
     else hide();
   });
   document.addEventListener('focusout', hide);
+
+  // About this sky: Escape closes it; once closed (by its summary, by "How?" or by Escape) the rail scrolls
+  // back to its top, so the room's title is in view again.
+  const about = document.querySelector<HTMLDetailsElement>('.dial__about');
+  if (about) {
+    about.addEventListener('toggle', () => {
+      if (about.open) return;
+      const inner = about.closest<HTMLElement>('.rail__inner');
+      if (inner && inner.scrollTop > 0) inner.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !about.open) return;
+      about.open = false;
+      const how = document.querySelector<HTMLElement>('[data-band-how]');
+      if (about.contains(document.activeElement) && how?.offsetParent) how.focus({ preventScroll: true });
+    });
+  }
 </script>
 
 <style>
@@ -342,8 +369,15 @@ const zero = ty(0);
     box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
     color: #d8d2c2;
   }
-  .dial__aboutBody p {
-    margin: 0 0 7px;
+  .dial__aboutBody dt {
+    margin: 0;
+    font: 600 9.5px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #8ff0b0;
+  }
+  .dial__aboutBody dd {
+    margin: 1px 0 8px;
   }
   /* What the dial and the clock under it are showing: the replay, in a few words. */
   .dial__what {

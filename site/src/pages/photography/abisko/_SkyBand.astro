@@ -1,21 +1,23 @@
 ---
 // A full screen of night sky in the Abisko room: the aurora drawn from the Abisko magnetometer plays here
 // over the skyline computed from the DEM (both drawn by _night.ts on the room's fixed sky layer, behind the
-// page, with the skyline held at one height on screen). The band itself is empty space, a screen and more
-// tall, with its caption pinned low on the screen over the land while the band fills the view.
+// page, with the skyline held at one height on screen). The band itself is empty space over that sky.
 //
-// kind "loop": early in the aurora section; the sky plays the night of 20 March on its own.
-// kind "ending": the room's last image; under the caption, the four nights of the magnetometer as a
-// scrubber the visitor drags (pointer, touch, keyboard), with play and pause and the storm one click away.
+// kind "loop": the opening of "The lights" (Jack, October 1), in two beats over the full-screen sky. Beat
+// one, the title: "The lights" and one block of text, held in the upper left for about a screen while the
+// sky replays the night of 20 March on its own. Beat two: the title leaves and the four-night scrubber rises
+// low on the screen with one line above it (drag, keys, play and pause, the storm button, the readout), for
+// about a screen of sky, skyline and scrubber alone; then the photographs. The beat is set from the scroll
+// by the script below (data-beat).
+// kind "ending": the room's last image; the storm night replays on a slow loop by itself, with one quiet
+// line low on the screen and a link back up to the scrubber.
 // Under reduced motion and on phones _night.ts draws one still frame into the band's own canvas instead,
-// and the scrubber's preset minutes redraw it.
+// the title and the scrubber are both simply there, and the scrubber's preset minutes redraw the still.
 import kp from '../../../atmosphere/records/generated/abisko/kp.json';
-import skyline from '../../../atmosphere/records/generated/abisko/skyline.json';
 import { content } from '../../../lib/content';
-import { G_MAX, M0, M1, NIGHT_KEYS, NL, RECORDS, SKY, clockOfG, dateOfG, endingStart, fromG, gOf, loopOf, msOfG, signalOf, stormG, toG } from './_nights';
+import { G_MAX, M0, M1, NIGHT_KEYS, NL, RECORDS, clockOfG, dateOfG, fromG, gOf, loopOf, msOfG, signalOf, stormG, stormLoop, toG } from './_nights';
 import './_records';
 import { PHOTO } from './_room';
-import { milesText } from '../../../components/ledger/units';
 
 interface Props {
   kind: 'loop' | 'ending';
@@ -24,26 +26,16 @@ interface Props {
 }
 const { kind, vh = 180 } = Astro.props;
 
-const view = skyline.viewpoints.find((v) => v.id === SKY.viewpoint)!;
-const lap = view.landmarks.find((l) => l.qid === 'Q734943');
-const half = SKY.hfov / 2;
-const from = Math.round((((SKY.yaw - half) % 360) + 360) % 360);
-const to = Math.round((SKY.yaw + half) % 360);
-const compass = (b: number) => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round((((b % 360) + 360) % 360) / 45) % 8];
-const viewLine =
-  `Skyline computed from the Copernicus DEM, from ${SKY.viewLabel}, bearings ${from}° to ${to}° (${compass(from)} to ${compass(to)})` +
-  (lap ? `; Lapporten (${lap.name_se}) at ${Math.round(lap.bearing_deg)}°, ${milesText(lap.distance_km)}.` : '.');
-
 const kpAt = (ms: number) => kp.series.filter((s) => Date.parse(s.start_utc) <= ms).at(-1);
 const dxAt = (g: number) => {
   const p = fromG(g);
   return Math.round(signalOf(p.night).dx[Math.round(p.m)]);
 };
 const fmtDx = (dx: number) => `ΔX ${dx > 0 ? '+' : dx < 0 ? '−' : ''}${Math.abs(dx)} nT`;
-const g0 = kind === 'loop' ? loopOf().enter : endingStart();
+const g0 = kind === 'loop' ? loopOf().enter : stormLoop().still;
 const readout = (g: number) => `${dateOfG(g)} · ${clockOfG(g)} CET · ${fmtDx(dxAt(g))} · Kp ${kpAt(msOfG(g))?.kp_thirds ?? ''}`;
 
-// --- the scrubber (ending) ---
+// --- the scrubber (the lights, beat two) ---
 // The trace: each night 19:00 to 04:00 CET, X less the night's quiet level, end to end; 1000 units wide.
 const SW = 1000;
 const SH = 100;
@@ -81,7 +73,7 @@ const presets = [
   { g: gOf('2025-03-20', '22:20'), label: '20 March, 22:20' },
   { g: storm, label: `The storm, ${dateOfG(storm)}, ${clockOfG(storm)}` },
   { g: gOf('2025-03-22', '23:30'), label: '22 March, 23:30' },
-  { g: endingStart(), label: `${dateOfG(endingStart())}, ${clockOfG(endingStart())}` },
+  { g: gOf('2025-03-23', '01:40'), label: '24 March, 01:40' },
 ];
 const stormText = kpMax ? `The strongest storm of the trip, Kp ${kpMax.kp_thirds}` : 'The strongest storm of the trip';
 void RECORDS;
@@ -90,41 +82,25 @@ void RECORDS;
 <div class:list={['band', `band--${kind}`]} data-sky-band={kind} data-g0={g0} style={`--band:${vh}vh`}>
   <canvas class="band__still" data-band-still aria-hidden="true"></canvas>
   {
-    kind === 'loop' && (
-      // The title moment (Jack, October 1: say plainly, and large, that this sky is generated from real
-      // data). It holds in the darkest part of the sky, the upper left of the column, for the first screen
-      // of the band, its lines arriving one after another; then it scrolls away before the photographs.
-      // The section's small label is hidden visually in its favour (the page's style); the big title is
-      // the label for the eye, the h2 for a screen reader.
-      <div class="band__intro">
-        <div class="band__title" data-band-title>
-          <p class="band__name" aria-hidden="true">The lights</p>
-          <p class="band__say" style="--d:0">Nothing in this sky is video or a stock image. It is drawn live in your browser, in code.</p>
-          <p class="band__say" style="--d:1">Every star here stands where it stood over Abisko at the minute shown, on the nights I was there.</p>
-          <p class="band__say" style="--d:2">
-            The aurora brightens and stirs with the magnetic field that the village’s observatory recorded, minute by minute. Its shapes are drawn; its strength is measured.
-          </p>
-          <p class="band__how" style="--d:3"><a href="#colophon-sky" data-band-how>How?</a></p>
+    kind === 'loop' ? (
+      <>
+        {/* Beat one. The section's small label is hidden visually in its favour (the page's style): the big
+            title is the label for the eye, the h2 for a screen reader. */}
+        <div class="band__intro">
+          <div class="band__title" data-band-title>
+            <p class="band__name" aria-hidden="true">The lights</p>
+            <p class="band__say" style="--d:0">This sky is drawn live in your browser, in code. No video, no stock.</p>
+            <p class="band__say" style="--d:1">
+              Its stars stand where they stood over Abisko on the nights I was there. Its aurora follows the magnetic field recorded minute by minute at the observatory in the village.
+            </p>
+            <p class="band__how" style="--d:2">
+              <a href="#colophon-sky" data-band-how aria-expanded="false" aria-controls="dial-about">How?</a>
+            </p>
+          </div>
         </div>
-      </div>
-    )
-  }
-  <div class="band__cap" data-band-cap>
-    {
-      kind === 'loop' ? (
-        <>
-          <p class="band__lead">
-            This is the sky over Abisko, drawn from the magnetometer in the village. It replays the night of 20 March 2025 on its own, <span data-lead-live>a few minutes of the record every few seconds</span><span data-lead-still hidden>held at one minute of it</span>: the record sets how strong and how restless the aurora is; its shapes are drawn. The stars stand where they stood at the minute shown, seen from the village looking east along the lake to Lapporten.
-          </p>
-          <p class="band__line" data-band-read>{readout(g0)}</p>
-          <p class="band__note band__note--small">{viewLine}</p>
-        </>
-      ) : (
-        <>
-          <p class="band__say band__say--end">Drag the line: it is the magnetic field at Abisko across my four nights, and the sky above replays it.</p>
-          <p class="band__lead">
-            Measured every minute at the observatory, 19:00 to 04:00 each night; its deep dips are the aurora’s currents overhead. <span data-lead-live>Drag along it, or let it play.</span><span data-lead-still hidden>Choose a minute to see it in the sky above.</span>
-          </p>
+        {/* Beat two: the scrubber, pinned low on the screen. */}
+        <div class="band__cap band__cap--scrub" data-band-cap id="lights-scrub">
+          <p class="band__say band__say--scrub">Drag the line: the magnetic field at Abisko across my four nights. The sky above replays it.</p>
           <p class="band__line" data-band-read>{readout(g0)}</p>
           <div class="scrub" data-scrub data-gmax={G_MAX} data-storm={storm}>
             <div class="scrub__bar">
@@ -163,16 +139,20 @@ void RECORDS;
               {nightLabels.map((l) => <span style={`left:${l.x}`}>{l.text}</span>)}
             </div>
           </div>
-        </>
-      )
-    }
-  </div>
+        </div>
+      </>
+    ) : (
+      <div class="band__cap band__cap--end" data-band-cap>
+        <p class="band__say band__say--end">The night of 21 March, the strongest storm of the trip, replaying.</p>
+        <p class="band__back"><a href="#lights-scrub" data-band-back>Drag the night yourself</a></p>
+      </div>
+    )
+  }
 </div>
 
 <script>
-  // The title moment: its lines arrive one after another the first time it comes into view (if it is
-  // already in view at load, it is simply there). "How?" opens About this sky in the rail where the rail
-  // shows it, and otherwise goes to the Sky entry of the colophon (the link's own target).
+  // The title: its lines arrive one after another the first time it comes into view (if it is already in
+  // view at load, it is simply there).
   const title = document.querySelector<HTMLElement>('[data-band-title]');
   if (title && 'IntersectionObserver' in window && title.getBoundingClientRect().top > window.innerHeight * 0.6) {
     title.dataset.wait = '';
@@ -186,21 +166,81 @@ void RECORDS;
     );
     io.observe(title);
   }
-  document.querySelector<HTMLAnchorElement>('[data-band-how]')?.addEventListener('click', (e) => {
-    const about = document.querySelector<HTMLDetailsElement>('.rail__instrument .dial__about');
-    if (!about || !about.offsetParent) return;
+
+  // The beats of the lights band, from the scroll: 1 while the title holds, 2 once the band has scrolled
+  // BEAT2 of a screen past the top of the view (the title leaves, the scrubber rises). The band's place
+  // is read once per layout change, never per scroll event.
+  const BEAT2 = 0.55;
+  const band = document.querySelector<HTMLElement>('[data-sky-band="loop"]');
+  if (band) {
+    let top = 0;
+    let vh = 1;
+    const measure = () => {
+      top = band.getBoundingClientRect().top + window.scrollY;
+      vh = window.innerHeight;
+    };
+    const beat = () => {
+      const b = (window.scrollY - top) / vh < BEAT2 ? '1' : '2';
+      if (band.dataset.beat !== b) band.dataset.beat = b;
+    };
+    let queued = false;
+    const onScroll = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        beat();
+      });
+    };
+    measure();
+    beat();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', () => (measure(), beat()), { passive: true });
+    window.addEventListener('load', () => (measure(), beat()));
+    if ('ResizeObserver' in window) new ResizeObserver(() => (measure(), beat())).observe(document.body);
+  }
+
+  // "Drag the night yourself": back up to the scrubber, smoothly, to the middle of beat two.
+  document.querySelector<HTMLAnchorElement>('[data-band-back]')?.addEventListener('click', (e) => {
+    if (!band) return;
     e.preventDefault();
-    about.open = true;
-    const sum = about.querySelector('summary');
-    sum?.focus({ preventScroll: true });
-    const inner = about.closest<HTMLElement>('.rail__inner');
-    if (inner) {
-      const r = about.getBoundingClientRect();
-      const ir = inner.getBoundingClientRect();
-      if (r.bottom > ir.bottom) inner.scrollTop += r.bottom - ir.bottom + 16;
-    }
-    about.animate?.([{ opacity: 0.4 }, { opacity: 1 }], { duration: 600, easing: 'ease-out' });
+    const still = matchMedia('(prefers-reduced-motion: reduce), (max-width: 767px)').matches;
+    const y = band.getBoundingClientRect().top + window.scrollY + (still ? band.offsetHeight - window.innerHeight : window.innerHeight * 0.85);
+    window.scrollTo({ top: Math.max(0, y), behavior: still ? 'auto' : 'smooth' });
+    const track = band.querySelector<HTMLElement>('[data-scrub-track]');
+    // the slider takes the focus once the page is there, for the keyboard
+    window.setTimeout(() => track?.focus({ preventScroll: true }), still ? 0 : 1200);
   });
+
+  // "How?" opens and closes About this sky in the rail (the panel's own summary and Escape close it too;
+  // _PolarDial.astro). Where the rail does not show it, the link goes to the colophon's Sky entry.
+  const how = document.querySelector<HTMLAnchorElement>('[data-band-how]');
+  const about = document.querySelector<HTMLDetailsElement>('.rail__instrument .dial__about');
+  if (how && about) {
+    const sync = () => {
+      how.setAttribute('aria-expanded', String(about.open));
+      how.textContent = about.open ? 'Close' : 'How?';
+    };
+    about.addEventListener('toggle', sync);
+    how.addEventListener('click', (e) => {
+      if (!about.offsetParent) return;
+      e.preventDefault();
+      if (about.open) {
+        about.open = false;
+        return;
+      }
+      about.open = true;
+      about.querySelector('summary')?.focus({ preventScroll: true });
+      // the panel unfolds inside the pinned rail, which scrolls on its own: the page does not move
+      const inner = about.closest<HTMLElement>('.rail__inner');
+      if (inner) {
+        const r = about.getBoundingClientRect();
+        const ir = inner.getBoundingClientRect();
+        if (r.bottom > ir.bottom) inner.scrollTo({ top: inner.scrollTop + r.bottom - ir.bottom + 16, behavior: 'smooth' });
+      }
+      about.animate?.([{ opacity: 0.4 }, { opacity: 1 }], { duration: 600, easing: 'ease-out' });
+    });
+  }
 </script>
 
 <style>
@@ -249,12 +289,6 @@ void RECORDS;
   .band__cap p {
     margin: 0;
   }
-  .band__lead {
-    max-width: 78ch;
-    font: 400 14.5px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-    color: var(--ink);
-    margin-bottom: 4px !important;
-  }
   .band__line {
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -262,9 +296,58 @@ void RECORDS;
     opacity: 0.86;
     min-height: 1.45em;
   }
-  .band__note {
-    max-width: 92ch;
-    opacity: 0.62;
+
+  /* --- the lights band: its two beats --- */
+  /* The scrubber's caption is always laid out (sticky, low on the screen); the beat shows one or the other.
+     Under reduced motion and on phones (the stills) both are simply there. */
+  .band--loop .band__cap {
+    opacity: 1;
+    visibility: visible;
+  }
+  @media (prefers-reduced-motion: no-preference) and (min-width: 768px) {
+    .band--loop .band__title,
+    .band--loop .band__cap {
+      transition: opacity 600ms ease, transform 900ms cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s;
+    }
+    .band--loop[data-beat='2'] .band__title {
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 500ms ease, visibility 0s linear 500ms;
+    }
+    .band--loop[data-beat='1'] .band__cap {
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(18px);
+      transition: opacity 400ms ease, transform 400ms ease, visibility 0s linear 400ms;
+    }
+    .band--loop[data-beat='2'] .band__cap {
+      transition-delay: 200ms;
+    }
+  }
+  .band__say--scrub {
+    max-width: 44em;
+    font-size: clamp(16px, 1.15vw, 19px);
+    margin-bottom: 4px !important;
+    color: var(--ink);
+  }
+  /* the ending: one quiet line and the way back up */
+  .band__cap--end {
+    gap: 6px;
+  }
+  .band__back {
+    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.04em;
+  }
+  .band__back a {
+    color: var(--ink);
+    text-decoration: none;
+    border-bottom: 1px solid color-mix(in oklab, #8ff0b0 55%, transparent);
+    padding-bottom: 1px;
+  }
+  .band__back a:hover,
+  .band__back a:focus-visible {
+    color: #c9ffd9;
+    outline: none;
   }
 
   /* --- the title moment (the loop band) --- */
@@ -273,7 +356,7 @@ void RECORDS;
     left: 0;
     right: 0;
     top: 0;
-    height: min(135vh, calc(var(--band) - 60vh));
+    height: min(130vh, calc(var(--band) - 90vh));
     pointer-events: none;
   }
   .band__title {
@@ -341,10 +424,10 @@ void RECORDS;
   .band__title[data-in] :is(.band__say, .band__how) {
     transition-delay: calc(700ms + var(--d) * 900ms);
   }
-  /* the ending's one plain line over the scrubber */
+  /* the ending's one quiet line */
   .band__say--end {
     max-width: 40em;
-    margin-bottom: 6px !important;
+    font-size: clamp(16px, 1.2vw, 19px);
     color: var(--ink);
   }
   @media (max-width: 959px) {
@@ -512,6 +595,8 @@ void RECORDS;
     }
     .band--loop {
       justify-content: space-between;
+      /* the title above, the scrubber below, and a screen of sky between them */
+      min-height: max(150vh, 980px);
     }
     .band__intro {
       position: relative;

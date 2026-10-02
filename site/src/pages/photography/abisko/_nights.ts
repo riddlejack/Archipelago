@@ -3,9 +3,9 @@
 // scrubber) and _night.ts (the drawing).
 //
 // The room no longer ties any minute to a place in the scroll or to a photograph. The sky plays on its
-// own: in the aurora section it loops through the evening of 20 March (LOOP); in the ending the visitor
-// scrubs the four nights (the scrubber), starting from ENDING_START. Only the headlamp phone frames carry
-// a real time; they are ticks on the trace, nothing more.
+// own: in the aurora section it loops through the evening of 20 March (loopOf) until the visitor takes the
+// four-night scrubber there; in the ending it loops through the storm night (stormLoop). Only the headlamp
+// phone frames carry a real time; they are ticks on the trace, nothing more.
 //
 // The timeline: each night from 19:00 to 04:00 CET (minutes M0 to M1 of its record, which starts at
 // 17:00 CET), the four nights end to end, so a global minute g runs from 0 to G_MAX.
@@ -134,10 +134,15 @@ export function loopOf() {
   return { from: gOf('2025-03-20', '21:50'), to: gOf('2025-03-20', '02:40'), enter: gOf('2025-03-20', '22:40') };
 }
 
-/** Where the ending's scrubber starts: the last night, 23 to 24 March, at 01:40, as the field wakes for
- * the active spell before dawn (moderate, ribboned arcs; it plays on into livelier hours). */
-export function endingStart(): number {
-  return gOf('2025-03-23', '01:40');
+/**
+ * The ending's loop: the storm night of 21 to 22 March, replaying on its own. Not its busiest minute (the
+ * sudden 03:12 surge, a wash of light) but its most beautiful hour, chosen by eye from held minutes: from
+ * 00:30 CET, as the field sinks and folded curtains stand with dark sky between them, into the first half
+ * hour of the three hours GFZ rated Kp 6− (from 01:00 CET), round again at 01:30 before the light turns to
+ * a wash. Its still (reduced motion, phones) is the minute `still`.
+ */
+export function stormLoop() {
+  return { from: gOf('2025-03-21', '00:30'), to: gOf('2025-03-21', '01:30'), still: gOf('2025-03-21', '00:50') };
 }
 
 /** The storm: the most active minute of the night of 21 to 22 March (Kp 6−, GFZ). */
