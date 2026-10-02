@@ -9,9 +9,9 @@
 //   the recorded 10 m wind for the photograph in view, denser and faster when it blew harder;
 // - frost at the viewport's edges, its reach from the recorded air temperature (colder, deeper),
 //   never up to a photograph;
-// - in the ice-fishing and lake sub-sections, the ice under the pointer (_ice.ts): a resting pointer grows a
-//   fracture in the pattern of the room's ice-crack photograph, a slow one drags a crack, a click opens
-//   black ice; all of it heals;
+// - in the ice-fishing and lake sub-sections, the ice under the pointer (_ice.ts, _ice/): one shared crack
+//   network; a resting pointer grows a fracture, a slow one drags a crack, a click or tap opens black ice
+//   and runs a fracture out through what is there; all of it heals by frosting over;
 // - one caption line in the rail: the wind and temperature it is drawing (in mph and °F, units.ts).
 // The sled team over the dog rows is _team.ts.
 //
@@ -20,15 +20,15 @@
 // the visitor comes near again. Their resolution follows the room's governor (components/room/governor.ts).
 // Reduced motion and phones get
 // still end states: a still bank drawn once into the gap, anchored to the page, a light fixed scatter of flakes (reduced motion at
-// rail widths only), the frost at its reach without growth; a click on the ice draws a finished black-ice
-// fracture that fades (_ice.ts).
+// rail widths only), the frost at its reach without growth; under reduced motion a click on the ice draws a
+// finished fracture that fades (_ice.ts); phones keep the ice's growth on tap.
 //
 // Debug: ?day=whiteout:0.6 scrolls to that point of the whiteout, in viewport heights scrolled since the
 // gap's top met the viewport's bottom (about 0.9: the story has left; 1.5: covered; 1.7: the day's first
 // row comes up; 2: clear); ?day=still forces the still states;
 // ?day=off leaves the layer out; ?perf collects its time per frame in window.__dayPerf;
 // ?wind=6,270 (m/s, from degrees) and ?frost=-12 (°C) override the record; ?ice=dwell:3, ?ice=click,
-// ?ice=trail and ?ice=off are the ice's (_ice.ts).
+// ?ice=ring, ?ice=gutter, ?ice=text, ?ice=trail, ?ice=off and ?iceperf are the ice's (_ice.ts).
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import { mountTeam } from './_team';
 import { CloudBank, oklchToRGB, type CloudColours, type CloudLayer } from './_cloud';
@@ -733,7 +733,8 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     }
     if (near && fxOn) {
       drawFx(st, snowOn ? dayK : 0, dt);
-      ice?.frame(st, dayK, still, dpr);
+      // the ice keeps its growth on phones (taps); it is still under reduced motion and at the still tier
+      ice?.frame(st, dayK, st.reducedMotion || debug.still || gov.tier >= TIER_MAX);
       drawFrost(st, st.vw < STILL_MAX_W ? dayK * 0.8 : dayK, dt);
     } else if (fxOn) {
       fxOn = false;

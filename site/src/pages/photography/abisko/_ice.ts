@@ -1,776 +1,412 @@
-// The ice under the pointer (Abisko, the ice-fishing and lake-by-afternoon sub-sections). Jack, October 1, asked for cracks to grow slowly wherever the pointer rests and for a click to crack the ice black, like his photograph beside the trout.
+// The ice under the pointer (Abisko, the ice-fishing and lake-by-afternoon sub-sections). Jack, October 1, asked for cracks to grow slowly wherever the pointer rests and for a click to crack the ice black, like his photograph beside the trout; and after the first version: it must work
+// above and between the photographs, never white out the ground near text, and the cracks must interact,
+// look three-dimensional and look like real black ice.
 //
-// The white ground behind and between the photographs there (the gutters, the margins, the rail's ground
-// beside them) is ice:
-// - Dwell, not motion. While the pointer moves fast nothing happens. Resting (under DWELL_SPEED px/s for
-//   DWELL_MS) on the ground, a fracture starts under it and grows for as long as the pointer stays near:
-//   long, nearly straight primaries from one node, branches, hairlines, a milky white rim along the
-//   cracks near the node and faint fracture planes fanning from the primaries, as in the room's ice-crack
-//   photograph. The longer the dwell, the more primaries, the farther they run and the finer the
-//   detail, up to a limit (REACH_TAU, REACH_MAX).
-// - Moving slowly (between DWELL_SPEED and TRAIL_SPEED px/s) drags a wandering crack behind the pointer.
-// - A click or a tap on the ground (never on a photograph, a link, a control or text) opens black ice: the
-//   ice around the node goes dark and clear for a moment (blue-black, white fracture planes, trapped
-//   bubbles), a larger fracture runs out from it, and the window frosts back over.
-// - Healing. A fracture lingers (LINGER_MS) after it was last fed, then frosts over (HEAL_MS): the dark
-//   line goes first, the white scar after. At most MAX_ALIVE fractures and MAX_BLACK black-ice windows at
-//   once; a new one past the cap makes the oldest heal at once.
-// - Restraint. Pale blue-grey on the white ground, drawn behind the page (photographs and text lie over
-//   it), with a soft margin cut around every photograph and text block in the zone. Device resolution.
-// - Cost. Nothing is drawn, and the canvas holds one pixel, while no fracture is alive; while one is, the
-//   canvas is redrawn only on frames where something grew, healed or scrolled. Rects are read once per
-//   layout (and the rail's when the photograph in view changes), never per frame.
-// - Reduced motion, phones and the governor's still tier: no hover; a click or tap draws the finished
-//   black-ice fracture at once, and it fades by a CSS opacity transition (no frames needed).
+// Everything on the page there that is not a photograph, a clip, a link or a control is ice: the gutters
+// between photographs, the space above and beside the rows, around the story text, and the rail's ground.
+// One pointer listener for the window; whether a point is ice is a hit test against the photographs' and
+// controls' rectangles (read once per layout), not against the element under the pointer, so headings and
+// paragraphs that run the column's full width no longer hide the ice around them.
 //
-// Debug: ?ice=dwell:3 holds a fracture as three seconds of dwell would leave it; ?ice=click (or
-// click:1.2, seconds since the click) holds a black-ice fracture; either takes @x,y for the node (x on the
-// screen, y below the top of the lake story; default to the right of the story's title) and scrolls
-// there. ?ice=trail holds a dragged crack across the same place. ?ice=off leaves the feature out.
+// - Dwell: a pointer resting on the ice (under DWELL_SPEED px/s for DWELL_MS, not on the words themselves)
+//   feeds a fracture for as long as it stays within NEAR_PX: primaries one after another, longer runs, then
+//   secondaries, hairlines, feathering across the planes, a deeper sheet, and a slowly clearing window of
+//   black ice. A nine-second dwell is visibly richer than a three-second one.
+// - A slow drag (DWELL_SPEED to TRAIL_SPEED px/s) pulls a wandering crack that stops on the cracks it meets
+//   and begins again beyond them.
+// - A click or a tap (anywhere on the ice, text included, never on a photograph or a control) is an impact:
+//   black ice opens under it and a fracture runs out through the network.
+// - The fracture model is _ice/network.ts (one shared network: propagation, arrest and joining, stress
+//   memory); the drawing is _ice/paint.ts (document-anchored tiles behind the page, windows of black ice,
+//   healing by frost, the veil under text).
+// - Reduced motion and the governor's still tier: a click or tap draws the finished fracture at once (it
+//   still meets the cracks already there) and the whole ice fades by CSS; no growth, no frames needed.
+//   Phones keep the growth (taps only; no hover).
+//
+// Debug (each scrolls there and runs the ice deterministically for t seconds, then holds):
+//   ?ice=dwell:9      a nine-second dwell (default 3)
+//   ?ice=click:1.2    t seconds after a click (default 1.2; click:18 shows healing)
+//   ?ice=ring:6.5     eight clicks in a ring, 0.55 s apart, t seconds after the first (default 6.5)
+//   ?ice=gutter:2     a click in the gutter between the first two photographs of the ice-fishing row
+//   ?ice=text:2       a click beside the end of the lake story's paragraph
+//   ?ice=trail        a dragged crack
+//   each takes @x,y for the point (x on the screen, y below the top of the lake story); ?ice=off leaves the
+//   feature out; ?iceperf collects the ice's time per frame in window.__icePerf.
 import type { LayerState } from '../../../components/room/layers';
+import { governor, TIER_MAX } from '../../../components/room/governor';
+import { Network, type Group } from './_ice/network';
+import { Painter } from './_ice/paint';
+import { noiseTex, grainCanvas } from './_ice/noise';
 
 const DWELL_MS = 380;
 const DWELL_SPEED = 28;
 const TRAIL_SPEED = 240;
 const NEAR_PX = 46;
-const REACH_TAU = 3.4; // seconds of dwell for 63% of the full size
-const REACH_MAX = 520; // px of path from the node at full size (scaled with the window)
-const LINGER_MS = 5200;
-const HEAL_MS = 5200;
-const MAX_ALIVE = 6;
-const MAX_BLACK = 2;
 
-type RGB = [number, number, number];
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const smooth = (x: number) => {
-  const t = clamp01(x);
-  return t * t * (3 - 2 * t);
-};
-function rng(seed: number) {
-  let s = seed >>> 0 || 1;
-  return () => {
-    s ^= s << 13;
-    s ^= s >>> 17;
-    s ^= s << 5;
-    return ((s >>> 0) % 1_000_000) / 1_000_000;
-  };
-}
+const INTERACTIVE =
+  'a, button, summary, input, select, textarea, label, video, img, picture, [role="slider"], [tabindex], [data-viewer], [data-map], [data-instrument], [data-clip], figure.rmap, dialog';
 
-interface Seg {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-  /** path distance from the node at the segment's start, px (a later primary starts later) */
-  d: number;
-  len: number;
-  /** 0 primary, 1 branch, 2 hairline */
-  depth: number;
+interface Rect {
+  x: number;
+  y: number;
   w: number;
-  /** the milky rim: strongest near the node */
-  milk: number;
+  h: number;
+  k?: number;
 }
-interface Plane {
-  x: number;
-  y: number;
-  a: number;
-  len: number;
-  spread: number;
-  side: number;
-  d: number;
-}
-interface Fracture {
-  kind: 'dwell' | 'black' | 'trail';
-  x: number;
-  y: number;
-  segs: Seg[];
-  planes: Plane[];
-  /** px of path drawn now, and the size it is growing to */
-  reach: number;
-  target: number;
-  max: number;
-  /** seconds of dwell fed so far */
-  energy: number;
-  born: number;
-  fed: number;
-  /** heal progress 0..1, once started */
-  heal: number;
-  healFast: boolean;
-  /** black ice: the window's cache, its radius, and when it opened */
-  win?: HTMLCanvasElement;
-  winR?: number;
-  /** trail: the last point and heading, and the seed */
-  tx?: number;
-  ty?: number;
-  ta?: number;
-  r?: () => number;
-  /** pinned for a debug capture: time does not pass for it */
-  pinned?: number;
-}
-
-/** A fracture like the room's ice-crack photograph: 5 to 8 long, nearly straight primaries from one node. */
-function grow(x: number, y: number, seed: number, max: number, black: boolean): { segs: Seg[]; planes: Plane[] } {
-  const r = rng(seed);
-  const segs: Seg[] = [];
-  const planes: Plane[] = [];
-  const n = (black ? 6 : 5) + Math.floor(r() * 3);
-  const start = r() * Math.PI * 2;
-  const run = (px: number, py: number, a: number, len: number, d0: number, w: number, milk: number, depth: number) => {
-    let d = d0;
-    let s = 0;
-    while (s < len) {
-      const step = depth === 0 ? 30 + r() * 52 : depth === 1 ? 12 + r() * 22 : 6 + r() * 12;
-      a += (r() - 0.5) * (depth === 0 ? 0.1 : depth === 1 ? 0.28 : 0.45);
-      const nx = px + Math.cos(a) * step;
-      const ny = py + Math.sin(a) * step;
-      segs.push({ x0: px, y0: py, x1: nx, y1: ny, d, len: step, depth, w: w * (1 - (0.55 * s) / len), milk: milk * Math.max(0, 1 - s / (len * 0.4)) });
-      px = nx;
-      py = ny;
-      d += step;
-      s += step;
-      // fine hairlines feathering off the primaries and branches, short and frequent
-      if (depth < 2 && r() < (depth === 0 ? 0.45 : 0.25)) {
-        const side = r() < 0.5 ? -1 : 1;
-        run(px, py, a + side * (0.5 + r() * 0.8), 6 + r() * 26, d + 90 + r() * 80, 0.5, 0, 2);
-      }
-      const p = depth === 0 ? 0.4 : depth === 1 ? 0.22 : 0;
-      if (r() < p) {
-        const side = r() < 0.5 ? -1 : 1;
-        const bl = depth === 0 ? (len - s) * (0.2 + r() * 0.35) + 24 : 10 + r() * 34;
-        run(px, py, a + side * (0.45 + r() * 0.7), bl, d + (depth === 0 ? 30 : 60), w * 0.55, milk * 0.35, depth + 1);
-      }
-    }
-  };
-  for (let i = 0; i < n; i++) {
-    const a = start + (i / n) * Math.PI * 2 + (r() - 0.5) * 0.6;
-    const len = max * (0.45 + r() * 0.55);
-    // later primaries start later: a short dwell shows two or three, a long one all of them
-    const d0 = i < 2 ? 0 : (i - 1) * max * 0.07;
-    run(x, y, a, len, d0, 1, 1, 0);
-    // the fracture planes seen through the ice: a pale sheet fanning off one side of the primary
-    if (r() < 0.75) planes.push({ x, y, a, len: len * (0.35 + r() * 0.3), spread: 0.12 + r() * 0.22, side: r() < 0.5 ? -1 : 1, d: d0 });
-  }
-  segs.sort((p, q) => p.d - q.d);
-  return { segs, planes };
-}
-
-/** The black-ice window: a dark, clear patch of lake ice with white fracture planes and trapped bubbles. */
-function blackWindow(R: number, seed: number, dpr: number): HTMLCanvasElement {
-  const r = rng(seed * 7 + 3);
-  const size = Math.ceil(R * 2.3);
-  const c = document.createElement('canvas');
-  c.width = c.height = Math.ceil(size * dpr);
-  const g = c.getContext('2d')!;
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const cx = size / 2;
-  const cy = size / 2;
-  // an irregular outline: the radius wanders with two low harmonics
-  const k1 = r() * 6.28;
-  const k2 = r() * 6.28;
-  const outline = (scale: number) => {
-    g.beginPath();
-    for (let i = 0; i <= 64; i++) {
-      const t = (i / 64) * Math.PI * 2;
-      const rr = R * scale * (1 + 0.16 * Math.sin(2 * t + k1) + 0.08 * Math.sin(3 * t + k2) + 0.05 * Math.sin(5 * t + k1 * 2));
-      const x = cx + Math.cos(t) * rr;
-      const y = cy + Math.sin(t) * rr * 0.86;
-      if (i) g.lineTo(x, y);
-      else g.moveTo(x, y);
-    }
-    g.closePath();
-  };
-  // the dark water seen through clear ice, feathered at its rim by stacked, shrinking fills
-  g.save();
-  g.filter = `blur(${Math.max(2, R * 0.09).toFixed(1)}px)`;
-  for (const [s, a] of [
-    [1.0, 0.32],
-    [0.86, 0.38],
-    [0.7, 0.42],
-  ] as const) {
-    outline(s);
-    const grd = g.createRadialGradient(cx, cy, 0, cx, cy, R * s * 1.1);
-    grd.addColorStop(0, `rgba(10,22,40,${a})`);
-    grd.addColorStop(0.7, `rgba(16,32,54,${a * 0.9})`);
-    grd.addColorStop(1, `rgba(30,52,78,${a * 0.5})`);
-    g.fillStyle = grd;
-    g.fill();
-  }
-  g.restore();
-  // clip what follows to the window
-  g.save();
-  outline(0.92);
-  g.clip();
-  // white fracture planes: sheets fanning from the node, brightest near it
-  const n = 6 + Math.floor(r() * 3);
-  const a0 = r() * 6.28;
-  for (let i = 0; i < n; i++) {
-    const a = a0 + (i / n) * Math.PI * 2 + (r() - 0.5) * 0.5;
-    const sp = 0.1 + r() * 0.2;
-    const L = R * (0.8 + r() * 0.5);
-    const grd = g.createRadialGradient(cx, cy, 0, cx, cy, L);
-    grd.addColorStop(0, 'rgba(236,244,252,0.5)');
-    grd.addColorStop(0.5, 'rgba(220,234,248,0.18)');
-    grd.addColorStop(1, 'rgba(220,234,248,0)');
-    g.fillStyle = grd;
-    g.beginPath();
-    g.moveTo(cx, cy);
-    g.lineTo(cx + Math.cos(a - sp) * L, cy + Math.sin(a - sp) * L);
-    g.lineTo(cx + Math.cos(a + sp) * L, cy + Math.sin(a + sp) * L);
-    g.closePath();
-    g.fill();
-  }
-  // the milky white filling of the cracks at the node, thick and tapering, as in the photograph
-  g.lineCap = 'round';
-  g.lineJoin = 'round';
-  for (let i = 0; i < 4; i++) {
-    const a = a0 + (i / 4) * Math.PI * 2 + (r() - 0.5) * 0.7;
-    let x = cx;
-    let y = cy;
-    let w = 5 + r() * 4;
-    let aa = a;
-    g.strokeStyle = 'rgba(240,246,252,0.85)';
-    for (let s = 0; s < R * (0.35 + r() * 0.35); s += 8) {
-      aa += (r() - 0.5) * 0.3;
-      const nx = x + Math.cos(aa) * 8;
-      const ny = y + Math.sin(aa) * 8;
-      g.lineWidth = w;
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(nx, ny);
-      g.stroke();
-      x = nx;
-      y = ny;
-      w = Math.max(1, w * (0.88 + r() * 0.08));
-    }
-  }
-  // trapped bubbles: small, white, some flattened, more towards the rim
-  for (let i = 0; i < 70; i++) {
-    const t = r() * 6.28;
-    const rr = R * Math.sqrt(0.08 + r() * 0.92) * 0.9;
-    const x = cx + Math.cos(t) * rr;
-    const y = cy + Math.sin(t) * rr * 0.86;
-    const b = 0.6 + r() * 1.9;
-    g.fillStyle = `rgba(232,242,252,${(0.35 + r() * 0.45).toFixed(2)})`;
-    g.beginPath();
-    g.ellipse(x, y, b, b * (0.5 + r() * 0.5), r() * 3.14, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.restore();
-  return c;
-}
+const inside = (x: number, y: number, r: Rect, pad = 0) => x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
 
 export interface IceDebug {
-  mode: 'dwell' | 'click' | 'trail';
-  /** seconds of dwell, or since the click */
+  mode: 'dwell' | 'click' | 'trail' | 'ring' | 'gutter' | 'text';
   t: number;
   at: { x: number; y: number } | null;
 }
+const DEFAULT_T: Record<IceDebug['mode'], number> = { dwell: 3, click: 1.2, trail: 0.5, ring: 6.5, gutter: 2, text: 2 };
 export function readIceDebug(): IceDebug | null | 'off' {
   const v = new URLSearchParams(location.search).get('ice');
   if (!v) return null;
   if (v === 'off') return 'off';
-  const m = /^(dwell|click|trail)(?::([\d.]+))?(?:@(-?[\d.]+),(-?[\d.]+))?$/.exec(v);
+  const m = /^(dwell|click|trail|ring|gutter|text)(?::([\d.]+))?(?:@(-?[\d.]+),(-?[\d.]+))?$/.exec(v);
   if (!m) return null;
-  return { mode: m[1] as IceDebug['mode'], t: m[2] ? Number(m[2]) : m[1] === 'dwell' ? 3 : 1.2, at: m[3] ? { x: Number(m[3]), y: Number(m[4]) } : null };
+  const mode = m[1] as IceDebug['mode'];
+  return { mode, t: m[2] ? Number(m[2]) : DEFAULT_T[mode], at: m[3] ? { x: Number(m[3]), y: Number(m[4]) } : null };
+}
+
+/** Merge a range's line boxes into one rectangle per line. */
+function lineRects(el: Element, range: Range, y0: number): Rect[] {
+  range.selectNodeContents(el);
+  // the veil over black ice: dark ink needs less than muted ink for 4.5:1
+  const m = /(\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(el).color);
+  const lum = m ? (0.2126 * +m[1] + 0.7152 * +m[2] + 0.0722 * +m[3]) / 255 : 0.3;
+  const k = lum < 0.16 ? 0.62 : 0.86;
+  const out: Rect[] = [];
+  for (const r of range.getClientRects()) {
+    if (r.width < 1 || r.height < 1) continue;
+    const last = out[out.length - 1];
+    if (last && Math.abs(last.y - (r.top + y0)) < 3 && Math.abs(last.h - r.height) < 6 && r.left - (last.x + last.w) < 14) {
+      const x1 = Math.max(last.x + last.w, r.right);
+      last.x = Math.min(last.x, r.left);
+      last.w = x1 - last.x;
+      last.h = Math.max(last.h, r.height);
+      continue;
+    }
+    out.push({ x: r.left, y: r.top + y0, w: r.width, h: r.height, k });
+  }
+  return out;
 }
 
 /**
- * Mount the ice on the fixed sky host. Returns the per-frame function and its measure (call on layout
- * changes): frame(st, dayK, still, dpr).
+ * Mount the ice. Returns frame(st, dayK, still) for every frame while the day section is near, and
+ * measure() for layout changes. `lakeIds` are the photographs of the sub-sections (they bound the ice).
  */
 export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<string>, debug: IceDebug | null) {
-  const canvas = document.createElement('canvas');
-  canvas.setAttribute('aria-hidden', 'true');
-  canvas.dataset.ice = '';
-  Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '4' });
-  canvas.width = canvas.height = 1;
-  sky.appendChild(canvas);
-  const ctx = canvas.getContext('2d')!;
-  const mask = document.createElement('canvas');
-  const mctx = mask.getContext('2d')!;
-
-  const LINE: RGB = [78, 104, 136];
-  const PLANE: RGB = [118, 146, 180];
+  const gov = governor();
+  const net = new Network();
+  const painter = new Painter(room, sky);
+  if (debug) net.seedClock = () => 0;
+  // the noise the black ice and the healing frost use, built while the browser is idle
+  const warm = () => {
+    noiseTex();
+    grainCanvas();
+  };
+  if ('requestIdleCallback' in window) (window as Window & { requestIdleCallback: (f: () => void) => number }).requestIdleCallback(warm);
+  else setTimeout(warm, 600);
 
   // --- layout, read once per layout change ---
   let zone = { top: 0, bottom: -1 };
-  let cuts: { x: number; y: number; w: number; h: number; pad: number }[] = []; // document coordinates
-  let railCuts: { x: number; y: number; w: number; h: number }[] = []; // viewport coordinates (the rail is pinned)
-  let railRight = 0;
+  let blockCol: Rect[] = []; // photographs, clips, links and controls (document px)
+  let blockRail: Rect[] = []; // the rail's links, controls and map (viewport px: the rail is pinned)
+  let words: Rect[] = []; // lines of text in the column (document px)
+  let railWords: Rect[] = []; // lines of text in the rail (viewport px)
   let storyTop = 0;
-  let storyTitle: { x: number; y: number; w: number; h: number } | null = null;
-  let activeSeen: string | null | undefined;
+  let storyLine: Rect | null = null;
+  let gutter: { x: number; y: number } | null = null;
   let W = 0;
   let H = 0;
+  let geo = '';
+  let S = 1;
   const measure = () => {
     const y = window.scrollY;
     const day = room.querySelector<HTMLElement>('#day');
+    W = window.innerWidth;
+    H = window.innerHeight;
     if (!day) return;
-    const kids = [...day.children] as HTMLElement[];
-    // the zone: from the first sub-section label (ice fishing) to the label of the dogs
-    const labels = kids.filter((k) => k.matches('.visit__label--sub'));
+    const labels = [...day.children].filter((k) => (k as HTMLElement).matches('.visit__label--sub')) as HTMLElement[];
     const lakeEls = [...day.querySelectorAll<HTMLElement>('[data-photo]')].filter((f) => lakeIds.has(f.dataset.photo ?? ''));
     if (!labels.length || !lakeEls.length) return;
     const first = labels[0].getBoundingClientRect();
     const dogs = labels.find((l) => /dogs/i.test(l.textContent ?? ''));
     const lastLake = lakeEls[lakeEls.length - 1].getBoundingClientRect();
-    zone = { top: first.top + y - 60, bottom: (dogs ? dogs.getBoundingClientRect().top : lastLake.bottom + 80) + y - 10 };
-    cuts = [];
-    const pushCut = (r: DOMRect, pad: number) => {
-      if (r.bottom + y < zone.top - 200 || r.top + y > zone.bottom + 200 || r.width === 0) return;
-      cuts.push({ x: r.left, y: r.top + y, w: r.width, h: r.height, pad });
-    };
-    for (const f of day.querySelectorAll<HTMLElement>('figure[data-photo], [data-clip]')) pushCut(f.getBoundingClientRect(), 10);
-    // text: the bounds of the words themselves (a range over the element), not its block, which may run the
-    // full width of the column
+    zone = { top: Math.round(first.top + y - 60), bottom: Math.round((dogs ? dogs.getBoundingClientRect().top : lastLake.bottom + 80) + y - 10) };
+    const width = document.documentElement.clientWidth || W;
+    S = Math.min(1.3, Math.max(0.7, width / 1440));
+    const key = `${zone.top}:${zone.bottom}:${width}`;
+    if (key !== geo) {
+      geo = key;
+      net.setBounds(0, zone.top, width, zone.bottom, S);
+      painter.layout(0, zone.top, width, zone.bottom - zone.top, S);
+    }
+    const near = (r: DOMRect) => r.width > 0 && r.bottom + y > zone.top - 40 && r.top + y < zone.bottom + 40;
+    blockCol = [];
+    for (const el of day.querySelectorAll<HTMLElement>('figure[data-photo] img, figure[data-photo] video, [data-clip], a, button, summary, [tabindex], input, select, textarea, [role="slider"]')) {
+      const r = el.getBoundingClientRect();
+      if (near(r)) blockCol.push({ x: r.left, y: r.top + y, w: r.width, h: r.height });
+    }
     const range = document.createRange();
-    for (const t of day.querySelectorAll<HTMLElement>('h2, h3, h4, p, li, dt, dd, summary, .day-wind')) {
-      range.selectNodeContents(t);
-      pushCut(range.getBoundingClientRect(), 14);
+    words = [];
+    for (const el of day.querySelectorAll<HTMLElement>('h2, h3, h4, p, li, dt, dd, summary, figcaption, .lline__line')) {
+      if (el.closest('figure[data-photo]') && getComputedStyle(el).position === 'absolute') continue;
+      const r = el.getBoundingClientRect();
+      if (!near(r)) continue;
+      words.push(...lineRects(el, range, y));
     }
     const story = day.querySelector<HTMLElement>('[id^="story-abisko-lake"], .story');
     storyTop = story ? story.getBoundingClientRect().top + y : zone.top + 400;
-    const st = story?.querySelector<HTMLElement>('h3, h2');
-    const sr = st?.getBoundingClientRect();
-    storyTitle = sr ? { x: sr.left, y: sr.top + y, w: sr.width, h: sr.height } : null;
+    const para = [...(story?.querySelectorAll<HTMLElement>('.story-text p') ?? [])].find((p) => !p.hasAttribute('data-draft-badge')) ?? story?.querySelector('p') ?? null;
+    const pl = para ? lineRects(para, range, y) : [];
+    storyLine = pl.length ? pl[pl.length - 1] : null;
+    // the first gutter between two photographs side by side
+    gutter = null;
+    const imgs = lakeEls
+      .map((f) => f.querySelector('img, video')?.getBoundingClientRect())
+      .filter((r): r is DOMRect => !!r && r.width > 0)
+      .sort((a, b) => a.top - b.top || a.left - b.left);
+    for (let i = 1; i < imgs.length && !gutter; i++) {
+      const a = imgs[i - 1];
+      const b = imgs[i];
+      if (Math.abs(a.top - b.top) < 3 && b.left > a.right) gutter = { x: (a.right + b.left) / 2, y: a.top + y + a.height * 0.45 };
+    }
     measureRail();
-    W = window.innerWidth;
-    H = window.innerHeight;
+    painter.setText(words, railWords);
   };
   const measureRail = () => {
-    railCuts = [];
+    blockRail = [];
+    railWords = [];
     const rail = room.querySelector<HTMLElement>('.rail');
-    railRight = rail && window.innerWidth >= 960 ? rail.getBoundingClientRect().right : 0;
-    if (!railRight) return;
-    for (const el of room.querySelectorAll<HTMLElement>('.rail__inner > *')) {
+    if (!rail || window.innerWidth < 960) return;
+    for (const el of rail.querySelectorAll<HTMLElement>('a, button, summary, [tabindex], input, [role="slider"], figure.rmap, [data-instrument]')) {
       const r = el.getBoundingClientRect();
-      if (r.height > 0 && r.width > 0 && getComputedStyle(el).opacity !== '0') railCuts.push({ x: r.left, y: r.top, w: r.width, h: r.height });
+      if (r.width > 0 && r.height > 0) blockRail.push({ x: r.left, y: r.top, w: r.width, h: r.height });
+    }
+    const range = document.createRange();
+    for (const el of rail.querySelectorAll<HTMLElement>('.rail__inner h1, .rail__inner p, .rail__inner li, .rail__inner dt, .rail__inner dd')) {
+      if (el.closest('figure.rmap')) continue;
+      let o = el;
+      let hidden = false;
+      for (let k = 0; k < 3 && o; k++, o = o.parentElement as HTMLElement) if (getComputedStyle(o).opacity === '0') hidden = true;
+      if (hidden) continue;
+      railWords.push(...lineRects(el, range, 0));
     }
   };
 
-  // --- the pointer ---
-  const NOT_GROUND = 'figure, a, button, video, img, input, label, select, textarea, summary, details, [data-clip], [data-map], [data-instrument], p, h1, h2, h3, h4, li, dt, dd, svg, [role="slider"], [data-viewer]';
-  const ptr = { x: 0, y: 0, t: 0, speed: 0, on: false, ground: false, still: 0, touch: false };
-  const onMove = (e: PointerEvent) => {
-    if (e.pointerType === 'touch') {
-      ptr.on = false;
-      return;
+  const inZone = (x: number, docY: number) => zone.bottom > zone.top && docY >= zone.top && docY <= zone.bottom && x >= 0 && x <= W;
+  /** Is this point ice? vy is the viewport y (for the pinned rail). Dwell also keeps off the words. */
+  const isIce = (x: number, vy: number, docY: number, dwell: boolean) => {
+    if (!inZone(x, docY)) return false;
+    for (const r of blockCol) if (inside(x, docY, r)) return false;
+    for (const r of blockRail) if (inside(x, vy, r)) return false;
+    if (dwell) {
+      for (const r of words) if (inside(x, docY, r, 4)) return false;
+      for (const r of railWords) if (inside(x, vy, r, 4)) return false;
     }
-    const now = performance.now();
-    const dt = Math.max(1, now - ptr.t);
-    const d = Math.hypot(e.clientX - ptr.x, e.clientY - ptr.y);
-    const v = (d / dt) * 1000;
-    ptr.speed = ptr.on ? ptr.speed + (v - ptr.speed) * Math.min(1, dt / 90) : v;
-    ptr.x = e.clientX;
-    ptr.y = e.clientY;
-    ptr.t = now;
-    ptr.on = true;
-    const t = e.target as Element | null;
-    ptr.ground = !!t && !t.closest(NOT_GROUND);
+    return true;
   };
-  window.addEventListener('pointermove', onMove, { passive: true });
+
+  // --- the pointer: one listener for the window ---
+  const ptr = { x: 0, y: 0, t: 0, speed: 0, on: false, touch: false, control: false };
+  window.addEventListener(
+    'pointermove',
+    (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        ptr.on = false;
+        return;
+      }
+      const now = performance.now();
+      const dt = Math.max(1, now - ptr.t);
+      const v = (Math.hypot(e.clientX - ptr.x, e.clientY - ptr.y) / dt) * 1000;
+      // the first event after a pause carries no speed: treat it as fast until the next one
+      ptr.speed = !ptr.on || dt > 250 ? 1e4 : ptr.speed >= 1e4 ? v : ptr.speed + (v - ptr.speed) * Math.min(1, dt / 90);
+      ptr.x = e.clientX;
+      ptr.y = e.clientY;
+      ptr.t = now;
+      ptr.on = true;
+      ptr.touch = false;
+      const t = e.target as Element | null;
+      ptr.control = !!t && !!t.closest(INTERACTIVE);
+    },
+    { passive: true },
+  );
   document.documentElement.addEventListener('pointerleave', () => (ptr.on = false));
   window.addEventListener('pointerdown', (e) => (ptr.touch = e.pointerType === 'touch'), { passive: true, capture: true });
 
-  const frs: Fracture[] = [];
-  let seed = 17;
-  let dirty = false;
-  let sized = false;
-  let lastScroll = -1;
-  let lastNow = 0;
-  let scale = 1;
-  let dprNow = 1;
   let stillNow = false;
-  let dwellAt: { x: number; y: number; since: number } | null = null;
-  let trail: Fracture | null = null;
-
-  const inZone = (docY: number, x: number) => docY >= zone.top && docY <= zone.bottom && x >= 0 && x <= W;
-
-  const retire = () => {
-    // past the caps, the oldest heals at once
-    const alive = frs.filter((f) => f.heal < 1);
-    const blacks = alive.filter((f) => f.kind === 'black');
-    if (blacks.length > MAX_BLACK) blacks[0].healFast = true;
-    const n = alive.filter((f) => !f.healFast).length;
-    if (n > MAX_ALIVE) alive.find((f) => !f.healFast)!.healFast = true;
-  };
-
-  const add = (kind: Fracture['kind'], x: number, y: number, now: number): Fracture => {
-    const black = kind === 'black';
-    const max = REACH_MAX * scale * (black ? 1.2 : 0.75 + ((seed * 37) % 100) / 400);
-    const s = seed++;
-    const { segs, planes } = kind === 'trail' ? { segs: [], planes: [] } : grow(x, y, s, max, black);
-    const f: Fracture = { kind, x, y, segs, planes, reach: 0, target: 0, max, energy: 0, born: now, fed: now, heal: 0, healFast: false };
-    if (black) {
-      f.winR = Math.round((95 + ((s * 53) % 40)) * Math.max(0.7, scale));
-      f.win = blackWindow(f.winR, s, dprNow);
-    }
-    if (kind === 'trail') {
-      f.tx = x;
-      f.ty = y;
-      f.ta = Math.random() * 6.28;
-      f.r = rng(s * 11);
-    }
-    frs.push(f);
-    retire();
-    return f;
-  };
-
-  /** extend a dragged crack towards the pointer (document coordinates) */
-  const drag = (f: Fracture, x: number, y: number, now: number) => {
-    const r = f.r!;
-    let guard = 0;
-    while (Math.hypot(x - f.tx!, y - f.ty!) > 22 && guard++ < 20) {
-      const want = Math.atan2(y - f.ty!, x - f.tx!);
-      // ice keeps its heading in straight runs and turns in kinks: towards the pointer, with a wander
-      let da = ((want - f.ta! + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-      da = Math.max(-0.7, Math.min(0.7, da));
-      f.ta! += (Math.abs(da) > 0.18 ? da : da * 0.3) + (r() - 0.5) * 0.4;
-      const step = 16 + r() * 14;
-      const nx = f.tx! + Math.cos(f.ta!) * step;
-      const ny = f.ty! + Math.sin(f.ta!) * step;
-      const d = f.reach;
-      f.segs.push({ x0: f.tx!, y0: f.ty!, x1: nx, y1: ny, d, len: step, depth: 0, w: 0.85, milk: 0.35 });
-      if (r() < 0.2) {
-        // a short twig off the side
-        const side = r() < 0.5 ? -1 : 1;
-        let a = f.ta! + side * (0.6 + r() * 0.6);
-        let px = nx;
-        let py = ny;
-        const n = 1 + Math.floor(r() * 3);
-        for (let i = 0; i < n; i++) {
-          a += (r() - 0.5) * 0.4;
-          const L = 7 + r() * 12;
-          const qx = px + Math.cos(a) * L;
-          const qy = py + Math.sin(a) * L;
-          f.segs.push({ x0: px, y0: py, x1: qx, y1: qy, d: d + step, len: L, depth: 2, w: 0.5, milk: 0 });
-          px = qx;
-          py = qy;
-        }
-      }
-      f.tx = nx;
-      f.ty = ny;
-      f.reach += step;
-      f.target = f.reach;
-      f.max = f.reach;
-      f.fed = now;
-      dirty = true;
+  let dayK = 1;
+  let fading = false;
+  let lastClick = { x: -1e9, y: -1e9, t: -1e9 };
+  const setOpacity = (o: number, transition = 'none') => {
+    for (const el of [painter.host, painter.railVeil]) {
+      el.style.transition = transition;
+      el.style.opacity = String(o);
     }
   };
+  const view = () => ({ top: window.scrollY, h: window.innerHeight });
+  const par = () => (ptr.on ? { x: ptr.x / Math.max(1, W) - 0.5, y: ptr.y / Math.max(1, H) - 0.5 } : { x: 0, y: 0 });
 
-  // --- clicks and taps: black ice ---
-  const onClick = (e: MouseEvent) => {
+  /** Run the network to the end of a fracture's growth at once (reduced motion). */
+  const finish = (g: Group) => {
+    for (let k = 0; k < 900; k++) {
+      net.step(1 / 60);
+      if (!net.active.length && net.t - g.born > 2.8) break;
+    }
+    net.enforce();
+    painter.sync(net, 1 / 60, { x: 0, y: 0 }, view());
+  };
+
+  // --- clicks and taps: an impact ---
+  room.addEventListener('click', (e: MouseEvent) => {
     if (debug) return;
     const t = e.target as Element | null;
-    if (!t || t.closest(NOT_GROUND) || !t.closest('.room')) return;
+    if (!t || t.closest(INTERACTIVE)) return;
     const sel = window.getSelection();
     if (sel && !sel.isCollapsed) return;
     const docY = e.clientY + window.scrollY;
-    if (zone.bottom < zone.top || !inZone(docY, e.clientX)) return;
-    const now = performance.now();
-    const f = add('black', e.clientX, docY, now);
+    if (!isIce(e.clientX, e.clientY, docY, false) || dayK < 0.5) return;
+    const g = net.click(e.clientX, docY);
+    // the pointer resting where it clicked is not a dwell
+    lastClick = { x: e.clientX, y: docY, t: performance.now() };
     if (stillNow) {
-      // finished at once, then a fade by CSS: no frames are needed under reduced motion
-      for (const o of frs) if (o !== f) o.heal = 1;
-      f.reach = f.target = f.max;
-      f.energy = 99;
-      f.pinned = 900;
-      canvas.style.transition = 'none';
-      canvas.style.opacity = '1';
-      dirty = true;
-      draw(lastSt ?? null, true);
-      void canvas.offsetWidth;
-      canvas.style.transition = 'opacity 6s ease 2.5s';
-      canvas.style.opacity = '0';
-    } else {
-      f.target = f.max;
-      f.energy = 4;
-      dirty = true;
+      // finished at once, then the whole ice fades by CSS: no frames needed under reduced motion
+      setOpacity(dayK);
+      void painter.host.offsetWidth;
+      finish(g);
+      fading = true;
+      setOpacity(0, 'opacity 6s ease 3s');
     }
-    ping();
-  };
-  room.addEventListener('click', onClick);
-  canvas.addEventListener('transitionend', () => {
-    if (canvas.style.opacity !== '0') return;
-    frs.length = 0;
-    release();
   });
-  /** wake the room's frame loop (a still page gets a frame on the next scroll; a live one is running) */
-  let ping = () => {};
-  const setPing = (fn: () => void) => (ping = fn);
-
-  const size = (vw: number, vh: number) => {
-    const w = Math.round(vw * dprNow);
-    const h = Math.round(vh * dprNow);
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
-    sized = true;
-  };
-  const release = () => {
-    if (!sized) return;
-    canvas.width = canvas.height = 1;
-    mask.width = mask.height = 1;
-    sized = false;
-    for (const f of frs) if (f.win) f.win.width = f.win.height = 1;
-  };
-
-  // --- drawing ---
-  let lastSt: LayerState | null = null;
-  const draw = (st: LayerState | null, force = false) => {
-    if (!st) return;
-    if (!dirty && !force && st.scrollY === lastScroll) return;
-    lastScroll = st.scrollY;
-    dirty = false;
-    const live = frs.filter((f) => f.heal < 1);
-    if (!live.length) {
-      release();
-      return;
-    }
-    if (!sized || canvas.width !== Math.round(st.vw * dprNow)) size(st.vw, st.vh);
-    const oy = -st.scrollY;
-    ctx.setTransform(dprNow, 0, 0, dprNow, 0, 0);
-    ctx.clearRect(0, 0, st.vw, st.vh);
-    ctx.lineCap = 'round';
-    for (const f of live) {
-      const h = f.heal;
-      const lineK = (1 - smooth(h * 1.7)) * dayK;
-      const scarK = (1 - smooth((h - 0.15) / 0.85)) * dayK;
-      // off screen: skip
-      if (f.y + oy + f.max < -20 || f.y + oy - f.max > st.vh + 20) continue;
-      // black ice: the window, opening fast, frosting back over
-      if (f.win && f.winR) {
-        const age = (f.pinned ?? st.now - f.born) / 1000;
-        const open = smooth(age / 0.35);
-        const frost = smooth((age - 2.2) / 4.2);
-        const a = open * (1 - frost) * dayK;
-        if (a > 0.004) {
-          const s = (0.7 + 0.3 * open) * (f.win.width / dprNow);
-          ctx.globalAlpha = a;
-          ctx.drawImage(f.win, f.x - s / 2, f.y + oy - s / 2, s, s);
-        }
-        // the rime that comes back over it
-        const rime = Math.sin(Math.PI * frost) * 0.5 * dayK;
-        if (rime > 0.01) {
-          ctx.globalAlpha = rime;
-          const g = ctx.createRadialGradient(f.x, f.y + oy, 0, f.x, f.y + oy, f.winR * 1.05);
-          g.addColorStop(0, 'rgba(255,255,255,0.9)');
-          g.addColorStop(0.7, 'rgba(246,250,253,0.6)');
-          g.addColorStop(1, 'rgba(246,250,253,0)');
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(f.x, f.y + oy, f.winR * 1.05, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.globalAlpha = 1;
-      }
-      const reach = f.reach;
-      // the fracture planes: pale sheets fanning off the primaries, as deep as the crack has run
-      for (const p of f.planes) {
-        const L = Math.min(p.len, reach - p.d);
-        if (L <= 4) continue;
-        const a0 = p.a;
-        const a1 = p.a + p.side * p.spread;
-        const g = ctx.createLinearGradient(p.x, p.y + oy, p.x + Math.cos(a0) * L, p.y + oy + Math.sin(a0) * L);
-        const k = 0.034 * scarK;
-        g.addColorStop(0, `rgba(${PLANE[0]},${PLANE[1]},${PLANE[2]},${(k * 1.2).toFixed(3)})`);
-        g.addColorStop(1, `rgba(${PLANE[0]},${PLANE[1]},${PLANE[2]},0)`);
-        ctx.fillStyle = g;
-        // feathered: the same sheet three times, narrower each time, so its side edge has no line
-        for (const f2 of [1, 0.66, 0.33]) {
-          const a2 = p.a + p.side * p.spread * f2;
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y + oy);
-          ctx.lineTo(p.x + Math.cos(a0) * L, p.y + oy + Math.sin(a0) * L);
-          ctx.lineTo(p.x + Math.cos(a2) * L * (0.95 - 0.15 * f2), p.y + oy + Math.sin(a2) * L * (0.95 - 0.15 * f2));
-          ctx.closePath();
-          ctx.fill();
-        }
-      }
-      // the detail comes with the dwell: hairlines only once the fracture has been fed a while
-      const hair = smooth((f.energy - 0.9) / 1.6);
-      const branch = smooth((f.energy - 0.25) / 0.9);
-      // the milky white rim along the cracks near the node, per segment so its width tapers smoothly
-      ctx.lineJoin = 'round';
-      for (const s of f.segs) {
-        if (s.d >= reach) break;
-        const m = f.kind === 'black' ? Math.max(s.milk, s.depth === 0 ? 0.3 : 0) : s.milk;
-        if (m < 0.05 || s.depth === 2) continue;
-        const k = Math.min(1, (reach - s.d) / s.len);
-        ctx.beginPath();
-        ctx.moveTo(s.x0, s.y0 + oy);
-        ctx.lineTo(s.x0 + (s.x1 - s.x0) * k, s.y0 + oy + (s.y1 - s.y0) * k);
-        ctx.strokeStyle = `rgba(255,255,255,${(0.5 * scarK).toFixed(3)})`;
-        ctx.lineWidth = 3 + 9 * m;
-        ctx.stroke();
-        ctx.strokeStyle = `rgba(255,255,255,${(0.8 * scarK).toFixed(3)})`;
-        ctx.lineWidth = 1.6 + 4.5 * m;
-        ctx.stroke();
-        ctx.strokeStyle = `rgba(${PLANE[0]},${PLANE[1]},${PLANE[2]},${(0.08 * m * scarK).toFixed(3)})`;
-        ctx.lineWidth = 1 + 3 * m;
-        ctx.stroke();
-      }
-      // then the lines and the hairlines, batched into a few paths by width class
-      for (const pass of [1, 2]) {
-        const buckets = new Map<number, Path2D>();
-        for (const s of f.segs) {
-          if (s.d >= reach) break;
-          if (pass === 2 && s.depth !== 2) continue;
-          if (pass === 1 && s.depth === 2) continue;
-          const k = Math.min(1, (reach - s.d) / s.len);
-          const x1 = s.x0 + (s.x1 - s.x0) * k;
-          const y1 = s.y0 + (s.y1 - s.y0) * k;
-          const wc = Math.round(s.w * 4);
-          const key = wc * 4 + s.depth;
-          let p = buckets.get(key);
-          if (!p) buckets.set(key, (p = new Path2D()));
-          p.moveTo(s.x0, s.y0 + oy);
-          p.lineTo(x1, y1 + oy);
-        }
-        for (const [key, p] of buckets) {
-          const wc = Math.floor(key / 4);
-          const depth = key % 4;
-          {
-            const ak = depth === 0 ? 0.62 : depth === 1 ? 0.5 * branch : 0.36 * hair;
-            if (ak <= 0.01) continue;
-            ctx.strokeStyle = `rgba(${LINE[0]},${LINE[1]},${LINE[2]},${(ak * lineK).toFixed(3)})`;
-            ctx.lineWidth = Math.max(0.45, depth === 2 ? 0.45 : 0.35 + wc * 0.22);
-            ctx.stroke(p);
-            // the white scar beside the line, offset a hair: the light side of the fracture plane
-            if (depth < 2) {
-              ctx.strokeStyle = `rgba(255,255,255,${(0.7 * scarK).toFixed(3)})`;
-              ctx.lineWidth = 0.8;
-              ctx.save();
-              ctx.translate(0.7, 0.9);
-              ctx.stroke(p);
-              ctx.restore();
-            }
-          }
-        }
-      }
-    }
-    // never over a photograph or under text: a soft margin cut around each on screen, drawn at a quarter
-    // of CSS resolution (a blur there is cheap) and laid on scaled up, as the frost's cut-outs are
-    const q = 0.25;
-    const mw = Math.ceil(st.vw * q);
-    const mh = Math.ceil(st.vh * q);
-    if (mask.width !== mw || mask.height !== mh) {
-      mask.width = mw;
-      mask.height = mh;
-    }
-    mctx.setTransform(1, 0, 0, 1, 0, 0);
-    mctx.clearRect(0, 0, mw, mh);
-    mctx.filter = 'blur(1.5px)';
-    mctx.fillStyle = '#000';
-    for (const c of cuts) {
-      const y = c.y + oy;
-      if (y + c.h < -30 || y > st.vh + 30) continue;
-      mctx.fillRect((c.x - c.pad) * q, (y - c.pad) * q, (c.w + c.pad * 2) * q, (c.h + c.pad * 2) * q);
-    }
-    for (const c of railCuts) mctx.fillRect((c.x - 12) * q, (c.y - 12) * q, (c.w + 24) * q, (c.h + 24) * q);
-    mctx.filter = 'none';
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(mask, 0, 0, mw / q, mh / q);
-    ctx.globalCompositeOperation = 'source-over';
-  };
+  painter.host.addEventListener('transitionend', () => {
+    if (!fading || painter.host.style.opacity !== '0') return;
+    fading = false;
+    net.reset();
+    painter.clear();
+  });
 
   // --- the frame ---
-  let dayK = 1;
+  let lastNow = 0;
+  let tierSeen = -1;
+  let frozen = false;
   let pinnedDone = false;
-  const frame = (st: LayerState, k: number, still: boolean, dpr: number) => {
-    lastSt = st;
-    dayK = k;
+  let dwellAt: { x: number; y: number; since: number } | null = null;
+  let dwellG: Group | null = null;
+  let trailG: Group | null = null;
+  let railActive: string | null | undefined;
+  const perf = new URLSearchParams(location.search).has('iceperf') ? { n: 0, sum: 0, max: 0, over1: 0, step: 0, idleN: 0, idleSum: 0, idleMax: 0, last: [] as number[] } : null;
+  if (perf) (window as unknown as { __icePerf: typeof perf }).__icePerf = perf;
+  (window as unknown as { __ice: unknown }).__ice = {
+    net,
+    painter,
+    state: () => ({ ...painter.bytes(), segments: net.segTotal, groups: net.groups.length, active: net.active.length, tier: gov.tier, dpr: painter.dpr }),
+  };
+
+  const frame = (st: LayerState, k: number, still: boolean) => {
+    const T0 = performance.now();
     if (st.vw !== W || st.vh !== H) measure();
-    if (dpr !== dprNow) {
-      dprNow = dpr;
-      sized = false;
-      dirty = true;
+    if (gov.tier !== tierSeen) {
+      tierSeen = gov.tier;
+      painter.tier = gov.tier;
+      painter.dpr = gov.tier >= 2 ? 1 : Math.min(2, window.devicePixelRatio || 1);
+      painter.recomposite();
     }
-    scale = Math.min(1.25, Math.max(0.6, st.vw / 1440));
-    if (still !== stillNow) {
-      stillNow = still;
-      if (!still) {
-        canvas.style.transition = 'none';
-        canvas.style.opacity = '1';
-      }
-    }
-    if (st.active?.id !== activeSeen) {
-      activeSeen = st.active?.id;
+    if (st.active?.id !== railActive) {
+      railActive = st.active?.id;
       measureRail();
-      dirty = true;
+      painter.setText(words, railWords);
     }
     const now = st.now;
-    const dt = Math.min(0.1, Math.max(0, (now - (lastNow || now)) / 1000));
+    const dt = Math.min(0.05, Math.max(0, (now - (lastNow || now)) / 1000));
     lastNow = now;
-
+    // far from the ice: let it all go
+    const far = zone.bottom < st.scrollY - st.vh * 1.5 || zone.top > st.scrollY + st.vh * 2.5;
+    if (far) {
+      if (net.busy || !painter.empty) {
+        net.reset();
+        painter.clear();
+      }
+      dwellG = trailG = null;
+      return;
+    }
+    if (Math.abs(k - dayK) > 0.004 && !fading) setOpacity(k);
+    dayK = k;
+    if (still !== stillNow) {
+      stillNow = still;
+      if (!still && fading) {
+        fading = false;
+        setOpacity(dayK);
+      } else if (still && (net.busy || !painter.empty)) {
+        // gone still (reduced motion, or the governor's last tier) with ice on screen: let it fade
+        fading = true;
+        setOpacity(0, 'opacity 4s ease 1s');
+      }
+    }
     if (debug && !pinnedDone && zone.bottom > zone.top) {
       pinnedDone = true;
       pinDebug(st);
+      return;
     }
+    if (still || frozen) return;
 
     // the pointer: dwell feeds a fracture, slow motion drags one, fast motion does nothing
-    if (!still && !debug && ptr.on && !ptr.touch) {
-      // no events for a while means the pointer is resting
+    if (!debug && ptr.on && !ptr.touch && k > 0.5) {
       const idle = now - ptr.t;
       const speed = idle > 90 ? 0 : ptr.speed;
       const docY = ptr.y + st.scrollY;
-      const ok = ptr.ground && inZone(docY, ptr.x) && k > 0.5;
-      if (ok && speed < DWELL_SPEED) {
-        if (!dwellAt || Math.hypot(ptr.x - dwellAt.x, docY - dwellAt.y) > 8) dwellAt = { x: ptr.x, y: docY, since: now };
-        if (now - dwellAt.since > DWELL_MS) {
-          let f = frs.find((o) => o.kind !== 'trail' && o.heal === 0 && !o.healFast && Math.hypot(o.x - ptr.x, o.y - docY) < NEAR_PX);
-          if (!f) {
-            trail = null;
-            f = add('dwell', ptr.x, docY, now);
+      if (speed < DWELL_SPEED) {
+        trailG = null;
+        const ok = !ptr.control && isIce(ptr.x, ptr.y, docY, true);
+        if (ok) {
+          if (!dwellAt || Math.hypot(ptr.x - dwellAt.x, docY - dwellAt.y) > 8) dwellAt = { x: ptr.x, y: docY, since: now };
+          const afterClick = performance.now() - lastClick.t < 1600 && Math.hypot(ptr.x - lastClick.x, docY - lastClick.y) < NEAR_PX;
+          if (afterClick) dwellAt.since = now;
+          else if (now - dwellAt.since > DWELL_MS) {
+            if (!dwellG || dwellG.healAt >= 0 || Math.hypot(dwellG.x - ptr.x, dwellG.y - docY) > NEAR_PX) dwellG = net.dwell(ptr.x, docY);
+            net.feed(dwellG, dt);
           }
-          f.energy += dt;
-          f.target = f.max * (1 - Math.exp(-f.energy / REACH_TAU)) + Math.min(40, f.max * 0.1);
-          f.fed = now;
-        }
-      } else if (ok && speed < TRAIL_SPEED) {
+        } else dwellAt = null;
+      } else if (speed < TRAIL_SPEED && !ptr.control && isIce(ptr.x, ptr.y, docY, false)) {
         dwellAt = null;
-        if (!trail || trail.heal > 0 || trail.healFast || trail.reach > 900 * scale) trail = add('trail', ptr.x, docY, now);
-        drag(trail, ptr.x, docY, now);
+        if (!trailG || trailG.healAt >= 0) trailG = net.trail(ptr.x, docY);
+        if (!net.drag(trailG, ptr.x, docY)) {
+          trailG = net.trail(ptr.x, docY);
+          net.drag(trailG, ptr.x, docY);
+        }
       } else {
         dwellAt = null;
-        if (speed >= TRAIL_SPEED || !ok) trail = null;
+        trailG = null;
       }
     }
 
-    // growth and healing
-    for (const f of frs) {
-      if (f.pinned !== undefined) continue;
-      if (f.reach < f.target) {
-        // a fracture runs out fast at first and slows; black ice shoots out
-        const v = (f.kind === 'black' ? 900 : 260) * scale;
-        f.reach = Math.min(f.target, f.reach + Math.max(v * dt * (1 - f.reach / (f.max * 1.05)), 18 * dt));
-        dirty = true;
-      }
-      if (f.kind === 'black' && f.energy < 4.5) {
-        f.energy += dt;
-        dirty = true;
-      }
-      if (f.kind === 'black' && now - f.born < 7000) dirty = true;
-      const linger = f.healFast ? 0 : f.kind === 'black' ? LINGER_MS + 3000 : LINGER_MS;
-      if (now - f.fed > linger) {
-        const was = f.heal;
-        f.heal = Math.min(1, f.heal + (dt * 1000) / (f.healFast ? 900 : HEAL_MS));
-        if (f.heal !== was) dirty = true;
-      }
+    let tStep = 0;
+    if (net.busy) {
+      const a = performance.now();
+      net.step(dt);
+      net.enforce();
+      tStep = performance.now() - a;
+      painter.sync(net, dt, par(), { top: st.scrollY, h: st.vh });
     }
-    for (let i = frs.length - 1; i >= 0; i--) if (frs[i].heal >= 1 && frs[i].pinned === undefined) frs.splice(i, 1);
-    if (still && !frs.length) dwellAt = null;
-    draw(st);
-  };
-
-  /** Whether the ice has anything to move: a fracture alive, or a pointer that may be dwelling in the zone. */
-  const wants = (st: LayerState) => {
-    if (frs.some((f) => f.heal < 1 && f.pinned === undefined)) return true;
-    if (!ptr.on || stillNow) return false;
-    const docY = ptr.y + st.scrollY;
-    return docY >= zone.top && docY <= zone.bottom;
+    if (perf && !net.busy) {
+      const ms = performance.now() - T0;
+      perf.idleN++;
+      perf.idleSum += ms;
+      perf.idleMax = Math.max(perf.idleMax, ms);
+    }
+    if (perf && net.busy) {
+      const ms = performance.now() - T0;
+      perf.n++;
+      perf.sum += ms;
+      perf.step += tStep;
+      perf.max = Math.max(perf.max, ms);
+      if (ms > 1) perf.over1++;
+      perf.last.push(Math.round(ms * 1000) / 1000);
+      if (perf.last.length > 900) perf.last.shift();
+    }
   };
 
   const pinDebug = (st: LayerState) => {
@@ -780,36 +416,73 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
     if (debug.at) {
       x = debug.at.x;
       y = storyTop + debug.at.y;
-    } else if (storyTitle) {
-      x = Math.min(st.vw - 160, storyTitle.x + storyTitle.w + 0.3 * (st.vw - storyTitle.x - storyTitle.w));
-      y = storyTitle.y + storyTitle.h / 2;
+    } else if (debug.mode === 'gutter' && gutter) {
+      x = gutter.x;
+      y = gutter.y;
+    } else if (debug.mode === 'text' && storyLine) {
+      x = storyLine.x + storyLine.w + 14 * S;
+      y = storyLine.y + storyLine.h * 0.5;
     } else {
-      x = st.vw * 0.75;
-      y = storyTop + 40;
+      const title = room.querySelector('#story-abisko-lake h2, #story-abisko-lake h3')?.getBoundingClientRect();
+      x = title ? Math.min(st.vw - 200, title.right + 0.42 * (st.vw - title.right)) : st.vw * 0.72;
+      y = title ? title.top + window.scrollY + title.height / 2 + 30 : storyTop + 40;
     }
     window.scrollTo({ top: y - st.vh * 0.5, behavior: 'instant' as ScrollBehavior });
-    const now = st.now;
-    if (debug.mode === 'trail') {
-      const f = add('trail', x - 260, y + 40, now);
-      for (let i = 0; i <= 26; i++) drag(f, x - 260 + i * 20, y + 40 - Math.sin(i / 5) * 30, now);
-      f.pinned = 0;
-    } else if (debug.mode === 'click') {
-      const f = add('black', x, y, now);
-      const t = debug.t;
-      f.pinned = t * 1000;
-      f.energy = Math.min(4.5, 4 + t);
-      // the run out at t seconds, as the frame loop would have it
-      f.reach = Math.min(f.max, 900 * scale * t * 0.8);
-      f.target = f.max;
+    const steps = Math.max(1, Math.round(debug.t * 60));
+    const dt = 1 / 60;
+    const v = () => ({ top: window.scrollY, h: window.innerHeight });
+    if (debug.mode === 'dwell') {
+      const g = net.dwell(x, y);
+      for (let i = 0; i < steps; i++) {
+        net.feed(g, dt);
+        net.step(dt);
+        painter.sync(net, dt, { x: 0, y: 0 }, v());
+      }
+    } else if (debug.mode === 'trail') {
+      const g = net.trail(x - 260 * S, y + 40 * S);
+      for (let i = 0; i <= 30; i++) {
+        net.drag(g, x - 260 * S + i * 18 * S, y + 40 * S - Math.sin(i / 5) * 30 * S);
+        net.step(dt);
+        painter.sync(net, dt, { x: 0, y: 0 }, v());
+      }
+      for (let i = 0; i < steps; i++) {
+        net.step(dt);
+        painter.sync(net, dt, { x: 0, y: 0 }, v());
+      }
+    } else if (debug.mode === 'ring') {
+      const rad = 150 * S;
+      const a0 = 0.4;
+      for (let i = 0; i < steps; i++) {
+        const k = i / (0.55 * 60);
+        if (Number.isInteger(k) && k < 8) {
+          const a = a0 + (k / 8) * Math.PI * 2;
+          net.click(x + Math.cos(a) * rad, y + Math.sin(a) * rad * 0.8);
+        }
+        net.step(dt);
+        net.enforce();
+        painter.sync(net, dt, { x: 0, y: 0 }, v());
+      }
     } else {
-      const f = add('dwell', x, y, now);
-      f.energy = debug.t;
-      f.target = f.max * (1 - Math.exp(-f.energy / REACH_TAU)) + Math.min(40, f.max * 0.1);
-      f.reach = f.target;
-      f.pinned = 0;
+      net.click(x, y);
+      for (let i = 0; i < steps; i++) {
+        net.step(dt);
+        net.enforce();
+        painter.sync(net, dt, { x: 0, y: 0 }, v());
+      }
     }
-    dirty = true;
+    frozen = true;
+    (window as unknown as { __iceDebugAt: unknown }).__iceDebugAt = { x, y: y - window.scrollY };
   };
 
-  return { frame, measure, wants, setPing, canvas };
+  // a debug capture: go to the ice first (the day layer calls frame() only near the day section)
+  if (debug) {
+    const go = () => {
+      measure();
+      if (!pinnedDone && zone.bottom > zone.top) window.scrollTo({ top: storyTop - window.innerHeight * 0.4, behavior: 'instant' as ScrollBehavior });
+    };
+    go();
+    window.addEventListener('load', () => setTimeout(go, 60));
+  }
+
+  return { frame, measure };
 }
