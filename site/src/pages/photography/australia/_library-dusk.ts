@@ -3,6 +3,7 @@
 // the line). Pure functions, no DOM: _library-ground.ts paints the ground (the only layer that colours it),
 // _ambient.ts fades the opener's tints, _library-entry.ts draws the lights and the line; all of them read the
 // passage's progress from passageProgress() with the room's own section geometry, so no two layers can disagree.
+// The library's date line takes its ink from labelInk() on the same ground (_library-entry.ts sets it).
 //
 // The ground at a scroll position is a vertical gradient over the whole screen (rail included): the colour at
 // screen height s (0 top, 1 bottom) is the journey's colour J at progress p + SPREAD * (s - 0.5), so the screen is
@@ -281,4 +282,37 @@ export function railHidden(p: number, vh: number, wasHidden: boolean): boolean {
   // entering: within the padded range; leaving: only once outside a range padded twice over
   const pad = (RAIL_PAD_PX / (GAP_VH * vh)) * (wasHidden ? 2 : 1);
   return p > a - pad && p < b + pad;
+}
+
+// --- the library's date line through the fall ----------------------------------------------------------------------
+
+type Rgb = [number, number, number];
+/** The ground luminance at which black and white hold the same contrast (4.58:1 each): the one ground where an ink
+ *  can switch and hold 4.5:1 on both sides of the switch. */
+export const LABEL_TURN = Math.sqrt(0.0525) - 0.05;
+const toward = (c: Rgb, end: Rgb, k: number): Rgb => c.map((v, i) => Math.round(v + (end[i] - v) * k)) as Rgb;
+/**
+ * The ink of the library's date line ("16 March 2026 · Melbourne", at the library's top) on the ground under it. The
+ * line rides up through the fall in the column, so unlike the rail it cannot step out, and no switch between the
+ * room's muted inks keeps it at 4.5:1 (both fail together from about 0.33 to 0.58 of the passage). So it keeps the
+ * room's muted ink of its side wherever that holds `min`, and elsewhere the nearest colour that does: the day ink
+ * deepened toward black over a light ground, the night ink lifted toward white over a dark one, turning sides at
+ * LABEL_TURN (a little before the room's inks flip at 2000 x 1200, the line being low on the screen then). No box,
+ * no halo. `min` keeps a margin over 4.5 for the painted gradient (sampled at nine heights, dithered: measured on
+ * screen, its mean runs up to about 2 levels darker than this model in the light half, its grain about 3 either way).
+ * Right at the turn nothing reaches `min`: there the line is black or white, 4.58:1.
+ */
+export function labelInk(ground: Rgb, min = 4.75): Rgb {
+  const light = luminance(ground) > LABEL_TURN;
+  const base = RAIL_INKS[light ? 'day' : 'night'][1];
+  if (contrast(base, ground) >= min) return base;
+  const end: Rgb = light ? [0, 0, 0] : [255, 255, 255];
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 14; i++) {
+    const m = (lo + hi) / 2;
+    if (contrast(toward(base, end, m), ground) >= min) hi = m;
+    else lo = m;
+  }
+  return toward(base, end, hi);
 }

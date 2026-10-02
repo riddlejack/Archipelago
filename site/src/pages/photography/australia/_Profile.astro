@@ -93,11 +93,11 @@ const ft = (m: number) => feetText(m, 10);
   </div>
   <About label="About this walk" class="walk__about">
     <p>
-      Two of Jack's phone photographs place the walk by their own GPS: the tripod by Weeping Rock at {t(top.utc)} and under the
+      Two of my phone photographs place the walk by their own GPS: the tripod by Weeping Rock at {t(top.utc)} and under the
       falls at {t(low.utc)}. The line is the shortest way between them along OpenStreetMap's paths, down the steps cut into the cliff: a likely route,
-      not a recorded track, drawn true to scale. Heights are from the elevation model on the clifftop; down the steps, a straight run to the
-      phone's own height reading on the ledge. The dot shows only for the tripod photograph, the one whose place on the walk is known; the others
-      are placed by area only. The shoes' place is approximate.
+      not a recorded track, drawn true to scale. Heights come from the elevation model on the clifftop, then run straight down the steps to my
+      phone's height reading on the ledge. The dot shows only for the tripod photograph; the others are placed by area only. The shoes' place
+      is approximate.
     </p>
   </About>
 </figure>
@@ -245,15 +245,13 @@ const ft = (m: number) => feetText(m, 10);
     border-radius: 2px;
     box-shadow: 0 1px 0 rgb(255 255 255 / 0.05), 0 3px 10px rgb(0 0 0 / 0.3);
   }
+  /* local builds only: a plain small-caps line in the muted ink */
   .walk__badge {
-    display: inline-block;
     margin: 0 0 5px;
-    padding: 1px 6px;
-    border: 1px solid #b07a12;
-    border-radius: 3px;
-    color: #d8a339;
-    font: 400 11px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-caps: all-small-caps;
+    letter-spacing: 0.06em;
   }
   .walk__story {
     margin: 0;

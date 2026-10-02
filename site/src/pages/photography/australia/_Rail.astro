@@ -636,14 +636,13 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
     color: var(--ink);
     text-wrap: pretty;
   }
+  /* local builds only: a plain small-caps line under the caption, in the muted ink */
   .au-draft {
-    display: inline-block;
-    margin-left: 6px;
-    padding: 0 5px;
-    border: 1px solid #b07a12;
-    border-radius: 3px;
-    color: #b07a12;
-    font-size: 11px;
+    display: block;
+    margin-top: 2px;
+    color: var(--ink-muted);
+    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-caps: all-small-caps;
     letter-spacing: 0.06em;
   }
   /* Below 960 px the rail is a header at the top of the page: no instruments there (they would read nothing). */

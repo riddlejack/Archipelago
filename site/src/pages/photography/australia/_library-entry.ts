@@ -1,8 +1,8 @@
 // The way into the library: the passage (the 70vh gap between the opener and the reading room) where the light falls
 // the way eyes adjust walking indoors in the evening, from the sand to black. Its ground is _library-ground.ts (painted
 // from _library-dusk.ts, the one place its colours, its progress and its timings come from); this file sets where the
-// room's inks switch (the gap's data-swap), draws the green lights, shows the line, and hides the rail through the
-// stretch where no ink can be read.
+// room's inks switch (the gap's data-swap), draws the green lights, shows the line, hides the rail through the
+// stretch where no ink can be read, and gives the library's date line its own ink through the fall (labelInk).
 //
 // The lights (Jack's third review: placed at random like fireflies, sinking and shimmering, adrift, over the rail as well): the library's green lamps adrift in the
 // dark, over the whole screen, rail included (a fixed canvas over the grounds and under the page, so the rail's text
@@ -17,7 +17,7 @@
 //
 // Debug: ?entry=0.6 pins the passage's progress (0..1) for every layer of the passage.
 import type { LayerState } from '../../../components/room/layers';
-import { GAP_VH, LINE_AT, MARGINS_FROM, SWAP, groundAt, lightDensity, lightVis, lineOpacity, passageAt, railHidden } from './_library-dusk';
+import { GAP_VH, LINE_AT, MARGINS_FROM, RAIL_INKS, SWAP, groundAt, labToRgb, labelInk, lightDensity, lightVis, lineOpacity, passageAt, railHidden } from './_library-dusk';
 
 const smooth = (x: number) => {
   const t = Math.min(1, Math.max(0, x));
@@ -66,6 +66,20 @@ export function mountEntry(host: HTMLElement, _sky: HTMLElement | null, opts: { 
   // inline opacity and visibility on .rail; the two passages are never on screen together.
   const rail = room?.querySelector<HTMLElement>('.rail') ?? null;
   let railGone = false;
+  // The library's date line rides up through the fall in the column: its ink follows the ground under its middle
+  // (labelInk), inline only where that differs from the room's muted ink, so the room's own ink takes over seamlessly.
+  const label = room?.querySelector<HTMLElement>('#library > .visit__label') ?? null;
+  let labelMid = 0; // the line of text's middle below the library's top, px
+  let lastLabel = '';
+  const measureLabel = () => {
+    const sec = label?.parentElement;
+    if (!label || !sec) return;
+    const cs = getComputedStyle(label);
+    const pt = parseFloat(cs.paddingTop) || 0;
+    const pb = parseFloat(cs.paddingBottom) || 0;
+    const r = label.getBoundingClientRect();
+    labelMid = r.top - sec.getBoundingClientRect().top + pt + (r.height - pt - pb) / 2;
+  };
 
   // the canvas: fixed over the whole screen, over the grounds (the sky host, the living ground's fields) and under the
   // page (z-index 0, after them in the room; the column and the rail stand at 1 and 2)
@@ -107,6 +121,7 @@ export function mountEntry(host: HTMLElement, _sky: HTMLElement | null, opts: { 
     const r = host.getBoundingClientRect();
     colL = r.left;
     colR = r.right;
+    measureLabel();
   };
   new ResizeObserver(() => {
     const r = host.getBoundingClientRect();
@@ -246,6 +261,19 @@ export function mountEntry(host: HTMLElement, _sky: HTMLElement | null, opts: { 
         rail.style.visibility = gone ? 'hidden' : '';
       }
       if (st.vw !== vw || st.vh !== vh) layout(st.vw, st.vh);
+      if (label) {
+        const lib = st.sections.find((s) => s.id === 'library');
+        let ink = '';
+        if (p !== null && lib && p < 1) {
+          const s = (lib.top - st.scrollY + labelMid) / st.vh;
+          if (s > -0.05 && s < 1.05) {
+            const c = labelInk(labToRgb(groundAt(p, s)));
+            const muted = RAIL_INKS[room?.dataset.ink === 'day' ? 'day' : 'night'][1];
+            if (c.some((v, i) => v !== muted[i])) ink = `rgb(${c.join(' ')})`;
+          }
+        }
+        if (ink !== lastLabel) label.style.color = lastLabel = ink;
+      }
       const density = p === null ? 0 : lightDensity(p);
       const isStill = opts.still || st.reducedMotion || st.vw < 960;
       busy = false;

@@ -2,7 +2,7 @@
 //
 // The profile shows only while the mountains are on screen (after the fog has turned the ground), and draws its line
 // once, the first time. The dot sits on the walk for the photograph in view when its place is known; for the others
-// the note under the profile says they are placed by area only.
+// there is no dot.
 //
 // The shoes (_mountains-shoes.ts) sit on the steps as a small pale mark; on hover or focus a vignette opens under the
 // profile, drawn on paper in the hand of Abisko's sled team, where a loose lace swings and settles and a drip gathers at
@@ -17,17 +17,12 @@ export function mountWalk(room: HTMLElement) {
   const fig = room.querySelector<HTMLElement>('[data-walk]');
   if (!fig) return null;
   const dot = fig.querySelector<SVGGElement>('[data-walk-dot]');
-  const note = fig.querySelector<HTMLElement>('[data-walk-note]');
   const btn = fig.querySelector<HTMLButtonElement>('[data-walk-shoes]');
   const canvas = fig.querySelector<HTMLCanvasElement>('[data-walk-shoes-canvas]');
   const story = fig.querySelector<HTMLElement>('[data-walk-story]');
   const known = JSON.parse(fig.dataset.known ?? '{}') as Record<string, { x: number; y: number }>;
-  const mountainIds = new Set<string>(
-    [...room.querySelectorAll<HTMLElement>('#mountains figure[data-photo]')].map((f) => f.dataset.photo ?? ''),
-  );
   const poke = new URLSearchParams(location.search).get('shoes') === 'poke';
   let shown = false;
-  let lastNote = '';
   let hoverAt = -1e9;
   let hovering = false;
   let hideTimer = 0;
@@ -131,15 +126,6 @@ export function mountWalk(room: HTMLElement) {
           dot.setAttribute('transform', `translate(${k.x.toFixed(1)} ${k.y.toFixed(1)})`);
           dot.style.opacity = '1';
         } else dot.style.opacity = '0';
-      }
-      const txt = k
-        ? 'The photograph in view: here, by its own GPS.'
-        : mountainIds.has(id)
-          ? 'The photograph in view: Blue Mountains, area only, so no place on the walk.'
-          : ' ';
-      if (note && txt !== lastNote) {
-        note.textContent = txt;
-        lastNote = txt;
       }
       draw(st.now, st.reducedMotion);
       void hovering;
