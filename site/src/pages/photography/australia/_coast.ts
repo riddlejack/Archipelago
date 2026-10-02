@@ -3,8 +3,8 @@
 //   and the rail's fade over it;
 // - the sand page under the coast: grain, wind ripples, a cast by group, and the sun's shadows (_coast-sand.ts);
 // - the gull in its strip above Untitled-29 (_gull.ts, drawn by _gull-draw.ts);
-// - the coast chart in the rail (_Chart.astro): moved into the rail's `chart` slot, shown while the coast is on
-//   screen, its dot and the tide plot's mark following the photograph in view.
+// - the coast chart in the rail (_Chart.astro): moved into the rail's `chart` slot (_Rail.astro decides when it
+//   shows), its dot following the photograph in view.
 // Each runs on its own clock and rests while off screen. Nothing here covers a photograph.
 //
 // Debug: ?coast=water:off; ?chart=dot:untitled-28 (hold the chart's dot on that photograph); the parts' own
@@ -35,8 +35,7 @@ let railGone = false;
 let title: ReturnType<typeof mountWaterTitle> | null = null;
 let lastNow = 0;
 let chart: HTMLElement | null = null;
-let chartGeo: { places: Record<string, [number, number, string, number, string]>; timeOnly: Record<string, [number, string]> } | null = null;
-let chartShown = false;
+let chartGeo: { places: Record<string, [number, number, string]> } | null = null;
 let chartId = '';
 let coastSec: HTMLElement | null = null;
 
@@ -68,10 +67,7 @@ function setChart(id: string | null) {
   if (key === chartId) return;
   chartId = key;
   const dot = chart.querySelector<SVGGElement>('[data-chart-dot]');
-  const now = chart.querySelector<SVGLineElement>('[data-chart-now]');
-  const at = chart.querySelector<HTMLElement>('[data-chart-at]');
   const pl = id ? chartGeo.places[id] : undefined;
-  const tm = id ? chartGeo.timeOnly[id] : undefined;
   if (dot) {
     if (pl) {
       dot.style.transform = `translate(${pl[0]}px, ${pl[1]}px)`;
@@ -79,13 +75,6 @@ function setChart(id: string | null) {
       dot.style.opacity = '1';
     } else dot.style.opacity = '0';
   }
-  if (now) {
-    if (tm && tm[1]) {
-      now.style.transform = `translate(${tm[0]}px, 0px)`;
-      now.style.opacity = '1';
-    } else now.style.opacity = '0';
-  }
-  if (at) at.textContent = tm?.[1] ?? '';
 }
 
 registerRoomLayer('australia', {
@@ -142,20 +131,11 @@ registerRoomLayer('australia', {
       }
     }
     void dt;
-    // the chart: in the rail while the coast is on screen
-    if (chart && coastSec) {
-      const r = coastSec.getBoundingClientRect();
-      // with a margin each way, so scrolling back and forth at the coast's head or foot does not toggle it
-      const on = chartShown ? r.top < st.vh * 0.7 && r.bottom > st.vh * 0.2 : r.top < st.vh * 0.5 && r.bottom > st.vh * 0.4;
-      if (on !== chartShown) {
-        chartShown = on;
-        chart.hidden = !on;
-      }
-      if (on) {
-        const pin = chartQ?.startsWith('dot:') ? DOT_NAMES[chartQ.slice(4).toLowerCase()] ?? chartQ.slice(4) : null;
-        const id = pin ?? (st.active && st.active.section === 'coast' ? st.active.id : null);
-        if (id) setChart(id);
-      }
+    // the chart's dot on the coast's photograph in view (the rail shows the chart; no layout is read here)
+    if (chart) {
+      const pin = chartQ?.startsWith('dot:') ? DOT_NAMES[chartQ.slice(4).toLowerCase()] ?? chartQ.slice(4) : null;
+      const id = pin ?? (st.active && st.active.section === 'coast' ? st.active.id : null);
+      if (id) setChart(id);
     }
   },
 });

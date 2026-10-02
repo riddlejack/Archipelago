@@ -1,5 +1,6 @@
 ---
-// The trip on one small map, for the rail at the opener: south-east Australia with its real coast and shaded relief,
+// The trip on one small map, the rail's instrument at the opener (_Rail.astro renders it, the dot on the Twelve
+// Apostles; the lab page lab/australia-tripmap shows it alone): south-east Australia with its real coast and shaded relief,
 // the room's three places with the day I was at each, and a dot on the place of the section in view. Set the place
 // from outside with the figure's data-place attribute (melbourne | coast | mountains), or setTripMapPlace() in
 // _trip-map.ts: the dot glides there (a CSS transition; nothing runs while it rests, nothing moves under reduced
@@ -17,7 +18,7 @@
 import map from './_tripmap.json';
 import reliefImg from './_tripmap-relief.webp';
 import { content } from '../../../lib/content';
-import { KM_PER_MILE } from '../../../components/ledger/units';
+import { KM_PER_MILE, feetText } from '../../../components/ledger/units';
 import { PHOTO, australiaRoom } from './_room';
 import { geodesicKm, project, unitsPerMetre, type TripPlace } from './_trip-map';
 import About from './_About.astro';
@@ -52,9 +53,10 @@ const day = (section: string) => {
 
 // Label offsets from the place (map units) and alignment: chosen to clear the coast, the dot and the lines.
 const PLACES: { id: TripPlace; name: string; photo: string; section: string; lx: number; ly: number; anchor: 'start' | 'end' | 'middle' }[] = [
-  { id: 'melbourne', name: 'Melbourne', photo: PHOTO.lone, section: 'library', lx: 6, ly: 10, anchor: 'start' },
+  // beside the dot, high enough that its date clears the Twelve Apostles' name below
+  { id: 'melbourne', name: 'Melbourne', photo: PHOTO.lone, section: 'library', lx: 6, ly: 4, anchor: 'start' },
   // in Bass Strait under the dot, clear of Cape Otway above and King Island below
-  { id: 'coast', name: 'Twelve Apostles', photo: PHOTO.apostles, section: 'coast', lx: -6, ly: 16.5, anchor: 'start' },
+  { id: 'coast', name: 'Twelve Apostles', photo: PHOTO.apostles, section: 'coast', lx: -6, ly: 19, anchor: 'start' },
   { id: 'mountains', name: 'Blue Mountains', photo: PHOTO.tripod, section: 'mountains', lx: -7, ly: -1, anchor: 'end' },
 ];
 const places = PLACES.map((p) => {
@@ -93,13 +95,8 @@ const barMi = 100;
 const bar = barMi * KM_PER_MILE * 1000 * unitsPerMetre(P);
 const barX = W - 12 - bar;
 const barY = H - 10;
-
-// The seas named, in the open water: the Tasman off the south coast of New South Wales, Bass Strait between King
-// Island and Flinders Island.
-const seas = [
-  { name: 'Tasman Sea', lon: 151.25, lat: -36.15 },
-  { name: 'Bass Strait', lon: 146.0, lat: -39.75 },
-].map((s) => ({ name: s.name, xy: project(P, s.lon, s.lat) }));
+// (The seas are not named: in the rail every label is at least 11 px, and at that size the names of the Tasman Sea
+// and Bass Strait crowded the places, which matter more.)
 
 const dotAt = Object.fromEntries(places.map((p) => [`--at-${p.id}`, `translate(${f(p.x)}px, ${f(p.y)}px)`]));
 const style = Object.entries(dotAt)
@@ -124,13 +121,6 @@ const mountainsMi = measures.find((m) => m.id === 'mountains')!.mi;
     <image class="tmap__relief" href={reliefImg.src} x="0" y="0" width={W} height={H} preserveAspectRatio="none" />
     <path class="tmap__border" d={map.border} />
     <path class="tmap__coast" d={map.land} />
-    {
-      seas.map((s) => (
-        <text class="tmap__sea-label" x={f(s.xy[0])} y={f(s.xy[1])} text-anchor="middle">
-          {s.name}
-        </text>
-      ))
-    }
 
     {
       measures.map((m) => (
@@ -146,7 +136,7 @@ const mountainsMi = measures.find((m) => m.id === 'mountains')!.mi;
           <circle class="tmap__mark" cx={f(p.x)} cy={f(p.y)} r="2.1" />
           <text x={f(p.x + p.lx)} y={f(p.y + p.ly)} text-anchor={p.anchor}>
             <tspan class="tmap__name">{p.name}</tspan>
-            <tspan class="tmap__date" x={f(p.x + p.lx)} dy="9.5">{p.date}</tspan>
+            <tspan class="tmap__date" x={f(p.x + p.lx)} dy="12">{p.date}</tspan>
           </text>
         </g>
       ))
@@ -178,21 +168,23 @@ const mountainsMi = measures.find((m) => m.id === 'mountains')!.mi;
       straight line from there is true to scale.
     </p>
     <p>
-      Coast and the Victoria–New South Wales border from Natural Earth. Relief shaded from the Copernicus DEM at about 500 m, lit from the
-      north-west, its heights exaggerated {times} so the ranges show at this size.
+      Coast and the Victoria–New South Wales border from Natural Earth. Relief shaded from the Copernicus elevation model at about{' '}
+      {feetText(map.relief.cell_m, 100)}, lit from the north-west, its heights exaggerated {times} so the ranges show at this size.
     </p>
   </About>
 </figure>
 
 <style>
   .tmap {
-    /* the map's tones, from the room's inks: the day (sand) scheme, and the night one under [data-ink='night'] */
+    /* the map's tones, from the room's inks: the day (sand) scheme, and the night one under [data-ink='night']. By day
+       the sea is a cool veil over whatever ground is behind it (in the rail at the opener the sky's pale blue fading
+       to sand), not a colour of its own, so the map never sits on the ground as a warm card; the land is paper. */
     --tm-land: color-mix(in oklab, var(--ambient, #eddbc5) 82%, #fffaf0);
-    --tm-sea: color-mix(in oklab, var(--ambient, #eddbc5) 76%, #7c9ea3);
+    --tm-sea: color-mix(in oklab, #4d7d8c 20%, transparent);
     --tm-coast: color-mix(in oklab, var(--ink) 38%, transparent);
     --tm-border: color-mix(in oklab, var(--ink) 30%, transparent);
     --tm-relief: 0.9;
-    --tm-halo: color-mix(in oklab, var(--ambient, #eddbc5) 70%, #fffaf0);
+    --tm-halo: color-mix(in oklab, #fffaf0 60%, transparent);
     --tm-pin-edge: #fffaf2;
     position: relative;
     margin: 0;
@@ -209,8 +201,8 @@ const mountainsMi = measures.find((m) => m.id === 'mountains')!.mi;
     --tm-pin-edge: rgb(0 0 0 / 0.7);
   }
   .tmap__head {
-    font: 600 9.5px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    letter-spacing: 0.12em;
+    font: 600 11px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--ink-muted);
   }
@@ -243,11 +235,7 @@ const mountainsMi = measures.find((m) => m.id === 'mountains')!.mi;
     stroke-dasharray: 0.5 2.2;
     stroke-linecap: round;
   }
-  .tmap__sea-label {
-    fill: color-mix(in oklab, var(--ink) 50%, transparent);
-    font: italic 400 8.5px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-    letter-spacing: 0.04em;
-  }
+  /* (labels: 11 map units, about 11.2 px in the rail at 2000 px; nothing smaller) */
   .tmap text {
     font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
     font-variant-numeric: tabular-nums;
@@ -260,15 +248,15 @@ const mountainsMi = measures.find((m) => m.id === 'mountains')!.mi;
   }
   .tmap__name {
     fill: var(--ink);
-    font-size: 9px;
-    letter-spacing: 0.02em;
+    font-size: 11px;
+    letter-spacing: 0.01em;
     opacity: 0.72;
     transition: opacity 500ms ease;
   }
   .tmap__date {
     fill: var(--ink-muted);
-    font-size: 8px;
-    letter-spacing: 0.02em;
+    font-size: 11px;
+    letter-spacing: 0.01em;
   }
   .tmap[data-place='melbourne'] [data-for='melbourne'] .tmap__name,
   .tmap[data-place='coast'] [data-for='coast'] .tmap__name,
@@ -343,7 +331,7 @@ const mountainsMi = measures.find((m) => m.id === 'mountains')!.mi;
   }
   .tmap__scale text {
     fill: var(--ink-muted);
-    font-size: 8.5px;
+    font-size: 11px;
   }
   @media (prefers-reduced-motion: no-preference) {
     .tmap__dot {

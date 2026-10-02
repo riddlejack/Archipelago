@@ -3,7 +3,7 @@
 // phone photographs whose own GPS places them (4:28 pm at the top, by Weeping Rock; 5:47 pm on the ledge below the
 // cliff), along OpenStreetMap's paths (pipeline/australia_mountains.py writes walk.json). Drawn true to scale, one foot
 // across for one foot down. The dot marks the photograph in view where its place is known (only the tripod photograph
-// is: the others are area only, and the caption says so). The shoes stand on the steps, about where Untitled-34 was
+// is: for the others there is simply no dot). The shoes stand on the steps, about where Untitled-34 was
 // taken (approximate): Jack left them on a rock there. A hover or focus on them settles a lace, lets a drip fall, and
 // shows his line (a draft, local builds only, until he approves it). _mountains-walk.ts runs it.
 import walk from '../../../atmosphere/records/generated/australia/walk.json';
@@ -62,23 +62,11 @@ const ft = (m: number) => feetText(m, 10);
       </defs>
       <path class="walk__ground" d={ground} />
       <path class="walk__line" data-walk-line d={d} pathLength="1" />
-      <g class="walk__hit" tabindex="0" role="img" aria-label="The path" data-tip={`The way between the two phone photographs along OpenStreetMap's paths, ${ft(len)}; true to scale, a foot across for a foot down. Heights from the elevation model on the clifftop; down the steps, a straight run to the phone's own height reading on the ledge.`}>
-        <path d={d} />
-      </g>
-      <g class="walk__steps" tabindex="0" role="img" aria-label="The steps" data-tip="Steps, from OpenStreetMap: the stair cut into the cliff from the clifftop down to the ledge.">
-        <rect x={f(x(stepsFrom))} y={f(y(pts.find((p) => p.steps)!.h) - 6)} width={f(x(stepsTo) - x(stepsFrom))} height={f(y(hMin) - y(pts.find((p) => p.steps)!.h) + 10)} />
-        <text class="walk__label" x={f(x(stepsFrom) + 18)} y={f(y(pts.find((p) => p.steps)!.h) - 3)}>steps</text>
-      </g>
-      <g class="walk__end" tabindex="0" role="img" aria-label={`${t(top.utc)}, the top`} data-tip={`${t(top.utc)}: Jack's phone photograph of his tripod in the creek by Weeping Rock, placed by its own GPS (within ${Math.round(top.h_error_m * 3.28)} ft).`}>
-        <circle class="walk__endhit" cx={f(x(top.s_m))} cy={f(y(dotH))} r="9" />
-        <circle class="walk__fix" cx={f(x(top.s_m))} cy={f(y(dotH))} r="2" />
-        <text class="walk__label walk__label--muted" x={f(x(top.s_m))} y={f(y(dotH) - 8)}>{t(top.utc)}</text>
-      </g>
-      <g class="walk__end" tabindex="0" role="img" aria-label={`${t(low.utc)}, the ledge`} data-tip={`${t(low.utc)}: Jack's phone photographs of the tripod under the falls, the lowest place the phone recorded, on the ledge below the cliff (GPS within ${Math.round(low.h_error_m * 3.28)} ft; its height reading ${ft(low.gps_alt_m)}).`}>
-        <circle class="walk__endhit" cx={f(x(low.s_m))} cy={f(y(low.gps_alt_m))} r="9" />
-        <circle class="walk__fix" cx={f(x(low.s_m))} cy={f(y(low.gps_alt_m))} r="2" />
-        <text class="walk__label walk__label--muted" x={f(x(low.s_m))} y={f(y(low.gps_alt_m) + 13)} text-anchor="end">{t(low.utc)}</text>
-      </g>
+      <text class="walk__label" x={f(x(stepsFrom) + 18)} y={f(y(pts.find((p) => p.steps)!.h) - 3)}>steps</text>
+      <circle class="walk__fix" cx={f(x(top.s_m))} cy={f(y(dotH))} r="2" />
+      <text class="walk__label walk__label--muted" x={f(x(top.s_m))} y={f(y(dotH) - 8)}>{t(top.utc)}</text>
+      <circle class="walk__fix" cx={f(x(low.s_m))} cy={f(y(low.gps_alt_m))} r="2" />
+      <text class="walk__label walk__label--muted" x={f(x(low.s_m))} y={f(y(low.gps_alt_m) - 8)} text-anchor="end">{t(low.utc)}</text>
       <text class="walk__axis" x={X0} y={VH - 1}>{ft(len)} of path</text>
       <text class="walk__axis" x={X1} y={VH - 1} text-anchor="end">{ft(hMax - hMin)} down</text>
       <g class="walk__dot" data-walk-dot style="opacity:0">
@@ -90,7 +78,6 @@ const ft = (m: number) => feetText(m, 10);
       <canvas data-walk-shoes-canvas aria-hidden="true"></canvas>
     </button>
   </div>
-  <p class="walk__note" data-walk-note aria-live="polite">&nbsp;</p>
   <div class="walk__line-box" id="walk-shoes-line" data-walk-story hidden>
     <canvas class="walk__vignette" data-walk-vignette role="img" aria-label="Ink and wash drawing: a pair of wet trail shoes on a sandstone step, one tipped on its side against the other, laces loose, a puddle and a fern beside them"></canvas>
     {
@@ -108,7 +95,9 @@ const ft = (m: number) => feetText(m, 10);
     <p>
       Two of Jack's phone photographs place the walk by their own GPS: the tripod by Weeping Rock at {t(top.utc)} and under the
       falls at {t(low.utc)}. The line is the shortest way between them along OpenStreetMap's paths, down the steps cut into the cliff: a likely route,
-      not a recorded track, drawn true to scale. Only the tripod photograph's place is known; the shoes' place is approximate.
+      not a recorded track, drawn true to scale. Heights are from the elevation model on the clifftop; down the steps, a straight run to the
+      phone's own height reading on the ledge. The dot shows only for the tripod photograph, the one whose place on the walk is known; the others
+      are placed by area only. The shoes' place is approximate.
     </p>
   </About>
 </figure>
@@ -123,8 +112,8 @@ const ft = (m: number) => feetText(m, 10);
 
   .walk__what {
     margin: 0;
-    font: 600 9.5px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    letter-spacing: 0.12em;
+    font: 600 11px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--ink-muted);
   }
@@ -153,42 +142,15 @@ const ft = (m: number) => feetText(m, 10);
     stroke-dashoffset: 0;
     transition: stroke-dashoffset 2.4s cubic-bezier(0.3, 0.1, 0.2, 1);
   }
-  .walk__hit path {
-    fill: none;
-    stroke: transparent;
-    stroke-width: 10;
-    pointer-events: stroke;
-    cursor: help;
-  }
-  .walk__steps rect {
-    fill: transparent;
-    cursor: help;
-  }
-  .walk__hit,
-  .walk__steps,
-  .walk__end {
-    outline: none;
-  }
-  .walk__hit:focus-visible path,
-  .walk__steps:focus-visible rect,
-  .walk__end:focus-visible circle {
-    stroke: color-mix(in oklab, #e6e1d6 60%, transparent);
-    stroke-width: 1;
-  }
-  .walk__end {
-    cursor: help;
-  }
-  .walk__endhit {
-    fill: transparent;
-  }
   .walk__fix {
     fill: #e6e1d6;
     opacity: 0.75;
   }
+  /* (11 profile units: about 11.2 px in the rail at 2000 px; nothing smaller) */
   .walk__label,
   .walk__axis {
     fill: var(--ink-muted);
-    font: 400 9.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 11px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.02em;
     paint-order: stroke;
@@ -234,12 +196,6 @@ const ft = (m: number) => feetText(m, 10);
     height: 100%;
     pointer-events: none;
   }
-  .walk__note {
-    margin: 0;
-    min-height: 2.9em; /* two lines reserved: the note changes length with the photograph, nothing below may jump */
-    font: 400 11px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    color: var(--ink-muted);
-  }
   /* The shoes' card takes the profile's place, in the same spot (the pointer on the shoes is then on the card, which
      keeps it open): the profile fades out under it and comes back when it closes. No panel: the rail's own ground. */
   .walk > * {
@@ -251,24 +207,20 @@ const ft = (m: number) => feetText(m, 10);
   .walk__plot {
     grid-row: 2;
   }
-  .walk__note {
+  .walk > :global(.au-about) {
     grid-row: 3;
   }
-  .walk > :global(.au-about) {
-    grid-row: 4;
-  }
   .walk__what,
-  .walk__plot,
-  .walk__note {
+  .walk__plot {
     transition: opacity 240ms ease, visibility 0s linear 0s;
   }
-  .walk:has(> .walk__line-box:not([hidden])) > :is(.walk__what, .walk__plot, .walk__note) {
+  .walk:has(> .walk__line-box:not([hidden])) > :is(.walk__what, .walk__plot) {
     opacity: 0;
     visibility: hidden;
     transition: opacity 240ms ease, visibility 0s linear 240ms;
   }
   .walk__line-box {
-    grid-row: 1 / 4;
+    grid-row: 1 / 3;
     z-index: 2;
     display: block;
     align-self: stretch;
@@ -300,7 +252,7 @@ const ft = (m: number) => feetText(m, 10);
     border: 1px solid #b07a12;
     border-radius: 3px;
     color: #d8a339;
-    font: 400 10px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 11px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
     letter-spacing: 0.04em;
   }
   .walk__story {

@@ -1,7 +1,7 @@
 ---
 // The reading room's plan, small, in the rail while the library is in view: the octagon, the dais, the desks and
 // tables as the passage draws them, and where Jack stood for the photograph in view with the cone of his lens
-// (read by eye from each photograph: approximate, and labelled so). _Rail.astro moves it into the rail and shows it
+// (read by eye from each photograph: approximate, as its About says). _Rail.astro moves it into the rail and shows it
 // while the library is across the middle of the screen; _library-rail.ts swings the cone to each photograph.
 import { G } from './_library-plan';
 import { VIEWS, SUBJECTS } from './_library-views';
@@ -11,7 +11,7 @@ const W = 280;
 const S = 92; // px per plan unit
 const CX = W / 2;
 const CY = S * 1.12 + 4;
-const HGT = Math.round(CY + S * 1.12 + 4);
+const HGT = Math.round(CY + S * 1.2 + 4); // room under the octagon for the reader's label
 const P = (x: number, y: number) => [CX + x * S, CY - y * S];
 const f = (n: number) => n.toFixed(1);
 const oct = (r: number) => {
@@ -36,23 +36,24 @@ const tables = Array.from({ length: 8 }, (_, k) => {
   const [x, y] = P(G.tableR * Math.cos((a * Math.PI) / 180), G.tableR * Math.sin((a * Math.PI) / 180));
   return { x: f(x), y: f(y), rot: f(-a) };
 });
-const views = Object.fromEntries(Object.entries(VIEWS).map(([id, v]) => [id, { x: v.x, y: v.y, dir: v.dir, fov: v.fov, where: v.where, level: v.level }]));
+const views = Object.fromEntries(Object.entries(VIEWS).map(([id, v]) => [id, { x: v.x, y: v.y, dir: v.dir, fov: v.fov, level: v.level }]));
 const geometry = { W, S, CX, CY };
-const subj = Object.values(SUBJECTS).map((t) => {
+// how far out from its table each label sits (plan units): the sleeper's in the corner past the gallery's diagonal,
+// the reader's just outside the room under her table, clear of the desks
+const OUT: Record<string, number> = { reader: 0.56, sleeper: 0.2 };
+const subj = Object.entries(SUBJECTS).map(([key, t]) => {
   const [x, y] = P(t.x, t.y);
   // the label outward from the centre, away from the desks
   const ax = t.x / Math.hypot(t.x, t.y);
   const ay = t.y / Math.hypot(t.x, t.y);
-  const [lx, ly] = P(t.x + ax * 0.2, t.y + ay * 0.2);
+  const k = OUT[key] ?? 0.2;
+  const [lx, ly] = P(t.x + ax * k, t.y + ay * k);
   return { x: f(x), y: f(y), lx: f(lx), ly: f(ly), label: t.label, anchor: ax < -0.3 ? 'end' : ax > 0.3 ? 'start' : 'middle' };
 });
 ---
 
 <figure class="lplan" data-au-plan data-geometry={JSON.stringify(geometry)} data-views={JSON.stringify(views)} hidden aria-label="Plan of the La Trobe Reading Room, with where I stood for the photograph in view (approximate)">
-  <figcaption class="lplan__head">
-    <span class="lplan__title">The reading room</span>
-    <span class="lplan__where" data-plan-where>&nbsp;</span>
-  </figcaption>
+  <figcaption class="lplan__head">The reading room</figcaption>
   <svg viewBox={`0 0 ${W} ${HGT}`} role="img" aria-hidden="true">
     <defs>
       <clipPath id="lplan-room"><path d={oct(1.09)} /></clipPath>
@@ -76,13 +77,13 @@ const subj = Object.values(SUBJECTS).map((t) => {
       </g>
     ))}
     <circle class="lplan__dot" data-plan-dot cx={CX} cy={CY} r="3.4" />
-    <path class="lplan__hit" d={oct(1.06)} tabindex="0" data-tip="Where I stood for the photograph in view (a ring on the gallery, filled on the floor) and which way the lens looked: read by eye from the photograph, so approximate. The dashed line is the gallery that runs round the room above the floor. The two small dots are the reader's table and the sleeper's." />
   </svg>
   <About label="About this plan" class="lplan__about">
     <p>
-      The room as the large plan in this section draws it, from my photographs, not surveyed. The dot is where I stood (a ring on the gallery, filled
-      on the floor) and the wedge what the lens took in (30 mm on a cropped sensor, about 43° across). Places and directions are read by eye from each photograph, so they
-      are approximate. The four-fold photographs share the cones of the frames they are made from.
+      The room as the large plan in this section draws it, from my photographs, not surveyed. The dot is where I stood: a ring on the gallery
+      that runs round the room above the floor (the dashed line), filled on the floor. The wedge is what the lens took in (30 mm on a cropped
+      sensor, about 43° across). Places and directions are read by eye from each photograph, so they are approximate. The four-fold photographs
+      share the cones of the frames they are made from.
     </p>
     <p>Look behind the reader: the sleeper in orange is three tables back.</p>
   </About>
@@ -96,20 +97,9 @@ const subj = Object.values(SUBJECTS).map((t) => {
     gap: 8px;
   }
   .lplan__head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
-    font: 400 11px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
-  }
-  .lplan__title {
-    font-weight: 600;
-    font-size: 9.5px;
-    letter-spacing: 0.12em;
+    font: 600 11px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: var(--ink-muted);
-  }
-  .lplan__where {
     color: var(--ink-muted);
   }
   .lplan > svg {
@@ -170,20 +160,11 @@ const subj = Object.values(SUBJECTS).map((t) => {
     fill: #f1e2c4;
     fill-opacity: 0.85;
   }
+  /* (11 plan units: about 11.2 px in the rail at 2000 px) */
   .lplan__subj text {
     fill: var(--ink-muted);
-    font: italic 400 8px/1 var(--serif, ui-serif, Georgia, serif);
-    letter-spacing: 0.02em;
-  }
-  .lplan__hit {
-    fill: transparent;
-    stroke: none;
-    cursor: help;
-    outline: none;
-  }
-  .lplan__hit:focus-visible {
-    stroke: color-mix(in oklab, var(--ink) 30%, transparent);
-    stroke-width: 1;
+    font: italic 400 11px/1 var(--serif, ui-serif, Georgia, serif);
+    letter-spacing: 0.01em;
   }
 
   /* Below the pinned rail's width the rail is a header at the top of the page, not beside the photographs: the

@@ -9,7 +9,7 @@
 //   gull          a strip in the SAND group, above its first row
 //   fog           inside the 130vh gap between the coast and the mountains
 //   valley        a band at the head of the mountains section
-//   rail: plan, chart, profile (one instrument per section, in the rail under the caption; _Rail.astro)
+//   rail: map, plan, chart, profile (one instrument per section, the map on the opener, in the rail under the caption; _Rail.astro)
 import type { RoomConfig, RoomItem } from '../../../components/room/room';
 import { content, type Photo } from '../../../lib/content';
 import registration from '../../../atmosphere/records/generated/australia/registration.json';
@@ -79,7 +79,7 @@ export const SLOTS = {
   gull: { name: 'gull', px: 160 },
   fog: { name: 'fog', gapVh: 130 },
   valley: { name: 'valley', vh: 200 }, // the arrival scene's spacer (_Valley.astro, SCENE in _mountains-valley.ts)
-  rail: ['plan', 'chart', 'profile'],
+  rail: ['map', 'plan', 'chart', 'profile'],
 } as const;
 
 /** "How it was taken": a hover on the photograph shows, in the rail, the photograph of it being taken. */

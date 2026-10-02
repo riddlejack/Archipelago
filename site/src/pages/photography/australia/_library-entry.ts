@@ -19,10 +19,6 @@
 import type { LayerState } from '../../../components/room/layers';
 import { GAP_VH, LINE_AT, MARGINS_FROM, SWAP, groundAt, lightDensity, lightVis, lineOpacity, passageAt, railHidden } from './_library-dusk';
 
-// the passage's progress, for the rail's meter (null when the passage is not on screen)
-let progress: number | null = null;
-export const entryProgress = () => progress;
-
 const smooth = (x: number) => {
   const t = Math.min(1, Math.max(0, x));
   return t * t * (3 - 2 * t);
@@ -237,7 +233,6 @@ export function mountEntry(host: HTMLElement, _sky: HTMLElement | null, opts: { 
       const dt = Math.min(0.1, Math.max(0, t - lastT));
       lastT = t;
       const p = passageAt(st);
-      progress = p !== null && p > -0.02 && p < 1.02 ? Math.min(1, Math.max(0, p)) : null;
       (window as unknown as { __entryP?: number | null }).__entryP = p;
       if (line) {
         const o = (p === null ? 0 : lineOpacity(p)).toFixed(3);

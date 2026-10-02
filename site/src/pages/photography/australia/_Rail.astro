@@ -1,22 +1,26 @@
 ---
 // The Australia rail, under the room's title and dates (Room.astro): the caption of the photograph in view, then the
-// section's one instrument: the reading room's plan in the library, the coast's chart on the coast, the walk down at
-// Wentworth Falls in the mountains; nothing on the opener or in the passages. The instruments share one stage and
-// crossfade in place when the section changes (with hysteresis at the boundaries). "How it was taken" (a hover on
-// Untitled-20 or on the gull photograph) takes the instrument's place while it shows and gives it back after a short
-// grace. Each instrument's "About" (_About.astro) opens inline under its summary, one at a time, and closes when its
-// instrument leaves. The rail fits the window at rest; only a window too short for an open About lets it scroll, under
-// the pointer, with no scrollbar.
-// The instruments are drawn and driven by other files (_PlanRail, _Chart, _Profile and their scripts); this file moves
-// them into their places here and decides which one shows.
+// section's one instrument: the trip map on the opener, the reading room's plan in the library, the coast's chart on
+// the coast, the walk down at Wentworth Falls in the mountains; nothing in the passages. The instruments share one
+// stage and crossfade in place when the section changes (with hysteresis at the boundaries). "How it was taken" (a
+// hover on Untitled-20 or on the gull photograph) takes the instrument's place while it shows and gives it back after a
+// short grace. Each instrument's "About" (_About.astro) opens inline under its summary, one at a time, and closes when
+// its instrument leaves. The rail fits the window at rest; only a window too short for an open About lets it scroll,
+// under the pointer, with no scrollbar.
+// The map is drawn here (_TripMap.astro; its dot stays on the Twelve Apostles, the opener's place). The others are
+// drawn and driven by other files (_PlanRail, _Chart, _Profile and their scripts); this file moves them into their
+// places here and decides which one shows. What is in view comes from IntersectionObservers: scrolling reads no
+// layout here.
 import { content, srcset } from '../../../lib/content';
 import { HOW } from './_room';
+import TripMap from './_TripMap.astro';
 
 const local = (process.env.PUBLISH ?? '') !== '1';
 const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.process)! }));
 ---
 
 <div class="au-rail" data-au-rail>
+  <div class="au-rail__item" data-stage="map" data-rail-slot="map"><TripMap /></div>
   <div class="au-rail__item" data-stage="plan" data-rail-slot="plan"></div>
   <div class="au-rail__item" data-stage="chart" data-rail-slot="chart"></div>
   <div class="au-rail__item" data-stage="profile" data-rail-slot="profile"></div>
@@ -97,20 +101,36 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
 
     // --- which section's instrument: the section across the middle of the screen, with hysteresis -------------------
     const SECTIONS: [string, string][] = [
+      ['opener', 'map'],
       ['library', 'plan'],
       ['coast', 'chart'],
       ['mountains', 'profile'],
     ];
-    let section = '';
-    const pickSection = () => {
-      const vh = window.innerHeight;
-      const rects = SECTIONS.map(([id]) => ({ id, r: root.querySelector(`#${id}`)?.getBoundingClientRect() }));
-      const cur = rects.find((x) => x.id === section);
-      // the current one holds until it is well past the middle; a new one needs to be well across it
-      if (cur?.r && cur.r.top < vh * 0.72 && cur.r.bottom > vh * 0.22) return section;
-      const next = rects.find((x) => x.r && x.r.top < vh * 0.5 && x.r.bottom > vh * 0.45);
-      return next ? next.id : '';
+    // Two bands of the screen, each watched by an IntersectionObserver: the current section holds while it crosses
+    // 22% to 72% of the height (until it is well past the middle); a new one needs to cross 45% to 50% (well across it).
+    const band = (margin: string) => {
+      const set = new Set<string>();
+      const io = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) {
+            const id = (e.target as HTMLElement).id;
+            if (e.isIntersecting) set.add(id);
+            else set.delete(id);
+          }
+          queue();
+        },
+        { rootMargin: margin },
+      );
+      for (const [id] of SECTIONS) {
+        const el = root.querySelector(`#${id}`);
+        if (el) io.observe(el);
+      }
+      return set;
     };
+    const holding = band('-22% 0px -28% 0px');
+    const taking = band('-45% 0px -50% 0px');
+    let section = '';
+    const pickSection = () => (holding.has(section) ? section : (SECTIONS.find(([id]) => taking.has(id))?.[0] ?? ''));
 
     // --- "How it was taken": while the photograph is hovered, it takes the stage; a short grace on the way out ------
     const how = [...rail.querySelectorAll<HTMLElement>('[data-how-for]')];
@@ -127,13 +147,20 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
     });
     aside.addEventListener('pointerleave', () => (inRail = false));
 
-    // Over the full-bleed valley the rail's text sits on a moving mid-tone picture: a soft dark halo under it there.
+    // Over the full-bleed valley the rail's text sits on a moving mid-tone picture: a soft dark halo under it there
+    // (while the valley is within a twentieth of a screen of the window).
     const valley = root.querySelector<HTMLElement>('[data-valley-frame]');
+    let valleyNear = false;
+    if (valley)
+      new IntersectionObserver(
+        (entries) => {
+          valleyNear = entries[entries.length - 1].isIntersecting;
+          queue();
+        },
+        { rootMargin: '5% 0px 5% 0px' },
+      ).observe(valley);
     const halo = () => {
-      if (!valley) return;
-      const r = valley.getBoundingClientRect();
-      const vh = window.innerHeight;
-      const on = desk.matches && r.top < vh * 1.05 && r.bottom > -vh * 0.05;
+      const on = desk.matches && valleyNear;
       if (on !== (aside.dataset.auHalo !== undefined)) aside.toggleAttribute('data-au-halo', on);
     };
 
@@ -174,23 +201,10 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
         update();
       });
     }
-    // every scroll frame, and once more when the scroll has settled
-    let settleT = 0;
-    window.addEventListener(
-      'scroll',
-      () => {
-        queue();
-        window.clearTimeout(settleT);
-        settleT = window.setTimeout(queue, 160);
-      },
-      { passive: true },
-    );
+    // No scroll listener: the observers above and below say when what is in view has changed; the room says when its
+    // photograph or its hover has.
     new MutationObserver(queue).observe(now, { attributes: true, attributeFilter: ['data-hover'] });
     new MutationObserver(queue).observe(root, { attributes: true, attributeFilter: ['data-active'] });
-    // the column changing height without a scroll (a photograph loading, a disclosure) re-reads what is in view
-    const col = root.querySelector('.scroll');
-    if (col && 'ResizeObserver' in window) new ResizeObserver(queue).observe(col);
-    window.addEventListener('load', queue);
 
     // --- the Abouts: one open at a time, opening without moving the page --------------------------------------------
     // The room keeps an opened disclosure's summary where it was by scrolling the page (room-client.ts); in the pinned
@@ -303,6 +317,35 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
     // it keeps the room's words and puts them back when the room's photograph returns.
     type Cap = [string, string, string];
     const CAPTION_PHOTOS = '.scroll [data-visit] figure[data-photo]:not([data-pair-item]), .scroll [data-pair-stage] figure[data-photo][data-shown="true"], .scroll [data-hover-photo]';
+    // How much of each photograph is on screen, from an IntersectionObserver (a step every twentieth of its height, one
+    // exactly at the quarter): only those meeting the quarter rule (a quarter of the height, or half the screen for a
+    // photograph over two screens tall) are kept, with the area on screen. Every pair's photographs are watched; which
+    // of a pair is shown is checked when the caption is chosen.
+    const WATCHED = '.scroll [data-visit] figure[data-photo]:not([data-pair-item]), .scroll [data-pair-stage] figure[data-photo], .scroll [data-hover-photo]';
+    const onScreen = new Map<HTMLElement, number>();
+    const photoIO = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          const el = e.target as HTMLElement;
+          const h = e.boundingClientRect.height;
+          const seen = e.intersectionRect.height;
+          const vh = e.rootBounds?.height ?? window.innerHeight;
+          if (e.isIntersecting && h >= 8 && (e.intersectionRatio >= 0.25 || seen >= vh * 0.5)) onScreen.set(el, seen * e.boundingClientRect.width);
+          else onScreen.delete(el);
+        }
+        queue();
+      },
+      { threshold: Array.from({ length: 21 }, (_, i) => i / 20) },
+    );
+    // (observing a photograph twice is a no-op: this runs again whenever the column changes size)
+    const watchPhotos = () => root.querySelectorAll<HTMLElement>(WATCHED).forEach((el) => photoIO.observe(el));
+    watchPhotos();
+    const col = root.querySelector('.scroll');
+    if (col && 'ResizeObserver' in window)
+      new ResizeObserver(() => {
+        watchPhotos();
+        queue();
+      }).observe(col);
     let held: string | null = null; // null: the room's caption stands; '': nothing; else the photograph the rail names
     let roomCap: Cap | null = null;
     let writing = false;
@@ -320,21 +363,14 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
       const p = byId.get(id);
       return p ? [p.title, p.signature, ''] : ['', '', ''];
     };
-    const seenOf = (el: Element, vh: number) => {
-      const r = el.getBoundingClientRect();
-      if (r.height < 8 || r.bottom <= 0 || r.top >= vh) return 0;
-      const seen = Math.min(r.bottom, vh) - Math.max(r.top, 0);
-      return seen >= Math.min(r.height * 0.25, vh * 0.5) ? seen * r.width : 0;
-    };
     const idOf = (el: HTMLElement) => el.dataset.photo ?? el.dataset.hoverPhoto ?? el.dataset.roomPhoto ?? '';
     /** null while the room's choice is on screen; else the photograph most on screen, or '' for none. */
-    const wanted = (vh: number): string | null => {
+    const wanted = (): string | null => {
       const act = root.dataset.active ?? '';
       let best = '';
       let bestA = 0;
-      for (const el of root.querySelectorAll<HTMLElement>(CAPTION_PHOTOS)) {
-        const a = seenOf(el, vh);
-        if (!a) continue;
+      for (const [el, a] of onScreen) {
+        if (!el.isConnected || !el.matches(CAPTION_PHOTOS)) continue;
         const id = idOf(el);
         if (id && id === act) return null;
         if (a > bestA && byId.has(id)) {
@@ -345,7 +381,7 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
       return best;
     };
     function caption() {
-      const key = now!.dataset.hover === undefined ? wanted(window.innerHeight) : null;
+      const key = now!.dataset.hover === undefined ? wanted() : null;
       if (key === held) return;
       if (key !== null) {
         if (held === null) roomCap = read();
@@ -417,7 +453,7 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
     const inGutter = (t: EventTarget | null, x: number, y: number) => {
       if (!pending || !(t instanceof Element) || t.closest(PHOTO_SEL) || !scrollCol?.contains(t)) return false;
       // on something of its own (text, a drawn band, a control): not a gutter
-      if (t.closest('a, button, summary, details, p, canvas, [data-tip], [data-au-slot]:not([data-au-slot="gull"])')) return false;
+      if (t.closest('a, button, summary, details, p, canvas, [data-au-slot]:not([data-au-slot="gull"])')) return false;
       if (pending.row?.contains(t)) return true;
       const r = pending.el.getBoundingClientRect();
       const dx = Math.max(r.left - x, 0, x - r.right);
@@ -552,13 +588,10 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
   .au-rail__item[data-rail-slot] > :global(figure[hidden]) {
     display: grid;
   }
-  /* In the instruments' drawings only what carries a tooltip takes the pointer: the labels, the sea, the dots never
-     cover a tip. */
+  /* The instruments' drawings are pictures: nothing in them takes the pointer (the shoes are a button over the walk's
+     drawing, not in it). */
   .au-rail :global(:where(svg *)) {
     pointer-events: none;
-  }
-  .au-rail :global(:where(svg [data-tip], svg [data-tip] *)) {
-    pointer-events: auto;
   }
 
   /* "How it was taken": in the instrument's place, on the rail's own ground. */
@@ -576,8 +609,8 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
   }
   .au-how__label {
     grid-column: 1 / -1;
-    font: 600 9.5px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    letter-spacing: 0.12em;
+    font: 600 11px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
   }
   /* the thumbnail as a small print: a white border and a soft shadow, laid a touch askew */
@@ -610,7 +643,7 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
     border: 1px solid #b07a12;
     border-radius: 3px;
     color: #b07a12;
-    font-size: 10px;
+    font-size: 11px;
     letter-spacing: 0.06em;
   }
   /* Below 960 px the rail is a header at the top of the page: no instruments there (they would read nothing). */

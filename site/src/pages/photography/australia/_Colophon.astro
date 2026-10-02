@@ -4,9 +4,10 @@
 // the exposure band, the drawn things, the names) as they build them.
 import { coast, mountains, sun, registration } from './_records';
 import { evById, evMedians } from './_records';
-import { degF, fahrenheit, mph } from '../../../components/ledger/units';
+import { degF, fahrenheit, feetText, mph } from '../../../components/ledger/units';
 import MountainsColophon from './_MountainsColophon.astro';
 import CoastColophon from './_CoastColophon.astro';
+import tripmap from './_tripmap.json';
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const ft = (m: number) => r1(m / 0.3048);
@@ -36,6 +37,9 @@ const ml = sun.mountains.events_local;
 const sunRows = sun.coast.photos;
 const first = sunRows[0];
 const last = sunRows[sunRows.length - 1];
+// the trip map's sources, as its pipeline recorded them (one source of truth for the licence and the notice)
+const ne = tripmap.sources.find((s) => s.name.startsWith('Natural Earth'))!;
+const dem = tripmap.sources.find((s) => s.name.startsWith('Copernicus'))!;
 ---
 
 <footer class="colophon" aria-labelledby="au-colophon-title">
@@ -52,6 +56,16 @@ Verified: Jack's phone photograph of the tripod in the stream at Wentworth Falls
         Steps beach), the mountain photographs (Wentworth Falls), each by a phone's fix at that place; and the coast
         photographs between 3 and 3:45 pm and at 5 pm, which no phone fix brackets closely enough to name a place, at the
         middle of the trip's phone fixes. The camera carries no GPS.
+      </dd>
+    </div>
+    <div>
+      <dt>Map</dt>
+      <dd>
+        The small map of the trip in the rail at the opener: the coast and the Victoria–New South Wales border from{' '}
+        <a href={ne.licence_url}>Natural Earth</a> 1:10m, {ne.licence}; the relief shaded from the {dem.name} elevation model at about{' '}
+        {feetText(tripmap.relief.cell_m, 100)}, its heights exaggerated {tripmap.relief.exaggeration} times, {dem.notice}. Drawn centred on
+        Melbourne (azimuthal equidistant), so a straight line from there is true to scale; the distance it gives is in a straight line over
+        the Earth, not the way travelled. The places are the photographs' own.
       </dd>
     </div>
     <div>

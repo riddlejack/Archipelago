@@ -35,7 +35,7 @@ const median = (xs: number[]) => {
   return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null;
 };
 
-/** The median EV of each section's photographs that carry one (the meter's resting reading for the others). */
+/** The median EV of each section's photographs that carry one (the colophon's Light entry, the library's way in). */
 export function evMedians(): Record<string, number | null> {
   const ev = evById();
   const secs = sectionPhotos();
@@ -50,11 +50,9 @@ export function evMedians(): Record<string, number | null> {
   );
 }
 
-/** The payload the later stages read: EV, the section medians, the sun per photo, and the hourly records. */
+/** The payload the later stages read: each section's photographs, the sun per photo, and the hourly records. */
 export function layerPayload() {
   return {
-    ev: evById(),
-    evMedian: evMedians(),
     sections: sectionPhotos(),
     sun: sun,
     coast: { sea: coast.sea.hours, air: coast.air.hours, point: coast.point },

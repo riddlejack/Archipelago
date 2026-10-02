@@ -11,8 +11,7 @@
 //     <div class="au-about__body"><p>…</p></div>
 //   </details>
 //
-// The tooltip is shared the same way: put data-tip="…" (and tabindex="0") on any number or mark inside the room, and add
-// class="au-tip" to a text trigger for the dotted underline. One box, one style, one script (_tips.ts), loaded here.
+// The room has no tooltips (October 2, 2026: _tips.ts removed); what a drawing needs explained goes in its About.
 interface Props {
   label?: string;
   class?: string;
@@ -24,11 +23,6 @@ const { label = 'About this', class: cls } = Astro.props;
   <summary><span>{label}</span><svg class="au-about__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8"></path></svg></summary>
   <div class="au-about__body"><slot /></div>
 </details>
-
-<script>
-  import { installTips } from './_tips';
-  installTips();
-</script>
 
 <style is:global>
   .room[data-room='australia'] .au-about {
@@ -88,43 +82,5 @@ const { label = 'About this', class: cls } = Astro.props;
   }
   .room[data-room='australia'] .au-about__body p:last-child {
     margin-bottom: 0;
-  }
-
-  /* Tooltip triggers: a dotted underline on text, a help cursor, a visible focus. */
-  .room[data-room='australia'] .au-tip,
-  .room[data-room='australia'] [data-tip] {
-    cursor: help;
-  }
-  .room[data-room='australia'] .au-tip {
-    border-bottom: 1px dotted color-mix(in oklab, var(--ink-muted) 70%, transparent);
-  }
-  .room[data-room='australia'] [data-tip]:focus-visible {
-    outline: 1.5px solid color-mix(in oklab, var(--ink) 65%, transparent);
-    outline-offset: 2px;
-  }
-  /* The one tooltip (_tips.ts appends it to the body). */
-  .au-tipbox {
-    position: fixed;
-    z-index: 60;
-    top: 0;
-    left: 0;
-    box-sizing: border-box;
-    max-width: 260px;
-    padding: 6px 9px 7px;
-    border: 1px solid rgb(70 52 32 / 0.22);
-    border-radius: 3px;
-    background: #fbf7ef;
-    color: #3b3127;
-    font: 400 12.5px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    text-wrap: pretty;
-    pointer-events: none;
-  }
-  .au-tipbox[data-paper='dark'] {
-    border-color: rgb(235 228 214 / 0.2);
-    background: #12171d;
-    color: #ddd8cd;
-  }
-  .au-tipbox[hidden] {
-    display: none;
   }
 </style>
