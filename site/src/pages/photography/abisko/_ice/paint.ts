@@ -1,5 +1,5 @@
 // The ice's painter: draws the network (network.ts) as a transparent slab of lake ice seen from above,
-// modelled on the room's ice-crack photograph (abisko_additional_flicks-5).
+// modelled on the room's ice-crack photograph (abisko_ice_crack_v2, Jack's regrade of 2 October 2026).
 //
 // Where it lives. One host, absolutely placed in the room over the ice's extent and behind the page
 // (photographs and text lie on it, the fixed frost and spindrift over it), so it scrolls with the page on
@@ -19,8 +19,8 @@
 // the edge carry it; over black ice the plane, the snow and the bubbles do.
 //
 // Black ice. Where a click opens the ice (and where a long dwell clears it), a window: the frost lifts to
-// show the deep ice, blue-black and darker toward the middle (colours from the photograph's darkest
-// quarter, cooled a little), mottled, with a second layer of cracks below the surface (softer, bluer, a
+// show the deep ice, a deep teal, near black toward the middle (colours from the photograph's darkest
+// quarter: see the palette note below), mottled, with a second layer of cracks below the surface (softer, cyan, a
 // parallax of 45%), a third deeper still with old, healed, milky cracks and dim bubble columns (100%
 // parallax), bright snow flecks and bubbles near the surface, and a faint sheen. The parallax follows the
 // pointer and the window's place on the screen, a few pixels at most. Its edge is a threshold through a
@@ -40,12 +40,22 @@ const VX = 0.36;
 const VY = 0.93;
 const PP = 12;
 
-// colours: the photograph's dark ice (11–32 grey, a touch of blue in the mids), its planes and its snow
-const DARK = '17,23,28';
-const PLANE = '224,233,240';
+// colours: the photograph's dark ice, its planes and its snow. Re-sampled on 2 October 2026 from the regraded
+// photograph's 2200 px rendition (the clear ice is now a deep teal, cyan nearer the cracks, the snow in the
+// fractures white): every colour keeps the OKLab lightness it had (so every contrast is as it was) and
+// takes the photograph's own hue and chroma at that lightness (the median of its pixels within 0.015 L;
+// hue about 207 to 215, chroma rising from 0.014 near black to 0.045 at the window's rim). The light tones
+// keep their old chroma, turned from blue to the photograph's brightest cyan (hue 218), since its
+// highlights are neutral snow; but the plane sheet is a cyan-white (chroma 0.04 at hue 212, the
+// photograph's mid-tones): laid at 0.36 over black ice it makes the cyan beside the cracks (the most a
+// sheet that light can carry; a fainter cyan along the cracks on the white ground). The snow stays white.
+// Old values, for the record: window 10,14,17 / 14,19,23 / 21,28,33 / 31,39,45 / 44,53,60; DARK 17,23,28;
+// PLANE 224,233,240; EDGE 34,48,60; STRIA 28,40,52; deep blues 130,160,190 and 122,152,184.
+const DARK = '11,25,27';
+const PLANE = '202,239,247';
 const SNOW = '243,246,248';
-const EDGE = '34,48,60';
-const STRIA = '28,40,52';
+const EDGE = '17,52,57';
+const STRIA = '16,43,48';
 
 interface Tile {
   key: number;
@@ -215,8 +225,8 @@ class Win {
       const rad = R * (0.18 + 0.32 * r());
       const grd = g.createRadialGradient(x, y, 0, x, y, rad);
       const light = i % 2 === 0;
-      grd.addColorStop(0, light ? 'rgba(58,70,80,0.26)' : 'rgba(3,5,7,0.3)');
-      grd.addColorStop(1, light ? 'rgba(58,70,80,0)' : 'rgba(3,5,7,0)');
+      grd.addColorStop(0, light ? 'rgba(29,76,84,0.26)' : 'rgba(2,5,7,0.3)');
+      grd.addColorStop(1, light ? 'rgba(29,76,84,0)' : 'rgba(2,5,7,0)');
       g.fillStyle = grd;
       g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
@@ -232,19 +242,19 @@ class Win {
         [2.5, 0.05],
         [0.9, 0.07],
       ]) {
-        g.strokeStyle = `rgba(205,219,230,${a})`;
+        g.strokeStyle = `rgba(202,221,226,${a})`;
         g.lineWidth = w;
         poly(g, pts);
         g.stroke();
       }
     }
-    // the third set of cracks: bluer, soft, each with a faint plane
+    // the third set of cracks: cyan, soft, each with a faint plane
     const deep = 3 + Math.floor(r() * 4);
     for (let k = 0; k < deep; k++) {
       const pts = walk(r, cx + (r() - 0.5) * R, cy + (r() - 0.5) * R, R * (0.4 + 0.7 * r()), 0.55);
-      g.fillStyle = 'rgba(130,160,190,0.035)';
+      g.fillStyle = 'rgba(131,163,171,0.035)';
       ribbon(g, pts, VX * 6, VY * 6);
-      g.strokeStyle = `rgba(122,152,184,${(0.08 + 0.07 * r()).toFixed(3)})`;
+      g.strokeStyle = `rgba(119,156,165,${(0.08 + 0.07 * r()).toFixed(3)})`;
       g.lineWidth = 0.8 + r() * 0.8;
       poly(g, pts);
       g.stroke();
@@ -257,7 +267,7 @@ class Win {
       const m = 2 + Math.floor(r() * 6);
       const gap = 1.4 + r() * 1.6;
       const a = 0.07 + 0.13 * r();
-      g.fillStyle = `rgba(196,212,226,${a.toFixed(3)})`;
+      g.fillStyle = `rgba(192,214,221,${a.toFixed(3)})`;
       for (let q = 0; q < m; q++) {
         g.beginPath();
         g.arc(x + VX * gap * q, y + VY * gap * q, 0.5 + r() * 0.8, 0, Math.PI * 2);
@@ -285,10 +295,10 @@ class Win {
     for (let k = 0; k < n; k++) {
       const pts = walk(r, cx + (r() - 0.5) * R, cy + (r() - 0.5) * R, R * (0.4 + 0.8 * r()), 0.45);
       for (const f of [1, 0.75, 0.5, 0.25]) {
-        g.fillStyle = 'rgba(200,216,230,0.03)';
+        g.fillStyle = 'rgba(196,218,225,0.03)';
         ribbon(g, pts, VX * 9 * f, VY * 9 * f);
       }
-      g.strokeStyle = `rgba(178,200,218,${(0.2 + 0.12 * r()).toFixed(3)})`;
+      g.strokeStyle = `rgba(172,203,212,${(0.2 + 0.12 * r()).toFixed(3)})`;
       g.lineWidth = 0.6 + r() * 0.5;
       poly(g, pts);
       g.stroke();
@@ -301,7 +311,7 @@ class Win {
       const m = r() < 0.3 ? 2 + Math.floor(r() * 4) : 1;
       for (let q = 0; q < m; q++) {
         const rad = 0.35 + r() * 1.15;
-        g.fillStyle = `rgba(230,238,244,${(0.38 + 0.42 * r()).toFixed(3)})`;
+        g.fillStyle = `rgba(229,239,242,${(0.38 + 0.42 * r()).toFixed(3)})`;
         g.beginPath();
         g.ellipse(x, y, rad, rad * (0.6 + 0.4 * r()), r() * 3.14, 0, Math.PI * 2);
         g.fill();
@@ -341,11 +351,11 @@ class Win {
     const h = S / 2;
     const R = this.R;
     const grd = g.createRadialGradient(h, h, 0, h, h, R * 1.45);
-    grd.addColorStop(0, 'rgb(10,14,17)');
-    grd.addColorStop(0.3, 'rgb(14,19,23)');
-    grd.addColorStop(0.62, 'rgb(21,28,33)');
-    grd.addColorStop(0.85, 'rgb(31,39,45)');
-    grd.addColorStop(1, 'rgb(44,53,60)');
+    grd.addColorStop(0, 'rgb(7,15,17)');
+    grd.addColorStop(0.3, 'rgb(9,21,22)');
+    grd.addColorStop(0.62, 'rgb(13,30,33)');
+    grd.addColorStop(0.85, 'rgb(15,42,47)');
+    grd.addColorStop(1, 'rgb(18,58,64)');
     g.fillStyle = grd;
     g.fillRect(0, 0, S, S);
     if (this.deep && tier < 1) g.drawImage(this.deep, -PP + this.par.x, -PP + this.par.y, S + PP * 2, S + PP * 2);
@@ -354,8 +364,8 @@ class Win {
     const sx = -this.par.x * 1.5;
     const sh = g.createLinearGradient(S * 0.15 + sx, 0, S * 0.85 + sx, S);
     sh.addColorStop(0, 'rgba(255,255,255,0)');
-    sh.addColorStop(0.46, 'rgba(235,242,248,0.065)');
-    sh.addColorStop(0.54, 'rgba(235,242,248,0.065)');
+    sh.addColorStop(0.46, 'rgba(233,243,246,0.065)');
+    sh.addColorStop(0.54, 'rgba(233,243,246,0.065)');
     sh.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = sh;
     g.fillRect(0, 0, S, S);
@@ -835,7 +845,7 @@ export class Painter {
       g.strokeStyle = `rgba(${EDGE},${(edgeA * 0.28).toFixed(3)})`;
       g.stroke(edgeL);
       if (nbub) {
-        g.fillStyle = 'rgba(232,240,246,0.6)';
+        g.fillStyle = 'rgba(231,241,244,0.6)';
         g.fill(bub);
       }
     });
