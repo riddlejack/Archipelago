@@ -1,8 +1,8 @@
 ---
 // The reading room's plan, small, in the rail while the library is in view: the octagon, the dais, the desks and
 // tables as the passage draws them, and where Jack stood for the photograph in view with the cone of his lens
-// (read by eye from each photograph: approximate, and labelled so). _library.ts moves it into the rail's `plan`
-// slot, shows it while the library is on screen and swings the cone to each photograph.
+// (read by eye from each photograph: approximate, and labelled so). _Rail.astro moves it into the rail and shows it
+// while the library is across the middle of the screen; _library-rail.ts swings the cone to each photograph.
 import { G } from './_library-plan';
 import { VIEWS, SUBJECTS } from './_library-views';
 import About from './_About.astro';
@@ -48,7 +48,7 @@ const subj = Object.values(SUBJECTS).map((t) => {
 });
 ---
 
-<figure class="lplan" data-au-plan data-rail-move="plan" data-geometry={JSON.stringify(geometry)} data-views={JSON.stringify(views)} hidden aria-label="Plan of the La Trobe Reading Room, with where I stood for the photograph in view (approximate)">
+<figure class="lplan" data-au-plan data-geometry={JSON.stringify(geometry)} data-views={JSON.stringify(views)} hidden aria-label="Plan of the La Trobe Reading Room, with where I stood for the photograph in view (approximate)">
   <figcaption class="lplan__head">
     <span class="lplan__title">The reading room</span>
     <span class="lplan__where" data-plan-where>&nbsp;</span>
@@ -93,12 +93,7 @@ const subj = Object.values(SUBJECTS).map((t) => {
     position: relative;
     margin: 0;
     display: grid;
-    gap: 2px;
-    transition: opacity 400ms ease;
-  }
-
-  .lplan[data-fading] {
-    opacity: 0;
+    gap: 8px;
   }
   .lplan__head {
     display: flex;
@@ -120,9 +115,7 @@ const subj = Object.values(SUBJECTS).map((t) => {
   .lplan > svg {
     display: block;
     width: 100%;
-    max-width: 240px;
     height: auto;
-    margin: 4px auto 2px;
     overflow: visible;
   }
   .lplan__wall {

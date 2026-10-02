@@ -12,7 +12,6 @@ import Flipbook from './_Flipbook.astro';
 import Rail from './_Rail.astro';
 import Colophon from './_Colophon.astro';
 import LibraryPlan from './_LibraryPlan.astro';
-import Meter from './_Meter.astro';
 import PlanRail from './_PlanRail.astro';
 import LibraryEntry from './_LibraryEntry.astro';
 import SleeperPair from './_SleeperPair.astro';
@@ -23,7 +22,7 @@ import CoastLead from './_CoastLead.astro';
 import WaterTitle from './_WaterTitle.astro';
 import Chart from './_Chart.astro';
 import Ambient from './_Ambient.astro';
-import { PHOTO, SLOTS, australiaRoom, ev100 } from './_room';
+import { PHOTO, SLOTS, australiaRoom } from './_room';
 import { layerPayload } from './_records';
 
 const room = australiaRoom();
@@ -33,9 +32,8 @@ const title = 'Australia · Photography · Jack Riddle';
 // The library ledger: the readers in the frame as shot, counted by eye (Untitled-6: about 65 at the desks, besides
 // a few visitors standing at the back), and the frame's exposure.
 const lone = content.photos.find((p) => p.id === PHOTO.lone)!;
-const ev = ev100(lone);
 const shutter = Number(lone.exposure.shutter_s);
-const ledger = ['about 65 readers', 'one left in the edit', `1/${Math.round(1 / shutter)} s`, `f/${lone.exposure.aperture}`, `ISO ${lone.exposure.iso}`, `EV ${ev?.toFixed(1)}`];
+const ledger = ['about 65 readers', 'one left in the edit', `1/${Math.round(1 / shutter)} s`, `f/${lone.exposure.aperture}`, `ISO ${lone.exposure.iso}`];
 const payload = layerPayload();
 ---
 
@@ -63,7 +61,6 @@ const payload = layerPayload();
       <Exposure slot={SLOTS.exposure.name} />
       <Rail slot="instrument" />
       <Profile slot="instrument" />
-      <Meter slot="instrument" />
       <PlanRail slot="instrument" />
       <Chart slot="instrument" />
       <Ambient slot="instrument" />

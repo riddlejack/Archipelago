@@ -1,5 +1,7 @@
-// The rail's two instruments from the library stage: the light meter (every section) and the reading room's
-// small plan (while the library is on screen). The markup is _Meter.astro and _PlanRail.astro; this drives them.
+// The rail's instruments from the library stage: the reading room's small plan (markup _PlanRail.astro; _Rail.astro
+// decides when it shows), and the light meter (markup _Meter.astro). The meter is out of the rail since October 2
+// (Jack was happy to drop it): _Meter.astro is not rendered, so _library.ts finds
+// no [data-au-meter] and mountMeter never runs. It stays here only while _library.ts still imports it.
 //
 // The meter's needle glides to the reading of the photograph in view like a meter's needle: a damped spring
 // that overshoots a little and settles, with the faintest tremble while it is held. Debug: ?meter=14.6 pins it.
@@ -199,9 +201,7 @@ export function mountPlanRail(el: HTMLElement) {
   let to: View | null = null;
   let k = 1;
   let last = performance.now();
-  let on = false;
   let moving = false;
-  let fadeTimer = 0;
   const lerpAng = (a: number, b: number, t: number) => {
     const d = ((((b - a) % 360) + 540) % 360) - 180;
     return a + d * t;
@@ -217,26 +217,11 @@ export function mountPlanRail(el: HTMLElement) {
     fade?.setAttribute('cx', (g.CX + v.x * g.S).toFixed(1));
     fade?.setAttribute('cy', (g.CY - v.y * g.S).toFixed(1));
   };
-  const show = (yes: boolean) => {
-    if (yes === on) return;
-    on = yes;
-    window.clearTimeout(fadeTimer);
-    if (yes) {
-      el.hidden = false;
-      el.dataset.fading = '';
-      requestAnimationFrame(() => delete el.dataset.fading);
-    } else {
-      el.dataset.fading = '';
-      fadeTimer = window.setTimeout(() => (el.hidden = true), 400);
-    }
-  };
   return {
     frame(st: LayerState) {
       const t = st.now;
       const dt = Math.min(0.05, Math.max(0, (t - last) / 1000));
       last = t;
-      const lib = st.sections.find((s) => s.id === 'library');
-      show(!!lib && lib.visible > 0.25);
       const v = st.active ? views[st.active.id] : undefined;
       if (v && v !== to) {
         from = cur ?? v;

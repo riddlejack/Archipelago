@@ -10,7 +10,7 @@
 //   fog           inside the 130vh gap between the coast and the mountains
 //   valley        a band at the head of the mountains section
 //   exposure      a column-width band directly under Untitled-8
-//   rail: meter, chart, plan, profile (empty containers in the rail, under the caption's panel)
+//   rail: plan, chart, profile (one instrument per section, in the rail under the caption; _Rail.astro)
 import type { RoomConfig, RoomItem } from '../../../components/room/room';
 import { content, type Photo } from '../../../lib/content';
 import registration from '../../../atmosphere/records/generated/australia/registration.json';
@@ -81,7 +81,7 @@ export const SLOTS = {
   fog: { name: 'fog', gapVh: 130 },
   valley: { name: 'valley', vh: 180 }, // the arrival scene's spacer (_Valley.astro, SCENE in _mountains-valley.ts)
   exposure: { name: 'exposure', ar: 2.35 },
-  rail: ['meter', 'chart', 'plan', 'profile'],
+  rail: ['plan', 'chart', 'profile'],
 } as const;
 
 /** "How it was taken": a hover on the photograph shows, in the rail, the photograph of it being taken. */

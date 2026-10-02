@@ -3,11 +3,9 @@
 // water passage and the shadows sit in the colophon's own Sea and Sun entries. Measured, modelled and drawn kept apart.
 import chart from '../../../atmosphere/records/generated/australia/chart.json';
 import { coast } from './_records';
-import { minus, mph } from '../../../components/ledger/units';
+import { mph } from '../../../components/ledger/units';
 
 const air2 = coast.air.hours.find((h) => h.utc === '2026-03-17T03:00:00Z')!;
-const seaLv = coast.sea.hours.map((h) => h.sea_level_height_msl as number);
-const inch = (m: number) => minus(String(Math.round(m / 0.0254)));
 const fetched = chart.request.fetched_at ? new Date(chart.request.fetched_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
 const islets = chart.islets.length;
 ---
@@ -30,8 +28,7 @@ const islets = chart.islets.length;
     contributors, under the <a href={chart.dataset.licence_url}>{chart.dataset.licence}</a> (<a href={chart.dataset.copyright_url}>copyright</a>),
     fetched {fetched} through the Overpass API and drawn north up. The dot marks where the photograph in view was taken:
     solid where its place is verified, hollow where it is approximate, none where only the stretch of coast is known. The
-    line under the chart is the modelled sea level from noon to 6 pm, in inches: {inch(seaLv[0])} to {inch(seaLv[seaLv.length - 1])} in
-    ({minus(String(seaLv[0]))} to {minus(String(seaLv[seaLv.length - 1]))} m, as the record has it); the swell line is the 2 pm hour.
+    swell's arrow and the figures under the chart are the 2 pm hour.
   </dd>
 </div>
 

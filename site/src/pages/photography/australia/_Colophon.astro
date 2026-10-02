@@ -13,7 +13,6 @@ const ft = (m: number) => r1(m / 0.3048);
 const inches = (mm: number) => Math.round((mm / 25.4) * 100) / 100;
 const at = (hours: { utc: string }[], utc: string) => hours.find((h) => h.utc === utc)!;
 const sea2 = at(coast.sea.hours, '2026-03-17T03:00:00Z') as (typeof coast.sea.hours)[number];
-const seaLevels = coast.sea.hours.map((h) => h.sea_level_height_msl as number);
 const winds = coast.air.hours.map((h) => h.wind_speed_10m as number);
 const temps = coast.air.hours.map((h) => h.temperature_2m as number);
 const mh = mountains.hours;
@@ -74,11 +73,7 @@ The camera's clock was on Central European Time all trip and says so on every fr
         Derived from the EXIF, not measured on the spot. The medians: the reading room about EV {ev.library}, the coast
         about EV {ev.coast}, about {Math.round((ev.coast ?? 0) - (ev.library ?? 0))} stops brighter than the reading room, and the falls about
         EV {ev.mountains}. The brightest frame is the opener, at about EV {Math.round((evAll.opener ?? 0) * 2) / 2}. Photographs exported
-        without their exposure have no reading.
-        The light meter in the rail shows that reading for the photograph in view, on a stops scale from EV 4 to 18 with
-        the span of the section's photographs marked; for a photograph without one, its needle rests on the section's
-        median and says so. Its words (lamplight, afternoon sun, full sun, late sun, rain) are the page's, from the section,
-        the reading and the hour; the needle's swing and tremble are drawn.
+        without their exposure have none.
       </dd>
     </div>
     <div>
@@ -114,9 +109,7 @@ The camera's clock was on Central European Time all trip and says so on every fr
         <span class="colophon__line">
           Modelled, not measured: the swell at the coast off Gibson Steps on 17 March 2026, from noon to 6 pm, was{' '}
           {ft(sea2.swell_wave_height as number)} ft from {sea2.swell_wave_direction}° with a period of {sea2.swell_wave_period} s at 2 pm, steady
-          through the afternoon, with almost no wind sea. The modelled sea level (tides and surge) fell from{' '}
-          {ft(seaLevels[0])} to {ft(seaLevels[seaLevels.length - 1])} ft relative to mean sea level over those hours. No openly licensed
-          tide prediction for Port Campbell was found, so there is no tide table. <a href={coast.sea.dataset.doi_url}>{coast.sea.dataset.name}</a>,{' '}
+          through the afternoon, with almost no wind sea. <a href={coast.sea.dataset.doi_url}>{coast.sea.dataset.name}</a>,{' '}
           {coast.sea.dataset.licence}; {coast.sea.dataset.notice}. Grid point {Math.abs(coast.sea.grid.lat).toFixed(2)}° S,{' '}
           {coast.sea.grid.lon.toFixed(2)}° E (metric originals in the cached record: swell {sea2.swell_wave_height} m).
         </span>

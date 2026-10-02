@@ -1,14 +1,14 @@
 ---
-// The Australia rail under the caption, in one fixed order that fits a 720 px window without scrolling:
-//   the room's title and dates, the caption (a block of reserved height: title, signature, and on hover the exposure),
-//   the light meter, then ONE section instrument in a single stage: the reading room's plan, the coast's chart, or the
-//   walk down at Wentworth Falls, crossfading in place when the section changes (with hysteresis at the boundaries).
-// "How it was taken" (a hover on Untitled-20 or on the gull photograph) takes the instrument's place in the same stage
-// while it shows, and gives it back after a short grace. The rail never scrolls and never clips: an "About" (_About.astro)
-// opens inline, one at a time, and if its text would run off the window the instrument below it folds to its title line
-// until it closes. In a short window the chart drops its afternoon strip.
-// The instruments are filled by other files (_Meter, _PlanRail, _Chart, _Profile and their scripts); they arrive in the
-// slots named here (data-rail-slot) and this file decides which one shows.
+// The Australia rail, under the room's title and dates (Room.astro): the caption of the photograph in view, then the
+// section's one instrument: the reading room's plan in the library, the coast's chart on the coast, the walk down at
+// Wentworth Falls in the mountains; nothing on the opener or in the passages. The instruments share one stage and
+// crossfade in place when the section changes (with hysteresis at the boundaries). "How it was taken" (a hover on
+// Untitled-20 or on the gull photograph) takes the instrument's place while it shows and gives it back after a short
+// grace. Each instrument's "About" (_About.astro) opens inline under its summary, one at a time, and closes when its
+// instrument leaves. The rail fits the window at rest; only a window too short for an open About lets it scroll, under
+// the pointer, with no scrollbar.
+// The instruments are drawn and driven by other files (_PlanRail, _Chart, _Profile and their scripts); this file moves
+// them into their places here and decides which one shows.
 import { content, srcset } from '../../../lib/content';
 import { HOW } from './_room';
 
@@ -17,71 +17,65 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
 ---
 
 <div class="au-rail" data-au-rail>
-  <div class="au-rail__slot" data-rail-slot="meter"></div>
-  <div class="au-stage" data-au-stage>
-    <div class="au-stage__item" data-stage="plan" data-rail-slot="plan"></div>
-    <div class="au-stage__item" data-stage="chart" data-rail-slot="chart"></div>
-    <div class="au-stage__item" data-stage="profile" data-rail-slot="profile"></div>
-    <div class="au-stage__item au-how" data-stage="how" data-au-how aria-live="polite">
-      {
-        items.map((it) => (
-          <figure class="au-how__item" data-how-for={it.photo} hidden>
-            <span class="au-how__label">How it was taken</span>
-            <span class="au-how__thumb">
-              <img style={`aspect-ratio:${it.p.width}/${it.p.height};background:${it.p.renditions.lqip_hex}`} srcset={srcset(it.p, 'webp')} sizes="120px" src={it.p.renditions.sizes[0].webp} alt={it.p.title ?? ''} loading="eager" decoding="async" />
-            </span>
-            <figcaption>
-              {it.text}
-              {local && it.photo !== HOW[0].photo && <span class="au-draft">draft</span>}
-            </figcaption>
-          </figure>
-        ))
-      }
-    </div>
+  <div class="au-rail__item" data-stage="plan" data-rail-slot="plan"></div>
+  <div class="au-rail__item" data-stage="chart" data-rail-slot="chart"></div>
+  <div class="au-rail__item" data-stage="profile" data-rail-slot="profile"></div>
+  <div class="au-rail__item au-how" data-stage="how" aria-live="polite">
+    {
+      items.map((it) => (
+        <figure class="au-how__item" data-how-for={it.photo} hidden>
+          <span class="au-how__label">How it was taken</span>
+          <span class="au-how__thumb">
+            <img style={`aspect-ratio:${it.p.width}/${it.p.height};background:${it.p.renditions.lqip_hex}`} srcset={srcset(it.p, 'webp')} sizes="120px" src={it.p.renditions.sizes[0].webp} alt={it.p.title ?? ''} loading="eager" decoding="async" />
+          </span>
+          <figcaption>
+            {it.text}
+            {local && it.photo !== HOW[0].photo && <span class="au-draft">draft</span>}
+          </figcaption>
+        </figure>
+      ))
+    }
   </div>
 </div>
 
 <script>
   const root = document.querySelector<HTMLElement>('.room[data-room="australia"]');
   const rail = root?.querySelector<HTMLElement>('[data-au-rail]');
-  const stage = root?.querySelector<HTMLElement>('[data-au-stage]');
-  const inner = root?.querySelector<HTMLElement>('.rail__inner');
   const now = root?.querySelector<HTMLElement>('[data-room-now]');
+  const aside = root?.querySelector<HTMLElement>('.rail');
 
-  if (root && rail && stage && inner) {
+  if (root && rail && now && aside) {
     const desk = window.matchMedia('(min-width: 960px)');
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
     const FADE = 260;
 
-    // --- the instruments into their slots (each file also moves its own; this is idempotent) ---------------------
-    const settle = () => {
-      root.querySelectorAll<HTMLElement>('[data-rail-move]').forEach((el) => {
-        const slot = rail.querySelector(`[data-rail-slot="${el.dataset.railMove}"]`);
-        if (slot && el.parentElement !== slot) slot.appendChild(el);
-      });
-      const pairs: [string, string][] = [
-        ['[data-chart]', 'chart'],
-        ['[data-walk]', 'profile'],
-        ['[data-au-plan]', 'plan'],
-        ['[data-au-meter]', 'meter'],
-      ];
-      for (const [sel, name] of pairs) {
-        const el = root.querySelector<HTMLElement>(sel);
-        const slot = rail.querySelector(`[data-rail-slot="${name}"]`);
-        if (el && slot && el.parentElement !== slot) slot.appendChild(el);
-      }
-    };
-    settle();
+    // --- the instruments into their places (they render beside this file; their scripts may move them too) --------
+    const PLACES: [string, string][] = [
+      ['[data-au-plan]', 'plan'],
+      ['[data-chart]', 'chart'],
+      ['[data-walk]', 'profile'],
+    ];
+    for (const [sel, name] of PLACES) {
+      const el = root.querySelector(sel);
+      const slot = rail.querySelector(`[data-stage="${name}"]`);
+      if (el && slot && el.parentElement !== slot) slot.appendChild(el);
+    }
 
     // --- the stage: one item at a time, crossfading in place ---------------------------------------------------
-    const stageItems = new Map([...stage.querySelectorAll<HTMLElement>('[data-stage]')].map((el) => [el.dataset.stage!, el]));
+    const stage = new Map([...rail.querySelectorAll<HTMLElement>('[data-stage]')].map((el) => [el.dataset.stage!, el]));
     const timers = new Map<HTMLElement, number>();
     let showing = '';
+    // an item that has faded out leaves the layout; its About is closed for next time, unless only "How it was taken"
+    // stands in for it
+    const leave = (el: HTMLElement) => {
+      if (el.dataset.state !== 'out') return;
+      delete el.dataset.state;
+      if (showing !== 'how') el.querySelectorAll<HTMLDetailsElement>('details[open]').forEach((d) => (d.open = false));
+    };
     const setStage = (name: string) => {
       if (name === showing) return;
       showing = name;
-      stage.dataset.show = name || 'none';
-      for (const [key, el] of stageItems) {
+      for (const [key, el] of stage) {
         window.clearTimeout(timers.get(el));
         // only the item showing can take focus or the pointer
         el.inert = key !== name;
@@ -89,28 +83,16 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
           if (el.dataset.state === 'in') continue;
           const wasOff = !el.dataset.state;
           el.dataset.state = 'pre';
-          if (key === 'profile') {
-            const walk = el.querySelector<HTMLElement>('[data-walk]');
-            if (walk && walk.dataset.drawn === undefined) requestAnimationFrame(() => requestAnimationFrame(() => (walk.dataset.drawn = '')));
-          }
+          const walk = el.querySelector<HTMLElement>('[data-walk]:not([data-drawn])');
+          if (walk) requestAnimationFrame(() => requestAnimationFrame(() => (walk.dataset.drawn = '')));
           if (wasOff && !reduce.matches) requestAnimationFrame(() => requestAnimationFrame(() => el.dataset.state === 'pre' && (el.dataset.state = 'in')));
           else el.dataset.state = 'in';
         } else if (el.dataset.state) {
-          if (reduce.matches) {
-            delete el.dataset.state;
-            continue;
-          }
           el.dataset.state = 'out';
-          timers.set(
-            el,
-            window.setTimeout(() => {
-              if (el.dataset.state === 'out') delete el.dataset.state;
-              fit();
-            }, FADE + 40),
-          );
+          if (reduce.matches) leave(el);
+          else timers.set(el, window.setTimeout(() => leave(el), FADE + 40));
         }
       }
-      fit();
     };
 
     // --- which section's instrument: the section across the middle of the screen, with hysteresis -------------------
@@ -122,7 +104,7 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
     let section = '';
     const pickSection = () => {
       const vh = window.innerHeight;
-      const rects = SECTIONS.map(([id, inst]) => ({ id, inst, r: root.querySelector(`#${id}`)?.getBoundingClientRect() }));
+      const rects = SECTIONS.map(([id]) => ({ id, r: root.querySelector(`#${id}`)?.getBoundingClientRect() }));
       const cur = rects.find((x) => x.id === section);
       // the current one holds until it is well past the middle; a new one needs to be well across it
       if (cur?.r && cur.r.top < vh * 0.72 && cur.r.bottom > vh * 0.22) return section;
@@ -131,36 +113,33 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
     };
 
     // --- "How it was taken": while the photograph is hovered, it takes the stage; a short grace on the way out ------
-    const how = [...stage.querySelectorAll<HTMLElement>('[data-how-for]')];
+    const how = [...rail.querySelectorAll<HTMLElement>('[data-how-for]')];
     let howOn = '';
     let howTimer = 0;
     const wantHow = () => {
-      const hovered = now?.dataset.hover !== undefined;
       const id = root.dataset.active ?? '';
-      return hovered && how.some((h) => h.dataset.howFor === id) ? id : '';
+      return now.dataset.hover !== undefined && how.some((h) => h.dataset.howFor === id) ? id : '';
     };
+    let inRail = false;
+    aside.addEventListener('pointerenter', () => {
+      inRail = true;
+      queue();
+    });
+    aside.addEventListener('pointerleave', () => (inRail = false));
 
     // Over the full-bleed valley the rail's text sits on a moving mid-tone picture: a soft dark halo under it there.
-    const aside = root.querySelector<HTMLElement>('.rail');
     const valley = root.querySelector<HTMLElement>('[data-valley-frame]');
     const halo = () => {
-      if (!aside || !valley) return;
+      if (!valley) return;
       const r = valley.getBoundingClientRect();
       const vh = window.innerHeight;
       const on = desk.matches && r.top < vh * 1.05 && r.bottom > -vh * 0.05;
       if (on !== (aside.dataset.auHalo !== undefined)) aside.toggleAttribute('data-au-halo', on);
     };
 
-    let inRail = false;
-    aside?.addEventListener('pointerenter', () => {
-      inRail = true;
-      queue();
-    });
-    aside?.addEventListener('pointerleave', () => (inRail = false));
-
     const update = () => {
       halo();
-      slotCaption();
+      caption();
       section = pickSection();
       const inst = SECTIONS.find(([id]) => id === section)?.[1] ?? '';
       const w = desk.matches ? wantHow() : '';
@@ -187,14 +166,14 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
     };
 
     let queued = false;
-    const queue = () => {
+    function queue() {
       if (queued) return;
       queued = true;
       requestAnimationFrame(() => {
         queued = false;
         update();
       });
-    };
+    }
     // every scroll frame, and once more when the scroll has settled
     let settleT = 0;
     window.addEventListener(
@@ -206,31 +185,18 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
       },
       { passive: true },
     );
-    window.addEventListener('resize', () => {
-      queue();
-      fit();
-    });
-    if (now) new MutationObserver(queue).observe(now, { attributes: true, attributeFilter: ['data-hover'] });
+    new MutationObserver(queue).observe(now, { attributes: true, attributeFilter: ['data-hover'] });
+    new MutationObserver(queue).observe(root, { attributes: true, attributeFilter: ['data-active'] });
     // the column changing height without a scroll (a photograph loading, a disclosure) re-reads what is in view
     const col = root.querySelector('.scroll');
     if (col && 'ResizeObserver' in window) new ResizeObserver(queue).observe(col);
-    new MutationObserver(queue).observe(root, { attributes: true, attributeFilter: ['data-active'] });
-    // the layers mount after first paint and may move their instrument in late
-    window.addEventListener('load', () => {
-      settle();
-      queue();
-      fit();
-    });
-    window.setTimeout(() => {
-      settle();
-      fit();
-    }, 2500);
+    window.addEventListener('load', queue);
 
-    // --- the Abouts in the rail: one open at a time, and room made for the open one ----------------------------------
-    // The room keeps an opened disclosure's summary where it was by scrolling the page (room-client.ts). In the pinned
-    // rail that would move the page whenever the About above folds; the rail's own summaries are kept out of it.
-    // And whatever else might nudge the page as the rail changes height (focus, scroll anchoring): the page's scroll is
-    // put back exactly where it was unless the visitor scrolled in the meantime.
+    // --- the Abouts: one open at a time, opening without moving the page --------------------------------------------
+    // The room keeps an opened disclosure's summary where it was by scrolling the page (room-client.ts); in the pinned
+    // rail that would move the page, so the rail's summaries are kept out of it. And whatever else might nudge the page
+    // as the rail changes height (focus, scroll anchoring): the page's scroll is put back exactly where it was unless
+    // the visitor scrolled in the meantime.
     let intent = 0;
     const scrolled = () => (intent = performance.now());
     for (const ev of ['wheel', 'touchmove']) window.addEventListener(ev, scrolled, { passive: true });
@@ -260,172 +226,99 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
       },
       true,
     );
-    const abouts = () => [...rail.querySelectorAll<HTMLDetailsElement>('details[data-au-about]')];
     rail.addEventListener(
       'toggle',
       (e) => {
         const d = e.target;
         if (!(d instanceof HTMLDetailsElement) || !d.matches('[data-au-about]')) return;
-        if (d.open) for (const o of abouts()) if (o !== d && o.open) o.open = false;
-        fit();
+        if (d.open) for (const o of rail.querySelectorAll<HTMLDetailsElement>('details[data-au-about][open]')) if (o !== d) o.open = false;
       },
       true,
     );
 
-    /** Keep everything in the rail inside the window: fold what must fold, never scroll. */
-    function fit() {
-      if (!desk.matches) {
-        delete rail!.dataset.tight;
-        rail!.querySelectorAll('[data-au-collapsed]').forEach((el) => el.removeAttribute('data-au-collapsed'));
-        return;
-      }
-      const limit = window.innerHeight - 14;
-      const bottom = () => {
-        let b = 0;
-        for (const el of rail!.querySelectorAll<HTMLElement>('[data-rail-slot="meter"], [data-stage][data-state]')) b = Math.max(b, el.getBoundingClientRect().bottom);
-        return b;
-      };
-      const meterSlot = rail!.querySelector<HTMLElement>('[data-rail-slot="meter"]');
-      const current = stageItems.get(showing);
-      rail!.querySelectorAll('[data-au-collapsed]').forEach((el) => el.removeAttribute('data-au-collapsed'));
-      delete rail!.dataset.tight;
-      // at rest: a short window drops the instrument's secondary strip
-      if (bottom() > limit) rail!.dataset.tight = '';
-      const open = abouts().find((d) => d.open);
-      if (!open || bottom() <= limit) return;
-      if (meterSlot?.contains(open)) {
-        // the meter's About: the instrument below folds to its title line
-        if (current) current.setAttribute('data-au-collapsed', 'title');
-        for (const el of stageItems.values()) if (el !== current && el.dataset.state) el.setAttribute('data-au-collapsed', 'title');
-      } else {
-        // an instrument's own About: first the meter folds to its reading, then the instrument's drawing steps aside
-        meterSlot?.setAttribute('data-au-collapsed', 'title');
-        if (bottom() > limit) current?.setAttribute('data-au-collapsed', 'drawing');
-      }
+    // --- the caption: one block of fixed height, its text from the top; the exposure in one format ---------------------
+    const SEL = ['[data-now-title]', '[data-now-sig]', '[data-now-exp]'] as const;
+    const titleEl = now.querySelector<HTMLElement>(SEL[0]);
+    const expEl = now.querySelector<HTMLElement>(SEL[2]);
+    const EXP = /^(1\/[\d.,]+ s|[\d.,]+ s|f\/[\d.,]+|ISO [\d,]+|[\d.,]+ mm)$/;
+    const tidy = () => {
+      if (!expEl) return;
+      const raw = expEl.textContent ?? '';
+      const kept = raw
+        .split('·')
+        .map((x) => x.trim())
+        .filter((x) => EXP.test(x))
+        .join(' · ');
+      if (kept !== raw) expEl.textContent = kept;
+    };
+    let lastTitle = titleEl?.textContent ?? '';
+    const soften = () => {
+      const t = titleEl?.textContent ?? '';
+      if (t === lastTitle) return;
+      lastTitle = t;
+      if (reduce.matches || !t) return;
+      for (const p of now.querySelectorAll<HTMLElement>('[data-now-title], [data-now-sig]')) p.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+    };
+    let photos: { id: string; title: string; signature: string }[] = [];
+    try {
+      photos = JSON.parse(root.querySelector('[data-room-payload]')?.textContent ?? '{}').photos ?? [];
+    } catch {
+      /* no payload: the room's own caption stands */
     }
+    const byId = new Map(photos.map((p) => [p.id, p]));
+    // The block is as tall as this room's tallest caption at this width (the exposure's line always kept), so the
+    // instrument under it never moves.
+    const measure = () => {
+      if (!desk.matches || !photos.length) return root.style.removeProperty('--au-cap-h');
+      const probe = now.cloneNode(true) as HTMLElement;
+      probe.removeAttribute('data-room-now');
+      probe.setAttribute('aria-hidden', 'true');
+      Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', height: 'auto', width: `${now.clientWidth}px`, left: '0', top: '0' });
+      now.parentElement!.appendChild(probe);
+      const t = probe.querySelector<HTMLElement>('.now__title');
+      const g = probe.querySelector<HTMLElement>('.now__sig');
+      const x = probe.querySelector<HTMLElement>('.now__exp');
+      if (x) x.textContent = '1/1000 s';
+      let h = 0;
+      for (const p of photos) {
+        if (t) t.textContent = p.title;
+        if (g) g.textContent = p.signature;
+        h = Math.max(h, probe.offsetHeight);
+      }
+      probe.remove();
+      if (h > 0) root.style.setProperty('--au-cap-h', `${Math.ceil(h)}px`);
+    };
+    measure();
+    document.fonts?.ready.then(measure);
+    let resizeT = 0;
+    window.addEventListener('resize', () => {
+      queue();
+      window.clearTimeout(resizeT);
+      resizeT = window.setTimeout(measure, 120);
+    });
 
-    // --- the caption: one stable block; the exposure in one format; a soft change of text ------------------------------
-    if (now) {
-      const expEl = now.querySelector<HTMLElement>('[data-now-exp]');
-      const titleEl = now.querySelector<HTMLElement>('[data-now-title]');
-      const EXP = /^(1\/[\d.,]+ s|[\d.,]+ s|f\/[\d.,]+|ISO [\d,]+|[\d.,]+ mm)$/;
-      const tidy = () => {
-        if (!expEl) return;
-        const raw = expEl.textContent ?? '';
-        const kept = raw
-          .split('·')
-          .map((x) => x.trim())
-          .filter((x) => EXP.test(x))
-          .join(' · ');
-        if (kept !== raw) expEl.textContent = kept;
-      };
-      let lastTitle = titleEl?.textContent ?? '';
-      const soften = () => {
-        const t = titleEl?.textContent ?? '';
-        if (t === lastTitle) return;
-        lastTitle = t;
-        if (reduce.matches || !t) return;
-        for (const p of now.querySelectorAll<HTMLElement>('[data-now-title], [data-now-sig]')) p.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
-      };
-      // The block is as tall as this room's tallest caption at this width, its text sits on the block's foot (so the
-      // meter follows the caption at one even step, and a short caption leaves its room above, under the dates), and
-      // the exposure's line is always kept.
-      const measure = () => {
-        if (!desk.matches) return root.style.removeProperty('--au-cap-h');
-        let photos: { title: string; signature: string }[] = [];
-        try {
-          photos = JSON.parse(root.querySelector('[data-room-payload]')?.textContent ?? '{}').photos ?? [];
-        } catch {
-          return;
-        }
-        const probe = now.cloneNode(true) as HTMLElement;
-        probe.removeAttribute('data-room-now');
-        probe.setAttribute('aria-hidden', 'true');
-        Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', height: 'auto', width: `${now.clientWidth}px`, left: '0', top: '0' });
-        now.parentElement!.appendChild(probe);
-        const t = probe.querySelector<HTMLElement>('.now__title');
-        const g = probe.querySelector<HTMLElement>('.now__sig');
-        const x = probe.querySelector<HTMLElement>('.now__exp');
-        if (x) x.textContent = '1/1000 s';
-        let h = 0;
-        for (const p of photos) {
-          if (t) t.textContent = p.title;
-          if (g) g.textContent = p.signature;
-          h = Math.max(h, probe.offsetHeight);
-        }
-        probe.remove();
-        if (h > 0) root.style.setProperty('--au-cap-h', `${Math.ceil(h)}px`);
-      };
-      measure();
-      let mt = 0;
-      window.addEventListener('resize', () => {
-        window.clearTimeout(mt);
-        mt = window.setTimeout(() => {
-          measure();
-          fit();
-        }, 120);
-      });
-      document.fonts?.ready.then(() => {
-        measure();
-        fit();
-      });
-      tidy();
-      new MutationObserver(() => {
-        if (!writing && slotOn) {
-          // the room named a new photograph while a slot holds the caption: remember it, keep the slot's words
-          saved = read();
-          write(slotOn);
-        }
-        // and look again next frame: the room may have named (or cleared) a photograph against what is in view
-        if (!writing) queue();
-        tidy();
-        soften();
-      }).observe(now, { childList: true, characterData: true, subtree: true });
-    }
-
-    // --- the caption hook: a passage with no photograph of its own can name itself --------------------------------
-    // Any element in the page column with data-au-caption="Title" (and, optional, data-au-caption-sig="Signature line")
-    // holds the rail's caption while it is the main thing on screen: it spans the middle of the window and covers at
-    // least half its height. A hover on a photograph still wins; when the element leaves, the caption returns to the
-    // photograph the room would name. No exposure is shown for it.
-    let slotOn: HTMLElement | null = null;
-    let saved: [string, string, string] | null = null;
+    // What the caption names. A hover always wins (the room writes it). Otherwise the room's own choice while at least
+    // a quarter of its photograph's height is on screen; else the photograph with the most of it on screen; else
+    // nothing (the block keeps its room), rather than a photograph that has gone. While the rail names something else,
+    // it keeps the room's words and puts them back when the room's photograph returns.
+    type Cap = [string, string, string];
+    const CAPTION_PHOTOS = '.scroll [data-visit] figure[data-photo]:not([data-pair-item]), .scroll [data-pair-stage] figure[data-photo][data-shown="true"], .scroll [data-hover-photo]';
+    let held: string | null = null; // null: the room's caption stands; '': nothing; else the photograph the rail names
+    let roomCap: Cap | null = null;
     let writing = false;
-    function read(): [string, string, string] {
-      const q = (sel: string) => now?.querySelector(sel)?.textContent ?? '';
-      return [q('[data-now-title]'), q('[data-now-sig]'), q('[data-now-exp]')];
-    }
-    function put(v: [string, string, string]) {
-      if (!now) return;
+    const read = () => SEL.map((s) => now.querySelector(s)?.textContent ?? '') as Cap;
+    const put = (v: Cap) => {
       writing = true;
-      ['[data-now-title]', '[data-now-sig]', '[data-now-exp]'].forEach((sel, i) => {
-        const el = now.querySelector(sel);
+      SEL.forEach((s, i) => {
+        const el = now.querySelector(s);
         if (el && el.textContent !== v[i]) el.textContent = v[i];
       });
       // the observer runs after this task: let it see the flag
       queueMicrotask(() => (writing = false));
-    }
-    function write(el: HTMLElement) {
-      put([el.dataset.auCaption ?? '', el.dataset.auCaptionSig ?? '', '']);
-    }
-    const BLANK = document.createElement('div');
-    const CAPTION_PHOTOS = '.scroll [data-visit] figure[data-photo]:not([data-pair-item]), .scroll [data-pair-stage] figure[data-photo][data-shown="true"], .scroll [data-hover-photo]';
-    const byId = new Map<string, { title: string; signature: string }>();
-    try {
-      for (const p of JSON.parse(root.querySelector('[data-room-payload]')?.textContent ?? '{}').photos ?? []) byId.set(p.id, p);
-    } catch {
-      /* no payload: the room's own caption stands */
-    }
-    const stand = new Map<string, HTMLElement>();
-    const standIn = (id: string) => {
-      let el = stand.get(id);
-      if (!el) {
-        el = document.createElement('div');
-        el.dataset.auCaption = byId.get(id)?.title ?? '';
-        el.dataset.auCaptionSig = byId.get(id)?.signature ?? '';
-        stand.set(id, el);
-      }
-      return el;
+    };
+    const capOf = (id: string): Cap => {
+      const p = byId.get(id);
+      return p ? [p.title, p.signature, ''] : ['', '', ''];
     };
     const seenOf = (el: Element, vh: number) => {
       const r = el.getBoundingClientRect();
@@ -434,65 +327,68 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
       return seen >= Math.min(r.height * 0.25, vh * 0.5) ? seen * r.width : 0;
     };
     const idOf = (el: HTMLElement) => el.dataset.photo ?? el.dataset.hoverPhoto ?? el.dataset.roomPhoto ?? '';
-    /** What the caption should name with no slot and no hover: the room's own choice while its photograph is
-     *  properly on screen (a quarter of its height), else the photograph that is (the most of it), else nothing. */
-    function photoWanted(vh: number): HTMLElement | null {
-      const act = root!.dataset.active ?? '';
-      let best: HTMLElement | null = null;
+    /** null while the room's choice is on screen; else the photograph most on screen, or '' for none. */
+    const wanted = (vh: number): string | null => {
+      const act = root.dataset.active ?? '';
+      let best = '';
       let bestA = 0;
-      for (const el of root!.querySelectorAll<HTMLElement>(CAPTION_PHOTOS)) {
+      for (const el of root.querySelectorAll<HTMLElement>(CAPTION_PHOTOS)) {
         const a = seenOf(el, vh);
         if (!a) continue;
         const id = idOf(el);
         if (id && id === act) return null;
         if (a > bestA && byId.has(id)) {
           bestA = a;
-          best = el;
+          best = id;
         }
       }
-      return best ? standIn(idOf(best)) : BLANK;
-    }
-    function slotCaption() {
-      if (!now) return;
-      const vh = window.innerHeight;
-      let best: HTMLElement | null = null;
-      if (now.dataset.hover === undefined)
-        for (const el of root!.querySelectorAll<HTMLElement>('.scroll [data-au-caption]')) {
-          const r = el.getBoundingClientRect();
-          const seen = Math.min(r.bottom, vh) - Math.max(r.top, 0);
-          if (r.top < vh / 2 && r.bottom > vh / 2 && seen >= vh * 0.5) best = el;
-        }
-      // No slot and no hover: the caption names only a photograph with at least a quarter of its own height on
-      // screen, and with none it is empty (its block keeps its room), rather than name a photograph that has gone.
-      if (!best && now.dataset.hover === undefined) best = photoWanted(vh);
-      if (best === slotOn) return;
-      if (best) {
-        if (!slotOn) saved = read();
-        slotOn = best;
-        if (best !== BLANK && ![...stand.values()].includes(best)) now.dataset.auSlot = '';
-        else delete now.dataset.auSlot;
-        write(best);
+      return best;
+    };
+    function caption() {
+      const key = now!.dataset.hover === undefined ? wanted(window.innerHeight) : null;
+      if (key === held) return;
+      if (key !== null) {
+        if (held === null) roomCap = read();
+        held = key;
+        put(capOf(key));
       } else {
-        const wasOn = slotOn;
-        slotOn = null;
-        delete now.dataset.auSlot;
-        // back to the photograph (a hover has already written its own caption)
-        if (wasOn && saved && now.dataset.hover === undefined) put(saved);
-        saved = null;
+        // back to the room's words (a hover on the room's own photograph writes nothing new)
+        if (roomCap) put(roomCap);
+        held = null;
+        roomCap = null;
       }
     }
+    tidy();
+    new MutationObserver(() => {
+      if (!writing && held !== null) {
+        if (now.dataset.hover !== undefined) {
+          // the room wrote a hovered photograph's caption: it stands
+          held = null;
+          roomCap = null;
+        } else {
+          // the room named a new photograph while the rail holds the caption: remember it, keep the rail's words
+          roomCap = read();
+          put(capOf(held));
+        }
+      }
+      // and look again next frame: the room may have named (or cleared) a photograph against what is in view
+      if (!writing) queue();
+      tidy();
+      soften();
+    }).observe(now, { childList: true, characterData: true, subtree: true });
 
     // --- whatever another layer fades to nothing (the fog over the rail's texts and the valley's caption) cannot be
     // focused or clicked while it is invisible
+    const faded = root.querySelectorAll<HTMLElement>('.rail__inner > *, [data-valley-cap]');
     const fadeWatch = () => {
-      for (const el of root!.querySelectorAll<HTMLElement>('.rail__inner > *, [data-valley-cap]')) {
+      for (const el of faded) {
         const o = parseFloat(el.style.opacity);
         const gone = Number.isFinite(o) && o < 0.15;
         if (gone !== el.inert) el.inert = gone;
       }
     };
     const fo = new MutationObserver(fadeWatch);
-    for (const el of root.querySelectorAll<HTMLElement>('.rail__inner > *, [data-valley-cap]')) fo.observe(el, { attributes: true, attributeFilter: ['style'] });
+    for (const el of faded) fo.observe(el, { attributes: true, attributeFilter: ['style'] });
 
     // --- hover: crossing a gutter does not change the caption --------------------------------------------------------
     // A photograph's pointerleave is held while the pointer is in a gutter next to it (between two cells of its row, or
@@ -538,7 +434,7 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
         if (pending && pending.el !== el) fire();
         pending = { el, row: el.closest('.row, .row--stacked, .duo'), timer: 0 };
         const to = e.relatedTarget;
-        if (to instanceof Node && aside?.contains(to)) fire();
+        if (to instanceof Node && aside.contains(to)) fire();
         else if (!inGutter(to, e.clientX, e.clientY)) arm(240);
       },
       true,
@@ -559,7 +455,7 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
       'pointermove',
       (e) => {
         if (!pending) return;
-        if (e.target instanceof Node && aside?.contains(e.target)) return fire();
+        if (e.target instanceof Node && aside.contains(e.target)) return fire();
         if (inGutter(e.target, e.clientX, e.clientY)) {
           window.clearTimeout(pending.timer);
           pending.timer = 0;
@@ -571,42 +467,35 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
     document.documentElement.addEventListener('pointerleave', fire);
 
     update();
-    fit();
   }
 </script>
 
 <style>
-  /* The rail of this room: no inner scrolling, no scrollbar, tighter steps (Room.astro's rail stays as it is for the
-     other rooms; these rules are scoped to Australia). */
+  /* The rail's spacing and its overflow are the room's (Room.astro, as in Abisko); this room shows no scrollbar
+     (Jack, October 1): only a window too short for an open About ever scrolls it. Scoped to Australia. */
   @media (min-width: 960px) {
     :global(.room[data-room='australia'] .rail__inner) {
-      max-height: none;
-      overflow: visible;
-      gap: 14px;
-      padding: 28px 28px 16px;
+      scrollbar-width: none;
     }
-    /* the caption: a block of fixed height (title up to two lines, signature up to three, the exposure on one), so
-       nothing under it moves when the photograph or the hover changes */
-    :global(.room[data-room='australia'] .rail__now) {
-      box-sizing: border-box;
-      height: var(--au-cap-h, 118px);
-      min-height: 0;
-      align-content: end;
-      overflow: hidden;
+    /* (the rail is a flex column of at most the window's height: what does not fit overflows, nothing is squeezed) */
+    :global(.room[data-room='australia'] .rail__inner > *) {
+      flex-shrink: 0;
     }
-    /* over the valley (data-au-halo, set while it is on screen): a soft dark halo under every text in the rail */
-    :global(.room[data-room='australia'] .rail[data-au-halo]) {
-      text-shadow: 0 0 2px rgb(9 13 19 / 0.85), 0 0 6px rgb(9 13 19 / 0.8), 0 0 14px rgb(9 13 19 / 0.6);
-    }
-    :global(.room[data-room='australia'] .rail[data-au-halo] svg text) {
-      paint-order: stroke;
-      stroke: rgb(9 13 19 / 0.75);
-      stroke-width: 2.6px;
-      stroke-linejoin: round;
+    :global(.room[data-room='australia'] .rail__inner::-webkit-scrollbar) {
+      display: none;
     }
     /* nothing in the rail may anchor the page's scroll */
     :global(.room[data-room='australia'] .rail) {
       overflow-anchor: none;
+    }
+    /* the caption: a block of fixed height (title up to two lines, signature up to three, the exposure on one), its
+       text from the top, so nothing moves when the photograph or the hover changes */
+    :global(.room[data-room='australia'] .rail__now) {
+      box-sizing: border-box;
+      height: var(--au-cap-h, 118px);
+      min-height: 0;
+      align-content: start;
+      overflow: hidden;
     }
     :global(.room[data-room='australia'] .rail__now .now__title) {
       display: -webkit-box;
@@ -627,58 +516,49 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
       text-overflow: ellipsis;
       transition: opacity 150ms ease;
     }
-  }
-  .au-rail {
-    position: relative;
-    display: grid;
-    gap: 16px;
-  }
-  .au-rail__slot:empty {
-    display: none;
+    /* over the valley (data-au-halo, set while it is on screen): a soft dark halo under every text in the rail */
+    :global(.room[data-room='australia'] .rail[data-au-halo]) {
+      text-shadow: 0 0 2px rgb(9 13 19 / 0.85), 0 0 6px rgb(9 13 19 / 0.8), 0 0 14px rgb(9 13 19 / 0.6);
+    }
+    :global(.room[data-room='australia'] .rail[data-au-halo] svg text) {
+      paint-order: stroke;
+      stroke: rgb(9 13 19 / 0.75);
+      stroke-width: 2.6px;
+      stroke-linejoin: round;
+    }
   }
   /* The stage: every item in one cell; only the one showing (and, for a moment, the one leaving) takes part. */
-  .au-stage {
+  .au-rail {
     display: grid;
     min-width: 0;
   }
-  .au-stage__item {
+  .au-rail__item {
     grid-area: 1 / 1;
     min-width: 0;
     display: none;
   }
-  .au-stage__item[data-state] {
+  .au-rail__item[data-state] {
     display: block;
     opacity: 0;
     transition: opacity 260ms ease;
   }
-  .au-stage__item[data-state='in'] {
+  .au-rail__item[data-state='in'] {
     opacity: 1;
   }
-  .au-stage__item[data-state='out'] {
+  .au-rail__item[data-state='out'] {
     pointer-events: none;
   }
-  /* whatever the instruments' own scripts decide about showing, the stage decides here */
-  .au-stage :global([data-rail-slot] > [hidden]:is(figure)) {
+  /* whatever the instruments' own scripts decide about showing (their hidden attribute), the stage decides here */
+  .au-rail__item[data-rail-slot] > :global(figure[hidden]) {
     display: grid;
   }
-  .au-stage :global(.lplan[data-fading]),
-  .au-stage :global(.chart[data-fade]) {
-    opacity: 1;
-  }
-  /* In the instruments' drawings only what carries a tooltip takes the pointer: the needle, the labels, the sea, the
-     dots never cover a tip. */
+  /* In the instruments' drawings only what carries a tooltip takes the pointer: the labels, the sea, the dots never
+     cover a tip. */
   .au-rail :global(:where(svg *)) {
     pointer-events: none;
   }
   .au-rail :global(:where(svg [data-tip], svg [data-tip] *)) {
     pointer-events: auto;
-  }
-  /* Folded while an About needs the room: the title line and its own About summary only. */
-  .au-rail :global([data-au-collapsed='title'] figure > :not(:first-child, .au-about, .meter__head)) {
-    display: none;
-  }
-  .au-rail :global([data-au-collapsed='drawing'] figure > :is(svg, .walk__plot, .walk__note, .chart__read)) {
-    display: none;
   }
 
   /* "How it was taken": in the instrument's place, on the rail's own ground. */
@@ -735,12 +615,12 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
   }
   /* Below 960 px the rail is a header at the top of the page: no instruments there (they would read nothing). */
   @media (max-width: 959px) {
-    .au-stage {
+    .au-rail {
       display: none;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .au-stage__item[data-state] {
+    .au-rail__item[data-state] {
       transition: none;
     }
   }

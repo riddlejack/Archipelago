@@ -1,5 +1,5 @@
-// One tooltip for the whole Australia room. Anything inside the room carrying data-tip shows it: the light meter's
-// numbers, the plan, the chart's swell and sea level, the walk's heights, the valley's clock line. One small box in the
+// One tooltip for the whole Australia room. Anything inside the room carrying data-tip shows it: the plan, the chart's
+// swell and scale, the walk's heights, the valley's clock line. One small box in the
 // room's own inks (light paper on a light ground, dark paper on a dark ground, read from the trigger's own ink colour),
 // a hairline, 12.5 px text. About 150 ms in, out at once; keyboard focus shows it too. It never takes the pointer
 // (pointer-events: none), so it cannot flap a hover under it. In the rail it stays inside the rail's column and below
