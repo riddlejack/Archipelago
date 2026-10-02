@@ -101,6 +101,7 @@ def parse_args(argv):
     ap.add_argument("--renditions-url", default=paths.DEFAULT_RENDITIONS_URL)
     ap.add_argument("--widths", default=",".join(str(w) for w in paths.DEFAULT_WIDTHS))
     ap.add_argument("--cache-dir", default=str(paths.DEFAULT_CACHE_DIR))
+    ap.add_argument("--renditions-config", default=str(paths.DEFAULT_RENDITIONS_CONFIG), help="per-photo extra widths")
     return ap.parse_args(argv)
 
 
@@ -346,6 +347,11 @@ def main(argv=None) -> int:
         return 2
     ptime.apply_trip_zones(assets, trips)
 
+    try:
+        extra_widths = renditions.load_extra_widths(Path(args.renditions_config))
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
     cache = renditions.RenditionCache(cache_dir)
     encoded = 0
     withheld = []
@@ -365,7 +371,7 @@ def main(argv=None) -> int:
             withheld.append((a, f"palette: {e}"))
             continue
         sizes, n, hashes = renditions.write_bound_renditions(
-            img, a.id, a.sha256, renditions_dir, args.renditions_url, widths, cache
+            img, a.id, a.sha256, renditions_dir, args.renditions_url, [*widths, *extra_widths.get(a.id, [])], cache
         )
         encoded += n
         a.renditions = {"lqip_hex": a.palette[0]["hex"], "sizes": sizes, "sha256": hashes}

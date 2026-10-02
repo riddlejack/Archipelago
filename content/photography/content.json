@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-10-01T19:27:26Z",
+  "generated_at": "2026-10-02T00:02:44Z",
   "photos": [
     {
       "id": "hallstatt-feb-20250224-002",
@@ -3866,6 +3866,11 @@
             "w": 2200,
             "avif": "/photos/abisko-20250324-001/2200.avif",
             "webp": "/photos/abisko-20250324-001/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/abisko-20250324-001/3200.avif",
+            "webp": "/photos/abisko-20250324-001/3200.webp"
           }
         ],
         "sha256": {
@@ -3876,7 +3881,9 @@
           "/photos/abisko-20250324-001/1440.avif": "234cb8d60d083f3c95efab94fc5570daf0485b1791ee75b356f6ac675c1dd549",
           "/photos/abisko-20250324-001/1440.webp": "feeb6a77273ce67ad97df1411b1b6eb9df3736d534f44141796958082724846b",
           "/photos/abisko-20250324-001/2200.avif": "e8334f9262fd1efe8657bbe37d6f33c8122b801de48a1065123898f6b92aab36",
-          "/photos/abisko-20250324-001/2200.webp": "f48b64ebcefce34597e04027ec3366e7e22927b7f52fc3df35aba9e703b2930d"
+          "/photos/abisko-20250324-001/2200.webp": "f48b64ebcefce34597e04027ec3366e7e22927b7f52fc3df35aba9e703b2930d",
+          "/photos/abisko-20250324-001/3200.avif": "eb11716b25536a88f27d36d65a2697a08049c08e983ead715f8c912e99be2355",
+          "/photos/abisko-20250324-001/3200.webp": "731ac357437932d686ed8d044e87605422a9229f0dd2a928f470646cd46abe53"
         }
       },
       "people": "none"

@@ -62,6 +62,32 @@ def load_srgb(path: Path) -> Image.Image:
         return Image.frombytes("RGB", im.size, im.tobytes())
 
 
+def load_extra_widths(path: Path) -> dict:
+    """photo id -> extra target widths, from the optional per-photo config (absent file: none).
+
+    A photo listed there gets those widths on top of the run's own; plan_widths still caps
+    every width at the source's, so a source narrower than the extra width gains nothing and
+    its renditions (and cache key) stay exactly as they were.
+    """
+    try:
+        raw = json.loads(Path(path).read_text())
+    except FileNotFoundError:
+        return {}
+    except json.JSONDecodeError as e:
+        raise ValueError(f"{path}: {e}")
+    extra = raw.get("extra_widths", {}) if isinstance(raw, dict) else None
+    if not isinstance(extra, dict):
+        raise ValueError(f"{path}: extra_widths must be an object of photo id -> [widths]")
+    out = {}
+    for pid, ws in extra.items():
+        if pid.startswith("_"):
+            continue  # a note
+        if not isinstance(ws, list) or not all(isinstance(w, int) and 0 < w <= 8000 for w in ws):
+            raise ValueError(f"{path}: extra_widths[{pid!r}] must be a list of widths in px")
+        out[pid] = ws
+    return out
+
+
 def plan_widths(src_w: int, widths) -> list:
     widths = sorted(set(int(w) for w in widths))
     out = [w for w in widths if w < src_w]

@@ -24,6 +24,9 @@ DEFAULT_RENDITIONS_DIR = REPO_ROOT / "site" / "public" / "photos"
 DEFAULT_RENDITIONS_URL = "/photos"
 DEFAULT_CACHE_DIR = PIPELINE_DIR / ".cache"
 DEFAULT_WIDTHS = (480, 960, 1440, 2200)
+# Per-photo extra rendition widths, opt-in (renditions.json: {"extra_widths": {"<photo id>": [3200]}}):
+# for a photograph shown at full column width on large 2x screens. Never upscaled past the source.
+DEFAULT_RENDITIONS_CONFIG = PIPELINE_DIR / "config" / "renditions.json"
 
 
 def is_export(rel: str) -> bool:
