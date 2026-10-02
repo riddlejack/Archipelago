@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-10-02T00:02:44Z",
+  "generated_at": "2026-10-02T22:48:43Z",
   "photos": [
     {
       "id": "hallstatt-feb-20250224-002",
@@ -2391,18 +2391,18 @@
       "people": "friends-cleared"
     },
     {
-      "id": "abisko-20250321-001",
-      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
-      "sha256": "2f6f0a284f3c11652a7bbb4bf8bd4bf37130c7259677f8c3c1fd2f53f67f3e6f",
-      "width": 4284,
-      "height": 5712,
+      "id": "abisko-20250321-006",
+      "file": "@exports/abisko/abisko_guide_head_in_ice_hole_v2.jpg",
+      "sha256": "fd67a2109e1842635e04b536cfbc7e8e310d08d38e9fd324f20b374a6d716df0",
+      "width": 4016,
+      "height": 5354,
       "trip": "abisko",
       "place": "Abisko",
       "title": "The guide with his head in the ice hole",
       "time": {
-        "camera_local": "2025:03:21 10:27:52",
-        "corrected_utc": "2025-03-21T09:27:52Z",
-        "corrected_local": "2025-03-21T10:27:52+01:00",
+        "camera_local": "2025:03:21 10:28:01",
+        "corrected_utc": "2025-03-21T09:28:01Z",
+        "corrected_local": "2025-03-21T10:28:01+01:00",
         "tz": "Europe/Stockholm",
         "offset_applied_s": 0,
         "correction_source": "gps-exif",
@@ -2410,118 +2410,117 @@
         "camera_clock": "ok",
         "basis": "camera-offset",
         "gps_clock": "ok",
-        "gps_clock_delta_s": 1
+        "gps_clock_delta_s": 5
       },
       "location": {
-        "lat": 68.3611833333333,
-        "lon": 18.8537833333333,
+        "lat": 68.361161,
+        "lon": 18.853833,
         "confidence": "verified",
         "source": "exif"
       },
-      "heading_deg": 205.68,
+      "heading_deg": 201.24,
       "heading_source": "exif",
       "exposure": {
-        "shutter_s": 0.0002139952921,
-        "aperture": 1.779999971,
+        "shutter_s": 0.00025,
+        "aperture": 1.8,
         "iso": 80,
         "focal_mm": 6.764999866,
         "focal_35mm": 24.0,
-        "camera": "iPhone 16 Pro Max",
         "lens": "iPhone 16 Pro Max back triple camera 6.765mm f/1.78",
         "tripod_inferred": false
       },
       "palette": [
         {
-          "hex": "#8d9bab",
+          "hex": "#bfcbdc",
           "oklch": [
-            0.6837,
-            0.0285,
-            251.76
+            0.8382,
+            0.0272,
+            257.04
           ],
-          "weight": 0.3837
+          "weight": 0.4609
         },
         {
-          "hex": "#b5c7db",
+          "hex": "#dee7f6",
           "oklch": [
-            0.8224,
-            0.0344,
-            251.03
+            0.9256,
+            0.0226,
+            260.72
           ],
-          "weight": 0.2715
+          "weight": 0.2886
         },
         {
-          "hex": "#697481",
+          "hex": "#8d9fb0",
           "oklch": [
-            0.5543,
-            0.0242,
-            252.63
+            0.6941,
+            0.0323,
+            246.75
           ],
-          "weight": 0.1658
+          "weight": 0.1212
         },
         {
-          "hex": "#38414b",
+          "hex": "#44617b",
           "oklch": [
-            0.3711,
-            0.021,
-            251.14
+            0.4807,
+            0.0544,
+            246.28
           ],
-          "weight": 0.0906
+          "weight": 0.0674
         },
         {
-          "hex": "#0c0e12",
+          "hex": "#041628",
           "oklch": [
-            0.1634,
-            0.0091,
-            264.28
+            0.1957,
+            0.0442,
+            249.57
           ],
-          "weight": 0.0884
+          "weight": 0.0619
         }
       ],
       "curation": "candidate",
       "final_confirmed": false,
       "renditions": {
-        "lqip_hex": "#8d9bab",
+        "lqip_hex": "#bfcbdc",
         "sizes": [
           {
             "w": 480,
-            "avif": "/photos/abisko-20250321-001/480.avif",
-            "webp": "/photos/abisko-20250321-001/480.webp"
+            "avif": "/photos/abisko-20250321-006/480.avif",
+            "webp": "/photos/abisko-20250321-006/480.webp"
           },
           {
             "w": 960,
-            "avif": "/photos/abisko-20250321-001/960.avif",
-            "webp": "/photos/abisko-20250321-001/960.webp"
+            "avif": "/photos/abisko-20250321-006/960.avif",
+            "webp": "/photos/abisko-20250321-006/960.webp"
           },
           {
             "w": 1440,
-            "avif": "/photos/abisko-20250321-001/1440.avif",
-            "webp": "/photos/abisko-20250321-001/1440.webp"
+            "avif": "/photos/abisko-20250321-006/1440.avif",
+            "webp": "/photos/abisko-20250321-006/1440.webp"
           },
           {
             "w": 2200,
-            "avif": "/photos/abisko-20250321-001/2200.avif",
-            "webp": "/photos/abisko-20250321-001/2200.webp"
+            "avif": "/photos/abisko-20250321-006/2200.avif",
+            "webp": "/photos/abisko-20250321-006/2200.webp"
           }
         ],
         "sha256": {
-          "/photos/abisko-20250321-001/480.avif": "d3c0089cc44429ce59950a37a69e2cff7f6e8178402765ceaff882a41a22c520",
-          "/photos/abisko-20250321-001/480.webp": "0344ad576d245f907510dbed095385ed84b1e5b310182508d137d838be4580f6",
-          "/photos/abisko-20250321-001/960.avif": "1d4667b15698fff09fdd0dc65b15a89bf180b85b8f0b1333947d7d9fecaca1a5",
-          "/photos/abisko-20250321-001/960.webp": "417929a43a9734283385b3a30f7724c2ce5177cf25aacf929672c9ce38bf8f4d",
-          "/photos/abisko-20250321-001/1440.avif": "583ec91cd9eb22991c9f7d137fa0a64c5eaf2b20c568c5df78e56cd3c49ebe53",
-          "/photos/abisko-20250321-001/1440.webp": "56bd134ee3035d012f15da1b86b2952cc3fa26adc5e93b534eb0bbec0ac17ac2",
-          "/photos/abisko-20250321-001/2200.avif": "371a00e97c68050f24c451269291d11551514f789ea0266bdd39fa9237c68359",
-          "/photos/abisko-20250321-001/2200.webp": "5f875587850cc0044021737b066f23d03205024643e5d7b0ff44594f2444351c"
+          "/photos/abisko-20250321-006/480.avif": "9fa059362e684e29470a6c2b4715ec5f6f23c8cc2f9289109d21452d2c81bfa7",
+          "/photos/abisko-20250321-006/480.webp": "5da01d1500c236ee79be7cbae93fb45ff549e429e2c2418a862f6a9c982e9e52",
+          "/photos/abisko-20250321-006/960.avif": "0cd213f63e101fcf15dbcbd1eae039d86c28f99f6a1fde51e5f093ee1cf97c3a",
+          "/photos/abisko-20250321-006/960.webp": "286c772d9ab81cac9b7c811a68b962a2b08a97822db04591ac7e88bad89e634f",
+          "/photos/abisko-20250321-006/1440.avif": "e91cf1528c646b8a9e644559ea291fa92cb8b96296fdec33a2bff051dc70f9a9",
+          "/photos/abisko-20250321-006/1440.webp": "f7f3c395cf57c3d9b502cdfc84153b0341cd20c2e89534daa2ba6d4d3658217b",
+          "/photos/abisko-20250321-006/2200.avif": "6e479ee0511d1d4c9d36fbe67ffbb89d4c7ccb58fd307cdfd8bc186ec0cc031c",
+          "/photos/abisko-20250321-006/2200.webp": "4a3c330a45b04049751a0654da60599538737ce840a707ca9ad55a69540330ad"
         }
       },
       "people": "friends-cleared"
     },
     {
-      "id": "abisko-20250321-002",
-      "file": "@exports/abisko/abisko_additional_flicks.jpg",
-      "sha256": "8980401a469df13c39b0328a0c5aa3336581dea17f0260b4bc86f1693e58636a",
-      "width": 5568,
-      "height": 3712,
+      "id": "abisko-20250321-007",
+      "file": "@exports/abisko/abisko_figure_on_frozen_lake_v2.jpg",
+      "sha256": "d27334ef2ec3dd190d395f70fdf62448f4072252cff935bc7e5fbabda856ae25",
+      "width": 5329,
+      "height": 2998,
       "trip": "abisko",
       "place": "Abisko",
       "title": "A figure on the frozen lake",
@@ -2559,96 +2558,96 @@
       },
       "palette": [
         {
-          "hex": "#c1c3c7",
+          "hex": "#d9def7",
           "oklch": [
-            0.8168,
-            0.006,
-            264.53
+            0.9044,
+            0.0346,
+            276.7
           ],
-          "weight": 0.4615
+          "weight": 0.5833
         },
         {
-          "hex": "#d0d2d5",
+          "hex": "#ebedfc",
           "oklch": [
-            0.8631,
-            0.0047,
-            258.33
+            0.949,
+            0.0202,
+            279.93
           ],
-          "weight": 0.3626
+          "weight": 0.3523
         },
         {
-          "hex": "#b2b5b9",
+          "hex": "#adc2e4",
           "oklch": [
-            0.7719,
-            0.0066,
-            255.49
+            0.8095,
+            0.0534,
+            260.02
           ],
-          "weight": 0.1426
+          "weight": 0.047
         },
         {
-          "hex": "#8d8f98",
+          "hex": "#0d161c",
           "oklch": [
-            0.6513,
-            0.0135,
-            275.99
+            0.1943,
+            0.0181,
+            238.09
           ],
-          "weight": 0.0214
+          "weight": 0.0112
         },
         {
-          "hex": "#251919",
+          "hex": "#7c494b",
           "oklch": [
-            0.2286,
-            0.0193,
-            18.67
+            0.4656,
+            0.0698,
+            17.57
           ],
-          "weight": 0.0119
+          "weight": 0.0062
         }
       ],
       "curation": "candidate",
       "final_confirmed": false,
       "renditions": {
-        "lqip_hex": "#c1c3c7",
+        "lqip_hex": "#d9def7",
         "sizes": [
           {
             "w": 480,
-            "avif": "/photos/abisko-20250321-002/480.avif",
-            "webp": "/photos/abisko-20250321-002/480.webp"
+            "avif": "/photos/abisko-20250321-007/480.avif",
+            "webp": "/photos/abisko-20250321-007/480.webp"
           },
           {
             "w": 960,
-            "avif": "/photos/abisko-20250321-002/960.avif",
-            "webp": "/photos/abisko-20250321-002/960.webp"
+            "avif": "/photos/abisko-20250321-007/960.avif",
+            "webp": "/photos/abisko-20250321-007/960.webp"
           },
           {
             "w": 1440,
-            "avif": "/photos/abisko-20250321-002/1440.avif",
-            "webp": "/photos/abisko-20250321-002/1440.webp"
+            "avif": "/photos/abisko-20250321-007/1440.avif",
+            "webp": "/photos/abisko-20250321-007/1440.webp"
           },
           {
             "w": 2200,
-            "avif": "/photos/abisko-20250321-002/2200.avif",
-            "webp": "/photos/abisko-20250321-002/2200.webp"
+            "avif": "/photos/abisko-20250321-007/2200.avif",
+            "webp": "/photos/abisko-20250321-007/2200.webp"
           }
         ],
         "sha256": {
-          "/photos/abisko-20250321-002/480.avif": "635f4c2bccc42428d1c8fc6b0fd74ab92effc63716b3b5474fb561bdcdb7331c",
-          "/photos/abisko-20250321-002/480.webp": "d4fde205d80787681a5ce51dedacfd2a3f79a87585c1caf454febd7ee1c4ee56",
-          "/photos/abisko-20250321-002/960.avif": "aef1853e21ab3766d0cdef3a768f98c806d6828ea89de29cc014f2877cc4dcf6",
-          "/photos/abisko-20250321-002/960.webp": "e40ca75dcb37f60b0758f5dc3e4546812743d57849227d02d4b42877e8e767a1",
-          "/photos/abisko-20250321-002/1440.avif": "7b662d87c81e2cdbe42eecc512f0fa3da6a58c345406211774e1679cf692198d",
-          "/photos/abisko-20250321-002/1440.webp": "3e11b8e4ffc0f02ac460fc096a943d4135bc38c8d64aca599d4316f1a7c6a4bc",
-          "/photos/abisko-20250321-002/2200.avif": "de83d7b2d929d2c5e75bbe338aef3f3e1c646364f5f7b6b4b1d90ee12403b814",
-          "/photos/abisko-20250321-002/2200.webp": "e46bdbafce6d1197b028cff67775c057980e1cdd71740daf429eea60b0696357"
+          "/photos/abisko-20250321-007/480.avif": "11bf07c0e1836c5e9ca63eef1718865e4cb2cb79eb8017b5a8e020ae9cb6f880",
+          "/photos/abisko-20250321-007/480.webp": "bdb6176ef2d93d1bb3f2d257672e034ffbc5e9c1ee0faeea29dda29012b72234",
+          "/photos/abisko-20250321-007/960.avif": "59a302400aecd8b2534ea3b25853b3dd759a69e78dba2c32e34c138956446293",
+          "/photos/abisko-20250321-007/960.webp": "fe1ee86b9d37b4a428aa7ccdd2048bd116b4a68a4326a886dd8ea56ae17f93f5",
+          "/photos/abisko-20250321-007/1440.avif": "7b71368292726d69064ec58d7ff45c29ee623c842925a96399c61526709fa194",
+          "/photos/abisko-20250321-007/1440.webp": "da9c3dd4c381308e02ac18e93b112558044d49cd0f1a78018b6ae4fc11e85da3",
+          "/photos/abisko-20250321-007/2200.avif": "97b1de47551c55c74d826a03016a0267a4373a5f4eb1b07a2ebc2d74e52f1eae",
+          "/photos/abisko-20250321-007/2200.webp": "cb6f9978b75c552c23685ff3f73b4e9370fb44ac1daa43d57707cbb396afbfd6"
         }
       },
       "people": "friends-cleared"
     },
     {
-      "id": "abisko-20250321-003",
-      "file": "@exports/abisko/abisko_additional_flicks-2.jpg",
-      "sha256": "cf75c083eb5b21f20cee2278706794eca120f1227bb05370dfb6e3ef0d43d61e",
-      "width": 5568,
-      "height": 3712,
+      "id": "abisko-20250321-008",
+      "file": "@exports/abisko/abisko_lying_on_ice_by_hole_v2.jpg",
+      "sha256": "ca0e1328db0475a147903d8d94ec008a1b7e7906d2f90e127bbed76cff87cd6c",
+      "width": 5501,
+      "height": 3094,
       "trip": "abisko",
       "place": "Abisko",
       "title": "Lying on the ice by the fishing hole",
@@ -2686,103 +2685,103 @@
       },
       "palette": [
         {
-          "hex": "#7c828a",
+          "hex": "#b5c5ea",
           "oklch": [
-            0.6042,
-            0.0141,
-            255.55
+            0.8235,
+            0.0551,
+            266.75
           ],
-          "weight": 0.3971
+          "weight": 0.5967
         },
         {
-          "hex": "#6b747f",
+          "hex": "#d7daf3",
           "oklch": [
-            0.5552,
-            0.0203,
-            253.44
+            0.8937,
+            0.0343,
+            280.24
           ],
-          "weight": 0.3006
+          "weight": 0.271
         },
         {
-          "hex": "#a3a3a4",
+          "hex": "#8ca2c2",
           "oklch": [
-            0.7158,
-            0.0014,
-            286.36
+            0.7065,
+            0.0532,
+            257.68
           ],
-          "weight": 0.2165
+          "weight": 0.0704
         },
         {
-          "hex": "#3f4957",
+          "hex": "#5a7ea3",
           "oklch": [
-            0.402,
-            0.027,
-            256.81
+            0.581,
+            0.0703,
+            249.78
           ],
-          "weight": 0.0716
+          "weight": 0.0442
         },
         {
-          "hex": "#101112",
+          "hex": "#11181f",
           "oklch": [
-            0.1769,
-            0.0026,
-            247.98
+            0.2053,
+            0.0175,
+            248.69
           ],
-          "weight": 0.0142
+          "weight": 0.0177
         }
       ],
       "curation": "candidate",
       "final_confirmed": false,
       "renditions": {
-        "lqip_hex": "#7c828a",
+        "lqip_hex": "#b5c5ea",
         "sizes": [
           {
             "w": 480,
-            "avif": "/photos/abisko-20250321-003/480.avif",
-            "webp": "/photos/abisko-20250321-003/480.webp"
+            "avif": "/photos/abisko-20250321-008/480.avif",
+            "webp": "/photos/abisko-20250321-008/480.webp"
           },
           {
             "w": 960,
-            "avif": "/photos/abisko-20250321-003/960.avif",
-            "webp": "/photos/abisko-20250321-003/960.webp"
+            "avif": "/photos/abisko-20250321-008/960.avif",
+            "webp": "/photos/abisko-20250321-008/960.webp"
           },
           {
             "w": 1440,
-            "avif": "/photos/abisko-20250321-003/1440.avif",
-            "webp": "/photos/abisko-20250321-003/1440.webp"
+            "avif": "/photos/abisko-20250321-008/1440.avif",
+            "webp": "/photos/abisko-20250321-008/1440.webp"
           },
           {
             "w": 2200,
-            "avif": "/photos/abisko-20250321-003/2200.avif",
-            "webp": "/photos/abisko-20250321-003/2200.webp"
+            "avif": "/photos/abisko-20250321-008/2200.avif",
+            "webp": "/photos/abisko-20250321-008/2200.webp"
           }
         ],
         "sha256": {
-          "/photos/abisko-20250321-003/480.avif": "11db09919edc7b71972ff1c2125ad8bef42ef60d3f40bfc98889b3d297aa1c09",
-          "/photos/abisko-20250321-003/480.webp": "2cec934acb82e8ee1ad1e8b52cb82dfe1a8a711a790d929367ec46849d048e94",
-          "/photos/abisko-20250321-003/960.avif": "cf39ad49e612698964535d4e640fa3a974d73e6e909cddf4005653bc9cca00e6",
-          "/photos/abisko-20250321-003/960.webp": "968c6cb224bdd281684a9baabc551f477cd6b2ca7de6397a4a499cb3a472fa92",
-          "/photos/abisko-20250321-003/1440.avif": "e6adfa51564fa0d6841540900ab5adece449e31cfd5904862aa47047a072c834",
-          "/photos/abisko-20250321-003/1440.webp": "e52402f2648103b4b066112e3aff5cce1fab108b8c55b29a01c52f374572497b",
-          "/photos/abisko-20250321-003/2200.avif": "42177b2fb6189945b65e825b0e943ba22ab705b9b92a1016b5edc80208c801da",
-          "/photos/abisko-20250321-003/2200.webp": "cbddbb5a944ce4b6446f50aa0960e621990cb4faf2e86fc0a97147634f16227d"
+          "/photos/abisko-20250321-008/480.avif": "c028a230c846c30852dd57e50e56378f37b9c546294f4a1ec214695177a3a1aa",
+          "/photos/abisko-20250321-008/480.webp": "00db996420498eb91f6d221153204c744eb3953be0d0221c6b52d961f011304f",
+          "/photos/abisko-20250321-008/960.avif": "10ce19d709e9b8d839d43cfee8b420878f874155300da9f203e22f94ece7285e",
+          "/photos/abisko-20250321-008/960.webp": "075947c66e7386270f2c0b417455c5b5f15efd7d27bd492a5bc6c9691b14c2b8",
+          "/photos/abisko-20250321-008/1440.avif": "12a52dbbf3a78ca0c9c23fadc58c536d61b998d0b500969c927d2be926294eb7",
+          "/photos/abisko-20250321-008/1440.webp": "71d1bdcb5473fec81e4581eec9f5556f6a898ad4660477af0a248383e3f29430",
+          "/photos/abisko-20250321-008/2200.avif": "7abab93350cf6229d7adc4854658d16401cd2b20a162859f5143493806e0a4b1",
+          "/photos/abisko-20250321-008/2200.webp": "845199e1a778ae966311dd889d79e8b0bec3f4c1069eea51d5ba1a11f48ba619"
         }
       },
       "people": "friends-cleared"
     },
     {
-      "id": "abisko-20250321-004",
-      "file": "@exports/abisko/abisko_additional_flicks-3.jpg",
-      "sha256": "392980fdddc7c65aa29274f1e6e04d0bc980a9a2be278a4ec8b6d47dfb0bbfc8",
-      "width": 4662,
-      "height": 1984,
+      "id": "abisko-20250321-009",
+      "file": "@exports/abisko/abisko_fishing_hole_wide_1_before_v2.jpg",
+      "sha256": "93b3f88dde381172983c74b7eb5301d534ef3f192a6076118738821aa851e53e",
+      "width": 5007,
+      "height": 2131,
       "trip": "abisko",
       "place": "Abisko",
       "title": "At the fishing hole on Torneträsk",
       "time": {
-        "camera_local": "2025:03:21 12:00:30",
-        "corrected_utc": "2025-03-21T11:00:30Z",
-        "corrected_local": "2025-03-21T12:00:30+01:00",
+        "camera_local": "2025:03:21 11:59:50",
+        "corrected_utc": "2025-03-21T10:59:50Z",
+        "corrected_local": "2025-03-21T11:59:50+01:00",
         "tz": "Europe/Stockholm",
         "offset_applied_s": 0,
         "correction_source": "none",
@@ -2797,7 +2796,7 @@
         "confidence": "derived",
         "source": "iphone-sidecar",
         "sidecar_asset": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
-        "sidecar_delta_s": 5557,
+        "sidecar_delta_s": 5517,
         "basis": "Jack (Abisko brief, approved 2026-09-30): the ice-fishing frames were taken at the hole on Torneträsk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint"
       },
       "heading_source": "none",
@@ -2813,96 +2812,223 @@
       },
       "palette": [
         {
-          "hex": "#96a0ac",
+          "hex": "#dbe2ef",
           "oklch": [
-            0.7016,
-            0.0209,
-            252.94
+            0.9113,
+            0.0193,
+            263.0
           ],
-          "weight": 0.5064
+          "weight": 0.5408
         },
         {
-          "hex": "#788390",
+          "hex": "#afbad2",
           "oklch": [
-            0.6054,
-            0.0237,
-            252.6
+            0.7881,
+            0.0362,
+            265.93
           ],
-          "weight": 0.2627
+          "weight": 0.2499
         },
         {
-          "hex": "#4d6072",
+          "hex": "#7b90ac",
           "oklch": [
-            0.4803,
-            0.0372,
-            247.2
+            0.6469,
+            0.0485,
+            255.7
           ],
-          "weight": 0.1408
+          "weight": 0.1225
         },
         {
-          "hex": "#0e1113",
+          "hex": "#141010",
           "oklch": [
-            0.1752,
-            0.0063,
-            236.98
+            0.178,
+            0.0067,
+            17.8
           ],
-          "weight": 0.0601
+          "weight": 0.0589
         },
         {
-          "hex": "#471f23",
+          "hex": "#7e312a",
           "oklch": [
-            0.2976,
-            0.0613,
-            15.29
+            0.4208,
+            0.1086,
+            27.83
           ],
-          "weight": 0.03
+          "weight": 0.0279
         }
       ],
       "curation": "candidate",
       "final_confirmed": false,
       "renditions": {
-        "lqip_hex": "#96a0ac",
+        "lqip_hex": "#dbe2ef",
         "sizes": [
           {
             "w": 480,
-            "avif": "/photos/abisko-20250321-004/480.avif",
-            "webp": "/photos/abisko-20250321-004/480.webp"
+            "avif": "/photos/abisko-20250321-009/480.avif",
+            "webp": "/photos/abisko-20250321-009/480.webp"
           },
           {
             "w": 960,
-            "avif": "/photos/abisko-20250321-004/960.avif",
-            "webp": "/photos/abisko-20250321-004/960.webp"
+            "avif": "/photos/abisko-20250321-009/960.avif",
+            "webp": "/photos/abisko-20250321-009/960.webp"
           },
           {
             "w": 1440,
-            "avif": "/photos/abisko-20250321-004/1440.avif",
-            "webp": "/photos/abisko-20250321-004/1440.webp"
+            "avif": "/photos/abisko-20250321-009/1440.avif",
+            "webp": "/photos/abisko-20250321-009/1440.webp"
           },
           {
             "w": 2200,
-            "avif": "/photos/abisko-20250321-004/2200.avif",
-            "webp": "/photos/abisko-20250321-004/2200.webp"
+            "avif": "/photos/abisko-20250321-009/2200.avif",
+            "webp": "/photos/abisko-20250321-009/2200.webp"
           }
         ],
         "sha256": {
-          "/photos/abisko-20250321-004/480.avif": "7ce8949acbd6bae2086636c1024ad4748b339bf67517e7526c3fa8235b6ebf89",
-          "/photos/abisko-20250321-004/480.webp": "d11dd619a862f8cbd86153b2e425fb403c341f15a321e109c90375cee96fc828",
-          "/photos/abisko-20250321-004/960.avif": "7770af33a8a8ccc200f90e832639cc65f82149d3f82c5bb4f2a0070dbf27bde0",
-          "/photos/abisko-20250321-004/960.webp": "ff267ebef72dcdea1fdc0018c3f21e439c538acd7b0d56b4d3453a71f94ca0f2",
-          "/photos/abisko-20250321-004/1440.avif": "b72a5a58deff962670495f8dc8d15eb05a7a046d22a5eaaf0f402ee1b099d701",
-          "/photos/abisko-20250321-004/1440.webp": "9fd4f948d2bfedb97116ebb037e703d88567d28b96cdf638fc858ab40a0bda0a",
-          "/photos/abisko-20250321-004/2200.avif": "d6c1c719fa92b6e250f3e6b28c7d783c3963d6f1f94b3b2a2e64cd0c48d5464b",
-          "/photos/abisko-20250321-004/2200.webp": "481f93b3a1e7b2401544630d04d19eef5cf837dd433db76c1bc2d1c5cbc15c64"
+          "/photos/abisko-20250321-009/480.avif": "61d5128f5ffa9764163d1b9aa43d42031249c6b6337b1e18269e8ccc75e5f843",
+          "/photos/abisko-20250321-009/480.webp": "fa3c53a88d43218a9c21f5503831d39ec8c7724a333208e7b324f5076b47d399",
+          "/photos/abisko-20250321-009/960.avif": "2391fe300d7c436553f970413f436d29df00e330a6cd733023d66aeecd62762c",
+          "/photos/abisko-20250321-009/960.webp": "293c19457653dc27d00ee0616ae204499f5ac5056f721639b08284f6a371b1ff",
+          "/photos/abisko-20250321-009/1440.avif": "90c69c55f13c5187371e4f514e4378e324f225345280d2d0773983ac96b60231",
+          "/photos/abisko-20250321-009/1440.webp": "7ebe47d343ab3d4db62be41cce4f5f946a03977150ef390ed39a7727b41bdfa9",
+          "/photos/abisko-20250321-009/2200.avif": "ef35376686e81ef0add6db468e4b0a2cea89356cbf91e6ec5e425c6582c8b895",
+          "/photos/abisko-20250321-009/2200.webp": "7124488a346f85e4eff0096dfd915dadc34d6ba626df0d5403f54a3c8534fd69"
         }
       },
       "people": "friends-cleared"
     },
     {
-      "id": "abisko-20250321-005",
-      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/DSC_2014__A9DA141F-AA49-4548-B78B-D2C829915CB5.jpg",
-      "sha256": "dda8404eed6938004135f66418f29550873bb74982de80c24eb4e17db8fce3e0",
-      "width": 4472,
-      "height": 2567,
+      "id": "abisko-20250321-010",
+      "file": "@exports/abisko/abisko_fishing_hole_wide_2_after_v2.jpg",
+      "sha256": "3d6ef1a1e62025685a4a002d972ec7422f7af0d74df67d104f3e15d7d128d516",
+      "width": 5007,
+      "height": 2131,
+      "trip": "abisko",
+      "place": "Abisko",
+      "title": "At the fishing hole, a moment later",
+      "time": {
+        "camera_local": "2025:03:21 11:59:50",
+        "corrected_utc": "2025-03-21T10:59:50Z",
+        "corrected_local": "2025-03-21T11:59:50+01:00",
+        "tz": "Europe/Stockholm",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
+      },
+      "location": {
+        "lat": 68.36118,
+        "lon": 18.85378,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
+        "sidecar_delta_s": 5517,
+        "basis": "Jack (Abisko brief, approved 2026-09-30; this frame added 2026-10-02, the same scene and crop as the panorama): the ice-fishing frames were taken at the hole on Torneträsk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.003125,
+        "aperture": 9.0,
+        "iso": 100,
+        "focal_mm": 68.0,
+        "focal_35mm": 102.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#dce2ef",
+          "oklch": [
+            0.9121,
+            0.0188,
+            265.98
+          ],
+          "weight": 0.5169
+        },
+        {
+          "hex": "#b0bad1",
+          "oklch": [
+            0.7885,
+            0.0345,
+            266.87
+          ],
+          "weight": 0.2548
+        },
+        {
+          "hex": "#7b8fab",
+          "oklch": [
+            0.6443,
+            0.048,
+            256.82
+          ],
+          "weight": 0.1215
+        },
+        {
+          "hex": "#130f0f",
+          "oklch": [
+            0.1734,
+            0.0068,
+            17.82
+          ],
+          "weight": 0.0694
+        },
+        {
+          "hex": "#7e2d26",
+          "oklch": [
+            0.4144,
+            0.114,
+            27.98
+          ],
+          "weight": 0.0374
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#dce2ef",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/abisko-20250321-010/480.avif",
+            "webp": "/photos/abisko-20250321-010/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/abisko-20250321-010/960.avif",
+            "webp": "/photos/abisko-20250321-010/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/abisko-20250321-010/1440.avif",
+            "webp": "/photos/abisko-20250321-010/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/abisko-20250321-010/2200.avif",
+            "webp": "/photos/abisko-20250321-010/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/abisko-20250321-010/480.avif": "1cd8d1039b3d87c4e1ccd1e8c333b22793b60739a2cda44028037bfa368c2c93",
+          "/photos/abisko-20250321-010/480.webp": "56ae6a8273464cf3d8b307fbebd3aef97dfa625834ee6952f352a4fc0cfdb1bc",
+          "/photos/abisko-20250321-010/960.avif": "97dc566afe3965eb6138a91352806959b425b81f0a8a056fdbf8641fda7af102",
+          "/photos/abisko-20250321-010/960.webp": "bc44c034d21ef782a11d069e9d06f9b6acc4717fd41d3ade5975f907ef481b73",
+          "/photos/abisko-20250321-010/1440.avif": "7bd8e3e63d3a697637aafae8cc54304a2b45e23f3586226c1c632e6467ea3b6a",
+          "/photos/abisko-20250321-010/1440.webp": "a88773e3f52684de319bd846c90dba1b81419b7d399c0a0c62fa5efde8142a8d",
+          "/photos/abisko-20250321-010/2200.avif": "f7712df2fb8ef510d31c6e21cf441829211867b9b0de4e1dfc7ea224394a8312",
+          "/photos/abisko-20250321-010/2200.webp": "8b18236121e340d5d6944edf5ab4e5f407a0a938f5d5f8e1035aa3ce46301e37"
+        }
+      },
+      "people": "friends-cleared"
+    },
+    {
+      "id": "abisko-20250321-011",
+      "file": "@exports/abisko/abisko_arctic_char_v2.jpg",
+      "sha256": "4b2c9cf18a3d137a1304a4635a54e01bbc7d0f96eec376a32e5ab6198d58e436",
+      "width": 4999,
+      "height": 2812,
       "trip": "abisko",
       "place": "Abisko",
       "title": "An Arctic char on the ice",
@@ -2940,96 +3066,96 @@
       },
       "palette": [
         {
-          "hex": "#a4b6b3",
+          "hex": "#6f8b9a",
           "oklch": [
-            0.7615,
-            0.0204,
-            184.74
+            0.6205,
+            0.0391,
+            231.57
           ],
-          "weight": 0.3957
+          "weight": 0.3595
         },
         {
-          "hex": "#c2cac3",
+          "hex": "#93a3a8",
           "oklch": [
-            0.8308,
-            0.013,
-            149.22
+            0.7045,
+            0.0195,
+            218.45
           ],
-          "weight": 0.277
+          "weight": 0.3075
         },
         {
-          "hex": "#88a09f",
+          "hex": "#476f83",
           "oklch": [
-            0.687,
-            0.0269,
-            193.45
+            0.5201,
+            0.0549,
+            230.91
           ],
-          "weight": 0.2093
+          "weight": 0.2037
         },
         {
-          "hex": "#617b76",
+          "hex": "#2e3f41",
           "oklch": [
-            0.5609,
-            0.0311,
-            182.12
+            0.3538,
+            0.0221,
+            205.18
           ],
-          "weight": 0.0718
+          "weight": 0.065
         },
         {
-          "hex": "#3a3b30",
+          "hex": "#c9c3ae",
           "oklch": [
-            0.3477,
-            0.0185,
-            111.58
+            0.8163,
+            0.0294,
+            93.8
           ],
-          "weight": 0.0462
+          "weight": 0.0643
         }
       ],
       "curation": "candidate",
       "final_confirmed": false,
       "renditions": {
-        "lqip_hex": "#a4b6b3",
+        "lqip_hex": "#6f8b9a",
         "sizes": [
           {
             "w": 480,
-            "avif": "/photos/abisko-20250321-005/480.avif",
-            "webp": "/photos/abisko-20250321-005/480.webp"
+            "avif": "/photos/abisko-20250321-011/480.avif",
+            "webp": "/photos/abisko-20250321-011/480.webp"
           },
           {
             "w": 960,
-            "avif": "/photos/abisko-20250321-005/960.avif",
-            "webp": "/photos/abisko-20250321-005/960.webp"
+            "avif": "/photos/abisko-20250321-011/960.avif",
+            "webp": "/photos/abisko-20250321-011/960.webp"
           },
           {
             "w": 1440,
-            "avif": "/photos/abisko-20250321-005/1440.avif",
-            "webp": "/photos/abisko-20250321-005/1440.webp"
+            "avif": "/photos/abisko-20250321-011/1440.avif",
+            "webp": "/photos/abisko-20250321-011/1440.webp"
           },
           {
             "w": 2200,
-            "avif": "/photos/abisko-20250321-005/2200.avif",
-            "webp": "/photos/abisko-20250321-005/2200.webp"
+            "avif": "/photos/abisko-20250321-011/2200.avif",
+            "webp": "/photos/abisko-20250321-011/2200.webp"
           }
         ],
         "sha256": {
-          "/photos/abisko-20250321-005/480.avif": "45d965da586b2451b0ad4330bfba700b61ade1452b17b4ac9043693791106f95",
-          "/photos/abisko-20250321-005/480.webp": "e4f96b8564a7fe306045918f47970c7ced2b31ce29fee7c76fd416e27a0c5b53",
-          "/photos/abisko-20250321-005/960.avif": "4f2f0ce640bcdba802076894b9c1d5135fa4c553f9250d497bb5476c44a9495a",
-          "/photos/abisko-20250321-005/960.webp": "263d68983c54163c2c8d115d55f93037bea69965ae24ec06fcc7c75ae0fc21a7",
-          "/photos/abisko-20250321-005/1440.avif": "47fda7d5b432caf132acaafc400dda134711683ab11f83705daa2cb414db2de7",
-          "/photos/abisko-20250321-005/1440.webp": "dad3a8e4e96ce1acb727490f4d3ccd37762ccf19eac8c27559fe9461f45129e8",
-          "/photos/abisko-20250321-005/2200.avif": "45f4a853b797a79edf23795b8af7be044522a9ccd8cded09185765895ba6470b",
-          "/photos/abisko-20250321-005/2200.webp": "3f3372825fb190bf6b6a273b932c519c670f81db6cb0f904e01a728760ab2cb4"
+          "/photos/abisko-20250321-011/480.avif": "bc7570ec4bcff21dd68fdb58959495f08b47b29a75b379fa23b48c437513de50",
+          "/photos/abisko-20250321-011/480.webp": "b348271001843bd334dddf6ee6706369f096e0bdeb58d6ad0aaca529f36c7c17",
+          "/photos/abisko-20250321-011/960.avif": "c08271f84f3b6e663639d047a552fd3b8eb64411278ec24e4eff80a726185078",
+          "/photos/abisko-20250321-011/960.webp": "77828a645c4bb31881239b7d9fd367d49c72b09f5a653f5b59addbf15833a36c",
+          "/photos/abisko-20250321-011/1440.avif": "f42f4c09141070036eaddd7fdc41930a239890473e8a5dd4972e1ad31fdec258",
+          "/photos/abisko-20250321-011/1440.webp": "6ac06115e9520836f870fd405b3762e61f8757ffc447125c5480d65318f41b8e",
+          "/photos/abisko-20250321-011/2200.avif": "69b51c40f4338d3ab2cd3510c7f92ef0e5cdb11dff8ff6ec2064ff72b1376081",
+          "/photos/abisko-20250321-011/2200.webp": "2ef99644a24218c0e40b2e0fa4140c177df2641f559ca120684f3bdb7eecd8a8"
         }
       },
       "people": "none"
     },
     {
-      "id": "abisko-20250322-003",
-      "file": "@exports/abisko/abisko_additional_flicks-4.jpg",
-      "sha256": "42b9d566c0ef8b01dd42f8853f93d1a3b180f82abd82509b1fe3751a60842660",
-      "width": 5568,
-      "height": 3712,
+      "id": "abisko-20250322-006",
+      "file": "@exports/abisko/abisko_cabin_on_frozen_lake_v2.jpg",
+      "sha256": "7e4bb299bd53f4e475229fb0e67157549c8f9f21a2a0d4493a6dfe83a3e26cd9",
+      "width": 5537,
+      "height": 3115,
       "trip": "abisko",
       "place": "Abisko",
       "title": "A cabin on the frozen lake",
@@ -3064,94 +3190,94 @@
       },
       "palette": [
         {
-          "hex": "#7e8893",
+          "hex": "#a2b8e5",
           "oklch": [
-            0.6222,
-            0.0203,
-            250.7
+            0.7817,
+            0.069,
+            264.46
           ],
-          "weight": 0.3161
+          "weight": 0.3178
         },
         {
-          "hex": "#9fa0a3",
+          "hex": "#cad3f8",
           "oklch": [
-            0.7059,
-            0.0045,
-            271.35
+            0.8719,
+            0.0522,
+            274.51
           ],
-          "weight": 0.2499
+          "weight": 0.298
         },
         {
-          "hex": "#666d74",
+          "hex": "#768baa",
           "oklch": [
-            0.5311,
-            0.0139,
-            248.09
+            0.6316,
+            0.0528,
+            258.0
           ],
-          "weight": 0.2331
+          "weight": 0.136
         },
         {
-          "hex": "#50575e",
+          "hex": "#4a6478",
           "oklch": [
-            0.4531,
-            0.0145,
-            248.15
+            0.4905,
+            0.0446,
+            241.88
           ],
-          "weight": 0.1909
+          "weight": 0.1304
         },
         {
-          "hex": "#1e1916",
+          "hex": "#213744",
           "oklch": [
-            0.2182,
-            0.0098,
-            52.95
+            0.3244,
+            0.0362,
+            235.41
           ],
-          "weight": 0.01
+          "weight": 0.1178
         }
       ],
       "curation": "candidate",
       "final_confirmed": false,
       "renditions": {
-        "lqip_hex": "#7e8893",
+        "lqip_hex": "#a2b8e5",
         "sizes": [
           {
             "w": 480,
-            "avif": "/photos/abisko-20250322-003/480.avif",
-            "webp": "/photos/abisko-20250322-003/480.webp"
+            "avif": "/photos/abisko-20250322-006/480.avif",
+            "webp": "/photos/abisko-20250322-006/480.webp"
           },
           {
             "w": 960,
-            "avif": "/photos/abisko-20250322-003/960.avif",
-            "webp": "/photos/abisko-20250322-003/960.webp"
+            "avif": "/photos/abisko-20250322-006/960.avif",
+            "webp": "/photos/abisko-20250322-006/960.webp"
           },
           {
             "w": 1440,
-            "avif": "/photos/abisko-20250322-003/1440.avif",
-            "webp": "/photos/abisko-20250322-003/1440.webp"
+            "avif": "/photos/abisko-20250322-006/1440.avif",
+            "webp": "/photos/abisko-20250322-006/1440.webp"
           },
           {
             "w": 2200,
-            "avif": "/photos/abisko-20250322-003/2200.avif",
-            "webp": "/photos/abisko-20250322-003/2200.webp"
+            "avif": "/photos/abisko-20250322-006/2200.avif",
+            "webp": "/photos/abisko-20250322-006/2200.webp"
           }
         ],
         "sha256": {
-          "/photos/abisko-20250322-003/480.avif": "3531f5848136c33e4d1e3a8cecca47101389182f8a3af2246a1fceb9b8554849",
-          "/photos/abisko-20250322-003/480.webp": "7a42066cd5dfe30d2913f7843e30a1df54bf58368f75acee8c585e221effc521",
-          "/photos/abisko-20250322-003/960.avif": "dd2405d92823fec617a3c5ed925fc548b048a9ce62c144a87971cd86fd178af9",
-          "/photos/abisko-20250322-003/960.webp": "14c5c8c175757c866c9884be49a8ca795ed1292e3fc2455f63638e6652ac9ec2",
-          "/photos/abisko-20250322-003/1440.avif": "e66aba03a59ee821ec627f77c6191d29e0d114a7aebe925d35b9b094e62ef477",
-          "/photos/abisko-20250322-003/1440.webp": "30c1656f3883ce9439c7bbe874c6a6e0f7e9de33886097e31882dc9f65043120",
-          "/photos/abisko-20250322-003/2200.avif": "59122f8580637163c4ce0363dabebb4aaf3b36d060cdf97da52e5b0af914f9e0",
-          "/photos/abisko-20250322-003/2200.webp": "385381c5d10bda390536093f7bc01b5a809817a484892b96e2ede25855e365e5"
+          "/photos/abisko-20250322-006/480.avif": "a26601315a9a58d8a073bc059c6821e5bf37ddccf941d1138712d29bd5f90a1d",
+          "/photos/abisko-20250322-006/480.webp": "551d180b088472d56dcbd93c4122fd0d6a17f8ef33c9ed744394f138aa10bf85",
+          "/photos/abisko-20250322-006/960.avif": "cabac258f7e0cac437c694876165bf0a73baaabc0dd36c0615f0e9dd54d1cb1c",
+          "/photos/abisko-20250322-006/960.webp": "eeb0a742f46fc3de36b0e7c79db8a9c2a4a5f22cf3239cb4b2b5bd388d1744a7",
+          "/photos/abisko-20250322-006/1440.avif": "d00d576a8871000ff83b67fb3ac9bb75fd8cc4a3f4f1d7b7cc9eb2cef9b6efc7",
+          "/photos/abisko-20250322-006/1440.webp": "6c848c0befaffed525c50fceb96dcb6c92185d77e555a0645896cc191bf12b4b",
+          "/photos/abisko-20250322-006/2200.avif": "2290a5cedb9e90aa337d392b63e523a8ce5fc886d51a4114b66e367e7c92c072",
+          "/photos/abisko-20250322-006/2200.webp": "0cff885b29f7cdef562af3526351419e7874c715bfab53dabc8aadc575e11eed"
         }
       },
       "people": "none"
     },
     {
-      "id": "abisko-20250322-004",
-      "file": "@exports/abisko/abisko_additional_flicks-5.jpg",
-      "sha256": "8af908a6e114486014cf2e26f8183ca40e1e8fbc1911a2d5c61aafd1771273aa",
+      "id": "abisko-20250322-007",
+      "file": "@exports/abisko/abisko_ice_crack_v2.jpg",
+      "sha256": "84c774c718f09bddbed2050979ffadd4997ec5b4d1d69c11839f5df6ff09b4ab",
       "width": 5568,
       "height": 3712,
       "trip": "abisko",
@@ -3188,96 +3314,96 @@
       },
       "palette": [
         {
-          "hex": "#181919",
+          "hex": "#070f11",
           "oklch": [
-            0.2123,
-            0.0016,
-            197.04
+            0.161,
+            0.0133,
+            214.39
           ],
-          "weight": 0.3027
+          "weight": 0.4458
         },
         {
-          "hex": "#2e3132",
+          "hex": "#132e34",
           "oklch": [
-            0.3106,
-            0.0046,
-            219.62
+            0.2828,
+            0.0345,
+            214.06
           ],
-          "weight": 0.2567
+          "weight": 0.2054
         },
         {
-          "hex": "#4a4e51",
+          "hex": "#2a5862",
           "oklch": [
-            0.4213,
-            0.0072,
-            239.97
+            0.4322,
+            0.0528,
+            213.69
           ],
-          "weight": 0.2192
+          "weight": 0.1599
         },
         {
-          "hex": "#6b6f72",
+          "hex": "#66909a",
           "oklch": [
-            0.5392,
-            0.0068,
-            239.91
+            0.6263,
+            0.0483,
+            214.12
           ],
-          "weight": 0.1579
+          "weight": 0.129
         },
         {
-          "hex": "#96989b",
+          "hex": "#c4cccf",
           "oklch": [
-            0.679,
-            0.005,
-            258.33
+            0.8399,
+            0.0097,
+            222.08
           ],
-          "weight": 0.0635
+          "weight": 0.0599
         }
       ],
       "curation": "candidate",
       "final_confirmed": false,
       "renditions": {
-        "lqip_hex": "#181919",
+        "lqip_hex": "#070f11",
         "sizes": [
           {
             "w": 480,
-            "avif": "/photos/abisko-20250322-004/480.avif",
-            "webp": "/photos/abisko-20250322-004/480.webp"
+            "avif": "/photos/abisko-20250322-007/480.avif",
+            "webp": "/photos/abisko-20250322-007/480.webp"
           },
           {
             "w": 960,
-            "avif": "/photos/abisko-20250322-004/960.avif",
-            "webp": "/photos/abisko-20250322-004/960.webp"
+            "avif": "/photos/abisko-20250322-007/960.avif",
+            "webp": "/photos/abisko-20250322-007/960.webp"
           },
           {
             "w": 1440,
-            "avif": "/photos/abisko-20250322-004/1440.avif",
-            "webp": "/photos/abisko-20250322-004/1440.webp"
+            "avif": "/photos/abisko-20250322-007/1440.avif",
+            "webp": "/photos/abisko-20250322-007/1440.webp"
           },
           {
             "w": 2200,
-            "avif": "/photos/abisko-20250322-004/2200.avif",
-            "webp": "/photos/abisko-20250322-004/2200.webp"
+            "avif": "/photos/abisko-20250322-007/2200.avif",
+            "webp": "/photos/abisko-20250322-007/2200.webp"
           }
         ],
         "sha256": {
-          "/photos/abisko-20250322-004/480.avif": "7173ea06e57292e35feb9b418a44d0e3750daa7a7fd857202f1033d114195193",
-          "/photos/abisko-20250322-004/480.webp": "92e67c704b3267c5808b9c246ae808a1551b2d289b0df780ec94149724c73e74",
-          "/photos/abisko-20250322-004/960.avif": "80d0a8a5f1d18580847a225987d8fbbdd447cda37bcda8baa92e16e66b6bf3ca",
-          "/photos/abisko-20250322-004/960.webp": "d32d3762899bb1a4dcb9ebf9edcdc25d262a283a9165f026213d7119b281d116",
-          "/photos/abisko-20250322-004/1440.avif": "dd4d4bea5be0ccf034540bc545ced905fa79d9517a45f298da6e56def17c7ceb",
-          "/photos/abisko-20250322-004/1440.webp": "df93cda30027989ddc0be55b319d76f40ac12d96587b94db9cd201be7756572b",
-          "/photos/abisko-20250322-004/2200.avif": "c03aef23191e6e0258e194e31991efe37ccae603dffca16cd481762f3caf18c2",
-          "/photos/abisko-20250322-004/2200.webp": "45edd0cb4ab1eb548a84ff14fdd9856073f75aef65a349da45007699ae858c86"
+          "/photos/abisko-20250322-007/480.avif": "a659a819763b9e3122ca2f2c92a06eb2b1be528bccaf22f346e8d26d70154399",
+          "/photos/abisko-20250322-007/480.webp": "13a9d8b11636ed0491b5865e7641c2e5f9873832354bc7bab6851c823e9cef38",
+          "/photos/abisko-20250322-007/960.avif": "6a32d7540c1d227eb20b27af8d1fb667f0b26d7be736b389affcd9c515c2de33",
+          "/photos/abisko-20250322-007/960.webp": "08285eb0967d5313197056f919a2088d9f1c255398d90c8a96521d58ce0dfdec",
+          "/photos/abisko-20250322-007/1440.avif": "71838eea183dd0429c6d46fb9e1fe8918e9e2f028750b47591d163e1715838e2",
+          "/photos/abisko-20250322-007/1440.webp": "572c28e1e0b3f0d75736f79822a034a64720eeddacf5da069224c4dd51f5c696",
+          "/photos/abisko-20250322-007/2200.avif": "8cee466c3ccbceb144df8fb1f7d193914283695f27c9eb47d299fdadd2978de2",
+          "/photos/abisko-20250322-007/2200.webp": "8dcf72dbe58b8d0982f2bbece102d56e61e6b5586950d6282b91d5df803fe8e8"
         }
       },
       "people": "none"
     },
     {
-      "id": "abisko-20250322-005",
-      "file": "@exports/abisko/abisko_additional_flicks-6.jpg",
-      "sha256": "46f765777284c2a80c11eea68f5a3b81807c97bd293e815c20fc00ed7a3d3b10",
-      "width": 5568,
-      "height": 3712,
+      "id": "abisko-20250322-008",
+      "file": "@exports/abisko/abisko_two_on_sled_with_samoyed_v2.jpg",
+      "sha256": "024201e7b4600f4bd2585cac6b9270563d10984b4f7a1cd47c1f66164fa34887",
+      "width": 5266,
+      "height": 3511,
       "trip": "abisko",
       "place": "Abisko",
       "title": "Two on a sled with a Samoyed",
@@ -3312,86 +3438,86 @@
       },
       "palette": [
         {
-          "hex": "#d7d9dd",
+          "hex": "#e2dee2",
           "oklch": [
-            0.8849,
-            0.0059,
-            264.53
+            0.9049,
+            0.0069,
+            325.63
           ],
-          "weight": 0.5052
+          "weight": 0.5084
         },
         {
-          "hex": "#0f0b0c",
+          "hex": "#c1c2c8",
           "oklch": [
-            0.1552,
-            0.0072,
-            1.15
+            0.8151,
+            0.0084,
+            278.61
           ],
-          "weight": 0.1879
+          "weight": 0.2332
         },
         {
-          "hex": "#acabad",
+          "hex": "#0c151a",
           "oklch": [
-            0.7426,
-            0.003,
-            308.42
+            0.1893,
+            0.0168,
+            233.14
           ],
-          "weight": 0.1834
+          "weight": 0.154
         },
         {
-          "hex": "#6c6463",
+          "hex": "#b66855",
           "oklch": [
-            0.5103,
-            0.0103,
-            26.11
+            0.6007,
+            0.1047,
+            34.61
           ],
-          "weight": 0.0623
+          "weight": 0.057
         },
         {
-          "hex": "#482c26",
+          "hex": "#5d3731",
           "oklch": [
-            0.326,
-            0.0433,
-            32.69
+            0.3813,
+            0.0559,
+            29.58
           ],
-          "weight": 0.0612
+          "weight": 0.0474
         }
       ],
       "curation": "candidate",
       "final_confirmed": false,
       "renditions": {
-        "lqip_hex": "#d7d9dd",
+        "lqip_hex": "#e2dee2",
         "sizes": [
           {
             "w": 480,
-            "avif": "/photos/abisko-20250322-005/480.avif",
-            "webp": "/photos/abisko-20250322-005/480.webp"
+            "avif": "/photos/abisko-20250322-008/480.avif",
+            "webp": "/photos/abisko-20250322-008/480.webp"
           },
           {
             "w": 960,
-            "avif": "/photos/abisko-20250322-005/960.avif",
-            "webp": "/photos/abisko-20250322-005/960.webp"
+            "avif": "/photos/abisko-20250322-008/960.avif",
+            "webp": "/photos/abisko-20250322-008/960.webp"
           },
           {
             "w": 1440,
-            "avif": "/photos/abisko-20250322-005/1440.avif",
-            "webp": "/photos/abisko-20250322-005/1440.webp"
+            "avif": "/photos/abisko-20250322-008/1440.avif",
+            "webp": "/photos/abisko-20250322-008/1440.webp"
           },
           {
             "w": 2200,
-            "avif": "/photos/abisko-20250322-005/2200.avif",
-            "webp": "/photos/abisko-20250322-005/2200.webp"
+            "avif": "/photos/abisko-20250322-008/2200.avif",
+            "webp": "/photos/abisko-20250322-008/2200.webp"
           }
         ],
         "sha256": {
-          "/photos/abisko-20250322-005/480.avif": "43d76b32d35758162fa923d9fc9503ab513507ad5917ef063f51c53e7d050f0c",
-          "/photos/abisko-20250322-005/480.webp": "bfd824b6f9d7dd82d41157c2339b9202c4e77840054532147f755536b7283302",
-          "/photos/abisko-20250322-005/960.avif": "e5e7c87c27d1fa86180571a0bc1aa7aa4211861ef6bb49c37fdd18d1f8c72133",
-          "/photos/abisko-20250322-005/960.webp": "7d11110dfe1238677650ff386da8e209b7d4f57f063ae53a711d0d4ad0e3083b",
-          "/photos/abisko-20250322-005/1440.avif": "2ccbec8c68e566026e14a494fdf036d42503e8751a68392ca4c0967cde7f3649",
-          "/photos/abisko-20250322-005/1440.webp": "ae79d6cfda965f5c09cd060416439a1118995402d3fcfeb73ab7d20c9c08adf3",
-          "/photos/abisko-20250322-005/2200.avif": "18e1d20e7e598fa45f650fd91012f76179864e08edac500d409750a5405e82b7",
-          "/photos/abisko-20250322-005/2200.webp": "d16fe586134a664f398a5de695ee39a4f6acd09203c3fc7fddacd4fb2b7cdf1b"
+          "/photos/abisko-20250322-008/480.avif": "b78a693611446aae6ed21cf03453148a10cb7867b44e356742dfafb5f04543a9",
+          "/photos/abisko-20250322-008/480.webp": "1ec9d624afb8ca972ca051cd6eb1718f0576f8644200bf77a2e56ab452159325",
+          "/photos/abisko-20250322-008/960.avif": "9ca8849526a3f9eeb19ef2f2ccd86b83e5e9edc1e922c0ff55339d450e8fca82",
+          "/photos/abisko-20250322-008/960.webp": "06abc0c310667a1d698f4f4620b809abfd47d5c678bb9a8b62bb8681e8fa4131",
+          "/photos/abisko-20250322-008/1440.avif": "163a3e28d36b3426aa2e560b64d27b22903380f3b4e34596dd5136e17a4cd184",
+          "/photos/abisko-20250322-008/1440.webp": "2a1094256596d54b716d30f93a53ea8adb8ce963f24125d789e0234c1450c354",
+          "/photos/abisko-20250322-008/2200.avif": "5039e6cc329936d36a294a0d0cf1556ba75601a9e25cf693ed78c1aa220b1a06",
+          "/photos/abisko-20250322-008/2200.webp": "1f355f8d89e7d5fc16634afbc686f65ac9001b6e6459ba415bb6f6489248faf8"
         }
       },
       "people": "friends-cleared"
@@ -3762,131 +3888,6 @@
           "checked_on": "2026-09-30"
         }
       }
-    },
-    {
-      "id": "abisko-20250324-001",
-      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1372__083C754F-3AA1-4AE7-AC1D-F6A59F90F3CD.JPG",
-      "sha256": "b3b4fb64dbadf93182c4f3a5db38ae8e40c4b11fba8e689453733d3b6eac4631",
-      "width": 3350,
-      "height": 1116,
-      "trip": "abisko",
-      "place": "Abisko",
-      "title": "Blue eyes",
-      "time": {
-        "camera_local": "2025:03:24 09:18:05",
-        "corrected_utc": "2025-03-22T23:00:00Z",
-        "corrected_local": "2025-03-23T00:00:00+01:00",
-        "tz": "Europe/Stockholm",
-        "offset_applied_s": 0,
-        "correction_source": "none",
-        "camera_offset": "+01:00",
-        "camera_clock": "export-date",
-        "basis": "stated-date",
-        "date_label": "23 March 2025",
-        "date_basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319"
-      },
-      "location": {
-        "lat": 68.34523,
-        "lon": 18.83597,
-        "confidence": "derived",
-        "source": "iphone-sidecar",
-        "sidecar_asset": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
-        "basis": "Jack (Abisko brief, approved 2026-09-30): the dog portraits were taken at the dog yard on the day of the phone photo IMG_1319; its GPS stands in for the viewpoint"
-      },
-      "heading_source": "none",
-      "exposure": {},
-      "palette": [
-        {
-          "hex": "#7c93b1",
-          "oklch": [
-            0.6562,
-            0.0521,
-            255.2
-          ],
-          "weight": 0.3747
-        },
-        {
-          "hex": "#9eb3cb",
-          "oklch": [
-            0.7587,
-            0.0417,
-            251.85
-          ],
-          "weight": 0.2924
-        },
-        {
-          "hex": "#c2dcf1",
-          "oklch": [
-            0.882,
-            0.0402,
-            242.45
-          ],
-          "weight": 0.1366
-        },
-        {
-          "hex": "#525e73",
-          "oklch": [
-            0.4798,
-            0.0371,
-            261.58
-          ],
-          "weight": 0.1197
-        },
-        {
-          "hex": "#191e2c",
-          "oklch": [
-            0.2369,
-            0.0281,
-            269.04
-          ],
-          "weight": 0.0766
-        }
-      ],
-      "curation": "candidate",
-      "final_confirmed": false,
-      "renditions": {
-        "lqip_hex": "#7c93b1",
-        "sizes": [
-          {
-            "w": 480,
-            "avif": "/photos/abisko-20250324-001/480.avif",
-            "webp": "/photos/abisko-20250324-001/480.webp"
-          },
-          {
-            "w": 960,
-            "avif": "/photos/abisko-20250324-001/960.avif",
-            "webp": "/photos/abisko-20250324-001/960.webp"
-          },
-          {
-            "w": 1440,
-            "avif": "/photos/abisko-20250324-001/1440.avif",
-            "webp": "/photos/abisko-20250324-001/1440.webp"
-          },
-          {
-            "w": 2200,
-            "avif": "/photos/abisko-20250324-001/2200.avif",
-            "webp": "/photos/abisko-20250324-001/2200.webp"
-          },
-          {
-            "w": 3200,
-            "avif": "/photos/abisko-20250324-001/3200.avif",
-            "webp": "/photos/abisko-20250324-001/3200.webp"
-          }
-        ],
-        "sha256": {
-          "/photos/abisko-20250324-001/480.avif": "221fe78e26f6207b32911f95f4211a7a8e5d9dc1b84668ac670b516113213334",
-          "/photos/abisko-20250324-001/480.webp": "f4639c701b5c0aa4a21e2cf973f879c457ab86288dd845796ef530781b209716",
-          "/photos/abisko-20250324-001/960.avif": "3f0dda8e07dbfce099148e7fd5cbe33f85fae29ca2da9a37f309b112b7ce5969",
-          "/photos/abisko-20250324-001/960.webp": "39e99d4ddbf890a7711f7a5f09a3bfe353b0dbcd98b38ef9ede19312cc59b5af",
-          "/photos/abisko-20250324-001/1440.avif": "234cb8d60d083f3c95efab94fc5570daf0485b1791ee75b356f6ac675c1dd549",
-          "/photos/abisko-20250324-001/1440.webp": "feeb6a77273ce67ad97df1411b1b6eb9df3736d534f44141796958082724846b",
-          "/photos/abisko-20250324-001/2200.avif": "e8334f9262fd1efe8657bbe37d6f33c8122b801de48a1065123898f6b92aab36",
-          "/photos/abisko-20250324-001/2200.webp": "f48b64ebcefce34597e04027ec3366e7e22927b7f52fc3df35aba9e703b2930d",
-          "/photos/abisko-20250324-001/3200.avif": "eb11716b25536a88f27d36d65a2697a08049c08e983ead715f8c912e99be2355",
-          "/photos/abisko-20250324-001/3200.webp": "731ac357437932d686ed8d044e87605422a9229f0dd2a928f470646cd46abe53"
-        }
-      },
-      "people": "none"
     },
     {
       "id": "abisko-20250324-002",
@@ -5187,11 +5188,136 @@
       "people": "none"
     },
     {
-      "id": "abisko-20250324-017",
-      "file": "@exports/abisko/abisko_dark_dog_eyes_strip.jpg",
-      "sha256": "3bda905954ccd0230145ad94971d7f44d688d42803cde73ab32c55999de388cc",
-      "width": 1987,
-      "height": 662,
+      "id": "abisko-20250324-018",
+      "file": "@exports/abisko/abisko_white_dog_eyes_strip_v2.jpg",
+      "sha256": "76e50839205ce435706e616dc961cb74e87f84ef5d13bbf34fe42d171898a8c0",
+      "width": 3350,
+      "height": 1116,
+      "trip": "abisko",
+      "place": "Abisko",
+      "title": "Blue eyes",
+      "time": {
+        "camera_local": "2025:03:24 09:18:05",
+        "corrected_utc": "2025-03-22T23:00:00Z",
+        "corrected_local": "2025-03-23T00:00:00+01:00",
+        "tz": "Europe/Stockholm",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "export-date",
+        "basis": "stated-date",
+        "date_label": "23 March 2025",
+        "date_basis": "Lightroom export with the capture data stripped (the re-edit of IMG_1372; its 24 March stamp is the first export's); Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319"
+      },
+      "location": {
+        "lat": 68.34523,
+        "lon": 18.83597,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+        "basis": "Jack (Abisko brief, approved 2026-09-30): the dog portraits were taken at the dog yard on the day of the phone photo IMG_1319; its GPS stands in for the viewpoint"
+      },
+      "heading_source": "none",
+      "exposure": {},
+      "palette": [
+        {
+          "hex": "#a2b5cf",
+          "oklch": [
+            0.7671,
+            0.0429,
+            256.26
+          ],
+          "weight": 0.4506
+        },
+        {
+          "hex": "#cdddee",
+          "oklch": [
+            0.8907,
+            0.0291,
+            249.78
+          ],
+          "weight": 0.2894
+        },
+        {
+          "hex": "#7c8aa2",
+          "oklch": [
+            0.6306,
+            0.0397,
+            261.22
+          ],
+          "weight": 0.13
+        },
+        {
+          "hex": "#434f63",
+          "oklch": [
+            0.4253,
+            0.0368,
+            260.56
+          ],
+          "weight": 0.0701
+        },
+        {
+          "hex": "#0e121f",
+          "oklch": [
+            0.1851,
+            0.0275,
+            270.48
+          ],
+          "weight": 0.0599
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#a2b5cf",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/abisko-20250324-018/480.avif",
+            "webp": "/photos/abisko-20250324-018/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/abisko-20250324-018/960.avif",
+            "webp": "/photos/abisko-20250324-018/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/abisko-20250324-018/1440.avif",
+            "webp": "/photos/abisko-20250324-018/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/abisko-20250324-018/2200.avif",
+            "webp": "/photos/abisko-20250324-018/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/abisko-20250324-018/3200.avif",
+            "webp": "/photos/abisko-20250324-018/3200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/abisko-20250324-018/480.avif": "b349f4efda80df4c3308e38241f020d04c201c1ec2101274d06bce86e6194e00",
+          "/photos/abisko-20250324-018/480.webp": "901bd2364887a1e6223f4545deab78c3b0b14d83be390f8b1150a268c0f110ef",
+          "/photos/abisko-20250324-018/960.avif": "a0aa74572837ac5a8ad1ac014a842eb329e39a404f44f69706ed5b22af4ba045",
+          "/photos/abisko-20250324-018/960.webp": "f23146378bbe20a7384a8fd4715a9d99b681dca1708eb171d4e45a13390b99e4",
+          "/photos/abisko-20250324-018/1440.avif": "c106434328f678e9116279f6c039ed5541594fc3b5072951a485adf76897a094",
+          "/photos/abisko-20250324-018/1440.webp": "eec6f60698ff73261eac930e625677c712b0fabfbce95d5c5115eabe8954de8c",
+          "/photos/abisko-20250324-018/2200.avif": "4a25127c5fb9c1c178e2a66e6d5c25efcb5ee48f39dc3164c6947d0ee40db4da",
+          "/photos/abisko-20250324-018/2200.webp": "a55f4a60d9f1ee5fbbbe9fb63490492483b1a8cc6867b1800d5d2f63a2e5bac0",
+          "/photos/abisko-20250324-018/3200.avif": "ba6dbde6c01621cb9d97423215962651beb980b475123347bd1fd0e826144c0e",
+          "/photos/abisko-20250324-018/3200.webp": "49b5e7ba4782d719a967c934a4786b7cbc77a59d19591e0c5d6dadb971224620"
+        }
+      },
+      "people": "none"
+    },
+    {
+      "id": "abisko-20250324-019",
+      "file": "@exports/abisko/abisko_dark_dog_eyes_strip_v2.jpg",
+      "sha256": "e59e9f939f7f528fd02b000ba847711622fcb9a05386a73dc1df0ac95044dc98",
+      "width": 6000,
+      "height": 1999,
       "trip": "abisko",
       "place": "Abisko",
       "title": "Pale eyes in a dark coat",
@@ -5206,7 +5332,7 @@
         "camera_clock": "export-date",
         "basis": "stated-date",
         "date_label": "23 March 2025",
-        "date_basis": "Lightroom export with the capture data stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319"
+        "date_basis": "Lightroom export with the capture data stripped (the larger re-export of the dark dog's eyes strip; its 24 March stamp is an export stamp); Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319"
       },
       "location": {
         "lat": 68.34523,
@@ -5220,96 +5346,103 @@
       "exposure": {},
       "palette": [
         {
-          "hex": "#4a4a4e",
+          "hex": "#3b3b40",
           "oklch": [
-            0.4106,
-            0.0066,
-            286.11
+            0.3542,
+            0.0086,
+            285.95
           ],
-          "weight": 0.2985
+          "weight": 0.2873
         },
         {
-          "hex": "#343234",
+          "hex": "#232122",
           "oklch": [
-            0.3199,
-            0.0045,
-            325.68
+            0.2503,
+            0.0035,
+            345.51
           ],
-          "weight": 0.2736
+          "weight": 0.274
         },
         {
-          "hex": "#6f6c6c",
+          "hex": "#636160",
           "oklch": [
-            0.534,
-            0.0037,
-            17.27
+            0.4941,
+            0.003,
+            48.68
           ],
-          "weight": 0.2033
+          "weight": 0.1936
         },
         {
-          "hex": "#95918b",
+          "hex": "#8c8882",
           "oklch": [
-            0.6583,
-            0.01,
+            0.6284,
+            0.0101,
             78.26
           ],
-          "weight": 0.1307
+          "weight": 0.1364
         },
         {
-          "hex": "#c5c0b8",
+          "hex": "#c4bdb3",
           "oklch": [
-            0.8096,
-            0.0124,
-            79.78
+            0.8013,
+            0.016,
+            77.05
           ],
-          "weight": 0.0939
+          "weight": 0.1087
         }
       ],
       "curation": "candidate",
       "final_confirmed": false,
       "renditions": {
-        "lqip_hex": "#4a4a4e",
+        "lqip_hex": "#3b3b40",
         "sizes": [
           {
             "w": 480,
-            "avif": "/photos/abisko-20250324-017/480.avif",
-            "webp": "/photos/abisko-20250324-017/480.webp"
+            "avif": "/photos/abisko-20250324-019/480.avif",
+            "webp": "/photos/abisko-20250324-019/480.webp"
           },
           {
             "w": 960,
-            "avif": "/photos/abisko-20250324-017/960.avif",
-            "webp": "/photos/abisko-20250324-017/960.webp"
+            "avif": "/photos/abisko-20250324-019/960.avif",
+            "webp": "/photos/abisko-20250324-019/960.webp"
           },
           {
             "w": 1440,
-            "avif": "/photos/abisko-20250324-017/1440.avif",
-            "webp": "/photos/abisko-20250324-017/1440.webp"
+            "avif": "/photos/abisko-20250324-019/1440.avif",
+            "webp": "/photos/abisko-20250324-019/1440.webp"
           },
           {
-            "w": 1987,
-            "avif": "/photos/abisko-20250324-017/1987.avif",
-            "webp": "/photos/abisko-20250324-017/1987.webp"
+            "w": 2200,
+            "avif": "/photos/abisko-20250324-019/2200.avif",
+            "webp": "/photos/abisko-20250324-019/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/abisko-20250324-019/3200.avif",
+            "webp": "/photos/abisko-20250324-019/3200.webp"
           }
         ],
         "sha256": {
-          "/photos/abisko-20250324-017/480.avif": "010ebcd9622ed9d0cc6d9ebfd07c7836a38bcfe60364fbba0d1554dc330ec5cf",
-          "/photos/abisko-20250324-017/480.webp": "33f54fe8ab736cdb0351b032111e3d2ca535c08c2090e17fa7a01d30cd47bd8f",
-          "/photos/abisko-20250324-017/960.avif": "f9d1b20a55d8a2e31eb6937a24e2fa76831ab423200832c3a75574f70e2b8114",
-          "/photos/abisko-20250324-017/960.webp": "a7e0f92db6dc77bb02c61b702c7573f483ffd3f6a96b67c789105e44e3a92989",
-          "/photos/abisko-20250324-017/1440.avif": "8c1f79135122e3620ae08db0084428b28426c8da45f124d55e1c7b3ed9428948",
-          "/photos/abisko-20250324-017/1440.webp": "b48779641c38af6c2003f1c2e3842ca8300014c38dafb7cb69833576a9c968ca",
-          "/photos/abisko-20250324-017/1987.avif": "6227041322eba3921ef401f112d6581ed3ea664066eb1a9e2eaca7348f5c78fd",
-          "/photos/abisko-20250324-017/1987.webp": "e6ce10874c252e2d114d9f62c585ca6237b70e91d4ef7976333abf6ace60eda6"
+          "/photos/abisko-20250324-019/480.avif": "028654ed526f905546dd61883947d79d2081a17362c17389504171966dc264be",
+          "/photos/abisko-20250324-019/480.webp": "2c36208ec20446d6c4e8f7c219d62304504ee41cdc8f0f65a95c59bad7185f41",
+          "/photos/abisko-20250324-019/960.avif": "657a2c57aa1bbce9c734e53ef504c61f154c61ae538bc63c2e739ab64689e186",
+          "/photos/abisko-20250324-019/960.webp": "ccde5067d89ab690c462913d6ca58762003cc83e7a116d24e4b4357d2dc8bff7",
+          "/photos/abisko-20250324-019/1440.avif": "93e9eb567c28086ba5a65d5493d0b6053ddf78a854c7b2578abccd3436c0d086",
+          "/photos/abisko-20250324-019/1440.webp": "3815c4017b186f81fac001f549fc5ba793f24f0f1184575585f734c410ad7b56",
+          "/photos/abisko-20250324-019/2200.avif": "33b1fa2ece1863b2f52810bc679abdf5b8bdadbfacbc044c8626ddfb48f48feb",
+          "/photos/abisko-20250324-019/2200.webp": "8da1c734effe4685fc9e2f8cf0e0f6603c01f8249fba4452f135712419123a46",
+          "/photos/abisko-20250324-019/3200.avif": "03f4ecb0b1960e260b6e860df9a6268446b0ee7e0b1fc569527a8236605e96cd",
+          "/photos/abisko-20250324-019/3200.webp": "eaf4f91624cbf52d31e9310879838b4c5b67d3064a1de51736b58033c227e493"
         }
       },
       "people": "none"
     },
     {
-      "id": "abisko-20250323-002",
-      "file": "@exports/abisko/abisko_additional_flicks-7.jpg",
-      "sha256": "a5d4843bc2234d285e3cd4dcde374b39b5fc4cbe8eb23ca3e0758a5644f23868",
+      "id": "abisko-20250323-007",
+      "file": "@exports/abisko/abisko_group_on_snowmobiles_4x5_v2.jpg",
+      "sha256": "35938184dd99fd8573deac306a49b1304fb480f2fe245c5522b38205fcf62322",
       "width": 3712,
-      "height": 5568,
+      "height": 4640,
       "trip": "abisko",
       "place": "Abisko",
       "title": "The group resting in the snow",
@@ -5344,94 +5477,94 @@
       },
       "palette": [
         {
-          "hex": "#88a4be",
+          "hex": "#dee1e7",
           "oklch": [
-            0.7065,
-            0.0493,
-            246.57
+            0.9092,
+            0.0088,
+            264.52
           ],
-          "weight": 0.3012
+          "weight": 0.3223
         },
         {
-          "hex": "#362f2d",
+          "hex": "#89756f",
           "oklch": [
-            0.312,
-            0.0108,
-            36.5
+            0.5793,
+            0.0267,
+            37.34
           ],
-          "weight": 0.2711
+          "weight": 0.23
         },
         {
-          "hex": "#09090b",
+          "hex": "#0e141b",
           "oklch": [
-            0.1408,
-            0.0044,
-            285.82
+            0.1885,
+            0.0171,
+            252.59
           ],
-          "weight": 0.1845
+          "weight": 0.1759
         },
         {
-          "hex": "#c5c9cb",
+          "hex": "#aaacb2",
           "oklch": [
-            0.8334,
-            0.0052,
-            228.83
+            0.7446,
+            0.0089,
+            271.3
           ],
-          "weight": 0.1334
+          "weight": 0.1573
         },
         {
-          "hex": "#696267",
+          "hex": "#4b4a50",
           "oklch": [
-            0.5043,
-            0.0117,
-            335.71
+            0.4122,
+            0.01,
+            293.61
           ],
-          "weight": 0.1098
+          "weight": 0.1145
         }
       ],
       "curation": "candidate",
       "final_confirmed": false,
       "renditions": {
-        "lqip_hex": "#88a4be",
+        "lqip_hex": "#dee1e7",
         "sizes": [
           {
             "w": 480,
-            "avif": "/photos/abisko-20250323-002/480.avif",
-            "webp": "/photos/abisko-20250323-002/480.webp"
+            "avif": "/photos/abisko-20250323-007/480.avif",
+            "webp": "/photos/abisko-20250323-007/480.webp"
           },
           {
             "w": 960,
-            "avif": "/photos/abisko-20250323-002/960.avif",
-            "webp": "/photos/abisko-20250323-002/960.webp"
+            "avif": "/photos/abisko-20250323-007/960.avif",
+            "webp": "/photos/abisko-20250323-007/960.webp"
           },
           {
             "w": 1440,
-            "avif": "/photos/abisko-20250323-002/1440.avif",
-            "webp": "/photos/abisko-20250323-002/1440.webp"
+            "avif": "/photos/abisko-20250323-007/1440.avif",
+            "webp": "/photos/abisko-20250323-007/1440.webp"
           },
           {
             "w": 2200,
-            "avif": "/photos/abisko-20250323-002/2200.avif",
-            "webp": "/photos/abisko-20250323-002/2200.webp"
+            "avif": "/photos/abisko-20250323-007/2200.avif",
+            "webp": "/photos/abisko-20250323-007/2200.webp"
           }
         ],
         "sha256": {
-          "/photos/abisko-20250323-002/480.avif": "122d01455200107fe82aedc36808deb9cd10e2f831c7e2a15251dd4cc53eef1e",
-          "/photos/abisko-20250323-002/480.webp": "c5b80b5058f21125c65ad66f012e432b4a75a30887a5371f7588c555b6bc54c5",
-          "/photos/abisko-20250323-002/960.avif": "9c10974fdc3270ddf81928c73667051a060e8c8ecf353692e2a7d285dc8b8966",
-          "/photos/abisko-20250323-002/960.webp": "f47583c6f658c137ae07cadd5aaadd694f9478054ac4b77549e5f8caed739eb4",
-          "/photos/abisko-20250323-002/1440.avif": "f89b7e6f76034ca7f0d53cf631b77dc16dacfb19396e2e4163adea6e43c193ed",
-          "/photos/abisko-20250323-002/1440.webp": "7eb6263e4f8b5308e2a1147cf1431784bd7de7622cfd160148979a8c8bc306c7",
-          "/photos/abisko-20250323-002/2200.avif": "55ea7a36b3948409b6be952e079ba93b4e8cd926532d0cee9bf3e2d9f13dc291",
-          "/photos/abisko-20250323-002/2200.webp": "a494ea235d1b1a75920489ce8fa317c6c45af78b44e3a84140189ace83c97c86"
+          "/photos/abisko-20250323-007/480.avif": "a61f2499851c884a4a3375a35c494cd733d06b5888412a0560a3127ac6789f0a",
+          "/photos/abisko-20250323-007/480.webp": "fc90cc1be353208768b36c088d1da7563fd5f8508bc1a3b4651efe7234784abb",
+          "/photos/abisko-20250323-007/960.avif": "b592bb27e0e2d3f5d94d467a696856eb94ae1faedc1f45de8a85d35a348c308c",
+          "/photos/abisko-20250323-007/960.webp": "ab8c661698f8f1523f6079bbfa682fd193711aa31f0dcb30aa5eefe97cab9e6f",
+          "/photos/abisko-20250323-007/1440.avif": "e4ea64749a54b6311b5c1620ff571cbc9c24768537c198372cbe25f37c91029d",
+          "/photos/abisko-20250323-007/1440.webp": "910f0377850b499a7284cb855846e1f90ed6a99920a2d256b6148d0210bed662",
+          "/photos/abisko-20250323-007/2200.avif": "183128de6e8ff75463d2c247fba95603d6c35df0692cb56f120cc4dd03cb1617",
+          "/photos/abisko-20250323-007/2200.webp": "e3abba10e51f3045eedf449d97cd7a66581e1a4f67f5c0d1ff233617de39f49a"
         }
       },
       "people": "friends-cleared"
     },
     {
-      "id": "abisko-20250323-003",
-      "file": "@exports/abisko/abisko_additional_flicks-8.jpg",
-      "sha256": "0b653604ed540bdae5b344287236d93eb5a437c6dc17a8d273e65311ae303fd6",
+      "id": "abisko-20250323-008",
+      "file": "@exports/abisko/abisko_old_boat_and_mountains_v2.jpg",
+      "sha256": "3ccd43913f0506fce191959df02798e0421edc121e29b6d1181683ad2d694292",
       "width": 5568,
       "height": 3712,
       "trip": "abisko",
@@ -5468,103 +5601,103 @@
       },
       "palette": [
         {
-          "hex": "#69839b",
+          "hex": "#a0cbea",
           "oklch": [
-            0.5986,
-            0.0474,
-            246.54
+            0.822,
+            0.0631,
+            239.85
           ],
-          "weight": 0.4193
+          "weight": 0.4265
         },
         {
-          "hex": "#a5a8ab",
+          "hex": "#d9e0ef",
           "oklch": [
-            0.7301,
-            0.0055,
-            247.9
+            0.9058,
+            0.0218,
+            265.75
           ],
-          "weight": 0.2052
+          "weight": 0.2082
         },
         {
-          "hex": "#1b120e",
+          "hex": "#6a4b4d",
           "oklch": [
-            0.1925,
-            0.017,
-            45.09
+            0.4471,
+            0.0424,
+            14.62
           ],
-          "weight": 0.1771
+          "weight": 0.1515
         },
         {
-          "hex": "#625657",
+          "hex": "#878c9d",
           "oklch": [
-            0.4652,
-            0.0158,
-            12.0
+            0.6416,
+            0.026,
+            272.63
           ],
-          "weight": 0.1052
+          "weight": 0.1115
         },
         {
-          "hex": "#3a3230",
+          "hex": "#332020",
           "oklch": [
-            0.325,
-            0.0121,
-            34.31
+            0.2676,
+            0.0297,
+            19.2
           ],
-          "weight": 0.0932
+          "weight": 0.1023
         }
       ],
       "curation": "candidate",
       "final_confirmed": false,
       "renditions": {
-        "lqip_hex": "#69839b",
+        "lqip_hex": "#a0cbea",
         "sizes": [
           {
             "w": 480,
-            "avif": "/photos/abisko-20250323-003/480.avif",
-            "webp": "/photos/abisko-20250323-003/480.webp"
+            "avif": "/photos/abisko-20250323-008/480.avif",
+            "webp": "/photos/abisko-20250323-008/480.webp"
           },
           {
             "w": 960,
-            "avif": "/photos/abisko-20250323-003/960.avif",
-            "webp": "/photos/abisko-20250323-003/960.webp"
+            "avif": "/photos/abisko-20250323-008/960.avif",
+            "webp": "/photos/abisko-20250323-008/960.webp"
           },
           {
             "w": 1440,
-            "avif": "/photos/abisko-20250323-003/1440.avif",
-            "webp": "/photos/abisko-20250323-003/1440.webp"
+            "avif": "/photos/abisko-20250323-008/1440.avif",
+            "webp": "/photos/abisko-20250323-008/1440.webp"
           },
           {
             "w": 2200,
-            "avif": "/photos/abisko-20250323-003/2200.avif",
-            "webp": "/photos/abisko-20250323-003/2200.webp"
+            "avif": "/photos/abisko-20250323-008/2200.avif",
+            "webp": "/photos/abisko-20250323-008/2200.webp"
           }
         ],
         "sha256": {
-          "/photos/abisko-20250323-003/480.avif": "f82b8c38b891a88eea65c42fe041ac387b186afbf1fc8804c3b7fa1506f8d9dd",
-          "/photos/abisko-20250323-003/480.webp": "2da0cfd29a77386141140ecdda74a5df7cd0c247f7a81f26fb36b081be435a60",
-          "/photos/abisko-20250323-003/960.avif": "a4b6084fe01b80af2d745db7d9d383fd8b4ae1c87474e5d01e839ff889df04dc",
-          "/photos/abisko-20250323-003/960.webp": "34d6cf1c508ba38872ab2cb1ddd6de8497dad8b6431fcf450b48ead10926fde8",
-          "/photos/abisko-20250323-003/1440.avif": "d1d171e115602ea4e3211fbde15afd86c8ca2b2af0ce274ca6b2aa7972b122fc",
-          "/photos/abisko-20250323-003/1440.webp": "04a356336f38c525b92d57e1e6055040e06f135481f91bd3bea2b7fa489c3691",
-          "/photos/abisko-20250323-003/2200.avif": "66e93f26e9f056d949da4c1047e52dcfceaea1e705155975662de9c056293f99",
-          "/photos/abisko-20250323-003/2200.webp": "54716a8af2c55fd10c5a9090afdd0fee2cc206999b77df3bca099e25b9040f0a"
+          "/photos/abisko-20250323-008/480.avif": "d03c28bcd46734cdadd6c1018a9546ea513e1bf20d7cf684e19180fe866c1aef",
+          "/photos/abisko-20250323-008/480.webp": "79bc3b33243ce7118e89136e7da84fb8a73a70bc9a05b4065dd567efdcc767d6",
+          "/photos/abisko-20250323-008/960.avif": "cfad9e39d51a0bf90e5e57ef7d2ecf4fda07442aab4af47701e170665dae6cd3",
+          "/photos/abisko-20250323-008/960.webp": "853352aa4af142767112eb8d927c3d9c6d42af2a0d14cfa6cb488f2f474900e9",
+          "/photos/abisko-20250323-008/1440.avif": "0879655f46f990a30e1e8cda412325d5cecd13a6d01161858700c356f1736465",
+          "/photos/abisko-20250323-008/1440.webp": "436cde727d43426426f706a740c2af2426cca05e94c6bd5111d35f3f652016f9",
+          "/photos/abisko-20250323-008/2200.avif": "d234fa40959dd6047f73ee395c1a36080e89d71f2428b19087c66b8e2a4f27d1",
+          "/photos/abisko-20250323-008/2200.webp": "65189004ba54b27403813d4cd3ba6a37bafe18a37625bbdd16cd5f3a95635074"
         }
       },
       "people": "none"
     },
     {
-      "id": "abisko-20250323-004",
-      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1414__31D698E8-9875-4FF0-82ED-BA0AD5D05DD1.JPG",
-      "sha256": "4aff14d6dcd20b8ea5c3771c23d856ce5c9e654db1c9c1b98d514c2e596840aa",
-      "width": 2802,
-      "height": 5165,
+      "id": "abisko-20250323-009",
+      "file": "@exports/abisko/abisko_snowmobiles_below_mountainside_v2.jpg",
+      "sha256": "19f050c4de8610d42377bbc088cb6d7944083c175dfda83b34a9657dc4d22e3d",
+      "width": 3397,
+      "height": 4246,
       "trip": "abisko",
       "place": "Abisko",
       "title": "Snowmobiles below the mountainside",
       "time": {
-        "camera_local": "2025:03:23 12:55:57",
-        "corrected_utc": "2025-03-23T11:55:57Z",
-        "corrected_local": "2025-03-23T12:55:57+01:00",
+        "camera_local": "2025:03:23 12:55:59",
+        "corrected_utc": "2025-03-23T11:55:59Z",
+        "corrected_local": "2025-03-23T12:55:59+01:00",
         "tz": "Europe/Stockholm",
         "offset_applied_s": 0,
         "correction_source": "none",
@@ -5592,94 +5725,94 @@
       },
       "palette": [
         {
-          "hex": "#3e738c",
+          "hex": "#aab9cd",
           "oklch": [
-            0.5292,
-            0.0688,
-            230.38
+            0.7806,
+            0.033,
+            255.61
           ],
-          "weight": 0.3011
+          "weight": 0.3238
         },
         {
-          "hex": "#77939e",
+          "hex": "#dcdfe4",
           "oklch": [
-            0.6456,
-            0.0356,
-            223.73
+            0.9028,
+            0.0075,
+            260.73
           ],
-          "weight": 0.2719
+          "weight": 0.2912
         },
         {
-          "hex": "#aab4b1",
+          "hex": "#7c8fa9",
           "oklch": [
-            0.7612,
-            0.0119,
-            176.2
+            0.6443,
+            0.0448,
+            256.29
           ],
-          "weight": 0.2413
+          "weight": 0.2487
         },
         {
-          "hex": "#385161",
+          "hex": "#5c606c",
           "oklch": [
-            0.4214,
-            0.0405,
-            237.07
+            0.4898,
+            0.0198,
+            270.99
           ],
-          "weight": 0.1494
+          "weight": 0.0964
         },
         {
-          "hex": "#1b2125",
+          "hex": "#141518",
           "oklch": [
-            0.2435,
-            0.0116,
-            237.18
+            0.1959,
+            0.0062,
+            271.09
           ],
-          "weight": 0.0363
+          "weight": 0.0399
         }
       ],
       "curation": "candidate",
       "final_confirmed": false,
       "renditions": {
-        "lqip_hex": "#3e738c",
+        "lqip_hex": "#aab9cd",
         "sizes": [
           {
             "w": 480,
-            "avif": "/photos/abisko-20250323-004/480.avif",
-            "webp": "/photos/abisko-20250323-004/480.webp"
+            "avif": "/photos/abisko-20250323-009/480.avif",
+            "webp": "/photos/abisko-20250323-009/480.webp"
           },
           {
             "w": 960,
-            "avif": "/photos/abisko-20250323-004/960.avif",
-            "webp": "/photos/abisko-20250323-004/960.webp"
+            "avif": "/photos/abisko-20250323-009/960.avif",
+            "webp": "/photos/abisko-20250323-009/960.webp"
           },
           {
             "w": 1440,
-            "avif": "/photos/abisko-20250323-004/1440.avif",
-            "webp": "/photos/abisko-20250323-004/1440.webp"
+            "avif": "/photos/abisko-20250323-009/1440.avif",
+            "webp": "/photos/abisko-20250323-009/1440.webp"
           },
           {
             "w": 2200,
-            "avif": "/photos/abisko-20250323-004/2200.avif",
-            "webp": "/photos/abisko-20250323-004/2200.webp"
+            "avif": "/photos/abisko-20250323-009/2200.avif",
+            "webp": "/photos/abisko-20250323-009/2200.webp"
           }
         ],
         "sha256": {
-          "/photos/abisko-20250323-004/480.avif": "5da626378baac6a7c32a2f0d587a8bebb5caef893a95b028049a6969cbbdddcb",
-          "/photos/abisko-20250323-004/480.webp": "7e292f2c9b2b71be6a3166febb343406626fb88d1c6c514472148a15aa78e675",
-          "/photos/abisko-20250323-004/960.avif": "b34e00eeee12c5ee3e2821bb3620ced3344ed004c2f72315521c66815893409e",
-          "/photos/abisko-20250323-004/960.webp": "297c77209861b82f5c2be249669a7e926ddce11dc2dd6bff8428042bcf35bc92",
-          "/photos/abisko-20250323-004/1440.avif": "e1f5f24afa2a0615757e5227798cb61899436fe135a0551fd7d7ae6820ea5767",
-          "/photos/abisko-20250323-004/1440.webp": "424e6e89871f9127cc0af55f598c1087c613138e87008b973fda7c6dd60fee1b",
-          "/photos/abisko-20250323-004/2200.avif": "b06b4c9968841696f3b7893156bc05bfe7a01a78f26a7f0801d1bfa40d23bb4d",
-          "/photos/abisko-20250323-004/2200.webp": "92e29d28afaa9c811fcbc5fb8f1a3c9bb687d61ab5396952423c0a9c130aa671"
+          "/photos/abisko-20250323-009/480.avif": "962fe9bd25cdd69580c1ab148137b992cff7afe5202062153fac35ad39c44052",
+          "/photos/abisko-20250323-009/480.webp": "ec7888bf960f59b11fa928e8bd06abb6e4bdff2aa0bd83b56ce74f227b950a73",
+          "/photos/abisko-20250323-009/960.avif": "fdb7ec976a4f581425952ca836bf6fb3ba89895f40667380593901fdc60c1937",
+          "/photos/abisko-20250323-009/960.webp": "80a3ea6aed9c0be2ba5d0bad037f1c4cc10edafb3cb39f16a9d5efa4e560330d",
+          "/photos/abisko-20250323-009/1440.avif": "8a3e715d202bc07da82d273ee0e83f45d06cea59af96d45210ca364ad6da0cdf",
+          "/photos/abisko-20250323-009/1440.webp": "507b33763a1e886b292b81a18a537b05ea6f2db76559da1343cd4e56add14b06",
+          "/photos/abisko-20250323-009/2200.avif": "02e99f2ec2ffe9ba482c70accda0c81d56f341f32bc91ad3ad897cd41b3f1f76",
+          "/photos/abisko-20250323-009/2200.webp": "57c78f9187e5cf3c14e625e09c7171b5b1929ef2ac824613bebcd7f6876fa8a6"
         }
       },
       "people": "friends-cleared"
     },
     {
-      "id": "abisko-20250323-001",
-      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/DSC_3021__1B2C180D-3B4F-49A7-AD83-A3F17D7B7F5E.jpg",
-      "sha256": "7d50eb7ce65d198f633c6d959ef5f41a6635cbd9904ca036c23d08c3b9f852c9",
+      "id": "abisko-20250323-010",
+      "file": "@exports/abisko/abisko_cabin_on_ice_from_afar_v2.jpg",
+      "sha256": "90abb7c9b0b9034328af62efe8d8109ef2a6ba121ab7650ccde6a2cdb4f03b2d",
       "width": 5522,
       "height": 2794,
       "trip": "abisko",
@@ -5716,148 +5849,103 @@
       },
       "palette": [
         {
-          "hex": "#344d5d",
+          "hex": "#536e8c",
           "oklch": [
-            0.4067,
-            0.0407,
-            237.18
+            0.529,
+            0.0572,
+            251.54
           ],
-          "weight": 0.2698
+          "weight": 0.2702
         },
         {
-          "hex": "#54656f",
+          "hex": "#778aa7",
           "oklch": [
-            0.4963,
-            0.0261,
-            233.85
+            0.6289,
+            0.0491,
+            258.74
           ],
-          "weight": 0.2386
+          "weight": 0.2631
         },
         {
-          "hex": "#aaaea5",
+          "hex": "#d5d8eb",
           "oklch": [
-            0.745,
-            0.0134,
-            126.44
+            0.8857,
+            0.0262,
+            278.7
           ],
-          "weight": 0.1955
+          "weight": 0.1972
         },
         {
-          "hex": "#7f898a",
+          "hex": "#a3afcd",
           "oklch": [
-            0.6222,
-            0.0118,
-            204.06
+            0.7546,
+            0.0452,
+            268.08
           ],
-          "weight": 0.1819
+          "weight": 0.1877
         },
         {
-          "hex": "#173547",
+          "hex": "#2c4b64",
           "oklch": [
-            0.3148,
-            0.0482,
-            237.35
+            0.4002,
+            0.0562,
+            244.19
           ],
-          "weight": 0.1142
+          "weight": 0.0818
         }
       ],
       "curation": "candidate",
       "final_confirmed": false,
       "renditions": {
-        "lqip_hex": "#344d5d",
+        "lqip_hex": "#536e8c",
         "sizes": [
           {
             "w": 480,
-            "avif": "/photos/abisko-20250323-001/480.avif",
-            "webp": "/photos/abisko-20250323-001/480.webp"
+            "avif": "/photos/abisko-20250323-010/480.avif",
+            "webp": "/photos/abisko-20250323-010/480.webp"
           },
           {
             "w": 960,
-            "avif": "/photos/abisko-20250323-001/960.avif",
-            "webp": "/photos/abisko-20250323-001/960.webp"
+            "avif": "/photos/abisko-20250323-010/960.avif",
+            "webp": "/photos/abisko-20250323-010/960.webp"
           },
           {
             "w": 1440,
-            "avif": "/photos/abisko-20250323-001/1440.avif",
-            "webp": "/photos/abisko-20250323-001/1440.webp"
+            "avif": "/photos/abisko-20250323-010/1440.avif",
+            "webp": "/photos/abisko-20250323-010/1440.webp"
           },
           {
             "w": 2200,
-            "avif": "/photos/abisko-20250323-001/2200.avif",
-            "webp": "/photos/abisko-20250323-001/2200.webp"
+            "avif": "/photos/abisko-20250323-010/2200.avif",
+            "webp": "/photos/abisko-20250323-010/2200.webp"
           }
         ],
         "sha256": {
-          "/photos/abisko-20250323-001/480.avif": "d6d41688c7794d3913e08215d2ad162c57a0cea1741dd8346f4716da1a8d4af3",
-          "/photos/abisko-20250323-001/480.webp": "0daa3237bcc1400eb5516d09fa479e91955d4f6f678d3ca3838f1687c6342931",
-          "/photos/abisko-20250323-001/960.avif": "5df5d7d1dd19a98241e1da8e6adc7370689071f49e37a9c239cfecca9b2328d5",
-          "/photos/abisko-20250323-001/960.webp": "34eb5e8a41853826e6707ad7dd8a0ae55a20d70d3e3b18c4ea9e3f5f5a490480",
-          "/photos/abisko-20250323-001/1440.avif": "04ce548aad525575b408de897d41d8906e52bad43356634ba40e5ce0d26f8013",
-          "/photos/abisko-20250323-001/1440.webp": "4e50f2e543825709353662f556b171af26af759f51660efd96e5b982cc9ac34f",
-          "/photos/abisko-20250323-001/2200.avif": "7eae7dd219e7264048d3ecaea1a6c29f7f7ddd6bd969b9ac066ba226f5cf228a",
-          "/photos/abisko-20250323-001/2200.webp": "cd3460db216f1b787553a25875b523d6636027e2a7c262c12617d60046215fa6"
+          "/photos/abisko-20250323-010/480.avif": "70decb32d92ee5df288494abe541bdf168709616930d5c666065fce797a91c1e",
+          "/photos/abisko-20250323-010/480.webp": "75741304f8deb7a8fb67f5a28d121f461e62bae094461c21932c97bde68b7945",
+          "/photos/abisko-20250323-010/960.avif": "c04f40c8dfa779cf0f2c9eefc1cbb26da0909b0b8a2d20c2dfe6e1259ede3b1b",
+          "/photos/abisko-20250323-010/960.webp": "e79f7b18ed3c7776f89bf7d773995a275338f079777ac895ebd01780d9e75573",
+          "/photos/abisko-20250323-010/1440.avif": "cfd527f55fcd6ffd8a4d368ec31415b09cc67dd8a27a9065f7067e90c9f79f20",
+          "/photos/abisko-20250323-010/1440.webp": "cb3a1d819866fe1935d7de575eb67d2504e1fb777fb8fb5d9ac2c4dc86f92b29",
+          "/photos/abisko-20250323-010/2200.avif": "e21a75cf01cb0694989239afaed40bd76f1e812f14c811af94a1237b662b6f0f",
+          "/photos/abisko-20250323-010/2200.webp": "f1668d709e62b7221ff3676d38c63113983e3872a9d164d8c514e0b13a950e49"
         }
       },
-      "people": "none",
-      "composition": {
-        "model": "microsoft/beit-large-finetuned-ade-640-640@a38fe98",
-        "sky": 0.0,
-        "water": 0.449277,
-        "mountain": 0.542915,
-        "vegetation": 0.0,
-        "building": 0.007808,
-        "road": 0.0,
-        "sand": 0.0,
-        "person": 0.0,
-        "other": 0.0,
-        "unavailable": [
-          "snow"
-        ],
-        "classes": {
-          "mountain": 0.542915,
-          "sea": 0.449277,
-          "house": 0.007808
-        },
-        "linear_rgb": {
-          "water": [
-            0.076084,
-            0.117679,
-            0.143766
-          ],
-          "mountain": [
-            0.217759,
-            0.247414,
-            0.244301
-          ],
-          "building": [
-            0.160279,
-            0.091358,
-            0.037591
-          ]
-        },
-        "computed": "model",
-        "check": {
-          "verdict": "right",
-          "note": "The mountainside is read as mountain and the hut as house. The frozen lake is read as sea (44.9 percent), so here ice counts as water.",
-          "checked_by": "Claude Opus 5.5",
-          "checker": "ai",
-          "checked_on": "2026-09-30"
-        }
-      }
+      "people": "none"
     },
     {
-      "id": "abisko-20250323-005",
-      "file": "@exports/abisko/abisko_additional_flicks-9.jpg",
-      "sha256": "84fe02167ec2c0b9550eaba142642402793e05bb1cab02a9b6ef97860ef93de1",
-      "width": 5568,
-      "height": 3712,
+      "id": "abisko-20250323-011",
+      "file": "@exports/abisko/abisko_guide_on_snowmobile_v2.jpg",
+      "sha256": "a54d2c6c4b1d0fa5ccb8a725101a692b8e8c44ae9aa20d6afc8b57b560550352",
+      "width": 5195,
+      "height": 3463,
       "trip": "abisko",
       "place": "Abisko",
       "title": "The guide on his snowmobile under the mountain",
       "time": {
-        "camera_local": "2025:03:23 13:06:17",
-        "corrected_utc": "2025-03-23T12:06:17Z",
-        "corrected_local": "2025-03-23T13:06:17+01:00",
+        "camera_local": "2025:03:23 13:06:16",
+        "corrected_utc": "2025-03-23T12:06:16Z",
+        "corrected_local": "2025-03-23T13:06:16+01:00",
         "tz": "Europe/Stockholm",
         "offset_applied_s": 0,
         "correction_source": "none",
@@ -5885,86 +5973,86 @@
       },
       "palette": [
         {
-          "hex": "#374d64",
+          "hex": "#a6bdd6",
           "oklch": [
-            0.412,
-            0.0474,
-            250.13
+            0.7892,
+            0.0437,
+            250.56
           ],
-          "weight": 0.3803
+          "weight": 0.4137
         },
         {
-          "hex": "#586a7b",
+          "hex": "#578baf",
           "oklch": [
-            0.5159,
-            0.0347,
-            246.99
+            0.6147,
+            0.0781,
+            239.97
           ],
-          "weight": 0.3006
+          "weight": 0.2485
         },
         {
-          "hex": "#252c36",
+          "hex": "#d7d8e6",
           "oklch": [
-            0.2907,
-            0.0208,
-            257.28
+            0.8856,
+            0.0191,
+            282.73
           ],
-          "weight": 0.1503
+          "weight": 0.1426
         },
         {
-          "hex": "#080a0d",
+          "hex": "#2f4f68",
           "oklch": [
-            0.1438,
-            0.0075,
-            256.88
+            0.4141,
+            0.0566,
+            243.3
           ],
-          "weight": 0.1245
+          "weight": 0.1239
         },
         {
-          "hex": "#87898d",
+          "hex": "#0a131b",
           "oklch": [
-            0.6297,
-            0.0064,
-            264.52
+            0.1821,
+            0.0214,
+            246.14
           ],
-          "weight": 0.0443
+          "weight": 0.0713
         }
       ],
       "curation": "candidate",
       "final_confirmed": false,
       "renditions": {
-        "lqip_hex": "#374d64",
+        "lqip_hex": "#a6bdd6",
         "sizes": [
           {
             "w": 480,
-            "avif": "/photos/abisko-20250323-005/480.avif",
-            "webp": "/photos/abisko-20250323-005/480.webp"
+            "avif": "/photos/abisko-20250323-011/480.avif",
+            "webp": "/photos/abisko-20250323-011/480.webp"
           },
           {
             "w": 960,
-            "avif": "/photos/abisko-20250323-005/960.avif",
-            "webp": "/photos/abisko-20250323-005/960.webp"
+            "avif": "/photos/abisko-20250323-011/960.avif",
+            "webp": "/photos/abisko-20250323-011/960.webp"
           },
           {
             "w": 1440,
-            "avif": "/photos/abisko-20250323-005/1440.avif",
-            "webp": "/photos/abisko-20250323-005/1440.webp"
+            "avif": "/photos/abisko-20250323-011/1440.avif",
+            "webp": "/photos/abisko-20250323-011/1440.webp"
           },
           {
             "w": 2200,
-            "avif": "/photos/abisko-20250323-005/2200.avif",
-            "webp": "/photos/abisko-20250323-005/2200.webp"
+            "avif": "/photos/abisko-20250323-011/2200.avif",
+            "webp": "/photos/abisko-20250323-011/2200.webp"
           }
         ],
         "sha256": {
-          "/photos/abisko-20250323-005/480.avif": "db49fddab6e6d6b0cb1c474e080405b7f2347ab7e428abecbdc8a7576021a55c",
-          "/photos/abisko-20250323-005/480.webp": "672f66ca6f55a2b2314c59c19477214221a3d8b20a777fc47e33cfe7e40b58c4",
-          "/photos/abisko-20250323-005/960.avif": "74f6e5e8e9e384bba5be80c8a138add70e523143600eb9b1e703db153dc52623",
-          "/photos/abisko-20250323-005/960.webp": "4cf43395fcaab339889f548f32a45eddf129ce6cd89a302a5200f1ffd8d00821",
-          "/photos/abisko-20250323-005/1440.avif": "e05779a9fdb0f7944a341caaa1e004db18b841962efcafaa427e699a0a23f40b",
-          "/photos/abisko-20250323-005/1440.webp": "eba392082a2c2b1d07ca99a61ca9046b5ab623c9ddc230331d774bb9ca5c9a26",
-          "/photos/abisko-20250323-005/2200.avif": "eff9b6a53f0cb7f3a41028c08dd90188708f0722dec668188f8824028899c1e4",
-          "/photos/abisko-20250323-005/2200.webp": "c9886b8a38a8abaa4ed769dea2c453191c9e8790eddc73d59a2d042496c67e0a"
+          "/photos/abisko-20250323-011/480.avif": "66d3a982ad9382c47fcdcae56af69ece951272ebf3c85bf8403b53b3f7ecff00",
+          "/photos/abisko-20250323-011/480.webp": "2155305da2ca5f80f3470382e6319f9a6309f30dd6c29c5b498b9c0ba0c7efe2",
+          "/photos/abisko-20250323-011/960.avif": "2a7ef297c83a07d6b2257330283a19be84b44c15efb760c8180a00f706563fe6",
+          "/photos/abisko-20250323-011/960.webp": "dbab95970c674404fc887a77c572812cadd71d6fbe8ac186f744a52d5d5a345f",
+          "/photos/abisko-20250323-011/1440.avif": "f8da4c35ed01d6e831fd9fe9c08311e764ddc2980a58325dc57ea2346736d6c1",
+          "/photos/abisko-20250323-011/1440.webp": "63d968f8f2596df9ee45295324d95604de44115743f9227397746a1146ed1575",
+          "/photos/abisko-20250323-011/2200.avif": "8b569e824db2fd967c20526b46f12dfabaf6f7fb708c773afb2bf49d978b3e4f",
+          "/photos/abisko-20250323-011/2200.webp": "0f3b1300bd806b661d220816214a3a45cc81b826fc94af01af0913e1d043115a"
         }
       },
       "people": "friends-cleared"
@@ -14499,17 +14587,17 @@
         "abisko-20250320-001",
         "abisko-20250320-002",
         "abisko-20250320-003",
-        "abisko-20250321-001",
-        "abisko-20250321-002",
-        "abisko-20250321-003",
-        "abisko-20250321-004",
-        "abisko-20250321-005",
-        "abisko-20250322-003",
-        "abisko-20250322-004",
-        "abisko-20250322-005",
+        "abisko-20250321-006",
+        "abisko-20250321-007",
+        "abisko-20250321-008",
+        "abisko-20250321-009",
+        "abisko-20250321-010",
+        "abisko-20250321-011",
+        "abisko-20250322-006",
+        "abisko-20250322-007",
+        "abisko-20250322-008",
         "abisko-20250322-001",
         "abisko-20250322-002",
-        "abisko-20250324-001",
         "abisko-20250324-002",
         "abisko-20250324-003",
         "abisko-20250324-004",
@@ -14521,12 +14609,13 @@
         "abisko-20250324-010",
         "abisko-20250324-011",
         "abisko-20250324-015",
-        "abisko-20250324-017",
-        "abisko-20250323-002",
-        "abisko-20250323-003",
-        "abisko-20250323-004",
-        "abisko-20250323-001",
-        "abisko-20250323-005",
+        "abisko-20250324-018",
+        "abisko-20250324-019",
+        "abisko-20250323-007",
+        "abisko-20250323-008",
+        "abisko-20250323-009",
+        "abisko-20250323-010",
+        "abisko-20250323-011",
         "abisko-20250323-006",
         "morocco-20250403-001",
         "morocco-20250403-002",
@@ -14586,7 +14675,7 @@
         "australia-20260319-001",
         "australia-20260319-002"
       ],
-      "frames": 104,
+      "frames": 105,
       "same_frame": [
         [
           "wyoming-20250809-001",
@@ -14594,7 +14683,7 @@
         ]
       ],
       "by_curation": {
-        "candidate": 105,
+        "candidate": 106,
         "keep": 0,
         "flagship": 0
       },
@@ -14607,7 +14696,6 @@
         "hallstatt-feb-20250224-001",
         "abisko-20250322-001",
         "abisko-20250322-002",
-        "abisko-20250323-001",
         "morocco-20250403-001",
         "morocco-20250403-002",
         "morocco-20250403-003",
@@ -14638,15 +14726,15 @@
         "abisko-20250320-001",
         "abisko-20250320-002",
         "abisko-20250320-003",
-        "abisko-20250321-001",
-        "abisko-20250321-002",
-        "abisko-20250321-003",
-        "abisko-20250321-004",
-        "abisko-20250321-005",
-        "abisko-20250322-003",
-        "abisko-20250322-004",
-        "abisko-20250322-005",
-        "abisko-20250324-001",
+        "abisko-20250321-006",
+        "abisko-20250321-007",
+        "abisko-20250321-008",
+        "abisko-20250321-009",
+        "abisko-20250321-010",
+        "abisko-20250321-011",
+        "abisko-20250322-006",
+        "abisko-20250322-007",
+        "abisko-20250322-008",
         "abisko-20250324-002",
         "abisko-20250324-003",
         "abisko-20250324-004",
@@ -14658,11 +14746,13 @@
         "abisko-20250324-010",
         "abisko-20250324-011",
         "abisko-20250324-015",
-        "abisko-20250324-017",
-        "abisko-20250323-002",
-        "abisko-20250323-003",
-        "abisko-20250323-004",
-        "abisko-20250323-005",
+        "abisko-20250324-018",
+        "abisko-20250324-019",
+        "abisko-20250323-007",
+        "abisko-20250323-008",
+        "abisko-20250323-009",
+        "abisko-20250323-010",
+        "abisko-20250323-011",
         "abisko-20250323-006",
         "hallstatt-apr-20250427-002",
         "hallstatt-apr-20250428-002",
@@ -14713,8 +14803,8 @@
         "australia-20260319-002"
       ],
       "coverage": {
-        "counted": 14,
-        "of": 105,
+        "counted": 13,
+        "of": 106,
         "missing": [
           "hallstatt-feb-20250224-002",
           "hallstatt-feb-20250224-003",
@@ -14734,15 +14824,15 @@
           "abisko-20250320-001",
           "abisko-20250320-002",
           "abisko-20250320-003",
-          "abisko-20250321-001",
-          "abisko-20250321-002",
-          "abisko-20250321-003",
-          "abisko-20250321-004",
-          "abisko-20250321-005",
-          "abisko-20250322-003",
-          "abisko-20250322-004",
-          "abisko-20250322-005",
-          "abisko-20250324-001",
+          "abisko-20250321-006",
+          "abisko-20250321-007",
+          "abisko-20250321-008",
+          "abisko-20250321-009",
+          "abisko-20250321-010",
+          "abisko-20250321-011",
+          "abisko-20250322-006",
+          "abisko-20250322-007",
+          "abisko-20250322-008",
           "abisko-20250324-002",
           "abisko-20250324-003",
           "abisko-20250324-004",
@@ -14754,11 +14844,13 @@
           "abisko-20250324-010",
           "abisko-20250324-011",
           "abisko-20250324-015",
-          "abisko-20250324-017",
-          "abisko-20250323-002",
-          "abisko-20250323-003",
-          "abisko-20250323-004",
-          "abisko-20250323-005",
+          "abisko-20250324-018",
+          "abisko-20250324-019",
+          "abisko-20250323-007",
+          "abisko-20250323-008",
+          "abisko-20250323-009",
+          "abisko-20250323-010",
+          "abisko-20250323-011",
           "abisko-20250323-006",
           "hallstatt-apr-20250427-002",
           "hallstatt-apr-20250428-002",
@@ -14814,22 +14906,22 @@
         "snow"
       ],
       "groups": {
-        "sky": 0.322381,
-        "water": 0.081556,
-        "mountain": 0.199081,
-        "vegetation": 0.127536,
-        "building": 0.031242,
-        "road": 0.000221,
-        "sand": 0.142934,
-        "person": 0.012844,
-        "other": 0.082206
+        "sky": 0.347179,
+        "water": 0.053269,
+        "mountain": 0.172633,
+        "vegetation": 0.137346,
+        "building": 0.033044,
+        "road": 0.000238,
+        "sand": 0.153929,
+        "person": 0.013832,
+        "other": 0.088529
       },
       "colours": {
         "sky": "#99a59c",
-        "water": "#525d6a",
-        "mountain": "#677175",
+        "water": "#545a6b",
+        "mountain": "#5f6a70",
         "vegetation": "#818272",
-        "building": "#888482",
+        "building": "#888583",
         "road": "#d09d5c",
         "sand": "#c28c4a",
         "person": "#957f88",
@@ -14840,7 +14932,6 @@
           "hallstatt-feb-20250224-001",
           "abisko-20250322-001",
           "abisko-20250322-002",
-          "abisko-20250323-001",
           "morocco-20250403-001",
           "morocco-20250403-002",
           "morocco-20250403-003",
@@ -14854,7 +14945,7 @@
         ],
         "not_checked": [],
         "by_verdict": {
-          "right": 10,
+          "right": 9,
           "partly-wrong": 3,
           "wrong": 1
         },
@@ -14892,7 +14983,7 @@
       "entries": [
         {
           "id": "frames",
-          "value": 104,
+          "value": 105,
           "unit": "frames",
           "op": "count",
           "source": "exif",
@@ -14916,17 +15007,17 @@
             "abisko-20250320-001",
             "abisko-20250320-002",
             "abisko-20250320-003",
-            "abisko-20250321-001",
-            "abisko-20250321-002",
-            "abisko-20250321-003",
-            "abisko-20250321-004",
-            "abisko-20250321-005",
-            "abisko-20250322-003",
-            "abisko-20250322-004",
-            "abisko-20250322-005",
+            "abisko-20250321-006",
+            "abisko-20250321-007",
+            "abisko-20250321-008",
+            "abisko-20250321-009",
+            "abisko-20250321-010",
+            "abisko-20250321-011",
+            "abisko-20250322-006",
+            "abisko-20250322-007",
+            "abisko-20250322-008",
             "abisko-20250322-001",
             "abisko-20250322-002",
-            "abisko-20250324-001",
             "abisko-20250324-002",
             "abisko-20250324-003",
             "abisko-20250324-004",
@@ -14938,12 +15029,13 @@
             "abisko-20250324-010",
             "abisko-20250324-011",
             "abisko-20250324-015",
-            "abisko-20250324-017",
-            "abisko-20250323-002",
-            "abisko-20250323-003",
-            "abisko-20250323-004",
-            "abisko-20250323-001",
-            "abisko-20250323-005",
+            "abisko-20250324-018",
+            "abisko-20250324-019",
+            "abisko-20250323-007",
+            "abisko-20250323-008",
+            "abisko-20250323-009",
+            "abisko-20250323-010",
+            "abisko-20250323-011",
             "abisko-20250323-006",
             "morocco-20250403-001",
             "morocco-20250403-002",
@@ -15003,8 +15095,8 @@
             "australia-20260319-002"
           ],
           "coverage": {
-            "counted": 104,
-            "of": 104,
+            "counted": 105,
+            "of": 105,
             "missing": []
           }
         },
@@ -15019,15 +15111,14 @@
             "hallstatt-apr-20250427-001"
           ],
           "coverage": {
-            "counted": 74,
-            "of": 104,
+            "counted": 75,
+            "of": 105,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
               "abisko-20250324-013",
               "abisko-20250324-014",
               "abisko-20250324-016",
-              "abisko-20250324-001",
               "abisko-20250324-002",
               "abisko-20250324-003",
               "abisko-20250324-004",
@@ -15039,7 +15130,8 @@
               "abisko-20250324-010",
               "abisko-20250324-011",
               "abisko-20250324-015",
-              "abisko-20250324-017",
+              "abisko-20250324-018",
+              "abisko-20250324-019",
               "hallstatt-apr-20250427-002",
               "australia-20260316-007",
               "australia-20260316-008",
@@ -15065,15 +15157,14 @@
             "hallstatt-feb-20250224-001"
           ],
           "coverage": {
-            "counted": 74,
-            "of": 104,
+            "counted": 75,
+            "of": 105,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
               "abisko-20250324-013",
               "abisko-20250324-014",
               "abisko-20250324-016",
-              "abisko-20250324-001",
               "abisko-20250324-002",
               "abisko-20250324-003",
               "abisko-20250324-004",
@@ -15085,7 +15176,8 @@
               "abisko-20250324-010",
               "abisko-20250324-011",
               "abisko-20250324-015",
-              "abisko-20250324-017",
+              "abisko-20250324-018",
+              "abisko-20250324-019",
               "hallstatt-apr-20250427-002",
               "australia-20260316-007",
               "australia-20260316-008",
@@ -15103,16 +15195,16 @@
         },
         {
           "id": "latest-local-time",
-          "value": "10:27:52",
+          "value": "10:28:01",
           "unit": "local time",
           "op": "latest-past-noon",
           "source": "exif, corrected",
           "inputs": [
-            "abisko-20250321-001"
+            "abisko-20250321-006"
           ],
           "coverage": {
             "counted": 39,
-            "of": 104,
+            "of": 105,
             "missing": [
               "hallstatt-feb-20250224-002",
               "hallstatt-feb-20250224-003",
@@ -15129,16 +15221,16 @@
               "abisko-20250324-013",
               "abisko-20250324-014",
               "abisko-20250324-016",
-              "abisko-20250321-002",
-              "abisko-20250321-003",
-              "abisko-20250321-004",
-              "abisko-20250321-005",
-              "abisko-20250322-003",
-              "abisko-20250322-004",
-              "abisko-20250322-005",
+              "abisko-20250321-007",
+              "abisko-20250321-008",
+              "abisko-20250321-009",
+              "abisko-20250321-010",
+              "abisko-20250321-011",
+              "abisko-20250322-006",
+              "abisko-20250322-007",
+              "abisko-20250322-008",
               "abisko-20250322-001",
               "abisko-20250322-002",
-              "abisko-20250324-001",
               "abisko-20250324-002",
               "abisko-20250324-003",
               "abisko-20250324-004",
@@ -15150,12 +15242,13 @@
               "abisko-20250324-010",
               "abisko-20250324-011",
               "abisko-20250324-015",
-              "abisko-20250324-017",
-              "abisko-20250323-002",
-              "abisko-20250323-003",
-              "abisko-20250323-004",
-              "abisko-20250323-001",
-              "abisko-20250323-005",
+              "abisko-20250324-018",
+              "abisko-20250324-019",
+              "abisko-20250323-007",
+              "abisko-20250323-008",
+              "abisko-20250323-009",
+              "abisko-20250323-010",
+              "abisko-20250323-011",
               "morocco-20250403-001",
               "morocco-20250403-002",
               "morocco-20250403-003",
@@ -15188,15 +15281,14 @@
           "id": "shutter-open",
           "reason": "exposure-missing",
           "coverage": {
-            "counted": 74,
-            "of": 104,
+            "counted": 75,
+            "of": 105,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
               "abisko-20250324-013",
               "abisko-20250324-014",
               "abisko-20250324-016",
-              "abisko-20250324-001",
               "abisko-20250324-002",
               "abisko-20250324-003",
               "abisko-20250324-004",
@@ -15208,7 +15300,8 @@
               "abisko-20250324-010",
               "abisko-20250324-011",
               "abisko-20250324-015",
-              "abisko-20250324-017",
+              "abisko-20250324-018",
+              "abisko-20250324-019",
               "hallstatt-apr-20250427-002",
               "australia-20260316-007",
               "australia-20260316-008",
@@ -15276,17 +15369,17 @@
           "shutter_s": 0.25
         },
         {
-          "id": "abisko-20250321-001",
-          "frame": "abisko-20250321-001",
+          "id": "abisko-20250321-006",
+          "frame": "abisko-20250321-006",
           "photos": [
-            "abisko-20250321-001"
+            "abisko-20250321-006"
           ],
-          "local": "10:27:52",
-          "minute": 627.8667,
+          "local": "10:28:01",
+          "minute": 628.0167,
           "correction_sources": [
             "gps-exif"
           ],
-          "shutter_s": 0.0002139952921
+          "shutter_s": 0.00025
         },
         {
           "id": "australia-20260317-001",
@@ -15866,58 +15959,66 @@
           "reason": "correction_source none"
         },
         {
-          "id": "abisko-20250321-002",
-          "frame": "abisko-20250321-002",
+          "id": "abisko-20250321-007",
+          "frame": "abisko-20250321-007",
           "photos": [
-            "abisko-20250321-002"
+            "abisko-20250321-007"
           ],
           "reason": "correction_source none"
         },
         {
-          "id": "abisko-20250321-003",
-          "frame": "abisko-20250321-003",
+          "id": "abisko-20250321-008",
+          "frame": "abisko-20250321-008",
           "photos": [
-            "abisko-20250321-003"
+            "abisko-20250321-008"
           ],
           "reason": "correction_source none"
         },
         {
-          "id": "abisko-20250321-004",
-          "frame": "abisko-20250321-004",
+          "id": "abisko-20250321-009",
+          "frame": "abisko-20250321-009",
           "photos": [
-            "abisko-20250321-004"
+            "abisko-20250321-009"
           ],
           "reason": "correction_source none"
         },
         {
-          "id": "abisko-20250321-005",
-          "frame": "abisko-20250321-005",
+          "id": "abisko-20250321-010",
+          "frame": "abisko-20250321-010",
           "photos": [
-            "abisko-20250321-005"
+            "abisko-20250321-010"
           ],
           "reason": "correction_source none"
         },
         {
-          "id": "abisko-20250322-003",
-          "frame": "abisko-20250322-003",
+          "id": "abisko-20250321-011",
+          "frame": "abisko-20250321-011",
           "photos": [
-            "abisko-20250322-003"
+            "abisko-20250321-011"
           ],
           "reason": "correction_source none"
         },
         {
-          "id": "abisko-20250322-004",
-          "frame": "abisko-20250322-004",
+          "id": "abisko-20250322-006",
+          "frame": "abisko-20250322-006",
           "photos": [
-            "abisko-20250322-004"
+            "abisko-20250322-006"
           ],
           "reason": "correction_source none"
         },
         {
-          "id": "abisko-20250322-005",
-          "frame": "abisko-20250322-005",
+          "id": "abisko-20250322-007",
+          "frame": "abisko-20250322-007",
           "photos": [
-            "abisko-20250322-005"
+            "abisko-20250322-007"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "abisko-20250322-008",
+          "frame": "abisko-20250322-008",
+          "photos": [
+            "abisko-20250322-008"
           ],
           "reason": "correction_source none"
         },
@@ -15934,14 +16035,6 @@
           "frame": "abisko-20250322-002",
           "photos": [
             "abisko-20250322-002"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "abisko-20250324-001",
-          "frame": "abisko-20250324-001",
-          "photos": [
-            "abisko-20250324-001"
           ],
           "reason": "correction_source none"
         },
@@ -16034,50 +16127,58 @@
           "reason": "correction_source none"
         },
         {
-          "id": "abisko-20250324-017",
-          "frame": "abisko-20250324-017",
+          "id": "abisko-20250324-018",
+          "frame": "abisko-20250324-018",
           "photos": [
-            "abisko-20250324-017"
+            "abisko-20250324-018"
           ],
           "reason": "correction_source none"
         },
         {
-          "id": "abisko-20250323-002",
-          "frame": "abisko-20250323-002",
+          "id": "abisko-20250324-019",
+          "frame": "abisko-20250324-019",
           "photos": [
-            "abisko-20250323-002"
+            "abisko-20250324-019"
           ],
           "reason": "correction_source none"
         },
         {
-          "id": "abisko-20250323-003",
-          "frame": "abisko-20250323-003",
+          "id": "abisko-20250323-007",
+          "frame": "abisko-20250323-007",
           "photos": [
-            "abisko-20250323-003"
+            "abisko-20250323-007"
           ],
           "reason": "correction_source none"
         },
         {
-          "id": "abisko-20250323-004",
-          "frame": "abisko-20250323-004",
+          "id": "abisko-20250323-008",
+          "frame": "abisko-20250323-008",
           "photos": [
-            "abisko-20250323-004"
+            "abisko-20250323-008"
           ],
           "reason": "correction_source none"
         },
         {
-          "id": "abisko-20250323-001",
-          "frame": "abisko-20250323-001",
+          "id": "abisko-20250323-009",
+          "frame": "abisko-20250323-009",
           "photos": [
-            "abisko-20250323-001"
+            "abisko-20250323-009"
           ],
           "reason": "correction_source none"
         },
         {
-          "id": "abisko-20250323-005",
-          "frame": "abisko-20250323-005",
+          "id": "abisko-20250323-010",
+          "frame": "abisko-20250323-010",
           "photos": [
-            "abisko-20250323-005"
+            "abisko-20250323-010"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "abisko-20250323-011",
+          "frame": "abisko-20250323-011",
+          "photos": [
+            "abisko-20250323-011"
           ],
           "reason": "correction_source none"
         },
@@ -16268,11 +16369,11 @@
         }
       ],
       "excluded_by_reason": {
-        "correction_source none": 66
+        "correction_source none": 67
       },
       "coverage": {
         "counted": 39,
-        "of": 105,
+        "of": 106,
         "missing": [
           "hallstatt-feb-20250224-002",
           "hallstatt-feb-20250224-003",
@@ -16289,16 +16390,16 @@
           "abisko-20250324-013",
           "abisko-20250324-014",
           "abisko-20250324-016",
-          "abisko-20250321-002",
-          "abisko-20250321-003",
-          "abisko-20250321-004",
-          "abisko-20250321-005",
-          "abisko-20250322-003",
-          "abisko-20250322-004",
-          "abisko-20250322-005",
+          "abisko-20250321-007",
+          "abisko-20250321-008",
+          "abisko-20250321-009",
+          "abisko-20250321-010",
+          "abisko-20250321-011",
+          "abisko-20250322-006",
+          "abisko-20250322-007",
+          "abisko-20250322-008",
           "abisko-20250322-001",
           "abisko-20250322-002",
-          "abisko-20250324-001",
           "abisko-20250324-002",
           "abisko-20250324-003",
           "abisko-20250324-004",
@@ -16310,12 +16411,13 @@
           "abisko-20250324-010",
           "abisko-20250324-011",
           "abisko-20250324-015",
-          "abisko-20250324-017",
-          "abisko-20250323-002",
-          "abisko-20250323-003",
-          "abisko-20250323-004",
-          "abisko-20250323-001",
-          "abisko-20250323-005",
+          "abisko-20250324-018",
+          "abisko-20250324-019",
+          "abisko-20250323-007",
+          "abisko-20250323-008",
+          "abisko-20250323-009",
+          "abisko-20250323-010",
+          "abisko-20250323-011",
           "morocco-20250403-001",
           "morocco-20250403-002",
           "morocco-20250403-003",
@@ -16374,7 +16476,7 @@
           0
         ],
         "exposures": 39,
-        "photos_left_off": 66
+        "photos_left_off": 67
       },
       "focal_35mm": {
         "unit": "mm, 35 mm equivalent",
@@ -16402,7 +16504,7 @@
             "mm": 24.0,
             "frames": 2,
             "inputs": [
-              "abisko-20250321-001",
+              "abisko-20250321-006",
               "abisko-20250323-006"
             ]
           },
@@ -16418,12 +16520,12 @@
             "mm": 27.0,
             "frames": 6,
             "inputs": [
-              "abisko-20250321-002",
-              "abisko-20250321-005",
+              "abisko-20250321-007",
+              "abisko-20250321-011",
               "abisko-20250322-001",
               "abisko-20250322-002",
-              "abisko-20250322-004",
-              "abisko-20250322-005"
+              "abisko-20250322-007",
+              "abisko-20250322-008"
             ]
           },
           {
@@ -16507,7 +16609,7 @@
             "mm": 66.0,
             "frames": 1,
             "inputs": [
-              "abisko-20250321-003"
+              "abisko-20250321-008"
             ]
           },
           {
@@ -16533,9 +16635,10 @@
           },
           {
             "mm": 102.0,
-            "frames": 2,
+            "frames": 3,
             "inputs": [
-              "abisko-20250321-004",
+              "abisko-20250321-009",
+              "abisko-20250321-010",
               "hallstatt-feb-20250225-002"
             ]
           },
@@ -16552,8 +16655,8 @@
             "mm": 123.0,
             "frames": 2,
             "inputs": [
-              "abisko-20250323-002",
-              "abisko-20250323-003"
+              "abisko-20250323-007",
+              "abisko-20250323-008"
             ]
           },
           {
@@ -16567,7 +16670,7 @@
             "mm": 150.0,
             "frames": 1,
             "inputs": [
-              "abisko-20250322-003"
+              "abisko-20250322-006"
             ]
           },
           {
@@ -16581,7 +16684,7 @@
             "mm": 232.0,
             "frames": 2,
             "inputs": [
-              "abisko-20250323-005",
+              "abisko-20250323-011",
               "hallstatt-feb-20250224-004"
             ]
           },
@@ -16589,14 +16692,14 @@
             "mm": 247.0,
             "frames": 1,
             "inputs": [
-              "abisko-20250323-001"
+              "abisko-20250323-010"
             ]
           },
           {
             "mm": 300.0,
             "frames": 1,
             "inputs": [
-              "abisko-20250323-004"
+              "abisko-20250323-009"
             ]
           },
           {
@@ -16629,8 +16732,8 @@
           }
         ],
         "coverage": {
-          "counted": 73,
-          "of": 104,
+          "counted": 74,
+          "of": 105,
           "missing": [
             "hallstatt-feb-20250225-001",
             "abisko-20250320-004",
@@ -16638,7 +16741,6 @@
             "abisko-20250324-013",
             "abisko-20250324-014",
             "abisko-20250324-016",
-            "abisko-20250324-001",
             "abisko-20250324-002",
             "abisko-20250324-003",
             "abisko-20250324-004",
@@ -16650,7 +16752,8 @@
             "abisko-20250324-010",
             "abisko-20250324-011",
             "abisko-20250324-015",
-            "abisko-20250324-017",
+            "abisko-20250324-018",
+            "abisko-20250324-019",
             "hallstatt-apr-20250427-002",
             "australia-20260316-007",
             "australia-20260316-008",
@@ -16706,22 +16809,23 @@
           },
           {
             "lens": "18.0-300.0 mm f/3.5-5.6",
-            "frames": 24,
+            "frames": 25,
             "inputs": [
-              "abisko-20250321-002",
-              "abisko-20250321-003",
-              "abisko-20250321-004",
-              "abisko-20250321-005",
+              "abisko-20250321-007",
+              "abisko-20250321-008",
+              "abisko-20250321-009",
+              "abisko-20250321-010",
+              "abisko-20250321-011",
               "abisko-20250322-001",
               "abisko-20250322-002",
-              "abisko-20250322-003",
-              "abisko-20250322-004",
-              "abisko-20250322-005",
-              "abisko-20250323-001",
-              "abisko-20250323-002",
-              "abisko-20250323-003",
-              "abisko-20250323-004",
-              "abisko-20250323-005",
+              "abisko-20250322-006",
+              "abisko-20250322-007",
+              "abisko-20250322-008",
+              "abisko-20250323-007",
+              "abisko-20250323-008",
+              "abisko-20250323-009",
+              "abisko-20250323-010",
+              "abisko-20250323-011",
               "athens-meteora-20250504-002",
               "hallstatt-feb-20250224-001",
               "hallstatt-feb-20250224-002",
@@ -16763,7 +16867,7 @@
             "frames": 3,
             "inputs": [
               "abisko-20250320-003",
-              "abisko-20250321-001",
+              "abisko-20250321-006",
               "abisko-20250323-006"
             ]
           },
@@ -16792,8 +16896,8 @@
           }
         ],
         "coverage": {
-          "counted": 73,
-          "of": 104,
+          "counted": 74,
+          "of": 105,
           "missing": [
             "hallstatt-feb-20250225-001",
             "abisko-20250320-004",
@@ -16801,7 +16905,6 @@
             "abisko-20250324-013",
             "abisko-20250324-014",
             "abisko-20250324-016",
-            "abisko-20250324-001",
             "abisko-20250324-002",
             "abisko-20250324-003",
             "abisko-20250324-004",
@@ -16813,7 +16916,8 @@
             "abisko-20250324-010",
             "abisko-20250324-011",
             "abisko-20250324-015",
-            "abisko-20250324-017",
+            "abisko-20250324-018",
+            "abisko-20250324-019",
             "hallstatt-apr-20250427-002",
             "australia-20260316-007",
             "australia-20260316-008",

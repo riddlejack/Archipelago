@@ -1,11 +1,11 @@
 {
-  "$comment": "Story B of the Abisko room, the lake (brief: docs/photography-run/rooms/abisko.md), under the ice-fishing panorama. Figures are taken at the phone photo at the hole (IMG_1294, GPS and clock).",
+  "$comment": "Story B of the Abisko room, the lake (brief: docs/photography-run/rooms/abisko.md), under the ice-fishing panorama. Figures are taken at the phone photo at the hole (the frame of 10:28:01 on 21 March, exported as abisko_guide_head_in_ice_hole_v2.jpg; its own GPS and clock).",
   "id": "abisko-lake",
   "title": "The lake",
   "photos": [
-    "abisko-20250321-004",
-    "abisko-20250321-001",
-    "abisko-20250321-005"
+    "abisko-20250321-009",
+    "abisko-20250321-006",
+    "abisko-20250321-011"
   ],
   "text_status": "draft",
   "text": "Torneträsk, 21 March 2025. A hole through the ice, a line, and a long time lying on the lake looking down it. One Arctic char.",
@@ -48,21 +48,21 @@
     {
       "id": "air-temperature",
       "kind": "air-temperature",
-      "photo": "abisko-20250321-001",
+      "photo": "abisko-20250321-006",
       "at": "capture",
       "place": "at the fishing hole on Torneträsk"
     },
     {
       "id": "wind",
       "kind": "wind",
-      "photo": "abisko-20250321-001",
+      "photo": "abisko-20250321-006",
       "at": "capture",
       "place": "at the fishing hole on Torneträsk"
     },
     {
       "id": "day-length",
       "kind": "day-length",
-      "photo": "abisko-20250321-001"
+      "photo": "abisko-20250321-006"
     }
   ]
 }

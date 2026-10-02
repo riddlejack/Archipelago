@@ -20,11 +20,11 @@
       "source": "open-meteo",
       "estimated": true,
       "exact_c": -3.12,
-      "detail": "modelled at the fishing hole on Torneträsk at 10:27 CET, not measured: hourly ECMWF IFS values of -3.4 and -2.8 °C around that minute, for a grid cell at 68.37° N 18.75° E adjusted to 341 m",
-      "instant_utc": "2025-03-21T09:27:52Z",
+      "detail": "modelled at the fishing hole on Torneträsk at 10:28 CET, not measured: hourly ECMWF IFS values of -3.4 and -2.8 °C around that minute, for a grid cell at 68.37° N 18.75° E adjusted to 341 m",
+      "instant_utc": "2025-03-21T09:28:01Z",
       "point": {
-        "lat": 68.36118,
-        "lon": 18.85378
+        "lat": 68.36116,
+        "lon": 18.85383
       },
       "grid": {
         "lat": 68.365555,
@@ -36,11 +36,11 @@
         -2.8
       ],
       "request": {
-        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.36118&longitude=18.85378&start_date=2025-03-21&end_date=2025-03-21&hourly=temperature_2m&timezone=UTC&models=ecmwf_ifs",
-        "fetched_at": "2026-10-01T05:21:40+00:00",
-        "sha256": "d1b658f2f7aa45388832296b7d09a8ef3b6ec64f4b24ea08762acf7b916632d8"
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.36116&longitude=18.85383&start_date=2025-03-21&end_date=2025-03-21&hourly=temperature_2m&timezone=UTC&models=ecmwf_ifs",
+        "fetched_at": "2026-10-02T22:48:47+00:00",
+        "sha256": "38c30611e693eb628ba67f94921122af67b2af39d043f79d81783b5d25deccd9"
       },
-      "photo": "abisko-20250321-001"
+      "photo": "abisko-20250321-006"
     },
     {
       "id": "wind",
@@ -51,18 +51,18 @@
       "estimated": true,
       "speed_ms": 1.63,
       "direction_deg": 263.5,
-      "detail": "modelled 10 m wind at the fishing hole on Torneträsk at 10:27 CET, not measured: hourly values of 1.91 and 1.31 m/s from 264° and 263°, for a grid cell at 68.37° N 18.75° E",
-      "instant_utc": "2025-03-21T09:27:52Z",
+      "detail": "modelled 10 m wind at the fishing hole on Torneträsk at 10:28 CET, not measured: hourly values of 1.91 and 1.31 m/s from 264° and 263°, for a grid cell at 68.37° N 18.75° E",
+      "instant_utc": "2025-03-21T09:28:01Z",
       "point": {
-        "lat": 68.36118,
-        "lon": 18.85378
+        "lat": 68.36116,
+        "lon": 18.85383
       },
       "request": {
-        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.36118&longitude=18.85378&start_date=2025-03-21&end_date=2025-03-22&hourly=temperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
-        "fetched_at": "2026-10-01T05:21:41+00:00",
-        "sha256": "372c9fb5a59df4c988de16af2fd1f14c5e918fa38f3a6e864f57324f0b7c8867"
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.36116&longitude=18.85383&start_date=2025-03-21&end_date=2025-03-22&hourly=temperature_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=UTC&models=ecmwf_ifs",
+        "fetched_at": "2026-10-02T22:48:48+00:00",
+        "sha256": "e1d7cb6380cd692dc5f38424c41d9ca6894adfe0bed6878dce69442294933f35"
       },
-      "photo": "abisko-20250321-001"
+      "photo": "abisko-20250321-006"
     }
   ]
 }

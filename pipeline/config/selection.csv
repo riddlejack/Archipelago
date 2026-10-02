@@ -2,7 +2,7 @@ archive_path,trip,place,title
 By Location/2025 Abroad/Austria - Hallstatt - February/2025-02-24/DSC_8920-Enhanced-NR__87CB7253-E415-4519-A54E-333CCE471CFB.jpg,hallstatt-feb,Hallstatt,The classic view at dusk
 By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-22/DSC_2817__94C01637-7E51-4F1B-AF61-821C4B75CFC3.jpg,abisko,Abisko,Abisko aurora
 By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-22/DSC_2892__389DC840-CFEB-46F7-A5EE-56654AA92C4D.jpg,abisko,Abisko,Abisko aurora
-By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/DSC_3021__1B2C180D-3B4F-49A7-AD83-A3F17D7B7F5E.jpg,abisko,Abisko,"The cabin on the ice, from farther off"
+@exports/abisko/abisko_cabin_on_ice_from_afar_v2.jpg,abisko,Abisko,"The cabin on the ice, from farther off"
 By Location/2025 Abroad/Morocco/2025-04-03/DSC_5099__2083111D-3F86-436F-8905-9D84A9BA2029.jpg,morocco,Morocco,Morocco camel caravan
 By Location/2025 Abroad/Morocco/2025-04-03/DSC_5106__35F2C1B1-3A3F-402B-A2F7-D73F6B2485DE.jpg,morocco,Morocco,Morocco dunes
 By Location/2025 Abroad/Morocco/2025-04-03/DSC_5107__A94EC861-2C11-4E08-B632-43659C62751C.jpg,morocco,Morocco,Morocco dunes
@@ -31,14 +31,15 @@ By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-20/IMG_1285__5C9C528E
 By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-20/IMG_1284__8D7464CE-DBFB-4106-9FBB-6B5B902BCDF0.HEIC,abisko,Abisko,Headlamps in the snow
 By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-20/IMG_1283__0B619FBD-B3FC-49E1-A8DB-28F4E0539EF2.HEIC,abisko,Abisko,Waiting under a red light
 By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1386__7C099AFB-C064-42D7-92C8-85F9D4FC7CDE.JPG,abisko,Abisko,Snowmobiles under the aurora
-@exports/abisko/abisko_additional_flicks.jpg,abisko,Abisko,A figure on the frozen lake
-@exports/abisko/abisko_additional_flicks-2.jpg,abisko,Abisko,Lying on the ice by the fishing hole
-By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC,abisko,Abisko,The guide with his head in the ice hole
-@exports/abisko/abisko_additional_flicks-3.jpg,abisko,Abisko,At the fishing hole on Torneträsk
-By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/DSC_2014__A9DA141F-AA49-4548-B78B-D2C829915CB5.jpg,abisko,Abisko,An Arctic char on the ice
-@exports/abisko/abisko_additional_flicks-5.jpg,abisko,Abisko,Cracks in the lake ice
-@exports/abisko/abisko_additional_flicks-4.jpg,abisko,Abisko,A cabin on the frozen lake
-@exports/abisko/abisko_additional_flicks-6.jpg,abisko,Abisko,Two on a sled with a Samoyed
+@exports/abisko/abisko_figure_on_frozen_lake_v2.jpg,abisko,Abisko,A figure on the frozen lake
+@exports/abisko/abisko_lying_on_ice_by_hole_v2.jpg,abisko,Abisko,Lying on the ice by the fishing hole
+@exports/abisko/abisko_guide_head_in_ice_hole_v2.jpg,abisko,Abisko,The guide with his head in the ice hole
+@exports/abisko/abisko_fishing_hole_wide_1_before_v2.jpg,abisko,Abisko,At the fishing hole on Torneträsk
+@exports/abisko/abisko_fishing_hole_wide_2_after_v2.jpg,abisko,Abisko,"At the fishing hole, a moment later"
+@exports/abisko/abisko_arctic_char_v2.jpg,abisko,Abisko,An Arctic char on the ice
+@exports/abisko/abisko_ice_crack_v2.jpg,abisko,Abisko,Cracks in the lake ice
+@exports/abisko/abisko_cabin_on_frozen_lake_v2.jpg,abisko,Abisko,A cabin on the frozen lake
+@exports/abisko/abisko_two_on_sled_with_samoyed_v2.jpg,abisko,Abisko,Two on a sled with a Samoyed
 By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1373__CDA34624-1B84-4E3A-8089-91D07E187C9F.JPG,abisko,Abisko,A white sled dog
 By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1374__951EC4E8-B678-4712-9B6C-DD014F6C7742.JPG,abisko,Abisko,A husky licking its nose
 By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1377__D8F2ABF3-552E-4B9B-A6E1-7E8BCB36A249.JPG,abisko,Abisko,A sled dog with snow on its chin
@@ -49,12 +50,12 @@ By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1382__B24D255B
 By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1381__EFEEF7D4-4F6B-4C0B-B50B-56D466B6DCE7.JPG,abisko,Abisko,A husky in profile
 By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1376__F43B1E49-4A86-4E32-9A4F-6AACA590542E.JPG,abisko,Abisko,The team running
 By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1375__2D2FCE31-18BF-4E1B-B678-D6D0094900B9.JPG,abisko,Abisko,A dog rolling in the snow
-By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1372__083C754F-3AA1-4AE7-AC1D-F6A59F90F3CD.JPG,abisko,Abisko,Blue eyes
+@exports/abisko/abisko_white_dog_eyes_strip_v2.jpg,abisko,Abisko,Blue eyes
 By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC,abisko,Abisko,Jack holding a sled dog
-By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1414__31D698E8-9875-4FF0-82ED-BA0AD5D05DD1.JPG,abisko,Abisko,Snowmobiles below the mountainside
-@exports/abisko/abisko_additional_flicks-9.jpg,abisko,Abisko,The guide on his snowmobile under the mountain
-@exports/abisko/abisko_additional_flicks-7.jpg,abisko,Abisko,The group resting in the snow
-@exports/abisko/abisko_additional_flicks-8.jpg,abisko,Abisko,An old boat and the mountains
+@exports/abisko/abisko_snowmobiles_below_mountainside_v2.jpg,abisko,Abisko,Snowmobiles below the mountainside
+@exports/abisko/abisko_guide_on_snowmobile_v2.jpg,abisko,Abisko,The guide on his snowmobile under the mountain
+@exports/abisko/abisko_group_on_snowmobiles_4x5_v2.jpg,abisko,Abisko,The group resting in the snow
+@exports/abisko/abisko_old_boat_and_mountains_v2.jpg,abisko,Abisko,An old boat and the mountains
 By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1411__76B24AF6-750B-461F-9CEB-515290D7AEED.JPG,abisko,Abisko,A signpost under the stars
 @exports/abisko/IMG_5384.JPG,abisko,Abisko,A cabin under the aurora
 @exports/australia/Untitled-27.jpg,australia,Twelve Apostles lookout,The Twelve Apostles in full sun
@@ -102,5 +103,5 @@ By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1411__76B24AF6
 @exports/australia/bluemountainszoomedlongexposure.jpg,australia,Blue Mountains,"A long exposure, closer in"
 @exports/australia/IMG_4263__00716431.heic,australia,Wentworth Falls,The tripod standing in the stream
 @exports/abisko/abisko_dogs_running_headon.jpg,abisko,Abisko,Four dogs running in harness
-@exports/abisko/abisko_dark_dog_eyes_strip.jpg,abisko,Abisko,Pale eyes in a dark coat
+@exports/abisko/abisko_dark_dog_eyes_strip_v2.jpg,abisko,Abisko,Pale eyes in a dark coat
 @exports/abisko/abisko_woman_under_aurora.jpg,abisko,Abisko,Under the aurora in a blue coat

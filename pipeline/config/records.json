@@ -10,14 +10,14 @@
       "out": "site/src/atmosphere/records/generated/abisko",
       "weather": [
         {"id": "night-2025-03-20", "kind": "night", "label": "Night of 20 March, the night-one site", "point": {"photo": "abisko-20250320-003"}, "start_utc": "2025-03-20T16:00Z", "end_utc": "2025-03-21T04:00Z"},
-        {"id": "day-2025-03-21", "kind": "day", "label": "21 March, ice fishing on Torneträsk", "point": {"photo": "abisko-20250321-001"}, "start_utc": "2025-03-21T08:00Z", "end_utc": "2025-03-21T12:00Z"},
+        {"id": "day-2025-03-21", "kind": "day", "label": "21 March, ice fishing on Torneträsk", "point": {"photo": "abisko-20250321-006"}, "start_utc": "2025-03-21T08:00Z", "end_utc": "2025-03-21T12:00Z"},
         {"id": "night-2025-03-21", "kind": "night", "label": "Night of 21 March", "point": {"file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1315__27ECD1F3-5389-4CBA-9531-6C177B325B4C.HEIC", "note": "the phone-aurora spot, standing in"}, "start_utc": "2025-03-21T16:00Z", "end_utc": "2025-03-22T04:00Z"},
         {"id": "day-2025-03-22", "kind": "day", "label": "22 March, the lake by afternoon", "point": {"file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-22/IMG_1311__E8A7804C-2510-4534-84D0-03DAFC728D2D.HEIC", "note": "the afternoon lake"}, "start_utc": "2025-03-22T14:00Z", "end_utc": "2025-03-22T18:00Z"},
         {"id": "night-2025-03-22", "kind": "night", "label": "Night of 22 March", "point": {"file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1315__27ECD1F3-5389-4CBA-9531-6C177B325B4C.HEIC", "note": "the phone-aurora spot"}, "start_utc": "2025-03-22T16:00Z", "end_utc": "2025-03-23T04:00Z"},
         {"id": "day-2025-03-23", "kind": "day", "label": "23 March, snowmobiles and the dog yard", "point": {"photo": "abisko-20250323-006"}, "start_utc": "2025-03-23T10:00Z", "end_utc": "2025-03-23T14:00Z"},
         {"id": "night-2025-03-23", "kind": "night", "label": "Night of 23 March", "point": {"file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1315__27ECD1F3-5389-4CBA-9531-6C177B325B4C.HEIC", "note": "the phone-aurora spot, standing in"}, "start_utc": "2025-03-23T16:00Z", "end_utc": "2025-03-24T04:00Z"}
       ],
-      "sun": {"point": {"photo": "abisko-20250321-001"}, "first": "2025-03-20", "last": "2025-03-23"},
+      "sun": {"point": {"photo": "abisko-20250321-006"}, "first": "2025-03-20", "last": "2025-03-23"},
       "kp": {"first": "2025-03-20", "last": "2025-03-24"},
       "magnetometer": {"stations": ["ABK", "KIR"], "nights": ["2025-03-20", "2025-03-21", "2025-03-22", "2025-03-23"], "night_utc": [16, 4]}
     }

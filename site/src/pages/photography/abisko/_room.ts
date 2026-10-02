@@ -15,15 +15,18 @@ export const PHOTO = {
   headlamps: 'abisko-20250320-002', // IMG_1284, same minute
   red: 'abisko-20250320-001', // IMG_1283, the red light
   snowmobiles: 'abisko-20250324-013', // IMG_1386, snowmobiles under the aurora; Story A
-  figure: 'abisko-20250321-002', // flicks, figure on the ice
-  lying: 'abisko-20250321-003', // flicks-2, lying on the ice
-  hole: 'abisko-20250321-001', // IMG_1294, the guide's head in the hole
-  panorama: 'abisko-20250321-004', // flicks-3, the panorama at the hole; Story B
-  char: 'abisko-20250321-005', // DSC_2014, the Arctic char
-  crack: 'abisko-20250322-004', // flicks-5, the ice crack
-  cabinWide: 'abisko-20250322-003', // flicks-4, the cabin on the ice
-  cabinTele: 'abisko-20250323-001', // DSC_3021, the cabin, tele
-  sled: 'abisko-20250322-005', // flicks-6, two on the sled with the Samoyed
+  // The day's re-edits of 2 October 2026 (the _v2 files in ~/Pictures/Lightroom Exports/abisko/): new files, so
+  // new ids; the earlier versions' ids are bound in content/photography/absent-ids.json and are not shown.
+  figure: 'abisko-20250321-007', // abisko_figure_on_frozen_lake_v2, 16:9
+  lying: 'abisko-20250321-008', // abisko_lying_on_ice_by_hole_v2, 16:9
+  hole: 'abisko-20250321-006', // abisko_guide_head_in_ice_hole_v2, the phone frame of 10:28:01, 3:4
+  panorama: 'abisko-20250321-009', // abisko_fishing_hole_wide_1_before_v2, the wide frame at the hole; Story B
+  after: 'abisko-20250321-010', // abisko_fishing_hole_wide_2_after_v2, the same scene and crop a moment later
+  char: 'abisko-20250321-011', // abisko_arctic_char_v2, 16:9
+  crack: 'abisko-20250322-007', // abisko_ice_crack_v2, the ice crack (the ice's colours are sampled from it: _ice/paint.ts)
+  cabinWide: 'abisko-20250322-006', // abisko_cabin_on_frozen_lake_v2, 16:9
+  cabinTele: 'abisko-20250323-010', // abisko_cabin_on_ice_from_afar_v2, the cabin, tele
+  sled: 'abisko-20250322-008', // abisko_two_on_sled_with_samoyed_v2
   dog1373: 'abisko-20250324-002',
   dog1374: 'abisko-20250324-003',
   dog1377: 'abisko-20250324-006',
@@ -34,17 +37,17 @@ export const PHOTO = {
   dog1381: 'abisko-20250324-010',
   running: 'abisko-20250324-005', // IMG_1376
   rolling: 'abisko-20250324-004', // IMG_1375
-  eyes: 'abisko-20250324-001', // IMG_1372, the 3:1 strip
+  eyes: 'abisko-20250324-018', // abisko_white_dog_eyes_strip_v2 (the re-edit of IMG_1372), the 3:1 strip
   jackDog: 'abisko-20250323-006', // IMG_1319
-  snowmobileTall: 'abisko-20250323-004', // IMG_1414
-  guide: 'abisko-20250323-005', // flicks-9
-  group: 'abisko-20250323-002', // flicks-7
-  boat: 'abisko-20250323-003', // flicks-8
+  snowmobileTall: 'abisko-20250323-009', // abisko_snowmobiles_below_mountainside_v2, 4:5
+  guide: 'abisko-20250323-011', // abisko_guide_on_snowmobile_v2
+  group: 'abisko-20250323-007', // abisko_group_on_snowmobiles_4x5_v2, the 4:5 crop that keeps the mountains
+  boat: 'abisko-20250323-008', // abisko_old_boat_and_mountains_v2
   signpost: 'abisko-20250324-014', // IMG_1411
   cabinAurora: 'abisko-20250320-004', // IMG_5384, the cabin under the aurora
   woman: 'abisko-20250324-016', // abisko_woman_under_aurora.jpg, under the aurora in a blue coat
   headOn: 'abisko-20250324-015', // abisko_dogs_running_headon.jpg, four dogs running in harness
-  darkEyes: 'abisko-20250324-017', // abisko_dark_dog_eyes_strip.jpg, the second 3:1 eyes strip
+  darkEyes: 'abisko-20250324-019', // abisko_dark_dog_eyes_strip_v2.jpg, the second 3:1 eyes strip (6000 px wide)
 } as const;
 
 /** A clip's aspect, from the manifest pipeline/clips.py wrote. */
@@ -101,8 +104,13 @@ export function abiskoRoom(): RoomConfig {
         gap: { vh: GAP_VH, slot: 'ice-call' },
         items: [
           { kind: 'label', text: 'Ice fishing on Torneträsk · Duortnosjávri' },
-          { kind: 'row', cells: [{ id: PHOTO.figure }, { id: PHOTO.lying }, { id: PHOTO.hole }] },
+          // The phone frame looking down the hole (3:4) leads, then the two wide frames on the lake (16:9): in
+          // the order they were taken (10:28, 10:37, 10:55), at one height, edge to edge.
+          { kind: 'row', cells: [{ id: PHOTO.hole }, { id: PHOTO.figure }, { id: PHOTO.lying }] },
+          // A pair, before and after: the wide frame at the hole at the full width of the column, and the
+          // same scene in the same crop a moment later directly beneath it, 12 px apart (Jack, October 2).
           { kind: 'photo', id: PHOTO.panorama },
+          { kind: 'photo', id: PHOTO.after },
           { kind: 'slot', name: 'story-lake' },
           { kind: 'row', cells: [{ id: PHOTO.char }, { id: PHOTO.crack }] },
           // The afternoon of 22 March, two wides at one height. The tele view of the cabin was taken on the
@@ -120,15 +128,15 @@ export function abiskoRoom(): RoomConfig {
           { kind: 'row', cells: [{ id: PHOTO.dog1373 }, { id: PHOTO.dog1374 }, { id: PHOTO.dog1377 }, { id: PHOTO.dog1379 }] },
           { kind: 'row', cells: [{ id: PHOTO.dog1378 }, { id: PHOTO.dog1380 }, { id: PHOTO.dog1382 }] },
           { kind: 'row', cells: [{ id: PHOTO.dog1381 }, { id: PHOTO.rolling }] },
-          // The dark dog's pale eyes at the full width of the column, under the last portraits. The export is
-          // 1987 px wide, upscaled at this width on a large 2x screen; a larger export from Jack is a swap of
-          // PHOTO.darkEyes's id above (or of the file behind it in the pipeline), nothing else.
+          // The dark dog's pale eyes at the full width of the column, under the last portraits (the 6000 px
+          // export of October 2; its 3200 px rendition is the one a 2000 px window at 2x takes).
           { kind: 'photo', id: PHOTO.darkEyes },
           {
             kind: 'row',
             cells: [{ id: PHOTO.jackDog }, { slot: 'clip-sled-1', ar: clipAr('abisko-sled-1') }, { slot: 'clip-sled-2', ar: clipAr('abisko-sled-2') }],
           },
           { kind: 'label', text: 'Snowmobiles' },
+          // Two 4:5 talls either side of the guide (3:2), at one height.
           { kind: 'row', cells: [{ id: PHOTO.snowmobileTall }, { id: PHOTO.guide }, { id: PHOTO.group }] },
           { kind: 'row', cells: [{ id: PHOTO.boat }, { id: PHOTO.cabinTele }] },
         ],

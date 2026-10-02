@@ -24,7 +24,7 @@
       "confirmed_on": "2026-09-30"
     },
     {
-      "file": "@exports/abisko/abisko_additional_flicks.jpg",
+      "file": "@exports/abisko/abisko_figure_on_frozen_lake_v2.jpg",
       "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
       "confidence": "derived",
       "basis": "Jack (Abisko brief, approved 2026-09-30): the ice-fishing frames were taken at the hole on Tornetr\u00e4sk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
@@ -32,7 +32,7 @@
       "confirmed_on": "2026-09-30"
     },
     {
-      "file": "@exports/abisko/abisko_additional_flicks-2.jpg",
+      "file": "@exports/abisko/abisko_lying_on_ice_by_hole_v2.jpg",
       "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
       "confidence": "derived",
       "basis": "Jack (Abisko brief, approved 2026-09-30): the ice-fishing frames were taken at the hole on Tornetr\u00e4sk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
@@ -40,7 +40,7 @@
       "confirmed_on": "2026-09-30"
     },
     {
-      "file": "@exports/abisko/abisko_additional_flicks-3.jpg",
+      "file": "@exports/abisko/abisko_fishing_hole_wide_1_before_v2.jpg",
       "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
       "confidence": "derived",
       "basis": "Jack (Abisko brief, approved 2026-09-30): the ice-fishing frames were taken at the hole on Tornetr\u00e4sk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
@@ -48,7 +48,15 @@
       "confirmed_on": "2026-09-30"
     },
     {
-      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/DSC_2014__A9DA141F-AA49-4548-B78B-D2C829915CB5.jpg",
+      "file": "@exports/abisko/abisko_fishing_hole_wide_2_after_v2.jpg",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (Abisko brief, approved 2026-09-30; this frame added 2026-10-02, the same scene and crop as the panorama): the ice-fishing frames were taken at the hole on Tornetr\u00e4sk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-02"
+    },
+    {
+      "file": "@exports/abisko/abisko_arctic_char_v2.jpg",
       "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
       "confidence": "derived",
       "basis": "Jack (Abisko brief, approved 2026-09-30): the ice-fishing frames were taken at the hole on Tornetr\u00e4sk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
@@ -56,7 +64,7 @@
       "confirmed_on": "2026-09-30"
     },
     {
-      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1372__083C754F-3AA1-4AE7-AC1D-F6A59F90F3CD.JPG",
+      "file": "@exports/abisko/abisko_white_dog_eyes_strip_v2.jpg",
       "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
       "confidence": "derived",
       "basis": "Jack (Abisko brief, approved 2026-09-30): the dog portraits were taken at the dog yard on the day of the phone photo IMG_1319; its GPS stands in for the viewpoint",
@@ -314,7 +322,7 @@
       "confirmed_on": "2026-10-01"
     },
     {
-      "file": "@exports/abisko/abisko_dark_dog_eyes_strip.jpg",
+      "file": "@exports/abisko/abisko_dark_dog_eyes_strip_v2.jpg",
       "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
       "confidence": "derived",
       "basis": "Jack (October 1, 2026): taken at the dog yard on the dog day, like the other dog portraits; the GPS of the phone photo IMG_1319 stands in for the viewpoint",

@@ -38,7 +38,7 @@ const lamp = content.photos.find((p) => p.id === PHOTO.headlamps);
 // the lake's (the crack hover).
 const daySec = room.layout!.find((s) => s.id === 'day')!;
 const dayIds = daySec.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []));
-const lakeIds: string[] = [PHOTO.figure, PHOTO.lying, PHOTO.hole, PHOTO.panorama, PHOTO.char, PHOTO.crack, PHOTO.cabinWide, PHOTO.sled];
+const lakeIds: string[] = [PHOTO.figure, PHOTO.lying, PHOTO.hole, PHOTO.panorama, PHOTO.after, PHOTO.char, PHOTO.crack, PHOTO.cabinWide, PHOTO.sled];
 // The cloud's shade (_cloud.ts): the most saturated cold blue among the day photographs' light swatches.
 const dayShade = content.photos
   .filter((p) => dayIds.includes(p.id))
@@ -46,7 +46,7 @@ const dayShade = content.photos
   .filter((w): w is typeof w & { oklch: [number, number, number] } => Array.isArray(w.oklch) && w.oklch[0] >= 0.66 && w.oklch[0] <= 0.84 && w.oklch[2] >= 225 && w.oklch[2] <= 260)
   .sort((a, b) => b.oklch[1] - a.oklch[1])[0];
 const hex3 = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figure, ...(dayShade ? { shade: hex3(dayShade.hex) } : {}) };
+const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole, ...(dayShade ? { shade: hex3(dayShade.hex) } : {}) };
 ---
 
 <html lang="en">
@@ -126,8 +126,8 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figur
   .room[data-room='abisko'] .row:has([data-clip]) {
     padding-bottom: 30px;
   }
-  /* The full-width photographs between rows (the snowmobiles under the aurora, the ice-fishing panorama,
-     the eyes strip) share the rows' edges and sit 12 px from the rows beside them, the rows' own gutter;
+  /* The full-width photographs between rows (the snowmobiles under the aurora, the ice-fishing pair,
+     the eyes strips) share the rows' edges and sit 12 px from the rows beside them, the rows' own gutter;
      like the rows' photographs, their signature is read in the rail (Jack, October 1). */
   @media (min-width: 960px) {
     .room[data-room='abisko'] :is(#day, #lights) > .photo {
@@ -161,11 +161,6 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.figur
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-  /* The dark dog's eyes strip is 1987 px wide: at the full column on a large 2x screen it is upscaled,
-     so ask for the smoothest scaling the browser has. */
-  .room[data-room='abisko'] [data-photo='abisko-20250324-017'] img {
-    image-rendering: high-quality;
   }
   /* In the day, a sub-section's label after a row of photographs stands clear of it. */
   .room[data-room='abisko'] #day > :is(.row, .row-wrap) + .visit__label--sub {
