@@ -1,8 +1,8 @@
 ---
 // A passage's title, shared by the room's passages (the valley in fog; the water) so they look the same: a small-caps
 // line, a large display heading in the room's serif, and one or two short lines saying what the passage is. It sits
-// over the passage's own picture, upper left of the photo column, pinned (position: sticky) while its container passes,
-// and readable over pale fog: a soft local shade behind it and a halo on the letters.
+// over the passage's own picture, upper left of the photo column, pinned (position: sticky) while its container passes:
+// white letters straight on the picture, with a shadow on the letters and no shape behind them (Jack's ruling, October 2). A passage may set its own text-shadow.
 //
 // Visibility belongs to the passage's layer: it sets --pt-k (0..1) on the root's body to ease the title in and out, and
 // may set the root's own opacity (the fog passage fades texts it covers). Without a layer the title shows.
@@ -40,15 +40,6 @@ const { name, kicker, title, lines } = Astro.props;
     text-shadow:
       0 0 18px rgb(8 14 24 / 0.65),
       0 0 4px rgb(8 14 24 / 0.55);
-  }
-  /* a soft local shade behind the words, so they hold over the palest fog */
-  .au-passage-title__body::before {
-    content: '';
-    position: absolute;
-    inset: -40px -80px -40px -60px;
-    z-index: -1;
-    background: radial-gradient(closest-side, rgb(10 18 30 / 0.5), rgb(10 18 30 / 0.28) 55%, rgb(10 18 30 / 0));
-    filter: blur(6px);
   }
   .au-passage-title__kicker {
     margin: 0 0 10px;

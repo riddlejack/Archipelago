@@ -1,27 +1,15 @@
 ---
-// The coast's lead sentence, on the sand at the head of the coast section, under the date divider and over no
-// water; with its "About this" disclosure (_About.astro: plain text, opening under its summary). It also loads the
-// coast's layer (_coast.ts: the water passage, the sand, the sun's shadows, the gull, the chart in the rail) after
-// first paint.
-import { coast } from './_records';
-import About from './_About.astro';
-
-const h = coast.sea.hours.find((x) => x.utc === '2026-03-17T03:00:00Z')!;
-const ft = Math.round(((h.swell_wave_height as number) / 0.3048) * 10) / 10;
-const period = h.swell_wave_period as number;
-const periodShown = Math.floor(period * 10) / 10;
+// The coast's lead line, on the sand at the head of the coast section, under the date divider and over no water: one
+// line saying the gull just below plays (Jack's request, October 2). It is true to
+// _gull.ts: a click on the sand drops seed where it lands and the gull goes to eat it; a click on the gull and it runs
+// and takes off. Where the gull is drawn still (below 768 px, reduced motion) clicking does nothing, so the line is
+// not shown there. What the sea above is and the record it keeps are the water title's (_WaterTitle.astro, "How?").
+// It also loads the coast's layer (_coast.ts: the water passage, the sand, the sun's shadows, the gull, the chart in
+// the rail) after first paint.
 ---
 
 <div class="lead" data-coast-lead>
-  <p class="lead__text">The sea as modelled for 2 pm that afternoon.</p>
-  <About class="lead__about">
-    <p>
-      The sea you scrolled over is drawn in code, not filmed. The record sets its swell: {ft} feet from {h.swell_wave_direction}°, one
-      crest every {period} seconds, modelled (not measured) by Open-Meteo Marine for 2 pm off Gibson Steps. The reefs, the bank, the
-      currents, the foam and the beach are drawn; the colours are sampled from my photographs of that afternoon, and the water runs on
-      its own clock.
-    </p>
-  </About>
+  <p class="lead__text">Click the sand to feed the gull. Click the gull and he’s off.</p>
 </div>
 
 <script>
@@ -52,12 +40,9 @@ const periodShown = Math.floor(period * 10) / 10;
     color: var(--ink-muted);
     font: 400 12.5px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
   }
-  .lead__text,
-  .lead :global(.lead__about) {
-    max-width: min(520px, 50%);
-  }
   .lead__text {
-    margin: 0 0 6px;
+    max-width: min(520px, 50%);
+    margin: 0;
     color: color-mix(in oklab, var(--ink) 86%, transparent);
     font-family: var(--serif, ui-serif, Georgia, serif);
     font-size: 15px;
@@ -69,9 +54,14 @@ const periodShown = Math.floor(period * 10) / 10;
     .lead {
       padding: 2px 16px 18px;
     }
-    .lead__text,
-    .lead :global(.lead__about) {
+    .lead__text {
       max-width: none;
+    }
+  }
+  /* the gull is drawn still here (_gull.ts): nothing to click */
+  @media (max-width: 767px), (prefers-reduced-motion: reduce) {
+    .lead__text {
+      display: none;
     }
   }
 </style>

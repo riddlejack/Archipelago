@@ -1,12 +1,13 @@
 ---
 // The water passage's slot (the gap between the library and the coast) and the passage's title over the sea, in the
 // room's shared passage-title style (_PassageTitle.astro, as the valley's): the date line, a large heading, two plain
-// lines arriving one after another, and "How?" opening the About inline. It is the first thing seen once the water
-// fills the screen: pinned in the upper left of the photo column (position: sticky inside a track as tall as the
-// gap), at full opacity for 0.92 of a screen of scroll, then out, the water going on alone below it. Its one writer
-// is _coast-water.ts (mountWaterTitle), which sets --pt-k from titleK() in _water-timing.ts: the scroll's place and
-// the iris's own progress, nothing else. The numbers are the cached record's (Open-Meteo Marine, 2 pm); the How? text
-// says "modelled".
+// lines arriving one after another (what the sea is, and the record it keeps), and "How?" opening the About inline.
+// It is the first thing seen once the water fills the screen: pinned in the upper left of the photo column
+// (position: sticky inside a track as tall as the gap), at full opacity for 0.92 of a screen of scroll, then out, the
+// water going on alone below it. Its one writer is _coast-water.ts (mountWaterTitle), which sets --pt-k from titleK()
+// in _water-timing.ts: the scroll's place and the iris's own progress, nothing else. White letters straight on the
+// water, no shape behind them (Jack, October 2): only a tight shadow on the letters' edges. The numbers are the cached
+// record's (Open-Meteo Marine, 2 pm), and the text says "modelled".
 import PassageTitle from './_PassageTitle.astro';
 import About from './_About.astro';
 import { coast } from './_records';
@@ -26,14 +27,17 @@ const from = COMPASS[Math.round((((dirDeg % 360) + 360) % 360) / 45) % 8];
         name="water"
         kicker="17 March 2026 · Great Ocean Road"
         title="The Twelve Apostles coast"
-        lines={['Everything you see here is drawn in code.', `The swell keeps that afternoon’s record: ${ft} feet from the ${from}, a crest every ${period} seconds.`]}
+        lines={[
+          'This sea is drawn live in JavaScript. No video.',
+          `The swell is the one modelled for 2 pm on 17 March 2026 by Open-Meteo: ${ft} feet from the ${from}, a crest every ${period} seconds.`,
+        ]}
       />
       <div class="wt__more">
         <About label="How?" class="wt__how">
           <p>
-            The record is modelled, not measured: Open-Meteo Marine’s swell for 2 pm on 17 March 2026, off Gibson Steps. It sets the
-            swell’s period ({period} s), its direction ({dirDeg}°) and its height ({ft} ft). The water itself is drawn: the reefs, the
-            bank, the currents, the foam and the beach, on the water’s own clock. The colours are sampled from my photographs of that
+            Open-Meteo Marine’s model for the sea off Gibson Steps at 2 pm gives the swell its period ({period} s), its direction
+            ({dirDeg}°) and its height ({ft} ft); it is modelled, not measured. The rest is drawn in your browser: the reefs, the
+            bank, the currents, the foam and the beach, on the water’s own clock, in colours sampled from my photographs of that
             afternoon.
           </p>
         </About>
@@ -58,7 +62,6 @@ const from = COMPASS[Math.round((((dirDeg % 360) + 360) % 360) / 45) % 8];
     max-width: min(760px, 72%);
     color: #f3efe6;
     pointer-events: none;
-    isolation: isolate;
   }
   /* the shared title sits in this pinned block, so it is not pinned itself; its sizes here are the water's (Jack:
      unmistakable) */
@@ -67,15 +70,20 @@ const from = COMPASS[Math.round((((dirDeg % 360) + 360) % 360) / 45) % 8];
     top: auto;
     max-width: none;
   }
+  /* Only a tight shadow on the letters' own edges (at most 3 px), so they keep an edge where foam passes under them;
+     nothing wide enough to be seen as a halo or a shape. The small lines carry a little more than the heading. */
   .wt :global(.au-passage-title__body) {
     text-shadow:
-      0 0 1px rgb(4 10 18 / 0.9),
-      0 0 5px rgb(4 10 18 / 0.75),
-      0 0 16px rgb(4 10 18 / 0.6);
+      0 0 1px rgb(4 10 18 / 0.55),
+      0 1px 2px rgb(4 10 18 / 0.45);
   }
-  /* the component's own radial shade is replaced by the block's below */
-  .wt :global(.au-passage-title__body::before) {
-    display: none;
+  .wt :global(.au-passage-title__line),
+  .wt :global(.au-passage-title__kicker),
+  .wt__more {
+    text-shadow:
+      0 0 1px rgb(4 10 18 / 0.7),
+      0 1px 2px rgb(4 10 18 / 0.55),
+      0 0 3px rgb(4 10 18 / 0.3);
   }
   .wt :global(.au-passage-title__kicker) {
     margin-bottom: 14px;
@@ -95,29 +103,11 @@ const from = COMPASS[Math.round((((dirDeg % 360) + 360) % 360) / 45) % 8];
   .wt :global(.au-passage-title__line + .au-passage-title__line) {
     margin-top: 0.5em;
   }
-  /* A soft local shade behind the whole block, a rounded field blurred by 36 px reaching 72 px past the words, so
-     every word has it at full strength (the coast's timing test computes the contrast: at least 4.5:1 against the
-     water's brightest foam). */
-  .wt::before {
-    content: '';
-    position: absolute;
-    z-index: -1;
-    inset: -72px;
-    border-radius: 120px;
-    background: rgb(6 14 26 / 0.62);
-    filter: blur(36px);
-    opacity: var(--pt-k, 1);
-    pointer-events: none;
-  }
   .wt__more {
-    margin-top: 16px;
+    margin-top: 18px;
     opacity: var(--pt-k, 1);
-    text-shadow:
-      0 0 1px rgb(4 10 18 / 0.9),
-      0 0 5px rgb(4 10 18 / 0.75),
-      0 0 16px rgb(4 10 18 / 0.6);
   }
-  /* only while the title is up does How? take the pointer (the gap itself never does) */
+  /* only while the title is up does How? take the pointer (the gap itself never takes one) */
   .wt[data-live] .wt__more {
     pointer-events: auto;
   }
@@ -164,11 +154,6 @@ const from = COMPASS[Math.round((((dirDeg % 360) + 360) % 360) / 45) % 8];
     }
     .wt {
       max-width: none;
-    }
-    .wt::before {
-      inset: -48px -16px;
-      border-radius: 80px;
-      filter: blur(24px);
     }
   }
 </style>
