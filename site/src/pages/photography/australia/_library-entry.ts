@@ -1,24 +1,23 @@
 // The way into the library: the passage (the 70vh gap between the opener and the reading room) where the light falls
-// the way eyes adjust walking indoors in the evening. Its ground is _library-ground.ts (painted from _library-dusk.ts,
-// the one place its colours, its progress and its timings come from); this file sets where the room's inks switch
-// (the gap's data-swap), draws the green lights, and shows the line.
+// the way eyes adjust walking indoors in the evening, from the sand to black. Its ground is _library-ground.ts (painted
+// from _library-dusk.ts, the one place its colours, its progress and its timings come from); this file sets where the
+// room's inks switch (the gap's data-swap), draws the green lights, shows the line, and hides the rail through the
+// stretch where no ink can be read.
 //
 // The lights (Jack's third review: placed at random like fireflies, sinking and shimmering, adrift, over the rail as well): the library's green lamps adrift in the
 // dark, over the whole screen, rail included (a fixed canvas over the grounds and under the page, so the rail's text
 // and the photographs stand over them). Each appears somewhere new (blue-noise placement: the farthest of a few
 // random candidates from those already lit), fades up, shimmers irregularly, wanders slowly down and sideways, and
 // fades out; another appears elsewhere. Depth sets each one's size, brightness and softness (far ones small, dim and
-// blurred; near ones larger with a white-green core) and its parallax against the scroll; a few carry a warm amber
-// glow, as the desks under the lamps do. They come as the ground darkens and only where it is dark (lightVis on the
-// ground at their height), fill the passage, thin as the first photograph arrives, and a few linger in the margins
-// beside the first rows. Their own clock; the scroll only says how many are wanted. One canvas, a capped number of
-// sprites, nothing drawn and no frames wanted when none is alive. Reduced motion and narrow screens: a still scatter.
+// blurred; near ones larger with a white-green core) and its parallax against the scroll. Green only (Jack's fourth review preferred all black with the green; the amber companions a few once had are gone). They come as
+// the ground darkens and only where it is dark (lightVis on the ground at their height), fill the passage, thin as the
+// first photograph arrives, and a few linger in the margins beside the first rows. Their own clock; the scroll only
+// says how many are wanted. One canvas, a capped number of sprites, nothing drawn and no frames wanted when none is
+// alive. Reduced motion and narrow screens: a still scatter.
 //
 // Debug: ?entry=0.6 pins the passage's progress (0..1) for every layer of the passage.
 import type { LayerState } from '../../../components/room/layers';
 import { GAP_VH, LINE_AT, MARGINS_FROM, SWAP, groundAt, lightDensity, lightVis, lineOpacity, passageAt, railHidden } from './_library-dusk';
-
-export { SWAP as ENTRY_SWAP };
 
 // the passage's progress, for the rail's meter (null when the passage is not on screen)
 let progress: number | null = null;
@@ -38,7 +37,6 @@ interface Light {
   tIn: number;
   hold: number;
   tOut: number;
-  amber: boolean;
   vy: number; // px/s down
   vx: number;
   wa: number; // wander amplitude px
@@ -95,11 +93,6 @@ export function mountEntry(host: HTMLElement, _sky: HTMLElement | null, opts: { 
     [0.35, 'rgba(176,250,200,0.9)'],
     [0.7, 'rgba(70,225,130,0.25)'],
     [1, 'rgba(41,201,105,0)'],
-  ]);
-  const amberS = sprite(64, [
-    [0, 'rgba(244,160,70,0.9)'],
-    [0.35, 'rgba(228,115,39,0.3)'],
-    [1, 'rgba(228,115,39,0)'],
   ]);
 
   let vw = 0;
@@ -177,7 +170,6 @@ export function mountEntry(host: HTMLElement, _sky: HTMLElement | null, opts: { 
       tIn: 1.2 + 1.4 * R(),
       hold: 2.5 + 5.5 * R(),
       tOut: 1.6 + 1.6 * R(),
-      amber: R() < 0.22,
       vy: (3 + 8 * z) * (0.7 + 0.6 * R()),
       vx: (R() - 0.5) * 4,
       wa: 5 + 11 * R(),
@@ -192,15 +184,10 @@ export function mountEntry(host: HTMLElement, _sky: HTMLElement | null, opts: { 
     1 + 0.2 * Math.sin(l.fq[0] * a + l.ph[0]) * (0.55 + 0.45 * Math.sin(l.fq[1] * a + l.ph[1])) + 0.08 * Math.sin(l.fq[2] * a + l.ph[2]);
 
   // one light at a screen place, with its level (0..1)
-  const drawOne = (x: number, y: number, z: number, level: number, amber: boolean) => {
+  const drawOne = (x: number, y: number, z: number, level: number) => {
     const bright = (0.4 + 0.6 * z) * level;
     if (bright < 0.004) return;
     const R = 5 + 13 * z;
-    if (amber) {
-      const A = R * 2.6;
-      ctx.globalAlpha = Math.min(1, 0.2 * bright);
-      ctx.drawImage(amberS, x - A, y + R * 0.45 - A, 2 * A, 2 * A);
-    }
     ctx.globalAlpha = Math.min(1, 0.55 * bright);
     ctx.drawImage(glow, x - R, y - R, 2 * R, 2 * R);
     // the core: crisp and white-green when near, soft and dim when far
@@ -210,11 +197,11 @@ export function mountEntry(host: HTMLElement, _sky: HTMLElement | null, opts: { 
   };
 
   // the still scatter (reduced motion, narrow screens): a fixed blue-noise set, the first n of it shown
-  let still: { x: number; y: number; z: number; amber: boolean }[] | null = null;
+  let still: { x: number; y: number; z: number }[] | null = null;
   const makeStill = () => {
     let s = 11;
     const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0), s / 4294967296);
-    const pts: { x: number; y: number; z: number; amber: boolean }[] = [];
+    const pts: { x: number; y: number; z: number }[] = [];
     for (let i = 0; i < 40; i++) {
       let best = { x: 0, y: 0 };
       let bestD = -1;
@@ -227,7 +214,7 @@ export function mountEntry(host: HTMLElement, _sky: HTMLElement | null, opts: { 
           best = c;
         }
       }
-      pts.push({ ...best, z: Math.pow(rnd(), 1.5), amber: rnd() < 0.22 });
+      pts.push({ ...best, z: Math.pow(rnd(), 1.5) });
     }
     return pts;
   };
@@ -290,7 +277,7 @@ export function mountEntry(host: HTMLElement, _sky: HTMLElement | null, opts: { 
           const x = q.x * vw;
           const y = q.y * vh;
           if (p > MARGINS_FROM && x > colL + 24 && x < colR - 24) return;
-          drawOne(x, y, q.z, k * lightVis(groundL(p, y)) * 0.85, q.amber);
+          drawOne(x, y, q.z, k * lightVis(groundL(p, y)) * 0.85);
         });
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
@@ -334,7 +321,7 @@ export function mountEntry(host: HTMLElement, _sky: HTMLElement | null, opts: { 
         const x = l.x + l.vx * a + l.wa * Math.sin(l.ww * a + l.ph[3]);
         const y = l.y + l.vy * a - (st.scrollY - l.sy) * (0.1 + 0.3 * l.z);
         const level = life(l, a) * shimmer(l, a) * lightVis(groundL(p, y));
-        drawOne(x, y, l.z, level, l.amber);
+        drawOne(x, y, l.z, level);
       }
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;

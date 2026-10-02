@@ -1,10 +1,10 @@
 // The ground from the opener's foot to the library's end: one fixed layer over the whole screen (rail included), at
-// the bottom of the room's sky host, painted from _library-dusk.ts and nothing else. Above the passage it is the
-// opener's sand (exactly the room's day ground); through the passage the dusk falls (sand, soft warm dusk, amber,
-// the reading room's blue-black), always a little darker toward the screen's foot; in the library it is the
-// reading room's blue-black, with the photographs' lamplight laid over it, page-anchored, by _ambient.ts. At the
-// library's foot it gives way to the water's iris exactly as the library's black did. A pure function of the scroll:
-// the same down and up, no clock. Dithered against banding.
+// the bottom of the room's sky host, painted from _library-dusk.ts and nothing else, and the only thing that colours
+// the ground there (no page-anchored field lies over it in the passage's lower half or the library, so it has no
+// second colour to meet). Above the passage it is the opener's sand (exactly the room's day ground); through the
+// passage the dusk falls (sand, a neutral warm grey, black), always a little darker toward the screen's foot; in the
+// library it is the reading room's plain black. At the library's foot it gives way to the water's iris exactly as the
+// library's black did. A pure function of the scroll: the same down and up, no clock. Dithered against banding.
 import type { LayerState } from '../../../components/room/layers';
 import { groundCss, groundOpacity, noiseTile, passageAt, SPREAD } from './_library-dusk';
 

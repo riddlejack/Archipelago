@@ -1,10 +1,9 @@
 ---
-// The living ground's data (the colours down the left side of every photograph, and the right side for the library's
-// lamplight, edges.json) and its loader; the layer itself is _ambient.ts. Renders nothing visible.
+// The living ground's data (the colours down the left side of every photograph, edges.json) and its loader; the layer
+// itself is _ambient.ts. Renders nothing visible.
 import edges from '../../../atmosphere/records/generated/australia/edges.json';
-// the library's photographs (16 March, Melbourne) keep both edges; the rest only the left, as before
-const both = (id: string) => id.startsWith('australia-20260316');
-const data = { photos: Object.fromEntries(Object.entries(edges.photos).map(([id, e]) => [id, both(id) ? { left: e.left, right: e.right } : { left: e.left }])) };
+// the left edges only: the light sections' fields read nothing else (the library's ground is plain black)
+const data = { photos: Object.fromEntries(Object.entries(edges.photos).map(([id, e]) => [id, { left: e.left }])) };
 ---
 
 <script type="application/json" is:inline data-australia-edges set:html={JSON.stringify(data)} />

@@ -1,15 +1,16 @@
 // The way into the library, as numbers: the one source of truth for the ground from the opener's foot through the
-// passage to the reading room, and for everything timed against it (the inks' switch, the green lights, the line).
-// Pure functions, no DOM: _library-ground.ts paints the ground, _ambient.ts fades the opener's tints and lays the
-// library's lamplight, _library-entry.ts draws the lights and the line; all of them read the passage's progress
-// from passageProgress() with the room's own section geometry, so no two layers can disagree.
+// passage to the end of the reading room, and for everything timed against it (the inks' switch, the green lights,
+// the line). Pure functions, no DOM: _library-ground.ts paints the ground (the only layer that colours it),
+// _ambient.ts fades the opener's tints, _library-entry.ts draws the lights and the line; all of them read the
+// passage's progress from passageProgress() with the room's own section geometry, so no two layers can disagree.
 //
 // The ground at a scroll position is a vertical gradient over the whole screen (rail included): the colour at
 // screen height s (0 top, 1 bottom) is the journey's colour J at progress p + SPREAD * (s - 0.5), so the screen is
 // always a little darker toward the bottom, where the library is, and the whole of it descends as you scroll.
-// J runs in OKLab through a monotone cubic (no overshoot, no plateaus, no corners): the opener's sand, a soft warm
-// dusk, a fall through the middle lightnesses, deep amber-brown, the reading room's blue-black. Lightness falls
-// monotonically; chroma stays at or under 0.055.
+// J runs in OKLab through a monotone cubic (no overshoot, no plateaus, no corners): the opener's sand, a neutral
+// warm grey dusk, black (Jack's fourth review: one smooth gradient, ending in black; no amber stretch).
+// Lightness falls monotonically and chroma with it, never above the sand's 0.0355; the end is the reading room's
+// black, the faintest blue in it (sRGB 3 5 9), and the library keeps it, plain, to its foot.
 
 export type Lab = [number, number, number];
 export type Lch = [number, number, number];
@@ -30,18 +31,18 @@ export const spreadAt = (p: number) => SPREAD - 0.07 * (1 - smooth(Math.abs(p - 
 /** The passage's height in viewport heights (_room.ts: gap { vh: 70 }). */
 export const GAP_VH = 0.7;
 
-// the journey's stops: progress, then OKLCH
+// the journey's stops: progress, then OKLCH. Chroma only falls from the sand's (the dusk greys rather than warms),
+// the hue stays the sand's until the colour is nearly neutral, and the last tenth of lightness is the room's black.
 const STOPS: [number, number, number, number][] = [
-  [0.0, SAND[0], SAND[1], SAND[2]], // the opener's sand
-  [0.16, 0.888, 0.04, 68], // late afternoon, a touch warmer
-  [0.33, 0.845, 0.046, 61], // soft warm dusk
-  [0.41, 0.79, 0.05, 57], // the light going
-  [0.47, 0.64, 0.055, 53], // the fall through the middle (the inks switch here)
-  [0.53, 0.47, 0.055, 50],
-  [0.6, 0.35, 0.05, 50], // amber dusk indoors
-  [0.75, 0.23, 0.037, 48], // deep amber-brown
-  [0.9, 0.148, 0.016, 262], // the floor's blue-black
-  [1.0, 0.115, 0.013, 258], // the reading room (near the water's black, which its iris opens out of)
+  [0.0, SAND[0], SAND[1], SAND[2]], // the opener's sand (sRGB 237 219 197)
+  [0.22, 0.885, 0.029, 73], // the light going, a little greyer (229 215 197)
+  [0.36, 0.815, 0.02, 72], // neutral warm grey dusk (203 193 181)
+  [0.46, 0.66, 0.014, 70], // the fall through the middle (the inks switch near 0.5)
+  [0.54, 0.48, 0.01, 68], // grey (97 93 88)
+  [0.62, 0.33, 0.007, 65],
+  [0.72, 0.205, 0.0055, 62], // nearly black, still neutral (25 23 21)
+  [0.84, 0.135, 0.01, 256],
+  [1.0, 0.115, 0.013, 258], // the reading room's black (3 5 9; near the water's black, which its iris opens out of)
 ];
 
 export const toLab = ([l, c, h]: Lch): Lab => [l, c * Math.cos((h * Math.PI) / 180), c * Math.sin((h * Math.PI) / 180)];
@@ -103,9 +104,6 @@ export function passageProgress(gapTop: number, gapH: number, vh: number): numbe
   return gapH > 1 ? (vh / 2 - gapTop) / gapH : vh / 2 > gapTop ? 1 : 0;
 }
 
-/** Where in the passage the room's ground may turn (the gap's data-swap; ground.ts: day before, night 6% after). */
-export const SWAP = 0.469;
-
 /** The opener's coloured tints (the living ground beside the first photograph): faded out as the dusk comes. */
 export const openerTint = (p: number) => 1 - smooth((p - 0.1) / 0.3);
 
@@ -137,25 +135,6 @@ export const MARGINS_FROM = 1.12;
 export function groundOpacity(p: number, libBottomOnScreen: number, nightInk: boolean): number {
   if (p <= 1) return 1;
   return nightInk ? smooth((libBottomOnScreen - 0.15) / 0.5) : 0;
-}
-
-// --- the library's lamplight on its ground (item: "a little glow ... coming off where there's light") ---------
-
-/**
- * A photograph's edge colour (OKLCH, from edges.json) as the dark room's echo of it: low in lightness (at most
- * 0.25, so the rail's muted ink keeps well over 4.5:1), its chroma restrained, its hue kept (amber stays amber,
- * the floor's teal stays teal); a nearly grey edge takes the room's own blue-black. Returned with how strongly it
- * should glow: a lit edge (the desks under their lamps) more than a dark one.
- */
-export function lamplight([l, c, h]: Lch): { lab: Lab; glow: number } {
-  const room = toLch(ROOM_GROUND);
-  const L = Math.min(0.25, room[0] + Math.max(0, l - room[0]) * 0.42);
-  const C = Math.min(0.05, c * 0.8);
-  const w = Math.min(1, c / 0.03);
-  const rl = toLab(room);
-  const a = C * Math.cos((h * Math.PI) / 180) * w + rl[1] * (1 - w);
-  const b = C * Math.sin((h * Math.PI) / 180) * w + rl[2] * (1 - w);
-  return { lab: [L, a, b], glow: 0.55 + 0.45 * smooth((l - 0.12) / 0.3) };
 }
 
 // --- colour arithmetic, for the painters and the checks ----------------------------------------------------
@@ -250,6 +229,27 @@ export const RAIL_INKS = {
   day: [dayInk(0.24), dayInk(0.42)],
   night: [hexToRgb('#ebe7e0'), hexToRgb('#a8a39a')],
 };
+
+/** The progress at which the two main inks hold the same contrast on the ground at the screen's middle. */
+function inkBalance(): number {
+  let lo = 0.2;
+  let hi = 0.9;
+  for (let i = 0; i < 30; i++) {
+    const m = (lo + hi) / 2;
+    const g = labToRgb(groundAt(m, 0.5));
+    if (contrast(RAIL_INKS.day[0], g) > contrast(RAIL_INKS.night[0], g)) lo = m;
+    else hi = m;
+  }
+  return lo;
+}
+/**
+ * Where in the passage the room's ground may turn (the gap's data-swap; ground.ts: day before, night 6% after), so
+ * that the room's inks flip at the balanced point (inkBalance: about 3.65:1 each; no ground lets both main inks hold
+ * 4.5:1 there, and the rail is gone through it, railHidden). ground.ts flips the inks when its mixed ground passes
+ * L 0.62, about 0.0225 of progress after the swap. Computed from the journey, so it follows any change to its stops
+ * (0.479 for these).
+ */
+export const SWAP = inkBalance() - 0.0225;
 /** Whether every rail ink of a set holds 4.5:1 at every height of the screen at progress p. */
 export function railReadable(p: number, set: 'day' | 'night', rows = 48): boolean {
   for (let i = 0; i <= rows; i++) {

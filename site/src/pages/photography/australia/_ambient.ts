@@ -21,19 +21,16 @@
 //   Its strength eases to zero down the space under the photograph and on into the passage's upper half, so it has
 //   no edge anywhere, and it fades as the dusk comes (openerTint, on the passage's progress), before the ground under
 //   it has darkened.
-// - The library (the same review: the same treatment for the black ground beside the library): on the reading room's
-//   blue-black, the photographs' lamplight, very dark (lamplight() in _library-dusk.ts: lightness at most 0.25, the
-//   rail's muted ink above 6:1): the colours down each row's left edge on the rail's side, its right edge's on the
-//   right, the lit edges glowing more than the dark ones, Gaussian-weighted down the page as above, rising from
-//   nothing in the passage's lower part and gone before the drawn plan. Only under the night inks.
+// - The library has no field: its ground is the plain black the passage falls to (_library-ground.ts). The lamplight
+//   echo it once had here read as an orange ground with a seam above it (Jack's fourth review, which asked for black instead).
 // - Banding: a faint noise tile over the field (dither).
 // Debug: ?ambient=off, ?ambient=strong.
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
-import { lamplight, labCss, noiseTile as tileOf, openerTint, passageAt, SAND as DUSK_SAND, type Lab as DLab } from './_library-dusk';
+import { labCss, noiseTile as tileOf, openerTint, passageAt, SAND as DUSK_SAND, type Lab as DLab } from './_library-dusk';
 
 type Stop = [number, number, number];
 interface Edges {
-  photos: Record<string, { left: Stop[]; right?: Stop[] }>;
+  photos: Record<string, { left: Stop[] }>;
 }
 type Lab = [number, number, number];
 
@@ -63,7 +60,6 @@ const smooth = (x: number) => {
 };
 
 const noiseTile = tileOf;
-const LIB_UP = 0.3; // the library's lamplight begins this share of the passage's height above the library's top
 const OPENER_DOWN = 0.5; // the opener's tints reach this share of the passage's height below the opener's foot
 
 if (q !== 'off') {
@@ -73,99 +69,17 @@ if (q !== 'off') {
   let room: HTMLElement | null = null;
   let noise = '';
   let lastKey = '';
-  // each field's own opacity (the opener's on the passage, the coast's on the day, the library's on the night)
-  const fields: { el: HTMLElement; kind: 'opener' | 'light' | 'library'; last: string }[] = [];
+  // each field's own opacity (the opener's on the passage, the coast's on the day)
+  const fields: { el: HTMLElement; kind: 'opener' | 'light'; last: string }[] = [];
   let lastSt: LayerState | null = null;
   const fade = (st: LayerState) => {
     const day = Math.max(0, Math.min(1, st.ground.t));
     const p = passageAt(st);
     for (const f of fields) {
-      const o = (f.kind === 'opener' ? (p === null ? day : openerTint(p)) : f.kind === 'light' ? day : 1 - day).toFixed(3);
+      const o = (f.kind === 'opener' ? (p === null ? day : openerTint(p)) : day).toFixed(3);
       if (o !== f.last) f.el.style.opacity = f.last = o;
     }
   };
-  /** the photographs of a section, each with its stops down its left edge (its leftmost frame) and its right */
-  const sourcesOf = (sec: HTMLElement, sr: DOMRect) => {
-    const out: { top: number; bot: number; left: Stop[]; right: Stop[] }[] = [];
-    for (const el of sec.querySelectorAll<HTMLElement>(':scope > :is(.photo, .row, .row-wrap, .flip)')) {
-      const box = (el.matches('.photo') ? el.querySelector('.photo__stage') : el.matches('.flip') ? el.querySelector('.flip__stage') : el)?.getBoundingClientRect();
-      if (!box || box.height < 4) continue;
-      const figs = el.matches('.flip, [data-photo]') ? [el] : [...el.querySelectorAll<HTMLElement>('[data-photo], [data-room-photo]')];
-      const withEdges = figs
-        .map((f) => ({ id: f.dataset.photo ?? f.dataset.roomPhoto ?? '', x: f.getBoundingClientRect().left }))
-        .filter((f) => edges.photos[f.id])
-        .sort((a, b) => a.x - b.x);
-      if (!withEdges.length) continue;
-      const l = edges.photos[withEdges[0].id];
-      const r = edges.photos[withEdges[withEdges.length - 1].id];
-      out.push({ top: box.top - sr.top, bot: box.bottom - sr.top, left: l.left, right: r.right ?? r.left });
-    }
-    return out;
-  };
-  /** the library's lamplight: two fields (left edges, masked toward the rail's side; right edges under it) */
-  const library = (sec: HTMLElement, rr: DOMRect) => {
-    const sr = sec.getBoundingClientRect();
-    const gap = sec.previousElementSibling?.matches('.ground-gap') ? sec.previousElementSibling.getBoundingClientRect().height : 0;
-    const up = Math.max(120, gap * LIB_UP);
-    const srcs = sourcesOf(sec, sr);
-    if (!srcs.length) return;
-    // gone before the drawn plan (it has its own light), else at the section's foot
-    const plan = sec.querySelector<HTMLElement>('[data-au-slot="library-plan"]');
-    const lastBot = Math.max(...srcs.map((x) => x.bot));
-    const end = plan ? Math.max(lastBot + 40, plan.getBoundingClientRect().top - sr.top) : sr.height;
-    const top = -up;
-    const H = end - top;
-    const colL = Math.max(0, sr.left - rr.left);
-    const W = rr.width;
-    for (const side of ['right', 'left'] as const) {
-      const lit = srcs.map((s) => ({ top: s.top, bot: s.bot, cols: s[side].map((c) => lamplight(c)) }));
-      const stops: string[] = [];
-      for (let y = top; y <= end + STEP; y += STEP) {
-        const yy = Math.min(y, end);
-        let wsum = 0;
-        let near = 0;
-        const acc: DLab = [0, 0, 0];
-        let glow = 0;
-        for (const s of lit) {
-          const d = yy < s.top ? s.top - yy : yy > s.bot ? yy - s.bot : 0;
-          const w = Math.exp(-0.5 * (d / SIGMA) ** 2);
-          const t = Math.min(1, Math.max(0, (yy - s.top) / (s.bot - s.top))) * s.cols.length - 0.5;
-          const i = Math.max(0, Math.min(s.cols.length - 1, Math.floor(t)));
-          const j = Math.min(s.cols.length - 1, i + 1);
-          const f = Math.min(1, Math.max(0, t - i));
-          for (let k = 0; k < 3; k++) acc[k] += w * (s.cols[i].lab[k] + (s.cols[j].lab[k] - s.cols[i].lab[k]) * f);
-          glow += w * (s.cols[i].glow + (s.cols[j].glow - s.cols[i].glow) * f);
-          wsum += w;
-          near = Math.max(near, w);
-        }
-        if (wsum < 1e-6) {
-          stops.push(`transparent ${(((yy - top) / H) * 100).toFixed(3)}%`);
-          continue;
-        }
-        const col: DLab = [acc[0] / wsum, acc[1] / wsum, acc[2] / wsum];
-        // rising from nothing in the passage, full beside the photographs, nothing at the end
-        const a = smooth(near * 1.15) * (glow / wsum) * smooth((yy - top) / up) * smooth((end - yy) / Math.max(80, end - lastBot));
-        stops.push(`${labCss(col, a)} ${(((yy - top) / H) * 100).toFixed(3)}%`);
-      }
-      const field = document.createElement('div');
-      field.className = 'au-amb__field';
-      field.style.top = `${(sr.top - rr.top + top).toFixed(1)}px`;
-      field.style.height = `${H.toFixed(1)}px`;
-      field.style.backgroundImage = `url(${noise}), linear-gradient(in oklab to bottom, ${stops.join(', ')})`;
-      if (side === 'left') {
-        // the left edges' light on the rail's side and the column's left, giving way smoothly to the right edges'
-        const x0 = ((colL + 24) / W) * 100;
-        const m = [0, 0.25, 0.5, 0.75, 1].map((u) => `rgb(0 0 0 / ${(1 - smooth(u)).toFixed(3)}) ${(x0 + (100 - x0) * u).toFixed(2)}%`);
-        const mask = `linear-gradient(to right, #000 0%, #000 ${x0.toFixed(2)}%, ${m.join(', ')})`;
-        field.style.maskImage = mask;
-        field.style.setProperty('-webkit-mask-image', mask);
-      }
-      field.dataset.section = sec.id;
-      layer!.appendChild(field);
-      fields.push({ el: field, kind: 'library', last: '' });
-    }
-  };
-
   const measure = () => {
     if (!layer || !room) return;
     const rr = room.getBoundingClientRect();
@@ -174,8 +88,6 @@ if (q !== 'off') {
     lastKey = key;
     layer.textContent = '';
     fields.length = 0;
-    const lib = room.querySelector<HTMLElement>('section#library');
-    if (lib) library(lib, rr);
     for (const sec of room.querySelectorAll<HTMLElement>('section[data-ground="light"]')) {
       const sr = sec.getBoundingClientRect();
       const sTop = sr.top - rr.top;
