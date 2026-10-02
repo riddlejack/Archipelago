@@ -1,7 +1,7 @@
 // The fog passage's cloud bank, drawn in WebGL (used by _mountains.ts). Copied from the Abisko room's
 // whiteout (abisko/_cloud.ts, October 1, 2026; rooms do not import across each other) and re-lit for this
-// room: warm white over the coast's sand, cooling to blue-grey as it breaks up and thins away over the
-// valley (October 2: in growing holes, never along a straight line; Jack saw the old top-down thinning as one hard band).
+// room: warm white over the coast's sand, cooling to blue-grey as it thins away over the valley (October 2:
+// everywhere at once and a little unevenly, never along a line and never in cut-out holes; Jack saw the old top-down thinning as one hard band).
 //
 // Four layers of cloud, each a field of fractal noise with domain warping, shaded by its own density as
 // seen from above (a top with clear air over it is lit, an underside with cloud over it is in shade), with
@@ -24,7 +24,7 @@ export interface CloudLayer {
   freq: number;
   /** sideways drift, viewport heights */
   drift: number;
-  /** 0..1: the layer breaks up in growing holes and thins, and is gone at 1 */
+  /** 0..1: the layer thins everywhere, unevenly, and is gone at 1 */
   dissolve: number;
   /** greatest opacity */
   alpha: number;
@@ -113,7 +113,7 @@ uniform float uDpr, uVH, uYOff, uTime;
 uniform sampler2D uNoise;
 uniform vec4 uA[4]; // edge (css px), freq, drift, dissolve
 uniform vec4 uB[4]; // alpha, amp, depth, contrast
-uniform vec4 uC[4]; // soft, seed, stretch, low (how much the breakup leans toward the top of the screen)
+uniform vec4 uC[4]; // soft, seed, stretch, lean (0..1: how much the lower part of the screen holds the clearing)
 uniform vec2 uHaze; // strength, top (css px)
 uniform vec3 uDay, uShade, uLit, uNight;
 uniform float uNightK;
@@ -146,43 +146,51 @@ float dens(vec2 p, float freq, float amp, float depth, float contrast, float see
   // the structure shows at the edge and flattens with depth: the inside of a bank is a field of white
   float inner = 1.0 - smoothstep(0.02, depth * 2.0, rel);
   float e = smoothstep(-0.03, depth * 0.8, rel);
-  // (this room: the inside of the bank keeps more of its structure, so full cover is never a blank screen)
-  float d = e + (n - 0.5) * contrast * 1.5 * (0.3 + 0.7 * inner) * smoothstep(-0.14, 0.04, rel);
+  // (this room: the inside of the bank keeps more of its structure, so full cover is never a blank screen; and as it
+  // thins, its billows come back all through it, so what is left is cloud, not a veil)
+  float d = e + (n - 0.5) * contrast * 1.5 * (0.3 + 0.7 * max(inner, min(1.0, dissolve * 2.5))) * smoothstep(-0.14, 0.04, rel);
   return d - dissolve * (1.25 - 0.6 * n);
 }
 
 vec4 layer(vec4 A, vec4 B, vec4 C, vec2 css, float hash){
   vec2 p = vec2(css.x / uVH / max(1.0, C.z) + A.z, (css.y - A.x) / uVH);
   if (p.y < -0.16) return vec4(0.0);
-  // The breakup (A.w, 0..1 through the clearing): the layer opens in broad, ragged holes that grow and join until
-  // nothing is left. Each place clears at its own point q of the way through, read from soft noise carried with the
-  // layer (wider than tall, as fog lies; three scales, so the holes' edges are torn), leaning only a little toward the
-  // top of the screen (C.w): the clearing never runs along a line, and every place is clear at A.w = 1.
-  float keep = 1.0;
-  if (A.w > 0.0) {
+  // The clearing (D = A.w, 0..1): the layer thins the way cloud does, everywhere at once and a little unevenly, so the
+  // valley shows through ever thinner cloud; nothing is cut out of it and it has no edge anywhere. Each place's
+  // thickness falls along one wide ramp, offset by a soft field v carried with the layer and drifting with it: two broad
+  // scales of the baked noise, wider than tall as fog lies, and the cloud's own main billows, so its denser parts
+  // linger. The lower part of the screen, where the valley's hollows are, holds it a little longer (C.w; the noise
+  // outweighs that lean about threefold, so it never reads as a line). Every place is clear at D = 1.
+  float D = A.w;
+  float thin = 1.0;
+  if (D > 0.0) {
+    vec2 bp = vec2(p.x * 0.5, p.y * 0.8);
+    float v = T(bp * 0.5 + vec2(C.y * 0.31, 0.47 + uTime * 0.002)).b * 0.6 + T(rot(0.6) * bp * 1.1 + vec2(0.13 - uTime * 0.0015, C.y)).a * 0.4;
+    float body = T(rot(1.1 + C.y) * p * (A.y / 4.0) + vec2(C.y * 0.21, uTime * 0.0009)).r;
+    v = clamp(0.5 + (mix(v, body, 0.45) - 0.5) * 3.0, 0.0, 1.0);
     float yN = clamp((css.y - uYOff) / (uRes.y / uDpr), 0.0, 1.0);
-    vec2 bp = vec2((css.x / uVH + A.z * max(1.0, C.z)) * 0.55, p.y);
-    float f = T(bp + vec2(C.y * 0.31, 0.47)).b * 0.55 + T(rot(0.6) * bp * 2.3 + vec2(0.13, C.y)).a * 0.3 + T(rot(-1.2) * bp * 7.0 + vec2(C.y, 0.71)).r * 0.15;
-    float q = clamp((f - 0.5) * 2.8 + 0.5 + C.w * 0.3 * (yN - 0.5), 0.0, 1.0);
-    float u = A.w * 1.28 - 0.14;
-    keep = 1.0 - smoothstep(-0.14, 0.14, u - q);
-    if (keep <= 0.0) return vec4(0.0);
+    v = mix(v, smoothstep(0.3, 0.8, yN), C.w);
+    float s = 0.8;
+    thin = 1.0 - smoothstep(0.0, 1.0, D * (1.0 + s) - s * v);
+    if (thin <= 0.0) return vec4(0.0);
   }
-  // and it thins everywhere as it goes, its thin parts first (no gradient down the screen)
-  float dz = A.w * 0.8;
+  // and its own structure shows more as it thins (Abisko's dissolve, gently, on a ramp that widens as it goes)
+  float dz = D * 0.35;
   float d = dens(p, A.y, B.y, B.z, B.w, C.y, dz, uTime);
-  float lo = 0.5 - 0.45 * C.x, hi = 0.5 + 0.45 * C.x;
-  float al = smoothstep(lo, hi, d + (hash - 0.5) * 0.01) * keep;
+  float lo = 0.5 - 0.45 * C.x - 0.4 * D, hi = 0.5 + 0.45 * C.x + 0.2 * D;
+  float al = smoothstep(lo, hi, d + (hash - 0.5) * 0.01);
   if (al <= 0.0) return vec4(0.0);
   // light from above: clear air over a point lights it, cloud over it shades it
   float du = dens(p - vec2(0.0, 0.06 / A.y * 2.0), A.y, B.y, B.z, B.w, C.y, dz, uTime);
   float lit = clamp(0.56 + (d - du) * 1.25, 0.0, 1.0);
   // light breaking through in slow, broad patches
   lit = clamp(lit + 0.22 * (T(p * 0.21 + vec2(uTime * 0.004, C.y)).b - 0.5), 0.0, 1.0);
+  // thinning cloud is lit through: its shaded undersides lighten as it goes
+  lit = mix(lit, 0.66 + 0.5 * (lit - 0.56), D);
   vec3 c = lit < 0.56 ? mix(uShade, uDay, lit / 0.56) : mix(uDay, uLit, (lit - 0.56) / 0.44);
   // the thin trailing parts and the shade take a little of the night ground while it is night
   c = mix(c, uNight, uNightK * (0.22 * (1.0 - al) * (1.0 - al) + 0.08 * (1.0 - lit)));
-  al *= B.x;
+  al *= B.x * thin;
   return vec4(c * al, al);
 }
 
@@ -311,7 +319,7 @@ export class CloudBank {
   }
 
   /** Draw the four layers (back to front: far, far, mid, near). `vh` is the viewport height the layers are measured in. */
-  draw(layers: CloudLayer[], col: CloudColours, vh: number, time: number, foot: [number, number] = [1e6, 1], yOff = 0, haze: Haze = { k: 0, top: 1e6 }, low = 0) {
+  draw(layers: CloudLayer[], col: CloudColours, vh: number, time: number, foot: [number, number] = [1e6, 1], yOff = 0, haze: Haze = { k: 0, top: 1e6 }, lean = 0) {
     const gl = this.gl;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.useProgram(this.prog);
@@ -330,7 +338,7 @@ export class CloudBank {
     for (const l of layers) {
       A.push(l.edge, l.freq, l.drift, l.dissolve);
       B.push(l.alpha, l.amp, l.depth, l.contrast);
-      C.push(l.soft, l.seed, l.stretch ?? 1, low);
+      C.push(l.soft, l.seed, l.stretch ?? 1, lean);
     }
     gl.uniform4fv(L.uA, A);
     gl.uniform4fv(L.uB, B);

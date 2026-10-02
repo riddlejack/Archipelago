@@ -5,15 +5,17 @@
 // blue silhouettes receding in aerial haze, with fog lying in the valley between them, as in Jack's photograph
 // `bluemountainsfog` (its colours are sampled from that frame: the warm sky, the bands of blue, the pale fog).
 //
-// The arrival is a full-screen scene (sceneAt below): the fog passage breaks up onto the valley filling the window
+// The arrival is a full-screen scene (sceneAt below): the fog passage thins away onto the valley filling the window
 // (the rail is away meanwhile); once the fog has wholly gone the section's title comes up in the sky, in dark ink (the
 // afternoon sky is the one part of the scene that is pale all through the title's replay, so the title needs nothing
-// behind it); it holds for most of a screen of scroll and goes; then the valley settles into the section's backdrop:
-// lower in the frame, at a third of its strength over the section's dark ground, behind the lead, the photographs and
-// the rail (back with the photographs), to the section's foot.
+// behind it); it holds for most of a screen of scroll and goes; as it goes the light goes down on the valley into the
+// section's backdrop, and the lead and the first photographs come straight up over it. The backdrop is the same valley
+// at dusk, in its own dark palette (BACKDROP below: deep blue ridges stepping back, the fog between them the palest
+// thing in it, a deep slate sky), behind the lead, the photographs and the rail (back with the photographs), to the
+// section's foot.
 //
 // Over the title the afternoon is replayed on its own clock from 2 pm on 19 March 2026, four and a half minutes of the
-// record a second of the valley being visible (it starts when the fog first breaks off it and pauses while it is off
+// record a second of the valley being visible (it starts when the fog first thins off it and pauses while it is off
 // screen), to 4:28 pm, the section's first photograph, where it waits; behind the photographs the section's own clock
 // carries it on (the ground's: the photographs' corrected times, civil dusk at the section's foot). The fog's depth,
 // the visibility, the rain and the low cloud follow the hourly modelled record (ECMWF IFS through Open-Meteo, eased
@@ -129,7 +131,7 @@ uniform vec3 uSkyTop, uSkyLow, uAirlight, uFog, uRidge, uCloud;
 uniform float uTop;         // the composition's top on the canvas (device px from the top; more sky above it)
 uniform vec4 uEdge;         // device px from the canvas top: the sky's fade in (from, to); the valley floor's fog foot (from, to)
 uniform float uVis;         // the scene's own opacity (0..1)
-uniform float uBack;        // 0 the title scene .. 1 the section's backdrop (graded quiet)
+uniform float uBack;        // 0 the title scene .. 1 the section's backdrop (its own dark palette)
 uniform sampler2D uBands;   // RG16F: x bearing sample, y band; r crest angle (deg), g distance (km)
 uniform sampler2D uNoise;
 uniform float uMid[9];     // each band's middle distance (m)
@@ -161,6 +163,11 @@ void main(){
   vec3 col = mix(uSkyLow, uSkyTop, smoothstep(0.0, 1.0, pow(sk, 0.55)));
   float sn = N(vec2(b * 0.006 + T8 * 0.006, e * 0.02)).r * 0.6 + N(vec2(b * 0.017 + T8 * 0.011, e * 0.05 + 0.3)).g * 0.4;
   col *= 0.92 + 0.16 * sn;
+  // behind the photographs: long soft bands of cloud across the dusk sky, paler low, drifting
+  if (uBack > 0.0){
+    float st = N(vec2(b * 0.008 + T8 * 0.003, e * 0.11)).r * 0.65 + N(vec2(b * 0.021 - T8 * 0.002, e * 0.27 + 0.5)).b * 0.35;
+    col = mix(col, uSkyLow * 1.1, uBack * 0.45 * smoothstep(0.48, 0.72, st) * (1.0 - 0.5 * sk));
+  }
 
   float vis = max(0.4, uAir.y) * 1000.0;
   float fogTop = uAir.x;
@@ -191,7 +198,9 @@ void main(){
       // the forest's own texture on the near ridges: crowns catching light, dark gaps between them
       float tex = N(vec2(xm / 120.0, (e / max(0.01, degrees(40.0 / d))) + k * 3.1)).a;
       g *= 1.0 + near * (tex - 0.5) * 0.45;
-      g = mix(g, uAirlight, 0.10 + 0.22 * foot);
+      // (behind the photographs more so: each ridge dark along its crest, paling down into the air of the valley below
+      // it, so the bands step back one behind another)
+      g = mix(g, uAirlight, 0.10 + (0.22 + 0.3 * uBack) * foot);
       // aerial perspective
       float T = exp(-d / vis);
       g = mix(uAirlight, g, T);
@@ -209,8 +218,11 @@ void main(){
     float br = uWet.z * (N(vec2(b * 0.011 + T8 * 0.012, k * 0.31)).r - 0.5) * 2.0;
     float ft = angAt(fogTop + br, df);
     float flow = T8 * 0.018 * (1.0 + k * 0.12);
-    float tear = (N(vec2(radians(b) * df / 2400.0 + flow, e * 0.09 + k * 0.17)).g - 0.5);
-    float wisp = (N(vec2(radians(b) * df / 700.0 - flow * 1.7, e * 0.25 + k)).b - 0.5);
+    // (the far bands' tears and wisps are read no finer than at 6 km: finer, a few pixels each, the noise aliases into a
+    // row of zigzags along the far fog, which shows against the dusk sky behind the photographs)
+    float dn = min(df, 6000.0);
+    float tear = (N(vec2(radians(b) * dn / 2400.0 + flow, e * 0.09 + k * 0.17)).g - 0.5);
+    float wisp = (N(vec2(radians(b) * dn / 700.0 - flow * 1.7, e * 0.25 + k)).b - 0.5);
     float soft = 0.25 + d / 12000.0;
     float edge = ft + tear * (0.9 + d / 8000.0) + wisp * 0.35 - e;
     float fa = smoothstep(-soft, soft * 2.2, edge) * uWet.y;
@@ -218,7 +230,7 @@ void main(){
     fa *= 0.55 + 0.45 * smoothstep(0.0, 2.5 + d / 4000.0, edge);
     col = mix(col, uFog, clamp(fa, 0.0, 1.0) * (0.55 + 0.4 * exp(-df / 9000.0)));
     // wisps lifting off the fog's top and thinning as they rise
-    float up = N(vec2(radians(b) * df / 520.0 + k * 0.37 + flow * 0.6, (e - T8 * 0.05) * 0.55)).b;
+    float up = N(vec2(radians(b) * dn / 520.0 + k * 0.37 + flow * 0.6, (e - T8 * 0.05) * 0.55)).b;
     float rise = smoothstep(0.58, 0.86, up) * smoothstep(ft + 1.8 + d / 6000.0, ft + 0.1, e) * smoothstep(ft - 0.3, ft + 0.2, e);
     col = mix(col, uFog, rise * 0.3 * uWet.y);
   }
@@ -235,18 +247,15 @@ void main(){
 
   // exposure
   col *= uWet.w;
-  // behind the photographs (uBack): a cool, quiet grade, and nothing brighter than lets the page's small grey text
-  // keep 4.5:1 over it: over the section's ground (about 0.09) at this opacity, the result stays under about 0.235
-  // (sRGB 60), its highlights eased down along a soft knee, never clipped
+  // behind the photographs (uBack): the backdrop's own palette keeps it dark (backdropLook); where the rain's veils or
+  // the fog's wisps would lift a little past the fog's own colour, a soft knee eases them down (never clipped), so the
+  // page's small grey text keeps about 4.4:1 everywhere over it
   if (uBack > 0.0){
     vec3 Y = vec3(0.2126, 0.7152, 0.0722);
-    // (the cool grade leads the dimming, so the warm sky never passes through brown over the blue-black ground)
-    vec3 g = mix(col, dot(col, Y) * vec3(0.86, 0.96, 1.16), 0.45 * sqrt(uBack));
-    float lmax = (0.235 - (1.0 - uVis) * 0.09) / max(uVis, 0.05);
-    float k0 = 0.6 * lmax;
-    float lg = dot(g, Y);
-    float lc = lg < k0 ? lg : k0 + (lmax - k0) * (1.0 - exp(-(lg - k0) / max(0.001, lmax - k0)));
-    col = mix(g, g * (lc / max(lg, 0.0001)), uBack);
+    float lmax = 0.235, k0 = 0.2;
+    float lg = dot(col, Y);
+    float lc = lg < k0 ? lg : k0 + (lmax - k0) * (1.0 - exp(-(lg - k0) / (lmax - k0)));
+    col = mix(col, col * (lc / max(lg, 0.0001)), smoothstep(0.5, 1.0, uBack));
   }
   // no edges: the still frame's floor fog thickens and sinks into the page's ground below (uEdge.zw, always z < w); a
   // sky fading in from the page above is uEdge.xy (always x < y; both frames now pass it off the canvas)
@@ -348,6 +357,51 @@ export function lookAt(w: Weather, alt: number, eye: number) {
   const ridge = mix(mix([36, 56, 90], [30, 46, 78], dusk), [12, 20, 40], night);
   const cloud = mix(mix(mix([196, 194, 194], [172, 174, 178], grey), [74, 84, 116], dusk), [30, 38, 64], night);
   return { fogTop, fogDensity, vis, cloudBase, cloudCover: w.low / 100, rain, exposure, skyTop, skyLow, airlight, fog, ridge, cloud };
+}
+
+type Look = ReturnType<typeof lookAt>;
+type Palette = Pick<Look, 'skyTop' | 'skyLow' | 'airlight' | 'fog' | 'ridge' | 'cloud'>;
+/**
+ * The backdrop behind the photographs: the same valley at dusk in its own dark palette, keyed by the sun's altitude
+ * (degrees) as the section's clock carries it toward night. Deep blue ridges, the far ones paler in the air between; the
+ * fog lying between them the palest thing in it; the sky a deep slate, paler toward the skyline, a little rose low
+ * around sunset. All of it dark enough for the photographs to glow against and for the page's texts to need nothing
+ * behind them: the fog, the brightest, keeps the room's body ink (#ebe7e0) at 9:1 and its small grey text (#a8a39a) at
+ * about 4.4:1; the sky, under the rail's texts, at 10:1 to 14:1 and 5:1 to 7:1. (The night ground is about 13 22 34;
+ * the backdrop fades out onto it at the section's foot.)
+ */
+const BACKDROP: ({ alt: number } & Palette)[] = [
+  { alt: 30, skyTop: [17, 27, 45], skyLow: [40, 53, 77], airlight: [32, 47, 72], fog: [42, 60, 90], ridge: [9, 16, 30], cloud: [28, 40, 60] },
+  { alt: 8, skyTop: [16, 25, 43], skyLow: [44, 50, 74], airlight: [30, 44, 68], fog: [41, 58, 88], ridge: [8, 15, 28], cloud: [26, 37, 57] },
+  { alt: 0, skyTop: [14, 22, 40], skyLow: [50, 44, 64], airlight: [26, 37, 60], fog: [38, 54, 83], ridge: [7, 13, 26], cloud: [23, 32, 51] },
+  { alt: -6, skyTop: [11, 18, 34], skyLow: [30, 32, 52], airlight: [20, 30, 50], fog: [31, 44, 70], ridge: [6, 11, 22], cloud: [18, 26, 42] },
+  { alt: -12, skyTop: [8, 13, 26], skyLow: [14, 19, 34], airlight: [13, 20, 34], fog: [20, 29, 48], ridge: [4, 8, 16], cloud: [12, 18, 30] },
+];
+const PALETTE_KEYS = ['skyTop', 'skyLow', 'airlight', 'fog', 'ridge', 'cloud'] as const;
+function backdropAt(alt: number): Palette {
+  const B = BACKDROP;
+  const pick = (a: Palette, b: Palette, k: number) => Object.fromEntries(PALETTE_KEYS.map((n) => [n, mix(a[n], b[n], k)])) as Palette;
+  if (alt >= B[0].alt) return B[0];
+  for (let i = 1; i < B.length; i++) if (alt >= B[i].alt) return pick(B[i - 1], B[i], smooth((B[i - 1].alt - alt) / (B[i - 1].alt - B[i].alt)));
+  return B[B.length - 1];
+}
+/**
+ * The look eased into the backdrop (k: 0 the title scene .. 1 the backdrop): the record's fog, air and rain stay; the
+ * colours go to the backdrop's palette and the exposure to its own (the palette carries the light). The cool grade
+ * leads, so the warm afternoon sky never passes through brown on its way to the dusk's blues.
+ */
+export function backdropLook(look: Look, alt: number, k: number): Look {
+  if (k <= 0) return look;
+  const pal = backdropAt(alt);
+  const cool = smooth(k * 2.5);
+  const to = (c: number[], p: number[]): RGB => {
+    const l = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+    const cc = mix(c, [l * 0.889, l * 1.01, Math.min(255, l * 1.232)], cool);
+    return mix(cc, p, k);
+  };
+  const out = { ...look, exposure: look.exposure + (1 - look.exposure) * k };
+  for (const n of PALETTE_KEYS) out[n] = to(look[n], pal[n]);
+  return out;
 }
 
 export class ValleyRenderer {
@@ -461,7 +515,7 @@ export class ValleyRenderer {
   /**
    * Draw the valley for a look into a canvas of `vw` x `vh` CSS px. `top`: the composition's top on the canvas (CSS px;
    * more sky above it); `edge`: the sky's fade in [from, to] and the fog foot [from, to], CSS px from the canvas top
-   * (each pair strictly increasing); `vis` the scene's opacity; `back` 0 the title scene .. 1 the quiet backdrop.
+   * (each pair strictly increasing); `vis` the scene's opacity; `back` 0 the title scene .. 1 the dark backdrop.
    */
   draw(look: ReturnType<typeof lookAt>, time: number, vw: number, vh: number, top: number, edge: [number, number, number, number], vis: number, back: number, breath: number) {
     const gl = this.gl;
@@ -514,30 +568,31 @@ export class ValleyRenderer {
 
 /**
  * The arrival scene at the head of the section, in viewport heights (V). _Valley.astro's CSS uses the same numbers
- * (the scene's 200vh, the title's sticky 8vh). ρ is the scene's top on screen over V (0 when the scene's top meets the
+ * (the scene's 170vh, the title's sticky 8vh). ρ is the scene's top on screen over V (0 when the scene's top meets the
  * top of the screen, negative after); `a` is the fog passage's place (_mountains-fog.ts; a = 2.3 - ρ).
  * - The title comes up once the fog has wholly gone (clearAt: a = 2.3, ρ = 0), holds, and eases out over out0..out1.
- * - Then the valley settles into the section's backdrop over back0..back1 (lower in the frame, at `quiet` of its
- *   strength over the ground), while the lead comes up over lead0..lead1 at the foot of the screen; the rail comes
- *   back once the lead's top is above rail[0] of the screen (and goes again below rail[1]).
+ * - As it goes the light goes down on the valley into the section's backdrop over back0..back1 (its own dark palette,
+ *   backdropLook), and the scene's foot is already coming up: the lead (under the scene, at (ρ + height) V) is low on
+ *   the screen and comes up over lead0..lead1, the first row of photographs entering under it as the title finishes
+ *   going (no stretch of the backdrop alone). The rail comes back once the backdrop is at rail[1] of its way (and goes
+ *   again under rail[0]).
  * - The backdrop stays to the section's foot and fades out, all at once, as that foot rises from end[0] to end[1].
  * - The composition: over the title, the highest crest under the title's columns lies skyGap below the title; in the
- *   backdrop, the skyline as it mostly runs across the window (the median crest) lies at `low` of the screen. The
- *   backdrop's opacity is `quiet`, and its grade (in the shader) keeps it under the page's small grey text.
+ *   backdrop, the skyline as it mostly runs across the window (the median crest) lies at `low` of the screen (the
+ *   ridges fill the lower two thirds of the window).
  */
 export const SCENE = {
-  height: 2.0,
+  height: 1.7,
   titleTop: 0.08,
-  out0: -0.82,
-  out1: -0.94,
-  back0: -0.92,
-  back1: -1.24,
-  lead0: -1.08,
-  lead1: -1.2,
-  rail: [0.8, 0.86] as const,
-  quiet: 0.32,
+  out0: -0.8,
+  out1: -0.92,
+  back0: -0.8,
+  back1: -1.12,
+  lead0: -0.92,
+  lead1: -1.04,
+  rail: [0.85, 0.92] as const,
   skyGap: 0.06,
-  low: 0.55,
+  low: 0.36,
   end: [0.9, 0.3] as const,
 };
 
@@ -567,13 +622,14 @@ export function sceneAt(a: number, rho: number, V: number, sceneH: number, foot:
   const back = smooth((S.back0 - rho) / (S.back0 - S.back1));
   const valleyIn = smooth((a - A_COVER) / (A_SWAP - A_COVER));
   const end = smooth((foot - S.end[1] * V) / ((S.end[0] - S.end[1]) * V));
-  const valley = valleyIn * (1 + (S.quiet - 1) * back) * end;
+  const valley = valleyIn * end;
   return { title, lead, valley, back, capTop: (rho + sceneH) * V, drawn: valley > 0.001 };
 }
 
-/** Whether the rail is away: from the fog's full cover until the lead is up (a state with a margin each way). */
-export function railGone(a: number, capTop: number, V: number, was: boolean): boolean {
-  return a > (was ? A_COVER - 0.04 : A_COVER) && capTop > V * (was ? SCENE.rail[0] : SCENE.rail[1]);
+/** Whether the rail is away: from the fog's full cover until the backdrop is dark under it (a state with a margin
+ *  each way; its texts are the room's light inks). */
+export function railGone(a: number, back: number, was: boolean): boolean {
+  return a > (was ? A_COVER - 0.04 : A_COVER) && back < (was ? SCENE.rail[1] : SCENE.rail[0]);
 }
 
 /** The replay over the title: local minutes from 2 pm, record minutes a second of it being visible; it waits at
@@ -678,13 +734,13 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
       bottom = V * SCENE.titleTop + (last.getBoundingClientRect().bottom - tr.top);
     }
     titleShift = Math.min(V * 0.5, Math.max(-0.1 * V, bottom + SCENE.skyGap * V - yAt(skyline(data, vw, V, x0, x1, 1))));
-    lowShift = Math.max(titleShift, SCENE.low * V - yAt(skyline(data, vw, V, 0, vw, 0.5)));
+    lowShift = SCENE.low * V - yAt(skyline(data, vw, V, 0, vw, 0.5));
   };
 
   const render = (min: number, time: number, vw: number, V: number, top: number, edge: [number, number, number, number], vis: number, back: number) => {
     const w = weatherAt(opts.hours, min);
     const alt = sunAlt(opts.track, min);
-    const look = lookAt(w, alt, data.viewpoint.eye_m);
+    const look = backdropLook(lookAt(w, alt, data.viewpoint.eye_m), alt, back);
     r?.draw(look, time, vw, V, top, edge, vis, back, 60 + 50 * smooth((w.rh - 85) / 15));
     setClock(min, w);
   };
@@ -739,7 +795,7 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
       state.rho = rho;
       state.a = a;
       setTexts(now);
-      setRail(railGone(a, now.capTop, V, gone));
+      setRail(railGone(a, now.back, gone));
       const dt = lastNow < 0 ? 0 : Math.min(0.1, Math.max(0, (st.now - lastNow) / 1000));
       lastNow = st.now;
       if (!r) return;
@@ -774,7 +830,7 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
         drawn = false;
         return;
       }
-      // the replay runs only while the title's valley can be seen: it starts when the bank first breaks off it and
+      // the replay runs only while the title's valley can be seen: it starts when the bank first thins off it and
       // never carries time over from while it was off screen; the drift slows by half into the backdrop
       if (a >= DIS_START && now.back < 0.999) replayT += dt;
       driftT += dt * (1 - 0.5 * now.back);
@@ -787,9 +843,9 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
         lastDraw = 0;
       }
       // a time-lapse, not an animation: 30 frames a second over the title, 20 in the backdrop; a scroll that moves the
-      // composition or its strength is drawn at once (at most 60 a second)
+      // composition, its strength or its light is drawn at once (at most 60 a second)
       const shift = titleShift + (lowShift - titleShift) * now.back;
-      const moved = `${shift.toFixed(1)}:${now.valley.toFixed(3)}`;
+      const moved = `${shift.toFixed(1)}:${now.valley.toFixed(3)}:${now.back.toFixed(3)}`;
       const period = moved !== state.moved ? 16 : now.back > 0.999 ? 50 : 33;
       if (st.now - lastDraw < period) return;
       lastDraw = st.now;

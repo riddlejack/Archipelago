@@ -1,12 +1,12 @@
 ---
 // The head of the mountains section (slot `valley`): the arrival in the Blue Mountains as a full-screen scene. The fog
-// passage breaks up onto the Jamison Valley filling the window (drawn by _mountains-valley.ts on the room's fixed sky
+// passage thins away onto the Jamison Valley filling the window (drawn by _mountains-valley.ts on the room's fixed sky
 // host; the scene here is only its spacer); once the fog has wholly gone the section's title comes up in the valley's
-// pale sky, in dark ink, with nothing behind it; the scene holds for most of a screen of scroll; then the title goes,
-// the valley settles low and quiet into the section's backdrop, and the lead sentence with the replay's clock line and
-// its About comes up, followed by the photographs. What shows when is sceneAt() in _mountains-valley.ts, from the
-// scene's own rectangle; the numbers in the CSS below (200vh, 8vh) are SCENE's. This component also starts the
-// mountains layer (_mountains.ts) after first paint.
+// pale sky, in dark ink, with nothing behind it; the scene holds for most of a screen of scroll; then the title goes as
+// the light goes down on the valley into the section's dark backdrop, and the lead sentence with the replay's clock
+// line and its About comes straight up, the photographs right under it. What shows when is sceneAt() in
+// _mountains-valley.ts, from the scene's own rectangle; the numbers in the CSS below (170vh, 8vh) are SCENE's. This
+// component also starts the mountains layer (_mountains.ts) after first paint.
 import valley from '../../../atmosphere/records/generated/australia/valley.json';
 import { mountains } from './_records';
 import { milesText } from '../../../components/ledger/units';
@@ -75,10 +75,11 @@ const about = `The ridges are computed from the Copernicus elevation model, look
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  /* The scene: two screens of scroll with nothing in the column but the title (SCENE.height). */
+  /* The scene: 1.7 screens of scroll with nothing in the column but the title (SCENE.height); the lead under it is low
+     on the screen as the title goes. */
   .valley__scene {
     position: relative;
-    height: 200vh;
+    height: 170vh;
   }
   /* The title's track: the scene; the title is pinned 8vh from the top of the screen (SCENE.titleTop), and is only
      ever shown pinned (it comes up once the scene's top has reached the top of the screen). */

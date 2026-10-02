@@ -1,10 +1,11 @@
 // The fog passage between the coast and the Blue Mountains (slot `fog`, the 130vh gap; driven by _mountains.ts).
 //
 // Under the coast's last photograph (Untitled-10, late light and sea-spray haze) the haze thickens over the sand,
-// and a cloud bank of four layers (_mountains-cloud.ts) rises out of it, covers the screen and breaks up onto the
-// valley: holes open in it, grow and join, and what is left thins away, never along a straight line, and it is all
-// gone at DIS_END. It is warm white at the coast end and cools to blue-grey toward the mountains. Like the Abisko
-// whiteout it is anchored to the page:
+// and a cloud bank of four layers (_mountains-cloud.ts) rises out of it, covers the screen and thins away onto the
+// valley: everywhere at once and a little unevenly (its own noise, drifting), the valley showing through ever thinner
+// cloud, the last wisps lying low, in the valley's hollows; nothing is cut out of it, it never thins along a line, and
+// it is all gone at DIS_END. It is warm white at the coast end and cools to blue-grey toward the mountains. Like the
+// Abisko whiteout it is anchored to the page:
 // each layer's top line is a fixed function of the scroll, followed with only a short first-order lag (no spring, so
 // no overshoot or rebound), and it is the same going down and coming back up; its shapes never rescale with the
 // scroll, and it drifts sideways on its own clock. No layer rises above the gap's top line while that line is on
@@ -19,7 +20,7 @@
 // page; the ground turns while it covers the screen.
 //
 // Debug: ?fog=0.9 scrolls to that point of the passage (viewport heights scrolled since the gap's top met the
-// viewport's bottom: 0.5 the bank rising, about 1.52 covered, 1.6 the ground turns and it starts to break up, 2.3
+// viewport's bottom: 0.5 the bank rising, about 1.52 covered, 1.6 the ground turns and it starts to thin, 2.3
 // clear) and holds the follower on the scroll; ?fog=still forces the still bank; ?fog=off leaves it out.
 import type { LayerHosts, LayerState } from '../../../components/room/layers';
 import { governor, layerDpr, TIER_MAX } from '../../../components/room/governor';
@@ -58,12 +59,12 @@ const OPAQUE = 0.68;
 export const A_COVER = (1 + MOVING[3].c + OPAQUE) / MOVING[3].r;
 /** a at which the ground turns (well inside the cover) */
 export const A_SWAP = A_COVER + 0.08;
-/** the near layer breaks up from here (_mountains-cloud.ts, its dissolve 0..1) and is wholly gone at DIS_END */
+/** the near layer thins from here (_mountains-cloud.ts, its dissolve 0..1) and is wholly gone at DIS_END */
 export const DIS_START = A_SWAP + 0.02;
 export const DIS_END = 2.3;
 /**
  * Whether the bank has wholly gone from the screen (0..1) at a place in the passage (a): 0 while any of it can be
- * there. The breakup has no line to wait for, so a text the bank passes over (the valley's title, _mountains-valley.ts)
+ * there. The thinning has no line to wait for, so a text the bank passes over (the valley's title, _mountains-valley.ts)
  * waits for all of it. The still bank (reduced motion, phones) runs on 0.4 of a screen under the section's head; it is
  * gone once its foot has passed the top of the screen.
  */
@@ -72,6 +73,8 @@ export function clearAt(a: number, still = false): number {
   if (still) return smooth((a - (1 + 1.3 + STILL_RUN - 0.1)) / 0.1);
   return smooth((a - DIS_END) / 0.1);
 }
+/** how much the lower part of the screen (the valley's hollows) holds the thinning cloud longest (_mountains-cloud.ts) */
+const LEAN = 0.25;
 /** the near layer's shapes, a little long and flat (stratus), fixed: never rescaled while scrolling */
 const FRONT_STRETCH = 1.5;
 /** the still bank: layers' top lines in viewport heights below the gap's top; it runs on under the section's head */
@@ -139,12 +142,14 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
   };
   const aOf = (st: LayerState) => (st.scrollY + st.vh - gapTop) / st.vh;
 
-  const colours = (k: number): CloudColours => ({
+  // (dis: the clearing, 0..1: the valley is under the thinning cloud then, not the night ground, so the thin parts lose
+  // the night's tint early in it, while the cloud is still whole)
+  const colours = (k: number, dis = 0): CloudColours => ({
     day: mixRGB(WARM.day, COOL.day, k),
     lit: mixRGB(WARM.lit, COOL.lit, k),
     shade: mixRGB(WARM.shade, COOL.shade, k),
     night: groundRGB(),
-    nightK: 0.25 + 0.75 * k,
+    nightK: (0.25 + 0.75 * k) * (1 - smooth(dis / 0.25)),
   });
 
   const setSwap = (v: string) => {
@@ -254,7 +259,7 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
     const t = st.now / 1000;
     const gapTopScreen = gapTop - st.scrollY;
     const k = smooth((a - 0.5) / (DIS_START + 0.2 - 0.5));
-    // linear, so each step of scroll opens it by about the same amount; 1 (all gone) at DIS_END
+    // linear, so each step of scroll thins it by about the same amount; 1 (all gone) at DIS_END
     const dis = clamp01((a - DIS_START) / (DIS_END - DIS_START));
     const layers = MOVING.map((m, i): CloudLayer => {
       const edge = H * (1 + m.c - m.r * a);
@@ -263,15 +268,16 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
         ...m.look,
         edge,
         drift: t * m.v * (front ? 1 : 1 + i * 0.1),
-        // the near layer breaks up and thins away; the others are under it by then and go
+        // the near layer thins away; the others are under it by then and go
         dissolve: front ? dis : 0,
         alpha: front || !state.dark ? m.look.alpha : 0,
         stretch: front ? FRONT_STRETCH : 1,
       };
     });
     const haze = { k: 0.6 * smooth(a / 0.55) * (1 - smooth((a - 0.9) / 0.2)), top: gapTopScreen };
-    bank.draw(layers, colours(k), H, t, [1e6, 1], 0, haze, 0.6);
-    state.body = colours(k).day;
+    const col = colours(k, dis);
+    bank.draw(layers, col, H, t, [1e6, 1], 0, haze, LEAN);
+    state.body = col.day;
   };
 
   measure(first);
