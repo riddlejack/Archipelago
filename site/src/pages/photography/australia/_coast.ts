@@ -2,7 +2,8 @@
 // - the water passage between the library and the coast (_coast-water.ts, mounting pages/lab/_australia-water.ts)
 //   and the rail's fade over it;
 // - the sand page under the coast: grain, wind ripples, a cast by group, and the sun's shadows (_coast-sand.ts);
-// - the gull in its strip above Untitled-29 (_gull.ts, drawn by _gull-draw.ts);
+// - the gull in its strip above Untitled-29, and once a visit in the strip above the coast's last row (_gull.ts,
+//   drawn by _gull-draw.ts);
 // - the coast chart in the rail (_Chart.astro): moved into the rail's `chart` slot (_Rail.astro decides when it
 //   shows), its dot following the photograph in view.
 // Each runs on its own clock and rests while off screen. Nothing here covers a photograph.
@@ -96,9 +97,12 @@ registerRoomLayer('australia', {
     // the sand and the shadows
     const slot = hosts.slots.get('coast');
     if (coastSec && slot) tryMount('sand', () => (sand = mountSand({ section: coastSec!, slot, sun: payload.sun.coast.photos, still })));
-    // the gull
+    // the gull, and the strip above the coast's last row where it turns up once a visit (its cameo; it leaves as the
+    // fog gap comes up the screen)
     const strip = hosts.room.querySelector<HTMLElement>('[data-au-slot="gull"]');
-    if (strip) tryMount('gull', () => (gull = mountGull(strip, { periodS: record.periodS, forceStill: phone() })));
+    const cameo = hosts.room.querySelector<HTMLElement>('[data-au-slot="gull-cameo"]');
+    const fog = hosts.room.querySelector<HTMLElement>('[data-au-slot="fog"]');
+    if (strip) tryMount('gull', () => (gull = mountGull(strip, { periodS: record.periodS, forceStill: phone(), cameo: cameo ? { strip: cameo, fog } : null })));
     // the chart
     chart = hosts.room.querySelector<HTMLElement>('[data-chart]');
     const chartSlot = hosts.room.querySelector<HTMLElement>('[data-rail-slot="chart"]');

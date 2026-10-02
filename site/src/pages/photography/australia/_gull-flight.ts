@@ -10,6 +10,8 @@
 // page), getting smaller, and leaves the viewport at the top or the side; its y never increases. The return comes in
 // from above the top edge, descends, and ends exactly on the strip's own glide (the blend weight reaches 1 before the
 // flare), so the landing and the hand-back happen at the strip's position, wherever the page has been scrolled.
+//
+// The cameo (below) uses the same flight: the bird's strip changes while it is away, and nothing else does.
 
 export type Mode =
   | "sit"
@@ -369,6 +371,31 @@ export function groundZMax(
   const groundUp = (0.2 * 160) / 4.1; // cm on screen, the ground line above the strip's foot
   return (groundUp - belowCm - gutterPx / S) / Math.sin(alpha);
 }
+
+// ---- the cameo: once a visit, the bird turns up on the strip above the coast's last row ----
+//
+// Phases (logged with the modes, as `cameo:<phase>`): wait (the bird in its own strip; the cameo strip watched) ->
+// on (the bird belongs to the cameo strip: it flies in from above the top edge, lands, looks round, preens, settles)
+// -> over (it has left that strip, by the flight layer or unseen; it does not land there again) -> done (back in its
+// own strip, where it lands again after its usual absence once that strip is on the screen).
+
+export type CameoPhase = "wait" | "on" | "over" | "done";
+/** The fog passage's progress as _mountains-fog.ts counts it: viewport heights scrolled since the fog gap's top met
+ *  the viewport's bottom (0.5 the bank rising, about 1.5 the screen covered). */
+export const fogProgress = (gapTop: number, vh: number) => (vh - gapTop) / vh;
+/** The fog has come this far and the bird leaves. (The gap's top meets the viewport's bottom while the cameo strip is
+ *  still in the lower half of a 1200 px screen, before the row under it is wholly in view; at 0.42 the strip is near
+ *  the top of the screen, the row whole, and the bank's head well up from the bottom.) */
+export const FOG_LEAVE = 0.42;
+/** The cameo begins only while the fog is well short of that, so it is never a landing and an immediate departure. */
+export const FOG_START_MAX = 0.3;
+/** How long the cameo strip and the top of the row under it have been in view before the bird comes (s). */
+export const CAMEO_WAIT_S = 1;
+/** How much of the row under the cameo strip shows before that wait starts (px). */
+export const ROW_SEEN_PX = 120;
+/** The cameo strip is in view (all of it, with the top of the row under it) and the fog still low. */
+export const cameoInView = (top: number, bottom: number, vh: number, fog: number) =>
+  top >= 0 && bottom <= vh - ROW_SEEN_PX && fog < FOG_START_MAX;
 
 // ---- the shadow on the sand ----
 

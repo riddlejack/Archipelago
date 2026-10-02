@@ -7,6 +7,7 @@
 //   library-plan  a full-screen passage at the head of the library section
 //   water         inside the 250vh gap between the library and the coast
 //   gull          a strip in the SAND group, above its first row
+//   gull-cameo    a strip of the same height in THE CLIFFTOP group, above its last row (the gull turns up there once)
 //   fog           inside the 130vh gap between the coast and the mountains
 //   valley        a band at the head of the mountains section
 //   rail: map, plan, chart, profile (one instrument per section, the map on the opener, in the rail under the caption; _Rail.astro)
@@ -158,6 +159,7 @@ const COAST_ROWS: RoomItem[] = [
   pair(PHOTO.surf, PHOTO.stacks),
   pair(PHOTO.heathStacks, PHOTO.headland),
   { kind: 'row', maxVh: 52, cells: [{ id: PHOTO.lookout }, { id: PHOTO.shoulders }, { id: PHOTO.shouldersShot }] }, // the companions, height capped
+  slot('gull-cameo'), // the gull's one cameo (_gull.ts): a strip of sand above the last row, before the fog
   pair(PHOTO.coveCliffs, PHOTO.heath),
 ];
 

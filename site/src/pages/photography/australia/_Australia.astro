@@ -54,6 +54,7 @@ const payload = layerPayload();
       <WaterTitle slot={SLOTS.water.name} />
       <CoastLead slot="coast-lead" />
       <div slot={SLOTS.gull.name} class="au-slot au-slot--gull" data-au-slot={SLOTS.gull.name} aria-hidden="true"></div>
+      <div slot="gull-cameo" class="au-slot au-slot--gull au-slot--gull-cameo" data-au-slot="gull-cameo" aria-hidden="true"></div>
       <Flipbook slot="flipbook" />
       <div slot={SLOTS.fog.name} class="au-slot au-slot--gap" data-au-slot={SLOTS.fog.name} aria-hidden="true"></div>
       <Valley slot={SLOTS.valley.name} />
@@ -149,6 +150,19 @@ const payload = layerPayload();
   }
   .room[data-room='australia'] .visit > .au-slot--gull + :is(.row, .photo) {
     margin-top: 0;
+  }
+  /* The gull's cameo strip (_gull.ts), the head strip's height so the bird is drawn at the same size: its tallest pose
+     on the sand (the call, standing furthest back) stays a gutter clear of the row above. No cameo, no strip. */
+  .room[data-room='australia'] .visit > .au-slot--gull-cameo {
+    margin-top: 36px;
+  }
+  @media (max-width: 767px), (prefers-reduced-motion: reduce) {
+    .room[data-room='australia'] .visit > .au-slot--gull-cameo {
+      display: none;
+    }
+    .room[data-room='australia'] .visit > .au-slot--gull-cameo + .row {
+      margin-top: 12px;
+    }
   }
   .room[data-room='australia'] .visit > .au-slot--valley + .row {
     margin-top: 0;

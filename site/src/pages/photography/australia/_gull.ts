@@ -10,6 +10,15 @@
 // walks to a new spot, scrapes a hollow and settles. (The swash code remains but is off: Jack, October 1.)
 // It turns round as a bird does, stepping round on the spot; it never flips.
 //
+// Its one cameo (once a page visit): when the strip above the coast's last row (the clifftop pair, before the fog) and
+// the top of that row have been in view for a moment, the bird, unseen in its own strip far up the page (or already
+// away from it), becomes that strip's bird: it comes in from above the top edge over the photographs, lands, looks
+// round, preens, walks a few steps and settles in a hollow. When the fog has risen (FOG_LEAVE in _gull-flight.ts) it
+// finishes what it is doing and takes off, up and away over the photographs, and is gone; a click sends it off too,
+// as anywhere. It never lands on that strip again: once the strip is off screen it belongs to its own strip, where
+// it comes back after its usual absence. Scrolled far away before the fog, it leaves unseen. Each strip keeps its
+// own tracks, hollows and seed. Reduced motion and phones: no cameo (and no strip).
+//
 // Everything runs on the gull's own clock; scrolling does nothing to it. Keyboard: the strip is focusable; Enter or
 // Space makes it do something. Touch: a tap sends it walking. Phones and reduced motion: the gull sitting in its
 // hollow at the end of a short trail of tracks.
@@ -23,9 +32,14 @@ import { depth, drawGull, drawPrint, type FootPose, type GullPose, project, type
 import {
   awayTime,
   bodyOnStrip,
+  CAMEO_WAIT_S,
+  type CameoPhase,
+  cameoInView,
   departureAt,
   EDGES,
   flightView,
+  FOG_LEAVE,
+  fogProgress,
   GROUND_HALF_CM,
   groundZMax,
   type Mode,
@@ -102,12 +116,15 @@ const wrapPi = (a: number) => {
 const approach = (cur: number, tgt: number, dt: number, tau: number) => (dt <= 0 ? tgt : cur + (tgt - cur) * (1 - Math.exp(-dt / tau)));
 const win = (u: number, a: number, b: number, r = 0.12) => smooth((u - a) / r) * smooth((b - u) / r);
 
-export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: boolean }) {
+export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: boolean; cameo?: { strip: HTMLElement; fog: HTMLElement | null } | null }) {
   const cv = document.createElement('canvas');
   cv.className = 'au-gull';
   cv.style.cssText = 'position:absolute;left:0;top:0;display:block;pointer-events:none;';
-  slot.style.position = 'relative';
-  slot.appendChild(cv);
+  /** the strip the bird belongs to now: its own (`slot`), or during its cameo the strip above the coast's last row.
+   *  The canvas and the hint live in it; everything measured is measured from it. */
+  let at = slot;
+  at.style.position = 'relative';
+  at.appendChild(cv);
   const ctx = cv.getContext('2d')!;
   const qs = new URLSearchParams(location.search);
   const dbg = qs.get('gull');
@@ -121,15 +138,25 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   const layer = document.createElement('canvas');
   const lctx = layer.getContext('2d')!;
 
-  // keyboard and screen readers: the strip is one focusable control
-  slot.removeAttribute('aria-hidden');
-  slot.setAttribute('role', 'button');
-  slot.setAttribute('aria-label', 'A silver gull, drawn, sitting in a hollow in the sand. Press Enter or Space and it does something.');
-  slot.tabIndex = 0;
+  // keyboard and screen readers: the bird's strip is one focusable control (the cameo strip only while it is his)
+  const adopt = (el: HTMLElement) => {
+    el.removeAttribute('aria-hidden');
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', 'A silver gull, drawn, sitting in a hollow in the sand. Press Enter or Space and it does something.');
+    el.tabIndex = 0;
+  };
+  const release = (el: HTMLElement) => {
+    if (document.activeElement === el) el.blur();
+    el.removeAttribute('role');
+    el.removeAttribute('aria-label');
+    el.removeAttribute('tabindex');
+    el.setAttribute('aria-hidden', 'true');
+  };
+  adopt(slot);
   if (!document.getElementById('au-gull-style')) {
     const s = document.createElement('style');
     s.id = 'au-gull-style';
-    s.textContent = `.au-gull__hint{position:absolute;top:6px;margin:0;font:600 9.5px/1.4 ui-sans-serif,system-ui,-apple-system,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-muted);opacity:0;transition:opacity .6s ease;pointer-events:none}.au-gull__hint[data-on]{opacity:.9}.au-slot--gull{outline:none;cursor:pointer;border-radius:18px;transition:box-shadow .25s ease}.au-slot--gull:focus-visible{box-shadow:0 0 0 2px rgba(255,250,240,.55),0 0 18px 2px rgba(120,96,60,.28)}`;
+    s.textContent = `.au-gull__hint{position:absolute;top:6px;margin:0;font:600 9.5px/1.4 ui-sans-serif,system-ui,-apple-system,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-muted);opacity:0;transition:opacity .6s ease;pointer-events:none}.au-gull__hint[data-on]{opacity:.9}.au-slot--gull{outline:none;border-radius:18px;transition:box-shadow .25s ease}.au-slot--gull[tabindex]{cursor:pointer}.au-slot--gull:focus-visible{box-shadow:0 0 0 2px rgba(255,250,240,.55),0 0 18px 2px rgba(120,96,60,.28)}`;
     document.head.appendChild(s);
   }
 
@@ -137,7 +164,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   hint.className = 'au-gull__hint';
   hint.textContent = 'gone \u2014 toss him some seed';
   hint.setAttribute('aria-live', 'polite');
-  slot.appendChild(hint);
+  at.appendChild(hint);
 
   // ---- size ----
   let W = 0; // canvas css px
@@ -149,11 +176,17 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   let cr = 0;
   const view: View = { S: 2.6, ox: 0, gy: 112, alpha: ALPHA, dpr: 1 };
   const measure = () => {
-    const r = slot.getBoundingClientRect();
-    const photo = slot.nextElementSibling?.querySelector<HTMLElement>('.photo__stage');
-    const pr = photo?.getBoundingClientRect();
-    cl = pr ? pr.left - r.left : 24;
-    cr = pr ? pr.right - r.left : r.width - 24;
+    const r = at.getBoundingClientRect();
+    // the photograph under the strip (under the cameo strip, the row's photographs): their outer edges
+    let pl = Infinity;
+    let pr = -Infinity;
+    at.nextElementSibling?.querySelectorAll<HTMLElement>('.photo__stage').forEach((p) => {
+      const q = p.getBoundingClientRect();
+      pl = Math.min(pl, q.left);
+      pr = Math.max(pr, q.right);
+    });
+    cl = pl < pr ? pl - r.left : 24;
+    cr = pl < pr ? pr - r.left : r.width - 24;
     vw = document.documentElement.clientWidth;
     vh = window.innerHeight;
     const w = Math.round(Math.max(r.width, vw - r.left));
@@ -362,6 +395,26 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   };
   const log: { t: number; from: string; to: string; why: string }[] = [];
   let why = '';
+  // the cameo (see the head of this file and _gull-flight.ts): its phase, logged with the modes
+  const cameoStrip = o.cameo?.strip ?? null;
+  const fogGap = o.cameo?.fog ?? null;
+  let cameoPhase: CameoPhase = cameoStrip && !dbgMode && !manual ? 'wait' : 'done';
+  /** st.now (ms) since when the cameo strip has been in view, or -1 */
+  let cameoSince = -1;
+  /** on the cameo strip, what it does after landing (then it settles) */
+  let cameoActs: Act[] = [];
+  let cameoSettle = false;
+  const setPhase = (p: CameoPhase, w: string) => {
+    log.push({ t: Math.round(clock * 100) / 100, from: `cameo:${cameoPhase}`, to: `cameo:${p}`, why: w });
+    if (log.length > 400) log.shift();
+    cameoPhase = p;
+    if (p !== 'on') {
+      cameoActs = [];
+      cameoSettle = false;
+    }
+    // gone from the cameo strip: it is plain sand again (its tracks stay drawn until it is off screen)
+    if (p === 'over' && at !== slot) release(at);
+  };
   const setMode = (m: Mode, forced = false) => {
     if (m === mode) return;
     if (import.meta.env.DEV && !forced && !dbgMode && !EDGES[mode].includes(m)) console.warn(`gull: unlisted transition ${mode} -> ${m} (${why})`);
@@ -369,6 +422,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     if (m === 'land') touchedDown = false;
     log.push({ t: Math.round(clock * 100) / 100, from: mode, to: m, why });
     if (log.length > 400) log.shift();
+    // leaving the cameo strip, for whatever reason (the fog, a click, a chase): the cameo is over
+    if (m === 'run' && cameoPhase === 'on') setPhase('over', why ? `took off (${why})` : 'took off');
     why = '';
     if (mode === 'sit' || mode === 'settle') {
       // the hollow stays in the sand when it gets up
@@ -410,13 +465,16 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   };
 
   // ---- pointer, touch and keys ----
+  /** input counts on the bird's strip only (and not on the cameo strip once he has left it for good) */
+  const strips = cameoStrip ? [slot, cameoStrip] : [slot];
+  const live = (el: EventTarget | null) => el === at && !(at !== slot && cameoPhase !== 'on');
   const onDown = (e: PointerEvent) => {
-    if (e.pointerType === 'mouse') return;
+    if (e.pointerType === 'mouse' || !live(e.currentTarget)) return;
     const r = cv.getBoundingClientRect();
     tapAt = e.clientX - r.left;
     tapY = e.clientY - r.top;
   };
-  slot.addEventListener('pointerdown', onDown);
+  for (const el of strips) el.addEventListener('pointerdown', onDown);
   let tapY = 0;
   /** A few chips, tossed from (px, py) in canvas px: they arc out and land on the sand near there. */
   const toss = (px: number, py: number) => {
@@ -472,13 +530,14 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     toss(Math.min(cr - 20, Math.max(cl + 20, q[0])), EXT + H * 0.25);
   };
   // every click, tap and Enter or Space on the strip tosses a few chips, in any state
-  slot.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
+  const onKey = (e: KeyboardEvent) => {
+    if ((e.key === 'Enter' || e.key === ' ') && live(e.currentTarget)) {
       e.preventDefault();
       why = 'key';
       tossNear();
     }
-  });
+  };
+  for (const el of strips) el.addEventListener('keydown', onKey);
   /** on the bird (its drawn box, with a little margin) */
   const onBird = (x: number, y: number) => mode !== 'away' && mode !== 'fly' && x >= box.x0 - 8 && x <= box.x1 + 8 && y >= box.y0 - 8 && y <= box.y1 + 8;
   /** click the bird: alarm, a short run, and off; click the sand: seed lands there */
@@ -495,11 +554,12 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     why = how;
     toss(x, y);
   };
-  slot.addEventListener('click', (e) => {
-    if ((e as PointerEvent).pointerType === 'touch') return;
+  const onClick = (e: MouseEvent) => {
+    if ((e as PointerEvent).pointerType === 'touch' || !live(e.currentTarget)) return;
     const r = cv.getBoundingClientRect();
     press(e.clientX - r.left, e.clientY - r.top, 'click');
-  });
+  };
+  for (const el of strips) el.addEventListener('click', onClick);
 
   // ---- the swash ----
   const crest = (t: number) => {
@@ -586,7 +646,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     const vel = ptr && lastVel ? lastVel : [0, 0];
     const toward = ptr && pv > 1 ? ((g[0] - ptr.x) * vel[0] + (g[1] - ptr.y) * vel[1]) / (Math.hypot(g[0] - ptr.x, g[1] - ptr.y) * Math.hypot(vel[0], vel[1]) + 1e-6) : 0;
     const inStrip = !!ptr && ptr.y > EXT - 10 && ptr.y < BOT + 10 && ptr.x > cl - 10 && ptr.x < cr + 10;
-    if (!dbgMode && mode === 'away' && inStrip && !wasInStrip && !tossedThisAbsence && ptr) {
+    if (!dbgMode && mode === 'away' && at === slot && inStrip && !wasInStrip && !tossedThisAbsence && ptr) {
       // back into the strip while it is gone: a few chips, to bring it back
       tossedThisAbsence = true;
       why = 'reentry';
@@ -729,14 +789,26 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
           startAct(queued);
           queued = null;
         }
+        if (cameoSettle && !act && t > nextAct && !dbgMode && calm > 3) {
+          // the cameo, after its look round and its preen: a few steps to a spot of its own, a hollow, and it settles
+          cameoSettle = false;
+          const span = maxX() - minX();
+          goTo(P.x + (P.x > (minX() + maxX()) / 2 ? -1 : 1) * span * (0.05 + 0.05 * hash(t)), lerp(-4, 8, hash(t * 0.91)));
+          settleAfter = true;
+          setMode('walk');
+          break;
+        }
         if (!act && t > nextAct && !dbgMode) {
-          // first a look back where it came from (or at the pointer), then something of its own
+          // first a look back where it came from (or at the pointer), then something of its own; on the cameo strip,
+          // a look round and then a preen
           const r0 = hash(t * 1.7);
-          const pick: Act = calm < 4 ? (wary > 0.2 ? 'eye' : 'look') : r0 < 0.24 ? 'peck' : r0 < 0.44 ? 'preen' : r0 < 0.6 ? 'stretch' : r0 < 0.78 ? 'call' : 'look';
+          const script = cameoActs.length && calm >= 4 ? cameoActs.shift()! : null;
+          if (script && !cameoActs.length) cameoSettle = true;
+          const pick: Act = script ?? (calm < 4 ? (wary > 0.2 ? 'eye' : 'look') : r0 < 0.24 ? 'peck' : r0 < 0.44 ? 'preen' : r0 < 0.6 ? 'stretch' : r0 < 0.78 ? 'call' : 'look');
           startAct(pick);
         }
         // left alone, it walks to a new spot to settle
-        if (!dbgMode && calm > 11 && !act && modeT > 7) {
+        if (!dbgMode && calm > 11 && !act && modeT > 7 && !cameoSettle && !cameoActs.length) {
           const span = maxX() - minX();
           const nx = lerp(minX(), maxX(), 0.15 + 0.7 * hash(t * 0.37));
           goTo(Math.abs(nx - P.x) < span * 0.12 ? P.x + (P.x > (minX() + maxX()) / 2 ? -1 : 1) * span * 0.2 : nx, lerp(-6, 10, hash(t * 0.91)));
@@ -838,9 +910,10 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         wantY = 28;
         wantTuck = 1;
         wantSpread = 1;
-        // it comes back only to a strip that is on the screen (off screen, it waits)
+        // it comes back only to a strip that is on the screen (off screen, it waits), and never to the cameo strip once
+        // it has left it
         const stripOn = sOY + EXT < vh && sOY + BOT > 0;
-        if (modeT > awayFor && stripOn) {
+        if (modeT > awayFor && stripOn && (at === slot || cameoPhase === 'on')) {
           setMode('land');
           const food2 = chips.filter((c) => c.landed && !c.eaten);
           const fx2 = food2.length ? food2.reduce((a2, c) => a2 + c.p[0], 0) / food2.length : lerp(minX() + 20, maxX() - 30, 0.25 + 0.6 * hash(t * 3.3));
@@ -950,7 +1023,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       const u = act.t / ACT_DUR[act.name];
       if (u >= 1) {
         act = null;
-        nextAct = t + 2.2 + 3.5 * hash(t * 1.9);
+        // (the cameo's look, preen and settling follow one another with shorter pauses)
+        nextAct = t + (cameoActs.length || cameoSettle ? 0.6 + 0.5 * hash(t * 1.9) : 2.2 + 3.5 * hash(t * 1.9));
       } else {
         switch (act.name) {
           case 'peck': {
@@ -1263,7 +1337,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     // nothing changed on the sand (and, on the ground, in the pose): nothing is drawn, the canvas holds
     const sig = [inAir || mode === 'away' ? mode : poseSig(), prints.length, Math.floor(t / 4), chips.map((c) => (c.eaten ? 'e' : c.landed ? 'l' : `${q2(c.p[0])},${q2(c.p[1])}`)).join(''), flecks.length, W, H, sh.a < 0.004 ? '0' : `${Math.round(sh.x)},${Math.round(sh.y)},${Math.round(sh.a * 200)},${Math.round(sh.w)}`].join('|');
     // the hint, while it is gone (kept up to date even when nothing is redrawn)
-    const gone = mode === 'away' && modeT > 0.6 && !still;
+    const gone = mode === 'away' && modeT > 0.6 && !still && at === slot;
     if (gone !== (hint.dataset.on !== undefined)) {
       if (gone) hint.dataset.on = '';
       else delete hint.dataset.on;
@@ -1356,10 +1430,10 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       if (gw > 0 && gh > 0) ctx.drawImage(layer, gx0, gy0, gw, gh, gx0, gy0, gw, gh);
       ctx.restore();
       // the focus ring follows the bird
-      slot.style.setProperty('--gx0', `${(box.x0 - 8).toFixed(0)}px`);
-      slot.style.setProperty('--gy0', `${Math.max(2, box.y0 - EXT - 8).toFixed(0)}px`);
-      slot.style.setProperty('--gw', `${(box.x1 - box.x0 + 16).toFixed(0)}px`);
-      slot.style.setProperty('--gh', `${(Math.min(H - 2, box.y1 - EXT + 8) - Math.max(2, box.y0 - EXT - 8)).toFixed(0)}px`);
+      at.style.setProperty('--gx0', `${(box.x0 - 8).toFixed(0)}px`);
+      at.style.setProperty('--gy0', `${Math.max(2, box.y0 - EXT - 8).toFixed(0)}px`);
+      at.style.setProperty('--gw', `${(box.x1 - box.x0 + 16).toFixed(0)}px`);
+      at.style.setProperty('--gh', `${(Math.min(H - 2, box.y1 - EXT + 8) - Math.max(2, box.y0 - EXT - 8)).toFixed(0)}px`);
     }
     // sand kicked back
     ctx.save();
@@ -1598,6 +1672,115 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     }
   };
 
+  // ---- the cameo: the bird changes strips only while it is away, never on the screen ----
+  const marks = new Map<HTMLElement, { prints: Print[]; hollows: Hollow[]; chips: Chip[] }>();
+  /** the bird now belongs to strip `el`: each strip keeps its own tracks, hollows and seed; the canvas and the hint
+   *  go with the bird (so a strip is left only once it is off screen, or before anything is drawn on it) */
+  const moveTo = (el: HTMLElement) => {
+    if (el === at) return;
+    marks.set(at, { prints: prints.splice(0), hollows: hollows.splice(0), chips: chips.splice(0) });
+    const m = marks.get(el);
+    if (m) {
+      prints.push(...m.prints);
+      hollows.push(...m.hollows);
+      chips.push(...m.chips);
+      marks.delete(el);
+    }
+    flecks.length = 0;
+    swashes.length = 0;
+    wet.length = 0;
+    release(at);
+    adopt(el);
+    at = el;
+    el.style.position = 'relative';
+    el.appendChild(cv);
+    el.appendChild(hint);
+    delete hint.dataset.on;
+    // re-measured, and the canvas sized and cleared, on this frame
+    W = 0;
+    H = 0;
+    lastSig = '';
+    lastFSig = '';
+    wasInStrip = true;
+  };
+  const fogNow = (vh: number) => (fogGap ? fogProgress(fogGap.getBoundingClientRect().top, vh) : 0);
+  const offScreen = (r: DOMRect, vh: number) => r.bottom < -60 || r.top > vh + 60;
+  /** the cameo begins: the bird leaves its own strip unseen (or is already away from it) and comes to the cameo strip */
+  const beginCameo = () => {
+    why = 'cameo';
+    const wasPlaced = placed;
+    placed = true;
+    if (mode !== 'away') {
+      setMode('away', true);
+      awayFor = 0.6; // its flight pose settles, unseen, before it comes in
+    } else awayFor = Math.min(awayFor, modeT + 0.6);
+    // never seen in its own strip: no hollow left there
+    if (!wasPlaced) hollows.length = 0;
+    act = null;
+    queued = null;
+    settleAfter = false;
+    foraging = false;
+    tossedThisAbsence = true;
+    moveTo(cameoStrip!);
+    cameoActs = ['look', 'preen'];
+    cameoSettle = false;
+    setPhase('on', 'row in view');
+  };
+  /** gone from the cameo strip unseen (it is off screen): away, for its usual absence */
+  const leaveUnseen = (w: string) => {
+    why = w;
+    setMode('away', true);
+    awayFor = awayTime(false, hash(clock * 1.3));
+    act = null;
+    queued = null;
+    settleAfter = false;
+    foraging = false;
+    setPhase('over', `${w}, unseen`);
+  };
+  /** each frame, before anything else (cheap: a rectangle or two, and only while the cameo is pending or on) */
+  const cameoFrame = (st: LayerState) => {
+    if (!cameoStrip || cameoPhase === 'done') return;
+    if (cameoPhase === 'wait') {
+      const r = cameoStrip.getBoundingClientRect();
+      if (!(r.height > 0 && cameoInView(r.top, r.bottom, st.vh, fogNow(st.vh)))) {
+        cameoSince = -1;
+        return;
+      }
+      if (cameoSince < 0) cameoSince = st.now;
+      // it leaves its own strip only unseen (that strip far off screen) and never in the middle of a flight
+      if (st.now - cameoSince >= CAMEO_WAIT_S * 1000 && !onFlightLayer(mode) && offScreen(slot.getBoundingClientRect(), st.vh)) beginCameo();
+      return;
+    }
+    const r = cameoStrip.getBoundingClientRect();
+    const gone = offScreen(r, st.vh);
+    if (cameoPhase === 'on') {
+      const fog = fogNow(st.vh) >= FOG_LEAVE;
+      const far = r.bottom < -st.vh || r.top > 2 * st.vh;
+      if (fog || far) {
+        if (mode === 'away') {
+          // not landed yet: it does not come
+          setPhase('over', fog ? 'fog' : 'far');
+        } else if (gone) {
+          if (!onFlightLayer(mode)) leaveUnseen(fog ? 'fog' : 'far');
+        } else if (fog && !act && (mode === 'sit' || mode === 'stand' || mode === 'walk' || mode === 'forage')) {
+          // on the screen with the fog up: once it has finished what it is doing, alarm, the run, and off (the run
+          // ends the cameo, in setMode)
+          why = 'fog';
+          alarmFrom = null;
+          setMode('alarm');
+        }
+      }
+    }
+    // over: once that strip is off screen, the bird (away) belongs to its own strip again, and its absence is counted
+    // there (on that strip's clock, which runs only while it is on the screen)
+    if (cameoPhase === 'over' && gone && mode === 'away') {
+      moveTo(slot);
+      awayFor = modeT + awayTime(chips.some((c) => !c.eaten), hash(clock * 2.1));
+      tossedThisAbsence = false;
+      setPhase('done', 'home');
+    }
+  };
+
   // ---- the loop ----
   const run = (st: LayerState, dt: number) => {
     const still = o.forceStill || st.reducedMotion || st.vw < 768;
@@ -1635,7 +1818,9 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     },
     mode: (m: Mode) => setMode(m, true),
     flight: () => ({ x: fa.x, y: fa.y, k: fa.k, shown: fShown, origin: fOrg, strip: [sOX, sOY], landW }),
-    state: () => ({ mode, modeT, x: P.x, z: P.z, yaw: P.yaw, bodyY: P.bodyY, act: act?.name ?? null, prints: prints.length, box, S: view.S, W, H, cl, cr, swashes: swashes.length }),
+    state: () => ({ mode, modeT, x: P.x, z: P.z, yaw: P.yaw, bodyY: P.bodyY, act: act?.name ?? null, prints: prints.length, box, S: view.S, W, H, cl, cr, swashes: swashes.length, strip: at === slot ? 'own' : 'cameo' }),
+    /** the cameo: its phase, how long its strip has been in view, the fog's progress */
+    cameo: () => ({ phase: cameoPhase, inViewS: cameoSince < 0 || cameoPhase !== 'wait' ? 0 : (performance.now() - cameoSince) / 1000, fog: fogGap ? fogProgress(fogGap.getBoundingClientRect().top, innerHeight) : null, strip: at === slot ? 'own' : 'cameo' }),
     pointer: () => pointer,
     set: (k: string, v: number) => ((P as unknown as Record<string, number>)[k] = v),
   };
@@ -1644,7 +1829,9 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   return {
     frame(st: LayerState) {
       lastSt = st;
-      const r = slot.getBoundingClientRect();
+      const still = o.forceStill || st.reducedMotion || st.vw < 768;
+      if (!still) cameoFrame(st);
+      const r = at.getBoundingClientRect();
       // off screen it rests; but a bird in the air finishes its flight (in viewport space, over whatever is there)
       if ((r.bottom < -60 || r.top > st.vh + 60) && !onFlightLayer(mode)) {
         lastT = st.now;
@@ -1652,7 +1839,6 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         return;
       }
       measure();
-      const still = o.forceStill || st.reducedMotion || st.vw < 768;
       const dt = lastT ? Math.min(0.05, Math.max(0, (st.now - lastT) / 1000)) : 0;
       lastT = st.now;
       if (manual) {
@@ -1674,8 +1860,16 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     },
     wants(st: LayerState) {
       if (onFlightLayer(mode) && !manual) return true;
-      const r = slot.getBoundingClientRect();
-      return r.bottom > -60 && r.top < st.vh + 60;
+      // gone from the cameo strip for good: nothing there to move (a scroll's frame takes it home)
+      if (at !== slot && cameoPhase !== 'on' && mode === 'away') return false;
+      const r = at.getBoundingClientRect();
+      if (r.bottom > -60 && r.top < st.vh + 60) return true;
+      // the cameo strip on the screen before the bird has come: the moment it has been there is timed
+      if (cameoPhase === 'wait' && cameoStrip && !(o.forceStill || st.reducedMotion || st.vw < 768)) {
+        const c = cameoStrip.getBoundingClientRect();
+        return c.height > 0 && c.bottom > 0 && c.top < st.vh;
+      }
+      return false;
     },
     depthOf: () => depth(view, [P.x, P.bodyY, P.z]),
   };
