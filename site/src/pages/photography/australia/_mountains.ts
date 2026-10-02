@@ -224,6 +224,7 @@ registerRoomLayer('australia', {
             track: data.sun.mountains.track,
             sky: hosts.sky,
             covered: () => !!fog?.state.covered,
+            fogA: () => (fog ? fog.state.a : null),
           });
           if (!v) return;
           dbg.valley = v.state;

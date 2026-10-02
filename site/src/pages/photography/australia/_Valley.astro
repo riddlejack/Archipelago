@@ -1,41 +1,48 @@
 ---
-// The head of the mountains section (slot `valley`): the Jamison Valley in fog, drawn by _mountains-valley.ts into
-// the canvas here, with its lead sentence, the replay's clock line and an About disclosure under it. This component
-// also starts the mountains layer (_mountains.ts) after first paint.
+// The head of the mountains section (slot `valley`): the arrival in the Blue Mountains as a full-screen scene. The fog
+// passage clears onto the Jamison Valley filling the window (drawn by _mountains-valley.ts on the room's fixed sky
+// host; the scene here is only its spacer), with the section's title over it; the scene holds for a screen of scroll;
+// then the title eases out, the valley's floor fog rises into the section's dark ground, and the lead sentence with
+// the replay's clock line and its About comes up, followed by the photographs. What shows when is sceneAt() in
+// _mountains-valley.ts, from the scene's own rectangle; the numbers in the CSS below (180vh, 16vh) are SCENE's.
+// This component also starts the mountains layer (_mountains.ts) after first paint.
 import valley from '../../../atmosphere/records/generated/australia/valley.json';
 import { mountains } from './_records';
-import { milesText, feetText } from '../../../components/ledger/units';
+import { milesText } from '../../../components/ledger/units';
 import PassageTitle from './_PassageTitle.astro';
 import About from './_About.astro';
 
-const v = valley.viewpoint;
 const far = Math.max(...valley.dist[valley.dist.length - 1]) * 10;
 const inches = (mm: number) => Math.round((mm / 25.4) * 100) / 100;
 const wettest = [...mountains.hours].sort((a, b) => (b.precipitation as number) - (a.precipitation as number))[0];
+const about = `The ridges are computed from the Copernicus elevation model, looking south-west across the Jamison Valley from the cliff edge near Wentworth Falls: nine layers of skyline, the nearest under half a mile away and the farthest about ${milesText(far / 1000)}, drawn one and a half times their true height. The rain, the fog and the light follow the modelled record for that afternoon (ECMWF, through Open-Meteo), replayed on their own; their shapes are drawn.`;
 ---
 
 <div class="au-slot au-slot--valley valley" data-au-slot="valley">
-  <div class="valley__frame" data-valley-frame>
-    <PassageTitle
-      name="valley"
-      kicker="19 March 2026 · New South Wales"
-      title="The Blue Mountains"
-      lines={['These ridges are computed from elevation data and drawn in code. The fog replays that afternoon’s weather: rain between two and three, then cloud closing in.']}
-    />
+  <div class="valley__scene" data-valley-frame>
+    <div class="valley__titles">
+      <div class="vt" data-valley-title>
+        <PassageTitle
+          name="valley"
+          kicker="19 March 2026 · New South Wales"
+          title="The Blue Mountains"
+          lines={['Everything you see here is drawn in code.', 'The ridges are computed from satellite elevation data; the fog replays that afternoon’s weather, hour by hour.']}
+        />
+        <div class="vt__more">
+          <About label="How?" class="vt__how"><p>{about}</p></About>
+          <p class="vt__clock" data-valley-clock aria-live="off">
+            Replaying <span data-c-time>2:00 pm</span><span aria-hidden="true"> · </span><span data-c-rh>humidity 94%</span><span aria-hidden="true"> · </span><span data-c-word>light rain</span>
+          </p>
+        </div>
+      </div>
+    </div>
   </div>
   <div class="valley__cap" data-valley-cap>
     <p class="valley__lead">The Jamison Valley that afternoon: a third of an inch of rain between two and three, then fog.</p>
     <p class="valley__clock" data-valley-clock aria-live="off">
-      <span class="valley__tip au-tip" tabindex="0" data-tip="The valley replays the afternoon of 19 March 2026 on its own, 2 pm to 8 pm, about five minutes of the record each second.">Replaying</span>&nbsp;<span data-c-time>5:40 pm</span><span aria-hidden="true"> · </span><span class="valley__tip au-tip" tabindex="0" data-tip="Relative humidity at 6 ft, modelled for that hour (ECMWF IFS, through Open-Meteo), eased between hours. At 100% the air is saturated and fog forms."><span data-c-rh>humidity 96%</span></span><span aria-hidden="true"> · </span><span class="valley__tip au-tip" tabindex="0" data-tip={`The modelled rain in that hour: ${inches(wettest.precipitation as number)} in between two and three, then drizzle, and none after seven. Fog once the air is saturated.`}><span data-c-word>drizzle</span></span>
+      <span class="valley__tip au-tip" tabindex="0" data-tip="The valley replays the afternoon of 19 March 2026 on its own, 2 pm to 8 pm, about four and a half minutes of the record each second it is on screen.">Replaying</span>&nbsp;<span data-c-time>5:40 pm</span><span aria-hidden="true"> · </span><span class="valley__tip au-tip" tabindex="0" data-tip="Relative humidity at 6 ft, modelled for that hour (ECMWF IFS, through Open-Meteo), eased between hours. At 100% the air is saturated and fog forms."><span data-c-rh>humidity 96%</span></span><span aria-hidden="true"> · </span><span class="valley__tip au-tip" tabindex="0" data-tip={`The modelled rain in that hour: ${inches(wettest.precipitation as number)} in between two and three, then drizzle, and none after seven. Fog once the air is saturated.`}><span data-c-word>drizzle</span></span>
     </p>
-    <About label="About this valley" class="valley__about">
-      <p>
-        The ridges are computed from the Copernicus elevation model, looking south-west across the Jamison Valley from the cliff edge near
-        Wentworth Falls: nine layers of skyline, the nearest under half a mile away and the farthest about {milesText(far / 1000)}, drawn one
-        and a half times their true height. The rain, the fog and the light follow the modelled record for that afternoon, replayed on their
-        own; their shapes are drawn.
-      </p>
-    </About>
+    <About label="About this valley" class="valley__about"><p>{about}</p></About>
   </div>
 </div>
 
@@ -50,26 +57,124 @@ const wettest = [...mountains.hours].sort((a, b) => (b.precipitation as number) 
   :global(.room[data-room='australia']) .valley.au-slot--valley {
     height: auto;
     box-sizing: border-box;
-    padding: 0 24px;
+    padding: 0;
   }
-  /* The valley itself is drawn behind the page across the whole window (_mountains-valley.ts); this is the room it
-     takes in the column, with no box of its own. */
-  .valley__frame {
-    position: relative;
-    height: calc(80vh - 104px);
-    min-height: 320px;
-  }
+  /* The section's small date line: the title carries the date, so the line is for screen readers only (it would
+     otherwise sit on screen over the scene). */
   :global(.room[data-room='australia'] #mountains > .visit__label) {
-    position: relative;
-    z-index: 2;
-    filter: opacity(calc(1 - var(--title-k, 0)));
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
+  /* The scene: a screen and four fifths of scroll with nothing in the column but the title (SCENE.height). */
+  .valley__scene {
+    position: relative;
+    height: 180vh;
+  }
+  /* The title's track: from a third of a screen above the scene (so it is already pinned when the fog thins off it)
+     to the scene's foot; the title is pinned 16vh from the top of the screen (SCENE.titleTop). */
+  .valley__titles {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -35vh;
+    bottom: 0;
+    box-sizing: border-box;
+    padding: 0 24px;
+    pointer-events: none;
+  }
+  .vt {
+    position: sticky;
+    top: 16vh;
+    z-index: 3;
+    max-width: min(640px, 80%);
+    color: #f3efe6;
+    pointer-events: none;
+  }
+  /* the shared title sits in this pinned block, so it is not pinned itself */
+  .vt :global(.au-passage-title) {
+    position: relative;
+    top: auto;
+    max-width: none;
+  }
+  /* A soft local shade behind the whole block (the component's own shade covers only its middle): a rounded field
+     blurred by 40 px, reaching 90 px past the words, so every word has it at nearly full strength (sceneAt's test
+     computes the contrast: at least 4.5:1 over the brightest fog and sky the valley draws). */
+  .vt::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -90px;
+    border-radius: 140px;
+    background: rgb(10 18 30 / 0.7);
+    filter: blur(40px);
+    opacity: var(--pt-k, 1);
+    will-change: opacity;
+    pointer-events: none;
+  }
+  .vt__more {
+    margin-top: 14px;
+    opacity: var(--pt-k, 1);
+    pointer-events: auto;
+    text-shadow:
+      0 0 14px rgb(8 14 24 / 0.7),
+      0 0 3px rgb(8 14 24 / 0.6);
+  }
+  .vt .vt__more :global(.au-about),
+  .vt .vt__more :global(.au-about > summary),
+  .vt .vt__more :global(.au-about__body) {
+    color: #f3efe6;
+  }
+  .vt .vt__more :global(.au-about > summary) {
+    font-size: 13px;
+    letter-spacing: 0.04em;
+  }
+  .vt .vt__more :global(.au-about__body) {
+    max-width: 52ch;
+    font-size: 13px;
+  }
+  .vt__clock {
+    margin: 6px 0 0;
+    font: 400 13px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+    opacity: 0.9;
+  }
+  /* The lines arrive one after another the first time the title is up (Abisko's title moment): a fade, no movement.
+     Without the script everything is simply there. */
+  .vt[data-wait] :global(.au-passage-title__line),
+  .vt[data-wait] .vt__more > * {
+    opacity: 0;
+  }
+  .vt[data-in] :global(.au-passage-title__line),
+  .vt[data-in] .vt__more > * {
+    opacity: 1;
+    transition: opacity 1100ms ease;
+  }
+  .vt[data-in] :global(.au-passage-title__line:nth-of-type(2)) {
+    transition-delay: 600ms;
+  }
+  .vt[data-in] :global(.au-passage-title__line:nth-of-type(3)) {
+    transition-delay: 1500ms;
+  }
+  .vt[data-in] .vt__more > * {
+    transition-delay: 2400ms;
+  }
+  .vt[data-in] .vt__more > .vt__clock {
+    opacity: 0.9;
+  }
+
   .valley__cap {
     position: relative;
-    padding: 12px 0 22px;
+    box-sizing: border-box;
+    padding: 12px 24px 22px;
     font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
     color: var(--ink-muted);
-    max-width: 72ch;
+    max-width: calc(72ch + 48px);
   }
   .valley__lead {
     margin: 0 0 3px;
@@ -87,12 +192,14 @@ const wettest = [...mountains.hours].sort((a, b) => (b.precipitation as number) 
   }
 
   @media (max-width: 959px) {
-    :global(.room[data-room='australia']) .valley.au-slot--valley {
+    .valley__titles {
       padding: 0;
     }
-    .valley__frame {
-      height: 58vh;
-      min-height: 0;
+    .vt {
+      max-width: none;
+    }
+    .vt__more {
+      padding: 0 16px;
     }
     .valley__cap {
       padding: 10px 16px 18px;

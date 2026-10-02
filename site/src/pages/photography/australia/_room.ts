@@ -79,7 +79,7 @@ export const SLOTS = {
   water: { name: 'water', gapVh: Math.round(SEA_SCREENS * 100) },
   gull: { name: 'gull', px: 160 },
   fog: { name: 'fog', gapVh: 130 },
-  valley: { name: 'valley', vh: 80 },
+  valley: { name: 'valley', vh: 180 }, // the arrival scene's spacer (_Valley.astro, SCENE in _mountains-valley.ts)
   exposure: { name: 'exposure', ar: 2.35 },
   rail: ['meter', 'chart', 'plan', 'profile'],
 } as const;

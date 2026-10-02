@@ -10,8 +10,8 @@
 // screen, so nothing of it stands behind the photograph above, and nothing ever clamps its fluffy top flat.
 //
 // The page's ground and inks turn once, at a fixed place well inside the bank's full cover (the gap's data-swap);
-// the rail's text, the section's label and the valley's caption fade as the bank climbs over them and come back as
-// it thins behind them.
+// the rail's text fades as the bank climbs over it and comes back as it thins behind it. The valley's title comes up
+// by the same measure (clearAt, used by _mountains-valley.ts) as the bank thins at its height.
 //
 // Reduced motion and phones: a still bank drawn once into the gap and on under the section's head, anchored to the
 // page; the ground turns while it covers the screen.
@@ -57,8 +57,16 @@ export const A_COVER = (1 + MOVING[3].c + OPAQUE) / MOVING[3].r;
 /** a at which the ground turns (well inside the cover) */
 export const A_SWAP = A_COVER + 0.08;
 /** the near layer thins from here, the top of the screen first, to clear at DIS_END */
-const DIS_START = A_SWAP + 0.02;
+export const DIS_START = A_SWAP + 0.02;
 const DIS_END = 2.45;
+/**
+ * How clear the bank is at a height on the screen (y: 0 top, 1 foot) at a place in the passage (a): 0 while it covers
+ * that height, 1 once it has thinned away there. It thins from the top of the screen first and lingers low. The one
+ * source for every text the bank passes over: the rail's (fadeTexts below) and the valley's title (_mountains-valley.ts).
+ */
+export function clearAt(a: number, y: number): number {
+  return smooth((a - (DIS_START + 0.18 + 0.32 * clamp01(y))) / 0.16);
+}
 /** the near layer's shapes, a little long and flat (stratus), fixed: never rescaled while scrolling */
 const FRONT_STRETCH = 1.5;
 /** the still bank: layers' top lines in viewport heights below the gap's top; it runs on under the section's head */
@@ -188,10 +196,9 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
 
   // --- the texts over the passage: they fade as the bank climbs over them and come back as it thins ---
   let textTouched = new Set<HTMLElement>();
-  const texts = () => [
-    ...(st0.vw >= RAIL_MIN_W ? [...room.querySelectorAll<HTMLElement>('.rail__inner > *')] : []),
-    ...room.querySelectorAll<HTMLElement>('#mountains > .visit__label, [data-valley-cap], [data-passage-title="valley"]'),
-  ];
+  // (the valley's title, lead and the section's label are the valley's own: _mountains-valley.ts sets them from
+  // clearAt and the scene's place, so no text has two writers)
+  const texts = () => (st0.vw >= RAIL_MIN_W ? [...room.querySelectorAll<HTMLElement>('.rail__inner > *')] : []);
   let st0 = first;
   const fadeTexts = (st: LayerState, a: number, edgeTop: number) => {
     const active = a > 0 && a < (still ? 1 + gapH / Math.max(1, H) + STILL_RUN + 1.05 : DIS_END + 0.1);
@@ -212,7 +219,7 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
           // the still bank's foot, on screen: what is below it is clear
           const foot = gapTop + gapH + H * (STILL_RUN - STILL_FOOT * 0.5) - st.scrollY;
           f = smooth((r.top - foot) / (H * 0.08));
-        } else f = smooth((a - (DIS_START + 0.18 + 0.32 * y)) / 0.16);
+        } else f = clearAt(a, y);
       }
       if (f >= 0.999) {
         if (textTouched.has(el)) el.style.removeProperty('opacity');

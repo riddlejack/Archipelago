@@ -5,8 +5,12 @@
 // blue silhouettes receding in aerial haze, with fog lying in the valley between them, as in Jack's photograph
 // `bluemountainsfog` (its colours are sampled from that frame: the warm sky, the bands of blue, the pale fog).
 //
-// The afternoon is replayed on its own clock, 2 pm to 8 pm on 19 March 2026, about five minutes of the record a
-// second: the fog's depth, the visibility, the rain and the low cloud follow the hourly modelled record (ECMWF IFS
+// The arrival is a full-screen scene (sceneAt below): the fog passage clears onto the valley filling the window, with
+// the section's title over it; it holds for a screen of scroll; then the valley's floor fog rises to meet the lead and
+// the photographs, which come up on the section's dark ground.
+//
+// The afternoon is replayed on its own clock, 2 pm to 8 pm on 19 March 2026, four and a half minutes of the record a
+// second of the valley being visible (it starts when the fog first thins off it and pauses while it is off screen): the fog's depth, the visibility, the rain and the low cloud follow the hourly modelled record (ECMWF IFS
 // through Open-Meteo, eased between hours): the shower between two and three draws rain veils and hides the far
 // ridges; the fog rises as the air saturates and fills the valley toward the rim by seven, when the low cloud closes
 // in; the sky dims to dusk by the sun's computed altitude. At the end of the replay the valley holds a few seconds in
@@ -19,11 +23,12 @@
 // perspective from the visibility; film grain and a dither against banding. The heights are drawn 1.5 times their true
 // angle (the camera's vertical scale), and the About says so.
 //
-// Reduced motion and phones: one still frame at 5:40 pm, drawn once.
+// Reduced motion and phones: one still frame at 5:40 pm, drawn once, pinned to the screen while the scene holds.
 //
 // Debug: ?valley=17:40 holds the replay at that local time; ?valley=still draws the still frame.
 import { minutesOf, sunAlt } from './_mountains-sun';
 import { governor, layerDpr } from '../../../components/room/governor';
+import { A_COVER, A_SWAP, DIS_START, clearAt } from './_mountains-fog';
 
 export interface ValleyData {
   from: number;
@@ -52,8 +57,6 @@ const mix = (a: number[], b: number[], k: number): RGB => [0, 1, 2].map((i) => a
 
 /** The view: centre bearing and width (degrees), and the vertical scale. */
 export const VIEW = { yaw: 221, hfov: 58, exaggerate: 1.5, top: 5.6 };
-/** The replay: local minutes, and record minutes per real second. */
-export const REPLAY = { from: 14 * 60, to: 20 * 60, rate: 8, hold: 4, fade: 2.5 };
 /** The still frame's minute. */
 export const STILL_AT = 17 * 60 + 40;
 
@@ -88,7 +91,9 @@ uniform float uEye;         // m
 uniform vec4 uAir;          // fog top (m), visibility (km), cloud base (m), cloud cover 0..1
 uniform vec4 uWet;          // rain 0..1, fog density 0..1, breath (m), exposure
 uniform vec3 uSkyTop, uSkyLow, uAirlight, uFog, uRidge, uCloud;
-uniform vec4 uBand;         // the band's top and height on the canvas (device px, from the top); the rail's right edge (px); fade
+uniform vec4 uBand;         // the composition's top and height on the canvas (device px, from the top); the rail's right edge (px); dpr
+uniform vec4 uEdge;         // device px from the canvas top: the sky's fade in (from, to); the valley floor's fog foot (from, to)
+uniform float uVis;         // the scene's own opacity (0..1)
 uniform float uFade;        // the loop's cross-fade to the dark (0..1)
 uniform sampler2D uBands;   // RG16F: x bearing sample, y band; r crest angle (deg), g distance (km)
 uniform sampler2D uNoise;
@@ -107,10 +112,9 @@ float angAt(float z, float d){ return degrees(atan(z - uEye - d * d * 0.87 / (2.
 
 void main(){
   vec2 cpx = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);     // canvas px from the top left
-  vec2 px = vec2(cpx.x, cpx.y - uBand.x);                         // px from the band's top
-  float bandY = px.y / uBand.y;                                   // 0 at the band's top, 1 at its foot
-  // nothing well outside the band: the page's own ground shows
-  if (bandY < -0.3 || bandY > 1.25){ o = vec4(0.0); return; }
+  vec2 px = vec2(cpx.x, cpx.y - uBand.x);                         // px from the composition's top
+  // nothing under the fog foot, or with the scene gone: the page's own ground shows
+  if (cpx.y > uEdge.w || uVis <= 0.0){ o = vec4(0.0); return; }
   float b = uView.x + (px.x / uRes.x - 0.5) * uView.y;           // bearing
   float e = uView.z - px.y * uView.w;                             // elevation angle (true)
   float u = ((b - uData.x) / uData.y + 0.5) / uData.z;            // texture x
@@ -196,17 +200,19 @@ void main(){
   // exposure and the loop's dark
   col *= uWet.w;
   col = mix(col, vec3(0.016, 0.022, 0.04), uFade);
-  // no edges: the sky fades into the page's ground above the band, the valley floor's fog sinks into it below; behind the
-  // rail the scene steps back into the dark so the rail's text stays clear
-  float aTop = smoothstep(-0.28, 0.2, bandY);
-  float fogFoot = smoothstep(0.6, 0.95, bandY);
+  // no edges: the valley floor's fog thickens and sinks into the page's ground below (uEdge.zw, always z < w), and the
+  // still frame's sky fades in from the page above (uEdge.xy, always x < y); behind the rail the scene steps back into
+  // the dark so the rail's text stays clear
+  float aTop = smoothstep(uEdge.x, uEdge.y, cpx.y);
+  float fl = uEdge.w - uEdge.z;
+  float fogFoot = smoothstep(uEdge.z - 0.53 * fl, uEdge.z + 0.63 * fl, cpx.y);
   col = mix(col, uFog * uWet.w, fogFoot * 0.55);
-  float aFoot = 1.0 - smoothstep(0.76, 1.06, bandY);
+  float aFoot = 1.0 - smoothstep(uEdge.z, uEdge.w, cpx.y);
   // behind the rail the scene thins into the dark like fog thinning: a long falloff (over 400 px past the rail) whose
   // edge wanders with the valley's own fog noise, so no boundary can be seen
   float wob = (N(vec2(cpx.y / uRes.y * 1.3 + T8 * 0.01, 0.73)).r - 0.5) * 260.0 * uBand.w + (N(vec2(cpx.y / uRes.y * 5.0, cpx.x / uRes.x * 2.0 + 0.2)).g - 0.5) * 120.0 * uBand.w;
   float rail = uBand.z > 0.0 ? 1.0 - smoothstep(uBand.z, uBand.z + 460.0 * uBand.w, cpx.x + max(0.0, wob)) : 0.0;
-  float a = aTop * aFoot * (1.0 - 0.92 * rail);
+  float a = aTop * aFoot * (1.0 - 0.92 * rail) * uVis;
   float grain = (N(gl_FragCoord.xy / 512.0 + vec2(rnd, fract(rnd * 7.0))).a - 0.5);
   col += col * grain * 0.06;
   col += (rnd - 0.5) / 255.0;
@@ -361,7 +367,7 @@ export class ValleyRenderer {
     this.prog = this.program(FS);
     gl.useProgram(this.prog);
     this.attrib(this.prog);
-    for (const u of ['uRes', 'uTime', 'uView', 'uData', 'uEye', 'uAir', 'uWet', 'uSkyTop', 'uSkyLow', 'uAirlight', 'uFog', 'uRidge', 'uCloud', 'uBand', 'uFade', 'uBands', 'uNoise', 'uMid']) this.loc[u] = gl.getUniformLocation(this.prog, u);
+    for (const u of ['uRes', 'uTime', 'uView', 'uData', 'uEye', 'uAir', 'uWet', 'uSkyTop', 'uSkyLow', 'uAirlight', 'uFog', 'uRidge', 'uCloud', 'uBand', 'uEdge', 'uVis', 'uFade', 'uBands', 'uNoise', 'uMid']) this.loc[u] = gl.getUniformLocation(this.prog, u);
   }
 
   private program(fs: string): WebGLProgram {
@@ -410,10 +416,19 @@ export class ValleyRenderer {
   }
 
   /**
-   * Draw the valley for a look. `band`: its top and height on the canvas in CSS px, the rail's right edge in CSS px (0:
-   * no rail); `fade` the loop's dark.
+   * Draw the valley for a look. `band`: the composition's top and height on the canvas in CSS px, the rail's right edge
+   * in CSS px (0: no rail); `edge`: the sky's fade in [from, to] and the fog foot [from, to], CSS px from the canvas
+   * top (each pair strictly increasing); `vis` the scene's opacity; `fade` the loop's dark.
    */
-  draw(look: ReturnType<typeof lookAt>, time: number, band: { top: number; h: number; rail: number }, fade: number, breath: number) {
+  draw(
+    look: ReturnType<typeof lookAt>,
+    time: number,
+    band: { top: number; h: number; rail: number },
+    edge: [number, number, number, number],
+    vis: number,
+    fade: number,
+    breath: number,
+  ) {
     const gl = this.gl;
     const W = this.canvas.width;
     const H = this.canvas.height;
@@ -427,6 +442,13 @@ export class ValleyRenderer {
     const hfov = Math.min(VIEW.hfov * 1.15, Math.max(26, VIEW.hfov * (aspect / 1.75)));
     const degPerPx = hfov / W / VIEW.exaggerate;
     gl.uniform4f(L.uBand, band.top * dpr, band.h * dpr, band.rail * dpr, dpr);
+    // (the shader's smoothstep edges must be strictly ordered: Metal gives NaN otherwise)
+    const e0 = edge[0];
+    const e1 = Math.max(edge[1], e0 + 1);
+    const e2 = edge[2];
+    const e3 = Math.max(edge[3], e2 + 1);
+    gl.uniform4f(L.uEdge, e0 * dpr, e1 * dpr, e2 * dpr, e3 * dpr);
+    gl.uniform1f(L.uVis, Number.isFinite(vis) ? Math.min(1, Math.max(0, vis)) : 0);
     gl.uniform2f(L.uRes, W, H);
     gl.uniform1f(L.uTime, time);
     gl.uniform4f(L.uView, VIEW.yaw, hfov, VIEW.top, degPerPx);
@@ -453,6 +475,72 @@ export class ValleyRenderer {
   }
 }
 
+
+// --- the arrival: what shows when (pure functions of the scroll and the viewport; tested as code) -----------------
+
+/**
+ * The arrival scene at the head of the section, in viewport heights (V). _Valley.astro's CSS uses the same numbers
+ * (the scene's 180vh, the title's sticky 16vh). ρ is the scene's top on screen over V (it is 0 when the scene's top
+ * meets the top of the screen, negative after); `a` is the fog passage's place (_mountains-fog.ts).
+ * - The title comes up as the bank thins at its height (the fog's own clearAt), holds while the valley fills the
+ *   screen, and eases out between ρ = out0 and out1.
+ * - The lead (with its clock and About) comes up between lead0 and lead1, after the title is gone; the photographs
+ *   follow it, so their top cannot reach the screen before the lead has begun (the scene is tall enough for that).
+ * - The valley is drawn full screen from the fog's swap (under its full cover). As the title goes, its fog foot rises
+ *   from below the screen to meet the lead's top, and from there stays anchored to the page just above the lead, so
+ *   the lead and the photographs are always on the section's dark ground; the scene fades on over `sink`.
+ */
+export const SCENE = { height: 1.8, titleTop: 0.16, out0: -0.7, out1: -0.82, lead0: -0.84, lead1: -0.96, sink: 0.6, foot: 0.35, gap: 16 };
+
+export interface SceneNow {
+  /** the title's opacity (--pt-k) */
+  title: number;
+  /** the lead's opacity */
+  lead: number;
+  /** the valley picture's own opacity */
+  valley: number;
+  /** the fog foot (px from the top of the screen): opaque above `footStart`, gone below `footEnd` */
+  footStart: number;
+  footEnd: number;
+  /** the lead's top, px from the top of the screen */
+  capTop: number;
+  /** anything of the valley can be on screen */
+  drawn: boolean;
+}
+
+/** What shows at a fog place `a`, a scene top ρ (viewport heights), a viewport height V (px) and a scene height (V). */
+export function sceneAt(a: number, rho: number, V: number, sceneH: number = SCENE.height): SceneNow {
+  const S = SCENE;
+  const title = clearAt(a, S.titleTop) * (1 - smooth((S.out0 - rho) / (S.out0 - S.out1)));
+  const lead = smooth((S.lead0 - rho) / (S.lead0 - S.lead1));
+  const valleyIn = smooth((a - A_COVER) / (A_SWAP - A_COVER));
+  const valley = valleyIn * (1 - smooth((S.lead0 - rho) / S.sink));
+  const L = S.foot * V;
+  const capTop = (rho + sceneH) * V;
+  const hold = V + L;
+  const met = (S.lead0 + sceneH) * V - S.gap;
+  let footEnd: number;
+  if (rho >= S.out0) footEnd = hold;
+  else if (rho >= S.lead0) footEnd = hold + (met - hold) * ((S.out0 - rho) / (S.out0 - S.lead0));
+  else footEnd = capTop - S.gap;
+  return { title, lead, valley, footStart: footEnd - L, footEnd, capTop, drawn: valley > 0.001 && footEnd > 0 };
+}
+
+/** The replay: local minutes, record minutes per second of visible replay (2 pm to 8 pm in 80 s), the hold in the dark
+ * and the cross-fade back to two o'clock (seconds). */
+export const REPLAY = { from: 14 * 60, to: 20 * 60, rate: 4.5, hold: 2, fade: 2.5 };
+
+/** The replay at `t` seconds of the valley having been visible: the minute and the loop's dark (0..1). */
+export function replayAt(t: number): { minute: number; fade: number } {
+  const span = (REPLAY.to - REPLAY.from) / REPLAY.rate;
+  const cycle = span + REPLAY.hold + REPLAY.fade;
+  const c = ((t % cycle) + cycle) % cycle;
+  if (c < span) return { minute: REPLAY.from + c * REPLAY.rate, fade: 0 };
+  if (c < span + REPLAY.hold) return { minute: REPLAY.to, fade: 0 };
+  const f = (c - span - REPLAY.hold) / REPLAY.fade;
+  return f < 0.5 ? { minute: REPLAY.to, fade: smooth(f * 2) } : { minute: REPLAY.from, fade: 1 - smooth((f - 0.5) * 2) };
+}
+
 // ---------------------------------------------------------------------------------------------------------
 
 interface MountOpts {
@@ -461,76 +549,84 @@ interface MountOpts {
   sky: HTMLElement | null;
   /** the fog passage covers the whole screen */
   covered: () => boolean;
+  /** the fog passage's place (its followed `a`), or null without the fog */
+  fogA: () => number | null;
 }
 
 /**
- * Mount the valley. Moving: a canvas on the room's fixed sky host, the whole width of the window and under the rail,
- * drawn where the slot's spacer is on screen, with no edges. Still (reduced motion, phones): one frame drawn into a
- * canvas anchored in the slot, as wide as the window, its sky and foot fading into the page.
+ * Mount the valley. Moving: a canvas on the room's fixed sky host, the whole window and under the rail, the full
+ * screen while the scene holds. Still (reduced motion, phones): one frame drawn into a canvas pinned (sticky) to the
+ * screen inside the scene. Either way the title, the lead and the section's label are set here from sceneAt; without
+ * WebGL they still are.
  */
 export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts) {
   const frameEl = host.querySelector<HTMLElement>('[data-valley-frame]');
-  const clockEl = host.querySelector<HTMLElement>('[data-valley-clock]');
   if (!frameEl) return null;
+  const clockEls = [...host.querySelectorAll<HTMLElement>('[data-valley-clock]')];
+  const titleEl = host.querySelector<HTMLElement>('[data-valley-title]');
+  const capEl = host.querySelector<HTMLElement>('[data-valley-cap]');
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   canvas.className = 'au-valley';
   const r = ValleyRenderer.create(canvas, data);
-  if (!r) {
-    host.dataset.valleyFailed = '';
-    return null;
-  }
-  host.dataset.valleyOn = '';
+  if (r) host.dataset.valleyOn = '';
+  else host.dataset.valleyFailed = '';
   const gov = governor();
   const q = new URLSearchParams(location.search).get('valley');
   const pinned = q && /^\d{1,2}:\d{2}$/.test(q) ? minutesOf(q) : null;
   const forceStill = q === 'still';
   let still: boolean | null = null;
   let stillKey = '';
-  let t0 = -1;
   let lastClock = '';
   let lastDraw = 0;
+  let lastNow = -1;
+  let replayT = 0;
   let sized = '';
   let drawn = false;
   let near = false;
-  const state = { minute: STILL_AT, fade: 0 };
+  const state = { minute: STILL_AT, fade: 0, title: 0, lead: 0, valley: 0, rho: 0, a: 0, moved: '' };
 
   const setClock = (min: number, w: Weather) => {
-    if (!clockEl) return;
     const txt = `${clockText(min)} · humidity ${Math.round(w.rh)}% · ${rainWord(w)}`;
     if (txt === lastClock) return;
     lastClock = txt;
     const [t, h, rw] = txt.split(' · ');
-    const tEl = clockEl.querySelector('[data-c-time]');
-    const hEl = clockEl.querySelector('[data-c-rh]');
-    const wEl = clockEl.querySelector('[data-c-word]');
-    if (tEl) tEl.textContent = t;
-    if (hEl) hEl.textContent = h;
-    if (wEl) wEl.textContent = rw;
+    for (const el of clockEls) {
+      const tEl = el.querySelector('[data-c-time]');
+      const hEl = el.querySelector('[data-c-rh]');
+      const wEl = el.querySelector('[data-c-word]');
+      if (tEl) tEl.textContent = t;
+      if (hEl) hEl.textContent = h;
+      if (wEl) wEl.textContent = rw;
+    }
   };
   const railRight = (vw: number) => (vw >= 960 ? (document.querySelector('.room .rail')?.getBoundingClientRect().right ?? 0) : 0);
 
-  const render = (min: number, time: number, fade: number, band: { top: number; h: number; rail: number }) => {
+  const render = (min: number, time: number, fade: number, band: { top: number; h: number; rail: number }, edge: [number, number, number, number], vis: number) => {
     const w = weatherAt(opts.hours, min);
     const alt = sunAlt(opts.track, min);
     const look = lookAt(w, alt, data.viewpoint.eye_m);
-    r.draw(look, time, band, fade, 60 + 50 * smooth((w.rh - 85) / 15));
+    r?.draw(look, time, band, edge, vis, fade, 60 + 50 * smooth((w.rh - 85) / 15));
     setClock(min, w);
   };
 
-  // the passage's title: in as the fog clears and the valley comes up, out as the first photographs arrive
-  const title = host.querySelector<HTMLElement>('[data-passage-title="valley"] .au-passage-title__body');
-  let titleK = '';
-  const label = document.querySelector<HTMLElement>('#mountains > .visit__label');
-  const setTitle = (rect: DOMRect, vh: number) => {
-    if (!title) return;
-    const k = smooth((vh * 0.85 - rect.top) / (vh * 0.35)) * smooth((rect.bottom - vh * 0.52) / (vh * 0.22));
-    const v = k.toFixed(3);
-    if (v !== titleK) {
-      title.style.setProperty('--pt-k', v);
-      // the section's own small date line steps back while the title, which carries the date, is up
-      label?.style.setProperty('--title-k', v);
-      titleK = v;
+  // the texts: one writer each, from sceneAt
+  const shown = { title: '', lead: '' };
+  if (titleEl && titleEl.getBoundingClientRect().top > window.innerHeight * 0.6) titleEl.dataset.wait = '';
+  const setTexts = (now: SceneNow) => {
+    const t = now.title.toFixed(3);
+    if (titleEl && t !== shown.title) {
+      titleEl.style.setProperty('--pt-k', t);
+      titleEl.style.visibility = now.title > 0.002 ? '' : 'hidden';
+      // its lines arrive one after another the first time it is up (the CSS staggers them)
+      if (now.title > 0.5 && !('in' in titleEl.dataset)) titleEl.dataset.in = '';
+      shown.title = t;
+    }
+    const l = now.lead.toFixed(3);
+    if (capEl && l !== shown.lead) {
+      capEl.style.opacity = l;
+      capEl.style.visibility = now.lead > 0.002 ? '' : 'hidden';
+      shown.lead = l;
     }
   };
 
@@ -538,76 +634,74 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
     state,
     wants: () => near && !still,
     frame(st: { vw: number; vh: number; reducedMotion: boolean; now: number }) {
+      const V = st.vh;
       const rect = frameEl.getBoundingClientRect();
-      setTitle(rect, st.vh);
+      const rho = rect.top / V;
+      const sceneH = rect.height / V;
+      // the fog's place; without the fog, the same place from the scene's own rectangle (it sits right under the gap)
+      const a = opts.fogA() ?? 2.3 - rho;
+      const now = sceneAt(a, rho, V, sceneH);
+      state.title = now.title;
+      state.lead = now.lead;
+      state.valley = now.valley;
+      state.rho = rho;
+      state.a = a;
+      setTexts(now);
+      const dt = lastNow < 0 ? 0 : Math.min(0.1, Math.max(0, (st.now - lastNow) / 1000));
+      lastNow = st.now;
+      if (!r) return;
       const nowStill = st.reducedMotion || st.vw < 768 || forceStill;
       if (nowStill !== still) {
         still = nowStill;
         stillKey = '';
         sized = '';
-        if (still) {
-          frameEl.prepend(canvas);
-        } else if (opts.sky) {
-          opts.sky.appendChild(canvas);
-        }
+        if (still) frameEl.prepend(canvas);
+        else if (opts.sky) opts.sky.appendChild(canvas);
       }
       if (still) {
-        const left = rect.left;
-        const key = `${st.vw}x${rect.height}x${left}`;
-        if (key !== stillKey && rect.height > 0) {
-          const top = rect.height * 0.3;
-          const tall = rect.height * 1.55;
-          // under the still fog bank's tail (which lies over the valley's sky), above the page's ground
-          Object.assign(canvas.style, { position: 'absolute', left: `${-left}px`, top: `${-top}px`, width: `${st.vw}px`, height: `${tall}px`, pointerEvents: 'none', zIndex: '-1' });
-          r.resize(st.vw, tall, Math.min(2, window.devicePixelRatio || 1));
-          render(pinned ?? STILL_AT, 11.0, 0, { top, h: rect.height, rail: st.vw >= 960 ? railRight(st.vw) - left + left : 0 });
+        near = false;
+        const key = `${st.vw}x${V}x${rect.left}`;
+        if (key !== stillKey) {
+          // pinned to the screen inside the scene (sticky), drawn once: the composition fills the screen, its sky
+          // fading in from the page at the top and its floor's fog sinking into the ground at the foot
+          Object.assign(canvas.style, { position: 'sticky', display: 'block', top: '0', left: 'auto', marginLeft: `${-rect.left}px`, width: `${st.vw}px`, height: `${V}px`, pointerEvents: 'none', zIndex: '0' });
+          r.resize(st.vw, V, Math.min(2, window.devicePixelRatio || 1));
+          const foot = V - 4;
+          render(pinned ?? STILL_AT, 11.0, 0, { top: 0, h: V, rail: railRight(st.vw) }, [0, V * 0.18, foot - SCENE.foot * V, foot], 1);
           stillKey = key;
         }
         return;
       }
-      // moving: the valley is far off, so it moves at a little over half the page's speed (parallax), meeting its
-      // place in the column when the slot is near the top of the screen; so its ridges are already rising out of the
-      // fog's last layers while the slot is still coming up from below
-      const home = st.vh * 0.08;
-      // (past its place it moves with the page, so its fading foot stays above the caption and the first photographs)
-      const bandTop = rect.top > home ? home + (rect.top - home) * 0.55 : rect.top;
-      near = bandTop + rect.height * 1.3 > 0 && bandTop - rect.height * 0.3 < st.vh;
-      // off screen, or wholly under the fog bank: no work (the buffer is kept, only cleared)
+      near = now.drawn;
+      // off screen, gone, or wholly under the fog bank: no work (the buffer is kept, only cleared)
       if (!near || opts.covered()) {
         if (drawn) r.clear();
         drawn = false;
         return;
       }
+      // the replay runs only while the valley can be seen: it starts when the bank first thins off it and never
+      // carries time over from while it was off screen
+      if (a >= DIS_START) replayT += dt;
       const dpr = layerDpr(gov.tier, Math.min(2, window.devicePixelRatio || 1), 'cloud');
-      const key = `${st.vw}x${st.vh}x${dpr}`;
+      const key = `${st.vw}x${V}x${dpr}`;
       if (sized !== key) {
-        Object.assign(canvas.style, { position: 'absolute', inset: '0', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '1' });
-        r.resize(st.vw, st.vh, dpr);
+        Object.assign(canvas.style, { position: 'absolute', inset: '0', left: '0', top: '0', margin: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '1' });
+        r.resize(st.vw, V, dpr);
         sized = key;
         lastDraw = 0;
       }
-      // a time-lapse, not an animation: 30 frames a second is plenty
-      if (st.now - lastDraw < 30) return;
+      // a time-lapse, not an animation: 30 frames a second is plenty (but every scroll step is drawn at once)
+      const edge: [number, number, number, number] = [-2 * V, -V, now.footStart, now.footEnd];
+      const moved = `${edge[2].toFixed(1)}:${now.valley.toFixed(3)}`;
+      if (st.now - lastDraw < 30 && moved === state.moved) return;
       lastDraw = st.now;
-      const sec = st.now / 1000;
-      if (t0 < 0) t0 = sec;
-      // the replay's clock: 2 pm to 8 pm, then a hold in the dark and a cross-fade back to two
-      const span = (REPLAY.to - REPLAY.from) / REPLAY.rate;
-      const cycle = span + REPLAY.hold + REPLAY.fade;
-      const c = (sec - t0) % cycle;
-      let min: number;
-      let fade = 0;
-      if (pinned !== null) min = pinned;
-      else if (c < span) min = REPLAY.from + c * REPLAY.rate;
-      else if (c < span + REPLAY.hold) min = REPLAY.to;
-      else {
-        const f = (c - span - REPLAY.hold) / REPLAY.fade;
-        fade = f < 0.5 ? smooth(f * 2) : 1 - smooth((f - 0.5) * 2);
-        min = f < 0.5 ? REPLAY.to : REPLAY.from;
-      }
+      state.moved = moved;
+      const rp = replayAt(replayT);
+      const min = pinned ?? rp.minute;
+      const fade = pinned !== null ? 0 : rp.fade;
       state.minute = min;
       state.fade = fade;
-      render(min, sec, fade, { top: bandTop, h: rect.height, rail: railRight(st.vw) });
+      render(min, st.now / 1000, fade, { top: 0, h: V, rail: railRight(st.vw) }, edge, now.valley);
       drawn = true;
     },
   };
