@@ -285,7 +285,15 @@ uniform vec2 uRes;         // drawing buffer (device px)
 uniform float uScale;      // device px per CSS px
 uniform float uPan;        // world y at the top of the screen (CSS px)
 uniform float uSea;        // sea height (CSS px); at and below it the ground is flat
-uniform float uIris;       // 0 closed .. 1 full bleed
+// the iris, as _australia-passage.ts irisLook() computes it (one source for the water and the plan's mask)
+uniform float uIrisA;      // the octagon's half-width (CSS px)
+uniform float uIrisSoft;   // its rim's soft width (CSS px)
+uniform float uIrisBevel;  // the bright bevel on the rim, 0..1
+uniform float uIrisShadow; // the faint shadow on the water just inside the rim, 0..1
+uniform float uIrisBloom;  // the bloom of water-light round the first point, 0..1
+uniform float uIrisGlow;   // the reading room's amber round the opening
+uniform float uIrisZoom;   // the water's scale inside the iris (0.975 .. 1)
+uniform float uIrisFull;   // 1 exactly at full bleed
 uniform float uFrame;
 uniform float uDebug;
 uniform vec3 uGround;      // the CSS ground, linear
@@ -356,7 +364,10 @@ vec3 skyRad(vec3 r){
 
 void main(){
   vec2 sc = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale;   // CSS px from the top left
-  vec2 p = vec2(sc.x, sc.y + uPan);                                    // world (CSS px)
+  vec2 hv = vec2(uRes.x / uScale, uRes.y / uScale) * 0.5;              // the canvas's centre: the iris's
+  // the water inside an opening iris is drawn a little small and settles to its own scale at full bleed
+  vec2 scw = hv + (sc - hv) / max(uIrisZoom, 0.5);
+  vec2 p = vec2(scw.x, scw.y + uPan);                                  // world (CSS px)
   float t = uTime;
 
   // ---------- the surface ----------
@@ -636,19 +647,26 @@ void main(){
   col = mix(col, uGround, foot);
 
   // ---------- the iris ----------
-  vec2 hv = vec2(uRes.x / uScale, uRes.y / uScale) * 0.5;
+  // An octagon opening from the dais (the canvas's centre), its shape and timing from irisLook(): a crisp point
+  // with a bloom of water-light, a rim like the cut edge of a sheet above the sea (a soft bright bevel, a faint
+  // shadow on the water just inside it), softening as it grows; the reading room's amber breathing once round it.
   vec2 cq = sc - hv;
-  float aFull = max(max(hv.x, hv.y), (hv.x + hv.y) * 0.70710678) + 0.09 * uVH;
-  float ir = clamp(uIris, 0.0, 1.0);
-  float a = aFull * ir;
-  float twist = 0.12 * (1.0 - ir);
-  float d = octagon(rot(twist) * cq, a);
-  float soft = 3.0 + 0.012 * uVH + 0.03 * a;
-  float ap = 1.0 - smoothstep(-soft, soft * 1.4, d);
-  float rim = 1.0 - 0.4 * (1.0 - smoothstep(-soft * 7.0, -soft * 0.3, d)) * (1.0 - ir);
-  float glow = exp(-max(d, 0.0) / (0.10 * uVH)) * (1.0 - smoothstep(0.0, 0.5, ir)) * smoothstep(0.0, 0.04, ir) * 0.10;
-  vec3 outC = col * rim * ap + P_amber * glow * (1.0 - ap);
-  float ir1 = step(0.9999, ir);
+  float a = max(uIrisA, 0.0);
+  float d = octagon(cq, a);                                            // < 0 inside
+  float soft = max(uIrisSoft, 0.3);
+  float ap = 1.0 - smoothstep(-soft, soft, d);
+  float inD = max(-d, 0.0);
+  float shadowW = 6.0 + 0.05 * a;
+  float shade = 1.0 - 0.3 * uIrisShadow * exp(-inD / shadowW) * ap;
+  float bevW = 0.6 * soft + 0.8;
+  float bz = (d + 0.9 * soft) / bevW;                                 // (pow of a negative base is undefined)
+  float bev = exp(-bz * bz) * uIrisBevel;
+  float outD = max(d, 0.0);
+  float bloom = uIrisBloom * exp(-outD / (0.02 * uVH + 0.6 * a)) * 0.45;
+  float glow = uIrisGlow * exp(-outD / (0.10 * uVH + 0.25 * a));
+  vec3 lightW = mix(P_turq, P_foam, 0.45);                             // the water-light of the first point
+  vec3 outC = col * shade * ap + P_sky * 0.22 * bev + (lightW * bloom + P_amber * glow) * (1.0 - ap);
+  float ir1 = step(0.5, uIrisFull);
   outC = mix(outC, col, ir1);
 
   if (uDebug > 0.5) outC = vec3(film, wetness, edgeFoam) * step(-0.05 * uVH, s);

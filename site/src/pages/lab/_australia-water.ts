@@ -1,7 +1,7 @@
-// The water passage: one continuous top-down sea, SEA_SCREENS (1.9) viewport heights tall, that the page
-// scrolls over: an outer reef under the centre of the screen at the top, the open swell, more reef,
-// sandy shallows, the swash, wet and dry sand, and at its foot the coast section's flat ground. It
-// opens through an eight-sided iris in the library's black.
+// The water passage: one continuous top-down sea, SEA_SCREENS (2.8) viewport heights tall, that the page
+// scrolls over: the reef the iris opens onto, the open swell over a bank, a second reef, the sandy
+// shallows, the swash, wet and dry sand, and at its foot the coast section's flat ground (the layout:
+// _australia-passage.ts). It opens through an eight-sided iris in the library's black.
 //
 // API (the room imports this file from its lab path; the lab page uses exactly the same call):
 //
@@ -12,18 +12,22 @@
 //     sandGround: '#eddbc5',                                    // optional; default SAND_GROUND
 //     getPan: () => number,   // 0 = sea top at screen top .. 1 = sea bottom at screen bottom; may go
 //                             // below 0 while the iris opens; 1:1 with the page; read every frame
-//     getIris: () => number,  // target 0..1; damped inside; read every frame
+//     getIris: () => number,  // the scroll's progress through the opening, 0..1, linear; read every
+//                             // frame; followed and eased inside (_australia-passage.ts)
+//     onIris: (look, {W, H}) => void,  // optional; every drawn frame, the opening as drawn
 //     reducedMotion: boolean, // optional; default the media query; also still below 700 px wide
 //   });
 //   water.setVisible(false);  // hide and pause (e.g. when the passage is far off screen)
 //   water.update();           // request a frame (window scroll and resize are already listened to)
+//   water.irisP();            // the iris's followed progress, 0..1
 //   water.destroy();          // stop, lose the GL context, remove the canvas
 //
 // hostEl should be a fixed, full-viewport layer; the canvas is appended to it and fills it, and the
 // sea is sized from its client size. With the passage element of height SEA_SCREENS * 100vh whose top
-// is at `top` in viewport px: getPan = () => -top / ((SEA_SCREENS - 1) * innerHeight), and the iris
-// opens as the library's end reaches mid-screen: getIris = () => clamp((innerHeight / 2 - top) /
-// (innerHeight / 2), 0, 1).
+// is at `top` in viewport px: getPan = () => seaPanPx(top, innerHeight) / ((SEA_SCREENS - 1) *
+// innerHeight) (1:1 once the top has passed the screen's top, an ease from rest before), and getIris =
+// () => irisScrollProgress(top, start, span) for the room's range (see _coast-water.ts; the lab page
+// uses the simple one: from mid-screen to the top).
 //
 // Debug query parameters (work through the API): ?water=t:12.3 pins the clock; ?water=scroll:0.5 pins
 // the pan (and opens the iris); ?iris=0.4 pins the aperture; ?water=still draws the still frame;
@@ -43,7 +47,8 @@
 //    bend over the reef.
 //  - The swell (in the shaders): each crest has its own height, varying along its length; height
 //    shoals by Green's law; past the breaking limit it is white water; the front is ragged.
-//  - Simulation (GPU, one texel per two CSS px over the whole sea): white water injected by breaking,
+//  - Simulation (GPU, one texel per two CSS px over the whole sea, stepped only over the screen and 0.6
+//    of a screen each way, so a longer sea costs nothing more per frame): white water injected by breaking,
 //    surge off the reef and the reef's flood; carried by the swell, the bores and the currents;
 //    thinning into lace that lasts about ten seconds; aeration (milky water) that lasts about thirty.
 //  - The surface is lit: a heightfield of swell, wind chop and ripple; body colour through the water
@@ -55,6 +60,7 @@
 
 import { VS, BAKE_FS, SIM_FS, RENDER_FS, FOAM_BAKE_FS } from './_australia-water-glsl';
 import { SAND_GROUND, WATER_PALETTE } from './_australia-water-palette';
+import { SEA_SCREENS, followIris, irisLook, type IrisFollow, type IrisLook } from './_australia-passage';
 
 export interface SwellRecord {
   periodS: number;
@@ -67,8 +73,10 @@ export const SWELL_2PM_MARCH_17: SwellRecord = { periodS: 8.6, heightFt: 5.8, fr
 /** a moment that composes well, for reduced motion and phones */
 const STILL_T = 64.3;
 
-/** The sea is this many viewport heights tall: give the passage that scrolls over it this height. */
-export const SEA_SCREENS = 1.9;
+/** The sea is this many viewport heights tall: give the passage that scrolls over it this height (defined with the
+ *  rest of the passage's geometry in _australia-passage.ts). */
+export { SEA_SCREENS };
+export type { IrisLook };
 
 export interface WaterMountOptions {
   /** the swell record: period (s), height (ft), direction it comes from (deg; screen-up) */
@@ -81,9 +89,12 @@ export interface WaterMountOptions {
    *  allowed while the iris opens (the sea's top still below the top of the screen), down to the
    *  equivalent of minus one viewport height. */
   getPan: () => number;
-  /** the iris target, 0 closed .. 1 full bleed, read every frame; the scene damps it itself (a
-   *  critically damped spring), so this may jump with scroll */
+  /** the iris target, read every frame: the scroll's progress through the opening, 0 closed .. 1 full bleed,
+   *  linear in the page's position (it may jump with the scroll). The iris follows it through a critically damped
+   *  spring with a minimum opening time and draws the radius through a designed easing (_australia-passage.ts). */
   getIris: () => number;
+  /** called on every frame the water draws, with the opening as drawn (the room masks the plan with it) */
+  onIris?: (look: IrisLook, size: { W: number; H: number }) => void;
   /** draw one still frame and never animate (also forced below 700 px wide); default: the media query */
   reducedMotion?: boolean;
 }
@@ -96,6 +107,8 @@ export interface WaterHandle {
   /** ask for a frame now (call from your scroll handler if the page scrolls in an element rather than
    *  the window; window scroll and resize are already listened to) */
   update(): void;
+  /** the iris's followed progress, 0 closed .. 1 full bleed */
+  irisP(): number;
 }
 
 type RGB = [number, number, number];
@@ -169,30 +182,35 @@ interface Bathy {
 }
 
 function buildBathy(W: number, VH: number, cDeep: number): Bathy {
-  // The sea was laid out on 2.5 screens; the quiet stretch of open water between the reefs and the
-  // shallows is taken out by mapping each point to that layout: identity down to the reefs, a smooth
-  // squeeze over the open water, then a constant offset, so the reefs, the shallows, the swash and the
-  // beach keep their size and look.
-  const S0 = 2.5 * VH, S = SEA_SCREENS * VH, CUT = S0 - S;
-  const toOld = (y: number) => y + CUT * smooth(0.8 * VH, 1.16 * VH, y);
+  // Laid out in viewport heights (see _australia-passage.ts): the reefs at the top measured from the sea's top,
+  // the bar, the beach and everything below it from the sea's foot (they were drawn on a 2.5-screen sea: yB is a
+  // point's place on that sea, so they keep their size and look at any SEA_SCREENS). No remapping.
+  const S = SEA_SCREENS * VH, OFF = SEA_SCREENS - 2.5;
   const y0 = -0.5 * VH, domH = S + 0.5 * VH;
   const bw = 320;
   const bh = Math.round((bw * domH) / W);
   const data = new Float32Array(bw * bh * 4);
   const L = 0.55 * VH; // length scale of the rock shapes
-  const shoreYn = (X: number) =>
-    0.80 + 0.035 * Math.pow(X - 0.55, 2) * 4 - 0.012 * Math.sin(X * 6.283 * 1.15 + 0.6) + 0.012 * (fbm(X * 3.0, 0.5, 7, 3) - 0.5);
+  /** the shoreline, viewport heights from the sea's top */
+  const shoreV = (X: number) =>
+    2.5 * (0.80 + 0.035 * Math.pow(X - 0.55, 2) * 4 - 0.012 * Math.sin(X * 6.283 * 1.15 + 0.6) + 0.012 * (fbm(X * 3.0, 0.5, 7, 3) - 0.5)) + OFF;
   const hArr = new Float32Array(bw * bh);
   for (let j = 0; j < bh; j++) {
     const y = y0 + ((j + 0.5) / bh) * domH;
-    const yO = toOld(y), Yn = yO / S0;
+    const yv = y / VH;
+    const Yt = yv / 2.5; // the top's features, as a share of the 2.5-screen sea they were drawn on
     for (let i = 0; i < bw; i++) {
       const X = (i + 0.5) / bw;
       const x = X * W;
-      const d = shoreYn(X) - Yn; // seaward distance, fraction of the sea
+      const d = (shoreV(X) - yv) / 2.5; // seaward distance from the beach, as a share of a 2.5-screen sea
       let h: number;
       if (d > 0) {
         h = 17 * (1 - Math.exp(-d / 0.62));
+        // the bank under the open swell: a broad rise to about 5 m, so the bigger crests of a set steepen,
+        // cap and spill in lines while the smaller ones pass
+        const bank = Math.exp(-Math.pow((yv - 1.15) / 0.3, 2)) * (0.75 + 0.25 * fbm(X * 2.3, yv * 1.4 + 4.1, 13, 3));
+        const hBank = 4.7 + 1.4 * (fbm(x / (0.7 * VH), y / (0.7 * VH), 17, 3) - 0.5);
+        h = Math.min(h, h + (hBank - h) * bank);
         // sand bar with a gap (the rip)
         const bar = 0.9 * Math.exp(-Math.pow((d - 0.11) / 0.03, 2)) * (1 - Math.exp(-Math.pow((X - 0.63) / 0.06, 2)));
         h -= bar * (0.8 + 0.4 * fbm(X * 5, 1.3, 11, 2));
@@ -202,23 +220,31 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
       } else {
         h = d * 40; // sand above the waterline
       }
-      // rock platform: warped noise inside a band across the middle of the sea, a big reef on the left
-      // the band's edges wander in both directions, so no reef is cut off along a line
-      const bj = 0.16 * (fbm(X * 3.1, Yn * 4.0 + 9.1, 71, 4) - 0.5), bk = 0.16 * (fbm(X * 2.9, Yn * 4.0 + 3.7, 73, 4) - 0.5);
-      const band = smooth(0.14 + bj, 0.28 + bj, Yn) * (1 - smooth(0.33 + bk, 0.41 + bk, Yn));
-      const wx = x / L, wy = yO / L;
+      // rock: warped noise inside a band near the top of the sea, its edges wandering both ways so no reef is cut
+      // off along a line; it keeps clear of the upper left of the column below the iris's reef, where the title
+      // stands over open water
+      const bj = 0.16 * (fbm(X * 3.1, Yt * 4.0 + 9.1, 71, 4) - 0.5), bk = 0.12 * (fbm(X * 2.9, Yt * 4.0 + 3.7, 73, 4) - 0.5);
+      const clearL = 1 - (1 - smooth(0.4, 0.58, X)) * smooth(0.42, 0.56, yv);
+      const band = smooth(0.14 + bj, 0.28 + bj, Yt) * (1 - smooth(0.27 + bk, 0.33 + bk, Yt)) * clearL;
+      const wx = x / L, wy = y / L;
       const qx = wx + 0.8 * (fbm(wx * 0.7, wy * 0.7, 21, 3) - 0.5);
       const qy = wy + 0.8 * (fbm(wx * 0.7 + 5.2, wy * 0.7 + 1.3, 22, 3) - 0.5);
-      const reef = 0.17 * Math.exp(-(Math.pow(X - 0.16, 2) / 0.02 + Math.pow(Yn - 0.36, 2) / 0.005));
-      const reef2 = 0.11 * Math.exp(-(Math.pow(X - 0.85, 2) / 0.012 + Math.pow(Yn - 0.30, 2) / 0.003));
-      const r = (fbm(qx, qy, 41, 5) - 0.5) + reef + reef2 - 0.09;
-      // the reef the iris opens onto: under the centre of the screen at the top of the sea
-      const ax = (X - 0.47) * W / (0.42 * VH) + 0.25 * (Yn - 0.13) * S0 / (0.3 * VH), ay = (Yn - 0.13) * S0 / (0.3 * VH);
+      const reef2 = 0.11 * Math.exp(-(Math.pow(X - 0.85, 2) / 0.012 + Math.pow(Yt - 0.30, 2) / 0.003));
+      const r = (fbm(qx, qy, 41, 5) - 0.5) + reef2 - 0.09;
+      // the reef the iris opens onto: its knot under the dais (the canvas's centre) at a third of a screen down
+      const ax = (X - 0.47) * W / (0.42 * VH) + 0.25 * (yv - 0.325) / 0.3, ay = (yv - 0.325) / 0.3;
       const env = Math.exp(-(ax * ax + ay * ay));
       const knob = fbm(qx * 2.2 + 3.1, qy * 2.2, 43, 4) - 0.5;
       const rc = env * (0.06 + 0.9 * knob + 0.25 * (fbm(qx * 0.9, qy * 0.9, 47, 3) - 0.5)) - 0.03;
+      // the second reef, below the open water and toward the right, with a smaller outlier beyond it
+      const bx2 = (X - 0.72) * W / (0.5 * VH) - 0.2 * (yv - 1.68) / 0.17, by2 = (yv - 1.68) / 0.17;
+      const bx3 = (X - 0.97) * W / (0.28 * VH), by3 = (yv - 1.58) / 0.1;
+      const env2 = Math.exp(-(bx2 * bx2 + by2 * by2)) + 0.7 * Math.exp(-(bx3 * bx3 + by3 * by3));
+      const knob2 = fbm(qx * 2.0 + 7.3, qy * 2.0 + 1.1, 45, 4) - 0.5;
+      // (far below zero away from it, so the smooth max below adds nothing to the other reefs)
+      const r2 = env2 * (0.05 + 0.9 * knob2 + 0.25 * (fbm(qx * 0.9 + 2.2, qy * 0.9, 49, 3) - 0.5)) - 0.03 - 0.25 * (1 - Math.min(1, env2 * 3));
       const ra = r * band - (1 - band) * 0.25, kS = 0.04;
-      const rock = kS * Math.log(Math.exp(ra / kS) + Math.exp(rc / kS));   // a smooth max: no crease where the two reefs meet
+      const rock = kS * Math.log(Math.exp(ra / kS) + Math.exp(rc / kS) + Math.exp(r2 / kS));   // a smooth max: no crease where reefs meet
       if (rock > 0 && d > 0) {
         const inner = smooth(0.0, 0.16, rock);
         const hRock = 3.0 - 2.0 * inner + 0.9 * (fbm(wx * 3, wy * 3, 51, 3) - 0.5);
@@ -275,25 +301,26 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
   // gap, slow broad eddies, and water drawn round the big reef
   for (let j = 0; j < bh; j++) {
     const y = y0 + ((j + 0.5) / bh) * domH;
-    const Yn = toOld(y) / S0;
+    const Yt = y / VH / 2.5, YB = (y / VH - OFF) / 2.5; // from the top, and from the foot, on the 2.5-screen sea
     for (let i = 0; i < bw; i++) {
       const X = (i + 0.5) / bw;
       const x = X * W;
-      const g = (cx: number, cy: number, sx: number, sy: number) =>
+      const g = (Yn: number, cx: number, cy: number, sx: number, sy: number) =>
         Math.exp(-(Math.pow((X - cx) / sx, 2) + Math.pow((Yn - cy) / sy, 2)));
       let psi = 0;
       const rip = 0.024 * VH * 0.09 * W;
-      psi += rip * (g(0.55, 0.72, 0.075, 0.06) - g(0.71, 0.72, 0.075, 0.06));
-      psi += 0.6 * rip * (g(0.33, 0.68, 0.1, 0.05) - g(0.15, 0.66, 0.1, 0.05));
+      psi += rip * (g(YB, 0.55, 0.72, 0.075, 0.06) - g(YB, 0.71, 0.72, 0.075, 0.06));
+      psi += 0.6 * rip * (g(YB, 0.33, 0.68, 0.1, 0.05) - g(YB, 0.15, 0.66, 0.1, 0.05));
       psi += 0.004 * VH * 0.6 * VH * (fbm(x / (0.8 * VH), y / (0.8 * VH), 61, 3) - 0.5) * 2;
-      psi += 0.6 * rip * g(0.2, 0.43, 0.16, 0.08);
+      // water drawn round the second reef
+      psi += 0.6 * rip * g(Yt, 0.7, 0.66, 0.16, 0.08);
       data[(j * bw + i) * 4 + 3] = psi;
     }
   }
   // the shoreline and when a crest reaches it, per column
   const shore = new Float32Array(bw * 4);
   for (let i = 0; i < bw; i++) {
-    const ys = S0 * shoreYn((i + 0.5) / bw) - CUT;
+    const ys = VH * shoreV((i + 0.5) / bw);
     const fj = Math.min(bh - 1.001, Math.max(0, ((ys - y0) / domH) * bh - 0.5));
     const j0 = Math.floor(fj), f = fj - j0;
     const Ts = data[(j0 * bw + i) * 4 + 2] * (1 - f) + data[((j0 + 1) * bw + i) * 4 + 2] * f;
@@ -386,7 +413,7 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
   canvas.setAttribute('aria-hidden', 'true');
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';
   host.appendChild(canvas);
-  const noop: WaterHandle = { destroy() { canvas.remove(); }, setVisible(v) { canvas.style.visibility = v ? '' : 'hidden'; }, update() {} };
+  const noop: WaterHandle = { destroy() { canvas.remove(); }, setVisible(v) { canvas.style.visibility = v ? '' : 'hidden'; }, update() {}, irisP: () => Math.min(1, Math.max(0, opts.getIris() || 0)) };
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance' });
   if (!gl || !gl.getExtension('EXT_color_buffer_float')) {
     canvas.style.background = `linear-gradient(#06476a, #07536d 40%, #4f97a4 70%, ${groundHex} 90%)`;
@@ -529,6 +556,12 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
   }
 
   let init = true;
+  /** the band of the sea the simulation steps, world CSS px (null: all of it). Only the screen and 0.6 of a screen
+   *  each way are stepped, so a longer sea costs nothing more per frame; the rest holds its last state (the
+   *  render's widest blur reaches under 0.1 of a screen past the screen's edge). */
+  let simBand: [number, number] | null = null;
+  /** while prewarming the whole sea is stepped */
+  let warming = false;
   function step(t: number, dt: number) {
     gl!.useProgram(pSim);
     common(uS, t);
@@ -543,12 +576,22 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
     gl!.uniform1i(uS('uPrevB'), 5);
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, simB!.fb);
     gl!.viewport(0, 0, simB!.w, simB!.h);
-    gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+    if (simBand && !warming) {
+      // texel rows of the band (the sim's v runs with world y)
+      const r0 = Math.max(0, Math.floor(((simBand[0] - dom[1]) / dom[3]) * simB!.h));
+      const r1 = Math.min(simB!.h, Math.ceil(((simBand[1] - dom[1]) / dom[3]) * simB!.h));
+      if (r1 > r0) {
+        gl!.enable(gl!.SCISSOR_TEST);
+        gl!.scissor(0, r0, simB!.w, r1 - r0);
+        gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+        gl!.disable(gl!.SCISSOR_TEST);
+      }
+    } else gl!.drawArrays(gl!.TRIANGLES, 0, 3);
     const tmp = simA; simA = simB; simB = tmp;
   }
 
   let frameNo = 0;
-  function render(t: number, pan: number, iris: number) {
+  function render(t: number, pan: number, L: IrisLook) {
     gl!.bindTexture(gl!.TEXTURE_2D, simA!.tex);
     gl!.generateMipmap(gl!.TEXTURE_2D);
     gl!.bindTexture(gl!.TEXTURE_2D, simA!.tex2);
@@ -571,7 +614,14 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
     gl!.uniform1f(uR('uScale'), canvas.width / W);
     gl!.uniform1f(uR('uPan'), pan);
     gl!.uniform1f(uR('uSea'), S);
-    gl!.uniform1f(uR('uIris'), iris);
+    gl!.uniform1f(uR('uIrisA'), L.a);
+    gl!.uniform1f(uR('uIrisSoft'), L.soft);
+    gl!.uniform1f(uR('uIrisBevel'), L.bevel);
+    gl!.uniform1f(uR('uIrisShadow'), L.shadow);
+    gl!.uniform1f(uR('uIrisBloom'), L.bloom);
+    gl!.uniform1f(uR('uIrisGlow'), L.glow);
+    gl!.uniform1f(uR('uIrisZoom'), L.zoom);
+    gl!.uniform1f(uR('uIrisFull'), L.full);
     gl!.uniform1f(uR('uFrame'), frameNo++);
     gl!.uniform1f(uR('uDebug'), dbg.debug);
     gl!.uniform3f(uR('uGround'), ground[0], ground[1], ground[2]);
@@ -594,28 +644,32 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
 
   function prewarm(toT: number, seconds: number) {
     init = true;
+    warming = true;
     const dt = 1 / 60;
     const n = Math.round(seconds / dt);
     for (let i = 0; i < n; i++) step(toT - seconds + i * dt, dt);
+    warming = false;
   }
 
-  // ---- scroll: pans the sea 1:1 and sets the iris target; the iris follows through a spring
-  let iris = 0, irisV = 0;
+  // ---- scroll: pans the sea 1:1 and sets the iris target; the iris follows it (_australia-passage.ts)
+  let fol: IrisFollow = { p: 0, v: 0 };
+  let look: IrisLook = irisLook(0, 1, 1, 1);
   let shown = true;
   function scrollState() {
     let pan = (dbg.scroll ?? opts.getPan()) * (S - VH);
     pan = Math.min(S, Math.max(-VH, Number.isFinite(pan) ? pan : 0));
     let target = dbg.iris ?? (dbg.scroll != null ? 1 : opts.getIris());
     target = Math.min(1, Math.max(0, Number.isFinite(target) ? target : 0));
-    const visible = shown && (dbg.scroll != null || (pan < S && target > 0) || iris > 0);
+    const visible = shown && (dbg.scroll != null || (pan < S && target > 0) || fol.p > 0);
     return { pan, target, visible };
   }
 
   build();
   prewarm(t, still ? 16 : 14);
   {
+    // already open at mount (a reload mid-sea): no opening is played
     const s0 = scrollState();
-    iris = s0.target;
+    fol = { p: s0.target, v: 0 };
   }
 
   let raf = 0, last = 0, acc = 0;
@@ -638,19 +692,12 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
     const s = scrollState();
     const dtReal = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
     last = now;
-    // iris spring (critically damped)
-    if (dbg.iris != null || still) { iris = s.target; irisV = 0; }
-    else {
-      const w = 6.5;
-      let rem = dtReal;
-      while (rem > 0) {
-        const h = Math.min(rem, 1 / 120);
-        const a = -w * w * (iris - s.target) - 2 * w * irisV;
-        irisV += a * h; iris += irisV * h; rem -= h;
-      }
-      if (Math.abs(iris - s.target) < 1e-4 && Math.abs(irisV) < 1e-4) { iris = s.target; irisV = 0; }
-    }
-    const closed = iris <= 0.0005 && s.target <= 0;
+    // the iris: a critically damped spring with a minimum opening time, eased into a radius
+    if (dbg.iris != null || still) fol = { p: s.target, v: 0 };
+    else fol = followIris(fol, s.target, dtReal);
+    look = irisLook(fol.p, W, VH, VH);
+    simBand = [s.pan - 0.6 * VH, s.pan + 1.6 * VH];
+    const closed = fol.p <= 0 && s.target <= 0;
     if (!pinnedT && !closed) {
       acc += dtReal;
       const dt = 1 / 60;
@@ -659,7 +706,8 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
       if (n === 6) acc = 0;
     }
     if (timer && !query) { query = gl!.createQuery(); gl!.beginQuery(timer.TIME_ELAPSED_EXT, query!); }
-    render(t + (pinnedT ? 0 : acc), s.pan, iris);
+    render(t + (pinnedT ? 0 : acc), s.pan, look);
+    opts.onIris?.(look, { W, H: VH });
     if (timer && query) {
       gl!.endQuery(timer.TIME_ELAPSED_EXT);
       const q = query;
@@ -678,15 +726,15 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
       if (avg > 21 && quality > 0.55) { quality *= 0.85; sizeCanvas(); frameTimes.length = 0; }
       if (perfEl && dbg.perf) perfEl.textContent = `frame ${avg.toFixed(1)} ms · gpu ${gpuMs.toFixed(2)} ms · ${canvas.width}x${canvas.height} (q ${quality.toFixed(2)})`;
     }
-    win.__water = { ready: true, t, iris, pan: s.pan, quality, frame: frameNo, gpuMs, avg: frameTimes.length ? frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length : 0 };
-    const animate = !still && !document.hidden && s.visible && !(closed && iris === 0) && (!pinnedT || Math.abs(iris - s.target) > 0 || irisV !== 0);
+    win.__water = { ready: true, t, iris: fol.p, irisA: look.a, pan: s.pan, quality, frame: frameNo, gpuMs, avg: frameTimes.length ? frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length : 0 };
+    const animate = !still && !document.hidden && s.visible && !closed && (!pinnedT || fol.p !== s.target || fol.v !== 0);
     if (animate || (!pinnedT && !still && s.visible && !document.hidden && !closed)) { running = true; raf = requestAnimationFrame(frame); }
     else { running = false; last = 0; }
   }
   // debug: render now and hand back the canvas (for capture at device resolution)
   (window as unknown as { __waterShot?: () => string }).__waterShot = () => {
     const s = scrollState();
-    render(t, s.pan, dbg.iris ?? iris);
+    render(t, s.pan, dbg.iris != null ? irisLook(dbg.iris, W, VH, VH) : look);
     return canvas.toDataURL('image/png');
   };
   let dead = false;
@@ -726,5 +774,6 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
       if (v) kick();
     },
     update() { kick(); },
+    irisP() { return fol.p; },
   };
 }

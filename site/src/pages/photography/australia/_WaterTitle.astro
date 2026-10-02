@@ -1,39 +1,174 @@
 ---
-// The water passage's slot (the gap between the library and the coast) with the passage's title over the sea, in the
-// room's shared passage-title style (_PassageTitle.astro, as the valley's): a small-caps line, the heading, two short
-// lines. _coast.ts eases it in as the iris reaches full bleed, holds it over the reef and the open water, and eases it
-// out before the shallows (it sets --pt-k); it is pinned to the viewport by position: sticky inside the gap. The
-// numbers are the record's (Open-Meteo Marine, 2 pm); the sand's lead and the colophon keep the word "modelled".
+// The water passage's slot (the gap between the library and the coast) and the passage's title over the sea, in the
+// room's shared passage-title style (_PassageTitle.astro, as the valley's): the date line, a large heading, two plain
+// lines arriving one after another, and "How?" opening the About inline. It is the first thing seen once the water
+// fills the screen: pinned in the upper left of the photo column (position: sticky inside a track as tall as the
+// gap), at full opacity for 0.92 of a screen of scroll, then out, the water going on alone below it. Its one writer
+// is _coast-water.ts (mountWaterTitle), which sets --pt-k from titleK() in _water-timing.ts: the scroll's place and
+// the iris's own progress, nothing else. The numbers are the cached record's (Open-Meteo Marine, 2 pm); the How? text
+// says "modelled".
 import PassageTitle from './_PassageTitle.astro';
+import About from './_About.astro';
 import { coast } from './_records';
 
 const h = coast.sea.hours.find((x) => x.utc === '2026-03-17T03:00:00Z')!;
 const ft = Math.round(((h.swell_wave_height as number) / 0.3048) * 10) / 10;
 const period = Math.floor((h.swell_wave_period as number) * 10) / 10;
+const dirDeg = h.swell_wave_direction as number;
+const COMPASS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
+const from = COMPASS[Math.round((((dirDeg % 360) + 360) % 360) / 45) % 8];
 ---
 
 <div class="au-slot au-slot--gap" data-au-slot="water">
-  <div class="water-title" data-water-title style="--pt-k:0">
-    <PassageTitle
-      name="water"
-      kicker="17 March 2026 · Great Ocean Road"
-      title="The Twelve Apostles coast"
-      lines={['This sea is drawn in code.', `Its swell keeps that afternoon's: ${ft} feet from the southwest, a crest every ${period} seconds.`]}
-    />
+  <div class="wt-track">
+    <div class="wt" data-water-title style="--pt-k:0; visibility:hidden">
+      <PassageTitle
+        name="water"
+        kicker="17 March 2026 · Great Ocean Road"
+        title="The Twelve Apostles coast"
+        lines={['Everything you see here is drawn in code.', `The swell keeps that afternoon’s record: ${ft} feet from the ${from}, a crest every ${period} seconds.`]}
+      />
+      <div class="wt__more">
+        <About label="How?" class="wt__how">
+          <p>
+            The record is modelled, not measured: Open-Meteo Marine’s swell for 2 pm on 17 March 2026, off Gibson Steps. It sets the
+            swell’s period ({period} s), its direction ({dirDeg}°) and its height ({ft} ft). The water itself is drawn: the reefs, the
+            bank, the currents, the foam and the beach, on the water’s own clock. The colours are sampled from my photographs of that
+            afternoon.
+          </p>
+        </About>
+      </div>
+    </div>
   </div>
 </div>
 
 <style>
-  .water-title {
+  /* The title's track: the whole gap, so the title stays pinned through all of its time on screen at every size. */
+  .wt-track {
     position: absolute;
     inset: 0;
     box-sizing: border-box;
     padding: 0 24px;
     pointer-events: none;
   }
+  .wt {
+    position: sticky;
+    top: clamp(56px, 12vh, 150px);
+    z-index: 3;
+    max-width: min(760px, 72%);
+    color: #f3efe6;
+    pointer-events: none;
+    isolation: isolate;
+  }
+  /* the shared title sits in this pinned block, so it is not pinned itself; its sizes here are the water's (Jack:
+     unmistakable) */
+  .wt :global(.au-passage-title) {
+    position: relative;
+    top: auto;
+    max-width: none;
+  }
+  .wt :global(.au-passage-title__body) {
+    text-shadow:
+      0 0 1px rgb(4 10 18 / 0.9),
+      0 0 5px rgb(4 10 18 / 0.75),
+      0 0 16px rgb(4 10 18 / 0.6);
+  }
+  /* the component's own radial shade is replaced by the block's below */
+  .wt :global(.au-passage-title__body::before) {
+    display: none;
+  }
+  .wt :global(.au-passage-title__kicker) {
+    margin-bottom: 14px;
+    font-size: 13px;
+    opacity: 0.92;
+  }
+  .wt :global(.au-passage-title__heading) {
+    margin-bottom: 18px;
+    font-size: clamp(48px, 5.5vw, 96px);
+    line-height: 1;
+  }
+  .wt :global(.au-passage-title__line) {
+    max-width: 34em;
+    font-size: clamp(18px, 1.15vw, 20px);
+    line-height: 1.45;
+  }
+  .wt :global(.au-passage-title__line + .au-passage-title__line) {
+    margin-top: 0.5em;
+  }
+  /* A soft local shade behind the whole block, a rounded field blurred by 36 px reaching 72 px past the words, so
+     every word has it at full strength (the coast's timing test computes the contrast: at least 4.5:1 against the
+     water's brightest foam). */
+  .wt::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -72px;
+    border-radius: 120px;
+    background: rgb(6 14 26 / 0.62);
+    filter: blur(36px);
+    opacity: var(--pt-k, 1);
+    pointer-events: none;
+  }
+  .wt__more {
+    margin-top: 16px;
+    opacity: var(--pt-k, 1);
+    text-shadow:
+      0 0 1px rgb(4 10 18 / 0.9),
+      0 0 5px rgb(4 10 18 / 0.75),
+      0 0 16px rgb(4 10 18 / 0.6);
+  }
+  /* only while the title is up does How? take the pointer (the gap itself never does) */
+  .wt[data-live] .wt__more {
+    pointer-events: auto;
+  }
+  .wt .wt__more :global(.au-about),
+  .wt .wt__more :global(.au-about > summary),
+  .wt .wt__more :global(.au-about__body) {
+    color: #f3efe6;
+  }
+  .wt .wt__more :global(.au-about > summary) {
+    font-size: 14px;
+    letter-spacing: 0.04em;
+    opacity: 0.95;
+  }
+  .wt .wt__more :global(.au-about__body) {
+    max-width: 56ch;
+    font-size: 14.5px;
+    line-height: 1.5;
+  }
+  /* The lines arrive one after another the first time the title is up (as Abisko's and the valley's): a fade, no
+     movement. Without the script everything is simply there. */
+  .wt[data-wait] :global(.au-passage-title__line),
+  .wt[data-wait] .wt__more > * {
+    opacity: 0;
+  }
+  .wt[data-in] :global(.au-passage-title__line),
+  .wt[data-in] .wt__more > * {
+    opacity: 1;
+    transition: opacity 900ms ease 250ms;
+  }
+  .wt[data-in] :global(.au-passage-title__line:nth-of-type(3)) {
+    transition-delay: 900ms;
+  }
+  .wt[data-in] .wt__more > * {
+    transition-delay: 1600ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .wt :global(.au-passage-title__body) {
+      transform: none;
+    }
+  }
   @media (max-width: 959px) {
-    .water-title {
-      padding: 0;
+    .wt-track {
+      padding: 0 16px;
+    }
+    .wt {
+      max-width: none;
+    }
+    .wt::before {
+      inset: -48px -16px;
+      border-radius: 80px;
+      filter: blur(24px);
     }
   }
 </style>
