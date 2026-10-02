@@ -7,6 +7,11 @@
 // for the visit and breathes very slightly; near the pointer lit lamps flare a little brighter and their pools
 // widen. Under reduced motion and on phones: the fully lit room, still.
 //
+// Each visit draws it anew (Jack's third review: it had redrawn from nothing at each scroll, either way): once the drawing has wholly left the screen, from either side, its next arrival
+// begins again from a blank sheet: the lines draw in, then the readers' lamps, then the filling. Never while any
+// part of it is on screen (under the water's iris too: the drawing is only faded there, not gone), so it cannot
+// snap; its clocks still stand still while it is away (planVisit in this file decides, and is checked as code).
+//
 // Debug: ?plan=lamps:all | lamps:none | lamps:rest (pin the lamps: no filling), ?plan=fill:12 (the filling as
 // it stands 12 s after it began), ?plan=path (a pointer sweeps a slow line across the room on its own),
 // ?plan=still (the reduced-motion frame); window.__plan for the harness.
@@ -46,6 +51,23 @@ function warmUp(t: number, j: number): number {
   if (t >= k[5]) return 1;
   for (let i = 1; i < 6; i++) if (t < k[i]) return v[i - 1] + ((v[i] - v[i - 1]) * (t - k[i - 1])) / (k[i] - k[i - 1]);
   return 1;
+}
+
+/**
+ * The plan's visits: given whether any part of the drawing is on screen now and whether it has been drawn on this
+ * visit, whether to begin again from a blank sheet. `away` is carried between frames: it is set once the drawing has
+ * wholly left the screen after having begun, and a return clears it with a restart.
+ */
+export function planVisit(state: { away: boolean }, onScreen: boolean, begun: boolean): boolean {
+  if (!onScreen) {
+    if (begun) state.away = true;
+    return false;
+  }
+  if (state.away) {
+    state.away = false;
+    return true;
+  }
+  return false;
 }
 
 export interface PlanPassage {
@@ -261,6 +283,26 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     }
   };
   const flareTarget = new Float32Array(N);
+  const visit = { away: false };
+  /** a blank sheet: no lines, no lamps, every clock unset (the drawing begins again as it does on a first arrival) */
+  const restart = () => {
+    drawStart = null;
+    fillStart = null;
+    lastSeen = 0;
+    for (const s of S) {
+      s.on = false;
+      s.t0 = -99;
+      s.flare = 0;
+    }
+    core.fill(0);
+    pool.fill(0);
+    warm.fill(0);
+    deskLevel.fill(0);
+    r.desk.fill(0);
+    ink.draw(0);
+    inkDirty = false;
+    dirty = true;
+  };
 
   const step = (t: number, pointerPlan: [number, number] | null, dt: number) => {
     if (pointerPlan) near(pointerPlan[0], pointerPlan[1], t, REACH);
@@ -400,6 +442,9 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
         if (owns) roomEl?.setAttribute('data-au-plan-now', '');
         else roomEl?.removeAttribute('data-au-plan-now');
       }
+      // a new visit after the drawing has wholly left the screen: a blank sheet, drawn again from the start
+      const onScreen = top < st.vh && top + cssH > 0;
+      if (planVisit(visit, onScreen, drawStart !== null) && !still && !st.reducedMotion && !pinned && !debug.startsWith('fill:') && !debug.startsWith('draw:')) restart();
       const near = top < st.vh * 2.5 && top + cssH > -st.vh * 2.5;
       ensure(near);
       if (!alive || !visible) return;

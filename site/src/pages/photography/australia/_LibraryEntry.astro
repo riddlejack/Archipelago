@@ -1,6 +1,8 @@
 ---
 // The way into the library (the 70vh gap before the reading room): the light falling from the opener's sand to the
-// library's black, the green lamps coming on in the dark, one line. _library-entry.ts draws it.
+// library's blue-black (_library-ground.ts, from _library-dusk.ts), the green lights adrift in the dark (a fixed
+// canvas _library-entry.ts adds to the room), one line. The line shows only where the passage is dark and the inks
+// are light (lineOpacity): at least 9.7:1 against the ground under it wherever it shows (scratch check, entry).
 import { evById, evMedians } from './_records';
 import { PHOTO } from './_room';
 
@@ -13,7 +15,6 @@ const n = words[stops] ?? String(stops);
 ---
 
 <div class="entry" data-au-slot="library-entry" aria-hidden="true">
-  <div class="entry__canvas" data-entry-canvas></div>
   <p class="entry__line" data-entry-line>The evening before, in Melbourne: {n} stops darker.</p>
 </div>
 
@@ -23,23 +24,23 @@ const n = words[stops] ?? String(stops);
     inset: 0;
     pointer-events: none;
   }
-  .entry__canvas {
-    position: absolute;
-    inset: 0;
-  }
-  /* set where the passage is dark, a little above the reading room's first photograph */
+  /* set where the passage is dark, a little above the reading room's first photograph (its middle at LINE_AT in
+     _library-dusk.ts) */
   .entry__line {
     position: absolute;
     left: 24px;
     right: 24px;
     top: 72%;
+    transform: translateY(-50%);
     margin: 0;
     text-align: center;
     color: var(--ink);
     font-family: var(--serif, ui-serif, Georgia, serif);
-    font-size: 15px;
+    font-size: 18px;
     line-height: 1.45;
     letter-spacing: 0.01em;
+    /* a soft dark halo, so a light drifting behind it never thins a letter */
+    text-shadow: 0 0 10px rgb(0 0 0 / 0.55);
     opacity: 0;
   }
 </style>

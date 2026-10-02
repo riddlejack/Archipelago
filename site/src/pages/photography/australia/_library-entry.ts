@@ -1,259 +1,330 @@
-// The way into the library: a short passage (70vh, the gap between the opener and the reading room) where the
-// light falls the way eyes adjust walking indoors in the evening: the opener's sand, through warm amber, to the
-// reading room's deep blue-black. The ground is one fixed layer over the whole screen (rail included), its colour a
-// pure function of the scroll (the middle of the screen crossing the gap, as the room's own ground is computed),
-// so it eases the same way down and up. It falls steeply through the middle lightnesses, and the room's inks switch
-// once there (the gap's data-swap), so no text is ever mid-grey on mid-grey.
+// The way into the library: the passage (the 70vh gap between the opener and the reading room) where the light falls
+// the way eyes adjust walking indoors in the evening. Its ground is _library-ground.ts (painted from _library-dusk.ts,
+// the one place its colours, its progress and its timings come from); this file sets where the room's inks switch
+// (the gap's data-swap), draws the green lights, and shows the line.
 //
-// As it darkens a loose field of the library's green lamps comes on in the dark (drawn as the plan draws them:
-// emerald points with a soft glow, a white-green core) along a few desk lines receding toward the first
-// photograph, with an amber glint of desk light under some; one quiet line: the evening before, ten stops darker.
-// Reduced motion and phones: the gradient, and the lamps still. The canvas draws only while the gap is on screen.
+// The lights (Jack's third review: placed at random like fireflies, sinking and shimmering, adrift, over the rail as well): the library's green lamps adrift in the
+// dark, over the whole screen, rail included (a fixed canvas over the grounds and under the page, so the rail's text
+// and the photographs stand over them). Each appears somewhere new (blue-noise placement: the farthest of a few
+// random candidates from those already lit), fades up, shimmers irregularly, wanders slowly down and sideways, and
+// fades out; another appears elsewhere. Depth sets each one's size, brightness and softness (far ones small, dim and
+// blurred; near ones larger with a white-green core) and its parallax against the scroll; a few carry a warm amber
+// glow, as the desks under the lamps do. They come as the ground darkens and only where it is dark (lightVis on the
+// ground at their height), fill the passage, thin as the first photograph arrives, and a few linger in the margins
+// beside the first rows. Their own clock; the scroll only says how many are wanted. One canvas, a capped number of
+// sprites, nothing drawn and no frames wanted when none is alive. Reduced motion and narrow screens: a still scatter.
 //
-// Debug: ?entry=0.6 pins the passage's progress (0..1).
+// Debug: ?entry=0.6 pins the passage's progress (0..1) for every layer of the passage.
 import type { LayerState } from '../../../components/room/layers';
+import { GAP_VH, LINE_AT, MARGINS_FROM, SWAP, groundAt, lightDensity, lightVis, lineOpacity, passageAt } from './_library-dusk';
 
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const sm = (x: number) => {
-  const t = clamp01(x);
-  return t * t * (3 - 2 * t);
-};
-
-// OKLCH stops (l, c, h) along the passage's progress
-// The first half stays near the sand (the opener's living ground lies over its own section, page-anchored, until the
-// room's ground turns, so the two must not part); at the turn the light falls steeply through the middle (the room's
-// inks switch there, data-swap) into amber dusk, deep brown, and the reading room's blue-black.
-const STOPS: [number, number, number, number][] = [
-  [0.0, 0.935, 0.022, 73], // the opener's sand (the room's day ground)
-  [0.25, 0.91, 0.035, 72],
-  [0.42, 0.875, 0.05, 68],
-  [0.465, 0.83, 0.07, 62],
-  [0.51, 0.52, 0.1, 52], // the steep fall, where the inks switch
-  [0.6, 0.36, 0.085, 46], // amber dusk
-  [0.72, 0.22, 0.05, 40], // deep amber-brown
-  [0.86, 0.13, 0.02, 255], // the floor's blue-black
-  [1.0, 0.085, 0.008, 260], // the reading room's black
-];
-export const ENTRY_SWAP = 0.47;
-
-function oklchToRgb(l: number, c: number, h: number): [number, number, number] {
-  const a = c * Math.cos((h * Math.PI) / 180);
-  const b = c * Math.sin((h * Math.PI) / 180);
-  const l_ = l + 0.3963377774 * a + 0.2158037573 * b;
-  const m_ = l - 0.1055613458 * a - 0.0638541728 * b;
-  const s_ = l - 0.0894841775 * a - 1.291485548 * b;
-  const L = l_ ** 3;
-  const M = m_ ** 3;
-  const S = s_ ** 3;
-  const r = 4.0767416621 * L - 3.3077115913 * M + 0.2309699292 * S;
-  const g = -1.2684380046 * L + 2.6097574011 * M - 0.3413193965 * S;
-  const bl = -0.0041960863 * L - 0.7034186147 * M + 1.707614701 * S;
-  const enc = (x: number) => Math.round(255 * clamp01(x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055));
-  return [enc(r), enc(g), enc(bl)];
-}
-/** The passage's ground at progress p, mixed in OKLab. */
-export function entryColour(p: number): [number, number, number] {
-  const q = clamp01(p);
-  let i = 0;
-  while (i < STOPS.length - 2 && q > STOPS[i + 1][0]) i++;
-  const [p0, l0, c0, h0] = STOPS[i];
-  const [p1, l1, c1, h1] = STOPS[i + 1];
-  const t = sm((q - p0) / (p1 - p0));
-  const a0 = c0 * Math.cos((h0 * Math.PI) / 180);
-  const b0 = c0 * Math.sin((h0 * Math.PI) / 180);
-  const a1 = c1 * Math.cos((h1 * Math.PI) / 180);
-  const b1 = c1 * Math.sin((h1 * Math.PI) / 180);
-  const a = a0 + (a1 - a0) * t;
-  const b = b0 + (b1 - b0) * t;
-  const l = l0 + (l1 - l0) * t;
-  const c = Math.hypot(a, b);
-  const h = (Math.atan2(b, a) * 180) / Math.PI;
-  return oklchToRgb(l, c, h);
-}
+export { SWAP as ENTRY_SWAP };
 
 // the passage's progress, for the rail's meter (null when the passage is not on screen)
 let progress: number | null = null;
 export const entryProgress = () => progress;
 
-interface FieldLamp {
-  x: number; // 0..1 across the canvas
-  y: number; // 0..1 down
-  s: number; // size, css px
-  at: number; // the progress at which it comes on
-  jit: number;
-  glint: number; // 0 none, else the amber glint's length, css px
-  level: number;
-  on: boolean;
-  t0: number;
+const smooth = (x: number) => {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+};
+
+interface Light {
+  x: number; // css px at spawn
+  y: number;
+  sy: number; // scrollY at spawn (parallax)
+  z: number; // depth 0 far .. 1 near
+  born: number; // seconds
+  tIn: number;
+  hold: number;
+  tOut: number;
+  amber: boolean;
+  vy: number; // px/s down
+  vx: number;
+  wa: number; // wander amplitude px
+  ww: number; // wander rad/s
+  ph: number[]; // phases
+  fq: number[]; // shimmer rad/s
 }
 
-function warmUp(t: number, j: number): number {
-  if (t <= 0) return 0;
-  const k = [0, 0.03, 0.065, 0.11, 0.16, 0.24].map((x) => x * (0.85 + 0.3 * j));
-  const v = [0, 0.75, 0.12 + 0.1 * j, 0.9, 0.5 + 0.15 * j, 1];
-  if (t >= k[5]) return 1;
-  for (let i = 1; i < 6; i++) if (t < k[i]) return v[i - 1] + ((v[i] - v[i - 1]) * (t - k[i - 1])) / (k[i] - k[i - 1]);
-  return 1;
+/** A soft radial sprite. */
+function sprite(size: number, stops: [number, string][]): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  const r = size / 2;
+  const grad = g.createRadialGradient(r, r, 0, r, r, r);
+  for (const [o, col] of stops) grad.addColorStop(o, col);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  return c;
 }
 
-export function mountEntry(host: HTMLElement, sky: HTMLElement | null, opts: { still: boolean; debug: string | null }) {
+export function mountEntry(host: HTMLElement, _sky: HTMLElement | null, opts: { still: boolean; debug: string | null }) {
   const gap = host.closest<HTMLElement>('.ground-gap');
   if (!gap) return null;
-  gap.dataset.swap = String(ENTRY_SWAP);
-  const pinned = opts.debug !== null && /^[\d.]+$/.test(opts.debug) ? Number(opts.debug) : null;
-
-  // the ground: fixed, over the whole screen, behind everything
-  const ground = document.createElement('div');
-  ground.className = 'au-entryground';
-  ground.setAttribute('aria-hidden', 'true');
-  Object.assign(ground.style, { position: 'absolute', inset: '0', pointerEvents: 'none', opacity: '0' });
-  sky?.appendChild(ground);
-
-  // the lamps: a canvas over the gap
-  const wrap = host.querySelector<HTMLElement>('[data-entry-canvas]') ?? host;
-  const canvas = document.createElement('canvas');
-  canvas.setAttribute('aria-hidden', 'true');
-  Object.assign(canvas.style, { position: 'absolute', left: '0', top: '0', display: 'block', pointerEvents: 'none' });
-  wrap.appendChild(canvas);
-  const ctx = canvas.getContext('2d')!;
+  gap.dataset.swap = String(SWAP);
+  const room = host.closest<HTMLElement>('.room');
   const line = host.querySelector<HTMLElement>('[data-entry-line]');
 
-  // A loose field along five desk lines receding toward a point low in the passage (the first photograph is below):
-  // pairs of shades, nearer ones larger; most come on as it darkens, a few last.
-  let s = 7;
-  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0), s / 4294967296);
-  const lamps: FieldLamp[] = [];
-  const vpx = 0.52;
-  const vpy = 1.08;
-  for (let r = 0; r < 5; r++) {
-    const x0 = [-0.05, 0.16, 0.42, 0.7, 1.02][r] + (rnd() - 0.5) * 0.06;
-    const y0 = 0.28 + rnd() * 0.06;
-    for (let k = 0; k < 6; k++) {
-      if (rnd() < 0.22) continue;
-      const u = (k + 0.4 + rnd() * 0.3) / 7.2; // along the line toward the vanishing point
-      const x = x0 + (vpx - x0) * u;
-      const y = y0 + (vpy - y0) * u;
-      if (y > 0.97) continue;
-      const near = 1 - u;
-      const size = 1.6 + 3.2 * near;
-      const at = 0.42 + 0.42 * clamp01((y - 0.25) / 0.7) * 0.4 + rnd() * 0.32;
-      for (const side of [-1, 1]) {
-        if (rnd() < 0.15) continue;
-        lamps.push({ x: x + side * 0.006 * (0.5 + near), y, s: size, at: at + rnd() * 0.05, jit: rnd(), glint: rnd() < 0.55 ? 8 + 26 * near : 0, level: 0, on: false, t0: 0 });
-      }
-    }
-  }
+  // the canvas: fixed over the whole screen, over the grounds (the sky host, the living ground's fields) and under the
+  // page (z-index 0, after them in the room; the column and the rail stand at 1 and 2)
+  const canvas = document.createElement('canvas');
+  canvas.className = 'au-lights';
+  canvas.setAttribute('aria-hidden', 'true');
+  Object.assign(canvas.style, { position: 'fixed', left: '0', top: '0', zIndex: '0', pointerEvents: 'none', visibility: 'hidden' });
+  const anchor = room?.querySelector('.au-amb') ?? room?.querySelector('.room-rise') ?? room?.querySelector('[data-layer-sky]');
+  if (anchor) anchor.after(canvas);
+  else (room ?? host).prepend(canvas);
+  const ctx = canvas.getContext('2d')!;
 
-  let cssW = 0;
-  let cssH = 0;
+  const glow = sprite(64, [
+    [0, 'rgba(80,230,140,1)'],
+    [0.22, 'rgba(48,210,112,0.55)'],
+    [0.55, 'rgba(41,201,105,0.14)'],
+    [1, 'rgba(41,201,105,0)'],
+  ]);
+  const core = sprite(32, [
+    [0, 'rgba(232,255,238,1)'],
+    [0.35, 'rgba(176,250,200,0.9)'],
+    [0.7, 'rgba(70,225,130,0.25)'],
+    [1, 'rgba(41,201,105,0)'],
+  ]);
+  const amberS = sprite(64, [
+    [0, 'rgba(244,160,70,0.9)'],
+    [0.35, 'rgba(228,115,39,0.3)'],
+    [1, 'rgba(228,115,39,0)'],
+  ]);
+
+  let vw = 0;
+  let vh = 0;
   let dpr = 1;
-  let docTop = 0;
-  const layout = () => {
+  let colL = 0;
+  let colR = 0;
+  const layout = (w: number, h: number) => {
+    vw = w;
+    vh = h;
+    dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
     const r = host.getBoundingClientRect();
-    cssW = r.width;
-    cssH = r.height;
-    docTop = r.top + window.scrollY;
-    dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
-    canvas.style.width = `${cssW}px`;
-    canvas.style.height = `${cssH}px`;
-    dirty = true;
+    colL = r.left;
+    colR = r.right;
   };
-  let dirty = true;
-  layout();
-  new ResizeObserver(layout).observe(host);
+  new ResizeObserver(() => {
+    const r = host.getBoundingClientRect();
+    colL = r.left;
+    colR = r.right;
+  }).observe(host);
 
-  const draw = (t: number) => {
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, cssW, cssH);
-    ctx.globalCompositeOperation = 'lighter';
-    for (const l of lamps) {
-      if (l.level <= 0.003) continue;
-      const x = l.x * cssW;
-      const y = l.y * cssH;
-      const L = l.level;
-      if (l.glint) {
-        // the desk light under the shade: a short amber streak, soft at its ends
-        const g = ctx.createLinearGradient(x - l.glint, 0, x + l.glint, 0);
-        g.addColorStop(0, 'rgba(228,115,39,0)');
-        g.addColorStop(0.5, `rgba(240,140,60,${0.42 * L})`);
-        g.addColorStop(1, 'rgba(228,115,39,0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(x - l.glint, y + l.s * 0.9, l.glint * 2, Math.max(1, l.s * 0.45));
+  const lights: Light[] = [];
+  const cap = () => Math.round(Math.min(72, Math.max(22, (vw * vh) / 36000)));
+
+  // the ground's lightness under a point of the screen, at progress p
+  const groundL = (p: number, y: number) => groundAt(p, y / vh)[0];
+
+  /** a place for a new light: the farthest of a few random candidates from those alive (blue noise), where it is
+   *  dark, clear of the line, and after the first photograph only in the margins beside the rows */
+  const place = (p: number, scrollY: number): [number, number] | null => {
+    const margins = p > MARGINS_FROM;
+    const lineY = (0.5 + (LINE_AT - p) * GAP_VH) * vh;
+    const showLine = lineOpacity(p) > 0.05;
+    let best: [number, number] | null = null;
+    let bestD = -1;
+    for (let k = 0; k < 10; k++) {
+      let x = Math.random() * vw;
+      if (margins) {
+        const left = colL + 24;
+        const right = vw - (colR - 24);
+        const u = Math.random() * (left + Math.max(0, right));
+        x = u < left ? u : colR - 24 + (u - left);
       }
-      // the glow, then the glass, then its white-green core
-      const R = l.s * 5;
-      const gl = ctx.createRadialGradient(x, y, 0, x, y, R);
-      gl.addColorStop(0, `rgba(60,220,120,${0.32 * L})`);
-      gl.addColorStop(0.35, `rgba(41,201,105,${0.1 * L})`);
-      gl.addColorStop(1, 'rgba(41,201,105,0)');
-      ctx.fillStyle = gl;
-      ctx.fillRect(x - R, y - R, 2 * R, 2 * R);
-      ctx.fillStyle = `rgba(41,201,105,${0.9 * L})`;
-      ctx.beginPath();
-      ctx.arc(x, y, l.s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = `rgba(200,255,220,${0.75 * L})`;
-      ctx.beginPath();
-      ctx.arc(x, y - l.s * 0.15, l.s * 0.38, 0, Math.PI * 2);
-      ctx.fill();
+      const y = Math.random() * vh;
+      if (lightVis(groundL(p, y)) < 0.5) continue;
+      if (showLine && Math.abs(y - lineY) < 34 && Math.abs(x - (colL + colR) / 2) < 300) continue;
+      let d = Infinity;
+      for (const l of lights) {
+        const ly = l.y - (scrollY - l.sy) * (0.1 + 0.3 * l.z);
+        d = Math.min(d, (l.x - x) ** 2 + (ly - y) ** 2);
+      }
+      if (d > bestD) {
+        bestD = d;
+        best = [x, y];
+      }
     }
-    ctx.globalCompositeOperation = 'source-over';
-    dirty = false;
+    return best;
   };
 
-  let lastCss = '';
-  let lastOp = '';
+  const spawn = (t: number, p: number, scrollY: number) => {
+    const at = place(p, scrollY);
+    if (!at) return;
+    const z = Math.pow(Math.random(), 1.5);
+    const R = () => Math.random();
+    lights.push({
+      x: at[0],
+      y: at[1],
+      sy: scrollY,
+      z,
+      born: t,
+      tIn: 1.2 + 1.4 * R(),
+      hold: 2.5 + 5.5 * R(),
+      tOut: 1.6 + 1.6 * R(),
+      amber: R() < 0.22,
+      vy: (3 + 8 * z) * (0.7 + 0.6 * R()),
+      vx: (R() - 0.5) * 4,
+      wa: 5 + 11 * R(),
+      ww: (Math.PI * 2) / (7 + 6 * R()),
+      ph: [R() * 6.3, R() * 6.3, R() * 6.3, R() * 6.3],
+      fq: [Math.PI * 2 * (0.5 + 1.1 * R()), Math.PI * 2 * (0.06 + 0.14 * R()), Math.PI * 2 * (2.2 + 1.6 * R())],
+    });
+  };
+
+  const life = (l: Light, a: number) => smooth(a / l.tIn) * (1 - smooth((a - l.tIn - l.hold) / l.tOut));
+  const shimmer = (l: Light, a: number) =>
+    1 + 0.2 * Math.sin(l.fq[0] * a + l.ph[0]) * (0.55 + 0.45 * Math.sin(l.fq[1] * a + l.ph[1])) + 0.08 * Math.sin(l.fq[2] * a + l.ph[2]);
+
+  // one light at a screen place, with its level (0..1)
+  const drawOne = (x: number, y: number, z: number, level: number, amber: boolean) => {
+    const bright = (0.4 + 0.6 * z) * level;
+    if (bright < 0.004) return;
+    const R = 5 + 13 * z;
+    if (amber) {
+      const A = R * 2.6;
+      ctx.globalAlpha = Math.min(1, 0.2 * bright);
+      ctx.drawImage(amberS, x - A, y + R * 0.45 - A, 2 * A, 2 * A);
+    }
+    ctx.globalAlpha = Math.min(1, 0.55 * bright);
+    ctx.drawImage(glow, x - R, y - R, 2 * R, 2 * R);
+    // the core: crisp and white-green when near, soft and dim when far
+    const c = (0.9 + 2.0 * z) * (2.2 - 1.2 * z);
+    ctx.globalAlpha = Math.min(1, (0.3 + 0.7 * z) * level);
+    ctx.drawImage(core, x - c, y - c, 2 * c, 2 * c);
+  };
+
+  // the still scatter (reduced motion, narrow screens): a fixed blue-noise set, the first n of it shown
+  let still: { x: number; y: number; z: number; amber: boolean }[] | null = null;
+  const makeStill = () => {
+    let s = 11;
+    const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0), s / 4294967296);
+    const pts: { x: number; y: number; z: number; amber: boolean }[] = [];
+    for (let i = 0; i < 40; i++) {
+      let best = { x: 0, y: 0 };
+      let bestD = -1;
+      for (let k = 0; k < 12; k++) {
+        const c = { x: rnd(), y: rnd() };
+        let d = Infinity;
+        for (const q of pts) d = Math.min(d, (q.x - c.x) ** 2 + (q.y - c.y) ** 2);
+        if (d > bestD) {
+          bestD = d;
+          best = c;
+        }
+      }
+      pts.push({ ...best, z: Math.pow(rnd(), 1.5), amber: rnd() < 0.22 });
+    }
+    return pts;
+  };
+
+  let shown = false;
+  let lastT = 0;
+  let lastLine = '';
+  let lastStillKey = '';
   let busy = false;
-  let lastT = performance.now() / 1000;
+  const show = (on: boolean) => {
+    if (on === shown) return;
+    shown = on;
+    canvas.style.visibility = on ? 'visible' : 'hidden';
+    if (!on) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  };
+
   return {
     frame(st: LayerState) {
       const t = st.now / 1000;
       const dt = Math.min(0.1, Math.max(0, t - lastT));
       lastT = t;
-      // read live: the photographs above load late and move it
-      const hr = host.getBoundingClientRect();
-      const gapTop = hr.top;
-      if (Math.abs(hr.height - cssH) > 0.5 || Math.abs(hr.width - cssW) > 0.5) layout();
-      void docTop;
-      const p = pinned ?? (st.vh / 2 - gapTop) / cssH;
-      const onScreen = gapTop < st.vh && gapTop + cssH > 0;
-      progress = p > -0.02 && p < 1.02 ? clamp01(p) : null;
-      (window as unknown as { __entryP?: number }).__entryP = p;
-      // the ground: opaque across the passage; under the reading room's own black just after it
-      const op = p <= 0 ? 0 : p <= 1 ? 1 : 1 - sm((p - 1) / 0.35);
-      const opS = op.toFixed(3);
-      if (opS !== lastOp) ground.style.opacity = lastOp = opS;
-      if (op > 0) {
-        const [r, g, b] = entryColour(p);
-        const css = `rgb(${r} ${g} ${b})`;
-        if (css !== lastCss) ground.style.background = lastCss = css;
+      const p = passageAt(st);
+      progress = p !== null && p > -0.02 && p < 1.02 ? Math.min(1, Math.max(0, p)) : null;
+      (window as unknown as { __entryP?: number | null }).__entryP = p;
+      if (line) {
+        const o = (p === null ? 0 : lineOpacity(p)).toFixed(3);
+        if (o !== lastLine) line.style.opacity = lastLine = o;
       }
-      // the line, set where it is dark: it comes up as the dark arrives
-      if (line) line.style.opacity = (sm((p - 0.55) / 0.15) * (1 - sm((p - 1.05) / 0.2))).toFixed(3);
+      if (st.vw !== vw || st.vh !== vh) layout(st.vw, st.vh);
+      const density = p === null ? 0 : lightDensity(p);
+      const isStill = opts.still || st.reducedMotion || st.vw < 960;
       busy = false;
-      if (!onScreen && !dirty) return;
-      const still = opts.still || st.reducedMotion;
-      for (const l of lamps) {
-        let want: number;
-        if (still) want = 1;
-        else want = p >= l.at ? 1 : 0;
-        if (want && !l.on) {
-          l.on = true;
-          l.t0 = t;
-        } else if (!want && l.on) l.on = false;
-        let v: number;
-        if (still) v = 1;
-        else if (l.on) v = warmUp(t - l.t0, l.jit);
-        else v = Math.max(0, l.level - dt * 2.5);
-        if (Math.abs(v - l.level) > 0.002) {
-          dirty = true;
-          if (!still) busy = true;
+
+      if (isStill || p === null) {
+        lights.length = 0;
+        if (density <= 0 || p === null) {
+          show(false);
+          lastStillKey = '';
+          return;
         }
-        l.level = v;
+        const key = `${p.toFixed(3)}:${vw}x${vh}`;
+        if (key === lastStillKey) return;
+        lastStillKey = key;
+        still ??= makeStill();
+        show(true);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, vw, vh);
+        ctx.globalCompositeOperation = 'lighter';
+        const n = still.length * Math.min(1, density * Math.min(1, cap() / still.length));
+        still.forEach((q, i) => {
+          const k = Math.min(1, Math.max(0, n - i));
+          if (k <= 0) return;
+          const x = q.x * vw;
+          const y = q.y * vh;
+          if (p > MARGINS_FROM && x > colL + 24 && x < colR - 24) return;
+          drawOne(x, y, q.z, k * lightVis(groundL(p, y)) * 0.85, q.amber);
+        });
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        return;
       }
-      if (dirty && onScreen) draw(t);
+
+      // the field's own clock: lights appear while fewer are alive than wanted, one at a time
+      const want = Math.round(cap() * density);
+      const alive = lights.length;
+      if (alive < want && Math.random() < dt * (1.5 + 8 * ((want - alive) / Math.max(1, want)))) spawn(t, p, st.scrollY);
+      // too many for the place (the first photograph has come): the excess begin to go now
+      if (alive > want * 1.15 + 1) {
+        let excess = alive - Math.ceil(want * 1.15);
+        for (const l of lights) {
+          if (excess <= 0) break;
+          const a = t - l.born;
+          if (a < l.tIn + l.hold) {
+            l.hold = Math.max(0, a - l.tIn);
+            excess--;
+          }
+        }
+      }
+      for (let i = lights.length - 1; i >= 0; i--) {
+        const l = lights[i];
+        const a = t - l.born;
+        const y = l.y + l.vy * a - (st.scrollY - l.sy) * (0.1 + 0.3 * l.z);
+        if (a > l.tIn + l.hold + l.tOut || y < -60 || y > vh + 60) lights.splice(i, 1);
+      }
+      if (!lights.length) {
+        show(false);
+        busy = want > 0;
+        return;
+      }
+      show(true);
+      busy = true;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, vw, vh);
+      ctx.globalCompositeOperation = 'lighter';
+      for (const l of lights) {
+        const a = t - l.born;
+        const x = l.x + l.vx * a + l.wa * Math.sin(l.ww * a + l.ph[3]);
+        const y = l.y + l.vy * a - (st.scrollY - l.sy) * (0.1 + 0.3 * l.z);
+        const level = life(l, a) * shimmer(l, a) * lightVis(groundL(p, y));
+        drawOne(x, y, l.z, level, l.amber);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
     },
     wants() {
       return busy;
