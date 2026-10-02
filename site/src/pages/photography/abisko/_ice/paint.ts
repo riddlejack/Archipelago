@@ -19,8 +19,9 @@
 // the edge carry it; over black ice the plane, the snow and the bubbles do.
 //
 // Black ice. Where a click opens the ice (and where a long dwell clears it), a window: the frost lifts to
-// show the deep ice, a deep teal, near black toward the middle (colours from the photograph's darkest
-// quarter: see the palette note below), mottled, with a second layer of cracks below the surface (softer, cyan, a
+// show the deep ice as the photograph shows it: dark teal plates mottled through the shared noise, the clear
+// ice beside the fracture's bigger cracks lifting to teal and cyan, the planes teal under their cyan-white
+// sheets (BODY and GLOW below), with a second layer of cracks below the surface (softer, cyan, a
 // parallax of 45%), a third deeper still with old, healed, milky cracks and dim bubble columns (100%
 // parallax), bright snow flecks and bubbles near the surface, and a faint sheen. The parallax follows the
 // pointer and the window's place on the screen, a few pixels at most. Its edge is a threshold through a
@@ -44,7 +45,7 @@ const PP = 12;
 // photograph's 2200 px rendition (the clear ice is now a deep teal, cyan nearer the cracks, the snow in the
 // fractures white): every colour keeps the OKLab lightness it had (so every contrast is as it was) and
 // takes the photograph's own hue and chroma at that lightness (the median of its pixels within 0.015 L;
-// hue about 207 to 215, chroma rising from 0.014 near black to 0.045 at the window's rim). The light tones
+// hue about 207 to 215). The window's own colours are BODY and GLOW below. The light tones
 // keep their old chroma, turned from blue to the photograph's brightest cyan (hue 218), since its
 // highlights are neutral snow; but the plane sheet is a cyan-white (chroma 0.04 at hue 212, the
 // photograph's mid-tones): laid at 0.36 over black ice it makes the cyan beside the cracks (the most a
@@ -56,6 +57,55 @@ const PLANE = '202,239,247';
 const SNOW = '243,246,248';
 const EDGE = '17,52,57';
 const STRIA = '16,43,48';
+
+// The black ice itself (October 2, second pass), from the photograph's own distribution: its 2200 px
+// rendition at the size the page shows it. BODY is the open ice between the cracks, darkest plate to clear
+// teal: the colours at the 10th, 25th, 40th, 50th, 60th and 70th percentiles of its ice pixels (snow left
+// out), laid over the window through the shared noise, so the plates are mottled, never flat. GLOW is the
+// clear ice beside a crack: the colour of the photograph's pixels at each distance (CSS px at the page's
+// size) from its snow-filled cracks (the median pixel by lightness at that distance), from the dark plates
+// about 60 px out to the cyan at the crack. It is drawn leaning to the plane's side (brighter and wider there,
+// narrower on the other) and wider and narrower along the crack, as the photograph's is, and the deep
+// layer's mottling and specks lie over it, so it is never a smooth tube.
+const BODY: number[][] = [
+  [4, 8, 9],
+  [6, 14, 15],
+  [10, 24, 26],
+  [14, 35, 39],
+  [18, 53, 59],
+  [29, 75, 84],
+];
+const GLOW_AT: number[][] = [
+  [62, 6, 15, 16],
+  [49, 12, 45, 51],
+  [35, 13, 60, 67],
+  [25, 27, 85, 95],
+  [18, 33, 96, 107],
+  [13, 40, 105, 117],
+  [9, 60, 120, 133],
+  [6, 79, 135, 148],
+  [4, 103, 149, 160],
+  [2, 161, 179, 185],
+];
+/** GLOW_AT in finer steps (outermost first), so the bands drawn one over another do not show as rings */
+const GLOW: { d: number; css: string }[] = (() => {
+  const out: { d: number; css: string }[] = [];
+  for (let k = 0; k < GLOW_AT.length - 1; k++) {
+    const a = GLOW_AT[k];
+    const b = GLOW_AT[k + 1];
+    const m = a[0] - b[0] > 8 ? 4 : 2;
+    for (let q = 0; q < m; q++) {
+      const f = q / m;
+      out.push({ d: a[0] + (b[0] - a[0]) * f, css: `rgb(${[1, 2, 3].map((i) => Math.round(a[i] + (b[i] - a[i]) * f)).join(',')})` });
+    }
+  }
+  const z = GLOW_AT[GLOW_AT.length - 1];
+  out.push({ d: z[0], css: `rgb(${z[1]},${z[2]},${z[3]})` });
+  return out;
+})();
+/** the planes' teal under the cyan-white sheet the tiles draw (the photograph's crack planes), fading across the plane */
+const PLANE_TEAL = ['rgba(106,149,159,1)', 'rgba(81,135,147,1)'];
+const PLANE_TEAL_END = 'rgba(12,45,51,0)';
 
 interface Tile {
   key: number;
@@ -110,6 +160,12 @@ class Win {
   private img: ImageData;
   deep: HTMLCanvasElement | null = null;
   mid: HTMLCanvasElement | null = null;
+  /** the ice itself: plates and open ice from the photograph, mottled (half CSS resolution, made once) */
+  private body: HTMLCanvasElement;
+  /** the clear ice beside this fracture's bigger cracks and their planes' teal (CSS resolution, drawn as they grow) */
+  private glow: HTMLCanvasElement;
+  private gg: CanvasRenderingContext2D;
+  private glowSt = new Map<number, number>();
   open = -1;
   par = { x: 0, y: 0 };
   dpr: number;
@@ -138,6 +194,8 @@ class Win {
     const oy = Math.floor(r() * 256);
     const gx = Math.floor(r() * 256);
     const gy = Math.floor(r() * 256);
+    const bx = Math.floor(r() * 256);
+    const by = Math.floor(r() * 256);
     const a2 = r() * 6.28;
     const a3 = r() * 6.28;
     const c2 = Math.cos(a2) * 0.2;
@@ -146,6 +204,13 @@ class Win {
     const s3 = Math.sin(a3) * 0.12;
     const half = this.S / 2;
     const R = this.R;
+    // the body: the photograph's ice colours, chosen through a third sample of the noise (plates about 64 px
+    // across, with finer mottling), lighter toward the frost at the rim, as the window was before
+    const body = document.createElement('canvas');
+    body.width = body.height = n;
+    const bctx = body.getContext('2d')!;
+    const bimg = bctx.createImageData(n, n);
+    const bd = bimg.data;
     for (let j = 0; j < n; j++) {
       const y = j * 2 + 1 - half;
       for (let i = 0; i < n; i++) {
@@ -163,8 +228,22 @@ class Win {
         const grain = t[(((j * 2 + gy) & 255) * TEX_N) + ((i * 2 + gx) & 255)] * 0.15;
         const f = base + 0.27 * nz + grain;
         this.field[j * n + i] = Math.max(0, Math.min(255, Math.round(((f + 0.4) / 1.65) * 255)));
+        const bv = t[(((j + by) & 255) * TEX_N) + ((i + bx) & 255)];
+        const u = Math.min(1, Math.max(0, 0.36 + 1.25 * bv + 0.15 * smooth((d / R - 0.72) / 0.5))) * (BODY.length - 1);
+        const k0 = Math.min(BODY.length - 2, Math.floor(u));
+        const fu = u - k0;
+        const o = (j * n + i) * 4;
+        bd[o] = BODY[k0][0] + (BODY[k0 + 1][0] - BODY[k0][0]) * fu;
+        bd[o + 1] = BODY[k0][1] + (BODY[k0 + 1][1] - BODY[k0][1]) * fu;
+        bd[o + 2] = BODY[k0][2] + (BODY[k0 + 1][2] - BODY[k0][2]) * fu;
+        bd[o + 3] = 255;
       }
     }
+    bctx.putImageData(bimg, 0, 0);
+    this.body = body;
+    this.glow = document.createElement('canvas');
+    this.glow.width = this.glow.height = this.S;
+    this.gg = this.glow.getContext('2d')!;
     this.mask = document.createElement('canvas');
     this.mask.width = this.mask.height = n;
     this.mg = this.mask.getContext('2d')!;
@@ -207,6 +286,130 @@ class Win {
     this.lut = lut;
     this.mg.putImageData(this.img, 0, 0);
     return true;
+  }
+
+  /**
+   * The clear ice either side of this fracture's primaries and secondaries, and their planes' teal, drawn
+   * step by step as the cracks grow (only the new steps). Drawn with 'lighten', so wherever bands overlap the
+   * brighter wins: each point takes the photograph's colour at its distance from the nearest crack, in any
+   * order. At most `budget` steps a frame (a fast fracture's first burst is spread over a few frames).
+   * Returns whether anything was drawn.
+   */
+  drawGlow(hostLeft: number, hostTop: number, budget = 12): boolean {
+    const g = this.gg;
+    const S = this.S;
+    const ox = hostLeft + this.x0;
+    const oy = hostTop + this.y0;
+    let drew = false;
+    g.globalCompositeOperation = 'lighten';
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    for (const c of this.g.cracks) {
+      if (c.rank > 1) continue;
+      const pts = c.pts;
+      const n = pts.length / 2;
+      if (budget <= 0) break;
+      const st = this.glowSt.get(c.id) ?? 0;
+      const last = Math.min(c.state === 0 ? n - 2 : n - 1, st + budget);
+      if (last <= st) continue;
+      budget -= last - st;
+      const sc = c.rank === 0 ? 0.85 : 0.45;
+      const reach = GLOW_AT[0][0] * sc * 1.8 + 4;
+      const w0 = Math.max(0.5, c.w0);
+      const t = noiseTex();
+      const row = ((c.id * 37) & 255) * TEX_N;
+      let L = 0;
+      for (let i = 1; i <= st; i++) L += Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
+      for (let a = st; a < last; a += 3) {
+        const b = Math.min(last, a + 3);
+        let x0 = Infinity;
+        let y0 = Infinity;
+        let x1 = -Infinity;
+        let y1 = -Infinity;
+        let dsum = 0;
+        let lx = 0;
+        let ly = 0;
+        for (let i = a; i <= b; i++) {
+          const x = pts[i * 2] - ox;
+          const y = pts[i * 2 + 1] - oy;
+          x0 = Math.min(x0, x);
+          y0 = Math.min(y0, y);
+          x1 = Math.max(x1, x);
+          y1 = Math.max(y1, y);
+          dsum += c.ds[i];
+          if (i > a) L += Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
+        }
+        const m = b - a + 1;
+        // the plane's lean here (as the tiles draw it), for the side the glow leans to
+        {
+          const i0 = Math.max(0, a - 1);
+          const i1 = Math.min(n - 1, b + 1);
+          let tx = pts[i1 * 2] - pts[i0 * 2];
+          let ty = pts[i1 * 2 + 1] - pts[i0 * 2 + 1];
+          const tl = Math.hypot(tx, ty) || 1;
+          tx /= tl;
+          ty /= tl;
+          const tilt = c.ts[Math.round((a + b) / 2)];
+          lx = VX - ty * tilt;
+          ly = VY + tx * tilt;
+          const ll = Math.hypot(lx, ly) || 1;
+          lx /= ll;
+          ly /= ll;
+        }
+        if (x1 < -reach || y1 < -reach || x0 > S + reach || y0 > S + reach) continue;
+        // a step at a time: narrower toward a tip, as the crack is, and wider and narrower along it (the
+        // shared noise), each band centred a little toward the plane's side (wider there, narrower opposite)
+        let Ls = L;
+        for (let i = b; i > a; i--) Ls -= Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
+        for (let i = a; i < b; i++) {
+          Ls += Math.hypot(pts[i * 2 + 2] - pts[i * 2], pts[i * 2 + 3] - pts[i * 2 + 1]);
+          const taper = Math.max(0.08, Math.min(1, Math.pow((c.ws[i] + c.ws[i + 1]) / 2 / w0, 1.7)));
+          const along = Math.max(0.4, Math.min(1.2, 0.88 + 0.6 * t[row + ((Math.round(Ls / 5) + 64) & 255)]));
+          const k = sc * taper * along;
+          const xa = pts[i * 2] - ox;
+          const ya = pts[i * 2 + 1] - oy;
+          const xb = pts[i * 2 + 2] - ox;
+          const yb = pts[i * 2 + 3] - oy;
+          for (const s of GLOW) {
+            const sh = s.d * k * 0.45;
+            g.strokeStyle = s.css;
+            g.lineWidth = 2 * s.d * k;
+            g.beginPath();
+            g.moveTo(xa + lx * sh, ya + ly * sh);
+            g.lineTo(xb + lx * sh, yb + ly * sh);
+            g.stroke();
+          }
+        }
+        // the plane's teal, from the trace across the plane, fading with depth
+        const pl = new Path2D();
+        pl.moveTo(pts[a * 2] - ox, pts[a * 2 + 1] - oy);
+        for (let i = a + 1; i <= b; i++) pl.lineTo(pts[i * 2] - ox, pts[i * 2 + 1] - oy);
+        for (let i = b; i >= a; i--) {
+          const i0 = Math.max(0, i - 1);
+          const i1 = Math.min(n - 1, i + 1);
+          let tx = pts[i1 * 2] - pts[i0 * 2];
+          let ty = pts[i1 * 2 + 1] - pts[i0 * 2 + 1];
+          const tl = Math.hypot(tx, ty) || 1;
+          tx /= tl;
+          ty /= tl;
+          const d = c.ds[i];
+          pl.lineTo(pts[i * 2] - ox + VX * d - ty * c.ts[i] * d, pts[i * 2 + 1] - oy + VY * d + tx * c.ts[i] * d);
+        }
+        pl.closePath();
+        const mx = (pts[a * 2] + pts[b * 2]) / 2 - ox;
+        const my = (pts[a * 2 + 1] + pts[b * 2 + 1]) / 2 - oy;
+        const dm = dsum / m;
+        const gr = g.createLinearGradient(mx, my, mx + lx * dm * 1.15, my + ly * dm * 1.15);
+        gr.addColorStop(0, PLANE_TEAL[c.rank]);
+        gr.addColorStop(1, PLANE_TEAL_END);
+        g.fillStyle = gr;
+        g.fill(pl);
+        drew = true;
+      }
+      this.glowSt.set(c.id, last);
+    }
+    g.globalCompositeOperation = 'source-over';
+    return drew;
   }
 
   /** The deepest layer: mottling, old healed cracks, deep cracks, dim bubble columns (CSS resolution). */
@@ -348,16 +551,13 @@ class Win {
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
     g.clearRect(0, 0, S, S);
-    const h = S / 2;
-    const R = this.R;
-    const grd = g.createRadialGradient(h, h, 0, h, h, R * 1.45);
-    grd.addColorStop(0, 'rgb(7,15,17)');
-    grd.addColorStop(0.3, 'rgb(9,21,22)');
-    grd.addColorStop(0.62, 'rgb(13,30,33)');
-    grd.addColorStop(0.85, 'rgb(15,42,47)');
-    grd.addColorStop(1, 'rgb(18,58,64)');
-    g.fillStyle = grd;
-    g.fillRect(0, 0, S, S);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(this.body, 0, 0, S, S);
+    // the clear ice by the cracks, with the cracks the tiles draw (no parallax); the deep layer over both
+    g.globalCompositeOperation = 'lighten';
+    g.drawImage(this.glow, 0, 0, S, S);
+    g.globalCompositeOperation = 'source-over';
     if (this.deep && tier < 1) g.drawImage(this.deep, -PP + this.par.x, -PP + this.par.y, S + PP * 2, S + PP * 2);
     if (this.mid && tier < 2) g.drawImage(this.mid, -PP + this.par.x * 0.45, -PP + this.par.y * 0.45, S + PP * 2, S + PP * 2);
     // a faint sheen on the surface, sliding the other way
@@ -380,12 +580,14 @@ class Win {
     this.view.remove();
     this.view.width = this.view.height = 0;
     this.mask.width = this.mask.height = 0;
+    this.body.width = this.body.height = 0;
+    this.glow.width = this.glow.height = 0;
     if (this.deep) this.deep.width = this.deep.height = 0;
     if (this.mid) this.mid.width = this.mid.height = 0;
     this.deep = this.mid = null;
   }
   bytes() {
-    let b = this.view.width * this.view.height * 4 + this.n * this.n * 5;
+    let b = this.view.width * this.view.height * 4 + this.n * this.n * 9 + this.S * this.S * 4;
     if (this.deep) b += this.deep.width * this.deep.height * 4;
     if (this.mid) b += this.mid.width * this.mid.height * 4;
     return b;
@@ -1005,6 +1207,7 @@ export class Painter {
             budget -= 300;
             changed = true;
           }
+          if (w.drawGlow(this.hostLeft, this.hostTop)) changed = true;
           const vy = (w.y0 + w.S / 2 + this.hostTop - view.top) / Math.max(1, view.h) - 0.5;
           const px = par.x * 7;
           const py = par.y * 5 + Math.max(-0.8, Math.min(0.8, vy)) * 9;
