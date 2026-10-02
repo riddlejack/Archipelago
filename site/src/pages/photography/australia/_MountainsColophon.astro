@@ -65,13 +65,14 @@ const fetched = osm.fetched_at.slice(0, 10);
 <div class="mcol">
   <dt>Exposure band</dt>
   <dd>
-    Drawn: the waterfall under the photograph The falls in long exposure, in the blues and blacks of that photograph and of A long
-    exposure, falling water. The body of each fall is a flowing field drawn per pixel: noise that moves down with the water at free-fall
-    speed over about 26 ft (8 m) of cliff, a coherent film off the lip thickening into braided ropes and breaking into lumps and beads lower
-    down; the main curtain strikes a ledge and fans again. Only the spray, the beads flung off the edges and the mist are particles. Stopping
-    the page opens its shutter: fifteen frames a second, each a 1/15 s exposure, averaged as a running mean in a half-float buffer, as Jack's
-    stacks are; moving it closes the shutter at 1/500 s. While it is open a fine condensation gathers and drops bead on the glass, and the
-    pointer wipes them away, because Jack kept wiping the lens.
+    Drawn in code: the waterfall under the photograph The falls in long exposure, in the blues and blacks of that photograph and of A long
+    exposure, falling water. The cliff is modelled in three dimensions, not surveyed: about 38 ft (11.6 m) of stepped, fractured sandstone
+    in four ledges, each nearer than the one above, with boulders in front and a pool below. The water's paths are computed from that rock:
+    it runs along each ledge to the low notches in its lip, leaves them at the speed its volume gives it and arcs out toward you, lands
+    where its path meets the ledge below, boils white, and leaves by that ledge's notches in new directions. Stopping the page opens its
+    shutter: six frames a second, each a fifteenth of a second of the same moving water, averaged as a running mean, as Jack's stacks are;
+    moving it closes the shutter at 1/500 s. While it is open drops bead on the glass, and the pointer wipes them away, because Jack kept
+    wiping the lens.
   </dd>
 </div>
 <div class="mcol">
