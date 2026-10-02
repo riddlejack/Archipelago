@@ -1,5 +1,5 @@
 ---
-// The mountains stage's colophon entries (Fog, Valley, Walk, Exposure band, Drawn), rendered inside _Colophon.astro's
+// The mountains stage's colophon entries (Fog, Valley, Walk, Drawn), rendered inside _Colophon.astro's
 // list: what is modelled, what is computed, what is drawn, with sources and licences; imperial on screen, the metric
 // originals in the explanations.
 import valley from '../../../atmosphere/records/generated/australia/valley.json';
@@ -28,7 +28,7 @@ const fetched = osm.fetched_at.slice(0, 10);
     The cloud bank between the coast and the mountains is a cloud bank drawn in code, not modelled: four layers of soft, folding noise,
     lit from above, warm white from the spray haze of the coast's last photograph, Late light and spray haze, cooling to the blue-grey of
     the valley fog in the photograph Fog in the valley. It is fixed to the page as you scroll and drifts on its own; the page's ground and
-    inks change once, under its full cover.
+    inks change once, under its full cover, and it breaks up onto the valley.
   </dd>
 </div>
 <div class="mcol">
@@ -43,7 +43,8 @@ const fetched = osm.fetched_at.slice(0, 10);
       (k = 0.13) taken off. The heights are drawn one and a half times their true angle; the tree crowns along the crests are drawn.
     </span>
     <span class="mcol__line">
-      Modelled, replayed on its own clock from 2 to 8 pm: the fog's depth, the visibility, the rain and the low cloud follow the hourly record
+      Modelled, replayed on its own clock from 2 pm under the title to 4:28 pm (the section's first photograph), and from there behind the
+      photographs at their own times, to civil dusk at the section's end: the fog's depth, the visibility, the rain and the low cloud follow the hourly record
       above (ECMWF IFS through Open-Meteo, CC BY 4.0). The rules are drawing rules, not physics: the fog's top rises from about 1,250 ft to
       2,700 ft above sea level (380 to 830 m) as the humidity climbs from 80% to 100% and the low cloud closes; visibility falls with humidity
       and with rain (about 7 miles at a millimetre an hour). The sky dims by the sun's altitude, computed with Astronomy Engine (sunset
@@ -60,19 +61,6 @@ const fetched = osm.fetched_at.slice(0, 10);
     ({Math.round(walk.length_m)} m). Heights from the DEM on the clifftop; down the steps, whose cliff the 30 m cells cannot resolve, a
     straight run to the last photograph's GPS altitude ({feetText(low.gps_alt_m, 10)}, {Math.round(low.gps_alt_m)} m), {feetText(Math.max(...hs) - Math.min(...hs), 10)}{' '}
     down in all. A likely route, not a recorded track. Only the tripod photograph has a place on it; the others are placed by area.
-  </dd>
-</div>
-<div class="mcol">
-  <dt>Exposure band</dt>
-  <dd>
-    Drawn in code: the waterfall under the photograph The falls in long exposure, in the blues and blacks of that photograph and of A long
-    exposure, falling water. The cliff is modelled in three dimensions, not surveyed: about 38 ft (11.6 m) of stepped, fractured sandstone
-    in four ledges, each nearer than the one above, with boulders in front and a pool below. The water's paths are computed from that rock:
-    it runs along each ledge to the low notches in its lip, leaves them at the speed its volume gives it and arcs out toward you, lands
-    where its path meets the ledge below, boils white, and leaves by that ledge's notches in new directions. Stopping the page opens its
-    shutter: six frames a second, each a fifteenth of a second of the same moving water, averaged as a running mean, as Jack's stacks are;
-    moving it closes the shutter at 1/500 s. While it is open drops bead on the glass, and the pointer wipes them away, because Jack kept
-    wiping the lens.
   </dd>
 </div>
 <div class="mcol">

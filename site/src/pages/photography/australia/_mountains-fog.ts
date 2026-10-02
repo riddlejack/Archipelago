@@ -1,24 +1,26 @@
 // The fog passage between the coast and the Blue Mountains (slot `fog`, the 130vh gap; driven by _mountains.ts).
 //
 // Under the coast's last photograph (Untitled-10, late light and sea-spray haze) the haze thickens over the sand,
-// and a cloud bank of four layers (_mountains-cloud.ts) rises out of it, covers the screen and thins away onto the
-// mountains' dark wet ground, its last layer lying long and flat and lingering low, as valley fog. It is warm white
-// at the coast end and cools to blue-grey toward the mountains. Like the Abisko whiteout it is anchored to the page:
+// and a cloud bank of four layers (_mountains-cloud.ts) rises out of it, covers the screen and breaks up onto the
+// valley: holes open in it, grow and join, and what is left thins away, never along a straight line, and it is all
+// gone at DIS_END. It is warm white at the coast end and cools to blue-grey toward the mountains. Like the Abisko
+// whiteout it is anchored to the page:
 // each layer's top line is a fixed function of the scroll, followed with only a short first-order lag (no spring, so
 // no overshoot or rebound), and it is the same going down and coming back up; its shapes never rescale with the
 // scroll, and it drifts sideways on its own clock. No layer rises above the gap's top line while that line is on
 // screen, so nothing of it stands behind the photograph above, and nothing ever clamps its fluffy top flat.
 //
 // The page's ground and inks turn once, at a fixed place well inside the bank's full cover (the gap's data-swap);
-// the rail's text fades as the bank climbs over it and comes back as it thins behind it. The valley's title comes up
-// by the same measure (clearAt, used by _mountains-valley.ts) as the bank thins at its height.
+// the rail's text fades as the bank climbs over it (the valley's scene then takes the whole rail away, and gives it
+// back with the photographs). The valley's title comes up only once the bank is wholly gone (clearAt, used by
+// _mountains-valley.ts): it is never seen over fog.
 //
 // Reduced motion and phones: a still bank drawn once into the gap and on under the section's head, anchored to the
 // page; the ground turns while it covers the screen.
 //
 // Debug: ?fog=0.9 scrolls to that point of the passage (viewport heights scrolled since the gap's top met the
-// viewport's bottom: 0.5 the bank rising, about 1.05 covered, 1.11 the ground turns, 1.6 clear) and holds the spring
-// on the scroll; ?fog=still forces the still bank; ?fog=off leaves it out.
+// viewport's bottom: 0.5 the bank rising, about 1.52 covered, 1.6 the ground turns and it starts to break up, 2.3
+// clear) and holds the follower on the scroll; ?fog=still forces the still bank; ?fog=off leaves it out.
 import type { LayerHosts, LayerState } from '../../../components/room/layers';
 import { governor, layerDpr, TIER_MAX } from '../../../components/room/governor';
 import { CloudBank, type CloudColours, type CloudLayer, type RGB } from './_mountains-cloud';
@@ -56,16 +58,19 @@ const OPAQUE = 0.68;
 export const A_COVER = (1 + MOVING[3].c + OPAQUE) / MOVING[3].r;
 /** a at which the ground turns (well inside the cover) */
 export const A_SWAP = A_COVER + 0.08;
-/** the near layer thins from here, the top of the screen first, to clear at DIS_END */
+/** the near layer breaks up from here (_mountains-cloud.ts, its dissolve 0..1) and is wholly gone at DIS_END */
 export const DIS_START = A_SWAP + 0.02;
-const DIS_END = 2.45;
+export const DIS_END = 2.3;
 /**
- * How clear the bank is at a height on the screen (y: 0 top, 1 foot) at a place in the passage (a): 0 while it covers
- * that height, 1 once it has thinned away there. It thins from the top of the screen first and lingers low. The one
- * source for every text the bank passes over: the rail's (fadeTexts below) and the valley's title (_mountains-valley.ts).
+ * Whether the bank has wholly gone from the screen (0..1) at a place in the passage (a): 0 while any of it can be
+ * there. The breakup has no line to wait for, so a text the bank passes over (the valley's title, _mountains-valley.ts)
+ * waits for all of it. The still bank (reduced motion, phones) runs on 0.4 of a screen under the section's head; it is
+ * gone once its foot has passed the top of the screen.
  */
-export function clearAt(a: number, y: number): number {
-  return smooth((a - (DIS_START + 0.18 + 0.32 * clamp01(y))) / 0.16);
+export function clearAt(a: number, still = false): number {
+  // (still: the gap is 1.3 screens, so the still bank's foot is at (1 + 1.3 + STILL_RUN - a) screens from the top)
+  if (still) return smooth((a - (1 + 1.3 + STILL_RUN - 0.1)) / 0.1);
+  return smooth((a - DIS_END) / 0.1);
 }
 /** the near layer's shapes, a little long and flat (stratus), fixed: never rescaled while scrolling */
 const FRONT_STRETCH = 1.5;
@@ -194,7 +199,8 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
     aS += (target - aS) * (1 - Math.exp(-dt / 1000 / TAU));
   };
 
-  // --- the texts over the passage: they fade as the bank climbs over them and come back as it thins ---
+  // --- the rail's texts over the passage: they fade as the bank climbs over them, and come back once it has gone (by
+  // then the valley's scene has taken the whole rail away, _mountains-valley.ts; this matters for scrolling back up) ---
   let textTouched = new Set<HTMLElement>();
   // (the valley's title, lead and the section's label are the valley's own: _mountains-valley.ts sets them from
   // clearAt and the scene's place, so no text has two writers)
@@ -212,15 +218,11 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
       if (r.height === 0) continue;
       let f: number;
       if (!state.dark) f = 1 - smooth((r.bottom - edgeTop) / (Math.min(r.height, 140) + H * 0.1));
-      else {
-        // the fog thins from the top of the screen first and lingers low
-        const y = clamp01((r.top + r.height / 2) / H);
-        if (still) {
-          // the still bank's foot, on screen: what is below it is clear
-          const foot = gapTop + gapH + H * (STILL_RUN - STILL_FOOT * 0.5) - st.scrollY;
-          f = smooth((r.top - foot) / (H * 0.08));
-        } else f = clearAt(a, y);
-      }
+      else if (still) {
+        // the still bank's foot, on screen: what is below it is clear
+        const foot = gapTop + gapH + H * (STILL_RUN - STILL_FOOT * 0.5) - st.scrollY;
+        f = smooth((r.top - foot) / (H * 0.08));
+      } else f = clearAt(a);
       if (f >= 0.999) {
         if (textTouched.has(el)) el.style.removeProperty('opacity');
         textTouched.delete(el);
@@ -234,7 +236,8 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
   const draw = (st: LayerState) => {
     const a = aS;
     const near = a > -1 && a < DIS_END + 0.6;
-    const want = layerDpr(gov.tier, Math.min(2, window.devicePixelRatio || 1), 'cloud');
+    // at most about 2.5 megapixels whatever the window (the cloud is soft; this keeps scrolling over it light)
+    const want = Math.min(layerDpr(gov.tier, Math.min(2, window.devicePixelRatio || 1), 'cloud'), Math.sqrt(2.5e6 / Math.max(1, W * H)));
     if (near && (!sized || dprNow !== want)) {
       bank.resize(W, H, want);
       sized = true;
@@ -251,9 +254,8 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
     const t = st.now / 1000;
     const gapTopScreen = gapTop - st.scrollY;
     const k = smooth((a - 0.5) / (DIS_START + 0.2 - 0.5));
-    // linear in its middle, so each step of scroll thins it by about the same amount
+    // linear, so each step of scroll opens it by about the same amount; 1 (all gone) at DIS_END
     const dis = clamp01((a - DIS_START) / (DIS_END - DIS_START));
-    void smooth;
     const layers = MOVING.map((m, i): CloudLayer => {
       const edge = H * (1 + m.c - m.r * a);
       const front = i === MOVING.length - 1;
@@ -261,8 +263,8 @@ export function mountFog(hosts: LayerHosts, first: LayerState, groundRGB: () => 
         ...m.look,
         edge,
         drift: t * m.v * (front ? 1 : 1 + i * 0.1),
-        // the near layer thins into long, low strata; the others are under it by then and go
-        dissolve: front ? dis * 1.3 : 0,
+        // the near layer breaks up and thins away; the others are under it by then and go
+        dissolve: front ? dis : 0,
         alpha: front || !state.dark ? m.look.alpha : 0,
         stretch: front ? FRONT_STRETCH : 1,
       };

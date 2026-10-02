@@ -2,17 +2,17 @@
 // - the fog passage from the coast into the mountains (_mountains-fog.ts);
 // - the section's ground: wet blue-black with a little fern green low in it, darkening down the section by the sun's
 //   computed altitude through the timed photographs to night after civil dusk (below);
-// - the valley in fog at the head of the section (_mountains-valley.ts);
-// - the exposure band under Untitled-8 (_mountains-falls.ts);
+// - the valley in fog: the arrival scene at the head of the section, then the section's backdrop, on that ground, to
+//   its foot (_mountains-valley.ts; it also takes the rail away while the scene fills the screen);
 // - the walk down and the shoes in the rail (_mountains-walk.ts).
 // Each runs on its own clock and stops while it is off screen. Everything is behind or between the photographs.
+// (The exposure band, _mountains-falls*.ts and _Exposure.astro, is paused, October 2: nothing here mounts it.)
 //
 // Debug: ?dusk=0.8 holds the ground at that share of the way from the section's afternoon to night (0..1).
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import { mountFog } from './_mountains-fog';
 import type { RGB } from './_mountains-cloud';
 import { minutesOf, sunAlt } from './_mountains-sun';
-import { mountFalls } from './_mountains-falls';
 import { mountWalk } from './_mountains-walk';
 import { mountValley, type Hour, type ValleyData } from './_mountains-valley';
 // The records come as separate fetches after first paint.
@@ -205,14 +205,6 @@ registerRoomLayer('australia', {
       frames.push((s) => walk.frame(s, isDark(s)));
       wantFns.push(() => walk.wants());
     }
-    // the exposure band
-    const eHost = document.querySelector<HTMLElement>('[data-au-slot="exposure"]');
-    const falls = eHost ? mountFalls(eHost) : null;
-    if (falls) {
-      dbg.falls = falls.state;
-      frames.push(falls.frame);
-      wantFns.push(() => falls.wants());
-    }
     // the valley
     const vHost = document.querySelector<HTMLElement>('[data-au-slot="valley"]');
     if (vHost) {
@@ -225,6 +217,10 @@ registerRoomLayer('australia', {
             sky: hosts.sky,
             covered: () => !!fog?.state.covered,
             fogA: () => (fog ? fog.state.a : null),
+            fogStill: () => !!fog?.state.still,
+            // the section's clock: the ground's minute at the middle of the screen (the photographs' corrected times)
+            sectionMinute: () => (ground ? ground.state.minute : null),
+            rail: hosts.room.querySelector<HTMLElement>('.rail'),
           });
           if (!v) return;
           dbg.valley = v.state;

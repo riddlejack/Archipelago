@@ -9,7 +9,6 @@
 //   gull          a strip in the SAND group, above its first row
 //   fog           inside the 130vh gap between the coast and the mountains
 //   valley        a band at the head of the mountains section
-//   exposure      a column-width band directly under Untitled-8
 //   rail: plan, chart, profile (one instrument per section, in the rail under the caption; _Rail.astro)
 import type { RoomConfig, RoomItem } from '../../../components/room/room';
 import { content, type Photo } from '../../../lib/content';
@@ -79,8 +78,7 @@ export const SLOTS = {
   water: { name: 'water', gapVh: Math.round(SEA_SCREENS * 100) },
   gull: { name: 'gull', px: 160 },
   fog: { name: 'fog', gapVh: 130 },
-  valley: { name: 'valley', vh: 180 }, // the arrival scene's spacer (_Valley.astro, SCENE in _mountains-valley.ts)
-  exposure: { name: 'exposure', ar: 2.35 },
+  valley: { name: 'valley', vh: 200 }, // the arrival scene's spacer (_Valley.astro, SCENE in _mountains-valley.ts)
   rail: ['plan', 'chart', 'profile'],
 } as const;
 
@@ -222,7 +220,7 @@ export function australiaRoom(): RoomConfig {
           { kind: 'row', cells: [{ id: PHOTO.falls }, { id: PHOTO.softRock1 }] },
           { kind: 'row', cells: [{ id: PHOTO.softRock2 }, { id: PHOTO.mainFalls }] },
           { kind: 'photo', id: PHOTO.silk },
-          { kind: 'slot', name: SLOTS.exposure.name },
+          // (the exposure band under Untitled-8 is paused, October 2: _Exposure.astro and _mountains-falls*.ts unused)
           // No clean (non-Log) phone clip of the falls is on disk, so the tripod photograph pairs with a long exposure
           // and the closer long exposure ends the section at full width.
           { kind: 'row', cells: [{ id: PHOTO.longExposure }, { id: PHOTO.tripod }] },
