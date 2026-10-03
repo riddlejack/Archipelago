@@ -226,29 +226,37 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
     /* CALL_TOP_PX (_arrival.ts), until _day.ts has measured the rail title's baseline */
     top: 27px;
     box-sizing: border-box;
-    width: min(620px, 80%);
+    /* as wide as its own lines (they are short and never wrap here), so the held card below fits them */
+    width: fit-content;
+    max-width: min(620px, 80%);
     padding: 0 24px;
     opacity: 0;
     pointer-events: none;
     user-select: none;
     -webkit-user-select: none;
   }
-  /* While the hold keeps the title at the top of the column over the page (_day.ts), a soft panel of the
-     ground lies under it, so it reads over anything. */
+  /* While the hold keeps the title at the top of the column over the page (_day.ts: data-panel), it stands on
+     a card: the day ground's colour, fully opaque, fitted to the name and its two lines, with a hairline and a
+     light shadow at its edge, so nothing of the photographs or the words passing under it shows through and
+     it reads as a note laid on the page (Jack, October 3: the panel was translucent, and a wide band of it cut
+     across the photographs). In its own place on the open white there is no card. It fades with the title. */
   .room[data-room='abisko'] .icecall::before {
     content: '';
     position: absolute;
-    inset: -18px -6px -16px -6px;
-    border-radius: 18px;
+    inset: -16px 4px -15px 4px;
+    border-radius: 14px;
     background: var(--day-ground);
-    box-shadow: 0 0 26px 18px var(--day-ground);
+    box-shadow:
+      0 0 0 1px rgb(24 40 64 / 0.07),
+      0 1px 3px rgb(24 40 64 / 0.1),
+      0 10px 30px -8px rgb(24 40 64 / 0.3);
     opacity: 0;
     transition: opacity 220ms ease;
     pointer-events: none;
     z-index: -1;
   }
   .room[data-room='abisko'] .icecall[data-panel]::before {
-    opacity: 0.94;
+    opacity: 1;
   }
   .room[data-room='abisko'] .icecall[data-on] {
     pointer-events: auto;
@@ -307,7 +315,7 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
   }
   @media (max-width: 959px) {
     .room[data-room='abisko'] .icecall {
-      width: 100%;
+      max-width: 100%;
       padding: 0 16px;
     }
     .room[data-room='abisko'] .icecall__name {
