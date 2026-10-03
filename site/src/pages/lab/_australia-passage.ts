@@ -4,18 +4,31 @@
 // look to its shader as uniforms; the room (_coast-water.ts) reads the same look to mask the library's drawn
 // plan, so the two always agree. Checked by a Node script (see the coast handover).
 //
-// The sea, top to bottom (viewport heights from its top; the last 0.5 measured from its foot, so the shallows,
-// the swash and the beach keep their length and look whatever SEA_SCREENS is):
+// The sea, top to bottom, in viewport heights. It was drawn on 2.8 screens; on October 3 (Jack wanted extra sea above it, so the water can be enjoyed once the title has gone) open water was let in between the bank and the
+// second reef. Everything above OPEN_AT_VH is laid out from the sea's top exactly as it was drawn, everything below
+// it from the sea's foot exactly as it was drawn (shifted down by OPEN_VH), so the reef the iris opens onto, the
+// bank, the second reef, the shallows, the swash and the beach keep their size, shape and look at any SEA_SCREENS:
 //   0.1 - 0.75   the reef the iris opens onto (its knot under the dais, at 0.33), with a reef off to the right
 //   0.8 - 1.5    open swell over a broad bank about 5 m down: the bigger crests of a set cap and spill in lines
-//   1.5 - 1.85   a second reef, toward the right (the title, upper left, stays over open water)
-//   foot - 0.78  the sand bar with its rip gap; foot - 0.5 the beach; then swash, wet and dry sand, the ground
+//   1.5 - 3.1    open water off the bank's foot, 6 to 8 m, and across it, at a slant, a wide deep channel (about
+//                18 m) where the swell runs clean and quick and the sets read as they pass (OPEN_VH, new)
+//   foot - 1.3 - foot - 0.95   the second reef, toward the right (and its outlier at the edge)
+//   foot - 0.8   the sandy shallows begin; foot - 0.78 the sand bar with its rip gap; foot - 0.5 the beach; then
+//                swash, wet and dry sand, the ground
 //
 // The pan: 1:1 with the page once the gap's top has passed the screen's top; before that (while the plan holds
 // and the iris opens) the sea drifts in from rest, so its top never comes below 0.45 screens down.
 
-/** The sea is this many viewport heights tall; the room's gap is exactly that tall (_room.ts reads it). */
-export const SEA_SCREENS = 2.8;
+/** The sea is this many viewport heights tall; the room's gap is exactly that tall (_room.ts reads it). At 4.4, with
+ *  the title gone 1.04 screens past the gap's top (_water-timing.ts), the shallows come up the screen's foot 1.56
+ *  screens of scroll later and the first swash 1.8 screens later, at any window size. */
+export const SEA_SCREENS = 4.4;
+/** the sea as it was drawn: its top's features are measured from the top on it, its foot's from the foot */
+export const DRAWN_SCREENS = 2.8;
+/** where the open water is let in, viewport heights from the sea's top (between the bank and the second reef) */
+export const OPEN_AT_VH = 1.5;
+/** how much open water is let in: whatever the sea has beyond the one it was drawn on */
+export const OPEN_VH = Math.max(0, SEA_SCREENS - DRAWN_SCREENS);
 /** the beach (the mean shoreline) above the sea's foot, viewport heights */
 export const SHORE_FROM_FOOT_VH = 0.5;
 /** the dry sand's edge above the sea's foot, viewport heights */

@@ -3,8 +3,9 @@
 // room's shared passage-title style (_PassageTitle.astro, as the valley's): the date line, a large heading, two plain
 // lines arriving one after another (what the sea is, and the record it keeps), and "How?" opening the About inline.
 // It is the first thing seen once the water fills the screen: pinned in the upper left of the photo column
-// (position: sticky inside a track as tall as the gap), at full opacity for 0.92 of a screen of scroll, then out, the
-// water going on alone below it. Its one writer is _coast-water.ts (mountWaterTitle), which sets --pt-k from titleK()
+// (position: sticky inside a track as tall as the gap; hidden once it has eased out), at full opacity for 0.45 of a
+// screen of scroll, then a calm ease out over 0.25, the water going on alone below it for a screen and a half before
+// the shallows. An open "How?" goes with it. Its one writer is _coast-water.ts (mountWaterTitle), which sets --pt-k from titleK()
 // in _water-timing.ts: the scroll's place and the iris's own progress, nothing else. White letters straight on the
 // water, no shape behind them (Jack, October 2): only a tight shadow on the letters' edges. The numbers are the cached
 // record's (Open-Meteo Marine, 2 pm), and the text says "modelled".
@@ -37,7 +38,8 @@ const from = COMPASS[Math.round((((dirDeg % 360) + 360) % 360) / 45) % 8];
           <p>
             The swell’s period ({period} s), direction ({dirDeg}°) and height ({ft} ft) come from Open-Meteo Marine’s model for the
             sea off Gibson Steps at 2 pm: modelled, not measured. The rest is drawn in your browser, on the water’s own clock: the
-            reefs, the bank, the currents, the foam and the beach. Its colours are sampled from my photographs of that afternoon.
+            reefs, the bank, the deep channel, the currents, the foam and the beach. Its colours are sampled from my photographs of
+            that afternoon.
           </p>
         </About>
       </div>
@@ -126,7 +128,8 @@ const from = COMPASS[Math.round((((dirDeg % 360) + 360) % 360) / 45) % 8];
     line-height: 1.5;
   }
   /* The lines arrive one after another the first time the title is up (as Abisko's and the valley's): a fade, no
-     movement. Without the script everything is simply there. */
+     movement. Without the script everything is simply there. A little quicker than the valley's, so that How? is
+     there within the title's shorter hold. */
   .wt[data-wait] :global(.au-passage-title__line),
   .wt[data-wait] .wt__more > * {
     opacity: 0;
@@ -134,13 +137,13 @@ const from = COMPASS[Math.round((((dirDeg % 360) + 360) % 360) / 45) % 8];
   .wt[data-in] :global(.au-passage-title__line),
   .wt[data-in] .wt__more > * {
     opacity: 1;
-    transition: opacity 900ms ease 250ms;
+    transition: opacity 700ms ease 200ms;
   }
   .wt[data-in] :global(.au-passage-title__line:nth-of-type(3)) {
-    transition-delay: 900ms;
+    transition-delay: 650ms;
   }
   .wt[data-in] .wt__more > * {
-    transition-delay: 1600ms;
+    transition-delay: 1100ms;
   }
   @media (prefers-reduced-motion: reduce) {
     .wt :global(.au-passage-title__body) {

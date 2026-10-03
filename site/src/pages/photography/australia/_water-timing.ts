@@ -1,21 +1,25 @@
 // When the water passage's title shows, as plain functions (no DOM), checked by a Node script across viewport
 // sizes (see the coast handover). The title is the first thing seen once the water fills the screen: it comes in
 // as the scroll reaches full bleed and the iris itself has all but cleared the corners, holds at full opacity for
-// TITLE_HOLD_VH screens of scroll, eases out, and the water goes on alone below it.
+// TITLE_HOLD_VH screens of scroll, eases out, and the water goes on alone below it. Since October 3 (Jack: the
+// title stayed so long that the water was only seen alone for a moment before the sand) it holds for half the
+// scroll it did and leaves on a longer, calmer ease: at full bleed 0.3 screens past the gap's top, it is whole from
+// 0.34 to 0.79 and gone at 1.04, with a screen and a half of open water to come before the shallows (the sea's
+// length, _australia-passage.ts).
 //
 // f is screens scrolled since the gap's top met the screen's top (-gapTop / vh); fFull is the f at which the
 // scroll reaches full bleed (the iris range's end); irisP is the iris's own followed progress (it lags the scroll
 // a little, and on a fast jump by up to MIN_OPEN_S), or null where there is no follower (the scroll target is
 // used). shift (screens) moves the whole window later when the iris is still opening as the scroll passes full
 // bleed (a fast scroll), so the title still comes in only once the water fills the screen and still holds its
-// full screen of scroll; titleShift() carries it from frame to frame.
+// whole hold; titleShift() carries it from frame to frame.
 
 /** screens of scroll at full opacity */
-export const TITLE_HOLD_VH = 0.92;
+export const TITLE_HOLD_VH = 0.45;
 /** its fade in (ending just after full bleed) and out, screens of scroll */
 export const TITLE_IN_VH = 0.12;
 export const TITLE_IN_AFTER_VH = 0.04;
-export const TITLE_OUT_VH = 0.2;
+export const TITLE_OUT_VH = 0.25;
 /** the iris's followed progress over which the title is let in (easeOpen(0.7) is 0.93 of full bleed, easeOpen(0.85) 0.985) */
 export const TITLE_GATE: readonly [number, number] = [0.7, 0.85];
 
@@ -25,8 +29,8 @@ const sm = (x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** the most the window may wait for a lagging iris: it must still end before the sea's foot reaches the screen's
- *  foot (1.8 screens past the gap's top at SEA_SCREENS 2.8) */
+/** the most the window may wait for a lagging iris: it still ends (by 1.38 screens past the gap's top) over open
+ *  water, well before the shallows */
 export const TITLE_SHIFT_MAX = 0.34;
 
 export function titleWindow(fFull: number, shift = 0) {
