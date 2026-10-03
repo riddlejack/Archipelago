@@ -151,6 +151,7 @@ export function mountCoastWater(o: { sky: HTMLElement; gap: HTMLElement; record:
 
   let water: WaterHandle | null = null;
   let shown = false;
+  let near = false;
   let lastClip = '';
   let lastOp = '';
   let hostDx = 0;
@@ -213,21 +214,23 @@ export function mountCoastWater(o: { sky: HTMLElement; gap: HTMLElement; record:
       getIris: () => passageNow(o.gap).target,
       onIris,
       reducedMotion: o.reducedMotion,
+      visible: false,
+      near: false,
     });
   };
 
   return {
     /** the iris's followed progress (null before the water has mounted) */
     irisP: (): number | null => (water ? water.irisP() : null),
-    /** Every scroll and layer frame: show the canvas while the gap is near, clip it to the gap. */
+    /** Every scroll and layer frame: show the canvas while the gap is on screen, clip it to the gap. */
     frame(st: { vh: number }) {
       const r = o.gap.getBoundingClientRect();
       const g = passageNow(o.gap);
-      // shown, and rendering, only while the gap (or the plan above it, where the iris opens) is on screen and the
-      // iris is open or opening: a clipped-away WebGL canvas still costs a full-screen render every frame
-      const pr = planPin()?.getBoundingClientRect();
-      const reach = pr && pr.bottom > 0 && pr.top < r.top ? Math.min(r.top, pr.top) : r.top;
-      const near = reach < st.vh && r.bottom > 0 && (g.target > 0 || (water ? water.irisP() > 0 : false));
+      // shown, and stepping and drawing, only while the canvas's part of the screen (the gap, or the plan above it, where
+      // the iris opens) is on screen and the iris is open or opening: a clipped-away WebGL canvas still costs a full
+      // render every frame. Two screens away the water is mounted and prepares itself on idle time (its programs,
+      // noise, foam and bathymetry); a screen away its buffers are made and the sea prewarmed, a slice a frame; past two
+      // screens away its canvas and scratch buffer are let go (the sea's state is kept).
       {
         // the water draws its iris at its canvas's centre: the host is widened to the right so that centre is the
         // photo column's (the plan's dais), and cut back to the screen's edge below
@@ -239,14 +242,23 @@ export function mountCoastWater(o: { sky: HTMLElement; gap: HTMLElement; record:
           if (water) window.dispatchEvent(new Event('resize'));
         }
       }
-      if (near) ensure();
-      if (near !== shown) {
-        shown = near;
-        host.style.visibility = near ? 'visible' : 'hidden';
-        water?.setVisible(near);
-        if (!near) clearMask(planCanvas());
+      const pr = planPin()?.getBoundingClientRect();
+      const reach = pr && pr.bottom > 0 && pr.top < r.top ? Math.min(r.top, pr.top) : r.top;
+      const away = Math.max(0, reach - st.vh, -r.bottom);
+      const vis = reach < st.vh && r.bottom > 0 && (g.target > 0 || (water ? water.irisP() > 0 : false));
+      if (vis || away < 2 * st.vh) ensure();
+      const wantNear = vis || away < (near ? 2 : 1) * st.vh;
+      if (water && wantNear !== near) {
+        near = wantNear;
+        water.setNear(near);
       }
-      if (!near) return;
+      if (vis !== shown) {
+        shown = vis;
+        host.style.visibility = vis ? 'visible' : 'hidden';
+        water?.setVisible(vis);
+        if (!vis) clearMask(planCanvas());
+      }
+      if (!vis) return;
       // the top edge: the gap's, except while the plan is on screen above it, where the canvas reaches up to the
       // plan's top, so the iris and its halo open whole over the drawing; never over the library's rows above it
       const upTo = pr && pr.bottom > 0 && pr.top < r.top ? pr.top : r.top;

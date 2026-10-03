@@ -185,6 +185,7 @@ uniform sampler2D uPrev;
 uniform sampler2D uPrevB;
 uniform float uDt;
 uniform float uInit;
+uniform float uSimK;        // 2 / (CSS px per texel): 1 as built, less on a sea too large for the budget
 layout(location = 0) out vec4 o;
 layout(location = 1) out vec4 o2;
 ${COMMON}
@@ -197,7 +198,7 @@ void main(){
   vec2 q = p - u * uDt;
   vec4 s = textureLod(uPrev, domUV(q), 0.0);
   // aeration: advected and spread a little
-  vec2 tx = 2.5 / res;
+  vec2 tx = 2.5 * uSimK / res;
   vec2 qa = domUV(q);
   float A0 = textureLod(uPrevB, qa, 0.0).r;
   float An = (textureLod(uPrevB, qa + vec2(tx.x, 0.0), 0.0).r + textureLod(uPrevB, qa - vec2(tx.x, 0.0), 0.0).r
@@ -282,7 +283,8 @@ uniform sampler2D uSimB;
 uniform sampler2D uFoam;   // baked foam potentials (equalised): r lace cells, g white-water grain, b long filaments, a spray
 uniform sampler2D uShore;  // per column: r shoreline y (CSS px), g crest arrival time there (s)
 uniform vec2 uRes;         // drawing buffer (device px)
-uniform float uScale;      // device px per CSS px
+uniform float uScale;      // canvas px per CSS px
+uniform float uSimLod;     // log2 of the simulation's texel over 2 CSS px: 0 as built; its blurs keep their size in CSS px
 uniform float uPan;        // world y at the top of the screen (CSS px)
 uniform float uSea;        // sea height (CSS px); at and below it the ground is flat
 // the iris, as _australia-passage.ts irisLook() computes it (one source for the water and the plan's mask)
@@ -344,6 +346,8 @@ vec4 lacePot(vec2 m, vec2 flow, float stretch){
   return acc / max(wsum, 1e-4);
 }
 
+float SL(float l){ return max(l - uSimLod, 0.0); }
+
 vec3 toSRGB(vec3 c){
   c = clamp(c, 0.0, 1.0);
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
@@ -374,8 +378,8 @@ void main(){
   Wave w = waveAt(p);
   vec2 suv = domUV(p);
   vec4 sim = textureLod(uSim, suv, 0.0);
-  float aer = mix(textureLod(uSimB, suv, 2.5).r, textureLod(uSimB, suv, 4.0).r, 0.5);
-  float aerWide = textureLod(uSimB, suv, 3.5).r;
+  float aer = mix(textureLod(uSimB, suv, SL(2.5)).r, textureLod(uSimB, suv, SL(4.0)).r, 0.5);
+  float aerWide = textureLod(uSimB, suv, SL(3.5)).r;
   vec2 m = p + sim.ba * 0.25;
   float h = w.h;
   float he = max(h + w.eta, 0.0);
@@ -485,9 +489,9 @@ void main(){
   float potDL = clamp(0.5 + ((Q1L.g * 0.6 + Q1L.r * 0.4) * wa + (Q2L.g * 0.6 + Q2L.r * 0.4) * wb - 0.5) * nk, 0.0, 1.0);
   // white water as a churned mass: a smooth thickness from the sim, broken only toward its edges, with
   // relief from the tumbling texture, lit from the right, its hollows in blue-grey shade
-  float Th = textureLod(uSim, suv, 1.2).r;
-  float ThL = textureLod(uSim, domUV(p + lo * 2.5), 1.2).r;
-  float Tw = textureLod(uSim, suv, 3.2).r;                         // wide: the halo of spray and bubbles
+  float Th = textureLod(uSim, suv, SL(1.2)).r;
+  float ThL = textureLod(uSim, domUV(p + lo * 2.5), SL(1.2)).r;
+  float Tw = textureLod(uSim, suv, SL(3.2)).r;                         // wide: the halo of spray and bubbles
   float tumble = Q1.a * wa + Q2.a * wb;
   float LPm = foamPot(m * 1.7 + 0.37 * uVH).r;
   float strk = foamPot(vec2(m.x * 1.4, m.y * 0.3) + 0.53 * uVH).g;          // streaks along the flow
@@ -516,7 +520,7 @@ void main(){
   vec4 LP = foamPot(vec2(m.x, m.y / (1.0 + 0.6 * stretch)) * 1.25 + vec2(0.0, 0.21 * uVH));
   // lace only near water that has just broken: gated by the white water around it (a wide blur of the
   // white-water field), so it thins to nothing a short way off instead of netting the open water
-  float nearW = smoothstep(0.004, 0.07, max(textureLod(uSim, suv, 3.5).r, textureLod(uSim, suv, 4.5).r * 1.3)) * (1.0 - smoothstep(6.0, 10.0, h) * 0.85);
+  float nearW = smoothstep(0.004, 0.07, max(textureLod(uSim, suv, SL(3.5)).r, textureLod(uSim, suv, SL(4.5)).r * 1.3)) * (1.0 - smoothstep(6.0, 10.0, h) * 0.85);
   float aL = 0.8 * pow(smoothstep(0.08, 0.45, sim.g), 0.75) * nearW;
   float widthN = 0.5 + 0.8 * N(rot(0.9) * m / (1.1 * uVH) + 0.33).g;           // ribbon here, hairline there
   float aL1 = aL * widthN;
@@ -542,7 +546,7 @@ void main(){
   col = mix(col, mix(P_foamS, P_foam, 0.4), windrow * 0.22);
   }
   // foam floats on the water and shades it a little away from the light
-  vec4 simS = textureLod(uSim, domUV(p - lo * 2.0), 1.0);
+  vec4 simS = textureLod(uSim, domUV(p - lo * 2.0), SL(1.0));
   col *= 1.0 - 0.22 * clamp(simS.r - sim.r * 0.5, 0.0, 1.0);
   col = mix(col, mix(P_foamH, P_foam, 0.4), halo);
   float laceA = max(lace * (0.65 + 0.35 * laceCore), veil) * (1.0 - dense);

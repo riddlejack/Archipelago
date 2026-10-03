@@ -23,6 +23,7 @@ import { followIris, irisRangeNarrow, irisRangeWide, irisScrollProgress, type Ir
 const REACH = 0.115; // plan units: how near the pointer a lamp lights
 const FLARE = 0.17; // plan units: how near the pointer a lit lamp flares
 const FILL = 21; // seconds: the room is fully lit about this long after the filling begins
+const PLAN_PX = 2.5e6; // at most this many pixels in each of the drawing's canvases
 
 interface LampState {
   on: boolean;
@@ -183,7 +184,9 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     // (the pin is not held on a narrow screen, so its centre is a fixed page place there)
     pinDocCentre = pin ? pin.getBoundingClientRect().top + window.scrollY + cssH / 2 : docTop + cssH / 2;
     docLeft = rect.left;
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    // each of the drawing's two canvases (the light, the ink) at most PLAN_PX, whatever the window: the browser scales
+    // them up (on a 2000 x 1200 window about 1.1 canvas px per CSS px, against 2 before; a 7.9 MP canvas each)
+    dpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(PLAN_PX / Math.max(1, cssW * cssH)));
     const narrow = cssW < cssH * 0.8;
     // the dais at the passage's centre (where the water's iris opens), the dimension string above the room
     apo = narrow ? Math.min(cssW * 0.4, cssH * 0.34) : Math.min(cssH * 0.395, cssW * 0.4);

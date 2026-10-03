@@ -16,8 +16,12 @@
 //                             // frame; followed and eased inside (_australia-passage.ts)
 //     onIris: (look, {W, H}) => void,  // optional; every drawn frame, the opening as drawn
 //     reducedMotion: boolean, // optional; default the media query; also still below 700 px wide
+//     visible: true,          // optional; drawn from the start (default true)
+//     near: true,             // optional; its buffers made and the sea prewarmed from the start (default true)
 //   });
-//   water.setVisible(false);  // hide and pause (e.g. when the passage is far off screen)
+//   water.setVisible(false);  // hide and pause, nothing stepped or drawn (true: on screen; implies near)
+//   water.setNear(true);      // a screen or so away: make the buffers and prewarm, a slice a frame; false (far,
+//                             // hidden) lets the canvas and the scratch target go
 //   water.update();           // request a frame (window scroll and resize are already listened to)
 //   water.irisP();            // the iris's followed progress, 0..1
 //   water.destroy();          // stop, lose the GL context, remove the canvas
@@ -47,8 +51,9 @@
 //    bend over the reef.
 //  - The swell (in the shaders): each crest has its own height, varying along its length; height
 //    shoals by Green's law; past the breaking limit it is white water; the front is ragged.
-//  - Simulation (GPU, one texel per two CSS px over the whole sea, stepped only over the screen and 0.6
-//    of a screen each way, so a longer sea costs nothing more per frame): white water injected by breaking,
+//  - Simulation (GPU, one texel per two CSS px over the whole sea whatever the pixel ratio, coarser only past
+//    SIM_PX texels; stepped only over the screen and 0.6 of a screen each way, so a longer sea costs nothing
+//    more per frame): white water injected by breaking,
 //    surge off the reef and the reef's flood; carried by the swell, the bores and the currents;
 //    thinning into lace that lasts about ten seconds; aeration (milky water) that lasts about thirty.
 //  - The surface is lit: a heightfield of swell, wind chop and ripple; body colour through the water
@@ -56,11 +61,18 @@
 //    fringe and lace beyond.
 //  - The swash (analytic, per column): each crest runs up as a glassy sheet, stalls with a wrack line,
 //    draws back leaving lace and wet sand that dries.
-//  - Drawn at device resolution (capped at 2x), dithered; steps its resolution down if frames run long.
+//  - Drawn within a budget of RENDER_PX canvas pixels whatever the window and the pixel ratio (the browser
+//    scales it up), dithered. It follows the room's governor (components/room/governor.ts): the render's scale
+//    first, then the simulation's rate, then the frame rate, and at the last tier a still frame that still pans.
+//  - Nothing is stepped or drawn while it is off screen. Its programs, noise, foam and bathymetry are prepared in
+//    slices on idle time from mount; the simulation's buffers are made, and the sea prewarmed (a slice a frame),
+//    only once it is near (setNear); when it is far the canvas and the scratch target are let go (its state is kept,
+//    so a return needs no new prewarm).
 
 import { VS, BAKE_FS, SIM_FS, RENDER_FS, FOAM_BAKE_FS } from './_australia-water-glsl';
 import { SAND_GROUND, WATER_PALETTE } from './_australia-water-palette';
 import { SEA_SCREENS, followIris, irisLook, type IrisFollow, type IrisLook } from './_australia-passage';
+import { governor } from '../../components/room/governor';
 
 export interface SwellRecord {
   periodS: number;
@@ -97,13 +109,20 @@ export interface WaterMountOptions {
   onIris?: (look: IrisLook, size: { W: number; H: number }) => void;
   /** draw one still frame and never animate (also forced below 700 px wide); default: the media query */
   reducedMotion?: boolean;
+  /** on screen from the start (default true); see setVisible */
+  visible?: boolean;
+  /** near from the start (default true): its buffers are made and the sea prewarmed on idle time; see setNear */
+  near?: boolean;
 }
 
 export interface WaterHandle {
   /** stop, release the GL context and remove the canvas */
   destroy(): void;
-  /** false hides the canvas and pauses the clock and the loop; true resumes */
+  /** false hides the canvas and pauses the clock and the loop (nothing stepped or drawn); true resumes */
   setVisible(visible: boolean): void;
+  /** true: the sea will be wanted soon (a screen or so away): make its buffers and prewarm it on idle time;
+   *  false (and hidden): let the buffers go */
+  setNear(near: boolean): void;
   /** ask for a frame now (call from your scroll handler if the page scrolls in an element rather than
    *  the window; window scroll and resize are already listened to) */
   update(): void;
@@ -181,7 +200,17 @@ interface Bathy {
   shore: Float32Array; // bw x 1 rgba: ys, Ts
 }
 
+/** The bathymetry built at once (a resize). */
 function buildBathy(W: number, VH: number, cDeep: number): Bathy {
+  const g = bathySlices(W, VH, cDeep);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** The same, in slices of a few milliseconds each (it yields between them), so building it never holds up a frame. */
+function* bathySlices(W: number, VH: number, cDeep: number): Generator<void, Bathy, void> {
   // Laid out in viewport heights (see _australia-passage.ts): the reefs at the top measured from the sea's top,
   // the bar, the beach and everything below it from the sea's foot (they were drawn on a 2.5-screen sea: yB is a
   // point's place on that sea, so they keep their size and look at any SEA_SCREENS). No remapping.
@@ -255,6 +284,7 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
       data[o] = h;
       data[o + 1] = rock;
     }
+    if (j % 12 === 11) yield;
   }
   // crest travel time: a downward eikonal march (each cell takes the quickest arrival from the seven
   // cells above it), so crests slow over shallows, bend round the rock and close up again behind it
@@ -272,7 +302,9 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
       }
       T[j * bw + i] = best;
     }
+    if (j % 128 === 127) yield;
   }
+  yield;
   // soften the kinks where two arrivals meet
   const tmp = new Float32Array(bw);
   for (let j = 0; j < bh; j++) {
@@ -284,6 +316,7 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
       T.set(tmp, j * bw);
     }
   }
+  yield;
   // and a vertical blur, so no kink of the march survives as a straight edge in the crest lines
   { const col = new Float32Array(bh);
     for (let i = 0; i < bw; i++) {
@@ -316,6 +349,7 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
       psi += 0.6 * rip * g(Yt, 0.7, 0.66, 0.16, 0.08);
       data[(j * bw + i) * 4 + 3] = psi;
     }
+    if (j % 96 === 95) yield;
   }
   // the shoreline and when a crest reaches it, per column
   const shore = new Float32Array(bw * 4);
@@ -343,25 +377,27 @@ function buildBathy(W: number, VH: number, cDeep: number): Bathy {
 }
 
 // ---------------------------------------------------------------- GL helpers
-function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader {
-  const s = gl.createShader(type)!;
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-    const log = gl.getShaderInfoLog(s);
-    console.error(log, src.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n'));
-    throw new Error('shader: ' + log);
-  }
-  return s;
-}
-function program(gl: WebGL2RenderingContext, fs: string): WebGLProgram {
+interface Pending { p: WebGLProgram; fs: WebGLShader; src: string; }
+/** Compile and link without waiting on the driver (it compiles in parallel where KHR_parallel_shader_compile is
+ *  offered); finishProgram checks the result once it is done. */
+function startProgram(gl: WebGL2RenderingContext, vs: WebGLShader, src: string): Pending {
+  const fs = gl.createShader(gl.FRAGMENT_SHADER)!;
+  gl.shaderSource(fs, src);
+  gl.compileShader(fs);
   const p = gl.createProgram()!;
-  gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, VS));
-  gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, fs));
+  gl.attachShader(p, vs);
+  gl.attachShader(p, fs);
   gl.bindAttribLocation(p, 0, 'aPos');
   gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(p));
-  return p;
+  return { p, fs, src };
+}
+function finishProgram(gl: WebGL2RenderingContext, x: Pending): WebGLProgram {
+  if (!gl.getProgramParameter(x.p, gl.LINK_STATUS)) {
+    const log = gl.getShaderInfoLog(x.fs) || gl.getProgramInfoLog(x.p);
+    console.error(log, x.src.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n'));
+    throw new Error('water shader: ' + log);
+  }
+  return x.p;
 }
 
 interface Target { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number; }
@@ -402,6 +438,34 @@ function target2(gl: WebGL2RenderingContext, w: number, h: number, levels: numbe
   return { tex, tex2, fb, w, h };
 }
 
+// ---------------------------------------------------------------- budgets
+/** The render's budget in canvas pixels, whatever the window and the pixel ratio. The sea is soft, so it is drawn at
+ *  about one canvas pixel per CSS pixel on a 2000 x 1200 window (where the canvas, widened to put the iris on the
+ *  photographs' column, is 2340 CSS px wide: about 2420 x 1240 canvas px) and the browser scales it up; on a 2x screen only
+ *  the finest hairlines of the lace and the caustics on the sand are a little softer than at device resolution. */
+const RENDER_PX = 3e6;
+/** The simulation's budget in texels over the whole sea: one texel per two CSS px as it was built (2340 x 3960 CSS px
+ *  of sea there), coarser only on a window so large that it would pass this; never by the pixel ratio. */
+const SIM_PX = 2.4e6;
+/** The room's governor (components/room/governor.ts), tier by tier, the cheapest step first: the render's scale against
+ *  its budget, then the simulation's rate, then the frame rate (0: the display's); at the last tier the clock stops and
+ *  the sea is a still frame, still panned with the page. */
+const TIERS: { scale: number; simHz: number; fps: number }[] = [
+  { scale: 1, simHz: 60, fps: 0 },
+  { scale: 0.85, simHz: 60, fps: 0 },
+  { scale: 0.7, simHz: 30, fps: 0 },
+  { scale: 0.6, simHz: 30, fps: 30 },
+  { scale: 0.6, simHz: 0, fps: 30 },
+];
+/** Before the sea is first seen, this many seconds of its own time are stepped (so the foam, the lace and the milky water
+ *  already run as they would): all but the last WARM_FINE_S at 20 steps a second (the white water's fronts move under
+ *  two texels a step; its decays and the milky water's spread are rates, so they come out the same), the last at 60,
+ *  as it runs. WARM_SLICE steps a frame while it is near, never while it is far. A full-sea step costs about 0.7 ms of
+ *  GPU on an M-series Mac, so the prewarm is about a quarter of a second of GPU, spread over 36 frames. */
+const WARM_S = 14;
+const WARM_FINE_S = 2;
+const WARM_SLICE = 10;
+
 // ---------------------------------------------------------------- mount
 export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHandle {
   const swell = opts.record ?? SWELL_2PM_MARCH_17;
@@ -412,15 +476,20 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';
+  canvas.width = canvas.height = 1; // nothing allocated until the sea is near
   host.appendChild(canvas);
-  const noop: WaterHandle = { destroy() { canvas.remove(); }, setVisible(v) { canvas.style.visibility = v ? '' : 'hidden'; }, update() {}, irisP: () => Math.min(1, Math.max(0, opts.getIris() || 0)) };
+  const fallback = () => { canvas.style.background = `linear-gradient(#06476a, #07536d 40%, #4f97a4 70%, ${groundHex} 90%)`; };
+  const clampIris = (v: number) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0));
+  const noop: WaterHandle = { destroy() { canvas.remove(); }, setVisible(v) { canvas.style.visibility = v ? '' : 'hidden'; }, setNear() {}, update() {}, irisP: () => clampIris(opts.getIris()) };
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance' });
   if (!gl || !gl.getExtension('EXT_color_buffer_float')) {
-    canvas.style.background = `linear-gradient(#06476a, #07536d 40%, #4f97a4 70%, ${groundHex} 90%)`;
+    fallback();
     return noop;
   }
   const floatLinear = !!gl.getExtension('OES_texture_float_linear');
   const timer = dbg.perf ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null;
+  const par = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null;
+  const gov = governor();
 
   const quad = gl.createBuffer()!;
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -428,9 +497,14 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-  const pBake = program(gl, BAKE_FS);
-  const pSim = program(gl, SIM_FS);
-  const pRender = program(gl, RENDER_FS);
+  const vs = gl.createShader(gl.VERTEX_SHADER)!;
+  gl.shaderSource(vs, VS);
+  gl.compileShader(vs);
+  const pend = { bake: startProgram(gl, vs, BAKE_FS), foam: startProgram(gl, vs, FOAM_BAKE_FS), sim: startProgram(gl, vs, SIM_FS), render: startProgram(gl, vs, RENDER_FS) };
+  /** set while finishing at once: wait on the driver instead of polling it */
+  let sync = false;
+  const linked = (x: Pending) => sync || !par || !!gl.getProgramParameter(x.p, par.COMPLETION_STATUS_KHR);
+  let pSim: WebGLProgram | null = null, pRender: WebGLProgram | null = null;
   const loc = (p: WebGLProgram) => {
     const cache = new Map<string, WebGLUniformLocation | null>();
     return (n: string) => {
@@ -438,87 +512,47 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
       return cache.get(n)!;
     };
   };
-  const uS = loc(pSim), uR = loc(pRender);
+  let uS: (n: string) => WebGLUniformLocation | null = () => null;
+  let uR: (n: string) => WebGLUniformLocation | null = () => null;
 
-  // baked noise
+  // baked once: the noise, and the foam potentials (equalised so a threshold maps to a coverage fraction)
   const NOISE = 512;
-  const noise = target(gl, NOISE, NOISE, gl.RGBA16F, Math.log2(NOISE) + 1);
-  gl.bindTexture(gl.TEXTURE_2D, noise.tex);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, noise.fb);
-  gl.viewport(0, 0, NOISE, NOISE);
-  gl.useProgram(pBake);
-  gl.uniform2f(gl.getUniformLocation(pBake, 'uSize'), NOISE, NOISE);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
-  gl.bindTexture(gl.TEXTURE_2D, noise.tex);
-  gl.generateMipmap(gl.TEXTURE_2D);
-
-  // baked foam potentials, equalised so a threshold maps to a coverage fraction
   const FOAM = 1024;
-  const foamTex = (() => {
-    const tgt = target(gl, FOAM, FOAM, gl.RGBA32F, 1);
-    const pF = program(gl, FOAM_BAKE_FS);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, tgt.fb);
-    gl.viewport(0, 0, FOAM, FOAM);
-    gl.useProgram(pF);
-    gl.uniform2f(gl.getUniformLocation(pF, 'uSize'), FOAM, FOAM);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    const px = new Float32Array(FOAM * FOAM * 4);
-    gl.readPixels(0, 0, FOAM, FOAM, gl.RGBA, gl.FLOAT, px);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.deleteTexture(tgt.tex); gl.deleteFramebuffer(tgt.fb); gl.deleteProgram(pF);
-    const BINS = 4096;
-    for (let c = 0; c < 4; c++) {
-      let lo = Infinity, hi = -Infinity;
-      for (let i = c; i < px.length; i += 4) { const v = px[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
-      const span = hi - lo || 1;
-      const hist = new Float64Array(BINS);
-      for (let i = c; i < px.length; i += 4) hist[Math.min(BINS - 1, Math.floor(((px[i] - lo) / span) * BINS))]++;
-      const cdf = new Float32Array(BINS);
-      let acc = 0; const n = px.length / 4;
-      for (let k = 0; k < BINS; k++) { acc += hist[k]; cdf[k] = acc / n; }
-      for (let i = c; i < px.length; i += 4) {
-        const x = ((px[i] - lo) / span) * BINS - 0.5;
-        const k = Math.max(0, Math.min(BINS - 2, Math.floor(x)));
-        const f = Math.min(1, Math.max(0, x - k));
-        px[i] = cdf[k] * (1 - f) + cdf[k + 1] * f;
-      }
-    }
-    const t = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texStorage2D(gl.TEXTURE_2D, 11, gl.RGBA16F, FOAM, FOAM);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, FOAM, FOAM, gl.RGBA, gl.FLOAT, px);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-    return t;
-  })();
+  let noise: Target | null = null;
+  let foamTex: WebGLTexture | null = null;
 
   // sizes and size-dependent resources
   let W = 0, VH = 0, S = 0, cDeep = 0;
   let dom: [number, number, number, number] = [0, 0, 0, 0];
+  let builtW = 0, builtVH = 0;
   let bathyTex: WebGLTexture | null = null, shoreTex: WebGLTexture | null = null;
   let simA: Target2 | null = null, simB: Target2 | null = null;
-  let quality = 1;
+  /** CSS px per simulation texel (2 as built) */
+  let simTexel = 2;
+  let tier = gov.tier;
+  const T = () => TIERS[Math.min(TIERS.length - 1, Math.max(0, tier))];
   const dprCap = () => Math.min(2, window.devicePixelRatio || 1);
+  /** canvas px per CSS px: the budget's, the tier's share of that, never more than the device's */
+  const renderScale = () => Math.min(dprCap(), Math.sqrt(RENDER_PX / Math.max(1, W * VH))) * T().scale;
 
   function sizeCanvas() {
-    const s = dprCap() * quality;
-    canvas.width = Math.max(1, Math.round(W * s));
-    canvas.height = Math.max(1, Math.round(VH * s));
+    if (!simB) return;
+    const s = renderScale();
+    const cw = Math.max(1, Math.round(W * s)), ch = Math.max(1, Math.round(VH * s));
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
   }
 
-  function build() {
+  function measure() {
     W = host.clientWidth || window.innerWidth;
     VH = host.clientHeight || window.innerHeight;
     S = SEA_SCREENS * VH;
     cDeep = 0.055 * VH;
     dom = [0, -0.5 * VH, W, S + 0.5 * VH];
-    sizeCanvas();
-    const b = buildBathy(W, VH, cDeep);
+  }
+  function uploadBathy(b: Bathy) {
     const ifmt = floatLinear ? gl!.RGBA32F : gl!.RGBA16F;
     const upload = (old: WebGLTexture | null, w: number, h: number, data: Float32Array) => {
       if (old) gl!.deleteTexture(old);
@@ -533,11 +567,16 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
     };
     bathyTex = upload(bathyTex, b.bw, b.bh, b.data);
     shoreTex = upload(shoreTex, b.bw, 1, b.shore);
-    for (const t of [simA, simB]) if (t) { gl!.deleteTexture(t.tex); gl!.deleteTexture(t.tex2); gl!.deleteFramebuffer(t.fb); }
-    const sw = Math.ceil(W / 2), sh = Math.ceil(dom[3] / 2);
-    const levels = Math.floor(Math.log2(Math.max(sw, sh))) + 1;
-    simA = target2(gl!, sw, sh, levels);
-    simB = target2(gl!, sw, sh, levels);
+    builtW = W;
+    builtVH = VH;
+  }
+  /** after a resize: the bathymetry again if the sea's size has changed (at once; a resize is rare) */
+  function ensureSize(): boolean {
+    const nw = host.clientWidth || window.innerWidth, nh = host.clientHeight || window.innerHeight;
+    if (Math.abs(nw - builtW) < 2 && Math.abs(nh - builtVH) < 60) return false;
+    measure();
+    uploadBathy(buildBathy(W, VH, cDeep));
+    return true;
   }
 
   function common(u: (n: string) => WebGLUniformLocation | null, t: number) {
@@ -551,22 +590,23 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
     gl!.bindTexture(gl!.TEXTURE_2D, bathyTex);
     gl!.uniform1i(u('uBathy'), 1);
     gl!.activeTexture(gl!.TEXTURE2);
-    gl!.bindTexture(gl!.TEXTURE_2D, noise.tex);
+    gl!.bindTexture(gl!.TEXTURE_2D, noise!.tex);
     gl!.uniform1i(u('uNoise'), 2);
   }
 
   let init = true;
+  let fullNext = false;
+  let mipsDirty = true;
   /** the band of the sea the simulation steps, world CSS px (null: all of it). Only the screen and 0.6 of a screen
    *  each way are stepped, so a longer sea costs nothing more per frame; the rest holds its last state (the
    *  render's widest blur reaches under 0.1 of a screen past the screen's edge). */
   let simBand: [number, number] | null = null;
-  /** while prewarming the whole sea is stepped */
-  let warming = false;
-  function step(t: number, dt: number) {
+  function step(t: number, dt: number, full: boolean) {
     gl!.useProgram(pSim);
     common(uS, t);
     gl!.uniform1f(uS('uDt'), dt);
     gl!.uniform1f(uS('uInit'), init ? 1 : 0);
+    gl!.uniform1f(uS('uSimK'), 2 / simTexel);
     init = false;
     gl!.activeTexture(gl!.TEXTURE0);
     gl!.bindTexture(gl!.TEXTURE_2D, simA!.tex);
@@ -576,7 +616,11 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
     gl!.uniform1i(uS('uPrevB'), 5);
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, simB!.fb);
     gl!.viewport(0, 0, simB!.w, simB!.h);
-    if (simBand && !warming) {
+    if (fullNext) {
+      full = true;
+      fullNext = false;
+    }
+    if (simBand && !full) {
       // texel rows of the band (the sim's v runs with world y)
       const r0 = Math.max(0, Math.floor(((simBand[0] - dom[1]) / dom[3]) * simB!.h));
       const r1 = Math.min(simB!.h, Math.ceil(((simBand[1] - dom[1]) / dom[3]) * simB!.h));
@@ -588,14 +632,18 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
       }
     } else gl!.drawArrays(gl!.TRIANGLES, 0, 3);
     const tmp = simA; simA = simB; simB = tmp;
+    mipsDirty = true;
   }
 
   let frameNo = 0;
   function render(t: number, pan: number, L: IrisLook) {
-    gl!.bindTexture(gl!.TEXTURE_2D, simA!.tex);
-    gl!.generateMipmap(gl!.TEXTURE_2D);
-    gl!.bindTexture(gl!.TEXTURE_2D, simA!.tex2);
-    gl!.generateMipmap(gl!.TEXTURE_2D);
+    if (mipsDirty) {
+      gl!.bindTexture(gl!.TEXTURE_2D, simA!.tex);
+      gl!.generateMipmap(gl!.TEXTURE_2D);
+      gl!.bindTexture(gl!.TEXTURE_2D, simA!.tex2);
+      gl!.generateMipmap(gl!.TEXTURE_2D);
+      mipsDirty = false;
+    }
     gl!.useProgram(pRender);
     common(uR, t);
     gl!.activeTexture(gl!.TEXTURE0);
@@ -612,6 +660,7 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
     gl!.uniform1i(uR('uFoam'), 4);
     gl!.uniform2f(uR('uRes'), canvas.width, canvas.height);
     gl!.uniform1f(uR('uScale'), canvas.width / W);
+    gl!.uniform1f(uR('uSimLod'), Math.log2(simTexel / 2));
     gl!.uniform1f(uR('uPan'), pan);
     gl!.uniform1f(uR('uSea'), S);
     gl!.uniform1f(uR('uIrisA'), L.a);
@@ -642,38 +691,217 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
   let t = dbg.t ?? (still ? STILL_T : 40);
   const pinnedT = dbg.t != null || still;
 
-  function prewarm(toT: number, seconds: number) {
-    init = true;
-    warming = true;
-    const dt = 1 / 60;
-    const n = Math.round(seconds / dt);
-    for (let i = 0; i < n; i++) step(toT - seconds + i * dt, dt);
-    warming = false;
+  // ---- the preparation: programs, the baked noise and foam, the bathymetry for this window, in slices on idle time
+  let failed = false;
+  let dead = false;
+  function fail(e: unknown) {
+    failed = true;
+    console.error('water:', e);
+    freeSim();
+    fallback();
+  }
+  function* prepare(): Generator<void, void, void> {
+    while (!linked(pend.bake)) yield;
+    const pBake = finishProgram(gl!, pend.bake);
+    noise = target(gl!, NOISE, NOISE, gl!.RGBA16F, Math.log2(NOISE) + 1);
+    gl!.bindTexture(gl!.TEXTURE_2D, noise.tex);
+    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_WRAP_S, gl!.REPEAT);
+    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_WRAP_T, gl!.REPEAT);
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, noise.fb);
+    gl!.viewport(0, 0, NOISE, NOISE);
+    gl!.useProgram(pBake);
+    gl!.uniform2f(gl!.getUniformLocation(pBake, 'uSize'), NOISE, NOISE);
+    gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+    gl!.bindTexture(gl!.TEXTURE_2D, noise.tex);
+    gl!.generateMipmap(gl!.TEXTURE_2D);
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
+    gl!.deleteProgram(pBake);
+    yield;
+    // the foam potentials: drawn in strips, read back behind a fence (no stall), equalised on the CPU a pass at a time
+    while (!linked(pend.foam)) yield;
+    const pF = finishProgram(gl!, pend.foam);
+    const tgt = target(gl!, FOAM, FOAM, gl!.RGBA32F, 1);
+    for (let y = 0; y < FOAM; y += 128) {
+      gl!.bindFramebuffer(gl!.FRAMEBUFFER, tgt.fb);
+      gl!.viewport(0, 0, FOAM, FOAM);
+      gl!.useProgram(pF);
+      gl!.uniform2f(gl!.getUniformLocation(pF, 'uSize'), FOAM, FOAM);
+      gl!.enable(gl!.SCISSOR_TEST);
+      gl!.scissor(0, y, FOAM, 128);
+      gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+      gl!.disable(gl!.SCISSOR_TEST);
+      gl!.flush();
+      yield;
+    }
+    const px = new Float32Array(FOAM * FOAM * 4);
+    {
+      const pbo = gl!.createBuffer()!;
+      gl!.bindFramebuffer(gl!.FRAMEBUFFER, tgt.fb);
+      gl!.bindBuffer(gl!.PIXEL_PACK_BUFFER, pbo);
+      gl!.bufferData(gl!.PIXEL_PACK_BUFFER, px.byteLength, gl!.STREAM_READ);
+      gl!.readPixels(0, 0, FOAM, FOAM, gl!.RGBA, gl!.FLOAT, 0);
+      gl!.bindBuffer(gl!.PIXEL_PACK_BUFFER, null);
+      gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
+      const fence = gl!.fenceSync(gl!.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
+      gl!.flush();
+      while (!sync && gl!.clientWaitSync(fence, 0, 0) === gl!.TIMEOUT_EXPIRED) yield;
+      gl!.deleteSync(fence);
+      gl!.bindBuffer(gl!.PIXEL_PACK_BUFFER, pbo);
+      gl!.getBufferSubData(gl!.PIXEL_PACK_BUFFER, 0, px);
+      gl!.bindBuffer(gl!.PIXEL_PACK_BUFFER, null);
+      gl!.deleteBuffer(pbo);
+      gl!.deleteTexture(tgt.tex);
+      gl!.deleteFramebuffer(tgt.fb);
+      gl!.deleteProgram(pF);
+    }
+    yield;
+    const BINS = 4096;
+    const n = px.length / 4;
+    for (let c = 0; c < 4; c++) {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = c; i < px.length; i += 4) { const v = px[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      const span = hi - lo || 1;
+      const hist = new Float64Array(BINS);
+      for (let i = c; i < px.length; i += 4) hist[Math.min(BINS - 1, Math.floor(((px[i] - lo) / span) * BINS))]++;
+      yield;
+      const cdf = new Float32Array(BINS);
+      let acc2 = 0;
+      for (let k = 0; k < BINS; k++) { acc2 += hist[k]; cdf[k] = acc2 / n; }
+      for (let i = c; i < px.length; i += 4) {
+        const x = ((px[i] - lo) / span) * BINS - 0.5;
+        const k = Math.max(0, Math.min(BINS - 2, Math.floor(x)));
+        const f = Math.min(1, Math.max(0, x - k));
+        px[i] = cdf[k] * (1 - f) + cdf[k + 1] * f;
+      }
+      yield;
+    }
+    const ft = gl!.createTexture()!;
+    gl!.bindTexture(gl!.TEXTURE_2D, ft);
+    gl!.texStorage2D(gl!.TEXTURE_2D, 11, gl!.RGBA16F, FOAM, FOAM);
+    for (let y = 0; y < FOAM; y += 256) {
+      gl!.bindTexture(gl!.TEXTURE_2D, ft);
+      gl!.texSubImage2D(gl!.TEXTURE_2D, 0, 0, y, FOAM, 256, gl!.RGBA, gl!.FLOAT, px, y * FOAM * 4);
+      yield;
+    }
+    gl!.bindTexture(gl!.TEXTURE_2D, ft);
+    gl!.generateMipmap(gl!.TEXTURE_2D);
+    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MIN_FILTER, gl!.LINEAR_MIPMAP_LINEAR);
+    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MAG_FILTER, gl!.LINEAR);
+    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_WRAP_S, gl!.REPEAT);
+    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_WRAP_T, gl!.REPEAT);
+    foamTex = ft;
+    yield;
+    // the sea for this window
+    measure();
+    uploadBathy(yield* bathySlices(W, VH, cDeep));
+    while (!linked(pend.sim) || !linked(pend.render)) yield;
+    pSim = finishProgram(gl!, pend.sim);
+    pRender = finishProgram(gl!, pend.render);
+    uS = loc(pSim);
+    uR = loc(pRender);
+  }
+  let prep: Generator<void, void, void> | null = prepare();
+  /** run the preparation until `until` (performance.now()), or to its end; true once it is done */
+  function runPrep(until: number): boolean {
+    if (!prep) return !failed;
+    try {
+      for (;;) {
+        if (prep.next().done) {
+          prep = null;
+          return true;
+        }
+        if (performance.now() >= until) return false;
+      }
+    } catch (e) {
+      prep = null;
+      fail(e);
+      return false;
+    }
+  }
+
+  // ---- the simulation's buffers: made (and the sea prewarmed) only while it is near. When it is far the scratch target
+  // and the canvas are let go; the sea's own state (simA) is kept, so coming back needs no new prewarm (its clock stood
+  // still meanwhile, as it does whenever it is off screen).
+  let warm: { i: number; n1: number; dt1: number; n2: number; dt2: number; toT: number } | null = null;
+  function drop(x: Target2 | null) {
+    if (x) { gl!.deleteTexture(x.tex); gl!.deleteTexture(x.tex2); gl!.deleteFramebuffer(x.fb); }
+  }
+  function freeSim() {
+    drop(simA);
+    drop(simB);
+    simA = simB = null;
+    warm = null;
+    if (canvas.width !== 1 || canvas.height !== 1) canvas.width = canvas.height = 1;
+  }
+  function releaseFar() {
+    if (warm) return freeSim();
+    drop(simB);
+    simB = null;
+    if (canvas.width !== 1 || canvas.height !== 1) canvas.width = canvas.height = 1;
+  }
+  function allocSim() {
+    freeSim();
+    simTexel = Math.max(2, Math.sqrt((W * dom[3]) / SIM_PX));
+    const sw = Math.ceil(W / simTexel), sh = Math.ceil(dom[3] / simTexel);
+    const levels = Math.floor(Math.log2(Math.max(sw, sh))) + 1;
+    simA = target2(gl!, sw, sh, levels);
+    simB = target2(gl!, sw, sh, levels);
+    sizeCanvas();
+    // (the still frame keeps the prewarm it was composed with: 16 s at 60 steps a second)
+    warm = still
+      ? { i: 0, n1: 0, dt1: 1 / 60, n2: 16 * 60, dt2: 1 / 60, toT: t }
+      : { i: 0, n1: (WARM_S - WARM_FINE_S) * 20, dt1: 1 / 20, n2: WARM_FINE_S * 60, dt2: 1 / 60, toT: t };
+  }
+  /** the buffers for drawing: both targets and the canvas (only the scratch target and the canvas after a while away) */
+  function ensureBuffers() {
+    if (!simA) {
+      ensureSize();
+      allocSim();
+    } else if (!simB) {
+      simB = target2(gl!, simA.w, simA.h, Math.floor(Math.log2(Math.max(simA.w, simA.h))) + 1);
+      // (a new scratch target is empty: the next step writes the whole sea into it, not only the band on screen)
+      fullNext = true;
+      sizeCanvas();
+    }
+  }
+  function warmSteps(max: number) {
+    const w = warm;
+    if (!w) return;
+    if (w.i === 0) init = true;
+    const end = Math.min(w.n1 + w.n2, w.i + max);
+    const t0 = w.toT - w.n1 * w.dt1 - w.n2 * w.dt2;
+    for (; w.i < end; w.i++) {
+      if (w.i < w.n1) step(t0 + w.i * w.dt1, w.dt1, true);
+      else step(t0 + w.n1 * w.dt1 + (w.i - w.n1) * w.dt2, w.dt2, true);
+    }
+    if (w.i >= w.n1 + w.n2) warm = null;
+  }
+  const ready = () => !prep && !failed && !!simA && !!simB && !warm;
+  /** whatever is still to do before the sea can be drawn, at once (it is wanted on screen now) */
+  function finishNow() {
+    sync = true;
+    runPrep(Infinity);
+    if (!failed) {
+      ensureBuffers();
+      warmSteps(Infinity);
+    }
+    sync = false;
   }
 
   // ---- scroll: pans the sea 1:1 and sets the iris target; the iris follows it (_australia-passage.ts)
-  let fol: IrisFollow = { p: 0, v: 0 };
+  let shown = opts.visible ?? true;
+  let near = opts.near ?? true;
+  const target0 = () => clampIris(dbg.iris ?? (dbg.scroll != null ? 1 : opts.getIris()));
+  // already open at mount (a reload mid-sea): no opening is played
+  let fol: IrisFollow = { p: target0(), v: 0 };
   let look: IrisLook = irisLook(0, 1, 1, 1);
-  let shown = true;
   function scrollState() {
     let pan = (dbg.scroll ?? opts.getPan()) * (S - VH);
     pan = Math.min(S, Math.max(-VH, Number.isFinite(pan) ? pan : 0));
-    let target = dbg.iris ?? (dbg.scroll != null ? 1 : opts.getIris());
-    target = Math.min(1, Math.max(0, Number.isFinite(target) ? target : 0));
-    const visible = shown && (dbg.scroll != null || (pan < S && target > 0) || fol.p > 0);
-    return { pan, target, visible };
+    return { pan, target: target0() };
   }
 
-  build();
-  prewarm(t, still ? 16 : 14);
-  {
-    // already open at mount (a reload mid-sea): no opening is played
-    const s0 = scrollState();
-    fol = { p: s0.target, v: 0 };
-  }
-
-  let raf = 0, last = 0, acc = 0;
-  let running = false;
+  let raf = 0, last = 0, acc = 0, lastDraw = 0, lastKey = '', lastP = 0;
   const frameTimes: number[] = [];
   let gpuMs = 0;
   let query: WebGLQuery | null = null;
@@ -689,71 +917,128 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
 
   function frame(now: number) {
     raf = 0;
+    if (dead || failed || !shown || document.hidden) {
+      last = 0;
+      return;
+    }
     const s = scrollState();
     const dtReal = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
     last = now;
     // the iris: a critically damped spring with a minimum opening time, eased into a radius
     if (dbg.iris != null || still) fol = { p: s.target, v: 0 };
     else fol = followIris(fol, s.target, dtReal);
+    // nothing of the sea on screen (the iris closed, or the page past its foot): no step, no draw; a scroll wakes it
+    const open = dbg.scroll != null || (s.pan < S && s.target > 0) || fol.p > 0;
+    if (!open && lastP <= 0) {
+      last = 0;
+      return;
+    }
+    if (!ready()) finishNow();
+    if (!ready()) {
+      last = 0;
+      return;
+    }
     look = irisLook(fol.p, W, VH, VH);
     simBand = [s.pan - 0.6 * VH, s.pan + 1.6 * VH];
+    const tr = T();
     const closed = fol.p <= 0 && s.target <= 0;
-    if (!pinnedT && !closed) {
+    const clock = !pinnedT && !closed && tr.simHz > 0;
+    if (clock) {
       acc += dtReal;
-      const dt = 1 / 60;
+      const dt = 1 / tr.simHz;
+      const maxN = Math.ceil(0.1 * tr.simHz);
       let n = 0;
-      while (acc >= dt && n < 6) { t += dt; step(t, dt); acc -= dt; n++; }
-      if (n === 6) acc = 0;
+      while (acc >= dt && n < maxN) { t += dt; step(t, dt, false); acc -= dt; n++; }
+      if (n === maxN) acc = 0;
     }
-    if (timer && !query) { query = gl!.createQuery(); gl!.beginQuery(timer.TIME_ELAPSED_EXT, query!); }
-    render(t + (pinnedT ? 0 : acc), s.pan, look);
-    opts.onIris?.(look, { W, H: VH });
-    if (timer && query) {
-      gl!.endQuery(timer.TIME_ELAPSED_EXT);
-      const q = query;
-      const poll = () => {
-        if (gl!.getQueryParameter(q, gl!.QUERY_RESULT_AVAILABLE)) {
-          gpuMs = gl!.getQueryParameter(q, gl!.QUERY_RESULT) / 1e6; gl!.deleteQuery(q); query = null;
-        } else setTimeout(poll, 4);
-      };
-      setTimeout(poll, 4);
+    // draw: every frame while the clock runs; otherwise when the pan, the iris or the size has changed; at most at the
+    // tier's frame rate
+    const key = `${s.pan.toFixed(1)}|${look.a.toFixed(2)}|${look.p}|${canvas.width}x${canvas.height}`;
+    const changed = clock || key !== lastKey;
+    const due = !tr.fps || now - lastDraw >= 1000 / tr.fps - 3;
+    if (changed && due) {
+      if (timer && !query) { query = gl!.createQuery(); gl!.beginQuery(timer.TIME_ELAPSED_EXT, query!); }
+      render(t + (pinnedT ? 0 : acc), s.pan, look);
+      lastDraw = now;
+      lastKey = key;
+      lastP = fol.p;
+      opts.onIris?.(look, { W, H: VH });
+      if (timer && query) {
+        gl!.endQuery(timer.TIME_ELAPSED_EXT);
+        const q = query;
+        const poll = () => {
+          if (gl!.getQueryParameter(q, gl!.QUERY_RESULT_AVAILABLE)) {
+            gpuMs = gl!.getQueryParameter(q, gl!.QUERY_RESULT) / 1e6; gl!.deleteQuery(q); query = null;
+          } else setTimeout(poll, 4);
+        };
+        setTimeout(poll, 4);
+      }
     }
-    // frame time and graceful resolution
     frameTimes.push(dtReal * 1000);
     if (frameTimes.length > 90) frameTimes.shift();
-    if (frameTimes.length === 90) {
-      const avg = frameTimes.reduce((a, b) => a + b, 0) / 90;
-      if (avg > 21 && quality > 0.55) { quality *= 0.85; sizeCanvas(); frameTimes.length = 0; }
-      if (perfEl && dbg.perf) perfEl.textContent = `frame ${avg.toFixed(1)} ms · gpu ${gpuMs.toFixed(2)} ms · ${canvas.width}x${canvas.height} (q ${quality.toFixed(2)})`;
-    }
-    win.__water = { ready: true, t, iris: fol.p, irisA: look.a, pan: s.pan, quality, frame: frameNo, gpuMs, avg: frameTimes.length ? frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length : 0 };
-    const animate = !still && !document.hidden && s.visible && !closed && (!pinnedT || fol.p !== s.target || fol.v !== 0);
-    if (animate || (!pinnedT && !still && s.visible && !document.hidden && !closed)) { running = true; raf = requestAnimationFrame(frame); }
-    else { running = false; last = 0; }
+    const avg = frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length;
+    if (perfEl && frameTimes.length % 30 === 0) perfEl.textContent = `frame ${avg.toFixed(1)} ms · gpu ${gpuMs.toFixed(2)} ms · ${canvas.width}x${canvas.height} · tier ${tier}`;
+    win.__water = { ready: true, t, iris: fol.p, irisA: look.a, pan: s.pan, tier, scale: canvas.width / W, size: [canvas.width, canvas.height], sim: [simA!.w, simA!.h], frame: frameNo, gpuMs, avg };
+    const moving = fol.p !== s.target || fol.v !== 0;
+    if (clock || moving || (changed && !due)) raf = requestAnimationFrame(frame);
+    else last = 0;
   }
   // debug: render now and hand back the canvas (for capture at device resolution)
   (window as unknown as { __waterShot?: () => string }).__waterShot = () => {
+    if (!ready()) finishNow();
     const s = scrollState();
     render(t, s.pan, dbg.iris != null ? irisLook(dbg.iris, W, VH, VH) : look);
     return canvas.toDataURL('image/png');
   };
-  let dead = false;
-  function kick() { if (!raf && !dead) raf = requestAnimationFrame(frame); }
+  function kick() { if (!raf && !dead && shown) raf = requestAnimationFrame(frame); }
+
+  // ---- the preparation (CPU, a few milliseconds at a time on idle time) and the prewarm (GPU, a slice a frame)
+  type Idle = (f: (d: { timeRemaining(): number }) => void, o?: { timeout: number }) => number;
+  const ric: Idle = (window as unknown as { requestIdleCallback?: Idle }).requestIdleCallback?.bind(window) ?? ((f) => window.setTimeout(() => f({ timeRemaining: () => 6 }), 1));
+  let pumping = false;
+  function pump() {
+    if (pumping || dead || failed) return;
+    if (!prep && (!near || (simA && simB && !warm))) return;
+    pumping = true;
+    const work = (budget: number) => {
+      pumping = false;
+      if (dead || failed) return;
+      if (prep) runPrep(performance.now() + budget);
+      else if (near && (!simA || !simB)) ensureBuffers();
+      else if (near) warmSteps(WARM_SLICE);
+      if (ready()) kick();
+      pump();
+    };
+    if (prep) ric((d) => work(Math.max(3, Math.min(8, d.timeRemaining()))), { timeout: 100 });
+    else requestAnimationFrame(() => work(0));
+  }
+
   const onVis = () => { if (!document.hidden) kick(); };
   let rz = 0;
   const onResize = () => {
     clearTimeout(rz);
     rz = window.setTimeout(() => {
-      const nw = host.clientWidth || window.innerWidth, nh = host.clientHeight || window.innerHeight;
-      if (Math.abs(nw - W) < 2 && Math.abs(nh - VH) < 60) { sizeCanvas(); kick(); return; }
-      build(); prewarm(t, 10); kick();
+      if (prep || failed || dead) return;
+      if (ensureSize()) {
+        if (simA) allocSim();
+        pump();
+      } else sizeCanvas();
+      lastKey = '';
+      kick();
     }, 150);
   };
+  gov.onChange((tr) => {
+    if (dead) return;
+    tier = tr;
+    sizeCanvas();
+    lastKey = '';
+    kick();
+  });
   window.addEventListener('scroll', kick, { passive: true });
   document.addEventListener('visibilitychange', onVis);
   window.addEventListener('resize', onResize);
+  pump();
   kick();
-  void running;
   return {
     destroy() {
       dead = true;
@@ -771,7 +1056,16 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
     setVisible(v: boolean) {
       shown = v;
       canvas.style.visibility = v ? '' : 'hidden';
-      if (v) kick();
+      if (v) {
+        near = true;
+        kick();
+      } else if (!near) releaseFar();
+    },
+    setNear(v: boolean) {
+      if (v === near) return;
+      near = v;
+      if (v) pump();
+      else if (!shown) releaseFar();
     },
     update() { kick(); },
     irisP() { return fol.p; },

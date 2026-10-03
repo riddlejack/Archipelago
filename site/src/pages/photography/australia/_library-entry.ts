@@ -113,7 +113,8 @@ export function mountEntry(host: HTMLElement, _sky: HTMLElement | null, opts: { 
   const layout = (w: number, h: number) => {
     vw = w;
     vh = h;
-    dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    // at most about 2.5 megapixels, whatever the window (soft lights: the browser scales the canvas up)
+    dpr = Math.min(1.5, window.devicePixelRatio || 1, Math.sqrt(2.5e6 / Math.max(1, w * h)));
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     canvas.style.width = `${w}px`;
