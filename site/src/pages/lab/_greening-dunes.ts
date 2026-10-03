@@ -2,7 +2,7 @@
 // his long lens saw them, layered crests from the bottom edge up to just over half the height, a big rippled
 // near face, a dark hollow under an S-curved crest and hazier ridges behind, with a brown veil of sand
 // streaming off the crests on the real wind, and the three worm states (_greening-worm.ts). Shaders:
-// _greening-dunes-glsl.ts.
+// _greening-dunes-glsl.ts and _greening-worm-glsl.ts.
 //
 //   import { mountDunes } from './_greening-dunes';
 //   const field = mountDunes(hostEl, { worm: 'off' | 'sign' | 'breach' | 'maw', t: null | seconds });
@@ -125,10 +125,10 @@ const LAYERS: Layer[] = [
     rip: { y0: -0.3, xv: 2.3, lam: 5.5, rx: 0.55, ry: 0.48, con: 0.2, follow: 0.025, warp: 0.9, slip: 0.3 },
     dist: 220, plume: 64, depth: 60, strength: 1.0, streak: [120, 30],
   },
-  { // 3 unused in this frame (kept behind everything; a slot for another ridge)
+  { // 3 no ground in this frame; breach draws the back here (its tones: lit top, shaded side)
     crest: [[0, 1.6], [1, 1.6]], wiggle: 0, band: [[0, 0]], slip: [[0, 0]], veil: [[0, 0]], tone: [[0, 0]],
     trough: [[0, 0]], troughK: [[0, 0]],
-    lit: 0.42, shade: 0.15, haze: 0.04, sliver: 0,
+    lit: 0.56, shade: 0.12, haze: 0.03, sliver: 0,
     rip: { y0: -0.3, xv: 2.3, lam: 3.2, rx: 0.85, ry: 0.56, con: 0.0, follow: 0.02, warp: 1.2, slip: 0.25 },
     dist: 320, plume: 16, depth: 70, strength: 0.0, streak: [80, 28],
   },
@@ -217,8 +217,9 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}) {
   // the wind across the screen: the share of it that crosses the frame (it blows to the left)
   const windRel = ((RECORD.windFromDeg + 180 - CAM_BEARING) * Math.PI) / 180;
   const crossShare = Math.abs(Math.sin(windRel));
-  // saltating sand moves at about half the wind near the crest
+  // saltating sand moves at about half the wind near the crest; the dust lifted off it rides the wind
   const sandMs = (RECORD.windKmh / 3.6) * 0.85 * 0.55 * crossShare;
+  const dustMs = (RECORD.windKmh / 3.6) * 0.85 * crossShare;
 
   const fieldProg = program(gl, FIELD);
   const compProg = program(gl, COMPOSITE);
@@ -231,14 +232,43 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}) {
   let cw = 0, ch = 0;
   let colT: WebGLTexture | null = null, profT: WebGLTexture | null = null, fbo: WebGLFramebuffer | null = null;
   let band = 0, bands = 0, ready = false, raf = 0, dead = false, shown = false;
-  let wormU = { plateLen: 1.5, bow: 0.3, headU: 1e6, iris: [0, 0, 0, 0], irisAx: [1, 0, 0, 1] };
-  let speeds: number[] = [];
+  let wormU = { band: new Array(10).fill(-1), sink: [0, 0, 1, 1], sink2: [0, 0, 0.3, 0] };
+  let slot2Mean = 2 * 1200;
+  let speeds: number[] = [], dustSpeeds: number[] = [];
   const t0 = performance.now();
   const flat = (a: number[][], k = 255) => new Float32Array(a.flat().map((v) => v / k));
+
+  // A ribbon per column for the sand off a far crest: the sand that leaves the crest at x' travels downwind to x
+  // rising a little (rise, of the height per width travelled), so over a column it lies at the highest of those
+  // paths: hugging the crest on the windward side, running on level past the top over the lee. It thickens and
+  // thins as it goes. Centre and half height in px, strength.
+  const smooth01 = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
+  function plumeRow(slot: number) {
+    const out = new Float32Array(cw * 4);
+    const veil = fns[slot].veil;
+    const lift = 0.03, rise = 0.04, reach = 0.45, steps = 90;
+    for (let ix = 0; ix < cw; ix++) {
+      const x = (ix + 0.5) / cw;
+      let best = Infinity, travel = 0;
+      for (let k = 0; k <= steps; k++) {
+        const xs = x + (k / steps) * reach;
+        if (xs > 1.03) break;
+        const y = crestFrac(slot, xs) - rise * (xs - x);
+        if (y < best) { best = y; travel = xs - x; }
+      }
+      out[ix * 4] = (best - lift) * ch;
+      // densest where it leaves the crest, thinning as it streams off downwind
+      out[ix * 4 + 1] = (0.034 + 0.05 * travel) * ch;
+      out[ix * 4 + 2] = Math.max(0, veil(Math.min(1, x + travel))) * (0.8 + 0.2 * smooth01(travel / 0.04)) * Math.exp(-travel / 0.3);
+    }
+    return out;
+  }
 
   function buildProfiles() {
     const data = new Float32Array(cw * ROWS * 4);
     const put = (row: number, ix: number, v: ArrayLike<number>, o = 0) => { const b = (row * cw + ix) * 4; for (let c = 0; c < 4; c++) data[b + c] = v[o + c]; };
+    const put16 = (a: Float32Array) => { for (let ix = 0; ix < cw; ix++) put(16, ix, a, ix * 4); };
+    const put17 = (a: Float32Array) => { for (let ix = 0; ix < cw; ix++) put(17, ix, a, ix * 4); };
     const w = buildWorm(worm, cw, ch, crestFrac);
     for (let slot = 0; slot < NS; slot++) {
       if (slot === 2) {
@@ -260,9 +290,11 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}) {
         put(slot * 2 + 1, ix, [Math.max(0, f.veil(x)), Math.max(0, f.trough(x)) * ch, f.tone(x), Math.max(0, f.troughK(x))]);
       }
     }
-    if (w.row14) for (let ix = 0; ix < cw; ix++) put(14, ix, w.row14, ix * 4);
-    if (w.row15) for (let ix = 0; ix < cw; ix++) put(15, ix, w.row15, ix * 4);
+    for (const [row, arr] of Object.entries(w.rows)) for (let ix = 0; ix < cw; ix++) put(Number(row), ix, arr, ix * 4);
+    // the far crests' plumes (off, maw): where the sand lifted off crest 5 and crest 4 streams on downwind (left)
+    put16(plumeRow(5)); put17(plumeRow(4));
     wormU = w.uniforms;
+    slot2Mean = w.slot2Mean;
     if (profT) gl!.deleteTexture(profT);
     profT = gl!.createTexture();
     gl!.bindTexture(gl!.TEXTURE_2D, profT);
@@ -291,6 +323,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}) {
     // the sand's speed across the screen at each layer's distance (px per s)
     const F = cw / 2 / Math.tan((HFOV_DEG / 2) * Math.PI / 180);
     speeds = LAYERS.map((L) => (sandMs * F) / L.dist);
+    dustSpeeds = LAYERS.map((L) => (dustMs * F) / L.dist);
     bands = Math.max(4, Math.ceil((cw * ch) / 240000));
     band = 0; ready = false;
   }
@@ -302,11 +335,10 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}) {
     g.uniform1f(u('uK'), ch / 1200);
     g.uniform1i(u('uKind'), kind);
     g.uniform1i(u('uDebug'), opts.debug ?? 0);
-    g.uniform1f(u('uPlateLen'), wormU.plateLen);
-    g.uniform1f(u('uBow'), wormU.bow);
-    g.uniform1f(u('uHeadU'), wormU.headU);
-    g.uniform4fv(u('uIris'), wormU.iris);
-    g.uniform4fv(u('uIrisAx'), wormU.irisAx);
+    g.uniform1fv(u('uBandX'), new Float32Array(wormU.band));
+    g.uniform4fv(u('uSink'), new Float32Array(wormU.sink));
+    g.uniform4fv(u('uSink2'), new Float32Array(wormU.sink2));
+    g.uniform3fv(u('uLight'), new Float32Array(LIGHT));
     g.activeTexture(g.TEXTURE1);
     g.bindTexture(g.TEXTURE_2D, profT);
     g.uniform1i(u('uProf'), 1);
@@ -320,12 +352,16 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}) {
     const u = common(fieldProg);
     const k = ch / 1200;
     const tone: number[] = [], rip: number[] = [], rip2: number[] = [];
+    // the travelling crest (sign, breach) carries on the ridge in front's ripples, the same set in the same
+    // perspective, unbent by its own crest: the swell rose under them and tore them
+    const swell = kind === 1 || kind === 2;
     LAYERS.forEach((L, i) => {
       tone.push(L.lit, L.shade, L.haze, L.sliver);
-      const r = L.rip;
+      const r = swell && i === 2 ? { ...LAYERS[1].rip, con: L.rip.con, warp: L.rip.warp, slip: L.rip.slip } : L.rip;
       const y0 = r.y0 * ch, xv = r.xv * cw, den = r.ry * ch - y0, ax = r.rx * cw - xv;
       const K = (den * den) / (r.lam * k * Math.hypot(den, ax));
       rip.push(y0, xv, K, r.con);
+      if (swell && i === 2) { rip2.push(slot2Mean, 0, r.warp, r.slip); return; }
       let mean = 0;
       for (let j = 0; j <= 40; j++) mean += crestFrac(i, j / 40);
       rip2.push((mean / 41) * ch, r.follow * ch, r.warp, r.slip);
@@ -371,7 +407,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}) {
     const v1: number[] = [], v2: number[] = [];
     LAYERS.forEach((L, i) => {
       v1.push(speeds[i], L.plume * k, L.depth * k, L.strength);
-      v2.push(L.streak[0] * k, L.streak[1] * k, 0.9, 0);
+      v2.push(L.streak[0] * k, L.streak[1] * k, 0.9, dustSpeeds[i]);
     });
     g.uniform4fv(u('uVeil'), new Float32Array(v1));
     g.uniform4fv(u('uVeil2'), new Float32Array(v2));

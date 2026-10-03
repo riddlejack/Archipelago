@@ -7,16 +7,17 @@
 //  FIELD (once per size, in bands): the layers front to back, each pixel's coverage of a crest taken from its
 //  signed distance to it, so every edge is anti-aliased; ripples are box-filtered periodic lines in the face's
 //  own perspective (they converge on a vanishing point like his long-lens frames), so they never alias.
-//  The worm chunk (_greening-worm.ts) draws the body, the iris and the trench.
+//  The worm's chunks (_greening-worm-glsl.ts) draw the trench, the swell, the back and the sinkhole.
 //
 //  COMPOSITE (every frame): the field plus the sand in the air: a brown veil off every crest, thickest over the
 //  face under it and streaming downwind, its strength and gusts from the modelled record (see
 //  _greening-dunes.ts), and the worm's sand. Dithered.
 
-import { WORM_FIELD, WORM_SAND } from './_greening-worm';
+import { WORM_COMMON, WORM_FIELD, WORM_SAND } from './_greening-worm-glsl';
 
 export const NS = 7;          // layers (slots)
-export const ROWS = 16;       // profile rows: 2 per slot, then 14 (trench / body sand) and 15 (body dust)
+export const ROWS = 20;       // profile rows: 2 per slot, then 14 (trench), 15 (the creature's dust), 16 and 17 (the
+                              // far crests' plumes), 18 and 19 (breach: the back)
 
 export const COMMON = /* glsl */ `
 float hash11(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
@@ -39,7 +40,7 @@ const PROF = /* glsl */ `
 uniform highp sampler2D uProf;
 uniform vec2 uRes;
 uniform float uK;            // canvas height / 1200
-uniform int uKind;           // slot 2: 0 empty, 1 the travelling crest, 2 the back, 3 the head
+uniform int uKind;           // 0 off, 1 sign (the travelling crest), 2 breach (the back), 3 maw (the sinkhole)
 vec4 P(int row, int ix) { return texelFetch(uProf, ivec2(ix, row), 0); }
 `;
 
@@ -67,6 +68,7 @@ uniform vec3 uHaze;
 uniform vec3 uLight;         // toward the sun, screen axes (x right, y up, z toward the viewer)
 uniform int uDebug;
 ${COMMON}
+${WORM_COMMON}
 
 vec3 palette(float s) {
   s = clamp(s, 0.0, 1.0) * 10.0;
@@ -92,7 +94,9 @@ float ripProfile(float p, float wd, float fw) {
 
 // ripples as lines: the dark lee of each ripple and the lit crest beside it. phi = K (x - xv) / (y - y0)
 // is a set of lines converging on (xv, y0), spaced as a plane's ripples are in perspective; near the crest the
-// lines are bent to follow it. tear > 0 breaks and twists them (the travelling crest).
+// lines are bent to follow it. tear > 0 breaks and twists them (the travelling crest). (x, yd) may be a warped
+// point (the maw drags the ripples round it): gRipJx, gRipJy are its change per screen px, for the filter.
+vec2 gRipJx = vec2(1.0, 0.0), gRipJy = vec2(0.0, 1.0);
 float rippleTone(int i, float x, float yd, float d, float crestY, float tear) {
   vec4 r = uRip[i], r2 = uRip2[i];
   float bend = (crestY - r2.x) * exp(-max(d, 0.0) / max(r2.y, 1.0));
@@ -101,6 +105,7 @@ float rippleTone(int i, float x, float yd, float d, float crestY, float tear) {
   float ax = x - r.y;
   float phi = r.z * ax / den;
   vec2 g = vec2(r.z / den, -r.z * ax / (den * den));
+  g = vec2(dot(gRipJx, g), dot(gRipJy, g));
   float gl = length(g);
   float lam = 1.0 / gl;                          // spacing, px
   float vis = smoothstep(2.4, 4.6, lam);
@@ -112,10 +117,14 @@ float rippleTone(int i, float x, float yd, float d, float crestY, float tear) {
   // torn: the ripples broken along tear lines, each piece shifted against the next, a gap at each tear
   float tearGap = 1.0;
   if (tear > 0.0) {
-    // tear lines run across the ripples: the field varies along the lines (psi), hardly across them (phi)
-    float tn = 2.6 * gnoise(q * vec2(0.012, 0.08) + 11.0) + 0.45 * gnoise(q * vec2(0.05, 0.25) + 4.0);
-    warp += tear * 0.5 * floor(tn);
-    tearGap = mix(1.0, smoothstep(0.0, 0.22, 1.0 - abs(fract(tn) - 0.5) * 2.0), tear);
+    // torn: the ripples (the same set as the ridge's in front, carried on over the swell) broken into pieces
+    // along tears that cross them, nearly upright on the screen; each piece shifted and turned a little against
+    // its neighbours, the ripples gone along each tear
+    float tn = 2.2 * gnoise(vec2(x / (120.0 * uK), yd / (480.0 * uK)) + 11.0) + 0.55 * gnoise(vec2(x / (36.0 * uK), yd / (150.0 * uK)) + 4.0);
+    float pc = floor(tn);
+    float hp = hash11(pc * 7.31 + 3.0) - 0.5;
+    warp += tear * (0.5 * pc + 0.6 * hp + 0.5 * hp * x / max(lam, 1.0));
+    tearGap = mix(1.0, smoothstep(0.05, 0.4, 1.0 - abs(fract(tn) - 0.5) * 2.0), tear);
   }
   float p1 = phi + warp;
   float p2 = phi * 1.07 + 0.43 + warp * 0.8 + 0.5 * gnoise(q * vec2(0.3, 0.09) + sd + 2.0);
@@ -129,7 +138,7 @@ float rippleTone(int i, float x, float yd, float d, float crestY, float tear) {
   // patches where the ripples stand out more and less, as they do in his frames
   float patchy = 0.6 + 0.55 * smoothstep(-0.5, 0.6, gnoise(q * vec2(0.05, 0.02) + sd + 21.0));
   float con = r.w * patchy * (0.55 + 0.45 * smoothstep(5.0, 13.0, lam));
-  if (tear > 0.0) con *= tearGap * (1.0 + 0.3 * tear);
+  if (tear > 0.0) con *= tearGap * (1.0 + 0.6 * tear);
   return t * vis * con;
 }
 
@@ -153,7 +162,8 @@ vec3 shadeGround(int i, float x, float yd, int ix, vec4 A) {
   face -= 0.05 * inShade * exp(-ds / (3.0 * uK));
   float s = mix(sliver, face, past);
   // a trough in shade lower down the face (the S-crested ridge's left half)
-  if (!(i == 2 && uKind == 1) && B.w > 0.0 && B.y > 1.0) {
+  bool swell = i == 2 && (uKind == 1 || uKind == 2);
+  if (!swell && B.w > 0.0 && B.y > 1.0) {
     float z = (d - B.y) / (0.55 * B.y + 28.0 * uK);
     s -= B.w * exp(-z * z) * past;
   }
@@ -161,21 +171,19 @@ vec3 shadeGround(int i, float x, float yd, int ix, vec4 A) {
   s += 0.03 * gnoise(vec2(x, yd) / (vec2(300.0, 110.0) * uK) + float(i) * 7.3);
   float ripMul = mix(1.0, uRip2[i].w, inShade * past);
   float tear = 0.0;
-  if (uKind == 1) {
-    if (i <= 1) s = trenchTone(x, yd, ix, s, shade, ripMul);
-    if (i == 2) { tear = B.w; s = swellTone(x, yd, d, s, B.w); }
+  if (uKind >= 1 && i <= 1) s = trenchTone(x, yd, ix, s, shade, ripMul);
+  if (swell) { tear = B.w; s = swellTone(x, yd, d, s, B.w); }
+  // maw: the ground round the hole tilts in toward it, and its ripples are dragged in and round
+  vec2 rp = vec2(x, yd);
+  if (uKind == 3 && i <= 1) {
+    s += sinkSag(rp);
+    vec2 w0 = sinkWarp(rp);
+    gRipJx = sinkWarp(rp + vec2(1.0, 0.0)) - w0;
+    gRipJy = sinkWarp(rp + vec2(0.0, 1.0)) - w0;
+    rp = w0;
   }
-  // the worm's shade on the sand behind and under it (breach, maw): soft, never a line
-  if (uKind >= 2 && i > 2) {
-    int jx = clamp(ix + int(0.18 * uRes.y), 0, int(uRes.x) - 1);
-    vec4 Bd = P(4, jx);
-    if (Bd.z > 0.5) {
-      float yb = Bd.x + Bd.z;
-      float f = yd - yb;
-      s -= 0.07 * exp(-max(f, 0.0) / (1.6 * Bd.z)) * smoothstep(-Bd.z, 0.0, f);
-    }
-  }
-  s += ripMul * rippleTone(i, x, yd, d, A.x, tear);
+  s += ripMul * rippleTone(i, rp.x, rp.y, d, A.x, tear);
+  gRipJx = vec2(1.0, 0.0); gRipJy = vec2(0.0, 1.0);
   vec3 c = palette(s);
   vec3 hz = mix(skyCol(x, yd), uHaze, 0.45);
   return mix(c, hz, tn.z);
@@ -188,15 +196,17 @@ void main() {
   float yd = uRes.y - fc.y;
   vec3 col = vec3(0.0);
   float T = 1.0;
+  float backVis = 0.0;         // ?debug=4: where the back shows (for measuring how much of it the sand veils)
   for (int i = 0; i < ${NS}; i++) {
     float cov;
     vec3 c;
-    if (i == 2 && uKind >= 2) {
-      Body b = bodyAt(x, yd, ix);
-      cov = b.cov;
+    if (i == 3 && uKind == 2) {
+      // breach: the back, behind the swell's slumped near lip
+      cov = backCover(yd, ix);
       if (cov <= 0.0) continue;
-      c = b.face > 0.5 ? shadeIris(b) : shadeBody(b, x, yd);
-      c = mix(c, mix(skyCol(x, yd), uHaze, 0.45), uTone[2].z);
+      backVis = T * cov;
+      c = shadeBack(x, yd, ix);
+      c = mix(c, mix(skyCol(x, yd), uHaze, 0.45), uTone[3].z);
     } else {
       vec4 A = P(2 * i, ix);
       cov = clamp((yd - A.x) * inversesqrt(1.0 + A.y * A.y) + 0.5, 0.0, 1.0);
@@ -217,11 +227,13 @@ void main() {
     if (T < 0.003) break;
   }
   col += T * skyCol(x, yd);
+  // maw: the near face opens
+  if (uKind == 3) col = sinkHole(vec2(x, yd), col);
   // sand grain, finer than a pixel, on the sand only
   float g = hash12(fc * 1.37 + 3.1) + hash12(fc * 0.71 + 9.7) - 1.0;
   col *= 1.0 + 0.022 * g * (1.0 - T);
   col += (hash12(fc + 17.17) + hash12(fc * 1.13 + 41.0) - 1.0) / 255.0;
-  oCol = vec4(col, 1.0);
+  oCol = uDebug == 4 ? vec4(backVis, 0.0, 0.0, 1.0) : vec4(col, 1.0);
 }
 `;
 
@@ -238,40 +250,21 @@ uniform float uT;
 uniform float uGust;         // 0..1, the record's gust process now
 uniform float uFluxMean;     // sand moved at the mean wind, as a share of the gust's
 uniform vec4 uVeil[${NS}];   // speed px/s (to the left), plume height px, face depth px, strength
-uniform vec4 uVeil2[${NS}];  // streak length px, streak height px, lean (columns per px of rise), unused
+uniform vec4 uVeil2[${NS}];  // streak length px, streak height px, lean (columns per px of rise), dust speed px/s
 uniform vec3 uVeilC;         // the airborne sand over the faces (sampled from his frame)
 uniform vec3 uVeilSky;       // the same sand against the sky
 uniform vec3 uVeilLit;       // thin sand over a face, lit
-uniform vec4 uIris;
-uniform vec4 uIrisAx;
-uniform float uPlateLen;
-uniform float uBow;
-uniform float uHeadU;
+uniform vec3 uLight;
 uniform int uDebug;
 ${COMMON}
+${WORM_COMMON}
 ${WORM_SAND}
 
 float flux(float k) { return mix(uFluxMean, 1.0, k); }
 float gClump = 0.0;          // how dense the sand is in the last veil sampled (its dense clumps are darker)
 
 float coverAt(int i, float x, float yd, int ix) {
-  if (i == 2 && uKind >= 2) {
-    vec4 A = P(4, ix);
-    float c = 0.0;
-    if (A.z > 0.5) {
-      float inv = inversesqrt(1.0 + A.y * A.y);
-      float dist = (yd - A.x) * inv;
-      c = clamp(A.z * 1.02 - abs(dist) + 0.5, 0.0, 1.0);
-      if (uKind == 3) {
-        float u = A.w + (yd - A.x) * A.y * inv / A.z;
-        c *= clamp((uHeadU - u) * A.z + 0.5, 0.0, 1.0);
-        float uc = (u - uHeadU) / 0.55;
-        float rc = length(vec2(max(uc, 0.0), dist / A.z));
-        c = max(c, clamp((1.0 - rc) * A.z * 0.55 + 0.5, 0.0, 1.0) * step(-0.05, uc));
-      }
-    }
-    return c;
-  }
+  if (i == 3 && uKind == 2) return backCover(yd, ix);
   vec4 A = P(2 * i, ix);
   return clamp((yd - A.x) * inversesqrt(1.0 + A.y * A.y) + 0.5, 0.0, 1.0);
 }
@@ -320,13 +313,60 @@ float sandVeil(int i, float x, float yd, int ix, float t) {
   return clamp(vp.w * src * env * q2 * (0.55 + 0.45 * billow) * (above ? 0.55 : 1.0), 0.0, 0.85);
 }
 
+// the far crests' veil (off, maw): sand lifted off the crest and carried downwind, the sign's plume at about half
+// its strength (the same streaks and billows as dustRibbon(), on a ribbon per column off this crest: rows 16, 17,
+// centre, half height, strength), and the sand running on across the face under it in streaks drawn out along
+// the wind. Both ride the wind and gust: the record's swell over the whole field, and gust fronts running along
+// the crests faster than the sand.
+vec3 farVeil(vec3 col, int i, float x, float yd, int ix, float t, float w) {
+  vec4 Rb = P(i == 5 ? 16 : 17, ix);
+  vec4 A = P(2 * i, ix);
+  float src = P(2 * i + 1, ix).x;
+  float s = yd - A.x;
+  float z = (yd - Rb.x) / max(Rb.y, 1.0);
+  float rib = i == 1 ? 0.0 : Rb.z * exp(-z * z);      // the S-crested ridge: only the sand across its lee face
+  float faceK = i == 1 ? 0.75 : 1.3;
+  float face = s > 0.0 ? min(1.0, faceK * src) * exp(-s / (1.3 * uVeil[i].z + 1.2 * A.w)) : 0.0;
+  if (rib + face < 0.003) return col;
+  float sp = uVeil2[i].w;
+  float cell = gnoise(vec2((x + 0.6 * sp * t) / (650.0 * uK), float(i) * 2.3 + 0.11 * t));
+  float k = clamp(uGust * 0.85 + 0.75 * cell, 0.0, 1.0);
+  float sm = sqrt(uFluxMean);
+  float g = 0.5 + 0.7 * (sqrt(flux(k)) - sm) / (1.0 - sm);
+  float front = smoothstep(-0.15, 0.45, gnoise(vec2((x + 1.4 * sp * t) / (360.0 * uK), float(i) * 3.1 + 0.22 * t)));
+  g *= 0.6 + 0.75 * front;
+  // across the face: streaks running down it as they go, dense ones darker than the face, thin ones lit
+  if (face > 0.003) {
+    float X = x + sp * t;
+    vec2 q = vec2(X / (150.0 * uK), (yd + 0.16 * X) / (11.0 * uK));
+    // the streaks boil as they go: their shape changes within a second or two, not only their place
+    q += vec2(0.6 * gnoise(q * vec2(0.3, 0.22) + vec2(float(i), 0.45 * t)), 0.8 * gnoise(q * vec2(0.3, 0.2) + vec2(5.0 + float(i), -0.4 * t)));
+    float n = streakN(q) + 0.3 * gnoise(vec2(q.x * 0.4, q.y * 2.6) + vec2(13.0, 0.3 * t));
+    float dens = face * g * (0.22 + 0.9 * smoothstep(-0.5, 0.55, n));
+    vec3 faceC = mix(uVeilLit * 1.06, uVeilC * 0.86, smoothstep(-0.25, 0.45, n));
+    col = mix(col, faceC, clamp(dens, 0.0, 0.7) * w);
+  }
+  // the plume off the crest
+  if (rib > 0.003) {
+    float X = x + 0.8 * sp * t;
+    vec2 q = vec2(X / (170.0 * uK), (yd + 0.12 * X) / (30.0 * uK));
+    q += 0.6 * vec2(gnoise(q * vec2(0.3, 0.5) + vec2(3.0 + float(i), t * 0.3)), gnoise(q * vec2(0.3, 0.5) + vec2(8.0, -t * 0.26)));
+    float n = streakN(q) + 0.35 * gnoise(vec2(q.x * 0.5, q.y * 3.0) + vec2(11.0, 0.25 * t));
+    float billow = 0.35 + 0.85 * smoothstep(-0.45, 0.55, n);
+    float dens = 0.68 * rib * billow * g;
+    vec3 dc = mix(mix(uVeilSky, uVeilC, 0.35), uVeilC, smoothstep(0.0, 0.6, n) * 0.6);
+    col = mix(col, dc, clamp(dens, 0.0, 1.0) * 0.8 * w);
+  }
+  return col;
+}
+
 void main() {
   vec2 fc = gl_FragCoord.xy;
   int ix = int(fc.x);
   float x = fc.x;
   float yd = uRes.y - fc.y;
   vec3 col = texelFetch(uCol, ivec2(fc), 0).rgb;
-  if (uDebug == 1) { oCol = vec4(col, 1.0); return; }
+  if (uDebug == 1 || uDebug == 4) { oCol = vec4(col, 1.0); return; }
   float cov[${NS}];
   float w[${NS}];
   float acc = 1.0;
@@ -334,8 +374,11 @@ void main() {
   // far to near, each veil over what is behind it, hidden by what is in front of it
   for (int i = ${NS - 1}; i >= 0; i--) {
     if (w[i] < 0.003) continue;
-    if (i == 2 && uKind >= 2) { col = wormSand(col, x, yd, ix, uT, w[i], cov[i], uVeil[2].x); continue; }
-    if (i == 2 && uKind == 1) col = dustRibbon(col, x, yd, ix, uT, w[i], uVeil[2].x);
+    if (i == 3 && uKind == 2) continue;            // breach: the back's sand is drawn with the swell's near lip
+    if (i == 2 && uKind == 2) col = backSand(col, x, yd, ix, uT, w[i], uVeil[2].x);
+    if (i == 2 && (uKind == 1 || uKind == 2)) col = dustRibbon(col, x, yd, ix, uT, w[i], uVeil[2].x);
+    if ((uKind == 0 || uKind == 3) && (i == 4 || i == 5)) { col = farVeil(col, i, x, yd, ix, uT, w[i]); continue; }
+    if ((uKind == 0 || uKind == 3) && i == 1) col = farVeil(col, 1, x, yd, ix, uT, w[1]);
     float a = sandVeil(i, x, yd, ix, uT);
     if (a <= 0.0) continue;
     vec4 A = P(2 * i, ix);
@@ -344,6 +387,8 @@ void main() {
     vec3 vc = mix(uVeilSky, faceC, smoothstep(-8.0 * uK, 8.0 * uK, yd - A.x));
     col = mix(col, vc, a * w[i]);
   }
+  // maw: sand pouring into the hole, dust rising out of it (it is in the nearest face: nothing hides it)
+  if (uKind == 3) col = sinkSand(col, vec2(x, yd), uT);
   col += (hash12(fc + fract(uT * 7.13) * 91.0) + hash12(fc * 1.31 + 5.0) - 1.0) / 255.0;
   oCol = vec4(col, 1.0);
 }
