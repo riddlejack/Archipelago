@@ -10,6 +10,7 @@
 //   gull-cameo    a strip of the same height in THE CLIFFTOP group, above its last row (the gull turns up there once)
 //   fog           inside the 130vh gap between the coast and the mountains
 //   valley        a band at the head of the mountains section
+//   rain-lead     the rain's lead line in the mountains section, above the first photograph it rained on (_RainLead.astro)
 //   ending        a full screen at the foot of the mountains section, after its last photograph (the room's last beat)
 //   rail: map, plan, chart, profile (one instrument per section, the map on the opener, in the rail under the caption; _Rail.astro)
 import type { RoomConfig, RoomItem } from '../../../components/room/room';
@@ -222,6 +223,8 @@ export function australiaRoom(): RoomConfig {
           { kind: 'slot', name: SLOTS.valley.name },
           { kind: 'row', cells: [{ id: PHOTO.fog }, { id: PHOTO.rainbow }] },
           { kind: 'row', cells: [{ id: PHOTO.falls }, { id: PHOTO.softRock1 }] },
+          // from here on it rained: the lead line says so, and the water on these photographs wipes off (_mountains.ts)
+          { kind: 'slot', name: 'rain-lead' },
           { kind: 'row', cells: [{ id: PHOTO.softRock2 }, { id: PHOTO.mainFalls }] },
           { kind: 'photo', id: PHOTO.silk },
           // (the exposure band under Untitled-8 is paused, October 2: _Exposure.astro and _mountains-falls*.ts unused)
