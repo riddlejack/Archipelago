@@ -1,6 +1,8 @@
 ---
 // The passage at the head of the library: the La Trobe Reading Room drawn from above in light (_library-plan.ts
-// draws it, _library-passage.ts lights its lamps), with one quiet lead sentence and an "About this" disclosure.
+// draws it, _library-passage.ts lights its lamps), with one quiet lead sentence. Beside it the rail's small plan
+// shows the drawing's account, open (_PlanRail.astro, October 3); the "About this" disclosure here is for narrow
+// screens only, where the rail has no instruments.
 // It also loads the library's layer (_library.ts: the plan, the live kaleidoscope, the rail's plan and light
 // meter, the library's ground) after first paint.
 //
@@ -124,6 +126,13 @@ const domeFt = Math.round(DOME_M / 0.3048);
      passage's own ink, and the block is anchored to the passage's foot, so it grows upward and nothing on the page moves. */
   .plan__about {
     max-width: 380px;
+  }
+  /* Beside the rail the drawing's account is the rail's (open under its small plan while this fills the screen):
+     only the sentence here. */
+  @media (min-width: 960px) {
+    .plan__about {
+      display: none;
+    }
   }
   /* Opened, the text rises above the sentence, so the summary under the visitor's pointer never moves (and the room's
      keep-the-summary-in-place scroll has nothing to do: the page does not move). The drawing's lines fade softly

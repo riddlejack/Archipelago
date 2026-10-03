@@ -15,6 +15,7 @@
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import { governor } from '../../../components/room/governor';
 import { mountRain } from '../../lab/_australia-rain';
+import { RAIN_EVENT, WET, rainWanted } from './_rain-note';
 import { mountFog } from './_mountains-fog';
 import type { RGB } from './_mountains-cloud';
 import { minutesOf, sunAlt } from './_mountains-sun';
@@ -178,12 +179,13 @@ function mountGround(hosts: LayerHosts, data: Payload, fogDark: () => boolean) {
 
 // --- rain on the lens -----------------------------------------------------------------------------------
 // Jack asked, October 3, for the water only where it belongs: on the photographs taken once the rain began, from about Wentworth Falls on. The glass is the photographs it rained on and nothing
-// else, by an include list (a photograph added later is dry): in _room.ts's PHOTO, mainFalls (Wentworth Falls,
+// else, by an include list (a photograph added later is dry): WET in _rain-note.ts, mainFalls (Wentworth Falls,
 // several frames averaged), silk (The falls in long exposure), longExposure (A long exposure, falling water), tripod
 // (The tripod standing in the stream) and zoomed (A long exposure, closer in). The ground, the valley, the rail, the
-// other photographs and the ending stay dry. _RainLead.astro says why, above the first of them. A glass element over
-// the section's column, pointer-events none (the viewer is a modal dialog, never under it).
-const WET = ['australia-20260320-001', 'australia-20260319-002', 'australia-20260320-003', 'australia-20260319-003', 'australia-20260320-008'];
+// other photographs and the ending stay dry. The rain note in the rail (_RainNote.astro) says why, from the first of
+// them on, and its checkbox turns the water off and on (the visitor's choice for the visit: rainWanted at mount, then
+// RAIN_EVENT). A glass element over the section's column, pointer-events none (the viewer is a modal dialog, never
+// under it).
 function mountLensRain(section: HTMLElement, scrollY: () => number) {
   const glass = document.createElement('div');
   glass.className = 'au-rain';
@@ -192,7 +194,9 @@ function mountLensRain(section: HTMLElement, scrollY: () => number) {
   section.appendChild(glass);
   const wet = WET.map((id) => section.querySelector<HTMLElement>(`figure[data-photo="${id}"]`)).filter((e): e is HTMLElement => !!e);
   const gov = governor();
-  return mountRain(glass, { wet, scrollY, tier: () => gov.tier });
+  const rain = mountRain(glass, { wet, scrollY, tier: () => gov.tier, enabled: rainWanted() });
+  document.addEventListener(RAIN_EVENT, (e) => rain.setEnabled((e as CustomEvent<boolean>).detail));
+  return rain;
 }
 
 // ---------------------------------------------------------------------------------------------------------

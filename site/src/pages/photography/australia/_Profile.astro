@@ -5,11 +5,13 @@
 // across for one foot down. The dot marks the photograph in view where its place is known (only the tripod photograph
 // is: for the others there is simply no dot). The shoes stand on the steps, about where Untitled-34 was
 // taken (approximate): Jack left them there. A hover or focus on them settles a lace, lets a drip fall, and shows his
-// line (the same as the ending's, _Ending.astro). _mountains-walk.ts runs it.
+// line (the same as the ending's, _Ending.astro). _mountains-walk.ts runs it. Under its About, the rain note and its
+// switch (_RainNote.astro), shown from the first photograph it rained on.
 import walk from '../../../atmosphere/records/generated/australia/walk.json';
 import { feetText } from '../../../components/ledger/units';
 import { PHOTO } from './_room';
 import About from './_About.astro';
+import RainNote from './_RainNote.astro';
 
 const VW = 280;
 const VH = 132;
@@ -90,6 +92,7 @@ const ft = (m: number) => feetText(m, 10);
       is approximate.
     </p>
   </About>
+  <RainNote />
 </figure>
 
 <style>
@@ -199,6 +202,10 @@ const ft = (m: number) => feetText(m, 10);
   }
   .walk > :global(.au-about) {
     grid-row: 3;
+  }
+  /* the rain note, from the first photograph it rained on (_RainNote.astro; below 960 px it stands in the column) */
+  .walk > :global(.au-rainnote) {
+    grid-row: 4;
   }
   .walk__what,
   .walk__plot {

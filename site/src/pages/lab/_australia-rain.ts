@@ -36,7 +36,13 @@
 // composed state; a wipe still clears it).
 //
 // Options: wet, the photographs it rained on (figures or their images); scrollY, the page's scroll offset (default
-// window.scrollY); tier, the room governor's tier; zIndex.
+// window.scrollY); tier, the room governor's tier; zIndex; enabled (default true: false mounts it dry and idle).
+//
+// The visitor's switch (Jack, October 3: so a visitor can view the photographs dry): setEnabled(false) fades the
+// water off every photograph over OFF_MS (at once under reduced motion or with nothing on screen) and then stops
+// the rain entirely: no drawing, no frames, no wiping, the drops and the mist gone. setEnabled(true) brings it back
+// the way a photograph first gets it: each wet photograph is wetted afresh as it is next drawn (as far on as the
+// rain's clock has come) and its water comes in over IN_MS.
 //
 // Debug (?rain=...): heavy (each wet photograph fully developed when it comes in, then live) · heavy-still (the
 // same, held) · wiped (heavy, then a wipe across each wet photograph as it comes in, held 0.6 s after it; wiped:8
@@ -53,6 +59,8 @@ export interface RainOptions {
   zIndex?: number;
   /** defaults to the page's ?rain= */
   debug?: string | null;
+  /** false: mounted dry and idle until setEnabled(true) (default true) */
+  enabled?: boolean;
 }
 
 export interface RainState {
@@ -76,6 +84,8 @@ export interface RainState {
 export interface RainHandle {
   /** read the photographs' rectangles again (after a layout change the observer missed) */
   refresh(): void;
+  /** the water off (faded away, then nothing runs) or back on (as a photograph first gets it) */
+  setEnabled(on: boolean): void;
   destroy(): void;
   readonly state: RainState;
 }
@@ -96,6 +106,8 @@ const DENS: [number, number, number] = [0.32, 0.5, 0.5];
  *  moves it for 900 ms) */
 const IN_MS = 700;
 const SETTLE_MS = 950;
+/** ms the water takes to fade off every photograph when the visitor turns it off */
+const OFF_MS = 450;
 /** glass seen for the first time is at least this far developed (0..1) */
 const SEED = 0.65;
 /** the room governor's tiers (components/room/governor.ts): frames a second (0: the glass holds still), the
@@ -170,7 +182,7 @@ export function mountRain(host: HTMLElement, opts: RainOptions): RainHandle {
   const debug = opts.debug !== undefined ? opts.debug : new URLSearchParams(location.search).get('rain');
   const [dmode, darg] = (debug ?? '').split(':');
   const state: RainState = { mode: 'off', T: 0, drops: 0, running: 0, panes: 0, canvas: [0, 0], scale: 0, band: [0, 0, 0, 0], frames: 0, drawMs: 0, tier: 0, k: 0 };
-  const noop: RainHandle = { refresh() {}, destroy() {}, state };
+  const noop: RainHandle = { refresh() {}, setEnabled() {}, destroy() {}, state };
   if (dmode === 'off') return noop;
   const imgs = [...new Set(opts.wet.map((e) => (e instanceof HTMLImageElement ? e : e.querySelector('img'))).filter((e): e is HTMLImageElement => !!e))];
   if (!imgs.length) return noop;
@@ -328,6 +340,11 @@ export function mountRain(host: HTMLElement, opts: RainOptions): RainHandle {
   const heavy = dmode === 'heavy' || dmode === 'heavy-still' || dmode === 'wiped';
   let still = dmode === 'still' || reduce.matches || phone.matches;
   const held = dmode === 'heavy-still' || dmode === 'wiped';
+  /** the visitor's switch; while off, when the water began to fade away (ms, -1: gone or not fading) */
+  let enabled = opts.enabled ?? true;
+  let offAt = -1;
+  /** every photograph's water together: 1, or fading to nothing once the switch is off */
+  const master = (now: number) => (enabled ? 1 : offAt < 0 ? 0 : 1 - smooth01((now - offAt) / OFF_MS));
   let W = host.clientWidth;
   let H = host.clientHeight;
   // (its field starts dry everywhere: a pane is wetted when it is first seen, sim.scatter)
@@ -433,10 +450,11 @@ export function mountRain(host: HTMLElement, opts: RainOptions): RainHandle {
     const rects = new Float32Array(32);
     const lay = new Float32Array(8);
     const alpha = new Float32Array(8);
+    const all = master(now);
     live.slice(0, 8).forEach((s, i) => {
       rects.set([s.r.x, s.r.y, s.r.w, s.r.h], i * 4);
       lay[i] = s.layer;
-      alpha[i] = paneA(s, now);
+      alpha[i] = paneA(s, now) * all;
     });
     gl.uniform4fv(pr.u('uRect'), rects);
     gl.uniform1fv(pr.u('uLay'), lay);
@@ -505,7 +523,7 @@ export function mountRain(host: HTMLElement, opts: RainOptions): RainHandle {
   let wiped = false;
   const toHost = (cx: number, cy: number) => ({ x: cx - hostX, y: cy + scrollY() - hostY });
   const wipeTo = (cx: number, cy: number) => {
-    if (still || held || !visible || lost) {
+    if (!enabled || still || held || !visible || lost) {
       last = null;
       return;
     }
@@ -549,7 +567,24 @@ export function mountRain(host: HTMLElement, opts: RainOptions): RainHandle {
   let need = true;
   /** a frame soon, without forcing a redraw */
   const poke = () => {
-    if (visible && !raf && !lost) raf = requestAnimationFrame(frame);
+    if (visible && !raf && !lost && (enabled || offAt >= 0)) raf = requestAnimationFrame(frame);
+  };
+  /** the photographs drawn last (what fades when the switch goes off) */
+  let lastShown: Surface[] = [];
+  /** no water anywhere and nothing running: the canvas hidden, the drops and the mist gone, and every photograph
+   *  to be wetted afresh when the rain comes back */
+  const dry = () => {
+    offAt = -1;
+    cancelAnimationFrame(raf);
+    raf = 0;
+    canvas.style.visibility = 'hidden';
+    sim.drops = [];
+    sim.field.clr.fill(1e9);
+    for (const s of surfaces) s.inAt = -1;
+    lastShown = [];
+    last = null;
+    bandKey = '';
+    Object.assign(state, { mode: 'off', drops: 0, running: 0, panes: 0 });
   };
   const wake = () => {
     need = true;
@@ -573,6 +608,14 @@ export function mountRain(host: HTMLElement, opts: RainOptions): RainHandle {
   const frame = (now: number) => {
     raf = 0;
     if (!visible || lost) return;
+    if (!enabled) {
+      // switched off: the last photographs drawn, their water fading together; then nothing at all
+      if (offAt >= 0 && now - offAt < OFF_MS && lastShown.length) {
+        draw(lastShown, now);
+        raf = requestAnimationFrame(frame);
+      } else dry();
+      return;
+    }
     if (dirty) measure();
     // the viewport's top in host px, from the scroll offset (no layout read)
     const vTop = scrollY() - hostY;
@@ -624,6 +667,7 @@ export function mountRain(host: HTMLElement, opts: RainOptions): RainHandle {
       const fieldDue = live && busy && now - lastDraw >= 95;
       if (moved || need || wiped || sim.changed || fieldDue || fading) {
         busy = draw(shown, now);
+        lastShown = shown;
         lastDraw = now;
         sim.changed = false;
         wiped = false;
@@ -675,6 +719,8 @@ export function mountRain(host: HTMLElement, opts: RainOptions): RainHandle {
       last = null;
       canvas.style.visibility = 'hidden';
       bandKey = '';
+      // (switched off while the water was still fading: it has gone with the photographs)
+      if (!enabled && offAt >= 0) dry();
     }
   });
   for (const s of surfaces) io.observe(s.el);
@@ -734,6 +780,28 @@ export function mountRain(host: HTMLElement, opts: RainOptions): RainHandle {
   return {
     state,
     refresh() {
+      dirty = true;
+      wake();
+    },
+    setEnabled(on: boolean) {
+      if (on === enabled) return;
+      enabled = on;
+      last = null;
+      if (!on) {
+        // fade what is on screen; with nothing drawn (or under reduced motion) it is simply gone
+        if (visible && !lost && !reduce.matches && canvas.style.visibility === 'visible' && lastShown.length) {
+          offAt = performance.now();
+          poke();
+        } else dry();
+        return;
+      }
+      offAt = -1;
+      // as a photograph first gets it: wetted afresh when next drawn, its water coming in over IN_MS
+      sim.drops = [];
+      sim.field.clr.fill(1e9);
+      for (const s of surfaces) s.inAt = -1;
+      bandKey = '';
+      lastStep = 0;
       dirty = true;
       wake();
     },

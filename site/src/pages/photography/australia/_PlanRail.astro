@@ -4,6 +4,9 @@
 // foot), and where Jack stood for the photograph in view with the cone of his lens (read from each photograph against
 // that plan: approximate, as its About says). _Rail.astro moves it into the rail and shows it while the library is
 // across the middle of the screen; _library-rail.ts swings the cone to each photograph.
+// Its About is the drawing's account in the rail (Jack, October 3, Message 6, asked that it be visible): what the room is, what the plan is drawn from, what is on it and what is approximate, from the sources
+// in _library-plan.ts (the full account is the colophon's). _library-rail.ts opens it while the drawn plan at the
+// end of the section fills the screen and closes it again when the drawing goes; the visitor's summary works as ever.
 import { G, tables as roomTables } from './_library-plan';
 import { VIEWS, SUBJECTS } from './_library-views';
 import About from './_About.astro';
@@ -50,6 +53,9 @@ const tables = roomTables().map((t) => {
 });
 const views = Object.fromEntries(Object.entries(VIEWS).map(([id, v]) => [id, { x: v.x, y: v.y, dir: v.dir, fov: v.fov, level: v.level }]));
 const geometry = { W, S, CX, CY };
+// the dome's span, the Library's figure (_library-plan.ts SOURCES 3; the 1912 sheet gives 113.8 ft across the flats)
+const DOME_M = 34.75;
+const domeFt = Math.round(DOME_M / 0.3048);
 // each label's place (plan units) and anchor: the reader's just outside the room under her table (past the west door,
 // clear of the desks), the sleeper's outside the north wall, above the room's north-east diagonal
 const LABEL: Record<string, { x: number; y: number; anchor: string }> = {
@@ -100,11 +106,17 @@ const subj = Object.entries(SUBJECTS).map(([key, t]) => {
   </svg>
   <About label="About this plan" class="lplan__about">
     <p>
-      The room as the architects drew it in 1912, east at the top, the door from Swanston Street at the foot. The dot is where I stood, a
-      ring on the gallery (inside the dashed line), filled on the floor; the wedge is what my lens took in, 30 mm on a cropped sensor, about
-      43° across. I placed each one from the photograph against the plan (the dais's steps tell which way I faced), so they are approximate.
+      The La Trobe Reading Room, opened in 1913, as its architects drew it: Bates Peebles &amp; Smart's plan of the desks and chairs, June
+      1912, which State Library Victoria keeps. It is measured from that sheet and drawn again in code, nothing traced.
     </p>
-    <p>The man in orange behind the reader is the sleeper from further down; the plan marks where he sat that evening.</p>
+    <p>
+      Eight long desks run out from the dais in the middle, with three tables of six between each pair. East is at the top, and the entrance
+      from Swanston Street is at the foot. The dome is {domeFt} feet ({DOME_M} m) across.
+    </p>
+    <p>
+      Approximate: where I stood (the dot, and the wedge my lens took in) and where the reader and the sleeper sat. I placed them from my
+      photographs.
+    </p>
   </About>
 </figure>
 
@@ -195,6 +207,26 @@ const subj = Object.entries(SUBJECTS).map(([key, t]) => {
     fill: var(--ink-muted);
     font: italic 400 11px/1 var(--serif, ui-serif, Georgia, serif);
     letter-spacing: 0.01em;
+  }
+
+  /* The About's text comes in softly when it opens (by the drawing or by its summary) and fades before the drawing
+     closes it: nothing below it in the rail, so nothing moves. */
+  .lplan :global(.lplan__about[open] > .au-about__body) {
+    animation: lplan-about-in 520ms ease both;
+  }
+  .lplan :global(.lplan__about[data-closing] > .au-about__body) {
+    opacity: 0;
+    transition: opacity 240ms ease;
+  }
+  @keyframes lplan-about-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lplan :global(.lplan__about[open] > .au-about__body) {
+      animation: none;
+    }
   }
 
   /* Below the pinned rail's width the rail is a header at the top of the page, not beside the photographs: the
