@@ -4,6 +4,8 @@
 // - the sand page under the coast: grain, wind ripples, a cast by group, and the sun's shadows (_coast-sand.ts);
 // - the shallows under the Water group: the passage's sea come back as wet sand and thin sheets of swash, which a click
 //   sends up the beach (_coast-shallows.ts);
+// - the heath under The clifftop: tussock grass at the record's wind, gusts passing over it, a wake behind the pointer,
+//   a gust sent from a click (_coast-heath.ts);
 // - the gull in its strip above Untitled-29, and once a visit in the strip above the coast's last row (_gull.ts,
 //   drawn by _gull-draw.ts);
 // - the coast chart in the rail (_Chart.astro): moved into the rail's `chart` slot (_Rail.astro decides when it
@@ -16,6 +18,7 @@ import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../co
 import { mountCoastWater, mountWaterTitle } from './_coast-water';
 import { mountSand, type SunRow } from './_coast-sand';
 import { mountShallows } from './_coast-shallows';
+import { mountHeath, type AirHour } from './_coast-heath';
 import { mountGull } from './_gull';
 
 interface Payload {
@@ -35,6 +38,7 @@ let water: ReturnType<typeof mountCoastWater> | null = null;
 let sand: ReturnType<typeof mountSand> | null = null;
 let gull: ReturnType<typeof mountGull> | null = null;
 let shallows: ReturnType<typeof mountShallows> | null = null;
+let heath: ReturnType<typeof mountHeath> | null = null;
 let rail: HTMLElement | null = null;
 let railGone = false;
 let title: ReturnType<typeof mountWaterTitle> | null = null;
@@ -85,7 +89,7 @@ function setChart(id: string | null) {
 registerRoomLayer('australia', {
   animate: true,
   wants(st: LayerState) {
-    return !!gull?.wants(st) || !!shallows?.wants(st);
+    return !!gull?.wants(st) || !!shallows?.wants(st) || !!heath?.wants(st);
   },
   mount(hosts: LayerHosts, st: LayerState) {
     const still = phone() || st.reducedMotion;
@@ -104,6 +108,8 @@ registerRoomLayer('australia', {
     // the shallows under the Water group (still on phones under 960 px and under reduced motion); the ripples yield to them
     const shallowsStill = still || window.matchMedia('(max-width: 959px)').matches;
     if (coastSec && !/shallows:off/.test(q.getAll('shallows').join(','))) tryMount('shallows', () => (shallows = mountShallows({ room: hosts.room, section: coastSec!, periodS: record.periodS, still: shallowsStill, onBand: (b) => sand?.yieldTo(b) })));
+    // the heath under The clifftop, the wind in its grass (_coast-heath.ts; still as the shallows are); the ripples yield
+    if (coastSec && !/off/.test(q.getAll('heath').join(','))) tryMount('heath', () => (heath = mountHeath({ room: hosts.room, section: coastSec!, air: (payload.coast as { air?: AirHour[] } | undefined)?.air ?? [], still: still || window.matchMedia('(max-width: 959px)').matches, onBand: (b) => sand?.yieldHeath(b) })));
     // the gull, and the strip above the coast's last row where it turns up once a visit (its cameo; it leaves as the
     // fog gap comes up the screen)
     const strip = hosts.room.querySelector<HTMLElement>('[data-au-slot="gull"]');
@@ -131,6 +137,7 @@ registerRoomLayer('australia', {
     title?.update();
     gull?.frame(st);
     shallows?.frame(st);
+    heath?.frame(st);
     // (the shadows re-place on layout changes only: ResizeObservers in _coast-sand.ts; no layout reads on scroll)
     // the rail: gone while the water is under it, back on the sand; never half there
     const gone = water ? water.railGone(st, railGone) : false;
