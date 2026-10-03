@@ -22,6 +22,8 @@ import {
   DISSOLVE_SPAN,
   GAP_VH,
   GONE_BY,
+  ICE_DUSK_FROM,
+  ICE_DUSK_GONE,
   STILL_OPAQUE,
   SWAP_LEAD,
   THIN_FROM,
@@ -29,9 +31,10 @@ import {
   dayBound,
   dayLatch,
   dissolveAt,
+  iceDusk,
   stillGeometry,
 } from '../src/pages/photography/abisko/_arrival.ts';
-import { groundAt } from '../src/components/room/ground.ts';
+import { groundAt, INK_FLIP_L } from '../src/components/room/ground.ts';
 
 // the near cloud layer's rise (MOVING[3] in _day.ts)
 const R = 1.5;
@@ -169,4 +172,40 @@ describe('the still bank (reduced motion, phones)', () => {
       if (w < 768) assert.ok(g.foot * 2 <= 4096);
     });
   }
+});
+
+// The day's far end (Jack, October 3, 2026): the ice goes on through the whole white day, and what bounds it
+// at the bottom is the ground: whole while the ground is day, gone before the ground reads as twilight.
+describe('the ice at the day\'s far end is bounded by the ground, at every window size', () => {
+  const BLUE = { l: 0.36, c: 0.06, h: 268 };
+  for (const [w, h] of SIZES) {
+    test(`${w}×${h}: whole on the white below the last row, gone before the inks turn`, () => {
+      const gapTop = 17000;
+      const gapH = 1.5 * h; // the dusk gap is 150vh (_room.ts)
+      const at = (y) => groundAt(y, h, [{ top: gapTop, height: gapH, from: 'light', to: 'dark' }], 'light', NIGHT, DAY, BLUE);
+      // the last row in the upper half of the screen, the open white under it: the ground is day, the ice whole
+      assert.equal(iceDusk(at(gapTop - h * 0.5).t), 1);
+      assert.equal(iceDusk(at(gapTop - h * 0.5 + 0.04 * gapH).t), 1, 'and still whole a little into the gap');
+      // scrolling on, it only ever fades, and it has gone while the ground is still pale (the day inks)
+      let last = 1;
+      let goneAt = null;
+      for (let y = gapTop - h * 0.5; y < gapTop + gapH; y += 4) {
+        const g = at(y);
+        const k = iceDusk(g.t);
+        assert.ok(k <= last + 1e-9, 'never back');
+        last = k;
+        if (k === 0 && goneAt === null) goneAt = g;
+        if (g.bg.l <= INK_FLIP_L) assert.equal(k, 0, 'no ice once the room\'s inks have turned to night');
+      }
+      assert.ok(goneAt && goneAt.bg.l > INK_FLIP_L + 0.04, `gone at a ground of lightness ${goneAt?.bg.l.toFixed(2)}`);
+      // and every bit of the range's foot (the gap's foot) is off screen until long after
+      const footOnScreen = gapTop + gapH - h;
+      assert.equal(iceDusk(at(footOnScreen).t), 0);
+    });
+  }
+  test('the numbers', () => {
+    assert.ok(ICE_DUSK_FROM < 1 && ICE_DUSK_GONE < ICE_DUSK_FROM);
+    assert.equal(iceDusk(1), 1);
+    assert.equal(iceDusk(ICE_DUSK_GONE), 0);
+  });
 });

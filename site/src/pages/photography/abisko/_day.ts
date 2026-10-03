@@ -12,10 +12,11 @@
 //   the recorded 10 m wind for the photograph in view, denser and faster when it blew harder;
 // - frost at the viewport's edges, its reach from the recorded air temperature (colder, deeper),
 //   never up to a photograph;
-// - to the dogs' label, the ice under the pointer (_ice.ts, _ice/): one shared
+// - through the whole day, the ice under the pointer (_ice.ts, _ice/): one shared
 //   crack network; a resting pointer grows a fracture, a slow one drags a crack, a click or tap opens black
 //   ice and runs a fracture out through what is there; all of it heals by frosting over. Its range runs up
-//   through the cloud gap; this layer says each frame where the ground is ice (iceGround, below);
+//   through the cloud gap and down through the dusk gap; this layer says each frame where the ground is ice
+//   (iceGround, below): from the day's beat at the top to where the ground leaves day for the dusk;
 // - the ice's title, "Click the ice" (_Abisko.astro), pinned at the top of the column on the rail title's
 //   line: it goes at the visitor's first click or tap on the ice, or as soon as they scroll on; a line in
 //   the rail says it again afterwards;
@@ -69,6 +70,7 @@ import {
   dayOnA,
   dissolveAt,
   dissolveStartA,
+  iceDusk,
   stillGeometry,
 } from './_arrival';
 
@@ -816,9 +818,13 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   //   over the ice, fades whatever runs up under it. There the ground is the panel, white whatever the
   //   room's ground is doing, so the ice is live as soon as it scrolls into view: full while the panel
   //   reaches the viewport's bottom, and the day's signal after that (the room's ground has turned by then).
+  // - At the day's far end, either way: the range runs on through the dusk gap, and what bounds the ice is
+  //   the ground again. It is whole while the ground is day (the last rows, the open white below them) and
+  //   fades with the ground's first leaving of day (iceDusk, _arrival.ts), ahead of the flakes and the frost,
+  //   which go on to the blue hour: live fractures fade out with it, and none is seen over the twilight.
   const iceAt = { k: 0, top: -Infinity };
   const iceGround = (st: LayerState, day: number) => {
-    iceAt.k = day;
+    iceAt.k = st.ground.phase === 'blue-hour' ? day * iceDusk(st.ground.t) : day;
     iceAt.top = -Infinity;
     if (!bank || !gapEl || !still) return iceAt;
     iceAt.top = gapTop + stillIce;
@@ -874,7 +880,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   let callLastY = 0;
   let callO = '';
   // the hold (CALL_HOLD_MS): when it ends (ms; -1 before it starts); held at the top of the column (fixed)
-  // while the page has run on past the title's place, on a soft panel where photographs are under it
+  // while the page has run on past the title's place, on its card (opaque, fitted to its lines: _Abisko.astro)
   let holdUntil = -1;
   let callPanel = false;
   let unfixAt = -1;
@@ -888,7 +894,8 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     if (!call || callFixed) return;
     const r = call.getBoundingClientRect();
     callFixed = true;
-    Object.assign(call.style, { position: 'fixed', left: `${r.left.toFixed(1)}px`, width: `${r.width.toFixed(1)}px`, top: `${callTop.toFixed(1)}px`, bottom: 'auto', zIndex: '3' });
+    // (its width is its lines' own, fit-content: rounded up, never down, or the longer line would wrap)
+    Object.assign(call.style, { position: 'fixed', left: `${r.left.toFixed(1)}px`, width: `${Math.ceil(r.width)}px`, top: `${callTop.toFixed(1)}px`, bottom: 'auto', zIndex: '3' });
     // the gap is its own layer under the day's rows (Room.astro): lift it while the title is held over them
     if (gapEl) gapEl.style.zIndex = '2';
   };
@@ -903,7 +910,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   };
   /** Hold the title on screen: fixed at the top of the column once its own place has gone up past there
    * (pinned: the gap's foot pushes the sticky title off; in the page: its place scrolls above the top), with a
-   * soft panel of the ground under it while it is held over the page. */
+   * card of the day ground under it while it is held over the page. */
   const holdCall = (st: LayerState) => {
     if (!call) return;
     if (!callFixed) {
@@ -918,7 +925,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
         return;
       }
     }
-    // held over the page (photographs, a story's words): a soft panel of the ground under it, so it reads
+    // held over the page (photographs, a story's words): its card under it, so nothing shows through
     setPanel(true);
   };
   const setVis = (on: boolean) => {
@@ -1043,7 +1050,8 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     const titled = !!call && !callGone && !callScrolled && !(still && bank && st.scrollY > callBottom);
     const on = rail && ice!.inRange(st) && !titled;
     hintP = clamp01(hintP + (on ? dt : -dt) / HINT_MS);
-    const o = smooth(hintP) * day;
+    // (in the dusk it goes with the ice it speaks of, ahead of the snow)
+    const o = smooth(hintP) * day * (st.ground.phase === 'blue-hour' ? iceDusk(st.ground.t) : 1);
     const op = o >= 0.999 ? '1' : o <= 0.001 ? '0' : o.toFixed(3);
     if (op !== hintO) hint.style.opacity = hintO = op;
   };
@@ -1106,6 +1114,9 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     } else if (fxOn) {
       fxOn = false;
       releaseFx();
+      // gone on into the night past the day: the ice lets go of what it holds (above the day it keeps it,
+      // as before: fractures the visitor left return with the snow)
+      if (dayRec && st.scrollY > dayRec.bottom) ice?.release();
     }
     updateCall(st, day);
     const T2 = performance.now();

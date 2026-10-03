@@ -32,11 +32,25 @@
 //
 // Text. Ice passes behind text. Under each line of text near ice a tight, soft veil of the ground's colour
 // (over black ice 0.62 under dark ink, 0.86 under muted ink; 0.45 over cracks alone) keeps it at 4.5:1 or better.
+//
+// Covers. Where no ice may be seen at all (the sled team's strip), the ground's own colour is laid over the
+// tiles and the windows, feathered at its edge: a fracture that runs under it fades out there with no line,
+// and the fixed frost and spindrift, which lie over this host, pass over it as over any ground.
 
 import type { Crack, Group, Network } from './network';
 import { rng, mix, noiseTex, grainCanvas, smooth, TEX_N } from './noise';
 
 const T = 256;
+/** A cover's feathers (setCover), px: inside the rectangle at its top, and across its left edge and its foot
+ * (from OUT px outside to IN px inside). */
+const COVER_TOP = 40;
+const COVER_LEFT_OUT = 8;
+const COVER_LEFT_IN = 22;
+const COVER_FOOT_OUT = 6;
+const COVER_FOOT_IN = 6;
+/** a mask's stops for an eased edge: clear at `a`, solid at `b` (CSS lengths along the gradient line) */
+const feather = (a: string, b: string) =>
+  [0, 0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9, 1].map((u) => `rgba(0,0,0,${(u * u * (3 - 2 * u)).toFixed(3)}) calc(${a} + (${b} - ${a}) * ${u})`).join(', ');
 const VX = 0.36;
 const VY = 0.93;
 const PP = 12;
@@ -641,6 +655,7 @@ export class Painter {
   readonly host: HTMLDivElement;
   private winLayer: HTMLDivElement;
   private tileLayer: HTMLDivElement;
+  private coverLayer: HTMLDivElement;
   private veilLayer: HTMLDivElement;
   readonly railVeil: HTMLDivElement;
   private tiles = new Map<number, Tile>();
@@ -676,6 +691,7 @@ export class Painter {
     };
     this.winLayer = layer();
     this.tileLayer = layer();
+    this.coverLayer = layer();
     this.veilLayer = layer();
     const parent = before?.parentElement ?? room;
     parent.insertBefore(host, before && before.parentElement === parent ? before : null);
@@ -705,6 +721,36 @@ export class Painter {
     this.occ = new Uint8Array(this.ocols * this.orows);
   }
 
+  /**
+   * Places where no ice is seen (document px): the ground's colour over the tiles and the windows, solid
+   * within the rectangle and feathered at its edges (two masks, one across and one down, so the corner is
+   * soft too). The feather lies inside the rectangle at its top (the sled team's strip is empty there) and
+   * across its left edge and its foot (the team's ground line is a little above the foot), so the narrow
+   * white above and below the strip keeps its ice. The rectangle runs to the window's right edge.
+   */
+  setCover(rects: Rect[]) {
+    this.coverLayer.replaceChildren();
+    for (const r of rects) {
+      const across = document.createElement('div');
+      const down = document.createElement('div');
+      const top = Math.min(COVER_TOP, r.h * 0.3);
+      const mx = `linear-gradient(to right, ${feather('0px', `${COVER_LEFT_OUT + COVER_LEFT_IN}px`)})`;
+      const my = `linear-gradient(to bottom, ${feather('0px', `${top.toFixed(1)}px`)}, ${feather('100%', `100% - ${COVER_FOOT_OUT + COVER_FOOT_IN}px`).split(', ').reverse().join(', ')})`;
+      Object.assign(across.style, {
+        position: 'absolute',
+        left: `${r.x - this.hostLeft - COVER_LEFT_OUT}px`,
+        top: `${r.y - this.hostTop}px`,
+        width: `${r.w + COVER_LEFT_OUT}px`,
+        height: `${r.h + COVER_FOOT_OUT}px`,
+        maskImage: mx,
+        webkitMaskImage: mx,
+      });
+      Object.assign(down.style, { position: 'absolute', inset: '0', background: 'var(--ice-ground, var(--ambient))', maskImage: my, webkitMaskImage: my });
+      across.appendChild(down);
+      this.coverLayer.appendChild(across);
+    }
+  }
+
   /** Text lines over the ice: the column's (document px) and the pinned rail's (viewport px). */
   setText(col: Rect[], rail: Rect[]) {
     for (const t of this.colText) t.el.remove();
@@ -720,8 +766,8 @@ export class Painter {
         borderRadius: '6px',
         // the day ground's colour: the ice is only ever on it (where the bank is still, on its white panel
         // before the room's own ground has turned, so not --ambient)
-        background: 'var(--day-ground, var(--ambient))',
-        boxShadow: '0 0 7px 4px var(--day-ground, var(--ambient))',
+        background: 'var(--ice-ground, var(--day-ground, var(--ambient)))',
+        boxShadow: '0 0 7px 4px var(--ice-ground, var(--day-ground, var(--ambient)))',
         opacity: '0',
         transition: 'opacity 500ms ease',
       });

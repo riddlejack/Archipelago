@@ -26,8 +26,8 @@ export const CALL_TOP_PX = 27;
  * rested, this share of a screen past the place it appeared. A scroll counts as at rest after CALL_REST_MS. */
 export const CALL_CLICK_MS = 300;
 /** Once it is fully shown it stays at least this long, whatever the scroll (Jack, October 2, worried a fast scroll could skip it): no scroll dismisses it before then, and if the page runs on past
- * its place it is held at the top of the column (on a soft panel of the ground where photographs pass under
- * it). The page's scroll is never held. A click still dismisses it at once; leaving the day takes it as before. */
+ * its place it is held at the top of the column (on an opaque card of the day ground, fitted to its lines:
+ * _Abisko.astro). The page's scroll is never held. A click still dismisses it at once; leaving the day takes it as before. */
 export const CALL_HOLD_MS = 1800;
 export const CALL_SCROLL_MS = 400;
 export const CALL_REST_PX = 24;
@@ -88,6 +88,20 @@ export const dissolveAt = (a: number, dissolveStart: number) => smooth((a - diss
 export const dayLatch = (a: number, was: boolean, on: number) => (was ? a >= on - DAY_HYST : a >= on);
 /** 1 where the day may show, falling to 0 just above the line: nothing of the day is ever under the cloud. */
 export const dayBound = (a: number, on: number) => 1 - smooth((on - DAY_HYST - a) / DAY_BOUND);
+
+// --- the day's far end: the dusk ------------------------------------------------------------------------
+// The gap after the day turns the ground from day through the blue hour to night with the scroll (ground.ts:
+// `t`, the share of day in the ground, 1 until the gap's top passes the middle of the screen). The flakes and
+// the frost fade with it to t = 0.5, as they always did. The ice is bounded by the ground itself, as at the
+// top (Jack, October 3, asked that the ice stay breakable until the page returns to the aurora below): whole and live while the ground is day, it fades, live
+// fractures and all, as the ground leaves day, and has gone before the ground reads as twilight (the room's
+// inks turn to night at about t = 0.8), so no dark ice is ever seen over the dusk or the night.
+/** The ice is whole down to this share of day in the ground... */
+export const ICE_DUSK_FROM = 0.995;
+/** ...and gone at this one (a ground of about 0.7 lightness: still pale, no longer white). */
+export const ICE_DUSK_GONE = 0.86;
+/** The ice's share at the day's far end, 0..1, for the ground's share of day `t` in the dusk gap. */
+export const iceDusk = (t: number) => smooth((t - ICE_DUSK_GONE) / (ICE_DUSK_FROM - ICE_DUSK_GONE));
 
 // --- the still bank (reduced motion, phones, the governor's last tier): anchored to the page -----------
 /** its near layer's top line, viewport heights below the gap's top; from STILL_OPAQUE down it is solid */

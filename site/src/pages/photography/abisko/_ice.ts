@@ -1,15 +1,24 @@
-// The ice under the pointer (Abisko: the white ground from where the cloud clears, through the ice-fishing
-// and lake-by-afternoon sub-sections, to the dogs' label). Jack, October 1, asked for cracks to grow slowly wherever the pointer rests and for a click to crack the ice black, like his photograph beside the trout; and after the first version: it must work
+// The ice under the pointer (Abisko: the whole white day, from where the cloud clears to where the ground
+// leaves day for the dusk; all of it but the sled team's strip). Jack, October 1, asked for cracks to grow slowly wherever the pointer rests and for a click to crack the ice black, like his photograph beside the trout; and after the first version: it must work
 // above and between the photographs, never white out the ground near text, and the cracks must interact,
 // look three-dimensional and look like real black ice. And October 2: it must work anywhere on the white
-// ground once the cloud has gone, not only from the ice-fishing label down.
+// ground once the cloud has gone, not only from the ice-fishing label down. And October 3: it must go on to
+// the bottom of the day (beside the dogs, between and beside the snowmobile rows, in the open white below the
+// last row, and in the rail all the way down), everywhere but behind the drawn sled team.
 //
 // Everything on the page there that is not a photograph, a clip, a link or a control is ice: the gutters
 // between photographs, the space above and beside the rows, around the story text, and the rail's ground.
-// The range runs up through the cloud gap to its top, so nothing is ever cut along a line; what bounds the
-// ice at the top is the state the day layer passes each frame (_day.ts, iceGround): the day's one signal,
-// the same number the flakes and the frost are drawn with, so the ice is live, at full strength, exactly
-// while they are on screen. While the bank is on screen the ice is neither started nor shown.
+// The range runs up through the cloud gap to its top and down through the dusk gap to its foot, so nothing
+// is ever cut along a line; what bounds the ice at both ends is the state the day layer passes each frame
+// (_day.ts, iceGround). At the top, the day's one signal, the same number the flakes and the frost are drawn
+// with, so the ice is live, at full strength, exactly while they are on screen; while the bank is on screen
+// the ice is neither started nor shown. At the bottom, that signal and the ground itself: the ice is whole
+// while the ground is day and fades out, live fractures and all, as the ground leaves day (_arrival.ts,
+// iceDusk); none of it shows over the twilight or the night.
+// The one place in the day that is not ice is the sled team's strip (_team.ts): its rectangle is not ice to
+// the hit test (the team keeps its own hover and tap), and the painter lays the ground's colour over the ice
+// there, feathered at its edge (Painter.setCover), so a fracture that runs under it fades out softly. The
+// rail's ground beside the strip is ice.
 // Its title, "Click the ice" (in the gap, _Abisko.astro), is text like any other: a click on it is a click
 // on the ice; its sentence gets the veil, its name a halo round the letters.
 // One pointer listener for the window; whether a point is ice is a hit test against the photographs' and
@@ -55,7 +64,7 @@ const TRAIL_SPEED = 240;
 const NEAR_PX = 46;
 
 const INTERACTIVE =
-  'a, button, summary, input, select, textarea, label, video, img, picture, [role="slider"], [tabindex], [data-viewer], [data-map], [data-instrument], [data-clip], figure.rmap, dialog';
+  'a, button, summary, input, select, textarea, label, video, img, picture, [role="slider"], [tabindex], [data-viewer], [data-map], [data-instrument], [data-clip], [data-team], figure.rmap, dialog';
 
 interface Rect {
   x: number;
@@ -64,7 +73,8 @@ interface Rect {
   h: number;
   k?: number;
 }
-const inside = (x: number, y: number, r: Rect, pad = 0) => x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
+// (the far edges are not part of a box, as for the browser's own hit test: the pixel under a link is ground)
+const inside = (x: number, y: number, r: Rect, pad = 0) => x >= r.x - pad && x < r.x + r.w + pad && y >= r.y - pad && y < r.y + r.h + pad;
 
 export interface IceDebug {
   mode: 'dwell' | 'click' | 'trail' | 'ring' | 'gutter' | 'text';
@@ -109,11 +119,13 @@ function lineRects(el: Element, range: Range, y0: number): Rect[] {
  * Mount the ice. Returns frame(st, k, still, top) for every frame while the day section is near, and
  * measure() for layout changes. `k` is the day's signal, 0..1 (the ice's opacity; it is live while k is
  * above LIVE); `top` a document y above which a page-anchored bank still lies (the still bank's foot;
- * -Infinity when the bank moves). `lakeIds` are the photographs of the sub-sections (they bound the ice
- * below). `onFracture` is told of every fracture the visitor starts (the title leaves after the first).
+ * -Infinity when the bank moves). `lakeIds` are the lake's photographs (the debug captures' gutter is
+ * between the first two). `onFracture` is told of every fracture the visitor starts (the title leaves after
+ * the first).
  * Also returned: inRange(st), whether any of the ice's range is on screen; clipTop(y), a document y
  * above which nothing of the ice is drawn (null: none); railText(f), how far the rail's words are there;
- * retext(), for when the pinned title comes or goes.
+ * retext(), for when the pinned title comes or goes; release(), which lets all of it go (the visitor has
+ * gone on into the night).
  */
 export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<string>, debug: IceDebug | null, onFracture?: (kind: 'click' | 'dwell' | 'trail') => void) {
   const gov = governor();
@@ -143,7 +155,14 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
   let H = 0;
   let geo = '';
   let S = 1;
+  /** what the last reading of the layout cost, ms (window.__ice.state()) */
+  let measureMs = 0;
   const measure = () => {
+    const t0 = performance.now();
+    measureDay();
+    measureMs = performance.now() - t0;
+  };
+  const measureDay = () => {
     const y = window.scrollY;
     const day = room.querySelector<HTMLElement>('#day');
     W = window.innerWidth;
@@ -153,13 +172,13 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
     const lakeEls = [...day.querySelectorAll<HTMLElement>('[data-photo]')].filter((f) => lakeIds.has(f.dataset.photo ?? ''));
     if (!labels.length || !lakeEls.length) return;
     const first = labels[0].getBoundingClientRect();
-    const dogs = labels.find((l) => /dogs/i.test(l.textContent ?? ''));
-    const lastLake = lakeEls[lakeEls.length - 1].getBoundingClientRect();
     // from the top of the cloud gap before the day (all of the white ground above the first rows lies in
-    // it; where in it the ice may be is the state's to say, see frame) to the dogs' label
+    // it) to the foot of the dusk gap after it (the open white below the last row lies in that one); where
+    // in the two gaps the ice may be is the state's to say (see frame): no place on the page bounds it
     const gap = day.previousElementSibling?.matches('[data-ground-gap]') ? day.previousElementSibling : null;
+    const dusk = day.nextElementSibling?.matches('[data-ground-gap]') ? day.nextElementSibling : null;
     const top = gap ? gap.getBoundingClientRect().top : first.top - 60;
-    zone = { top: Math.round(top + y), bottom: Math.round((dogs ? dogs.getBoundingClientRect().top : lastLake.bottom + 80) + y - 10) };
+    zone = { top: Math.round(top + y), bottom: Math.round((dusk ?? day).getBoundingClientRect().bottom + y) };
     const width = document.documentElement.clientWidth || W;
     S = Math.min(1.3, Math.max(0.7, width / 1440));
     const key = `${zone.top}:${zone.bottom}:${width}`;
@@ -169,18 +188,59 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
       painter.layout(0, zone.top, width, zone.bottom - zone.top, S);
     }
     const near = (r: DOMRect) => r.width > 0 && r.bottom + y > zone.top - 40 && r.top + y < zone.bottom + 40;
+    // A row that has not arrived yet (room-client.ts) is drawn a little low until it comes in, and this is
+    // read once per layout, often before it has: its photographs and words are placed as laid out, without
+    // that offset, or the ground just under every row would be taken for the photograph.
+    const lows = new Map<Element, number>();
+    const low = (el: Element) => {
+      const row = el.closest('[data-arrive-target]');
+      if (!row) return 0;
+      let ty = lows.get(row);
+      if (ty === undefined) {
+        const t = getComputedStyle(row).transform;
+        ty = t && t !== 'none' ? new DOMMatrixReadOnly(t).m42 : 0;
+        lows.set(row, ty);
+      }
+      return ty;
+    };
+    // What is in the page but not on screen is not on the ice (its box is still reported, as if it were):
+    // the inside of a closed disclosure (a ledger line's sources), and a photograph's caption where it is read
+    // in the rail and kept in the page for screen readers only (a clipped box, out of the flow), with the
+    // lines and links inside it.
+    const unseen = new Map<Element, boolean>();
+    const hidden = (el: Element) => {
+      for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) {
+        if (!d.open && !d.querySelector(':scope > summary')?.contains(el)) return true;
+      }
+      if (!el.closest('figure[data-photo]')) return false;
+      const box = el.closest('figcaption') ?? (el.matches('h2, h3, h4, p, li, dt, dd') ? el : null);
+      if (!box) return false;
+      let off = unseen.get(box);
+      if (off === undefined) unseen.set(box, (off = getComputedStyle(box).position === 'absolute'));
+      return off;
+    };
     blockCol = [];
-    for (const el of day.querySelectorAll<HTMLElement>('figure[data-photo] img, figure[data-photo] video, [data-clip], a, button, summary, [tabindex], input, select, textarea, [role="slider"]')) {
+    // the sled team's strip: never ice (its own figures answer the pointer there), and none is seen behind it
+    const strips: Rect[] = [];
+    for (const el of day.querySelectorAll<HTMLElement>('[data-team]')) {
       const r = el.getBoundingClientRect();
-      if (near(r)) blockCol.push({ x: r.left, y: r.top + y, w: r.width, h: r.height });
+      if (near(r)) strips.push({ x: r.left, y: r.top + y, w: r.width, h: r.height });
+    }
+    blockCol.push(...strips);
+    painter.setCover(strips);
+    for (const el of day.querySelectorAll<HTMLElement>('figure[data-photo] img, figure[data-photo] video, [data-clip], a, button, summary, [tabindex], input, select, textarea, [role="slider"]')) {
+      // the team's own keys move with its figures; the strip's rectangle stands for them
+      if (el.closest('[data-team]') || hidden(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (near(r)) blockCol.push({ x: r.left, y: r.top + y - low(el), w: r.width, h: r.height });
     }
     const range = document.createRange();
     words = [];
     for (const el of day.querySelectorAll<HTMLElement>('h2, h3, h4, p, li, dt, dd, summary, figcaption, .lline__line')) {
-      if (el.closest('figure[data-photo]') && getComputedStyle(el).position === 'absolute') continue;
+      if (hidden(el)) continue;
       const r = el.getBoundingClientRect();
       if (!near(r)) continue;
-      words.push(...lineRects(el, range, y));
+      words.push(...lineRects(el, range, y - low(el)));
     }
     // the ice's title in the gap, while it is shown and in the page (the still layout): its sentence takes
     // the veil like any text; its name carries a halo of the ground's colour round its own letters instead
@@ -242,8 +302,12 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
   /** Is this point ice? vy is the viewport y (for the pinned rail). Dwell also keeps off the words. */
   const isIce = (x: number, vy: number, docY: number, dwell: boolean) => {
     if (!inZone(x, docY)) return false;
-    for (const r of blockCol) if (inside(x, docY, r)) return false;
-    for (const r of blockRail) if (inside(x, vy, r)) return false;
+    // A click or a drag has already been refused where the browser found a photograph or a control under
+    // it; the boxes here are read in fractions of a pixel and the browser's hit test is not, so the last
+    // pixel of a box's edge is left to the browser (the ground a pixel under a link is ground).
+    const pad = dwell ? 0 : -1;
+    for (const r of blockCol) if (inside(x, docY, r, pad)) return false;
+    for (const r of blockRail) if (inside(x, vy, r, pad)) return false;
     if (dwell) {
       for (const r of words) if (inside(x, docY, r, 4)) return false;
       for (const r of railWords) if (inside(x, vy, r, 4)) return false;
@@ -346,12 +410,13 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
   let dwellG: Group | null = null;
   let trailG: Group | null = null;
   let railActive: string | null | undefined;
+  let duskNow = false;
   const perf = new URLSearchParams(location.search).has('iceperf') ? { n: 0, sum: 0, max: 0, over1: 0, step: 0, idleN: 0, idleSum: 0, idleMax: 0, last: [] as number[] } : null;
   if (perf) (window as unknown as { __icePerf: typeof perf }).__icePerf = perf;
   (window as unknown as { __ice: unknown }).__ice = {
     net,
     painter,
-    state: () => ({ ...painter.bytes(), segments: net.segTotal, groups: net.groups.length, active: net.active.length, tier: gov.tier, dpr: painter.dpr, k: iceK, top: Math.max(zone.top, coverTop), bottom: zone.bottom }),
+    state: () => ({ ...painter.bytes(), segments: net.segTotal, groups: net.groups.length, active: net.active.length, tier: gov.tier, dpr: painter.dpr, k: iceK, top: Math.max(zone.top, coverTop), bottom: zone.bottom, measureMs }),
   };
 
   const frame = (st: LayerState, k: number, still: boolean, top = -Infinity) => {
@@ -369,6 +434,16 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
       measureRail();
       painter.setText(words, railWords);
     }
+    // in the dusk the ground under the ice is no longer the day's: the veils under text, and the team's cover,
+    // take the ground the room has on screen while the ice fades with it
+    const dusk = st.ground.phase === 'blue-hour';
+    if (dusk !== duskNow) {
+      duskNow = dusk;
+      for (const el of [painter.host, painter.railVeil]) {
+        if (dusk) el.style.setProperty('--ice-ground', 'var(--ambient)');
+        else el.style.removeProperty('--ice-ground');
+      }
+    }
     const now = st.now;
     const dt = Math.min(0.05, Math.max(0, (now - (lastNow || now)) / 1000));
     lastNow = now;
@@ -384,6 +459,21 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
     }
     // against the opacity last set, not last frame's k: a slow scroll moves k by less than the step a frame
     if (!fading && (Math.abs(k - shown) > 0.004 || (k !== shown && (k <= 0 || k >= 1)))) setOpacity(k);
+    else if (fading && k < 0.996) {
+      // A fade by CSS under way (reduced motion: a finished fracture going) while the ground leaves the day:
+      // the ice is never stronger than the ground allows. It is brought down to k and its fade begun again
+      // from there; where the day has gone it has gone.
+      if (k <= LIVE) {
+        fading = false;
+        net.reset();
+        painter.clear();
+        setOpacity(k);
+      } else if (Number(getComputedStyle(painter.host).opacity) > k + 0.004) {
+        setOpacity(k);
+        void painter.host.offsetWidth;
+        setOpacity(0, 'opacity 3s ease');
+      }
+    }
     iceK = k;
     if (still !== stillNow) {
       stillNow = still;
@@ -556,5 +646,14 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
     measureRail();
     painter.setText(words, railWords);
   };
-  return { frame, measure, retext, inRange, clipTop, railText };
+  /** Let it all go: the visitor has left the day behind (frame() is no longer called there). */
+  const release = () => {
+    if (net.busy || !painter.empty) {
+      net.reset();
+      painter.clear();
+    }
+    dwellAt = null;
+    dwellG = trailG = null;
+  };
+  return { frame, measure, retext, inRange, clipTop, railText, release };
 }
