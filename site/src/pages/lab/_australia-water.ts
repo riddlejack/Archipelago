@@ -466,6 +466,32 @@ const WARM_S = 14;
 const WARM_FINE_S = 2;
 const WARM_SLICE = 10;
 
+/** The baked foam potentials (RGBA floats, FOAM_BAKE_FS read back), each channel equalised in place so that "foam
+ *  where the potential is above 1 - a" covers a fraction a of the water. A generator that yields between passes (a few
+ *  milliseconds each); shared with the coast's shallows (_coast-shallows.ts), which bakes its own copy. */
+export function* equaliseFoam(px: Float32Array): Generator<void, void, void> {
+  const BINS = 4096;
+  const n = px.length / 4;
+  for (let c = 0; c < 4; c++) {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = c; i < px.length; i += 4) { const v = px[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+    const span = hi - lo || 1;
+    const hist = new Float64Array(BINS);
+    for (let i = c; i < px.length; i += 4) hist[Math.min(BINS - 1, Math.floor(((px[i] - lo) / span) * BINS))]++;
+    yield;
+    const cdf = new Float32Array(BINS);
+    let acc2 = 0;
+    for (let k = 0; k < BINS; k++) { acc2 += hist[k]; cdf[k] = acc2 / n; }
+    for (let i = c; i < px.length; i += 4) {
+      const x = ((px[i] - lo) / span) * BINS - 0.5;
+      const k = Math.max(0, Math.min(BINS - 2, Math.floor(x)));
+      const f = Math.min(1, Math.max(0, x - k));
+      px[i] = cdf[k] * (1 - f) + cdf[k + 1] * f;
+    }
+    yield;
+  }
+}
+
 // ---------------------------------------------------------------- mount
 export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHandle {
   const swell = opts.record ?? SWELL_2PM_MARCH_17;
@@ -755,26 +781,7 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
       gl!.deleteProgram(pF);
     }
     yield;
-    const BINS = 4096;
-    const n = px.length / 4;
-    for (let c = 0; c < 4; c++) {
-      let lo = Infinity, hi = -Infinity;
-      for (let i = c; i < px.length; i += 4) { const v = px[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
-      const span = hi - lo || 1;
-      const hist = new Float64Array(BINS);
-      for (let i = c; i < px.length; i += 4) hist[Math.min(BINS - 1, Math.floor(((px[i] - lo) / span) * BINS))]++;
-      yield;
-      const cdf = new Float32Array(BINS);
-      let acc2 = 0;
-      for (let k = 0; k < BINS; k++) { acc2 += hist[k]; cdf[k] = acc2 / n; }
-      for (let i = c; i < px.length; i += 4) {
-        const x = ((px[i] - lo) / span) * BINS - 0.5;
-        const k = Math.max(0, Math.min(BINS - 2, Math.floor(x)));
-        const f = Math.min(1, Math.max(0, x - k));
-        px[i] = cdf[k] * (1 - f) + cdf[k + 1] * f;
-      }
-      yield;
-    }
+    yield* equaliseFoam(px);
     const ft = gl!.createTexture()!;
     gl!.bindTexture(gl!.TEXTURE_2D, ft);
     gl!.texStorage2D(gl!.TEXTURE_2D, 11, gl!.RGBA16F, FOAM, FOAM);

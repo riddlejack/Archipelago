@@ -2,6 +2,8 @@
 // - the water passage between the library and the coast (_coast-water.ts, mounting pages/lab/_australia-water.ts)
 //   and the rail's fade over it;
 // - the sand page under the coast: grain, wind ripples, a cast by group, and the sun's shadows (_coast-sand.ts);
+// - the shallows under the Water group: the passage's sea come back as wet sand and thin sheets of swash, which a click
+//   sends up the beach (_coast-shallows.ts);
 // - the gull in its strip above Untitled-29, and once a visit in the strip above the coast's last row (_gull.ts,
 //   drawn by _gull-draw.ts);
 // - the coast chart in the rail (_Chart.astro): moved into the rail's `chart` slot (_Rail.astro decides when it
@@ -9,10 +11,11 @@
 // Each runs on its own clock and rests while off screen. Nothing here covers a photograph.
 //
 // Debug: ?coast=water:off; ?chart=dot:untitled-28 (hold the chart's dot on that photograph); the parts' own
-// parameters are listed in their files (?sand=, ?shadow=, ?gull=, ?water=, ?iris=).
+// parameters are listed in their files (?sand=, ?shadow=, ?gull=, ?water=, ?iris=, ?shallows=).
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import { mountCoastWater, mountWaterTitle } from './_coast-water';
 import { mountSand, type SunRow } from './_coast-sand';
+import { mountShallows } from './_coast-shallows';
 import { mountGull } from './_gull';
 
 interface Payload {
@@ -31,6 +34,7 @@ const record = sea2 ? { periodS: sea2.swell_wave_period, heightFt: sea2.swell_wa
 let water: ReturnType<typeof mountCoastWater> | null = null;
 let sand: ReturnType<typeof mountSand> | null = null;
 let gull: ReturnType<typeof mountGull> | null = null;
+let shallows: ReturnType<typeof mountShallows> | null = null;
 let rail: HTMLElement | null = null;
 let railGone = false;
 let title: ReturnType<typeof mountWaterTitle> | null = null;
@@ -81,7 +85,7 @@ function setChart(id: string | null) {
 registerRoomLayer('australia', {
   animate: true,
   wants(st: LayerState) {
-    return !!gull?.wants(st);
+    return !!gull?.wants(st) || !!shallows?.wants(st);
   },
   mount(hosts: LayerHosts, st: LayerState) {
     const still = phone() || st.reducedMotion;
@@ -97,6 +101,9 @@ registerRoomLayer('australia', {
     // the sand and the shadows
     const slot = hosts.slots.get('coast');
     if (coastSec && slot) tryMount('sand', () => (sand = mountSand({ section: coastSec!, slot, sun: payload.sun.coast.photos, still })));
+    // the shallows under the Water group (still on phones under 960 px and under reduced motion); the ripples yield to them
+    const shallowsStill = still || window.matchMedia('(max-width: 959px)').matches;
+    if (coastSec && !/shallows:off/.test(q.getAll('shallows').join(','))) tryMount('shallows', () => (shallows = mountShallows({ room: hosts.room, section: coastSec!, periodS: record.periodS, still: shallowsStill, onBand: (b) => sand?.yieldTo(b) })));
     // the gull, and the strip above the coast's last row where it turns up once a visit (its cameo; it leaves as the
     // fog gap comes up the screen)
     const strip = hosts.room.querySelector<HTMLElement>('[data-au-slot="gull"]');
@@ -123,6 +130,7 @@ registerRoomLayer('australia', {
     water?.frame(st);
     title?.update();
     gull?.frame(st);
+    shallows?.frame(st);
     // (the shadows re-place on layout changes only: ResizeObservers in _coast-sand.ts; no layout reads on scroll)
     // the rail: gone while the water is under it, back on the sand; never half there
     const gone = water ? water.railGone(st, railGone) : false;

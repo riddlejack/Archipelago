@@ -43,8 +43,9 @@ void main(){
   o = clamp(vec4(r, g, b, a), 0.0, 1.0);
 }`;
 
-// Shared by the simulation and the composite: the bathymetry, the swell, the currents.
-const COMMON = `
+// Shared by the simulation and the composite: the bathymetry, the swell, the currents. (Also the coast's shallows,
+// _coast-shallows.ts, which reads only the crests' heights from it.)
+export const COMMON = `
 uniform sampler2D uBathy;   // r: depth (m, negative on land)  g: rock (signed)  b: crest travel time (s)  a: stream function (px^2/s)
 uniform sampler2D uNoise;   // baked tileable noise
 uniform vec4 uDom;          // world rectangle of the sim and bathymetry: x0, y0, width, height (CSS px)
@@ -275,6 +276,69 @@ void main(){
   o2 = vec4(A, 0.0, 0.0, 1.0);
 }`;
 
+// The swash, one source for the passage's beach (RENDER_FS) and the coast's shallows under the Water group
+// (_coast-shallows.ts). Needs COMMON and a `uniform sampler2D uFoam` (the equalised foam potentials) before it.
+//  - foamPotL: the baked foam potentials at m, two orientations and scales chosen between by a slow field, so the
+//    1024-texel tile never shows as a repeat.
+//  - swashSheet: one sheet at a point s CSS px up the beach from the still-water line, tau s after it left the line.
+//    It runs up as a glassy sheet decelerating at gp (CSS px/s^2) to its reach R, stalls with a wrack line, and
+//    draws back at gb, leaving lace and wet sand that dries over a few seconds (dryN, 0..1, how slowly here); wk
+//    fades a set's oldest sheet out as it is dropped. A sheet adds to the Swash it is given (maxima and sums).
+//  - swashFoam: the foam the sheets leave on the sand at sm (x, and s less most of the sheets' travel, so the
+//    pattern rides with them): white water up the sand, a fine bubbly leading edge, lace as it draws back, the
+//    wrack line. Returns its coverage; shade (0..1) is how lit the foam is there.
+export const SWASH = `
+vec4 foamPotL(vec2 m){
+  vec2 a = rot(0.31) * m / (0.46 * uVH);
+  vec2 b = rot(-1.13) * m / (0.61 * uVH) + 0.41;
+  float sel = smoothstep(0.4, 0.6, NL(rot(0.2) * m / (4.0 * uVH) + 0.2).r);
+  return mix(textureLod(uFoam, a, 0.0), textureLod(uFoam, b, 0.0), sel);
+}
+struct Swash { float film; float sumE; float sumW; float wetness; float edgeFoam; float upFoam; float backLace; float wrack; float sheen; };
+Swash swashNone(){ return Swash(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0); }
+void swashSheet(inout Swash w, float s, float tau, float R, float gp, float gb, float wk, float dryN){
+  float tup = sqrt(2.0 * R / gp);
+  float v0 = gp * tup;
+  float e;
+  if (tau < tup) e = v0 * tau - 0.5 * gp * tau * tau;
+  else { float tb = tau - tup; e = max(R - 0.5 * gb * tb * tb, -0.05 * uVH); }
+  float cv = smoothstep(-1.0, 1.0, e - s);
+  float age = exp(-max(tau - tup, 0.0) / 3.0);
+  float thick = clamp((e - s) / (0.5 * R + 4.0), 0.0, 1.0) * age * smoothstep(0.0, 1.2, tau);
+  w.film = max(w.film, cv * thick);
+  w.sumE += e * cv * thick; w.sumW += cv * thick;
+  w.upFoam = max(w.upFoam, cv * smoothstep(0.0, 0.6, tau) * exp(-tau / 2.0) * (1.0 - 0.7 * smoothstep(0.0, 0.6 * R, e - s)));
+  // lace left on the sand as the sheet draws back
+  w.backLace = max(w.backLace, cv * smoothstep(tup * 0.9, tup * 1.3, tau) * exp(-max(tau - tup, 0.0) / 1.6) * smoothstep(0.0, 0.25 * R, s + 0.1 * R));
+  float fe = exp(-max(e - s, 0.0) / (0.004 * uVH)) * cv * (1.0 - smoothstep(tup * 0.85, tup * 1.15, tau)) * smoothstep(0.0, 0.5, tau);
+  w.edgeFoam = max(w.edgeFoam, fe);
+  // the line where it stalled: a broken wrack of foam, fading
+  w.wrack = max(w.wrack, wk * exp(-abs(s - R) / (0.003 * uVH)) * smoothstep(tup * 0.8, tup * 1.0, tau) * exp(-max(tau - tup, 0.0) / 3.5));
+  if (s > 0.0 && s < R){
+    float treach = (v0 - sqrt(max(v0 * v0 - 2.0 * gp * s, 0.0))) / gp;
+    float tdry = tup + sqrt(2.0 * max(R - s, 0.0) / gb);
+    float reached = smoothstep(treach, treach + 0.3, tau);   // never before the sheet arrives (a sheet that has just
+                                                             // joined the set must add nothing, or its column seams)
+    float tdr = 6.0 * (0.5 + dryN);
+    float wt = tau < tdry ? 1.0 : exp(-(tau - tdry) / tdr);
+    w.wetness = max(w.wetness, wt * reached * wk);
+    w.sheen = max(w.sheen, wk * reached * (1.0 - cv) * step(tdry, tau) * exp(-max(tau - tdry, 0.0) / 1.8));
+  }
+}
+float swashFoam(Swash w, vec2 sm, out float shade){
+  vec4 PS = foamPotL(sm + vec2(0.0, 0.37 * uVH));
+  float aS = 0.7 * w.upFoam;
+  float sf = smoothstep(1.04 - aS * 1.08 - 0.04, 1.04 - aS * 1.08 + 0.04, PS.g * 0.5 + PS.r * 0.5);
+  float bubbles = smoothstep(0.55, 0.75, PS.a) * w.edgeFoam;
+  vec4 PSf = foamPotL(rot(0.7) * sm * 2.4 + vec2(0.31, 0.17) * uVH);
+  float blv = PSf.b * 0.6 + PSf.r * 0.4 + (NL(sm / (0.2 * uVH)).b - 0.5) * 0.25;
+  float bl = smoothstep(1.0 - w.backLace * 0.22, 1.03 - w.backLace * 0.22, blv) * 0.55;
+  float wr = smoothstep(0.45, 0.7, PS.r) * w.wrack;
+  shade = PS.g;
+  return clamp(max(max(sf, bubbles), max(bl, wr * 0.85)) + w.edgeFoam * 0.35, 0.0, 1.0);
+}
+`;
+
 export const RENDER_FS = `#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -313,14 +377,7 @@ vec2 hash22(vec2 p){
   return vec2(q >> 8) / 16777215.0;
 }
 
-// the baked foam potentials at m: two orientations and scales, chosen between by a slow field, so the
-// 1024-texel tile never shows as a repeat
-vec4 foamPotL(vec2 m){
-  vec2 a = rot(0.31) * m / (0.46 * uVH);
-  vec2 b = rot(-1.13) * m / (0.61 * uVH) + 0.41;
-  float sel = smoothstep(0.4, 0.6, NL(rot(0.2) * m / (4.0 * uVH) + 0.2).r);
-  return mix(textureLod(uFoam, a, 0.0), textureLod(uFoam, b, 0.0), sel);
-}
+${SWASH}
 vec4 foamPot(vec2 m){
   vec2 a = rot(0.31) * m / (0.46 * uVH);
   vec2 b = rot(-1.13) * m / (0.61 * uVH) + 0.41;
@@ -565,9 +622,9 @@ void main(){
   float R0 = 0.13 * uVH, gp = 0.014 * uVH, gb = 0.008 * uVH;
   float tt = (t - S.g) / uPeriod;
   float nc = floor(tt);
-  float sumE = 0.0, sumW = 0.0;
-  float wrack = 0.0, sheetE = 0.0, upFoam = 0.0, backLace = 0.0, sheen = 0.0;
+  float sheetE = 0.0;
   float dryN = NL(p / (0.7 * uVH) + 0.21).g;
+  Swash sw = swashNone();
   // five sheets, the oldest faded out by the time it is dropped: the sheet set changes where the phase
   // wraps along the beach, and a sheet dropped with any wetness left would draw a vertical seam there
   for (int i = 0; i < 5; i++){
@@ -577,35 +634,11 @@ void main(){
     float lat = NL(vec2(p.x / (5.0 * uVH) + k * 0.23, k * 0.37 + 0.71)).r - 0.5;
     float lat2 = NL(vec2(p.x / (1.6 * uVH) + k * 0.41, k * 0.13 + 0.29)).a - 0.5;
     float R = R0 * clamp(crestAmp(k, p.x) * (1.0 + 0.9 * lat + 0.45 * lat2), 0.2, 2.2);
-    float tup = sqrt(2.0 * R / gp);
-    float v0 = gp * tup;
-    float e;
-    if (tau < tup) e = v0 * tau - 0.5 * gp * tau * tau;
-    else { float tb = tau - tup; e = max(R - 0.5 * gb * tb * tb, -0.05 * uVH); }
-    float cv = smoothstep(-1.0, 1.0, e - s);
-    float age = exp(-max(tau - tup, 0.0) / 3.0);
-    float thick = clamp((e - s) / (0.5 * R + 4.0), 0.0, 1.0) * age * smoothstep(0.0, 1.2, tau);
-    film = max(film, cv * thick);
-    sumE += e * cv * thick; sumW += cv * thick;
-    upFoam = max(upFoam, cv * smoothstep(0.0, 0.6, tau) * exp(-tau / 2.0) * (1.0 - 0.7 * smoothstep(0.0, 0.6 * R, e - s)));
-    // lace left on the sand as the sheet draws back
-    backLace = max(backLace, cv * smoothstep(tup * 0.9, tup * 1.3, tau) * exp(-max(tau - tup, 0.0) / 1.6) * smoothstep(0.0, 0.25 * R, s + 0.1 * R));
-    float fe = exp(-max(e - s, 0.0) / (0.004 * uVH)) * cv * (1.0 - smoothstep(tup * 0.85, tup * 1.15, tau)) * smoothstep(0.0, 0.5, tau);
-    edgeFoam = max(edgeFoam, fe);
-    // the line where it stalled: a broken wrack of foam, fading
-    wrack = max(wrack, wk * exp(-abs(s - R) / (0.003 * uVH)) * smoothstep(tup * 0.8, tup * 1.0, tau) * exp(-max(tau - tup, 0.0) / 3.5));
-    if (s > 0.0 && s < R){
-      float treach = (v0 - sqrt(max(v0 * v0 - 2.0 * gp * s, 0.0))) / gp;
-      float tdry = tup + sqrt(2.0 * max(R - s, 0.0) / gb);
-      float reached = smoothstep(treach, treach + 0.3, tau);   // never before the sheet arrives (a sheet that has just
-                                                               // joined the set must add nothing, or its column seams)
-      float tdr = 6.0 * (0.5 + dryN);
-      float wt = tau < tdry ? 1.0 : exp(-(tau - tdry) / tdr);
-      wetness = max(wetness, wt * reached * wk);
-      sheen = max(sheen, wk * reached * (1.0 - cv) * step(tdry, tau) * exp(-max(tau - tdry, 0.0) / 1.8));
-    }
+    swashSheet(sw, s, tau, R, gp, gb, wk, dryN);
   }
-  sheetE = sumE / max(sumW, 1e-4);
+  film = sw.film; wetness = sw.wetness; edgeFoam = sw.edgeFoam;
+  float sheen = sw.sheen;
+  sheetE = sw.sumE / max(sw.sumW, 1e-4);
   dbgSw = vec3(fract(nc * 0.5) * 2.0, fract(tt), wetness);
   wetness = max(wetness, 0.85 * (1.0 - smoothstep(0.0, 0.035 * uVH, s)));
 
@@ -630,16 +663,9 @@ void main(){
   vec3 beach = mix(sand, sheetCol, smoothstep(0.0, 0.05, film));
   // white water up the sand, a fine bubbly leading edge, lace as it draws back, the wrack line
   vec2 sm = vec2(p.x, s - sheetE * 0.85);
-  vec4 PS = foamPotL(sm + vec2(0.0, 0.37 * uVH));
-  float aS = 0.7 * upFoam;
-  float sf = smoothstep(1.04 - aS * 1.08 - 0.04, 1.04 - aS * 1.08 + 0.04, PS.g * 0.5 + PS.r * 0.5);
-  float bubbles = smoothstep(0.55, 0.75, PS.a) * edgeFoam;
-  vec4 PSf = foamPotL(rot(0.7) * sm * 2.4 + vec2(0.31, 0.17) * uVH);
-  float blv = PSf.b * 0.6 + PSf.r * 0.4 + (NL(sm / (0.2 * uVH)).b - 0.5) * 0.25;
-  float bl = smoothstep(1.0 - backLace * 0.22, 1.03 - backLace * 0.22, blv) * 0.55;
-  float wr = smoothstep(0.45, 0.7, PS.r) * wrack;
-  float beachFoam = clamp(max(max(sf, bubbles), max(bl, wr * 0.85)) + edgeFoam * 0.35, 0.0, 1.0);
-  beach = mix(beach, mix(P_foamS, P_foam, 0.45 + 0.55 * PS.g), beachFoam * 0.92);
+  float psg;
+  float beachFoam = swashFoam(sw, sm, psg);
+  beach = mix(beach, mix(P_foamS, P_foam, 0.45 + 0.55 * psg), beachFoam * 0.92);
 
   // sea into beach at the shoreline
   float land = smoothstep(-0.02 * uVH, 0.004 * uVH, s);

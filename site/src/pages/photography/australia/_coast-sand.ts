@@ -8,7 +8,8 @@
 //   Their crests run across the recorded wind (Open-Meteo's ECMWF IFS 10 m wind at the coast, 2 pm: from
 //   SSW, 199°, so the crests run west-northwest to east-southeast). Drawn; the record sets only their bearing.
 // - A slight cast by group: wet turquoise behind WATER, the clifftop heath's olive behind THE CLIFFTOP, each
-//   changing over a long soft run, never a band.
+//   changing over a long soft run, never a band. (Off: the living ground carries the casts, and under WATER the
+//   shallows, _coast-shallows.ts, to which the ripples yield: yieldTo.)
 // - The sun's shadows: every photograph lies a quarter of an inch above the sand and casts a soft warm shadow
 //   at the sun's computed azimuth and altitude for its minute and place (sun.json, Astronomy Engine): short and
 //   toward the south at 1:47 pm with the sun 53° high in the north, longer and toward the east-southeast at
@@ -344,7 +345,21 @@ export function mountSand(o: SandOptions) {
   for (const c of o.section.children) ro.observe(c);
   measure();
 
+  /** The wind ripples yield to the shallows under the Water group (_coast-shallows.ts): the dry sand's ripples ease
+   *  out as the wet comes in and back as the damp goes (section px), so the swash never runs under a dry texture. */
+  const yieldTo = (b: { top: number; full: number; fade: number; bottom: number } | null) => {
+    const h = 'linear-gradient(to right,transparent 0,#000 var(--fadeL),#000 calc(100% - 80px),transparent 100%)';
+    const v = b
+      ? `linear-gradient(to bottom,transparent 0,#000 46vh,#000 ${b.top.toFixed(0)}px,transparent ${b.full.toFixed(0)}px,transparent ${b.fade.toFixed(0)}px,#000 ${b.bottom.toFixed(0)}px,#000 calc(100% - 60vh),transparent 100%)`
+      : '';
+    for (const k of ['mask-image', '-webkit-mask-image']) {
+      if (v) tex.style.setProperty(k, `${v},${h}`);
+      else tex.style.removeProperty(k);
+    }
+  };
+
   return {
+    yieldTo,
     measure: () => {
       measured = '';
       measure();
