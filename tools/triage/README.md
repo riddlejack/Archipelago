@@ -33,13 +33,13 @@ Then the existing curation page (`tools/curation/curate.sh`) shows the kept phot
 
 ## Sort and pick (added October 3, 2026)
 
-A second page for two jobs the triage page does not do: placing a loose album whose photographs belong to several trips, and marking which photographs should lead a room.
+A second page for what the triage page does not do: placing a loose album whose photographs belong to several trips, seeing everything for a place together, and marking what leads a room.
 
 ```bash
 tools/triage/sort.sh            # builds the index on first run, then serves http://127.0.0.1:8772/
-tools/triage/sort.sh --rebuild  # after the album or the triage marks change
+tools/triage/sort.sh --rebuild  # after the album, the triage marks or Lightroom's originals change
 ```
 
-- **Sort the SD-card album:** every file in `~/Desktop/Additional abroad flicks` (RAWs; previews are the embedded JPEGs at 2000 px), grouped by camera date, each day with a guessed place from the 2025 itinerary (`DATE_GUESS` in `sort_build.py`). One button confirms a day; buttons on a card or keys 1 to 9 and 0 fix single photographs (`PLACES`). Other albums: `sort_build.py --album DIR`.
-- **Pick the prominent ones:** the photographs already marked keep, edits needed, maybe or stack in triage, grouped by room (`ROOMS`), with Prominent, Use and Skip. The same three buttons are on the album cards.
-- Answers write to `content/photography/sort.csv` as they are clicked: `place` (vienna, morocco, mallorca, malta, cinque-terre, rome-vatican, hallstatt, meteora, athens, other) and `pick` (star, use, skip). A room thread reads its own rows from there. Nothing is moved or copied; the RAWs stay where they are until Jack edits and exports them.
+- **Everything, by location** (the main view): pick a room; each of its places shows, in the order taken, the photographs already selected in triage (keep, edits needed, maybe, stack), the SD-card album photographs Jack placed there, and the RAW originals the Lightroom app holds locally for those dates that are not selected, not on the SD card and not rejected (`LIGHTROOM_TRIPS`; read-only). RAW previews are the embedded JPEGs, so unedited. A red line marks the same shot twice (same camera file number on the same day); an amber line marks look-alikes (difference hash within 6 bits, or within 20 seconds and 18 bits). Every card has Prominent, Use, Skip and a note. `ROOMS` maps rooms to trips; everything else is under "Places without a room".
+- **SD-card album, by day:** every file in `~/Desktop/Additional abroad flicks`, grouped by camera date, each day with a guessed place (`DATE_GUESS`). One button confirms a day; buttons on a card or keys 1 to 9 and 0 fix single photographs (`PLACES`). Other albums: `sort_build.py --album DIR`.
+- Answers write to `content/photography/sort.csv` as they are clicked: `source` (triage, album, lightroom), `place` (for album rows the place button: vienna, morocco, mallorca, malta, cinque-terre, rome-vatican, hallstatt, meteora, athens, other; for the rest the triage trip id) and `pick` (star, use, skip). A room thread reads its own rows from there. Nothing is moved or copied; the RAWs stay where they are until Jack edits and exports them.
