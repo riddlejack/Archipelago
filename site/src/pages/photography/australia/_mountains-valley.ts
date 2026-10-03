@@ -917,6 +917,9 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
 
   return {
     state,
+    /** the valley's canvas, or null without WebGL: the window behind the photographs (on the fixed sky host) while it
+     *  moves, which the rain on the lens refracts; the still frame inside the scene under reduced motion and on phones */
+    canvas: r ? canvas : null,
     wants: () => near && !still,
     frame(st: { vw: number; vh: number; reducedMotion: boolean; now: number }) {
       const V = st.vh;

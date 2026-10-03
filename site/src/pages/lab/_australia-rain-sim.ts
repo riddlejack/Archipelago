@@ -7,6 +7,13 @@
 //   mist, merging with any they touch (volume kept), and the heavy ones letting go: they run down in
 //   irregular steps (stick, slip, a sideways drift that changes at each pin), sweep up the drops in their
 //   way, leave small beads behind them and a cleared channel that mists over again.
+// The glass settles into drizzle, not a downpour, however long it is watched: the small drops that land and the
+// beads a run leaves do not grow and go back into the mist after BEAD_LIFE or so; the middling and large ones at
+// rest are held to MAX_PER_MP and MAX_LARGE_PER_MP (the rain lands as small drops while they are full); a large
+// one grows to its pin in about a minute and runs, and a run gives itself away as beads and a film along its
+// channel until it stops, about middling again. (Measured headless over a 2000 x 1200 screen of glass, 8
+// minutes: from the first minute on about 35 middling, 10 to 25 large, 100 to 150 small, two to five running;
+// a run on screen 95% of the time.)
 // No DOM here. Units: host px (CSS px from the host's top-left), seconds.
 
 export const CELL = 8;
@@ -14,10 +21,19 @@ export const DELAY = 1.4;
 export const GATHER = 26;
 /** s: a wipe's smear fades with this time constant */
 export const SMEAR_TAU = 1.5;
-/** drops per CSS megapixel at most (the landings stop there) */
-export const MAX_PER_MP = 34;
+/** middling drops (2.4 to 5 px) at rest per CSS megapixel at most (their landings stop there) */
+export const MAX_PER_MP = 14;
+/** large drops (5 px and over) at rest per CSS megapixel at most (their landings stop there) */
+export const MAX_LARGE_PER_MP = 5;
 /** landings per CSS megapixel per second on fully wet glass */
-export const LAND_PER_MP = 0.9;
+export const LAND_PER_MP = 1.5;
+/** s: a small drop, or a bead a run leaves, stays about this long before it goes back into the mist */
+export const BEAD_LIFE = 18;
+/** px/s a middling drop grows from the mist on fully wet glass (slower as it grows); a large one grows GROW_LARGE */
+export const GROW = 0.01;
+export const GROW_LARGE = 0.03;
+/** the share of its volume a running drop leaves as a film along its channel, per px */
+const FILM = 0.0008;
 /** half the width of the wipe under the pointer, CSS px */
 export const WIPE_HALF = 30;
 
@@ -56,6 +72,8 @@ export class Field {
   smC = new Float32Array(0);
   /** 1 where the glass takes no water (a skipped photograph and a margin round it) */
   skip = new Uint8Array(0);
+  /** how wet each row of the glass can be, 0..1 (the glass's soft top and foot, Sim.setProfile) */
+  rowK = new Float32Array(0);
 
   constructor(w: number, h: number, clr0: number) {
     this.resize(w, h, clr0);
@@ -78,7 +96,7 @@ export class Field {
       smA.set(this.smA.subarray(0, m));
       smC.set(this.smC.subarray(0, m * 2));
     }
-    Object.assign(this, { cols, rows, clr, smT, smA, smC, skip: new Uint8Array(n) });
+    Object.assign(this, { cols, rows, clr, smT, smA, smC, skip: new Uint8Array(n), rowK: new Float32Array(rows).fill(1) });
   }
 
   wetOf(i: number, T: number) {
@@ -86,12 +104,12 @@ export class Field {
     return Math.min(1, Math.max(0, (T - this.clr[i] - DELAY) / GATHER));
   }
 
-  /** wetness at a host point (nearest patch) */
+  /** wetness at a host point (nearest patch), within the glass's profile */
   wet(x: number, y: number, T: number) {
     const i = Math.round(x / CELL);
     const j = Math.round(y / CELL);
     if (i < 0 || j < 0 || i >= this.cols || j >= this.rows) return 0;
-    return this.wetOf(j * this.cols + i, T);
+    return this.wetOf(j * this.cols + i, T) * this.rowK[j];
   }
 
   setSkip(rects: Rect[], margin: number) {
@@ -160,12 +178,13 @@ export class Field {
         out.fill(0, o0, o0 + C * 4);
         continue;
       }
+      const rk = this.rowK[row];
       for (let i = 0; i < C; i++) {
         const idx = row * C + i;
         const o = o0 + i * 4;
         const w = this.wetOf(idx, T);
-        if (w > 0 && w < 1) busy = true;
-        out[o] = Math.round(w * 255);
+        if (w > 0 && w < 1 && rk > 0) busy = true;
+        out[o] = Math.round(w * rk * 255);
         const a = this.smA[idx];
         if (a > 0) {
           const s = a * Math.exp(-(T - this.smT[idx]) / SMEAR_TAU);
@@ -217,6 +236,9 @@ export interface Drop {
   wob: number;
   ph: number;
   dead: boolean;
+  /** a small drop or a bead a run left: it does not grow, and after its life (s) it goes back into the mist */
+  bead: boolean;
+  life: number;
 }
 
 const cbrt = Math.cbrt;
@@ -246,7 +268,27 @@ export class Sim {
     this.H = H;
     // new glass is as wet as the glass has been for the whole visit
     this.field.resize(W, H, 0);
+    this.setProfile(this.top, this.fadeTop, this.fadeFoot);
     this.changed = true;
+  }
+
+  /** the glass's top (host px) and the soft edges: dry above top - fadeTop, wet from top, dry again at the host's foot over fadeFoot */
+  top = -1e9;
+  fadeTop = 1;
+  fadeFoot = 0;
+  setProfile(top: number, fadeTop: number, fadeFoot: number) {
+    this.top = top;
+    this.fadeTop = Math.max(1, fadeTop);
+    this.fadeFoot = fadeFoot;
+    const f = this.field;
+    for (let j = 0; j < f.rows; j++) f.rowK[j] = this.prof(j * CELL);
+    for (const d of this.drops) if (this.prof(d.y) < 0.02) d.aTo = 0;
+    this.changed = true;
+  }
+
+  /** how wet the glass can be at host y, 0..1 */
+  prof(y: number) {
+    return smooth(this.top - this.fadeTop, this.top, y) * (this.fadeFoot > 0 ? smooth(this.H, this.H - this.fadeFoot, y) : 1);
   }
 
   setAvoid(rects: Rect[]) {
@@ -265,37 +307,57 @@ export class Sim {
     const R = this.rnd;
     return {
       x, y, tx: x, ty: y, r: a > 0 ? r : r * 0.7, rTo: r, a, aTo: 1,
-      pin: 5.6 + 3.4 * R(),
+      pin: 6 + 2 * R(),
       run: false, hold: 0, left: 0, v: 0, dx: (R() - 0.5) * 0.3, trail: 0,
-      st: 0, wob: r > 3.5 ? 0.02 + 0.03 * R() : 0.01 * R(), ph: R() * 6.283, dead: false,
+      st: 0, wob: r > 3.5 ? 0.02 + 0.03 * R() : 0.01 * R(), ph: R() * 6.283, dead: false, bead: false, life: 0,
     };
   }
 
-  /** a landing raindrop's size: mostly small, a few heavy ones */
-  size() {
-    const R = this.rnd;
-    return R() < 0.08 ? 4.5 + 4.5 * R() : 1.1 + 5 * Math.pow(R(), 1.9);
+  /** a bead: a small drop that does not grow and goes back into the mist after `life` s */
+  bead(x: number, y: number, r: number, a: number, life: number): Drop {
+    const b = this.make(x, y, r, a);
+    b.pin = 99;
+    b.bead = true;
+    b.life = life;
+    return b;
   }
 
-  /** rain landing on the glass in a region, for dt seconds */
-  land(x0: number, y0: number, x1: number, y1: number, dt: number) {
-    const area = Math.max(0, x1 - x0) * Math.max(0, y1 - y0) * 1e-6;
-    if (area <= 0) return;
-    let n = 0;
-    for (const d of this.drops) if (d.x >= x0 && d.x <= x1 && d.y >= y0 && d.y <= y1 && !d.dead) n++;
-    if (n >= MAX_PER_MP * area) return;
+  /** a landing raindrop's size: a little over half of them small, a third middling, one in seventeen heavy */
+  size() {
     const R = this.rnd;
-    let k = LAND_PER_MP * area * dt;
-    while (k > 0) {
-      if (R() < k) {
+    const u = R();
+    if (u < 0.06) return 4.8 + 4.4 * R();
+    if (u < 0.44) return 2.4 + 2.6 * R();
+    return 1.1 + 1.3 * Math.pow(R(), 1.4);
+  }
+
+  /**
+   * Rain landing on the glass in a region, for dt seconds; k scales the rain and the most drops there can be. The
+   * small ones are beads; the middling and large ones land while there are fewer than their most at rest there.
+   */
+  land(x0: number, y0: number, x1: number, y1: number, dt: number, k = 1) {
+    const area = Math.max(0, x1 - x0) * Math.max(0, y1 - y0) * 1e-6;
+    if (area <= 0 || k <= 0) return;
+    let mid = 0;
+    let large = 0;
+    for (const d of this.drops) if (!d.bead && !d.run && !d.dead && d.x >= x0 && d.x <= x1 && d.y >= y0 && d.y <= y1) d.rTo < 5 ? mid++ : large++;
+    const kk = Math.min(1, k);
+    const fullMid = mid >= MAX_PER_MP * area * kk;
+    const fullLarge = large >= MAX_LARGE_PER_MP * area * kk;
+    const R = this.rnd;
+    let m = LAND_PER_MP * area * dt * k;
+    while (m > 0) {
+      if (R() < m) {
         const x = x0 + R() * (x1 - x0);
         const y = y0 + R() * (y1 - y0);
         const r = this.size();
+        const small = r < 2.4;
         const w = this.field.wet(x, y, this.T);
         // rain lands anywhere, but drops stay on (and grow on) wet glass: freshly cleared glass takes them back slowly
-        if (R() < 0.3 + 0.7 * Math.pow(w, 1.5) && !this.near(x, y, r + 10)) this.drops.push(this.make(x, y, r));
+        if ((small || (r < 5 ? !fullMid : !fullLarge)) && R() < this.prof(y) * (0.5 + 0.5 * Math.pow(w, 1.5)) && !this.near(x, y, r + 10))
+          this.drops.push(small ? this.bead(x, y, r, 0, BEAD_LIFE * (0.5 + R())) : this.make(x, y, r));
       }
-      k -= 1;
+      m -= 1;
     }
   }
 
@@ -325,6 +387,11 @@ export class Sim {
       big.ty = big.y * wb + small.y * (1 - wb);
     }
     big.wob = Math.min(0.07, big.wob + 0.03 * (1 - wb));
+    // a bead that takes in a drop is a drop again
+    if (big.bead && !small.bead) {
+      big.bead = false;
+      big.pin = small.pin;
+    }
     small.dead = true;
     small.aTo = 0;
     this.changed = true;
@@ -348,8 +415,14 @@ export class Sim {
           continue;
         }
       }
-      // grow from the mist round it, slowly
-      if (!d.run) d.rTo += dt * 0.035 * this.field.wet(d.x, d.y, T) / (1 + 0.15 * d.rTo);
+      // grow from the mist round it, slowly (a large one faster: it gathers more); a bead goes back into the mist
+      if (d.bead) {
+        d.life -= dt;
+        if (d.life <= 0 && d.aTo > 0) {
+          d.aTo = 0;
+          this.changed = true;
+        }
+      } else if (!d.run) d.rTo += dt * this.field.wet(d.x, d.y, T) * (d.rTo >= 5 ? GROW_LARGE : GROW / (1 + 0.15 * Math.min(d.rTo, 4)));
       const dr = (d.rTo - d.r) * Math.min(1, dt * 7);
       d.r += dr;
       if (Math.abs(dr) > 0.004) this.changed = true;
@@ -409,6 +482,8 @@ export class Sim {
     d.x += d.dx * s;
     d.left -= s;
     d.trail += s;
+    // a film is left along the channel
+    d.rTo *= Math.cbrt(Math.max(0, 1 - FILM * s));
     d.st += (Math.min(1.1, 0.25 + d.v / 260) - d.st) * Math.min(1, dt * 6);
     this.changed = true;
     // the channel it runs in is cleared
@@ -416,17 +491,15 @@ export class Sim {
     // it leaves beads behind it, losing volume
     if (d.trail > d.r * (1.3 + 1.8 * R())) {
       d.trail = 0;
-      if (R() < 0.75) {
+      if (R() < 0.45) {
         const rb = d.r * (0.15 + 0.17 * R());
-        const b = this.make(d.x + (R() - 0.5) * d.r * 0.5, d.y - d.r * (1.1 + 0.6 * d.st), rb, 1);
-        b.pin = 99;
-        born.push(b);
+        born.push(this.bead(d.x + (R() - 0.5) * d.r * 0.5, d.y - d.r * (1.1 + 0.6 * d.st), rb, 1, BEAD_LIFE * (0.6 + 0.8 * R())));
         d.rTo = cbrt(Math.max(0.1, d.rTo ** 3 - rb ** 3));
       }
     }
-    if (d.left <= 0) d.hold = (0.06 + 0.9 * R() * R()) * Math.min(2.2, 1 / (heavy * heavy));
-    // it stops when it has given enough of itself away
-    if (d.rTo < d.pin * 0.7) {
+    if (d.left <= 0) d.hold = 0.4 * (0.06 + 0.9 * R() * R()) * Math.min(2.2, 1 / (heavy * heavy));
+    // it stops when it has given enough of itself away, about middling again
+    if (d.rTo < Math.min(d.pin * 0.8, 5)) {
       d.run = false;
       d.st = 0.1;
       d.pin = Math.max(d.pin, d.rTo * 1.3);
@@ -465,10 +538,10 @@ export class Sim {
   }
 
   /**
-   * A composed state for a region: what the glass looks like after a while in this rain (dev 0..1): a spread
-   * of drop sizes at rest, and at full development a few runs, each a cleared, partly misted channel with
-   * beads along it and the drop that made it at its foot. Used for ?rain=heavy, for reduced motion and phones,
-   * and to fill glass the visitor has not yet seen.
+   * A composed state for a region: what the glass looks like after a while in this rain (dev 0..1), as the
+   * live rain settles it: small beads, middling and large drops at rest, and at full development a few runs,
+   * each a cleared, partly misted channel with beads along it and the drop that made it at its foot. Used for
+   * ?rain=heavy, for reduced motion and phones, and to fill glass the visitor has not yet seen.
    */
   scatter(x0: number, y0: number, x1: number, y1: number, dev: number) {
     const R = this.rnd;
@@ -476,20 +549,20 @@ export class Sim {
     const area = Math.max(0, x1 - x0) * Math.max(0, y1 - y0) * 1e-6;
     const placed: Drop[] = [];
     const free = (x: number, y: number, r: number) => {
-      if (this.near(x, y, r + 10)) return false;
+      if (this.near(x, y, r + 10) || R() > this.prof(y)) return false;
       for (const o of placed) if ((o.x - x) ** 2 + (o.y - y) ** 2 < ((o.r + r) * 1.15 + 1.5) ** 2) return false;
       return true;
     };
     // the runs first, so the drops avoid their channels
-    const runs = dev > 0.55 ? Math.round(area * 0.55 * dev + R() * 0.6) : 0;
+    const runs = dev > 0.55 ? Math.round(area * 0.8 * dev + R() * 0.6) : 0;
     const channels: { x: number; y: number }[][] = [];
     for (let k = 0; k < runs; k++) {
       let x = x0 + 40 + R() * Math.max(0, x1 - x0 - 80);
       let y = y0 + R() * (y1 - y0) * 0.7;
       const L = 120 + R() * 420;
       const age = R() * GATHER * 0.9;
-      const r = 6.5 + 3 * R();
-      if (this.near(x, y, 20)) continue;
+      const r = 5 + 2 * R();
+      if (this.near(x, y, 20) || this.prof(y) < 0.9) continue;
       const path: { x: number; y: number }[] = [{ x, y }];
       let dx = (R() - 0.5) * 0.3;
       let gone = 0;
@@ -503,11 +576,7 @@ export class Sim {
         bead += st;
         if (bead > r * (1.4 + 1.8 * R())) {
           bead = 0;
-          if (R() < 0.75) {
-            const b = this.make(nx + (R() - 0.5) * r * 0.5, ny - r * 1.2, r * (0.15 + 0.17 * R()), 1);
-            b.pin = 99;
-            placed.push(b);
-          }
+          if (R() < 0.75) placed.push(this.bead(nx + (R() - 0.5) * r * 0.5, ny - r * 1.2, r * (0.15 + 0.17 * R()), 1, BEAD_LIFE * (0.2 + 1.2 * R())));
         }
         x = nx;
         y = ny;
@@ -526,32 +595,30 @@ export class Sim {
       for (const p of channels) for (const q of p) if ((q.x - x) ** 2 + (q.y - y) ** 2 < (r + 9) ** 2) return true;
       return false;
     };
-    // a few heavy drops, merged from several and not yet run: irregular, at rest
-    const big = Math.round(area * 2 * dev + R() * 0.5);
-    for (let k = 0, tries = 0; k < big && tries < 40; tries++) {
-      const x = x0 + R() * (x1 - x0);
-      const y = y0 + R() * (y1 - y0);
-      const r = 7 + 3.5 * R();
-      if (!free(x, y, r) || inChannel(x, y, r)) continue;
+    // the large drops, merged from several and not yet run: irregular, at rest; then the middling ones; then the
+    // small beads
+    const place = (n: number, size: () => number, add: (x: number, y: number, r: number) => void) => {
+      for (let k = 0, tries = 0; k < n && tries < n * 8 + 20; tries++) {
+        const x = x0 + R() * (x1 - x0);
+        const y = y0 + R() * (y1 - y0);
+        const r = size();
+        if (!free(x, y, r) || inChannel(x, y, r)) continue;
+        add(x, y, r);
+        k++;
+      }
+    };
+    place(Math.round(area * MAX_LARGE_PER_MP * 0.9 * dev + R() * 0.5), () => 5 + 3 * R(), (x, y, r) => {
       const d = this.make(x, y, r, 1);
       d.pin = r * 1.3;
       d.wob = 0.035 + 0.035 * R();
       placed.push(d);
-      k++;
-    }
-    const n = Math.round(area * MAX_PER_MP * 0.95 * dev);
-    for (let k = 0, tries = 0; k < n && tries < n * 8; tries++) {
-      const x = x0 + R() * (x1 - x0);
-      const y = y0 + R() * (y1 - y0);
-      // the drops that stayed have grown a little
-      const r = this.size() * (0.8 + 0.35 * dev);
-      if (!free(x, y, r) || inChannel(x, y, r)) continue;
-      const d = this.make(x, y, Math.min(r, 9.5), 1);
-      d.pin = Math.max(d.pin, d.rTo * 1.25);
-      if (d.rTo > 3.5) d.wob = 0.02 + 0.04 * R();
+    });
+    place(Math.round(area * MAX_PER_MP * 0.9 * dev), () => 2.4 + 2.6 * R(), (x, y, r) => {
+      const d = this.make(x, y, r, 1);
+      if (r > 3.5) d.wob = 0.02 + 0.04 * R();
       placed.push(d);
-      k++;
-    }
+    });
+    place(Math.round(area * 40 * dev), () => 1.1 + 1.3 * Math.pow(R(), 1.4), (x, y, r) => placed.push(this.bead(x, y, r, 1, BEAD_LIFE * (0.2 + R()))));
     this.drops.push(...placed);
     this.changed = true;
   }

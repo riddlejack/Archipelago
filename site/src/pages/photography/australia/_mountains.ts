@@ -4,12 +4,16 @@
 //   computed altitude through the timed photographs to night after civil dusk (below);
 // - the valley in fog: the arrival scene at the head of the section, then the section's backdrop, on that ground, to
 //   its foot (_mountains-valley.ts; it also takes the rail away while the scene fills the screen);
-// - the walk down and the shoes in the rail (_mountains-walk.ts).
-// Each runs on its own clock and stops while it is off screen. Everything is behind or between the photographs.
+// - the walk down and the shoes in the rail (_mountains-walk.ts);
+// - rain on the lens (lab/_australia-rain.ts, below): the one layer over the photographs.
+// Each runs on its own clock and stops while it is off screen. Everything else is behind or between the photographs.
 // (The exposure band, _mountains-falls*.ts and _Exposure.astro, is paused, October 2: nothing here mounts it.)
 //
-// Debug: ?dusk=0.8 holds the ground at that share of the way from the section's afternoon to night (0..1).
+// Debug: ?dusk=0.8 holds the ground at that share of the way from the section's afternoon to night (0..1);
+// ?rain=heavy (and the rest of lab/_australia-rain.ts's) for the rain.
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
+import { governor } from '../../../components/room/governor';
+import { mountRain } from '../../lab/_australia-rain';
 import { mountFog } from './_mountains-fog';
 import type { RGB } from './_mountains-cloud';
 import { minutesOf, sunAlt } from './_mountains-sun';
@@ -170,6 +174,41 @@ function mountGround(hosts: LayerHosts, data: Payload, fogDark: () => boolean) {
   };
 }
 
+// --- rain on the lens -----------------------------------------------------------------------------------
+// Jack, October 2: he had to wipe the lens for nearly all of these, perhaps not the mountain view, nor the tree. Over the section from its first row of photographs to its foot, the rail's
+// column included (under its texts), the drops refracting the photographs and, over the ground, the valley's
+// backdrop; the first row (those two) stays dry. It waits while the valley's title scene holds (the valley's own
+// state), then builds up over the first seconds. A glass element over the section's content, pointer-events none
+// (the viewer is a modal dialog, never under it). Reduced motion and phones: the still scatter, over the ground only.
+function mountLensRain(section: HTMLElement, valley: { state: { title: number; back: number }; canvas: HTMLCanvasElement | null }, scrollY: () => number) {
+  const glass = document.createElement('div');
+  glass.className = 'au-rain';
+  glass.setAttribute('aria-hidden', 'true');
+  Object.assign(glass.style, { position: 'absolute', top: '0', right: '0', bottom: '0', margin: '0', zIndex: '2', pointerEvents: 'none' });
+  // across the rail's column where there is one (phones have none)
+  const phone = matchMedia('(max-width: 959px)');
+  const place = () => (glass.style.left = phone.matches ? '0' : 'calc(-1 * var(--rail))');
+  place();
+  phone.addEventListener('change', place);
+  section.appendChild(glass);
+  // the first row: PHOTO.fog (bluemountainsfog) and PHOTO.rainbow (bluemountainsfoggyrainbow), _room.ts
+  const dry = ['australia-20260320-005', 'australia-20260320-006']
+    .map((id) => section.querySelector<HTMLElement>(`figure[data-photo="${id}"]`))
+    .filter((e): e is HTMLElement => !!e);
+  const gov = governor();
+  return mountRain(glass, {
+    scope: section,
+    skip: dry,
+    from: dry[0]?.closest('.row') ?? dry[0] ?? null,
+    screen: valley.canvas ? [valley.canvas] : [],
+    ground: 'rgb(13, 22, 34)',
+    // the title scene has gone and the backdrop begun
+    gate: () => valley.state.title <= 0.002 && valley.state.back > 0.002,
+    scrollY,
+    tier: () => gov.tier,
+  });
+}
+
 // ---------------------------------------------------------------------------------------------------------
 
 let frames: ((st: LayerState) => void)[] = [];
@@ -227,6 +266,11 @@ registerRoomLayer('australia', {
           frames.push(v.frame);
           wantFns.push(() => v.wants());
           v.frame(st);
+          // the rain on the lens, on the room's own scroll offset (no read of its own per frame)
+          let roomY = st.scrollY;
+          frames.push((s) => (roomY = s.scrollY));
+          const section = document.getElementById('mountains');
+          if (section) dbg.rain = mountLensRain(section, v, () => roomY).state;
         })
         .catch((e) => console.warn('valley:', e));
     }

@@ -12,34 +12,53 @@
 // with the page on the compositor and never lags it), covering a band of the host from BAND screens above the
 // viewport to BAND below and moved when the viewport nears its edge. Its backing store is capped at BUDGET
 // device px whatever the window and pixel ratio (rendered lower and scaled up: the water is soft enough). The
-// photographs it passes over are copied once each into a LAYER x LAYER layer of a texture array (from the
-// image the page already decoded), which is what the drops refract. Simulation on the CPU (_australia-rain-
-// sim.ts); 30 fps at most, and no frames at all while nothing changes; nothing runs while the host is off
-// screen. Reduced motion and phones (under 960 px): a still, composed scatter, no animation, no wiping.
-// The photo viewer is a modal <dialog> (top layer), so it is never under the water.
+// photographs it passes over are copied once each into a LAYER x LAYER layer of a texture array (resized off
+// the main thread from the image's file), which is what the drops refract; a backdrop fixed to the screen
+// (`screen`) is copied again every SCREEN_EVERY ms. Simulation on the CPU (_australia-rain-sim.ts); 30 fps at most, and
+// no frames at all while nothing changes; nothing runs while the host is off screen. The places of the host and
+// of what is under the glass are read only when the layout changes (ResizeObserver, resize, load), never per
+// frame: the frame works from the scroll offset. Reduced motion and phones (under 960 px): a still, composed
+// scatter over the ground only (none on the photographs), no animation, no wiping. The photo viewer is a modal
+// <dialog> (top layer), so it is never under the water.
 //
-// Options: skip, elements (figures or images) whose rectangles take no water; sources, other images or
-// canvases under the glass to refract (a backdrop), besides the host's photographs; ground, the CSS colour of
-// everything else; zIndex.
+// The rain starts on dry glass: the first drops within a second or two, a shower for the first few seconds
+// (START), glass first seen later already as wet as the rain has made it by then (DEVELOP), then drizzle (the
+// sim's caps). At the room governor's higher tiers (`tier`) fewer drops land, the canvas is smaller and the
+// frames fewer; at the last tier the glass holds still (glass first seen there is the composed state; a wipe
+// still clears it; the mist comes back when the tier steps down).
+//
+// Options: skip, elements (figures or images) whose rectangles take no water; scope, where the photographs
+// are (default the host); sources, other images or canvases under the glass to refract, besides the
+// photographs; screen, canvases fixed to the screen (a backdrop on a fixed layer: they cover the viewport);
+// ground, the CSS colour of everything else; from, the element whose top the glass is wet from (it dries off
+// softly over FADE_TOP px above it; the host's foot dries off over FADE_FOOT); gate, while it returns false the
+// rain waits (its clock stands, nothing lands; what is on the glass stays); scrollY, the page's scroll offset
+// (default window.scrollY); tier, the room governor's tier; zIndex.
 //
 // Debug (?rain=...): heavy (a well-developed state at once, then live) · heavy-still (the same, held) ·
 // wiped (heavy, then a wipe across the first photograph that takes water, held 0.6 s after it; wiped:8 holds
 // it 8 s after, as the mist returns) · still (the reduced-motion state) · fresh (live from dry glass, the
-// default) · off. With any of them, window.__rain holds the state.
+// default) · off. The debug states do not wait for the gate. With any of them, window.__rain holds the state.
 import { FS_DROP, FS_MIST, VS_DROP, VS_FULL } from './_australia-rain-glsl';
 import { CELL, GATHER, Sim, type Rect } from './_australia-rain-sim';
 
 export interface RainOptions {
   skip?: Element[];
+  scope?: Element;
   sources?: (HTMLImageElement | HTMLCanvasElement)[];
+  screen?: HTMLCanvasElement[];
   ground?: string;
+  from?: Element | null;
+  gate?: () => boolean;
+  scrollY?: () => number;
+  tier?: () => number;
   zIndex?: number;
   /** defaults to the page's ?rain= */
   debug?: string | null;
 }
 
 export interface RainState {
-  mode: 'live' | 'still' | 'held' | 'off';
+  mode: 'live' | 'still' | 'held' | 'waiting' | 'off';
   T: number;
   drops: number;
   running: number;
@@ -49,6 +68,9 @@ export interface RainState {
   band: [number, number];
   frames: number;
   drawMs: number;
+  tier: number;
+  /** the rain's strength now (the start, the tier) */
+  k: number;
 }
 
 export interface RainHandle {
@@ -62,7 +84,6 @@ export interface RainHandle {
 const BUDGET = 2.0e6;
 /** the canvas reaches this many screens beyond the viewport, above and below */
 const BAND = 0.2;
-const FPS = 30;
 const LAYER = 512;
 const MAXL = 8;
 const MAX_DROPS = 700;
@@ -70,6 +91,29 @@ const SKY: [number, number, number] = [0.74, 0.79, 0.84];
 /** cells holding a bead, per grid (fine mist, small beads, larger beads) */
 const DENS: [number, number, number] = [0.3, 0.34, 0.26];
 const VEIL = 0.04;
+/** ms between copies of a canvas fixed to the screen (a backdrop moves slowly) */
+const SCREEN_EVERY = 2000;
+/** CSS px over which the glass dries off above `from`, and at the host's foot */
+const FADE_TOP = 360;
+const FADE_FOOT = 280;
+/** the room governor's tiers (components/room/governor.ts): frames a second (0: the glass holds still), the
+ *  rain's strength (and the most drops), the canvas's pixel budget */
+const TIERS = [
+  { fps: 30, k: 1, budget: 1 },
+  { fps: 30, k: 1, budget: 1 },
+  { fps: 24, k: 0.8, budget: 0.8 },
+  { fps: 15, k: 0.6, budget: 0.6 },
+  { fps: 0, k: 0.6, budget: 0.6 },
+];
+/** the start (s on the rain's clock): it comes in over the first two seconds, a shower four times the drizzle
+ *  to about four seconds, easing into the drizzle by twelve */
+const START = (T: number) => smooth01(T / 2) * (1 + 3 * (1 - smooth01((T - 4) / 8)));
+/** how far glass seen for the first time has come (0..1) by the rain's clock: all the way in half a minute */
+const DEVELOP = (T: number) => smooth01((T - 1) / 30);
+function smooth01(x: number) {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+}
 
 interface Surface {
   el: HTMLImageElement | HTMLCanvasElement;
@@ -78,6 +122,23 @@ interface Surface {
   ready: boolean;
   stale: boolean;
   used: number;
+  /** fixed to the screen: covers the viewport, copied again every SCREEN_EVERY ms */
+  fixed: boolean;
+  copied: number;
+  /** a copy into its layer is on its way */
+  pending: boolean;
+}
+
+/** an element's place on the page by its layout (offsets: no transforms, so a photograph still arriving is
+ *  where it will be) */
+function pagePos(el: HTMLElement) {
+  let x = 0;
+  let y = 0;
+  for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) {
+    x += e.offsetLeft + (e !== el ? e.clientLeft : 0);
+    y += e.offsetTop + (e !== el ? e.clientTop : 0);
+  }
+  return { x, y };
 }
 
 const css = (c: string): [number, number, number] => {
@@ -111,7 +172,7 @@ function program(gl: WebGL2RenderingContext, vs: string, fs: string) {
 export function mountRain(host: HTMLElement, opts: RainOptions = {}): RainHandle {
   const debug = opts.debug !== undefined ? opts.debug : new URLSearchParams(location.search).get('rain');
   const [dmode, darg] = (debug ?? '').split(':');
-  const state: RainState = { mode: 'off', T: 0, drops: 0, running: 0, layers: 0, canvas: [0, 0], scale: 0, band: [0, 0], frames: 0, drawMs: 0 };
+  const state: RainState = { mode: 'off', T: 0, drops: 0, running: 0, layers: 0, canvas: [0, 0], scale: 0, band: [0, 0], frames: 0, drawMs: 0, tier: 0, k: 0 };
   const noop: RainHandle = { refresh() {}, destroy() {}, state };
   if (dmode === 'off') return noop;
 
@@ -138,7 +199,10 @@ export function mountRain(host: HTMLElement, opts: RainOptions = {}): RainHandle
   let fieldW = 0;
   let fieldH = 0;
   let fieldBuf = new Uint8Array(0);
+  /** the GL context's generation (a lost and restored context starts a new one) */
+  let glGen = 0;
   const initGL = () => {
+    glGen++;
     mist = program(gl, VS_FULL, FS_MIST);
     drops = program(gl, VS_DROP, FS_DROP);
     layers = gl.createTexture()!;
@@ -189,19 +253,22 @@ export function mountRain(host: HTMLElement, opts: RainOptions = {}): RainHandle
   const ground = css(opts.ground ?? 'rgb(13, 22, 34)');
   const skipEls = opts.skip ?? [];
   const skipBox = (el: Element) => el.querySelector('img') ?? el;
+  const scope = opts.scope ?? host;
   const collect = () => {
-    const els: (HTMLImageElement | HTMLCanvasElement)[] = [
-      ...[...host.querySelectorAll<HTMLImageElement>('figure[data-photo] img')].filter((im) => !skipEls.some((s) => s === im || s.contains(im))),
-      ...(opts.sources ?? []),
+    const els: [HTMLImageElement | HTMLCanvasElement, boolean][] = [
+      ...[...scope.querySelectorAll<HTMLImageElement>('figure[data-photo] img')].filter((im) => !skipEls.some((s) => s === im || s.contains(im))).map((im) => [im, false] as [HTMLImageElement, boolean]),
+      ...(opts.sources ?? []).map((el) => [el, false] as [HTMLImageElement | HTMLCanvasElement, boolean]),
+      ...(opts.screen ?? []).map((el) => [el, true] as [HTMLCanvasElement, boolean]),
     ];
-    for (const el of els) {
+    for (const [el, fixed] of els) {
       if (surfaces.some((s) => s.el === el)) continue;
-      const s: Surface = { el, r: { x: 0, y: 0, w: 0, h: 0 }, layer: -1, ready: false, stale: true, used: 0 };
+      const s: Surface = { el, r: { x: 0, y: 0, w: 0, h: 0 }, layer: -1, ready: false, stale: true, used: 0, fixed, copied: 0, pending: false };
       if (el instanceof HTMLImageElement) {
         s.ready = el.complete && el.naturalWidth > 0;
         el.addEventListener('load', () => {
           s.ready = true;
           s.stale = true;
+          dirty = true;
           wake();
         });
       } else s.ready = true;
@@ -209,17 +276,53 @@ export function mountRain(host: HTMLElement, opts: RainOptions = {}): RainHandle
     }
   };
   collect();
-  const scratch = document.createElement('canvas');
-  scratch.width = scratch.height = LAYER;
-  const sctx = scratch.getContext('2d')!;
-  /** give the surfaces in the band layers, copying at most one new image per frame */
-  const assignLayers = (y0: number, y1: number, now: number) => {
-    const want = surfaces.filter((s) => s.ready && s.r.w > 2 && s.r.y + s.r.h > y0 && s.r.y < y1);
-    let uploaded = false;
+  /** copy a surface into its layer, resized off the main thread and uploaded when it is ready: a photograph from
+   *  its file (the browser's cache; decoding the element itself would decode the full image on the main thread),
+   *  a canvas from a snapshot */
+  let copying = 0;
+  const fit = { resizeWidth: LAYER, resizeHeight: LAYER, resizeQuality: 'medium' } as const;
+  const copy = (s: Surface) => {
+    const layer = s.layer;
+    const gen = glGen;
+    s.pending = true;
+    copying++;
+    const el = s.el;
+    (el instanceof HTMLImageElement
+      ? fetch(el.currentSrc || el.src)
+          .then((r) => r.blob())
+          .then((b) => createImageBitmap(b, fit))
+      : createImageBitmap(el, fit)
+    )
+      .then((bm) => {
+        if (gen === glGen && !lost && s.layer === layer) {
+          gl.bindTexture(gl.TEXTURE_2D_ARRAY, layers);
+          gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, LAYER, LAYER, 1, gl.RGBA, gl.UNSIGNED_BYTE, bm);
+          gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+          s.stale = false;
+          s.copied = performance.now();
+          sim.changed = true;
+          poke();
+        }
+        bm.close();
+      })
+      .catch(() => {
+        s.ready = false;
+        s.layer = -1;
+      })
+      .finally(() => {
+        s.pending = false;
+        copying--;
+      });
+  };
+  /** give the surfaces in the band layers, one copy at a time (a backdrop fixed to the screen again every
+   *  SCREEN_EVERY ms while the glass is live, never while it is still: there it is not) */
+  const assignLayers = (y0: number, y1: number, now: number, live: boolean) => {
+    const want = surfaces.filter((s) => s.ready && s.r.w > 2 && s.r.y + s.r.h > y0 && s.r.y < y1 && (!s.fixed || !still));
     for (const s of want) {
       s.used = now;
-      if (s.layer >= 0 && !s.stale) continue;
-      if (uploaded) continue;
+      const again = s.fixed && live && s.layer >= 0 && !s.stale && now - s.copied > SCREEN_EVERY;
+      if (s.layer >= 0 && !s.stale && !again) continue;
+      if (copying || s.pending) continue;
       if (s.layer < 0) {
         const taken = new Set(surfaces.filter((o) => o.layer >= 0).map((o) => o.layer));
         let free = -1;
@@ -231,19 +334,9 @@ export function mountRain(host: HTMLElement, opts: RainOptions = {}): RainHandle
           old.layer = -1;
         }
         s.layer = free;
+        s.stale = true;
       }
-      try {
-        sctx.drawImage(s.el, 0, 0, LAYER, LAYER);
-        gl.bindTexture(gl.TEXTURE_2D_ARRAY, layers);
-        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, s.layer, LAYER, LAYER, 1, gl.RGBA, gl.UNSIGNED_BYTE, scratch);
-        gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-        s.stale = false;
-        uploaded = true;
-        sim.changed = true;
-      } catch {
-        s.ready = false;
-        s.layer = -1;
-      }
+      copy(s);
     }
     return want.filter((s) => s.layer >= 0 && !s.stale);
   };
@@ -261,26 +354,45 @@ export function mountRain(host: HTMLElement, opts: RainOptions = {}): RainHandle
   const SEEN = 400;
   let seen = new Uint8Array(Math.ceil(H / SEEN) + 1);
   let seeded = false;
+  // --- the layout: read when it changes (dirty), never per frame ---
+  let dirty = true;
+  /** the host's top left on the page (its border box's inside), the viewport's size */
+  let hostX = 0;
+  let hostY = 0;
+  let vpW = innerWidth;
+  let vpH = innerHeight;
+  const scrollY = opts.scrollY ?? (() => window.scrollY);
+  const rectOf = (el: Element, o: { x: number; y: number }): Rect => {
+    const e = el as HTMLElement;
+    const p = pagePos(e);
+    return { x: p.x - o.x, y: p.y - o.y, w: e.offsetWidth, h: e.offsetHeight };
+  };
   const measure = () => {
-    const hr = host.getBoundingClientRect();
-    const ox = hr.left + host.clientLeft;
-    const oy = hr.top + host.clientTop;
-    for (const s of surfaces) {
-      const r = s.el.getBoundingClientRect();
-      s.r = { x: r.left - ox, y: r.top - oy, w: r.width, h: r.height };
-    }
-    const sk = skipEls.map((e) => {
-      const r = skipBox(e).getBoundingClientRect();
-      return { x: r.left - ox, y: r.top - oy, w: r.width, h: r.height };
-    });
-    const key = sk.map((r) => `${r.x | 0},${r.y | 0},${r.w | 0},${r.h | 0}`).join(';');
+    dirty = false;
+    sizeHost();
+    const hp = pagePos(host);
+    hostX = hp.x + host.clientLeft;
+    hostY = hp.y + host.clientTop;
+    vpW = document.documentElement.clientWidth || innerWidth;
+    vpH = innerHeight;
+    const o = { x: hostX, y: hostY };
+    for (const s of surfaces) if (!s.fixed) s.r = rectOf(s.el, o);
+    // the skipped photographs; reduced motion and phones: all of them (the still scatter is over the ground only)
+    const sk = [...skipEls.map((e) => skipBox(e)), ...(still ? surfaces.filter((s) => s.el instanceof HTMLImageElement).map((s) => s.el) : [])].map((e) => rectOf(e, o));
+    const key = (still ? 's' : '') + sk.map((r) => `${r.x | 0},${r.y | 0},${r.w | 0},${r.h | 0}`).join(';');
     if (key !== skipKey) {
       skipKey = key;
       sim.setAvoid(sk);
     }
-    return hr;
+    const top = opts.from ? rectOf(opts.from, o).y : -1e9;
+    const pk = `${top | 0}:${H}`;
+    if (pk !== profKey) {
+      profKey = pk;
+      sim.setProfile(top, opts.from ? FADE_TOP : 1, opts.from ? FADE_FOOT : 0);
+    }
   };
   let skipKey = '';
+  let profKey = '';
   const sizeHost = () => {
     const w = host.clientWidth;
     const h = host.clientHeight;
@@ -292,12 +404,13 @@ export function mountRain(host: HTMLElement, opts: RainOptions = {}): RainHandle
     s2.set(seen.subarray(0, Math.min(seen.length, s2.length)));
     seen = s2;
     skipKey = '';
+    profKey = '';
     bandH = -1;
   };
-  /** fill glass seen for the first time with what the rain would have made of it by now */
-  const develop = (y0: number, y1: number) => {
+  /** fill glass seen for the first time with what the rain would have made of it by now (at least `floor`) */
+  const develop = (y0: number, y1: number, floor = 0) => {
     const T = sim.T;
-    const dev = heavy || still ? 1 : Math.min(1, Math.max(0, (T - 4) / (GATHER * 2.2)));
+    const dev = heavy || still ? 1 : Math.max(floor, DEVELOP(T));
     for (let k = Math.max(0, Math.floor(y0 / SEEN)); k <= Math.min(seen.length - 1, Math.floor(y1 / SEEN)); k++) {
       if (seen[k]) continue;
       seen[k] = 1;
@@ -308,24 +421,26 @@ export function mountRain(host: HTMLElement, opts: RainOptions = {}): RainHandle
   // --- the band the canvas covers -------------------------------------------------------------------------------
   let bandTop = 0;
   let bandH = -1;
+  let bandBudget = 1;
   let cw = 0;
   let ch = 0;
   let scale = 1;
   /** keep the band round the viewport; returns true when it moved or changed size */
-  const placeBand = (vTop: number) => {
-    const vh = innerHeight;
+  const placeBand = (vTop: number, budget: number) => {
+    const vh = vpH;
     const want = Math.min(H, Math.ceil(vh * (1 + 2 * BAND)));
     const margin = vh * BAND * 0.35;
     // what must be covered: the viewport and a margin, within the host
     const lo = Math.max(0, vTop - margin);
     const hi = Math.min(H, vTop + vh + margin);
-    if (want === bandH && bandTop <= lo && bandTop + bandH >= hi) return false;
+    if (want === bandH && budget === bandBudget && bandTop <= lo && bandTop + bandH >= hi) return false;
     const top = Math.max(0, Math.min(H - want, Math.round(vTop - (want - vh) / 2)));
-    if (want === bandH && top === bandTop) return false;
+    if (want === bandH && budget === bandBudget && top === bandTop) return false;
     bandH = want;
     bandTop = top;
+    bandBudget = budget;
     const dpr = devicePixelRatio || 1;
-    scale = Math.min(dpr, Math.sqrt(BUDGET / Math.max(1, W * bandH)));
+    scale = Math.min(dpr, Math.sqrt((BUDGET * budget) / Math.max(1, W * bandH)));
     const nw = Math.max(1, Math.round(W * scale));
     const nh = Math.max(1, Math.round(bandH * scale));
     if (nw !== cw || nh !== ch) {
@@ -418,8 +533,8 @@ export function mountRain(host: HTMLElement, opts: RainOptions = {}): RainHandle
   // --- the pointer ------------------------------------------------------------------------------------------------
   let last: { x: number; y: number } | null = null;
   const toHost = (cx: number, cy: number) => {
-    const hr = host.getBoundingClientRect();
-    return { x: cx - hr.left - host.clientLeft, y: cy - hr.top - host.clientTop };
+    const y = scrollY();
+    return { x: cx - hostX, y: cy + y - hostY };
   };
   const wipeTo = (cx: number, cy: number) => {
     if (still || held || !visible || lost) {
@@ -433,8 +548,9 @@ export function mountRain(host: HTMLElement, opts: RainOptions = {}): RainHandle
     last = { x: cx, y: cy };
     if (b.x < -40 || b.y < -40 || b.x > W + 40 || b.y > H + 40) return;
     if (Math.hypot(b.x - a.x, b.y - a.y) < 0.5) return;
-    // the live loop is running (wiping is live only) and draws it on its next frame, at most 30 a second
+    // the live loop draws it on its next frame, at most 30 a second (and the held glass at the last tier wakes for it)
     sim.wipe(a.x, a.y, b.x, b.y);
+    if (!raf) poke();
   };
   const onPointer = (e: PointerEvent) => {
     if (e.pointerType === 'touch') return;
@@ -454,55 +570,74 @@ export function mountRain(host: HTMLElement, opts: RainOptions = {}): RainHandle
   let visible = false;
   let lost = false;
   let raf = 0;
+  let poll = 0;
   let lastStep = 0;
   let lastDraw = 0;
+  let drawnTop = NaN;
   let busy = true;
   let need = true;
+  const hasFixed = surfaces.some((s) => s.fixed);
+  /** a frame soon, without forcing a redraw */
+  const poke = () => {
+    if (visible && !raf && !lost) raf = requestAnimationFrame(frame);
+  };
   const wake = () => {
     need = true;
-    if (visible && !raf && !lost) raf = requestAnimationFrame(frame);
+    poke();
   };
   const frame = (now: number) => {
     raf = 0;
     if (!visible || lost) return;
-    const hr = host.getBoundingClientRect();
-    const vTop = -hr.top - host.clientTop;
-    sizeHost();
-    const moved = placeBand(vTop);
-    const live = !still && !held;
-    const due = now - lastDraw >= 1000 / FPS - 2;
-    if (moved || need || (live && due)) {
+    if (dirty) measure();
+    // the viewport's top in host px, from the scroll offset (no layout read)
+    const vTop = scrollY() - hostY;
+    const tier = Math.min(TIERS.length - 1, Math.max(0, Math.round(opts.tier?.() ?? 0)));
+    const tl = TIERS[tier];
+    const moved = placeBand(vTop, tl.budget);
+    // the gate (the debug states and the still glass do not wait); at the last tier the glass holds still
+    const open = heavy || still || !opts.gate || opts.gate();
+    const frozen = held || tl.fps === 0;
+    const live = !still && !frozen && open;
+    const due = now - lastDraw >= 1000 / (tl.fps || 15) - 2;
+    // a backdrop fixed to the screen lies under the viewport
+    for (const s of surfaces) if (s.fixed) s.r = { x: -hostX, y: vTop, w: vpW, h: vpH };
+    if (moved || need || (live && due) || (!live && sim.changed && due)) {
       const dt = lastStep ? Math.min(0.1, (now - lastStep) / 1000) : 0;
-      lastStep = now;
-      measure();
-      if (!seeded) {
+      lastStep = live ? now : 0;
+      if (!seeded && open) {
         seeded = true;
         if (heavy || still) develop(0, H);
         if (dmode === 'wiped') pinWipe();
         // ?rain=heavy: the heaviest drops in view let go one after another, so the runs show at once
         if (dmode === 'heavy')
           sim.drops
-            .filter((d) => d.r > 6 && d.y > vTop && d.y < vTop + innerHeight * 0.6)
+            .filter((d) => d.r > 5.5 && !d.bead && d.y > vTop && d.y < vTop + vpH * 0.6)
             .sort((a, b) => b.r - a.r)
             .slice(0, 3)
             .forEach((d, i) => Object.assign(d, { run: true, hold: 0.6 + i * 1.5, pin: d.rTo * 0.95 }));
       }
-      develop(vTop - innerHeight * 0.5, vTop + innerHeight * 1.5);
+      // (the glass held still at the last tier: what is first seen there is the composed state, as reduced motion's)
+      if (open) develop(vTop - vpH * 0.5, vTop + vpH * 1.5, frozen ? 0.85 : 0);
+      let k = 0;
       if (live) {
         sim.T += dt;
-        sim.land(0, Math.max(0, bandTop), W, Math.min(H, bandTop + bandH), dt);
+        k = START(sim.T) * tl.k;
+        sim.land(0, Math.max(0, bandTop), W, Math.min(H, bandTop + bandH), dt, k);
         sim.step(dt, bandTop - 40, bandTop + bandH + 40);
       }
-      const shown = assignLayers(bandTop, bandTop + bandH, now);
-      // draw when anything changed; while only the mist is returning, ten times a second is enough
-      const fieldDue = busy && now - lastDraw >= 95;
-      if (moved || need || sim.changed || fieldDue) {
+      const shown = assignLayers(bandTop, bandTop + bandH, now, live);
+      // draw when anything changed (a scroll moves the backdrop under the drops); while only the mist is
+      // returning, ten times a second is enough
+      const fieldDue = live && busy && now - lastDraw >= 95;
+      const scrolled = live && hasFixed && Math.abs(vTop - drawnTop) > 0.5;
+      if (moved || need || sim.changed || fieldDue || scrolled) {
         busy = draw(shown);
         lastDraw = now;
+        drawnTop = vTop;
         sim.changed = false;
         if (canvas.style.visibility !== 'visible') canvas.style.visibility = 'visible';
       }
-      need = surfaces.some((s) => s.ready && s.stale && s.r.y + s.r.h > bandTop && s.r.y < bandTop + bandH);
+      need = surfaces.some((s) => s.ready && s.stale && (!s.fixed || !still) && s.r.y + s.r.h > bandTop && s.r.y < bandTop + bandH);
       state.T = sim.T;
       state.drops = sim.drops.length;
       state.running = sim.drops.filter((d) => d.run).length;
@@ -510,16 +645,32 @@ export function mountRain(host: HTMLElement, opts: RainOptions = {}): RainHandle
       state.canvas = [cw, ch];
       state.scale = scale;
       state.band = [bandTop, bandH];
-      state.mode = still ? 'still' : held ? 'held' : 'live';
+      state.tier = tier;
+      state.k = k;
+      state.mode = still ? 'still' : held || frozen ? 'held' : !open ? 'waiting' : 'live';
     }
-    // live: keep stepping; still or held: only when the viewport nears the band's edge (on scroll)
-    if (live || need) raf = requestAnimationFrame(frame);
+    // live: keep stepping; still or held: only when the viewport nears the band's edge (on scroll), or a wipe
+    // or a copied photograph is waiting to be drawn; waiting for the gate: a look four times a second (the gate's state moves with the
+    // scroll, which is read on scroll too)
+    if (live || need || (!live && sim.changed)) raf = requestAnimationFrame(frame);
+    else if (!open && !poll)
+      poll = window.setTimeout(() => {
+        poll = 0;
+        poke();
+      }, 250);
   };
-  const onScroll = () => {
-    if (visible && !raf) raf = requestAnimationFrame(frame);
+  const onScroll = () => poke();
+  const onResize = () => {
+    dirty = true;
+    poke();
+  };
+  const onLoad = () => {
+    dirty = true;
+    wake();
   };
   addEventListener('scroll', onScroll, { passive: true });
-  addEventListener('resize', onScroll, { passive: true });
+  addEventListener('resize', onResize, { passive: true });
+  addEventListener('load', onLoad);
   const io = new IntersectionObserver(
     (es) => {
       for (const e of es) visible = e.isIntersecting;
@@ -529,6 +680,8 @@ export function mountRain(host: HTMLElement, opts: RainOptions = {}): RainHandle
       } else {
         cancelAnimationFrame(raf);
         raf = 0;
+        clearTimeout(poll);
+        poll = 0;
         last = null;
         canvas.style.visibility = 'hidden';
       }
@@ -536,11 +689,13 @@ export function mountRain(host: HTMLElement, opts: RainOptions = {}): RainHandle
     { rootMargin: '0px' },
   );
   io.observe(host);
+  // the layout: the host's size, and anything above it that moves it (the page's height changes with it)
   const ro = new ResizeObserver(() => {
-    skipKey = '';
+    dirty = true;
     wake();
   });
   ro.observe(host);
+  ro.observe(document.documentElement);
   const modeChange = () => {
     still = dmode === 'still' || reduce.matches || phone.matches;
     if (still) {
@@ -548,6 +703,7 @@ export function mountRain(host: HTMLElement, opts: RainOptions = {}): RainHandle
       seen.fill(0);
       sim.T = Math.max(sim.T, GATHER * 4);
     }
+    dirty = true;
     wake();
   };
   reduce.addEventListener('change', modeChange);
@@ -591,12 +747,14 @@ export function mountRain(host: HTMLElement, opts: RainOptions = {}): RainHandle
     state,
     refresh() {
       collect();
-      for (const s of surfaces) if (s.el instanceof HTMLCanvasElement) s.stale = true;
+      for (const s of surfaces) if (s.el instanceof HTMLCanvasElement && !s.fixed) s.stale = true;
       skipKey = '';
+      dirty = true;
       wake();
     },
     destroy() {
       cancelAnimationFrame(raf);
+      clearTimeout(poll);
       io.disconnect();
       ro.disconnect();
       removeEventListener('pointermove', onPointer);
@@ -604,7 +762,8 @@ export function mountRain(host: HTMLElement, opts: RainOptions = {}): RainHandle
       removeEventListener('touchstart', onLeave);
       document.removeEventListener('pointerleave', onLeave);
       removeEventListener('scroll', onScroll);
-      removeEventListener('resize', onScroll);
+      removeEventListener('resize', onResize);
+      removeEventListener('load', onLoad);
       reduce.removeEventListener('change', modeChange);
       phone.removeEventListener('change', modeChange);
       gl.getExtension('WEBGL_lose_context')?.loseContext();

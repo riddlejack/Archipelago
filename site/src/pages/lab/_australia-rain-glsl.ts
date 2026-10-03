@@ -39,7 +39,9 @@ vec3 scene(vec2 p, float foot){
     vec2 uv = (p - R.xy) / R.zw;
     if (uv.x >= 0.0 && uv.y >= 0.0 && uv.x <= 1.0 && uv.y <= 1.0){
       float t = foot * uLayerPx / min(R.z, R.w);
-      return textureLod(uLayers, vec3(uv, uLay[i]), log2(max(t, 1.0)) + 0.6).rgb;
+      // (a canvas is transparent where it has drawn nothing: the ground shows there)
+      vec4 c = textureLod(uLayers, vec3(uv, uLay[i]), log2(max(t, 1.0)) + 0.6);
+      return mix(uGround, c.rgb, c.a);
     }
   }
   return uGround;
