@@ -46,6 +46,17 @@ const dayShade = content.photos
   .filter((w): w is typeof w & { oklch: [number, number, number] } => Array.isArray(w.oklch) && w.oklch[0] >= 0.66 && w.oklch[0] <= 0.84 && w.oklch[2] >= 225 && w.oklch[2] <= 260)
   .sort((a, b) => b.oklch[1] - a.oklch[1])[0];
 const hex3 = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+// The before-and-after pair at the fishing hole (Jack, October 2): both frames, with the 12 px between them,
+// fit on one screen with 32 px to spare above and below. They keep the column's full width; where the column
+// is wider than that height allows, each is trimmed top and bottom (more from the foreground ice than from the
+// sky), never narrowed, so the pair keeps the rows' edges.
+const pairAr = [PHOTO.panorama, PHOTO.after].map((id) => content.photos.find((p) => p.id === id)).filter((p) => !!p).map((p) => p!.width / p!.height);
+const pairSel = (part: string) => [PHOTO.panorama, PHOTO.after].map((id) => `.room[data-room='abisko'] [data-photo='${id}'] ${part}`).join(',');
+const pairCss = pairAr.length === 2
+  ? `${pairSel('.photo__stage')}{container-type:inline-size}` +
+    `${pairSel('.photo__frame')}{display:block;aspect-ratio:auto!important;height:min(calc(100cqw / ${Math.max(...pairAr).toFixed(4)}),calc((100vh - 12px - 64px) / 2))}` +
+    `${pairSel('img')}{width:100%;height:100%;object-fit:cover;object-position:50% 40%}`
+  : '';
 const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole, ...(dayShade ? { shade: hex3(dayShade.hex) } : {}) };
 ---
 
@@ -56,6 +67,7 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content={amb.hex} />
     <title>{title}</title>
+    {pairCss && <style is:inline set:html={pairCss} />}
   </head>
   <body style={`background:${amb.hex}`}>
     <Room room={room}>
@@ -221,6 +233,23 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
     user-select: none;
     -webkit-user-select: none;
   }
+  /* While the hold keeps the title at the top of the column over the page (_day.ts), a soft panel of the
+     ground lies under it, so it reads over anything. */
+  .room[data-room='abisko'] .icecall::before {
+    content: '';
+    position: absolute;
+    inset: -18px -6px -16px -6px;
+    border-radius: 18px;
+    background: var(--day-ground);
+    box-shadow: 0 0 26px 18px var(--day-ground);
+    opacity: 0;
+    transition: opacity 220ms ease;
+    pointer-events: none;
+    z-index: -1;
+  }
+  .room[data-room='abisko'] .icecall[data-panel]::before {
+    opacity: 0.94;
+  }
   .room[data-room='abisko'] .icecall[data-on] {
     pointer-events: auto;
     user-select: auto;
@@ -286,6 +315,34 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
     }
     .room[data-room='abisko'] .icecall__say {
       font-size: 16px;
+    }
+  }
+  /* The rail by day: with no photograph in view the map shows no place (room-client.ts hides its dot until
+     one is), and the empty caption takes no room, so the wind line sits under the map; when a caption comes
+     it opens its room smoothly instead of pushing the line down at once. */
+  .room[data-room='abisko']:not([data-ink='night']) .rail__now {
+    max-height: 12em;
+    overflow: hidden;
+  }
+  .room[data-room='abisko']:not([data-ink='night']) .rail__now[data-empty] {
+    max-height: 0;
+    min-height: 0;
+    margin-top: -20px;
+  }
+  .room[data-room='abisko'] [data-map-dot][data-off] {
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .room[data-room='abisko'] .rail__now {
+      transition:
+        max-height 360ms ease,
+        min-height 360ms ease,
+        margin-top 360ms ease;
+    }
+    .room[data-room='abisko'] .rmap__dot {
+      transition:
+        transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1),
+        opacity 260ms ease;
     }
   }
   /* The day layer's caption line: the wind and temperature it draws. */

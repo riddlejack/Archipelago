@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-10-02T22:48:43Z",
+  "generated_at": "2026-10-02T23:52:40Z",
   "photos": [
     {
       "id": "hallstatt-feb-20250224-002",
@@ -2391,6 +2391,133 @@
       "people": "friends-cleared"
     },
     {
+      "id": "abisko-20250321-010",
+      "file": "@exports/abisko/abisko_fishing_hole_wide_2_after_v2.jpg",
+      "sha256": "3d6ef1a1e62025685a4a002d972ec7422f7af0d74df67d104f3e15d7d128d516",
+      "width": 5007,
+      "height": 2131,
+      "trip": "abisko",
+      "place": "Abisko",
+      "title": "At the fishing hole, a moment later",
+      "time": {
+        "camera_local": "2025:03:21 11:59:50",
+        "corrected_utc": "2025-03-20T23:00:00Z",
+        "corrected_local": "2025-03-21T00:00:00+01:00",
+        "tz": "Europe/Stockholm",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "export-date",
+        "basis": "stated-date",
+        "date_label": "21 March 2025",
+        "date_basis": "Lightroom export whose capture time is the panorama's, copied to the sub-second, so it says nothing of when this frame was taken; Jack: the same scene at the fishing hole on 21 March 2025, shown with no time"
+      },
+      "location": {
+        "lat": 68.36118,
+        "lon": 18.85378,
+        "confidence": "derived",
+        "source": "iphone-sidecar",
+        "sidecar_asset": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
+        "basis": "Jack (Abisko brief, approved 2026-09-30; this frame added 2026-10-02, the same scene and crop as the panorama): the ice-fishing frames were taken at the hole on Torneträsk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.003125,
+        "aperture": 9.0,
+        "iso": 100,
+        "focal_mm": 68.0,
+        "focal_35mm": 102.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#dce2ef",
+          "oklch": [
+            0.9121,
+            0.0188,
+            265.98
+          ],
+          "weight": 0.5169
+        },
+        {
+          "hex": "#b0bad1",
+          "oklch": [
+            0.7885,
+            0.0345,
+            266.87
+          ],
+          "weight": 0.2548
+        },
+        {
+          "hex": "#7b8fab",
+          "oklch": [
+            0.6443,
+            0.048,
+            256.82
+          ],
+          "weight": 0.1215
+        },
+        {
+          "hex": "#130f0f",
+          "oklch": [
+            0.1734,
+            0.0068,
+            17.82
+          ],
+          "weight": 0.0694
+        },
+        {
+          "hex": "#7e2d26",
+          "oklch": [
+            0.4144,
+            0.114,
+            27.98
+          ],
+          "weight": 0.0374
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#dce2ef",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/abisko-20250321-010/480.avif",
+            "webp": "/photos/abisko-20250321-010/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/abisko-20250321-010/960.avif",
+            "webp": "/photos/abisko-20250321-010/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/abisko-20250321-010/1440.avif",
+            "webp": "/photos/abisko-20250321-010/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/abisko-20250321-010/2200.avif",
+            "webp": "/photos/abisko-20250321-010/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/abisko-20250321-010/480.avif": "1cd8d1039b3d87c4e1ccd1e8c333b22793b60739a2cda44028037bfa368c2c93",
+          "/photos/abisko-20250321-010/480.webp": "56ae6a8273464cf3d8b307fbebd3aef97dfa625834ee6952f352a4fc0cfdb1bc",
+          "/photos/abisko-20250321-010/960.avif": "97dc566afe3965eb6138a91352806959b425b81f0a8a056fdbf8641fda7af102",
+          "/photos/abisko-20250321-010/960.webp": "bc44c034d21ef782a11d069e9d06f9b6acc4717fd41d3ade5975f907ef481b73",
+          "/photos/abisko-20250321-010/1440.avif": "7bd8e3e63d3a697637aafae8cc54304a2b45e23f3586226c1c632e6467ea3b6a",
+          "/photos/abisko-20250321-010/1440.webp": "a88773e3f52684de319bd846c90dba1b81419b7d399c0a0c62fa5efde8142a8d",
+          "/photos/abisko-20250321-010/2200.avif": "f7712df2fb8ef510d31c6e21cf441829211867b9b0de4e1dfc7ea224394a8312",
+          "/photos/abisko-20250321-010/2200.webp": "8b18236121e340d5d6944edf5ab4e5f407a0a938f5d5f8e1035aa3ce46301e37"
+        }
+      },
+      "people": "friends-cleared"
+    },
+    {
       "id": "abisko-20250321-006",
       "file": "@exports/abisko/abisko_guide_head_in_ice_hole_v2.jpg",
       "sha256": "fd67a2109e1842635e04b536cfbc7e8e310d08d38e9fd324f20b374a6d716df0",
@@ -2892,133 +3019,6 @@
           "/photos/abisko-20250321-009/1440.webp": "7ebe47d343ab3d4db62be41cce4f5f946a03977150ef390ed39a7727b41bdfa9",
           "/photos/abisko-20250321-009/2200.avif": "ef35376686e81ef0add6db468e4b0a2cea89356cbf91e6ec5e425c6582c8b895",
           "/photos/abisko-20250321-009/2200.webp": "7124488a346f85e4eff0096dfd915dadc34d6ba626df0d5403f54a3c8534fd69"
-        }
-      },
-      "people": "friends-cleared"
-    },
-    {
-      "id": "abisko-20250321-010",
-      "file": "@exports/abisko/abisko_fishing_hole_wide_2_after_v2.jpg",
-      "sha256": "3d6ef1a1e62025685a4a002d972ec7422f7af0d74df67d104f3e15d7d128d516",
-      "width": 5007,
-      "height": 2131,
-      "trip": "abisko",
-      "place": "Abisko",
-      "title": "At the fishing hole, a moment later",
-      "time": {
-        "camera_local": "2025:03:21 11:59:50",
-        "corrected_utc": "2025-03-21T10:59:50Z",
-        "corrected_local": "2025-03-21T11:59:50+01:00",
-        "tz": "Europe/Stockholm",
-        "offset_applied_s": 0,
-        "correction_source": "none",
-        "camera_offset": "+01:00",
-        "camera_clock": "ok",
-        "basis": "camera-offset",
-        "anchor_status": "insufficient"
-      },
-      "location": {
-        "lat": 68.36118,
-        "lon": 18.85378,
-        "confidence": "derived",
-        "source": "iphone-sidecar",
-        "sidecar_asset": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
-        "sidecar_delta_s": 5517,
-        "basis": "Jack (Abisko brief, approved 2026-09-30; this frame added 2026-10-02, the same scene and crop as the panorama): the ice-fishing frames were taken at the hole on Torneträsk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint"
-      },
-      "heading_source": "none",
-      "exposure": {
-        "shutter_s": 0.003125,
-        "aperture": 9.0,
-        "iso": 100,
-        "focal_mm": 68.0,
-        "focal_35mm": 102.0,
-        "camera": "NIKON D7500",
-        "lens": "18.0-300.0 mm f/3.5-5.6",
-        "tripod_inferred": false
-      },
-      "palette": [
-        {
-          "hex": "#dce2ef",
-          "oklch": [
-            0.9121,
-            0.0188,
-            265.98
-          ],
-          "weight": 0.5169
-        },
-        {
-          "hex": "#b0bad1",
-          "oklch": [
-            0.7885,
-            0.0345,
-            266.87
-          ],
-          "weight": 0.2548
-        },
-        {
-          "hex": "#7b8fab",
-          "oklch": [
-            0.6443,
-            0.048,
-            256.82
-          ],
-          "weight": 0.1215
-        },
-        {
-          "hex": "#130f0f",
-          "oklch": [
-            0.1734,
-            0.0068,
-            17.82
-          ],
-          "weight": 0.0694
-        },
-        {
-          "hex": "#7e2d26",
-          "oklch": [
-            0.4144,
-            0.114,
-            27.98
-          ],
-          "weight": 0.0374
-        }
-      ],
-      "curation": "candidate",
-      "final_confirmed": false,
-      "renditions": {
-        "lqip_hex": "#dce2ef",
-        "sizes": [
-          {
-            "w": 480,
-            "avif": "/photos/abisko-20250321-010/480.avif",
-            "webp": "/photos/abisko-20250321-010/480.webp"
-          },
-          {
-            "w": 960,
-            "avif": "/photos/abisko-20250321-010/960.avif",
-            "webp": "/photos/abisko-20250321-010/960.webp"
-          },
-          {
-            "w": 1440,
-            "avif": "/photos/abisko-20250321-010/1440.avif",
-            "webp": "/photos/abisko-20250321-010/1440.webp"
-          },
-          {
-            "w": 2200,
-            "avif": "/photos/abisko-20250321-010/2200.avif",
-            "webp": "/photos/abisko-20250321-010/2200.webp"
-          }
-        ],
-        "sha256": {
-          "/photos/abisko-20250321-010/480.avif": "1cd8d1039b3d87c4e1ccd1e8c333b22793b60739a2cda44028037bfa368c2c93",
-          "/photos/abisko-20250321-010/480.webp": "56ae6a8273464cf3d8b307fbebd3aef97dfa625834ee6952f352a4fc0cfdb1bc",
-          "/photos/abisko-20250321-010/960.avif": "97dc566afe3965eb6138a91352806959b425b81f0a8a056fdbf8641fda7af102",
-          "/photos/abisko-20250321-010/960.webp": "bc44c034d21ef782a11d069e9d06f9b6acc4717fd41d3ade5975f907ef481b73",
-          "/photos/abisko-20250321-010/1440.avif": "7bd8e3e63d3a697637aafae8cc54304a2b45e23f3586226c1c632e6467ea3b6a",
-          "/photos/abisko-20250321-010/1440.webp": "a88773e3f52684de319bd846c90dba1b81419b7d399c0a0c62fa5efde8142a8d",
-          "/photos/abisko-20250321-010/2200.avif": "f7712df2fb8ef510d31c6e21cf441829211867b9b0de4e1dfc7ea224394a8312",
-          "/photos/abisko-20250321-010/2200.webp": "8b18236121e340d5d6944edf5ab4e5f407a0a938f5d5f8e1035aa3ce46301e37"
         }
       },
       "people": "friends-cleared"
@@ -14587,11 +14587,11 @@
         "abisko-20250320-001",
         "abisko-20250320-002",
         "abisko-20250320-003",
+        "abisko-20250321-010",
         "abisko-20250321-006",
         "abisko-20250321-007",
         "abisko-20250321-008",
         "abisko-20250321-009",
-        "abisko-20250321-010",
         "abisko-20250321-011",
         "abisko-20250322-006",
         "abisko-20250322-007",
@@ -14726,11 +14726,11 @@
         "abisko-20250320-001",
         "abisko-20250320-002",
         "abisko-20250320-003",
+        "abisko-20250321-010",
         "abisko-20250321-006",
         "abisko-20250321-007",
         "abisko-20250321-008",
         "abisko-20250321-009",
-        "abisko-20250321-010",
         "abisko-20250321-011",
         "abisko-20250322-006",
         "abisko-20250322-007",
@@ -14824,11 +14824,11 @@
           "abisko-20250320-001",
           "abisko-20250320-002",
           "abisko-20250320-003",
+          "abisko-20250321-010",
           "abisko-20250321-006",
           "abisko-20250321-007",
           "abisko-20250321-008",
           "abisko-20250321-009",
-          "abisko-20250321-010",
           "abisko-20250321-011",
           "abisko-20250322-006",
           "abisko-20250322-007",
@@ -15007,11 +15007,11 @@
             "abisko-20250320-001",
             "abisko-20250320-002",
             "abisko-20250320-003",
+            "abisko-20250321-010",
             "abisko-20250321-006",
             "abisko-20250321-007",
             "abisko-20250321-008",
             "abisko-20250321-009",
-            "abisko-20250321-010",
             "abisko-20250321-011",
             "abisko-20250322-006",
             "abisko-20250322-007",
@@ -15221,10 +15221,10 @@
               "abisko-20250324-013",
               "abisko-20250324-014",
               "abisko-20250324-016",
+              "abisko-20250321-010",
               "abisko-20250321-007",
               "abisko-20250321-008",
               "abisko-20250321-009",
-              "abisko-20250321-010",
               "abisko-20250321-011",
               "abisko-20250322-006",
               "abisko-20250322-007",
@@ -15959,6 +15959,14 @@
           "reason": "correction_source none"
         },
         {
+          "id": "abisko-20250321-010",
+          "frame": "abisko-20250321-010",
+          "photos": [
+            "abisko-20250321-010"
+          ],
+          "reason": "correction_source none"
+        },
+        {
           "id": "abisko-20250321-007",
           "frame": "abisko-20250321-007",
           "photos": [
@@ -15979,14 +15987,6 @@
           "frame": "abisko-20250321-009",
           "photos": [
             "abisko-20250321-009"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "abisko-20250321-010",
-          "frame": "abisko-20250321-010",
-          "photos": [
-            "abisko-20250321-010"
           ],
           "reason": "correction_source none"
         },
@@ -16390,10 +16390,10 @@
           "abisko-20250324-013",
           "abisko-20250324-014",
           "abisko-20250324-016",
+          "abisko-20250321-010",
           "abisko-20250321-007",
           "abisko-20250321-008",
           "abisko-20250321-009",
-          "abisko-20250321-010",
           "abisko-20250321-011",
           "abisko-20250322-006",
           "abisko-20250322-007",

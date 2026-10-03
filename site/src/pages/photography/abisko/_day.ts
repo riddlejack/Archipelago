@@ -47,7 +47,9 @@ import { degF, mph } from '../../../components/ledger/units';
 import { governor, layerDpr, TIER_MAX } from '../../../components/room/governor';
 import { mountIce, readIceDebug } from './_ice';
 import {
+  CALL_BOTTOM_VH,
   CALL_CLICK_MS,
+  CALL_HOLD_MS,
   CALL_REST_MS,
   CALL_SCROLL_MS,
   CALL_TOP_PX,
@@ -410,19 +412,24 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     p.remove();
     return y;
   };
+  /** where the pinned title sits, viewport px: its name's baseline on the rail title's */
+  let callTop = CALL_TOP_PX;
+  /** the title is held at the top of the column (position: fixed) by the hold below */
+  let callFixed = false;
   const placeCall = (st: LayerState) => {
     if (!call) return;
     call.toggleAttribute('data-still', still);
-    if (still) {
-      call.style.top = '';
-      return;
-    }
-    // pinned: the name's baseline on the rail title's, where the rail is pinned beside it
     const name = call.querySelector<HTMLElement>('h2');
     const railTitle = st.vw >= RAIL_MIN_W ? room.querySelector<HTMLElement>('.rail__title') : null;
     const inner = railTitle?.closest<HTMLElement>('.rail__inner');
     let top = CALL_TOP_PX;
     if (name && railTitle && inner) top = baseOf(railTitle) - inner.getBoundingClientRect().top + inner.scrollTop - (baseOf(name) - call.getBoundingClientRect().top);
+    callTop = top;
+    if (still && !callFixed) {
+      call.style.top = '';
+      return;
+    }
+    // pinned: the name's baseline on the rail title's, where the rail is pinned beside it
     call.style.top = `${top.toFixed(1)}px`;
   };
   const measure = (st: LayerState) => {
@@ -866,7 +873,54 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   let callMoveT = 0;
   let callLastY = 0;
   let callO = '';
+  // the hold (CALL_HOLD_MS): when it ends (ms; -1 before it starts); held at the top of the column (fixed)
+  // while the page has run on past the title's place, on a soft panel where photographs are under it
+  let holdUntil = -1;
+  let callPanel = false;
+  let unfixAt = -1;
   if (call && ice) call.style.color = gp.dayInk;
+  const setPanel = (on: boolean) => {
+    if (!call || on === callPanel) return;
+    callPanel = on;
+    call.toggleAttribute('data-panel', on);
+  };
+  const fixCall = () => {
+    if (!call || callFixed) return;
+    const r = call.getBoundingClientRect();
+    callFixed = true;
+    Object.assign(call.style, { position: 'fixed', left: `${r.left.toFixed(1)}px`, width: `${r.width.toFixed(1)}px`, top: `${callTop.toFixed(1)}px`, bottom: 'auto', zIndex: '3' });
+    // the gap is its own layer under the day's rows (Room.astro): lift it while the title is held over them
+    if (gapEl) gapEl.style.zIndex = '2';
+  };
+  const unfixCall = () => {
+    if (!call || !callFixed) return;
+    callFixed = false;
+    unfixAt = -1;
+    Object.assign(call.style, { position: '', left: '', width: '', bottom: '', zIndex: '' });
+    if (gapEl) gapEl.style.zIndex = '';
+    call.style.top = still && bank ? '' : `${callTop.toFixed(1)}px`;
+    setPanel(false);
+  };
+  /** Hold the title on screen: fixed at the top of the column once its own place has gone up past there
+   * (pinned: the gap's foot pushes the sticky title off; in the page: its place scrolls above the top), with a
+   * soft panel of the ground under it while it is held over the page. */
+  const holdCall = (st: LayerState) => {
+    if (!call) return;
+    if (!callFixed) {
+      const r = call.getBoundingClientRect();
+      if (r.top < callTop - 0.5) fixCall();
+      else return;
+    } else if (still && bank && gapEl) {
+      // in the page: back to its place once that is on screen below the top again
+      const natural = gapEl.getBoundingClientRect().bottom - (H * CALL_BOTTOM_VH) / 100 - call.offsetHeight;
+      if (natural >= callTop) {
+        unfixCall();
+        return;
+      }
+    }
+    // held over the page (photographs, a story's words): a soft panel of the ground under it, so it reads
+    setPanel(true);
+  };
   const setVis = (on: boolean) => {
     if (!call || on === callVis) return;
     callVis = on;
@@ -884,40 +938,90 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     call.style.transition = `opacity ${why === 'click' ? CALL_CLICK_MS : CALL_SCROLL_MS}ms ease`;
     call.style.opacity = callO = '0';
     setVis(false);
+    if (callFixed) unfixAt = performance.now() + (why === 'click' ? CALL_CLICK_MS : CALL_SCROLL_MS) + 50;
   };
   const updateCall = (st: LayerState, day: number) => {
-    if (!call || !ice || callGone) return;
+    if (!call || !ice) return;
+    // a held title that has been dismissed goes back to its place once its fade has run
+    if (callFixed && unfixAt >= 0 && st.now >= unfixAt) {
+      unfixCall();
+      // in the page (still), it is part of the page again: there, nothing but a click takes it for good
+      if (still && bank && !callGone) {
+        callScrolled = callOut = false;
+        call.style.transition = 'none';
+        call.style.opacity = callO = '1';
+      }
+    }
+    if (callGone) return;
     const pinned = !(still && bank);
     // gone by scrolling on: armed again once the visitor is back above the line and the day has gone
-    if (callScrolled && pinned && !dayOn && day <= 0.001) callScrolled = callOut = false;
+    if (callScrolled && pinned && !dayOn && day <= 0.001) {
+      callScrolled = callOut = false;
+      holdUntil = -1;
+    }
     if (callScrolled) return;
-    const want = pinned ? dayOn && st.ground.t > 0.5 : true;
-    if (pinned && want) {
+    if (!pinned) {
+      // In the page (reduced motion, phones): the hold starts when the title is well on screen, and if the
+      // page is flung on past it before the hold has run, it is held at the top for the rest of it, then goes
+      // at the next scroll (and is back in its place in the page).
+      const r = callFixed ? null : call.getBoundingClientRect();
+      if (holdUntil < 0 && r && r.bottom > 0 && r.top < H * 0.8) holdUntil = st.now + CALL_HOLD_MS;
+      const holding = holdUntil >= 0 && st.now < holdUntil;
+      if (holding) {
+        holdCall(st);
+        callAt = callLastY = st.scrollY;
+      } else if (callFixed && unfixAt < 0) {
+        if (callScrolledAway(st.scrollY - callAt, true, H)) dismissCall('scroll');
+        else holdCall(st);
+      }
+      if (callO !== '1' && !callOut) {
+        call.style.transition = 'none';
+        call.style.opacity = callO = '1';
+      }
+      setVis(true);
+      return;
+    }
+    const want = dayOn && st.ground.t > 0.5;
+    if (want) {
       if (!callWant) {
         callAt = callLastY = st.scrollY;
         callRest = false;
         callMoveT = st.now;
       }
-      if (st.scrollY !== callLastY) callMoveT = st.now;
-      else if (!callRest && st.now - callMoveT > CALL_REST_MS) {
+      // the hold: no scroll dismisses the title until CALL_HOLD_MS after it is fully shown; meanwhile it is
+      // kept on screen however far the page runs on, and "scrolling on" is measured from where the page is
+      // when the hold ends
+      if (holdUntil < 0 && day >= 0.999) holdUntil = st.now + CALL_HOLD_MS;
+      const holding = holdUntil < 0 || st.now < holdUntil;
+      if (holding) {
+        callAt = callLastY = st.scrollY;
         callRest = true;
-        callAt = st.scrollY;
+        callMoveT = st.now;
+      } else {
+        if (st.scrollY !== callLastY) callMoveT = st.now;
+        else if (!callRest && st.now - callMoveT > CALL_REST_MS) {
+          callRest = true;
+          callAt = st.scrollY;
+        }
+        callLastY = st.scrollY;
+        if (callScrolledAway(st.scrollY - callAt, callRest, H)) {
+          callWant = false;
+          dismissCall('scroll');
+          return;
+        }
       }
-      callLastY = st.scrollY;
-      if (callScrolledAway(st.scrollY - callAt, callRest, H)) {
-        callWant = false;
-        dismissCall('scroll');
-        return;
-      }
-    }
+    } else if (day <= 0.001) holdUntil = -1;
     callWant = want;
-    const o = pinned ? day : 1;
+    const o = day;
     const op = o >= 0.999 ? '1' : o <= 0.001 ? '0' : o.toFixed(3);
     if (op !== callO) {
       call.style.transition = 'none';
       call.style.opacity = callO = op;
     }
     setVis(o > 0.5);
+    // held on screen while it shows; back in its place once it has gone with the day
+    if (o > 0.001 && want) holdCall(st);
+    else if (o <= 0.001) unfixCall();
   };
   function onFracture(kind: 'click' | 'dwell' | 'trail') {
     if (!call) return;

@@ -71,6 +71,8 @@ export function abiskoRoom(): RoomConfig {
     // the ambient's mid-teal (its clamps, lightness 0.28, are for a ground under photographs by day too).
     night: { maxL: 0.17, maxC: 0.045 },
     captionClears: true,
+    // and the map shows no place then either: at the day's beat the dot sat on the last night photograph's
+    mapDotClears: true,
     basemap: basemap as Basemap,
     map: 'relief',
     relief: 'abisko',

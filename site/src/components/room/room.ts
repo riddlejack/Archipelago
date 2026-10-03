@@ -143,6 +143,12 @@ export interface RoomConfig {
    */
   captionClears?: boolean;
   /**
+   * With captionClears: while no photograph is in view the rail map's dot is hidden too, and it lands on the
+   * next photograph's place rather than travelling there (the Abisko room: at the day's beat it sat on the last
+   * night photograph's place). Default: the dot holds its last place.
+   */
+  mapDotClears?: boolean;
+  /**
    * The light sections' ground, when it is not the default cold off-white (lightness DAY_L, chroma up to DAY_C): the
    * Australia room's sand. Its hue still comes from the light sections' photographs.
    */
@@ -794,6 +800,8 @@ export interface RoomPayload {
   grounds?: GroundPalette;
   /** RoomConfig.captionClears */
   captionClears?: boolean;
+  /** RoomConfig.mapDotClears */
+  mapDotClears?: boolean;
 }
 
 /** The colours of a room with grounds. Night is the live ambient; day is fixed per room. */

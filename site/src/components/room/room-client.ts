@@ -27,7 +27,16 @@ function setMapPhoto(maps: Iterable<HTMLElement>, p: ClientPhoto): void {
   for (const m of maps) {
     const dot = m.querySelector<SVGGElement>('[data-map-dot]');
     if (dot) {
+      // a dot hidden while no photograph was in view (rooms whose caption clears) lands on its place
+      // directly and fades in there, rather than travelling from where it was
+      const wasOff = dot.dataset.off !== undefined;
+      if (wasOff) dot.style.transition = 'none';
       dot.style.transform = `translate(${p.x}px, ${p.y}px)`;
+      if (wasOff) {
+        void (dot as SVGGElement).getBoundingClientRect();
+        dot.style.transition = '';
+        delete dot.dataset.off;
+      }
       dot.dataset.mapPhoto = p.id;
       dot.querySelector('[data-map-halo]')?.setAttribute('r', String(p.halo));
       // Ping once for every photo the map takes, even at the same place.
@@ -297,6 +306,8 @@ function mountRoom(root: HTMLElement): void {
   const clearActive = (): void => {
     if (active === null && now?.dataset.empty !== undefined) return;
     active = null;
+    // with no photograph in view the map shows no place either, where the room asks (RoomConfig.mapDotClears)
+    if (payload.mapDotClears) for (const m of railMaps) m.querySelector<SVGGElement>('[data-map-dot]')?.setAttribute('data-off', '');
     if (now) {
       now.dataset.empty = '';
       for (const sel of ['[data-now-title]', '[data-now-sig]', '[data-now-exp]']) {

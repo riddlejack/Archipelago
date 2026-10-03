@@ -201,6 +201,13 @@
       "confirmed_on": "2026-10-02"
     },
     {
+      "file": "@exports/abisko/abisko_fishing_hole_wide_2_after_v2.jpg",
+      "date": "2025-03-21",
+      "basis": "Lightroom export whose capture time is the panorama's, copied to the sub-second, so it says nothing of when this frame was taken; Jack: the same scene at the fishing hole on 21 March 2025, shown with no time",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-02"
+    },
+    {
       "file": "@exports/abisko/abisko_woman_under_aurora.jpg",
       "date": "2025-03",
       "basis": "Lightroom export with the capture data stripped; Jack: taken on the Abisko trip, March 2025",
