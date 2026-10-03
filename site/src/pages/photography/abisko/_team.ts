@@ -7,12 +7,15 @@
 // front with his camera up, and the musher on the runners. The drawing is in _team/.
 //
 // Staging: the team runs on its own clock, always left to right, always facing right; it never turns
-// round and never runs backwards. When the dog section comes into view it enters from off the left edge
-// of the photo column, leaders first, and crosses at a brisk trot; scrolling (either way) may quicken it a
-// little, within a narrow range, never more than a brief lope. If the visitor stops scrolling while it is
+// round and never runs backwards. It enters from off the left edge of the photo column, leaders first, and
+// crosses at a brisk trot; scrolling (either way) may quicken it a little, within a narrow range, never more
+// than a brief lope. When the strip comes into view (the first time, and each time it comes back after
+// having been off screen) the team is already under way: its clock and its place start ahead, as if it had
+// entered a couple of seconds earlier (HEAD_NOSE, headStart below), so the strip is never in view and empty,
+// however fast the visitor arrives. If the visitor stops scrolling while it is
 // in the middle of the column it eases to a stand there, so its dogs can be played with, and moves on when
 // they scroll again or after a while. It leaves fully off the right edge and, after a pause, enters again
-// from the left while the section is still in view. Standing, it comes alive: tails wag, a dog shakes off
+// from fully off the left while the section is still in view. Standing, it comes alive: tails wag, a dog shakes off
 // snow, one sits, the leaders look back at the musher, one lies down if left long enough; Jack lowers his
 // camera now and then.
 //
@@ -39,6 +42,21 @@ const TEAM_LEN = 12.3; // nose to the drag mat
 /** The team's pace, withers per second: a brisk trot, and at most a brief lope when the visitor scrolls fast. */
 const TROT = 2.5;
 const LOPE_MAX = 4.6;
+/**
+ * The head start (Jack, October 3: a visitor scrolling fast met an empty strip, the team still waiting beyond
+ * the left edge). When the strip comes into view the lead dog's nose is already this many units past the
+ * column's left edge: the two lead pairs wholly in the column and the third coming in, the rest of the team,
+ * the sled, Jack and the musher following in from the edge. The team is not moved there: its own entry is
+ * run, unseen, from beyond the edge at the trot until the nose is here (about two seconds of its clock), so
+ * the gait, the tug lines, the snow and the prints behind the dogs are what they would be had it been watched.
+ */
+const HEAD_NOSE = 4.6;
+/** The part of the strip the team is drawn in: from this many units above the ground (the musher's head). */
+const BAND_UP = 2.1;
+/** Steps of the head start run in one frame while the strip is still off screen (about 120 in all), and how
+ * far off, in screens, the strip is when that begins. */
+const HEAD_STEPS = 40;
+const HEAD_NEAR = 1.5;
 const VERB: Record<string, string> = { tilt: 'tilts its head', bow: 'play-bows', howl: 'howls', shake: 'shakes off the snow', lick: 'licks its nose', bark: 'barks', pant: 'pants and wags', hop: 'hops' };
 const DUR: Record<string, number> = { tilt: 1.5, bow: 1.7, howl: 2.3, shake: 1.2, lick: 1.4, bark: 1.3, pant: 2.2, hop: 1.4, wave: 1.9, jack: 1.7 };
 
@@ -166,6 +184,14 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
   // its own clock: off (waiting beyond the left edge), running, or standing in the middle
   let phase: 'off' | 'run' | 'stand' = 'off';
   let pauseT = 0.4;
+  // the strip has been out of view (or never seen): the next time it is seen the team is already under way
+  let ahead = true;
+  // ...and, while the strip is near but not yet seen, that head start has been run and drawn: the team waits
+  // in the canvas, its clock stopped, so the strip is not empty even if the page is shown a frame ahead of this
+  let ready = false;
+  // ...or is part-way through being run (a few steps a frame, so no frame pays for all of it)
+  let heading = false;
+  let headMs = 0; // what the last head start cost, ms (window.__teamState)
   let standT = 0;
   let stood = false;
   let sinceScroll = 99;
@@ -350,8 +376,58 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       puffs.push({ x, y: y - 0.06 * U, vx: -dir * (0.3 + Math.random() * 0.6) * U * strength, vy: -(0.15 + Math.random() * 0.3) * U, r: (0.1 + Math.random() * 0.08) * U, age: 0, life: 0.7 + Math.random() * 0.5 });
   };
 
-  // --- one frame of simulation and drawing ---
-  const run = (st: LayerState, dt: number, r: DOMRect) => {
+  /** Whether any of the team's band of the strip is on screen (the moving team's scale: the strip's height). */
+  const seenAt = (st: LayerState, r: DOMRect) => r.bottom > 0 && r.top + r.height * (1 - (0.16 + BAND_UP) * 0.245) < st.vh;
+  /** The strip has gone out of view: the team is back beyond the left edge, and due a head start. */
+  const gone = () => {
+    phase = 'off';
+    pauseT = 0.5;
+    ahead = true;
+    ready = false;
+    heading = false;
+    // only scrolling seen with the team counts toward its pace
+    lastScrollY = NaN;
+    scrollV = 0;
+  };
+  /**
+   * The head start: the team's own entry, run unseen. From beyond the left edge at its entering pace, at the
+   * trot (no scroll quickens it), a sixtieth of a second at a time on its own clock, until the lead dog's nose
+   * is HEAD_NOSE units into the column; nothing is drawn, everything else happens (the paws, the tails, the
+   * prints, the kicked snow, the musher's pedalling). At most `steps` of it in one call (it is spread over a
+   * few frames while the strip is still off screen, and finished at once if the strip is seen first); true
+   * once it is done.
+   */
+  const headStart = (st: LayerState, r: DOMRect, steps = 600) => {
+    ahead = false;
+    if (!(W > 0)) return true;
+    const t0 = performance.now();
+    const u = H * 0.245;
+    if (!heading) {
+      heading = true;
+      headMs = 0;
+      phase = 'run';
+      stood = false;
+      C = cl - (TEAM_LEN / 2) * u - 0.4 * u;
+      v = TROT * u * 0.8;
+      acc = 0;
+      prints.length = tracks.length = flecks.length = puffs.length = 0;
+    }
+    const h = 1 / 60;
+    const there = () => C + (TEAM_LEN / 2) * u >= cl + HEAD_NOSE * u;
+    for (let i = 0; i < steps && !there(); i++) {
+      clock += h;
+      run(st, h, r, true);
+    }
+    headMs += performance.now() - t0;
+    if (there()) heading = false;
+    return !heading;
+  };
+  const wantsHead = (st: LayerState, r: DOMRect) =>
+    (ahead || heading) && !dbg && !(forceStill || st.reducedMotion || st.vw < 768 || governor().tier >= TIER_MAX) && seenAt(st, r);
+
+  // --- one frame of simulation and drawing (`pre`: a step of the head start, simulated and not drawn) ---
+  const run = (st: LayerState, dt: number, r: DOMRect, pre = false) => {
+    const paint = !pre;
     const still = forceStill || st.reducedMotion || st.vw < 768 || governor().tier >= TIER_MAX;
     if (!still) ensureKeys();
     // the day ground is fixed for the room: read once, not every frame (a style read forces a recalc)
@@ -372,22 +448,27 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       C = placeOf(st, r.top);
       v = 0;
       acc = 0;
+    } else if (dt > 0 && pre) {
+      // a step of the head start: the entry at the trot, whatever the scroll is doing
+      const dv = TROT * U - v;
+      const nv = v + Math.max(-2.0 * U * dt, Math.min(2.2 * U * dt, dv));
+      acc = (nv - v) / dt;
+      v = nv;
+      C += v * dt;
     } else if (dt > 0) {
       // the scroll only nudges the pace: how fast, never which way
       const dy = Number.isFinite(lastScrollY) ? st.scrollY - lastScrollY : 0;
       lastScrollY = st.scrollY;
       sinceScroll = Math.abs(dy) > 0.5 ? 0 : sinceScroll + dt;
       scrollV += (Math.abs(dy) / dt - scrollV) * (1 - Math.exp(-dt / 0.5));
-      const inView = r.bottom > st.vh * 0.08 && r.top < st.vh * 0.9;
+      const inView = seenAt(st, r);
       if (!Number.isFinite(C)) C = startX;
-      if (!inView && phase !== 'off') {
-        // out of sight: back to the start, to enter again from the left
-        phase = 'off';
-        pauseT = 0.5;
-      }
+      // out of sight: back to the start; seen again, it is already under way (headStart, before this frame)
+      if (!inView) gone();
       if (phase === 'off') {
         C = startX;
         v = 0;
+        // come round after leaving on the right: from fully off the left, after its pause, as it always did
         if (inView && (pauseT -= dt) <= 0) {
           phase = 'run';
           stood = false;
@@ -510,23 +591,25 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
     jack.turn = jt >= 0 ? smooth(jt / 0.15) * smooth((1 - jt) / 0.15) : 0;
     jack.shutter = jt >= 0 && jt * DUR.jack > 0.5 ? jt * DUR.jack - 0.5 : -1;
 
-    // --- draw ---
+    // --- draw (a step of the head start draws nothing: `paint`) ---
     const L = lctx;
-    L.setTransform(1, 0, 0, 1, 0, 0);
-    L.clearRect(0, 0, layer.width, layer.height);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, cv.width, cv.height);
-    ctx.save();
-    ctx.scale(dpr, dpr);
-    ctx.beginPath();
-    ctx.rect(cl, 0, cr - cl, H);
-    ctx.clip();
+    if (paint) {
+      L.setTransform(1, 0, 0, 1, 0, 0);
+      L.clearRect(0, 0, layer.width, layer.height);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.beginPath();
+      ctx.rect(cl, 0, cr - cl, H);
+      ctx.clip();
+    }
 
     // the trail: runner tracks and paw prints, fading on the white
     for (let i = prints.length - 1; i >= 0; i--) if (now - prints[i].t > 7 || prints.length > 500) prints.splice(i, 1);
     for (let i = tracks.length - 1; i >= 0; i--) if (now - tracks[i].t > 10) tracks.splice(i, 1);
     ctx.lineCap = 'round';
-    for (let i = 1; i < tracks.length; i++) {
+    for (let i = 1; paint && i < tracks.length; i++) {
       const a = tracks[i - 1];
       const b = tracks[i];
       if (Math.abs(a.x - b.x) > 40 || a.dir !== b.dir) continue;
@@ -540,10 +623,11 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
         ctx.stroke();
       }
     }
-    for (const p of prints) drawPrint(ctx, p, U, 0.42 * (1 - (now - p.t) / 7));
+    if (paint) for (const p of prints) drawPrint(ctx, p, U, 0.42 * (1 - (now - p.t) / 7));
 
     // soft shadows on the snow under the dogs, the sled and the musher
     const shadow = (x: number, y: number, w: number, h: number, a: number) => {
+      if (!paint) return;
       ctx.globalAlpha = a;
       ctx.drawImage(shadowImg, x - w / 2, y - h / 2, w, h);
       ctx.globalAlpha = 1;
@@ -554,126 +638,129 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
     });
     shadow(tx(SLED_X - 1.9), gy, 4.2 * U, 0.2 * U, 0.2);
 
-    // --- the team, into its own layer: far dogs, gangline, sled, near dogs ---
-    L.lineCap = 'round';
-    L.lineJoin = 'round';
-    const base = new DOMMatrix().scale(dpr, dpr).translate(C, 0).scale(facing, 1).translate((TEAM_LEN / 2) * U, 0);
-    const lw = Math.max(0.022, 1.0 / U);
-    const lift = (id: FigureId) => (id === hoverId || id === focusId ? -0.035 : 0);
+    // --- the dogs' skeletons for this frame (this also moves the paws and the tails) ---
     const poses = dogs.map((d, i) => d.pose(g, lives[i], t + i * 0.37, dt));
-    const dogMat = (i: number) => {
-      const pair = i >> 1;
-      const far = i % 2 === 1;
-      const x = PAIR_X[pair] + (far ? FAR_DX : 0);
-      const s = far ? FAR_S : 1;
-      return base
-        .translate(x * U, gy + (far ? FAR_DY * U : 0) + lift(ids[i]) * U)
-        .scale(U * s, U * s);
-    };
-    // far dogs
-    for (const i of [1, 3, 5, 7]) {
-      const m = dogMat(i);
-      L.setTransform(m);
-      dogs[i].draw(L, poses[i], paper, lives[i].act || ids[i] === hoverId || ids[i] === focusId ? 0.06 : 0.24, lw * 0.9);
-      mats.set(ids[i], m);
-      if (dogs[i].hit) hitPaths.set(ids[i], dogs[i].hit!);
-    }
-    // the gangline and the tug lines: taut on the pull, slack standing
-    const taut = smooth(speed / 1.2);
-    L.setTransform(base.scale(U, U).translate(0, gy / U));
-    const red = `rgba(196,64,48,${(0.88).toFixed(2)})`;
-    const gl: Pt[] = [];
-    const sagY = (a: Pt, b: Pt, k: number): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + (1 - taut) * 0.09 * k];
-    const bridle: Pt = [SLED_X + 0.12, -0.2];
-    gl.push(bridle);
-    for (let p = 3; p >= 0; p--) {
-      const tug: Pt = [PAIR_X[p] - 0.42, -0.5 + FAR_DY * 0.4];
-      gl.push(sagY(gl[gl.length - 1], tug, 1), tug);
-      const neck: Pt = [PAIR_X[p] + 0.85, -0.62];
-      gl.push(sagY(tug, neck, 0.6), neck);
-    }
-    L.strokeStyle = red;
-    L.lineWidth = lw * 1.25;
-    L.beginPath();
-    L.moveTo(gl[0][0], gl[0][1]);
-    for (let i = 1; i < gl.length - 1; i += 2) L.quadraticCurveTo(gl[i][0], gl[i][1], gl[i + 1][0], gl[i + 1][1]);
-    L.stroke();
-    // far tugs, from each far dog's harness at the tail to the gangline
-    const tugLine = (i: number) => {
-      const pair = i >> 1;
-      const far = i % 2 === 1;
-      const P = poses[i];
-      const s = far ? FAR_S : 1;
-      const hx = PAIR_X[pair] + (far ? FAR_DX : 0);
-      const a = P.F(-0.16, -0.2);
-      const A: Pt = [hx + a[0] * s, (far ? FAR_DY : 0) + a[1] * s];
-      const B: Pt = [PAIR_X[pair] - 0.42, -0.5 + FAR_DY * 0.4];
-      L.beginPath();
-      L.moveTo(A[0], A[1]);
-      L.quadraticCurveTo((A[0] + B[0]) / 2, (A[1] + B[1]) / 2 + (1 - taut) * 0.07, B[0], B[1]);
-      L.stroke();
-    };
-    L.lineWidth = lw * 0.9;
-    L.strokeStyle = 'rgba(196,64,48,0.6)';
-    [1, 3, 5, 7].forEach(tugLine);
-    // the sled, Jack and the musher
-    const sm = base.translate(SLED_X * U, gy + lift('musher') * 0 * U).scale(U, U);
-    L.setTransform(sm);
-    sled.draw(L, musher, jack, paper, lw, t);
-    mats.set('musher', sm);
-    mats.set('jack', sm);
-    if (sled.musherHit) hitPaths.set('musher', sled.musherHit);
-    if (sled.jackHit) hitPaths.set('jack', sled.jackHit);
-    // near dogs, and their tugs over them
-    for (const i of [6, 4, 2, 0]) {
-      const m = dogMat(i);
-      L.setTransform(m);
-      dogs[i].draw(L, poses[i], paper, 0, lw);
-      mats.set(ids[i], m);
-      if (dogs[i].hit) hitPaths.set(ids[i], dogs[i].hit!);
-    }
-    L.setTransform(base.scale(U, U).translate(0, gy / U));
-    L.lineWidth = lw * 1.0;
-    L.strokeStyle = red;
-    [6, 4, 2, 0].forEach(tugLine);
-    // the howl, the bark: a few marks of the hand by the muzzle
-    dogs.forEach((d, i) => {
-      const P = poses[i];
-      if (P.howlK > 0.3 || P.barkK > 0.3) {
+    // --- the team, into its own layer: far dogs, gangline, sled, near dogs ---
+    if (paint) {
+      L.lineCap = 'round';
+      L.lineJoin = 'round';
+      const base = new DOMMatrix().scale(dpr, dpr).translate(C, 0).scale(facing, 1).translate((TEAM_LEN / 2) * U, 0);
+      const lw = Math.max(0.022, 1.0 / U);
+      const lift = (id: FigureId) => (id === hoverId || id === focusId ? -0.035 : 0);
+      const dogMat = (i: number) => {
+        const pair = i >> 1;
+        const far = i % 2 === 1;
+        const x = PAIR_X[pair] + (far ? FAR_DX : 0);
+        const s = far ? FAR_S : 1;
+        return base
+          .translate(x * U, gy + (far ? FAR_DY * U : 0) + lift(ids[i]) * U)
+          .scale(U * s, U * s);
+      };
+      // far dogs
+      for (const i of [1, 3, 5, 7]) {
         const m = dogMat(i);
         L.setTransform(m);
-        const [mx, my] = d.mouth;
-        L.strokeStyle = `rgba(22,26,34,${(0.5 * Math.max(P.howlK, P.barkK)).toFixed(3)})`;
-        L.lineWidth = lw * 0.6;
-        const n = P.howlK > 0.3 ? 3 : 2;
-        for (let k = 0; k < n; k++) {
-          const rr = 0.08 + k * 0.07 + ((t * 0.25) % 0.07);
-          L.beginPath();
-          if (P.howlK > 0.3) L.arc(mx, my, rr, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5);
-          else L.arc(mx, my, rr, -0.6, 0.6);
-          L.stroke();
-        }
+        dogs[i].draw(L, poses[i], paper, lives[i].act || ids[i] === hoverId || ids[i] === focusId ? 0.06 : 0.24, lw * 0.9);
+        mats.set(ids[i], m);
+        if (dogs[i].hit) hitPaths.set(ids[i], dogs[i].hit!);
       }
-    });
+      // the gangline and the tug lines: taut on the pull, slack standing
+      const taut = smooth(speed / 1.2);
+      L.setTransform(base.scale(U, U).translate(0, gy / U));
+      const red = `rgba(196,64,48,${(0.88).toFixed(2)})`;
+      const gl: Pt[] = [];
+      const sagY = (a: Pt, b: Pt, k: number): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + (1 - taut) * 0.09 * k];
+      const bridle: Pt = [SLED_X + 0.12, -0.2];
+      gl.push(bridle);
+      for (let p = 3; p >= 0; p--) {
+        const tug: Pt = [PAIR_X[p] - 0.42, -0.5 + FAR_DY * 0.4];
+        gl.push(sagY(gl[gl.length - 1], tug, 1), tug);
+        const neck: Pt = [PAIR_X[p] + 0.85, -0.62];
+        gl.push(sagY(tug, neck, 0.6), neck);
+      }
+      L.strokeStyle = red;
+      L.lineWidth = lw * 1.25;
+      L.beginPath();
+      L.moveTo(gl[0][0], gl[0][1]);
+      for (let i = 1; i < gl.length - 1; i += 2) L.quadraticCurveTo(gl[i][0], gl[i][1], gl[i + 1][0], gl[i + 1][1]);
+      L.stroke();
+      // far tugs, from each far dog's harness at the tail to the gangline
+      const tugLine = (i: number) => {
+        const pair = i >> 1;
+        const far = i % 2 === 1;
+        const P = poses[i];
+        const s = far ? FAR_S : 1;
+        const hx = PAIR_X[pair] + (far ? FAR_DX : 0);
+        const a = P.F(-0.16, -0.2);
+        const A: Pt = [hx + a[0] * s, (far ? FAR_DY : 0) + a[1] * s];
+        const B: Pt = [PAIR_X[pair] - 0.42, -0.5 + FAR_DY * 0.4];
+        L.beginPath();
+        L.moveTo(A[0], A[1]);
+        L.quadraticCurveTo((A[0] + B[0]) / 2, (A[1] + B[1]) / 2 + (1 - taut) * 0.07, B[0], B[1]);
+        L.stroke();
+      };
+      L.lineWidth = lw * 0.9;
+      L.strokeStyle = 'rgba(196,64,48,0.6)';
+      [1, 3, 5, 7].forEach(tugLine);
+      // the sled, Jack and the musher
+      const sm = base.translate(SLED_X * U, gy + lift('musher') * 0 * U).scale(U, U);
+      L.setTransform(sm);
+      sled.draw(L, musher, jack, paper, lw, t);
+      mats.set('musher', sm);
+      mats.set('jack', sm);
+      if (sled.musherHit) hitPaths.set('musher', sled.musherHit);
+      if (sled.jackHit) hitPaths.set('jack', sled.jackHit);
+      // near dogs, and their tugs over them
+      for (const i of [6, 4, 2, 0]) {
+        const m = dogMat(i);
+        L.setTransform(m);
+        dogs[i].draw(L, poses[i], paper, 0, lw);
+        mats.set(ids[i], m);
+        if (dogs[i].hit) hitPaths.set(ids[i], dogs[i].hit!);
+      }
+      L.setTransform(base.scale(U, U).translate(0, gy / U));
+      L.lineWidth = lw * 1.0;
+      L.strokeStyle = red;
+      [6, 4, 2, 0].forEach(tugLine);
+      // the howl, the bark: a few marks of the hand by the muzzle
+      dogs.forEach((d, i) => {
+        const P = poses[i];
+        if (P.howlK > 0.3 || P.barkK > 0.3) {
+          const m = dogMat(i);
+          L.setTransform(m);
+          const [mx, my] = d.mouth;
+          L.strokeStyle = `rgba(22,26,34,${(0.5 * Math.max(P.howlK, P.barkK)).toFixed(3)})`;
+          L.lineWidth = lw * 0.6;
+          const n = P.howlK > 0.3 ? 3 : 2;
+          for (let k = 0; k < n; k++) {
+            const rr = 0.08 + k * 0.07 + ((t * 0.25) % 0.07);
+            L.beginPath();
+            if (P.howlK > 0.3) L.arc(mx, my, rr, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5);
+            else L.arc(mx, my, rr, -0.6, 0.6);
+            L.stroke();
+          }
+        }
+      });
 
-    // the paper's tooth, knocked out of the ink
-    if (grainPat) {
-      L.setTransform(1, 0, 0, 1, 0, 0);
-      grainPat.setTransform(new DOMMatrix().translate(Math.round(C * dpr), 0).scale(dpr * 0.5, dpr * 0.5));
-      L.globalCompositeOperation = 'destination-out';
-      L.globalAlpha = 0.16;
-      L.fillStyle = grainPat;
-      L.fillRect(0, 0, layer.width, layer.height);
-      L.globalAlpha = 1;
-      L.globalCompositeOperation = 'source-over';
+      // the paper's tooth, knocked out of the ink
+      if (grainPat) {
+        L.setTransform(1, 0, 0, 1, 0, 0);
+        grainPat.setTransform(new DOMMatrix().translate(Math.round(C * dpr), 0).scale(dpr * 0.5, dpr * 0.5));
+        L.globalCompositeOperation = 'destination-out';
+        L.globalAlpha = 0.16;
+        L.fillStyle = grainPat;
+        L.fillRect(0, 0, layer.width, layer.height);
+        L.globalAlpha = 1;
+        L.globalCompositeOperation = 'source-over';
+      }
+      // the turn: a quick dip of the ink
+      const dip = flipT >= 0 ? Math.abs(flipT - 0.16) / 0.16 : 1;
+      ctx.globalAlpha = smooth(dip);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(layer, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    // the turn: a quick dip of the ink
-    const dip = flipT >= 0 ? Math.abs(flipT - 0.16) / 0.16 : 1;
-    ctx.globalAlpha = smooth(dip);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(layer, 0, 0);
-    ctx.globalAlpha = 1;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // --- snow kicked up: paws lifting at a trot and faster, the runners, a shake ---
     if (!still && dt > 0) {
@@ -717,6 +804,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       p.vy *= Math.exp(-dt * 2.2);
       p.x += p.vx * dt;
       p.y += p.vy * dt;
+      if (!paint) continue;
       const k = p.age / p.life;
       const rr = p.r * (1 + k * 1.6);
       ctx.globalAlpha = 0.45 * (1 - k) * smooth(k / 0.1);
@@ -742,12 +830,14 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
         flecks.splice(i, 1);
         continue;
       }
+      if (!paint) continue;
       const a = f.settled ? 0.4 * (1 - f.age / f.life) : 0.6;
       ctx.fillStyle = `rgba(138,160,192,${a.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(f.x, f.y, f.r, 0, TAU);
       ctx.fill();
     }
+    if (!paint) return;
     ctx.restore();
 
     // --- the keys follow their figures ---
@@ -784,6 +874,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       if (!lastSt) return;
       const n = Math.max(1, Math.round(ms / (1000 / 60)));
       const r = measure();
+      if (wantsHead(lastSt, r)) headStart(lastSt, r);
       for (let i = 0; i < n; i++) {
         clock += ms / 1000 / n;
         run(lastSt, ms / 1000 / n, r);
@@ -794,7 +885,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       if (!lastSt) return;
       run({ ...lastSt, vh: window.innerHeight, vw: window.innerWidth }, 0, measure());
     },
-    state: () => ({ C, v, facing, speed: Math.abs(v) / U, idle, U, cl, cr }),
+    state: () => ({ C, v, facing, speed: Math.abs(v) / U, idle, U, cl, cr, clock, ready, prints: prints.length, pokes: [...pokes.keys()], headMs }),
   };
   if (manual) (window as unknown as { __team: typeof api }).__team = api;
   // for checking the motion from outside (the captures read it): place, speed, facing
@@ -804,12 +895,29 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
   return (st: LayerState) => {
     lastSt = st;
     const r = strip.getBoundingClientRect();
-    if (r.bottom < -40 || r.top > st.vh + 40) {
+    const still = forceStill || st.reducedMotion || st.vw < 768 || governor().tier >= TIER_MAX;
+    const moving = !still && !dbg && !manual;
+    // off screen: nothing to draw; but the moving team is made ready from a screen and a half away (below)
+    if ((r.bottom < -40 || r.top > st.vh + 40) && !(moving && r.bottom > -st.vh * HEAD_NEAR && r.top < st.vh * (1 + HEAD_NEAR))) {
       lastT = st.now;
+      gone();
+      return;
+    }
+    if (moving && !seenAt(st, r)) {
+      // Near, not yet seen. The team is made ready once: its head start run (over three or four frames) and
+      // that frame drawn, then held with its clock stopped until its band of the strip is on screen (a fast
+      // scroll can show the page a frame or two before this code sees it there: the canvas must not be empty
+      // then).
+      lastT = st.now;
+      if (ready && Math.round(r.width) === W && Math.round(r.height) === H) return;
+      if (!heading) gone();
+      const rr = measure();
+      if (!headStart(st, rr, HEAD_STEPS)) return;
+      run(st, 0, rr);
+      ready = true;
       return;
     }
     const rr = measure();
-    const still = forceStill || st.reducedMotion || st.vw < 768 || governor().tier >= TIER_MAX;
     const dt = lastT ? Math.min(0.05, Math.max(0, (st.now - lastT) / 1000)) : 0;
     lastT = st.now;
     if (manual) return;
@@ -828,6 +936,10 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       poke(pokeQ);
       nextPoke = clock + 4;
     }
+    // into view: the team is already under way (its entry run unseen, on its own clock) before it is drawn;
+    // made ready on the way here, it simply runs on from that frame
+    if (wantsHead(st, rr)) headStart(st, rr);
+    ready = false;
     run(st, dt, rr);
   };
 }
