@@ -1,0 +1,79 @@
+---
+// Lab: the greening room's desert ground and its worm, alone, for Jack to choose how far the reference goes.
+// A Sahara dune field drawn in JavaScript (WebGL), true to his dune frames and the modelled wind of the
+// afternoon he took them, with three frozen worm states over it.
+//   ?worm=off (default) | sign | breach | maw
+//   ?t=<seconds>   pins the clock (for stills)
+//   ?compare=1     his photograph c00955f50e28 on the left, the drawn field on the right, at the same height
+//   ?caption=0     hides the line of record
+// The photograph is read at render time from the thread's scratch copy (or the triage cache) and inlined as
+// a data URL; nothing is added under public/.
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { RECORD, kmhToMph, cToF } from './_greening-dunes';
+
+const candidates = [
+  '/private/tmp/claude-501/-Users-jackriddle-Documents-ChatGPT-Personal-Website/4e20ec57-83c3-4e66-81ea-a0a70aaa71ce/scratchpad/exec-dunes/photo-c00955f50e28.jpg',
+  resolve(process.cwd(), '../tools/triage/cache/thumbs/c00955f50e28.jpg'),
+  resolve(process.cwd(), 'tools/triage/cache/thumbs/c00955f50e28.jpg'),
+];
+const photoPath = candidates.find((p) => existsSync(p));
+const photo = photoPath ? `data:image/jpeg;base64,${readFileSync(photoPath).toString('base64')}` : '';
+const PHOTO_AR = 1200 / 560;
+
+const mph = (k: number) => Math.round(kmhToMph(k));
+const caption = `Drawn in JavaScript from the modelled record of the dunes at 4 pm GMT on April 3, 2025: wind ${mph(RECORD.windKmh)} mph from the southwest, gusting ${mph(RECORD.gustKmh)} mph, ${Math.round(cToF(RECORD.tempC))} °F, humidity ${RECORD.humidityPct}%.`;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Dunes (lab)</title>
+    <style define:vars={{ ar: PHOTO_AR }}>
+      html, body { margin: 0; height: 100%; background: rgb(214, 220, 211); overflow: hidden; }
+      body { font: 400 13px/1.45 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; }
+      .field { position: fixed; inset: 0; }
+      .caption { position: fixed; left: 28px; top: 22px; margin: 0; max-width: 62ch; color: rgba(58, 52, 40, 0.86); }
+      body.compare { background: #161514; }
+      body.compare .field { position: absolute; inset: auto; left: 50vw; top: calc(50vh - 25vw / var(--ar)); width: 50vw; height: calc(50vw / var(--ar)); }
+      .photo { display: none; }
+      body.compare .photo { display: block; position: absolute; left: 0; top: calc(50vh - 25vw / var(--ar)); width: 50vw; height: calc(50vw / var(--ar)); object-fit: cover; }
+      body.compare .caption { color: rgba(235, 230, 220, 0.7); }
+      .labels { display: none; }
+      body.compare .labels { display: flex; position: absolute; left: 0; right: 0; top: calc(50vh + 25vw / var(--ar) + 10px); color: rgba(235, 230, 220, 0.7); }
+      .labels span { width: 50vw; padding: 0 12px; box-sizing: border-box; }
+      astro-dev-toolbar { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <img class="photo" alt="Jack's photograph of the dunes, sand blowing off the crests (c00955f50e28)" data-src={photo} />
+    <div class="field" role="img" aria-label="Sahara dunes, drawn in JavaScript, sand streaming off the crests"></div>
+    <div class="labels"><span>Photograph (c00955f50e28)</span><span>Drawn</span></div>
+    <p class="caption">{caption}</p>
+    <script>
+      import { mountDunes } from './_greening-dunes';
+      import { WORM_STATES, type WormState } from './_greening-worm';
+      const q = new URLSearchParams(location.search);
+      const w = q.get('worm') as WormState | null;
+      const worm: WormState = w && WORM_STATES.includes(w) ? w : 'off';
+      const tq = q.get('t');
+      const t = tq != null && tq !== '' && Number.isFinite(Number(tq)) ? Number(tq) : null;
+      if (q.get('compare') === '1') {
+        document.body.classList.add('compare');
+        const img = document.querySelector<HTMLImageElement>('.photo')!;
+        if (img.dataset.src) img.src = img.dataset.src;
+      }
+      if (q.get('caption') === '0') document.querySelector('.caption')?.remove();
+      // the dev server's toolbar would sit over the drawing in the stills
+      const dropToolbar = () => document.querySelectorAll('astro-dev-toolbar').forEach((e) => e.remove());
+      dropToolbar(); setTimeout(dropToolbar, 1500);
+      const host = document.querySelector<HTMLElement>('.field')!;
+      const debug = Number(q.get('debug') || 0);
+      const go = () => mountDunes(host, { worm, t, debug, onReady: () => document.documentElement.setAttribute('data-ready', '1') });
+      if (document.readyState === 'complete') requestAnimationFrame(go);
+      else addEventListener('load', () => requestAnimationFrame(go), { once: true });
+    </script>
+  </body>
+</html>
