@@ -4,14 +4,13 @@
 // cliff), along OpenStreetMap's paths (pipeline/australia_mountains.py writes walk.json). Drawn true to scale, one foot
 // across for one foot down. The dot marks the photograph in view where its place is known (only the tripod photograph
 // is: for the others there is simply no dot). The shoes stand on the steps, about where Untitled-34 was
-// taken (approximate): Jack left them on a rock there. A hover or focus on them settles a lace, lets a drip fall, and
-// shows his line (a draft, local builds only, until he approves it). _mountains-walk.ts runs it.
+// taken (approximate): Jack left them there. A hover or focus on them settles a lace, lets a drip fall, and shows his
+// line (the same as the ending's, _Ending.astro). _mountains-walk.ts runs it.
 import walk from '../../../atmosphere/records/generated/australia/walk.json';
 import { feetText } from '../../../components/ledger/units';
 import { PHOTO } from './_room';
 import About from './_About.astro';
 
-const local = (process.env.PUBLISH ?? '') !== '1';
 const VW = 280;
 const VH = 132;
 const X0 = 12;
@@ -80,16 +79,7 @@ const ft = (m: number) => feetText(m, 10);
   </div>
   <div class="walk__line-box" id="walk-shoes-line" data-walk-story hidden>
     <canvas class="walk__vignette" data-walk-vignette role="img" aria-label="Ink and wash drawing: a pair of wet trail shoes on a sandstone step, one tipped on its side against the other, laces loose, a puddle and a fern beside them"></canvas>
-    {
-      local ? (
-        <>
-          <p class="walk__badge">Draft text, not yet approved by Jack. Shown in local builds only.</p>
-          <p class="walk__story">Left on a rock by the steps on the way down. I never found them again, and walked out barefoot in the dark.</p>
-        </>
-      ) : (
-        <p class="walk__story walk__story--plain">His shoes, left on the steps (the place is approximate).</p>
-      )
-    }
+    <p class="walk__story">On the way down the steps I took my shoes off because they were soaked, and I never found them again. I walked out barefoot in the dark.</p>
   </div>
   <About label="About this walk" class="walk__about">
     <p>
@@ -244,14 +234,6 @@ const ft = (m: number) => feetText(m, 10);
     margin: 0 0 8px;
     border-radius: 2px;
     box-shadow: 0 1px 0 rgb(255 255 255 / 0.05), 0 3px 10px rgb(0 0 0 / 0.3);
-  }
-  /* local builds only: a plain small-caps line in the muted ink */
-  .walk__badge {
-    margin: 0 0 5px;
-    color: var(--ink-muted);
-    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    font-variant-caps: all-small-caps;
-    letter-spacing: 0.06em;
   }
   .walk__story {
     margin: 0;

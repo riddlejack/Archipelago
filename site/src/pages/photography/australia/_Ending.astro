@@ -6,25 +6,17 @@
 // shoes and brings them in; the night is _mountains-valley.ts's (ENDING), which under reduced motion and on phones
 // draws one still night into this beat's own canvas.
 //
-// The line is Jack's draft (as in the rail's walk profile, _Profile.astro): shown, under the same plain small-caps
-// note, in local builds only until he approves it. A published build shows the shoes alone.
+// The line is Jack's own (October 3), the same as the shoes' story in the rail's walk profile (_Profile.astro).
 import { SLOTS } from './_room';
-
-const local = (process.env.PUBLISH ?? '') !== '1';
 ---
 
 <div class="au-slot au-slot--ending end" data-au-slot={SLOTS.ending.name} style={`height:${SLOTS.ending.vh}vh`}>
   <canvas class="end__night" data-ending-night aria-hidden="true"></canvas>
   <div class="end__close" data-ending-close>
     <canvas class="end__shoes" data-ending-shoes role="img" aria-label="Ink drawing: a pair of trail shoes left on a step, one standing, the other tipped on its side against it, laces loose"></canvas>
-    {
-      local && (
-        <div class="end__words">
-          <p class="end__badge">Draft text, not yet approved by Jack. Shown in local builds only.</p>
-          <p class="end__line">Left on a rock by the steps on the way down. I never found them again, and walked out barefoot in the dark.</p>
-        </div>
-      )
-    }
+    <div class="end__words">
+      <p class="end__line">On the way down the steps I took my shoes off because they were soaked, and I never found them again. I walked out barefoot in the dark.</p>
+    </div>
   </div>
 </div>
 
@@ -67,13 +59,6 @@ const local = (process.env.PUBLISH ?? '') !== '1';
     max-width: 27em;
     padding-bottom: calc(var(--w) * 1.22 / 3.1 * 0.44 - 0.45em);
     font-size: clamp(19px, 1.35vw, 26px);
-  }
-  .end__badge {
-    margin: 0 0 8px;
-    color: var(--ink-muted);
-    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    font-variant-caps: all-small-caps;
-    letter-spacing: 0.06em;
   }
   .end__line {
     margin: 0;

@@ -30,10 +30,12 @@ const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMa
 const ground = groundPalette(content.photos.filter((p) => lightIds.has(p.id)), room.dayGround);
 const title = 'Australia · Photography · Jack Riddle';
 // The library ledger: the readers in the frame as shot, counted by eye (Untitled-6: about 65 at the desks, besides
-// a few visitors standing at the back), and the frame's exposure.
+// a few visitors standing at the back), and the frame's exposure. Two are left in the edit: the reader, and the
+// sleeper of the next row, whom Jack added at the back. A hover, focus or tap on the line swaps it for the note.
 const lone = content.photos.find((p) => p.id === PHOTO.lone)!;
 const shutter = Number(lone.exposure.shutter_s);
-const ledger = ['about 65 readers', 'one left in the edit', `1/${Math.round(1 / shutter)} s`, `f/${lone.exposure.aperture}`, `ISO ${lone.exposure.iso}`];
+const ledger = ['about 65 readers', 'two left in the edit', `1/${Math.round(1 / shutter)} s`, `f/${lone.exposure.aperture}`, `ISO ${lone.exposure.iso}`];
+const ledgerNote = 'Two: the reader, and a man in orange asleep at the back of the room. He is the sleeper in the photograph below. I added him here.';
 const payload = layerPayload();
 ---
 
@@ -51,7 +53,10 @@ const payload = layerPayload();
       <LibraryEntry slot="library-entry" />
       <SleeperPair slot="sleeper-pair" />
       <Compare slot="compare-32" pair="library-32" photo={PHOTO.lone} alt={{ original: 'the reading room full of readers, as shot', edit: 'the reading room with one reader left' }} />
-      <p slot="ledger-library" class="au-ledger" data-room-photo={PHOTO.lone}>{ledger.join(' · ')}</p>
+      <p slot="ledger-library" class="au-ledger" data-room-photo={PHOTO.lone} tabindex="0">
+        <span class="au-ledger__line">{ledger[0]} · <span class="au-ledger__two">{ledger[1]}</span> · {ledger.slice(2).join(' · ')}</span>
+        <span class="au-ledger__note">{ledgerNote}</span>
+      </p>
       <WaterTitle slot={SLOTS.water.name} />
       <CoastLead slot="coast-lead" />
       <div slot={SLOTS.gull.name} class="au-slot au-slot--gull" data-au-slot={SLOTS.gull.name} aria-hidden="true"></div>
@@ -175,14 +180,57 @@ const payload = layerPayload();
   .room[data-room='australia'] .visit > .au-slot--plan + .photo {
     margin-top: 0;
   }
-  /* The library ledger: one line under the comparison's row. */
+  /* The library ledger: one line under the comparison's row. Its note shares the line's one grid cell, so the line is
+     as tall as the taller of the two at every width and nothing below moves when they swap. A hover on either text
+     (the note takes the pointer only while it shows), a keyboard focus, or a tap on a touch screen fades the line out
+     and the note in, in place; a moment's delay first, so a pointer passing over does nothing. Both stay readable to a
+     screen reader (the note is transparent, not hidden). */
   .room[data-room='australia'] .au-ledger {
+    display: grid;
+    justify-items: start;
     margin: 0;
     padding: 2px 24px 4px;
     font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.02em;
     color: var(--ink-muted);
+    outline: none;
+  }
+  .room[data-room='australia'] .au-ledger > span {
+    grid-area: 1 / 1;
+  }
+  .room[data-room='australia'] .au-ledger__two {
+    text-decoration: underline dotted 1px;
+    text-decoration-color: color-mix(in oklab, currentColor 70%, transparent);
+    text-underline-offset: 3px;
+  }
+  .room[data-room='australia'] .au-ledger__line {
+    transition: opacity 220ms ease 120ms;
+  }
+  .room[data-room='australia'] .au-ledger__note {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms ease;
+  }
+  .room[data-room='australia'] .au-ledger:is(:focus-visible, :has(> span:hover)) .au-ledger__line {
+    opacity: 0;
+    transition: opacity 160ms ease 80ms;
+  }
+  .room[data-room='australia'] .au-ledger:is(:focus-visible, :has(> span:hover)) .au-ledger__note {
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity 240ms ease 200ms;
+  }
+  @media (hover: none) {
+    .room[data-room='australia'] .au-ledger:focus .au-ledger__line {
+      opacity: 0;
+      transition: opacity 160ms ease;
+    }
+    .room[data-room='australia'] .au-ledger:focus .au-ledger__note {
+      opacity: 1;
+      pointer-events: auto;
+      transition: opacity 240ms ease 120ms;
+    }
   }
   @media (max-width: 959px) {
     .room[data-room='australia'] .au-ledger {
