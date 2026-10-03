@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sort and pick</title>
+<style>
+  :root{color-scheme:dark;--bg:#0d0d0d;--sf:#1a1a19;--ink:#f2f2ee;--ink2:#b9b8b0;--mut:#7d7c76;--ring:rgba(255,255,255,.12);--star:#f0c040;--use:#2fbf71;--skip:#d64545;--place:#4a90e2;--sel:#ffffff}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,sans-serif}
+  header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--ring);padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  header h1{font-size:16px;margin:0 8px 0 0;font-weight:600}
+  select,button,input{font:inherit;color:var(--ink);background:var(--sf);border:1px solid var(--ring);border-radius:8px;padding:6px 10px}
+  button{cursor:pointer}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  .stat{color:var(--ink2);margin-left:auto;font-variant-numeric:tabular-nums}
+  .help{color:var(--mut);font-size:12px;flex-basis:100%}
+  main{padding:6px 16px 90px}
+  .group{margin-top:18px}
+  .ghead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--ring);margin-bottom:10px;position:sticky;top:var(--head,92px);background:var(--bg);z-index:3}
+  .ghead h2{font-size:15px;margin:0;font-weight:600}.ghead .n{color:var(--mut)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+  .card{background:var(--sf);border:2px solid var(--ring);border-radius:10px;overflow:hidden;outline:none;position:relative}
+  .card:focus{border-color:var(--ink2)}
+  .card.selected{border-color:var(--sel);box-shadow:0 0 0 2px var(--sel) inset}
+  .card img{display:block;width:100%;aspect-ratio:3/2;object-fit:contain;background:#000;cursor:zoom-in}
+  .card .m{padding:8px 10px 2px;font-size:12px;color:var(--ink2);display:flex;justify-content:space-between;gap:8px}
+  .card .m b{color:var(--ink);font-weight:500}
+  .card .x{padding:0 10px;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
+  .card .p,.card .b{display:flex;gap:4px;padding:7px 10px 0;flex-wrap:wrap}
+  .card .b{padding-bottom:10px;align-items:center}
+  .card .p button{padding:3px 8px;font-size:11.5px;border-radius:999px}
+  .card .b button{padding:5px 9px;font-size:12px}
+  .card .b input{flex:1;min-width:80px;padding:5px 8px;font-size:12px}
+  .p button.on{background:var(--place);border-color:var(--place);color:#fff}
+  .p button.guess{border:1px dashed var(--place);color:#9cc4f2}
+  button.st.on{background:var(--star);border-color:var(--star);color:#000}button.us.on{background:var(--use);border-color:var(--use);color:#000}button.sk.on{background:var(--skip);border-color:var(--skip);color:#fff}
+  .card.star{border-color:var(--star)}.card.use{border-color:var(--use)}.card.skip{opacity:.45}
+  .card.selected.star,.card.selected.use{border-color:var(--sel)}
+  .tag{display:inline-block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;border-radius:999px;border:1px solid var(--ring);color:var(--ink2);margin-left:6px}
+  .tag.todo{border-color:var(--place);color:#9cc4f2}
+  #batch{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:6;background:var(--sf);border:1px solid var(--ink2);border-radius:12px;padding:10px 14px;display:none;gap:6px;align-items:center;flex-wrap:wrap;max-width:94vw;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+  #batch.on{display:flex}#batch b{margin-right:6px}#batch .sep{width:1px;align-self:stretch;background:var(--ring);margin:0 4px}
+  dialog{border:0;background:transparent;padding:0;max-width:96vw;max-height:96vh}dialog img{max-width:96vw;max-height:96vh;display:block}dialog::backdrop{background:rgba(0,0,0,.92)}
+</style></head><body>
+<header>
+  <h1>Sort and pick</h1>
+  <div class="tabs" id="modes"></div>
+  <select id="room" hidden></select>
+  <label class="help" style="flex-basis:auto"><input type="checkbox" id="todo"> only what still needs an answer</label>
+  <span class="stat" id="stat"></span>
+  <span class="help" id="help"></span>
+</header>
+<main id="main"></main>
+<div id="batch"></div>
+<dialog id="dlg"><img id="dlgimg" alt=""></dialog>
+<script>
+const $=s=>document.querySelector(s);
+let IDX=null, ANS={}, mode='album', room=null, selected=new Set(), anchor=null, ORDER=[];
+const PICKS=[['star','st','★ Prominent','P'],['use','us','Use','U'],['skip','sk','Skip','X']];
+const esc=t=>String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const ans=id=>ANS[id]||{};
+const placeOf=f=>ans(f.id).place||'';           // confirmed place ('' = not yet answered)
+const placeName=p=>(IDX.places.find(x=>x[0]===p)||[p,p])[1];
+function fmt(f){ const e=f.exposure||{}; const ex=[e.t?(e.t>=1?e.t+'s':'1/'+Math.round(1/e.t)):null,e.f?'f/'+e.f:null,e.iso?'ISO '+Math.round(e.iso):null,e.mm?Math.round(e.mm)+'mm':null].filter(Boolean).join(' · '); return [f.dt?f.dt.slice(0,16).replace(/^(\d+):(\d+):(\d+)/,'$1-$2-$3'):null,ex].filter(Boolean).join(' · '); }
+async function load(){
+  IDX=await (await fetch('/api/sort-index')).json(); ANS=await (await fetch('/api/sort')).json();
+  room=(location.hash.match(/room=([\w-]+)/)||[])[1]||IDX.rooms[0][0]; if(/mode=pick/.test(location.hash)) mode='pick';
+  $('#room').innerHTML=IDX.rooms.map(r=>`<option value="${r[0]}">${esc(r[1])}</option>`).join(''); $('#room').value=room;
+  render();
+}
+function items(){ if(mode==='album') return IDX.album; const trips=(IDX.rooms.find(r=>r[0]===room)||[,,[]])[2]; return IDX.picks.filter(f=>trips.includes(f.trip)).sort((a,b)=>trips.indexOf(a.trip)-trips.indexOf(b.trip)||(a.dt||'').localeCompare(b.dt||'')); }
+function needs(f){ return mode==='album'?!placeOf(f):!ans(f.id).pick; }
+function render(){
+  const all=items(); const done=all.filter(f=>!needs(f)).length; const stars=all.filter(f=>ans(f.id).pick==='star').length;
+  $('#modes').innerHTML=`<button data-m="album" class="${mode==='album'?'on':''}">Sort the SD-card album <span style="opacity:.6">${IDX.album.length}</span></button><button data-m="pick" class="${mode==='pick'?'on':''}">Pick the prominent ones</button>`;
+  $('#modes').querySelectorAll('button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;selected.clear();anchor=null;history.replaceState(null,'',`#mode=${mode}&room=${room}`);render();});
+  $('#room').hidden=mode!=='pick';
+  $('#stat').textContent=mode==='album'?`${done} of ${all.length} placed · ${stars} prominent`:`${all.length} photographs · ${stars} prominent · ${done} answered`;
+  $('#help').textContent=mode==='album'
+    ?'Each day has a guessed place (dashed). "Yes, all of these" confirms a whole day; fix the odd ones with the buttons on the card. Click a card to select, shift-click for a range, then keys 1 to 9 and 0 set the place · P prominent · U use · X skip · click the photograph to zoom · Esc clears.'
+    :'Mark the one or two photographs per place that should lead. P prominent · U use · X skip · click the photograph to zoom. Everything saves as you click.';
+  const list=$('#todo').checked?all.filter(needs):all;
+  const groups=[]; const key=f=>mode==='album'?(f.date||'no date'):f.trip;
+  for(const f of list){ let g=groups.find(g=>g.k===key(f)); if(!g) groups.push(g={k:key(f),a:[]}); g.a.push(f); }
+  ORDER=list.map(f=>f.id);
+  $('#main').innerHTML=groups.map(g=>{
+    const guess=mode==='album'?(g.a.find(f=>f.guess)||{}).guess||'':'';
+    const open=g.a.filter(f=>!placeOf(f)).length;
+    const head=mode==='album'
+      ?`<h2>${esc(g.k)}</h2><span class="n">${g.a.length} photographs${open?` · ${open} not placed`:' · all placed'}</span>${guess&&open?`<button class="yes" data-k="${g.k}" data-p="${guess}">Yes, all of these are ${esc(placeName(guess))}</button>`:''}<select class="all" data-k="${g.k}"><option value="">set the whole day to…</option>${IDX.places.map(p=>`<option value="${p[0]}">${esc(p[1])}</option>`).join('')}</select>`
+      :`<h2>${esc(g.k)}</h2><span class="n">${g.a.length} photographs</span>`;
+    return `<section class="group"><div class="ghead">${head}</div><div class="grid">${g.a.map(card).join('')}</div></section>`; }).join('')||'<p class="help" style="padding:30px 0">Nothing left here.</p>';
+  wire(); batchBar();
+}
+function card(f){ const a=ans(f.id), pk=a.pick||'', pl=placeOf(f);
+  const src=f.source==='album'?`/sort-thumbs/${f.id}.jpg`:`/thumbs/${f.id}.jpg`;
+  const places=mode==='album'?`<div class="p">${IDX.places.map(p=>`<button data-p="${p[0]}" class="${pl===p[0]?'on':(!pl&&f.guess===p[0]?'guess':'')}">${esc(p[1])}</button>`).join('')}</div>`:'';
+  const tag=mode==='album'?(pl?'':'<span class="tag todo">not placed</span>'):`<span class="tag">${esc({keep:'keep',edit:'edits needed',maybe:'maybe',stack:'stack'}[f.mark]||'')}</span>`;
+  return `<div class="card ${pk} ${selected.has(f.id)?'selected':''}" tabindex="0" data-id="${f.id}"><img loading="lazy" src="${src}" alt="${esc(f.name)}"><div class="m"><b>${esc(f.name.split('__')[0])}</b><span>${tag}</span></div><div class="x">${esc(fmt(f))}</div>${places}<div class="b">${PICKS.map(([v,c,l])=>`<button class="${c} ${pk===v?'on':''}" data-pick="${v}">${l}</button>`).join('')}<input placeholder="note" value="${esc(a.note||'')}"></div></div>`; }
+function byId(id){ return (mode==='album'?IDX.album:IDX.picks).find(f=>f.id===id); }
+function body(f,extra){ return {id:f.id,source:f.source,file:f.name,camera_date:f.date||(f.dt||'').slice(0,10).replace(/:/g,'-'),path:f.path,...extra}; }
+function targets(f){ return selected.size&&selected.has(f.id)?[...selected].map(byId).filter(Boolean):[f]; }
+function wire(){
+  document.querySelectorAll('.card').forEach(el=>{ const f=byId(el.dataset.id);
+    el.querySelectorAll('.p button').forEach(b=>b.onclick=ev=>{ev.stopPropagation();save(targets(f).map(t=>body(t,{place:b.dataset.p})));});
+    el.querySelectorAll('.b button').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const v=b.dataset.pick;save(targets(f).map(t=>body(t,{pick:ans(f.id).pick===v?'':v})));});
+    const inp=el.querySelector('input'); inp.onchange=e=>save([body(f,{note:e.target.value})],true); inp.onkeydown=e=>e.stopPropagation(); inp.onclick=e=>e.stopPropagation();
+    el.querySelector('img').onclick=ev=>{ev.stopPropagation();$('#dlgimg').src=ev.target.src;$('#dlg').showModal();};
+    el.onclick=ev=>{ if(ev.target.closest('button,input,img')) return; select(f.id,ev.shiftKey); };
+  });
+  document.querySelectorAll('.yes').forEach(b=>b.onclick=()=>save(IDX.album.filter(f=>(f.date||'no date')===b.dataset.k&&!placeOf(f)).map(f=>body(f,{place:f.guess||b.dataset.p}))));
+  document.querySelectorAll('.all').forEach(s=>s.onchange=()=>{ if(s.value) save(IDX.album.filter(f=>(f.date||'no date')===s.dataset.k).map(f=>body(f,{place:s.value}))); });
+}
+function select(id,range){
+  if(range&&anchor!==null&&ORDER.includes(anchor)){ const a=ORDER.indexOf(anchor), b=ORDER.indexOf(id); const [lo,hi]=a<b?[a,b]:[b,a]; for(let i=lo;i<=hi;i++) selected.add(ORDER[i]); }
+  else { if(selected.has(id)) selected.delete(id); else selected.add(id); anchor=id; }
+  document.querySelectorAll('.card').forEach(c=>c.classList.toggle('selected',selected.has(c.dataset.id))); batchBar();
+}
+function batchBar(){ const n=selected.size, b=$('#batch'); b.classList.toggle('on',n>0); if(!n) return;
+  b.innerHTML=`<b>${n} selected</b>`+(mode==='album'?IDX.places.map((p,i)=>`<button data-p="${p[0]}">${(i+1)%10} ${esc(p[1])}</button>`).join('')+'<span class="sep"></span>':'')+PICKS.map(([v,c,l])=>`<button class="${c}" data-pick="${v}">${l}</button>`).join('')+'<button id="bclear">Clear</button>';
+  const sel=()=>[...selected].map(byId).filter(Boolean);
+  b.querySelectorAll('[data-p]').forEach(x=>x.onclick=()=>save(sel().map(f=>body(f,{place:x.dataset.p}))));
+  b.querySelectorAll('[data-pick]').forEach(x=>x.onclick=()=>save(sel().map(f=>body(f,{pick:x.dataset.pick}))));
+  $('#bclear').onclick=clearSel; }
+function clearSel(){ selected.clear(); anchor=null; document.querySelectorAll('.card.selected').forEach(c=>c.classList.remove('selected')); batchBar(); }
+async function save(bodies,quiet){ if(!bodies.length) return; const y=scrollY; let ok=false;
+  try{ const r=await fetch('/api/sort',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(bodies)}); ok=r.ok; }catch(e){}
+  if(!ok){ alert('NOT saved: the server did not answer. Nothing was changed on screen. Start it again with tools/triage/sort.sh'); return; }
+  for(const b of bodies) ANS[b.id]={...(ANS[b.id]||{}),...b};
+  if(quiet) return; selected.clear(); anchor=null; render(); scrollTo(0,y); }
+document.addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT'||e.metaKey||e.ctrlKey) return;
+  if(e.key==='Escape'){ if($('#dlg').open) $('#dlg').close(); else clearSel(); return; }
+  const el=document.activeElement&&document.activeElement.closest?document.activeElement.closest('.card'):null; const f=el?byId(el.dataset.id):null;
+  const t=selected.size?[...selected].map(byId).filter(Boolean):(f?[f]:[]); if(!t.length) return;
+  const k=e.key.toLowerCase(); const pick={p:'star',u:'use',x:'skip'}[k];
+  if(pick){ e.preventDefault(); save(t.map(f=>body(f,{pick:ans(t[0].id).pick===pick?'':pick}))); }
+  else if(mode==='album'&&/^[0-9]$/.test(k)){ e.preventDefault(); const p=IDX.places[(+k+9)%10]; if(p) save(t.map(f=>body(f,{place:p[0]}))); } });
+$('#room').onchange=e=>{room=e.target.value;history.replaceState(null,'',`#mode=${mode}&room=${room}`);render();};
+$('#todo').onchange=render; $('#dlg').onclick=()=>$('#dlg').close();
+new ResizeObserver(()=>document.documentElement.style.setProperty('--head',$('header').offsetHeight+'px')).observe($('header'));
+load();
+</script></body></html>

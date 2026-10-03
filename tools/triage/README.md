@@ -30,3 +30,16 @@ pipeline/.venv/bin/python tools/triage/to_selection.py && pipeline/run.sh
 ```
 
 Then the existing curation page (`tools/curation/curate.sh`) shows the kept photos with full renditions for the final marks (people, final version).
+
+## Sort and pick (added October 3, 2026)
+
+A second page for two jobs the triage page does not do: placing a loose album whose photographs belong to several trips, and marking which photographs should lead a room.
+
+```bash
+tools/triage/sort.sh            # builds the index on first run, then serves http://127.0.0.1:8772/
+tools/triage/sort.sh --rebuild  # after the album or the triage marks change
+```
+
+- **Sort the SD-card album:** every file in `~/Desktop/Additional abroad flicks` (RAWs; previews are the embedded JPEGs at 2000 px), grouped by camera date, each day with a guessed place from the 2025 itinerary (`DATE_GUESS` in `sort_build.py`). One button confirms a day; buttons on a card or keys 1 to 9 and 0 fix single photographs (`PLACES`). Other albums: `sort_build.py --album DIR`.
+- **Pick the prominent ones:** the photographs already marked keep, edits needed, maybe or stack in triage, grouped by room (`ROOMS`), with Prominent, Use and Skip. The same three buttons are on the album cards.
+- Answers write to `content/photography/sort.csv` as they are clicked: `place` (vienna, morocco, mallorca, malta, cinque-terre, rome-vatican, hallstatt, meteora, athens, other) and `pick` (star, use, skip). A room thread reads its own rows from there. Nothing is moved or copied; the RAWs stay where they are until Jack edits and exports them.
