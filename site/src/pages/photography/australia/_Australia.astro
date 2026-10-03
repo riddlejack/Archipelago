@@ -21,6 +21,7 @@ import CoastLead from './_CoastLead.astro';
 import WaterTitle from './_WaterTitle.astro';
 import Chart from './_Chart.astro';
 import Ambient from './_Ambient.astro';
+import Ending from './_Ending.astro';
 import { PHOTO, SLOTS, australiaRoom } from './_room';
 import { layerPayload } from './_records';
 
@@ -58,6 +59,7 @@ const payload = layerPayload();
       <Flipbook slot="flipbook" />
       <div slot={SLOTS.fog.name} class="au-slot au-slot--gap" data-au-slot={SLOTS.fog.name} aria-hidden="true"></div>
       <Valley slot={SLOTS.valley.name} />
+      <Ending slot={SLOTS.ending.name} />
       <Rail slot="instrument" />
       <Profile slot="instrument" />
       <PlanRail slot="instrument" />

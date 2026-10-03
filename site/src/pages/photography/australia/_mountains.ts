@@ -4,7 +4,8 @@
 //   computed altitude through the timed photographs to night after civil dusk (below);
 // - the valley in fog: the arrival scene at the head of the section, then the section's backdrop, on that ground, to
 //   its foot (_mountains-valley.ts; it also takes the rail away while the scene fills the screen);
-// - the walk down and the shoes in the rail (_mountains-walk.ts);
+// - the walk down and the shoes in the rail (_mountains-walk.ts), and the shoes again in the room's ending, the
+//   section's last screen, as the valley goes to night (_ending.ts);
 // - rain on the lens (lab/_australia-rain.ts, below): the one layer over the photographs.
 // Each runs on its own clock and stops while it is off screen. Everything else is behind or between the photographs.
 // (The exposure band, _mountains-falls*.ts and _Exposure.astro, is paused, October 2: nothing here mounts it.)
@@ -18,6 +19,7 @@ import { mountFog } from './_mountains-fog';
 import type { RGB } from './_mountains-cloud';
 import { minutesOf, sunAlt } from './_mountains-sun';
 import { mountWalk } from './_mountains-walk';
+import { mountEnding } from './_ending';
 import { mountValley, type Hour, type ValleyData } from './_mountains-valley';
 // The records come as separate fetches after first paint.
 import valleyUrl from '../../../atmosphere/records/generated/australia/valley.json?url';
@@ -244,6 +246,8 @@ registerRoomLayer('australia', {
       frames.push((s) => walk.frame(s, isDark(s)));
       wantFns.push(() => walk.wants());
     }
+    // the ending: the shoes on a step at night (its night is the valley's)
+    mountEnding(hosts.room);
     // the valley
     const vHost = document.querySelector<HTMLElement>('[data-au-slot="valley"]');
     if (vHost) {

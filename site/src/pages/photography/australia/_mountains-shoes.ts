@@ -13,6 +13,8 @@ const rgba = (c: RGB, a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)
 export interface Style {
   paper: boolean;
   ink: RGB;
+  /** the pen's half-width in the drawing's units (default 0.0068 on paper, 0.02 pale: the rail's mark is drawn small) */
+  weight?: number;
 }
 export const PAPER: Style = { paper: true, ink: [26, 28, 33] };
 export const PALE: Style = { paper: false, ink: [226, 221, 209] };
@@ -37,7 +39,7 @@ export function drawShoes(g: CanvasRenderingContext2D, style: Style, t: number, 
   const ink = style.ink;
   const I = (a: number) => rgba(ink, a);
   const paper = style.paper;
-  const lw = paper ? 0.0068 : 0.02;
+  const lw = style.weight ?? (paper ? 0.0068 : 0.02);
   const swing = t >= 0 ? Math.exp(-t * 1.5) * Math.sin(t * 7.2) : 0;
 
   // --- the step: a block of sandstone, its top a little uneven, bedding lines on its face, a wet patch under the shoes

@@ -12,12 +12,15 @@
 // section's backdrop, and the lead and the first photographs come straight up over it. The backdrop is the same valley
 // at dusk, in its own dark palette (BACKDROP below: deep blue ridges stepping back, the fog between them the palest
 // thing in it, a deep slate sky), behind the lead, the photographs and the rail (back with the photographs), to the
-// section's foot.
+// section's foot: through its closing beat (_Ending.astro, the shoes and Jack's line, a screen with no photograph), at
+// whose foot it fades onto the room's night ground.
 //
 // Over the title the afternoon is replayed on its own clock from 2 pm on 19 March 2026, four and a half minutes of the
 // record a second of the valley being visible (it starts when the fog first thins off it and pauses while it is off
 // screen), to 4:28 pm, the section's first photograph, where it waits; behind the photographs the section's own clock
-// carries it on (the ground's: the photographs' corrected times, civil dusk at the section's foot). The fog's depth,
+// carries it on (the ground's: the photographs' corrected times, civil dusk at the section's foot); as the closing beat
+// comes up the screen it runs on from there to night (ENDING below), through the record's last hours: the low cloud
+// closing in after seven, the fog up toward the rim, the sky through dusk to the end of nautical twilight. The fog's depth,
 // the visibility, the rain and the low cloud follow the hourly modelled record (ECMWF IFS through Open-Meteo, eased
 // between hours): the shower between two and three draws rain veils and hides the far ridges; the fog rises as the air
 // saturates and fills the valley toward the rim by seven, when the low cloud closes in; the sky dims to dusk by the
@@ -35,7 +38,8 @@
 // angle (the camera's vertical scale), and the About says so.
 //
 // Reduced motion and phones: one still frame at 5:40 pm, drawn once, pinned to the screen while the scene holds (no
-// backdrop: the photographs follow on the section's ground).
+// backdrop: the photographs follow on the section's ground); and one at night, drawn once with it and copied into the
+// closing beat's own canvas, filling the beat, its sky and its floor fading into the ground above and below.
 //
 // Debug: ?valley=17:40 holds the replay at that local time; ?valley=still draws the still frame.
 import { minutesOf, sunAlt } from './_mountains-sun';
@@ -704,7 +708,8 @@ export class ValleyRenderer {
  *   the screen and comes up over lead0..lead1, the first row of photographs entering under it as the title finishes
  *   going (no stretch of the backdrop alone). The rail comes back once the backdrop is at rail[1] of its way (and goes
  *   again under rail[0]).
- * - The backdrop stays to the section's foot and fades out, all at once, as that foot rises from end[0] to end[1].
+ * - The backdrop stays to the section's foot (the foot of its closing beat) and fades out, all at once, as that foot
+ *   rises from end[0] to end[1].
  * - The composition: over the title, the highest crest under the title's columns lies skyGap below the title; in the
  *   backdrop, the skyline as it mostly runs across the window (the median crest) lies at `low` of the screen (the
  *   ridges fill the lower two thirds of the window).
@@ -765,6 +770,26 @@ export function railGone(a: number, back: number, was: boolean): boolean {
 export const REPLAY = { from: 14 * 60, to: 16 * 60 + 28, rate: 4.5 };
 export const replayMinute = (t: number) => Math.min(REPLAY.to, REPLAY.from + Math.max(0, t) * REPLAY.rate);
 
+/**
+ * The section's closing beat (_Ending.astro, a screen tall, the section's last item): while its top rises from `from`
+ * to `to` of the screen's height (from the foot of the screen to its top) the valley's clock runs on from the section's
+ * to night, the sun `nightAlt` degrees down (the end of nautical twilight; the backdrop's last key), so the beat is at
+ * night once it fills the screen.
+ */
+export const ENDING = { from: 1, to: 0.04, nightAlt: -12 };
+/** The local minute the sun goes down through an altitude (the computed track, interpolated). */
+export function minuteAtAlt(track: { local: string; altitude_deg: number }[], alt: number): number {
+  for (let i = 1; i < track.length; i++) {
+    const a = track[i - 1];
+    const b = track[i];
+    if (a.altitude_deg >= alt && b.altitude_deg < alt) {
+      const k = (a.altitude_deg - alt) / (a.altitude_deg - b.altitude_deg);
+      return minutesOf(a.local) + k * (minutesOf(b.local) - minutesOf(a.local));
+    }
+  }
+  return minutesOf(track[track.length - 1].local);
+}
+
 /** At most this many pixels in the valley's canvas, whatever the window (it is soft: the browser scales it up). */
 const MAX_PIXELS = 2e6;
 /** The room's governor (components/room/governor.ts), tier by tier: the canvas's scale against MAX_PIXELS, then the
@@ -809,6 +834,10 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
   const clockEls = [...host.querySelectorAll<HTMLElement>('[data-valley-clock]')];
   const titleEl = host.querySelector<HTMLElement>('[data-valley-title]');
   const capEl = host.querySelector<HTMLElement>('[data-valley-cap]');
+  // the closing beat, and its own canvas for the still night (reduced motion, phones)
+  const endEl = section?.querySelector<HTMLElement>('[data-au-slot="ending"]') ?? null;
+  const nightEl = endEl?.querySelector<HTMLCanvasElement>('[data-ending-night]') ?? null;
+  const nightMin = minuteAtAlt(opts.track, ENDING.nightAlt);
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   canvas.className = 'au-valley';
@@ -831,7 +860,7 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
   let near = false;
   let lastOp = '';
   let gone = false;
-  const state = { minute: REPLAY.from, title: 0, lead: 0, valley: 0, back: 0, rho: 0, a: 0, shift: 0, moved: '', railGone: false };
+  const state = { minute: REPLAY.from, title: 0, lead: 0, valley: 0, back: 0, night: 0, rho: 0, a: 0, shift: 0, moved: '', railGone: false };
 
   const setClock = (min: number, w: Weather) => {
     const txt = `${clockText(min)} · humidity ${Math.round(w.rh)}% · ${rainWord(w)}`;
@@ -929,6 +958,10 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
       // the fog's place; without the fog, the same place from the scene's own rectangle (it sits right under the gap)
       const a = opts.fogA() ?? 2.3 - rho;
       const foot = section ? section.getBoundingClientRect().bottom : rect.bottom;
+      // the closing beat's way up the screen: 0 until its top shows at the foot of the screen, 1 once it fills it
+      const endTop = endEl ? endEl.getBoundingClientRect().top / V : Infinity;
+      const night = smooth((ENDING.from - endTop) / (ENDING.from - ENDING.to));
+      state.night = night;
       const now = sceneAt(a, rho, V, sceneH, foot, opts.fogStill());
       state.title = now.title;
       state.lead = now.lead;
@@ -949,6 +982,7 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
         canvas.style.opacity = lastOp = '';
         if (still) frameEl.prepend(canvas);
         else if (opts.sky) opts.sky.appendChild(canvas);
+        if (nightEl && !still) nightEl.style.display = '';
       }
       layout(st.vw, V);
       if (still) {
@@ -960,6 +994,16 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
           // at the foot
           Object.assign(canvas.style, { position: 'sticky', display: 'block', top: '0', left: 'auto', marginLeft: `${-rect.left}px`, width: `${st.vw}px`, height: `${V}px`, pointerEvents: 'none', zIndex: '0' });
           r.resize(st.vw, V, Math.min(Math.min(2, window.devicePixelRatio || 1), Math.sqrt(MAX_PIXELS / Math.max(1, st.vw * V))));
+          // the closing beat's night first, copied into its own canvas: the backdrop's composition and palette at night,
+          // filling the beat (a screen tall, the window wide, under the rail where there is one), its sky fading in from
+          // the ground above and its floor's fog sinking into the ground below
+          if (nightEl) {
+            render(nightMin, 11.0, st.vw, V, lowShift, [0, 0.3 * V, 0.62 * V, V - 4], 1, 1);
+            nightEl.width = canvas.width;
+            nightEl.height = canvas.height;
+            nightEl.getContext('2d')?.drawImage(canvas, 0, 0);
+            Object.assign(nightEl.style, { display: 'block', left: `${-rect.left}px`, width: `${st.vw}px` });
+          }
           const bottom = V - 4;
           render(pinned ?? STILL_AT, 11.0, st.vw, V, titleShift, [-2 * V, -V, bottom - 0.35 * V, bottom], 1, 0);
           stillKey = key;
@@ -1007,7 +1051,8 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
       state.shift = shift;
       const rm = replayMinute(replayT);
       const sm = opts.sectionMinute();
-      const min = pinned ?? (sm === null ? rm : rm + (Math.max(rm, sm) - rm) * now.back);
+      const base = sm === null ? rm : rm + (Math.max(rm, sm) - rm) * now.back;
+      const min = pinned ?? base + (Math.max(base, nightMin) - base) * night;
       state.minute = min;
       // (the edges are off the canvas: nothing fades at the top, no fog foot)
       render(min, driftT, st.vw, V, shift, [-2 * V, -V, 2 * V, 3 * V], 1, now.back);

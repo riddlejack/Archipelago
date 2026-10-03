@@ -10,6 +10,7 @@
 //   gull-cameo    a strip of the same height in THE CLIFFTOP group, above its last row (the gull turns up there once)
 //   fog           inside the 130vh gap between the coast and the mountains
 //   valley        a band at the head of the mountains section
+//   ending        a full screen at the foot of the mountains section, after its last photograph (the room's last beat)
 //   rail: map, plan, chart, profile (one instrument per section, the map on the opener, in the rail under the caption; _Rail.astro)
 import type { RoomConfig, RoomItem } from '../../../components/room/room';
 import { content, type Photo } from '../../../lib/content';
@@ -80,6 +81,7 @@ export const SLOTS = {
   gull: { name: 'gull', px: 160 },
   fog: { name: 'fog', gapVh: 130 },
   valley: { name: 'valley', vh: 200 }, // the arrival scene's spacer (_Valley.astro, SCENE in _mountains-valley.ts)
+  ending: { name: 'ending', vh: 100 }, // the room's last beat, the shoes at night (_Ending.astro; ENDING in _mountains-valley.ts)
   rail: ['map', 'plan', 'chart', 'profile'],
 } as const;
 
@@ -224,9 +226,11 @@ export function australiaRoom(): RoomConfig {
           { kind: 'photo', id: PHOTO.silk },
           // (the exposure band under Untitled-8 is paused, October 2: _Exposure.astro and _mountains-falls*.ts unused)
           // No clean (non-Log) phone clip of the falls is on disk, so the tripod photograph pairs with a long exposure
-          // and the closer long exposure ends the section at full width.
+          // and the closer long exposure is the section's last photograph, at full width.
           { kind: 'row', cells: [{ id: PHOTO.longExposure }, { id: PHOTO.tripod }] },
           { kind: 'photo', id: PHOTO.zoomed },
+          // the ending: one screen with no photograph, the valley going to night behind the shoes and Jack's line
+          { kind: 'slot', name: SLOTS.ending.name },
         ],
       },
       { id: 'colophon', ground: 'dark', items: [{ kind: 'slot', name: 'colophon' }] },
