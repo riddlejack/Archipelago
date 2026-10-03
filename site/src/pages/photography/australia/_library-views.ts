@@ -1,19 +1,29 @@
-// Where Jack stood for each library photograph, and which way he looked: read from the photographs and his own
-// account (review, October 1, 2026, which gave positions as on a clock face), so approximate. Plan units as in
-// _library-plan.ts (the octagon's apothem is 1, y up; 12 o'clock is up, so 6 o'clock is -90°, 10:30 is 135°; the
-// desks run toward the corners, the tables sit on the wedges' centre lines at k·45°).
+// Where Jack stood for each library photograph, and which way he looked, on the room as the 1912 plan draws it
+// (_library-plan.ts: G, PLACES; the plan's 12 o'clock is east, 9 o'clock north, 6 o'clock the west door). The places
+// themselves live in _library-plan.ts PLACES, so the drawn plan, the rail's plan and these views share one set.
+// How each was read (October 3, 2026), approximate:
 //
-// - Untitled-32, the lone reader from above (and Untitled-6, nine seconds earlier, and the four-fold made from it):
-//   the reader sits at the table at 6 o'clock; the camera is on the gallery just to the right of her (seen from
-//   the centre), looking in over her table toward the dais, which sits right of the frame's middle; the desk that
-//   runs toward the camera is the one down the right of the frame.
-// - Untitled-37, a reader under the green lamps: the same reader at her table, from the floor, a little to the
-//   left of the gallery viewpoint and closer to her table, the dais to the right of the frame.
-// - Untitled-30, the one sleeper (and Untitled-7 as shot, and its four-fold): the man in orange at the table at 10:30
-//   (one table round from noon; he is in the background of Untitled-32, three tables back from the reader); the camera
-//   is on the gallery at 10:30, directly behind him, looking in toward the centre.
+// - The sides of the room. The 1912 plan gives the dais two flights of steps, on its north and south faces. In
+//   Untitled-7 (the sleeper, as shot) the camera looks straight up one flight, so the sleeper's table is on the
+//   north-south axis; in Untitled-6 and -32 (the lone reader from the gallery) the steps are at the dais's left and
+//   right ends, so her table is on the east-west axis; in Untitled-37 the far wall behind the dais is one of the four
+//   main faces (a door under a pediment, the loggia's balustrade above), with a diagonal face's balcony to its left.
+//   So the two tables are a quarter of the room apart. Which pair of sides (reader west and sleeper north, or reader
+//   east and sleeper south) the photographs cannot settle; Jack's own clock (October 1: the reader at 6, the sleeper
+//   toward 10, behind him from the top left) chooses west and north. The orange sleeper in Untitled-32 is Jack's
+//   composite, so his place there is not evidence.
+// - The lone reader from above (Untitled-32, Untitled-6 nine seconds earlier, and the four-fold made from it): she
+//   sits at the table on the west wedge's centre line. The camera: fitted to the photograph (her head, the table's
+//   two lamp posts and the dais's centre, by a pinhole model; 67 px RMS on a 1,440 px frame), on the first gallery
+//   (about 15 ft up) over the west wall a little south of the door (plan angle -80°), looking 8° left of the dais and
+//   17° down.
+// - The reader under the green lamps (Untitled-37): the same reader at her table (Jack, October 1: from a little further left, a floor lower, nearer her table); fitted the same way, 60 px RMS: on the floor by the
+//   west wall, nearer the door (-86°), looking 14° left of the dais.
+// - The one sleeper (Untitled-30, and Untitled-7 as shot, and its four-fold): the man in orange at the outer end of
+//   the table on the north wedge's centre line; the camera on the gallery over the north door, directly behind him,
+//   looking at the dais.
 // The lens: 30 mm on the D7500's DX sensor (45 mm equivalent), about 43° across.
-import { G } from './_library-plan';
+import { PLACES, type Station } from './_library-plan';
 import { PHOTO } from './_room';
 
 export interface View {
@@ -27,30 +37,18 @@ export interface View {
   level: 'gallery' | 'floor';
 }
 
-const D = Math.PI / 180;
-const polar = (r: number, deg: number) => [r * Math.cos(deg * D), r * Math.sin(deg * D)] as const;
-const toward = (x: number, y: number, tx: number, ty: number) => Math.atan2(ty - y, tx - x) / D;
-const FOV = (2 * Math.atan(23.5 / 2 / 30)) / D; // DX width 23.5 mm, 30 mm lens
+const FOV = (2 * Math.atan(23.5 / 2 / 30) * 180) / Math.PI; // DX width 23.5 mm, 30 mm lens
 
-/** the subjects' tables (plan units): the reader's at 6 o'clock, the sleeper's at 10:30 */
+/** the two people, plan units */
 export const SUBJECTS = {
-  reader: { x: 0, y: -G.tableR, label: 'the reader' },
-  sleeper: { x: G.tableR * Math.cos(135 * D), y: G.tableR * Math.sin(135 * D), label: 'the sleeper' },
+  reader: { ...PLACES.reader, label: 'the reader' },
+  sleeper: { ...PLACES.sleeper, label: 'the sleeper' },
 };
 
-const A: View = (() => {
-  const [x, y] = polar(1.0, -74);
-  return { x, y, dir: toward(x, y, 0, 0) + 9, fov: FOV, where: 'from the gallery', level: 'gallery' };
-})();
-const C: View = (() => {
-  const [x, y] = polar(0.86, -81);
-  // facing the reader's table with the dais to the right of the frame
-  return { x, y, dir: toward(x, y, 0, 0) + 14, fov: FOV, where: 'from the floor', level: 'floor' };
-})();
-const B: View = (() => {
-  const [x, y] = polar(1.0, 135);
-  return { x, y, dir: toward(x, y, 0, 0), fov: FOV, where: 'from the gallery', level: 'gallery' };
-})();
+const view = (s: Station): View => ({ x: s.x, y: s.y, dir: s.dir, fov: FOV, where: s.level === 'gallery' ? 'from the gallery' : 'from the floor', level: s.level });
+const A = view(PLACES.gallery);
+const C = view(PLACES.floor);
+const B = view(PLACES.sleeperGallery);
 
 export const VIEWS: Record<string, View> = {
   [PHOTO.lone]: A,

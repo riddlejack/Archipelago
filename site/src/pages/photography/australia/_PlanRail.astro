@@ -1,9 +1,10 @@
 ---
-// The reading room's plan, small, in the rail while the library is in view: the octagon, the dais, the desks and
-// tables as the passage draws them, and where Jack stood for the photograph in view with the cone of his lens
-// (read by eye from each photograph: approximate, as its About says). _Rail.astro moves it into the rail and shows it
-// while the library is across the middle of the screen; _library-rail.ts swings the cone to each photograph.
-import { G } from './_library-plan';
+// The reading room's plan, small, in the rail while the library is in view: the room as the passage draws it, from
+// the architects' 1912 plan (_library-plan.ts: G, tables(), PLACES; east up, north to the left, the west door at the
+// foot), and where Jack stood for the photograph in view with the cone of his lens (read from each photograph against
+// that plan: approximate, as its About says). _Rail.astro moves it into the rail and shows it while the library is
+// across the middle of the screen; _library-rail.ts swings the cone to each photograph.
+import { G, tables as roomTables } from './_library-plan';
 import { VIEWS, SUBJECTS } from './_library-views';
 import About from './_About.astro';
 
@@ -14,6 +15,7 @@ const CY = S * 1.12 + 4;
 const HGT = Math.round(CY + S * 1.2 + 4); // room under the octagon for the reader's label
 const P = (x: number, y: number) => [CX + x * S, CY - y * S];
 const f = (n: number) => n.toFixed(1);
+const D = Math.PI / 180;
 const oct = (r: number) => {
   // faces at 0°, 45°, ...: corners at 22.5° + k·45°, at r / cos 22.5°
   const rc = r / Math.cos(Math.PI / 8);
@@ -25,30 +27,46 @@ const oct = (r: number) => {
     }).join('') + 'Z'
   );
 };
+// the room's wall with its four doors (a gap in the middle of each main face)
+const wall = Array.from({ length: 8 }, (_, k) => {
+  const a = k * 45 * D;
+  const run = (t0: number, t1: number) => {
+    const p0 = P(Math.cos(a) - t0 * Math.sin(a), Math.sin(a) + t0 * Math.cos(a));
+    const p1 = P(Math.cos(a) - t1 * Math.sin(a), Math.sin(a) + t1 * Math.cos(a));
+    return `M${f(p0[0])} ${f(p0[1])}L${f(p1[0])} ${f(p1[1])}`;
+  };
+  const c = Math.tan(Math.PI / 8);
+  return k % 2 === 0 ? run(-c, -G.door) + run(G.door, c) : run(-c, c);
+}).join('');
 const spokes = Array.from({ length: 8 }, (_, k) => {
   const a = ((22.5 + k * 45) * Math.PI) / 180;
   const [x0, y0] = P(G.spokeIn * Math.cos(a), G.spokeIn * Math.sin(a));
   const [x1, y1] = P(G.spokeOut * Math.cos(a), G.spokeOut * Math.sin(a));
   return `M${f(x0)} ${f(y0)}L${f(x1)} ${f(y1)}`;
 }).join('');
-const tables = Array.from({ length: 8 }, (_, k) => {
-  const a = k * 45;
-  const [x, y] = P(G.tableR * Math.cos((a * Math.PI) / 180), G.tableR * Math.sin((a * Math.PI) / 180));
-  return { x: f(x), y: f(y), rot: f(-a) };
+const tables = roomTables().map((t) => {
+  const [x, y] = P(t.x, t.y);
+  return { x: f(x), y: f(y), rot: f(-t.deg) };
 });
 const views = Object.fromEntries(Object.entries(VIEWS).map(([id, v]) => [id, { x: v.x, y: v.y, dir: v.dir, fov: v.fov, level: v.level }]));
 const geometry = { W, S, CX, CY };
-// how far out from its table each label sits (plan units): the sleeper's in the corner past the gallery's diagonal,
-// the reader's just outside the room under her table, clear of the desks
-const OUT: Record<string, number> = { reader: 0.56, sleeper: 0.2 };
+// each label's place (plan units) and anchor: the reader's just outside the room under her table (past the west door,
+// clear of the desks), the sleeper's outside the north wall, above the room's north-east diagonal
+const LABEL: Record<string, { x: number; y: number; anchor: string }> = {
+  reader: { x: 0, y: -1.22, anchor: 'middle' },
+  sleeper: { x: -0.8, y: -0.94, anchor: 'end' },
+};
 const subj = Object.entries(SUBJECTS).map(([key, t]) => {
   const [x, y] = P(t.x, t.y);
-  // the label outward from the centre, away from the desks
-  const ax = t.x / Math.hypot(t.x, t.y);
-  const ay = t.y / Math.hypot(t.x, t.y);
-  const k = OUT[key] ?? 0.2;
-  const [lx, ly] = P(t.x + ax * k, t.y + ay * k);
-  return { x: f(x), y: f(y), lx: f(lx), ly: f(ly), label: t.label, anchor: ax < -0.3 ? 'end' : ax > 0.3 ? 'start' : 'middle' };
+  const l = LABEL[key];
+  const [lx, ly] = P(l.x, l.y);
+  // a hairline from the person to just above the label's near end
+  const ex = l.anchor === 'end' ? l.x - 0.03 : l.x;
+  const ey = l.y + 0.13;
+  const d = Math.hypot(ex - t.x, ey - t.y);
+  const [ax, ay] = P(t.x + ((ex - t.x) / d) * 0.04, t.y + ((ey - t.y) / d) * 0.04);
+  const [bx, by] = P(ex, ey);
+  return { x: f(x), y: f(y), lx: f(lx), ly: f(ly), label: t.label, anchor: l.anchor, leader: `M${f(ax)} ${f(ay)}L${f(bx)} ${f(by)}` };
 });
 ---
 
@@ -62,8 +80,9 @@ const subj = Object.entries(SUBJECTS).map(([key, t]) => {
         <stop offset="1" stop-color="#f1e2c4" stop-opacity="0.02" />
       </radialGradient>
     </defs>
-    <path class="lplan__wall" d={oct(1)} />
-    <path class="lplan__gallery" d={oct(1.06)} />
+    <path class="lplan__floor" d={oct(1)} />
+    <path class="lplan__wall" d={wall} />
+    <path class="lplan__gallery" d={oct(0.905)} />
     <path class="lplan__desks" d={spokes} />
     {tables.map((t) => <rect class="lplan__table" x={-G.tableHalfLen * S} y={-G.tableHalf * S} width={G.tableHalfLen * 2 * S} height={G.tableHalf * 2 * S} transform={`translate(${t.x} ${t.y}) rotate(${t.rot})`} />)}
     <path class="lplan__dais" d={oct(G.dais)} />
@@ -72,6 +91,7 @@ const subj = Object.entries(SUBJECTS).map(([key, t]) => {
     </g>
     {subj.map((t) => (
       <g class="lplan__subj">
+        <path class="lplan__leader" d={t.leader} />
         <circle cx={t.x} cy={t.y} r="2.2" />
         <text x={t.lx} y={t.ly} text-anchor={t.anchor}>{t.label}</text>
       </g>
@@ -80,12 +100,11 @@ const subj = Object.entries(SUBJECTS).map(([key, t]) => {
   </svg>
   <About label="About this plan" class="lplan__about">
     <p>
-      The room as the large plan in this section draws it: from my photographs, not surveyed. The dot is where I stood, a ring on the gallery
-      above the floor (the dashed line), filled on the floor; the wedge is what my lens took in, 30 mm on a cropped sensor, about 43° across. A
-      four-fold takes the dot and wedge of the frame it was made from. I read each place and direction by eye from the photograph, so they are
-      approximate.
+      The room as the architects drew it in 1912, east at the top, the door from Swanston Street at the foot. The dot is where I stood, a
+      ring on the gallery (inside the dashed line), filled on the floor; the wedge is what my lens took in, 30 mm on a cropped sensor, about
+      43° across. I placed each one from the photograph against the plan (the dais's steps tell which way I faced), so they are approximate.
     </p>
-    <p>Look behind the reader: the sleeper in orange is three tables back.</p>
+    <p>The man in orange behind the reader is the sleeper from further down; the plan marks where he sat that evening.</p>
   </About>
 </figure>
 
@@ -108,10 +127,21 @@ const subj = Object.entries(SUBJECTS).map(([key, t]) => {
     height: auto;
     overflow: visible;
   }
-  .lplan__wall {
+  .lplan__floor {
     fill: color-mix(in oklab, #0e1217 70%, transparent);
+    stroke: none;
+  }
+  .lplan__wall {
+    fill: none;
     stroke: color-mix(in oklab, var(--ink) 34%, transparent);
     stroke-width: 0.9;
+    stroke-linecap: square;
+  }
+  .lplan__leader {
+    fill: none;
+    stroke: var(--ink-muted);
+    stroke-opacity: 0.6;
+    stroke-width: 0.6;
   }
   .lplan__gallery {
     fill: none;
@@ -123,7 +153,7 @@ const subj = Object.entries(SUBJECTS).map(([key, t]) => {
     fill: none;
     stroke: #d98a3e;
     stroke-opacity: 0.85;
-    stroke-width: 5.4;
+    stroke-width: 6.2;
     stroke-linecap: butt;
   }
   .lplan__table {

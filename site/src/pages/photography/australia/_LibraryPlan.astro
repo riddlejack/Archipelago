@@ -4,11 +4,14 @@
 // It also loads the library's layer (_library.ts: the plan, the live kaleidoscope, the rail's plan and light
 // meter, the library's ground) after first paint.
 //
-// Sources for the room's facts: State Library Victoria, "La Trobe Reading Room"
+// Sources for the room (all listed with links and rights in _library-plan.ts SOURCES): the plan is measured from Bates
+// Peebles & Smart's contract drawing "Fittings in New Reading Room" (7 June 1912, State Library Victoria H2010.69/64,
+// out of copyright); State Library Victoria, "La Trobe Reading Room"
 // (https://www.slv.vic.gov.au/visit/our-magnificent-spaces/la-trobe-reading-room): octagonal, opened in 1913,
 // six storeys high, 320 readers, radiating desks with green glass shades; State Library Victoria blog, "A
-// Melbourne icon turns 100 today" (https://blogs.slv.vic.gov.au/news/exhibitions/a-melbourne-icon-turns-100-today):
-// the dome 34.75 m in diameter and in height, opened 14 November 1913.
+// Melbourne icon turns 100 today" (https://blogs.slv.vic.gov.au/news/exhibitions/a-melbourne-icon-turns-100-today)
+// and the Library's history guide (https://guides.slv.vic.gov.au/slvhistory/dome): the dome 34.75 m (114 ft) in
+// diameter and in height, opened 14 November 1913. The 1912 drawing measures 113.8 ft across the octagon's flats.
 const DOME_M = 34.75;
 const domeFt = Math.round(DOME_M / 0.3048);
 ---
@@ -24,7 +27,7 @@ const domeFt = Math.round(DOME_M / 0.3048);
     data-plan-focus
     tabindex="0"
     role="img"
-    aria-label="A plan of the La Trobe Reading Room, drawn in fine line: the octagon, the central dais, the desks radiating from it, their green lamps coming on. Arrow keys move a light across the room that switches the lamps on."
+    aria-label="A plan of the La Trobe Reading Room after the architects' 1912 drawing, in fine line: the octagon and its doors, the central dais with its two flights of steps, eight long desks radiating from it and three tables in each space between them, their green lamps coming on, and where the reader and the sleeper sat. Arrow keys move a light across the room that switches the lamps on."
   >
   </div>
   <div class="plan__text">
@@ -33,10 +36,11 @@ const domeFt = Math.round(DOME_M / 0.3048);
       <summary><span>About this</span><svg class="au-about__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8"></path></svg></summary>
       <div class="au-about__body">
         <p>
-          A plan drawn from my photographs from the gallery and the floor, not surveyed: the desks, chairs and lamps are where the
-          photographs put them, near enough. The lamps come on as you move across the room, and by themselves, until every one is lit,
-          as it was when I photographed it. An octagon under a dome {domeFt} feet across, opened in 1913, with seats for 320 readers.
-          Sources are in the colophon.
+          The room as its architects drew it: Bates Peebles &amp; Smart's plan of the desks and chairs, June 1912, which the State Library
+          keeps, measured and redrawn, east at the top and the door from Swanston Street at the foot. An octagon {domeFt} feet
+          ({DOME_M} m) across under its dome, opened in 1913. Where the reader and the sleeper sat, and where I stood, I placed from my
+          photographs, so those are approximate. The lamps come on as you move across the room, and by themselves, until every one is
+          lit, as it was that evening. Sources are in the colophon.
         </p>
       </div>
     </details>

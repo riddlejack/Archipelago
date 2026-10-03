@@ -11,13 +11,17 @@
 // begins again from a blank sheet: the lines draw in, then the readers' lamps, then the filling. Never while any
 // part of it is on screen (under the water's iris too: the drawing is only faded there, not gone), so it cannot
 // snap; its clocks still stand still while it is away (planVisit in this file decides, and is checked as code).
+// The two people and where Jack stood are part of the drawing itself, its last strokes (_library-ink.ts, inside
+// DRAW_S): they come with every drawing-in, from either direction. (Until October 3 they were written 24.5 s into
+// the drawing, after the room had lit, in a window of their own; leaving before then, or a frame missing that
+// window, left the plan without them. Jack, October 3: at times they never appeared.)
 //
 // Debug: ?plan=lamps:all | lamps:none | lamps:rest (pin the lamps: no filling), ?plan=fill:12 (the filling as
 // it stands 12 s after it began), ?plan=path (a pointer sweeps a slow line across the room on its own),
 // ?plan=still (the reduced-motion frame); window.__plan for the harness.
 import type { LayerState } from '../../../components/room/layers';
 import { PlanRenderer, type Lamp } from './_library-plan';
-import { makeInk, DRAW_S, LATE_S } from './_library-ink';
+import { makeInk, DRAW_S } from './_library-ink';
 import { followIris, irisRangeNarrow, irisRangeWide, irisScrollProgress, type IrisFollow } from '../../lab/_australia-passage';
 
 const REACH = 0.115; // plan units: how near the pointer a lamp lights
@@ -127,12 +131,16 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   const pinned = debug.startsWith('lamps:');
 
   // The resting lamps: readers at the desks as the photographs show them, scattered: a pair of shades on a post
-  // here and there, one wedge table's four (the lone reader's), two on the dais.
+  // here and there, the two tables in the photographs (the lone reader's on the west wedge's centre line, the
+  // sleeper's on the north's), two on the dais.
   const restIdx = new Set<number>();
-  const post = (spoke: number, i: number) => [spoke * 18 + i * 2, spoke * 18 + i * 2 + 1];
-  const table = (k: number) => [k * 18 + 12, k * 18 + 13, k * 18 + 14, k * 18 + 15];
-  const dais = (k: number, s: number) => k * 18 + 16 + s;
-  for (const i of [...post(0, 3), ...post(2, 1), post(3, 4)[0], ...post(5, 2), post(6, 0)[1], ...table(4), dais(1, 0), dais(6, 1), post(7, 5)[0]]) restIdx.add(i);
+  const find = (kind: number, k: number, j: number) => lamps.findIndex((l) => l.kind === kind && l.k === k && l.j === j);
+  const post = (spoke: number, i: number) => [find(0, spoke, i * 2), find(0, spoke, i * 2 + 1)];
+  const table = (k: number, t: number) => [0, 1, 2, 3].map((n) => find(1, k, t * 4 + n));
+  const dais = (k: number, s: number) => find(2, k, s);
+  for (const i of [...post(0, 3), ...post(2, 1), post(3, 4)[0], ...post(5, 2), post(6, 0)[1], ...table(6, 0), ...table(4, 0), dais(1, 0), dais(6, 1), post(7, 5)[0]]) if (i >= 0) restIdx.add(i);
+  // each long desk's own lamps (its strip comes up with them)
+  const deskLamps = Array.from({ length: 8 }, (_, k) => lamps.map((l, i) => (l.kind === 0 && l.k === k ? i : -1)).filter((i) => i >= 0));
   const now0 = performance.now() / 1000;
   // the readers' lamps are the first to come on once the drawing is done
   [...restIdx].forEach((i, n) => {
@@ -188,11 +196,13 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     // them up (on a 2000 x 1200 window about 1.1 canvas px per CSS px, against 2 before; a 7.9 MP canvas each)
     dpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(PLAN_PX / Math.max(1, cssW * cssH)));
     const narrow = cssW < cssH * 0.8;
-    // the dais at the passage's centre (where the water's iris opens), the dimension string above the room
-    apo = narrow ? Math.min(cssW * 0.4, cssH * 0.34) : Math.min(cssH * 0.395, cssW * 0.4);
+    // the dais at the passage's centre (where the water's iris opens); on a wide screen with room either side, the
+    // whole building (the annulus's outer wall runs off the top and bottom), the dimension at the right and the north
+    // point at the left; otherwise the room alone, the dimension string above it
+    apo = narrow ? Math.min(cssW * 0.4, cssH * 0.34) : Math.min(cssH * 0.375, cssW * 0.4);
     cx = cssW / 2;
     cy = narrow ? apo * 1.32 + 6 : cssH * 0.5;
-    ink.layout({ cssW, cssH, cx, cy, apo, dpr, narrow: cssW < 600 });
+    ink.layout({ cssW, cssH, cx, cy, apo, dpr, narrow: cssW < 600, full: !narrow && cssW / 2 >= apo * 1.76 });
     inkDirty = true;
     canvas.style.width = `${cssW}px`;
     canvas.style.height = `${cssH}px`;
@@ -283,7 +293,7 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
       nowEl.appendChild(el);
     };
     mk('now__title', 'The reading room, drawn');
-    mk('now__sig', 'State Library Victoria · Melbourne · 16 March 2026 · drawn from photographs, not surveyed');
+    mk('now__sig', 'State Library Victoria · Melbourne · 16 March 2026 · after the architects’ plan of 1912');
   }
   const deskLevel = new Float32Array(8);
   let visible = false;
@@ -508,12 +518,11 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
         pp = [u * 0.95, 0.35 * Math.sin(u * 2.4) - 0.1];
       }
       if (pp) (window as unknown as { __planPtr?: number[] }).__planPtr = pp;
-      // the filling begins once the passage is well into view
-      // the drawing draws itself once it is well into view; the lamps begin as it finishes
+      // the drawing draws itself once it is well into view, its figures with it; the lamps begin as it finishes
       if (drawStart === null && top < st.vh * 0.85) drawStart = t;
       if (drawStart !== null) {
         const dt2 = t - drawStart;
-        if (dt2 <= DRAW_S + 0.5 || (dt2 >= LATE_S - 0.1 && dt2 <= LATE_S + 1.6) || inkDirty) {
+        if (dt2 <= DRAW_S + 0.5 || inkDirty) {
           ink.draw(debug.startsWith('draw:') ? Number(debug.slice(5)) : dt2);
           inkDirty = false;
         }
@@ -523,7 +532,7 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
       // each desk's strip comes up with its lamps
       for (let k = 0; k < 8; k++) {
         let n = 0;
-        for (let i = 0; i < 12; i++) if (core[k * 18 + i] > 0.5) n++;
+        for (const i of deskLamps[k]) if (core[i] > 0.5) n++;
         const want = Math.min(1, n / 3);
         const v = deskLevel[k] + (want - deskLevel[k]) * (1 - Math.exp(-dt / 0.7));
         if (Math.abs(v - r.desk[k]) > 1e-3) dirty = true;
