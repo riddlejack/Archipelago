@@ -182,7 +182,8 @@ export function drawJack(ctx: CanvasRenderingContext2D, sk: Skeleton, prev: Skel
     // the sun is low in the upper right of the photograph: the shadow falls to the lower left
     // DOMMatrix(a, b, c, d, e, f): x' = a x + c y + e, y' = b x + d y + f; y is negative going up
     const sh = new Path2D();
-    const m = new DOMMatrix([1, 0, (1.2 * view.facing) / CP, -0.17 / CP, 0, 0]);
+    // (about as long as he is tall, at this sun height, and lying well down the slope toward us: a shape, not a sliver)
+    const m = new DOMMatrix([1, 0, (1.0 * view.facing) / CP, -0.36 / CP, 0, 0]);
     for (const p of [...legs, seat, torso, H.head, H.hair, H.neck, ...arm.map((a) => a.arm), ...arm.map((a) => a.sleeve), ...arm.map((a) => a.hand), ...footParts.flat().map((f) => f.path)]) sh.addPath(p, m);
     const mult = o.shadowMultiply ?? false;
     const col = o.shadowColor ?? (mult ? 'rgb(176,140,104)' : 'rgba(92,54,20,0.34)');
@@ -192,7 +193,7 @@ export function drawJack(ctx: CanvasRenderingContext2D, sk: Skeleton, prev: Skel
     gr.addColorStop(0, col);
     gr.addColorStop(1, mult ? mixRGB(col, 'rgb(255,255,255)', 0.45) : withAlpha(col, 0.55));
     if (mult) sc.globalCompositeOperation = 'multiply';
-    sc.filter = `blur(${Math.max(0.6, 1.4 * dev).toFixed(2)}px)`;
+    sc.filter = `blur(${Math.max(0.8, 2.0 * dev).toFixed(2)}px)`;
     sc.fillStyle = gr;
     sc.fill(sh);
     sc.filter = 'none';

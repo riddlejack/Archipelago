@@ -9,7 +9,8 @@
 //   breach    the sand swells, the rim breaks the surface round the thumper, the column rises and takes it
 //   hold      1.5 s at full height, shedding sand
 //   dive      it tips forward and goes under, its back following in a low, long arc
-//   ride      (every third breach, or ?ride=1) the back surfaces again and travels along the ground for about 4 s
+//   ride      (every third breach, or ?ride=1) the back surfaces shoulder first and travels along its dune for about 5 s,
+//             across two fifths of the window, pushing a bow wave and trailing a wake of dust; it goes under nose first
 //   heal      the dust drifts downwind and thins, the sand heals to the untouched photograph
 //
 // The worm is one animal: its world size is fixed, but its on-screen height is held between 20 and 34 percent of the
@@ -18,7 +19,7 @@
 // the real distance. Distances, speeds and times are play built on the estimated distances of the ground map.
 //
 // Debug parameters:
-//   ?worm=approach:<p>|breach:<p>|dive:<p>|ride:<p>|heal:<p>  pin a state (p 0..1); ?worm=0 hides the toy
+//   ?worm=approach:<p>|breach:<p>|dive:<p>|ride:<p>|heal:<p>|wake:<p>  pin a state (p 0..1; wake: the dust after a ride); ?worm=0 hides the toy
 //   ?at=<u>,<v>          the thumper, photo UV (default TOY.home)
 //   ?ridge=<u>,<v>,<deg> the swell alone, pinned at full height there, heading <deg> (0 right, 90 away)
 //   ?ride=1              every breach rides; ?auto=0 no thumper of its own
@@ -36,7 +37,7 @@
 // window.__dunesShot(), window.__dunesBench(n).
 
 import { VS, FS } from './_sand-to-sea-glsl';
-import { bakeGround, groundAt, groundPoint, lineAt, GROUND, MAP_FT, PHOTO } from './_sand-to-sea-ground';
+import { bakeGround, groundAt, groundPoint, lineAt, curveAt, GROUND, JACK_PATH, MAP_FT, PHOTO, SPANS } from './_sand-to-sea-ground';
 
 /** The wind, to be wired to the record: ERA5 at the dunes, 4 pm April 3 2025. Direction on screen comes from the photograph. */
 export const WIND = { mph: 18, gustMph: 31, source: 'ERA5, Erg Chebbi, 2025-04-03 16:00 local (to be wired)' } as const;
@@ -46,7 +47,7 @@ export const TOY = {
   speedFtS: 350,                   // the worm's ground speed under the sand
   eta: [1.2, 6] as const,          // its travel time to a thumper, clamped, s
   thumpEvery: 0.8,                 // s
-  rise: 2.8, hold: 1.5, dive: 2.4, heal: 3.2, ride: 4.0, rideGap: 0.5,
+  rise: 2.8, hold: 1.5, dive: 2.4, heal: 3.2, ride: 6.4, rideGap: 0.5, wakeHeal: 2.8,
   idleToWander: 4, autoplayAfter: 6,
   size: { at: 0.24, min: 0.2, max: 0.34 },   // the breached worm's height, share of the viewport: at the home spot, clamp
   home: [0.47, 0.43] as [number, number],     // the far dune spot the toy plays itself at
@@ -118,7 +119,7 @@ function placeOnScreen(p: V3): { u: number; v: number; vis: number; band: number
 const LAYER_N: V3[] = [[0, 1, 0], norm([0.1, 0.72, -0.69]), norm([0.35, 0.7, -0.62]), norm([-0.12, 0.85, -0.5]), norm([0.05, 0.93, -0.36])];
 
 type StateName = 'idle' | 'approach' | 'breach' | 'hold' | 'dive' | 'ride' | 'heal';
-interface Debug { zoom: [number, number, number] | null; worm: boolean; pin: { state: StateName; p: number } | null; at: [number, number] | null; t: number | null; veil: boolean; perf: boolean; run: boolean; body: boolean; dust: boolean; matte: number; ride: boolean; detail: boolean; auto: boolean; ridge: [number, number, number, number] | null }
+interface Debug { zoom: [number, number, number] | null; worm: boolean; pin: { state: StateName | 'wake'; p: number } | null; at: [number, number] | null; t: number | null; veil: boolean; perf: boolean; run: boolean; body: boolean; dust: boolean; matte: number; ride: boolean; detail: boolean; auto: boolean; ridge: [number, number, number, number] | null }
 function readDebug(): Debug {
   const q = new URLSearchParams(location.search);
   const w = q.get('worm');
@@ -126,8 +127,8 @@ function readDebug(): Debug {
   let pin: Debug['pin'] = null;
   if (w === '0' || w === 'off') worm = false;
   else if (w) {
-    const m = /^(approach|breach|hold|dive|ride|heal):([\d.]+)$/.exec(w);
-    if (m) pin = { state: m[1] as StateName, p: clamp(Number(m[2]) || 0, 0, 1) };
+    const m = /^(approach|breach|hold|dive|ride|heal|wake):([\d.]+)$/.exec(w);
+    if (m) pin = { state: m[1] as StateName | 'wake', p: clamp(Number(m[2]) || 0, 0, 1) };
   }
   let at: [number, number] | null = null;
   const a = q.get('at')?.split(',').map(Number);
@@ -162,7 +163,33 @@ export const WORM_SHAPE = {
   hump: { right: 4.1, up: 0.5, yaw: 50, ring: 0.9, stretch: 2.5, peak: 0.62, tube: 0.4 },
 } as const;
 
-interface RideSpec { start: V3; dir: V3; speedW: number; dur: number }
+/**
+ * The ride: the worm's back above the sand, travelling. The back is the top of a long tube (radius Rt) round a spine of
+ * seven points that follow a path over the worm's ground: a nose under the sand ahead, a shoulder where it breaks the
+ * surface, a long level back, a tail that sinks away. The path is laid on screen along the ground map's lines of its
+ * dune (so it runs along the face, turning with it) and round anyone standing there, then put on the worm's plane.
+ */
+interface RideSpec {
+  pts: V3[]; cum: number[];      // the path (worm space, on the worm's plane) and the metres along it from where it surfaces
+  len: number; dur: number; speedW: number;
+  Rt: number;                    // the tube's radius, m (the exposed back is about 0.42 of the breached worm's height on screen)
+  uv0: [number, number]; uv1: [number, number];
+}
+/** the spine: metres behind the shoulder (x Rt, + ahead), the axis's height over the sand (x Rt); where the rider stands;
+ * the share of the window's width it crosses; its height on screen as a share of the breached worm's, and at most of the window */
+const RIDE = {
+  offs: [2.0, 1.05, 0.2, -2.2, -4.6, -7.0, -9.6], base: [-2.2, -0.78, -0.1, 0.0, -0.08, -0.42, -1.5],
+  riderAt: -1.25, share: 0.42, height: 0.42, maxShare: 0.155, under: -2.6, lag: 0.6, ramp: 0.8, sink: 1.45,
+} as const;
+function pathAt(r: RideSpec, d: number): V3 {
+  const c = r.cum, n = c.length;
+  if (d <= c[0]) return add(r.pts[0], mul(norm(sub(r.pts[0], r.pts[1])), c[0] - d));
+  if (d >= c[n - 1]) return add(r.pts[n - 1], mul(norm(sub(r.pts[n - 1], r.pts[n - 2])), d - c[n - 1]));
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (c[m] <= d) lo = m; else hi = m; }
+  const f = (d - c[lo]) / Math.max(1e-6, c[hi] - c[lo]);
+  return add(mul(r.pts[lo], 1 - f), mul(r.pts[hi], f));
+}
 interface Phase { breach: number; dive: number; rideT: number; ride: RideSpec | null; side?: number }
 
 /** The worm's pose at base B on a ground plane of normal GN (worm space). */
@@ -261,15 +288,6 @@ function wormPose(B: V3, GN: V3, ph: Phase) {
     peak = mix(peak, -1.6 * Rt, sm(0.62, 1.0, dive));
     flow = dive * W.colLen * 3.0;
   }
-  if (ph.ride) {
-    const rd = ph.ride, t = ph.rideT;
-    Hg = add(rd.start, mul(rd.dir, rd.speedW * t));
-    Hx = rd.dir;
-    ka = W.hump.stretch * 1.15;
-    const env = sm(0, 0.7, t) * (1 - sm(rd.dur - 0.9, rd.dur, t));
-    peak = mix(-1.6 * Rt, 0.72 * R, env);
-    flow = rd.speedW * t;
-  }
   const Hy = norm(sub(U, mul(Hx, dot(U, Hx))));
   const ell = (c: V3, a: number, r: number): V3 => add(c, add(mul(Hx, Math.sin(a) * r * ka), mul(Hy, Math.cos(a) * r)));
   const ringTop = (c: V3) => { let m = -1e9; for (let i = 0; i < 64; i++) { const a = (i / 64) * 2 * Math.PI; m = Math.max(m, dot(sub(ell(c, a, Rh), B), GN) + Rt); } return m; };
@@ -317,10 +335,71 @@ function wormPose(B: V3, GN: V3, ph: Phase) {
     vTop = Math.min(vTop, toUv(q)[1]);
   }
   const pts: V3[] = [...(colOn ? bodyPts : []), ...humpPts];
-  return {
+  const out = {
     B, R, P0, P1, Cb, P2, M, Dc, Nb, Bn, Dh, Rb, tilt, headLen: W.headLen, colLen: len(sub(P1, P0)), S, Fc,
     HC, Hx, Hy, Rh, Rt, ka, flow, flowS, L, GN, bound, boundH, mound: [...moundC, moundH] as [number, number, number, number], rimH,
     humpEnds, humpTop, humpOn, colOn, mC, pts, vTop, vFoot: toUv(B)[1],
+    sp: null as Float32Array | null, rideUp: 0, riderUp: 0, riderT: Hx, bow: [0, 0, 0, 0] as [number, number, number, number], frontUp: 0, tailUp: 0, lipPts: null as V3[] | null, wake: null as { p: V3; age: number }[] | null,
+  };
+  if (!ph.ride) return out;
+  // ---- riding: the back is a long tube round a spine that follows the ride's path; the column, head and arc are under
+  const rd = ph.ride, t = ph.rideT, Rr = rd.Rt;
+  const d = rd.speedW * t;
+  const o0 = RIDE.offs[0], oN = RIDE.offs[RIDE.offs.length - 1];
+  const sinkT = t - (rd.dur - RIDE.sink);
+  // (it comes up shoulder first and goes under nose first: each point of the spine a little after the one ahead of it)
+  const upAt = (o: number) => { const del = ((o0 - o) / (o0 - oN)) * RIDE.lag; return sm(0, RIDE.ramp, t - del) * (1 - sm(0, RIDE.ramp, sinkT - del)); };
+  const hAt2 = (o: number, base: number) => mix(RIDE.under, base + 0.09 * Math.sin(1.15 * t + 0.55 * o) * sm(-9, -1, o) , upAt(o));
+  const hs = RIDE.offs.map((o, i) => hAt2(o, RIDE.base[i]));
+  const axis = RIDE.offs.map((o, i) => add(pathAt(rd, d + o * Rr), mul(GN, hs[i] * Rr)));
+  const sp = new Float32Array(7 * 4);
+  let cumS = 0;
+  for (let i = 0; i < 7; i++) { if (i) cumS += len(sub(axis[i], axis[i - 1])); sp.set([...axis[i], cumS], i * 4); }
+  /** the axis at an offset (x Rr behind the shoulder), its height, and the way it runs there */
+  const axisAt = (o: number) => {
+    let i = 0;
+    while (i < 5 && RIDE.offs[i + 1] > o) i++;
+    const f = clamp((RIDE.offs[i] - o) / (RIDE.offs[i] - RIDE.offs[i + 1]), 0, 1);
+    return { p: add(mul(axis[i], 1 - f), mul(axis[i + 1], f)), h: mix(hs[i], hs[i + 1], f), T: norm(sub(axis[i], axis[i + 1])) };
+  };
+  // where it breaks the sand at the front, and where its tail goes under (points on the sand)
+  const crossing = (from: number, to: number, step: number): V3 | null => {
+    let prev = axisAt(from);
+    for (let o = from + step; step < 0 ? o >= to : o <= to; o += step) {
+      const a = axisAt(o);
+      if (prev.h < -0.7 && a.h >= -0.7) { const f = (-0.7 - prev.h) / (a.h - prev.h); const q = add(mul(prev.p, 1 - f), mul(a.p, f)); return sub(q, mul(GN, dot(sub(q, B), GN))); }
+      prev = a;
+    }
+    return null;
+  };
+  const front = crossing(o0, oN, -0.25), tail = crossing(oN, o0, 0.25);
+  const on = !!front && !!tail;
+  const ra = axisAt(RIDE.riderAt);
+  const Uperp = norm(sub(U, mul(ra.T, dot(U, ra.T))));
+  const rPts: V3[] = [];
+  for (let i = 0; i < 7; i++) if (hs[i] > -1.25) rPts.push(add(axis[i], mul(U, Rr * 1.15)), add(axis[i], mul(U, -Rr)), add(axis[i], mul(ra.T, Rr * 1.15)), add(axis[i], mul(ra.T, -Rr * 1.15)), add(axis[i], mul(Fc, Rr * 1.15)));
+  const gp = pathAt(rd, d);
+  if (!rPts.length) rPts.push(gp);
+  const upF = upAt(1.0);
+  // the bow wave: the sand heaped ahead of the shoulder
+  const bow = front ? add(front, mul(ra.T, 0.5 * Rr)) : gp;
+  // the wake: where the tail has been, back to where it surfaced (each point with the seconds since the tail left it)
+  const wake: { p: V3; age: number }[] = [];
+  const tailD = d + RIDE.offs[5] * Rr;                       // (the path metres of the tail's last showing point)
+  for (let k = 0; k < 8; k++) {
+    const age = k * 0.55;
+    const dk = Math.min(tailD, rd.speedW * rd.dur + RIDE.offs[5] * Rr) - rd.speedW * age;
+    wake.push({ p: add(pathAt(rd, Math.max(dk, RIDE.offs[5] * Rr)), mul(GN, 0.3 * Rr)), age: dk < RIDE.offs[5] * Rr ? -1 : age + Math.max(0, t - rd.dur) });
+  }
+  // sand sheeting off the flank toward us, along the back
+  const lipPts = [-0.4, -1.9, -3.3, -4.7, -6.0].map((o) => { const a = axisAt(o); return add(a.p, mul(norm(add(Uperp, mul(Fc, 0.9))), 0.95 * Rr)); });
+  return {
+    ...out,
+    HC: gp, Hx: ra.T, Hy: GN, Rh: 0, Rt: Rr, ka: 1, flow: 0, colOn: 0, humpOn: on ? 2 : 0,
+    bound: [0, 0, 0, 0] as [number, number, number, number], boundH: on ? sphere(rPts, 0.5 * Rr) : [0, 0, 0, 0] as [number, number, number, number],
+    humpEnds: [front ?? gp, tail ?? gp] as [V3, V3], humpTop: add(ra.p, mul(Uperp, Rr * 1.07)),
+    bow: [...bow, 0.55 * Rr * upF] as [number, number, number, number], frontUp: upF, tailUp: upAt(-6.5),
+    pts: rPts, sp, rideUp: upAt(-2.2), riderUp: upAt(RIDE.riderAt), riderT: ra.T, lipPts, wake,
   };
 }
 type Pose = ReturnType<typeof wormPose>;
@@ -338,7 +417,7 @@ interface Place {
 }
 let homeFt = 0;
 function sizeAt(ft: number) { return clamp(TOY.size.at * homeFt / ft, TOY.size.min, TOY.size.max); }
-function makePlace(at: [number, number], shownY: number, avoid: [number, number] | null = null): Place {
+function makePlace(at: [number, number], shownY: number, shownX = 0.9375, sideWant = 0, withRide = true): Place {
   // a thumper in the bottom 12 % of the frame stays where it was planted, but the worm comes up just above it, at the
   // nearest point where its foot and the boil round it stay inside the frame (its head leans over the thumper)
   const vBot = 0.5 + shownY / 2;
@@ -348,7 +427,7 @@ function makePlace(at: [number, number], shownY: number, avoid: [number, number]
   const GN = LAYER_N[id];
   const want = sizeAt(ft) * shownY;   // share of the photograph's height that is the wanted share of the viewport
   const rd = rayDir(g.u, g.v);
-  const side = g.u < 0.3 ? -1 : 1;
+  const side = sideWant || (g.u < 0.3 ? -1 : 1);
   let distEff = 400;
   let B: V3 = [0, 0, 1], T: V3 = [0, 0, 1];
   let full = null as unknown as Pose;
@@ -367,35 +446,91 @@ function makePlace(at: [number, number], shownY: number, avoid: [number, number]
     distEff *= frac / want;
   }
   const sigma = distEff / (ft * 0.3048);
-  // the ride: along the face toward the middle of the frame, at ground speed (capped on screen: a worm racing across
-  // the foreground at 350 ft/s would be gone in a frame), until it would leave its own dune
-  const onPlane = (v: V3) => norm(sub(v, mul(GN, dot(v, GN))));
-  const pxPerM = PHOTO.fPx / distEff;          // full-size photo px per worm-space metre at the worm
-  const speedW = Math.min(SPEED * sigma, 0.12 * PHOTO.w / pxPerM);
-  // (each way along the face from where it came up, the longest stretch its back stays in sight: on the frame, and its
-  // top not behind a nearer crest)
-  const runOf = (dir: V3) => {
-    const from = add(T, mul(onPlane(full.Fc), -0.5 * full.R));
-    let t0 = -1, t1 = -1;
-    for (let t = 0; t <= TOY.ride + 2; t += 0.1) {
-      const c = add(from, mul(dir, speedW * t));
-      const uv = toUv(c), top = toUv(add(c, mul(GN, 0.7 * full.R)));
-      // (and not across someone standing on this ground: the back's length either side of its middle kept clear)
-      const reach = avoid && id === 4 ? 3.2 * full.R / distEff * PHOTO.fPx / PHOTO.w : 0;
-      const clear = !avoid || id !== 4 || uv[0] + reach < avoid[0] || uv[0] - reach > avoid[1];
-      const ok = clear && uv[0] > 0.04 && uv[0] < 0.96 && uv[1] < 0.99 && groundAt(top[0], top[1]).id <= id && groundAt(uv[0], uv[1]).id >= 1;
-      if (ok && t0 < 0) t0 = t;
-      if (ok) t1 = t;
-      else if (t0 >= 0) break;
-      if (t0 >= 0 && t - t0 >= TOY.ride) break;
+  const pl: Place = { at: [g.u, g.v], id, ft, GN, frac: full.vFoot - full.vTop, distEff, sigma, B, T, full, ride: null as unknown as RideSpec, side };
+  if (withRide) pl.ride = makeRide(pl, shownX, shownY, null);
+  return pl;
+}
+/** A box in photo uv the ride keeps clear of (someone standing on ground layer 4): his head's and feet's v. */
+interface Avoid { u0: number; u1: number; vHead: number; vFeet: number }
+/**
+ * The ride from a place: a path across RIDE.share of the window along the place's own dune (at the same share of the
+ * way down its band as the place, smoothed), starting as near the place as leaves that much room, heading away from
+ * anyone standing on the sand; where it must pass them it bends round in front of them (or behind), clear of them on
+ * screen by the back's own height.
+ */
+function makeRide(pl: Place, shownX: number, shownY: number, avoid: Avoid | null): RideSpec {
+  const { id, GN, B, full } = pl;
+  const vBot = 0.5 + shownY / 2, edgeL = 0.5 - shownX / 2, edgeR = 0.5 + shownX / 2;
+  const span = SPANS[id];
+  const cu = (u: number) => clamp(u, span[0], span[1]);
+  const topOf = (u: number) => lineAt(GROUND[id].top, cu(u));
+  const botOf = (u: number) => { const t = topOf(u); let b = vBot; for (const N of GROUND) { if (N.id <= id) continue; const q = lineAt(N.top, clamp(u, 0, 1)); if (Number.isFinite(q) && q > t) b = Math.min(b, q); } return b; };
+  const unproject = (u: number, v: number): V3 => { const rd = rayDir(u, v); return mul(rd, dot(B, GN) / dot(rd, GN)); };
+  // the tube's radius: its exposed half, seen from here, as tall on screen as wanted
+  const want = Math.min(RIDE.height * pl.frac, RIDE.maxShare * shownY);
+  const Hz = norm(cross(norm(sub(full.S, mul(GN, dot(full.S, GN)))), GN));
+  const ext = (c: V3, r: number) => { let v0 = 1e9, v1 = -1e9; for (let i = 0; i <= 12; i++) { const a = -Math.PI / 2 + (i / 12) * Math.PI; const v = toUv(add(c, add(mul(GN, r * Math.cos(a)), mul(Hz, r * Math.sin(a)))))[1]; v0 = Math.min(v0, v); v1 = Math.max(v1, v); } return [v0, v1]; };
+  const e0 = ext(B, full.R);
+  const Rt = full.R * want / Math.max(1e-4, e0[1] - e0[0]);
+  const vB = toUv(B)[1];
+  const e1 = ext(B, Rt);
+  const up = vB - e1[0] + 0.012 * shownY, down = e1[1] - vB + 0.01 * shownY;   // its reach above and below its ground line on screen
+  // which way, and from where
+  const a = Math.max(edgeL + 0.06 * shownX, span[0] + 0.012), b = Math.min(edgeR - 0.06 * shownX, span[1] - 0.012);
+  const Lu = Math.min(RIDE.share * shownX, b - a);
+  const u0 = clamp(pl.at[0], a, b);
+  const mU = 0.09 * shownX;
+  const runs = [1, -1].map((sg) => {
+    const s0 = sg > 0 ? clamp(u0, a, b - Lu) : clamp(u0, a + Lu, b);
+    const lo = Math.min(s0, s0 + sg * Lu), hi = Math.max(s0, s0 + sg * Lu);
+    const crosses = avoid && id === 4 ? hi > avoid.u0 - mU && lo < avoid.u1 + mU : false;
+    // (toward him is worse than away from him; then the nearer start; then toward the middle of the frame)
+    const toward = avoid && id === 4 ? (sg > 0 ? s0 < avoid.u0 : s0 > avoid.u1) : false;
+    return { sg, s0, cost: (crosses ? 10 : 0) + (toward ? 3 : 0) + 4 * Math.abs(s0 - u0) / Math.max(shownX, 1e-3) + (sg * (0.5 - u0) > 0 ? 0 : 0.1) };
+  });
+  const run = runs[0].cost <= runs[1].cost ? runs[0] : runs[1];
+  const { sg, s0 } = run;
+  // the line on screen
+  const fr = id === 4 ? [0.1, 1] : [0.3, 0.62];
+  const t0 = topOf(s0), b0 = botOf(s0);
+  const f0 = clamp((pl.at[1] - t0) / Math.max(1e-4, b0 - t0), fr[0], fr[1]);
+  const du = 0.004, nb = 90, nRun = Math.ceil(Lu / du), na = 45;
+  const us: number[] = [], vs: number[] = [];
+  for (let k = -nb; k <= nRun + na; k++) {
+    const u = s0 + sg * k * du;
+    const t = topOf(u), bo = botOf(u);
+    us.push(u);
+    // (the foreground slope is one long face: there the line runs level along it, as the walker's contour does)
+    const v = id === 4 ? clamp(pl.at[1] + curveAt(JACK_PATH, u) - curveAt(JACK_PATH, s0), t + 0.03, 1) : t + f0 * (bo - t);
+    vs.push(Math.min(v, vBot - down - 0.012 * shownY));
+  }
+  const smooth = (arr: number[], R: number) => arr.map((_, i) => { let s = 0, n = 0; for (let j = Math.max(0, i - R); j <= Math.min(arr.length - 1, i + R); j++) { s += arr[j]; n++; } return s / n; });
+  let v2 = smooth(smooth(vs, 12), 12);
+  if (avoid && id === 4) {
+    // someone is standing where it would pass: the whole line moves down the slope to pass in front of them (or up it,
+    // behind them), clear of them on screen by the back's height and its rider's
+    const pad = 0.012 * shownY, upR = up + 0.036 * shownY;
+    let need = 0, needB = 0, okB = true;
+    for (let i = nb - 20; i <= nb + nRun + 12; i++) {
+      const u = us[i], v = v2[i];
+      if (Math.max(avoid.u0 - u, u - avoid.u1, 0) > mU) continue;
+      if (v + down < avoid.vHead - pad || v - upR > avoid.vFeet + pad) continue;
+      need = Math.max(need, avoid.vFeet + pad + upR - v);
+      needB = Math.max(needB, v - (avoid.vHead - pad - down));
     }
-    if (t0 < 0) return { start: from, dir, dur: 1.6, len: 0 };
-    return { start: add(from, mul(dir, speedW * t0)), dir, dur: Math.max(1.6, t1 - t0), len: t1 - t0 };
-  };
-  const a = runOf(onPlane(full.S)), b2 = runOf(onPlane(mul(full.S, -1)));
-  const run = a.len >= b2.len ? a : b2;
-  const { start, dir, dur } = run;
-  return { at: [g.u, g.v], id, ft, GN, frac: full.vFoot - full.vTop, distEff, sigma, B, T, full, ride: { start, dir, speedW, dur }, side };
+    if (need > 0) {
+      for (let i = 0; i < v2.length; i++) if (v2[i] - needB < topOf(us[i]) + 0.035) okB = false;
+      const sh = okB && needB < need ? -needB : need;
+      v2 = v2.map((v) => Math.min(v + sh, vBot - down - 0.008 * shownY));
+    }
+  }
+  const pts = us.map((u, i) => unproject(u, v2[i]));
+  const cum: number[] = new Array(pts.length).fill(0);
+  for (let i = 1; i < pts.length; i++) cum[i] = cum[i - 1] + len(sub(pts[i], pts[i - 1]));
+  const c0 = cum[nb];
+  for (let i = 0; i < cum.length; i++) cum[i] -= c0;
+  const L = cum[nb + nRun];
+  return { pts, cum, len: L, dur: TOY.ride, speedW: L / TOY.ride, Rt, uv0: [us[nb], v2[nb]], uv1: [us[nb + nRun], v2[nb + nRun]] };
 }
 
 export interface ThumperInfo { distanceFt: number; etaSeconds: number; u: number; v: number; layer: number }
@@ -403,8 +538,8 @@ export interface ThumperInfo { distanceFt: number; etaSeconds: number; u: number
  * slope under his feet (rad, + nose up); dust: how much sand is in the air round him (0 clear .. 1 the back just breaking
  * or going under the sand); layer: the ground the worm is on. */
 export interface RiderInfo { x: number; y: number; heightPx: number; tilt: number; visible: boolean; facing: 1 | -1; rise: number; dust: number; layer: number }
-/** A box in client px the worm keeps clear of (someone standing on the sand), on ground layer `layer`. */
-export interface KeepOut { x0: number; y0: number; x1: number; y1: number; layer: number }
+/** A box in client px the worm keeps clear of (someone standing on the sand: head to feet, hand to hand), on ground layer `layer`. */
+export interface KeepOut { x0: number; y0: number; x1: number; y1: number; layer: number; /** how fast they are walking to the right, CSS px/s */ walk?: number }
 export interface DunesState { state: StateName; thumper: ThumperInfo | null; etaLeft: number; queued: boolean; breach: number; dive: number; ride: number; heal: number; ridge: { u: number; v: number; amp: number; visible: boolean; halfWidthM?: number; distM?: number }; heightFrac: number; breaches: number }
 export interface DunesOptions {
   onThumper?: (t: ThumperInfo) => void;
@@ -641,6 +776,8 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     breaches: 0,
     rideThis: false,
     healStart: NaN,
+    rideEnd: NaN,                // when the last ride went under (its wake hangs on a while)
+    moved: 0,                    // how far the last breach was moved clear of someone, CSS px
     clicked: false,
     shownAt: -1,
     autoplayed: false,
@@ -658,7 +795,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     sim.clicked = true;
     const { g, G } = groundFromUv(uv);
     if (!g.id) return null;
-    const busy = sim.state === 'breach' || sim.state === 'hold' || sim.state === 'dive' || sim.state === 'ride' || (sim.state === 'heal' && sim.t - sim.healStart < TOY.heal);
+    const busy = sim.state === 'breach' || sim.state === 'hold' || sim.state === 'dive' || sim.state === 'ride' || (sim.state === 'heal' && !healed());
     // the old stake (if any, and not taken by the worm) sinks away
     for (const th of sim.thumpers) if (th.gone == null && !(busy && th.place)) th.gone = sim.t;
     if (busy) {
@@ -682,6 +819,9 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     emitState();
     return info;
   }
+  /** the breach has healed, and the wake of a ride has blown away */
+  const healed = () => sim.t - sim.healStart >= TOY.heal && !(sim.t - sim.rideEnd < TOY.wakeHeal);
+  const viewFx = () => S0.fx * (dbg.zoom ? dbg.zoom[2] : 1);
   function startApproach(th: Thumper) {
     const p0 = sim.rp;
     const p1 = th.G;
@@ -691,46 +831,60 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     // a curve that leaves along the swell's heading and turns toward the thumper
     const c = add(p0, mul(sim.hd, Math.min(0.35 * D, 60)));
     sim.path = { p0, c, p1, eta, start: sim.t };
-    th.place = placeClear([th.info.u, th.info.v]);
+    th.place = placeClear([th.info.u, th.info.v], eta);
     setState('approach');
   }
   /**
-   * The place the worm comes up for a thumper at `at`: there, unless someone is standing near (opts.keepOut). Then the
-   * worm comes up beside them, just far enough along the ground that no part of it (the column, its lean, its back)
-   * is within a body's width of them on screen; the thumper stays where it was clicked.
+   * The place the worm comes up for a thumper at `at`: there, unless someone is standing near (opts.keepOut). Then it
+   * comes up just far enough from them, along the ground in the direction away from them, that its foot and the boil
+   * round it (KEEP.boil x its radius on screen there) are clear of them by a body's width (KEEP.clear x its radius); and
+   * its back, which breaks the sand beside the column, lies on the side away from them. The thumper stays where it was
+   * clicked. lead: seconds until it comes up (they walk on meanwhile).
    */
-  function placeClear(at: [number, number]): Place {
+  const KEEP = { boil: 1.25, clear: 2.0, squash: 0.42 };
+  function placeClear(at: [number, number], lead = 0): Place {
     const ko = opts.keepOut?.() ?? null;
-    let pl = makePlace(at, viewFy(), null);
-    if (!ko) return pl;
+    const sx = viewFx(), sy = viewFy();
+    sim.moved = 0;
+    const pl = makePlace(at, sy, sx);
+    if (!ko || pl.id !== ko.layer) return pl;
     const r = host.getBoundingClientRect();
-    const uOf = (x: number) => clientToUv(x, r.top)[0];
-    const avoid: [number, number] = [uOf(ko.x0), uOf(ko.x1)];
-    pl = makePlace(at, viewFy(), avoid);
-    if (pl.id !== ko.layer) return pl;
-    // the worm's reach across the screen at full height (photo u), with a body's width of clear sand each side
-    const span = (p: Place): [number, number] => {
-      const us = [...p.full.pts, p.full.M, p.full.B].map((q) => toUv(q)[0]);
-      const pad = 2.0 * p.full.R / p.distEff * PHOTO.fPx / PHOTO.w;
-      return [Math.min(...us) - pad, Math.max(...us) + pad];
-    };
-    const hits = (p: Place) => { const sp = span(p); return sp[1] > avoid[0] && sp[0] < avoid[1]; };
-    if (!hits(pl)) return pl;
-    const edgeL = 0.5 - 0.5 * S0.fx, edgeR = 0.5 + 0.5 * S0.fx;
-    const tryDir = (dir: number): { p: Place; d: number } | null => {
-      let u = at[0];
-      for (let it = 0; it < 14; it++) {
-        const p = makePlace([u, at[1]], viewFy(), avoid);
-        const sp = span(p);
-        if (!(sp[1] > avoid[0] && sp[0] < avoid[1])) return p.id === pl.id || !p.id ? { p, d: Math.abs(u - at[0]) } : { p, d: Math.abs(u - at[0]) };
-        u += dir > 0 ? (avoid[1] - sp[0]) + 0.004 : -((sp[1] - avoid[0]) + 0.004);
-        if (u < edgeL + 0.03 || u > edgeR - 0.03) return null;
+    const cssPerPhotoPx = r.width / (S0.fx * PHOTO.w);
+    const x0 = ko.x0, x1 = ko.x1 + Math.min(lead, 1) * (ko.walk ?? 0), yF = ko.y1;
+    const foot = (p: Place) => { const c = uvToClient(toUv(p.B)); return { x: c[0], y: c[1], r: (p.full.R / p.distEff) * PHOTO.fPx * cssPerPhotoPx }; };
+    const gap = (p: Place) => { const f = foot(p); return Math.hypot(Math.max(x0 - f.x, f.x - x1, 0), (f.y - yF) / KEEP.squash) - (KEEP.boil + KEEP.clear) * f.r; };
+    // (the back lies 1.9 to 6.4 radii to one side of the column: the side away from them, if they are within its reach)
+    const sideOf = (p: Place) => { const f = foot(p); if (Math.abs(f.y - yF) > 3 * f.r) return 0; if (x0 > f.x && x0 - f.x < 8.5 * f.r) return -1; if (x1 < f.x && f.x - x1 < 8.5 * f.r) return 1; return 0; };
+    const at2 = (uv: [number, number], ride: boolean) => { let p = makePlace(uv, sy, sx, 0, false); const sd = sideOf(p); if (sd && sd !== p.side) p = makePlace(uv, sy, sx, sd, false); return ride ? makePlace(uv, sy, sx, p.side) : p; };
+    const p0 = at2(at, false);
+    if (gap(p0) >= 0) return at2(at, true);
+    const C = uvToClient(at);
+    const J = [(ko.x0 + ko.x1) / 2, yF];
+    let g = [C[0] - J[0], (C[1] - J[1]) / KEEP.squash];
+    const gl2 = Math.hypot(g[0], g[1]);
+    g = gl2 > 4 ? [g[0] / gl2, g[1] / gl2] : [-1, 0];
+    const search = (dir: number[]): { p: Place; k: number } | null => {
+      for (let k = 12; k <= 1400; k += 12) {
+        const x = C[0] + dir[0] * k, y = C[1] + dir[1] * KEEP.squash * k;
+        if (x < r.left + 0.03 * r.width || x > r.right - 0.03 * r.width || y > r.bottom - 2 || y < r.top) return null;
+        const uv = clientToUv(x, y);
+        const p = at2(uv, false);
+        if (p.id !== ko.layer || gap(p) >= 0) return { p: at2(uv, true), k };
       }
       return null;
     };
-    const a = tryDir(1), b = tryDir(-1);
-    const best = a && b ? (a.d <= b.d ? a : b) : a ?? b;
-    return best ? best.p : pl;
+    const hit = search(g) ?? search([Math.sign(g[0]) || -1, 0]) ?? search([-(Math.sign(g[0]) || -1), 0]);
+    if (!hit) return at2(at, true);
+    const f = foot(hit.p), f0 = foot(p0);
+    sim.moved = Math.hypot(f.x - f0.x, f.y - f0.y);
+    return hit.p;
+  }
+  /** where someone is standing on the foreground, as the ride sees them (photo uv), with the room they will walk in its time */
+  function avoidNow(): Avoid | null {
+    const ko = opts.keepOut?.() ?? null;
+    if (!ko || ko.layer !== 4) return null;
+    const a = clientToUv(ko.x0, ko.y0), b = clientToUv(ko.x1 + (ko.walk ?? 0) * (TOY.rideGap + TOY.ride), ko.y1);
+    return { u0: a[0], u1: b[0], vHead: a[1], vFeet: b[1] };
   }
   const activeThumper = () => [...sim.thumpers].reverse().find((t) => t.gone == null) ?? null;
 
@@ -791,7 +945,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
       sim.amp += ((s < 0.92 ? 1 : 1 - (s - 0.92) / 0.08) - sim.amp) * Math.min(1, dt * 4);
       if (s >= 1) {
         const th = activeThumper();
-        sim.place = th?.place ?? makePlace(toUv(P.p1), viewFy());
+        sim.place = th?.place ?? makePlace(toUv(P.p1), viewFy(), viewFx());
         sim.path = null;
         setState('breach');
       }
@@ -807,6 +961,9 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
         sim.breaches++;
         sim.healStart = t;
         sim.rideThis = dbg.ride || sim.breaches % 3 === 0;
+        sim.rideEnd = NaN;
+        // (the ride's path is laid now, round whoever is standing on the sand now)
+        if (sim.rideThis && sim.place) sim.place.ride = makeRide(sim.place, viewFx(), viewFy(), avoidNow());
         if (sim.place) sim.rp = groundXYZ(sim.place.at[0], sim.place.at[1], sim.place.ft);
         sim.amp = 0; sim.speed = 0;
         setState(sim.rideThis ? 'ride' : 'heal');
@@ -815,18 +972,19 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
       if (el >= TOY.rideGap + sim.place.ride.dur) {
         // it is under where the ride ended
         const pr = sim.place.ride;
-        const endW = add(pr.start, mul(pr.dir, pr.speedW * sim.place.ride.dur));
+        const endW = pathAt(pr, pr.len);
+        sim.rideEnd = t;
         const uv = toUv(endW);
         const g = groundPoint(uv[0], uv[1]);
         if (g.id) sim.rp = groundXYZ(g.u, g.v, g.ft);
         setState('heal');
       }
     } else if (sim.state === 'heal') {
-      if (t - sim.healStart >= TOY.heal) { sim.place = null; setState('idle'); }
+      if (healed()) { sim.place = null; setState('idle'); }
     }
     recordTrail();
     // a queued thumper: the worm comes once it is under and the dust has settled
-    if (sim.queued && (sim.state === 'idle' || (sim.state === 'heal' && t - sim.healStart >= TOY.heal))) {
+    if (sim.queued && (sim.state === 'idle' || (sim.state === 'heal' && healed()))) {
       sim.queued = null;
       const th = activeThumper();
       if (sim.state === 'heal') { sim.place = null; }
@@ -838,7 +996,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
   function scene() {
     let place: Place | null = sim.place;
     let ph: Phase = { breach: 0, dive: 0, rideT: 0, ride: null };
-    let dustCol = 0, dustEnds = 0, drift = 0, groundK = 0;
+    let dustCol = 0, dustEnds = 0, drift = 0, groundK = 0, wakeK = 0;
     let showWorm = false;
     const t = sim.t;
     if (sim.state === 'breach' || sim.state === 'hold' || sim.state === 'dive' || sim.state === 'ride' || sim.state === 'heal') {
@@ -847,7 +1005,9 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
       else ph.breach = 1;
       if (sim.state === 'dive') ph.dive = clamp(el / TOY.dive, 0, 1);
       if (sim.state === 'ride' || sim.state === 'heal') ph.dive = 1;
-      if (sim.state === 'ride' && place) { const rt = el - TOY.rideGap; if (rt > 0) { ph.ride = place.ride; ph.rideT = rt; } }
+      if (sim.state === 'ride' && place) { const rt = el - TOY.rideGap; if (rt > 0) { ph.ride = place.ride; ph.rideT = rt; wakeK = 1; } }
+      // (after a ride its wake hangs where it went, drifting and thinning)
+      if (sim.state === 'heal' && place && sim.t - sim.rideEnd < TOY.wakeHeal) { ph.ride = place.ride; ph.rideT = place.ride.dur + (t - sim.rideEnd); wakeK = 1 - sm(0, TOY.wakeHeal, t - sim.rideEnd); }
       const hk = Number.isFinite(sim.healStart) && (sim.state === 'ride' || sim.state === 'heal') ? clamp((t - sim.healStart) / TOY.heal, 0, 1) : 0;
       dustCol = 1 - sm(0, 1, hk);
       drift = (sim.state === 'ride' || sim.state === 'heal') ? (t - sim.healStart) * 9 : 0;
@@ -868,7 +1028,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     }
     if (!showWorm) place = null;
     const pose = place ? wormPose(place.B, place.GN, { ...ph, side: place.side }) : null;
-    return { place, pose, ph, dustCol, dustEnds, drift, groundK, fade };
+    return { place, pose, ph, dustCol, dustEnds, drift, groundK, fade, wakeK };
   }
 
   /** a pinned debug state: the toy is set up as it would be at that point */
@@ -911,8 +1071,9 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     if (dbg.pin.state === 'breach') { go('breach', p * TOY.rise); furrow(P.start + P.eta + p * TOY.rise); }
     else if (dbg.pin.state === 'hold') go('hold', p * TOY.hold);
     else if (dbg.pin.state === 'dive') go('dive', p * TOY.dive);
-    else if (dbg.pin.state === 'ride') { sim.healStart = sim.t - TOY.rideGap - p * th.place!.ride.dur; go('ride', TOY.rideGap + p * th.place!.ride.dur); }
+    else if (dbg.pin.state === 'ride') { th.place!.ride = makeRide(th.place!, viewFx(), viewFy(), avoidNow()); sim.healStart = sim.t - TOY.rideGap - p * th.place!.ride.dur; go('ride', TOY.rideGap + p * th.place!.ride.dur); }
     else if (dbg.pin.state === 'heal') { sim.healStart = sim.t - p * TOY.heal; go('heal', p * TOY.heal); }
+    else if (dbg.pin.state === 'wake') { th.place!.ride = makeRide(th.place!, viewFx(), viewFy(), avoidNow()); sim.healStart = sim.t - 20; sim.rideEnd = sim.t - p * TOY.wakeHeal; go('heal', p * TOY.wakeHeal); }
     sim.amp = 0;
   }
 
@@ -994,6 +1155,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
       f3('uHumpE0', wf.humpEnds[0]); f3('uHumpE1', wf.humpEnds[1]); f3('uHumpTop', wf.humpTop);
       f3('uDustM', pl.full.M);
       gl!.uniform4f(u('uDustK'), sc.dustCol, sc.dustEnds, sc.drift, sc.fade);
+      rideUniforms(wf, sc);
       gl!.uniform4fv(u('uBox'), wormBox(sc));
       gl!.uniform4fv(u('uLips[0]'), lipsOf(wf, pl, sc.ph.breach));
     }
@@ -1038,6 +1200,34 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
       // (the gate spans the rings' whole reach on screen, so it never cuts one along a line)
       gl!.uniform4f(u('uRingZ'), z, 0.04 * z + sc.dzdv * 4.0 * Rpx * squash * 1.4, squash, th.info.layer);
     } else gl!.uniform4f(u('uRing'), 0, 0, 0, 0);
+  }
+  /** the riding back: its spine, the bow wave ahead of it, and the wake behind (in the dust's frame: metres on a plane through the base facing us) */
+  const wakeBuf = new Float32Array(8 * 4), spZero = new Float32Array(7 * 4);
+  function rideUniforms(wf: Pose, sc: ReturnType<typeof scene>) {
+    gl!.uniform4fv(u('uSp[0]'), wf.sp ?? spZero);
+    const ax = norm(cross(wf.GN, [0, 0, 1])), az = cross(ax, wf.GN);
+    const bow = wf.sp ? wf.bow : [0, 0, 0, 0];
+    const rel = sub([bow[0], bow[1], bow[2]], [wf.mound[0], wf.mound[1], wf.mound[2]]);
+    gl!.uniform4f(u('uBow'), dot(rel, ax), dot(rel, az), bow[3], 1.25 * wf.Rt);
+    gl!.uniform4f(u('uRideK'), wf.frontUp, wf.tailUp, sc.wakeK, wf.sp ? 1 : 0);
+    let n = 0;
+    if (wf.wake && sc.wakeK > 0) {
+      const proj = (p: V3): [number, number] => { const q = toUv(p); return [q[0] * PHOTO.w, q[1] * PHOTO.h]; };
+      const Pb = proj(wf.B), mpp = len(wf.B) / PHOTO.fPx;
+      const wind = WIND.mph / 18;
+      for (const k of wf.wake) {
+        if (k.age < 0 || n >= 8) break;
+        const q = proj(k.p);
+        const a = k.age;
+        // (it hangs, rising and spreading, and drifts downwind: to the left)
+        const x = (q[0] - Pb[0]) * mpp - 0.42 * wf.Rt * a * wind, y = (Pb[1] - q[1]) * mpp + 0.14 * wf.Rt * Math.sqrt(a);
+        const str = Math.exp(-a / 2.6) * sc.wakeK * sm(0, 0.6, a + 0.3);
+        wakeBuf.set([x, y, wf.Rt * (0.5 + 0.22 * a), str], n * 4);
+        n++;
+      }
+    }
+    gl!.uniform1i(u('uWakeN'), n);
+    if (n) gl!.uniform4fv(u('uWake[0]'), wakeBuf);
   }
   /**
    * The furrow: where the swell's head has been in the last two seconds (newest first), a point each time it has moved
@@ -1127,10 +1317,14 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
         lp = add(sub(wf.P1, mul(wf.Dc, 2 + 4.5 * Math.floor((i - 18) / 2))), mul(wf.Bn, R * (i % 2 === 0 ? 1 : -1)));
         lip *= wf.colOn;
       } else {
-        const a = (i - 24 - 2) * 0.32;
-        lp = add(wf.HC, mul(add(mul(wf.Hx, Math.sin(a) * wf.ka), mul(wf.Hy, Math.cos(a))), wf.Rh + wf.Rt * 0.9));
-        lip = sm(0.35, 0.95, breach) * wf.humpOn;
-        fall = 0.3;
+        if (wf.lipPts) { lp = wf.lipPts[i - 24]; lip = 0.75 * wf.rideUp; fall = 0.2; }
+        else {
+          const a = (i - 24 - 2) * 0.32;
+          lp = add(wf.HC, mul(add(mul(wf.Hx, Math.sin(a) * wf.ka), mul(wf.Hy, Math.cos(a))), wf.Rh + wf.Rt * 0.9));
+          // (nothing pours off the low arc of the back beside the column: its thin falls read as a pale patch lying on it)
+          lip = 0;
+          fall = 0.3;
+        }
       }
       lip *= sm(0, 0.5 * R, heightOf(lp));
       const q = proj(lp);
@@ -1155,10 +1349,17 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
   function wormBox(sc: ReturnType<typeof scene>): [number, number, number, number] {
     const wf = sc.pose!, pl = sc.place!;
     const R = wf.R;
-    const pts = [...wf.pts, pl.full.M, add(pl.full.M, [0, 2.2 * R, 0]), pl.full.B];
+    // (riding: the back, its wake, and the breach's own dust while that still hangs)
+    const riding = !!wf.sp;
+    const pts = riding && sc.dustCol < 0.02 ? [...wf.pts] : [...wf.pts, pl.full.M, add(pl.full.M, [0, 2.2 * R, 0]), pl.full.B];
+    if (riding) { pts.push(add(wf.humpEnds[0], mul(wf.riderT, 2.5 * wf.Rt)), wf.humpEnds[1]); if (wf.wake) for (const k of wf.wake) if (k.age >= 0) pts.push(add(k.p, [-(0.42 * k.age + 1.2) * wf.Rt, (0.6 + 0.5 * k.age) * wf.Rt, 0]), add(k.p, [0, -0.8 * wf.Rt, 0])); }
     const uvs = pts.map(toUv);
     const mppU = pl.distEff / PHOTO.fPx;
     const pu = (m: number) => m / mppU / PHOTO.w, pv = (m: number) => m / mppU / PHOTO.h;
+    if (riding && sc.dustCol < 0.02) return [
+      Math.min(...uvs.map((q) => q[0])) - pu(2.2 * R), Math.min(...uvs.map((q) => q[1])) - pv(1.0 * R),
+      Math.max(...uvs.map((q) => q[0])) + pu(2.0 * R), Math.max(...uvs.map((q) => q[1])) + pv(2.4 * R),
+    ];
     return [
       Math.min(...uvs.map((q) => q[0])) - pu(4.6 * R + sc.drift), Math.min(...uvs.map((q) => q[1])) - pv(1.4 * R),
       // (down and to the left, the shadow falls toward us)
@@ -1195,7 +1396,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     kick();   // (not forced: a forced kick restarts the frame clock, a hitch at every footprint)
   }
   const markBuf = new Float32Array(96 * 4), markKBuf = new Float32Array(96 * 4), markBox = new Float32Array(4);
-  const MARK = { foot: [1, 0.36, 0], toe: [0.4, 0.5, 1], drag: [1, 0.22, 2] } as const;   // default length ft, width over length (a drag: width ft), kind
+  const MARK = { foot: [1, 0.52, 0], toe: [0.4, 0.6, 1], drag: [1, 0.3, 2] } as const;   // default length ft, width over length (a drag: width ft), kind
   function markUniforms() {
     let n = 0;
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -1301,19 +1502,18 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     if (listeners.rider.length && sc.pose) {
       riderShown = true;
       const wf = sc.pose;
-      const riding = sim.state === 'ride' && !!sc.ph.ride;
+      const riding = sim.state === 'ride' && !!sc.ph.ride && !!wf.sp;
       const top = wf.humpTop;
       const c = uvToClient(toUv(top));
-      const c2 = uvToClient(toUv(add(top, mul(wf.Hy, 1.8))));
-      const ahead = uvToClient(toUv(add(top, mul(wf.Hx, 0.5 * wf.R))));
+      const c2 = uvToClient(toUv(add(top, [0, 1.8, 0])));
+      const ahead = uvToClient(toUv(add(top, mul(wf.riderT, 0.5 * wf.R))));
       const tilt = Math.atan2(ahead[1] - c[1], ahead[0] - c[0]);
       const r = host.getBoundingClientRect();
       const hidden = occludedAt(toUv(top), sc.place!.id);
-      const hTop = dot(sub(top, wf.B), wf.GN);
       const facing: 1 | -1 = ahead[0] >= c[0] ? 1 : -1;
-      // (the sand in the air round him: thick while the back is breaking the surface or going under, thin at full height)
-      const dust = 1 - sm(0.3 * wf.R, 0.66 * wf.R, hTop);
-      const info: RiderInfo = { x: c[0] - r.left, y: c[1] - r.top, heightPx: Math.hypot(c2[0] - c[0], c2[1] - c[1]), tilt: Math.abs(tilt) > Math.PI / 2 ? tilt - Math.sign(tilt) * Math.PI : tilt, visible: riding && wf.humpOn > 0 && hTop > 0.3 * wf.R && !hidden,
+      // (the sand in the air round him: thick while the back is breaking the surface or going under, thin once it is up)
+      const dust = 1 - sm(0.25, 0.9, wf.riderUp);
+      const info: RiderInfo = { x: c[0] - r.left, y: c[1] - r.top, heightPx: Math.hypot(c2[0] - c[0], c2[1] - c[1]), tilt: Math.abs(tilt) > Math.PI / 2 ? tilt - Math.sign(tilt) * Math.PI : tilt, visible: riding && wf.riderUp > 0.04 && !hidden,
         facing, rise: Math.atan2(-(ahead[1] - c[1]) , Math.abs(ahead[0] - c[0]) + 1e-6), dust, layer: sc.place!.id };
       for (const f of listeners.rider) f(info);
     }
@@ -1357,7 +1557,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     plant: (x: number, y: number) => handle.plantThumper(x, y),
     advance: (sec: number, dt = 1 / 30) => { for (let k = 0; k < sec / dt; k++) step(dt); return stateNow(); },
     worm: lastSc?.place ? { ft: lastSc.place.ft, at: lastSc.place.at, heightFrac: lastSc.place.frac / viewFy(), layer: lastSc.place.id, box: lastSc.pose ? wormBox(lastSc) : null,
-      rideDur: lastSc.place.ride.dur, rideSpeedPx: lastSc.place.ride.speedW * PHOTO.fPx / lastSc.place.distEff, baseUv: toUv(lastSc.place.B), headUv: lastSc.pose ? toUv(lastSc.pose.M) : null, humpEndsUv: lastSc.pose?.humpEnds.map(toUv), humpTopUv: lastSc.pose ? toUv(lastSc.pose.humpTop) : null } : null,
+      rideDur: lastSc.place.ride.dur, rideSpeedPx: lastSc.place.ride.speedW * PHOTO.fPx / lastSc.place.distEff, rideUv: [lastSc.place.ride.uv0, lastSc.place.ride.uv1], rideRt: lastSc.place.ride.Rt, R: lastSc.place.full.R, distEff: lastSc.place.distEff, moved: sim.moved, side: lastSc.place.side, baseUv: toUv(lastSc.place.B), headUv: lastSc.pose ? toUv(lastSc.pose.M) : null, humpEndsUv: lastSc.pose?.humpEnds.map(toUv), humpTopUv: lastSc.pose ? toUv(lastSc.pose.humpTop) : null } : null,
     clientToUv, uvToClient,
     project, groundAt: groundAtClient, setMarks, occludes, hideBelow,
     residue: () => residue(),

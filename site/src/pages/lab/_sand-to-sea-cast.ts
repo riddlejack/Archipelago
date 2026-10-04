@@ -36,7 +36,7 @@ export const CAST = {
   lapPause: 5,                      // s out of sight before he comes round again
   markLife: 25,                     // s his tracks stay in the sand
   markSquash: 0.42,                 // the dunes' marks: a ground circle's height over its width on screen
-  paulPx: [24, 34] as const,        // Paul's height on screen, at a 2000 px window
+  paulPx: [30, 40] as const,        // Paul's height on screen, at a 2000 px window: on the far dune, and in the foreground (never under 24 px)
   paulFade: 0.3,                    // s
   flinchAt: 0.42,                   // the breach's progress at which the head clears the sand
   shadowTint: [0.54, 0.46, 0.4] as const, // the photograph's shadow over its lit sand, per channel (sRGB): the hollow's
@@ -134,8 +134,8 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
     if (!fig || !onStage) return null;
     const b = fig.bounds();
     if (!b) return null;
-    // (he walks on a little while the worm is on its way: room ahead of him)
-    return { x0: rect.left + b.x0 - 0.2 * here.h, x1: rect.left + b.x1 + 0.9 * here.h, y0: rect.top + b.y0, y1: rect.top + b.y1, layer: here.layer };
+    // (where he stands, head to feet, and how fast he walks on: the dunes allow for where he will be)
+    return { x0: rect.left + here.X - 0.3 * here.h, x1: rect.left + here.X + 0.3 * here.h, y0: rect.top + here.Y - here.h, y1: rect.top + here.Y, layer: here.layer, walk: (WALK_CM / WALK_SECONDS) * here.s };
   };
   dunes = mountDunes(host, { ...opts, claim, keepOut });
   host.appendChild(layer);
@@ -174,7 +174,7 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
     // the canvases: Jack's holds him at his largest, his shadow to the lower left, a hop; Paul's his cloak's tails
     const size = (c: HTMLCanvasElement, w: number, h: number) => { const W = Math.ceil(w * dpr), H = Math.ceil(h * dpr); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } c.style.width = `${W / dpr}px`; c.style.height = `${H / dpr}px`; };
     size(jc, 3.0 * hMax, 1.95 * hMax);
-    size(pc, 4.4 * CAST.paulPx[1] * K, 2.6 * CAST.paulPx[1] * K);
+    size(pc, 4.4 * Math.max(24, CAST.paulPx[1] * K), 2.6 * Math.max(24, CAST.paulPx[1] * K));
     dirty = false;
     shadeAt = -1;
     drawn = false;
@@ -366,8 +366,8 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
     const vis = rider?.visible ? 1 : 0;
     paulShown = still ? vis : clamp(paulShown + (vis ? 1 : -1) * dt / CAST.paulFade, 0, 1);
     if (!rider || paulShown <= 0) { if (pc.style.display !== 'none') pc.style.display = 'none'; return; }
-    // (a man on the worm's back at its true scale is 15 to 22 px here and does not read: drawn half as tall again, within the clamp)
-    const h = clamp(1.5 * rider.heightPx, CAST.paulPx[0] * K, CAST.paulPx[1] * K);
+    // (a man on the worm's back at its true scale is 15 to 26 px here and does not read: drawn larger than life, by distance)
+    const h = Math.max(24 * Math.min(1, K * 1.2), (CAST.paulPx[0] + (CAST.paulPx[1] - CAST.paulPx[0]) * (1 - sm(Math.log(150), Math.log(1500), Math.log(Math.max(riderFt, 1))))) * K);
     const w = pc.width / dpr, hh = pc.height / dpr;
     // (his cloak streams behind him: the canvas reaches further that way)
     const X0 = Math.round((rider.x - (rider.facing > 0 ? 0.68 : 0.32) * w) * dpr) / dpr, Y0 = Math.round((rider.y - 0.72 * hh) * dpr) / dpr;
@@ -381,16 +381,18 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
     paul.setTilt(clamp(rider.rise, -0.5, 0.5));
     paul.draw(still ? 1.2 : pt);
     // the worm's dust between us and him: he takes its colour, and thins with it
-    const dust = clamp(rider.dust, 0, 1);
-    const hz = Math.max(0.25 * dust, 0.22 * sm(90, 1400, riderFt));
+    // (and gusts of it pass in front of him: he is half veiled now and then, never gone while the back is up)
+    const gust = still ? 0.15 : 0.5 * sm(0.15, 0.85, 0.5 + 0.5 * Math.sin(pt * 1.9 + 1.3 * Math.sin(pt * 0.83)) * (0.6 + 0.4 * Math.sin(pt * 3.1 + 2)));
+    const dust = clamp(Math.max(rider.dust, 0), 0, 1);
+    const hz = Math.max(0.25 * dust, 0.12 * sm(90, 1400, riderFt), gust);
     px.setTransform(1, 0, 0, 1, 0, 0);
     px.globalCompositeOperation = 'source-atop';
-    px.globalAlpha = clamp(hz + 0.35 * dust, 0, 0.7);
+    px.globalAlpha = clamp(hz + 0.35 * dust, 0, 0.72);
     px.fillStyle = `rgb(${CAST.veil.join(',')})`;
     px.fillRect(0, 0, pc.width, pc.height);
     px.globalAlpha = 1;
     px.globalCompositeOperation = 'source-over';
-    pc.style.opacity = (paulShown * (1 - 0.8 * dust)).toFixed(3);
+    pc.style.opacity = (paulShown * (1 - dust) * (1 - 0.3 * gust)).toFixed(3);
     if (pc.style.display !== 'block') pc.style.display = 'block';
   }
   let riderFt = 400;

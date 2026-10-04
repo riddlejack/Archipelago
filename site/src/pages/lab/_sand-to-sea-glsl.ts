@@ -48,7 +48,12 @@ uniform vec3 uB, uP0, uP1, uCb, uP2, uM, uDc, uNb, uBn, uDh, uGN, uL;
 uniform vec4 uSpine;         // (bend radius, tilt, head length, column length)
 uniform vec3 uHC, uHx, uHy;
 uniform vec4 uHump;          // the back: ring radius, tube radius, stretch along uHx, plates' flow along it (m)
-uniform vec2 uParts;         // (the column and head shown, the back shown)
+uniform vec2 uParts;         // (the column and head shown, the back shown: 1 the low arc beside the column, 2 the riding back)
+uniform vec4 uSp[7];         // the riding back's spine, nose to tail (camera space m, metres along it)
+uniform vec4 uBow;           // the bow wave: (its place from the mound's centre across the face, up it, height m, radius m)
+uniform vec4 uRideK;         // (the shoulder up 0..1, the tail up, the wake shown, riding)
+uniform vec4 uWake[8];       // the wake: (x, y in the dust's frame m, half width m, strength), newest first
+uniform int uWakeN;
 uniform float uR, uWormLayer, uBreach, uDive, uMatte;
 uniform float uFlowS;        // the column's plates run this far forward along it (m): the body passing in the dive
 uniform float uHaze;         // how much air is between us and the worm (1 at the far dune, 0 in the foreground)
@@ -413,17 +418,33 @@ vec3 plates(float s, float th, float P) {
 // part 0 the hide, 1 the crust of the maw's rim, 2 the opening, 3 the back's hide
 float sdWorm(vec3 p, out vec4 q, bool fine) {
   float R = uR;
-  vec3 r, nl;
-  float s;
-  spine(p, r, s, nl);
+  vec3 r = vec3(1e4), nl = uNb;
+  float s = 0.0;
+  if (uParts.x > 0.5) spine(p, r, s, nl);
   float d = length(r);
   float gnd = dot(p - uB, uGN);
-  vec3 wq = p - uHC;
-  vec3 hz = cross(uHx, uHy);
-  float hX = dot(wq, uHx), hY = dot(wq, uHy), hZ = dot(wq, hz);
-  // (an ellipse, stretched along the ground: the distance is underestimated along it, which only slows the march)
-  float hq = length(vec2(hX / uHump.z, hY)) - uHump.x;
-  float dh = length(vec2(hq, hZ));
+  float hX = 0.0, hY = 0.0, hZ = 0.0, hq = 0.0, dh = 1e9, rs = 0.0;
+  vec3 rr3 = vec3(0.0), rt3 = uHx;
+  bool riding = uParts.y > 1.5;
+  if (riding) {
+    // the riding back: a tube round a spine of six pieces
+    float bd = 1e18;
+    for (int i = 0; i < 6; i++) {
+      vec3 a = uSp[i].xyz, ab = uSp[i + 1].xyz - a, pa = p - a;
+      float h = clamp(dot(pa, ab) / dot(ab, ab), 0.0, 1.0);
+      vec3 rv = pa - ab * h;
+      float d2 = dot(rv, rv);
+      if (d2 < bd) { bd = d2; rr3 = rv; rt3 = ab; rs = mix(uSp[i].w, uSp[i + 1].w, h); }
+    }
+    dh = sqrt(bd);
+  } else if (uParts.y > 0.5) {
+    vec3 wq = p - uHC;
+    vec3 hz = cross(uHx, uHy);
+    hX = dot(wq, uHx); hY = dot(wq, uHy); hZ = dot(wq, hz);
+    // (an ellipse, stretched along the ground: the distance is underestimated along it, which only slows the march)
+    hq = length(vec2(hX / uHump.z, hY)) - uHump.x;
+    dh = length(vec2(hq, hZ));
+  }
   // plain tubes outside every displacement: a safe bound far from the surface
   float cBody = uParts.x > 0.5 ? max(max(d - 1.2 * R, -0.25 * R - s), -gnd) : 1e9;
   float cHump = uParts.y > 0.5 ? max(dh - 1.25 * uHump.y, -gnd) : 1e9;
@@ -461,10 +482,20 @@ float sdWorm(vec3 p, out vec4 q, bool fine) {
   if (cHump < 0.4 * R) {
     // the back: the same hide over a ring, its plates wrapping round it
     // (along the ring, in metres: the stretched arc keeps its plates about as long as the column's)
-    float sh = atan(hX / uHump.z, hY) * uHump.x * (0.5 + 0.5 * uHump.z) + 40.0 + uHump.w;
-    float thh = atan(hZ, hq);
-    vec3 plh = plates(sh, thh, 0.3 * R);
-    float rh = uHump.y * (1.0 + 1.1 * plh.x + 0.03 * ring(thh, 5.0, 21.0) + 1.2 * rough);
+    float sh, thh;
+    vec3 plh;
+    if (riding) {
+      // (the riding back: the column's own heavy plates, each a ring right round the tube)
+      vec3 tn = normalize(rt3);
+      sh = rs + 40.0;
+      thh = atan(dot(rr3, cross(tn, uGN)), dot(rr3, uGN));
+      plh = plates(sh, thh, 0.5 * R);
+    } else {
+      sh = atan(hX / uHump.z, hY) * uHump.x * (0.5 + 0.5 * uHump.z) + 40.0 + uHump.w;
+      thh = atan(hZ, hq);
+      plh = plates(sh, thh, 0.3 * R);
+    }
+    float rh = uHump.y * (1.0 + (riding ? 0.62 * R / uHump.y : 1.1) * plh.x + 0.03 * ring(thh, 5.0, 21.0) + 1.2 * rough);
     float hump = max(dh - rh, -gnd);
     if (hump < best) { q = vec4(sh, thh, dh / uHump.y, 3.0); best = hump; }
   }
@@ -659,7 +690,10 @@ vec3 paintMaw(vec3 rd, float foot, out float deep) {
 // swelling where the head is about to break through, then a heap of displaced sand round the column
 float moundH(vec2 gM) {
   float R = uR;
-  return uRimH * exp(-pow((length(gM) - 1.2 * R) / (0.55 * R), 2.0)) + uMound.w * exp(-pow(length(gM) / (1.6 * R), 2.0));
+  float h = uRimH * exp(-pow((length(gM) - 1.2 * R) / (0.55 * R), 2.0)) + uMound.w * exp(-pow(length(gM) / (1.6 * R), 2.0));
+  // (riding: the bow wave, the sand heaped ahead of the shoulder)
+  if (uBow.z > 0.0) { vec2 gb = gM - uBow.xy; h += uBow.z * exp(-dot(gb, gb) / (uBow.w * uBow.w)); }
+  return h;
 }
 vec3 faceAx() { return normalize(cross(uGN, vec3(0.0, 0.0, 1.0))); }
 
@@ -699,7 +733,7 @@ vec4 shadeWorm(vec3 p, vec3 rd, vec4 q, float t, out float litOut, out float dee
   vec3 A;
   float ao = 1.0;
   if (part > 2.5 || headK < 1.0) {
-    vec3 pl = plates(part > 2.5 ? s : s + uFlowS, th, part > 2.5 ? 0.3 * R : 0.5 * R);
+    vec3 pl = plates(part > 2.5 ? s : s + uFlowS, th, part > 2.5 && uParts.y < 1.5 ? 0.3 * R : 0.5 * R);
     float prof = pl.y;
     // the groove under each proud edge: deep occlusion, soft
     ao = mix(part > 2.5 ? 0.18 : 0.3, 1.0, smoothstep(0.0, 0.6, prof));
@@ -709,7 +743,7 @@ vec4 shadeWorm(vec3 p, vec3 rd, vec4 q, float t, out float litOut, out float dee
     // cracks across the plates: dark lines a few pixels wide, faded out where they would be thinner than that
     // (fissures run along the body, splitting each plate into slabs)
     float crack = smoothstep(0.11, 0.03, abs(gnoise(vec3(cos(th) * 7.0, sin(th) * 7.0, s * 0.12 + pl.z * 3.1)))) * smoothstep(0.15, 0.7, prof) * smoothstep(0.3, 0.12, foot);
-    A = mix(hideA * (0.8 + 0.4 * mottle) * (0.88 + 0.24 * grit), sandA * 0.5, dust) * (1.0 - 0.45 * crack);
+    A = mix(hideA * (0.8 + 0.4 * mottle) * (0.88 + 0.24 * grit), sandA * 0.5, dust) * (1.0 - (uParts.y > 1.5 ? 0.2 : 0.45) * crack);
   } else A = hideA;
   if (headK > 0.0) {
     float rho = q.z;
@@ -1000,6 +1034,9 @@ void main() {
         float ex = max(abs(al) - hl, 0.0);
         e = exp(-sq(la / hw) - sq(ex / hw));
         dal = -2.0 * ex * sign(al) / (hw * hw);
+        // (and the lip of sand pushed out along its outer edge)
+        float e2 = exp(-sq((la - 1.5 * hw) / (0.7 * hw)) - sq(ex / hw));
+        gsum += 0.3 * hw * K.y * e2 * (-2.0 * (la - 1.5 * hw) / (0.49 * hw * hw)) * vec2(-ax.y, ax.x);
       } else {
         // a footprint (the heel end a little deeper and narrower), or a toe scuff
         float wv = hw * (K.z < 0.5 ? 1.0 + 0.22 * al / hl : 1.0);
@@ -1016,11 +1053,12 @@ void main() {
     }
     if (dsum > 0.003) {
       const vec3 SUNM = normalize(vec3(0.72, 0.62, 0.45));
-      vec3 n = normalize(vec3(-1.5 * gsum, 1.0));
+      // (the near wall, turned from the sun, in shade; the far rim lit)
+      vec3 n = normalize(vec3(-2.6 * gsum, 1.0));
       float r = (max(dot(n, SUNM), 0.0) + 0.16) / (SUNM.z + 0.16);
       // pressed sand is a little darker (packed, and in its own shade); the walls take the sun or lose it
-      vec3 c = col * (1.0 - 0.16 * clamp(dsum, 0.0, 1.0));
-      c = r > 1.0 ? mix(c * mix(1.0, r, 0.8), LITSAND * 1.15, clamp((r - 1.0) * 0.35, 0.0, 0.4)) : mix(c, c * SHADOWTINT * 1.7, clamp((1.0 - r) * 0.9, 0.0, 0.8));
+      vec3 c = col * (1.0 - 0.4 * clamp(dsum, 0.0, 1.0));
+      c = r > 1.0 ? mix(c * mix(1.0, r, 0.6), LITSAND * 1.15, clamp((r - 1.0) * 0.3, 0.0, 0.25)) : mix(c, c * SHADOWTINT * 1.7, clamp((1.0 - r) * 0.9, 0.0, 0.8));
       col = c;
       any = true;
     }
@@ -1178,7 +1216,7 @@ void main() {
       // dune beyond as a grey dome past the end of the back. There it keeps its own fade into the sand,
       float rtPx = uHump.y * F / length(uB);
       float dEnd = min(length(P - project(uHumpE0)), length(P - project(uHumpE1)));
-      float nearEnd = uParts.y * (1.0 - smoothstep(3.0 * rtPx, 6.0 * rtPx, dEnd));
+      float nearEnd = min(uParts.y, 1.0) * (1.0 - smoothstep(3.0 * rtPx, 6.0 * rtPx, dEnd));
       k *= 1.0 - nearEnd;
       float ab = mix(wormLayer.a, smoothstep(0.0, 0.1, wormLayer.a), k);
       // (and above its dune's top line only what is solid of it shows: the half-sunk tail has no sand there to sink into)
@@ -1198,7 +1236,7 @@ void main() {
         float mm = 1.0;
         vec3 cs = vec3(cos(th), sin(th), 0.0);
         if (part < 0.6 || part > 2.4) {
-          float Pp = part > 2.4 ? 0.3 * uR : 0.5 * uR;
+          float Pp = part > 2.4 && uParts.y < 1.5 ? 0.3 * uR : 0.5 * uR;
           vec3 pl = plates(part > 2.4 ? s : s + uFlowS, th, Pp);
           // the shadow line under each proud edge (where the profile drops), a pixel or two wide
           float edge = smoothstep(0.12, 0.45, fwidth(pl.y)) * (1.0 - smoothstep(0.5, 0.95, pl.y));
@@ -1208,7 +1246,7 @@ void main() {
           float k2 = max(0.04, 1.2 * fwidth(c2));
           float crack = (1.0 - smoothstep(0.3 * k1, k1 + 0.02, abs(c1))) * smoothstep(0.2, 0.6, pl.y);
           float hair = (1.0 - smoothstep(0.3 * k2, k2 + 0.02, abs(c2))) * 0.6;
-          mm *= 1.0 - 0.3 * edge - 0.22 * crack - 0.08 * hair;
+          mm *= 1.0 - 0.3 * edge - (uParts.y > 1.5 ? 0.1 : 0.22) * crack - 0.08 * hair;
           // the lip just before the edge catches a little light
           mm *= 1.0 + 0.12 * smoothstep(0.75, 0.98, pl.y);
         } else if (part < 1.6) {
@@ -1255,7 +1293,28 @@ void main() {
       float envE = max(exp(-dot((Q - q0 + oE) / sE, (Q - q0 + oE) / sE)), exp(-dot((Q - q1 - oE) / sE, (Q - q1 - oE) / sE)));
       float yb = mix(q0.y, q1.y, clamp((Q.x - q0.x) / (q1.x - q0.x), 0.0, 1.0));
       float skirt = smoothstep(min(q0.x, q1.x) - 0.5 * uR, min(q0.x, q1.x) + 0.3 * uR, Q.x) * (1.0 - smoothstep(max(q0.x, q1.x) - 0.3 * uR, max(q0.x, q1.x) + 0.5 * uR, Q.x)) * exp(-max(Q.y - yb, 0.0) / (0.14 * hH)) * exp(-max(yb - Q.y, 0.0) / (0.12 * hH));
-      float envEnds = max(envE, skirt * 0.35) * smoothstep(0.35, 0.9, uBreach) * uDustK.y * uParts.y;
+      float envEnds = max(envE, skirt * 0.35) * smoothstep(0.35, 0.9, uBreach) * uDustK.y * min(uParts.y, 1.0);
+      float rideD = 0.0;
+      if (uRideK.w > 0.5) {
+        // riding: the bow wave boiling at the leading shoulder and spilling to both sides, the sand thrown up along the
+        // flanks, and a bank of it where the tail goes under, hiding where the body ends
+        envEnds = 0.0;
+        float rt = uHump.y;
+        float fw = q0.x > q1.x ? 1.0 : -1.0;                // the way it travels across the screen
+        vec2 dF = (Q - q0 - vec2(fw * 1.0 * rt, 0.02 * rt)) / (vec2(1.7, 0.72) * rt);
+        float eF = exp(-dot(dF, dF)) * sqrt(uRideK.x) * 1.3;
+        vec2 dT = (Q - q1 - vec2(-fw * 1.6 * rt, 0.2 * rt)) / (vec2(3.4, 0.95) * rt);
+        float eT = exp(-dot(dT, dT)) * sqrt(uRideK.y) * 1.25;
+        float al = (Q.x - q1.x) / (q0.x - q1.x);
+        float ybn = yb - 0.42 * rt;
+        float sk = smoothstep(-0.04, 0.04, al) * (1.0 - smoothstep(0.96, 1.06, al)) * exp(-max(Q.y - ybn, 0.0) / (0.3 * rt)) * exp(-max(ybn - Q.y, 0.0) / (0.5 * rt)) * mix(1.0, 0.55, clamp(al, 0.0, 1.0)) * uRideK.y;
+        float eR = max(max(eF, eT), 0.85 * sk);
+        if (eR > 0.03) {
+          // (it rolls: the billows run back along the body and climb)
+          float n1 = fbmF(vec3((Q.x + fw * t * 5.0) * 0.15, (Q.y - t * 1.6) * 0.19, t * 0.09 + 3.0), 4);
+          rideD = smoothstep(0.08, 0.8, eR * (0.62 + 0.9 * n1));
+        }
+      }
       // (the ends' puffs are low, on their own ground: seen past a crest against the dune beyond they were a pale bar)
       envEnds *= mix(0.2, 1.0, 1.0 - smoothstep(0.15, 0.45, abs(layerF - uWormLayer)));
       // where the head breaks the sand: a collar of boiling sand round it while it comes up, and the sand sliding
@@ -1280,6 +1339,7 @@ void main() {
         float nE = envEnds > 0.02 ? fbmF(vec3(Qd.x * 0.2 + t * 0.35 * w, (Qd.y - t * 1.6) * 0.24, t * 0.06 + 7.0), 4) : 0.0;
         boil = max(boil, 0.55 * smoothstep(0.3, 1.0, envEnds * clamp(0.1 + 1.7 * (0.75 * nE + 0.25 * nb + 0.25), 0.0, 1.6)));
       }
+      boil = max(boil, rideD);
     }
     // the dust the wind takes off the breach, streaming left across the face like the veil; taller than it was
     float plume;
@@ -1311,6 +1371,26 @@ void main() {
     float halo = exp(-dot(qh, qh));
     halo *= halo > 0.02 ? 0.5 + 0.5 * fbmF(vec3(Q * 0.045 + vec2(t * 0.35 * w, -t * 0.12), t * 0.04), 4) : 0.5;
     halo *= uDustK.x;
+    // the wake of a ride: the dust it has raised hangs where its tail went, rising, spreading and drifting downwind
+    float wake = 0.0;
+    if (uWakeN > 1) {
+      float bestW = 0.0, bw = 1.0;
+      for (int i = 0; i < 7; i++) {
+        if (i + 1 >= uWakeN) break;
+        vec4 A = uWake[i], B2 = uWake[i + 1];
+        vec2 ab = B2.xy - A.xy;
+        float h = clamp(dot(Q - A.xy, ab) / max(dot(ab, ab), 1e-3), 0.0, 1.0);
+        float wd = mix(A.z, B2.z, h);
+        vec2 dq2 = (Q - A.xy - ab * h) / vec2(wd * 1.8, wd * 1.15);
+        float e = exp(-dot(dq2, dq2)) * mix(A.w, B2.w, h);
+        if (e > bestW) { bestW = e; bw = wd; }
+      }
+      if (bestW > 0.01) {
+        float wn = fbmF(vec3((Q.x + t * 2.6 * w) * 0.11, (Q.y - t * 0.5) * 0.2, t * 0.07 + 5.0), 4);
+        float wst = veilPattern(P, vec2(-0.985, -0.17), t, 170.0 * w, 23.0);
+        wake = bestW * smoothstep(-0.45, 0.5, wn) * mix(0.75, 1.15, wst);
+      }
+    }
     // near, the dust is seen close: streaky along the wind and granular, like the photograph's veil, not round billows
     float nearK = 1.0 - smoothstep(0.3, 0.95, uHaze);
     if (nearK > 0.0 && boil + halo > 0.01) {
@@ -1378,7 +1458,7 @@ void main() {
     }
     // (the haze round the breach hangs in the air between: over a near body it is thin, or the body reads as glass)
     float haloOver = 1.0 - 0.75 * wormLayer.a * (1.0 - smoothstep(0.3, 0.95, uHaze));
-    float aD = boxFade * clamp(max(max(max(boil * 0.9, halo * 0.4 * (1.0 - 0.9 * inMaw) * haloOver), cling), plume * 0.68 * (1.0 - min(1.0, 1.6 * inMaw)) * haloOver) * mix(0.9 - 0.3 * nearK, 1.1 + 0.3 * nearK, grainD), 0.0, 0.93) * uDustOn;
+    float aD = boxFade * clamp(max(max(max(max(boil * 0.9, wake * 0.85), halo * 0.4 * (1.0 - 0.9 * inMaw) * haloOver), cling), plume * 0.68 * (1.0 - min(1.0, 1.6 * inMaw)) * haloOver) * mix(0.9 - 0.3 * nearK * (1.0 - 0.85 * wormLayer.a * uRideK.w), 1.1 + 0.3 * nearK * (1.0 - 0.85 * wormLayer.a * uRideK.w), grainD), 0.0, 0.93) * uDustOn;
     float aS = boxFade * clamp(sheetA * 0.8 * (1.0 - 0.65 * inMaw) * mix(0.75, 1.25, grainD), 0.0, 0.85) * uDustOn;
     // the far crests' veil is beyond the worm: hidden by its upper body (all of it, for a worm on nearer ground)
     veilHide = wormLayer.a * behind * (wl <= 1 ? smoothstep(0.15 * H, 0.55 * H, Q.y) * 0.85 : 0.95);
@@ -1535,7 +1615,8 @@ void main() {
     // (continuous across the lip, so the opening does not stand out as a cut-out)
     if (qHit.w > 0.5 && qHit.w < 2.5) bodyVeil *= qHit.w > 1.5 ? mix(0.4, 0.08, mawDeep) : 0.5;
     // the back: veiled more than the head, but its rings must still show through (thickest toward the sand)
-    if (qHit.w > 2.5) bodyVeil = clamp((0.34 + 0.25 * nv - 0.4 * wormLit) * mix(0.5, 1.4, streaky), 0.15, 0.7) * mix(0.3 + 0.4 * low, 1.0, smoothstep(0.3, 0.95, uHaze));
+    if (qHit.w > 2.5 && uParts.y > 1.5) bodyVeil = clamp((0.2 + 0.22 * nv - 0.3 * wormLit + 0.3 * low) * mix(0.5, 1.4, streaky), 0.08, 0.6) * mix(0.25 + 0.4 * low, 1.0, smoothstep(0.3, 0.95, uHaze));
+    else if (qHit.w > 2.5) bodyVeil = clamp((0.34 + 0.25 * nv - 0.4 * wormLit) * mix(0.5, 1.4, streaky), 0.15, 0.7) * mix(0.3 + 0.4 * low, 1.0, smoothstep(0.3, 0.95, uHaze));
   }
   // dust clinging round the body, thickest low down
   float cling = 0.0;
@@ -1547,7 +1628,7 @@ void main() {
     cling *= smoothstep(0.05 * uR, 0.4 * uR, dot(rd * tMin - uB, uGN));
     vec3 wh = rd * tMin - uHC;
     float wx = dot(wh, uHx);
-    cling *= mix(0.4, 1.0, smoothstep(uHump.x + 1.5 * uHump.y, uHump.x + 3.0 * uHump.y, length(wh - uHx * wx * (1.0 - 1.0 / uHump.z))));
+    cling *= uParts.y > 1.5 ? 0.55 : mix(0.4, 1.0, smoothstep(uHump.x + 1.5 * uHump.y, uHump.x + 3.0 * uHump.y, length(wh - uHx * wx * (1.0 - 1.0 / uHump.z))));
     // (fading out before the edge of the bounding spheres, which would otherwise show as a faint circle)
     cling *= smoothstep(0.0, 0.6 * uR, max(uBound.w - length(cross(rd, uBound.xyz)), uBoundH.w - length(cross(rd, uBoundH.xyz))));
   }
