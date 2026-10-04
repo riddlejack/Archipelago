@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-10-04T05:29:01Z",
+  "generated_at": "2026-10-04T06:09:55Z",
   "photos": [
     {
       "id": "brussels-20250124-001",
@@ -23,10 +23,11 @@
         "anchor_status": "insufficient"
       },
       "location": {
-        "lat": 50.84,
-        "lon": 4.35,
+        "lat": 50.85,
+        "lon": 4.36,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (choices page, October 3, 2026) chose the Brussels cathedral steps for this room; pinned at the Cathedral of St Michael and St Gudula, OpenStreetMap way 13431536, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -147,10 +148,11 @@
         "anchor_status": "insufficient"
       },
       "location": {
-        "lat": 48.2,
-        "lon": 16.38,
+        "lat": 48.21,
+        "lon": 16.37,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (choices page, October 3, 2026) chose the busker outside the Stephansdom for this room; pinned at the Stephansplatz, OpenStreetMap relation 152813, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -245,6 +247,2506 @@
           "/photos/vienna-20250203-001/1440.webp": "65c6791f5d783a81934693acbdb6dc115ff0070db4a2fe4de005982371965b0b",
           "/photos/vienna-20250203-001/2200.avif": "6224f24a7b11cbb3ee0049af3321a18b40d6d68525c7a9b33506661852022f1c",
           "/photos/vienna-20250203-001/2200.webp": "5762dfbbefd3e012495a96c9f6baa941b8d1a47b62018ce13924a6d599c78110"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250207-001",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-07/DSC_6951__0FC8D895-4B41-4224-8787-B5CDBD084078.jpeg",
+      "sha256": "a738ea0e79749e6dcd525dab02a7c9a6dd4a27b86f2b7fb89e4cad900e21a6e2",
+      "width": 3712,
+      "height": 5482,
+      "trip": "jerusalem",
+      "place": "the Old City",
+      "title": "Two men at a stall",
+      "time": {
+        "camera_local": "2025:02:07 09:46:48",
+        "corrected_utc": "2025-02-07T08:46:48Z",
+        "corrected_local": "2025-02-07T10:46:48+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "trip-centroid",
+        "basis": "No file from these days carries GPS. The area is the Old City of Jerusalem: the centre of the bounds of OpenStreetMap relation 5862586 (31.7783 N, 35.2316 E), to two decimals"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.01666666667,
+        "aperture": 5.3,
+        "iso": 1600,
+        "focal_mm": 48.0,
+        "focal_35mm": 72.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#4c4235",
+          "oklch": [
+            0.3854,
+            0.0252,
+            74.19
+          ],
+          "weight": 0.2411
+        },
+        {
+          "hex": "#090808",
+          "oklch": [
+            0.1358,
+            0.0019,
+            17.4
+          ],
+          "weight": 0.224
+        },
+        {
+          "hex": "#6a645e",
+          "oklch": [
+            0.5069,
+            0.0121,
+            67.55
+          ],
+          "weight": 0.2114
+        },
+        {
+          "hex": "#252322",
+          "oklch": [
+            0.2579,
+            0.0035,
+            48.59
+          ],
+          "weight": 0.1824
+        },
+        {
+          "hex": "#9a9694",
+          "oklch": [
+            0.6759,
+            0.0056,
+            48.65
+          ],
+          "weight": 0.1411
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#4c4235",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250207-001/480.avif",
+            "webp": "/photos/jerusalem-20250207-001/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250207-001/960.avif",
+            "webp": "/photos/jerusalem-20250207-001/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250207-001/1440.avif",
+            "webp": "/photos/jerusalem-20250207-001/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250207-001/2200.avif",
+            "webp": "/photos/jerusalem-20250207-001/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250207-001/480.avif": "6ed52821ac12204c868afd6886003d18b708b88cbb867b687e97a8478490dc32",
+          "/photos/jerusalem-20250207-001/480.webp": "a636711ac3e2dde51048f9dc94e0998d98d964a3beb7c39757b81a142521dc19",
+          "/photos/jerusalem-20250207-001/960.avif": "52571ac34b2acdb66326f85011d956e435f857b94b97bce3a6f95af95dc5a220",
+          "/photos/jerusalem-20250207-001/960.webp": "10d057b24dd100fd9782b31a9a91c3253ea140b55890e1ce94f1ecde860b3099",
+          "/photos/jerusalem-20250207-001/1440.avif": "8d7de13441207aa996c396799d87f062bbbc6bad02d904779616ef9d0a5e494f",
+          "/photos/jerusalem-20250207-001/1440.webp": "261233eab01d8f107c53707e6609e1c0263aa3559b5c43d6ff59e5d049c7beb9",
+          "/photos/jerusalem-20250207-001/2200.avif": "2ed8bff6f982c7c10b3cfd34dba4c96d7f219621d07bcb35a766246b4439c5e2",
+          "/photos/jerusalem-20250207-001/2200.webp": "b23386a46e5abb785664a640ff7bc20ce73ade6e9ab584e0e6ee9bc77c8ddb45"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250207-002",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-07/DSC_7030__C0C76602-4C92-482B-B9E9-4ED14ECCB23A.jpeg",
+      "sha256": "580b6e05e32621a70716510a5e8959b62a4be83fc370ddb3d41f3222e28e02c8",
+      "width": 3464,
+      "height": 4560,
+      "trip": "jerusalem",
+      "place": "the Western Wall",
+      "title": "A hand on the Wall",
+      "time": {
+        "camera_local": "2025:02:07 10:33:55",
+        "corrected_utc": "2025-02-07T09:33:55Z",
+        "corrected_local": "2025-02-07T11:33:55+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "manual",
+        "basis": "The room brief puts this frame at the Western Wall, a part Jack approved (October 3, 2026); pinned at the Western Wall plaza, OpenStreetMap way 26492734, area only"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.01,
+        "aperture": 4.2,
+        "iso": 100,
+        "focal_mm": 32.0,
+        "focal_35mm": 48.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#675c5a",
+          "oklch": [
+            0.4847,
+            0.0147,
+            29.95
+          ],
+          "weight": 0.3261
+        },
+        {
+          "hex": "#8c7e7c",
+          "oklch": [
+            0.6051,
+            0.0175,
+            27.38
+          ],
+          "weight": 0.2197
+        },
+        {
+          "hex": "#4e3834",
+          "oklch": [
+            0.3642,
+            0.0324,
+            30.38
+          ],
+          "weight": 0.2132
+        },
+        {
+          "hex": "#c4aa93",
+          "oklch": [
+            0.7546,
+            0.0441,
+            63.59
+          ],
+          "weight": 0.1313
+        },
+        {
+          "hex": "#1f1110",
+          "oklch": [
+            0.1967,
+            0.0238,
+            23.96
+          ],
+          "weight": 0.1097
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#675c5a",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250207-002/480.avif",
+            "webp": "/photos/jerusalem-20250207-002/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250207-002/960.avif",
+            "webp": "/photos/jerusalem-20250207-002/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250207-002/1440.avif",
+            "webp": "/photos/jerusalem-20250207-002/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250207-002/2200.avif",
+            "webp": "/photos/jerusalem-20250207-002/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250207-002/480.avif": "68106edaac1b382fb3555648d1cbd586e036b1737f2af22414053145a067a894",
+          "/photos/jerusalem-20250207-002/480.webp": "3b0f24aec3a87d6e14127666edaa7bf189e07ddb5e25914641f92080e23d1c6a",
+          "/photos/jerusalem-20250207-002/960.avif": "297e24ee6caa4d758c7f12e47b4ad907e242a305c63deeee74f727bd1714d05b",
+          "/photos/jerusalem-20250207-002/960.webp": "630667364d382e1051c4e24dc2340f6021f912e54ab015ec434720c76b48b652",
+          "/photos/jerusalem-20250207-002/1440.avif": "71450e5eff1b690014ed98ba2e5f012b15e715dc9babe4e786e116d44a7522e5",
+          "/photos/jerusalem-20250207-002/1440.webp": "bb9748da8a747b15c360a8a4491ecaf9dbe9539eb664a217588e85c407bf288f",
+          "/photos/jerusalem-20250207-002/2200.avif": "4ce89df8e13e771b4433081ae03f530f615d8e92bd1c4fc13bd2ad6e849571d6",
+          "/photos/jerusalem-20250207-002/2200.webp": "a215668266f13c58e260832b7088cee81b9492cbc05d1d5d31cedd0eba8e78c5"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250207-003",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-07/DSC_7140__E42CE6F1-8C0F-41A5-AF52-B96CE282A816.jpeg",
+      "sha256": "2de7d9997cd8366e0195d7546a2365d95cf050a5465fb2cabbcd7f661a7851c5",
+      "width": 3016,
+      "height": 4357,
+      "trip": "jerusalem",
+      "place": "the Western Wall",
+      "title": "Three men",
+      "time": {
+        "camera_local": "2025:02:07 11:08:38",
+        "corrected_utc": "2025-02-07T10:08:38Z",
+        "corrected_local": "2025-02-07T12:08:38+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "manual",
+        "basis": "The room brief puts this frame at the Western Wall, a part Jack approved (October 3, 2026); pinned at the Western Wall plaza, OpenStreetMap way 26492734, area only"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.00625,
+        "aperture": 5.6,
+        "iso": 180,
+        "focal_mm": 120.0,
+        "focal_35mm": 180.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#040404",
+          "oklch": [
+            0.1067,
+            0.0,
+            0.0
+          ],
+          "weight": 0.2916
+        },
+        {
+          "hex": "#1a1a15",
+          "oklch": [
+            0.2159,
+            0.0095,
+            107.17
+          ],
+          "weight": 0.2429
+        },
+        {
+          "hex": "#797375",
+          "oklch": [
+            0.5615,
+            0.008,
+            354.99
+          ],
+          "weight": 0.2001
+        },
+        {
+          "hex": "#9b979d",
+          "oklch": [
+            0.6816,
+            0.0098,
+            314.76
+          ],
+          "weight": 0.1767
+        },
+        {
+          "hex": "#514844",
+          "oklch": [
+            0.4093,
+            0.0139,
+            45.51
+          ],
+          "weight": 0.0887
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#040404",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250207-003/480.avif",
+            "webp": "/photos/jerusalem-20250207-003/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250207-003/960.avif",
+            "webp": "/photos/jerusalem-20250207-003/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250207-003/1440.avif",
+            "webp": "/photos/jerusalem-20250207-003/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250207-003/2200.avif",
+            "webp": "/photos/jerusalem-20250207-003/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250207-003/480.avif": "812f12a03e546ca2f584f389eac015e70132cc55ce5ff0648ba0cc9d531ce911",
+          "/photos/jerusalem-20250207-003/480.webp": "f33d6583b6217d3b57923cd0b48f313d91217f571ce5870f2a4e3cb51735c50c",
+          "/photos/jerusalem-20250207-003/960.avif": "11c8e5fc6b137c2171a3a8176f35e4f8194a0ac208e0614c37b897338d741351",
+          "/photos/jerusalem-20250207-003/960.webp": "5b214a9a0e3926adc4ea7b07e3f1279fd9e1f2858619c61ac47859a3ab4ca372",
+          "/photos/jerusalem-20250207-003/1440.avif": "21ad2630787f7ea212af7adf5554f0b8527ad81119dc3df2283d74b6aff1b360",
+          "/photos/jerusalem-20250207-003/1440.webp": "429e55a60b94a9b8d2a349bc3d2c51e99554416003de18d1a8c0019c59fee01d",
+          "/photos/jerusalem-20250207-003/2200.avif": "5c999161516456f71d07da71736bc14717eef8f3fe573be0beaa828350276f66",
+          "/photos/jerusalem-20250207-003/2200.webp": "84968eedcc2f56b13234de5026e2a1a8cd2feae91b2b7e5e31c1358ad7eb82ea"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250207-004",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-07/DSC_7157__4BFCB3A9-6375-45D0-A603-C06051713D25.jpeg",
+      "sha256": "708f019cd741e98e3e31f9b635d732b444c5a9697bce659e2f98afb0d85bd89c",
+      "width": 3283,
+      "height": 5568,
+      "trip": "jerusalem",
+      "place": "the Western Wall",
+      "title": "The soldier",
+      "time": {
+        "camera_local": "2025:02:07 11:11:37",
+        "corrected_utc": "2025-02-07T10:11:37Z",
+        "corrected_local": "2025-02-07T12:11:37+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "manual",
+        "basis": "The room brief puts this frame at the Western Wall, a part Jack approved (October 3, 2026); pinned at the Western Wall plaza, OpenStreetMap way 26492734, area only"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.005,
+        "aperture": 5.6,
+        "iso": 110,
+        "focal_mm": 100.0,
+        "focal_35mm": 150.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#817265",
+          "oklch": [
+            0.5622,
+            0.0271,
+            63.16
+          ],
+          "weight": 0.3261
+        },
+        {
+          "hex": "#6a594a",
+          "oklch": [
+            0.4765,
+            0.0322,
+            63.36
+          ],
+          "weight": 0.3149
+        },
+        {
+          "hex": "#9e958d",
+          "oklch": [
+            0.6752,
+            0.0158,
+            64.24
+          ],
+          "weight": 0.1369
+        },
+        {
+          "hex": "#3e3427",
+          "oklch": [
+            0.3318,
+            0.026,
+            73.99
+          ],
+          "weight": 0.1303
+        },
+        {
+          "hex": "#0f0d0a",
+          "oklch": [
+            0.1604,
+            0.007,
+            78.07
+          ],
+          "weight": 0.0918
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#817265",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250207-004/480.avif",
+            "webp": "/photos/jerusalem-20250207-004/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250207-004/960.avif",
+            "webp": "/photos/jerusalem-20250207-004/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250207-004/1440.avif",
+            "webp": "/photos/jerusalem-20250207-004/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250207-004/2200.avif",
+            "webp": "/photos/jerusalem-20250207-004/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250207-004/480.avif": "3e942eada96120ae1933c984cb48b8979eccff23155f298230096b5e93d4e7a2",
+          "/photos/jerusalem-20250207-004/480.webp": "ae79918d49076bc6c9e73c9d14ac8b09db610bf656bc4c7b83433307082c8ec5",
+          "/photos/jerusalem-20250207-004/960.avif": "374a9d98f3a7b19d7c2654ccfca51a73c46a1ba1d22787af82e8e37b138623cd",
+          "/photos/jerusalem-20250207-004/960.webp": "f57509f5e828affda80702c0a5c59399597f55ae07feff3f52af3a776566317a",
+          "/photos/jerusalem-20250207-004/1440.avif": "bac65908cae541142d8845be8bb5ddaef5285479fc73c839d00fc1414e57a212",
+          "/photos/jerusalem-20250207-004/1440.webp": "5a3de612458dc5f389d400315382074eadc5e9b77df652cfe16aea0f6637d9a3",
+          "/photos/jerusalem-20250207-004/2200.avif": "d84ee68762a3d1c1c3699f11f9808a6de558974eb9dfa8b20768e0033d55171b",
+          "/photos/jerusalem-20250207-004/2200.webp": "c8f6dc04c04c159f8c78f373e933b352bbf0b2042656ebcdca617c89f01340b6"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250207-005",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-07/DSC_7173__4B4FE980-7A06-4979-B172-0931AA393AA2.jpeg",
+      "sha256": "2f428a345da800d0b7cedf340e134f003b85b945d312d49dd8eb816feffe2814",
+      "width": 3550,
+      "height": 3684,
+      "trip": "jerusalem",
+      "place": "the Western Wall",
+      "title": "The man on the phone",
+      "time": {
+        "camera_local": "2025:02:07 11:15:20",
+        "corrected_utc": "2025-02-07T10:15:20Z",
+        "corrected_local": "2025-02-07T12:15:20+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "manual",
+        "basis": "Jack (choices page, October 3, 2026): at the Western Wall; pinned at the Western Wall plaza, OpenStreetMap way 26492734, area only"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.008,
+        "aperture": 5.3,
+        "iso": 100,
+        "focal_mm": 56.0,
+        "focal_35mm": 84.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#0b0504",
+          "oklch": [
+            0.125,
+            0.0138,
+            33.28
+          ],
+          "weight": 0.2687
+        },
+        {
+          "hex": "#251309",
+          "oklch": [
+            0.2094,
+            0.035,
+            49.15
+          ],
+          "weight": 0.2522
+        },
+        {
+          "hex": "#3d2c20",
+          "oklch": [
+            0.3094,
+            0.0324,
+            56.41
+          ],
+          "weight": 0.1704
+        },
+        {
+          "hex": "#6d5b4d",
+          "oklch": [
+            0.4849,
+            0.032,
+            59.8
+          ],
+          "weight": 0.16
+        },
+        {
+          "hex": "#848589",
+          "oklch": [
+            0.6171,
+            0.0061,
+            274.91
+          ],
+          "weight": 0.1487
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#0b0504",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250207-005/480.avif",
+            "webp": "/photos/jerusalem-20250207-005/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250207-005/960.avif",
+            "webp": "/photos/jerusalem-20250207-005/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250207-005/1440.avif",
+            "webp": "/photos/jerusalem-20250207-005/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250207-005/2200.avif",
+            "webp": "/photos/jerusalem-20250207-005/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250207-005/480.avif": "4f1e525ecabfbdb8607fe289ba5cb7aa8b2e03dc223676352302f7331c5deee2",
+          "/photos/jerusalem-20250207-005/480.webp": "f11972c5caee469026529cef53ed4c33a93c20b7998f3d21e1eaf639731e8936",
+          "/photos/jerusalem-20250207-005/960.avif": "9dc65dae199ea0e86b2e68393d8a80f02e039b0f445b874ab1bf24c30629b079",
+          "/photos/jerusalem-20250207-005/960.webp": "500f19d7be989812c98e40ac2281a2c085379b09d6882f6beef8bbc273270055",
+          "/photos/jerusalem-20250207-005/1440.avif": "09a577554acfbdbe7709529267cb00e7eabc6070a148022ec3bbd77707aad9da",
+          "/photos/jerusalem-20250207-005/1440.webp": "312ab25c96cd84b3726f42a83f5e8b46d4a435ae53070d3be78cfd0da88dd443",
+          "/photos/jerusalem-20250207-005/2200.avif": "e354965341800912d94ad2f60e8fc6c2c10d3adedad184bc3c25637ea6a2ad50",
+          "/photos/jerusalem-20250207-005/2200.webp": "6b52fba4d6b2921f7228f1c295e8efeef384a6d49d0d5b974e7605bf36bba40e"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250207-006",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-07/DSC_7175__D694BDFC-79D2-4D4A-9B61-BC51AE132B01.jpeg",
+      "sha256": "bf3be3ea7e9c5cb564e5280ceaca67dbd9fd362daec847db17b54bc4c56d1b69",
+      "width": 3615,
+      "height": 4798,
+      "trip": "jerusalem",
+      "place": "the Old City",
+      "title": "The heart of roses",
+      "time": {
+        "camera_local": "2025:02:07 11:22:55",
+        "corrected_utc": "2025-02-07T10:22:55Z",
+        "corrected_local": "2025-02-07T12:22:55+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "trip-centroid",
+        "basis": "No file from these days carries GPS. The area is the Old City of Jerusalem: the centre of the bounds of OpenStreetMap relation 5862586 (31.7783 N, 35.2316 E), to two decimals"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.008,
+        "aperture": 5.6,
+        "iso": 160,
+        "focal_mm": 105.0,
+        "focal_35mm": 157.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#50110d",
+          "oklch": [
+            0.2886,
+            0.0941,
+            28.18
+          ],
+          "weight": 0.2624
+        },
+        {
+          "hex": "#110e0e",
+          "oklch": [
+            0.1675,
+            0.0051,
+            17.67
+          ],
+          "weight": 0.2336
+        },
+        {
+          "hex": "#9d938a",
+          "oklch": [
+            0.6693,
+            0.0177,
+            64.55
+          ],
+          "weight": 0.1936
+        },
+        {
+          "hex": "#675a54",
+          "oklch": [
+            0.4783,
+            0.0195,
+            46.34
+          ],
+          "weight": 0.1553
+        },
+        {
+          "hex": "#8d0912",
+          "oklch": [
+            0.4089,
+            0.1607,
+            26.32
+          ],
+          "weight": 0.1551
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#50110d",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250207-006/480.avif",
+            "webp": "/photos/jerusalem-20250207-006/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250207-006/960.avif",
+            "webp": "/photos/jerusalem-20250207-006/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250207-006/1440.avif",
+            "webp": "/photos/jerusalem-20250207-006/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250207-006/2200.avif",
+            "webp": "/photos/jerusalem-20250207-006/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250207-006/480.avif": "6f0cdb3da84549461bc7cf642aae322bf5a0b42ec68db6d976fbf445a5451785",
+          "/photos/jerusalem-20250207-006/480.webp": "6b015d332c854eb5cff2207e9a59154807675f4658d5e6e41f221e293d899340",
+          "/photos/jerusalem-20250207-006/960.avif": "75866ee3df368ff27daeefbbfcb687acc95d63ee3e85cb69dbbc1fb56a57843c",
+          "/photos/jerusalem-20250207-006/960.webp": "3556d5f0e7b6f5fe0dc1502e411e9fe49694159b2c1953615a85791b43cbc473",
+          "/photos/jerusalem-20250207-006/1440.avif": "17ed8c23b0ad38e61665d4de96b3aa7cfe3f61b01b11ab25854add1d12295909",
+          "/photos/jerusalem-20250207-006/1440.webp": "1a5c4683f3aee5d8c0e364537be170b99c13363b285ec14c56b9eea982f3cbd3",
+          "/photos/jerusalem-20250207-006/2200.avif": "79a43bc7f67be77346e491dba62fcaa4f517da95c1413080d425100059aa8be7",
+          "/photos/jerusalem-20250207-006/2200.webp": "0ea663fdbcef59c62503c0df35195715111e35153dc7c9d249b505fcc10ffb02"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250207-007",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-07/DSC_7192__DDAA6E19-60C2-4F55-9799-4EA0E3F18781.jpeg",
+      "sha256": "e8acf889d316405798fc4aef84deabd669bf33e0b09491f6084af546147e1d01",
+      "width": 3712,
+      "height": 5568,
+      "trip": "jerusalem",
+      "place": "Church of the Holy Sepulchre",
+      "title": "The priest",
+      "time": {
+        "camera_local": "2025:02:07 12:52:23",
+        "corrected_utc": "2025-02-07T11:52:23Z",
+        "corrected_local": "2025-02-07T13:52:23+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "manual",
+        "basis": "The room brief puts this frame in the Church of the Holy Sepulchre, a part Jack approved (October 3, 2026); pinned at the church, OpenStreetMap way 1022672085, area only"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.01666666667,
+        "aperture": 5.0,
+        "iso": 5000,
+        "focal_mm": 40.0,
+        "focal_35mm": 60.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#060403",
+          "oklch": [
+            0.1102,
+            0.0071,
+            53.3
+          ],
+          "weight": 0.5174
+        },
+        {
+          "hex": "#120c06",
+          "oklch": [
+            0.1601,
+            0.0166,
+            68.88
+          ],
+          "weight": 0.3323
+        },
+        {
+          "hex": "#332513",
+          "oklch": [
+            0.2762,
+            0.0364,
+            72.33
+          ],
+          "weight": 0.0963
+        },
+        {
+          "hex": "#79513b",
+          "oklch": [
+            0.4735,
+            0.0635,
+            49.5
+          ],
+          "weight": 0.0342
+        },
+        {
+          "hex": "#c1845f",
+          "oklch": [
+            0.6666,
+            0.0912,
+            51.82
+          ],
+          "weight": 0.0198
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#060403",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250207-007/480.avif",
+            "webp": "/photos/jerusalem-20250207-007/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250207-007/960.avif",
+            "webp": "/photos/jerusalem-20250207-007/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250207-007/1440.avif",
+            "webp": "/photos/jerusalem-20250207-007/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250207-007/2200.avif",
+            "webp": "/photos/jerusalem-20250207-007/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250207-007/480.avif": "a58d7317f8f6fb23c6df7be1da5994b985ab11106307577d071dcf729ab55852",
+          "/photos/jerusalem-20250207-007/480.webp": "96356dcaa89c261150433bb3491bda05fb00d78b7f09ec1293c79d214f643b56",
+          "/photos/jerusalem-20250207-007/960.avif": "627074ecbabd91a45278fa17c8f085806f611c8cdd613ac76d8bd0bb265a0766",
+          "/photos/jerusalem-20250207-007/960.webp": "1f5797076b94667a753a30e54773c5a940248fc800ac56a0cbe06553986e7a91",
+          "/photos/jerusalem-20250207-007/1440.avif": "d76d83a0390ea59525585bd1672403cb901494aa2ac7c9adf7dea98155d53d3f",
+          "/photos/jerusalem-20250207-007/1440.webp": "6bfbecc9e7854165c9b71f7673026f425174a053a8e0b6da4b844dc0d8089ad6",
+          "/photos/jerusalem-20250207-007/2200.avif": "8c1d5c76ed651c997eecd273b5197af60703d8e149632dfc22d200b2477f3106",
+          "/photos/jerusalem-20250207-007/2200.webp": "517c105c39db0c12eca9861756f0606191a7211807b87aedcb08ed7067f8bffa"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250207-008",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-07/DSC_7198-Enhanced-NR__8289FFAB-5962-496F-B841-72A5B45AF310.jpeg",
+      "sha256": "a26cbd6b14f6c57c4b8674191d135d150053d88b116a8960e6bcbe286f4e3cda",
+      "width": 3689,
+      "height": 4794,
+      "trip": "jerusalem",
+      "place": "Church of the Holy Sepulchre",
+      "title": "The teal scarf in the dark",
+      "time": {
+        "camera_local": "2025:02:07 12:56:00",
+        "corrected_utc": "2025-02-07T11:56:00Z",
+        "corrected_local": "2025-02-07T13:56:00+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "manual",
+        "basis": "The room brief puts this frame in the Church of the Holy Sepulchre, a part Jack approved (October 3, 2026); pinned at the church, OpenStreetMap way 1022672085, area only"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.025,
+        "aperture": 3.5,
+        "iso": 20000,
+        "focal_mm": 18.0,
+        "focal_35mm": 27.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#020203",
+          "oklch": [
+            0.086,
+            0.0056,
+            285.17
+          ],
+          "weight": 0.496
+        },
+        {
+          "hex": "#000000",
+          "oklch": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "weight": 0.4573
+        },
+        {
+          "hex": "#232835",
+          "oklch": [
+            0.2778,
+            0.0252,
+            268.34
+          ],
+          "weight": 0.0254
+        },
+        {
+          "hex": "#577688",
+          "oklch": [
+            0.5488,
+            0.0454,
+            234.15
+          ],
+          "weight": 0.011
+        },
+        {
+          "hex": "#f6ae7c",
+          "oklch": [
+            0.8084,
+            0.1069,
+            55.37
+          ],
+          "weight": 0.0103
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#020203",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250207-008/480.avif",
+            "webp": "/photos/jerusalem-20250207-008/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250207-008/960.avif",
+            "webp": "/photos/jerusalem-20250207-008/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250207-008/1440.avif",
+            "webp": "/photos/jerusalem-20250207-008/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250207-008/2200.avif",
+            "webp": "/photos/jerusalem-20250207-008/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250207-008/480.avif": "e43214683e0ac14c165f42dd0cc1b0ffdf78133bb30d735f1ab3a9b52504b1ed",
+          "/photos/jerusalem-20250207-008/480.webp": "1b4d84029e85996b0bc3f2550504f7bde3130d8049a9a9a07a120fa790abd577",
+          "/photos/jerusalem-20250207-008/960.avif": "91130abef9efc98d702ee272fcd38f807232bec11f63133723d0757f1e0d9675",
+          "/photos/jerusalem-20250207-008/960.webp": "0d131747b5d908299f3e6076cb0b1a192bcec0d4d9b53f1f3d6bab588edaf68a",
+          "/photos/jerusalem-20250207-008/1440.avif": "2069324a0c846afea90a16c2ddc0a3a2423faf0634d457a53dc473382370cd98",
+          "/photos/jerusalem-20250207-008/1440.webp": "ea340e7c61fe45b11ce0edc8a9ffc9a8f97872d11a7ca0cc3e6aea585ce96363",
+          "/photos/jerusalem-20250207-008/2200.avif": "4e0c6903265b07e5aa5b6ed70e13fccdaffad304e6cb74796b3ea294718bbce9",
+          "/photos/jerusalem-20250207-008/2200.webp": "d8ba642b704e1242d0a97693e4f312e4283b60497444e05845e4c5b7676fd0a4"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250207-009",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-07/DSC_7209-Enhanced-NR__400D19C5-2014-4428-A114-EEEB6640883F.jpeg",
+      "sha256": "5826991782525ac49e89c704a7968662dc6ddd4ee1b236fe29d84904569db532",
+      "width": 3599,
+      "height": 4497,
+      "trip": "jerusalem",
+      "place": "Church of the Holy Sepulchre",
+      "title": "Reading by the gold window",
+      "time": {
+        "camera_local": "2025:02:07 12:59:03",
+        "corrected_utc": "2025-02-07T11:59:03Z",
+        "corrected_local": "2025-02-07T13:59:03+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "manual",
+        "basis": "The room brief puts this frame in the Church of the Holy Sepulchre, a part Jack approved (October 3, 2026); pinned at the church, OpenStreetMap way 1022672085, area only"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.025,
+        "aperture": 4.2,
+        "iso": 25600,
+        "focal_mm": 32.0,
+        "focal_35mm": 48.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#010101",
+          "oklch": [
+            0.0672,
+            0.0,
+            0.0
+          ],
+          "weight": 0.7177
+        },
+        {
+          "hex": "#eedac1",
+          "oklch": [
+            0.8981,
+            0.04,
+            73.41
+          ],
+          "weight": 0.0748
+        },
+        {
+          "hex": "#805d36",
+          "oklch": [
+            0.506,
+            0.0713,
+            68.02
+          ],
+          "weight": 0.0743
+        },
+        {
+          "hex": "#c09868",
+          "oklch": [
+            0.7057,
+            0.08,
+            71.03
+          ],
+          "weight": 0.0727
+        },
+        {
+          "hex": "#332a1d",
+          "oklch": [
+            0.2911,
+            0.0258,
+            76.58
+          ],
+          "weight": 0.0605
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#010101",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250207-009/480.avif",
+            "webp": "/photos/jerusalem-20250207-009/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250207-009/960.avif",
+            "webp": "/photos/jerusalem-20250207-009/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250207-009/1440.avif",
+            "webp": "/photos/jerusalem-20250207-009/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250207-009/2200.avif",
+            "webp": "/photos/jerusalem-20250207-009/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250207-009/480.avif": "137f479b694ff775250b0449e313111f775ba7481060073070b987463269af5d",
+          "/photos/jerusalem-20250207-009/480.webp": "30c6855d7d1d64466c6e53689ed2d5091c850475d534419b8bb0a6b9928822f0",
+          "/photos/jerusalem-20250207-009/960.avif": "b116aad8256b7438ade9c8bb58983c8947ce234f185b21a64d03b8a80991e2ca",
+          "/photos/jerusalem-20250207-009/960.webp": "0758d1666121fbf53b6689c1425a7aaf591f86dc5ff8db123cee107cbe813c5d",
+          "/photos/jerusalem-20250207-009/1440.avif": "779223ab5f84a7f31ae19984b2a4994781db9acc29aaf95aa97a54f8c2bb64a8",
+          "/photos/jerusalem-20250207-009/1440.webp": "b9c54c11fce6b7d26b1b99d0bd2720a8e19196e1a4728cc7dc123889c1088469",
+          "/photos/jerusalem-20250207-009/2200.avif": "4125bc8ddb8574f8c78bb2fc9092c831d3c78218440de6e139a55c11b3c28158",
+          "/photos/jerusalem-20250207-009/2200.webp": "9f13291491f961eb5df34e3abfe12a8f0aff071cbaf8d6898ee65cdba435674f"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250207-010",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-07/DSC_7230__E6DCC5FA-CFE0-4BC7-B787-72CFDE24CBC6.jpeg",
+      "sha256": "7cd54231fd52b8801e6f3c25e0819d9b740eabf1895bbaba0ea4d449299b4691",
+      "width": 3129,
+      "height": 4136,
+      "trip": "jerusalem",
+      "place": "the Old City",
+      "title": "The green cart",
+      "time": {
+        "camera_local": "2025:02:07 13:28:43",
+        "corrected_utc": "2025-02-07T12:28:43Z",
+        "corrected_local": "2025-02-07T14:28:43+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "trip-centroid",
+        "basis": "No file from these days carries GPS. The area is the Old City of Jerusalem: the centre of the bounds of OpenStreetMap relation 5862586 (31.7783 N, 35.2316 E), to two decimals"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.008,
+        "aperture": 5.3,
+        "iso": 1250,
+        "focal_mm": 50.0,
+        "focal_35mm": 75.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#180d08",
+          "oklch": [
+            0.1729,
+            0.0217,
+            45.85
+          ],
+          "weight": 0.3314
+        },
+        {
+          "hex": "#31261f",
+          "oklch": [
+            0.279,
+            0.0208,
+            54.13
+          ],
+          "weight": 0.2372
+        },
+        {
+          "hex": "#050201",
+          "oklch": [
+            0.0931,
+            0.0135,
+            48.86
+          ],
+          "weight": 0.2157
+        },
+        {
+          "hex": "#534944",
+          "oklch": [
+            0.4138,
+            0.0159,
+            48.32
+          ],
+          "weight": 0.1536
+        },
+        {
+          "hex": "#7d7c7b",
+          "oklch": [
+            0.5869,
+            0.0019,
+            67.79
+          ],
+          "weight": 0.0621
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#180d08",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250207-010/480.avif",
+            "webp": "/photos/jerusalem-20250207-010/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250207-010/960.avif",
+            "webp": "/photos/jerusalem-20250207-010/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250207-010/1440.avif",
+            "webp": "/photos/jerusalem-20250207-010/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250207-010/2200.avif",
+            "webp": "/photos/jerusalem-20250207-010/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250207-010/480.avif": "85b38988ead5220497caf12eddeab7c5b04deab115664f9e3db57ac1722ddb43",
+          "/photos/jerusalem-20250207-010/480.webp": "46c824357852168cab3035dd0aef8d77ca241089ec0840627c0e2697eb402af4",
+          "/photos/jerusalem-20250207-010/960.avif": "be46266f4855a4f4450324e461feb7923110bc165b583a0563ac6c60abdb2b64",
+          "/photos/jerusalem-20250207-010/960.webp": "e9ae14f84e24f6768a237a84cef82a18593a31550691bf8edff88001cdad095e",
+          "/photos/jerusalem-20250207-010/1440.avif": "028b9128b3bfde7aed33b22dfc0a2e406cca420cf9ff8cec5f14b24bf0e489e6",
+          "/photos/jerusalem-20250207-010/1440.webp": "c6596420ad642fe96669d979f01d124b4cf7eac63d3e33076e6c993c9fb77a14",
+          "/photos/jerusalem-20250207-010/2200.avif": "51de3397f0af21c7cc38b2e4de750dc42341cdfa9cc9cac36c582b301060dc13",
+          "/photos/jerusalem-20250207-010/2200.webp": "8db595c6a8eefac1ceb37ebfd33c2a5af26c712e80dbb1ad3fb1ab53f873c05c"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250208-001",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-08/DSC_7341__1228D4F6-69BA-41BF-A085-BA785327166F.jpeg",
+      "sha256": "8ecccbe73e8ad194a67c0e61fc752453046087960fe77a57bbbc6716eb6de1aa",
+      "width": 3588,
+      "height": 4623,
+      "trip": "jerusalem",
+      "place": "the Old City",
+      "title": "The teal robe",
+      "time": {
+        "camera_local": "2025:02:08 10:03:51",
+        "corrected_utc": "2025-02-08T09:03:51Z",
+        "corrected_local": "2025-02-08T11:03:51+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "trip-centroid",
+        "basis": "No file from these days carries GPS. The area is the Old City of Jerusalem: the centre of the bounds of OpenStreetMap relation 5862586 (31.7783 N, 35.2316 E), to two decimals"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.0025,
+        "aperture": 5.3,
+        "iso": 100,
+        "focal_mm": 50.0,
+        "focal_35mm": 75.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#100f10",
+          "oklch": [
+            0.1701,
+            0.0026,
+            325.69
+          ],
+          "weight": 0.2785
+        },
+        {
+          "hex": "#584e4e",
+          "oklch": [
+            0.4338,
+            0.0134,
+            17.68
+          ],
+          "weight": 0.2411
+        },
+        {
+          "hex": "#232730",
+          "oklch": [
+            0.2726,
+            0.0177,
+            266.31
+          ],
+          "weight": 0.1765
+        },
+        {
+          "hex": "#7f797f",
+          "oklch": [
+            0.5834,
+            0.0115,
+            325.72
+          ],
+          "weight": 0.1582
+        },
+        {
+          "hex": "#000001",
+          "oklch": [
+            0.0304,
+            0.021,
+            264.05
+          ],
+          "weight": 0.1457
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#100f10",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250208-001/480.avif",
+            "webp": "/photos/jerusalem-20250208-001/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250208-001/960.avif",
+            "webp": "/photos/jerusalem-20250208-001/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250208-001/1440.avif",
+            "webp": "/photos/jerusalem-20250208-001/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250208-001/2200.avif",
+            "webp": "/photos/jerusalem-20250208-001/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250208-001/480.avif": "5dfaf2027c37cc0bb12ac3f950bc2e6d8db6b7a2b9c11526ebbacb6d7c61b9d5",
+          "/photos/jerusalem-20250208-001/480.webp": "f211e994d07423b65b26ef36e8c8713ca9946194d048a9aa4b3c547b0a6669b6",
+          "/photos/jerusalem-20250208-001/960.avif": "0394473ac032367a972ab683dc698fb3869f208de33f20c57b6dedd87a7ac38b",
+          "/photos/jerusalem-20250208-001/960.webp": "e0376260f32827dcca5e5549b5b6ced10164a5497d81ec200e9a7a9911232679",
+          "/photos/jerusalem-20250208-001/1440.avif": "a01433f62ca9e329b1ed098252720cd31155994e23c03422c794670812cfb1fb",
+          "/photos/jerusalem-20250208-001/1440.webp": "709f4ba3fe23348ba6ac8f1574b55c21927307078b84e2e05566fa88f0931131",
+          "/photos/jerusalem-20250208-001/2200.avif": "80d5c4709806f882659fa736886bc740b39a0f1d07fa0ab8119b69f955dd5b5e",
+          "/photos/jerusalem-20250208-001/2200.webp": "0a214328660be06200bb4d4b163f8c6f0393ac8a2f6b36676023a7d820687299"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250208-002",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-08/DSC_7346__1AB861B3-C59A-44BA-B59E-E25BD23427E7.jpeg",
+      "sha256": "48ed74b9347896b504114237a1fd0f51088c6e7f51ef3c26b8520adc9ca79e96",
+      "width": 3535,
+      "height": 3559,
+      "trip": "jerusalem",
+      "place": "Church of the Holy Sepulchre",
+      "title": "The candles",
+      "time": {
+        "camera_local": "2025:02:08 10:14:03",
+        "corrected_utc": "2025-02-08T09:14:03Z",
+        "corrected_local": "2025-02-08T11:14:03+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "manual",
+        "basis": "The room brief puts this frame in the Church of the Holy Sepulchre, a part Jack approved (October 3, 2026); pinned at the church, OpenStreetMap way 1022672085, area only"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.008,
+        "aperture": 4.5,
+        "iso": 100,
+        "focal_mm": 35.0,
+        "focal_35mm": 52.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#000000",
+          "oklch": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "weight": 0.6974
+        },
+        {
+          "hex": "#020000",
+          "oklch": [
+            0.0532,
+            0.0218,
+            29.23
+          ],
+          "weight": 0.1455
+        },
+        {
+          "hex": "#0c0200",
+          "oklch": [
+            0.1096,
+            0.0302,
+            47.16
+          ],
+          "weight": 0.1397
+        },
+        {
+          "hex": "#6f2505",
+          "oklch": [
+            0.3731,
+            0.1121,
+            40.0
+          ],
+          "weight": 0.0128
+        },
+        {
+          "hex": "#e4a576",
+          "oklch": [
+            0.7713,
+            0.0972,
+            57.43
+          ],
+          "weight": 0.0046
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#000000",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250208-002/480.avif",
+            "webp": "/photos/jerusalem-20250208-002/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250208-002/960.avif",
+            "webp": "/photos/jerusalem-20250208-002/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250208-002/1440.avif",
+            "webp": "/photos/jerusalem-20250208-002/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250208-002/2200.avif",
+            "webp": "/photos/jerusalem-20250208-002/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250208-002/480.avif": "75e3aff7d931fa7380378127d0593d8e3da796df5aede08f1ee9f8bc68d62931",
+          "/photos/jerusalem-20250208-002/480.webp": "21eaa47da955c5b1f8499fd787af3d68763e7db16906b639994d66bb4e734710",
+          "/photos/jerusalem-20250208-002/960.avif": "24e22c6daed57f9b6e2d7022faf77f1b6e0afb0bdc9feb0f41f0d39af30e65e8",
+          "/photos/jerusalem-20250208-002/960.webp": "a2d582b29a5b2e94ec1e6f6157531deb63f4f87532db6e6cd1e7c953f321443e",
+          "/photos/jerusalem-20250208-002/1440.avif": "8c03b6bc1d72cd64abdb410c7f7e867e8322ff664d3c24615d483a4218f50d31",
+          "/photos/jerusalem-20250208-002/1440.webp": "3f42fbd504ca3cad1a26766b69802a2bd5f9852d2cd2859468cd149206302268",
+          "/photos/jerusalem-20250208-002/2200.avif": "e39b8355e38d6c57b7e6f183946d2b2723cd139ced0cbe28d4e6005edabceb67",
+          "/photos/jerusalem-20250208-002/2200.webp": "17f4487f2cab4b2728198b9d3559b0e4d8a0c448117c8e715d113a7f94b7d0f3"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250208-003",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-08/DSC_7397__1544374E-02BB-4005-AE35-872B76D4739E.jpeg",
+      "sha256": "38f8f9a2eee9bd943a42f48ab380d9a32a0baad0625e56907edc0e4d69315bc4",
+      "width": 2921,
+      "height": 4557,
+      "trip": "jerusalem",
+      "place": "the Old City",
+      "title": "A man and two children in the market",
+      "time": {
+        "camera_local": "2025:02:08 13:14:45",
+        "corrected_utc": "2025-02-08T12:14:45Z",
+        "corrected_local": "2025-02-08T14:14:45+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "trip-centroid",
+        "basis": "No file from these days carries GPS. The area is the Old City of Jerusalem: the centre of the bounds of OpenStreetMap relation 5862586 (31.7783 N, 35.2316 E), to two decimals"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.00625,
+        "aperture": 4.5,
+        "iso": 3600,
+        "focal_mm": 34.0,
+        "focal_35mm": 51.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#0c0d12",
+          "oklch": [
+            0.1604,
+            0.0107,
+            276.24
+          ],
+          "weight": 0.3012
+        },
+        {
+          "hex": "#524239",
+          "oklch": [
+            0.3932,
+            0.0267,
+            50.97
+          ],
+          "weight": 0.2293
+        },
+        {
+          "hex": "#6c625f",
+          "oklch": [
+            0.5046,
+            0.0137,
+            37.38
+          ],
+          "weight": 0.1985
+        },
+        {
+          "hex": "#332620",
+          "oklch": [
+            0.2819,
+            0.0225,
+            46.02
+          ],
+          "weight": 0.1672
+        },
+        {
+          "hex": "#8b8585",
+          "oklch": [
+            0.6219,
+            0.0072,
+            17.35
+          ],
+          "weight": 0.1038
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#0c0d12",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250208-003/480.avif",
+            "webp": "/photos/jerusalem-20250208-003/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250208-003/960.avif",
+            "webp": "/photos/jerusalem-20250208-003/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250208-003/1440.avif",
+            "webp": "/photos/jerusalem-20250208-003/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250208-003/2200.avif",
+            "webp": "/photos/jerusalem-20250208-003/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250208-003/480.avif": "1c99a5b6ba2eaf14fc0443e88849b689972fde35b2f7505952d006e57626b397",
+          "/photos/jerusalem-20250208-003/480.webp": "b18dc6c6d149f9e807779b3801a50eab51038bdefe941cc97ea23f984a429d77",
+          "/photos/jerusalem-20250208-003/960.avif": "d3bc767cc7d2ccffc4ed8fff87489444a95871373d8b94e8bc4f2ccce14a515a",
+          "/photos/jerusalem-20250208-003/960.webp": "778f0bb287f67aa4fb3004f9c085e32a4fe87aedf463ac2a1efbe75826cbf86d",
+          "/photos/jerusalem-20250208-003/1440.avif": "2c4dd960d8752307bdd09c5df42f3bd4267caf7a6953feec71b03eaf4036510d",
+          "/photos/jerusalem-20250208-003/1440.webp": "42d25102bc85302142f59095b77ae43230aa9a13db3fdb05a09335425488a8ef",
+          "/photos/jerusalem-20250208-003/2200.avif": "78145c00e29f65e3761928afd79e22fcfce89798cdca24b405d4a91250a21980",
+          "/photos/jerusalem-20250208-003/2200.webp": "cf90005f52e7423605de1b27bc2833adfd355173edb4d32f012eb55c906604ea"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250208-004",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-08/DSC_7419__2EEDE4D2-514B-4941-868C-63240EE0CD98.jpeg",
+      "sha256": "89c98938bd54ac8921335b6b872380cbd9b644757cfce310fe3eea3f08ce0622",
+      "width": 3712,
+      "height": 5263,
+      "trip": "jerusalem",
+      "place": "Church of the Holy Sepulchre",
+      "title": "The candle procession",
+      "time": {
+        "camera_local": "2025:02:08 15:16:43",
+        "corrected_utc": "2025-02-08T14:16:43Z",
+        "corrected_local": "2025-02-08T16:16:43+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "manual",
+        "basis": "The room brief puts this frame in the Church of the Holy Sepulchre, a part Jack approved (October 3, 2026); pinned at the church, OpenStreetMap way 1022672085, area only"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.01666666667,
+        "aperture": 5.0,
+        "iso": 16000,
+        "focal_mm": 44.0,
+        "focal_35mm": 66.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#050302",
+          "oklch": [
+            0.1012,
+            0.0085,
+            54.77
+          ],
+          "weight": 0.4679
+        },
+        {
+          "hex": "#100904",
+          "oklch": [
+            0.1475,
+            0.0181,
+            63.85
+          ],
+          "weight": 0.2992
+        },
+        {
+          "hex": "#291808",
+          "oklch": [
+            0.2276,
+            0.0382,
+            62.33
+          ],
+          "weight": 0.1374
+        },
+        {
+          "hex": "#4a2f12",
+          "oklch": [
+            0.3315,
+            0.0579,
+            65.22
+          ],
+          "weight": 0.0898
+        },
+        {
+          "hex": "#deab70",
+          "oklch": [
+            0.7753,
+            0.0967,
+            69.66
+          ],
+          "weight": 0.0057
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#050302",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250208-004/480.avif",
+            "webp": "/photos/jerusalem-20250208-004/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250208-004/960.avif",
+            "webp": "/photos/jerusalem-20250208-004/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250208-004/1440.avif",
+            "webp": "/photos/jerusalem-20250208-004/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250208-004/2200.avif",
+            "webp": "/photos/jerusalem-20250208-004/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250208-004/480.avif": "debd5253d2487abcd74cd52fc5b67436fc1482dfe5c420fe1552dd3c5e1e27e2",
+          "/photos/jerusalem-20250208-004/480.webp": "67ffcce4edd1a6f850f8eb358c63e3b6dc0706470844859386157d5e4345a563",
+          "/photos/jerusalem-20250208-004/960.avif": "060e08af7d5b594033c16d50226708b2621bbbda617b0eace8ce41e02a5bf8ca",
+          "/photos/jerusalem-20250208-004/960.webp": "14bbdfe8859bc6a398dc554fa44da8c49132e0ef1556b5722d1395455e24e55c",
+          "/photos/jerusalem-20250208-004/1440.avif": "341abc67535a55ad6599ac7546e8b13084b38534b75030d918b09bfd1086d683",
+          "/photos/jerusalem-20250208-004/1440.webp": "6f2353d182f108d4dd8404b11e58b88ae9dbb40d38a3855c217c83c6f7878587",
+          "/photos/jerusalem-20250208-004/2200.avif": "e20f37983b8f5a702c83166244cc6056d96923c864f346ef320c8009abf531bb",
+          "/photos/jerusalem-20250208-004/2200.webp": "4275d043f4da02cc8e5b7feb213f29527c7e8b32da28f72779a4e0b323547c03"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250208-005",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-08/DSC_7426__D6588657-3B77-429E-8CF8-236461F78171.jpeg",
+      "sha256": "e392d3cd6513684bb22917d451af69a0abd3810921e8f2a5c09887acc8308424",
+      "width": 2984,
+      "height": 4389,
+      "trip": "jerusalem",
+      "place": "the Old City",
+      "title": "The bread seller at dusk",
+      "time": {
+        "camera_local": "2025:02:08 16:17:18",
+        "corrected_utc": "2025-02-08T15:17:18Z",
+        "corrected_local": "2025-02-08T17:17:18+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "trip-centroid",
+        "basis": "No file from these days carries GPS. The area is the Old City of Jerusalem: the centre of the bounds of OpenStreetMap relation 5862586 (31.7783 N, 35.2316 E), to two decimals"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.01,
+        "aperture": 4.5,
+        "iso": 3600,
+        "focal_mm": 35.0,
+        "focal_35mm": 52.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#39312d",
+          "oklch": [
+            0.3204,
+            0.0135,
+            48.28
+          ],
+          "weight": 0.3418
+        },
+        {
+          "hex": "#231a17",
+          "oklch": [
+            0.2277,
+            0.0155,
+            39.25
+          ],
+          "weight": 0.2678
+        },
+        {
+          "hex": "#0a0605",
+          "oklch": [
+            0.1281,
+            0.0091,
+            37.83
+          ],
+          "weight": 0.2338
+        },
+        {
+          "hex": "#4c4a4d",
+          "oklch": [
+            0.4121,
+            0.0056,
+            314.76
+          ],
+          "weight": 0.1431
+        },
+        {
+          "hex": "#b17c56",
+          "oklch": [
+            0.6312,
+            0.0846,
+            56.16
+          ],
+          "weight": 0.0135
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#39312d",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250208-005/480.avif",
+            "webp": "/photos/jerusalem-20250208-005/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250208-005/960.avif",
+            "webp": "/photos/jerusalem-20250208-005/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250208-005/1440.avif",
+            "webp": "/photos/jerusalem-20250208-005/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250208-005/2200.avif",
+            "webp": "/photos/jerusalem-20250208-005/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250208-005/480.avif": "2878a0d2d96414f48f8ebac6469b3206ec01e75aee753a0f3d413674dc8feb11",
+          "/photos/jerusalem-20250208-005/480.webp": "0e929987a5d219a6581079d25434e47e30300e870cdbb75e07513d41c65ebb89",
+          "/photos/jerusalem-20250208-005/960.avif": "4cf643cb2515b3b666e33ed547bf02aed0b8acc30adc2c4378a6f80e838a4099",
+          "/photos/jerusalem-20250208-005/960.webp": "fc4e1535c9a4682c2001afa956c46fa63339ca3219663cc0d611f10810fd5aba",
+          "/photos/jerusalem-20250208-005/1440.avif": "cb4ca06979a4fff8f30d92c764fad1f2357b281f7c209920423bdaef7e3f6afd",
+          "/photos/jerusalem-20250208-005/1440.webp": "fdce9d729ace23160147126fc7bd379ad573859b2384300fcd38d6867ba91963",
+          "/photos/jerusalem-20250208-005/2200.avif": "75ca22c80d01d291702b5c2c248ab5a4faae33463b252f4b35a335933eaaec9d",
+          "/photos/jerusalem-20250208-005/2200.webp": "fb65e81c0478337a52cc877fd67fa5d035baef62af14119beb6f59bf3e531248"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250209-001",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-09/DSC_7524__27BA7AD2-B298-4CBB-9663-56CCCEE3D151.jpeg",
+      "sha256": "c2df5c4dc1f405f523cc7a918340f16634ed3a3ca162485d1a48d497ab042110",
+      "width": 3131,
+      "height": 5282,
+      "trip": "jerusalem",
+      "place": "the Old City",
+      "title": "Walking out of the gate",
+      "time": {
+        "camera_local": "2025:02:09 09:32:30",
+        "corrected_utc": "2025-02-09T08:32:30Z",
+        "corrected_local": "2025-02-09T10:32:30+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "trip-centroid",
+        "basis": "No file from these days carries GPS. The area is the Old City of Jerusalem: the centre of the bounds of OpenStreetMap relation 5862586 (31.7783 N, 35.2316 E), to two decimals"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.00625,
+        "aperture": 5.6,
+        "iso": 720,
+        "focal_mm": 68.0,
+        "focal_35mm": 102.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#05060a",
+          "oklch": [
+            0.1229,
+            0.0108,
+            271.39
+          ],
+          "weight": 0.3488
+        },
+        {
+          "hex": "#1e2026",
+          "oklch": [
+            0.244,
+            0.0118,
+            270.9
+          ],
+          "weight": 0.2111
+        },
+        {
+          "hex": "#998e85",
+          "oklch": [
+            0.6537,
+            0.0186,
+            61.81
+          ],
+          "weight": 0.1845
+        },
+        {
+          "hex": "#395576",
+          "oklch": [
+            0.4422,
+            0.0643,
+            253.21
+          ],
+          "weight": 0.1444
+        },
+        {
+          "hex": "#dddcdc",
+          "oklch": [
+            0.8953,
+            0.0011,
+            17.18
+          ],
+          "weight": 0.1112
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#05060a",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250209-001/480.avif",
+            "webp": "/photos/jerusalem-20250209-001/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250209-001/960.avif",
+            "webp": "/photos/jerusalem-20250209-001/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250209-001/1440.avif",
+            "webp": "/photos/jerusalem-20250209-001/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250209-001/2200.avif",
+            "webp": "/photos/jerusalem-20250209-001/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250209-001/480.avif": "b1fd355fb56c04d9115eddf0a08d04aa3f826a4b1681e1e5e655b83a12a38e33",
+          "/photos/jerusalem-20250209-001/480.webp": "8b309903f9d83a0867b81b0158163c37ab9848aa1e3320552b2f92ed605c10fe",
+          "/photos/jerusalem-20250209-001/960.avif": "2d5c8e421b40cfcbf2f6a3f9d8827fae399651a021f3a6cc58a9e76855349981",
+          "/photos/jerusalem-20250209-001/960.webp": "8372a0f9f84caa842495ff77f5b2b7ac36b49704d805b7f7efd5b996e4de2b2d",
+          "/photos/jerusalem-20250209-001/1440.avif": "6a990e7a707afe16408d1ef27032bd92c54866381a381171edb03e8e37dc9cea",
+          "/photos/jerusalem-20250209-001/1440.webp": "b76872d91e644a6b997f8d7d9d41976ad253fd23c53ebee98968072f96af852b",
+          "/photos/jerusalem-20250209-001/2200.avif": "3d6f95f2624d63c6cdee16c90893793e131fd0a81eaa69b7ae785148d64543da",
+          "/photos/jerusalem-20250209-001/2200.webp": "117e2dd928a9f3c65bed412249ee13acd76be013d48256b32bba79694dd3794b"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250209-002",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-09/DSC_7537__7F48489D-640F-4F23-80DE-BF2D20DDE299.jpeg",
+      "sha256": "c02aa43a7dfe957c0ae91f546cc316b23f6814f7b8ad368f00de5c6603b8b322",
+      "width": 3712,
+      "height": 4719,
+      "trip": "jerusalem",
+      "place": "the Old City",
+      "title": "Hands raised",
+      "time": {
+        "camera_local": "2025:02:09 09:35:20",
+        "corrected_utc": "2025-02-09T08:35:20Z",
+        "corrected_local": "2025-02-09T10:35:20+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "manual",
+        "basis": "Jack (choices page, October 3, 2026): the market in the Muslim Quarter; the centre of the bounds of OpenStreetMap relation 5862585, area only"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.00625,
+        "aperture": 5.6,
+        "iso": 640,
+        "focal_mm": 100.0,
+        "focal_35mm": 150.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#060911",
+          "oklch": [
+            0.1404,
+            0.0187,
+            265.6
+          ],
+          "weight": 0.2684
+        },
+        {
+          "hex": "#2a2a34",
+          "oklch": [
+            0.2892,
+            0.0181,
+            285.21
+          ],
+          "weight": 0.2242
+        },
+        {
+          "hex": "#56545c",
+          "oklch": [
+            0.4506,
+            0.0131,
+            297.31
+          ],
+          "weight": 0.2107
+        },
+        {
+          "hex": "#c9c6c5",
+          "oklch": [
+            0.8287,
+            0.0036,
+            39.48
+          ],
+          "weight": 0.1513
+        },
+        {
+          "hex": "#8d8581",
+          "oklch": [
+            0.6225,
+            0.0114,
+            48.53
+          ],
+          "weight": 0.1454
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#060911",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250209-002/480.avif",
+            "webp": "/photos/jerusalem-20250209-002/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250209-002/960.avif",
+            "webp": "/photos/jerusalem-20250209-002/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250209-002/1440.avif",
+            "webp": "/photos/jerusalem-20250209-002/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250209-002/2200.avif",
+            "webp": "/photos/jerusalem-20250209-002/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250209-002/480.avif": "f7272d0759bfabe098e39e457a2cc9d3f7c90c9203fa8def22823c0cde8d419a",
+          "/photos/jerusalem-20250209-002/480.webp": "ad43ab04ff2e6cab0853fb04dd28b0b76b2d03036e99ad4e75c238a83e03ba0a",
+          "/photos/jerusalem-20250209-002/960.avif": "21442119ec514435d8681538fdb758e293b65fce61f87ef1ce5a21fdcb8b3632",
+          "/photos/jerusalem-20250209-002/960.webp": "19a3532da2d0a070e635ef5be9eb5cc52ac167fa8108e1b0b46abf1b659b712c",
+          "/photos/jerusalem-20250209-002/1440.avif": "8191a81cc65014fb197a0a3895754984934891249689b6429ef1e37ec6430a21",
+          "/photos/jerusalem-20250209-002/1440.webp": "a4025e44f6352b23e9ced9ddb0fab86702639602db88a96fb0f0d3669319926c",
+          "/photos/jerusalem-20250209-002/2200.avif": "c9392d23518c57cc946bb614dcbc74ed9f9c18ae1c46f6cf2a7ec9beddb57add",
+          "/photos/jerusalem-20250209-002/2200.webp": "fb9adb061aca24e2a65e582c567ff287c9f9fd49bff335eb6ff3478074d4a1a2"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250209-003",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-09/DSC_7538__40229839-8F93-4448-B9C3-CF6787A732EA.jpeg",
+      "sha256": "e349c7ba37ed1affc50aead8cbdaedd001bcd41eb7f2212ab72b5e8c3f8c41aa",
+      "width": 3712,
+      "height": 5376,
+      "trip": "jerusalem",
+      "place": "the Old City",
+      "title": "The blue scarf",
+      "time": {
+        "camera_local": "2025:02:09 09:40:03",
+        "corrected_utc": "2025-02-09T08:40:03Z",
+        "corrected_local": "2025-02-09T10:40:03+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "trip-centroid",
+        "basis": "No file from these days carries GPS. The area is the Old City of Jerusalem: the centre of the bounds of OpenStreetMap relation 5862586 (31.7783 N, 35.2316 E), to two decimals"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.00625,
+        "aperture": 5.6,
+        "iso": 1400,
+        "focal_mm": 105.0,
+        "focal_35mm": 157.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#a08174",
+          "oklch": [
+            0.6289,
+            0.043,
+            43.94
+          ],
+          "weight": 0.2712
+        },
+        {
+          "hex": "#73584d",
+          "oklch": [
+            0.485,
+            0.0399,
+            43.23
+          ],
+          "weight": 0.2509
+        },
+        {
+          "hex": "#120c0b",
+          "oklch": [
+            0.1619,
+            0.0107,
+            29.23
+          ],
+          "weight": 0.1986
+        },
+        {
+          "hex": "#2e2422",
+          "oklch": [
+            0.2712,
+            0.0157,
+            31.27
+          ],
+          "weight": 0.1589
+        },
+        {
+          "hex": "#b1b8c6",
+          "oklch": [
+            0.7814,
+            0.0213,
+            264.44
+          ],
+          "weight": 0.1204
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#a08174",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250209-003/480.avif",
+            "webp": "/photos/jerusalem-20250209-003/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250209-003/960.avif",
+            "webp": "/photos/jerusalem-20250209-003/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250209-003/1440.avif",
+            "webp": "/photos/jerusalem-20250209-003/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250209-003/2200.avif",
+            "webp": "/photos/jerusalem-20250209-003/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250209-003/480.avif": "c400e29ef35e72097f9ddf9cd1e273b21258719393e83f2e903c490f348f4db9",
+          "/photos/jerusalem-20250209-003/480.webp": "efa057706424e6d9667fcd91186a94986df6f48b666ff210d432800407a2f2f1",
+          "/photos/jerusalem-20250209-003/960.avif": "03d960456e18b5884efb425220cc8de093088815844ac78566d3fb96a0b79698",
+          "/photos/jerusalem-20250209-003/960.webp": "4af2b05e4d8132283021a4da34e2a48c96daf6b2da6cdbedf4051e134b0813b5",
+          "/photos/jerusalem-20250209-003/1440.avif": "9f9e3548a55a045424dc31e8d292586c039cdad8b7325d40427dbd25cd5f4064",
+          "/photos/jerusalem-20250209-003/1440.webp": "3117ac9b5351a5f32bc7f8b45a0a3dd8ff565318864f05abcff0f0de943d4f6b",
+          "/photos/jerusalem-20250209-003/2200.avif": "7ecbb34660f7ee9cfb8c3532a559afabd75c40dbc010f46c50f7cf712eb35179",
+          "/photos/jerusalem-20250209-003/2200.webp": "87fbc7f0f8d084f6d67e1a91bda5c16965dfc08aa8000d38d25c066d10ee7b0b"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250209-004",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-09/DSC_7556__1CDAD57F-6C67-4964-8EC9-EA99281A06EA.jpeg",
+      "sha256": "8db57aedc3940193a04822c0a0f31cf1f75a71d4ad46d42d120950685878c703",
+      "width": 3712,
+      "height": 5539,
+      "trip": "jerusalem",
+      "place": "the Western Wall",
+      "title": "The prayer shawl",
+      "time": {
+        "camera_local": "2025:02:09 09:54:57",
+        "corrected_utc": "2025-02-09T08:54:57Z",
+        "corrected_local": "2025-02-09T10:54:57+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "manual",
+        "basis": "The room brief puts this frame at the Western Wall, a part Jack approved (October 3, 2026); pinned at the Western Wall plaza, OpenStreetMap way 26492734, area only"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.00625,
+        "aperture": 5.6,
+        "iso": 220,
+        "focal_mm": 78.0,
+        "focal_35mm": 117.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#483f37",
+          "oklch": [
+            0.3744,
+            0.0182,
+            63.88
+          ],
+          "weight": 0.3627
+        },
+        {
+          "hex": "#626265",
+          "oklch": [
+            0.4972,
+            0.0047,
+            286.23
+          ],
+          "weight": 0.2454
+        },
+        {
+          "hex": "#241c14",
+          "oklch": [
+            0.2334,
+            0.0193,
+            66.65
+          ],
+          "weight": 0.2427
+        },
+        {
+          "hex": "#000000",
+          "oklch": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "weight": 0.0764
+        },
+        {
+          "hex": "#8498af",
+          "oklch": [
+            0.672,
+            0.0411,
+            252.05
+          ],
+          "weight": 0.0728
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#483f37",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250209-004/480.avif",
+            "webp": "/photos/jerusalem-20250209-004/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250209-004/960.avif",
+            "webp": "/photos/jerusalem-20250209-004/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250209-004/1440.avif",
+            "webp": "/photos/jerusalem-20250209-004/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250209-004/2200.avif",
+            "webp": "/photos/jerusalem-20250209-004/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250209-004/480.avif": "ad9588cef05406d5fb51745691f6fb66ecf7aab3b3a562100915fee09e6d5aff",
+          "/photos/jerusalem-20250209-004/480.webp": "e9c8de42af851143542998c475905a78654c0f13b1e34bc7ef439da3444ffce0",
+          "/photos/jerusalem-20250209-004/960.avif": "fbd607628952ffe40dfdf5de07fb01fc798f2ccc643c0508d3ea511596829408",
+          "/photos/jerusalem-20250209-004/960.webp": "ad934098e86ede4691c2e7f7594b33537a7d124076da127f3e49e9eef144ccdf",
+          "/photos/jerusalem-20250209-004/1440.avif": "a06ecc326e10378a5fb6bd59baa81c60502f0548a9467784f57f13b2b95f0018",
+          "/photos/jerusalem-20250209-004/1440.webp": "08f514cd23f49653bd7af7fe77cd61401099ac5d3b9101d578de215499d921f9",
+          "/photos/jerusalem-20250209-004/2200.avif": "8f1ab63e20ac6d72d5fd873d24b8ef4c47351e654eb9c531a768d56defaf4f1c",
+          "/photos/jerusalem-20250209-004/2200.webp": "7f1a485f83420d4258869d50332abe400cba9cf6289bade6aabf56c059b21952"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "jerusalem-20250209-005",
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-09/DSC_7572-Enhanced-NR__682529D0-BB73-4537-810C-21167FED531F.jpeg",
+      "sha256": "90d0d6fcfa5f3331c3ce6e956cba4e83d49a10a67eac41b5509e4fd9f8ee6b7b",
+      "width": 2863,
+      "height": 3451,
+      "trip": "jerusalem",
+      "place": "the Old City",
+      "title": "The policeman in the market",
+      "time": {
+        "camera_local": "2025:02:09 10:04:21",
+        "corrected_utc": "2025-02-09T09:04:21Z",
+        "corrected_local": "2025-02-09T11:04:21+02:00",
+        "tz": "Asia/Jerusalem",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "no-iphone-photos"
+      },
+      "location": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "trip-centroid",
+        "basis": "No file from these days carries GPS. The area is the Old City of Jerusalem: the centre of the bounds of OpenStreetMap relation 5862586 (31.7783 N, 35.2316 E), to two decimals"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.00625,
+        "aperture": 5.6,
+        "iso": 4500,
+        "focal_mm": 68.0,
+        "focal_35mm": 102.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#09090a",
+          "oklch": [
+            0.1403,
+            0.0022,
+            286.11
+          ],
+          "weight": 0.2832
+        },
+        {
+          "hex": "#1d1b1a",
+          "oklch": [
+            0.224,
+            0.0037,
+            48.55
+          ],
+          "weight": 0.2283
+        },
+        {
+          "hex": "#362f2b",
+          "oklch": [
+            0.3113,
+            0.0124,
+            51.72
+          ],
+          "weight": 0.2136
+        },
+        {
+          "hex": "#50473f",
+          "oklch": [
+            0.4044,
+            0.0179,
+            63.94
+          ],
+          "weight": 0.1804
+        },
+        {
+          "hex": "#6b635b",
+          "oklch": [
+            0.5047,
+            0.0161,
+            67.45
+          ],
+          "weight": 0.0945
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#09090a",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/jerusalem-20250209-005/480.avif",
+            "webp": "/photos/jerusalem-20250209-005/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/jerusalem-20250209-005/960.avif",
+            "webp": "/photos/jerusalem-20250209-005/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/jerusalem-20250209-005/1440.avif",
+            "webp": "/photos/jerusalem-20250209-005/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/jerusalem-20250209-005/2200.avif",
+            "webp": "/photos/jerusalem-20250209-005/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/jerusalem-20250209-005/480.avif": "392089c50934ac1e9e42bcab5491fd674c69e78591bf30d1461565c8a7d9ba1e",
+          "/photos/jerusalem-20250209-005/480.webp": "a7cef3b54d51182dcb016da1f11349dd1b5a9b097ce5877d121844912b7ac543",
+          "/photos/jerusalem-20250209-005/960.avif": "3c3830feb514ea565d3f7375399e05e91377d142a37c217f40da549e92bde7e1",
+          "/photos/jerusalem-20250209-005/960.webp": "b7eae16bc0f9071d40c1e1dce187410ec836d147929097472e7d61b3da723ac7",
+          "/photos/jerusalem-20250209-005/1440.avif": "b0dfba4581e947c5d861597bde297f7ae530489e25cda22e67961aab0879c513",
+          "/photos/jerusalem-20250209-005/1440.webp": "9a4b7ddcbe5f65a3196dcae081778736f9415250699dbd209325aefc5d0a257e",
+          "/photos/jerusalem-20250209-005/2200.avif": "c67ffd416fa6dc8ca1d0e7dd20427593492b45a48081e5a7acdabcf8e42fd26c",
+          "/photos/jerusalem-20250209-005/2200.webp": "fcd403012f9fd7207a3892d0a7e7fe94bcd8b93c86044de32cd92cbc5fced40c"
         }
       },
       "people": "strangers"
@@ -519,10 +3021,11 @@
         "anchor_status": "insufficient"
       },
       "location": {
-        "lat": 43.8,
-        "lon": 11.22,
+        "lat": 43.77,
+        "lon": 11.26,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (choices page, October 3, 2026): in Florence he climbed the bell tower only, and this frame was taken from it; pinned at Giotto's bell tower, OpenStreetMap way 251650632, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -643,10 +3146,11 @@
         "anchor_status": "insufficient"
       },
       "location": {
-        "lat": 43.8,
-        "lon": 11.22,
+        "lat": 43.77,
+        "lon": 11.26,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (choices page, October 3, 2026): in Florence he climbed the bell tower only, and this frame was taken from it; pinned at Giotto's bell tower, OpenStreetMap way 251650632, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -767,10 +3271,11 @@
         "anchor_status": "insufficient"
       },
       "location": {
-        "lat": 43.8,
-        "lon": 11.22,
+        "lat": 43.77,
+        "lon": 11.26,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (choices page, October 3, 2026): in Florence he climbed the bell tower only, and this frame was taken from it; pinned at Giotto's bell tower, OpenStreetMap way 251650632, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -891,10 +3396,11 @@
         "anchor_status": "insufficient"
       },
       "location": {
-        "lat": 43.8,
-        "lon": 11.22,
+        "lat": 43.77,
+        "lon": 11.26,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (choices page, October 3, 2026) climbed only the bell tower; this frame looks up at the cathedral from the ground, so it was taken in the Piazza del Duomo, OpenStreetMap relation 310421, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -1015,10 +3521,11 @@
         "anchor_status": "insufficient"
       },
       "location": {
-        "lat": 43.8,
-        "lon": 11.22,
+        "lat": 43.77,
+        "lon": 11.26,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (choices page, October 3, 2026) climbed only the bell tower; this frame looks up at the cathedral from the ground, so it was taken in the Piazza del Duomo, OpenStreetMap relation 310421, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -8071,10 +10578,11 @@
         "anchor_status": "insufficient"
       },
       "location": {
-        "lat": 48.2,
+        "lat": 48.19,
         "lon": 16.38,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (October 3, 2026): the nun in the Belvedere; pinned at the Belvedere garden, OpenStreetMap relation 7000697, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -9091,10 +11599,11 @@
         "anchor_status": "insufficient"
       },
       "location": {
-        "lat": 39.96,
-        "lon": 3.21,
+        "lat": 39.57,
+        "lon": 2.65,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack named it as the Mallorca cathedral (sort page, October 3, 2026); the cathedral is seen across the water of the Parc de la Mar, so the point is the park, OpenStreetMap relation 9958676, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -9215,9 +11724,10 @@
       },
       "location": {
         "lat": 41.9,
-        "lon": 12.45,
+        "lon": 12.46,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -9339,9 +11849,10 @@
       },
       "location": {
         "lat": 41.9,
-        "lon": 12.45,
+        "lon": 12.46,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -9462,9 +11973,10 @@
       },
       "location": {
         "lat": 41.9,
-        "lon": 12.45,
+        "lon": 12.46,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -9586,9 +12098,10 @@
       },
       "location": {
         "lat": 41.9,
-        "lon": 12.45,
+        "lon": 12.46,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -9710,9 +12223,10 @@
       },
       "location": {
         "lat": 41.9,
-        "lon": 12.45,
+        "lon": 12.46,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -9834,9 +12348,10 @@
       },
       "location": {
         "lat": 41.9,
-        "lon": 12.45,
+        "lon": 12.46,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -9958,9 +12473,10 @@
       },
       "location": {
         "lat": 41.9,
-        "lon": 12.45,
+        "lon": 12.46,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -10082,9 +12598,10 @@
       },
       "location": {
         "lat": 41.9,
-        "lon": 12.45,
+        "lon": 12.46,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -10206,9 +12723,10 @@
       },
       "location": {
         "lat": 41.9,
-        "lon": 12.45,
+        "lon": 12.46,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -10330,9 +12848,10 @@
       },
       "location": {
         "lat": 41.9,
-        "lon": 12.45,
+        "lon": 12.46,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -10578,9 +13097,10 @@
       },
       "location": {
         "lat": 41.9,
-        "lon": 12.45,
+        "lon": 12.46,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack was in Rome on 13 April 2025 (October 3, 2026) and did not name this bridge; it is the Ponte Sant'Angelo, identified from the frame (five arches, statues on the piers, Castel Sant'Angelo at its north end) against Wikimedia Commons File:Sant'Angelo bridge, dusk, Rome, Italy.jpg, which shows its other face; seen from the next bridge downstream, OpenStreetMap way 25752479, about 630 feet away, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -10830,7 +13350,8 @@
         "lat": 41.9,
         "lon": 12.45,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (October 3, 2026): on his first Rome visit he climbed St Peter's dome; the frame was taken inside it or from its top; pinned at the dome, OpenStreetMap way 117968816, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -10954,7 +13475,8 @@
         "lat": 41.9,
         "lon": 12.45,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (October 3, 2026): on his first Rome visit he climbed St Peter's dome; the frame was taken inside it or from its top; pinned at the dome, OpenStreetMap way 117968816, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -11078,7 +13600,8 @@
         "lat": 41.9,
         "lon": 12.45,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (October 3, 2026): on his first Rome visit he climbed St Peter's dome; the frame was taken inside it or from its top; pinned at the dome, OpenStreetMap way 117968816, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -11328,7 +13851,8 @@
         "lat": 41.9,
         "lon": 12.45,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack (choices page, October 3, 2026): taken from the Vatican Gardens; the gardens have no single OpenStreetMap object, so the point is the middle of its named gardens (ways 111978510, 112956297, 113159729, 120654784, 212488877), area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -11449,10 +13973,11 @@
         "anchor_status": "insufficient"
       },
       "location": {
-        "lat": 41.9,
+        "lat": 41.91,
         "lon": 12.45,
         "confidence": "area",
-        "source": "trip-centroid"
+        "source": "manual",
+        "basis": "Jack was at the Vatican on 14 April 2025 (October 3, 2026) and did not name this stair; it is the Vatican Museums' double-spiral stair by Giuseppe Momo (1932), identified from the frame: its octagonal skylight matches Wikimedia Commons File:0 Verrière de l'escalier en double spirale - Musée du Vatican.JPG; pinned at OpenStreetMap node 8123195389, area only"
       },
       "heading_source": "none",
       "exposure": {
@@ -19225,6 +21750,23 @@
       "legs": []
     },
     {
+      "id": "jerusalem",
+      "name": "Jerusalem via Tel Aviv, Israel",
+      "sequence": 4,
+      "start": "2025-02-06",
+      "end": "2025-02-09",
+      "nights": 3,
+      "tz": "Asia/Jerusalem",
+      "centroid": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "confidence": "area",
+        "source": "trip-centroid",
+        "basis": "No file from these days carries GPS. The area is the Old City of Jerusalem: the centre of the bounds of OpenStreetMap relation 5862586 (31.7783 N, 35.2316 E), to two decimals"
+      },
+      "legs": []
+    },
+    {
       "id": "florence",
       "name": "Florence, Italy",
       "sequence": 5,
@@ -19779,6 +22321,26 @@
       "photos": [
         "brussels-20250124-001",
         "vienna-20250203-001",
+        "jerusalem-20250207-001",
+        "jerusalem-20250207-002",
+        "jerusalem-20250207-003",
+        "jerusalem-20250207-004",
+        "jerusalem-20250207-005",
+        "jerusalem-20250207-006",
+        "jerusalem-20250207-007",
+        "jerusalem-20250207-008",
+        "jerusalem-20250207-009",
+        "jerusalem-20250207-010",
+        "jerusalem-20250208-001",
+        "jerusalem-20250208-002",
+        "jerusalem-20250208-003",
+        "jerusalem-20250208-004",
+        "jerusalem-20250208-005",
+        "jerusalem-20250209-001",
+        "jerusalem-20250209-002",
+        "jerusalem-20250209-003",
+        "jerusalem-20250209-004",
+        "jerusalem-20250209-005",
         "florence-20250215-001",
         "florence-20250215-002",
         "florence-20250215-003",
@@ -19925,7 +22487,7 @@
         "australia-20260319-001",
         "australia-20260319-002"
       ],
-      "frames": 146,
+      "frames": 166,
       "same_frame": [
         [
           "wyoming-20250809-001",
@@ -19933,7 +22495,7 @@
         ]
       ],
       "by_curation": {
-        "candidate": 147,
+        "candidate": 167,
         "keep": 0,
         "flagship": 0
       },
@@ -19960,6 +22522,26 @@
       "photos_not_segmented": [
         "brussels-20250124-001",
         "vienna-20250203-001",
+        "jerusalem-20250207-001",
+        "jerusalem-20250207-002",
+        "jerusalem-20250207-003",
+        "jerusalem-20250207-004",
+        "jerusalem-20250207-005",
+        "jerusalem-20250207-006",
+        "jerusalem-20250207-007",
+        "jerusalem-20250207-008",
+        "jerusalem-20250207-009",
+        "jerusalem-20250207-010",
+        "jerusalem-20250208-001",
+        "jerusalem-20250208-002",
+        "jerusalem-20250208-003",
+        "jerusalem-20250208-004",
+        "jerusalem-20250208-005",
+        "jerusalem-20250209-001",
+        "jerusalem-20250209-002",
+        "jerusalem-20250209-003",
+        "jerusalem-20250209-004",
+        "jerusalem-20250209-005",
         "florence-20250215-001",
         "florence-20250215-002",
         "florence-20250215-003",
@@ -20095,10 +22677,30 @@
       ],
       "coverage": {
         "counted": 13,
-        "of": 147,
+        "of": 167,
         "missing": [
           "brussels-20250124-001",
           "vienna-20250203-001",
+          "jerusalem-20250207-001",
+          "jerusalem-20250207-002",
+          "jerusalem-20250207-003",
+          "jerusalem-20250207-004",
+          "jerusalem-20250207-005",
+          "jerusalem-20250207-006",
+          "jerusalem-20250207-007",
+          "jerusalem-20250207-008",
+          "jerusalem-20250207-009",
+          "jerusalem-20250207-010",
+          "jerusalem-20250208-001",
+          "jerusalem-20250208-002",
+          "jerusalem-20250208-003",
+          "jerusalem-20250208-004",
+          "jerusalem-20250208-005",
+          "jerusalem-20250209-001",
+          "jerusalem-20250209-002",
+          "jerusalem-20250209-003",
+          "jerusalem-20250209-004",
+          "jerusalem-20250209-005",
           "florence-20250215-001",
           "florence-20250215-002",
           "florence-20250215-003",
@@ -20315,13 +22917,33 @@
       "entries": [
         {
           "id": "frames",
-          "value": 146,
+          "value": 166,
           "unit": "frames",
           "op": "count",
           "source": "exif",
           "inputs": [
             "brussels-20250124-001",
             "vienna-20250203-001",
+            "jerusalem-20250207-001",
+            "jerusalem-20250207-002",
+            "jerusalem-20250207-003",
+            "jerusalem-20250207-004",
+            "jerusalem-20250207-005",
+            "jerusalem-20250207-006",
+            "jerusalem-20250207-007",
+            "jerusalem-20250207-008",
+            "jerusalem-20250207-009",
+            "jerusalem-20250207-010",
+            "jerusalem-20250208-001",
+            "jerusalem-20250208-002",
+            "jerusalem-20250208-003",
+            "jerusalem-20250208-004",
+            "jerusalem-20250208-005",
+            "jerusalem-20250209-001",
+            "jerusalem-20250209-002",
+            "jerusalem-20250209-003",
+            "jerusalem-20250209-004",
+            "jerusalem-20250209-005",
             "florence-20250215-001",
             "florence-20250215-002",
             "florence-20250215-003",
@@ -20468,8 +23090,8 @@
             "australia-20260319-002"
           ],
           "coverage": {
-            "counted": 146,
-            "of": 146,
+            "counted": 166,
+            "of": 166,
             "missing": []
           }
         },
@@ -20484,8 +23106,8 @@
             "hallstatt-apr-20250427-001"
           ],
           "coverage": {
-            "counted": 116,
-            "of": 146,
+            "counted": 136,
+            "of": 166,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
@@ -20522,17 +23144,16 @@
         },
         {
           "id": "highest-iso",
-          "value": 5600,
+          "value": 25600,
           "unit": "ISO",
           "op": "max",
           "source": "exif",
           "inputs": [
-            "hallstatt-feb-20250224-001",
-            "rome-first-20250414-002"
+            "jerusalem-20250207-009"
           ],
           "coverage": {
-            "counted": 113,
-            "of": 146,
+            "counted": 133,
+            "of": 166,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
@@ -20581,10 +23202,30 @@
           ],
           "coverage": {
             "counted": 44,
-            "of": 146,
+            "of": 166,
             "missing": [
               "brussels-20250124-001",
               "vienna-20250203-001",
+              "jerusalem-20250207-001",
+              "jerusalem-20250207-002",
+              "jerusalem-20250207-003",
+              "jerusalem-20250207-004",
+              "jerusalem-20250207-005",
+              "jerusalem-20250207-006",
+              "jerusalem-20250207-007",
+              "jerusalem-20250207-008",
+              "jerusalem-20250207-009",
+              "jerusalem-20250207-010",
+              "jerusalem-20250208-001",
+              "jerusalem-20250208-002",
+              "jerusalem-20250208-003",
+              "jerusalem-20250208-004",
+              "jerusalem-20250208-005",
+              "jerusalem-20250209-001",
+              "jerusalem-20250209-002",
+              "jerusalem-20250209-003",
+              "jerusalem-20250209-004",
+              "jerusalem-20250209-005",
               "florence-20250215-001",
               "florence-20250215-002",
               "florence-20250215-003",
@@ -20694,8 +23335,8 @@
           "id": "shutter-open",
           "reason": "exposure-missing",
           "coverage": {
-            "counted": 116,
-            "of": 146,
+            "counted": 136,
+            "of": 166,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
@@ -21329,6 +23970,166 @@
           "frame": "vienna-20250203-001",
           "photos": [
             "vienna-20250203-001"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250207-001",
+          "frame": "jerusalem-20250207-001",
+          "photos": [
+            "jerusalem-20250207-001"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250207-002",
+          "frame": "jerusalem-20250207-002",
+          "photos": [
+            "jerusalem-20250207-002"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250207-003",
+          "frame": "jerusalem-20250207-003",
+          "photos": [
+            "jerusalem-20250207-003"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250207-004",
+          "frame": "jerusalem-20250207-004",
+          "photos": [
+            "jerusalem-20250207-004"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250207-005",
+          "frame": "jerusalem-20250207-005",
+          "photos": [
+            "jerusalem-20250207-005"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250207-006",
+          "frame": "jerusalem-20250207-006",
+          "photos": [
+            "jerusalem-20250207-006"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250207-007",
+          "frame": "jerusalem-20250207-007",
+          "photos": [
+            "jerusalem-20250207-007"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250207-008",
+          "frame": "jerusalem-20250207-008",
+          "photos": [
+            "jerusalem-20250207-008"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250207-009",
+          "frame": "jerusalem-20250207-009",
+          "photos": [
+            "jerusalem-20250207-009"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250207-010",
+          "frame": "jerusalem-20250207-010",
+          "photos": [
+            "jerusalem-20250207-010"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250208-001",
+          "frame": "jerusalem-20250208-001",
+          "photos": [
+            "jerusalem-20250208-001"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250208-002",
+          "frame": "jerusalem-20250208-002",
+          "photos": [
+            "jerusalem-20250208-002"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250208-003",
+          "frame": "jerusalem-20250208-003",
+          "photos": [
+            "jerusalem-20250208-003"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250208-004",
+          "frame": "jerusalem-20250208-004",
+          "photos": [
+            "jerusalem-20250208-004"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250208-005",
+          "frame": "jerusalem-20250208-005",
+          "photos": [
+            "jerusalem-20250208-005"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250209-001",
+          "frame": "jerusalem-20250209-001",
+          "photos": [
+            "jerusalem-20250209-001"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250209-002",
+          "frame": "jerusalem-20250209-002",
+          "photos": [
+            "jerusalem-20250209-002"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250209-003",
+          "frame": "jerusalem-20250209-003",
+          "photos": [
+            "jerusalem-20250209-003"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250209-004",
+          "frame": "jerusalem-20250209-004",
+          "photos": [
+            "jerusalem-20250209-004"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "jerusalem-20250209-005",
+          "frame": "jerusalem-20250209-005",
+          "photos": [
+            "jerusalem-20250209-005"
           ],
           "reason": "correction_source none"
         },
@@ -22135,14 +24936,34 @@
         }
       ],
       "excluded_by_reason": {
-        "correction_source none": 103
+        "correction_source none": 123
       },
       "coverage": {
         "counted": 44,
-        "of": 147,
+        "of": 167,
         "missing": [
           "brussels-20250124-001",
           "vienna-20250203-001",
+          "jerusalem-20250207-001",
+          "jerusalem-20250207-002",
+          "jerusalem-20250207-003",
+          "jerusalem-20250207-004",
+          "jerusalem-20250207-005",
+          "jerusalem-20250207-006",
+          "jerusalem-20250207-007",
+          "jerusalem-20250207-008",
+          "jerusalem-20250207-009",
+          "jerusalem-20250207-010",
+          "jerusalem-20250208-001",
+          "jerusalem-20250208-002",
+          "jerusalem-20250208-003",
+          "jerusalem-20250208-004",
+          "jerusalem-20250208-005",
+          "jerusalem-20250209-001",
+          "jerusalem-20250209-002",
+          "jerusalem-20250209-003",
+          "jerusalem-20250209-004",
+          "jerusalem-20250209-005",
           "florence-20250215-001",
           "florence-20250215-002",
           "florence-20250215-003",
@@ -22278,7 +25099,7 @@
           0
         ],
         "exposures": 44,
-        "photos_left_off": 103
+        "photos_left_off": 123
       },
       "focal_35mm": {
         "unit": "mm, 35 mm equivalent",
@@ -22323,7 +25144,7 @@
           },
           {
             "mm": 27.0,
-            "frames": 7,
+            "frames": 8,
             "inputs": [
               "abisko-20250321-007",
               "abisko-20250321-011",
@@ -22331,6 +25152,7 @@
               "abisko-20250322-002",
               "abisko-20250322-007",
               "abisko-20250322-008",
+              "jerusalem-20250207-008",
               "vienna-20250203-001"
             ]
           },
@@ -22429,17 +25251,28 @@
           },
           {
             "mm": 48.0,
-            "frames": 2,
+            "frames": 4,
             "inputs": [
               "hallstatt-feb-20250224-001",
+              "jerusalem-20250207-002",
+              "jerusalem-20250207-009",
               "rome-first-20250413-001"
             ]
           },
           {
-            "mm": 52.0,
+            "mm": 51.0,
             "frames": 1,
             "inputs": [
-              "australia-20260317-022"
+              "jerusalem-20250208-003"
+            ]
+          },
+          {
+            "mm": 52.0,
+            "frames": 3,
+            "inputs": [
+              "australia-20260317-022",
+              "jerusalem-20250208-002",
+              "jerusalem-20250208-005"
             ]
           },
           {
@@ -22451,30 +25284,35 @@
           },
           {
             "mm": 60.0,
-            "frames": 1,
+            "frames": 2,
             "inputs": [
-              "hallstatt-feb-20250224-003"
+              "hallstatt-feb-20250224-003",
+              "jerusalem-20250207-007"
             ]
           },
           {
             "mm": 66.0,
-            "frames": 1,
+            "frames": 2,
             "inputs": [
-              "abisko-20250321-008"
+              "abisko-20250321-008",
+              "jerusalem-20250208-004"
             ]
           },
           {
             "mm": 72.0,
-            "frames": 1,
+            "frames": 2,
             "inputs": [
-              "florence-20250215-006"
+              "florence-20250215-006",
+              "jerusalem-20250207-001"
             ]
           },
           {
             "mm": 75.0,
-            "frames": 1,
+            "frames": 3,
             "inputs": [
-              "hallstatt-feb-20250225-004"
+              "hallstatt-feb-20250225-004",
+              "jerusalem-20250207-010",
+              "jerusalem-20250208-001"
             ]
           },
           {
@@ -22488,10 +25326,11 @@
           },
           {
             "mm": 84.0,
-            "frames": 2,
+            "frames": 3,
             "inputs": [
               "florence-20250215-004",
-              "hallstatt-feb-20250225-003"
+              "hallstatt-feb-20250225-003",
+              "jerusalem-20250207-005"
             ]
           },
           {
@@ -22503,18 +25342,21 @@
           },
           {
             "mm": 102.0,
-            "frames": 3,
+            "frames": 5,
             "inputs": [
               "abisko-20250321-009",
               "abisko-20250321-010",
-              "hallstatt-feb-20250225-002"
+              "hallstatt-feb-20250225-002",
+              "jerusalem-20250209-001",
+              "jerusalem-20250209-005"
             ]
           },
           {
             "mm": 117.0,
-            "frames": 1,
+            "frames": 2,
             "inputs": [
-              "florence-20250216-002"
+              "florence-20250216-002",
+              "jerusalem-20250209-004"
             ]
           },
           {
@@ -22551,10 +25393,20 @@
           },
           {
             "mm": 150.0,
-            "frames": 2,
+            "frames": 4,
             "inputs": [
               "abisko-20250322-006",
-              "florence-20250215-005"
+              "florence-20250215-005",
+              "jerusalem-20250207-004",
+              "jerusalem-20250209-002"
+            ]
+          },
+          {
+            "mm": 157.0,
+            "frames": 2,
+            "inputs": [
+              "jerusalem-20250207-006",
+              "jerusalem-20250209-003"
             ]
           },
           {
@@ -22568,8 +25420,9 @@
           },
           {
             "mm": 180.0,
-            "frames": 2,
+            "frames": 3,
             "inputs": [
+              "jerusalem-20250207-003",
               "rome-first-20250413-006",
               "rome-first-20250413-007"
             ]
@@ -22647,8 +25500,8 @@
           }
         ],
         "coverage": {
-          "counted": 115,
-          "of": 146,
+          "counted": 135,
+          "of": 166,
           "missing": [
             "hallstatt-feb-20250225-001",
             "abisko-20250320-004",
@@ -22689,7 +25542,7 @@
         "values": [
           {
             "lens": "18.0-300.0 mm f/3.5-5.6",
-            "frames": 39,
+            "frames": 59,
             "inputs": [
               "abisko-20250321-007",
               "abisko-20250321-008",
@@ -22727,6 +25580,26 @@
               "hallstatt-feb-20250225-003",
               "hallstatt-feb-20250225-004",
               "hallstatt-feb-20250225-005",
+              "jerusalem-20250207-001",
+              "jerusalem-20250207-002",
+              "jerusalem-20250207-003",
+              "jerusalem-20250207-004",
+              "jerusalem-20250207-005",
+              "jerusalem-20250207-006",
+              "jerusalem-20250207-007",
+              "jerusalem-20250207-008",
+              "jerusalem-20250207-009",
+              "jerusalem-20250207-010",
+              "jerusalem-20250208-001",
+              "jerusalem-20250208-002",
+              "jerusalem-20250208-003",
+              "jerusalem-20250208-004",
+              "jerusalem-20250208-005",
+              "jerusalem-20250209-001",
+              "jerusalem-20250209-002",
+              "jerusalem-20250209-003",
+              "jerusalem-20250209-004",
+              "jerusalem-20250209-005",
               "rome-first-20250413-004",
               "rome-first-20250413-008",
               "vienna-20250203-001"
@@ -22864,8 +25737,8 @@
           }
         ],
         "coverage": {
-          "counted": 115,
-          "of": 146,
+          "counted": 135,
+          "of": 166,
           "missing": [
             "hallstatt-feb-20250225-001",
             "abisko-20250320-004",

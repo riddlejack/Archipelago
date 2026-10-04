@@ -56,7 +56,12 @@
       "tz": "Asia/Jerusalem",
       "archive_folders": [
         "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv"
-      ]
+      ],
+      "area": {
+        "lat": 31.78,
+        "lon": 35.23,
+        "basis": "No file from these days carries GPS. The area is the Old City of Jerusalem: the centre of the bounds of OpenStreetMap relation 5862586 (31.7783 N, 35.2316 E), to two decimals"
+      }
     },
     {
       "id": "florence",
