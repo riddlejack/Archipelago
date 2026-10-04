@@ -103,6 +103,24 @@ const description = `Photographs by Jack Riddle: ${names.slice(0, -1).join(', ')
     content-visibility: hidden;
     height: max(100vh, 720px);
   }
+  /* The map holds. On a wide window it stays in place for MAP_HOLD more screens of scroll (plain CSS sticky: the
+     wheel is never touched, nothing is driven by scroll, the replay keeps its own clock), so that a visitor who
+     flings down from the first screen lands on the map instead of past it. 1.75 is what a burst of two and a half
+     screens from the top needs (tools/page-checks/preflight.mjs, fling). Set --map-hold to 0 to let it pass in one
+     screen. Decision 11 in docs/photography-run/homepage-decisions.md. */
+  @media (min-width: 960px) {
+    .page-map {
+      --map-hold: 1.75;
+      height: calc(max(100vh, 720px) * (1 + var(--map-hold)));
+    }
+    html[data-map-held] .page-map {
+      height: calc(max(100vh, 720px) * (1 + var(--map-hold)));
+    }
+    .page-map > #atlas {
+      position: sticky;
+      top: 0;
+    }
+  }
   /* The link down to the map travels there, as a room's rail links do (Room.astro). */
   @media (prefers-reduced-motion: no-preference) {
     html {

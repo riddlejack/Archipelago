@@ -33,6 +33,16 @@ import { CHAINS, DAY_COLOURS, DAY_TRIPS, PLACES, ROOMS, SHOW_STRAIGHT_LINE_TOTAL
 import { ATLAS_BANDS, ATLAS_FOOT, ATLAS_TOP, SHOW_OVAL, SHOW_POSTMARKS, type AtlasChain, type AtlasData, type AtlasPlace } from './_atlas';
 import { OVAL_BOX, type OvalRecord } from './_atlas-oval';
 import { milesText } from '../../../components/ledger/units';
+import { buildMode } from '../../../lib/content';
+
+/**
+ * false keeps the map's sentences (what it is drawn from, what to do, what the bar's tints and the oval are) out of a
+ * published build, and under the draft line in a local one: they are the homepage thread's wording, not Jack's. The
+ * title, the places, the dates and the numbers are not sentences and always show.
+ */
+const ATLAS_WORDS_APPROVED = false;
+const localBuild = buildMode(process.env.PUBLISH) === 'local';
+const words = ATLAS_WORDS_APPROVED || localBuild;
 import { srcset } from '../../../lib/content';
 
 const numbers = journeyNumbers();
@@ -490,10 +500,15 @@ const viewY = `var(--vy, calc(-1 * (${css.top})))`;
   <header class="atlas__title" data-atlas-title data-announce>
     <p class="atlas__label">Jack Riddle · Photography</p>
     <h2 class="atlas__h">{numbers.nights} nights from Vienna</h2>
-    <p class="atlas__say">
-      <span>This map is drawn in JavaScript from open data and my own travel records: Natural Earth’s coastline, NOAA’s ETOPO 2022 elevation. Every line from Vienna is straight and to scale.</span>{' '}
-      <span class="atlas__do">Rest the pointer on a place. Click to go there.</span>
-    </p>
+    {
+      words && (
+        <p class="atlas__say">
+          <span>This map is drawn in JavaScript from open data and my own travel records: Natural Earth’s coastline, NOAA’s ETOPO 2022 elevation. Every line from Vienna is straight and to scale.</span>{' '}
+          <span class="atlas__do">Rest the pointer on a place. Click to go there.</span>
+        </p>
+      )
+    }
+    {!ATLAS_WORDS_APPROVED && localBuild && <p class="atlas__draft" data-draft-badge>Draft words on this map, not yet approved by Jack · local builds only</p>}
   </header>
 
   <div class="atlas__numbers">
@@ -503,7 +518,7 @@ const viewY = `var(--vy, calc(-1 * (${css.top})))`;
     <p class="atlas__num atlas__note">Straight lines in date order, not the routes flown.</p>
   </div>
 
-  {SHOW_OVAL && <p class="atlas__oval-note" data-oval-note>{ovalNote}</p>}
+  {SHOW_OVAL && words && <p class="atlas__oval-note" data-oval-note>{ovalNote}</p>}
 
   <div class="atlas__cards" data-cards>
     {
@@ -566,7 +581,7 @@ const viewY = `var(--vy, calc(-1 * (${css.top})))`;
   <div class="bar" data-bar>
     <p class="bar__head">
       <span class="bar__replay"><span class="bar__label">Replay</span><button type="button" class="bar__play" data-play>Pause</button></span>
-      <span class="bar__note">Each day in the colours of the photographs I kept from it.</span>
+      {words && <span class="bar__note">Each day in the colours of the photographs I kept from it.</span>}
     </p>
     <div class="bar__track" data-track role="slider" tabindex="0" aria-label={`A day of the semester, ${monthMarks[0].text} to ${monthMarks[monthMarks.length - 1].text} ${END.slice(0, 4)}`} aria-valuemin="1" aria-valuemax={DAYS} aria-valuenow={data.chains[opens].stays[0][0] + 1} aria-valuetext={`night ${data.chains[opens].stays[0][0] + 1} of ${numbers.nights}`}>
       <span class="bar__read" data-read><span data-read-text>night {data.chains[opens].stays[0][0] + 1} of {numbers.nights}</span></span>
@@ -948,6 +963,14 @@ const viewY = `var(--vy, calc(-1 * (${css.top})))`;
   .atlas__note {
     margin-top: 3px;
     font-size: 12px;
+    color: var(--ink-soft);
+  }
+  /* the draft line, as the rooms set theirs: one plain small-caps line, no box */
+  .atlas__draft {
+    margin: 6px 0 0;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
     color: var(--ink-soft);
   }
 
