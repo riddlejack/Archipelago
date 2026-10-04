@@ -1,0 +1,46 @@
+{
+  "_readme": "Viewpoint for the Wyoming room's range (pipeline/skyline.py --config pipeline/config/skyline-wyoming.json fetch, then pipeline/wyoming_range.py). The point is the phone's own GPS in the archive file, as in records.json; no coordinate is typed here. Landmarks are Wikidata items (coordinates P625, elevation P2044, GNIS id P590). `fetch` caches the Copernicus tiles around the viewpoint and each landmark's entity; the panoramic relief record, the skyline and the peaks' bearings are built by pipeline/wyoming_range.py, which also reads the USGS 3DEP tile named under `usgs`. `out` is only where `skyline.py build` would write its all-round profile; the room's range does not read it.",
+  "room": "wyoming",
+  "out": "site/src/pages/lab/_wyoming-range-horizon.json",
+  "usgs": {
+    "dataset": "USGS 3D Elevation Program (3DEP) 1/3 arc-second DEM, seamless 1 x 1 degree GeoTIFF",
+    "tile": "USGS_13_n44w111",
+    "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n44w111/USGS_13_n44w111.tif",
+    "licence": "U.S. Geological Survey, public domain",
+    "licence_url": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+    "surface": "bare-earth elevation model (DEM)",
+    "vertical_datum": "NAVD88",
+    "horizontal_datum": "NAD83"
+  },
+  "panorama": {
+    "bearing_from": 238.0,
+    "bearing_to": 302.0,
+    "step_deg": 0.02,
+    "angle_from": -0.7,
+    "angle_to": 6.2,
+    "angle_step_deg": 0.0125,
+    "d_min_m": 400,
+    "d_max_m": 36000
+  },
+  "glaciers": {
+    "bbox": [43.60, -110.95, 43.95, -110.60],
+    "cache": "terrain_cache/osm/wyoming-teton-glaciers.json"
+  },
+  "sundown": {"date": "2025-08-10", "utc_offset_hours": -6, "zone": "Mountain Daylight Time"},
+  "viewpoints": [
+    {
+      "id": "ranch-gate",
+      "label": "the ranch gate, from the phone photograph taken there",
+      "point": {
+        "file": "By Location/2025 Wyoming/Wyoming - Moosehead Ranch - August 2025/2025-08-08/IMG_2360__463B63A6-8CCF-446E-9579-D6DCF7B6EC92.HEIC",
+        "note": "the ranch gate"
+      },
+      "landmarks": [
+        "Q2078034", "Q1546616", "Q1754294", "Q7694616", "Q6923396", "Q7354988",
+        "Q2060335", "Q7568629", "Q6924655", "Q4919268", "Q5325369", "Q7021542",
+        "Q4982897", "Q6924636", "Q7661333", "Q7796089", "Q7836165", "Q5135781",
+        "Q7604143", "Q7292777", "Q5286497", "Q7361230"
+      ]
+    }
+  ]
+}
