@@ -1,0 +1,39 @@
+---
+// Lab: Hold still, alone (High places room, piece 1). A screen of plain dark ground, the scene one screen
+// high, a screen of dark ground, so it can be scrolled into and out of. The scene is the component
+// _HighPlacesStill.astro, mounted through the same call the room will use (mount in _high-places-still.ts).
+// Its images are written by pipeline/high_places_still.py into public/_lab/high-places-still/ (never in git).
+// Debug: ?still=ripple | glass | t:<seconds of stillness>, &at=<seconds on the ripples' clock>, &cap=<MP>.
+import HighPlacesStill from './_HighPlacesStill.astro';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Hold still (lab)</title>
+    <style>
+      html, body { margin: 0; background: #0b1013; }
+      body { font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; color: #7d8a8c; }
+      .ground { box-sizing: border-box; height: 100vh; padding: 24px; }
+      .ground p { max-width: 62ch; margin: 0 0 0.6em; }
+      .ground .draft { display: inline-block; padding: 3px 8px; border: 1px dashed currentColor; border-radius: 3px; }
+    </style>
+  </head>
+  <body>
+    <div class="ground">
+      <p>Lab: Hold still. The opening photograph would be here; the lake is the next screen down.</p>
+      <p class="draft">Draft text, not yet approved by Jack: the scene's title and its two lines.</p>
+    </div>
+    <HighPlacesStill />
+    <div class="ground">
+      <p>The lake's story and February would follow here.</p>
+    </div>
+    <script>
+      import { mount } from './_high-places-still';
+      const el = document.querySelector<HTMLElement>('[data-still]');
+      if (el) (window as unknown as { __still: unknown }).__still = mount(el);
+    </script>
+  </body>
+</html>
