@@ -149,6 +149,13 @@ export interface RoomConfig {
    */
   mapDotClears?: boolean;
   /**
+   * The rail's caption names only a photograph with at least this share of its own area on screen (the Holy Cities
+   * room: 0.25), the largest such in view; with none, the caption is empty. After an empty caption the next photograph
+   * is taken from a little over the share (CAPTION_SHARE_HYSTERESIS), so one that sits near it does not flicker
+   * between its name and nothing. Default: off.
+   */
+  captionMinShare?: number;
+  /**
    * The light sections' ground, when it is not the default cold off-white (lightness DAY_L, chroma up to DAY_C): the
    * Australia room's sand. Its hue still comes from the light sections' photographs.
    */
@@ -826,7 +833,12 @@ export interface RoomPayload {
   captionClears?: boolean;
   /** RoomConfig.mapDotClears */
   mapDotClears?: boolean;
+  /** RoomConfig.captionMinShare */
+  captionMinShare?: number;
 }
+
+/** How far over RoomConfig.captionMinShare a photograph must come before an empty caption takes it. */
+export const CAPTION_SHARE_HYSTERESIS = 0.03;
 
 /** The colours of a room with grounds. Night is the live ambient; day is fixed per room. */
 export interface GroundPalette {

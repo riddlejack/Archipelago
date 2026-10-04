@@ -8,7 +8,7 @@
 // Motion is CSS only, inside prefers-reduced-motion: no-preference. With reduce, no
 // photo is ever held back for arrival and every change lands as its end state.
 import { accent, ambient, ambientCss, type InView, type Oklch } from '../../lib/ambient.ts';
-import { arrivalDelay, holdNight, visibleArea, INK, INK_MUTED, type ClientPhoto, type RoomPayload } from './room.ts';
+import { arrivalDelay, holdNight, visibleArea, CAPTION_SHARE_HYSTERESIS, INK, INK_MUTED, type ClientPhoto, type RoomPayload } from './room.ts';
 import { groundAt, INK_FLIP_L, parseOklch, type GapBox, type GroundState } from './ground.ts';
 import { onRoomLayer, type LayerHosts, type LayerSection, type LayerState, type RoomLayer } from './layers.ts';
 import { governor } from './governor.ts';
@@ -111,6 +111,8 @@ function mountRoom(root: HTMLElement): void {
     photo: () => string | undefined;
     /** the ground of its section, in a room with grounds */
     ground?: string;
+    /** the picture itself, whose share on screen RoomConfig.captionMinShare reads */
+    frame?: HTMLElement;
   }
   const items: Item[] = [];
   scrollFigures.forEach((el) => items.push({ el, photo: () => el.dataset.photo }));
@@ -121,6 +123,8 @@ function mountRoom(root: HTMLElement): void {
     if (stage) items.push({ el: stage, photo: () => sec.querySelector<HTMLElement>('[data-pair-item][data-shown="true"]')?.dataset.photo });
   });
   for (const it of items) it.ground = it.el.closest<HTMLElement>('[data-ground]')?.dataset.ground;
+  const minShare = payload.captionMinShare;
+  if (minShare) for (const it of items) it.frame = it.el.querySelector<HTMLElement>('.photo__frame') ?? it.el;
 
   // --- grounds (a room whose sections declare dark or light): see ground.ts -------------
   const gp = payload.grounds;
@@ -345,6 +349,9 @@ function mountRoom(root: HTMLElement): void {
     let bestArea = 0;
     let activeArea = 0;
     const inNight: InView[] = [];
+    // RoomConfig.captionMinShare: the largest photograph in view with at least that share of its picture on screen
+    let named: string | null = null;
+    let namedArea = 0;
     for (const it of items) {
       const area = visibleArea(it.el.getBoundingClientRect(), vw, vh);
       if (area <= 0) continue;
@@ -357,6 +364,15 @@ function mountRoom(root: HTMLElement): void {
       if (area > bestArea) {
         bestArea = area;
         best = p.id;
+      }
+      if (minShare && it.frame) {
+        const fr = it.frame.getBoundingClientRect();
+        const seen = visibleArea(fr, vw, vh);
+        // from an empty caption a photograph is taken a little over the share, so one sitting near it cannot flicker
+        if (seen / Math.max(1, fr.width * fr.height) >= (active !== null ? minShare : minShare + CAPTION_SHARE_HYSTERESIS) && seen > namedArea) {
+          namedArea = seen;
+          named = p.id;
+        }
       }
     }
     // The map's focus: an element marked data-map-focus (the climb story) filling a good part of the
@@ -386,7 +402,13 @@ function mountRoom(root: HTMLElement): void {
       });
       applyGround(groundAt(window.scrollY, vh, gaps, grounds.start, night, grounds.day, grounds.blue));
     } else if (payload.ambient === 'palette-live' && inView.length) setAmbient(ambient(inView));
-    if (payload.captionClears) {
+    if (minShare) {
+      // Only a photograph a real part of which is on screen is named; with none, the caption is empty.
+      if (!override) {
+        if (named) setActive(named);
+        else clearActive();
+      }
+    } else if (payload.captionClears) {
       // A photograph counts for the caption once a real part of it is on screen (a sliver at an edge does
       // not), and with none in view the caption clears rather than naming what has gone.
       const minArea = vw * vh * 0.04;
