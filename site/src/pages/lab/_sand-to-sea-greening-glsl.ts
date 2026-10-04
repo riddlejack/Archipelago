@@ -11,8 +11,10 @@
 //               overcast and open again after it; in shadow the sand is lit by the sky alone (cooler, greyer, darker,
 //               the ripples flattened), and the shadows fall on the flat ground above the ripples too
 //   rain        specks of darker sand where drops land (a grid of cells, each a drop every few seconds when the
-//               record's hour rains), stains that stay and merge; the wetting front, troughs first; wet sand darker,
-//               cooler and greyer than dry, with a sheen of the sky on the faces turned to it
+//               record's hour rains), stains that stay and merge; the wetting front, troughs first; wet sand a deeper,
+//               still warm tan (darker in the troughs, drying paler in patches, its tone moving with the cloud's
+//               shadow), with a cool sheen of the mirrored sky on the faces turned to it and thin lines of water
+//               lying in the troughs
 //   water       one height field for the land (Hm in main: hollows under the rain, then a broad shallow valley along
 //               the wash's line whose floor is bars and swales, noise stretched along the flow, cut by two crossing
 //               families of thalwegs, fanning out at the shore) with the sand's ripples standing on it, and a water
@@ -20,7 +22,8 @@
 //               troughs brim first, the hollows join into sheets with the crests as islands, the sheets spill into
 //               the swales, the swales braid round the bars, and the braid fans into a delta. Depth is the level
 //               minus the land: the bed's ripples show through the shallows, the channels go darker and greener;
-//               the still sheets mirror a broken grey sky that drifts, the running water carries streaks downstream
+//               the still sheets mirror a broken sky that drifts (grey cloud with pale gaps, clearing and warming
+//               down the page), the running water carries streaks downstream
 //               (faster where deeper) and small standing waves over the bars; a ring for every drop that lands on it
 //   green       grass where the ground is moist: low above the water (the same height field), in clumps (two sizes
 //               of noise), so it comes first on the banks, the bars and round the pools, the patches merge, and the
@@ -36,7 +39,10 @@
  *  composition is the same picture at every window size; the fine detail (ripples, blades, drops, grain) stays in CSS px. */
 export const WT = 1660;
 export const HT = 1200;
-/** Under the rail the wet ground begins at one drawn edge (the rail's ink turns on it): its height in screens down
+/** The same ground goes on under the rail to the window's edge; behind the rail's words it is calmer by what is natural
+ *  there (no standing water on the wet sand, a stand of darker grass, deeper water off the shore), so one light ink
+ *  reads on it from the wet edge to the sea.
+ *  Under the rail the wet ground begins at one drawn edge (the rail's ink turns on it): its height in screens down
  *  the passage, a function of x (CSS px). The room's ground reads the same line (wetFrontU in the module). */
 export const FRONT = { u: 0.9, a1: 0.012, k1: 97, p1: 1.3, a2: 0.008, k2: 41, p2: 0.4 };
 
@@ -164,6 +170,7 @@ uniform float uShoreU;      // the mean shoreline, screens down the passage
 uniform float uLen;         // the passage's length, screens
 uniform vec3 uTop;          // the flat ground above (sRGB 0..1)
 uniform vec3 uDeep;         // the flat ground below (sRGB 0..1)
+uniform vec3 uFrom;         // the ground the passage comes out of, at its top (sRGB 0..1): its first sand is this colour
 uniform float uDither;
 uniform float uRail;        // the photo column's left edge (the rail's right), CSS px; 0 where there is no rail
 uniform float uCol;         // the photo column's width, CSS px
@@ -181,10 +188,13 @@ const float TILE = ${tileCss.toFixed(1)};   // the grass tile's period, CSS px
 const float WT = ${WT.toFixed(1)};
 const float HT = ${HT.toFixed(1)};
 const float PONDK = 0.9;
+const float POOLK = 0.78;                 // how much further the water stands in the rain's stretch
+const vec3 LUSH = vec3(0.56, 0.7, 0.6);  // the darker grass behind the rail's words
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 // a smoothstep that accepts its edges either way round (no reversed builtin smoothstep: Metal)
 float ss(float a, float b, float x) { float t = sat((x - a) / (b - a)); return t * t * (3.0 - 2.0 * t); }
 vec3 toSRGB(vec3 c) { c = max(c, vec3(0.0)); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+vec3 toLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 float lumL(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
 // a cheap integer hash (lowbias32), three values of ten bits each from one call
@@ -246,9 +256,10 @@ float cloudGap(vec2 p, vec2 drift) {
   return clamp(0.5 + (g - 0.5) * 3.2, 0.0, 0.96);
 }
 // the ground in a cloud's shadow: lit by the sky alone (cooler and greyer), darker where the cloud is thicker
-vec3 shadeOf(vec3 c, float thick) {
-  vec3 g = mix(c, vec3(lumL(c)), 0.22) * vec3(0.9, 0.95, 1.02);
-  return g * (1.1 - 0.4 * thick);
+// (wet ground keeps its warmth under the cloud, and its tone moves more with the cloud's thickness: large soft shapes)
+vec3 shadeOf(vec3 c, float thick, float wetK) {
+  vec3 g = mix(c, vec3(lumL(c)), mix(0.22, 0.04, wetK)) * mix(vec3(0.9, 0.95, 1.02), vec3(1.0, 0.985, 0.97), wetK);
+  return g * mix(1.1 - 0.4 * thick, 1.2 - 0.52 * thick, wetK);
 }
 
 // ---------------------------------------------------------------- specks: drops landing on sand
@@ -396,10 +407,12 @@ vec3 sea(vec2 p, float xT, float u, float aa, float railK, float ptr, out float 
   // the film of the swash thins to nothing at its edge: no line, the wet sand shows through it
   water = ss(-1.0, 7.0, dy);
   if (water <= 0.0) { water = -ss(-70.0, 0.0, dy); return vec3(0.0); }
-  // (under the rail the bank drops straight into deep water: no bright shallows behind its words)
-  float depth = max(0.0, (p.y - ys) / uVH) + 0.32 * railK;
+  // (toward the rail the bed shelves faster: the same shore, swash and shallows, the shallows narrower and the water
+  // deeper behind its words)
+  float d0 = max(0.0, (p.y - ys) / uVH);
+  float depth = d0 + 0.24 * railK * ss(0.0, 0.024, d0);
   vec2 bedR = ripple(p, 0.0);
-  vec3 bed = mix(WET_SAND, SAND_MID * 0.8, 0.35) * (0.8 + 0.2 * bedR.x);
+  vec3 bed = mix(WET_SAND, SAND_MID * 0.8, 0.35) * (0.8 + 0.2 * bedR.x) * (1.0 - 0.3 * railK);
   // the surface: the sand's ripples, now moving toward the shore; a longer swell further out
   float s = -uT * 2.6;
   vec2 sr = ripple(p, s);
@@ -408,7 +421,7 @@ vec3 sea(vec2 p, float xT, float u, float aa, float railK, float ptr, out float 
   sl += RN * (-sin(th2)) * 0.25 * ss(0.05, 0.3, depth);
   // caustics on the bed in the shallows
   float c2 = sin(TAU * dot(p, vec2(0.83, 0.55)) / 31.0 - uT * 1.9 + 3.0 * nz(p, 120.0).y);
-  float caus = pow(sat(1.0 - abs(sr.x + c2) * 0.6), 4.0) * (1.0 - railK);
+  float caus = pow(sat(1.0 - abs(sr.x + c2) * 0.6), 4.0);
   // the pointer's rain on the sea: rings
   float ringZ = 0.0;
   if (ptr > 0.01) { vec3 rg = rings(p, 0.0, ptr); sl += rg.xy * 0.5; ringZ = rg.z; }
@@ -423,7 +436,7 @@ vec3 sea(vec2 p, float xT, float u, float aa, float railK, float ptr, out float 
   float sparkle = ss(0.66, 0.74, nz(p + vec2(uT * 11.0, -uT * 7.0), 16.0).x) * ss(0.6, 0.72, nz(p * 1.7 - vec2(uT * 5.0, uT * 9.0), 3.2).y);
   float fres = 0.03 + 0.35 * pow(1.0 - sat(n.z), 2.0);
   col = mix(col, SKY_BLUE, fres * 0.5);
-  col += SUN * spec * sparkle * 2.2 * ss(-0.02, 0.05, depth) * (1.0 - railK);
+  col += SUN * spec * sparkle * 2.2 * ss(-0.02, 0.05, depth) * (1.0 - 0.7 * railK);
   col += SKY_BLUE * ringZ * 0.3;
   col *= 1.0 + 0.12 * sr.x * (1.0 - kd * 0.6);
   // the swash: thin water over the sand at its edge (the bed shows, a little of the sky), its edge broken by foam:
@@ -438,7 +451,7 @@ vec3 sea(vec2 p, float xT, float u, float aa, float railK, float ptr, out float 
   float fil = abs(nz(p * vec2(1.0, 2.0) + vec2(uT * 3.0, uT * 5.0), 14.0).y - 0.5);
   float lace = (1.0 - ss(8.0, 60.0 + 30.0 * sw, dy)) * (1.0 - ss(0.012, 0.04, fil)) * ss(2.0, 10.0, dy) * ss(0.35, 0.6, fB);
   float foam = sat(edgeFoam * (0.55 + 0.45 * bub) + lace * 0.55 * (0.5 + 0.5 * bub));
-  col = mix(col, FOAM, foam * 0.85 * (1.0 - 0.9 * railK));
+  col = mix(col, FOAM, foam * 0.85 * (1.0 - 0.55 * railK));
   return col;
 }
 
@@ -451,17 +464,23 @@ void main() {
   if (u >= uLen || uDebug == 1.0) { outColor = uEnds > 0.5 ? vec4(uDeep, 1.0) : vec4(0.0); return; }
   // the land's frame: the photo column mapped onto a column WT wide, a screen onto HT
   vec2 pt = vec2((p.x - uRail) * (WT / uCol), p.y * (HT / uVH));
-  // under the rail: a bank of higher ground, one material at each height (its edge the land's own)
-  // (whole under its words, which end 28 px short of the column; its edge wanders into the column)
+  // under the rail the same ground goes on to the window's edge. Behind the rail's words (railK: whole under them,
+  // they end 28 px short of the column; its edge wanders into the column, wide and soft) the ground is calmer by what
+  // is natural there: no standing water on the wet sand, the grass denser and darker, the sea deeper
   vec4 rN = nz(vec2(7.0, pt.y), 300.0);
   float rE = p.x - (uRail - 28.0);
   // (mostly close under the rail, with a bay into the column here and there: the edge is a bank's, never a ruled line)
   float rB = nz(pt, 110.0).y, rC = nz(pt + 77.0, 38.0).x;
   float rEdge = rE - (0.002 + 0.12 * rN.x * rN.x * rN.x + (0.075 * rB * rB + 0.02 * rC) * ss(0.0, 50.0, rE)) * uCol;
-  float railK = uRail > 1.0 ? 1.0 - ss(0.0, 0.028 * uCol, rEdge) : 0.0;
-  // the same bank, broad: where the wet ground's edge and the deep water run out into the column's own
+  float railK = uRail > 1.0 ? 1.0 - ss(0.0, 0.085 * uCol, rEdge) : 0.0;
+  // the same, broad: where the wet ground's crisp edge runs out into the column's own front
   float railT = uRail > 1.0 ? sat((rE - 0.02 * uCol * rN.z) / (0.24 * uCol)) : 1.0;
-  float railW = 1.0 - ss(0.0, 1.0, railT);
+  // and broader still: the sea's bed shelving toward the rail (over the column's left half, its contours the land's)
+  // the darker grass: whole behind the words, its edge a stand's own (it swells into the column by up to a quarter of
+  // its width and falls back, over a screen or so, and is soft and uneven)
+  float lEdge = rE - (0.02 + 0.25 * ss(0.3, 0.72, rN.x) + (0.07 * rB * rB + 0.03 * rC) * ss(0.0, 50.0, rE)) * uCol;
+  float lush = uRail > 1.0 ? 1.0 - ss(0.0, 0.075 * uCol, lEdge) : 0.0;
+  float railS = uRail > 1.0 ? 1.0 - ss(0.0, 1.0, sat((rE - 0.06 * uCol * (rN.z + rB - 1.0)) / (0.5 * uCol))) : 0.0;
   // the pointer's trail
   float ptr = 0.0;
   for (int i = 0; i < 8; i++) { if (i >= uPtrN) break; vec2 d = p - uPtr[i].xy; ptr += uPtr[i].z * exp(-dot(d, d) / 5200.0); }
@@ -489,9 +508,16 @@ void main() {
   float s = mix(1.0 + 0.35 * (sh0 - 1.0), sh0, sunK);
   vec3 grain = h3(ivec2(fc), 17);
   float mott = nz(p, 34.0).z - 0.5;
-  vec3 sand = sandRamp(s) * (1.0 + 0.08 * (grain.x - 0.5) + 0.1 * mott) * (1.0 - 0.07 * ss(-0.2, -0.9, h));
+  // the hand-over at the top: the first sand is the colour of the ground the passage comes out of (uFrom), flat; the
+  // ripples come up in it over the first third of a screen and it warms to the dunes' own tones over the first half
+  float topN = 0.06 * (nz(vec2(p.x, 0.0), 400.0).x - 0.5);
+  float kR = ss(0.015, 0.36, u + topN), kC = ss(0.1, 0.58, u + topN);
+  s = mix(1.0, s, kR);
+  vec3 tone = sandRamp(s);
+  tone = mix(toLin(uFrom) * tone / SAND_MID, tone, kC);
+  vec3 sand = tone * (1.0 + (0.08 * (grain.x - 0.5) + 0.1 * mott) * mix(0.12, 1.0, kR)) * (1.0 - 0.07 * ss(-0.2, -0.9, h) * kR);
 
-  if (uDebug == 2.0) { outColor = vec4(toSRGB(mix(shadeOf(sand, thick), sand, sunK)), 1.0); return; }
+  if (uDebug == 2.0) { outColor = vec4(toSRGB(mix(shadeOf(sand, thick, 0.0), sand, sunK)), 1.0); return; }
 
   // ---- the lie of the land, and the water on it. One height field Hm (fixed to the page; 0 is the water's level
   // here, which rises against the land down the page): hollows where the rain falls, turning down the page into a
@@ -499,7 +525,7 @@ void main() {
   // flow, in three sizes) with thalwegs cut along the level lines of a fourth; the valley's floor fans out toward
   // the sea. The sand's ripples stand on it (H): water lies wherever H is below 0, so the troughs brim first, the
   // hollows join into sheets with the crests as islands, the sheets spill into the swales, and the swales braid.
-  float xm = 0.0, X = 0.0, spread = 1.0, vq = 0.0, vq2 = 0.0, valley = 2.0, n1 = 0.5, lfG = 0.0, Hm = 2.3, bare = 0.0;
+  float xm = 0.0, X = 0.0, spread = 1.0, vq = 0.0, vq2 = 0.0, valley = 2.0, n1 = 0.5, lfG = 0.0, Hm = 2.3, bare = 0.0, rowKo = 0.0;
   vec4 n2 = vec4(0.5), mo4 = vec4(0.5);
   // (only where water or grass can be: above the rain's first pools the land is 2.3 over the water, the value at
   // the gate, so the derivatives below see no step; under the sea nothing of it shows)
@@ -534,7 +560,8 @@ void main() {
     valley = min(2.0, 0.5 * vq2 + 1.2 * vq2 * vq2);
     float rainHere = ss(0.84, 1.04, u) * (1.0 - ss(1.9, 2.5, u));
     float lv = 2.3 - 2.0 * ss(0.8, 1.0, u) - 0.2 * ss(1.0, 1.5, u) - 0.2 * ss(1.6, 2.0, u) - 0.25 * ss(2.0, 2.5, u)
-             - 0.15 * ss(2.6, 3.4, u) - 0.15 * ss(3.4, 3.72, u) - 0.22 * (uAcc - 0.5) * rainHere;
+             - 0.15 * ss(2.6, 3.4, u) - 0.15 * ss(3.4, 3.72, u) - 0.22 * (uAcc - 0.5) * rainHere
+             - POOLK * ss(0.9, 1.12, u) * (1.0 - ss(1.7, 2.02, u));   // (more of the rain's stretch under water)
     // The ground that carries something stands a little higher, its outline the land's own (noise on its edges):
     // a broad band of wet sand under the photographs' row, a bar under the title, the valley's right flank coming in
     // under each mark's label (under the last, where the green has closed, it stays green).
@@ -551,10 +578,13 @@ void main() {
       if (i < 3) lf = max(lf, f); else lfG = f;
     }
     bare = max(titK, lf);
-    float hi = max(max(rowK, bare), railK);
+    rowKo = rowK;
+    float hi = max(rowK, bare);
     // (where the rain falls the valley's floor is a shallow basin: the pools gather along the wash's line)
-    Hm = land + valley - 0.5 * (1.0 - ss(0.0, 0.5, vq2)) * (1.0 - chK) + lv + 2.2 * max(rowK, bare) + 2.4 * railK;
+    Hm = land + valley - 0.5 * (1.0 - ss(0.0, 0.5, vq2)) * (1.0 - chK) + lv + 2.2 * max(rowK, bare);
     Hm = mix(Hm, max(Hm, 0.5), ss(0.5, 0.95, hi));
+    // (behind the rail's words no water stands: the same wet sand, its ripples clear of the pools)
+    Hm = mix(Hm, max(Hm, 0.62), railK);
     Hm = mix(Hm, max(Hm, 0.4), lfG);
   }
   float rk = mix(0.42, 0.07, ss(1.5, 2.4, u));
@@ -585,12 +615,35 @@ void main() {
   float sp = 0.0;
   if ((rainZone > 0.0 || ptr > 0.01) && water < 1.0 && uDebug != 3.0) sp = specks(p, rainZone, ptr, aa) * (1.0 - water);
 
-  // wet sand: darker, cooler, greyer; its ripples carried by the sheen of the sky on the faces turned to it
+  // the sky the wet ground and the water mirror: broken cloud, drifting on the wind, with pale gaps; grey in the rain,
+  // more gaps and warmer light as it clears down the page
+  vec3 skyC = mix(mix(SKY_RAIN, SKY_CLEAR, ss(1.7, 2.8, u)), SKY_BLUE, ss(2.9, 3.6, u) * 0.45);
+  vec3 skyR = skyC;
+  float gapK = 0.0;
+  if (wet > 0.0 || water > 0.0) {
+    vec2 sq = p * 0.6 - drift * 1.6;
+    vec4 skv = nz(sq, 240.0);
+    float sk = skv.y * 0.5 + nz(sq - drift * 0.36 + 70.0, 80.0).x * 0.32 + nz(sq - drift * 0.6 + 31.0, 26.0).z * 0.18;
+    float clr = ss(1.5, 2.9, u);
+    gapK = ss(0.53 - 0.08 * clr, 0.63 - 0.08 * clr, sk);
+    // (the cloud's own body: darker bases, paler tops, a bright rim where it thins to a gap)
+    vec3 cloudC = skyC * mix(0.5, 1.15, ss(0.3, 0.52 - 0.08 * clr, sk)) * (0.9 + 0.3 * (skv.x - 0.5));
+    skyR = mix(cloudC, mix(SKY_PALE, SKY_WARM, ss(1.9, 3.0, u)) * 0.94, gapK);
+  }
+  // wet sand: the same sand at about a third of its reflectance, still warm (DSC_5106's ripple shadows, the damp shore
+  // of DSC_6749), darker in the troughs, drying paler in patches; the sky's sheen on the faces turned to it, moving
+  // with the cloud it mirrors; thin lines of water lying in the troughs where the ground is wettest
+  float calm = max(max(bare, 0.5 * rowKo), railK);
   vec3 wetSand = mix(WET_SAND_SH, WET_SAND, ss(0.3, 1.25, s)) * (1.0 + 0.05 * (grain.x - 0.5)) * (1.0 + 0.08 * mott);
+  wetSand *= (1.0 - 0.2 * ss(0.1, -0.9, h)) * (1.0 - 0.14 * railK - 0.2 * railK * ss(2.2, 2.7, u));
+  float dryP = ss(0.5, 0.66, cA.x * 0.5 + nz(pt + vec2(130.0, 40.0), 120.0).z * 0.5) * ss(0.98, 1.2, u) * ss(6.0, 46.0, dM) * (1.0 - 0.65 * calm);
+  wetSand = mix(wetSand, sandRamp(s) * 0.5 * (1.0 + 0.1 * mott), 0.5 * dryP);
   float tilt = dot(grad, LXY);
-  vec3 skyC = mix(mix(SKY_RAIN, SKY_CLEAR, ss(1.9, 3.1, u)), SKY_BLUE, ss(2.9, 3.6, u) * 0.45);
-  vec3 sheen = skyC * (0.035 + 0.11 * ss(-0.1, 0.5, tilt) + 0.03 * (1.0 - ss(0.0, 6.0, abs(dW))));
+  vec3 sheen = skyR * (0.03 + 0.26 * ss(-0.1, 0.5, tilt) * (1.0 - 0.6 * dryP) * (1.0 - 0.72 * calm)) + skyC * 0.03 * (1.0 - ss(0.0, 6.0, abs(dW)));
   vec3 col = mix(sand, wetSand + sheen, wet);
+  float lineK = (1.0 - ss(0.02, 0.12, h + 1.0)) * wet * ss(0.42, 0.6, nz(pt + vec2(9.0, 300.0), 190.0).y * 0.6 + cA.w * 0.4)
+              * (1.0 - sat(max(max(rowKo, bare), railK) * 1.5)) * ss(0.94, 1.08, u) * (1.0 - ss(2.5, 2.95, u)) * (1.0 - dryP);
+  col = mix(col, skyR * 0.9, 0.55 * lineK);
   // a fresh speck: wetter than the wet around it, and much darker than dry sand
   col = mix(col, col * vec3(0.56, 0.52, 0.5), sp * mix(0.9, 0.5, wet));
 
@@ -627,10 +680,7 @@ void main() {
     vec3 body = mix(bedC, mix(RIVER, RIVER_B, ss(1.9, 2.9, u)), kd);
     // near the sea the wash runs clear over pale sand, with the sea's colour coming into it
     body = mix(body, mix(SAND_MID * 0.55, mix(SAND_MID * 0.4, TURQ_L * 0.8, 0.6), sat(kd * 1.3)), ss(3.3, 3.72, u));
-    vec4 skv = nz(p * 0.6 - drift * 1.6, 240.0);
-    float sk = skv.y * 0.6 + nz(p * 0.6 - drift * 2.2 + 70.0, 80.0).x * 0.4;
-    vec3 skyR = skyC * mix(0.7, 1.45, ss(0.4, 0.62, sk));
-    float refl = mix(0.8, 0.2, ss(1.8, 2.6, u)) * (1.0 - 0.3 * kd) * (0.5 + 0.5 * ss(0.0, 0.22, depth));
+    float refl = mix(0.92, 0.24, ss(1.8, 2.6, u)) * (1.0 - 0.3 * kd) * (0.62 + 0.38 * ss(0.0, 0.2, depth));
     float lit = refl * (1.0 + 3.2 * dot(sl, LXY) + 7.0 * dot(sl, sl));
     vec3 wcol = mix(body, skyR, sat(lit));
     wcol += skyC * rg.z * 0.3;
@@ -657,9 +707,10 @@ void main() {
     float eM = max(Hm - 0.6 * valley, 0.0);
     float clump = (mo4.z - 0.5) * 3.0 + (nz(pt + 31.0, 16.0).x - 0.5) * 2.0;
     float cL = A * (1.0 + 0.35 * clump) - eM * 0.9 + 0.12 * clump;
-    cL = mix(min(cL, 1.4), -0.6, max(bare, railK));   // (bare ground under the title, the first labels and the rail)
+    cL = mix(min(cL, 1.4), -0.6, bare);   // (bare ground under the title and the first labels)
     cL = mix(cL, max(cL, 1.3), lfG);
-    cL *= 1.0 - ss(greenEnd - 0.12 * uVH, greenEnd + 0.03 * uVH, p.y);
+    float gEnd = 1.0 - ss(greenEnd - 0.12 * uVH, greenEnd + 0.03 * uVH, p.y);
+    cL *= gEnd;
     cL *= ss(-2.5, 0.5, dW);                       // (blades lie a little way over the water)
     cL = min(cL, 1.3);
     if (cL > 0.0) {
@@ -694,7 +745,8 @@ void main() {
       vec4 sN = textureLod(uBladeA, bq + TR * vec2(LXY.x, LXY.y) * (3.5 / TILE), lod);
       float hN = sN.r / max(sN.a, 0.004);
       float shN = sN.a * ss(0.0, 0.05, cL - sN.g / max(sN.a, 0.004)) * mix(0.25, 0.55, sunK);
-      vec3 under = mix(col, col * vec3(0.62, 0.66, 0.5), ss(0.05, 0.6, cL) * (1.0 - water));
+      float underK = ss(0.05, 0.6, cL) * ss(0.0, 0.7, gEnd);   // (the ground's stain thins out with the grass toward the beach: no edge)
+      vec3 under = mix(col, col * vec3(0.62, 0.66, 0.5), underK * (1.0 - water));
       under *= 1.0 - 0.38 * dense - shN * ss(0.0, 0.1, hN);
       // a blade: its own tone (from its rank), patches toward the olive of the hills, fresh yellow-green when young;
       // dark into its base, lit toward its tip, paler on its underside where the gust lays it over
@@ -706,12 +758,15 @@ void main() {
       base = mix(base, GR_Y, 0.45 * (1.0 - ss(0.0, 0.3, grown)));
       float hh = bl.x;
       vec3 bc = mix(GR_SH, base, ss(0.0, 0.42, hh));
-      bc = mix(bc, GR_TIP, ss(0.5, 1.0, hh) * mix(0.15, 0.5, sunK));
+      bc = mix(bc, GR_TIP, ss(0.5, 1.0, hh) * mix(0.15, 0.5, sunK) * (1.0 - 0.75 * lush));
       // in the shade of a taller blade
       bc *= 1.0 - 0.35 * ss(0.12, 0.35, hN - hh) * sN.a;
       float flip = ss(fract(bl.y * 91.7) - 0.12, fract(bl.y * 91.7) + 0.12, G * (0.35 + 0.8 * hh));
-      bc = mix(bc, GR_U, 0.38 * flip);
+      bc = mix(bc, GR_U, 0.38 * flip * (1.0 - 0.7 * lush));
       bc = mix(bc, GR_U, 0.04 * G);
+      // behind the rail's words the grass is the lusher, darker kind: deeper green, even-toned, its ground in shade
+      bc = mix(bc, (bc * 0.55 + GR_D * 0.45) * LUSH, lush);
+      under *= 1.0 - 0.3 * lush * underK;
       col = mix(under, bc, cov);
     }
   }
@@ -720,30 +775,27 @@ void main() {
   // ---- the shore and the sea
   if (u > uShoreU - 0.2 && uDebug != 5.0) {
     float wtr;
-    vec3 sc = sea(p, pt.x, u, aa, railW, ptr, wtr);
+    vec3 sc = sea(p, pt.x, u, aa, railS, ptr, wtr);
     if (wtr < 0.0) col = mix(col, col * 0.82 + SKY_BLUE * 0.1, -wtr);
     else col = mix(col, sc, wtr);
   }
 
   // ---- the light over everything
   // (water mirrors the sky: the cloud's shadow does not darken it as it does the ground)
-  col = mix(shadeOf(col, thick), col, max(sunK, 0.8 * water * (1.0 - cov) * (1.0 - ss(uShoreU - 0.1, uShoreU, u))));
+  col = mix(shadeOf(col, thick, wet * (1.0 - cov)), col, max(sunK, 0.8 * water * (1.0 - cov) * (1.0 - ss(uShoreU - 0.1, uShoreU, u))));
   // the sunlit green a little warmer
   col *= mix(vec3(1.0), vec3(1.04, 1.02, 0.94), sunK * cov);
   vec3 o = toSRGB(col);
   // seamless into the grounds above and below: onto the flat colours (uEnds 1), or fading to nothing so the page's
-  // own ground shows through the passage's first and last 0.4 of a screen (uEnds 0; premultiplied)
-  float top = ss(0.035, 0.42, u + 0.05 * (nz(vec2(p.x, 0.0), 400.0).x - 0.5));
+  // own ground shows through the passage's last 0.4 of a screen (uEnds 0; premultiplied)
   float bot = ss(uLen - 0.42, uLen - 0.04, u + 0.05 * (nz(vec2(p.x, 7.0), 400.0).y - 0.5));
   if (uEnds > 0.5) {
-    // (the cloud's shadows cross the flat sand above the ripples too; none at the very top)
-    vec3 topL = pow(uTop, vec3(2.2));
-    o = mix(mix(toSRGB(shadeOf(topL, thick)), uTop, sunK), o, top);
     o = mix(o, uDeep, bot);
-    o += (grain.y - grain.z) * uDither / 255.0 * top * (1.0 - bot);
+    o += (grain.y - grain.z) * uDither / 255.0 * (1.0 - bot);
     outColor = vec4(o, 1.0);
   } else {
-    float a = top * (1.0 - bot);
+    // (the top is the page's own colour already: the last of any difference goes in the first twentieth of a screen)
+    float a = ss(0.0, 0.05, u) * (1.0 - bot);
     o += (grain.y - grain.z) * uDither / 255.0;
     outColor = vec4(clamp(o, 0.0, 1.0) * a, a);
   }

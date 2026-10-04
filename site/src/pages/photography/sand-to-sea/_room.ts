@@ -23,7 +23,9 @@ import clips from './_media/clips.json';
  *  and the dunes; about 4 screens in all with the story), and the story's offset under the opener. */
 export const NIGHT_SKY_VH = 335;
 export const NIGHT_STORY_TOP_VH = 6;
-export const DUNES_VH = 220;
+/** The dunes: 0.28 of a screen of ground turning to the photograph's sky, the pinned scene whole for 1.4 screens, and
+ *  1.36 screens in which it dims to the Atlas's ground (_dunes-field.ts LEAD + WHOLE + FADE_FROM; _Dunes.astro checks). */
+export const DUNES_VH = 304;
 export const GREENING_VH = 450;
 /** The Barcelona row's label stands this share of the way down the greening slot: 1.26 screens of 4.5, in the rain
  *  (the passage's PHOTO_ROW_U over its PASSAGE_SCREENS; _Greening.astro checks that they agree). */

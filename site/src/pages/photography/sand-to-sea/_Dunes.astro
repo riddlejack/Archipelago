@@ -1,0 +1,259 @@
+---
+// The dunes slot (SLOTS.dunes), in #morocco straight after DSC_5106: the dune scene (lab/_sand-to-sea-cast.ts
+// mountDuneScene: Jack's photograph DSC_5107 with its sand moving, the thumper and the worm, Jack's drawn figure and
+// Paul), mounted by _dunes.ts as one pinned full-screen passage.
+//
+// The slot is DUNES_VH tall. Its track runs from LEAD under the slot's top to TAIL past its foot (under the Atlas's
+// label and first photograph, which stand over it), reaches under the rail to the window's left edge, and holds:
+//   the stage   sticky at the window's top, one window tall: the scene's host (taller than the window where the
+//               window is short, so the rail's words stand on the photograph's sky: _dunes.ts), its still photograph
+//               behind the canvas until the first frame is drawn
+//   the feather the scene's top edge into the ground's sky tone (_dunes-field.ts SKY_RGB), anchored to the page: it
+//               comes up with the scene and scrolls off over the pinned scene's sky
+//   the words   a second sticky layer over both: the title (data-announce), "About this", the credit
+// The scene dims to nothing over the Atlas's own ground at the foot (_dunes.ts, by page position). No scroll is
+// taken: the wheel always scrolls. Phones and reduced motion: _dunes.ts mounts the still scene; on a phone the stage
+// is a block with the title as text under it.
+//
+// The words are the scene's draft (DUNE_WORDS, lab/_sand-to-sea-cast.ts): Jack has not approved them.
+import { buildMode } from '../../../lib/content';
+import { DUNE_WORDS as WORDS } from '../../lab/_sand-to-sea-cast';
+import { DUNES_VH, SLOTS } from './_room';
+import { LEAD, SCREENS, SKY_RGB, TAIL } from './_dunes-field';
+
+if (Math.abs(SCREENS * 100 - DUNES_VH) > 0.5) throw new Error('sand-to-sea: _room.ts DUNES_VH and _dunes-field.ts (LEAD + WHOLE + FADE_FROM) disagree');
+const local = buildMode(process.env.PUBLISH) === 'local';
+const sky = SKY_RGB.join(' ');
+// the feather's fall, eased (alpha down its height)
+const FALL = [1, 0.97, 0.88, 0.74, 0.57, 0.4, 0.25, 0.13, 0.05, 0.01, 0];
+const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((a, i) => `rgb(${rgb} / ${a}) ${(i * 100) / (FALL.length - 1)}%`).join(', ')})`;
+---
+
+<div
+  class="sts-slot sts-slot--dunes sts-dunes"
+  data-sts-slot={SLOTS.dunes.name}
+  style={`--h:${DUNES_VH}vh;--lead:${LEAD * 100}vh;--tail:${TAIL * 100}vh;--veil:${veil('to bottom', sky)}`}
+>
+  <div class="sts-dunes__track">
+    <div class="sts-dunes__stage" data-sts-dunes-stage>
+      <div
+        class="sts-dunes__scene"
+        data-sts-dunes-scene
+        role="img"
+        aria-label="Wind-rippled dunes in Morocco with sand blowing off the crests. A drawn figure of Jack worm-walks across the sand leaving tracks; click the sand to plant a thumper and a sandworm comes up there."
+      >
+      </div>
+      <div class="sts-dunes__foot" aria-hidden="true"></div>
+    </div>
+    <div class="sts-dunes__feather" aria-hidden="true"></div>
+    <div class="sts-dunes__words">
+      <div class="sts-dunes__say" data-announce data-sts-dunes-say>
+        <div class="sts-dunes__say-in">
+          <h2 class="sts-dunes__title">{WORDS.title}</h2>
+          <p class="sts-dunes__line">{WORDS.line}{local && <span class="sts-draft-tag">draft</span>}</p>
+          <p class="sts-dunes__line sts-dunes__do">{WORDS.todo}</p>
+        </div>
+      </div>
+      <button class="sts-dunes__about" type="button" data-sts-dunes-about aria-expanded="true">{WORDS.about}</button>
+      <p class="sts-dunes__credit" data-sts-dunes-credit>{WORDS.credit}<br />{WORDS.small}</p>
+    </div>
+  </div>
+</div>
+
+<script>
+  import './_dunes';
+</script>
+
+<style is:global>
+  .room[data-room='sand-to-sea'] .sts-dunes {
+    position: relative;
+    height: var(--h);
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__track {
+    position: absolute;
+    top: var(--lead);
+    left: calc(-1 * var(--sts-dunes-left, var(--rail)));
+    width: calc(100% + var(--sts-dunes-left, var(--rail)));
+    height: calc(var(--h) - var(--lead) + var(--tail));
+    pointer-events: none;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow: clip;
+    pointer-events: auto;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__stage[data-gone] {
+    visibility: hidden;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__stage[data-faint] {
+    pointer-events: none;
+  }
+  /* the scene's host: the photograph, still, under the canvas until its first frame (the same cover fit) */
+  .room[data-room='sand-to-sea'] .sts-dunes__scene {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: var(--sts-dunes-host-h, 100%);
+    background: rgb(223 229 225) center / cover no-repeat url('/photos/sand-to-sea/dunes-5107-1100.jpg');
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__scene > canvas:first-child {
+    opacity: 0;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__scene[data-drawn] > canvas:first-child {
+    opacity: 1;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__feather {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 42vh;
+    background: var(--veil);
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__foot {
+    display: none;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__words {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    margin-top: -100vh;
+    color: #141210;
+  }
+  /* the title: in the scene, on its sky, at the column's edge; no shape behind it; its ink from the photograph under it */
+  .room[data-room='sand-to-sea'] .sts-dunes__say {
+    position: absolute;
+    left: calc(var(--sts-dunes-left, var(--rail)) + 24px);
+    top: clamp(20px, 5.5vh, 66px);
+    max-width: min(34rem, 44vw);
+    opacity: 0;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__say-in {
+    opacity: 0;
+    transition: opacity 0.9s ease;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__say.is-up .sts-dunes__say-in {
+    opacity: 1;
+    transition-duration: 0.18s;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__title {
+    margin: 0 0 0.28em;
+    font: 400 clamp(44px, 4.6vw, 76px) / 1.02 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__line {
+    margin: 0 0 0.5em;
+    font: 400 18px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__do {
+    font-style: italic;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__about {
+    position: absolute;
+    left: calc(var(--sts-dunes-left, var(--rail)) + 24px);
+    top: clamp(20px, 5.5vh, 66px);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 500 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.9s ease;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__about.is-shown {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__credit {
+    position: absolute;
+    right: 16px;
+    bottom: 14px;
+    max-width: 46vw;
+    margin: 0;
+    text-align: right;
+    font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  /* the Atlas's label and rows stand over the scene's track where it runs on under them */
+  @media (min-width: 960px) {
+    .room[data-room='sand-to-sea'] #morocco > .sts-slot--dunes ~ * {
+      position: relative;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .room[data-room='sand-to-sea'] .sts-dunes__say-in,
+    .room[data-room='sand-to-sea'] .sts-dunes__about {
+      transition: none;
+    }
+    .room[data-room='sand-to-sea'] .sts-dunes__do,
+    .room[data-room='sand-to-sea'] .sts-dunes__about {
+      display: none;
+    }
+  }
+  /* a phone: the still scene as a block the width of the page, its top and foot feathered into the ground, and the
+     title as text under it */
+  @media (max-width: 959px) {
+    .room[data-room='sand-to-sea'] .sts-dunes {
+      height: auto;
+      padding-top: 10vh;
+    }
+    .room[data-room='sand-to-sea'] .sts-dunes__track {
+      position: relative;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: auto;
+    }
+    .room[data-room='sand-to-sea'] .sts-dunes__stage {
+      position: relative;
+      height: auto;
+      aspect-ratio: 5 / 4;
+    }
+    .room[data-room='sand-to-sea'] .sts-dunes__scene {
+      height: 100%;
+    }
+    .room[data-room='sand-to-sea'] .sts-dunes__feather {
+      height: 16vw;
+    }
+    .room[data-room='sand-to-sea'] .sts-dunes__foot {
+      display: block;
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 24%;
+      background: linear-gradient(to top, var(--sts-dunes-foot, transparent), transparent);
+    }
+    .room[data-room='sand-to-sea'] .sts-dunes__words {
+      position: static;
+      height: auto;
+      margin-top: 0;
+      padding: 1.5rem 16px 0;
+      color: var(--ink);
+    }
+    .room[data-room='sand-to-sea'] .sts-dunes__say,
+    .room[data-room='sand-to-sea'] .sts-dunes__say-in {
+      position: static;
+      max-width: none;
+      opacity: 1;
+    }
+    .room[data-room='sand-to-sea'] .sts-dunes__do,
+    .room[data-room='sand-to-sea'] .sts-dunes__about {
+      display: none;
+    }
+    .room[data-room='sand-to-sea'] .sts-dunes__credit {
+      position: static;
+      max-width: none;
+      text-align: left;
+      color: var(--ink-muted);
+    }
+  }
+</style>

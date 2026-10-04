@@ -8,11 +8,12 @@ import { groundPalette } from '../../../components/room/room';
 import { content } from '../../../lib/content';
 import NightSky from './_NightSky.astro';
 import Greening from './_Greening.astro';
+import Dunes from './_Dunes.astro';
 import Stack from './_Stack.astro';
 import StoryLighthouse from './_StoryLighthouse.astro';
 import Rail from './_Rail.astro';
 import Colophon from './_Colophon.astro';
-import { DUNES_VH, SLOTS, TITLE, roomPhotos, sandToSeaRoom } from './_room';
+import { SLOTS, TITLE, roomPhotos, sandToSeaRoom } from './_room';
 
 const room = sandToSeaRoom();
 const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMap((s) => s.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []))));
@@ -33,7 +34,7 @@ const NIGHT_CSS = 'oklch(0.175 0.042 262)';
   <body style={`background:${NIGHT_CSS}`} data-day-ground={ground.dayHex}>
     <Room room={room} photos={roomPhotos()}>
       <NightSky slot={SLOTS.nightSky.name} />
-      <div slot={SLOTS.dunes.name} class="sts-slot sts-slot--dunes" data-sts-slot={SLOTS.dunes.name} style={`--h:${DUNES_VH}vh`} aria-hidden="true"></div>
+      <Dunes slot={SLOTS.dunes.name} />
       <Greening slot={SLOTS.greening.name} />
       <StoryLighthouse slot="story-lighthouse" part="head" />
       <Stack slot="stack" />
@@ -161,7 +162,7 @@ const NIGHT_CSS = 'oklch(0.175 0.042 262)';
       margin-top: 3rem;
     }
     .room[data-room='sand-to-sea'] .sts-slot--dunes {
-      height: 100vh;
+      height: auto;
     }
     /* the rail on a phone: the title, then the lines and the instrument the full width under it */
     .room[data-room='sand-to-sea'] .rail__instrument {

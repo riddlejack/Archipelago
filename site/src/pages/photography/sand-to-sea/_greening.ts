@@ -1,8 +1,9 @@
 // The greening passage in the room: the drawn ground (lab/_sand-to-sea-greening.ts) mounted in the greening slot
 // (_Greening.astro). One canvas, anchored to the page inside the slot's host and stretched to the window's left edge
-// (under the rail), following the window down the slot; its first and last 0.4 of a screen fade to nothing over the
-// room's own ground (_ground.ts, _greening-field.ts), so the slot's top is the Atlas's sand and its foot Mallorca's
-// sea. The ground is laid out round what the page holds: the Barcelona row and its label (a band of wet sand, pools
+// (under the rail, where the same ground goes on), following the window down the slot. Its first sand is the colour
+// of the room's ground at the slot's top (the Atlas's sand, published by _ground.ts), warming to the dunes' own as the
+// ripples come up; its last 0.4 of a screen fades to nothing over the room's own ground (_greening-field.ts), so its
+// foot is Mallorca's sea. The ground is laid out round what the page holds: the Barcelona row and its label (a band of wet sand, pools
 // above and below), the title under the row (a bar of wet sand), the four greenness marks (the valley's right flank).
 // Those boxes are measured here on layout changes only, never on scroll. The pointer brings a drift of rain.
 // The rail's instrument through the passage (the stop for each mark, the bars filling) is _ground.ts's, from the
@@ -65,9 +66,25 @@ if (room && host && pass && new URLSearchParams(location.search).get('greening')
   };
   measure();
 
+  // the room's ground at the slot's top (_ground.ts publishes it on the slot's gap): the passage's first sand is that
+  // colour, so the hand-over is one colour and the ripples come up in it
+  const gap = pass.closest<HTMLElement>('.ground-gap');
+  let fromKey = '';
+  let fromRGB: [number, number, number] | null = null;
+  const from = () => {
+    const k = gap?.dataset.stsFrom ?? '';
+    if (k !== fromKey) {
+      fromKey = k;
+      const v = k.split(',').map(Number);
+      fromRGB = v.length === 3 && v.every(isFinite) ? [v[0], v[1], v[2]] : null;
+    }
+    return fromRGB;
+  };
+
   let lastHour = -1;
   const g = mountGreening(host, {
     getTop: () => pageTop - window.scrollY,
+    from,
     layout: () => lay,
     anchored: 0.06,
     ends: 'fade',

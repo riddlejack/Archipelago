@@ -450,6 +450,8 @@ function makePlace(at: [number, number], shownY: number, shownX = 0.9375, sideWa
   if (withRide) pl.ride = makeRide(pl, shownX, shownY, null);
   return pl;
 }
+/** The share of the shown width, from its left edge, that words stand over (DunesOptions.clearLeft): no ride crosses it. */
+let LEFT_CLEAR = 0;
 /** A box in photo uv the ride keeps clear of (someone standing on ground layer 4): his head's and feet's v. */
 interface Avoid { u0: number; u1: number; vHead: number; vFeet: number }
 /**
@@ -476,7 +478,7 @@ function makeRide(pl: Place, shownX: number, shownY: number, avoid: Avoid | null
   const e1 = ext(B, Rt);
   const up = vB - e1[0] + 0.012 * shownY, down = e1[1] - vB + 0.01 * shownY;   // its reach above and below its ground line on screen
   // which way, and from where
-  const a = Math.max(edgeL + 0.06 * shownX, span[0] + 0.012), b = Math.min(edgeR - 0.06 * shownX, span[1] - 0.012);
+  const a = Math.max(edgeL + Math.max(0.06, LEFT_CLEAR ? LEFT_CLEAR + 0.05 : 0) * shownX, span[0] + 0.012), b = Math.min(edgeR - 0.06 * shownX, span[1] - 0.012);
   const Lu = Math.min(RIDE.share * shownX, b - a);
   const u0 = clamp(pl.at[0], a, b);
   const mU = 0.09 * shownX;
@@ -553,6 +555,20 @@ export interface DunesOptions {
   keepOut?: () => KeepOut | null;
   /** called after every frame drawn, with the seconds since the last (0 on the first, and when the clock is pinned) */
   onFrame?: (dt: number) => void;
+  // --- for a page that mounts the scene in a room (all optional; the lab page passes none) ---
+  /** the photograph's renditions, narrowest first (default: the lab's own files) */
+  renditions?: readonly { w: number; src: string }[];
+  /** false: no thumper of its own after TOY.autoplayAfter (the page plants one when it chooses) */
+  autoplay?: boolean;
+  /** the most canvas pixels per CSS pixel (a quality tier's; never under 1; default 2) */
+  pixelRatio?: () => number;
+  /** true: the still scene, as under reduced motion (a phone) */
+  still?: boolean;
+  /** false: no toy at all (no swell, thumper or worm): the photograph and its sand only */
+  toy?: boolean;
+  /** words stand over this much of the host's left side (CSS px): the worm comes up, lies and rides to the right of it
+   *  (the thumper stays where it was clicked) */
+  clearLeft?: () => number;
 }
 /** A mark pressed into the sand. u, v: photo UV of a ground point; angle: radians over the ground (0 to screen right,
  * PI/2 away from us); length: feet (a foot about 1, a toe scuff about 0.4, a drag as long as it was dragged); age and
@@ -590,7 +606,10 @@ export interface DunesHandle {
 
 export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHandle {
   const dbg = readDebug();
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (opts.autoplay === false) dbg.auto = false;
+  if (opts.toy === false) dbg.worm = false;
+  const RENDS = opts.renditions?.length ? opts.renditions : RENDITIONS;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || !!opts.still;
   const pinned = dbg.t != null || !!dbg.pin || !!dbg.ridge;
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
@@ -612,7 +631,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     state: () => ({ state: 'idle', thumper: null, etaLeft: 0, queued: false, breach: 0, dive: 0, ride: 0, heal: 0, ridge: { u: 0, v: 0, amp: 0, visible: false }, heightFrac: 0, breaches: 0 }),
     onThumper() {}, onState() {}, onRider() {}, onFrame() {}, toClient: () => [0, 0], toUv: () => [0, 0], clock: () => 0, still: true,
   };
-  if (!gl) { fallback(RENDITIONS[1].src); return noop; }
+  if (!gl) { fallback(RENDS[RENDS.length - 1].src); return noop; }
   const floatTargets = !!gl.getExtension('EXT_color_buffer_float');
   const detailOn = dbg.detail && floatTargets;
 
@@ -708,13 +727,13 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
   let last = 0;
 
   function size() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(2, window.devicePixelRatio || 1, Math.max(1, opts.pixelRatio?.() ?? 2));
     const cw = Math.max(1, Math.round(host.clientWidth * dpr)), ch = Math.max(1, Math.round(host.clientHeight * dpr));
     if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
     const s = Math.max(cw / PHOTO.w, ch / PHOTO.h);
     const shownPx = PHOTO.w * s;
     const zk = dbg.zoom ? dbg.zoom[2] : 1;
-    const want = RENDITIONS.find((r) => r.w >= shownPx * zk * 0.97) ?? RENDITIONS[RENDITIONS.length - 1];
+    const want = RENDS.find((r) => r.w >= shownPx * zk * 0.97) ?? RENDS[RENDS.length - 1];
     if (want.w > photoW && loading !== want.src) load(want);
     return { cw, ch, fx: cw / (PHOTO.w * s) / zk, fy: ch / (PHOTO.h * s) / zk, shownPx, dpr };
   }
@@ -846,16 +865,35 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     const ko = opts.keepOut?.() ?? null;
     const sx = viewFx(), sy = viewFy();
     sim.moved = 0;
-    const pl = makePlace(at, sy, sx);
-    if (!ko || pl.id !== ko.layer) return pl;
     const r = host.getBoundingClientRect();
     const cssPerPhotoPx = r.width / (S0.fx * PHOTO.w);
+    // words over the host's left side (opts.clearLeft): the worm comes up at the nearest ground to the right of them,
+    // at the same height on the screen, its back on the far side; nothing else changes
+    const inset = Math.max(0, opts.clearLeft?.() ?? 0);
+    LEFT_CLEAR = inset / Math.max(1, r.width);
+    let side0 = 0;
+    if (inset > 0) {
+      const C = uvToClient(at);
+      for (let dx = 0; dx <= 1600; dx += 12) {
+        if (C[0] + dx > r.right - 0.03 * r.width) break;
+        const uv = clientToUv(C[0] + dx, C[1]);
+        const p = makePlace(uv, sy, sx, 1, false);
+        const c = uvToClient(toUv(p.B)), rad = (p.full.R / p.distEff) * PHOTO.fPx * cssPerPhotoPx;
+        // (its head is wider than its foot and leans back toward the thumper: three radii and a bit)
+        if (c[0] - 3.2 * rad < r.left + inset) continue;
+        if (c[0] - 8.5 * rad < r.left + inset) side0 = 1;
+        if (dx > 0) { at = uv; sim.moved = dx; }
+        break;
+      }
+    }
+    const pl = makePlace(at, sy, sx, side0);
+    if (!ko || pl.id !== ko.layer) return pl;
     const x0 = ko.x0, x1 = ko.x1 + Math.min(lead, 1) * (ko.walk ?? 0), yF = ko.y1;
     const foot = (p: Place) => { const c = uvToClient(toUv(p.B)); return { x: c[0], y: c[1], r: (p.full.R / p.distEff) * PHOTO.fPx * cssPerPhotoPx }; };
     const gap = (p: Place) => { const f = foot(p); return Math.hypot(Math.max(x0 - f.x, f.x - x1, 0), (f.y - yF) / KEEP.squash) - (KEEP.boil + KEEP.clear) * f.r; };
     // (the back lies 1.9 to 6.4 radii to one side of the column: the side away from them, if they are within its reach)
     const sideOf = (p: Place) => { const f = foot(p); if (Math.abs(f.y - yF) > 3 * f.r) return 0; if (x0 > f.x && x0 - f.x < 8.5 * f.r) return -1; if (x1 < f.x && f.x - x1 < 8.5 * f.r) return 1; return 0; };
-    const at2 = (uv: [number, number], ride: boolean) => { let p = makePlace(uv, sy, sx, 0, false); const sd = sideOf(p); if (sd && sd !== p.side) p = makePlace(uv, sy, sx, sd, false); return ride ? makePlace(uv, sy, sx, p.side) : p; };
+    const at2 = (uv: [number, number], ride: boolean) => { let p = makePlace(uv, sy, sx, side0, false); const sd = sideOf(p); if (sd && sd !== p.side) p = makePlace(uv, sy, sx, sd, false); return ride ? makePlace(uv, sy, sx, p.side) : p; };
     const p0 = at2(at, false);
     if (gap(p0) >= 0) return at2(at, true);
     const C = uvToClient(at);

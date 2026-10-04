@@ -52,7 +52,20 @@ export interface DuneSceneOptions extends DunesOptions {
   /** stand Jack on the sand (default true) and Paul on the worm (default true) */
   jack?: boolean;
   paul?: boolean;
+  /** where Jack is when the scene is first seen (photo u; default CAST.startU) */
+  startU?: number;
 }
+
+/** The words on the scene (the lab page and the room both show these). DRAFT: worded by the thread, not yet approved by Jack. */
+export const DUNE_WORDS = {
+  title: 'The dunes',
+  line: 'My photograph of the dunes south-east of Zagora, with the sand moving on the wind modelled for that afternoon: 18 mph, gusting 31. The worm is not in the record.',
+  todo: 'Move over the sand. Click to plant a thumper.',
+  credit: 'Inspired by Dune: Part Two (Denis Villeneuve, 2024). That is me doing the worm walk.',
+  about: 'About this',
+  idle: 'Click the sand to plant a thumper.',
+  small: 'Distances are estimated from the photograph; the worm’s speed and size are play.',
+} as const;
 export interface DuneSceneHandle extends DunesHandle {
   readonly jack: Figure | null;
   /** the photograph's mean colour under a client rect (null until it has loaded), and an ink that reads on it */
@@ -78,7 +91,7 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
   const q = new URLSearchParams(location.search);
   const jackOn = (opts.jack ?? true) && q.get('jack') !== '0';
   const paulOn = opts.paul ?? true;
-  const startU = Number.isFinite(Number(q.get('jack'))) && q.get('jack') ? Number(q.get('jack')) : CAST.startU;
+  const startU = Number.isFinite(Number(q.get('jack'))) && q.get('jack') ? Number(q.get('jack')) : opts.startU ?? CAST.startU;
   const jat = q.get('jat')?.split(',').map(Number);
   const jp = /^(walk|rest|thump|clicked):([\d.]+)$/.exec(q.get('jp') ?? '');
 
@@ -97,7 +110,7 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
   {
     const img = new Image();
     img.decoding = 'async';
-    img.src = PHOTO_SRC;
+    img.src = opts.renditions?.[0]?.src ?? PHOTO_SRC;
     img.decode().then(() => {
       const c = document.createElement('canvas');
       c.width = 384; c.height = 216;
@@ -437,7 +450,7 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
         free = { X: c[0] - rect.left, Y: c[1] - rect.top, s: clamp(CAST.feet * g.pxPerFt, CAST.heightPx[0] * K, hMax) / 180, layer: g.layer, u: g.u, v: g.v };
       }
       if (still || free) {
-        const st = (jp?.[1] ?? (matchMedia('(prefers-reduced-motion: reduce)').matches || free ? 'rest' : 'walk')) as 'walk' | 'rest' | 'thump' | 'clicked';
+        const st = (jp?.[1] ?? (matchMedia('(prefers-reduced-motion: reduce)').matches || opts.still || free ? 'rest' : 'walk')) as 'walk' | 'rest' | 'thump' | 'clicked';
         const ph = jp ? Number(jp[2]) : st === 'walk' ? 0.3 : 0;
         fig.pin(st, ph, { walk: W0 });
         fig.update(0);

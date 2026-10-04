@@ -48,12 +48,31 @@ const FULL = 0.8; // NDVI at which a bar is full: Monterosso's 0.74 is near it, 
       </div>
     </details>
   </section>
+  <!-- the dune passage's thumper readout, in the caption's place while no photograph is named there (_dunes.ts) -->
+  <p class="sts-rail__readout" data-sts-dunes-readout data-sts-ink></p>
 </div>
 
 <style is:global>
   .room[data-room='sand-to-sea'] .sts-rail {
+    position: relative;
     display: grid;
     gap: 6px;
+  }
+  .room[data-room='sand-to-sea'] .sts-rail__readout {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 14px);
+    min-height: 1.45em;
+    font: 400 12px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    pointer-events: none;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='sand-to-sea'] .sts-rail__readout {
+      display: none;
+    }
   }
   .room[data-room='sand-to-sea'] .sts-rail p {
     margin: 0;

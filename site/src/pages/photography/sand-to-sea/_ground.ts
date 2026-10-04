@@ -13,8 +13,8 @@
 // The slots (_room.ts SLOTS) are plain blends between their neighbours until the passages replace them (the night
 // sky has: its colours down the slot are _night-sky-field.ts's, between the same two neighbours); the dunes blend
 // the sand above to the sand below; the greening holds what its drawn passage paints under the rail (_greening-field.ts:
-// sand, then wet sand from one drawn edge, then deep water), between the Atlas's own sand and Mallorca's own sea, which
-// the passage fades out to at its top and foot. The room's own ground (ground.ts) is told the same turning points (data-swap on the gaps), so
+// sand, then wet sand from one drawn edge, the darker grass, then deep water), between the Atlas's own sand (the passage's
+// first sand is that colour: data-sts-from on its gap) and Mallorca's own sea, which the passage fades out to at its foot. The room's own ground (ground.ts) is told the same turning points (data-swap on the gaps), so
 // its inks flip there and nowhere else.
 //
 // Inks: every text block gets the ink computed from the ground actually behind it (WCAG contrast of the muted ink,
@@ -27,6 +27,7 @@ import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../co
 import edgesDoc from './_edges.json';
 import { backCrest, fieldLab, frontCrest, nightGeom, publishNightEnds, type NightGeom } from './_night-sky-field';
 import { SCREENS as GREEN_SCREENS, WET_REACH, WET_U, greeningLab, wetEdgeU } from './_greening-field';
+import { dunesLab, dunesRailInk } from './_dunes-field';
 import { MARKS as GREEN_MARKS } from '../../lab/_sand-to-sea-greening';
 
 type Lab = [number, number, number];
@@ -283,7 +284,8 @@ if (q !== 'off') {
       slots.push({ top: ng.top, bottom: ng.bottom, k: (t) => band(t, a, 0.97) });
       nightGap!.dataset.swap = ((a + 0.97) / 2 - 0.03).toFixed(3);
     }
-    if (du) slots.push({ top: du.top, bottom: du.bottom, k: (t) => smooth(t) });
+    // the dunes (_dunes-field.ts): the sand turning to the photograph's sky tone above the scene, the Atlas's sand at its foot
+    if (du) slots.push({ top: du.top, bottom: du.bottom, k: () => 0, col: (y, from, to) => dunesLab(y, du.top, du.bottom, window.innerHeight, from, to) });
     if (gg) {
       // the greening (_greening-field.ts): the passage's ground under the rail, from this sand to this sea; the
       // room's own ground turns at the wet edge, where the rail's ink does
@@ -298,6 +300,14 @@ if (q !== 'off') {
     const slotAt = (y: number) => slots.find((s) => y >= s.top && y < s.bottom);
     const ends = new Map(slots.map((s) => [s, [plain(s.top - 1), plain(s.bottom + 1)] as [Lab, Lab]]));
     for (const s of slots) if (s.col && s.night) publishNightEnds(...ends.get(s)!);
+    // the greening: the room's ground at its slot's top, as painted (sRGB under the grain tile), for the passage's first sand
+    if (gg && greenGap) {
+      const gs = slots.find((x) => x.top === gg.top && x.col && !x.night);
+      if (gs) {
+        const enc = (v: number) => ((v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055) * 250 + 2.5) / 255;
+        greenGap.dataset.stsFrom = labToLin(ends.get(gs)![0]).map((v) => enc(v).toFixed(4)).join(',');
+      }
+    }
     for (let i = 0; i < n; i++) {
       const y = roomTop + i * STEP;
       const s = slotAt(y);
@@ -382,7 +392,10 @@ if (q !== 'off') {
     if (!room) return;
     const y = st.scrollY;
     for (const b of rail) {
-      const s = b.sticky ? (dawn && y + b.bottom > dawn.from && y + b.top < dawn.g.gapBot ? dawnInk(b, y + b.top, y + b.bottom, y) : inkFor(y + b.top, y + b.bottom)) : inkFor(b.top, b.bottom);
+      const s0 = b.sticky ? (dawn && y + b.bottom > dawn.from && y + b.top < dawn.g.gapBot ? dawnInk(b, y + b.top, y + b.bottom, y) : inkFor(y + b.top, y + b.bottom)) : inkFor(b.top, b.bottom);
+      // over the dune scene (pinned under the rail): the ink from the photograph's pixels behind the block (_dunes.ts)
+      const dk = b.sticky ? dunesRailInk(b.top, b.bottom, b.left, y) : null;
+      const s = dk === 'black' ? BLACK : dk === 'white' ? WHITE : s0;
       if (b.key && s.key !== 'split') {
         b.key = '';
         b.el.classList.remove('sts-split');

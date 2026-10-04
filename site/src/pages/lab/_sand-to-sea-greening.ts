@@ -33,9 +33,11 @@
 //     anchored?: number,         // the canvas is anchored to the page inside hostEl (the passage's own box) and reaches
 //                                // this share of a screen past the window above and below; without it hostEl is a
 //                                // fixed, full-viewport layer
+//     from?: () => rgb | null,   // the ground the passage comes out of at its top (the room's own): the first sand is
+//                                // that colour, the ripples come up in it and it warms to the dunes' tones
 //     ends?: 'flat' | 'fade',    // 'flat' (the lab): the passage begins on SAND_TOP and ends on SEA_DEEP;
-//                                // 'fade' (the room): its first and last 0.4 of a screen fade to nothing over the
-//                                // page's own ground, so its ends are the room's ground itself
+//                                // 'fade' (the room): its last 0.4 of a screen fades to nothing over the page's own
+//                                // ground, so its foot is the room's ground itself
 //     pointer?: boolean,         // the pointer brings a drift of rain
 //     reducedMotion?: boolean,   // default: the media query; also still below 960 px wide
 //     onFrame?: (r: Readout) => void,  // every drawn frame: the replayed hour and its rain (for a readout)
@@ -47,9 +49,10 @@
 //   mountGreeningTitle(titleEl, { top, height })   // the title's hold after a fling
 //
 // The layout is in the photo column's units: the land (pools, wash, grass, shore) is drawn in a frame mapped onto the
-// column to the right of the rail (the shader's WT x HT), so it is the same picture at every window size; under the
-// rail the ground is a bank of one material at each height (dry sand, then wet sand from one drawn edge, then deep
-// water), so the rail's words read on it.
+// column to the right of the rail (the shader's WT x HT), so it is the same picture at every window size; the same
+// ground goes on under the rail to the window's edge, calmer behind the rail's words by what is natural there (dry
+// sand, then wet sand from one drawn edge with no standing water, a stand of darker grass, the same shore and swash
+// with deeper water off it), so the rail's words read on it in one light ink.
 //
 // Resolution: the canvas is drawn at the device's resolution (2x on this Mac: 4000 x 2400 at a 2000 x 1200 window).
 // The detail is a pixel wide (grass blades, rings, the meniscus at a water edge, sand grain); at half resolution
@@ -101,7 +104,7 @@ export const coverOf = (ndvi: number) => Math.pow(Math.min(1, Math.max(0, (ndvi 
  *  there (of the photo column's ground that is not under water, within 0.06 of a screen of the mark) equal
  *  coverOf(ndvi): measured on the drawn frames (?debug=7; tools in the report) and set by hand. The land is laid out
  *  in the column's own units, so the share holds at every window size. */
-export const MARK_GROWTH = [0.128, 0.614, 1.595, 7.96];
+export const MARK_GROWTH = [0.171, 0.553, 1.254, 7.96];
 
 // ---------------------------------------------------------------- the grass tile
 /** its period (CSS px), its texels per CSS px, its blades (the first GRASS_CLUMPED grow in clumps of 24), baked in
@@ -158,10 +161,12 @@ export const SEA_DEEP = '#08325f';
 const PALETTE: Record<string, string> = {
   // DSC_5106 (Erg Chebbi, 3 April 2025): the ripples' shadowed, middle and sunlit tones
   SAND_SH: '#9b6329', SAND_MID: '#ca9550', SAND_LIT: '#dead6c',
-  // the same sand wet: about half its reflectance, and cooler and greyer (wet sand is never more orange than dry)
-  WET_SAND: '#776650', WET_SAND_SH: '#54493b',
-  // the grey of the rain sky in the water, and the paler sky as the rain passes; the sun's glint
-  SKY_RAIN: '#7a848c', SKY_CLEAR: '#b3c2cc', SUN: '#fff4de',
+  // the same sand wet: a deeper tan, still warm (DSC_5106's ripple shadows, its 8th to 20th percentile: #5c3612,
+  // #834e1d; the damp shore of DSC_6749, Monterosso, 11 April: #806958, #523b2d), never grey
+  WET_SAND: '#8c6336', WET_SAND_SH: '#5c3d1e',
+  // the grey of the rain cloud in the water, and the paler sky as the rain passes; the gaps in the cloud (pale in the
+  // rain, warm as it clears); the sun's glint
+  SKY_RAIN: '#7f8b95', SKY_CLEAR: '#b3c2cc', SKY_PALE: '#e3e9ec', SKY_WARM: '#f1e7d0', SUN: '#fff4de',
   // the stream's water where it runs deep (clear water over a dark bed: the oasis river, DSC_5832, darkened)
   RIVER: '#33473f', RIVER_B: '#2a5c5e',
   // the grass. DSC_5832 (the oasis valley, 4 April): the fields' greens, dark to lit; DSC_5128 (grass in the dunes,
@@ -291,6 +296,8 @@ function readDebug() {
 
 export interface GreeningOptions {
   getTop: () => number;
+  /** the ground the passage comes out of at its top (sRGB 0..1; the room's own ground there); default SAND_TOP */
+  from?: () => [number, number, number] | null;
   layout?: () => GreeningLayout;
   anchored?: number;
   ends?: 'flat' | 'fade';
@@ -580,6 +587,8 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
     gl!.uniform1f(u('uLen'), PASSAGE_SCREENS);
     gl!.uniform3f(u('uTop'), top[0], top[1], top[2]);
     gl!.uniform3f(u('uDeep'), deep[0], deep[1], deep[2]);
+    const fr = opts.from?.() ?? top;
+    gl!.uniform3f(u('uFrom'), fr[0], fr[1], fr[2]);
     gl!.uniform1f(u('uDither'), 1);
     gl!.uniform1f(u('uDebug'), dbg.debug);
     gl!.activeTexture(gl!.TEXTURE2);

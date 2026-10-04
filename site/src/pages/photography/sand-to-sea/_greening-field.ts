@@ -1,9 +1,9 @@
 // The greening passage's ground under the rail, as one colour per height: what the room's ground (_ground.ts) holds
 // through the greening slot. The drawn passage (lab/_sand-to-sea-greening*.ts, mounted by _greening.ts) covers it,
-// except over its first and last 0.4 of a screen, where the passage fades to nothing and this field is the picture: so
-// the slot's top is the Atlas section's own sand and its foot Mallorca's own sea, with nothing to match. In between
-// the field follows what the passage paints under the rail (a bank of one material at each height: sand in the
-// cloud's shade, then wet sand from one drawn edge, then deep water), so the inks computed from it (_ground.ts) are
+// except over its last 0.4 of a screen, where the passage fades to nothing and this field is the picture (the foot is
+// Mallorca's own sea); at the top the passage's first sand is this field's first colour (the Atlas section's sand).
+// In between the field follows what the passage paints behind the rail's words (sand in the cloud's shade, then wet
+// sand from one drawn edge, the darker grass, the shore, deep water), so the inks computed from it (_ground.ts) are
 // the inks for the painted ground; it is also what shows if WebGL is missing. No DOM here.
 import { FRONT } from '../../lab/_sand-to-sea-greening-glsl';
 
@@ -25,10 +25,11 @@ export function hexLab(hex: string): Lab {
   return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
 }
 
-// The bank under the rail, measured on the drawn passage (the mean of the painted pixels behind the rail's blocks, at
-// 2000 x 1200; see the mount's report): the sand in the cloud's shade, the wet sand, the deep water.
+// The ground under the rail, measured on the drawn passage (the mean of the painted pixels behind the rail's blocks,
+// at 2000 x 1200): the sand in the cloud's shade, the wet sand, the darker grass, the deep water.
 const SAND = hexLab('#b78a55');
-const WET = hexLab('#55493c');
+const WET = hexLab('#5a3f26');
+const GRASS = hexLab('#3f4a1c');
 const DEEP = hexLab('#0b3565');
 const mix = (a: Lab, b: Lab, t: number): Lab => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const ss = (a: number, b: number, x: number) => {
@@ -38,9 +39,9 @@ const ss = (a: number, b: number, x: number) => {
 
 /** The ground under the rail at u screens down the passage, between the Atlas's sand (from) and Mallorca's sea (to). */
 export function greeningLab(u: number, from: Lab, to: Lab): Lab {
-  if (u < WET_U) return mix(from, SAND, ss(0.035, 0.42, u));
-  if (u < 3.66) return WET;
-  if (u < 3.78) return mix(WET, DEEP, ss(3.66, 3.78, u));
+  if (u < WET_U) return mix(from, SAND, ss(0.1, 0.58, u));
+  if (u < 3.6) return mix(WET, GRASS, ss(2.6, 3.05, u));
+  if (u < 3.84) return mix(GRASS, DEEP, ss(3.66, 3.84, u));
   return mix(DEEP, to, ss(SCREENS - 0.42, SCREENS - 0.04, u));
 }
 /** the wet ground's edge under the rail: screens down the passage, at x px from the window's left */
