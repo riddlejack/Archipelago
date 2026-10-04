@@ -81,13 +81,17 @@ async function load(){
   $('#room').innerHTML=IDX.rooms.map(r=>`<option value="${r[0]}">${esc(r[1])}</option>`).join('')+`<option value="${OTHER}">Places without a room</option>`; $('#room').value=room;
   render();
 }
+// A photograph named in IDX.room_of belongs to that room only ('none': no room); the rest follow their trip.
+const roomOf=f=>(IDX.room_of||{})[f.id]||null;
+function inThisRoom(f,trips){ const o=roomOf(f); return o?(o===room||(o==='none'&&room===OTHER)):trips.includes(tripOf(f)); }
 function roomTrips(){ const r=IDX.rooms.find(r=>r[0]===room); if(r) return r[2];
   const inRoom=new Set(IDX.rooms.flatMap(r=>r[2])), done=new Set(IDX.finished), seen=new Set();
   for(const f of [...IDX.selected,...IDX.lightroom,...IDX.album]){ const t=tripOf(f); if(!inRoom.has(t)&&!done.has(t)) seen.add(t); }
   return [...seen].sort(); }
 function items(){ if(mode==='album') return IDX.album;
-  const trips=roomTrips(); const all=[...IDX.selected,...IDX.album,...IDX.lightroom].filter(f=>trips.includes(tripOf(f)));
-  return all.sort((a,b)=>trips.indexOf(tripOf(a))-trips.indexOf(tripOf(b))||(a.dt||'9').localeCompare(b.dt||'9')||a.name.localeCompare(b.name)); }
+  const trips=roomTrips(); const all=[...IDX.selected,...IDX.album,...IDX.lightroom].filter(f=>inThisRoom(f,trips));
+  const at=f=>{ const i=trips.indexOf(tripOf(f)); return i<0?99:i; };
+  return all.sort((a,b)=>at(a)-at(b)||tripOf(a).localeCompare(tripOf(b))||(a.dt||'9').localeCompare(b.dt||'9')||a.name.localeCompare(b.name)); }
 function links(f){ const l=IDX.links[f.id]||{}; return {same:(l.same||[]).map(i=>BY[i]).filter(Boolean),near:(l.near||[]).map(i=>BY[i]).filter(Boolean),lr:!!l.lightroom}; }
 function needs(f){ return mode==='album'?!placeOf(f):!ans(f.id).pick; }
 function visible(f){ if(mode==='album') return true; if(!SHOW[f.source]) return false; if(SHOW.dups){ const l=links(f); if(!l.same.length&&!l.near.length) return false; } return true; }

@@ -71,6 +71,23 @@ ROOMS = [
     ('wyoming', 'Wyoming', ['wyoming']),
 ]
 FINISHED = {'abisko', 'australia'}
+
+# A trip that feeds two rooms shows each photograph in one room only. Frames named here go to that room ('none':
+# no room, shown under "Places without a room"); every other frame of the trip goes to the trip's default room.
+# Sorted by the Sand to sea thread on October 3, 2026 from Jack's notes on the page (which sent these to the room on religion, some as small pieces) and his review; the 'none' set is a proposal he has not ruled on.
+SPLIT_DEFAULT = {'spain-barcelona': 'religion'}
+ROOM_OF_FRAME = {
+    # Barcelona, March 7 to 9, 2025: weather and sea for Sand to sea's rain passage
+    ('DSC_0953', '2025-03-08'): 'sand-to-sea',   # fogged hillside
+    ('DSC_1287', '2025-03-09'): 'sand-to-sea', ('DSC_1359', '2025-03-09'): 'sand-to-sea',   # surfers
+    ('DSC_1614', '2025-03-09'): 'sand-to-sea', ('DSC_1615', '2025-03-09'): 'sand-to-sea',   # ships under grey cloud, the port
+    ('DSC_1634', '2025-03-09'): 'sand-to-sea', ('DSC_1636', '2025-03-09'): 'sand-to-sea',   # sun through cloud
+    # Barcelona street and animals: neither room (in his view they suit neither)
+    ('DSC_0574', '2025-03-07'): 'none', ('DSC_0652', '2025-03-08'): 'none', ('DSC_0770', '2025-03-08'): 'none',
+    ('DSC_0843', '2025-03-08'): 'none', ('DSC_1602', '2025-03-09'): 'none', ('IMG_1172', '2025-03-09'): 'none',
+    # Palma cathedral, from the Mallorca days: the religion room's assorted set
+    ('DSC_6721', '2025-04-07'): 'religion',
+}
 TRIP_NAMES = {
     'morocco': 'Morocco', 'spain-barcelona': 'Barcelona', 'mallorca': 'Mallorca', 'italy-cinque-terre': 'Cinque Terre',
     'israel-jerusalem-and-tel-aviv': 'Jerusalem and Tel Aviv', 'italy-rome-april-12-to-14': 'Rome and the Vatican, April 12 to 14',
@@ -287,9 +304,14 @@ def main():
     links, lightroom, hidden = link(selected, album, lightroom, all_triage)
     for x in selected + album + lightroom:
         x.pop('hash', None); x.pop('orientation', None)
+    room_of = {}
+    for x in selected + album + lightroom:
+        r = ROOM_OF_FRAME.get((stem(x['name']), x['date'])) or SPLIT_DEFAULT.get(x.get('trip'))
+        if r:
+            room_of[x['id']] = r
     idx = {'generated_at': datetime.now().isoformat(timespec='seconds'), 'places': PLACES, 'trip_of_place': TRIP_OF_PLACE,
            'rooms': ROOMS, 'finished': sorted(FINISHED), 'trip_names': TRIP_NAMES,
-           'album': album, 'selected': selected, 'lightroom': lightroom, 'links': links, 'lightroom_hidden': hidden}
+           'album': album, 'selected': selected, 'lightroom': lightroom, 'links': links, 'lightroom_hidden': hidden, 'room_of': room_of}
     json.dump(idx, open(os.path.join(CACHE, 'sort-index.json'), 'w'))
     same = sum(1 for x in album if links.get(x['id'], {}).get('same'))
     near = sum(1 for x in album if links.get(x['id'], {}).get('near'))
