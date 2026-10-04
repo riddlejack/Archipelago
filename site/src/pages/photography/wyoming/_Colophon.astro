@@ -1,0 +1,128 @@
+---
+// The Wyoming colophon, in the pattern of the other rooms: where, when, the map, the sky and the conditions, each
+// with its source and licence (modelled kept apart from measured), then a quiet link on. Map and Sky are for the
+// range behind the page and the sun over it: their rows are here, empty ([data-slot="colophon-map"],
+// [data-slot="colophon-sky"]), and are not shown until the pieces they credit are mounted and fill them. Draft
+// wording: under the draft badge in a local build until Jack has read it.
+import { buildMode, content } from '../../../lib/content';
+import { CAMERA_CLOCK, DATES, PHOTO, roomPhotos } from './_room';
+import { WEATHER, WEATHER_FETCHED, WEATHER_SPAN } from './_records';
+
+const local = buildMode(process.env.PUBLISH) === 'local';
+const NEXT = { href: '/photography/', text: 'Back to the rooms' };
+
+// What the sentences below state, checked against the records at build time so they cannot drift from them.
+const photos = roomPhotos();
+const camera = photos.filter((p) => p.id !== PHOTO.riverBend);
+if (!camera.every((p) => p.location.confidence === 'area')) throw new Error('wyoming colophon: a camera frame is placed more closely than "area"; reword Where');
+if (content.photos.find((p) => p.id === PHOTO.riverBend)!.location.confidence !== 'verified') throw new Error('wyoming colophon: the river bend is not placed by GPS; reword Where');
+const offsets = new Set(camera.map((p) => (p.time as any).camera_offset));
+if (offsets.size !== 1 || !offsets.has('+01:00')) throw new Error('wyoming colophon: the camera frames do not all carry +01:00; reword When');
+if (!camera.every((p) => p.time.corrected_local.endsWith('-06:00'))) throw new Error('wyoming colophon: a camera frame is not on UTC-6; reword When');
+---
+
+<footer class="wy-colophon" aria-labelledby="wy-colophon-title">
+  <h2 id="wy-colophon-title">Colophon</h2>
+  {local && <p class="wy-colophon__draft">Draft text, not yet approved by Jack. Shown in local builds only.</p>}
+  <dl>
+    <div>
+      <dt>Where</dt>
+      <dd>
+        A ranch below the Teton Range in Wyoming. The camera carries no GPS, so its photographs are placed to the area
+        only. The river bend is placed by the phone's own GPS.
+      </dd>
+    </div>
+    <div>
+      <dt>When</dt>
+      <dd>
+        {DATES}. The camera's clock read UTC+1 on this trip and Wyoming was on Mountain Daylight Time (UTC−6), so its
+        times are shown seven hours earlier, marked "{CAMERA_CLOCK}". The phone's photograph shows its own time.
+      </dd>
+    </div>
+    <div>
+      <dt>Map</dt>
+      <dd data-slot="colophon-map"></dd>
+    </div>
+    <div>
+      <dt>Sky</dt>
+      <dd data-slot="colophon-sky"></dd>
+    </div>
+    <div>
+      <dt>Conditions</dt>
+      <dd>
+        Modelled, not measured: hourly air temperature, wind and cloud cover at the ranch gate (its position from a
+        phone photograph's GPS), {WEATHER_SPAN.from} to {WEATHER_SPAN.to}, from the{' '}
+        <a href={WEATHER.docs}>Open-Meteo</a> historical weather API (ERA5 reanalysis), fetched {WEATHER_FETCHED}.
+        Weather data by Open-Meteo.com, <a href={WEATHER.licenceUrl}>CC BY 4.0</a>; ERA5 contains modified Copernicus
+        Climate Change Service information.
+      </dd>
+    </div>
+  </dl>
+  <p class="wy-colophon__next"><a href={NEXT.href}>{NEXT.text}</a></p>
+</footer>
+
+<style>
+  .wy-colophon {
+    padding: 28px 24px 56px;
+    border-top: 1px solid color-mix(in oklab, var(--ink) 14%, transparent);
+    color: var(--ink-muted);
+    font: 400 12px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  h2 {
+    margin: 0 0 14px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .wy-colophon__draft {
+    display: inline-block;
+    margin: 0 0 14px;
+    padding: 3px 8px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+  }
+  dl {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    max-width: 88ch;
+  }
+  dl div {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 16px;
+  }
+  /* a row whose entry nothing has filled yet is not shown */
+  dl div:has(> dd:empty) {
+    display: none;
+  }
+  dt {
+    color: var(--ink);
+  }
+  dd {
+    margin: 0;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  .wy-colophon__next {
+    margin: 48px 0 0;
+    font: 400 16px/1.3 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  .wy-colophon__next a {
+    color: var(--ink);
+    text-decoration: none;
+    border-bottom: 1px solid color-mix(in oklab, var(--ink) 40%, transparent);
+  }
+  @media (max-width: 959px) {
+    .wy-colophon {
+      padding: 24px 16px 48px;
+    }
+    dl div {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+</style>

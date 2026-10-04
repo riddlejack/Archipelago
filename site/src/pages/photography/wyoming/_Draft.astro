@@ -1,0 +1,42 @@
+---
+// A paragraph that Jack has not approved yet: shown in a local build under the site's draft badge (the words of
+// components/ledger/StoryText.astro, as the Sand to sea room's _Draft.astro), absent from a publish build.
+import { buildMode } from '../../../lib/content';
+
+interface Props {
+  text: string;
+}
+const { text } = Astro.props;
+const local = buildMode(process.env.PUBLISH) === 'local';
+---
+
+{
+  local && (
+    <div class="wy-draft">
+      <p class="wy-draft__badge" data-draft-badge>Draft text, not yet approved by Jack. Shown in local builds only.</p>
+      <p class="wy-draft__text">{text}</p>
+    </div>
+  )
+}
+
+<style>
+  .wy-draft {
+    max-width: 58ch;
+    font: 400 var(--wy-draft-size, 19px) / 1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    color: var(--ink);
+  }
+  .wy-draft p {
+    margin: 0 0 0.5em;
+  }
+  .wy-draft p:last-child {
+    margin-bottom: 0;
+  }
+  .wy-draft__badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+    color: var(--ink-muted);
+    font: 11.5px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+</style>

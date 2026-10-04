@@ -26936,6 +26936,11 @@
             "w": 2200,
             "avif": "/photos/wyoming-20250811-001/2200.avif",
             "webp": "/photos/wyoming-20250811-001/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/wyoming-20250811-001/3200.avif",
+            "webp": "/photos/wyoming-20250811-001/3200.webp"
           }
         ],
         "sha256": {
@@ -26946,7 +26951,9 @@
           "/photos/wyoming-20250811-001/1440.avif": "650aedad6b12da7d656700d828e12ff05cae0665826a0123cac09b3a1b65142a",
           "/photos/wyoming-20250811-001/1440.webp": "187789e61a85f4bf2328c66133a87bab388968660c2d7887524d19d679cf45bf",
           "/photos/wyoming-20250811-001/2200.avif": "f1dc1ae57b41089e26b1f83a92202c87eff6f64fda2872a0af34ccfc972eed4f",
-          "/photos/wyoming-20250811-001/2200.webp": "96f2a36e748d85abf8178a8450fcb8a4e0eba438e674cf6867158d88a74bc6d0"
+          "/photos/wyoming-20250811-001/2200.webp": "96f2a36e748d85abf8178a8450fcb8a4e0eba438e674cf6867158d88a74bc6d0",
+          "/photos/wyoming-20250811-001/3200.avif": "308a01bc8c2ddeae796df03eccd97124b561fae084e25d7b3a9ca79dfa647b76",
+          "/photos/wyoming-20250811-001/3200.webp": "0d69bf04bd0394827e6680e8e25e8bbce8860311a553a5820dc514fbf2aeb1a5"
         }
       },
       "same_frame_as": [
@@ -27565,6 +27572,11 @@
             "w": 2200,
             "avif": "/photos/wyoming-20250811-006/2200.avif",
             "webp": "/photos/wyoming-20250811-006/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/wyoming-20250811-006/3200.avif",
+            "webp": "/photos/wyoming-20250811-006/3200.webp"
           }
         ],
         "sha256": {
@@ -27575,7 +27587,9 @@
           "/photos/wyoming-20250811-006/1440.avif": "07feb9aa06409ada0b3ace994540c1ade892d5b532f35bf9b553cd7c7ab8a8cf",
           "/photos/wyoming-20250811-006/1440.webp": "786d39771d3096111b123f40996fe416fe383330b8747f51a3217387b22c492a",
           "/photos/wyoming-20250811-006/2200.avif": "d0be61041572ca92f0d2458833719f0bcb93869908c306ed9f77decc1e144db6",
-          "/photos/wyoming-20250811-006/2200.webp": "15eeb4305960a0b966088879e2558dd231f83ad4956cf9904e2c954c4eee734a"
+          "/photos/wyoming-20250811-006/2200.webp": "15eeb4305960a0b966088879e2558dd231f83ad4956cf9904e2c954c4eee734a",
+          "/photos/wyoming-20250811-006/3200.avif": "b7d5a25959d0f64988171b89e54e76f3b3be5c0030dd9d165c9cd5107789604d",
+          "/photos/wyoming-20250811-006/3200.webp": "72b61ebc46bd51fcfe47a65cc633ad574dfca060e79a7c90abd065c52bf03e72"
         }
       },
       "people": "none"

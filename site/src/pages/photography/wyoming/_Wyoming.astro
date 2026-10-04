@@ -1,0 +1,136 @@
+---
+// The Wyoming room page (index.astro renders it): the skeleton. The parts, rows and slots are declared in _room.ts;
+// the rail's lines are _Rail.astro; the two stories (a cell and its words each) are _Story.astro; the colophon is
+// _Colophon.astro. The generated pieces (the range behind the page, the four passages, the caterpillar, the rail's
+// instrument) are built elsewhere and mount later in the named slots without changing this page's structure. Each
+// slot is an empty element, [data-slot="<name>"], that takes no room until something is mounted in it (an empty one
+// is not displayed):
+//   ground              fixed, the whole viewport, behind the rail and the column and above the room's flat ground
+//   passage-firstlight  after the opener, before #river
+//   caterpillar         after the river rows
+//   passage-afternoon   after the river part, before #ridge
+//   passage-stretch     after the ridge part, before #flat
+//   passage-sundown     the body of #evening
+//   rail-day            in the rail, above the caption
+// Nothing on this page moves.
+import Room from '../../../components/room/Room.astro';
+import { groundPalette } from '../../../components/room/room';
+import Colophon from './_Colophon.astro';
+import Rail from './_Rail.astro';
+import Story from './_Story.astro';
+import { SLOTS, STORY, TITLE, roomPhotos, roomTrips, wyomingRoom } from './_room';
+
+const room = wyomingRoom();
+const photos = roomPhotos();
+// The page is served on the day ground (the first part is light), so nothing flashes before the room's script runs.
+const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMap((s) => s.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []))));
+const ground = groundPalette(photos.filter((p) => lightIds.has(p.id)), room.dayGround);
+const title = `${TITLE} · Photography · Jack Riddle`;
+const PASSAGES = [SLOTS.firstLight, SLOTS.caterpillar, SLOTS.afternoon, SLOTS.stretch, SLOTS.sundown];
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content={ground.dayHex} />
+    <title>{title}</title>
+  </head>
+  <body style={`background:${ground.dayHex}`}>
+    <div class="wy-ground" data-slot={SLOTS.ground} aria-hidden="true"></div>
+    <Room room={room} photos={photos} trips={roomTrips()}>
+      {PASSAGES.map((name) => <div slot={name} class="wy-slot" data-slot={name}></div>)}
+      <Story slot={STORY.horse} part="horse" />
+      <Story slot={STORY.horseWords} part="horse-words" />
+      <Story slot={STORY.stretch} part="stretch" />
+      <Story slot={STORY.stretchWords} part="stretch-words" />
+      <Rail slot="instrument" />
+      <Colophon slot="colophon" />
+    </Room>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  /* The range's layer: the whole viewport, fixed, behind the rail and the column (which Room.astro lifts above it)
+     and above the room's own flat ground. Empty until the range is mounted; it never takes the pointer itself. */
+  .wy-ground {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+  /* A slot nothing is mounted in takes no room: no box, no margin. */
+  .wy-slot:empty {
+    display: none;
+  }
+  /* The rail: the title, then this room's lines and the instrument's slot (the visits list is replaced by them),
+     then the caption. */
+  .room[data-room='wyoming'] .rail__visits {
+    display: none;
+  }
+  .room[data-room='wyoming'] .rail__instrument {
+    display: block;
+  }
+  .room[data-room='wyoming'] .rail__inner {
+    gap: 14px;
+  }
+
+  /* The column: every block on the rows' edges (24 px in), one 12 px gutter between neighbours. The opener spans the
+     whole column. A full-width photograph's signature is read in the rail, as the rows' are. */
+  .room[data-room='wyoming'] .visit > * + * {
+    margin-top: 12px;
+  }
+  @media (min-width: 960px) {
+    .room[data-room='wyoming'] :is(#river, #ridge, #flat, #evening) > .photo {
+      box-sizing: border-box;
+      padding: 0 24px;
+    }
+    .room[data-room='wyoming'] .visit > .photo .photo__stage {
+      width: 100%;
+    }
+    .room[data-room='wyoming'] .visit > .photo .photo__caption {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      min-height: 0;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  .room[data-room='wyoming'] #opener {
+    padding-bottom: 0;
+  }
+  .room[data-room='wyoming'] .visit {
+    padding-bottom: 12vh;
+  }
+  /* the colophon holds more than half a screen, so the ground has reached night by the end of the page
+     (it changes as the middle of the window crosses the gap above the colophon: components/room/ground.ts) */
+  .room[data-room='wyoming'] #colophon {
+    box-sizing: border-box;
+    min-height: 62vh;
+    padding-bottom: 0;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='wyoming'] .visit > * + * {
+      margin-top: 3rem;
+    }
+    .room[data-room='wyoming'] .visit > .wy-swap + .wy-words {
+      margin-top: 1rem;
+    }
+    /* the rail on a phone: the title, then the lines the full width under it */
+    .room[data-room='wyoming'] .rail__instrument {
+      grid-column: 1 / -1;
+      padding-bottom: 8px;
+    }
+  }
+</style>
