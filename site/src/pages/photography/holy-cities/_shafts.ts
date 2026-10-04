@@ -1,0 +1,909 @@
+// Holy Cities: the light inside St Peter's dome. The ground of the dome section (14 April 2025) and, stopped dead,
+// of 21 April 2025: sunlight through the drum's windows as shafts of lit air, dust turning in them, seen from the
+// inside gallery where the visit to the dome passes. Lab page: /lab/holy-cities-shafts/.
+//
+//   mountShafts(host, {
+//     photo: () => string,        // the active photograph's id: the sun stands where it stood at that minute
+//     suns: { [id]: { azimuth, altitude } },   // from _sun-table.ts, computed at build and passed as JSON
+//     stillness: () => number,    // 0 moving to 1 stopped (the page decides: 21 April's label rising to mid-screen)
+//     clear: () => ShaftsRect[],  // the photographs' boxes, document px: the pointer does nothing over them
+//     extent: () => ({ top, bottom }),          // the ground's stretch of the page, document px
+//     rail: () => number,         // the rail column's width at the window's left, css px (0: none)
+//     feedGovernor?: boolean,     // true where no room loop reports frames to the governor (the lab page)
+//     reducedMotion?: boolean,
+//   })
+//   shaftsStill()                 // true while the dust is stopped: for the room's other layers (the sundial has
+//                                 // data-still). The host also carries data-still="true|false" and the window gets a
+//                                 // "holy-cities:still" event (detail: { still }) at each change.
+//   shaftsGround(ctx)             // the same, as a ground for _light.ts: one import and one line there
+//
+// WHAT IS REAL. The sun: _sun.ts at the photograph's place and corrected minute. The building: _shafts-data.ts, from
+// Letarouilly's 1882 plates (its header has every source and everything estimated). From those two alone follow which
+// windows the sun comes through, how much of each opening its rays clear (the wall is 9 ft 9 in thick and the sill
+// slopes), the shafts' slope, and where each lands: a shaft is the opening's rectangle carried along the sun's
+// direction, its edges softening by the sun's own width in the sky. A small map per shaft (the scene's distance field
+// walked from the window) says how far each ray gets before stone, so a shaft ends where it lands and nothing is lit
+// behind a pier. WHAT IS DRAWN, not measured: how much dust hangs in the air, how bright it makes a shaft, how the
+// dust drifts and turns, the strength of the windows' daylight on the stone and of the light thrown back from a
+// landing, and the haloes round the windows (after IMG_1763's blown windows).
+//
+// THE VIEW. From the inside gallery, 175 ft above the floor, on its west side, looking east-north-east across the
+// drum and a little down through a wide lens (plain perspective, so a straight shaft is straight): the far windows
+// across the top, the sun's windows to the right, the well of the crossing below. The baldacchino (not drawn) falls
+// below the frame. The rail column looks along the near wall, under the windows there.
+//
+// HOW. One WebGL2 context on an OffscreenCanvas draws everything; what it draws is handed to plain canvases as
+// bitmaps: up to four tiles over the window, each at most 2.5 megapixels, so the whole is at the screen's own
+// resolution. The ground (stone, light, shafts) is static for a given sun: each tile's is drawn once into a texture,
+// in bands over a few frames (a half-size frame stands in until then, and while the sun moves from one photograph's
+// minute to the next). Each frame a tile is its ground copied across and the dust drawn over it as points; the
+// dust's motion is a function of one clock, so stopping the clock stops every mote where it is. STOPPED (stillness
+// 1, reduced motion, or the governor's last tier): nothing is drawn again and no animation loop runs. A tile wholly
+// behind photographs is not redrawn.
+//
+// Debug: ?t=12.5 pins the clock; ?photo=<id> pins the sun to that photograph's; ?still=0|1 overrides the stillness;
+// ?tier=0..4 (the governor's).
+import { governor } from '../../../components/room/governor';
+import { COPY_FS, GROUND_FS, MOTE_FS, MOTE_VS, QUAD_VS, SHADOW_FS } from './_shafts-glsl';
+import { AXIS_TURN, RAD, WIN, axes, beamPoint, beams, eye, frame, landingWords, project, travel, windowBearing, type Beam, type Frame } from './_shafts-data';
+import type { LightContext, LightHandle } from './_light';
+
+export interface ShaftsRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+export interface ShaftsSun {
+  /** degrees clockwise from true north */
+  azimuth: number;
+  /** degrees above the horizon */
+  altitude: number;
+}
+export interface ShaftsOptions {
+  photo: () => string | null | undefined;
+  suns: Readonly<Record<string, ShaftsSun>>;
+  stillness: () => number;
+  clear: () => ShaftsRect[];
+  extent: () => { top: number; bottom: number };
+  rail?: () => number;
+  feedGovernor?: boolean;
+  reducedMotion?: boolean;
+}
+export interface ShaftsHandle {
+  relayout(): void;
+  info(): Record<string, unknown>;
+  /** true while the dust is stopped */
+  still(): boolean;
+  destroy(): void;
+}
+
+/** At most this many pixels in any one canvas. */
+const CANVAS_PX = 2.5e6;
+/** Seconds the sun takes to move from one photograph's place to the next. */
+const SUN_EASE = 2.6;
+/** The clock's reading when the page opens (and under reduced motion): a composed frame. */
+const T0 = 41.0;
+const MOTES = [36000, 36000, 18000, 18000, 18000];
+
+let stillNow = false;
+/** True while the dome's light is stopped (21 April): other layers of the room hold still with it. */
+export const shaftsStill = (): boolean => stillNow;
+
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const smooth = (x: number) => {
+  const t = clamp01(x);
+  return t * t * (3 - 2 * t);
+};
+
+function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
+  const p = gl.createProgram()!;
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
+    const s = gl.createShader(type)!;
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`shafts shader: ${gl.getShaderInfoLog(s)}`);
+    gl.attachShader(p, s);
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`shafts program: ${gl.getProgramInfoLog(p)}`);
+  return p;
+}
+const uniforms = (gl: WebGL2RenderingContext, p: WebGLProgram) => {
+  const cache = new Map<string, WebGLUniformLocation | null>();
+  return (name: string) => {
+    if (!cache.has(name)) cache.set(name, gl.getUniformLocation(p, name));
+    return cache.get(name)!;
+  };
+};
+function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** What the shaders need of the sun at one place: the four windows nearest it, each in its own slot. */
+interface SunState {
+  azimuth: number;
+  altitude: number;
+  d: [number, number, number];
+  slots: (Beam | null)[];
+  rect: Float32Array;
+  geo: Float32Array;
+  k: Float32Array;
+  mid: Float32Array;
+}
+function sunState(azimuth: number, altitude: number): SunState {
+  const d = travel(azimuth, altitude);
+  const all = beams(azimuth, altitude);
+  const near = [...all].sort((a, b) => Math.abs(a.off) - Math.abs(b.off)).slice(0, 4);
+  const slots: (Beam | null)[] = [null, null, null, null];
+  for (const b of near) slots[b.k % 4] = b;
+  const rect = new Float32Array(16);
+  const geo = new Float32Array(16);
+  const k = new Float32Array(16);
+  const mid = new Float32Array(12);
+  const ta = Math.tan(altitude * RAD);
+  slots.forEach((b, i) => {
+    if (!b) return;
+    const bearing = windowBearing(b.k) * RAD;
+    const er = [Math.sin(bearing), Math.cos(bearing)];
+    const et = [Math.cos(bearing), -Math.sin(bearing)];
+    const on = b.area > 0;
+    const u0 = on ? b.u0 : -0.01;
+    const u1 = on ? b.u1 : 0.01;
+    const h0 = on ? b.h0 : 62;
+    const h1 = on ? b.h1 : 62.02;
+    rect.set([u0, u1, h0, h1], i * 4);
+    const usable = Math.abs(b.off) < 75 && altitude > 1;
+    geo.set([bearing, usable ? Math.tan(b.off * RAD) : 0, usable ? ta / Math.cos(b.off * RAD) : 0, on ? 1 : 0], i * 4);
+    const der = d[0] * er[0] + d[1] * er[1];
+    const det = d[0] * et[0] + d[1] * et[1];
+    const dxy = Math.hypot(d[0], d[1]);
+    k.set([Math.abs(der) / Math.max(1e-4, dxy), Math.abs(der) / Math.max(1e-4, Math.sqrt(1 - det * det)), b.k, 150], i * 4);
+    const um = (u0 + u1) / 2;
+    mid.set([WIN.inner * er[0] + um * et[0], WIN.inner * er[1] + um * et[1], (h0 + h1) / 2], i * 3);
+  });
+  return { azimuth, altitude, d, slots, rect, geo, k, mid };
+}
+
+export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
+  const query = new URLSearchParams(location.search);
+  const num = (name: string) => (query.get(name) !== null && Number.isFinite(Number(query.get(name))) ? Number(query.get(name)) : null);
+  const pinT = num('t');
+  const pinStill = num('still');
+  const pinPhoto = query.get('photo');
+  const rmQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const gov = governor();
+  const off = (why: string): ShaftsHandle => {
+    host.dataset.shafts = why;
+    return { relayout() {}, info: () => ({ off: why }), still: () => false, destroy() {} };
+  };
+  if (typeof OffscreenCanvas === 'undefined') return off('no-offscreen');
+  const gc = new OffscreenCanvas(4, 4);
+  const made = gc.getContext('webgl2', { antialias: false, alpha: true, depth: false, stencil: false, premultipliedAlpha: true, powerPreference: 'high-performance' }) as WebGL2RenderingContext | null;
+  if (!made) return off('no-webgl2');
+  const gl: WebGL2RenderingContext = made;
+  if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return off('no-float-target');
+
+  let groundP: WebGLProgram, shadowP: WebGLProgram, moteP: WebGLProgram, copyP: WebGLProgram;
+  try {
+    groundP = program(gl, QUAD_VS, GROUND_FS);
+    shadowP = program(gl, QUAD_VS, SHADOW_FS);
+    moteP = program(gl, MOTE_VS, MOTE_FS);
+    copyP = program(gl, QUAD_VS, COPY_FS);
+  } catch (e) {
+    console.error(e);
+    return off('shader');
+  }
+  const gu = uniforms(gl, groundP);
+  const su = uniforms(gl, shadowP);
+  const mu = uniforms(gl, moteP);
+  const cu = uniforms(gl, copyP);
+
+  const quad = gl.createVertexArray()!;
+  gl.bindVertexArray(quad);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+
+  const target = (w: number, h: number, float: boolean, linear: boolean) => {
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    if (float) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const f = linear ? gl.LINEAR : gl.NEAREST;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { tex, fbo, w, h };
+  };
+  type Target = ReturnType<typeof target>;
+  const dropTarget = (t: Target | null) => {
+    if (!t) return;
+    gl.deleteTexture(t.tex);
+    gl.deleteFramebuffer(t.fbo);
+  };
+  gl.getExtension('OES_texture_float_linear');
+  gl.getExtension('OES_texture_half_float_linear');
+  const shadow = target(256, 64, true, true);
+  let lowT: Target | null = null; // the whole ground at half size: shown until a tile's own is drawn, and while the sun moves
+  let depthT: Target | null = null; // distance to stone, half size: what hides a mote
+
+  // ---- the page's canvases: tiles over the window
+  const box = document.createElement('div');
+  box.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;background:#0b0907;';
+  host.appendChild(box);
+  interface Tile {
+    c: HTMLCanvasElement;
+    ctx: ImageBitmapRenderingContext;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    /** its ground, and whether that is drawn for the sun as it stands */
+    own: Target;
+    baked: boolean;
+    /** nothing has changed in it since it was last handed over */
+    fresh: boolean;
+  }
+  let tiles: Tile[] = [];
+
+  // ---- state
+  let W = 0;
+  let H = 0;
+  let tw = 4; // the offscreen canvas, and every tile's pixels
+  let th = 4;
+  let mpx = 1; // canvas px per css px
+  let f: Frame = frame(2000, 1200, 340);
+  let rects: ShaftsRect[] = [];
+  let ext = { top: 0, bottom: 0 };
+  let lastTier = gov.tier;
+  let destroyed = false;
+
+  const e = eye();
+  const ax = axes();
+
+  // the sun: where it is, where it is going
+  const sunOf = (id: string | null | undefined): ShaftsSun | null => (id && o.suns[id]) || null;
+  const firstSun = sunOf(pinPhoto) ?? sunOf(o.photo()) ?? Object.values(o.suns)[0] ?? { azimuth: 123.2, altitude: 43.7 };
+  let sunFrom: ShaftsSun = firstSun;
+  let sunTo: ShaftsSun = firstSun;
+  let sunAt = 1; // 0 to 1 along the move
+  let sunId = pinPhoto && o.suns[pinPhoto] ? pinPhoto : (o.photo() ?? '');
+  let sun = sunState(firstSun.azimuth, firstSun.altitude);
+  let landings: { k: number; area: number; where: string; at: number[] }[] = [];
+
+  // the dust: one set per sun; two while the sun moves
+  interface MoteSet {
+    vao: WebGLVertexArrayObject;
+    buf: WebGLBuffer;
+    n: number;
+    amount: number;
+    goal: number;
+  }
+  let sets: MoteSet[] = [];
+
+  // the clock: its own, slowed to nothing by the stillness
+  let T = pinT ?? T0;
+  let k = 0; // stillness, 0 to 1
+  const reduced = () => o.reducedMotion === true || (o.reducedMotion === undefined && rmQuery.matches) || gov.tier >= 4;
+  const stillness = () => (pinStill !== null ? clamp01(pinStill) : clamp01(o.stillness()));
+
+  // the pointer
+  const ptr = { x: 0, y: 0, has: false, lx: 0, ly: 0, travel: 0, vx: 0, vy: 0, slowFor: 0, rest: 0, restX: 0, restY: 0 };
+  const puffs = new Float32Array(32).fill(-1);
+  const puffBorn = new Float64Array(8).fill(-1e9);
+  let puffNext = 0;
+
+  let dirtyLow = true; // the half-size ground must be drawn again (size or sun changed)
+  let dirtyDust = true;
+  let bakeAt = 0; // the next band to draw of the tiles' own grounds: tile * BANDS + band
+  const BANDS = 8;
+  let counts = { frames: 0, grounds: 0, dust: 0, lastMs: 0 };
+
+  // ---- sizes
+  function size() {
+    W = host.clientWidth || window.innerWidth;
+    H = host.clientHeight || window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const tier = gov.tier;
+    // enough tiles to reach the screen's own pixels, each under the limit (one tile from the governor's first step down)
+    const g = tier === 0 && W >= 700 && W * H * dpr * dpr > CANVAS_PX ? 2 : 1;
+    mpx = Math.min(dpr, Math.sqrt((CANVAS_PX * g * g) / Math.max(1, W * H)));
+    tw = Math.max(2, Math.round((W * mpx) / g));
+    th = Math.max(2, Math.round((H * mpx) / g));
+    mpx = (tw * g) / W;
+    if (gc.width !== tw || gc.height !== th) {
+      gc.width = tw;
+      gc.height = th;
+    }
+    f = frame(W, H, Math.min(o.rail?.() ?? 0, W * 0.4));
+    for (const t of tiles) {
+      t.c.remove();
+      dropTarget(t.own);
+    }
+    tiles = [];
+    for (let j = 0; j < g; j++)
+      for (let i = 0; i < g; i++) {
+        const c = document.createElement('canvas');
+        c.setAttribute('aria-hidden', 'true');
+        c.dataset.shafts = 'tile';
+        const w = W / g;
+        const h = H / g;
+        c.style.cssText = `position:absolute;display:block;pointer-events:none;left:${i * w}px;top:${j * h}px;width:${w}px;height:${h}px;`;
+        box.appendChild(c);
+        tiles.push({ c, ctx: c.getContext('bitmaprenderer', { alpha: false }) as ImageBitmapRenderingContext, x: i * w, y: j * h, w, h, own: target(tw, th, false, false), baked: false, fresh: false });
+      }
+    dropTarget(lowT);
+    dropTarget(depthT);
+    lowT = target(Math.max(2, Math.round(W / 2)), Math.max(2, Math.round(H / 2)), false, true);
+    depthT = target(Math.max(2, Math.round(W / 2)), Math.max(2, Math.round(H / 2)), true, false);
+    drawDepth();
+    stale();
+  }
+  /** The ground must be drawn again: the half-size frame now, the tiles' own after it. */
+  function stale() {
+    dirtyLow = true;
+    dirtyDust = true;
+    bakeAt = 0;
+    for (const t of tiles) t.baked = false;
+  }
+
+  // ---- drawing
+  const beamUniforms = (u: (n: string) => WebGLUniformLocation | null, s: SunState) => {
+    gl.uniform3f(u('uSun'), s.d[0], s.d[1], s.d[2]);
+    gl.uniform4fv(u('uBeamRect'), s.rect);
+    gl.uniform4fv(u('uBeamGeo'), s.geo);
+    gl.uniform4fv(u('uBeamK'), s.k);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, shadow.tex);
+    gl.uniform1i(u('uShadow'), 0);
+  };
+
+  /** How far each ray of each shaft goes before it meets stone. */
+  function drawShadow(s: SunState) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fbo);
+    gl.viewport(0, 0, shadow.w, shadow.h);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.useProgram(shadowP);
+    gl.uniform3f(su('uSun'), s.d[0], s.d[1], s.d[2]);
+    gl.uniform4fv(su('uBeamRect'), s.rect);
+    gl.uniform4fv(su('uBeamGeo'), s.geo);
+    gl.bindVertexArray(quad);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  /** The shadow map back on this side: each slot's reaches, row by row (RGBA floats). */
+  function readShadow(): Float32Array {
+    const n = shadow.w * shadow.h * 4;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fbo);
+    let px = new Float32Array(n);
+    if (gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE) === gl.HALF_FLOAT) {
+      const half = new Uint16Array(n);
+      gl.readPixels(0, 0, shadow.w, shadow.h, gl.RGBA, gl.HALF_FLOAT, half);
+      px = Float32Array.from(half, (v) => {
+        const e = (v >> 10) & 31;
+        const m = v & 1023;
+        const x = e === 0 ? m * 2 ** -24 : e === 31 ? Infinity : (1 + m / 1024) * 2 ** (e - 15);
+        return v & 0x8000 ? -x : x;
+      });
+    } else gl.readPixels(0, 0, shadow.w, shadow.h, gl.RGBA, gl.FLOAT, px);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return px;
+  }
+
+  /** The lens for a target: `scale` px per css px, its corner at (ox, oy) css px in the window. */
+  const frameUniforms = (u: (n: string) => WebGLUniformLocation | null, scale: number, ox = 0, oy = 0) => {
+    gl.uniform3f(u('uFrame'), (f.cx - ox) * scale, (f.cy - oy) * scale, f.f * scale);
+    gl.uniform3f(u('uEye'), e[0], e[1], e[2]);
+    gl.uniform3fv(u('uFwd'), ax.fwd);
+    gl.uniform3fv(u('uRight'), ax.right);
+    gl.uniform3fv(u('uUp'), ax.up);
+  };
+
+  /** Each window's place in a target and its halo, for the ground. */
+  function windowsInFrame(s: SunState, scale: number, ox: number, oy: number): Float32Array {
+    const out = new Float32Array(64);
+    const sb = (s.azimuth + AXIS_TURN) * RAD;
+    for (let n = 0; n < 16; n++) {
+      const b = windowBearing(n) * RAD;
+      const at = [WIN.glass * Math.sin(b), WIN.glass * Math.cos(b), 63.9];
+      const p = project(at, f);
+      if (!p) continue;
+      // how squarely the opening faces the eye: a window seen along its own wall shows no glass
+      const facing = ((at[0] - e[0]) * Math.sin(b) + (at[1] - e[1]) * Math.cos(b)) / Math.hypot(at[0] - e[0], at[1] - e[1]);
+      const seen = smooth((facing - 0.42) / 0.3);
+      const inFrame = p.x > -80 && p.x < W + 80 && p.y > -80 && p.y < H + 80;
+      const toward = Math.pow(Math.max(0, Math.cos(b - sb)), 2);
+      out.set([(p.x - ox) * scale, (p.y - oy) * scale, inFrame ? seen * (0.035 + 0.11 * toward) : 0, Math.max(14, (2.2 / p.dist) * f.f) * scale], n * 4);
+    }
+    return out;
+  }
+
+  /** The ground into the bound target: w by h px showing the window from (ox, oy) css px at `scale` px per css px. */
+  function groundPass(s: SunState, samples: number, depth: boolean, w: number, h: number, scale: number, ox = 0, oy = 0) {
+    gl.useProgram(groundP);
+    gl.disable(gl.BLEND);
+    gl.uniform2f(gu('uRes'), w, h);
+    frameUniforms(gu, scale, ox, oy);
+    gl.uniform1i(gu('uSamples'), samples);
+    gl.uniform1i(gu('uDepth'), depth ? 1 : 0);
+    gl.uniform1f(gu('uSunB'), (s.azimuth + AXIS_TURN) * RAD);
+    gl.uniform3fv(gu('uBeamMid'), s.mid);
+    gl.uniform4fv(gu('uWin'), windowsInFrame(s, scale, ox, oy));
+    gl.uniform1f(gu('uGain'), 1.0);
+    beamUniforms(gu, s);
+    gl.bindVertexArray(quad);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  function drawDepth() {
+    if (!depthT) return;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, depthT.fbo);
+    gl.viewport(0, 0, depthT.w, depthT.h);
+    gl.disable(gl.SCISSOR_TEST);
+    groundPass(sun, 1, true, depthT.w, depthT.h, depthT.w / W);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /** The whole ground at half size, one sample a pixel: every frame while the sun moves, once when it has changed. */
+  function drawLow() {
+    if (!lowT) return;
+    drawShadow(sun);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, lowT.fbo);
+    gl.viewport(0, 0, lowT.w, lowT.h);
+    gl.disable(gl.SCISSOR_TEST);
+    groundPass(sun, 1, false, lowT.w, lowT.h, lowT.w / W);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    for (const t of tiles) t.fresh = false;
+    counts.grounds++;
+  }
+  /** One band of one tile's own ground (two samples a canvas pixel; four where one tile is the whole window). True when all are done. */
+  function bakeStep(): boolean {
+    const n = Math.floor(bakeAt / BANDS);
+    const t = tiles[n];
+    if (!t) return true;
+    const band = bakeAt % BANDS;
+    const y0 = Math.floor((th * band) / BANDS);
+    const y1 = Math.floor((th * (band + 1)) / BANDS);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.own.fbo);
+    gl.viewport(0, 0, tw, th);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, y0, tw, y1 - y0);
+    groundPass(sun, tiles.length > 1 ? 2 : 4, false, tw, th, mpx, t.x, t.y);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    bakeAt++;
+    if (bakeAt % BANDS === 0) {
+      t.baked = true;
+      t.fresh = false;
+      counts.grounds++;
+    }
+    return bakeAt >= tiles.length * BANDS;
+  }
+
+  /** The dust for one sun: homes scattered through and round its shafts, from the window to the landing. */
+  function makeMotes(s: SunState, reach: Float32Array): MoteSet {
+    const n = MOTES[Math.min(4, gov.tier)];
+    const data = new Float32Array(n * 7);
+    const r = rng(Math.round(s.azimuth * 100) * 7919 + Math.round(s.altitude * 100));
+    const live = s.slots.map((b, i) => ({ b, i })).filter((x): x is { b: Beam; i: number } => !!x.b && x.b.area > 0);
+    const reachAt = (i: number, tu: number, th2: number) => reach[(Math.min(63, Math.floor(th2 * 64)) * shadow.w + i * 64 + Math.min(63, Math.floor(tu * 64))) * 4];
+    // each shaft's stretch that falls inside the frame (and a little beyond): the dust is scattered there
+    const spans = live.map(({ b, i }) => {
+      const far = Math.max(reachAt(i, 0.1, 0.1), reachAt(i, 0.9, 0.9), reachAt(i, 0.5, 0.5)) + 1;
+      let from = Infinity;
+      let to = -Infinity;
+      for (let d = 0; d <= far; d += 1) {
+        const q = project(beamPoint(b.k, (b.u0 + b.u1) / 2, (b.h0 + b.h1) / 2, d, s.d), f);
+        if (q && q.x > -160 && q.x < W + 160 && q.y > -160 && q.y < H + 160) {
+          from = Math.min(from, d);
+          to = Math.max(to, d);
+        }
+      }
+      return to < from ? null : { from: Math.max(0, from - 3), to: Math.min(far, to + 3) };
+    });
+    const weights = live.map(({ b }, j) => (spans[j] ? (b.u1 - b.u0 + 1.6) * (b.h1 - b.h0 + 1.6) * (spans[j]!.to - spans[j]!.from) : 0));
+    const total = weights.reduce((a, b) => a + b, 0) || 1;
+    let at = 0;
+    live.forEach(({ b }, j) => {
+      const span = spans[j];
+      if (!span) return;
+      const count = Math.min(n - at, Math.round((n * weights[j]) / total));
+      for (let m = 0; m < count; m++, at++) {
+        const u = b.u0 - 0.8 + r() * (b.u1 - b.u0 + 1.6);
+        const h = b.h0 - 0.8 + r() * (b.h1 - b.h0 + 1.6);
+        const p = beamPoint(b.k, u, h, span.from + r() * (span.to - span.from), s.d);
+        data.set([p[0], p[1], p[2], r(), r(), r(), r()], at * 7);
+      }
+    });
+    const vao = gl.createVertexArray()!;
+    const buf = gl.createBuffer()!;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
+    gl.bindVertexArray(null);
+    return { vao, buf, n: at, amount: 0, goal: 1 };
+  }
+  const dropSet = (s: MoteSet) => {
+    gl.deleteVertexArray(s.vao);
+    gl.deleteBuffer(s.buf);
+  };
+
+  /** Point the sun at a photograph's minute: the shafts' reach there, where they land, and its dust. */
+  function aim(to: ShaftsSun, jump: boolean) {
+    const goal = sunState(to.azimuth, to.altitude);
+    drawShadow(goal);
+    const reach = readShadow();
+    landings = goal.slots.flatMap((b, i) => {
+      if (!b || b.area <= 0) return [];
+      const s = reach[(32 * shadow.w + i * 64 + 32) * 4];
+      const at = beamPoint(b.k, (b.u0 + b.u1) / 2, (b.h0 + b.h1) / 2, s, goal.d);
+      return [{ k: b.k, area: Math.round(b.area * 10) / 10, where: landingWords(at), at: at.map((v) => Math.round(v * 10) / 10) }];
+    });
+    const set = makeMotes(goal, reach);
+    for (const s of sets) s.goal = 0;
+    sets.push(set);
+    if (jump) {
+      for (const s of sets.splice(0, sets.length - 1)) dropSet(s);
+      set.amount = 1;
+      sunFrom = sunTo = to;
+      sunAt = 1;
+      sun = goal;
+    } else {
+      sunFrom = { azimuth: sun.azimuth, altitude: sun.altitude };
+      sunTo = to;
+      sunAt = 0;
+    }
+    stale();
+  }
+
+  /** Each tile: its ground copied across, the dust over it, and the result handed to its canvas. */
+  function drawTiles() {
+    if (!depthT || !lowT) return;
+    gl.useProgram(moteP);
+    beamUniforms(mu, sun);
+    gl.uniform1f(mu('uTime'), T);
+    frameUniforms(mu, 1);
+    gl.uniform2f(mu('uView'), W, H);
+    gl.uniform1f(mu('uPx'), mpx);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, depthT.tex);
+    gl.uniform1i(mu('uDepthTex'), 1);
+    for (let j = 0; j < 8; j++) puffs[j * 4 + 2] = puffBorn[j] < -1e8 ? -1 : T - puffBorn[j];
+    gl.uniform4fv(mu('uPuff'), puffs);
+    gl.uniform4f(mu('uRest'), ptr.restX, ptr.restY, ptr.rest, 130);
+    gl.uniform1f(mu('uStir'), k >= 1 ? 0 : 1);
+    const scrollY = window.scrollY;
+    const moving = k < 1 && !reduced();
+    gl.disable(gl.SCISSOR_TEST);
+    for (const t of tiles) {
+      // a tile wholly behind photographs is left as it is while the dust moves (it is drawn again as it comes out)
+      let covered = false;
+      if (moving && t.fresh)
+        for (const rc of rects) {
+          if (rc.left - 12 <= t.x && rc.right + 12 >= t.x + t.w && rc.top - scrollY <= t.y && rc.bottom - scrollY >= t.y + t.h) {
+            covered = true;
+            break;
+          }
+        }
+      if (covered) continue;
+      if (t.fresh && !dirtyDust) continue;
+      // the ground: the tile's own, or its part of the half-size frame (drawn, not blitted: the first draw into a
+      // canvas just handed over is what clears it)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, tw, th);
+      gl.disable(gl.BLEND);
+      gl.useProgram(copyP);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, t.baked ? t.own.tex : lowT.tex);
+      gl.uniform1i(cu('uTex'), 2);
+      gl.uniform2f(cu('uRes'), tw, th);
+      if (t.baked) gl.uniform4f(cu('uPart'), 0, 0, 1, 1);
+      else gl.uniform4f(cu('uPart'), t.x / W, 1 - (t.y + t.h) / H, (t.x + t.w) / W, 1 - t.y / H);
+      gl.bindVertexArray(quad);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.useProgram(moteP);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.uniform4f(mu('uTile'), t.x, t.y, t.w, t.h);
+      for (const s of sets) {
+        if (s.amount <= 0.001) continue;
+        gl.uniform1f(mu('uAmount'), s.amount);
+        gl.bindVertexArray(s.vao);
+        gl.drawArrays(gl.POINTS, 0, s.n);
+      }
+      gl.disable(gl.BLEND);
+      t.ctx.transferFromImageBitmap(gc.transferToImageBitmap());
+      t.fresh = true;
+    }
+    gl.bindVertexArray(null);
+    counts.dust++;
+  }
+
+  // ---- the pointer: stirs the dust where the ground shows, never over a photograph, never once stopped
+  const overPhoto = (x: number, y: number) => {
+    const sy = window.scrollY;
+    for (const rc of rects) if (x >= rc.left && x <= rc.right && y >= rc.top - sy && y <= rc.bottom - sy) return true;
+    return false;
+  };
+  const onMove = (ev: PointerEvent) => {
+    if (ev.pointerType === 'touch') return;
+    const r = host.getBoundingClientRect();
+    const x = ev.clientX - r.left;
+    const y = ev.clientY - r.top;
+    if (k >= 1 || reduced() || !onScreen || overPhoto(ev.clientX, ev.clientY + 0)) {
+      ptr.has = false;
+      return;
+    }
+    if (!ptr.has) {
+      ptr.has = true;
+      ptr.lx = x;
+      ptr.ly = y;
+      ptr.travel = 0;
+    }
+    const dx = x - ptr.lx;
+    const dy = y - ptr.ly;
+    ptr.travel += Math.hypot(dx, dy);
+    if (ptr.travel > 44) {
+      // a new stir where the pointer is, turning the way the pointer bends
+      const cross = ptr.vx * dy - ptr.vy * dx;
+      const turn = (cross >= 0 ? 1 : -1) * Math.min(1, 0.45 + Math.hypot(dx, dy) / 60) * (1 - smooth(k));
+      puffs.set([x, y, 0, turn], puffNext * 4);
+      puffBorn[puffNext] = T;
+      puffNext = (puffNext + 1) % 8;
+      ptr.travel = 0;
+    }
+    ptr.vx = dx;
+    ptr.vy = dy;
+    ptr.lx = x;
+    ptr.ly = y;
+    ptr.x = x;
+    ptr.y = y;
+    ptr.slowFor = 0;
+    request();
+  };
+  const onLeave = () => {
+    ptr.has = false;
+  };
+  window.addEventListener('pointermove', onMove, { passive: true });
+  document.documentElement.addEventListener('pointerleave', onLeave);
+
+  // ---- the loop
+  let raf = 0;
+  let last = 0;
+  let lastDraw = 0;
+  let onScreen = false;
+  let shown = true;
+  let clip = '';
+  function request() {
+    if (!raf && !destroyed) raf = requestAnimationFrame(tick);
+  }
+  const setStill = (on: boolean) => {
+    if (stillNow === on && host.dataset.still === String(on)) return;
+    stillNow = on;
+    host.dataset.still = String(on);
+    window.dispatchEvent(new CustomEvent('holy-cities:still', { detail: { still: on } }));
+  };
+
+  function tick(now: number) {
+    raf = 0;
+    if (destroyed) return;
+    const scrollY = window.scrollY;
+    onScreen = scrollY + H > ext.top && scrollY < ext.bottom && !document.hidden;
+    if (onScreen !== shown) {
+      shown = onScreen;
+      box.style.visibility = onScreen ? '' : 'hidden';
+    }
+    if (!onScreen) {
+      last = 0;
+      return;
+    }
+    // the ground keeps to its stretch of the page
+    const top = Math.max(0, ext.top - scrollY);
+    const bottom = Math.max(0, scrollY + H - ext.bottom);
+    const c = top > 0 || bottom > 0 ? `inset(${top}px 0 ${bottom}px 0)` : '';
+    if (c !== clip) box.style.clipPath = clip = c;
+
+    const dtMs = last ? now - last : 16.7;
+    last = now;
+    const dt = Math.min(0.05, dtMs / 1000);
+    const isReduced = reduced();
+    k = isReduced ? 1 : stillness();
+    setStill(stillness() >= 1);
+    const rate = pinT !== null ? 0 : 1 - smooth(k);
+    if (o.feedGovernor && rate > 0) gov.frame(dtMs, now);
+    if (gov.tier !== lastTier) {
+      lastTier = gov.tier;
+      size();
+      const cur = sets[sets.length - 1];
+      if (cur && cur.n !== MOTES[Math.min(4, gov.tier)]) aim(sunTo, true);
+    }
+
+    // the sun follows the photograph in view, on its own clock; once stopped it is simply there
+    const want = pinPhoto && o.suns[pinPhoto] ? pinPhoto : (o.photo() ?? '');
+    if (want !== sunId && o.suns[want]) {
+      sunId = want;
+      const to = o.suns[want];
+      if (to.azimuth !== sunTo.azimuth || to.altitude !== sunTo.altitude) aim(to, rate <= 0 || counts.frames === 0);
+    }
+    let sunMoving = false;
+    if (sunAt < 1) {
+      sunAt = rate <= 0 ? 1 : Math.min(1, sunAt + dt / SUN_EASE);
+      const s = smooth(sunAt);
+      sun = sunState(sunFrom.azimuth + (sunTo.azimuth - sunFrom.azimuth) * s, sunFrom.altitude + (sunTo.altitude - sunFrom.altitude) * s);
+      for (const set of sets) set.amount = set.goal > 0 ? s : 1 - s;
+      if (sunAt >= 1) {
+        for (const set of sets.splice(0, sets.length - 1)) dropSet(set);
+        sets[0].amount = 1;
+        stale();
+      } else sunMoving = true;
+      dirtyDust = true;
+    }
+
+    // the ground: the half-size frame at once, then the tiles' own, two bands a frame
+    if (sunMoving || dirtyLow) {
+      drawLow();
+      dirtyLow = false;
+      dirtyDust = true;
+    }
+    let baking = false;
+    if (!sunMoving && bakeAt < tiles.length * BANDS) {
+      let done = bakeStep();
+      if (!done) done = bakeStep();
+      baking = !done;
+      if (tiles.some((t) => !t.fresh)) dirtyDust = true;
+    }
+
+    // the clock and the pointer
+    const tier3 = gov.tier === 3 && now - lastDraw < 30;
+    if (rate > 0) {
+      T += dt * rate;
+      const speed = Math.hypot(ptr.vx, ptr.vy) / Math.max(dt, 0.001);
+      ptr.vx *= 0.6;
+      ptr.vy *= 0.6;
+      ptr.slowFor = ptr.has && speed < 30 ? ptr.slowFor + dt : 0;
+      const settle = ptr.has && ptr.slowFor > 0.2 ? 1 : 0;
+      if (settle) {
+        ptr.restX += (ptr.x - ptr.restX) * Math.min(1, dt * 6);
+        ptr.restY += (ptr.y - ptr.restY) * Math.min(1, dt * 6);
+        if (ptr.rest < 0.02) {
+          ptr.restX = ptr.x;
+          ptr.restY = ptr.y;
+        }
+      }
+      ptr.rest += (settle - ptr.rest) * Math.min(1, dt * (settle ? 1.6 : 1.1));
+      dirtyDust = true;
+    }
+    if ((dirtyDust || tiles.some((t) => !t.fresh)) && !tier3) {
+      const started = performance.now();
+      drawTiles();
+      counts.lastMs = performance.now() - started;
+      dirtyDust = false;
+      lastDraw = now;
+    }
+    counts.frames++;
+    if (rate > 0 || sunMoving || baking || dirtyLow || dirtyDust) request();
+    else last = 0;
+  }
+
+  function relayout() {
+    rects = o.clear();
+    ext = o.extent();
+    const w = host.clientWidth || window.innerWidth;
+    const h = host.clientHeight || window.innerHeight;
+    if (w !== W || h !== H || !lowT) {
+      size();
+      if (sets.length) aim(sunTo, true); // the dust is scattered where the shafts cross this frame
+    }
+    request();
+  }
+  const onScroll = () => request();
+  const onVisible = () => {
+    last = 0;
+    request();
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', relayout);
+  document.addEventListener('visibilitychange', onVisible);
+  rmQuery.addEventListener('change', onVisible);
+  gc.addEventListener('webglcontextlost', (ev) => ev.preventDefault());
+
+  rects = o.clear();
+  ext = o.extent();
+  size();
+  aim(firstSun, true);
+  host.dataset.shafts = 'on';
+  setStill(stillness() >= 1);
+  request();
+
+  return {
+    relayout,
+    still: () => stillNow,
+    info: () => ({
+      onScreen,
+      still: stillNow,
+      stillness: k,
+      looping: raf !== 0,
+      clock: T,
+      tier: gov.tier,
+      sun: { id: sunId, azimuth: sun.azimuth, altitude: sun.altitude, moving: sunAt < 1 },
+      beams: landings,
+      frame: f,
+      canvases: tiles.map((t) => ({ w: tw, h: th, mp: (tw * th) / 1e6, pxPerCss: mpx, ownGround: t.baked })),
+      motes: sets.map((s) => s.n),
+      groundPending: bakeAt < tiles.length * BANDS,
+      counts,
+    }),
+    destroy() {
+      destroyed = true;
+      if (raf) cancelAnimationFrame(raf);
+      window.removeEventListener('pointermove', onMove);
+      document.documentElement.removeEventListener('pointerleave', onLeave);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', relayout);
+      document.removeEventListener('visibilitychange', onVisible);
+      rmQuery.removeEventListener('change', onVisible);
+      for (const s of sets) dropSet(s);
+      for (const t of tiles) dropTarget(t.own);
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      box.remove();
+      setStill(false);
+    },
+  };
+}
+
+/**
+ * The same as a ground for _light.ts. The suns come from the sundial's rows (the room's one sun table, already on the
+ * page as JSON); the active photograph is the room's; the stillness is 21 April's label rising to the middle of the
+ * window over 0.85 of a screen of scroll. In _light.ts: `'st-peters-dome': shaftsGround`.
+ */
+export function shaftsGround(ctx: LightContext): LightHandle {
+  const start = ctx.section('st-peters-dome');
+  const stop = ctx.section('april-21');
+  const raw = ctx.room.querySelector('[data-sd-rows]')?.textContent;
+  if (!start || !stop || !raw) return { relayout() {}, destroy() {} };
+  const suns: Record<string, ShaftsSun> = {};
+  const sectionOf: Record<string, boolean> = {};
+  for (const r of JSON.parse(raw) as { id: string; azimuth: number; altitude: number; still: boolean }[]) {
+    suns[r.id] = { azimuth: r.azimuth, altitude: r.altitude };
+    sectionOf[r.id] = r.still;
+  }
+  const label = stop.querySelector<HTMLElement>('.visit__label');
+  const first = [...start.querySelectorAll<HTMLElement>('figure[data-photo]')][0]?.dataset.photo ?? '';
+  const firstStill = [...stop.querySelectorAll<HTMLElement>('figure[data-photo]')][0]?.dataset.photo ?? '';
+  const h = mountShafts(ctx.host, {
+    // the dome's light stands at the minute of the dome section's first photograph, then at 21 April's first
+    photo: () => (stillnessOf(label ?? stop) > 0 || sectionOf[ctx.room.dataset.active ?? ''] ? firstStill : first),
+    suns,
+    stillness: () => stillnessOf(label ?? stop),
+    clear: () => ctx.photos('st-peters-dome', 'april-21'),
+    extent: () => ({ top: ctx.doc(start).top, bottom: ctx.doc(stop).bottom }),
+    rail: () => ctx.room.querySelector<HTMLElement>('.rail')?.getBoundingClientRect().width ?? 0,
+  });
+  (window as unknown as { __shafts: ShaftsHandle }).__shafts = h;
+  return { relayout: h.relayout, destroy: h.destroy, onScreen: () => h.info().onScreen === true && h.info().looping === true };
+}
+
+/** 0 while an element is 1.35 screens down the window or lower, 1 once it has risen to the middle. */
+export function stillnessOf(el: Element): number {
+  const vh = window.innerHeight;
+  return clamp01((1.35 * vh - el.getBoundingClientRect().top) / (0.85 * vh));
+}
