@@ -12,6 +12,7 @@
 // The page (index.astro, _HolyCities.astro) is built on holyCitiesRoom() at the end of this file, which turns ROWS
 // into the room's sections: one section per anchor, in the brief's order.
 import type { RoomConfig, RoomItem, RoomSection } from '../../../components/room/room';
+import type { Oklch } from '../../../lib/ambient';
 
 export const TITLE = 'Holy Cities';
 
@@ -157,7 +158,7 @@ export const ROWS: readonly Part[] = [
         rows: [
           ['candles'], // lead; the section's header, the full height of the screen on the dark ground
           ['goldWindow', 'tealScarf'], // goldWindow: lead, large
-          ['priest', 'candleProcession'],
+          ['priest', 'candleProcession'], // held at 96vh (ROW_MAX_VH), left-aligned, on the section's black
         ],
       },
       // slot `door`
@@ -166,8 +167,8 @@ export const ROWS: readonly Part[] = [
         heading: 'The Western Wall',
         label: null,
         rows: [
-          ['soldier', 'prayerShawl'], // soldier: lead
-          ['threeMen', 'handOnWall', 'manOnPhone'],
+          ['soldier', 'prayerShawl', 'threeMen'], // soldier: lead
+          ['handOnWall', 'manOnPhone'],
         ],
       },
     ],
@@ -196,9 +197,9 @@ export const ROWS: readonly Part[] = [
         heading: 'The dome',
         label: "14 APRIL 2025 · ST PETER'S",
         rows: [
-          ['insideDome', 'squareFromTop'],
-          ['romeFromTop', 'porticoCeiling'],
-          ['domeFromGardens', 'museumStair'],
+          ['insideDome', 'porticoCeiling'],
+          ['squareFromTop'], // alone, at full column width
+          ['domeFromGardens', 'romeFromTop', 'museumStair'], // the two talls either side of the wide
         ],
       },
       // slot `dome` (after the photographs, never before)
@@ -279,6 +280,13 @@ const TRIPS = ['rome-first', 'jerusalem', 'rome-second', 'florence', 'vienna', '
 /** A row's height cap set high enough never to bind: every row spans the photo column, as the brief asks. */
 const ROW_SPAN_VH = 1000;
 
+/**
+ * The one row held under the window, keyed by its first photograph: the priest beside the candle procession would
+ * be 97vh at 2000×1200. At 96vh it stops about 20 px short of the column's right edge, on the Holy Sepulchre's black,
+ * left-aligned with the row above (_HolyCities.astro). Every other row is under 96vh at its full width.
+ */
+const ROW_MAX_VH: Partial<Record<PhotoName, number>> = { priest: 96 };
+
 const held = new Set<PhotoName>(HOLD);
 
 /** A group's rows as room items, the held photographs left out (their row closes up): one photograph spans the column. */
@@ -286,8 +294,24 @@ function rowItems(rows: RowGroup['rows']): RoomItem[] {
   return rows
     .map((r) => r.filter((n) => !held.has(n)))
     .filter((r) => r.length > 0)
-    .map((r): RoomItem => (r.length === 1 ? { kind: 'photo', id: PHOTO[r[0]] } : { kind: 'row', maxVh: ROW_SPAN_VH, cells: r.map((n) => ({ id: PHOTO[n] })) }));
+    .map((r): RoomItem => (r.length === 1 ? { kind: 'photo', id: PHOTO[r[0]] } : { kind: 'row', maxVh: ROW_MAX_VH[r[0]] ?? ROW_SPAN_VH, cells: r.map((n) => ({ id: PHOTO[n] })) }));
 }
+
+/**
+ * The ground: black (the candles photograph's own edge; its top, right and bottom rows are 0 0 0) from the top of the
+ * page to the end of the Church of the Holy Sepulchre, behind the opener, the labels, the candles and the two rows, so
+ * none of those dark photographs stands as a box on another ground. From the Western Wall on, the shared ground tinted
+ * by the photographs in view, reached across a gap of 60vh where the `door` slot sits: the colour moves only as that
+ * gap crosses the top of the screen, after the Holy Sepulchre has left it (RoomSection.groundColor, ground.ts).
+ */
+const BLACK: Oklch = { l: 0, c: 0, h: 0 };
+const ON_BLACK = new Set(['opener', 'jerusalem', 'holy-sepulchre']);
+const GAP_VH: Record<string, number> = { 'western-wall': 60 };
+const ground = (id: string): Pick<RoomSection, 'ground' | 'groundColor' | 'gap'> => ({
+  ground: 'dark',
+  ...(ON_BLACK.has(id) ? { groundColor: BLACK } : {}),
+  ...(GAP_VH[id] ? { gap: { vh: GAP_VH[id] } } : {}),
+});
 
 const slotsAfter = (anchor: string): RoomItem[] =>
   Object.entries(SLOTS)
@@ -295,22 +319,23 @@ const slotsAfter = (anchor: string): RoomItem[] =>
     .map(([name]): RoomItem => ({ kind: 'slot', name }));
 
 /**
- * One section per anchor, in the brief's order, on the one dark ground. A part takes its label (the brief's, else its
- * name) as the section's divider; a section inside a part takes its own as a sub-label; a part with no rows of its own
- * is its divider alone, directly over its first section's. The slots close their sections; the colophon ends the room.
+ * One section per anchor, in the brief's order, on the dark ground (black to the end of the Holy Sepulchre). A part
+ * takes its label (the brief's, else its name) as the section's divider; a section inside a part takes its own as a
+ * sub-label; a part with no rows of its own is its divider alone, directly over its first section's. The slots close
+ * their sections; the colophon ends the room.
  */
 export function holyCitiesLayout(): RoomSection[] {
   const out: RoomSection[] = [];
   for (const part of ROWS) {
     if (part.anchor === 'opener') {
-      out.push({ id: part.anchor, ground: 'dark', items: rowItems(part.rows) });
+      out.push({ id: part.anchor, ...ground(part.anchor), items: rowItems(part.rows) });
       continue;
     }
-    out.push({ id: part.anchor, label: part.label ?? part.heading, ground: 'dark', items: [...rowItems(part.rows), ...slotsAfter(part.anchor)] });
+    out.push({ id: part.anchor, label: part.label ?? part.heading, ...ground(part.anchor), items: [...rowItems(part.rows), ...slotsAfter(part.anchor)] });
     for (const sec of part.sections)
-      out.push({ id: sec.anchor, ground: 'dark', items: [{ kind: 'label', text: sec.label ?? sec.heading }, ...rowItems(sec.rows), ...slotsAfter(sec.anchor)] });
+      out.push({ id: sec.anchor, ...ground(sec.anchor), items: [{ kind: 'label', text: sec.label ?? sec.heading }, ...rowItems(sec.rows), ...slotsAfter(sec.anchor)] });
   }
-  out.push({ id: 'colophon', ground: 'dark', items: [{ kind: 'slot', name: 'colophon' }] });
+  out.push({ id: 'colophon', ...ground('colophon'), items: [{ kind: 'slot', name: 'colophon' }] });
   return out;
 }
 
@@ -324,10 +349,12 @@ export function holyCitiesRoom(): RoomConfig {
     trips: TRIPS,
     ambient: 'palette-live',
     // The ground stays dark under the photographs (the brief: calm and reverent), held at the Abisko
-    // nights' clamps. It still turns with the photographs in view (black at the Holy Sepulchre, warm on Palm Sunday,
-    // blue-grey in Florence and Rome at dusk), and the step from the opener's brown to the candles' black stays small.
+    // nights' clamps. Black to the end of the Holy Sepulchre (`ground` above); from the Western Wall on it turns with
+    // the photographs in view (warm on Palm Sunday, blue-grey in Florence and Rome at dusk).
     night: { maxL: 0.17, maxC: 0.045 },
     captionClears: true,
+    // The rail names a photograph only while at least a quarter of it is on screen; with none, the caption is empty.
+    captionMinShare: 0.25,
     map: 'blank',
     cameraClockNote: CAMERA_CLOCK,
     layout: holyCitiesLayout(),

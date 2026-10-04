@@ -1,11 +1,13 @@
 ---
 // The Holy Cities room page (index.astro renders it). The opener, then the parts in the brief's order, each section
 // under its anchor (_room.ts holds the rows): the sites of Jerusalem, Rome and the Vatican, and Florence, then the
-// street, then the churches elsewhere, and the colophon. One dark ground, tinted by the photographs in view
-// (components/room/ground.ts). The brief's slots (door, square, dome, duomo) are named and empty, of no height, so
-// later stages mount into them without moving anything. No generated layer yet, and none ever on 21 April.
+// street, then the churches elsewhere, and the colophon. The ground is black to the end of the Holy Sepulchre, then
+// dark and tinted by the photographs in view (_room.ts `ground`, components/room/ground.ts). The brief's slots (door,
+// square, dome, duomo) are named and empty, of no height, so later stages mount into them without moving anything. No
+// generated layer yet, and none ever on 21 April.
 import Room from '../../../components/room/Room.astro';
 import { initialAmbient, visitDates } from '../../../components/room/room';
+import { oklchToHex } from '../../../lib/ambient';
 import { content } from '../../../lib/content';
 import Colophon from './_Colophon.astro';
 import { COVER, HOLD, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
@@ -14,6 +16,9 @@ const room = holyCitiesRoom();
 // Only the room's own photographs reach the room (its trips hold many more; the held one stays out of the payload too).
 const photos = content.photos.filter((p) => SHOWN.includes(p.id));
 const amb = initialAmbient(room, photos.filter((p) => p.id === COVER));
+// The page is served on the opener's ground (black), so nothing else shows before the room's script runs.
+const opener = room.layout?.[0]?.groundColor;
+const startHex = opener ? oklchToHex(opener) : amb.hex;
 const title = 'Holy Cities · Photography · Jack Riddle';
 
 // The rail's dates: for each section, the first and last local date of its photographs (a part: of all its
@@ -42,11 +47,11 @@ const dev = import.meta.env.DEV;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content={amb.hex} />
+    <meta name="theme-color" content={startHex} />
     <title>{title}</title>
     {headCss && <style is:inline set:html={headCss} />}
   </head>
-  <body style={`background:${amb.hex}`}>
+  <body style={`background:${startHex}`}>
     <Room room={room} photos={photos}>
       {/* The rail under the title: the dates of the part in view (the instrument's place; no instrument yet). */}
       <p slot="instrument" class="hc-when" data-hc-when>{dates.opener}</p>
@@ -200,10 +205,15 @@ const dev = import.meta.env.DEV;
       margin-top: 12px;
     }
     /* The candles, the Holy Sepulchre's header: the full height of the screen at the column's left edge. Its own
-       edges are black, and so is the ground beside it while it fills the screen (its ambient is black). */
+       edges are black, and so is the ground round it (the section's fixed ground, _room.ts). */
     .room[data-room='holy-cities'] .visit#holy-sepulchre > .photo .photo__stage {
       width: min(100%, calc(100vh * var(--ar)));
       margin: 0;
+    }
+    /* The section's rows start at the column's left edge: the priest beside the candle procession, held at 96vh, ends
+       about 20 px short of the right edge at 2000×1200, on the black, rather than centred. */
+    .room[data-room='holy-cities'] .visit#holy-sepulchre > .row {
+      margin-left: 0;
     }
   }
 </style>
