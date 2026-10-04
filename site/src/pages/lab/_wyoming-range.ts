@@ -25,7 +25,9 @@
 // of the room one row of real pixels from that part's photographs (which photograph and which pixel row is in the
 // file), and the tree line cut from the photographs' cottonwoods. The row is pulled down the page from the feet of
 // the trees. The same hand goes up: the stretch replay pulls the row of IMG_3307 that Jack pulled himself up over the
-// sky and lets it go, and a click or a resting pointer pulls a bundle of columns up where it is.
+// sky and lets it go, and a click (or a tap) pulls a bundle of columns up where it is. Nothing else pulls: a pointer
+// that only rests on the ground does nothing, and a pull, once made, rises, holds and lets go on its own clock,
+// wherever the pointer goes afterwards.
 //
 //   const range = createRange(canvas, { mode: 'passage' });
 //   range.lapse('sundown');                       // or null to stop
@@ -33,7 +35,9 @@
 //   range.setLand('stretch', 'flat');             // the land: a part's row ('soft' is the plain floor it replaces);
 //                                                 // a change of part crosses in about a second
 //   range.setCalm(0, { x: 0, y: 0, w: 340, h: 1200, feather: 150 });   // where text sits on the ground (CSS px)
-//   range.setCalm(2, { x, y, w, h, haze: 1, ink: 'sky' });             // text lying on the scene itself: mist under it
+//   range.setCalm(2, { x, y, w, h, haze: 1, ink: 'sky', hold: 0 });    // text lying on the scene itself: the range and
+//                                                 // the trees under it go into haze only as far as its ink needs;
+//                                                 // the open sky is never touched; on the land, calmed columns
 //   range.runTo('2025-08-10T21:20', 4.5);         // the clock runs forward to an instant (no cross-fade) and holds
 //   range.pull(600, 240);                         // pull a bundle of columns up at x (to y, if y is in the sky)
 //   range.setStretch(1);                          // hold the sky stretched (0 lets it go)
@@ -43,6 +47,11 @@
 // Inks, set as custom properties on the canvas's parent (or opts.inkTarget): --range-ink (small text over the sky
 // just above the range), --range-ink-sky (the upper sky), --range-ink-land (text on the land inside a calm
 // rectangle), --range-ink-title (the replay's title: one ink for the whole replay, LAPSES[name].title).
+// --range-ink-sky is decided from the sky as it is drawn where a rail stands (its upper left), never the other way
+// round: nothing is painted into the open sky for an ink. It is the dark ink while the sky is light and the pale one
+// once it is dark, and changes once, at the minute the two read equally well; either is taken toward pure black or
+// white for the few minutes round that change in which the room's own navy or cream would fall under 4.5:1. Whether
+// it is the dark or the light one is also written as data-range-sky ("dark" | "light") on the same element.
 //
 // Reduced motion, widths under 960 px, the governor's last tier and ?still get one still frame of each replay (the
 // sundown at the minute the sun meets the ridge, the stretch at its fullest); a click there draws a finished pull
@@ -83,16 +92,27 @@ export interface CalmRect {
    *  land's (--range-ink-land: text that scrolls over the scene takes the one or the other by where it is; a change
    *  between them eases), or hold one (default 'auto') */
   ink?: 'auto' | 'sky' | 'land' | 'light' | 'dark';
-  /** haze, 0..1 (default 0): the rectangle is mist as well. The range's faces and the trees lift toward the sky's
-   *  colour, the columns calm further, and everything inside is held light or dark enough for the ink. */
+  /** haze, 0..1 (default 0): the range's faces and the trees under the rectangle go into the air in front of them,
+   *  only as far as its ink needs (ground that already reads is not touched; the open sky never is), and the land's
+   *  columns calm further. */
   haze?: number;
+  /** the hold on the land, 0..1 (default 1): every column inside is made light enough, or dark enough, for the
+   *  ink. 0: calmed columns and nothing more (the words take the land's own ink: landInkAt). */
+  hold?: number;
+  /** how far the haze feathers beyond the rectangle, CSS px, where that is less than `feather` (a rail: its calm
+   *  eases away far out, as the stretch's curtain parts round it, but the range is lifted only under its words) */
+  hazeFeather?: number;
+  /** the ink the page's words really wear over this rectangle, when the page decides it itself (a black over the
+   *  range, the land's ink from landInkAt): whether it is a dark ink, and its relative luminance (0..1). The haze
+   *  under the words is then only what that ink needs. */
+  wear?: { dark: boolean; lum: number };
   /** how many times further the feather runs sideways than up and down (default 1) */
   spread?: number;
   /** how broken the feather's edge is, 0..1 (default 0; a field fixed in the scene) */
   ragged?: number;
 }
 /** calm rectangles a range can hold at once */
-export const CALM_SLOTS = 8;
+export const CALM_SLOTS = 12;
 
 export interface PullOptions {
   /** selectors (comma separated) of things that answer the pointer themselves, added to PULL_IGNORE */
@@ -116,7 +136,7 @@ export interface RangeOptions {
   finder?: boolean;
   /** the land: 'soft' (the plain floor, the default) or a part's stretched row */
   land?: 'soft' | LandPart;
-  /** clicks and a resting pointer pull columns up (default: on); `ignore` adds selectors that answer the pointer themselves */
+  /** a click or a tap pulls columns up (default: on); `ignore` adds selectors that answer the pointer themselves */
   pull?: boolean | PullOptions;
   /** where the inks are set as custom properties (default: the canvas's parent) */
   inkTarget?: HTMLElement;
@@ -151,11 +171,15 @@ export interface Range {
    *  scroll); `wake()` starts the frames again. null stops it. */
   setTracker(fn: ((now: number) => boolean) | null): void;
   wake(): void;
-  /** is the sky, as it stands, light (or dark) enough everywhere for its ink without help? */
-  skySafe(): boolean;
-  /** the ink for words lying on the land between two x of the canvas (CSS px): dark on a light stretch of the row,
-   *  light on a dark one (what a rectangle with ink 'land' is held for) */
-  landInkAt(x0: number, x1: number): 'dark' | 'light';
+  /** the ink for words lying on the land between two x of the canvas (CSS px), from the row's broad colour there in
+   *  this light: dark on a light stretch, light on a dark one; `css` is the colour to wear (the room's navy or cream,
+   *  or nearer pure black or white where those would fall under 4.5:1 on that ground). `shaded`: the words lie at
+   *  the land's top, where the trees' shade is on it (the ink allows for ground about half as light). */
+  landInkAt(x0: number, x1: number, shaded?: boolean): { dark: boolean; css: string; lum: number };
+  /** the highest ground (the skyline, or the tree line where that stands higher) between two x of the canvas: CSS px from its top */
+  groundTopAt(x0: number, x1: number): number;
+  /** the sky's ink as it stands: is it the dark one, its colour, its relative luminance */
+  skyInk(): { dark: boolean; css: string; lum: number };
   /** is the scene a still one (reduced motion, a narrow window, the governor's last tier as of the last change of scene) */
   still(): boolean;
   /** pull a bundle of columns up at x (CSS px on the canvas); to y if y is above the tree line */
@@ -170,7 +194,7 @@ export interface Range {
   hit(clientX: number, clientY: number, target?: Element | null): boolean;
   /** for checks: frames drawn so far, seconds into the replay's pass, the instant shown (ms, UTC), pulls alive, pulls
    *  made, the replay, the land's row, the land's ink and the luminance it was decided from */
-  stats(): { draws: number; clock: number; instant: number; pulls: number; pulled: number; lapse: LapseName | null; land: string; inkLand: string; landL: number; running: boolean; calm: number; rects: (CalmRect | null)[] };
+  stats(): { draws: number; clock: number; instant: number; pulls: number; pulled: number; lapse: LapseName | null; land: string; inkLand: string; landL: number; running: boolean; calm: number; rects: (CalmRect | null)[]; inkSky: string; skyL: [number, number]; sunAlt: number };
   destroy(): void;
   readonly ready: Promise<void>;
 }
@@ -270,6 +294,51 @@ const LAND_MS = 1000;
 /** the inks */
 export const INK_DARK = '#101a2c';
 export const INK_LIGHT = '#f3efe6';
+/** the sky's inks (the upper sky: a rail, a title) */
+const INK_SKY_DARK = '#0f1828';
+const INK_SKY_LIGHT = '#f1ece0';
+/** the contrast asked of an ink on the ground it lies on: 4.5:1, and a little over for the display's coding */
+const CONTRAST = 4.6;
+/** the contrast an ink's own colour is chosen for (more: a rail's small words are drawn at 0.86 to 0.92 of their ink) */
+const INK_CONTRAST = 5.2;
+/** relative luminance (WCAG) of a #rrggbb colour */
+function hexLum(hex: string): number {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (v: number) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+  return 0.2126 * f(((n >> 16) & 255) / 255) + 0.7152 * f(((n >> 8) & 255) / 255) + 0.0722 * f((n & 255) / 255);
+}
+/** an ink and the four steps from it to pure black or white, with their luminances (a few steps, so a page's text
+ *  changes colour a few times in a replay and not every frame) */
+function ladder(base: string, to: 0 | 255): { css: string; lum: number }[] {
+  const n = parseInt(base.slice(1), 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  return [0, 0.25, 0.5, 0.75, 1].map((t) => {
+    const css = '#' + ch.map((c) => Math.round(c + (to - c) * t).toString(16).padStart(2, '0')).join('');
+    return { css, lum: hexLum(css) };
+  });
+}
+const SKY_DARKS = ladder(INK_SKY_DARK, 0);
+const SKY_LIGHTS = ladder(INK_SKY_LIGHT, 255);
+const LAND_DARKS = ladder(INK_DARK, 0);
+const LAND_LIGHTS = ladder(INK_LIGHT, 255);
+/** the least luminance a dark ink reads on at CONTRAST:1, or the most a light one does */
+const needOf = (inkLum: number, dark: boolean): number => (dark ? CONTRAST * (inkLum + 0.05) - 0.05 : (inkLum + 0.05) / CONTRAST - 0.05);
+/**
+ * The ink for words on a ground whose luminance runs from lo to hi: the dark one if the darkest of the ground carries
+ * a black as well as the lightest carries a white, else the light one; and of that ink the room's own colour, or the
+ * first step toward black (or white) that reads at CONTRAST:1 on the worst of the ground.
+ */
+function inkFor(lo: number, hi: number, darks: { css: string; lum: number }[], lights: { css: string; lum: number }[]): { dark: boolean; css: string; lum: number } {
+  const dark = (lo + 0.05) * (hi + 0.05) >= 1.05 * 0.05;
+  if (dark) {
+    const most = (lo + 0.05) / INK_CONTRAST - 0.05;
+    const k = darks.find((d) => d.lum <= most) ?? darks[darks.length - 1];
+    return { dark, css: k.css, lum: k.lum };
+  }
+  const least = INK_CONTRAST * (hi + 0.05) - 0.05;
+  const k = lights.find((d) => d.lum >= least) ?? lights[lights.length - 1];
+  return { dark, css: k.css, lum: k.lum };
+}
 
 /** The stretch replay's columns, seconds into its pass: [the sweep's front, the letting go, held, seconds]. */
 function stretchUp(clock: number): [number, number, number, number] {
@@ -296,9 +365,10 @@ function landRows() {
   if (rowBytes) return rowBytes;
   const R = ROW_NAMES.length;
   const sharp = new Uint8Array(ROW_N * R * 4);
-  const rows = stretchData.rows as Record<string, { rgb?: string }>;
+  const rows = stretchData.rows as Record<string, { rgb?: string; same_as?: string }>;
   ROW_NAMES.forEach((name, r) => {
-    const b64 = rows[name]?.rgb;
+    // (a part with no pixels of its own is another part's row: the evening is the flat's, lit by its own hour)
+    const b64 = rows[name]?.rgb ?? rows[rows[name]?.same_as ?? '']?.rgb;
     if (!b64) {
       for (let i = 0; i < ROW_N; i++) sharp.set([120, 110, 80, 255], (r * ROW_N + i) * 4);
       return;
@@ -347,9 +417,24 @@ function blurRow(r: number): void {
     broad[o + 3] = 255;
   }
 }
-/** The mean linear colour of a row's broad version between two shares of the canvas's width. */
-function rowMean(r: number, u0: number, u1: number): RGB {
+/** A row that is laid along the page in two parts (its record's `anchor`): its first `texels` over the first `px`
+ *  CSS px of the canvas, whatever the canvas's width, a pixel of the photograph to a pixel of the page; the rest over
+ *  the rest. (The ridge: its pale crest under the rail and the words of the column at every window width.) */
+const ROW_ANCHOR: ({ share: number; px: number } | null)[] = ROW_NAMES.map((name) => {
+  const a = (stretchData.rows as Record<string, { anchor?: { texels: number; px: number } }>)[name]?.anchor;
+  return a ? { share: a.texels / ROW_N, px: a.px } : null;
+});
+/** how a row lies along a canvas of this width: up to this share of the width (0) it shows this share of the row (1) */
+function rowMap(r: number, cssW: number): [number, number] {
+  const a = ROW_ANCHOR[r];
+  return a ? [Math.min(0.9, Math.max(0.2, a.px / Math.max(1, cssW))), a.share] : [0.5, 0.5];
+}
+const alongRow = (u: number, m: [number, number]): number => (u < m[0] ? u * (m[1] / m[0]) : m[1] + (u - m[0]) * ((1 - m[1]) / (1 - m[0])));
+/** The mean linear colour of a row's broad version between two shares of the canvas's width (`m`: how the row lies along it). */
+function rowMean(r: number, u0: number, u1: number, m: [number, number] = [0.5, 0.5]): RGB {
   const { mean } = landRows();
+  u0 = alongRow(u0, m);
+  u1 = alongRow(u1, m);
   const a = Math.max(0, Math.floor(u0 * BROAD_N));
   const b = Math.min(BROAD_N, Math.max(a + 1, Math.ceil(u1 * BROAD_N)));
   const acc: RGB = [0, 0, 0];
@@ -472,8 +557,11 @@ const SHADOW = K([[1, '#93a0bb'], [-1.5, '#6f7fa2'], [-4, '#4f5f86'], [-7, '#344
 // Cloud: its lit colour by the sun's height as the cloud sees it, and its shaded underside.
 const CLOUD_LIT = K([[40, '#fbfcfd'], [10, '#fdf6ea'], [5, '#ffe6c4'], [2, '#ffcb96'], [0, '#ff9f73'], [-2, '#f0806f'], [-3.5, '#c46a80'], [-5, '#7a5f8c'], [-7, '#3e4672'], [-10, '#1c2748'], [-18, '#0b1124']]);
 const CLOUD_DARK = K([[40, '#93a3ba'], [10, '#8997b0'], [4, '#74809c'], [0, '#5d6787'], [-3, '#454f72'], [-6, '#2c375a'], [-10, '#172142'], [-18, '#090f20']]);
-const LAND_LIGHT: Key<RGB>[] = [[40, [1.0, 1.0, 1.0]], [15, [1.0, 0.97, 0.92]], [7, [0.92, 0.82, 0.68]], [3, [0.70, 0.56, 0.44]], [0.5, [0.40, 0.36, 0.36]], [-1.5, [0.27, 0.27, 0.33]], [-4, [0.15, 0.17, 0.25]], [-7, [0.075, 0.09, 0.15]], [-12, [0.022, 0.03, 0.058]], [-18, [0.008, 0.011, 0.024]]];
-const LAND_SHADE: Key<RGB>[] = [[40, [0.36, 0.40, 0.50]], [7, [0.33, 0.36, 0.45]], [0.5, [0.27, 0.28, 0.35]], [-1.5, [0.22, 0.23, 0.30]], [-4, [0.14, 0.16, 0.24]], [-7, [0.075, 0.09, 0.15]], [-12, [0.022, 0.03, 0.058]], [-18, [0.008, 0.011, 0.024]]];
+// The land's light: in the sun (warm and strong through the last hour of it: the eye, and a camera, open up for a
+// low sun) and out of it (the sky's own light: cool, and as bright as the sky above it is, so the land goes to dusk
+// and to dark with the sky and not before it). From 15 degrees up both are as they were at the galleries' hours.
+const LAND_LIGHT: Key<RGB>[] = [[40, [1.0, 1.0, 1.0]], [15, [1.0, 0.97, 0.92]], [10, [1.06, 0.93, 0.76]], [7, [1.07, 0.89, 0.67]], [4, [1.0, 0.78, 0.54]], [2, [0.86, 0.64, 0.45]], [0.5, [0.58, 0.46, 0.40]], [-1.5, [0.30, 0.31, 0.40]], [-4, [0.15, 0.185, 0.30]], [-7, [0.068, 0.09, 0.17]], [-12, [0.02, 0.03, 0.062]], [-18, [0.008, 0.011, 0.024]]];
+const LAND_SHADE: Key<RGB>[] = [[40, [0.36, 0.40, 0.50]], [15, [0.36, 0.40, 0.50]], [7, [0.41, 0.44, 0.53]], [3, [0.43, 0.45, 0.54]], [0.5, [0.38, 0.40, 0.50]], [-1.5, [0.29, 0.32, 0.43]], [-4, [0.15, 0.185, 0.30]], [-7, [0.068, 0.09, 0.17]], [-12, [0.02, 0.03, 0.062]], [-18, [0.008, 0.011, 0.024]]];
 
 const EAST_HORIZON = record.first_light.table.map((r) => r.horizon_deg);
 
@@ -507,17 +595,28 @@ interface Look {
   cloudDark: RGB;
   cloudRim: RGB;
   landLight: RGB;
+  /** the light on the tree line (against a low sun the trees are near silhouettes; the land is not) */
+  treeLight: RGB;
   /** the stretched land: its contrast, and how far the trees' shade lies on it (px of a 1,200 px canvas) */
   landFx: [number, number];
   /** ink for small text over the sky just above the range */
   ink: string;
-  /** ink for a title in the upper sky */
+  /** ink for words in the upper sky (a rail, a title): its colour, whether it is the dark one, its luminance */
   inkSky: string;
-  /** the sky needs no help for that ink anywhere on the canvas */
-  skySafe: boolean;
+  skyDark: boolean;
+  inkSkyL: number;
+  /** the sky's luminance where a rail's lines stand, as drawn (the upper and the lower of them): what the ink is decided from */
+  skyL: [number, number];
 }
 
-function lookAt(ms: number, yaw: number): Look {
+const airmassAt = (e: number): number => {
+  const x = Math.max(e, 0);
+  return 1 / (Math.sin((x * Math.PI) / 180) + 0.15 * Math.pow(x + 3.885, -1.253));
+};
+
+/** `eye`: the view (its yaw and width), and the elevation angle (true degrees) of the canvas's top edge */
+function lookAt(ms: number, eye: { yaw: number; hfov: number; top: number }): Look {
+  const yaw = eye.yaw;
   const w = weatherAt(ms);
   const sun = sunAt(ms, VIEWPOINT.lat, VIEWPOINT.lon, 78.6, w.tempC);
   const alt = sun.app;
@@ -566,22 +665,52 @@ function lookAt(ms: number, yaw: number): Look {
   const cloudRim = scale3(glowCol, 0.55 * rimK);
   const veil = 0.07 * w.high * w.high;
 
-  // the land: in the sun or in the range's shadow; against a low sun it is exposed for the sky, and goes dark
+  // the land: in the sun or in the range's shadow. The sun leaves it over some minutes as it goes behind the range
+  // (the range's shadow crosses the flat; the land is not one point), not in the moment the disc is covered.
   const lit = keyed(LAND_LIGHT, alt);
   const shade = keyed(LAND_SHADE, alt);
+  const clearLand = sun.az > PANO.bearing_from && sun.az < PANO.bearing_to ? sstep(-0.9, 0.9, alt - skylineAt(sun.az)) : clear;
+  const landLight = mix3(shade, lit, clearLand * direct);
+  // the trees stand against a low sun and are near silhouettes under it (the land at their feet is lit along its length)
   const against = 1 - 0.5 * front * lowSun * day;
-  const landLight = scale3(mix3(shade, lit, clear * direct), against);
+  const treeLight = scale3(landLight, against);
   // the stretched land: more contrast and a longer shade under the trees as the sun gets low, flatter at midday
   const landFx: [number, number] = [0.9 + 0.24 * lowSun * day, 9 + 62 * lowSun * day * (0.35 + 0.65 * front)];
 
   // ink over the sky above the range: dark while that sky is bright
   const behind = lum(skyHor) + (front > 0.5 ? glow[2] * 0.5 : 0);
   const ink = behind > 0.16 ? '#101a2c' : '#efe9dc';
-  const upper = lum(mix3(skyTop, skyHor, 0.45)) + 0.25 * w.high * day * 0.2;
-  // (the line between the two inks: where the sky under a title is as far from the one's reach as from the other's)
-  const inkSky = upper > 0.185 ? '#0f1828' : '#f1ece0';
-  // the darkest sky a canvas shows is well up it, the lightest at the horizon (with the sun's glow and the arch)
-  const skySafe = upper > 0.185 ? lum(mix3(skyTop, skyHor, 0.22)) >= 0.26 : lum(skyHor) + glow[2] * 0.6 + glow[0] * 0.3 + archK * 0.3 <= 0.12;
+  // The sky's ink, from the sky as the shader draws it (its skyBase, here in step) at the two heights a rail's
+  // small lines stand at, at the canvas's left: the gradient, the twilight arch, the earth's shadow and its belt,
+  // the sun's wide glow, and the cloud as a veil of its amount. Nothing is painted into the sky for the ink; the ink
+  // follows the sky.
+  const archCol = keyed(ARCH, alt);
+  const beltCol = keyed(BELT, alt);
+  const shadowCol = keyed(SHADOW, alt);
+  const beltTop = Math.max(0.2, -alt * 0.9 + 0.4);
+  const sunV = skyVector(sun.az, alt);
+  const skyLum = (bearing: number, e: number): number => {
+    const k = 1 - Math.exp(-turb * airmassAt(e));
+    let c = mix3(skyTop, skyHor, k);
+    const daz = Math.abs(((((bearing - sun.az + 540) % 360) + 360) % 360) - 180);
+    c = mix3(c, archCol, archK * Math.exp(-daz / 32) * Math.exp(-Math.max(e, 0) / 4.6));
+    const anti = Math.exp(-(180 - daz) / 75);
+    c = mix3(c, shadowCol, beltK * 0.9 * anti * (1 - sstep(beltTop - 1.6, beltTop + 1.2, e)));
+    const be = (e - beltTop - 2.8 * 0.7) / 2.8;
+    c = mix3(c, beltCol, beltK * anti * Math.exp(-be * be));
+    const v = skyVector(bearing, e);
+    const g = (Math.acos(Math.min(1, Math.max(-1, v[0] * sunV[0] + v[1] * sunV[1] + v[2] * sunV[2]))) * 180) / Math.PI;
+    let L = lum(c) + lum(glowCol) * glow[2] * Math.exp(-g / glow[3]) * (0.45 + 0.55 * k);
+    // cloud, as much as there is of it, toward its lit colour (thin high cloud) and its mean (the middle deck)
+    L += (lum(cloudLit) - L) * 0.22 * w.high + (0.5 * (lum(cloudLit) + lum(cloudDark)) - L) * 0.3 * w.mid;
+    // (the shader's soft shoulder; and as painted it measures a twentieth under this: the display's coding)
+    return 0.95 * (L > 0.82 ? 0.82 + 0.18 * (1 - Math.exp(-(L - 0.82) / 0.18)) : L);
+  };
+  const railBearing = yaw - eye.hfov * 0.42;
+  const la = skyLum(railBearing, eye.top * 0.93);
+  const lb = skyLum(railBearing, eye.top * 0.45);
+  const skyL: [number, number] = [Math.min(la, lb), Math.max(la, lb)];
+  const sky = inkFor(skyL[0], skyL[1], SKY_DARKS, SKY_LIGHTS);
 
   const discK = keyed<number>([[60, 1], [8, 1], [3, 0.92], [0, 0.72], [-0.6, 0]], alt);
   return {
@@ -599,11 +728,11 @@ function lookAt(ms: number, yaw: number): Look {
     turb,
     glowCol,
     glow,
-    archCol: keyed(ARCH, alt),
+    archCol,
     arch: [archK, 32, 4.6],
-    beltCol: keyed(BELT, alt),
-    shadowCol: keyed(SHADOW, alt),
-    belt: [beltK, Math.max(0.2, -alt * 0.9 + 0.4), 2.8, beltK * 0.9],
+    beltCol,
+    shadowCol,
+    belt: [beltK, beltTop, 2.8, beltK * 0.9],
     hazeCol,
     haze: [density, 1900, 0.2 * day, 1.0],
     rays,
@@ -614,10 +743,13 @@ function lookAt(ms: number, yaw: number): Look {
     cloudDark,
     cloudRim,
     landLight,
+    treeLight,
     landFx,
     ink,
-    inkSky,
-    skySafe,
+    inkSky: sky.css,
+    skyDark: sky.dark,
+    inkSkyL: sky.lum,
+    skyL,
   };
 }
 
@@ -639,7 +771,7 @@ const UNIFORMS = [
   'uRes', 'uView', 'uPano', 'uPanoSize', 'uCode', 'uEye', 'uA', 'uB', 'uLine', 'uNoise', 'uRows', 'uBroad', 'uTrees', 'uSeed', 'uFade', 'uSunDir',
   'uSun', 'uSunCol', 'uAmbCol', 'uLight', 'uEast', 'uSkyTop', 'uSkyHor', 'uTurb', 'uGlowCol', 'uGlow', 'uArchCol', 'uArch', 'uBeltCol',
   'uShadowCol', 'uBelt', 'uHazeCol', 'uHaze', 'uRays', 'uCloud', 'uWind', 'uWindDir', 'uCloudLit', 'uCloudDark', 'uCloudRim', 'uLandA',
-  'uLandLight', 'uDetail', 'uRowsA', 'uLandFx', 'uTreesA', 'uUp', 'uPullN', 'uPull', 'uPullK', 'uCalm', 'uCalmB', 'uCalmC', 'uCalmN', 'uRowN', 'uSharp',
+  'uLandLight', 'uTreeLight', 'uDetail', 'uRowsA', 'uRowMap', 'uLandFx', 'uTreesA', 'uUp', 'uPullN', 'uPull', 'uPullK', 'uCalm', 'uCalmB', 'uCalmC', 'uCalmD', 'uCalmN', 'uRowN', 'uSharp',
 ] as const;
 type U = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
 
@@ -674,10 +806,8 @@ interface Pull {
   width: number; // half width, CSS px
   seed: number;
   born: number; // ms
-  /** ms at which it was let go (Infinity while held) */
+  /** ms at which it lets go (set when it is made: its rise and its hold; Infinity only for a pinned capture) */
   released: number;
-  /** a resting pointer's pull: it grows while the pointer rests */
-  hover: boolean;
   /** drawn finished and faded, no growth (reduced motion, the still tier) */
   still: boolean;
 }
@@ -689,9 +819,9 @@ const PULL_HOLD_MS = 8000;
 const PULL_RELEASE_MS = 3000;
 const PULL_MAX = 6; // held at once; one more and the oldest lets go early
 const PULL_SLOTS = 8;
-const REST_MS = 400;
-const REST_NEAR = 46;
 const CALM_MS = 600;
+/** the sky's ink changes over this long (the page's own text takes 0.4 s) */
+const INK_MS = 400;
 
 export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}): Range {
   const mode = opts.mode ?? 'passage';
@@ -743,8 +873,10 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   // a run: the clock going forward to an instant on its own (runTo)
   let run: { from: number; to: number; start: number; ms: number } | null = null;
   let tracker: ((now: number) => boolean) | null = null;
-  let lastSkySafe = true;
   let lastLandLight: RGB = [1, 1, 1];
+  let lastSky = { dark: true, css: INK_SKY_DARK, lum: SKY_DARKS[0].lum };
+  let lastSkyL: [number, number] = [1, 1];
+  let lastSunAlt = 0;
 
   // the land: soft or the stretch (a share, eased), and which rows
   let stretchShare = 0;
@@ -780,6 +912,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   let skyWant = 1;
   let skyStart = 0;
   let landInkDark = true;
+  let landInkCss = INK_DARK;
   let landL = 0;
   // the land's ink as the shader holds the ground for it: 1 dark, 0 light, eased when it changes (never a flip)
   let inkK = 1;
@@ -938,21 +1071,13 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     }
     return [h, 1];
   }
-  /** a resting pointer's pull grows while it rests: its height and width at `now` */
-  function pullSize(p: Pull, now: number): [number, number] {
-    if (!p.hover) return [p.height, p.width];
-    const until = Math.min(now, p.released);
-    const t = Math.max(0, (until - p.born) / 1000);
-    return [Math.min(p.height, 70 + 95 * t), Math.min(p.width, 16 + 9 * t)];
-  }
-  function addPull(x: number, y: number | undefined, hover: boolean, now = performance.now()): Pull {
+  function addPull(x: number, y: number | undefined, now = performance.now()): Pull {
     const v = view();
     // to the pointer if it is in the sky; otherwise most of the way up the sky
     const room = v.landTopY;
     let height = room * 0.64;
     if (y !== undefined && y < v.landTopY - 60) height = Math.max(90, v.landTopY - y + 26);
-    if (hover) height = Math.max(height, room * 0.8);
-    const p: Pull = { x, height, width: hover ? 78 : 44 + 30 * Math.random(), seed: 1 + Math.random() * 300, born: now, released: hover ? Infinity : now + PULL_UP_MS + PULL_HOLD_MS, hover, still: isStill() };
+    const p: Pull = { x, height, width: 44 + 30 * Math.random(), seed: 1 + Math.random() * 300, born: now, released: now + PULL_UP_MS + PULL_HOLD_MS, still: isStill() };
     // the cap: one more than PULL_MAX held and the oldest lets go early
     const holding = pulls.filter((o) => o.released > now);
     if (holding.length >= PULL_MAX) holding[0].released = now;
@@ -976,6 +1101,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   const calmData = new Float32Array(CALM_SLOTS * 4);
   const calmB = new Float32Array(CALM_SLOTS * 4);
   const calmC = new Float32Array(CALM_SLOTS * 4);
+  const calmD = new Float32Array(CALM_SLOTS * 4);
   let calmN = 0;
 
   function draw(shot: Shot, look: Look, fade: number): void {
@@ -1018,7 +1144,9 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     // where a column is one canvas pixel shown as two of the screen's, give it back the contrast the enlargement takes
     g.uniform1f(u.uSharp, pinSharp >= 0 ? pinSharp : columnPx === 1 && perCss < 1.5 ? COLUMN_SHARPEN : 0);
     g.uniform3fv(u.uLandLight, look.landLight);
+    g.uniform3fv(u.uTreeLight, look.treeLight);
     g.uniform4f(u.uRowsA, rowA, rowB, rowMix, ROW_NAMES.length);
+    g.uniform4f(u.uRowMap, ...rowMap(rowA, cssW), ...rowMap(rowB, cssW));
     g.uniform4f(u.uLandFx, look.landFx[0], look.landFx[1], 0.5, ROW_SKY);
     // the tree line: the atlas runs the canvas's width; its feet stand a little below the land's top
     g.uniform4f(u.uTreesA, (canvas.width * stretchData.trees.height) / stretchData.trees.width, 15 * (canvas.height / 1200), 1, 0);
@@ -1030,6 +1158,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     g.uniform4fv(u.uCalm, calmData);
     g.uniform4fv(u.uCalmB, calmB);
     g.uniform4fv(u.uCalmC, calmC);
+    g.uniform4fv(u.uCalmD, calmD);
     g.uniform1f(u.uDetail, gov.tier >= 3 ? 0 : 1);
     if (fade < 1) g.enable(g.BLEND);
     else g.disable(g.BLEND);
@@ -1044,12 +1173,18 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     }
   }
 
-  /** Is the land between two x of the canvas light enough for the dark ink (the row's broad colour there, in this light)? */
-  function landDarkAt(x0: number, x1: number, light: RGB): boolean {
-    if (!(stretchShare > 0.5 || stretchWant > 0.5)) return lum([0.24 * light[0], 0.215 * light[1], 0.14 * light[2]]) >= 0.135;
+  /** The land's luminance between two x of the canvas: the row's broad colour there, in this light. */
+  function landLumAt(x0: number, x1: number, light: RGB): number {
+    if (!(stretchShare > 0.5 || stretchWant > 0.5)) return lum([0.24 * light[0], 0.215 * light[1], 0.14 * light[2]]);
     const u0 = clamp01(x0 / cssW);
-    const c = rowMean(rowMix > 0 ? rowB : rowA, u0, Math.max(u0 + 0.002, clamp01(x1 / cssW)));
-    return lum([c[0] * light[0], c[1] * light[1], c[2] * light[2]]) >= 0.135;
+    const r = rowMix > 0 ? rowB : rowA;
+    const c = rowMean(r, u0, Math.max(u0 + 0.002, clamp01(x1 / cssW)), rowMap(r, cssW));
+    return lum([c[0] * light[0], c[1] * light[1], c[2] * light[2]]);
+  }
+  /** Is the land there light enough for a dark ink? (as a black reads on it as well as a white does) */
+  function landDarkAt(x0: number, x1: number, light: RGB): boolean {
+    const L = landLumAt(x0, x1, light);
+    return inkFor(L, L, LAND_DARKS, LAND_LIGHTS).dark;
   }
   /** The ink for text on the land in a calm rectangle: dark on a light ground. Decided from the row's broad colour there and the light. */
   function landInk(look: Look): void {
@@ -1059,25 +1194,32 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     const u1 = r0 ? (r0.x + r0.w) / cssW : 1;
     let L: number;
     if (stretchShare > 0.5 || stretchWant > 0.5) {
-      const c = rowMean(rowMix > 0 ? rowB : rowA, clamp01(u0), clamp01(u1));
+      const r = rowMix > 0 ? rowB : rowA;
+      const c = rowMean(r, clamp01(u0), clamp01(u1), rowMap(r, cssW));
       L = lum([c[0] * look.landLight[0], c[1] * look.landLight[1], c[2] * look.landLight[2]]);
     } else L = lum([0.24 * look.landLight[0], 0.215 * look.landLight[1], 0.14 * look.landLight[2]]);
     // a rectangle that holds one ink (a title) decides it for the others while it is up: one ink for the land, so
     // no rectangle is held dark beside one held light
     const held = calm.find((c) => c.rect && c.want > 0 && (c.rect.ink === 'dark' || c.rect.ink === 'light'));
     if (held) landInkDark = held.rect!.ink === 'dark';
-    // otherwise by the ground's own light alone (no memory: the same ink whichever way the page was scrolled). The
-    // line is set between the room's grounds, not at the middle of the two inks' reach: the ridge's dark hillside
-    // (about 0.11 by its afternoon) takes the light ink; the river's and the flat's sage (0.15 to 0.18) the dark
-    else landInkDark = L >= 0.135;
+    // otherwise by the ground's own light alone (no memory: the same ink whichever way the page was scrolled): the
+    // ink that reads better on it, in the room's colour, or nearer black or white where that would not reach 4.5:1
+    // (nothing is lifted or darkened for it)
+    const which = inkFor(L, L, LAND_DARKS, LAND_LIGHTS);
+    const k = which.dark ? inkFor(L * 0.75, 1, LAND_DARKS, LAND_LIGHTS) : inkFor(0, L * 1.35, LAND_DARKS, LAND_LIGHTS);
+    if (!held) landInkDark = k.dark;
+    landInkCss = held ? (landInkDark ? INK_DARK : INK_LIGHT) : k.css;
     landL = L;
   }
 
   function announce(look: Look): void {
     const set = (name: string, value: string) => inkTarget?.style.setProperty(name, value);
     if (look.ink !== lastInk) set('--range-ink', (lastInk = look.ink));
-    if (look.inkSky !== lastInkSky) set('--range-ink-sky', (lastInkSky = look.inkSky));
-    const il = landInkDark ? INK_DARK : INK_LIGHT;
+    if (look.inkSky !== lastInkSky) {
+      set('--range-ink-sky', (lastInkSky = look.inkSky));
+      if (inkTarget) inkTarget.dataset.rangeSky = look.skyDark ? 'dark' : 'light';
+    }
+    const il = landInkCss;
     if (il !== lastInkLand) set('--range-ink-land', (lastInkLand = il));
     const it = lapse ? (LAPSES[lapse].title.ink === 'dark' ? INK_DARK : INK_LIGHT) : '';
     if (it !== lastInkTitle) {
@@ -1126,7 +1268,10 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       else moving = true;
     }
     lastLandLight = look.landLight;
-    const wantSky = look.inkSky === '#0f1828' ? 1 : 0;
+    lastSky = { dark: look.skyDark, css: look.inkSky, lum: look.inkSkyL };
+    lastSkyL = look.skyL;
+    lastSunAlt = look.sunAlt;
+    const wantSky = look.skyDark ? 1 : 0;
     if (wantSky !== skyWant) {
       skyWant = wantSky;
       skyFrom = skyK;
@@ -1134,12 +1279,14 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       if (!shown || isStill() || !visible) skyK = skyWant;
     }
     if (skyK !== skyWant) {
-      const t = clamp01((now - skyStart) / SWITCH_MS);
+      const t = clamp01((now - skyStart) / INK_MS);
       skyK = skyFrom + (skyWant - skyFrom) * ease(t);
       if (t >= 1) skyK = skyWant;
       else moving = true;
     }
-    lastSkySafe = look.skySafe && skyK === skyWant;
+    // what the range's own inks need of the ground under them (a dark one's floor, a light one's ceiling)
+    const skyFloor = needOf(look.skyDark ? look.inkSkyL : SKY_DARKS[0].lum, true);
+    const skyCeil = needOf(look.skyDark ? SKY_LIGHTS[0].lum : look.inkSkyL, false);
     const sx = canvas.width / cssW;
     const sy = canvas.height / cssH;
     // (a rectangle whose ink changes, text crossing from the land's ink to the sky's, eases over about a third of a second)
@@ -1159,6 +1306,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
         calmData.set([0, 0, 0, 0], i * 4);
         calmB.set([1, 0, 1, 1], i * 4);
         calmC.set([0, 1, 0, 0], i * 4);
+        calmD.set([0, 0, 0, 0], i * 4);
         c.z = c.w = -1;
         continue;
       }
@@ -1166,8 +1314,9 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       calmData.set([r.x * sx, r.y * sy, (r.x + r.w) * sx, (r.y + r.h) * sy], i * 4);
       // (ink 'land': the land's own ink under this rectangle, from the row's colour between its edges)
       const own = r.ink === 'land' ? (landDarkAt(r.x, r.x + r.w, look.landLight) ? 1 : 0) : 0;
-      const skyDark = r.ink === 'light' ? 0 : r.ink === 'dark' ? 1 : r.ink === 'sky' ? skyK : r.ink === 'land' ? own : look.inkSky === '#0f1828' ? 1 : 0;
-      const landDark = r.ink === 'light' ? 0 : r.ink === 'dark' ? 1 : r.ink === 'sky' ? skyK : r.ink === 'land' ? own : inkK;
+      const worn = r.wear ? (r.wear.dark ? 1 : 0) : -1;
+      const skyDark = worn >= 0 ? worn : r.ink === 'light' ? 0 : r.ink === 'dark' ? 1 : r.ink === 'sky' ? skyK : r.ink === 'land' ? own : look.skyDark ? 1 : 0;
+      const landDark = worn >= 0 ? worn : r.ink === 'light' ? 0 : r.ink === 'dark' ? 1 : r.ink === 'sky' ? skyK : r.ink === 'land' ? own : inkK;
       if (c.z < 0) {
         c.z = skyDark;
         c.w = landDark;
@@ -1180,20 +1329,28 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
         else moving = true;
       }
       calmB.set([(r.feather ?? 140) * sx, c.k, c.z, c.w], i * 4);
-      calmC.set([clamp01(r.haze ?? 0), Math.max(1, r.spread ?? 1), clamp01(r.ragged ?? 0), 0], i * 4);
+      calmC.set([clamp01(r.haze ?? 0), Math.max(1, r.spread ?? 1), clamp01(r.ragged ?? 0), clamp01(r.hold ?? 1)], i * 4);
+      // what its ink needs of the range and the trees under it: the sky's ink as it stands, the range's own navy or
+      // cream for a rectangle that holds one, or the ink the page says its words really wear
+      let floor = r.ink === 'sky' || r.ink === 'auto' || r.ink === undefined ? skyFloor : needOf(SKY_DARKS[0].lum, true);
+      let ceil = r.ink === 'sky' || r.ink === 'auto' || r.ink === undefined ? skyCeil : needOf(SKY_LIGHTS[0].lum, false);
+      if (r.wear) {
+        // (a light ink the page wears is the land's, at the land's top: nothing above it is dimmed for it)
+        if (r.wear.dark) floor = needOf(r.wear.lum, true);
+        else ceil = 1;
+      }
+      calmD.set([floor, ceil, (r.hazeFeather ?? r.feather ?? 140) * sx, 0], i * 4);
     }
     // pulls
     for (let i = pulls.length - 1; i >= 0; i--) if (now - pulls[i].released >= PULL_RELEASE_MS) pulls.splice(i, 1);
     let next = Infinity;
     pulls.forEach((p, i) => {
       const [h, k] = pullState(p, now);
-      const [height, width] = pullSize(p, now);
-      pullData.set([p.x * sx, height * h * sy, width * sx, p.seed], i * 4);
+      pullData.set([p.x * sx, p.height * h * sy, p.width * sx, p.seed], i * 4);
       pullK[i] = k;
       const rising = !p.still && now - p.born < PULL_UP_MS;
-      const growing = p.hover && now < p.released && (height < p.height || width < p.width);
       const going = now >= p.released;
-      if (rising || growing || going) moving = true;
+      if (rising || going) moving = true;
       else next = Math.min(next, p.released);
     });
     // nothing moving but a pull is held: wake when it is due to let go
@@ -1205,7 +1362,8 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   /** One frame. Returns whether another is wanted. */
   function frame(now: number): boolean {
     if (!gl || !prog) return false;
-    const yaw = view().yaw;
+    const vw = view();
+    const eye = { yaw: vw.yaw, hfov: vw.hfov, top: vw.horizonY / vw.pxPerDegY };
     const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
     lastNow = now;
     const still = isStill();
@@ -1252,14 +1410,14 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       a = { ms: instant, up: NO_UP };
     } else a = { ms: instant, up: NO_UP };
 
-    const look = lookAt(a.ms, yaw);
+    const look = lookAt(a.ms, eye);
     const moving = step(now, look);
 
     // a switch (an instant to another, a part's instant to a replay and back): the last thing shown fades into this
     if (from) {
       const kf = still ? 1 : clamp01((now - fadeStart) / SWITCH_MS);
       if (kf < 1) {
-        draw(from, lookAt(from.ms, yaw), 1);
+        draw(from, lookAt(from.ms, eye), 1);
         draw(a, look, kf * kf * (3 - 2 * kf));
         if (kf > 0.5) announce(look);
         last = a;
@@ -1272,7 +1430,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     if (!playing && !moving && !dirty) return false;
     draw(a, look, 1);
     if (b) {
-      const first = lookAt(b.shot.ms, yaw);
+      const first = lookAt(b.shot.ms, eye);
       draw(b.shot, first, b.k);
       announce(b.k > 0.5 ? first : look);
     } else announce(look);
@@ -1389,39 +1547,16 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     if (x < 0 || y < 0 || x >= r.width || y >= r.height) return null;
     return [x, y];
   };
-  let rest: Pull | null = null;
-  let restTimer = 0;
-  let restAt: [number, number] = [0, 0];
-  const letGoRest = () => {
-    clearTimeout(restTimer);
-    if (rest) {
-      rest.released = Math.min(rest.released, performance.now());
-      rest = null;
-      dirty = true;
-      kick();
-    }
-  };
+  // (the pointer's place only ever moves the peak finder: a pull is made by a click or a tap, never by a pointer
+  // that rests, and once made it does not look at the pointer again)
   const onMove = (ev: PointerEvent) => {
-    if (!finderOn && !pullOn) return;
+    if (!finderOn) return;
     const p = ev.pointerType === 'touch' ? null : groundPoint(ev.clientX, ev.clientY, ev.target);
-    if (finderOn) {
-      if (p) showFinder(p[0], p[1]);
-      else hideFinder();
-    }
-    if (!pullOn) return;
-    // a pointer that rests on the ground starts a slow pull; moving off lets it go
-    if (rest && (!p || Math.hypot(p[0] - restAt[0], p[1] - restAt[1]) > REST_NEAR)) letGoRest();
-    clearTimeout(restTimer);
-    if (p && !rest && !isStill() && !(finderOn && onSummit(p[0], p[1]))) {
-      restAt = p;
-      restTimer = window.setTimeout(() => {
-        rest = addPull(restAt[0], restAt[1], true);
-      }, REST_MS);
-    }
+    if (p) showFinder(p[0], p[1]);
+    else hideFinder();
   };
   const onLeave = () => {
     hideFinder();
-    letGoRest();
   };
   const onClick = (ev: MouseEvent) => {
     if (!pullOn || ev.defaultPrevented || ev.button !== 0) return;
@@ -1430,9 +1565,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     const sel = typeof getSelection === 'function' ? getSelection() : null;
     if (sel && !sel.isCollapsed) return;
     if (finderOn && onSummit(p[0], p[1])) return;
-    // the click takes over from the resting pull under it
-    letGoRest();
-    addPull(p[0], p[1], false);
+    addPull(p[0], p[1]);
   };
   window.addEventListener('pointermove', onMove, { passive: true });
   window.addEventListener('click', onClick);
@@ -1528,7 +1661,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   if (pinPull) {
     // a pull held that many seconds in, for a capture
     const now = performance.now();
-    const p: Pull = { x: Number(pinPull[1]), height: 0, width: 62, seed: 37, born: now, released: Infinity, hover: false, still: false };
+    const p: Pull = { x: Number(pinPull[1]), height: 0, width: 62, seed: 37, born: now, released: Infinity, still: false };
     pulls.push(p);
     const t = Number(pinPull[2]) * 1000;
     const fix = () => {
@@ -1619,11 +1752,28 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       if (fn) kick();
     },
     wake: () => kick(),
-    skySafe: () => lastSkySafe,
-    landInkAt: (x0, x1) => (landDarkAt(x0, x1, lastLandLight) ? 'dark' : 'light'),
+    landInkAt: (x0, x1, shaded) => {
+      const L = landLumAt(x0, x1, lastLandLight);
+      // (which ink, by the land's own light; which colour of it, by the worst it lies on: calmed columns still run
+      // a third lighter and a quarter darker than their broad colour, and under the trees' shade about half as light)
+      const which = inkFor(L, L, LAND_DARKS, LAND_LIGHTS);
+      const k = which.dark ? inkFor(L * (shaded ? 0.5 : 0.75), 1, LAND_DARKS, LAND_LIGHTS) : inkFor(0, L * 1.35, LAND_DARKS, LAND_LIGHTS);
+      return { dark: k.dark, css: k.css, lum: k.lum };
+    },
+    groundTopAt: (x0, x1) => {
+      const v = view();
+      let top = -Infinity;
+      const a = Math.max(0, Math.min(x0, x1));
+      const b = Math.min(cssW, Math.max(x0, x1));
+      for (let x = a; x <= b; x += 6) top = Math.max(top, skylineAt(v.yaw + (x / cssW - 0.5) * v.hfov));
+      // (the trees' crowns: the band's height above the land's top)
+      const trees = v.landTopY - (cssW * stretchData.trees.height) / stretchData.trees.width;
+      return Math.min(v.horizonY - top * v.pxPerDegY, trees);
+    },
+    skyInk: () => lastSky,
     still: isStill,
     pull(x, y) {
-      addPull(x, y, false);
+      addPull(x, y);
     },
     setStretch(k) {
       const want = clamp01(k);
@@ -1645,12 +1795,11 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       const p = pullOn ? groundPoint(x, y, target ?? document.elementFromPoint(x, y)) : null;
       return !!p && !(finderOn && onSummit(p[0], p[1]));
     },
-    stats: () => ({ draws, clock, instant, pulls: pulls.length, pulled, lapse, land: landName, inkLand: landInkDark ? INK_DARK : INK_LIGHT, landL: Math.round(landL * 1000) / 1000, running: !!run, calm: calmN, rects: calm.map((c) => (c.want > 0 || c.k > 0 ? c.rect : null)) }),
+    stats: () => ({ draws, clock, instant, pulls: pulls.length, pulled, lapse, land: landName, inkLand: landInkCss, landL: Math.round(landL * 1000) / 1000, running: !!run, calm: calmN, rects: calm.map((c) => (c.want > 0 || c.k > 0 ? c.rect : null)), inkSky: lastSky.css, skyL: lastSkyL, sunAlt: lastSunAlt }),
     destroy() {
       destroyed = true;
       if (raf) cancelAnimationFrame(raf);
       clearTimeout(wakeTimer);
-      clearTimeout(restTimer);
       ro.disconnect();
       io.disconnect();
       document.removeEventListener('visibilitychange', onVis);

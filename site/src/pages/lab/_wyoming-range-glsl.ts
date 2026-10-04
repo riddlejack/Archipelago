@@ -24,11 +24,16 @@
 //   the stretched land: the part's row pulled down the page from the feet of the trees, each column starting at its
 //     own height and coming in over its own length (no ruled line), shaded under the trees, calmer toward the bottom;
 //   calm: inside a rectangle (feathered) the columns give up a third of their contrast to the broad colour of their
-//     neighbours and every one is held light enough, or dark enough, for the ink the page uses there (its hue kept);
-//   haze: a rectangle that asks for it (text lying on the scene itself, anywhere on the canvas) is mist as well: the
-//     range's faces and the trees lift toward the sky's own colour at that height, the columns calm further, and the
-//     whole picture inside it is held light enough, or dark enough, for the one ink. Its edge is feathered (further
-//     along the valley than up it) and broken by a slow field that is fixed in the scene, so it has no outline.
+//     neighbours; a rectangle that asks for a hold (a lab page's title on the land) also has every column held light
+//     enough, or dark enough, for its ink. The room's words ask for none: on the land they take the land's own ink
+//     over calmed columns, and nothing is lifted or darkened under them;
+//   haze: a rectangle that asks for it (text lying on the scene itself, anywhere on the canvas). The open sky is never
+//     touched (the page changes its ink instead). The range's faces and the trees under the words go into the air in
+//     front of them only as far as the ink needs (held()): what is already light enough for a dark ink, or dark
+//     enough for a light one, is left exactly as it is, and what is not keeps part of its own contrast, so the range
+//     is a paler range and not a blank. Where words cross the tree line the haze is the valley's own: it lies along
+//     the trees' whole height for the width of the words and does not follow them up and down. Its edge is feathered
+//     and broken by a slow field that is fixed in the scene, so it has no outline.
 // A dither and a little grain at the end.
 
 export const VS = `#version 300 es
@@ -121,16 +126,19 @@ uniform vec4 uLandA;      // how much of the land is the stretch (0 the soft flo
 uniform float uRowN;      // texels in a row
 uniform vec3 uLandLight;
 uniform vec4 uRowsA;      // the row shown, the row coming, how far the change has come (0..1), rows in the texture
+uniform vec4 uRowMap;     // how each of the two rows lies along the canvas: up to this share of its width (x; z for the row coming) it shows this share of the row (y; w)
 uniform vec4 uLandFx;     // contrast, the length of the trees' shade (px), calm at the bottom (0..1), the up-stretch's row
 uniform vec4 uTreesA;     // the band's height (px), its foot below the land's top (px), its strength (0 none), unused
+uniform vec3 uTreeLight;  // the light on the tree line (against a low sun the trees are near silhouettes; the land is not)
 uniform vec4 uUp;         // the stretch: the sweep's front (in widths of the canvas), the letting go (0..1), held (0..1), seconds
 uniform int uPullN;
 uniform vec4 uPull[8];    // a pull: x (px), height (px), half width (px), seed
 uniform float uPullK[8];  // its opacity
 uniform int uCalmN;       // calm rectangles in use
-uniform vec4 uCalm[8];    // calm rectangles: x0, y0, x1, y1 (px from the top left)
-uniform vec4 uCalmB[8];   // feather (px), strength, ink over the sky dark (1) or light (0), ink over the land dark or light
-uniform vec4 uCalmC[8];   // haze (0 none .. 1), how many times further the feather runs sideways, how broken its edge is, unused
+uniform vec4 uCalm[12];   // calm rectangles: x0, y0, x1, y1 (px from the top left)
+uniform vec4 uCalmB[12];  // feather (px), strength, ink over the sky dark (1) or light (0), ink over the land dark or light
+uniform vec4 uCalmC[12];  // haze (0 none .. 1), how many times further the feather runs sideways, how broken its edge is, the hold on the land (0 none: calm only)
+uniform vec4 uCalmD[12];  // what its ink needs of the ground under it: the least luminance a dark ink reads on, the most a light one does; the haze's own feather (px); unused
 uniform float uDetail;    // 1 full, 0 the lean path (fewer cloud steps, no shafts)
 
 const float PI = 3.14159265;
@@ -338,11 +346,38 @@ vec3 column(int tx, int row, float k){
   vec3 r = texelFetch(uRows, ivec2(min(tx + 1, last), row), 0).rgb;
   return clamp(c + k * (c - 0.5 * (l + r)), 0.0, 1.0);
 }
+// where along a row (0..1) a share of the canvas's width shows: the row's first part over the canvas's first part
+// (m.y of the row over m.x of the canvas), the rest over the rest; (0.5, 0.5) is the row laid evenly
+float along(float u, vec2 m){
+  return u < m.x ? u * (m.y / m.x) : m.y + (u - m.x) * ((1.0 - m.y) / (1.0 - m.x));
+}
 // hold a colour light enough for a dark ink (inkDark 1) or dark enough for a light one, by k
 vec3 toInk(vec3 c, float k, float inkDark){
   float L = dot(c, vec3(0.2126, 0.7152, 0.0722));
   float want = mix(min(L, 0.120), max(L, 0.260), inkDark);
   return c * mix(1.0, want / max(L, 0.004), k);
+}
+// Ground under words (the range's faces, the trees), held only as far as their ink needs. need.x is the least
+// luminance the dark ink reads on, need.y the most the light one does. Under a dark ink, what is darker than its
+// floor goes into the mist (the sky's own colour there) until it stands just above the floor, the darkest of it at
+// the floor itself, still in its own order; what is already light enough is not touched at all, so a range that
+// reads as it is stays exactly as it is. Under a light ink, what is lighter than its ceiling is dimmed to it the
+// same way. kD and kL feather the two (the lift may lie along the valley; the dimming keeps to the words).
+vec3 held(vec3 c, vec3 mist, float kD, float kL, float inkDark, vec2 need){
+  const vec3 W = vec3(0.2126, 0.7152, 0.0722);
+  const float KEEP = 0.08;
+  float L = dot(c, W);
+  vec3 a = c;
+  if (L < need.x / (1.0 - KEEP)){
+    float up = need.x + KEEP * L;
+    float m = clamp((up - L) / max(dot(mist, W) - L, 0.001), 0.0, 1.0);
+    a = mix(c, mist, m);
+    a *= up / max(dot(a, W), 0.004);
+  }
+  vec3 b = c;
+  float lo = need.y * (1.0 - 2.0 * KEEP);
+  if (L > lo) b = c * ((lo + (L - lo) * (need.y - lo) / max(0.6 - lo, 0.01)) / L);
+  return mix(mix(c, b, kL), mix(c, a, kD), inkDark);
 }
 
 void main(){
@@ -464,14 +499,17 @@ void main(){
   vec2 pTop = vec2(px.x, yTop);
   float sc = uRes.y / 1200.0;                                // lengths are given for a 1,200 px canvas
   float landTop = uView.z - uLandA.y * uView.w;              // px from the top
-  float calm = 0.0, hz = 0.0, hold = 0.0, holdWide = 0.0, fray = 0.0, treeA = 0.0;
-  float inkS = 0.0, inkL = 0.0, inkH = 0.0, inkHL = 0.0, wAll = 0.0, wH = 0.0;
+  float calm = 0.0, hz = 0.0, hzV = 0.0, holdL = 0.0, fray = 0.0, treeA = 0.0;
+  float inkS = 0.0, inkL = 0.0, inkH = 0.0, wAll = 0.0, wH = 0.0, needV = 0.0, wV = 0.0;
+  vec2 needH = vec2(0.0);
+  // the valley: the tree line's own height, from a little above its crowns to its feet
+  float bandTop = landTop - uTreesA.x * 0.92, bandBot = landTop + uTreesA.y;
   if (uCalmN > 0){
     // a slow field fixed in the scene: the mist's edge is the scene's, not the text's
     float mn = texture(uNoise, pTop / (vec2(1500.0, 620.0) * sc) + vec2(0.23, 0.71)).r
              + 0.5 * (texture(uNoise, pTop / (vec2(520.0, 230.0) * sc) + vec2(0.61, 0.17)).g - 0.5)
              + 0.4 * (texture(uNoise, pTop / (vec2(210.0, 74.0) * sc) + vec2(0.37, 0.53)).b - 0.5);
-    for (int i = 0; i < 8; i++){
+    for (int i = 0; i < 12; i++){
       if (i >= uCalmN) break;
       vec4 b = uCalmB[i];
       if (b.y > 0.0){
@@ -479,16 +517,24 @@ void main(){
         vec4 c = uCalmC[i];
         float k = rectK(r, b.x, c.y, c.z * (mn - 0.5), pTop) * b.y;
         calm = max(calm, k);
+        holdL = max(holdL, k * c.w);
         // (the nearest rectangle's ink all but decides it: no ink is diluted under another's feather)
         float w = k * k * k;
         inkS += w * b.z; inkL += w * b.w; wAll += w;
         if (c.x > 0.0){
-          hz = max(hz, k * c.x); hold = max(hold, k);
-          // over the open sky the hold eases away much further out, so it is a change in the sky and never a patch
-          float kw = rectK(r, b.x * 3.6, c.y, c.z * (mn - 0.5), pTop) * b.y;
-          holdWide = max(holdWide, kw);
-          float w2 = kw * kw * kw;
-          inkH += w2 * b.z; inkHL += w2 * b.w; wH += w2;
+          // (the haze keeps to the words more closely than the calm does)
+          float kh = rectK(r, min(b.x, uCalmD[i].z), c.y, c.z * (mn - 0.5), pTop) * b.y;
+          hz = max(hz, kh * c.x);
+          // words in the tree line: the haze is the valley's, the band's whole height for as far as the words run
+          // and a little beyond (how much of it, by how much of the words' height lies in the band)
+          float inBand = clamp((min(r.w, bandBot) - max(r.y, bandTop)) / max(min(r.w - r.y, bandBot - bandTop), 1.0), 0.0, 1.0);
+          // (only under a dark ink: its trees are lifted; a light ink's are dark enough as they stand)
+          float kv = rectK(vec4(r.x, -1.0e5, r.z, 1.0e5), b.x * 3.0, 1.0, c.z * (mn - 0.5), pTop) * b.y * smoothstep(0.0, 0.7, inBand) * b.z;
+          hzV = max(hzV, kv * c.x);
+          float wv = kv * kv * kv;
+          needV += wv * uCalmD[i].x; wV += wv;
+          float w2 = kh * kh * kh;
+          inkH += w2 * b.z; needH += w2 * uCalmD[i].xy; wH += w2;
         }
         // the stretch leaves the sky clear where text stands on it (a rectangle that reaches into the sky)
         fray = max(fray, step(r.y, landTop - 20.0 * sc) * rectK(vec4(r.x, -1.0e5, r.z, 1.0e5), b.x, 1.0, 0.0, pTop) * b.y);
@@ -497,12 +543,15 @@ void main(){
   }
   float inkSkyDark = inkS / max(wAll, 0.0001);
   float inkLandDark = inkL / max(wAll, 0.0001);
-  float inkHoldDark = inkH / max(wH, 0.0001);
-  float inkHoldLand = inkHL / max(wH, 0.0001);
+  float inkHoldDark = inkH / max(wH, 1.0e-6);
+  vec2 inkNeed = needH / max(wH, 1.0e-6);
+  float valleyNeed = needV / max(wV, 1.0e-6);
   // the mist's colour: the sky's own at this height (below the horizon, the horizon's), with the sun's wide glow in it
   vec3 mist = sky + uGlowCol * glowWide * 0.5;
-  // (for a light ink the dark ground needs no mist: the range stays a silhouette under the words, a little softened)
-  hz *= mix(0.22, 1.0, inkHoldDark);
+  // the valley's haze lies in the tree line: it eases away above the crowns and below the trees' feet
+  hzV *= smoothstep(bandTop - 34.0 * sc, bandTop + 6.0 * sc, yTop) * (1.0 - smoothstep(bandBot - 2.0 * sc, bandBot + 26.0 * sc, yTop));
+  // (and it is not laid over words that wear a light ink there)
+  hzV *= 1.0 - hz * (1.0 - inkHoldDark);
 
   // ---- the range
   float veil = glowWide + aureole * 0.5;
@@ -569,11 +618,12 @@ void main(){
       land *= 1.0 - 0.30 * depth * depth;
       land *= uLandLight;
       land += uGlowCol * veil * 0.10 * mix(1.0, shaft, 0.8);
-      if (calm > 0.001) land = toInk(land, calm, inkLandDark);
+      if (holdL > 0.001) land = toInk(land, holdL, inkLandDark);
       g = mix(g, land, landK);
     }
-    // haze: the faces go into the air in front of them
-    if (hz > 0.001) g = mix(g, mist, hz * 0.80);
+    // haze: the faces go into the air in front of them, as far as the words' ink needs and no further
+    if (hz > 0.001) g = held(g, mist, hz, hz, inkHoldDark, inkNeed);
+    if (hzV > 0.001) g = held(g, mist, hzV, 0.0, 1.0, vec2(valleyNeed, 1.0));
     col = mix(col, g, cover);
   }
 
@@ -655,14 +705,15 @@ void main(){
         float L = pow(t.r / ta, 2.2);
         // dark blue-green in the shade, yellow-green where the photograph's sun is on the crowns
         vec3 tree = L * mix(vec3(0.60, 0.92, 0.62), vec3(1.10, 1.0, 0.36), smoothstep(0.015, 0.20, L));
-        tree *= uLandLight;
+        tree *= uTreeLight;
         // a little air in front of them
         vec3 T = exp(-uHaze.x * 0.3 * vec3(0.72, 0.95, 1.30));
         float cosg = clamp(dot(v, uSunDir), -1.0, 1.0);
         tree = tree * T + uHazeCol * (1.0 + uHaze.z * (0.35 * cosg + 0.65 * cosg * abs(cosg))) * (1.0 - T);
         tree += uGlowCol * veil * uHaze.w * (1.0 - T.g) * mix(1.0, shaft, 0.85);
-        // haze: the mist lies in front of the trees
-        if (hz > 0.001) tree = mix(tree, mist, hz * 0.86);
+        // haze: the mist lies in front of the trees (as far as the words' ink needs)
+        if (hz > 0.001) tree = held(tree, mist, hz, hz, inkHoldDark, inkNeed);
+        if (hzV > 0.001) tree = held(tree, mist, hzV, 0.0, 1.0, vec2(valleyNeed, 1.0));
         treeA = ta * uTreesA.z;
         col = mix(col, tree, treeA);
       }
@@ -680,8 +731,9 @@ void main(){
     if (k > 0.0){
       float tcol = clamp(uRowsA.z * 1.4 - g2 * 0.4, 0.0, 1.0);   // a change of part: each column in its own moment
       float ks = uSharp * 0.5;
-      vec3 sharp = tcol <= 0.0 ? column(tx, int(uRowsA.x), ks) : mix(column(tx, int(uRowsA.x), ks), column(tx, int(uRowsA.y), ks), tcol);
-      vec3 broad = mix(texture(uBroad, vec2(cu, (uRowsA.x + 0.5) / uRowsA.w)).rgb, texture(uBroad, vec2(cu, (uRowsA.y + 0.5) / uRowsA.w)).rgb, uRowsA.z);
+      int txA = int(along(cmid, uRowMap.xy) * uRowN), txB = int(along(cmid, uRowMap.zw) * uRowN);
+      vec3 sharp = tcol <= 0.0 ? column(txA, int(uRowsA.x), ks) : mix(column(txA, int(uRowsA.x), ks), column(txB, int(uRowsA.y), ks), tcol);
+      vec3 broad = mix(texture(uBroad, vec2(along(cu, uRowMap.xy), (uRowsA.x + 0.5) / uRowsA.w)).rgb, texture(uBroad, vec2(along(cu, uRowMap.zw), (uRowsA.y + 0.5) / uRowsA.w)).rgb, uRowsA.z);
       sharp = pow(sharp, vec3(2.2));
       broad = pow(broad, vec3(2.2));
       float depth = clamp((yTop - landTop) / max(uRes.y - landTop, 1.0), 0.0, 1.0);
@@ -693,21 +745,15 @@ void main(){
       vec3 lit = uLandLight;
       land *= lit;
       land += uGlowCol * veil * 0.10 * mix(1.0, shaft, 0.8);
-      // calm: the columns stay columns, with a third less contrast, and none darker (or lighter) than the ink can read on
-      if (calm > 0.001) land = toInk(mix(land, broad * lit, min(0.34 * calm + 0.46 * hz, 0.86)), calm, inkLandDark);
-      // haze: the mist thins out over the first of the land, so its bank has no foot
-      if (hz > 0.001) land = mix(land, mist, hz * 0.42 * exp(-max(yTop - landTop, 0.0) / (70.0 * sc)));
+      // calm: the columns stay columns, with less of their contrast (under words that lie on them, most of it gone);
+      // only where a rectangle asks for a hold is any column made lighter or darker than it is
+      if (calm > 0.001){
+        land = mix(land, broad * lit, min(0.34 * calm + 0.50 * hz, 0.84));
+        if (holdL > 0.001) land = toInk(land, holdL, inkLandDark);
+      }
       landShown = k * uLandA.x;
       col = mix(col, land, landShown);
     }
-  }
-
-  // haze: whatever is left under the words is held for their ink (the ground closely, the sky from far out)
-  if (holdWide > 0.001){
-    float hk = mix(holdWide, hold, clamp(max(cover, max(treeA, landShown)), 0.0, 1.0));
-    float L = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    float want = mix(min(L, 0.128), max(L, 0.246), mix(inkHoldDark, inkHoldLand, landShown));
-    col *= mix(1.0, want / max(L, 0.004), hk);
   }
 
   // a soft shoulder, display coding, dither and grain

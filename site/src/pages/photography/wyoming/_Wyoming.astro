@@ -14,7 +14,9 @@
 // and, under the river row, the caterpillar's strip (lab/_wyoming-caterpillar.ts).
 //
 // Words that lie on the scene (the dividers, the stories' words, the titles, the colophon) are marked
-// data-ground-text: the range draws haze under each (no panel), and they take the ink the range gives.
+// data-ground-text. No panel and nothing painted into the sky for them: in the sky they wear the sky's ink, which
+// follows the sky; over the range and the trees the range draws only the haze their ink needs; on the land they wear
+// the land's own ink over calmed columns (_scene.ts).
 // Reduced motion and widths under 960 px: one still of the range per part, each passage a shorter open section with
 // its title simply in the page.
 // Debug: the range's own (?t=, ?lapse=sundown:0.4, ?land=, ?still, ?tier=, ?pull=) and ?haze=0 (no haze under words),
@@ -216,15 +218,30 @@ const behind = record.sundown.behind.name;
     color: var(--wy-ink);
     transition: color 0.4s ease;
   }
-  .room[data-room='wyoming'] [data-wy-on='land-dark'] {
-    --wy-ink: #101a2c;
+  /* (over the range and on the land _scene.ts gives the block its ink as --wy-ink on the block itself) */
+  .room[data-room='wyoming'] [data-wy-on] {
     color: var(--wy-ink);
   }
-  .room[data-room='wyoming'] [data-wy-on='land-light'] {
-    --wy-ink: #f3efe6;
-    color: var(--wy-ink);
+  /* the rail's caption where it stands over the range: the ink _scene.ts gives it */
+  .room[data-room='wyoming'] .rail__now[data-wy-over] {
+    --ink-muted: var(--wy-now-ink);
+    --accent: var(--wy-now-ink);
+    color: var(--wy-now-ink);
   }
-  .room[data-room='wyoming'] .wy-cat__title {
+  /* The evening has no photographs, and its passage's own kicker carries the date: its divider is not drawn (the
+     heading stays for the outline and for readers, and #evening stays the anchor). */
+  .room[data-room='wyoming'] #evening > .visit__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .room[data-room='wyoming'] .wy-cat__title,
+  .room[data-room='wyoming'] .wy-cat__title > * {
     transition: color 0.4s ease;
   }
 

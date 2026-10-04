@@ -49,12 +49,12 @@ const titleOf = (id: string): string => {
   if (!p?.title) throw new Error(`wyoming colophon: no title for ${id}`);
   return `“${p.title}”`;
 };
-const rows = stretch.rows as unknown as Record<string, { sources?: { photo: string }[]; derived_from?: string }>;
+const rows = stretch.rows as unknown as Record<string, { sources?: { photo: string }[]; same_as?: string }>;
 const unique = (ids: string[]) => [...new Set(ids)];
 const landPhotos = unique(['opener', 'river', 'ridge', 'flat'].flatMap((k) => (rows[k].sources ?? []).map((s) => s.photo)));
 const pulled = unique((rows.sky.sources ?? []).map((s) => s.photo));
 if (pulled.length !== 1 || pulled[0] !== PHOTO.stretch) throw new Error('wyoming colophon: the pulled columns are no longer the stretch photograph\'s own row; reword Land');
-if (rows.evening.derived_from !== 'flat') throw new Error('wyoming colophon: the evening row is no longer derived from the flat\'s; reword Land');
+if (rows.evening.same_as !== 'flat' || rows.evening.sources) throw new Error('wyoming colophon: the evening no longer has the flat\'s own row; reword Land');
 const treePhotos = unique(stretch.trees.strips.map((s) => s.photo));
 const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const sunSource = record.dataset.sun.name;
@@ -107,7 +107,8 @@ if (!/not where trees stand/.test(DRAWN.trees)) throw new Error('wyoming colopho
       <dt>The land</dt>
       <dd>
         The ground under the range is not ground. Its columns are real rows of pixels from my photographs, pulled down
-        the page: {list(landPhotos.map(titleOf))}. The evening's row is the flat's, made darker and bluer. The columns
+        the page: {list(landPhotos.map(titleOf))}. The evening's land is the flat's own row, lit by that evening's sun:
+        warm while the sun is up, cooler once it is behind the range, then the blue of dusk. The columns
         that rise where you click are a row of {titleOf(pulled[0])}. The trees are cut from the tree lines of{' '}
         {list(treePhotos.map(titleOf))}; they are not where trees stand from the gate. Where words lie on the scene,
         the mist under them is drawn.

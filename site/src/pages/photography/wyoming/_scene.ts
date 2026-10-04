@@ -9,10 +9,14 @@
 // - Titles: each titled passage's title shows while the top of the window is in the passage's first half screen and
 //   the passage has the whole window. Once up it stays at least HOLD_MS after it is fully shown, whatever the scroll;
 //   if the page has run on under it meanwhile, it stands on a clean card of the ground's colour, then fades.
-// - Haze under words: every [data-ground-text] block's place on the page is read at layout time (never in a scroll
-//   handler); in the range's own frame the blocks on screen are placed from the scroll position and given to the
-//   range as calm rectangles with haze, only while a block is over the range, the trees or the land (or while the sky
-//   itself needs holding for the ink, at dusk and dawn). The rail's rectangles are set once per layout.
+// - Words on the scene: every [data-ground-text] block's lines are read at layout time (never in a scroll handler);
+//   in the range's own frame the blocks on screen are placed from the scroll position and given to the range as
+//   rectangles fitted to their lines, only while a block is over the range, the trees or the land. Nothing is ever
+//   painted into the open sky for words: in the sky they wear the sky's ink, which follows the sky. Over the range
+//   and the trees they wear black while that ink is the dark one, and the range draws only the haze black needs
+//   (by day, on the range, none). On the land they wear the land's own ink over calmed columns, nothing more. The
+//   rail's rectangles are set once per layout; the instrument and the caption wear black where they stand over the
+//   range, for the same reason.
 // - The caterpillar in its strip; the rail's instrument when its module exists (lab/_wyoming-day.ts).
 import { governor } from '../../../components/room/governor';
 import { createCaterpillar } from '../../lab/_wyoming-caterpillar';
@@ -27,13 +31,25 @@ const HOLD_MS = 1900;
 /** the caterpillar's title (in the page, in its strip): readable at least this long, at the top of the column if need be */
 const CAT_HOLD_MS = 1800;
 const FADE_MS = 300;
-/** the haze: how far it feathers above and below a block (CSS px at a 1,200 px window), how much further sideways */
-const FEATHER = 96;
-const SPREAD = 2.3;
-const RAGGED = 0.8;
-const PAD_X = 16;
-const PAD_Y = 10;
-/** slots of the range's calm rectangles: the rail's lines, its caption, its foot line, then the blocks on screen */
+/** under words: how far the rectangle of a group of lines feathers beyond them (CSS px at a 1,200 px window), how
+ *  much further sideways, how broken its edge is, and its margin round the lines */
+const FEATHER = 20;
+const SPREAD = 1.6;
+const RAGGED = 0.7;
+const PAD_X = 10;
+const PAD_Y = 4;
+/** a block that keeps one rectangle round all of its lines (a title: the stretch's curtain parts round it; the
+ *  colophon, on the night) */
+const BLOCK_FEATHER = 96;
+const BLOCK_SPREAD = 2.3;
+const BLOCK_RAGGED = 0.8;
+const BLOCK_PAD_X = 16;
+const BLOCK_PAD_Y = 10;
+/** the ink words wear over the range and the trees while the sky's ink is the dark one */
+const BLACK = '#000000';
+/** the custom properties a block's ink is given as, on the block itself */
+const INK_VARS = ['--wy-ink', '--ink', '--ink-muted'];
+/** slots of the range's calm rectangles: the rail's lines, its caption, its foot line, then the blocks' on screen */
 const SLOT_RAIL = 0;
 const SLOT_NOW = 1;
 const SLOT_FOOT = 2;
@@ -57,22 +73,39 @@ interface DayHandle {
   setInk(css: string): void;
   destroy(): void;
 }
-interface Block {
-  el: HTMLElement;
-  /** its text's box: page coordinates for a block that scrolls, the window's for one that is fixed */
+interface Box {
   x: number;
   y: number;
   w: number;
   h: number;
-  fixed: boolean;
-  /** a title (fixed while it is up): haze only while it shows */
-  title?: Title;
-  ink: CalmRect['ink'];
-  /** which of the range's inks its words wear now: the sky's, or, while it lies on the land, the land's under it */
-  on: 'sky' | 'land-dark' | 'land-light';
-  near: boolean;
+}
+interface Part extends Box {
   slot: number;
   lastY: number;
+}
+interface Block extends Box {
+  /** a block of words with one ink: a title or the colophon whole, otherwise one element of text (a heading, a
+   *  paragraph), so each line of a story's words wears the ink of the ground it is on */
+  el: HTMLElement;
+  /** the [data-ground-text] element it belongs to */
+  host: HTMLElement;
+  /** (x, y, w, h: its text's box: page coordinates for a block that scrolls, the window's for one that is fixed) */
+  fixed: boolean;
+  /** a title (fixed while it is up): a rectangle only while it shows */
+  title?: Title;
+  ink: CalmRect['ink'];
+  /** its lines, in groups of like width (one rectangle each, so the haze follows the lines and not the block's box) */
+  parts: Part[];
+  /** one rectangle round the whole block (a title, the colophon) */
+  whole: boolean;
+  /** where its words are: in the sky (the sky's ink), over the range or the trees, or on the land (the land's ink) */
+  on: 'sky' | 'ground' | 'land';
+  /** the ink it wears where the page decides it (empty: the sky's) */
+  css: string;
+  wear?: { dark: boolean; lum: number };
+  /** the highest ground under its width (CSS px from the canvas's top) */
+  groundTop: number;
+  near: boolean;
 }
 interface Title {
   name: LapseName;
@@ -113,13 +146,45 @@ export function mountScene(): void {
   let replayNow: LapseName | undefined;
   let partNow = '';
   let lastSky = '';
+  // the rail's two rectangles (its lines, its caption) and whether each stands over the range
+  const look = { feather: 46, hazeFeather: 8, spread: 1.15, ragged: BLOCK_RAGGED, haze: 1, hold: 0, ink: 'sky' as const };
+  const railNow = document.querySelector<HTMLElement>('.rail [data-room-now]');
+  let railLines: Box | null = null;
+  let railCaption: Box | null = null;
+  let linesOver = false;
+  let captionOver = false;
+  let linesInk = '';
+  let captionInk = '';
+  /** The rail's inks. Its words are the sky's ink (the range writes it on <html>); the instrument and the caption
+   *  wear black instead where they stand over the range while that ink is the dark one, so the range under them
+   *  needs no haze (or the least). `again`: the rectangles have been read again. */
+  const railInk = (again = false) => {
+    const sky = range.skyInk();
+    const a = sky.dark && linesOver ? BLACK : sky.css;
+    if (a !== linesInk || again) {
+      if (a !== linesInk) day?.setInk(a);
+      linesInk = a;
+      range.setCalm(SLOT_RAIL, railLines ? { ...railLines, ...look, wear: a === BLACK ? { dark: true, lum: 0 } : undefined } : null);
+    }
+    const b = sky.dark && captionOver ? BLACK : '';
+    if (b !== captionInk || again) {
+      if (b !== captionInk && railNow) {
+        if (b) railNow.style.setProperty('--wy-now-ink', b);
+        else railNow.style.removeProperty('--wy-now-ink');
+        railNow.toggleAttribute('data-wy-over', !!b);
+      }
+      captionInk = b;
+      range.setCalm(SLOT_NOW, railCaption ? { ...railCaption, ...look, wear: b ? { dark: true, lum: 0 } : undefined } : null);
+    }
+  };
   const syncInk = () => {
-    // the range writes its inks on <html>; a held title's card follows the sky's (the instrument takes the rail's
-    // own colour, which is that ink)
-    const sky = html.style.getPropertyValue('--range-ink-sky');
-    if (!sky || sky === lastSky) return;
-    lastSky = sky;
-    html.dataset.wySky = sky === '#0f1828' ? 'dark' : 'light';
+    // a held title's card follows the sky's ink (dark ink: the day's card; light: the night's)
+    const sky = range.skyInk();
+    if (sky.css !== lastSky) {
+      lastSky = sky.css;
+      html.dataset.wySky = sky.dark ? 'dark' : 'light';
+    }
+    railInk();
   };
   /** the instrument at the scene's instant: labelled as a replay while one feeds it (the dusk's run is the sundown's) */
   const feedDay = (ms: number) => {
@@ -252,29 +317,79 @@ export function mountScene(): void {
   const blocks: Block[] = [];
   const titles: Title[] = [];
   const textRange = document.createRange();
-  /** the box of an element's own text (its lines, not its blocks' widths or padding), in the window */
-  const textBox = (el: HTMLElement): { left: number; top: number; right: number; bottom: number; width: number; height: number } => {
-    let x0 = Infinity;
-    let y0 = Infinity;
-    let x1 = -Infinity;
-    let y1 = -Infinity;
+  /** an element's own lines of text (not its blocks' widths or padding), top to bottom, in the window */
+  const textLines = (el: HTMLElement): Box[] => {
+    const rects: Box[] = [];
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
       if (!n.nodeValue || !n.nodeValue.trim()) continue;
       textRange.selectNodeContents(n);
-      for (const r of textRange.getClientRects()) {
-        if (r.width < 1 || r.height < 1) continue;
-        x0 = Math.min(x0, r.left);
-        y0 = Math.min(y0, r.top);
-        x1 = Math.max(x1, r.right);
-        y1 = Math.max(y1, r.bottom);
-      }
+      for (const r of textRange.getClientRects()) if (r.width >= 1 && r.height >= 1) rects.push({ x: r.left, y: r.top, w: r.width, h: r.height });
     }
-    if (!(x1 > x0 && y1 > y0)) {
+    rects.sort((a, b) => a.y - b.y || a.x - b.x);
+    const lines: Box[] = [];
+    for (const r of rects) {
+      const l = lines[lines.length - 1];
+      // the same line: it begins above the middle of the line so far
+      if (l && r.y < l.y + l.h * 0.5) join(l, r);
+      else lines.push({ ...r });
+    }
+    return lines;
+  };
+  const join = (a: Box, b: Box) => {
+    const x1 = Math.max(a.x + a.w, b.x + b.w);
+    const y1 = Math.max(a.y + a.h, b.y + b.h);
+    a.x = Math.min(a.x, b.x);
+    a.y = Math.min(a.y, b.y);
+    a.w = x1 - a.x;
+    a.h = y1 - a.y;
+  };
+  /** lines in at most `max` groups of like width, top to bottom (neighbours join while the narrower is at least 0.6 of the wider) */
+  const groupLines = (lines: Box[], max = 3): Box[] => {
+    const groups: Box[] = [];
+    for (const l of lines) {
+      const g = groups[groups.length - 1];
+      if (g && Math.min(g.w, l.w) / Math.max(g.w, l.w) >= 0.6) join(g, l);
+      else groups.push({ ...l });
+    }
+    while (groups.length > max) {
+      // the two neighbours nearest in width become one
+      let at = 0;
+      let best = -1;
+      for (let i = 0; i + 1 < groups.length; i++) {
+        const k = Math.min(groups[i].w, groups[i + 1].w) / Math.max(groups[i].w, groups[i + 1].w);
+        if (k > best) {
+          best = k;
+          at = i;
+        }
+      }
+      join(groups[at], groups[at + 1]);
+      groups.splice(at + 1, 1);
+    }
+    return groups;
+  };
+  /** the box of an element's own text, in the window (the element's own box if it has none) */
+  const textBox = (el: HTMLElement): { left: number; top: number; right: number; bottom: number; width: number; height: number } => {
+    const lines = textLines(el);
+    if (!lines.length) {
       const r = el.getBoundingClientRect();
       return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
     }
-    return { left: x0, top: y0, right: x1, bottom: y1, width: x1 - x0, height: y1 - y0 };
+    const u = { ...lines[0] };
+    for (const l of lines) join(u, l);
+    return { left: u.x, top: u.y, right: u.x + u.w, bottom: u.y + u.h, width: u.w, height: u.h };
+  };
+  /** the elements of a block of words that hold its text themselves (its headings and paragraphs, not their spans) */
+  const textElements = (host: HTMLElement): HTMLElement[] => {
+    const out: HTMLElement[] = [];
+    const walk = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.nodeValue || !n.nodeValue.trim()) continue;
+      let e = n.parentElement;
+      while (e && e !== host && getComputedStyle(e).display === 'inline') e = e.parentElement;
+      if (e && !out.includes(e)) out.push(e);
+    }
+    return out.length ? out : [host];
   };
   for (const el of root.querySelectorAll<HTMLElement>('[data-ground-text]')) {
     const name = el.dataset.wyTitle as LapseName | undefined;
@@ -303,9 +418,23 @@ export function mountScene(): void {
     }
     // the colophon stands on the night: the light ink, whatever the minute
     const ink: CalmRect['ink'] = el.dataset.groundText === 'night' ? 'light' : 'sky';
-    blocks.push({ el, x: 0, y: 0, w: 0, h: 0, fixed: false, title, ink, on: 'sky', near: false, slot: -1, lastY: NaN });
+    const whole = !!title || ink === 'light';
+    for (const leaf of whole ? [el] : textElements(el)) blocks.push({ el: leaf, host: el, x: 0, y: 0, w: 0, h: 0, fixed: false, title, ink, parts: [], whole, on: 'sky', css: '', groundTop: NaN, near: false });
   }
 
+  const hostBox = new Map<HTMLElement, Box>();
+  // the range's rectangles: the rail's three, then the blocks' (one for each group of a block's lines)
+  const free: number[] = [];
+  for (let i = CALM_SLOTS - 1; i >= SLOT_FIRST; i--) free.push(i);
+  const release = (b: Block) => {
+    for (const p of b.parts) {
+      if (p.slot < 0) continue;
+      range.setCalm(p.slot, null);
+      free.push(p.slot);
+      p.slot = -1;
+      p.lastY = NaN;
+    }
+  };
   let still = stillMq.matches;
   let vw = innerWidth;
   let vh = innerHeight;
@@ -318,26 +447,53 @@ export function mountScene(): void {
     const sy = window.scrollY;
     for (const b of blocks) {
       // (held away from its place: its place is as it was last read)
-      if (b.el.hasAttribute('data-held')) continue;
+      if (b.host.hasAttribute('data-held')) continue;
       // words that are not drawn (a caption clipped away on a wide screen) take no haze
       if (b.el.offsetWidth <= 2 || b.el.offsetHeight <= 2) {
         b.w = b.h = 0;
+        release(b);
+        b.parts = [];
         continue;
       }
       // a title is fixed to the window while the page moves (in the stills it is in the page, and scrolls)
       b.fixed = !!b.title && !still;
+      const lines = textLines(b.el);
       const r = textBox(b.el);
-      b.x = r.left;
       // (a title's place while it is up: the pinned top, wherever the page happens to be now)
-      b.y = b.fixed ? parseFloat(getComputedStyle(b.el).top) + (r.top - b.el.getBoundingClientRect().top) : r.top + sy;
+      const dy = b.fixed ? parseFloat(getComputedStyle(b.el).top) - b.el.getBoundingClientRect().top : sy;
+      b.x = r.left;
+      b.y = r.top + dy;
       b.w = r.width;
       b.h = r.height;
-      b.lastY = NaN;
+      b.groundTop = NaN;
+      // its rectangles: one round the whole block, or one for each group of like lines
+      const boxes = b.whole || !lines.length ? [{ x: r.left, y: r.top, w: r.width, h: r.height }] : groupLines(lines);
+      if (boxes.length !== b.parts.length) {
+        release(b);
+        b.parts = boxes.map((g) => ({ ...g, slot: -1, lastY: NaN }));
+      }
+      b.parts.forEach((p, i) => {
+        const g = boxes[i];
+        p.x = g.x;
+        p.y = g.y + dy;
+        p.w = g.w;
+        p.h = g.h;
+        p.lastY = NaN;
+      });
       if (b.title) {
         const pr = b.title.passage.getBoundingClientRect();
         b.title.top = pr.top + sy;
         b.title.height = pr.height;
       }
+    }
+    // a host's own box (all of its words): its land ink is decided once for all of them, and the caterpillar's
+    // title is held by it
+    hostBox.clear();
+    for (const b of blocks) {
+      if (b.w <= 2) continue;
+      const u = hostBox.get(b.host);
+      if (u) join(u, b);
+      else hostBox.set(b.host, { x: b.x, y: b.y, w: b.w, h: b.h });
     }
     // the rail (fixed at 960 px and wider): a rectangle for its lines (the title to the instrument's last line), one
     // for the caption while it names a photograph, and one for the line at its foot, which stands on the land in
@@ -358,23 +514,22 @@ export function mountScene(): void {
           y0 = Math.min(y0, r.top);
           y1 = Math.max(y1, r.bottom);
         }
-        return y1 > y0 ? { x: x0 - 10, y: y0 - 6, w: x1 - x0 + 20, h: y1 - y0 + 12 } : null;
+        return y1 > y0 ? { x: x0 - 10, y: y0 - 6, w: x1 - x0 + 20, h: y1 - y0 + 9 } : null;
       };
-      const lines = box([railInner.querySelector<HTMLElement>('.rail__title'), ...railInner.querySelectorAll<HTMLElement>('.wy-rail > :not([data-wy-ground-line])')]);
+      railLines = box([railInner.querySelector<HTMLElement>('.rail__title'), ...railInner.querySelectorAll<HTMLElement>('.wy-rail > :not([data-wy-ground-line])')]);
       const now = railInner.querySelector<HTMLElement>('[data-room-now]');
-      const caption = box([now && now.dataset.empty === undefined ? now : null]);
-      const look = { feather: 46, spread: 1.15, ragged: RAGGED, haze: 0.85, ink: 'sky' as const };
-      range.setCalm(SLOT_RAIL, lines ? { ...lines, ...look } : null);
-      range.setCalm(SLOT_NOW, caption ? { ...caption, ...look } : null);
+      railCaption = box([now && now.dataset.empty === undefined ? now : null]);
       if (groundLine && !groundLine.hidden) {
+        // (on the land: the land's own ink over calmed columns, nothing lifted or darkened under it)
         const r = textBox(groundLine);
-        range.setCalm(SLOT_FOOT, { x: r.left - PAD_X, y: r.top - 18, w: r.width + 2 * PAD_X, h: r.height + 36, feather: 110, spread: 1.6, ragged: RAGGED, ink: 'auto' });
+        range.setCalm(SLOT_FOOT, { x: r.left - PAD_X, y: r.top - 8, w: r.width + 2 * PAD_X, h: r.height + 16, feather: 30, spread: SPREAD, ragged: RAGGED, haze: 1, hold: 0, ink: 'auto' });
       } else range.setCalm(SLOT_FOOT, null);
     } else {
-      range.setCalm(SLOT_RAIL, null);
-      range.setCalm(SLOT_NOW, null);
+      railLines = railCaption = null;
       range.setCalm(SLOT_FOOT, null);
     }
+    layoutKey = '';
+    railInk(true);
     range.wake();
   };
   let measureQueued = false;
@@ -497,16 +652,25 @@ export function mountScene(): void {
   }
 
   // ---- the frame: place the blocks from the scroll position (no layout read), keep the titles' cards
-  const free: number[] = [];
-  for (let i = CALM_SLOTS - 1; i >= SLOT_FIRST; i--) free.push(i);
-  const release = (b: Block) => {
-    if (b.slot < 0) return;
-    range.setCalm(b.slot, null);
-    free.push(b.slot);
-    b.slot = -1;
-    b.lastY = NaN;
-  };
   let lastScrollAt = 0;
+  /** the range's layout as the blocks' grounds were last read for it */
+  let layoutKey = '';
+  /** a block's ink in the page: the sky's (nothing set), or the one the page decides (black over the range, the land's) */
+  const wearInk = (b: Block, on: Block['on'], css: string, wear: Block['wear']): boolean => {
+    if (on === b.on && css === b.css) return false;
+    b.on = on;
+    b.css = css;
+    b.wear = wear;
+    // (the element's own colour, and the inks its children read)
+    if (css) {
+      b.el.setAttribute('data-wy-on', on);
+      for (const name of INK_VARS) b.el.style.setProperty(name, css);
+    } else {
+      b.el.removeAttribute('data-wy-on');
+      for (const name of INK_VARS) b.el.style.removeProperty(name);
+    }
+    return true;
+  };
   let lastY = window.scrollY;
   const tracker = (now: number): boolean => {
     const y = window.scrollY;
@@ -517,42 +681,81 @@ export function mountScene(): void {
     }
     const L = range.layout();
     const k = Math.max(0.7, vh / 1200);
-    // the top of the highest ground on the canvas (the Grand's summit stands 5.4 degrees up)
-    const bandTop = range.skySafe() ? L.horizonY - 5.6 * L.pxPerDegY : -Infinity;
+    // the highest ground under each block's width, and under the rail's rectangles: read again when the canvas's
+    // layout has changed (the range's own numbers, no layout read)
+    const key = `${Math.round(L.horizonY)}:${L.pxPerDegX.toFixed(3)}`;
+    if (key !== layoutKey && L.horizonY > 2) {
+      layoutKey = key;
+      for (const b of blocks) b.groundTop = b.w > 2 ? range.groundTopAt(b.x - BLOCK_PAD_X, b.x + b.w + BLOCK_PAD_X) : NaN;
+      const over = (r: Box | null) => !!r && r.y + r.h > range.groundTopAt(r.x, r.x + r.w) - 4;
+      linesOver = over(railLines);
+      captionOver = over(railCaption);
+      railInk();
+    }
+    const sky = range.skyInk();
     for (const b of blocks) {
       const t = b.title;
-      // a small block (a divider's one line) takes a small mist, a paragraph a deeper one
-      // (a title stands in the sky: a short mist, so the range under it keeps its faces)
-      const feather = (t && b.fixed ? 40 : Math.min(FEATHER, 34 + b.h * 0.7)) * k;
-      let top = b.fixed ? b.y : b.y - y;
-      let want = hazeOn && b.w > 2 && b.h > 2 && (b.fixed ? !!t && (t.on || t.el.hasAttribute('data-title-up')) : b.near);
-      if (want && (top + b.h + feather < bandTop || top - feather > vh)) want = false;
-      // a title held over the page stands on its card: no haze under a card
+      // (a title stands in the sky: a short feather, so the range under it keeps its faces; the colophon a deep one)
+      const feather = (b.whole ? (t && b.fixed ? 40 : Math.min(BLOCK_FEATHER, 34 + b.h * 0.7)) : FEATHER) * k;
+      const top = Math.round(b.fixed ? b.y : b.y - y);
+      // (far from the window: nothing to decide, nothing to draw)
+      if (!b.fixed && !b.near) {
+        release(b);
+        continue;
+      }
+      // (only while its words are near the range, the trees or the land: nothing is drawn into the sky for words)
+      let want = hazeOn && b.w > 2 && b.h > 2 && b.parts.length > 0 && (b.fixed ? !!t && (t.on || t.el.hasAttribute('data-title-up')) : b.near);
+      const reach = b.whole ? feather : feather * 2 + 34;
+      // (a title keeps its rectangle wherever it stands: the stretch's curtain parts round it)
+      if (want && !t && (top + b.h + reach < b.groundTop || top - reach > vh)) want = false;
+      // a title held over the page stands on its card: nothing under a card
       if (want && t && t.el.hasAttribute('data-card')) want = false;
-      if (want && b.el === catTitle && b.el.hasAttribute('data-held')) want = false;
+      if (want && b.host === catTitle && catTitle.hasAttribute('data-held')) want = false;
+      // Where its words are: once they reach the land they take the land's own ink (dark on a pale stretch of the
+      // row, pale on a dark one; one ink for all the words of their block, from the row under its whole width), and
+      // nothing is lifted or darkened for them; over the range or the trees, black while the sky's ink is the dark
+      // one (the least haze); above them, the sky's. The change eases, in the page and the scene.
+      let on: Block['on'] = 'sky';
+      let css = '';
+      let wear: Block['wear'];
+      if (b.ink === 'sky' && !b.fixed && b.w > 2) {
+        // The land's columns begin at their own heights, some well up among the trees' feet. Where the land's ink
+        // is a dark one a line is the land's from a little above its top (it is dark already: nothing is seen to
+        // change); where it is a light one, only once the middle of the line is down among the trees' feet (a pale
+        // line is not laid over the range's foot behind the crowns).
+        const near = top + b.h > L.landTopY - 30 * k;
+        const hb = hostBox.get(b.host) ?? b;
+        // (at the land's top the trees' shade lies on it: the ink allows for that)
+        const land = near ? range.landInkAt(hb.x - PAD_X, hb.x + hb.w + PAD_X, top < L.landTopY + 90 * k) : null;
+        if (land && (land.dark || top + b.h * 0.5 > L.landTopY - 10 * k)) {
+          on = 'land';
+          css = land.css;
+          wear = { dark: land.dark, lum: land.lum };
+        } else if (top + b.h > b.groundTop - 2) {
+          on = 'ground';
+          if (sky.dark) {
+            css = BLACK;
+            wear = { dark: true, lum: 0 };
+          }
+        }
+      }
+      const changed = wearInk(b, on, css, wear);
       if (!want) {
         release(b);
         continue;
       }
-      if (b.slot < 0) {
-        if (!free.length) continue;
-        b.slot = free.pop()!;
-      }
-      top = Math.round(top);
-      // On the land its words take the land's own ink (dark on the pale sage, pale on the dark ridge or the dusk), so
-      // the land is not lifted or darkened for them; above it, the sky's. The change eases, in the page and the scene.
-      const on = b.ink === 'sky' && !b.fixed && top + b.h * 0.5 > L.landTopY + 6 ? (`land-${range.landInkAt(b.x - PAD_X, b.x + b.w + PAD_X)}` as const) : 'sky';
-      if (on !== b.on) {
-        b.on = on;
-        if (on === 'sky') b.el.removeAttribute('data-wy-on');
-        else b.el.setAttribute('data-wy-on', on);
-        b.lastY = NaN;
-      }
-      if (top !== b.lastY) {
-        b.lastY = top;
-        // (one line of small capitals: a long low streak of mist, not a patch the size of the line)
-        const line = b.h < 40;
-        range.setCalm(b.slot, { x: b.x - PAD_X, y: top - PAD_Y, w: b.w + 2 * PAD_X, h: b.h + 2 * PAD_Y, feather, spread: line ? 7 : SPREAD, ragged: line ? 1 : RAGGED, haze: 1, ink: b.on === 'sky' ? b.ink : 'land' });
+      for (const p of b.parts) {
+        if (p.slot < 0) {
+          if (!free.length) continue;
+          p.slot = free.pop()!;
+          p.lastY = NaN;
+        }
+        const py = Math.round(b.fixed ? p.y : p.y - y);
+        if (py === p.lastY && !changed) continue;
+        p.lastY = py;
+        const ink = b.on === 'land' ? 'land' : b.ink;
+        if (b.whole) range.setCalm(p.slot, { x: p.x - BLOCK_PAD_X, y: py - BLOCK_PAD_Y, w: p.w + 2 * BLOCK_PAD_X, h: p.h + 2 * BLOCK_PAD_Y, feather, spread: BLOCK_SPREAD, ragged: BLOCK_RAGGED, haze: 1, hold: 0, ink, wear: b.wear });
+        else range.setCalm(p.slot, { x: p.x - PAD_X, y: py - PAD_Y, w: p.w + 2 * PAD_X, h: p.h + 2 * PAD_Y, feather, spread: SPREAD, ragged: RAGGED, haze: 1, hold: 0, ink, wear: b.wear });
       }
     }
     // a title that is up while its passage no longer lies under it (the page has run on): its card
@@ -564,6 +767,7 @@ export function mountScene(): void {
       if (under !== t.el.hasAttribute('data-card')) t.el.toggleAttribute('data-card', under);
     }
     // the caterpillar's title is in the page; flung past before its hold has run, it is held at the top of the column
+    const catBlock = catTitle ? hostBox.get(catTitle) : undefined;
     if (catBlock && catTitle && !still) {
       const top = catBlock.y - y;
       const inWindow = top >= 0 && top + catBlock.h <= vh;
@@ -582,7 +786,7 @@ export function mountScene(): void {
         catTitle.removeAttribute('data-out');
         catTitle.setAttribute('data-held', '');
         catHost?.setAttribute('data-title-up', '');
-        release(catBlock);
+        for (const b of blocks) if (b.host === catTitle) release(b);
       }
       if (catHold.held && now >= catHold.until && !catHold.out) {
         catHold.out = true;
@@ -600,7 +804,6 @@ export function mountScene(): void {
     }
     return now - lastScrollAt < 240 || (catHold.held && !catHold.out);
   };
-  const catBlock = catTitle ? blocks.find((b) => b.el === catTitle) : undefined;
   const catHold = { started: false, held: false, out: false, below: false, until: 0 };
   range.setTracker(tracker);
   addEventListener(
@@ -647,7 +850,8 @@ export function mountScene(): void {
         if (!create) return;
         dayHost.setAttribute('data-wy-day', '');
         day = create(dayHost, {});
-        if (lastSky) day.setInk(lastSky);
+        linesInk = '';
+        railInk();
         feedDay(range.stats().instant);
         measureSoon();
       })

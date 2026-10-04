@@ -804,9 +804,11 @@ def sun_cli(cfg, photos, archive, instants, log=print):
 # * _wyoming-stretch.json: for each part of the room a row of STRETCH_WIDTH colours, each texel one real pixel
 #   of a photograph of that part (nearest pixel, no averaging), with the photograph, the rendition, the pixel
 #   row and the span of columns it came from. `hold`: a texel keeps the colour of the pixel before it while
-#   the two differ by no more than that many levels in every channel (so soft, out-of-focus ground becomes
-#   broad flat bars with hard edges and sharp detail stays single columns; every colour is still a pixel of
-#   the photograph). `evening` is derived, and says so. `sky` is the row Jack himself pulled up IMG_3307.
+#   the two differ by no more than that many levels in every channel (so sharp detail stays single columns
+#   and a patch of one colour is one bar; every colour is still a pixel of the photograph). Rows are taken
+#   only from parts of a frame that are in focus: out-of-focus ground makes broad soft bars, not columns.
+#   `evening` is the flat's own row (`same_as`), with no pixels of its own: the page lights it with that
+#   evening's sun. `sky` is the row Jack himself pulled up IMG_3307.
 # * _wyoming-stretch-trees.png: the tree line, cut from the photographs' own cottonwoods and spruce: strips
 #   of the tree bands laid side by side (overlapping a little), one height; grey = the photograph's luminance, alpha = tree (not
 #   sky, not the range behind, not the sage: by colour). No colour is kept: the page lights it.
@@ -822,6 +824,7 @@ STRETCH_RENDITION = {
     "wyoming-20250809-003": 3200,  # IMG_3241
     "wyoming-20250808-001": 3200,  # IMG_2375
     "wyoming-20250811-001": 3200,  # DSC_8574
+    "wyoming-20250811-003": 2160,  # IMG_3236
     "wyoming-20250811-004": 2200,  # IMG_3276
     "wyoming-20250811-005": 3200,  # IMG_3307
     "wyoming-20250811-006": 3200,  # DSC_8659
@@ -844,14 +847,26 @@ STRETCH_ROWS = {
         ],
     },
     "ridge": {
-        "what": "the dry hillside and its pines; rabbitbrush; the dry grass of the ridge",
-        # these frames are soft behind the horse and the rider (a wide aperture): a longer hold, so their slow
-        # gradients become bars with edges and not a blur
-        "hold": 20,
+        "what": "the dry grass of the ridge's crest; the sage hillside and its pines; rabbitbrush at the horse's "
+                "feet; dry grass and sage; rabbitbrush again",
+        # Only ground that is in focus (judged at full size): the sharp hillside of IMG_3236 and the rabbitbrush in
+        # the foreground of IMG_3276, left of the rider's boot. Nothing of DSC_8574's ground is: the hillside behind
+        # the horse and the dust at the wrangler's feet are soft at its wide aperture, as is the hillside behind the
+        # rider in IMG_3276; as rows they were broad soft bars.
+        # The first two spans (the pale, sunlit crest: half the row) lie under the rail's foot line and under the
+        # words of the column, and a little beyond them: one clear ground for one ink, with nothing lifted or
+        # darkened under them (the hillside's own middle tones, a pine beside pale grass, give no ink 4.5:1).
+        # `anchor`: that half is drawn over the first 1,040 px of the page whatever the window's width (the rail
+        # and the column's words end there at every width), a pixel of the photograph to a pixel of the page, and
+        # the other half over the rest.
+        "anchor": (0.5, 1040),
+        "hold": 9,
         "spans": [
-            ("wyoming-20250811-001", "DSC_8574", 1206, 0, 1230, 0.56),
-            ("wyoming-20250811-004", "IMG_3276", 1173, 0, 440, 0.14),
-            ("wyoming-20250811-004", "IMG_3276", 1124, 1040, 2200, 0.30),
+            ("wyoming-20250811-003", "IMG_3236", 932, 1100, 1530, 0.16),
+            ("wyoming-20250811-003", "IMG_3236", 908, 800, 1490, 0.34),
+            ("wyoming-20250811-003", "IMG_3236", 1004, 0, 900, 0.24),
+            ("wyoming-20250811-004", "IMG_3276", 1264, 30, 340, 0.11),
+            ("wyoming-20250811-003", "IMG_3236", 1164, 900, 1500, 0.15),
         ],
     },
     "flat": {
@@ -865,11 +880,12 @@ STRETCH_ROWS = {
         "spans": [("wyoming-20250811-005", "IMG_3307", 40, 0, 2500, 1.0)],
     },
 }
-STRETCH_DERIVED = {
+# parts that have no row of their own: the same pixels as another part's, lit by their own hour on the page
+STRETCH_SAME = {
     "evening": {
-        "from": "flat",
-        "how": "derived, not sampled: the flat's row at half its saturation, mixed half way toward a dusk blue "
-               "(70, 86, 122) of its own luminance, and 0.8 as bright; the scene's light then takes it to dusk",
+        "same_as": "flat",
+        "what": "the flat's own row: the page lights it with the evening's sun, minute by minute (warm while the "
+                "sun is up, cooler once it is behind the range, then the dusk's blue and the dark)",
     },
 }
 # the tree line, left to right: (photo id, frame, x0, x1, y0, y1 as shares of the frame, solid below the canopy)
@@ -928,15 +944,17 @@ def stretch_rows(log=print):
             at += n
         rows[part] = _hold(row, spec["hold"])
         record[part] = {"what": spec["what"], "hold": spec["hold"], "sources": sources}
+        if "anchor" in spec:
+            share, px = spec["anchor"]
+            record[part]["anchor"] = {"texels": int(round(STRETCH_WIDTH * share)), "px": px,
+                                      "what": "the row's first `texels` are drawn over the first `px` CSS px of the canvas, "
+                                              "whatever its width; the rest over the rest"}
         log(f"range: stretch row {part}: {', '.join(s['frame'] + ' row ' + str(s['row']) for s in sources)}")
-    for part, spec in STRETCH_DERIVED.items():
-        src = rows[spec["from"]].astype(np.float32)
-        lum = (src * [0.2126, 0.7152, 0.0722]).sum(axis=1, keepdims=True)
-        c = lum + (src - lum) * 0.5
-        c = c + (np.array([70, 86, 122], np.float32) / 87.0 * lum - c) * 0.5
-        rows[part] = np.clip(c * 0.8, 0, 255).astype(np.uint8)
-        record[part] = {"what": "dusk on the flat", "derived_from": spec["from"], "how": spec["how"]}
-        log(f"range: stretch row {part}: derived from {spec['from']}")
+    for part, spec in STRETCH_SAME.items():
+        if spec["same_as"] not in rows:
+            raise RangeError(f"stretch row {part}: no row {spec['same_as']} to be the same as")
+        record[part] = {"what": spec["what"], "same_as": spec["same_as"]}
+        log(f"range: stretch row {part}: the same pixels as {spec['same_as']}")
     return rows, record
 
 
@@ -998,9 +1016,12 @@ def stretch(out_dir=OUT_DIR, log=print):
         "room": "wyoming",
         "method": "Each row is STRETCH_WIDTH texels; each texel is one pixel of the named photograph's rendition "
                   "(nearest pixel along the named pixel row, between the named columns), held across neighbours that "
-                  "differ by no more than `hold` levels. rgb is base64 of width x 3 bytes, display values.",
+                  "differ by no more than `hold` levels. rgb is base64 of width x 3 bytes, display values. A row "
+                  "with `same_as` has no pixels of its own: it is that other row, lit by its own hour on the page. "
+                  "A row with `anchor` is laid along the page in two parts (see its `what`); the others evenly.",
         "width": STRETCH_WIDTH,
-        "rows": {k: {**row_record[k], "rgb": base64.b64encode(rows[k].tobytes()).decode("ascii")} for k in rows},
+        "rows": {k: ({**row_record[k], "rgb": base64.b64encode(rows[k].tobytes()).decode("ascii")} if k in rows else row_record[k])
+                 for k in row_record},
         "trees": {
             "file": STRETCH_TREES,
             "width": int(atlas.shape[1]),
