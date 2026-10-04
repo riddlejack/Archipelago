@@ -14,12 +14,17 @@
 //            (lab/_holy-cities-door-palette.ts, FLAME.rings): 57% of white 1.5 px outside the core, 16% at 3.5 px,
 //            8% at 5.5 px, in a frame 1200 px high. The floor's two colours are the stone pedestal at the frame's left
 //            edge where the candles light it (the left 8% of the width, 48 to 66% of the height): the median of its
-//            pixels of luminance 30 to 60, and of 60 to 120.
+//            pixels of luminance 30 to 60, and of 60 to 120. `shaft` is the column's shaft over that pedestal at its
+//            brightest (the left 80 px of the 2200, rows 1080 to 1280: the 90th percentile of each channel; its median
+//            is 102 31 1). The church the ground draws is that column repeated: a square plinth, a round base, a
+//            plain shaft, as the frame's left edge shows them; the columns behind the candles in the frame carry
+//            blocks and a lintel, which is where the ground's blocks and arches come from (the arches are drawn).
 //   dome     IMG_1763 (rome-first-20250414-001): median sRGB inside the dome of the window glass (luminance over
 //            235), of the gilding in three bands, of the blue-green of the pilasters, and of the lantern's eye.
 //
 // Not sampled, and drawn: how long each taper is and where it stands in the sand (the photograph's are hidden), the
-// tray's lip and its stem, the floor and its paving, where the stands are set down the floor, the blue at a flame's
+// tray's lip and its stem, the floor and its paving, how many columns there are, how far apart and how tall, the
+// arches over them, where the stands are set down the floor, the blue at a flame's
 // foot (the photograph's are blown out there), every flame's motion.
 
 /** [u, v, h, group]: the flame's foot in the frame (fractions of width and height), its core's height, its stand. */
@@ -75,6 +80,7 @@ export const CANDLE = {
   halo: rgb('#914e30'),
   stone: rgb('#5e1d01'),
   stoneLit: rgb('#9b3a01'),
+  shaft: rgb('#a84104'),
 } as const;
 
 /** IMG_1763. */

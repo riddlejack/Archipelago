@@ -4,10 +4,9 @@
 //   const candles = mountCandles(hostEl, {
 //     passage: () => ({ top, height, left, width }),   // the passage's track, document px (the photo column's box)
 //     clear: () => [{ left, top, right, bottom }],     // every photograph on the ground, document px
-//     candlesPhoto: () => ({ left, top, right, bottom }) | null,  // DSC_7346's box: its flames are carried on beside it
-//     domePhoto: () => rect | null,   // the opener: the dome's light waits until three quarters of it have left
+//     domePhoto: () => rect | null,   // the opener: the dome's light follows its foot up the window
 //     text: () => [rect, ...],        // WINDOW px: text standing on the ground (the rail's); no flame comes near
-//     extent: () => ({ top, bottom }),// document px: where the ground runs; it goes to black over the last half screen
+//     extent: () => ({ top, bottom }),// document px: where the ground runs; past its foot the stands gutter and go out
 //     fixed: boolean,                 // the host is fixed to the window (the room's); else it spans the page (the lab's)
 //     title: el,                 // optional: the passage's title; --pt-k and visibility are written on it
 //     reducedMotion: boolean,    // optional; default the media query
@@ -17,37 +16,40 @@
 //   candles.info();      // numbers for checks
 //   candles.destroy();
 //
-// The scene is the nave of a dark church at eye level: a stone floor running to a horizon HOR of the way down the
-// window, an aisle of true black down its middle, and a few stands of tapers set down either side of it, the nearest
-// largest and lowest, the farthest small sharp points under the horizon. Each stand lights a pool of the floor where
-// it stands, throws a streak of reflection toward the viewer, and a little light into the air. One world, in metres;
-// the page's place is how far forward down the aisle the viewer has come (TRAVEL metres a screen), so near stands
-// pass to the sides and far ones approach. Nothing else decides the picture, so it is the same arriving from above
-// or below.
+// The scene is the nave of a dark church at eye level, seen only by its candles. The horizon is HOR of the way down
+// the window. A stand of tapers at each side of the viewer, near enough that its flames are a hand high on screen and
+// its tapers run off the foot of the window; more stands in ranks down the floor to small sharp points under the
+// horizon; and the church they light: a worn stone floor, two rows of columns (the plinth, base and plain shaft at
+// the left edge of DSC_7346) with the arches they carry, each lit by the stands near its foot, the light falling off
+// up the stone into the dark. One world, in metres (the list SET and what follows it in build()); the viewer stands
+// still in it but for DOLLY metres of drift forward through the passage, so the picture is the same arriving from
+// above or below.
 //
 // The passage, by s = how far the track's top has come up from the foot of the window, in screens:
-//   to ~0.9    the dome photograph leaves; once three quarters of it have gone the dome's own light stands in the
-//              dark: the drum's sixteen windows and the lantern's eye
-//   1.05-1.8   that ring narrows to the lantern's point at the vanishing point of the floor and goes out
-//   1.2-2.05   the flames kindle, the farthest stand first, coming down the nave to the nearest, flame by flame
-//   2.02-3.0   the title (0.95 or more from 2.13 to 2.87), in the black above the horizon
-//   3.0-       the candles alone; from about 3.4 the stands in the photograph's way go down ahead of it
-// Beside DSC_7346 the stands are that photograph's own, at its scale when it fills the window. Behind the section's
-// rows the ground goes on wherever a stand stands clear of the photographs and of the rail's text.
+//   to ~0.95   the dome photograph leaves, and the dome's own light is already under it, large: the drum's sixteen
+//              windows and the lantern's eye, its upper arc first, following the photograph's foot up the window
+//   0.95-1.95  that ring, centred on the nave's vanishing point, narrows to the lantern's point and goes out
+//   1.12-2.0   the flames kindle, the nearest stands first (large, at the sides), then down the nave, flame by flame
+//   2.0-3.0    the title (0.95 or more from 2.09 to 2.91), in the dark at the head of the column
+//   3.0-4.5    the candles alone, nothing over them; then DSC_7346 comes up
+// Among the section's photographs the same nave goes on wherever the page leaves it room (beside DSC_7346, under the
+// rail, in the band between the two rows), each flame keeping clear of the photographs and of the rail's text. From
+// the photograph on the tapers burn lower and a few stands go out; as the section's foot comes up the window the
+// rest gutter and go out one by one (GUTTER of a screen), and the stone goes dark with them.
 //
-// Two canvases, because flames want pixels and soft light does not: the ground (the floor, the pools, the air, the
-// dome's light, the stems) is one window at RENDER_PX at most; the flames, tapers and trays are drawn on a second,
-// transparent canvas that covers only the band they can stand in (from just above the horizon to BAND of the way
-// down), at RENDER_PX at most again, so about 1.6 canvas px per css px at 2000 x 1200 on a 2x screen.
+// Two canvases, because flames want pixels and soft light does not: the ground (the church, the air, the dome's
+// light, the stems) is one window at RENDER_PX at most; the flames, tapers and trays are drawn on a second,
+// transparent canvas that covers only the band they can stand in (from just above the horizon to the foot of the
+// window), at RENDER_PX at most again.
 //
 // What is sampled and what is drawn: _candles-data.ts. Each stand repeats one of the three stands of DSC_7346, the
 // flames at their places across it and their tapers at their heights; colours from the same frame; the dome's from
-// IMG_1763. Where the stands are set down the floor, the floor itself, and all motion are drawn, not measured.
+// IMG_1763. Where the stands and columns are set, the floor, the arches, and all motion are drawn, not measured.
 //
 // The pointer: flames within reach lean with its movement as from a draught and settle (a damped spring per flame).
 // A click on the dark lights a candle standing on the floor at that place, sized for its distance: it kindles over a
-// second, burns for the visit, slowly shortens. Not stored. Nothing answers over a photograph. CANDLE_CLICK = false
-// takes the click away.
+// second, burns for the visit, slowly shortens, and lights the stone round it. Not stored. Nothing answers over a
+// photograph. CANDLE_CLICK = false takes the click away.
 //
 // Budget: idle while the ground is off screen; the room's governor (components/room/governor.ts) lowers the scale,
 // then the rate, then at tier 4 draws the still frame that reduced motion gets: the clock stopped and the pointer
@@ -63,26 +65,48 @@ import { PHOTO } from './_room';
 
 export const CANDLE_CLICK = true;
 /** The passage track's height in screens (the lab page and the room size the track with it). */
-export const PASSAGE_SCREENS = 3.7;
+export const PASSAGE_SCREENS = 4.5;
 const RENDER_PX = 2.5e6;
 
 // the timeline, in s (see the top)
-const S_FULL = 2.05; // the viewer stands at 0 m here
-const S_KINDLE: [number, number] = [1.2, 2.05];
-const S_RING: [number, number] = [1.05, 1.8];
-const S_TITLE = { in0: 2.02, in1: 2.14, out0: 2.86, out1: 3.0 };
+const S_KINDLE: [number, number] = [1.12, 2.0];
+const S_RING: [number, number] = [0.95, 1.95];
+const S_TITLE = { in0: 2.0, in1: 2.1, out0: 2.9, out1: 3.0 };
+const GUTTER = 0.6; // of a screen: the stands go out as the section's foot rises this far up the window
 
 // the nave (metres; the window's height is the unit of the lens)
-const HOR = 0.36; // the horizon, down the window
-const FOCAL = 1.15;
+const HOR = 0.47; // the horizon, down the window
+const FOCAL = 1.05;
 const EYE = 1.5;
-const TRAVEL = 1.5; // metres forward per screen of page
-const BAND = 0.74; // nothing of a flame, taper or tray is lower in the window than this
-const Z_NEAR: [number, number] = [1.55, 2.05];
-const Z_FAR: [number, number] = [27, 34];
+const DOLLY = 0.5; // metres the viewer drifts forward through the passage
+const Z_NEAR = 0.6;
+const Z_FAR: [number, number] = [24, 29];
 const FRAME_M = 3.9; // DSC_7346's height in metres at its stands: its fullest stand is then 0.35 m across, a flame 8 cm
 const TRAY = 0.85; // the sand, above the floor
 const TOP = 1.3; // no flame's tip stands higher: under the eye, so under the horizon
+// the church: two rows of columns, the left's x and first z, the right's, the bay (shader: _candles-glsl.ts)
+const ROWS = { xl: -3.9, xr: 2.3, zl: 5.0, zr: 5.4, bay: 3.2, n: 8 };
+const LIGHTS = 32;
+const GAIN = 0.62;
+// The stands down the nave, nearest first: metres from the aisle's middle, metres from the viewer, which of the
+// photograph's stands (null: one tall taper on its own stem), and whether it burns to the end. The two nearest of
+// all, one at each side of the window, are set in build() from the window's own width.
+const SET: readonly (readonly [number, number, number[] | null, boolean])[] = [
+  [-1.25, 2.15, [1], false],
+  [0.72, 1.85, [0], false],
+  [1.5, 3.15, [2], true],
+  [-2.3, 3.4, [1, 2], true],
+  [-3.15, 4.15, [2], true], // at the foot of the first column on the left
+  [1.5, 4.9, [1, 2], true], // and on the right
+  [-1.05, 5.9, [2], false],
+  [0.95, 6.7, [0, 1], false],
+  [-3.0, 7.7, [1], true],
+  [1.55, 8.1, [2], true],
+  [-0.9, 9.3, null, false],
+  [1.1, 10.0, [1], false],
+  [-3.0, 10.9, [2], true],
+  [1.55, 11.4, [1, 2], false],
+];
 
 export interface CandleRect {
   left: number;
@@ -93,7 +117,6 @@ export interface CandleRect {
 export interface CandlesOptions {
   passage: () => { top: number; height: number; left: number; width: number };
   clear: () => CandleRect[];
-  candlesPhoto?: () => CandleRect | null;
   domePhoto?: () => CandleRect | null;
   text?: () => CandleRect[];
   extent?: () => { top: number; bottom: number };
@@ -145,6 +168,7 @@ interface Candle {
   vel: number;
   gut: number;
   k: number; // this frame's kindling
+  v: number; // and how clear it stands of the photographs and of text, 0..1
 }
 interface Stand {
   x: number; // m from the aisle's middle
@@ -154,7 +178,11 @@ interface Stand {
   single: boolean;
   seed: number;
   born: number; // a clicked candle's time of lighting, else -1
-  beside: boolean; // one of the photograph's own, set beside it
+  hL: number; // its light's height, m
+  keep: boolean; // burns to the end of the section
+  lateAt: number; // else when it goes out, as a share of the way through the section's photographs
+  outAt: number; // when it gutters and goes out at the section's foot, 0..1
+  col: [number, number]; // the column it stands by (its shadow on the floor), or far away
   candles: Candle[];
 }
 
@@ -266,8 +294,8 @@ class Instances {
 
 /**
  * The scene in the room (_light.ts mounts it for the Holy Sepulchre): the passage is the `lights` slot that opens the
- * #jerusalem section, the ground runs from the top of the page to the end of #holy-sepulchre, and keeps clear of
- * those sections' photographs and of the rail's text.
+ * #jerusalem section, the ground runs from the top of the page to the end of #holy-sepulchre (its `nave` slot is a
+ * band of the ground alone between the two rows), and keeps clear of the photographs and of the rail's text.
  */
 export function candleGround(ctx: LightContext): LightHandle {
   const track = ctx.room.querySelector<HTMLElement>('[data-hc-passage="lights"]');
@@ -279,11 +307,7 @@ export function candleGround(ctx: LightContext): LightHandle {
       const r = ctx.doc(track);
       return { top: r.top, height: r.bottom - r.top, left: r.left, width: r.right - r.left };
     },
-    clear: () => ctx.photos('opener', 'jerusalem', 'holy-sepulchre'),
-    candlesPhoto: () => {
-      const el = ctx.photo(PHOTO.candles);
-      return el ? ctx.doc(el) : null;
-    },
+    clear: () => ctx.photos('opener', 'jerusalem', 'holy-sepulchre', 'western-wall'),
     domePhoto: () => {
       const el = ctx.photo(PHOTO.domeFromBelow);
       return el ? ctx.doc(el) : null;
@@ -354,7 +378,6 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
   let hostTop = 0;
   let track = { top: 0, height: 0, left: 0, width: 0 };
   let rects: CandleRect[] = [];
-  let photo: CandleRect | null = null;
   let dome: CandleRect | null = null;
   let signature = '';
   let stands: Stand[] = []; // far to near
@@ -362,7 +385,11 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
   const stems = new Instances();
   const lights = new Instances();
   let ginst = new Float32Array(8 * 256);
-  let drawn = { stands: 0, flames: 0, lit: 0, ms: 0 };
+  const lightU = new Float32Array(LIGHTS * 4);
+  const lightB = new Float32Array(LIGHTS * 4);
+  let found: number[] = []; // this frame's lights, far to near: x, height, z, strength, column x, column z, sx, floorY, k
+  let xs = 1;
+  let drawn = { stands: 0, flames: 0, lit: 0, lights: 0, tallest: 0, ms: 0 };
   let lastTier = gov.tier;
   let shown = true;
 
@@ -376,7 +403,7 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
     const tierK = [1, 0.85, 0.7, 0.7, 1][Math.min(4, gov.tier)];
     px = Math.min(dpr, Math.sqrt(RENDER_PX / Math.max(1, W * vh))) * tierK;
     bandTop = Math.round((HOR - 0.02) * vh);
-    bandH = Math.round(BAND * vh) - bandTop;
+    bandH = vh - bandTop;
     fpx = Math.min(dpr, Math.sqrt(RENDER_PX / Math.max(1, W * bandH))) * tierK;
     const set = (c: HTMLCanvasElement, w: number, h: number, k: number, top: number) => {
       const cw = Math.max(2, Math.round(w * k));
@@ -409,23 +436,22 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
     }
   }
 
-  // how close a flame may stand to a photograph: across, and above or below
-  const marginX = (H: number) => 18 + 0.75 * H;
-  const MARGIN_Y = 44;
-  /** How far forward the viewer has come, in metres, at a document scroll. */
-  const zCam = (scrollY: number) => (TRAVEL * (scrollY - track.top - (S_FULL - 1) * vh)) / vh;
+  /** Where the viewer stands, in metres, at s: DOLLY short of the place, coming to it as the passage ends. */
+  const zCam = (s: number) => -DOLLY * (1 - smooth(S_KINDLE[0], Math.max(S_KINDLE[1] + 0.5, track.height / Math.max(1, vh)), s));
+  const sAt = (scrollY: number) => (scrollY + vh - track.top) / vh;
 
   /** One of the photograph's stands (or a single taper on its own stem), set on the floor. */
-  function makeStand(r: () => number, x: number, z: number, group: number | null, mirror: number, th: number | null, beside = false): Stand {
+  function makeStand(r: () => number, x: number, z: number, group: number | null, mirror: number, th: number | null, tray = TRAY, top = TOP): Stand {
     const seed = r();
     const lean = (r() - 0.5) * 0.7; // a stand's flames lean together, in the air of the place
     const candles: Candle[] = [];
+    const base = { born: -1, keep: true, lateAt: 9, outAt: 0.4, col: [1e5, 1e5] as [number, number] };
     const one = (dx: number, len: number, rel: number, order: number): Candle => {
       const H = FLAME_H * FRAME_M * (0.86 + 0.16 * rel) * (0.92 + 0.16 * r());
       const c: Candle = {
-        dx, foot: 0, H, len, w: H * (0.3 + 0.08 * r()), th: th === null ? -1 : th + order * 0.12 + r() * 0.03,
+        dx, foot: 0, H, len, w: H * (0.3 + 0.08 * r()), th: th === null ? -1 : th + order * 0.1 + r() * 0.03,
         lean0: (lean + (r() - 0.5) * 0.3) * mirror, stretch: 0.94 + 0.14 * r(), seed: r(), tilt: (r() - 0.5) * 0.13, bend: (r() - 0.5) * 0.06,
-        gain: 0.9 + 0.2 * r(), back: (r() * 2 - 1) * 0.8, lean: 0, vel: 0, gut: 0, k: 0,
+        gain: 0.9 + 0.2 * r(), back: (r() * 2 - 1) * 0.8, lean: 0, vel: 0, gut: 0, k: 0, v: 1,
       };
       c.lean = c.lean0;
       return c;
@@ -436,107 +462,82 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
       c.foot = 1.08 + 0.12 * r();
       c.H *= 1.12;
       c.tilt *= 0.4;
-      return { x, z, half: 0.02, tray: c.foot - c.len, single: true, seed, born: -1, beside, candles: [c] };
+      return { ...base, x, z, half: 0.02, tray: c.foot - c.len, single: true, seed, hL: c.foot + 0.04, candles: [c] };
     }
     const G = GROUPS[group];
     const dir = r() < 0.5 ? 1 : -1;
-    const drop = beside ? 0 : r() * 0.3; // a stand is the photograph's, less a few
+    const drop = r() * 0.3; // a stand is the photograph's, less a few
+    let sum = 0;
     for (const [u, v, h] of G.fl) {
       if (G.fl.length > 2 && r() < drop) continue;
       const dx = (u - G.uc) * FRAME_M * FRAME_AR * mirror;
       const order = (dir * dx) / Math.max(1e-6, 2 * G.half) + 0.5;
       const c = one(dx, 0, Math.min(2.1, Math.max(0.5, h / 0.0117)), order);
       // the taper's height over the sand: the photograph's own spread of heights, kept under the eye
-      c.len = Math.min(TOP - TRAY - c.H * 1.1, 0.09 + (V_LOW - v) * FRAME_M * 0.92 + 0.03 * r());
-      c.foot = TRAY + c.len;
+      c.len = Math.min(top - tray - c.H * 1.1, 0.09 + (V_LOW - v) * FRAME_M * 0.92 + 0.03 * r());
+      c.foot = tray + c.len;
+      sum += c.foot;
       candles.push(c);
     }
     candles.sort((a, b) => b.foot - a.foot);
-    return { x, z, half: G.half, tray: TRAY, single: false, seed, born: -1, beside, candles };
+    return { ...base, x, z, half: G.half, tray, single: false, seed, hL: sum / candles.length + 0.04, candles };
   }
 
-  /** Set the stands down the nave. Deterministic for the page's boxes. */
+  /** The column a place on the floor stands by, if any. */
+  const columnBy = (x: number, z: number): [number, number] => {
+    let best: [number, number] = [1e5, 1e5];
+    let d = 2.4;
+    for (const [X, z0] of [[ROWS.xl * xs, ROWS.zl], [ROWS.xr * xs, ROWS.zr]])
+      for (let i = 0; i < ROWS.n; i++) {
+        const dd = Math.hypot(X - x, z0 + i * ROWS.bay - z);
+        if (dd < d) { d = dd; best = [X, z0 + i * ROWS.bay]; }
+      }
+    return best;
+  };
+
+  /** Set the stands down the nave. Deterministic for the window's size. */
   function build() {
     const R = rng(7346);
     const out: Stand[] = [];
-    const xs = Math.min(1.25, Math.max(0.5, track.width / 2 / (0.69 * vh))); // a narrower window, a narrower nave
-    const z0 = zCam(track.top + (S_KINDLE[0] - 1) * vh) + Z_NEAR[1] + 0.2;
-    const z1 = zCam(ext.bottom) + Z_FAR[0];
-    const free = (x: number, z: number, half: number) => !out.some((s) => Math.abs(s.z - z) < 1.7 && Math.abs(s.x - x) < s.half + half + 0.55);
-    // when it kindles: the farthest first, then down the nave to the viewer; past the far dark, already lit
-    const kindle = (z: number) => (z > Z_FAR[1] + TRAVEL ? null : 0.7 * (1 - clamp01((z - 2) / (Z_FAR[0] - 2))));
-    const cluster = (x: number, z: number, groups: number[], mirror: number, beside = false): boolean => {
-      const gs = mirror < 0 ? [...groups].reverse() : groups;
-      const widths = gs.map((g) => 2 * GROUPS[g].half + 0.12);
-      const total = widths.reduce((a, b) => a + b, 0) + (gs.length - 1) * 0.16;
-      if (!beside && !free(x, z, total / 2)) return false;
-      let at = x - total / 2;
-      gs.forEach((g, i) => {
-        out.push(makeStand(rng(Math.floor(R() * 1e9)), at + widths[i] / 2, z + (beside ? 0 : (R() - 0.5) * 0.3), g, mirror, beside ? null : kindle(z), beside));
-        at += widths[i] + 0.16;
-      });
-      return true;
-    };
-
-    // beside DSC_7346: its own stands at its own scale when it fills the window, carried on to its right
-    if (photo && W >= 960) {
-      const S = photo.bottom - photo.top;
-      const zr = (F * FRAME_M) / S;
-      const z = zCam(photo.top) + zr;
-      const m = zr / F; // metres per css px there
-      let at = photo.right + marginX(FLAME_H * S * 1.3) + 16;
-      for (const [g, mir] of [[1, -1], [2, 1], [0, 1]] as [number, number][]) {
-        const w = (2 * GROUPS[g].half + 0.12) / m;
-        if (at + w > W - 8) break;
-        out.push(makeStand(rng(Math.floor(R() * 1e9)), (at + w / 2 - cx) * m, z + (g === 2 ? 0.25 : 0), g, mir, kindle(z), true));
-        at += w + 0.2 / m;
+    xs = Math.min(1, Math.max(0.42, W / (1.55 * vh))); // a narrower window, a narrower nave
+    const kindle = (z: number) => 0.74 * Math.pow(clamp01((z - 0.8) / 24), 0.6);
+    const cluster = (x: number, z: number, groups: number[] | null, keep: boolean, tray = TRAY, top = TOP) => {
+      const first = out.length;
+      const mirror = R() < 0.5 ? 1 : -1;
+      if (groups === null) out.push(makeStand(rng(Math.floor(R() * 1e9)), x, z, null, 1, kindle(z)));
+      else {
+        const gs = mirror < 0 ? [...groups].reverse() : groups;
+        const widths = gs.map((g) => 2 * GROUPS[g].half + 0.12);
+        const total = widths.reduce((a, b) => a + b, 0) + (gs.length - 1) * 0.16;
+        let at = x - total / 2;
+        gs.forEach((g, i) => {
+          out.push(makeStand(rng(Math.floor(R() * 1e9)), at + widths[i] / 2, z + (R() - 0.5) * 0.2, g, mirror, kindle(z), tray, top));
+          at += widths[i] + 0.16;
+        });
       }
-    }
-    // the nave: bays down the floor, each with a stand on one side or two, set in the ranks either side of the aisle
-    const lanes = { l2: -3.0, l1: -1.3, r1: 1.22, r2: 2.85 };
-    const total = VARIANTS.reduce((a, v) => a + v.weight, 0);
-    const pick = () => {
-      let p = R() * total;
-      for (const v of VARIANTS) {
-        p -= v.weight;
-        if (p <= 0) return v.groups;
+      for (let i = first; i < out.length; i++) {
+        const st = out[i];
+        st.keep = keep;
+        st.lateAt = keep || R() > 0.55 ? 9 : 0.25 + 0.5 * R();
+        st.col = columnBy(st.x, st.z);
       }
-      return VARIANTS[0].groups;
     };
-    let side = R() < 0.5 ? 1 : -1;
-    let sinceSingle = 4;
-    for (let z = z0; z < z1; z += 2.6 + 1.8 * R()) {
+    // the two nearest, one at each side of the window: a taller stand, its flames a hand high on screen
+    const wide = W >= 960;
+    const zf = wide ? 1.12 : 1.8;
+    cluster((((track.left > 80 ? 0.44 * track.left : 0.1 * W) - cx) * zf) / F, zf, [2], true, 0.8, 1.22);
+    cluster(((0.925 * W - cx) * zf * 0.86) / F, zf * 0.86, [1], true, 1.02, 1.42);
+    for (const [x, z, groups, keep] of SET) cluster(x * xs, z, groups, keep);
+    // farther: fewer, smaller, to the dark
+    let side = 1;
+    for (let z = 12.6; z < Z_FAR[0] - 1; z += 1.3 + 1.5 * R()) {
       const p = R();
-      const inner = side > 0 ? lanes.r1 : lanes.l1;
-      const outerSame = side > 0 ? lanes.r2 : lanes.l2;
-      const outerFar = side > 0 ? lanes.l2 : lanes.r2;
-      const innerFar = side > 0 ? lanes.l1 : lanes.r1;
-      const jx = () => (R() - 0.5) * 0.45;
-      const place = (lane: number, dz: number) => {
-        for (let tries = 0; tries < 4; tries++) if (cluster((lane + jx()) * xs, z + dz + (R() - 0.5) * 0.8, pick(), R() < 0.5 ? 1 : -1)) return;
-      };
-      if (p < 0.15) place(inner, 0);
-      else if (p < 0.4) {
-        place(inner, 0);
-        place(outerFar, 0.5 + R());
-      } else if (p < 0.85) {
-        place(inner, 0);
-        place(innerFar, 0.9 + 1.1 * R());
-      } else {
-        place(outerSame, 0);
-        place(innerFar, 0.8 + R());
-      }
+      cluster(side * (p < 0.5 ? 0.85 + 0.5 * R() : 1.6 + 0.5 * R()) * xs, z, p < 0.2 ? null : VARIANTS[Math.floor(R() * 3)].groups, false);
       side = -side;
-      // now and then a single tall taper on its own stem, between the ranks
-      if (++sinceSingle > 3 && R() < 0.4) {
-        const x = (R() < 0.5 ? -1 : 1) * (1.95 + 0.3 * R()) * xs;
-        const zz = z + 1.4 + R();
-        if (free(x, zz, 0.3)) {
-          out.push(makeStand(rng(Math.floor(R() * 1e9)), x, zz, null, 1, kindle(zz)));
-          sinceSingle = 0;
-        }
-      }
     }
+    // the order they go out in at the end: the nearest two last
+    const order = out.map((st, i) => ({ st, key: i < 2 ? 2 + i : rng(Math.floor(st.seed * 1e9))() })).sort((a, b) => a.key - b.key);
+    order.forEach((e, i) => (e.st.outAt = 0.03 + (0.72 * i) / Math.max(1, order.length - 1)));
     stands = [...out, ...clicked].sort((a, b) => b.z - a.z);
   }
 
@@ -547,12 +548,11 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
     ext = o.extent?.() ?? { top: hostTop, bottom: hostTop + hr.height };
     track = o.passage();
     rects = o.clear();
-    photo = o.candlesPhoto?.() ?? null;
     dome = o.domePhoto?.() ?? null;
     F = FOCAL * vh;
     yH = HOR * vh;
     cx = track.left + track.width / 2;
-    const sig = [W, vh, Math.round(ext.top), Math.round(ext.bottom), Math.round(track.top), Math.round(track.height), Math.round(track.left), Math.round(track.width), ...rects.flatMap((r) => [r.left, r.top, r.right, r.bottom].map(Math.round))].join(',');
+    const sig = [W, vh, Math.round(track.left), Math.round(track.width)].join(',');
     if (force || sig !== signature) {
       signature = sig;
       build();
@@ -563,7 +563,6 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
   // ---- the pointer
   const ptr = { x: -1, y: -1, px: -1, py: -1, has: false, vx: 0, vy: 0 };
   let texts: CandleRect[] = [];
-  let titleBox: CandleRect | null = null;
   const onMove = (e: PointerEvent) => {
     if (e.pointerType === 'touch') return;
     ptr.x = e.clientX;
@@ -587,17 +586,24 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
     const sel = window.getSelection?.();
     if (sel && !sel.isCollapsed) return;
     const scrollY = window.scrollY;
-    const s = (scrollY + vh - track.top) / vh;
-    if (s < S_KINDLE[0] + 0.1 || scrollY + vh > ext.bottom - 0.25 * vh) return; // not before the candles, nor as they go
+    const s = sAt(scrollY);
+    if (s < S_KINDLE[0] + 0.1 || scrollY + vh > ext.bottom) return; // not before the candles, nor as they go
     if (!onGround(e.clientX, e.clientY, 10)) return;
-    // the place on the floor under the pointer; above the horizon, the far end of the nave
-    const zr = e.clientY > yH + 6 ? Math.max(2.25, Math.min(Z_FAR[0] - 3, (F * EYE) / (e.clientY - yH))) : Z_FAR[0] - 3;
-    const st = makeStand(rng(Math.floor(e.clientX * 31 + (e.clientY + scrollY) * 17 + clicked.length * 101)), ((e.clientX - cx) * zr) / F, zCam(scrollY) + zr, null, 1, null);
+    // the place on the floor under the pointer; above the horizon, far down the nave
+    const zr = e.clientY > yH + 6 ? Math.max(3.05, Math.min(20, (F * EYE) / (e.clientY - yH))) : 20;
+    const zc = zCam(s);
+    let wx = ((e.clientX - cx) * zr) / F;
+    const by = columnBy(wx, zc + zr);
+    if (Math.abs(by[0] - wx) < 0.62 && Math.abs(by[1] - zc - zr) < 0.62) wx = by[0] - Math.sign(by[0]) * 0.8; // not inside a column: beside it
+    const st = makeStand(rng(Math.floor(e.clientX * 31 + (e.clientY + scrollY) * 17 + clicked.length * 101)), wx, zc + zr, null, 1, null);
+    st.col = columnBy(st.x, st.z);
+    st.outAt = 0.1 + 0.6 * st.seed;
     // its flame must stand on the ground too, clear of a photograph and of text
     const c = st.candles[0];
-    const k = F / (st.z - zCam(scrollY));
+    const k = F / zr;
+    const fx = cx + wx * k;
     const fy = yH + (EYE - c.foot) * k;
-    if (!onGround(e.clientX, fy - 0.6 * c.H * k, 26 + c.H * k) || !onGround(e.clientX, fy + c.len * k, 26)) return;
+    if (!onGround(fx, fy - 0.6 * c.H * k, 12 + c.H * k) || !onGround(fx, fy + c.len * k, 12)) return;
     st.born = clock();
     clicked.push(st);
     if (clicked.length > 120) clicked.shift();
@@ -631,8 +637,10 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
     raf = 0;
     const isStill = still();
     const scrollY = window.scrollY;
-    const fade = 1 - smooth(ext.bottom - 0.5 * vh, ext.bottom, scrollY + vh);
-    onScreen = ext.bottom > scrollY && ext.top < scrollY + vh && fade > 0.001 && !document.hidden;
+    // the end: the section's foot coming up the window
+    const g = (scrollY + vh - ext.bottom) / (GUTTER * vh);
+    const fade = 1 - smooth(0.9, 1, g);
+    onScreen = scrollY + vh > ext.top && g < 1 && !document.hidden;
     if (!onScreen) {
       last = 0;
       show(false);
@@ -657,29 +665,27 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
     const t = isStill ? stillClock : clock();
     const started = performance.now();
 
-    const s = (scrollY + vh - track.top) / vh;
-    const zc = zCam(scrollY);
+    const s = sAt(scrollY);
+    const zc = zCam(s);
     const kappa = clamp01((s - S_KINDLE[0]) / (S_KINDLE[1] - S_KINDLE[0]));
+    // how far through the section's photographs: the tapers burn lower, a few stands go out
+    const lateFrom = track.top + track.height;
+    const late = clamp01((scrollY - lateFrom) / Math.max(1, ext.bottom - vh - lateFrom));
     if (!o.fixed) {
       const tr = `translate3d(0,${(scrollY - hostTop).toFixed(2)}px,0)`;
       canvas.style.transform = tr;
       flameCanvas.style.transform = tr;
     }
 
-    // the photographs near the window, in window px; the text on the ground; the title's box while it shows
+    // the photographs near the window, in window px; the text on the ground
     const near: CandleRect[] = [];
     for (const rc of rects) {
       const top = rc.top - scrollY;
       const bottom = rc.bottom - scrollY;
-      if (bottom > -0.6 * vh && top < 1.6 * vh) near.push({ left: rc.left, right: rc.right, top, bottom });
+      if (bottom > -0.3 * vh && top < 1.3 * vh) near.push({ left: rc.left, right: rc.right, top, bottom });
     }
     texts = o.text?.() ?? [];
     const tk = o.title ? titleK(s) : 0;
-    titleBox = null;
-    if (o.title && tk > 0.002) {
-      const b = o.title.getBoundingClientRect();
-      if (b.width > 0) titleBox = { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
-    }
 
     // the draught: the pointer's movement since the last frame
     let mvx = 0;
@@ -699,6 +705,7 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
 
     stems.n = 0;
     lights.n = 0;
+    found = [];
     let gn = 0;
     const glow = (x: number, y: number, rx: number, ry: number, i: number, kind: number) => {
       if (i <= 0.002 || y - ry > vh || y + ry < 0 || x + rx < 0 || x - rx > W) return;
@@ -713,19 +720,20 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
     let nStands = 0;
     let flames = 0;
     let lit = 0;
+    let tallest = 0;
     const W2 = 6.2832 * 1.25;
-    const bandBottom = bandTop + bandH;
     for (const st of stands) {
       const zr = st.z - zc;
-      if (zr < Z_NEAR[0] || zr > Z_FAR[1]) continue;
+      if (zr < Z_NEAR || zr > Z_FAR[1]) continue;
       const k = F / zr;
       const sx = cx + st.x * k;
       const Hpx = FLAME_H * FRAME_M * k;
       const halfPx = (st.half + 0.06) * k;
       if (sx + halfPx + 2 * Hpx < -30 || sx - halfPx - 2 * Hpx > W + 30) continue;
-      const trayY = yH + (EYE - st.tray) * k;
-      const trayRy = st.single ? 0 : Math.max(0.6, (halfPx * (EYE - st.tray)) / zr);
-      const floorY = yH + EYE * k;
+      // has it gone out: partway through the photographs (a few), or at the end (all, one by one)
+      const alive = (st.keep ? 1 : 1 - smooth(st.lateAt, st.lateAt + 0.08, late)) * (1 - smooth(st.outAt, st.outAt + 0.16, g));
+      if (alive <= 0.001) continue;
+      const gutter = smooth(st.outAt - 0.2, st.outAt + 0.04, g);
       let age = 0;
       let burn = 0;
       if (st.born >= 0) {
@@ -733,47 +741,61 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
         const c = st.candles[0];
         burn = Math.min(c.len - 0.07, age * 0.012 * c.H); // it shortens: a flame's height in about 80 s
       }
-      const topY = yH + (EYE - (st.candles[0].foot - burn) - 1.3 * st.candles[0].H) * k;
-      const l = sx - halfPx - 0.6 * Hpx;
-      const r = sx + halfPx + 0.6 * Hpx;
-      // clear of the photographs (dimming ahead of one coming up or going), of text, of the band's foot
-      let vis = smooth(Z_NEAR[0], Z_NEAR[1], zr) * (1 - smooth(Z_FAR[0], Z_FAR[1], zr));
-      const mx = marginX(Hpx);
-      const foot = Math.min(floorY, vh);
-      for (const rc of near) {
-        if (r + mx < rc.left || l - mx > rc.right) continue;
-        vis *= smooth(MARGIN_Y - 6, MARGIN_Y + 0.22 * vh, Math.max(rc.top - foot, topY - rc.bottom));
-        if (vis <= 0) break;
+      const lower = 1 - 0.5 * late * (0.5 + 0.5 * st.seed); // the tapers, burnt lower
+      const trayY = yH + (EYE - st.tray) * k;
+      const trayRy = st.single ? 0 : Math.max(0.6, (halfPx * (EYE - st.tray)) / zr);
+      const floorY = yH + EYE * k;
+      const base = smooth(Z_NEAR, Z_NEAR + 0.12, zr) * (1 - smooth(Z_FAR[0], Z_FAR[1], zr));
+      // the tray and stem keep clear of the photographs as one box
+      let visS = base;
+      if (trayY - trayRy < vh) {
+        for (const rc of near) visS *= clearOf(rc, sx - halfPx, sx + halfPx, trayY - trayRy, Math.min(vh, floorY), 10, 40);
+        for (const rc of texts) visS *= clearOf(rc, sx - halfPx, sx + halfPx, trayY - trayRy, Math.min(vh, floorY), 10, 46);
       }
-      for (const rc of texts) vis *= clearOf(rc, l, r, topY, trayY + trayRy, 10, 46);
-      if (titleBox) vis *= 1 - (1 - clearOf(titleBox, l, r, topY, trayY + trayRy, Hpx < 5 ? 2 : 40, Hpx < 5 ? 12 : 70)) * smooth(0, 0.25, tk);
-      vis *= smooth(bandBottom - 1, bandBottom - 0.03 * vh, trayY + trayRy + 2);
-      if (vis <= 0.002) continue;
-      // each flame's kindling, and the stand's light
+      // each flame: its kindling, and whether it stands clear of the photographs and of text
+      const n = st.candles.length;
       let sum = 0;
       for (const c of st.candles) {
-        c.k = st.born >= 0 ? (isStill ? 1 : clamp01(age / 1.1)) : c.th < 0 ? 1 : smooth(c.th, c.th + 0.07, kappa);
-        sum += c.k;
+        const kind = st.born >= 0 ? (isStill ? 1 : clamp01(age / 1.1)) : c.th < 0 ? 1 : smooth(c.th, c.th + 0.07, kappa);
+        const len = Math.max(0.05, (c.len - burn) * lower);
+        const x = sx + c.dx * k;
+        const y = yH + (EYE - st.tray - len) * k;
+        const H = c.H * k;
+        let v = base;
+        const b = Math.min(vh, y + len * k);
+        for (const rc of near) {
+          v *= clearOf(rc, x - 0.5 * H, x + 0.5 * H, y - 1.3 * H, b, 10 + 0.15 * H, 22 + 0.3 * H);
+          if (v <= 0) break;
+        }
+        for (const rc of texts) v *= clearOf(rc, x - 0.5 * H, x + 0.5 * H, y - 1.3 * H, b, 10, 46);
+        // going out: each in its own moment
+        c.k = kind * (alive >= 1 ? 1 : clamp01(alive * 1.3 - 0.3 * c.seed));
+        c.v = v;
+        sum += c.k * v;
       }
-      const n = st.candles.length;
       const avg = sum / n;
-      if (avg <= 0.0005) continue;
+      visS *= Math.min(1, avg * 4); // an unlit stand is not seen
+      if (avg <= 0.0005 && visS <= 0.002) continue;
       const far = clamp01((zr - 3) / 24);
       const gainD = 1 - 0.36 * far;
-      const many = 0.5 + 0.5 * Math.min(1, n / 8);
-      const flick = animate || pinT !== null ? 1 + 0.035 * Math.sin(t * 1.7 + st.seed * 40) + 0.025 * Math.sin(t * 2.9 + st.seed * 17) : 1;
-      const light = avg * many * gainD * flick;
+      const many = st.single ? 0.42 : 0.5 + 0.5 * Math.min(1, n / 8);
+      const flick = animate || pinT !== null ? 1 + (0.035 + 0.2 * gutter) * Math.sin(t * (1.7 + 9 * gutter) + st.seed * 40) + 0.025 * Math.sin(t * 2.9 + st.seed * 17) : 1;
+      const light = avg * many * flick;
       nStands++;
-      // the stem, on the ground canvas
-      const stemW = Math.max(0.5, (st.single ? 0.022 : 0.034) * k);
-      stems.put(sx, trayY, Hpx, light, 1, avg, 0, 1, floorY - trayY, stemW, st.seed, 3, vis, 0, 0, 0);
-      if (!st.single) lights.put(sx, trayY, halfPx, light, 1, avg, 0, 1, trayRy, 0, st.seed, 2, vis, 0, 0, 0);
+      // the stem and the tray
+      if (visS > 0.002 && trayY - trayRy < vh) {
+        const stemW = Math.max(0.6, (st.single ? 0.026 : 0.042) * k);
+        stems.put(sx, trayY, Hpx, light, 1, Math.min(1, avg * 3), 0, 1, floorY - trayY, stemW, st.seed, 3, visS, 0, 0, 0);
+        if (!st.single) lights.put(sx, trayY, halfPx, light, 1, Math.min(1, avg * 3), 0, 1, trayRy, 0, st.seed, 2, visS, 0, 0, 0);
+      }
       for (const c of st.candles) {
+        const v = c.v;
+        const len = Math.max(0.05, (c.len - burn) * lower);
         const x = sx + c.dx * k;
-        const y = yH + (EYE - c.foot + burn) * k;
+        const y = yH + (EYE - st.tray - len) * k;
         // it stands in the sand a little behind or in front of the tray's middle
         const across = st.single ? 0 : Math.sqrt(Math.max(0, 1 - ((c.dx * k) / halfPx) ** 2));
-        const L = Math.max(4, (c.len - burn) * k + c.back * across * trayRy);
+        const L = Math.max(4, len * k + c.back * across * trayRy);
         const H = c.H * k;
         if (animate) {
           if (draught) {
@@ -797,22 +819,43 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
           c.vel = 0;
           c.gut = 0;
         }
-        const stretch = c.stretch * (1 - 0.18 * c.gut) * (1 + Math.min(0.25, Math.abs(c.lean - c.lean0) * 0.12));
+        if (v <= 0.002) continue;
+        const gut = Math.min(1, c.gut + 0.8 * gutter);
+        const stretch = c.stretch * (1 - 0.18 * gut) * (1 + Math.min(0.25, Math.abs(c.lean - c.lean0) * 0.12));
         const gain = c.gain * gainD;
-        lights.put(x, y, H, light, gain, c.k, c.lean, stretch, L, c.w * k, c.seed, 1, vis, c.tilt, c.bend, c.gut);
+        lights.put(x, y, H, light, gain, c.k, c.lean, stretch, L, c.w * k, c.seed, 1, v, c.tilt, c.bend, gut);
         if (c.k > 0.004) {
-          lights.put(x, y, H, light, gain, c.k, c.lean, stretch, L, c.w * k, c.seed, 0, vis, c.tilt, c.bend, c.gut);
+          lights.put(x, y, H, light, gain, c.k, c.lean, stretch, L, c.w * k, c.seed, 0, v, c.tilt, c.bend, gut);
           flames++;
-          if (c.k > 0.5 && x > 0 && x < W) lit++;
+          if (c.k > 0.5 && x > 0 && x < W) {
+            lit++;
+            if (H > tallest && y < vh) tallest = H;
+          }
         }
       }
-      // its light: in the air round it, on the floor where it stands, and its reflection down the floor
-      const I = light * vis;
-      const midY = yH + (EYE - st.tray - 0.2) * k;
-      glow(sx, midY, halfPx + 11 * Hpx, 11 * Hpx, I * (st.single ? 0.45 : 0.8), 0);
-      const pool = (st.single ? 0.9 : 1.5 + st.half) * k;
-      glow(sx, floorY, pool, Math.min(pool, Math.max(2, (pool * EYE) / zr)), I * (st.single ? 0.36 : 0.72), 1);
-      glow(sx, yH + (EYE + st.tray + 0.25) * k, Math.max(2.5, halfPx * 0.9), 0.62 * k, I * (st.single ? 0.3 : 0.46), 2);
+      // its light: on the stone (the shader's), in the air round it, and its reflection down the floor
+      const I = light;
+      if (I > 0.004) {
+        found.push(st.x, st.tray + (st.hL - st.tray) * lower - burn, st.z, I, st.col[0], st.col[1], sx, floorY, k);
+        const midY = yH + (EYE - st.hL) * k;
+        const airR = Math.min(11 * Hpx, 0.22 * vh);
+        glow(sx, midY, halfPx + airR, airR, I * (st.single ? 0.45 : 0.8), 0);
+        glow(sx, yH + (EYE + st.tray + 0.25) * k, Math.max(2.5, halfPx * 0.9), 0.62 * k, I * (st.single ? 0.3 : 0.46), 2);
+      }
+    }
+    // the stone's lights: the nearest LIGHTS of them; any farther get a plain pool on the floor
+    const nf = found.length / 9;
+    const from = Math.max(0, nf - LIGHTS);
+    for (let i = 0; i < from; i++) {
+      const j = i * 9;
+      const k = found[j + 8];
+      glow(found[j + 6], found[j + 7], 1.2 * k, Math.max(2, (1.2 * k * EYE * k) / F), found[j + 3] * 0.5, 1);
+    }
+    const nl = nf - from;
+    for (let i = 0; i < nl; i++) {
+      const j = (from + i) * 9;
+      lightU[i * 4] = found[j]; lightU[i * 4 + 1] = found[j + 1]; lightU[i * 4 + 2] = found[j + 2]; lightU[i * 4 + 3] = found[j + 3];
+      lightB[i * 4] = found[j + 4]; lightB[i * 4 + 1] = found[j + 5]; lightB[i * 4 + 2] = 0; lightB[i * 4 + 3] = 0;
     }
 
     // ---- draw: the ground
@@ -846,27 +889,37 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
     gl!.uniform4f(backP.u.uCam, yH, F, EYE, zc);
     gl!.uniform1f(backP.u.uCx, cx);
     gl!.uniform1f(backP.u.uFade, fade);
+    gl!.uniform1f(backP.u.uGain, GAIN);
+    gl!.uniform4fv(backP.u.uLight, lightU);
+    gl!.uniform4fv(backP.u.uLightB, lightB);
+    gl!.uniform1i(backP.u.uLights, nl);
+    gl!.uniform4f(backP.u.uRows, ROWS.xl * xs, ROWS.xr * xs, ROWS.zl, ROWS.zr);
+    gl!.uniform1f(backP.u.uBay, ROWS.bay);
     gl!.uniform3fv(backP.u.cFloor, CANDLE.stone);
-    gl!.uniform3fv(backP.u.cFloorHot, CANDLE.stoneLit);
+    gl!.uniform3fv(backP.u.cShaft, CANDLE.shaft);
     const flat = new Float32Array(32);
     const nr = Math.min(8, near.length);
     for (let i = 0; i < nr; i++) flat.set([near[i].left, near[i].top, near[i].right, near[i].bottom], i * 4);
     gl!.uniform4fv(backP.u.uRect, flat);
     gl!.uniform1i(backP.u.uRects, nr);
-    gl!.uniform2f(backP.u.uClear, 12, 230);
-    // the dome's light: once three quarters of the photograph have left; then it narrows to the floor's vanishing point
+    gl!.uniform2f(backP.u.uClear, 8, 76);
+    // no light behind the rail's text: one box round all of it
+    if (texts.length) {
+      let l = 1e9, tp = 1e9, r = -1e9, b = -1e9;
+      for (const rc of texts) { l = Math.min(l, rc.left); tp = Math.min(tp, rc.top); r = Math.max(r, rc.right); b = Math.max(b, rc.bottom); }
+      gl!.uniform4f(backP.u.uDark, l, tp, r, b);
+      gl!.uniform2f(backP.u.uDarkF, 1, 0.14 * vh);
+    } else gl!.uniform2f(backP.u.uDarkF, 0, 1);
+    // the dome's light: large under the photograph's foot as it leaves, following it up the window to the nave's
+    // vanishing point; there it narrows to the lantern's point and goes out
     {
-      let on = smooth(0.72, 0.9, s);
-      if (dome) {
-        const share = (Math.min(dome.bottom, scrollY + vh) - Math.max(dome.top, scrollY)) / Math.max(1, dome.bottom - dome.top);
-        on = 1 - smooth(0.1, 0.25, share);
-      }
       const nrw = smooth(S_RING[0], S_RING[1], s);
-      const R0 = Math.min(0.31 * vh, 0.27 * track.width);
-      const cy = 0.55 * vh + (yH - 0.55 * vh) * smooth(0.25, 1, nrw);
-      const R = R0 * (1 - 0.992 * nrw);
-      gl!.uniform4f(backP.u.uRing, cx, cy, R, nrw < 0.999 && s > 0 ? on : 0);
-      gl!.uniform3f(backP.u.uRingK, 1 - smooth(0.62, 0.93, nrw), 1 - smooth(0.9, 1, nrw), 1 - smooth(0.4, 0.85, nrw));
+      const R0 = Math.min(0.44 * vh, 0.3 * W);
+      const R = R0 * (1 - 0.99 * nrw);
+      const foot = (dome ? dome.bottom : track.top) - scrollY;
+      const cy = Math.max(yH, foot + 0.04 * vh + R0);
+      gl!.uniform4f(backP.u.uRing, cx, cy, R, nrw < 0.999 && s > -0.5 ? 1 : 0);
+      gl!.uniform3f(backP.u.uRingK, 1 - smooth(0.7, 0.95, nrw), 1 - smooth(0.9, 1, nrw), 1 - smooth(0.45, 0.88, nrw));
       gl!.uniform3fv(backP.u.cGlass, DOME.glass);
       gl!.uniform3fv(backP.u.cGoldB, DOME.goldBright);
       gl!.uniform3fv(backP.u.cGold, DOME.gold);
@@ -892,7 +945,7 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
         o.title.style.visibility = tk > 0.002 ? '' : 'hidden';
       }
     }
-    drawn = { stands: nStands, flames, lit, ms: performance.now() - started };
+    drawn = { stands: nStands, flames, lit, lights: nl, tallest: Math.round(tallest), ms: performance.now() - started };
   }
 
   const onScroll = () => request();
@@ -918,9 +971,9 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
       flamePxPerCss: fpx,
       tier: gov.tier,
       still: still(),
-      s: (window.scrollY + vh - track.top) / vh,
-      titleK: titleK((window.scrollY + vh - track.top) / vh),
-      metres: zCam(window.scrollY),
+      s: sAt(window.scrollY),
+      titleK: titleK(sAt(window.scrollY)),
+      metres: zCam(sAt(window.scrollY)),
       placed: stands.length,
       clicked: clicked.length,
       onScreen,

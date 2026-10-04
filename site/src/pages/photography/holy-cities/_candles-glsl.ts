@@ -1,11 +1,14 @@
 // Shaders for the candle ground (_candles.ts). WebGL2. Everything is in display (sRGB-encoded) values, as the
 // photograph's samples are; additive light is dithered where it is written.
 //
-//   GLOW   a half-size half-float target. rgb: the light in the air round each stand. a: the light on the floor
-//          (each stand's pool where it stands, and the streak of its flames' reflection toward the viewer).
-//   BACK   the full-screen ground: black; below the horizon the floor, paving in perspective that is seen only where
-//          a stand's light falls on it; the air's light; the dome's light (the sixteen windows and the lantern's
-//          eye, glowing, their light on the ribs between); all brought to nothing before a photograph's edge.
+//   GLOW   a half-size half-float target. rgb: the light in the air round each stand. a: more light on the floor
+//          (the streak of a stand's flames reflected toward the viewer; the pool of a clicked candle past the 32).
+//   BACK   the full-screen ground: black, and the church seen only by the stands' light: each pixel's ray is cast
+//          against a worn stone floor, two rows of columns (plinth, base, shaft, block) and the wall over their
+//          arches, and what it meets is lit by up to 32 stands (falling off with distance, turned from the light on
+//          the round of a shaft, shadowed on the floor by the column a stand is next to). Over it the air's light and
+//          the dome's light (the sixteen windows and the lantern's eye, glowing, their light on the ribs between
+//          and on the shell); all brought to nothing before a photograph's edge and behind the rail's text.
 //   CANDLE instanced, far to near, premultiplied over: a stand's stem to the floor, its tray (sand lit by its
 //          flames, the lip a fine line), a taper (lit from its own flame and its stand's), a flame (teardrop body,
 //          blue foot, wick, tight halo).
@@ -69,35 +72,45 @@ uniform float uPx;       // canvas px per css px
 uniform vec4 uRect[8];   // keep clear: left, top, right, bottom (css px in the window)
 uniform int uRects;
 uniform vec2 uClear;     // light is nothing inside x, whole beyond y (css px from a rectangle)
+uniform vec4 uDark;      // the rail's text (one box, css px in the window): no light behind it
+uniform vec2 uDarkF;     // on (0 or 1), and how far from it the light is whole again (css px)
 uniform vec4 uRing;      // centre x, y; radius; opacity
 uniform vec3 uRingK;     // windows, eye, the light on the ribs (each 0..1)
-uniform vec4 uCam;       // horizon y (css px), focal length (css px), eye height (m), how far forward (m)
+uniform vec4 uCam;       // horizon y (css px), focal length (css px), eye height (m), where the viewer stands (m)
 uniform float uCx;       // the vanishing point's x (css px)
 uniform float uFade;     // the whole ground's light, 0..1
 uniform float uTime;
-uniform vec3 cGlass, cGoldB, cGold, cGoldD, cEye, cFloor, cFloorHot;
+uniform vec4 uLight[32]; // a stand's light: x, height, z (m), strength
+uniform vec4 uLightB[32];// the column whose shadow it throws on the floor: x, z (m; far away if none); -, -
+uniform int uLights;
+uniform vec4 uRows;      // the two rows of columns: the left's x, the right's x, the left's first z, the right's first z (m)
+uniform float uBay;      // from one column to the next (m)
+uniform float uGain;
+uniform vec3 cGlass, cGoldB, cGold, cGoldD, cEye, cFloor, cShaft;
 out vec4 o;
 ${HASH}
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y); }
+float fbm(vec2 p){ return 0.55 * vnoise(p) + 0.28 * vnoise(p * 2.13 + 5.1) + 0.17 * vnoise(p * 4.7 + 11.3); }
 float sdBox(vec2 p, vec2 b, float r){ vec2 d = abs(p) - b + r; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r; }
 // how much of a pixel e wide a line of half-width w covers, d from its middle
 float cover(float d, float w, float e){ return clamp((w - d) / e + 0.5, 0.0, 1.0) * min(1.0, 4.0 * w / e); }
 
 // The dome's light: no outline, no drawn rib. Sixteen windows of glass, each with the bloom of its own light; that
-// light lying along the ribs between them, strongest at the drum and gone before the lantern; the lantern's eye.
+// light lying along the ribs between them, strongest at the drum and gone before the lantern; the gilded shell
+// glowing inside the drum; the lantern's eye.
 vec3 ring(vec2 p){
   float R = uRing.z;
   vec2 d = p - uRing.xy;
   float r = length(d);
-  if (r > R * 2.2) return vec3(0.0);
+  if (r > R * 2.6) return vec3(0.0);
   float seg = 6.28318530718 / 16.0;
   float ang = atan(d.x, -d.y);
   float a = mod(ang + seg * 0.5, seg) - seg * 0.5;      // angle from the nearest window's axis
   float id = mod(floor((ang + seg * 0.5) / seg), 16.0);
   vec2 q = vec2(r - R, a * r);                          // along the radius, across it
   vec3 c = vec3(0.0);
-  float breath = 0.93 + 0.07 * sin(uTime * 0.55 + id * 1.7);
+  float breath = 0.92 + 0.08 * sin(uTime * 0.55 + ang * 3.0);
   float wl = R * 0.105, ww = R * 0.064;
   float sd = sdBox(q, vec2(wl, ww), ww * 0.45);
   float soft = max(1.0 / uPx, R * 0.012);
@@ -106,47 +119,166 @@ vec3 ring(vec2 p){
   float mull = 1.0 - 0.22 * smoothstep(ww * 0.14, 0.0, abs(q.y)) * smoothstep(R * 0.03, R * 0.06, R);
   c += cGlass * pane * (0.78 + 0.22 * smoothstep(ww, 0.0, abs(q.y))) * mull * breath * uRingK.x;
   float out_ = max(sd, 0.0);
-  c += (cGoldB * 0.5 * exp(-out_ / (R * 0.03)) + cGold * 0.34 / (1.0 + pow(out_ / (R * 0.12), 2.0)) + cGoldD * 0.2 / (1.0 + pow(out_ / (R * 0.42), 2.0)))
-    * (1.0 - pane) * breath * uRingK.x * smoothstep(R * 2.2, R * 1.15, r);
+  c += (cGoldB * 0.5 * exp(-out_ / (R * 0.03)) + cGold * 0.42 / (1.0 + pow(out_ / (R * 0.13), 2.0)) + cGoldD * 0.34 / (1.0 + pow(out_ / (R * 0.4), 2.0)))
+    * (1.0 - pane) * breath * uRingK.x * smoothstep(R * 2.6, R * 1.2, r);
   // the windows' light on the ribs between them: a soft band along each rib, fading inward
   float between = abs(abs(a) - seg * 0.5) * r;
-  float ribW = R * 0.02 + r * 0.035;
-  float rib = exp(-pow(between / ribW, 2.0)) * smoothstep(R * 0.12, R * 0.5, r) * smoothstep(R * 0.9, R * 0.74, r);
-  c += mix(cGoldD, cGold, smoothstep(R * 0.3, R * 0.85, r)) * rib * 0.36 * pow(r / R, 1.6) * uRingK.z;
-  // the gilded shell catching it, faintly, inside the drum
-  c += cGoldD * 0.07 * smoothstep(R * 0.2, R * 0.8, r) * smoothstep(R * 0.92, R * 0.8, r) * uRingK.z;
+  float ribW = R * 0.02 + r * 0.04;
+  float rib = exp(-pow(between / ribW, 2.0)) * smoothstep(R * 0.1, R * 0.5, r) * smoothstep(R * 0.9, R * 0.74, r);
+  c += mix(cGoldD, cGold, smoothstep(R * 0.3, R * 0.85, r)) * rib * 0.42 * pow(r / R, 1.5) * uRingK.z;
+  // the gilded shell catching it inside the drum, brightest under the windows
+  c += mix(cGoldD, cGold, 0.3) * (0.1 + 0.22 * pow(clamp(r / R, 0.0, 1.0), 2.2)) * smoothstep(R * 0.96, R * 0.8, r) * (0.9 + 0.1 * sin(uTime * 0.4 + ang * 2.0)) * uRingK.z;
   // the lantern's eye
   float e = uRingK.y;
   float er = max(R * 0.075, 2.2);
   float disc = smoothstep(soft, -soft, r - er);
   c += cGlass * disc * e;
   float eo = max(r - er, 0.0);
-  c += (cEye * 0.55 * exp(-eo / max(R * 0.035, 3.0)) + cGold * 0.26 / (1.0 + pow(eo / max(R * 0.16, 9.0), 2.0))) * (1.0 - disc) * e;
+  c += (cEye * 0.55 * exp(-eo / max(R * 0.035, 3.0)) + cGold * 0.3 / (1.0 + pow(eo / max(R * 0.16, 9.0), 2.0))) * (1.0 - disc) * e;
   return c * uRing.w;
+}
+
+// ---- the church: a floor, and two rows of columns carrying arches, seen from eye height down the nave. Each column
+// is the one at the left edge of DSC_7346: a square plinth, a round base, a plain shaft; over it a block and the
+// arch's springing. Nothing here has a light of its own: it is seen only where a stand's light reaches it.
+const float R_SH = 0.32, R_BS = 0.43, H_PL = 0.72, H_BS = 0.94, H_CAP = 3.95, R_CAP = 0.41, H_AB = 4.38, H_TOP = 4.6, PLH = 0.47, ABH = 0.5;
+
+void tryCyl(vec3 ro, vec3 rd, vec2 oc, float a, float b, float perp2, float r, float h0, float h1, inout float tb, inout vec3 nb, inout float eb){
+  float disc = r * r - perp2;
+  if (disc <= 0.0) return;
+  float t = (-b - sqrt(disc * a)) / a;
+  float h = ro.y + rd.y * t;
+  if (t > 0.0 && t < tb && h >= h0 && h <= h1) {
+    tb = t;
+    nb = normalize(vec3(oc.x + rd.x * t, 0.0, oc.y + rd.z * t));
+    eb = (r - sqrt(max(perp2, 0.0))) * uCam.y / t * uPx;
+  }
+}
+void tryCap(vec3 ro, vec3 rd, vec2 oc, float h, float r, float up, inout float tb, inout vec3 nb, inout float eb){
+  if (rd.y * up >= 0.0) return;
+  float t = (h - ro.y) / rd.y;
+  vec2 q = oc + rd.xz * t;
+  if (t > 0.0 && t < tb && dot(q, q) < r * r) { tb = t; nb = vec3(0.0, up, 0.0); eb = (r - length(q)) * uCam.y / t * uPx * abs(rd.y) * 3.0 + 0.5; }
+}
+void tryBox(vec3 ro, vec3 rd, vec3 lo, vec3 hi, inout float tb, inout vec3 nb, inout float eb){
+  vec3 inv = 1.0 / (rd + vec3(1e-6) * (1.0 - abs(sign(rd))));
+  vec3 t0 = (lo - ro) * inv, t1 = (hi - ro) * inv;
+  vec3 tmin = min(t0, t1), tmax = max(t0, t1);
+  float tn = max(max(tmin.x, tmin.y), tmin.z), tf = min(min(tmax.x, tmax.y), tmax.z);
+  if (tn > tf || tn <= 0.0 || tn >= tb) return;
+  tb = tn;
+  nb = -sign(rd) * step(tmin.yzx, tmin.xyz) * step(tmin.zxy, tmin.xyz);
+  eb = 1e3;
+}
+void column(vec3 ro, vec3 rd, vec2 c, inout float tb, inout vec3 nb, inout float eb){
+  vec2 oc = ro.xz - c;
+  float a = dot(rd.xz, rd.xz), b = dot(oc, rd.xz);
+  float perp2 = dot(oc, oc) - b * b / a;
+  if (perp2 > 0.52 || b > 0.0) return;
+  tryCyl(ro, rd, oc, a, b, perp2, R_SH, H_BS, H_CAP, tb, nb, eb);
+  tryCyl(ro, rd, oc, a, b, perp2, R_BS, H_PL, H_BS, tb, nb, eb);
+  tryCap(ro, rd, oc, H_BS, R_BS, 1.0, tb, nb, eb);
+  tryCyl(ro, rd, oc, a, b, perp2, R_CAP, H_CAP, H_AB, tb, nb, eb);
+  tryCap(ro, rd, oc, H_CAP, R_CAP, -1.0, tb, nb, eb);
+  tryBox(ro, rd, vec3(c.x - PLH, 0.0, c.y - PLH), vec3(c.x + PLH, H_PL, c.y + PLH), tb, nb, eb);
+  tryBox(ro, rd, vec3(c.x - ABH, H_AB, c.y - ABH), vec3(c.x + ABH, H_TOP, c.y + ABH), tb, nb, eb);
+}
+
+vec3 church(vec2 p, float floorGlow){
+  vec3 ro = vec3(0.0, uCam.z, uCam.w);
+  vec3 rd = vec3((p.x - uCx) / uCam.y, (uCam.x - p.y) / uCam.y, 1.0);
+  float tb = 1e9, eb = 1e3, kind = -1.0, arch = 0.0;
+  vec3 nb = vec3(0.0);
+  if (rd.y < -1e-4) { tb = ro.y / -rd.y; nb = vec3(0.0, 1.0, 0.0); kind = 0.0; }
+  for (int s = 0; s < 2; s++) {
+    float X = s == 0 ? uRows.x : uRows.y;
+    float z0 = s == 0 ? uRows.z : uRows.w;
+    if (rd.x * X <= 0.0) continue;
+    float tx = X / rd.x;                       // where it crosses the row's own plane
+    float t0 = tb;
+    for (int j = 0; j < 8; j++) column(ro, rd, vec2(X, z0 + float(j) * uBay), tb, nb, eb);
+    if (tb < t0) kind = 1.0;
+    // the wall over the arches, in the row's plane
+    float h = ro.y + rd.y * tx;
+    if (h > H_TOP && tx < tb) {
+      float zl = ro.z + tx - z0;
+      float bi = floor(zl / uBay);
+      if (bi >= 0.0 && bi < 7.0) {
+        float Ra = uBay * 0.5 - ABH + 0.06;
+        float r = length(vec2(zl - (bi + 0.5) * uBay, h - H_TOP));
+        float e = (r - Ra) * uCam.y / tx * uPx * abs(rd.x) * 2.0;
+        if (e > 0.0) { tb = tx; nb = vec3(-sign(X), 0.0, 0.0); eb = e + 0.3; kind = 2.0; arch = r - Ra; }
+      }
+    }
+  }
+  if (tb > 1e8) return vec3(0.0);
+  vec3 P = ro + rd * tb;
+  // the stands' light on it
+  float E = 0.0;
+  for (int i = 0; i < 32; i++) {
+    if (i >= uLights) break;
+    vec3 L = uLight[i].xyz - P;
+    float d2 = dot(L, L);
+    float ndl = max((dot(nb, L) * inversesqrt(d2) + 0.18) / 1.18, 0.0);
+    float e = uLight[i].w * ndl / (0.22 + d2);
+    if (kind < 0.5) {
+      float rho = length(L.xz);
+      e *= mix(0.35, 1.0, smoothstep(0.1, 0.55, rho));       // under its own tray
+      // the shadow of the column it stands by
+      vec2 cc = uLightB[i].xy - P.xz;
+      float along = clamp(dot(cc, L.xz) / max(rho * rho, 1e-4), 0.0, 1.0);
+      float off = length(cc - L.xz * along);
+      e *= mix(1.0, smoothstep(PLH * 0.75, PLH * 1.25 + 0.5 * along, off), step(0.001, along) * step(along, 0.999));
+    }
+    E += e;
+  }
+  float v = 1.0 - exp(-E * uGain);
+  v = kind < 0.5 ? pow(v, 1.12) * 0.92 : pow(v, 0.7);
+  float zr = tb;
+  float alb, gloss = 0.0;
+  if (kind < 0.5) {
+    // worn paving: big slabs, their joints hardly there; the wear takes the light unevenly
+    vec2 w = P.xz;
+    float ez = zr * zr / (uCam.y * uCam.z) / uPx, ex = zr / uCam.y / uPx;   // a canvas pixel on the floor, in metres
+    vec2 cell = vec2(1.34, 0.86);
+    float row = floor(w.y / cell.y);
+    vec2 q = vec2(w.x + cell.x * hash12(vec2(row, 7.0)), w.y) / cell;
+    vec2 id = floor(q), f = fract(q);
+    float joint = max(cover(min(f.x, 1.0 - f.x) * cell.x, 0.006, ex), cover(min(f.y, 1.0 - f.y) * cell.y, 0.006, ez));
+    float near = smoothstep(0.5, 0.06, ez);
+    float wear = fbm(w * 0.9 + 3.0);
+    alb = (0.6 + 0.75 * wear * wear) * mix(1.0, 0.96 + 0.08 * hash12(id + 3.7), near) * (1.0 - 0.13 * joint * near);
+    alb *= 1.0 + 0.1 * near * (vnoise(w * vec2(9.0, 5.0)) - 0.5);
+    gloss = 0.35 + 1.1 * smoothstep(0.35, 0.8, fbm(w * 1.7 + 9.0));
+    // where a column stands on it
+    for (int s = 0; s < 2; s++) {
+      float X = s == 0 ? uRows.x : uRows.y;
+      float z0 = s == 0 ? uRows.z : uRows.w;
+      float i = clamp(floor((w.y - z0) / uBay + 0.5), 0.0, 7.0);
+      vec2 dc = abs(w - vec2(X, z0 + i * uBay));
+      alb *= 0.45 + 0.55 * smoothstep(PLH, PLH + 0.4, max(dc.x, dc.y));
+    }
+  } else if (kind < 1.5) {
+    float ang = abs(nb.y) > 0.5 ? P.x * 2.0 : atan(nb.x, nb.z);
+    // stone: blotched, a little grain; the plinth's block has a worn top edge
+    alb = 0.7 + 0.5 * fbm(vec2(ang * 1.3 + P.x * 3.0 + P.z * 1.7, P.y * 1.9)) + 0.1 * (vnoise(vec2(ang * 9.0 + P.x * 23.0 + P.z * 19.0, P.y * 27.0)) - 0.5);
+    if (P.y < H_PL + 0.001) alb *= 0.82 + 0.18 * smoothstep(0.0, 0.05, H_PL - P.y) + 0.25 * step(0.5, nb.y);
+    alb *= 1.0 - 0.3 * smoothstep(0.035, 0.0, abs(P.y - H_BS)) - 0.25 * smoothstep(0.03, 0.0, abs(P.y - H_CAP));
+  } else {
+    // the wall over the arches: the arch's own edge catches the light from below
+    alb = (0.6 + 0.3 * fbm(vec2(P.z * 0.9, P.y * 1.4))) * (1.0 + 1.3 * smoothstep(0.16, 0.0, arch)) * (1.0 - 0.3 * smoothstep(0.02, 0.0, abs(arch - 0.3)));
+  }
+  vec3 c = mix(cFloor, cShaft, smoothstep(0.3, 1.0, v)) * v * alb;
+  if (kind < 0.5) c += (cFloor + cShaft * floorGlow) * floorGlow * gloss * smoothstep(0.25, 8.0, p.y - uCam.x);
+  c *= clamp(eb, 0.0, 1.0);
+  return c * (1.0 - smoothstep(20.0, 30.0, zr));
 }
 
 void main(){
   vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uRes;
   vec4 g = texture(uGlow, vUv);
   vec3 c = g.rgb;
-  // the floor: stone paving in running bond, receding to the horizon; nothing of it shows but by a stand's light
-  float dy = p.y - uCam.x;
-  if (dy > 0.25 && g.a > 0.0004) {
-    float z = uCam.y * uCam.z / dy;
-    float wx = (p.x - uCx) * z / uCam.y;
-    float wz = z + uCam.w;
-    vec2 cell = vec2(0.94, 0.6);
-    float row = floor(wz / cell.y);
-    vec2 q = vec2(wx + 0.47 * mod(row, 2.0), wz) / cell;
-    vec2 id = floor(q), f = fract(q);
-    float ex = z / uCam.y / uPx, ez = z * z / (uCam.y * uCam.z) / uPx;   // a canvas pixel on the floor, in metres
-    float joint = max(cover(min(f.x, 1.0 - f.x) * cell.x, 0.007, ex), cover(min(f.y, 1.0 - f.y) * cell.y, 0.007, ez));
-    float near = smoothstep(cell.y * 0.7, cell.y * 0.12, ez);
-    float slab = mix(1.0, 0.84 + 0.32 * hash12(id + 3.7), near) * (0.86 + 0.28 * vnoise(vec2(wx, wz) * mix(1.0, 7.0, near)));
-    float stone = slab * (1.0 - 0.55 * joint) + 0.05 * (hash12(floor(p * uPx) + floor(wz * 40.0)) - 0.5) * near;
-    float L = g.a * smoothstep(0.25, 6.0, dy);
-    c += (cFloor * L + cFloorHot * L * L * 0.6) * stone;
-  }
+  if (uLights > 0 || g.a > 0.0004) c += church(p, g.a);
   if (uRing.w > 0.001) c += ring(p);
   float k = uFade;
   for (int i = 0; i < 8; i++) {
@@ -154,6 +286,11 @@ void main(){
     vec4 rc = uRect[i];
     vec2 dd = max(max(rc.xy - p, p - rc.zw), 0.0);
     k *= smoothstep(uClear.x, uClear.y, length(dd));
+  }
+  if (uDarkF.x > 0.5) {
+    vec2 dd = max(max(uDark.xy - p, p - uDark.zw), 0.0);
+    float t = clamp((length(dd) - 6.0) / uDarkF.y, 0.0, 1.0);
+    k *= t * t * (3.0 - 2.0 * t);
   }
   c *= k;
   c += tri(gl_FragCoord.xy) * (0.9 / 255.0) * step(0.0005, max(c.r, c.g));
@@ -281,9 +418,9 @@ void main(){
     float cov = smoothstep(aa, -aa, dT) * min(1.0, w * uPx / 1.2);
     float dn = dTop / H;
     float lit = v1.x * v1.y;
-    float own = lit / (1.0 + dn * dn * 0.2);
+    float own = lit / (1.0 + dn * dn * 0.8);
     float cyl = 0.36 + 0.64 * sqrt(max(1.0 - ac * ac, 0.0));
-    float light = own * 0.85 + al * 0.36;
+    float light = own * 0.85 + al * 0.2;
     vec3 body = mix(cTaperDark, cTaperMid, smoothstep(0.03, 0.42, light));
     body = mix(body, cTaperLit * vec3(1.0, 0.88, 0.8), smoothstep(0.38, 1.0, light));
     col = body * (0.22 + 0.78 * min(1.0, light * 1.15)) * cyl;
@@ -312,18 +449,17 @@ void main(){
     col = (sand * inside * (1.0 - lip) + lipc * lip) * on;
     alpha = max(lip * (0.25 + 0.6 * front), inside * 0.85) * on;
   } else {
-    // ---- the stem: dark iron from the tray to the floor, a line of light down one side, its foot spread on the stone
+    // ---- the stem: iron, a dark shape against the lit floor behind it; a little of its stand's light under the
+    // tray, its foot spread on the stone
     float L = v2.x, w = v2.y;
     float down = -vP.y;
     float t = clamp(down / L, 0.0, 1.0);
-    float hw = w * 0.5 * (1.0 + 3.2 * smoothstep(0.93, 1.0, t));
+    float hw = w * 0.5 * (1.0 + 0.5 * smoothstep(0.12, 0.0, t) + 3.4 * smoothstep(0.94, 1.0, t) + 0.35 * exp(-pow((t - 0.5) / 0.02, 2.0)));
     float d = max(abs(vP.x) - hw, max(-down, down - L));
     float cov = smoothstep(aa, -aa, d) * min(1.0, 2.0 * hw * uPx / 1.2);
-    float ac = vP.x / hw;
     float lt = al * v1.y;
-    float fall = 0.9 / (1.0 + 5.0 * t * t) + 0.5 * smoothstep(0.7, 1.0, t);
-    col = cTaperMid * lt * fall * (0.1 + 0.5 * smoothstep(0.1, 1.0, ac * (fract(seed * 9.1) < 0.5 ? 1.0 : -1.0)));
-    alpha = cov * vis * 0.94;
+    col = cTaperDark * lt * 0.5 / (1.0 + 14.0 * t * t) * (0.5 + 0.5 * vP.x / hw * (fract(seed * 9.1) < 0.5 ? 1.0 : -1.0));
+    alpha = cov * vis * 0.96;
     col *= cov * vis;
   }
   col *= uFade;

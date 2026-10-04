@@ -67,10 +67,12 @@ const dev = import.meta.env.DEV;
         <div class="hc-title" data-announce data-hc-title style="--pt-k:0; visibility:hidden">
           <p class="hc-title__kicker">7 to 9 February 2025 · Jerusalem{local && <span class="hc-title__draft">Draft</span>}</p>
           <h2 class="hc-title__heading">Church of the Holy Sepulchre</h2>
-          <p class="hc-title__line">This candlelight is drawn live in JavaScript. Each stand repeats one of the three in my photograph of these candles.</p>
+          <p class="hc-title__line">This candlelight is drawn live in JavaScript. Each stand repeats one of the three in my photograph of these candles, and the stone takes its colour from the column at that photograph’s left edge. The church around them is drawn, not measured.</p>
           <p class="hc-title__line">Click the dark to light a candle.</p>
         </div>
       </div>
+      {/* The nave by candlelight again, between the Holy Sepulchre's two rows: a band of the ground alone (_room.ts BANDS). */}
+      <div slot="nave" class="hc-band" data-hc-band="nave" aria-hidden="true"></div>
       {/* The brief's slots, named and empty: nothing is mounted in them until Jack approves stills. */}
       <div slot="door" class="hc-slot" data-slot="door" aria-hidden="true"></div>
       <div slot="square" class="hc-slot" data-slot="square" aria-hidden="true"></div>
@@ -194,6 +196,17 @@ const dev = import.meta.env.DEV;
     display: block;
     height: 0;
     margin: 0;
+  }
+  /* A band of the ground alone between two rows: nothing in it, the scene behind it. */
+  .room[data-room='holy-cities'] .visit > .hc-band {
+    display: block;
+    height: 62vh;
+    margin: 0;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='holy-cities'] .visit > .hc-band {
+      height: 46vh;
+    }
   }
   /* The passage "the lights go down": the #jerusalem section is its track alone, closed up onto the opener above and
      the candles photograph below. Its title is pinned in the black above the scene's horizon while the track passes:

@@ -62,7 +62,7 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
             <div class="hl-title" data-announce data-title style="--pt-k:0; visibility:hidden">
               <p class="hl-title__kicker">7 to 9 February 2025 · Jerusalem</p>
               <h2 class="hl-title__heading">Church of the Holy Sepulchre</h2>
-              <p class="hl-title__line">This candlelight is drawn live in JavaScript. Each stand repeats one of the three in my photograph of these candles.</p>
+              <p class="hl-title__line">This candlelight is drawn live in JavaScript. Each stand repeats one of the three in my photograph of these candles, and the stone takes its colour from the column at that photograph’s left edge. The church around them is drawn, not measured.</p>
               <p class="hl-title__line">Click the dark to light a candle.</p>
             </div>
           </div>
@@ -78,7 +78,9 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
               </span>
             </figure>
             {
-              rows.map((r) => (
+              rows.map((r, i) => (
+                <>
+                {i === 1 && <div class="band" aria-hidden="true" />}
                 <div class="row" style={`--sum:${r.sum.toFixed(4)};--n:${r.cells.length};--maxvh:${r.max}`}>
                   {r.cells.map((c) => (
                     <figure class="photo row__cell" style={`--grow:${c.ar.toFixed(4)}`}>
@@ -92,6 +94,7 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
                     </figure>
                   ))}
                 </div>
+                </>
               ))
             }
           </section>
@@ -99,8 +102,9 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
           <footer class="colophon">
             <p data-clear>
               Each stand of candles repeats one of the three stands in my photograph DSC_7346, its flames at their places across it. Their colours and
-              the lit stone’s are sampled from the same photograph, and the dome’s from IMG_1763. The floor, where the stands are set along it, the
-              tapers’ lengths and the flames’ motion are drawn, not measured.
+              the lit stone’s are sampled from the same photograph, and the dome’s from IMG_1763. The church is drawn from that photograph’s left edge (a column on its
+              plinth) repeated in two rows; how many columns, their arches, the floor, where the stands are set along it, the tapers’ lengths and the
+              flames’ motion are drawn, not measured.
             </p>
           </footer>
         </div>
@@ -127,9 +131,8 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
           return { top: r.top, height: r.bottom - r.top, left: r.left, width: r.right - r.left };
         },
         clear: () => clearEls.map(doc),
-        candlesPhoto: () => doc(photoEl),
         domePhoto: () => doc(domeEl),
-        extent: () => ({ top: 0, bottom: document.documentElement.scrollHeight + innerHeight }),
+        extent: () => ({ top: 0, bottom: doc(document.querySelector('#holy-sepulchre')!).bottom }),
         title,
         feedGovernor: true,
       });
@@ -221,6 +224,9 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
     width: min(100%, calc(100vh * var(--ar)));
   }
   /* the room's rows: one height, edge to edge; the Holy Sepulchre's start at the column's left edge */
+  .band {
+    height: 62vh;
+  }
   .row {
     display: flex;
     align-items: flex-start;

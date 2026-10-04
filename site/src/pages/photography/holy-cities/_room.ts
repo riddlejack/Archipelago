@@ -291,12 +291,22 @@ const ROW_MAX_VH: Partial<Record<PhotoName, number>> = { priest: 96 };
 
 const held = new Set<PhotoName>(HOLD);
 
+/**
+ * A band of the section's ground alone, with no photograph in it, after the row that starts with `after` (the slot
+ * is filled in _HolyCities.astro; the scene is _light.ts's): the nave by candlelight between the Holy Sepulchre's rows.
+ */
+export const BANDS: Readonly<Record<string, { after: PhotoName; name: string }>> = { 'holy-sepulchre': { after: 'goldWindow', name: 'nave' } };
+
 /** A group's rows as room items, the held photographs left out (their row closes up): one photograph spans the column. */
-function rowItems(rows: RowGroup['rows']): RoomItem[] {
+function rowItems(rows: RowGroup['rows'], anchor?: string): RoomItem[] {
+  const band = anchor ? BANDS[anchor] : undefined;
   return rows
     .map((r) => r.filter((n) => !held.has(n)))
     .filter((r) => r.length > 0)
-    .map((r): RoomItem => (r.length === 1 ? { kind: 'photo', id: PHOTO[r[0]] } : { kind: 'row', maxVh: ROW_MAX_VH[r[0]] ?? ROW_SPAN_VH, cells: r.map((n) => ({ id: PHOTO[n] })) }));
+    .flatMap((r): RoomItem[] => [
+      r.length === 1 ? { kind: 'photo', id: PHOTO[r[0]] } : { kind: 'row', maxVh: ROW_MAX_VH[r[0]] ?? ROW_SPAN_VH, cells: r.map((n) => ({ id: PHOTO[n] })) },
+      ...(band && r[0] === band.after ? [{ kind: 'slot', name: band.name } as RoomItem] : []),
+    ]);
 }
 
 /**
@@ -342,7 +352,7 @@ export function holyCitiesLayout(): RoomSection[] {
     const said = (g: RowGroup) => TITLED_BY_PASSAGE.has(g.anchor);
     out.push({ id: part.anchor, ...(said(part) ? {} : { label: part.label ?? part.heading }), ...ground(part.anchor), items: [...passageBefore(part.anchor), ...rowItems(part.rows), ...slotsAfter(part.anchor)] });
     for (const sec of part.sections)
-      out.push({ id: sec.anchor, ...ground(sec.anchor), items: [...(said(sec) ? [] : [{ kind: 'label', text: sec.label ?? sec.heading } as RoomItem]), ...rowItems(sec.rows), ...slotsAfter(sec.anchor)] });
+      out.push({ id: sec.anchor, ...ground(sec.anchor), items: [...(said(sec) ? [] : [{ kind: 'label', text: sec.label ?? sec.heading } as RoomItem]), ...rowItems(sec.rows, sec.anchor), ...slotsAfter(sec.anchor)] });
   }
   out.push({ id: 'colophon', ...ground('colophon'), items: [{ kind: 'slot', name: 'colophon' }] });
   return out;
