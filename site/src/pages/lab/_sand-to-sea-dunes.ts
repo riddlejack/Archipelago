@@ -29,6 +29,9 @@
 //   ?matte=1             the worm's visible body white on black, nothing else; ?matte=2 the maw's opening
 //   ?detail=0            no full-resolution plate and crust detail
 //   ?perf=1              frame and GPU time in the corner
+//   ?run=1               with a pinned state or clock: keep drawing frames (the figures on the scene run on)
+// The figures on the scene (Jack walking the sand, Paul on the worm's back) are staged by _sand-to-sea-cast.ts, whose
+// mountDuneScene(host, opts) is what a page mounts; it uses this module's claim, keepOut, onFrame, onRider and setMarks.
 // Hooks: window.__dunes.state(), .plant(clientX, clientY), .advance(seconds) (steps the toy without drawing),
 // window.__dunesShot(), window.__dunesBench(n).
 
@@ -115,7 +118,7 @@ function placeOnScreen(p: V3): { u: number; v: number; vis: number; band: number
 const LAYER_N: V3[] = [[0, 1, 0], norm([0.1, 0.72, -0.69]), norm([0.35, 0.7, -0.62]), norm([-0.12, 0.85, -0.5]), norm([0.05, 0.93, -0.36])];
 
 type StateName = 'idle' | 'approach' | 'breach' | 'hold' | 'dive' | 'ride' | 'heal';
-interface Debug { zoom: [number, number, number] | null; worm: boolean; pin: { state: StateName; p: number } | null; at: [number, number] | null; t: number | null; veil: boolean; perf: boolean; body: boolean; dust: boolean; matte: number; ride: boolean; detail: boolean; auto: boolean; ridge: [number, number, number, number] | null }
+interface Debug { zoom: [number, number, number] | null; worm: boolean; pin: { state: StateName; p: number } | null; at: [number, number] | null; t: number | null; veil: boolean; perf: boolean; run: boolean; body: boolean; dust: boolean; matte: number; ride: boolean; detail: boolean; auto: boolean; ridge: [number, number, number, number] | null }
 function readDebug(): Debug {
   const q = new URLSearchParams(location.search);
   const w = q.get('worm');
@@ -135,7 +138,7 @@ function readDebug(): Debug {
   const rg = q.get('ridge')?.split(',').map(Number);
   const ridge: [number, number, number, number] | null = rg && rg.length >= 3 && rg.every(Number.isFinite) ? [rg[0], rg[1], rg[2], rg[3] ?? 0] : null;
   return {
-    ridge, zoom, worm, pin, at, t: t != null && Number.isFinite(Number(t)) ? Number(t) : null, veil: q.get('veil') !== '0', perf: q.get('perf') === '1',
+    ridge, zoom, worm, pin, at, t: t != null && Number.isFinite(Number(t)) ? Number(t) : null, veil: q.get('veil') !== '0', perf: q.get('perf') === '1', run: q.get('run') === '1',
     body: q.get('body') !== '0', dust: q.get('dust') !== '0', matte: Number(q.get('matte')) || 0, ride: q.get('ride') === '1', detail: q.get('detail') !== '0', auto: q.get('auto') !== '0',
   };
 }
@@ -335,7 +338,7 @@ interface Place {
 }
 let homeFt = 0;
 function sizeAt(ft: number) { return clamp(TOY.size.at * homeFt / ft, TOY.size.min, TOY.size.max); }
-function makePlace(at: [number, number], shownY: number): Place {
+function makePlace(at: [number, number], shownY: number, avoid: [number, number] | null = null): Place {
   // a thumper in the bottom 12 % of the frame stays where it was planted, but the worm comes up just above it, at the
   // nearest point where its foot and the boil round it stay inside the frame (its head leans over the thumper)
   const vBot = 0.5 + shownY / 2;
@@ -377,23 +380,31 @@ function makePlace(at: [number, number], shownY: number): Place {
     for (let t = 0; t <= TOY.ride + 2; t += 0.1) {
       const c = add(from, mul(dir, speedW * t));
       const uv = toUv(c), top = toUv(add(c, mul(GN, 0.7 * full.R)));
-      const ok = uv[0] > 0.04 && uv[0] < 0.96 && uv[1] < 0.99 && groundAt(top[0], top[1]).id <= id && groundAt(uv[0], uv[1]).id >= 1;
+      // (and not across someone standing on this ground: the back's length either side of its middle kept clear)
+      const reach = avoid && id === 4 ? 3.2 * full.R / distEff * PHOTO.fPx / PHOTO.w : 0;
+      const clear = !avoid || id !== 4 || uv[0] + reach < avoid[0] || uv[0] - reach > avoid[1];
+      const ok = clear && uv[0] > 0.04 && uv[0] < 0.96 && uv[1] < 0.99 && groundAt(top[0], top[1]).id <= id && groundAt(uv[0], uv[1]).id >= 1;
       if (ok && t0 < 0) t0 = t;
       if (ok) t1 = t;
       else if (t0 >= 0) break;
       if (t0 >= 0 && t - t0 >= TOY.ride) break;
     }
-    if (t0 < 0) return { start: from, dir, dur: 1.6 };
-    return { start: add(from, mul(dir, speedW * t0)), dir, dur: Math.max(1.6, t1 - t0) };
+    if (t0 < 0) return { start: from, dir, dur: 1.6, len: 0 };
+    return { start: add(from, mul(dir, speedW * t0)), dir, dur: Math.max(1.6, t1 - t0), len: t1 - t0 };
   };
   const a = runOf(onPlane(full.S)), b2 = runOf(onPlane(mul(full.S, -1)));
-  const run = a.dur >= b2.dur ? a : b2;
+  const run = a.len >= b2.len ? a : b2;
   const { start, dir, dur } = run;
   return { at: [g.u, g.v], id, ft, GN, frac: full.vFoot - full.vTop, distEff, sigma, B, T, full, ride: { start, dir, speedW, dur }, side };
 }
 
 export interface ThumperInfo { distanceFt: number; etaSeconds: number; u: number; v: number; layer: number }
-export interface RiderInfo { x: number; y: number; heightPx: number; tilt: number; visible: boolean }
+/** The rider's spot on the back: client px relative to the host; facing: the way the back travels on screen; rise: the
+ * slope under his feet (rad, + nose up); dust: how much sand is in the air round him (0 clear .. 1 the back just breaking
+ * or going under the sand); layer: the ground the worm is on. */
+export interface RiderInfo { x: number; y: number; heightPx: number; tilt: number; visible: boolean; facing: 1 | -1; rise: number; dust: number; layer: number }
+/** A box in client px the worm keeps clear of (someone standing on the sand), on ground layer `layer`. */
+export interface KeepOut { x0: number; y0: number; x1: number; y1: number; layer: number }
 export interface DunesState { state: StateName; thumper: ThumperInfo | null; etaLeft: number; queued: boolean; breach: number; dive: number; ride: number; heal: number; ridge: { u: number; v: number; amp: number; visible: boolean; halfWidthM?: number; distM?: number }; heightFrac: number; breaches: number }
 export interface DunesOptions {
   onThumper?: (t: ThumperInfo) => void;
@@ -401,11 +412,17 @@ export interface DunesOptions {
   onRider?: (r: RiderInfo) => void;
   /** start drawing only when told (setVisible); default: when on screen */
   manualVisibility?: boolean;
+  /** a click at this client point belongs to something else (a figure on the sand): no thumper */
+  claim?: (clientX: number, clientY: number) => boolean;
+  /** the worm comes up clear of this box (the thumper stays where it was clicked), and its ride does not cross it */
+  keepOut?: () => KeepOut | null;
+  /** called after every frame drawn, with the seconds since the last (0 on the first, and when the clock is pinned) */
+  onFrame?: (dt: number) => void;
 }
 /** A mark pressed into the sand. u, v: photo UV of a ground point; angle: radians over the ground (0 to screen right,
  * PI/2 away from us); length: feet (a foot about 1, a toe scuff about 0.4, a drag as long as it was dragged); age and
  * life: seconds (it fades over the last 20 % of its life; ages run on with the toy's clock after setMarks). */
-export interface SandMark { u: number; v: number; kind: 'foot' | 'toe' | 'drag'; angle: number; length?: number; age?: number; life?: number }
+export interface SandMark { u: number; v: number; kind: 'foot' | 'toe' | 'drag'; angle: number; length?: number; age?: number; life?: number; /** 0..1, default 1 */ depth?: number }
 export interface GroundSpot { x: number; y: number; pxPerFt: number; layer: number; ft: number; u: number; v: number }
 export interface DunesHandle {
   /** a ground point in photo UV -> client px, CSS px per foot there (by the ground map's estimated distance), its layer (1 far .. 4 near) */
@@ -425,6 +442,15 @@ export interface DunesHandle {
   onThumper(cb: (t: ThumperInfo) => void): void;
   onState(cb: (s: DunesState) => void): void;
   onRider(cb: (r: RiderInfo) => void): void;
+  onFrame(cb: (dt: number) => void): void;
+  /** photo UV -> client px, straight through the cover fit (no ground lookup; u and v may lie outside the frame) */
+  toClient(u: number, v: number): [number, number];
+  /** client px -> photo UV */
+  toUv(clientX: number, clientY: number): [number, number];
+  /** the toy's clock, s (runs only while the scene is drawn) */
+  clock(): number;
+  /** nothing moves (reduced motion, or a pinned debug state) */
+  still: boolean;
 }
 
 export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHandle {
@@ -437,10 +463,11 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair;';
   host.appendChild(canvas);
   const win = window as unknown as { __dunes?: Record<string, unknown>; __dunesShot?: () => string; __dunesBench?: (n: number) => number };
-  const listeners = { thumper: [] as ((t: ThumperInfo) => void)[], state: [] as ((s: DunesState) => void)[], rider: [] as ((r: RiderInfo) => void)[] };
+  const listeners = { thumper: [] as ((t: ThumperInfo) => void)[], state: [] as ((s: DunesState) => void)[], rider: [] as ((r: RiderInfo) => void)[], frame: [] as ((dt: number) => void)[] };
   if (opts.onThumper) listeners.thumper.push(opts.onThumper);
   if (opts.onState) listeners.state.push(opts.onState);
   if (opts.onRider) listeners.rider.push(opts.onRider);
+  if (opts.onFrame) listeners.frame.push(opts.onFrame);
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
   const fallback = (src: string) => { host.style.background = `center / cover no-repeat url(${src})`; };
   const noop: DunesHandle = {
@@ -448,7 +475,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     setMarks() {}, occludes: () => false, hideBelow: () => Infinity,
     setVisible() {}, destroy() { canvas.remove(); }, plantThumper: () => null,
     state: () => ({ state: 'idle', thumper: null, etaLeft: 0, queued: false, breach: 0, dive: 0, ride: 0, heal: 0, ridge: { u: 0, v: 0, amp: 0, visible: false }, heightFrac: 0, breaches: 0 }),
-    onThumper() {}, onState() {}, onRider() {},
+    onThumper() {}, onState() {}, onRider() {}, onFrame() {}, toClient: () => [0, 0], toUv: () => [0, 0], clock: () => 0, still: true,
   };
   if (!gl) { fallback(RENDITIONS[1].src); return noop; }
   const floatTargets = !!gl.getExtension('EXT_color_buffer_float');
@@ -648,7 +675,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     if (!busy && !reduced) startApproach(th);
     for (const f of listeners.thumper) f(info);
     if (reduced) { // a single still breach frame that fades
-      const pl = makePlace([g.u, g.v], viewFy());
+      const pl = placeClear([g.u, g.v]);
       sim.place = pl; th.place = pl; sim.reducedFlash = performance.now();
       kick(true);
     }
@@ -664,8 +691,46 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     // a curve that leaves along the swell's heading and turns toward the thumper
     const c = add(p0, mul(sim.hd, Math.min(0.35 * D, 60)));
     sim.path = { p0, c, p1, eta, start: sim.t };
-    th.place = makePlace([th.info.u, th.info.v], viewFy());
+    th.place = placeClear([th.info.u, th.info.v]);
     setState('approach');
+  }
+  /**
+   * The place the worm comes up for a thumper at `at`: there, unless someone is standing near (opts.keepOut). Then the
+   * worm comes up beside them, just far enough along the ground that no part of it (the column, its lean, its back)
+   * is within a body's width of them on screen; the thumper stays where it was clicked.
+   */
+  function placeClear(at: [number, number]): Place {
+    const ko = opts.keepOut?.() ?? null;
+    let pl = makePlace(at, viewFy(), null);
+    if (!ko) return pl;
+    const r = host.getBoundingClientRect();
+    const uOf = (x: number) => clientToUv(x, r.top)[0];
+    const avoid: [number, number] = [uOf(ko.x0), uOf(ko.x1)];
+    pl = makePlace(at, viewFy(), avoid);
+    if (pl.id !== ko.layer) return pl;
+    // the worm's reach across the screen at full height (photo u), with a body's width of clear sand each side
+    const span = (p: Place): [number, number] => {
+      const us = [...p.full.pts, p.full.M, p.full.B].map((q) => toUv(q)[0]);
+      const pad = 2.0 * p.full.R / p.distEff * PHOTO.fPx / PHOTO.w;
+      return [Math.min(...us) - pad, Math.max(...us) + pad];
+    };
+    const hits = (p: Place) => { const sp = span(p); return sp[1] > avoid[0] && sp[0] < avoid[1]; };
+    if (!hits(pl)) return pl;
+    const edgeL = 0.5 - 0.5 * S0.fx, edgeR = 0.5 + 0.5 * S0.fx;
+    const tryDir = (dir: number): { p: Place; d: number } | null => {
+      let u = at[0];
+      for (let it = 0; it < 14; it++) {
+        const p = makePlace([u, at[1]], viewFy(), avoid);
+        const sp = span(p);
+        if (!(sp[1] > avoid[0] && sp[0] < avoid[1])) return p.id === pl.id || !p.id ? { p, d: Math.abs(u - at[0]) } : { p, d: Math.abs(u - at[0]) };
+        u += dir > 0 ? (avoid[1] - sp[0]) + 0.004 : -((sp[1] - avoid[0]) + 0.004);
+        if (u < edgeL + 0.03 || u > edgeR - 0.03) return null;
+      }
+      return null;
+    };
+    const a = tryDir(1), b = tryDir(-1);
+    const best = a && b ? (a.d <= b.d ? a : b) : a ?? b;
+    return best ? best.p : pl;
   }
   const activeThumper = () => [...sim.thumpers].reverse().find((t) => t.gone == null) ?? null;
 
@@ -1127,7 +1192,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
   function setMarks(list: SandMark[], life = 12) {
     marks = list.slice(-96).map((m) => ({ m, g: groundPoint(m.u, m.v), life: m.life ?? life }));
     marksAt = sim.t;
-    kick(true);
+    kick();   // (not forced: a forced kick restarts the frame clock, a hitch at every footprint)
   }
   const markBuf = new Float32Array(96 * 4), markKBuf = new Float32Array(96 * 4), markBox = new Float32Array(4);
   const MARK = { foot: [1, 0.36, 0], toe: [0.4, 0.5, 1], drag: [1, 0.22, 2] } as const;   // default length ft, width over length (a drag: width ft), kind
@@ -1137,7 +1202,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     const sq = 0.42;
     for (const k of marks) {
       const age = (k.m.age ?? 0) + (sim.t - marksAt);
-      const fade = 1 - sm(0.8 * k.life, k.life, age);
+      const fade = (1 - sm(0.8 * k.life, k.life, age)) * (k.m.depth ?? 1);
       if (!k.g.id || fade <= 0) continue;
       const z = k.g.ft * 0.3048 * rayDir(k.g.u, k.g.v)[2];
       const pxPerFt = (PHOTO.fPx / Math.max(z, 0.1)) * 0.3048;      // full-size photo px
@@ -1160,6 +1225,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
   }
 
   let lastSc: ReturnType<typeof scene> | null = null;
+  let riderShown = false;
   function render(t: number) {
     const s = size();
     S0 = s;
@@ -1231,7 +1297,9 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     }
     frameNo++;
     // the rider's spot: the top of the back
+    if (listeners.rider.length && !sc.pose && riderShown) { riderShown = false; for (const f of listeners.rider) f({ x: 0, y: 0, heightPx: 0, tilt: 0, visible: false, facing: 1, rise: 0, dust: 1, layer: 0 }); }
     if (listeners.rider.length && sc.pose) {
+      riderShown = true;
       const wf = sc.pose;
       const riding = sim.state === 'ride' && !!sc.ph.ride;
       const top = wf.humpTop;
@@ -1241,7 +1309,12 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
       const tilt = Math.atan2(ahead[1] - c[1], ahead[0] - c[0]);
       const r = host.getBoundingClientRect();
       const hidden = occludedAt(toUv(top), sc.place!.id);
-      const info: RiderInfo = { x: c[0] - r.left, y: c[1] - r.top, heightPx: Math.hypot(c2[0] - c[0], c2[1] - c[1]), tilt: Math.abs(tilt) > Math.PI / 2 ? tilt - Math.sign(tilt) * Math.PI : tilt, visible: riding && wf.humpOn > 0 && dot(sub(top, wf.B), wf.GN) > 0.3 * wf.R && !hidden };
+      const hTop = dot(sub(top, wf.B), wf.GN);
+      const facing: 1 | -1 = ahead[0] >= c[0] ? 1 : -1;
+      // (the sand in the air round him: thick while the back is breaking the surface or going under, thin at full height)
+      const dust = 1 - sm(0.3 * wf.R, 0.66 * wf.R, hTop);
+      const info: RiderInfo = { x: c[0] - r.left, y: c[1] - r.top, heightPx: Math.hypot(c2[0] - c[0], c2[1] - c[1]), tilt: Math.abs(tilt) > Math.PI / 2 ? tilt - Math.sign(tilt) * Math.PI : tilt, visible: riding && wf.humpOn > 0 && hTop > 0.3 * wf.R && !hidden,
+        facing, rise: Math.atan2(-(ahead[1] - c[1]) , Math.abs(ahead[0] - c[0]) + 1e-6), dust, layer: sc.place!.id };
       for (const f of listeners.rider) f(info);
     }
   }
@@ -1262,13 +1335,15 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     if (!pinned && ready && !reduced) step(dt);
     const t = dbg.t ?? (pinned ? 3 : sim.t);
     render(t);
+    for (const f of listeners.frame) f(pinned || reduced ? (dbg.run ? dt : 0) : dt);
     if (listeners.state.length && frameNo % 6 === 0) emitState();
     if (perfEl && frameNo % 20 === 0) {
       const avg = frameTimes.reduce((a, b) => a + b, 0) / Math.max(1, frameTimes.length);
       perfEl.textContent = `frame ${avg.toFixed(1)} ms · gpu ${gpuMs.toFixed(2)} ms · ${canvas.width}x${canvas.height} · photo ${photoW} · ${sim.state}`;
     }
     const animating = !reduced || sim.reducedFlash >= 0;
-    if ((!pinned && animating) || timer) raf = requestAnimationFrame(frame);
+    // (a frame callback may already have asked for the next frame, by setMarks: never two loops)
+    if (((!pinned && animating) || timer || dbg.run) && !raf) raf = requestAnimationFrame(frame);
     win.__dunes = hooks();
   }
   function kick(force = false) {
@@ -1331,7 +1406,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
   };
   const onLeave = () => { sim.pointerAt = -1e9; };
   // a click (or a tap that was not a scroll) plants a thumper; nothing is prevented, so the page scrolls as ever
-  const onClick = (e: MouseEvent) => { handle.plantThumper(e.clientX, e.clientY); kick(); };
+  const onClick = (e: MouseEvent) => { if (opts.claim?.(e.clientX, e.clientY)) return; handle.plantThumper(e.clientX, e.clientY); kick(); };
   canvas.addEventListener('pointermove', onMove, { passive: true });
   canvas.addEventListener('pointerleave', onLeave, { passive: true });
   canvas.addEventListener('click', onClick);
@@ -1390,6 +1465,11 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     onThumper(cb) { listeners.thumper.push(cb); },
     onState(cb) { listeners.state.push(cb); },
     onRider(cb) { listeners.rider.push(cb); },
+    onFrame(cb) { listeners.frame.push(cb); },
+    toClient: (pu, pv) => uvToClient([pu, pv]),
+    toUv: (x, y) => clientToUv(x, y),
+    clock: () => sim.t,
+    still: reduced || (pinned && !dbg.run),
   };
   kick();
   return handle;

@@ -24,7 +24,7 @@ const JACK_CM = 180;
 
 type Seg =
   | { kind: 'walk'; t0: number; w0: number }
-  | { kind: 'rest'; t0: number; w0: number }
+  | { kind: 'rest'; t0: number; w0: number; base?: Pose }
   | { kind: 'unrest'; t0: number; w0: number }
   | { kind: 'thump'; t0: number; w0: number; dir: number }
   | { kind: 'clicked'; t0: number; w0: number; back: 'walk' | 'rest' };
@@ -96,6 +96,43 @@ export function mountFigure(target: HTMLCanvasElement | CanvasRenderingContext2D
   let now = 0;
   let started = false;
   let wantRest = false;
+  /** rest at once, from any beat (the foot in the air is set down where it is), not at the loop's next pause */
+  let restNow = false;
+  // (for the dune scene) the ground's slope under him, a look toward something, a flinch: laid over whatever he is doing
+  let slope = 0;
+  let slopeX = 0;
+  const lookS = { from: 0, to: 0, t0: -1e9, dir: 0 };
+  let flinchT0 = -1e9;
+  const sm01 = (x: number) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
+  const lookK = (t: number) => lookS.from + (lookS.to - lookS.from) * sm01((t - lookS.t0) / 0.45);
+  const mod = (p: Pose, t: number): Pose => {
+    const k = lookK(t);
+    const fu = t - flinchT0;
+    if (k <= 0 && !(fu >= 0 && fu < 0.9)) return p;
+    const o: Pose = { ...p, P: [...p.P] as V3, arm: [[...p.arm[0]] as V3, [...p.arm[1]] as V3], feet: [{ ...p.feet[0] }, { ...p.feet[1] }] };
+    if (k > 0) {
+      const hy = Math.max(-1.0, Math.min(1.25, lookS.dir));
+      o.hyaw += (hy - o.hyaw) * k;
+      o.twist += Math.max(-0.3, Math.min(0.4, lookS.dir - hy)) * k;
+      o.look += (Math.sign(lookS.dir) * 0.5 - o.look) * k;
+    }
+    if (fu >= 0 && fu < 0.9) {
+      // a start: the shoulders jump, the eyes go wide, a small hop of the body (the feet stay in their prints)
+      const a = sm01(fu / 0.06) * (1 - sm01((fu - 0.45) / 0.4));
+      const j = fu < 0.36 ? Math.sin(Math.PI * (fu / 0.36)) : 0;
+      o.P[1] += 4 * j - 2.5 * a;
+      o.sq += 0.07 * j - 0.05 * a * (1 - j);
+      o.shrug = Math.max(o.shrug, a * 1.1);
+      o.eye += (1.5 - o.eye) * a;
+      o.brow += (1 - o.brow) * a;
+      o.open += (0.6 - o.open) * a;
+      o.splay = Math.max(o.splay, a);
+      o.spitch -= 0.1 * a;
+      const up: V3[] = [[2, -6, 34], [4, -6, 32]];
+      for (let i = 0; i < 2; i++) for (let c = 0; c < 3; c++) o.arm[i][c] += (up[i][c] - o.arm[i][c]) * a * 0.7;
+    }
+    return o;
+  };
   let pinned: { u: number } | null = null;
   let lastW = seg.w0;
   const listeners = new Set<(m: Mark) => void>();
@@ -116,7 +153,7 @@ export function mountFigure(target: HTMLCanvasElement | CanvasRenderingContext2D
       case 'walk':
         return { pose: walkPose(s.w0 + u), w: s.w0 + u };
       case 'rest': {
-        const base = walkPose(s.w0);
+        const base = s.base ?? walkPose(s.w0);
         return { pose: toRest(base, u / REST_IN), w: s.w0 };
       }
       case 'unrest': {
@@ -135,9 +172,10 @@ export function mountFigure(target: HTMLCanvasElement | CanvasRenderingContext2D
   }
   /** The pose at time u of this segment; before it began, the segment before (or this one's start). */
   function poseAt(u: number): Pose {
-    if (u >= 0 || (pinned && seg.kind === 'walk')) return evalSeg(seg, u).pose;
-    if (!pinned && prevSeg) return evalSeg(prevSeg, Math.max(0, seg.t0 + u - prevSeg.t0)).pose;
-    return evalSeg(seg, 0).pose;
+    const tAbs = pinned ? now : seg.t0 + u;
+    if (u >= 0 || (pinned && seg.kind === 'walk')) return mod(evalSeg(seg, u).pose, tAbs);
+    if (!pinned && prevSeg) return mod(evalSeg(prevSeg, Math.max(0, seg.t0 + u - prevSeg.t0)).pose, tAbs);
+    return mod(evalSeg(seg, 0).pose, tAbs);
   }
   function segU(): number {
     return pinned ? pinned.u : now - seg.t0;
@@ -147,9 +185,11 @@ export function mountFigure(target: HTMLCanvasElement | CanvasRenderingContext2D
     if (pinned) return;
     for (let guard = 0; guard < 4; guard++) {
       const u = now - seg.t0;
-      const { w } = evalSeg(seg, u);
-      if (seg.kind === 'walk' && wantRest && restWindowAt(w)) {
+      const { w, pose } = evalSeg(seg, u);
+      if (seg.kind === 'walk' && wantRest && (restNow || restWindowAt(w))) {
         setSeg({ kind: 'rest', t0: now, w0: w });
+      } else if (seg.kind === 'thump' && wantRest && restNow) {
+        setSeg({ kind: 'rest', t0: now, w0: w, base: pose });
       } else if (seg.kind === 'unrest' && u >= REST_OUT) {
         setSeg({ kind: 'walk', t0: seg.t0 + REST_OUT, w0: seg.w0 });
       } else if (seg.kind === 'thump' && u >= THUMP_DUR) {
@@ -165,8 +205,9 @@ export function mountFigure(target: HTMLCanvasElement | CanvasRenderingContext2D
     // a moment earlier, for the hair and the cloth's lag (zero when nothing moves)
     const du = 1 / 30;
     const before = evalSeg(seg, Math.max(0, u - du));
-    sk = solve(cur.pose);
-    skPrev = u - du >= 0 ? solve(before.pose) : sk;
+    const tAbs = pinned ? now : seg.t0 + u;
+    sk = solve(mod(cur.pose, tAbs));
+    skPrev = u - du >= 0 ? solve(mod(before.pose, tAbs - du)) : sk;
     // the springs: the body's last half second
     const hair: V3[] = [];
     const hemN: V3[] = [];
@@ -203,6 +244,7 @@ export function mountFigure(target: HTMLCanvasElement | CanvasRenderingContext2D
     const sCtx = shadow ? opts.shadowTarget ?? ctx : null;
     const common = { dev: dpr, shadowMultiply: !!(opts.shadowTarget && opts.shadowMultiply), shadowColor: opts.shadowColor, lag, paint: opts.paint ?? true };
     const b = bounds(sk!, view);
+    if (slope) { const dy = Math.abs(slope) * (b.x1 - b.x0); b.y0 -= dy; b.y1 += dy; }
     const pad = 16 * view.s;
     const X0 = Math.floor((b.x0 - pad) * m.a + m.e);
     const Y0 = Math.floor((b.y0 - pad) * m.d + m.f);
@@ -220,6 +262,8 @@ export function mountFigure(target: HTMLCanvasElement | CanvasRenderingContext2D
       drawJack(ctx, sk!, skPrev, dt, view, { ...common, shadowCtx: sCtx });
       return;
     }
+    // (the ground's slope: everything is sheared about slopeX, so he stays upright and his feet and shadow follow the ground)
+    if (slope && sCtx) { sCtx.save(); sCtx.transform(1, slope, 0, 1, 0, -slope * slopeX); }
     if (layer.width < W || layer.height < H) {
       layer.width = Math.max(layer.width, W);
       layer.height = Math.max(layer.height, H);
@@ -232,8 +276,10 @@ export function mountFigure(target: HTMLCanvasElement | CanvasRenderingContext2D
     lc.setTransform(1, 0, 0, 1, 0, 0);
     lc.clearRect(0, 0, W, H);
     lc.setTransform(m.a, 0, 0, m.d, m.e - X0, m.f - Y0);
+    if (slope) lc.transform(1, slope, 0, 1, 0, -slope * slopeX);
     // (the shadow goes straight onto the sand's context; the figure into the layer)
     drawJack(lc, sk!, skPrev, dt, view, { ...common, shadowCtx: sCtx, scratch: sctx });
+    if (slope && sCtx) sCtx.restore();
     const hz = opts.haze ?? 0;
     if (hz > 0) {
       lc.setTransform(1, 0, 0, 1, 0, 0);
@@ -256,12 +302,13 @@ export function mountFigure(target: HTMLCanvasElement | CanvasRenderingContext2D
       return seg.kind;
     },
     /** walk | rest | thump ({ dir }: radians, 0 ahead, + toward the viewer and round behind) | clicked */
-    setState(s: State, o: { dir?: number } = {}) {
+    setState(s: State, o: { dir?: number; now?: boolean } = {}) {
       pinned = null;
       const u = now - seg.t0;
       const { w } = evalSeg(seg, u);
       if (s === 'rest') {
         wantRest = true;
+        restNow = !!o.now;
         advance();
         return;
       }
@@ -319,6 +366,28 @@ export function mountFigure(target: HTMLCanvasElement | CanvasRenderingContext2D
     },
     setFacing(f: 1 | -1) {
       view.facing = f;
+    },
+    /** The ground's slope under him (screen px down per px to the right), about screen x `pivotX`: he is sheared, not turned. */
+    setSlope(k: number, pivotX: number) {
+      slope = k;
+      slopeX = pivotX;
+    },
+    /** Turn his head toward `dir` (as for thump: 0 ahead, + toward the viewer, - the far side) over whatever he is doing; null lets go. */
+    look(dir: number | null) {
+      const k = lookK(now);
+      if (dir == null) { if (lookS.to !== 0) { lookS.from = k; lookS.to = 0; lookS.t0 = now; } return; }
+      lookS.dir = dir;
+      if (lookS.to !== 1) { lookS.from = k; lookS.to = 1; lookS.t0 = now; }
+    },
+    /** A start (0.9 s), over whatever he is doing. */
+    flinch() {
+      flinchT0 = now;
+    },
+    /** whether anything is still moving him (false: the next frame is the same as this one) */
+    moving() {
+      const u = now - seg.t0;
+      const settled = seg.kind === 'rest' && u > REST_IN + 0.6;
+      return !(settled && now - lookS.t0 > 1.1 && now - flinchT0 > 1.5);
     },
     /** Step the clock to t (seconds) without drawing. */
     update(t: number) {

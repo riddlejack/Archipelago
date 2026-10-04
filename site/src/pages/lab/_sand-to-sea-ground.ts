@@ -180,3 +180,25 @@ export function bakeGround(w: number, h: number): { map: Uint8Array; dist: Float
   }
   return { map, dist, crests, cw };
 }
+
+/**
+ * Jack's walk across the frame, left to right (photo UV; u runs past both edges so he enters and leaves out of sight).
+ * On the foreground slope the whole way, along its contour below the shadowed hollow: the ground map puts it 105 to
+ * 160 ft out, where a man of six feet stands 100 to 150 px tall in a 2000 px window, 11 to 13 of the photograph's
+ * ripples high. (The lower mid ground beyond the fold is 380 ft out by the map: he would be 43 px there.)
+ */
+export const JACK_PATH: readonly Pt[] = [[-0.2, 0.61], [0, 0.615], [0.15, 0.628], [0.3, 0.652], [0.45, 0.675], [0.6, 0.69], [0.75, 0.7], [0.9, 0.705], [1, 0.708], [1.2, 0.712]];
+/** v of a smooth curve through a polyline's points at u (Catmull-Rom on v over u; the ends held) */
+export function curveAt(pts: readonly Pt[], u: number): number {
+  const n = pts.length;
+  if (u <= pts[0][0]) return pts[0][1];
+  if (u >= pts[n - 1][0]) return pts[n - 1][1];
+  let i = 1;
+  while (i < n - 1 && u > pts[i][0]) i++;
+  const p0 = pts[Math.max(0, i - 2)], p1 = pts[i - 1], p2 = pts[i], p3 = pts[Math.min(n - 1, i + 1)];
+  const t = (u - p1[0]) / (p2[0] - p1[0]);
+  // (tangents as slopes over u, so uneven spacing does not kink it)
+  const m1 = (p2[1] - p0[1]) / (p2[0] - p0[0]) * (p2[0] - p1[0]), m2 = (p3[1] - p1[1]) / (p3[0] - p1[0]) * (p2[0] - p1[0]);
+  const t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * p1[1] + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2[1] + (t3 - t2) * m2;
+}

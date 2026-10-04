@@ -815,6 +815,9 @@ vec4 swell(vec2 P, float Z) {
   if (best > 2.0) return o;
   float env = smoothstep(0.0, 0.3, bAge) * (1.0 - smoothstep(0.3, 2.0, bAge)) * bAmp * (1.0 - o.w);
   env *= 1.0 - smoothstep(0.2, 0.5, abs(Z - bZ));
+  // (on the far dunes and the mid ridge the furrow is seen small and edge-on: at full depth its two walls read as dark
+  // bars, a ring behind the head, and as blocks when it runs straight away. There it is a faint wake and the head carries it)
+  env *= Z < 2.5 ? 0.16 : (Z < 3.5 ? 0.4 : 1.0);
   if (env <= 0.0) return o;
   float H = 0.3 * bW * env;
   float x = best;
@@ -951,6 +954,26 @@ void main() {
       fb *= smoothstep(2.0, 4.0 + 0.12 * uRidge.w, P.y - topL) * smoothstep(2.0, 4.0 + 0.08 * uRidge.w, layerBottomPx(layer, uv.x, cr) - P.y);
       // (the far dunes are seen through haze, small: their swell's light is drawn stronger to read at all)
       r = 1.0 + (r - 1.0) * mix(1.0, 1.4, haze0);
+      // far off (the two far dunes; partly on the mid ridge) the mound is 6 percent of the window wide and hazed: the
+      // light of its slope alone is a dark smudge. There it is drawn as a mound reads at that size: a thin lit crest
+      // line along its top on the sun's side, and close under it, on the side away from the sun, a narrow deep shadow
+      float farK = smoothstep(0.25, 0.8, haze0);
+      if (farK > 0.0 && uRidge.z > 0.002) {
+        vec2 hd2 = uRidgeDir.xy, hp2 = vec2(-hd2.y, hd2.x);
+        // (the mound's own shape: long behind its head, short in front)
+        float al2 = dot(rel, hd2), la2 = dot(rel, hp2);
+        vec2 q2 = vec2(al2 / (al2 > 0.0 ? 0.8 : 1.45), la2 / 0.95);
+        vec2 sg2 = normalize(SUNG.xy);
+        vec2 sq2 = vec2(dot(sg2, hd2), dot(sg2, hp2));
+        float ds = dot(q2, normalize(sq2 + 1e-5)), rr = length(q2);
+        float dp2 = sqrt(max(rr * rr - ds * ds, 0.0));
+        float cs = ds / max(rr, 1e-3);
+        float crest = exp(-sq((ds - 0.12) / 0.15)) * exp(-sq(dp2 / 1.3));
+        float flank = smoothstep(-0.1, 0.9, cs) * exp(-sq((rr - 0.7) / 0.55));
+        float shd2 = smoothstep(0.0, 0.8, -cs) * exp(-sq((rr - 0.75) / 0.4));
+        float rf = 1.0 + uRidge.z * uRidgeDir.w * (1.0 * crest + 0.7 * flank - 1.0 * shd2);
+        r = mix(r, mix(rf, r, 0.2), farK);
+      }
       swR = mix(1.0, max(r, 0.0), fb); swHaze = haze0; swSlip = slip * fb;
       toyLift = lift;
       any = true;
@@ -1151,7 +1174,15 @@ void main() {
     if (layer < wl && wormLayer.a > 0.002) {
       float hb = dot(rd * length(uB) - uB, uGN);
       float k = 1.0 - smoothstep(0.5 * uR, 0.8 * uR, hb);
+      // (but not where the back goes under at its ends: made solid there, the last of it stood against the sky or the
+      // dune beyond as a grey dome past the end of the back. There it keeps its own fade into the sand,
+      float rtPx = uHump.y * F / length(uB);
+      float dEnd = min(length(P - project(uHumpE0)), length(P - project(uHumpE1)));
+      float nearEnd = uParts.y * (1.0 - smoothstep(3.0 * rtPx, 6.0 * rtPx, dEnd));
+      k *= 1.0 - nearEnd;
       float ab = mix(wormLayer.a, smoothstep(0.0, 0.1, wormLayer.a), k);
+      // (and above its dune's top line only what is solid of it shows: the half-sunk tail has no sand there to sink into)
+      ab = mix(ab, ab * smoothstep(0.55, 0.97, ab), nearEnd * smoothstep(0.0, 6.0 + 3.0 * gFpp, topPx - P.y));
       wormLayer = vec4(wormLayer.rgb / wormLayer.a * ab, ab);
     }
     // the photograph's grain on it: granular at the pixel, not a smooth render
@@ -1225,6 +1256,8 @@ void main() {
       float yb = mix(q0.y, q1.y, clamp((Q.x - q0.x) / (q1.x - q0.x), 0.0, 1.0));
       float skirt = smoothstep(min(q0.x, q1.x) - 0.5 * uR, min(q0.x, q1.x) + 0.3 * uR, Q.x) * (1.0 - smoothstep(max(q0.x, q1.x) - 0.3 * uR, max(q0.x, q1.x) + 0.5 * uR, Q.x)) * exp(-max(Q.y - yb, 0.0) / (0.14 * hH)) * exp(-max(yb - Q.y, 0.0) / (0.12 * hH));
       float envEnds = max(envE, skirt * 0.35) * smoothstep(0.35, 0.9, uBreach) * uDustK.y * uParts.y;
+      // (the ends' puffs are low, on their own ground: seen past a crest against the dune beyond they were a pale bar)
+      envEnds *= mix(0.2, 1.0, 1.0 - smoothstep(0.15, 0.45, abs(layerF - uWormLayer)));
       // where the head breaks the sand: a collar of boiling sand round it while it comes up, and the sand sliding
       // off the swelling mound before
       vec2 Ms = project(uMound.xyz);
@@ -1282,8 +1315,9 @@ void main() {
     float nearK = 1.0 - smoothstep(0.3, 0.95, uHaze);
     if (nearK > 0.0 && boil + halo > 0.01) {
       float wob = 1.4 * gnoiseF(vec3(Qd.x * 0.05, Qd.y * 0.12, t * 0.15 + 4.0));
-      float stv = fbmF(vec3((Qd.x + t * 6.0 * w) * 0.06, (Qd.y - 0.17 * Qd.x + wob) * 0.8, t * 0.2), 3);
-      float dustStreak = mix(1.0, 0.62 + 0.6 * smoothstep(-0.5, 0.5, stv), nearK);
+      // (short broken streaks: long ones at this contrast lay across the near dust as level bands)
+      float stv = fbmF(vec3((Qd.x + t * 6.0 * w) * 0.14, (Qd.y - 0.17 * Qd.x + wob) * 0.6, t * 0.2), 3);
+      float dustStreak = mix(1.0, 0.8 + 0.32 * smoothstep(-0.5, 0.5, stv), nearK);
       boil *= dustStreak; halo *= dustStreak;
     }
     // sand pouring from the lips and off the back: sample the lip ring and the upper body
@@ -1382,7 +1416,8 @@ void main() {
   // the swell's light: its sunlit flanks toward the photograph's lit sand, the others toward its shadow tone (the far
   // dunes are hazed, but it must still read there: the haze lifts the shade a little, no more)
   if (swR != 1.0 || swSlip > 0.0) {
-    vec3 litTone = LITSAND * mix(1.2, 1.02, swHaze);
+    // (on the hazed far dunes the lit sand is paler than the near sand's: toward the veil's tone, or a lit flank does not show)
+    vec3 litTone = mix(LITSAND * 1.2, VEIL * 1.14, swHaze);
     vec3 shadeMul = mix(SHADOWTINT * 1.5, SHADOWTINT * 1.75, swHaze);
     if (swR > 1.0) col = mix(col * mix(1.0, swR, 0.85), litTone, clamp((swR - 1.0) * 0.5, 0.0, 0.5));
     else col = mix(col, col * shadeMul, clamp((1.0 - swR) * 0.95, 0.0, 0.9));

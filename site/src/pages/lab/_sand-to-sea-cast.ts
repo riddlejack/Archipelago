@@ -1,0 +1,507 @@
+// Sand to sea: the cast on the dune scene. mountDuneScene(host, opts) mounts the dunes (mountDunes: the photograph,
+// its blowing sand, the thumper and the worm) and stands the two drawn figures on it:
+//
+//   Jack   worm-walks across the foreground slope, left to right, along JACK_PATH (the ground map); his height comes
+//          from the ground map's distance at his feet, his shadow lies along the photograph's light in its shadow tint,
+//          his prints and the dragged arc are pressed into the photograph's sand behind him (setMarks) and fade in 25 s.
+//          He hears a thumper (freezes, looks toward it, tiptoes on), stops and watches a breach (a start as the head
+//          clears the sand), walks on at the dive, turns his head when Paul rides past. A click on him is his: he starts
+//          and shushes you, and no thumper is planted. The worm never comes up near him (the dunes' keepOut).
+//   Paul   stands on the worm's back for the ride, tiny, cloak streaming; he rises with the back out of the sand and
+//          goes under with it, veiled by its dust.
+//
+// Each figure has a small 2D canvas of its own (device resolution, about 0.5 and 0.03 megapixels), moved over the dune
+// canvas on whole device pixels; neither takes pointer events (the dune canvas asks the cast whether a click is Jack's).
+// They are drawn from the dunes' frame callback, so they do no work while the scene is off screen or the page hidden,
+// and nothing is redrawn while Jack stands still.
+//
+// Debug parameters (with the dunes' own):
+//   ?jack=0             no Jack;  ?jack=<u>  he starts at photo u (default 0.2)
+//   ?jp=<state>:<p>     with a pinned scene (?t=, ?worm=..., ?ridge=) or reduced motion: his pose, walk|rest|thump|clicked
+//                       at phase p 0..1 (default rest under reduced motion, walk:0.3 otherwise)
+//                       (on a live scene ?jp=rest:0 stands him still for good)
+//   ?jat=<u>,<v>        stand him at a ground point off his path (to see a crest hide him)
+//   ?run=1              (the dunes') keep the frames coming with the scene's clock pinned: he walks on a still scene
+// Hooks: window.__cast: jack (the figure), where() his place, feet() his planted feet in client px, marks(), paul.
+
+import { mountDunes, type DunesHandle, type DunesOptions, type DunesState, type RiderInfo, type SandMark, type KeepOut } from './_sand-to-sea-dunes';
+import { mountFigure, mountPaul, WALK_CM, WALK_SECONDS, type Figure, type Mark } from './_sand-to-sea-figure';
+import { JACK_PATH, curveAt } from './_sand-to-sea-ground';
+
+/** The staging's numbers. */
+export const CAST = {
+  feet: 6,                          // Jack's height, ft
+  heightPx: [70, 150] as const,     // his height on screen is held between these, at a 2000 px window
+  startU: 0.2,                      // where he is when the scene is first seen (photo u)
+  lapPause: 5,                      // s out of sight before he comes round again
+  markLife: 25,                     // s his tracks stay in the sand
+  markSquash: 0.42,                 // the dunes' marks: a ground circle's height over its width on screen
+  paulPx: [24, 34] as const,        // Paul's height on screen, at a 2000 px window
+  paulFade: 0.3,                    // s
+  flinchAt: 0.42,                   // the breach's progress at which the head clears the sand
+  shadowTint: [0.54, 0.46, 0.4] as const, // the photograph's shadow over its lit sand, per channel (sRGB): the hollow's
+  veil: [226, 184, 126] as const,   // the photograph's blowing sand (the haze over a far figure)
+} as const;
+const PHOTO_SRC = '/photos/_lab/sand-to-sea/dunes-5107-2200.jpg';
+const SP = Math.sin(0.2);           // the figure's ground: cm toward the viewer to px down (its camera looks down 0.2 rad)
+
+const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+const sm = (a: number, b: number, x: number) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+
+export interface DuneSceneOptions extends DunesOptions {
+  /** stand Jack on the sand (default true) and Paul on the worm (default true) */
+  jack?: boolean;
+  paul?: boolean;
+}
+export interface DuneSceneHandle extends DunesHandle {
+  readonly jack: Figure | null;
+  /** the photograph's mean colour under a client rect (null until it has loaded), and an ink that reads on it */
+  colourUnder(r: { left: number; top: number; right: number; bottom: number }): [number, number, number] | null;
+  inkOn(rgb: [number, number, number]): string;
+  /** called once the photograph's colours can be read */
+  whenColours(cb: () => void): void;
+}
+
+/** An ink for text over a colour of the photograph: its own hue taken nearly to black, or a warm white, whichever reads better. */
+export function inkOn(rgb: [number, number, number]): string {
+  const lum = (c: number[]) => { const f = (x: number) => { const s = x / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const L = lum(rgb);
+  let dark = rgb.map((c) => Math.round(c * 0.15));
+  const light = [255, 251, 243];
+  const cr = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  if (cr(L, lum(dark)) < 7 && cr(L, lum(dark)) >= cr(L, lum(light))) dark = rgb.map((c) => Math.round(c * 0.08));
+  const pick = cr(L, lum(dark)) >= cr(L, lum(light)) ? dark : light;
+  return `rgb(${pick[0]},${pick[1]},${pick[2]})`;
+}
+
+export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): DuneSceneHandle {
+  const q = new URLSearchParams(location.search);
+  const jackOn = (opts.jack ?? true) && q.get('jack') !== '0';
+  const paulOn = opts.paul ?? true;
+  const startU = Number.isFinite(Number(q.get('jack'))) && q.get('jack') ? Number(q.get('jack')) : CAST.startU;
+  const jat = q.get('jat')?.split(',').map(Number);
+  const jp = /^(walk|rest|thump|clicked):([\d.]+)$/.exec(q.get('jp') ?? '');
+
+  // ---- the layer over the dune canvas
+  if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+  const layer = document.createElement('div');
+  layer.setAttribute('aria-hidden', 'true');
+  layer.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;';
+  const mk = () => { const c = document.createElement('canvas'); c.style.cssText = 'position:absolute;left:0;top:0;display:none;pointer-events:none;will-change:transform;'; layer.appendChild(c); return c; };
+  const jc = mk(), pc = mk();
+  const jx = jc.getContext('2d')!, px = pc.getContext('2d')!;
+
+  // ---- the photograph's colours (for his shadow, and for the ink of words over the scene)
+  let photo: { w: number; h: number; d: Uint8ClampedArray } | null = null;
+  const colourCbs: (() => void)[] = [];
+  {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = PHOTO_SRC;
+    img.decode().then(() => {
+      const c = document.createElement('canvas');
+      c.width = 384; c.height = 216;
+      const x = c.getContext('2d', { willReadFrequently: true })!;
+      x.drawImage(img, 0, 0, 384, 216);
+      photo = { w: 384, h: 216, d: x.getImageData(0, 0, 384, 216).data };
+      for (const f of colourCbs) f();
+      shadeAt = -1;
+    }).catch(() => {});
+  }
+  function meanUv(u0: number, v0: number, u1: number, v1: number): [number, number, number] | null {
+    if (!photo) return null;
+    const x0 = clamp(Math.floor(u0 * photo.w), 0, photo.w - 1), x1 = clamp(Math.ceil(u1 * photo.w), x0 + 1, photo.w);
+    const y0 = clamp(Math.floor(v0 * photo.h), 0, photo.h - 1), y1 = clamp(Math.ceil(v1 * photo.h), y0 + 1, photo.h);
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const o = (y * photo.w + x) * 4; r += photo.d[o]; g += photo.d[o + 1]; b += photo.d[o + 2]; n++; }
+    return [r / n, g / n, b / n];
+  }
+
+  // ---- the dunes
+  let dunes: DunesHandle;
+  let fig: Figure | null = null;
+  const figOpts = { x: 0, y: 0, height: 120, facing: 1 as const, walk: 3 * WALK_SECONDS, shadow: true, shadowColor: 'rgba(92,54,20,0.34)', haze: 0, hazeColor: `rgb(${CAST.veil.join(',')})`, paint: true };
+  const claim = (cx: number, cy: number) => {
+    if (opts.claim?.(cx, cy)) return true;
+    if (!fig || !onStage) return false;
+    if (!fig.hitTest(cx - rect.left, cy - rect.top)) return false;
+    if (!dunes.still) fig.setState('clicked');
+    return true;
+  };
+  const keepOut = (): KeepOut | null => {
+    const o = opts.keepOut?.();
+    if (o) return o;
+    if (!fig || !onStage) return null;
+    const b = fig.bounds();
+    if (!b) return null;
+    // (he walks on a little while the worm is on its way: room ahead of him)
+    return { x0: rect.left + b.x0 - 0.2 * here.h, x1: rect.left + b.x1 + 0.9 * here.h, y0: rect.top + b.y0, y1: rect.top + b.y1, layer: here.layer };
+  };
+  dunes = mountDunes(host, { ...opts, claim, keepOut });
+  host.appendChild(layer);
+  const still = dunes.still;
+
+  // ---- his path on this window: a table over screen x of the ground under it and his size there
+  let rect = host.getBoundingClientRect();
+  let dpr = Math.min(2, window.devicePixelRatio || 1);
+  let K = 1;                       // this window's scale against a 2000 px one
+  type Row = { X: number; Y: number; s: number; cm: number; layer: number; ft: number; u: number; v: number };
+  let table: Row[] = [];
+  let hMax: number = CAST.heightPx[1];
+  let dirty = true;
+  const here = { X: 0, Y: 0, s: 0.7, k: 0, h: 120, layer: 4, ft: 120, u: 0, v: 0 };
+  function build() {
+    rect = host.getBoundingClientRect();
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    const c0 = dunes.toClient(0, 0), c1 = dunes.toClient(1, 1);
+    const ax = c1[0] - c0[0], ay = c1[1] - c0[1];
+    K = ax / 2133.3;
+    hMax = CAST.heightPx[1] * K;
+    const hMin = CAST.heightPx[0] * K;
+    const x0 = -0.8 * hMax, x1 = rect.width + 1.7 * hMax, step = 3;
+    const rows: Row[] = [];
+    for (let X = x0; X <= x1 + step; X += step) {
+      const u = (X + rect.left - c0[0]) / ax;
+      const v = curveAt(JACK_PATH, u);
+      const g = dunes.project(clamp(u, 0, 1), v);
+      rows.push({ X, Y: c0[1] - rect.top + v * ay, s: clamp(CAST.feet * g.pxPerFt, hMin, hMax) / 180, cm: 0, layer: g.layer, ft: g.ft, u, v });
+    }
+    // (his size eased over 150 px of path, so the clamp's corners do not jerk his scale)
+    const sm0 = rows.map((r) => r.s), R = 25;
+    for (let i = 0; i < rows.length; i++) { let a = 0, n = 0; for (let j = Math.max(0, i - R); j <= Math.min(rows.length - 1, i + R); j++) { a += sm0[j]; n++; } rows[i].s = a / n; }
+    for (let i = 1; i < rows.length; i++) rows[i].cm = rows[i - 1].cm + step * 2 / (rows[i].s + rows[i - 1].s);
+    table = rows;
+    // the canvases: Jack's holds him at his largest, his shadow to the lower left, a hop; Paul's his cloak's tails
+    const size = (c: HTMLCanvasElement, w: number, h: number) => { const W = Math.ceil(w * dpr), H = Math.ceil(h * dpr); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } c.style.width = `${W / dpr}px`; c.style.height = `${H / dpr}px`; };
+    size(jc, 3.0 * hMax, 1.95 * hMax);
+    size(pc, 4.4 * CAST.paulPx[1] * K, 2.6 * CAST.paulPx[1] * K);
+    dirty = false;
+    shadeAt = -1;
+    drawn = false;
+  }
+  /** the path at a distance along it (cm): screen point, px per cm, slope */
+  function lookup(cm: number) {
+    const t = table;
+    let lo = 0, hi = t.length - 1;
+    if (cm <= t[0].cm) hi = 1; else if (cm >= t[hi].cm) lo = hi - 1;
+    else while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (t[mid].cm <= cm) lo = mid; else hi = mid; }
+    const a = t[lo], b = t[hi], f = clamp((cm - a.cm) / (b.cm - a.cm), 0, 1);
+    // the slope from the rows either side, eased across this one (so it turns smoothly)
+    const sl = (i: number) => { const p = t[Math.max(0, i - 1)], n = t[Math.min(t.length - 1, i + 1)]; return (n.Y - p.Y) / (n.X - p.X); };
+    return { X: a.X + (b.X - a.X) * f, Y: a.Y + (b.Y - a.Y) * f, s: a.s + (b.s - a.s) * f, k: sl(lo) + (sl(hi) - sl(lo)) * f, layer: a.layer, ft: a.ft + (b.ft - a.ft) * f, u: a.u + (b.u - a.u) * f, v: a.v + (b.v - a.v) * f };
+  }
+  const cmAtU = (u: number) => { let best = table[0]; for (const r of table) if (Math.abs(r.u - u) < Math.abs(best.u - u)) best = r; return best.cm; };
+
+  // ---- Jack
+  let jt = 0;                       // his clock, s (stops while he is out of sight between laps)
+  let xp = 0;                       // cm along his own line where his hips are
+  let offset = 0;                   // path cm = xp + offset
+  let pause = 0;
+  let onStage = false;
+  let drawn = false;
+  let shadeAt = -1;
+  let want: 'walk' | 'watch' = 'walk';
+  let flinched = false;
+  let held = false;                 // ?jp=rest:0 on a live scene: he stands and stays (to check he is still)
+  let lastState = 'idle';
+  let wormAt: [number, number] | null = null;   // host px of what he watches
+  let rider: RiderInfo | null = null;
+  let paulShown = 0;
+  type Laid = { m: SandMark; born: number };
+  let laid: Laid[] = [];
+  let dragRun: Mark[] = [];
+  let free: { X: number; Y: number; s: number; layer: number; u: number; v: number } | null = null;
+
+  /** a point of his ground (cm along his line, cm toward the viewer) on the screen, host px, by the path (not by where he is now) */
+  function groundPx(x: number, z: number): [number, number, number, number] {
+    if (free) return [free.X + free.s * (x - xp), free.Y + free.s * z * SP, free.s, 0];
+    const L = lookup(x + offset);
+    return [L.X, L.Y + L.s * z * SP, L.s, L.k];
+  }
+  /** a print or a piece of groove, pressed into the photograph where the path puts that point of his ground */
+  function sandMark(kind: SandMark['kind'], x: number, z: number, yaw: number, lenCm: number, depth: number): SandMark | null {
+    const [X, Y, s, k] = groundPx(x, z);
+    // the way it points on the screen, then over the dunes' ground (0 to screen right, PI/2 away from us)
+    const dx = Math.cos(yaw), dy = Math.sin(yaw) * SP + k * Math.cos(yaw);
+    const angle = Math.atan2(-dy / CAST.markSquash, dx);
+    const uv = dunes.toUv(rect.left + X, rect.top + Y);
+    const g = dunes.project(clamp(uv[0], 0, 1), uv[1]);
+    if (uv[0] < -0.02 || uv[0] > 1.02 || !g.layer) return null;
+    // its length on the ground (ft) that shows as lenCm of his own scale on the screen
+    const shown = Math.hypot(Math.cos(angle), Math.sin(angle) * CAST.markSquash);
+    const length = (lenCm * s * Math.hypot(dx, dy)) / Math.max(1e-3, g.pxPerFt * shown);
+    return { u: uv[0], v: uv[1], kind, angle, length, depth: 0.55 + 0.45 * depth, life: CAST.markLife };
+  }
+  function toSand(m: Mark): SandMark | null {
+    if (m.kind === 'drag' && m.path) {
+      const [a, b] = [m.path[0], m.path[m.path.length - 1]];
+      return sandMark('drag', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.atan2(b[1] - a[1], b[0] - a[0]), Math.hypot(b[0] - a[0], b[1] - a[1]) + 3, m.depth);
+    }
+    return sandMark(m.kind, m.x, m.z, m.angle, m.kind === 'toe' ? 11 : 26, m.depth);
+  }
+  /** his marks as he makes them: the groove's short pieces are joined three at a time (the dunes hold 96 marks) */
+  function onMark(m: Mark, born: number, out: Laid[]) {
+    if (m.kind === 'drag' && m.path) {
+      dragRun.push(m);
+      if (dragRun.length < 3) return;
+    }
+    if (dragRun.length) {
+      const a = dragRun[0], b = dragRun[dragRun.length - 1];
+      const s = toSand({ ...b, path: [a.path![0], b.path![b.path!.length - 1]] });
+      if (s) out.push({ m: s, born });
+      dragRun = [];
+      if (m.kind === 'drag') return;
+    }
+    const s = toSand(m);
+    if (s) out.push({ m: s, born });
+  }
+  function pushMarks() {
+    const now = dunes.clock();
+    laid = laid.filter((l) => now - l.born < CAST.markLife).slice(-96);
+    dunes.setMarks(laid.map((l) => ({ ...l.m, age: now - l.born })), CAST.markLife);
+  }
+  /** the trail he would have left behind him by walk clock w (he has been walking a while when first seen) */
+  function layTrail(w: number) {
+    if (!fig) return;
+    const now = dunes.clock();
+    dragRun = [];
+    const out: Laid[] = [];
+    for (const m of fig.marksBetween(Math.max(0, w - CAST.markLife), w)) onMark(m, now - (w - m.t), out);
+    dragRun = [];
+    laid = out;
+    pushMarks();
+  }
+
+  function place(L: { X: number; Y: number; s: number; k: number; layer: number; ft: number; u: number; v: number }) {
+    Object.assign(here, L, { h: L.s * 180 });
+    fig!.setScale(here.h);
+    fig!.setPosition(L.X - L.s * xp, L.Y);
+    fig!.setSlope(L.k, L.X);
+  }
+  /** his shadow's colour (the photograph's sand under him, in its shadow tint) and the haze over him, from where he is */
+  function shade() {
+    shadeAt = jt;
+    figOpts.haze = 0.2 * sm(90, 1400, here.ft);
+    const S = meanUv(here.u - 0.012, here.v - 0.006, here.u + 0.012, here.v + 0.012);
+    if (!S) return;
+    // laid on at 0.7: the colour that leaves the sand times the tint under it
+    const a = 0.7;
+    const c = S.map((x, i) => Math.round(clamp((x * CAST.shadowTint[i] - x * (1 - a)) / a, 0, 255)));
+    figOpts.shadowColor = `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  }
+  let jcAt = [NaN, NaN];
+  function drawJack() {
+    if (!fig) return;
+    // the canvas, on whole device pixels, round where he stands
+    const X0 = Math.round((here.X - 2.05 * hMax) * dpr) / dpr, Y0 = Math.round((here.Y - 1.45 * hMax) * dpr) / dpr;
+    if (X0 !== jcAt[0] || Y0 !== jcAt[1]) { jc.style.transform = `translate(${X0}px,${Y0}px)`; jcAt = [X0, Y0]; }
+    jx.setTransform(1, 0, 0, 1, 0, 0);
+    jx.clearRect(0, 0, jc.width, jc.height);
+    jx.setTransform(dpr, 0, 0, dpr, -jcAt[0] * dpr, -jcAt[1] * dpr);
+    fig.draw(jt);
+    // behind a nearer crest: cut away below its line, soft over a few pixels as the photograph's crests are
+    if (here.layer < 4) {
+      const w = jc.width / dpr, hgt = jc.height / dpr;
+      jx.save();
+      jx.globalCompositeOperation = 'destination-out';
+      jx.filter = `blur(${(1.2 * dpr).toFixed(1)}px)`;
+      jx.beginPath();
+      let any = false;
+      for (let x = X0 - 8; x <= X0 + w + 8; x += 6) {
+        const y = dunes.hideBelow(here.u, here.v, rect.left + x) - rect.top + 1.5;
+        const yy = Number.isFinite(y) ? y : Y0 + hgt + 40;
+        if (Number.isFinite(y)) any = true;
+        if (x === X0 - 8) jx.moveTo(x, yy); else jx.lineTo(x, yy);
+      }
+      jx.lineTo(X0 + w + 8, Y0 + hgt + 40); jx.lineTo(X0 - 8, Y0 + hgt + 40); jx.closePath();
+      if (any) jx.fill();
+      jx.restore();
+    }
+    if (jc.style.display !== 'block') jc.style.display = 'block';
+    drawn = true;
+  }
+  /** the way from him to a host point, as the figure's look takes it (0 ahead, + toward the viewer, - the far side) */
+  const dirTo = (X: number, Y: number) => Math.atan2((Y - (here.Y - 0.5 * here.h)) / CAST.markSquash, X - here.X);
+
+  function stepJack(dt: number) {
+    if (!fig) return;
+    if (free) {
+      if (!drawn) { place({ ...free, k: 0, ft: 400 }); shade(); drawJack(); }
+      return;
+    }
+    if (pause > 0) {
+      pause -= dt;
+      if (pause > 0) return;
+      // round again from beyond the left edge
+      offset = table[0].cm - xp;
+    }
+    jt += dt;
+    const pc = xp + offset;
+    if (pc > table[table.length - 1].cm) {
+      onStage = false; pause = CAST.lapPause;
+      jc.style.display = 'none'; drawn = false;
+      fig.look(null);
+      return;
+    }
+    onStage = true;
+    place(lookup(pc));
+    if (shadeAt < 0 || jt - shadeAt > 0.25) shade();
+    // what he is doing
+    if (want === 'walk' && fig.state === 'rest') fig.setState('walk');
+    if (want === 'watch' && wormAt) fig.look(dirTo(wormAt[0], wormAt[1]));
+    else if (rider?.visible && paulShown > 0.2) fig.look(dirTo(rider.x, rider.y));
+    else fig.look(null);
+    // (standing still: the canvas is left exactly as it is)
+    if (drawn && !still && !fig.moving()) { fig.update(jt); return; }
+    drawJack();
+    xp = fig.travel();
+  }
+
+  // ---- Paul
+  const paul = paulOn ? mountPaul(px, { x: 0, y: 0, height: 24 }) : null;
+  let pt = 0;
+  function stepPaul(dt: number) {
+    if (!paul) return;
+    pt += dt;
+    const vis = rider?.visible ? 1 : 0;
+    paulShown = still ? vis : clamp(paulShown + (vis ? 1 : -1) * dt / CAST.paulFade, 0, 1);
+    if (!rider || paulShown <= 0) { if (pc.style.display !== 'none') pc.style.display = 'none'; return; }
+    // (a man on the worm's back at its true scale is 15 to 22 px here and does not read: drawn half as tall again, within the clamp)
+    const h = clamp(1.5 * rider.heightPx, CAST.paulPx[0] * K, CAST.paulPx[1] * K);
+    const w = pc.width / dpr, hh = pc.height / dpr;
+    // (his cloak streams behind him: the canvas reaches further that way)
+    const X0 = Math.round((rider.x - (rider.facing > 0 ? 0.68 : 0.32) * w) * dpr) / dpr, Y0 = Math.round((rider.y - 0.72 * hh) * dpr) / dpr;
+    pc.style.transform = `translate(${X0}px,${Y0}px)`;
+    px.setTransform(1, 0, 0, 1, 0, 0);
+    px.clearRect(0, 0, pc.width, pc.height);
+    px.setTransform(dpr, 0, 0, dpr, -X0 * dpr, -Y0 * dpr);
+    paul.setPosition(rider.x, rider.y + 0.04 * h);
+    paul.setScale(h);
+    paul.setFacing(rider.facing);
+    paul.setTilt(clamp(rider.rise, -0.5, 0.5));
+    paul.draw(still ? 1.2 : pt);
+    // the worm's dust between us and him: he takes its colour, and thins with it
+    const dust = clamp(rider.dust, 0, 1);
+    const hz = Math.max(0.25 * dust, 0.22 * sm(90, 1400, riderFt));
+    px.setTransform(1, 0, 0, 1, 0, 0);
+    px.globalCompositeOperation = 'source-atop';
+    px.globalAlpha = clamp(hz + 0.35 * dust, 0, 0.7);
+    px.fillStyle = `rgb(${CAST.veil.join(',')})`;
+    px.fillRect(0, 0, pc.width, pc.height);
+    px.globalAlpha = 1;
+    px.globalCompositeOperation = 'source-over';
+    pc.style.opacity = (paulShown * (1 - 0.8 * dust)).toFixed(3);
+    if (pc.style.display !== 'block') pc.style.display = 'block';
+  }
+  let riderFt = 400;
+
+  // ---- the scene's events
+  dunes.onRider((r) => { rider = r; });
+  dunes.onThumper((t) => {
+    if (!fig || !onStage || still) return;
+    const c = dunes.toClient(t.u, t.v);
+    // (already watching the worm: a second thumper does not turn him)
+    if (want === 'watch') return;
+    fig.setState('thump', { dir: dirTo(c[0] - rect.left, c[1] - rect.top) });
+  });
+  function onState(s: DunesState) {
+    if (s.thumper) riderFt = s.thumper.distanceFt;
+    if (!fig || still) { lastState = s.state; return; }
+    const up = s.state === 'breach' || s.state === 'hold';
+    if (up && want !== 'watch' && onStage) {
+      want = 'watch';
+      flinched = false;
+      const c = s.thumper ? dunes.toClient(s.thumper.u, s.thumper.v) : null;
+      wormAt = c ? [c[0] - rect.left, c[1] - rect.top - 0.12 * rect.height] : null;
+      fig.setState('rest', { now: true });
+    }
+    if (up && !flinched && s.breach >= CAST.flinchAt && onStage) { flinched = true; fig.flinch(); }
+    if (!up && want === 'watch' && !held) { want = 'walk'; wormAt = null; fig.setState('walk'); }
+    lastState = s.state;
+  }
+  dunes.onState(onState);
+
+  // ---- frames
+  let first = true;
+  function init() {
+    build();
+    if (jackOn) {
+      const W0 = figOpts.walk;
+      fig = mountFigure(jx, figOpts);
+      fig.onFootprint((m) => { const n = laid.length; onMark(m, dunes.clock(), laid); if (laid.length !== n) pushMarks(); });
+      if (jat && jat.length === 2 && jat.every(Number.isFinite)) {
+        const g = dunes.project(jat[0], jat[1]);
+        const c = dunes.toClient(g.u, g.v);
+        free = { X: c[0] - rect.left, Y: c[1] - rect.top, s: clamp(CAST.feet * g.pxPerFt, CAST.heightPx[0] * K, hMax) / 180, layer: g.layer, u: g.u, v: g.v };
+      }
+      if (still || free) {
+        const st = (jp?.[1] ?? (matchMedia('(prefers-reduced-motion: reduce)').matches || free ? 'rest' : 'walk')) as 'walk' | 'rest' | 'thump' | 'clicked';
+        const ph = jp ? Number(jp[2]) : st === 'walk' ? 0.3 : 0;
+        fig.pin(st, ph, { walk: W0 });
+        fig.update(0);
+        xp = fig.travel();
+        offset = cmAtU(startU) - xp;
+        if (!free) layTrail(st === 'walk' ? W0 + ph * WALK_SECONDS : W0);
+      } else {
+        fig.update(0);
+        xp = fig.travel();
+        offset = cmAtU(startU) - xp;
+        layTrail(W0);
+        if (jp?.[1] === 'rest') { held = true; want = 'watch'; fig.setState('rest', { now: true }); }
+      }
+      onStage = true;
+    }
+    w.__cast = { jack: fig, paul, where: () => ({ ...here, onStage, pause, xp, offset, want, K }), marks: () => laid, rect: () => rect, feet, rider: () => rider && { ...rider, shown: paulShown } };
+  }
+  /** his feet on the screen (client px) and whether each is planted: for measuring slip */
+  function feet() {
+    const sk = fig?.skeleton();
+    if (!sk || !fig) return null;
+    return [0, 1].map((i) => {
+      const f = sk.pose.feet[i];
+      const vw = fig!.view;
+      const X = vw.ox + vw.s * f.x, Y = vw.oy + vw.s * f.z * SP + here.k * (X - here.X);
+      return { x: rect.left + X, y: rect.top + Y, planted: f.lift < 0.05 && f.air < 0.05, wx: f.x, wz: f.z };
+    });
+  }
+  const w = window as unknown as { __cast?: unknown };
+  dunes.onFrame((dt) => {
+    if (first) { first = false; init(); }
+    if (dirty) {
+      // the window changed: the same place on the photograph
+      const u = here.u;
+      build();
+      if (fig && !free) { offset = cmAtU(u) - xp; if (still) drawn = false; }
+    }
+    stepJack(dt);
+    stepPaul(dt);
+  });
+  const ro = new ResizeObserver(() => { dirty = true; });
+  ro.observe(host);
+  // the pointer over him: his to click
+  const dune = host.querySelector('canvas');
+  const onMove = (e: PointerEvent) => {
+    if (!dune || !fig || e.pointerType !== 'mouse') return;
+    const over = onStage && fig.hitTest(e.clientX - rect.left, e.clientY - rect.top);
+    const cur = over ? 'pointer' : 'crosshair';
+    if (dune.style.cursor !== cur) dune.style.cursor = cur;
+  };
+  host.addEventListener('pointermove', onMove, { passive: true });
+
+  return {
+    ...dunes,
+    get jack() { return fig; },
+    colourUnder(r) {
+      const a = dunes.toUv(r.left, r.top), b = dunes.toUv(r.right, r.bottom);
+      return meanUv(a[0], a[1], b[0], b[1]);
+    },
+    inkOn,
+    whenColours(cb) { if (photo) cb(); else colourCbs.push(cb); },
+    destroy() {
+      ro.disconnect();
+      host.removeEventListener('pointermove', onMove);
+      layer.remove();
+      dunes.destroy();
+    },
+  };
+}
