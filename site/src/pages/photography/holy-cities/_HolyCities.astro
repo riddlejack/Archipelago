@@ -1,0 +1,209 @@
+---
+// The Holy Cities room page (index.astro renders it). The opener, then the parts in the brief's order, each section
+// under its anchor (_room.ts holds the rows): the sites of Jerusalem, Rome and the Vatican, and Florence, then the
+// street, then the churches elsewhere, and the colophon. One dark ground, tinted by the photographs in view
+// (components/room/ground.ts). The brief's slots (door, square, dome, duomo) are named and empty, of no height, so
+// later stages mount into them without moving anything. No generated layer yet, and none ever on 21 April.
+import Room from '../../../components/room/Room.astro';
+import { initialAmbient, visitDates } from '../../../components/room/room';
+import { content } from '../../../lib/content';
+import Colophon from './_Colophon.astro';
+import { COVER, HOLD, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
+
+const room = holyCitiesRoom();
+// Only the room's own photographs reach the room (its trips hold many more; the held one stays out of the payload too).
+const photos = content.photos.filter((p) => SHOWN.includes(p.id));
+const amb = initialAmbient(room, photos.filter((p) => p.id === COVER));
+const title = 'Holy Cities · Photography · Jack Riddle';
+
+// The rail's dates: for each section, the first and last local date of its photographs (a part: of all its
+// sections'), as the other rooms print a visit ("7–9 February 2025"); the colophon's, the whole room's, which is also
+// what a phone shows (its rail is not pinned: the dates are read once, at the top).
+const day = new Map(photos.map((p) => [p.id, p.time.corrected_local.slice(0, 10)]));
+const ids = (g: RowGroup) => g.rows.flat().filter((n) => !HOLD.includes(n)).map((n) => PHOTO[n]);
+const span = (list: string[]) => {
+  const d = list.map((id) => day.get(id)!).sort();
+  return visitDates({ start: d[0], end: d[d.length - 1] });
+};
+const dates: Record<string, string> = { room: span([...SHOWN]), colophon: span([...SHOWN]) };
+for (const part of ROWS) {
+  dates[part.anchor] = span([...ids(part), ...part.sections.flatMap(ids)]);
+  for (const sec of part.sections) dates[sec.anchor] = span(ids(sec));
+}
+// A part with no rows of its own is its divider alone: it closes up onto its first section's sub-label.
+const heads = ROWS.filter((p) => p.rows.length === 0 && p.sections.length > 0).map((p) => `#${p.anchor}`);
+const headCss = heads.length ? `.room[data-room='holy-cities'] :is(${heads.join(', ')}){padding-bottom:0}` : '';
+// Development only: the rail's caption marks the frames still shown through the camera's own JPEG (Jack's to edit).
+const dev = import.meta.env.DEV;
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content={amb.hex} />
+    <title>{title}</title>
+    {headCss && <style is:inline set:html={headCss} />}
+  </head>
+  <body style={`background:${amb.hex}`}>
+    <Room room={room} photos={photos}>
+      {/* The rail under the title: the dates of the part in view (the instrument's place; no instrument yet). */}
+      <p slot="instrument" class="hc-when" data-hc-when>{dates.opener}</p>
+      {/* The brief's slots, named and empty: nothing is mounted in them until Jack approves stills. */}
+      <div slot="door" class="hc-slot" data-slot="door" aria-hidden="true"></div>
+      <div slot="square" class="hc-slot" data-slot="square" aria-hidden="true"></div>
+      <div slot="dome" class="hc-slot" data-slot="dome" aria-hidden="true"></div>
+      <div slot="duomo" class="hc-slot" data-slot="duomo" aria-hidden="true"></div>
+      <Colophon slot="colophon" photos={photos} />
+    </Room>
+    <script type="application/json" is:inline data-hc-dates set:html={JSON.stringify(dates).replace(/</g, '\\u003c')} />
+    {dev && <script type="application/json" is:inline data-hc-standins set:html={JSON.stringify(STAND_INS)} />}
+    <script>
+      // The rail's dates are those of the section the caption's photograph sits in, so the two never disagree; with no
+      // caption, of the section across the middle of the screen. The sections' places are read once per layout change,
+      // never in the scroll handler.
+      const root = document.querySelector<HTMLElement>('.room[data-room="holy-cities"]');
+      const when = root?.querySelector<HTMLElement>('[data-hc-when]');
+      const datesRaw = document.querySelector('[data-hc-dates]')?.textContent;
+      if (root && when && datesRaw) {
+        const dates = JSON.parse(datesRaw) as Record<string, string>;
+        const sections = [...root.querySelectorAll<HTMLElement>('section[data-visit]')].filter((s) => dates[s.id]);
+        const sectionOf = new Map(
+          [...root.querySelectorAll<HTMLElement>('section[data-visit] figure[data-photo]')].map((f) => [f.dataset.photo!, f.closest('section')!.id]),
+        );
+        const desk = window.matchMedia('(min-width: 960px)');
+        let geo: { id: string; top: number }[] | null = null;
+        let shown = when.textContent ?? '';
+        let queued = false;
+        const update = () => {
+          queued = false;
+          if (!sections.length) return;
+          let id = desk.matches ? sectionOf.get(root.dataset.active ?? '') : 'room';
+          if (!id) {
+            if (!geo) {
+              const y = window.scrollY;
+              geo = sections.map((s) => ({ id: s.id, top: s.getBoundingClientRect().top + y }));
+            }
+            const mid = window.scrollY + window.innerHeight / 2;
+            id = geo[0].id;
+            for (const g of geo) if (g.top <= mid) id = g.id;
+          }
+          const text = dates[id];
+          if (text && text !== shown) {
+            shown = text;
+            when.textContent = text;
+          }
+        };
+        const queue = () => {
+          if (queued) return;
+          queued = true;
+          requestAnimationFrame(update);
+        };
+        const relayout = () => {
+          geo = null;
+          queue();
+        };
+        window.addEventListener('scroll', queue, { passive: true });
+        window.addEventListener('resize', relayout, { passive: true });
+        window.addEventListener('load', relayout);
+        if ('ResizeObserver' in window) new ResizeObserver(relayout).observe(root.querySelector('.scroll') ?? root);
+        new MutationObserver(queue).observe(root, { attributes: true, attributeFilter: ['data-active'] });
+        desk.addEventListener('change', queue);
+        queue();
+      }
+
+      // Development only (the payload is rendered by the dev server alone, and this branch is dropped from a build): a
+      // stand-in's caption says so.
+      const standRaw = import.meta.env.DEV ? document.querySelector('[data-hc-standins]')?.textContent : null;
+      const now = root?.querySelector<HTMLElement>('[data-room-now]');
+      if (import.meta.env.DEV && root && now && standRaw) {
+        const stand = new Set(JSON.parse(standRaw) as string[]);
+        const line = document.createElement('p');
+        line.className = 'hc-standin';
+        line.textContent = 'CAMERA JPEG · EDIT TO COME';
+        line.hidden = true;
+        now.append(line);
+        const sync = () => (line.hidden = !stand.has(root.dataset.active ?? ''));
+        new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['data-active'] });
+        sync();
+      }
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  /* The rail: the title, then the dates of the part in view in place of the visits' list (the room's photographs come
+     from nine trips; the list would name them all), then the caption. No instrument yet, so nothing else. */
+  .room[data-room='holy-cities'] .rail__visits {
+    display: none;
+  }
+  .room[data-room='holy-cities'] .hc-when {
+    margin: 0;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-muted);
+  }
+  .room[data-room='holy-cities'] .rail__now .hc-standin {
+    margin: 4px 0 0;
+    font: 600 11px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.1em;
+    color: var(--ink-muted);
+  }
+  .room[data-room='holy-cities'] .rail__now .hc-standin[hidden] {
+    display: none;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='holy-cities'] .rail__instrument {
+      grid-area: visits;
+    }
+  }
+  /* The slots: named, empty and of no height, at their places. */
+  .room[data-room='holy-cities'] .visit > .hc-slot {
+    display: block;
+    height: 0;
+    margin: 0;
+  }
+  /* A divider's own padding is the space above the photographs under it. */
+  .room[data-room='holy-cities'] .visit > .visit__label + * {
+    margin-top: 0;
+  }
+  @media (min-width: 960px) {
+    /* The photographs on a line of their own (the leads at full width, the candles) share the rows' edges and sit one
+       gutter from them; like the rows' photographs, their signature is read in the rail. The opener keeps its own.
+       (A margin, not padding: the figure's box is the photograph's, which is what the rail weighs as in view.) */
+    .room[data-room='holy-cities'] .visit:not(#opener) > .photo {
+      margin-left: 24px;
+      margin-right: 24px;
+    }
+    .room[data-room='holy-cities'] .visit:not(#opener) > .photo .photo__stage {
+      width: 100%;
+    }
+    .room[data-room='holy-cities'] .visit:not(#opener) > .photo .photo__caption {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      min-height: 0;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .room[data-room='holy-cities'] .visit > :is(.row, .photo) + :is(.row, .photo) {
+      margin-top: 12px;
+    }
+    /* The candles, the Holy Sepulchre's header: the full height of the screen at the column's left edge. Its own
+       edges are black, and so is the ground beside it while it fills the screen (its ambient is black). */
+    .room[data-room='holy-cities'] .visit#holy-sepulchre > .photo .photo__stage {
+      width: min(100%, calc(100vh * var(--ar)));
+      margin: 0;
+    }
+  }
+</style>

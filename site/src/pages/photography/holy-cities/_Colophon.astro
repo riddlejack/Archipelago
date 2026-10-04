@@ -1,0 +1,159 @@
+---
+// The Holy Cities room's colophon (first pass, October 4, 2026): what is true today. Where (the places, as the brief
+// names them), When (the dates, from the photographs' own times; how the camera's clock was read), the frames still
+// shown as the camera recorded them, and a link back to the photography index. Later stages add their entries (the
+// drawn things, their sources and licences) as they build them.
+import type { Photo } from '../../../lib/content';
+import { formatDate } from '../../../components/room/room';
+import { STAND_INS } from './_room';
+
+interface Props {
+  /** the photographs the room shows */
+  photos: Photo[];
+}
+const { photos } = Astro.props;
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** The days a set of photographs was taken on, as runs: "7–9 February 2025", "13–14 and 21 April 2025", "3 February and 31 March 2025". */
+function days(list: Photo[]): string {
+  const ds = [...new Set(list.map((p) => p.time.corrected_local.slice(0, 10)))].sort();
+  const runs: string[][] = [];
+  for (const d of ds) {
+    const last = runs.at(-1)?.at(-1);
+    if (last && (Date.parse(d) - Date.parse(last)) / 86400000 === 1) runs.at(-1)!.push(d);
+    else runs.push([d]);
+  }
+  const ym = (d: string) => d.slice(0, 7);
+  const sameMonth = runs.every((r) => ym(r[0]) === ym(ds[0]) && ym(r.at(-1)!) === ym(ds[0]));
+  const dd = (d: string) => String(Number(d.slice(8, 10)));
+  const month = (d: string) => MONTHS[Number(d.slice(5, 7)) - 1];
+  const parts = runs.map((r) => {
+    const a = r[0];
+    const b = r.at(-1)!;
+    const span = a === b ? dd(a) : ym(a) === ym(b) ? `${dd(a)}–${dd(b)}` : `${dd(a)} ${month(a)} – ${dd(b)}`;
+    return sameMonth ? span : `${span} ${month(b)}`;
+  });
+  const joined = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
+  return ds.length === 1 ? formatDate(ds[0]) : `${joined}${sameMonth ? ` ${month(ds[0])}` : ''} ${ds[0].slice(0, 4)}`;
+}
+const of = (...trips: string[]) => photos.filter((p) => trips.includes(p.trip));
+const when: [string, Photo[]][] = [
+  ['Jerusalem', of('jerusalem')],
+  ['Rome and the Vatican', of('rome-first', 'rome-second')],
+  ['Florence', of('florence')],
+  ['Vienna', of('vienna')],
+  ['Palma', of('mallorca')],
+  ['Barcelona', of('barcelona')],
+  ['Brussels', of('brussels')],
+  ['Georgia', of('georgia')],
+];
+const standIns = STAND_INS.filter((id) => photos.some((p) => p.id === id)).length;
+const NUMBERS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty', 'Twenty-one', 'Twenty-two', 'Twenty-three', 'Twenty-four', 'Twenty-five'];
+const standWord = NUMBERS[standIns] ?? String(standIns);
+---
+
+<footer class="colophon" aria-labelledby="hc-colophon-title">
+  <h2 id="hc-colophon-title">Colophon</h2>
+  <dl>
+    <div>
+      <dt>Where</dt>
+      <dd>
+        <span class="colophon__line">Jerusalem: the Church of the Holy Sepulchre, the Western Wall and the Old City.</span>
+        <span class="colophon__line">Rome and the Vatican: St Peter's Square, St Peter's Basilica and its dome, the Vatican Gardens and the Vatican.</span>
+        <span class="colophon__line">Florence: the Duomo, from its bell tower and from the street, and the city.</span>
+        <span class="colophon__line">Vienna: the Belvedere and the Stephansdom.</span>
+        <span class="colophon__line">Elsewhere: Palma cathedral; the Sagrada Família, Barcelona; the cathedral steps, Brussels; a church on a cliff, Georgia.</span>
+        <span class="colophon__line">
+          Verified: the phone photographs, by their own GPS. Area only: the camera's frames, which record no position, placed at the site or
+          the city Jack named for each.
+        </span>
+      </dd>
+    </div>
+    <div>
+      <dt>When</dt>
+      <dd>
+        <span class="colophon__line">{when.filter(([, l]) => l.length).map(([place, l]) => `${place}, ${days(l)}`).join('; ')}.</span>
+        <span class="colophon__line">
+          Phone photographs show their own clock. The camera's frames show local time read from the camera's clock, which was on Central
+          European Time and says so on every frame.
+        </span>
+      </dd>
+    </div>
+    {
+      standIns > 0 && (
+        <div>
+          <dt>Edits</dt>
+          <dd>{standWord} of the photographs are shown as the camera recorded them until their edits are finished.</dd>
+        </div>
+      )
+    }
+  </dl>
+  <p class="colophon__back"><a href="/photography/">← Photography</a></p>
+</footer>
+
+<style>
+  .colophon {
+    margin-top: 14vh;
+    padding: 28px 24px 56px;
+    border-top: 1px solid color-mix(in oklab, var(--ink, #ebe7e0) 14%, transparent);
+    color: var(--ink-muted, #a8a39a);
+    font: 400 12px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  h2 {
+    margin: 0 0 14px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  dl {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    max-width: 88ch;
+  }
+  dl div {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 16px;
+  }
+  dt {
+    color: var(--ink, #ebe7e0);
+  }
+  dd {
+    margin: 0;
+  }
+  .colophon__line {
+    display: block;
+  }
+  .colophon__line + .colophon__line {
+    margin-top: 6px;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  .colophon__back {
+    margin: 40px 0 0;
+    font-size: 13px;
+  }
+  .colophon__back a {
+    color: var(--ink-muted, #a8a39a);
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+  }
+  .colophon__back a:hover,
+  .colophon__back a:focus-visible {
+    color: var(--ink, #ebe7e0);
+    border-bottom-color: currentColor;
+  }
+  @media (max-width: 959px) {
+    .colophon {
+      padding: 24px 16px 48px;
+    }
+    dl div {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+</style>

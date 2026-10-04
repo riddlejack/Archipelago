@@ -1,6 +1,6 @@
 // The Holy Cities room (brief: docs/photography-run/rooms/holy-cities.md, October 3, 2026). Data only: the
-// photographs by id, the parts and rows in the brief's order, and where the brief puts the named slots. No page
-// is built on it yet. Titles and places in content.json are the room thread's working words, to be flagged to Jack.
+// photographs by id, the parts and rows in the brief's order, and where the brief puts the named slots. Titles and
+// places in content.json are the room thread's working words, to be flagged to Jack.
 //
 // Slots (the brief's names; nothing is mounted in them until Jack approves stills):
 //   door    between the Church of the Holy Sepulchre and the Western Wall
@@ -8,6 +8,10 @@
 //   dome    after the dome rows (after the photographs, never before)
 //   duomo   after the Florence rows
 // No slot and no generated layer on 21 April, ever.
+//
+// The page (index.astro, _HolyCities.astro) is built on holyCitiesRoom() at the end of this file, which turns ROWS
+// into the room's sections: one section per anchor, in the brief's order.
+import type { RoomConfig, RoomItem, RoomSection } from '../../../components/room/room';
 
 export const TITLE = 'Holy Cities';
 
@@ -260,3 +264,72 @@ export const ROWS: readonly Part[] = [
     sections: [],
   },
 ];
+
+// --- the room the page shows ------------------------------------------------------------------------------------
+
+/** The brief's slots and the section each one closes. Empty, of no height, until Jack approves stills. */
+export const SLOTS = { door: 'holy-sepulchre', square: 'palm-sunday', dome: 'st-peters-dome', duomo: 'florence' } as const;
+
+/** The note beside a camera frame's time (the brief, "Time and place"): never "confirmed", never "unconfirmed". */
+export const CAMERA_CLOCK = 'camera clock, corrected from phone metadata';
+
+/** The trips the room's photographs come from, in the order the room first reaches them. */
+const TRIPS = ['rome-first', 'jerusalem', 'rome-second', 'florence', 'vienna', 'mallorca', 'barcelona', 'brussels', 'georgia'];
+
+/** A row's height cap set high enough never to bind: every row spans the photo column, as the brief asks. */
+const ROW_SPAN_VH = 1000;
+
+const held = new Set<PhotoName>(HOLD);
+
+/** A group's rows as room items, the held photographs left out (their row closes up): one photograph spans the column. */
+function rowItems(rows: RowGroup['rows']): RoomItem[] {
+  return rows
+    .map((r) => r.filter((n) => !held.has(n)))
+    .filter((r) => r.length > 0)
+    .map((r): RoomItem => (r.length === 1 ? { kind: 'photo', id: PHOTO[r[0]] } : { kind: 'row', maxVh: ROW_SPAN_VH, cells: r.map((n) => ({ id: PHOTO[n] })) }));
+}
+
+const slotsAfter = (anchor: string): RoomItem[] =>
+  Object.entries(SLOTS)
+    .filter(([, a]) => a === anchor)
+    .map(([name]): RoomItem => ({ kind: 'slot', name }));
+
+/**
+ * One section per anchor, in the brief's order, on the one dark ground. A part takes its label (the brief's, else its
+ * name) as the section's divider; a section inside a part takes its own as a sub-label; a part with no rows of its own
+ * is its divider alone, directly over its first section's. The slots close their sections; the colophon ends the room.
+ */
+export function holyCitiesLayout(): RoomSection[] {
+  const out: RoomSection[] = [];
+  for (const part of ROWS) {
+    if (part.anchor === 'opener') {
+      out.push({ id: part.anchor, ground: 'dark', items: rowItems(part.rows) });
+      continue;
+    }
+    out.push({ id: part.anchor, label: part.label ?? part.heading, ground: 'dark', items: [...rowItems(part.rows), ...slotsAfter(part.anchor)] });
+    for (const sec of part.sections)
+      out.push({ id: sec.anchor, ground: 'dark', items: [{ kind: 'label', text: sec.label ?? sec.heading }, ...rowItems(sec.rows), ...slotsAfter(sec.anchor)] });
+  }
+  out.push({ id: 'colophon', ground: 'dark', items: [{ kind: 'slot', name: 'colophon' }] });
+  return out;
+}
+
+/** Every photograph the page shows, in page order (the held ones left out). */
+export const SHOWN: readonly string[] = ROWS.flatMap((p) => [p, ...p.sections]).flatMap((g) => g.rows.flat().filter((n) => !held.has(n)).map((n) => PHOTO[n]));
+
+export function holyCitiesRoom(): RoomConfig {
+  return {
+    id: 'holy-cities',
+    title: TITLE,
+    trips: TRIPS,
+    ambient: 'palette-live',
+    // The ground stays dark under the photographs (the brief: calm and reverent), held at the Abisko
+    // nights' clamps. It still turns with the photographs in view (black at the Holy Sepulchre, warm on Palm Sunday,
+    // blue-grey in Florence and Rome at dusk), and the step from the opener's brown to the candles' black stays small.
+    night: { maxL: 0.17, maxC: 0.045 },
+    captionClears: true,
+    map: 'blank',
+    cameraClockNote: CAMERA_CLOCK,
+    layout: holyCitiesLayout(),
+  };
+}
