@@ -13,8 +13,18 @@
 //     ground within about 12 km stands a tree's height taller, as a row of crowns (the record is bare earth);
 //   its skyline: coverage from the skyline's own profile, so the edge is drawn to a fraction of a pixel;
 //   the shafts: at sundown, how much of the line from the pixel to the sun stands clear of the skyline;
-//   the land: everything nearer than the river benches and everything below the range's foot: a soft floor, or a
-//     row of colours the page hands in (setLand), pulled straight down.
+//   the land: everything nearer than the river benches and everything below the range's foot: a soft floor, or the
+//     stretched land (below).
+// Then, over the sky and the range, in the manner of Jack's own photograph (IMG_3307, a row of the picture pulled up
+// the frame in columns):
+//   the pulled columns: a row of colours (uRows, one texel a column, nearest: hard edges) drawn upward from the tree
+//     line: the stretch replay's sweep, a held stretch, and up to eight pulls where the visitor clicked. Each column
+//     has its own height and its own soft tip; fewer of them rise in front of the high peaks;
+//   the tree line: the photographs' own cottonwoods and spruce (uTrees: luminance and cover), lit by this scene;
+//   the stretched land: the part's row pulled down the page from the feet of the trees, each column starting at its
+//     own height and coming in over its own length (no ruled line), shaded under the trees, calmer toward the bottom;
+//   calm: inside a rectangle (feathered) the columns give up a third of their contrast to the broad colour of their
+//     neighbours and every one is held light enough, or dark enough, for the ink the page uses there (its hue kept).
 // A dither and a little grain at the end.
 
 export const VS = `#version 300 es
@@ -72,7 +82,9 @@ uniform sampler2D uA;
 uniform sampler2D uB;
 uniform sampler2D uLine;  // the skyline, degrees, one row
 uniform sampler2D uNoise;
-uniform sampler2D uLand;
+uniform sampler2D uRows;   // the land's rows of colour, one texel a column, a row a part (nearest)
+uniform sampler2D uBroad;  // the same rows blurred along the row (linear)
+uniform sampler2D uTrees;  // the tree line: rgb the photographs' luminance times cover, a cover
 uniform float uSeed;      // grain
 uniform float uFade;      // this draw's opacity (the loop's cross-fade)
 
@@ -101,8 +113,18 @@ uniform vec2 uWindDir;    // unit, the way the cloud travels (east, north)
 uniform vec3 uCloudLit;
 uniform vec3 uCloudDark;
 uniform vec3 uCloudRim;
-uniform vec4 uLandA;      // mode (0 soft floor, 1 the page's row), the land's top (deg), its fade (deg), unused
+uniform vec4 uLandA;      // how much of the land is the stretch (0 the soft floor .. 1), the land's top (deg), its fade (deg), columns across the canvas
+uniform float uRowN;      // texels in a row
 uniform vec3 uLandLight;
+uniform vec4 uRowsA;      // the row shown, the row coming, how far the change has come (0..1), rows in the texture
+uniform vec4 uLandFx;     // contrast, the length of the trees' shade (px), calm at the bottom (0..1), the up-stretch's row
+uniform vec4 uTreesA;     // the band's height (px), its foot below the land's top (px), its strength (0 none), unused
+uniform vec4 uUp;         // the stretch: the sweep's front (in widths of the canvas), the letting go (0..1), held (0..1), seconds
+uniform int uPullN;
+uniform vec4 uPull[8];    // a pull: x (px), height (px), half width (px), seed
+uniform float uPullK[8];  // its opacity
+uniform vec4 uCalm[2];    // calm rectangles: x0, y0, x1, y1 (px from the top left)
+uniform vec4 uCalmB[2];   // feather (px), strength, ink over the sky dark (1) or light (0), ink over the land dark or light
 uniform float uDetail;    // 1 full, 0 the lean path (fewer cloud steps, no shafts)
 
 const float PI = 3.14159265;
@@ -216,13 +238,23 @@ vec4 groundAt(float cf, float e){
   float meadow = (1.0 - smoothstep(2085.0, 2150.0, z)) * smoothstep(0.990, 0.9992, nz);
   return vec4(uCode.x * exp(A.r * uCode.y), z, meadow, 0.0);
 }
-// a row of tree crowns: 0..1 along t, one tree a unit
+// a line of far tree crowns: 0..1 along t, about one tree a unit, each where it likes: its own place, width and
+// height, a spire or a rounder crown, and here and there none
 float crown(float t){
   float i = floor(t);
-  float f = t - i;
-  float h = fract(sin(i * 127.1 + 3.7) * 43758.5453);
-  float tri = 1.0 - abs(2.0 * f - 1.0);
-  return pow(tri, 0.75) * (0.35 + 0.65 * h);
+  float best = 0.0;
+  for (int k = -1; k <= 1; k++){
+    float j = i + float(k);
+    float h1 = fract(sin(j * 127.1 + 3.7) * 43758.5453);
+    float h2 = fract(sin(j * 269.5 + 9.2) * 24634.6345);
+    float h3 = fract(sin(j * 419.2 + 1.3) * 12414.1231);
+    float c = j + 0.5 + (h2 - 0.5) * 0.9;
+    float w = 0.22 + 0.62 * h3 * h3;
+    float hgt = h1 < 0.14 ? 0.0 : 0.30 + 0.70 * h1 * h1;
+    float d = clamp(1.0 - abs(t - c) / w, 0.0, 1.0);
+    best = max(best, hgt * pow(d, mix(1.25, 0.55, h3)));
+  }
+  return best;
 }
 
 vec3 shadeTexel(ivec2 t, vec3 v, float veilGlow, float shaft, float treeK, out float ok){
@@ -276,6 +308,32 @@ vec3 shadeTexel(ivec2 t, vec3 v, float veilGlow, float shaft, float treeK, out f
   // the sun's glow in the air in front of the ground
   col += uGlowCol * veilGlow * uHaze.w * (1.0 - T.g) * mix(1.0, shaft, 0.85);
   return col;
+}
+
+// how calm a point is asked to be by a rectangle: 1 inside, easing to 0 over its feather
+float rectK(vec4 r, float feather, vec2 p){
+  vec2 d = max(max(r.xy - p, p - r.zw), 0.0);
+  float t = clamp(1.0 - length(d) / max(feather, 1.0), 0.0, 1.0);
+  return t * t * (3.0 - 2.0 * t);
+}
+// A column's colour: its texel of the row, with a little of its difference from its two neighbours added. The canvas
+// is drawn at about half the screen's resolution and shown enlarged, which lets a quarter of each neighbour into a
+// one-pixel column; this gives the column back its own colour (k 0: none). The pulled columns take all of uSharp, the
+// land half of it (it lies behind photographs and is the calmer of the two).
+uniform float uSharp;
+vec3 column(int tx, int row, float k){
+  vec3 c = texelFetch(uRows, ivec2(tx, row), 0).rgb;
+  if (k <= 0.0) return c;
+  int last = int(uRowN) - 1;
+  vec3 l = texelFetch(uRows, ivec2(max(tx - 1, 0), row), 0).rgb;
+  vec3 r = texelFetch(uRows, ivec2(min(tx + 1, last), row), 0).rgb;
+  return clamp(c + k * (c - 0.5 * (l + r)), 0.0, 1.0);
+}
+// hold a colour light enough for a dark ink (inkDark 1) or dark enough for a light one, by k
+vec3 toInk(vec3 c, float k, float inkDark){
+  float L = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float want = mix(min(L, 0.130), max(L, 0.260), inkDark);
+  return c * mix(1.0, want / max(L, 0.004), k);
 }
 
 void main(){
@@ -393,10 +451,18 @@ void main(){
     col = skyc;
   }
 
+  // calm: where text stands on the ground
+  vec2 pTop = vec2(px.x, yTop);
+  float k0 = rectK(uCalm[0], uCalmB[0].x, pTop) * uCalmB[0].y;
+  float k1 = rectK(uCalm[1], uCalmB[1].x, pTop) * uCalmB[1].y;
+  float calm = max(k0, k1);
+  float inkSkyDark = (k0 * uCalmB[0].z + k1 * uCalmB[1].z) / max(k0 + k1, 0.0001);
+  float inkLandDark = (k0 * uCalmB[0].w + k1 * uCalmB[1].w) / max(k0 + k1, 0.0001);
+
   // ---- the range
+  float veil = glowWide + aureole * 0.5;
   if (cover > 0.001){
     float cf = clamp(colf, 0.0, uPanoSize.x - 1.001);
-    float veil = glowWide + aureole * 0.5;
     vec3 g = vec3(0.0);
     float nearK = 0.0;
     // near wooded ground carries trees: two looks across the pixel where there are any, so their tips are not stepped
@@ -440,33 +506,152 @@ void main(){
     // the land: everything nearer than the river benches, and everything below the range's foot
     float edge = uLandA.y + (texture(uNoise, vec2(px.x / uRes.x * 2.3, 0.37)).g - 0.5) * 0.30;
     float landK = max(1.0 - smoothstep(edge - uLandA.z, edge, e), nearK * (1.0 - smoothstep(0.2, 0.6, e)));
-    if (landK > 0.0){
+    if (landK > 0.0 && uLandA.x < 0.999){
       float u = px.x / uRes.x;
       float depth = clamp((yTop - uView.z) / max(uRes.y - uView.z, 1.0), 0.0, 1.0);
-      vec3 land;
-      if (uLandA.x > 0.5){
-        land = texture(uLand, vec2(u, 0.5)).rgb;
-        land *= land;   // the row is handed in as display colours; squared is near enough to linear for a ground
-      } else {
-        // a soft floor: sage, dry grass and rabbitbrush gold, out of focus, darker at its far edge
-        float n1 = texture(uNoise, vec2(u * 0.9 + 0.13, pow(depth, 0.55) * 0.42 + 0.31)).r;
-        float n2 = texture(uNoise, vec2(u * 1.7 + 0.41, pow(depth, 0.55) * 0.60 + 0.77)).a;
-        float n3 = texture(uNoise, vec2(u * 4.3, pow(depth, 0.5) * 1.3)).g;
-        vec3 sage = vec3(0.245, 0.215, 0.150);
-        vec3 grass = vec3(0.262, 0.255, 0.105);
-        vec3 gold = vec3(0.520, 0.360, 0.040);
-        vec3 dark = vec3(0.060, 0.075, 0.045);
-        land = mix(sage, grass, smoothstep(0.35, 0.65, n1));
-        land = mix(land, gold, smoothstep(0.56, 0.74, n2) * 0.55 * smoothstep(0.05, 0.4, depth));
-        land *= 0.86 + 0.28 * n3;
-        land = mix(land, dark, exp(-depth * 9.0) * 0.55);
-        land *= 1.0 - 0.30 * depth * depth;
-      }
+      // a soft floor: sage, dry grass and rabbitbrush gold, out of focus, darker at its far edge
+      float n1 = texture(uNoise, vec2(u * 0.9 + 0.13, pow(depth, 0.55) * 0.42 + 0.31)).r;
+      float n2 = texture(uNoise, vec2(u * 1.7 + 0.41, pow(depth, 0.55) * 0.60 + 0.77)).a;
+      float n3 = texture(uNoise, vec2(u * 4.3, pow(depth, 0.5) * 1.3)).g;
+      vec3 sage = vec3(0.245, 0.215, 0.150);
+      vec3 grass = vec3(0.262, 0.255, 0.105);
+      vec3 gold = vec3(0.520, 0.360, 0.040);
+      vec3 dark = vec3(0.060, 0.075, 0.045);
+      vec3 land = mix(sage, grass, smoothstep(0.35, 0.65, n1));
+      land = mix(land, gold, smoothstep(0.56, 0.74, n2) * 0.55 * smoothstep(0.05, 0.4, depth));
+      land *= 0.86 + 0.28 * n3;
+      land = mix(land, dark, exp(-depth * 9.0) * 0.55);
+      land *= 1.0 - 0.30 * depth * depth;
       land *= uLandLight;
       land += uGlowCol * veil * 0.10 * mix(1.0, shaft, 0.8);
+      if (calm > 0.001) land = toInk(land, calm, inkLandDark);
       g = mix(g, land, landK);
     }
     col = mix(col, g, cover);
+  }
+
+  // ---- the stretch: the pulled columns, the tree line, the stretched land
+  float cu = px.x / uRes.x;
+  float ctex = min(floor(cu * uLandA.w), uLandA.w - 1.0);   // this pixel's column
+  float cmid = (ctex + 0.5) / uLandA.w;                      // its middle, 0..1 across
+  int tx = int(cmid * uRowN);                                // its texel in a row: one real pixel of the photograph
+  float sc = uRes.y / 1200.0;                                // lengths are given for a 1,200 px canvas
+  float landTop = uView.z - uLandA.y * uView.w;              // px from the top
+  float yUp = landTop - yTop;                                // px above the land's top
+  float landShown = 0.0;
+
+  // the pulled columns
+  if ((uUp.x > -0.5 || uUp.z > 0.0 || uPullN > 0) && yUp > -40.0 * sc){
+    float h1 = hash12(vec2(ctex, 3.0)), h2 = hash12(vec2(ctex, 17.0)), h3 = hash12(vec2(ctex, 41.0));
+    float top = 0.0;
+    float topK = 1.0;
+    float frontK = 1.0;
+    // the replay's sweep (each column rises as the front passes it, a few late; then each lets go in its own time)
+    // and the held stretch
+    float late = h3 < 0.10 ? h2 * h2 * 0.45 : 0.0;
+    float a = clamp((uUp.x - cmid - h2 * 0.05 - late) / 0.085, 0.0, 1.0);
+    a = 1.0 - (1.0 - a) * (1.0 - a) * (1.0 - a);
+    float b = clamp((uUp.y - h1 * 0.55) / 0.45, 0.0, 1.0);
+    b = b * b * (3.0 - 2.0 * b);
+    float amount = max(a * (1.0 - b), clamp(uUp.z * 1.3 - h2 * 0.3, 0.0, 1.0));
+    // the stretch leaves the sky clear where text stands on it (a calm rectangle that reaches into the sky): the
+    // curtain frays toward it, column by column, and none rises behind the words
+    float c0 = step(uCalm[0].y, landTop - 20.0 * sc) * rectK(vec4(uCalm[0].x, -1.0e5, uCalm[0].z, 1.0e5), uCalmB[0].x, pTop) * uCalmB[0].y;
+    float c1 = step(uCalm[1].y, landTop - 20.0 * sc) * rectK(vec4(uCalm[1].x, -1.0e5, uCalm[1].z, 1.0e5), uCalmB[1].x, pTop) * uCalmB[1].y;
+    amount *= step(hash12(vec2(ctex, 23.0)), 1.0 - 1.12 * max(c0, c1));
+    if (amount > 0.0){
+      // nearly every column runs off the top of the frame; a few stop on the range's faces
+      float lineC = lineAt((uView.x + (cmid - 0.5) * uView.y - uPano.x) / uPano.y - 0.5);
+      float h4 = hash12(vec2(ctex, 57.0));
+      float breath = 1.0 + 0.05 * sin(uUp.w * 1.1 + h3 * 6.2831);
+      float low = max(lineC, 0.5) * uView.w * (0.25 + 0.65 * h2) * breath;
+      top = mix(low, landTop * 1.3 + 60.0, step(h1, 0.95)) * amount;
+      // the columns stand in front of the range's foot and go behind its faces higher up (as the trees stand in
+      // front of the columns in the photograph); one in eight stays in front all the way, so the peaks show
+      // between the columns, whole
+      frontK = mix(1.0, step(h4, 0.125), smoothstep(0.07, 0.40, e / max(line, 0.3)) * cover);
+    }
+    // the pulls
+    for (int i = 0; i < 8; i++){
+      if (i >= uPullN) break;
+      vec4 P = uPull[i];
+      float d = (cmid * uRes.x - P.x) / P.z;
+      float dd = d * d;
+      if (dd < 5.0 && P.y > 0.0){
+        float r1 = hash12(vec2(ctex, P.w)), r2 = hash12(vec2(ctex, P.w + 7.3));
+        // close at the middle, strays further out; each column its own height
+        float t = step(r1, exp(-dd * 1.5) * 1.25) * P.y * (0.40 + 0.60 * r2) * (1.0 - 0.42 * min(dd, 1.0));
+        if (t > top){ top = t; topK = uPullK[i]; frontK = 1.0; }
+      }
+    }
+    if (top > 0.5){
+      float soft = (4.0 + 0.30 * top * h3 * h3) * 1.0 + 3.0 * sc;
+      float ua = (1.0 - smoothstep(top - soft, top, yUp)) * topK * frontK;
+      if (ua > 0.001){
+        vec3 uc = column(tx, int(uLandFx.w), uSharp);
+        uc = pow(uc, vec3(2.2)) * uLandLight;
+        if (calm > 0.001){
+          vec3 ub = pow(texture(uBroad, vec2(cu, (uLandFx.w + 0.5) / uRowsA.w)).rgb, vec3(2.2)) * uLandLight;
+          uc = toInk(mix(uc, ub, 0.35 * calm), calm, inkSkyDark);
+          ua *= 1.0 - 0.30 * calm;
+        }
+        col = mix(col, uc, ua);
+      }
+    }
+  }
+
+  // the tree line, in front of the pulled columns
+  if (uTreesA.z > 0.0){
+    float ty = (landTop + uTreesA.y - yTop) / uTreesA.x;   // 0 at the trees' feet, 1 at the band's top
+    if (ty > -0.14 && ty < 1.0){
+      vec4 t = texture(uTrees, vec2(cu, 1.0 - max(ty, 0.012)));
+      // (below their feet they go into the ground over a few pixels, never a cut)
+      t *= smoothstep(-0.14, -0.01, ty);
+      float ta = t.a;
+      if (ta > 0.003){
+        float L = pow(t.r / ta, 2.2);
+        // dark blue-green in the shade, yellow-green where the photograph's sun is on the crowns
+        vec3 tree = L * mix(vec3(0.60, 0.92, 0.62), vec3(1.10, 1.0, 0.36), smoothstep(0.015, 0.20, L));
+        tree *= uLandLight;
+        // a little air in front of them
+        vec3 T = exp(-uHaze.x * 0.3 * vec3(0.72, 0.95, 1.30));
+        float cosg = clamp(dot(v, uSunDir), -1.0, 1.0);
+        tree = tree * T + uHazeCol * (1.0 + uHaze.z * (0.35 * cosg + 0.65 * cosg * abs(cosg))) * (1.0 - T);
+        tree += uGlowCol * veil * uHaze.w * (1.0 - T.g) * mix(1.0, shaft, 0.85);
+        col = mix(col, tree, ta * uTreesA.z);
+      }
+    }
+  }
+
+  // the stretched land
+  if (uLandA.x > 0.001 && yUp < 60.0 * sc){
+    float g1 = hash12(vec2(ctex, 71.0)), g2 = hash12(vec2(ctex, 89.0));
+    float wob = texture(uNoise, vec2(cu * 2.7, 0.61)).g - 0.5;
+    // each column begins at its own height (a few well up among the trees) and comes in over its own length: most at
+    // once, some slowly
+    float start = landTop + ((g1 - 0.5) * 14.0 - 26.0 * pow(g1, 9.0) + wob * 26.0) * sc;
+    float k = smoothstep(start, start + (g2 < 0.62 ? 1.5 : 6.0 + 60.0 * (g2 - 0.62)) * sc, yTop);
+    if (k > 0.0){
+      float tcol = clamp(uRowsA.z * 1.4 - g2 * 0.4, 0.0, 1.0);   // a change of part: each column in its own moment
+      float ks = uSharp * 0.5;
+      vec3 sharp = tcol <= 0.0 ? column(tx, int(uRowsA.x), ks) : mix(column(tx, int(uRowsA.x), ks), column(tx, int(uRowsA.y), ks), tcol);
+      vec3 broad = mix(texture(uBroad, vec2(cu, (uRowsA.x + 0.5) / uRowsA.w)).rgb, texture(uBroad, vec2(cu, (uRowsA.y + 0.5) / uRowsA.w)).rgb, uRowsA.z);
+      sharp = pow(sharp, vec3(2.2));
+      broad = pow(broad, vec3(2.2));
+      float depth = clamp((yTop - landTop) / max(uRes.y - landTop, 1.0), 0.0, 1.0);
+      // calmer toward the bottom; more contrast under a low sun, a little less at midday
+      vec3 land = mix(sharp, broad, uLandFx.z * smoothstep(0.12, 1.0, depth));
+      land = max(mix(broad, land, uLandFx.x), 0.0);
+      // the trees' shade lies on the top of the land, longer late in the day
+      land *= 1.0 - 0.50 * exp(-max(yTop - start, 0.0) / max(uLandFx.y * sc, 1.0));
+      vec3 lit = uLandLight;
+      land *= lit;
+      land += uGlowCol * veil * 0.10 * mix(1.0, shaft, 0.8);
+      // calm: the columns stay columns, with a third less contrast, and none darker (or lighter) than the ink can read on
+      if (calm > 0.001) land = toInk(mix(land, broad * lit, 0.34 * calm), calm, inkLandDark);
+      landShown = k * uLandA.x;
+      col = mix(col, land, landShown);
+    }
   }
 
   // a soft shoulder, display coding, dither and grain
@@ -475,6 +660,6 @@ void main(){
   col = pow(max(col, 0.0), vec3(1.0 / 2.2));
   // an unpatterned dither (two hashes: a triangular spread) and a trace of grain
   float gr = hash12(px + uSeed) + hash12(px * 1.37 + uSeed + 11.0) - 1.0;
-  col += gr * (1.0 / 255.0 + 0.0035);
+  col += gr * (1.0 / 255.0 + 0.0035 + 0.0045 * landShown * (1.0 - calm));
   o = vec4(col, uFade);
 }`;

@@ -7,6 +7,8 @@ CLI, not an enrich stage (the tiles are large and gitignored; the outputs are co
     PIPELINE_MODULE=pipeline.wyoming_range pipeline/run.sh fetch    network: the USGS 3DEP tile, OpenStreetMap's glaciers
     PIPELINE_MODULE=pipeline.wyoming_range pipeline/run.sh build    offline: writes the record
     PIPELINE_MODULE=pipeline.wyoming_range pipeline/run.sh sun 2025-08-10T19:45 ...   the sun at local instants
+    PIPELINE_MODULE=pipeline.wyoming_range pipeline/run.sh stretch  offline: the land's colour rows and the tree line,
+        from the room's own renditions (site/public/photos/); needs nothing fetched. See STRETCH below.
 
 Needs numpy (pipeline/requirements-register.txt pins it; requirements.txt does not).
 
@@ -794,14 +796,240 @@ def sun_cli(cfg, photos, archive, instants, log=print):
     log(json.dumps(out, indent=1))
 
 
+# --- the stretched land: colour rows and the tree line, from the room's photographs -----------------
+#
+# The valley floor under the range is drawn as Jack's own pixel stretch (IMG_3307): one row of a photograph
+# pulled down the page in columns. This writes, beside the lab page:
+#
+# * _wyoming-stretch.json: for each part of the room a row of STRETCH_WIDTH colours, each texel one real pixel
+#   of a photograph of that part (nearest pixel, no averaging), with the photograph, the rendition, the pixel
+#   row and the span of columns it came from. `hold`: a texel keeps the colour of the pixel before it while
+#   the two differ by no more than that many levels in every channel (so soft, out-of-focus ground becomes
+#   broad flat bars with hard edges and sharp detail stays single columns; every colour is still a pixel of
+#   the photograph). `evening` is derived, and says so. `sky` is the row Jack himself pulled up IMG_3307.
+# * _wyoming-stretch-trees.png: the tree line, cut from the photographs' own cottonwoods and spruce: strips
+#   of the tree bands laid side by side (overlapping a little), one height; grey = the photograph's luminance, alpha = tree (not
+#   sky, not the range behind, not the sage: by colour). No colour is kept: the page lights it.
+STRETCH_JSON = "_wyoming-stretch.json"
+STRETCH_TREES = "_wyoming-stretch-trees.png"
+STRETCH_WIDTH = 2048
+TREES_HEIGHT = 128
+PHOTOS_DIR = paths.REPO_ROOT / "site" / "public" / "photos"
+
+# The rendition each photograph is read from, by its width in pixels. The pixel rows and columns below are that
+# rendition's own (a larger one made later must not move them), so it is named, never "the largest".
+STRETCH_RENDITION = {
+    "wyoming-20250809-003": 3200,  # IMG_3241
+    "wyoming-20250808-001": 3200,  # IMG_2375
+    "wyoming-20250811-001": 3200,  # DSC_8574
+    "wyoming-20250811-004": 2200,  # IMG_3276
+    "wyoming-20250811-005": 3200,  # IMG_3307
+    "wyoming-20250811-006": 3200,  # DSC_8659
+    "wyoming-20250811-007": 2200,  # DSC_8667
+    "wyoming-20250811-009": 2200,  # IMG_3263
+}
+# part -> spans, left to right: (photo id, frame, pixel row, first column, last column (exclusive), share of the row)
+STRETCH_ROWS = {
+    "opener": {
+        "what": "sage and thistle beside the trail, left of the riders",
+        "hold": 9,
+        "spans": [("wyoming-20250809-003", "IMG_3241", 1260, 0, 1880, 1.0)],
+    },
+    "river": {
+        "what": "thistle and sage; then the river bend: the river, its gravel bar, the green bank, the spruce",
+        "hold": 9,
+        "spans": [
+            ("wyoming-20250809-003", "IMG_3241", 1140, 0, 960, 0.34),
+            ("wyoming-20250808-001", "IMG_2375", 1182, 160, 2760, 0.66),
+        ],
+    },
+    "ridge": {
+        "what": "the dry hillside and its pines; rabbitbrush; the dry grass of the ridge",
+        # these frames are soft behind the horse and the rider (a wide aperture): a longer hold, so their slow
+        # gradients become bars with edges and not a blur
+        "hold": 20,
+        "spans": [
+            ("wyoming-20250811-001", "DSC_8574", 1206, 0, 1230, 0.56),
+            ("wyoming-20250811-004", "IMG_3276", 1173, 0, 440, 0.14),
+            ("wyoming-20250811-004", "IMG_3276", 1124, 1040, 2200, 0.30),
+        ],
+    },
+    "flat": {
+        "what": "the sage flat at the foot of the cottonwoods, their trunks and their lowest leaves",
+        "hold": 9,
+        "spans": [("wyoming-20250811-005", "IMG_3307", 930, 0, 3200, 1.0)],
+    },
+    "sky": {
+        "what": "the row Jack pulled up the frame himself (the photograph's own stretched columns)",
+        "hold": 0,
+        "spans": [("wyoming-20250811-005", "IMG_3307", 40, 0, 2500, 1.0)],
+    },
+}
+STRETCH_DERIVED = {
+    "evening": {
+        "from": "flat",
+        "how": "derived, not sampled: the flat's row at half its saturation, mixed half way toward a dusk blue "
+               "(70, 86, 122) of its own luminance, and 0.8 as bright; the scene's light then takes it to dusk",
+    },
+}
+# the tree line, left to right: (photo id, frame, x0, x1, y0, y1 as shares of the frame, solid below the canopy)
+STRETCH_TREES_STRIPS = [
+    ("wyoming-20250811-009", "IMG_3263", 0.00, 0.45, 0.02, 0.415, True),
+    ("wyoming-20250811-007", "DSC_8667", 0.40, 1.00, 0.36, 0.545, False),
+    ("wyoming-20250811-006", "DSC_8659", 0.00, 1.00, 0.25, 0.485, False),
+    ("wyoming-20250808-001", "IMG_2375", 0.52, 1.00, 0.40, 0.535, True),
+    ("wyoming-20250811-009", "IMG_3263", 0.55, 0.86, 0.02, 0.415, True),
+]
+TREES_OVERLAP = 44  # neighbouring strips overlap by this many texels: where they do, the one with more tree shows
+TREES_SHOULDER = 64  # a strip's canopy comes down to the ground over this many texels at each end
+
+
+def _rendition(photo_id):
+    f = PHOTOS_DIR / photo_id / f"{STRETCH_RENDITION[photo_id]}.webp"
+    if not f.exists():
+        raise RangeError(f"no rendition {f} (run the pipeline's renditions first)")
+    return f
+
+
+def _hold(row, levels):
+    """A texel keeps the colour before it while they differ by at most `levels` in every channel."""
+    if levels <= 0:
+        return row
+    out = row.copy()
+    cur = row[0].astype(int)
+    for i in range(1, len(row)):
+        if np.abs(row[i].astype(int) - cur).max() > levels:
+            cur = row[i].astype(int)
+        out[i] = cur
+    return out
+
+
+def stretch_rows(log=print):
+    rows, record = {}, {}
+    cache = {}
+
+    def pixels(photo_id):
+        if photo_id not in cache:
+            f = _rendition(photo_id)
+            cache[photo_id] = (np.asarray(Image.open(f).convert("RGB")), f.name)
+        return cache[photo_id]
+
+    for part, spec in STRETCH_ROWS.items():
+        row = np.zeros((STRETCH_WIDTH, 3), np.uint8)
+        at = 0
+        sources = []
+        for k, (pid, frame, r, x0, x1, share) in enumerate(spec["spans"]):
+            a, name = pixels(pid)
+            n = STRETCH_WIDTH - at if k == len(spec["spans"]) - 1 else int(round(STRETCH_WIDTH * share))
+            idx = x0 + ((np.arange(n) + 0.5) / n * (x1 - x0)).astype(int)
+            row[at:at + n] = a[r, idx]
+            sources.append({"photo": pid, "frame": frame, "rendition": name, "rendition_px": [int(a.shape[1]), int(a.shape[0])],
+                            "row": r, "columns": [x0, x1], "texels": [at, at + n]})
+            at += n
+        rows[part] = _hold(row, spec["hold"])
+        record[part] = {"what": spec["what"], "hold": spec["hold"], "sources": sources}
+        log(f"range: stretch row {part}: {', '.join(s['frame'] + ' row ' + str(s['row']) for s in sources)}")
+    for part, spec in STRETCH_DERIVED.items():
+        src = rows[spec["from"]].astype(np.float32)
+        lum = (src * [0.2126, 0.7152, 0.0722]).sum(axis=1, keepdims=True)
+        c = lum + (src - lum) * 0.5
+        c = c + (np.array([70, 86, 122], np.float32) / 87.0 * lum - c) * 0.5
+        rows[part] = np.clip(c * 0.8, 0, 255).astype(np.uint8)
+        record[part] = {"what": "dusk on the flat", "derived_from": spec["from"], "how": spec["how"]}
+        log(f"range: stretch row {part}: derived from {spec['from']}")
+    return rows, record
+
+
+def stretch_trees(log=print):
+    def sstep(a, b, x):
+        t = np.clip((x - a) / (b - a), 0, 1)
+        return t * t * (3 - 2 * t)
+
+    tiles, record = [], []
+    for pid, frame, x0, x1, y0, y1, solid in STRETCH_TREES_STRIPS:
+        f = _rendition(pid)
+        a = np.asarray(Image.open(f).convert("RGB")).astype(np.float32) / 255
+        h, w = a.shape[:2]
+        box = [int(x0 * w), int(y0 * h), int(x1 * w), int(y1 * h)]
+        c = a[box[1]:box[3], box[0]:box[2]]
+        r, g, b = c[..., 0], c[..., 1], c[..., 2]
+        lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        # not a tree: bluer than it is red and green (sky, the range behind), or very bright (cloud), or the
+        # tan of the sage
+        back = sstep(0.0, 0.07, b - (r + g) / 2 + np.maximum(lum - 0.55, 0))
+        tan = sstep(-0.02, 0.02, r - g) * sstep(0.36, 0.46, lum)
+        alpha = (1 - back) * (1 - tan)
+        if solid:
+            # a closed band: everything below the canopy's edge is tree
+            alpha = np.maximum.accumulate(alpha, axis=0)
+        wd = int(round(c.shape[1] * TREES_HEIGHT / c.shape[0]))
+        la = np.stack([lum, alpha], axis=-1)
+        im = Image.fromarray((np.clip(la, 0, 1) * 255).astype(np.uint8), "LA").resize((wd, TREES_HEIGHT), Image.LANCZOS)
+        t = np.asarray(im).copy()
+        # a strip's ends are rounded down to the ground like the side of a crown, never cut straight
+        d = np.minimum(np.arange(wd), wd - 1 - np.arange(wd)) / TREES_SHOULDER
+        keep = 0.22 + 0.78 * np.clip(d, 0, 1) ** 0.6
+        up = (TREES_HEIGHT - 0.5 - np.arange(TREES_HEIGHT))[:, None] / TREES_HEIGHT
+        t[..., 1] = (t[..., 1] * np.clip((keep[None, :] - up) * TREES_HEIGHT / 4 + 0.5, 0, 1)).astype(np.uint8)
+        tiles.append(t)
+        record.append({"photo": pid, "frame": frame, "rendition": f.name, "box_px": box, "solid_below_canopy": solid})
+    width = sum(t.shape[1] for t in tiles) - TREES_OVERLAP * (len(tiles) - 1)
+    atlas = np.zeros((TREES_HEIGHT, width, 2), np.uint8)
+    at = 0
+    for t, rec in zip(tiles, record):
+        dst = atlas[:, at:at + t.shape[1]]
+        more = t[..., 1:2] > dst[..., 1:2]
+        dst[...] = np.where(more, t, dst)
+        rec["texels"] = [at, at + t.shape[1]]
+        at += t.shape[1] - TREES_OVERLAP
+    log(f"range: stretch trees: {len(tiles)} strips, {width} x {TREES_HEIGHT}")
+    return atlas, record
+
+
+def stretch(out_dir=OUT_DIR, log=print):
+    import base64
+
+    rows, row_record = stretch_rows(log)
+    atlas, tree_record = stretch_trees(log)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(atlas, "LA").save(out_dir / STRETCH_TREES, optimize=True)
+    doc = {
+        "$comment": "Written by pipeline/wyoming_range.py stretch from the room's renditions; do not edit by hand.",
+        "room": "wyoming",
+        "method": "Each row is STRETCH_WIDTH texels; each texel is one pixel of the named photograph's rendition "
+                  "(nearest pixel along the named pixel row, between the named columns), held across neighbours that "
+                  "differ by no more than `hold` levels. rgb is base64 of width x 3 bytes, display values.",
+        "width": STRETCH_WIDTH,
+        "rows": {k: {**row_record[k], "rgb": base64.b64encode(rows[k].tobytes()).decode("ascii")} for k in rows},
+        "trees": {
+            "file": STRETCH_TREES,
+            "width": int(atlas.shape[1]),
+            "height": int(atlas.shape[0]),
+            "channels": "grey: the photograph's luminance (display values); alpha: tree",
+            "method": "strips of the photographs' tree bands, side by side at one height; a pixel is tree unless it "
+                      "is bluer than it is red and green (sky, the range behind), very bright, or the tan of the sage",
+            "strips": tree_record,
+        },
+    }
+    (out_dir / STRETCH_JSON).write_text(json.dumps(doc, indent=1) + "\n")
+    log(f"range: wrote {out_dir / STRETCH_JSON} and {STRETCH_TREES}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="pipeline.wyoming_range", description=__doc__.split("\n\n")[0])
-    ap.add_argument("command", choices=["fetch", "build", "sun"])
+    ap.add_argument("command", choices=["fetch", "build", "sun", "stretch"])
     ap.add_argument("instants", nargs="*", help="for `sun`: local instants, e.g. 2025-08-10T19:45")
     ap.add_argument("--archive", default=str(paths.DEFAULT_ARCHIVE))
     ap.add_argument("--config", default=str(CONFIG))
     ap.add_argument("--out", default=str(OUT_DIR), help="where the record is written (default: the lab page's folder)")
     a = ap.parse_args(argv)
+    if a.command == "stretch":
+        try:
+            stretch(Path(a.out))
+        except RangeError as e:
+            print(f"range: {e}", file=sys.stderr)
+            return 1
+        return 0
     cfg, photos = sk._load_config(a.config)
     try:
         if a.command == "fetch":

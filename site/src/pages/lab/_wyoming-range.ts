@@ -13,35 +13,80 @@
 // that scale, so it meets the drawn ridge within half a minute of the computed second.
 //
 // Two modes, one scene:
-//   passage  full-bleed, playing a named replay on its own clock (never on scroll): firstlight, afternoon, sundown.
-//            Each loops with a cross-fade. The pointer over the range names the peak under it.
-//   ground   held at one instant behind a page; draws only when the instant or the size changes (a change of instant
-//            is a short cross-fade).
+//   passage  full-bleed, playing a named replay on its own clock (never on scroll): firstlight, afternoon, sundown,
+//            stretch. Each loops with a cross-fade. The pointer over the range names the peak under it.
+//   ground   held at one instant behind a page; draws only while something changes (a change of instant, of part, or
+//            from a replay to an instant and back is a cross-fade of about a second: nothing pops).
+// One canvas can do both: lapse() and setInstant() work in either mode (_wyoming-ground.ts drives one fixed canvas
+// behind a whole room from what is on screen).
+//
+// The land below the range is the stretch (the room's hand, after Jack's own IMG_3307: one row of a photograph
+// pulled along the frame in columns). pipeline/wyoming_range.py stretch writes _wyoming-stretch.json: for each part
+// of the room one row of real pixels from that part's photographs (which photograph and which pixel row is in the
+// file), and the tree line cut from the photographs' cottonwoods. The row is pulled down the page from the feet of
+// the trees. The same hand goes up: the stretch replay pulls the row of IMG_3307 that Jack pulled himself up over the
+// sky and lets it go, and a click or a resting pointer pulls a bundle of columns up where it is.
 //
 //   const range = createRange(canvas, { mode: 'passage' });
 //   range.lapse('sundown');                       // or null to stop
 //   range.setInstant('2025-08-11T15:45');         // local time (Mountain Daylight), a Date, or ms
-//   range.setLand((u) => [r, g, b]);              // the land below the range's foot: a row of colours, u 0..1 across
+//   range.setLand('stretch', 'flat');             // the land: a part's row ('soft' is the plain floor it replaces);
+//                                                 // a change of part crosses in about a second
+//   range.setCalm(0, { x: 0, y: 0, w: 340, h: 1200, feather: 150 });   // where text sits on the ground (CSS px)
+//   range.pull(600, 240);                         // pull a bundle of columns up at x (to y, if y is in the sky)
+//   range.setStretch(1);                          // hold the sky stretched (0 lets it go)
 //   range.layout();                               // where the horizon and the land's top sit, CSS px
 //   range.destroy();
 //
+// Inks, set as custom properties on the canvas's parent (or opts.inkTarget): --range-ink (small text over the sky
+// just above the range), --range-ink-sky (the upper sky), --range-ink-land (text on the land inside a calm
+// rectangle), --range-ink-title (the replay's title: one ink for the whole replay, LAPSES[name].title).
+//
 // Reduced motion, widths under 960 px, the governor's last tier and ?still get one still frame of each replay (the
-// sundown at the minute the sun meets the ridge). Nothing is drawn while the canvas is off screen or the page hidden.
+// sundown at the minute the sun meets the ridge, the stretch at its fullest); a click there draws a finished pull
+// that fades. Nothing is drawn while the canvas is off screen or the page hidden. The canvas is transparent until
+// its first frame is drawn.
 //
 // Debug: ?t=2025-08-10T19:45 holds every range at that local time; ?lapse=sundown:0.6 holds that replay at that
-// fraction; ?still the still frames; ?tier=0..4 the governor's tier.
+// fraction (?stretch=0.55 is ?lapse=stretch:0.55); ?pull=600,0.5 a pull at x = 600 px, half a second in;
+// ?land=flat that part's row (or soft); ?still the still frames; ?tier=0..4 the governor's tier.
 import record from './_wyoming-range.json';
 import reliefA from './_wyoming-range-a.png?url';
 import reliefB from './_wyoming-range-b.png?url';
+import stretchData from './_wyoming-stretch.json';
+import treesUrl from './_wyoming-stretch-trees.png?url';
 import weather from '../photography/wyoming/_weather.json';
 import { governor } from '../../components/room/governor';
 import { BAKE_FS, FS, VS } from './_wyoming-range-glsl';
 import { skyVector, sunAt } from './_wyoming-range-sun';
 
-export type LapseName = 'firstlight' | 'afternoon' | 'sundown';
+export type LapseName = 'firstlight' | 'afternoon' | 'sundown' | 'stretch';
 export type RGB = [number, number, number];
 /** A row of land colours: u runs 0..1 across the canvas; returns display RGB, 0..255. */
 export type LandFn = (u: number) => RGB;
+/** The parts of the room that have a row of their own photographs' colours (_wyoming-stretch.json). */
+export type LandPart = 'opener' | 'river' | 'ridge' | 'flat' | 'evening';
+export const LAND_PARTS: readonly LandPart[] = ['opener', 'river', 'ridge', 'flat', 'evening'];
+
+/** A rectangle of the canvas (CSS px) where text sits on the ground: the columns there are calmed for its ink. */
+export interface CalmRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** how far outside the rectangle the calm eases away, CSS px (default 140) */
+  feather?: number;
+  /** the ink the text uses: 'auto' follows the ground (dark ink on a light ground), or hold one (default 'auto') */
+  ink?: 'auto' | 'light' | 'dark';
+}
+
+export interface PullOptions {
+  /** selectors (comma separated) of things that answer the pointer themselves, added to PULL_IGNORE */
+  ignore?: string;
+}
+/** What a click never pulls through: photographs, links, controls, the viewer. */
+export const PULL_IGNORE =
+  'a, button, summary, input, select, textarea, label, img, picture, video, dialog, [role="slider"], [data-room-photo], figure[data-photo], [data-viewer], [data-no-pull]';
 
 export interface RangeOptions {
   mode?: 'passage' | 'ground';
@@ -55,6 +100,12 @@ export interface RangeOptions {
   exaggerate?: number;
   /** the peak finder (default: on in passage mode) */
   finder?: boolean;
+  /** the land: 'soft' (the plain floor, the default) or a part's stretched row */
+  land?: 'soft' | LandPart;
+  /** clicks and a resting pointer pull columns up (default: on); `ignore` adds selectors that answer the pointer themselves */
+  pull?: boolean | PullOptions;
+  /** where the inks are set as custom properties (default: the canvas's parent) */
+  inkTarget?: HTMLElement;
   /** called with the scene's instant (ms, UTC) and the sun there whenever a frame is drawn */
   onInstant?: (ms: number, sun: { az: number; alt: number }) => void;
   /** report frame intervals to the room's governor (a lab page with no room loop sets this) */
@@ -74,12 +125,23 @@ export interface RangeLayout {
 export interface Range {
   setInstant(when: Date | number | string): void;
   lapse(name: LapseName | null): void;
-  setLand(land: 'soft' | LandFn): void;
+  /** 'soft', or 'stretch' with a part (its row crosses in over about a second), or a row of your own */
+  setLand(land: 'soft' | 'stretch' | LandFn, part?: LandPart): void;
+  /** a calm rectangle in slot 0 or 1 (say 0 the rail, 1 a title), or null to clear it; it eases in and out */
+  setCalm(slot: 0 | 1, rect: CalmRect | null): void;
+  /** pull a bundle of columns up at x (CSS px on the canvas); to y if y is above the tree line */
+  pull(x: number, y?: number): void;
+  /** hold the sky stretched, 0..1 (eases over about a second and a half) */
+  setStretch(k: number): void;
+  setFinder(on: boolean): void;
   layout(): RangeLayout;
   /** the peak drawn nearest a point of the canvas (CSS px), if the point is on the range */
   peakAt(x: number, y: number): Peak | null;
-  /** for checks: frames drawn so far, seconds into the replay's pass, the instant shown (ms, UTC) */
-  stats(): { draws: number; clock: number; instant: number };
+  /** would a click at this point of the window pull? (the hit test the pointer uses) */
+  hit(clientX: number, clientY: number, target?: Element | null): boolean;
+  /** for checks: frames drawn so far, seconds into the replay's pass, the instant shown (ms, UTC), pulls alive, pulls
+   *  made, the replay, the land's row, the land's ink and the luminance it was decided from */
+  stats(): { draws: number; clock: number; instant: number; pulls: number; pulled: number; lapse: LapseName | null; land: string; inkLand: string; landL: number };
   destroy(): void;
   readonly ready: Promise<void>;
 }
@@ -107,6 +169,21 @@ const MAX_PIXELS = 2.5e6;
 const LAND_TOP_DEG = -0.16;
 const LAND_FADE_DEG = 0.46;
 
+/**
+ * What the range draws rather than measures, in one place for the colophon: heights exaggerated, snow partly
+ * modelled, cloud drawn with only its amount from a record. (The wording on the page is the colophon's.)
+ */
+export const DRAWN = {
+  heights: { exaggerate: EXAGGERATE, what: 'elevation angles are drawn this many times their true size; bearings are true' },
+  snow: { mapped: record.snow.mapped, modelled: record.snow.modelled },
+  cloud: {
+    amount: 'modelled: hourly high and middle cloud cover, ERA5 through Open-Meteo (the room\'s _weather.json)',
+    drawn: 'the cloud\'s shapes, where its fields lie, and how far it travels with the modelled wind',
+  },
+  trees: 'the tree line is cut from the photographs\' own cottonwoods and spruce; it is not where trees stand from the gate',
+  land: 'the land below the range is rows of the photographs\' pixels pulled along the frame (_wyoming-stretch.json), not ground',
+} as const;
+
 /** A local time at the ranch ('2025-08-10T19:45' or with seconds) as ms UTC. */
 export function localMs(s: string): number {
   const m = s.match(/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d))?/);
@@ -121,13 +198,132 @@ export function localClock(ms: number): string {
 }
 
 /** The replays. `seconds` is one pass; `still` is the frame for reduced motion and phones; `focus` the bearing a
- *  narrow screen centres on. */
-export const LAPSES: Record<LapseName, { from: number; to: number; seconds: number; still: number; focus: number }> = {
-  firstlight: { from: localMs('2025-08-09T05:50'), to: localMs('2025-08-09T07:30'), seconds: 44, still: localMs('2025-08-09T06:22'), focus: 257 },
-  afternoon: { from: localMs('2025-08-11T13:00'), to: localMs('2025-08-11T16:00'), seconds: 40, still: localMs('2025-08-11T15:45'), focus: 257 },
-  sundown: { from: localMs('2025-08-10T19:15'), to: localMs('2025-08-10T21:08'), seconds: 46, still: localMs(record.sundown.touches.local), focus: 284 },
+ *  narrow screen centres on. `title`: where a title over the replay sits and its one ink for the whole replay
+ *  (--range-ink-title): on the land (inside a calm rectangle, which holds the ground dark enough or light enough for
+ *  that ink at every minute) or in the upper sky. `stillClock`: seconds into the pass, for a replay whose still is
+ *  not at an instant of its own (the stretch at its fullest). */
+export interface Lapse {
+  from: number;
+  to: number;
+  seconds: number;
+  still: number;
+  focus: number;
+  title: { on: 'land' | 'sky'; ink: 'light' | 'dark' };
+  stillClock?: number;
+}
+/** the stretch replay, seconds: the landscape stands, the columns sweep across, hold, let go, the landscape again.
+ *  The hold is short (under four seconds, and the last columns are still arriving for the first two of them): while
+ *  the sky is columns nothing else in the scene can be seen to move. */
+const STRETCH = { stand: 1.4, sweep: 7.4, hold: 3.4, release: 5.0, seconds: 18.2 };
+export const LAPSES: Record<LapseName, Lapse> = {
+  firstlight: { from: localMs('2025-08-09T05:50'), to: localMs('2025-08-09T07:30'), seconds: 44, still: localMs('2025-08-09T06:22'), focus: 257, title: { on: 'land', ink: 'light' } },
+  // the day turning: the front-lit morning face to the back-lit haze of the afternoon
+  afternoon: { from: localMs('2025-08-11T09:50'), to: localMs('2025-08-11T15:45'), seconds: 40, still: localMs('2025-08-11T15:45'), focus: 257, title: { on: 'sky', ink: 'dark' } },
+  sundown: { from: localMs('2025-08-10T19:15'), to: localMs('2025-08-10T21:08'), seconds: 46, still: localMs(record.sundown.touches.local), focus: 284, title: { on: 'land', ink: 'light' } },
+  // the flat's own quarter hour (its photographs run 4:32 to 4:47 pm), so the cloud keeps drifting under the columns
+  stretch: {
+    from: localMs('2025-08-11T16:32'),
+    to: localMs('2025-08-11T16:47'),
+    seconds: STRETCH.seconds,
+    still: localMs('2025-08-11T16:40'),
+    stillClock: STRETCH.stand + STRETCH.sweep + STRETCH.hold * 0.5,
+    focus: 271,
+    title: { on: 'land', ink: 'dark' },
+  },
 };
 const LOOP_FADE_S = 1.8;
+/** a change of instant, of replay, or between the two crosses over this long */
+const SWITCH_MS = 1000;
+const LAND_MS = 1000;
+/** the inks */
+export const INK_DARK = '#101a2c';
+export const INK_LIGHT = '#f3efe6';
+
+/** The stretch replay's columns, seconds into its pass: [the sweep's front, the letting go, held, seconds]. */
+function stretchUp(clock: number): [number, number, number, number] {
+  const s = STRETCH;
+  // the front crosses the canvas in the sweep's seconds and goes on at the same pace through the hold, so the late
+  // columns (shader: up to 0.45 of a canvas behind it) are still arriving while the sky is held
+  const front = clock < s.stand ? -1 : Math.min(2, ((clock - s.stand) / s.sweep) * 1.2);
+  const release = clamp01((clock - s.stand - s.sweep - s.hold) / s.release);
+  return [front, release, 0, clock];
+}
+const NO_UP: [number, number, number, number] = [-1, 0, 0, 0];
+
+// ---- the stretched land's rows -----------------------------------------------------------------------------------
+
+const ROW_N = stretchData.width;
+/** rows of the texture: the parts, then the row Jack pulled himself (the pulled columns), then a row of the page's own */
+const ROW_NAMES = [...LAND_PARTS, 'sky', 'custom'] as const;
+const ROW_SKY = ROW_NAMES.indexOf('sky');
+const ROW_CUSTOM = ROW_NAMES.indexOf('custom');
+const BROAD_N = 512;
+let rowBytes: { sharp: Uint8Array; broad: Uint8Array; mean: Float32Array } | null = null;
+/** The rows as texture bytes (RGBA), their broad versions (each row blurred along itself), and the broad rows in linear light. */
+function landRows() {
+  if (rowBytes) return rowBytes;
+  const R = ROW_NAMES.length;
+  const sharp = new Uint8Array(ROW_N * R * 4);
+  const rows = stretchData.rows as Record<string, { rgb?: string }>;
+  ROW_NAMES.forEach((name, r) => {
+    const b64 = rows[name]?.rgb;
+    if (!b64) {
+      for (let i = 0; i < ROW_N; i++) sharp.set([120, 110, 80, 255], (r * ROW_N + i) * 4);
+      return;
+    }
+    const bin = atob(b64);
+    for (let i = 0; i < ROW_N; i++) {
+      const o = (r * ROW_N + i) * 4;
+      sharp[o] = bin.charCodeAt(i * 3);
+      sharp[o + 1] = bin.charCodeAt(i * 3 + 1);
+      sharp[o + 2] = bin.charCodeAt(i * 3 + 2);
+      sharp[o + 3] = 255;
+    }
+  });
+  const broad = new Uint8Array(BROAD_N * R * 4);
+  const mean = new Float32Array(BROAD_N * R * 3);
+  rowBytes = { sharp, broad, mean };
+  for (let r = 0; r < R; r++) blurRow(r);
+  return rowBytes;
+}
+/** One row's broad version: a wide blur along the row, in linear light (so a dark trunk does not grey its bar). */
+function blurRow(r: number): void {
+  const { sharp, broad, mean } = rowBytes!;
+  const lin = new Float32Array(ROW_N * 3);
+  for (let i = 0; i < ROW_N; i++) for (let c = 0; c < 3; c++) lin[i * 3 + c] = Math.pow(sharp[(r * ROW_N + i) * 4 + c] / 255, 2.2);
+  const sigma = ROW_N / 34;
+  const rad = Math.ceil(sigma * 2.5);
+  const w = new Float32Array(rad * 2 + 1);
+  for (let k = -rad; k <= rad; k++) w[k + rad] = Math.exp((-k * k) / (2 * sigma * sigma));
+  for (let j = 0; j < BROAD_N; j++) {
+    const at = Math.round(((j + 0.5) / BROAD_N) * ROW_N);
+    const acc = [0, 0, 0];
+    let ws = 0;
+    for (let k = -rad; k <= rad; k++) {
+      const i = Math.min(ROW_N - 1, Math.max(0, at + k));
+      const wk = w[k + rad];
+      acc[0] += lin[i * 3] * wk;
+      acc[1] += lin[i * 3 + 1] * wk;
+      acc[2] += lin[i * 3 + 2] * wk;
+      ws += wk;
+    }
+    const o = (r * BROAD_N + j) * 4;
+    for (let c = 0; c < 3; c++) {
+      mean[(r * BROAD_N + j) * 3 + c] = acc[c] / ws;
+      broad[o + c] = Math.round(Math.pow(acc[c] / ws, 1 / 2.2) * 255);
+    }
+    broad[o + 3] = 255;
+  }
+}
+/** The mean linear colour of a row's broad version between two shares of the canvas's width. */
+function rowMean(r: number, u0: number, u1: number): RGB {
+  const { mean } = landRows();
+  const a = Math.max(0, Math.floor(u0 * BROAD_N));
+  const b = Math.min(BROAD_N, Math.max(a + 1, Math.ceil(u1 * BROAD_N)));
+  const acc: RGB = [0, 0, 0];
+  for (let j = a; j < b; j++) for (let c = 0; c < 3; c++) acc[c] += mean[(r * BROAD_N + j) * 3 + c];
+  return [acc[0] / (b - a), acc[1] / (b - a), acc[2] / (b - a)];
+}
 
 function skylineAt(bearing: number): number {
   const c = Math.min(LINE.length - 1.001, Math.max(0, (bearing - PANO.bearing_from) / PANO.step_deg - 0.5));
@@ -279,6 +475,8 @@ interface Look {
   cloudDark: RGB;
   cloudRim: RGB;
   landLight: RGB;
+  /** the stretched land: its contrast, and how far the trees' shade lies on it (px of a 1,200 px canvas) */
+  landFx: [number, number];
   /** ink for small text over the sky just above the range */
   ink: string;
   /** ink for a title in the upper sky */
@@ -339,6 +537,8 @@ function lookAt(ms: number, yaw: number): Look {
   const shade = keyed(LAND_SHADE, alt);
   const against = 1 - 0.5 * front * lowSun * day;
   const landLight = scale3(mix3(shade, lit, clear * direct), against);
+  // the stretched land: more contrast and a longer shade under the trees as the sun gets low, flatter at midday
+  const landFx: [number, number] = [0.9 + 0.24 * lowSun * day, 9 + 62 * lowSun * day * (0.35 + 0.65 * front)];
 
   // ink over the sky above the range: dark while that sky is bright
   const behind = lum(skyHor) + (front > 0.5 ? glow[2] * 0.5 : 0);
@@ -377,30 +577,31 @@ function lookAt(ms: number, yaw: number): Look {
     cloudDark,
     cloudRim,
     landLight,
+    landFx,
     ink,
     inkSky,
   };
 }
 
-// ---- the relief textures, decoded once for every range on the page -----------------------------------------------
+// ---- the relief textures and the tree line, decoded once for every range on the page ------------------------------
 
-let reliefPromise: Promise<[ImageBitmap, ImageBitmap]> | null = null;
-function loadRelief(): Promise<[ImageBitmap, ImageBitmap]> {
+let reliefPromise: Promise<[ImageBitmap, ImageBitmap, ImageBitmap]> | null = null;
+function loadRelief(): Promise<[ImageBitmap, ImageBitmap, ImageBitmap]> {
   if (!reliefPromise) {
-    const get = async (url: string) => {
+    const get = async (url: string, premultiply = false) => {
       const blob = await (await fetch(url)).blob();
-      return createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      return createImageBitmap(blob, { premultiplyAlpha: premultiply ? 'premultiply' : 'none', colorSpaceConversion: 'none' });
     };
-    reliefPromise = Promise.all([get(reliefA), get(reliefB)]);
+    reliefPromise = Promise.all([get(reliefA), get(reliefB), get(treesUrl, true)]);
   }
   return reliefPromise;
 }
 
 const UNIFORMS = [
-  'uRes', 'uView', 'uPano', 'uPanoSize', 'uCode', 'uEye', 'uA', 'uB', 'uLine', 'uNoise', 'uLand', 'uSeed', 'uFade', 'uSunDir', 'uSun',
-  'uSunCol', 'uAmbCol', 'uLight', 'uEast', 'uSkyTop', 'uSkyHor', 'uTurb', 'uGlowCol', 'uGlow', 'uArchCol', 'uArch', 'uBeltCol',
+  'uRes', 'uView', 'uPano', 'uPanoSize', 'uCode', 'uEye', 'uA', 'uB', 'uLine', 'uNoise', 'uRows', 'uBroad', 'uTrees', 'uSeed', 'uFade', 'uSunDir',
+  'uSun', 'uSunCol', 'uAmbCol', 'uLight', 'uEast', 'uSkyTop', 'uSkyHor', 'uTurb', 'uGlowCol', 'uGlow', 'uArchCol', 'uArch', 'uBeltCol',
   'uShadowCol', 'uBelt', 'uHazeCol', 'uHaze', 'uRays', 'uCloud', 'uWind', 'uWindDir', 'uCloudLit', 'uCloudDark', 'uCloudRim', 'uLandA',
-  'uLandLight', 'uDetail',
+  'uLandLight', 'uDetail', 'uRowsA', 'uLandFx', 'uTreesA', 'uUp', 'uPullN', 'uPull', 'uPullK', 'uCalm', 'uCalmB', 'uRowN', 'uSharp',
 ] as const;
 type U = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
 
@@ -423,25 +624,63 @@ function link(gl: WebGL2RenderingContext, fs: string): WebGLProgram {
 
 // ---- a range ----------------------------------------------------------------------------------------------------
 
+/** What one draw shows besides the state every draw shares: the instant, and the stretch's columns. */
+interface Shot {
+  ms: number;
+  up: [number, number, number, number];
+}
+/** A pull: a bundle of columns drawn up out of the tree line at x. */
+interface Pull {
+  x: number; // CSS px
+  height: number; // CSS px above the land's top, when fully up
+  width: number; // half width, CSS px
+  seed: number;
+  born: number; // ms
+  /** ms at which it was let go (Infinity while held) */
+  released: number;
+  /** a resting pointer's pull: it grows while the pointer rests */
+  hover: boolean;
+  /** drawn finished and faded, no growth (reduced motion, the still tier) */
+  still: boolean;
+}
+/** a column's width in canvas pixels, at most (it is one canvas pixel where that is two of the screen's or more) */
+const COLUMN_PX = 2;
+const COLUMN_SHARPEN = 0.5;
+const PULL_UP_MS = 600;
+const PULL_HOLD_MS = 8000;
+const PULL_RELEASE_MS = 3000;
+const PULL_MAX = 6; // held at once; one more and the oldest lets go early
+const PULL_SLOTS = 8;
+const REST_MS = 400;
+const REST_NEAR = 46;
+const CALM_MS = 600;
+
 export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}): Range {
   const mode = opts.mode ?? 'passage';
   const q = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
   const pinT = q.get('t') ? localMs(q.get('t')!) : NaN;
-  const pinLapse = (q.get('lapse') ?? '').match(/^(firstlight|afternoon|sundown):([\d.]+)$/);
+  const pinLapse = (q.has('stretch') ? `stretch:${q.get('stretch') || '0.55'}` : (q.get('lapse') ?? '')).match(/^(firstlight|afternoon|sundown|stretch):([\d.]+)$/);
+  const pinPull = (q.get('pull') ?? '').match(/^([\d.]+),([\d.]+)$/);
+  const pinLand = q.get('land');
   const forceStill = q.has('still');
+  const pinColumn = Number(q.get('colpx')) || 0;
+  const pinSharp = q.has('sharp') ? Number(q.get('sharp')) : -1;
   const gov = governor();
   const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const isStill = () => forceStill || reduced || innerWidth < 960 || gov.tier >= 4;
+  const host = canvas.parentElement;
+  const inkTarget = opts.inkTarget ?? host;
 
   let gl: WebGL2RenderingContext | null = null;
   let prog: WebGLProgram | null = null;
   let u = {} as U;
-  let landTex: WebGLTexture | null = null;
-  let landMode = 0;
-  let landRow: Uint8Array | null = null;
+  let rowsTex: WebGLTexture | null = null;
+  let broadTex: WebGLTexture | null = null;
   let destroyed = false;
   let visible = false;
+  let shown = false; // the first frame has been drawn: the canvas may be seen
   let raf = 0;
+  let wakeTimer = 0;
   let cssW = 0;
   let cssH = 0;
   let lapse: LapseName | null = null;
@@ -449,13 +688,50 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   let lastNow = 0;
   let lastDraw = 0;
   let instant = Number.isFinite(pinT) ? pinT : LAPSES.sundown.still;
-  let from: number | null = null; // ground: the instant being faded out of
+  let last: Shot | null = null; // the last thing drawn
+  let from: Shot | null = null; // a switch: what is being faded out of
   let fadeStart = 0;
   let dirty = true;
   let lastInk = '';
   let lastInkSky = '';
+  let lastInkLand = '';
+  let lastInkTitle = '';
   let draws = 0;
+  let pulled = 0;
   const seed = Math.random() * 64;
+
+  // the land: soft or the stretch (a share, eased), and which rows
+  let stretchShare = 0;
+  let stretchWant = 0;
+  let rowA = 0;
+  let rowB = 0;
+  let rowMix = 0; // 0: rowA is shown; rising to 1: rowB has come, and becomes rowA
+  let rowStart = 0;
+  let shareStart = 0;
+  let shareFrom = 0;
+  let landName = 'soft';
+  // the held stretch
+  let held = 0;
+  let heldFrom = 0;
+  let heldWant = 0;
+  let heldStart = 0;
+  // calm rectangles
+  const calm: { rect: CalmRect | null; k: number; from: number; want: number; start: number }[] = [
+    { rect: null, k: 0, from: 0, want: 0, start: 0 },
+    { rect: null, k: 0, from: 0, want: 0, start: 0 },
+  ];
+  let landInkDark = true;
+  let landL = 0;
+  // the land's ink as the shader holds the ground for it: 1 dark, 0 light, eased when it changes (never a flip)
+  let inkK = 1;
+  let inkFrom = 1;
+  let inkWant = 1;
+  let inkStart = 0;
+  // pulls
+  const pulls: Pull[] = [];
+  const pullOn = opts.pull !== false;
+  const ignore = PULL_IGNORE + (typeof opts.pull === 'object' && opts.pull.ignore ? `, ${opts.pull.ignore}` : '');
+  let finderOn = opts.finder ?? mode === 'passage';
 
   const view = (): RangeLayout => {
     const aspect = cssW / Math.max(1, cssH);
@@ -470,11 +746,13 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   };
 
   const ready = (async () => {
-    const [a, b] = await loadRelief();
+    const [a, b, trees] = await loadRelief();
     if (destroyed) return;
-    init(a, b);
-    canvas.style.opacity = '1';
+    init(a, b, trees);
     dirty = true;
+    // the first frame at once, whatever the frame clock is doing (a pane that throttles it would show an empty
+    // canvas for seconds); the canvas is transparent until this frame is in it
+    if (gl) frame(performance.now());
     kick();
   })().catch((e) => {
     console.error(e);
@@ -492,7 +770,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     return t;
   }
 
-  function init(a: ImageBitmap, b: ImageBitmap): void {
+  function init(a: ImageBitmap, b: ImageBitmap, trees: ImageBitmap): void {
     gl = canvas.getContext('webgl2', { alpha: false, antialias: false, premultipliedAlpha: false, powerPreference: 'high-performance' });
     if (!gl) return;
     const g = gl;
@@ -524,16 +802,18 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     const aniso = g.getExtension('EXT_texture_filter_anisotropic');
     if (aniso) g.texParameterf(g.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, g.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
 
-    // the relief (units 0 and 1), the skyline (2), the land's row (4)
+    // the relief (units 0 and 1), the skyline (2), the land's rows and their broad versions (4, 5), the tree line (6)
     tex(0, g.NEAREST, g.CLAMP_TO_EDGE);
     g.texImage2D(g.TEXTURE_2D, 0, g.RGB8, g.RGB, g.UNSIGNED_BYTE, a);
     tex(1, g.NEAREST, g.CLAMP_TO_EDGE);
     g.texImage2D(g.TEXTURE_2D, 0, g.RGB8, g.RGB, g.UNSIGNED_BYTE, b);
     tex(2, g.NEAREST, g.CLAMP_TO_EDGE);
     g.texImage2D(g.TEXTURE_2D, 0, g.R32F, LINE.length, 1, 0, g.RED, g.FLOAT, LINE);
-    landTex = tex(4, g.LINEAR, g.CLAMP_TO_EDGE);
-    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, 1, 1, 0, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array([120, 110, 80, 255]));
-    if (landRow) uploadLand();
+    rowsTex = tex(4, g.NEAREST, g.CLAMP_TO_EDGE);
+    broadTex = tex(5, g.LINEAR, g.CLAMP_TO_EDGE);
+    uploadRows();
+    tex(6, g.LINEAR, g.CLAMP_TO_EDGE);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE, trees);
 
     prog = link(g, FS);
     g.useProgram(prog);
@@ -542,7 +822,9 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     g.uniform1i(u.uB, 1);
     g.uniform1i(u.uLine, 2);
     g.uniform1i(u.uNoise, 3);
-    g.uniform1i(u.uLand, 4);
+    g.uniform1i(u.uRows, 4);
+    g.uniform1i(u.uBroad, 5);
+    g.uniform1i(u.uTrees, 6);
     g.uniform4f(u.uPano, PANO.bearing_from, PANO.step_deg, PANO.angle_to, PANO.angle_step_deg);
     g.uniform2f(u.uPanoSize, PANO.width, PANO.height);
     g.uniform4f(u.uCode, PANO.d_min_m, Math.log(PANO.d_max_m / PANO.d_min_m), PANO.encoding.z_min, PANO.encoding.z_max - PANO.encoding.z_min);
@@ -553,11 +835,15 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     size();
   }
 
-  function uploadLand(): void {
-    if (!gl || !landTex || !landRow) return;
+  function uploadRows(): void {
+    if (!gl || !rowsTex || !broadTex) return;
+    const rows = landRows();
     gl.activeTexture(gl.TEXTURE4);
-    gl.bindTexture(gl.TEXTURE_2D, landTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, landRow.length / 4, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, landRow);
+    gl.bindTexture(gl.TEXTURE_2D, rowsTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, ROW_N, ROW_NAMES.length, 0, gl.RGBA, gl.UNSIGNED_BYTE, rows.sharp);
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, broadTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, BROAD_N, ROW_NAMES.length, 0, gl.RGBA, gl.UNSIGNED_BYTE, rows.broad);
   }
 
   function size(): void {
@@ -566,7 +852,10 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     cssH = Math.max(1, r.height);
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const tier = [1, 0.85, 0.7, 0.55, 0.7][Math.min(4, Math.max(0, gov.tier))];
-    const scale = Math.min(dpr, Math.sqrt(MAX_PIXELS / (cssW * cssH))) * tier;
+    let scale = Math.min(dpr, Math.sqrt(MAX_PIXELS / (cssW * cssH))) * tier;
+    // within a few per cent of one canvas pixel to two of the screen's: exactly that, so every column of the
+    // stretch falls on the screen's own pixels and none is smeared across two
+    if (dpr === 2 && Math.abs(scale - 1) < 0.06) scale = 1;
     const w = Math.max(2, Math.round(cssW * scale));
     const h = Math.max(2, Math.round(cssH * scale));
     if (canvas.width !== w || canvas.height !== h) {
@@ -576,7 +865,59 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     dirty = true;
   }
 
-  function draw(look: Look, fade: number): void {
+  // ---- pulls
+
+  /** how far up a pull is (0..1) and how opaque, at `now` */
+  function pullState(p: Pull, now: number): [number, number] {
+    const age = now - p.born;
+    const gone = now - p.released;
+    if (p.still) return [1, gone <= 0 ? 1 : 1 - clamp01(gone / PULL_RELEASE_MS)];
+    let h = 1 - Math.pow(1 - clamp01(age / PULL_UP_MS), 3);
+    if (gone > 0) {
+      const k = clamp01(gone / PULL_RELEASE_MS);
+      h *= 1 - k * k * (3 - 2 * k);
+    }
+    return [h, 1];
+  }
+  /** a resting pointer's pull grows while it rests: its height and width at `now` */
+  function pullSize(p: Pull, now: number): [number, number] {
+    if (!p.hover) return [p.height, p.width];
+    const until = Math.min(now, p.released);
+    const t = Math.max(0, (until - p.born) / 1000);
+    return [Math.min(p.height, 70 + 95 * t), Math.min(p.width, 16 + 9 * t)];
+  }
+  function addPull(x: number, y: number | undefined, hover: boolean, now = performance.now()): Pull {
+    const v = view();
+    // to the pointer if it is in the sky; otherwise most of the way up the sky
+    const room = v.landTopY;
+    let height = room * 0.64;
+    if (y !== undefined && y < v.landTopY - 60) height = Math.max(90, v.landTopY - y + 26);
+    if (hover) height = Math.max(height, room * 0.8);
+    const p: Pull = { x, height, width: hover ? 78 : 44 + 30 * Math.random(), seed: 1 + Math.random() * 300, born: now, released: hover ? Infinity : now + PULL_UP_MS + PULL_HOLD_MS, hover, still: isStill() };
+    // the cap: one more than PULL_MAX held and the oldest lets go early
+    const holding = pulls.filter((o) => o.released > now);
+    if (holding.length >= PULL_MAX) holding[0].released = now;
+    if (pulls.length >= PULL_SLOTS) {
+      // every slot taken: the one furthest gone makes room
+      let worst = 0;
+      for (let i = 1; i < pulls.length; i++) if (pulls[i].released < pulls[worst].released) worst = i;
+      pulls.splice(worst, 1);
+    }
+    pulls.push(p);
+    pulled++;
+    dirty = true;
+    kick();
+    return p;
+  }
+
+  // ---- drawing
+
+  const pullData = new Float32Array(PULL_SLOTS * 4);
+  const pullK = new Float32Array(PULL_SLOTS);
+  const calmData = new Float32Array(8);
+  const calmB = new Float32Array(8);
+
+  function draw(shot: Shot, look: Look, fade: number): void {
     const g = gl!;
     const v = view();
     const k = canvas.width / cssW;
@@ -608,25 +949,147 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     g.uniform3fv(u.uCloudLit, look.cloudLit);
     g.uniform3fv(u.uCloudDark, look.cloudDark);
     g.uniform3fv(u.uCloudRim, look.cloudRim);
-    g.uniform4f(u.uLandA, landMode, LAND_TOP_DEG, LAND_FADE_DEG, 0);
+    // a column is COLUMN_PX canvas pixels wide, on the pixel grid
+    const perCss = canvas.width / cssW;
+    const columnPx = pinColumn || (perCss <= 1.1 ? 1 : COLUMN_PX);
+    g.uniform4f(u.uLandA, stretchShare, LAND_TOP_DEG, LAND_FADE_DEG, Math.max(8, Math.round(canvas.width / columnPx)));
+    g.uniform1f(u.uRowN, ROW_N);
+    // where a column is one canvas pixel shown as two of the screen's, give it back the contrast the enlargement takes
+    g.uniform1f(u.uSharp, pinSharp >= 0 ? pinSharp : columnPx === 1 && perCss < 1.5 ? COLUMN_SHARPEN : 0);
     g.uniform3fv(u.uLandLight, look.landLight);
+    g.uniform4f(u.uRowsA, rowA, rowB, rowMix, ROW_NAMES.length);
+    g.uniform4f(u.uLandFx, look.landFx[0], look.landFx[1], 0.5, ROW_SKY);
+    // the tree line: the atlas runs the canvas's width; its feet stand a little below the land's top
+    g.uniform4f(u.uTreesA, (canvas.width * stretchData.trees.height) / stretchData.trees.width, 15 * (canvas.height / 1200), 1, 0);
+    g.uniform4f(u.uUp, shot.up[0], shot.up[1], Math.max(shot.up[2], held), shot.up[3]);
+    g.uniform1i(u.uPullN, pulls.length);
+    g.uniform4fv(u.uPull, pullData);
+    g.uniform1fv(u.uPullK, pullK);
+    g.uniform4fv(u.uCalm, calmData);
+    g.uniform4fv(u.uCalmB, calmB);
     g.uniform1f(u.uDetail, gov.tier >= 3 ? 0 : 1);
     if (fade < 1) g.enable(g.BLEND);
     else g.disable(g.BLEND);
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
     draws++;
+    if (!shown) {
+      shown = true;
+      canvas.style.opacity = '1';
+    }
+  }
+
+  /** The ink for text on the land in a calm rectangle: dark on a light ground. Decided from the row's broad colour there and the light. */
+  function landInk(look: Look): void {
+    const r0 = calm[0].rect ?? calm[1].rect;
+    const u0 = r0 ? r0.x / cssW : 0;
+    const u1 = r0 ? (r0.x + r0.w) / cssW : 1;
+    let L: number;
+    if (stretchShare > 0.5 || stretchWant > 0.5) {
+      const c = rowMean(rowMix > 0 ? rowB : rowA, clamp01(u0), clamp01(u1));
+      L = lum([c[0] * look.landLight[0], c[1] * look.landLight[1], c[2] * look.landLight[2]]);
+    } else L = lum([0.24 * look.landLight[0], 0.215 * look.landLight[1], 0.14 * look.landLight[2]]);
+    // a rectangle that holds one ink (a title) decides it for the others while it is up: one ink for the land, so
+    // no rectangle is held dark beside one held light
+    const held = calm.find((c) => c.rect && c.want > 0 && (c.rect.ink === 'dark' || c.rect.ink === 'light'));
+    if (held) landInkDark = held.rect!.ink === 'dark';
+    // otherwise by the ground's own light alone (no memory: the same ink whichever way the page was scrolled). The
+    // line is set between the room's grounds, not at the middle of the two inks' reach: the ridge's dark hillside
+    // (about 0.11 by its afternoon) takes the light ink; the river's and the flat's sage (0.15 to 0.18) the dark
+    else landInkDark = L >= 0.135;
+    landL = L;
   }
 
   function announce(look: Look): void {
-    if (look.ink !== lastInk) {
-      lastInk = look.ink;
-      canvas.parentElement?.style.setProperty('--range-ink', look.ink);
-    }
-    if (look.inkSky !== lastInkSky) {
-      lastInkSky = look.inkSky;
-      canvas.parentElement?.style.setProperty('--range-ink-sky', look.inkSky);
+    const set = (name: string, value: string) => inkTarget?.style.setProperty(name, value);
+    if (look.ink !== lastInk) set('--range-ink', (lastInk = look.ink));
+    if (look.inkSky !== lastInkSky) set('--range-ink-sky', (lastInkSky = look.inkSky));
+    const il = landInkDark ? INK_DARK : INK_LIGHT;
+    if (il !== lastInkLand) set('--range-ink-land', (lastInkLand = il));
+    const it = lapse ? (LAPSES[lapse].title.ink === 'dark' ? INK_DARK : INK_LIGHT) : '';
+    if (it !== lastInkTitle) {
+      lastInkTitle = it;
+      if (it) set('--range-ink-title', it);
     }
     opts.onInstant?.(look.ms, { az: look.sunAz, alt: look.sunAlt });
+  }
+
+  /** The state every draw of this frame shares: eased values, the pulls, the calm. Returns whether any is still moving. */
+  function step(now: number, look: Look): boolean {
+    let moving = false;
+    const ease = (t: number) => t * t * (3 - 2 * t);
+    // the land
+    if (stretchShare !== stretchWant) {
+      const t = clamp01((now - shareStart) / LAND_MS);
+      stretchShare = shareFrom + (stretchWant - shareFrom) * ease(t);
+      if (t >= 1) stretchShare = stretchWant;
+      else moving = true;
+    }
+    if (rowB !== rowA) {
+      rowMix = clamp01((now - rowStart) / LAND_MS);
+      if (rowMix >= 1) {
+        rowA = rowB;
+        rowMix = 0;
+      } else moving = true;
+    }
+    if (held !== heldWant) {
+      const t = clamp01((now - heldStart) / 1500);
+      held = heldFrom + (heldWant - heldFrom) * ease(t);
+      if (t >= 1) held = heldWant;
+      else moving = true;
+    }
+    // calm
+    landInk(look);
+    if ((landInkDark ? 1 : 0) !== inkWant) {
+      inkWant = landInkDark ? 1 : 0;
+      inkFrom = inkK;
+      inkStart = now;
+      if (!shown || isStill() || !visible) inkK = inkWant;
+    }
+    if (inkK !== inkWant) {
+      const t = clamp01((now - inkStart) / SWITCH_MS);
+      inkK = inkFrom + (inkWant - inkFrom) * ease(t);
+      if (t >= 1) inkK = inkWant;
+      else moving = true;
+    }
+    const sx = canvas.width / cssW;
+    const sy = canvas.height / cssH;
+    for (let i = 0; i < 2; i++) {
+      const c = calm[i];
+      if (c.k !== c.want) {
+        const t = clamp01((now - c.start) / CALM_MS);
+        c.k = c.from + (c.want - c.from) * ease(t);
+        if (t >= 1) c.k = c.want;
+        else moving = true;
+      }
+      const r = c.rect;
+      if (!r || c.k <= 0) {
+        calmData.set([0, 0, 0, 0], i * 4);
+        calmB.set([1, 0, 1, 1], i * 4);
+        continue;
+      }
+      calmData.set([r.x * sx, r.y * sy, (r.x + r.w) * sx, (r.y + r.h) * sy], i * 4);
+      const skyDark = r.ink === 'light' ? 0 : r.ink === 'dark' ? 1 : look.inkSky === '#0f1828' ? 1 : 0;
+      const landDark = r.ink === 'light' ? 0 : r.ink === 'dark' ? 1 : inkK;
+      calmB.set([(r.feather ?? 140) * sx, c.k, skyDark, landDark], i * 4);
+    }
+    // pulls
+    for (let i = pulls.length - 1; i >= 0; i--) if (now - pulls[i].released >= PULL_RELEASE_MS) pulls.splice(i, 1);
+    let next = Infinity;
+    pulls.forEach((p, i) => {
+      const [h, k] = pullState(p, now);
+      const [height, width] = pullSize(p, now);
+      pullData.set([p.x * sx, height * h * sy, width * sx, p.seed], i * 4);
+      pullK[i] = k;
+      const rising = !p.still && now - p.born < PULL_UP_MS;
+      const growing = p.hover && now < p.released && (height < p.height || width < p.width);
+      const going = now >= p.released;
+      if (rising || growing || going) moving = true;
+      else next = Math.min(next, p.released);
+    });
+    // nothing moving but a pull is held: wake when it is due to let go
+    clearTimeout(wakeTimer);
+    if (!moving && next < Infinity) wakeTimer = window.setTimeout(() => ((dirty = true), kick()), Math.max(0, next - now) + 4);
+    return moving;
   }
 
   /** One frame. Returns whether another is wanted. */
@@ -635,57 +1098,67 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     const yaw = view().yaw;
     const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
     lastNow = now;
+    const still = isStill();
 
+    // the scene as it is now: a replay on its clock, or an instant held
+    let a: Shot;
+    let b: { shot: Shot; k: number } | null = null;
+    let playing = false;
     if (lapse && !Number.isFinite(pinT)) {
       const L = LAPSES[lapse];
       const pin = pinLapse && pinLapse[1] === lapse ? clamp01(Number(pinLapse[2])) : null;
-      if (pin !== null || isStill()) {
-        if (!dirty) return false;
-        instant = pin !== null ? L.from + (L.to - L.from) * pin : L.still;
-        const look = lookAt(instant, yaw);
-        draw(look, 1);
-        announce(look);
-        dirty = false;
-        return false;
-      }
-      clock += dt;
-      if (clock >= L.seconds + LOOP_FADE_S) clock -= L.seconds + LOOP_FADE_S;
-      if (clock <= L.seconds) {
-        instant = L.from + (L.to - L.from) * (clock / L.seconds);
-        const look = lookAt(instant, yaw);
-        draw(look, 1);
-        announce(look);
+      const up = (c: number) => (lapse === 'stretch' ? stretchUp(c) : NO_UP);
+      if (pin !== null) {
+        clock = pin * L.seconds;
+        instant = L.from + (L.to - L.from) * pin;
+        a = { ms: instant, up: up(clock) };
+      } else if (still) {
+        instant = L.still;
+        a = { ms: instant, up: up(L.stillClock ?? 0) };
       } else {
-        // the loop: the last frame, and the first coming up over it
-        const kf = (clock - L.seconds) / LOOP_FADE_S;
-        draw(lookAt(L.to, yaw), 1);
-        const first = lookAt(L.from, yaw);
-        draw(first, kf * kf * (3 - 2 * kf));
-        announce(kf > 0.5 ? first : lookAt(L.to, yaw));
+        clock += dt;
+        if (clock >= L.seconds + LOOP_FADE_S) clock -= L.seconds + LOOP_FADE_S;
+        if (clock <= L.seconds) {
+          instant = L.from + (L.to - L.from) * (clock / L.seconds);
+          a = { ms: instant, up: up(clock) };
+        } else {
+          // the loop: the last frame, and the first coming up over it
+          const kf = (clock - L.seconds) / LOOP_FADE_S;
+          a = { ms: L.to, up: up(L.seconds) };
+          b = { shot: { ms: L.from, up: up(0) }, k: kf * kf * (3 - 2 * kf) };
+          instant = kf > 0.5 ? L.from : L.to;
+        }
+        playing = true;
       }
-      dirty = false;
-      return true;
-    }
+    } else a = { ms: instant, up: NO_UP };
 
-    // held at an instant; a change of instant is a short cross-fade
-    if (from !== null) {
-      const kf = clamp01((now - fadeStart) / 900);
-      draw(lookAt(from, yaw), 1);
-      const look = lookAt(instant, yaw);
-      draw(look, kf * kf * (3 - 2 * kf));
-      if (kf >= 1) {
-        from = null;
-        announce(look);
+    const look = lookAt(a.ms, yaw);
+    const moving = step(now, look);
+
+    // a switch (an instant to another, a part's instant to a replay and back): the last thing shown fades into this
+    if (from) {
+      const kf = still ? 1 : clamp01((now - fadeStart) / SWITCH_MS);
+      if (kf < 1) {
+        draw(from, lookAt(from.ms, yaw), 1);
+        draw(a, look, kf * kf * (3 - 2 * kf));
+        if (kf > 0.5) announce(look);
+        last = a;
+        dirty = false;
+        return true;
       }
-      dirty = false;
-      return from !== null;
+      from = null;
+      dirty = true;
     }
-    if (!dirty) return false;
-    const look = lookAt(instant, yaw);
-    draw(look, 1);
-    announce(look);
+    if (!playing && !moving && !dirty) return false;
+    draw(a, look, 1);
+    if (b) {
+      const first = lookAt(b.shot.ms, yaw);
+      draw(b.shot, first, b.k);
+      announce(b.k > 0.5 ? first : look);
+    } else announce(look);
+    last = b && b.k > 0.5 ? b.shot : a;
     dirty = false;
-    return false;
+    return playing || moving;
   }
 
   function tick(now: number): void {
@@ -704,6 +1177,14 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   }
   function kick(): void {
     if (!raf && !destroyed && visible && !document.hidden && gl) raf = requestAnimationFrame(tick);
+  }
+  /** begin a switch from whatever was last drawn */
+  function switchFrom(): void {
+    if (last && shown && !isStill()) {
+      // a switch during a switch: go on from the newer of the two
+      from = last;
+      fadeStart = performance.now();
+    }
   }
 
   // ---- the peak finder
@@ -728,12 +1209,38 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     }
     return best;
   };
-  const onMove = (ev: PointerEvent) => {
+  /** is the point on a named summit (where a click belongs to the finder, not the pull) */
+  const onSummit = (x: number, y: number): boolean => {
+    const v = view();
+    for (const p of PEAKS) {
+      const px = ((p.bearing_deg - v.yaw) / v.hfov + 0.5) * cssW;
+      const py = v.horizonY - p.angle_deg * v.pxPerDegY;
+      if (Math.abs(x - px) < 26 && y > py - 30 && y < py + 34) return true;
+    }
+    return false;
+  };
+  const hideFinder = () => {
+    if (finderEl) finderEl.style.opacity = '0';
+  };
+  function ensureFinder(): void {
+    if (finderEl || !host) return;
+    finderEl = document.createElement('div');
+    finderEl.setAttribute('aria-hidden', 'true');
+    finderEl.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;color:var(--range-ink,#101a2c);z-index:2;overflow:hidden';
+    finderLine = document.createElement('i');
+    finderLine.style.cssText = 'position:absolute;left:0;top:0;width:1px;background:currentColor;opacity:.85';
+    finderText = document.createElement('span');
+    finderText.style.cssText =
+      "position:absolute;left:0;top:0;white-space:nowrap;font:400 13px/1 ui-sans-serif,system-ui,-apple-system,'Helvetica Neue',sans-serif;letter-spacing:.01em";
+    finderEl.append(finderLine, finderText);
+    host.append(finderEl);
+  }
+  function showFinder(x0: number, y0: number): void {
+    ensureFinder();
     if (!finderEl || !finderLine || !finderText) return;
-    const r = canvas.getBoundingClientRect();
-    const p = ev.pointerType === 'touch' ? null : peakAt(ev.clientX - r.left, ev.clientY - r.top);
+    const p = peakAt(x0, y0);
     if (!p) {
-      finderEl.style.opacity = '0';
+      hideFinder();
       return;
     }
     const v = view();
@@ -746,25 +1253,69 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     const leftSide = x > cssW - 280;
     finderText.style.transform = `translate(${Math.round(x + (leftSide ? -8 : 8))}px, ${Math.round(y - lift - 7)}px)` + (leftSide ? ' translateX(-100%)' : '');
     finderEl.style.opacity = '1';
+  }
+
+  // ---- the pointer: one listener on the window (the canvas may lie behind a page and never be the target)
+  /** the point on the canvas if the pointer there is the ground's: on the canvas, and on nothing that answers it itself */
+  const groundPoint = (clientX: number, clientY: number, target: EventTarget | null): [number, number] | null => {
+    if (destroyed || !visible || !shown) return null;
+    const t = target instanceof Element ? target : null;
+    if (t && t.closest(ignore)) return null;
+    const r = canvas.getBoundingClientRect();
+    const x = clientX - r.left;
+    const y = clientY - r.top;
+    if (x < 0 || y < 0 || x >= r.width || y >= r.height) return null;
+    return [x, y];
+  };
+  let rest: Pull | null = null;
+  let restTimer = 0;
+  let restAt: [number, number] = [0, 0];
+  const letGoRest = () => {
+    clearTimeout(restTimer);
+    if (rest) {
+      rest.released = Math.min(rest.released, performance.now());
+      rest = null;
+      dirty = true;
+      kick();
+    }
+  };
+  const onMove = (ev: PointerEvent) => {
+    if (!finderOn && !pullOn) return;
+    const p = ev.pointerType === 'touch' ? null : groundPoint(ev.clientX, ev.clientY, ev.target);
+    if (finderOn) {
+      if (p) showFinder(p[0], p[1]);
+      else hideFinder();
+    }
+    if (!pullOn) return;
+    // a pointer that rests on the ground starts a slow pull; moving off lets it go
+    if (rest && (!p || Math.hypot(p[0] - restAt[0], p[1] - restAt[1]) > REST_NEAR)) letGoRest();
+    clearTimeout(restTimer);
+    if (p && !rest && !isStill() && !(finderOn && onSummit(p[0], p[1]))) {
+      restAt = p;
+      restTimer = window.setTimeout(() => {
+        rest = addPull(restAt[0], restAt[1], true);
+      }, REST_MS);
+    }
   };
   const onLeave = () => {
-    if (finderEl) finderEl.style.opacity = '0';
+    hideFinder();
+    letGoRest();
   };
-  const host = canvas.parentElement;
-  if ((opts.finder ?? mode === 'passage') && host) {
-    finderEl = document.createElement('div');
-    finderEl.setAttribute('aria-hidden', 'true');
-    finderEl.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;color:var(--range-ink,#101a2c);z-index:2;overflow:hidden';
-    finderLine = document.createElement('i');
-    finderLine.style.cssText = 'position:absolute;left:0;top:0;width:1px;background:currentColor;opacity:.85';
-    finderText = document.createElement('span');
-    finderText.style.cssText =
-      "position:absolute;left:0;top:0;white-space:nowrap;font:400 13px/1 ui-sans-serif,system-ui,-apple-system,'Helvetica Neue',sans-serif;letter-spacing:.01em";
-    finderEl.append(finderLine, finderText);
-    host.append(finderEl);
-    host.addEventListener('pointermove', onMove);
-    host.addEventListener('pointerleave', onLeave);
-  }
+  const onClick = (ev: MouseEvent) => {
+    if (!pullOn || ev.defaultPrevented || ev.button !== 0) return;
+    const p = groundPoint(ev.clientX, ev.clientY, ev.target);
+    if (!p) return;
+    const sel = typeof getSelection === 'function' ? getSelection() : null;
+    if (sel && !sel.isCollapsed) return;
+    if (finderOn && onSummit(p[0], p[1])) return;
+    // the click takes over from the resting pull under it
+    letGoRest();
+    addPull(p[0], p[1], false);
+  };
+  window.addEventListener('pointermove', onMove, { passive: true });
+  window.addEventListener('click', onClick);
+  document.documentElement.addEventListener('pointerleave', onLeave);
+  window.addEventListener('blur', onLeave);
 
   // ---- what wakes it
   const ro = new ResizeObserver(() => {
@@ -795,8 +1346,82 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     size();
     kick();
   });
+  // transparent until the first frame is in it (never an empty, black canvas)
   canvas.style.transition = 'opacity .5s ease';
   canvas.style.opacity = '0';
+
+  let landPinned = false;
+  const setLand: Range['setLand'] = (land, part) => {
+    if (landPinned) return; // ?land= holds one row for a capture
+    const now = performance.now();
+    const live = shown && !isStill() && visible;
+    let want = 1;
+    let row = rowB;
+    if (land === 'soft') want = 0;
+    else if (land === 'stretch') row = Math.max(0, LAND_PARTS.indexOf(part ?? 'flat'));
+    else {
+      // a row of the page's own, in the custom row
+      const rows = landRows();
+      for (let i = 0; i < ROW_N; i++) {
+        const c = land((i + 0.5) / ROW_N);
+        rows.sharp.set([c[0], c[1], c[2], 255], (ROW_CUSTOM * ROW_N + i) * 4);
+      }
+      blurRow(ROW_CUSTOM);
+      uploadRows();
+      row = ROW_CUSTOM;
+    }
+    landName = land === 'soft' ? 'soft' : land === 'stretch' ? (part ?? 'flat') : 'custom';
+    if (want !== stretchWant) {
+      stretchWant = want;
+      shareFrom = stretchShare;
+      shareStart = now;
+      if (!live) stretchShare = want;
+    }
+    if (want && row !== rowB) {
+      if (!live || stretchShare === 0) {
+        // nothing of the old row is on screen: no crossing
+        rowA = rowB = row;
+        rowMix = 0;
+      } else {
+        // (a change during a change: the row that was coming is taken as come)
+        rowA = rowB;
+        rowB = row;
+        rowMix = 0;
+        rowStart = now;
+      }
+    }
+    dirty = true;
+    kick();
+  };
+
+  if (pinLand === 'soft') setLand('soft');
+  else if (pinLand && (LAND_PARTS as readonly string[]).includes(pinLand)) setLand('stretch', pinLand as LandPart);
+  else if (opts.land && opts.land !== 'soft') setLand('stretch', opts.land);
+  landPinned = pinLand === 'soft' || (!!pinLand && (LAND_PARTS as readonly string[]).includes(pinLand));
+  if (pinPull) {
+    // a pull held that many seconds in, for a capture
+    const now = performance.now();
+    const p: Pull = { x: Number(pinPull[1]), height: 0, width: 62, seed: 37, born: now, released: Infinity, hover: false, still: false };
+    pulls.push(p);
+    const t = Number(pinPull[2]) * 1000;
+    const fix = () => {
+      const n = performance.now();
+      p.height = view().landTopY * 0.64;
+      p.born = n - Math.min(t, PULL_UP_MS + PULL_HOLD_MS);
+      p.released = t > PULL_UP_MS + PULL_HOLD_MS ? n - (t - PULL_UP_MS - PULL_HOLD_MS) : Infinity;
+    };
+    // held at that moment: its clock is set back on every frame it is drawn
+    const hold = () => {
+      if (destroyed) return;
+      fix();
+      dirty = true;
+      kick();
+    };
+    ready.then(() => {
+      hold();
+      window.setInterval(hold, 250);
+    });
+  }
 
   return {
     ready,
@@ -804,54 +1429,71 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       if (Number.isFinite(pinT)) return;
       const ms = typeof when === 'string' ? localMs(when) : +when;
       if (!Number.isFinite(ms)) return;
-      if (lapse === null && gl && !dirty && Math.abs(ms - instant) > 1000 && !isStill()) {
-        from = instant;
-        fadeStart = performance.now();
-      }
+      if (lapse === null && Math.abs(ms - instant) <= 1000) return;
+      switchFrom();
       lapse = null;
       instant = ms;
       dirty = true;
       kick();
     },
     lapse(name) {
+      if (name === lapse) return;
+      switchFrom();
       lapse = name;
       clock = 0;
-      from = null;
       dirty = true;
       lastNow = 0;
       kick();
     },
-    setLand(land) {
-      if (land === 'soft') {
-        landMode = 0;
-      } else {
-        const n = 512;
-        const row = new Uint8Array(n * 4);
-        for (let i = 0; i < n; i++) {
-          const c = land((i + 0.5) / n);
-          row[i * 4] = c[0];
-          row[i * 4 + 1] = c[1];
-          row[i * 4 + 2] = c[2];
-          row[i * 4 + 3] = 255;
-        }
-        landRow = row;
-        landMode = 1;
-        uploadLand();
-      }
+    setLand,
+    setCalm(slot, rect) {
+      const c = calm[slot];
+      const now = performance.now();
+      const live = shown && !isStill() && visible;
+      if (rect) c.rect = rect;
+      c.from = c.k;
+      c.want = rect ? 1 : 0;
+      c.start = now;
+      if (!live) c.k = c.want;
       dirty = true;
       kick();
     },
+    pull(x, y) {
+      addPull(x, y, false);
+    },
+    setStretch(k) {
+      const want = clamp01(k);
+      if (want === heldWant) return;
+      heldFrom = held;
+      heldWant = want;
+      heldStart = performance.now();
+      if (!shown || isStill() || !visible) held = want;
+      dirty = true;
+      kick();
+    },
+    setFinder(on) {
+      finderOn = on;
+      if (!on) hideFinder();
+    },
     layout: view,
     peakAt,
-    stats: () => ({ draws, clock, instant }),
+    hit: (x, y, target) => {
+      const p = pullOn ? groundPoint(x, y, target ?? document.elementFromPoint(x, y)) : null;
+      return !!p && !(finderOn && onSummit(p[0], p[1]));
+    },
+    stats: () => ({ draws, clock, instant, pulls: pulls.length, pulled, lapse, land: landName, inkLand: landInkDark ? INK_DARK : INK_LIGHT, landL: Math.round(landL * 1000) / 1000 }),
     destroy() {
       destroyed = true;
       if (raf) cancelAnimationFrame(raf);
+      clearTimeout(wakeTimer);
+      clearTimeout(restTimer);
       ro.disconnect();
       io.disconnect();
       document.removeEventListener('visibilitychange', onVis);
-      host?.removeEventListener('pointermove', onMove);
-      host?.removeEventListener('pointerleave', onLeave);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('click', onClick);
+      document.documentElement.removeEventListener('pointerleave', onLeave);
+      window.removeEventListener('blur', onLeave);
       finderEl?.remove();
       gl?.getExtension('WEBGL_lose_context')?.loseContext();
       gl = null;
