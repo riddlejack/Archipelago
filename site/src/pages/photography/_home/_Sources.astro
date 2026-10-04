@@ -1,0 +1,154 @@
+---
+// The photography homepage's sources, after the index, in the look of a room's colophon (australia/_Colophon.astro):
+// what the map and the globe are drawn from, how the numbers are computed, where the grounds come from. It stands on
+// the index's ground (it is mounted in _Index.astro's slot).
+//
+// The notices are the pipeline's own, word for word (_atlas.json `attribution`, _globe.json `source`): they are shown
+// in every build. Every sentence around them is a draft of the homepage thread's: until SOURCES_APPROVED, the
+// sentences are shown in a local build only, under the site's draft badge (wyoming/_Draft.astro), and are absent
+// from a publish build. The numbers are _home.ts's, computed from the timeline.
+import { buildMode } from '../../../lib/content';
+import { milesText } from '../../../components/ledger/units';
+import { SHOW_STRAIGHT_LINE_TOTAL, journeyNumbers } from './_home';
+import atlas from './_atlas.json';
+import globe from './_globe.json';
+
+/** false keeps the sentences out of a published build, and behind the draft line in a local one. */
+const SOURCES_APPROVED = false;
+
+const local = buildMode(process.env.PUBLISH) === 'local';
+const words = SOURCES_APPROVED || local;
+const n = journeyNumbers();
+const total = milesText(n.totalKm).replace(" ", "\u00a0");
+
+// A notice is shown as written; an address inside it becomes a link, and nothing else about it changes.
+const linked = (text: string): { text: string; href?: string }[] =>
+  text
+    .split(/(https?:\/\/[^\s]*[^\s.,;)])/)
+    .filter(Boolean)
+    .map((part) => (/^https?:\/\//.test(part) ? { text: part, href: part } : { text: part }));
+const notices = (atlas.attribution as string[]).map((line) => linked(/[.!?]$/.test(line) ? line : `${line}.`));
+const land = `${globe.source.name} (${globe.source.licence})`;
+---
+
+<footer class="sources" data-home-sources aria-labelledby="home-sources-title">
+  <h2 id="home-sources-title">Sources</h2>
+  {!SOURCES_APPROVED && local && <p class="sources__badge" data-draft-badge>Draft text, not yet approved by Jack. Shown in local builds only.</p>}
+  <dl>
+    <div>
+      <dt>Map</dt>
+      <dd>
+        {words && <span class="sources__line">Drawn in code, centred on Vienna, so a straight line from Vienna is true to scale. Its coast and its heights are measured:</span>}
+        {
+          notices.map((parts) => (
+            <span class="sources__line" data-notice>
+              {parts.map((p) => (p.href ? <a href={p.href}>{p.text}</a> : p.text))}
+            </span>
+          ))
+        }
+      </dd>
+    </div>
+    {
+      words && (
+        <div>
+          <dt>Numbers</dt>
+          <dd>
+            Computed from my travel timeline: {n.nights} nights in the semester, {n.nightsAway} away from Vienna.
+            {SHOW_STRAIGHT_LINE_TOTAL
+              ? ` The miles are straight lines over the Earth, not the routes I flew; the trips add up to at least ${total}.`
+              : ' The miles are straight lines over the Earth, not the routes I flew.'}
+          </dd>
+        </div>
+      )
+    }
+    <div>
+      <dt>Globe</dt>
+      <dd>
+        {words && <span class="sources__line">Drawn in code; it turns to each place and draws the straight line there from Vienna. Its land:</span>}
+        <span class="sources__line" data-notice>{land}.</span>
+      </dd>
+    </div>
+    {
+      words && (
+        <div>
+          <dt>Grounds</dt>
+          <dd>Computed from the photographs: each stands on its own colours, read from its edge at the height they occur and darkened until the type reads on them.</dd>
+        </div>
+      )
+    }
+  </dl>
+  <p class="sources__home"><a href="/">Jack Riddle</a></p>
+</footer>
+
+<style>
+  /* A room's colophon (australia/_Colophon.astro), on the page's margins. */
+  .sources {
+    margin: 0 var(--margin, 28px);
+    padding: 28px 0 56px;
+    border-top: 1px solid color-mix(in oklab, var(--ink, #ebe7e0) 14%, transparent);
+    color: var(--ink-muted, #a8a39a);
+    font: 400 12px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  h2 {
+    margin: 0 0 14px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  /* The site's draft badge (wyoming/_Draft.astro). */
+  .sources__badge {
+    display: inline-block;
+    margin: 0 0 14px;
+    padding: 2px 7px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+    font: 11.5px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  dl {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    max-width: 88ch;
+  }
+  dl div {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 16px;
+  }
+  dt {
+    color: var(--ink, #ebe7e0);
+  }
+  dd {
+    margin: 0;
+  }
+  .sources__line {
+    display: block;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  a:hover,
+  a:focus-visible {
+    color: var(--ink, #ebe7e0);
+  }
+  a:focus-visible {
+    outline: 2px solid var(--ink, #ebe7e0);
+    outline-offset: 3px;
+  }
+  .sources__home {
+    margin: 28px 0 0;
+  }
+  @media (max-width: 959px) {
+    .sources {
+      margin: 0 16px;
+      padding: 24px 0 48px;
+    }
+    dl div {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+</style>

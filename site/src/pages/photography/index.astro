@@ -4,6 +4,8 @@
 // each cover's place and measures it from Vienna. The atlas, the index and the sources mount below it at #atlas.
 // Everything shown comes from _home/_home.ts.
 import Globe from './_home/_Globe.astro';
+import Index from './_home/_Index.astro';
+import Sources from './_home/_Sources.astro';
 import Stage from './_home/_Stage.astro';
 import Viewer from './_home/_Viewer.astro';
 import { PLACES } from './_home/_home';
@@ -30,6 +32,9 @@ const globePlaces = PLACES.map((p) => ({ id: p.id as string, name: p.name, lat: 
       <Globe slot="globe" places={globePlaces} origin={origin.id} place={first.cover.place} />
     </Stage>
     <div id="atlas"></div>
+    <Index>
+      <Sources />
+    </Index>
     <Viewer />
   </body>
 </html>
