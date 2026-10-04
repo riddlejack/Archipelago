@@ -1,0 +1,50 @@
+---
+// Lab: the climb, alone (High places room, piece 7). A screen of dark ground, the scene (a band 3.1 screens
+// long with one screen held in it), then the finished photograph full screen, so arriving and leaving can be
+// judged. The scene is _HighPlacesClimb.astro, mounted through the call the room will use (mount in
+// _high-places-climb.ts); its records are written by pipeline/high_places_climb.py into
+// src/atmosphere/records/generated/high-places/.
+// Debug: ?climb=<0..1> | top | still, &swan=1, &cap=<MP>, &at=<seconds>, &tier=0..4, &climblog.
+import HighPlacesClimb from './_HighPlacesClimb.astro';
+import { content } from '../../lib/content';
+
+const photo = content.photos.find((p) => p.id === 'hallstatt-apr-20250427-001');
+const sizes = photo?.renditions.sizes ?? [];
+const srcset = sizes.map((s) => `${s.avif} ${s.w}w`).join(', ');
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>The climb (lab)</title>
+    <style>
+      html, body { margin: 0; background: #0b0d12; }
+      body { font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; color: #7d8a8c; }
+      .ground { box-sizing: border-box; height: 100vh; padding: 24px; }
+      .ground p { max-width: 62ch; margin: 0 0 0.6em; }
+      .ground .draft { display: inline-block; padding: 3px 8px; border: 1px dashed currentColor; border-radius: 3px; }
+      .photo { height: 100vh; margin: 0; background: #0c0c0b; }
+      .photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    </style>
+  </head>
+  <body>
+    <div class="ground">
+      <p>Lab: the climb. The evening of 27 April would end here, in the blue hour; the night is the next screen down.</p>
+      <p class="draft">Draft text, not yet approved by Jack: the scene's title and its two lines.</p>
+    </div>
+    <HighPlacesClimb />
+    <figure class="photo">
+      {photo && <img src={sizes.at(-1)?.avif} srcset={srcset} sizes="100vw" alt="Cygnus and the Milky Way over the ridge across the lake, a spruce at the right, from the Salzbergbahn's top station at 00:42 on 28 April 2025" loading="lazy" decoding="async" />}
+    </figure>
+    <div class="ground">
+      <p>The climb's story and its ledger would follow here.</p>
+    </div>
+    <script>
+      import { mount } from './_high-places-climb';
+      const el = document.querySelector<HTMLElement>('[data-climb]');
+      if (el) (window as unknown as { __climbHandle: unknown }).__climbHandle = mount(el);
+    </script>
+  </body>
+</html>
