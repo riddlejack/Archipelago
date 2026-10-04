@@ -1,0 +1,105 @@
+---
+// Lab: the Sand to sea room's greening passage, alone (brief item 7). A screen of the desert act's flat sand ground,
+// then the passage (the ground from above that the page scrolls over: dry sand, rain, green, sea), then a screen of
+// the Mallorca act's flat sea ground. Three grey rectangles stand for the Barcelona photographs in the rain. The
+// ground is mounted through the same calls the room will use (_sand-to-sea-greening.ts).
+// Debug: ?stage=<0..1> scrolls to that point of the passage; ?t=<s> pins the clock; ?tier=<0..4>; ?still; ?perf.
+import { SAND_TOP, SEA_DEEP, PASSAGE_SCREENS, PHOTO_ROW_U, MARKS, WORDS, TITLE_WINDOW, inkAt } from './_sand-to-sea-greening';
+const marks = MARKS.map((m) => ({ ...m, text: WORDS.mark(m.name, m.ndvi), ink: inkAt(m.u) }));
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>The greening (lab)</title>
+    <style is:global>astro-dev-toolbar { display: none !important; }</style>
+    <style define:vars={{ top: SAND_TOP, deep: SEA_DEEP, len: `${PASSAGE_SCREENS * 100}vh`, row: `${PHOTO_ROW_U * 100}vh`, ttop: `${TITLE_WINDOW.in0 * 100 + 16}vh`, tlen: `${(TITLE_WINDOW.out1 - TITLE_WINDOW.in0 + 1) * 100}vh` }}>
+      html, body { margin: 0; background: var(--deep); }
+      body { font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; }
+
+      .ground-host { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+      .block { position: relative; z-index: 1; }
+      .desert { height: 100vh; background: var(--top); color: #6b4a26; padding: 24px 24px 24px 380px; box-sizing: border-box; }
+      .passage { height: var(--len); }
+      .sea { height: 100vh; background: var(--deep); color: #8fb0d0; padding: 24px 24px 24px 380px; box-sizing: border-box; }
+      .row {
+        position: absolute; top: var(--row); left: 50%; transform: translateX(-50%);
+        width: min(1610px, calc(100vw - 64px)); display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 12px;
+      }
+      .row figure { margin: 0; aspect-ratio: 3 / 2; background: #8a8c8e; display: flex; align-items: flex-end; }
+      .row figcaption { padding: 8px 10px; color: #f1f1f1; font-size: 12px; }
+      .mark { position: absolute; right: 64px; transform: translateY(-50%); display: flex; align-items: center; gap: 10px; font: 600 12px/1.2 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; }
+      .mark::before { content: ''; width: 36px; height: 1px; background: currentColor; opacity: 0.8; }
+      /* the title's track: from where the title window opens (the title then 16vh down the screen) to a screen past where
+         it closes; the title sticks at 16vh along it, so it holds still in the window while its stretch passes, and stays
+         put (unseen) a screen longer, for its time-held fade after a fling */
+      .title-track { position: absolute; left: 0; right: 0; top: var(--ttop); height: var(--tlen); pointer-events: none; }
+      .title { position: sticky; z-index: 2; top: 16vh; margin-left: max(380px, calc(50vw - 805px + 40px)); width: min(560px, calc(100vw - 32px)); pointer-events: none; opacity: 0; visibility: hidden; }
+      /* held in the window for its time after a fling carries the page past its track */
+      .title.is-held { position: fixed; left: 0; }
+      .title__heading { margin: 0 0 14px; font: 400 clamp(44px, 4.6vw, 76px) / 1.02 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; letter-spacing: -0.01em; }
+      .title__line { margin: 0 0 12px; max-width: 46ch; font: 400 17px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
+      .title__readout { margin: 0; font: 500 12px/1.4 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; opacity: 0.95; }
+      .draft { position: fixed; z-index: 5; left: 8px; bottom: 8px; padding: 3px 8px; font: 600 11px/1.3 ui-sans-serif, system-ui, sans-serif; color: #5a3c00; background: #ffd88a; border-radius: 3px; }
+      @media (max-width: 959px) {
+        .desert, .sea { padding-left: 16px; }
+        .title { margin-left: 16px; margin-right: 16px; top: 10vh; }
+        .mark { right: 16px; transition: opacity 0.25s; }
+        :global(html.greening-title-on) .mark { opacity: 0; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="ground-host"></div>
+    <div class="block desert">Lab: the greening. The desert act would end here, on this ground.</div>
+    <section class="block passage" id="barcelona" aria-label="The greening: sand, rain, green and sea, drawn from above">
+      <div class="row">
+        <figure data-room-photo><figcaption>DSC_0953 · 7 March 2025</figcaption></figure>
+        <figure data-room-photo><figcaption>DSC_1614 · 9 March 2025</figcaption></figure>
+        <figure data-room-photo><figcaption>DSC_1636 · 9 March 2025</figcaption></figure>
+      </div>
+      {marks.map((m) => <p class="mark" style={`top: ${m.u * 100}vh; color: ${m.ink}`}>{m.text}</p>)}
+      <div class="title-track">
+      <div class="title" data-announce>
+        <h2 class="title__heading">{WORDS.title}</h2>
+        <p class="title__line">{WORDS.line}</p>
+        <p class="title__readout" data-readout></p>
+      </div>
+      </div>
+    </section>
+    <div class="block sea">Mallorca would begin here, on this ground.</div>
+    <p class="draft">Draft words</p>
+    <script>
+      import { mountGreening, mountGreeningTitle, PASSAGE_SCREENS, WORDS } from './_sand-to-sea-greening';
+      const host = document.querySelector<HTMLElement>('.ground-host')!;
+      const passage = document.querySelector<HTMLElement>('.passage')!;
+      const title = document.querySelector<HTMLElement>('.title')!;
+      const readout = title.querySelector<HTMLElement>('[data-readout]')!;
+      // the passage's page offset, measured on load and resize (no layout reads while scrolling)
+      let pageTop = 0;
+      const measure = () => { pageTop = passage.getBoundingClientRect().top + scrollY; };
+      measure();
+      addEventListener('resize', measure);
+      const getTop = () => pageTop - scrollY;
+      const q = new URLSearchParams(location.search);
+      const stage = q.get('stage');
+      if (stage != null && stage !== '') {
+        history.scrollRestoration = 'manual';
+        scrollTo({ top: pageTop + Math.min(1, Math.max(0, parseFloat(stage))) * (PASSAGE_SCREENS - 1) * innerHeight, behavior: 'instant' });
+      }
+      let lastHour = -1;
+      const g = mountGreening(host, {
+        getTop,
+        onFrame: (r) => {
+          const h = Math.floor(r.hour);
+          if (h !== lastHour) { lastHour = h; readout.textContent = WORDS.readout(h, r.inches); }
+        },
+      });
+      new IntersectionObserver(([e]) => g.setVisible(e.isIntersecting), { rootMargin: '2px 0px' }).observe(passage);
+      mountGreeningTitle(title, () => -getTop() / innerHeight);
+      (window as unknown as { __lab: unknown }).__lab = { g, pageTop: () => pageTop };
+    </script>
+  </body>
+</html>
