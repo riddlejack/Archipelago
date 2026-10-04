@@ -295,20 +295,22 @@ const held = new Set<PhotoName>(HOLD);
  * A band of the section's ground alone, with no photograph in it, after the row that starts with `after` (the slot
  * is filled in _HolyCities.astro; the scene is _light.ts's): the nave by candlelight between the Holy Sepulchre's rows.
  */
-export const BANDS: Readonly<Record<string, { after: PhotoName; name: string }>> = {
-  'holy-sepulchre': { after: 'goldWindow', name: 'nave' },
-  'western-wall': { after: 'soldier', name: 'stone' }, // the Wall's stone seen whole between its two rows
+export const BANDS: Readonly<Record<string, readonly { after: PhotoName; name: string }[]>> = {
+  'holy-sepulchre': [{ after: 'goldWindow', name: 'nave' }],
+  'western-wall': [{ after: 'soldier', name: 'stone' }], // the Wall's stone seen whole between its two rows
+  // the square's paving with palms standing in it: after the cardinals, and after the row of three (_palms.ts)
+  'palm-sunday': [{ after: 'cardinals', name: 'palms-a' }, { after: 'cameraman', name: 'palms-b' }],
 };
 
 /** A group's rows as room items, the held photographs left out (their row closes up): one photograph spans the column. */
 function rowItems(rows: RowGroup['rows'], anchor?: string): RoomItem[] {
-  const band = anchor ? BANDS[anchor] : undefined;
+  const bands = (anchor ? BANDS[anchor] : undefined) ?? [];
   return rows
     .map((r) => r.filter((n) => !held.has(n)))
     .filter((r) => r.length > 0)
     .flatMap((r): RoomItem[] => [
       r.length === 1 ? { kind: 'photo', id: PHOTO[r[0]] } : { kind: 'row', maxVh: ROW_MAX_VH[r[0]] ?? ROW_SPAN_VH, cells: r.map((n) => ({ id: PHOTO[n] })) },
-      ...(band && r[0] === band.after ? [{ kind: 'slot', name: band.name } as RoomItem] : []),
+      ...bands.filter((b) => r[0] === b.after).map((b) => ({ kind: 'slot', name: b.name }) as RoomItem),
     ]);
 }
 
@@ -326,8 +328,12 @@ function rowItems(rows: RowGroup['rows'], anchor?: string): RoomItem[] {
 const BLACK: Oklch = { l: 0, c: 0, h: 0 };
 const ON_BLACK = new Set(['opener', 'jerusalem', 'holy-sepulchre']);
 const LIGHT = new Set(['western-wall', 'vatican', 'palm-sunday']);
-/** The gap before a section, in vh: the door passage out to the Wall is 3.4 screens (_wall.ts's timeline); none before #threshold. */
-const GAP_VH: Record<string, number> = { threshold: 0, 'western-wall': 340 };
+/**
+ * The gap before a section, in vh: the door passage out to the Wall is 3.4 screens (_wall.ts's timeline); none before
+ * #threshold. Before the dome: a plain screen, a PLACEHOLDER until the dome's passage is mounted (Palm Sunday's
+ * ground fades into the room's day ground above it, _palms.ts, and the room takes that to its dark through the gap).
+ */
+const GAP_VH: Record<string, number> = { threshold: 0, 'western-wall': 340, 'st-peters-dome': 100 };
 const GAP_SLOT: Record<string, string> = { 'western-wall': 'wall' };
 const ground = (id: string): Pick<RoomSection, 'ground' | 'groundColor' | 'gap'> => ({
   ground: LIGHT.has(id) ? 'light' : 'dark',
@@ -336,9 +342,9 @@ const ground = (id: string): Pick<RoomSection, 'ground' | 'groundColor' | 'gap'>
 });
 
 /** The passages that open a section, by its anchor (the slot is filled in _HolyCities.astro; the scene is _light.ts's). */
-export const PASSAGES: Readonly<Record<string, string>> = { jerusalem: 'lights' };
+export const PASSAGES: Readonly<Record<string, string>> = { jerusalem: 'lights', vatican: 'palms' };
 /** Sections whose label is said by the title of the passage into them: no label is printed; the anchors stay. */
-const TITLED_BY_PASSAGE = new Set(['jerusalem', 'holy-sepulchre', 'western-wall']);
+const TITLED_BY_PASSAGE = new Set(['jerusalem', 'holy-sepulchre', 'western-wall', 'vatican', 'palm-sunday']);
 const passageBefore = (anchor: string): RoomItem[] => (PASSAGES[anchor] ? [{ kind: 'slot', name: PASSAGES[anchor] }] : []);
 
 const slotsAfter = (anchor: string): RoomItem[] =>

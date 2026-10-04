@@ -1,7 +1,9 @@
 // Palm Sunday: the passage into the section (raised palms and olive branches coming up across the window in that
-// morning's wind) and the section's living ground (the square's paving under the moving shadows of fronds).
-// One 2D canvas, at most 2.5 megapixels, mounted with mountPalms(); the lab page is /lab/holy-cities-palms.
-// The fronds: _palms-fronds.ts. The sky, the colonnade and the paving: _palms-ground.ts. The wind: _palms-wind.ts.
+// morning's wind, the overcast sky and Bernini's colonnade behind them) and the section's living ground (the square's
+// paving under the cloud's drifting brightness, fronds moving in the rail column and in the bands between rows).
+// Mounted in the room by palmsGround() (one line in _light.ts) and on the lab page, /lab/holy-cities-palms, by
+// mountPalms(). The fronds: _palms-fronds.ts. The sky, the colonnade and the paving: _palms-ground.ts. The wind:
+// _palms-wind.ts.
 //
 // WHAT IS DRAWN FROM WHAT
 //   What is carried. Plain palm fronds, plaited straw-yellow palms and olive branches, each after Jack's frames of
@@ -16,75 +18,101 @@
 //     sideways part and nod away by the rest. Bend against speed is mine (BEND_AT_10_MPH, growing as speed to the
 //     power 1.5): no measurement of a held frond's deflection is behind it. Gust timing is drawn (a travelling field);
 //     the record has one gust figure an hour, not their moments.
-//   The light. The sun's direction and height for the minute of the photograph in view (_sun.ts through the page).
-//     The fronds are lit from that side; on the paving their shadows lie toward the bearing opposite the sun, as long
-//     as the sun's height makes them. The record's cloud cover was 99 to 100 percent all morning and Jack's frames
-//     show a white sky: the light is flat and the shadows are drawn soft and pale for that, not as on a clear day.
-//   The sky and the colonnade behind: after rome-first-20250413-009, out of focus.
+//   The light. The same record has cloud cover at 99 to 100 percent all morning (modelled) and Jack's frames show a
+//     white sky, so the morning is drawn overcast: no sun on anything and no shadow cast. The fronds are lit from the
+//     whole sky (a surface turned up is paler, one turned down deeper). On the paving the cloud's brightness drifts
+//     slowly the way the wind blew (drawn: the record gives cover, not the cloud's shapes or its speed). The sundial
+//     in the rail still shows the computed sun: it was there, behind the cloud.
+//   The sky and the colonnade behind: after rome-first-20250413-009 (see _palms-ground.ts for what is drawn and the
+//     sources for the colonnade's parts).
 //   The paving: sampietrini and radiating travertine bands (SOURCES), drawn from above, pale (see _palms-ground.ts).
 //
 // SOURCES (read October 4, 2026)
-//   Wind: Open-Meteo Historical Weather API, https://open-meteo.com/en/docs/historical-weather-api (the request is
-//     in _palms-wind.json); ERA5: Hersbach et al., Copernicus Climate Change Service, doi:10.24381/cds.adbb2d47.
+//   Wind and cloud: Open-Meteo Historical Weather API, https://open-meteo.com/en/docs/historical-weather-api (the
+//     request is in _palms-wind.json); ERA5: Hersbach et al., Copernicus Climate Change Service, doi:10.24381/cds.adbb2d47.
 //   Paving: "The paving is varied by radiating lines in travertine, to relieve what might otherwise be a sea of
 //     setts": Wikipedia, "St. Peter's Square", https://en.wikipedia.org/wiki/St._Peter%27s_Square ; the setts are
 //     sampietrini ("the pavement found in the historic district of Rome and in St. Peter's Square"): Wikipedia,
 //     "Sampietrini", https://en.wikipedia.org/wiki/Sampietrini . That they are dark is from Jack's own frames
 //     (rome-first-20250413-002, the ground at the frame's foot: 38,33,33). Their size here (12 cm) is my estimate
 //     from that frame, not a cited figure.
-//   The colonnade ("colossal Tuscan colonnades, four columns deep", statues over the cornice): the same Wikipedia page.
-//   The sun: _sun.ts (NOAA Solar Calculator, checked against the US Naval Observatory).
+//   The colonnade ("colossal Tuscan colonnades, four columns deep"; "140 over lifesize saints crown the cornice; the
+//     coats of arms are of Alexander VII"): the same English page; the entablature without triglyphs and a saint over
+//     each column: Italian Wikipedia, "Piazza San Pietro", https://it.wikipedia.org/wiki/Piazza_San_Pietro .
 //
-// THE PASSAGE, in screens of scroll since its top met the window's top (the page supplies this number):
-//   0 to 1.2   the fronds rise, a few and then the crowd (RISE); the stand-in stone gives way to the sky
-//   1.25 to 1.9 the title's stretch: the fronds under the title's box hold below it, the sky open behind the words
-//   1.95 to 2.35 those rise too: the window is full
-//   2.9 on     the scene is let go: sky and colonnade travel up with the page, the paving comes up under them, the
-//              fronds lower (the middle first) and lean out to the sides; a few stay, low, in the rail column and
-//              wherever the ground shows between rows of photographs
-//   Scroll only decides how far each frond has risen; sway, tremble, gusts and shadows run on the scene's own clock.
+// THE PASSAGE, by s = how far the top of its track has come up from the foot of the window, in screens (G: the
+//   track's length, PALMS_SCREENS):
+//   0 to 0.75    the first fronds come up from the window's foot under the last of the section above (in the room the
+//                Wall's stone is paling into the day over exactly this stretch, _wall.ts WASH); the sky and the
+//                colonnade come in behind them as the stone goes. No frond stands above the track's own top.
+//   0.75         the stone has gone: the fronds hold the lower third and more
+//   1.15 to 1.85 the title's stretch: the fronds under the title's box hold below it, the sky open behind the words
+//   1.95 to 2.4  those rise too: the window is full, and nothing is over the scene from here
+//   G - 0.6      the scene is let go: sky and colonnade travel up with the page, the paving comes up under them, the
+//                fronds lower (the middle first) and lean out to the sides; the rail's stay, low
+//   G            the first photograph's top meets the window's foot
+//   Scroll only decides how far each frond has risen; sway, tremble, gusts and the cloud run on the scene's own clock.
+//
+// HOW IT IS DRAWN
+//   The fronds are drawn every frame on 2D canvases at the screen's own pixels: the window is cut into upright strips
+//   of at most 2.5 megapixels each (four at 2000×1200 on a 2x screen, 1000×2400 canvas pixels each: 2 to a CSS pixel),
+//   and a frond is painted only into the strips it stands in. A strip with nothing in it is not touched. The colonnade
+//   is drawn once at the same density into its own band; the paving once per tile (2.5 megapixels each, travelling with
+//   the page); the sky is a gradient and two fields of cloud moved by the compositor, the cloud's brightness on the
+//   paving a third.
 //
 // HOUSE RULES KEPT
-//   Behind the photographs (the canvas is under the column); fronds are drawn only in the rail column and in open
-//   bands of ground, never in the gutters between photographs; the pointer does nothing over a photograph. Idle when
-//   the page says it is out of view or the tab is hidden. governor.ts tiers: 0 full (2.5 MP at most: at 2000×1200
-//   about one canvas pixel to a CSS pixel), 1 to 3 smaller, 4 the still frame. Reduced motion: the still frame (the
-//   fronds leaning in the mean wind, placed by scroll, nothing moving, no pointer).
+//   Behind the photographs; fronds are drawn only in the rail column and in open bands of ground, never in the
+//   gutters between photographs; the pointer does nothing over a photograph. No frond stands under the rail's text or
+//   the title (each is held below them by its own leaflets' reach). Idle when the page says it is out of view or the
+//   tab is hidden. governor.ts tiers: 0 full, 1 to 3 fewer pixels (1.5, 1.25 and 1 to a CSS pixel), 4 the still
+//   frame. Reduced motion: the still frame (the fronds leaning in the mean wind, placed by scroll, nothing moving, no
+//   pointer).
 //   Debug: ?p=0..1 pins the passage (0 its start, 1 the photographs arrived), ?t=<seconds> the clock (no loop),
-//   ?wind=<mph> the mean wind (gusts in the record's proportion), ?photo=<id> the sun and the hour, ?tier=0..4.
+//   ?wind=<mph> the mean wind (gusts in the record's proportion), ?photo=<id> the hour, ?tier=0..4.
 //   window.__palms: state(), move(x, y), click(x, y), render().
 import { governor } from '../../../components/room/governor';
-import { makeFrond, pose, paint, silhouette, rng, type Frond, type Kind, type Pose } from './_palms-fronds';
-import { skyScene, drawPaving, GROUND_HAZE, STONE, PX_PER_M, type Band, type Rect } from './_palms-ground';
+import { makeFrond, pose, paint, rng, BOX, type Frond, type Kind, type Pose } from './_palms-fronds';
+import { colonnade, cloudField, drawPaving, SKY_CSS, COLONNADE_BAND, PX_PER_M, type Band, type Rect } from './_palms-ground';
 import { windAt, MPH, type WindNow } from './_palms-wind';
+import type { LightContext, LightHandle } from './_light';
 
 /** The way the passage's view looks, degrees clockwise from north: across the square to its northern colonnade. */
 export const VIEW_BEARING = 0;
 /** A frond's bend at its tip in a steady 10 mph (radians), before its own stiffness. */
 const BEND_AT_10_MPH = 0.2;
-/** Screens of scroll: when the scene is let go, and when the photographs' top edge meets the window's foot. */
-export const PALMS_RELEASE = 2.9;
-export const PALMS_SCREENS = 3.5;
+/** The track's length in screens: the first photograph's top meets the window's foot at this s. */
+export const PALMS_SCREENS = 4.1;
+/** The scene is let go this many screens before the photographs come. */
+const RELEASE_BEFORE = 0.6;
 /** The title's stretch, in screens (the page shows its title between these). */
-export const PALMS_TITLE: [number, number] = [1.25, 1.9];
-/** The photograph whose minute the passage is lit and blown by: the cardinals, the section's first. */
+export const PALMS_TITLE: [number, number] = [1.15, 1.85];
+/** The photograph whose minute the passage is blown by: the cardinals, the section's first. */
 export const PALMS_FIRST = 'rome-first-20250413-007';
+/** PLACEHOLDER (the dome's passage is another executor's): the ground fades out over the plain gap after the section
+ *  while the room's own ground under it goes to its dark: from the section's foot 0.2 of a screen below the window's
+ *  middle to 0.3 above it, so the paving is gone as the room changes its inks (ground.ts) and never stands pale
+ *  under light ink. */
+const FOOT_FADE: [number, number] = [-0.2, 0.3];
 
 const BUDGET_PX = 2.5e6;
-const TIER_SCALE = [1, 0.86, 0.72, 0.6, 1];
-const FOOT = 0.32;
+const TIER_PX = [2, 1.5, 1.25, 1, 2];
+/** The paving comes in over this share of the window's height, under the colonnade's foot. */
+const PAVE_FADE = 0.3;
 const RAD = Math.PI / 180;
 const T0 = 40;
 
 export interface PalmsSun {
-  azimuth: number;
-  altitude: number;
-  /** The photograph's corrected instant: the wind is read at it. */
+  /** The photograph's corrected instant: the wind and the cloud are read at it. */
   utc: string;
+  azimuth?: number;
+  altitude?: number;
 }
 export interface PalmsOptions {
-  /** Screens scrolled since the passage's top met the window's top (negative before, growing past the passage). */
+  /** How far the top of the passage's track has come up from the foot of the window, in screens. */
   screens: () => number;
+  /** The track's length in screens (default PALMS_SCREENS). */
+  length?: () => number;
   /** The photograph in view, or null before any is. */
   photo: () => string | null;
   /** The photographs' rectangles in the window (CSS px): nothing answers the pointer there and no frond stands in
@@ -92,10 +120,17 @@ export interface PalmsOptions {
   clear: () => Rect[];
   /** The title's box in the window while it shows, CSS px: the fronds under it hold below it for its stretch. */
   title?: () => Rect | null;
-  /** The sun and the minute for each photograph of the section (built from _sun-table.ts at page build). */
+  /** The wind's minute for each photograph of the section (built from _sun-table.ts at page build). */
   suns: Record<string, PalmsSun>;
-  /** CSS px from the window's left edge to the photograph column: the rail's column, where fronds may stand. */
+  /** CSS px from the window's left edge to the photographs' left edge: the rail's column, where fronds may stand
+   *  beside the photographs (they pass behind the photographs' edge). */
   rail?: () => number;
+  /** The rail's text and instrument as one box in the window (CSS px), or null: no frond stands under it. */
+  railText?: () => Rect | null;
+  /** The open bands of ground between rows of photographs, in page order, in the window (CSS px): fronds stand in each. */
+  bands?: () => Rect[];
+  /** 0, then to 1 as the section's foot leaves: the whole ground fades. */
+  foot?: () => number;
   /** False while the section is out of view: the scene idles. */
   active?: () => boolean;
   /** True where no room loop reports frame times to the governor (the lab page). */
@@ -104,6 +139,8 @@ export interface PalmsOptions {
 export interface PalmsHandle {
   canvas: HTMLCanvasElement;
   render: () => void;
+  /** The page's boxes have moved: measure again. */
+  relayout: () => void;
   move: (x: number, y: number) => void;
   click: (x: number, y: number) => void;
   state: () => Record<string, unknown>;
@@ -112,7 +149,9 @@ export interface PalmsHandle {
 
 interface Item {
   f: Frond;
-  /** Fractions: place across the window, length against its height. */
+  /** -1: of the crowd, rising from the window's foot; else the band it stands in. */
+  band: number;
+  /** Place across the window (crowd: a fraction of its width; band: CSS px), length against the window's (or the band's) height. */
   fx: number;
   size: number;
   lean: number;
@@ -128,8 +167,11 @@ interface Item {
   x: number;
   L: number;
   top: number;
-  left: number;
-  right: number;
+  /** Its blades' tips at rest and leaning out, relative to its base (x, y pairs): what it must keep clear of text. */
+  tips: Float32Array;
+  nt: number;
+  /** How far it is held down to keep clear of the rail's text. */
+  hold: number;
   // the pointer's push: a spring
   p: number;
   v: number;
@@ -169,21 +211,56 @@ export function mountPalms(host: HTMLElement, o: PalmsOptions): PalmsHandle {
   const pinPhoto = q.get('photo');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const gov = governor();
-
-  const canvas = document.createElement('canvas');
-  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
-  canvas.setAttribute('aria-hidden', 'true');
-  host.appendChild(canvas);
-  const ctx = canvas.getContext('2d', { alpha: false })!;
-  const shade = document.createElement('canvas');
-  const sctx = shade.getContext('2d')!;
-  let sky: HTMLCanvasElement | null = null;
-
-  let W = 1, H = 1, scale = 1;
-  let items: Item[] = [];
   const still = () => reduced || gov.tier >= 4;
 
-  // --- the crowd's fronds -------------------------------------------------------------------------------------
+  // --- the layers, back to front ----------------------------------------------------------------------------------
+  const box = (parent: HTMLElement, css: string) => {
+    const d = document.createElement('div');
+    d.setAttribute('aria-hidden', 'true');
+    d.style.cssText = css;
+    parent.appendChild(d);
+    return d;
+  };
+  const skyBox = box(host, `position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;background:${SKY_CSS};opacity:0;will-change:transform,opacity`);
+  const cloudMask = 'mask-image:linear-gradient(#000 0%,#000 52%,transparent 74%);-webkit-mask-image:linear-gradient(#000 0%,#000 52%,transparent 74%)';
+  const cloudA = box(skyBox, `position:absolute;left:0;top:0;height:100%;background-repeat:repeat-x;will-change:transform;${cloudMask}`);
+  const cloudB = box(skyBox, `position:absolute;left:0;top:0;height:100%;background-repeat:repeat-x;will-change:transform;${cloudMask}`);
+  const farBox = box(skyBox, 'position:absolute;left:0;width:100%;opacity:0');
+  const paveBox = box(host, 'position:absolute;left:0;top:0;width:100%;height:0;opacity:0;will-change:transform,opacity');
+  const lightBox = box(host, 'position:absolute;left:0;top:0;width:100%;overflow:hidden;opacity:0;will-change:transform,opacity;mask-image:linear-gradient(transparent 0,#000 260px);-webkit-mask-image:linear-gradient(transparent 0,#000 260px)');
+  const lightIn = box(lightBox, 'position:absolute;left:0;top:0;background-repeat:repeat;will-change:transform');
+  const tileBox = box(host, 'position:absolute;left:0;top:0;width:100%;height:100%');
+  // the cloud: two fields over the sky (a deeper grey and a brighter white), one over the paving (the dimmer light
+  // under thicker cloud); made once
+  cloudA.style.backgroundImage = `url(${cloudField(512, 256, 3, [158, 168, 184], 0.4, 0.4)})`;
+  cloudB.style.backgroundImage = `url(${cloudField(512, 256, 11, [255, 255, 255], 0.45, 0.75)})`;
+  lightIn.style.backgroundImage = `url(${cloudField(256, 256, 29, [92, 98, 112], 0.36, 0.17)})`;
+  const LIGHT_TILE = 1500;
+  lightIn.style.backgroundSize = `${LIGHT_TILE}px ${LIGHT_TILE}px`;
+
+  let W = 1, H = 1, px = 1;
+  interface Tile { c: HTMLCanvasElement; ctx: CanvasRenderingContext2D; x0: number; x1: number; used: boolean; dirty: boolean }
+  let tiles: Tile[] = [];
+  let far: HTMLCanvasElement | null = null;
+  let cloudW = [1, 1];
+  // the paving's tiles: canvases reused as the page travels
+  let paveH = 300;
+  const paveTiles = new Map<number, HTMLCanvasElement>();
+  const pavePool: HTMLCanvasElement[] = [];
+  let items: Item[] = [];
+  let railBox: Rect | null = null;
+  let bandCount = 0;
+
+  // --- the crowd's fronds, and those that stand in the bands -------------------------------------------------------
+  const P: Pose = { x: 0, y: 0, L: 0, lean: 0, bend: 0, push: 0, gust: 0, t: 0, lk: 0.85, px: 0, py: 0, pr: 0, pk: 0 };
+  const pad = (it: Item) => 0.2 * it.L + 14; // the stem's bare foot stays below the frame
+  const TIPS = new Float32Array(1024);
+  const mk = (kind: Kind, layer: number, R: () => number, band: number, fx: number, sz: number, lean: number): Item => ({
+    f: makeFrond(kind, layer, Math.floor(R() * 1e9)), band, fx, size: kind === 'olive' ? sz * 0.82 : kind === 'woven' ? sz * 1.08 : sz, lean,
+    flex: (kind === 'woven' ? 0.5 : kind === 'olive' ? 0.8 : 1.15) * (0.8 + R() * 0.4),
+    om: (5.4 - layer * 1.3) * (0.75 + R() * 0.5), ph: R() * 6.283, ph2: R() * 6.283, lag: layer === 0 ? 1.1 + R() * 0.5 : layer === 1 ? 0.45 + R() * 0.3 : R() * 0.15,
+    riseAt: 0.04 + 0.68 * Math.sqrt(R()), stay: -1, x: 0, L: 0, top: 0, tips: new Float32Array(0), nt: 0, hold: 0, p: 0, v: 0,
+  });
   function build(): void {
     const R = rng(20250413);
     items = [];
@@ -195,40 +272,83 @@ export function mountPalms(host: HTMLElement, o: PalmsOptions): PalmsHandle {
         const sz = size[0] + R() * (size[1] - size[0]);
         let lean = (R() - 0.5) * 2 * leanMax;
         if (layer === 2) lean = (fx < 0.5 ? 1 : -1) * (0.12 + R() * leanMax); // the near ones cross the window
-        items.push({
-          f: makeFrond(kind, layer, Math.floor(R() * 1e9)), fx, size: kind === 'olive' ? sz * 0.82 : sz, lean,
-          flex: (kind === 'woven' ? 0.5 : kind === 'olive' ? 0.8 : 1.15) * (0.8 + R() * 0.4),
-          om: (5.4 - layer * 1.3) * (0.75 + R() * 0.5), ph: R() * 6.283, ph2: R() * 6.283, lag: layer === 0 ? 1.1 + R() * 0.5 : layer === 1 ? 0.45 + R() * 0.3 : R() * 0.15,
-          riseAt: 0.04 + 0.72 * Math.sqrt(R()), stay: -1, x: 0, L: 0, top: 0, left: 0, right: 0, p: 0, v: 0,
-        });
+        if (kind === 'woven') lean *= 0.6; // a plaited palm is held upright
+        items.push(mk(kind, layer, R, -1, fx, sz, lean));
       }
     };
-    add(0, Math.round(34 * wide), ['palm', 'palm', 'olive', 'olive', 'woven', 'woven'], [0.48, 0.7], 0.16);
-    add(1, Math.round(18 * wide), ['palm', 'palm', 'olive', 'woven', 'woven'], [0.74, 1.06], 0.2);
-    add(2, Math.round(9 * wide), ['palm', 'palm', 'palm', 'olive', 'woven'], [1.18, 1.56], 0.34);
+    add(0, Math.round(34 * wide), ['palm', 'palm', 'olive', 'olive', 'woven', 'woven', 'woven'], [0.48, 0.7], 0.16);
+    add(1, Math.round(19 * wide), ['palm', 'palm', 'olive', 'woven', 'woven', 'woven'], [0.74, 1.06], 0.2);
+    add(2, Math.round(10 * wide), ['palm', 'palm', 'palm', 'olive', 'woven', 'woven'], [1.18, 1.56], 0.34);
     // the first to rise are near ones: a few large fronds, then the crowd
     const near = items.filter((it) => it.f.layer === 2);
-    near.forEach((it, i) => { it.riseAt = 0.03 + (i / near.length) * 0.5; });
+    near.forEach((it, i) => { it.riseAt = 0.02 + (i / near.length) * 0.4; });
+    // the bands: fuller, larger fronds across each, the far ones first
+    const bands = o.bands?.() ?? [];
+    bandCount = bands.length;
+    bands.forEach((b, bi) => {
+      const bw = b.right - b.left, bh = b.bottom - b.top;
+      if (bw < 200 || bh < 120) return;
+      const row = (layer: number, n: number, kinds: Kind[], size: [number, number], leanMax: number) => {
+        for (let i = 0; i < n; i++) {
+          const kind = kinds[Math.floor(R() * kinds.length)];
+          const at = (i + 0.2 + R() * 0.6) / n;
+          let lean = (R() - 0.5) * 2 * leanMax;
+          if (at < 0.12) lean = Math.abs(lean) + 0.08; // the ones at the rail's side lean into the band
+          if (kind === 'woven') lean *= 0.5;
+          items.push(mk(kind, layer, R, bi, b.left + 0.06 * bh + at * (bw - 0.1 * bh), size[0] + R() * (size[1] - size[0]), lean));
+        }
+      };
+      row(0, Math.round(bw / 120), ['palm', 'palm', 'olive', 'woven', 'woven'], [0.6, 0.9], 0.26);
+      row(1, Math.round(bw / 180), ['palm', 'palm', 'olive', 'woven', 'woven'], [0.9, 1.16], 0.34);
+      row(2, Math.round(bw / 250), ['palm', 'palm', 'palm', 'olive', 'woven'], [1.2, 1.5], 0.55);
+    });
     measure();
   }
 
-  const P: Pose = { x: 0, y: 0, L: 0, lean: 0, bend: 0, push: 0, gust: 0, t: 0, lx: 0.7, ly: -0.6, lk: 0.6, px: 0, py: 0, pr: 0, pk: 0 };
-  const pad = (it: Item) => 0.2 * it.L + 14; // the stem's bare foot stays below the frame
+  /** How far a frond must be held down so none of its blades' tips stands in the box (its foot at baseY). */
+  function need(it: Item, r: Rect, baseY: number, mx: number, my: number): number {
+    let d = 0;
+    const T = it.tips;
+    for (let i = 0; i < it.nt; i += 2) {
+      const x = it.x + T[i];
+      if (x < r.left - mx || x > r.right + mx) continue;
+      const y = baseY + T[i + 1];
+      const over = r.bottom + my - y;
+      if (over > d) d = over;
+    }
+    return d;
+  }
 
-  /** Each frond's place and reach in this window, and which stay as the section's ground. */
+  /** Each frond's place and reach in this window, which of the crowd stay in the rail's column, and what each must
+   *  keep clear of. */
   function measure(): void {
     const rail = o.rail?.() ?? 0;
-    let inRail = 0, inCol = 0;
+    railBox = o.railText?.() ?? null;
+    const bands = o.bands?.() ?? [];
+    let inRail = 0;
     for (const it of items) {
-      it.x = it.fx * W;
-      it.L = it.size * H;
-      const ext = { top: 1e9, left: 1e9, right: -1e9 };
-      P.x = it.x; P.y = H + pad(it); P.L = it.L; P.lean = it.lean; P.bend = 0; P.push = 0; P.gust = 0; P.t = 0; P.pr = 0;
-      pose(it.f, P, ext);
-      it.top = ext.top; it.left = ext.left; it.right = ext.right;
+      const b = it.band >= 0 ? bands[it.band] : null;
+      it.x = b || it.band >= 0 ? it.fx : it.fx * W;
+      it.L = it.size * (b ? b.bottom - b.top : it.band >= 0 ? 0 : H);
+      // its tips at rest and leaning out (as the crowd parts), about its base
+      const side = it.x > (rail + W) / 2 ? 1 : -1;
+      let nt = 0;
+      const all = new Float32Array(TIPS.length * 2);
+      it.top = 1e9;
+      for (let k = 0; k < (it.band >= 0 ? 1 : 2); k++) {
+        P.x = 0; P.y = 0; P.L = it.L; P.lean = it.lean + (k ? side * 0.42 : 0); P.bend = 0; P.push = 0; P.gust = 0; P.t = 0; P.pr = 0;
+        const n = pose(it.f, P, TIPS);
+        all.set(TIPS.subarray(0, n), nt);
+        nt += n;
+        if (k === 0) it.top = BOX.top;
+      }
+      it.tips = all.slice(0, nt);
+      it.nt = nt;
       it.stay = -1;
-      if (it.f.layer < 2 && it.x > 24 && it.x < rail - 36 && rail > 200) it.stay = [0.66, 0.74, 0.6, 0.8][inRail++ % 4];
-      else if (it.f.layer === 1 && it.x > rail + 60 && inCol++ % 2 === 0) it.stay = [0.7, 0.62, 0.76][(inCol / 2) % 3 | 0];
+      it.hold = 0;
+      if (it.band >= 0) continue;
+      if (it.f.layer < 2 && it.x > 24 && it.x < rail - 30 && rail > 200) it.stay = [0.56, 0.66, 0.5, 0.72, 0.6][inRail++ % 5];
+      if (railBox) it.hold = need(it, railBox, H + pad(it), 34 + 0.04 * it.L, 44 + 0.05 * it.L);
     }
   }
 
@@ -236,17 +356,50 @@ export function mountPalms(host: HTMLElement, o: PalmsOptions): PalmsHandle {
     W = Math.max(1, host.clientWidth);
     H = Math.max(1, host.clientHeight);
     const dpr = Math.min(2, devicePixelRatio || 1);
-    scale = Math.min(dpr, Math.sqrt(BUDGET_PX / (W * H))) * TIER_SCALE[Math.min(4, gov.tier)];
-    canvas.width = Math.round(W * scale);
-    canvas.height = Math.round(H * scale);
-    shade.width = Math.max(2, Math.round(W / 5));
-    shade.height = Math.max(2, Math.round(H / 5));
-    sky = skyScene(W, H, FOOT);
+    px = Math.min(dpr, TIER_PX[Math.min(4, gov.tier)]);
+    // the fronds' strips
+    for (const t of tiles) t.c.remove();
+    tiles = [];
+    const n = Math.max(1, Math.ceil((W * H * px * px) / BUDGET_PX));
+    const hpx = Math.round(H * px);
+    for (let i = 0; i < n; i++) {
+      const a = Math.round((i * W * px) / n), b = Math.round(((i + 1) * W * px) / n);
+      const c = document.createElement('canvas');
+      c.width = b - a;
+      c.height = hpx;
+      c.setAttribute('aria-hidden', 'true');
+      c.style.cssText = `position:absolute;left:${a / px}px;top:0;width:${(b - a) / px}px;height:${hpx / px}px;display:block`;
+      tileBox.appendChild(c);
+      tiles.push({ c, ctx: c.getContext('2d')!, x0: a / px, x1: b / px, used: false, dirty: false });
+    }
+    // the colonnade, once, in its band
+    far?.remove();
+    const bandH = (COLONNADE_BAND[1] - COLONNADE_BAND[0]) * H;
+    far = colonnade(W, H, Math.min(px, Math.sqrt(BUDGET_PX / (W * bandH))));
+    far.style.cssText = 'display:block;width:100%;height:100%';
+    farBox.style.top = `${COLONNADE_BAND[0] * H}px`;
+    farBox.style.height = `${bandH}px`;
+    farBox.appendChild(far);
+    // the cloud fields: wider than the window by one repeat, so a drift of one repeat comes back to the start
+    cloudW = [Math.max(1400, W * 1.15), Math.max(1900, W * 1.6)];
+    [cloudA, cloudB].forEach((el, i) => {
+      el.style.width = `${W + cloudW[i]}px`;
+      el.style.backgroundSize = `${cloudW[i]}px ${Math.round(H * 0.78)}px`;
+    });
+    lightBox.style.height = `${H + 300}px`;
+    lightIn.style.width = `${W + LIGHT_TILE}px`;
+    lightIn.style.height = `${H + 300 + LIGHT_TILE}px`;
+    // the paving's tiles
+    for (const c of paveTiles.values()) c.remove();
+    for (const c of pavePool) c.remove();
+    paveTiles.clear();
+    pavePool.length = 0;
+    paveH = Math.max(120, Math.floor(BUDGET_PX / (W * px * px)));
     build();
   }
 
-  // --- the wind and the sun, eased toward the photograph in view --------------------------------------------------
-  const now: WindNow & { az: number; alt: number } = { speed: 0, gust: 0, from: 0, cloud: 1, az: 118, alt: 40 };
+  // --- the wind, eased toward the photograph in view -----------------------------------------------------------------
+  const now: WindNow = { speed: 0, gust: 0, from: 0, cloud: 1 };
   let aimed = '';
   function aim(dt: number): void {
     const id = pinPhoto && o.suns[pinPhoto] ? pinPhoto : (o.photo() ?? PALMS_FIRST);
@@ -259,22 +412,22 @@ export function mountPalms(host: HTMLElement, o: PalmsOptions): PalmsHandle {
     now.gust += (w.gust - now.gust) * k;
     now.from += ((((w.from - now.from + 540) % 360) - 180)) * k;
     now.cloud += (w.cloud - now.cloud) * k;
-    now.az += (s.azimuth - now.az) * k;
-    now.alt += (s.altitude - now.alt) * k;
   }
 
   // --- the pointer ------------------------------------------------------------------------------------------------
   const ptr = { x: 0, y: 0, k: 0, on: false, at: 0 };
   const bursts: { x: number; y: number; t: number }[] = [];
   const overPhoto = (x: number, y: number) => o.clear().some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+  /** The scene's own part of the window: under the track's top while the section above is still leaving. */
+  const inScene = (y: number) => y > H * (1 - o.screens());
   const move = (x: number, y: number) => {
-    if (still() || pinT !== null) return;
-    ptr.on = !overPhoto(x, y);
+    if (still() || pinT !== null || !live()) return;
+    ptr.on = !overPhoto(x, y) && inScene(y);
     if (ptr.on) { ptr.x = x; ptr.y = y; ptr.at = clock(); }
     wake();
   };
   const click = (x: number, y: number) => {
-    if (still() || pinT !== null || overPhoto(x, y)) return;
+    if (still() || pinT !== null || !live() || overPhoto(x, y) || !inScene(y)) return;
     bursts.push({ x, y, t: clock() });
     if (bursts.length > 4) bursts.shift();
     wake();
@@ -287,27 +440,63 @@ export function mountPalms(host: HTMLElement, o: PalmsOptions): PalmsHandle {
     click(e.clientX, e.clientY);
   };
 
+  // --- the paving ---------------------------------------------------------------------------------------------------
+  const paveBands = (): Band[] => {
+    const rail = o.rail?.() ?? 0;
+    return [
+      { c: rail * 0.42 - 40, slope: 0.17, width: 0.62 * PX_PER_M },
+      { c: rail * 0.42 + 0.62 * W - 500, slope: 0.23, width: 0.62 * PX_PER_M },
+    ];
+  };
+  /** Lay the tiles the window shows, the paving's top at `top` px down the window. */
+  function pave(top: number): void {
+    const k0 = Math.max(0, Math.floor(-top / paveH)), k1 = Math.floor((H - top) / paveH);
+    for (const [k, c] of paveTiles) if (k < k0 - 1 || k > k1 + 1) { paveTiles.delete(k); c.style.display = 'none'; pavePool.push(c); }
+    for (let k = k0; k <= k1; k++) {
+      if (paveTiles.has(k)) continue;
+      let c = pavePool.pop();
+      if (!c) {
+        c = document.createElement('canvas');
+        c.width = Math.round(W * px);
+        c.height = Math.round(paveH * px);
+        c.setAttribute('aria-hidden', 'true');
+        paveBox.appendChild(c);
+      }
+      c.style.cssText = `position:absolute;left:0;top:${k * paveH}px;width:${W}px;height:${paveH}px;display:block`;
+      const g = c.getContext('2d')!;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, c.width, c.height);
+      g.setTransform(px, 0, 0, px, 0, -k * paveH * px);
+      drawPaving(g, W, k * paveH, (k + 1) * paveH, PAVE_FADE * H, paveBands());
+      paveTiles.set(k, c);
+    }
+  }
+
   // --- one frame --------------------------------------------------------------------------------------------------
   const start = performance.now();
   const clock = () => (pinT !== null ? pinT : still() ? T0 : T0 + (performance.now() - start) / 1000);
   let last = 0;
-  const bands = (): Band[] => {
-    const rail = o.rail?.() ?? 0;
-    return [
-      { c: rail * 0.42 - 0.17 * PALMS_RELEASE * H, slope: 0.17, width: 0.62 * PX_PER_M },
-      { c: rail * 0.42 + 0.66 * W - 0.23 * PALMS_RELEASE * H, slope: 0.23, width: 0.62 * PX_PER_M },
-    ];
-  };
   let frames = 0;
+  let painted = 0;
+  const set = (el: HTMLElement, prop: 'opacity' | 'transform' | 'display', v: string) => { if (el.style[prop] !== v) el.style[prop] = v; };
+  let titleKey = '';
+  const titleHold = new Float32Array(512);
 
   function draw(): void {
+    // the host is not laid out while its section is out of view: measure when it first is, and whenever it changes
+    if (host.clientWidth > 0 && (host.clientWidth !== W || host.clientHeight !== H)) resize();
+    if (W < 2) return;
     const t = clock();
     const dt = last ? Math.min(0.05, Math.max(0, t - last)) : 0.016;
     last = t;
     aim(pinT !== null || still() ? 10 : dt);
-    const s = pinP !== null ? pinP * PALMS_SCREENS : o.screens();
+    const G = o.length?.() ?? PALMS_SCREENS;
+    const RELEASE = G - RELEASE_BEFORE;
+    const s = pinP !== null ? pinP * G : o.screens();
     const rects = o.clear();
     const rail = o.rail?.() ?? 0;
+    const bands = o.bands?.() ?? [];
+    if (bands.length !== bandCount) build();
     frames++;
 
     // the wind on the screen: the view looks along VIEW_BEARING; `lat` of it blows to the right, `away` from the viewer
@@ -317,88 +506,101 @@ export function mountPalms(host: HTMLElement, o: PalmsOptions): PalmsHandle {
     const lat = Math.sin(to), away = Math.cos(to);
     const bendAt = (v: number) => BEND_AT_10_MPH * (Math.max(0, v) / 10) ** 1.5;
     const dir = lat >= 0 ? 1 : -1;
-    // the light: toward the sun on the screen (right is VIEW_BEARING + 90°), flattened by the cloud
-    const rel = (now.az - VIEW_BEARING) * RAD;
-    const ch = Math.cos(now.alt * RAD);
-    P.lx = Math.sin(rel) * ch; P.ly = -Math.sin(now.alt * RAD);
-    P.lk = 1 - 0.35 * now.cloud;
     P.t = t;
+    // the overcast flattens the light: under full cloud a surface's tone follows the sky a little less than under a broken one
+    P.lk = 1 - 0.15 * now.cloud;
 
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    // --- behind: the stand-in stone, then the sky and colonnade, and the paving coming up under them
-    const kSky = smooth(-0.15, 0.55, s);
-    const shift = Math.max(0, s - PALMS_RELEASE) * H;
-    const kPave = smooth(PALMS_RELEASE - 0.35, PALMS_RELEASE, s);
-    const paveTop = Math.max(0, H - shift - FOOT * H);
-    ctx.globalAlpha = 1;
-    if (kSky < 1) { ctx.fillStyle = STONE; ctx.fillRect(0, 0, W, H); }
-    ctx.globalAlpha = kSky;
-    if (shift < H) {
-      ctx.fillStyle = GROUND_HAZE;
-      ctx.fillRect(0, paveTop, W, H - paveTop);
-    }
-    if (kPave > 0) {
-      ctx.globalAlpha = kSky * kPave;
-      drawPaving(ctx, W, paveTop, H, s * H, rects, bands());
-      shadows(t, s, paveTop, mph, gustMph, bendAt);
-    }
-    ctx.globalAlpha = kSky;
-    if (shift < H && sky) {
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(sky, 0, -shift, W, H);
-    }
-    ctx.globalAlpha = 1;
+    // --- behind: the sky and the colonnade come in as the section above goes; the scene lifts away with the page
+    const foot = Math.min(1, Math.max(0, o.foot?.() ?? 0));
+    set(host, 'opacity', (1 - foot).toFixed(3));
+    const kSky = smooth(0.2, 0.75, s);
+    const shift = Math.max(0, s - RELEASE) * H;
+    set(skyBox, 'display', shift < H ? '' : 'none');
+    set(skyBox, 'opacity', kSky.toFixed(3));
+    set(skyBox, 'transform', `translate3d(0,${(-shift).toFixed(1)}px,0)`);
+    set(farBox, 'opacity', smooth(0.5, 0.95, s).toFixed(3));
+    // the cloud drifts the way the wind blew, as the view has it: mostly away, a little to the left
+    const drift = lat * 26;
+    set(cloudA, 'transform', `translate3d(${(-(((t * -drift) % cloudW[0]) + cloudW[0]) % cloudW[0]).toFixed(1)}px,0,0)`);
+    set(cloudB, 'transform', `translate3d(${(-(((t * -drift * 1.7 + 700) % cloudW[1]) + cloudW[1]) % cloudW[1]).toFixed(1)}px,0,0)`);
+    // the paving: under the colonnade's foot until the scene is let go, then travelling with the page
+    const paveTop = H * (1 - PAVE_FADE) - shift;
+    pave(paveTop);
+    set(paveBox, 'opacity', kSky.toFixed(3));
+    set(paveBox, 'transform', `translate3d(0,${paveTop.toFixed(1)}px,0)`);
+    // the cloud's brightness on the paving: seen from above with north up the screen, it travels with the wind
+    set(lightBox, 'opacity', kSky.toFixed(3));
+    const lightTop = paveTop + 0.08 * H;
+    set(lightBox, 'transform', `translate3d(0,${Math.max(-300, lightTop).toFixed(1)}px,0)`);
+    // (once its box is held at the window's top, the field itself travels with the page)
+    const lx = ((t * 34 * Math.sin(to)) % LIGHT_TILE + LIGHT_TILE) % LIGHT_TILE, ly = ((t * 34 * Math.cos(to) + Math.max(0, -300 - lightTop)) % LIGHT_TILE + LIGHT_TILE) % LIGHT_TILE;
+    set(lightIn, 'transform', `translate3d(${(lx - LIGHT_TILE).toFixed(1)}px,${(-ly).toFixed(1)}px,0)`);
 
-    // --- the fronds: only in the rail column and in open bands of ground
+    // --- the fronds: only in the rail column and in open strips of ground
     const pads = 13;
     const spans = rects.filter((r) => r.bottom > 0 && r.top < H).map((r) => [r.top - pads, r.bottom + pads]).sort((a, b) => a[0] - b[0]);
-    ctx.save();
+    const strips: [number, number, number, number][] = [];
     if (spans.length) {
-      ctx.beginPath();
-      if (rail > 0) ctx.rect(0, 0, Math.max(0, rail - 6), H);
+      if (rail > 0) strips.push([0, 0, rail, H]);
       // the open strips between rows of photographs (a 12 px gutter is not one), back to the photographs' own edges:
       // the fronds pass behind them
       let y = 0;
       for (const [a, b] of spans) {
         const from = y === 0 ? 0 : y - pads;
-        if (a > y && a + pads > from) ctx.rect(0, from, W, a + pads - from);
+        if (a > y && a + pads > from) strips.push([0, from, W, a + pads - from]);
         y = Math.max(y, b);
       }
-      if (y < H) { const from = y === 0 ? 0 : y - pads; ctx.rect(0, from, W, H - from); }
-      ctx.clip();
+      if (y < H) { const from = y === 0 ? 0 : y - pads; strips.push([0, from, W, H - from]); }
     }
+    for (const tl of tiles) {
+      tl.used = false;
+      tl.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    const open = (tl: Tile, clip: [number, number, number, number][] | null) => {
+      const g = tl.ctx;
+      if (!tl.used) {
+        tl.used = true;
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, tl.c.width, tl.c.height);
+        tl.dirty = true;
+      }
+      g.save();
+      g.setTransform(px, 0, 0, px, -tl.x0 * px, 0);
+      if (clip) {
+        g.beginPath();
+        for (const [x, y, w, h] of clip) g.rect(x, y, w, h);
+        g.clip();
+      }
+    };
+
     const title = o.title?.() ?? null;
-    const kTitle = title ? 1 - smooth(PALMS_TITLE[1] + 0.05, PALMS_TITLE[1] + 0.45, s) : 0;
-    const part = smooth(PALMS_RELEASE, PALMS_RELEASE + 0.9, s);
+    const kTitle = title ? 1 - smooth(PALMS_TITLE[1] + 0.1, PALMS_TITLE[1] + 0.55, s) : 0;
+    if (title && kTitle > 0) {
+      const key = `${Math.round(title.left)},${Math.round(title.right)},${Math.round(title.bottom)},${items.length},${W},${H}`;
+      if (key !== titleKey) {
+        titleKey = key;
+        items.forEach((it, i) => { titleHold[i] = it.band < 0 ? need(it, title, H + pad(it), 40 + 0.06 * it.L, 40 + 0.05 * it.L) : 0; });
+      }
+    }
+    const part = smooth(RELEASE, RELEASE + 0.9, s);
     // the pointer's hold eases in and out
     const want = ptr.on && t - ptr.at < 2.5 ? 1 : 0;
     ptr.k += (want - ptr.k) * (1 - Math.exp(-dt / (want ? 0.12 : 0.5)));
     P.px = ptr.x; P.py = ptr.y; P.pk = ptr.k;
     while (bursts.length && t - bursts[0].t > 6) bursts.shift();
+    // no frond of the crowd stands above the track's own top while the section above is leaving
+    const capY = H * (1 - s) + 0.06 * H;
+    painted = 0;
 
-    for (const it of items) {
-      const rise = smooth(it.riseAt, it.riseAt + 0.45, s);
-      if (rise <= 0) continue;
-      const reach = H + pad(it) - it.top;
-      // lowering: the middle first; the ones that stay come down to their height
-      const mid = 1 - Math.min(1, Math.abs(it.x - (rail + W) / 2) / ((W - rail) / 2 + 1));
-      const lowAt = PALMS_RELEASE + 0.05 + (1 - mid) * 0.3;
-      const low = smooth(lowAt, lowAt + 0.5, s);
-      const lowBy = it.stay < 0 ? reach + 20 : Math.max(0, it.stay * H - it.top);
-      let drop = (1 - rise) * (reach + 20) + low * lowBy;
-      if (title && kTitle > 0) {
-        const m = 30 + 0.13 * it.L;
-        if (it.right > title.left - m && it.left < title.right + m) drop = Math.max(drop, (title.bottom + 36 + 0.05 * it.L - it.top) * kTitle);
-      }
-      if (drop >= reach + 20) continue;
+    /** Blow one frond at its place and paint it into the strips it stands in. */
+    const one = (it: Item, baseY: number, lean: number, clipped: Set<Tile>, clip: [number, number, number, number][] | null) => {
       // the wind at this frond, a moment later the further off it stands
       const g0 = gustField(it.x * dir, t - it.lag);
       let g = g0;
       let burst = 0;
       for (const b of bursts) {
         const age = t - b.t;
-        const d = Math.hypot(it.x - b.x, H - 0.45 * it.L + drop - b.y);
+        const d = Math.hypot(it.x - b.x, baseY - 0.55 * it.L - b.y);
         const z = (d - 1250 * age) / 300;
         const pulse = Math.exp(-z * z) * Math.exp(-age / 1.7) / (1 + d / 1400);
         burst += (it.x >= b.x ? 1 : -1) * pulse;
@@ -409,93 +611,70 @@ export function mountPalms(host: HTMLElement, o: PalmsOptions): PalmsHandle {
       const osc = bendAt(mph) * 0.42 * (0.4 + g0) * (0.7 * Math.sin(it.om * t + it.ph) + 0.3 * Math.sin(it.om * 1.73 * t + it.ph2)) + 0.005 * Math.sin(0.5 * t + it.ph);
       // the pointer parts them: a spring toward the push, so they close behind it a little past upright
       let target = 0;
-      if (ptr.k > 0.01) {
-        const base = H + pad(it) + drop;
-        if (ptr.y > base - it.L * 1.05 && ptr.y < base) {
-          const xr = it.x + Math.sin(it.lean) * (base - ptr.y);
-          const R = 70 + 0.16 * it.L;
-          const dx = xr - ptr.x;
-          if (Math.abs(dx) < R) target = (dx >= 0 ? 1 : -1) * 0.3 * (1 - Math.abs(dx) / R) ** 2 * ptr.k * Math.min(1, (base - ptr.y) / (0.3 * it.L));
-        }
+      if (ptr.k > 0.01 && ptr.y > baseY - it.L * 1.05 && ptr.y < baseY) {
+        const xr = it.x + Math.sin(lean) * (baseY - ptr.y);
+        const R = 70 + 0.16 * it.L;
+        const dx = xr - ptr.x;
+        if (Math.abs(dx) < R) target = (dx >= 0 ? 1 : -1) * 0.3 * (1 - Math.abs(dx) / R) ** 2 * ptr.k * Math.min(1, (baseY - ptr.y) / (0.3 * it.L));
       }
       if (still() || pinT !== null) { it.p = 0; it.v = 0; }
       else { it.v += (46 * (target - it.p) - 5.5 * it.v) * dt; it.p += it.v * dt; }
-      P.x = it.x; P.y = H + pad(it) + drop; P.L = it.L * (1 - 0.1 * Math.min(1, Math.abs(away) * steady * it.flex * 2.2));
-      P.lean = it.lean + (it.x > (rail + W) / 2 ? 1 : -1) * 0.42 * part * (it.stay < 0 ? 1 : 0.25);
+      P.x = it.x; P.y = baseY; P.L = it.L * (1 - 0.1 * Math.min(1, Math.abs(away) * steady * it.flex * 2.2));
+      P.lean = lean;
       P.bend = (lat * steady + osc + burst * 0.5) * it.flex;
       P.push = it.p;
       P.gust = g;
       P.pr = ptr.k > 0.01 ? 90 + 0.1 * it.L : 0;
       pose(it.f, P);
-      paint(ctx, it.f, P);
-    }
-    ctx.restore();
-  }
+      const l = BOX.left - 4, r = BOX.right + 4;
+      for (const tl of tiles) {
+        if (r < tl.x0 || l > tl.x1) continue;
+        if (!clipped.has(tl)) { open(tl, clip); clipped.add(tl); }
+        paint(tl.ctx, it.f, P, px);
+        painted++;
+      }
+    };
 
-  // --- the shadows on the paving: fronds held over it, out of the frame, thrown along the ground from the sun ------
-  const casters = new Map<number, { f: Frond; x: number; y: number; L: number; lean: number; flex: number; om: number; ph: number }[]>();
-  const CELL = 300;
-  function castersIn(k: number) {
-    let c = casters.get(k);
-    if (!c) {
-      const R = rng(7919 * k + 13);
-      c = [];
-      const n = 6 + Math.floor(R() * 3);
-      for (let i = 0; i < n; i++) {
-        const kind: Kind = (['palm', 'palm', 'olive', 'woven'] as Kind[])[Math.floor(R() * 4)];
-        // the first of each cell is held where its shadow crosses the rail column (x < 0: px from the window's left)
-        const x = i === 0 ? -(60 + R() * 420) : R();
-        c.push({ f: makeFrond(kind, 0, Math.floor(R() * 1e9)), x, y: (k + R()) * CELL, L: (1.0 + R() * 0.6) * PX_PER_M * (kind === 'olive' ? 0.7 : 1), lean: (R() - 0.5) * 0.5, flex: kind === 'woven' ? 0.5 : 1, om: 2.6 + R() * 2, ph: R() * 6.28 });
-      }
-      if (casters.size > 60) casters.clear();
-      casters.set(k, c);
+    // the crowd
+    const opened = new Set<Tile>();
+    const clipA = strips.length ? strips : null;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (it.band >= 0) continue;
+      const rise = smooth(it.riseAt, it.riseAt + 0.45, s);
+      if (rise <= 0) continue;
+      const full = -it.top; // lowered this far, its top is under the window's foot
+      // lowering: the middle first; the ones that stay come down to their height
+      const mid = 1 - Math.min(1, Math.abs(it.x - (rail + W) / 2) / ((W - rail) / 2 + 1));
+      const lowAt = RELEASE + 0.05 + (1 - mid) * 0.3;
+      const low = smooth(lowAt, lowAt + 0.5, s);
+      const restTop = H + pad(it) + it.top;
+      const lowBy = it.stay < 0 ? full + 30 : Math.max(0, it.stay * H - restTop);
+      let drop = (1 - rise) * (full + 30) + low * lowBy;
+      drop = Math.max(drop, it.hold, capY - restTop);
+      if (kTitle > 0) drop = Math.max(drop, titleHold[i] * kTitle);
+      if (drop >= full + 30) continue;
+      const lean = it.lean + (it.x > (rail + W) / 2 ? 1 : -1) * 0.42 * part * (it.stay < 0 ? 1 : 0.2);
+      one(it, H + pad(it) + drop, lean, opened, clipA);
     }
-    return c;
-  }
-  const SP: Pose = { x: 0, y: 0, L: 0, lean: 0, bend: 0, push: 0, gust: 0, t: 0, lx: 0, ly: 0, lk: 0, px: 0, py: 0, pr: 0, pk: 0 };
-  function shadows(t: number, s: number, paveTop: number, mph: number, gustMph: number, bendAt: (v: number) => number): void {
-    const gy0 = s * H;
-    // on the ground, seen from above with the view's bearing up the screen: the shadow lies away from the sun
-    const b = (now.az + 180 - VIEW_BEARING) * RAD;
-    const vx = Math.sin(b), vy = -Math.cos(b);
-    const cot = Math.min(2.3, Math.max(0.45, 1 / Math.tan(Math.max(8, now.alt) * RAD)));
-    const d = (now.from + 180 - VIEW_BEARING) * RAD;
-    const wx = Math.sin(d), wy = -Math.cos(d);
-    const psi = Math.atan2(vx, -vy);
-    const across = wx * Math.cos(psi) + wy * Math.sin(psi);
-    const k = shade.width / W;
-    sctx.setTransform(1, 0, 0, 1, 0, 0);
-    sctx.clearRect(0, 0, shade.width, shade.height);
-    sctx.beginPath();
-    const reach = 2 * PX_PER_M * cot;
-    for (let c = Math.floor((gy0 + paveTop - reach) / CELL); c <= Math.floor((gy0 + H + reach) / CELL); c++) {
-      for (const q of castersIn(c)) {
-        const x = q.x < 0 ? -q.x : q.x * (W + 400) - 200, y = q.y - gy0;
-        const g = gustField(x * wx + q.y * wy, t);
-        const w = mph + (gustMph - mph) * g;
-        sctx.setTransform(k, 0, 0, k, x * k, y * k);
-        sctx.rotate(psi);
-        sctx.scale(1, cot);
-        SP.L = q.L; SP.lean = q.lean; SP.gust = g; SP.t = t;
-        SP.bend = (across * bendAt(w) + bendAt(mph) * 0.42 * (0.4 + g) * Math.sin(q.om * t + q.ph)) * q.flex;
-        pose(q.f, SP);
-        silhouette(sctx, q.f, SP);
+    for (const tl of opened) tl.ctx.restore();
+    // the bands: each band's fronds stand in it, rooted behind the row below, and travel with the page
+    for (let b = 0; b < bands.length; b++) {
+      const R = bands[b];
+      if (R.bottom < -20 || R.top > H + 20) continue;
+      const got = new Set<Tile>();
+      const clip: [number, number, number, number][] = [[0, R.top, W, R.bottom - R.top]];
+      for (const it of items) if (it.band === b) one(it, R.bottom + pad(it), it.lean, got, clip);
+      for (const tl of got) tl.ctx.restore();
+    }
+    // a strip that held fronds last frame and holds none now is wiped once
+    for (const tl of tiles) {
+      if (!tl.used && tl.dirty) {
+        tl.ctx.setTransform(1, 0, 0, 1, 0, 0);
+        tl.ctx.clearRect(0, 0, tl.c.width, tl.c.height);
+        tl.dirty = false;
       }
     }
-    sctx.setTransform(1, 0, 0, 1, 0, 0);
-    sctx.fillStyle = 'rgb(150,158,178)';
-    sctx.fill();
-    const a = ctx.globalAlpha;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, paveTop, W, H - paveTop);
-    ctx.clip();
-    ctx.globalAlpha = a * (0.7 - 0.15 * now.cloud); // the overcast's soft shadows: weaker than a clear day's
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(shade, 0, 0, W, H);
-    ctx.restore();
-    ctx.globalAlpha = a;
   }
 
   // --- the loop: only while in view; the governor hears every frame ---------------------------------------------------
@@ -527,17 +706,19 @@ export function mountPalms(host: HTMLElement, o: PalmsOptions): PalmsHandle {
     document.documentElement.addEventListener('pointerleave', onLeave);
   }
   resize();
-  draw();
+  if (live()) draw();
   wake();
 
   return {
-    canvas,
+    canvas: tiles[0].c,
     render,
+    relayout: () => { build(); titleKey = ''; render(); },
     move,
     click,
     state: () => ({
-      megapixels: (canvas.width * canvas.height) / 1e6, pxPerCss: scale, tier: gov.tier, still: still(), fronds: items.length, frames,
-      photo: aimed, mph: pinWind ?? now.speed * MPH, gustMph: now.gust * MPH, from: now.from, cloud: now.cloud, sunAz: now.az, sunAlt: now.alt, running: raf !== 0,
+      megapixels: [...tiles.map((t) => (t.c.width * t.c.height) / 1e6), far ? (far.width * far.height) / 1e6 : 0, ...[...paveTiles.values()].map((c) => (c.width * c.height) / 1e6)],
+      pxPerCss: px, strips: tiles.length, tier: gov.tier, still: still(), fronds: items.length, painted, frames,
+      photo: aimed, mph: pinWind ?? now.speed * MPH, gustMph: now.gust * MPH, from: now.from, cloud: now.cloud, running: raf !== 0,
     }),
     destroy: () => {
       cancelAnimationFrame(raf);
@@ -547,7 +728,101 @@ export function mountPalms(host: HTMLElement, o: PalmsOptions): PalmsHandle {
       removeEventListener('pointermove', onMove);
       removeEventListener('click', onClick);
       document.documentElement.removeEventListener('pointerleave', onLeave);
-      canvas.remove();
+      for (const el of [skyBox, paveBox, lightBox, tileBox]) el.remove();
     },
+  };
+}
+
+// ---- in the room ------------------------------------------------------------------------------------------------------
+
+/**
+ * Palm Sunday's ground in the room (_light.ts): the passage in its track at the head of #vatican (the fronds coming up
+ * while the Wall's stone pales above them), then the paving behind #palm-sunday's rows, fronds in the rail's column
+ * and in the two bands between rows, to the section's foot.
+ */
+export function palmsGround(ctx: LightContext): LightHandle {
+  const section = ctx.section('palm-sunday');
+  const track = ctx.room.querySelector<HTMLElement>('[data-hc-passage="palms"]');
+  const none: LightHandle = { relayout() {}, destroy() {} };
+  if (!section || !track) return none;
+  const title = track.querySelector<HTMLElement>('[data-hc-title]');
+  const column = ctx.room.querySelector<HTMLElement>('.scroll');
+  const bandEls = [...section.querySelectorAll<HTMLElement>('[data-hc-band]')];
+  let suns: Record<string, PalmsSun> = {};
+  try { suns = JSON.parse(title?.dataset.suns ?? '{}'); } catch { /* the wind is then the first photograph's hour */ }
+  const pin = new URLSearchParams(location.search).get('p');
+
+  // the page's boxes, read when they move and never in a frame
+  let geo = { top: 0, G: PALMS_SCREENS, secBottom: 1, rail: 0, photos: [] as Rect[], bands: [] as Rect[], title: null as Rect | null, railText: null as Rect | null, vh: 1 };
+  const read = () => {
+    const vh = window.innerHeight;
+    const tr = ctx.doc(track), s = ctx.doc(section);
+    const col = column ? ctx.doc(column) : { left: 0, right: window.innerWidth, top: 0, bottom: 0 };
+    const photos = ctx.photos('palm-sunday');
+    const desk = col.left - window.scrollX > 200;
+    const text = ctx.railText();
+    let tb: Rect | null = null;
+    if (title) {
+      // where the title stands while it is pinned: its own box at its sticky place
+      const r = title.getBoundingClientRect();
+      const top = parseFloat(getComputedStyle(title).top) || 0;
+      tb = { left: r.left, right: r.right, top, bottom: top + r.height };
+    }
+    geo = {
+      top: tr.top,
+      G: (tr.bottom - tr.top) / vh,
+      secBottom: s.bottom,
+      rail: desk ? Math.min(...photos.map((r) => r.left), col.left + 24) - window.scrollX : 0,
+      photos,
+      bands: bandEls.map((el) => ctx.doc(el)),
+      title: tb,
+      railText: text.length ? { left: Math.min(...text.map((r) => r.left)), top: Math.min(...text.map((r) => r.top)), right: Math.max(...text.map((r) => r.right)), bottom: Math.max(...text.map((r) => r.bottom)) } : null,
+      vh,
+    };
+  };
+  read();
+  const screens = () => (window.scrollY + geo.vh - geo.top) / geo.vh;
+  let on = false;
+  const sync = () => {
+    const s = pin !== null ? Number(pin) * geo.G : screens();
+    const now = s > 0 && window.scrollY + geo.vh * (0.5 - FOOT_FADE[1]) < geo.secBottom;
+    if (now !== on) {
+      on = now;
+      ctx.host.style.display = on ? '' : 'none';
+    }
+    if (title) {
+      const k = on && s >= PALMS_TITLE[0] && s <= PALMS_TITLE[1] ? '1' : '0';
+      if (title.style.getPropertyValue('--pt-k') !== k) {
+        title.style.setProperty('--pt-k', k);
+        title.toggleAttribute('data-live', k === '1');
+      }
+    }
+    return s;
+  };
+  ctx.host.style.display = 'none';
+  const win = (r: Rect): Rect => ({ left: r.left - window.scrollX, top: r.top - window.scrollY, right: r.right - window.scrollX, bottom: r.bottom - window.scrollY });
+  const palms = mountPalms(ctx.host, {
+    screens,
+    length: () => geo.G,
+    photo: () => (ctx.room.dataset.active && suns[ctx.room.dataset.active] ? ctx.room.dataset.active : null),
+    clear: () => geo.photos.map(win).filter((r) => r.bottom > -geo.vh && r.top < 2 * geo.vh),
+    title: () => geo.title,
+    suns,
+    rail: () => geo.rail,
+    railText: () => geo.railText,
+    bands: () => geo.bands.map(win),
+    // PLACEHOLDER until the dome's passage is mounted: the ground fades through the plain gap after the section as
+    // the room's own ground goes to its dark under it
+    foot: () => smooth(FOOT_FADE[0], FOOT_FADE[1], (window.scrollY + 0.5 * geo.vh - geo.secBottom) / geo.vh),
+    active: () => { sync(); return on; },
+  });
+  (window as unknown as { __palms?: PalmsHandle }).__palms = palms;
+  const onScroll = () => sync();
+  window.addEventListener('scroll', onScroll, { passive: true });
+  sync();
+  return {
+    relayout() { read(); sync(); palms.relayout(); },
+    onScreen: () => on && !(palms.state().still as boolean),
+    destroy() { window.removeEventListener('scroll', onScroll); palms.destroy(); },
   };
 }
