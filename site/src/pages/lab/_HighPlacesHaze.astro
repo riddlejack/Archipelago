@@ -1,0 +1,136 @@
+---
+// The way into Meteora: the passage's own stretch of the page, with its title in it. The haze itself is drawn
+// by _high-places-haze.ts on the element the page hands it (mount(host, { gap: [data-haze-gap], title:
+// [data-haze-title], ... })): this is only the room it takes and the words.
+//
+// The title is in the scene: title size in the rooms' display serif, at the place Abisko's "The lights" has, with
+// nothing behind it. It rests at the top of the column while the haze covers the window (sticky inside the intro,
+// which runs from INTRO_TOP_VH below the gap's top to its foot); its opacity and its ink are the module's. Where
+// the passage is a still (reduced motion, below 960 px, the governor's last tier: [data-still] on the gap) it is in
+// the page, on the bank, at --haze-still-top. Held past the passage on a fling ([data-held]) it stands on a card
+// of the pale ground fitted to its lines, as Abisko's "Click the ice" does.
+//
+// The words are a draft for Jack (the orchestrator's wording), shown under the draft mark. The figures in the
+// last sentence are the record's own (records/generated/high-places/meteora.json: Open-Meteo, ECMWF IFS, modelled).
+import record from '../../atmosphere/records/generated/high-places/meteora.json';
+import { GAP_VH, INTRO_TOP_VH, STILL_GAP_VH } from './_high-places-haze';
+
+const m = record.mean;
+const humidity = `${Math.round(m.rh_pct)}% humidity`;
+// cloud as it is told: in eighths of the sky
+const eighths = Math.round((m.cloud_pct / 100) * 8);
+const EIGHTHS = ['a clear sky', 'an eighth of the sky in cloud', 'a quarter of the sky in cloud', 'three eighths of the sky in cloud', 'half the sky in cloud', 'five eighths of the sky in cloud', 'three quarters of the sky in cloud', 'seven eighths of the sky in cloud', 'the whole sky in cloud'];
+const cloud = EIGHTHS[Math.min(8, Math.max(0, eighths))];
+---
+
+<div class="haze-gap" data-haze-gap style={`--haze-gap:${GAP_VH}vh;--haze-gap-still:${STILL_GAP_VH}vh;--haze-intro:${INTRO_TOP_VH}vh`}>
+  <div class="haze-gap__intro">
+    <div class="haze-title" data-haze-title data-announce>
+      <p class="haze-title__draft">Draft text, not yet approved by Jack</p>
+      <h2 class="haze-title__name">Meteora</h2>
+      <p class="haze-title__when">4 May 2025 · Thessaly, Greece</p>
+      <p class="haze-title__say">
+        This haze is drawn in JavaScript. It is as thick as the modelled air over the plain that afternoon: {humidity}, {cloud}.
+      </p>
+    </div>
+  </div>
+</div>
+
+<style is:global>
+  .haze-gap {
+    position: relative;
+    height: var(--haze-gap, 190vh);
+  }
+  .haze-gap__intro {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: var(--haze-intro, 20vh);
+    bottom: 0;
+    pointer-events: none;
+  }
+  .haze-title {
+    position: sticky;
+    top: clamp(64px, 13vh, 150px);
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: min(640px, 58%);
+    margin: 0 24px;
+    padding: 0;
+    opacity: 0;
+    visibility: hidden;
+    color: #0f1c2a;
+    isolation: isolate;
+  }
+  .haze-title :is(h2, p) {
+    margin: 0;
+  }
+  .haze-title__draft {
+    display: inline-block;
+    margin-bottom: 14px !important;
+    padding: 3px 8px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+    font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  .haze-title__name {
+    font: 400 clamp(60px, 6.4vw, 104px)/0.95 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+    margin-bottom: clamp(14px, 2.2vh, 24px) !important;
+  }
+  .haze-title__when {
+    font: 400 13px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: clamp(10px, 1.6vh, 16px) !important;
+  }
+  .haze-title__say {
+    max-width: 30em;
+    font: 400 clamp(18px, 1.45vw, 22px)/1.42 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  /* held past the passage (a fling): a card of the pale ground under its lines, and nothing else behind it */
+  .haze-title[data-held] {
+    z-index: 3;
+  }
+  .haze-title[data-held]::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -18px -22px -20px -22px;
+    border-radius: 14px;
+    background: var(--haze-light, #e3ebee);
+    box-shadow:
+      0 0 0 1px rgb(20 40 60 / 0.07),
+      0 10px 30px -8px rgb(20 40 60 / 0.3);
+    pointer-events: none;
+  }
+  /* the still: the title in the page, on the bank */
+  .haze-gap[data-still] {
+    height: var(--haze-gap, 190vh);
+  }
+  .haze-gap[data-still] .haze-gap__intro {
+    top: 0;
+  }
+  .haze-gap[data-still] .haze-title {
+    position: absolute;
+    top: var(--haze-still-top, 70vh);
+    opacity: 1;
+    visibility: visible;
+  }
+  @media (prefers-reduced-motion: reduce), (max-width: 959px) {
+    .haze-gap,
+    .haze-gap[data-still] {
+      height: var(--haze-gap-still, 130vh);
+    }
+  }
+  @media (max-width: 959px) {
+    .haze-title {
+      max-width: none;
+      margin: 0 16px;
+    }
+    .haze-title__name {
+      font-size: clamp(48px, 13vw, 64px);
+    }
+  }
+</style>
