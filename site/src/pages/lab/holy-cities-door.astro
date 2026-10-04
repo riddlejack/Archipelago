@@ -2,7 +2,7 @@
 // Lab: Holy Cities, the lights going down into the Holy Sepulchre and the door of light onto the Western Wall.
 // Pinned stills for Jack to say yes or no to the direction; no scroll choreography yet. Nothing in the room itself.
 //   ?state=sepulchre   the Holy Sepulchre group on its ground (the page scrolls to the next two rows)
-//   ?state=door&open=0.08 | 0.35 | 0.7 | 1   the passage, full screen
+//   ?state=door&open=0..1   the passage, full screen (stills at 0.08, 0.2, 0.35, 0.5, 0.7, 0.85, 1)
 //   ?state=wall        the Western Wall group on its ground
 // The photographs are Jack's previews from the choices server (http://127.0.0.1:8774/img/thumbs/<id>.jpg), shown
 // untouched as real <img> elements in the room's rows. What is sampled from them and what is drawn:
@@ -47,11 +47,12 @@ const head = CHURCH.candles;
       section[hidden] { display: none; }
       .photo { margin: 0; }
       .photo img { display: block; width: 100%; height: auto; }
-      /* the header: the candles at the full height of the screen at the left of the column, the label beside it */
-      .head { display: flex; align-items: flex-start; padding-left: 24px; }
+      /* the header: the label at the column's left edge above the photograph (as the Wall's), then the candles at the
+         full height of the screen */
+      .head { display: flex; flex-direction: column; align-items: flex-start; padding: 40px 0 0 24px; }
       .head .photo { flex: none; }
       .head .photo img { height: 100vh; width: auto; }
-      .head .label { padding: 36px 24px 0; }
+      .head .label { padding: 0 0 28px; }
       /* the room's rows: one height, edge to edge, never taller than 72vh (narrower and centred instead) */
       .row {
         display: flex; align-items: flex-start; gap: 12px; box-sizing: border-box;
@@ -73,9 +74,8 @@ const head = CHURCH.candles;
       @media (max-width: 899px) {
         .room { grid-template-columns: minmax(0, 1fr); }
         .rail { display: none; }
-        .head { flex-direction: column; padding: 0 16px; }
+        .head { padding: 40px 16px 0; }
         .head .photo img { height: auto; width: 100%; max-height: 100vh; object-fit: contain; }
-        .head .label { padding: 72px 0 0; }
         .row { padding: 0 16px; width: 100%; }
       }
     </style>
@@ -89,8 +89,8 @@ const head = CHURCH.candles;
       <div class="scroll">
         <section id="holy-sepulchre" data-state="sepulchre" hidden>
           <div class="head">
-            <figure class="photo"><img data-key="candles" src={THUMB(head.id)} width={head.w} height={head.h} alt={head.alt} /></figure>
             <p class="label" data-label>CHURCH OF THE HOLY SEPULCHRE</p>
+            <figure class="photo"><img data-key="candles" src={THUMB(head.id)} width={head.w} height={head.h} alt={head.alt} /></figure>
           </div>
           {[church2, church3].map((r) => (
             <div class="row" style={`--sum: ${r.sum}; --n: ${r.n}`}>
