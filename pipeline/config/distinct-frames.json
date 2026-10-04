@@ -43,6 +43,14 @@
     {
       "file": "@exports/abisko/abisko_fishing_hole_wide_2_after_v2.jpg",
       "basis": "Another photograph of the scene in abisko_fishing_hole_wide_1_before_v2.jpg (the woman looking up, the guide standing), exported on 2 October 2026 with the same crop; its export carries the same camera, serial and capture time to the sub-second as that file, so without this entry it would be dropped as a repeated export"
+    },
+    {
+      "file": "By Location/2025 Abroad/Spain - Mallorca/2025-04-06/LighthouseLongExposure__533EB6B0-CAB8-4E8C-8EEC-7817435FC30F.jpg",
+      "basis": "Jack's lighthouse composite of four 15 s frames (Lightroom Exports/stacks/mallorca-lighthouse), not a re-export of its first frame: it carries that frame's camera, serial and capture time to the sub-second at nearly the same aspect, so without this entry the composite would be dropped as a smaller export of 195211_Untitled-4-2.jpg"
+    },
+    {
+      "file": "By Location/2025 Abroad/Spain - Mallorca/2025-04-06/LighthouseLongExposure__5BF8AA72-107B-43F3-9090-327FF74CB7F3.jpeg",
+      "basis": "An earlier export of the same lighthouse composite (Lightroom 8.2, Windows), not a crop of its first frame 195211_Untitled-4-2.jpg, whose capture time it carries; listed so its record is left as it was"
     }
   ]
 }
