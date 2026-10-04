@@ -2,10 +2,6 @@
 // photographs by id, the parts and rows in the brief's order, and where the brief puts the named slots. No page
 // is built on it yet. Titles and places in content.json are the room thread's working words, to be flagged to Jack.
 //
-// Not in content yet: the twenty Jerusalem photographs (the Holy Sepulchre, the Western Wall, the Old City). Their
-// ids are null below. Trip `jerusalem` has no GPS-bearing file on disk to form an area centroid, and the pipeline
-// refuses such a trip; they enter once that is settled (selection rows ready in the ingest notes).
-//
 // Slots (the brief's names; nothing is mounted in them until Jack approves stills):
 //   door    between the Church of the Holy Sepulchre and the Western Wall
 //   square  after the Palm Sunday rows
@@ -18,18 +14,18 @@ export const TITLE = 'Holy Cities';
 export const PHOTO = {
   // opener
   domeFromBelow: 'rome-first-20250414-001', // IMG_1763, the finished JPEG
-  // Jerusalem: Church of the Holy Sepulchre (not in content yet)
-  candles: null, // DSC_7346
-  goldWindow: null, // DSC_7209-Enhanced-NR
-  tealScarf: null, // DSC_7198-Enhanced-NR
-  priest: null, // DSC_7192
-  candleProcession: null, // DSC_7419
-  // Jerusalem: the Western Wall (not in content yet)
-  soldier: null, // DSC_7157
-  prayerShawl: null, // DSC_7556
-  threeMen: null, // DSC_7140
-  handOnWall: null, // DSC_7030
-  manOnPhone: null, // DSC_7173
+  // Jerusalem: Church of the Holy Sepulchre
+  candles: 'jerusalem-20250208-002', // DSC_7346
+  goldWindow: 'jerusalem-20250207-009', // DSC_7209-Enhanced-NR
+  tealScarf: 'jerusalem-20250207-008', // DSC_7198-Enhanced-NR
+  priest: 'jerusalem-20250207-007', // DSC_7192
+  candleProcession: 'jerusalem-20250208-004', // DSC_7419
+  // Jerusalem: the Western Wall
+  soldier: 'jerusalem-20250207-004', // DSC_7157
+  prayerShawl: 'jerusalem-20250209-004', // DSC_7556
+  threeMen: 'jerusalem-20250207-003', // DSC_7140
+  handOnWall: 'jerusalem-20250207-002', // DSC_7030
+  manOnPhone: 'jerusalem-20250207-005', // DSC_7173
   // Rome and the Vatican: Palm Sunday, 13 April
   cardinals: 'rome-first-20250413-007', // DSC_6992, camera JPEG
   facade: 'rome-first-20250413-001', // DSC_6834, camera JPEG
@@ -60,17 +56,17 @@ export const PHOTO = {
   lantern: 'florence-20250215-004', // DSC_7672
   flank: 'florence-20250215-006', // DSC_7703 (place "Florence": looks taken from the ground; Jack placed three frames on the bell tower)
   duomoFacade: 'florence-20250215-007', // DSC_7715 (place "Florence", the same reason)
-  // The street: Jerusalem, the Old City (not in content yet)
-  twoMenAtStall: null, // DSC_6951
-  heartOfRoses: null, // DSC_7175
-  greenCart: null, // DSC_7230
-  marketChildren: null, // DSC_7397, Jack asked permission (choices page, October 3, 2026)
-  breadSeller: null, // DSC_7426
-  outOfGate: null, // DSC_7524
-  tealRobe: null, // DSC_7341
-  handsRaised: null, // DSC_7537
-  blueScarf: null, // DSC_7538
-  policeman: null, // DSC_7572-Enhanced-NR
+  // The street: Jerusalem, the Old City
+  twoMenAtStall: 'jerusalem-20250207-001', // DSC_6951
+  heartOfRoses: 'jerusalem-20250207-006', // DSC_7175
+  greenCart: 'jerusalem-20250207-010', // DSC_7230
+  marketChildren: 'jerusalem-20250208-003', // DSC_7397, Jack asked permission (choices page, October 3, 2026)
+  breadSeller: 'jerusalem-20250208-005', // DSC_7426
+  outOfGate: 'jerusalem-20250209-001', // DSC_7524
+  tealRobe: 'jerusalem-20250208-001', // DSC_7341
+  handsRaised: 'jerusalem-20250209-002', // DSC_7537
+  blueScarf: 'jerusalem-20250209-003', // DSC_7538
+  policeman: 'jerusalem-20250209-005', // DSC_7572-Enhanced-NR
   // The street: Rome, 13 April
   bridgeAtDusk: 'rome-first-20250413-012', // DSC_7117, camera JPEG
   doorways: 'rome-first-20250413-011', // DSC_7104, camera JPEG; place "Rome" only
@@ -89,12 +85,15 @@ export const PHOTO = {
   sagradaLight: 'barcelona-20250310-001', // IMG_1191, upright as a browser shows the file
   brusselsSteps: 'brussels-20250124-001', // DSC_6267, the Lightroom edit (412B4247), not the camera copy
   georgiaCliffChurch: 'georgia-20250330-001', // IMG_1510
-} as const satisfies Readonly<Record<string, string | null>>;
+} as const satisfies Readonly<Record<string, string>>;
 
 export type PhotoName = keyof typeof PHOTO;
 
 /** The room's cover and opener: the dome of St Peter's from below. */
 export const COVER = PHOTO.domeFromBelow;
+
+// Photographs the page leaves out until Jack rules: the bread seller may be a minor (asked October 4, 2026).
+export const HOLD: readonly PhotoName[] = ['breadSeller'];
 
 /**
  * Shown through the camera's own JPEG (the NEFs) or the phone's own rendering (the DNG) until Jack's edit lands
