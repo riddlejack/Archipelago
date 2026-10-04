@@ -1,0 +1,22 @@
+---
+// Meteora's one line (decision 4 in mountains-decisions.md): there is no "what it took" story for Meteora, because
+// Jack has not told one. The line is drafted from his message of October 3, 2026 (the monasteries forbid cameras, and he kept to that) and carries the draft banner until he has read it.
+import Draft from './_Draft.astro';
+
+const LINE = 'Cameras are not allowed inside the monasteries, and I respected that. Everything here is from outside.';
+---
+
+<div class="hp-note" id="meteora-note">
+  <Draft text={LINE} />
+</div>
+
+<style>
+  .hp-note {
+    padding: 0 24px;
+  }
+  @media (max-width: 959px) {
+    .hp-note {
+      padding: 0 16px;
+    }
+  }
+</style>

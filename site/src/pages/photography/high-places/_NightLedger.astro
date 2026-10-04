@@ -1,0 +1,30 @@
+---
+// The climb story's figures, as one line under the night frame (the old Hallstatt room's _NightLedger.astro, with the
+// same story id and entries; here on the column's edges, under the full-screen photograph).
+import LedgerLine from '../../../components/ledger/LedgerLine.astro';
+import { story } from '../../../components/ledger/stories';
+
+const s = story('hallstatt-night');
+---
+
+{
+  s.visible && (
+    <div class="night-ledger">
+      <LedgerLine entries={s.shown} id="night" label="The night frame in figures" />
+    </div>
+  )
+}
+
+<style>
+  .night-ledger {
+    box-sizing: border-box;
+    padding: 0 24px;
+    --ledger-ink: var(--ink);
+    --ledger-muted: var(--ink-muted);
+  }
+  @media (max-width: 959px) {
+    .night-ledger {
+      padding: 0 16px;
+    }
+  }
+</style>

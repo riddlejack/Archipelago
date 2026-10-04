@@ -1,0 +1,159 @@
+---
+// The High places colophon, in the pattern of the other rooms: where, when, and the sources that already apply (the
+// old Hallstatt room's entries for the figures in the two ledgers), with the notices their licences ask for, then a
+// quiet link on. The generated pieces add their own lines as they are built (the modelled wind and cloud, the sun's
+// height, the stars, the drawn rock's sources). The Where and When wording is a draft: shown under the draft badge
+// in a local build until Jack has read it.
+import { relief } from '../../../atmosphere/relief/regions';
+import sources from '../../../atmosphere/sky/generated/sources.json';
+import { story } from '../../../components/ledger/stories';
+import { buildMode } from '../../../lib/content';
+
+const local = buildMode(process.env.PUBLISH) === 'local';
+const OSM_NOTICE = '© OpenStreetMap contributors';
+// the climb's height, track and grade are measured on this elevation model along this line
+const elevationLines = relief('hallstatt').data.attribution;
+// the night frame's pointing ("into Cygnus") is a plate solve; the notice carries its own full stop
+const plateSolve = (sources as { plate_solving?: { notice?: string } }).plate_solving?.notice?.replace(/\.\s*$/, '');
+const dataLines = [
+  ...new Map(
+    [...story('hallstatt-lake').shown, ...story('hallstatt-night').shown]
+      .filter((e) => !['jack', 'exif', 'dem'].includes(e.source))
+      .map((e) => [e.source_label, { label: e.source_label, url: e.source_url, licence: e.licence, notice: e.notice }]),
+  ).values(),
+];
+const split = (line: string) => line.split(OSM_NOTICE);
+// no convention for "the next room" yet: back to the rooms
+const NEXT = { href: '/photography/', text: '← Photography' };
+---
+
+<footer class="hp-colophon" aria-labelledby="hp-colophon-title">
+  <h2 id="hp-colophon-title">Colophon</h2>
+  {local && <p class="hp-colophon__draft">Draft text, not yet approved by Jack. Shown in local builds only.</p>}
+  <dl>
+    <div>
+      <dt>Where</dt>
+      <dd>
+        Hallstatt, on the Hallstätter See in Austria, and Meteora in Greece. Verified: a phone photograph's own GPS, or
+        where Jack says he stood (the night frame, pinned at the Salzbergbahn's top station). Approximate: the lake
+        stack and the frame of the mist taken minutes before it, placed by the GPS of the phone photograph of the
+        camera in the water. Area only: every other camera frame, which carries no GPS, placed at the middle of its
+        trip's GPS-tagged files, to within about half a mile.
+      </dd>
+    </div>
+    <div>
+      <dt>When</dt>
+      <dd>
+        24 and 25 February 2025; 27 and 28 April 2025; 4 May 2025. April times at Hallstatt are the camera's clock as
+        Jack corrected it. February times are what the camera wrote, marked unconfirmed until a phone photograph pins
+        its clock. Meteora's camera frames show their date and no time: the camera's clock was two hours behind
+        Greece, and that offset is not confirmed. The route photograph carries no time at all.
+      </dd>
+    </div>
+    <div>
+      <dt>Elevation</dt>
+      <dd>
+        {elevationLines.map((l) => (
+          <span class="hp-colophon__line">
+            {split(l).map((part, i) => (
+              <>
+                {i > 0 && <a href="https://www.openstreetmap.org/copyright">{OSM_NOTICE}</a>}
+                {part}
+              </>
+            ))}
+            .
+          </span>
+        ))}
+      </dd>
+    </div>
+    {
+      plateSolve && (
+        <div>
+          <dt>Sky</dt>
+          <dd>
+            <span class="hp-colophon__line">{plateSolve}.</span>
+          </dd>
+        </div>
+      )
+    }
+    <div>
+      <dt>Conditions</dt>
+      <dd>
+        {dataLines.map((d) => (
+          <span class="hp-colophon__line">
+            {d.url ? <a href={d.url}>{d.label}</a> : d.label}
+            {d.licence && `, ${d.licence}`}
+            {d.notice && `. ${d.notice}`}.
+          </span>
+        ))}
+      </dd>
+    </div>
+  </dl>
+  <p class="hp-colophon__next"><a href={NEXT.href}>{NEXT.text}</a></p>
+</footer>
+
+<style>
+  .hp-colophon {
+    margin-top: 14vh;
+    padding: 28px 24px 56px;
+    border-top: 1px solid color-mix(in oklab, var(--ink, #ebe7e0) 14%, transparent);
+    color: var(--ink-muted, #a8a39a);
+    font: 400 12px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  h2 {
+    margin: 0 0 14px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .hp-colophon__draft {
+    display: inline-block;
+    margin: 0 0 14px;
+    padding: 3px 8px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+  }
+  dl {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    max-width: 88ch;
+  }
+  dl div {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 16px;
+  }
+  dt {
+    color: var(--ink, #ebe7e0);
+  }
+  dd {
+    margin: 0;
+  }
+  .hp-colophon__line {
+    display: block;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  .hp-colophon__next {
+    margin: 48px 0 0;
+    font: 400 16px/1.3 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  .hp-colophon__next a {
+    color: var(--ink, #ebe7e0);
+    text-decoration: none;
+    border-bottom: 1px solid color-mix(in oklab, var(--ink, #ebe7e0) 40%, transparent);
+  }
+  @media (max-width: 959px) {
+    .hp-colophon {
+      padding: 24px 16px 48px;
+    }
+    dl div {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+</style>

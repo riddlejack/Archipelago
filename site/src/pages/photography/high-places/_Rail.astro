@@ -1,0 +1,82 @@
+---
+// The High places rail, under the room's title (Room.astro): the two places as links, the parts with their dates as
+// links to their anchors, and the empty element the rail's one instrument will mount in (data-slot="section": the
+// section through the terrain where Jack stood, decision 13). No map. The caption of the photograph in view is
+// Room's, below this; it clears while no photograph is on screen (captionClears in _room.ts).
+import { LAYOUT, SLOTS, SUBLINE } from './_room';
+
+const parts = LAYOUT.filter((p) => p.name);
+// "Hallstatt · Meteora": each name a link to its first part
+const places = SUBLINE.split(' · ').map((name) => ({ name, href: name === 'Meteora' ? '#meteora' : '#hallstatt' }));
+---
+
+<div class="hp-rail">
+  <p class="hp-rail__places">
+    {places.map((p, i) => (
+      <>
+        {i > 0 && ' · '}
+        <a href={p.href}>{p.name}</a>
+      </>
+    ))}
+  </p>
+  <ol class="hp-rail__parts">
+    {
+      parts.map((p) => (
+        <li>
+          <a href={`#${p.id}`}>{p.name}</a>
+          <span class="hp-rail__dates">{p.dates}</span>
+        </li>
+      ))
+    }
+  </ol>
+  <div class="hp-rail__section" data-slot={SLOTS.section}></div>
+</div>
+
+<style is:global>
+  .room[data-room='high-places'] .hp-rail {
+    display: grid;
+    gap: 14px;
+  }
+  .room[data-room='high-places'] .hp-rail p,
+  .room[data-room='high-places'] .hp-rail ol {
+    margin: 0;
+    padding: 0;
+  }
+  .room[data-room='high-places'] .hp-rail__places {
+    font: italic 400 17px/1.2 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    color: var(--ink-muted);
+  }
+  .room[data-room='high-places'] .hp-rail__parts {
+    list-style: none;
+    display: grid;
+    gap: 4px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .room[data-room='high-places'] .hp-rail__parts li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 12px;
+  }
+  .room[data-room='high-places'] .hp-rail__dates {
+    color: var(--ink-muted);
+  }
+  .room[data-room='high-places'] .hp-rail a {
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+  }
+  .room[data-room='high-places'] .hp-rail__parts a {
+    color: var(--ink);
+  }
+  .room[data-room='high-places'] .hp-rail a:hover,
+  .room[data-room='high-places'] .hp-rail a:focus-visible {
+    border-bottom-color: currentColor;
+  }
+  /* the instrument's place: empty and without height until the section is built */
+  .room[data-room='high-places'] .hp-rail__section:empty {
+    height: 0;
+    margin-top: -14px;
+  }
+</style>

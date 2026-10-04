@@ -1,0 +1,210 @@
+// The High places room: Hallstatt and Meteora (brief: docs/photography-run/rooms/mountains.md, October 4, 2026; the
+// choices made without Jack: mountains-decisions.md). Data only: the photographs by name, the covers, the parts in
+// order with their rows, and the named slots the generated pieces mount in. This is the scaffold the pieces are set
+// into, not the room: the page is _HighPlaces.astro, the rail _Rail.astro.
+//
+// Slots (each renders an empty, zero-height element with data-slot="<name>" until its piece is built):
+//   hold-still        #hallstatt, straight under the opener: the 68 frames, full screen
+//   mist              #meteora, first: the mist off the lake lifting into the Greek haze, with the title
+//   rock              #meteora, after the rows: the pillar drawn in line
+//   evening-passage   #hallstatt-evening, first: the Greek afternoon lowering into the Austrian evening
+//   climb             #climb, first: the drawn night, before the Milky Way photograph
+//   section           in the rail (_Rail.astro): the section through the terrain, the rail's one instrument
+import type { RoomConfig, RoomItem } from '../../../components/room/room';
+import { content, type Photo } from '../../../lib/content';
+
+export const TITLE = 'High places';
+export const SUBLINE = 'Hallstatt · Meteora';
+export const HREF = '/photography/high-places/';
+
+export const SLOTS = {
+  holdStill: 'hold-still',
+  mist: 'mist',
+  rock: 'rock',
+  eveningPassage: 'evening-passage',
+  climb: 'climb',
+  /** in the rail, not in the scroll */
+  section: 'section',
+} as const;
+
+/**
+ * The photographs by name (content ids, from the pipeline run of October 4, 2026). `stand-in`: the camera's own JPEG
+ * from the RAW (~/Pictures/Lightroom Exports/<trip>/<frame>_camera.jpg) until Jack exports his edit as <frame>.jpg
+ * beside it; a new export is a new id, so a swap is this one line.
+ */
+export const PHOTO = {
+  // #hallstatt: the lake, 28 April 2025
+  stack: 'hallstatt-apr-20250428-001', // hallstattphotostack, the opener and the room's cover
+  setup: 'hallstatt-apr-20250428-002', // IMG_1917, inside Story A only
+  mistVillage: 'hallstatt-apr-20250428-003', // DSC_7487, stand-in
+  ferry: 'hallstatt-apr-20250428-004', // DSC_7639, stand-in
+  rays: 'hallstatt-apr-20250428-005', // DSC_7654, stand-in
+  // #hallstatt-february (the old room's ids)
+  cliff: 'hallstatt-feb-20250225-002', // DSC_9137
+  restaurant: 'hallstatt-feb-20250225-004', // DSC_9301
+  slope: 'hallstatt-feb-20250225-003', // DSC_9267
+  houses: 'hallstatt-feb-20250224-002', // DSC_8603
+  jack: 'hallstatt-feb-20250225-001', // DSCF6687 (1,674 px wide)
+  shoreline: 'hallstatt-feb-20250224-003', // DSC_8712
+  basin: 'hallstatt-feb-20250225-005', // DSC_9392
+  dusk: 'hallstatt-feb-20250224-005', // DSC_8891
+  boat: 'hallstatt-feb-20250224-004', // DSC_8740, February's vertical (decision 16: the boat appears once)
+  platform: 'hallstatt-feb-20250224-006', // IMG_1006
+  group: 'hallstatt-feb-20250225-007', // IMG_1019
+  // #meteora, 4 May 2025
+  meteoraOpener: 'athens-meteora-20250504-002', // DSC_7821, full screen, and Meteora's cover
+  hazeRidge: 'athens-meteora-20250504-006', // DSC_7805
+  rockTall: 'athens-meteora-20250504-007', // DSC_7832 (the frame the rock is drawn from)
+  landscape: 'athens-meteora-20250504-001', // DSC_7817
+  d7799: 'athens-meteora-20250504-005', // DSC_7799, stand-in
+  d7796: 'athens-meteora-20250504-004', // DSC_7796, stand-in
+  d7783: 'athens-meteora-20250504-003', // DSC_7783, stand-in
+  jackMeteora: 'athens-meteora-20250504-008', // IMG_1978
+  // #hallstatt-evening, 27 April 2025
+  d7251: 'hallstatt-apr-20250427-003', // DSC_7251, stand-in
+  d7276: 'hallstatt-apr-20250427-005', // DSC_7276, stand-in
+  d7268: 'hallstatt-apr-20250427-004', // DSC_7268, stand-in
+  d7279: 'hallstatt-apr-20250427-006', // DSC_7279, stand-in
+  d7299: 'hallstatt-apr-20250427-007', // DSC_7299, stand-in
+  obertraun: 'hallstatt-apr-20250428-006', // DSC_7667, stand-in (taken 28 April, 12:33)
+  hdr: 'hallstatt-apr-20250427-008', // DSC_7330-HDR, stand-in: the camera's JPEG of DSC_7330.NEF, one frame of the merge
+  alpenglow: 'hallstatt-apr-20250427-009', // DSC_7365, stand-in
+  // #climb, the night of 27 to 28 April 2025
+  night: 'hallstatt-apr-20250427-001', // DSC_7406, the Milky Way from the top station
+  route: 'hallstatt-apr-20250427-002', // IMG_1919, inside Story B only
+} as const;
+
+/** The covers, for the homepage and the photography index: the room's, and Meteora's own (decision 2). */
+export const COVERS = { room: PHOTO.stack, meteora: PHOTO.meteoraOpener } as const;
+/** The room's own cover under the name the other rooms use (sand-to-sea/_room.ts, holy-cities/_room.ts). */
+export const COVER = COVERS.room;
+
+/** The staircase clips are portrait iPhone video, 720 x 1280. */
+export const CLIP_AR = 720 / 1280;
+
+/**
+ * THE ROWS, one line each, top to bottom. To change them:
+ * - a frame the whole width of the column, full bleed:  screen(PHOTO.x)   (decision 7: three in this room)
+ * - a frame at the width of the rows:                    full(PHOTO.x)
+ * - frames side by side at one height:                   row(PHOTO.x, PHOTO.y)   (two to five)
+ * - a named slot (a generated piece, a story):           slot('name')
+ * - move a line to reorder it.
+ * One change to the brief's rows, for 2000x1200 and 1440x900 (nothing upscaled: a frame's own pixels at least 0.9 of
+ * its shown width times 2):
+ * - February: the brief pairs DSC_8603 with DSCF6687, which is 1,674 px wide and would be shown about 1,076 px wide
+ *   at 2000x1200 (0.78 of what a 2x screen draws). The eleven frames keep Jack's order, warm to blue, with the row
+ *   breaks moved: 9137 · 9301 · 9267 · 8603, then 6687 · 8712 (672 px wide: 1.25), 9392 · 8891, 8740 · 1006 · 1019.
+ */
+type Item = RoomItem | { kind: 'photo'; id: string; size: 'screen' };
+const screen = (id: string): Item => ({ kind: 'photo', id, size: 'screen' });
+const full = (id: string): Item => ({ kind: 'photo', id });
+const row = (...ids: string[]): Item => ({ kind: 'row', cells: ids.map((id) => ({ id })) });
+const slot = (name: string): Item => ({ kind: 'slot', name });
+
+const LAKE: Item[] = [
+  screen(PHOTO.stack),
+  slot(SLOTS.holdStill),
+  // Story A in three blocks: the words, the setup beside the 68 frames building, the ledger line
+  slot('story-lake'),
+  slot('story-lake-stack'),
+  slot('story-lake-ledger'),
+  full(PHOTO.mistVillage),
+  row(PHOTO.ferry, PHOTO.rays),
+];
+
+const FEBRUARY: Item[] = [
+  row(PHOTO.cliff, PHOTO.restaurant, PHOTO.slope, PHOTO.houses),
+  row(PHOTO.jack, PHOTO.shoreline),
+  row(PHOTO.basin, PHOTO.dusk),
+  row(PHOTO.boat, PHOTO.platform, PHOTO.group),
+];
+
+const METEORA: Item[] = [
+  slot(SLOTS.mist),
+  screen(PHOTO.meteoraOpener),
+  full(PHOTO.hazeRidge),
+  row(PHOTO.rockTall, PHOTO.landscape),
+  row(PHOTO.d7799, PHOTO.d7796),
+  row(PHOTO.d7783, PHOTO.jackMeteora),
+  slot(SLOTS.rock),
+  slot('meteora-note'),
+];
+
+const EVENING: Item[] = [
+  slot(SLOTS.eveningPassage),
+  row(PHOTO.d7251, PHOTO.d7276),
+  row(PHOTO.d7268, PHOTO.d7279, PHOTO.d7299),
+  row(PHOTO.obertraun, PHOTO.hdr),
+  full(PHOTO.alpenglow),
+];
+
+const CLIMB: Item[] = [
+  slot(SLOTS.climb),
+  screen(PHOTO.night),
+  // the night frame's figures, then Story B as one block: the route photograph, Jack's words, the two staircase clips
+  slot('night-ledger'),
+  slot('story-climb'),
+];
+
+/**
+ * The parts, in the brief's order (decision 9). `name` and `dates` are the rail's line for the part; `label` the
+ * small-caps divider over its rows (none over the opener). The order of this list is the order of the page.
+ */
+export interface Part {
+  id: string;
+  name?: string;
+  dates?: string;
+  label?: string;
+  items: Item[];
+}
+export const LAYOUT: Part[] = [
+  { id: 'hallstatt', name: 'The lake', dates: '28 April 2025', items: LAKE },
+  { id: 'hallstatt-february', name: 'February', dates: '24–25 February 2025', label: 'Hallstatt · 24–25 February 2025', items: FEBRUARY },
+  { id: 'meteora', name: 'Meteora', dates: '4 May 2025', label: 'Meteora · 4 May 2025', items: METEORA },
+  { id: 'hallstatt-evening', name: 'The evening', dates: '27 April 2025', label: 'Hallstatt · 27 April 2025', items: EVENING },
+  { id: 'climb', name: 'The climb', dates: '27–28 April 2025', label: 'Hallstatt · 27–28 April 2025', items: CLIMB },
+  { id: 'colophon', items: [slot('colophon')] },
+];
+
+/** The photographs shown full bleed, the whole width of the column (the page gives them no side padding). */
+export const FULL_SCREEN: string[] = LAYOUT.flatMap((p) => p.items.flatMap((it) => (it.kind === 'photo' && it.size === 'screen' ? [it.id] : [])));
+
+/**
+ * The photo records the room draws from: the content set, except that Meteora's camera frames show their date and no
+ * time of day. The camera's clock was on Vienna winter time, two hours behind Greece (THREAD-UPDATES.md, section 3);
+ * Jack has not confirmed an offset for this trip (pipeline/config/clock-offsets.json is his), so the page would print
+ * the camera's own uncorrected time. Shown as a stated date until he does. The phone frame carries its own GPS time.
+ */
+const METEORA_TRIP = 'athens-meteora';
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function cameraDate(p: Photo): string | null {
+  const m = /^(\d{4})[:-](\d{2})[:-](\d{2})/.exec(p.time.camera_local ?? '');
+  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : null;
+}
+export function roomPhotos(): Photo[] {
+  return content.photos.map((p) => {
+    if (p.trip !== METEORA_TRIP || p.time.correction_source !== 'none') return p;
+    const date = cameraDate(p);
+    return date ? ({ ...p, time: { ...p.time, basis: 'stated-date', date_label: date } } as Photo) : p;
+  });
+}
+
+export function highPlacesRoom(): RoomConfig {
+  return {
+    id: 'high-places',
+    title: TITLE,
+    trips: ['hallstatt-apr', 'hallstatt-feb', 'athens-meteora'],
+    ambient: 'palette-live',
+    // the caption names a photograph only while a real part of it is on screen, and clears in the gaps (as Abisko's)
+    captionClears: true,
+    captionMinShare: 0.25,
+    // no map: the rail holds the room's own lines and, later, the section (_Rail.astro)
+    map: 'blank',
+    layout: LAYOUT.map((p) => ({
+      id: p.id,
+      label: p.label,
+      ground: 'dark' as const,
+      items: p.items.map((it): RoomItem => (it.kind === 'photo' && it.size === 'screen' ? { kind: 'photo', id: it.id } : (it as RoomItem))),
+    })),
+  };
+}

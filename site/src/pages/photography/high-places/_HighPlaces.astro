@@ -1,0 +1,141 @@
+---
+// The High places room page (index.astro renders it): the scaffold the generated pieces are set into. The parts, rows
+// and slots are declared in _room.ts; the rail's lines are _Rail.astro. Each generated piece mounts later in its named
+// slot without changing this page's structure: the slot's host is [data-slot="<name>"], empty and without height
+// until then. Nothing here is the room yet: the ground is the plain live ambient, and there are no passages.
+import Room from '../../../components/room/Room.astro';
+import { initialAmbient } from '../../../components/room/room';
+import { displayable } from '../../../lib/content';
+import StoryLake from './_StoryLake.astro';
+import StoryClimb from './_StoryClimb.astro';
+import NightLedger from './_NightLedger.astro';
+import MeteoraNote from './_MeteoraNote.astro';
+import Rail from './_Rail.astro';
+import Colophon from './_Colophon.astro';
+import { FULL_SCREEN, PHOTO, SLOTS, TITLE, highPlacesRoom, roomPhotos } from './_room';
+
+const room = highPlacesRoom();
+const amb = initialAmbient(room, displayable().filter((p) => p.id === PHOTO.stack));
+const title = `${TITLE} · Photography · Jack Riddle`;
+// the full-screen photographs take the whole width of the column; every other block sits on the rows' edges
+const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[data-room='high-places'] .visit > .photo[data-photo='${id}']`).join(',')}{padding:0}}`;
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content={amb.hex} />
+    <title>{title}</title>
+    <style is:inline set:html={screenCss}></style>
+  </head>
+  <body style={`background:${amb.hex}`}>
+    <Room room={room} photos={roomPhotos()}>
+      <div slot={SLOTS.holdStill} class="hp-slot" data-slot={SLOTS.holdStill}></div>
+      <div slot={SLOTS.mist} class="hp-slot" data-slot={SLOTS.mist}></div>
+      <div slot={SLOTS.rock} class="hp-slot" data-slot={SLOTS.rock}></div>
+      <div slot={SLOTS.eveningPassage} class="hp-slot" data-slot={SLOTS.eveningPassage}></div>
+      <div slot={SLOTS.climb} class="hp-slot" data-slot={SLOTS.climb}></div>
+      <StoryLake slot="story-lake" part="head" />
+      <StoryLake slot="story-lake-stack" part="stack" />
+      <StoryLake slot="story-lake-ledger" part="ledger" />
+      <MeteoraNote slot="meteora-note" />
+      <NightLedger slot="night-ledger" />
+      <StoryClimb slot="story-climb" />
+      <Rail slot="instrument" />
+      <Colophon slot="colophon" />
+    </Room>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+  }
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+  /* The rail: the title, then this room's lines and (later) its instrument, then the caption. The visits list is
+     replaced by the room's own lines. */
+  .room[data-room='high-places'] .rail__visits {
+    display: none;
+  }
+  .room[data-room='high-places'] .rail__instrument {
+    display: block;
+  }
+  .room[data-room='high-places'] .rail__inner {
+    gap: 14px;
+  }
+
+  /* The column: every block on the rows' edges (24 px in), one 12 px gutter between neighbours. The full-screen
+     photographs span the whole column (the inline style above). A full-width photograph's signature is read in the
+     rail, as the rows' are. */
+  .room[data-room='high-places'] .visit > * + * {
+    margin-top: 12px;
+  }
+  @media (min-width: 960px) {
+    .room[data-room='high-places'] .visit > .photo {
+      box-sizing: border-box;
+      padding: 0 24px;
+    }
+    .room[data-room='high-places'] .visit > .photo .photo__stage {
+      width: 100%;
+    }
+    .room[data-room='high-places'] .visit > .photo .photo__caption {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      min-height: 0;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    /* a row is as wide as the column whatever its height: never narrowed and centred */
+    .room[data-room='high-places'] .visit > .row {
+      width: 100%;
+    }
+  }
+  .room[data-room='high-places'] .visit {
+    padding-bottom: 12vh;
+  }
+  .room[data-room='high-places'] #colophon {
+    padding-bottom: 0;
+  }
+  /* a slot: no height and no gutter of its own until its piece is mounted */
+  .room[data-room='high-places'] .visit > .hp-slot:empty {
+    height: 0;
+    margin-top: 0;
+  }
+  /* the stories and the Meteora line stand clear of the rows above and below; a story's own blocks sit closer */
+  .room[data-room='high-places'] .visit > :is(.hs--head, .hs--climb, .hp-note) {
+    margin-top: 72px;
+  }
+  .room[data-room='high-places'] .visit > :is(.hs--stack, .hs--ledger) {
+    margin-top: 28px;
+  }
+  .room[data-room='high-places'] .visit > :is(.hs--ledger, .hs--climb, .hp-note) {
+    margin-bottom: 72px;
+  }
+  .room[data-room='high-places'] .visit > :is(.hs--climb, .hp-note):last-child {
+    margin-bottom: 0;
+  }
+  .room[data-room='high-places'] .visit > .night-ledger {
+    margin-top: 14px;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='high-places'] .visit > * + * {
+      margin-top: 3rem;
+    }
+    .room[data-room='high-places'] .visit > .hp-slot:empty {
+      margin-top: 0;
+    }
+    .room[data-room='high-places'] .rail__instrument {
+      grid-column: 1 / -1;
+      padding-bottom: 8px;
+    }
+  }
+</style>
