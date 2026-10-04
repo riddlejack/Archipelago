@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-10-04T06:09:55Z",
+  "generated_at": "2026-10-04T07:36:42Z",
   "photos": [
     {
       "id": "brussels-20250124-001",
@@ -12560,6 +12560,11 @@
             "w": 2200,
             "avif": "/photos/rome-first-20250413-007/2200.avif",
             "webp": "/photos/rome-first-20250413-007/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/rome-first-20250413-007/3200.avif",
+            "webp": "/photos/rome-first-20250413-007/3200.webp"
           }
         ],
         "sha256": {
@@ -12570,7 +12575,9 @@
           "/photos/rome-first-20250413-007/1440.avif": "5c4724c91c2a31d18ff44b9878bd70a075d59eb4ca6626be8fd27d2794f82f9c",
           "/photos/rome-first-20250413-007/1440.webp": "6039590fe1426be4f9cccaa5ba803156ebe662213539c15473340d0c360c7118",
           "/photos/rome-first-20250413-007/2200.avif": "d98aaf9c2a7b0aa6dffce13efd714f08913c3ef7635f071635e967590134ba52",
-          "/photos/rome-first-20250413-007/2200.webp": "26a9580f4df1c647bc0684965ef67d3b26f327211e32abfdaa2e2cab8690a3f5"
+          "/photos/rome-first-20250413-007/2200.webp": "26a9580f4df1c647bc0684965ef67d3b26f327211e32abfdaa2e2cab8690a3f5",
+          "/photos/rome-first-20250413-007/3200.avif": "7c009847aa164d74411ab3c0c8977e2ea12e8b644ae4121e8349e0a9c0659264",
+          "/photos/rome-first-20250413-007/3200.webp": "999c5eba51b1a0c3c84c99f227d096f025fc342c659d64f67df5e0d372acd895"
         }
       },
       "people": "strangers"
@@ -13310,6 +13317,11 @@
             "w": 2200,
             "avif": "/photos/rome-first-20250414-001/2200.avif",
             "webp": "/photos/rome-first-20250414-001/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/rome-first-20250414-001/3200.avif",
+            "webp": "/photos/rome-first-20250414-001/3200.webp"
           }
         ],
         "sha256": {
@@ -13320,7 +13332,9 @@
           "/photos/rome-first-20250414-001/1440.avif": "0e406f73c05236e6e5dd29d4ae91ed7877efd79b5f5af11f04a9b1ffccbf19cc",
           "/photos/rome-first-20250414-001/1440.webp": "87d0c92c61a57e52597c03607cb8b37d8f5126bfe4ff920cec39ae13f62dc901",
           "/photos/rome-first-20250414-001/2200.avif": "5943396d995db5adc662bd32399cbd37e89aa60ce9e664161b680d4a70b7384e",
-          "/photos/rome-first-20250414-001/2200.webp": "f0a6aac2df9770919cd80a3c5c0c25840e96d8593dea5cf014f0e54e3f56518d"
+          "/photos/rome-first-20250414-001/2200.webp": "f0a6aac2df9770919cd80a3c5c0c25840e96d8593dea5cf014f0e54e3f56518d",
+          "/photos/rome-first-20250414-001/3200.avif": "4ed9165c16195a171e8d2be9ace26a840cf898c7665ba4c597ca2cfd4b6bf792",
+          "/photos/rome-first-20250414-001/3200.webp": "29e13d4db9640859dd1d0df8eb027cad7586d0df7c3e6254c585c4c98257fb3a"
         }
       },
       "people": "none"
@@ -13685,6 +13699,11 @@
             "w": 2200,
             "avif": "/photos/rome-first-20250414-004/2200.avif",
             "webp": "/photos/rome-first-20250414-004/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/rome-first-20250414-004/3200.avif",
+            "webp": "/photos/rome-first-20250414-004/3200.webp"
           }
         ],
         "sha256": {
@@ -13695,7 +13714,9 @@
           "/photos/rome-first-20250414-004/1440.avif": "128af54032c82b2bd34ce68abc33359ae52e6eae7dec01bbdffcf2045b9216aa",
           "/photos/rome-first-20250414-004/1440.webp": "25ed6f24b3c2940a51386db7a837ce1ef1edc88c1289863a9ad915f3365f7bab",
           "/photos/rome-first-20250414-004/2200.avif": "3f09f9973669e4b6cbce646c81895f266a8eeb27c815cda8e34d688c573bf972",
-          "/photos/rome-first-20250414-004/2200.webp": "52e7fc300d9b2c2ef846ffe015e7dadbce7bc9f228bbfa1e9f60be01f0bf422f"
+          "/photos/rome-first-20250414-004/2200.webp": "52e7fc300d9b2c2ef846ffe015e7dadbce7bc9f228bbfa1e9f60be01f0bf422f",
+          "/photos/rome-first-20250414-004/3200.avif": "d19ca58fc4a6980b0fb17836f2aefc8ab0a2d680e2bce20600efc000578ab9db",
+          "/photos/rome-first-20250414-004/3200.webp": "9fb3f8d3aa32de3d981cce544f6040ecbc62603cf554ac12ce1327ee4d0ce0ce"
         }
       },
       "people": "strangers"
@@ -14185,6 +14206,11 @@
             "w": 2200,
             "avif": "/photos/rome-second-20250421-001/2200.avif",
             "webp": "/photos/rome-second-20250421-001/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/rome-second-20250421-001/3200.avif",
+            "webp": "/photos/rome-second-20250421-001/3200.webp"
           }
         ],
         "sha256": {
@@ -14195,7 +14221,9 @@
           "/photos/rome-second-20250421-001/1440.avif": "0412c155b784a24f70dbd93d07c281aad62fe5dd2e4044725d0b558c6dfef683",
           "/photos/rome-second-20250421-001/1440.webp": "46444c0833cb175ae0a1a16c650fe8965e8f517f80a2769c3396b8d55d1b519f",
           "/photos/rome-second-20250421-001/2200.avif": "3205bb2f6252c4e48cfb0d0116ae58e579b6a9fee8457efcdeb8cd2f1050803c",
-          "/photos/rome-second-20250421-001/2200.webp": "3a777e36854757530327d1ed62d252b0627af6989a8e3f1b6f7711cac39afc27"
+          "/photos/rome-second-20250421-001/2200.webp": "3a777e36854757530327d1ed62d252b0627af6989a8e3f1b6f7711cac39afc27",
+          "/photos/rome-second-20250421-001/3200.avif": "f737588fdb6b016efb69fdf2ddb1413c32230eb2583dcd1ac5520854b2f079a1",
+          "/photos/rome-second-20250421-001/3200.webp": "8a084123c28a85ed6469fa7b2d255dd38ef92a03ab7925b3005cbbd67cf8637b"
         }
       },
       "people": "strangers"
