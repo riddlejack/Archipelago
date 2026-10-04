@@ -17,10 +17,10 @@ import { content, type Photo } from '../../../lib/content';
 import clips from './_media/clips.json';
 
 /** Slot heights, in screens of the window (vh) unless named otherwise. */
-/** The night sky: the open sky under the star-trail story (the title moment over its first 0.78 of a screen, then the
- *  turning sky, the dawn and the dunes; 3.6 to 3.7 screens in all with the story at 2000x1200, 1440x900 and 1280x720),
- *  and the story's offset under the opener. */
-export const NIGHT_SKY_VH = 300;
+/** The night sky: the open sky under the star-trail story (the title moment over its first 0.78 of a screen, then
+ *  1.57 screens of the turning sky with nothing over it before the desert's first line comes into the window, the dawn
+ *  and the dunes; about 4 screens in all with the story), and the story's offset under the opener. */
+export const NIGHT_SKY_VH = 335;
 export const NIGHT_STORY_TOP_VH = 6;
 export const DUNES_VH = 220;
 export const GREENING_VH = 450;

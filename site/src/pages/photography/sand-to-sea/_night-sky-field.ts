@@ -15,10 +15,17 @@
 //
 // Colours, sampled from Jack's photographs (oklch):
 // - the blue hour: the lighthouse photograph's sea (LighthouseLongExposure, 0.26 0.085 255), taken a little darker;
-// - the night: the sky of IMG_1617 (0.17 0.040 251 halfway down, 0.096 0.020 257 high up), with its light dome
-//   brightening toward the horizon (0.26 0.051 249);
+// - the night: the sky of IMG_1617 between its trails (3200 px rendition, the darker pixels of 300 x 120 px patches):
+//   0.09 0.018 262 a quarter down, 0.17 0.039 252 and 0.19 0.046 250 halfway, 0.24 0.057 249 and 0.29 0.063 251 in its
+//   light dome over the horizon. The page takes that blue a little lifted high up (never black), the dome as a band
+//   above the dawn; the drawn sky (_night-sky.ts) adds the dome's bright middle under the pole, where the photograph
+//   has it;
 // - the dunes: the shaded and lit sand of DSC_5104 (0.49 0.092 63 and 0.73 0.10 73), their crest from its skyline;
-// - the dawn between them is drawn, not sampled (the camp's dawn was not photographed): violet, rose, amber, pale gold;
+// - the dawn is drawn, not sampled (the camp's dawn was not photographed). It follows the morning of 4 April 2025 at
+//   the camp, computed (DAWN below): down the page from astronomical dawn to sunrise. This field is the sky away from
+//   the sun (the north-west, under the rail): deep blue, blue-violet, then the dusty rose that stands opposite a rising
+//   sun, never lighter than oklch 0.50, so the rail's light ink reads on it down to the dunes' crest. The glow itself
+//   is the drawn sky's (_night-sky.ts): it brightens to the right, toward the sun's bearing;
 // - the sand at the foot is the room's own ground at the desert's top (_ground.ts passes it in), never a second value.
 
 export type Lab = [number, number, number];
@@ -32,6 +39,18 @@ export const POLE_VH = 0.94; // the pole above the horizon
 export const DAWN_VH = 0.95; // where the dawn begins, above the horizon
 /** The title's window, in screens scrolled since O (the open sky's top) met the top of the window. */
 export const TITLE_WINDOW = { in0: 0.03, in1: 0.1, out0: 0.68, out1: 0.78 };
+
+/** The morning of 4 April 2025 at the camp (30.37 N, 5.77 W), computed (Meeus' low-precision sun; hours GMT, the
+ *  sun's azimuth east of north): the sun's altitude at each, and how far above the horizon line (in screens) the page
+ *  puts it. The Moon (36 to 38% lit, waxing) set at 00:56 GMT, azimuth 304, so no moon is drawn in the dawn. */
+export const DAWN = [
+  { what: 'astronomical dawn', gmt: 4.782, alt: -18, az: 71.7, up: 0.95 },
+  { what: 'nautical dawn', gmt: 5.264, alt: -12, az: 75.9, up: 0.62 },
+  { what: 'civil dawn', gmt: 5.738, alt: -6, az: 79.7, up: 0.3 },
+  { what: 'sunrise', gmt: 6.142, alt: -0.83, az: 82.8, up: 0 },
+] as const;
+/** Astronomical dusk on 3 April: 20:05 GMT (the sun 18 degrees down); the trails never begin before it. */
+export const DUSK_GMT = 20.083;
 
 const DEG = Math.PI / 180;
 
@@ -59,22 +78,17 @@ export function nightGeom(gapTop: number, gapBot: number, storyTop: number, open
 const lch = (l: number, c: number, h: number): Lab => [l, c * Math.cos(h * DEG), c * Math.sin(h * DEG)];
 const mix = (p: Lab, q: Lab, t: number): Lab => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
-const smooth = (x: number) => {
-  const t = clamp(x, 0, 1);
-  return t * t * (3 - 2 * t);
-};
 
 const BLUE = lch(0.215, 0.068, 256); // the lighthouse's sea, darker
-const NIGHT1 = lch(0.14, 0.045, 258);
-const NIGHT2 = lch(0.105, 0.03, 262); // IMG_1617 high up, a little lifted
-const DOME = lch(0.13, 0.036, 254);
-const GLOW = lch(0.2, 0.05, 258); // IMG_1617's light dome over the horizon
-const VIOLET = lch(0.3, 0.06, 298);
-const ROSE = lch(0.43, 0.078, 345);
-const AMBER = lch(0.6, 0.095, 42);
-const GOLD = lch(0.74, 0.09, 63);
-const PALE = lch(0.82, 0.07, 74);
-const CREST = lch(0.58, 0.088, 62); // DSC_5104's shade, lifted by the dawn
+const NIGHT1 = lch(0.175, 0.052, 256); // IMG_1617 halfway down
+const NIGHT2 = lch(0.15, 0.048, 258); // IMG_1617 high up, lifted: a deep blue, never black
+const NIGHT3 = lch(0.17, 0.052, 255);
+const GLOW = lch(0.225, 0.06, 251); // IMG_1617's light dome over the horizon, at its edge
+const NAUT = lch(0.27, 0.072, 262); // nautical dawn: the blue lifts
+const CIVIL = lch(0.385, 0.075, 285); // civil dawn, away from the sun: blue-violet
+const MAUVE = lch(0.455, 0.07, 325);
+const ROSEH = lch(0.5, 0.068, 5); // at the horizon, opposite the rising sun: dusty rose
+const CREST = lch(0.65, 0.088, 62); // DSC_5104's shade, lifted by the dawn
 
 /** The sky's stops (page y, colour), top to bottom; the first is the opener's own ground. */
 function skyStops(g: NightGeom, top: Lab): [number, Lab][] {
@@ -83,15 +97,14 @@ function skyStops(g: NightGeom, top: Lab): [number, Lab][] {
     [g.gapTop, top],
     [g.storyTop, BLUE],
     [g.open, NIGHT1],
-    [g.open + 0.45 * vh, NIGHT2],
-    [H - 1.3 * vh, NIGHT2],
-    [H - DAWN_VH * vh, DOME],
-    [H - 0.7 * vh, GLOW],
-    [H - 0.52 * vh, VIOLET],
-    [H - 0.36 * vh, ROSE],
-    [H - 0.21 * vh, AMBER],
-    [H - 0.09 * vh, GOLD],
-    [H, PALE],
+    [g.open + 0.5 * vh, NIGHT2],
+    [H - 1.7 * vh, NIGHT3],
+    [H - (DAWN[0].up + 0.12) * vh, GLOW],
+    [H - (DAWN[0].up - 0.1) * vh, GLOW],
+    [H - DAWN[1].up * vh, NAUT],
+    [H - DAWN[2].up * vh, CIVIL],
+    [H - 0.14 * vh, MAUVE],
+    [H, ROSEH],
   ];
 }
 

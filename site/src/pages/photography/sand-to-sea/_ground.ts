@@ -24,7 +24,7 @@
 // Debug: ?ground=off (no field: the room's own ambient), ?ground=flat (the three grounds without the photographs' colours).
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import edgesDoc from './_edges.json';
-import { fieldLab, nightGeom, publishNightEnds } from './_night-sky-field';
+import { backCrest, fieldLab, frontCrest, nightGeom, publishNightEnds, type NightGeom } from './_night-sky-field';
 
 type Lab = [number, number, number];
 type Lch = [number, number, number];
@@ -112,7 +112,13 @@ if (q !== 'off') {
   let lastKey = '';
   let noise = '';
   // rail blocks: their place on the screen (sticky) or on the page (a phone), read on layout changes
-  let rail: { el: HTMLElement; top: number; bottom: number; sticky: boolean; key: string }[] = [];
+  let rail: { el: HTMLElement; top: number; bottom: number; left: number; sticky: boolean; key: string }[] = [];
+  // The night sky's dawn under the rail (one change of ink, at the dunes' crest): the sky stays dark down to the crest
+  // (_night-sky-field.ts), the dunes are light from it, so the rail's ink is light above the crest and dark under it.
+  // A block the crest is crossing takes both, each on its own side of the crest's line (the crest drawn as the text's
+  // own fill, split below); above it the light inks go to white as the sky lightens, under it near-black goes to the
+  // day inks as the sand pales. `top`..`bot`: the crest's reach under the rail, page y.
+  let dawn: { g: NightGeom; top: number; bot: number; from: number; h: number } | null = null;
   let stops: { y: number; id: string }[] = [];
   let greening: HTMLElement | null = null;
   let lastStop = '';
@@ -259,7 +265,9 @@ if (q !== 'off') {
       // same ends from here
       const g = nightGeom(ng.top, ng.bottom, st.top, doc(nightOpen).top, window.innerHeight);
       slots.push({ top: ng.top, bottom: ng.bottom, k: () => 0, col: (y, from, to) => fieldLab(y, g, from, to) });
-      nightGap!.dataset.swap = ((g.horizon - 0.3 * g.vh - ng.top) / (ng.bottom - ng.top) - 0.03).toFixed(3);
+      // the room's own ground turns at the dunes' crest, where the rail's ink does
+      nightGap!.dataset.swap = ((g.horizon - 0.08 * g.vh - ng.top) / (ng.bottom - ng.top) - 0.03).toFixed(3);
+      dawn = { g, top: 0, bot: 0, from: g.horizon - 1.2 * g.vh, h: 0 };
     } else if (ng) {
       // night until a little under the star-trail story, then the dawn to the sand
       const a = st ? clamp((st.bottom - ng.top) / (ng.bottom - ng.top) + 0.05, 0.5, 0.85) : 0.7;
@@ -320,8 +328,11 @@ if (q !== 'off') {
     const railEls = [...room.querySelectorAll<HTMLElement>('.rail .rail__title, .rail .rail__now, .rail [data-sts-ink]')];
     rail = railEls.map((el) => {
       const r = el.getBoundingClientRect();
-      return { el, top: desk ? r.top : r.top + Y, bottom: desk ? r.bottom : r.bottom + Y, sticky: desk, key: '' };
+      return { el, top: desk ? r.top : r.top + Y, bottom: desk ? r.bottom : r.bottom + Y, left: r.left, sticky: desk, key: '' };
     });
+    if (!(ng && st && nightOpen)) dawn = null;
+    if (dawn && desk && rail.length) splitImage(dawn, Math.ceil(Math.max(...railEls.map((el) => el.getBoundingClientRect().right))) + 8);
+    else dawn = null;
     // the greening's stop by the part of the room across the middle of the screen
     greening = room.querySelector('[data-sts-greening]');
     const atlas = [...room.querySelectorAll<HTMLElement>('#morocco > .visit__label--sub')][0];
@@ -341,7 +352,11 @@ if (q !== 'off') {
     if (!room) return;
     const y = st.scrollY;
     for (const b of rail) {
-      const s = b.sticky ? inkFor(y + b.top, y + b.bottom) : inkFor(b.top, b.bottom);
+      const s = b.sticky ? (dawn && y + b.bottom > dawn.from && y + b.top < dawn.g.gapBot ? dawnInk(b, y + b.top, y + b.bottom, y) : inkFor(y + b.top, y + b.bottom)) : inkFor(b.top, b.bottom);
+      if (b.key && s.key !== 'split') {
+        b.key = '';
+        b.el.classList.remove('sts-split');
+      }
       paint(b.el, s);
     }
     if (greening && stops.length) {
@@ -353,6 +368,74 @@ if (q !== 'off') {
         greening.dataset.stop = id;
       }
     }
+  };
+
+  /** The dunes' crest under the rail as a picture: white over it, near-black under it (the fill of a block's text
+   *  while the crest crosses it). The crest is the drawn dunes' own (_night-sky-field.ts), so the edges agree. */
+  const splitImage = (d: NonNullable<typeof dawn>, w: number) => {
+    const vw = document.documentElement.clientWidth;
+    const crest = (x: number) => Math.max(frontCrest(x / vw), backCrest(x / vw)) * d.g.vh;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let x = 0; x <= w; x += 2) {
+      lo = Math.min(lo, crest(x));
+      hi = Math.max(hi, crest(x));
+    }
+    d.top = Math.floor(d.g.horizon - hi) - 2;
+    d.bot = Math.ceil(d.g.horizon - lo) + 2;
+    d.h = d.bot - d.top;
+    const c = document.createElement('canvas');
+    c.width = w * 2;
+    c.height = d.h * 2;
+    const g = c.getContext('2d');
+    if (!g || !room) return;
+    g.fillStyle = WHITE.ink;
+    g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = BLACK.ink;
+    g.beginPath();
+    g.moveTo(0, c.height);
+    for (let x = 0; x <= w; x++) g.lineTo(x * 2, (d.g.horizon - crest(x) - d.top) * 2);
+    g.lineTo(c.width, c.height);
+    g.closePath();
+    g.fill();
+    room.style.setProperty('--sts-split-img', `url(${c.toDataURL('image/png')})`);
+    room.style.setProperty('--sts-split-size', `${w}px ${d.h}px`);
+  };
+  const hexMix = (a: string, b: string, t: number) => `color-mix(in oklab, ${a}, ${b} ${Math.round(t * 16) * 6.25}%)`;
+  /** A rail block's ink through the night sky's dawn (page y0..y1 behind it). */
+  const dawnInk = (b: (typeof rail)[number], y0: number, y1: number, scrollY: number): InkSet => {
+    const d = dawn!;
+    if (y1 <= d.top) {
+      // on the sky: the light inks, going to white as it lightens
+      let L = 0;
+      for (let yy = y0; yy <= y1; yy += 12) L = Math.max(L, at(yy)[0]);
+      L = Math.max(L, at(y1)[0]);
+      const t = smooth((L - 0.2) / 0.14);
+      if (t <= 0) return inkFor(y0, y1);
+      const k = Math.round(t * 16);
+      return { key: `sky${k}`, ink: hexMix(LIGHT.ink, '#ffffff', t), muted: hexMix(LIGHT.muted, '#ffffff', t), accent: hexMix('oklch(0.86 0.06 285)', '#ffffff', t) };
+    }
+    if (y0 >= d.bot) {
+      // on the dunes and the sand: near-black, going to the day inks as the sand pales
+      let L = 1;
+      for (let yy = y0; yy <= y1 + 11; yy += 12) L = Math.min(L, yy < d.g.horizon ? 0 : at(Math.min(yy, y1))[0]);
+      const t = smooth((L - 0.72) / 0.13);
+      if (t >= 1) return DARK;
+      const k = Math.round(t * 16);
+      return { key: `sand${k}`, ink: hexMix(BLACK.ink, DARK.ink, t), muted: hexMix(BLACK.ink, DARK.muted, t), accent: hexMix(BLACK.ink, DARK.accent, t) };
+    }
+    // the crest is crossing the block: its text is filled with the crest's picture, white over the crest and
+    // near-black under it; what is not text (the bars) takes the side most of the block is on
+    const el = b.el;
+    if (!b.key) {
+      b.key = 'split';
+      el.classList.add('sts-split');
+      el.style.setProperty('--sts-sx', `${-b.left}px`);
+    }
+    const sy = d.top - scrollY - b.top;
+    el.style.setProperty('--sts-sy', `${sy}px`);
+    el.style.setProperty('--sts-sg', `${sy + d.h - 1}px`);
+    return (y0 + y1) / 2 < (d.top + d.bot) / 2 ? { ...WHITE, key: 'split' } : { ...BLACK, key: 'split' };
   };
 
   const noiseTile = () => {
@@ -381,6 +464,7 @@ if (q !== 'off') {
         s.textContent = `
 .sts-ground{position:absolute;left:0;right:0;top:0;z-index:0;pointer-events:none}
 .sts-ground__chunk{position:absolute;left:0;right:0;background-repeat:repeat,no-repeat;background-size:96px 96px,100% 100%}
+.room[data-room='sand-to-sea'] .rail .sts-split{-webkit-text-fill-color:transparent;-webkit-background-clip:text;background-clip:text;background-repeat:no-repeat;background-image:var(--sts-split-img),linear-gradient(to bottom,#ffffff var(--sts-sg),#141210 var(--sts-sg));background-position:var(--sts-sx) var(--sts-sy),0 0;background-size:var(--sts-split-size),100% 100%}
 `;
         document.head.appendChild(s);
       }

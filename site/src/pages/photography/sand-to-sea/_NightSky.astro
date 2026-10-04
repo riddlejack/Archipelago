@@ -2,7 +2,9 @@
 // The night-sky slot (SLOTS.nightSky): the gap between the opener and the desert. The star-trail story sits straight
 // under the opener (NIGHT_STORY_TOP_VH down): IMG_1617 first, the clip of the stack building beside it, then the words.
 // Under it, NIGHT_SKY_VH of open sky ([data-sts-night-open]): the drawn sky's title moment, the stars turning round the
-// pole, the dawn and the dunes down to the sand. The ground (_ground.ts) paints the sky's colours from
+// pole, the dawn and the dunes down to the sand. The open sky above the dunes can be dragged ([data-sts-sky-drag]): the
+// sky turns with the pointer and the hour is read out beside it ([data-sts-sky-hour]); a quiet line says so once the
+// title has gone ([data-sts-sky-hint]). The ground (_ground.ts) paints the sky's colours from
 // _night-sky-field.ts; the drawn sky (_night-sky.ts) puts its one canvas in the host ([data-sts-slot="night-sky"], the
 // whole gap) and draws the trails and the dunes over that ground, faint behind the story.
 import RoomClip from '../../../components/room/RoomClip.astro';
@@ -26,6 +28,9 @@ const CELL = '(min-width: 960px) calc((100vw - 388px) * 0.33), 100vw';
 // The drawn sky's title: the thread's draft words (Jack has not approved them), kept here and nowhere else
 const SKY_TITLE = 'The sky over the camp';
 const SKY_LINE = 'The Sahara, the night of 3 April 2025. Drawn in JavaScript from the star catalogue: the stars turning round Polaris, as they did over my camera.';
+// what to do, in the scene: under the title, then as a quiet line that stays while the sky can be turned
+const SKY_DO = 'Drag to turn the night.';
+const SKY_HINT = 'Drag to turn the night';
 const local = buildMode(process.env.PUBLISH) === 'local';
 // the title's track: from the open sky's top to a screen past where the title has gone (sticky in it, so it holds
 // still in the window through its stretch, and has room to be held after a fling)
@@ -53,8 +58,14 @@ const TRACK_VH = Math.round((TITLE_WINDOW.out1 + 1.2) * 100);
       <div class="sts-night__title" data-announce data-sts-ink data-sts-sky-title>
         <h2 class="sts-night__heading">{SKY_TITLE}</h2>
         <p class="sts-night__line">{SKY_LINE}{local && <span class="sts-draft-tag">draft</span>}</p>
+        <p class="sts-night__line sts-night__do">{SKY_DO}</p>
       </div>
     </div>
+    <div class="sts-night__drag" data-sts-sky-drag></div>
+    <div class="sts-night__hintrack" aria-hidden="true">
+      <p class="sts-night__hint" data-sts-sky-hint>{SKY_HINT}</p>
+    </div>
+    <p class="sts-night__hour" data-sts-sky-hour aria-hidden="true"></p>
   </div>
 </div>
 
@@ -112,6 +123,73 @@ const TRACK_VH = Math.round((TITLE_WINDOW.out1 + 1.2) * 100);
     margin: 0;
     max-width: 44ch;
     font: 400 18px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  .sts-night__do {
+    margin-top: 12px;
+  }
+  /* the sky that can be turned: the open sky down to the dunes. A vertical pan still scrolls the page */
+  .sts-night__drag {
+    position: absolute;
+    inset: 0 0 50vh;
+    z-index: 1;
+    touch-action: pan-y;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .sts-night__drag:global(.is-dragging) {
+    cursor: grabbing;
+  }
+  /* the quiet line: at the head of the column from when the title has gone until the dawn comes up to it */
+  .sts-night__hintrack {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 60vh;
+    pointer-events: none;
+  }
+  .sts-night__hint {
+    position: sticky;
+    top: 30px;
+    margin: 0;
+    padding: 0 24px;
+    font: 500 12px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #ebe7e0;
+    opacity: 0;
+    transition: opacity 400ms ease;
+  }
+  .sts-night__hint:global(.is-on) {
+    opacity: 0.92;
+  }
+  /* the hour, beside the pointer while the sky is being turned: plain figures, nothing behind them */
+  .sts-night__hour {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 3;
+    margin: 0;
+    font: 500 13px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    color: #ffffff;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 500ms ease;
+  }
+  .sts-night__hour:global(.is-on) {
+    opacity: 1;
+    transition-duration: 120ms;
+  }
+  @media (max-width: 959px), (prefers-reduced-motion: reduce) {
+    .sts-night__do,
+    .sts-night__hintrack,
+    .sts-night__drag {
+      display: none;
+    }
   }
   .sts-star {
     position: relative;
