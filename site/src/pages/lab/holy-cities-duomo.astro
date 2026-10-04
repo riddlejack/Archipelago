@@ -1,18 +1,20 @@
 ---
 // Lab: Holy Cities, the passage into Florence (out of the dark at the head of the bell tower's stair into a February
-// afternoon; Brunelleschi's dome drawn in from its eight ribs, seen from the top of Giotto's bell tower through the
-// wire of its cage) and the Florence section's ground (the cathedral's marble cladding with the bell tower's shadow
-// on it; a band between the two rows where the lantern is seen nearer). Module: photography/holy-cities/_duomo.ts
-// (sources and what is estimated are in its header). This page stands in for the room: an empty rail column, the
-// photograph column, a screen and a half of dark with a few still specks for 21 April above, the passage's track
-// (4.7 screens), the section's two rows from the site's own content and the band between them.
+// afternoon; Brunelleschi's dome drawn in from its eight ribs and filling the screen, seen from the top of Giotto's
+// bell tower through the wire of its cage) and the Florence section's ground (the cathedral's marble cladding with
+// the bell tower's shadow on it; a band between the two rows where the lantern is seen nearer). Module:
+// photography/holy-cities/_duomo.ts (sources and what is estimated are in its header). This page stands in for the
+// room: an empty rail column, the photograph column, a screen and a half of dark with a few still specks for
+// 21 April above, the passage's track (5 screens), the section's two rows from the site's own content and the band
+// between them, and a colophon with the cited figures.
 //   The page, in screens since the track's top met the window's foot: under 0.25 dark; 0.25 to 1.25 daylight opens
-//   from above; 0.7 to 1.78 the dome draws in (ribs, tone, detail); 1.8 to 2.6 the title; then the scene with nothing
-//   over it; from 4.2 the marble wall comes up with the page; at 4.7 the first photograph meets the window's foot.
+//   from above; 0.6 to 1.82 the dome draws in (ribs, tone, detail) and the view closes in; 1.95 to 2.75 the title;
+//   then the view comes down the dome with nothing over it; from 4.5 the marble wall comes up with the page; at 5 the
+//   first photograph meets the window's foot.
 //   ?p=0..1 pins the passage, ?t=<s> the clock, ?photo=<id> the minute, ?tier=0..4.
 import { content, srcset } from '../../lib/content';
 import { PHOTO } from '../photography/holy-cities/_room';
-import { sunOf, compassWord } from '../photography/holy-cities/_sun-table';
+import { sunOf } from '../photography/holy-cities/_sun-table';
 import { DUOMO_SCREENS, DUOMO_FIRST, TOWER } from '../photography/holy-cities/_duomo';
 
 const byId = new Map(content.photos.map((p) => [p.id, p]));
@@ -96,6 +98,7 @@ const specks = Array.from({ length: 16 }, (_, i) => {
       .row__cell { flex: var(--grow) 1 0; min-width: 0; margin: 0; }
       .row__cell img { display: block; width: 100%; height: auto; }
       .band { height: var(--h); margin-top: 12px; }
+      .colophon { box-sizing: border-box; max-width: 62em; margin: 28px 0 0; padding: 0 24px; font: 400 13px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif; color: #1c2024; }
       .label {
         position: absolute; left: 0; right: 0; bottom: 0;
         box-sizing: border-box; margin: 0; padding: 0 24px 16px;
@@ -125,9 +128,9 @@ const specks = Array.from({ length: 16 }, (_, i) => {
             <div class="pt" data-announce data-duomo-title style="--k:0">
               <p class="pt__kicker">15 February 2025 · Florence</p>
               <h2 class="pt__heading">The Duomo, from the bell tower</h2>
-              <p class="pt__line">This dome is drawn live in JavaScript in the colours of my photographs, lit from where the sun stood at {clock} that afternoon: {Math.round(first.altitude)}° up in the {compassWord(first.azimuth)}.</p>
-              <p class="pt__line">The view is from the top of the bell tower, which I climbed: {TOWER.steps} steps, {TOWER.feet} feet tall (Wikipedia’s figures).</p>
-              <p class="pt__line">Move the pointer to put the lens to the cage’s wire.</p>
+              <p class="pt__line">This dome is drawn live in JavaScript in the colours of my photographs, lit from where the sun stood at {clock} that afternoon.</p>
+              <p class="pt__line">I was at the top of the bell tower: {TOWER.steps} steps, about {Math.round(TOWER.feet)} feet up.</p>
+              <p class="pt__line">Move the pointer to put the lens to the wire.</p>
             </div>
           </div>
           <p class="label">15 February 2025 · The Duomo</p>
@@ -145,6 +148,7 @@ const specks = Array.from({ length: 16 }, (_, i) => {
               {bandAfter[i] && <div class="band" data-band style={`--h: ${bandAfter[i]}`} aria-hidden="true"></div>}
             </>
           ))}
+          <p class="colophon">Lab colophon. The bell tower is 277.9 feet tall and its top is reached by 414 steps (Wikipedia, “Giotto’s Campanile”). The dome is about 180 feet across outside and springs about 180 feet up from a drum of 43 feet, and its corners rise on an arc whose radius is three quarters of that span (Italian Wikipedia, “Cupola del Brunelleschi”, which gives 54.8, 55 and 13 metres). The gallery round the drum was built on the south-east side only, which faces away from the tower, so none of it is drawn (Italian Wikipedia, “Cattedrale di Santa Maria del Fiore”). The two buildings’ footprints are OpenStreetMap’s. The sun is computed for 15 February 2025 at each photograph’s minute. The cloud, its shadow, the far hills and the town are drawn, not recorded.</p>
         </section>
       </div>
     </main>
