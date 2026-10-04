@@ -1,0 +1,26 @@
+---
+// Lab: Sand to sea. Jack's dune photograph (DSC_5107, Erg Chebbi, April 3 2025) as living ground, with the veil off
+// the crests, streamers over the ripples, and a sandworm breaching on the far dune (inspired by Denis Villeneuve's
+// Dune: Part Two). A pitch still; interaction comes later. Debug parameters are listed in _sand-to-sea-dunes.ts.
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Sand to sea dunes (lab)</title>
+    <style is:global>
+      html, body { margin: 0; height: 100%; background: #e8eae4; overflow: hidden; }
+      .dunes { position: fixed; inset: 0; }
+      astro-dev-toolbar { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div class="dunes" role="img" aria-label="Wind-rippled dunes at Erg Chebbi, Morocco, with sand blowing off the crests and a sandworm rising on the far dune"></div>
+    <script>
+      import { mountDunes } from './_sand-to-sea-dunes';
+      mountDunes(document.querySelector<HTMLElement>('.dunes')!);
+    </script>
+  </body>
+</html>
