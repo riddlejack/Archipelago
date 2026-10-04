@@ -1,14 +1,18 @@
 ---
-// The night-sky slot (SLOTS.nightSky): the gap between the opener and the desert. The passage mounts its sky in the
-// host ([data-sts-slot="night-sky"], the whole gap); until then the ground (_ground.ts) holds the opener's night and
-// turns to the sand at its foot. The star-trail story sits inside it, NIGHT_STORY_TOP_VH down: IMG_1617 first, the
-// clip of the stack building beside it, then the words.
+// The night-sky slot (SLOTS.nightSky): the gap between the opener and the desert. The star-trail story sits straight
+// under the opener (NIGHT_STORY_TOP_VH down): IMG_1617 first, the clip of the stack building beside it, then the words.
+// Under it, NIGHT_SKY_VH of open sky ([data-sts-night-open]): the drawn sky's title moment, the stars turning round the
+// pole, the dawn and the dunes down to the sand. The ground (_ground.ts) paints the sky's colours from
+// _night-sky-field.ts; the drawn sky (_night-sky.ts) puts its one canvas in the host ([data-sts-slot="night-sky"], the
+// whole gap) and draws the trails and the dunes over that ground, faint behind the story.
 import RoomClip from '../../../components/room/RoomClip.astro';
 import Pic from './_Pic.astro';
 import Draft from './_Draft.astro';
 import clips from './_media/clips.json';
 import { CAMP } from './_records';
 import { STAR_NIGHT, NIGHT_SKY_VH, NIGHT_STORY_TOP_VH, PHOTO, STAR_CLIP, STAR_CLIP_POSTER, sandToSeaRoom } from './_room';
+import { buildMode } from '../../../lib/content';
+import { TITLE_WINDOW } from './_night-sky-field';
 
 const MEDIA = import.meta.glob<string>('./_media/*.{mp4,jpg}', { eager: true, query: '?url', import: 'default' });
 const c = clips.clips.find((x) => x.id === STAR_CLIP)!;
@@ -19,9 +23,16 @@ const deg = (x: number, p: string, n: string) => `${Math.abs(x).toFixed(2)}° ${
 // the stack's frames: the time-lapse's last frame is frame 357 (frames-sand-to-sea.md); the night from phone GPS
 const ledger = ['357 frames', `the ${STAR_NIGHT}, from phone GPS`, `the camp, ${deg(CAMP.lat, 'N', 'S')}, ${deg(CAMP.lon, 'E', 'W')}`];
 const CELL = '(min-width: 960px) calc((100vw - 388px) * 0.33), 100vw';
+// The drawn sky's title: the thread's draft words (Jack has not approved them), kept here and nowhere else
+const SKY_TITLE = 'The sky over the camp';
+const SKY_LINE = 'The Sahara, the night of 3 April 2025. Drawn in JavaScript from the star catalogue: the stars turning round Polaris, as they did over my camera.';
+const local = buildMode(process.env.PUBLISH) === 'local';
+// the title's track: from the open sky's top to a screen past where the title has gone (sticky in it, so it holds
+// still in the window through its stretch, and has room to be held after a fling)
+const TRACK_VH = Math.round((TITLE_WINDOW.out1 + 1.2) * 100);
 ---
 
-<div class="sts-pass sts-pass--night" style={`--h:${NIGHT_SKY_VH}vh;--top:${NIGHT_STORY_TOP_VH}vh`}>
+<div class="sts-pass sts-pass--night" style={`--open:${NIGHT_SKY_VH}vh;--top:${NIGHT_STORY_TOP_VH}vh;--track:${TRACK_VH}vh`}>
   <div class="sts-pass__host" data-sts-slot="night-sky" aria-hidden="true"></div>
   <article class="sts-star" id="story-star-trail" aria-labelledby="sts-star-title">
     <div class="sts-star__media">
@@ -37,21 +48,70 @@ const CELL = '(min-width: 960px) calc((100vw - 388px) * 0.33), 100vw';
       <p class="sts-ledger">{ledger.join(' · ')}</p>
     </div>
   </article>
+  <div class="sts-night__open" data-sts-night-open>
+    <div class="sts-night__track">
+      <div class="sts-night__title" data-announce data-sts-ink data-sts-sky-title>
+        <h2 class="sts-night__heading">{SKY_TITLE}</h2>
+        <p class="sts-night__line">{SKY_LINE}{local && <span class="sts-draft-tag">draft</span>}</p>
+      </div>
+    </div>
+  </div>
 </div>
+
+<script>
+  import './_night-sky';
+</script>
 
 <style>
   .sts-pass--night {
     position: relative;
     box-sizing: border-box;
-    min-height: var(--h);
     padding: var(--top) 0 0;
-    display: flex;
-    flex-direction: column;
   }
-  .sts-pass--night::after {
-    /* the dawn: whatever is left of the slot under the story */
-    content: '';
-    flex: 1 0 70vh;
+  .sts-pass--night :global(.sts-night__canvas) {
+    position: absolute;
+    top: 0;
+    z-index: 0;
+    pointer-events: none;
+    will-change: transform;
+  }
+  .sts-night__open {
+    position: relative;
+    height: var(--open);
+  }
+  .sts-night__track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: var(--track);
+    pointer-events: none;
+  }
+  /* the title in the sky: no shape behind it; its ink is the ground's (_ground.ts) */
+  .sts-night__title {
+    position: sticky;
+    z-index: 2;
+    top: 14vh;
+    box-sizing: border-box;
+    width: min(620px, 100%);
+    padding: 0 24px;
+    opacity: 0;
+    visibility: hidden;
+    color: var(--ink);
+  }
+  .sts-night__title:global(.is-held) {
+    position: fixed;
+    left: var(--sts-held-left, 0px);
+  }
+  .sts-night__heading {
+    margin: 0 0 16px;
+    font: 400 clamp(44px, 4.6vw, 76px) / 1.02 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+  .sts-night__line {
+    margin: 0;
+    max-width: 44ch;
+    font: 400 18px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   }
   .sts-star {
     position: relative;
@@ -83,8 +143,9 @@ const CELL = '(min-width: 960px) calc((100vw - 388px) * 0.33), 100vw';
     color: var(--ink);
   }
   @media (max-width: 959px) {
-    .sts-pass--night {
-      padding-top: 40vh;
+    .sts-night__title {
+      top: 10vh;
+      padding: 0 16px;
     }
     .sts-star {
       flex-direction: column;

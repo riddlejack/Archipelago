@@ -5,8 +5,9 @@
 // the sea. The ground itself is _ground.ts; the page is _SandToSea.astro.
 //
 // Slots (the passages depend on these names and heights; see SLOTS):
-//   night-sky   the gap between the opener and the desert: night from the opener's foot, the star-trail story inside
-//               it, then dawn down to the sand (NIGHT_SKY_VH in all; the story starts NIGHT_STORY_TOP_VH down)
+//   night-sky   the gap between the opener and the desert: the star-trail story NIGHT_STORY_TOP_VH under the opener,
+//               then NIGHT_SKY_VH of open sky under the story (its title moment, the turning stars, the dawn and the
+//               dunes down to the sand); the gap is as long as the story makes it (_NightSky.astro, _night-sky*.ts)
 //   dunes       in #morocco, straight after DSC_5106: one pinned full-screen scene and room for its title (DUNES_VH)
 //   greening    the gap between the Atlas and Mallorca (GREENING_VH), the Barcelona row inside it at BARCELONA_AT of its
 //               height, labelled with its own dates; the anchor #barcelona is the row's label
@@ -16,8 +17,11 @@ import { content, type Photo } from '../../../lib/content';
 import clips from './_media/clips.json';
 
 /** Slot heights, in screens of the window (vh) unless named otherwise. */
-export const NIGHT_SKY_VH = 250;
-export const NIGHT_STORY_TOP_VH = 95;
+/** The night sky: the open sky under the star-trail story (the title moment over its first 0.78 of a screen, then the
+ *  turning sky, the dawn and the dunes; 3.6 to 3.7 screens in all with the story at 2000x1200, 1440x900 and 1280x720),
+ *  and the story's offset under the opener. */
+export const NIGHT_SKY_VH = 300;
+export const NIGHT_STORY_TOP_VH = 6;
 export const DUNES_VH = 220;
 export const GREENING_VH = 450;
 export const BARCELONA_AT = 0.4;

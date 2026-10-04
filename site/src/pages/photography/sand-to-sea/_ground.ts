@@ -10,8 +10,8 @@
 // light sections do (its _ambient.ts). One continuous field the full width of the page, rail and column alike, sampled
 // every STEP px and drawn as gradients in chunks; measured on layout changes, never on scroll; it scrolls with the page.
 //
-// The slots (_room.ts SLOTS) are plain blends between their neighbours until the passages replace them: the night sky
-// holds the opener's night through the star-trail story and turns to the sand in its last stretch; the dunes blend
+// The slots (_room.ts SLOTS) are plain blends between their neighbours until the passages replace them (the night
+// sky has: its colours down the slot are _night-sky-field.ts's, between the same two neighbours); the dunes blend
 // the sand above to the sand below; the greening turns from the sand to the sea in its first third, so the Barcelona
 // row sits on the dark. The room's own ground (ground.ts) is told the same turning points (data-swap on the gaps), so
 // its inks flip there and nowhere else.
@@ -24,6 +24,7 @@
 // Debug: ?ground=off (no field: the room's own ambient), ?ground=flat (the three grounds without the photographs' colours).
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import edgesDoc from './_edges.json';
+import { fieldLab, nightGeom, publishNightEnds } from './_night-sky-field';
 
 type Lab = [number, number, number];
 type Lch = [number, number, number];
@@ -250,8 +251,16 @@ if (q !== 'off') {
     };
 
     // the slots: [top, bottom, profile]
-    const slots: { top: number; bottom: number; k: (t: number) => number }[] = [];
-    if (ng) {
+    const slots: { top: number; bottom: number; k: (t: number) => number; col?: (y: number, from: Lab, to: Lab) => Lab }[] = [];
+    const nightOpen = room.querySelector('[data-sts-night-open]');
+    if (ng && st && nightOpen) {
+      // the night sky (_night-sky-field.ts): the opener's blue hour deepening to the night, the dawn at the foot and
+      // the dunes' sand under its horizon, turning into the desert's sand; the drawn sky (_night-sky.ts) reads the
+      // same ends from here
+      const g = nightGeom(ng.top, ng.bottom, st.top, doc(nightOpen).top, window.innerHeight);
+      slots.push({ top: ng.top, bottom: ng.bottom, k: () => 0, col: (y, from, to) => fieldLab(y, g, from, to) });
+      nightGap!.dataset.swap = ((g.horizon - 0.3 * g.vh - ng.top) / (ng.bottom - ng.top) - 0.03).toFixed(3);
+    } else if (ng) {
       // night until a little under the star-trail story, then the dawn to the sand
       const a = st ? clamp((st.bottom - ng.top) / (ng.bottom - ng.top) + 0.05, 0.5, 0.85) : 0.7;
       slots.push({ top: ng.top, bottom: ng.bottom, k: (t) => band(t, a, 0.97) });
@@ -267,10 +276,11 @@ if (q !== 'off') {
     field = new Float32Array(n * 3);
     const slotAt = (y: number) => slots.find((s) => y >= s.top && y < s.bottom);
     const ends = new Map(slots.map((s) => [s, [plain(s.top - 1), plain(s.bottom + 1)] as [Lab, Lab]]));
+    for (const s of slots) if (s.col) publishNightEnds(...ends.get(s)!);
     for (let i = 0; i < n; i++) {
       const y = roomTop + i * STEP;
       const s = slotAt(y);
-      const c = s ? mixLab(ends.get(s)![0], ends.get(s)![1], s.k((y - s.top) / (s.bottom - s.top))) : plain(y);
+      const c = s ? (s.col ? s.col(y, ...ends.get(s)!) : mixLab(ends.get(s)![0], ends.get(s)![1], s.k((y - s.top) / (s.bottom - s.top)))) : plain(y);
       field[i * 3] = c[0];
       field[i * 3 + 1] = c[1];
       field[i * 3 + 2] = c[2];
