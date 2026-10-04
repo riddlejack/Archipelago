@@ -32,7 +32,7 @@
 //     bearing of the long edges of the basilica's footprint in OpenStreetMap (way 244159210, © OpenStreetMap
 //     contributors, ODbL, read through Overpass on October 4, 2026).
 //
-// How the cut was traced: on each scan the engraver's poché (fine diagonal hatching) was found first roughly, with a
+// How the cut was traced (the first pass; what is drawn is RULED, set out again from the same plates, see there): on each scan the engraver's poché (fine diagonal hatching) was found first roughly, with a
 // texture filter (the structure tensor's orientation and coherence), then exactly, by closing the gaps between the
 // hatch lines along their normal and opening away the single lines of the elevation, kept only where the rough pass
 // agreed; put into metres at each plate's own scale; opened and closed with a 0.3 m square (in the lantern 0.15 m, then 0.25 m), so
@@ -74,6 +74,50 @@ export const CUT: Cut[] = [
   { src: '7', p: [-45.99,-0.03,-45.99,-5.88,-45.32,-5.88,-45.32,-5.95,46,-5.95,46,-5.66,45.68,-5.66,45.68,-5.31,27.7,-5.31,27.7,-4.91,10.23,-4.91,9.9,-4.72,9.9,-3.97,9.58,-3.97,9.33,-4.88,8.98,-4.88,8.75,-4.2,-2.92,-4.2,-3.65,-3.96,-4.52,-3.96,-4.88,-3.44,-5.45,-3.44,-5.65,-4.12,-5.92,-4.38,-7.52,-4.38,-8.62,-4.85,-16.85,-4.85,-17.09,-4.55,-17.09,-3.8,-17.46,-3.8,-17.46,-4.43,-17.73,-4.72,-18.09,-4.6,-18.09,-2.97,-17.1,-2.43,-17.1,-0.97,-17.45,-0.61,-44.98,-0.61] },
   { src: '7', p: [-45.99,47.88,-45.99,45.9,-45.28,45.65,-44.52,45.82,-43.75,46.35,-43.22,46.24,-42.32,46.24,-41.15,45.75,-40.65,45.75,-40.35,46.19,-39.75,46.19,-38.8,45.65,-38.48,45.65,-37.75,46.18,-37.17,46.06,-36.17,46.06,-35.22,45.6,-34.88,45.6,-34.4,46.05,-33.65,46.05,-32.95,45.55,-32.48,45.55,-31.82,46.05,-31.25,45.98,-30.25,45.98,-29.48,45.7,-29.08,45.03,-28.78,45.03,-28.25,45.53,-26.72,45.14,-26.08,45.14,-25.82,45.55,-25.32,45.49,-24.48,45.49,-24,45.2,-22.95,44.9,-22.38,45.35,-21.85,45.35,-21.02,45.03,-20.8,45.88,-21.08,47.05,-31.52,47.05,-31.52,47.88] },
   { src: '7', p: [31.54,47,21.12,47.05,20.95,46.78,20.95,46,21.33,45.12,21.72,45.12,22.08,45.53,22.67,45.53,23.38,45.08,23.67,45.08,23.9,45.3,24.47,45.3,24.78,45.65,25.2,45.59,26.08,45.59,26.53,45.3,27.65,45,28,45.3,29.42,45.3,30,45.76,30.88,45.76,31.08,45.65,32.4,45.65,33.05,45.3,33.65,45.3,34.05,45.6,34.47,45.6,35.53,45.18,36.88,45.53,37.12,45.39,37.97,45.39,39,45.12,40.45,45.12,41.5,44.82,42.53,45.08,44.1,45.08,44.8,44.7,45.15,44.19,45.58,44.19,46,44.53,46,46.55,45.88,47] },
+];
+
+/** THE CUT AS DRAWN, ruled (second pass, October 4, 2026). The traced outlines above are the record and still load
+ *  Poleni's chain; what is drawn is set out again from the same plates so that every straight run is one segment and
+ *  every curve one true arc, with sharp corners. How:
+ *  - Corners and straight runs read off the scans at 90 to 220 px per metre with a 0.1 m grid (Pl. 22's drum,
+ *    footing, window and attic; Pl. 24's lantern; Pl. 7's floor and vaults), taking the edge of the engraver's hatching.
+ *    Features under about 0.15 m (a fillet, a carved garland's edge) are merged into the run they sit on; a staircase
+ *    cut in section is drawn by the line of its nosings, as a draughtsman draws stairs at this scale.
+ *  - Curves fitted to points found by scanning the scans row by row and column by column for the hatched band (its
+ *    first and last hatch line, plus 0.04 m to the bounding line). Each is a circle (centre x, y; radius; largest
+ *    residual): the inner shell's inside -1.635, 78.98; 23.265 (the trace's fit, kept); the stair on its back
+ *    -2.728, 77.526; 26.51 (the steps' mean line, +-0.1 m teeth); the outer shell's inside -3.824, 79.389; 28.027
+ *    (0.036 m) and outside -3.552, 79.308; 28.599 (0.030 m), so the outer shell is 0.57 m thick between ribs, as the
+ *    plate hatches it (the first pass's OUTER_SHELL below, kept for the chain, ran 0.1 to 0.35 m outside it); the spire's
+ *    inside 27.603, 128.181; 27.495 (0.044 m) and outside 25.592, 127.321; 24.525 (0.018 m); the lantern's cupola
+ *    0, 114.425; 3.356 (0.037 m). The console at the spire's foot is two arcs through points read at 200 px per metre.
+ *  - Pieces the plates draw as one mass are one outline: the footing over the pendentives (Pl. 22) runs into the arm's
+ *    vault cut at its crown (Pl. 7) at 47.05 m; the lantern's foot (Pl. 24) into the outer shell's top ring (Pl. 22);
+ *    the lantern's upper walls, cupola and spire are one piece across the axis.
+ *  - The vaults' soffits: each rise of the traced soffit above its mid level is a coffer, with one level for the ribs
+ *    and one for the coffers (their medians: east 45.12 and 45.56 m, west 45.47 and 46.05 m), sides plumb.
+ *  - The floor: Pl. 7 cuts the floor (hatched from about 0.5 m down to 0.9 m, under a band of paving it leaves
+ *    plain) and the foundations; the grottoes between them are open, and their arcade is drawn beyond (the first pass
+ *    had cut it). The cut is drawn from the floor's level, 0, on both sides of the confessio; the trace had the west
+ *    side at the top of the hatching, 0.6 m lower.
+ *  Against the traced vertices (Pl. 22 and 24, 498 points): median 0.03 m, 90% within 0.13 m; the largest departures
+ *  are where the plate was followed instead of the trace (the spire's outside, up to 0.6 m; the stair's teeth; the eye's
+ *  cornice). Path commands, metres: 'M' x y, 'L' x y, 'A' cx cy x y ccw (an arc about cx, cy to x, y; ccw 1 when
+ *  counter-clockwise with y up), 'E' cx cy rx ry x y ccw (the same, elliptical), 'Z'. mirror: drawn on both sides. */
+export interface Ruled {
+  name: string;
+  mirror: boolean;
+  d: (string | number)[];
+}
+export const RULED: Ruled[] = [
+  { name: 'drum', mirror: true, d: ['M', 22.08, 65.55, 'L', 21.96, 65.66, 'L', 21.96, 66.02, 'L', 21.68, 66.12, 'L', 21.68, 68, 'L', 21.32, 68.22, 'L', 21.32, 68.55, 'L', 21.5, 68.62, 'L', 21.5, 70.7, 'L', 21.66, 70.8, 'L', 21.66, 71.4, 'L', 21.22, 71.97, 'L', 20.88, 72.08, 'L', 20.67, 72.4, 'L', 20.67, 72.72, 'L', 21.61, 72.72, 'L', 21.61, 75.4, 'L', 21.35, 75.62, 'L', 21.35, 75.95, 'L', 21.71, 76.1, 'L', 21.71, 79.4, 'L', 21.1, 80.35, 'L', 21.1, 80.72, 'L', 21.56, 80.783, 'A', -1.635, 78.98, 6, 100.957, 1, 'L', 3.36, 101.62, 'L', 3.36, 103.56, 'L', 3.81, 103.56, 'L', 3.81, 102.64, 'L', 5.761, 102.64, 'A', -2.728, 77.526, 22.162, 86.65, 0, 'L', 23.16, 86.65, 'L', 23.16, 86.964, 'A', -3.824, 79.389, 13, 101.805, 1, 'L', 13.75, 102.08, 'A', -3.552, 79.308, 23.692, 88.008, 0, 'L', 24.42, 84.3, 'L', 24.7, 83.6, 'L', 24.7, 79.15, 'L', 24.75, 79.1, 'L', 24.75, 78.1, 'L', 25.35, 77.95, 'L', 25.35, 77.6, 'L', 24.66, 77, 'L', 24.66, 73.95, 'L', 24.76, 73.85, 'L', 24.76, 72.52, 'L', 25.38, 72.44, 'L', 25.38, 71.95, 'L', 24.85, 71.6, 'L', 24.59, 71.38, 'L', 24.59, 70.7, 'L', 24.78, 70.62, 'L', 24.78, 69.54, 'L', 25.45, 69.42, 'L', 25.45, 69.05, 'L', 24.66, 68.28, 'L', 24.66, 67.88, 'L', 25.15, 67.88, 'L', 25.15, 67.45, 'L', 24.72, 66.89, 'L', 24.26, 66.89, 'L', 24.18, 66.4, 'L', 23.68, 66.4, 'L', 23.45, 66.8, 'L', 22.66, 66.8, 'L', 22.66, 65.65, 'L', 22.58, 65.55, 'Z'] },
+  { name: 'pedestal', mirror: true, d: ['M', 21.1, 56.1, 'L', 21.1, 56.8, 'L', 20.97, 56.95, 'L', 20.97, 57.28, 'L', 21.1, 57.4, 'L', 21.6, 57.4, 'L', 21.6, 59.95, 'L', 21.94, 60.2, 'L', 21.94, 60.53, 'L', 22.78, 60.53, 'L', 23.66, 61.12, 'L', 23.72, 61.31, 'L', 24.17, 61.31, 'L', 24.62, 60.68, 'L', 24.62, 59, 'L', 24.79, 58.8, 'L', 24.79, 58.22, 'L', 24.9, 58.06, 'L', 29.45, 57.85, 'L', 29.98, 57.72, 'L', 29.98, 57.12, 'L', 29.83, 56.95, 'L', 29.83, 55.96, 'L', 29, 55.96, 'L', 27.93, 54.62, 'L', 27.93, 53.97, 'L', 27.4, 53.97, 'L', 27.4, 54.675, 'A', 26.565, 54.43, 25.73, 54.675, 1, 'L', 25.73, 53.96, 'L', 25.2, 53.96, 'L', 25.2, 54.85, 'L', 25, 55.1, 'L', 23.35, 55.12, 'L', 22.08, 56.1, 'Z'] },
+  { name: 'footR', mirror: false, d: ['M', 20.68, 47.05, 'L', 20.68, 48.4, 'L', 20.4, 48.78, 'L', 20.4, 49.12, 'L', 20.83, 49.12, 'L', 20.83, 50.95, 'A', 19.56, 50.531, 20.39, 51.58, 1, 'L', 20.39, 52.12, 'L', 19.9, 52.35, 'L', 19.15, 52.35, 'L', 19.15, 53.36, 'L', 21.3, 53.36, 'L', 23.32, 52.13, 'L', 25.65, 52.13, 'L', 25.65, 51.92, 'L', 27.36, 51.92, 'L', 27.36, 52.13, 'L', 27.85, 52.13, 'L', 29.6, 53.47, 'L', 29.6, 54.32, 'L', 30.02, 54.32, 'L', 31.3, 54, 'L', 31.3, 53.62, 'L', 31.06, 53.55, 'L', 30.95, 53.05, 'L', 30, 52.1, 'L', 30, 47.95, 'L', 31.47, 47.95, 'L', 31.47, 47.05, 'L', 46, 47.05, 'L', 46, 45.12, 'L', 38.08, 45.12, 'L', 38.08, 45.56, 'L', 36.24, 45.56, 'L', 36.24, 45.12, 'L', 35.06, 45.12, 'L', 35.06, 45.56, 'L', 33.74, 45.56, 'L', 33.74, 45.12, 'L', 32.92, 45.12, 'L', 32.92, 45.56, 'L', 29.5, 45.56, 'L', 29.5, 45.12, 'L', 26.42, 45.12, 'L', 26.42, 45.56, 'L', 24.54, 45.56, 'L', 24.54, 45.12, 'L', 22.92, 45.12, 'L', 22.92, 45.56, 'L', 21.94, 45.56, 'L', 21.94, 45.12, 'L', 20.95, 45.12, 'L', 20.95, 46, 'L', 20.95, 47.05, 'Z'] },
+  { name: 'footL', mirror: false, d: ['M', -20.68, 47.05, 'L', -20.68, 48.4, 'L', -20.4, 48.78, 'L', -20.4, 49.12, 'L', -20.83, 49.12, 'L', -20.83, 50.95, 'A', -19.56, 50.531, -20.39, 51.58, 0, 'L', -20.39, 52.12, 'L', -19.9, 52.35, 'L', -19.15, 52.35, 'L', -19.15, 53.36, 'L', -21.3, 53.36, 'L', -23.32, 52.13, 'L', -25.65, 52.13, 'L', -25.65, 51.92, 'L', -27.36, 51.92, 'L', -27.36, 52.13, 'L', -27.85, 52.13, 'L', -29.6, 53.47, 'L', -29.6, 54.32, 'L', -30.02, 54.32, 'L', -31.3, 54, 'L', -31.3, 53.62, 'L', -31.06, 53.55, 'L', -30.95, 53.05, 'L', -30, 52.1, 'L', -30, 47.92, 'L', -46, 47.92, 'L', -46, 45.47, 'L', -44.72, 45.47, 'L', -44.72, 46.05, 'L', -41.22, 46.05, 'L', -41.22, 45.47, 'L', -40.62, 45.47, 'L', -40.62, 46.05, 'L', -39.02, 46.05, 'L', -39.02, 45.47, 'L', -38.3, 45.47, 'L', -38.3, 46.05, 'L', -35.6, 46.05, 'L', -35.6, 45.47, 'L', -34.68, 45.47, 'L', -34.68, 46.05, 'L', -33.28, 46.05, 'L', -33.28, 45.47, 'L', -32.18, 45.47, 'L', -32.18, 46.05, 'L', -29.7, 46.05, 'L', -29.7, 45.47, 'L', -20.9, 45.47, 'L', -20.9, 45.9, 'L', -20.9, 47.05, 'Z'] },
+  { name: 'lfoot', mirror: true, d: ['M', 3.4, 108.7, 'L', 3.98, 108.7, 'L', 3.98, 106.58, 'L', 7.42, 106.58, 'L', 7.52, 106.18, 'L', 8.88, 105.02, 'L', 11.58, 103.5, 'L', 13.5, 103.5, 'L', 13.5, 103.27, 'L', 11.62, 102.8, 'L', 8.42, 104.52, 'L', 6.15, 105.4, 'L', 4.97, 105.4, 'L', 4.97, 105.47, 'A', 4.61, 105.47, 4.25, 105.47, 1, 'L', 4.25, 105.38, 'L', 3.95, 105.38, 'L', 3.73, 105.12, 'L', 3.42, 105.12, 'L', 3.42, 105.8, 'L', 3.12, 105.95, 'L', 3.12, 106.28, 'L', 3.4, 106.45, 'Z'] },
+  { name: 'lantern', mirror: false, d: ['M', 0, 118, 'L', 2.062, 118, 'A', 27.603, 128.181, 0.176, 126.25, 0, 'L', 0.44, 126.25, 'L', 0.44, 125.9, 'L', 0.6, 125.9, 'L', 0.6, 124.62, 'L', 1.12, 124.62, 'L', 1.236, 124.45, 'A', 25.592, 127.321, 2.093, 120.3, 1, 'A', 9.846, 130.506, 2.8, 119.8, 1, 'A', 2.599, 119.449, 2.66, 119.05, 0, 'L', 2.66, 118.8, 'L', 2.92, 118.6, 'L', 3.68, 118.6, 'L', 4.26, 117.95, 'L', 4.26, 116.95, 'L', 4.03, 116.7, 'L', 4.03, 114.65, 'L', 4.3, 114.32, 'L', 4.3, 113.98, 'L', 4.07, 113.8, 'L', 4.07, 112.21, 'L', 3.41, 112.21, 'L', 3.41, 113.05, 'L', 3.06, 113.32, 'L', 3.06, 113.62, 'L', 3.4, 113.8, 'L', 3.356, 114.425, 'A', 0, 114.425, 0, 117.781, 1, 'A', 0, 114.425, -3.356, 114.425, 1, 'L', -3.4, 113.8, 'L', -3.06, 113.62, 'L', -3.06, 113.32, 'L', -3.41, 113.05, 'L', -3.41, 112.21, 'L', -4.07, 112.21, 'L', -4.07, 113.8, 'L', -4.3, 113.98, 'L', -4.3, 114.32, 'L', -4.03, 114.65, 'L', -4.03, 116.7, 'L', -4.26, 116.95, 'L', -4.26, 117.95, 'L', -3.68, 118.6, 'L', -2.92, 118.6, 'L', -2.66, 118.8, 'L', -2.66, 119.05, 'A', -2.599, 119.449, -2.8, 119.8, 0, 'A', -9.846, 130.506, -2.093, 120.3, 1, 'A', -25.592, 127.321, -1.236, 124.45, 1, 'L', -1.12, 124.62, 'L', -0.6, 124.62, 'L', -0.6, 125.9, 'L', -0.44, 125.9, 'L', -0.44, 126.25, 'L', -0.176, 126.25, 'A', -27.603, 128.181, -2.062, 118, 0, 'L', 0, 118, 'Z'] },
+  { name: 'floor', mirror: false, d: ['M', -46, 0, 'L', -4.8, 0, 'L', -4.8, -0.9, 'L', -17.2, -0.9, 'L', -17.2, -2.4, 'L', -18, -2.95, 'L', -18, -4.85, 'L', -8.7, -4.85, 'L', -7.55, -4.38, 'L', -5.9, -4.38, 'L', -5.55, -3.44, 'L', -4.88, -3.44, 'L', -4.55, -3.96, 'L', -3.65, -3.96, 'L', -2.92, -4.2, 'L', 9.5, -4.2, 'L', 9.5, -4.6, 'L', 46, -4.6, 'L', 46, -5.95, 'L', -46, -5.95, 'Z'] },
+  { name: 'slabE', mirror: false, d: ['M', 4.6, 0, 'L', 46, 0, 'L', 46, -0.9, 'L', 4.6, -0.9, 'Z'] },
 ];
 
 /** The inner face of the inner shell on the plane of the section (Pl. 22, from the traced cut, a running median of
@@ -169,9 +213,10 @@ export const CROSSING = {
   roof: { foot: 48.6, top: 52.6 },
 };
 
-/** Under the floor east of the confessio (Pl. 7): the grottoes' vaults, cut. The floor's top at 0, the grottoes'
- *  floor, and the arches' openings (from, to), their springing and crown; the floor line west of them, either side
- *  of the confessio's opening. */
+/** Under the floor east of the confessio (Pl. 7): the grottoes. The plate cuts the floor's slab over them and the
+ *  foundations under them (both in RULED) and draws their arcade beyond: the arches' openings (from, to), their
+ *  springing and crown, standing on the grottoes' floor. (floorLine: the first pass's floor either side of the
+ *  confessio's opening, now the slab in RULED.) */
 export const GROTTOES = {
   from: 9.5,
   floor: -4.6,
