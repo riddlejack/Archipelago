@@ -1,9 +1,9 @@
 ---
 // The photography homepage's atlas, "116 nights from Vienna" (brief: docs/photography-run/homepage.md, part 2): the
 // semester on one map centred on Vienna, so every line from Vienna is a true straight line at true scale. One
-// full-bleed section as tall as the window: the relief (one image), one SVG over it in the same layout (the coast,
-// the thirteen trips as straight lines, the places and their names, the two lines that leave the map for Wyoming and
-// Australia), and plain HTML for the title, the numbers, the card with a place's photograph, and the 116-night bar.
+// full-bleed section as tall as the window: the relief (one image), the coast and then the thirteen trips as straight
+// lines, the places and their names and the two lines that leave the map for Wyoming and Australia (SVG, in the same
+// layout), and plain HTML for the title, the numbers, the card with a place's photograph, and the 116-night bar.
 //
 // This file is the markup, the data and the styles; the layout in the window, the replay and the pointer are
 // _atlas.ts (read its header for the debug parameters). Everything shown comes from _home.ts: the places, the trips,
@@ -11,13 +11,27 @@
 // booking or a route flown is here.
 //
 // The map is in place before any script runs (atlasLayoutCss); the script then lays out the rest and plays.
+//
+// The coast is an SVG of its own under the atlas's two edges, so it eases out with the relief at the top and the
+// foot; the lines, the places and the names are a second SVG over them.
+//
+// Over the north of the map, the auroral oval (_atlas-oval.ts: one canvas over the relief, under everything else),
+// placed from the GFZ Kp record of the nights in Abisko and made brighter and sharper by the Abisko magnetometer's;
+// and beside the card of a place no room holds, a postmark drawn from the place's name and the photograph's date.
+// Switches: SHOW_OVAL and SHOW_POSTMARKS in _atlas.ts.
 import atlas from './_atlas.json';
+import kp from '../../../atmosphere/records/generated/abisko/kp.json';
+import mag20 from '../../../atmosphere/records/generated/abisko/magnetometer-2025-03-20.json';
+import mag21 from '../../../atmosphere/records/generated/abisko/magnetometer-2025-03-21.json';
+import mag22 from '../../../atmosphere/records/generated/abisko/magnetometer-2025-03-22.json';
+import mag23 from '../../../atmosphere/records/generated/abisko/magnetometer-2025-03-23.json';
 import relief2000 from './_atlas-relief-2000.webp';
 import relief4000 from './_atlas-relief-4000.webp';
 import { ATLAS_H, ATLAS_W, VIENNA, atlasLayoutCss, project } from './_atlas-proj';
 import { greatCircle } from './_geo';
 import { CHAINS, DAY_COLOURS, DAY_TRIPS, PLACES, ROOMS, SHOW_STRAIGHT_LINE_TOTAL, journeyNumbers, place as placeOf, type Place, type PlaceId } from './_home';
-import { ATLAS_BANDS, type AtlasChain, type AtlasData, type AtlasPlace } from './_atlas';
+import { ATLAS_BANDS, ATLAS_FOOT, ATLAS_TOP, SHOW_OVAL, SHOW_POSTMARKS, type AtlasChain, type AtlasData, type AtlasPlace } from './_atlas';
+import { OVAL_BOX, type OvalRecord } from './_atlas-oval';
 import { milesText } from '../../../components/ledger/units';
 import { srcset } from '../../../lib/content';
 
@@ -77,7 +91,8 @@ const LABELS: Partial<Record<PlaceId, { side: Side; dx?: number; dy?: number }>>
   paris: { side: 'b' },
   barcelona: { side: 'l' },
   mauthausen: { side: 'tl', dy: -2 },
-  abisko: { side: 'r' },
+  // above its mark, over the tops of the oval's rays: beside the mark it would sit in their brightest light
+  abisko: { side: 'tr', dx: 1, dy: -4 },
   georgia: { side: 'b' },
   morocco: { side: 'l' },
   mallorca: { side: 'br' },
@@ -222,6 +237,75 @@ const ys = marks.map((m) => m.y);
 const CROP_PAD = 62;
 const crop: [number, number, number, number] = [Math.min(...xs) - CROP_PAD, Math.min(...ys) - CROP_PAD, Math.max(...xs) - Math.min(...xs) + 2 * CROP_PAD, Math.max(...ys) - Math.min(...ys) + 2 * CROP_PAD].map(Math.round) as [number, number, number, number];
 
+// --- the auroral oval: what the records say of the four nights in Abisko -------------------------------------------
+// The hours the room replays, 19:00 to 04:00 CET (18:00 to 03:00 UTC) of each night: the Kp of each (GFZ, three-hourly)
+// and the range of X in it at the Abisko magnetometer (INTERMAGNET, one-minute). The ring is turned to the start of the
+// strongest three hours; its arcs stand at the oval's edge for the strongest Kp, the quietest, and halfway.
+const abisko = placeOf('abisko');
+const NIGHT_HOURS: [number, number] = [2, 11];
+const kpAt = (ms: number) => kp.series.filter((x) => Date.parse(x.start_utc) <= ms).pop() ?? kp.series[0];
+const nightHours = [mag20, mag21, mag22, mag23].flatMap((m) => m.hours.slice(...NIGHT_HOURS).map((h) => ({ ms: Date.parse(h.start_utc), range: h.x_range_nt, kp: kpAt(Date.parse(h.start_utc)) })));
+const kpStrong = nightHours.reduce((a, b) => (b.kp.kp > a.kp.kp ? b : a)).kp;
+const kpQuiet = nightHours.reduce((a, b) => (b.kp.kp < a.kp.kp ? b : a)).kp;
+const NIGHT_LENGTH = NIGHT_HOURS[1] - NIGHT_HOURS[0];
+/** The hours (indices into nightHours) inside the strongest three hours of Kp. */
+const strongHours = nightHours.flatMap((h, i) => (h.kp === kpStrong ? [i] : []));
+const oval: OvalRecord = {
+  ms: Date.parse(kpStrong.start_utc),
+  arcs: [kpStrong.kp, Math.round(((kpStrong.kp + kpQuiet.kp) / 2) * 1000) / 1000, kpQuiet.kp],
+  hours: nightHours.map((h): [number, number] => [h.kp.kp, Math.round(h.range)]),
+  opens: Math.floor(strongHours[0] / NIGHT_LENGTH) * NIGHT_LENGTH,
+  still: strongHours.reduce((a, b) => (nightHours[b].range > nightHours[a].range ? b : a)),
+  at: [abisko.lon, abisko.lat],
+  place: abisko.id,
+};
+const abiskoStay = abisko.visits[0];
+const ovalDates = `${Number(abiskoStay.start.slice(8))} to ${Number(abiskoStay.end.slice(8))} ${MONTHS[Number(abiskoStay.end.slice(5, 7)) - 1]} ${abiskoStay.end.slice(0, 4)}`;
+const ovalNote = `The auroral oval on the nights I was in Abisko, ${ovalDates}: placed from the Kp index, approximate.`;
+
+// --- the postmarks: for a place no room holds, a ring with its name round it and its photograph's date in the middle,
+// and four wavy lines running off to the right; turned a few degrees, by an amount fixed by the place's name ----------
+const POSTMARK_SIZES = [
+  { key: 'l', d: 90, name: 11.5, day: 13, year: 11, gap: 5.5, track: 0.2 },
+  { key: 's', d: 74, name: 11, day: 11.5, year: 11, gap: 3.5, track: 0.12 },
+] as const;
+function postmark(p: Place) {
+  if (!SHOW_POSTMARKS || p.room !== null || !p.photo) return null;
+  const local = p.photo.time.corrected_local;
+  const day = `${Number(local.slice(8, 10))} ${MONTHS[Number(local.slice(5, 7)) - 1].slice(0, 3)}`;
+  const year = local.slice(0, 4);
+  let hash = 0;
+  for (const ch of p.id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  // 3 to 8 degrees, either way
+  const turn = (3 + (hash % 6)) * ((hash >> 4) % 2 ? 1 : -1);
+  return {
+    id: p.id,
+    day,
+    year,
+    turn,
+    sizes: POSTMARK_SIZES.map((z) => {
+      const r = z.d / 2 - 1;
+      const c = z.d / 2;
+      // the name's baseline: its capitals stand outwards from it and stop short of the ring
+      const rt = r - z.name * 0.72 - z.gap;
+      const run = Math.round(z.d * 0.66);
+      const waves = [-1.5, -0.5, 0.5, 1.5].map((k, i) => {
+        const y = c + k * z.d * 0.115;
+        const x0 = c + Math.sqrt(Math.max(0, (r + 2.5) ** 2 - (y - c) ** 2));
+        const len = run - (i % 2 ? 5 : 0) - (i === 3 ? 7 : 0);
+        const n = 4;
+        const w = len / n;
+        let d = `M${r2(x0)} ${r2(y)}`;
+        for (let j = 0; j < n; j++) d += `q${r2(w / 4)} ${j % 2 ? 3.2 : -3.2} ${r2(w / 2)} 0t${r2(w / 2)} 0`;
+        return d;
+      });
+      // the arc the name is set on: 240 degrees over the top, so a long name is never cut off
+      const [ax, ay] = [rt * Math.cos(Math.PI / 6), rt * Math.sin(Math.PI / 6)];
+      return { ...z, r, c, w: z.d + run + 6, arc: `M${r2(c - ax)} ${r2(c + ay)}A${r2(rt)} ${r2(rt)} 0 1 1 ${r2(c + ax)} ${r2(c + ay)}`, waves };
+    }),
+  };
+}
+
 const data: AtlasData = {
   days: DAYS,
   nights: numbers.nights,
@@ -245,12 +329,14 @@ const data: AtlasData = {
   coast: coast as number[],
   coastStep: COAST_STEP,
   crop,
+  ...(SHOW_OVAL ? { oval } : {}),
 };
 
 // The seas, small and quiet, where there is room (the centre of each name).
+// The Norwegian Sea is under the oval's light: its name is left out while the oval shows.
 const SEAS: { name: string[]; lon: number; lat: number; only?: 'tall' | 'roomy' }[] = [
   { name: ['Atlantic Ocean'], lon: -26.6, lat: 23.6, only: 'roomy' },
-  { name: ['Norwegian', 'Sea'], lon: 3.6, lat: 64.4 },
+  ...(SHOW_OVAL ? [] : [{ name: ['Norwegian', 'Sea'], lon: 3.6, lat: 64.4 }]),
   { name: ['North', 'Sea'], lon: 2.2, lat: 54.9 },
   { name: ['Mediterranean Sea'], lon: 19.5, lat: 34.4 },
   { name: ['Black Sea'], lon: 34.3, lat: 43.3 },
@@ -263,9 +349,12 @@ const sizes = css.width.replaceAll('cqw', 'vw').replaceAll('cqh', 'vh');
 const first = marks.find((m) => m.p.id === CHAINS[opens].places[1])!;
 const f = (n: number) => n.toFixed(2);
 const total = `at least ${milesText(numbers.totalKm)}, measured as straight lines`;
+// the window's own left and top edge inside the map's box (the script writes --vx, --vy and --vh in px)
+const viewX = `var(--vx, calc(-1 * (${css.left})))`;
+const viewY = `var(--vy, calc(-1 * (${css.top})))`;
 ---
 
-<section id="atlas" class="atlas" data-atlas data-selected={first.p.id} style={`--accent:${first.accent};--crop:${crop[2]} / ${crop[3]}`} aria-label={`${numbers.nights} nights from Vienna: a map of the semester`}>
+<section id="atlas" class="atlas" data-atlas data-selected={first.p.id} style={`--accent:${first.accent};--crop:${crop[2]} / ${crop[3]};--atlas-top:${ATLAS_TOP};--atlas-foot:${ATLAS_FOOT}`} aria-label={`${numbers.nights} nights from Vienna: a map of the semester`}>
   <div class="atlas__view" data-atlas-view>
     <div class="atlas__map" data-atlas-map style={box}>
       <img
@@ -279,6 +368,13 @@ const total = `at least ${milesText(numbers.totalKm)}, measured as straight line
         loading="lazy"
         decoding="async"
       />
+      {SHOW_OVAL && <canvas class="atlas__oval" data-oval style={OVAL_BOX} aria-hidden="true" />}
+      <svg class="atlas__svg atlas__svg--coast" viewBox={`0 0 ${ATLAS_W} ${ATLAS_H}`} preserveAspectRatio="none" aria-hidden="true">
+        <path class="atlas__lakes" d={atlas.lakes}></path>
+        <path class="atlas__coast" d={atlas.land}></path>
+      </svg>
+      <div class="atlas__edge atlas__edge--top" style={`left:${viewX};top:${viewY}`} aria-hidden="true"></div>
+      <div class="atlas__edge atlas__edge--foot" style={`left:${viewX};top:calc(${viewY} + var(--vh, 100cqh) - var(--foot))`} aria-hidden="true"></div>
       <svg class="atlas__svg" data-atlas-svg viewBox={`0 0 ${ATLAS_W} ${ATLAS_H}`} preserveAspectRatio="none" role="group" aria-label="The places of the semester">
         <defs>
           <radialGradient id="atlas-glow" class="glow glow--accent">
@@ -298,10 +394,6 @@ const total = `at least ${milesText(numbers.totalKm)}, measured as straight line
             <stop offset="1" stop-opacity="0"></stop>
           </radialGradient>
         </defs>
-        <g aria-hidden="true">
-          <path class="atlas__lakes" d={atlas.lakes}></path>
-          <path class="atlas__coast" d={atlas.land}></path>
-        </g>
         <g class="over" aria-hidden="true">
           {
             SEAS.map((s) => {
@@ -411,11 +503,14 @@ const total = `at least ${milesText(numbers.totalKm)}, measured as straight line
     <p class="atlas__num atlas__note">Straight lines in date order, not the routes flown.</p>
   </div>
 
+  {SHOW_OVAL && <p class="atlas__oval-note" data-oval-note>{ovalNote}</p>}
+
   <div class="atlas__cards" data-cards>
     {
       cards.map((m) => {
         const photo = m.p.photo!;
         const on = m === first;
+        const mark = postmark(m.p);
         const avif = srcset(photo, 'avif');
         const webp = srcset(photo, 'webp');
         const fallback = [...photo.renditions.sizes].sort((a, b) => a.w - b.w).find((s) => s.w >= 960)?.webp ?? photo.renditions.sizes[0].webp;
@@ -439,9 +534,28 @@ const total = `at least ${milesText(numbers.totalKm)}, measured as straight line
               )
             }
             <figcaption class="card__text">
-              <h3 class="card__name">{m.p.name}</h3>
-              <p class="card__line">{m.line}</p>
-              {m.p.href && <a class="card__enter" href={m.p.href}>{m.enter}</a>}
+              <div class="card__words">
+                <h3 class="card__name">{m.p.name}</h3>
+                <p class="card__line">{m.line}</p>
+                {m.p.href && <a class="card__enter" href={m.p.href}>{m.enter}</a>}
+              </div>
+              {
+                mark &&
+                  mark.sizes.map((z) => (
+                    <svg class={`postmark postmark--${z.key}`} data-postmark={mark.id} width={z.w} height={z.d} viewBox={`0 0 ${z.w} ${z.d}`} aria-hidden="true">
+                      <g transform={`rotate(${mark.turn} ${z.c} ${z.c})`}>
+                        <circle class="postmark__ring" cx={z.c} cy={z.c} r={z.r} />
+                        <path id={`postmark-${mark.id}-${z.key}`} d={z.arc} fill="none" />
+                        <text class="postmark__name" style={`font-size:${z.name}px;letter-spacing:${z.track}em`}>
+                          <textPath href={`#postmark-${mark.id}-${z.key}`} startOffset="50%" text-anchor="middle">{m.p.name}</textPath>
+                        </text>
+                        <text class="postmark__day" x={z.c} y={z.c + z.day * 0.42 + 1} text-anchor="middle" style={`font-size:${z.day}px`}>{mark.day}</text>
+                        <text class="postmark__year" x={z.c} y={z.c + z.day * 0.42 + z.year + 4} text-anchor="middle" style={`font-size:${z.year}px`}>{mark.year}</text>
+                        {z.waves.map((d) => <path class="postmark__wave" d={d} />)}
+                      </g>
+                    </svg>
+                  ))
+              }
             </figcaption>
           </figure>
         );
@@ -515,7 +629,7 @@ const total = `at least ${milesText(numbers.totalKm)}, measured as straight line
     overflow: hidden;
     overflow: clip;
     container-type: size;
-    background: #0b0d0d;
+    background: var(--atlas-foot, #0b0d0d);
     color: var(--ink);
     font: 400 13px/1.45 var(--sans);
     font-variant-numeric: tabular-nums;
@@ -550,6 +664,50 @@ const total = `at least ${milesText(numbers.totalKm)}, measured as straight line
     display: block;
     width: 100%;
     height: 100%;
+  }
+  /* the auroral oval: one canvas in the map's own box, over the relief and under the coast, the lines and the names */
+  .atlas__oval {
+    position: absolute;
+    display: block;
+    pointer-events: none;
+  }
+  /* The atlas's own edges, window-wide, under the lines and the names: its top row is one dark Arctic sea colour
+     (--atlas-top), which the relief and the oval's light ease out of; its foot eases to the next section's ground. */
+  .atlas__edge {
+    --foot: clamp(170px, 20cqh, 240px);
+    position: absolute;
+    width: 100cqw;
+    pointer-events: none;
+  }
+  .atlas__edge--top {
+    height: 112px;
+    background: linear-gradient(
+      to bottom,
+      var(--atlas-top) 0%,
+      var(--atlas-top) 3%,
+      color-mix(in srgb, var(--atlas-top) 94%, transparent) 11%,
+      color-mix(in srgb, var(--atlas-top) 82%, transparent) 22%,
+      color-mix(in srgb, var(--atlas-top) 62%, transparent) 38%,
+      color-mix(in srgb, var(--atlas-top) 40%, transparent) 54%,
+      color-mix(in srgb, var(--atlas-top) 20%, transparent) 70%,
+      color-mix(in srgb, var(--atlas-top) 7%, transparent) 86%,
+      transparent 100%
+    );
+  }
+  .atlas__edge--foot {
+    /* a little past the window's last row, so a fraction of a pixel never shows under it */
+    height: calc(var(--foot) + 2px);
+    background: linear-gradient(
+      to top,
+      var(--atlas-foot) 0%,
+      var(--atlas-foot) 8%,
+      color-mix(in srgb, var(--atlas-foot) 92%, transparent) 20%,
+      color-mix(in srgb, var(--atlas-foot) 72%, transparent) 36%,
+      color-mix(in srgb, var(--atlas-foot) 47%, transparent) 52%,
+      color-mix(in srgb, var(--atlas-foot) 24%, transparent) 68%,
+      color-mix(in srgb, var(--atlas-foot) 8%, transparent) 84%,
+      transparent 100%
+    );
   }
   .atlas__svg {
     --inv: 1;
@@ -793,6 +951,23 @@ const total = `at least ${milesText(numbers.totalKm)}, measured as straight line
     color: var(--ink-soft);
   }
 
+  /* the oval's own line: small, muted, on the open sea north of the band; the script places it */
+  .atlas__oval-note {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: max-content;
+    max-width: 300px;
+    margin: 0;
+    font: 400 11.5px/1.4 var(--sans);
+    color: var(--ink-muted);
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .atlas[data-ready] .atlas__oval-note {
+    visibility: visible;
+  }
+
   /* the card: the place's photograph whole, with no frame, its name and its line under it */
   .atlas__cards {
     position: absolute;
@@ -844,7 +1019,62 @@ const total = `at least ${milesText(numbers.totalKm)}, measured as straight line
     outline-offset: 3px;
   }
   .card__text {
+    display: flex;
+    align-items: flex-start;
+    gap: clamp(18px, 1.4cqw, 30px);
+  }
+  .card__words {
     max-width: max(var(--w, 35cqw), 35cqw, 460px);
+  }
+  .card:has(.postmark):not([data-nomark]) .card__words {
+    max-width: min(var(--words, 100cqw), max(var(--w, 35cqw), 35cqw, 460px));
+  }
+  .card[data-nomark] .postmark {
+    display: none;
+  }
+  /* The postmark of a place no room holds: beside the card's words, under the photograph and never touching it.
+     Cream ink at low strength, the lettering a little stronger than the ring so it still reads. */
+  .postmark {
+    flex: none;
+    display: block;
+    margin-top: clamp(10px, 0.75cqw, 15px);
+    overflow: visible;
+    color: var(--ink);
+  }
+  .postmark--s {
+    display: none;
+  }
+  @media (max-width: 1599px) {
+    .postmark--l {
+      display: none;
+    }
+    .postmark--s {
+      display: block;
+    }
+  }
+  .postmark__ring,
+  .postmark__wave {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.1px;
+    stroke-linecap: round;
+    opacity: 0.4;
+  }
+  .postmark__name,
+  .postmark__day,
+  .postmark__year {
+    fill: currentColor;
+    font-family: var(--sans);
+    font-weight: 600;
+    text-transform: uppercase;
+    opacity: 0.66;
+  }
+  .postmark__day {
+    letter-spacing: 0.08em;
+  }
+  .postmark__year {
+    font-weight: 400;
+    letter-spacing: 0.16em;
   }
   .card__name {
     margin-top: clamp(8px, 0.6cqw, 12px);
@@ -1047,12 +1277,36 @@ const total = `at least ${milesText(numbers.totalKm)}, measured as straight line
     }
     .atlas__title,
     .atlas__numbers,
+    .atlas__oval-note,
     .atlas__cards,
     .bar,
     .atlas__list {
       position: static;
       width: auto;
       margin: 0 var(--m);
+    }
+    .atlas {
+      background: linear-gradient(to bottom, var(--atlas-top), var(--atlas-foot) 200px) var(--atlas-foot);
+    }
+    .atlas__oval-note {
+      order: 2;
+      max-width: none;
+      margin-top: -10px;
+      transform: none !important;
+    }
+    /* the map is a box in the page here: both its edges ease to the section's ground */
+    .atlas__edge {
+      --foot: 56px;
+      --atlas-top: var(--atlas-foot);
+    }
+    .atlas__edge--top {
+      height: 56px;
+    }
+    .postmark--l {
+      display: none;
+    }
+    .postmark--s {
+      display: block;
     }
     .atlas__numbers {
       order: 1;
@@ -1089,7 +1343,7 @@ const total = `at least ${milesText(numbers.totalKm)}, measured as straight line
       width: min(100%, 62vh * var(--ar));
       height: auto;
     }
-    .card__text {
+    .card__words {
       max-width: none;
     }
     .place:not([data-on], [data-kind='base'], .place--away) .place__name {

@@ -11,12 +11,24 @@
 //   ?stop=<place id>   pins that place as the pointer would select it; nothing plays
 //   ?t=<seconds>       pins the replay at that time into its loop; nothing plays
 //   ?play=0            starts paused (the Play control starts it)
+//   ?oval=0 | still, ?ovalt=<seconds>   the auroral oval: off, its still, its clock pinned (_atlas-oval.ts)
 //
 // Events: a click on a photograph (on the map, in the list or on the card) fires `home:open-photo` on document with
-// { photo, place }. Nothing here listens to the wheel or to touch scrolling.
+// { photo, place }. While the page's viewer is open (`home:viewer` on document, state open or show, until close) the
+// replay and the oval hold. Nothing here listens to the wheel or to touch scrolling.
 import { ATLAS_H, ATLAS_W, atlasLayout, type AtlasLayout } from './_atlas-proj';
+import { OVAL_RECT, mountOval, type OvalGuard, type OvalHandle, type OvalRecord } from './_atlas-oval';
 
-/** The bands atlasLayout keeps clear: the top (an aurora band, later) and the bottom (the 116-night bar). */
+/** The auroral oval over the north of the map (_atlas-oval.ts), its line of text, and Abisko selected from the band. */
+export const SHOW_OVAL = true;
+/** A drawn postmark beside the card's text for a place no room holds (its name round a ring, the photograph's date). */
+export const SHOW_POSTMARKS = true;
+/** The atlas's top row: the relief's own Arctic sea colour (the median of its sea along the top), which the land, the coast and the oval's light ease out of over the first 110 px. Also the section's `--atlas-top`. */
+export const ATLAS_TOP = '#11171c';
+/** The atlas's bottom row, under the night bar: where the next section starts. */
+export const ATLAS_FOOT = '#0b0d0d';
+
+/** The bands atlasLayout keeps clear: the top (the oval's light and its line of text) and the bottom (the 116-night bar). */
 export const ATLAS_BANDS = { top: 96, bottom: 150 } as const;
 /** Under this width nothing replays, the map fits the width and the places are listed under it. */
 export const ATLAS_PHONE_QUERY = '(max-width: 959px)';
@@ -73,6 +85,8 @@ export interface AtlasData {
   coastStep: number;
   /** What a phone shows of the map: x, y, width, height in map units. */
   crop: [number, number, number, number];
+  /** The auroral oval's record (absent when SHOW_OVAL is off). */
+  oval?: OvalRecord;
 }
 
 interface Seg {
@@ -131,6 +145,20 @@ const HIT_RADIUS = 16;
 /** Px of sea kept between a card's photograph and the nearest land. */
 const LAND_GAP = 10;
 
+/**
+ * The most luminance the oval's light may have under text of each ink, so the text keeps 4.5 to 1 on the painted
+ * pixels with the relief under the light: cream and the accents, the soft ink, the muted ink.
+ */
+const CAP_INK = 0.034;
+const CAP_SOFT = 0.026;
+const CAP_MUTED = 0.018;
+/** Where the oval's line of text starts, map units from the left: the open sea east of Jan Mayen, north of Norway. */
+const NOTE_X = 1035;
+/** Px over which the light is let back up to its own brightness away from a piece of text. */
+const GUARD_FEATHER = 22;
+/** The least width (px) a card's words may be squeezed to for its postmark to sit beside them; under it the postmark is left out. */
+const WORDS_MIN = 230;
+
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const ease = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
 
@@ -139,9 +167,18 @@ export function mountAtlas(root: HTMLElement): void {
   const view = root.querySelector<HTMLElement>('[data-atlas-view]');
   const map = root.querySelector<HTMLElement>('[data-atlas-map]');
   const svg = root.querySelector<SVGSVGElement>('[data-atlas-svg]');
-  if (!dataEl || !view || !map || !svg || root.hasAttribute('data-bare')) return;
+  if (!dataEl || !view || !map || !svg) return;
   const data: AtlasData = JSON.parse(dataEl.textContent ?? '{}');
   const q = new URLSearchParams(location.search);
+  const ovalCanvas = root.querySelector<HTMLCanvasElement>('[data-oval]');
+  if (root.hasAttribute('data-bare')) {
+    // the lab's ?bare=1&oval=1: the relief, the coast and the oval, nothing else
+    if (q.get('oval') === '1' && ovalCanvas && data.oval) {
+      const alone = mountOval(ovalCanvas, data.oval, { still: matchMedia('(prefers-reduced-motion: reduce)').matches });
+      new ResizeObserver(() => alone?.layout(ovalCanvas.clientWidth, ovalCanvas.clientHeight, [])).observe(ovalCanvas);
+    }
+    return;
+  }
 
   const placeById = new Map(data.places.map((p) => [p.id, p]));
   const edges = data.places.filter((p) => p.edge);
@@ -185,6 +222,12 @@ export function mountAtlas(root: HTMLElement): void {
   const playBtn = $<HTMLButtonElement>('[data-play]');
   const stayEls = [...root.querySelectorAll<HTMLElement>('[data-stay]')];
   const listEls = [...root.querySelectorAll<HTMLElement>('[data-list-place]')];
+  const noteEl = $<HTMLElement>('[data-oval-note]');
+  /** The page's own lines of text that the oval's light could reach, with the luminance the light may have under each. */
+  const proseEls: [HTMLElement, number][] = [
+    ...[...root.querySelectorAll<HTMLElement>('.atlas__label, .atlas__h, .atlas__do, .atlas__big')].map((el): [HTMLElement, number] => [el, CAP_INK]),
+    ...[...root.querySelectorAll<HTMLElement>('.atlas__say span:not(.atlas__do), .atlas__num:not(.atlas__big)')].map((el): [HTMLElement, number] => [el, CAP_SOFT]),
+  ];
 
   // --- the replay's timeline ---------------------------------------------------------------------------------------
   const lengths = (pts: number[]) => {
@@ -362,6 +405,8 @@ export function mountAtlas(root: HTMLElement): void {
   /** The seas' names, in map units: the leader leaves a gap under them too. */
   let seaBoxes: (number[] | null)[] = [];
   let viewRect: DOMRect | null = null;
+  /** The auroral oval over the north of the map; null where it is off or WebGL2 is not to be had. */
+  let oval: OvalHandle | null = null;
 
   const toMap = (px: number, py: number): [number, number] => [(px - L.x) / L.scale, (py - L.y) / L.scale];
   const toView = (x: number, y: number): [number, number] => [L.x + L.scale * x, L.y + L.scale * y];
@@ -388,6 +433,13 @@ export function mountAtlas(root: HTMLElement): void {
     const widths = new Map<SVGTextElement, number>();
     for (const el of [...nameEl.values(), ...moreEl.values()]) widths.set(el, el.getComputedTextLength());
     const seaSize = seas.map((s) => (getComputedStyle(s.el).display === 'none' ? null : [Math.max(...s.lines.map((t) => t.getComputedTextLength())), s.lines.length * 15]));
+    const viewBox = view!.getBoundingClientRect();
+    const noteSize = noteEl ? [noteEl.offsetWidth, noteEl.offsetHeight] : null;
+    const numbersLeft = (root.querySelector<HTMLElement>('.atlas__numbers')?.getBoundingClientRect().left ?? viewBox.right) - viewBox.left;
+    const prose = proseEls.map(([el, cap]) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left - viewBox.left, y: r.top - viewBox.top, w: r.width, h: r.height, cap };
+    });
     viewRect = null;
 
     // the map
@@ -399,6 +451,10 @@ export function mountAtlas(root: HTMLElement): void {
     map!.style.width = `${L.width}px`;
     map!.style.left = `${L.x}px`;
     map!.style.top = `${L.y}px`;
+    // the window's own corner and height inside the map's box: the atlas's edges sit there
+    map!.style.setProperty('--vx', `${(-L.x).toFixed(2)}px`);
+    map!.style.setProperty('--vy', `${(-L.y).toFixed(2)}px`);
+    map!.style.setProperty('--vh', `${viewH}px`);
     svg!.style.setProperty('--inv', (1 / L.scale).toFixed(5));
     // where the places crowd (a small window), the marks draw a little smaller
     svg!.style.setProperty('--k', clamp(L.scale / 0.8, 0.8, 1).toFixed(3));
@@ -498,6 +554,15 @@ export function mountAtlas(root: HTMLElement): void {
         el.style.setProperty('--w', `${w}px`);
         el.style.setProperty('--h', `${h}px`);
         for (const s of el.querySelectorAll<HTMLImageElement | HTMLSourceElement>('img, source')) s.sizes = `${w}px`;
+        // a postmark sits beside the card's words on the sea: the words give it room (their line may wrap), or it is left out
+        const mark = el.querySelector<SVGElement>(viewW >= 1600 ? '.postmark--l' : '.postmark--s');
+        if (mark) {
+          let reach = viewW;
+          for (let y = top + h; y <= top + h + 112; y += 4) reach = Math.min(reach, coastAt(y));
+          const room = Math.floor(reach - LAND_GAP - m - Number(mark.getAttribute('width')) - clamp(0.014 * viewW, 18, 30));
+          el.style.setProperty('--words', `${Math.max(0, room)}px`);
+          el.toggleAttribute('data-nomark', room < WORDS_MIN);
+        }
       }
     } else {
       cardsBox.style.top = '';
@@ -505,8 +570,41 @@ export function mountAtlas(root: HTMLElement): void {
       for (const el of cardEl.values()) {
         el.style.removeProperty('--w');
         el.style.removeProperty('--h');
+        el.style.removeProperty('--words');
+        el.removeAttribute('data-nomark');
         for (const s of el.querySelectorAll<HTMLImageElement | HTMLSourceElement>('img, source')) s.sizes = '100vw';
       }
+    }
+    // the oval: its line of text on the open sea north-west of Norway, past the end of the line that leaves for
+    // Wyoming and clear of the title and the numbers; and every piece of text its light could reach
+    if (oval) {
+      const guards: OvalGuard[] = [];
+      const ox = L.x + OVAL_RECT.x * L.scale;
+      const oy = L.y + OVAL_RECT.y * L.scale;
+      const ow = OVAL_RECT.w * L.scale;
+      const oh = OVAL_RECT.h * L.scale;
+      const guard = (b: number[], cap: number) => {
+        if (b[2] < ox - GUARD_FEATHER || b[0] > ox + ow + GUARD_FEATHER || b[3] < oy - GUARD_FEATHER || b[1] > oy + oh + GUARD_FEATHER) return;
+        guards.push({ x: b[0] - ox - 3, y: b[1] - oy - 2, w: b[2] - b[0] + 6, h: b[3] - b[1] + 4, cap, feather: GUARD_FEATHER });
+      };
+      if (noteEl && noteSize && !phone) {
+        const away = [...labelBox].filter(([id]) => placeById.get(id)!.edge).map(([, b]) => b);
+        const top = clamp(0.012 * viewH, 9, 14);
+        // left of it: the title's own text and any name on the top edge that it would run into
+        const left = Math.max(L.x + L.scale * NOTE_X, titleEl.offsetLeft + titleEl.offsetWidth + 28, ...away.filter((b) => b[1] < top + noteSize[1] + 6).map((b) => b[2] + 26));
+        const x = Math.round(Math.min(left, numbersLeft - noteSize[0] - 28));
+        noteEl.style.transform = `translate(${x}px, ${Math.round(top)}px)`;
+        guard([x, top, x + noteSize[0], top + noteSize[1]], CAP_MUTED);
+      } else if (noteEl) noteEl.style.transform = '';
+      for (const [id, b] of labelBox) if (!phone || id === wanted?.sel || placeById.get(id)!.edge) guard(b, CAP_INK);
+      for (const t of prose) guard([t.x, t.y, t.x + t.w, t.y + t.h], t.cap);
+      seas.forEach((sea, i) => {
+        const size = seaSize[i];
+        if (!size) return;
+        const [cx, cy] = toView(sea.x, sea.y);
+        guard([cx - size[0] / 2, cy - size[1] / 2, cx + size[0] / 2, cy + size[1] / 2], CAP_MUTED);
+      });
+      oval.layout(ow, oh, guards);
     }
     root.dataset.ready = '';
     shown = null;
@@ -782,7 +880,13 @@ export function mountAtlas(root: HTMLElement): void {
         best = id;
       }
     }
-    return best;
+    if (best) return best;
+    // the oval's band is Abisko's: resting on its light selects the place as its mark does
+    if (oval && data.oval && !phone) {
+      const [mx, my] = toMap(x, y);
+      if (oval.hit(mx, my)) return data.oval.place;
+    }
+    return null;
   }
   const forget = () => {
     viewRect = null;
@@ -935,6 +1039,17 @@ export function mountAtlas(root: HTMLElement): void {
     hidden = document.hidden;
     sync();
   });
+  // The page's viewer (_page.ts) says when it opens, shows a photograph and closes: the replay and the oval hold under it.
+  document.addEventListener('home:viewer', (e) => {
+    const state = (e as CustomEvent<{ state?: string }>).detail?.state;
+    if (state === 'open' || state === 'show') {
+      hold('viewer');
+      oval?.hold(true);
+    } else if (state === 'close') {
+      release('viewer');
+      oval?.hold(false);
+    }
+  });
   // The photographs the replay is about to need, one at a time, once the map is within a screen of the window.
   const preload = new IntersectionObserver(
     (entries) => {
@@ -950,6 +1065,7 @@ export function mountAtlas(root: HTMLElement): void {
   const onMode = () => {
     still = stillQuery.matches || phoneQuery.matches;
     root.toggleAttribute('data-still', still);
+    oval?.setStill(still);
     layout();
     if (still && !pinned && !shown?.sel) show(viewOf(segs[0].place!));
     sync();
@@ -962,6 +1078,8 @@ export function mountAtlas(root: HTMLElement): void {
   }).observe(view);
 
   // --- the first picture -------------------------------------------------------------------------------------------
+  oval = SHOW_OVAL && ovalCanvas && data.oval ? mountOval(ovalCanvas, data.oval, { still }) : null;
+  if (!oval) noteEl?.remove();
   root.toggleAttribute('data-still', still);
   if (pinStop && placeById.has(pinStop)) wanted = viewOf(pinStop);
   else if (pinT !== null) wanted = viewAt((((Number(pinT) || 0) % total) + total) % total);

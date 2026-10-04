@@ -16,10 +16,16 @@
 // name on one line, its place-and-date line on one line under it), and the globe's box is sized in the stylesheet,
 // so it holds its place before the globe's script arrives. In a short window the globe is what gives: it shrinks
 // to fit between the list and the link.
+//
+// The foot of the first screen runs into the map under it: from under the caption down, every scene's ground eases
+// into the colour of the map's top row (_atlas.ts ATLAS_TOP, read through _stage-covers.ts SEAM_TO; `.scene__seam`),
+// the same ease in every scene, so whichever cover is showing, and at any moment of a crossfade, the first screen
+// ends on the map's colour. Nothing above the caption's line changes for it. On a phone the same ease lies in the
+// padding under the last cover.
 import { buildMode } from '../../../lib/content';
 import { INK, INK_MUTED } from '../../../components/room/room';
 import { INTRO, INTRO_APPROVED, STAGE_AUTOPLAY } from './_home';
-import { FADE_MS, HOLD_FIRST_MS, HOLD_MS, RESUME_MS, SIZES, clientCovers, scenes, type StagePayload } from './_stage-covers';
+import { FADE_MS, HOLD_FIRST_MS, HOLD_MS, RESUME_MS, SEAM_MAX, SEAM_TO, SIZES, clientCovers, scenes, seamCss, type StagePayload } from './_stage-covers';
 
 const local = buildMode(process.env.PUBLISH) === 'local';
 const hasGlobe = Astro.slots.has('globe');
@@ -59,7 +65,7 @@ const pick = (lines: string[], inner = false): string =>
   data-home-stage
   data-cover={first.cover.id}
   data-place={first.cover.place}
-  style={`--ambient:${first.ground};--accent:${first.accent};--ink:${INK};--ink-muted:${INK_MUTED}`}
+  style={`--ambient:${first.ground};--accent:${first.accent};--ink:${INK};--ink-muted:${INK_MUTED};--seam:${seamCss(SEAM_TO)};--seam-max:${SEAM_MAX}`}
 >
   <aside class="rail" aria-label="Photography: the covers">
     <div class="rail__inner">
@@ -120,6 +126,7 @@ const pick = (lines: string[], inner = false): string =>
         >
           {s.field && <span class="scene__ground" aria-hidden="true" style={`background-image:${s.field.css};background-color:${s.field.end}`} />}
           {s.under && <span class="scene__edge" aria-hidden="true" style={`background:${s.under}`} />}
+          <span class="scene__seam" aria-hidden="true" />
           <div class="photo__stage">
             <a
               class="photo__open"
@@ -549,6 +556,21 @@ const pick = (lines: string[], inner = false): string =>
     pointer-events: none;
   }
 
+  /* The foot of every scene's ground: from under the caption (the photograph's height and the caption's 2.6rem)
+     to the foot of the first screen, at most --seam-max, it eases into the top of the map below. Over the ground
+     and the ground under a wide cover, under the photograph, its caption and the rail. */
+  .scene__seam {
+    --w: min(100cqw, calc((100vh - 5.5rem) * var(--ar, 1.5)));
+    position: absolute;
+    z-index: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: max(calc(var(--w) / var(--ar, 1.5) + 2.6rem), calc(100% - var(--seam-max)));
+    background-image: var(--seam);
+    pointer-events: none;
+  }
+
   @media (min-width: 960px) {
     /* The rail is the first screen's height. What is left between the list and the bottom is the foot's, and in
        the foot the globe gives way first: it is as large as the rail's column allows (250 px across in 284) where
@@ -637,7 +659,18 @@ const pick = (lines: string[], inner = false): string =>
     .home {
       display: block;
       min-height: 0;
-      padding-bottom: 3rem;
+      padding-bottom: 6rem;
+    }
+    /* The ease into the map's top colour, in the padding under the last cover. */
+    .home::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 5rem;
+      background-image: var(--seam);
+      pointer-events: none;
     }
     .rail__inner {
       --gap: 14px;
@@ -666,7 +699,8 @@ const pick = (lines: string[], inner = false): string =>
       margin-top: 3rem;
     }
     .scene__ground,
-    .scene__edge {
+    .scene__edge,
+    .scene__seam {
       display: none;
     }
     /* Whole and uncropped, whatever the wide screen does with it. */

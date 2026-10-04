@@ -10,16 +10,21 @@
 //   pointer that merely lies there, as it may when the page opens, lets the stage play. The clock also stops while
 //   the page is hidden or the stage is off screen, under reduced motion, and on a phone (under 960 px), where the
 //   covers are stacked and the ground follows the one in view.
-// - A door's photograph and name are links to its room. A photograph in place opens in the viewer.
+// - A door's photograph and name are links to its room. A photograph in place opens in the page's one viewer
+//   (_page.ts openPhoto): the stage holds its clock while the viewer is open and, while the viewer steps through the
+//   covers, follows it, so closing lands on the photograph that was open.
 // - Every change of cover is announced on `document` as `home:cover`, detail { id, place }, when it begins, the first
 //   one included; the cover on stage is also readable at any time as data-cover and data-place on [data-home-stage].
 // - The globe in the rail (_Globe.astro, _globe.ts) is the stage's to mount: its script is a chunk of its own, asked
 //   for only once the first cover has painted, on a wide window. It is mounted on the place of the cover then on
 //   stage (data-place) and turns on every `home:cover`; its accent is the stage's --accent, which it reads itself.
 //   Until then, and with scripts off, its box stands empty at its full size with its line under it.
+// - Once the first cover has painted the stage tells the page (_page.ts releaseMap): the map below the fold, held
+//   unrendered until then so that its relief is not asked for beside the cover, may render.
 // - Debug: ?cover=<stage id> pins a cover with the clock stopped; ?play=0 stops the clock.
 import type { Globe } from './_globe';
-import type { ClientCover, StagePayload } from './_stage-covers';
+import { openPhoto, releaseMap, type ViewerEvent } from './_page';
+import type { StagePayload } from './_stage-covers';
 
 const DESKTOP = '(min-width: 960px)';
 const REDUCE = '(prefers-reduced-motion: reduce)';
@@ -31,6 +36,8 @@ const MARK_MS = 450;
 const STILL_MS = 250;
 /** The stage counts as on screen while at least this share of it is. */
 const ON_SCREEN = 0.2;
+/** How long after the first cover's frames were drawn the map below the fold is let render: ms. */
+const RELEASE_MS = 150;
 
 type By = 'clock' | 'pointer' | 'viewer' | 'pin';
 type HoldKey = 'list' | 'photo' | 'focus' | 'viewer';
@@ -180,7 +187,7 @@ export function mountStage(): void {
     root!.dataset.place = c.place;
     // what shows above the page when it is pulled down: the top of the cover's ground (on a phone, the flat ground)
     const top = desktop.matches ? c.topHex : c.groundHex;
-    document.documentElement.style.backgroundColor = top;
+    document.documentElement.style.setProperty('--page-top', top);
     document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', top);
   }
   const announce = (i: number): void => {
@@ -334,22 +341,24 @@ export function mountStage(): void {
   });
 
   // --- the viewer ---------------------------------------------------------------------------------------------------
-  const dlg = document.querySelector<HTMLDialogElement>('[data-home-viewer]');
-  const viewer = dlg
-    ? makeViewer(dlg, covers, {
-        // the stage behind the viewer follows it, so closing lands on the photograph that was open
-        show: (i) => void goTo(i, 'viewer', true),
-        open: () => setHold('viewer', true),
-        close: () => setHold('viewer', false),
-        // focus goes back where it came from, on the cover the viewer ended on: its name in the rail, or its photograph
-        back: (from) => (from === 'row' && desktop.matches ? links[current] : scene(current).querySelector<HTMLElement>('.photo__open')),
-      })
-    : null;
+  const coverOf = (photo: string): number => covers.findIndex((c) => c.photo === photo);
   function openViewer(e: MouseEvent, i: number, from: Opener): void {
-    if (!viewer || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    viewer.open(i, from);
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    // focus goes back where it came from, on the cover the viewer ended on: its name in the rail, or its photograph
+    const back = (photo: string): HTMLElement | null => {
+      const k = coverOf(photo);
+      const at = k < 0 ? current : k;
+      return from === 'row' && desktop.matches ? links[at] : scene(at).querySelector<HTMLElement>('.photo__open');
+    };
+    if (openPhoto(covers[i].photo, { set: 'covers', back })) e.preventDefault();
   }
+  document.addEventListener('home:viewer', (e) => {
+    const { state, photo, set } = (e as CustomEvent<ViewerEvent>).detail;
+    if (state === 'open') setHold('viewer', true);
+    else if (state === 'close') setHold('viewer', false);
+    // the stage behind the viewer follows it through the covers, so closing lands on the photograph that was open
+    else if (set === 'covers' && coverOf(photo) >= 0) void goTo(coverOf(photo), 'viewer', true);
+  });
 
   // --- when the stage may play --------------------------------------------------------------------------------------
   document.addEventListener('visibilitychange', () => {
@@ -399,7 +408,7 @@ export function mountStage(): void {
     window.clearTimeout(resumeTimer);
     window.clearTimeout(stillTimer);
     hold.list = hold.photo = hold.focus = false;
-    hold.viewer = !!dlg?.open;
+    hold.viewer = !!document.querySelector<HTMLDialogElement>('[data-home-viewer]')?.open;
     held = hold.viewer;
     hidden = document.hidden;
     settle();
@@ -416,90 +425,14 @@ export function mountStage(): void {
       announce(0);
       setClock(0);
     }
+    // Once the first cover has painted: the map below the fold may render (index.astro holds it till now); then, on
+    // a wide window, the globe's script, and the other covers, the next one first, one at a time.
+    await frame();
+    await frame();
+    // (two frames have been drawn with the cover in them; a moment more for the first of them to reach the screen)
+    window.setTimeout(releaseMap, RELEASE_MS);
     if (!desktop.matches) return;
-    // Once the first cover has painted: the globe's script, then the other covers, the next one first, one at a time.
-    await frame();
-    await frame();
     void askGlobe();
     for (let k = 1; k < n; k++) await load((current + k) % n);
   })();
-}
-
-interface ViewerHooks {
-  show(i: number): void;
-  open(): void;
-  close(): void;
-  /** where focus goes on closing */
-  back(from: Opener): HTMLElement | null;
-}
-
-/** The room's viewer (room-client.ts makeViewer), over the stage's photographs: the photograph's own title, its place-and-date line, arrows, Close. */
-function makeViewer(dlg: HTMLDialogElement, covers: ClientCover[], hooks: ViewerHooks) {
-  const q = <T extends Element>(sel: string): T | null => dlg.querySelector<T>(sel);
-  const img = q<HTMLImageElement>('[data-viewer-img]');
-  const avif = q<HTMLSourceElement>('[data-viewer-avif]');
-  const webp = q<HTMLSourceElement>('[data-viewer-webp]');
-  const title = q<HTMLElement>('[data-viewer-title]');
-  const sig = q<HTMLElement>('[data-viewer-sig]');
-  const count = q<HTMLElement>('[data-viewer-count]');
-  const enter = q<HTMLAnchorElement>('[data-viewer-enter]');
-  const n = covers.length;
-  let index = 0;
-  let opener: Opener = 'photo';
-
-  const show = (i: number): void => {
-    index = ((i % n) + n) % n;
-    const c = covers[index];
-    if (!img) return;
-    if (avif) avif.srcset = c.avif;
-    if (webp) webp.srcset = c.webp;
-    img.src = c.src;
-    img.width = c.width;
-    img.height = c.height;
-    img.alt = c.alt;
-    if (title) title.textContent = c.photoTitle;
-    if (sig) sig.textContent = c.line;
-    if (count) count.textContent = `${index + 1} / ${n}`;
-    if (enter) {
-      enter.hidden = !(c.kind === 'door' && c.href);
-      if (c.kind === 'door' && c.href) {
-        enter.href = c.href;
-        enter.textContent = `Enter ${c.title}`;
-      }
-    }
-    dlg.style.setProperty('--ambient', c.ground);
-    dlg.style.setProperty('--accent', c.accent);
-    dlg.dataset.cover = c.id;
-    hooks.show(index);
-  };
-
-  q<HTMLButtonElement>('[data-viewer-prev]')?.addEventListener('click', () => show(index - 1));
-  q<HTMLButtonElement>('[data-viewer-next]')?.addEventListener('click', () => show(index + 1));
-  q<HTMLButtonElement>('[data-viewer-close]')?.addEventListener('click', () => dlg.close());
-  dlg.addEventListener('keydown', (e) => {
-    const step: Record<string, () => number> = {
-      ArrowRight: () => index + 1,
-      ArrowLeft: () => index - 1,
-      Home: () => 0,
-      End: () => n - 1,
-    };
-    const to = step[e.key];
-    if (!to) return;
-    e.preventDefault();
-    show(to());
-  });
-  dlg.addEventListener('close', () => {
-    hooks.close();
-    hooks.back(opener)?.focus();
-  });
-
-  return {
-    open(i: number, from: Opener): void {
-      opener = from;
-      hooks.open();
-      show(i);
-      dlg.showModal();
-      q<HTMLButtonElement>('[data-viewer-close]')?.focus();
-    },
-  };
 }

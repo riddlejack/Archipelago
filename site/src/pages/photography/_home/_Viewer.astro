@@ -1,12 +1,15 @@
 ---
-// The homepage's viewer: a stage photograph shown whole, with its title and its place-and-date line, arrows through
-// the stage's photographs and Close. The look is the room's own viewer (components/room/Room.astro, .viewer); the
-// ground is the cover's (the homepage is dark throughout). _stage.ts fills and drives it; with scripts off it never
+// The homepage's one viewer: a photograph shown whole and never upscaled, with its own title and its place-and-date
+// line, arrows through the run that opened it (the covers, or the map's places in date order) and Close. The look is
+// the room's own viewer (components/room/Room.astro, .viewer); the ground is the photograph's (the homepage is dark
+// throughout). _page.ts fills and drives it (openPhoto), from the payload written here; with scripts off it never
 // opens, and a photograph in place is a plain link to its full-size file.
 import { INK, INK_MUTED } from '../../../components/room/room';
-import { scenes } from './_stage-covers';
+import { scenes, viewerPayload } from './_stage-covers';
 
 const first = scenes()[0];
+// Safe inside <script type="application/json">: no "</script>" can survive.
+const json = JSON.stringify(viewerPayload()).replace(/</g, '\\u003c');
 ---
 
 <dialog
@@ -35,6 +38,7 @@ const first = scenes()[0];
     <button type="button" data-viewer-next aria-label="Next photograph">→</button>
     <button type="button" data-viewer-close>Close</button>
   </div>
+  <script type="application/json" is:inline data-viewer-payload set:html={json} />
 </dialog>
 
 <style>
@@ -65,13 +69,22 @@ const first = scenes()[0];
     min-height: 0;
     padding: 56px 24px 8px;
   }
-  .viewer__frame picture,
-  .viewer__frame img {
-    display: block;
+  /* The photograph whole, in the middle of the frame, and never larger than its file (_page.ts caps the img's size
+     at its largest rendition's own pixels on this screen). */
+  .viewer__frame picture {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     width: 100%;
     height: 100%;
   }
   .viewer__frame img {
+    display: block;
+    flex: none;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
     object-fit: contain;
   }
   .viewer__meta {
@@ -122,7 +135,8 @@ const first = scenes()[0];
     padding: 6px 16px;
     text-decoration: none;
   }
-  .viewer__enter[hidden] {
+  .viewer__enter[hidden],
+  .viewer__controls [hidden] {
     display: none;
   }
   .viewer__count {

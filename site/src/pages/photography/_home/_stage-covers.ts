@@ -14,7 +14,9 @@
 import { content, srcset, type Photo, type RenditionSize } from '../../../lib/content';
 import { accent, ambient, ambientCss, oklchToHex, type AmbientSwatch, type Oklch } from '../../../lib/ambient';
 import { INK, INK_MUTED, contrast, exposureParts, holdNight, photoAccent, signature, statedDate, type Signature } from '../../../components/room/room';
-import { GROUND_LIGHTNESS, STAGE, type StageCover, type StageId } from './_home';
+import { GROUND_LIGHTNESS, PLACES, ROOMS, STAGE, type Place, type StageCover, type StageId } from './_home';
+import { ATLAS_TOP } from './_atlas';
+import type { ViewerPayload, ViewerPhoto } from './_page';
 import edges from './_cover-edges.json';
 
 // --- the switches ------------------------------------------------------------------------------------------------
@@ -91,6 +93,29 @@ export const FIELD = { reach: 0.2, key: 0.25, minL: 0.15, gainL: 0.12, maxL: 0.2
 
 /** The room's own `sizes` for a full-width photograph beside the rail (Room.astro SIZES): the same file, so it is cached on entering. */
 export const SIZES = '(min-width: 960px) calc(100vw - 260px), 100vw';
+
+/**
+ * The colour the first screen's ground eases into at its foot: the atlas's top row, one dark Arctic sea colour that
+ * the map itself eases out of (_atlas.ts ATLAS_TOP, also the atlas's `--atlas-top`; on a phone the atlas's ground
+ * starts from the same colour). Named here so the first screen reads it in one place.
+ */
+export const SEAM_TO = ATLAS_TOP;
+/** The tallest the ease is, on a wide window: it runs from under the caption to the foot of the first screen, at most this. */
+export const SEAM_MAX = '8rem';
+
+/**
+ * A ground's last stretch as a CSS image: nothing at its top, all `hex` at its foot, by a curve that starts and
+ * ends level (no edge where it begins, none where the map takes over). It lies over whatever ground the cover has,
+ * the same in every scene, so two scenes crossfading end on the one colour at every moment.
+ */
+export function seamCss(hex: string, steps = 12): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const stops = Array.from({ length: steps + 1 }, (_, k) => {
+    const t = k / steps;
+    return `rgb(${r} ${g} ${b} / ${(t * t * (3 - 2 * t)).toFixed(4)}) ${(t * 100).toFixed(2)}%`;
+  });
+  return `linear-gradient(to bottom, ${stops.join(', ')})`;
+}
 
 // --- resolution --------------------------------------------------------------------------------------------------
 
@@ -332,6 +357,8 @@ export function scenes(): Scene[] {
 
 export interface ClientCover {
   id: string;
+  /** its photograph's id: what the viewer is asked for */
+  photo: string;
   place: string;
   kind: 'door' | 'photo';
   href: string | null;
@@ -365,6 +392,7 @@ export interface StagePayload {
 export function clientCovers(): ClientCover[] {
   return scenes().map((s) => ({
     id: s.cover.id,
+    photo: s.cover.photo.id,
     place: s.cover.place,
     kind: s.cover.kind,
     href: s.cover.href,
@@ -382,4 +410,74 @@ export function clientCovers(): ClientCover[] {
     topHex: s.topHex,
     accent: s.accent,
   }));
+}
+
+// --- the page's payload for the viewer (_page.ts, _Viewer.astro) --------------------------------------------------
+
+const capital = (t: string) => t.replace(/^./, (c) => c.toUpperCase());
+
+/** The visit a photograph was taken on: the one its date falls in (the id of a photograph carries its date), else every visit. */
+function visitOf(p: Place, photo: Photo): string {
+  const m = photo.id.match(/-(\d{4})(\d{2})(\d{2})-\d+$/);
+  const day = m ? `${m[1]}-${m[2]}-${m[3]}` : (photo.time?.corrected_local?.slice(0, 10) ?? '');
+  const visits = p.visits.filter((v) => day >= v.start && day <= v.end);
+  return visits.length === 1 ? visits[0].dates : p.dates;
+}
+
+/** A place's photograph that is not a cover: its own title, and a line worded the way a cover's is (_home.ts resolveStage). */
+function placePhoto(p: Place): ViewerPhoto {
+  const photo = p.photo!;
+  const night = held(photo.palette);
+  const largest = [...photo.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+  const named = photo.place.toLowerCase().includes(p.name.toLowerCase());
+  const where = [capital(photo.place), photo.place === p.name ? p.country : named ? null : p.name].filter(Boolean).join(', ');
+  const room = p.room ? ROOMS[p.room] : null;
+  return {
+    id: photo.id,
+    title: photo.title ?? p.name,
+    line: `${where} · ${visitOf(p, photo)}`,
+    alt: photo.title ?? photo.place,
+    width: photo.width,
+    height: photo.height,
+    avif: srcset(photo, 'avif'),
+    webp: srcset(photo, 'webp'),
+    src: largest.webp,
+    maxW: largest.w,
+    ground: ambientCss(quant(night)),
+    accent: ambientCss(quant(accent(night))),
+    enter: p.href && room ? { href: p.href, text: `Enter ${room.title}` } : null,
+  };
+}
+
+/**
+ * Every photograph the page can open large, and the two runs the arrows step through: the covers in the stage's
+ * order, and the map's places that have a photograph in date order (Vienna, the semester's places by first visit,
+ * then Wyoming and Australia). A place whose photograph is a cover is the cover's entry: one photograph, one set
+ * of words.
+ */
+export function viewerPayload(): ViewerPayload {
+  const photos = new Map<string, ViewerPhoto>();
+  for (const s of scenes())
+    photos.set(s.cover.photo.id, {
+      id: s.cover.photo.id,
+      title: s.cover.photoTitle,
+      line: s.cover.line,
+      alt: s.alt,
+      width: s.cover.photo.width,
+      height: s.cover.photo.height,
+      avif: s.avif,
+      webp: s.webp,
+      src: s.largest.webp,
+      maxW: s.largest.w,
+      ground: s.ground,
+      accent: s.accent,
+      enter: s.cover.kind === 'door' && s.cover.href ? { href: s.cover.href, text: `Enter ${s.cover.title}` } : null,
+    });
+  const first = (p: Place) => p.visits[0]?.start ?? '';
+  const onMap = PLACES.filter((p) => p.showOnMap && p.photo).sort((a, b) => (a.base !== b.base ? (a.base ? -1 : 1) : first(a) < first(b) ? -1 : first(a) > first(b) ? 1 : 0));
+  for (const p of onMap) if (!photos.has(p.photo!.id)) photos.set(p.photo!.id, placePhoto(p));
+  return {
+    photos: [...photos.values()],
+    sets: { covers: scenes().map((s) => s.cover.photo.id), map: onMap.map((p) => p.photo!.id) },
+  };
 }

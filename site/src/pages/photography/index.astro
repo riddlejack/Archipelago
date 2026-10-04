@@ -1,22 +1,45 @@
 ---
-// The photography homepage (docs/photography-run/homepage.md). Its first screen is the cover stage: a room's opener,
-// playing the best frames by itself, Abisko first, the room one click away; in its rail, the globe, which turns to
-// each cover's place and measures it from Vienna. The atlas, the index and the sources mount below it at #atlas.
-// Everything shown comes from _home/_home.ts.
+// The photography homepage (docs/photography-run/homepage.md): one page. Its first screen is the cover stage: a
+// room's opener, playing the best frames by itself, Abisko first, the room one click away; in its rail, the globe,
+// which turns to each cover's place and measures it from Vienna. Under it, at #atlas, the semester on one map; then
+// the index (the covers again, large) and the sources. One viewer for every photograph in place (_Viewer.astro,
+// opened through _page.ts). Everything shown comes from _home.ts.
+//
+// How the parts join: the first screen's ground eases into the map's top row (_Stage.astro `.scene__seam`, to
+// _atlas.ts ATLAS_TOP); the map eases to its bottom row and the index starts from it (_Index.astro TOP, ATLAS_FOOT).
+// The link in the rail travels to the map by the browser's own smooth scrolling.
+//
+// The first cover never waits on the map: the map starts exactly at the fold, inside the distance at which a
+// browser already loads a lazy image, so `loading="lazy"` alone lets its relief (1 MB) be asked for beside the
+// cover, and the atlas itself starts fetching its places' photographs as soon as it is within a screen of the window.
+// On a wide window the atlas is therefore held unrendered inside its wrapper (content-visibility: hidden: nothing in
+// it counts as near the window, so its lazy images and its own preloading wait; the wrapper keeps its height) until
+// the stage says the first cover has painted (_page.ts releaseMap), the visitor scrolls, or four seconds pass; a
+// page opened at an anchor is never held. With scripts off nothing is held.
+import Atlas from './_home/_Atlas.astro';
 import Globe from './_home/_Globe.astro';
 import Index from './_home/_Index.astro';
 import Sources from './_home/_Sources.astro';
 import Stage from './_home/_Stage.astro';
 import Viewer from './_home/_Viewer.astro';
-import { PLACES } from './_home/_home';
+import { PLACES, journeyNumbers, place } from './_home/_home';
 import { scenes } from './_home/_stage-covers';
 
-const first = scenes()[0];
+const list = scenes();
+const first = list[0];
 // The globe's places: every place of _home.ts; the semester's places on the map show as faint dots at all times, and
 // every line starts from the base (Vienna). Wyoming and Australia are off the semester: they show only while their
 // cover is on stage.
 const origin = PLACES.find((p) => p.base)!;
 const globePlaces = PLACES.map((p) => ({ id: p.id as string, name: p.name, lat: p.lat, lon: p.lon, dot: p.semester && !p.base && p.showOnMap }));
+
+// The page's description: the covers' names as the rail lists them, the atlas's own title, and the semester's
+// months, all from _home.ts. A draft of the homepage thread's (no claim in it that the page does not already make).
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const names = list.map((s) => s.cover.title);
+const semester = place('vienna').visits[0];
+const month = (iso: string) => MONTHS[Number(iso.slice(5, 7)) - 1];
+const description = `Photographs by Jack Riddle: ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}, and a map of ${journeyNumbers().nights} nights from ${origin.name}, ${month(semester.start)} to ${month(semester.end)} ${semester.end.slice(0, 4)}.`;
 ---
 
 <html lang="en">
@@ -26,12 +49,27 @@ const globePlaces = PLACES.map((p) => ({ id: p.id as string, name: p.name, lat: 
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content={first.groundHex} />
     <title>Photography · Jack Riddle</title>
+    <meta name="description" content={description} />
+    <script is:inline>
+      (function () {
+        var d = document.documentElement;
+        if (location.hash || !window.matchMedia('(min-width: 960px)').matches) return;
+        d.setAttribute('data-map-held', '');
+        var go = function () {
+          d.removeAttribute('data-map-held');
+        };
+        setTimeout(go, 4000);
+        addEventListener('scroll', go, { once: true, passive: true });
+      })();
+    </script>
   </head>
   <body style={`background:${first.groundHex}`}>
     <Stage>
       <Globe slot="globe" places={globePlaces} origin={origin.id} place={first.cover.place} />
     </Stage>
-    <div id="atlas"></div>
+    <div class="page-map">
+      <Atlas />
+    </div>
     <Index>
       <Sources />
     </Index>
@@ -39,14 +77,31 @@ const globePlaces = PLACES.map((p) => ({ id: p.id as string, name: p.name, lat: 
   </body>
 </html>
 
-<style is:global>
+<script>
+  import { mountPage } from './_home/_page';
+  mountPage();
+</script>
+
+<style is:global define:vars={{ 'first-top': first.topHex }}>
   html,
   body {
     margin: 0;
   }
+  /* What shows past the page's ends when it is pulled: the top of the cover's ground above (the stage sets
+     --page-top as the cover changes), the foot's own colour below once the foot is in view (_page.ts). */
   html {
     -webkit-text-size-adjust: 100%;
     color-scheme: dark;
+    background-color: var(--page-top, var(--first-top));
+  }
+  html[data-at-foot] {
+    background-color: var(--page-foot, var(--page-top, var(--first-top)));
+  }
+  /* The map waits for the first cover (see the note at the top of this file): unrendered, at the height it will have
+     (_Atlas.astro `.atlas` on a wide window). */
+  html[data-map-held] .page-map {
+    content-visibility: hidden;
+    height: max(100vh, 720px);
   }
   /* The link down to the map travels there, as a room's rail links do (Room.astro). */
   @media (prefers-reduced-motion: no-preference) {

@@ -8,7 +8,7 @@
 // columns are the photographs' aspect ratios as fr). Under each hangs its name and its place-and-date line; a door
 // also says how many photographs its room shows and carries "Enter" as a link. Nothing is drawn on a photograph.
 // The whole photograph is the target: a door goes to its room, a photograph in place opens the page's viewer on
-// that photograph (_index.ts asks the stage to open it: there is one viewer).
+// that photograph (_index.ts: _page.ts openPhoto, by the photograph's id; there is one viewer).
 //
 // The ground is one field from the top of the section to the foot of the page, built from the first screen's own
 // grounds (_stage-covers.ts `scenes()`: each cover's field, its photograph's left-side colours by height, already
@@ -25,6 +25,7 @@ import { srcset } from '../../../lib/content';
 import { oklchToSrgb } from '../../../lib/ambient';
 import { INK, INK_MUTED, contrast } from '../../../components/room/room';
 import { ROOMS } from './_home';
+import { ATLAS_FOOT } from './_atlas';
 import { scenes, type Scene } from './_stage-covers';
 
 // --- the switches ------------------------------------------------------------------------------------------------
@@ -39,8 +40,8 @@ const GROUND: 'own' | 'one' = 'own';
 /** The rooms' side margin and their one gutter, px. */
 const MARGIN = 28;
 const GUTTER = 12;
-/** The section's top edge: the colour it starts from (a dark map above it) and how far down it eases into the field, px. */
-const TOP = '#0b0d0d';
+/** The section's top edge: the colour it starts from (the atlas's bottom row above it: _atlas.ts ATLAS_FOOT) and how far down it eases into the field, px. */
+const TOP = ATLAS_FOOT;
 const TOP_PX = 120;
 /** How much of a photograph's width, about its middle, lies on its own ground alone ('own'); the rest is the passage to its neighbour's. */
 const PLATEAU = 0.4;
@@ -249,7 +250,7 @@ const countOf = (s: Scene) => ROOMS[s.cover.room].count;
             const [where, dates] = lineParts(s.cover.line);
             return (
               <figure class="idx__cell" data-index={s.cover.id} data-kind={s.cover.kind} data-photo={p.id} style={`grid-column:${i + 1};--accent:${s.accent}`}>
-                <a class="idx__open" href={hrefOf(s)} data-open={door ? undefined : s.cover.id} aria-label={door ? `Enter ${s.cover.title}` : `${s.alt}, open full size`}>
+                <a class="idx__open" href={hrefOf(s)} data-open={door ? undefined : p.id} aria-label={door ? `Enter ${s.cover.title}` : `${s.alt}, open full size`}>
                   <span class="idx__frame" style={`aspect-ratio:${p.width}/${p.height};background:${p.renditions.lqip_hex}`}>
                     <picture>
                       <source type="image/avif" srcset={srcset(p, 'avif')} sizes={sizesOf(row, c)} />
