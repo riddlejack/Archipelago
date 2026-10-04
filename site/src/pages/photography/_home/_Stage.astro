@@ -1,0 +1,616 @@
+---
+// The homepage's first screen (docs/photography-run/homepage.md, part 1): a room's opener, exactly. The rail on the
+// left, one of the stage's photographs at the column's full width from the top of the page, its caption under it in
+// the room's own markup and words (components/room/RoomPhoto.astro, reproduced here because a cover's link goes to
+// its room, not to its file). The rail holds the title, the one sentence, the covers as a list, and a link down to
+// the map; a `globe` slot sits between the list and that link.
+//
+// Every cover is a whole scene: its ground across the first screen, its photograph and its caption. One scene is
+// shown; _stage.ts crossfades to the next on its own clock or when a name in the rail is chosen. With scripts off
+// the first scene stands, and every name in the list is a plain link. Under 960 px the scenes stack as full-width
+// uncropped photographs, each with its title and line.
+import { buildMode } from '../../../lib/content';
+import { INK, INK_MUTED } from '../../../components/room/room';
+import { INTRO, INTRO_APPROVED, STAGE_AUTOPLAY } from './_home';
+import { FADE_MS, HOLD_FIRST_MS, HOLD_MS, RESUME_MS, SIZES, clientCovers, scenes, type StagePayload } from './_stage-covers';
+
+const local = buildMode(process.env.PUBLISH) === 'local';
+const list = scenes();
+const first = list[0];
+const payload: StagePayload = { autoplay: STAGE_AUTOPLAY, holdFirst: HOLD_FIRST_MS, hold: HOLD_MS, fade: FADE_MS, resume: RESUME_MS, covers: clientCovers() };
+// Safe inside <script type="application/json">: no "</script>" can survive.
+const json = JSON.stringify(payload).replace(/</g, '\\u003c');
+// A door leads to its room; a photograph in place opens large (with scripts off, its full-size file, as in a room).
+const hrefOf = (s: (typeof list)[number]) => (s.cover.kind === 'door' ? s.cover.href! : s.largest.webp);
+const enterWords = (s: (typeof list)[number], i: number) => (i === 0 ? `Enter ${s.cover.title}` : 'Enter');
+// A cover's line is "place · dates": where it has to wrap, it wraps between the two, never inside the dates.
+const lineParts = (line: string): [string, string] => {
+  const k = line.lastIndexOf(' · ');
+  return k < 0 ? ['', line] : [`${line.slice(0, k)}\u00a0· `, line.slice(k + 3)];
+};
+---
+
+<section
+  class="home"
+  data-home-stage
+  data-cover={first.cover.id}
+  data-place={first.cover.place}
+  style={`--ambient:${first.ground};--accent:${first.accent};--ink:${INK};--ink-muted:${INK_MUTED}`}
+>
+  <aside class="rail" aria-label="Photography: the covers">
+    <div class="rail__inner">
+      <a class="rail__owner" href="/">Jack Riddle</a>
+      <h1 class="rail__title">Photography</h1>
+      {
+        INTRO_APPROVED ? (
+          <p class="intro">{INTRO}</p>
+        ) : (
+          local && (
+            <div class="intro intro--draft">
+              <p class="intro__badge" data-draft-badge>Draft text, not yet approved by Jack. Shown in local builds only.</p>
+              <p class="intro__text">{INTRO}</p>
+            </div>
+          )
+        )
+      }
+      <ol class="covers" data-stage-list>
+        {
+          list.map((s, i) => (
+            <li class="row" data-row={s.cover.id} data-kind={s.cover.kind} data-active={i === 0 ? '' : undefined}>
+              <a class="row__link" href={hrefOf(s)} data-open={s.cover.kind === 'photo' ? s.cover.id : undefined} aria-current={i === 0 ? 'true' : undefined}>
+                <span class="row__head">
+                  <span class="row__title">{s.cover.title}</span>
+                  {s.cover.kind === 'door' && <span class="row__enter" data-always={i === 0 ? '' : undefined}>{enterWords(s, i)}</span>}
+                </span>
+                <span class="row__line">{lineParts(s.cover.line)[0]}<span class="nb">{lineParts(s.cover.line)[1]}</span></span>
+              </a>
+              <span class="row__time" aria-hidden="true">
+                <span class="row__fill" data-fill />
+              </span>
+            </li>
+          ))
+        }
+      </ol>
+      <slot name="globe" />
+      <a class="rail__down" href="#atlas">The semester on the map <span aria-hidden="true">↓</span></a>
+    </div>
+  </aside>
+
+  <div class="stage" data-stage>
+    {
+      list.map((s, i) => (
+        <figure
+          class:list={['scene', 'photo', `scene--${s.fit}`]}
+          data-scene={s.cover.id}
+          data-photo={s.cover.photo.id}
+          data-state={i === 0 ? 'on' : 'idle'}
+          style={`--ar:${s.ar.toFixed(4)};--photo-accent:${s.photoAccent};--ground:${s.ground}`}
+        >
+          {s.under && <span class="scene__edge" aria-hidden="true" style={`background:${s.under}`} />}
+          <div class="photo__stage">
+            <a
+              class="photo__open"
+              href={hrefOf(s)}
+              data-open={s.cover.kind === 'photo' ? s.cover.id : undefined}
+              aria-label={s.cover.kind === 'door' ? `Enter ${s.cover.title}` : `${s.alt}, open full size`}
+            >
+              <span class="photo__frame" style={`aspect-ratio:${s.frame};background:${s.cover.photo.renditions.lqip_hex}`}>
+                <picture>
+                  <source type="image/avif" srcset={s.avif} sizes={SIZES} />
+                  <source type="image/webp" srcset={s.webp} sizes={SIZES} />
+                  <img
+                    src={s.largest.webp}
+                    width={s.cover.photo.width}
+                    height={s.cover.photo.height}
+                    alt={s.alt}
+                    loading={i === 0 ? 'eager' : 'lazy'}
+                    fetchpriority={i === 0 ? 'high' : undefined}
+                    decoding={i === 0 ? undefined : 'async'}
+                    style={s.fit === 'fill' ? `object-position:${s.focal}` : undefined}
+                  />
+                </picture>
+              </span>
+            </a>
+          </div>
+          <figcaption class="photo__caption">
+            <p class="sig" data-signature>
+              <span class="sig__place">{s.sig.place}</span>
+              {s.sig.coords && (
+                <>
+                  <span class="sig__sep" aria-hidden="true"> · </span>
+                  <span class="sig__coords">{s.sig.coords}</span>
+                </>
+              )}
+              {s.sig.note && (
+                <>
+                  <span class="sig__plain" aria-hidden="true">{s.sig.coords ? ' (' : ' · '}</span>
+                  <span class="sig__note">{s.sig.note}</span>
+                  {s.sig.coords && <span class="sig__plain" aria-hidden="true">)</span>}
+                </>
+              )}
+              <span class="sig__sep" aria-hidden="true"> · </span>
+              <span class="sig__date">{s.sig.date}</span>
+              {s.sig.time && (
+                <>
+                  <span class="sig__sep" aria-hidden="true"> · </span>
+                  <span class="sig__time">{s.sig.time}</span>
+                </>
+              )}
+              {s.sig.time && s.sig.clock && (
+                <>
+                  <span class="sig__plain" aria-hidden="true"> (</span>
+                  <span class="sig__note sig__note--clock">{s.sig.clock}</span>
+                  <span class="sig__plain" aria-hidden="true">)</span>
+                </>
+              )}
+            </p>
+            <p class="exposure" data-exposure>{s.exposure}</p>
+            <p class="scene__name">
+              <span class="scene__head">
+                <span class="scene__title">{s.cover.title}</span>
+                {s.cover.kind === 'door' && <a class="row__enter" data-always href={s.cover.href}>{enterWords(s, i)}</a>}
+              </span>
+              <span class="scene__line">{lineParts(s.cover.line)[0]}<span class="nb">{lineParts(s.cover.line)[1]}</span></span>
+            </p>
+          </figcaption>
+        </figure>
+      ))
+    }
+  </div>
+
+  <script type="application/json" is:inline data-stage-payload set:html={json} />
+</section>
+
+<script>
+  import { mountStage } from './_stage';
+  mountStage();
+</script>
+
+<style>
+  /* The room's frame (Room.astro .room, .rail, .rail__inner, .rail__title), value for value. */
+  .home {
+    --rail: clamp(260px, 24vw, 340px);
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--rail) minmax(0, 1fr);
+    min-height: 100vh;
+    background: var(--ambient);
+    color: var(--ink);
+    font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    overflow-x: clip;
+  }
+  .rail {
+    grid-column: 1;
+    grid-row: 1;
+    position: relative;
+    z-index: 2;
+    min-width: 0;
+  }
+  .rail__inner {
+    position: relative;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 36px 28px 28px;
+  }
+  .rail__title {
+    margin: 0;
+    font: 400 44px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+  /* The site's owner, in the rail's top margin: the title keeps the room title's place. */
+  .rail__owner {
+    position: absolute;
+    top: 12px;
+    left: 28px;
+    font: 400 11px/1.4 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    text-decoration: none;
+  }
+  .rail__owner:hover,
+  .rail__owner:focus-visible {
+    color: var(--ink);
+  }
+  .intro {
+    margin: 0;
+    font: 400 14px/1.4 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    color: var(--ink);
+  }
+  .intro p {
+    margin: 0;
+  }
+  /* The site's draft badge (wyoming/_Draft.astro, high-places/_Draft.astro). */
+  .intro .intro__badge {
+    display: inline-block;
+    margin: 0 0 6px;
+    padding: 2px 7px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+    color: var(--ink-muted);
+    font: 11.5px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+
+  /* The covers as a list. A row never changes height: the Enter mark keeps its space while hidden, and the line
+     that fills as the cover's time runs lies on the row's bottom edge. The type is the room rail's own (16 px serif
+     over 12 px) in a short window, where the rail also has to hold the globe, and larger in a tall one (below). */
+  .covers {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .row {
+    position: relative;
+  }
+  .row__link {
+    display: block;
+    padding: 3px 0 4px;
+    color: var(--ink-muted);
+    text-decoration: none;
+    outline: none;
+  }
+  .row__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .row__title {
+    font: 400 16px/1.15 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    text-wrap: balance;
+  }
+  .row__line {
+    display: block;
+    margin-top: 1px;
+    font-size: 12px;
+    line-height: 1.35;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .nb {
+    white-space: nowrap;
+  }
+  .row__link:hover .row__title,
+  .row__link:focus-visible .row__title {
+    color: var(--ink);
+  }
+  .row[data-active] .row__title {
+    color: var(--accent);
+  }
+  .row__link:focus-visible .row__title {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+  /* The room's pill (Room.astro .variants a, .viewer__controls button). */
+  .row__enter {
+    flex: none;
+    padding: 2px 9px;
+    border: 1px solid color-mix(in oklab, var(--ink) 28%, transparent);
+    border-radius: 999px;
+    color: var(--ink);
+    font: 400 11.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.04em;
+    text-decoration: none;
+    white-space: nowrap;
+    visibility: hidden;
+  }
+  .row__enter[data-always],
+  .row[data-active] .row__enter {
+    visibility: visible;
+  }
+  .row__link:hover .row__enter,
+  .row__link:focus-visible .row__enter {
+    background: color-mix(in oklab, var(--ink) 16%, transparent);
+  }
+  .row__time {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: color-mix(in oklab, var(--ink) 20%, transparent);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .row[data-active] .row__time {
+    opacity: 1;
+  }
+  .row__fill {
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    transform-origin: 0 50%;
+    transform: scaleX(0);
+  }
+  .rail__down {
+    align-self: flex-start;
+    font-size: 13px;
+    color: var(--ink-muted);
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+  }
+  .rail__down:hover,
+  .rail__down:focus-visible {
+    color: var(--ink);
+    border-bottom-color: currentColor;
+  }
+  .rail__owner:focus-visible,
+  .rail__down:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+  }
+
+  /* The stage: every scene in one cell, across the whole first screen (its ground runs under the rail). */
+  .stage {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    position: relative;
+    z-index: 1;
+    isolation: isolate;
+    display: grid;
+    min-width: 0;
+  }
+  .scene {
+    grid-area: 1 / 1;
+    position: relative;
+    box-sizing: border-box;
+    min-width: 0;
+    margin: 0;
+    padding-left: var(--rail);
+    background: var(--ground);
+    /* the scene's own width, for the ground under a wide cover (its children read 100cqw) */
+    container-type: inline-size;
+  }
+
+  /* A room's photograph (RoomPhoto.astro), value for value: never taller than the screen, its caption on its edges. */
+  .photo__stage {
+    position: relative;
+    width: min(100%, calc((100vh - 5.5rem) * var(--ar, 1.5)));
+    margin: 0 auto;
+  }
+  .photo__open {
+    position: relative;
+    z-index: 1;
+    display: block;
+    color: inherit;
+    text-decoration: none;
+    outline: none;
+  }
+  .photo__frame {
+    display: block;
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+  }
+  .photo__open:focus-visible .photo__frame::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    box-shadow:
+      inset 0 0 0 2px var(--ink),
+      inset 0 0 0 4px rgb(0 0 0 / 0.55);
+    pointer-events: none;
+  }
+  picture,
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  img {
+    object-fit: cover;
+  }
+  .photo__caption {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: 24px;
+    row-gap: 2px;
+    box-sizing: border-box;
+    width: min(100%, calc((100vh - 5.5rem) * var(--ar, 1.5)));
+    margin: 0 auto;
+    padding: 12px 0 0;
+    min-height: 2.6rem;
+    font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    color: var(--ink-muted);
+  }
+  .sig,
+  .exposure {
+    margin: 0;
+  }
+  .sig__place {
+    font: 400 15px/1.2 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: 0.01em;
+    color: var(--photo-accent, var(--ink));
+  }
+  .sig__plain {
+    font-size: 0;
+    letter-spacing: 0;
+  }
+  .sig__note {
+    margin-left: 0.5em;
+    padding: 0 0.45em;
+    border: 1px solid color-mix(in oklab, var(--photo-accent, var(--ink-muted)) 55%, transparent);
+    border-radius: 3px;
+    font-size: 10.5px;
+    letter-spacing: 0.05em;
+  }
+  .exposure {
+    opacity: 0;
+  }
+  /* (a scene is the whole first screen, so the room's `.photo:hover` is read on the photograph and its caption) */
+  .photo__stage:hover + .photo__caption .exposure,
+  .photo__caption:hover .exposure,
+  .photo:focus-within .exposure {
+    opacity: 1;
+  }
+  /* The cover's title and line under its photograph: phones only (the rail's list says them on a wide screen). */
+  .scene__name {
+    display: none;
+  }
+
+  /* The ground under a cover wider than the slot: its bottom-edge colours, from the photograph's bottom edge down. */
+  .scene__edge {
+    --w: min(100cqw, calc((100vh - 5.5rem) * var(--ar, 1.5)));
+    position: absolute;
+    z-index: 0;
+    top: calc(var(--w) / var(--ar, 1.5));
+    bottom: 0;
+    left: calc(var(--rail) + (100cqw - var(--w)) / 2);
+    width: var(--w);
+    pointer-events: none;
+  }
+
+  @media (min-width: 960px) {
+    .rail__inner {
+      gap: 16px;
+    }
+    /* "Photography" is 5.6 times its type size wide: where the rail narrows (under 1,417 px) it keeps to the rail. */
+    .rail__title {
+      font-size: min(44px, calc((var(--rail) - 56px) / 5.7));
+    }
+    /* One scene shown. An idle scene has not been asked for yet: its photograph does not load. */
+    .scene[data-state='idle'] {
+      display: none;
+    }
+    .scene[data-state='hid'] {
+      visibility: hidden;
+    }
+    .scene[data-arriving] {
+      pointer-events: none;
+    }
+  }
+
+  /* A tall window (Jack's is about 2000 x 1200): the names at 18 px, the largest at which only the two longest wrap. */
+  @media (min-width: 960px) and (min-height: 980px) {
+    .rail__inner {
+      gap: 20px;
+    }
+    .intro {
+      font-size: 15px;
+      line-height: 1.45;
+    }
+    .row__link {
+      padding: 5px 0 6px;
+    }
+    .row__title {
+      font-size: 18px;
+      line-height: 1.14;
+    }
+    .row__enter {
+      padding: 3px 10px;
+    }
+  }
+
+  @media (max-width: 959px) {
+    .home {
+      display: block;
+      min-height: 0;
+      padding-bottom: 3rem;
+    }
+    .rail__inner {
+      gap: 14px;
+      padding: 40px 16px 24px;
+    }
+    .rail__owner {
+      top: 14px;
+      left: 16px;
+    }
+    .rail__title {
+      font-size: 34px;
+    }
+    .covers,
+    .rail__down {
+      display: none;
+    }
+    .stage {
+      display: block;
+    }
+    .scene {
+      padding-left: 0;
+      background: none;
+    }
+    .scene + .scene {
+      margin-top: 3rem;
+    }
+    .scene__edge {
+      display: none;
+    }
+    /* Whole and uncropped, whatever the wide screen does with it. */
+    .photo__stage {
+      width: 100%;
+    }
+    .scene--fill .photo__frame {
+      aspect-ratio: auto !important;
+    }
+    .scene--fill img {
+      height: auto;
+    }
+    .photo__caption {
+      display: block;
+      width: 100%;
+      min-height: 0;
+      padding: 10px 16px 0;
+    }
+    .sig,
+    .exposure {
+      display: none;
+    }
+    .scene__name {
+      display: block;
+      margin: 0;
+    }
+    .scene__head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .scene__title {
+      font: 400 20px/1.2 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+      color: var(--ink);
+    }
+    .scene__line {
+      display: block;
+      margin-top: 2px;
+    }
+    .scene__name .row__enter {
+      padding: 7px 14px;
+      font-size: 12px;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .home {
+      transition: background-color 900ms ease-in-out;
+    }
+    .row__title,
+    .row__enter,
+    .rail__owner,
+    .rail__down {
+      transition:
+        color 400ms ease,
+        background-color 200ms ease;
+    }
+    .row[data-active] .row__title,
+    .row__fill {
+      transition:
+        color 900ms ease-in-out,
+        background-color 900ms ease-in-out;
+    }
+    .row__time {
+      transition: opacity 400ms ease;
+    }
+    .exposure {
+      transition: opacity 260ms ease;
+    }
+  }
+</style>

@@ -259,8 +259,10 @@ export interface StageCover {
   /** its place on the map */
   place: PlaceId;
   photo: Photo;
-  /** the room's title when the room is ready, else the photograph's own */
+  /** the name in the rail's list: the room's title when the room is ready, else the place's name ("Mallorca") */
   title: string;
+  /** the photograph's own title, for the viewer and for alt text */
+  photoTitle: string;
   /** "Abisko, Sweden · 20–24 March 2025": the photograph's place and the dates of that visit */
   line: string;
   kind: 'door' | 'photo';
@@ -523,8 +525,10 @@ function resolveStage(): StageCover[] {
     const photo = photoFor(COVERS[id], `stage cover ${id}`);
     if (!photo) return [];
     const door = room.ready && room.href !== null;
-    const title = door ? room.title : (photo.title ?? s.untitled);
-    if (!title) problems.push(`stage cover ${id}: photo ${photo.id} has no title and none is given here`);
+    const photoTitle = photo.title ?? s.untitled;
+    if (!photoTitle) problems.push(`stage cover ${id}: photo ${photo.id} has no title and none is given here`);
+    // A list of places: a photograph in place is named by where it is, a door by its room.
+    const title = door ? room.title : at.name;
     // The photograph's own place; then the map place's name unless the photograph's place already says it, or the
     // country when the two are the same word ("Abisko, Sweden", "Cap de Formentor, Mallorca").
     const named = photo.place.toLowerCase().includes(at.name.toLowerCase());
@@ -537,7 +541,8 @@ function resolveStage(): StageCover[] {
         room: s.room,
         place: s.place,
         photo,
-        title: title ?? '',
+        title,
+        photoTitle: photoTitle ?? '',
         line: trip ? `${where} · ${visitDates(trip)}` : where,
         kind: door ? 'door' : 'photo',
         href: door ? `${room.href}${s.anchor ? `#${s.anchor}` : ''}` : null,
