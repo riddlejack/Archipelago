@@ -205,8 +205,9 @@ const ground = groundPalette(photos, room.dayGround);
     height: 100%;
     display: block;
   }
-  /* the room stands on the range: its own flat ground is not painted */
-  .room[data-room='wyoming'] {
+  /* the room stands on the range: its own flat ground is not painted (one class more than Room's own rule, so it
+     holds whatever order a build lays the two style sheets in) */
+  .room.room--grounds[data-room='wyoming'] {
     background: transparent;
   }
   /* the room's own rules for the column (photography/wyoming/_Wyoming.astro) */

@@ -82,6 +82,8 @@ export interface CaterpillarState {
 export interface CaterpillarHandle {
   destroy(): void;
   state(): CaterpillarState;
+  /** hold the still pose, or let him go (a page taking it from its quality governor); as `still` in the options */
+  setStill(on: boolean): void;
 }
 
 // The words in the scene. Drafts by the Wyoming thread; Jack has approved none of them.
@@ -1061,5 +1063,10 @@ export function createCaterpillar(host: HTMLElement, opts: CaterpillarOptions = 
       host.classList.remove('wy-cat');
     },
     state,
+    setStill(on) {
+      if (!!opts.still === on) return;
+      opts.still = on;
+      refresh();
+    },
   };
 }

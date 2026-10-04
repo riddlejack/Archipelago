@@ -33,6 +33,8 @@
 //   range.setLand('stretch', 'flat');             // the land: a part's row ('soft' is the plain floor it replaces);
 //                                                 // a change of part crosses in about a second
 //   range.setCalm(0, { x: 0, y: 0, w: 340, h: 1200, feather: 150 });   // where text sits on the ground (CSS px)
+//   range.setCalm(2, { x, y, w, h, haze: 1, ink: 'sky' });             // text lying on the scene itself: mist under it
+//   range.runTo('2025-08-10T21:20', 4.5);         // the clock runs forward to an instant (no cross-fade) and holds
 //   range.pull(600, 240);                         // pull a bundle of columns up at x (to y, if y is in the sky)
 //   range.setStretch(1);                          // hold the sky stretched (0 lets it go)
 //   range.layout();                               // where the horizon and the land's top sit, CSS px
@@ -76,9 +78,21 @@ export interface CalmRect {
   h: number;
   /** how far outside the rectangle the calm eases away, CSS px (default 140) */
   feather?: number;
-  /** the ink the text uses: 'auto' follows the ground (dark ink on a light ground), or hold one (default 'auto') */
-  ink?: 'auto' | 'light' | 'dark';
+  /** the ink the text uses: 'auto' follows the ground (dark ink on a light ground: the sky's ink over the sky, the
+   *  land's over the land), 'sky' is the sky's ink everywhere under the rectangle (--range-ink-sky), 'land' the
+   *  land's (--range-ink-land: text that scrolls over the scene takes the one or the other by where it is; a change
+   *  between them eases), or hold one (default 'auto') */
+  ink?: 'auto' | 'sky' | 'land' | 'light' | 'dark';
+  /** haze, 0..1 (default 0): the rectangle is mist as well. The range's faces and the trees lift toward the sky's
+   *  colour, the columns calm further, and everything inside is held light or dark enough for the ink. */
+  haze?: number;
+  /** how many times further the feather runs sideways than up and down (default 1) */
+  spread?: number;
+  /** how broken the feather's edge is, 0..1 (default 0; a field fixed in the scene) */
+  ragged?: number;
 }
+/** calm rectangles a range can hold at once */
+export const CALM_SLOTS = 8;
 
 export interface PullOptions {
   /** selectors (comma separated) of things that answer the pointer themselves, added to PULL_IGNORE */
@@ -127,8 +141,23 @@ export interface Range {
   lapse(name: LapseName | null): void;
   /** 'soft', or 'stretch' with a part (its row crosses in over about a second), or a row of your own */
   setLand(land: 'soft' | 'stretch' | LandFn, part?: LandPart): void;
-  /** a calm rectangle in slot 0 or 1 (say 0 the rail, 1 a title), or null to clear it; it eases in and out */
-  setCalm(slot: 0 | 1, rect: CalmRect | null): void;
+  /** a calm rectangle in a slot (0 to CALM_SLOTS - 1: say 0 the rail, 1 a title), or null to clear it; it eases in
+   *  and out. A rectangle given again while it is up only moves (no easing: text that scrolls). */
+  setCalm(slot: number, rect: CalmRect | null): void;
+  /** run the clock forward to an instant on the same day over at most `seconds` (no cross-fade: the sun goes down,
+   *  the dusk falls), then hold it. An instant that is not ahead on the same day is a setInstant. */
+  runTo(when: Date | number | string, seconds?: number): void;
+  /** call `fn` at the start of every frame while it returns true (a page moving its calm rectangles with the
+   *  scroll); `wake()` starts the frames again. null stops it. */
+  setTracker(fn: ((now: number) => boolean) | null): void;
+  wake(): void;
+  /** is the sky, as it stands, light (or dark) enough everywhere for its ink without help? */
+  skySafe(): boolean;
+  /** the ink for words lying on the land between two x of the canvas (CSS px): dark on a light stretch of the row,
+   *  light on a dark one (what a rectangle with ink 'land' is held for) */
+  landInkAt(x0: number, x1: number): 'dark' | 'light';
+  /** is the scene a still one (reduced motion, a narrow window, the governor's last tier as of the last change of scene) */
+  still(): boolean;
   /** pull a bundle of columns up at x (CSS px on the canvas); to y if y is above the tree line */
   pull(x: number, y?: number): void;
   /** hold the sky stretched, 0..1 (eases over about a second and a half) */
@@ -141,7 +170,7 @@ export interface Range {
   hit(clientX: number, clientY: number, target?: Element | null): boolean;
   /** for checks: frames drawn so far, seconds into the replay's pass, the instant shown (ms, UTC), pulls alive, pulls
    *  made, the replay, the land's row, the land's ink and the luminance it was decided from */
-  stats(): { draws: number; clock: number; instant: number; pulls: number; pulled: number; lapse: LapseName | null; land: string; inkLand: string; landL: number };
+  stats(): { draws: number; clock: number; instant: number; pulls: number; pulled: number; lapse: LapseName | null; land: string; inkLand: string; landL: number; running: boolean; calm: number; rects: (CalmRect | null)[] };
   destroy(): void;
   readonly ready: Promise<void>;
 }
@@ -216,7 +245,10 @@ export interface Lapse {
  *  the sky is columns nothing else in the scene can be seen to move. */
 const STRETCH = { stand: 1.4, sweep: 7.4, hold: 3.4, release: 5.0, seconds: 18.2 };
 export const LAPSES: Record<LapseName, Lapse> = {
-  firstlight: { from: localMs('2025-08-09T05:50'), to: localMs('2025-08-09T07:30'), seconds: 44, still: localMs('2025-08-09T06:22'), focus: 257, title: { on: 'land', ink: 'light' } },
+  // (from 6:07 am: the sky over the range is by then light enough for one dark ink through the whole replay, so a
+  // title in the sky never changes ink while it is read; the quarter hour before is the same mauve, only darker.
+  // The pace is as it was: 100 minutes in 44 seconds.)
+  firstlight: { from: localMs('2025-08-09T06:07'), to: localMs('2025-08-09T07:30'), seconds: 36.5, still: localMs('2025-08-09T06:22'), focus: 257, title: { on: 'land', ink: 'light' } },
   // the day turning: the front-lit morning face to the back-lit haze of the afternoon
   afternoon: { from: localMs('2025-08-11T09:50'), to: localMs('2025-08-11T15:45'), seconds: 40, still: localMs('2025-08-11T15:45'), focus: 257, title: { on: 'sky', ink: 'dark' } },
   sundown: { from: localMs('2025-08-10T19:15'), to: localMs('2025-08-10T21:08'), seconds: 46, still: localMs(record.sundown.touches.local), focus: 284, title: { on: 'land', ink: 'light' } },
@@ -481,6 +513,8 @@ interface Look {
   ink: string;
   /** ink for a title in the upper sky */
   inkSky: string;
+  /** the sky needs no help for that ink anywhere on the canvas */
+  skySafe: boolean;
 }
 
 function lookAt(ms: number, yaw: number): Look {
@@ -544,7 +578,10 @@ function lookAt(ms: number, yaw: number): Look {
   const behind = lum(skyHor) + (front > 0.5 ? glow[2] * 0.5 : 0);
   const ink = behind > 0.16 ? '#101a2c' : '#efe9dc';
   const upper = lum(mix3(skyTop, skyHor, 0.45)) + 0.25 * w.high * day * 0.2;
-  const inkSky = upper > 0.17 ? '#0f1828' : '#f1ece0';
+  // (the line between the two inks: where the sky under a title is as far from the one's reach as from the other's)
+  const inkSky = upper > 0.185 ? '#0f1828' : '#f1ece0';
+  // the darkest sky a canvas shows is well up it, the lightest at the horizon (with the sun's glow and the arch)
+  const skySafe = upper > 0.185 ? lum(mix3(skyTop, skyHor, 0.22)) >= 0.26 : lum(skyHor) + glow[2] * 0.6 + glow[0] * 0.3 + archK * 0.3 <= 0.12;
 
   const discK = keyed<number>([[60, 1], [8, 1], [3, 0.92], [0, 0.72], [-0.6, 0]], alt);
   return {
@@ -580,6 +617,7 @@ function lookAt(ms: number, yaw: number): Look {
     landFx,
     ink,
     inkSky,
+    skySafe,
   };
 }
 
@@ -601,7 +639,7 @@ const UNIFORMS = [
   'uRes', 'uView', 'uPano', 'uPanoSize', 'uCode', 'uEye', 'uA', 'uB', 'uLine', 'uNoise', 'uRows', 'uBroad', 'uTrees', 'uSeed', 'uFade', 'uSunDir',
   'uSun', 'uSunCol', 'uAmbCol', 'uLight', 'uEast', 'uSkyTop', 'uSkyHor', 'uTurb', 'uGlowCol', 'uGlow', 'uArchCol', 'uArch', 'uBeltCol',
   'uShadowCol', 'uBelt', 'uHazeCol', 'uHaze', 'uRays', 'uCloud', 'uWind', 'uWindDir', 'uCloudLit', 'uCloudDark', 'uCloudRim', 'uLandA',
-  'uLandLight', 'uDetail', 'uRowsA', 'uLandFx', 'uTreesA', 'uUp', 'uPullN', 'uPull', 'uPullK', 'uCalm', 'uCalmB', 'uRowN', 'uSharp',
+  'uLandLight', 'uDetail', 'uRowsA', 'uLandFx', 'uTreesA', 'uUp', 'uPullN', 'uPull', 'uPullK', 'uCalm', 'uCalmB', 'uCalmC', 'uCalmN', 'uRowN', 'uSharp',
 ] as const;
 type U = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
 
@@ -667,7 +705,10 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   const pinSharp = q.has('sharp') ? Number(q.get('sharp')) : -1;
   const gov = governor();
   const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const isStill = () => forceStill || reduced || innerWidth < 960 || gov.tier >= 4;
+  // The governor's last tier is the still frames, but never in the middle of a scene: it is taken up when the scene
+  // next changes (a replay begins or ends, an instant is set), so a moving passage is not swapped for a still one.
+  let tierStill = gov.tier >= 4;
+  const isStill = () => forceStill || reduced || innerWidth < 960 || tierStill;
   const host = canvas.parentElement;
   const inkTarget = opts.inkTarget ?? host;
 
@@ -699,6 +740,11 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   let draws = 0;
   let pulled = 0;
   const seed = Math.random() * 64;
+  // a run: the clock going forward to an instant on its own (runTo)
+  let run: { from: number; to: number; start: number; ms: number } | null = null;
+  let tracker: ((now: number) => boolean) | null = null;
+  let lastSkySafe = true;
+  let lastLandLight: RGB = [1, 1, 1];
 
   // the land: soft or the stretch (a share, eased), and which rows
   let stretchShare = 0;
@@ -716,10 +762,23 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   let heldWant = 0;
   let heldStart = 0;
   // calm rectangles
-  const calm: { rect: CalmRect | null; k: number; from: number; want: number; start: number }[] = [
-    { rect: null, k: 0, from: 0, want: 0, start: 0 },
-    { rect: null, k: 0, from: 0, want: 0, start: 0 },
-  ];
+  const calm: { rect: CalmRect | null; k: number; from: number; want: number; start: number; z: number; w: number }[] = Array.from({ length: CALM_SLOTS }, () => ({
+    rect: null,
+    k: 0,
+    from: 0,
+    want: 0,
+    start: 0,
+    // the ink the shader holds the scene for under this rectangle, over the sky and over the land (1 dark, 0 light);
+    // -1 until it is first used, then eased toward what the rectangle asks
+    z: -1,
+    w: -1,
+  }));
+  let lastStep = 0;
+  // the sky's ink as the shader holds the scene for it under haze: 1 dark, 0 light, eased when it changes
+  let skyK = 1;
+  let skyFrom = 1;
+  let skyWant = 1;
+  let skyStart = 0;
   let landInkDark = true;
   let landL = 0;
   // the land's ink as the shader holds the ground for it: 1 dark, 0 light, eased when it changes (never a flip)
@@ -914,8 +973,10 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
 
   const pullData = new Float32Array(PULL_SLOTS * 4);
   const pullK = new Float32Array(PULL_SLOTS);
-  const calmData = new Float32Array(8);
-  const calmB = new Float32Array(8);
+  const calmData = new Float32Array(CALM_SLOTS * 4);
+  const calmB = new Float32Array(CALM_SLOTS * 4);
+  const calmC = new Float32Array(CALM_SLOTS * 4);
+  let calmN = 0;
 
   function draw(shot: Shot, look: Look, fade: number): void {
     const g = gl!;
@@ -965,8 +1026,10 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     g.uniform1i(u.uPullN, pulls.length);
     g.uniform4fv(u.uPull, pullData);
     g.uniform1fv(u.uPullK, pullK);
+    g.uniform1i(u.uCalmN, calmN);
     g.uniform4fv(u.uCalm, calmData);
     g.uniform4fv(u.uCalmB, calmB);
+    g.uniform4fv(u.uCalmC, calmC);
     g.uniform1f(u.uDetail, gov.tier >= 3 ? 0 : 1);
     if (fade < 1) g.enable(g.BLEND);
     else g.disable(g.BLEND);
@@ -974,13 +1037,24 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     draws++;
     if (!shown) {
       shown = true;
+      // (the style is read once here so the half-second fade from the page's own ground runs even when the first
+      // frame is ready before the browser has painted at all)
+      void getComputedStyle(canvas).opacity;
       canvas.style.opacity = '1';
     }
   }
 
+  /** Is the land between two x of the canvas light enough for the dark ink (the row's broad colour there, in this light)? */
+  function landDarkAt(x0: number, x1: number, light: RGB): boolean {
+    if (!(stretchShare > 0.5 || stretchWant > 0.5)) return lum([0.24 * light[0], 0.215 * light[1], 0.14 * light[2]]) >= 0.135;
+    const u0 = clamp01(x0 / cssW);
+    const c = rowMean(rowMix > 0 ? rowB : rowA, u0, Math.max(u0 + 0.002, clamp01(x1 / cssW)));
+    return lum([c[0] * light[0], c[1] * light[1], c[2] * light[2]]) >= 0.135;
+  }
   /** The ink for text on the land in a calm rectangle: dark on a light ground. Decided from the row's broad colour there and the light. */
   function landInk(look: Look): void {
-    const r0 = calm[0].rect ?? calm[1].rect;
+    // (the rectangle the land's own ink is for: the first that follows the ground; text that keeps the sky's ink does not ask)
+    const r0 = calm.find((c) => c.rect && c.want > 0 && (c.rect.ink ?? 'auto') === 'auto')?.rect ?? null;
     const u0 = r0 ? r0.x / cssW : 0;
     const u1 = r0 ? (r0.x + r0.w) / cssW : 1;
     let L: number;
@@ -1051,9 +1125,28 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       if (t >= 1) inkK = inkWant;
       else moving = true;
     }
+    lastLandLight = look.landLight;
+    const wantSky = look.inkSky === '#0f1828' ? 1 : 0;
+    if (wantSky !== skyWant) {
+      skyWant = wantSky;
+      skyFrom = skyK;
+      skyStart = now;
+      if (!shown || isStill() || !visible) skyK = skyWant;
+    }
+    if (skyK !== skyWant) {
+      const t = clamp01((now - skyStart) / SWITCH_MS);
+      skyK = skyFrom + (skyWant - skyFrom) * ease(t);
+      if (t >= 1) skyK = skyWant;
+      else moving = true;
+    }
+    lastSkySafe = look.skySafe && skyK === skyWant;
     const sx = canvas.width / cssW;
     const sy = canvas.height / cssH;
-    for (let i = 0; i < 2; i++) {
+    // (a rectangle whose ink changes, text crossing from the land's ink to the sky's, eases over about a third of a second)
+    const inkStep = lastStep && visible && !isStill() ? clamp01((now - lastStep) / 320) : 1;
+    lastStep = now;
+    calmN = 0;
+    for (let i = 0; i < CALM_SLOTS; i++) {
       const c = calm[i];
       if (c.k !== c.want) {
         const t = clamp01((now - c.start) / CALM_MS);
@@ -1065,12 +1158,29 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       if (!r || c.k <= 0) {
         calmData.set([0, 0, 0, 0], i * 4);
         calmB.set([1, 0, 1, 1], i * 4);
+        calmC.set([0, 1, 0, 0], i * 4);
+        c.z = c.w = -1;
         continue;
       }
+      calmN = i + 1;
       calmData.set([r.x * sx, r.y * sy, (r.x + r.w) * sx, (r.y + r.h) * sy], i * 4);
-      const skyDark = r.ink === 'light' ? 0 : r.ink === 'dark' ? 1 : look.inkSky === '#0f1828' ? 1 : 0;
-      const landDark = r.ink === 'light' ? 0 : r.ink === 'dark' ? 1 : inkK;
-      calmB.set([(r.feather ?? 140) * sx, c.k, skyDark, landDark], i * 4);
+      // (ink 'land': the land's own ink under this rectangle, from the row's colour between its edges)
+      const own = r.ink === 'land' ? (landDarkAt(r.x, r.x + r.w, look.landLight) ? 1 : 0) : 0;
+      const skyDark = r.ink === 'light' ? 0 : r.ink === 'dark' ? 1 : r.ink === 'sky' ? skyK : r.ink === 'land' ? own : look.inkSky === '#0f1828' ? 1 : 0;
+      const landDark = r.ink === 'light' ? 0 : r.ink === 'dark' ? 1 : r.ink === 'sky' ? skyK : r.ink === 'land' ? own : inkK;
+      if (c.z < 0) {
+        c.z = skyDark;
+        c.w = landDark;
+      } else {
+        c.z += (skyDark - c.z) * inkStep;
+        c.w += (landDark - c.w) * inkStep;
+        if (Math.abs(skyDark - c.z) < 0.004) c.z = skyDark;
+        else moving = true;
+        if (Math.abs(landDark - c.w) < 0.004) c.w = landDark;
+        else moving = true;
+      }
+      calmB.set([(r.feather ?? 140) * sx, c.k, c.z, c.w], i * 4);
+      calmC.set([clamp01(r.haze ?? 0), Math.max(1, r.spread ?? 1), clamp01(r.ragged ?? 0), 0], i * 4);
     }
     // pulls
     for (let i = pulls.length - 1; i >= 0; i--) if (now - pulls[i].released >= PULL_RELEASE_MS) pulls.splice(i, 1);
@@ -1130,6 +1240,16 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
         }
         playing = true;
       }
+    } else if (run && !Number.isFinite(pinT)) {
+      // the clock on its way to an instant: eased at both ends, so the cloud neither starts nor stops with a jerk
+      const t = still ? 1 : clamp01((now - run.start) / run.ms);
+      instant = run.from + (run.to - run.from) * (t * t * (3 - 2 * t));
+      if (t >= 1) {
+        instant = run.to;
+        run = null;
+        dirty = true;
+      } else playing = true;
+      a = { ms: instant, up: NO_UP };
     } else a = { ms: instant, up: NO_UP };
 
     const look = lookAt(a.ms, yaw);
@@ -1172,7 +1292,9 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     }
     if (opts.reportFrames && lastDraw && lapse) gov.frame(now - lastDraw, now);
     lastDraw = now;
-    if (frame(now)) raf = requestAnimationFrame(tick);
+    // a page that moves its calm rectangles with the scroll does it here, so the frame drawn is this frame's
+    const tracking = tracker ? tracker(now) : false;
+    if (frame(now) || tracking) raf = requestAnimationFrame(tick);
     else lastNow = 0;
   }
   function kick(): void {
@@ -1343,9 +1465,14 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   document.addEventListener('visibilitychange', onVis);
   gov.onChange(() => {
     if (destroyed || !gl) return;
+    // (the still frames wait for the scene to change: syncStill)
+    if (!lapse && !run) tierStill = gov.tier >= 4;
     size();
     kick();
   });
+  const syncStill = () => {
+    tierStill = gov.tier >= 4;
+  };
   // transparent until the first frame is in it (never an empty, black canvas)
   canvas.style.transition = 'opacity .5s ease';
   canvas.style.opacity = '0';
@@ -1429,16 +1556,41 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       if (Number.isFinite(pinT)) return;
       const ms = typeof when === 'string' ? localMs(when) : +when;
       if (!Number.isFinite(ms)) return;
-      if (lapse === null && Math.abs(ms - instant) <= 1000) return;
+      if (lapse === null && !run && Math.abs(ms - instant) <= 1000) return;
+      // (a run under way to this very instant goes on)
+      if (lapse === null && run && Math.abs(ms - run.to) <= 1000) return;
       switchFrom();
+      syncStill();
       lapse = null;
+      run = null;
       instant = ms;
       dirty = true;
       kick();
     },
+    runTo(when, seconds = 4.5) {
+      if (Number.isFinite(pinT)) return;
+      const ms = typeof when === 'string' ? localMs(when) : +when;
+      if (!Number.isFinite(ms)) return;
+      const ahead = ms - instant;
+      // not ahead on the same evening (or the stretch's columns are up, or nothing is drawn yet): a cross-fade
+      if (!shown || !visible || isStill() || lapse === 'stretch' || ahead <= 1000 || ahead > 5 * 3600000) return this.setInstant(ms);
+      const dur = Math.min(seconds, Math.max(0.9, (ahead / (113 * 60000)) * 4.5)) * 1000;
+      if (run && lapse === null && Math.abs(run.to - ms) <= 1000) {
+        // already on its way: only ever sooner
+        const left = run.ms - (performance.now() - run.start);
+        if (left <= dur) return;
+      }
+      lapse = null;
+      run = { from: instant, to: ms, start: performance.now(), ms: dur };
+      dirty = true;
+      lastNow = 0;
+      kick();
+    },
     lapse(name) {
-      if (name === lapse) return;
+      if (name === lapse && !run) return;
       switchFrom();
+      syncStill();
+      run = null;
       lapse = name;
       clock = 0;
       dirty = true;
@@ -1450,14 +1602,26 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       const c = calm[slot];
       const now = performance.now();
       const live = shown && !isStill() && visible;
+      if (!c) return;
+      const want = rect ? 1 : 0;
       if (rect) c.rect = rect;
-      c.from = c.k;
-      c.want = rect ? 1 : 0;
-      c.start = now;
+      if (want !== c.want) {
+        c.from = c.k;
+        c.want = want;
+        c.start = now;
+      }
       if (!live) c.k = c.want;
       dirty = true;
       kick();
     },
+    setTracker(fn) {
+      tracker = fn;
+      if (fn) kick();
+    },
+    wake: () => kick(),
+    skySafe: () => lastSkySafe,
+    landInkAt: (x0, x1) => (landDarkAt(x0, x1, lastLandLight) ? 'dark' : 'light'),
+    still: isStill,
     pull(x, y) {
       addPull(x, y, false);
     },
@@ -1481,7 +1645,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       const p = pullOn ? groundPoint(x, y, target ?? document.elementFromPoint(x, y)) : null;
       return !!p && !(finderOn && onSummit(p[0], p[1]));
     },
-    stats: () => ({ draws, clock, instant, pulls: pulls.length, pulled, lapse, land: landName, inkLand: landInkDark ? INK_DARK : INK_LIGHT, landL: Math.round(landL * 1000) / 1000 }),
+    stats: () => ({ draws, clock, instant, pulls: pulls.length, pulled, lapse, land: landName, inkLand: landInkDark ? INK_DARK : INK_LIGHT, landL: Math.round(landL * 1000) / 1000, running: !!run, calm: calmN, rects: calm.map((c) => (c.want > 0 || c.k > 0 ? c.rect : null)) }),
     destroy() {
       destroyed = true;
       if (raf) cancelAnimationFrame(raf);

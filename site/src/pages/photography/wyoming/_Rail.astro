@@ -1,21 +1,28 @@
 ---
-// The Wyoming rail, under the room's title (Room.astro): the sub-line, the dates, the parts as links to their
-// anchors, and the slot the rail's instrument (the day: the skyline strip, the sun's arc, the hour, one line of
-// modelled weather) mounts in, above the caption of the photograph in view (which is Room's, below this). The slot is
-// an empty element, [data-slot="rail-day"], and takes no room until something is mounted in it.
-import { DATES, ROWS, SLOTS, SUBLINE } from './_room';
+// The Wyoming rail, under the room's title (Room.astro): the sub-line, the dates, then the slot the rail's
+// instrument mounts in (the day: the skyline strip, the sun's arc, the hour, one line of modelled weather;
+// lab/_wyoming-day.ts, mounted by _scene.ts), above the caption of the photograph in view (which is Room's, below
+// this). At the rail's foot, on the land, one quiet line says the ground stretches: it comes once the stretch's title
+// has been seen (_scene.ts), in the ink the range gives for the land there. The parts' anchors (#river, #ridge,
+// #flat, #evening) stay on their sections.
+import { buildMode } from '../../../lib/content';
+import { DATES, SLOTS, SUBLINE } from './_room';
 
-// the parts' names are the words of their dividers before the dot ("The river · 8 and 9 August 2025")
-const parts = ROWS.filter((p) => p.label).map((p) => ({ id: p.id, name: p.label!.split(' · ')[0] }));
+const local = buildMode(process.env.PUBLISH) === 'local';
 ---
 
 <div class="wy-rail">
   <p class="wy-rail__sub">{SUBLINE}</p>
   <p class="wy-rail__dates">{DATES}</p>
-  <p class="wy-rail__parts">
-    {parts.map((p, i) => (<>{i > 0 && ' · '}<a href={`#${p.id}`}>{p.name}</a></>))}
-  </p>
   <div class="wy-slot wy-rail__day" data-slot={SLOTS.railDay}></div>
+  {
+    local && (
+      <p class="wy-rail__ground" data-wy-ground-line hidden>
+        <span data-wy-line data-coarse="The ground stretches where you tap.">The ground stretches where you click.</span>
+        <span class="wy-rail__draft" data-draft-badge>Draft</span>
+      </p>
+    )
+  }
 </div>
 
 <style is:global>
@@ -26,29 +33,54 @@ const parts = ROWS.filter((p) => p.label).map((p) => ({ id: p.id, name: p.label!
   .room[data-room='wyoming'] .wy-rail p {
     margin: 0;
   }
+  .room[data-room='wyoming'] .wy-slot:empty {
+    display: none;
+  }
   .room[data-room='wyoming'] .wy-rail__sub {
     font: 400 15px/1.3 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-    color: var(--ink);
+    color: var(--wy-ink);
   }
   .room[data-room='wyoming'] .wy-rail__dates {
     font-size: 13px;
     font-variant-numeric: tabular-nums;
-    color: var(--ink-muted);
-  }
-  .room[data-room='wyoming'] .wy-rail__parts {
-    font-size: 13px;
-    color: var(--ink-muted);
-  }
-  .room[data-room='wyoming'] .wy-rail__parts a {
-    color: var(--ink);
-    text-decoration: none;
-    border-bottom: 1px solid transparent;
-  }
-  .room[data-room='wyoming'] .wy-rail__parts a:hover,
-  .room[data-room='wyoming'] .wy-rail__parts a:focus-visible {
-    border-bottom-color: currentColor;
+    color: var(--wy-ink);
   }
   .room[data-room='wyoming'] .wy-rail__day:not(:empty) {
-    margin-top: 18px;
+    margin-top: 14px;
+  }
+  /* the line about the ground: at the rail's foot, on the land */
+  .room[data-room='wyoming'] .wy-rail__ground {
+    position: absolute;
+    left: 28px;
+    right: 28px;
+    bottom: 26px;
+    font: 400 15px/1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    color: var(--range-ink-land, var(--wy-ink));
+    transition: color 0.4s ease;
+    animation: wy-line-in 0.6s ease both;
+  }
+  .room[data-room='wyoming'] .wy-rail__ground[hidden] {
+    display: none;
+  }
+  /* the draft mark: small capitals after the line, no badge */
+  .room[data-room='wyoming'] .wy-rail__draft {
+    margin-left: 6px;
+    font: 600 10px/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    opacity: 0.7;
+  }
+  @keyframes wy-line-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @media (max-width: 959px) {
+    .room[data-room='wyoming'] .wy-rail__ground {
+      display: none;
+    }
   }
 </style>

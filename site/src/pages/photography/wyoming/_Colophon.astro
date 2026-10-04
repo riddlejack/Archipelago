@@ -1,10 +1,15 @@
 ---
-// The Wyoming colophon, in the pattern of the other rooms: where, when, the map, the sky and the conditions, each
-// with its source and licence (modelled kept apart from measured), then a quiet link on. Map and Sky are for the
-// range behind the page and the sun over it: their rows are here, empty ([data-slot="colophon-map"],
-// [data-slot="colophon-sky"]), and are not shown until the pieces they credit are mounted and fill them. Draft
-// wording: under the draft badge in a local build until Jack has read it.
+// The Wyoming colophon, in the pattern of the other rooms: where, when, then what is drawn behind the page (the
+// range, the sky, the land, the caterpillar) with what of each is measured, what is modelled and what is drawn, the
+// modelled weather, and each source with its licence; then a quiet link on. It stands on the range at night
+// (_scene.ts), in the pale ink, so its words are marked data-ground-text="night". Every figure and name below is read
+// from the records the scene is drawn from (lab/_wyoming-range.json, lab/_wyoming-stretch.json, the range module's
+// DRAWN), never typed, so the sentences cannot drift from them. Draft wording: under the draft badge in a local build
+// until Jack has read it. The page does not name the ranch.
 import { buildMode, content } from '../../../lib/content';
+import { DRAWN, EXAGGERATE } from '../../lab/_wyoming-range';
+import record from '../../lab/_wyoming-range.json';
+import stretch from '../../lab/_wyoming-stretch.json';
 import { CAMERA_CLOCK, DATES, PHOTO, roomPhotos } from './_room';
 import { WEATHER, WEATHER_FETCHED, WEATHER_SPAN } from './_records';
 
@@ -19,11 +24,46 @@ if (content.photos.find((p) => p.id === PHOTO.riverBend)!.location.confidence !=
 const offsets = new Set(camera.map((p) => (p.time as any).camera_offset));
 if (offsets.size !== 1 || !offsets.has('+01:00')) throw new Error('wyoming colophon: the camera frames do not all carry +01:00; reword When');
 if (!camera.every((p) => p.time.corrected_local.endsWith('-06:00'))) throw new Error('wyoming colophon: a camera frame is not on UTC-6; reword When');
+
+// ---- the range
+const dem = record.dataset.dem;
+const osm = record.dataset.osm;
+const glo = record.dataset.glo30;
+const names = record.dataset.names;
+if (DRAWN.heights.exaggerate !== EXAGGERATE) throw new Error('wyoming colophon: the heights\' exaggeration differs between DRAWN and the range');
+if (!/phone photograph/.test(record.viewpoint.label)) throw new Error('wyoming colophon: the viewpoint is no longer from a phone photograph; reword Range');
+if (!/glacier/.test(record.snow.mapped) || !/modelled/.test(record.snow.modelled)) throw new Error('wyoming colophon: the snow record has changed; reword Range');
+const resolution = dem.resolution.replace('1/3 arc-second, ', '');
+
+// ---- the sky: the minute the sun met the ridge, from the record
+const touch = record.sundown.touches.local.match(/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/)!;
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const touchClock = `${((Number(touch[4]) + 11) % 12) + 1}:${touch[5]} ${Number(touch[4]) < 12 ? 'am' : 'pm'}`;
+const touchDay = `${Number(touch[3])} ${MONTHS[Number(touch[2]) - 1]} ${touch[1]}`;
+const behind = record.sundown.behind.name;
+if (!/amount|cover/.test(DRAWN.cloud.amount) || !/shapes/.test(DRAWN.cloud.drawn)) throw new Error('wyoming colophon: what the cloud draws has changed; reword Sky');
+
+// ---- the land: which photographs' pixel rows, and which photographs the trees are cut from, by their titles
+const titleOf = (id: string): string => {
+  const p = content.photos.find((x) => x.id === id);
+  if (!p?.title) throw new Error(`wyoming colophon: no title for ${id}`);
+  return `“${p.title}”`;
+};
+const rows = stretch.rows as unknown as Record<string, { sources?: { photo: string }[]; derived_from?: string }>;
+const unique = (ids: string[]) => [...new Set(ids)];
+const landPhotos = unique(['opener', 'river', 'ridge', 'flat'].flatMap((k) => (rows[k].sources ?? []).map((s) => s.photo)));
+const pulled = unique((rows.sky.sources ?? []).map((s) => s.photo));
+if (pulled.length !== 1 || pulled[0] !== PHOTO.stretch) throw new Error('wyoming colophon: the pulled columns are no longer the stretch photograph\'s own row; reword Land');
+if (rows.evening.derived_from !== 'flat') throw new Error('wyoming colophon: the evening row is no longer derived from the flat\'s; reword Land');
+const treePhotos = unique(stretch.trees.strips.map((s) => s.photo));
+const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+const sunSource = record.dataset.sun.name;
+if (!/not where trees stand/.test(DRAWN.trees)) throw new Error('wyoming colophon: what the trees are has changed; reword Land');
 ---
 
-<footer class="wy-colophon" aria-labelledby="wy-colophon-title">
+<footer class="wy-colophon" aria-labelledby="wy-colophon-title" data-ground-text="night">
   <h2 id="wy-colophon-title">Colophon</h2>
-  {local && <p class="wy-colophon__draft">Draft text, not yet approved by Jack. Shown in local builds only.</p>}
+  {local && <p class="wy-colophon__draft" data-draft-badge>Draft text, not yet approved by Jack. Shown in local builds only.</p>}
   <dl>
     <div>
       <dt>Where</dt>
@@ -40,21 +80,50 @@ if (!camera.every((p) => p.time.corrected_local.endsWith('-06:00'))) throw new E
       </dd>
     </div>
     <div>
-      <dt>Map</dt>
-      <dd data-slot="colophon-map"></dd>
+      <dt>The range</dt>
+      <dd data-slot="colophon-map">
+        Drawn in JavaScript, and measured where it can be. The skyline and every face on it come from the{' '}
+        <a href={dem.licence_url}>U.S. Geological Survey</a>'s 3D Elevation Program model ({resolution}; public
+        domain), as the range stands from the ranch gate. I took the gate's position from a phone photograph's GPS.
+        Bearings are true; heights are drawn {EXAGGERATE} times their true angle, so the range reads at the size of a
+        page. The glaciers and snowfields are <a href={osm.licence_url}>OpenStreetMap</a>'s mapped outlines
+        ({osm.notice}, {osm.licence}), not their extent that August; the late snow outside them is modelled. Peak
+        names and heights are <a href={names.licence_url}>Wikidata</a>'s ({names.licence.replace(/ \(.*/, '')}).
+      </dd>
     </div>
     <div>
-      <dt>Sky</dt>
-      <dd data-slot="colophon-sky"></dd>
+      <dt>The sky</dt>
+      <dd data-slot="colophon-sky">
+        The sun's position is computed for the date and hour of the photograph in view, and minute by minute in the
+        replays. From the gate, its disc met {behind}'s ridge at {touchClock} on {touchDay}: computed from the
+        elevation model and the sun's position ({sunSource}). First light comes down the range as the sun clears the
+        hills to the east, whose height is from the <a href={glo.licence_url}>Copernicus GLO-30</a> model
+        ({glo.notice}). The colours of the sky, the haze and the light on the rock are drawn, matched to my
+        photographs where they have that hour. The cloud is drawn too: only how much of it there is comes from the
+        weather model below.
+      </dd>
+    </div>
+    <div>
+      <dt>The land</dt>
+      <dd>
+        The ground under the range is not ground. Its columns are real rows of pixels from my photographs, pulled down
+        the page: {list(landPhotos.map(titleOf))}. The evening's row is the flat's, made darker and bluer. The columns
+        that rise where you click are a row of {titleOf(pulled[0])}. The trees are cut from the tree lines of{' '}
+        {list(treePhotos.map(titleOf))}; they are not where trees stand from the gate. Where words lie on the scene,
+        the mist under them is drawn.
+      </dd>
+    </div>
+    <div>
+      <dt>The caterpillar</dt>
+      <dd>Drawn in JavaScript from my photograph of it, {titleOf(PHOTO.caterpillar)}.</dd>
     </div>
     <div>
       <dt>Conditions</dt>
       <dd>
-        Modelled, not measured: hourly air temperature, wind and cloud cover at the ranch gate (its position from a
-        phone photograph's GPS), {WEATHER_SPAN.from} to {WEATHER_SPAN.to}, from the{' '}
-        <a href={WEATHER.docs}>Open-Meteo</a> historical weather API (ERA5 reanalysis), fetched {WEATHER_FETCHED}.
-        Weather data by Open-Meteo.com, <a href={WEATHER.licenceUrl}>CC BY 4.0</a>; ERA5 contains modified Copernicus
-        Climate Change Service information.
+        Modelled, not measured: hourly air temperature, wind and cloud cover at the ranch gate, {WEATHER_SPAN.from} to{' '}
+        {WEATHER_SPAN.to}, from the <a href={WEATHER.docs}>Open-Meteo</a> historical weather API (ERA5 reanalysis),
+        fetched {WEATHER_FETCHED}. Weather data by Open-Meteo.com, <a href={WEATHER.licenceUrl}>CC BY 4.0</a>; ERA5
+        contains modified Copernicus Climate Change Service information.
       </dd>
     </div>
   </dl>
@@ -62,11 +131,15 @@ if (!camera.every((p) => p.time.corrected_local.endsWith('-06:00'))) throw new E
 </footer>
 
 <style>
+  /* On the night: the pale ink the range uses for a dark sky (lab/_wyoming-range.ts, INK_LIGHT), whatever the room's
+     own inks are doing; the scene is held dark under it for the moment the dusk takes to fall (_scene.ts). */
   .wy-colophon {
+    --ink: #f3efe6;
+    --ink-muted: #f3efe6;
     padding: 28px 24px 56px;
-    border-top: 1px solid color-mix(in oklab, var(--ink) 14%, transparent);
+    border-top: 1px solid color-mix(in oklab, var(--ink) 22%, transparent);
     color: var(--ink-muted);
-    font: 400 12px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 13px/1.6 ui-sans-serif, system-ui, -apple-system, sans-serif;
   }
   h2 {
     margin: 0 0 14px;
@@ -86,19 +159,23 @@ if (!camera.every((p) => p.time.corrected_local.endsWith('-06:00'))) throw new E
     display: grid;
     gap: 12px;
     margin: 0;
-    max-width: 88ch;
+    max-width: 92ch;
   }
   dl div {
     display: grid;
-    grid-template-columns: 7rem 1fr;
+    grid-template-columns: 7.5rem 1fr;
     gap: 16px;
-  }
-  /* a row whose entry nothing has filled yet is not shown */
-  dl div:has(> dd:empty) {
-    display: none;
   }
   dt {
     color: var(--ink);
+    font-weight: 600;
+  }
+  h2,
+  p,
+  dt,
+  dd,
+  a {
+    transition: color 0.4s ease;
   }
   dd {
     margin: 0;

@@ -3,13 +3,13 @@
 // is _Wyoming.astro. Nothing here is approved by Jack: every choice and how to undo it is in
 // docs/photography-run/rooms/wyoming-decisions.md.
 //
-// Slots (each is an empty element, [data-slot="<name>"], that takes no room until something is mounted in it):
-//   ground             a fixed full-viewport layer behind the whole page, for the range (in _Wyoming.astro, not a row)
-//   passage-firstlight between the opener and #river
-//   caterpillar        after the river rows
-//   passage-afternoon  after the river part, before #ridge
-//   passage-stretch    after the ridge part, before #flat
-//   passage-sundown    the body of #evening
+// Slots ([data-slot="<name>"]; _Wyoming.astro fills them, _scene.ts mounts the generated pieces in them):
+//   ground             a fixed full-viewport layer behind the whole page: the range's one canvas (not a row)
+//   passage-firstlight between the opener and #river: first light on the range, titled
+//   caterpillar        after the river rows: the caterpillar's strip
+//   passage-afternoon  after the river part, before #ridge: the day turning, untitled
+//   passage-stretch    after the ridge part, before #flat: the stretch, titled
+//   passage-sundown    the body of #evening: sundown, titled, then the dusk
 //   rail-day           the rail's instrument, above the caption (_Rail.astro)
 import { visitDates, type RoomConfig, type RoomItem, type RoomSection } from '../../../components/room/room';
 import { content, type Photo, type Trip } from '../../../lib/content';

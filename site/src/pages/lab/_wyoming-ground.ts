@@ -2,11 +2,14 @@
 // what is on screen.
 //
 // A part of the room (a section of photographs) holds the range at an instant and draws the land from that part's
-// row; a photograph with an instant of its own moves the range to it while it is in the middle of the window. A
-// passage (a tall open stretch of the page over the same canvas) plays its named replay while it is the thing in the
-// middle of the window, and the range goes back to the part's instant when it leaves. Every change is the range's own
-// cross-fade of about a second (setInstant, lapse, setLand): nothing pops, whichever way the page is scrolled and
-// however fast.
+// row; a photograph with an instant of its own moves the range to it (the page says which photograph is in view with
+// setPhoto, or, without it, the one in the middle of the window is taken). A passage (a tall open stretch of the page
+// over the same canvas) plays its named replay while it is the thing in the middle of the window, and the range goes
+// back to the part's instant when it leaves. Every change is the range's own cross-fade of about a second
+// (setInstant, lapse, setLand): nothing pops, whichever way the page is scrolled and however fast. A part may ask to
+// be reached by the clock running forward instead (`arrive: 'run'`: the dusk after the sundown replay), so the light
+// goes down by itself and is never cut. Between parts (a gap of the page that belongs to none) whatever is showing
+// goes on.
 //
 //   const ground = mountGround(range, {
 //     parts: [{ el: riverSection, id: 'river', land: 'river', instant: '2025-08-09T09:50' }, ...],
@@ -14,6 +17,9 @@
 //     photos: [{ el: figure, instant: '2025-08-11T16:32' }, ...],   // optional
 //     onChange: (now) => {},                                         // { kind, id }
 //   });
+//   ground.setPhoto(ms, 'river');   // the photograph in view, from the page: its instant and the part it is in
+//                                   // (it moves the range only while that part has the line; with none in view the
+//                                   // last one stands)
 //   ground.destroy();
 //
 // How it watches: IntersectionObservers only (a line across the middle of the window for parts and passages, the
@@ -30,6 +36,12 @@ export interface GroundPart {
   instant: string | number;
   /** hold the sky stretched while this part is in view, 0..1 (default 0) */
   stretch?: number;
+  /** how the part's instant is reached: a cross-fade (default), or the clock running forward to it over at most
+   *  `runSeconds` (where it is ahead on the same day; otherwise a cross-fade all the same) */
+  arrive?: 'fade' | 'run';
+  runSeconds?: number;
+  /** photographs do not move this part's instant (the night under the colophon) */
+  fixed?: boolean;
 }
 export interface GroundPassage {
   el: Element;
@@ -47,6 +59,8 @@ export interface GroundPhoto {
 export interface GroundNow {
   kind: 'part' | 'passage';
   id: string;
+  /** a passage's replay */
+  replay?: LapseName;
 }
 export interface GroundOptions {
   parts: GroundPart[];
@@ -55,7 +69,10 @@ export interface GroundOptions {
   onChange?: (now: GroundNow) => void;
 }
 
-export function mountGround(range: Range, o: GroundOptions): { destroy(): void; current(): GroundNow | null } {
+export function mountGround(
+  range: Range,
+  o: GroundOptions,
+): { destroy(): void; current(): GroundNow | null; setPhoto(instant: number | string | null, partId?: string): void } {
   const passages = o.passages ?? [];
   const photos = o.photos ?? [];
   const photoOf = new Map<Element, GroundPhoto>(photos.map((p) => [p.el, p]));
@@ -65,15 +82,25 @@ export function mountGround(range: Range, o: GroundOptions): { destroy(): void; 
   let passage: GroundPassage | null = null;
   let now: GroundNow | null = null;
   let shownInstant: string | number | null = null;
+  // the photograph in view as the page reports it (undefined: the page does not say, and the middle band decides)
+  let pagePhoto: { instant: number | string; part?: string } | undefined;
 
   const hold = () => {
     // the range at the instant of the photograph in view, or the part's own
     if (!part || passage) return;
-    const photo = inBand.length ? photoOf.get(inBand[inBand.length - 1]) : undefined;
-    const instant = photo && part.el.contains(photo.el) ? photo.instant : part.instant;
+    let instant = part.instant;
+    if (!part.fixed) {
+      if (pagePhoto !== undefined) {
+        if (pagePhoto.part === undefined || pagePhoto.part === part.id) instant = pagePhoto.instant;
+      } else {
+        const photo = inBand.length ? photoOf.get(inBand[inBand.length - 1]) : undefined;
+        if (photo && part.el.contains(photo.el)) instant = photo.instant;
+      }
+    }
     if (instant === shownInstant) return;
     shownInstant = instant;
-    range.setInstant(instant);
+    if (part.arrive === 'run') range.runTo(instant, part.runSeconds);
+    else range.setInstant(instant);
   };
 
   const apply = () => {
@@ -82,8 +109,11 @@ export function mountGround(range: Range, o: GroundOptions): { destroy(): void; 
     let nextPart: GroundPart | null = null;
     for (const p of passages) if (onLine.has(p.el)) nextPassage = p;
     for (const p of o.parts) if (onLine.has(p.el)) nextPart = p;
+    // between parts (a gap that belongs to none): whatever is showing goes on
+    if (!nextPassage && !nextPart) return;
+    const samePart = nextPart === null || nextPart === part;
     if (nextPart) part = nextPart;
-    if (nextPassage === passage && (nextPassage || nextPart === null || now?.id === part?.id)) return;
+    if (nextPassage === passage && (nextPassage || (samePart && now?.kind === 'part'))) return;
     passage = nextPassage;
     if (passage) {
       shownInstant = null;
@@ -91,7 +121,7 @@ export function mountGround(range: Range, o: GroundOptions): { destroy(): void; 
       range.setStretch(0);
       range.setFinder(passage.finder ?? true);
       range.lapse(passage.replay);
-      now = { kind: 'passage', id: passage.id };
+      now = { kind: 'passage', id: passage.id, replay: passage.replay };
     } else if (part) {
       range.setFinder(false);
       range.setLand('stretch', part.land);
@@ -142,6 +172,13 @@ export function mountGround(range: Range, o: GroundOptions): { destroy(): void; 
 
   return {
     current: () => now,
+    setPhoto(instant, partId) {
+      // with no photograph in view the last one stands (the light does not go back and forth between rows)
+      if (instant === null) return;
+      if (pagePhoto && pagePhoto.instant === instant && pagePhoto.part === partId) return;
+      pagePhoto = { instant, part: partId };
+      hold();
+    },
     destroy() {
       line.disconnect();
       band.disconnect();
