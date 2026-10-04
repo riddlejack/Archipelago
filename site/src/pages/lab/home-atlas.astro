@@ -1,0 +1,372 @@
+---
+// Lab: the photography homepage's atlas, the map alone (pipeline/home_atlas.py wrote its relief and coast; the
+// arithmetic is photography/_home/_atlas-proj.ts). It fills the window as atlasLayout places it: Vienna at 60 %
+// across, Abisko at the top, Morocco at the bottom, 120 px left clear at the bottom for the night bar. The relief is
+// one image under the coast's hairline; Vienna is marked and the 18 places are plain dots with 12 px labels, so the map
+// can be judged with things on it. Nothing here moves. The map is in place before any script runs (the same layout
+// rule as CSS, atlasLayoutCss); the script then sets atlasLayout's own px and records, in data-css-agrees, how far the
+// two were apart.
+//
+//   ?bare=1    the relief and the coast only
+//   ?frames=1  the whole map in the window, with the outlines of what a 2000 x 1200, a 1440 x 900 and a 1280 x 720
+//              window show (the dashed line in each is the top of its bottom band)
+//
+// The places are city or area centres typed here for this page only; the homepage's own list is _home/_home.ts.
+import atlas from '../photography/_home/_atlas.json';
+import relief2000 from '../photography/_home/_atlas-relief-2000.webp';
+import relief4000 from '../photography/_home/_atlas-relief-4000.webp';
+import { ATLAS_H, ATLAS_W, VIENNA, atlasLayout, atlasLayoutCss, project } from '../photography/_home/_atlas-proj';
+
+const pct = (v: number, of: number) => `${((v / of) * 100).toFixed(4)}%`;
+const at = (lon: number, lat: number) => {
+  const [x, y] = project(lon, lat);
+  return `left:${pct(x, ATLAS_W)};top:${pct(y, ATLAS_H)}`;
+};
+
+// Where each label sits round its dot: r, l, t, b, tl, tr, bl, br.
+type Side = 'r' | 'l' | 't' | 'b' | 'tl' | 'tr' | 'bl' | 'br';
+const PLACES: { name: string; lon: number; lat: number; side: Side }[] = [
+  { name: 'Brussels', lon: 4.36, lat: 50.85, side: 'l' },
+  { name: 'Prague', lon: 14.42, lat: 50.09, side: 't' },
+  { name: 'Jerusalem', lon: 35.23, lat: 31.78, side: 'r' },
+  { name: 'Florence', lon: 11.26, lat: 43.77, side: 'r' },
+  { name: 'Budapest', lon: 19.04, lat: 47.5, side: 'r' },
+  { name: 'Salzburg', lon: 13.05, lat: 47.8, side: 'l' },
+  { name: 'Hallstatt', lon: 13.65, lat: 47.56, side: 'bl' },
+  { name: 'Paris', lon: 2.35, lat: 48.86, side: 'l' },
+  { name: 'Barcelona', lon: 2.17, lat: 41.39, side: 'l' },
+  { name: 'Mauthausen', lon: 14.52, lat: 48.26, side: 'tl' },
+  { name: 'Abisko', lon: 18.85, lat: 68.35, side: 'r' },
+  { name: 'Georgia', lon: 42.7, lat: 42.27, side: 't' },
+  { name: 'Morocco', lon: -5.77, lat: 30.37, side: 'r' },
+  { name: 'Mallorca', lon: 3.21, lat: 39.96, side: 'br' },
+  { name: 'Cinque Terre', lon: 9.71, lat: 44.13, side: 'l' },
+  { name: 'Rome', lon: 12.48, lat: 41.9, side: 'r' },
+  { name: 'Malta', lon: 14.51, lat: 35.9, side: 'r' },
+  { name: 'Meteora', lon: 21.63, lat: 39.72, side: 'r' },
+];
+
+// The seas, where there is room (the centre of each name); `tight` ones step out in a small window.
+const SEAS: { name: string[]; lon: number; lat: number; tight?: boolean }[] = [
+  { name: ['Atlantic Ocean'], lon: -24, lat: 46.5 },
+  { name: ['Norwegian Sea'], lon: 3.5, lat: 67.2 },
+  { name: ['North', 'Sea'], lon: 2.9, lat: 56.4 },
+  { name: ['Baltic', 'Sea'], lon: 19.0, lat: 56.0, tight: true },
+  { name: ['Mediterranean Sea'], lon: 19.5, lat: 34.4 },
+  { name: ['Black Sea'], lon: 34.3, lat: 43.3 },
+];
+
+const WINDOWS: [number, number][] = [
+  [2000, 1200],
+  [1440, 900],
+  [1280, 720],
+];
+const frames = WINDOWS.map(([w, h]) => {
+  const L = atlasLayout(w, h);
+  const band = atlas.projection.layout.bottom_px;
+  return {
+    label: `${w} × ${h}`,
+    x: -L.x / L.scale,
+    y: -L.y / L.scale,
+    w: w / L.scale,
+    h: h / L.scale,
+    band: (h - band) / L.scale - L.y / L.scale,
+    inside: L.spanInside,
+  };
+});
+
+// this file's projection against the pipeline's check point, in map units (the module throws over 0.01)
+const check = atlas.projection.check;
+const [checkX, checkY] = project(check.lon, check.lat);
+const checkOff = Math.hypot(checkX - check.xy[0], checkY - check.xy[1]);
+
+const css = atlasLayoutCss();
+const box = `width:${css.width};left:${css.left};top:${css.top};aspect-ratio:${css.aspectRatio}`;
+// the image's width for the browser's choice between the two files: the same expression in window units
+const sizes = css.width.replaceAll('cqw', 'vw').replaceAll('cqh', 'vh');
+// (in dev the files' addresses carry the repo's path, which has a space in it: encodeURI keeps the srcset parseable)
+const f = (n: number) => n.toFixed(2);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Atlas (lab)</title>
+  </head>
+  <body>
+    <div class="atlas" data-atlas data-check-off={checkOff.toFixed(5)}>
+      <script is:inline>
+        (() => {
+          const q = new URLSearchParams(location.search);
+          const root = document.currentScript.parentElement;
+          if (q.get('bare') === '1') root.setAttribute('data-bare', '');
+          if (q.get('frames') === '1') root.setAttribute('data-frames', '');
+        })();
+      </script>
+      <div class="atlas__map" data-atlas-map style={box}>
+        <img
+          class="atlas__relief"
+          src={relief2000.src}
+          srcset={`${encodeURI(relief2000.src)} 2000w, ${encodeURI(relief4000.src)} 4000w`}
+          sizes={sizes}
+          width={relief4000.width}
+          height={relief4000.height}
+          alt=""
+          decoding="async"
+        />
+        <svg class="atlas__lines" viewBox={`0 0 ${ATLAS_W} ${ATLAS_H}`} preserveAspectRatio="none" aria-hidden="true">
+          <path class="atlas__lakes" d={atlas.lakes} />
+          <path class="atlas__coast" d={atlas.land} />
+          {
+            frames.map((r) => (
+              <g class="atlas__frame">
+                <rect x={f(r.x)} y={f(r.y)} width={f(r.w)} height={f(r.h)} />
+                <line x1={f(r.x)} x2={f(r.x + r.w)} y1={f(r.band)} y2={f(r.band)} />
+              </g>
+            ))
+          }
+        </svg>
+        {
+          frames.map((r, i) => (
+            <span class="atlas__framename" style={`left:${pct(r.x, ATLAS_W)};top:${pct(r.y, ATLAS_H)};margin-top:${i * 16}px`}>
+              {r.label}
+              {r.inside ? '' : ' (span cut)'}
+            </span>
+          ))
+        }
+        {
+          SEAS.map((s) => (
+            <span class:list={['atlas__sea', { 'atlas__sea--tight': s.tight }]} style={at(s.lon, s.lat)}>
+              {s.name.map((line) => (
+                <span>{line}</span>
+              ))}
+            </span>
+          ))
+        }
+        {
+          PLACES.map((p) => (
+            <span class="atlas__place" data-side={p.side} style={at(p.lon, p.lat)}>
+              <span class="atlas__name">{p.name}</span>
+            </span>
+          ))
+        }
+        <span class="atlas__place atlas__place--vienna" data-side="tr" style={`left:${pct(VIENNA[0], ATLAS_W)};top:${pct(VIENNA[1], ATLAS_H)}`}>
+          <span class="atlas__name">Vienna</span>
+        </span>
+      </div>
+    </div>
+
+    <script>
+      import { atlasLayout } from '../photography/_home/_atlas-proj';
+      const root = document.querySelector<HTMLElement>('[data-atlas]')!;
+      const map = root.querySelector<HTMLElement>('[data-atlas-map]')!;
+      let first = true;
+      const place = () => {
+        if (root.hasAttribute('data-frames')) return;
+        const L = atlasLayout(root.clientWidth, root.clientHeight);
+        if (first) {
+          // how far the CSS rule (no script) and atlasLayout are apart, in px
+          const a = map.getBoundingClientRect();
+          const b = root.getBoundingClientRect();
+          const off = Math.max(Math.abs(a.left - b.left - L.x), Math.abs(a.top - b.top - L.y), Math.abs(a.width - L.width), Math.abs(a.height - L.height));
+          root.dataset.cssAgrees = off.toFixed(3);
+          first = false;
+        }
+        map.style.width = `${L.width}px`;
+        map.style.left = `${L.x}px`;
+        map.style.top = `${L.y}px`;
+        root.dataset.kmPerPx = L.kmPerPx.toFixed(4);
+        root.dataset.spanInside = String(L.spanInside);
+      };
+      place();
+      addEventListener('resize', place);
+    </script>
+
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #0b0d0d;
+      }
+      .atlas {
+        --ink: #ebe7e0;
+        --ink-muted: #a8a39a;
+        position: relative;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        container-type: size;
+        color: var(--ink);
+        font: 400 12px/1 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+      }
+      .atlas__map {
+        position: absolute;
+      }
+      .atlas__relief,
+      .atlas__lines {
+        position: absolute;
+        inset: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .atlas__coast,
+      .atlas__lakes {
+        fill: none;
+        stroke: rgb(235 231 224 / 0.36);
+        stroke-width: 0.75px;
+        stroke-linejoin: round;
+        vector-effect: non-scaling-stroke;
+      }
+      .atlas__lakes {
+        stroke: rgb(235 231 224 / 0.2);
+      }
+
+      /* a place: a dot with its name beside it */
+      .atlas__place {
+        position: absolute;
+        width: 0;
+        height: 0;
+      }
+      .atlas__place::before {
+        content: '';
+        position: absolute;
+        left: -2.5px;
+        top: -2.5px;
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--ink);
+      }
+      .atlas__name {
+        position: absolute;
+        white-space: nowrap;
+        font-size: 12px;
+        letter-spacing: 0.01em;
+      }
+      [data-side='r'] > .atlas__name {
+        left: 8px;
+        top: -6px;
+      }
+      [data-side='l'] > .atlas__name {
+        right: 8px;
+        top: -6px;
+      }
+      [data-side='t'] > .atlas__name {
+        left: 0;
+        bottom: 7px;
+        transform: translateX(-50%);
+      }
+      [data-side='b'] > .atlas__name {
+        left: 0;
+        top: 7px;
+        transform: translateX(-50%);
+      }
+      [data-side='tl'] > .atlas__name {
+        right: 5px;
+        bottom: 4px;
+      }
+      [data-side='tr'] > .atlas__name {
+        left: 6px;
+        bottom: 5px;
+      }
+      [data-side='bl'] > .atlas__name {
+        right: 2px;
+        top: 6px;
+      }
+      [data-side='br'] > .atlas__name {
+        left: 5px;
+        top: 5px;
+      }
+      .atlas__place--vienna::before {
+        left: -5px;
+        top: -5px;
+        width: 8px;
+        height: 8px;
+        background: none;
+        border: 1px solid var(--ink);
+      }
+      .atlas__place--vienna::after {
+        content: '';
+        position: absolute;
+        left: -1.5px;
+        top: -1.5px;
+        width: 3px;
+        height: 3px;
+        border-radius: 50%;
+        background: var(--ink);
+      }
+      .atlas__place--vienna > .atlas__name {
+        font: 400 17px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+        letter-spacing: 0;
+      }
+
+      /* the seas: small capitals, small and quiet */
+      .atlas__sea {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        display: grid;
+        justify-items: center;
+        gap: 4px;
+        white-space: nowrap;
+        font: 600 11px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        /* the rooms' muted ink, thinned: 4.5 to 1 or better over the lightest sea (the shelf) */
+        color: rgb(168 163 154 / 0.8);
+      }
+      @media (max-height: 1000px) {
+        .atlas__sea--tight {
+          display: none;
+        }
+      }
+
+      /* ?frames=1 */
+      .atlas__frame,
+      .atlas__framename {
+        display: none;
+      }
+      .atlas[data-frames] .atlas__map {
+        width: min(100cqw - 64px, (100cqh - 64px) * 5 / 3) !important;
+        left: 50% !important;
+        top: 50% !important;
+        transform: translate(-50%, -50%);
+        outline: 1px solid rgb(235 231 224 / 0.3);
+      }
+      .atlas[data-frames] .atlas__frame {
+        display: block;
+        fill: none;
+        stroke: #ebe7e0;
+        stroke-width: 1px;
+        vector-effect: non-scaling-stroke;
+      }
+      .atlas[data-frames] .atlas__frame rect,
+      .atlas[data-frames] .atlas__frame line {
+        vector-effect: non-scaling-stroke;
+      }
+      .atlas[data-frames] .atlas__frame line {
+        stroke-dasharray: 3 4;
+        stroke-opacity: 0.6;
+      }
+      .atlas[data-frames] .atlas__framename {
+        display: block;
+        position: absolute;
+        padding: 5px 0 0 7px;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+      .atlas[data-frames] .atlas__sea {
+        display: none;
+      }
+
+      /* ?bare=1 */
+      .atlas[data-bare] .atlas__place,
+      .atlas[data-bare] .atlas__sea {
+        display: none;
+      }
+    </style>
+  </body>
+</html>
