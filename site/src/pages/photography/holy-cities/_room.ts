@@ -295,7 +295,10 @@ const held = new Set<PhotoName>(HOLD);
  * A band of the section's ground alone, with no photograph in it, after the row that starts with `after` (the slot
  * is filled in _HolyCities.astro; the scene is _light.ts's): the nave by candlelight between the Holy Sepulchre's rows.
  */
-export const BANDS: Readonly<Record<string, { after: PhotoName; name: string }>> = { 'holy-sepulchre': { after: 'goldWindow', name: 'nave' } };
+export const BANDS: Readonly<Record<string, { after: PhotoName; name: string }>> = {
+  'holy-sepulchre': { after: 'goldWindow', name: 'nave' },
+  'western-wall': { after: 'soldier', name: 'stone' }, // the Wall's stone seen whole between its two rows
+};
 
 /** A group's rows as room items, the held photographs left out (their row closes up): one photograph spans the column. */
 function rowItems(rows: RowGroup['rows'], anchor?: string): RoomItem[] {
@@ -312,23 +315,30 @@ function rowItems(rows: RowGroup['rows'], anchor?: string): RoomItem[] {
 /**
  * The ground: black (the candles photograph's own edge; its top, right and bottom rows are 0 0 0) from the top of the
  * page to the end of the Church of the Holy Sepulchre, behind the opener, the labels, the candles and the two rows, so
- * none of those dark photographs stands as a box on another ground. From the Western Wall on, the shared ground tinted
- * by the photographs in view, reached across a gap of 24vh (to be lengthened when the door passage is mounted there) where the `door` slot sits: the colour moves only as that
- * gap crosses the top of the screen, after the Holy Sepulchre has left it (RoomSection.groundColor, ground.ts).
+ * none of those dark photographs stands as a box on another ground. The Western Wall and Palm Sunday are light
+ * sections with dark inks (decision 14; LIGHT), the Wall on its sunlit stone (_wall.ts). The door passage is the gap
+ * before #western-wall (GAP_VH, with the passage's title in it, the `wall` slot); the room changes its inks once,
+ * under the passage's glare (_wall.ts sets the gap's data-swap). A fixed dark colour may not meet a light section
+ * (Room.astro), so an empty section of no height, #threshold, stands between: black above it, the live night ground
+ * for the length of the passage (never seen: the passage's own picture covers the window). From the dome on, the
+ * shared dark ground tinted by the photographs in view. Undo decision 14: empty LIGHT.
  */
 const BLACK: Oklch = { l: 0, c: 0, h: 0 };
 const ON_BLACK = new Set(['opener', 'jerusalem', 'holy-sepulchre']);
-const GAP_VH: Record<string, number> = { 'western-wall': 24 };
+const LIGHT = new Set(['western-wall', 'vatican', 'palm-sunday']);
+/** The gap before a section, in vh: the door passage out to the Wall is 3.4 screens (_wall.ts's timeline); none before #threshold. */
+const GAP_VH: Record<string, number> = { threshold: 0, 'western-wall': 340 };
+const GAP_SLOT: Record<string, string> = { 'western-wall': 'wall' };
 const ground = (id: string): Pick<RoomSection, 'ground' | 'groundColor' | 'gap'> => ({
-  ground: 'dark',
+  ground: LIGHT.has(id) ? 'light' : 'dark',
   ...(ON_BLACK.has(id) ? { groundColor: BLACK } : {}),
-  ...(GAP_VH[id] ? { gap: { vh: GAP_VH[id] } } : {}),
+  ...(GAP_VH[id] !== undefined ? { gap: { vh: GAP_VH[id], ...(GAP_SLOT[id] ? { slot: GAP_SLOT[id] } : {}) } } : {}),
 });
 
 /** The passages that open a section, by its anchor (the slot is filled in _HolyCities.astro; the scene is _light.ts's). */
 export const PASSAGES: Readonly<Record<string, string>> = { jerusalem: 'lights' };
 /** Sections whose label is said by the title of the passage into them: no label is printed; the anchors stay. */
-const TITLED_BY_PASSAGE = new Set(['jerusalem', 'holy-sepulchre']);
+const TITLED_BY_PASSAGE = new Set(['jerusalem', 'holy-sepulchre', 'western-wall']);
 const passageBefore = (anchor: string): RoomItem[] => (PASSAGES[anchor] ? [{ kind: 'slot', name: PASSAGES[anchor] }] : []);
 
 const slotsAfter = (anchor: string): RoomItem[] =>
@@ -351,8 +361,11 @@ export function holyCitiesLayout(): RoomSection[] {
     }
     const said = (g: RowGroup) => TITLED_BY_PASSAGE.has(g.anchor);
     out.push({ id: part.anchor, ...(said(part) ? {} : { label: part.label ?? part.heading }), ...ground(part.anchor), items: [...passageBefore(part.anchor), ...rowItems(part.rows), ...slotsAfter(part.anchor)] });
-    for (const sec of part.sections)
+    for (const sec of part.sections) {
+      // the empty section between the black of the Holy Sepulchre and the light of the Wall (see `ground` above)
+      if (sec.anchor === 'western-wall') out.push({ id: 'threshold', ...ground('threshold'), items: [] });
       out.push({ id: sec.anchor, ...ground(sec.anchor), items: [...(said(sec) ? [] : [{ kind: 'label', text: sec.label ?? sec.heading } as RoomItem]), ...rowItems(sec.rows, sec.anchor), ...slotsAfter(sec.anchor)] });
+    }
   }
   out.push({ id: 'colophon', ...ground('colophon'), items: [{ kind: 'slot', name: 'colophon' }] });
   return out;
@@ -371,6 +384,9 @@ export function holyCitiesRoom(): RoomConfig {
     // nights' clamps. Black to the end of the Holy Sepulchre (`ground` above); from the Western Wall on it turns with
     // the photographs in view (warm on Palm Sunday, blue-grey in Florence and Rome at dusk).
     night: { maxL: 0.17, maxC: 0.045 },
+    // The light sections' ground (the Wall, Palm Sunday): pale warm stone, the colour the Wall's stone pales into at
+    // its section's foot (_wall.ts).
+    dayGround: { l: 0.885, maxC: 0.028, h: 82 },
     captionClears: true,
     // The rail names a photograph only while at least a quarter of it is on screen; with none, the caption is empty.
     captionMinShare: 0.25,

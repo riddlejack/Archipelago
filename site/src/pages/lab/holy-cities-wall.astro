@@ -1,13 +1,13 @@
 ---
 // Lab: Holy Cities, the passage out of the dark church into daylight on the Western Wall, and the Wall's stone as the
 // ground behind its photographs (photography/holy-cities/_wall.ts, _wall-glsl.ts; sources in _wall.ts's header).
-// Built alone here; nothing is mounted in the room. The page stands in for the room: an empty rail column, the
-// photograph column, the Wall's two rows from the site's own content.
-//   The page, in screens from the passage's start: 0 to 2.75 the passage (the page's scroll is its progress);
-//   2.5 to 3.45 the title (in or out by the scroll's place, its fade on its own clock); then a screen and a half of stone alone (the photographs' top edge comes into the window
-//   at 5.0); then the photographs on the calmed stone.
+// The same scene is mounted in the room (_light.ts, wallGround). This page stands in for the room: an empty rail
+// column, the photograph column, a screen of black for the church, the passage's track (3.4 screens, as the room's
+// gap), the Wall's two rows from the site's own content with the band of stone between them.
+//   The page, in screens since the track's top met the window's foot (one screen of scroll down the page is s = 1):
+//   0 to 0.9 the slit, 0.9 to 2.3 to the door and out, 2.42 the title until the photographs come at 3.4.
 //   ?p=0..1 pins the passage, ?descent=0..1 the view's place on the Wall, ?t=<s> the clock, ?photo=<id> the sun,
-//   ?tier=0..4 the governor's tier.
+//   ?tier=0..4 the governor's tier, ?wall=quick the quick pass only.
 import { content, srcset } from '../../lib/content';
 import { PHOTO } from '../photography/holy-cities/_room';
 import { sunOf } from '../photography/holy-cities/_sun-table';
@@ -42,9 +42,9 @@ for (const r of built) for (const c of r.cells) {
     <link rel="icon" href="data:," />
     <style is:global>
       html, body { margin: 0; background: #000; }
-      body { font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; color: #efe6d3; }
+      body { font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; color: #17120d; }
       astro-dev-toolbar { display: none !important; }
-      .wall-ground { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+      .wall-ground { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
       /* the room's grid: an empty rail, then the column */
       .room {
         --rail: clamp(260px, 24vw, 340px);
@@ -53,46 +53,34 @@ for (const r of built) for (const c of r.cells) {
       }
       .rail { min-width: 0; }
       .scroll { min-width: 0; }
-      .from { height: 60vh; }
-      .pass { position: relative; height: 600vh; }
-      /* The title: pinned in the upper left of the column, on the long stone laid under it. Dark ink straight on the
-         sunlit stone; nothing behind it. Its one writer is the script below (--k from the scroll's place). */
-      .wt-track { position: absolute; left: 0; right: 0; top: 240vh; height: 170vh; box-sizing: border-box; padding: 0 24px; pointer-events: none; }
+      .from { height: 100vh; }
+      .pass { position: relative; height: 340vh; }
+      /* The title: pinned at the head of the column, on the stone. Dark ink straight on the sunlit stone; nothing
+         behind it. Its one writer is the script below (--pt-k from the scroll's place), as in the room. */
       .wt {
-        position: sticky; top: 28vh;
-        max-width: min(760px, 72%);
-        color: #0d0804;
-        opacity: var(--k, 0);
-        visibility: hidden;
-        transition: opacity 420ms ease, visibility 0s linear 420ms;
+        position: sticky; top: clamp(40px, 7.5vh, 96px);
+        margin: 0 24px;
+        max-width: min(1040px, 62%);
+        color: #17120d;
+        opacity: var(--pt-k, 0);
+        pointer-events: none;
       }
-      .wt[data-live] { visibility: visible; transition: opacity 420ms ease, visibility 0s; }
-      @media (prefers-reduced-motion: reduce) { .wt, .wt[data-live] { transition: none; } }
-      .wt__kicker { margin: 0 0 14px; font: 600 13px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; }
-      .wt__heading { margin: 0 0 18px; font: 400 clamp(48px, 5.5vw, 96px)/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; letter-spacing: -0.01em; }
-      .wt__line { margin: 0; max-width: 40em; font: 600 clamp(18px, 1.15vw, 21px)/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif; }
-      .wt__line + .wt__line { margin-top: 0.4em; }
-      /* the Wall's photographs, in the room's rows: one height, never taller than 72vh (narrower and centred instead) */
-      .wall { padding: 0 0 55vh; }
-      .row {
-        display: flex; align-items: flex-start; gap: 12px; box-sizing: border-box;
-        width: min(100%, calc(72vh * var(--sum) + (var(--n) - 1) * 12px + 48px));
-        margin: 12px auto 0; padding: 0 24px;
-      }
+      .wt__kicker { margin: 0 0 14px; font: 600 13px/1.3 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.16em; text-transform: uppercase; }
+      .wt__heading { margin: 0 0 18px; font: 400 clamp(40px, 4.6vw, 88px)/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; letter-spacing: -0.01em; }
+      .wt__line { margin: 0; max-width: 38em; font: 500 clamp(18px, 1.15vw, 20px)/1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
+      .wt__line + .wt__line { margin-top: 0.5em; }
+      /* the Wall's photographs, in rows that span the column as the room's do, the band of stone between them */
+      .wall { padding: 0 0 60vh; }
+      .row { display: flex; align-items: flex-start; gap: 12px; box-sizing: border-box; margin: 0; padding: 0 24px; }
       .row__cell { flex: var(--grow) 1 0; min-width: 0; margin: 0; }
       .row__cell img { display: block; width: 100%; height: auto; }
-      .label {
-        box-sizing: border-box; margin: 0 auto; padding: 0 24px 28px;
-        width: min(100%, calc(72vh * var(--sum) + (var(--n) - 1) * 12px + 48px));
-        font: 600 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
-        letter-spacing: 0.08em; text-transform: uppercase; color: #efe6d3;
-      }
-      @media (max-width: 899px) {
+      .band { height: 62vh; }
+      @media (max-width: 959px) {
         .room { grid-template-columns: minmax(0, 1fr); }
         .rail { display: none; }
-        .row { padding: 0 16px; width: 100%; }
-        .wt-track { padding: 0 16px; }
-        .wt { max-width: none; }
+        .row { padding: 0 16px; }
+        .wt { top: 6vh; margin: 0 16px; max-width: none; }
+        .band { height: 46vh; }
       }
     </style>
   </head>
@@ -103,53 +91,50 @@ for (const r of built) for (const c of r.cells) {
       <div class="scroll">
         <div class="from" aria-hidden="true"></div>
         <section class="pass" id="out-to-the-wall" aria-label="Out of the church to the Western Wall">
-          <div class="wt-track">
-            <div class="wt" data-announce data-wall-title style="--k:0">
-              <p class="wt__kicker">7 to 9 February 2025 · Jerusalem</p>
-              <h2 class="wt__heading">The Western Wall</h2>
-              <p class="wt__line">This stone is drawn live in JavaScript.</p>
-              <p class="wt__line">It is lit from the sun’s computed direction for the minute of each photograph.</p>
-            </div>
+          <div class="wt" data-announce data-wall-title style="--pt-k:0; visibility:hidden">
+            <p class="wt__kicker">7 to 9 February 2025 · Jerusalem</p>
+            <h2 class="wt__heading">The Western Wall</h2>
+            <p class="wt__line">This stone is drawn live in JavaScript.</p>
+            <p class="wt__line">It is lit from the sun’s computed direction for the minute of each photograph.</p>
           </div>
         </section>
         <section class="wall" id="western-wall">
-          <p class="label" style={`--sum: ${built[0].sum}; --n: ${built[0].n}`}>The Western Wall</p>
           {built.map((r, i) => (
-            <div class="row" style={`--sum: ${r.sum}; --n: ${r.n}${i === 0 ? '; margin-top: 0' : ''}`}>
-              {r.cells.map((c) => (
-                <figure class="row__cell" style={`--grow: ${c.ar}`} data-photo={c.id}>
-                  <img src={c.src} srcset={c.srcset} sizes={`(max-width: 899px) 100vw, ${Math.round((c.ar / r.sum) * 76)}vw`} width={c.w} height={c.h} alt={c.alt} style={`background:${c.hex}`} />
-                </figure>
-              ))}
-            </div>
+            <>
+              <div class="row">
+                {r.cells.map((c) => (
+                  <figure class="row__cell" style={`--grow: ${c.ar}`} data-photo={c.id}>
+                    <img src={c.src} srcset={c.srcset} sizes={`(max-width: 959px) 100vw, ${Math.round((c.ar / r.sum) * 76)}vw`} width={c.w} height={c.h} alt={c.alt} style={`background:${c.hex}`} />
+                  </figure>
+                ))}
+              </div>
+              {i === 0 && <div class="band" aria-hidden="true"></div>}
+            </>
           ))}
         </section>
       </div>
     </main>
     <script>
-      import { mountWall, type WallRect } from '../photography/holy-cities/_wall';
+      import { mountWall, passageAt, wallTitleK, type WallRect } from '../photography/holy-cities/_wall';
 
       const host = document.querySelector<HTMLElement>('[data-wall-ground]')!;
       const pass = document.querySelector<HTMLElement>('.pass')!;
+      const wallSec = document.querySelector<HTMLElement>('.wall')!;
       const title = document.querySelector<HTMLElement>('[data-wall-title]')!;
-      const track = document.querySelector<HTMLElement>('.wt-track')!;
       const column = document.querySelector<HTMLElement>('.scroll')!;
       const figures = [...document.querySelectorAll<HTMLElement>('[data-photo]')];
       const images = figures.map((f) => f.querySelector('img')!);
       const suns = JSON.parse(host.dataset.suns ?? '{}');
 
-      // the passage in screens of scroll, and the title's stretch (also the numbers in the page's CSS)
-      const PASSAGE = 2.75, TITLE = [2.5, 3.45];
-      /** Screens scrolled since the passage's top met the window's top (negative before). */
-      const screens = () => -pass.getBoundingClientRect().top / innerHeight;
+      /** Screens the track's top has come up from the window's foot. */
+      const screens = () => (innerHeight - pass.getBoundingClientRect().top) / innerHeight;
+      const G = () => pass.offsetHeight / innerHeight;
       const progress = () => {
-        const s = screens();
-        const end = (document.documentElement.scrollHeight - innerHeight - (pass.offsetTop + TITLE[1] * innerHeight)) / innerHeight;
-        return { passage: s / PASSAGE, descent: end > 0 ? (s - TITLE[1]) / end : 0 };
+        const r = wallSec.getBoundingClientRect();
+        return { passage: passageAt(screens()), descent: (innerHeight - r.top) / Math.max(1, r.height) };
       };
       const rects = (): WallRect[] => images.map((im) => im.getBoundingClientRect()).filter((r) => r.bottom > -innerHeight && r.top < 2 * innerHeight);
-      // the photograph in view: the first of the row nearest the window's middle (the room's own caption logic
-      // takes this over when the scene is mounted there)
+      // the photograph in view: the first of the row nearest the window's middle (in the room, the rail's caption decides)
       const rowEls = [...document.querySelectorAll<HTMLElement>('.row')];
       const photo = (): string | null => {
         let best: string | null = null, bestD = Infinity;
@@ -166,19 +151,17 @@ for (const r of built) for (const c of r.cells) {
         photo,
         calm: rects,
         suns,
-        anchorX: () => track.getBoundingClientRect().left + 24,
+        anchorX: () => title.getBoundingClientRect().left,
         doorX: () => { const r = column.getBoundingClientRect(); return (r.left + r.right) / 2; },
         reportFrames: true,
       });
       (window as unknown as { __wall: typeof wall }).__wall = wall;
 
-      // the title: there only once the stone fills the window, gone before the stone is left alone
+      // the title: there once the stone fills the window, gone as the photographs come
       const setTitle = () => {
-        const s = screens();
-        // in or out, never left half way: the scroll's place decides which, the fade runs on its own clock
-        const on = s >= TITLE[0] && s <= TITLE[1];
-        title.style.setProperty('--k', on ? '1' : '0');
-        title.toggleAttribute('data-live', on);
+        const k = wallTitleK(screens(), G());
+        title.style.setProperty('--pt-k', k.toFixed(3));
+        title.style.visibility = k > 0.004 ? 'visible' : 'hidden';
       };
       setTitle();
       addEventListener('scroll', setTitle, { passive: true });

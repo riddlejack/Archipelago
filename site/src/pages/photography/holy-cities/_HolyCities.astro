@@ -5,7 +5,9 @@
 // dark and tinted by the photographs in view (_room.ts `ground`, components/room/ground.ts). The brief's slots (door,
 // square, dome, duomo) are named and empty, of no height, so later stages mount into them without moving anything.
 // The generated grounds and passages are _light.ts's (one line per section there); this page holds a passage's track
-// and title. The first: the lights going down from the opener into the candle ground of the Holy Sepulchre.
+// and title. The first: the lights going down from the opener into the candle ground of the Holy Sepulchre. The
+// second: out of the church to the Western Wall, in the gap before #western-wall (the `wall` slot), where the room
+// changes to its dark inks under the passage's glare; the Wall and Palm Sunday are light sections (_room.ts).
 import Room from '../../../components/room/Room.astro';
 import { initialAmbient, visitDates } from '../../../components/room/room';
 import { oklchToHex } from '../../../lib/ambient';
@@ -14,6 +16,7 @@ import Colophon from './_Colophon.astro';
 import Sundial from './_Sundial.astro';
 import { COVER, HOLD, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
 import { LIGHTS_SCREENS } from './_light';
+import { sunOf } from './_sun-table';
 
 const room = holyCitiesRoom();
 // Only the room's own photographs reach the room (its trips hold many more; the held one stays out of the payload too).
@@ -38,6 +41,13 @@ for (const part of ROWS) {
   dates[part.anchor] = span([...ids(part), ...part.sections.flatMap(ids)]);
   for (const sec of part.sections) dates[sec.anchor] = span(ids(sec));
 }
+// The sun for each of the Wall's photographs (its corrected minute), for the stone's light (_wall.ts).
+const wallSuns: Record<string, { azimuth: number; altitude: number }> = {};
+for (const sec of ROWS.flatMap((p) => p.sections).filter((g) => g.anchor === 'western-wall'))
+  for (const id of ids(sec)) {
+    const sun = sunOf(id);
+    if (sun) wallSuns[id] = { azimuth: sun.azimuth, altitude: sun.altitude };
+  }
 // A part with no rows of its own is its divider alone: it closes up onto its first section's sub-label.
 const heads = ROWS.filter((p) => p.rows.length === 0 && p.sections.length > 0).map((p) => `#${p.anchor}`);
 const headCss = heads.length ? `.room[data-room='holy-cities'] :is(${heads.join(', ')}){padding-bottom:0}` : '';
@@ -73,6 +83,17 @@ const dev = import.meta.env.DEV;
       </div>
       {/* The nave by candlelight again, between the Holy Sepulchre's two rows: a band of the ground alone (_room.ts BANDS). */}
       <div slot="nave" class="hc-band" data-hc-band="nave" aria-hidden="true"></div>
+      {/* Out of the church to the Western Wall (the scene: _wall.ts through _light.ts): the passage is the gap before
+          #western-wall, and its title, pinned on the Wall's stone once the stone fills the window, says that section's
+          label. Dark ink straight on the stone; nothing behind it. */}
+      <div slot="wall" class="hc-title hc-title--day" data-announce data-hc-title data-suns={JSON.stringify(wallSuns)} style="--pt-k:0; visibility:hidden">
+        <p class="hc-title__kicker">7 to 9 February 2025 · Jerusalem{local && <span class="hc-title__draft">Draft</span>}</p>
+        <h2 class="hc-title__heading">The Western Wall</h2>
+        <p class="hc-title__line">This stone is drawn live in JavaScript.</p>
+        <p class="hc-title__line">It is lit from the sun’s computed direction for the minute of each photograph.</p>
+      </div>
+      {/* The Wall's stone seen whole, between the Wall's two rows: a band of the ground alone (_room.ts BANDS). */}
+      <div slot="stone" class="hc-band" data-hc-band="stone" aria-hidden="true"></div>
       {/* The brief's slots, named and empty: nothing is mounted in them until Jack approves stills. */}
       <div slot="door" class="hc-slot" data-slot="door" aria-hidden="true"></div>
       <div slot="square" class="hc-slot" data-slot="square" aria-hidden="true"></div>
@@ -227,6 +248,30 @@ const dev = import.meta.env.DEV;
     color: #f3efe6;
     opacity: var(--pt-k, 1);
     pointer-events: none;
+  }
+  /* On the Wall's sunlit stone the title is in the room's dark ink, and its lines keep to the long stone it stands on. */
+  .room[data-room='holy-cities'] .hc-title--day {
+    color: #17120d;
+    max-width: min(1040px, 62%);
+  }
+  .room[data-room='holy-cities'] .hc-title--day .hc-title__line {
+    font-weight: 500;
+  }
+  /* The day inks, on stone rather than on the flat day ground: darker than the room's defaults, so the rail reads at
+     4.5:1 on the Wall's stone (the script sets --ink inline; these rules outrank it). No halo behind the rail's text
+     while the ground changes: the passage's glare covers the change (_wall.ts). */
+  .room[data-room='holy-cities'][data-ink='day'] {
+    --ink: #17120d !important;
+    --ink-muted: #2b241c !important;
+    --accent: #2b1d0b !important;
+  }
+  .room[data-room='holy-cities'].room--grounds .rail {
+    text-shadow: none !important;
+  }
+  /* The empty section between the Holy Sepulchre's black and the Wall's light (_room.ts): no height. */
+  .room[data-room='holy-cities'] .visit#threshold {
+    padding: 0;
+    height: 0;
   }
   .room[data-room='holy-cities'] .hc-title__kicker {
     margin: 0 0 14px;

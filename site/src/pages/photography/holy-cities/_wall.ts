@@ -1,6 +1,6 @@
 // The Western Wall: the passage out of the dark church into daylight on the Wall, and the Wall's stone as the living
-// ground behind its photographs. One WebGL2 canvas (at most 2.5 megapixels), mounted with mountWall(); the lab page
-// is /lab/holy-cities-wall. Shaders: _wall-glsl.ts.
+// ground behind its photographs. Mounted in the room by wallGround() (one line in _light.ts) and on the lab page,
+// /lab/holy-cities-wall, by mountWall(). Shaders: _wall-glsl.ts. The stone's fine relief: _wall-stone.py.
 //
 // WHAT IS DRAWN FROM WHAT
 //   The sun. Its direction and height for the minute of the Wall photograph in view (the photographs' corrected times,
@@ -9,24 +9,33 @@
 //     cos h · cos(A − 170°) along the face (toward the viewer's right, which is south), sin h up, and
 //     cos h · cos(A − 260°) out of the face. When that last number is zero or less the sun is behind the Wall, the
 //     face is in its own shade, and it is drawn so: the sky's light and the pavement's, no rake.
-//     Not modelled: cloud, and the shadows of the buildings south of the plaza. The photographs are placed by their
-//     area (the plaza), not by a standing point; the bearing is good to a degree or two, which matters only for the
-//     one frame taken as the sun came round onto the face (11:33 on 7 February, 3° in front of it).
-//   The masonry. Courses 1.1 m and more in height, stones 0.8 m and more in length and no two alike, each framed by a
-//     drafted margin 5 to 20 cm wide and 1.5 cm deep round a raised face; seven such courses above the pavement (the
-//     view never leaves them). Some stones have weathered back by centimetres to tens of centimetres while their
-//     neighbours are nearly as laid. The joints, the worn arrises, pits, fissures, cracks and stains are drawn after
-//     Jack's own frames of the Wall, as are the colours: medians of the stone in jerusalem-20250207-004 (pale
-//     184,170,150 to tan 162,139,112; the browner stone low down, where it is touched, 124,100,78),
-//     jerusalem-20250207-002 (the pale weathered-back stone 200,189,168; grey 152,148,143; the rust-pink veins) and
-//     jerusalem-20250209-004 (the stone in shade, 90,80,69: the calmed ground behind the photographs).
-//     Plants are not drawn yet: Jack's frame jerusalem-20250207-003 shows dark green tufts hanging from joints higher
-//     up the Wall, which is source enough for them, but they are not in this version.
+//     Not modelled: cloud (Jack's frames of 7 February are in soft light; the page draws the clear-sky sun), and the
+//     shadows of the buildings south of the plaza. The photographs are placed by their area (the plaza), not by a
+//     standing point; the bearing is good to a degree or two, which matters only for the one frame taken as the sun
+//     came round onto the face (11:33 on 7 February, 3° in front of it).
+//   The masonry. A drawn block structure: courses 1.1 m and more in height, stones 0.8 m and more in length and no two
+//     alike, each framed by a drafted margin 5 to 20 cm wide and 1.5 cm deep round a raised face (the view shows the
+//     lowest three courses, from a metre above the pavement). More of the stones high on the Wall have weathered back into
+//     rounded, runnelled, pitted blocks, as in Jack's frame of the three men; low down most are nearly as laid.
+//   The stone's surface, from Jack's own frames of the Wall (the site's 2200 px renditions; _wall-stone.py):
+//     - its grain: two textures synthesised from the statistics of his frames (Heeger and Bergen's method: the
+//       histogram of the patch and of each of its bands, six octaves by four directions), one from the dressed face
+//       above the soldier's head in jerusalem-20250207-004, one from the rough stone over the man's head in
+//       jerusalem-20250207-002. No pixel of a photograph is on the page. A texture's value is read as tone and as
+//       relief (dark is deep). Tone about its 7 cm mean: rms 0.117 on the dressed face, 0.187 on the rough.
+//     - its colours, medians of bare stone in those frames: the dressed face 152,134,118; the grey wash under a
+//       stone's top edge 154,152,152 (same lightness, the colour gone); the browner stone low down where the Wall is
+//       touched 115,96,80; the pale weathered stone 166,161,158 (jerusalem-20250207-002 and -003).
+//     - its staining: the grey wash over the top third of a stone and the dark slits in it (in the soldier frame
+//       8.7% of the wash is slit, 3.3% of the clean face; slits 3 mm wide at the median and 7.5 mm at the 90th
+//       percentile, a centimetre to five long), runs down the face from the joints, rust-pink veins.
+//     jerusalem-20250209-004 (the prayer shawl) is the stone in shade: for that minute the sun is behind the face.
+//   The plants: tufts hanging from the joints of the upper courses, as in jerusalem-20250207-003 (dark green,
+//     20,22,10 to 37,42,25 in his frame's shade, with dry brown twigs 49,39,29). Their shapes are drawn, not traced,
+//     and they stir on the scene's clock. No species is claimed.
 //     Nothing is written on the Wall or placed in it.
 //   The dark side of the door (the wall the door is in, its reveal, the paved floor, the day lying on the floor and
 //     mirrored in it) is drawn, not surveyed: it stands for leaving the church, and is no particular doorway.
-//   The candle points at the start are a STAND-IN for the candle field another module draws (_candles.ts); they are
-//     here only so the hand-over can be judged on the lab page. See CANDLE_STAND_IN.
 //
 // SOURCES (read October 4, 2026)
 //   The Wall's bearing: OpenStreetMap way 817206833 (the Western Wall prayer area), https://www.openstreetmap.org/way/817206833
@@ -41,40 +50,96 @@
 //   Uneven weathering (fine-grained stones receded by up to tens of centimetres beside coarse-grained stones almost
 //     unchanged): Hebrew University of Jerusalem, "Western Wall weathering: Extreme erosion explained", 2014,
 //     https://phys.org/news/2014-08-western-wall-weathering-extreme-erosion.html
+//   Texture synthesis: Heeger and Bergen, "Pyramid-based texture analysis/synthesis", SIGGRAPH 1995,
+//     https://www.cns.nyu.edu/heegerlab/content/publications/Heeger-siggraph95.pdf
 //   The sun: _sun.ts (NOAA Solar Calculator, https://gml.noaa.gov/grad/solcalc/calcdetails.html; checked against the
 //     US Naval Observatory, https://aa.usno.navy.mil/data/api).
 //
+// THE PASSAGE, by s = how far the top of its track has come up from the foot of the window, in screens (G: the
+//   track's height, _room.ts GAP_VH):
+//   0 to 0.9     a slit of daylight opens in the dark and lies down the floor (in the room the last candles are still
+//                guttering above it: the scene is laid over them as light until they are out, SCREEN_UNTIL)
+//   0.9 to 2.3   the eye goes to the door; at the threshold it is dazzled (the whole window is glare for a moment:
+//                the room changes its inks under it, INK_AT), and the courses come out of the glare stone by stone
+//   2.42 on      the title, on the long stone of the tall course, until the photographs come (G)
+//   then the Wall's rows on the stone, the view walking slowly along the Wall (half a window's width over the
+//   section; the rail and the title stand on one long stone of a tall course, so no joint passes under their text);
+//   at the section's foot the stone pales into the day ground.
+//
+// HOW IT IS DRAWN
+//   One hidden WebGL2 canvas draws the stone a region at a time and hands each region to a plain 2D canvas on the
+//   page: a quick pass for the whole window at one canvas pixel to a CSS pixel while anything is changing, and, once
+//   the picture has been still for SETTLE_MS, a sharp pass at the screen's own pixels in strips of at most 2.5
+//   megapixels each (four at 2000×1200 on a 2x screen), so joints, arrises, slits and cavities are sharp at 2x. The
+//   dust is a second, transparent WebGL canvas (at most 2.5 megapixels); the plants are SVG. A frame in which nothing
+//   has changed costs the dust and the plants only.
+//
 // HOUSE RULES KEPT
 //   The passage's progress is the page's (scroll decides it; the same picture arriving from above or below); the dust
-//   and the candle points run on the scene's own clock. Idle when the page says it is out of view or the tab is
-//   hidden. The stone is drawn into a texture only when something it depends on changes; a frame otherwise costs a
-//   blit and the dust. governor.ts tiers: 0 full (at most 2.5 MP; 2.4 MP at 2000×1200, one canvas pixel to a CSS
-//   pixel), 1 to 3 smaller buffers, 4 the still frame. Reduced motion:
-//   the still frame (the Wall in sun, the dust where it hangs).
+//   and the plants run on the scene's own clock. Idle when the page says it is out of view or the tab is hidden.
+//   governor.ts tiers: 0 full, 1 to 3 the quick pass only, at smaller buffers, 4 the still frame. Reduced motion: the
+//   still frame (the dust where it hangs, the plants at rest); the page's place still decides the picture.
 //   Debug: ?p=0..1 pins the passage, ?descent=0..1 the view's place on the Wall, ?t=<seconds> the clock (no loop),
-//   ?photo=<id> the sun, ?tier=0..4 the governor's tier.
+//   ?photo=<id> the sun, ?tier=0..4 the governor's tier, ?wall=quick keeps the quick pass only.
 import { governor } from '../../../components/room/governor';
-import { VERT, STONE_FRAG, BLIT_FRAG, MOTE_VERT, MOTE_FRAG } from './_wall-glsl';
+import { VERT, STONE_FRAG, MOTE_VERT, MOTE_FRAG } from './_wall-glsl';
+import type { LightContext, LightHandle } from './_light';
+import texAUrl from './_wall-stone-a.webp?url';
+import texBUrl from './_wall-stone-b.webp?url';
 
 /** The direction the Wall's face looks toward, degrees clockwise from north (see SOURCES). */
 export const WALL_FACE_BEARING = 260.2;
-/** Course boundaries in metres above the pavement: seven courses, 1.1 m and more (see SOURCES). */
-export const WALL_COURSES = [0, 1.12, 2.22, 3.37, 4.47, 5.67, 7.12, 8.3, 9.45] as const;
+/**
+ * Course boundaries in metres above the pavement: courses 1.1 m and more (see SOURCES). The third course is the tall
+ * one the rail and the title stand on: its foot is fixed, and its top is raised (to 3.5 m at most, the tallest the
+ * source gives) until its upper joint is above the window, so no joint ever runs under the rail's text.
+ */
+export const WALL_COURSES = [0, 1.45, 2.6, 4.7, 5.85, 7.0, 8.2, 9.4, 10.6] as const;
+const TALL_COURSE = 2;
 /** The window's height in metres of Wall once the passage is over. */
 export const WALL_METRES_PER_SCREEN = 3.6;
-/** Metres above the pavement at the window's top edge when the passage ends, and how far the view comes down after. */
-const VIEW_TOP = 7.9;
-const VIEW_TRAVEL = 3.9;
-/** The long stone under the title, metres from the title's left edge (stones run to 13.6 m; this one is 3.8 m). */
-const LONG_STONE: [number, number] = [-0.45, 3.35];
+/**
+ * The long stone of that course, which the title and the rail stand on, metres from the title's left edge (stones
+ * run to 13.6 m; this one is 5.7 m). Like every stone its wash, slits and runs are its own; it is one of those that
+ * have not weathered back and has no cavity.
+ */
+const LONG_STONE: [number, number] = [-1.3, 4.4];
+/** The view walks this far along the Wall while the photographs pass, as a share of the window's width (less, where the long stone would leave the rail). */
+const WALK = 0.5;
 /** The Wall photographs in the room's order; the first is the sun the passage is lit by. */
 export const WALL_PHOTOS = ['jerusalem-20250207-004', 'jerusalem-20250209-004', 'jerusalem-20250207-003', 'jerusalem-20250207-002', 'jerusalem-20250207-005'] as const;
-/** The candle points drawn at the start are a stand-in for the candle field (_candles.ts). Off: nothing is drawn there. */
-export const CANDLE_STAND_IN = true;
+
+/** The passage's timeline in screens (see the top). */
+const S_SLIT = 0.9;
+const S_RESOLVED = 2.3;
+const P_SLIT = 0.16;
+const S_TITLE_IN: [number, number] = [2.42, 2.52];
+/** The passage's progress where the eye is dazzled and the room changes its inks (the shader's dazzle ramp is round it). */
+const P_INK = 0.396;
+/** The scene is laid over the candle ground as light (mix-blend-mode: screen) until the candles are out. */
+const SCREEN_UNTIL = 0.72;
+/** How much of a screen the section's foot rises through while the stone pales into the day ground. */
+const WASH = 0.75;
 
 const BUDGET_PX = 2.5e6;
+const SETTLE_MS = 140;
 const TIER_SCALE = [1, 0.86, 0.72, 0.6, 1];
 const RAD = Math.PI / 180;
+
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const sm = (x: number) => { const t = clamp01(x); return t * t * (3 - 2 * t); };
+const ss = (a: number, b: number, x: number) => sm((x - a) / (b - a));
+
+/** The passage's progress (the shader's uP) at s screens. */
+export function passageAt(s: number): number {
+  if (s <= 0.02) return 0;
+  if (s < S_SLIT) return P_SLIT * Math.pow((s - 0.02) / (S_SLIT - 0.02), 0.85);
+  return Math.min(1, P_SLIT + ((1 - P_SLIT) * (s - S_SLIT)) / (S_RESOLVED - S_SLIT));
+}
+/** Where, in screens, the room's inks change (the dazzle). */
+export const INK_AT = S_SLIT + ((P_INK - P_SLIT) * (S_RESOLVED - S_SLIT)) / (1 - P_SLIT);
+/** The title's presence at s screens, on a track G screens long: in once the stone fills the window, out as the photographs come. */
+export const wallTitleK = (s: number, G: number) => ss(S_TITLE_IN[0], S_TITLE_IN[1], s) * (1 - ss(G - 0.05, G + 0.12, s));
 
 export interface WallSun {
   /** Degrees clockwise from north. */
@@ -85,8 +150,10 @@ export interface WallSun {
 export interface WallProgress {
   /** 0 in the dark, 1 with the Wall's face filling the window in sun. */
   passage: number;
-  /** 0 until the title has gone, 1 at the end of the Wall's photographs: the view comes slowly down the Wall. */
+  /** 0 until the photographs come, 1 at their end: the view walks slowly along the Wall. */
   descent: number;
+  /** 0, then to 1 as the section's foot leaves: the stone pales into the day ground. */
+  wash?: number;
 }
 export interface WallRect {
   left: number;
@@ -99,14 +166,20 @@ export interface WallOptions {
   progress: () => WallProgress;
   /** The photograph in view, or null before any is. */
   photo: () => string | null;
-  /** The photographs' rectangles in the window (CSS px): the ground calms across their band, and the pointer does nothing over them. */
+  /** The photographs' rectangles in the window (CSS px): beside their rows the stone is a little lower in contrast, and the pointer does nothing over them. */
   calm: () => WallRect[];
   /** The sun for each Wall photograph (built from _sun-table.ts at page build). */
   suns: Record<string, WallSun>;
-  /** CSS px from the window's left edge to the title's left edge: the long stone is laid under it. */
+  /** CSS px from the window's left edge to the title's left edge: the long stone lies under it. */
   anchorX?: () => number;
+  /** CSS px from the window's top to the foot of the rail's text while it is pinned: the tall course's lower joint lies under it. */
+  textBottom?: () => number;
+  /** CSS px: the right edge of the rail's text. The long stone never leaves it. */
+  textRight?: () => number;
   /** CSS px to the middle of the photograph column: the door opens there. */
   doorX?: () => number;
+  /** The day ground the stone pales into at the section's foot, sRGB 0..1. */
+  day?: () => [number, number, number];
   /** False while the Wall's stretch of the page is out of view: the scene idles. */
   active?: () => boolean;
   /** True where no room loop reports frame times to the governor (the lab page). */
@@ -116,8 +189,8 @@ export interface WallHandle {
   canvas: HTMLCanvasElement | null;
   /** Draw once now (after a layout change). */
   render: () => void;
-  /** Megapixels of the canvas's backing store, the sun vector in use, the governor's tier. */
-  state: () => { megapixels: number; sun: [number, number, number]; tier: number; still: boolean; photo: string };
+  /** Numbers for checks. */
+  state: () => { megapixels: number[]; pxPerCss: number; sharp: boolean; sun: [number, number, number]; tier: number; still: boolean; photo: string; p: number; top: number };
   destroy: () => void;
 }
 
@@ -152,7 +225,7 @@ function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgr
   return p;
 }
 
-// a small seeded generator, so the dust starts in the same places every visit and a pinned clock is repeatable
+// a small seeded generator, so the dust and the plants are the same every visit and a pinned clock is repeatable
 function mulberry(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -165,11 +238,122 @@ function mulberry(seed: number) {
 }
 
 const DUST = 900;
-/** The stand-in candle points: x, y as fractions of the window (low on the black), size in CSS px, a phase. */
-const CANDLES: [number, number, number, number][] = [
-  [0.23, 0.74, 30, 0.0], [0.27, 0.79, 36, 1.7], [0.31, 0.71, 24, 3.1], [0.36, 0.83, 40, 4.4], [0.44, 0.76, 26, 0.9],
-  [0.68, 0.80, 38, 2.6], [0.74, 0.72, 26, 5.2], [0.79, 0.85, 42, 3.7], [0.86, 0.75, 28, 1.2], [0.91, 0.81, 32, 4.9],
+
+// ---- the plants -----------------------------------------------------------------------------------------------------
+// Tufts hanging from joints of the upper courses: metres from the title's left edge, the joint's height, the tuft's
+// reach in metres. None stands over the rail's column or over the title's stone.
+const TUFTS: readonly (readonly [number, number, number])[] = [
+  [1.15, WALL_COURSES[2], 0.4],
+  [3.7, WALL_COURSES[2], 0.56],
+  [5.55, WALL_COURSES[2], 0.3],
+  [7.3, WALL_COURSES[2], 0.46],
+  [8.9, WALL_COURSES[2], 0.26],
+  [2.5, WALL_COURSES[1], 0.24],
+  [6.4, WALL_COURSES[1], 0.3],
 ];
+const SVG = 'http://www.w3.org/2000/svg';
+// his frame's greens in shade (20,22,10 to 37,42,25), and the same lit: most leaves dark, a share catching the sun
+const LEAF = ['#12170a', '#1a210e', '#232d13', '#2f3b18', '#3f4d20', '#55652c', '#6c7c3a'];
+const TWIG = ['#3a2d20', '#5b4936', '#7a654d'];
+interface Stem { el: SVGGElement; amp: number; w1: number; w2: number; ph: number }
+interface Tuft { x: number; y: number; g: SVGGElement; shade: SVGUseElement; stems: Stem[] }
+
+/** One tuft, drawn in millimetres round its root in the joint (y down): woody stems arching out and hanging, leaves in pairs along them, a few dry twigs. */
+function buildTuft(svg: SVGSVGElement, index: number, reach: number): { g: SVGGElement; stems: Stem[] } {
+  const r = mulberry(7003 + index * 131);
+  const g = document.createElementNS(SVG, 'g');
+  g.id = `wall-tuft-${index}`;
+  const stems: Stem[] = [];
+  const R = reach * 1000;
+  const n = Math.round(8 + reach * 15);
+  const f = (v: number) => v.toFixed(1);
+  // a dark root in the joint
+  const root = document.createElementNS(SVG, 'ellipse');
+  root.setAttribute('rx', f(R * 0.14));
+  root.setAttribute('ry', f(R * 0.035));
+  root.setAttribute('fill', '#20180f');
+  g.appendChild(root);
+  for (let i = 0; i < n; i++) {
+    const dry = r() < 0.24;
+    const side = ((i + 0.5) / n) * 2 - 1 + (r() - 0.5) * 0.3; // -1 left .. 1 right
+    const len = R * (0.45 + 0.55 * r()) * (dry ? 1.15 : 1);
+    const out = side * len * (0.55 + 0.3 * r());
+    const drop = len * (0.35 + 0.6 * (1 - Math.abs(side)) + 0.25 * r()) * (dry ? 0.5 : 1);
+    const lift = len * (0.1 + 0.25 * r()) * (dry ? 1.6 : 1);
+    // root, a rise out of the joint, then the hang
+    const p0 = [(r() - 0.5) * R * 0.2, 0], p1 = [out * 0.35, -lift], p2 = [out * 0.9, drop * 0.25 - lift * 0.3], p3 = [out, drop];
+    const at = (t: number) => {
+      const u = 1 - t;
+      return [u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0], u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]];
+    };
+    const sg = document.createElementNS(SVG, 'g');
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', `M${f(p0[0])} ${f(p0[1])}C${f(p1[0])} ${f(p1[1])} ${f(p2[0])} ${f(p2[1])} ${f(p3[0])} ${f(p3[1])}`);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', TWIG[dry ? 1 + Math.floor(r() * 2) : 0]);
+    path.setAttribute('stroke-width', f(dry ? 1.6 + 1.2 * r() : 2 + 1.6 * r()));
+    path.setAttribute('stroke-linecap', 'round');
+    sg.appendChild(path);
+    if (dry) {
+      // a dry twig forks once or twice and carries nothing
+      for (let k = 0; k < 2; k++) {
+        const t0 = 0.45 + 0.4 * r();
+        const [bx, by] = at(t0);
+        const a = Math.atan2(p3[1] - by, p3[0] - bx) + (r() - 0.5) * 1.6;
+        const bl = len * (0.18 + 0.2 * r());
+        const tw = document.createElementNS(SVG, 'path');
+        tw.setAttribute('d', `M${f(bx)} ${f(by)}q${f(Math.cos(a) * bl * 0.5 + (r() - 0.5) * 20)} ${f(Math.sin(a) * bl * 0.5)} ${f(Math.cos(a) * bl)} ${f(Math.sin(a) * bl)}`);
+        tw.setAttribute('fill', 'none');
+        tw.setAttribute('stroke', TWIG[1 + Math.floor(r() * 2)]);
+        tw.setAttribute('stroke-width', f(1.4 + r()));
+        tw.setAttribute('stroke-linecap', 'round');
+        sg.appendChild(tw);
+      }
+    } else {
+      // leaves down the stem and its side shoots: small, close, each at its own angle; most in the tuft's own shade
+      const put = (x: number, y: number, dir: number, big: number) => {
+        const a = dir + (r() < 0.5 ? -1 : 1) * (0.5 + 0.9 * r());
+        const ll = (5 + 6 * r()) * big, lw = ll * (0.42 + 0.25 * r());
+        const cx = x + Math.cos(a) * ll * 0.8, cy = y + Math.sin(a) * ll * 0.8;
+        const leaf = document.createElementNS(SVG, 'ellipse');
+        leaf.setAttribute('cx', f(cx));
+        leaf.setAttribute('cy', f(cy));
+        leaf.setAttribute('rx', f(ll));
+        leaf.setAttribute('ry', f(lw));
+        leaf.setAttribute('transform', `rotate(${f((a * 180) / Math.PI)} ${f(cx)} ${f(cy)})`);
+        // the sun is to the right and above: a leaf turned that way takes it
+        const lit = clamp01(0.5 * r() * r() + 0.32 * Math.max(0, Math.cos(a + 0.75)) + 0.2 * r());
+        leaf.setAttribute('fill', LEAF[Math.min(LEAF.length - 1, Math.floor(lit * LEAF.length))]);
+        sg.appendChild(leaf);
+      };
+      const step = 9 + 4 * r();
+      const count = Math.max(6, Math.round(len / step));
+      for (let k = 2; k <= count; k++) {
+        const tt = (k + (r() - 0.5) * 0.6) / count;
+        const [x, y] = at(Math.min(1, tt)), [x2, y2] = at(Math.min(1, tt + 0.02));
+        const dir = Math.atan2(y2 - y, x2 - x);
+        put(x + (r() - 0.5) * 6, y + (r() - 0.5) * 6, dir, 0.8 + 0.5 * tt);
+        if (r() < 0.55) put(x + (r() - 0.5) * 14, y + (r() - 0.5) * 14, dir + (r() - 0.5), 0.9);
+        // a short side shoot with its own few leaves
+        if (r() < 0.16 && tt > 0.3) {
+          const a = dir + (r() < 0.5 ? -1 : 1) * (0.5 + 0.6 * r());
+          const sl = 25 + 45 * r();
+          const sh = document.createElementNS(SVG, 'path');
+          sh.setAttribute('d', `M${f(x)} ${f(y)}l${f(Math.cos(a) * sl)} ${f(Math.sin(a) * sl + sl * 0.2)}`);
+          sh.setAttribute('fill', 'none');
+          sh.setAttribute('stroke', TWIG[0]);
+          sh.setAttribute('stroke-width', '1.6');
+          sg.insertBefore(sh, path.nextSibling);
+          for (let q2 = 1; q2 <= 4; q2++) put(x + (Math.cos(a) * sl * q2) / 4, y + ((Math.sin(a) * sl + sl * 0.2) * q2) / 4, a, 0.85);
+        }
+      }
+    }
+    g.appendChild(sg);
+    stems.push({ el: sg, amp: (dry ? 0.7 : 1) * (1.1 + 1.6 * r()) * (0.7 + 0.5 * (len / R)), w1: 0.5 + 0.5 * r(), w2: 1.1 + 0.9 * r(), ph: r() * 6.283 });
+  }
+  svg.appendChild(g);
+  return { g, stems };
+}
 
 export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
   const q = new URLSearchParams(location.search);
@@ -178,69 +362,102 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
   const pinDescent = num('descent');
   const pinT = num('t');
   const pinPhoto = q.get('photo');
+  const quickOnly = q.get('wall') === 'quick';
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const gov = governor();
 
-  const canvas = document.createElement('canvas');
-  canvas.setAttribute('aria-hidden', 'true');
-  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
-  host.appendChild(canvas);
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
-  const dead: WallHandle = { canvas: null, render() {}, state: () => ({ megapixels: 0, sun: [0, 0, 0], tier: gov.tier, still: true, photo: '' }), destroy() { canvas.remove(); } };
-  if (!gl) {
-    // no WebGL2: a plain stone colour, so the page is never bare
-    canvas.remove();
-    host.style.background = '#5a5045';
-    return dead;
-  }
-  const stoneP = program(gl, VERT, STONE_FRAG);
-  const blitP = program(gl, VERT, BLIT_FRAG);
-  const moteP = program(gl, MOTE_VERT, MOTE_FRAG);
-  if (!stoneP || !blitP || !moteP) {
-    canvas.remove();
-    host.style.background = '#5a5045';
+  const layer = (el: HTMLElement | SVGElement) => {
+    el.setAttribute('aria-hidden', 'true');
+    el.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block';
+    host.appendChild(el);
+    return el;
+  };
+  // the stone: the hidden canvas that draws it, the quick whole-window copy, the sharp strips over it
+  const glc = document.createElement('canvas');
+  const gl = glc.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+  const quick = layer(document.createElement('canvas')) as HTMLCanvasElement;
+  const quick2d = quick.getContext('2d', { alpha: false });
+  const sharpBox = layer(document.createElement('div')) as HTMLDivElement;
+  sharpBox.style.visibility = 'hidden';
+  const svg = layer(document.createElementNS(SVG, 'svg')) as SVGSVGElement;
+  svg.style.overflow = 'hidden';
+  const dustC = layer(document.createElement('canvas')) as HTMLCanvasElement;
+  const dgl = dustC.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
+  const dead: WallHandle = {
+    canvas: null,
+    render() {},
+    state: () => ({ megapixels: [], pxPerCss: 0, sharp: false, sun: [0, 0, 0], tier: gov.tier, still: true, photo: '', p: 0, top: 0 }),
+    destroy() { for (const el of [quick, sharpBox, svg, dustC]) el.remove(); },
+  };
+  const stoneP = gl ? program(gl, VERT, STONE_FRAG) : null;
+  if (!gl || !quick2d || !stoneP) {
+    // no WebGL2: a plain sunlit stone colour, so the page is never bare
+    dead.destroy();
+    host.style.background = '#b8a58d';
     return dead;
   }
   const quad = gl.createBuffer()!;
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const quadVao = gl.createVertexArray()!;
-  gl.bindVertexArray(quadVao);
   const aStone = gl.getAttribLocation(stoneP, 'a');
-  const aBlit = gl.getAttribLocation(blitP, 'a');
   gl.enableVertexAttribArray(aStone);
-  gl.enableVertexAttribArray(aBlit);
+  gl.vertexAttribPointer(aStone, 2, gl.FLOAT, false, 0, 0);
+  gl.useProgram(stoneP);
+  gl.disable(gl.BLEND);
   const locs = new Map<string, WebGLUniformLocation | null>();
-  const U = (p: WebGLProgram, n: string) => {
-    const k = (p === stoneP ? 's.' : p === blitP ? 'b.' : 'm.') + n;
-    if (!locs.has(k)) locs.set(k, gl.getUniformLocation(p, n));
-    return locs.get(k)!;
+  const U = (n: string) => {
+    if (!locs.has(n)) locs.set(n, gl.getUniformLocation(stoneP, n));
+    return locs.get(n)!;
   };
 
-  const tex = gl.createTexture()!;
-  const fbo = gl.createFramebuffer()!;
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  // the two textures of fine relief: mid grey (no grain) until each has loaded
+  let stoneKey = '';
+  const textures = [texAUrl, texBUrl].map((url, unit) => {
+    const tex = gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 255]));
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      if (destroyed) return;
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      loaded++;
+      stoneKey = '';
+      if (still) draw(performance.now());
+      else kick();
+    };
+    img.src = url;
+    return tex;
+  });
+  let loaded = 0;
+  gl.uniform1i(U('uTexA'), 0);
+  gl.uniform1i(U('uTexB'), 1);
 
-  // the dust and the candle points: x, y, size, light, kind
-  const total = DUST + (CANDLE_STAND_IN ? CANDLES.length : 0);
-  const motes = new Float32Array(total * 5);
-  const moteBuf = gl.createBuffer()!;
-  const moteVao = gl.createVertexArray()!;
-  gl.bindVertexArray(moteVao);
-  gl.bindBuffer(gl.ARRAY_BUFFER, moteBuf);
-  gl.bufferData(gl.ARRAY_BUFFER, motes.byteLength, gl.DYNAMIC_DRAW);
-  const aM = gl.getAttribLocation(moteP, 'm');
-  const aK = gl.getAttribLocation(moteP, 'kind');
-  gl.enableVertexAttribArray(aM);
-  gl.vertexAttribPointer(aM, 4, gl.FLOAT, false, 20, 0);
-  gl.enableVertexAttribArray(aK);
-  gl.vertexAttribPointer(aK, 1, gl.FLOAT, false, 20, 16);
-  gl.bindVertexArray(null);
-
+  // the dust
+  const moteP = dgl ? program(dgl, MOTE_VERT, MOTE_FRAG) : null;
+  const motes = new Float32Array(DUST * 4);
+  let moteBuf: WebGLBuffer | null = null;
+  if (dgl && moteP) {
+    moteBuf = dgl.createBuffer()!;
+    dgl.bindBuffer(dgl.ARRAY_BUFFER, moteBuf);
+    dgl.bufferData(dgl.ARRAY_BUFFER, motes.byteLength, dgl.DYNAMIC_DRAW);
+    const aM = dgl.getAttribLocation(moteP, 'm');
+    dgl.enableVertexAttribArray(aM);
+    dgl.vertexAttribPointer(aM, 4, dgl.FLOAT, false, 16, 0);
+    dgl.useProgram(moteP);
+    dgl.enable(dgl.BLEND);
+    dgl.blendFunc(dgl.ONE, dgl.ONE);
+    dgl.clearColor(0, 0, 0, 0);
+  } else dustC.remove();
   // dust state, in fractions of the window so a resize keeps it
   const rnd = mulberry(20250207);
   const dx = new Float32Array(DUST), dy = new Float32Array(DUST), dz = new Float32Array(DUST), dph = new Float32Array(DUST);
@@ -253,16 +470,35 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
     dph[i] = rnd() * 6.283;
   }
 
-  let W = 0, H = 0, px = 1;
+  // the plants
+  const defs = document.createElementNS(SVG, 'defs');
+  svg.appendChild(defs);
+  const tufts: Tuft[] = TUFTS.map(([x, y, reach], i) => {
+    const shade = document.createElementNS(SVG, 'use');
+    shade.setAttribute('href', `#wall-tuft-${i}`);
+    shade.style.filter = 'brightness(0)';
+    svg.appendChild(shade);
+    const { g, stems } = buildTuft(svg, i, reach);
+    return { x, y, g, shade, stems };
+  });
+
+  const courses = new Float32Array(WALL_COURSES);
+  let W = 0, H = 0, pxQ = 1, pxS = 1, dual = false, pxD = 1;
+  let strips: { c: HTMLCanvasElement; ctx: CanvasRenderingContext2D; y0: number; h: number }[] = [];
   let still = false;
   let t = 0; // the scene's own clock, seconds
   let last = 0;
   let raf = 0;
   let destroyed = false;
-  let stoneKey = '';
+  let changedAt = 0;
+  let sharpNext = -1; // the next strip to draw; -1: none wanted
+  let sharpShown = false;
+  let plantKey = '';
+  let plantAt = 0;
   const sunNow: [number, number, number] = [0, 0, 0];
   let sunSet = false;
   let photoNow = '';
+  let pNow = 0, topNow = 0;
   const pointer = { x: 0, y: 0, has: false, vx: 0, vy: 0, at: 0 };
   const pool = { x: 0, y: 0, k: 0 };
   let lastScroll = window.scrollY;
@@ -272,30 +508,59 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
 
   function resize(): boolean {
     const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight);
-    const cap = Math.sqrt(BUDGET_PX / (w * h));
-    // a whole number of device pixels to each canvas pixel (2 on a 2x screen at Jack's window), so the browser's
-    // scaling never beats against the stone's grain; lower tiers give that up for speed
     const dpr = window.devicePixelRatio || 1;
-    const npx = (dpr <= cap ? dpr : dpr / Math.ceil(dpr / cap - 1e-6)) * TIER_SCALE[Math.min(4, gov.tier)];
-    const cw = Math.max(1, Math.round(w * npx)), ch = Math.max(1, Math.round(h * npx));
-    if (cw === canvas.width && ch === canvas.height && w === W && h === H) return false;
+    const tier = Math.min(4, gov.tier);
+    const cap = Math.sqrt(BUDGET_PX / (w * h));
+    // the quick pass: a whole number of device pixels to each canvas pixel (2 on a 2x screen at Jack's window), so
+    // the browser's scaling never beats against the stone's grain; lower tiers give that up for speed
+    const nq = (dpr <= cap ? dpr : dpr / Math.ceil(dpr / cap - 1e-6)) * TIER_SCALE[tier];
+    // the sharp pass: the screen's own pixels, in strips of at most BUDGET_PX each
+    const wantDual = !quickOnly && (tier === 0 || tier === 4) && dpr > nq * 1.01;
+    const key = `${w},${h},${dpr},${nq},${wantDual}`;
+    if (key === sizeKey) return false;
+    sizeKey = key;
     W = w;
     H = h;
-    px = cw / w;
-    canvas.width = cw;
-    canvas.height = ch;
-    gl!.bindTexture(gl!.TEXTURE_2D, tex);
-    gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA8, cw, ch, 0, gl!.RGBA, gl!.UNSIGNED_BYTE, null);
-    gl!.bindFramebuffer(gl!.FRAMEBUFFER, fbo);
-    gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.TEXTURE_2D, tex, 0);
-    gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
+    pxQ = nq;
+    dual = wantDual;
+    pxS = dual ? dpr : nq;
+    quick.width = Math.max(1, Math.round(w * nq));
+    quick.height = Math.max(1, Math.round(h * nq));
+    for (const s of strips) s.c.remove();
+    strips = [];
+    let gw = quick.width, gh = quick.height;
+    if (dual) {
+      const wd = Math.round(w * dpr), hd = Math.round(h * dpr);
+      const n = Math.ceil((wd * hd) / BUDGET_PX);
+      for (let i = 0; i < n; i++) {
+        const y0 = Math.floor((i * hd) / n), y1 = Math.floor(((i + 1) * hd) / n);
+        const c = document.createElement('canvas');
+        c.width = wd;
+        c.height = y1 - y0;
+        c.style.cssText = `position:absolute;left:0;top:${y0 / dpr}px;width:${wd / dpr}px;height:${(y1 - y0) / dpr}px;display:block`;
+        sharpBox.appendChild(c);
+        strips.push({ c, ctx: c.getContext('2d', { alpha: false })!, y0, h: y1 - y0 });
+      }
+      gw = wd;
+      gh = Math.max(...strips.map((s) => s.h));
+    }
+    glc.width = gw;
+    glc.height = gh;
+    if (dgl && moteP) {
+      pxD = Math.min(dpr, Math.sqrt(BUDGET_PX / (w * h))) * TIER_SCALE[tier];
+      dustC.width = Math.max(1, Math.round(w * pxD));
+      dustC.height = Math.max(1, Math.round(h * pxD));
+    }
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
     stoneKey = '';
+    plantKey = '';
     return true;
   }
+  let sizeKey = '';
 
   function sunTarget(): [number, number, number] {
     const id = pinPhoto && opts.suns[pinPhoto] ? pinPhoto : (opts.photo() ?? '');
-    const use = opts.suns[id] ? id : WALL_PHOTOS[0];
+    const use = opts.suns[id] ? id : photoNow && opts.suns[photoNow] ? photoNow : WALL_PHOTOS[0];
     photoNow = use;
     const s = opts.suns[use];
     return s ? wallSunVector(s) : [0.7, 0.68, 0.2];
@@ -306,7 +571,7 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
     return false;
   }
 
-  function stepDust(dt: number, p: number, rects: WallRect[]): void {
+  function stepDust(dt: number, rects: WallRect[]): void {
     const stir = pointer.has && !overPhoto(pointer.x, pointer.y, rects);
     const sp = Math.hypot(pointer.vx, pointer.vy);
     for (let i = 0; i < DUST; i++) {
@@ -343,10 +608,29 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
       dx[i] = nx;
       dy[i] = ny;
     }
-    void p;
   }
 
-  function writeMotes(p: number): void {
+  /** How much daylight the air holds at a place in the window (the door's own geometry, as the shader has it). */
+  function airAt(x: number, y: number, p: number, doorX: number, sunUp: number): number {
+    const F = 0.8, EYE = 1.55, HALF = 0.62, TALL = 2.75;
+    const a = Math.pow(clamp01(p / 0.6), 1.6);
+    const dfar = 6.5 * Math.pow(0.0185, a);
+    let open = ss(0.015, 0.4, p);
+    open = open * (0.35 + 0.65 * open);
+    const hx = (F * HALF * open) / dfar, yt = (F * (TALL - EYE)) / dfar, yb = (-F * EYE) / dfar;
+    const qx = (x - doorX) / H, qy = (0.47 * H - y) / H;
+    const day = 0.4 + 0.6 * sunUp;
+    if (Math.abs(qx) < hx && qy < yt && qy > yb) return day;
+    const ox = Math.max(Math.abs(qx) - hx, 0), oy = Math.max(qy - yt, yb - qy, 0);
+    const glow = Math.sqrt(open) / (1 + Math.pow(Math.hypot(ox, oy) / 0.05, 1.5));
+    // the day lying on the floor in front of the door holds dust too
+    const fan = qy <= yb && Math.abs(qx) < hx + (yb - qy) * 0.5 ? 0.75 * open : 0;
+    return Math.max(0.3 * glow, fan, ss(0.393, 0.401, p) * day) * day;
+  }
+
+  function drawDust(p: number, doorX: number, wash: number): void {
+    if (!dgl || !moteP) return;
+    const sunUp = ss(0, 0.035, sunNow[2]);
     let o = 0;
     for (let i = 0; i < DUST; i++) {
       const z = dz[i];
@@ -354,22 +638,75 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
       const tw = 0.55 + 0.45 * Math.sin(t * (0.7 + 1.3 * ((dph[i] * 7.3) % 1)) + dph[i] * 3);
       motes[o++] = dx[i] * 2 - 1;
       motes[o++] = 1 - dy[i] * 2;
-      motes[o++] = (2.0 + 3.8 * z) * px;
-      motes[o++] = (0.50 + 0.50 * z) * tw;
-      motes[o++] = 0;
+      motes[o++] = (1.6 + 3.2 * z) * pxD;
+      motes[o++] = (0.3 + 0.4 * z) * tw * airAt(dx[i] * W, dy[i] * H, p, doorX, sunUp) * (1 - wash);
     }
-    if (CANDLE_STAND_IN) {
-      const cx = (opts.doorX?.() ?? W * 0.5) / W;
-      for (const [fx, fy, size, ph] of CANDLES) {
-        // they fall behind as the eye goes forward, and flicker on their own
-        const spread = 1 + 0.9 * p;
-        const x = cx + (fx - cx) * spread, y = 0.47 + (fy - 0.47) * spread;
-        const fl = 0.78 + 0.14 * Math.sin(t * 7.1 + ph * 3) + 0.08 * Math.sin(t * 12.7 + ph * 5);
-        motes[o++] = x * 2 - 1;
-        motes[o++] = 1 - y * 2;
-        motes[o++] = size * px * (0.9 + 0.1 * fl);
-        motes[o++] = fl;
-        motes[o++] = 1;
+    dgl.viewport(0, 0, dustC.width, dustC.height);
+    dgl.clear(dgl.COLOR_BUFFER_BIT);
+    dgl.bindBuffer(dgl.ARRAY_BUFFER, moteBuf);
+    dgl.bufferSubData(dgl.ARRAY_BUFFER, 0, motes);
+    dgl.drawArrays(dgl.POINTS, 0, DUST);
+  }
+
+  /** Draw one region of the picture and hand it to a 2D canvas: (ox, oy) its top-left in the window in that pass's px. */
+  function region(ctx: CanvasRenderingContext2D, px: number, ox: number, oy: number, w: number, h: number, dxp: number, dyp: number): void {
+    gl!.viewport(0, 0, w, h);
+    gl!.uniform2f(U('uVp'), 0, h);
+    gl!.uniform2f(U('uOrg'), ox, oy);
+    gl!.uniform1f(U('uPx'), px);
+    gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+    ctx.drawImage(glc, 0, glc.height - h, w, h, dxp, dyp, w, h);
+  }
+  function drawQuick(): void {
+    for (let y = 0; y < quick.height; y += glc.height) region(quick2d!, pxQ, 0, y, quick.width, Math.min(glc.height, quick.height - y), 0, y);
+  }
+  function drawStrip(i: number): void {
+    const s = strips[i];
+    region(s.ctx, pxS, 0, s.y0, s.c.width, s.h, 0, 0);
+  }
+
+  /** Where the plants hang and how they lean, at this moment. */
+  function drawPlants(p: number, top: number, scale: number, originX: number, doorX: number, wash: number, now: number): void {
+    // gone early in the wash at the section's foot, before the next section's words come over them
+    const show = ss(0.66, 0.92, p) * (1 - ss(0, 0.3, wash));
+    if (show <= 0.001) {
+      if (svg.style.visibility !== 'hidden') svg.style.visibility = 'hidden';
+      plantKey = '';
+      return;
+    }
+    if (svg.style.visibility !== 'visible') svg.style.visibility = 'visible';
+    const zoom = 1.75 + (1 - 1.75) * sm(clamp01(p / 0.72));
+    const sunUp = ss(0, 0.035, sunNow[2]);
+    const key = `${show.toFixed(3)},${top.toFixed(4)},${scale.toFixed(3)},${Math.round(originX)},${Math.round(doorX)},${zoom.toFixed(4)},${sunNow.map((v) => v.toFixed(3))},${W},${H}`;
+    if (key !== plantKey) {
+      plantKey = key;
+      svg.style.opacity = show.toFixed(3);
+      // in open shade the leaves lose the sun
+      svg.style.filter = sunUp < 0.99 ? `brightness(${(0.62 + 0.38 * sunUp).toFixed(2)}) saturate(${(0.8 + 0.2 * sunUp).toFixed(2)})` : '';
+      const zx = doorX, zy = 0.47 * H;
+      const mm = scale / 1000 / zoom;
+      for (const tf of tufts) {
+        const x = zx + (originX + tf.x * scale - zx) / zoom, y = zy + ((top - tf.y) * scale - zy) / zoom;
+        const on = x > -0.8 * scale && x < W + 0.8 * scale && y > -0.2 * scale && y < H + 0.9 * scale;
+        tf.g.style.display = on ? '' : 'none';
+        tf.shade.style.display = on && sunUp > 0.01 ? '' : 'none';
+        if (!on) continue;
+        tf.g.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${mm.toFixed(5)})`);
+        // the tuft's shadow on the stone: it stands 3 cm and more off the face, and the sun rakes
+        const off = (30 * mm) / Math.max(sunNow[2], 0.12);
+        tf.shade.setAttribute('transform', `translate(${(-sunNow[0] * off).toFixed(2)} ${(sunNow[1] * off).toFixed(2)})`);
+        tf.shade.style.opacity = (0.34 * sunUp).toFixed(2);
+      }
+    }
+    // the stir: each stem turns a degree or two about its root on the scene's clock
+    if (still || now - plantAt > 45) {
+      plantAt = now;
+      for (const tf of tufts) {
+        if (tf.g.style.display === 'none') continue;
+        for (const s of tf.stems) {
+          const a = still && pinT === null ? 0 : s.amp * (Math.sin(t * s.w1 + s.ph) + 0.45 * Math.sin(t * s.w2 + 2.1 * s.ph));
+          s.el.setAttribute('transform', `rotate(${a.toFixed(2)})`);
+        }
       }
     }
   }
@@ -383,10 +720,9 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
     const pr = opts.progress();
     let p = pinP ?? pr.passage;
     let descent = pinDescent ?? pr.descent;
-    if (reduce.matches && pinP === null) p = 1;
-    if (reduce.matches && pinDescent === null) descent = 0;
-    p = Math.min(1, Math.max(0, p));
-    descent = Math.min(1, Math.max(0, descent));
+    p = clamp01(p);
+    descent = clamp01(descent);
+    const wash = clamp01(pr.wash ?? 0);
     const rects = opts.calm();
 
     // the clock
@@ -396,7 +732,7 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
         const steps = Math.min(1200, Math.ceil(pinT / 0.05));
         for (let i = 0; i < steps; i++) {
           t += pinT / steps;
-          stepDust(pinT / steps, p, rects);
+          stepDust(pinT / steps, rects);
         }
         t = pinT;
       }
@@ -407,7 +743,7 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
       const dsc = sy - lastScroll;
       lastScroll = sy;
       if (dsc !== 0) for (let i = 0; i < DUST; i++) { let ny = dy[i] - (dsc * (0.10 + 0.35 * dz[i])) / H; ny -= Math.floor(ny); dy[i] = ny; }
-      stepDust(dt, p, rects);
+      stepDust(dt, rects);
       pointer.vx *= Math.exp(-6 * dt);
       pointer.vy *= Math.exp(-6 * dt);
     }
@@ -437,65 +773,76 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
       if (pool.k < 0.004) pool.k = 0;
     }
 
-    // the calm band: from the top of the first photograph to the bottom of the last
-    let cTop = 1, cBot = 0;
-    if (rects.length) {
-      cTop = Infinity; cBot = -Infinity;
-      for (const r of rects) { cTop = Math.min(cTop, r.top); cBot = Math.max(cBot, r.bottom); }
+    // the photographs' rows: rectangles that overlap in height are one row; the stone is calmer beside each
+    const bands: [number, number][] = [];
+    for (const r of [...rects].sort((a, b) => a.top - b.top)) {
+      const b = bands[bands.length - 1];
+      if (b && r.top < b[1] + 40) b[1] = Math.max(b[1], r.bottom);
+      else bands.push([r.top, r.bottom]);
     }
+    const near = bands.filter((b) => b[1] > -0.3 * H && b[0] < 1.3 * H).slice(0, 2);
+    const cA = near[0] ?? [1, 0], cB = near[1] ?? [1, 0];
 
-    const top = VIEW_TOP - VIEW_TRAVEL * descent;
     const scale = H / WALL_METRES_PER_SCREEN;
-    const originX = opts.anchorX?.() ?? Math.min(W * 0.3, 340);
+    // the tall course's lower joint lies just under the rail's text; its upper joint is raised above the window
+    const jointY = Math.min(0.78 * H, Math.max(0.5 * H, (opts.textBottom?.() ?? 0.515 * H) + 46));
+    const top = Math.round((WALL_COURSES[TALL_COURSE] + jointY / scale) * scale * pxS) / (scale * pxS);
+    const lift = Math.min(3.5, Math.max(WALL_COURSES[TALL_COURSE + 1] - WALL_COURSES[TALL_COURSE], top + 0.14 - WALL_COURSES[TALL_COURSE])) - (WALL_COURSES[TALL_COURSE + 1] - WALL_COURSES[TALL_COURSE]);
+    for (let i = 0; i < courses.length; i++) courses[i] = WALL_COURSES[i] + (i > TALL_COURSE ? lift : 0);
+    // the walk along the Wall, in whole device pixels, never so far that the long stone leaves the rail
+    const anchor = opts.anchorX?.() ?? Math.min(W * 0.3, 340);
+    const walk = Math.max(0, Math.min(WALK * W, anchor + LONG_STONE[1] * scale - (opts.textRight?.() ?? anchor) - 0.2 * scale));
+    const originX = Math.round((anchor - walk * descent) * pxS) / pxS;
+    // one texel of the grain to one pixel of the sharp pass (at the mip level nearest the scale it was made for)
+    const perM = scale * pxS;
+    const texLod = Math.max(0, Math.round(Math.log2(667 / perM)));
+    const texM = 1024 / 2 ** texLod / perM;
     const doorX = opts.doorX?.() ?? W * 0.5;
+    pNow = p;
+    topNow = top;
     const r3 = (n: number) => Math.round(n * 1000) / 1000;
-    const key = [canvas.width, canvas.height, r3(p * 4), r3(top), sunNow.map(r3), Math.round(pool.x), Math.round(pool.y), r3(pool.k), Math.round(cTop), Math.round(cBot), Math.round(originX), Math.round(doorX)].join(',');
-    gl!.viewport(0, 0, canvas.width, canvas.height);
-    gl!.disable(gl!.BLEND);
-    gl!.bindVertexArray(quadVao);
-    gl!.bindBuffer(gl!.ARRAY_BUFFER, quad);
+    const key = [W, H, pxQ, pxS, loaded, r3(p * 4), top.toFixed(5), lift.toFixed(3), originX.toFixed(2), sunNow.map(r3), Math.round(pool.x), Math.round(pool.y), r3(pool.k), cA.map(Math.round), cB.map(Math.round), Math.round(doorX), r3(wash)].join(',');
     if (key !== stoneKey) {
       stoneKey = key;
-      gl!.bindFramebuffer(gl!.FRAMEBUFFER, fbo);
-      gl!.useProgram(stoneP);
-      gl!.vertexAttribPointer(aStone, 2, gl!.FLOAT, false, 0, 0);
-      gl!.uniform2f(U(stoneP!, 'uRes'), canvas.width, canvas.height);
-      gl!.uniform1f(U(stoneP!, 'uPx'), px);
-      gl!.uniform2f(U(stoneP!, 'uView'), W, H);
-      gl!.uniform1f(U(stoneP!, 'uP'), p);
-      gl!.uniform1f(U(stoneP!, 'uTop'), top);
-      gl!.uniform1f(U(stoneP!, 'uScale'), scale);
-      gl!.uniform1f(U(stoneP!, 'uOriginX'), originX);
-      gl!.uniform1f(U(stoneP!, 'uDoorX'), doorX);
-      gl!.uniform3f(U(stoneP!, 'uSun'), sunNow[0], sunNow[1], sunNow[2]);
-      gl!.uniform4f(U(stoneP!, 'uPool'), pool.x, pool.y, pool.k, 0);
-      gl!.uniform2f(U(stoneP!, 'uCalm'), cTop, cBot);
-      gl!.uniform1fv(U(stoneP!, 'uCourses[0]'), new Float32Array(WALL_COURSES));
-      gl!.uniform2f(U(stoneP!, 'uLong'), LONG_STONE[0], LONG_STONE[1]);
-      gl!.drawArrays(gl!.TRIANGLES, 0, 3);
-      gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
+      changedAt = now;
+      const day = opts.day?.() ?? [0.89, 0.85, 0.78];
+      gl!.uniform2f(U('uView'), W, H);
+      gl!.uniform1f(U('uP'), p);
+      gl!.uniform1f(U('uTop'), top);
+      gl!.uniform1f(U('uScale'), scale);
+      gl!.uniform1f(U('uOriginX'), originX);
+      gl!.uniform1f(U('uDoorX'), doorX);
+      gl!.uniform3f(U('uSun'), sunNow[0], sunNow[1], sunNow[2]);
+      gl!.uniform4f(U('uPool'), pool.x, pool.y, pool.k, 0);
+      gl!.uniform4f(U('uCalm'), cA[0], cA[1], 0, 0);
+      gl!.uniform4f(U('uCalm2'), cB[0], cB[1], 0, 0);
+      gl!.uniform1fv(U('uCourses[0]'), courses);
+      gl!.uniform2f(U('uLong'), LONG_STONE[0], LONG_STONE[1]);
+      gl!.uniform2f(U('uTex'), texM, texLod);
+      gl!.uniform1f(U('uWash'), wash);
+      gl!.uniform3f(U('uDay'), day[0], day[1], day[2]);
+      if (dual && still) {
+        // the still frame: sharp at once
+        for (let i = 0; i < strips.length; i++) drawStrip(i);
+        sharpNext = -1;
+        if (!sharpShown) { sharpBox.style.visibility = 'visible'; sharpShown = true; }
+      } else {
+        drawQuick();
+        if (sharpShown) { sharpBox.style.visibility = 'hidden'; sharpShown = false; }
+        sharpNext = dual ? 0 : -1;
+      }
+    } else if (sharpNext >= 0 && now - changedAt > SETTLE_MS) {
+      // still for a moment: the sharp pass, a strip a frame
+      drawStrip(sharpNext++);
+      if (sharpNext >= strips.length) {
+        sharpNext = -1;
+        sharpBox.style.visibility = 'visible';
+        sharpShown = true;
+      }
     }
-    gl!.useProgram(blitP);
-    gl!.vertexAttribPointer(aBlit, 2, gl!.FLOAT, false, 0, 0);
-    gl!.activeTexture(gl!.TEXTURE0);
-    gl!.bindTexture(gl!.TEXTURE_2D, tex);
-    gl!.uniform1i(U(blitP!, 'uTex'), 0);
-    gl!.uniform2f(U(blitP!, 'uRes'), canvas.width, canvas.height);
-    gl!.drawArrays(gl!.TRIANGLES, 0, 3);
 
-    writeMotes(p);
-    gl!.useProgram(moteP);
-    gl!.bindVertexArray(moteVao);
-    gl!.bindBuffer(gl!.ARRAY_BUFFER, moteBuf);
-    gl!.bufferSubData(gl!.ARRAY_BUFFER, 0, motes);
-    gl!.uniform1i(U(moteP!, 'uTex'), 0);
-    const cs = Math.min(1, Math.max(0, (p - 0.03) / 0.3));
-    gl!.uniform1f(U(moteP!, 'uCandle'), 1 - cs * cs * (3 - 2 * cs));
-    gl!.enable(gl!.BLEND);
-    gl!.blendFunc(gl!.ONE, gl!.ONE);
-    gl!.drawArrays(gl!.POINTS, 0, total);
-    gl!.disable(gl!.BLEND);
-    gl!.bindVertexArray(null);
+    drawDust(p, doorX, wash);
+    drawPlants(p, top, scale, originX, doorX, wash, now);
 
     if (opts.reportFrames && !still && dt > 0) gov.frame(dt * 1000, now);
   }
@@ -529,7 +876,7 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
   const onLeave = () => { pointer.has = false; };
   const onScroll = () => kick();
   const onVis = () => { last = 0; kick(); };
-  const onTier = () => { stoneKey = ''; kick(); };
+  const onTier = () => { sizeKey = ''; stoneKey = ''; kick(); };
   window.addEventListener('pointermove', onMove, { passive: true });
   document.documentElement.addEventListener('pointerleave', onLeave);
   window.addEventListener('blur', onLeave);
@@ -541,9 +888,19 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
   kick();
 
   return {
-    canvas,
-    render: () => { stoneKey = ''; if (still) draw(performance.now()); else kick(); },
-    state: () => ({ megapixels: (canvas.width * canvas.height) / 1e6, sun: [sunNow[0], sunNow[1], sunNow[2]], tier: gov.tier, still, photo: photoNow }),
+    canvas: quick,
+    render: () => { stoneKey = ''; plantKey = ''; if (still) draw(performance.now()); else kick(); },
+    state: () => ({
+      megapixels: [(quick.width * quick.height) / 1e6, ...strips.map((s) => (s.c.width * s.c.height) / 1e6), (dustC.width * dustC.height) / 1e6],
+      pxPerCss: sharpShown ? pxS : pxQ,
+      sharp: sharpShown,
+      sun: [sunNow[0], sunNow[1], sunNow[2]],
+      tier: gov.tier,
+      still,
+      photo: photoNow,
+      p: pNow,
+      top: topNow,
+    }),
     destroy() {
       destroyed = true;
       if (raf) cancelAnimationFrame(raf);
@@ -554,7 +911,125 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
       window.removeEventListener('resize', onScroll);
       document.removeEventListener('visibilitychange', onVis);
       reduce.removeEventListener('change', onTier);
-      canvas.remove();
+      for (const tex of textures) gl.deleteTexture(tex);
+      for (const el of [quick, sharpBox, svg, dustC]) el.remove();
     },
+  };
+}
+
+// ---- in the room ------------------------------------------------------------------------------------------------------
+
+/** "oklch(...)" or any CSS colour as sRGB 0..1. */
+function cssRgb(css: string): [number, number, number] | null {
+  const c = document.createElement('canvas');
+  c.width = c.height = 1;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  if (!x || !css) return null;
+  x.fillStyle = '#000';
+  x.fillStyle = css;
+  x.fillRect(0, 0, 1, 1);
+  const d = x.getImageData(0, 0, 1, 1).data;
+  return [d[0] / 255, d[1] / 255, d[2] / 255];
+}
+
+/**
+ * The Wall's ground in the room (_light.ts): the door passage in the gap before #western-wall, taking over from the
+ * candle ground as that gutters, then the stone behind the section's rows to its foot.
+ */
+export function wallGround(ctx: LightContext): LightHandle {
+  const section = ctx.section('western-wall');
+  const gap = section?.previousElementSibling as HTMLElement | null;
+  const none: LightHandle = { relayout() {}, destroy() {} };
+  if (!section || !gap || !gap.matches('[data-ground-gap]')) return none;
+  const title = gap.querySelector<HTMLElement>('[data-hc-title]');
+  const column = ctx.room.querySelector<HTMLElement>('.scroll');
+  let suns: Record<string, WallSun> = {};
+  try { suns = JSON.parse(title?.dataset.suns ?? '{}'); } catch { /* the stone is then lit by the default sun */ }
+  const day = cssRgb(getComputedStyle(ctx.room).getPropertyValue('--day-ground').trim());
+
+  // the page's boxes, read when they move and never in a frame
+  let geo = { gapTop: 0, gapH: 1, secTop: 0, secBottom: 1, anchorX: 0, doorX: 0, textBottom: 0, textRight: 0, photos: [] as WallRect[], vh: 1 };
+  const read = () => {
+    const g = ctx.doc(gap), s = ctx.doc(section);
+    const vh = window.innerHeight;
+    const col = column ? ctx.doc(column) : { left: 0, right: window.innerWidth, top: 0, bottom: 0 };
+    const rail = ctx.railText().filter((r) => r.bottom < 0.66 * vh);
+    geo = {
+      gapTop: g.top,
+      gapH: g.bottom - g.top,
+      secTop: s.top,
+      secBottom: s.bottom,
+      anchorX: title ? ctx.doc(title).left - window.scrollX : col.left + 24,
+      doorX: (col.left + col.right) / 2 - window.scrollX,
+      // the rail's text as it stands with a caption of the usual length (not read again when a caption changes)
+      textBottom: Math.max(0.515 * vh, ...rail.map((r) => r.bottom)),
+      textRight: Math.max(col.left - window.scrollX, ...rail.map((r) => r.right)),
+      photos: ctx.photos('western-wall'),
+      vh,
+    };
+    // where the room may change its ground and inks: under the dazzle (ground.ts reads this off the gap; the inks
+    // flip a little way into its 6% ease, about 0.62 of it for a dark night ground and this day ground)
+    gap.dataset.swap = ((INK_AT - 0.5) / (geo.gapH / vh) - 0.037).toFixed(4);
+  };
+  read();
+  const screens = () => (window.scrollY + geo.vh - geo.gapTop) / geo.vh;
+  const G = () => geo.gapH / geo.vh;
+  let on = false;
+  let blend = '';
+  const sync = () => {
+    const s = screens();
+    const now = s > 0 && window.scrollY < geo.secBottom - 0.2 * geo.vh;
+    if (now !== on) {
+      on = now;
+      ctx.host.style.display = on ? '' : 'none';
+    }
+    // laid over the candle ground as light while that still burns; the whole picture after
+    const b = s < SCREEN_UNTIL ? 'screen' : 'normal';
+    if (b !== blend) {
+      blend = b;
+      ctx.host.style.mixBlendMode = b;
+    }
+    if (title) {
+      const k = on ? wallTitleK(s, G()) : 0;
+      const str = k.toFixed(3);
+      if (title.style.getPropertyValue('--pt-k') !== str) {
+        title.style.setProperty('--pt-k', str);
+        title.style.visibility = k > 0.004 ? 'visible' : 'hidden';
+      }
+    }
+    return s;
+  };
+  ctx.host.style.display = 'none';
+  ctx.host.style.background = '#000';
+  const wall = mountWall(ctx.host, {
+    progress: () => {
+      const s = sync();
+      const y = window.scrollY;
+      return {
+        passage: passageAt(s),
+        descent: (y + geo.vh - geo.secTop) / Math.max(1, geo.secBottom - geo.secTop),
+        wash: ss(0, 1, (y + geo.vh - geo.secBottom) / (WASH * geo.vh)),
+      };
+    },
+    photo: () => ctx.room.dataset.active ?? null,
+    calm: () => {
+      const y = window.scrollY, x = window.scrollX;
+      return geo.photos.map((r) => ({ left: r.left - x, top: r.top - y, right: r.right - x, bottom: r.bottom - y })).filter((r) => r.bottom > -geo.vh && r.top < 2 * geo.vh);
+    },
+    suns,
+    anchorX: () => geo.anchorX,
+    textBottom: () => geo.textBottom,
+    textRight: () => geo.textRight,
+    doorX: () => geo.doorX,
+    day: day ? () => day : undefined,
+    active: () => { sync(); return on; },
+  });
+  const onScroll = () => sync();
+  window.addEventListener('scroll', onScroll, { passive: true });
+  sync();
+  return {
+    relayout() { read(); sync(); wall.render(); },
+    onScreen: () => on && !wall.state().still,
+    destroy() { window.removeEventListener('scroll', onScroll); wall.destroy(); },
   };
 }
