@@ -1,0 +1,196 @@
+---
+// Lab: the photography homepage's globe (photography/_home/_Globe.astro and _globe.ts), alone, at the size and in
+// the place it has in the rail: a rail-wide dark column beside a neutral dark area. It plays the stage's seven places
+// on the stage's timing (9 s on the first, then 6 s each), so the turn can be judged in motion; the buttons jump to
+// any place and stop the play.
+//
+//   ?place=<id>     pins a place (any id in _home.ts PLACES, "vienna" included); nothing plays
+//   ?still=1        stops all motion: nothing plays, a button jumps with no turn
+//   ?accent=<css>   the accent (the dot and the arc); default the rooms' cream
+//   ?ground=<css>   the rail's ground (any CSS background)
+//   ?beside=<url>   a photograph in the area beside the rail, to judge the globe next to one
+//   ?centre=<lat>,<lon>   the globe alone, centred on that point (north up), with one dot there: the land at any turn
+//
+// Only a place's id, name, lat and lon and a stage entry's place id are read from _home.ts.
+import Globe from '../photography/_home/_Globe.astro';
+import { PLACES, STAGE } from '../photography/_home/_home';
+
+/** Places off the semester: they have no faint dot of their own. */
+const OFF_SEMESTER = ['wyoming', 'australia'];
+const ORIGIN = 'vienna';
+const places = PLACES.map((p) => ({ id: p.id as string, name: p.name, lat: p.lat, lon: p.lon, dot: p.id !== ORIGIN && !OFF_SEMESTER.includes(p.id) }));
+const stage = STAGE.map((s) => s.place as string);
+const others = places.filter((p) => !stage.includes(p.id));
+const nameOf = (id: string) => places.find((p) => p.id === id)?.name ?? id;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Globe (lab)</title>
+  </head>
+  <body>
+    <div class="lab" data-lab data-stage={JSON.stringify(stage)}>
+      <aside class="rail" data-rail>
+        <Globe places={places} origin={ORIGIN} place={stage[0]} />
+      </aside>
+      <main class="beside">
+        <div class="controls" role="group" aria-label="Place">
+          <button type="button" data-play aria-pressed="false">Play</button>
+          {stage.map((id) => <button type="button" data-go={id}>{nameOf(id)}</button>)}
+          <span class="controls__gap" aria-hidden="true"></span>
+          {others.map((p) => <button type="button" class="minor" data-go={p.id}>{p.name}</button>)}
+        </div>
+        <img class="beside__photo" data-beside alt="" hidden />
+      </main>
+    </div>
+
+    <script>
+      import { globeOptions, mountGlobe } from '../photography/_home/_globe';
+
+      const q = new URLSearchParams(location.search);
+      const lab = document.querySelector<HTMLElement>('[data-lab]')!;
+      const rail = lab.querySelector<HTMLElement>('[data-rail]')!;
+      const host = lab.querySelector<HTMLElement>('[data-globe]')!;
+      const stage: string[] = JSON.parse(lab.dataset.stage!);
+      const still = q.get('still') === '1';
+      const pinned = q.get('place');
+      if (q.get('accent')) host.style.setProperty('--accent', q.get('accent'));
+      if (q.get('ground')) rail.style.background = q.get('ground')!;
+      const beside = lab.querySelector<HTMLImageElement>('[data-beside]')!;
+      if (q.get('beside')) {
+        beside.src = q.get('beside')!;
+        beside.hidden = false;
+      }
+
+      const centre = q.get('centre')?.split(',').map(Number);
+      const options = centre ? { places: [{ id: 'centre', name: '', lat: centre[0], lon: centre[1] }], origin: 'centre' } : globeOptions(host);
+      const globe = mountGlobe(host, { ...options, place: pinned ?? options.place, still });
+
+      const buttons = [...lab.querySelectorAll<HTMLButtonElement>('[data-go]')];
+      const play = lab.querySelector<HTMLButtonElement>('[data-play]')!;
+      let at = pinned ?? stage[0];
+      let timer = 0;
+      const mark = () => buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.go === at)));
+      const go = (id: string) => {
+        at = id;
+        globe.setPlace(id);
+        mark();
+      };
+      // the stage's timing: 9 s on its first place, 6 s on each of the others
+      const wait = () => (at === stage[0] ? 9000 : 6000);
+      const stop = () => {
+        clearTimeout(timer);
+        timer = 0;
+        play.setAttribute('aria-pressed', 'false');
+      };
+      const start = () => {
+        stop();
+        play.setAttribute('aria-pressed', 'true');
+        const next = () => {
+          go(stage[(stage.indexOf(at) + 1) % stage.length]);
+          timer = window.setTimeout(next, wait());
+        };
+        timer = window.setTimeout(next, stage.includes(at) ? wait() : 0);
+      };
+      buttons.forEach((b) =>
+        b.addEventListener('click', () => {
+          stop();
+          go(b.dataset.go!);
+        }),
+      );
+      play.addEventListener('click', () => (timer ? stop() : start()));
+      mark();
+      if (!pinned && !still && !centre) start();
+      // for the checks: the handle, and the play's switch
+      Object.assign(window, { __globe: globe, __globeLab: { go, start, stop } });
+    </script>
+
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #0c0d0e;
+      }
+      .lab {
+        --rail: clamp(260px, 24vw, 340px);
+        --ink: #ebe7e0;
+        --ink-muted: #a8a39a;
+        display: grid;
+        grid-template-columns: var(--rail) minmax(0, 1fr);
+        /* taller than the window, so a touch that starts on the globe can be seen to scroll the page */
+        min-height: 150vh;
+        color: var(--ink);
+        font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+      }
+      .rail {
+        box-sizing: border-box;
+        min-width: 0;
+        /* the globe sits where it will in the rail: under a title, a sentence and seven names */
+        padding: 380px 28px 28px;
+        background: linear-gradient(#07130f, #0b1413 40%, #10151a 70%, #0d0f12);
+      }
+      .beside {
+        position: relative;
+        min-width: 0;
+        background: #0c0d0e;
+      }
+      .beside__photo {
+        display: block;
+        width: 100%;
+        height: 100vh;
+        object-fit: cover;
+        object-position: left center;
+      }
+      .beside__photo[hidden] {
+        display: none;
+      }
+      .controls {
+        position: absolute;
+        z-index: 2;
+        top: 20px;
+        left: 24px;
+        right: 24px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .controls__gap {
+        flex-basis: 100%;
+      }
+      .controls button {
+        font: inherit;
+        font-size: 12px;
+        padding: 4px 10px;
+        border: 1px solid rgb(235 231 224 / 0.3);
+        border-radius: 3px;
+        background: rgb(12 13 14 / 0.6);
+        color: var(--ink);
+        cursor: pointer;
+      }
+      .controls button.minor {
+        color: var(--ink-muted);
+      }
+      .controls button[aria-pressed='true'] {
+        background: var(--ink);
+        color: #111;
+      }
+      @media (max-width: 959px) {
+        .lab {
+          grid-template-columns: minmax(0, 1fr);
+          grid-template-rows: auto 1fr;
+        }
+        .rail {
+          padding: 96px 28px 28px;
+        }
+        .controls {
+          position: static;
+          padding: 20px 24px;
+        }
+      }
+    </style>
+  </body>
+</html>

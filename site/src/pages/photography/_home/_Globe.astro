@@ -1,0 +1,89 @@
+---
+// The rail's instrument on the photography homepage's first screen: a small globe that turns to the place of the
+// cover on the stage, draws the great circle there from Vienna and, under it, gives the distance in a straight line
+// (brief: docs/photography-run/homepage.md). This file is the figure and its styles; the drawing, the turn and the
+// pointer are _globe.ts, which the cover stage mounts:
+//
+//   import { mountGlobe } from './_globe';
+//   const globe = mountGlobe(document.querySelector('[data-globe]'));   // the places below are read off the figure
+//   globe.setPlace('australia');
+//
+// The places are passed in (id, name, lat, lon, and `dot` for the ones that show as faint dots at all times), so the
+// globe knows nothing about the stage. The accent (the place's dot and the arc) is the custom property --accent on
+// the figure or anything above it; without one it is the rooms' cream.
+//
+// The figure fits the rail's 284 px column in 284 x 277 px (the globe 250 px across) and scales down with the rail.
+// The line under it is written here for the first place, so it is there before any script runs.
+import { straightLine, straightLineWords, type GlobeOptions, type GlobePlace } from './_globe';
+
+interface Props {
+  places: GlobePlace[];
+  /** the id of the place every line starts from */
+  origin?: string;
+  /** the place shown first */
+  place?: string;
+}
+const { places, origin = 'vienna', place = origin } = Astro.props;
+const from = places.find((p) => p.id === origin);
+const at = places.find((p) => p.id === place);
+if (!from || !at) throw new Error(`_Globe: no place "${from ? place : origin}" among the places passed in`);
+
+const r = (n: number) => Math.round(n * 1e4) / 1e4;
+const options: GlobeOptions = {
+  origin,
+  place,
+  places: places.map((p) => ({ id: p.id, name: p.name, lat: r(p.lat), lon: r(p.lon), ...(p.dot ? { dot: true } : {}) })),
+};
+const mi = at === from ? '' : straightLine(from, at);
+---
+
+<figure
+  class="globe"
+  data-globe={JSON.stringify(options)}
+  aria-label={mi ? `Globe: ${at.name}, ${mi.replace(/ mi$/, ' miles')}${straightLineWords(from)}` : `Globe: ${at.name}`}
+>
+  <canvas class="globe__canvas" aria-hidden="true"></canvas>
+  <figcaption class="globe__read" data-globe-read style={mi ? undefined : 'opacity:0'}>
+    <span class="globe__num" data-globe-num>{mi}</span><span data-globe-words>{mi ? straightLineWords(from) : ''}</span>
+  </figcaption>
+</figure>
+
+<style>
+  .globe {
+    margin: 0;
+    display: grid;
+    gap: 5px;
+    max-width: 284px;
+  }
+  .globe__canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 284 / 256;
+    /* a vertical touch scrolls the page; a sideways one turns the globe */
+    touch-action: pan-y;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .globe[data-dragging] .globe__canvas {
+    cursor: grabbing;
+  }
+  .globe__read {
+    min-height: 1.45em;
+    font: 400 11px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--ink-muted, #a8a39a);
+    transition: opacity 320ms ease;
+  }
+  .globe__num {
+    color: var(--ink, #ebe7e0);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .globe__read {
+      transition: none;
+    }
+  }
+</style>
