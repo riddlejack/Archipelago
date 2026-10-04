@@ -43,32 +43,39 @@ export interface Seg {
   tleg?: boolean;
   thorax?: boolean;
 }
-/** Rear to front: ten abdominal segments (A10 the last), then the thorax. */
+/** Rear to front: ten abdominal segments (A10 the last), then the thorax. The pitches and radii are the photograph's
+ * posture seen from the side: the back climbs from a low, tapering rear to its highest over A3 to A1 (about a third
+ * of his length above the twig), and the thorax curls over and down from there, so the head hangs just clear of the
+ * twig with the true legs bunched behind it. The gait only ever adds to this. */
 export const SEGS: readonly Seg[] = [
-  { name: 'A10', len: 6.6, r: 6.4, pitch: 38 },
-  { name: 'A9', len: 5.9, r: 8.2, pitch: 24 },
-  { name: 'A8', len: 7.6, r: 9.5, pitch: 12 },
-  { name: 'A7', len: 8.1, r: 10.4, pitch: 6 },
-  { name: 'A6', len: 8.5, r: 11.1, pitch: 4, proleg: true },
-  { name: 'A5', len: 8.6, r: 11.7, pitch: 4, proleg: true },
-  { name: 'A4', len: 8.7, r: 12.3, pitch: 4, proleg: true },
-  { name: 'A3', len: 8.8, r: 13.0, pitch: 5, proleg: true },
-  { name: 'A2', len: 8.9, r: 13.9, pitch: 6 },
-  { name: 'A1', len: 8.8, r: 14.8, pitch: 3 },
-  { name: 'T3', len: 7.4, r: 15.3, pitch: -15, tleg: true, thorax: true },
-  { name: 'T2', len: 6.4, r: 13.8, pitch: -40, tleg: true, thorax: true },
-  { name: 'T1', len: 5.4, r: 10.6, pitch: -60, tleg: true, thorax: true },
+  { name: 'A10', len: 6.6, r: 5.8, pitch: 36 },
+  { name: 'A9', len: 5.9, r: 7.5, pitch: 23 },
+  { name: 'A8', len: 7.6, r: 8.9, pitch: 13 },
+  { name: 'A7', len: 8.1, r: 9.9, pitch: 8 },
+  { name: 'A6', len: 8.5, r: 10.7, pitch: 5, proleg: true },
+  { name: 'A5', len: 8.6, r: 11.4, pitch: 5, proleg: true },
+  { name: 'A4', len: 8.7, r: 12.0, pitch: 5, proleg: true },
+  { name: 'A3', len: 8.8, r: 12.6, pitch: 5, proleg: true },
+  { name: 'A2', len: 8.9, r: 13.1, pitch: 5 },
+  { name: 'A1', len: 8.8, r: 13.4, pitch: 0 },
+  { name: 'T3', len: 7.4, r: 12.9, pitch: -20, tleg: true, thorax: true },
+  { name: 'T2', len: 6.4, r: 11.3, pitch: -44, tleg: true, thorax: true },
+  { name: 'T1', len: 5.4, r: 9.0, pitch: -62, tleg: true, thorax: true },
 ];
 export const N = SEGS.length;
-export const HEAD = { len: 3.3, r: 4.7, pitch: -70 };
-/** The belly is flatter than the back, and under the hunched thorax there is little of it: the share of the
- * half-height that lies below the spine, at each joint (rear tip to the neck). */
+export const HEAD = { len: 3.0, r: 4.0, pitch: -58 };
+/** The belly is flatter than the back; it lifts clear of the twig under A2 and A1 (the arch between the first
+ * prolegs and the true legs) and comes down again under the thorax, where the legs are: the share of the half-height
+ * that lies below the spine, at each joint (rear tip to the neck). */
 export const BELLY = 0.9;
-const BELLY_J = [0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.94, 0.94, 0.9, 0.76];
+const BELLY_J = [0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.84, 0.7, 0.96, 1.18, 1.08, 0.8];
 /** The belly's share at `a` along segment `i`. */
 export const bellyAt = (i: number, a: number) => lerp(BELLY_J[i], BELLY_J[i + 1], a);
+/** Where each true leg stands on the twig (T3, T2, T1), from the middle of its segment: bunched under the hunched
+ * thorax, behind the head. */
+const TFOOT = [-2.0, -4.2, -4.0];
 /** The belly's clearance over the twig under the middle segments. */
-const CLEAR = 4.7;
+const CLEAR = 5.8;
 
 // ---- the body at rest ----
 const REST: Pt[] = [];
@@ -151,6 +158,8 @@ export interface PoseIn {
   vigor?: number;
   /** the lifted front legs paddling: a phase in radians, or null when they are held still */
   paddle?: number | null;
+  /** how hard they paddle, 0..1 (an act brings it in and takes it out gently); 1 if not given */
+  paddleAmp?: number;
 }
 export const REST_POSE_IN: PoseIn = { wave: -1, stride: STRIDE, lift: 0, lean: 0, nod: 0, reach: 0, ripple: null };
 
@@ -179,6 +188,10 @@ export interface Pose {
   tlegs: Leg[];
   /** how far the front end is off the twig, 0..1 (legs and knobs read it) */
   lifted: number;
+  /** each segment's share of a ripple passing through it, 0..1 (the knobs on its back tip forward as it goes by) */
+  flick: number[];
+  /** the paddle's phase and strength while the front legs paddle (the big knobs wag in time), or null */
+  wag: { at: number; amp: number } | null;
   /** the body's box, with room for knobs and bristles */
   box: { x0: number; y0: number; x1: number; y1: number };
 }
@@ -212,12 +225,15 @@ export function computePose(q: PoseIn): Pose {
     R.push(SEGS[i].r * clamp(Math.pow(l / SEGS[i].len, -0.5), 0.95, i >= 9 ? 1.07 : 1.15));
   }
   // 3. a ripple: a swell running from the head to the tail, the body where it is
+  const flick: number[] = [];
+  for (let i = 0; i < N; i++) flick.push(0);
   if (q.ripple !== null) {
     for (let i = 0; i < N; i++) {
       const s = sigmaOf((REST[i][0] + REST[i + 1][0]) / 2);
       const d = (s - q.ripple) / 0.13;
       const pulse = Math.exp(-d * d);
       R[i] *= 1 + (i >= 9 ? 0.1 : 0.2) * pulse;
+      flick[i] = pulse;
     }
     for (let i = 1; i <= N; i++) {
       const d = (sigmaOf(REST[i][0]) - q.ripple) / 0.13;
@@ -260,7 +276,7 @@ export function computePose(q: PoseIn): Pose {
     nrm.push([-t[1], t[0]]);
     if (i === 0) rc.push(3.2);
     else if (i === N) rc.push(6.2);
-    else rc.push(Math.min(R[i - 1], R[i]) * 0.885);
+    else rc.push(Math.min(R[i - 1], R[i]) * 0.865);
   }
 
   // 6. the legs. A foot is under its segment and moves only while its segment's swing carries it.
@@ -280,14 +296,16 @@ export function computePose(q: PoseIn): Pose {
   for (let i = 0; i < N; i++) {
     if (!SEGS[i].tleg) continue;
     const mid: Pt = [(C[i][0] + C[i + 1][0]) / 2, (C[i][1] + C[i + 1][1]) / 2];
-    const x0 = (REST[i][0] + REST[i + 1][0]) / 2 + 1.6 + (i - 10) * 0.5;
-    const p = walking ? swingAt(sigmaOf(x0 - 1.6), q.wave) : 0;
+    // (its foot is under its hip, behind the head; its turn in the wave is its segment's, as before)
+    const at = (REST[i][0] + REST[i + 1][0]) / 2 + (i - 10) * 0.5;
+    const x0 = at + TFOOT[i - 10];
+    const p = walking ? swingAt(sigmaOf(at), q.wave) : 0;
     const off = Math.max(liftOf(p) * amt, liftedFront);
     // gripping: on the twig ahead of its hip; lifted: held under the body, pointing forward and down
     const down: Pt = [x0 + (walking ? q.stride * carry(p) : 0) + 1.4 * liftOf(p) * amt, liftOf(p) * amt * 2.6];
     const held: Pt = [mid[0] - nrm[i][0] * (R[i] * bellyAt(i, 0.5) + 3.0) + 2.4 * Math.cos(dirHead + 0.5), mid[1] - nrm[i][1] * (R[i] * bellyAt(i, 0.5) + 3.0) + 2.4 * Math.sin(dirHead + 0.5)];
     if (q.paddle !== null && q.paddle !== undefined) {
-      const w = liftedFront * 1.5;
+      const w = liftedFront * 1.5 * (q.paddleAmp ?? 1);
       held[0] += w * Math.cos(q.paddle + i * 2.1);
       held[1] += w * 0.8 * Math.sin(q.paddle + i * 2.1);
     }
@@ -318,6 +336,8 @@ export function computePose(q: PoseIn): Pose {
     clasper,
     tlegs,
     lifted: liftedFront,
+    flick,
+    wag: q.paddle !== null && q.paddle !== undefined ? { at: q.paddle, amp: liftedFront * (q.paddleAmp ?? 1) } : null,
     box: { x0: x0 - 1, y0: -2.6, x1: x1 + 1, y1: y1 + 1 },
   };
 }

@@ -20,8 +20,9 @@
 // - The pointer near him: the wave under way runs out quickly, he lifts his front end and holds, turned toward the
 //   pointer; held, nothing is redrawn. The pointer away, or still for five seconds (sooner when a leaf is waiting
 //   for him): he lowers and walks on.
-// - A click or tap on him: one of three acts in rotation (a rear and sway with the front legs paddling; a ripple from
-//   head to tail; a scoot of two quick waves). An act always runs to its end; clicks during one are ignored.
+// - A click or tap on him: one of three acts in rotation (a rear and sway with the front legs paddling and the four
+//   big knobs wagging in time; a ripple from head to tail, the knobs along his back tipping forward as it passes
+//   under them; a scoot of two quick waves). An act always runs to its end; clicks during one are ignored.
 // - A click or tap on the twig ahead of him: a leaf comes up there, its near edge along the path his mouth will take;
 //   when he gets to it he reaches up to its tip and eats it down to the stalk, bite by bite, then walks on. Up to four
 //   leaves may wait for him. A click anywhere else does nothing.
@@ -240,6 +241,7 @@ export function createCaterpillar(host: HTMLElement, opts: CaterpillarOptions = 
   let base = 0; // the rear tip along the twig, at the start of the wave under way
   let wave: { t: number; stride: number; rate: number; vigor?: number } | null = null;
   let paddle: number | null = null;
+  let paddleAmp = 1;
   let pauseT = 0;
   let phase: 'on' | 'off' = 'on';
   let offT = 0;
@@ -283,7 +285,7 @@ export function createCaterpillar(host: HTMLElement, opts: CaterpillarOptions = 
     if (left < STRIDE * 2) return left / 2;
     return STRIDE;
   };
-  const poseIn = (): PoseIn => ({ wave: wave ? wave.t : -1, stride: wave ? wave.stride : STRIDE, lift: lift.x, lean: lean.x, nod: nod.x, reach: reach.x, ripple, vigor: wave?.vigor ?? 1, paddle });
+  const poseIn = (): PoseIn => ({ wave: wave ? wave.t : -1, stride: wave ? wave.stride : STRIDE, lift: lift.x, lean: lean.x, nod: nod.x, reach: reach.x, ripple, vigor: wave?.vigor ?? 1, paddle, paddleAmp });
 
   const makeLeaf = (x: number, grown: boolean): Leaf => {
     const stopHead = x + LEAF_FOOT;
@@ -465,6 +467,7 @@ export function createCaterpillar(host: HTMLElement, opts: CaterpillarOptions = 
         leanT = env * (-0.35 + 1.25 * Math.sin(Math.PI * 2 * ph));
         nodT = env * 0.34 * Math.sin(Math.PI * 2 * ph + 1.2);
         paddle = act.t * 11;
+        paddleAmp = env; // in and out gently: nothing snaps when the act ends with the pointer still on him
         if (act.t >= end) {
           act = null;
           paddle = null;
