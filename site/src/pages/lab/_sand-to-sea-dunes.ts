@@ -1,24 +1,57 @@
-// Sand to sea, lab: DSC_5107 as living ground. One WebGL2 canvas at device resolution draws the photograph (cover fit),
-// the sand that really moves in it, and a sandworm breaching on the big far dune (after Villeneuve's Dune: Part Two).
+// Sand to sea, lab: DSC_5107 as living ground, and a toy on it. One WebGL2 canvas at device resolution draws the
+// photograph (cover fit), the sand that really moves in it, and a sandworm after Villeneuve's Dune films:
+//
+//   idle      a low swell travels under the sand and follows the pointer at a fixed ground speed (350 ft/s through
+//             the ground map: it crawls on the far dune and races in the foreground); with no pointer (touch, or 4 s
+//             idle) it wanders; at rest it settles and the sand is the photograph again
+//   approach  a click plants a thumper at the ground point under it (sky clicks drop to the first sand below); the
+//             swell turns and travels to it, distance over ground speed, clamped to 1.2 .. 6 s
+//   breach    the sand swells, the rim breaks the surface round the thumper, the column rises and takes it
+//   hold      1.5 s at full height, shedding sand
+//   dive      it tips forward and goes under, its back following in a low, long arc
+//   ride      (every third breach, or ?ride=1) the back surfaces again and travels along the ground for about 4 s
+//   heal      the dust drifts downwind and thins, the sand heals to the untouched photograph
+//
+// The worm is one animal: its world size is fixed, but its on-screen height is held between 20 and 34 percent of the
+// viewport (24 percent at the far dune). It is drawn in a scaled copy of the world: a worm of the approved size placed
+// at an effective distance that gives the wanted height on screen projects exactly like a smaller or larger worm at
+// the real distance. Distances, speeds and times are play built on the estimated distances of the ground map.
 //
 // Debug parameters:
-//   ?worm=breach:<0..1>  how far the worm has risen (default WORM_DEFAULT.breach); ?worm=0 hides it
-//   ?at=<u>,<v>          where it breaks the sand, photo UV (default WORM_DEFAULT.at)
+//   ?worm=approach:<p>|breach:<p>|dive:<p>|ride:<p>|heal:<p>  pin a state (p 0..1); ?worm=0 hides the toy
+//   ?at=<u>,<v>          the thumper, photo UV (default TOY.home)
+//   ?ridge=<u>,<v>,<deg> the swell alone, pinned at full height there, heading <deg> (0 right, 90 away)
+//   ?ride=1              every breach rides; ?auto=0 no thumper of its own
 //   ?t=<seconds>         pin the clock (renders one frame)
 //   ?veil=0              no blowing sand (veil and streamers)
 //   ?body=0, ?dust=0     the worm's body, or its dust and falling sand, off (to judge the rest)
 //   ?zoom=<u>,<v>,<k>    show the photograph magnified k times about photo uv (u, v): a 2x crop on a 1x screen
-//   ?matte=1             the worm's visible body white on black, nothing else (to judge the silhouette); ?matte=2 the maw's opening
+//   ?matte=1             the worm's visible body white on black, nothing else; ?matte=2 the maw's opening
+//   ?detail=0            no full-resolution plate and crust detail
 //   ?perf=1              frame and GPU time in the corner
+// Hooks: window.__dunes.state(), .plant(clientX, clientY), .advance(seconds) (steps the toy without drawing),
+// window.__dunesShot(), window.__dunesBench(n).
 
 import { VS, FS } from './_sand-to-sea-glsl';
-import { bakeGround, groundAt, MAP_FT, PHOTO } from './_sand-to-sea-ground';
+import { bakeGround, groundAt, groundPoint, lineAt, GROUND, MAP_FT, PHOTO } from './_sand-to-sea-ground';
 
 /** The wind, to be wired to the record: ERA5 at the dunes, 4 pm April 3 2025. Direction on screen comes from the photograph. */
 export const WIND = { mph: 18, gustMph: 31, source: 'ERA5, Erg Chebbi, 2025-04-03 16:00 local (to be wired)' } as const;
 
-/** The pinned still: the worm on the big far dune, its foot behind the mid ridge's crest. */
-export const WORM_DEFAULT = { breach: 1, at: [0.445, 0.462] as [number, number] } as const;
+/** The toy's numbers. */
+export const TOY = {
+  speedFtS: 350,                   // the worm's ground speed under the sand
+  eta: [1.2, 6] as const,          // its travel time to a thumper, clamped, s
+  thumpEvery: 0.8,                 // s
+  rise: 2.8, hold: 1.5, dive: 2.4, heal: 3.2, ride: 4.0, rideGap: 0.5,
+  idleToWander: 4, autoplayAfter: 6,
+  size: { at: 0.24, min: 0.2, max: 0.34 },   // the breached worm's height, share of the viewport: at the home spot, clamp
+  home: [0.47, 0.43] as [number, number],     // the far dune spot the toy plays itself at
+  stakePx: 14 / 1200,              // the thumper at the far dune, share of the viewport height
+} as const;
+const SPEED = TOY.speedFtS * 0.3048;
+/** the swell: half width (x the worm's radius, and at least this share of the frame's width), height (x half width) */
+const RIDGE = { girth: 1.15, minShare: 0.05, lift: 0.16 };
 
 const RENDITIONS = [
   { w: 2200, src: '/photos/_lab/sand-to-sea/dunes-5107-2200.jpg' },
@@ -33,73 +66,122 @@ const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const len = (a: V3) => Math.sqrt(dot(a, a));
 const norm = (a: V3): V3 => mul(a, 1 / len(a));
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+const sm = (a: number, b: number, x: number) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const rayDir = (u: number, v: number): V3 => norm([(u * PHOTO.w - PHOTO.w / 2) / PHOTO.fPx, (PHOTO.h / 2 - v * PHOTO.h) / PHOTO.fPx, 1]);
 const toUv = (p: V3): [number, number] => [(p[0] / p[2] * PHOTO.fPx + PHOTO.w / 2) / PHOTO.w, (PHOTO.h / 2 - p[1] / p[2] * PHOTO.fPx) / PHOTO.h];
+/** the ground point of a photo UV point, real metres in camera space (x right, y up, z into the scene) */
+const groundXYZ = (u: number, v: number, ft: number): V3 => mul(rayDir(u, v), ft * 0.3048);
 
-interface Debug { zoom: [number, number, number] | null; worm: boolean; breach: number; at: [number, number]; t: number | null; veil: boolean; perf: boolean; body: boolean; dust: boolean; matte: number }
+/**
+ * Where a real ground point (only its distance across the ground counts) shows on screen: the point of the ground map
+ * in its direction at that distance, if any is in sight; with how tall the band of its layer is there (photo uv).
+ */
+function placeOnScreen(p: V3): { u: number; v: number; vis: number; band: number; z: number; dzdv: number } {
+  const hz = Math.hypot(p[0], p[2]);
+  const u = (p[0] / p[2]) * PHOTO.fPx / PHOTO.w + 0.5;
+  const none = { u, v: 0.5, vis: 0, band: 0.05, z: hz, dzdv: 0 };
+  if (!(p[2] > 0) || u < -0.05 || u > 1.05) return none;
+  const uc = clamp(u, 0, 1);
+  let best = 1e9, bv = 0.5, bid = 0, bz = hz;
+  for (let v = 0.36; v <= 1.0; v += 0.0015) {
+    const g = groundAt(uc, v);
+    if (!g.id) continue;
+    const rd = rayDir(uc, v);
+    const d = g.ft * 0.3048;
+    const e = Math.abs(d * Math.hypot(rd[0], rd[2]) - hz) / hz;
+    if (e < best) { best = e; bv = v; bid = g.id; bz = d; }
+  }
+  if (!bid) return none;
+  const top = lineAt(GROUND[bid].top, uc);
+  let bottom = 1;
+  for (const N of GROUND) { if (N.id <= bid) continue; const t = lineAt(N.top, uc); if (Number.isFinite(t) && t > top) bottom = Math.min(bottom, t); }
+  const vis = (1 - sm(0.05, 0.12, best)) * (1 - sm(1.0, 1.04, u)) * sm(-0.04, 0, u);
+  // how fast the ground's distance changes down the screen there (m per photo px)
+  const v0 = Math.max(top + 1e-4, bv - 0.004), v1 = Math.min(bottom - 1e-4, bv + 0.004);
+  const dzdv = v1 > v0 ? Math.abs(groundAt(uc, v1).ft - groundAt(uc, v0).ft) * 0.3048 / ((v1 - v0) * PHOTO.h) : 0;
+  return { u, v: bv, vis, band: Math.max(0.01, bottom - top), z: bz, dzdv };
+}
+
+/** each layer's ground, as a plane normal for the worm and the relighting (camera space): the faces as they read */
+const LAYER_N: V3[] = [[0, 1, 0], norm([0.1, 0.72, -0.69]), norm([0.35, 0.7, -0.62]), norm([-0.12, 0.85, -0.5]), norm([0.05, 0.93, -0.36])];
+
+type StateName = 'idle' | 'approach' | 'breach' | 'hold' | 'dive' | 'ride' | 'heal';
+interface Debug { zoom: [number, number, number] | null; worm: boolean; pin: { state: StateName; p: number } | null; at: [number, number] | null; t: number | null; veil: boolean; perf: boolean; body: boolean; dust: boolean; matte: number; ride: boolean; detail: boolean; auto: boolean; ridge: [number, number, number] | null }
 function readDebug(): Debug {
   const q = new URLSearchParams(location.search);
   const w = q.get('worm');
-  let worm = true, breach: number = WORM_DEFAULT.breach;
+  let worm = true;
+  let pin: Debug['pin'] = null;
   if (w === '0' || w === 'off') worm = false;
-  else if (w?.startsWith('breach:')) breach = Math.min(1, Math.max(0, Number(w.slice(7)) || 0));
-  let at: [number, number] = [...WORM_DEFAULT.at];
+  else if (w) {
+    const m = /^(approach|breach|hold|dive|ride|heal):([\d.]+)$/.exec(w);
+    if (m) pin = { state: m[1] as StateName, p: clamp(Number(m[2]) || 0, 0, 1) };
+  }
+  let at: [number, number] | null = null;
   const a = q.get('at')?.split(',').map(Number);
   if (a && a.length === 2 && a.every(Number.isFinite)) at = [a[0], a[1]];
   const t = q.get('t');
   const z = q.get('zoom')?.split(',').map(Number);
   const zoom: [number, number, number] | null = z && z.length === 3 && z.every(Number.isFinite) ? [z[0], z[1], Math.max(1, z[2])] : null;
-  return { zoom, worm, breach, at, t: t != null && Number.isFinite(Number(t)) ? Number(t) : null, veil: q.get('veil') !== '0', perf: q.get('perf') === '1', body: q.get('body') !== '0', dust: q.get('dust') !== '0', matte: Number(q.get('matte')) || 0 };
+  const rg = q.get('ridge')?.split(',').map(Number);
+  const ridge: [number, number, number] | null = rg && rg.length === 3 && rg.every(Number.isFinite) ? [rg[0], rg[1], rg[2]] : null;
+  return {
+    ridge, zoom, worm, pin, at, t: t != null && Number.isFinite(Number(t)) ? Number(t) : null, veil: q.get('veil') !== '0', perf: q.get('perf') === '1',
+    body: q.get('body') !== '0', dust: q.get('dust') !== '0', matte: Number(q.get('matte')) || 0, ride: q.get('ride') === '1', detail: q.get('detail') !== '0', auto: q.get('auto') !== '0',
+  };
 }
 
 /**
- * The worm's pose in camera space (metres; x right, y up, z into the scene). After the worms of Dune: Part Two: a
- * thick blunt column (no neck), leaning a little downwind, its front end bent toward the camera so the maw faces us
- * as a wide ellipse; a low hump of its back breaks the face two body-widths upwind. The body is a tube round a spine
- * of three pieces: a straight column, an arc that tips the head toward the camera, a short straight head ending in
- * the cut of the maw. Breach slides the whole body up along the column and tips the head over as it rears.
+ * The worm's shape (worm-space metres). After the worms of Dune: Part Two: a thick blunt column (no neck), leaning a
+ * little downwind, its front end bent toward the camera so the maw faces us as a wide ellipse; a low, long arc of its
+ * back breaks the face upwind. The body is a tube round a spine of three pieces: a straight column, an arc that tips
+ * the head toward the camera, a short straight head ending in the cut of the maw.
  */
 export const WORM_SHAPE = {
-  R: 9.5,                // body radius, m (Erg Chebbi scale: the column about 19 m across)
-  colLen: 11.5,            // column above the sand at full breach, m
+  R: 9.5,                // body radius, m
+  colLen: 11.5,          // column above the sand at full breach, m
   arcR: 13.3,            // bend radius at full breach, m
   tilt: 55,              // the head tipped toward the camera, degrees from the column
   headLen: 3.3,          // straight head after the bend, m
   lean: 24,              // the column leans downwind (left), degrees from vertical
-  hump: { du: 0.115, dv: -0.024, ring: 0.9, peak: 1.05, tube: 0.4, yaw: 50 }, // the back: photo-uv offset of its ground point; ring radius, peak height and tube radius (x R); its turn toward the camera, degrees
+  // the back: its ground point (x R along the face to the right, upwind, and up the face), its turn toward the camera
+  // (degrees), the ring's radius and its stretch along the ground (a low, long arc, not an upright loop), the height
+  // of its top above the sand and the tube radius (x R)
+  hump: { right: 4.1, up: 0.5, yaw: 50, ring: 0.9, stretch: 2.5, peak: 0.62, tube: 0.4 },
 } as const;
 
-function wormFrame(at: [number, number], breach: number) {
-  const g = groundAt(at[0], at[1]);
-  const ft = Number.isFinite(g.ft) ? g.ft : 1500;
-  const dist = ft * 0.3048;
-  const B = mul(rayDir(at[0], at[1]), dist);
+interface RideSpec { start: V3; dir: V3; speedW: number; dur: number }
+interface Phase { breach: number; dive: number; rideT: number; ride: RideSpec | null; side?: number }
+
+/** The worm's pose at base B on a ground plane of normal GN (worm space). */
+function wormPose(B: V3, GN: V3, ph: Phase) {
   const W = WORM_SHAPE;
   const R = W.R;
+  const { breach, dive } = ph;
   const U: V3 = [0, 1, 0];
   const Fc = norm([-B[0], 0, -B[2]]);           // level, toward the camera
   const S = cross(Fc, U);                       // screen right
+  // (it leans downwind, to the left; near the left edge of the frame it leans and turns the other way, into the frame)
+  const side = ph.side ?? 1;
   const lean = (W.lean * Math.PI) / 180;
-  const Dc = norm(sub(mul(U, Math.cos(lean)), mul(S, Math.sin(lean))));
-  const Nb = Fc;                                // the bend's direction (perpendicular to Dc: Dc has no Fc part)
+  const Dc = norm(sub(mul(U, Math.cos(lean)), mul(S, side * Math.sin(lean))));
+  const Nb = Fc;
   const Bn = cross(Dc, Nb);
   const tiltMax = (W.tilt * Math.PI) / 180;
   const arcLen = W.arcR * tiltMax;
-  // breach: the head tips over further as it rears
-  const sm = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
-  // (already tipped toward the camera as it breaks the sand, so the rim comes up as a ring facing us, not a slab)
-  const tilt = tiltMax * (0.72 + 0.28 * sm(0.45, 1, breach));
+  // the head tips over further as it rears, and curls forward and down as it dives
+  const de = sm(0.0, 0.7, dive);
+  const tilt = tiltMax * (0.72 + 0.28 * sm(0.45, 1, breach)) + de * 1.75;
   const Rb = arcLen / tilt;
-  const GN = norm([0.1, 0.72, -0.69]);          // the far dune's face, toward the camera
-  // the pose at full height
-  let P1 = add(B, mul(Dc, W.colLen));                       // top of the column, start of the bend
+  let P1 = add(B, mul(Dc, W.colLen));
   let Cb = add(P1, mul(Nb, Rb));
   let P2 = add(Cb, add(mul(Nb, -Rb * Math.cos(tilt)), mul(Dc, Rb * Math.sin(tilt))));
   const Dh = norm(add(mul(Dc, Math.cos(tilt)), mul(Nb, Math.sin(tilt))));
-  let M = add(P2, mul(Dh, W.headLen));                       // centre of the maw
-  // 0 .. 0.26 the sand swells; then the head comes up out of the face (along its normal, so the bent head never
-  // pokes out of the slope in front), the rim ring first; the column follows
-  const x = Math.min(1, Math.max(0, (breach - 0.28) / 0.72));
+  let M = add(P2, mul(Dh, W.headLen));
+  // 0 .. 0.26 the sand swells; then the head comes up out of the face, the rim ring first; the column follows
+  const x = clamp((breach - 0.28) / 0.72, 0, 1);
   const rise = x < 0.35 ? 0.62 * x / 0.35 * (0.6 + 0.4 * x / 0.35) : 0.62 + 0.38 * sm(0.35, 1, x);
   const nh: V3 = sub(mul(Nb, Math.cos(tilt)), mul(Dc, Math.sin(tilt)));
   let hTop = -1e9;
@@ -112,51 +194,70 @@ function wormFrame(at: [number, number], breach: number) {
       if (h > hTop) { hTop = h; pTop = q; }
     }
   }
-  // it comes up mostly along its own column, with as much along the face's normal as keeps the bent head under the
-  // sand until it breaks it
   const kc = 0.7 * (W.colLen + arcLen + W.headLen + 0.6 * R);
   const kn = Math.max(0, hTop - kc * dot(Dc, GN) + 0.2 * R);
-  const sink = mul(add(mul(Dc, kc), mul(GN, kn)), -(1 - rise));
-  const Mfull = M;
+  let sink = mul(add(mul(Dc, kc), mul(GN, kn)), -(1 - rise));
+  // the dive: the body slides down along itself and forward after the curling head, all of it under by the end
+  const diveLen = W.colLen + arcLen + W.headLen + 3.2 * R;
+  sink = add(sink, mul(norm(add(mul(Dc, -1), mul(Fc, 0.35))), diveLen * sm(0.12, 1, dive) * (0.85 + 0.15 * sm(0.5, 1, dive))));
+  // riding: the column and head are under
+  const colOn = ph.ride ? 0 : 1;
   P1 = add(P1, sink); Cb = add(Cb, sink); P2 = add(P2, sink); M = add(M, sink);
-  const P0 = sub(P1, mul(Dc, W.colLen + 4 * R + (kc + kn) * (1 - rise) * 1.6));   // the column's foot, well under the sand
+  const P0 = sub(P1, mul(Dc, W.colLen + 4 * R + (kc + kn) * (1 - rise) * 1.6 + diveLen));
   const L = norm([0.8, 0.45, 0.35]);            // the sun: right, about 25 degrees up, a little behind the dunes
-  // the hump: a ring of the back, centred under the face, arching along it
-  const hu = at[0] + W.hump.du, hv = at[1] + W.hump.dv;
-  const hd = rayDir(hu, hv);
-  const Hg = mul(hd, dot(B, GN) / dot(hd, GN));
-  // the loop stands upright out of the slope (a ring in the plane of the face's normal would be seen from above as a
-  // dome) and is turned on its axis, so it is seen three-quarter on, diving toward us at one end and away at the other
-  const yaw = (W.hump.yaw * Math.PI) / 180;
-  const Hx = norm(add(mul(S, Math.cos(yaw)), mul(Fc, Math.sin(yaw))));
+  const upSlope = norm(sub(U, mul(GN, dot(U, GN))));
+  const onPlane = (v: V3) => norm(sub(v, mul(GN, dot(v, GN))));
+  // ---- the back: an elliptical ring (stretched along the ground), standing out of the face, its top 'peak' above it
   const Rh = W.hump.ring * R, Rt = W.hump.tube * R;
-  const peak = W.hump.peak * R * sm(0.35, 0.95, breach);
+  let ka = W.hump.stretch;
+  const yaw = (W.hump.yaw * Math.PI) / 180;
+  let Hg: V3 = add(add(B, mul(onPlane(S), side * W.hump.right * R)), mul(upSlope, W.hump.up * R));
+  let Hx = onPlane(add(mul(S, side * Math.cos(yaw)), mul(Fc, Math.sin(yaw))));
+  let peak = W.hump.peak * R * sm(0.35, 0.95, breach);
+  let flow = 0;
+  if (dive > 0) {
+    // it follows the head: the back slides from upwind toward where the head went under, rising into a long, low
+    // arc that runs across the face (seen from the side, not end-on), then goes under
+    const k = sm(0.05, 0.9, dive);
+    Hg = add(mul(Hg, 1 - k * 0.55), mul(B, k * 0.55));
+    const yaw2 = (22 * Math.PI) / 180;
+    Hx = onPlane(add(mul(Hx, 1 - sm(0, 0.4, dive)), mul(onPlane(add(mul(S, side * Math.cos(yaw2)), mul(Fc, Math.sin(yaw2)))), sm(0, 0.4, dive))));
+    ka = W.hump.stretch * (1 + 0.4 * sm(0.1, 0.6, dive));
+    peak = mix(peak, 0.8 * R, sm(0.05, 0.45, dive));
+    peak = mix(peak, -1.6 * Rt, sm(0.62, 1.0, dive));
+    flow = dive * W.colLen * 3.0;
+  }
+  if (ph.ride) {
+    const rd = ph.ride, t = ph.rideT;
+    Hg = add(rd.start, mul(rd.dir, rd.speedW * t));
+    Hx = rd.dir;
+    ka = W.hump.stretch * 1.15;
+    const env = sm(0, 0.7, t) * (1 - sm(rd.dur - 0.9, rd.dur, t));
+    peak = mix(-1.6 * Rt, 0.72 * R, env);
+    flow = rd.speedW * t;
+  }
   const Hy = norm(sub(U, mul(Hx, dot(U, Hx))));
-  // placed so its highest point stands 'peak' above the face (the face falls away toward the camera, so the turned
-  // loop's near side would otherwise come up first); its plates stand proud of the tube: buried deeper until it rises
-  const ringTop = (c: V3) => { let m = -1e9; for (let i = 0; i < 64; i++) { const a = (i / 64) * 2 * Math.PI; m = Math.max(m, dot(sub(add(c, mul(add(mul(Hx, Math.sin(a)), mul(Hy, Math.cos(a))), Rh)), B), GN) + Rt); } return m; };
+  const ell = (c: V3, a: number, r: number): V3 => add(c, add(mul(Hx, Math.sin(a) * r * ka), mul(Hy, Math.cos(a) * r)));
+  const ringTop = (c: V3) => { let m = -1e9; for (let i = 0; i < 64; i++) { const a = (i / 64) * 2 * Math.PI; m = Math.max(m, dot(sub(ell(c, a, Rh), B), GN) + Rt); } return m; };
   const HC0 = sub(Hg, mul(Hy, Rh + Rt));
   const HC = sub(HC0, mul(Hy, (ringTop(HC0) - (peak - 0.3 * Rt * (1 - sm(0.35, 0.95, breach)))) / dot(Hy, GN)));
-  // where the back goes under the sand at each end (for the dust there), its top, and what bounds it
-  const ringAt = (a: number, r: number): V3 => add(HC, mul(add(mul(Hx, Math.sin(a)), mul(Hy, Math.cos(a))), r));
   const hAt = (p: V3) => dot(sub(p, B), GN);
-  let humpTop: V3 = ringAt(0, Rh + Rt), topH = -1e9;
+  let humpTop: V3 = ell(HC, 0, Rh), topH = -1e9;
   const humpPts: V3[] = [];
   const humpEnds: [V3, V3] = [Hg, Hg];
-  let prevH = hAt(ringAt(-Math.PI, Rh));
+  let prevH = hAt(ell(HC, -Math.PI, Rh));
   for (let i = 1; i <= 96; i++) {
     const a = -Math.PI + (i / 96) * 2 * Math.PI;
-    const c = ringAt(a, Rh);
+    const c = ell(HC, a, Rh);
     const h = hAt(c);
     if (prevH < 0 && h >= 0) humpEnds[0] = c;
     if (prevH >= 0 && h < 0) humpEnds[1] = c;
     prevH = h;
-    const o = ringAt(a, Rh + Rt);
-    if (hAt(o) > topH) { topH = hAt(o); humpTop = o; }
-    if (h > -Rt) humpPts.push(o, ringAt(a, Rh - Rt));
+    if (h + Rt > topH) { topH = h + Rt; humpTop = add(c, mul(GN, Rt)); }
+    if (h > -Rt) humpPts.push(add(c, mul(Hy, Rt)), add(c, mul(Hy, -Rt)), add(c, mul(Hx, Rt)), add(c, mul(Hx, -Rt)));
   }
   if (!humpPts.length) humpPts.push(Hg);
-  // bounding spheres: the column and head; the back
+  const humpOn = topH > -0.05 * R ? 1 : 0;
   const sphere = (pts: V3[], pad: number): [number, number, number, number] => {
     let mid: V3 = [0, 0, 0];
     for (const p of pts) mid = add(mid, mul(p, 1 / pts.length));
@@ -164,55 +265,143 @@ function wormFrame(at: [number, number], breach: number) {
     for (const p of pts) rad = Math.max(rad, len(sub(p, mid)));
     return [...mid, rad + pad];
   };
-  const bodyPts: V3[] = [B, P1, M, add(M, mul(U, R * 1.2))];
-  const bound = sphere(bodyPts, 1.4 * R);
-  const boundH = sphere(humpPts, 0.4 * R);
-  const pts: V3[] = [...bodyPts, ...humpPts];
-  // the sand swells where the head is about to break through (the maw's centre's path meets the face), then heaps
-  // round the column
-  // (where the head's highest point first reaches the surface)
+  const bodyPts: V3[] = [B, P1, P2, M, add(M, mul(U, R * 1.2)), add(M, mul(Dh, 0.6 * R))];
+  // (a part that is not shown has no bounding sphere: nothing is marched for it)
+  const bound: [number, number, number, number] = colOn ? sphere(bodyPts, 1.4 * R) : [0, 0, 0, 0];
+  const boundH: [number, number, number, number] = topH > -0.05 * R ? sphere(humpPts, 0.6 * R) : [0, 0, 0, 0];
+  // where the head's highest point first reaches the surface, a body-width up the slope: the swell's centre
   const sv = add(mul(Dc, kc), mul(GN, kn));
-  // (centred a body-width up the slope from there, so the swell shows above the nearer ridge)
-  const upSlope = norm(sub(U, mul(GN, dot(U, GN))));
   const mC = add(sub(pTop, mul(sv, hTop / Math.max(1e-3, dot(sv, GN)))), mul(upSlope, 1.1 * R));
   const moundC = add(mul(mC, 1 - sm(0.45, 0.9, breach)), mul(B, sm(0.45, 0.9, breach)));
   const moundH = R * (1.1 * sm(0.0, 0.3, breach) * (1 - 0.6 * sm(0.3, 0.6, breach)) + 0.1 * sm(0.5, 1, breach));
-  const rimH = R * 0.42 * sm(0.35, 0.85, breach);
-  // where anything of it can show: the points' projection, widened for dust (left, downwind) and the falling sand
-  const uvs = pts.map(toUv);
-  const mppU = dist / PHOTO.fPx;                // metres per full-size px at the worm
-  const pu = (m: number) => m / mppU / PHOTO.w, pv = (m: number) => m / mppU / PHOTO.h;
-  const box: [number, number, number, number] = [
-    Math.min(...uvs.map((q) => q[0])) - pu(4.2 * R), Math.min(...uvs.map((q) => q[1])) - pv(0.9 * R),
-    Math.max(...uvs.map((q) => q[0])) + pu(1.2 * R), Math.max(...uvs.map((q) => q[1])) + pv(1.2 * R),
-  ];
-  // the thumper: up the face to the right, upwind
-  const tu = at[0] + 0.075, tv = at[1] - 0.028;
-  const td = rayDir(tu, tv);
-  const tt = dot(B, GN) / dot(td, GN);
-  const TA = mul(td, tt);
-  const TB = add(TA, [0, 2.2, 0]);
+  const rimH = R * 0.42 * sm(0.35, 0.85, breach) * (1 - 0.5 * sm(0.3, 1, dive));
+  // the head's top and the foot, for the height on screen
+  let vTop = 1e9;
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * 2 * Math.PI;
+    const q = add(M, add(mul(Bn, Math.cos(a) * 1.17 * R), mul(nh, Math.sin(a) * 1.17 * R)));
+    vTop = Math.min(vTop, toUv(q)[1]);
+  }
+  const pts: V3[] = [...(colOn ? bodyPts : []), ...humpPts];
   return {
-    ft, B, R, P0, P1, Cb, P2, M, Dc, Nb, Bn, Dh, Rb, tilt, headLen: W.headLen, colLen: len(sub(P1, P0)),
-    HC, Hx, Hy, Rh, Rt, L, GN, bound, boundH, box, TA, TB, mound: [...moundC, moundH] as [number, number, number, number], rimH, humpEnds, humpTop, rise,
-    headUv: toUv(M), baseUv: toUv(B), moundUv: toUv(moundC),
+    B, R, P0, P1, Cb, P2, M, Dc, Nb, Bn, Dh, Rb, tilt, headLen: W.headLen, colLen: len(sub(P1, P0)), S, Fc,
+    HC, Hx, Hy, Rh, Rt, ka, flow, L, GN, bound, boundH, mound: [...moundC, moundH] as [number, number, number, number], rimH,
+    humpEnds, humpTop, humpOn, colOn, mC, pts, vTop, vFoot: toUv(B)[1],
   };
 }
+type Pose = ReturnType<typeof wormPose>;
 
-export interface DunesHandle { destroy(): void }
+/** A place the worm comes up: the thumper's ground point, and the worm-space frame that gives the wanted size there. */
+interface Place {
+  at: [number, number]; id: number; ft: number; GN: V3;
+  frac: number;          // the breached worm's height, share of the photograph's height
+  distEff: number;       // the effective distance of the worm-space copy, m
+  sigma: number;         // worm-space metres per real metre
+  B: V3; T: V3;          // the column's base and the thumper, worm space
+  full: Pose;            // at full height (the dust keeps its frame through the dive)
+  ride: RideSpec;
+  side: number;          // 1: it leans left (downwind); -1 near the left edge, into the frame
+}
+let homeFt = 0;
+function sizeAt(ft: number) { return clamp(TOY.size.at * homeFt / ft, TOY.size.min, TOY.size.max); }
+function makePlace(at: [number, number], shownY: number): Place {
+  const g = groundPoint(at[0], at[1]);
+  const id = Math.max(1, g.id);
+  const ft = Number.isFinite(g.ft) ? g.ft : 2000;
+  const GN = LAYER_N[id];
+  const want = sizeAt(ft) * shownY;   // share of the photograph's height that is the wanted share of the viewport
+  const rd = rayDir(g.u, g.v);
+  const side = g.u < 0.3 ? -1 : 1;
+  let distEff = 400;
+  let B: V3 = [0, 0, 1], T: V3 = [0, 0, 1];
+  let full = null as unknown as Pose;
+  for (let it = 0; it < 4; it++) {
+    T = mul(rd, distEff);
+    // the swell's centre (where the rim breaks the sand) is offset from the column's base: put that on the thumper
+    B = T;
+    for (let j = 0; j < 3; j++) {
+      const p0 = wormPose(B, GN, { breach: 0, dive: 0, rideT: 0, ride: null, side });
+      const o = sub(p0.mC, B);
+      const oP = sub(o, mul(GN, dot(o, GN)));
+      B = sub(T, oP);
+    }
+    full = wormPose(B, GN, { breach: 1, dive: 0, rideT: 0, ride: null, side });
+    const frac = full.vFoot - full.vTop;
+    distEff *= frac / want;
+  }
+  const sigma = distEff / (ft * 0.3048);
+  // the ride: along the face toward the middle of the frame, at ground speed (capped on screen: a worm racing across
+  // the foreground at 350 ft/s would be gone in a frame), until it would leave its own dune
+  const onPlane = (v: V3) => norm(sub(v, mul(GN, dot(v, GN))));
+  const pxPerM = PHOTO.fPx / distEff;          // full-size photo px per worm-space metre at the worm
+  const speedW = Math.min(SPEED * sigma, 0.12 * PHOTO.w / pxPerM);
+  // (each way along the face from where it came up, the longest stretch its back stays in sight: on the frame, and its
+  // top not behind a nearer crest)
+  const runOf = (dir: V3) => {
+    const from = add(T, mul(onPlane(full.Fc), -0.5 * full.R));
+    let t0 = -1, t1 = -1;
+    for (let t = 0; t <= TOY.ride + 2; t += 0.1) {
+      const c = add(from, mul(dir, speedW * t));
+      const uv = toUv(c), top = toUv(add(c, mul(GN, 0.7 * full.R)));
+      const ok = uv[0] > 0.04 && uv[0] < 0.96 && uv[1] < 0.99 && groundAt(top[0], top[1]).id <= id && groundAt(uv[0], uv[1]).id >= 1;
+      if (ok && t0 < 0) t0 = t;
+      if (ok) t1 = t;
+      else if (t0 >= 0) break;
+      if (t0 >= 0 && t - t0 >= TOY.ride) break;
+    }
+    if (t0 < 0) return { start: from, dir, dur: 1.6 };
+    return { start: add(from, mul(dir, speedW * t0)), dir, dur: Math.max(1.6, t1 - t0) };
+  };
+  const a = runOf(onPlane(full.S)), b2 = runOf(onPlane(mul(full.S, -1)));
+  const run = a.dur >= b2.dur ? a : b2;
+  const { start, dir, dur } = run;
+  return { at: [g.u, g.v], id, ft, GN, frac: full.vFoot - full.vTop, distEff, sigma, B, T, full, ride: { start, dir, speedW, dur }, side };
+}
 
-export function mountDunes(host: HTMLElement): DunesHandle {
+export interface ThumperInfo { distanceFt: number; etaSeconds: number; u: number; v: number; layer: number }
+export interface RiderInfo { x: number; y: number; heightPx: number; tilt: number; visible: boolean }
+export interface DunesState { state: StateName; thumper: ThumperInfo | null; etaLeft: number; queued: boolean; breach: number; dive: number; ride: number; heal: number; ridge: { u: number; v: number; amp: number; visible: boolean; halfWidthM?: number; distM?: number }; heightFrac: number; breaches: number }
+export interface DunesOptions {
+  onThumper?: (t: ThumperInfo) => void;
+  onState?: (s: DunesState) => void;
+  onRider?: (r: RiderInfo) => void;
+  /** start drawing only when told (setVisible); default: when on screen */
+  manualVisibility?: boolean;
+}
+export interface DunesHandle {
+  setVisible(v: boolean): void;
+  destroy(): void;
+  plantThumper(x: number, y: number): ThumperInfo | null;
+  state(): DunesState;
+  onThumper(cb: (t: ThumperInfo) => void): void;
+  onState(cb: (s: DunesState) => void): void;
+  onRider(cb: (r: RiderInfo) => void): void;
+}
+
+export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHandle {
   const dbg = readDebug();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const pinned = dbg.t != null || reduced;
+  const pinned = dbg.t != null || !!dbg.pin || !!dbg.ridge;
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
-  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';
+  // (no touch-action change: the page scrolls through the canvas; a tap is a click)
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair;';
   host.appendChild(canvas);
-  const win = window as unknown as { __dunes?: Record<string, unknown>; __dunesShot?: () => string };
+  const win = window as unknown as { __dunes?: Record<string, unknown>; __dunesShot?: () => string; __dunesBench?: (n: number) => number };
+  const listeners = { thumper: [] as ((t: ThumperInfo) => void)[], state: [] as ((s: DunesState) => void)[], rider: [] as ((r: RiderInfo) => void)[] };
+  if (opts.onThumper) listeners.thumper.push(opts.onThumper);
+  if (opts.onState) listeners.state.push(opts.onState);
+  if (opts.onRider) listeners.rider.push(opts.onRider);
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
   const fallback = (src: string) => { host.style.background = `center / cover no-repeat url(${src})`; };
-  if (!gl) { fallback(RENDITIONS[1].src); return { destroy() { canvas.remove(); } }; }
+  const noop: DunesHandle = {
+    setVisible() {}, destroy() { canvas.remove(); }, plantThumper: () => null,
+    state: () => ({ state: 'idle', thumper: null, etaLeft: 0, queued: false, breach: 0, dive: 0, ride: 0, heal: 0, ridge: { u: 0, v: 0, amp: 0, visible: false }, heightFrac: 0, breaches: 0 }),
+    onThumper() {}, onState() {}, onRider() {},
+  };
+  if (!gl) { fallback(RENDITIONS[1].src); return noop; }
+  const floatTargets = !!gl.getExtension('EXT_color_buffer_float');
+  const detailOn = dbg.detail && floatTargets;
 
   const compile = (type: number, src: string) => {
     const s = gl.createShader(type)!;
@@ -230,10 +419,10 @@ export function mountDunes(host: HTMLElement): DunesHandle {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p));
     return p;
   };
-  // two passes: the worm (its body, the dust clinging to it, its shadow) into its own target, at half the canvas's
-  // resolution on a dense screen; then everything, taking the worm from that target with a small blur
-  const progMain = link(FS);
-  const progWorm = link(FS.replace('#version 300 es', '#version 300 es\n#define WORM_PASS'));
+  // two passes: the worm (its body, the dust clinging to it, its shadow, and where on its hide each pixel is) into its
+  // own targets, at half the canvas's resolution on a dense screen; then everything, taking the worm from those
+  const progMain = link(FS.replace('#version 300 es', `#version 300 es\n${detailOn ? '#define DETAIL' : ''}`));
+  const progWorm = link(FS.replace('#version 300 es', `#version 300 es\n#define WORM_PASS\n${detailOn ? '#define DETAIL' : ''}`));
   let prog = progMain;
   const U = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>([[progMain, new Map()], [progWorm, new Map()]]);
   const u = (n: string) => { const m = U.get(prog)!; if (!m.has(n)) m.set(n, gl.getUniformLocation(prog, n)); return m.get(n)!; };
@@ -257,6 +446,7 @@ export function mountDunes(host: HTMLElement): DunesHandle {
   const MW = 2048, MH = Math.round(2048 * PHOTO.h / PHOTO.w);
   const baked = bakeGround(MW, MH);
   const bakeMs = performance.now() - t0;
+  homeFt = groundPoint(TOY.home[0], TOY.home[1]).ft;
   tex(1);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, MW, MH, 0, gl.RGBA, gl.UNSIGNED_BYTE, baked.map);
@@ -266,8 +456,12 @@ export function mountDunes(host: HTMLElement): DunesHandle {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, baked.cw, 1, 0, gl.RGBA, gl.FLOAT, baked.crests);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  // the worm pass's targets
-  const wormTex = [tex(3), tex(4)];
+  tex(5);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, MW, MH, 0, gl.RED, gl.FLOAT, baked.dist);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  // the worm pass's targets: body, aux, and (with float targets) where on the hide
+  const wormTex = [tex(3), tex(4), tex(6)];
   for (const t of wormTex) {
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -279,7 +473,6 @@ export function mountDunes(host: HTMLElement): DunesHandle {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
-  const wf = wormFrame(dbg.at, dbg.breach);
   const timer = dbg.perf ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null;
   let perfEl: HTMLElement | null = null;
   if (dbg.perf) {
@@ -293,12 +486,12 @@ export function mountDunes(host: HTMLElement): DunesHandle {
   let ready = false;
   let dead = false;
   let raf = 0;
-  let shown = true;
+  let onScreen = true;
+  let wantVisible = !opts.manualVisibility;
   let frameNo = 0;
   const frameTimes: number[] = [];
   let gpuMs = 0;
   let query: WebGLQuery | null = null;
-  const start = performance.now();
   let last = 0;
 
   function size() {
@@ -306,12 +499,13 @@ export function mountDunes(host: HTMLElement): DunesHandle {
     const cw = Math.max(1, Math.round(host.clientWidth * dpr)), ch = Math.max(1, Math.round(host.clientHeight * dpr));
     if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
     const s = Math.max(cw / PHOTO.w, ch / PHOTO.h);
-    const shownPx = PHOTO.w * s;                 // canvas px across the whole photograph
+    const shownPx = PHOTO.w * s;
     const zk = dbg.zoom ? dbg.zoom[2] : 1;
     const want = RENDITIONS.find((r) => r.w >= shownPx * zk * 0.97) ?? RENDITIONS[RENDITIONS.length - 1];
     if (want.w > photoW && loading !== want.src) load(want);
-    return { cw, ch, fx: cw / (PHOTO.w * s) / zk, fy: ch / (PHOTO.h * s) / zk, shownPx };
+    return { cw, ch, fx: cw / (PHOTO.w * s) / zk, fy: ch / (PHOTO.h * s) / zk, shownPx, dpr };
   }
+  let S0 = size();
   function load(r: { w: number; src: string }) {
     loading = r.src;
     const img = new Image();
@@ -329,11 +523,305 @@ export function mountDunes(host: HTMLElement): DunesHandle {
       kick(true);
     }).catch(() => fallback(r.src));
   }
+  /** the share of the photograph's height the viewport shows (the debug zoom aside: the worm keeps its size in a crop) */
+  const viewFy = () => S0.fy * (dbg.zoom ? dbg.zoom[2] : 1);
+  /** client px (relative to the host) to photo uv, through the cover fit (and the debug zoom) */
+  const clientToUv = (x: number, y: number): [number, number] => {
+    const r = host.getBoundingClientRect();
+    const fx = (x - r.left) / Math.max(1, r.width), fy = (y - r.top) / Math.max(1, r.height);
+    const cen = dbg.zoom ? [dbg.zoom[0], dbg.zoom[1]] : [0.5, 0.5];
+    return [cen[0] + (fx - 0.5) * S0.fx, cen[1] + (fy - 0.5) * S0.fy];
+  };
+  const uvToClient = (uv: [number, number]): [number, number] => {
+    const r = host.getBoundingClientRect();
+    const cen = dbg.zoom ? [dbg.zoom[0], dbg.zoom[1]] : [0.5, 0.5];
+    return [r.left + ((uv[0] - cen[0]) / S0.fx + 0.5) * r.width, r.top + ((uv[1] - cen[1]) / S0.fy + 0.5) * r.height];
+  };
 
-  function uniforms(s: ReturnType<typeof size>, t: number, w: number, h: number) {
+  // ======================= the toy =======================
+  type Thumper = { info: ThumperInfo; G: V3; plantedAt: number; gone: number | null; place: Place | null };
+  const sim = {
+    t: 0,                       // toy clock, s (runs only while drawn)
+    state: 'idle' as StateName,
+    phaseStart: 0,
+    // the swell under the sand (real metres, camera space)
+    rp: groundXYZ(0.62, 0.8, groundAt(0.62, 0.8).ft) as V3,
+    hd: [-1, 0, 0] as V3,
+    amp: 0,
+    speed: 0,
+    // its target
+    pointer: null as V3 | null,
+    pointerAt: -1e9,
+    pointerKind: '',
+    wander: null as V3 | null,
+    wanderUntil: 0,
+    // approach path
+    path: null as { p0: V3; c: V3; p1: V3; eta: number; start: number } | null,
+    thumpers: [] as Thumper[],
+    queued: null as [number, number] | null,
+    place: null as Place | null,
+    breaches: 0,
+    rideThis: false,
+    healStart: NaN,
+    clicked: false,
+    shownAt: -1,
+    autoplayed: false,
+    reducedFlash: -1,
+  };
+  const groundFromUv = (uv: [number, number]) => { const g = groundPoint(uv[0], uv[1]); return { g, G: groundXYZ(g.u, g.v, g.ft) }; };
+  const WANDER: [number, number][] = [[0.3, 0.78], [0.72, 0.83], [0.62, 0.58], [0.5, 0.66], [0.2, 0.62], [0.85, 0.7], [0.4, 0.9]];
+  let wanderI = 0;
+
+  function emitState() { if (listeners.state.length) { const s = stateNow(); for (const f of listeners.state) f(s); } }
+  function setState(s: StateName) { sim.state = s; sim.phaseStart = sim.t; emitState(); }
+
+  function plantUv(uv: [number, number]): ThumperInfo | null {
+    if (!dbg.worm) return null;
+    sim.clicked = true;
+    const { g, G } = groundFromUv(uv);
+    if (!g.id) return null;
+    const busy = sim.state === 'breach' || sim.state === 'hold' || sim.state === 'dive' || sim.state === 'ride' || (sim.state === 'heal' && sim.t - sim.healStart < TOY.heal);
+    // the old stake (if any, and not taken by the worm) sinks away
+    for (const th of sim.thumpers) if (th.gone == null && !(busy && th.place)) th.gone = sim.t;
+    if (busy) {
+      // one queued: its stake goes in now and thumps; the worm comes when it is under and the dust has settled
+      for (const th of sim.thumpers) if (!th.place && th.gone == null) th.gone = sim.t;
+      sim.queued = [g.u, g.v];
+    }
+    const dist = len(sub([G[0], 0, G[2]], [sim.rp[0], 0, sim.rp[2]]));
+    const eta = clamp(dist / SPEED, TOY.eta[0], TOY.eta[1]);
+    const info: ThumperInfo = { distanceFt: g.ft, etaSeconds: eta, u: g.u, v: g.v, layer: g.id };
+    const th: Thumper = { info, G, plantedAt: sim.t, gone: null, place: null };
+    sim.thumpers.push(th);
+    if (sim.thumpers.length > 3) sim.thumpers.splice(0, sim.thumpers.length - 3);
+    if (!busy && !reduced) startApproach(th);
+    for (const f of listeners.thumper) f(info);
+    if (reduced) { // a single still breach frame that fades
+      const pl = makePlace([g.u, g.v], viewFy());
+      sim.place = pl; th.place = pl; sim.reducedFlash = performance.now();
+      kick(true);
+    }
+    emitState();
+    return info;
+  }
+  function startApproach(th: Thumper) {
+    const p0 = sim.rp;
+    const p1 = th.G;
+    const D = len(sub([p1[0], 0, p1[2]], [p0[0], 0, p0[2]]));
+    const eta = clamp(D / SPEED, TOY.eta[0], TOY.eta[1]);
+    th.info.etaSeconds = eta;
+    // a curve that leaves along the swell's heading and turns toward the thumper
+    const c = add(p0, mul(sim.hd, Math.min(0.35 * D, 60)));
+    sim.path = { p0, c, p1, eta, start: sim.t };
+    th.place = makePlace([th.info.u, th.info.v], viewFy());
+    setState('approach');
+  }
+  const activeThumper = () => [...sim.thumpers].reverse().find((t) => t.gone == null) ?? null;
+
+  /** step the toy by dt seconds (no drawing) */
+  function step(dt: number) {
+    sim.t += dt;
+    const t = sim.t;
+    // the stakes that sank away are dropped
+    sim.thumpers = sim.thumpers.filter((th) => th.gone == null || t - th.gone < 0.6);
+    const el = t - sim.phaseStart;
+    const flat = (v: V3): V3 => [v[0], 0, v[2]];
+    if (sim.state === 'idle') {
+      // the swell follows the pointer; with none (touch, or idle for 4 s) it wanders
+      let target: V3 | null = null;
+      if (sim.pointer && sim.pointerKind === 'mouse' && t - sim.pointerAt < TOY.idleToWander) target = sim.pointer;
+      else {
+        if (!sim.wander || t > sim.wanderUntil) {
+          const w = WANDER[wanderI++ % WANDER.length];
+          sim.wander = groundFromUv(w).G;
+          sim.wanderUntil = t + 7;
+        }
+        target = sim.wander;
+      }
+      const d = sub(flat(target), flat(sim.rp));
+      const D = len(d);
+      const want = D > 0.01 ? Math.min(SPEED, D * 2.5) : 0;
+      sim.speed += (want - sim.speed) * Math.min(1, dt * 4);
+      if (D > 0.01) {
+        const dir = mul(d, 1 / D);
+        // turn toward it (a swell does not pivot on the spot)
+        const turn = Math.min(1, dt * 5);
+        sim.hd = norm(add(mul(sim.hd, 1 - turn), mul(dir, turn)));
+        const stepLen = Math.min(D, sim.speed * dt);
+        const mv = mul(dir, stepLen);
+        sim.rp = add(sim.rp, mv);
+        // its height follows the ground it is over
+        sim.rp[1] += ((target[1]) - sim.rp[1]) * Math.min(1, stepLen / Math.max(D, 1e-3));
+      }
+      if (sim.state === 'idle' && D < 1 && target === sim.wander) sim.wanderUntil = Math.min(sim.wanderUntil, t + 1.2);
+      const ampWant = clamp(sim.speed / (0.12 * SPEED), 0, 1);
+      sim.amp += (ampWant - sim.amp) * Math.min(1, dt * (ampWant > sim.amp ? 3 : 1.4));
+      // it plays itself: one thumper on the far dune if nobody clicks within 6 s of the scene being seen
+      if (dbg.auto && !sim.clicked && !sim.autoplayed && sim.shownAt >= 0 && t - sim.shownAt > TOY.autoplayAfter && !reduced) {
+        sim.autoplayed = true;
+        plantUv(TOY.home);
+        sim.clicked = false;
+      }
+    } else if (sim.state === 'approach' && sim.path) {
+      const P = sim.path;
+      const s = clamp((t - P.start) / P.eta, 0, 1);
+      const q = 1 - s;
+      const pos = add(add(mul(P.p0, q * q), mul(P.c, 2 * s * q)), mul(P.p1, s * s));
+      const tan = add(mul(sub(P.c, P.p0), 2 * q), mul(sub(P.p1, P.c), 2 * s));
+      if (len(flat(tan)) > 1e-4) sim.hd = norm(flat(tan));
+      sim.speed = len(sub(flat(pos), flat(sim.rp))) / Math.max(dt, 1e-3);
+      sim.rp = pos;
+      // full height on the way; it sinks into the swell of the breach at the end
+      sim.amp += ((s < 0.92 ? 1 : 1 - (s - 0.92) / 0.08) - sim.amp) * Math.min(1, dt * 4);
+      if (s >= 1) {
+        const th = activeThumper();
+        sim.place = th?.place ?? makePlace(toUv(P.p1), viewFy());
+        sim.path = null;
+        setState('breach');
+      }
+    } else if (sim.state === 'breach') {
+      sim.amp += (0 - sim.amp) * Math.min(1, dt * 5);
+      if (el >= TOY.rise) setState('hold');
+    } else if (sim.state === 'hold') {
+      if (el >= TOY.hold) setState('dive');
+    } else if (sim.state === 'dive') {
+      // the stake went with it
+      for (const th of sim.thumpers) if (th.place === sim.place && th.gone == null) th.gone = t - 1;
+      if (el >= TOY.dive) {
+        sim.breaches++;
+        sim.healStart = t;
+        sim.rideThis = dbg.ride || sim.breaches % 3 === 0;
+        if (sim.place) sim.rp = groundXYZ(sim.place.at[0], sim.place.at[1], sim.place.ft);
+        sim.amp = 0; sim.speed = 0;
+        setState(sim.rideThis ? 'ride' : 'heal');
+      }
+    } else if (sim.state === 'ride' && sim.place) {
+      if (el >= TOY.rideGap + sim.place.ride.dur) {
+        // it is under where the ride ended
+        const pr = sim.place.ride;
+        const endW = add(pr.start, mul(pr.dir, pr.speedW * sim.place.ride.dur));
+        const uv = toUv(endW);
+        const g = groundPoint(uv[0], uv[1]);
+        if (g.id) sim.rp = groundXYZ(g.u, g.v, g.ft);
+        setState('heal');
+      }
+    } else if (sim.state === 'heal') {
+      if (t - sim.healStart >= TOY.heal) { sim.place = null; setState('idle'); }
+    }
+    // a queued thumper: the worm comes once it is under and the dust has settled
+    if (sim.queued && (sim.state === 'idle' || (sim.state === 'heal' && t - sim.healStart >= TOY.heal))) {
+      sim.queued = null;
+      const th = activeThumper();
+      if (sim.state === 'heal') { sim.place = null; }
+      if (th) startApproach(th);
+    }
+  }
+
+  /** the uniforms of the moment, from the toy's state (or a pinned debug state) */
+  function scene() {
+    let place: Place | null = sim.place;
+    let ph: Phase = { breach: 0, dive: 0, rideT: 0, ride: null };
+    let dustCol = 0, dustEnds = 0, drift = 0, groundK = 0;
+    let showWorm = false;
+    const t = sim.t;
+    if (sim.state === 'breach' || sim.state === 'hold' || sim.state === 'dive' || sim.state === 'ride' || sim.state === 'heal') {
+      const el = t - sim.phaseStart;
+      if (sim.state === 'breach') ph.breach = clamp(el / TOY.rise, 0, 1);
+      else ph.breach = 1;
+      if (sim.state === 'dive') ph.dive = clamp(el / TOY.dive, 0, 1);
+      if (sim.state === 'ride' || sim.state === 'heal') ph.dive = 1;
+      if (sim.state === 'ride' && place) { const rt = el - TOY.rideGap; if (rt > 0) { ph.ride = place.ride; ph.rideT = rt; } }
+      const hk = Number.isFinite(sim.healStart) && (sim.state === 'ride' || sim.state === 'heal') ? clamp((t - sim.healStart) / TOY.heal, 0, 1) : 0;
+      dustCol = 1 - sm(0, 1, hk);
+      drift = (sim.state === 'ride' || sim.state === 'heal') ? (t - sim.healStart) * 9 : 0;
+      if (sim.state === 'dive') drift = sm(0.5, 1, ph.dive) * 4;
+      groundK = 1 - sm(0.1, 1, hk);
+      dustEnds = ph.ride ? 1 : dustCol;
+      showWorm = true;
+    }
+    // reduced motion: one still breach frame that fades
+    let fade = 1;
+    if (reduced && sim.reducedFlash >= 0 && place) {
+      const k = (performance.now() - sim.reducedFlash) / 1000;
+      fade = 1 - sm(1.2, 2.6, k);
+      if (fade <= 0) { sim.reducedFlash = -1; sim.place = null; place = null; }
+      ph = { breach: 1, dive: 0, rideT: 0, ride: null };
+      dustCol = dustEnds = groundK = 1;
+      showWorm = !!place;
+    }
+    if (!showWorm) place = null;
+    const pose = place ? wormPose(place.B, place.GN, { ...ph, side: place.side }) : null;
+    return { place, pose, ph, dustCol, dustEnds, drift, groundK, fade };
+  }
+
+  /** a pinned debug state: the toy is set up as it would be at that point */
+  function pinState() {
+    if (dbg.ridge) {
+      // the swell alone, at full height, heading the given way (degrees: 0 to screen right, 90 away from us)
+      sim.rp = groundFromUv([dbg.ridge[0], dbg.ridge[1]]).G;
+      const a = (dbg.ridge[2] * Math.PI) / 180;
+      sim.hd = [Math.cos(a), 0, Math.sin(a)];
+      sim.amp = 1;
+      return;
+    }
+    if (!dbg.pin) return;
+    const at = dbg.at ?? TOY.home;
+    const { g, G } = groundFromUv(at);
+    const p = dbg.pin.p;
+    sim.clicked = true;
+    // the approach comes from the near right of the foreground (or the near left, for a thumper there)
+    const fromUv: [number, number] = g.u > 0.55 && g.v > 0.6 ? [0.2, 0.85] : [0.82, 0.86];
+    sim.rp = groundFromUv(fromUv).G;
+    sim.hd = norm([G[0] - sim.rp[0], 0, G[2] - sim.rp[2]]);
+    const info = plantUv([g.u, g.v])!;
+    const th = activeThumper()!;
+    th.plantedAt = -10;
+    void info;
+    const P = sim.path!;
+    if (dbg.pin.state === 'approach') { step(0); sim.t = P.start + P.eta * Math.min(p, 0.999) - 1e-3; step(1e-3); sim.amp = 1; return; }
+    sim.place = th.place; sim.path = null;
+    const go = (s: StateName, el: number) => { sim.state = s; sim.phaseStart = sim.t - el; };
+    if (dbg.pin.state === 'breach') go('breach', p * TOY.rise);
+    else if (dbg.pin.state === 'hold') go('hold', p * TOY.hold);
+    else if (dbg.pin.state === 'dive') go('dive', p * TOY.dive);
+    else if (dbg.pin.state === 'ride') { sim.healStart = sim.t - TOY.rideGap - p * th.place!.ride.dur; go('ride', TOY.rideGap + p * th.place!.ride.dur); }
+    else if (dbg.pin.state === 'heal') { sim.healStart = sim.t - p * TOY.heal; go('heal', p * TOY.heal); }
+    sim.amp = 0;
+  }
+
+  function stateNow(): DunesState {
+    const sc = scene();
+    const th = activeThumper();
+    ridgeVisible();
+    const ruv: [number, number] = [ridgeScr.u, ridgeScr.v];
+    const el = sim.t - sim.phaseStart;
+    return {
+      state: sim.state,
+      thumper: th ? { ...th.info } : null,
+      etaLeft: sim.path ? Math.max(0, sim.path.start + sim.path.eta - sim.t) : 0,
+      queued: !!sim.queued,
+      breach: sc.ph.breach, dive: sc.ph.dive, ride: sim.state === 'ride' && sc.place ? clamp((el - TOY.rideGap) / sc.place.ride.dur, 0, 1) : 0,
+      heal: Number.isFinite(sim.healStart) && sim.state === 'heal' ? clamp((sim.t - sim.healStart) / TOY.heal, 0, 1) : 0,
+      ridge: { u: ruv[0], v: ruv[1], amp: sim.amp, visible: ridgeVisible() > 0.5, halfWidthM: ridgeW(len(sim.rp)), distM: len(sim.rp) },
+      heightFrac: sc.place ? sc.place.frac / viewFy() : 0,
+      breaches: sim.breaches,
+    };
+  }
+  /** whether the swell's head is on ground that can be seen (not behind a nearer crest), 0..1 */
+  let ridgeScr = placeOnScreen(sim.rp);
+  let ridgeScrT = -1;
+  function ridgeVisible() {
+    if (ridgeScrT !== sim.t) { ridgeScr = placeOnScreen(sim.rp); ridgeScrT = sim.t; }
+    return ridgeScr.vis;
+  }
+
+  // ======================= drawing =======================
+  const f3 = (n: string, v: V3) => gl!.uniform3f(u(n), v[0], v[1], v[2]);
+  function uniforms(s: ReturnType<typeof size>, t: number, w: number, h: number, sc: ReturnType<typeof scene>) {
     gl!.uniform1i(u('uPhoto'), 0);
     gl!.uniform1i(u('uMap'), 1);
     gl!.uniform1i(u('uCrest'), 2);
+    gl!.uniform1i(u('uDist'), 5);
     gl!.uniform2f(u('uRes'), w, h);
     gl!.uniform2f(u('uShown'), s.fx, s.fy);
     gl!.uniform2f(u('uCen'), dbg.zoom ? dbg.zoom[0] : 0.5, dbg.zoom ? dbg.zoom[1] : 0.5);
@@ -342,46 +830,145 @@ export function mountDunes(host: HTMLElement): DunesHandle {
     gl!.uniform3f(u('uWind'), WIND.mph, WIND.gustMph, 0);
     gl!.uniform2f(u('uMapFt'), MAP_FT[0], MAP_FT[1]);
     gl!.uniform1f(u('uVeilOn'), dbg.veil ? 1 : 0);
-    gl!.uniform1f(u('uWormOn'), dbg.worm ? 1 : 0);
     gl!.uniform1f(u('uBodyOn'), dbg.body ? 1 : 0);
     gl!.uniform1f(u('uDustOn'), dbg.dust ? 1 : 0);
-    gl!.uniform3fv(u('uB'), wf.B);
-    gl!.uniform3fv(u('uP0'), wf.P0);
-    gl!.uniform3fv(u('uP1'), wf.P1);
-    gl!.uniform3fv(u('uCb'), wf.Cb);
-    gl!.uniform3fv(u('uP2'), wf.P2);
-    gl!.uniform3fv(u('uM'), wf.M);
-    gl!.uniform3fv(u('uDc'), wf.Dc);
-    gl!.uniform3fv(u('uNb'), wf.Nb);
-    gl!.uniform3fv(u('uBn'), wf.Bn);
-    gl!.uniform3fv(u('uDh'), wf.Dh);
-    gl!.uniform4f(u('uSpine'), wf.Rb, wf.tilt, wf.headLen, wf.colLen);
-    gl!.uniform3fv(u('uHC'), wf.HC);
-    gl!.uniform3fv(u('uHx'), wf.Hx);
-    gl!.uniform3fv(u('uHy'), wf.Hy);
-    gl!.uniform2f(u('uHump'), wf.Rh, wf.Rt);
-    gl!.uniform3fv(u('uGN'), wf.GN);
-    gl!.uniform3fv(u('uL'), wf.L);
-    gl!.uniform1f(u('uR'), wf.R);
     gl!.uniform1f(u('uMatte'), dbg.matte);
-    gl!.uniform1f(u('uWormFt'), wf.ft);
-    gl!.uniform1f(u('uBreach'), dbg.breach);
-    gl!.uniform4fv(u('uBound'), wf.bound);
-    gl!.uniform4fv(u('uBoundH'), wf.boundH);
-    gl!.uniform4fv(u('uMound'), wf.mound);
-    gl!.uniform1f(u('uRimH'), wf.rimH);
-    gl!.uniform3fv(u('uHumpE0'), wf.humpEnds[0]);
-    gl!.uniform3fv(u('uHumpE1'), wf.humpEnds[1]);
-    gl!.uniform3fv(u('uHumpTop'), wf.humpTop);
-    gl!.uniform4fv(u('uBox'), wf.box);
-    gl!.uniform3fv(u('uThumpA'), wf.TA);
-    gl!.uniform3fv(u('uThumpB'), wf.TB);
+    for (let i = 0; i < 5; i++) gl!.uniform3fv(u(`uLayerN[${i}]`), LAYER_N[i]);
+    const wf = sc.pose, pl = sc.place;
+    gl!.uniform1f(u('uWormOn'), wf && dbg.worm ? 1 : 0);
+    if (wf && pl) {
+      f3('uB', wf.B); f3('uP0', wf.P0); f3('uP1', wf.P1); f3('uCb', wf.Cb); f3('uP2', wf.P2); f3('uM', wf.M);
+      f3('uDc', wf.Dc); f3('uNb', wf.Nb); f3('uBn', wf.Bn); f3('uDh', wf.Dh);
+      gl!.uniform4f(u('uSpine'), wf.Rb, wf.tilt, wf.headLen, wf.colLen);
+      f3('uHC', wf.HC); f3('uHx', wf.Hx); f3('uHy', wf.Hy);
+      gl!.uniform4f(u('uHump'), wf.Rh, wf.Rt, wf.ka, wf.flow);
+      gl!.uniform2f(u('uParts'), wf.colOn, wf.humpOn);
+      f3('uGN', wf.GN); f3('uL', wf.L);
+      gl!.uniform1f(u('uR'), wf.R);
+      gl!.uniform1f(u('uWormLayer'), pl.id);
+      gl!.uniform1f(u('uHaze'), sm(60, 500, pl.ft * 0.3048));
+      gl!.uniform1f(u('uBreach'), sc.ph.breach);
+      gl!.uniform1f(u('uDive'), sc.ph.dive);
+      gl!.uniform4fv(u('uBound'), wf.bound);
+      gl!.uniform4fv(u('uBoundH'), wf.boundH);
+      gl!.uniform4f(u('uMound'), wf.mound[0], wf.mound[1], wf.mound[2], wf.mound[3] * sc.groundK);
+      gl!.uniform1f(u('uRimH'), wf.rimH * sc.groundK);
+      f3('uHumpE0', wf.humpEnds[0]); f3('uHumpE1', wf.humpEnds[1]); f3('uHumpTop', wf.humpTop);
+      f3('uDustM', pl.full.M);
+      gl!.uniform4f(u('uDustK'), sc.dustCol, sc.dustEnds, sc.drift, sc.fade);
+      gl!.uniform4fv(u('uBox'), wormBox(sc));
+      gl!.uniform4fv(u('uLips[0]'), lipsOf(wf, pl, sc.ph.breach));
+    }
+    // the swell
+    const rv = ridgeVisible();
+    {
+      const z = ridgeScr.z;
+      const pxPerM = PHOTO.fPx / z;
+      const wpx = ridgeW(z) * pxPerM;
+      // squashed by how steeply the ground is seen, and never taller than a third of its dune's band on screen
+      const squash = clamp(0.4 * ridgeScr.band * PHOTO.h / wpx, 0.14, mix(0.42, 0.36, sm(30, 300, z)));
+      gl!.uniform4f(u('uRidge'), ridgeScr.u * PHOTO.w, ridgeScr.v * PHOTO.h, dbg.worm && rv > 0 ? sim.amp * rv : 0, wpx);
+      const hz = Math.hypot(sim.hd[0], sim.hd[2]) || 1;
+      gl!.uniform4f(u('uRidgeDir'), sim.hd[0] / hz, sim.hd[2] / hz, RIDGE.lift * wpx, rv);
+      // (the depth its footprint spans on screen, so the gate cuts it only at a crest)
+      gl!.uniform4f(u('uRidgeZ'), z, 0.04 * z + ridgeScr.dzdv * wpx * squash * 3.0, squash, pxPerM);
+    }
+    // the thumpers: up to two stakes (the newest, and one sinking away), the rings of the newest
+    const ths = sim.thumpers.slice(-2);
+    for (let i = 0; i < 2; i++) {
+      const th = ths[i];
+      if (!th || !dbg.worm) { gl!.uniform4f(u(`uStake[${i}]`), 0, 0, 1, 0); continue; }
+      const z = len(th.G);
+      // 14 px at the far dune, larger nearer (to three times)
+      const hPx = TOY.stakePx * PHOTO.h * clamp(Math.sqrt(homeFt / th.info.distanceFt), 1, 3);
+      let vis = sm(0, 0.25, t - th.plantedAt);
+      // taken by the worm as the rim comes up round it
+      if (sc.place && th.place === sc.place) vis *= 1 - sm(0.36, 0.5, sc.ph.breach) * (sc.ph.dive > 0 || sc.ph.breach > 0 ? 1 : 0);
+      if (th.gone != null) vis *= 1 - sm(0, 0.5, t - th.gone);
+      gl!.uniform4f(u(`uStake[${i}]`), th.G[0], th.G[1], th.G[2], 0);
+      gl!.uniform4f(u(`uStakeP[${i}]`), hPx * z / PHOTO.fPx, vis, th.info.layer, t - th.plantedAt);
+    }
+    const th = activeThumper();
+    const thumping = th && th.gone == null && (!sc.place || sc.ph.breach < 0.45 || th.place !== sc.place);
+    if (th && thumping && dbg.worm) {
+      const z = len(th.G);
+      const pxPerM = PHOTO.fPx / z;
+      const Rpx = ridgeW(z) * pxPerM;          // the rings reach about two swell-widths in a thump
+      const sc = placeOnScreen(th.G);
+      const squash = clamp(0.4 * sc.band * PHOTO.h / Rpx, 0.14, mix(0.42, 0.36, sm(30, 300, z)));
+      gl!.uniform4f(u('uRing'), th.info.u * PHOTO.w, th.info.v * PHOTO.h, (t - th.plantedAt) % TOY.thumpEvery, Math.min(1, (t - th.plantedAt) / 0.3));
+      gl!.uniform4f(u('uRingW'), 2.4 * Rpx / TOY.thumpEvery, 0.32 * Rpx, 0.022 * Rpx, t - th.plantedAt);
+      // (the gate spans the rings' whole reach on screen, so it never cuts one along a line)
+      gl!.uniform4f(u('uRingZ'), z, 0.04 * z + sc.dzdv * 4.0 * Rpx * squash * 1.4, squash, 0);
+    } else gl!.uniform4f(u('uRing'), 0, 0, 0, 0);
+  }
+  /**
+   * Where sand pours from, in the dust's frame (metres on a plane through the base facing us, y up): 18 points round
+   * the maw's rim, 6 off the plate edges down the column's two sides, 5 off the back's top; with how much each pours
+   * and how far its fall shows (x the head's height).
+   */
+  const lipBuf = new Float32Array(29 * 4);
+  function lipsOf(wf: Pose, pl: Place, breach: number) {
+    const proj = (p: V3): [number, number] => { const q = toUv(p); return [q[0] * PHOTO.w, q[1] * PHOTO.h]; };
+    const Pb = proj(wf.B);
+    const mpp = len(wf.B) / PHOTO.fPx;
+    const uy = cross(wf.Dh, wf.Bn);
+    const R = wf.R;
+    const heightOf = (p: V3) => dot(sub(p, wf.B), wf.GN);
+    for (let i = 0; i < 29; i++) {
+      let lp: V3, lip = 0.8, fall = 1.6;
+      if (i < 18) {
+        const a = (i / 18) * 2 * Math.PI;
+        const dir = add(mul(wf.Bn, Math.cos(a)), mul(uy, Math.sin(a)));
+        lp = add(wf.M, mul(dir, R * 1.02));
+        lip = sm(0.35, -0.2, dir[1]) * wf.colOn;
+      } else if (i < 24) {
+        lp = add(sub(wf.P1, mul(wf.Dc, 2 + 4.5 * Math.floor((i - 18) / 2))), mul(wf.Bn, R * (i % 2 === 0 ? 1 : -1)));
+        lip *= wf.colOn;
+      } else {
+        const a = (i - 24 - 2) * 0.32;
+        lp = add(wf.HC, mul(add(mul(wf.Hx, Math.sin(a) * wf.ka), mul(wf.Hy, Math.cos(a))), wf.Rh + wf.Rt * 0.9));
+        lip = sm(0.35, 0.95, breach) * wf.humpOn;
+        fall = 0.3;
+      }
+      lip *= sm(0, 0.5 * R, heightOf(lp));
+      const q = proj(lp);
+      lipBuf.set([(q[0] - Pb[0]) * mpp, (Pb[1] - q[1]) * mpp, lip, fall], i * 4);
+    }
+    void pl;
+    return lipBuf;
+  }
+  /** the swell's half width at a real distance z (m): the worm's girth, and never under a share of the frame across */
+  function ridgeW(z: number) { return Math.max(RIDGE.girth * realR(z), RIDGE.minShare * PHOTO.w * z / PHOTO.fPx); }
+  /** the worm's real radius at a real distance z (m): one animal, shown between 20 and 34 percent of the viewport */
+  const refPlace = { k: 0 };
+  function realR(z: number) {
+    if (!refPlace.k) { const p = makePlace(TOY.home, viewFy()); refPlace.k = p.distEff * sizeAt(p.ft); }
+    const ft = z / 0.3048;
+    const distEff = refPlace.k / sizeAt(ft);
+    return WORM_SHAPE.R * z / distEff;
+  }
+  function wormBox(sc: ReturnType<typeof scene>): [number, number, number, number] {
+    const wf = sc.pose!, pl = sc.place!;
+    const R = wf.R;
+    const pts = [...wf.pts, pl.full.M, add(pl.full.M, [0, 2.2 * R, 0]), pl.full.B];
+    const uvs = pts.map(toUv);
+    const mppU = pl.distEff / PHOTO.fPx;
+    const pu = (m: number) => m / mppU / PHOTO.w, pv = (m: number) => m / mppU / PHOTO.h;
+    return [
+      Math.min(...uvs.map((q) => q[0])) - pu(4.6 * R + sc.drift), Math.min(...uvs.map((q) => q[1])) - pv(1.4 * R),
+      // (down and to the left, the shadow falls toward us)
+      Math.max(...uvs.map((q) => q[0])) + pu(1.6 * R), Math.max(...uvs.map((q) => q[1])) + pv(3.2 * R),
+    ];
   }
 
+  let lastSc: ReturnType<typeof scene> | null = null;
   function render(t: number) {
     const s = size();
+    S0 = s;
     if (!ready) return;
-    // the worm pass: half resolution where the canvas has more than about one pixel per 1.6 of the photograph's
+    const sc = scene();
+    lastSc = sc;
     const fpp = (PHOTO.w * s.fx) / s.cw;
     const k = fpp < 1.6 ? 0.5 : 1;
     const aw = Math.max(1, Math.ceil(s.cw * k)), ah = Math.max(1, Math.ceil(s.ch * k));
@@ -389,41 +976,50 @@ export function mountDunes(host: HTMLElement): DunesHandle {
     if (aw !== wormSize[0] || ah !== wormSize[1]) {
       wormSize = [aw, ah];
       for (const [i, tx] of wormTex.entries()) {
-        gl!.activeTexture(gl!.TEXTURE3 + i);
+        gl!.activeTexture(gl!.TEXTURE0 + [3, 4, 6][i]);
         gl!.bindTexture(gl!.TEXTURE_2D, tx);
-        gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA8, aw, ah, 0, gl!.RGBA, gl!.UNSIGNED_BYTE, null);
+        if (i === 2) {
+          if (detailOn) gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA16F, aw, ah, 0, gl!.RGBA, gl!.HALF_FLOAT, null);
+          else gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA8, 1, 1, 0, gl!.RGBA, gl!.UNSIGNED_BYTE, null);
+        } else gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA8, aw, ah, 0, gl!.RGBA, gl!.UNSIGNED_BYTE, null);
       }
       gl!.bindFramebuffer(gl!.FRAMEBUFFER, fbo);
       gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.TEXTURE_2D, wormTex[0], 0);
       gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT1, gl!.TEXTURE_2D, wormTex[1], 0);
-      gl!.drawBuffers([gl!.COLOR_ATTACHMENT0, gl!.COLOR_ATTACHMENT1]);
+      if (detailOn) {
+        gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT2, gl!.TEXTURE_2D, wormTex[2], 0);
+        gl!.drawBuffers([gl!.COLOR_ATTACHMENT0, gl!.COLOR_ATTACHMENT1, gl!.COLOR_ATTACHMENT2]);
+      } else gl!.drawBuffers([gl!.COLOR_ATTACHMENT0, gl!.COLOR_ATTACHMENT1]);
     }
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, fbo);
     gl!.viewport(0, 0, aw, ah);
     gl!.clearColor(0, 0, 0, 0);
     gl!.clear(gl!.COLOR_BUFFER_BIT);
-    // only where anything of the worm can show
-    const cen = dbg.zoom ? [dbg.zoom[0], dbg.zoom[1]] : [0.5, 0.5];
-    const toPx = (uvx: number, uvy: number) => [((uvx - cen[0]) / s.fx + 0.5) * aw, (1 - ((uvy - cen[1]) / s.fy + 0.5)) * ah];
-    const a = toPx(wf.box[0], wf.box[3]), b = toPx(wf.box[2], wf.box[1]);
-    const x0 = Math.max(0, Math.floor(a[0]) - 1), y0 = Math.max(0, Math.floor(a[1]) - 1);
-    const x1 = Math.min(aw, Math.ceil(b[0]) + 1), y1 = Math.min(ah, Math.ceil(b[1]) + 1);
-    if (dbg.worm && x1 > x0 && y1 > y0) {
-      gl!.enable(gl!.SCISSOR_TEST);
-      gl!.scissor(x0, y0, x1 - x0, y1 - y0);
-      prog = progWorm;
-      gl!.useProgram(prog);
-      uniforms(s, t, aw, ah);
-      gl!.drawArrays(gl!.TRIANGLES, 0, 3);
-      gl!.disable(gl!.SCISSOR_TEST);
+    if (sc.pose && dbg.worm) {
+      const box = wormBox(sc);
+      const cen = dbg.zoom ? [dbg.zoom[0], dbg.zoom[1]] : [0.5, 0.5];
+      const toPx = (uvx: number, uvy: number) => [((uvx - cen[0]) / s.fx + 0.5) * aw, (1 - ((uvy - cen[1]) / s.fy + 0.5)) * ah];
+      const a = toPx(box[0], box[3]), b = toPx(box[2], box[1]);
+      const x0 = Math.max(0, Math.floor(a[0]) - 1), y0 = Math.max(0, Math.floor(a[1]) - 1);
+      const x1 = Math.min(aw, Math.ceil(b[0]) + 1), y1 = Math.min(ah, Math.ceil(b[1]) + 1);
+      if (x1 > x0 && y1 > y0) {
+        gl!.enable(gl!.SCISSOR_TEST);
+        gl!.scissor(x0, y0, x1 - x0, y1 - y0);
+        prog = progWorm;
+        gl!.useProgram(prog);
+        uniforms(s, t, aw, ah, sc);
+        gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+        gl!.disable(gl!.SCISSOR_TEST);
+      }
     }
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
     gl!.viewport(0, 0, s.cw, s.ch);
     prog = progMain;
     gl!.useProgram(prog);
-    uniforms(s, t, s.cw, s.ch);
+    uniforms(s, t, s.cw, s.ch, sc);
     gl!.uniform1i(u('uWormA'), 3);
     gl!.uniform1i(u('uWormAux'), 4);
+    gl!.uniform1i(u('uWormDet'), 6);
     gl!.uniform2f(u('uResA'), aw, ah);
     gl!.drawArrays(gl!.TRIANGLES, 0, 3);
     if (timer && query) {
@@ -437,57 +1033,139 @@ export function mountDunes(host: HTMLElement): DunesHandle {
       setTimeout(poll, 4);
     }
     frameNo++;
-    win.__dunes = { ready: true, t, frame: frameNo, size: [s.cw, s.ch], photoW, gpuMs, avgMs: frameTimes.length ? frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length : 0, bakeMs, worm: { ft: wf.ft, headUv: wf.headUv, baseUv: wf.baseUv, moundUv: wf.moundUv, box: wf.box } };
+    // the rider's spot: the top of the back
+    if (listeners.rider.length && sc.pose) {
+      const wf = sc.pose;
+      const riding = sim.state === 'ride' && !!sc.ph.ride;
+      const top = wf.humpTop;
+      const c = uvToClient(toUv(top));
+      const c2 = uvToClient(toUv(add(top, mul(wf.Hy, 1.8))));
+      const ahead = uvToClient(toUv(add(top, mul(wf.Hx, 0.5 * wf.R))));
+      const tilt = Math.atan2(ahead[1] - c[1], ahead[0] - c[0]);
+      const r = host.getBoundingClientRect();
+      const hidden = occludedAt(toUv(top), sc.place!.id);
+      const info: RiderInfo = { x: c[0] - r.left, y: c[1] - r.top, heightPx: Math.hypot(c2[0] - c[0], c2[1] - c[1]), tilt: Math.abs(tilt) > Math.PI / 2 ? tilt - Math.sign(tilt) * Math.PI : tilt, visible: riding && wf.humpOn > 0 && dot(sub(top, wf.B), wf.GN) > 0.3 * wf.R && !hidden };
+      for (const f of listeners.rider) f(info);
+    }
+  }
+  /** whether a nearer crest hides a point of layer id at uv (the ground map's lines) */
+  function occludedAt(uv: [number, number], id: number) {
+    const g = groundAt(uv[0], uv[1]);
+    return g.id > id;
   }
 
   function frame(now: number) {
     raf = 0;
-    if (dead || !shown || document.hidden) return;
+    if (dead || !onScreen || !wantVisible || document.hidden) return;
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
     if (last) { frameTimes.push(now - last); if (frameTimes.length > 90) frameTimes.shift(); }
     last = now;
-    const t = pinned ? (dbg.t ?? 0) : (now - start) / 1000;
+    if (sim.shownAt < 0 && ready) sim.shownAt = sim.t;
+    // (under reduced motion the toy does not run: a click shows one still breach frame, faded out)
+    if (!pinned && ready && !reduced) step(dt);
+    const t = dbg.t ?? (pinned ? 3 : sim.t);
     render(t);
+    if (listeners.state.length && frameNo % 6 === 0) emitState();
     if (perfEl && frameNo % 20 === 0) {
       const avg = frameTimes.reduce((a, b) => a + b, 0) / Math.max(1, frameTimes.length);
-      perfEl.textContent = `frame ${avg.toFixed(1)} ms · gpu ${gpuMs.toFixed(2)} ms · ${canvas.width}x${canvas.height} · photo ${photoW}`;
+      perfEl.textContent = `frame ${avg.toFixed(1)} ms · gpu ${gpuMs.toFixed(2)} ms · ${canvas.width}x${canvas.height} · photo ${photoW} · ${sim.state}`;
     }
-    if (!pinned || timer) raf = requestAnimationFrame(frame);
+    const animating = !reduced || sim.reducedFlash >= 0;
+    if ((!pinned && animating) || timer) raf = requestAnimationFrame(frame);
+    win.__dunes = hooks();
   }
   function kick(force = false) {
     if (force) last = 0;
-    if (!raf && !dead && shown && !document.hidden) raf = requestAnimationFrame(frame);
+    if (!raf && !dead && onScreen && wantVisible && !document.hidden) raf = requestAnimationFrame(frame);
   }
+  const hooks = () => ({
+    ready, frame: frameNo, size: [S0.cw, S0.ch], photoW, gpuMs, bakeMs, floatTargets,
+    avgMs: frameTimes.length ? frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length : 0,
+    state: () => stateNow(),
+    plant: (x: number, y: number) => handle.plantThumper(x, y),
+    advance: (sec: number, dt = 1 / 30) => { for (let k = 0; k < sec / dt; k++) step(dt); return stateNow(); },
+    worm: lastSc?.place ? { ft: lastSc.place.ft, at: lastSc.place.at, heightFrac: lastSc.place.frac / viewFy(), layer: lastSc.place.id, box: lastSc.pose ? wormBox(lastSc) : null,
+      rideDur: lastSc.place.ride.dur, rideSpeedPx: lastSc.place.ride.speedW * PHOTO.fPx / lastSc.place.distEff, baseUv: toUv(lastSc.place.B), headUv: lastSc.pose ? toUv(lastSc.pose.M) : null, humpEndsUv: lastSc.pose?.humpEnds.map(toUv), humpTopUv: lastSc.pose ? toUv(lastSc.pose.humpTop) : null } : null,
+    clientToUv, uvToClient,
+    residue: () => residue(),
+  });
+  /**
+   * debug: the frame as it is now (the swell held flat) against the same moment with the toy off, read back from the
+   * canvas: the largest and the mean difference per channel (0..255), and how many pixels differ by more than 3
+   */
+  function residue() {
+    const s = size();
+    const read = () => { const px = new Uint8Array(s.cw * s.ch * 4); gl!.readPixels(0, 0, s.cw, s.ch, gl!.RGBA, gl!.UNSIGNED_BYTE, px); return px; };
+    const t = dbg.t ?? sim.t;
+    const amp = sim.amp;
+    sim.amp = 0;
+    render(t); const a = read();
+    const worm = dbg.worm;
+    dbg.worm = false;
+    render(t); const b = read();
+    dbg.worm = worm; sim.amp = amp;
+    let max = 0, sum = 0, over = 0;
+    for (let i = 0; i < a.length; i += 4) for (let c = 0; c < 3; c++) { const d = Math.abs(a[i + c] - b[i + c]); sum += d; if (d > max) max = d; if (d > 3) over++; }
+    return { state: sim.state, max, mean: sum / (a.length * 0.75), over };
+  }
+  win.__dunes = hooks();
   win.__dunesShot = () => {
-    render(pinned ? (dbg.t ?? 0) : (performance.now() - start) / 1000);
+    render(dbg.t ?? (pinned ? 3 : sim.t));
     return canvas.toDataURL('image/png');
   };
-
   // debug: n synchronous frames, each waited for on the GPU; ms per frame
-  (win as unknown as { __dunesBench?: (n: number) => number }).__dunesBench = (n: number) => {
+  win.__dunesBench = (n: number) => {
     const px = new Uint8Array(4);
     render(1); gl!.readPixels(0, 0, 1, 1, gl!.RGBA, gl!.UNSIGNED_BYTE, px);
     const t0 = performance.now();
     for (let i = 0; i < n; i++) { render(1 + i / 60); gl!.readPixels(0, 0, 1, 1, gl!.RGBA, gl!.UNSIGNED_BYTE, px); }
     return (performance.now() - t0) / n;
   };
-  const io = new IntersectionObserver(([e]) => { shown = e.isIntersecting; if (shown) kick(true); });
+
+  // ======================= input =======================
+  const onMove = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    const uv = clientToUv(e.clientX, e.clientY);
+    sim.pointer = groundFromUv(uv).G;
+    sim.pointerAt = sim.t;
+    sim.pointerKind = 'mouse';
+  };
+  const onLeave = () => { sim.pointerAt = -1e9; };
+  // a click (or a tap that was not a scroll) plants a thumper; nothing is prevented, so the page scrolls as ever
+  const onClick = (e: MouseEvent) => { handle.plantThumper(e.clientX, e.clientY); kick(); };
+  canvas.addEventListener('pointermove', onMove, { passive: true });
+  canvas.addEventListener('pointerleave', onLeave, { passive: true });
+  canvas.addEventListener('click', onClick);
+
+  const io = new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; if (onScreen) kick(true); });
   io.observe(canvas);
   const onVis = () => { if (!document.hidden) kick(true); };
   const onResize = () => kick(true);
   document.addEventListener('visibilitychange', onVis);
   window.addEventListener('resize', onResize);
-  size();
-  kick();
-  return {
+  pinState();
+
+  const handle: DunesHandle = {
+    setVisible(v: boolean) { wantVisible = v; if (v) kick(true); },
     destroy() {
       dead = true;
       if (raf) cancelAnimationFrame(raf);
       io.disconnect();
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('resize', onResize);
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerleave', onLeave);
+      canvas.removeEventListener('click', onClick);
       gl!.getExtension('WEBGL_lose_context')?.loseContext();
       canvas.remove();
       perfEl?.remove();
     },
+    plantThumper(x: number, y: number) { return plantUv(clientToUv(x, y)); },
+    state: () => stateNow(),
+    onThumper(cb) { listeners.thumper.push(cb); },
+    onState(cb) { listeners.state.push(cb); },
+    onRider(cb) { listeners.rider.push(cb); },
   };
+  kick();
+  return handle;
 }

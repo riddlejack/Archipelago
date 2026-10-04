@@ -12,6 +12,9 @@
 // below the foreground crest as 60 to 150 ft. The far dunes carry no ripples, only the veil, so their range is
 // from their angular height (the big dune's crest is 3.4 degrees above the frame centre) and an Erg Chebbi
 // dune height of 30 to 100 m: 1,300 to 2,500 ft. Treat every number here as plus or minus 50 percent.
+// The two far dunes' near distances (October 4): their faces rise about 25 m (the big dune) and 9 m (the far-left
+// dune) on screen between crest and the line that hides their feet; read as windward slopes of about 15 degrees,
+// that is about 300 ft and 110 ft of depth, not the 850 ft first entered (which made the faces nearly flat).
 
 export type Pt = readonly [u: number, v: number];
 
@@ -42,7 +45,7 @@ export const GROUND: readonly GroundLayer[] = [
     name: 'big far dune (the veil)',
     top: [[0.235, 0.454], [0.26, 0.444], [0.3, 0.427], [0.35, 0.409], [0.4, 0.397], [0.45, 0.387], [0.5, 0.379], [0.55, 0.372], [0.6, 0.368], [0.65, 0.367], [0.7, 0.371], [0.75, 0.378], [0.8, 0.389], [0.85, 0.404], [0.88, 0.415]],
     farFt: 2200,
-    nearFt: 1350,
+    nearFt: 1900,
   },
   {
     id: 2,
@@ -50,7 +53,7 @@ export const GROUND: readonly GroundLayer[] = [
     // its sky edge, then its lit right flank running down into the notch at u 0.345
     top: [[0, 0.447], [0.05, 0.44], [0.1, 0.438], [0.15, 0.438], [0.2, 0.443], [0.225, 0.452], [0.24, 0.457], [0.25, 0.459], [0.27, 0.465], [0.3, 0.473], [0.33, 0.481], [0.345, 0.484]],
     farFt: 1600,
-    nearFt: 1100,
+    nearFt: 1490,
   },
   {
     id: 3,
@@ -104,6 +107,26 @@ export function groundAt(u: number, v: number): { id: number; ft: number } {
   return { id, ft: L.farFt * Math.pow(L.nearFt / L.farFt, k) };
 }
 
+/** u spans of each layer's top line */
+export const SPANS: readonly (readonly [number, number])[] = GROUND.map((L) => (L.top.length ? [L.top[0][0], L.top[L.top.length - 1][0]] as const : [0, 0] as const));
+
+/**
+ * The ground point under a photo UV point: on sand, that point; on the sky, straight down to the first sand below it
+ * (a little below the skyline, so the point is on the face and not on its edge); below the frame, the frame's last row.
+ */
+export function groundPoint(u: number, v: number): { u: number; v: number; id: number; ft: number } {
+  u = Math.min(1, Math.max(0, u));
+  v = Math.min(0.999, Math.max(0, v));
+  let g = groundAt(u, v);
+  if (!g.id) {
+    let top = 1;
+    for (const L of GROUND) { if (!L.id) continue; const t = lineAt(L.top, u); if (Number.isFinite(t)) top = Math.min(top, t); }
+    v = Math.min(0.999, top + 0.012);
+    g = groundAt(u, v);
+  }
+  return { u, v, id: g.id, ft: g.ft };
+}
+
 /** distance (ft) stored in the baked map: log scale between these */
 export const MAP_FT: readonly [number, number] = [10, 5000];
 
@@ -113,8 +136,10 @@ export const MAP_FT: readonly [number, number] = [10, 5000];
  * Also four crest lines as a float row (the big dune's sky edge, the far-left dune's top, the mid ridge, the foreground
  * crest), NaN filled by the nearest span end, for the veil.
  */
-export function bakeGround(w: number, h: number): { map: Uint8Array; crests: Float32Array; cw: number } {
+export function bakeGround(w: number, h: number): { map: Uint8Array; dist: Float32Array; crests: Float32Array; cw: number } {
   const map = new Uint8Array(w * h * 4);
+  // the distance again in metres as a float (for the ground coordinates of the toy: the 8-bit log steps would band)
+  const dist = new Float32Array(w * h);
   const l0 = Math.log(MAP_FT[0]), l1 = Math.log(MAP_FT[1]);
   const tops = new Float64Array(GROUND.length);
   for (let x = 0; x < w; x++) {
@@ -134,7 +159,8 @@ export function bakeGround(w: number, h: number): { map: Uint8Array; crests: Flo
         const k = Math.min(1, Math.max(0, (v - top) / Math.max(1e-4, bottom - top)));
         const ft = L.farFt * Math.pow(L.nearFt / L.farFt, k);
         map[o + 1] = Math.round(255 * Math.min(1, Math.max(0, (Math.log(ft) - l0) / (l1 - l0))));
-      } else map[o + 1] = 255;
+        dist[y * w + x] = ft * 0.3048;
+      } else { map[o + 1] = 255; dist[y * w + x] = 60000; }
       map[o + 2] = GROUND[id]?.soft?.some(([a, b]) => u >= a && u <= b) ? 255 : 0;
       map[o + 3] = 255;
     }
@@ -152,5 +178,5 @@ export function bakeGround(w: number, h: number): { map: Uint8Array; crests: Flo
     crests[x * 4 + 2] = fill(GROUND[3].top, u);
     crests[x * 4 + 3] = fill(GROUND[4].top, u);
   }
-  return { map, crests, cw };
+  return { map, dist, crests, cw };
 }

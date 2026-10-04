@@ -1,7 +1,8 @@
 ---
 // Lab: Sand to sea. Jack's dune photograph (DSC_5107, Erg Chebbi, April 3 2025) as living ground, with the veil off
-// the crests, streamers over the ripples, and a sandworm breaching on the far dune (inspired by Denis Villeneuve's
-// Dune: Part Two). A pitch still; interaction comes later. Debug parameters are listed in _sand-to-sea-dunes.ts.
+// the crests, streamers over the ripples, and a toy after Denis Villeneuve's Dune films: a swell follows the pointer
+// under the sand, a click plants a thumper, and the worm comes up where it stands. Debug parameters are listed in
+// _sand-to-sea-dunes.ts.
 ---
 <!doctype html>
 <html lang="en">
@@ -13,14 +14,36 @@
     <style is:global>
       html, body { margin: 0; height: 100%; background: #e8eae4; overflow: hidden; }
       .dunes { position: fixed; inset: 0; }
+      .readout { position: fixed; left: 16px; bottom: 14px; z-index: 2; font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; color: #3b2a17; pointer-events: none; }
+      .readout small { display: block; font-size: 11px; color: #5a4630; }
       astro-dev-toolbar { display: none !important; }
     </style>
   </head>
   <body>
-    <div class="dunes" role="img" aria-label="Wind-rippled dunes at Erg Chebbi, Morocco, with sand blowing off the crests and a sandworm rising on the far dune"></div>
+    <div class="dunes" role="img" aria-label="Wind-rippled dunes at Erg Chebbi, Morocco, with sand blowing off the crests; click the sand to plant a thumper and a sandworm comes up there"></div>
+    <p class="readout" aria-live="polite"><span data-line>Click the sand to plant a thumper.</span><small>Distances are estimated from the photograph; the worm's speed and size are play.</small></p>
     <script>
       import { mountDunes } from './_sand-to-sea-dunes';
-      mountDunes(document.querySelector<HTMLElement>('.dunes')!);
+      const line = document.querySelector<HTMLElement>('[data-line]')!;
+      const ft = (n: number) => Math.round(n / 10) * 10;
+      let out = '';
+      const toy = mountDunes(document.querySelector<HTMLElement>('.dunes')!, {
+        onThumper: (t) => { out = `Thumper ${ft(t.distanceFt).toLocaleString('en-US')} ft out`; line.textContent = `${out} · worm ${t.etaSeconds.toFixed(1)} s away`; },
+        onState: (s) => {
+          if (s.state === 'idle' && !s.thumper) line.textContent = 'Click the sand to plant a thumper.';
+          else if (s.state === 'approach') line.textContent = `${out} · worm ${s.etaLeft.toFixed(1)} s away`;
+          else if (s.state === 'breach' || s.state === 'hold') line.textContent = `${out} · worm here`;
+        },
+      });
+      (window as unknown as { __toy?: unknown }).__toy = toy;
+      // the rider's spot, for the task that will stand a figure there: ?rider=1 marks it with a hairline of its height
+      const w = window as unknown as { __rider?: unknown };
+      const mark = new URLSearchParams(location.search).get('rider') === '1' ? document.body.appendChild(document.createElement('div')) : null;
+      if (mark) mark.style.cssText = 'position:fixed;z-index:3;width:2px;background:#c00;pointer-events:none;transform-origin:50% 100%;';
+      toy.onRider((r) => {
+        w.__rider = r;
+        if (mark) { mark.style.display = r.visible ? 'block' : 'none'; mark.style.left = `${r.x - 1}px`; mark.style.top = `${r.y - r.heightPx}px`; mark.style.height = `${r.heightPx}px`; mark.style.transform = `rotate(${r.tilt}rad)`; }
+      });
     </script>
   </body>
 </html>
