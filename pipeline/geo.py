@@ -19,8 +19,10 @@ The trip centroid is the median latitude and median longitude of every
 GPS-bearing image under the trip's archive folders, rounded to two decimals
 (about 1 km) because it only claims an area. Median, not mean, so a few stray
 or shared-album coordinates do not drag it. A trip with no GPS-bearing file
-has no centroid; any asset that needs one is reported as an error rather than
-given an invented point.
+has no centroid unless trips.json states its area (`area`: lat, lon and the
+basis in words); then the stated point, rounded the same way, with n 0 and the
+basis carried into each location. Otherwise any asset that needs one is
+reported as an error rather than given an invented point.
 
 build.py calls trip_centroids(archive, ...) and then assign_locations(...).
 trip_centroids is the only step that receives the archive root, so it scans
@@ -266,7 +268,8 @@ def _gps_points(records) -> list:
 
 
 def trip_centroids(archive_root: Path, trips: dict, trip_ids) -> dict:
-    """{trip_id: {lat, lon, n}} for the requested trips that have any GPS-bearing file.
+    """{trip_id: {lat, lon, n}} for the requested trips that have any GPS-bearing file, and
+    {lat, lon, n: 0, basis} for one that has none but a stated area (trips.json `area`).
 
     The returned mapping also carries .scans for assign_locations.
     """
@@ -276,6 +279,10 @@ def trip_centroids(archive_root: Path, trips: dict, trip_ids) -> dict:
         out.scans[tid] = records
         pts = _gps_points(records)
         if not pts:
+            area = getattr(trips[tid], "area", ())
+            if area:  # n 0: no file stands behind the point; the basis says what does
+                out[tid] = {"lat": round(area[0], AREA_DECIMALS), "lon": round(area[1], AREA_DECIMALS), "n": 0,
+                            "basis": area[2]}
             continue
         out[tid] = {
             "lat": round(statistics.median(p[0] for p in pts), AREA_DECIMALS),
@@ -286,7 +293,10 @@ def trip_centroids(archive_root: Path, trips: dict, trip_ids) -> dict:
 
 
 def centroid_latlon(c: dict) -> dict:
-    return {"lat": c["lat"], "lon": c["lon"], "confidence": "area", "source": "trip-centroid"}
+    out = {"lat": c["lat"], "lon": c["lon"], "confidence": "area", "source": "trip-centroid"}
+    if "basis" in c:  # a stated area (trips.json `area`), not a median of files
+        out["basis"] = c["basis"]
+    return out
 
 
 def iphone_fixes(records) -> list:

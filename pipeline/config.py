@@ -69,6 +69,9 @@ class Trip:
     # Optional zone changes inside a trip (Australia: Melbourne, then Sydney): ((first local date, IANA zone), ...).
     # time.apply_trip_zones shows each photo's corrected_local in the zone of its day; the trip's tz is the first.
     zones: tuple = ()
+    # Optional stated area (Holy Cities, October 4, 2026): (lat, lon, basis) from trips.json `area`, for a trip whose
+    # folders hold no GPS-bearing file; geo.trip_centroids uses it only then. () when the trip has none.
+    area: tuple = ()
 
     def zone_on(self, day: str) -> str:
         tz = self.tz
@@ -189,6 +192,13 @@ def load_trips(path: Path, archive: Path = None) -> dict:
                     problem = f"cannot be resolved to rule out the archive's {RESEARCH_DIR}/ folder ({e})"
             if problem:
                 raise ConfigError(f"{path}: trip {tid!r}: archive folder {folder!r} {problem}. Checked: {checked}")
+        area = raw.get("area")
+        if area is not None and not (
+            isinstance(area, dict) and set(area) == {"lat", "lon", "basis"}
+            and all(type(area[k]) in (int, float) and -m <= area[k] <= m for k, m in (("lat", 90), ("lon", 180)))
+            and isinstance(area["basis"], str) and area["basis"].strip()
+        ):
+            raise ConfigError(f"{path}: trip {tid!r}: area must be {{lat, lon, basis}}: a valid point and its basis in words")
         trips[tid] = Trip(
             id=tid,
             sequence=int(raw["sequence"]),
@@ -202,6 +212,7 @@ def load_trips(path: Path, archive: Path = None) -> dict:
             segment_type=raw.get("segment_type", ""),
             timeline_status=raw.get("timeline_status", ""),
             zones=tuple((z["from"], z["tz"]) for z in raw.get("zones", []) if ZoneInfo(z["tz"])),
+            area=(float(area["lat"]), float(area["lon"]), area["basis"].strip()) if area is not None else (),
         )
     return trips
 
