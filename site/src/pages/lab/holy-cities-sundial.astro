@@ -1,0 +1,107 @@
+---
+// Lab: the Holy Cities rail's sundial (photography/holy-cities/_Sundial.astro, _sundial.ts, _sun.ts, _sun-table.ts).
+// The instrument at the rail's size and at three times that for inspection, with a scrubber through every photograph
+// the room shows, in the room's order; the photograph (from the site's content) sits beside the dial.
+//   ?photo=<id>   pins one photograph (the scrubber starts there; nothing sweeps on load)
+//   ?list=1       prints the whole table under the dials
+import { content, srcset } from '../../lib/content';
+import Sundial from '../photography/holy-cities/_Sundial.astro';
+import { sunTable } from '../photography/holy-cities/_sun-table';
+
+const rows = sunTable();
+const byId = new Map(content.photos.map((p) => [p.id, p]));
+const thumbs = rows.map((r) => {
+  const p = byId.get(r.id)!;
+  return { id: r.id, title: p.title ?? '', ar: p.width / p.height, hex: p.renditions.lqip_hex, srcset: srcset(p, 'webp'), src: p.renditions.sizes[0].webp };
+});
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Holy Cities sundial (lab)</title>
+    <link rel="icon" href="data:," />
+    <style is:global>
+      html, body { margin: 0; background: #0b0908; }
+      body {
+        --ink: #efe6d3;
+        --ink-muted: #b3a892;
+        color: var(--ink);
+        font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+      }
+      astro-dev-toolbar { display: none !important; }
+      .lab { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 0 40px; min-height: 100vh; }
+      .lab__rail { box-sizing: border-box; padding: 36px 28px 28px; display: flex; flex-direction: column; gap: 20px; }
+      .lab__title { margin: 0; font: 400 44px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; letter-spacing: -0.01em; }
+      .lab__main { padding: 36px 28px 28px 0; display: grid; grid-template-columns: minmax(0, 852px) minmax(0, 1fr); gap: 32px; align-content: start; }
+      .lab__note { margin: 0; font-size: 12px; color: var(--ink-muted); }
+      .lab__big { grid-row: span 2; }
+      .lab__photo { margin: 0; }
+      .lab__photo img { display: block; max-width: 100%; max-height: 46vh; width: auto; height: auto; }
+      .lab__photo figcaption { margin-top: 6px; font-size: 12px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+      .lab__scrub { grid-column: 1 / -1; display: grid; gap: 6px; font-size: 12px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+      .lab__scrub input { width: 100%; accent-color: #e6b450; }
+      .lab__list { grid-column: 1 / -1; margin: 0; font: 400 12px/1.5 ui-monospace, Menlo, monospace; color: var(--ink-muted); white-space: pre; overflow-x: auto; }
+    </style>
+  </head>
+  <body>
+    <div class="lab">
+      <aside class="lab__rail">
+        <h1 class="lab__title">Holy Cities</h1>
+        <Sundial wire={false} />
+        <p class="lab__note">The instrument at the rail's size (340 px rail).</p>
+      </aside>
+      <main class="lab__main">
+        <div class="lab__big"><Sundial wire={false} max="852px" /></div>
+        <figure class="lab__photo">
+          <img data-lab-img alt="" />
+          <figcaption data-lab-cap></figcaption>
+        </figure>
+        <label class="lab__scrub">
+          <span data-lab-count></span>
+          <input type="range" min="0" max={rows.length - 1} step="1" value="0" data-lab-range aria-label="The room's photographs, in order" />
+        </label>
+        <pre class="lab__list" data-lab-list hidden>{rows.map((r) => `${r.id.padEnd(26)}${r.section.padEnd(17)}${r.place.padEnd(32)}${r.when.padEnd(26)}az ${r.azimuth.toFixed(1).padStart(5)}  alt ${r.altitude.toFixed(1).padStart(5)}  sunset ${r.sunset}  dusk ${r.civilDusk}  ${r.words}${r.still ? '  [still]' : ''}`).join('\n')}</pre>
+      </main>
+    </div>
+    <script type="application/json" is:inline data-lab-thumbs set:html={JSON.stringify(thumbs).replace(/</g, '\\u003c')} />
+    <script>
+      import { mountSundial, type SundialRow } from '../photography/holy-cities/_sundial';
+
+      interface Thumb { id: string; title: string; ar: number; hex: string; srcset: string; src: string }
+      const thumbs = JSON.parse(document.querySelector('[data-lab-thumbs]')!.textContent!) as Thumb[];
+      const dials = [...document.querySelectorAll<HTMLElement>('[data-sundial]')].map((fig) =>
+        mountSundial(fig, JSON.parse(fig.querySelector('[data-sd-rows]')!.textContent!) as SundialRow[]),
+      );
+      const range = document.querySelector<HTMLInputElement>('[data-lab-range]')!;
+      const img = document.querySelector<HTMLImageElement>('[data-lab-img]')!;
+      const cap = document.querySelector<HTMLElement>('[data-lab-cap]')!;
+      const count = document.querySelector<HTMLElement>('[data-lab-count]')!;
+      const q = new URLSearchParams(location.search);
+      if (q.get('list')) document.querySelector<HTMLElement>('[data-lab-list]')!.hidden = false;
+
+      const show = (i: number, instant = false) => {
+        const t = thumbs[i];
+        if (!t) return;
+        for (const d of dials) d.show(t.id, { instant });
+        img.srcset = t.srcset;
+        img.sizes = '480px';
+        img.src = t.src;
+        img.alt = t.title;
+        img.style.aspectRatio = String(t.ar);
+        img.style.background = t.hex;
+        cap.textContent = `${t.title} · ${t.id}`;
+        count.textContent = `Photograph ${i + 1} of ${thumbs.length}, in the room's order`;
+      };
+      const pinned = thumbs.findIndex((t) => t.id === q.get('photo'));
+      const start = pinned >= 0 ? pinned : 0;
+      range.value = String(start);
+      // Shown twice on load so the dial is set, not swept, whatever the markup's first paint held.
+      for (const d of dials) d.show(null);
+      show(start, true);
+      range.addEventListener('input', () => show(Number(range.value)));
+    </script>
+  </body>
+</html>

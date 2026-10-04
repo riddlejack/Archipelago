@@ -10,6 +10,7 @@ import { initialAmbient, visitDates } from '../../../components/room/room';
 import { oklchToHex } from '../../../lib/ambient';
 import { content } from '../../../lib/content';
 import Colophon from './_Colophon.astro';
+import Sundial from './_Sundial.astro';
 import { COVER, HOLD, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
 
 const room = holyCitiesRoom();
@@ -53,8 +54,9 @@ const dev = import.meta.env.DEV;
   </head>
   <body style={`background:${startHex}`}>
     <Room room={room} photos={photos}>
-      {/* The rail under the title: the dates of the part in view (the instrument's place; no instrument yet). */}
+      {/* The rail under the title: the dates of the part in view, then the instrument, the sundial (_Sundial.astro). */}
       <p slot="instrument" class="hc-when" data-hc-when>{dates.opener}</p>
+      <Sundial slot="instrument" />
       {/* The brief's slots, named and empty: nothing is mounted in them until Jack approves stills. */}
       <div slot="door" class="hc-slot" data-slot="door" aria-hidden="true"></div>
       <div slot="square" class="hc-slot" data-slot="square" aria-hidden="true"></div>
@@ -146,12 +148,12 @@ const dev = import.meta.env.DEV;
     -webkit-text-size-adjust: 100%;
   }
   /* The rail: the title, then the dates of the part in view in place of the visits' list (the room's photographs come
-     from nine trips; the list would name them all), then the caption. No instrument yet, so nothing else. */
+     from nine trips; the list would name them all), then the sundial, then the caption. */
   .room[data-room='holy-cities'] .rail__visits {
     display: none;
   }
   .room[data-room='holy-cities'] .hc-when {
-    margin: 0;
+    margin: 0 0 12px;
     font-size: 13px;
     font-variant-numeric: tabular-nums;
     color: var(--ink-muted);
