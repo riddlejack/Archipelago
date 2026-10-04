@@ -2,16 +2,19 @@
 // on one canvas behind the page, which scrolls over it. One continuous ground, top to bottom:
 //
 //   dry sand    wind ripples in the colours of DSC_5106, lit from the upper right
-//   the gloom   a cloud's shadow comes over on the record's wind: the sand cools, greys and flattens under it
+//   the gloom   the shadows of broken cloud drift over on the record's wind: the sand cools, greys and flattens
+//               under them; they close into the rain's overcast
 //   rain        specks of darker sand where drops land, a wetting front that takes the ripples' troughs first, water
-//               standing in the troughs and brimming into sheets, and a ring on the water for every drop; the rain's
-//               strength is a looping replay of the modelled hourly rain at Barcelona on 8 March 2025 (ERA5 via
-//               Open-Meteo; the record sits beside this file)
-//   water       the trough water drains into threads that run down the page, converge and braid into a stream; the
-//               sky in it brightens as the rain passes
-//   green       grass comes up at the water's edge and spreads outward until it covers the ground (fine blades, no
-//               plants drawn one by one), the wind running through it; the share of ground it covers is set by the
-//               greenness from orbit (MODIS NDVI, 16 days from 7 April 2025) at four marks down the passage
+//               standing in the troughs and brimming into sheets that mirror the grey sky, and a ring on the water
+//               for every drop; the rain's strength is a looping replay of the modelled hourly rain at Barcelona on
+//               8 March 2025 (ERA5 via Open-Meteo; the record sits beside this file)
+//   water       the sheets fill the land's hollows and spill into the channels of a braided wash that wanders down
+//               the page round its sand bars (one drawn height field and a water level that rises against it; depth
+//               shows: sand through the shallows, darker and greener in the channels); it fans into a delta
+//   green       grass comes up where the ground is moist (the banks, the bars, round the pools), in clumps and
+//               patches that merge until they cover the ground (fine blades, no plants drawn one by one), the wind
+//               running through it; the share of ground it covers is set by the greenness from orbit (MODIS NDVI,
+//               16 days from 7 April 2025) at four marks down the passage
 //   sea         the stream runs out through the green into the shallows; wet sand, a soft swash edge of broken foam,
 //               turquoise shallows whose ripples are the sand's ripples moving, the dark blue of Mallorca's sea, then
 //               the flat colour the next section's ground continues
@@ -82,8 +85,10 @@ export const MARKS = record.greenness.places.map((pl, i) => ({ name: pl.name, nd
 export const coverOf = (ndvi: number) => Math.pow(Math.min(1, Math.max(0, (ndvi - 0.07) / 0.73)), 1.1) * 1.0;
 
 /** The growth level at each mark (the cover field's offset, in blade ranks) that makes the ground's covered share
- *  there equal coverOf(ndvi): measured on the drawn frames (?debug=7; see the report) and set by hand */
-export const MARK_GROWTH = [0.17, 0.46, 0.485, 6.5];
+ *  there (of the ground that is not under water) equal coverOf(ndvi): measured on the drawn frames at a 2000 x 1200
+ *  window (?debug=7; see the report) and set by hand. The land is laid out from the window's width, so at other
+ *  sizes the share at a mark differs. */
+export const MARK_GROWTH = [0.1, 0.8, 0.66, 3];
 
 // ---------------------------------------------------------------- the grass tile
 /** its period (CSS px), its texels per CSS px, its blades (the first GRASS_CLUMPED grow in clumps of 24), baked in
@@ -93,6 +98,13 @@ const GRASS_TX = 2;
 const GRASS_CLUMPED = 700 * 24;
 const GRASS_BLADES = GRASS_CLUMPED + 600000;
 const GRASS_CHUNK = 40000;
+
+/** The title's text in the window (CSS px: its left edge and how far its longest line runs, as the page lays it out;
+ *  measured: 435 px at a 2000 px window) and the marks' labels
+ *  (their right inset, width and height): the ground under them is kept to one material (see the shader's Hm), so
+ *  their ink reads without a backing shape. A page that puts them elsewhere changes these. */
+export const TITLE_BOX = (w: number) => ({ left: Math.max(380, w / 2 - 805 + 40), width: Math.min(445, w - 32) });
+export const MARK_LABEL = { right: 64, width: 225, height: 16 };
 
 /** The title's window, in screens scrolled since the passage's top met the screen's top: in from `in0` to `in1`
  *  (the rain then fills the screen and the photographs have gone), whole until `out0`, gone at `out1`; after it
@@ -116,7 +128,7 @@ const PALETTE: Record<string, string> = {
   // the grey of the rain sky in the water, and the paler sky as the rain passes; the sun's glint
   SKY_RAIN: '#7a848c', SKY_CLEAR: '#b3c2cc', SUN: '#fff4de',
   // the stream's water where it runs deep (clear water over a dark bed: the oasis river, DSC_5832, darkened)
-  RIVER: '#33473f',
+  RIVER: '#33473f', RIVER_B: '#2a5c5e',
   // the grass. DSC_5832 (the oasis valley, 4 April): the fields' greens, dark to lit; DSC_5128 (grass in the dunes,
   // 3 April): the sunlit blades' straw-green and their tips; DSC_6641 (Mallorca's hills, 7 April): the olive greens;
   // the shade under the blades, and their paler undersides
@@ -482,6 +494,9 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
     gl!.uniform3f(u('uDeep'), deep[0], deep[1], deep[2]);
     gl!.uniform1f(u('uDither'), 1);
     gl!.uniform1f(u('uDebug'), dbg.debug);
+    const tb = TITLE_BOX(W);
+    gl!.uniform2f(u('uTitleX'), tb.left, tb.left + tb.width);
+    gl!.uniform3f(u('uLabel'), W - MARK_LABEL.right - MARK_LABEL.width / 2, MARK_LABEL.width / 2, MARK_LABEL.height / 2 + 22);
     gl!.activeTexture(gl!.TEXTURE2);
     gl!.bindTexture(gl!.TEXTURE_2D, grassA);
     gl!.uniform1i(u('uBladeA'), 2);

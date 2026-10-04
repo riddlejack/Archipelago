@@ -4,8 +4,9 @@
 // the Mallorca act's flat sea ground. Three grey rectangles stand for the Barcelona photographs in the rain. The
 // ground is mounted through the same calls the room will use (_sand-to-sea-greening.ts).
 // Debug: ?stage=<0..1> scrolls to that point of the passage; ?t=<s> pins the clock; ?tier=<0..4>; ?still; ?perf.
-import { SAND_TOP, SEA_DEEP, PASSAGE_SCREENS, PHOTO_ROW_U, MARKS, WORDS, TITLE_WINDOW, inkAt } from './_sand-to-sea-greening';
-const marks = MARKS.map((m) => ({ ...m, text: WORDS.mark(m.name, m.ndvi), ink: inkAt(m.u) }));
+import { SAND_TOP, SEA_DEEP, PASSAGE_SCREENS, PHOTO_ROW_U, MARKS, WORDS, TITLE_WINDOW, inkAt, INK_LIGHT } from './_sand-to-sea-greening';
+// (the marks are small type: white over the wet sand, near-black over the lit grass, for 4.5:1 on the painted ground)
+const marks = MARKS.map((m) => ({ ...m, text: WORDS.mark(m.name, m.ndvi), ink: inkAt(m.u) === INK_LIGHT ? '#ffffff' : '#0b0803' }));
 ---
 <!doctype html>
 <html lang="en">

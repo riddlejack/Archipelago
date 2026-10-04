@@ -6,21 +6,28 @@
 //   dry sand    wind ripples (one skewed-cosine train, meandering, with defects where a second train takes over), lit
 //               from the upper right; the shading is mapped onto the sunlit, middle and shadowed ripple tones sampled
 //               from DSC_5106; fine grain at device pixels
-//   the gloom   cloud shadow: a drifting field of cloud thickness (four octaves, domain-warped, on the record's wind)
-//               with wide soft edges; in its shadow the sand is lit by the sky alone (cooler, greyer, darker, the
-//               ripples flattened). It thickens down the page into the rain's overcast and thins again after it
+//   the gloom   the shadows of broken cloud: a drifting field of cloud thickness (four octaves, domain-warped, on the
+//               record's wind), separate soft-edged masses with sunlit gaps that close down the page into the rain's
+//               overcast and open again after it; in shadow the sand is lit by the sky alone (cooler, greyer, darker,
+//               the ripples flattened), and the shadows fall on the flat ground above the ripples too
 //   rain        specks of darker sand where drops land (a grid of cells, each a drop every few seconds when the
 //               record's hour rains), stains that stay and merge; the wetting front, troughs first; wet sand darker,
-//               cooler and greyer than dry, with a sheen of the sky on the faces turned to it; water standing in the
-//               ripple troughs, and on every patch of water a ring for every drop that lands on it
-//   water       the trough water drains into threads running down the page (level lines of a noise stretched along
-//               the flow), which converge and braid (a band of a second stretched noise inside a meandering belt that
-//               widens into a stream); the surface moves downstream; it reflects a grey sky that brightens as the
-//               rain passes
-//   green       grass from the water's edge: a tile of blades seen from above (baked once on the GPU, BAKE_VS/FS
-//               below) sampled at a slant, each blade shown once the local cover (high at the banks, falling with the
-//               distance from the water; its level set by the record's greenness at the four marks) passes the
-//               blade's own rank, and shown from its base up as it grows; gusts travel through it downwind
+//               cooler and greyer than dry, with a sheen of the sky on the faces turned to it
+//   water       one height field for the land (Hm in main: hollows under the rain, then a broad shallow valley along
+//               the wash's line whose floor is bars and swales, noise stretched along the flow, cut by two crossing
+//               families of thalwegs, fanning out at the shore) with the sand's ripples standing on it, and a water
+//               level that rises against it down the page: water lies wherever the land is below it. So the ripple
+//               troughs brim first, the hollows join into sheets with the crests as islands, the sheets spill into
+//               the swales, the swales braid round the bars, and the braid fans into a delta. Depth is the level
+//               minus the land: the bed's ripples show through the shallows, the channels go darker and greener;
+//               the still sheets mirror a broken grey sky that drifts, the running water carries streaks downstream
+//               (faster where deeper) and small standing waves over the bars; a ring for every drop that lands on it
+//   green       grass where the ground is moist: low above the water (the same height field), in clumps (two sizes
+//               of noise), so it comes first on the banks, the bars and round the pools, the patches merge, and the
+//               highest ground is the last left bare. A tile of blades seen from above (baked once on the GPU,
+//               BAKE_VS/FS below) sampled at a slant, each blade shown once the local cover (its level set by the
+//               record's greenness at the four marks) passes the blade's own rank, and shown from its base up as it
+//               grows; gusts travel through it downwind
 //   sea         the shore (wet sand, a soft swash edge of broken foam), turquoise shallows over the same ripples with
 //               the same ripples moving on the surface, caustics, deepening to the dark blue, then the flat colour
 
@@ -149,6 +156,8 @@ uniform float uLen;         // the passage's length, screens
 uniform vec3 uTop;          // the flat ground above (sRGB 0..1)
 uniform vec3 uDeep;         // the flat ground below (sRGB 0..1)
 uniform float uDither;
+uniform vec2 uTitleX;       // the title's left and right edges, CSS px (the ground under it stays high and dry)
+uniform vec3 uLabel;        // the marks' labels: their centre from the left, half-width, half-height, CSS px
 uniform float uDebug;       // debug: 1 flat colour only; 2 dry sand only; 3 no drops; 4 no green; 5 no sea; 7 the cover mask
 
 ${consts}
@@ -214,13 +223,15 @@ float cloudGap(vec2 p, vec2 drift) {
   vec2 q = p - drift;
   vec4 w = nz(q * 0.8 + vec2(91.0, 17.0), 700.0);
   q += (w.xy - 0.5) * 420.0;
-  return nz(q, 1000.0).x * 0.5 + nz(q - drift * 0.18 + vec2(400.0, 77.0), 380.0).y * 0.28
-       + nz(q - drift * 0.35 + vec2(13.0, 600.0), 140.0).z * 0.15 + nz(q - drift * 0.5 + vec2(222.0, 9.0), 48.0).w * 0.07;
+  float g = nz(q, 520.0).x * 0.42 + nz(q - drift * 0.18 + vec2(400.0, 77.0), 230.0).y * 0.33
+          + nz(q - drift * 0.35 + vec2(13.0, 600.0), 120.0).z * 0.17 + nz(q - drift * 0.5 + vec2(222.0, 9.0), 45.0).w * 0.08;
+  // (stretched to span 0..1: separate masses with gaps between them, not one front)
+  return clamp(0.5 + (g - 0.5) * 3.2, 0.0, 0.96);
 }
 // the ground in a cloud's shadow: lit by the sky alone (cooler and greyer), darker where the cloud is thicker
 vec3 shadeOf(vec3 c, float thick) {
   vec3 g = mix(c, vec3(lumL(c)), 0.22) * vec3(0.9, 0.95, 1.02);
-  return g * (0.8 - 0.13 * thick);
+  return g * (1.1 - 0.4 * thick);
 }
 
 // ---------------------------------------------------------------- specks: drops landing on sand
@@ -333,10 +344,13 @@ float atMarks(float u, vec4 v, float before) {
   if (u < uMarkU.w) return gmix(v.z, v.w, (u - uMarkU.z) / (uMarkU.w - uMarkU.z));
   return v.w;
 }
-// the stream's line down the page (CSS px from the left), meandering
+// the wash's line down the page (CSS px from the left): to the right of the title's ground while the rain pools,
+// then swinging across to the middle, wandering as it goes
 float midX(float y, float W) {
   float u = y / uVH;
-  return W * (0.5 + 0.16 * sin(u * 1.7 + 0.4) + 0.06 * sin(u * 4.3 + 2.1));
+  float xr = min(max(0.6 * W, uTitleX.y + 0.15 * W), 0.8 * W);
+  float x = mix(xr, 0.45 * W, ss(2.1, 3.05, u));
+  return x + W * (0.035 * sin(u * 3.4 + 0.7) + 0.05 * (nz(vec2(y * 0.35, 13.0), 300.0).x - 0.5) * 2.0 * ss(1.6, 2.2, u));
 }
 
 // the wind's gusts, travelling across the ground: 0..1
@@ -412,15 +426,17 @@ void main() {
   if (u <= 0.0) { outColor = vec4(uTop, 1.0); return; }
   if (u >= uLen || uDebug == 1.0) { outColor = vec4(uDeep, 1.0); return; }
 
-  // ---- the light: sun, and the gloom moving in on the record's wind, thickening into the rain's overcast
-  float cover = 0.1 + 0.9 * ss(0.12, 0.92, u);
+  // ---- the light: sun, and the gloom: the shadows of broken cloud drifting in on the record's wind, more of them
+  // and closer down the page until they close into the rain's overcast, opening again after it
+  float cover = sat((u - 0.04) / 1.1);
   cover *= 1.0 - 0.72 * ss(2.2, 2.95, u);
   cover = mix(cover, 0.08, ss(3.0, 3.5, u));
   vec2 drift = uWind * uT * 30.0;
   float gap = cloudGap(p, drift);
-  float thr = mix(0.2, 0.86, cover);
-  float sunK = ss(thr - 0.075, thr + 0.075, gap);
-  float thick = sat((thr - gap) / 0.2);
+  float thr = mix(-0.12, 1.2, cover);
+  // (a shadow's edge is a penumbra, wide; the first shadows are thin: the leading edge feathers over half a screen)
+  float sunK = 1.0 - (1.0 - ss(thr - 0.11, thr + 0.11, gap)) * ss(0.02, 0.4, u);
+  float thick = sat((thr - gap) / 0.75);
   vec4 cA = nz(p, 700.0);   // the lie of the land: fixed to the page
 
   // ---- the sand: ripple shading from the height field (flattened where the sun is gone)
@@ -436,53 +452,68 @@ void main() {
 
   if (uDebug == 2.0) { outColor = vec4(toSRGB(mix(shadeOf(sand, thick), sand, sunK)), 1.0); return; }
 
-  // ---- the water's plan (computed for every pixel: the derivatives need uniform control flow)
-  // threads: level lines of a noise stretched down the page, pulled in toward the stream as they go
-  float xm = midX(p.y, W);
-  float conv = 1.0 + 0.9 * ss(1.7, 2.9, u);
-  float NR = nz(vec2(xm + (p.x - xm) * conv, p.y * 0.2) + vec2(57.0, 0.0), 120.0).x;
-  float gR = max(length(vec2(dFdx(NR), dFdy(NR))) * uScale, 1e-5);
-  // the braids: a belt of water that meanders with the stream and widens, split by long bars (where a second
-  // stretched noise is high)
-  float NB = nz(vec2((p.x - xm) * 1.0, p.y * 0.15) + vec2(300.0, 11.0), 36.0).y;
-  float gB = max(length(vec2(dFdx(NB), dFdy(NB))) * uScale, 1e-5);
-  // the trough water's field
-  float sheet = ss(1.0, 1.42, u) * (1.0 - ss(1.85, 2.45, u)) * (0.7 + 0.3 * uAcc);
-  float macro = cA.z * 0.5 + nz(p, 90.0).w * 0.5;
-  // CSS px from a thread's line (first order; held finite on the ridges between threads, where the slope vanishes)
-  float dRc = abs(NR - 0.5) / max(gR, 0.0016);
-  // (in the hollows the troughs brim over into sheets, the ripples' crests standing out of them)
-  float wdT = sheet * (0.55 + 0.75 * ss(0.55, 0.36, macro)) - (0.5 + 0.5 * h) * 0.8 - (macro - 0.5) * 0.9 - 0.12 + 0.3 * exp(-dRc / 24.0) * sheet;
-  float fwT = max(fwidth(wdT), 1e-4);
-
-  float dW = 1e4;       // signed CSS px to the nearest running water (negative in it)
-  float dG = 1e4;       // the same, for the grass: threads that have dried still green their line
-  float flowK = 0.0;
-  if (u > 1.15 && u < uShoreU + 0.3) {
-    float wobble = 0.6 + 0.8 * nz(p, 130.0).y;
-    // (a thread thins out where its line turns back on itself: two threads rising from one spring, never a hairpin)
-    float wR = 4.2 * ss(1.18, 2.3, u) * wobble * ss(0.0009, 0.0024, gR);
-    float far = abs(p.x - xm);
-    float dryR = ss(2.75, 3.2, u) * ss(0.06 * W, 0.2 * W, far);
-    // (a thread that has dried is no longer water, but the grass still follows its line)
-    dW = dRc - wR * (1.0 - dryR) + 3.0 * dryR;
-    dG = dRc - max(wR, 1.2);
-    // the belt
-    float B = (2.0 + W * (0.02 * ss(1.7, 2.3, u) + 0.06 * ss(2.2, 3.0, u) + 0.04 * ss(3.0, 3.4, u) + 0.035 * ss(3.4, 3.75, u)))
-            * (0.8 + 0.4 * nz(vec2(p.x * 0.2, p.y), 160.0).x) * ss(1.6, 1.85, u);
-    float dBelt = far - B;
-    // the bars: only where the belt is wide enough to hold them, fewer toward the mouth
-    float barT = 0.6 + 0.25 * (1.0 - ss(30.0, 90.0, B)) + 0.3 * ss(3.4, 3.65, u) + 0.3 * ss(0.5 * B, 0.9 * B, far);
-    float dBar = (NB - barT) / gB;
-    // (the banks are never ruled: they wander by a few px)
-    float dS = max(dBelt, dBar) + 5.0 * (nz(p, 14.0).x - 0.5) * ss(8.0, 30.0, B);
-    dW = min(dW, dS);
-    dG = min(dG, dS);
-    flowK = ss(1.3, 1.7, u);
+  // ---- the lie of the land, and the water on it. One height field Hm (fixed to the page; 0 is the water's level
+  // here, which rises against the land down the page): hollows where the rain falls, turning down the page into a
+  // broad shallow valley that follows the wash's line, its floor long bars and swales (noise stretched along the
+  // flow, in three sizes) with thalwegs cut along the level lines of a fourth; the valley's floor fans out toward
+  // the sea. The sand's ripples stand on it (H): water lies wherever H is below 0, so the troughs brim first, the
+  // hollows join into sheets with the crests as islands, the sheets spill into the swales, and the swales braid.
+  float xm = 0.0, X = 0.0, spread = 1.0, vq = 0.0, vq2 = 0.0, valley = 2.0, n1 = 0.5, lfG = 0.0, Hm = 2.3;
+  vec4 n2 = vec4(0.5), mo4 = vec4(0.5);
+  // (only where water or grass can be: above the rain's first pools the land is 2.3 over the water, the value at
+  // the gate, so the derivatives below see no step; under the sea nothing of it shows)
+  if (u > 0.86 && u < uShoreU + 0.14) {
+    xm = midX(p.y, W);
+    X = p.x - xm;
+    spread = 1.0 + 1.2 * ss(3.3, 3.8, u);
+  vec4 wp = nz(p + vec2(40.0, 310.0), 420.0);
+  vec4 wq = nz(p * vec2(1.0, 0.6) + vec2(7.0, 130.0), 130.0);
+  vec2 q = vec2(X / spread + (wp.x - 0.5) * 240.0 + (wq.x - 0.5) * 110.0, p.y * 0.2 + (wp.y - 0.5) * 90.0 + (wq.y - 0.5) * 60.0);
+  vec4 n1v = nz(q + vec2(57.0, 0.0), 150.0);
+    n1 = n1v.x;
+    n2 = nz(q * vec2(1.0, 2.1) + vec2(300.0, 11.0), 56.0);
+  float n3 = nz(p * vec2(1.0, 0.45) + 9.0, 19.0).z;
+  float nth = nz(q + vec2(-200.0, 77.0), 105.0).w;
+    mo4 = nz(p, 55.0);
+  float isoN = (cA.z - 0.5) * 2.4 + (nz(p, 170.0).w - 0.5) * 3.0;
+  float strN = (n1 - 0.5) * 1.7 + (n2.y - 0.5) * 3.5;
+  float chK = ss(1.45, 2.3, u);
+  float Wv = W * (0.34 - 0.13 * ss(1.7, 2.5, u)) * spread;
+    vq = X / Wv;
+  float tq = (nth - 0.5) / (0.03 + 0.04 * n2.x);
+  float tq2 = (n1v.y - 0.5) / (0.028 + 0.035 * n2.w);
+  // (two families of thalwegs, crossing at a shallow angle: channels that part round a bar and meet again)
+  float cut = max(exp(-tq * tq) * (0.3 + 1.4 * n2.w), exp(-tq2 * tq2) * (0.2 + 1.3 * n2.x));
+  float land = mix(isoN + 0.45 * strN, strN, chK) + (n3 - 0.5) * 0.9 - cut * mix(0.35, 0.95, chK) * (1.0 - ss(0.35, 0.85, vq * vq));
+    vq2 = vq * vq;
+    valley = min(2.0, 0.5 * vq2 + 1.2 * vq2 * vq2);
+  float rainHere = ss(0.9, 1.1, u) * (1.0 - ss(1.9, 2.5, u));
+  float lv = 2.3 - 1.75 * ss(0.9, 1.12, u) - 0.45 * ss(1.08, 1.5, u) - 0.2 * ss(1.6, 2.0, u) - 0.25 * ss(2.0, 2.5, u)
+           - 0.15 * ss(2.6, 3.4, u) - 0.15 * ss(3.4, 3.72, u) - 0.22 * (uAcc - 0.5) * rainHere;
+  // the ground the title rides over stays high and dry, and so does the ground under each mark's label (under the
+  // last, where the green has closed, it stays green)
+  float riseT = ss(1.1, 1.3, u) * (1.0 - ss(2.2, 2.5, u)) * (1.0 - ss(0.0, 0.07 * W, p.x - uTitleX.y - 14.0 + (wp.z - 0.5) * 0.1 * W));
+  // (a spur of higher ground from the page's right edge under each label, its outline the land's own)
+    float lf = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float f = (1.0 - ss(0.6, 2.4, abs(p.y - uMarkU[i] * uVH) / uLabel.z + (mo4.x - 0.5) * 1.5 + (wp.w - 0.5) * 2.5))
+            * ss(-1.75, -1.2, (p.x - uLabel.x) / uLabel.y + (wp.z - 0.5) * 0.8);
+    if (i < 3) lf = max(lf, f); else lfG = f;
   }
-  float run = 1.0 - ss(-aa, aa, dW);
-  float tw = ss(-fwT, fwT, wdT) * ss(0.95, 1.1, u);
-  float water = max(run, tw);
+    // (where the rain falls the valley's floor is a shallow basin: the pools gather along the wash's line)
+    Hm = land + valley - 0.5 * (1.0 - ss(0.0, 0.5, vq2)) * (1.0 - chK) + lv + 2.6 * riseT + 2.6 * lf;
+  Hm = mix(Hm, max(Hm, 0.4), lfG);
+  }
+  float rk = mix(0.42, 0.07, ss(1.5, 2.4, u));
+  float H = Hm + rk * h;
+  vec2 gHv = vec2(dFdx(H), -dFdy(H)) * uScale;
+  float gH = max(length(gHv), 1e-4);
+  float gM = max(length(vec2(dFdx(Hm), dFdy(Hm))) * uScale, 0.004);
+  float dW = H / gH;        // CSS px to the water's edge (first order; negative in the water)
+  float dM = Hm / gM;       // the same without the ripples: to the pool's or the channel's bank
+  float water = (1.0 - ss(-aa, aa, dW)) * ss(0.88, 0.98, u);
+  // the water runs where the valley has gathered it; out on the flats and in the rain's hollows it stands
+  float flowK = ss(1.5, 2.15, u) * (1.0 - ss(0.9, 1.7, valley));
 
   // ---- wetness: the front creeps with the accumulated rain, down the ripples (troughs first); stains stay
   float front = 1.0 - 0.12 * uAcc;
@@ -490,7 +521,7 @@ void main() {
   float wetC = ss(0.0, 0.5, lvl - 0.3 * h);
   float wet = wetC;
   if (lvl > -0.9 && wetC < 1.0) wet = max(wet, marks(p, sat(lvl * 0.8 + 0.7), aa));
-  wet = max(wet, (1.0 - ss(0.0, 26.0, dW)) * ss(1.25, 1.5, u));
+  wet = max(wet, (1.0 - ss(0.0, 26.0, dM)) * ss(0.9, 1.05, u));
 
   // ---- fresh drops on the sand
   float rainZone = ss(0.6, 0.95, u) * (1.0 - ss(2.25, 2.85, u));
@@ -506,29 +537,53 @@ void main() {
   // a fresh speck: wetter than the wet around it, and much darker than dry sand
   col = mix(col, col * vec3(0.56, 0.52, 0.5), sp * mix(0.9, 0.5, wet));
 
-  // ---- water: the bed through it, the sky in it, rings where drops land, the surface running downstream
+  // the bank: sand soaked dark beside the water
+  col *= 1.0 - 0.2 * (1.0 - ss(0.0, 9.0, max(dM, 0.0))) * ss(1.3, 1.6, u);
+
+  // ---- water: the bed through it (its ripples, bent by the surface), darker and greener with depth; the sky in it
+  // (a broken grey sky, drifting, in the rain's still sheets; less of it and brighter down the page); rings where
+  // drops land; the surface running downstream
   if (water > 0.0) {
-    float dep = sat(-dW / 14.0) * run + 0.3 * tw;
-    vec3 bedW = mix(wetSand * 0.8, RIVER, dep * run) * vec3(0.92, 0.97, 1.03);
-    // near the sea the stream runs clear over pale sand, with the sea's colour coming into it
-    bedW = mix(bedW, mix(SAND_MID * 0.5, mix(SAND_MID * 0.4, TURQ_L * 0.8, 0.6), sat(dep * 1.2)), ss(3.3, 3.72, u));
+    float depth = max(-H, 0.0);
+    float kd = 1.0 - exp(-depth * 1.3);
     vec3 rg = (rainZone > 0.0 && uDebug != 3.0) ? rings(p, rainZone) : vec3(0.0);
-    // the surface downstream: a streaked pattern carried down at the threads' pace
-    vec2 fp = vec2(p.x + 0.3 * (p.x - xm) * 0.0, (p.y - uT * 52.0) * 0.16);
-    vec4 fn = nz(fp + vec2(0.0, 900.0), 4.0);
-    vec4 fm = nz(vec2(p.x, (p.y - uT * 40.0) * 0.3) + 33.0, 9.0);
-    vec2 fsl = ((fn.xy - 0.5) * vec2(0.55, 0.1) + (fm.xy - 0.5) * vec2(0.3, 0.1)) * flowK * run * (0.4 + 0.6 * dep);
+    // the surface downstream: streaks carried along the wash's line, faster where it is deeper (two copies of the
+    // pattern half a period apart, each carried for a period and cross-faded: the picture depends on the clock alone)
+    const float FT = 2.6;
+    float c0 = uT / FT, c1 = c0 + 0.5;
+    float p0 = fract(c0), p1 = fract(c1);
+    float vel = 24.0 + 70.0 * kd;
+    vec2 fb = vec2(X / spread, p.y);
+    vec4 f0 = nz(vec2(fb.x, (fb.y - vel * (p0 - 0.5) * FT) * 0.15) + floor(c0) * vec2(37.0, 91.0), 4.0);
+    vec4 f1 = nz(vec2(fb.x, (fb.y - vel * (p1 - 0.5) * FT) * 0.15) + floor(c1) * vec2(37.0, 91.0) + 500.0, 4.0);
+    float w0 = 1.0 - abs(2.0 * p0 - 1.0);
+    vec4 fn = 0.5 + (mix(f1, f0, w0) - 0.5) / sqrt(w0 * w0 + (1.0 - w0) * (1.0 - w0));
+    float fa = flowK * (0.35 + 0.65 * kd);
+    vec2 fsl = (fn.xy - 0.5) * vec2(0.45, 0.1) * fa;
+    // small standing waves where it runs thin over a bar
+    float shal = ss(0.02, 0.1, depth) * (1.0 - ss(0.2, 0.5, depth)) * flowK;
+    fsl.y += sin(p.y * TAU / (5.0 + 6.0 * mo4.y) + 50.0 * n2.x + 1.2 * sin(uT * 2.3 + n1 * 40.0)) * 0.1 * shal * ss(0.45, 0.62, n2.z) * ss(0.5, 0.6, mo4.w);
     vec2 sl = rg.xy * 0.55 + fsl;
-    float skyv = nz(p * 0.5 - drift * 0.5, 300.0).y;
-    float refl = mix(0.74, 0.34, ss(2.1, 3.0, u)) * (1.0 - 0.35 * dep);
-    float lit = refl * (1.0 + 3.2 * dot(sl, LXY) + 7.0 * dot(sl, sl)) * (0.75 + 0.6 * (skyv - 0.5));
-    vec3 wcol = mix(bedW, skyC, sat(lit));
+    // (the bed's ripples, shifted by what the surface's slope bends the light: first order, from the ripples' own slope)
+    float bRx = clamp(h + rp.y * (TAU / LAM) * dot(RN, sl * (8.0 + 40.0 * depth) + gHv / gH * depth * 3.0), -1.2, 1.2);
+    vec3 bedC = mix(WET_SAND, SAND_MID, 0.42) * vec3(0.95, 1.0, 1.02) * (0.9 + 0.14 * bRx) * (1.0 + 0.06 * (grain.x - 0.5));
+    vec3 body = mix(bedC, mix(RIVER, RIVER_B, ss(1.9, 2.9, u)), kd);
+    // near the sea the wash runs clear over pale sand, with the sea's colour coming into it
+    body = mix(body, mix(SAND_MID * 0.55, mix(SAND_MID * 0.4, TURQ_L * 0.8, 0.6), sat(kd * 1.3)), ss(3.3, 3.72, u));
+    vec4 skv = nz(p * 0.6 - drift * 1.6, 240.0);
+    float sk = skv.y * 0.6 + nz(p * 0.6 - drift * 2.2 + 70.0, 80.0).x * 0.4;
+    vec3 skyR = skyC * mix(0.7, 1.45, ss(0.4, 0.62, sk));
+    float refl = mix(0.8, 0.2, ss(1.8, 2.6, u)) * (1.0 - 0.3 * kd) * (0.5 + 0.5 * ss(0.0, 0.22, depth));
+    float lit = refl * (1.0 + 3.2 * dot(sl, LXY) + 7.0 * dot(sl, sl));
+    vec3 wcol = mix(body, skyR, sat(lit));
     wcol += skyC * rg.z * 0.3;
     // where the sun is back, a glint on the running surface
-    wcol += SUN * pow(sat(fn.z * 1.6 - 0.75), 3.0) * 0.6 * sunK * run * ss(2.4, 2.9, u);
-    // the dark meniscus at the edge
-    float men = (1.0 - ss(0.0, 1.6, -dW)) * run + (1.0 - ss(0.0, 2.0 * fwT, wdT)) * tw * (1.0 - run);
-    wcol *= 1.0 - 0.3 * men;
+    wcol += SUN * pow(sat(fn.z * 1.6 - 0.75), 4.0) * 0.22 * sunK * flowK * ss(2.4, 2.9, u);
+    // the edge: a dark meniscus under the bank that faces away from the sky's light, a thin bright line under the other
+    float edge = 1.0 - ss(0.0, 1.8, -dW);
+    float face = dot(gHv / gH, LXY);
+    wcol *= 1.0 - 0.34 * edge * (1.0 - ss(-0.2, 0.5, face));
+    wcol += skyR * 0.3 * edge * ss(0.2, 0.8, face);
     col = mix(col, wcol, water);
   }
 
@@ -538,8 +593,14 @@ void main() {
     float shoreY = uShoreU * uVH + 0.035 * uVH * sin(p.x / 760.0 + 1.3);
     float greenEnd = shoreY - 0.075 * uVH + 0.04 * uVH * (cA.y - 0.5) * 2.0;
     float A = atMarks(u, uMarkA, -0.4);
-    float reach = 0.3 + 1.1 * ss(0.3, 0.7, nz(p * vec2(1.0, 0.6), 190.0).x);
-    float cL = A * (1.0 + 0.6 * (nz(p, 55.0).z - 0.5) * 2.0) - max(dG, 0.0) / (110.0 * reach);
+    // moisture: the height above the water (the valley's sides count for less than its bars: far ground is flat,
+    // not dry), and clumps (two sizes of noise): grass comes first in tufts on the banks, the bars' feet and round
+    // the pools, the patches merge, and the highest ground is the last left bare
+    greenEnd -= 0.17 * uVH * exp(-vq * vq * 1.6);
+    float eM = max(Hm - 0.6 * valley, 0.0);
+    float clump = (mo4.z - 0.5) * 3.0 + (nz(p + 31.0, 16.0).x - 0.5) * 2.0;
+    float cL = A * (1.0 + 0.35 * clump) - eM * 0.9 + 0.12 * clump;
+    cL = mix(cL, max(cL, 1.3), lfG);
     cL *= 1.0 - ss(greenEnd - 0.12 * uVH, greenEnd + 0.03 * uVH, p.y);
     cL *= ss(-2.5, 0.5, dW);                       // (blades lie a little way over the water)
     cL = min(cL, 1.0);
@@ -607,14 +668,17 @@ void main() {
   }
 
   // ---- the light over everything
-  col = mix(shadeOf(col, thick), col, sunK);
+  // (water mirrors the sky: the cloud's shadow does not darken it as it does the ground)
+  col = mix(shadeOf(col, thick), col, max(sunK, 0.8 * water * (1.0 - cov) * (1.0 - ss(uShoreU - 0.1, uShoreU, u))));
   // the sunlit green a little warmer
   col *= mix(vec3(1.0), vec3(1.04, 1.02, 0.94), sunK * cov);
   vec3 o = toSRGB(col);
   // seamless into the flat grounds above and below
   float top = ss(0.035, 0.42, u + 0.05 * (nz(vec2(p.x, 0.0), 400.0).x - 0.5));
   float bot = ss(uLen - 0.42, uLen - 0.04, u + 0.05 * (nz(vec2(p.x, 7.0), 400.0).y - 0.5));
-  o = mix(uTop, o, top);
+  // (the cloud's shadows cross the flat sand above the ripples too; none at the very top)
+  vec3 topL = pow(uTop, vec3(2.2));
+  o = mix(mix(toSRGB(shadeOf(topL, thick)), uTop, sunK), o, top);
   o = mix(o, uDeep, bot);
   o += (grain.y - grain.z) * uDither / 255.0 * top * (1.0 - bot);
   outColor = vec4(o, 1.0);
