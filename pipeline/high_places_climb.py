@@ -17,15 +17,20 @@ What it writes, under site/src/atmosphere/records/generated/high-places/:
 * climb.json: the frame (metres east, north and up from the top station), the two instants, the camera at
   the top (azimuth, altitude, roll and focal length from the plate solve at the capture instant), the track
   as 97 points evenly spaced in height, the terrain grid's geometry, the lake's level and raster, the lamps,
-  the swan's stars, the sky's colours measured in the photograph and in the camera's own unedited frame, and
-  every source with its licence, hash and date.
+  the lit streets' own lines (the main road's and the village streets'), the dusk (the sun's altitude and
+  bearing a row a minute from the alpenglow photograph to the climb's first instant, the evening's events,
+  that photograph's colours), the swan's stars, the sky's colours measured in the photograph and in the
+  camera's own unedited frame, and every source with its licence, hash and date.
 * climb-terrain.png: the Copernicus GLO-30 cells round the lake, as they are (one texel per cell, north up).
   R and G are the height (high and low byte of a 16-bit ramp between `z_min` and `z_max`), less the Earth's
   curvature with standard refraction (k = 0.13) seen from the top station, so the page can draw straight
   rays; B is how far a cell stands above the mean of the ground round it (128 = level), for shading.
-* climb-lake.png: R is the Hallstätter See (OpenStreetMap relation) rasterised at 1 m, blurred by 3 m and
-  reduced to 3 m texels: 255 inside, 0 outside, a ramp across the shore (the page reads the shoreline at 128).
-  G is lamplight on the ground on the same grid: a pool about 14 m across under each lamp.
+* climb-lake.png: the Hallstätter See (OpenStreetMap relation) rasterised at 1 m, blurred by 3 m and reduced
+  to 3 m texels, one channel: 255 inside, 0 outside, a ramp across the shore (the page reads the shoreline at 128).
+* climb-light.png: on the terrain grid, how high the ground to the west stands against the setting sun. R is the
+  altitude of the skyline along the sun's bearing at the first instant of the dusk (the alpenglow photograph's),
+  G the same along its bearing at sunset; the whole elevation tile is searched, 32 km out, with the Earth's
+  curvature. A cell is in sunlight while the sun stands higher than that.
 * climb-stars.json: every HYG v4.4 star to V 9.5 that stands in the part of the sky the climb looks at
   between the two instants (J2000 RA and Dec, V, B-V), brightest first. HYG is complete to about V 7.3
   everywhere and to about V 9 in most of this field; fainter stars than that are missing, not invented.
@@ -37,8 +42,10 @@ What it writes, under site/src/atmosphere/records/generated/high-places/:
 
 Real: star positions and brightness, the Milky Way's brightness, the ridge and every height, the streets, the
 lake's outline, the track and its heights, the pointing. Not real: where the lamps stand along the streets
-(evenly spaced along ways tagged lit=yes, and along village streets with no tag where buildings stand close;
-OpenStreetMap maps no street lamps at Hallstatt), which houses show a light, and the lamps' colours.
+(set along ways tagged lit=yes, and along village streets with no tag where buildings stand close, at uneven
+gaps; OpenStreetMap maps no street lamps at Hallstatt), which houses show a light, and the lamps' colours and
+powers. The dusk: the sun's altitude and bearing each minute from the alpenglow photograph (DSC_7365) to the
+first instant of the climb, from Astronomy Engine, and that photograph's own colours.
 """
 
 import argparse
@@ -54,9 +61,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import astronomy
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, features
 
@@ -308,7 +316,136 @@ def terrain_grid(dem: Dem, cfg, path, k_refr):
         "row_spans": spans,
         "row_spans_meaning": "per row, the first and last column inside the bearings the climb looks along (config wedge_deg, from either end of the track) or within 700 m of the track; [0, -1] for none",
     }
-    return Image.fromarray(rgb, "RGB"), meta
+    return Image.fromarray(rgb, "RGB"), meta, (X, Y, z)
+
+
+# --- the dusk: the sun, and what stands between it and each cell --------------------------------
+
+
+def _atime(dt: datetime):
+    d = dt.astimezone(timezone.utc)
+    return astronomy.Time.Make(d.year, d.month, d.day, d.hour, d.minute, d.second + d.microsecond / 1e6)
+
+
+def _from_atime(t) -> datetime:
+    return datetime.fromisoformat(str(t).replace("Z", "+00:00"))
+
+
+def sun_at(dt: datetime, obs):
+    """(geometric altitude of the sun's centre, apparent altitude with standard refraction, azimuth), degrees."""
+    t = _atime(dt)
+    eq = astronomy.Equator(astronomy.Body.Sun, t, obs, True, True)
+    geo = astronomy.Horizon(t, obs, eq.ra, eq.dec, astronomy.Refraction.Airless)
+    app = astronomy.Horizon(t, obs, eq.ra, eq.dec, astronomy.Refraction.Normal)
+    return geo.altitude, app.altitude, geo.azimuth
+
+
+def dusk(cfg, photo, lat, lon, height_m, t_end: datetime):
+    """The sun from the alpenglow photograph to the first instant of the climb, a row a minute."""
+    path = Path(cfg["dusk"]["photo"]).expanduser()
+    if not path.is_file():
+        raise ClimbError(f"{path} is not on this machine")
+    raw = subprocess.run(["exiftool", "-s3", "-DateTimeOriginal", "-Model", str(path)], capture_output=True, check=True, text=True).stdout.split("\n")
+    cam = datetime.strptime(raw[0].strip(), "%Y:%m:%d %H:%M:%S")
+    # the camera's clock against UTC: the night photograph's own (same body, same day, Jack's confirmed time)
+    night_cam = datetime.strptime(photo["time"]["camera_local"], "%Y:%m:%d %H:%M:%S")
+    shift = sky.parse_utc(photo["time"]["corrected_utc"]).replace(tzinfo=None) - night_cam
+    t0 = (cam + shift).replace(tzinfo=timezone.utc)
+    if not (timedelta(hours=1) < t_end - t0 < timedelta(hours=8)):
+        raise ClimbError("the alpenglow photograph is not from the evening of the climb")
+    obs = astronomy.Observer(lat, lon, height_m)
+    step = cfg["dusk"]["step_s"]
+    rows, t = [], t0
+    while True:
+        geo, app, az = sun_at(t, obs)
+        rows += [int(round((t - t0).total_seconds())), int(round(geo * 100)), int(round(app * 100)), int(round(az * 100))]
+        if t >= t_end:
+            break
+        t = min(t + timedelta(seconds=step), t_end)
+    ev = {}
+    sets = astronomy.SearchRiseSet(astronomy.Body.Sun, obs, astronomy.Direction.Set, _atime(t0), 1)
+    if sets is None:
+        raise ClimbError("no sunset that evening")
+    ev["sunset"] = _from_atime(sets)
+    for name, alt in (("civil_dusk", -6.0), ("nautical_dusk", -12.0), ("astronomical_dusk", -18.0)):
+        hit = astronomy.SearchAltitude(astronomy.Body.Sun, obs, astronomy.Direction.Set, _atime(t0), 1, alt)
+        if hit is None:
+            raise ClimbError(f"the sun does not reach {alt} degrees that night")
+        ev[name] = _from_atime(hit)
+    g0, a0, z0 = sun_at(t0, obs)
+    gs, as_, zs = sun_at(ev["sunset"], obs)
+    g1, a1, z1 = sun_at(t_end, obs)
+    local = lambda d: (d + timedelta(hours=2)).strftime("%H:%M:%S")
+    meta = {
+        "start_utc": t0.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "start_from": f"{path.name}: its own clock ({raw[0].strip()}, {raw[1].strip()}) on the same offset from UTC as photo {photo['id']}, whose time Jack confirmed",
+        "end_utc": t_end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "place": {"lat": lat, "lon": lon, "height_m": height_m, "meaning": "the valley station, at the foot of the stairs"},
+        "engine": f"Astronomy Engine {getattr(astronomy, '__version__', '')}".strip(),
+        "sun_start": {"local": local(t0), "geometric_alt_deg": round(g0, 2), "apparent_alt_deg": round(a0, 2), "az_deg": round(z0, 1)},
+        "sun_sunset": {"local": local(ev["sunset"]), "geometric_alt_deg": round(gs, 2), "az_deg": round(zs, 1),
+                       "meaning": "the upper limb on a flat horizon, with refraction"},
+        "sun_end": {"local": local(t_end), "geometric_alt_deg": round(g1, 2), "az_deg": round(z1, 1)},
+        "events_local": {k: local(v) for k, v in ev.items()},
+        "events_utc": {k: v.strftime("%Y-%m-%dT%H:%M:%SZ") for k, v in ev.items()},
+        "encoding": "flat integers, four per row: seconds after start_utc, the geometric altitude of the sun's centre x 100, its apparent altitude (standard refraction) x 100, its azimuth x 100; degrees",
+        "rows": len(rows) // 4,
+        "data": rows,
+    }
+    return meta, t0, (z0, zs)
+
+
+def light_grid(dem: Dem, cells, az_pair, k_refr, reach_m=32000.0):
+    """Per terrain cell, the altitude of the skyline along two bearings (degrees), as bytes: (h + 4) x 8."""
+    X, Y, z = cells
+    g, f = dem.g, dem.f
+
+    def elev(x, y):
+        lon, lat = f.lonlat(x, y)
+        c = np.clip((lon - g.lon0) / g.dlon, 0, g.width - 1.001)
+        r = np.clip((g.lat0 - lat) / g.dlat, 0, g.height - 1.001)
+        c0, r0 = c.astype(int), r.astype(int)
+        fc, fr = c - c0, r - r0
+        zz = dem.z
+        return (zz[r0, c0] * (1 - fc) * (1 - fr) + zz[r0, c0 + 1] * fc * (1 - fr)
+                + zz[r0 + 1, c0] * (1 - fc) * fr + zz[r0 + 1, c0 + 1] * fc * fr)
+
+    out = []
+    for az in az_pair:
+        a = math.radians(az)
+        h = np.full(z.shape, -90.0)
+        d = 30.0
+        while d < reach_m:
+            zs = elev(X + d * math.sin(a), Y + d * math.cos(a)) - d * d * (1 - k_refr) / (2 * R_EARTH)
+            h = np.maximum(h, np.degrees(np.arctan2(zs - z, d)))
+            d *= 1.035
+        out.append(np.clip(np.round((h + 4.0) * 8.0), 0, 255).astype(np.uint8))
+    meta = {
+        "file": "climb-light.png", "grid": "the terrain grid's",
+        "az_deg": [round(a, 2) for a in az_pair],
+        "values": "R, G: (h + 4) x 8, where h is the altitude in degrees of the ground's skyline seen from the cell along the first and the second bearing; B: nothing",
+        "reach_m": reach_m,
+        "meaning": "a cell is in the sun while the sun's apparent altitude is above h along its bearing (between the two bearings, in proportion)",
+    }
+    return Image.merge("RGB", (Image.fromarray(out[0], "L"), Image.fromarray(out[1], "L"), Image.new("L", (z.shape[1], z.shape[0]), 0))), meta
+
+
+def dusk_colours(cfg):
+    """The alpenglow photograph's own colours: the median of each box (fractions of the frame), and the
+    brightest sixth of the lit rock."""
+    path = Path(cfg["dusk"]["photo"]).expanduser()
+    with Image.open(path) as im:
+        w, h = im.size
+        a = np.asarray(im.convert("RGB").resize((w // 4, h // 4), Image.BOX), dtype=np.float32)
+    H, W = a.shape[:2]
+    out = {}
+    for name, (x0, y0, x1, y1) in cfg["dusk"]["colour_boxes"].items():
+        b = a[int(y0 * H):int(y1 * H), int(x0 * W):int(x1 * W)].reshape(-1, 3)
+        out[name] = {"box": [x0, y0, x1, y1], "median": [int(round(v)) for v in np.percentile(b, 50, axis=0)],
+                     "p85": [int(round(v)) for v in np.percentile(b, 85, axis=0)]}
+    return {"from": f"{path.name} (the camera's own JPEG, unedited), sha256 {terrain.sha256_file(path)[:16]}",
+            "method": "sRGB, per channel, over each box (left, top, right, bottom as fractions of the frame) on a quarter-size copy",
+            "boxes": out}
 
 
 # --- OpenStreetMap ---------------------------------------------------------------------------
@@ -414,31 +551,6 @@ def lake(raw, cfg, frame: Frame, dem: Dem):
     return soft, meta, inside
 
 
-def light_map(lamp_data, lit_ways, lake_meta):
-    """Lamplight on the ground, on the lake raster's grid: a pool about 10 m across under each lamp, and the
-    lit streets themselves, faintly, between the pools."""
-    t = lake_meta["texel_m"]
-    W, Hh = lake_meta["width"], lake_meta["height"]
-    acc = np.zeros((Hh, W), dtype=np.float32)
-    L = np.array(lamp_data, dtype=np.float64).reshape(-1, 5)
-    for x, y, _, power, colour in L:
-        sigma = (3.0 if colour == 3 else 4.5) / t
-        cx, cy = (x / 10 - lake_meta["x0_m"]) / t, (lake_meta["y1_m"] - y / 10) / t
-        r = int(math.ceil(sigma * 3))
-        i0, i1, j0, j1 = int(cy) - r, int(cy) + r + 1, int(cx) - r, int(cx) + r + 1
-        if i0 < 0 or j0 < 0 or i1 > Hh or j1 > W:
-            continue
-        yy, xx = np.mgrid[i0:i1, j0:j1]
-        acc[i0:i1, j0:j1] += (power / 200.0) * np.exp(-((xx + 0.5 - cx) ** 2 + (yy + 0.5 - cy) ** 2) / (2 * sigma * sigma))
-    streets = Image.new("L", (W * 2, Hh * 2), 0)
-    d = ImageDraw.Draw(streets)
-    for xs, ys, kind in lit_ways:
-        pts = [((x - lake_meta["x0_m"]) / t * 2, (lake_meta["y1_m"] - y) / t * 2) for x, y in zip(xs, ys)]
-        d.line(pts, fill={"main": 120, "street": 80, "path": 50}[kind], width=3 if kind == "main" else 2)
-    streets = np.asarray(streets.filter(ImageFilter.GaussianBlur(1.6)).resize((W, Hh), Image.BOX), dtype=np.float32) / 255.0
-    return Image.fromarray(np.round(255 * (1 - np.exp(-1.5 * (acc + 0.55 * streets)))).astype(np.uint8), "L")
-
-
 LIT_STREET = {"residential", "living_street", "pedestrian", "unclassified"}
 LIT_MAIN = {"primary", "secondary", "tertiary"}
 LIT_PATH = {"service", "footway", "path", "steps", "cycleway", "platform", "track"}
@@ -482,7 +594,14 @@ def lamps(raw, cfg, frame: Frame, dem: Dem, in_lake, lake_level):
         cum = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(x), np.diff(y)))])
         if cum[-1] < 4:
             continue
-        s = np.arange(sp[kind] * (0.15 + 0.7 * _hash01(w["id"], "phase")), cum[-1], sp[kind])
+        jit = cfg["lamps"].get("gap_jitter", 0.0)
+        s, at, k = [], sp[kind] * (0.15 + 0.7 * _hash01(w["id"], "phase")), 0
+        while at < cum[-1]:
+            s.append(at)
+            # no two gaps alike: a lamp stands where a pole could, not on a ruler
+            at += sp[kind] * (1.0 - jit + 2.0 * jit * _hash01(w["id"], k, "gap"))
+            k += 1
+        s = np.array(s)
         if not len(s):
             s = np.array([cum[-1] / 2])
         px, py = np.interp(s, cum, x), np.interp(s, cum, y)
@@ -528,10 +647,17 @@ def lamps(raw, cfg, frame: Frame, dem: Dem, in_lake, lake_level):
     for x, y, kind, key in kept:
         z = max(float(dem.elev(x, y)), lake_level + 0.5) + mast[kind]
         h = _hash01(key, "colour")
+        u = _hash01(key, "power")
         # 0 sodium amber, 1 warm white, 2 cool white, 3 a window
-        colour = 3 if kind == "house" else (0 if h < 0.74 else 1 if h < 0.95 else 2)
-        base = {"main": 1.0, "street": 0.72, "path": 0.5, "house": 0.3}[kind]
-        power = base * (0.7 + 0.6 * _hash01(key, "power"))
+        if kind == "house":
+            colour = 2 if h < 0.1 else 3
+            power = 0.14 + 0.5 * u ** 3
+        elif kind == "main":
+            colour = 1 if h < 0.8 else 0
+            power = 0.85 + 0.42 * u
+        else:
+            colour = 0 if h < 0.62 else 1 if h < 0.9 else 2
+            power = (0.3 if kind == "path" else 0.38) + 0.62 * u * u
         flat += [int(round(x * 10)), int(round(y * 10)), int(round(z * 10)), int(round(min(255, power * 200))), colour]
         counts[kind] += 1
     meta = {
@@ -540,11 +666,29 @@ def lamps(raw, cfg, frame: Frame, dem: Dem, in_lake, lake_level):
         "real": "the streets and paths (OpenStreetMap ways), which of them are tagged lit=yes or lit=no, the tunnels (left dark), the buildings' places, the ground's height",
         "drawn": ("where each lamp stands: OpenStreetMap maps no street lamps at Hallstatt, so one is set every "
                   f"{sp['main']} m along main roads, {sp['street']} m along village streets and {sp['path']} m along lit paths; "
+                  f"each gap stretched or shortened by up to {round(cfg['lamps'].get('gap_jitter', 0) * 100)} percent; "
                   "streets without a lit tag are taken as lit where at least four buildings stand within about 150 m; "
                   f"a light at {round(cfg['lamps']['house_share'] * 100)} percent of buildings; every colour and power"),
         "lit_metres": {k: round(v) for k, v in lit_m.items()},
     }
-    return flat, meta, lit_ways
+    # the lit streets' own lines, for the light on their surface: a point every 6 m, half a metre up
+    roads = {"main": [], "street": []}
+    for xs, ys, kind in lit_ways:
+        if kind not in roads:
+            continue
+        line = []
+        for x, y in zip(xs, ys):
+            line += [int(round(x * 10)), int(round(y * 10)), int(round((max(float(dem.elev(x, y)), lake_level + 0.5) + 0.5) * 10))]
+        roads[kind].append(line)
+    road_meta = {
+        "count": len(roads["main"]), "points": sum(len(r) // 3 for r in roads["main"]),
+        "street_count": len(roads["street"]), "street_points": sum(len(r) // 3 for r in roads["street"]),
+        "what": "the lit stretches of the main roads (OpenStreetMap primary, secondary and tertiary ways outside tunnels) and of the village streets (residential, living_street, pedestrian, unclassified), a point every 6 m",
+        "encoding": "per stretch, flat integers, three per point: metres x 10 east, north and up",
+        "lines": roads["main"],
+        "streets": roads["street"],
+    }
+    return flat, meta, lit_ways, road_meta
 
 
 # --- stars and the Milky Way -----------------------------------------------------------------
@@ -560,7 +704,7 @@ def _window(H_list, vecs, az_rng, alt_rng):
     return keep
 
 
-def stars(cfg, H_list):
+def stars(cfg, H_list, H_dusk=()):
     src = sky.cache_dir() / "source" / sky.HYG["file"]
     if not src.is_file() or sky.sha256_file(src) != sky.HYG["sha256"]:
         raise ClimbError("the HYG catalogue is not cached; run `python -m pipeline.sky fetch`")
@@ -580,6 +724,10 @@ def stars(cfg, H_list):
     dec = np.radians([s[3] for s in sel])
     vecs = np.column_stack([np.cos(dec) * np.cos(ra), np.cos(dec) * np.sin(ra), np.sin(dec)])
     keep = _window(H_list, vecs, cfg["stars"]["az_deg"], cfg["stars"]["alt_deg"])
+    if len(H_dusk):
+        # through the dusk the sky turns three and a half hours more; only the bright stars show in it
+        bright = np.array([s_[0] <= cfg["stars"]["dusk_mag_limit"] for s_ in sel])
+        keep |= bright & _window(H_dusk, vecs, cfg["stars"]["az_deg"], cfg["stars"]["alt_deg"])
     sel = sorted((s for s, k in zip(sel, keep) if k), key=lambda s: (s[0], s[1]))
     data = []
     for mag, _, ra_, dec_, bv in sel:
@@ -597,7 +745,8 @@ def stars(cfg, H_list):
             "epoch": "J2000.0 positions as published; proper motion not applied",
             "mag_limit": lim, "count": len(sel), "counts": counts,
             "window": {"az_deg": cfg["stars"]["az_deg"], "alt_deg": cfg["stars"]["alt_deg"],
-                       "meaning": "a star is kept if it stands inside this window at the top station at any of five instants spread across the climb"},
+                       "meaning": "a star is kept if it stands inside this window at the top station at any of five instants spread across the climb; "
+                                  f"a star of V {cfg['stars'].get('dusk_mag_limit')} or brighter also if it stands inside it at any of six instants spread across the dusk"},
             "completeness": "HYG holds the whole Hipparcos catalogue: complete to about V 7.3 everywhere and to about V 9 near the galactic plane; fainter than that stars are missing here, not invented",
             "encoding": "flat integer array, four per star, brightest first: RA in 1e-4 degree, Dec in 1e-4 degree, V magnitude x 100, B-V x 100 (9999 when unknown)",
             "data": data}, swan
@@ -840,17 +989,29 @@ def build(cfg, log=print):
     eye = cfg["eye_m"]
     path, h0, h1, bearing, horiz = track(relief, frame, eye)
     k_refr = cfg["terrain"]["refraction_k"]
-    terr_im, terr_meta = terrain_grid(dem, cfg, path, k_refr)
+    terr_im, terr_meta, cells = terrain_grid(dem, cfg, path, k_refr)
     log(f"climb: terrain {terr_meta['width']} x {terr_meta['height']} cells, {terr_meta['z_min_m']} to {terr_meta['z_max_m']} m")
 
     raw, osm_man = _load_osm(cfg)
     lake_im, lake_meta, in_lake = lake(raw["lake"], cfg, frame, dem)
     log(f"climb: lake raster {lake_meta['width']} x {lake_meta['height']}, level {lake_meta['level_m']} m")
-    lamp_data, lamp_meta, lit_ways = lamps(raw, cfg, frame, dem, in_lake, lake_meta["level_m"])
-    log(f"climb: {lamp_meta['count']} lamps {lamp_meta['by_kind']}, lit metres {lamp_meta['lit_metres']}")
+    lamp_data, lamp_meta, lit_ways, road_meta = lamps(raw, cfg, frame, dem, in_lake, lake_meta["level_m"])
+    log(f"climb: {lamp_meta['count']} lamps {lamp_meta['by_kind']}, lit metres {lamp_meta['lit_metres']}; main road {road_meta['count']} stretches, {road_meta['points']} points")
+
+    # the dusk: the sun from the alpenglow photograph to the climb's first instant, at the foot of the stairs
+    foot_lon, foot_lat = frame.lonlat(path[0][0], path[0][1])
+    dusk_meta, td0, sun_az = dusk(cfg, photo, round(float(foot_lat), 6), round(float(foot_lon), 6), round(h0, 1), t0)
+    log(f"climb: dusk {dusk_meta['sun_start']} to {dusk_meta['sun_end']}; {dusk_meta['events_local']}")
+    light_im, light_meta = light_grid(dem, cells, sun_az, k_refr)
+    dusk_meta["light"] = light_meta
+    dusk_meta["colours"] = dusk_colours(cfg)
+    medians = {k: v["median"] for k, v in dusk_meta["colours"]["boxes"].items()}
+    log(f"climb: the sun's skyline along {light_meta['az_deg']}; the photograph's colours {medians}")
 
     H_list = [np.array(sky.horizon_matrix(jd0 + (jd1 - jd0) * k / 4, lat0, lon0)) for k in range(5)]
-    star_doc, swan = stars(cfg, H_list)
+    jdd = sky.julian_date(td0)
+    H_dusk = [np.array(sky.horizon_matrix(jdd + (jd0 - jdd) * k / 5, lat0, lon0)) for k in range(6)]
+    star_doc, swan = stars(cfg, H_list, H_dusk)
     log(f"climb: {star_doc['count']} stars {star_doc['counts']}")
     mw_im, mw_meta = milkyway(cfg, H_list)
     log(f"climb: Milky Way patch {mw_meta['width']} x {mw_meta['height']} round RA {mw_meta['centre']['ra_deg']}, Dec {mw_meta['centre']['dec_deg']}")
@@ -878,9 +1039,9 @@ def build(cfg, log=print):
     mw_im.save(buf, format="WEBP", quality=90, method=6)
     _write(out_dir / "climb-milkyway.webp", buf.getvalue(), log)
     _write(out_dir / "climb-terrain.png", _png(terr_im), log)
-    light_im = light_map(lamp_data, lit_ways, lake_meta)
-    lake_meta["channels"] = "R: the lake (255 inside, shore at 128); G: lamplight on the ground, 255 x (1 - exp(-1.5 x light)), where light is the sum of the lamps' pools (each a Gaussian of sigma 4.5 m, 3 m for a window, times the lamp's power) and the lit streets drawn 3 to 4.5 m wide at about a quarter of a pool's strength; B: nothing"
-    _write(out_dir / "climb-lake.png", _png(Image.merge("RGB", (lake_im, light_im, Image.new("L", lake_im.size, 0)))), log)
+    lake_meta["channels"] = "one channel: the lake (255 inside, shore at 128)"
+    _write(out_dir / "climb-lake.png", _png(lake_im), log)
+    _write(out_dir / "climb-light.png", _png(light_im), log)
     buf = io.BytesIO()
     spruce_im.save(buf, format="WEBP", quality=84, alpha_quality=92, method=6)
     _write(out_dir / "climb-spruce.webp", buf.getvalue(), log)
@@ -913,6 +1074,8 @@ def build(cfg, log=print):
         "terrain": terr_meta,
         "lake": lake_meta,
         "lamps": {**lamp_meta, "data": lamp_data},
+        "roads": road_meta,
+        "dusk": dusk_meta,
         "stars": {"file": "climb-stars.json", "count": star_doc["count"], "mag_limit": star_doc["mag_limit"]},
         "swan": {"stars": swan, "strokes": SWAN_STROKES, "named": SWAN_NAMED,
                  "note": "the figure is the traditional one; Eps Cyg is named Gienah here as on the page (HYG and the IAU list it as Aljanah)"},
@@ -945,7 +1108,7 @@ def build(cfg, log=print):
             sky.GAIA["notice"],
         ],
     }
-    _write(out_dir / "climb.json", _compact(doc, {"points", "row_spans", "data", "matrix", "photograph", "camera_frame"}), log)
+    _write(out_dir / "climb.json", _compact(doc, {"points", "row_spans", "data", "matrix", "photograph", "camera_frame", "lines", "streets", "box", "median", "p85", "az_deg"}), log)
 
 
 def main(argv=None):

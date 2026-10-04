@@ -1,55 +1,103 @@
-// The climb (High places room, the drawn night): the view from the emergency staircase beside the
-// Salzbergbahn at Hallstatt on the night of 27 April 2025, ending on the framing of the Milky Way photograph.
-// Markup and styles in _HighPlacesClimb.astro; the drawing in _high-places-climb-gl.ts and -glsl.ts; the
-// records in atmosphere/records/generated/high-places/ (pipeline/high_places_climb.py).
+// The climb (High places room, the drawn night) and the dusk that leads into it: the view from the emergency
+// staircase beside the Salzbergbahn at Hallstatt on the evening and night of 27 April 2025, ending on the
+// framing of the Milky Way photograph. Markup and styles in _HighPlacesClimb.astro; the drawing in
+// _high-places-climb-gl.ts and -glsl.ts; the records in atmosphere/records/generated/high-places/
+// (pipeline/high_places_climb.py).
 //
 // REAL
-//   - every star's place and brightness (HYG v4.4 to V 9.5; 15,657 in the part of the sky looked at),
-//     and its colour from its B-V
-//   - the sky's turning: the stars are placed for the instant shown, from 23:22 CEST (the "Going up" clip's own
+//   - every catalogued star's place and brightness (HYG v4.4 to V 9.5; 16,316 in the part of the sky looked
+//     at), and its colour from its B-V
+//   - the sky's turning: the stars are placed for the instant shown, through the dusk from 19:51 CEST (the
+//     alpenglow photograph's own time) and through the climb from 23:22 CEST (the "Going up" clip's own
 //     time) to 00:42 CEST (the photograph), at the top station's latitude and longitude
-//   - the Milky Way's shape and colour (ESA Gaia DR2's map of 1.7 billion stars)
+//   - the sun in the dusk: its altitude and bearing at the foot of the stairs that evening, minute by minute
+//     (Astronomy Engine): 2.3 degrees up on bearing 288 at 19:51:59, set at 20:11:46, civil dusk 20:45:53,
+//     nautical 21:28:14, astronomical 22:16:17, 24.4 degrees down at 23:22:56. The time the reading shows is
+//     the sun's own for the height it is drawn at
+//   - which faces the sun's last light reaches: for every cell of the ground, the skyline of the mountains to
+//     the west along the sun's bearing (Copernicus GLO-30, the whole tile, 32 km out), so the wall is lit where
+//     the sun still stands over that skyline, and loses the light from the foot upward as the sun sinks
+//   - the pink of that light, the wall's grey in shade and the forest's green (measured in the alpenglow
+//     photograph, the camera's own frame of DSC_7365)
+//   - the Milky Way's shape and colour (ESA Gaia DR2's map of 1.7 billion stars): where its lanes and its
+//     star clouds lie, to about a twelfth of a degree
 //   - the ridge and every slope (Copernicus GLO-30), seen from the camera's real place on the track at each height
 //   - the track, its two heights (1,680 and 2,770 ft) and where it runs (OpenStreetMap's Salzbergbahn, the
 //     relief record's profile)
-//   - the streets the lamps stand along, which are tagged lit or unlit, and the lake's outline (OpenStreetMap)
+//   - the streets (Lahn's under the stairs, the market town's, Obertraun's across the lake): their lines,
+//     which are tagged lit or unlit, which is the main road; and the lake's outline (OpenStreetMap)
 //   - the view at the top: the photograph's plate-solved pointing (azimuth 53.6, altitude 19.4, rolled 1.1
 //     degrees) and its 30 mm lens on the D7500 (41.7 degrees across)
-//   - the spruce's outline (traced from the camera's own frame of that exposure) and the sky's colours (measured
-//     in the photograph and in the camera's unedited frame)
+//   - the spruce's outline at the top (traced from the camera's own frame of that exposure) and the night
+//     sky's colours (measured in the photograph and in the camera's unedited frame)
 // DRAWN
 //   - how fast he climbed: the height runs evenly across the eighty minutes (he did not log it), eased over
 //     the first and last two seconds of the loop
-//   - how the town's light dims the stars and how it leaves the sky with height; how the stars twinkle
-//   - where each lamp stands along its street (OpenStreetMap maps no lamps here), which houses show a light,
-//     the lamps' colours, their glare and the ripple in their reflections; and which lamps are drawn at all:
-//     Obertraun's across the lake and the east shore's, not Lahn's and the market town's under the stairs
-//     (within 1,000 m of the valley station none, beyond 1,500 m all), which from so near looked like lights
-//     on bare ground without their houses
-//   - the staircase: its rails, treads and the torch on them (their slope and bearing are the track's; the
-//     view of them is from twenty feet beside the stairs, since from on them they are out of the frame)
-//   - the camera before the top: at the valley station it looks east by south (bearing 88 degrees), 3 degrees
-//     above level, 70 degrees across, over the lake to Obertraun; from a third of the way up it tightens and
-//     tilts, and from under half way it turns north, to end on the photograph's framing. (Along the
-//     photograph's own bearing the mountain's shoulder hides the market town from the stairs until the top,
-//     and there it is 30 degrees under the frame: the lights in view are Obertraun's across the water.)
-//   - the Milky Way's fine grain, and its brightness, which is held under the level at which white type reads
-//     (the photograph below is brighter)
-//   - the lake's ripple and what it does to the sky and the slopes mirrored in it
-//   - the forest's roughness on the skyline, the rock and snow on the slopes, how the spruce comes in
+//   - how the dusk is spread along the page: the sun's height is set by the scroll, slowly while it is
+//     still up, faster once it is down; the evening sky's colours (the first a little deeper than the
+//     photograph's pale exposure, then the pink band opposite the sunset, the blue hour, the town's glow
+//     coming up low); when the lamps come on (the street lamps together a little after sunset, the windows
+//     one by one); when the torch comes on; how the first stars come (as the sky lets them, brightest first,
+//     until the lamps hold all but the brightest)
+//   - the faint stars: the field under HYG's limit, to about magnitude 12, is not a catalogue. Each star of
+//     it is placed by a number, thickly where Gaia's map shows a star cloud, thinly in the plain band, almost
+//     none in a dust lane. The fine ragged edge of each lane and the grain of the band are drawn too
+//   - how the town's light dims the stars and how it leaves the sky with height; how the stars twinkle; how
+//     bright the Milky Way stands. While the title is over the sky the band is held under the level at which
+//     white type reads and the faint field is dim; when the title has gone the band may stand twice as bright
+//     and the faint field comes up (and goes down again while the swan's names are shown). The photograph
+//     below is brighter still
+//   - where each lamp stands along its street (OpenStreetMap maps no lamps here; they are set at uneven gaps),
+//     which houses show a light, the lamps' colours and powers, and the light on the streets' surface (summed
+//     from those lamps). The town's houses are not drawn at all, and the ground round the lamps is black
+//   - the valley floor by the foot of the stairs: the surface model carries the town's roofs there as lumps,
+//     so the floor is drawn as its own smooth fan, falling nine metres from the stairs' foot to the shore
+//   - the staircase: its planks, their grain and knots, its rails and the torch on them (their slope and
+//     bearing are the track's; the view of them is from about twenty feet beside the stairs, since from on
+//     them they are below the frame, and they keep their place in the frame while the view turns out over
+//     the town)
+//   - the camera before the top: at the valley station it looks east-north-east (bearing 78 degrees), 15
+//     degrees above level, 80 degrees across, over the lake to the Sarstein's wall and Obertraun. In the
+//     first sixth of the climb it turns out over the town (bearing 114, 5.5 degrees below level, so Obertraun's
+//     lamps pass under the title's lines and not through them); from a
+//     quarter of the way up it lifts, turns north and tightens in one move, to end on the photograph's
+//     framing. (Along the photograph's own bearing the mountain's shoulder hides the market town from the
+//     stairs until the top, and there it is 30 degrees under the frame.)
+//   - the lake's ripple and what it does to the sky and the slopes mirrored in it (in the evening it shows
+//     more sky than a mirror would, as rough water does)
+//   - on the slopes: the beds, ledges and joints of the rock, its streaks, the forest's crowns, where the
+//     last snow lies; where each spruce stands (these slopes are spruce forest; the trees are set on a
+//     lattice: every one round the track but none in its cutting, across the lake only those on a slope that
+//     turns from the eye, none on the far ridge, none where it would stand into the photograph's frame); the
+//     warm edge on the crests at night; how the spruce at the top comes in
+//
+// The dusk: a passage 1.6 screens long directly above the climb, on the same canvas and from the same place.
+// It is anchored to the page: the picture is a function of the scroll position alone (no clock, nothing
+// eased in time; its ripple and shimmer are frozen), from the alpenglow photograph's instant when the stage
+// is half in view to the climb's first instant a little before the dusk's foot. Its last frame is the
+// climb's first: the same camera, the same instant, every evening term at nothing.
 //
 // The loop: 45 s of climb, 15 s held at the top, then the first seconds of the next climb under a slow fade
 // of the top's last frame. It runs on its own clock; scroll only decides whether it is on screen, and the
-// clock stops while it is off screen or the page is hidden, so leaving and returning carries on. The first
-// arrival is a third of the way up.
+// clock stops while it is off screen or the page is hidden, so leaving and returning carries on. Reached from
+// the dusk it starts at the foot (the dusk's last frame); reached any other way the first arrival is a third
+// of the way up. Scrolled back up into the dusk, the climb's frame fades over the dusk's in 0.7 s.
 //
-// Still (reduced motion, below 960 px, the governor's last tier, ?climb=still): the top of the climb, drawn once.
-// The governor's tiers: 1 a canvas 0.82 as large each way, 2 and 3 0.66 and the ground at one point per cell
-// instead of two, 3 every other frame, 4 the still.
-// Debug: ?climb=<0..1> pins the climb; ?climb=top; ?climb=still; ?swan=1 holds the constellation on;
-// ?cap=<megapixels> caps the canvas (default 2.5); ?at=<seconds> starts the loop's clock there; ?climblog
-// collects frame times on window.__climb; ?tier=0..4 holds the governor's tier; ?cam=<bearing>,<tilt>,<field>
-// tries another camera at the valley station.
+// Off screen: no frame is drawn. More than a screen and a half away: the textures and vertex buffers are
+// given back and the canvas shrinks to one pixel; within a screen and a half they are taken again and one
+// frame is drawn before any of it can be seen.
+//
+// Still (reduced motion, below 960 px, the governor's last tier, ?climb=still): the top of the climb, drawn
+// once; the dusk has no band.
+// The governor's tiers: 1 a canvas 0.82 as large each way, 2 and 3 0.66, the ground at one point per cell
+// instead of two and no spruces across the lake, 3 every other frame, 4 the still. The faint field is thinned
+// with them (1.1 million numbers tried at tier 0, 380,000 at tier 3).
+// Debug: ?climb=<0..1> pins the climb; ?climb=top; ?climb=still; ?dusk=<0..1> pins the dusk; ?swan=1 holds
+// the constellation on; ?cap=<megapixels> caps the canvas (default 5); ?at=<seconds> starts the loop's clock
+// there; ?climblog collects frame times on window.__climb; ?tier=0..4 holds the governor's tier;
+// ?cam=<bearing>,<tilt>,<field> tries another camera at the valley station; ?town=<bearing>,<tilt> another
+// look over the town; ?stair=<right>,<forward>,<up> another place for the stairs; ?notitle hides the type
+// (and shows the sky as it stands once the title has gone).
 import { governor, TIER_MAX } from '../../components/room/governor';
 import { horizonMatrix, julianDate, radecToVec, starColour, apply, type Mat3 } from '../../atmosphere/sky/sky';
 import { ClimbRenderer, type Assets, type ClimbRecord, type Frame, type Segment, type Vec3 } from './_high-places-climb-gl';
@@ -57,12 +105,19 @@ import recordUrl from '../../atmosphere/records/generated/high-places/climb.json
 import starsUrl from '../../atmosphere/records/generated/high-places/climb-stars.json?url';
 import terrainUrl from '../../atmosphere/records/generated/high-places/climb-terrain.png?url';
 import lakeUrl from '../../atmosphere/records/generated/high-places/climb-lake.png?url';
+import lightUrl from '../../atmosphere/records/generated/high-places/climb-light.png?url';
 import milkywayUrl from '../../atmosphere/records/generated/high-places/climb-milkyway.webp?url';
 import spruceUrl from '../../atmosphere/records/generated/high-places/climb-spruce.webp?url';
 
-/** ?cam=<bearing>,<tilt>,<field> tries another camera at the valley station (debug). */
-const camQ = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('cam')?.split(',').map(Number) : undefined;
-const cam0 = camQ && camQ.length === 3 && camQ.every(Number.isFinite) ? camQ : null;
+const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+const nums = (key: string, n: number) => {
+  const v = Q.get(key)?.split(',').map(Number);
+  return v && v.length === n && v.every(Number.isFinite) ? v : null;
+};
+/** ?cam=<bearing>,<tilt>,<field>, ?town=<bearing>,<tilt>, ?stair=<right>,<forward>,<up> (debug). */
+const cam0 = nums('cam', 3);
+const town0 = nums('town', 2);
+const stair0 = nums('stair', 3);
 
 export const CLIMB = {
   /** seconds: the climb, the hold at the top, the fade into the next round */
@@ -71,19 +126,44 @@ export const CLIMB = {
   fade: 4,
   /** seconds of easing at each end of the climb */
   ease: 2,
-  /** where the loop's clock stands on the first arrival */
+  /** where the loop's clock stands on the first arrival (unless the dusk hands it over) */
   enter: 14,
   /** the camera at the valley station: field across, tilt and bearing, degrees */
-  hfov0: cam0?.[2] ?? 70,
-  pitch0: cam0?.[1] ?? 3,
-  az0: cam0?.[0] ?? 88,
+  hfov0: cam0?.[2] ?? 80,
+  pitch0: cam0?.[1] ?? 15,
+  az0: cam0?.[0] ?? 78,
+  /** the look out and down over the town, reached a sixth of the way up */
+  azTown: town0?.[0] ?? 114,
+  pitchTown: town0?.[1] ?? -5.5,
   /** megapixels */
-  cap: 2.5,
+  cap: 5,
   /** the title holds while the band has scrolled less than this share of a screen past the top */
   titleUntil: 0.5,
   /** and at least this long after an arrival, seconds */
   titleFor: 2.6,
   stillBelow: 960,
+};
+
+export const DUSK = {
+  /** the scroll, in screens from the passage's top, at which the dusk starts and (before its foot) ends */
+  from: -0.5,
+  beforeFoot: 0.12,
+  /** its title stands until the passage has scrolled this share of a screen past the top */
+  titleUntil: 0.5,
+  /** seconds: the climb's frame over the dusk's, when the page is scrolled back up into the dusk */
+  back: 0.7,
+  /** the clock the dusk's ripple, shimmer and lamps are frozen at */
+  t0: 7.3,
+  /** The passage opens after sunset, at this geometric altitude: the lit wall is Jack's own photograph above
+   *  it (DSC_7365), and the drawn wall in daylight looked rendered beside that (the orchestrator, October 4).
+   *  From here down everything is silhouette, afterglow and lamps. */
+  startGeo: -4.6,
+  /** the sun's geometric altitude along the passage: share of the passage, degrees (the foot is the record's) */
+  sun: [
+    [0.3, -6.5],
+    [0.6, -10.5],
+    [0.85, -16.0],
+  ] as [number, number][],
 };
 
 const DEG = Math.PI / 180;
@@ -110,14 +190,15 @@ export function progressAt(u: number): number {
 }
 
 const fmtFt = (ft: number) => (Math.round(ft / 10) * 10).toLocaleString('en-US');
+const clockOf = (ms: number, offsetHours: number) => {
+  const d = new Date(ms + offsetHours * 3600000);
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+};
 /** "2,140 ft · 00:07 CEST" */
-export function readingAt(rec: Pick<ClimbRecord, 'time' | 'track'>, p: number): string {
+export function readingAt(rec: Pick<ClimbRecord, 'time' | 'track'>, p: number, atMs?: number): string {
   const m = lerp(rec.track.valley_m, rec.track.top_m, p);
-  const ms = lerp(Date.parse(rec.time.start_utc), Date.parse(rec.time.end_utc), p) + rec.time.utc_offset_hours * 3600000;
-  const d = new Date(ms);
-  const hh = String(d.getUTCHours()).padStart(2, '0');
-  const mm = String(d.getUTCMinutes()).padStart(2, '0');
-  return `${fmtFt(m / 0.3048)} ft · ${hh}:${mm} CEST`;
+  const ms = atMs ?? lerp(Date.parse(rec.time.start_utc), Date.parse(rec.time.end_utc), p);
+  return `${fmtFt(m / 0.3048)} ft · ${clockOf(ms, rec.time.utc_offset_hours)} CEST`;
 }
 
 const img = (url: string) =>
@@ -132,11 +213,12 @@ const img = (url: string) =>
 let loading: Promise<Assets> | null = null;
 function load(): Promise<Assets> {
   loading ??= (async () => {
-    const [record, starFile, terrain, lake, milkyway, spruce] = await Promise.all([
+    const [record, starFile, terrain, lake, light, milkyway, spruce] = await Promise.all([
       fetch(recordUrl).then((r) => r.json() as Promise<ClimbRecord>),
       fetch(starsUrl).then((r) => r.json() as Promise<{ count: number; data: number[] }>),
       img(terrainUrl),
       img(lakeUrl),
+      img(lightUrl),
       img(milkywayUrl),
       img(spruceUrl),
     ]);
@@ -152,7 +234,7 @@ function load(): Promise<Assets> {
       const k = c.map((x) => Math.min(1, Math.max(0, mean + (x - mean) * 1.7)));
       stars.set([v[0], v[1], v[2], d[i * 4 + 2] / 100, k[0], k[1], k[2]], i * 7);
     }
-    return { record, stars, terrain, lake, milkyway, spruce };
+    return { record, stars, terrain, lake, light, milkyway, spruce };
   })();
   loading.catch(() => (loading = null));
   return loading;
@@ -168,10 +250,13 @@ function cameraAt(rec: ClimbRecord, p: number, w: number, h: number) {
   const eye: Vec3 = [lerp(pts[i][0], pts[i + 1][0], t), lerp(pts[i][1], pts[i + 1][1], t), lerp(pts[i][2], pts[i + 1][2], t)];
   // the photograph's framing at the top: its width fills the canvas, or its height where the canvas is the taller shape
   const fTop = Math.max(w * top.f_over_width, h * top.f_over_height);
-  const hfov = lerp(CLIMB.hfov0, top.hfov_deg, smoother(0.3, 1, p));
+  // two moves, each eased at both ends: out over the town, then up to the photograph's framing
+  const k1 = smoother(0, 0.17, p);
+  const k2 = smoother(0.25, 1, p);
+  const hfov = lerp(CLIMB.hfov0, top.hfov_deg, k2);
   const focal = (fTop * Math.tan((top.hfov_deg * DEG) / 2)) / Math.tan((hfov * DEG) / 2);
-  const alt = lerp(CLIMB.pitch0, top.alt_deg, smoother(0.3, 1, p)) * DEG;
-  const az = lerp(CLIMB.az0, top.az_deg, smoother(0.45, 1, p)) * DEG;
+  const alt = (CLIMB.pitch0 + (CLIMB.pitchTown - CLIMB.pitch0) * k1 + (top.alt_deg - CLIMB.pitchTown) * k2) * DEG;
+  const az = (CLIMB.az0 + (CLIMB.azTown - CLIMB.az0) * k1 + (top.az_deg - CLIMB.azTown) * k2) * DEG;
   const roll = top.roll_deg * DEG * smooth(0.3, 1, p);
   const fwd: Vec3 = [Math.cos(alt) * Math.sin(az), Math.cos(alt) * Math.cos(az), Math.sin(alt)];
   const r0: Vec3 = [Math.cos(az), -Math.sin(az), 0];
@@ -183,42 +268,196 @@ function cameraAt(rec: ClimbRecord, p: number, w: number, h: number) {
   return { eye, fwd, right, up, focal, az, hfov };
 }
 
+// --- the dusk ------------------------------------------------------------------------------------
+
+/** A monotone curve through points (x rising): Fritsch and Carlson's cubic, so nothing overshoots. */
+function monotone(pts: [number, number][]): (x: number) => number {
+  const n = pts.length;
+  const d: number[] = [];
+  for (let i = 0; i < n - 1; i++) d.push((pts[i + 1][1] - pts[i][1]) / (pts[i + 1][0] - pts[i][0]));
+  const m: number[] = [d[0]];
+  for (let i = 1; i < n - 1; i++) m.push(d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2);
+  m.push(d[n - 2]);
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) {
+      m[i] = m[i + 1] = 0;
+      continue;
+    }
+    const a = m[i] / d[i];
+    const b = m[i + 1] / d[i];
+    const s = a * a + b * b;
+    if (s > 9) {
+      const t = 3 / Math.sqrt(s);
+      m[i] = t * a * d[i];
+      m[i + 1] = t * b * d[i];
+    }
+  }
+  return (x: number) => {
+    if (x <= pts[0][0]) return pts[0][1];
+    if (x >= pts[n - 1][0]) return pts[n - 1][1];
+    let i = 0;
+    while (x > pts[i + 1][0]) i++;
+    const h = pts[i + 1][0] - pts[i][0];
+    const t = (x - pts[i][0]) / h;
+    const t2 = t * t;
+    const t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * pts[i][1] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * pts[i + 1][1] + (t3 - t2) * h * m[i + 1];
+  };
+}
+
+/** A colour (or any row of numbers) along a list of [x, row] stops, x falling or rising; linear between. */
+function along(stops: [number, number[]][], x: number): number[] {
+  const up = stops[0][0] < stops[stops.length - 1][0];
+  const s = up ? stops : [...stops].reverse();
+  if (x <= s[0][0]) return s[0][1];
+  for (let i = 0; i + 1 < s.length; i++) {
+    if (x <= s[i + 1][0]) {
+      const t = (x - s[i][0]) / (s[i + 1][0] - s[i][0]);
+      return s[i][1].map((v, k) => lerp(v, s[i + 1][1][k], t));
+    }
+  }
+  return s[s.length - 1][1];
+}
+
+// The evening sky by the sun's geometric altitude: five colours, at 58, 30, 14, 6 and 0 degrees up (sRGB). The
+// first is the alpenglow photograph's own sky (its pale blue at 18, 14 and 11 degrees, the camera's frame,
+// held a little deeper than that frame's exposure has it); the rest are drawn: the pink band opposite the
+// sunset with the earth's shadow under it, the blue hour, and the town's glow coming up low as the blue goes.
+const SKY_AT: [number, number[]][] = [
+  [2.3, [150, 190, 236, 184, 214, 244, 214, 233, 248, 232, 240, 246, 238, 240, 240]],
+  [0, [124, 166, 224, 156, 190, 232, 200, 212, 236, 228, 212, 220, 226, 210, 212]],
+  [-3, [82, 122, 192, 108, 142, 200, 160, 158, 198, 198, 164, 180, 152, 150, 178]],
+  [-6, [40, 66, 134, 52, 80, 144, 76, 96, 150, 100, 104, 146, 92, 98, 132]],
+  [-9, [22, 36, 84, 28, 44, 92, 42, 54, 98, 68, 64, 94, 82, 70, 88]],
+  [-12, [15, 22, 50, 22, 28, 58, 36, 38, 66, 84, 70, 76, 110, 86, 74]],
+  [-17, [13, 18, 37, 21, 29, 50, 40, 40, 58, 96, 78, 70, 120, 92, 72]],
+];
+// The sky's light on the ground, as a share of the photograph's (its shaded rock, 90 93 102, on rock of 0.6).
+const AMBIENT_AT: [number, number[]][] = [
+  [2.3, [0.76, 0.79, 0.87]],
+  [0, [0.6, 0.64, 0.74]],
+  [-3, [0.34, 0.38, 0.5]],
+  [-6, [0.14, 0.17, 0.26]],
+  [-9, [0.05, 0.062, 0.1]],
+  [-12, [0.014, 0.018, 0.03]],
+  [-15, [0, 0, 0]],
+];
+
+interface SunTable {
+  sec: Float64Array;
+  geo: Float64Array;
+  app: Float64Array;
+  az: Float64Array;
+  startMs: number;
+}
+function sunTable(rec: ClimbRecord): SunTable {
+  const d = rec.dusk.data;
+  const n = d.length / 4;
+  const t: SunTable = { sec: new Float64Array(n), geo: new Float64Array(n), app: new Float64Array(n), az: new Float64Array(n), startMs: Date.parse(rec.dusk.start_utc) };
+  for (let i = 0; i < n; i++) {
+    t.sec[i] = d[i * 4];
+    t.geo[i] = d[i * 4 + 1] / 100;
+    t.app[i] = d[i * 4 + 2] / 100;
+    t.az[i] = d[i * 4 + 3] / 100;
+  }
+  return t;
+}
+/** The instant the sun stands at this geometric altitude that evening (it only sinks), and where it is then. */
+function sunAtGeo(t: SunTable, geo: number): { ms: number; geo: number; app: number; az: number } {
+  const n = t.geo.length;
+  let lo = 0;
+  let hi = n - 1;
+  if (geo >= t.geo[0]) hi = 0;
+  else if (geo <= t.geo[n - 1]) lo = n - 1;
+  else {
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (t.geo[mid] >= geo) lo = mid;
+      else hi = mid;
+    }
+  }
+  const k = lo === hi ? 0 : (t.geo[lo] - geo) / (t.geo[lo] - t.geo[hi]);
+  return { ms: t.startMs + lerp(t.sec[lo], t.sec[hi], k) * 1000, geo, app: lerp(t.app[lo], t.app[hi], k), az: lerp(t.az[lo], t.az[hi], k) };
+}
+
+/** Everything the evening adds to a frame; at the dusk's end every term is nothing and the frame is the climb's first. */
+interface Evening {
+  ms: number;
+  duskSky: Float32Array;
+  dusk: number;
+  ambient: Vec3;
+  sunCol: Vec3;
+  sunDir: Vec3;
+  sunApp: number;
+  sunGeo: number;
+  sunAzK: number;
+  /** the lamps' share of the night: the wash on the sky and the stars, the glow on the slopes */
+  lamps: number;
+  limit: number;
+  torch: number;
+}
+const NO_SKY = new Float32Array(15);
+const NIGHT_EVENING: Omit<Evening, 'ms' | 'limit'> = {
+  duskSky: NO_SKY,
+  dusk: 0,
+  ambient: [0, 0, 0],
+  sunCol: [0, 0, 0],
+  sunDir: [0, 0, -1],
+  sunApp: -30,
+  sunGeo: -30,
+  sunAzK: 1,
+  lamps: 1,
+  torch: 1,
+};
+
 // --- the staircase -----------------------------------------------------------------------------
-// Its slope and bearing are the track's (70.9 percent, toward 341 degrees: up to the left of the view). It is
-// seen from about twenty feet to its west, looking across it toward the lake: from on the stairs themselves nothing of them
-// is inside this frame. Wooden treads on two steel beams, a flat steel rail each side on posts (the "Going up"
-// and "Coming down" clips). Solid faces lit by the climber's torch, held low just up the stair, with fine
-// lines on the edges that catch it; where the torch does not reach, the stair is a black shape.
+// Its slope and bearing are the track's (70.9 percent, toward 341 degrees). It is seen from about twenty feet
+// to its west, looking across it toward the lake: from on the stairs themselves nothing of them is inside
+// this frame. As the clips have it: planks of weathered pale wood on two steel stringers, nothing between
+// one plank and the next, a flat steel rail each side on posts. Drawn in flat tones and lines: each plank
+// one tone (its own grey, and the torch's light at its middle), its edges, grain and knots as lines; the
+// rail a band with a line of light along its top. The torch is the climber's phone, held at the chest and
+// pointed up the stair: hard, cold white, gone within a few treads. Where it does not reach, the stair is
+// a black shape; in the dusk the sky lights it.
 const STAIR = {
   grade: Math.atan(0.709),
   /** the stair's centre line where the torch is, from the eye: metres right, forward and up, along the bearing the climb starts on */
-  at: [-2.64, 5.94, -1.74] as Vec3,
-  half: 0.42,
-  step: 0.33,
-  going: 0.27,
-  rail: 1.0,
-  mid: 0.5,
-  post: 1.65,
-  from: -4.2,
-  to: 4.6,
+  at: (stair0 ?? [-3.7, 7.2, -1.0]) as Vec3,
+  /** and where it stands once the view has turned out over the town (the eye a little higher over it) */
+  atTown: [-3.4, 6.2, -2.8] as Vec3,
+  half: 0.46,
+  step: 0.343,
+  plank: 0.25,
+  thick: 0.045,
+  rail: 0.98,
+  railH: 0.075,
+  mid: 0.52,
+  post: 1.7,
+  from: -6.0,
+  to: 5.4,
   /** the torch: this far up the stair from the centre, toward the lake, above the treads */
-  torch: [0.15, 0.0, 0.75] as Vec3,
-  reach: 1.15,
+  torch: [-1.1, 0.0, 0.9] as Vec3,
+  reach: 0.82,
   /** metres of stair passed per second */
   pace: 0.42,
 };
-const WOOD: Vec3 = [1.0, 0.76, 0.5];
-const STEEL: Vec3 = [0.8, 0.74, 0.66];
+const WOOD: Vec3 = [0.8, 0.79, 0.75];
+const STEEL: Vec3 = [0.62, 0.64, 0.66];
+const TORCH: Vec3 = [0.9, 0.95, 1.0];
+const hash1 = (n: number, k: number) => {
+  const s = Math.sin(n * 127.1 + k * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+};
 
 interface Stair {
   lines: Segment[];
   faces: Float32Array;
   faceCount: number;
 }
-function buildStair(az: number, bearing: number, slide: number, gain: number, drop: number, st: Stair): void {
+function buildStair(az: number, at: Vec3, bearing: number, slide: number, torch: number, amb: Vec3, drop: number, st: Stair): void {
   st.lines.length = 0;
   st.faceCount = 0;
-  if (gain <= 0.004 || drop > 7.5) return;
+  if (drop > 9) return;
   const F: Vec3 = [Math.sin(az), Math.cos(az), 0];
   const R: Vec3 = [Math.cos(az), -Math.sin(az), 0];
   const tH: Vec3 = [Math.sin(bearing), Math.cos(bearing), 0];
@@ -227,29 +466,39 @@ function buildStair(az: number, bearing: number, slide: number, gain: number, dr
   const ax: Vec3 = [tH[0] * cg, tH[1] * cg, sg];
   // toward the lake: to the right of the way up
   const lat: Vec3 = [Math.cos(bearing), -Math.sin(bearing), 0];
-  const Q: Vec3 = [R[0] * STAIR.at[0] + F[0] * STAIR.at[1], R[1] * STAIR.at[0] + F[1] * STAIR.at[1], STAIR.at[2] - drop];
+  const Q0: Vec3 = [R[0] * at[0] + F[0] * at[1], R[1] * at[0] + F[1] * at[1], at[2] - drop];
   // a point: s metres up the slope, l metres toward the lake, h metres above the treads' line, g metres level along the track
   const pt = (s: number, l: number, h: number, g = 0): Vec3 => [
-    Q[0] + s * ax[0] + l * lat[0] + g * tH[0],
-    Q[1] + s * ax[1] + l * lat[1] + g * tH[1],
-    Q[2] + s * ax[2] + h,
+    Q0[0] + s * ax[0] + l * lat[0] + g * tH[0],
+    Q0[1] + s * ax[1] + l * lat[1] + g * tH[1],
+    Q0[2] + s * ax[2] + h,
   ];
   const T = pt(STAIR.torch[0], STAIR.torch[1], STAIR.torch[2]);
+  // the beam: up the stair and down onto the treads ahead
+  const bm = Math.hypot(1.3 * cg, 1.3 * sg - 0.85);
+  const beam: Vec3 = [(1.3 * ax[0]) / bm, (1.3 * ax[1]) / bm, (1.3 * ax[2] - 0.85) / bm];
   const r2 = STAIR.reach * STAIR.reach;
   /** the torch's light at a point, on a face whose normal is n (or none: an edge) */
   const light = (p: Vec3, n?: Vec3): number => {
-    const dx = T[0] - p[0];
-    const dy = T[1] - p[1];
-    const dz = T[2] - p[2];
+    if (torch <= 0) return 0;
+    const dx = p[0] - T[0];
+    const dy = p[1] - T[1];
+    const dz = p[2] - T[2];
     const d2 = dx * dx + dy * dy + dz * dz;
+    const d = Math.sqrt(d2) || 1;
+    const c = (dx * beam[0] + dy * beam[1] + dz * beam[2]) / d;
+    const cone = smooth(0.05, 0.5, c);
     let k = 1;
-    if (n) {
-      const d = Math.sqrt(d2) || 1;
-      k = Math.max(0.12, (n[0] * dx + n[1] * dy + n[2] * dz) / d);
-    }
-    return (gain * k) / (1 + d2 / r2 + (d2 * d2) / (r2 * r2 * 6));
+    if (n) k = Math.max(0.1, -(n[0] * dx + n[1] * dy + n[2] * dz) / d);
+    return (torch * cone * k * 2.3) / (1 + d2 / r2 + (d2 * d2) / (r2 * r2 * 5));
   };
-  const push = (p: Vec3, tone: Vec3, I: number) => {
+  /** a surface's tone: its own colour in the sky's light and the torch's */
+  const tone = (alb: Vec3, I: number, shade = 1): Vec3 => [
+    Math.min(1, 0.011 + alb[0] * (amb[0] * shade + TORCH[0] * I)),
+    Math.min(1, 0.011 + alb[1] * (amb[1] * shade + TORCH[1] * I)),
+    Math.min(1, 0.013 + alb[2] * (amb[2] * shade + TORCH[2] * I)),
+  ];
+  const push = (p: Vec3, c: Vec3) => {
     let f = st.faces;
     const o = st.faceCount * 6;
     if (o + 6 > f.length) {
@@ -260,69 +509,124 @@ function buildStair(az: number, bearing: number, slide: number, gain: number, dr
     f[o] = p[0];
     f[o + 1] = p[1];
     f[o + 2] = p[2];
-    // the unlit stair is not quite black: the sky's own light is on it
-    f[o + 3] = 0.012 + tone[0] * I;
-    f[o + 4] = 0.012 + tone[1] * I * 0.96;
-    f[o + 5] = 0.014 + tone[2] * I * 0.9;
+    f[o + 3] = c[0];
+    f[o + 4] = c[1];
+    f[o + 5] = c[2];
     st.faceCount++;
   };
-  const quad = (a: Vec3, b: Vec3, c: Vec3, d: Vec3, tone: Vec3, n: Vec3 | undefined, k: number) => {
-    const ia = light(a, n) * k;
-    const ib = light(b, n) * k;
-    const ic = light(c, n) * k;
-    const id = light(d, n) * k;
-    push(a, tone, ia);
-    push(b, tone, ib);
-    push(c, tone, ic);
-    push(a, tone, ia);
-    push(c, tone, ic);
-    push(d, tone, id);
+  /** a face in one tone */
+  const flat = (a: Vec3, b: Vec3, c: Vec3, d: Vec3, col: Vec3) => {
+    push(a, col);
+    push(b, col);
+    push(c, col);
+    push(a, col);
+    push(c, col);
+    push(d, col);
   };
-  const edge = (a: Vec3, b: Vec3, width: number, tone: Vec3, k: number) => {
-    const m: Vec3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-    const I = light(m) * k;
-    if (I < 0.02) return;
-    st.lines.push({ a, b, width, col: [tone[0], tone[1] * 0.97, tone[2] * 0.93, Math.min(1, I)] });
+  const lum = (c: Vec3) => 0.3 * c[0] + 0.55 * c[1] + 0.15 * c[2];
+  const line = (a: Vec3, b: Vec3, width: number, c: Vec3, k: number, alpha = 1) => {
+    const col: Vec3 = [Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k)];
+    // a line on a black face is nothing
+    if (lum(col) < 0.03 && k >= 1) return;
+    st.lines.push({ a, b, width, col: [col[0], col[1], col[2], alpha] });
   };
   const up: Vec3 = [0, 0, 1];
-  const back: Vec3 = [-tH[0], -tH[1], 0];
-  const piece = 0.3;
+  const west: Vec3 = [-lat[0], -lat[1], 0];
+  const east: Vec3 = [lat[0], lat[1], 0];
+  const piece = 0.343;
+
+  // the stringers and the rails: the near pair shows its outer face (the torch is inside: dark), the far its inner
   for (const l of [STAIR.half, -STAIR.half]) {
-    // the face the eye sees is the one that looks away from the lake: lit on the far rail, in shadow on the near
-    const side: Vec3 = [-lat[0], -lat[1], 0];
-    const off = l > 0 ? 0.05 : -0.05;
-    for (let s = STAIR.from; s < STAIR.to; s += piece) {
-      // the beam the treads sit on, and the flat rail: both stand on edge, lit on the side that faces the torch
-      quad(pt(s, l, -0.2), pt(s + piece, l, -0.2), pt(s + piece, l, -0.03), pt(s, l, -0.03), STEEL, side, 0.5);
-      quad(pt(s, l + off, STAIR.rail - 0.085), pt(s + piece, l + off, STAIR.rail - 0.085), pt(s + piece, l + off, STAIR.rail), pt(s, l + off, STAIR.rail), STEEL, side, 0.95);
-      edge(pt(s, l + off, STAIR.rail), pt(s + piece, l + off, STAIR.rail), 1.3, [1, 0.95, 0.85], 1.5);
-      edge(pt(s, l + off, STAIR.mid), pt(s + piece, l + off, STAIR.mid), 1.2, STEEL, 0.9);
+    const far = l > 0;
+    const n = far ? west : east;
+    const off = far ? 0.05 : -0.05;
+    for (let s = STAIR.from; s < STAIR.to - 1e-6; s += piece) {
+      const s1 = Math.min(STAIR.to, s + piece);
+      const sm = (s + s1) / 2;
+      const Ib = far ? light(pt(sm, l, -0.1), n) : 0;
+      flat(pt(s, l, -0.17), pt(s1, l, -0.17), pt(s1, l, -0.035), pt(s, l, -0.035), tone(STEEL, Ib * 0.55, 0.42));
+      // the rail is a thin band: its light runs along it without a step
+      const c0 = tone(STEEL, (far ? light(pt(s, l + off, STAIR.rail), n) : 0) * 0.9, far ? 0.7 : 0.5);
+      const c1 = tone(STEEL, (far ? light(pt(s1, l + off, STAIR.rail), n) : 0) * 0.9, far ? 0.7 : 0.5);
+      const r0 = pt(s, l + off, STAIR.rail - STAIR.railH);
+      const r1 = pt(s1, l + off, STAIR.rail - STAIR.railH);
+      const r2 = pt(s1, l + off, STAIR.rail);
+      const r3 = pt(s, l + off, STAIR.rail);
+      push(r0, c0);
+      push(r1, c1);
+      push(r2, c1);
+      push(r0, c0);
+      push(r2, c1);
+      push(r3, c0);
+      // the rail's top edge catches the light, on both rails; the lower bar is a thinner line
+      const It = light(pt(sm, l + off, STAIR.rail));
+      line(pt(s, l + off, STAIR.rail), pt(s1, l + off, STAIR.rail), 1.25, tone(STEEL, It * 1.5, 1.25), 1.3);
+      const Im = light(pt(sm, l + off, STAIR.mid));
+      line(pt(s, l + off, STAIR.mid), pt(s1, l + off, STAIR.mid), 1.6, tone(STEEL, Im * 0.8, 0.75), 1);
     }
   }
-  // posts and treads pass as the stair is climbed
-  const p0 = ((slide % STAIR.post) + STAIR.post) % STAIR.post;
-  for (let s = STAIR.from - p0 + STAIR.post; s < STAIR.to; s += STAIR.post) {
+  // posts pass as the stair is climbed
+  const j0 = Math.ceil((STAIR.from + slide) / STAIR.post);
+  for (let j = j0; j * STAIR.post - slide < STAIR.to; j++) {
+    const s = j * STAIR.post - slide;
     for (const l of [STAIR.half + 0.05, -STAIR.half - 0.05]) {
-      const n = 4;
-      for (let i = 0; i < n; i++) edge(pt(s, l, -0.1 + ((STAIR.rail + 0.1) * i) / n), pt(s, l, -0.1 + ((STAIR.rail + 0.1) * (i + 1)) / n), 1.7, STEEL, 1.0);
+      const n2 = 3;
+      for (let i = 0; i < n2; i++) {
+        const h0 = -0.12 + ((STAIR.rail + 0.12) * i) / n2;
+        const h1 = -0.12 + ((STAIR.rail + 0.12) * (i + 1)) / n2;
+        line(pt(s, l, h0), pt(s, l, h1), 2.1, tone(STEEL, light(pt(s, l, (h0 + h1) / 2)) * 0.9, 0.6), 1);
+      }
     }
   }
-  const t0 = ((slide % STAIR.step) + STAIR.step) % STAIR.step;
-  for (let s = STAIR.from - t0 + STAIR.step; s < STAIR.to; s += STAIR.step) {
+  // the planks
+  const k0 = Math.ceil((STAIR.from + slide) / STAIR.step);
+  for (let j = k0; j * STAIR.step - slide < STAIR.to; j++) {
+    const s = j * STAIR.step - slide;
+    const h1 = hash1(j, 1);
     const a = pt(s, -STAIR.half, 0);
     const b = pt(s, STAIR.half, 0);
-    const c = pt(s, STAIR.half, 0, STAIR.going);
-    const d = pt(s, -STAIR.half, 0, STAIR.going);
-    const a2 = pt(s, -STAIR.half, -0.05);
-    const b2 = pt(s, STAIR.half, -0.05);
-    // the plank's top, in two halves so the torch's pool has a shape, and its front
-    const m1 = pt(s, 0, 0);
-    const m2 = pt(s, 0, 0, STAIR.going);
-    quad(a, m1, m2, d, WOOD, up, 1.0);
-    quad(m1, b, c, m2, WOOD, up, 1.0);
-    quad(a2, b2, b, a, WOOD, back, 0.7);
-    edge(a, m1, 1.2, [1, 0.88, 0.7], 1.3);
-    edge(m1, b, 1.2, [1, 0.88, 0.7], 1.3);
+    const c = pt(s, STAIR.half, 0, STAIR.plank);
+    const d = pt(s, -STAIR.half, 0, STAIR.plank);
+    // one tone a plank: its own weathered grey, the torch at its middle
+    const alb: Vec3 = [WOOD[0] * (0.78 + 0.3 * h1), WOOD[1] * (0.78 + 0.3 * h1), WOOD[2] * (0.76 + 0.3 * h1)];
+    const I = light(pt(s, 0, 0, STAIR.plank / 2), up);
+    const top = tone(alb, I);
+    flat(a, b, c, d, top);
+    // its thickness: the face toward the way up is turned from the torch, and its west end
+    const under = tone(alb, 0, 0.45);
+    flat(pt(s, -STAIR.half, -STAIR.thick, STAIR.plank), pt(s, STAIR.half, -STAIR.thick, STAIR.plank), c, d, under);
+    flat(pt(s, -STAIR.half, -STAIR.thick), pt(s, -STAIR.half, -STAIR.thick, STAIR.plank), d, a, tone(alb, I * 0.25, 0.6));
+    // its edges: the arris toward the way up and the end, lighter; the edge toward the valley, a dark line
+    line(d, c, 1.15, top, 1.32);
+    line(a, d, 1.0, top, 1.2);
+    line(a, b, 1.0, top, 0.55, 0.9);
+    // its grain: lines along the plank, each a little bent, none quite reaching both ends
+    const grains = 4 + Math.floor(hash1(j, 2) * 3);
+    for (let g = 0; g < grains; g++) {
+      const u0 = (g + 0.3 + 0.5 * hash1(j, 10 + g)) / grains;
+      const from = -STAIR.half + 0.02 + 0.3 * STAIR.half * hash1(j, 20 + g);
+      const to = STAIR.half - 0.02 - 0.3 * STAIR.half * hash1(j, 30 + g);
+      const bend = (hash1(j, 40 + g) - 0.5) * 0.05;
+      const mid = lerp(from, to, 0.35 + 0.3 * hash1(j, 50 + g));
+      const g0 = STAIR.plank * u0;
+      const g1 = STAIR.plank * Math.min(0.96, Math.max(0.04, u0 + bend / STAIR.plank));
+      line(pt(s, from, 0.002, g0), pt(s, mid, 0.002, g1), 0.9, top, 0.62, 0.75);
+      line(pt(s, mid, 0.002, g1), pt(s, to, 0.002, g0), 0.9, top, 0.62, 0.75);
+    }
+    // a knot on about one plank in three: a small dark eye the grain bends round
+    if (hash1(j, 3) < 0.36) {
+      const kl = (hash1(j, 4) - 0.5) * 1.4 * STAIR.half;
+      const kg = STAIR.plank * (0.3 + 0.4 * hash1(j, 5));
+      const rw = 0.035;
+      const rg = 0.022;
+      const ring: Vec3[] = [];
+      for (let i = 0; i <= 6; i++) ring.push(pt(s, kl + rw * Math.cos((i / 6) * 2 * Math.PI), 0.003, kg + rg * Math.sin((i / 6) * 2 * Math.PI)));
+      for (let i = 0; i < 6; i++) line(ring[i], ring[i + 1], 1.0, top, 0.48, 0.85);
+    }
+    // two screws at each end
+    for (const l of [-STAIR.half + 0.05, STAIR.half - 0.05]) {
+      for (const g of [0.06, STAIR.plank - 0.06]) line(pt(s, l - 0.008, 0.003, g), pt(s, l + 0.008, 0.003, g), 1.6, top, 0.4, 0.85);
+    }
   }
 }
 
@@ -385,6 +689,8 @@ function swanLines(sw: Swan, H: Mat3, reveal: number, alpha: number, out: Segmen
 export interface ClimbHandle {
   /** the loop's clock, seconds */
   clock(): number;
+  /** for checks: whether the GPU memory is held, the canvas's size, which passage the scroll stands in */
+  state(): { released: boolean; canvas: [number, number]; zone: 'dusk' | 'climb' | null; dusk: number; near: boolean };
   destroy(): void;
 }
 export interface ClimbOptions {
@@ -393,48 +699,62 @@ export interface ClimbOptions {
 }
 
 export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
-  const q = new URLSearchParams(location.search);
+  const q = Q;
   const dbg = q.get('climb');
   const pinned = dbg === 'top' ? 1 : dbg !== null && dbg !== 'still' && Number.isFinite(Number(dbg)) ? clamp01(Number(dbg)) : null;
+  const duskQ = q.get('dusk');
+  const pinnedDusk = pinned === null && duskQ !== null && Number.isFinite(Number(duskQ)) ? clamp01(Number(duskQ)) : null;
   const swanHeld = q.get('swan') === '1';
   const cap = Number(q.get('cap')) > 0 ? Number(q.get('cap')) : CLIMB.cap;
   const log = q.has('climblog');
   const stage = el.querySelector<HTMLElement>('[data-climb-stage]')!;
   const canvas = el.querySelector<HTMLCanvasElement>('[data-climb-canvas]')!;
   const title = el.querySelector<HTMLElement>('[data-climb-title]');
+  const duskTitle = el.querySelector<HTMLElement>('[data-dusk-title]');
+  const duskBand = el.querySelector<HTMLElement>('[data-climb-dusk]');
   const readEl = el.querySelector<HTMLElement>('[data-climb-read]');
   const labels = [...el.querySelectorAll<HTMLElement>('[data-climb-star]')];
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const gov = governor();
   const feed = opts.feedGovernor ?? !document.querySelector('[data-room]');
+  if (q.has('notitle')) el.dataset.notitle = '1';
 
   let assets: Assets | null = null;
   let gl: ClimbRenderer | null = null;
   let swan: Swan | null = null;
+  let sun: SunTable | null = null;
+  let sunOf: ((d: number) => number) | null = null;
   let failed = false;
   let raf = 0;
   let near = false;
-  let seen = false;
+  let close = false;
   let u = Number(q.get('at')) >= 0 && q.has('at') ? Number(q.get('at')) : CLIMB.enter;
   let shimmer = 0;
   let last = 0;
   let fade = 0;
+  /** seconds the running fade takes */
+  let fadeOver = CLIMB.fade;
   let slide = 0;
   let cssW = 0;
   let cssH = 0;
   let scale = 1;
   let odd = false;
   let stillDrawn = '';
+  let duskDrawn = '';
   let readShown = '';
-  const stair: Stair = { lines: [], faces: new Float32Array(6 * 6 * 700), faceCount: 0 };
+  let zone: 'dusk' | 'climb' | null = null;
+  let titleK = 1;
+  let releaseTimer = 0;
+  const stair: Stair = { lines: [], faces: new Float32Array(6 * 6 * 900), faceCount: 0 };
   const swanSegs: Segment[] = [];
   // the swan: how much of it is drawn, and how much it shows
   let swanReveal = swanHeld ? 1 : 0;
   let swanAlpha = swanHeld ? 1 : 0;
   let pointer: { x: number; y: number; at: number } | null = null;
-  // the title: on while the band has scrolled little, and for a moment after any arrival
+  // where the band and its dusk lie on the page; the titles: on by the scroll, and for a moment after an arrival
   let bandTop = 0;
   let bandH = 1;
+  let duskH = 0;
   let stageLeft = 0;
   let vh = 1;
   let arrivedAt = -1e9;
@@ -442,10 +762,20 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
   const still = () => reduce.matches || window.innerWidth < CLIMB.stillBelow || dbg === 'still' || gov.tier >= TIER_MAX;
   const canRun = () => near && !document.hidden && !failed;
 
+  const measure = () => {
+    const band = el.getBoundingClientRect();
+    bandTop = band.top + window.scrollY;
+    bandH = band.height;
+    duskH = duskBand ? duskBand.getBoundingClientRect().height : 0;
+    vh = window.innerHeight;
+  };
   const size = () => {
     const r = stage.getBoundingClientRect();
     cssW = Math.max(1, Math.round(r.width));
     cssH = Math.max(1, Math.round(r.height));
+    stageLeft = r.left;
+    measure();
+    if (gl?.released) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const tier = [1, 0.82, 0.66, 0.66, 0.66][Math.min(TIER_MAX, gov.tier)];
     scale = Math.min(dpr, Math.sqrt((cap * 1e6) / (cssW * cssH))) * tier;
@@ -456,12 +786,8 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
       canvas.height = h;
       gl?.drop();
       fade = 0;
+      duskDrawn = '';
     }
-    const band = el.getBoundingClientRect();
-    bandTop = band.top + window.scrollY;
-    bandH = band.height;
-    stageLeft = r.left;
-    vh = window.innerHeight;
   };
   /** The stage's top in the window, from the scroll alone (it holds at 0 while the band passes). */
   const stageTop = () => {
@@ -469,15 +795,70 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
     const held = bandH - cssH;
     return y < 0 ? -y : y > held ? held - y : 0;
   };
+  /** Which of the two the scroll stands in. */
+  const zoneNow = (): 'dusk' | 'climb' => {
+    if (pinnedDusk !== null) return 'dusk';
+    if (pinned !== null || duskH < 1) return 'climb';
+    return window.scrollY - bandTop < duskH ? 'dusk' : 'climb';
+  };
+  /** The dusk's progress, 0..1, from the scroll alone. */
+  const duskNow = (): number => {
+    if (pinnedDusk !== null) return pinnedDusk;
+    const y = (window.scrollY - bandTop) / vh;
+    const end = duskH / vh - DUSK.beforeFoot;
+    return clamp01((y - DUSK.from) / (end - DUSK.from));
+  };
 
-  const frameFor = (p: number, time: number): Frame => {
+  /** The evening at the dusk's progress d. */
+  const eveningAt = (d: number): Evening => {
+    const s = sunAtGeo(sun!, sunOf!(d));
+    const geo = s.geo;
+    const sky = along(SKY_AT, geo);
+    const duskSky = new Float32Array(15);
+    for (let i = 0; i < 15; i++) duskSky[i] = sky[i] / 255;
+    const amb = along(AMBIENT_AT, geo);
+    // the sun's last light: the photograph's pink on its lit rock (227 168 151) less the sky's share; redder
+    // and weaker as it goes down
+    const k = Math.pow(smooth(-0.9, 2.4, s.app), 0.8);
+    const sunCol: Vec3 = [1.3 * k, 0.6 * k * (0.72 + 0.28 * k), 0.33 * k * (0.5 + 0.5 * k)];
+    const a = s.app * DEG;
+    const z = s.az * DEG;
+    const [az0, az1] = assets!.record.dusk.light.az_deg;
+    const lamps = 1 - smooth(-8, -3, geo);
+    return {
+      ms: s.ms,
+      duskSky,
+      dusk: smooth(-17, -11, geo),
+      ambient: [amb[0], amb[1], amb[2]],
+      sunCol,
+      sunDir: [Math.cos(a) * Math.sin(z), Math.cos(a) * Math.cos(z), Math.sin(a)],
+      sunApp: s.app,
+      sunGeo: geo,
+      sunAzK: clamp01((s.az - az0) / (az1 - az0)),
+      lamps,
+      // the first stars come as the sky lets them, brightest first; by the end the lamps hold all but those
+      limit: 5.0 - 8 * (1 - lamps),
+      torch: 1 - smooth(-13, -10.5, geo),
+    };
+  };
+
+  const frameFor = (p: number, time: number, ev: Evening | null = null): Frame => {
     const rec = assets!.record;
     const cam = cameraAt(rec, p, canvas.width, canvas.height);
-    const ms = lerp(Date.parse(rec.time.start_utc), Date.parse(rec.time.end_utc), p);
+    const ms = ev ? ev.ms : lerp(Date.parse(rec.time.start_utc), Date.parse(rec.time.end_utc), p);
     const H = horizonMatrix(julianDate(ms), rec.frame.origin.lat, rec.frame.origin.lon);
+    const e = ev ?? NIGHT_EVENING;
     // the stair falls away below the view as it lifts to the sky (the last steps are onto the station's platform)
-    buildStair(CLIMB.az0 * DEG, rec.track.bearing_deg * DEG, slide, 1, 8 * smoother(0.5, 0.8, p), stair);
+    const amb: Vec3 = [e.ambient[0] * 0.92, e.ambient[1] * 0.92, e.ambient[2] * 0.92];
+    // (it keeps its place in the frame while the view turns out over the town)
+    const turn = smoother(0, 0.17, p);
+    const stairAz = (CLIMB.az0 + (CLIMB.azTown - CLIMB.az0) * turn) * DEG;
+    const stairAt: Vec3 = [lerp(STAIR.at[0], STAIR.atTown[0], turn), lerp(STAIR.at[1], STAIR.atTown[1], turn), lerp(STAIR.at[2], STAIR.atTown[2], turn)];
+    // (in the dusk it stands still: the climb has not begun)
+    buildStair(stairAz, stairAt, rec.track.bearing_deg * DEG, ev ? 0 : slide, e.torch, amb, 10 * smoother(0.42, 0.75, p), stair);
     swanLines(swan!, H, swanReveal, swanAlpha, swanSegs);
+    const wash = (1 - smooth(0.02, 0.9, p)) * e.lamps;
+    const mw = smooth(0.35, 1, p);
     return {
       eye: cam.eye,
       right: cam.right,
@@ -485,9 +866,9 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
       fwd: cam.fwd,
       focal: cam.focal,
       hor: H as unknown as number[],
-      wash: 1 - smooth(0.02, 0.9, p),
-      limit: lerp(5.0, 9.7, smooth(0.08, 1, p)),
-      mw: smooth(0.35, 1, p),
+      wash,
+      limit: ev ? ev.limit : lerp(5.0, 9.7, smooth(0.08, 1, p)),
+      mw,
       time,
       stairs: stair.lines,
       faces: stair.faces,
@@ -496,6 +877,21 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
       spruce: smoother(0.84, 1, p),
       fade,
       stride: gov.tier >= 2 ? 2 : 1,
+      duskSky: e.duskSky,
+      dusk: e.dusk,
+      ambient: e.ambient,
+      sunCol: e.sunCol,
+      sunDir: e.sunDir,
+      sunApp: e.sunApp,
+      sunGeo: e.sunGeo,
+      sunAzK: e.sunAzK,
+      townLight: (0.35 + 0.75 * (1 - smooth(0.02, 0.9, p))) * e.lamps,
+      deep: smooth(0.45, 1, p) * (1 - 0.8 * titleK),
+      faint: mw,
+      faintCeil: lerp(0.74, 0.12, Math.max(titleK, swanAlpha)),
+      faintCount: [1100000, 760000, 500000, 380000, 380000][Math.min(TIER_MAX, gov.tier)],
+      bright: (1 - titleK) * (1 - swanAlpha),
+      farTrees: gov.tier < 2,
     };
   };
 
@@ -507,11 +903,11 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
     window.clearTimeout(turnTimer);
     turnTimer = window.setTimeout(() => delete readEl.dataset.turn, 550);
   };
-  const showReading = (p: number) => {
+  const showReading = (p: number, atMs?: number) => {
     if (!readEl || !assets) return;
     // while the reading is out (the loop coming round) it keeps the top's numbers
     if (readEl.dataset.turn && readShown) return;
-    const text = readingAt(assets.record, p);
+    const text = readingAt(assets.record, p, atMs);
     if (text !== readShown) {
       readShown = text;
       readEl.textContent = text;
@@ -531,7 +927,7 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
   const updateSwan = (f: Frame, dt: number, now: number) => {
     if (!swan) return;
     let want = swanHeld;
-    if (!want && pointer && now - pointer.at > 220) {
+    if (!want && pointer && now - pointer.at > 220 && zone !== 'dusk') {
       // resting within a hand's width of the figure
       const reach = Math.max(150, cssW * 0.085);
       for (const v of swan.all) {
@@ -564,6 +960,43 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
     }
   };
 
+  /** The part of the Milky Way patch the upper climb looks at, for the faint field: its box in the patch's frame. */
+  const faintBox = (): [number, number, number, number] => {
+    const rec = assets!.record;
+    const M = rec.milkyway.matrix;
+    let lon0 = 9;
+    let lon1 = -9;
+    let lat0 = 9;
+    let lat1 = -9;
+    // widest shape the stage can take: its field at each step, a little over
+    for (const p of [0.5, 0.62, 0.75, 0.88, 1]) {
+      const cam = cameraAt(rec, p, 2000, 1000);
+      const ms = lerp(Date.parse(rec.time.start_utc), Date.parse(rec.time.end_utc), p);
+      const H = horizonMatrix(julianDate(ms), rec.frame.origin.lat, rec.frame.origin.lon) as unknown as number[];
+      for (let i = -1; i <= 1; i += 0.25) {
+        for (let j = -1; j <= 1; j += 0.25) {
+          const x = (i * 1000 * 1.08) / cam.focal;
+          const y = (j * 620 * 1.08) / cam.focal;
+          const d = norm([cam.fwd[0] + x * cam.right[0] + y * cam.up[0], cam.fwd[1] + x * cam.right[1] + y * cam.up[1], cam.fwd[2] + x * cam.right[2] + y * cam.up[2]]);
+          // (east, north, up) back to J2000 (the horizon matrix's transpose), then into the patch's frame
+          const v = [H[0] * d[0] + H[3] * d[1] + H[6] * d[2], H[1] * d[0] + H[4] * d[1] + H[7] * d[2], H[2] * d[0] + H[5] * d[1] + H[8] * d[2]];
+          const qx = M[0][0] * v[0] + M[0][1] * v[1] + M[0][2] * v[2];
+          const qy = M[1][0] * v[0] + M[1][1] * v[1] + M[1][2] * v[2];
+          const qz = M[2][0] * v[0] + M[2][1] * v[1] + M[2][2] * v[2];
+          const lon = Math.atan2(qy, qx);
+          const lat = Math.asin(Math.max(-1, Math.min(1, qz)));
+          lon0 = Math.min(lon0, lon);
+          lon1 = Math.max(lon1, lon);
+          lat0 = Math.min(lat0, lat);
+          lat1 = Math.max(lat1, lat);
+        }
+      }
+    }
+    const hw = rec.milkyway.half_width_deg * DEG;
+    const hh = rec.milkyway.half_height_deg * DEG;
+    return [Math.max(-hw, lon0), Math.max(-hh, lat0), Math.min(hw, lon1), Math.min(hh, lat1)];
+  };
+
   const drawStill = () => {
     if (!gl || !assets) return;
     size();
@@ -571,25 +1004,76 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
     if (key === stillDrawn) return;
     stillDrawn = key;
     fade = 0;
-    const f = frameFor(1, 7.3);
+    titleK = 1;
+    const f = frameFor(1, DUSK.t0);
     gl.draw(f, scale);
     showReading(1);
     updateSwan(f, 1, performance.now());
     el.dataset.climb = 'still';
   };
 
+  /** The dusk's frame for the scroll as it stands; drawn only when something has changed. */
+  const drawDusk = (force = false) => {
+    if (!gl || !assets) return;
+    const d = duskNow();
+    const key = `${d.toFixed(5)}|${canvas.width}x${canvas.height}`;
+    if (!force && fade <= 0 && key === duskDrawn) return;
+    duskDrawn = key;
+    const ev = eveningAt(d);
+    const f = frameFor(0, DUSK.t0, ev);
+    f.fade = fade * fade * (3 - 2 * fade);
+    gl.draw(f, scale);
+    showReading(0, ev.ms);
+  };
+
   const times: number[] = [];
   const frame = (now: number) => {
     raf = 0;
-    if (!canRun() || !gl || !assets) return;
+    if (!canRun() || !gl || !assets || gl.released) return;
     if (still()) {
       drawStill();
       return;
     }
     const dtMs = last ? now - last : 0;
     last = now;
-    if (feed && dtMs > 0) gov.frame(dtMs, now);
     raf = requestAnimationFrame(frame);
+    const dtReal = Math.min(0.1, dtMs / 1000);
+    // the title's weight on the sky follows the title
+    const wantK = title && title.dataset.on === '1' && !el.dataset.notitle ? 1 : 0;
+    titleK = wantK > titleK ? Math.min(1, titleK + dtReal / 0.5) : Math.max(0, titleK - dtReal / 1.2);
+
+    const z = zoneNow();
+    if (z !== zone) {
+      if (zone === 'dusk' && z === 'climb') {
+        // the dusk hands over: its last frame is the climb's first
+        u = 0;
+        slide = 0;
+        shimmer = DUSK.t0;
+        fade = 0;
+        gl.drop();
+        arrivedAt = now;
+      } else if (zone === 'climb' && z === 'dusk') {
+        // back up into the dusk: the climb's frame as it stands, fading over the dusk's
+        const p = pinned ?? progressAt(u);
+        fade = 0;
+        gl.draw(frameFor(p, shimmer), scale);
+        gl.hold();
+        fade = 1;
+        fadeOver = DUSK.back;
+      }
+      zone = z;
+      setTitle();
+    }
+
+    if (z === 'dusk') {
+      if (fade > 0) fade = Math.max(0, fade - dtReal / fadeOver);
+      drawDusk();
+      if (fade === 0) gl.drop();
+      if (el.dataset.climb !== 'live') el.dataset.climb = 'live';
+      return;
+    }
+
+    if (feed && dtMs > 0) gov.frame(dtMs, now);
     // at the governor's third tier, every other frame
     odd = !odd;
     if (gov.tier >= 3 && odd) return;
@@ -603,13 +1087,15 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
       if (u >= period) {
         // round again: the top is drawn once more and kept, and fades over the first seconds of the next climb
         u -= period;
+        fade = 0;
         gl.draw(frameFor(1, shimmer), scale);
         gl.hold();
         fade = 1;
+        fadeOver = CLIMB.fade;
         turnReading();
       }
       p = progressAt(u);
-      if (fade > 0) fade = Math.max(0, fade - dt / CLIMB.fade);
+      if (fade > 0) fade = Math.max(0, fade - dt / fadeOver);
       if (fade === 0) gl.drop();
     }
     if (p < 1) slide += dt * STAIR.pace;
@@ -628,23 +1114,45 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
     if (el.dataset.climb !== 'live') el.dataset.climb = 'live';
   };
   const kick = () => {
-    if (!raf && canRun() && gl) {
+    if (!raf && canRun() && gl && !gl.released) {
       last = 0;
       raf = requestAnimationFrame(frame);
     }
   };
 
-  // the title
+  // the titles
   let titleTimer = 0;
   const setTitle = () => {
-    if (!title) return;
-    const s = (window.scrollY - bandTop) / vh;
-    // on whenever the scene is off screen, so whoever arrives finds it whole, not fading in
-    const on = still() || !near || s < CLIMB.titleUntil || performance.now() - arrivedAt < CLIMB.titleFor * 1000;
-    if ((title.dataset.on === '1') !== on) title.dataset.on = on ? '1' : '0';
+    const now = performance.now();
+    const y = window.scrollY - bandTop;
+    const s = (y - duskH) / vh;
+    let climbOn: boolean;
+    let duskOn: boolean;
+    if (still()) {
+      climbOn = true;
+      duskOn = false;
+    } else if (pinnedDusk !== null) {
+      climbOn = false;
+      duskOn = pinnedDusk <= 0.51;
+    } else if (pinned !== null || duskH < 1) {
+      climbOn = !near || s < CLIMB.titleUntil || now - arrivedAt < CLIMB.titleFor * 1000;
+      duskOn = false;
+    } else if (!near) {
+      // off screen, whichever the visitor will meet first stands ready, whole, not fading in
+      climbOn = y >= duskH;
+      duskOn = !climbOn;
+    } else if (y < duskH) {
+      climbOn = false;
+      duskOn = y < DUSK.titleUntil * vh;
+    } else {
+      climbOn = s < CLIMB.titleUntil || now - arrivedAt < CLIMB.titleFor * 1000;
+      duskOn = false;
+    }
+    if (title && (title.dataset.on === '1') !== climbOn) title.dataset.on = climbOn ? '1' : '0';
+    if (duskTitle && (duskTitle.dataset.on === '1') !== duskOn) duskTitle.dataset.on = duskOn ? '1' : '0';
     window.clearTimeout(titleTimer);
-    const left = CLIMB.titleFor * 1000 - (performance.now() - arrivedAt);
-    if (on && left > 0 && s >= CLIMB.titleUntil) titleTimer = window.setTimeout(setTitle, left + 30);
+    const left = CLIMB.titleFor * 1000 - (now - arrivedAt);
+    if (climbOn && left > 0 && s >= CLIMB.titleUntil) titleTimer = window.setTimeout(setTitle, left + 30);
   };
   let queued = false;
   const onScroll = () => {
@@ -656,26 +1164,47 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
     });
   };
 
+  /** One frame at once, for where the scroll stands, so the scene is whole before it is seen. */
+  const first = () => {
+    if (!gl || !assets || gl.released) return;
+    size();
+    if (still()) {
+      stillDrawn = '';
+      drawStill();
+      return;
+    }
+    zone = zoneNow();
+    fade = 0;
+    if (zone === 'dusk') drawDusk(true);
+    else {
+      const p = pinned ?? progressAt(u);
+      gl.draw(frameFor(p, shimmer), scale);
+      showReading(p);
+    }
+    el.dataset.climb = 'live';
+  };
+
   const start = () => {
     if (assets || failed) return;
     load()
       .then((a) => {
         assets = a;
         swan = swanOf(a.record);
+        sun = sunTable(a.record);
+        sunOf = monotone([[0, DUSK.startGeo], ...DUSK.sun, [1, sun.geo[sun.geo.length - 1]]]);
         gl = ClimbRenderer.create(canvas, a);
         if (!gl) {
           failed = true;
           el.dataset.climb = 'none';
           return;
         }
-        size();
-        // one frame at once, so the scene is whole before it is seen
-        if (still()) drawStill();
-        else {
-          gl.draw(frameFor(pinned ?? progressAt(u), 0), scale);
-          showReading(pinned ?? progressAt(u));
-          el.dataset.climb = 'live';
+        gl.faintBox = faintBox();
+        if (!close) {
+          // loaded for nothing yet: the scene is still far off
+          gl.release();
+          return;
         }
+        first();
         kick();
       })
       .catch((e) => {
@@ -685,12 +1214,31 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
       });
   };
 
+  /** Give the scene's GPU memory back, and take it again. */
+  const release = () => {
+    if (!gl || gl.released || near) return;
+    cancelAnimationFrame(raf);
+    raf = 0;
+    gl.release();
+    canvas.width = 1;
+    canvas.height = 1;
+    stillDrawn = '';
+    duskDrawn = '';
+    fade = 0;
+    el.dataset.climb = 'idle';
+  };
+  const acquire = () => {
+    if (!gl || !gl.released) return;
+    gl.acquire();
+    first();
+  };
+
   const offs: (() => void)[] = [];
   const on = <K extends keyof WindowEventMap>(t: EventTarget, type: K | string, fn: EventListener, o?: AddEventListenerOptions) => {
     t.addEventListener(type, fn, o);
     offs.push(() => t.removeEventListener(type, fn, o));
   };
-  // records and shaders are fetched and built while the scene is still two screens off
+  // records and shaders are fetched and built while the scene is still two and a half screens off
   const nearIO = new IntersectionObserver(
     (es) => {
       if (es.some((e) => e.isIntersecting)) start();
@@ -698,6 +1246,17 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
     { rootMargin: '250% 0px 250% 0px' },
   );
   nearIO.observe(el);
+  // within a screen and a half the scene holds its GPU memory; farther off it gives it back
+  const closeIO = new IntersectionObserver(
+    (es) => {
+      close = es.some((e) => e.isIntersecting);
+      window.clearTimeout(releaseTimer);
+      if (close) acquire();
+      else releaseTimer = window.setTimeout(release, 400);
+    },
+    { rootMargin: '150% 0px 150% 0px' },
+  );
+  closeIO.observe(el);
   const seeIO = new IntersectionObserver(
     (es) => {
       const was = near;
@@ -705,7 +1264,16 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
       near = es.some((e) => e.isIntersecting && e.intersectionRect.height > 1);
       if (near && !was) {
         arrivedAt = performance.now();
-        if (!seen) seen = true;
+        acquire();
+        // where the scroll stands now, without a hand-over: the clock carries on
+        if (gl && !gl.released && !still()) {
+          const z = zoneNow();
+          if (z !== zone) {
+            zone = z;
+            fade = 0;
+            duskDrawn = '';
+          }
+        }
         setTitle();
         kick();
       }
@@ -729,8 +1297,9 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
   const resized = () => {
     size();
     stillDrawn = '';
+    duskDrawn = '';
     setTitle();
-    if (gl && assets && (still() || !raf)) {
+    if (gl && assets && !gl.released && (still() || !raf)) {
       if (still()) drawStill();
       else kick();
     }
@@ -738,9 +1307,7 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
   on(window, 'resize', resized, { passive: true });
   on(window, 'load', resized);
   const ro = new ResizeObserver(() => {
-    const band = el.getBoundingClientRect();
-    bandTop = band.top + window.scrollY;
-    bandH = band.height;
+    measure();
     setTitle();
   });
   ro.observe(document.body);
@@ -748,6 +1315,7 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
   gov.onChange(() => {
     size();
     stillDrawn = '';
+    duskDrawn = '';
     kick();
   });
   on(stage, 'pointermove', ((e: PointerEvent) => {
@@ -764,16 +1332,27 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
   on(canvas, 'webglcontextrestored', (() => {
     gl?.restore();
     stillDrawn = '';
+    duskDrawn = '';
     kick();
   }) as EventListener);
-  size();
+  measure();
+  {
+    const r = stage.getBoundingClientRect();
+    cssW = Math.max(1, Math.round(r.width));
+    cssH = Math.max(1, Math.round(r.height));
+    stageLeft = r.left;
+  }
   setTitle();
 
   return {
     clock: () => u,
+    state: () => ({ released: !gl || gl.released, canvas: [canvas.width, canvas.height], zone, dusk: duskNow(), near }),
     destroy() {
       cancelAnimationFrame(raf);
+      window.clearTimeout(releaseTimer);
+      window.clearTimeout(titleTimer);
       nearIO.disconnect();
+      closeIO.disconnect();
       seeIO.disconnect();
       ro.disconnect();
       reduce.removeEventListener('change', resized);

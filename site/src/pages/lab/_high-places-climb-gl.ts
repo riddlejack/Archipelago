@@ -1,12 +1,15 @@
 // The climb's renderer: one WebGL2 canvas, drawn back to front in one frame.
 //   1 the sky (its colour, the Milky Way from Gaia's map, dithered)
-//   2 the stars (HYG, one point each, placed for the instant shown)
+//   2 the stars (HYG, one point each, placed for the instant shown), then the drawn faint field under them
 //   3 the swan's lines, when the pointer rests by Cygnus
-//   4 the ground (the elevation model as a lattice, lit by the town), which hides whatever stands behind it
-//   5 the lake (a mirror of the sky and the slopes), then the lamps and their reflections on it
-//   6 the spruce at the top, the staircase in front, and, for a few seconds after the loop comes round, the
-//     last frame of the top fading over the first of the next climb
-// No frame buffer but the canvas's own; the fade keeps one texture of the last frame while it runs.
+//   4 the ground (the elevation model as a lattice), which hides whatever stands behind it
+//   5 the lake (a mirror of the sky and the slopes), the near hillside's spruces, the main road's lit surface,
+//     then the lamps and their reflections
+//   6 the spruce at the top, the staircase in front, and, while one picture gives way to another, the earlier
+//     frame fading over the later
+// No frame buffer but the canvas's own; the fade keeps one texture of the earlier frame while it runs.
+// release() gives the textures and vertex buffers back (the canvas's own store goes when the page shrinks the
+// canvas); acquire() takes them again. The shaders stay compiled.
 import * as G from './_high-places-climb-glsl';
 
 export type Vec3 = [number, number, number];
@@ -14,13 +17,22 @@ export type Vec3 = [number, number, number];
 export interface ClimbRecord {
   time: { start_utc: string; end_utc: string; utc_offset_hours: number };
   frame: { origin: { lat: number; lon: number } };
-  camera_top: { az_deg: number; alt_deg: number; roll_deg: number; f_over_width: number; f_over_height: number; hfov_deg: number };
+  camera_top: { az_deg: number; alt_deg: number; roll_deg: number; f_over_width: number; f_over_height: number; hfov_deg: number; vfov_deg: number };
   track: { bearing_deg: number; valley_m: number; top_m: number; points: Vec3[] };
   terrain: { width: number; height: number; x0_m: number; dx_m: number; y0_m: number; dy_m: number; z_min_m: number; z_max_m: number; row_spans: number[] };
   lake: { width: number; height: number; texel_m: number; x0_m: number; y1_m: number; level_m: number };
   lamps: { count: number; data: number[] };
+  roads: { count: number; lines: number[][]; streets: number[][] };
+  dusk: {
+    start_utc: string;
+    end_utc: string;
+    rows: number;
+    data: number[];
+    light: { az_deg: [number, number] };
+    colours: { boxes: Record<string, { median: [number, number, number]; p85: [number, number, number] }> };
+  };
   swan: { stars: Record<string, { ra_deg: number; dec_deg: number; name: string | null }>; strokes: string[][]; named: string[] };
-  milkyway: { half_width_deg: number; half_height_deg: number; matrix: number[][] };
+  milkyway: { width: number; height: number; half_width_deg: number; half_height_deg: number; matrix: number[][] };
   spruce: { left: number; width: number; height: number };
 }
 
@@ -30,6 +42,7 @@ export interface Assets {
   stars: Float32Array;
   terrain: TexImageSource;
   lake: TexImageSource;
+  light: TexImageSource;
   milkyway: TexImageSource;
   spruce: TexImageSource;
 }
@@ -65,10 +78,33 @@ export interface Frame {
   swan: Segment[];
   /** 0 the spruce is off the right edge, 1 it stands where the photograph has it */
   spruce: number;
-  /** the last frame of the top over this one, 0..1 */
+  /** an earlier frame over this one, 0..1 */
   fade: number;
   /** lattice steps per vertex */
   stride: 1 | 2;
+  /** the dusk: the evening sky's five colours (0..1, top first), how much of it stands (0 at night) */
+  duskSky: Float32Array;
+  dusk: number;
+  /** the evening's light on the ground, the sun's last light, where the sun is */
+  ambient: Vec3;
+  sunCol: Vec3;
+  sunDir: Vec3;
+  /** the sun's apparent and geometric altitude, degrees; where its bearing lies between the light map's two */
+  sunApp: number;
+  sunGeo: number;
+  sunAzK: number;
+  /** the valley's lamplight on the slopes */
+  townLight: number;
+  /** 0 the eye's stars, 1 the long exposure's */
+  deep: number;
+  /** the drawn faint field: how much shows, the brightest a star of it may be, how many are tried */
+  faint: number;
+  faintCeil: number;
+  faintCount: number;
+  /** 0 while type stands over the sky, 1 when it has gone: the Milky Way's ceiling */
+  bright: number;
+  /** draw the spruces on the hills across the lake (not at the governor's lower tiers) */
+  farTrees: boolean;
 }
 
 interface Prog {
@@ -92,46 +128,61 @@ const NIGHT = [
   [148, 106, 72],
 ];
 const WARM = [134, 103, 79];
-const WASH_HI = [52, 48, 58];
-const WASH_LO = [108, 86, 68];
+export const WASH_HI = [52, 48, 58];
+export const WASH_LO = [108, 86, 68];
 const LAMP = [1.0, 0.72, 0.42];
-// The lamps of Lahn and the market town, under and beside the stairs, are not drawn: seen from so near they
-// need the houses they stand among, and without them they were soft lights on bare ground (the lab's report
-// has the picture). Lamps farther than HUSH[1] metres from the valley station are all drawn: Obertraun's
-// across the lake, the east shore's.
-const HUSH = [1000, 1500];
+/** the altitudes the evening sky's five colours stand at, degrees, top first */
+export const DUSK_ALT = [58, 30, 14, 6, 0];
+// The near hillside's spruces: a lattice of cells round the middle of the track.
+const TREES = { side: 184, cell: 7.2 };
+// And those across the lake: a coarser lattice east of the track, drawn only where a slope turns from the eye.
+const FAR_TREES = { side: 400, cell: 10.5, west: -150, south: -2200 };
+/** the main road's half width, metres, and how far it is lifted off the lattice so it never sinks into it */
+const ROAD = { half: 2.9, streetHalf: 1.7, lift: 1.1 };
 
 export class ClimbRenderer {
   readonly gl: WebGL2RenderingContext;
   private sky!: Prog;
   private star!: Prog;
+  private faint!: Prog;
   private land!: Prog;
   private lake!: Prog;
+  private tree!: Prog;
   private lamp!: Prog;
+  private road!: Prog;
   private line!: Prog;
   private face!: Prog;
+  private spruce!: Prog;
+  private fadeP!: Prog;
   private faceVao!: WebGLVertexArrayObject;
   private faceBuf!: WebGLBuffer;
   private faceCap = 0;
-  private spruce!: Prog;
-  private fadeP!: Prog;
   private tex: Record<string, WebGLTexture> = {};
+  private bufs: WebGLBuffer[] = [];
+  private vaos: WebGLVertexArrayObject[] = [];
   private starVao!: WebGLVertexArrayObject;
   private starCount = 0;
+  private emptyVao!: WebGLVertexArrayObject;
   private landVao!: WebGLVertexArrayObject;
   private landIdx: { 1?: { buf: WebGLBuffer; n: number }; 2?: { buf: WebGLBuffer; n: number } } = {};
   private quadVao!: WebGLVertexArrayObject;
+  private treeVao!: WebGLVertexArrayObject;
   private lampVao!: WebGLVertexArrayObject;
   private lampCount = 0;
+  private roadVao!: WebGLVertexArrayObject;
+  private roadCount = 0;
   private lineVao!: WebGLVertexArrayObject;
   private lineBuf!: WebGLBuffer;
-  private lineData = new Float32Array(14 * 6 * 256);
+  private lineData = new Float32Array(14 * 6 * 1024);
   private fadeTex: WebGLTexture | null = null;
   private fadeSize: [number, number] = [0, 0];
   private toPatch: number[];
   private town: Vec3;
   private townAz: number;
+  /** the part of the Milky Way patch the faint field is strewn over: lon0, lat0, lon1, lat1, radians */
+  faintBox: [number, number, number, number] = [-0.6, -0.4, 0.6, 0.4];
   lost = false;
+  released = false;
   /** vertices in the ground's lattice, for the report */
   landVerts = 0;
 
@@ -168,7 +219,8 @@ export class ClimbRenderer {
     this.town = [sx / Math.max(1, n), sy / Math.max(1, n), rec.lake.level_m + 30];
     const mid = rec.track.points[Math.floor(rec.track.points.length / 2)];
     this.townAz = Math.atan2(this.town[0] - mid[0], this.town[1] - mid[1]);
-    this.init();
+    this.programs();
+    this.buffers();
   }
 
   private prog(vs: string, fs: string): Prog {
@@ -195,50 +247,72 @@ export class ClimbRenderer {
     return { p, u };
   }
 
-  private texture(src: TexImageSource, o: { filter: number; format?: number; internal?: number }): WebGLTexture {
+  private texture(src: TexImageSource, o: { filter: number; format?: number; internal?: number; mips?: boolean }): WebGLTexture {
     const gl = this.gl;
     const t = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texImage2D(gl.TEXTURE_2D, 0, o.internal ?? gl.RGB8, o.format ?? gl.RGB, gl.UNSIGNED_BYTE, src);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, o.filter);
+    if (o.mips) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, o.mips ? gl.LINEAR_MIPMAP_LINEAR : o.filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, o.filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
   }
 
-  private init(): void {
-    const gl = this.gl;
-    const a = this.assets;
-    const rec = a.record;
+  private programs(): void {
     this.sky = this.prog(G.SKY_VERT, G.SKY_FRAG);
     this.star = this.prog(G.STAR_VERT, G.STAR_FRAG);
+    this.faint = this.prog(G.FAINT_VERT, G.FAINT_FRAG);
     this.land = this.prog(G.LAND_VERT, G.LAND_FRAG);
     this.lake = this.prog(G.LAKE_VERT, G.LAKE_FRAG);
+    this.tree = this.prog(G.TREE_VERT, G.TREE_FRAG);
     this.lamp = this.prog(G.LAMP_VERT, G.LAMP_FRAG);
+    this.road = this.prog(G.ROAD_VERT, G.ROAD_FRAG);
     this.line = this.prog(G.LINE_VERT, G.LINE_FRAG);
     this.face = this.prog(G.FACE_VERT, G.FACE_FRAG);
     this.spruce = this.prog(G.QUAD_VERT, G.SPRUCE_FRAG);
     this.fadeP = this.prog(G.QUAD_VERT, G.FADE_FRAG);
+  }
+
+  private vao(): WebGLVertexArrayObject {
+    const v = this.gl.createVertexArray()!;
+    this.vaos.push(v);
+    return v;
+  }
+  private buf(): WebGLBuffer {
+    const b = this.gl.createBuffer()!;
+    this.bufs.push(b);
+    return b;
+  }
+
+  private buffers(): void {
+    const gl = this.gl;
+    const a = this.assets;
+    const rec = a.record;
 
     this.tex.height = this.texture(a.terrain, { filter: gl.LINEAR });
-    this.tex.lake = this.texture(a.lake, { filter: gl.LINEAR });
-    this.tex.mw = this.texture(a.milkyway, { filter: gl.LINEAR });
+    this.tex.lake = this.texture(a.lake, { filter: gl.LINEAR, internal: gl.R8, format: gl.RED });
+    this.tex.light = this.texture(a.light, { filter: gl.LINEAR });
+    this.tex.mw = this.texture(a.milkyway, { filter: gl.LINEAR, mips: true });
     this.tex.spruce = this.texture(a.spruce, { filter: gl.LINEAR, format: gl.RGBA, internal: gl.RGBA8 });
 
     // stars
-    this.starVao = gl.createVertexArray()!;
+    this.starVao = this.vao();
     gl.bindVertexArray(this.starVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf());
     gl.bufferData(gl.ARRAY_BUFFER, a.stars, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
     this.starCount = a.stars.length / 7;
+    // the faint field has no attributes: each star comes from its vertex's number
+    this.emptyVao = this.vao();
 
     // the ground's lattice: two points per cell each way, inside each row's span
     const T = rec.terrain;
@@ -262,9 +336,9 @@ export class ClimbRenderer {
       cells[k++] = x;
       cells[k++] = b;
     }
-    this.landVao = gl.createVertexArray()!;
+    this.landVao = this.vao();
     gl.bindVertexArray(this.landVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf());
     gl.bufferData(gl.ARRAY_BUFFER, cells, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribIPointer(0, 2, gl.SHORT, 0, 0);
@@ -279,41 +353,43 @@ export class ClimbRenderer {
           idx.push(p, q, p + stride, p + stride, q, q + stride);
         }
       }
-      const buf = gl.createBuffer()!;
+      const buf = this.buf();
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(idx), gl.STATIC_DRAW);
       this.landIdx[stride] = { buf, n: idx.length };
     }
 
     // a unit quad: the lake, the spruce, the fade
-    this.quadVao = gl.createVertexArray()!;
+    this.quadVao = this.vao();
     gl.bindVertexArray(this.quadVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    // a tree's cut-out: -1..1 across, 0..1 up
+    this.treeVao = this.vao();
+    gl.bindVertexArray(this.treeVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, 0, 1, 0, -1, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
     // lamps
     const L = rec.lamps.data;
     const lamps = new Float32Array((L.length / 5) * 7);
-    const foot = rec.track.points[0];
-    const smooth = (a: number, b: number, x: number) => {
-      const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-      return t * t * (3 - 2 * t);
-    };
     for (let i = 0, k = 0; i < L.length; i += 5) {
       lamps[k++] = L[i] / 10;
       lamps[k++] = L[i + 1] / 10;
       lamps[k++] = L[i + 2] / 10;
-      lamps[k++] = (L[i + 3] / 200) * smooth(HUSH[0], HUSH[1], Math.hypot(L[i] / 10 - foot[0], L[i + 1] / 10 - foot[1]));
+      lamps[k++] = L[i + 3] / 200;
       lamps[k++] = L[i + 4];
-      lamps[k++] = (Math.sin(i * 12.9898) * 43758.5453) % 1;
+      lamps[k++] = Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1);
       lamps[k++] = 0;
     }
-    for (let k = 5; k < lamps.length; k += 7) lamps[k] = Math.abs(lamps[k]);
-    this.lampVao = gl.createVertexArray()!;
+    this.lampVao = this.vao();
     gl.bindVertexArray(this.lampVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf());
     gl.bufferData(gl.ARRAY_BUFFER, lamps, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
@@ -321,10 +397,59 @@ export class ClimbRenderer {
     gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
     this.lampCount = L.length / 5;
 
+    // the main road: a ribbon along each lit stretch, with the lamps' light on it summed at each point
+    const road: number[] = [];
+    const lightAt = (x: number, y: number) => {
+      let s = 0;
+      for (let i = 0; i < L.length; i += 5) {
+        if (L[i + 4] >= 2) continue;
+        const dx = L[i] / 10 - x;
+        const dy = L[i + 1] / 10 - y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < 900) s += (L[i + 3] / 200) * Math.exp(-d2 / (8 * 8));
+      }
+      return s;
+    };
+    const ways: [number[], number, number][] = [...rec.roads.lines.map((l): [number[], number, number] => [l, ROAD.half, 1]), ...rec.roads.streets.map((l): [number[], number, number] => [l, ROAD.streetHalf, 0.55])];
+    for (const [line, half, gain] of ways) {
+      const n2 = line.length / 3;
+      const pt = (i: number) => [line[i * 3] / 10, line[i * 3 + 1] / 10, line[i * 3 + 2] / 10 + ROAD.lift];
+      let prev: number[] | null = null;
+      for (let i = 0; i < n2; i++) {
+        const p = pt(i);
+        const q0 = pt(Math.max(0, i - 1));
+        const q1 = pt(Math.min(n2 - 1, i + 1));
+        const dx = q1[0] - q0[0];
+        const dy = q1[1] - q0[1];
+        const m = Math.hypot(dx, dy) || 1;
+        const nx = (-dy / m) * half;
+        const ny = (dx / m) * half;
+        const li = lightAt(p[0], p[1]) * gain;
+        const here = [p[0] - nx, p[1] - ny, p[2], li, -1, p[0] + nx, p[1] + ny, p[2], li, 1];
+        if (prev) {
+          const A = prev.slice(0, 5);
+          const B = prev.slice(5);
+          const C = here.slice(0, 5);
+          const D = here.slice(5);
+          road.push(...A, ...B, ...C, ...C, ...B, ...D);
+        }
+        prev = here;
+      }
+    }
+    this.roadVao = this.vao();
+    gl.bindVertexArray(this.roadVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(road), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12);
+    this.roadCount = road.length / 5;
+
     // lines
-    this.lineVao = gl.createVertexArray()!;
+    this.lineVao = this.vao();
     gl.bindVertexArray(this.lineVao);
-    this.lineBuf = gl.createBuffer()!;
+    this.lineBuf = this.buf();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuf);
     gl.bufferData(gl.ARRAY_BUFFER, this.lineData.byteLength, gl.DYNAMIC_DRAW);
     const stride = 14 * 4;
@@ -337,9 +462,9 @@ export class ClimbRenderer {
     gl.enableVertexAttribArray(3);
     gl.vertexAttribPointer(3, 4, gl.FLOAT, false, stride, 40);
     // faces
-    this.faceVao = gl.createVertexArray()!;
+    this.faceVao = this.vao();
     gl.bindVertexArray(this.faceVao);
-    this.faceBuf = gl.createBuffer()!;
+    this.faceBuf = this.buf();
     this.faceCap = 0;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.faceBuf);
     gl.enableVertexAttribArray(0);
@@ -349,13 +474,39 @@ export class ClimbRenderer {
     gl.bindVertexArray(null);
   }
 
+  /** Give the textures and vertex buffers back (the scene is far off screen). */
+  release(): void {
+    if (this.released || this.lost) return;
+    const gl = this.gl;
+    for (const t of Object.values(this.tex)) gl.deleteTexture(t);
+    this.tex = {};
+    this.drop();
+    for (const v of this.vaos) gl.deleteVertexArray(v);
+    for (const b of this.bufs) gl.deleteBuffer(b);
+    this.vaos = [];
+    this.bufs = [];
+    this.landIdx = {};
+    this.released = true;
+  }
+
+  /** Take them again. */
+  acquire(): void {
+    if (!this.released || this.lost) return;
+    this.buffers();
+    this.released = false;
+  }
+
   /** After the context comes back. */
   restore(): void {
     this.tex = {};
+    this.vaos = [];
+    this.bufs = [];
     this.fadeTex = null;
     this.fadeSize = [0, 0];
     this.landIdx = {};
-    this.init();
+    this.programs();
+    this.buffers();
+    this.released = false;
     this.lost = false;
   }
 
@@ -369,9 +520,12 @@ export class ClimbRenderer {
     gl.uniform3fv(pr.u.uWashLo, new Float32Array(WASH_LO.map((v) => v / 255)));
     gl.uniform1f(pr.u.uWash, f.wash);
     gl.uniform1f(pr.u.uTownAz, this.townAz);
+    gl.uniform3fv(pr.u.uDuskSky, f.duskSky);
+    gl.uniform1fv(pr.u.uDuskAlt, new Float32Array(DUSK_ALT));
+    gl.uniform1f(pr.u.uDusk, f.dusk);
   }
 
-  private groundUniforms(pr: Prog): void {
+  private groundUniforms(pr: Prog, f: Frame): void {
     const gl = this.gl;
     const T = this.assets.record.terrain;
     const K = this.assets.record.lake;
@@ -381,21 +535,28 @@ export class ClimbRenderer {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.tex.lake);
     gl.uniform1i(pr.u.uLake, 1);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex.light);
+    gl.uniform1i(pr.u.uLight, 2);
     gl.uniform2i(pr.u.uGrid, T.width, T.height);
     gl.uniform4f(pr.u.uGeo, T.x0_m, T.dx_m, T.y0_m, T.dy_m);
     gl.uniform2f(pr.u.uZ, T.z_min_m, T.z_max_m - T.z_min_m);
     gl.uniform4f(pr.u.uLakeGeo, K.x0_m, K.y1_m, 1 / (K.width * K.texel_m), 1 / (K.height * K.texel_m));
-    const foot = this.assets.record.track.points[0];
-    gl.uniform4f(pr.u.uHush, foot[0], foot[1], HUSH[0], HUSH[1]);
+    gl.uniform3fv(pr.u.uAmbient, f.ambient);
+    gl.uniform3fv(pr.u.uSunCol, f.sunCol);
+    gl.uniform3fv(pr.u.uSunDir, f.sunDir);
+    gl.uniform1f(pr.u.uSunApp, f.sunApp);
+    gl.uniform1f(pr.u.uSunAzK, f.sunAzK);
   }
 
   private lines(segs: Segment[], viewProj: Float32Array, w: number, h: number, px: number): void {
     if (!segs.length) return;
     const gl = this.gl;
     const need = segs.length * 6 * 14;
+    gl.bindVertexArray(this.lineVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuf);
     if (this.lineData.length < need) {
       this.lineData = new Float32Array(need * 2);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuf);
       gl.bufferData(gl.ARRAY_BUFFER, this.lineData.byteLength, gl.DYNAMIC_DRAW);
     }
     const d = this.lineData;
@@ -427,8 +588,6 @@ export class ClimbRenderer {
       }
     }
     gl.useProgram(this.line.p);
-    gl.bindVertexArray(this.lineVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, d.subarray(0, need));
     gl.uniformMatrix4fv(this.line.u.uProj, false, viewProj);
     gl.uniform2f(this.line.u.uView, w, h);
@@ -463,7 +622,7 @@ export class ClimbRenderer {
 
   draw(f: Frame, px: number): void {
     const gl = this.gl;
-    if (this.lost) return;
+    if (this.lost || this.released) return;
     const w = gl.drawingBufferWidth;
     const h = gl.drawingBufferHeight;
     const rec = this.assets.record;
@@ -486,6 +645,8 @@ export class ClimbRenderer {
     gl.disable(gl.STENCIL_TEST);
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
 
     // 1 the sky
     gl.useProgram(this.sky.p);
@@ -500,11 +661,14 @@ export class ClimbRenderer {
     const MH = new Float32Array(9);
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) MH[j * 3 + i] = M[i * 3] * H[j * 3] + M[i * 3 + 1] * H[j * 3 + 1] + M[i * 3 + 2] * H[j * 3 + 2];
     gl.uniformMatrix3fv(this.sky.u.uToPatch, false, MH);
-    gl.uniform2f(this.sky.u.uPatchHalf, (rec.milkyway.half_width_deg * Math.PI) / 180, (rec.milkyway.half_height_deg * Math.PI) / 180);
+    const patchHalf: [number, number] = [(rec.milkyway.half_width_deg * Math.PI) / 180, (rec.milkyway.half_height_deg * Math.PI) / 180];
+    gl.uniform2f(this.sky.u.uPatchHalf, patchHalf[0], patchHalf[1]);
+    gl.uniform2f(this.sky.u.uMwSize, rec.milkyway.width, rec.milkyway.height);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex.mw);
     gl.uniform1i(this.sky.u.uMw, 0);
     gl.uniform1f(this.sky.u.uMwGain, f.mw);
+    gl.uniform1f(this.sky.u.uBright, f.bright);
     gl.uniform1f(this.sky.u.uTime, t);
     gl.bindVertexArray(this.quadVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -512,6 +676,26 @@ export class ClimbRenderer {
     // 2 the stars
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
+    if (f.faint > 0.004 && f.faintCount > 0) {
+      // the drawn faint field first, under the catalogue's stars
+      gl.useProgram(this.faint.p);
+      // the patch's frame to (east, north, up): the transpose of the matrix above
+      const HM = new Float32Array(9);
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) HM[j * 3 + i] = MH[i * 3 + j];
+      gl.uniformMatrix3fv(this.faint.u.uFromPatch, false, HM);
+      gl.uniformMatrix4fv(this.faint.u.uViewProj, false, vp);
+      gl.uniform4fv(this.faint.u.uBox, this.faintBox);
+      gl.uniform2f(this.faint.u.uPatchHalf, patchHalf[0], patchHalf[1]);
+      gl.uniform2f(this.faint.u.uMwSize, rec.milkyway.width, rec.milkyway.height);
+      gl.uniform1i(this.faint.u.uMw, 0);
+      gl.uniform1f(this.faint.u.uGain, f.faint);
+      gl.uniform1f(this.faint.u.uCeil, f.faintCeil);
+      gl.uniform1f(this.faint.u.uWash, f.wash);
+      gl.uniform1f(this.faint.u.uTownAz, this.townAz);
+      gl.uniform1f(this.faint.u.uPx, px);
+      gl.bindVertexArray(this.emptyVao);
+      gl.drawArrays(gl.POINTS, 0, f.faintCount);
+    }
     gl.useProgram(this.star.p);
     gl.uniformMatrix3fv(this.star.u.uHor, false, new Float32Array([H[0], H[3], H[6], H[1], H[4], H[7], H[2], H[5], H[8]]));
     gl.uniformMatrix4fv(this.star.u.uViewProj, false, vp);
@@ -520,6 +704,7 @@ export class ClimbRenderer {
     gl.uniform1f(this.star.u.uTownAz, this.townAz);
     gl.uniform1f(this.star.u.uTime, t);
     gl.uniform1f(this.star.u.uPx, px);
+    gl.uniform1f(this.star.u.uDeep, f.deep);
     gl.bindVertexArray(this.starVao);
     gl.drawArrays(gl.POINTS, 0, this.starCount);
 
@@ -533,14 +718,16 @@ export class ClimbRenderer {
     gl.depthFunc(gl.LESS);
     gl.useProgram(this.land.p);
     this.skyUniforms(this.land, f);
-    this.groundUniforms(this.land);
+    this.groundUniforms(this.land, f);
     gl.uniformMatrix4fv(this.land.u.uViewProj, false, vp);
     gl.uniform3fv(this.land.u.uEye, f.eye);
     gl.uniform3fv(this.land.u.uTown, this.town);
-    gl.uniform1f(this.land.u.uTownLight, 0.35 + 0.75 * f.wash);
+    gl.uniform1f(this.land.u.uTownLight, f.townLight);
     gl.uniform3fv(this.land.u.uLampCol, LAMP);
     gl.uniform1f(this.land.u.uLevel, rec.lake.level_m + 0.3);
     gl.uniform1f(this.land.u.uTime, t);
+    gl.uniform1f(this.land.u.uPxAngle, 1 / f.focal);
+    gl.uniform2f(this.land.u.uFoot, rec.track.points[0][0], rec.track.points[0][1]);
     gl.bindVertexArray(this.landVao);
     const idx = this.landIdx[f.stride]!;
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idx.buf);
@@ -554,39 +741,105 @@ export class ClimbRenderer {
     gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     gl.useProgram(this.lake.p);
     this.skyUniforms(this.lake, f);
-    this.groundUniforms(this.lake);
+    this.groundUniforms(this.lake, f);
     gl.uniformMatrix4fv(this.lake.u.uViewProj, false, vp);
     gl.uniform3fv(this.lake.u.uEye, f.eye);
     gl.uniform4f(this.lake.u.uBox, K.x0_m, K.y1_m - K.height * K.texel_m, K.x0_m + K.width * K.texel_m, K.y1_m);
     gl.uniform1f(this.lake.u.uLevel, K.level_m + 0.3);
     gl.uniform1f(this.lake.u.uTime, t);
-    gl.uniform3fv(this.lake.u.uLampCol, LAMP);
     gl.bindVertexArray(this.quadVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-    // the lamps, then their reflections
+    // the near hillside's spruces: cut-outs with their own depth, taking the water's mark off where they stand
+    {
+      const T = rec.terrain;
+      const pts = rec.track.points;
+      const foot = pts[0];
+      const top = pts[pts.length - 1];
+      const mid = pts[Math.floor(pts.length / 2)];
+      const span = TREES.side * TREES.cell;
+      const rl = Math.hypot(r[0], r[1]) || 1;
+      const ct = rec.camera_top;
+      gl.depthFunc(gl.LESS);
+      gl.stencilFunc(gl.ALWAYS, 0, 0xff);
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      gl.useProgram(this.tree.p);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.tex.height);
+      gl.uniform1i(this.tree.u.uHeight, 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.tex.lake);
+      gl.uniform1i(this.tree.u.uLake, 1);
+      gl.uniform2i(this.tree.u.uGrid, T.width, T.height);
+      gl.uniform4f(this.tree.u.uGeo, T.x0_m, T.dx_m, T.y0_m, T.dy_m);
+      gl.uniform2f(this.tree.u.uZ, T.z_min_m, T.z_max_m - T.z_min_m);
+      gl.uniform4f(this.tree.u.uLakeGeo, K.x0_m, K.y1_m, 1 / (K.width * K.texel_m), 1 / (K.height * K.texel_m));
+      gl.uniform1f(this.tree.u.uLevel, K.level_m);
+      gl.uniformMatrix4fv(this.tree.u.uViewProj, false, vp);
+      gl.uniform3fv(this.tree.u.uEye, f.eye);
+      gl.uniform3f(this.tree.u.uRightLevel, r[0] / rl, r[1] / rl, 0);
+      this.skyUniforms(this.tree, f);
+      gl.uniform4f(this.tree.u.uField, mid[0] - span / 2, mid[1] - span / 2, TREES.cell, TREES.side);
+      gl.uniform4f(this.tree.u.uNearBox, mid[0] - span * 0.45, mid[1] - span * 0.45, mid[0] + span * 0.45, mid[1] + span * 0.45);
+      gl.uniform1f(this.tree.u.uFar, 0);
+      gl.uniform4f(this.tree.u.uTrack, foot[0], foot[1], top[0], top[1]);
+      gl.uniform2f(this.tree.u.uTopXY, top[0], top[1]);
+      const rad = Math.PI / 180;
+      gl.uniform4f(this.tree.u.uKeep, top[2], ct.az_deg * rad, (ct.hfov_deg / 2 + 6) * rad, (ct.alt_deg - ct.vfov_deg / 2 - 2.5) * rad);
+      gl.uniform3fv(this.tree.u.uAmbient, f.ambient);
+      const rim = 0.05 * f.townLight * (1 - f.dusk);
+      gl.uniform3f(this.tree.u.uRimCol, LAMP[0] * rim, LAMP[1] * rim, LAMP[2] * rim);
+      gl.bindVertexArray(this.treeVao);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, TREES.side * TREES.side);
+      if (f.farTrees) {
+        gl.uniform4f(this.tree.u.uField, FAR_TREES.west, FAR_TREES.south, FAR_TREES.cell, FAR_TREES.side);
+        gl.uniform1f(this.tree.u.uFar, 1);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, FAR_TREES.side * FAR_TREES.side);
+      }
+      gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    }
+
+    // the main road's lit surface, the lamps, then their reflections
     gl.depthMask(false);
     gl.stencilMask(0);
     gl.disable(gl.STENCIL_TEST);
+    gl.depthFunc(gl.LEQUAL);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
-    gl.useProgram(this.lamp.p);
-    gl.uniformMatrix4fv(this.lamp.u.uViewProj, false, vp);
-    gl.uniform3fv(this.lamp.u.uEye, f.eye);
-    gl.uniform1f(this.lamp.u.uFocal, f.focal);
-    gl.uniform1f(this.lamp.u.uPx, px);
-    gl.uniform1f(this.lamp.u.uLevel, K.level_m + 0.3);
-    gl.uniform1f(this.lamp.u.uTime, t);
-    gl.uniform1f(this.lamp.u.uWash, f.wash);
-    gl.uniform1f(this.lamp.u.uMirror, 0);
-    gl.bindVertexArray(this.lampVao);
-    gl.drawArrays(gl.POINTS, 0, this.lampCount);
-    gl.enable(gl.STENCIL_TEST);
-    gl.stencilFunc(gl.EQUAL, 1, 0xff);
-    gl.disable(gl.DEPTH_TEST);
-    gl.uniform1f(this.lamp.u.uMirror, 1);
-    gl.drawArrays(gl.POINTS, 0, this.lampCount);
+    if (this.roadCount && (f.sunGeo < -3.4 || f.ambient[2] > 0.001)) {
+      gl.useProgram(this.road.p);
+      gl.uniform3fv(this.road.u.uAmbient, f.ambient);
+      gl.uniform2f(this.road.u.uFoot, rec.track.points[0][0], rec.track.points[0][1]);
+      gl.uniform1f(this.road.u.uLevel, K.level_m);
+      gl.uniformMatrix4fv(this.road.u.uViewProj, false, vp);
+      gl.uniform3fv(this.road.u.uEye, f.eye);
+      gl.uniform1f(this.road.u.uSunGeo, f.sunGeo);
+      gl.uniform1f(this.road.u.uWash, f.wash);
+      gl.bindVertexArray(this.roadVao);
+      gl.drawArrays(gl.TRIANGLES, 0, this.roadCount);
+    }
+    if (f.sunGeo < -0.5) {
+      gl.useProgram(this.lamp.p);
+      gl.uniformMatrix4fv(this.lamp.u.uViewProj, false, vp);
+      gl.uniform3fv(this.lamp.u.uEye, f.eye);
+      gl.uniform1f(this.lamp.u.uFocal, f.focal);
+      gl.uniform1f(this.lamp.u.uPx, px);
+      gl.uniform1f(this.lamp.u.uLevel, K.level_m + 0.3);
+      gl.uniform1f(this.lamp.u.uTime, t);
+      gl.uniform1f(this.lamp.u.uWash, f.wash);
+      gl.uniform1f(this.lamp.u.uSunGeo, f.sunGeo);
+      gl.uniform2f(this.lamp.u.uFoot, rec.track.points[0][0], rec.track.points[0][1]);
+      gl.uniform1f(this.lamp.u.uMirror, 0);
+      gl.bindVertexArray(this.lampVao);
+      gl.drawArrays(gl.POINTS, 0, this.lampCount);
+      gl.enable(gl.STENCIL_TEST);
+      gl.stencilFunc(gl.EQUAL, 1, 0xff);
+      gl.disable(gl.DEPTH_TEST);
+      gl.uniform1f(this.lamp.u.uMirror, 1);
+      gl.drawArrays(gl.POINTS, 0, this.lampCount);
+    }
     gl.disable(gl.STENCIL_TEST);
+    gl.disable(gl.DEPTH_TEST);
 
     // 6 the spruce, where the photograph has it
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -615,6 +868,8 @@ export class ClimbRenderer {
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LESS);
       gl.depthMask(true);
+      // its own depth: it stands in front of everything, and the spruces a few metres off must not cut it
+      gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(this.face.p);
       gl.uniformMatrix4fv(this.face.u.uProj, false, vp);
       gl.bindVertexArray(this.faceVao);
@@ -634,8 +889,10 @@ export class ClimbRenderer {
       gl.disable(gl.DEPTH_TEST);
     }
 
-    // the last frame of the top, fading
+    // an earlier frame, fading
     if (f.fade > 0.001 && this.fadeTex && this.fadeSize[0] === w && this.fadeSize[1] === h) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(this.fadeP.p);
       gl.uniform4f(this.fadeP.u.uRect, -1, -1, 1, 1);
       gl.uniform4f(this.fadeP.u.uUv, 0, 0, 1, 1);
