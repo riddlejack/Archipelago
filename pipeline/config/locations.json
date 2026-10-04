@@ -336,6 +336,51 @@
       "basis": "A companion's phone photograph on Gibson Steps beach 15 s later (13:49:30) stands in for the spot; per Jack in chat, October 1, 2026, the phone data place the photographs",
       "confirmed_by": "Jack",
       "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/rome-second/DSC_7205_camera.jpg",
+      "lat": 41.9021866666667,
+      "lon": 12.4541716666667,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): on 21 April 2025 he went through security and was at St Peter's Basilica; area from his phone photograph under the dome on 14 April (IMG_1763's GPS), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-second/DSC_7216_camera.jpg",
+      "lat": 41.9021866666667,
+      "lon": 12.4541716666667,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): on 21 April 2025 he went through security and was at St Peter's Basilica; area from his phone photograph under the dome on 14 April (IMG_1763's GPS), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-second/DSC_7217_camera.jpg",
+      "lat": 41.9021866666667,
+      "lon": 12.4541716666667,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): on 21 April 2025 he went through security and was at St Peter's Basilica; area from his phone photograph under the dome on 14 April (IMG_1763's GPS), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-second/DSC_7219_camera.jpg",
+      "lat": 41.9021866666667,
+      "lon": 12.4541716666667,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): on 21 April 2025 he went through security and was at St Peter's Basilica; area from his phone photograph under the dome on 14 April (IMG_1763's GPS), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-second/DSC_7229_camera.jpg",
+      "lat": 41.9021866666667,
+      "lon": 12.4541716666667,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026) was at St Peter's Basilica on 21 April 2025 and did not say where this frame was taken; the Vatican, area only, from his phone photograph under the dome on 14 April (IMG_1763's GPS), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
     }
   ]
 }
