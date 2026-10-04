@@ -1,20 +1,28 @@
 ---
 // The homepage's first screen (docs/photography-run/homepage.md, part 1): a room's opener, exactly. The rail on the
 // left, one of the stage's photographs at the column's full width from the top of the page, its caption under it in
-// the room's own markup and words (components/room/RoomPhoto.astro, reproduced here because a cover's link goes to
-// its room, not to its file). The rail holds the title, the one sentence, the covers as a list, and a link down to
-// the map; a `globe` slot sits between the list and that link.
+// the room's own markup (components/room/RoomPhoto.astro, reproduced here because a cover's link goes to its room,
+// not to its file). The rail holds the title, the one sentence, the covers as a list, the globe (the `globe` slot:
+// _Globe.astro, mounted by _stage.ts once the first cover has painted) and a link down to the map.
 //
-// Every cover is a whole scene: its ground across the first screen, its photograph and its caption. One scene is
-// shown; _stage.ts crossfades to the next on its own clock or when a name in the rail is chosen. With scripts off
-// the first scene stands, and every name in the list is a plain link. Under 960 px the scenes stack as full-width
-// uncropped photographs, each with its title and line.
+// Every cover is a whole scene: its ground across the first screen (rail and column alike: the living ground of
+// _stage-covers.ts FIELD, or Abisko's flat one), its photograph and its caption. One scene is shown; _stage.ts
+// crossfades whole scenes on its own clock or when a name in the rail is chosen, so the ground changes with the
+// photograph, as layers. With scripts off the first scene stands, and every name in the list is a plain link.
+// Under 960 px the scenes stack as full-width uncropped photographs, each with its title and line, on the flat
+// ground; the globe is left out there (it would push the first photograph down its screen).
+//
+// The rail is one screen tall and nothing in it moves when the cover changes: every row has one fixed height (a
+// name on one line, its place-and-date line on one line under it), and the globe's box is sized in the stylesheet,
+// so it holds its place before the globe's script arrives. In a short window the globe is what gives: it shrinks
+// to fit between the list and the link.
 import { buildMode } from '../../../lib/content';
 import { INK, INK_MUTED } from '../../../components/room/room';
 import { INTRO, INTRO_APPROVED, STAGE_AUTOPLAY } from './_home';
 import { FADE_MS, HOLD_FIRST_MS, HOLD_MS, RESUME_MS, SIZES, clientCovers, scenes, type StagePayload } from './_stage-covers';
 
 const local = buildMode(process.env.PUBLISH) === 'local';
+const hasGlobe = Astro.slots.has('globe');
 const list = scenes();
 const first = list[0];
 const payload: StagePayload = { autoplay: STAGE_AUTOPLAY, holdFirst: HOLD_FIRST_MS, hold: HOLD_MS, fade: FADE_MS, resume: RESUME_MS, covers: clientCovers() };
@@ -23,11 +31,27 @@ const json = JSON.stringify(payload).replace(/</g, '\\u003c');
 // A door leads to its room; a photograph in place opens large (with scripts off, its full-size file, as in a room).
 const hrefOf = (s: (typeof list)[number]) => (s.cover.kind === 'door' ? s.cover.href! : s.largest.webp);
 const enterWords = (s: (typeof list)[number], i: number) => (i === 0 ? `Enter ${s.cover.title}` : 'Enter');
-// A cover's line is "place · dates": where it has to wrap, it wraps between the two, never inside the dates.
+// A cover's line is "place · dates": where it has to wrap (under its photograph on a phone), it wraps between the
+// two, never inside the dates.
 const lineParts = (line: string): [string, string] => {
   const k = line.lastIndexOf(' · ');
   return k < 0 ? ['', line] : [`${line.slice(0, k)}\u00a0· `, line.slice(k + 3)];
 };
+// In the rail's list the line never wraps. What it says, longest first: the whole line; the photograph's own place
+// and the dates (the name above it already says the rest: "Twelve Apostles lookout · 16–21 March 2026" under
+// "Australia"); the dates. The stylesheet shows the first that fits the rail (.pick, below).
+const rowLines = (s: (typeof list)[number]): string[] => {
+  const k = s.cover.line.lastIndexOf(' · ');
+  if (k < 0) return [s.cover.line];
+  const [where, dates] = [s.cover.line.slice(0, k), s.cover.line.slice(k + 3)];
+  const own = s.cover.photo.place;
+  const shorter = own !== where && own.toLowerCase() !== s.cover.title.toLowerCase() ? [`${own} · ${dates}`] : [];
+  return [s.cover.line, ...shorter, dates];
+};
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// (the shorter ways of saying it are for the eye only: a screen reader is given the whole line)
+const pick = (lines: string[], inner = false): string =>
+  `<span class="pick"${inner ? ' aria-hidden="true"' : ''}>${lines.length > 1 ? pick(lines.slice(1), true) : ''}<span class="pick__say">${esc(lines[0])}</span></span>`;
 ---
 
 <section
@@ -62,7 +86,7 @@ const lineParts = (line: string): [string, string] => {
                   <span class="row__title">{s.cover.title}</span>
                   {s.cover.kind === 'door' && <span class="row__enter" data-always={i === 0 ? '' : undefined}>{enterWords(s, i)}</span>}
                 </span>
-                <span class="row__line">{lineParts(s.cover.line)[0]}<span class="nb">{lineParts(s.cover.line)[1]}</span></span>
+                <span class="row__line" set:html={pick(rowLines(s))} />
               </a>
               <span class="row__time" aria-hidden="true">
                 <span class="row__fill" data-fill />
@@ -71,8 +95,16 @@ const lineParts = (line: string): [string, string] => {
           ))
         }
       </ol>
-      <slot name="globe" />
-      <a class="rail__down" href="#atlas">The semester on the map <span aria-hidden="true">↓</span></a>
+      <div class="rail__foot">
+        {
+          hasGlobe && (
+            <div class="rail__globe">
+              <slot name="globe" />
+            </div>
+          )
+        }
+        <a class="rail__down" href="#atlas">The semester on the map <span aria-hidden="true">↓</span></a>
+      </div>
     </div>
   </aside>
 
@@ -86,6 +118,7 @@ const lineParts = (line: string): [string, string] => {
           data-state={i === 0 ? 'on' : 'idle'}
           style={`--ar:${s.ar.toFixed(4)};--photo-accent:${s.photoAccent};--ground:${s.ground}`}
         >
+          {s.field && <span class="scene__ground" aria-hidden="true" style={`background-image:${s.field.css};background-color:${s.field.end}`} />}
           {s.under && <span class="scene__edge" aria-hidden="true" style={`background:${s.under}`} />}
           <div class="photo__stage">
             <a
@@ -187,11 +220,12 @@ const lineParts = (line: string): [string, string] => {
     min-width: 0;
   }
   .rail__inner {
+    --gap: 20px;
     position: relative;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: var(--gap);
     padding: 36px 28px 28px;
   }
   .rail__title {
@@ -233,10 +267,14 @@ const lineParts = (line: string): [string, string] => {
     font: 11.5px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
   }
 
-  /* The covers as a list. A row never changes height: the Enter mark keeps its space while hidden, and the line
-     that fills as the cover's time runs lies on the row's bottom edge. The type is the room rail's own (16 px serif
-     over 12 px) in a short window, where the rail also has to hold the globe, and larger in a tall one (below). */
+  /* The covers as a list. Every row is one fixed height: a name on one line in the serif, its place-and-date line
+     on one line under it. Neither wraps, the Enter mark keeps its space while hidden, and the line that fills as
+     the cover's time runs lies on the row's bottom edge, so nothing in the list moves when the cover changes. */
   .covers {
+    --name: 20px;
+    --name-line: 24px;
+    --sub-line: 16px;
+    --row-pad: 3px;
     list-style: none;
     margin: 0;
     padding: 0;
@@ -246,7 +284,9 @@ const lineParts = (line: string): [string, string] => {
   }
   .row__link {
     display: block;
-    padding: 3px 0 4px;
+    box-sizing: border-box;
+    height: calc(var(--name-line) + var(--sub-line) + 2 * var(--row-pad) + 1px);
+    padding: var(--row-pad) 0 0;
     color: var(--ink-muted);
     text-decoration: none;
     outline: none;
@@ -256,18 +296,38 @@ const lineParts = (line: string): [string, string] => {
     align-items: baseline;
     justify-content: space-between;
     gap: 12px;
+    height: var(--name-line);
   }
   .row__title {
-    font: 400 16px/1.15 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-    text-wrap: balance;
+    font: 400 var(--name) / var(--name-line) ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    white-space: nowrap;
   }
   .row__line {
     display: block;
-    margin-top: 1px;
+    height: var(--sub-line);
     font-size: 12px;
-    line-height: 1.35;
+    line-height: var(--sub-line);
     letter-spacing: 0.02em;
     font-variant-numeric: tabular-nums;
+  }
+  /* One line, whatever the rail's width, with no word cut: each way of saying the line sits in a wrapping flex row
+     one line tall, after a box that holds the next shorter way. Where the words fit, they share the row with that
+     box and take all of it (the box is left a hundredth of a pixel). Where they do not, they wrap to a second row,
+     out of sight, and the box has the whole first row for the shorter way; and so on down. */
+  .row__line :global(.pick) {
+    display: flex;
+    flex-flow: row wrap;
+    align-content: flex-start;
+    height: var(--sub-line);
+    overflow: hidden;
+  }
+  .row__line :global(.pick .pick) {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .row__line :global(.pick__say) {
+    flex: 9999 0 auto;
+    white-space: nowrap;
   }
   .nb {
     white-space: nowrap;
@@ -325,8 +385,16 @@ const lineParts = (line: string): [string, string] => {
     transform-origin: 0 50%;
     transform: scaleX(0);
   }
+
+  /* The foot of the rail: the globe, then the link down to the map. */
+  .rail__foot {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--gap);
+  }
   .rail__down {
-    align-self: flex-start;
+    flex: none;
     font-size: 13px;
     color: var(--ink-muted);
     text-decoration: none;
@@ -361,8 +429,20 @@ const lineParts = (line: string): [string, string] => {
     margin: 0;
     padding-left: var(--rail);
     background: var(--ground);
-    /* the scene's own width, for the ground under a wide cover (its children read 100cqw) */
+    /* the scene's own width, for the grounds (its children read 100cqw: the column beside the rail) */
     container-type: inline-size;
+  }
+  /* The living ground: one field behind the rail, the photograph and the strip under it. Its colours are the
+     photograph's left side at the height they occur, so the field is as tall as the photograph is shown, from the
+     top of the page; from the photograph's bottom edge down it holds the colour it ended on. */
+  .scene__ground {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    background-repeat: no-repeat;
+    background-position: 0 0;
+    background-size: 100% calc(min(100cqw, (100vh - 5.5rem) * var(--ar, 1.5)) / var(--ar, 1.5));
+    pointer-events: none;
   }
 
   /* A room's photograph (RoomPhoto.astro), value for value: never taller than the screen, its caption on its edges. */
@@ -470,8 +550,39 @@ const lineParts = (line: string): [string, string] => {
   }
 
   @media (min-width: 960px) {
+    /* The rail is the first screen's height. What is left between the list and the bottom is the foot's, and in
+       the foot the globe gives way first: it is as large as the rail's column allows (250 px across in 284) where
+       there is room, and smaller where there is not, down to --globe-least; only below that does the rail (and
+       the first screen with it) grow past the window. */
     .rail__inner {
-      gap: 16px;
+      --gap: 16px;
+      --globe-col: min(284px, var(--rail) - 56px);
+      /* _Globe.astro's figure: a canvas 284 : 256, 5 px, then one 11 px line at 1.45 (16 px) */
+      --globe-full: calc(var(--globe-col) * 256 / 284 + 21px);
+      --globe-least: 127px;
+      min-height: 100vh;
+    }
+    .rail__foot {
+      flex: 1 1 0;
+      /* (the link under the globe is one 13 px line at 1.5, and its hairline) */
+      min-height: calc(var(--globe-least) + var(--gap) + 21px);
+    }
+    .rail__globe {
+      flex: 0 1 var(--globe-full);
+      align-self: stretch;
+      min-height: var(--globe-least);
+      /* the canvas reads this box's height (100cqh) for its width; the box's own size never depends on what is in it */
+      container-type: size;
+    }
+    .rail__globe :global(.globe) {
+      display: block;
+      max-width: none;
+    }
+    .rail__globe :global(.globe__canvas) {
+      width: min(100%, var(--globe-col), calc((100cqh - 21px) * 284 / 256));
+    }
+    .rail__globe :global(.globe__read) {
+      margin-top: 5px;
     }
     /* "Photography" is 5.6 times its type size wide: where the rail narrows (under 1,417 px) it keeps to the rail. */
     .rail__title {
@@ -489,24 +600,36 @@ const lineParts = (line: string): [string, string] => {
     }
   }
 
-  /* A tall window (Jack's is about 2000 x 1200): the names at 18 px, the largest at which only the two longest wrap. */
+  /* A tall window (Jack's is about 2000 x 1200): the names at 22 px (all seven, with their Enter marks, still on
+     one line in the narrowest rail), the sentence a size up, more air between the rows. */
   @media (min-width: 960px) and (min-height: 980px) {
     .rail__inner {
-      gap: 20px;
+      --gap: 20px;
     }
     .intro {
       font-size: 15px;
       line-height: 1.45;
     }
-    .row__link {
-      padding: 5px 0 6px;
-    }
-    .row__title {
-      font-size: 18px;
-      line-height: 1.14;
+    .covers {
+      --name: 22px;
+      --name-line: 26px;
+      --row-pad: 5px;
     }
     .row__enter {
       padding: 3px 10px;
+    }
+  }
+
+  /* A short window (1280 x 720): less air, so the globe keeps what it can. */
+  @media (min-width: 960px) and (max-height: 799px) {
+    .rail__inner {
+      --gap: 12px;
+      padding-bottom: 16px;
+    }
+    .covers {
+      --name-line: 22px;
+      --sub-line: 15px;
+      --row-pad: 2px;
     }
   }
 
@@ -517,7 +640,7 @@ const lineParts = (line: string): [string, string] => {
       padding-bottom: 3rem;
     }
     .rail__inner {
-      gap: 14px;
+      --gap: 14px;
       padding: 40px 16px 24px;
     }
     .rail__owner {
@@ -527,8 +650,9 @@ const lineParts = (line: string): [string, string] => {
     .rail__title {
       font-size: 34px;
     }
+    /* The list, the globe and the link down are the wide screen's: here the covers themselves are the list. */
     .covers,
-    .rail__down {
+    .rail__foot {
       display: none;
     }
     .stage {
@@ -541,6 +665,7 @@ const lineParts = (line: string): [string, string] => {
     .scene + .scene {
       margin-top: 3rem;
     }
+    .scene__ground,
     .scene__edge {
       display: none;
     }

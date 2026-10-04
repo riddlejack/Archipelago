@@ -13,7 +13,12 @@
 // - A door's photograph and name are links to its room. A photograph in place opens in the viewer.
 // - Every change of cover is announced on `document` as `home:cover`, detail { id, place }, when it begins, the first
 //   one included; the cover on stage is also readable at any time as data-cover and data-place on [data-home-stage].
+// - The globe in the rail (_Globe.astro, _globe.ts) is the stage's to mount: its script is a chunk of its own, asked
+//   for only once the first cover has painted, on a wide window. It is mounted on the place of the cover then on
+//   stage (data-place) and turns on every `home:cover`; its accent is the stage's --accent, which it reads itself.
+//   Until then, and with scripts off, its box stands empty at its full size with its line under it.
 // - Debug: ?cover=<stage id> pins a cover with the clock stopped; ?play=0 stops the clock.
+import type { Globe } from './_globe';
 import type { ClientCover, StagePayload } from './_stage-covers';
 
 const DESKTOP = '(min-width: 960px)';
@@ -173,12 +178,32 @@ export function mountStage(): void {
     root!.style.setProperty('--ambient', c.ground);
     root!.dataset.cover = c.id;
     root!.dataset.place = c.place;
-    document.documentElement.style.backgroundColor = c.groundHex;
-    document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', c.groundHex);
+    // what shows above the page when it is pulled down: the top of the cover's ground (on a phone, the flat ground)
+    const top = desktop.matches ? c.topHex : c.groundHex;
+    document.documentElement.style.backgroundColor = top;
+    document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', top);
   }
   const announce = (i: number): void => {
     document.dispatchEvent(new CustomEvent('home:cover', { detail: { id: covers[i].id, place: covers[i].place } }));
   };
+
+  // --- the globe: asked for after the first paint, mounted where the stage is, turned by every change -------------
+  const globeHost = root.querySelector<HTMLElement>('[data-globe]');
+  let globe: Globe | null = null;
+  let globeAsked = false;
+  async function askGlobe(): Promise<void> {
+    if (globeAsked || !globeHost || !desktop.matches) return;
+    globeAsked = true;
+    try {
+      const m = await import('./_globe');
+      // (the cover may have changed while the script was on its way)
+      globe = m.mountGlobe(globeHost, { ...m.globeOptions(globeHost), place: root!.dataset.place });
+    } catch {
+      // the first screen is whole without it; a later change of mode asks again
+      globeAsked = false;
+    }
+  }
+  document.addEventListener('home:cover', (e) => globe?.setPlace((e as CustomEvent<{ place: string }>).detail.place));
 
   // --- the clock: the line under the name on stage ------------------------------------------------------------------
   const clocks: (Animation | null)[] = covers.map(() => null);
@@ -361,7 +386,9 @@ export function mountStage(): void {
   const remode = (): void => {
     ++token;
     settle();
+    mark(current);
     setClock(current);
+    void askGlobe();
   };
   desktop.addEventListener('change', remode);
   reduce.addEventListener('change', remode);
@@ -390,9 +417,10 @@ export function mountStage(): void {
       setClock(0);
     }
     if (!desktop.matches) return;
-    // The other covers load once the first has painted: the next one first, then the rest in order, one at a time.
+    // Once the first cover has painted: the globe's script, then the other covers, the next one first, one at a time.
     await frame();
     await frame();
+    void askGlobe();
     for (let k = 1; k < n; k++) await load((current + k) % n);
   })();
 }
@@ -405,7 +433,7 @@ interface ViewerHooks {
   back(from: Opener): HTMLElement | null;
 }
 
-/** The room's viewer (room-client.ts makeViewer), over the stage's photographs: title, place-and-date line, arrows, Close. */
+/** The room's viewer (room-client.ts makeViewer), over the stage's photographs: the photograph's own title, its place-and-date line, arrows, Close. */
 function makeViewer(dlg: HTMLDialogElement, covers: ClientCover[], hooks: ViewerHooks) {
   const q = <T extends Element>(sel: string): T | null => dlg.querySelector<T>(sel);
   const img = q<HTMLImageElement>('[data-viewer-img]');
@@ -429,7 +457,7 @@ function makeViewer(dlg: HTMLDialogElement, covers: ClientCover[], hooks: Viewer
     img.width = c.width;
     img.height = c.height;
     img.alt = c.alt;
-    if (title) title.textContent = c.title;
+    if (title) title.textContent = c.photoTitle;
     if (sig) sig.textContent = c.line;
     if (count) count.textContent = `${index + 1} / ${n}`;
     if (enter) {

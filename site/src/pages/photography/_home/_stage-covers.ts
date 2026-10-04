@@ -2,14 +2,18 @@
 // part 1). Build time only, no DOM: for each cover, the shape it is shown at, its ground and inks, the ground under
 // a wide cover, the caption a room would put under it, and what the client code (_stage.ts) needs to play it.
 //
-// One colour system, the rooms': a cover's ground is the ambient its photograph makes alone (lib/ambient.ts), held
-// under the homepage's clamp the way a room holds its night ground (room.ts holdNight), and rounded the way the
-// room's client rounds it (room-client.ts quant). With Abisko's clamps that is the Abisko room's own ground at its
-// opener, to the digit. The ground under a wide cover runs the photograph's bottom-edge colours
-// (pipeline/home_cover_edges.py, _cover-edges.json) through the same functions, one stop at a time.
+// One colour system, the rooms': a cover's flat ground is the ambient its photograph makes alone (lib/ambient.ts),
+// held under the homepage's clamp the way a room holds its night ground (room.ts holdNight), and rounded the way
+// the room's client rounds it (room-client.ts quant). With Abisko's clamps that is the Abisko room's own ground at
+// its opener, to the digit, and the Abisko cover stands on it and nothing else: entering the room changes no colour.
+//
+// Every other cover stands on a living ground (FIELD, below): one field behind the whole first screen, rail and
+// column alike, that runs from top to bottom through the colours of the photograph's own left side at the height
+// they occur (pipeline/home_cover_edges.py, _cover-edges.json), darkened until the rail's inks read on it. The
+// ground under a cover wider than its slot runs the photograph's bottom-edge colours across, over that field.
 import { content, srcset, type Photo, type RenditionSize } from '../../../lib/content';
 import { accent, ambient, ambientCss, oklchToHex, type AmbientSwatch, type Oklch } from '../../../lib/ambient';
-import { INK, INK_MUTED, contrast, exposureParts, holdNight, photoAccent, signature, type Signature } from '../../../components/room/room';
+import { INK, INK_MUTED, contrast, exposureParts, holdNight, photoAccent, signature, statedDate, type Signature } from '../../../components/room/room';
 import { GROUND_LIGHTNESS, STAGE, type StageCover, type StageId } from './_home';
 import edges from './_cover-edges.json';
 
@@ -54,10 +58,51 @@ export const RESUME_MS = 4000;
  */
 export const GROUND_CHROMA = 0.045;
 
+/**
+ * Covers that stand on their flat ground alone. Abisko: its room's ground at its opener is that flat green, and
+ * entering the room must change nothing.
+ */
+export const FLAT_GROUND: StageId[] = ['abisko'];
+
+/**
+ * The living ground of every other cover: how the colours of the photograph's left side become a dark field.
+ *
+ * - `reach`: how far in from the visible left edge colour is taken, as a share of the visible width. Columns are
+ *   weighted by a Gaussian of this sigma from the edge, so the edge leads and the photograph behind it still counts
+ *   (the Twelve Apostles' edge is white surf from the middle down; the sand starts a sixth of the way in).
+ * - `key`: the share of the whole photograph's own colour (the pixel-weighted mean of its palette, the hue its flat
+ *   ground has) added to every reading. Under the dome the left side's lower third is grey stone and blue mosaic,
+ *   which alone would end the ground on a grey; with the key it stays a brown to the bottom, only duller there.
+ *   More than this and the dome's ground is one flat brown. A photograph of two opposite colours (the Twelve
+ *   Apostles' blue and sand) has a neutral key: no change.
+ * - lightness: `minL + gainL * L` of the photograph, never over `maxL`. A bright sky gives a ground a little lighter
+ *   than a dark sea does, and all of it stays as dark as a room's rail: the muted ink keeps `contrast` or better at
+ *   every height (the build stops if a stop cannot hold it).
+ * - chroma: `maxC * (1 - exp(-C / kneeC))`, then inside sRGB. A faint tint in the photograph (stone, haze) still
+ *   colours the ground, and a strong one (a daylight sea, the dome's gold) stops at `maxC`, well under the
+ *   photograph's own, so the ground never competes with it.
+ * - `soften`: passes of a 1-2-1 average over the darkened readings, down the height. Where a photograph turns from
+ *   one hue to its opposite (Wyoming's blue range over its yellow brush) the chroma curve would otherwise make
+ *   the turn in a few dozen pixels, and the rail would show a line there.
+ * - `stops`: the field is written as this many stops of a smooth curve through the readings in OKLab, close enough
+ *   together that no two neighbours differ by a visible step.
+ */
+export const FIELD = { reach: 0.2, key: 0.25, minL: 0.15, gainL: 0.12, maxL: 0.26, maxC: 0.06, kneeC: 0.028, soften: 2, stops: 48, contrast: 4.6 };
+
 /** The room's own `sizes` for a full-width photograph beside the rail (Room.astro SIZES): the same file, so it is cached on entering. */
 export const SIZES = '(min-width: 960px) calc(100vw - 260px), 100vw';
 
 // --- resolution --------------------------------------------------------------------------------------------------
+
+export interface Field {
+  /** CSS background-image: the field from the top of the photograph to its bottom edge */
+  css: string;
+  /** the colour it begins on and the colour it ends on (#rrggbb); it holds the last from the photograph's bottom edge down */
+  top: string;
+  end: string;
+  /** every stop as [share of the photograph's height, #rrggbb], for the checks */
+  stops: [number, string][];
+}
 
 export interface Scene {
   cover: StageCover;
@@ -67,15 +112,19 @@ export interface Scene {
   /** CSS aspect-ratio of its frame, and where the photograph sits in it (object-position) */
   frame: string;
   focal: string;
-  /** the ground: oklch() CSS, the same as #rrggbb, and the accent that reads on it */
+  /** the flat ground: oklch() CSS, the same as #rrggbb, and the accent that reads on it */
   ground: string;
   groundHex: string;
   accent: string;
+  /** the living ground behind the whole first screen, or null: the flat ground alone (FLAT_GROUND) */
+  field: Field | null;
+  /** the colour at the top of the first screen (#rrggbb): where the field begins, or the flat ground */
+  topHex: string;
   /** the signature line's colour (RoomPhoto's --photo-accent) */
   photoAccent: string;
-  /** CSS background for the ground under a cover wider than the slot, or null: the flat ground */
+  /** CSS background for the ground under a cover wider than the slot, or null */
   under: string | null;
-  /** the room's caption: the signature line and the exposure */
+  /** the caption: a door's is its room's own, word for word; a photograph in place says its place, coordinates and date, no clock */
   sig: Signature;
   exposure: string;
   alt: string;
@@ -93,9 +142,9 @@ function held(palette: readonly AmbientSwatch[]): Oklch {
   return holdNight(ambient([{ palette, area: 1 }]), CLAMP);
 }
 
-function readable(what: string, hex: string): void {
+function readable(what: string, hex: string, least = 4.5): void {
   for (const [name, ink] of [['ink', INK], ['muted ink', INK_MUTED]] as const)
-    if (contrast(ink, hex) < 4.5) throw new Error(`photography homepage stage: ${what} ${hex}: ${name} ${ink} is under 4.5:1`);
+    if (contrast(ink, hex) < least) throw new Error(`photography homepage stage: ${what} ${hex}: ${name} ${ink} is under ${least}:1`);
 }
 
 function fitOf(id: StageId, own: number): Required<CoverFit> {
@@ -104,11 +153,115 @@ function fitOf(id: StageId, own: number): Required<CoverFit> {
   return { fit: set?.fit ?? (off > SAME && off <= FILL ? 'fill' : 'whole'), focal: set?.focal ?? [0.5, 0.5] };
 }
 
-/** The ground under a wide cover: its bottom-edge colours across, at full strength behind the caption, down into the flat ground. */
-function underGround(photo: Photo, ground: Oklch): string | null {
+// --- the living ground (FIELD) -----------------------------------------------------------------------------------
+
+type Lab = [number, number, number];
+const labOf = (c: readonly number[]): Lab => [c[0], c[1] * Math.cos((c[2] * Math.PI) / 180), c[1] * Math.sin((c[2] * Math.PI) / 180)];
+const lchOf = ([l, a, b]: Lab): Oklch => ({ l, c: Math.hypot(a, b), h: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360 });
+/** OKLab inside sRGB (lib/ambient.ts keeps its own copy of the matrix to itself). */
+function inSrgb([L, a, b]: Lab): boolean {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+  return rgb.every((v) => v >= -1e-7 && v <= 1 + 1e-7);
+}
+/** The same lightness and hue with the most chroma sRGB can show, at most its own. */
+function insideSrgb(c: Lab): Lab {
+  if (inSrgb(c)) return c;
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2;
+    if (inSrgb([c[0], c[1] * mid, c[2] * mid])) lo = mid;
+    else hi = mid;
+  }
+  return [c[0], c[1] * lo, c[2] * lo];
+}
+/** A smooth curve through evenly spaced points (Catmull-Rom), read at u in units of the spacing; held flat past both ends. */
+function along(pts: readonly Lab[], u: number): Lab {
+  const n = pts.length;
+  const x = Math.min(n - 1, Math.max(0, u));
+  const i = Math.min(n - 2, Math.floor(x));
+  const t = x - i;
+  const p = (k: number) => pts[Math.min(n - 1, Math.max(0, k))];
+  const [p0, p1, p2, p3] = [p(i - 1), p(i), p(i + 1), p(i + 2)];
+  return [0, 1, 2].map(
+    (k) => 0.5 * (2 * p1[k] + (p2[k] - p0[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t * t * t),
+  ) as Lab;
+}
+
+/** The part of the photograph the first screen shows, as shares of its width and height. */
+interface Visible {
+  x0: number;
+  w: number;
+  y0: number;
+  h: number;
+}
+
+/**
+ * The living ground of a cover: the colours of its left side, column by column from the visible left edge inward
+ * (weighted toward the edge), at each height; darkened and calmed by FIELD; drawn as one smooth curve from the top
+ * of the photograph to its bottom edge. Null where the photograph's edges have not been read.
+ */
+function fieldOf(photo: Photo, vis: Visible): Field | null {
+  const cols = (edges.photos as Record<string, { left?: number[][][] } | undefined>)[photo.id]?.left;
+  if (!cols?.length) return null;
+  const cw = edges.left.col;
+  const n = edges.left.stops;
+  // each column's weight: the part of it inside the visible photograph, by how far that part is from the visible edge
+  const weights = cols.map((_, c) => {
+    const from = Math.max(c * cw, vis.x0);
+    const to = Math.min((c + 1) * cw, vis.x0 + vis.w);
+    if (to <= from) return 0;
+    const d = ((from + to) / 2 - vis.x0) / vis.w;
+    return (to - from) * Math.exp(-0.5 * (d / FIELD.reach) ** 2);
+  });
+  const total = weights.reduce((x, y) => x + y, 0);
+  if (!(total > 0)) return null;
+  // the photograph's key: the pixel-weighted mean of its palette (lib/ambient.ts takes its hue the same way)
+  const swatches = photo.palette.filter((sw) => Array.isArray(sw.oklch) && sw.weight > 0);
+  const share = swatches.reduce((x, sw) => x + sw.weight, 0) || 1;
+  const key = [1, 2].map((k) => swatches.reduce((x, sw) => x + (sw.weight / share) * labOf(sw.oklch!)[k], 0));
+  const readings: Lab[] = [];
+  for (let i = 0; i < n; i++) {
+    const at: Lab = [0, FIELD.key * key[0], FIELD.key * key[1]];
+    cols.forEach((col, c) => labOf(col[i]).forEach((v, k) => (at[k] += (weights[c] / total) * v)));
+    const chroma = Math.hypot(at[1], at[2]);
+    const keep = chroma > 1e-6 ? (FIELD.maxC * (1 - Math.exp(-chroma / FIELD.kneeC))) / chroma : 0;
+    readings.push([Math.min(FIELD.maxL, FIELD.minL + FIELD.gainL * at[0]), at[1] * keep, at[2] * keep]);
+  }
+  for (let pass = 0; pass < FIELD.soften; pass++) {
+    const was = readings.map((r) => [...r] as Lab);
+    readings.forEach((r, i) => r.forEach((_, k) => (r[k] = 0.25 * was[Math.max(0, i - 1)][k] + 0.5 * was[i][k] + 0.25 * was[Math.min(n - 1, i + 1)][k])));
+  }
+  const stops: [number, string][] = [];
+  for (let k = 0; k < FIELD.stops; k++) {
+    const t = k / (FIELD.stops - 1);
+    // the readings sit at the middles of n equal parts of the whole photograph's height
+    let c = insideSrgb(along(readings, (vis.y0 + t * vis.h) * n - 0.5));
+    c = insideSrgb([Math.min(FIELD.maxL, c[0]), c[1], c[2]]);
+    let hex = oklchToHex(lchOf(c));
+    // the inks hold at every height: a stop that cannot is darkened until it can
+    for (let i = 0; i < 40 && Math.min(contrast(INK, hex), contrast(INK_MUTED, hex)) < FIELD.contrast; i++) {
+      c = insideSrgb([c[0] - 0.004, c[1], c[2]]);
+      hex = oklchToHex(lchOf(c));
+    }
+    readable(`the ground of ${photo.id} at ${(t * 100).toFixed(0)}% of its height`, hex, FIELD.contrast);
+    stops.push([t, hex]);
+  }
+  return {
+    css: `linear-gradient(to bottom, ${stops.map(([t, hex]) => `${hex} ${(t * 100).toFixed(2)}%`).join(', ')})`,
+    top: stops[0][1],
+    end: stops[stops.length - 1][1],
+    stops,
+  };
+}
+
+/** The ground under a wide cover: its bottom-edge colours across, at full strength behind the caption, down into the ground it lies on (#rrggbb). */
+function underGround(photo: Photo, flat: string): string | null {
   const stops = (edges.photos as Record<string, { bottom: number[][] } | undefined>)[photo.id]?.bottom;
   if (!stops?.length) return null;
-  const flat = oklchToHex(ground);
   const clear = `${flat}00`;
   const across = stops.map((s, i) => {
     const hex = oklchToHex(quant(held([{ oklch: s, weight: 1 }])));
@@ -134,6 +287,17 @@ function resolve(cover: StageCover): Scene {
   const trip = content.trips.find((t) => t.id === p.trip);
   if (!trip) throw new Error(`photography homepage stage: cover ${cover.id}: trip ${p.trip} is not in the content set`);
   const largest = [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+  // what the slot shows of a cover that fills it: all of its height and SLOT / own of its width, or the other way round
+  const vis: Visible =
+    !fill ? { x0: 0, w: 1, y0: 0, h: 1 }
+    : own > SLOT ? { x0: (1 - SLOT / own) * focal[0], w: SLOT / own, y0: 0, h: 1 }
+    : { x0: 0, w: 1, y0: (1 - own / SLOT) * focal[1], h: own / SLOT }; // prettier-ignore
+  const field = FLAT_GROUND.includes(cover.id) ? null : fieldOf(p, vis);
+  // A door's caption is its room's own. A photograph in place has no room to answer for its clock yet: its place,
+  // its coordinates with their confidence, and its date; no time of day, on the line or among the exposure.
+  const door = cover.kind === 'door';
+  const sig = signature(p, trip);
+  const parts = exposureParts(p);
   return {
     cover,
     fit,
@@ -143,12 +307,15 @@ function resolve(cover: StageCover): Scene {
     ground: ambientCss(ground),
     groundHex,
     accent: ambientCss(quant(accent(night))),
+    field,
+    topHex: field?.top ?? groundHex,
     photoAccent: photoAccent(p.palette),
-    under: !fill && own > SLOT * (1 + SAME) ? underGround(p, ground) : null,
-    sig: signature(p, trip),
-    exposure: exposureParts(p).join(' · '),
-    // A door's title is its room's; the photograph's own words describe the picture.
-    alt: p.title ?? (cover.kind === 'photo' ? cover.title : p.place),
+    under: !fill && own > SLOT * (1 + SAME) ? underGround(p, field?.end ?? groundHex) : null,
+    sig: door ? sig : { ...sig, time: null, clock: null },
+    // (exposureParts ends on the time of day, or on "time unverified", unless the file has only a stated date)
+    exposure: (door || statedDate(p.time) ? parts : parts.slice(0, -1)).join(' · '),
+    // The photograph's own words describe the picture; the name in the list is its room's or its place's.
+    alt: cover.photoTitle || p.place,
     largest,
     avif: srcset(p, 'avif'),
     webp: srcset(p, 'webp'),
@@ -168,7 +335,10 @@ export interface ClientCover {
   place: string;
   kind: 'door' | 'photo';
   href: string | null;
+  /** the name in the rail's list: the room's title for a door, the place's name for a photograph in place */
   title: string;
+  /** the photograph's own title, for the viewer */
+  photoTitle: string;
   line: string;
   alt: string;
   width: number;
@@ -178,6 +348,8 @@ export interface ClientCover {
   src: string;
   ground: string;
   groundHex: string;
+  /** the colour at the top of the first screen on a wide window (#rrggbb): what shows above the page when it is pulled down */
+  topHex: string;
   accent: string;
 }
 
@@ -197,6 +369,7 @@ export function clientCovers(): ClientCover[] {
     kind: s.cover.kind,
     href: s.cover.href,
     title: s.cover.title,
+    photoTitle: s.cover.photoTitle,
     line: s.cover.line,
     alt: s.alt,
     width: s.cover.photo.width,
@@ -206,6 +379,7 @@ export function clientCovers(): ClientCover[] {
     src: s.largest.webp,
     ground: s.ground,
     groundHex: s.groundHex,
+    topHex: s.topHex,
     accent: s.accent,
   }));
 }

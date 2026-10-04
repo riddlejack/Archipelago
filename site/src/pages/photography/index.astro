@@ -1,12 +1,20 @@
 ---
 // The photography homepage (docs/photography-run/homepage.md). Its first screen is the cover stage: a room's opener,
-// playing the best frames by itself, Abisko first, the room one click away. The atlas, the index and the sources
-// mount below it at #atlas. Everything shown comes from _home/_home.ts.
+// playing the best frames by itself, Abisko first, the room one click away; in its rail, the globe, which turns to
+// each cover's place and measures it from Vienna. The atlas, the index and the sources mount below it at #atlas.
+// Everything shown comes from _home/_home.ts.
+import Globe from './_home/_Globe.astro';
 import Stage from './_home/_Stage.astro';
 import Viewer from './_home/_Viewer.astro';
+import { PLACES } from './_home/_home';
 import { scenes } from './_home/_stage-covers';
 
 const first = scenes()[0];
+// The globe's places: every place of _home.ts; the semester's places on the map show as faint dots at all times, and
+// every line starts from the base (Vienna). Wyoming and Australia are off the semester: they show only while their
+// cover is on stage.
+const origin = PLACES.find((p) => p.base)!;
+const globePlaces = PLACES.map((p) => ({ id: p.id as string, name: p.name, lat: p.lat, lon: p.lon, dot: p.semester && !p.base && p.showOnMap }));
 ---
 
 <html lang="en">
@@ -18,7 +26,9 @@ const first = scenes()[0];
     <title>Photography · Jack Riddle</title>
   </head>
   <body style={`background:${first.groundHex}`}>
-    <Stage />
+    <Stage>
+      <Globe slot="globe" places={globePlaces} origin={origin.id} place={first.cover.place} />
+    </Stage>
     <div id="atlas"></div>
     <Viewer />
   </body>
