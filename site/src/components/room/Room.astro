@@ -10,6 +10,7 @@
 // the photographs run edge to edge under a one-line header. Then a viewer. Nothing
 // sits over a photograph until the visitor hovers, focuses or taps it.
 import { buildMode, content, displayable, type Photo, type Trip } from '../../lib/content';
+import { ambientCss } from '../../lib/ambient';
 import { relief as reliefData } from '../../atmosphere/relief/regions';
 import Sky from '../../atmosphere/sky/Sky.astro';
 import RoomMap from './RoomMap.astro';
@@ -154,16 +155,25 @@ if (hasGrounds)
   }
 const grounds = hasGrounds ? { ...groundPalette(photos.filter((p) => groundOf.get(p.id) === 'light'), room.dayGround), ...(room.night ? { night: room.night } : {}) } : undefined;
 // A gap of about one viewport wherever the ground changes, for the whiteout or the blue hour.
-const gapBefore = new Map<string, { from: Ground; to: Ground }>();
+// A section's fixed colour (RoomSection.groundColor) gets one too where the colour changes, between dark sections.
+const gapBefore = new Map<string, { from: Ground; to: Ground; fromColor?: string; toColor?: string }>();
+const fixedCss = (sec: (typeof layout)[number] | undefined) => (sec?.groundColor ? ambientCss(sec.groundColor) : undefined);
 let prevGround: Ground | undefined;
+let prevSec: (typeof layout)[number] | undefined;
 for (const sec of layout) {
   if (!sec.ground) continue;
-  if (prevGround && prevGround !== sec.ground) gapBefore.set(sec.id, { from: prevGround, to: sec.ground });
+  if (sec.groundColor && sec.ground !== 'dark') throw new RoomConfigError(`room ${room.id}: section ${sec.id}: a fixed ground colour is for a dark section`);
+  if (prevGround && prevGround !== sec.ground) {
+    if (fixedCss(prevSec) || fixedCss(sec)) throw new RoomConfigError(`room ${room.id}: section ${sec.id}: a fixed ground colour is for a dark section between dark sections`);
+    gapBefore.set(sec.id, { from: prevGround, to: sec.ground });
+  } else if (prevGround && fixedCss(prevSec) !== fixedCss(sec)) gapBefore.set(sec.id, { from: 'dark', to: 'dark', fromColor: fixedCss(prevSec), toColor: fixedCss(sec) });
   prevGround = sec.ground;
+  prevSec = sec;
 }
 // A room whose first section is light (the Australia opener on the sand) is served on its day ground with the day
-// inks, so nothing flashes dark before the script runs.
+// inks, so nothing flashes dark before the script runs; one whose first section has a fixed colour, on that colour.
 const startsLight = !!grounds && layout.find((sec) => sec.ground)?.ground === 'light';
+const startColor = grounds ? fixedCss(layout.find((sec) => sec.ground)) : undefined;
 const sectionLabel = (sec: (typeof layout)[number]) => sec.label ?? (sec.trip ? setOf.get(sec.trip)?.label : undefined);
 
 const payload: RoomPayload = {
@@ -213,7 +223,7 @@ const variants = local ? (room.variants ?? []) : [];
   data-ink={hasGrounds ? (startsLight ? 'day' : 'night') : undefined}
   style={startsLight && grounds
     ? `--ambient:${grounds.day};--accent:${grounds.dayAccent};--ink:${grounds.dayInk};--ink-muted:${grounds.dayInkMuted};--day-ground:${grounds.day};--rise:0;--day:1`
-    : `--ambient:${amb.css};--accent:${amb.accent};--ink:${INK};--ink-muted:${INK_MUTED}${grounds ? `;--day-ground:${grounds.day};--rise:0;--day:0` : ''}`}
+    : `--ambient:${startColor ?? amb.css};--accent:${amb.accent};--ink:${INK};--ink-muted:${INK_MUTED}${grounds ? `;--day-ground:${grounds.day};--rise:0;--day:0` : ''}`}
 >
   {
     hasGrounds && (
@@ -316,13 +326,15 @@ const variants = local ? (room.variants ?? []) : [];
             data-ground-gap
             data-from={gapBefore.get(sec.id)!.from}
             data-to={gapBefore.get(sec.id)!.to}
+            data-from-color={gapBefore.get(sec.id)!.fromColor}
+            data-to-color={gapBefore.get(sec.id)!.toColor}
             aria-hidden={sec.gap?.slot ? undefined : 'true'}
             style={sec.gap?.vh !== undefined ? `--gap:${sec.gap.vh}vh` : undefined}
           >
             {sec.gap?.slot && <Fragment set:html={slotHtml[sec.gap.slot]} />}
           </div>
         )}
-        <section class="visit" id={sec.id} data-visit={sec.trip ?? sec.id} data-ground={sec.ground} aria-label={sectionLabel(sec)}>
+        <section class="visit" id={sec.id} data-visit={sec.trip ?? sec.id} data-ground={sec.ground} data-ground-color={fixedCss(sec)} aria-label={sectionLabel(sec)}>
           {hasGrounds && <div class="layer-slot" data-layer-slot={sec.id} aria-hidden="true" />}
           {sectionLabel(sec) && <h2 class="visit__label">{sectionLabel(sec)}</h2>}
           {sec.items.map((it, k) => {

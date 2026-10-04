@@ -133,6 +133,8 @@ function mountRoom(root: HTMLElement): void {
         day: parseOklch(gp.day),
         blue: parseOklch(gp.blue),
         start: (root.querySelector<HTMLElement>('[data-ground]')?.dataset.ground === 'light' ? 'light' : 'dark') as 'dark' | 'light',
+        // the first section's fixed colour (RoomSection.groundColor), if it has one
+        startColor: ((c) => (c ? parseOklch(c) : undefined))(root.querySelector<HTMLElement>('[data-ground]')?.dataset.groundColor),
         gaps: [...root.querySelectorAll<HTMLElement>('[data-ground-gap]')],
         sections: [...root.querySelectorAll<HTMLElement>('section[data-visit]')],
       }
@@ -398,9 +400,11 @@ function mountRoom(root: HTMLElement): void {
       const gaps: GapBox[] = grounds.gaps.map((el) => {
         const r = el.getBoundingClientRect();
         const swap = el.dataset.swap !== undefined ? Number(el.dataset.swap) : NaN;
-        return { top: r.top + window.scrollY, height: r.height, from: el.dataset.from as 'dark', to: el.dataset.to as 'light', ...(Number.isFinite(swap) ? { swap } : {}) };
+        // a fixed colour's gap (RoomSection.groundColor) says its colours
+        const { fromColor, toColor } = el.dataset;
+        return { top: r.top + window.scrollY, height: r.height, from: el.dataset.from as 'dark', to: el.dataset.to as 'light', ...(Number.isFinite(swap) ? { swap } : {}), ...(fromColor ? { fromColor: parseOklch(fromColor) } : {}), ...(toColor ? { toColor: parseOklch(toColor) } : {}) };
       });
-      applyGround(groundAt(window.scrollY, vh, gaps, grounds.start, night, grounds.day, grounds.blue));
+      applyGround(groundAt(window.scrollY, vh, gaps, grounds.start, night, grounds.day, grounds.blue, grounds.startColor));
     } else if (payload.ambient === 'palette-live' && inView.length) setAmbient(ambient(inView));
     if (minShare) {
       // Only a photograph a real part of which is on screen is named; with none, the caption is empty.

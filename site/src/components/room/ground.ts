@@ -28,6 +28,13 @@ export interface GapBox {
    * (the Australia fog, October 1, 2026): the same, day until `swap` and night 6% later, with no blue hour.
    */
   swap?: number;
+  /**
+   * A gap between two dark sections where one of them states a fixed ground colour (RoomSection.groundColor): that
+   * colour on its side, the live ambient on the other. The colour eases across the gap as the gap crosses the top of
+   * the viewport (not its middle), so nothing of the section above is on screen while it moves.
+   */
+  fromColor?: Oklch;
+  toColor?: Oklch;
 }
 
 export interface GroundState {
@@ -76,7 +83,7 @@ export function parseOklch(css: string): Oklch {
 /**
  * The ground for a viewport at `scrollY` of height `vh`, given the gaps in document order and the
  * ground the page starts with. `night` is the live ambient, `day` the day ground, `blue` the blue
- * hour's stop.
+ * hour's stop. `startColor`: the first section's fixed colour (RoomSection.groundColor), if it has one.
  */
 export function groundAt(
   scrollY: number,
@@ -86,16 +93,28 @@ export function groundAt(
   night: Oklch,
   day: Oklch,
   blue: Oklch,
+  startColor?: Oklch,
 ): GroundState {
   const centre = scrollY + vh * 0.5;
   const bottom = scrollY + vh;
   let ground = start;
+  let fixed = startColor;
   for (const g of gaps) {
+    if (g.fromColor || g.toColor) {
+      // A fixed colour's gap (dark to dark): read at the viewport's top edge.
+      if (scrollY < g.top) return settled(ground, fixed ?? night, day, 0);
+      if (scrollY < g.top + g.height) {
+        const p = (scrollY - g.top) / g.height;
+        return { t: 0, phase: 'night', gap: p, rise: 0, bg: mix(g.fromColor ?? night, g.toColor ?? night, ease(p)) };
+      }
+      fixed = g.toColor;
+      continue;
+    }
     if (centre < g.top) {
       // Ahead of this gap: only the whiteness rising from the bottom can show it coming.
       // (A gap whose layer draws its own cover, `swap`, has no plain whiteness: the layer is the rise.)
       const rise = g.from === 'dark' && g.to === 'light' && g.swap === undefined ? clamp01((bottom - g.top) / g.height) : 0;
-      return settled(ground, night, day, ease(rise));
+      return settled(ground, fixed ?? night, day, ease(rise));
     }
     if (centre < g.top + g.height) {
       const p = (centre - g.top) / g.height;
@@ -118,7 +137,7 @@ export function groundAt(
     }
     ground = g.to;
   }
-  return settled(ground, night, day, 0);
+  return settled(ground, fixed ?? night, day, 0);
 }
 
 function settled(ground: 'dark' | 'light', night: Oklch, day: Oklch, rise: number): GroundState {
