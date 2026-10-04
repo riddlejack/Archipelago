@@ -12,6 +12,10 @@ import { PHOTO, hallstattRoom } from './_room';
 
 const room = hallstattRoom();
 const first = displayable().filter((p) => p.id === PHOTO.stack);
+// The trips now hold the High places room's frames as well; this page keeps to its own fifteen
+// (October 4, 2026), so its map and rows stay as Jack approved them.
+const own = new Set<string>(Object.values(PHOTO));
+const photos = displayable().filter((p) => own.has(p.id));
 const amb = initialAmbient(room, first);
 const title = 'Hallstatt · Photography · Jack Riddle';
 ---
@@ -25,7 +29,7 @@ const title = 'Hallstatt · Photography · Jack Riddle';
     <title>{title}</title>
   </head>
   <body style={`background:${amb.hex}`}>
-    <Room room={room}>
+    <Room room={room} photos={photos}>
       <StoryLake slot="story-lake" />
       <StoryClimb slot="story-climb" />
       <NightLedger slot="night-ledger" />
