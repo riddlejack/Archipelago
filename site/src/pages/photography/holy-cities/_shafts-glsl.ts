@@ -216,6 +216,9 @@ uniform vec3 uRight;
 uniform vec3 uUp;
 uniform int uSamples;    // 1 while the sun is moving, 4 for the frame that stays
 uniform int uDepth;      // 1: write the distance to stone and nothing else
+uniform int uPart;       // 0: what the sun does not change; 1: what it adds; 2: both, finished for the screen
+uniform int uUseDepth;   // 1: take the distance to stone from uDepthIn
+uniform sampler2D uDepthIn;
 uniform float uSunB;     // the sun's bearing in the building's frame (rad)
 uniform vec3 uBeamMid[4];// the middle of each beam at the inner frame's plane
 uniform vec4 uWin[16];   // each window in the frame: x, y (px, y down), how bright, its halo's width (px)
@@ -241,45 +244,133 @@ vec3 normalAt(vec3 p, float e){
 
 const vec3 SUNC = vec3(1.0, 0.80, 0.52);   // the sun through glass on gilding: warm
 const vec3 SKYC = vec3(0.84, 0.92, 1.0);   // the windows' daylight: cool, from IMG_1763's blown windows
-const vec3 SKYL = vec3(1.0, 0.93, 0.82);   // that daylight once it is on the stone, warmed by the gilding all round it
+const vec3 SKYL = vec3(0.93, 0.95, 1.0);   // that daylight on the stone beside the opening
+uniform sampler2D uText;  // the frieze's inscription, once round the drum (letters 1, ground 0)
 
-// what the stone is: its colour (linear); glass 1 where it is the glazing, metal 1 on the rail
-vec3 stone(vec3 p, out float glass, out float metal, out vec3 w){
-  glass = 0.0; metal = 0.0; w = vec3(0.0);
-  vec3 cream = lin(0.76, 0.71, 0.61), blue = lin(0.24, 0.47, 0.54), gold = lin(0.78, 0.53, 0.20), goldDeep = lin(0.55, 0.37, 0.14);
-  vec3 grey = lin(0.36, 0.33, 0.29), atticC = lin(0.47, 0.39, 0.35);
+// what a surface is: its colour (linear), how much of it is gold leaf or gold tesserae (it glints), a normal for
+// the glint (each tessera lies a little off the wall's own plane)
+struct Mat { vec3 alb; float gold; vec3 nj; float glass; float metal; vec3 w; };
+
+// a ground of gold tesserae: each a little lighter or darker than the next, dark joints between; uv in metres
+void tesserae(inout Mat m, vec2 uv, vec3 n, float t, float depth){
+  float cell = max(0.045, 0.0019 * t);
+  vec2 g = uv / cell, i = floor(g), f = fract(g);
+  float id = hash(i), id2 = hash(i + 19.7);
+  float joint = smoothstep(0.0, 0.14, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
+  m.alb = lin(0.80, 0.56, 0.20) * (0.4 + 0.6 * id) * mix(0.4, 1.0, joint) * depth;
+  m.gold = 1.0;
+  m.nj = normalize(n + 0.42 * (vec3(id, id2, hash(i + 41.3)) - 0.5));
+}
+// gold leaf on carved ornament: rib is the carving's own rhythm (0 in a hollow, 1 on a crest)
+void gilt(inout Mat m, vec3 n, float rib){
+  m.alb = lin(0.82, 0.60, 0.22) * (0.2 + 0.4 * rib);
+  m.gold = 0.8;
+  m.nj = normalize(n + vec3(0.0, 0.0, 0.5 * (rib - 0.5)));
+}
+
+Mat material(vec3 p, vec3 n, float t){
+  Mat m;
+  m.gold = 0.0; m.nj = n; m.glass = 0.0; m.metal = 0.0; m.w = vec3(0.0);
+  vec3 cream = lin(0.78, 0.74, 0.65), pale = lin(0.76, 0.78, 0.77), blue = lin(0.20, 0.46, 0.55);
+  vec3 grey = lin(0.36, 0.33, 0.29);
   float r = length(p.xy);
-  if (p.z > 52.4 && p.z < 55.1 && r < 19.45 && rail(p) < 0.05) { metal = 1.0; return lin(0.30, 0.25, 0.18); }
+  float a = atan(p.x, p.y);
+  m.alb = cream;
+  if (p.z > 52.4 && p.z < 55.1 && r < 19.45 && rail(p) < 0.05) { m.metal = 1.0; m.alb = lin(0.30, 0.25, 0.18); return m; }
   if (p.z < 47.03) {
     if (p.z > 31.5) {
       if (oct(p.xy, 0.0) < -0.03) {
-        // a pendentive: dull gold; its roundel a dark blue-grey field in a gilt ring
-        float a = atan(p.x, p.y);
+        // a pendentive: gold mosaic; its roundel (28 ft across) a blue-grey field in a gilt ring. The figure is not drawn.
         float da = mod(a - PI * 0.25, PI * 0.5);
         da = da > PI * 0.25 ? da - PI * 0.5 : da;
         float e = length(vec2(r * sin(da) / 3.6, (p.z - 41.0) / 5.3));
-        vec3 c = goldDeep;
-        c = mix(c, gold, smoothstep(1.2, 1.16, e));
-        c = mix(c, lin(0.17, 0.25, 0.31), smoothstep(1.0, 0.97, e));
-        return c;
+        tesserae(m, vec2(a * r, p.z), n, t, 0.8);
+        if (e < 1.18 && e > 1.0) gilt(m, n, 0.5 + 0.5 * sin(e * 90.0));
+        if (e < 1.0) { m.alb = lin(0.17, 0.25, 0.31) * (0.8 + 0.4 * hash(floor(vec2(a * r, p.z) / 0.12))); m.gold = 0.15; }
+        return m;
       }
-      return goldDeep * 0.8; // the arms' vaults and the arches' soffits: gilded coffers, taken as one dull gold
+      // the arms' vaults and the arches' soffits: gilded coffers (IMG_1763 shows them; their pattern is simplified here
+      // to one square coffer, a rosette in each)
+      vec2 q2 = abs(p.xy);
+      float al = max(q2.x, q2.y), la = min(q2.x, q2.y);
+      // the wall over each arch, between two pendentives: the same mosaic
+      if (al < 21.2) { tesserae(m, vec2(a * r, p.z), n, t, 0.8); return m; }
+      vec2 cf = vec2(atan(la, max(p.z - 33.6, 0.0)) * 12.3, al) / 2.46;
+      vec2 cg = abs(fract(cf) - 0.5);
+      float inset = 0.5 - max(cg.x, cg.y);
+      if (inset < 0.09) { gilt(m, n, 0.45 + 0.4 * smoothstep(0.0, 0.03, inset) * smoothstep(0.09, 0.06, inset)); m.nj = normalize(n + 0.25 * (vec3(hash(floor(cf * 40.0)), hash(floor(cf * 40.0) + 5.0), hash(floor(cf * 40.0) + 9.0)) - 0.5)); }
+      else { m.alb = lin(0.34, 0.23, 0.10); m.gold = 0.3; }
+      return m;
     }
-    if (p.z > 25.6) return mix(grey, cream, 0.4);
-    return grey;
+    m.alb = p.z > 25.6 ? mix(grey, cream, 0.4) : grey;
+    return m;
   }
-  if (p.z < 53.4) return (p.z > 49.1 && p.z < 50.97 && r > 20.6) ? gold : cream;
-  if (p.z < 57.4) return mix(cream, grey, 0.3);
-  if (p.z > 72.7) return atticC;
-  w = winLocal(p);
-  if (w.x > 23.8 && abs(w.y) < 1.5 && p.z > 61.38 && p.z < 66.39) { glass = 1.0; return vec3(1.0); }
-  if (w.x > 21.68) return mix(cream, grey, 0.2);
-  if (p.z > 70.7) return (p.z > 71.3 && p.z < 71.95) ? mix(cream, gold, 0.6) : cream;
+  if (p.z < 53.4) {
+    // the ring over the pendentives: the frieze's gold mosaic ground and its inscription between two gilt beads
+    if (r > 20.6 && p.z > 48.98 && p.z < 51.09) {
+      if (p.z < 49.12 || p.z > 50.95) { gilt(m, n, 0.5 + 0.5 * sin(a * r * 14.0)); return m; }
+      tesserae(m, vec2(a * r, p.z), n, t, 1.0);
+      float v = (p.z - 49.12) / 1.83;
+      float ink = texture(uText, vec2(a / (2.0 * PI), v)).r;
+      m.alb = mix(m.alb, lin(0.10, 0.30, 0.40) * 0.55, ink);
+      m.gold *= 1.0 - smoothstep(0.15, 0.5, ink);
+      return m;
+    }
+    if (n.z > 0.7) m.alb = mix(cream, grey, 0.55);
+    return m;
+  }
+  if (p.z < 57.4) { m.alb = n.z > 0.7 ? mix(cream, grey, 0.6) : mix(cream, grey, 0.2); return m; }
+  if (p.z > 72.7) {
+    vec3 w = winLocal(p);
+    if (p.z < 76.0) {
+      // the attic: over each window a panel of gold-ground mosaic in a stone frame (the bust in it is not drawn)
+      float px = abs(w.y), pz = p.z - 74.35;
+      if (px < 2.5 && abs(pz) < 1.25 && r > 21.5) {
+        tesserae(m, vec2(a * r, p.z), n, t, 0.9);
+        float edge = min(2.5 - px, 1.25 - abs(pz));
+        if (edge < 0.16) gilt(m, n, 0.5 + 0.5 * sin((px + pz) * 40.0));
+        else if (length(vec2(px / 1.5, pz / 0.95)) < 1.0) { m.alb *= 0.42; m.gold = 0.35; }
+      }
+      return m;
+    }
+    // the dome: sixteen ribs over the pilasters, each with a blue band of gold stars; gold-ground mosaic between
+    float u;
+    pilasters(vec3(p.xy, 64.0), u);
+    float shrink = clamp(1.0 - (p.z - 76.0) / 40.0, 0.2, 1.0);
+    if (abs(u) < 1.7 * shrink) {
+      if (abs(u) < 0.7 * shrink) {
+        m.alb = blue * 0.8;
+        vec2 st = vec2(u, mod(p.z, 1.3) - 0.65);
+        if (length(st) < 0.2) gilt(m, n, 1.0);
+      } else if (abs(u) > 1.45 * shrink || abs(u) < 0.9 * shrink) gilt(m, n, 0.7);
+      return m;
+    }
+    tesserae(m, vec2(a * r, p.z), n, t, 0.75);
+    return m;
+  }
+  vec3 w = winLocal(p);
+  m.w = w;
+  if (w.x > 23.8 && abs(w.y) < 1.5 && p.z > 61.38 && p.z < 66.39) { m.glass = 1.0; m.alb = vec3(1.0); return m; }
+  if (w.x > 21.68) { m.alb = mix(cream, grey, 0.12); return m; }
+  if (p.z > 70.7) {
+    // the entablature: travertine, its frieze gilded ornament, a gilt bead under the cornice
+    if (p.z > 71.3 && p.z < 71.95) gilt(m, n, 0.5 + 0.5 * sin(a * r * 9.0) * sin((p.z - 71.3) * 9.6));
+    else if (p.z < 70.84 || (p.z > 72.12 && p.z < 72.25)) gilt(m, n, 0.5 + 0.5 * sin(a * r * 26.0));
+    return m;
+  }
   float u;
   float dp = pilasters(p, u);
-  if (dp < 0.05) return p.z > 69.6 ? gold : cream;
-  if (abs(u) < 0.26 && r > 21.5) return blue;
-  return cream;
+  if (dp < 0.05) {
+    if (p.z > 69.6) {
+      // a Corinthian capital, gilded: two rows of leaves and the volutes, as a rhythm of crests and hollows
+      float row = fract((p.z - 69.6) / 0.42);
+      gilt(m, n, (0.35 + 0.65 * abs(sin(u * 17.0 + floor((p.z - 69.6) / 0.42) * 1.57))) * (0.55 + 0.45 * row));
+    } else if (p.z < 58.2) m.alb = cream;
+    else m.alb = pale;
+    return m;
+  }
+  if (abs(u) < 0.26 && r > 21.5) { m.alb = blue; return m; }
+  return m;
 }
 
 // the sun on the inside of a window's own opening (its sill and one jamb)
@@ -296,70 +387,106 @@ float tunnelSun(vec3 q, float k){
   return lit;
 }
 
-vec3 shade(vec3 p, vec3 n){
-  float glass, metal;
-  vec3 w;
-  vec3 alb = stone(p, glass, metal, w);
-  if (glass > 0.5) {
+uniform vec4 uLight;   // how strong: the windows' daylight on stone, the light thrown back from a landing, the glow of a shaft on the stone near it, the dark's own floor
+
+// part 0: what does not change with the sun (the windows' daylight as on a dull day, the glass, the dark's floor);
+// part 1: what the sun adds (the windows toward it brighter, its light where it lands, the light thrown back, the
+// shafts' glow on the stone); part 2: both
+vec3 shade(vec3 p, vec3 n, vec3 rd, float t, int part){
+  Mat m = material(p, n, t);
+  vec3 w = m.w;
+  if (m.glass > 0.5) {
     // the glazing: daylight, brighter toward the sun, with its bars (four uprights, six cross bars)
     float b = PI * 0.5 + w.z * PI / 8.0;
     float toward = pow(max(cos(b - uSunB), 0.0), 2.0);
     float gx = abs(fract((w.y / 3.04 + 0.5) * 5.0 + 0.5) - 0.5) * 3.04 / 5.0;
     float gz = abs(fract((p.z - 61.35) / 5.07 * 7.0 + 0.5) - 0.5) * 5.07 / 7.0;
-    float bar = 1.0 - 0.5 * max(smoothstep(0.07, 0.02, gx), smoothstep(0.06, 0.015, gz));
-    return mix(SKYC, vec3(1.0, 0.98, 0.94), toward) * (4.0 + 8.0 * toward) * bar;
+    float bar = 1.0 - 0.5 * max(smoothstep(0.04, 0.012, gx), smoothstep(0.036, 0.01, gz));
+    // the panes are not even: old glass, a little darker toward the foot
+    float pane = 0.9 + 0.1 * hash(floor(vec2((w.y / 3.04 + 0.5) * 5.0, (p.z - 61.35) / 5.07 * 7.0)) + w.z * 7.0);
+    float k = bar * pane * (0.8 + 0.2 * smoothstep(61.35, 64.0, p.z));
+    vec3 dull = SKYC * (2.6 * k);
+    vec3 full = mix(SKYC, vec3(1.0, 0.98, 0.94), toward) * ((2.6 + 6.0 * toward) * k);
+    return part == 0 ? dull : part == 1 ? full - dull : full;
   }
   float ao = 1.0;
   for (int i = 1; i <= 4; i++) {
     float h = 0.09 * float(i * i);
     ao *= clamp(0.3 + 0.7 * map(p + n * h) / h, 0.0, 1.0);
   }
-  vec3 L = vec3(0.0);
-  // the sixteen windows' daylight on the stone across from them
+  vec3 L0 = vec3(0.0), S0 = vec3(0.0), L1 = vec3(0.0), S1 = vec3(0.0);
+  vec3 nj = m.nj;
+  // the sixteen windows' daylight: strong beside each opening, all but gone across the drum. On gold each window
+  // also shows as itself, small and bright, wherever a tessera happens to face the right way.
   for (int k = 0; k < 16; k++) {
     float b = PI * 0.5 + float(k) * PI / 8.0;
     vec3 er = vec3(sin(b), cos(b), 0.0);
     vec3 l = 21.9 * er + vec3(0.0, 0.0, 63.4) - p;
     float d2 = dot(l, l);
     l *= inversesqrt(d2);
-    float toward = 1.0 + 1.5 * pow(max(cos(b - uSunB), 0.0), 3.0);
-    L += SKYL * (toward * max(dot(n, l), 0.0) * max(dot(l, er), 0.0) * 4.1 / (d2 + 8.0));
+    float more = 1.5 * pow(max(cos(b - uSunB), 0.0), 3.0);
+    float face = max(dot(l, er), 0.0);
+    float e = face * uLight.x / (d2 + 6.0);
+    vec3 dl = SKYL * (e * max(dot(n, l), 0.0)), ds = vec3(0.0);
+    if (m.gold > 0.0) {
+      float nh = max(dot(nj, normalize(l - rd)), 0.0);
+      ds = SKYL * (e * (70.0 * pow(nh, 70.0) + 3.0 * pow(nh, 5.0)) + 0.6 * face * pow(nh, 220.0));
+    }
+    L0 += dl; S0 += ds;
+    L1 += dl * more; S1 += ds * more;
   }
   bool inWin = p.z > 57.4 && p.z < 72.7 && w.x > 21.68;
-  if (inWin) L += mix(SKYL, SKYC, 0.6) * (0.05 + 0.5 * smoothstep(21.7, 23.9, w.x));
-  // the sun: where a shaft lands, and inside the openings it comes through
-  float sun = 0.0;
-  for (int i = 0; i < 4; i++) {
-    if (uBeamGeo[i].w < 0.5) continue;
-    vec3 c = beamAt(p, i);
-    if (c.z < 0.3) continue;
-    float sh = beamShape(c, i);
-    if (sh < 0.002) continue;
-    float reach = beamReach(c, i);
-    sun += sh * beamBars(c, i) * (1.0 - smoothstep(reach + 0.5, reach + 1.2, c.z));
+  if (inWin) L0 += SKYC * (0.02 + 0.42 * smoothstep(21.7, 23.9, w.x));
+  L0 += vec3(0.024, 0.017, 0.010) * uLight.w * (0.55 + 0.45 * n.z);
+  if (part >= 1) {
+    // the sun: where a shaft lands, and inside the openings it comes through
+    float sun = 0.0;
+    for (int i = 0; i < 4; i++) {
+      if (uBeamGeo[i].w < 0.5) continue;
+      vec3 c = beamAt(p, i);
+      if (c.z < 0.3) continue;
+      float sh = beamShape(c, i);
+      if (sh < 0.002) continue;
+      float reach = beamReach(c, i);
+      sun += sh * beamBars(c, i) * (1.0 - smoothstep(reach + 0.5, reach + 1.2, c.z));
+    }
+    if (inWin) sun = max(sun, tunnelSun(vec3(w.x, w.y, p.z), w.z));
+    sun = min(sun, 1.0);
+    L1 += SUNC * (9.0 * sun * max(dot(n, -uSun), 0.0));
+    if (m.gold > 0.0) S1 += SUNC * (30.0 * sun * pow(max(dot(nj, normalize(-uSun - rd)), 0.0), 30.0));
+    for (int i = 0; i < 4; i++) {
+      if (uBeamGeo[i].w < 0.5) continue;
+      vec4 R = uBeamRect[i];
+      float reach = texture(uShadow, vec2((float(i) + 0.5) * 0.25, 0.5)).r;
+      float area = (R.y - R.x) * (R.w - R.z);
+      // the light thrown back from the landing
+      vec3 l = uBeamMid[i] + (reach - 0.8) * uSun - p;
+      float d2 = dot(l, l);
+      l *= inversesqrt(d2);
+      float e = area * uLight.y / (d2 + 10.0);
+      L1 += SUNC * vec3(1.0, 0.86, 0.66) * (e * (0.25 + 0.75 * max(dot(n, l), 0.0)));
+      if (m.gold > 0.0) { float nh = max(dot(nj, normalize(l - rd)), 0.0); S1 += SUNC * (e * (40.0 * pow(nh, 50.0) + 1.9 * pow(nh, 3.0))); }
+      // from the sunlit sill and jamb of the window it came through
+      l = uBeamMid[i] - p;
+      d2 = dot(l, l);
+      l *= inversesqrt(d2);
+      e = area * 0.3 * uLight.y / (d2 + 5.0);
+      L1 += SUNC * (e * max(dot(n, l), 0.0));
+      // and the shaft's own glow on the stone it passes: the lit air nearest this point
+      float s = clamp(dot(p - uBeamMid[i], uSun), 0.0, reach);
+      l = uBeamMid[i] + s * uSun - p;
+      d2 = dot(l, l);
+      l *= inversesqrt(d2);
+      e = area * uLight.z / (d2 + 7.0);
+      L1 += SUNC * (e * (0.2 + 0.8 * max(dot(n, l), 0.0)));
+      if (m.gold > 0.0) { float nh = max(dot(nj, normalize(l - rd)), 0.0); S1 += SUNC * (e * (40.0 * pow(nh, 50.0) + 1.9 * pow(nh, 3.0))); }
+    }
   }
-  if (inWin) sun = max(sun, tunnelSun(vec3(w.x, w.y, p.z), w.z));
-  L += SUNC * (9.0 * min(sun, 1.0) * max(dot(n, -uSun), 0.0));
-  // the light thrown back from each landing
-  for (int i = 0; i < 4; i++) {
-    if (uBeamGeo[i].w < 0.5) continue;
-    vec4 R = uBeamRect[i];
-    float reach = texture(uShadow, vec2((float(i) + 0.5) * 0.25, 0.5)).r;
-    vec3 l = uBeamMid[i] + (reach - 0.8) * uSun - p;
-    float d2 = dot(l, l);
-    l *= inversesqrt(d2);
-    float area = (R.y - R.x) * (R.w - R.z);
-    L += SUNC * vec3(1.0, 0.86, 0.66) * (area * 0.55 * (0.25 + 0.75 * max(dot(n, l), 0.0)) / (d2 + 10.0));
-    // and from the sunlit sill and jamb of the window it came through
-    l = uBeamMid[i] - p;
-    d2 = dot(l, l);
-    l *= inversesqrt(d2);
-    L += SUNC * (area * 0.16 * max(dot(n, l), 0.0) / (d2 + 5.0));
-  }
-  L += vec3(0.024, 0.017, 0.010) * (0.55 + 0.45 * n.z);
-  vec3 c = alb * L * ao;
-  if (metal > 0.5) c += SKYC * 0.012 * pow(max(n.z, 0.0), 2.0);
-  return c;
+  vec3 gold = lin(1.0, 0.80, 0.42) * m.gold;
+  vec3 c0 = (m.alb * L0 + gold * S0) * ao;
+  if (m.metal > 0.5) c0 += SKYC * 0.012 * pow(max(n.z, 0.0), 2.0);
+  vec3 c1 = (m.alb * L1 + gold * S1) * ao;
+  return part == 0 ? c0 : part == 1 ? c1 : c0 + c1;
 }
 
 // the shafts: sunlight scattered toward the eye by the air along the view ray, beam by beam
@@ -407,34 +534,67 @@ void main(){
     vec3 rd = normalize(uFwd * uFrame.z + uRight * (px.x - uFrame.x) + uUp * (uFrame.y - px.y));
     float t = 0.02;
     bool hit = false;
-    for (int n = 0; n < 190; n++) {
-      float d = map(uEye + rd * t);
-      if (d < 0.0012 * t + 0.0015) { hit = true; break; }
-      t += d * 0.9;
-      if (t > 170.0) break;
+    if (uUseDepth == 1) {
+      // the distance to stone is already known for this pixel (the dust's depth map: same size, same rays)
+      t = texelFetch(uDepthIn, ivec2(fc), 0).r;
+      hit = t < 169.0;
+    } else {
+      for (int n = 0; n < 190; n++) {
+        float d = map(uEye + rd * t);
+        if (d < 0.0012 * t + 0.0015) { hit = true; break; }
+        t += d * 0.9;
+        if (t > 170.0) break;
+      }
     }
     if (uDepth == 1) { depth += t; continue; }
     vec3 c = vec3(0.0);
     if (hit) {
       vec3 p = uEye + rd * t;
-      c = shade(p, normalAt(p, 0.003 + 0.0012 * t));
+      c = shade(p, normalAt(p, 0.003 + 0.0012 * t), rd, t, uPart);
     }
-    c += shafts(rd, t, fract(ign(fc) + 0.61803 * float(si)));
+    if (uPart >= 1) c += shafts(rd, t, fract(ign(fc) + 0.61803 * float(si)));
     col += c;
   }
   if (uDepth == 1) { o = vec4(depth / float(uSamples), 0.0, 0.0, 1.0); return; }
   col /= float(uSamples);
-  // the halo round each blown window (as in the photograph)
-  vec2 at = vec2(fc.x, uRes.y - fc.y);
-  for (int k = 0; k < 16; k++) {
-    vec4 W = uWin[k];
-    if (W.z <= 0.0) continue;
-    vec2 d = (at - W.xy) / W.w;
-    col += SKYC * (W.z / pow(1.0 + dot(d, d), 1.7));
+  if (uPart >= 1) {
+    // the halo round each blown window (as in the photograph)
+    vec2 at = vec2(fc.x, uRes.y - fc.y);
+    for (int k = 0; k < 16; k++) {
+      vec4 W = uWin[k];
+      if (W.z <= 0.0) continue;
+      vec2 d = (at - W.xy) / W.w;
+      col += SKYC * (W.z / pow(1.0 + dot(d, d), 1.7));
+    }
   }
-  col = 1.0 - exp(-col * uGain);
+  if (uPart < 2) { o = vec4(col, 1.0); return; }
+  col *= uGain;
+  col = col * col / (col + 0.007);
+  col = 1.0 - exp(-col);
   col = pow(col, vec3(1.0 / 2.2));
   col += (hash(fc) + hash(fc + 17.31) - 1.0) / 255.0;
+  o = vec4(col, 1.0);
+}`;
+
+/** While the sun moves: a tile's own stone (what the sun does not change, sharp) plus the sun's part at half size. */
+export const MIX_FS =
+  HEAD +
+  `
+uniform sampler2D uBase;
+uniform sampler2D uSunTex;
+uniform vec4 uPart;
+uniform vec2 uRes;
+uniform float uGain;
+out vec4 o;
+float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+void main(){
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec3 col = texture(uBase, uv).rgb + texture(uSunTex, mix(uPart.xy, uPart.zw, uv)).rgb;
+  col *= uGain;
+  col = col * col / (col + 0.007);
+  col = 1.0 - exp(-col);
+  col = pow(col, vec3(1.0 / 2.2));
+  col += (hash(gl_FragCoord.xy) + hash(gl_FragCoord.xy + 17.31) - 1.0) / 255.0;
   o = vec4(col, 1.0);
 }`;
 
@@ -458,7 +618,9 @@ uniform vec4 uPuff[8];   // where the pointer stirred the air: x, y (css px), ag
 uniform vec4 uRest;      // where the pointer rests: x, y, how settled (0 to 1), radius (css px)
 uniform float uAmount;   // this set's share (two sets cross while the sun moves)
 uniform float uStir;     // 1 moving, 0 stopped: scales what the pointer does
+uniform float uKind;     // 0: dust. 1: glints, points fixed on the gold that catch a window as the clock runs
 out vec2 vLook;          // brightness, radius (canvas px)
+out vec3 vCol;
 
 void main(){
   float T = uTime;
@@ -468,8 +630,37 @@ void main(){
     + (0.3 + 0.45 * aSeed.y) * vec3(sin(T * w1 + s.x), cos(T * w1 * 0.83 + s.y), 0.7 * sin(T * w1 * 0.71 + s.z))
     + (0.8 + 0.9 * aSeed.z) * vec3(sin(T * w2 + s.y * 1.7), sin(T * w2 * 1.13 + s.z * 1.3), 0.45 * cos(T * w2 * 0.9 + s.x * 2.1));
   vLook = vec2(0.0);
+  vCol = vec3(1.0);
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   gl_PointSize = 1.0;
+  if (uKind > 0.5) {
+    // a glint: a tessera or a crest of gilding that turns a window's light to the eye for a moment. Where and how
+    // often is drawn, not computed; it is brighter where a shaft passes close.
+    vec3 g = aHome - uEye;
+    float gd = length(g);
+    float ga = dot(g, uFwd);
+    if (ga < 0.3) return;
+    vec2 gat = vec2(uFrame.x + uFrame.z * dot(g, uRight) / ga, uFrame.y - uFrame.z * dot(g, uUp) / ga);
+    if (gat.x < -4.0 || gat.y < -4.0 || gat.x > uView.x + 4.0 || gat.y > uView.y + 4.0) return;
+    if (gd > texture(uDepthTex, vec2(gat.x / uView.x, 1.0 - gat.y / uView.y)).r + 0.45) return;
+    float near = 0.0;
+    for (int i = 0; i < 4; i++) {
+      if (uBeamGeo[i].w < 0.5) continue;
+      vec3 c = beamAt(aHome, i);
+      vec4 R = uBeamRect[i];
+      vec2 off = vec2(c.x - clamp(c.x, R.x, R.y), c.y - clamp(c.y, R.z, R.w));
+      near += step(0.0, c.z) * 9.0 / (dot(off, off) + 9.0);
+    }
+    float wink = pow(0.5 + 0.5 * sin(T * (0.22 + 0.5 * aSeed.x) + s.y), 14.0);
+    float gb = (0.25 + 1.1 * min(near, 1.5)) * wink * (0.35 + 0.65 * aSeed.z) * uAmount;
+    if (gb < 0.01) return;
+    float gs = clamp((0.7 + 0.6 * aSeed.w) * pow(30.0 / gd, 0.4), 0.6, 1.5) * uPx;
+    vLook = vec2(gb * min(1.0, gs * gs), max(gs, 1.0) * 0.5);
+    vCol = mix(vec3(1.0, 0.74, 0.36), vec3(1.0, 0.90, 0.66), aSeed.y);
+    gl_PointSize = gs < 1.4 ? 1.0 : ceil(gs) + 1.0;
+    gl_Position = vec4((gat.x - uTile.x) / uTile.z * 2.0 - 1.0, 1.0 - (gat.y - uTile.y) / uTile.w * 2.0, 0.0, 1.0);
+    return;
+  }
   // where it is in the frame
   vec3 d = p - uEye;
   float ahead = dot(d, uFwd);
@@ -525,6 +716,8 @@ void main(){
   float size = clamp((0.55 + 0.75 * aSeed.y * aSeed.w) * pow(16.0 / dist, 0.55), 0.42, 1.7) * uPx;
   if (b < 0.004) return;
   vLook = vec2(b * min(1.0, size * size), max(size, 1.0) * 0.5);
+  // warm in the sun, a few paler: dust is not one colour
+  vCol = mix(vec3(1.0, 0.84, 0.58), vec3(1.0, 0.97, 0.90), aSeed.x * aSeed.x);
   gl_PointSize = size < 1.4 ? 1.0 : ceil(size) + 1.0;
   gl_Position = vec4((at.x - uTile.x) / uTile.z * 2.0 - 1.0, 1.0 - (at.y - uTile.y) / uTile.w * 2.0, 0.0, 1.0);
 }`;
@@ -543,6 +736,7 @@ export const MOTE_FS =
   HEAD +
   `
 in vec2 vLook;
+in vec3 vCol;
 out vec4 o;
 void main(){
   float a = vLook.x;
@@ -551,5 +745,5 @@ void main(){
     a *= clamp(vLook.y + 0.5 - d, 0.0, 1.0);
   }
   a = min(a, 1.0);
-  o = vec4(vec3(1.0, 0.94, 0.82) * a, a * 0.4);
+  o = vec4(vCol * a, a * 0.4);
 }`;

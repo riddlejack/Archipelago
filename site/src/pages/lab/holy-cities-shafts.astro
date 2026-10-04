@@ -1,8 +1,9 @@
 ---
 // Lab: Holy Cities, the light inside St Peter's dome. The ground of the room's dome section and, stopped, of
 // 21 April, alone: the dome section's rows as the room shows them (one band of the ground between the first row and
-// the full-width photograph), then 21 April's label and its two rows on the same light, the sun moved to its place for
-// those frames, every mote stopped as the label rises to the middle of the window. Under that label this page adds a
+// the full-width photograph), the sun standing at the minute of whichever photograph is the active one, then 21 April's
+// label and its two rows on the same light, the sun moved to its place for those frames, every mote stopped as the
+// label rises to the middle of the window. Under that label this page adds a
 // second band (the room's decision 12 gives each part one), so the stopping is seen before the photographs cover it.
 // The scene is photography/holy-cities/_shafts.ts (sources and what is estimated: _shafts-data.ts); this page supplies
 // its host, the suns (computed here, at build, from _sun-table.ts), the active photograph, the stillness and the boxes
@@ -106,18 +107,24 @@ const stopped = april.rows[0].cells[0].p.id;
 
         <footer class="colophon">
           <p>
-            Lab notes. The light is drawn live in JavaScript and computed, not recorded: the sun stands where it stood at St Peter’s at the minute
-            of my photograph of the dome from below (14 April 2025, 10:38) and, from the second label down, at the minute of the first photograph of
-            21 April 2025 (11:51).
+            Lab notes. The light is drawn live in JavaScript and computed, not recorded: the sun stands where it stood at St Peter’s at the corrected
+            minute of the photograph in view (14 April 2025, from 11:47), moves slowly to the next one’s, and from the second label down stands at the
+            minute of the first photograph of 21 April 2025 (11:51), where everything stops.
           </p>
           <p>
             Which windows it comes through, how much of each opening its rays clear, the shafts’ slope and where they land follow from that and from
-            the drum as Letarouilly’s 1882 plates measure it. The view is from the inside gallery, 175 ft above the floor, through a wide lens.
+            the drum as Letarouilly’s 1882 plates measure it. The view is from the inside gallery, 175 ft above the floor, looking east-south-east with
+            the camera level. At these hours the shafts land on the floor and at the foot of the north-west pier, 150 to 175 ft below the gallery and
+            out of the frame; what shows of that is the light thrown back up onto the gold.
+          </p>
+          <p>
+            The lettering round the frieze is the inscription that is there, set at an even pitch in a system typeface; where round the drum it begins
+            is a guess. The gold is drawn as plain tesserae in colours taken from my photograph of the dome from below; the pendentives’ figures, the
+            vaults’ true coffering and all sculpture are left out.
           </p>
           <p>
             Estimated: the windows’ jambs, the buttresses outside, the crossing below the drum, the gallery’s rail and the glazing bars. Drawn, not
-            measured: the dust, how bright it makes a shaft, and the strength of the light on the stone. Left out: the mosaics, the lettering, the
-            sculpture and the baldacchino.
+            measured: the dust, how bright it makes a shaft, the glints on the gold, and how strongly light is thrown back from where a shaft lands.
           </p>
         </footer>
       </div>
@@ -139,10 +146,27 @@ const stopped = april.rows[0].cells[0].p.id;
         const r = el.getBoundingClientRect();
         return { left: r.left + scrollX, top: r.top + scrollY, right: r.right + scrollX, bottom: r.bottom + scrollY };
       };
+      // the active photograph, as the room names it: the one showing most of itself in the window (the first of equals)
+      const figures = [...document.querySelectorAll<HTMLElement>('#st-peters-dome figure[data-photo]')];
+      const active = (): string => {
+        let best = '';
+        let most = 0.04 * innerWidth * innerHeight;
+        for (const f of figures) {
+          const r = f.getBoundingClientRect();
+          const area = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+          if (area > most) {
+            most = area;
+            best = f.dataset.photo!;
+          }
+        }
+        if (best) last = best;
+        return last;
+      };
+      let last = room.dataset.first!;
       const shafts = mountShafts(host, {
-        // the dome's light until 21 April's label is 0.4 of a screen under the window (the dome's band has gone up
-        // behind the photographs by then), then that day's: the sun moves on its own clock as the dust begins to slow
-        photo: () => (label.getBoundingClientRect().top < 1.4 * innerHeight ? room.dataset.stopped! : room.dataset.first!),
+        // each photograph's own minute while it is the active one (the opener's, 10:38, before the first); from when
+        // 21 April's label is 0.4 of a screen under the window, that day's first photograph's, and it stays there
+        photo: () => (label.getBoundingClientRect().top < 1.4 * innerHeight ? room.dataset.stopped! : active()),
         suns,
         // 21 April's label rising from a third of a screen under the window to its middle: 0.85 of a screen of scroll
         stillness: () => stillnessOf(label),
@@ -152,6 +176,7 @@ const stopped = april.rows[0].cells[0].p.id;
           return { top: r.top, bottom: r.bottom };
         },
         rail: () => rail.getBoundingClientRect().width,
+        mask: () => extent,
         feedGovernor: true,
       });
       (window as unknown as { __shafts: typeof shafts }).__shafts = shafts;
@@ -207,6 +232,11 @@ const stopped = april.rows[0].cells[0].p.id;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: #a8a39a;
+  }
+  /* the stretch the ground runs behind: its own stacking context, so the module's gutter strips sit under the photographs */
+  [data-ground-extent] {
+    position: relative;
+    z-index: 0;
   }
   .photo {
     margin: 0;

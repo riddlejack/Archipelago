@@ -3,12 +3,14 @@
 // inside gallery where the visit to the dome passes. Lab page: /lab/holy-cities-shafts/.
 //
 //   mountShafts(host, {
-//     photo: () => string,        // the active photograph's id: the sun stands where it stood at that minute
+//     photo: () => string,        // the active photograph's id: the sun stands where it stood at that minute, and
+//                                 // eases to the next one's over seven seconds on its own clock
 //     suns: { [id]: { azimuth, altitude } },   // from _sun-table.ts, computed at build and passed as JSON
 //     stillness: () => number,    // 0 moving to 1 stopped (the page decides: 21 April's label rising to mid-screen)
 //     clear: () => ShaftsRect[],  // the photographs' boxes, document px: the pointer does nothing over them
 //     extent: () => ({ top, bottom }),          // the ground's stretch of the page, document px
 //     rail: () => number,         // the rail column's width at the window's left, css px (0: none)
+//     mask?: () => HTMLElement,   // where the gutters between photographs are closed (see ShaftsOptions)
 //     feedGovernor?: boolean,     // true where no room loop reports frames to the governor (the lab page)
 //     reducedMotion?: boolean,
 //   })
@@ -27,25 +29,39 @@
 // dust drifts and turns, the strength of the windows' daylight on the stone and of the light thrown back from a
 // landing, and the haloes round the windows (after IMG_1763's blown windows).
 //
-// THE VIEW. From the inside gallery, 175 ft above the floor, on its west side, looking east-north-east across the
-// drum and a little down through a wide lens (plain perspective, so a straight shaft is straight): the far windows
-// across the top, the sun's windows to the right, the well of the crossing below. The baldacchino (not drawn) falls
-// below the frame. The rail column looks along the near wall, under the windows there.
+// THE VIEW. From the inside gallery, 175 ft above the floor, on its west-north-west side, looking east-south-east
+// across the drum with the camera level (uprights stay upright; plain perspective, so a straight shaft is straight):
+// the far windows across the top, the frieze with its inscription and the pendentives' gold under the gallery
+// opposite, the well of the crossing below. The frame's left third looks along the near wall, whose own windows are
+// overhead: the rail column and the section labels have no window behind them. The baldacchino (not drawn) falls
+// below the frame. NO FOOTPRINT IS IN THE FRAME, and from the gallery none can be at these hours: with the sun 53 to
+// 58 degrees up the shafts land on the floor and the foot of the north-west pier, 150 to 175 ft under the gallery and
+// under the viewer's own side (the landings are listed by info().beams). What shows of a landing is its light thrown
+// back up onto the gold of the pendentive and the north arm's vault at the frame's lower left.
+//
+// THE LOOK (second round). Dark first: plain stone is lit only beside an opening, where the sun falls, by the light
+// thrown back from a landing and by the glow of a shaft passing close, and a toe in the tone curve takes what is
+// nearly dark to dark. Gold answers differently: each tessera or crest of gilding shows a window as a small bright
+// glint when it happens to face the right way, so the frieze, the pendentives and the vaults' coffer ribs glitter
+// where plain stone is black. A second set of points fixed on the gold winks on the dust's clock (and stops with it).
 //
 // HOW. One WebGL2 context on an OffscreenCanvas draws everything; what it draws is handed to plain canvases as
 // bitmaps: up to four tiles over the window, each at most 2.5 megapixels, so the whole is at the screen's own
-// resolution. The ground (stone, light, shafts) is static for a given sun: each tile's is drawn once into a texture,
-// in bands over a few frames (a half-size frame stands in until then, and while the sun moves from one photograph's
-// minute to the next). Each frame a tile is its ground copied across and the dust drawn over it as points; the
-// dust's motion is a function of one clock, so stopping the clock stops every mote where it is. STOPPED (stillness
-// 1, reduced motion, or the governor's last tier): nothing is drawn again and no animation loop runs. A tile wholly
-// behind photographs is not redrawn.
+// resolution. The ground is static for a given sun: each tile's is drawn once into a texture, in bands over a few
+// frames. Each tile also keeps its stone as the sun does not change it (drawn once per size); while the sun moves
+// from one photograph's minute to the next only what the sun adds is drawn again, at half size, and laid over that
+// stone, so the stone stays sharp and only the light is soft. Each frame a tile is its ground copied across and the
+// dust and glints drawn over it as points; their motion is a function of one clock, so stopping the clock stops every
+// mote where it is. STOPPED (stillness 1, reduced motion, or the governor's last tier): nothing is drawn again and no
+// animation loop runs. A tile wholly behind photographs is not redrawn. The gutters between photographs are closed
+// with flat dark strips in the page's own flow (the `mask` option), so no slice of a window shows between two frames.
 //
 // Debug: ?t=12.5 pins the clock; ?photo=<id> pins the sun to that photograph's; ?still=0|1 overrides the stillness;
-// ?tier=0..4 (the governor's).
+// ?tier=0..4 (the governor's); ?view=bearing,r,z,yaw,pitch,focal,cx,cy tries another view (metres and degrees; empty
+// keeps a value); ?light=windows,thrownBack,shaftGlow,floor and ?gain= scale the light.
 import { governor } from '../../../components/room/governor';
-import { COPY_FS, GROUND_FS, MOTE_FS, MOTE_VS, QUAD_VS, SHADOW_FS } from './_shafts-glsl';
-import { AXIS_TURN, RAD, WIN, axes, beamPoint, beams, eye, frame, landingWords, project, travel, windowBearing, type Beam, type Frame } from './_shafts-data';
+import { COPY_FS, GROUND_FS, MIX_FS, MOTE_FS, MOTE_VS, QUAD_VS, SHADOW_FS } from './_shafts-glsl';
+import { AXIS_TURN, FRIEZE, RAD, WIN, setView, axes, beamPoint, beams, eye, frame, landingWords, project, travel, windowBearing, type Beam, type Frame } from './_shafts-data';
 import type { LightContext, LightHandle } from './_light';
 
 export interface ShaftsRect {
@@ -67,6 +83,12 @@ export interface ShaftsOptions {
   clear: () => ShaftsRect[];
   extent: () => { top: number; bottom: number };
   rail?: () => number;
+  /**
+   * Where the gutters between photographs are closed: an element that scrolls with the page, is positioned and makes
+   * its own stacking context (z-index 0 will do), and holds the photographs. Flat dark strips are laid in it under
+   * the photographs, exactly over each 12 px gutter, so no slice of a bright window shows between two photographs.
+   */
+  mask?: () => HTMLElement | null;
   feedGovernor?: boolean;
   reducedMotion?: boolean;
 }
@@ -81,10 +103,13 @@ export interface ShaftsHandle {
 /** At most this many pixels in any one canvas. */
 const CANVAS_PX = 2.5e6;
 /** Seconds the sun takes to move from one photograph's place to the next. */
-const SUN_EASE = 2.6;
+const SUN_EASE = 7;
 /** The clock's reading when the page opens (and under reduced motion): a composed frame. */
 const T0 = 41.0;
+/** The ground's own dark: the box behind the tiles and the strips that close the gutters. */
+const DARK = '#060504';
 const MOTES = [36000, 36000, 18000, 18000, 18000];
+const GLINTS = [9000, 9000, 5000, 5000, 5000];
 
 let stillNow = false;
 /** True while the dome's light is stopped (21 April): other layers of the room hold still with it. */
@@ -178,6 +203,10 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
   const pinT = num('t');
   const pinStill = num('still');
   const pinPhoto = query.get('photo');
+  const list = (name: string, d: number[]) => (query.get(name) ? query.get(name)!.split(',').map((x, i) => (x === '' || !Number.isFinite(Number(x)) ? d[i] : Number(x))) : d);
+  const LIGHT = list('light', [0.11, 2.2, 0.3, 0.0]);
+  const GAIN = num('gain') ?? 1.0;
+  if (query.get('view')) setView(query.get('view')!.split(',').map((x) => (x === '' ? NaN : Number(x))));
   const rmQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const gov = governor();
   const off = (why: string): ShaftsHandle => {
@@ -191,12 +220,13 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
   const gl: WebGL2RenderingContext = made;
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return off('no-float-target');
 
-  let groundP: WebGLProgram, shadowP: WebGLProgram, moteP: WebGLProgram, copyP: WebGLProgram;
+  let groundP: WebGLProgram, shadowP: WebGLProgram, moteP: WebGLProgram, copyP: WebGLProgram, mixP: WebGLProgram;
   try {
     groundP = program(gl, QUAD_VS, GROUND_FS);
     shadowP = program(gl, QUAD_VS, SHADOW_FS);
     moteP = program(gl, MOTE_VS, MOTE_FS);
     copyP = program(gl, QUAD_VS, COPY_FS);
+    mixP = program(gl, QUAD_VS, MIX_FS);
   } catch (e) {
     console.error(e);
     return off('shader');
@@ -205,6 +235,7 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
   const su = uniforms(gl, shadowP);
   const mu = uniforms(gl, moteP);
   const cu = uniforms(gl, copyP);
+  const xu = uniforms(gl, mixP);
 
   const quad = gl.createVertexArray()!;
   gl.bindVertexArray(quad);
@@ -239,12 +270,40 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
   gl.getExtension('OES_texture_float_linear');
   gl.getExtension('OES_texture_half_float_linear');
   const shadow = target(256, 64, true, true);
+  let friezeInk: Uint8ClampedArray | null = null;
+  // the frieze's inscription, drawn once round a strip (source 7 in _shafts-data.ts): letters 1, ground 0
+  const textTex = gl.createTexture()!;
+  {
+    const tc = new OffscreenCanvas(4096, 64);
+    const tx = tc.getContext('2d')!;
+    tx.fillStyle = '#000';
+    tx.fillRect(0, 0, 4096, 64);
+    tx.fillStyle = '#fff';
+    tx.textAlign = 'center';
+    tx.textBaseline = 'alphabetic';
+    tx.font = '500 44px "Trajan Pro", "Cinzel", "Optima", "Palatino Linotype", Palatino, "Times New Roman", serif';
+    const chars = [...FRIEZE];
+    // the texture's foot is the frieze's foot (rows are flipped on upload)
+    chars.forEach((ch, i) => tx.fillText(ch, ((i + 0.5) / chars.length) * 4096, 47));
+    friezeInk = tx.getImageData(0, 0, 4096, 64).data;
+    gl.bindTexture(gl.TEXTURE_2D, textTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, tc);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
   let lowT: Target | null = null; // the whole ground at half size: shown until a tile's own is drawn, and while the sun moves
   let depthT: Target | null = null; // distance to stone, half size: what hides a mote
+  let sunT: Target | null = null; // what the sun adds, half size, linear: laid over each tile's own stone while the sun moves
+  let lowIs: 'all' | 'sun' = 'all'; // which half-size frame is current
 
   // ---- the page's canvases: tiles over the window
   const box = document.createElement('div');
-  box.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;background:#0b0907;';
+  box.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;background:' + DARK + ';';
   host.appendChild(box);
   interface Tile {
     c: HTMLCanvasElement;
@@ -256,6 +315,9 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
     /** its ground, and whether that is drawn for the sun as it stands */
     own: Target;
     baked: boolean;
+    /** its stone as the sun does not change it (linear), and whether that is drawn: once per size */
+    base: Target;
+    based: boolean;
     /** nothing has changed in it since it was last handed over */
     fresh: boolean;
   }
@@ -295,6 +357,7 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
     goal: number;
   }
   let sets: MoteSet[] = [];
+  let glints: MoteSet | null = null;
 
   // the clock: its own, slowed to nothing by the stillness
   let T = pinT ?? T0;
@@ -311,6 +374,7 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
   let dirtyLow = true; // the half-size ground must be drawn again (size or sun changed)
   let dirtyDust = true;
   let bakeAt = 0; // the next band to draw of the tiles' own grounds: tile * BANDS + band
+  let baseAt = 0; // the same for the tiles' sun-less stone
   const BANDS = 8;
   let counts = { frames: 0, grounds: 0, dust: 0, lastMs: 0 };
 
@@ -334,6 +398,7 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
     for (const t of tiles) {
       t.c.remove();
       dropTarget(t.own);
+      dropTarget(t.base);
     }
     tiles = [];
     for (let j = 0; j < g; j++)
@@ -345,10 +410,14 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
         const h = H / g;
         c.style.cssText = `position:absolute;display:block;pointer-events:none;left:${i * w}px;top:${j * h}px;width:${w}px;height:${h}px;`;
         box.appendChild(c);
-        tiles.push({ c, ctx: c.getContext('bitmaprenderer', { alpha: false }) as ImageBitmapRenderingContext, x: i * w, y: j * h, w, h, own: target(tw, th, false, false), baked: false, fresh: false });
+        tiles.push({ c, ctx: c.getContext('bitmaprenderer', { alpha: false }) as ImageBitmapRenderingContext, x: i * w, y: j * h, w, h, own: target(tw, th, false, false), baked: false, base: target(tw, th, true, false), based: false, fresh: false });
       }
     dropTarget(lowT);
     dropTarget(depthT);
+    dropTarget(sunT);
+    sunT = target(Math.max(2, Math.round(W / 2)), Math.max(2, Math.round(H / 2)), true, true);
+    baseAt = 0;
+    lowIs = 'all';
     lowT = target(Math.max(2, Math.round(W / 2)), Math.max(2, Math.round(H / 2)), false, true);
     depthT = target(Math.max(2, Math.round(W / 2)), Math.max(2, Math.round(H / 2)), true, false);
     drawDepth();
@@ -434,9 +503,14 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
   }
 
   /** The ground into the bound target: w by h px showing the window from (ox, oy) css px at `scale` px per css px. */
-  function groundPass(s: SunState, samples: number, depth: boolean, w: number, h: number, scale: number, ox = 0, oy = 0) {
+  function groundPass(s: SunState, samples: number, depth: boolean, w: number, h: number, scale: number, ox = 0, oy = 0, part = 2, useDepth = false) {
     gl.useProgram(groundP);
     gl.disable(gl.BLEND);
+    gl.uniform1i(gu('uPart'), part);
+    gl.uniform1i(gu('uUseDepth'), useDepth && depthT ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, useDepth && depthT ? depthT.tex : null);
+    gl.uniform1i(gu('uDepthIn'), 4);
     gl.uniform2f(gu('uRes'), w, h);
     frameUniforms(gu, scale, ox, oy);
     gl.uniform1i(gu('uSamples'), samples);
@@ -444,7 +518,11 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
     gl.uniform1f(gu('uSunB'), (s.azimuth + AXIS_TURN) * RAD);
     gl.uniform3fv(gu('uBeamMid'), s.mid);
     gl.uniform4fv(gu('uWin'), windowsInFrame(s, scale, ox, oy));
-    gl.uniform1f(gu('uGain'), 1.0);
+    gl.uniform1f(gu('uGain'), GAIN);
+    gl.uniform4fv(gu('uLight'), LIGHT);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, textTex);
+    gl.uniform1i(gu('uText'), 3);
     beamUniforms(gu, s);
     gl.bindVertexArray(quad);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -469,7 +547,40 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
     groundPass(sun, 1, false, lowT.w, lowT.h, lowT.w / W);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     for (const t of tiles) t.fresh = false;
+    lowIs = 'all';
     counts.grounds++;
+  }
+  /** What the sun adds, at half size (the distance to stone taken from the dust's depth map): every frame while the sun moves. */
+  function drawSun() {
+    if (!sunT) return;
+    drawShadow(sun);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sunT.fbo);
+    gl.viewport(0, 0, sunT.w, sunT.h);
+    gl.disable(gl.SCISSOR_TEST);
+    groundPass(sun, 1, false, sunT.w, sunT.h, sunT.w / W, 0, 0, 1, true);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    for (const t of tiles) t.fresh = false;
+    lowIs = 'sun';
+    counts.grounds++;
+  }
+  /** One band of one tile's stone as the sun does not change it. True when all are done. */
+  function baseStep(): boolean {
+    const n = Math.floor(baseAt / BANDS);
+    const t = tiles[n];
+    if (!t) return true;
+    const band = baseAt % BANDS;
+    const y0 = Math.floor((th * band) / BANDS);
+    const y1 = Math.floor((th * (band + 1)) / BANDS);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.base.fbo);
+    gl.viewport(0, 0, tw, th);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, y0, tw, y1 - y0);
+    groundPass(sun, tiles.length > 1 ? 2 : 4, false, tw, th, mpx, t.x, t.y, 0);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    baseAt++;
+    if (baseAt % BANDS === 0) t.based = true;
+    return baseAt >= tiles.length * BANDS;
   }
   /** One band of one tile's own ground (two samples a canvas pixel; four where one tile is the whole window). True when all are done. */
   function bakeStep(): boolean {
@@ -526,7 +637,7 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
       for (let m = 0; m < count; m++, at++) {
         const u = b.u0 - 0.8 + r() * (b.u1 - b.u0 + 1.6);
         const h = b.h0 - 0.8 + r() * (b.h1 - b.h0 + 1.6);
-        const p = beamPoint(b.k, u, h, span.from + r() * (span.to - span.from), s.d);
+        const p = beamPoint(b.k, u, h, span.from + Math.pow(r(), 1.6) * (span.to - span.from), s.d); // denser toward the window
         data.set([p[0], p[1], p[2], r(), r(), r(), r()], at * 7);
       }
     });
@@ -541,6 +652,51 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
     gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
     gl.bindVertexArray(null);
     return { vao, buf, n: at, amount: 0, goal: 1 };
+  }
+  /** The glints: points fixed on the frieze's gold ground (never on a letter) and on the pendentives' mosaic. */
+  function makeGlints(): MoteSet {
+    const n = GLINTS[Math.min(4, gov.tier)];
+    const data = new Float32Array(n * 7);
+    const r = rng(20250414);
+    let at = 0;
+    for (let guard = 0; at < n && guard < n * 40; guard++) {
+      let p: [number, number, number];
+      if (r() < 0.45) {
+        const a = r() * Math.PI * 2;
+        const v = 0.04 + 0.92 * r();
+        if (friezeInk) {
+          const px = Math.min(4095, Math.floor((a / (Math.PI * 2)) * 4096));
+          const py = Math.min(63, Math.floor((1 - v) * 64));
+          if (friezeInk[(py * 4096 + px) * 4] > 40) continue;
+        }
+        p = [20.81 * Math.sin(a), 20.81 * Math.cos(a), 49.12 + 1.83 * v];
+      } else {
+        // the pendentives: the sphere of the header (centre 33.6 m up on the axis, radius 24.74 m) inside the octagon
+        const a = r() * Math.PI * 2;
+        const z = 33.9 + r() * 12.9;
+        const rr = Math.sqrt(Math.max(0, 24.74 * 24.74 - (z - 33.6) * (z - 33.6))) - 0.03;
+        const x = rr * Math.sin(a);
+        const y = rr * Math.cos(a);
+        if (Math.max(Math.abs(x), Math.abs(y)) > 20.75 || (Math.abs(x) + Math.abs(y)) * Math.SQRT1_2 > 23.35) continue;
+        // not in a roundel's field
+        const da = ((((a - Math.PI / 4) % (Math.PI / 2)) + Math.PI / 2 + Math.PI / 4) % (Math.PI / 2)) - Math.PI / 4;
+        if (Math.hypot((rr * Math.sin(da)) / 3.6, (z - 41) / 5.3) < 1.0) continue;
+        p = [x, y, z];
+      }
+      data.set([p[0], p[1], p[2], r(), r(), r(), r()], at * 7);
+      at++;
+    }
+    const vao = gl.createVertexArray()!;
+    const buf = gl.createBuffer()!;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
+    gl.bindVertexArray(null);
+    return { vao, buf, n: at, amount: 1, goal: 1 };
   }
   const dropSet = (s: MoteSet) => {
     gl.deleteVertexArray(s.vao);
@@ -611,24 +767,44 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, tw, th);
       gl.disable(gl.BLEND);
-      gl.useProgram(copyP);
-      gl.activeTexture(gl.TEXTURE2);
-      gl.bindTexture(gl.TEXTURE_2D, t.baked ? t.own.tex : lowT.tex);
-      gl.uniform1i(cu('uTex'), 2);
-      gl.uniform2f(cu('uRes'), tw, th);
-      if (t.baked) gl.uniform4f(cu('uPart'), 0, 0, 1, 1);
-      else gl.uniform4f(cu('uPart'), t.x / W, 1 - (t.y + t.h) / H, (t.x + t.w) / W, 1 - t.y / H);
+      if (!t.baked && lowIs === 'sun' && t.based && sunT) {
+        gl.useProgram(mixP);
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, t.base.tex);
+        gl.uniform1i(xu('uBase'), 2);
+        gl.activeTexture(gl.TEXTURE5);
+        gl.bindTexture(gl.TEXTURE_2D, sunT.tex);
+        gl.uniform1i(xu('uSunTex'), 5);
+        gl.uniform2f(xu('uRes'), tw, th);
+        gl.uniform1f(xu('uGain'), GAIN);
+        gl.uniform4f(xu('uPart'), t.x / W, 1 - (t.y + t.h) / H, (t.x + t.w) / W, 1 - t.y / H);
+      } else {
+        gl.useProgram(copyP);
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, t.baked ? t.own.tex : lowT.tex);
+        gl.uniform1i(cu('uTex'), 2);
+        gl.uniform2f(cu('uRes'), tw, th);
+        if (t.baked) gl.uniform4f(cu('uPart'), 0, 0, 1, 1);
+        else gl.uniform4f(cu('uPart'), t.x / W, 1 - (t.y + t.h) / H, (t.x + t.w) / W, 1 - t.y / H);
+      }
       gl.bindVertexArray(quad);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.useProgram(moteP);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
       gl.uniform4f(mu('uTile'), t.x, t.y, t.w, t.h);
+      gl.uniform1f(mu('uKind'), 0);
       for (const s of sets) {
         if (s.amount <= 0.001) continue;
         gl.uniform1f(mu('uAmount'), s.amount);
         gl.bindVertexArray(s.vao);
         gl.drawArrays(gl.POINTS, 0, s.n);
+      }
+      if (glints) {
+        gl.uniform1f(mu('uKind'), 1);
+        gl.uniform1f(mu('uAmount'), 1);
+        gl.bindVertexArray(glints.vao);
+        gl.drawArrays(gl.POINTS, 0, glints.n);
       }
       gl.disable(gl.BLEND);
       t.ctx.transferFromImageBitmap(gc.transferToImageBitmap());
@@ -760,16 +936,23 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
 
     // the ground: the half-size frame at once, then the tiles' own, two bands a frame
     if (sunMoving || dirtyLow) {
-      drawLow();
+      // with every tile's own stone in hand only the sun's part is drawn again (the stone stays sharp); before
+      // that, the whole ground at half size
+      if (tiles.length && tiles.every((t) => t.based)) drawSun();
+      else drawLow();
       dirtyLow = false;
       dirtyDust = true;
     }
     let baking = false;
-    if (!sunMoving && bakeAt < tiles.length * BANDS) {
-      let done = bakeStep();
-      if (!done) done = bakeStep();
-      baking = !done;
-      if (tiles.some((t) => !t.fresh)) dirtyDust = true;
+    if (!sunMoving) {
+      const all = tiles.length * BANDS;
+      if (bakeAt < all) {
+        if (!bakeStep()) bakeStep();
+        if (tiles.some((t) => !t.fresh)) dirtyDust = true;
+      } else if (baseAt < all) {
+        if (!baseStep()) baseStep();
+      }
+      baking = bakeAt < all || baseAt < all;
     }
 
     // the clock and the pointer
@@ -804,9 +987,47 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
     else last = 0;
   }
 
+  // ---- the gutters between photographs: closed with the ground's own dark, in the page's flow (so they scroll
+  // with the photographs, not a frame behind them)
+  let fills: HTMLElement[] = [];
+  function gutters() {
+    for (const el of fills) el.remove();
+    fills = [];
+    const into = o.mask?.();
+    if (!into || !rects.length) return;
+    const base = into.getBoundingClientRect();
+    const ox = base.left + window.scrollX;
+    const oy = base.top + window.scrollY;
+    const put = (l: number, t: number, r: number, b: number) => {
+      if (r - l < 0.5 || b - t < 0.5) return;
+      const el = document.createElement('div');
+      el.setAttribute('aria-hidden', 'true');
+      el.dataset.shafts = 'gutter';
+      el.style.cssText = `position:absolute;z-index:-1;pointer-events:none;background:${DARK};left:${l - ox}px;top:${t - oy}px;width:${r - l}px;height:${b - t}px;`;
+      into.appendChild(el);
+      fills.push(el);
+    };
+    // rows: photographs whose tops agree
+    const rows: ShaftsRect[][] = [];
+    for (const rc of [...rects].sort((a, b) => a.top - b.top || a.left - b.left)) {
+      const row = rows.find((q) => Math.abs(q[0].top - rc.top) < 3);
+      if (row) row.push(rc);
+      else rows.push([rc]);
+    }
+    rows.forEach((row, i) => {
+      for (let j = 1; j < row.length; j++) if (row[j].left - row[j - 1].right < 40) put(row[j - 1].right, Math.min(row[j - 1].top, row[j].top), row[j].left, Math.max(row[j - 1].bottom, row[j].bottom));
+      const next = rows[i + 1];
+      if (!next) return;
+      const bottom = Math.max(...row.map((q) => q.bottom));
+      const top = Math.min(...next.map((q) => q.top));
+      if (top - bottom < 40) put(Math.min(row[0].left, next[0].left), bottom, Math.max(row[row.length - 1].right, next[next.length - 1].right), top);
+    });
+  }
+
   function relayout() {
     rects = o.clear();
     ext = o.extent();
+    gutters();
     const w = host.clientWidth || window.innerWidth;
     const h = host.clientHeight || window.innerHeight;
     if (w !== W || h !== H || !lowT) {
@@ -828,7 +1049,9 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
 
   rects = o.clear();
   ext = o.extent();
+  gutters();
   size();
+  glints = makeGlints();
   aim(firstSun, true);
   host.dataset.shafts = 'on';
   setStill(stillness() >= 1);
@@ -847,7 +1070,7 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
       sun: { id: sunId, azimuth: sun.azimuth, altitude: sun.altitude, moving: sunAt < 1 },
       beams: landings,
       frame: f,
-      canvases: tiles.map((t) => ({ w: tw, h: th, mp: (tw * th) / 1e6, pxPerCss: mpx, ownGround: t.baked })),
+      canvases: tiles.map((t) => ({ w: tw, h: th, mp: (tw * th) / 1e6, pxPerCss: mpx, ownGround: t.baked, ownStone: t.based })),
       motes: sets.map((s) => s.n),
       groundPending: bakeAt < tiles.length * BANDS,
       counts,
@@ -862,7 +1085,12 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
       document.removeEventListener('visibilitychange', onVisible);
       rmQuery.removeEventListener('change', onVisible);
       for (const s of sets) dropSet(s);
-      for (const t of tiles) dropTarget(t.own);
+      if (glints) dropSet(glints);
+      for (const el of fills) el.remove();
+      for (const t of tiles) {
+        dropTarget(t.own);
+        dropTarget(t.base);
+      }
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       box.remove();
       setStill(false);
@@ -873,7 +1101,8 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
 /**
  * The same as a ground for _light.ts. The suns come from the sundial's rows (the room's one sun table, already on the
  * page as JSON); the active photograph is the room's; the stillness is 21 April's label rising to the middle of the
- * window over 0.85 of a screen of scroll. In _light.ts: `'st-peters-dome': shaftsGround`.
+ * window over 0.85 of a screen of scroll. In _light.ts: `'st-peters-dome': shaftsGround`. The gutters between
+ * photographs are not closed here: pass `mask` (see ShaftsOptions) once the room has an element for it.
  */
 export function shaftsGround(ctx: LightContext): LightHandle {
   const start = ctx.section('st-peters-dome');
@@ -887,11 +1116,19 @@ export function shaftsGround(ctx: LightContext): LightHandle {
     sectionOf[r.id] = r.still;
   }
   const label = stop.querySelector<HTMLElement>('.visit__label');
-  const first = [...start.querySelectorAll<HTMLElement>('figure[data-photo]')][0]?.dataset.photo ?? '';
+  const domeIds = new Set([...start.querySelectorAll<HTMLElement>('figure[data-photo]')].map((f) => f.dataset.photo ?? ''));
+  const first = [...domeIds][0] ?? '';
   const firstStill = [...stop.querySelectorAll<HTMLElement>('figure[data-photo]')][0]?.dataset.photo ?? '';
+  let lastDome = first;
   const h = mountShafts(ctx.host, {
-    // the dome's light stands at the minute of the dome section's first photograph, then at 21 April's first
-    photo: () => (stillnessOf(label ?? stop) > 0 || sectionOf[ctx.room.dataset.active ?? ''] ? firstStill : first),
+    // each dome photograph's own minute while it is the room's active one; from the moment the dust begins to slow,
+    // and for every photograph of 21 April, that day's first photograph's, where it stays
+    photo: () => {
+      const active = ctx.room.dataset.active ?? '';
+      if (stillnessOf(label ?? stop) > 0 || sectionOf[active]) return firstStill;
+      if (domeIds.has(active) && suns[active]) lastDome = active;
+      return lastDome;
+    },
     suns,
     stillness: () => stillnessOf(label ?? stop),
     clear: () => ctx.photos('st-peters-dome', 'april-21'),

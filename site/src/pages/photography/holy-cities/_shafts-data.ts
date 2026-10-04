@@ -36,8 +36,16 @@
 //     minute of each photograph (_sun-table.ts).
 //  5. The baldacchino under the dome is 28.74 m tall (St. Peter's Baldachin, https://en.wikipedia.org/wiki/St._Peter%27s_Baldachin):
 //     used only to keep it out of the frame (its top falls below the frame's foot). It is not drawn.
-//  6. Colours: Jack's photographs IMG_1763 (rome-first-20250414-001: the windows' daylight, the pilasters, the
-//     blue-grey strips between them, the gilding) and DSC_7143 (rome-first-20250414-002: the piers' grey stone).
+//  6. Colours and materials: Jack's photographs IMG_1763 (rome-first-20250414-001: the windows' daylight and their
+//     bars, the pale pilasters and the blue-green strip between each pair, the gilded capitals and mouldings, the
+//     frieze's gold ground with blue-green letters and the cross between its end and its beginning, the pendentives'
+//     gold ground and roundels, the arms' gilded coffered vaults) and DSC_7143 (rome-first-20250414-002: the piers'
+//     grey stone).
+//  7. The frieze's inscription, "Tu es Petrus et super hanc petram aedificabo ecclesiam meam et tibi dabo claves regni
+//     caelorum", its letters 2 m high on a gold ground; the sixteen windows with alternating pediments between coupled
+//     pilasters; the sixteen ribs; the Evangelists' roundels in the pendentives, 8.5 m across: "The Dome",
+//     https://www.stpetersbasilica.info/Interior/Dome/Dome.htm (read October 4, 2026). The spelling with V for U and
+//     the words CLAVES REGNI CAELORVM and TV ES PETRVS either side of the cross are read off IMG_1763.
 //
 // ESTIMATED, said once (and again in the lab page's colophon and the report):
 //  - The window's jambs are taken straight through the wall (the plate shows the reveal only obliquely).
@@ -49,10 +57,18 @@
 //    meets the ring over the pendentives at its foot, 47.05 m up and 20.77 m out).
 //  - The gallery's rail (a modern one; it shows in IMG_1763) is taken 1.1 m high with a post every 4.5 degrees.
 //  - The glazing bars are counted from IMG_1763: four uprights, six cross bars.
-//  - Left out: the lettering of the frieze, the mosaics, all sculpture, the piers' pilasters and niches' statues, the
-//    baldacchino (out of frame), and the dome above the attic (out of frame).
+//  - The inscription: where round the drum it begins is not known (the cross is put on the north side);
+//    its letters are set at one even pitch in a system serif, about half the band's height (the band is 1.83 m on Pl. 22;
+//    source 7 gives the letters as 2 m).
+//  - The gold grounds are drawn as plain tesserae: the pendentives' figures (their roundels are blue-grey fields), the
+//    attic's and the dome's mosaics and the arms' true coffer pattern (one square coffer stands for it) are not drawn.
+//  - Left out: all sculpture, the piers' pilasters, niches and statues, the baldacchino (out of frame), the lights on
+//    the gallery's rail.
 
 export const RAD = Math.PI / 180;
+
+/** The inscription round the frieze under the drum (source 7), with the cross that parts its end from its beginning. */
+export const FRIEZE = 'TV ES PETRVS ET SVPER HANC PETRAM AEDIFICABO ECCLESIAM MEAM ET TIBI DABO CLAVES REGNI CAELORVM + ';
 
 /** The long axis's bearing, degrees east of north. Building bearings below are compass bearings plus AXIS_TURN. */
 export const AXIS_BEARING = 89.5;
@@ -89,24 +105,38 @@ export const FIN = { from: 24.9, to: 29.6, half: 1.4, top: 73.6 } as const;
 export const SUN_RADIUS = 0.2665;
 
 /**
- * The view: from the inside gallery (53.23 m; the eye 1.65 m above it, at the rail) on its west side, looking
- * east-north-east across the drum and 14 degrees down, through a wide lens (104 degrees across a 5:3 window). The
- * rail column's inner edge keeps one direction at every window size (the lens shifts sideways), so the rail's upper
- * part always looks at the near wall under the windows there.
+ * The view: from the inside gallery (53.23 m; the eye 1.65 m above it, at the rail) on its west-north-west side,
+ * looking east-south-east across the drum toward the windows the morning and midday sun comes through, with the
+ * camera level and the lens shifted down (a view camera's fall), so every upright in the building is upright on the
+ * screen: the far windows across the top, the frieze and its inscription under the gallery opposite, the pendentives
+ * and the dark well of the crossing below. The frame's foot is 50 degrees under the horizon: the baldacchino's top
+ * (source 5), 54 degrees under it from here, stays below. The frame's left third looks along the near wall, whose own
+ * windows are overhead and out of the frame, so nothing bright stands there.
  */
 export const VIEW = {
   /** where the eye is, as a bearing from the axis in the building's frame, its distance out and its height */
-  bearing: 285,
-  r: 19.1,
-  z: 54.88,
+  bearing: 285 as number,
+  r: 19.1 as number,
+  z: 54.88 as number,
   /** where it looks: bearing in the building's frame and degrees above the horizon */
-  yaw: 76,
-  pitch: -14,
+  yaw: 114 as number,
+  pitch: 0 as number,
   /** focal length as a share of the window's height (104 degrees across at 5:3) */
-  focal: 0.5 / (0.6 * Math.tan(52 * RAD)),
+  focal: (0.5 / (0.6 * Math.tan(52 * RAD))) as number,
   /** the tangent of the angle, left of the view's middle, at the rail column's inner edge */
-  railTan: 0.845,
-} as const;
+  railTan: 0.845 as number,
+  /** the lens's middle as a share of the window's width and height (a shift lens: the horizon stays level) */
+  cx: NaN as number,
+  /** the horizon's height in the window: 0.33 of the focal length under its top */
+  cy: 0.215 as number,
+};
+/** Debug (?view=bearing,r,z,yaw,pitch,focal,cx,cy): another view, to try a composition. */
+export function setView(v: readonly number[]) {
+  const keys = ['bearing', 'r', 'z', 'yaw', 'pitch', 'focal', 'cx', 'cy'] as const;
+  keys.forEach((k, i) => {
+    if (Number.isFinite(v[i])) VIEW[k] = v[i];
+  });
+}
 
 export interface Beam {
   /** the window, 0 to 15 */
@@ -224,8 +254,11 @@ export interface Frame {
 export function frame(w: number, h: number, rail: number): Frame {
   const f = VIEW.focal * h;
   // with a rail: its inner edge looks along railTan; without: the sun's windows (right of the middle) come to the middle
-  const cx = rail > 0 ? Math.max(w / 2, rail + VIEW.railTan * f) : w / 2 - 0.45 * f;
-  return { cx, cy: h / 2, f };
+  // the lens's middle stands 1.46 focal lengths right of the rail column, so the first far window whose glass shows
+  // (the one over the north-east diagonal, 0.99 focal lengths left of the middle) clears a section label 320 px long
+  // at the column's left (at Jack's 2000 px; in a 1440 px window it still overlaps the label's last 70 px)
+  const cx = Number.isFinite(VIEW.cx) ? VIEW.cx * w : Math.min(0.84 * w, rail > 0 ? rail + 1.46 * f : 0.62 * w);
+  return { cx, cy: VIEW.cy * h, f };
 }
 
 /** Where a point of the building falls in the frame, css px (x right, y down), and how far it is from the eye (null: behind). */
