@@ -25,23 +25,31 @@
 // from below. The passage runs on its own clock, which stands still while it is off screen or the page is hidden;
 // scroll only decides which part of the ground is on screen.
 //
-// API (the room imports this file; the lab page uses the same calls):
+// API (the room mounts it through photography/sand-to-sea/_greening.ts; the lab page uses the same calls):
 //
-//   import { mountGreening, mountGreeningTitle, PASSAGE_SCREENS, SAND_TOP, SEA_DEEP, MARKS, PHOTO_ROW_U, WORDS }
-//     from '../../lab/_sand-to-sea-greening';
 //   const g = mountGreening(hostEl, {
-//     getTop: () => number,      // the passage element's top, viewport px (read once a frame, in the animation frame)
+//     getTop: () => number,      // the passage's top, viewport px (read once a frame, in the animation frame)
+//     layout?: () => GreeningLayout,  // where the rail, the photographs' row and the title are (read on resize)
+//     anchored?: number,         // the canvas is anchored to the page inside hostEl (the passage's own box) and reaches
+//                                // this share of a screen past the window above and below; without it hostEl is a
+//                                // fixed, full-viewport layer
+//     ends?: 'flat' | 'fade',    // 'flat' (the lab): the passage begins on SAND_TOP and ends on SEA_DEEP;
+//                                // 'fade' (the room): its first and last 0.4 of a screen fade to nothing over the
+//                                // page's own ground, so its ends are the room's ground itself
+//     pointer?: boolean,         // the pointer brings a drift of rain
 //     reducedMotion?: boolean,   // default: the media query; also still below 960 px wide
 //     onFrame?: (r: Readout) => void,  // every drawn frame: the replayed hour and its rain (for a readout)
 //   });
 //   g.setVisible(bool)  // from an IntersectionObserver on the passage: false hides the canvas and stops everything
 //   g.update()          // ask for a frame (window scroll and resize are already listened to)
+//   g.relayout()        // the layout changed (the page calls it after measuring)
 //   g.destroy()
-//   const title = mountGreeningTitle(titleEl, () => -passageTop / innerHeight);   // the title's timing and ink
+//   mountGreeningTitle(titleEl, { top, height })   // the title's hold after a fling
 //
-// hostEl is a fixed, full-viewport layer under the page; the passage element is PASSAGE_SCREENS * 100vh tall. Above
-// the passage the canvas draws SAND_TOP and below it SEA_DEEP, exactly, so the neighbouring sections' flat grounds
-// (those colours) meet it with no seam.
+// The layout is in the photo column's units: the land (pools, wash, grass, shore) is drawn in a frame mapped onto the
+// column to the right of the rail (the shader's WT x HT), so it is the same picture at every window size; under the
+// rail the ground is a bank of one material at each height (dry sand, then wet sand from one drawn edge, then deep
+// water), so the rail's words read on it.
 //
 // Resolution: the canvas is drawn at the device's resolution (2x on this Mac: 4000 x 2400 at a 2000 x 1200 window).
 // The detail is a pixel wide (grass blades, rings, the meniscus at a water edge, sand grain); at half resolution
@@ -54,7 +62,7 @@
 // frame, ?perf shows frame and GPU time, ?debug=<n> isolates costs (1 flat colour only, 2 dry sand only, 3 no drops,
 // 4 no green, 5 no sea, 7 the cover mask: red the grass, green the water), ?growth=a,b,c,d overrides MARK_GROWTH.
 
-import { VS, fragmentShader, BAKE_VS, BAKE_FS, BAKE_SEG } from './_sand-to-sea-greening-glsl';
+import { VS, fragmentShader, BAKE_VS, BAKE_FS, BAKE_SEG, FRONT } from './_sand-to-sea-greening-glsl';
 import record from './_sand-to-sea-greening-record.json';
 import { governor } from '../../components/room/governor';
 
@@ -62,6 +70,8 @@ import { governor } from '../../components/room/governor';
 export const WORDS = {
   title: 'The greening',
   line: 'Drawn in JavaScript, seen from above. The rain is Barcelona’s on 8 March 2025 (modelled). The green is how green each place looked from orbit that April.',
+  /** what the pointer does (wide screens with motion only) */
+  todo: 'Move the pointer to bring more rain.',
   /** the live readout under the title: the replayed hour and how much it rained in it */
   readout: (hour: number, inches: number) => `Barcelona, 8 March 2025, ${fmtHour(hour)}: ${inches < 0.005 ? 'under 0.01' : inches.toFixed(2)} in of rain in the hour (modelled)`,
   /** a greenness mark's label */
@@ -75,20 +85,23 @@ function fmtHour(h: number): string {
 // ---------------------------------------------------------------- the passage's geometry (screens from its top)
 /** the passage is this many viewport heights tall */
 export const PASSAGE_SCREENS = 4.5;
-/** the three photographs' row: its top, screens down the passage (in the early rain) */
-export const PHOTO_ROW_U = 0.8;
+/** the three photographs' row with its label: the label's top, screens down the passage (in the rain: the wet ground
+ *  begins at 0.9, the first pools just under it) */
+export const PHOTO_ROW_U = 1.26;
+/** the title stands under the row, this far (screens) under its foot */
+export const TITLE_GAP_U = 0.13;
 /** the mean shoreline */
 export const SHORE_U = 3.72;
 /** the greenness marks: where each place's NDVI is reached, screens down the passage, in the room's order */
-export const MARKS = record.greenness.places.map((pl, i) => ({ name: pl.name, ndvi: pl.ndvi, u: [1.5, 2.15, 2.75, 3.3][i] }));
+export const MARKS = record.greenness.places.map((pl, i) => ({ name: pl.name, ndvi: pl.ndvi, u: [1.98, 2.36, 2.82, 3.3][i] }));
 /** NDVI to the share of ground the green covers (bare sand reads about 0.07, closed crowns about 0.8) */
 export const coverOf = (ndvi: number) => Math.pow(Math.min(1, Math.max(0, (ndvi - 0.07) / 0.73)), 1.1) * 1.0;
 
 /** The growth level at each mark (the cover field's offset, in blade ranks) that makes the ground's covered share
- *  there (of the ground that is not under water) equal coverOf(ndvi): measured on the drawn frames at a 2000 x 1200
- *  window (?debug=7; see the report) and set by hand. The land is laid out from the window's width, so at other
- *  sizes the share at a mark differs. */
-export const MARK_GROWTH = [0.1, 0.8, 0.66, 3];
+ *  there (of the photo column's ground that is not under water, within 0.06 of a screen of the mark) equal
+ *  coverOf(ndvi): measured on the drawn frames (?debug=7; tools in the report) and set by hand. The land is laid out
+ *  in the column's own units, so the share holds at every window size. */
+export const MARK_GROWTH = [0.128, 0.614, 1.595, 7.96];
 
 // ---------------------------------------------------------------- the grass tile
 /** its period (CSS px), its texels per CSS px, its blades (the first GRASS_CLUMPED grow in clumps of 24), baked in
@@ -96,23 +109,45 @@ export const MARK_GROWTH = [0.1, 0.8, 0.66, 3];
 const GRASS_TILE = 1024;
 const GRASS_TX = 2;
 const GRASS_CLUMPED = 700 * 24;
-const GRASS_BLADES = GRASS_CLUMPED + 600000;
+const GRASS_BLADES = GRASS_CLUMPED + 760000;
 const GRASS_CHUNK = 40000;
 
-/** The title's text in the window (CSS px: its left edge and how far its longest line runs, as the page lays it out;
- *  measured: 435 px at a 2000 px window) and the marks' labels
- *  (their right inset, width and height): the ground under them is kept to one material (see the shader's Hm), so
- *  their ink reads without a backing shape. A page that puts them elsewhere changes these. */
-export const TITLE_BOX = (w: number) => ({ left: Math.max(380, w / 2 - 805 + 40), width: Math.min(445, w - 32) });
-export const MARK_LABEL = { right: 64, width: 225, height: 16 };
+/** The marks' labels stand in the photo column's right quarter (right-aligned on the column's edge, this far in, and
+ *  never wider than `share` of the column): the valley's right flank comes in under each (the shader keeps the ground
+ *  one material from 0.74 of the column's width), so the ink reads without a backing shape. */
+export const MARK_LABEL = { right: 24, share: 0.25 };
 
-/** The title's window, in screens scrolled since the passage's top met the screen's top: in from `in0` to `in1`
- *  (the rain then fills the screen and the photographs have gone), whole until `out0`, gone at `out1`; after it
- *  1.55 screens of the passage go by with nothing over them. */
-export const TITLE_WINDOW = { in0: 1.12, in1: 1.22, out0: 1.78, out1: 1.95 };
 /** on a fling past it the title stays whole for this long after it was first whole (s), then fades in FADE_S */
 export const TITLE_GRACE_S = 1.7;
 export const TITLE_FADE_S = 0.35;
+/** a pass that carries it out of the window sooner than this after it was first whole is a fling */
+export const TITLE_FAST_S = 0.8;
+/** a held title leaves in this long when a photograph comes under it */
+export const TITLE_CUT_S = 0.15;
+
+/** The rail's width for a window (components/room/Room.astro: clamp(260px, 24vw, 340px); none below 960 px). */
+export const railOf = (w: number) => (w < 960 ? 0 : Math.min(340, Math.max(260, 0.24 * w)));
+/** Under the rail the wet ground begins at one drawn edge: its height, screens down the passage, at x (CSS px). */
+export const wetFrontU = (x: number) => FRONT.u + FRONT.a1 * Math.sin(x / FRONT.k1 + FRONT.p1) + FRONT.a2 * Math.sin(x / FRONT.k2 + FRONT.p2);
+export const WET_FRONT_REACH = FRONT.a1 + FRONT.a2;
+
+/** Where things are on the page, for the ground to be laid out round them. */
+export interface GreeningLayout {
+  /** the canvas: as wide as the window, and how far the host's left edge is from the window's (the canvas reaches
+   *  back under the rail by that much) */
+  width: number;
+  left: number;
+  /** the photo column's left edge (the rail's right), px from the window's left; 0 where there is no rail */
+  rail: number;
+  /** a screen of the passage, px: the passage's height / PASSAGE_SCREENS (the window's height on a wide screen) */
+  unit: number;
+  /** the window's height */
+  view: number;
+  /** the photographs' row with its label: top and foot, screens down the passage */
+  row: [number, number];
+  /** the title's text: left and right (px from the window's left), top and foot (screens down the passage) */
+  title: [number, number, number, number];
+}
 
 // ---------------------------------------------------------------- the colours
 /** the flat ground the passage comes out of (the desert act's): the mean of the drawn dry ripples */
@@ -153,7 +188,7 @@ const lum = (c: RGB) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 export const INK_LIGHT = '#f7f1e6';
 export const INK_DARK = '#2a1a0d';
 export function inkAt(u: number): string {
-  const wet = Math.min(1, Math.max(0, (u - 0.95) / 0.35));
+  const wet = Math.min(1, Math.max(0, (u - FRONT.u) / 0.2));
   const g = hexLin(PALETTE.SAND_MID).map((v, i) => v * (1 - wet) + hexLin(PALETTE.WET_SAND)[i] * wet * 0.85) as RGB;
   let L = lum(g) * (wet > 0 ? 0.75 : 1);
   // where the grass has closed and the sun is back, the ground is the lit grass (the mean of its middle and lit greens)
@@ -256,12 +291,19 @@ function readDebug() {
 
 export interface GreeningOptions {
   getTop: () => number;
+  layout?: () => GreeningLayout;
+  anchored?: number;
+  ends?: 'flat' | 'fade';
+  pointer?: boolean;
+  /** report frame times to the room's governor (where no other layer's loop does) */
+  govern?: boolean;
   reducedMotion?: boolean;
   onFrame?: (r: Readout) => void;
 }
 export interface GreeningHandle {
   setVisible(v: boolean): void;
   update(): void;
+  relayout(): void;
   destroy(): void;
   /** the clock now (s) and what it replays */
   readout(): Readout;
@@ -282,14 +324,18 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
   const reduced = opts.reducedMotion ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
-  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';
+  const anchored = opts.anchored != null;
+  const MARGIN = opts.anchored ?? 0;
+  canvas.style.cssText = anchored ? 'position:absolute;top:0;left:0;display:block;pointer-events:none;will-change:transform;' : 'position:absolute;inset:0;width:100%;height:100%;display:block;';
   canvas.width = canvas.height = 1;
   host.appendChild(canvas);
+  // (no WebGL: the lab shows a plain gradient; in the room the page's own ground through the slot is the fallback)
   const fallback = () => {
-    canvas.style.background = `linear-gradient(${SAND_TOP}, ${SAND_TOP} 20%, #6a5a4a 40%, #5a6a3a 62%, #6e8a3a 74%, #0b7f93 82%, ${SEA_DEEP})`;
+    if (opts.ends === 'fade') canvas.style.display = 'none';
+    else canvas.style.background = `linear-gradient(${SAND_TOP}, ${SAND_TOP} 20%, #6a5a4a 40%, #5a6a3a 62%, #6e8a3a 74%, #0b7f93 82%, ${SEA_DEEP})`;
   };
-  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
-  const noop: GreeningHandle = { setVisible(v) { canvas.style.visibility = v ? '' : 'hidden'; }, update() {}, destroy() { canvas.remove(); }, readout: () => readoutAt(T0) };
+  const gl = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, depth: false, stencil: false, powerPreference: 'high-performance' });
+  const noop: GreeningHandle = { setVisible(v) { canvas.style.visibility = v ? '' : 'hidden'; }, update() {}, relayout() {}, destroy() { canvas.remove(); }, readout: () => readoutAt(T0) };
   if (!gl) { fallback(); return noop; }
   const gov = governor();
   let tier = gov.tier;
@@ -437,16 +483,43 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
   pumpBake();
 
   // ---- sizes
-  let W = 1, VH = 1;
+  let W = 1, VH = 1, CH = 1;
+  let L: GreeningLayout = { width: 1, left: 0, rail: 0, unit: 1, view: 1, row: [PHOTO_ROW_U, PHOTO_ROW_U + 0.3], title: [0, 0, 0, 0] };
   const isStill = () => dbg.still || reduced || window.innerWidth < 960 || tier >= 4;
   const scale = () => Math.min(2, window.devicePixelRatio || 1) * TIERS[Math.min(4, Math.max(0, tier))].scale;
   function size() {
-    W = host.clientWidth || window.innerWidth;
-    VH = host.clientHeight || window.innerHeight;
+    const w = host.clientWidth || window.innerWidth, h = window.innerHeight;
+    L = opts.layout?.() ?? { width: w, left: 0, rail: railOf(window.innerWidth), unit: host.clientHeight || h, view: host.clientHeight || h, row: [PHOTO_ROW_U, PHOTO_ROW_U + 0.3], title: [0, 0, 0, 0] };
+    W = Math.max(1, L.width);
+    VH = Math.max(1, L.unit);
+    CH = anchored ? Math.round(L.view * (1 + 2 * MARGIN)) : L.view;
+    if (anchored) {
+      canvas.style.left = `${-L.left}px`;
+      canvas.style.width = `${W}px`;
+      canvas.style.height = `${CH}px`;
+    }
     const s = scale();
-    const cw = Math.max(1, Math.round(W * s)), ch = Math.max(1, Math.round(VH * s));
+    const cw = Math.max(1, Math.round(W * s)), ch = Math.max(1, Math.round(CH * s));
     if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
   }
+
+  // ---- the pointer's trail: where it has been over the last PTR_S seconds (never over a photograph or a control)
+  const PTR_S = 2.2, PTR_N = 8;
+  const trail: { x: number; y: number; at: number }[] = [];
+  const ptrData = new Float32Array(PTR_N * 3);
+  const onPointer = (e: PointerEvent) => {
+    if (e.pointerType === 'touch' || isStill() || !shown) return;
+    const tg = e.target as Element | null;
+    if (tg?.closest?.('figure, [data-room-photo], a, button, summary, input')) return;
+    const y = e.clientY - opts.getTop();
+    if (y < 0 || y > PASSAGE_SCREENS * VH) return;
+    const now = performance.now();
+    const lastP = trail[trail.length - 1];
+    if (lastP && now - lastP.at < 500 && Math.hypot(e.clientX - lastP.x, y - lastP.y) < 36) { if (now - lastP.at > 120) lastP.at = now; return; }
+    trail.push({ x: e.clientX, y, at: now });
+    if (trail.length > PTR_N) trail.shift();
+    kick();
+  };
 
   // ---- the clock: its own, real seconds, standing still while unseen
   let t = dbg.t ?? T0;
@@ -474,6 +547,21 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
     gl!.uniform1f(u('uScale'), canvas.width / W);
     gl!.uniform1f(u('uPan'), pan);
     gl!.uniform1f(u('uVH'), VH);
+    gl!.uniform1f(u('uRail'), L.rail);
+    gl!.uniform1f(u('uCol'), Math.max(1, W - L.rail));
+    gl!.uniform2f(u('uRow'), L.row[0], L.row[1]);
+    gl!.uniform4f(u('uTitleB'), L.title[0], L.title[1], L.title[2], L.title[3]);
+    gl!.uniform1f(u('uEnds'), opts.ends === 'fade' ? 0 : 1);
+    const nowP = performance.now();
+    let np = 0;
+    for (const s of trail) {
+      const a = (nowP - s.at) / 1000 / PTR_S;
+      if (a >= 1) continue;
+      ptrData[np * 3] = s.x; ptrData[np * 3 + 1] = s.y; ptrData[np * 3 + 2] = Math.min(1, (nowP - s.at) / 90) * (1 - a) * (1 - a);
+      np++;
+    }
+    gl!.uniform3fv(u('uPtr[0]'), ptrData);
+    gl!.uniform1i(u('uPtrN'), np);
     gl!.uniform1f(u('uT'), clock);
     gl!.uniform1f(u('uHourS'), HOUR_S);
     gl!.uniform1f(u('uHour0'), 0);
@@ -494,9 +582,6 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
     gl!.uniform3f(u('uDeep'), deep[0], deep[1], deep[2]);
     gl!.uniform1f(u('uDither'), 1);
     gl!.uniform1f(u('uDebug'), dbg.debug);
-    const tb = TITLE_BOX(W);
-    gl!.uniform2f(u('uTitleX'), tb.left, tb.left + tb.width);
-    gl!.uniform3f(u('uLabel'), W - MARK_LABEL.right - MARK_LABEL.width / 2, MARK_LABEL.width / 2, MARK_LABEL.height / 2 + 22);
     gl!.activeTexture(gl!.TEXTURE2);
     gl!.bindTexture(gl!.TEXTURE_2D, grassA);
     gl!.uniform1i(u('uBladeA'), 2);
@@ -509,7 +594,7 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
     gl!.drawArrays(gl!.TRIANGLES, 0, 3);
   }
 
-  let shown = true, raf = 0, last = 0, lastDraw = 0, lastKey = '';
+  let shown = true, raf = 0, last = 0, lastDraw = 0, lastKey = '', lastTy = NaN;
   let gpuMs = 0, query: WebGLQuery | null = null;
   const frames: number[] = [];
   let perfEl: HTMLElement | null = null;
@@ -528,13 +613,19 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
       return;
     }
     const topPx = opts.getTop();
-    const pan = -topPx;
-    // nothing of the passage on screen: no draw (the flat grounds cover the screen)
-    const onScreen = topPx < VH - 1 && topPx + PASSAGE_SCREENS * VH > 1;
+    // anchored: the canvas sits in the passage's own box and is moved to where the window is (so it scrolls with the
+    // page between frames); else it is the fixed layer and the ground is panned under it
+    const slotH = PASSAGE_SCREENS * VH;
+    const pan = anchored ? Math.round(Math.max(0, Math.min(slotH - CH, -topPx - MARGIN * L.view))) : -topPx;
+    if (anchored && pan !== lastTy) { lastTy = pan; canvas.style.transform = `translate3d(0, ${pan}px, 0)`; }
+    // nothing of the passage on screen: no draw (the neighbours' grounds cover the screen)
+    const onScreen = topPx < L.view - 1 && topPx + slotH > 1;
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
     last = now;
     const running = onScreen && !pinned();
     if (running) t += dt;
+    if (running && opts.govern && gov.forced === null && dt < 0.1) gov.frame(dt * 1000, now);
+    while (trail.length && now - trail[0].at > PTR_S * 1000) trail.shift();
     const clock = pinned() ? (dbg.t ?? STILL_T) : t;
     const fps = TIERS[Math.min(4, tier)].fps;
     const key = `${pan.toFixed(2)}|${canvas.width}x${canvas.height}`;
@@ -568,8 +659,27 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
     checkLinked(true);
     finishNoise(Infinity);
     finishGrass();
-    render(pinned() ? (dbg.t ?? STILL_T) : t, -opts.getTop());
+    render(pinned() ? (dbg.t ?? STILL_T) : t, anchored ? (lastTy || 0) : -opts.getTop());
     return canvas.toDataURL(type, q);
+  };
+
+  // (calibration, with ?debug=7: the green's share of the photo column's ground that is not under water, between u0
+  // and u1 screens down the passage, read from the frame as drawn at the canvas's own resolution)
+  (window as unknown as { __greeningCover?: (u0: number, u1: number) => number }).__greeningCover = (u0, u1) => {
+    checkLinked(true);
+    finishNoise(Infinity);
+    finishGrass();
+    const pan = anchored ? (lastTy || 0) : -opts.getTop();
+    render(pinned() ? (dbg.t ?? STILL_T) : t, pan);
+    const s = canvas.width / W;
+    const ya = Math.max(0, Math.round((u0 * VH - pan) * s)), yb = Math.min(canvas.height, Math.round((u1 * VH - pan) * s));
+    const x0 = Math.round(L.rail * s), w = canvas.width - x0, h = yb - ya;
+    if (w <= 0 || h <= 0) return -1;
+    const px = new Uint8Array(w * h * 4);
+    gl!.readPixels(x0, canvas.height - yb, w, h, gl!.RGBA, gl!.UNSIGNED_BYTE, px);
+    let g = 0, land = 0;
+    for (let i = 0; i < px.length; i += 4) { g += px[i]; land += 255 - px[i + 1]; }
+    return land > 0 ? g / land : 0;
   };
 
   let rz = 0;
@@ -579,6 +689,8 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
   window.addEventListener('scroll', kick, { passive: true });
   window.addEventListener('resize', onResize);
   document.addEventListener('visibilitychange', onVis);
+  if (opts.pointer) window.addEventListener('pointermove', onPointer, { passive: true });
+  (window as unknown as { __greeningSet?: (g: number[]) => void }).__greeningSet = (g) => { dbg.growth = g; lastKey = ''; kick(); };
   size();
   kick();
   return {
@@ -589,12 +701,14 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
       if (v) { lastKey = ''; kick(); }
     },
     update: kick,
+    relayout() { size(); lastKey = ''; kick(); },
     destroy() {
       dead = true;
       if (raf) cancelAnimationFrame(raf);
       window.removeEventListener('scroll', kick);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pointermove', onPointer);
       gl!.getExtension('WEBGL_lose_context')?.loseContext();
       canvas.remove();
       perfEl?.remove();
@@ -604,46 +718,68 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
 }
 
 // ---------------------------------------------------------------- the title
-/** The title's opacity for f screens scrolled since the passage's top met the screen's top. */
-export function titleK(f: number): number {
-  const w = TITLE_WINDOW;
-  const sm = (x: number) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
-  return Math.min(sm((f - w.in0) / (w.in1 - w.in0)), 1 - sm((f - w.out0) / (w.out1 - w.out0)));
-}
-
-/** The title in the scene: sticky in its track in the passage, so it stands still in the window while its stretch
- *  passes (whole for 0.56 screens of scroll); its ink computed from the ground under it, no shape behind it. Flung
- *  past, it stays whole for TITLE_GRACE_S from the moment it was first whole, then fades: the same time however the
- *  visitor arrives. While that hold outlasts its track the element gets the class 'is-held', which the page styles
- *  as position: fixed at the same place (top 16vh, its own margin). */
-export function mountGreeningTitle(el: HTMLElement, getF: () => number): { destroy(): void } {
-  let raf = 0, wholeAt = -1, dead = false;
-  el.style.color = inkAt((TITLE_WINDOW.in1 + TITLE_WINDOW.out0) / 2 + 0.3);
+/** The title stands in the scene, on the page (a bar of wet sand under the photographs' row): it scrolls with the
+ *  ground and is whole whenever it is in the window. Flung past, it is held: from the moment its heading was first
+ *  wholly in the window (if the page carries it out again within TITLE_FAST_S) it stays readable for TITLE_GRACE_S, at the head of the column (the class 'is-held', which the
+ *  page styles as position: fixed), then fades in TITLE_FADE_S: the same time however the visitor arrives.
+ *  `at()` gives the heading's top in the window as the page lays it out (from cached page offsets: no layout reads
+ *  here) and its height, and whether the place it is held at is clear (over the passage's open ground: a held title is
+ *  never over a photograph; where it would be, the hold ends at once, in TITLE_CUT_S). */
+export function mountGreeningTitle(el: HTMLElement, at: () => { top: number; height: number; clear?: boolean }, reduced = false): { destroy(): void; held(): boolean; reset(): void } {
+  let raf = 0, wholeAt = -1, backAt = -1, cutAt = -1, dead = false, held = false, lastKey = '';
   const frame = (now: number) => {
     raf = 0;
     if (dead) return;
-    const f = getF();
-    const k = titleK(f);
-    if (k >= 0.999 && wholeAt < 0) wholeAt = now;
-    let shown = k, grace = 0;
-    if (wholeAt >= 0) {
-      const age = (now - wholeAt) / 1000;
-      grace = age < TITLE_GRACE_S ? 1 : 1 - Math.min(1, (age - TITLE_GRACE_S) / TITLE_FADE_S);
-      shown = Math.max(k, grace);
-      if (k <= 0 && grace <= 0) wholeAt = -1;
+    const { top, height, clear = true } = at();
+    const whole = top >= 0 && top + height <= window.innerHeight;
+    let op = 1, again = false;
+    if (!reduced) {
+      if (whole && wholeAt === -1 && !held) wholeAt = now;
+      if (wholeAt >= 0) {
+        const age = (now - wholeAt) / 1000;
+        const grace = age < TITLE_GRACE_S ? 1 : 1 - Math.min(1, (age - TITLE_GRACE_S) / TITLE_FADE_S);
+        if (grace <= 0) {
+          // it has had its time: no hold again until it has left the window
+          if (held) { held = false; backAt = now; }
+          wholeAt = -2;
+        } else if (held) {
+          op = grace;
+          again = true;
+          if (!clear && cutAt < 0) cutAt = now;
+          if (cutAt >= 0) {
+            op = Math.min(op, 1 - (now - cutAt) / (TITLE_CUT_S * 1000));
+            if (op <= 0) { op = 0; held = false; cutAt = -1; wholeAt = -2; backAt = now; }
+          }
+        }
+        else if (!whole) {
+          // carried out of the window: held only if it was there for less than TITLE_FAST_S (a fling); a visitor
+          // who had it longer has read it, and it leaves with the page
+          if (age < TITLE_FAST_S && clear) { held = true; cutAt = -1; op = grace; again = true; }
+          else wholeAt = -2;
+        }
+      }
+      // back on the page after a hold: it comes up again where it stands, if it is in the window
+      if (backAt >= 0) {
+        const k = Math.min(1, (now - backAt) / 300);
+        op = k;
+        if (k >= 1) backAt = -1; else again = true;
+      }
+      // (wholeAt -2: spent; it can be held again once it has gone right out of the window)
+      if (wholeAt === -2 && !held && (top + height < -40 || top > window.innerHeight + 40)) wholeAt = -1;
     }
-    el.style.opacity = shown.toFixed(3);
-    el.style.visibility = shown > 0 ? 'visible' : 'hidden';
-    // flung past its stretch while still held: kept where it stood in the window until the hold has run
-    el.classList.toggle('is-held', grace > 0 && k < 1);
-    // (the page may clear the scene's small labels from under it on a narrow screen)
-    document.documentElement.classList.toggle('greening-title-on', shown > 0.02);
-    // keep running while it is changing on its own (the grace), else wait for the next scroll
-    if (grace > 0 && k < 1) raf = requestAnimationFrame(frame);
+    const key = `${op.toFixed(3)}|${held}`;
+    if (key !== lastKey) {
+      lastKey = key;
+      el.style.opacity = op.toFixed(3);
+      el.classList.toggle('is-held', held);
+    }
+    if (again) raf = requestAnimationFrame(frame);
   };
   const kick = () => { if (!raf && !dead) raf = requestAnimationFrame(frame); };
   window.addEventListener('scroll', kick, { passive: true });
   window.addEventListener('resize', kick);
   kick();
-  return { destroy() { dead = true; if (raf) cancelAnimationFrame(raf); window.removeEventListener('scroll', kick); window.removeEventListener('resize', kick); } };
+  return { destroy() { dead = true; if (raf) cancelAnimationFrame(raf); window.removeEventListener('scroll', kick); window.removeEventListener('resize', kick); }, held: () => held,
+    /** the page's layout moved under the title (photographs arriving on a reload part way down): no hold from what it saw before */
+    reset() { held = false; backAt = -1; cutAt = -1; wholeAt = -2; lastKey = ''; kick(); } };
 }

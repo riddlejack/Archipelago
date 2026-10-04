@@ -150,10 +150,11 @@ const FULL = 0.8; // NDVI at which a bar is full: Monterosso's 0.74 is near it, 
   .room[data-room='sand-to-sea'] .sts-green__fill {
     position: absolute;
     inset: 0 auto 0 0;
-    width: calc(var(--v) * 100%);
+    /* --g: through the greening passage the bar empties over the dry sand and fills as its mark is reached (_ground.ts) */
+    width: calc(var(--v) * var(--g, 1) * 100%);
     border-radius: 3px;
     background: linear-gradient(to right, oklch(0.78 0.11 75), oklch(0.62 0.15 140));
-    background-size: calc(100% / max(var(--v), 0.01)) 100%;
+    background-size: calc(100% / max(var(--v) * var(--g, 1), 0.01)) 100%;
   }
   .room[data-room='sand-to-sea'] .sts-green__value {
     text-align: right;

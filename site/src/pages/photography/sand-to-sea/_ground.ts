@@ -12,8 +12,9 @@
 //
 // The slots (_room.ts SLOTS) are plain blends between their neighbours until the passages replace them (the night
 // sky has: its colours down the slot are _night-sky-field.ts's, between the same two neighbours); the dunes blend
-// the sand above to the sand below; the greening turns from the sand to the sea in its first third, so the Barcelona
-// row sits on the dark. The room's own ground (ground.ts) is told the same turning points (data-swap on the gaps), so
+// the sand above to the sand below; the greening holds what its drawn passage paints under the rail (_greening-field.ts:
+// sand, then wet sand from one drawn edge, then deep water), between the Atlas's own sand and Mallorca's own sea, which
+// the passage fades out to at its top and foot. The room's own ground (ground.ts) is told the same turning points (data-swap on the gaps), so
 // its inks flip there and nowhere else.
 //
 // Inks: every text block gets the ink computed from the ground actually behind it (WCAG contrast of the muted ink,
@@ -25,6 +26,8 @@
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import edgesDoc from './_edges.json';
 import { backCrest, fieldLab, frontCrest, nightGeom, publishNightEnds, type NightGeom } from './_night-sky-field';
+import { SCREENS as GREEN_SCREENS, WET_REACH, WET_U, greeningLab, wetEdgeU } from './_greening-field';
+import { MARKS as GREEN_MARKS } from '../../lab/_sand-to-sea-greening';
 
 type Lab = [number, number, number];
 type Lch = [number, number, number];
@@ -112,7 +115,13 @@ if (q !== 'off') {
   let lastKey = '';
   let noise = '';
   // rail blocks: their place on the screen (sticky) or on the page (a phone), read on layout changes
-  let rail: { el: HTMLElement; top: number; bottom: number; left: number; sticky: boolean; key: string }[] = [];
+  let rail: { el: HTMLElement; top: number; bottom: number; left: number; sticky: boolean; key: string; wet?: boolean }[] = [];
+  // The greening's wet edge under the rail (one change of ink): the sand is light above it and the wet ground dark
+  // below it (the passage draws the edge as one line there, _greening-field.ts wetEdgeU), so a block it is crossing
+  // takes both inks, each on its own side of the line. `top`..`bot`: the edge's reach under the rail, page y.
+  let wetEdge: { top: number; bot: number; h: number } | null = null;
+  // the greening's marks down the passage (page y), and the instrument's bars that fill as each is reached
+  let green: { top: number; unit: number; bars: { el: HTMLElement; u: number; g: string }[] } | null = null;
   // The night sky's dawn under the rail (one change of ink, at the dunes' crest): the sky stays dark down to the crest
   // (_night-sky-field.ts), the dunes are light from it, so the rail's ink is light above the crest and dark under it.
   // A block the crest is crossing takes both, each on its own side of the crest's line (the crest drawn as the text's
@@ -257,14 +266,14 @@ if (q !== 'off') {
     };
 
     // the slots: [top, bottom, profile]
-    const slots: { top: number; bottom: number; k: (t: number) => number; col?: (y: number, from: Lab, to: Lab) => Lab }[] = [];
+    const slots: { top: number; bottom: number; k: (t: number) => number; night?: boolean; col?: (y: number, from: Lab, to: Lab) => Lab }[] = [];
     const nightOpen = room.querySelector('[data-sts-night-open]');
     if (ng && st && nightOpen) {
       // the night sky (_night-sky-field.ts): the opener's blue hour deepening to the night, the dawn at the foot and
       // the dunes' sand under its horizon, turning into the desert's sand; the drawn sky (_night-sky.ts) reads the
       // same ends from here
       const g = nightGeom(ng.top, ng.bottom, st.top, doc(nightOpen).top, window.innerHeight);
-      slots.push({ top: ng.top, bottom: ng.bottom, k: () => 0, col: (y, from, to) => fieldLab(y, g, from, to) });
+      slots.push({ top: ng.top, bottom: ng.bottom, k: () => 0, night: true, col: (y, from, to) => fieldLab(y, g, from, to) });
       // the room's own ground turns at the dunes' crest, where the rail's ink does
       nightGap!.dataset.swap = ((g.horizon - 0.08 * g.vh - ng.top) / (ng.bottom - ng.top) - 0.03).toFixed(3);
       dawn = { g, top: 0, bot: 0, from: g.horizon - 1.2 * g.vh, h: 0 };
@@ -276,15 +285,19 @@ if (q !== 'off') {
     }
     if (du) slots.push({ top: du.top, bottom: du.bottom, k: (t) => smooth(t) });
     if (gg) {
-      slots.push({ top: gg.top, bottom: gg.bottom, k: (t) => band(t, 0.05, 0.3) });
-      greenGap!.dataset.swap = (0.175 - 0.024).toFixed(3);
+      // the greening (_greening-field.ts): the passage's ground under the rail, from this sand to this sea; the
+      // room's own ground turns at the wet edge, where the rail's ink does
+      const unit = (gg.bottom - gg.top) / GREEN_SCREENS;
+      slots.push({ top: gg.top, bottom: gg.bottom, k: () => 0, col: (y, from, to) => greeningLab((y - gg.top) / unit, from, to) });
+      greenGap!.dataset.swap = (WET_U / GREEN_SCREENS - 0.03).toFixed(3);
+      green = { top: gg.top, unit, bars: [] };
     }
 
     const n = Math.ceil(H / STEP) + 1;
     field = new Float32Array(n * 3);
     const slotAt = (y: number) => slots.find((s) => y >= s.top && y < s.bottom);
     const ends = new Map(slots.map((s) => [s, [plain(s.top - 1), plain(s.bottom + 1)] as [Lab, Lab]]));
-    for (const s of slots) if (s.col) publishNightEnds(...ends.get(s)!);
+    for (const s of slots) if (s.col && s.night) publishNightEnds(...ends.get(s)!);
     for (let i = 0; i < n; i++) {
       const y = roomTop + i * STEP;
       const s = slotAt(y);
@@ -345,6 +358,23 @@ if (q !== 'off') {
       [sec('cinque-terre'), 'monterosso'],
     ];
     stops = marks.filter(([el]) => el).map(([el, id]) => ({ y: doc(el!).top, id }));
+    // through the greening: each place's stop from where the passage passes its mark (Barcelona, the row, before them)
+    if (green && greening) {
+      const ids = ['dunes', 'atlas', 'formentor', 'monterosso'];
+      const at = stops.findIndex((s) => s.id === 'barcelona');
+      const G = green;
+      if (at >= 0) stops.splice(at + 1, 0, ...GREEN_MARKS.map((m, i) => ({ y: G.top + m.u * G.unit, id: ids[i] })));
+      G.bars = GREEN_MARKS.flatMap((m, i) => {
+        const el = greening!.querySelector<HTMLElement>(`li[data-stop="${ids[i]}"]`);
+        return el ? [{ el, u: m.u, g: '' }] : [];
+      });
+      // the wet edge under the rail, as a picture for the text it crosses
+      wetEdge = null;
+      if (desk && rail.length && q !== 'flat') wetSplit(G, Math.ceil(Math.max(...railEls.map((el) => el.getBoundingClientRect().right))) + 8);
+    } else {
+      green = null;
+      wetEdge = null;
+    }
     lastStop = '';
   };
 
@@ -357,7 +387,32 @@ if (q !== 'off') {
         b.key = '';
         b.el.classList.remove('sts-split');
       }
-      paint(b.el, s);
+      // the greening's wet edge crossing the block: black over the line, white under it
+      const w = !!wetEdge && b.sticky && y + b.bottom > wetEdge.top && y + b.top < wetEdge.bot;
+      if (w !== !!b.wet) {
+        b.wet = w;
+        b.el.classList.toggle('sts-gsplit', w);
+        if (w) b.el.style.setProperty('--sts-sx', `${-b.left}px`);
+      }
+      if (w) {
+        const sy = wetEdge!.top - y - b.top;
+        b.el.style.setProperty('--sts-sy', `${sy}px`);
+        b.el.style.setProperty('--sts-sg', `${sy + 1}px`);
+        paint(b.el, (y + b.top + y + b.bottom) / 2 < (wetEdge!.top + wetEdge!.bot) / 2 ? { ...BLACK, key: 'gsplit-b' } : { ...WHITE, key: 'gsplit-w' });
+      } else paint(b.el, s);
+    }
+    // the instrument through the greening: the bars empty over the dry sand and fill again as each mark is reached
+    if (green) {
+      const um = (y + st.vh / 2 - green.top) / green.unit;
+      const inside = um > 0 && um < GREEN_SCREENS;
+      const dry = 1 - band(um, 0.1, 0.7);
+      for (const b of green.bars) {
+        const g = inside ? Math.max(dry, band(um, b.u - 0.45, b.u)).toFixed(2) : '1.00';
+        if (g !== b.g) {
+          b.g = g;
+          b.el.style.setProperty('--g', g);
+        }
+      }
     }
     if (greening && stops.length) {
       const mid = y + st.vh / 2;
@@ -400,6 +455,29 @@ if (q !== 'off') {
     g.fill();
     room.style.setProperty('--sts-split-img', `url(${c.toDataURL('image/png')})`);
     room.style.setProperty('--sts-split-size', `${w}px ${d.h}px`);
+  };
+  /** The greening's wet edge under the rail as a picture: near-black over it, white under it. */
+  const wetSplit = (G: NonNullable<typeof green>, w: number) => {
+    const top = Math.floor(G.top + (WET_U - WET_REACH) * G.unit) - 2;
+    const bot = Math.ceil(G.top + (WET_U + WET_REACH) * G.unit) + 2;
+    const h = bot - top;
+    const c = document.createElement('canvas');
+    c.width = w * 2;
+    c.height = h * 2;
+    const g = c.getContext('2d');
+    if (!g || !room) return;
+    g.fillStyle = BLACK.ink;
+    g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = WHITE.ink;
+    g.beginPath();
+    g.moveTo(0, c.height);
+    for (let x = 0; x <= w; x++) g.lineTo(x * 2, (G.top + wetEdgeU(x) * G.unit - top) * 2);
+    g.lineTo(c.width, c.height);
+    g.closePath();
+    g.fill();
+    room.style.setProperty('--sts-gsplit-img', `url(${c.toDataURL('image/png')})`);
+    room.style.setProperty('--sts-gsplit-size', `${w}px ${h}px`);
+    wetEdge = { top, bot, h };
   };
   const hexMix = (a: string, b: string, t: number) => `color-mix(in oklab, ${a}, ${b} ${Math.round(t * 16) * 6.25}%)`;
   /** A rail block's ink through the night sky's dawn (page y0..y1 behind it). */
@@ -464,6 +542,7 @@ if (q !== 'off') {
         s.textContent = `
 .sts-ground{position:absolute;left:0;right:0;top:0;z-index:0;pointer-events:none}
 .sts-ground__chunk{position:absolute;left:0;right:0;background-repeat:repeat,no-repeat;background-size:96px 96px,100% 100%}
+.room[data-room='sand-to-sea'] .rail .sts-gsplit{-webkit-text-fill-color:transparent;-webkit-background-clip:text;background-clip:text;background-repeat:no-repeat;background-image:var(--sts-gsplit-img),linear-gradient(to bottom,#141210 var(--sts-sg),#ffffff var(--sts-sg));background-position:var(--sts-sx) var(--sts-sy),0 0;background-size:var(--sts-gsplit-size),100% 100%}
 .room[data-room='sand-to-sea'] .rail .sts-split{-webkit-text-fill-color:transparent;-webkit-background-clip:text;background-clip:text;background-repeat:no-repeat;background-image:var(--sts-split-img),linear-gradient(to bottom,#ffffff var(--sts-sg),#141210 var(--sts-sg));background-position:var(--sts-sx) var(--sts-sy),0 0;background-size:var(--sts-split-size),100% 100%}
 `;
         document.head.appendChild(s);

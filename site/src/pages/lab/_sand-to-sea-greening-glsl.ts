@@ -31,6 +31,15 @@
 //   sea         the shore (wet sand, a soft swash edge of broken foam), turquoise shallows over the same ripples with
 //               the same ripples moving on the surface, caustics, deepening to the dark blue, then the flat colour
 
+/** The land's own frame: the terrain (pools, wash, bars, grass patches, shore) is laid out in a column WT wide and
+ *  screens HT tall, and the window's photo column (right of the rail) and its screen are mapped onto it, so the
+ *  composition is the same picture at every window size; the fine detail (ripples, blades, drops, grain) stays in CSS px. */
+export const WT = 1660;
+export const HT = 1200;
+/** Under the rail the wet ground begins at one drawn edge (the rail's ink turns on it): its height in screens down
+ *  the passage, a function of x (CSS px). The room's ground reads the same line (wetFrontU in the module). */
+export const FRONT = { u: 0.9, a1: 0.012, k1: 97, p1: 1.3, a2: 0.008, k2: 41, p2: 0.4 };
+
 export const VS = /* glsl */ `#version 300 es
 layout(location = 0) in vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
@@ -156,14 +165,22 @@ uniform float uLen;         // the passage's length, screens
 uniform vec3 uTop;          // the flat ground above (sRGB 0..1)
 uniform vec3 uDeep;         // the flat ground below (sRGB 0..1)
 uniform float uDither;
-uniform vec2 uTitleX;       // the title's left and right edges, CSS px (the ground under it stays high and dry)
-uniform vec3 uLabel;        // the marks' labels: their centre from the left, half-width, half-height, CSS px
+uniform float uRail;        // the photo column's left edge (the rail's right), CSS px; 0 where there is no rail
+uniform float uCol;         // the photo column's width, CSS px
+uniform vec2 uRow;          // the photographs' row with its label: top and foot, screens down the passage
+uniform vec4 uTitleB;       // the title's text: left and right (CSS px), top and foot (screens down the passage)
+uniform float uEnds;        // 1: the passage ends on the flat colours uTop and uDeep; 0: it fades to nothing over the page's own ground
+uniform vec3 uPtr[8];       // the pointer's trail: x, y on the passage (CSS px), strength
+uniform int uPtrN;
 uniform float uDebug;       // debug: 1 flat colour only; 2 dry sand only; 3 no drops; 4 no green; 5 no sea; 7 the cover mask
 
 ${consts}
 
 const float TAU = 6.28318530718;
 const float TILE = ${tileCss.toFixed(1)};   // the grass tile's period, CSS px
+const float WT = ${WT.toFixed(1)};
+const float HT = ${HT.toFixed(1)};
+const float PONDK = 0.9;
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 // a smoothstep that accepts its edges either way round (no reversed builtin smoothstep: Metal)
 float ss(float a, float b, float x) { float t = sat((x - a) / (b - a)); return t * t * (3.0 - 2.0 * t); }
@@ -239,7 +256,7 @@ vec3 shadeOf(vec3 c, float thick) {
 // record's rain at that moment says so. A pixel looks at the four cells round it and at each one's last two drops.
 // A drop darkens a ragged speck of sand at once and soaks in, fading over a few seconds (gone before its cell's
 // third drop, so nothing pops).
-float specks(vec2 p, float zone, float aa) {
+float specks(vec2 p, float zone, float ptr, float aa) {
   float o = 0.0;
   const float C = 13.0;
   vec2 g = p / C - 0.5;
@@ -256,7 +273,10 @@ float specks(vec2 p, float zone, float aa) {
       float tk = kk * P - ph;
       float age = uT - tk;
       if (age < 0.0) continue;
-      if (r2.x >= rainAt(tk) * zone * 0.6) continue;
+      // (the pointer's rain: more of the cells' drops land, fading with its trail)
+      float thr = rainAt(tk) * zone * 0.6;
+      float on = r2.x < thr ? 1.0 : sat((thr + ptr * 0.8 - r2.x) / 0.15);
+      if (on <= 0.0) continue;
       vec2 d = p - (vec2(c) + 0.5 + r2.yz) * C;
       float dl = length(d);
       vec3 r3 = h3(c, 7919 + int(kk) * 13 + 5);
@@ -266,7 +286,7 @@ float specks(vec2 p, float zone, float aa) {
       float Rr = R * (0.75 + 0.9 * nz(p + r3.yz * 40.0, 1.3).x);
       float spot = 1.0 - ss(Rr * 0.55 - aa, Rr * 1.15 + aa, dl);
       float life = ss(0.0, 0.05, age) * (1.0 - ss(0.5 * P, 1.9 * P, age));
-      o = max(o, spot * life);
+      o = max(o, spot * life * on);
     }
   }
   return o;
@@ -296,7 +316,7 @@ float marks(vec2 p, float lvl, float aa) {
 // ---------------------------------------------------------------- rings on water
 // a grid of its own (rings spread wider than a speck's cell): each cell a drop every second or so, if it rains. Two
 // crests per drop, spreading and fading. out: xy the surface's slope (per CSS px), z the crests
-vec3 rings(vec2 p, float zone) {
+vec3 rings(vec2 p, float zone, float ptr) {
   vec3 o = vec3(0.0);
   const float C = 20.0;
   vec2 g = p / C - 0.5;
@@ -312,7 +332,10 @@ vec3 rings(vec2 p, float zone) {
       vec3 r2 = h3(c, 4003 + int(kk) * 7);
       float tk = kk * P - ph;
       float age = uT - tk;
-      if (age < 0.0 || age > 1.7 || r2.x >= rainAt(tk) * zone * 1.15) continue;
+      if (age < 0.0 || age > 1.7) continue;
+      float thr = rainAt(tk) * zone * 1.15;
+      float on = r2.x < thr ? 1.0 : sat((thr + ptr * 0.7 - r2.x) / 0.15);
+      if (on <= 0.0) continue;
       vec2 d = p - (vec2(c) + 0.5 + 0.9 * (r2.yz - 0.5)) * C;
       float dl = length(d);
       vec2 dir = d / max(dl, 0.01);
@@ -322,7 +345,7 @@ vec3 rings(vec2 p, float zone) {
         float R = 0.6 + 12.5 * sqrt(ag);
         float wd = 1.0 + 0.6 * ag;
         float x = (dl - R) / wd;
-        float amp = pow(1.0 - ag / 1.7, 1.5) * (n == 0 ? 1.0 : 0.6);
+        float amp = pow(1.0 - ag / 1.7, 1.5) * (n == 0 ? 1.0 : 0.6) * on;
         float e = exp(-x * x);
         o.xy += dir * (-2.0 * x / wd) * e * amp;
         o.z += e * amp;
@@ -339,18 +362,15 @@ vec3 rings(vec2 p, float zone) {
 float gmix(float a, float b, float t) { return exp(mix(log(a), log(b), t)); }
 float atMarks(float u, vec4 v, float before) {
   if (u < uMarkU.x) return mix(before, v.x, ss(uMarkU.x - 0.22, uMarkU.x, u));
-  if (u < uMarkU.y) return gmix(v.x, v.y, ss(uMarkU.x, uMarkU.y, u));
+  if (u < uMarkU.y) return gmix(v.x, v.y, ss(0.4, 1.0, (u - uMarkU.x) / (uMarkU.y - uMarkU.x)));   // (the first grass is held back to the second mark)
   if (u < uMarkU.z) return gmix(v.y, v.z, ss(uMarkU.y, uMarkU.z, u));
   if (u < uMarkU.w) return gmix(v.z, v.w, (u - uMarkU.z) / (uMarkU.w - uMarkU.z));
   return v.w;
 }
-// the wash's line down the page (CSS px from the left): to the right of the title's ground while the rain pools,
-// then swinging across to the middle, wandering as it goes
-float midX(float y, float W) {
-  float u = y / uVH;
-  float xr = min(max(0.6 * W, uTitleX.y + 0.15 * W), 0.8 * W);
-  float x = mix(xr, 0.45 * W, ss(2.1, 3.05, u));
-  return x + W * (0.035 * sin(u * 3.4 + 0.7) + 0.05 * (nz(vec2(y * 0.35, 13.0), 300.0).x - 0.5) * 2.0 * ss(1.6, 2.2, u));
+// the wash's line down the page, in the land's frame (px of a column WT wide): down the column's middle third,
+// wandering as it goes
+float midX(float u, float yT) {
+  return WT * (0.47 + 0.045 * sin(u * 3.4 + 0.7) + 0.1 * (nz(vec2(yT * 0.35, 13.0), 300.0).x - 0.5) * ss(1.6, 2.2, u));
 }
 
 // the wind's gusts, travelling across the ground: 0..1
@@ -366,8 +386,8 @@ float gust(vec2 p) {
 
 // ---------------------------------------------------------------- the sea
 // the water's colour at p; water (out) 0..1 where the swash has reached, negative just above it (the wet shine)
-vec3 sea(vec2 p, float u, float aa, out float water) {
-  float ys = uShoreU * uVH + 0.035 * uVH * sin(p.x / 760.0 + 1.3) + 0.03 * uVH * (nz(vec2(p.x, 0.0), 420.0).x - 0.5) * 2.0;
+vec3 sea(vec2 p, float xT, float u, float aa, float railK, float ptr, out float water) {
+  float ys = uShoreU * uVH + 0.035 * uVH * sin(xT / 760.0 + 1.3) + 0.03 * uVH * (nz(vec2(xT, 0.0), 420.0).x - 0.5) * 2.0;
   float sw = sin(uT * TAU / 7.0 + p.x / 520.0) * 0.5 + 0.5;
   // the swash's edge is never a ruled line: it scallops along the beach and the scallops drift
   float edgeY = ys - (6.0 + 22.0 * sw * sw) - 9.0 * (nz(vec2(p.x + uT * 6.0, uT * 3.0), 34.0).x - 0.5) * 2.0
@@ -376,7 +396,8 @@ vec3 sea(vec2 p, float u, float aa, out float water) {
   // the film of the swash thins to nothing at its edge: no line, the wet sand shows through it
   water = ss(-1.0, 7.0, dy);
   if (water <= 0.0) { water = -ss(-70.0, 0.0, dy); return vec3(0.0); }
-  float depth = max(0.0, (p.y - ys) / uVH);
+  // (under the rail the bank drops straight into deep water: no bright shallows behind its words)
+  float depth = max(0.0, (p.y - ys) / uVH) + 0.32 * railK;
   vec2 bedR = ripple(p, 0.0);
   vec3 bed = mix(WET_SAND, SAND_MID * 0.8, 0.35) * (0.8 + 0.2 * bedR.x);
   // the surface: the sand's ripples, now moving toward the shore; a longer swell further out
@@ -387,7 +408,10 @@ vec3 sea(vec2 p, float u, float aa, out float water) {
   sl += RN * (-sin(th2)) * 0.25 * ss(0.05, 0.3, depth);
   // caustics on the bed in the shallows
   float c2 = sin(TAU * dot(p, vec2(0.83, 0.55)) / 31.0 - uT * 1.9 + 3.0 * nz(p, 120.0).y);
-  float caus = pow(sat(1.0 - abs(sr.x + c2) * 0.6), 4.0);
+  float caus = pow(sat(1.0 - abs(sr.x + c2) * 0.6), 4.0) * (1.0 - railK);
+  // the pointer's rain on the sea: rings
+  float ringZ = 0.0;
+  if (ptr > 0.01) { vec3 rg = rings(p, 0.0, ptr); sl += rg.xy * 0.5; ringZ = rg.z; }
   float kd = 1.0 - exp(-depth * 5.5);
   vec3 body = mix(mix(TURQ_L, TURQ, ss(0.0, 0.35, kd)), TURQ_D, ss(0.3, 0.7, kd));
   body = mix(body, mix(DEEP_L, DEEP, ss(0.0, 0.5, depth - 0.3)), ss(0.18, 0.42, depth));
@@ -399,7 +423,8 @@ vec3 sea(vec2 p, float u, float aa, out float water) {
   float sparkle = ss(0.66, 0.74, nz(p + vec2(uT * 11.0, -uT * 7.0), 16.0).x) * ss(0.6, 0.72, nz(p * 1.7 - vec2(uT * 5.0, uT * 9.0), 3.2).y);
   float fres = 0.03 + 0.35 * pow(1.0 - sat(n.z), 2.0);
   col = mix(col, SKY_BLUE, fres * 0.5);
-  col += SUN * spec * sparkle * 2.2 * ss(-0.02, 0.05, depth);
+  col += SUN * spec * sparkle * 2.2 * ss(-0.02, 0.05, depth) * (1.0 - railK);
+  col += SKY_BLUE * ringZ * 0.3;
   col *= 1.0 + 0.12 * sr.x * (1.0 - kd * 0.6);
   // the swash: thin water over the sand at its edge (the bed shows, a little of the sky), its edge broken by foam:
   // bubbles gathered in clots and strands that come and go with the wash, lace further back
@@ -413,7 +438,7 @@ vec3 sea(vec2 p, float u, float aa, out float water) {
   float fil = abs(nz(p * vec2(1.0, 2.0) + vec2(uT * 3.0, uT * 5.0), 14.0).y - 0.5);
   float lace = (1.0 - ss(8.0, 60.0 + 30.0 * sw, dy)) * (1.0 - ss(0.012, 0.04, fil)) * ss(2.0, 10.0, dy) * ss(0.35, 0.6, fB);
   float foam = sat(edgeFoam * (0.55 + 0.45 * bub) + lace * 0.55 * (0.5 + 0.5 * bub));
-  col = mix(col, FOAM, foam * 0.85);
+  col = mix(col, FOAM, foam * 0.85 * (1.0 - 0.9 * railK));
   return col;
 }
 
@@ -421,10 +446,26 @@ void main() {
   vec2 fc = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
   vec2 p = fc / uScale + vec2(0.0, uPan);
   float aa = 0.6 / uScale;  // about a device pixel, CSS px
-  float W = uRes.x / uScale;
   float u = p.y / uVH;
-  if (u <= 0.0) { outColor = vec4(uTop, 1.0); return; }
-  if (u >= uLen || uDebug == 1.0) { outColor = vec4(uDeep, 1.0); return; }
+  if (u <= 0.0) { outColor = uEnds > 0.5 ? vec4(uTop, 1.0) : vec4(0.0); return; }
+  if (u >= uLen || uDebug == 1.0) { outColor = uEnds > 0.5 ? vec4(uDeep, 1.0) : vec4(0.0); return; }
+  // the land's frame: the photo column mapped onto a column WT wide, a screen onto HT
+  vec2 pt = vec2((p.x - uRail) * (WT / uCol), p.y * (HT / uVH));
+  // under the rail: a bank of higher ground, one material at each height (its edge the land's own)
+  // (whole under its words, which end 28 px short of the column; its edge wanders into the column)
+  vec4 rN = nz(vec2(7.0, pt.y), 300.0);
+  float rE = p.x - (uRail - 28.0);
+  // (mostly close under the rail, with a bay into the column here and there: the edge is a bank's, never a ruled line)
+  float rB = nz(pt, 110.0).y, rC = nz(pt + 77.0, 38.0).x;
+  float rEdge = rE - (0.002 + 0.12 * rN.x * rN.x * rN.x + (0.075 * rB * rB + 0.02 * rC) * ss(0.0, 50.0, rE)) * uCol;
+  float railK = uRail > 1.0 ? 1.0 - ss(0.0, 0.028 * uCol, rEdge) : 0.0;
+  // the same bank, broad: where the wet ground's edge and the deep water run out into the column's own
+  float railT = uRail > 1.0 ? sat((rE - 0.02 * uCol * rN.z) / (0.24 * uCol)) : 1.0;
+  float railW = 1.0 - ss(0.0, 1.0, railT);
+  // the pointer's trail
+  float ptr = 0.0;
+  for (int i = 0; i < 8; i++) { if (i >= uPtrN) break; vec2 d = p - uPtr[i].xy; ptr += uPtr[i].z * exp(-dot(d, d) / 5200.0); }
+  ptr = min(ptr, 1.0);
 
   // ---- the light: sun, and the gloom: the shadows of broken cloud drifting in on the record's wind, more of them
   // and closer down the page until they close into the rain's overcast, opening again after it
@@ -437,7 +478,7 @@ void main() {
   // (a shadow's edge is a penumbra, wide; the first shadows are thin: the leading edge feathers over half a screen)
   float sunK = 1.0 - (1.0 - ss(thr - 0.11, thr + 0.11, gap)) * ss(0.02, 0.4, u);
   float thick = sat((thr - gap) / 0.75);
-  vec4 cA = nz(p, 700.0);   // the lie of the land: fixed to the page
+  vec4 cA = nz(pt, 700.0);   // the lie of the land: fixed to the page
 
   // ---- the sand: ripple shading from the height field (flattened where the sun is gone)
   vec2 rp = ripple(p, 0.0);
@@ -458,51 +499,63 @@ void main() {
   // flow, in three sizes) with thalwegs cut along the level lines of a fourth; the valley's floor fans out toward
   // the sea. The sand's ripples stand on it (H): water lies wherever H is below 0, so the troughs brim first, the
   // hollows join into sheets with the crests as islands, the sheets spill into the swales, and the swales braid.
-  float xm = 0.0, X = 0.0, spread = 1.0, vq = 0.0, vq2 = 0.0, valley = 2.0, n1 = 0.5, lfG = 0.0, Hm = 2.3;
+  float xm = 0.0, X = 0.0, spread = 1.0, vq = 0.0, vq2 = 0.0, valley = 2.0, n1 = 0.5, lfG = 0.0, Hm = 2.3, bare = 0.0;
   vec4 n2 = vec4(0.5), mo4 = vec4(0.5);
   // (only where water or grass can be: above the rain's first pools the land is 2.3 over the water, the value at
   // the gate, so the derivatives below see no step; under the sea nothing of it shows)
-  if (u > 0.86 && u < uShoreU + 0.14) {
-    xm = midX(p.y, W);
-    X = p.x - xm;
+  if (u > 0.76 && u < uShoreU + 0.14) {
+    xm = midX(u, pt.y);
+    X = pt.x - xm;
     spread = 1.0 + 1.2 * ss(3.3, 3.8, u);
-  vec4 wp = nz(p + vec2(40.0, 310.0), 420.0);
-  vec4 wq = nz(p * vec2(1.0, 0.6) + vec2(7.0, 130.0), 130.0);
-  vec2 q = vec2(X / spread + (wp.x - 0.5) * 240.0 + (wq.x - 0.5) * 110.0, p.y * 0.2 + (wp.y - 0.5) * 90.0 + (wq.y - 0.5) * 60.0);
-  vec4 n1v = nz(q + vec2(57.0, 0.0), 150.0);
+    vec4 wp = nz(pt + vec2(40.0, 310.0), 420.0);
+    vec4 wq = nz(pt * vec2(1.0, 0.6) + vec2(7.0, 130.0), 130.0);
+    vec2 q = vec2(X / spread + (wp.x - 0.5) * 240.0 + (wq.x - 0.5) * 110.0, pt.y * 0.2 + (wp.y - 0.5) * 90.0 + (wq.y - 0.5) * 60.0);
+    vec4 n1v = nz(q + vec2(57.0, 0.0), 150.0);
     n1 = n1v.x;
     n2 = nz(q * vec2(1.0, 2.1) + vec2(300.0, 11.0), 56.0);
-  float n3 = nz(p * vec2(1.0, 0.45) + 9.0, 19.0).z;
-  float nth = nz(q + vec2(-200.0, 77.0), 105.0).w;
-    mo4 = nz(p, 55.0);
-  float isoN = (cA.z - 0.5) * 2.4 + (nz(p, 170.0).w - 0.5) * 3.0;
-  float strN = (n1 - 0.5) * 1.7 + (n2.y - 0.5) * 3.5;
-  float chK = ss(1.45, 2.3, u);
-  float Wv = W * (0.34 - 0.13 * ss(1.7, 2.5, u)) * spread;
+    float n3 = nz(pt * vec2(1.0, 0.45) + 9.0, 19.0).z;
+    float nth = nz(q + vec2(-200.0, 77.0), 105.0).w;
+    mo4 = nz(pt, 55.0);
+    float isoN = (cA.z - 0.5) * 2.4 + (nz(pt, 170.0).w - 0.5) * 3.0;
+    float strN = (n1 - 0.5) * 1.7 + (n2.y - 0.5) * 3.5;
+    float chK = ss(1.45, 2.3, u);
+    // (where the rain falls the valley is most of the column wide, so the pools lie right across it; it narrows
+    // to the wash)
+    float Wv = WT * mix(0.8, 0.21, ss(1.6, 2.9, u)) * spread;
     vq = X / Wv;
-  float tq = (nth - 0.5) / (0.03 + 0.04 * n2.x);
-  float tq2 = (n1v.y - 0.5) / (0.028 + 0.035 * n2.w);
-  // (two families of thalwegs, crossing at a shallow angle: channels that part round a bar and meet again)
-  float cut = max(exp(-tq * tq) * (0.3 + 1.4 * n2.w), exp(-tq2 * tq2) * (0.2 + 1.3 * n2.x));
-  float land = mix(isoN + 0.45 * strN, strN, chK) + (n3 - 0.5) * 0.9 - cut * mix(0.35, 0.95, chK) * (1.0 - ss(0.35, 0.85, vq * vq));
+    float tq = (nth - 0.5) / (0.03 + 0.04 * n2.x);
+    float tq2 = (n1v.y - 0.5) / (0.028 + 0.035 * n2.w);
+    // (two families of thalwegs, crossing at a shallow angle: channels that part round a bar and meet again)
+    float cut = max(exp(-tq * tq) * (0.3 + 1.4 * n2.w), exp(-tq2 * tq2) * (0.2 + 1.3 * n2.x));
     vq2 = vq * vq;
+    float land = mix(isoN + 0.45 * strN, strN, chK) + (n3 - 0.5) * 0.9 - cut * mix(0.35, 0.95, chK) * (1.0 - ss(0.35, 0.85, vq2));
+    // (through the green the ground beside the braid stands clear of the water: no ponds off it)
+    land += PONDK * ss(0.16, 0.5, vq2) * ss(2.3, 2.75, u) * (1.0 - ss(3.4, 3.7, u));
     valley = min(2.0, 0.5 * vq2 + 1.2 * vq2 * vq2);
-  float rainHere = ss(0.9, 1.1, u) * (1.0 - ss(1.9, 2.5, u));
-  float lv = 2.3 - 1.75 * ss(0.9, 1.12, u) - 0.45 * ss(1.08, 1.5, u) - 0.2 * ss(1.6, 2.0, u) - 0.25 * ss(2.0, 2.5, u)
-           - 0.15 * ss(2.6, 3.4, u) - 0.15 * ss(3.4, 3.72, u) - 0.22 * (uAcc - 0.5) * rainHere;
-  // the ground the title rides over stays high and dry, and so does the ground under each mark's label (under the
-  // last, where the green has closed, it stays green)
-  float riseT = ss(1.1, 1.3, u) * (1.0 - ss(2.2, 2.5, u)) * (1.0 - ss(0.0, 0.07 * W, p.x - uTitleX.y - 14.0 + (wp.z - 0.5) * 0.1 * W));
-  // (a spur of higher ground from the page's right edge under each label, its outline the land's own)
+    float rainHere = ss(0.84, 1.04, u) * (1.0 - ss(1.9, 2.5, u));
+    float lv = 2.3 - 2.0 * ss(0.8, 1.0, u) - 0.2 * ss(1.0, 1.5, u) - 0.2 * ss(1.6, 2.0, u) - 0.25 * ss(2.0, 2.5, u)
+             - 0.15 * ss(2.6, 3.4, u) - 0.15 * ss(3.4, 3.72, u) - 0.22 * (uAcc - 0.5) * rainHere;
+    // The ground that carries something stands a little higher, its outline the land's own (noise on its edges):
+    // a broad band of wet sand under the photographs' row, a bar under the title, the valley's right flank coming in
+    // under each mark's label (under the last, where the green has closed, it stays green).
+    float nb = (wp.z - 0.5) * 0.04 + (mo4.x - 0.5) * 0.02;
+    float nx = (wp.w - 0.5) * 60.0 + (mo4.y - 0.5) * 24.0;
+    float rowK = ss(uRow.x - 0.11, uRow.x - 0.055, u + nb) * (1.0 - ss(uRow.y + 0.07, uRow.y + 0.14, u + nb));
+    float titK = ss(uTitleB.x - 110.0, uTitleB.x - 45.0, p.x + nx) * (1.0 - ss(uTitleB.y + 45.0, uTitleB.y + 120.0, p.x + nx))
+               * ss(uTitleB.z - 0.1, uTitleB.z - 0.045, u + nb) * (1.0 - ss(uTitleB.w + 0.045, uTitleB.w + 0.1, u + nb));
+    // (the labels stand in the column's right quarter, whatever its width: the page keeps them inside it)
+    float fx = ss(0.62, 0.73, (p.x + 0.5 * nx - uRail) / uCol);
     float lf = 0.0;
-  for (int i = 0; i < 4; i++) {
-    float f = (1.0 - ss(0.6, 2.4, abs(p.y - uMarkU[i] * uVH) / uLabel.z + (mo4.x - 0.5) * 1.5 + (wp.w - 0.5) * 2.5))
-            * ss(-1.75, -1.2, (p.x - uLabel.x) / uLabel.y + (wp.z - 0.5) * 0.8);
-    if (i < 3) lf = max(lf, f); else lfG = f;
-  }
+    for (int i = 0; i < 4; i++) {
+      float f = (1.0 - ss(0.045, 0.13, abs(u - uMarkU[i]) + nb)) * fx;
+      if (i < 3) lf = max(lf, f); else lfG = f;
+    }
+    bare = max(titK, lf);
+    float hi = max(max(rowK, bare), railK);
     // (where the rain falls the valley's floor is a shallow basin: the pools gather along the wash's line)
-    Hm = land + valley - 0.5 * (1.0 - ss(0.0, 0.5, vq2)) * (1.0 - chK) + lv + 2.6 * riseT + 2.6 * lf;
-  Hm = mix(Hm, max(Hm, 0.4), lfG);
+    Hm = land + valley - 0.5 * (1.0 - ss(0.0, 0.5, vq2)) * (1.0 - chK) + lv + 2.2 * max(rowK, bare) + 2.4 * railK;
+    Hm = mix(Hm, max(Hm, 0.5), ss(0.5, 0.95, hi));
+    Hm = mix(Hm, max(Hm, 0.4), lfG);
   }
   float rk = mix(0.42, 0.07, ss(1.5, 2.4, u));
   float H = Hm + rk * h;
@@ -511,22 +564,26 @@ void main() {
   float gM = max(length(vec2(dFdx(Hm), dFdy(Hm))) * uScale, 0.004);
   float dW = H / gH;        // CSS px to the water's edge (first order; negative in the water)
   float dM = Hm / gM;       // the same without the ripples: to the pool's or the channel's bank
-  float water = (1.0 - ss(-aa, aa, dW)) * ss(0.88, 0.98, u);
+  float water = (1.0 - ss(-aa, aa, dW)) * ss(0.82, 0.92, u);
   // the water runs where the valley has gathered it; out on the flats and in the rain's hollows it stands
   float flowK = ss(1.5, 2.15, u) * (1.0 - ss(0.9, 1.7, valley));
 
   // ---- wetness: the front creeps with the accumulated rain, down the ripples (troughs first); stains stay
-  float front = 1.0 - 0.12 * uAcc;
+  float front = 0.87 - 0.12 * uAcc;
   float lvl = (u - front) / 0.32 + 0.9 * (cA.w - 0.5) + 0.25 * (nz(p, 26.0).x - 0.5);
   float wetC = ss(0.0, 0.5, lvl - 0.3 * h);
   float wet = wetC;
   if (lvl > -0.9 && wetC < 1.0) wet = max(wet, marks(p, sat(lvl * 0.8 + 0.7), aa));
-  wet = max(wet, (1.0 - ss(0.0, 26.0, dM)) * ss(0.9, 1.05, u));
+  wet = max(wet, (1.0 - ss(0.0, 26.0, dM)) * ss(0.84, 0.99, u));
+  // under the rail the wet ground begins at one edge, as a soaked patch of sand does (the rail's ink turns on it)
+  float yF = uVH * (${FRONT.u.toFixed(4)} + ${FRONT.a1.toFixed(4)} * sin(p.x / ${FRONT.k1.toFixed(1)} + ${FRONT.p1.toFixed(2)}) + ${FRONT.a2.toFixed(4)} * sin(p.x / ${FRONT.k2.toFixed(1)} + ${FRONT.p2.toFixed(2)}));
+  float fw = 1.5 + 0.16 * uVH * railT * railT;   // (crisp under the rail's words, feathering out into the column's own front)
+  wet = mix(ss(-fw, fw, p.y - yF - 0.3 * fw + (cA.w - 0.5) * 2.0 * (fw - 1.5)), wet, ss(0.2, 1.0, railT));
 
   // ---- fresh drops on the sand
-  float rainZone = ss(0.6, 0.95, u) * (1.0 - ss(2.25, 2.85, u));
+  float rainZone = ss(0.5, 0.88, u) * (1.0 - ss(2.25, 2.85, u));
   float sp = 0.0;
-  if (rainZone > 0.0 && water < 1.0 && uDebug != 3.0) sp = specks(p, rainZone, aa) * (1.0 - water);
+  if ((rainZone > 0.0 || ptr > 0.01) && water < 1.0 && uDebug != 3.0) sp = specks(p, rainZone, ptr, aa) * (1.0 - water);
 
   // wet sand: darker, cooler, greyer; its ripples carried by the sheen of the sky on the faces turned to it
   vec3 wetSand = mix(WET_SAND_SH, WET_SAND, ss(0.3, 1.25, s)) * (1.0 + 0.05 * (grain.x - 0.5)) * (1.0 + 0.08 * mott);
@@ -546,14 +603,14 @@ void main() {
   if (water > 0.0) {
     float depth = max(-H, 0.0);
     float kd = 1.0 - exp(-depth * 1.3);
-    vec3 rg = (rainZone > 0.0 && uDebug != 3.0) ? rings(p, rainZone) : vec3(0.0);
+    vec3 rg = ((rainZone > 0.0 || ptr > 0.01) && uDebug != 3.0) ? rings(p, rainZone, ptr) : vec3(0.0);
     // the surface downstream: streaks carried along the wash's line, faster where it is deeper (two copies of the
     // pattern half a period apart, each carried for a period and cross-faded: the picture depends on the clock alone)
     const float FT = 2.6;
     float c0 = uT / FT, c1 = c0 + 0.5;
     float p0 = fract(c0), p1 = fract(c1);
     float vel = 24.0 + 70.0 * kd;
-    vec2 fb = vec2(X / spread, p.y);
+    vec2 fb = vec2(X / spread, pt.y);
     vec4 f0 = nz(vec2(fb.x, (fb.y - vel * (p0 - 0.5) * FT) * 0.15) + floor(c0) * vec2(37.0, 91.0), 4.0);
     vec4 f1 = nz(vec2(fb.x, (fb.y - vel * (p1 - 0.5) * FT) * 0.15) + floor(c1) * vec2(37.0, 91.0) + 500.0, 4.0);
     float w0 = 1.0 - abs(2.0 * p0 - 1.0);
@@ -590,7 +647,7 @@ void main() {
   // ---- the grass: out from the water's edge, its reach set by the record's greenness at the marks
   float cov = 0.0;
   if (u > 1.25 && uDebug != 4.0) {
-    float shoreY = uShoreU * uVH + 0.035 * uVH * sin(p.x / 760.0 + 1.3);
+    float shoreY = uShoreU * uVH + 0.035 * uVH * sin(pt.x / 760.0 + 1.3);
     float greenEnd = shoreY - 0.075 * uVH + 0.04 * uVH * (cA.y - 0.5) * 2.0;
     float A = atMarks(u, uMarkA, -0.4);
     // moisture: the height above the water (the valley's sides count for less than its bars: far ground is flat,
@@ -598,12 +655,13 @@ void main() {
     // the pools, the patches merge, and the highest ground is the last left bare
     greenEnd -= 0.17 * uVH * exp(-vq * vq * 1.6);
     float eM = max(Hm - 0.6 * valley, 0.0);
-    float clump = (mo4.z - 0.5) * 3.0 + (nz(p + 31.0, 16.0).x - 0.5) * 2.0;
+    float clump = (mo4.z - 0.5) * 3.0 + (nz(pt + 31.0, 16.0).x - 0.5) * 2.0;
     float cL = A * (1.0 + 0.35 * clump) - eM * 0.9 + 0.12 * clump;
+    cL = mix(min(cL, 1.4), -0.6, max(bare, railK));   // (bare ground under the title, the first labels and the rail)
     cL = mix(cL, max(cL, 1.3), lfG);
     cL *= 1.0 - ss(greenEnd - 0.12 * uVH, greenEnd + 0.03 * uVH, p.y);
     cL *= ss(-2.5, 0.5, dW);                       // (blades lie a little way over the water)
-    cL = min(cL, 1.0);
+    cL = min(cL, 1.3);
     if (cL > 0.0) {
       // the tile, sampled at a slant (its lattice never lines up with the page); the gusts lean the tips downwind:
       // two steps toward the part of a blade that now lies over this point
@@ -662,7 +720,7 @@ void main() {
   // ---- the shore and the sea
   if (u > uShoreU - 0.2 && uDebug != 5.0) {
     float wtr;
-    vec3 sc = sea(p, u, aa, wtr);
+    vec3 sc = sea(p, pt.x, u, aa, railW, ptr, wtr);
     if (wtr < 0.0) col = mix(col, col * 0.82 + SKY_BLUE * 0.1, -wtr);
     else col = mix(col, sc, wtr);
   }
@@ -673,15 +731,22 @@ void main() {
   // the sunlit green a little warmer
   col *= mix(vec3(1.0), vec3(1.04, 1.02, 0.94), sunK * cov);
   vec3 o = toSRGB(col);
-  // seamless into the flat grounds above and below
+  // seamless into the grounds above and below: onto the flat colours (uEnds 1), or fading to nothing so the page's
+  // own ground shows through the passage's first and last 0.4 of a screen (uEnds 0; premultiplied)
   float top = ss(0.035, 0.42, u + 0.05 * (nz(vec2(p.x, 0.0), 400.0).x - 0.5));
   float bot = ss(uLen - 0.42, uLen - 0.04, u + 0.05 * (nz(vec2(p.x, 7.0), 400.0).y - 0.5));
-  // (the cloud's shadows cross the flat sand above the ripples too; none at the very top)
-  vec3 topL = pow(uTop, vec3(2.2));
-  o = mix(mix(toSRGB(shadeOf(topL, thick)), uTop, sunK), o, top);
-  o = mix(o, uDeep, bot);
-  o += (grain.y - grain.z) * uDither / 255.0 * top * (1.0 - bot);
-  outColor = vec4(o, 1.0);
+  if (uEnds > 0.5) {
+    // (the cloud's shadows cross the flat sand above the ripples too; none at the very top)
+    vec3 topL = pow(uTop, vec3(2.2));
+    o = mix(mix(toSRGB(shadeOf(topL, thick)), uTop, sunK), o, top);
+    o = mix(o, uDeep, bot);
+    o += (grain.y - grain.z) * uDither / 255.0 * top * (1.0 - bot);
+    outColor = vec4(o, 1.0);
+  } else {
+    float a = top * (1.0 - bot);
+    o += (grain.y - grain.z) * uDither / 255.0;
+    outColor = vec4(clamp(o, 0.0, 1.0) * a, a);
+  }
 }
 `;
 }

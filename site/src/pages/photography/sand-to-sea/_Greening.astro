@@ -1,11 +1,20 @@
 ---
-// The greening slot (SLOTS.greening): the gap between the Atlas and Mallorca, GREENING_VH tall. The passage mounts in
-// the host ([data-sts-slot="greening"], the whole gap); until then the ground (_ground.ts) goes from the sand to the
-// sea through it. The Barcelona row sits inside it with its centre at BARCELONA_AT of the height, under its own label
-// (the anchor #barcelona), one height, edge to edge.
-import { content } from '../../../lib/content';
+// The greening slot (SLOTS.greening): the gap between the Atlas and Mallorca, GREENING_VH tall, and the passage drawn
+// in it (lab/_sand-to-sea-greening.ts, mounted by _greening.ts in the host [data-sts-slot="greening"], the whole gap,
+// reaching under the rail): the ground from straight above, dry sand, cloud shadow, rain, pools, a braided wash, grass,
+// shore and sea. The Barcelona row sits in the rain: its label's top BARCELONA_AT of the way down (the anchor
+// #barcelona), the three photographs at one height, edge to edge, on a band of wet sand with the pools above and below.
+// Under the row, on the page, the passage's title (data-announce) on its own bar of wet sand; down the column's right
+// edge the four greenness marks, small labels in the scene. The ground is laid out round all of these (_greening.ts
+// measures them). Inks: the label's and the title's are computed from the ground (_ground.ts, data-sts-ink); a mark's
+// from the passage's ground at its height (inkAt).
+import { buildMode, content } from '../../../lib/content';
 import Pic from './_Pic.astro';
 import { BARCELONA_AT, BARCELONA_ROW, GREENING_VH, sandToSeaRoom } from './_room';
+import { INK_LIGHT, MARKS, MARK_LABEL, PASSAGE_SCREENS, PHOTO_ROW_U, TITLE_GAP_U, WORDS, inkAt } from '../../lab/_sand-to-sea-greening';
+
+if (Math.abs(BARCELONA_AT * PASSAGE_SCREENS - PHOTO_ROW_U) > 0.005 || GREENING_VH !== PASSAGE_SCREENS * 100)
+  throw new Error('sand-to-sea: _room.ts (GREENING_VH, BARCELONA_AT) and the greening passage (PASSAGE_SCREENS, PHOTO_ROW_U) disagree');
 
 const room = sandToSeaRoom();
 const cells = BARCELONA_ROW.map((id) => {
@@ -14,9 +23,16 @@ const cells = BARCELONA_ROW.map((id) => {
 });
 const sum = cells.reduce((a, c) => a + c.ar, 0);
 const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar / sum).toFixed(4)}), 100vw`;
+// the marks: white over the wet sand, near-black over the lit grass (4.5:1 on the painted ground)
+const marks = MARKS.map((m) => ({ ...m, text: WORDS.mark(m.name, m.ndvi), ink: inkAt(m.u) === INK_LIGHT ? '#ffffff' : '#0b0803' }));
+// the title's words are the passage's draft (Jack has not approved them)
+const local = buildMode(process.env.PUBLISH) === 'local';
 ---
 
-<div class="sts-pass sts-pass--greening" style={`--h:${GREENING_VH}vh;--at:${(BARCELONA_AT * 100).toFixed(1)}%`}>
+<div
+  class="sts-pass sts-pass--greening"
+  style={`--h:${GREENING_VH}vh;--at:${(BARCELONA_AT * 100).toFixed(2)}%;--tgap:${(TITLE_GAP_U * 100).toFixed(1)}vh;--mark-right:${MARK_LABEL.right}px;--mark-share:${MARK_LABEL.share * 100}%`}
+>
   <div class="sts-pass__host" data-sts-slot="greening" aria-hidden="true"></div>
   <div class="sts-bcn">
     <h2 class="sts-bcn__label" id="barcelona" data-sts-ink>Barcelona · 8 and 9 March 2025</h2>
@@ -27,13 +43,27 @@ const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar /
         </div>
       ))}
     </div>
+    <div class="sts-grn__title" data-announce data-sts-ink data-sts-greening-title>
+      <h2 class="sts-grn__heading">{WORDS.title}</h2>
+      <p class="sts-grn__line">{WORDS.line}{local && <span class="sts-draft-tag">draft</span>}</p>
+      <p class="sts-grn__line sts-grn__do">{WORDS.todo}</p>
+      <p class="sts-grn__readout" data-readout></p>
+    </div>
   </div>
+  {marks.map((m) => <p class="sts-grn__mark" style={`top:calc(var(--h) * ${(m.u / PASSAGE_SCREENS).toFixed(4)});color:${m.ink}`}>{m.text}</p>)}
 </div>
+
+<script>
+  import './_greening';
+</script>
 
 <style>
   .sts-pass--greening {
     position: relative;
     height: var(--h);
+  }
+  .sts-pass--greening :global(canvas) {
+    z-index: 0;
   }
   .sts-bcn {
     position: absolute;
@@ -41,7 +71,6 @@ const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar /
     left: 0;
     right: 0;
     top: var(--at);
-    transform: translateY(-50%);
   }
   .sts-bcn__label {
     margin: 0;
@@ -50,7 +79,7 @@ const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar /
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--ink-muted);
+    color: var(--ink);
     scroll-margin-top: 30vh;
   }
   .sts-bcn__row {
@@ -63,15 +92,83 @@ const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar /
     flex: var(--grow) 1 0;
     min-width: 0;
   }
+  /* the title: in the scene, on the page, under the row (a bar of wet sand is drawn under it); no shape behind it; its
+     ink is the ground's (_ground.ts) */
+  .sts-grn__title {
+    position: relative;
+    box-sizing: border-box;
+    width: min(620px, 100%);
+    margin-top: var(--tgap);
+    padding: 0 24px;
+    color: var(--ink);
+    pointer-events: none;
+  }
+  /* held in the window for its time after a fling carries the page past it (the passage's mountGreeningTitle) */
+  .sts-grn__title:global(.is-held) {
+    position: fixed;
+    z-index: 2;
+    top: 16vh;
+    left: var(--sts-held-left, 0px);
+    margin-top: 0;
+  }
+  .sts-grn__heading {
+    margin: 0 0 14px;
+    font: 400 clamp(44px, 4.6vw, 76px) / 1.02 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+  .sts-grn__line {
+    margin: 0 0 12px;
+    max-width: 46ch;
+    font: 400 18px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  .sts-grn__do {
+    margin-top: -4px;
+  }
+  @media (max-width: 959px), (prefers-reduced-motion: reduce) {
+    .sts-grn__do {
+      display: none;
+    }
+  }
+  .sts-grn__readout {
+    margin: 0;
+    min-height: 1.4em;
+    font: 500 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
+  }
+  /* a greenness mark: a small label in the scene, on the column's right edge */
+  .sts-grn__mark {
+    position: absolute;
+    z-index: 1;
+    right: var(--mark-right);
+    max-width: calc(var(--mark-share) - var(--mark-right));
+    margin: 0;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    font: 600 12px/1.2 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+  .sts-grn__mark::before {
+    content: '';
+    flex: none;
+    width: 20px;
+    height: 1px;
+    background: currentColor;
+    opacity: 0.8;
+  }
   @media (max-width: 959px) {
     .sts-pass--greening {
       height: auto;
-      padding: 60vh 0 80vh;
+      padding: 60vh 0 110vh;
     }
     .sts-bcn {
       position: relative;
       top: 0;
-      transform: none;
     }
     .sts-bcn__label {
       padding: 0 16px 12px;
@@ -80,6 +177,13 @@ const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar /
       flex-direction: column;
       gap: 3rem;
       padding: 0;
+    }
+    .sts-grn__title {
+      margin-top: 3rem;
+      padding: 0 16px;
+    }
+    .sts-grn__mark {
+      display: none;
     }
   }
 </style>

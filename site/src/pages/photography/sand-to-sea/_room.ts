@@ -9,8 +9,9 @@
 //               then NIGHT_SKY_VH of open sky under the story (its title moment, the turning stars, the dawn and the
 //               dunes down to the sand); the gap is as long as the story makes it (_NightSky.astro, _night-sky*.ts)
 //   dunes       in #morocco, straight after DSC_5106: one pinned full-screen scene and room for its title (DUNES_VH)
-//   greening    the gap between the Atlas and Mallorca (GREENING_VH), the Barcelona row inside it at BARCELONA_AT of its
-//               height, labelled with its own dates; the anchor #barcelona is the row's label
+//   greening    the gap between the Atlas and Mallorca (GREENING_VH): the drawn passage (_Greening.astro, _greening.ts),
+//               the Barcelona row inside it with its label's top at BARCELONA_AT of its height, labelled with its own
+//               dates; the anchor #barcelona is the row's label; the passage's title under the row
 //   rail: the greening (_Rail.astro), one instrument for the whole room
 import type { RoomConfig, RoomItem } from '../../../components/room/room';
 import { content, type Photo } from '../../../lib/content';
@@ -24,7 +25,9 @@ export const NIGHT_SKY_VH = 335;
 export const NIGHT_STORY_TOP_VH = 6;
 export const DUNES_VH = 220;
 export const GREENING_VH = 450;
-export const BARCELONA_AT = 0.4;
+/** The Barcelona row's label stands this share of the way down the greening slot: 1.26 screens of 4.5, in the rain
+ *  (the passage's PHOTO_ROW_U over its PASSAGE_SCREENS; _Greening.astro checks that they agree). */
+export const BARCELONA_AT = 0.28;
 
 export const SLOTS = {
   nightSky: { name: 'night-sky', vh: NIGHT_SKY_VH },
