@@ -1,0 +1,22 @@
+{
+  "$comment": "Written by pipeline/clips.py; do not edit by hand.",
+  "room": "sand-to-sea",
+  "clips": [
+    {
+      "id": "sand-to-sea-startrail",
+      "caption": "The star trail as it builds",
+      "file": "sand-to-sea-startrail.mp4",
+      "poster": "sand-to-sea-startrail.poster.jpg",
+      "width": 960,
+      "height": 1440,
+      "duration_s": 14.9,
+      "bytes": 6134132,
+      "audio": false,
+      "source": "@exports/video/morocco/dark-sky-timelapse-morocco.mp4",
+      "trim": null,
+      "crop": null,
+      "recorded_utc": "2025-04-05T11:31:44Z",
+      "recorded_source": "the file's creation time (for a screen recording, when the recording was made)"
+    }
+  ]
+}

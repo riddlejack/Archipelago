@@ -1,0 +1,172 @@
+---
+// The Sand to sea room page (index.astro renders it). The rows, grounds and slots are declared in _room.ts; the living
+// ground and its inks are _ground.ts; the rail's instrument is _Rail.astro. The passages (the night sky, the dunes and
+// worm, the greening) mount later in the named slots below without changing this page's structure: each slot's host
+// is [data-sts-slot="<name>"], as tall as the passage.
+import Room from '../../../components/room/Room.astro';
+import { groundPalette } from '../../../components/room/room';
+import { content } from '../../../lib/content';
+import NightSky from './_NightSky.astro';
+import Greening from './_Greening.astro';
+import Stack from './_Stack.astro';
+import StoryLighthouse from './_StoryLighthouse.astro';
+import Rail from './_Rail.astro';
+import Colophon from './_Colophon.astro';
+import { DUNES_VH, SLOTS, TITLE, roomPhotos, sandToSeaRoom } from './_room';
+
+const room = sandToSeaRoom();
+const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMap((s) => s.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []))));
+const ground = groundPalette(content.photos.filter((p) => lightIds.has(p.id)), room.dayGround);
+const title = `${TITLE} · Photography · Jack Riddle`;
+// the opener's night, before any script runs (_ground.ts NIGHT)
+const NIGHT_CSS = 'oklch(0.175 0.042 262)';
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content={NIGHT_CSS} />
+    <title>{title}</title>
+  </head>
+  <body style={`background:${NIGHT_CSS}`} data-day-ground={ground.dayHex}>
+    <Room room={room} photos={roomPhotos()}>
+      <NightSky slot={SLOTS.nightSky.name} />
+      <div slot={SLOTS.dunes.name} class="sts-slot sts-slot--dunes" data-sts-slot={SLOTS.dunes.name} style={`--h:${DUNES_VH}vh`} aria-hidden="true"></div>
+      <Greening slot={SLOTS.greening.name} />
+      <StoryLighthouse slot="story-lighthouse" part="head" />
+      <Stack slot="stack" />
+      <StoryLighthouse slot="story-lighthouse-ledger" part="ledger" />
+      <Rail slot="instrument" />
+      <Colophon slot="colophon" />
+    </Room>
+    <script>
+      import './_ground';
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  .room[data-room='sand-to-sea'] {
+    --ambient: oklch(0.175 0.042 262);
+  }
+  /* The rail: the title, then this room's lines and instrument (the visits list is replaced by them), then the
+     caption. No halo behind its text while the ground turns: its inks are computed from the ground (_ground.ts). */
+  .room[data-room='sand-to-sea'] .rail__visits {
+    display: none;
+  }
+  .room[data-room='sand-to-sea'] .rail__instrument {
+    display: block;
+  }
+  .room[data-room='sand-to-sea'] .rail.rail,
+  .room[data-room='sand-to-sea'][data-ground-phase] .rail.rail,
+  .room[data-room='sand-to-sea'][data-rising] .rail.rail {
+    text-shadow: none;
+  }
+  .room[data-room='sand-to-sea'] .rail__inner {
+    gap: 14px;
+  }
+  /* the slots: the passages' heights now, so the scroll is as long as it will be */
+  .room[data-room='sand-to-sea'] .ground-gap {
+    height: auto;
+  }
+  .room[data-room='sand-to-sea'] .sts-pass__host {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+  .room[data-room='sand-to-sea'] .sts-slot--dunes {
+    height: var(--h);
+  }
+
+  /* The column: every block on the rows' edges (24 px in), one 12 px gutter between neighbours. The opener spans the
+     whole column, full screen. A full-width photograph's signature is read in the rail, as the rows' are. */
+  .room[data-room='sand-to-sea'] .visit > * + * {
+    margin-top: 12px;
+  }
+  @media (min-width: 960px) {
+    .room[data-room='sand-to-sea'] :is(#morocco, #mallorca, #cinque-terre) > .photo {
+      box-sizing: border-box;
+      padding: 0 24px;
+    }
+    .room[data-room='sand-to-sea'] .visit > .photo .photo__stage {
+      width: 100%;
+    }
+    .room[data-room='sand-to-sea'] .visit > .photo .photo__caption {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      min-height: 0;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  .room[data-room='sand-to-sea'] #opener {
+    padding-bottom: 0;
+  }
+  .room[data-room='sand-to-sea'] .visit {
+    padding-bottom: 12vh;
+  }
+  .room[data-room='sand-to-sea'] .visit > .visit__label--sub {
+    padding-top: 64px;
+  }
+  .room[data-room='sand-to-sea'] .visit > .sts-slot--dunes {
+    margin-top: 0;
+  }
+  .room[data-room='sand-to-sea'] .visit > .sts-slot--dunes + .visit__label--sub {
+    margin-top: 0;
+    padding-top: 0;
+  }
+  /* the lighthouse story: its words stand clear of the rows above, its ledger a line under its last row */
+  .room[data-room='sand-to-sea'] .visit > .sts-story-head {
+    margin-top: 96px;
+    margin-bottom: 28px;
+  }
+  .room[data-room='sand-to-sea'] .visit > .sts-story-ledger {
+    margin-top: 14px;
+  }
+  .room[data-room='sand-to-sea'] .sts-kicker {
+    margin: 0;
+    font: 600 11px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .room[data-room='sand-to-sea'] .sts-title {
+    margin: 0;
+    font: 400 34px/1.1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+  .room[data-room='sand-to-sea'] .sts-ledger {
+    margin: 0;
+    font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    color: var(--ink-muted);
+  }
+  @media (max-width: 959px) {
+    .room[data-room='sand-to-sea'] .visit > * + * {
+      margin-top: 3rem;
+    }
+    .room[data-room='sand-to-sea'] .sts-slot--dunes {
+      height: 100vh;
+    }
+    /* the rail on a phone: the title, then the lines and the instrument the full width under it */
+    .room[data-room='sand-to-sea'] .rail__instrument {
+      grid-column: 1 / -1;
+      padding-bottom: 8px;
+    }
+  }
+</style>

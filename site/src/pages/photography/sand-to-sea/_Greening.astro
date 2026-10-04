@@ -1,0 +1,85 @@
+---
+// The greening slot (SLOTS.greening): the gap between the Atlas and Mallorca, GREENING_VH tall. The passage mounts in
+// the host ([data-sts-slot="greening"], the whole gap); until then the ground (_ground.ts) goes from the sand to the
+// sea through it. The Barcelona row sits inside it with its centre at BARCELONA_AT of the height, under its own label
+// (the anchor #barcelona), one height, edge to edge.
+import { content } from '../../../lib/content';
+import Pic from './_Pic.astro';
+import { BARCELONA_AT, BARCELONA_ROW, GREENING_VH, sandToSeaRoom } from './_room';
+
+const room = sandToSeaRoom();
+const cells = BARCELONA_ROW.map((id) => {
+  const p = content.photos.find((x) => x.id === id)!;
+  return { id, ar: p.width / p.height };
+});
+const sum = cells.reduce((a, c) => a + c.ar, 0);
+const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar / sum).toFixed(4)}), 100vw`;
+---
+
+<div class="sts-pass sts-pass--greening" style={`--h:${GREENING_VH}vh;--at:${(BARCELONA_AT * 100).toFixed(1)}%`}>
+  <div class="sts-pass__host" data-sts-slot="greening" aria-hidden="true"></div>
+  <div class="sts-bcn">
+    <h2 class="sts-bcn__label" id="barcelona" data-sts-ink>Barcelona · 8 and 9 March 2025</h2>
+    <div class="sts-bcn__row">
+      {cells.map((c) => (
+        <div class="sts-bcn__cell" style={`--grow:${c.ar.toFixed(4)}`}>
+          <Pic id={c.id} sizes={sizes(c.ar)} cameraClockNote={room.cameraClockNote} />
+        </div>
+      ))}
+    </div>
+  </div>
+</div>
+
+<style>
+  .sts-pass--greening {
+    position: relative;
+    height: var(--h);
+  }
+  .sts-bcn {
+    position: absolute;
+    z-index: 1;
+    left: 0;
+    right: 0;
+    top: var(--at);
+    transform: translateY(-50%);
+  }
+  .sts-bcn__label {
+    margin: 0;
+    padding: 0 24px 14px;
+    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    scroll-margin-top: 30vh;
+  }
+  .sts-bcn__row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 0 24px;
+  }
+  .sts-bcn__cell {
+    flex: var(--grow) 1 0;
+    min-width: 0;
+  }
+  @media (max-width: 959px) {
+    .sts-pass--greening {
+      height: auto;
+      padding: 60vh 0 80vh;
+    }
+    .sts-bcn {
+      position: relative;
+      top: 0;
+      transform: none;
+    }
+    .sts-bcn__label {
+      padding: 0 16px 12px;
+    }
+    .sts-bcn__row {
+      flex-direction: column;
+      gap: 3rem;
+      padding: 0;
+    }
+  }
+</style>

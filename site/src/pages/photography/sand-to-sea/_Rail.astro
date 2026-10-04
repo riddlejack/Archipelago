@@ -1,0 +1,208 @@
+---
+// The Sand to sea rail, under the room's title (Room.astro): the places as links to their acts, the dates, and the
+// room's one instrument, the greening: the route from the dunes to Monterosso as five stops, each with its greenness
+// from orbit (MODIS NDVI, _records.ts) as a bar that fills from sand to green; Barcelona has no value yet and shows no
+// bar. The stop for the part of the room in view is marked (_ground.ts sets data-stop on the instrument). "About this"
+// opens inline in the rail's own inks; the rail is short enough at 900 px that opening it never makes the rail scroll.
+// The caption of the photograph in view is Room's, below this. Under the dune passage the caption slot will carry the
+// thumper's readout (the dunes passage's work).
+import { buildMode } from '../../../lib/content';
+import { GREENING } from './_records';
+
+const local = buildMode(process.env.PUBLISH) === 'local';
+const FULL = 0.8; // NDVI at which a bar is full: Monterosso's 0.74 is near it, the dunes' 0.09 a sliver
+---
+
+<div class="sts-rail">
+  <p class="sts-rail__places" data-sts-ink>
+    <a href="#morocco">Morocco</a> · <a href="#mallorca">Mallorca</a> · <a href="#cinque-terre">Cinque Terre</a>
+  </p>
+  <p class="sts-rail__dates" data-sts-ink>2–11 April 2025</p>
+  <section class="sts-green" data-sts-greening data-sts-ink aria-labelledby="sts-green-title">
+    <h2 class="sts-green__title" id="sts-green-title">The greening</h2>
+    <ol class="sts-green__stops">
+      {
+        GREENING.stops.map((s) => (
+          <li class="sts-green__stop" data-stop={s.id}>
+            <span class="sts-green__name">{s.name}</span>
+            {s.ndvi !== null ? (
+              <span class="sts-green__bar" role="img" aria-label={`greenness ${s.ndvi.toFixed(2)}`} style={`--v:${Math.min(1, s.ndvi / FULL).toFixed(3)}`}>
+                <span class="sts-green__fill" />
+              </span>
+            ) : (
+              <span class="sts-green__bar sts-green__bar--none" />
+            )}
+            <span class="sts-green__value">{s.ndvi !== null ? s.ndvi.toFixed(2) : ''}</span>
+          </li>
+        ))
+      }
+    </ol>
+    <details class="sts-about">
+      <summary><span>About this</span><svg class="sts-about__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8"></path></svg></summary>
+      <div class="sts-about__body">
+        <p>
+          How green each stop of the route was from orbit: the vegetation index (NDVI) from NASA's MODIS satellite for the
+          16 days from 7 April 2025, near 0 for bare sand and near 1 for dense green. Barcelona has no value yet.
+          {local && <span class="sts-draft-tag">draft</span>}
+        </p>
+      </div>
+    </details>
+  </section>
+</div>
+
+<style is:global>
+  .room[data-room='sand-to-sea'] .sts-rail {
+    display: grid;
+    gap: 6px;
+  }
+  .room[data-room='sand-to-sea'] .sts-rail p {
+    margin: 0;
+  }
+  .room[data-room='sand-to-sea'] .sts-rail__places {
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .room[data-room='sand-to-sea'] .sts-rail__places a {
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+  }
+  .room[data-room='sand-to-sea'] .sts-rail__places a:hover,
+  .room[data-room='sand-to-sea'] .sts-rail__places a:focus-visible {
+    border-bottom-color: currentColor;
+  }
+  .room[data-room='sand-to-sea'] .sts-rail__dates {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-muted);
+  }
+  .room[data-room='sand-to-sea'] .sts-green {
+    margin-top: 18px;
+    color: var(--ink);
+  }
+  .room[data-room='sand-to-sea'] .sts-green__title {
+    margin: 0 0 10px;
+    font: 600 11px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .room[data-room='sand-to-sea'] .sts-green__stops {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 7px;
+  }
+  .room[data-room='sand-to-sea'] .sts-green__stop {
+    display: grid;
+    grid-template-columns: 7.2em minmax(0, 1fr) 2.6em;
+    align-items: center;
+    gap: 8px;
+    font: 400 12px/1.3 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-muted);
+    transition: color 300ms ease;
+  }
+  .room[data-room='sand-to-sea'] .sts-green__name {
+    position: relative;
+    padding-left: 12px;
+  }
+  /* the stop in view: its name in the ink, a dot before it */
+  .room[data-room='sand-to-sea'] .sts-green__name::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0;
+    transition: opacity 300ms ease;
+  }
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='dunes'] [data-stop='dunes'],
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='atlas'] [data-stop='atlas'],
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='barcelona'] [data-stop='barcelona'],
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='formentor'] [data-stop='formentor'],
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='monterosso'] [data-stop='monterosso'] {
+    color: var(--ink);
+  }
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='dunes'] [data-stop='dunes'] .sts-green__name::before,
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='atlas'] [data-stop='atlas'] .sts-green__name::before,
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='barcelona'] [data-stop='barcelona'] .sts-green__name::before,
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='formentor'] [data-stop='formentor'] .sts-green__name::before,
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='monterosso'] [data-stop='monterosso'] .sts-green__name::before {
+    opacity: 1;
+  }
+  /* the bar: a hairline track, filled from the sand of the dunes to the green of Monterosso up to the stop's value */
+  .room[data-room='sand-to-sea'] .sts-green__bar {
+    position: relative;
+    height: 6px;
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 35%, transparent);
+    overflow: hidden;
+  }
+  .room[data-room='sand-to-sea'] .sts-green__bar--none {
+    box-shadow: none;
+  }
+  .room[data-room='sand-to-sea'] .sts-green__fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: calc(var(--v) * 100%);
+    border-radius: 3px;
+    background: linear-gradient(to right, oklch(0.78 0.11 75), oklch(0.62 0.15 140));
+    background-size: calc(100% / max(var(--v), 0.01)) 100%;
+  }
+  .room[data-room='sand-to-sea'] .sts-green__value {
+    text-align: right;
+  }
+  .room[data-room='sand-to-sea'] .sts-about {
+    margin-top: 10px;
+    font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: var(--ink-muted);
+  }
+  .room[data-room='sand-to-sea'] .sts-about > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 0;
+    cursor: pointer;
+    list-style: none;
+    font-size: 11.5px;
+    color: var(--ink);
+  }
+  .room[data-room='sand-to-sea'] .sts-about > summary::-webkit-details-marker {
+    display: none;
+  }
+  .room[data-room='sand-to-sea'] .sts-about > summary:focus-visible {
+    outline: 1.5px solid color-mix(in oklab, var(--ink) 70%, transparent);
+    outline-offset: 2px;
+  }
+  .room[data-room='sand-to-sea'] .sts-about__chev {
+    display: block;
+    width: 9px;
+    height: 9px;
+    transition: transform 200ms ease;
+  }
+  .room[data-room='sand-to-sea'] .sts-about__chev path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+  }
+  .room[data-room='sand-to-sea'] .sts-about[open] .sts-about__chev {
+    transform: rotate(90deg);
+  }
+  .room[data-room='sand-to-sea'] .sts-about__body p {
+    margin: 4px 0 0;
+    text-wrap: pretty;
+  }
+  .room[data-room='sand-to-sea'] .sts-draft-tag {
+    margin-left: 6px;
+    padding: 0 5px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+    font-size: 11px;
+  }
+</style>

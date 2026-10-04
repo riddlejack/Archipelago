@@ -9,6 +9,13 @@
         {"id": "abisko-sled-2", "caption": "Dog sledding", "source": "@exports/video/abisko/IMG_1336.MOV"},
         {"id": "abisko-lights", "caption": "The northern lights overhead", "source": "@exports/video/abisko/ScreenRecording_03-23-2025 18-28-00_1.mp4", "start_s": 2.5, "duration_s": 12, "crop": "1328:846:296:0", "crf": 25, "_crop": "the picture spans x 296 to 1623 of the 1920 by 884 frame; the phone's home-indicator bar sits at y 855 to 868 (solid for the first seconds, faint after), so the crop stops at y 846"}
       ]
+    },
+    {
+      "id": "sand-to-sea",
+      "out": "site/src/pages/photography/sand-to-sea/_media",
+      "clips": [
+        {"id": "sand-to-sea-startrail", "caption": "The star trail as it builds", "source": "@exports/video/morocco/dark-sky-timelapse-morocco.mp4", "_poster": "the page uses sand-to-sea-startrail.late.jpg, a frame at 13.5 s (the poster at 0.5 s is nearly black); see the room's _room.ts"}
+      ]
     }
   ]
 }

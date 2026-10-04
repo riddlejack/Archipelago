@@ -1,0 +1,83 @@
+---
+// A photograph that sits inside a passage (the star trail in the night sky, the Barcelona row in the greening), outside
+// Room.astro's sections: the picture at its own aspect, filling its cell, never cropped, no link (Room's viewer steps
+// through the sections' photographs only). It stands for itself in the rail's caption (data-room-photo) and takes
+// hover and focus for it (data-hover-photo); its signature is read out, and shown under it on a phone.
+import { content, srcset, type Photo } from '../../../lib/content';
+import { roomPhotos } from './_room';
+import { exposureParts, signature, signatureText } from '../../../components/room/room';
+
+interface Props {
+  id: string;
+  sizes: string;
+  cameraClockNote?: string;
+}
+const { id, sizes, cameraClockNote } = Astro.props;
+const p = roomPhotos().find((x) => x.id === id) as Photo | undefined;
+if (!p) throw new Error(`sand-to-sea: no photo ${id}`);
+const trip = content.trips.find((t) => t.id === p.trip)!;
+const sig = signatureText(signature(p, trip, cameraClockNote));
+const largest = [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+const alt = p.title ?? p.place;
+---
+
+<figure class="sts-pic" data-room-photo={p.id} data-hover-photo={p.id} tabindex="0" style={`--ar:${(p.width / p.height).toFixed(4)}`}>
+  <span class="sts-pic__frame photo__frame" style={`aspect-ratio:${p.width}/${p.height};background:${p.renditions.lqip_hex}`}>
+    <picture>
+      <source type="image/avif" srcset={srcset(p, 'avif')} sizes={sizes} />
+      <source type="image/webp" srcset={srcset(p, 'webp')} sizes={sizes} />
+      <img src={largest.webp} width={p.width} height={p.height} alt={alt} loading="lazy" decoding="async" />
+    </picture>
+  </span>
+  <figcaption class="sts-pic__sig">{sig} <span class="sts-pic__exp">{exposureParts(p, cameraClockNote).join(' · ')}</span></figcaption>
+</figure>
+
+<style>
+  .sts-pic {
+    margin: 0;
+    min-width: 0;
+    outline: none;
+  }
+  .sts-pic:focus-visible .sts-pic__frame {
+    box-shadow: 0 0 0 2px var(--ink);
+  }
+  .sts-pic__frame {
+    display: block;
+    width: 100%;
+    overflow: hidden;
+  }
+  .sts-pic__frame picture,
+  .sts-pic__frame img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .sts-pic__frame img {
+    object-fit: cover;
+  }
+  /* read out on a wide screen (the rail shows it), shown under the picture on a phone */
+  .sts-pic__sig {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .sts-pic__exp {
+    display: none;
+  }
+  @media (max-width: 959px) {
+    .sts-pic__sig {
+      position: static;
+      width: auto;
+      height: auto;
+      overflow: visible;
+      clip-path: none;
+      white-space: normal;
+      padding: 10px 16px 0;
+      font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+      color: var(--ink-muted);
+    }
+  }
+</style>

@@ -1,0 +1,67 @@
+---
+// The lighthouse story, in two parts around its rows (_room.ts, MALLORCA): the head (label, title, the brief's draft
+// paragraph) before the day and the spot; the ledger line after the night and the sea. Every figure is the frames'
+// EXIF or a record (_records.ts): four frames, their shutter, aperture and ISO, the camera's time read through its
+// offset (derived, unconfirmed), and the modelled air at that hour.
+import { content } from '../../../lib/content';
+import { cameraOffsetTime } from '../../../components/room/room';
+import Draft from './_Draft.astro';
+import { FORMENTOR_HOUR } from './_records';
+import { STACK_FRAMES } from './_room';
+
+interface Props {
+  part: 'head' | 'ledger';
+}
+const { part } = Astro.props;
+// the brief's draft (docs/photography-run/rooms/sand-to-sea.md, "The two stories"), verbatim
+const DRAFT =
+  'Cap de Formentor, Mallorca, 6 April 2025. I hiked a hill nobody hikes to get this angle on the lighthouse, and stacked four fifteen-second exposures for the headlights on the road. I stayed to try a star trail from the same spot. It failed.';
+const frames = STACK_FRAMES.map((id) => content.photos.find((p) => p.id === id)!);
+const e = frames[0].exposure as Record<string, number>;
+const same = (k: string) => frames.every((p) => (p.exposure as Record<string, number>)[k] === e[k]);
+if (!same('shutter_s') || !same('aperture') || !same('iso')) throw new Error('sand-to-sea: the lighthouse frames differ in exposure');
+const t = cameraOffsetTime(frames[0].time as any);
+const clock = t ? (() => {
+  const [h, m] = t.hhmm.split(':').map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+})() : null;
+const COMPASS = ['north', 'north-northeast', 'northeast', 'east-northeast', 'east', 'east-southeast', 'southeast', 'south-southeast', 'south', 'south-southwest', 'southwest', 'west-southwest', 'west', 'west-northwest', 'northwest', 'north-northwest'];
+const from = COMPASS[Math.round(FORMENTOR_HOUR.windFromDeg / 22.5) % 16];
+const ledger = [
+  `${frames.length} frames`,
+  `${e.shutter_s} s each`,
+  `f/${e.aperture}`,
+  `ISO ${e.iso}`,
+  ...(clock ? [`${clock} (camera clock corrected, unconfirmed)`] : []),
+  `${Math.round(FORMENTOR_HOUR.temperatureF)} °F, wind ${Math.round(FORMENTOR_HOUR.windMph)} mph from the ${from} (modelled)`,
+];
+---
+
+{
+  part === 'head' ? (
+    <header class="sts-story-head" id="story-lighthouse" data-sts-ink>
+      <p class="sts-kicker">What it took</p>
+      <h2 class="sts-title">The lighthouse</h2>
+      <Draft text={DRAFT} />
+    </header>
+  ) : (
+    <p class="sts-ledger sts-story-ledger" data-sts-ink>{ledger.join(' · ')}</p>
+  )
+}
+
+<style>
+  .sts-story-head {
+    display: grid;
+    gap: 16px;
+    padding: 0 24px;
+  }
+  .sts-story-ledger {
+    padding: 0 24px;
+  }
+  @media (max-width: 959px) {
+    .sts-story-head,
+    .sts-story-ledger {
+      padding: 0 16px;
+    }
+  }
+</style>

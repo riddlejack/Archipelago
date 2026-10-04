@@ -1,0 +1,143 @@
+---
+// The lighthouse stack playing itself (SYSTEM.md, "Stacks play themselves when scrolled into view"): the four
+// fifteen-second frames, in the order they were taken, come in one after another over about six seconds, each added
+// to the ones before it as light (CSS lighten: a headlight trail from any frame stays), then the edited composite
+// crossfades in over them. The frames are not aligned to the composite's crop (5568x3712 against 5412x3601); both
+// are shown filling the same 3:2 box. Plays each time it comes on screen after having left it; under reduced motion,
+// or if it never gets the chance, it shows the composite. The stack stands for the composite in the rail's caption.
+// Debug: ?stack=<0..4> pins a state (0: the first frame alone, 1..3: frames added, 4: the composite).
+import { content, srcset, type Photo } from '../../../lib/content';
+import { PHOTO, STACK_FRAMES } from './_room';
+
+const byId = (id: string) => content.photos.find((p) => p.id === id) as Photo;
+const frames = STACK_FRAMES.map(byId);
+const final = byId(PHOTO.lighthouse);
+const SIZES = '(min-width: 960px) calc(100vw - 388px), 100vw';
+const largest = (p: Photo) => [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+const f0 = frames[0];
+---
+
+<figure class="sts-stack" data-sts-stack data-room-photo={final.id} data-hover-photo={final.id} style={`--ar:${(f0.width / f0.height).toFixed(4)}`}>
+  <div class="sts-stack__box photo__frame" role="img" aria-label="The four fifteen-second frames of the lighthouse added together one by one, then the edited composite" style={`background:${f0.renditions.lqip_hex}`}>
+    {
+      frames.map((p, i) => (
+        <picture class="sts-stack__layer" data-k={i}>
+          <source type="image/avif" srcset={srcset(p, 'avif')} sizes={SIZES} />
+          <source type="image/webp" srcset={srcset(p, 'webp')} sizes={SIZES} />
+          <img src={largest(p).webp} width={p.width} height={p.height} alt="" loading="lazy" decoding="async" />
+        </picture>
+      ))
+    }
+    <picture class="sts-stack__layer sts-stack__final" data-k="final">
+      <source type="image/avif" srcset={srcset(final, 'avif')} sizes={SIZES} />
+      <source type="image/webp" srcset={srcset(final, 'webp')} sizes={SIZES} />
+      <img src={largest(final).webp} width={final.width} height={final.height} alt="" loading="lazy" decoding="async" />
+    </picture>
+  </div>
+</figure>
+
+<style>
+  .sts-stack {
+    margin: 0;
+    padding: 0 24px;
+  }
+  .sts-stack__box {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: var(--ar);
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .sts-stack__layer,
+  .sts-stack__layer img {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .sts-stack__layer img {
+    object-fit: cover;
+  }
+  .sts-stack__layer:not([data-k='0']):not(.sts-stack__final) {
+    mix-blend-mode: lighten;
+  }
+  /* the state: data-step 0..4 on the figure (0 = frame 1 alone, 3 = all four, 4 = the composite) */
+  .sts-stack__layer:not([data-k='0']) {
+    opacity: 0;
+  }
+  .sts-stack[data-step='1'] [data-k='1'],
+  .sts-stack[data-step='2'] :is([data-k='1'], [data-k='2']),
+  .sts-stack:is([data-step='3'], [data-step='4']) :is([data-k='1'], [data-k='2'], [data-k='3']),
+  .sts-stack[data-step='4'] .sts-stack__final {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .sts-stack[data-playing] .sts-stack__layer {
+      transition: opacity 1700ms linear;
+    }
+    .sts-stack[data-playing] .sts-stack__final {
+      transition: opacity 1400ms ease;
+    }
+  }
+  @media (max-width: 959px) {
+    .sts-stack {
+      padding: 0;
+    }
+  }
+</style>
+
+<script>
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const pin = new URLSearchParams(location.search).get('stack');
+  for (const fig of document.querySelectorAll<HTMLElement>('[data-sts-stack]')) {
+    const set = (k: number) => (fig.dataset.step = String(k));
+    let timers: number[] = [];
+    const stop = () => {
+      timers.forEach((t) => clearTimeout(t));
+      timers = [];
+    };
+    set(4);
+    if (pin !== null) {
+      set(Math.max(0, Math.min(4, Number(pin) || 0)));
+      continue;
+    }
+    if (reduce.matches || !('IntersectionObserver' in window)) continue;
+    // Frame 1 alone, then one frame added every 1.9 s (each fading in over 1.7 s), then the composite: about six
+    // seconds of frames and a crossfade. It replays only after the figure has left the screen entirely.
+    const play = () => {
+      stop();
+      delete fig.dataset.playing;
+      set(0);
+      void fig.offsetWidth;
+      fig.dataset.playing = '';
+      [1, 2, 3].forEach((k) => timers.push(window.setTimeout(() => set(k), 300 + (k - 1) * 1900)));
+      timers.push(window.setTimeout(() => set(4), 300 + 3 * 1900 + 400));
+    };
+    let armed = true;
+    new IntersectionObserver(
+      (es) => {
+        for (const e of es) {
+          if (e.isIntersecting && e.intersectionRatio >= 0.6 && armed) {
+            armed = false;
+            play();
+          } else if (!e.isIntersecting) {
+            // gone from the screen: finish where it would have ended, and play again on the next arrival
+            stop();
+            delete fig.dataset.playing;
+            set(4);
+            armed = true;
+          }
+        }
+      },
+      { threshold: [0, 0.6] },
+    ).observe(fig);
+    reduce.addEventListener('change', () => {
+      if (reduce.matches) {
+        stop();
+        set(4);
+      }
+    });
+  }
+</script>

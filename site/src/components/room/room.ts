@@ -63,7 +63,15 @@ export type RoomItem =
  * row's height, bottom-aligned), or a slot the page fills (a video) with its aspect.
  * The cells of a row share one height: each is as wide as its aspect ratio asks.
  */
-export type RowCell = { id: string; small?: boolean; under?: RowUnder } | { slot: string; ar: number };
+export type RowCell = { id: string; small?: boolean; under?: RowUnder | RowUnderPhoto } | { slot: string; ar: number };
+
+/**
+ * A second photograph stacked under a photo in its row cell (the Sand to sea room: the 1,549 px blue eyes strip under
+ * a wide frame, as large as its pixels allow): drawn and opened like the row's other photographs.
+ */
+export interface RowUnderPhoto {
+  id: string;
+}
 
 /**
  * A slot stacked under a photo in its row cell (the Abisko lights clip under the signpost): the two
@@ -254,8 +262,12 @@ export function roomLayout(room: RoomConfig, sets: readonly RoomSet[]): RoomSect
       if (it.kind === 'photo') use(it.id);
       else if (it.kind === 'duo') it.ids.forEach((id) => use(id));
       else if (it.kind === 'row') {
-        if (it.cells.length < 2 || it.cells.length > 4) throw new RoomConfigError(`room ${room.id}: a row holds two to four cells`);
-        for (const c of it.cells) if ('id' in c) use(c.id);
+        // (five: the Sand to sea headscarves, one series of five portraits)
+        if (it.cells.length < 2 || it.cells.length > 5) throw new RoomConfigError(`room ${room.id}: a row holds two to five cells`);
+        for (const c of it.cells) if ('id' in c) {
+          use(c.id);
+          if (c.under && 'id' in c.under) use(c.under.id);
+        }
       }
       else if (it.kind === 'toggle') {
         use(it.ids[0]);
@@ -276,7 +288,7 @@ export function scrollOrder(layout: readonly RoomSection[]): string[] {
     for (const it of sec.items) {
       if (it.kind === 'photo') add(it.id);
       else if (it.kind === 'duo') it.ids.forEach(add);
-      else if (it.kind === 'row') it.cells.forEach((c) => 'id' in c && add(c.id));
+      else if (it.kind === 'row') it.cells.forEach((c) => 'id' in c && (add(c.id), c.under && 'id' in c.under && add(c.under.id)));
       else if (it.kind === 'toggle') it.ids.forEach(add);
     }
   return out;

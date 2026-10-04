@@ -123,7 +123,7 @@ const firstId = order[0];
 const slotNames = layout.flatMap((s) => [
   ...(s.gap?.slot ? [s.gap.slot] : []),
   ...s.items.flatMap((i) =>
-    i.kind === 'slot' ? [i.name] : i.kind === 'row' ? i.cells.flatMap((c) => ('slot' in c ? [c.slot] : 'under' in c && c.under ? [c.under.slot] : [])) : [],
+    i.kind === 'slot' ? [i.name] : i.kind === 'row' ? i.cells.flatMap((c) => ('slot' in c ? [c.slot] : 'under' in c && c.under && 'slot' in c.under ? [c.under.slot] : [])) : [],
   ),
 ]);
 // A row's cells: each grows by its aspect ratio (a small one by less), so all share one height.
@@ -133,7 +133,9 @@ const rowCells = (it: Extract<RoomItem, { kind: 'row' }>) =>
     const small = 'id' in c && !!c.small;
     const under = 'id' in c ? c.under : undefined;
     // A cell with a slot under its photo: as wide as the photo and the slot stacked, at one height.
-    const k = under ? 1 / (1 / ar + 1 / under.ar) : ar;
+    // (a photograph under it, RowUnderPhoto: its own aspect)
+    const underAr = under ? ('id' in under ? all.get(under.id)!.width / all.get(under.id)!.height : under.ar) : 0;
+    const k = under ? 1 / (1 / ar + 1 / underAr) : ar;
     return { c, ar, grow: ar * (small ? SMALL_CELL : 1), small, under, k };
   });
 const ROW_GAP_PX = 12;
@@ -149,7 +151,7 @@ if (hasGrounds)
     if (!sec.ground) continue;
     for (const it of sec.items) {
       if (it.kind === 'photo') groundOf.set(it.id, sec.ground);
-      else if (it.kind === 'row') it.cells.forEach((c) => 'id' in c && groundOf.set(c.id, sec.ground!));
+      else if (it.kind === 'row') it.cells.forEach((c) => 'id' in c && (groundOf.set(c.id, sec.ground!), c.under && 'id' in c.under && groundOf.set(c.under.id, sec.ground!)));
       else if (it.kind === 'duo' || it.kind === 'toggle') it.ids.forEach((id) => groundOf.set(id, sec.ground!));
     }
   }
@@ -375,7 +377,7 @@ const variants = local ? (room.variants ?? []) : [];
                       {cells.map(({ c, k, under }) => (
                         <div class:list={['row__cell', { 'row__cell--stack': !!under }]} style={`--k:${k.toFixed(4)}`}>
                           {'id' in c ? <RoomPhoto {...photoProps(all.get(c.id)!, cellSizes(k / ksum, (cells.length - 1) * ROW_GAP_PX))} size="thumb" /> : <Fragment set:html={slotHtml[c.slot]} />}
-                          {under && <div class="row__under"><Fragment set:html={slotHtml[under.slot]} /></div>}
+                          {under && <div class="row__under">{'id' in under ? <RoomPhoto {...photoProps(all.get(under.id)!, cellSizes(k / ksum, (cells.length - 1) * ROW_GAP_PX))} size="thumb" /> : <Fragment set:html={slotHtml[under.slot]} />}</div>}
                         </div>
                       ))}
                     </div>

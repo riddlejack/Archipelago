@@ -1,0 +1,127 @@
+---
+// The Sand to sea colophon, in the pattern of the other rooms: where, when, the records with their sources and
+// licences (modelled kept apart from measured), the dunes passage's credit, then a quiet link on. The passages add
+// their own lines (the night sky's twilight and moon, the greening's rain) as they are built. Draft wording: shown
+// under the draft badge in a local build until Jack has read it.
+import { buildMode } from '../../../lib/content';
+import starSources from '../../../atmosphere/sky/generated/sources.json';
+import { CAMP, FORMENTOR_HOUR, GREENING } from './_records';
+
+const local = buildMode(process.env.PUBLISH) === 'local';
+const NEXT = { href: '/photography/', text: 'Back to the rooms' };
+---
+
+<footer class="sts-colophon" aria-labelledby="sts-colophon-title" data-sts-ink>
+  <h2 id="sts-colophon-title">Colophon</h2>
+  {local && <p class="sts-colophon__draft">Draft text, not yet approved by Jack. Shown in local builds only.</p>}
+  <dl>
+    <div>
+      <dt>Where</dt>
+      <dd>
+        The desert south-east of Zagora and the road over the High Atlas in Morocco; Barcelona; Mallorca; Monterosso and
+        the Cinque Terre coast. The camera carries no GPS, so its photographs are placed to the area only; the camp
+        ({CAMP.lat.toFixed(2)}° N, {Math.abs(CAMP.lon).toFixed(2)}° W) and Jack's spot on Cap de Formentor are from his phone's GPS.
+      </dd>
+    </div>
+    <div>
+      <dt>When</dt>
+      <dd>
+        2 to 11 April 2025, and Barcelona on 8 and 9 March 2025. The camera's clock was an hour ahead of Moroccan time,
+        which phone photographs of the same moments show; it is read as UTC+1 for the whole trip and marked "camera
+        clock corrected, unconfirmed": derived, not confirmed by a second clock. Phone photographs show their own time.
+      </dd>
+    </div>
+    <div>
+      <dt>Greenness</dt>
+      <dd>
+        The rail's greening: {GREENING.product}, through the{' '}
+        <a href={GREENING.sourceUrl}>{GREENING.source}</a>, at each stop; Barcelona's is not pulled yet. Measured from
+        orbit. NASA data, free to reuse with credit.
+      </dd>
+    </div>
+    <div>
+      <dt>Weather</dt>
+      <dd>
+        The air at the lighthouse: the <a href="https://open-meteo.com/en/docs/historical-weather-api">Open-Meteo</a>{' '}
+        historical weather API (ERA5 reanalysis) for the model hour nearest the frames, {FORMENTOR_HOUR.utc.slice(11, 16)} UTC on
+        6 April 2025. Modelled, not measured. {FORMENTOR_HOUR.licence}.
+      </dd>
+    </div>
+    <div>
+      <dt>Sky</dt>
+      <dd>
+        The night sky over the camp on the night of {CAMP.night}: stars from the HYG catalogue. {starSources.attribution[0]}.
+      </dd>
+    </div>
+    <div>
+      <dt>The worm</dt>
+      <dd>
+        Inspired by Dune: Part Two (Denis Villeneuve, 2024). The worm and its distances are play, not a record.
+      </dd>
+    </div>
+  </dl>
+  <p class="sts-colophon__next"><a href={NEXT.href}>{NEXT.text}</a></p>
+</footer>
+
+<style>
+  .sts-colophon {
+    margin-top: 14vh;
+    padding: 28px 24px 56px;
+    border-top: 1px solid color-mix(in oklab, var(--ink) 14%, transparent);
+    color: var(--ink-muted);
+    font: 400 12px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  h2 {
+    margin: 0 0 14px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .sts-colophon__draft {
+    display: inline-block;
+    margin: 0 0 14px;
+    padding: 3px 8px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+  }
+  dl {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    max-width: 88ch;
+  }
+  dl div {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 16px;
+  }
+  dt {
+    color: var(--ink);
+  }
+  dd {
+    margin: 0;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  .sts-colophon__next {
+    margin: 48px 0 0;
+    font: 400 16px/1.3 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  .sts-colophon__next a {
+    color: var(--ink);
+    text-decoration: none;
+    border-bottom: 1px solid color-mix(in oklab, var(--ink) 40%, transparent);
+  }
+  @media (max-width: 959px) {
+    .sts-colophon {
+      padding: 24px 16px 48px;
+    }
+    dl div {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+</style>

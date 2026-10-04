@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-10-04T15:34:36Z",
+  "generated_at": "2026-10-04T16:49:47Z",
   "photos": [
     {
       "id": "brussels-20250124-001",
@@ -13502,6 +13502,11 @@
             "w": 2200,
             "avif": "/photos/morocco-20250403-018/2200.avif",
             "webp": "/photos/morocco-20250403-018/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/morocco-20250403-018/3200.avif",
+            "webp": "/photos/morocco-20250403-018/3200.webp"
           }
         ],
         "sha256": {
@@ -13512,7 +13517,9 @@
           "/photos/morocco-20250403-018/1440.avif": "0568c0190b2f0c7f0a30cedaa3dc8ee165a3388fc78827598e2c6e86b55060ce",
           "/photos/morocco-20250403-018/1440.webp": "7150855d22b68c0fc49ed42ba2d85616f17e49dd87dec49f3549e262d7bc51dd",
           "/photos/morocco-20250403-018/2200.avif": "51ca3b2396b66e0882083b3b73feb4cc335796c55e06829dcc9f2adc8d5a4cbf",
-          "/photos/morocco-20250403-018/2200.webp": "6640bdda82a501565c85e5c2cc48b3fd713d5eb1b90af349e30fd7601499f633"
+          "/photos/morocco-20250403-018/2200.webp": "6640bdda82a501565c85e5c2cc48b3fd713d5eb1b90af349e30fd7601499f633",
+          "/photos/morocco-20250403-018/3200.avif": "214fdb1ee83a13e7b9c5379f1484ca2a982e6800df6bbc7f66b8e8816047a4c6",
+          "/photos/morocco-20250403-018/3200.webp": "8b5bd9a6e6e40fa3dd1afd3a3e6048f4ee4252d8e2260a93a6ec453e5ab75ba1"
         }
       }
     },
@@ -15248,6 +15255,11 @@
             "w": 2200,
             "avif": "/photos/mallorca-20250406-002/2200.avif",
             "webp": "/photos/mallorca-20250406-002/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/mallorca-20250406-002/3200.avif",
+            "webp": "/photos/mallorca-20250406-002/3200.webp"
           }
         ],
         "sha256": {
@@ -15258,7 +15270,9 @@
           "/photos/mallorca-20250406-002/1440.avif": "f703cbbe9a9c44a579086e0b016a7b2689854cbc5a2c757fea0d621222336776",
           "/photos/mallorca-20250406-002/1440.webp": "ad3c2072838e0f161a954d6572758dcbd79f6a289e226e58021629b7f2ed50c1",
           "/photos/mallorca-20250406-002/2200.avif": "cdf9b565c8cc2ef2d76629dde3135b93f9d65e7cf39973f8aad488283164eafb",
-          "/photos/mallorca-20250406-002/2200.webp": "71d04ee6138a1a6423ed7e789d9c9202fd7839076ace4fe008656ae582848347"
+          "/photos/mallorca-20250406-002/2200.webp": "71d04ee6138a1a6423ed7e789d9c9202fd7839076ace4fe008656ae582848347",
+          "/photos/mallorca-20250406-002/3200.avif": "6e0edbc23a67bc8560e7cce52156978d8090c818314b72b9f9a8fe633ebd3502",
+          "/photos/mallorca-20250406-002/3200.webp": "b4fb04a6136c66f15da685ccbae786c4d96428b0095c90a5cd731a92372b4e0c"
         }
       }
     },
@@ -16659,6 +16673,11 @@
             "w": 2200,
             "avif": "/photos/mallorca-20250406-012/2200.avif",
             "webp": "/photos/mallorca-20250406-012/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/mallorca-20250406-012/3200.avif",
+            "webp": "/photos/mallorca-20250406-012/3200.webp"
           }
         ],
         "sha256": {
@@ -16669,7 +16688,9 @@
           "/photos/mallorca-20250406-012/1440.avif": "2dddf98f389e94d9f0b7d3b1a6a2d8878977b73dac9c01b48fe8f06d03526023",
           "/photos/mallorca-20250406-012/1440.webp": "90c0a30a5a587ce1e58aa296d7e7906a1fd552a5203ba8b05d64bd5b7c5d2da0",
           "/photos/mallorca-20250406-012/2200.avif": "aace8f6aef143d5d90bbead7c367c1c58cbdb04e03bf395dc8710274c584b139",
-          "/photos/mallorca-20250406-012/2200.webp": "1fa7a6fb664e80f682ca83d9734369d1d3cb7205c3ea46919a9f56af9e0a2cec"
+          "/photos/mallorca-20250406-012/2200.webp": "1fa7a6fb664e80f682ca83d9734369d1d3cb7205c3ea46919a9f56af9e0a2cec",
+          "/photos/mallorca-20250406-012/3200.avif": "e830a35c6c55558d5f085c06b20129cd8c470b1aaa99437251611750efba34e0",
+          "/photos/mallorca-20250406-012/3200.webp": "1d4189dbdeb8965472002881f2aaa5e82395a1b2a8082e6d0d5d01543ee7eaa4"
         }
       }
     },
@@ -16911,6 +16932,11 @@
             "w": 2200,
             "avif": "/photos/mallorca-20250406-014/2200.avif",
             "webp": "/photos/mallorca-20250406-014/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/mallorca-20250406-014/3200.avif",
+            "webp": "/photos/mallorca-20250406-014/3200.webp"
           }
         ],
         "sha256": {
@@ -16921,7 +16947,9 @@
           "/photos/mallorca-20250406-014/1440.avif": "b71ee91dc3f0eb2a5d13d5dc685d13dfb40d76babdeb82d51f93563f7abb0b67",
           "/photos/mallorca-20250406-014/1440.webp": "64e2a569056b1ffc8b81ae77398442e805e1b36a4eabea6e3cbc58709465a331",
           "/photos/mallorca-20250406-014/2200.avif": "8ba8edd6e4a88869370952b91289337dfab30a4af739861ceb964b69e718f8bd",
-          "/photos/mallorca-20250406-014/2200.webp": "5af3a1bdd0d87e1b66063d35a69bc34eef3fb0aa02f4014101c5d597c7d2e1d5"
+          "/photos/mallorca-20250406-014/2200.webp": "5af3a1bdd0d87e1b66063d35a69bc34eef3fb0aa02f4014101c5d597c7d2e1d5",
+          "/photos/mallorca-20250406-014/3200.avif": "c4686070e7cc334e6b75c8f297930e6f728bd02c64763e5708465fd42ca1b5ad",
+          "/photos/mallorca-20250406-014/3200.webp": "73890b04dcf2fc95f6b0b311708ceb8024e71a7ee2b10816b0e670f928e2db1f"
         }
       }
     },
@@ -17034,6 +17062,11 @@
             "w": 2200,
             "avif": "/photos/mallorca-20250406-015/2200.avif",
             "webp": "/photos/mallorca-20250406-015/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/mallorca-20250406-015/3200.avif",
+            "webp": "/photos/mallorca-20250406-015/3200.webp"
           }
         ],
         "sha256": {
@@ -17044,7 +17077,9 @@
           "/photos/mallorca-20250406-015/1440.avif": "f8c057bdd889e729ebb68d6898ce6690d524cd50ab23709348ae9a35aad28567",
           "/photos/mallorca-20250406-015/1440.webp": "fa2f3df22059a5334125f3f401705f547b07f2435d912ca1891f0a7af9caf9b8",
           "/photos/mallorca-20250406-015/2200.avif": "18640490b4ed7eaa0f454c3e7dd83617bec2d3be20f920b30e823113abd57cf9",
-          "/photos/mallorca-20250406-015/2200.webp": "b471077f0946cbc3c401e340ec17d97981e19a7c470895cf25073f60f5da4b35"
+          "/photos/mallorca-20250406-015/2200.webp": "b471077f0946cbc3c401e340ec17d97981e19a7c470895cf25073f60f5da4b35",
+          "/photos/mallorca-20250406-015/3200.avif": "4c9ce2f8bbdfc355839ca92617f03ebb4dce08a7eb22c391ec4cf8b127255c35",
+          "/photos/mallorca-20250406-015/3200.webp": "45c2d55d7af8809298d3b161f246c8721ef9439e90504ca9ea8dc6c63046dbde"
         }
       }
     },
@@ -17157,6 +17192,11 @@
             "w": 2200,
             "avif": "/photos/mallorca-20250406-016/2200.avif",
             "webp": "/photos/mallorca-20250406-016/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/mallorca-20250406-016/3200.avif",
+            "webp": "/photos/mallorca-20250406-016/3200.webp"
           }
         ],
         "sha256": {
@@ -17167,7 +17207,9 @@
           "/photos/mallorca-20250406-016/1440.avif": "9261c2351a656b0f2238c335998e05e3aec8e8ee9f4d083a406064c8715cbd83",
           "/photos/mallorca-20250406-016/1440.webp": "af88ac7a2263f3e8a57b7f36695623d9d9ff14ded65de5695a857422948118c0",
           "/photos/mallorca-20250406-016/2200.avif": "c08078c5f2493797e16c4556ff6d6c27631981d30f48e26e4da321abba10c448",
-          "/photos/mallorca-20250406-016/2200.webp": "b9523b06f4b2cc1efef98edcaa06a7410a0f0ec38e5bb412bb80f4755d6fd6fc"
+          "/photos/mallorca-20250406-016/2200.webp": "b9523b06f4b2cc1efef98edcaa06a7410a0f0ec38e5bb412bb80f4755d6fd6fc",
+          "/photos/mallorca-20250406-016/3200.avif": "c3bda97950566acba0bbbe9cbde853d203697fed683f15a9a1c0c350d58856f3",
+          "/photos/mallorca-20250406-016/3200.webp": "47d019107fa559b91444bf04e7d2ee558da7016c1bba5856696365d6017601fd"
         }
       }
     },
@@ -18008,6 +18050,11 @@
             "w": 2200,
             "avif": "/photos/cinque-terre-20250411-001/2200.avif",
             "webp": "/photos/cinque-terre-20250411-001/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/cinque-terre-20250411-001/3200.avif",
+            "webp": "/photos/cinque-terre-20250411-001/3200.webp"
           }
         ],
         "sha256": {
@@ -18018,7 +18065,9 @@
           "/photos/cinque-terre-20250411-001/1440.avif": "4b2986e59eef9ce0b954efdc3f28b28c8a516ff876d76671a0af70a7de1555aa",
           "/photos/cinque-terre-20250411-001/1440.webp": "e52568285b91cd5ea7f814ec5d23719698c14d09046a2b29186572f8601fe228",
           "/photos/cinque-terre-20250411-001/2200.avif": "71f5c571e4abb20211e5d1a6a87c223d67753276aa96f0679574b9daa88ebc63",
-          "/photos/cinque-terre-20250411-001/2200.webp": "68e5f8238911f9a730aa61ef784b426e696c193bc536d8be99a6a6bf37a61376"
+          "/photos/cinque-terre-20250411-001/2200.webp": "68e5f8238911f9a730aa61ef784b426e696c193bc536d8be99a6a6bf37a61376",
+          "/photos/cinque-terre-20250411-001/3200.avif": "c52eec079cbd6530ee74e7bf58702a47e3ec50e53843fa6c21d662613df866f0",
+          "/photos/cinque-terre-20250411-001/3200.webp": "34623ec438028edacf2dad6ee59a2ff15d7e9a7ca83f9a16db1e005c2e8caca3"
         }
       }
     },
@@ -18130,6 +18179,11 @@
             "w": 2200,
             "avif": "/photos/cinque-terre-20250411-002/2200.avif",
             "webp": "/photos/cinque-terre-20250411-002/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/cinque-terre-20250411-002/3200.avif",
+            "webp": "/photos/cinque-terre-20250411-002/3200.webp"
           }
         ],
         "sha256": {
@@ -18140,7 +18194,9 @@
           "/photos/cinque-terre-20250411-002/1440.avif": "01a8ac970b2a8f0d9680838a41f2251d05f3c3fc1eca55e22cab11a05dbbfa0e",
           "/photos/cinque-terre-20250411-002/1440.webp": "a5bf19a9afad20090319a9649bac59b1498c84efaed494a1a94f5bac762d7025",
           "/photos/cinque-terre-20250411-002/2200.avif": "a68f6ec8513985d96112523764b660692ce802cc5bdbd8287f3ef08a2f086610",
-          "/photos/cinque-terre-20250411-002/2200.webp": "6cd4ab6079569896eac43e79fa3f79a30fb5ecf89ec2fa71d0650afc2d51c70d"
+          "/photos/cinque-terre-20250411-002/2200.webp": "6cd4ab6079569896eac43e79fa3f79a30fb5ecf89ec2fa71d0650afc2d51c70d",
+          "/photos/cinque-terre-20250411-002/3200.avif": "bbc7201216f95189f0ff98d4ecf881c4285e2e184f0fac0c8189e823c76a4ef8",
+          "/photos/cinque-terre-20250411-002/3200.webp": "5ff8587a5ccb861d7ab86646b07ab89fded5cb7f09ae6b98244a9f51da608d94"
         }
       }
     },
@@ -18494,6 +18550,11 @@
             "w": 2200,
             "avif": "/photos/cinque-terre-20250411-005/2200.avif",
             "webp": "/photos/cinque-terre-20250411-005/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/cinque-terre-20250411-005/3200.avif",
+            "webp": "/photos/cinque-terre-20250411-005/3200.webp"
           }
         ],
         "sha256": {
@@ -18504,7 +18565,9 @@
           "/photos/cinque-terre-20250411-005/1440.avif": "e6357a50d1d5263cb82c74f2e804ec672e132f77b09413c6ff1f0b073d36edc7",
           "/photos/cinque-terre-20250411-005/1440.webp": "da3227de301fa4cef23ff5c9ce33d26d218678375d21bf95d6f141bc6b6e5e41",
           "/photos/cinque-terre-20250411-005/2200.avif": "949a5fb2bb9593e48495f800e3d77faece7ea4915c45380dcb20db1999ff6285",
-          "/photos/cinque-terre-20250411-005/2200.webp": "6bdce69a39edba2b7e69d9faae56f157984ea87c29850792754fad341b353bab"
+          "/photos/cinque-terre-20250411-005/2200.webp": "6bdce69a39edba2b7e69d9faae56f157984ea87c29850792754fad341b353bab",
+          "/photos/cinque-terre-20250411-005/3200.avif": "bd98d12125eb90f20cace5170a76ca282a86910192ac78edfe5c640e0f134cf2",
+          "/photos/cinque-terre-20250411-005/3200.webp": "ebfbbe7586bbe76fda39a07ac6bfbb59d4db75d747ee29a75e1a73f817c1ad61"
         }
       }
     },

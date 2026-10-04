@@ -1,0 +1,400 @@
+// The Sand to sea room's living ground, and the inks on it (registered on the room's layer hook,
+// components/room/layers.ts). Three grounds, each sampled from the room's own photographs:
+// - night blue under the opener (the lighthouse's sea and sky, oklch 0.24 0.046 247, taken darker and a little violet
+//   so the night reads apart from the sea);
+// - warm sand through the desert and the Atlas (the sand of DSC_5104 and DSC_5106, oklch 0.71 0.10 72, taken pale);
+// - deep sea blue from Mallorca on (the sea of DSC_6059 and DSC_6232, oklch 0.29 0.077 255 and 0.21 0.046 241).
+// Within each, the ground at every height takes the colours of the photographs beside it (the left-edge colours of
+// _edges.json, pulled toward the ground: pale on the sand, deep on the dark grounds), a Gaussian-weighted mean in
+// OKLab (sigma SIGMA px) whose strength falls to the plain ground away from any photograph, as the Australia room's
+// light sections do (its _ambient.ts). One continuous field the full width of the page, rail and column alike, sampled
+// every STEP px and drawn as gradients in chunks; measured on layout changes, never on scroll; it scrolls with the page.
+//
+// The slots (_room.ts SLOTS) are plain blends between their neighbours until the passages replace them: the night sky
+// holds the opener's night through the star-trail story and turns to the sand in its last stretch; the dunes blend
+// the sand above to the sand below; the greening turns from the sand to the sea in its first third, so the Barcelona
+// row sits on the dark. The room's own ground (ground.ts) is told the same turning points (data-swap on the gaps), so
+// its inks flip there and nowhere else.
+//
+// Inks: every text block gets the ink computed from the ground actually behind it (WCAG contrast of the muted ink,
+// worst case over its height): the sections and the slots' texts once per layout, the rail's blocks every frame from
+// the field at their place on the screen. Where neither the light nor the dark inks reach 4.5:1 (inside a slot's turn
+// only) the block takes white or near-black. No halo, no scrim.
+// Also: the greening instrument's stop for the part of the room across the middle of the screen.
+// Debug: ?ground=off (no field: the room's own ambient), ?ground=flat (the three grounds without the photographs' colours).
+import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
+import edgesDoc from './_edges.json';
+
+type Lab = [number, number, number];
+type Lch = [number, number, number];
+
+const q = new URLSearchParams(location.search).get('ground') ?? '';
+const STEP = 8;
+const SIGMA = 260;
+const CHUNK = 2400;
+const STOP_PX = 16;
+
+const NIGHT: Lch = [0.175, 0.042, 262];
+const SAND: Lch = [0.865, 0.05, 72];
+const SEA: Lch = [0.255, 0.068, 247];
+
+const toLab = ([l, c, h]: Lch): Lab => [l, c * Math.cos((h * Math.PI) / 180), c * Math.sin((h * Math.PI) / 180)];
+const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+const smooth = (x: number) => {
+  const t = clamp(x, 0, 1);
+  return t * t * (3 - 2 * t);
+};
+const band = (x: number, a: number, b: number) => smooth((x - a) / (b - a));
+const mixLab = (p: Lab, r: Lab, t: number): Lab => [p[0] + (r[0] - p[0]) * t, p[1] + (r[1] - p[1]) * t, p[2] + (r[2] - p[2]) * t];
+const css = ([l, a, b]: Lab) => `oklab(${l.toFixed(4)} ${a.toFixed(4)} ${b.toFixed(4)})`;
+
+/** A photograph's edge colour as a tint of the ground it sits on. */
+function tint([l, c, h]: Lch, ground: Lch): Lab {
+  const g = toLab(ground);
+  const light = ground[0] > 0.6;
+  const L = light ? clamp(ground[0] + (l - ground[0]) * 0.35, 0.85, 0.935) : clamp(ground[0] + (l - ground[0]) * 0.22, 0.13, 0.3);
+  const C = Math.min(light ? 0.065 : 0.08, c * (light ? 0.7 : 0.8));
+  // a nearly grey photograph keeps the ground's own hue rather than an arbitrary one
+  const w = Math.min(1, c / 0.03);
+  return [L, C * Math.cos((h * Math.PI) / 180) * w + g[1] * (1 - w), C * Math.sin((h * Math.PI) / 180) * w + g[2] * (1 - w)];
+}
+
+// --- colour arithmetic for the inks ----------------------------------------------------------------------------
+function labToLin([L, a, b]: Lab): [number, number, number] {
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.291485548 * b;
+  const l = l_ ** 3;
+  const m = m_ ** 3;
+  const s = s_ ** 3;
+  return [
+    clamp(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, 0, 1),
+    clamp(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, 0, 1),
+    clamp(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s, 0, 1),
+  ];
+}
+const lumLab = (c: Lab) => {
+  const [r, g, b] = labToLin(c);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const lumHex = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+};
+const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
+interface InkSet {
+  key: string;
+  ink: string;
+  muted: string;
+  accent: string;
+}
+
+if (q !== 'off') {
+  const edges = (edgesDoc as unknown as { photos: Record<string, { left: Lch[] }> }).photos;
+  const payload = JSON.parse(document.querySelector('[data-room="sand-to-sea"] [data-room-payload]')?.textContent ?? '{}');
+  const gp = payload.grounds ?? { dayInk: '#3a2f22', dayInkMuted: '#5f5140', dayAccent: '#6b4a10' };
+  const LIGHT: InkSet = { key: 'light', ink: '#ebe7e0', muted: '#a8a39a', accent: '' };
+  const DARK: InkSet = { key: 'dark', ink: gp.dayInk, muted: gp.dayInkMuted, accent: gp.dayAccent };
+  const WHITE: InkSet = { key: 'white', ink: '#ffffff', muted: '#ffffff', accent: '#ffffff' };
+  const BLACK: InkSet = { key: 'black', ink: '#141210', muted: '#141210', accent: '#141210' };
+  const lum = { light: lumHex(LIGHT.muted), dark: lumHex(DARK.muted), white: 1, black: lumHex(BLACK.muted) };
+
+  let room: HTMLElement | null = null;
+  let layer: HTMLElement | null = null;
+  let field: Float32Array = new Float32Array(0);
+  let roomTop = 0;
+  let lastKey = '';
+  let noise = '';
+  // rail blocks: their place on the screen (sticky) or on the page (a phone), read on layout changes
+  let rail: { el: HTMLElement; top: number; bottom: number; sticky: boolean; key: string }[] = [];
+  let stops: { y: number; id: string }[] = [];
+  let greening: HTMLElement | null = null;
+  let lastStop = '';
+
+  const at = (y: number): Lab => {
+    const n = field.length / 3;
+    if (!n) return toLab(NIGHT);
+    const i = clamp(Math.round((y - roomTop) / STEP), 0, n - 1);
+    return [field[i * 3], field[i * 3 + 1], field[i * 3 + 2]];
+  };
+  /** the ink set that reads best over the ground from document y0 to y1 (worst case), and its hue */
+  const inkFor = (y0: number, y1: number): InkSet => {
+    let minL = Infinity;
+    let maxL = -Infinity;
+    let a = 0;
+    let b = 0;
+    const n = Math.max(2, Math.ceil((y1 - y0) / 24));
+    for (let k = 0; k <= n; k++) {
+      const c = at(y0 + ((y1 - y0) * k) / n);
+      const l = lumLab(c);
+      minL = Math.min(minL, l);
+      maxL = Math.max(maxL, l);
+      a += c[1];
+      b += c[2];
+    }
+    const worst = (inkLum: number) => Math.min(ratio(inkLum, minL), ratio(inkLum, maxL));
+    const light = worst(lum.light);
+    const dark = worst(lum.dark);
+    // a margin over 4.5: the painted gradient and its grain differ a little from the sampled field
+    if (Math.max(light, dark) >= 5) {
+      if (light >= dark) {
+        const h = (Math.atan2(b, a) * 180) / Math.PI;
+        // the accent takes the ground's hue, in steps of 15 degrees (so a scroll rewrites it rarely)
+        return { ...LIGHT, accent: `oklch(0.86 0.06 ${(Math.round(((h + 360) % 360) / 15) * 15) % 360})` };
+      }
+      return DARK;
+    }
+    return worst(lum.white) >= worst(lum.black) ? WHITE : BLACK;
+  };
+  const paint = (el: HTMLElement, s: InkSet) => {
+    const key = s.key + s.accent;
+    if (el.dataset.stsInkSet === key) return;
+    el.dataset.stsInkSet = key;
+    el.style.setProperty('--ink', s.ink);
+    el.style.setProperty('--ink-muted', s.muted);
+    el.style.setProperty('--accent', s.accent);
+    el.style.color = s.ink;
+  };
+
+  const measure = (force = false) => {
+    if (!room || !layer) return;
+    const rr = room.getBoundingClientRect();
+    const Y = window.scrollY;
+    const key = `${Math.round(rr.width)}x${Math.round(rr.height)}x${window.innerHeight}`;
+    if (key === lastKey && !force) return;
+    lastKey = key;
+    roomTop = rr.top + Y;
+    const H = rr.height;
+    const doc = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top + Y, bottom: r.bottom + Y };
+    };
+    const sec = (id: string) => room!.querySelector<HTMLElement>(`section#${id}`);
+    const gapBefore = (id: string) => {
+      const s = sec(id)?.previousElementSibling;
+      return s?.matches('.ground-gap') ? (s as HTMLElement) : null;
+    };
+    const nightGap = gapBefore('morocco');
+    const greenGap = gapBefore('mallorca');
+    const dunes = room.querySelector('[data-sts-slot="dunes"]');
+    const ng = nightGap ? doc(nightGap) : null;
+    const gg = greenGap ? doc(greenGap) : null;
+    const du = dunes ? doc(dunes) : null;
+    const story = room.querySelector('#story-star-trail');
+    const st = story ? doc(story) : null;
+
+    // the photographs of each section, each with its tinted colours down its height
+    interface Src { top: number; bot: number; cols: Lab[] }
+    const sections: { top: number; bottom: number; ground: Lch; srcs: Src[] }[] = [];
+    for (const s of room.querySelectorAll<HTMLElement>('section[data-visit]')) {
+      const box = doc(s);
+      const ground = s.id === 'opener' ? NIGHT : s.dataset.ground === 'light' ? SAND : SEA;
+      const srcs: Src[] = [];
+      if (q !== 'flat')
+        for (const b of s.querySelectorAll<HTMLElement>(':scope > :is(.photo, .row, .row-wrap, .sts-stack)')) {
+          const figs = [...b.querySelectorAll<HTMLElement>('[data-photo], [data-sts-stack]')];
+          let w = 0;
+          const acc: Lab[] = [];
+          for (const f of figs) {
+            const id = f.dataset.photo ?? (f.dataset.stsStack !== undefined ? f.dataset.roomPhoto : undefined) ?? '';
+            const e = edges[id]?.left;
+            if (!e) continue;
+            const ww = f.getBoundingClientRect().width;
+            e.forEach((c, i) => {
+              const t = tint(c, ground);
+              acc[i] = acc[i] ? [acc[i][0] + t[0] * ww, acc[i][1] + t[1] * ww, acc[i][2] + t[2] * ww] : [t[0] * ww, t[1] * ww, t[2] * ww];
+            });
+            w += ww;
+          }
+          if (!w) continue;
+          const r = doc(b);
+          if (r.bottom - r.top < 4) continue;
+          srcs.push({ top: r.top, bot: r.bottom, cols: acc.map((c) => [c[0] / w, c[1] / w, c[2] / w] as Lab) });
+        }
+      sections.push({ top: box.top, bottom: box.bottom, ground, srcs });
+    }
+    const colAt = (s: Src, y: number): Lab => {
+      const t = clamp((y - s.top) / (s.bot - s.top), 0, 1) * s.cols.length - 0.5;
+      const i = clamp(Math.floor(t), 0, s.cols.length - 1);
+      const j = Math.min(s.cols.length - 1, i + 1);
+      return mixLab(s.cols[i], s.cols[j], clamp(t - i, 0, 1));
+    };
+    const plain = (y: number): Lab => {
+      const s = sections.find((x) => y >= x.top && y < x.bottom) ?? (y < (sections[0]?.top ?? 0) ? sections[0] : sections[sections.length - 1]);
+      const base = toLab(s?.ground ?? NIGHT);
+      // every section on the same ground is one field (Mallorca, Cinque Terre and the colophon on the sea), so a
+      // section's edge is no edge in the colour
+      const srcs = sections.filter((x) => x.ground === s?.ground).flatMap((x) => x.srcs);
+      if (!srcs.length) return base;
+      let wsum = 0;
+      let near = 0;
+      const acc: Lab = [0, 0, 0];
+      for (const src of srcs) {
+        const d = y < src.top ? src.top - y : y > src.bot ? y - src.bot : 0;
+        if (d > SIGMA * 4) continue;
+        const w = Math.exp(-0.5 * (d / SIGMA) ** 2);
+        const c = colAt(src, y);
+        acc[0] += w * c[0];
+        acc[1] += w * c[1];
+        acc[2] += w * c[2];
+        wsum += w;
+        near = Math.max(near, w);
+      }
+      if (wsum < 1e-6) return base;
+      return mixLab(base, [acc[0] / wsum, acc[1] / wsum, acc[2] / wsum], smooth(near * 1.15));
+    };
+
+    // the slots: [top, bottom, profile]
+    const slots: { top: number; bottom: number; k: (t: number) => number }[] = [];
+    if (ng) {
+      // night until a little under the star-trail story, then the dawn to the sand
+      const a = st ? clamp((st.bottom - ng.top) / (ng.bottom - ng.top) + 0.05, 0.5, 0.85) : 0.7;
+      slots.push({ top: ng.top, bottom: ng.bottom, k: (t) => band(t, a, 0.97) });
+      nightGap!.dataset.swap = ((a + 0.97) / 2 - 0.03).toFixed(3);
+    }
+    if (du) slots.push({ top: du.top, bottom: du.bottom, k: (t) => smooth(t) });
+    if (gg) {
+      slots.push({ top: gg.top, bottom: gg.bottom, k: (t) => band(t, 0.05, 0.3) });
+      greenGap!.dataset.swap = (0.175 - 0.024).toFixed(3);
+    }
+
+    const n = Math.ceil(H / STEP) + 1;
+    field = new Float32Array(n * 3);
+    const slotAt = (y: number) => slots.find((s) => y >= s.top && y < s.bottom);
+    const ends = new Map(slots.map((s) => [s, [plain(s.top - 1), plain(s.bottom + 1)] as [Lab, Lab]]));
+    for (let i = 0; i < n; i++) {
+      const y = roomTop + i * STEP;
+      const s = slotAt(y);
+      const c = s ? mixLab(ends.get(s)![0], ends.get(s)![1], s.k((y - s.top) / (s.bottom - s.top))) : plain(y);
+      field[i * 3] = c[0];
+      field[i * 3 + 1] = c[1];
+      field[i * 3 + 2] = c[2];
+    }
+
+    // the field, in chunks of gradients that overlap by a pixel
+    layer.textContent = '';
+    for (let y0 = 0; y0 < H; y0 += CHUNK) {
+      const h = Math.min(CHUNK, H - y0);
+      const parts: string[] = [];
+      for (let y = 0; y <= h + STOP_PX; y += STOP_PX) {
+        const yy = Math.min(y, h + 1);
+        parts.push(`${css(at(roomTop + y0 + yy))} ${(yy + 1).toFixed(0)}px`);
+      }
+      const d = document.createElement('div');
+      d.className = 'sts-ground__chunk';
+      d.style.top = `${y0 - 1}px`;
+      d.style.height = `${h + 2}px`;
+      d.style.backgroundImage = `url(${noise}), linear-gradient(in oklab to bottom, ${parts.join(', ')})`;
+      layer.appendChild(d);
+    }
+    layer.style.height = `${H}px`;
+
+    // inks in the column: each section, and each text the slots hold, from the ground behind it
+    for (const s of room.querySelectorAll<HTMLElement>('section[data-visit]')) {
+      const r = doc(s);
+      // a section's ink is its own ground's: read inside it, clear of its edges' hand-overs
+      paint(s, inkFor(r.top + 40, Math.max(r.top + 41, r.bottom - 40)));
+    }
+    for (const el of room.querySelectorAll<HTMLElement>('.scroll [data-sts-ink]')) {
+      if (el.closest('section[data-visit]') && !el.closest('.sts-pass')) continue; // takes its section's
+      const r = doc(el);
+      if (r.bottom > r.top) paint(el, inkFor(r.top, r.bottom));
+    }
+    // the rail's blocks
+    const desk = window.matchMedia('(min-width: 960px)').matches;
+    const railEls = [...room.querySelectorAll<HTMLElement>('.rail .rail__title, .rail .rail__now, .rail [data-sts-ink]')];
+    rail = railEls.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { el, top: desk ? r.top : r.top + Y, bottom: desk ? r.bottom : r.bottom + Y, sticky: desk, key: '' };
+    });
+    // the greening's stop by the part of the room across the middle of the screen
+    greening = room.querySelector('[data-sts-greening]');
+    const atlas = [...room.querySelectorAll<HTMLElement>('#morocco > .visit__label--sub')][0];
+    const marks: [Element | null, string][] = [
+      [sec('opener'), 'formentor'],
+      [nightGap, 'dunes'],
+      [atlas ?? null, 'atlas'],
+      [greenGap, 'barcelona'],
+      [sec('mallorca'), 'formentor'],
+      [sec('cinque-terre'), 'monterosso'],
+    ];
+    stops = marks.filter(([el]) => el).map(([el, id]) => ({ y: doc(el!).top, id }));
+    lastStop = '';
+  };
+
+  const frame = (st: LayerState) => {
+    if (!room) return;
+    const y = st.scrollY;
+    for (const b of rail) {
+      const s = b.sticky ? inkFor(y + b.top, y + b.bottom) : inkFor(b.top, b.bottom);
+      paint(b.el, s);
+    }
+    if (greening && stops.length) {
+      const mid = y + st.vh / 2;
+      let id = stops[0].id;
+      for (const s of stops) if (mid >= s.y) id = s.id;
+      if (id !== lastStop) {
+        lastStop = id;
+        greening.dataset.stop = id;
+      }
+    }
+  };
+
+  const noiseTile = () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 96;
+    const g = c.getContext('2d');
+    if (!g) return '';
+    const im = g.createImageData(96, 96);
+    for (let i = 0; i < im.data.length; i += 4) {
+      const v = Math.random() < 0.5 ? 0 : 255;
+      im.data[i] = im.data[i + 1] = im.data[i + 2] = v;
+      im.data[i + 3] = 5;
+    }
+    g.putImageData(im, 0, 0);
+    return c.toDataURL('image/png');
+  };
+
+  let lastSt: LayerState | null = null;
+  registerRoomLayer('sand-to-sea', {
+    mount(hosts: LayerHosts, st: LayerState) {
+      room = hosts.room;
+      noise = noiseTile();
+      if (!document.getElementById('sts-ground-style')) {
+        const s = document.createElement('style');
+        s.id = 'sts-ground-style';
+        s.textContent = `
+.sts-ground{position:absolute;left:0;right:0;top:0;z-index:0;pointer-events:none}
+.sts-ground__chunk{position:absolute;left:0;right:0;background-repeat:repeat,no-repeat;background-size:96px 96px,100% 100%}
+`;
+        document.head.appendChild(s);
+      }
+      layer = document.createElement('div');
+      layer.className = 'sts-ground';
+      layer.setAttribute('aria-hidden', 'true');
+      const rise = room.querySelector('.room-rise');
+      if (rise) rise.after(layer);
+      else room.prepend(layer);
+      room.dataset.stsGround = q || 'on';
+      measure(true);
+      lastSt = st;
+      frame(st);
+      const again = () =>
+        requestAnimationFrame(() => {
+          measure();
+          if (lastSt) frame(lastSt);
+        });
+      if ('ResizeObserver' in window) new ResizeObserver(again).observe(room);
+      window.addEventListener('load', () => requestAnimationFrame(() => (measure(true), lastSt && frame(lastSt))));
+    },
+    frame(st: LayerState) {
+      lastSt = st;
+      frame(st);
+    },
+  });
+}
