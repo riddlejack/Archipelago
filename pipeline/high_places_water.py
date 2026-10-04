@@ -20,13 +20,18 @@ Writes site/src/atmosphere/records/generated/high-places/water.json (committed):
   OKLCH stops), and three colours of its water: the mean of the brightest sixth, of the middle, and of the
   darkest fifth of the pixels inside the part of the frame that is water (`water`, fractions of the frame, set
   by hand below after looking at each frame; a frame with no water gives the same three for the whole frame).
-  Derived from the photographs' pixels; regenerate when an edit lands.
+  And `mirror`: the photograph as the still lake would give it back, for the glass: its mean colour (in linear
+  light) in each cell of a grid MIRROR_COLS across by MIRROR_ROWS down, written as OKLab x 1000, integers, row by
+  row from the top left (`colours.mirror` says so), and `foot`: the colours along its bottom edge alone (the lowest
+  FOOT_BAND of its height), MIRROR_FOOT across, written the same way. The page draws these down the water under
+  each row as long soft columns, the foot first. Derived from the photographs' pixels; regenerate when an edit lands.
 
 The page (site/src/pages/lab/_high-places-water.ts) maps these to its ground: the mapping lives in the page.
 """
 
 import argparse
 import json
+import math
 import sys
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -64,6 +69,14 @@ PHOTOS = {
     "hallstatt-feb-20250224-006": ("platform", None),
     "hallstatt-feb-20250225-007": ("group", [0.0, 0.34, 1.0, 0.52]),
 }
+
+# the glass's reflection of each photograph: enough columns to keep a tower apart from the trees beside it,
+# few rows, so the colours run together down the page
+MIRROR_COLS = 40
+MIRROR_ROWS = 6
+# the photograph's foot, where its reflection begins: finer across, so the columns start as sharp as the edge is
+MIRROR_FOOT = 96
+FOOT_BAND = 0.08
 
 OUT = paths.REPO_ROOT / "site" / "src" / "atmosphere" / "records" / "generated" / "high-places" / "water.json"
 
@@ -114,6 +127,30 @@ def water_colours(img: Image.Image, box) -> dict:
     return {"light": mean(5 / 6, 0.99), "mid": mean(0.35, 0.65), "dark": mean(0.02, 0.2)}
 
 
+def mirror(img: Image.Image, cols: int = MIRROR_COLS, rows: int = MIRROR_ROWS, top: float = 0.0) -> list:
+    """The frame's mean colour in each cell of a grid over it from `top` (a fraction of its height) down:
+    OKLab x 1000, integers, flat, rows from the top."""
+    w, full = img.size
+    lut = [_lin(v) for v in range(256)]
+    raw = img.convert("RGB").tobytes()
+    out = []
+    t = round(top * full)
+    h = full - t
+    for j in range(rows):
+        y0, y1 = t + round(j * h / rows), t + max(round(j * h / rows) + 1, round((j + 1) * h / rows))
+        for i in range(cols):
+            x0, x1 = round(i * w / cols), max(round(i * w / cols) + 1, round((i + 1) * w / cols))
+            acc = [0.0, 0.0, 0.0]
+            for y in range(y0, y1):
+                row = raw[(y * w + x0) * 3:(y * w + x1) * 3]
+                for k in range(3):
+                    acc[k] += sum(lut[v] for v in row[k::3])
+            n = (y1 - y0) * (x1 - x0)
+            L, C, hh = _oklch(*(a / n for a in acc))
+            out += [round(L * 1000), round(C * math.cos(math.radians(hh)) * 1000), round(C * math.sin(math.radians(hh)) * 1000)]
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--print", action="store_true", dest="show")
@@ -136,7 +173,8 @@ def main(argv=None) -> int:
         day = p["id"].split("-")[2]
         hour = "april" if "-apr-" in p["id"] else ("feb24" if day.endswith("24") else "feb25")
         photos[pid] = {"name": name, "hour": hour, "left": edge(img, "left"), "right": edge(img, "right"),
-                       "water": box, **water_colours(img, box)}
+                       "water": box, **water_colours(img, box), "mirror": mirror(img),
+                       "foot": mirror(img, MIRROR_FOOT, 1, 1 - FOOT_BAND)}
 
     doc = {
         "$comment": "Written by pipeline/high_places_water.py; do not edit by hand.",
@@ -149,7 +187,10 @@ def main(argv=None) -> int:
         },
         "hours": hours,
         "colours": {"stops": STOPS, "strip": STRIP, "units": "OKLCH [L, C, h]; edge stops evenly spaced from the top",
-                    "from": "the 480 px renditions"},
+                    "from": "the 480 px renditions",
+                    "mirror": {"cols": MIRROR_COLS, "rows": MIRROR_ROWS, "foot": MIRROR_FOOT, "foot_band": FOOT_BAND,
+                               "units": "OKLab [L, a, b] x 1000, integers, flat, row by row from the top left; "
+                                        "each the cell's mean in linear light"}},
         "photos": photos,
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)

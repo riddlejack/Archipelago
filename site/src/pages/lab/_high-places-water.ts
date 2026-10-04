@@ -2,37 +2,51 @@
 // the foot of February. Water drawn in code: it rings where the pointer moves, a click or a tap drops a stone, and
 // when the visitor holds still it settles to glass, as the lake did for the 68 frames.
 //
-//   const water = mount(host, { feedGovernor: true });
+//   const water = mount(host, { feedGovernor: true, type: '<the page's blocks of type>' });
 //
 // `host` is the element the water lies behind (in the room: the room itself, rail and column alike). It must be
 // positioned, and its content must stack above z-index 0. mount() puts one layer in it as its first child:
-//   1. the ground as CSS gradients, the whole height of the host: the photographs' colours at their heights.
-//      This is what shows before the first frame, without WebGL2, and for the one frame a fling outruns the canvas.
-//   2. one WebGL2 canvas a window high plus a margin (at most CAP_MP megapixels), moved down the page with the
-//      scroll in the same frame its picture is drawn for that place, so what it draws never slides against the
-//      rows: between frames it scrolls with the page like any other element.
+//   1. the ground as CSS gradients, the whole height of the host: the water's colour at every height. This is what
+//      shows before the first frame, without WebGL2, behind a photograph that has not loaded, and for the one
+//      frame a fling outruns the canvas.
+//   2. one WebGL2 canvas a window high plus a margin, at the screen's own pixels (tier 0), moved down the page with
+//      the scroll in the same frame its picture is drawn for that place, so what it draws never slides against
+//      the rows: between frames it scrolls with the page like any other element. Only the ground that shows is
+//      drawn: the rectangles between and beside the photographs (`covers`), worked out when the layout is read.
+//      state().shaded says how many megapixels the last frame shaded.
 //
 // What is drawn (the shaders are _high-places-water-glsl.ts):
-// - Colours. Every photograph in the host that the record knows ([data-photo="<content id>"]) gives the colours
-//   down its left and right edges and the light and dark of its own water (pipeline/high_places_water.py,
-//   records/generated/high-places/water.json). At every height of the page the ground takes those of the rows
-//   beside it (a Gaussian-weighted mean in OKLab, as the Sand to sea ground does): the left edges under the rail,
-//   the right edges at the far side, one field across. Three colours a height: the dark a trough shows, the ground,
-//   and the light a crest shows. April's ground is the dawn frames' grey silver and the stack's gold-green;
-//   February's is black with the snow's grey for its light. Nothing is painted brighter than LUM_CAP, so text in
-//   the inks below keeps 4.5:1 on every pixel in every state (WATER_INK), with no box behind it.
+// - The mirror. The still lake gives back what stands over it. Every photograph in the host that the record knows
+//   ([data-photo="<content id>"]) is in the record as a grid of its own colours, 40 across by 6 down, and the
+//   colours along its foot, 96 across (pipeline/high_places_water.py, records/generated/high-places/water.json:
+//   `mirror`, `foot`). Under each row they run down the water as long soft columns, the foot of the photograph
+//   first and sharpest, as the village does in the lower half of the stack photograph; beside a row the water takes the photograph's colours at the heights they occur,
+//   out across the rail. Away from the rows it is the lake's own colour: the silver of the dawn frames' water
+//   (the record's `mid` of each April row), and in February the blue-black of the boat frame and the dusk ferry
+//   frame (their `mid`, not the edges of the warm frames beside the rail).
+// - Two lights. April's water is pale and February's is dark, and nothing between is left to chance: at every
+//   height the picture is held above FLOOR (pale water, dark ink) or below CAP (dark water, pale ink), in the
+//   field and again in the shader, rings and glints included. Where April's last row gives way to February's
+//   first, the silver darkens down the open water; it passes between the two bounds over a short band (the
+//   crossing), set in the widest stretch of that water with no type in it.
+// - Inks. Each block of type (`type`) takes its ink from the water under it: a near-black in the water's own hue
+//   on pale water, WATER_INK.pale on dark. A block in a sticky rail is followed down the page without reading the
+//   layout; while the crossing passes under it, it is away (faded out before the band reaches it, back in the
+//   other ink once it has gone by), as Abisko's rail is under its cloud. So type holds 4.5:1 on every painted
+//   pixel in every state by its ink alone: nothing is dimmed under it and there is no box behind it.
 // - Stones. A click or a tap is a splash: rings whose crests are the real ones of a splash in deep water (see the
 //   shader), and a second, shorter set from the rebound.
 // - The pointer's wake. A pointer moving faster than the waves leaves the common front of all the rings its path
 //   would have sent: two long waves leaving the path at an angle, closed by an arc round where it met the water
 //   and one round where it is (or stopped). A pointer slower than the waves leaves separate rings. They all add,
 //   so they cross and interfere; they pass under everything and are bounced by nothing. In February's water every
-//   wave is longer, slower and lasts longer.
+//   wave is longer, slower, heavier and lasts longer.
 // - The resting ripple. Short waves running with the modelled wind of the hour of the photographs at that height
 //   (Open-Meteo, ECMWF IFS; modelled, not measured): its strength from the wind's speed, its patchiness from the
 //   gusts over the mean, its direction the wind's own with north up the page, seen from as low as the photographs
-//   were taken, so the crests lie nearly level. April: 07:00 CEST, 28 April 2025. February: the mean of midday on
-//   the 24th and the 25th (the rows mix the two days).
+//   were taken, so the crests lie nearly level. Its lines are as fine as the dawn frames' at the size they are
+//   shown (about six device px apart; DSC_7654 has five to six). April: 07:00 CEST, 28 April 2025. February: the
+//   mean of midday on the 24th and the 25th (the rows mix the two days): lighter wind, gustier, so sparser.
 // - Glass. The visitor is still by the rule of Hold still (_high-places-still.ts: no scroll, wheel or touch, and a
 //   pointer whose place on the screen has not changed, for WAIT seconds; the constants are that file's). Then the
 //   ripple dies away over DIE seconds; with it gone and the last ring faded the loop stops and nothing is drawn
@@ -46,12 +60,12 @@
 //
 // Debug: ?water=glass | rest | ring:<x>,<y>:<seconds> | wake[:<seconds>][@<y>] (x, y in px from the host's top
 // left; each pins the picture; rest runs the ripple's clock unless &at=<seconds> pins that too), ?waterperf
-// collects frame times in window.__waterPerf, ?tier=0..4 holds the governor (components/room/governor.ts:
-// 1 the rings at half resolution and a 2 MP canvas, 2 a 1.4 MP canvas, 3 a 1 MP canvas at 30 frames a second,
-// 4 the still).
+// collects frame times in window.__waterPerf, ?density=<n> holds the canvas at n device px per CSS px,
+// ?tier=0..4 holds the governor (components/room/governor.ts: 0 the screen's own pixels, 1 the rings at half
+// resolution and a 2 MP canvas, 2 a 1.4 MP canvas, 3 a 1 MP canvas at 30 frames a second, 4 the still).
 import record from '../../atmosphere/records/generated/high-places/water.json';
 import { governor, TIER_MAX } from '../../components/room/governor';
-import { FORE, FRAG, RAMP, RING_FRAG, RING_VERT, VERT } from './_high-places-water-glsl';
+import { FORE, FRAG, RING_FRAG, RING_VERT, ROW_TEXELS, VERT } from './_high-places-water-glsl';
 
 type Lab = [number, number, number];
 type Lch = [number, number, number];
@@ -63,6 +77,10 @@ interface PhotoRec {
   light: Lch;
   mid: Lch;
   dark: Lch;
+  /** the photograph's colours on a grid, OKLab x 1000, rows from the top (colours.mirror) */
+  mirror: number[];
+  /** the colours along its foot, finer across, the same way */
+  foot: number[];
 }
 interface HourRec {
   local: string;
@@ -72,7 +90,10 @@ interface HourRec {
   temp_c: number;
   freezing: boolean;
 }
-const REC = record as unknown as { hours: Record<string, HourRec>; photos: Record<string, PhotoRec> };
+const REC = record as unknown as { hours: Record<string, HourRec>; photos: Record<string, PhotoRec>; colours: { mirror: { cols: number; rows: number; foot: number } } };
+const MC = REC.colours.mirror.cols;
+const MR = REC.colours.mirror.rows;
+const FC = REC.colours.mirror.foot;
 
 // --- stillness: the constants of _high-places-still.ts, so the two pieces agree ---------------------------------
 const WAIT = 0.6; // seconds of stillness before the water starts to settle
@@ -80,17 +101,41 @@ const DIE = 6.4; // the ripple is gone this long after that: seven seconds after
 const RELEASE = 0.5; // any movement brings it back in this long
 
 // --- the picture ---------------------------------------------------------------------------------------------
-/** the brightest the water is ever painted (relative luminance): the crest colour's ceiling */
-const LUM_CAP = 0.128;
-/** inks that keep 4.5:1 on every pixel of the water (on LUM_CAP itself `ink` is 5.3:1 and `muted` 5.0:1) */
-export const WATER_INK = { ink: '#f6f3ed', muted: '#eeebe4', maxLuminance: LUM_CAP } as const;
-const CAP_MP = 2.5;
+/** pale water: nothing is painted darker than this (relative luminance), so the dark inks hold 4.5:1 on it */
+const FLOOR = 0.205;
+/** dark water: nothing is painted brighter than this, so the pale inks hold 4.5:1 on it */
+const CAP = 0.14;
+/** what the picture keeps clear of each bound (8-bit rounding and the dither) */
+const EDGE_LO = 0.006;
+const EDGE_HI = 0.004;
+/** The inks. On dark water: these two (5.0:1 and 4.6:1 on CAP itself). On pale water: OKLCH lightness `darkL`
+ *  and `darkMutedL` at chroma 0.02 in the hue of the water under the type (4.8:1 and 4.7:1 on FLOOR itself). */
+export const WATER_INK = { pale: { ink: '#f6f3ed', muted: '#eeebe4' }, darkL: 0.14, darkMutedL: 0.165, darkC: 0.02, floor: FLOOR, cap: CAP } as const;
+/** tier 0 draws at the screen's own pixels, up to this many in the canvas (a 2000 x 1200 window at 2x is 11.1) */
+const MAX_BACKING_MP = 14;
+const TIER_MP = [0, 2.0, 1.4, 1.0, 2.5];
 const MARGIN = 96; // CSS px of canvas above and below the window (the CSS ground shows where a fling outruns it)
-const SIGMA = 260; // px: how far a row's colours reach up and down the page
+const SIGMA = 260; // px: how far a row's own water colour reaches up and down the page
 const FEATHER = 36;
 const MAX_SRC = 72;
+const MAX_RECTS = 192;
+/** the field: CSS px between its texels across and down the page */
+const GX = 6;
+const GY = 12;
+/** the mirror: how far a photograph's colours reach beside it, across a gutter, above it; the lake's own share */
+const SIG_SIDE = 250;
+const SIG_SEAM = 26;
+const SIG_UP = 64;
+const LAKE_A = 0.2;
+const LAKE_F = 0.55;
+/** February's black water gives a photograph back at this share of April's */
+const MIRROR_F = 0.32;
+/** px of clear water a block of type keeps between itself and the crossing before it starts to go */
+const INK_FADE = 30;
 const BLOCKERS =
   'a, button, summary, input, select, textarea, label, video, img, picture, canvas, svg, [role="slider"], [tabindex], [data-clip], [data-viewer], [data-map], [data-instrument], dialog';
+const COVERS = '[data-photo] img, [data-photo] video, [data-water-cover]';
+const TYPE = 'h1, h2, h3, h4, p, li, dt, dd, figcaption, blockquote, details, [data-water-type]';
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const smoother = (x: number) => {
@@ -112,29 +157,65 @@ const lum = (c: Lab) => {
   const [r, g, b] = labToLin(c);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
+/** The colour with its lightness moved (hue and chroma kept) until its luminance is inside lo..hi. In place. */
+function bound(c: Lab, lo: number, hi: number): Lab {
+  let y = lum(c);
+  for (let i = 0; i < 5 && (y < lo || y > hi); i++) {
+    c[0] = y < lo ? Math.max(c[0] + 0.004, c[0] * Math.cbrt((lo * 1.012) / Math.max(y, 1e-5))) : c[0] * Math.cbrt((hi * 0.988) / y);
+    y = lum(c);
+  }
+  return c;
+}
 const cssLab = ([l, a, b]: Lab) => `oklab(${l.toFixed(4)} ${a.toFixed(4)} ${b.toFixed(4)})`;
+const hex = (c: Lab) =>
+  '#' +
+  labToLin(c)
+    .map((v) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)).toString(16).padStart(2, '0'))
+    .join('');
+const lchLab = ([l, c, h]: Lch): Lab => [l, c * Math.cos((h * Math.PI) / 180), c * Math.sin((h * Math.PI) / 180)];
 
-// A photograph's colour as the water's: its hue, inside the range the water is painted in. A nearly grey frame
-// (the dawn rows, the black water) keeps a little of the lake's own blue-green so the ground is never neutral.
-const LAKE_HUE = 232;
-function tone([l, c, h]: Lch, l0: number, l1: number, lo: number, hi: number, cGain: number, cMax: number): Lab {
-  const L = clamp(l0 + l1 * l, lo, hi);
-  const C = Math.min(cMax, c * cGain);
-  const w = Math.min(1, c / 0.028);
-  const floor = 0.012 * (1 - w);
-  const hr = (h * Math.PI) / 180;
-  const lr = (LAKE_HUE * Math.PI) / 180;
-  return [L, C * Math.cos(hr) * w + floor * Math.cos(lr), C * Math.sin(hr) * w + floor * Math.sin(lr)];
+// A photograph's colour as the water gives it back. A nearly grey frame (the dawn rows, the black water) keeps a
+// little of the lake's own blue so the ground is never neutral.
+const LAKE_HUE = 250;
+/** on April's pale water: lifted into the light, the shadows no darker than the far shore's reflection */
+function paleTone(L: number, a: number, b: number, out: Float32Array | Lab, o = 0) {
+  const c = Math.hypot(a, b);
+  const w = Math.min(1, c / 0.02);
+  const k = Math.min(1.1, 0.17 / Math.max(c, 1e-4)) * w;
+  const f = 0.01 * (1 - w);
+  out[o] = Math.max(0.6, 0.61 + (L - 0.25) * 0.33 + 0.14 * Math.max(0, L - 0.7));
+  out[o + 1] = a * k + f * Math.cos((LAKE_HUE * Math.PI) / 180);
+  out[o + 2] = b * k + f * Math.sin((LAKE_HUE * Math.PI) / 180);
 }
-// April's water is the dawn frames' grey silver (and the stack's gold-green beside it); February's is black,
-// with the snow's grey for its light. `feb` is 0 for an April frame, 1 for a February one.
-const groundOf = (c: Lch, feb: number) => (feb ? tone(c, 0.105, 0.2, 0.14, 0.235, 0.8, 0.055) : tone(c, 0.15, 0.36, 0.2, 0.42, 0.7, 0.07));
-const deepOf = (c: Lch, feb: number) => (feb ? tone(c, 0.03, 0.1, 0.045, 0.085, 0.8, 0.035) : tone(c, 0.04, 0.14, 0.06, 0.12, 0.9, 0.045));
-function crestOf(c: Lch, feb: number): Lab {
-  const t = feb ? tone(c, 0.42, 0.13, 0.46, 0.53, 0.4, 0.035) : tone(c, 0.4, 0.15, 0.44, 0.53, 0.5, 0.055);
-  while (lum(t) > LUM_CAP && t[0] > 0.3) t[0] -= 0.004;
-  return t;
+/** on February's black water: kept low, the snow a grey */
+function darkTone(L: number, a: number, b: number, out: Float32Array | Lab, o = 0) {
+  const c = Math.hypot(a, b);
+  const k = Math.min(0.8, 0.05 / Math.max(c, 1e-4));
+  out[o] = 0.12 + 0.36 * L;
+  out[o + 1] = a * k;
+  out[o + 2] = b * k;
 }
+const meanLab = (cs: Lab[], ws?: number[]): Lab => {
+  const acc: Lab = [0, 0, 0];
+  let sum = 0;
+  cs.forEach((c, i) => {
+    const w = ws ? ws[i] : 1;
+    for (let k = 0; k < 3; k++) acc[k] += c[k] * w;
+    sum += w;
+  });
+  return [acc[0] / sum, acc[1] / sum, acc[2] / sum];
+};
+// February's water: the black of the boat frame and of the dusk ferry frame (their water's middle), a little
+// more of its own blue than the frames' pixels hold at that depth, so it reads as blue-black on a screen.
+const FEB_LAKE: Lab = (() => {
+  const from = ['hallstatt-feb-20250224-004', 'hallstatt-feb-20250224-005'].map((id) => REC.photos[id]).filter(Boolean);
+  const m = from.length ? meanLab(from.map((r) => lchLab(r.mid))) : lchLab([0.21, 0.017, 211]);
+  const c = Math.hypot(m[1], m[2]) || 1;
+  const k = 0.03 / c;
+  return [0.19, m[1] * k, m[2] * k];
+})();
+const FEB_LIGHT: Lab = bound([0.5, FEB_LAKE[1] * 0.4, FEB_LAKE[2] * 0.4], 0, CAP - EDGE_HI);
+const FEB_DARK: Lab = [0.085, FEB_LAKE[1] * 0.5, FEB_LAKE[2] * 0.5];
 
 // --- the wind, from the record ---------------------------------------------------------------------------------
 /** page y over plane y for the resting ripple: the photographs' own low angle over the lake, lower than the rings' */
@@ -142,8 +223,8 @@ const REST_FORE = 0.16;
 interface Regime {
   /** the way the ripple travels on the page (the wind's own way with north up the page, seen from low), unit */
   dir: [number, number];
-  /** base wavenumber, rad per page px */
-  k: number;
+  /** the ripple's length on the page, CSS px, where the screen has the pixels for it */
+  len: number;
   /** slope of the resting ripple, in the units a ring's is in */
   slope: number;
   /** 0 even .. 1 in patches */
@@ -158,7 +239,7 @@ function regime(speed: number, fromDeg: number, gust: number): Regime {
   const n = Math.hypot(x, y);
   return {
     dir: [x / n, y / n],
-    k: (2 * Math.PI) / (7 + 1.2 * speed),
+    len: 2 + 0.55 * speed,
     slope: 0.5 + 0.16 * speed,
     gust: clamp((gust / Math.max(0.2, speed) - 1.5) / 3.5, 0, 1),
     speed,
@@ -214,6 +295,10 @@ const mixn = (a: number, b: number, t: number) => a + (b - a) * t;
 export interface WaterOptions {
   /** what the pointer does not ring: a selector (photographs, clips, links and controls by default) */
   blockers?: string;
+  /** what hides the water wholly, so it is not drawn there: a selector (the photographs' own images by default) */
+  covers?: string;
+  /** the blocks of type that take their ink from the water under them: a selector */
+  type?: string;
   /** report frame intervals to the room's governor (a lab page has no room loop to do it) */
   feedGovernor?: boolean;
   /** px over which the water comes in at the host's top and goes at its foot (0: it meets the edges whole) */
@@ -234,9 +319,10 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
   const q = new URLSearchParams(location.search);
   const dbg = q.get('water') ?? '';
   const pinClock = q.has('at') ? Math.max(0, Number(q.get('at')) || 0) : null;
+  const holdDensity = Math.max(0, Number(q.get('density')) || 0);
   const blockers = options.blockers ?? BLOCKERS;
   const gov = governor();
-  const perf = q.has('waterperf') ? { frames: 0, js: 0, jsMax: 0, intervals: [] as number[], draws: 0 } : null;
+  const perf = q.has('waterperf') ? { frames: 0, js: 0, jsMax: 0, intervals: [] as number[], draws: 0, shadedMax: 0 } : null;
   if (perf) (window as unknown as { __waterPerf: typeof perf }).__waterPerf = perf;
 
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -258,8 +344,8 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
   canvas.style.cssText = 'position:absolute;left:0;top:0;display:block;will-change:transform;visibility:hidden';
   layer.append(ground, canvas);
   host.prepend(layer);
-  host.style.setProperty('--water-ink', WATER_INK.ink);
-  host.style.setProperty('--water-ink-muted', WATER_INK.muted);
+  host.style.setProperty('--water-ink', WATER_INK.pale.ink);
+  host.style.setProperty('--water-ink-muted', WATER_INK.pale.muted);
 
   // --- GL ---------------------------------------------------------------------------------------------------------
   const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
@@ -267,11 +353,12 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
   let floatTarget = false;
   let progWater: WebGLProgram | null = null;
   let progRing: WebGLProgram | null = null;
-  let vaoFull: WebGLVertexArrayObject | null = null;
+  let vaoRects: WebGLVertexArrayObject | null = null;
   let vaoRing: WebGLVertexArrayObject | null = null;
   let instBuf: WebGLBuffer | null = null;
-  let texField: WebGLTexture | null = null;
-  let texParams: WebGLTexture | null = null;
+  let rectBuf: WebGLBuffer | null = null;
+  let texGround: WebGLTexture | null = null;
+  let texRows: WebGLTexture | null = null;
   let texNoise: WebGLTexture | null = null;
   let texRings: WebGLTexture | null = null;
   let fbo: WebGLFramebuffer | null = null;
@@ -281,6 +368,7 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
   const uR: Record<string, WebGLUniformLocation | null> = {};
   const INST = 18; // floats a source
   const inst = new Float32Array(MAX_SRC * INST);
+  const rectVerts = new Float32Array(MAX_RECTS * 12);
   let lost = false;
 
   const program = (g: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram | null => {
@@ -317,14 +405,14 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
     progWater = program(g, VERT, FRAG);
     progRing = program(g, RING_VERT, RING_FRAG);
     if (!progWater || !progRing) return false;
-    for (const n of ['uField', 'uParams', 'uRings', 'uNoise', 'uRes', 'uScale', 'uWinTop', 'uFieldGrid', 'uWidth', 'uTime', 'uRest', 'uRings01', 'uWindA', 'uWindB', 'uGust', 'uFeather']) uW[n] = g.getUniformLocation(progWater, n);
+    for (const n of ['uGround', 'uRows', 'uRings', 'uNoise', 'uView', 'uWinTop', 'uField', 'uCell', 'uTime', 'uRest', 'uRings01', 'uWindA', 'uWindB', 'uLookA', 'uLookB', 'uFeather']) uW[n] = g.getUniformLocation(progWater, n);
     for (const n of ['uView', 'uWinTop']) uR[n] = g.getUniformLocation(progRing, n);
-    // the full-window quad
-    vaoFull = g.createVertexArray();
-    g.bindVertexArray(vaoFull);
-    const quad = g.createBuffer();
-    g.bindBuffer(g.ARRAY_BUFFER, quad);
-    g.bufferData(g.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), g.STATIC_DRAW);
+    // the open ground: two triangles a rectangle, rewritten when the window moves
+    vaoRects = g.createVertexArray();
+    g.bindVertexArray(vaoRects);
+    rectBuf = g.createBuffer();
+    g.bindBuffer(g.ARRAY_BUFFER, rectBuf);
+    g.bufferData(g.ARRAY_BUFFER, rectVerts.byteLength, g.DYNAMIC_DRAW);
     const lp = g.getAttribLocation(progWater, 'p');
     g.enableVertexAttribArray(lp);
     g.vertexAttribPointer(lp, 2, g.FLOAT, false, 0, 0);
@@ -362,14 +450,14 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
       nz[i] = (seed >>> 24) & 255;
     }
     g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, 256, 256, 0, g.RGBA, g.UNSIGNED_BYTE, nz);
-    texField = tex2d(g, g.LINEAR, g.CLAMP_TO_EDGE);
-    texParams = tex2d(g, g.LINEAR, g.CLAMP_TO_EDGE);
+    texGround = tex2d(g, g.LINEAR, g.CLAMP_TO_EDGE);
+    texRows = tex2d(g, g.LINEAR, g.CLAMP_TO_EDGE);
     texRings = tex2d(g, g.LINEAR, g.CLAMP_TO_EDGE);
     fbo = g.createFramebuffer();
     ringW = ringH = 0;
     g.useProgram(progWater);
-    g.uniform1i(uW.uField, 0);
-    g.uniform1i(uW.uParams, 1);
+    g.uniform1i(uW.uGround, 0);
+    g.uniform1i(uW.uRows, 1);
     g.uniform1i(uW.uRings, 2);
     g.uniform1i(uW.uNoise, 3);
     g.disable(g.DEPTH_TEST);
@@ -378,35 +466,120 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
   };
   if (ok) ok = initGL();
 
-  // --- the field: the photographs' colours down the page, the season, the still's rings ---------------------------
+  // --- the field: what the glass gives back at every place, the two lights, the open ground, the type ------------
   let hostTop = 0; // page px
   let hostLeft = 0;
   let W = 0; // host, CSS px
   let HH = 0;
+  let fieldCols = 0;
   let fieldRows = 0;
-  let step = 8;
   let seasonAt: Float32Array = new Float32Array(0);
+  /** by field row: +1 pale water (dark ink holds), -1 dark water (pale ink holds), 0 the crossing */
+  let zone: Int8Array = new Int8Array(0);
+  /** by field row: px to the nearest row that is not pale water, and to the nearest that is not dark */
+  let toNotPale: Float32Array = new Float32Array(0);
+  let toNotDark: Float32Array = new Float32Array(0);
+  /** by field row: the hue of the water there, as an index into the dark inks */
+  let hueAt: Uint8Array = new Uint8Array(0);
   let fieldDirty = true;
-  let fieldData: Float32Array = new Float32Array(0);
-  let paramData: Float32Array = new Float32Array(0);
+  let groundData: Float32Array = new Float32Array(0);
+  let rowData: Float32Array = new Float32Array(0);
+  /** the open ground: x0, y0, x1, y1 a rectangle, host px, top to bottom */
+  let rects: Float32Array = new Float32Array(0);
+  let rectCount = 0;
+  let crossings: number[] = [];
   let stillRings: Source[] = [];
   let geo = '';
   let measureMs = 0;
 
+  interface Fig {
+    x0: number;
+    x1: number;
+    top: number;
+    bot: number;
+    rec: PhotoRec;
+    feb: number;
+    /** nothing of its row stands on that side of it: its colours run out across the page there */
+    freeL: boolean;
+    freeR: boolean;
+    /** where the next row down begins (its reflection passes behind it) */
+    next: number;
+    grid: Float32Array;
+    foot: Float32Array;
+    wx: Float32Array;
+    gu: Float32Array;
+    line: Float32Array;
+  }
   interface Row {
     top: number;
     bot: number;
-    left: Lab[];
-    right: Lab[];
-    crest: Lab;
-    deep: Lab;
+    figs: Fig[];
     season: number;
+    lake: Lab;
+    light: Lab;
+    dark: Lab;
   }
-  const stopsAt = (cols: Lab[], t: number): Lab => {
-    const u = clamp(t, 0, 1) * cols.length - 0.5;
-    const i = clamp(Math.floor(u), 0, cols.length - 1);
-    const j = Math.min(cols.length - 1, i + 1);
-    return mixLab(cols[i], cols[j], clamp(u - i, 0, 1));
+
+  // --- the type ----------------------------------------------------------------------------------------------------
+  interface Stick {
+    /** its `top`, the highest it sits in its container, and the lowest (host px) */
+    top: number;
+    natural: number;
+    limit: number;
+  }
+  interface Block {
+    el: HTMLElement;
+    /** host px; for a block in a sticky box, from that box's top */
+    y: number;
+    h: number;
+    stick: Stick | null;
+    ink: string;
+    o: string;
+  }
+  let blocks: Block[] = [];
+  const HUES = 12;
+  const darkInks: { ink: string; muted: string }[] = [];
+  for (let i = 0; i < HUES; i++) {
+    const h = ((i + 0.5) / HUES) * 360;
+    darkInks.push({ ink: hex(lchLab([WATER_INK.darkL, WATER_INK.darkC, h])), muted: hex(lchLab([WATER_INK.darkMutedL, WATER_INK.darkC, h])) });
+  }
+  const stickTop = (s: Stick, y: number) => clamp(y + s.top, s.natural, Math.max(s.natural, s.limit));
+  /** Give every block the ink of the water under it now; a block the crossing is under is away. */
+  const inks = () => {
+    inkRaf = 0;
+    if (!fieldRows) return;
+    const y = window.scrollY - hostTop;
+    const last = fieldRows - 1;
+    for (const b of blocks) {
+      const y0 = b.stick ? stickTop(b.stick, y) + b.y : b.y;
+      const i0 = clamp(Math.floor(y0 / GY), 0, last);
+      const i1 = clamp(Math.ceil((y0 + b.h) / GY), 0, last);
+      let pale = Math.min(toNotPale[i0], toNotPale[i1]);
+      let dark = Math.min(toNotDark[i0], toNotDark[i1]);
+      for (let i = i0; i <= i1 && (pale > 0 || dark > 0); i++) {
+        if (zone[i] !== 1) pale = 0;
+        if (zone[i] !== -1) dark = 0;
+      }
+      const im = clamp(Math.round((y0 + b.h / 2) / GY), 0, last);
+      const ink = pale > dark ? `d${hueAt[im]}` : dark > pale ? 'p' : b.stick ? b.ink || 'p' : seasonAt[im] < 0.4 ? `d${hueAt[im]}` : 'p';
+      // (only a block that travels with a sticky box goes away over the crossing; one that stands on the page keeps
+      // the ink of the water most of it stands on)
+      const vis = b.stick ? smoother((Math.max(pale, dark) - GY / 2) / INK_FADE) : 1;
+      // a block in a sticky box keeps the ink it has while its water's hue only drifts; it changes ink out of sight
+      if (ink !== b.ink && !(b.stick && b.ink[0] === 'd' && ink[0] === 'd' && vis > 0)) {
+        b.ink = ink;
+        const d = ink[0] === 'd' ? darkInks[Number(ink.slice(1))] : WATER_INK.pale;
+        b.el.dataset.waterInk = ink[0] === 'd' ? 'dark' : 'pale';
+        b.el.style.setProperty('--ink', d.ink);
+        b.el.style.setProperty('--ink-muted', d.muted);
+      }
+      const o = vis >= 0.995 ? '' : vis.toFixed(2);
+      if (o !== b.o) b.el.style.opacity = b.o = o;
+    }
+  };
+  let inkRaf = 0;
+  const inkSoon = () => {
+    if (!inkRaf) inkRaf = requestAnimationFrame(inks);
   };
 
   const measure = (force = false) => {
@@ -420,116 +593,428 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
     hostLeft = hr.left + window.scrollX;
     W = hr.width;
     HH = hr.height;
+
     // the photographs, grouped into rows
-    const figs: { top: number; bot: number; left: number; w: number; rec: PhotoRec }[] = [];
+    const figs: Fig[] = [];
     for (const el of host.querySelectorAll<HTMLElement>('[data-photo]')) {
       const rec = REC.photos[el.dataset.photo ?? ''];
       if (!rec) continue;
       const r = (el.querySelector('img') ?? el).getBoundingClientRect();
       if (r.width < 2 || r.height < 2) continue;
-      figs.push({ top: r.top - hr.top, bot: r.bottom - hr.top, left: r.left, w: r.width, rec });
+      const feb = rec.hour === 'april' ? 0 : 1;
+      const tone = feb ? darkTone : paleTone;
+      const grid = new Float32Array(MC * MR * 3);
+      for (let i = 0; i < MC * MR; i++) tone(rec.mirror[i * 3] / 1000, rec.mirror[i * 3 + 1] / 1000, rec.mirror[i * 3 + 2] / 1000, grid, i * 3);
+      const foot = new Float32Array(FC * 3);
+      for (let i = 0; i < FC; i++) tone(rec.foot[i * 3] / 1000, rec.foot[i * 3 + 1] / 1000, rec.foot[i * 3 + 2] / 1000, foot, i * 3);
+      figs.push({ x0: r.left - hr.left, x1: r.right - hr.left, top: r.top - hr.top, bot: r.bottom - hr.top, rec, feb, freeL: true, freeR: true, next: Infinity, grid, foot, wx: new Float32Array(0), gu: new Float32Array(0), line: new Float32Array(FC * 3) });
     }
-    figs.sort((a, b) => a.top - b.top || a.left - b.left);
-    const rows: Row[] = [];
-    const feb = (r: PhotoRec) => (r.hour === 'april' ? 0 : 1);
-    const groups: (typeof figs)[] = [];
+    figs.sort((a, b) => a.top - b.top || a.x0 - b.x0);
+    const groups: Fig[][] = [];
     for (const f of figs) {
       const g = groups[groups.length - 1];
       if (g && (f.top + f.bot) / 2 < Math.max(...g.map((x) => x.bot)) && (f.top + f.bot) / 2 > Math.min(...g.map((x) => x.top))) g.push(f);
       else groups.push([f]);
     }
+    const rows: Row[] = [];
     for (const g of groups) {
-      g.sort((a, b) => a.left - b.left);
-      const wsum = g.reduce((s, f) => s + f.w, 0);
-      const mean = (pick: (r: PhotoRec) => Lab): Lab => {
-        const acc: Lab = [0, 0, 0];
-        for (const f of g) {
-          const c = pick(f.rec);
-          for (let k = 0; k < 3; k++) acc[k] += (c[k] * f.w) / wsum;
-        }
-        return acc;
+      g.sort((a, b) => a.x0 - b.x0);
+      g.forEach((f, i) => {
+        f.freeL = i === 0;
+        f.freeR = i === g.length - 1;
+      });
+      const ws = g.map((f) => f.x1 - f.x0);
+      const tone = (c: Lch): Lab => {
+        const l = lchLab(c);
+        const out: Lab = [0, 0, 0];
+        paleTone(l[0], l[1], l[2], out);
+        return out;
       };
+      // the far shore as pale water gives it back: its own hue, as dark as pale water is ever painted
+      const shore = meanLab(g.map((f) => lchLab(f.rec.dark)), ws);
+      const sc = Math.min(1.3, 0.035 / Math.max(1e-4, Math.hypot(shore[1], shore[2])));
+      const sky = meanLab(g.map((f) => lchLab(f.rec.light)), ws);
+      const kc = Math.min(0.25, 0.018 / Math.max(1e-4, Math.hypot(sky[1], sky[2])));
       rows.push({
         top: Math.min(...g.map((f) => f.top)),
         bot: Math.max(...g.map((f) => f.bot)),
-        left: g[0].rec.left.map((c) => groundOf(c, feb(g[0].rec))),
-        right: g[g.length - 1].rec.right.map((c) => groundOf(c, feb(g[g.length - 1].rec))),
-        crest: mean((r) => crestOf(r.light, feb(r))),
-        deep: mean((r) => deepOf(r.dark, feb(r))),
-        season: g.reduce((s, f) => s + feb(f.rec) * f.w, 0) / wsum,
+        figs: g,
+        season: g.reduce((s, f, i) => s + f.feb * ws[i], 0) / ws.reduce((s, w) => s + w, 0) >= 0.5 ? 1 : 0,
+        lake: meanLab(g.map((f) => tone(f.rec.mid)), ws),
+        light: [0.975, sky[1] * kc, sky[2] * kc],
+        dark: bound([0.58, shore[1] * sc, shore[2] * sc], FLOOR + EDGE_LO, FLOOR + EDGE_LO + 0.012),
       });
     }
-    step = Math.max(8, Math.ceil(HH / 2040));
-    const n = Math.max(2, Math.ceil(HH / step) + 1);
+    rows.forEach((r, i) => {
+      for (const f of r.figs) f.next = rows[i + 1]?.top ?? Infinity;
+    });
+
+    // the type: where each block is (a block in a sticky box by its place in the box, and how far the box travels)
+    for (const b of blocks) {
+      b.el.style.removeProperty('opacity');
+    }
+    const sticks = new Map<Element, Stick | null>();
+    const stickOf = (el: Element): { box: Element; s: Stick } | null => {
+      for (let a = el.parentElement; a && a !== host; a = a.parentElement) {
+        let s = sticks.get(a);
+        if (s === undefined) {
+          const cs = getComputedStyle(a);
+          s = null;
+          if (cs.position === 'sticky' && a.parentElement) {
+            const pr = a.parentElement.getBoundingClientRect();
+            const ps = getComputedStyle(a.parentElement);
+            const natural = pr.top - hr.top + (parseFloat(ps.paddingTop) || 0) + (parseFloat(ps.borderTopWidth) || 0) + (parseFloat(cs.marginTop) || 0);
+            s = { top: parseFloat(cs.top) || 0, natural, limit: pr.bottom - hr.top - (parseFloat(ps.paddingBottom) || 0) - a.getBoundingClientRect().height };
+          }
+          sticks.set(a, s);
+        }
+        if (s) return { box: a, s };
+      }
+      return null;
+    };
+    const old = new Map(blocks.map((b) => [b.el, b]));
+    const found = [...host.querySelectorAll<HTMLElement>(options.type ?? TYPE)].filter((el) => !el.closest('[data-water], [data-photo], dialog'));
+    blocks = [];
+    for (const el of found) {
+      // the outermost block that matches takes the ink for what is in it
+      if (found.some((o) => o !== el && o.contains(el))) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height < 2 || r.width < 2) continue;
+      const st = stickOf(el);
+      const was = old.get(el);
+      blocks.push({ el, y: st ? r.top - st.box.getBoundingClientRect().top : r.top - hr.top, h: r.height, stick: st?.s ?? null, ink: was?.ink ?? '', o: '' });
+      old.delete(el);
+    }
+    for (const b of old.values()) {
+      delete b.el.dataset.waterInk;
+      b.el.style.removeProperty('--ink');
+      b.el.style.removeProperty('--ink-muted');
+    }
+
+    // --- the two lights down the page: 0 April, 1 February, and between two rows of different seasons the
+    // passage from one to the other, with its crossing where no type stands -------------------------------------
+    const n = Math.max(2, Math.ceil(HH / GY) + 1);
+    const cols = Math.max(2, Math.ceil(W / GX) + 1);
     fieldRows = n;
-    fieldData = new Float32Array(n * RAMP * 2 * 4);
-    paramData = new Float32Array(n * 4);
-    seasonAt = new Float32Array(n);
-    const fallback: Row = { top: 0, bot: HH, left: [groundOf([0.5, 0.01, LAKE_HUE], 0)], right: [groundOf([0.5, 0.01, LAKE_HUE], 0)], crest: crestOf([0.75, 0.012, 258], 0), deep: deepOf([0.3, 0.02, 230], 0), season: 0 };
-    const use = rows.length ? rows : [fallback];
-    const css: Lab[] = new Array(n);
-    const fadeTop = options.fadeTop ?? 0;
-    const fadeBottom = options.fadeBottom ?? 0;
-    for (let i = 0; i < n; i++) {
-      const y = i * step;
+    fieldCols = cols;
+    const tau = new Float32Array(n);
+    const lo = new Float32Array(n);
+    const hi = new Float32Array(n);
+    // (by field row: where on the way from April to February the lake's own colour meets each bound)
+    const tLoAt = new Float32Array(n).fill(0.3);
+    const tHiAt = new Float32Array(n).fill(0.45);
+    crossings = [];
+    const firstApril = rows.find((r) => r.season === 0);
+    const fallbackLake: Lab = [0.74, 0.016 * Math.cos((LAKE_HUE * Math.PI) / 180), 0.016 * Math.sin((LAKE_HUE * Math.PI) / 180)];
+    /** April's own water at a height: the rows' lakes, each reaching SIGMA up and down the page */
+    const aprilAt = (y: number, pick: (r: Row) => Lab, fallback: Lab): Lab => {
+      const acc: Lab = [0, 0, 0];
       let ws = 0;
-      const l: Lab = [0, 0, 0];
-      const r: Lab = [0, 0, 0];
-      const cr: Lab = [0, 0, 0];
-      const dp: Lab = [0, 0, 0];
-      let se = 0;
-      for (const row of use) {
+      for (const row of rows) {
+        if (row.season) continue;
         const d = y < row.top ? row.top - y : y > row.bot ? y - row.bot : 0;
         const z = d / SIGMA;
         const w = Math.exp(-0.5 * z * z) + 1e-7 / (1 + z * z);
-        const t = (y - row.top) / Math.max(1, row.bot - row.top);
-        const cl = stopsAt(row.left, t);
-        const cq = stopsAt(row.right, t);
-        for (let k = 0; k < 3; k++) {
-          l[k] += w * cl[k];
-          r[k] += w * cq[k];
-          cr[k] += w * row.crest[k];
-          dp[k] += w * row.deep[k];
-        }
-        se += w * row.season;
+        const c = pick(row);
+        for (let k = 0; k < 3; k++) acc[k] += w * c[k];
         ws += w;
       }
-      for (let k = 0; k < 3; k++) {
-        l[k] /= ws;
-        r[k] /= ws;
-        cr[k] /= ws;
-        dp[k] /= ws;
-      }
-      while (lum(cr) > LUM_CAP && cr[0] > 0.3) cr[0] -= 0.004;
-      seasonAt[i] = se / ws;
-      css[i] = mixLab(l, r, 0.5);
-      const present = (fadeTop > 0 ? smoother(y / fadeTop) : 1) * (fadeBottom > 0 ? smoother((HH - y) / fadeBottom) : 1);
-      paramData.set([se / ws, present, 0, 0], i * 4);
-      for (let side = 0; side < 2; side++) {
-        const base = side ? r : l;
-        for (let j = 0; j < RAMP; j++) {
-          const t = (j / (RAMP - 1)) * 2 - 1;
-          const c = labToLin(t < 0 ? mixLab(base, dp, -t) : mixLab(base, cr, t));
-          fieldData.set([c[0], c[1], c[2], 1], (i * RAMP * 2 + side * RAMP + j) * 4);
+      return ws ? [acc[0] / ws, acc[1] / ws, acc[2] / ws] : fallback;
+    };
+    tau.fill(rows[0]?.season ?? 0);
+    const staticType = blocks.filter((b) => !b.stick).map((b) => [b.y, b.y + b.h]);
+    let from = 0;
+    for (let r = 0; r + 1 < rows.length; r++) {
+      const a = rows[r];
+      const b = rows[r + 1];
+      if (a.season === b.season) continue;
+      // the passage runs from the foot of the one row to the head of the other; the crossing lies in the open
+      // water between them, and February's dark goes on deepening beside its own first row
+      const flank = (row: Row) => Math.min(300, 0.5 * (row.bot - row.top));
+      const ya = Math.max(from, a.season ? a.bot - flank(a) : a.bot);
+      const yb = Math.max(ya + 1, b.season ? b.top + flank(b) : b.top);
+      const o0 = Math.max(ya, a.bot);
+      const o1 = Math.max(o0 + 1, b.top - Math.min(110, (b.top - o0) * 0.25));
+      const span = o1 - o0;
+      const hz = clamp(span * 0.06, Math.min(36, span / 3), 56);
+      // where the lake's own colour passes each bound on its way from the one season to the other
+      const lakeA = aprilAt(a.season ? b.top : a.bot, (row) => row.lake, fallbackLake);
+      const meets = (want: number) => {
+        let t0 = 0;
+        let t1 = 1;
+        for (let i = 0; i < 22; i++) {
+          const t = (t0 + t1) / 2;
+          if (lum(mixLab(lakeA, FEB_LAKE, t)) > want) t0 = t;
+          else t1 = t;
         }
+        return (t0 + t1) / 2;
+      };
+      const tLo = meets(FLOOR + EDGE_LO + 0.004);
+      const tHi = meets(CAP - EDGE_HI - 0.004);
+      // the crossing: in the widest stretch of the passage with no type in it, towards its February end; if the
+      // type leaves no room there, anywhere in the open water between the two rows
+      const clear = INK_FADE + hz + GY;
+      const widest = (s0: number, s1: number): [number, number] | null => {
+        let best: [number, number] | null = null;
+        let at = s0;
+        for (const [t, u] of [...staticType.filter(([t, u]) => u > s0 - clear && t < s1 + clear).sort((p, q) => p[0] - q[0]), [s1 + clear, Infinity]]) {
+          const end = Math.min(s1, t - clear);
+          if (end >= at && (!best || end - at > best[1] - best[0])) best = [at, end];
+          at = Math.max(at, u + clear);
+        }
+        return best;
+      };
+      const p0 = o0 + span * (a.season ? 0.12 : 0.3) + hz;
+      const p1 = Math.max(p0, o1 - span * (a.season ? 0.3 : 0.12) - hz);
+      const best = widest(p0, p1) ?? widest(o0 + hz, Math.max(o0 + hz, o1 - hz)) ?? [p0, p1];
+      const yc = best[0] + (best[1] - best[0]) * (a.season ? 0.35 : 0.65);
+      crossings.push(Math.round(yc));
+      // one smooth turn from the one water to the other (a tanh), set so the lake's colour is between the two
+      // bounds for hz px at the crossing; it has all but arrived at each end of the passage
+      const uLo = Math.atanh(2 * tLo - 1);
+      const uHi = Math.atanh(2 * tHi - 1);
+      const w = hz / Math.max(1e-3, uHi - uLo);
+      const mid = a.season ? ya + yb - yc : yc;
+      const y0 = mid - (w * (uLo + uHi)) / 2;
+      const turn = (y: number) => 0.5 * (1 + Math.tanh((y - y0) / w));
+      const t0 = turn(ya);
+      const t1 = turn(yb);
+      const rise = (y: number) => clamp((turn(y) - t0) / Math.max(1e-6, t1 - t0), 0, 1);
+      const curve = a.season ? (y: number) => rise(ya + yb - y) : rise;
+      for (let i = clamp(Math.ceil(ya / GY), 0, n); i < n; i++) {
+        tau[i] = i * GY >= yb ? b.season : curve(i * GY);
+        tLoAt[i] = tLo;
+        tHiAt[i] = tHi;
+      }
+      from = yb;
+    }
+    // the bounds: pale water down to the crossing's near edge, dark water from its far edge; inside it the floor
+    // falls away and the ceiling comes down, so the picture passes from the one to the other without a step
+    for (let i = 0; i < n; i++) {
+      const u = (tau[i] - tLoAt[i]) / Math.max(1e-6, tHiAt[i] - tLoAt[i]);
+      lo[i] = u <= 1e-4 ? FLOOR : FLOOR * Math.max(0, 1 - 2.2 * u);
+      hi[i] = u <= 1e-4 ? 4 : u >= 1 - 1e-4 ? CAP : CAP ** Math.sqrt(u);
+    }
+
+    // --- the rows texture: the sky and the shore a tipped face gives back, and the bounds ---------------------------
+    rowData = new Float32Array(n * ROW_TEXELS * 4);
+    seasonAt = tau;
+    zone = new Int8Array(n);
+    hueAt = new Uint8Array(n);
+    const loP = new Float32Array(n);
+    const hiP = new Float32Array(n);
+    const lakeRow: Lab[] = new Array(n);
+    const fadeTop = options.fadeTop ?? 0;
+    const fadeBottom = options.fadeBottom ?? 0;
+    const fbLight: Lab = [0.975, 0, 0];
+    const fbDark: Lab = bound([0.58, 0, -0.02], FLOOR + EDGE_LO, FLOOR + EDGE_LO + 0.012);
+    for (let i = 0; i < n; i++) {
+      const y = i * GY;
+      const t = tau[i];
+      zone[i] = lo[i] >= FLOOR - 1e-6 ? 1 : hi[i] <= CAP + 1e-6 ? -1 : 0;
+      loP[i] = lo[i] > 0 ? lo[i] + EDGE_LO : 0;
+      hiP[i] = hi[i] > 1 ? 4 : hi[i] - EDGE_HI;
+      lakeRow[i] = t < 1 ? aprilAt(y, (r) => r.lake, firstApril?.lake ?? fallbackLake) : FEB_LAKE;
+      const light = bound(mixLab(t < 1 ? aprilAt(y, (r) => r.light, fbLight) : FEB_LIGHT, FEB_LIGHT, t), loP[i], Math.min(1, hiP[i]));
+      const dark = bound(mixLab(t < 1 ? aprilAt(y, (r) => r.dark, fbDark) : FEB_DARK, FEB_DARK, t), loP[i], Math.min(1, hiP[i]));
+      const present = (fadeTop > 0 ? smoother(y / fadeTop) : 1) * (fadeBottom > 0 ? smoother((HH - y) / fadeBottom) : 1);
+      const l = labToLin(light);
+      const d = labToLin(dark);
+      // (the ripple's season: April's until the water has all but crossed, February's from there)
+      const ripple = smoother((t - 0.25) / 0.5);
+      rowData.set([l[0], l[1], l[2], ripple, d[0], d[1], d[2], present, loP[i], hiP[i], mixn(1, 0.35, t), 0], i * ROW_TEXELS * 4);
+    }
+    toNotPale = new Float32Array(n);
+    toNotDark = new Float32Array(n);
+    for (const [want, out] of [[1, toNotPale], [-1, toNotDark]] as const) {
+      let d = Infinity;
+      for (let i = 0; i < n; i++) out[i] = d = zone[i] === want ? d + GY : 0;
+      d = Infinity;
+      for (let i = n - 1; i >= 0; i--) out[i] = Math.min(out[i], (d = zone[i] === want ? d + GY : 0));
+    }
+
+    // --- the field: what the glass gives back, cell by cell ------------------------------------------------------------
+    groundData = new Float32Array(cols * n * 4);
+    const css: Lab[] = new Array(n);
+    for (const f of figs) {
+      const w = f.x1 - f.x0;
+      f.wx = new Float32Array(cols);
+      f.gu = new Float32Array(cols);
+      for (let c = 0; c < cols; c++) {
+        const x = c * GX;
+        const d = x < f.x0 ? f.x0 - x : x > f.x1 ? x - f.x1 : 0;
+        const sig = d === 0 ? 1 : (x < f.x0 ? f.freeL : f.freeR) ? SIG_SIDE : SIG_SEAM;
+        f.wx[c] = Math.exp(-0.5 * (d / sig) ** 2) * (f.feb ? MIRROR_F : 1);
+        // beyond its edge the photograph is given back turned over, as a reflection is
+        f.gu[c] = x < f.x0 ? d / w : x > f.x1 ? 1 - d / w : (x - f.x0) / w;
       }
     }
+    const sinX = new Float32Array(cols);
+    const cosX = new Float32Array(cols);
+    for (let c = 0; c < cols; c++) {
+      sinX[c] = Math.sin((c * GX) / 170);
+      cosX[c] = Math.cos((c * GX) / 170);
+    }
+    // (a foot column's place in the grid's columns: which two it lies between, and how far towards the second;
+    // a grid column keeps its colour across most of its width and turns to its neighbour's at the edge)
+    const gi = new Int32Array(FC);
+    const gf = new Float32Array(FC);
+    for (let k = 0; k < FC; k++) {
+      const gx = clamp(((k + 0.5) / FC) * MC - 0.5, 0, MC - 1.001);
+      gi[k] = Math.floor(gx);
+      const lin = gx - gi[k];
+      gf[k] = lin * lin * (3 - 2 * lin);
+    }
+    const active: Fig[] = [];
+    const wy: number[] = [];
+    const wav: number[] = [];
+    const cell: Lab = [0, 0, 0];
+    for (let j = 0; j < n; j++) {
+      const y = j * GY;
+      const t = tau[j];
+      active.length = wy.length = wav.length = 0;
+      for (const f of figs) {
+        if ((f.feb && t <= 0) || (!f.feb && t >= 1)) continue;
+        const h = f.bot - f.top;
+        let w = 1;
+        let v = (y - f.top) / h;
+        let wave = 0;
+        let far = 1; // 0: the foot's own colours; 1: the photograph's, from the grid
+        if (y > f.bot) {
+          // under the photograph: the colours along its foot, drawn down the water (a little more of what stands
+          // above them, the further down); fainter with distance and once they have passed behind the next row
+          const d = y - f.bot;
+          w = Math.exp(-0.5 * (d / clamp(0.55 * h, 160, 420)) ** 2) * (y > f.next ? Math.exp(-(y - f.next) / 140) : 1);
+          v = 1 - (0.25 * d) / h;
+          wave = 1.5 + 9 * Math.min(1, d / 300);
+          far = smoother((d - 0.1 * h) / (0.5 * h));
+        } else if (y < f.top) {
+          const d = f.top - y;
+          w = Math.exp(-0.5 * (d / SIG_UP) ** 2);
+          v = (0.25 * d) / h;
+          wave = 1.5;
+        }
+        if (w < 0.004) continue;
+        // this height of the photograph: two rows of its grid, mixed, drawn out to the foot's columns; just under
+        // the photograph the foot's own colours, as sharp as its edge, giving way to the grid's further down
+        const gv = clamp(clamp(v, 0, 1) * MR - 0.5, 0, MR - 1);
+        const r0 = Math.min(MR - 2, Math.floor(gv));
+        const fv = gv - r0;
+        const g = f.grid;
+        const a0 = r0 * MC * 3;
+        const a1 = a0 + MC * 3;
+        for (let k = 0; k < FC; k++) {
+          const o = gi[k] * 3;
+          const fx = gf[k];
+          for (let ch = 0; ch < 3; ch++) {
+            const p0 = g[a0 + o + ch] * (1 - fv) + g[a1 + o + ch] * fv;
+            const p1 = g[a0 + o + 3 + ch] * (1 - fv) + g[a1 + o + 3 + ch] * fv;
+            f.line[k * 3 + ch] = f.foot[k * 3 + ch] * (1 - far) + (p0 * (1 - fx) + p1 * fx) * far;
+          }
+        }
+        active.push(f);
+        wy.push(w);
+        wav.push(wave / (f.x1 - f.x0));
+      }
+      const lake = lakeRow[j];
+      const sy = Math.sin(y / 41);
+      const cy = Math.cos(y / 41);
+      const s2 = Math.sin(y / 17.3 + 1.7);
+      const mean: Lab = [0, 0, 0];
+      for (let c = 0; c < cols; c++) {
+        // the columns waver a little: more, the further down the water they have run
+        const waver = 0.7 * (sy * cosX[c] + cy * sinX[c]) + 0.3 * s2;
+        let aL = LAKE_A * lake[0];
+        let aA = LAKE_A * lake[1];
+        let aB = LAKE_A * lake[2];
+        let aW = LAKE_A;
+        let fL = LAKE_F * FEB_LAKE[0];
+        let fA = LAKE_F * FEB_LAKE[1];
+        let fB = LAKE_F * FEB_LAKE[2];
+        let fW = LAKE_F;
+        for (let a = 0; a < active.length; a++) {
+          const f = active[a];
+          const w = f.wx[c] * wy[a];
+          if (w < 0.003) continue;
+          const gx = clamp((f.gu[c] + waver * wav[a]) * FC - 0.5, 0, FC - 1.001);
+          const i0 = Math.floor(gx);
+          const fx = gx - i0;
+          const o = i0 * 3;
+          const L = f.line[o] * (1 - fx) + f.line[o + 3] * fx;
+          const A = f.line[o + 1] * (1 - fx) + f.line[o + 4] * fx;
+          const B = f.line[o + 2] * (1 - fx) + f.line[o + 5] * fx;
+          if (f.feb) (fL += w * L), (fA += w * A), (fB += w * B), (fW += w);
+          else (aL += w * L), (aA += w * A), (aB += w * B), (aW += w);
+        }
+        cell[0] = (aL / aW) * (1 - t) + (fL / fW) * t;
+        cell[1] = (aA / aW) * (1 - t) + (fA / fW) * t;
+        cell[2] = (aB / aW) * (1 - t) + (fB / fW) * t;
+        bound(cell, loP[j], hiP[j]);
+        for (let k = 0; k < 3; k++) mean[k] += cell[k] / cols;
+        const rgb = labToLin(cell);
+        const o = (j * cols + c) * 4;
+        groundData[o] = rgb[0];
+        groundData[o + 1] = rgb[1];
+        groundData[o + 2] = rgb[2];
+        groundData[o + 3] = 1;
+      }
+      css[j] = bound(mean, loP[j], hiP[j]);
+      hueAt[j] = Math.floor((((Math.atan2(mean[2], mean[1]) / (2 * Math.PI)) % 1) + 1) * HUES) % HUES;
+    }
     fieldDirty = true;
+
     // the CSS ground under the canvas
     ground.textContent = '';
     const CHUNK = 2400;
-    const STOP = 16;
     for (let y0 = 0; y0 < HH; y0 += CHUNK) {
       const h = Math.min(CHUNK, HH - y0);
       const parts: string[] = [];
-      for (let y = 0; y <= h + STOP; y += STOP) {
+      for (let y = 0; y <= h + GY; y += GY) {
         const yy = Math.min(y, h + 1);
-        parts.push(`${cssLab(css[clamp(Math.round((y0 + yy) / step), 0, n - 1)])} ${(yy + 1).toFixed(0)}px`);
+        parts.push(`${cssLab(css[clamp(Math.round((y0 + yy) / GY), 0, n - 1)])} ${(yy + 1).toFixed(0)}px`);
       }
       const d = document.createElement('div');
       d.style.cssText = `position:absolute;left:0;right:0;top:${y0 - 1}px;height:${h + 2}px;background-image:linear-gradient(in oklab to bottom, ${parts.join(', ')})`;
       ground.appendChild(d);
     }
+
+    // --- the open ground: the host less what covers it, as rectangles (the water runs a px under each cover) ----------
+    {
+      const covers: [number, number, number, number][] = [];
+      for (const el of host.querySelectorAll<HTMLElement>(options.covers ?? COVERS)) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4) continue;
+        covers.push([r.left - hr.left + 1, r.top - hr.top + 1, r.right - hr.left - 1, r.bottom - hr.top - 1]);
+      }
+      const ys = [...new Set([0, HH, ...covers.flatMap((c) => [clamp(c[1], 0, HH), clamp(c[3], 0, HH)])])].sort((a, b) => a - b);
+      const out: number[] = [];
+      let prev: number[] = [];
+      let prevAt = -1;
+      for (let i = 0; i + 1 < ys.length; i++) {
+        const ya = ys[i];
+        const yb = ys[i + 1];
+        if (yb - ya <= 0) continue;
+        const over = covers.filter((c) => c[1] <= ya && c[3] >= yb).sort((p, q) => p[0] - q[0]);
+        const spans: number[] = [];
+        let x = 0;
+        for (const c of over) {
+          if (c[0] > x) spans.push(x, Math.min(W, c[0]));
+          x = Math.max(x, c[2]);
+        }
+        if (x < W) spans.push(x, W);
+        // the same stretches as the band above: one rectangle carries on
+        if (prevAt >= 0 && spans.length === prev.length && spans.every((v, k) => v === prev[k])) {
+          for (let k = 0; k < spans.length / 2; k++) out[prevAt + k * 4 + 3] = yb;
+        } else {
+          prevAt = out.length;
+          for (let k = 0; k < spans.length; k += 2) out.push(spans[k], ya, spans[k + 1], yb);
+          prev = spans;
+        }
+      }
+      rects = new Float32Array(out);
+      rectCount = out.length / 4;
+    }
+
     // the still's rings: one in each of the four widest stretches of open ground between the rows, towards the
     // far side and then nearer the rail in turn (clear of a story's lines, which keep to the left), each at a
     // different age; on a phone they are younger, so a ring is no wider than the screen
@@ -547,19 +1032,20 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
       .slice(0, 4)
       .sort((a, b) => a.top - b.top)
       .flatMap((b, i) => stone(W * (i % 2 ? (small ? 0.3 : 0.52) : small ? 0.68 : 0.76), b.top + (b.bot - b.top) * (i % 2 ? 0.56 : 0.44), -ages[i]));
+    inks();
     measureMs = performance.now() - t0;
   };
 
-  const seasonAtY = (y: number) => (fieldRows ? seasonAt[clamp(Math.round(y / step), 0, fieldRows - 1)] : 0);
+  const seasonAtY = (y: number) => (fieldRows ? seasonAt[clamp(Math.round(y / GY), 0, fieldRows - 1)] : 0);
   // A stone and its rebound (the water closing over it sends a second, shorter train after the first); a ring
   // where the pointer meets the water or moves slower than the waves; a stretch of a faster pointer's path.
-  // In February's water every wave is longer, slower and lasts longer.
+  // In February's water every wave is longer, slower, heavier and lasts longer.
   function stone(x: number, y: number, t0: number): Source[] {
     const s = seasonAtY(y);
     const a = mixn(10, 13.5, s);
     const v = mixn(132, 90, s);
-    const first: Source = { kind: 'stone', ax: x, ay: y, ta: t0, bx: x, by: y, tb: t0, amp: 1.5, a, v, life: mixn(7, 9, s), rn: 420, sig: mixn(26, 34, s), beta: 0.06, capA: false, capB: false, m: [1, 0, 1, 0] };
-    return [first, { ...first, ta: t0 + 0.17, tb: t0 + 0.17, amp: 0.85, a: a * 0.7, v: v * 0.6, sig: first.sig * 0.7 }];
+    const first: Source = { kind: 'stone', ax: x, ay: y, ta: t0, bx: x, by: y, tb: t0, amp: mixn(1.5, 1.8, s), a, v, life: mixn(7, 9, s), rn: 420, sig: mixn(26, 34, s), beta: 0.06, capA: false, capB: false, m: [1, 0, 1, 0] };
+    return [first, { ...first, ta: t0 + 0.17, tb: t0 + 0.17, amp: mixn(0.85, 1, s), a: a * 0.7, v: v * 0.6, sig: first.sig * 0.7 }];
   }
   function stretch(ax: number, ay: number, ta: number, bx: number, by: number, tb: number, strength: number): Source {
     const s = seasonAtY((ay + by) / 2);
@@ -569,7 +1055,7 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
     const n = Math.hypot(dx, dy) || 1;
     dx /= n;
     dy /= n;
-    return { kind: 'wake', ax, ay, ta, bx, by, tb, amp: 1.3 * strength, a, v: WAKE_V(s), life: mixn(2.8, 3.7, s), rn: 260, sig: mixn(24, 31, s), beta: 0.03, capA: true, capB: true, m: [dx, dy, dx, dy] };
+    return { kind: 'wake', ax, ay, ta, bx, by, tb, amp: mixn(1.3, 1.55, s) * strength, a, v: WAKE_V(s), life: mixn(2.8, 3.7, s), rn: 260, sig: mixn(24, 31, s), beta: 0.03, capA: true, capB: true, m: [dx, dy, dx, dy] };
   }
   const WAKE_V = (s: number) => mixn(96, 66, s);
 
@@ -582,13 +1068,15 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
   let sx = 1;
   let sy = 1;
   let sized = '';
+  let shaded = 0; // megapixels the last frame shaded
   const layout = () => {
     if (!ok || !gl || (mode !== 'live' && mode !== 'still') || !W) return;
     const vh = window.innerHeight;
     cssH = vh + 2 * MARGIN;
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    const cap = [CAP_MP, 2.0, 1.4, 1.0, CAP_MP][clamp(tier, 0, TIER_MAX)];
-    const k = Math.min(dpr, Math.sqrt((cap * 1e6) / (W * cssH)));
+    // tier 0: the screen's own pixels; below it the canvas is held to a size, as it was
+    const t = clamp(tier, 0, TIER_MAX);
+    const k = t === 0 ? Math.min(holdDensity || dpr, Math.sqrt((MAX_BACKING_MP * 1e6) / (W * cssH))) : Math.min(dpr, Math.sqrt((TIER_MP[t] * 1e6) / (W * cssH)));
     const bw = Math.max(2, Math.round(W * k));
     const bh = Math.max(2, Math.round(cssH * k));
     const key = `${bw}x${bh}x${Math.round(W)}x${cssH}`;
@@ -600,8 +1088,9 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
     canvas.style.height = `${cssH}px`;
     sx = bw / W;
     sy = bh / cssH;
-    // the rings' target: the canvas's own size at tier 0, half below
-    const rk = tier >= 1 ? 0.5 : 1;
+    // the rings' target: a texel a CSS px at tier 0 (their slope is smooth; the picture's lines are cut from it
+    // at the canvas's own pixels), half the canvas's below
+    const rk = tier >= 1 ? 0.5 : Math.min(1, 1 / k);
     ringW = Math.max(2, Math.round(bw * rk));
     ringH = Math.max(2, Math.round(bh * rk));
     if (floatTarget) {
@@ -758,13 +1247,18 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
   };
 
   // --- drawing -----------------------------------------------------------------------------------------------------
+  /** The ripple's wavenumber on the page: as fine as the frames' where the screen has the pixels (2x), never
+   *  finer than six device px a wave. */
+  const waveK = (r: Regime) => (2 * Math.PI) / (r.len * Math.max(1, 1.9 / sy));
+  /** How much the ripple's trains cross and braid: wholly at April's 2.25 m/s, little in February's 1.3 m/s. */
+  const braidOf = (r: Regime) => clamp((r.speed - 1) / 1.2, 0.25, 1);
   const draw = (now: number, list: Source[], restNow: number, t: number) => {
     const g = gl!;
     if (fieldDirty) {
-      g.bindTexture(g.TEXTURE_2D, texField);
-      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA16F, RAMP * 2, fieldRows, 0, g.RGBA, g.FLOAT, fieldData);
-      g.bindTexture(g.TEXTURE_2D, texParams);
-      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA16F, 1, fieldRows, 0, g.RGBA, g.FLOAT, paramData);
+      g.bindTexture(g.TEXTURE_2D, texGround);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA16F, fieldCols, fieldRows, 0, g.RGBA, g.FLOAT, groundData);
+      g.bindTexture(g.TEXTURE_2D, texRows);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA16F, ROW_TEXELS, fieldRows, 0, g.RGBA, g.FLOAT, rowData);
       fieldDirty = false;
     }
     // the rings alive and in reach of the window
@@ -798,34 +1292,63 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
       g.disable(g.BLEND);
       g.bindFramebuffer(g.FRAMEBUFFER, null);
     }
+    // the open ground inside the window
+    let nr = 0;
+    let area = 0;
+    const top = winTop;
+    const bot = winTop + cssH;
+    for (let i = 0; i < rectCount && nr < MAX_RECTS; i++) {
+      const y0 = Math.max(top, rects[i * 4 + 1]);
+      const y1 = Math.min(bot, rects[i * 4 + 3]);
+      if (y1 <= y0) continue;
+      const x0 = rects[i * 4];
+      const x1 = rects[i * 4 + 2];
+      const o = nr * 12;
+      rectVerts[o] = rectVerts[o + 4] = rectVerts[o + 6] = x0;
+      rectVerts[o + 2] = rectVerts[o + 8] = rectVerts[o + 10] = x1;
+      rectVerts[o + 1] = rectVerts[o + 3] = rectVerts[o + 9] = y0;
+      rectVerts[o + 5] = rectVerts[o + 7] = rectVerts[o + 11] = y1;
+      area += (x1 - x0) * (y1 - y0);
+      nr++;
+    }
+    shaded = Math.round(area * sx * sy) / 1e6;
     g.viewport(0, 0, canvas.width, canvas.height);
-    g.useProgram(progWater);
-    g.activeTexture(g.TEXTURE0);
-    g.bindTexture(g.TEXTURE_2D, texField);
-    g.activeTexture(g.TEXTURE1);
-    g.bindTexture(g.TEXTURE_2D, texParams);
-    g.activeTexture(g.TEXTURE2);
-    g.bindTexture(g.TEXTURE_2D, texRings);
-    g.activeTexture(g.TEXTURE3);
-    g.bindTexture(g.TEXTURE_2D, texNoise);
-    g.activeTexture(g.TEXTURE0);
-    g.uniform2f(uW.uRes, canvas.width, canvas.height);
-    g.uniform2f(uW.uScale, sx, sy);
-    g.uniform1f(uW.uWinTop, winTop);
-    g.uniform2f(uW.uFieldGrid, step, fieldRows);
-    g.uniform1f(uW.uWidth, W);
-    g.uniform1f(uW.uTime, t);
-    g.uniform1f(uW.uRest, restNow);
-    g.uniform1f(uW.uRings01, n ? 1 : 0);
-    g.uniform4f(uW.uWindA, APRIL.dir[0], APRIL.dir[1], APRIL.k, APRIL.slope);
-    g.uniform4f(uW.uWindB, FEBRUARY.dir[0], FEBRUARY.dir[1], FEBRUARY.k, FEBRUARY.slope);
-    g.uniform2f(uW.uGust, APRIL.gust, FEBRUARY.gust);
-    g.uniform1f(uW.uFeather, FEATHER);
-    g.bindVertexArray(vaoFull);
-    g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
-    g.bindVertexArray(null);
+    g.clear(g.COLOR_BUFFER_BIT);
+    if (nr) {
+      g.useProgram(progWater);
+      g.activeTexture(g.TEXTURE0);
+      g.bindTexture(g.TEXTURE_2D, texGround);
+      g.activeTexture(g.TEXTURE1);
+      g.bindTexture(g.TEXTURE_2D, texRows);
+      g.activeTexture(g.TEXTURE2);
+      g.bindTexture(g.TEXTURE_2D, texRings);
+      g.activeTexture(g.TEXTURE3);
+      g.bindTexture(g.TEXTURE_2D, texNoise);
+      g.activeTexture(g.TEXTURE0);
+      g.uniform2f(uW.uView, W, cssH);
+      g.uniform1f(uW.uWinTop, winTop);
+      g.uniform2f(uW.uField, fieldCols * GX, fieldRows * GY);
+      g.uniform2f(uW.uCell, GX, GY);
+      g.uniform1f(uW.uTime, t);
+      g.uniform1f(uW.uRest, restNow);
+      g.uniform1f(uW.uRings01, n ? 1 : 0);
+      g.uniform4f(uW.uWindA, APRIL.dir[0], APRIL.dir[1], waveK(APRIL), APRIL.slope);
+      g.uniform4f(uW.uWindB, FEBRUARY.dir[0], FEBRUARY.dir[1], waveK(FEBRUARY), FEBRUARY.slope);
+      // how much lies calm (more, the gustier the wind over its mean), the crests' speed, the patches' drift
+      g.uniform4f(uW.uLookA, mixn(0.4, 0.6, APRIL.gust), 1.6 + 0.9 * APRIL.speed, 3 + 2 * APRIL.speed, braidOf(APRIL));
+      g.uniform4f(uW.uLookB, mixn(0.4, 0.6, FEBRUARY.gust), 1.6 + 0.9 * FEBRUARY.speed, 3 + 2 * FEBRUARY.speed, braidOf(FEBRUARY));
+      g.uniform1f(uW.uFeather, FEATHER);
+      g.bindVertexArray(vaoRects);
+      g.bindBuffer(g.ARRAY_BUFFER, rectBuf);
+      g.bufferSubData(g.ARRAY_BUFFER, 0, rectVerts, 0, nr * 12);
+      g.drawArrays(g.TRIANGLES, 0, nr * 6);
+      g.bindVertexArray(null);
+    }
     frames++;
-    if (perf) perf.draws++;
+    if (perf) {
+      perf.draws++;
+      perf.shadedMax = Math.max(perf.shadedMax, shaded);
+    }
     return n;
   };
 
@@ -992,7 +1515,11 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
       wake();
     }
   });
-  on(window, 'scroll', moved, { passive: true, capture: true });
+  const scrolled = () => {
+    moved();
+    inkSoon();
+  };
+  on(window, 'scroll', scrolled, { passive: true, capture: true });
   on(window, 'wheel', moved, { passive: true });
   on(window, 'touchstart', moved, { passive: true });
   on(window, 'touchmove', moved, { passive: true });
@@ -1034,7 +1561,14 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
   return {
     destroy() {
       stop();
+      if (inkRaf) cancelAnimationFrame(inkRaf);
       for (const fn of cleanup) fn();
+      for (const b of blocks) {
+        delete b.el.dataset.waterInk;
+        b.el.style.removeProperty('--ink');
+        b.el.style.removeProperty('--ink-muted');
+        b.el.style.removeProperty('opacity');
+      }
       gl?.getExtension('WEBGL_lose_context')?.loseContext();
       layer.remove();
     },
@@ -1050,8 +1584,9 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
     state() {
       return {
         mode, tier, running: raf !== 0, frames, rest: mode === 'still' ? 0 : Math.round(rest * 1000) / 1000, sources: sources.length, wakes, stones, lastSource,
-        canvas: `${canvas.width}x${canvas.height}`, mp: Math.round((canvas.width * canvas.height) / 1e4) / 100, rings: `${ringW}x${ringH}`,
-        winTop, cssH, W, H: HH, rows: fieldRows, floatTarget, pinned: !!pin, measureMs: Math.round(measureMs * 10) / 10,
+        canvas: `${canvas.width}x${canvas.height}`, mp: Math.round((canvas.width * canvas.height) / 1e4) / 100, density: Math.round(sy * 100) / 100, shaded, rects: rectCount, rings: `${ringW}x${ringH}`,
+        winTop, cssH, W, H: HH, rows: fieldRows, cols: fieldCols, floatTarget, pinned: !!pin, measureMs: Math.round(measureMs * 10) / 10,
+        crossings: crossings.join(','), type: blocks.length, inks: blocks.map((b) => (b.o === '' ? b.ink[0] : b.ink[0].toUpperCase())).join(''),
         april: `${APRIL.speed} m/s from ${APRIL.from}`, february: `${FEBRUARY.speed.toFixed(2)} m/s from ${FEBRUARY.from.toFixed(0)}`, frost: FROST,
       };
     },

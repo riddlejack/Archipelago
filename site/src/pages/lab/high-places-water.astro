@@ -5,8 +5,10 @@
 // April turns to February, then three of February's rows. The ground is mounted through the call the room will
 // use (mount in _high-places-water.ts) on the element that holds rail and column alike.
 // ?season=feb starts at February. Debug: ?water=glass | rest | ring:<x>,<y>:<seconds> | wake[:<seconds>][@<y>],
-// &at=<seconds>, ?waterperf, ?tier=0..4 (see _high-places-water.ts); ?fade=<px> ends the water softly at the
-// page's top and foot, as the room will where it hands over to its neighbours.
+// &at=<seconds>, ?waterperf, ?density=<n>, ?tier=0..4 (see _high-places-water.ts); ?fade=<px> ends the water
+// softly at the page's top and foot, as the room will where it hands over to its neighbours.
+// The type takes its ink from the water under it: the blocks named in TYPE below are handed to the module, which
+// sets --ink and --ink-muted on each (dark on April's pale water, pale on February's dark).
 import { displayable, srcset, type Photo } from '../../lib/content';
 import LedgerLine from '../../components/ledger/LedgerLine.astro';
 import StoryText from '../../components/ledger/StoryText.astro';
@@ -167,7 +169,10 @@ const h = water.hours;
         window.addEventListener('load', go);
       }
       const fade = Number(new URLSearchParams(location.search).get('fade')) || 0;
-      if (host) (window as unknown as { __water: unknown }).__water = mount(host, { feedGovernor: true, fadeTop: fade, fadeBottom: fade });
+      // every block of type on the water: each takes its ink from the water under it
+      const TYPE =
+        '.rail__title, .rail__places, .rail__parts li, .rail__lab p, .hs__kicker, .hs__title, .story-text p, .lline__line, .lline__how, .visit__label, .open__draft, .open__title, .open__line';
+      if (host) (window as unknown as { __water: unknown }).__water = mount(host, { feedGovernor: true, fadeTop: fade, fadeBottom: fade, type: TYPE });
     </script>
   </body>
 </html>
@@ -183,7 +188,8 @@ const h = water.hours;
     -webkit-text-size-adjust: 100%;
   }
   /* The room's own measures (components/room/Room.astro, high-places/_HighPlaces.astro), set down here so the lab
-     stands alone. The inks are the water's (WATER_INK): each holds 4.5:1 on any pixel the water paints. */
+     stands alone. The inks are the water's (WATER_INK in _high-places-water.ts): the module gives each block of
+     type the ink that holds 4.5:1 on every pixel the water paints under it, and marks it [data-water-ink]. */
   .room {
     --rail: clamp(260px, 24vw, 340px);
     --ink: var(--water-ink, #f6f3ed);
@@ -200,6 +206,20 @@ const h = water.hours;
     position: relative;
     z-index: 1;
     min-width: 0;
+  }
+  :where([data-water-ink]) {
+    color: var(--ink);
+    --ledger-ink: var(--ink);
+    --ledger-muted: var(--ink-muted);
+  }
+  [data-water-ink='dark'] .lline__tip {
+    background: rgb(255 255 255 / 0.97);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 0.12);
+  }
+  [data-water-ink] .story-text__badge,
+  .story-text__badge[data-water-ink] {
+    border-color: currentColor;
+    color: var(--ink-muted);
   }
   .rail__inner {
     position: sticky;
