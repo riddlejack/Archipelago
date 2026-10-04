@@ -1,0 +1,151 @@
+---
+// Lab: Holy Cities, the lights going down into the Holy Sepulchre and the door of light onto the Western Wall.
+// Pinned stills for Jack to say yes or no to the direction; no scroll choreography yet. Nothing in the room itself.
+//   ?state=sepulchre   the Holy Sepulchre group on its ground (the page scrolls to the next two rows)
+//   ?state=door&open=0.08 | 0.35 | 0.7 | 1   the passage, full screen
+//   ?state=wall        the Western Wall group on its ground
+// The photographs are Jack's previews from the choices server (http://127.0.0.1:8774/img/thumbs/<id>.jpg), shown
+// untouched as real <img> elements in the room's rows. What is sampled from them and what is drawn:
+// _holy-cities-door.ts (top) and _holy-cities-door-palette.ts.
+import { CHURCH, WALL } from './_holy-cities-door-palette';
+import { THUMB } from './_holy-cities-door';
+
+const row = (keys: string[], src: Record<string, { id: string; alt: string; w: number; h: number }>) => {
+  const cells = keys.map((k) => ({ key: k, ...src[k], ar: src[k].w / src[k].h }));
+  return { cells, sum: cells.reduce((a, c) => a + c.ar, 0), n: cells.length };
+};
+const church2 = row(['window', 'scarf'], CHURCH);
+const church3 = row(['priest', 'procession'], CHURCH);
+const wall1 = row(['soldier', 'shawl'], WALL);
+const wall2 = row(['threeMen', 'hand', 'phone'], WALL);
+const head = CHURCH.candles;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Holy Cities door (lab)</title>
+    <link rel="icon" href="data:," />
+    <style is:global>
+      html, body { margin: 0; background: #000; }
+      body { font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; }
+      astro-dev-toolbar { display: none !important; }
+      .ground { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; z-index: 0; }
+      .flames { position: absolute; left: 0; top: 0; width: 100%; overflow: visible; pointer-events: none; z-index: 2; }
+      .flames--fixed { position: fixed; height: 100vh; }
+      /* the room's grid: an empty rail, then the column */
+      .room {
+        --rail: clamp(260px, 24vw, 340px);
+        position: relative; z-index: 1;
+        display: grid; grid-template-columns: var(--rail) minmax(0, 1fr);
+        min-height: 100vh;
+      }
+      .rail { min-width: 0; }
+      .scroll { min-width: 0; }
+      section[hidden] { display: none; }
+      .photo { margin: 0; }
+      .photo img { display: block; width: 100%; height: auto; }
+      /* the header: the candles at the full height of the screen at the left of the column, the label beside it */
+      .head { display: flex; align-items: flex-start; padding-left: 24px; }
+      .head .photo { flex: none; }
+      .head .photo img { height: 100vh; width: auto; }
+      .head .label { padding: 36px 24px 0; }
+      /* the room's rows: one height, edge to edge, never taller than 72vh (narrower and centred instead) */
+      .row {
+        display: flex; align-items: flex-start; gap: 12px; box-sizing: border-box;
+        width: min(100%, calc(72vh * var(--sum) + (var(--n) - 1) * 12px + 48px));
+        margin: 12px auto 0; padding: 0 24px;
+      }
+      .row__cell { flex: var(--grow) 1 0; min-width: 0; }
+      .row--label { margin-top: 0; }
+      .label {
+        margin: 0;
+        font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+        letter-spacing: 0.08em; text-transform: uppercase;
+        color: transparent;
+      }
+      [data-state='wall'] { padding-top: 40px; padding-bottom: 40vh; }
+      [data-state='wall'] .row--label { padding-bottom: 28px; }
+      [data-state='sepulchre'] { padding-bottom: 60vh; }
+      [data-state='door'] { height: 100vh; }
+      @media (max-width: 899px) {
+        .room { grid-template-columns: minmax(0, 1fr); }
+        .rail { display: none; }
+        .head { flex-direction: column; padding: 0 16px; }
+        .head .photo img { height: auto; width: 100%; max-height: 100vh; object-fit: contain; }
+        .head .label { padding: 72px 0 0; }
+        .row { padding: 0 16px; width: 100%; }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas class="ground" aria-hidden="true"></canvas>
+    <svg class="flames" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"></svg>
+    <svg class="flames flames--fixed" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"></svg>
+    <main class="room">
+      <aside class="rail" aria-hidden="true"></aside>
+      <div class="scroll">
+        <section id="holy-sepulchre" data-state="sepulchre" hidden>
+          <div class="head">
+            <figure class="photo"><img data-key="candles" src={THUMB(head.id)} width={head.w} height={head.h} alt={head.alt} /></figure>
+            <p class="label" data-label>CHURCH OF THE HOLY SEPULCHRE</p>
+          </div>
+          {[church2, church3].map((r) => (
+            <div class="row" style={`--sum: ${r.sum}; --n: ${r.n}`}>
+              {r.cells.map((c) => (
+                <figure class="photo row__cell" style={`--grow: ${c.ar}`}>
+                  <img data-key={c.key} src={THUMB(c.id)} width={c.w} height={c.h} alt={c.alt} />
+                </figure>
+              ))}
+            </div>
+          ))}
+        </section>
+        <section id="door" data-state="door" hidden aria-label="Leaving the church for the Wall"></section>
+        <section id="western-wall" data-state="wall" hidden>
+          <div class="row row--label" style={`--sum: ${wall1.sum}; --n: ${wall1.n}`}><p class="label" data-label>THE WESTERN WALL</p></div>
+          {[wall1, wall2].map((r, i) => (
+            <div class="row" style={`--sum: ${r.sum}; --n: ${r.n}${i === 0 ? '; margin-top: 0' : ''}`}>
+              {r.cells.map((c) => (
+                <figure class="photo row__cell" style={`--grow: ${c.ar}`}>
+                  <img data-key={c.key} src={THUMB(c.id)} width={c.w} height={c.h} alt={c.alt} />
+                </figure>
+              ))}
+            </div>
+          ))}
+        </section>
+      </div>
+    </main>
+    <script>
+      import { mountDoorLab, type DoorState } from './_holy-cities-door';
+      const q = new URLSearchParams(location.search);
+      const raw = q.get('state');
+      const state: DoorState = raw === 'door' || raw === 'wall' ? raw : 'sepulchre';
+      const open = Math.min(1, Math.max(0, Number(q.get('open') ?? '0.35') || 0));
+      document.querySelector<HTMLElement>(`[data-state="${state}"]`)!.hidden = false;
+      const lab = mountDoorLab({
+        canvas: document.querySelector<HTMLCanvasElement>('.ground')!,
+        state,
+        open,
+        svgPage: document.querySelector<SVGSVGElement>('.flames:not(.flames--fixed)')!,
+        svgFixed: document.querySelector<SVGSVGElement>('.flames--fixed')!,
+      });
+      const sizeSvg = () => {
+        const svg = document.querySelector<SVGSVGElement>('.flames:not(.flames--fixed)')!;
+        svg.style.height = `${document.documentElement.scrollHeight}px`;
+      };
+      let queued = false;
+      const draw = () => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => { queued = false; sizeSvg(); lab.render(); });
+      };
+      draw();
+      addEventListener('resize', draw);
+      addEventListener('scroll', draw, { passive: true });
+      // layout can shift as the photographs arrive
+      for (const im of document.querySelectorAll<HTMLImageElement>(`[data-state="${state}"] img`)) if (!im.complete) im.addEventListener('load', draw, { once: true });
+    </script>
+  </body>
+</html>
