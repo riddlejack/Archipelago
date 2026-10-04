@@ -153,6 +153,13 @@ export interface RoomConfig {
    * Australia room's sand. Its hue still comes from the light sections' photographs.
    */
   dayGround?: { l: number; maxC: number; h?: number };
+  /**
+   * Camera frames whose capture time is the camera's clock read through its own offset tag (basis "camera-offset",
+   * no correction source), in a room where that offset was fixed from phone photographs: show the pipeline's local
+   * date and time with this note beside them (the Holy Cities room: "camera clock, corrected from phone metadata").
+   * Default: the camera's own clock, marked "camera clock, unconfirmed".
+   */
+  cameraClockNote?: string;
 }
 
 export class RoomConfigError extends Error {}
@@ -306,6 +313,8 @@ type TimeFields = Pick<CaptureTime, 'corrected_local' | 'correction_source'> & {
   basis?: string;
   camera_local?: string;
   camera_clock?: string;
+  /** the camera's own offset tag ("+01:00"), which the pipeline reads its clock through */
+  camera_offset?: string;
   /** basis "stated-date": the date Jack gives for a file whose own time is an export stamp ("March 2025") */
   date_label?: string;
 };
@@ -328,6 +337,18 @@ export function cameraClock(t: TimeFields): { date: string; hhmm: string } | nul
 }
 
 export const CAMERA_CLOCK_NOTE = 'camera clock, unconfirmed';
+
+/**
+ * The pipeline's local date and HH:MM for a camera frame read through the camera's own offset tag (basis
+ * "camera-offset", no correction source), for a room that says how that offset was fixed (RoomConfig.cameraClockNote).
+ * Null for anything else.
+ */
+export function cameraOffsetTime(t: TimeFields): { date: string; hhmm: string } | null {
+  if (timeVerified(t) || t.basis !== 'camera-offset' || t.camera_clock !== 'ok' || typeof t.camera_offset !== 'string') return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(t.corrected_local ?? '');
+  if (!m) return null;
+  return { date: formatDate(`${m[1]}-${m[2]}-${m[3]}`), hhmm: `${m[4]}:${m[5]}` };
+}
 
 /** True when a capture time may be shown as a time of day. */
 export function timeVerified(t: TimeFields): boolean {
@@ -385,18 +406,19 @@ export interface Signature {
   clock: string | null;
 }
 
-/** Place, coordinates, date, time: the line under every photograph. */
-export function signature(photo: Photo, trip: Trip): Signature {
+/** Place, coordinates, date, time: the line under every photograph. `cameraClockNote`: RoomConfig.cameraClockNote. */
+export function signature(photo: Photo, trip: Trip, cameraClockNote?: string): Signature {
   const t = photo.time as TimeFields;
   const verified = timeVerified(t);
-  const cam = cameraClock(t);
+  const set = cameraClockNote ? cameraOffsetTime(t) : null;
+  const cam = set ?? cameraClock(t);
   return {
     place: photo.place,
     coords: formatCoords(photo.location),
     note: locationNote(photo.location),
     date: verified ? formatDate(t.corrected_local) : cam ? cam.date : (statedDate(t) ?? visitDates(trip)),
     time: timeLabel(t) ?? cam?.hhmm ?? null,
-    clock: cam ? CAMERA_CLOCK_NOTE : null,
+    clock: set ? cameraClockNote! : cam ? CAMERA_CLOCK_NOTE : null,
   };
 }
 
@@ -433,9 +455,10 @@ export function formatFocal(mm: number): string | null {
 /**
  * Shutter, aperture, ISO, focal length, time (corrected; else the camera's own
  * clock, marked so; else "time unverified"). Reads only those exposure keys;
- * never `camera` or `lens`.
+ * never `camera` or `lens`. With `cameraClockNote` (RoomConfig.cameraClockNote) a
+ * camera frame read through its offset tag shows the pipeline's local time.
  */
-export function exposureParts(photo: Pick<Photo, 'exposure' | 'time'>): string[] {
+export function exposureParts(photo: Pick<Photo, 'exposure' | 'time'>, cameraClockNote?: string): string[] {
   const e = photo.exposure;
   const num = (k: string): number => (typeof e[k] === 'number' ? (e[k] as number) : NaN);
   const parts = [
@@ -447,8 +470,9 @@ export function exposureParts(photo: Pick<Photo, 'exposure' | 'time'>): string[]
   const t = photo.time as TimeFields;
   // An export-stamped file shows no time, and no "time unverified" either: it has none to verify.
   if (statedDate(t)) return parts;
+  const set = cameraClockNote ? cameraOffsetTime(t) : null;
   const cam = cameraClock(t);
-  parts.push(timeLabel(t) ?? (cam ? `${cam.hhmm} camera clock` : 'time unverified'));
+  parts.push(timeLabel(t) ?? set?.hhmm ?? (cam ? `${cam.hhmm} camera clock` : 'time unverified'));
   return parts;
 }
 

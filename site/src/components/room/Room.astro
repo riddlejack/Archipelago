@@ -105,8 +105,8 @@ if (mapKind === 'relief') {
   });
 }
 const pointOf = new Map(points.map((q) => [q.id, q]));
-const sig = new Map(photos.map((p) => [p.id, signature(p, tripOf(p))]));
-const expo = new Map(photos.map((p) => [p.id, exposureParts(p).join(' · ')]));
+const sig = new Map(photos.map((p) => [p.id, signature(p, tripOf(p), room.cameraClockNote)]));
+const expo = new Map(photos.map((p) => [p.id, exposureParts(p, room.cameraClockNote).join(' · ')]));
 const amb = initialAmbient(room, photos);
 const wide = mapKind === 'none';
 const SIZES = wide ? '100vw' : '(min-width: 960px) calc(100vw - 260px), 100vw';
