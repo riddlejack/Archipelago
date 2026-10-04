@@ -301,12 +301,12 @@ function rowItems(rows: RowGroup['rows']): RoomItem[] {
  * The ground: black (the candles photograph's own edge; its top, right and bottom rows are 0 0 0) from the top of the
  * page to the end of the Church of the Holy Sepulchre, behind the opener, the labels, the candles and the two rows, so
  * none of those dark photographs stands as a box on another ground. From the Western Wall on, the shared ground tinted
- * by the photographs in view, reached across a gap of 60vh where the `door` slot sits: the colour moves only as that
+ * by the photographs in view, reached across a gap of 24vh (to be lengthened when the door passage is mounted there) where the `door` slot sits: the colour moves only as that
  * gap crosses the top of the screen, after the Holy Sepulchre has left it (RoomSection.groundColor, ground.ts).
  */
 const BLACK: Oklch = { l: 0, c: 0, h: 0 };
 const ON_BLACK = new Set(['opener', 'jerusalem', 'holy-sepulchre']);
-const GAP_VH: Record<string, number> = { 'western-wall': 60 };
+const GAP_VH: Record<string, number> = { 'western-wall': 24 };
 const ground = (id: string): Pick<RoomSection, 'ground' | 'groundColor' | 'gap'> => ({
   ground: 'dark',
   ...(ON_BLACK.has(id) ? { groundColor: BLACK } : {}),
