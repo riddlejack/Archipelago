@@ -3,8 +3,9 @@
 // under its anchor (_room.ts holds the rows): the sites of Jerusalem, Rome and the Vatican, and Florence, then the
 // street, then the churches elsewhere, and the colophon. The ground is black to the end of the Holy Sepulchre, then
 // dark and tinted by the photographs in view (_room.ts `ground`, components/room/ground.ts). The brief's slots (door,
-// square, dome, duomo) are named and empty, of no height, so later stages mount into them without moving anything. No
-// generated layer yet, and none ever on 21 April.
+// square, dome, duomo) are named and empty, of no height, so later stages mount into them without moving anything.
+// The generated grounds and passages are _light.ts's (one line per section there); this page holds a passage's track
+// and title. The first: the lights going down from the opener into the candle ground of the Holy Sepulchre.
 import Room from '../../../components/room/Room.astro';
 import { initialAmbient, visitDates } from '../../../components/room/room';
 import { oklchToHex } from '../../../lib/ambient';
@@ -12,6 +13,7 @@ import { content } from '../../../lib/content';
 import Colophon from './_Colophon.astro';
 import Sundial from './_Sundial.astro';
 import { COVER, HOLD, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
+import { LIGHTS_SCREENS } from './_light';
 
 const room = holyCitiesRoom();
 // Only the room's own photographs reach the room (its trips hold many more; the held one stays out of the payload too).
@@ -39,6 +41,8 @@ for (const part of ROWS) {
 // A part with no rows of its own is its divider alone: it closes up onto its first section's sub-label.
 const heads = ROWS.filter((p) => p.rows.length === 0 && p.sections.length > 0).map((p) => `#${p.anchor}`);
 const headCss = heads.length ? `.room[data-room='holy-cities'] :is(${heads.join(', ')}){padding-bottom:0}` : '';
+// My wording on the page is marked as a draft until Jack approves it (as the sundial's is).
+const local = (process.env.PUBLISH ?? '') !== '1';
 // Development only: the rail's caption marks the frames still shown through the camera's own JPEG (Jack's to edit).
 const dev = import.meta.env.DEV;
 ---
@@ -57,6 +61,16 @@ const dev = import.meta.env.DEV;
       {/* The rail under the title: the dates of the part in view, then the instrument, the sundial (_Sundial.astro). */}
       <p slot="instrument" class="hc-when" data-hc-when>{dates.opener}</p>
       <Sundial slot="instrument" />
+      {/* The lights going down (the scene: _light.ts): the passage from the opener into the Holy Sepulchre, the whole of
+          the #jerusalem section, and its title, which says that section's label and the Holy Sepulchre's. */}
+      <div slot="lights" class="hc-passage" data-hc-passage="lights" style={`height:${LIGHTS_SCREENS * 100}vh`}>
+        <div class="hc-title" data-announce data-hc-title style="--pt-k:0; visibility:hidden">
+          <p class="hc-title__kicker">7 to 9 February 2025 · Jerusalem{local && <span class="hc-title__draft">Draft</span>}</p>
+          <h2 class="hc-title__heading">Church of the Holy Sepulchre</h2>
+          <p class="hc-title__line">This candlelight is drawn live in JavaScript. Each stand repeats one of the three in my photograph of these candles.</p>
+          <p class="hc-title__line">Click the dark to light a candle.</p>
+        </div>
+      </div>
       {/* The brief's slots, named and empty: nothing is mounted in them until Jack approves stills. */}
       <div slot="door" class="hc-slot" data-slot="door" aria-hidden="true"></div>
       <div slot="square" class="hc-slot" data-slot="square" aria-hidden="true"></div>
@@ -67,6 +81,9 @@ const dev = import.meta.env.DEV;
     <script type="application/json" is:inline data-hc-dates set:html={JSON.stringify(dates).replace(/</g, '\\u003c')} />
     {dev && <script type="application/json" is:inline data-hc-standins set:html={JSON.stringify(STAND_INS)} />}
     <script>
+      // The room's generated grounds and passages: which scene for which section is _light.ts's.
+      import './_light';
+
       // The rail's dates are those of the section the caption's photograph sits in, so the two never disagree; with no
       // caption, of the section across the middle of the screen. The sections' places are read once per layout change,
       // never in the scroll handler.
@@ -177,6 +194,55 @@ const dev = import.meta.env.DEV;
     display: block;
     height: 0;
     margin: 0;
+  }
+  /* The passage "the lights go down": the #jerusalem section is its track alone, closed up onto the opener above and
+     the candles photograph below. Its title is pinned in the black above the scene's horizon while the track passes:
+     white letters straight on the dark, nothing behind them (_candles.ts writes --pt-k and keeps the flames away). */
+  .room[data-room='holy-cities'] .visit#jerusalem {
+    padding-bottom: 0;
+  }
+  .room[data-room='holy-cities'] .visit#opener {
+    padding-bottom: 0;
+  }
+  .room[data-room='holy-cities'] .hc-passage {
+    margin: 0;
+  }
+  .room[data-room='holy-cities'] .hc-title {
+    position: sticky;
+    top: clamp(40px, 7.5vh, 96px);
+    margin: 0 24px;
+    color: #f3efe6;
+    opacity: var(--pt-k, 1);
+    pointer-events: none;
+  }
+  .room[data-room='holy-cities'] .hc-title__kicker {
+    margin: 0 0 14px;
+    font: 600 13px/1.3 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  .room[data-room='holy-cities'] .hc-title__draft {
+    margin-left: 14px;
+    opacity: 0.75;
+  }
+  .room[data-room='holy-cities'] .hc-title__heading {
+    margin: 0 0 18px;
+    font: 400 clamp(40px, 4.6vw, 88px) / 1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+  .room[data-room='holy-cities'] .hc-title__line {
+    margin: 0;
+    max-width: 38em;
+    font: 400 clamp(18px, 1.15vw, 20px) / 1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  .room[data-room='holy-cities'] .hc-title__line + .hc-title__line {
+    margin-top: 0.5em;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='holy-cities'] .hc-title {
+      top: 6vh;
+      margin: 0 16px;
+    }
   }
   /* A divider's own padding is the space above the photographs under it. */
   .room[data-room='holy-cities'] .visit > .visit__label + * {

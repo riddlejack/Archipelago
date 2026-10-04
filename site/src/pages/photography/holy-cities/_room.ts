@@ -8,6 +8,8 @@
 //   dome    after the dome rows (after the photographs, never before)
 //   duomo   after the Florence rows
 // No slot and no generated layer on 21 April, ever.
+// A passage opens its section (PASSAGES): `lights`, the lights going down from the opener into the Holy Sepulchre,
+// is the whole of the #jerusalem section; its title says that section's label and the Holy Sepulchre's.
 //
 // The page (index.astro, _HolyCities.astro) is built on holyCitiesRoom() at the end of this file, which turns ROWS
 // into the room's sections: one section per anchor, in the brief's order.
@@ -313,6 +315,12 @@ const ground = (id: string): Pick<RoomSection, 'ground' | 'groundColor' | 'gap'>
   ...(GAP_VH[id] ? { gap: { vh: GAP_VH[id] } } : {}),
 });
 
+/** The passages that open a section, by its anchor (the slot is filled in _HolyCities.astro; the scene is _light.ts's). */
+export const PASSAGES: Readonly<Record<string, string>> = { jerusalem: 'lights' };
+/** Sections whose label is said by the title of the passage into them: no label is printed; the anchors stay. */
+const TITLED_BY_PASSAGE = new Set(['jerusalem', 'holy-sepulchre']);
+const passageBefore = (anchor: string): RoomItem[] => (PASSAGES[anchor] ? [{ kind: 'slot', name: PASSAGES[anchor] }] : []);
+
 const slotsAfter = (anchor: string): RoomItem[] =>
   Object.entries(SLOTS)
     .filter(([, a]) => a === anchor)
@@ -331,9 +339,10 @@ export function holyCitiesLayout(): RoomSection[] {
       out.push({ id: part.anchor, ...ground(part.anchor), items: rowItems(part.rows) });
       continue;
     }
-    out.push({ id: part.anchor, label: part.label ?? part.heading, ...ground(part.anchor), items: [...rowItems(part.rows), ...slotsAfter(part.anchor)] });
+    const said = (g: RowGroup) => TITLED_BY_PASSAGE.has(g.anchor);
+    out.push({ id: part.anchor, ...(said(part) ? {} : { label: part.label ?? part.heading }), ...ground(part.anchor), items: [...passageBefore(part.anchor), ...rowItems(part.rows), ...slotsAfter(part.anchor)] });
     for (const sec of part.sections)
-      out.push({ id: sec.anchor, ...ground(sec.anchor), items: [{ kind: 'label', text: sec.label ?? sec.heading }, ...rowItems(sec.rows), ...slotsAfter(sec.anchor)] });
+      out.push({ id: sec.anchor, ...ground(sec.anchor), items: [...(said(sec) ? [] : [{ kind: 'label', text: sec.label ?? sec.heading } as RoomItem]), ...rowItems(sec.rows), ...slotsAfter(sec.anchor)] });
   }
   out.push({ id: 'colophon', ...ground('colophon'), items: [{ kind: 'slot', name: 'colophon' }] });
   return out;

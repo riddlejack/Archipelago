@@ -3,7 +3,8 @@
 // The room's opening passage and the ground of its first section, alone: the opener as the room shows it, the
 // passage (PASSAGE_SCREENS tall), then the Holy Sepulchre's photographs in the room's rows on the candle ground.
 // The scene is photography/holy-cities/_candles.ts (what is sampled and what is drawn: _candles-data.ts); this page
-// supplies its host, the passage's track, and the boxes to keep clear. The photographs are the site's own content,
+// supplies its host, the passage's track, and the boxes to keep clear. The room mounts the same scene through
+// photography/holy-cities/_light.ts. The photographs are the site's own content,
 // untouched, as real <img>. The rail is an empty column of the room's width; the ground runs under it.
 //   ?p=0..1     opens at that share of the way from the top to the candles photograph filling the window
 //   ?t=12.5     pins the clock (seconds)
@@ -47,7 +48,7 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
         <div class="scroll">
           <section id="opener">
             <figure class="photo photo--opener" style={`--ar:${dome.ar.toFixed(4)}`}>
-              <span class="photo__frame" data-clear style={`aspect-ratio:${dome.p.width}/${dome.p.height};background:${dome.p.renditions.lqip_hex}`}>
+              <span class="photo__frame" data-clear data-dome-photo style={`aspect-ratio:${dome.p.width}/${dome.p.height};background:${dome.p.renditions.lqip_hex}`}>
                 <picture>
                   <source type="image/avif" srcset={srcset(dome.p, 'avif')} sizes={`(min-width: 960px) ${COL}, 100vw`} />
                   <source type="image/webp" srcset={srcset(dome.p, 'webp')} sizes={`(min-width: 960px) ${COL}, 100vw`} />
@@ -61,7 +62,7 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
             <div class="hl-title" data-announce data-title style="--pt-k:0; visibility:hidden">
               <p class="hl-title__kicker">7 to 9 February 2025 · Jerusalem</p>
               <h2 class="hl-title__heading">Church of the Holy Sepulchre</h2>
-              <p class="hl-title__line">This candlelight is drawn live in JavaScript, the flames where they stand in my photograph.</p>
+              <p class="hl-title__line">This candlelight is drawn live in JavaScript. Each stand repeats one of the three in my photograph of these candles.</p>
               <p class="hl-title__line">Click the dark to light a candle.</p>
             </div>
           </div>
@@ -97,9 +98,9 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
 
           <footer class="colophon">
             <p data-clear>
-              Each stand of candles repeats the 27 flames I could tell apart in my photograph DSC_7346, at their places in the frame. Their colours are
-              sampled from the same photograph, and the dome’s from IMG_1763. Where the stands are set, the tapers’ lengths and the flames’ motion are
-              drawn, not measured.
+              Each stand of candles repeats one of the three stands in my photograph DSC_7346, its flames at their places across it. Their colours and
+              the lit stone’s are sampled from the same photograph, and the dome’s from IMG_1763. The floor, where the stands are set along it, the
+              tapers’ lengths and the flames’ motion are drawn, not measured.
             </p>
           </footer>
         </div>
@@ -114,6 +115,7 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
       const track = document.querySelector<HTMLElement>('[data-passage]')!;
       const title = document.querySelector<HTMLElement>('[data-title]')!;
       const photoEl = document.querySelector<HTMLElement>('[data-candles-photo]')!;
+      const domeEl = document.querySelector<HTMLElement>('[data-dome-photo]')!;
       const clearEls = [...document.querySelectorAll<HTMLElement>('[data-clear]')];
       const doc = (el: Element): CandleRect => {
         const r = el.getBoundingClientRect();
@@ -126,6 +128,8 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
         },
         clear: () => clearEls.map(doc),
         candlesPhoto: () => doc(photoEl),
+        domePhoto: () => doc(domeEl),
+        extent: () => ({ top: 0, bottom: document.documentElement.scrollHeight + innerHeight }),
         title,
         feedGovernor: true,
       });
@@ -231,16 +235,14 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
   }
   .passage {
     position: relative;
-    box-sizing: border-box;
-    padding: 0 24px;
   }
   /* The passage's title, in the rooms' passage-title style: pinned in the upper left of the column while the track
      passes, white letters straight on the candlelight, nothing behind them but a tight shadow on the letters' edges. */
   .hl-title {
     position: sticky;
-    top: clamp(56px, 12vh, 150px);
+    top: clamp(40px, 7.5vh, 96px);
     z-index: 3;
-    max-width: min(760px, 72%);
+    margin: 0 24px;
     color: #f3efe6;
     opacity: var(--pt-k, 1);
     pointer-events: none;
@@ -256,7 +258,7 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
   }
   .hl-title__heading {
     margin: 0 0 18px;
-    font: 400 clamp(44px, 5.2vw, 92px) / 1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 clamp(40px, 4.6vw, 88px) / 1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
     letter-spacing: -0.01em;
   }
   .hl-title__line {
@@ -295,12 +297,9 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
       width: 100%;
       padding: 0;
     }
-    .passage {
-      padding: 0 16px;
-    }
     .hl-title {
-      top: 8vh;
-      max-width: none;
+      top: 6vh;
+      margin: 0 16px;
     }
     .colophon {
       padding: 16vh 16px 24vh;
