@@ -6,12 +6,14 @@
 // the ridges that stand in front of farther ground, the couloirs and the ribs and gullies of every face (from the
 // elevation model's own relief), hatching laid down the fall line with its spacing set by the modelled sun of one
 // real hour (records/generated/wyoming/range-pen.json: sun) and broken short in the light, the snowfields left as
-// paper, the timber as short upright marks on the lower slopes up to the treeline and closer in a belt along the
-// range's foot, and a few level marks on the flat in front. Where the strip's sides cut the range the strokes are
-// trimmed and thinned so the drawing runs out.
+// paper, the timber as small conifers on the lower slopes up to the treeline and close in a dark belt along the
+// range's foot. Below the range, the sage flat in front of the gate, drawn (not measured) from Jack's photographs of
+// it: stipple and fine level dashes closest far off and opening towards the viewer, sagebrush in tufts of short
+// radiating strokes, small and many at the trees, large at the foot of the sheet. Where the strip's sides cut it the
+// strokes are trimmed and thinned so the drawing runs out.
 // range-pen.json carries the sheet, the pens, the skyline (in the markup, _WyomingRangePen.astro) and the peaks;
-// range-pen.bin (about 370 KB, some 34,000 strokes, most of them trees) every other stroke in drawing order, in the
-// rock's layout.
+// range-pen.bin (about 380 KB, some 44,000 marks in 10,000 records) every other mark in drawing order, in the rock's
+// layout with a pen lift: a record of trees, bushes or dashes is many marks, the pen lifted between them (moveTo).
 //
 // The strip paints no ground: every canvas is transparent and the page's own ground shows through. The ink is a
 // parameter (mount's `ink`, or the element's --pen-ink); the starting point is the rock's blue-black.
@@ -21,13 +23,13 @@
 //   2. one 2D canvas, the sheet: every finished stroke, drawn once and never again
 //   3. while it draws, a second canvas of the same size: only the strokes the pen is part way along
 //   4. the peak's name, when the pointer is on the skyline
-// Both canvases are at the screen's own resolution (device px, at most MAX_MP each; about 2 MP for a strip 1,650
-// px wide at 2x).
+// Both canvases are at the screen's own resolution (device px, at most MAX_MP each; about 3.2 MP for the strip in the
+// room at 2000 x 1200, 2x).
 //
 // The drawing: when the strip is START or more on screen for the first time, it draws on its own clock over DRAW_S
 // seconds: the skyline left to right first (the SVG's own line, revealed along its length), then the ridges and
-// the hatching from the summits down with the slopes' timber, the belt at the foot (left to right) and the flats
-// last. Scroll only decides whether it is on screen.
+// the hatching from the summits down with the slopes' timber, the belt at the foot (left to right), then the flat
+// from its far edge forward, the big bushes at the foot last. Scroll only decides whether it is on screen.
 // If it leaves the screen unfinished, the rest is laid at once; afterwards it is a still picture and nothing here
 // runs but the pointer's one listener.
 //
@@ -59,7 +61,9 @@ const TAIL = 0.4; // seconds: the last stroke begins this long before DRAW_S
 const SPEED = 260; // CSS px a second: the pen along a stroke
 const MIN_S = 0.12;
 const MAX_S = 0.9;
-const MAX_MP = 2.5;
+// The strip is 1,650 by 500 CSS px in the room at Jack's window: 3.3 MP at 2x. Held to 2.5 MP its fine strokes (the
+// flat's stipple, the trees) were resampled soft, so this canvas is allowed a little more; the live one is the same.
+const MAX_MP = 3.4;
 const MIN_DEV = 0.75; // no pen thinner than this many device px
 const CHUNK = 1200; // strokes laid a frame when laid at once
 /** How near the skyline (CSS px) the pointer must be to name a peak, above it and below it. */
@@ -97,9 +101,16 @@ interface Strokes {
   off: Uint32Array;
   len: Float32Array;
   xy: Float32Array;
+  /** per point: 1 where the pen was lifted to it (a moveTo), else 0 */
+  mv: Uint8Array;
   cum: Float32Array;
   styles: { kind: number; weight: number; list: Int32Array }[];
 }
+
+/** The kinds whose records are dashes, a pair of points each (the pen lifted between pairs). */
+const PAIRS = new Set(((record as { pairs?: string[] }).pairs ?? []).map((name) => KINDS.indexOf(name)));
+/** How much of a lift's distance counts towards the pen's time along a record (the hand moving between marks). */
+const AIR = 0.3;
 
 function parse(buf: ArrayBuffer): Strokes {
   const dv = new DataView(buf);
@@ -121,6 +132,7 @@ function parse(buf: ArrayBuffer): Strokes {
     off: new Uint32Array(n + 1),
     len: new Float32Array(n),
     xy: new Float32Array(pts * 2),
+    mv: new Uint8Array(pts),
     cum: new Float32Array(pts),
     styles: [],
   };
@@ -145,21 +157,36 @@ function parse(buf: ArrayBuffer): Strokes {
     let x = dv.getUint16(o + 4, true);
     let y = dv.getUint16(o + 6, true);
     o += 8;
+    const pairs = PAIRS.has(b0 >> 4);
     s.off[i] = p;
     s.xy[p * 2] = x * k;
     s.xy[p * 2 + 1] = y * k;
+    s.mv[p] = 1;
     s.cum[p] = 0;
     let l = 0;
+    let lift = false;
+    const p0 = p;
     p++;
-    for (let j = 1; j < np; j++, p++, o += 2) {
-      x += dv.getInt8(o);
-      y += dv.getInt8(o + 1);
+    for (let j = 1; j < np; j++, o += 2) {
+      const dx = dv.getInt8(o);
+      const dy = dv.getInt8(o + 1);
+      if (dx === -128 && dy === -128) {
+        lift = true; // the next step is made with the pen up
+        continue;
+      }
+      x += dx;
+      y += dy;
       const px = x * k;
       const py = y * k;
-      l += Math.hypot(px - s.xy[p * 2 - 2], py - s.xy[p * 2 - 1]);
+      const up = lift || (pairs && (p - p0) % 2 === 0);
+      lift = false;
+      const d = Math.hypot(px - s.xy[p * 2 - 2], py - s.xy[p * 2 - 1]);
+      l += up ? AIR * d : d;
       s.xy[p * 2] = px;
       s.xy[p * 2 + 1] = py;
+      s.mv[p] = up ? 1 : 0;
       s.cum[p] = l;
+      p++;
     }
     s.len[i] = l;
   }
@@ -324,7 +351,10 @@ export function mount(el: HTMLElement, options: RangePenOptions = {}): RangePenH
     const a = s.off[i];
     const b = s.off[i + 1];
     ctx.moveTo(s.xy[a * 2], s.xy[a * 2 + 1]);
-    for (let p = a + 1; p < b; p++) ctx.lineTo(s.xy[p * 2], s.xy[p * 2 + 1]);
+    for (let p = a + 1; p < b; p++) {
+      if (s.mv[p]) ctx.moveTo(s.xy[p * 2], s.xy[p * 2 + 1]);
+      else ctx.lineTo(s.xy[p * 2], s.xy[p * 2 + 1]);
+    }
   };
   const part = (ctx: CanvasRenderingContext2D, i: number, f: number) => {
     const s = S!;
@@ -333,8 +363,11 @@ export function mount(el: HTMLElement, options: RangePenOptions = {}): RangePenH
     const upto = f * s.len[i];
     ctx.moveTo(s.xy[a * 2], s.xy[a * 2 + 1]);
     let p = a + 1;
-    for (; p < b && s.cum[p] <= upto; p++) ctx.lineTo(s.xy[p * 2], s.xy[p * 2 + 1]);
-    if (p < b) {
+    for (; p < b && s.cum[p] <= upto; p++) {
+      if (s.mv[p]) ctx.moveTo(s.xy[p * 2], s.xy[p * 2 + 1]);
+      else ctx.lineTo(s.xy[p * 2], s.xy[p * 2 + 1]);
+    }
+    if (p < b && !s.mv[p]) {
       const c0 = s.cum[p - 1];
       const t = (upto - c0) / Math.max(1e-6, s.cum[p] - c0);
       const x0 = s.xy[p * 2 - 2];

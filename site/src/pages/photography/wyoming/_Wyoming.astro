@@ -25,7 +25,7 @@ const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMa
 const ground = groundPalette(photos.filter((p) => lightIds.has(p.id)), DAY_GROUND);
 // the study's one line (a draft): what record the drawing is, and whose sun shades it
 const RANGE_LINE =
-  'The Tetons as they stand from the ranch gate, drawn in code from the U.S. Geological Survey’s elevation model. The shading is the sun at 2 p.m. on August 10, 2025, as modelled. Move the pointer along the skyline.';
+  'The Tetons as they stand from the ranch gate, drawn in code from the U.S. Geological Survey’s elevation model; the sage flat in front is drawn from my photographs. The shading is the sun at 2 p.m. on August 10, 2025, as modelled. Move the pointer along the skyline.';
 const title = `${TITLE} · Photography · Jack Riddle`;
 // each photograph's corrected instant (ms, UTC), for the rail's sun path
 const times = Object.fromEntries(

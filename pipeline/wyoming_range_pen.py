@@ -1,4 +1,6 @@
 """The Teton range from the ranch gate as a pen drawing (Wyoming room, study): strokes for a page that draws them.
+The range is from the USGS elevation model; the sage flat in front of it is drawn, from Jack's photographs of that
+ground (not measured: the elevation model has no sagebrush, and the march stops at the valley floor).
 
 A CLI, not an enrich stage: `PIPELINE_MODULE=pipeline.wyoming_range_pen pipeline/run.sh [--preview DIR]`.
 Needs NumPy, Pillow and OpenCV from the pipeline's venv, astronomy-engine for the sun (as wyoming_range.py), and the
@@ -7,7 +9,8 @@ no pipeline lock. It writes two files under site/src/atmosphere/records/generate
 
 - range-pen.json  the sheet, the window, the pens, the sun's hour and place, the skyline as an SVG path (in the page's
                   markup, so the strip is never empty), the peaks placed on the sheet for the pointer, the counts.
-- range-pen.bin   every other stroke in drawing order (the same layout as the Meteora rock's rock.bin).
+- range-pen.bin   every other mark in drawing order (the Meteora rock's rock.bin layout, with a pen lift added: a
+                  record may hold many marks, see `encode`).
 
 The record. The view is the Wyoming room's range record (site/src/pages/lab/_wyoming-range.json, written by
 pipeline/wyoming_range.py): the same viewpoint (the ranch gate's GPS), the same ray march over the same USGS 3DEP tile,
@@ -27,7 +30,8 @@ south-southwest at 61 degrees the faces turned north and east from it fall into 
 across; at 1 p.m. (the first version) nearly every face was lit and the drawing was thin.
 
 What is drawn, in the sheet's px (one px per 0.02 degree of bearing across; down, 0.02 / EXAGGERATE degree of
-elevation angle, so heights are drawn EXAGGERATE times their true angle):
+elevation angle, so heights are drawn EXAGGERATE times their true angle). The sheet is HM px of the march (the range
+to the valley floor at its foot) and below it PLAIN_PX of the drawn flat: 2300 x 700, about 3.3 to 1.
 
 1. The skyline: the march's running maximum per fine column (the record's skyline by the record's method: it
    agrees with `skyline.alt` to 0.011 degree at worst over the window, mean 0.0000), smoothed along its length;
@@ -49,19 +53,36 @@ elevation angle, so heights are drawn EXAGGERATE times their true angle):
    paper between); the couloirs darker, the spurs lighter. In the light each streamline is cut into short strokes
    with long lifts, in shade into long ones; a heavier pen in deeper shade. Snow (mapped glaciers, modelled late
    snow) is bare paper, the rock round it given at least a light tone and long strokes so its shape reads.
-5. Timber, as short upright marks, one pen stroke each, scattered in jittered cells (no rows): on the range's
-   slopes a closed forest up to a line that wanders below the treeline (TREELINE, 10,000 ft, lower on steep ground;
-   higher up the spurs than the gullies), none on cliffs, the avalanche paths open, and above that line a thinning
-   fringe of small groups; along the range's foot a belt, closer and heavier, the darkest tone in the drawing,
-   ragged at both edges. Placed by the 3DEP ground's height, slope and relief, not by a map of trees (none is used).
-   Below the belt, the flat in front: a few quiet level marks.
-6. The sheet's edges: left and right, the drawing runs out (strokes trimmed and thinned, the skyline ends in a tail).
+5. Timber, as conifers (`conifer`): each one line of the pen from a pointed top down the axis through tiers of
+   downswept branches, wider lower down, fuller on the right (the shade side: the sun at 2 p.m. is to the left of
+   the view), then a short trunk; one in four a lodgepole (narrow, a longer bare trunk); the smallest a spire with
+   one branch each side. On the range's slopes, scattered in jittered cells (no rows), a closed forest up to a line
+   that wanders below the treeline (TREELINE, 10,000 ft, lower on steep ground; higher up the spurs than the
+   gullies), none on cliffs, the avalanche paths open, above that line a thinning fringe of small groups (no
+   hatching under the fringe: the trees stand on paper). Along the range's foot a belt (`belt_trees`) of small
+   conifers close together, the darkest tone in the drawing, and at its near edge stands of one to ten taller trees
+   standing a little out on the flat, each with its shadow; between the stands the belt's foot draws back, so its
+   lower edge is scalloped, not ruled. Placed by the 3DEP ground's height, slope and relief, not by a map of trees.
+   Neighbouring trees are one record, the pen lifted between them.
+6. The sage flat (`plain`), drawn: laid in perspective from the belt's foot to the sheet's foot, a bush's size its
+   depth's scale (SAGE_NEAR at the foot). Sagebrush (`sage`): far off a fan of three or four strokes; nearer a
+   rounded, lumpy crown of overlapping clusters of short strokes radiating up and out, fewer and only their outer
+   ends on the lit left (silver leaves, paper inside), closer on the right; woody stems at the base of the big ones;
+   a broken level shadow falling right. Rabbitbrush (`rabbitbrush`, one in twenty): taller, a few thin stems
+   splitting into twigs at the top. Tufts of grass between. Bushes are laid nearest first, each claiming its paper,
+   in stands with open ground between (a smooth noise), and fewer at the far edge where they merge with the ground.
+   The ground itself: rows of stipple and short level dashes, closest at the far edge and opening towards the foot,
+   broken into patches, never under a bush. Riders were tried (from his photograph of riders on the flat) and left
+   out: at their size on this sheet they did not survive a full-size look.
+7. The sheet's edges: left and right, the drawing runs out (strokes trimmed and thinned, a record's marks left out
+   past their own stopping places, the skyline ends in a tail).
 
 Values, from across a room: bare paper (snow, lit faces), light rock (structure and broken hatching), shaded rock
-(close hatching, heavier pen), timber (the belt darkest).
+(close hatching, heavier pen), timber (the belt darkest), the flat light (stipple) with the bushes dark and few.
 
 Order: the skyline first, left to right; then ridges, structure, hatching and the slopes' timber from the summits
-down, a little unevenness in the front; the belt left to right and the flats last.
+down, a little unevenness in the front (RK of the time they had before the flat); the belt left to right (BELT_T);
+then the flat from its far edge forward (PLAIN_T), the big bushes at the foot last.
 """
 
 import argparse
@@ -88,7 +109,9 @@ B_FROM, B_TO = 245.6, 291.6  # bearings, degrees: South Teton's shoulder to Moun
 MARGIN_DEG = 1.0  # marched beyond each side, so the field is whole to the sheet's edge
 A_TOP = 6.45  # elevation angle at the sheet's top, degrees (the Grand is 5.49: room above it for its name)
 EXAGGERATE = 1.35  # heights drawn this many times their true angle
-H = 464  # the sheet's height, px: its foot is A_FOOT (the sage flat in front of the gate)
+HM = 464  # the measured part of the sheet, px from its top: its foot is A_FOOT (the valley floor below the range)
+PLAIN_PX = 236  # the sage flat in front, drawn below the measured part (not from the elevation model)
+H = HM + PLAIN_PX  # the sheet's height, px
 DATE = "2025-08-10"
 HOUR = "14:00"
 UTC_OFFSET = -6
@@ -98,7 +121,7 @@ UNIT = 16384  # stored coordinates: UNIT to the sheet's width
 STEP = 0.02  # degrees a sheet px across (the record's bearing step)
 FINE = 2  # the march's texels to a sheet px, each way
 W = int(round((B_TO - B_FROM) / STEP))  # the sheet's width, px
-A_FOOT = A_TOP - H * STEP / EXAGGERATE
+A_FOOT = A_TOP - HM * STEP / EXAGGERATE
 PADC = int(round(MARGIN_DEG / STEP * FINE))  # fine columns marched beyond each side
 PADR = 6  # fine rows marched beyond the top and the foot
 
@@ -571,8 +594,8 @@ def to_sheet(c, r):
 
 def pool(a, how="mean"):
     """A fine-grid array to the sheet grid: FINE x FINE blocks."""
-    a = a[PADR : PADR + H * FINE, PADC : PADC + W * FINE]
-    b = a.reshape(H, FINE, W, FINE)
+    a = a[PADR : PADR + HM * FINE, PADC : PADC + W * FINE]
+    b = a.reshape(HM, FINE, W, FINE)
     return b.mean(axis=(1, 3)) if how == "mean" else b.max(axis=(1, 3)) if how == "max" else b.min(axis=(1, 3))
 
 
@@ -641,10 +664,15 @@ def sstep(a, b, x):
 
 # --- the drawing ------------------------------------------------------------------------------------------------
 
-KINDS = ["skyline", "ridge", "hatch", "tree", "flat", "gully", "rib"]
+KINDS = ["skyline", "ridge", "hatch", "tree", "gully", "rib", "sage", "stip"]
+# kinds whose records are many marks with the pen lifted between them (a lift is the step (-128, -128) in the
+# bin, then a step to where the pen comes down again); "stip" records are dashes, two points each, the pen lifted
+# between every pair (no markers)
+GROUPED = ("tree", "sage")
+PAIRS = ("stip",)
 K = {k: i for i, k in enumerate(KINDS)}
 REF_W = 1650  # the pens are CSS px on a strip this wide; the page scales them with the strip
-PENS = {"skyline": 1.0, "ridge": 0.74, "hatch": 0.5, "tree": 0.5, "flat": 0.5, "gully": 0.56, "rib": 0.48}
+PENS = {"skyline": 1.0, "ridge": 0.74, "hatch": 0.5, "tree": 0.5, "gully": 0.56, "rib": 0.48, "sage": 0.55, "stip": 0.5}
 PEN = PENS["hatch"] * W / REF_W  # the hatching pen in sheet px, as the spacing counts it
 INK_MAX = 0.42  # the most ink one set of hatching lays (its closest spacing is PEN / INK_MAX)
 INK_MIN = 0.10  # less than this and the paper is left open
@@ -664,22 +692,24 @@ TREE_FADE = 540.0  # metres below the treeline over which the timber thins out
 SLOPE_WOOD = 0.85  # the most timber on the range's slopes (the belt at its foot is denser)
 CLIFF = (40.0, 52.0)  # degrees: no trees on ground steeper than this
 WOOD_OPEN = 0.45  # timber denser than this is not hatched (its marks carry its tone)
+WOOD_FRINGE = 0.1  # nor is the thin timber's fringe: there the trees stand on paper (hatching there broke into dashes)
 BELT_M = 5600.0  # metres: the valley ground between this and RANGE_M, just below the range's foot, is the belt
 BELT_UP = 9.0  # and it reaches this far up the range's own lowest slopes
 BAND_PX = 13.0  # the belt's depth below the range's foot, sheet px (it wanders 0.8 to 1.2 times this)
 TREE_H = 4.5  # a conifer's height on the sheet at 17 km, px (about 20 m, drawn 1.35 times as tall)
-TREE_H_MIN, TREE_H_MAX = 2.2, 4.8
-TREE_DX, ROW_K = 0.38, 0.8  # the timber's cells on the slopes, times a tree's height (a middle tone)
-BELT_DX, BELT_ROW_K = 0.22, 0.62  # the belt's: closer (the darkest tone in the drawing)
+TREE_H_MIN, TREE_H_MAX = 2.6, 5.2
+TREE_DX, ROW_K = 0.8, 0.95  # the timber's cells on the slopes, times a tree's height (a middle tone)
 TIMBER_WANDER = 110.0  # metres: how far the closed forest's edge wanders up and down
 FRINGE = 0.16  # the most single trees above the closed forest's edge
-FLATS = 22  # level marks on the flat in front
 JUMP = 1.035  # a ridge in front: the ground behind it this many times as far
 SNOW = 0.30  # snow above this is left as bare paper
 SNOW_RIM = 0.34  # the least ink on rock at the snow's edge, falling to none SNOW_RIM_PX away
 SNOW_RIM_PX = 9.0
 WEIGHT_Q = (0.55, 0.065)  # stored weight nibble q: width x (WEIGHT_Q[0] + WEIGHT_Q[1] q)
 SKY_T = 0.15  # the share of the drawing's time the skyline takes, left to right, before anything else
+RK = 0.64  # the rock and the slopes' timber take this share of the time they took before the flat was drawn
+BELT_T = (0.56, 0.7)  # the belt, left to right
+PLAIN_T = (0.66, 0.965)  # the flat, from its far edge to the sheet's foot
 
 
 def alpha_of(kind, w):
@@ -785,13 +815,13 @@ def build(verbose=True):
     # the timber is a mass with an edge: closed forest up to a line that wanders (higher up the spurs than the
     # gullies, in fingers drawn out down the fall line), and above it to the treeline a thinning fringe of
     # single trees; none on cliffs; the avalanche paths and some meadows open inside it
-    stands = _wander(rng, (H, W), 40, 3)
+    stands = _wander(rng, (HM, W), 40, 3)
     rms = cv2.GaussianBlur(rm, (0, 0), 1.5)
     rfs = cv2.GaussianBlur(rf, (0, 0), 1.0)
     zline = zt - TREE_FADE + 2 * TIMBER_WANDER * (stands - 0.5) + TIMBER_WANDER * (0.7 * np.clip(rms, -1.2, 1.2) + 0.35 * np.clip(rfs, -1, 1))
     mass = 1 - sstep(zline - 25.0, zline + 25.0, zz)
     # the fringe in small groups (a few trees together on a ledge or a spur), not a sprinkling
-    clumps = _wander(rng, (H, W), 9, 2)
+    clumps = _wander(rng, (HM, W), 9, 2)
     fringe = FRINGE * np.clip((zt - zz) / np.maximum(zt - zline, 50.0), 0, 1) * (zz > zline) * sstep(0.62, 0.8, clumps) * 3.0
     wood = np.maximum(SLOPE_WOOD * mass * (1 - 0.75 * sstep(0.8, 1.4, -rms)), fringe)
     wood = wood * (1 - sstep(CLIFF[0], CLIFF[1], slope))
@@ -804,7 +834,7 @@ def build(verbose=True):
     foot_y = np.where(foot_y < 0, int(np.median(foot_y[foot_y >= 0])), foot_y)
     foot_s = cv2.GaussianBlur(foot_y.astype(np.float32).reshape(1, -1), (0, 0), 10.0).ravel()
     band_h = BAND_PX * (0.8 + 0.4 * _wander(rng, (1, W), 160, 2)[0]) + 2.5 * (_wander(rng, (1, W), 14, 2)[0] - 0.5)
-    yy = np.arange(H)[:, None]
+    yy = np.arange(HM)[:, None]
     belt = (cover > 0.99) & (Ds > BELT_M) & (yy > foot_s[None, :] - BELT_UP) & (yy < foot_s[None, :] + band_h[None, :])
     belt = cv2.morphologyEx(belt.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 7), np.uint8)).astype(bool)
     # the belt thins over its last few px at the foot, so its lower edge is ragged, not ruled
@@ -824,14 +854,14 @@ def build(verbose=True):
     T = np.where((cover > 0.99) & (Ds > RANGE_M), np.maximum(T, SNOW_RIM * rim ** 0.7), T)
     T = T * (0.7 + 0.3 * far_w(Ds))
     T = np.clip(T, 0, 0.6)
-    allow = on_range & (snowy == 0) & (wood < WOOD_OPEN) & ~belt
+    allow = on_range & (snowy == 0) & (wood < WOOD_FRINGE) & ~belt
     allow = cv2.erode(allow.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
     OS = 2
-    barrier = np.zeros((H * OS, W * OS), np.uint8)
+    barrier = np.zeros((HM * OS, W * OS), np.uint8)
     for q, *_ in ridges:
         cv2.polylines(barrier, [np.round(q * OS).astype(np.int32).reshape(-1, 1, 2)], False, 1, thickness=1)
     cv2.polylines(barrier, [np.round(sky * OS).astype(np.int32).reshape(-1, 1, 2)], False, 1, thickness=1)
-    near_sky = np.zeros((H, W), np.uint8)
+    near_sky = np.zeros((HM, W), np.uint8)
     cv2.polylines(near_sky, [np.round(sky).astype(np.int32).reshape(-1, 1, 2)], False, 1, thickness=7)
     tx, ty = np.cos(ang).astype(np.float32), np.sin(ang).astype(np.float32)
     rock_ok = on_range & (snowy == 0) & (wood < 0.6) & ~belt
@@ -844,7 +874,7 @@ def build(verbose=True):
                            min_len=min_len, allow=rock_ok, clear=clear, turn=0.78)
         out = []
         for q, _s in got[:cap]:
-            keep = near_sky[np.clip(q[:, 1].astype(int), 0, H - 1), np.clip(q[:, 0].astype(int), 0, W - 1)] == 0
+            keep = near_sky[np.clip(q[:, 1].astype(int), 0, HM - 1), np.clip(q[:, 0].astype(int), 0, W - 1)] == 0
             for a, b_ in runs_of(keep):
                 qq = smooth_line(q[a : b_ + 1], 1.0)
                 if length(qq) >= min_len:
@@ -860,7 +890,7 @@ def build(verbose=True):
     firm = np.maximum(np.clip(Tsun / 0.3, 0, 1), rim ** 0.7)  # 0 in full sun, 1 in shade and at the snow's edge
 
     def shade_of(x, y):
-        xi, yi = min(W - 1, max(0, int(x))), min(H - 1, max(0, int(y)))
+        xi, yi = min(W - 1, max(0, int(x))), min(HM - 1, max(0, int(y)))
         return float(firm[yi, xi])
 
     def how_hatch(x, y):
@@ -882,9 +912,20 @@ def build(verbose=True):
     h1, _ = hatch(ang, sep, allow, barrier, sep_max=PEN / INK_MIN, min_len=5, min_len_k=1.8)
     hatches = cut(h1, rng, 0, 0, 0, 3.5, how=how_hatch)
 
-    # 7. the timber's marks, and the flats in front
-    trees = timber(wood, False, Ds, cover, Tsun, rng, TREE_DX, ROW_K) + timber(wood_belt, True, Ds, cover, Tsun, rng, BELT_DX, BELT_ROW_K)
-    flats = flats_of(foot_s + band_h, Ds, cover, rng)
+    # 7. the timber, as conifers: on the slopes, and the belt at the range's foot; then the sage flat in front
+    rt = np.random.default_rng(1005)  # its own sequence, so the rock's lifts do not move when the trees change
+    slope_trees = timber(wood, Ds, cover, Tsun, rt)
+    yt_belt = foot_s - BELT_UP
+    yb_belt = foot_s + band_h
+    belt_back, belt_front = belt_trees(yt_belt, yb_belt, stands, rt)
+    # behind a tree of the near edge, the belt's small trees are left out where they would bury it
+    near_mask = np.zeros((H * 4, W * 4), np.uint8)
+    for tx_, ty_, h_, _ in belt_front:
+        tree_body(near_mask, tx_, ty_, h_, grow=0.3)
+    belt_back = [b_ for b_ in belt_back if not near_mask[min(H * 4 - 1, int((b_[1] - 0.5 * b_[2]) * 4)), min(W * 4 - 1, int(b_[0] * 4))]]
+    yh = cv2.GaussianBlur(yb_belt.astype(np.float32).reshape(1, -1), (0, 0), 60.0).ravel()
+    bushes, stip_rows = plain(yb_belt, yh, belt_front, np.random.default_rng(PLAIN_SEED))  # its own sequence too
+    log(f"pen: trees on the slopes {len(slope_trees)}, the belt {len(belt_back)}, its near edge {len(belt_front)}; bushes {len(bushes)}")
 
     # ---- order and weight
     y_top = float(sky[:, 1].min())
@@ -902,18 +943,25 @@ def build(verbose=True):
 
     def at(img, p):
         xi = np.clip(p[:, 0].astype(int), 0, W - 1)
-        yi = np.clip(p[:, 1].astype(int), 0, H - 1)
+        yi = np.clip(p[:, 1].astype(int), 0, HM - 1)
         return img[yi, xi]
 
     strokes = []  # (kind, pts, weight, t0)
     woods = np.maximum(wood, wood_belt)
+    y_low_crest = y_top + 0.5 * (y_foot - y_top)
     for q, dm, j, d in ridges:
         w = min(1.2, 0.62 + 0.5 * float(far_w(dm)) + 0.1 * min(1.0, (j - math.log(JUMP)) / 0.25))
         q = q if q[0, 0] < q[-1, 0] else q[::-1]
-        t0 = SKY_T * 0.6 + 0.5 * u_of(q, "top") + float(rng.uniform(0, 0.02))
+        t0 = SKY_T * 0.6 + RK * 0.5 * u_of(q, "top") + float(rng.uniform(0, 0.02))
         # the pen lifts now and then along a crest, so a long one is not a ruled line
         for run in cut([q], rng, 45, 170, 1.4, 4):
-            if float(at(woods, run).mean()) > 0.45:  # a crest inside the timber: the trees carry it, not a line
+            if float(at(woods, run).mean()) > 0.3:  # a crest inside the timber: the trees carry it, not a line
+                continue
+            if float(run[:, 1].mean()) > y_low_crest:  # low on the range a long crest is broken more often
+                for part_ in cut([run], rng, 22, 60, 2.6, 4):
+                    if float(at(woods, part_).mean()) <= 0.2:
+                        for piece, pw in taper(part_, w * 0.9, rng):
+                            strokes.append((K["ridge"], piece, pw, t0 + 0.002 * float(part_[0, 0] - q[0, 0]) / W))
                 continue
             for piece, pw in taper(run, w, rng):
                 strokes.append((K["ridge"], piece, pw, t0 + 0.002 * float(run[0, 0] - q[0, 0]) / W))
@@ -922,27 +970,50 @@ def build(verbose=True):
         dm = float(np.nanmedian(at(Ds, p)))
         s_ = float(np.mean([shade_of(x, y) for x, y in p[:: max(1, len(p) // 4)]]))
         w = (0.7 + 0.35 * s_) * (0.75 + 0.25 * float(far_w(dm)))
-        strokes.append((K["gully"], p, w, SKY_T * 0.8 + 0.55 * u_of(p, "top") + float(rng.uniform(0, 0.02))))
+        strokes.append((K["gully"], p, w, SKY_T * 0.8 + RK * 0.55 * u_of(p, "top") + float(rng.uniform(0, 0.02))))
     for kind, group, w0, w1 in (("gully", gully_strokes, 0.62, 0.5), ("rib", rib_strokes, 0.6, 0.35)):
         for p in group:
             p = down(p)
             dm = float(np.nanmedian(at(Ds, p)))
             s_ = shade_of(*p[len(p) // 2])
             w = (w0 + w1 * s_) * (0.8 + 0.2 * float(far_w(dm)))
-            strokes.append((K[kind], p, w, SKY_T + 0.68 * u_of(p) + float(rng.uniform(-0.012, 0.012))))
+            strokes.append((K[kind], p, w, SKY_T + RK * 0.68 * u_of(p) + float(rng.uniform(-0.012, 0.012))))
     for p in hatches:
         t = float(at(T, p).mean())
         sh_ = float(at(shade, p).mean())
         w = 0.74 + 0.42 * min(1.0, t / INK_MAX) ** 1.5 + (HEAVY - 1.0) * sh_
-        strokes.append((K["hatch"], down(p), min(HEAVY, w), SKY_T + 0.70 * u_of(p) + float(rng.uniform(-0.01, 0.01))))
-    for p, w, on_belt in trees:
-        if on_belt:
-            t0 = 0.80 + 0.15 * float(p[0, 0]) / W + float(rng.uniform(-0.008, 0.008))
-        else:
-            t0 = SKY_T + 0.72 * u_of(p) + 0.03 + float(rng.uniform(-0.01, 0.01))
-        strokes.append((K["tree"], p, w, t0))
-    for p, w in flats:
-        strokes.append((K["flat"], p, w, 0.90 + 0.08 * float(p[0, 0]) / W + float(rng.uniform(-0.01, 0.01))))
+        strokes.append((K["hatch"], down(p), min(HEAVY, w), SKY_T + RK * 0.70 * u_of(p) + float(rng.uniform(-0.01, 0.01))))
+    # the timber: neighbouring trees in one pass of the pen (a record), lifted between them
+    for grp in group_marks(slope_trees, key=lambda m_: (int(m_[1] // 6), m_[0]), max_gap=16.0, most=10):
+        subs = [conifer(x, y, h, rt, sh) for x, y, h, sh in grp]
+        w = 1.0 + 0.35 * float(np.mean([g_[3] for g_ in grp])) + 0.1 * rt.random()
+        t0 = SKY_T + RK * 0.72 * u_of(np.array([[grp[0][0], grp[0][1]]])) + 0.03 + float(rt.uniform(-0.01, 0.01))
+        strokes.append((K["tree"], subs, w, t0))
+    for grp in group_marks(belt_back, key=lambda m_: (int(m_[1] // 3), m_[0]), max_gap=12.0, most=12):
+        subs = [conifer(x, y, h, rt, sh) for x, y, h, sh in grp]
+        t0 = BELT_T[0] + (BELT_T[1] - BELT_T[0]) * (0.85 * grp[0][0] / W) + float(rt.uniform(-0.006, 0.006))
+        strokes.append((K["tree"], subs, 1.35 + 0.15 * rt.random(), t0))
+    for grp in group_marks(belt_front, key=lambda m_: m_[0], max_gap=24.0, most=8):
+        subs = []
+        for x, y, h, sh in grp:  # each with its shadow on the flat, falling right
+            subs.append(conifer(x, y, h, rt, sh))
+            subs.append(np.array([[x - 0.12 * h, y + 0.45], [x + rt.uniform(0.35, 0.6) * h, y + 0.45 + rt.uniform(0.0, 0.4)]]))
+        t0 = BELT_T[0] + (BELT_T[1] - BELT_T[0]) * (0.1 + 0.9 * grp[0][0] / W) + float(rt.uniform(-0.006, 0.006))
+        strokes.append((K["tree"], subs, 1.45 + 0.05 * rt.random(), t0))
+    # the flat: the ground's rows from the far edge forward, each in runs along it; the bushes with their row
+    for v, dash in stip_rows:
+        run = []
+        for d_ in dash:
+            if run and (len(run) >= 110 or d_[0] - run[-1][2] > 16.5):
+                strokes.append((K["stip"], run, 0.95 + 0.15 * v, PLAIN_T[0] + (PLAIN_T[1] - PLAIN_T[0]) * v ** 0.85 + 0.03 * run[0][0] / W))
+                run = []
+            run.append(d_)
+        if run:
+            strokes.append((K["stip"], run, 0.95 + 0.15 * v, PLAIN_T[0] + (PLAIN_T[1] - PLAIN_T[0]) * v ** 0.85 + 0.03 * run[0][0] / W))
+    for subs, v, x, y, S, what in bushes:
+        w = (0.95 + 0.42 * min(1.0, v) ** 1.1) * {"sage": 1.0, "rabbit": 0.85, "grass": 0.85}[what]
+        t0 = PLAIN_T[0] + (PLAIN_T[1] - PLAIN_T[0]) * min(1.0, v) ** 0.85 + 0.015 + 0.03 * x / W + float(rt.uniform(-0.005, 0.005))
+        strokes.append((K["sage"], subs, w, t0))
     strokes = [(k, p, w, float(np.clip(t, 0.0, 0.985))) for k, p, w, t in strokes]
     strokes, sky_pieces, tails = fade_sides(strokes, sky, sky_d, far_w, rng)
     strokes.sort(key=lambda s_: s_[3])
@@ -974,12 +1045,64 @@ def taper(q, w, rng):
     return out
 
 
-def timber(wood, on_belt, Ds, cover, Tsun, rng, dx_k, row_k):
-    """The timber as close short upright marks, one pen stroke each, flicked up from the foot of the tree. The
-    sheet is laid in cells a tree wide (dx_k times its height) and a row deep (row_k times it), every cell
-    jittered whole so no rows show; a cell holds a tree as often as the wood wants one (its density, 0..1). A
-    tree's height is a conifer's at its distance (the belt at the foot, nearer, is taller than the timber on the
-    range's slopes) and varies, as do its lean and a slight bend. Returns [(points, weight, on the belt)]."""
+# --- the timber, as conifers --------------------------------------------------------------------------------------
+#
+# The sun at 2 p.m. stands south-southwest, some 70 degrees to the left of the view from the gate (west): a tree's or
+# a bush's left side is in the light, its right side in shade, and what it casts falls to the right and towards the
+# viewer. Every mark below follows that.
+
+
+def conifer(x, y, h, rng, shade=0.0):
+    """One conifer, in one line of the pen: from its pointed top down the axis through tiers of downswept branches,
+    alternately left and right and wider lower down, then the trunk to the ground at (x, y). The right side (the
+    shade) is fuller: its branches longer, the left's shorter and now and then left out (less so in shade, `shade`
+    0..1). About one in four is a lodgepole: narrower, its crown higher on a longer bare trunk. Returns (n, 2)."""
+    lodge = rng.random() < 0.26
+    hw = h * (rng.uniform(0.12, 0.17) if lodge else rng.uniform(0.17, 0.25))
+    trunk = h * (rng.uniform(0.2, 0.32) if lodge else rng.uniform(0.03, 0.1))
+    lean = rng.uniform(-0.045, 0.045) * h
+    crown = h - trunk
+
+    def axis(f):  # f: 0 at the top, 1 at the crown's foot
+        return np.array([x + lean * (1 - f * crown / h), y - h + f * crown])
+
+    if h < 4.6:  # small and far: a spire, one branch each side
+        a = axis(0.0)
+        l_ = (0.7 + 0.25 * shade) * rng.uniform(0.8, 1.15)
+        return np.array([a, axis(0.62) + [-hw * l_, rng.uniform(0.0, 0.25) * hw], axis(0.5), [x + hw * rng.uniform(0.9, 1.25), y - rng.uniform(0.0, 0.12) * h]])
+    tiers = int(np.clip(round(crown / (1.15 + 0.12 * max(0.0, h - 5.0)) + rng.uniform(-0.6, 0.6)), 2, 9))  # big ones: tiers further apart
+    fs = np.linspace(0.16, 1.0, tiers) + rng.uniform(-0.3, 0.3, tiers) / tiers
+    fs = np.sort(np.clip(fs, 0.1, 1.0))
+    pts = [axis(0.0), axis(rng.uniform(0.07, 0.13))]
+    side = 1 if rng.random() < 0.5 else -1
+    for k, f in enumerate(fs):
+        right = side > 0
+        ln = hw * (0.25 + 0.75 * f ** 0.9) * rng.uniform(0.75, 1.2) * (1.0 if right else 0.66 + 0.24 * shade)
+        if not right and rng.random() < 0.22 * (1 - shade):
+            side = -side
+            continue
+        a = axis(f)
+        droop = ln * rng.uniform(0.35, 0.85)
+        pts.append(a + [side * ln, droop])
+        back = min(1.0, f + rng.uniform(0.2, 0.5) / tiers)
+        pts.append(axis(back))
+        side = -side
+    pts.append(axis(1.0))
+    pts.append(np.array([x + rng.uniform(-0.12, 0.12), y]))
+    return np.array(pts)
+
+
+def tree_body(mask, x, y, h, grow=0.6):
+    """Mark a tree's outline (a narrow triangle on its trunk) on a mask, so what lies behind it can be left out."""
+    hw = 0.22 * h + grow
+    poly = np.array([[x, y - h - grow], [x - hw, y + 0.4], [x + hw, y + 0.4]])
+    cv2.fillPoly(mask, [np.round(poly * 16).astype(np.int32).reshape(-1, 1, 2)], 1, shift=2)  # a quarter-px mask
+
+
+def timber(wood, Ds, cover, Tsun, rng):
+    """The timber on the range's slopes: small conifers, scattered in jittered cells (dx_k by row_k times a tree's
+    height; every cell jittered whole, so no rows show), a cell holding a tree as often as the wood wants one. A
+    tree's height is a conifer's at its distance, and varies. Returns [(x, y, h, shade)]."""
     out = []
     ys_, xs_ = np.nonzero(wood > 0.03)
     if not len(ys_):
@@ -987,64 +1110,338 @@ def timber(wood, on_belt, Ds, cover, Tsun, rng, dx_k, row_k):
     hd_of = np.clip(TREE_H * 17000.0 / np.maximum(Ds, 3000.0), TREE_H_MIN, TREE_H_MAX)
     y = float(ys_.min()) - 1.0
     y_end = float(ys_.max()) + 1.0
+    hh, ww = wood.shape
     while y < y_end:
-        yi0 = min(H - 1, max(0, int(y)))
+        yi0 = min(hh - 1, max(0, int(y)))
         live = wood[yi0] > 0.03
         hd_row = float(np.median(hd_of[yi0, live])) if live.any() else 3.0
-        dy = row_k * hd_row
-        x = float(rng.uniform(0, dx_k * hd_row))
-        while x < W - 1:
-            dx = dx_k * hd_row
+        dy = ROW_K * hd_row
+        x = float(rng.uniform(0, TREE_DX * hd_row))
+        while x < ww - 1:
+            dx = TREE_DX * hd_row
             tx_ = x + rng.uniform(0, dx)
             ty_ = y + rng.uniform(0, dy)
-            xi, yi = min(W - 1, int(tx_)), min(H - 1, int(ty_))
+            xi, yi = min(ww - 1, int(tx_)), min(hh - 1, int(ty_))
             x += dx
             d = float(wood[yi, xi])
             if d <= 0.03 or rng.random() > d:
                 continue
-            hd = float(hd_of[yi, xi])
-            h = hd * rng.uniform(0.55, 1.15) * (0.6 + 0.4 * min(1.0, d))
+            h = float(hd_of[yi, xi]) * rng.uniform(0.7, 1.12) * (0.75 + 0.25 * min(1.0, d))
             if rng.random() < 0.06:
-                h *= rng.uniform(1.25, 1.5)
-            yt = ty_ - h
-            if yt < 1 or cover[int(yt), xi] < 0.5:
+                h *= rng.uniform(1.15, 1.35)
+            if ty_ - h < 1 or cover[int(ty_ - h), xi] < 0.5:
                 continue
-            lean = rng.uniform(-0.06, 0.06) * h
-            bend = rng.uniform(-0.12, 0.12)
-            pts = np.array([[tx_, ty_], [tx_ + 0.5 * lean + bend, ty_ - 0.5 * h], [tx_ + lean, yt]])
-            sh = min(1.0, float(Tsun[yi, xi]) / 0.3)
-            w = (1.15 + 0.3 * rng.random()) if on_belt else (0.95 + 0.35 * sh + 0.15 * rng.random())
-            out.append((pts, w, on_belt))
+            out.append((tx_, ty_, h, min(1.0, float(Tsun[yi, xi]) / 0.3)))
         y += dy
     return out
 
 
-def flats_of(y_belt, Ds, cover, rng):
-    """The flat in front of the belt as a few quiet level marks, longer and a little firmer lower down."""
-    flats = []
-    yy = np.arange(H)[:, None]
-    low = (cover > 0.99) & (Ds < RANGE_M) & (yy > (y_belt[None, :] + 4))
-    rows = np.flatnonzero(low.mean(axis=1) > 0.3)
-    if not len(rows):
-        return flats
-    y0 = int(rows[0])
-    pts, tries = [], 0
-    while len(pts) < FLATS and tries < 6000:
-        tries += 1
-        x, y = rng.uniform(0.04 * W, 0.96 * W), rng.uniform(y0, H - 3)
-        u = (y - y0) / max(1.0, H - y0)
-        if rng.random() > 0.3 + 0.7 * u or not low[int(y), int(x)]:
+def belt_trees(yt, yb, stands, rng):
+    """The belt of timber along the range's foot, between yt (its top, up the lowest slopes) and yb (its foot, where
+    the flat begins), per column: small conifers close together, merging into one dark tone, a little larger
+    towards the front; and along its near edge stands of taller trees, one to ten together, standing a little out
+    on the flat. Between the stands the belt's foot draws back a few px, so the flat runs in under it and its lower
+    edge is scalloped, not ruled. Returns (back [(x, y, h, shade)], front [...])."""
+    back, front = [], []
+    recess = 1.5 + 4.5 * _wander(rng, (1, W), 30, 2)[0]  # how far the belt's foot draws back between stands
+    x = float(rng.uniform(0, 30))
+    while x < W - 1:
+        n = int(rng.integers(1, 11))  # a stand: one tree to ten
+        hg = rng.uniform(7.5, 12.0)
+        dy = rng.uniform(0.5, 4.5)  # how far out on the flat the stand stands
+        x_a = x
+        for k in range(n):
+            if x >= W - 1:
+                break
+            xi = int(x)
+            edge = min(k, n - 1 - k) / max(1.0, n / 2)  # smaller at a stand's ends
+            h = hg * rng.uniform(0.75, 1.2) * (0.75 + 0.3 * edge) * (rng.uniform(1.15, 1.35) if rng.random() < 0.1 else 1.0)
+            front.append((x, yb[xi] + dy + rng.uniform(-1.2, 1.8), h, 0.3))
+            x += h * rng.uniform(0.28, 0.7)
+        a_, b_ = max(0, int(x_a - 8)), min(W, int(x + 8))
+        recess[a_:b_] = np.minimum(recess[a_:b_], np.abs(np.arange(a_, b_) - 0.5 * (x_a + x)) / max(4.0, 0.5 * (x - x_a) + 8) * 2.0)
+        x += rng.uniform(18, 110)
+    foot = yb - cv2.GaussianBlur(recess.astype(np.float32).reshape(1, -1), (0, 0), 3.0).ravel()
+    y = float(yt.min())
+    while y < float(foot.max()):
+        x = float(rng.uniform(0, 2))
+        while x < W - 1:
+            xi = int(x)
+            q = (y - yt[xi]) / max(4.0, foot[xi] - yt[xi])  # 0 at the belt's top, 1 at its foot
+            h = (2.8 + 2.0 * float(np.clip(q, 0, 1)) ** 1.4) * rng.uniform(0.8, 1.15)
+            step = 0.68 * h * rng.uniform(0.6, 1.4)
+            if 0 <= q <= 1.0:
+                ty_ = y + rng.uniform(0, 0.7 * h)
+                dens = 0.92 * (0.75 + 0.25 * stands[min(HM - 1, max(0, int(y))), xi])
+                if ty_ < foot[xi] + 0.5 and rng.random() < dens:
+                    back.append((x + rng.uniform(-0.3, 0.3) * h, ty_, h, 0.6))
+            x += step
+        y += 0.6 * (2.8 + 1.6 * float(np.clip((y - yt.mean()) / max(4.0, float((foot - yt).mean())), 0, 1)))
+    return back, front
+
+
+def group_marks(marks, key, max_gap=40.0, most=12):
+    """Neighbouring marks (each (x, y, ...), sorted by key) gathered into records of up to `most`, a record being one
+    pass of the pen with lifts between its marks."""
+    marks = sorted(marks, key=key)
+    out, cur = [], []
+    for m_ in marks:
+        if cur and (len(cur) >= most or abs(m_[0] - cur[-1][0]) > max_gap or abs(m_[1] - cur[-1][1]) > 6):
+            out.append(cur)
+            cur = []
+        cur.append(m_)
+    if cur:
+        out.append(cur)
+    return out
+
+
+# --- the sage flat in front, drawn (not measured) -------------------------------------------------------------------
+#
+# The elevation model has no sagebrush and the march stops at the valley floor below the range; everything below the
+# belt is drawn, from Jack's photographs of this ground. The flat is laid out in perspective from its far edge (the
+# belt's foot) to the sheet's foot: a bush's size is its depth's scale, (v + E) / (1 + E) of a bush at the foot,
+# where v is 0 at the far edge and 1 at the foot.
+
+SAGE_NEAR = 64.0  # a big sagebrush's width at the sheet's foot, px
+PLAIN_E = 0.055
+PLAIN_SEED = 1008  # the flat's own random sequence (chosen by eye among a few: a full foreground)
+SAGE_RABBIT = 0.05  # the share of rabbitbrush among the bushes
+
+
+def _envelope(rng, n=64):
+    """A bush's crown seen from the side: its top's height over u in -1..1 (1 at the crown's top), rounded and
+    lumpy, two to four lobes, a little lopsided."""
+    u = np.linspace(-1, 1, n)
+    top = (1 - u * u).clip(0) ** rng.uniform(0.42, 0.62)
+    lob = np.zeros(n)
+    for _ in range(int(rng.integers(2, 5))):
+        c, w_, a = rng.uniform(-0.8, 0.8), rng.uniform(0.18, 0.4), rng.uniform(0.08, 0.26)
+        lob += a * np.exp(-(((u - c) / w_) ** 2))
+    top = top * (0.85 + lob - lob.mean() * 0.5) * (1 + rng.uniform(-0.15, 0.15) * u)
+    return u, np.clip(top, 0, 1.4)
+
+
+def sage(x, y, S, rng):
+    """One sagebrush, `S` px wide, its foot at (x, y). Far off, a fan of three or four strokes. Nearer, a rounded,
+    lumpy crown (_envelope) of overlapping clusters of leaves, each drawn as short strokes radiating up and out from
+    the cluster's foot, the clusters close enough to make one mound down to the ground, lopsided now and then; on the
+    big ones a few crooked woody stems show at the base. The sun is to the left: a cluster's strokes on its left
+    are fewer and only their outer ends (the silver leaves in the light, paper inside), on its right more and longer,
+    and the clusters on the shrub's right and low down closer still. A few short level strokes under it, its shadow,
+    fall right. Returns (subpaths, body polygon)."""
+    Hh = S * rng.uniform(0.55, 0.75)
+    u_e, top = _envelope(rng)
+    tilt = rng.uniform(-0.08, 0.08)
+    subs = []
+
+    def top_at(u):
+        return float(np.interp(u, u_e, top)) * Hh
+
+    if S < 4.5:  # far: a fan of three or four
+        n = int(rng.integers(2, 5))
+        for u in np.sort(rng.uniform(-1, 1, n)):
+            subs.append(np.array([[x + u * 0.12 * S, y], [x + u * 0.5 * S + tilt * Hh, y - max(0.5, top_at(u) * rng.uniform(0.75, 1.05))]]))
+        if rng.random() < 0.4:
+            subs.append(np.array([[x - 0.05 * S, y + 0.3], [x + 0.55 * S + 0.5, y + 0.3]]))
+    else:
+        # the clusters: a top row along the crown and, on bigger ones, a row under it, overlapping
+        lobes = []
+        nl = int(np.clip(round(S / 9 + rng.uniform(0.5, 1.8)), 1, 8))
+        us = np.sort(np.clip(np.linspace(-0.6, 0.6, nl) + rng.uniform(-0.2, 0.2, nl), -0.75, 0.75)) if nl > 1 else np.array([rng.uniform(-0.15, 0.15)])
+        for u in us:
+            r = S * rng.uniform(0.24, 0.32) * (1.1 - 0.3 * abs(u)) if nl > 1 else S * rng.uniform(0.45, 0.55)
+            cy = y - max(r * 0.35, top_at(u) - r * rng.uniform(0.85, 1.0))
+            lobes.append((x + u * 0.52 * S + tilt * (y - cy), cy, r, u))
+        if S >= 20:
+            for u in np.sort(rng.uniform(-0.65, 0.65, int(np.clip(round(S / 18 + rng.uniform(0, 1.2)), 1, 4)))):
+                r = S * rng.uniform(0.17, 0.24)
+                lobes.append((x + u * 0.48 * S, y - r * rng.uniform(0.3, 0.55), r, u))
+        if S >= 28:  # woody stems at the base, between the low clusters
+            for _ in range(int(rng.integers(2, 4))):
+                bx = x + rng.uniform(-0.16, 0.16) * S
+                kx = bx + rng.uniform(-0.06, 0.06) * S
+                subs.append(np.array([[bx, y + 0.2], [kx, y - rng.uniform(0.1, 0.16) * Hh], [kx + rng.uniform(-0.07, 0.07) * S, y - rng.uniform(0.22, 0.32) * Hh]]))
+        for k, (cx, cy, r, u) in enumerate(lobes):
+            right = (u + 1) / 2  # 0 at the shrub's left, 1 at its right
+            low = k >= nl
+            n = int(np.clip(round((2.6 + 0.18 * S) * (0.55 + 0.7 * right) * (1.15 if low else 1.0)), 3, 16))
+            foot = np.array([cx, cy + r * 0.45])
+            for a in np.sort(rng.uniform(-1, 1, n)):
+                ang = -math.pi / 2 + a * 1.4 + rng.uniform(-0.08, 0.08)  # a fan up and out, the outer ones low
+                rr = r * rng.uniform(0.85, 1.15)
+                tip = foot + rr * np.array([math.cos(ang), math.sin(ang)])
+                lit = a < 0  # this side of the cluster is towards the sun
+                if lit and rng.random() < 0.3 * (1 - right):
+                    continue
+                a0 = rng.uniform(0.4, 0.7) if lit else rng.uniform(0.05, 0.45)
+                s0 = foot + a0 * (tip - foot)
+                bend = np.array([-(tip - foot)[1], (tip - foot)[0]]) * rng.uniform(-0.08, 0.08)
+                subs.append(np.array([s0, 0.5 * (s0 + tip) + bend, tip]) if S >= 26 else np.array([s0, tip]))
+        # its shadow: short level strokes, broken, falling right and a little towards the viewer
+        for k in range(1 + int(S / 30)):
+            yy = y + 0.4 + 1.1 * k * max(0.7, S / 34)
+            x0 = x - (0.22 - 0.06 * k) * S + rng.uniform(-0.05, 0.05) * S
+            x1 = x + (0.5 - 0.14 * k) * S * rng.uniform(0.8, 1.1)
+            cut_ = x0 + (x1 - x0) * rng.uniform(0.35, 0.65)
+            for a_, b_ in ((x0, cut_ - rng.uniform(0.6, 1.6)), (cut_ + rng.uniform(0.6, 1.6), x1)):
+                if b_ - a_ > 1:
+                    subs.append(np.array([[a_, yy], [b_, yy + rng.uniform(-0.2, 0.2)]]))
+    body = np.concatenate([[[x - 0.52 * S, y + 0.5]], np.stack([x + u_e * 0.52 * S + tilt * Hh, y - top * Hh * 1.05], axis=1)[::4], [[x + 0.52 * S, y + 0.5]]])
+    return subs, body
+
+
+def rabbitbrush(x, y, S, rng):
+    """One rabbitbrush, `S` px wide at its foot (x, y): taller than the sage and finer, a few thin stems rising from
+    the ground a little apart, bowing out, of different heights, each ending in a small tuft of flowerheads (three
+    short strokes). Returns (subpaths, body polygon)."""
+    Hh = S * rng.uniform(0.85, 1.1)
+    n = int(np.clip(round(2 + S * 0.22), 3, 10))
+    subs = []
+    tilt = rng.uniform(-0.07, 0.07)
+    for u in np.sort(rng.uniform(-1, 1, n)):
+        b = np.array([x + u * 0.16 * S + rng.uniform(-0.04, 0.04) * S, y])
+        t = np.array([x + u * 0.42 * S + tilt * Hh + rng.uniform(-0.06, 0.06) * S, y - Hh * (1 - 0.2 * u * u) * rng.uniform(0.7, 1.0)])
+        m = b + 0.55 * (t - b) + [u * rng.uniform(0.0, 0.06) * S + rng.uniform(-0.03, 0.03) * S, 0]
+        subs.append(np.array([b, m, t]) if S >= 9 else np.array([b, t]))
+        if S >= 9:  # the top splits into two or three short twigs, carrying on upwards (the flowerheads)
+            d = (t - m) / (np.hypot(*(t - m)) + 1e-6)
+            base_a = math.atan2(d[1], d[0])
+            for da in rng.uniform(-0.45, 0.45, int(rng.integers(2, 4))):
+                fl = S * rng.uniform(0.07, 0.13)
+                f0 = t - d * fl * 0.6
+                subs.append(np.array([f0, f0 + fl * np.array([math.cos(base_a + da), math.sin(base_a + da)])]))
+    if S >= 5:
+        subs.append(np.array([[x - 0.1 * S, y + 0.35], [x + 0.4 * S, y + 0.35]]))
+    body = np.array([[x - 0.48 * S, y + 0.5], [x - 0.48 * S + tilt * Hh, y - Hh], [x + 0.48 * S + tilt * Hh, y - Hh], [x + 0.48 * S, y + 0.5]])
+    return subs, body
+
+
+def fleck(x, y, s, rng):
+    """A tuft of grass between the bushes: two to four short strokes fanned up from one place. Returns subpaths."""
+    out = []
+    k = int(rng.integers(3, 6))
+    for a in np.sort(rng.uniform(-0.5, 0.5, k)):
+        a = -math.pi / 2 + a + rng.uniform(-0.08, 0.08)
+        ln = s * rng.uniform(0.45, 1.0) * (1 - 0.4 * abs(a + math.pi / 2))
+        b = np.array([x + (a + math.pi / 2) * 0.35 * s, y])
+        out.append(np.array([b, b + ln * np.array([math.cos(a), math.sin(a)])]))
+    return out
+
+
+def plain(yb, yh, front_trees, rng):
+    """The sage flat, from the belt's foot (yb, ragged, per column; yh its smoothed line, for the perspective) to the
+    sheet's foot: bushes, then the ground's stipple round them. Bushes are laid nearest first, each claiming the paper
+    its crown covers, so a farther bush or the ground's marks behind it are left out there; the rows of stipple and
+    fine level dashes run closest at the far edge and open towards the foot, broken into patches. Returns (bushes
+    [(subpaths, v, x, y, S, rabbit)], dashes [(row v, [(x0, y0, x1, y1), ...])])."""
+    claim = np.zeros((H * 4, W * 4), np.uint8)  # quarter-px mask of what is already drawn in front
+    for tx, ty, h, _ in front_trees:
+        tree_body(claim, tx, ty, h, grow=0.9)
+    patches = _wander(rng, (H, W), 120, 3)
+    fine = _wander(rng, (H, W), 14, 2)
+
+    def vv(x, y):
+        return float((y - yh[int(np.clip(x, 0, W - 1))]) / (H - yh[int(np.clip(x, 0, W - 1))]))
+
+    def size(v):
+        return SAGE_NEAR * (max(v, 0.0) + PLAIN_E) / (1 + PLAIN_E)
+
+    def free(poly, frac=0.25):
+        lo = poly.min(axis=0)
+        hi = poly.max(axis=0)
+        x0, y0 = int(lo[0] * 4) - 1, int(lo[1] * 4) - 1
+        x1, y1 = int(hi[0] * 4) + 2, int(hi[1] * 4) + 2
+        x0c, y0c = max(0, x0), max(0, y0)
+        x1c, y1c = min(W * 4, x1), min(H * 4, y1)
+        if x1c <= x0c or y1c <= y0c:
+            return False
+        reg = claim[y0c:y1c, x0c:x1c]
+        m = np.zeros_like(reg)
+        cv2.fillPoly(m, [np.round((poly * 4 - [x0c, y0c]) * 4).astype(np.int32).reshape(-1, 1, 2)], 1, shift=2)
+        a = int(m.sum())
+        return a > 0 and (reg & m).sum() <= frac * a
+
+    def take(poly):
+        cv2.fillPoly(claim, [np.round(poly * 16).astype(np.int32).reshape(-1, 1, 2)], 1, shift=2)
+
+    bushes = []
+    # candidate places, row by row from the far edge forward, each row as deep as its bushes
+    cands = []
+    v = 0.004
+    while v < 1.06:
+        S = size(v)
+        g = 3.1 - 1.1 * min(v, 1.0)  # bushes this many widths apart along a row (far: sparser for their size)
+        x = float(rng.uniform(0, g * S))
+        while x < W + S:
+            xi = int(np.clip(x, 0, W - 1))
+            y = yh[xi] + v * (H - yh[xi]) + rng.uniform(-0.3, 0.3) * S * 0.5
+            p = 0.45 + 0.55 * min(1.0, v / 0.3)  # thinner at the far edge (they merge with the ground there)
+            p *= float(sstep(0.2, 0.75, float(patches[min(H - 1, max(0, int(y))), xi]))) * 0.92 + 0.08  # stands and open ground
+            if y > yb[xi] + 0.6 and rng.random() < p:
+                cands.append((x + rng.uniform(-0.3, 0.3) * S, y, S * float(np.clip(rng.lognormal(-0.2, 0.42), 0.3, 1.45))))
+            x += g * S * rng.uniform(0.55, 1.45)
+        v += (0.55 + 0.3 * rng.random()) * S / (H - float(yh.mean())) * (0.62 if v < 0.15 else 1.0)
+    for x, y, S in sorted(cands, key=lambda c: -c[1]):  # nearest first
+        if x < -0.3 * S or x > W + 0.3 * S or y > H + 0.2 * S:
             continue
-        if any(abs(x - a) < 90 and abs(y - b) < 10 for a, b in pts):
+        v = vv(x, y)
+        rabbit = rng.random() < SAGE_RABBIT * (0.4 if v < 0.12 else 1.0)
+        subs, body = rabbitbrush(x, y, S * 0.8, rng) if rabbit else sage(x, y, S, rng)
+        if not free(body, 0.3):
             continue
-        pts.append((x, y))
-        ln = (7 + 12 * u) * rng.uniform(0.6, 1.4)
-        tilt = rng.uniform(-0.03, 0.03)
-        flats.append((np.array([[x, y], [x + 0.5 * ln, y + tilt * ln + rng.uniform(-0.15, 0.15)], [x + ln, y + tilt * ln]]), 0.7 + 0.3 * u))
-        if rng.random() < 0.4:  # a second mark under the first, shorter
-            x2 = x + rng.uniform(0.15, 0.6) * ln
-            flats.append((np.array([[x2, y + 1.8], [x2 + 0.45 * ln, y + 1.8]]), 0.65 + 0.3 * u))
-    return flats
+        take(body)
+        bushes.append((subs, v, x, y, S, "rabbit" if rabbit else "sage"))
+    # tufts of grass between them, smaller and more of them
+    v = 0.03
+    while v < 1.03:
+        S = size(v)
+        x = float(rng.uniform(0, 2.5 * S))
+        while x < W:
+            xi = int(np.clip(x, 0, W - 1))
+            y = yh[xi] + v * (H - yh[xi]) + rng.uniform(-0.3, 0.3) * S * 0.4
+            s_ = S * rng.uniform(0.14, 0.3)
+            if y > yb[xi] + 1.5 and y < H - 0.5 and s_ > 1.2 and rng.random() < 0.25 + 0.6 * float(patches[min(H - 1, int(y)), xi]):
+                if not claim[min(H * 4 - 1, int(y * 4)), min(W * 4 - 1, int(x * 4))] and not claim[min(H * 4 - 1, int((y - s_) * 4)), min(W * 4 - 1, int(x * 4))]:
+                    bushes.append((fleck(x, y, s_, rng), v, x, y, s_, "grass"))
+            x += S * rng.uniform(0.9, 3.2)
+        v += 0.5 * S / (H - float(yh.mean()))
+    # the ground: rows of stipple and short level dashes
+    rows = []
+    v = 0.0
+    wob = [_wander(rng, (1, W), 120, 2)[0] - 0.5, _wander(rng, (1, W), 40, 2)[0] - 0.5]
+    while v < 1.0:
+        sp = 1.75 + 6.2 * v ** 1.3
+        dash = []
+        x = float(rng.uniform(0, 3))
+        while x < W:
+            xi = int(np.clip(x, 0, W - 1))
+            L = (0.9 + 2.6 * v ** 1.15) * (rng.uniform(0.1, 0.4) if rng.random() < 0.3 else rng.uniform(0.55, 1.7))
+            gap = (2.6 + 10.0 * v ** 1.1) * rng.gamma(1.6, 1 / 1.6)
+            y = yh[xi] + v * (H - yh[xi]) + (0.8 + 2.5 * v) * wob[0][xi] + (0.4 + 0.8 * v) * wob[1][xi]
+            yi = int(np.clip(y, 0, H - 1))
+            dens = (0.25 + 0.95 * float(patches[yi, xi]) ** 1.3) * (0.55 + 0.6 * float(fine[yi, xi])) * (0.72 + 0.28 * min(1.0, v / 0.25))
+            if y > yb[xi] + 0.9 and y < H - 0.8 and rng.random() < min(1.0, dens):
+                tl = rng.uniform(-0.06, 0.06)
+                y += rng.uniform(-0.18, 0.18) * sp
+                x1 = min(W - 0.5, x + L)
+                ok = True
+                for px_, py_ in ((x, y), (0.5 * (x + x1), y), (x1, y)):
+                    if claim[min(H * 4 - 1, int(py_ * 4)), min(W * 4 - 1, int(px_ * 4))]:
+                        ok = False
+                        break
+                if ok:
+                    dash.append((x, y, x1, y + tl * L))
+                    if L < 0.6 and rng.random() < 0.3:  # a dot or two beside it
+                        for _ in range(int(rng.integers(1, 3))):
+                            dx_, dy_ = rng.uniform(0.9, 2.0), rng.uniform(-0.9, 0.9) * (0.5 + v)
+                            x2, y2 = x1 + dx_, y + dy_
+                            if x2 < W - 0.5 and not claim[min(H * 4 - 1, int(y2 * 4)), min(W * 4 - 1, int(x2 * 4))]:
+                                dash.append((x2, y2, x2 + 0.15, y2))
+                                x1 = x2 + 0.15
+            x += L + gap
+        rows.append((v, dash))
+        v += sp * rng.uniform(0.8, 1.2) / (H - float(yh.mean()))
+    return bushes, rows
 
 
 EDGE = 0.055  # the fade's depth at the sheet's sides, a share of its width
@@ -1066,6 +1463,17 @@ def fade_sides(strokes, sky, sky_d, far_w, rng):
 
     out = []
     for kind, p, w, t in strokes:
+        if isinstance(p, list):  # many marks in one record: each kept or left out whole, past its own stopping place
+            name = KINDS[kind]
+            subs = []
+            for sub in p:
+                q = np.array([[sub[0], sub[1]], [sub[2], sub[3]]]) if name in PAIRS else sub
+                f = F(q)
+                if f.min() > 1.0 or f.mean() > rng.uniform(0.1, 1.0) ** 0.7:
+                    subs.append(sub)
+            if subs:
+                out.append((kind, subs, w, t))
+            continue
         f = F(p)
         if f.min() > 1.0:
             out.append((kind, p, w, t))
@@ -1118,7 +1526,7 @@ def _rgb(hexc):
     return tuple(int(hexc[i : i + 2], 16) for i in (1, 3, 5))
 
 
-def render(strokes, sky=None, sky_d=None, css_w=1650, dpr=2, ss=3, until=None, ground=GROUND, ink=INK, tails=()):
+def render(strokes, sky=None, sky_d=None, css_w=1650, dpr=2, ss=2, until=None, ground=GROUND, ink=INK, tails=()):
     """The strokes as the page draws them, css_w x dpr device px wide."""
     px_w = css_w * dpr
     sc = px_w * ss / W
@@ -1131,7 +1539,11 @@ def render(strokes, sky=None, sky_d=None, css_w=1650, dpr=2, ss=3, until=None, g
             continue
         w = max(1, int(round(PENS[name] * weight * k)))
         a = round(alpha_of(name, weight), 2)
-        cv2.polylines(layers[a], [np.round(pts * sc * 16).astype(np.int32).reshape(-1, 1, 2)], False, 255, w, cv2.LINE_AA, shift=4)
+        if name in PAIRS:
+            polys = [np.array([[d_[0], d_[1]], [d_[2], d_[3]]]) for d_ in pts]
+        else:
+            polys = pts if isinstance(pts, list) else [pts]
+        cv2.polylines(layers[a], [np.round(q_ * sc * 16).astype(np.int32).reshape(-1, 1, 2) for q_ in polys], False, 255, w, cv2.LINE_AA, shift=4)
     for kind, poly, weight in tails:
         a = round(alpha_of(KINDS[kind], weight), 2)
         cv2.fillPoly(layers[a], [np.round(poly * sc * 16).astype(np.int32).reshape(-1, 1, 2)], 255, cv2.LINE_AA, shift=4)
@@ -1145,39 +1557,95 @@ def render(strokes, sky=None, sky_d=None, css_w=1650, dpr=2, ss=3, until=None, g
 
 
 def encode(strokes):
-    """range-pen.bin: the strokes in drawing order (the skyline is not in it: it is in the page's markup). Each:
+    """range-pen.bin: the strokes in drawing order (the skyline is not in it: it is in the page's markup). Each record:
     one byte kind (high four bits) and weight (low four: the pen's width is its kind's times WEIGHT_Q[0] +
-    WEIGHT_Q[1] x), one byte the number of points n, u16 when it starts (a share of the drawing's time, 65535 =
-    the end), u16 x, u16 y of its first point (UNIT to the sheet's width), then n - 1 steps of two signed bytes.
-    Little-endian (the rock's layout). Returns the bytes, the counts and the points."""
+    WEIGHT_Q[1] x), one byte n (one more than the number of two-byte entries after the header), u16 when it starts
+    (a share of the drawing's time, 65535 = the end), u16 x, u16 y of its first point (UNIT to the sheet's width),
+    then n - 1 entries of two signed bytes: a step to the next point, or (-128, -128), the pen lifting (the step
+    after it is made without ink). Records of a PAIRS kind are dashes, a pair of points each: the pen is down from
+    the first point of a pair to the second and lifted to the next pair, with no markers. Little-endian (the rock's
+    layout, with the lift added). Returns the bytes, the counts of marks by kind, the records and the points."""
     out = bytearray()
     counts = collections.Counter()
+    nbytes = collections.Counter()
+    records = 0
     points = 0
+
+    def u(pt):
+        return np.round(np.asarray(pt, np.float64) * UNIT / W).astype(np.int64)
+
+    def emit(kind, wq, t0, head, entries):
+        nonlocal out, records, points
+        if not entries:
+            return
+        nbytes[KINDS[kind]] += 8 + 2 * len(entries)
+        out += struct.pack("<BBHHH", (kind << 4) | wq, len(entries) + 1, int(round(t0 * 65535)), int(min(65535, max(0, head[0]))), int(min(65535, max(0, head[1]))))
+        for e in entries:
+            out += struct.pack("<bb", int(e[0]), int(e[1]))
+        records += 1
+        points += 1 + sum(1 for e in entries if not (e[0] == -128 and e[1] == -128))
+
+    def steps(a, b):
+        d = b - a
+        n = int(max(1, math.ceil(max(abs(int(d[0])), abs(int(d[1]))) / 127)))
+        prev, res = a, []
+        for j in range(1, n + 1):
+            nxt = a + np.round(d * j / n).astype(np.int64)
+            res.append(nxt - prev)
+            prev = nxt
+        return res
+
+    LIFT = (-128, -128)
     for kind, pts, weight, t0 in strokes:
-        p = simplify(pts, 0.08) if len(pts) > 2 else pts
-        q = np.round(p * UNIT / W).astype(np.int64)
-        full = [q[0]]
-        for i in range(1, len(q)):
-            dq = q[i] - full[-1]
-            n = int(max(1, math.ceil(max(abs(int(dq[0])), abs(int(dq[1]))) / 127)))
-            base = full[-1]
-            for j in range(1, n + 1):
-                full.append(base + np.round(dq * j / n).astype(np.int64))
-        full = [f for i, f in enumerate(full) if i == 0 or (f != full[i - 1]).any()]
-        if len(full) < 2:
-            continue
+        name = KINDS[kind]
         wq = int(min(15, max(0, round((weight - WEIGHT_Q[0]) / WEIGHT_Q[1]))))
-        for s in range(0, len(full) - 1, 254):
-            part = full[s : s + 255]
-            if len(part) < 2:
-                break
-            out += struct.pack("<BBHHH", (kind << 4) | wq, len(part), int(round(t0 * 65535)), int(min(65535, max(0, part[0][0]))), int(min(65535, max(0, part[0][1]))))
-            for i in range(1, len(part)):
-                dq = part[i] - part[i - 1]
-                out += struct.pack("<bb", int(dq[0]), int(dq[1]))
-            counts[KINDS[kind]] += 1
-            points += len(part)
-    return bytes(out), counts, points
+        if name in PAIRS:
+            head, ents, cur = None, [], None
+            for x0, y0, x1, y1 in pts:
+                a, b = u((x0, y0)), u((x1, y1))
+                if (b == a).all():
+                    b = a + [2, 0]
+                if head is not None and (len(ents) + 2 > 254 or np.abs(a - cur).max() > 127):
+                    emit(kind, wq, t0, head, ents)
+                    head = None
+                if head is None:
+                    head, ents = a, []
+                else:
+                    ents.append(tuple(a - cur))
+                ink = np.clip(b - a, -127, 127)  # a dash is one step (none is near that long)
+                ents.append(tuple(ink))
+                cur = a + ink
+                counts[name] += 1
+            emit(kind, wq, t0, head, ents)
+            continue
+        subs = pts if isinstance(pts, list) else [pts]
+        # every point as (units, lifted to it)
+        seq = []
+        for k_, sub in enumerate(subs):
+            sp = simplify(sub, 0.08) if len(sub) > 2 else sub
+            q = u(sp)
+            seq.append((q[0], k_ > 0))
+            for qq in q[1:]:
+                seq.append((qq, False))
+            counts[name] += 1
+        head, ents, cur = seq[0][0], [], seq[0][0]
+        for qq, lift in seq[1:]:
+            if not lift and (qq == cur).all():
+                continue
+            new = ([LIFT, tuple(st)] for st in steps(cur, qq)) if lift else ([tuple(st)] for st in steps(cur, qq))
+            add = [e for grp in new for e in grp]
+            if len(ents) + len(add) > 254:
+                emit(kind, wq, t0, head, ents)
+                ents = []
+                if lift:  # the next record starts where the pen comes down
+                    head, cur = qq, qq
+                    continue
+                head = cur
+            ents += add
+            cur = qq
+        emit(kind, wq, t0, head, ents)
+    log("pen: KB by kind " + ", ".join(f"{k} {v / 1024:.0f}" for k, v in nbytes.most_common()))
+    return bytes(out), counts, records, points
 
 
 def _path(p, close=False):
@@ -1196,7 +1664,7 @@ def main(argv=None) -> int:
     res = build()
     rec, strokes = res["rec"], res["strokes"]
     sk = [(K["skyline"], p, w, 0.0) for p, w in res["sky_pieces"]]
-    blob, counts, points = encode(strokes)
+    blob, counts, n_records, points = encode(strokes)
     counts["skyline"] = len(sk)
     # the skyline as the page's markup: pieces of one weight, left to right, then the two tails (closed shapes)
     sky_paths = [{"d": _path(simplify(p, 0.05)), "w": round(w, 3), "len": round(length(p), 2)} for p, w in res["sky_pieces"]]
@@ -1244,13 +1712,17 @@ def main(argv=None) -> int:
         "sky_y": [round(float(v), 1) for v in sky_y],
         "peaks": peaks,
         "counts": {k: counts.get(k, 0) for k in KINDS},
+        "counts_what": "marks of the pen by kind (a tree, a bush's stroke, a dash of the ground: one each); records hold many marks of a grouped kind, the pen lifted between them",
+        "grouped": list(GROUPED),
+        "pairs": list(PAIRS),
         "strokes": sum(counts.values()),
+        "records": n_records,
         "points": points,
         "bin": {"file": "range-pen.bin", "bytes": len(blob)},
         "checks": res["info"],
     }
     text = json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n"
-    log(f"pen: {record['strokes']} strokes ({dict(counts)}), {points} points; bin {len(blob) / 1024:.0f} KB, json {len(text.encode()) / 1024:.0f} KB; sun {sun_}")
+    log(f"pen: {record['strokes']} marks in {n_records} records ({dict(counts)}), {points} points; bin {len(blob) / 1024:.0f} KB, json {len(text.encode()) / 1024:.0f} KB; sun {sun_}")
     if not args.dry:
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "range-pen.bin").write_bytes(blob)

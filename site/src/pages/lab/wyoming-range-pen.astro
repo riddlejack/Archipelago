@@ -11,7 +11,7 @@ const photo = '/photos/wyoming-20250808-001';
 // the hour as the record has it ("14:00" -> "2 p.m.")
 const [hh, mm] = record.sun.local.split(':').map(Number);
 const hour = `${hh % 12 || 12}${mm ? `:${String(mm).padStart(2, '0')}` : ''} ${hh < 12 ? 'a.m.' : 'p.m.'}`;
-const sentence = `The Tetons as they stand from the ranch gate, drawn in code from the U.S. Geological Survey’s elevation model; the shading is the sun at ${hour} on August 10, 2025, as modelled.`;
+const sentence = `The Tetons as they stand from the ranch gate, drawn in code from the U.S. Geological Survey’s elevation model; the sage flat in front is drawn from my photographs. The shading is the sun at ${hour} on August 10, 2025, as modelled.`;
 ---
 <!doctype html>
 <html lang="en">
