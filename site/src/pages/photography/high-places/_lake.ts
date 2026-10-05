@@ -45,7 +45,7 @@ const ROOM = 'high-places';
 /** the picture grows from the opener's place to the whole window over this share of a screen of scroll */
 const GROW = 0.55;
 /** The stack builds by itself (lab/_high-places-still.ts, `auto`). Jack, October 5, 2026: a quick scroll must not rush the visitor past it; a scroll holds the page a moment while it plays. So: once the scene has the window (LOCK of a screen past that), wheel scrolling further
- *  down is held until the build is done; each held push hurries the build (three times its pace, so about 1.2 s at
+ *  down is held until the build is done; each held push hurries the build (1.6 times its pace, so about 2.3 s at
  *  the least and 4 s left alone). Never longer than LOCK_MAX_MS, and not at all until the scene's files are in.
  *  Scrolling by other means is not held: for that, over the last of the band (from FLOOR_SPAN + FLOOR_END of a screen
  *  before the stage starts to leave) the build is at least as far along as the scroll, so the stage always leaves as

@@ -78,7 +78,8 @@ const LEAD = 0.4; // `auto`: seconds of ripples alone before the average starts
 // to this power, so the first stops take about 0.3 s each and the finished photograph still eases in over a second
 const AUTO_S = 3.6;
 const AUTO_POW = 0.75;
-const HURRY = 3; // `auto`: how much faster the clock runs while the page says the visitor is pushing on...
+// (3 until Jack saw it, October 5, 2026, and found that scrolling hurried it too much)
+const HURRY = 1.6; // `auto`: how much faster the clock runs while the page says the visitor is pushing on...
 const HURRY_S = 0.15; // ...for this long after each push
 const HELD = 0.5; // the share of the scene that must be on screen before stillness counts
 const FEATHER_ROWS = 28; // rows at the top of the band (land, the same in every frame) where the canvas fades in
