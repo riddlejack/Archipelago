@@ -7,18 +7,19 @@
 //
 // Slots ([data-slot="<name>"]; empty and zero height unless noted, for drawn pieces mounted later):
 //   range        directly under the opener
-//   cast         between #ride and #water
-//   caterpillar  directly under the caterpillar photograph (holds the first version's caterpillar strip)
+//   cast         in #water, directly above the fishing row
+//   caterpillar  directly above the caterpillar photograph (holds the first version's caterpillar strip, the toy)
 //   sparks       between #water and #fire, inside the change of ground
 //   horse        the last part: the cut-out on black, with the frame it was cut from behind a toggle (_Horse.astro)
 import { visitDates, type RoomConfig, type RoomItem, type RoomSection } from '../../../components/room/room';
 import { content, type Photo, type Trip } from '../../../lib/content';
 import type { Oklch } from '../../../lib/ambient';
+import { DAY_GROUND } from './_day-ground';
 
 export const TITLE = 'Wyoming';
 export const HREF = '/photography/wyoming/';
-/** The rail's line under the title. The page does not name the ranch. */
-export const SUBLINE = 'A ranch below the Tetons';
+/** The rail's line under the title. The page may name the ranch (Jack approved it, October 5). */
+export const SUBLINE = 'Moosehead Ranch, below the Tetons';
 export const TRIP = 'wyoming';
 
 /**
@@ -30,7 +31,7 @@ export const TRIP = 'wyoming';
  * A new export of a frame is a new id: a swap is one line here.
  */
 export const PHOTO = {
-  IMG_3253: 'wyoming-20250811-021', // finished; a wrangler above the valley. Only 1,935 px wide (IMG_3276 is the same frame, 5,557 px, 3:2)
+  DSC_8633: 'wyoming-20250811-026', // finished; a wrangler above the valley: Jack's own full-resolution export (5,471 x 3,647; his Downloads/Untitled-8.jpg, October 5). Replaces IMG_3253 (wyoming-20250811-021, the same frame at 1,935 px)
   IMG_3241: 'wyoming-20250809-003', // finished; three riders toward Mount Moran
   DSC_8408: 'wyoming-20250809-015', // lr
   newflowersfield2: 'wyoming-20250811-025', // tif
@@ -91,8 +92,8 @@ export const STAND_INS: Readonly<Partial<Record<Frame, 'lr-preview' | 'camera' |
 };
 
 /** The room's cover (the homepage reads it) and its opener, Jack's pick as the strongest photograph of the set (October 5). */
-export const COVER = PHOTO.IMG_3253;
-export const OPENER = PHOTO.IMG_3253;
+export const COVER = PHOTO.DSC_8633;
+export const OPENER = PHOTO.DSC_8633;
 
 /** The named slots (see the head of this file). */
 export const SLOTS = {
@@ -118,30 +119,33 @@ const row = (...fs: Frame[]): RoomItem => ({ kind: 'row', cells: fs.map((f) => (
 const slot = (name: string): RoomItem => ({ kind: 'slot', name });
 
 const OPENING: RoomItem[] = [
-  full('IMG_3253'),
+  full('DSC_8633'),
   slot(SLOTS.range),
 ];
 
+// The order Jack asked for on his first look (October 5, evening): "Pointing the way" full width, the grove larger
+// (two to its row), the caterpillar toy above its photograph, the cast's slot above the fishing row.
 const RIDE: RoomItem[] = [
   full('IMG_3241'),
   row('DSC_8408', 'newflowersfield2'),
-  row('DSC_8470', 'JacksonPixelStretch', 'DSC_8680'),
+  full('JacksonPixelStretch'),
+  row('DSC_8470', 'DSC_8680'),
   full('IMG_3236'),
   row('DSC_8551', 'DSC_8630'),
   row('DSC_8454', 'DSC_8462'),
-  row('DSC_8440', 'DSC_8317', 'IMG_3309'),
-  row('DSC_8047', 'DSC_8028', 'DSC_8050'),
-  row('IMG_2360', 'DSC_8056'),
-  slot(SLOTS.cast),
+  row('DSC_8317', 'IMG_3309'),
+  row('IMG_2360', 'DSC_8440'),
+  row('DSC_8047', 'DSC_8028', 'DSC_8050', 'DSC_8056'),
 ];
 
 const WATER: RoomItem[] = [
   full('IMG_2375'),
   row('IMG_2382', 'IMG_2383'),
   row('DSC_8305', 'DSC_8188'),
+  slot(SLOTS.cast),
   row('jacksonlakefishing2', 'DSC_8152'),
-  full('IMG_3248'),
   slot(SLOTS.caterpillar),
+  full('IMG_3248'),
   row('busybee', 'DSC_8104'),
 ];
 
@@ -157,12 +161,12 @@ const HORSE_PART: RoomItem[] = [
 ];
 
 /**
- * The grounds. #ride and #water are pale (the room's day ground is the ride's dry sage and dust; the water's cooler
- * tint is laid over it while #water has the screen, _ground-tint.ts); #fire is dusk, the live ambient of its own
- * photographs held dark; the horse is on the cut-out's own black. Each change of ground is about half a screen.
+ * The grounds. The opener, #ride and #water are pale (the room's day ground, _day-ground.ts), and beside and between
+ * the photographs that ground takes, softly, the colours of the photographs in view (_ground-field.ts); #fire is
+ * dusk, the live ambient of its own photographs held dark; the horse is on the cut-out's own black. Each change of
+ * ground is about half a screen.
  */
-export const DAY_GROUND = { l: 0.952, maxC: 0.016, h: 104 };
-export const WATER_GROUND: Oklch = { l: 0.954, c: 0.012, h: 212 };
+export { DAY_GROUND };
 const HORSE_BLACK: Oklch = { l: 0.07, c: 0.008, h: 276 }; // rgb(1 1 3), the cut-out's corners
 const CHANGE_VH = 50;
 

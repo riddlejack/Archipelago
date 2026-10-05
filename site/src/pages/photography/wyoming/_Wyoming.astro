@@ -5,9 +5,11 @@
 // page's script is _page.ts (the water's tint, the caterpillar, the rail's sun path). Nothing generated covers or
 // stands behind a photograph. The first version is in _first/ (/lab/wyoming-first/).
 //
-// Empty named slots, zero height, for drawn pieces mounted later: range (under the opener), cast (between #ride and
-// #water), sparks (inside the change of ground before #fire). The caterpillar slot holds the first version's
-// caterpillar strip (lab/_wyoming-caterpillar.ts), without its title.
+// The opener stands alone on the first screen, as Abisko's does (Jack, October 5: the mountain is drawn only after the scroll leaves the first screen): its photograph's block is a full screen tall, so the
+// range drawn in pen (the range slot) comes only as the visitor scrolls, and starts drawing as it comes on screen.
+// Empty named slots, zero height, for drawn pieces mounted later: cast (in #water, above the fishing row), sparks
+// (inside the change of ground before #fire). The caterpillar slot, above the caterpillar photograph, holds the first
+// version's caterpillar strip (lab/_wyoming-caterpillar.ts), without its title.
 import Room from '../../../components/room/Room.astro';
 import { groundPalette } from '../../../components/room/room';
 import WyomingRangePen from '../../lab/_WyomingRangePen.astro';
@@ -123,6 +125,13 @@ const times = Object.fromEntries(
       overflow: hidden;
       clip-path: inset(50%);
       white-space: nowrap;
+    }
+  }
+  /* The opener stands alone: its block fills the first screen, the photograph at its top (as Abisko's), so nothing
+     below it shows until the visitor scrolls. */
+  @media (min-width: 960px) {
+    .room[data-room='wyoming'] #opener > .photo:first-of-type {
+      min-height: 100vh;
     }
   }
   /* The range, drawn (a study): on the column's edges, a little air above and below it. */

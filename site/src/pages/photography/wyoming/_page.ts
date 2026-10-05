@@ -1,20 +1,19 @@
-// The Wyoming page's own script (_Wyoming.astro): the water's tint over the day ground, the caterpillar's strip in its
-// slot, and the rail's sun path. Nothing here is driven by the scroll.
+// The Wyoming page's own script (_Wyoming.astro): the living ground of the day part (_ground-field.ts), the caterpillar's
+// strip in its slot, and the rail's sun path. Nothing here is driven by the scroll.
 //
 // The sun path (lab/_wyoming-day.ts, the first version's rail drawing) is shown at the hour of the photograph the rail's
 // caption names, and changes only when that photograph changes (and has stayed named for a moment, so a fling past a
 // row does not walk the sun through every frame in it). With no photograph named it holds where it is.
 // Debug: ?day=0 leaves the sun path out; ?cat=0 leaves the caterpillar out (and the caterpillar's own, see its module).
 import { createCaterpillar } from '../../lab/_wyoming-caterpillar';
-import { mountGroundTint } from './_ground-tint';
-import { WATER_GROUND } from './_room';
+import { mountGroundField } from './_ground-field';
 
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
 const SETTLE_MS = 450;
 
 export function mountWyoming(): void {
   const q = new URLSearchParams(location.search);
-  mountGroundTint('wyoming', WATER_GROUND);
+  mountGroundField('wyoming');
 
   const cat = document.querySelector<HTMLElement>('[data-slot="caterpillar"]');
   if (cat && q.get('cat') !== '0') createCaterpillar(cat, { title: false });
