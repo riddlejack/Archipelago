@@ -1,0 +1,425 @@
+// The lake act in the room (#hallstatt and #hallstatt-february): the two lab pieces set into the page.
+//
+// 1. Hold still (lab/_high-places-still.ts) in its band (_HoldStill.astro). From 960 px, with motion:
+//    - The hand-off from the opening photograph. The scene's picture is that photograph's own, in the same crop.
+//      The stage's ground is the photograph's own file. At the top of the page the stage is not shown and the scene
+//      rests (held at its finished photograph, drawing nothing). As soon as the page moves the stage is shown,
+//      exactly over the photograph and looking exactly like it, and the scene is let go: its frames come in over
+//      the photograph in half a second, rippling. Over the first GROW of a screen of scroll the picture grows from
+//      the photograph's place in the column to the whole window (a transform anchored to the page: the same going
+//      down and coming back). Back at the top the frames go out the same way and the stage is put away. One
+//      picture on screen the whole way. (Measured at 2000 x 1200, 2x: the stage's ground against the photograph
+//      under it differs by 5 levels on average, the resampling of one file drawn two ways; nothing is cut.)
+//    - The rail. Its lines other than the room's title fade over the first tenth of a screen, before the picture
+//      reaches them. The title stays: the room's pale ink left of the picture's edge and the scene's black right of
+//      it, cut at the edge itself as it passes under the letters (--hp-split). When the stage starts to leave it
+//      fades, and the whole rail comes back as one piece, in the water's ink, once the stage's foot has left the
+//      top of the window. The same in reverse.
+//    - The scene's title: up once the scene has the window, for TITLE_ON of a screen of scroll, then gone, and the
+//      lake has the window to itself for the rest of the band. It stays at least HOLD_MS once it has come up,
+//      whatever the scroll (a fling): on the scene while its place there is in the window, then at the top of the
+//      column on a card (as Abisko's "Click the ice"), then it fades. The water's own title (_WaterCall.astro), which
+//      stands in the page, is held the same way when it is flung past.
+//    From 960 px under reduced motion the scene is the finished photograph: it comes in over the opener by opacity
+//    over FADE_IN of a screen, nothing grows, the rest is the same. Below 960 px it is a block in the page.
+// 2. The water ground (lab/_high-places-water.ts), mounted once on the room for both sections: from the band's foot
+//    to the foot of February (`range`), the room's real photographs, clips, links and controls as what does not
+//    ring, every block of type the room sets on it given the water's ink, and its last FOOT_FADE px going out
+//    into the room's own ground. What stands at its head is the Hold still scene, so that is what it mirrors there:
+//    the frames' own colours (_still-mirror.json, made by _still-mirror.py with the record's own functions), which
+//    is what the visitor sees at the scene's foot on the way down, not the finished photograph's gold and teal.
+//    Where the scene is the finished photograph (reduced motion, below 960 px) it mirrors that, from the record. Nothing of it is under the stage while that covers the window (its box is below
+//    the window then, and the module draws nothing off screen).
+//
+// No layout is read in a scroll handler: the places are read once after each change of layout (read()), and each
+// frame works from the scroll position alone. Debug: the lab pieces' own (?still=, ?water=, ?tier=, ?at=);
+// window.__lake holds the two handles and state().
+import { STILL, anchor, mount as mountStill, type StillHandle } from '../../lab/_high-places-still';
+import { mount as mountWater, type WaterHandle } from '../../lab/_high-places-water';
+import { registerRoomLayer, type LayerHosts } from '../../../components/room/layers';
+import stillMirror from './_still-mirror.json';
+
+const ROOM = 'high-places';
+/** the picture grows from the opener's place to the whole window over this share of a screen of scroll */
+const GROW = 0.55;
+/** reduced motion: the finished photograph comes in over the opener over this share of a screen */
+const FADE_IN = 0.12;
+/** the scene's title: its way in, its stay and its way out, in screens of scroll from the scene having the window */
+const TITLE_IN = 0.05;
+const TITLE_ON = 0.5;
+const TITLE_OUT = 0.08;
+/** once it has come up it stays at least this long, then goes in FADE_MS */
+const HOLD_MS = 1800;
+const FADE_MS = 400;
+/** where a held title stands, px from the window's top */
+const HELD_TOP = 30;
+/** The lit mountainside the scene's title stands on, right of the rail and left of the church tower, ends at this
+ *  row of the picture (image px of 2264: below it are the village's roofs and trees, where black does not hold;
+ *  measured on frame 1 and on the finished photograph, the darker of the two, for windows from 960 x 700 to
+ *  2560 x 1300). The title is fitted above it: moved up first (never above TITLE_TOP_MIN), then its lines set
+ *  smaller (never under LINES_MIN of their size). */
+const SAFE_ROW = 760;
+const TITLE_TOP_MIN = 28;
+const LINES_MIN = 0.7;
+/** the rail's lines are away within this share of a screen; the room's title fades over EXIT as the stage leaves */
+const RAIL_OUT = 0.085;
+const EXIT = 0.06;
+/** the rail comes back over this many px of scroll once the stage's foot is CLEAR px above the title */
+const BACK = 36;
+const CLEAR = 6;
+/** the scene's frames come in over the photograph in this long (the transition in _HoldStill.astro, and the scene's
+ *  own release); back at the top, the stage is put away HIDE_MS after they have started to go */
+const IN_MS = 500;
+const HIDE_MS = 600;
+/** the water goes out into the room's own ground over its last px */
+const FOOT_FADE = 110;
+
+/** every block of type the room sets on the water: each takes its ink from the water under it */
+const ON_WATER = ['.visit__label', '.hs__kicker', '.hs__title', '.story-text p', '.lline__line', '.lline__how', '.hp-call__draft', '.hp-call__title', '.hp-call__line', '.photo__caption', '.hp-pic__sig'];
+const TYPE = ['.rail__title', '.hp-rail__places', '.hp-rail__parts li', '.rail__now', ...ON_WATER.map((s) => `:is(#hallstatt, #hallstatt-february) ${s}`)].join(', ');
+/** what hides the water wholly: the photographs' own frames */
+const COVERS = '[data-photo] .photo__frame, .hp-pic__frame, [data-water-cover]';
+
+const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+const smooth = (x: number) => {
+  const t = clamp01(x);
+  return t * t * (3 - 2 * t);
+};
+
+function start(hosts: LayerHosts) {
+  const room = hosts.room;
+  const q = <T extends HTMLElement>(sel: string, from: ParentNode = room) => from.querySelector<T>(sel);
+  const band = q('[data-hold]');
+  const feb = q('#hallstatt-february');
+  if (!band || !feb) return null;
+  const pin = q('[data-hold-pin]', band)!;
+  const frameEl = q('.still__frame', band)!;
+  const stage = q('.still', band)!;
+  const over = q('[data-still-over]', band)!;
+  const title = q('[data-still-title]', over)!;
+  const footEl = q('[data-water-photo]', band);
+  const call = q('[data-water-call]');
+  const callIn = call ? q('[data-call-in]', call) : null;
+  const opener = q('#hallstatt > figure[data-photo] .photo__frame');
+  const openerImg = opener?.querySelector('img') ?? null;
+  const rail = q('.rail');
+  const railTitle = rail ? q('.rail__title', rail) : null;
+  if (!opener) return null;
+
+  const wide = matchMedia('(min-width: 960px)');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+
+  // --- writes, each only when its value changes ---------------------------------------------------------------
+  const last = new Map<string, string>();
+  const put = (el: HTMLElement, key: string, name: string, value: string) => {
+    if (last.get(key) === value) return;
+    last.set(key, value);
+    if (name.startsWith('--')) value ? el.style.setProperty(name, value) : el.style.removeProperty(name);
+    else (el.style as unknown as Record<string, string>)[name] = value;
+  };
+  const flag = (el: HTMLElement, name: string, on: boolean) => {
+    if (el.hasAttribute(name) !== on) el.toggleAttribute(name, on);
+  };
+  const num = (x: number) => (x >= 0.999 ? '' : x <= 0.001 ? '0' : x.toFixed(3));
+
+  // --- the places, read after each change of layout --------------------------------------------------------------
+  type Mode = 'live' | 'fade' | 'flat';
+  let mode: Mode = 'flat';
+  let dirty = true;
+  let vh = 0;
+  let bandTop = 0;
+  let foot = 0; // page y of the band's foot: where the water begins
+  let pinEnd = 0; // the scroll at which the stage starts to leave
+  let whole = 0; // the scroll at which the scene has the window
+  let tIn = 0; // the title is fully up
+  let tOut = 0; // and starts to go
+  /** the opener's picture and the scene's at rest (cover-fitted to the window), in the pinned stage's own frame */
+  let O = { x: 0, y: 0, w: 1 };
+  let F = { x: 0, y: 0, w: 1, h: 1 };
+  /** the room's title in the window: its box's left and right, its top */
+  let tl = 0;
+  let tr = 0;
+  let tt = 0;
+  /** the scene's title: its top in the stage's frame, and its height */
+  let titleTop = 0;
+  let titleH = 0;
+  /** the water's own title, in the page: its top, and its heading's top and foot (page y) */
+  let callTop = 0;
+  let callHead = [0, 0];
+
+  const read = () => {
+    dirty = false;
+    const was = mode;
+    mode = !wide.matches ? 'flat' : reduce.matches ? 'fade' : 'live';
+    band.dataset.hold = mode;
+    // what the water mirrors at its head: the scene's frames where it ripples, the finished photograph where the
+    // scene is that photograph (reduced motion, below 960 px)
+    const mirror = mode === 'live' ? 'hold-still' : (pin.dataset.roomPhoto ?? 'hold-still');
+    if (footEl && footEl.dataset.waterPhoto !== mirror) {
+      footEl.dataset.waterPhoto = mirror;
+      water?.measure();
+    }
+    if (mode !== was) {
+      // every inline value belongs to the mode that set it
+      for (const [key] of last) last.delete(key);
+      stage.style.transform = '';
+      frameEl.style.opacity = '';
+      for (const name of ['--hp-vw', '--hp-opener', '--hp-fx', '--hp-fy', '--hp-fw', '--hp-fh']) band.style.removeProperty(name);
+      over.style.removeProperty('--hp-title-o');
+      over.style.removeProperty('--hp-title-top');
+      over.style.removeProperty('--hp-fit');
+      rail?.style.removeProperty('--hp-rail-o');
+      railTitle?.style.removeProperty('--hp-split');
+      railTitle?.style.removeProperty('--hp-title-a');
+      flag(title, 'data-held', false);
+      flag(band, 'data-lift', false);
+      if (call && callIn) {
+        flag(callIn, 'data-held', false);
+        flag(call, 'data-lift', false);
+        callIn.style.removeProperty('--hp-call-o');
+        call.style.minHeight = '';
+      }
+      flag(band, 'data-on', false);
+      flag(band, 'data-in', false);
+      shown = false;
+    }
+    if (mode === 'flat') {
+      stage.style.backgroundImage = '';
+      return;
+    }
+    // the stage's ground: the opening photograph's own file, once the browser has chosen it
+    if (openerImg?.currentSrc) put(stage, 'ground', 'backgroundImage', `url("${openerImg.currentSrc}")`);
+    const y = window.scrollY;
+    const vw = room.clientWidth;
+    vh = window.innerHeight;
+    const o = opener.getBoundingClientRect();
+    const s = Math.max(vw / STILL.w, vh / STILL.h);
+    const at = anchor(vw / vh);
+    F = { w: STILL.w * s, h: STILL.h * s, x: (vw - STILL.w * s) * at.x, y: (vh - STILL.h * s) * at.y };
+    put(band, 'vw', '--hp-vw', `${vw}px`);
+    put(band, 'opener', '--hp-opener', `${o.height.toFixed(2)}px`);
+    put(band, 'fx', '--hp-fx', `${F.x.toFixed(2)}px`);
+    put(band, 'fy', '--hp-fy', `${F.y.toFixed(2)}px`);
+    put(band, 'fw', '--hp-fw', `${F.w.toFixed(2)}px`);
+    put(band, 'fh', '--hp-fh', `${F.h.toFixed(2)}px`);
+    // (the band's own box, now that it has the photograph's height)
+    const b = band.getBoundingClientRect();
+    const p = pin.getBoundingClientRect();
+    bandTop = b.top + y;
+    foot = b.bottom + y;
+    pinEnd = foot - vh;
+    O = { x: o.left - p.left, y: o.top + y - bandTop, w: o.width };
+    whole = bandTop + (mode === 'live' ? GROW : FADE_IN) * vh;
+    tIn = whole + TITLE_IN * vh;
+    tOut = tIn + TITLE_ON * vh;
+    if (railTitle) {
+      const r = railTitle.getBoundingClientRect();
+      tl = r.left - p.left;
+      tr = r.right - p.left;
+      tt = Math.max(0, Math.min(r.top, vh));
+    }
+    if (!title.hasAttribute('data-held')) {
+      fit(F.y + SAFE_ROW * s - 8);
+      titleTop = title.offsetTop;
+      titleH = title.offsetHeight;
+    }
+    if (call && callIn && !callIn.hasAttribute('data-held')) {
+      // (its block keeps its height while the title is held out of it)
+      call.style.minHeight = '';
+      const c = callIn.getBoundingClientRect();
+      const hd = (callIn.querySelector('h2') ?? callIn).getBoundingClientRect();
+      callTop = c.top + y;
+      callHead = [hd.top + y, hd.bottom + y];
+      call.style.minHeight = `${call.offsetHeight}px`;
+    }
+  };
+  /** The scene's title above `safe` (px from the stage's top): at the lab's place and size where it fits there. */
+  const fit = (safe: number) => {
+    over.style.removeProperty('--hp-title-top');
+    over.style.removeProperty('--hp-fit');
+    let h = title.offsetHeight;
+    if (title.offsetTop + h <= safe) return;
+    let k = 1;
+    while (TITLE_TOP_MIN + h > safe && k > LINES_MIN + 0.001) {
+      k = Math.max(LINES_MIN, k - 0.04);
+      over.style.setProperty('--hp-fit', k.toFixed(2));
+      h = title.offsetHeight;
+    }
+    over.style.setProperty('--hp-title-top', `${Math.max(TITLE_TOP_MIN, Math.floor(safe - h))}px`);
+  };
+
+  // --- the scene -----------------------------------------------------------------------------------------------------
+  let water: WaterHandle | null = null;
+  let still: StillHandle | null = null;
+  let shown = false; // the scene is shown (the page has left the top)
+  let shownAt = -1e9; // when it last was (its frames, and its title with them, take IN_MS to come in)
+  let hideT = 0;
+  const show = (on: boolean) => {
+    if (on === shown) return;
+    shown = on;
+    clearTimeout(hideT);
+    if (on) {
+      shownAt = performance.now();
+      flag(band, 'data-on', true);
+      flag(band, 'data-in', true);
+      still?.glass(false);
+    } else {
+      // back at the top: the frames go out over the photograph's own file, the scene rests, and the stage is put away
+      flag(band, 'data-in', false);
+      still?.glass(true);
+      hideT = window.setTimeout(() => !shown && flag(band, 'data-on', false), mode === 'live' ? HIDE_MS : 0);
+    }
+  };
+
+  // --- the scene's title: its hold ----------------------------------------------------------------------------------
+  let armed = true;
+  let holdUntil = -1;
+  let callArmed = true;
+  let callUntil = -1;
+  let raf = 0;
+  const tick = () => {
+    raf = 0;
+    apply(window.scrollY, performance.now());
+  };
+
+  const apply = (y: number, now: number) => {
+    if (dirty) read();
+    if (mode === 'flat') return;
+    const yy = y - bandTop;
+    show(yy > 0.5);
+
+    // the scene's place: from the opener's to the window's
+    let edge = F.x; // the picture's left edge in the window
+    if (mode === 'live') {
+      const e = smooth(yy / (GROW * vh));
+      if (e >= 1) put(stage, 'transform', 'transform', '');
+      else {
+        const w = O.w + (F.w - O.w) * e;
+        const ry = O.y + (F.y - O.y) * e;
+        edge = O.x + (F.x - O.x) * e;
+        put(stage, 'transform', 'transform', `translate3d(${(edge - F.x).toFixed(2)}px,${(ry - F.y).toFixed(2)}px,0) scale(${(w / F.w).toFixed(5)})`);
+      }
+    } else put(frameEl, 'opacity', 'opacity', num(smooth(yy / (FADE_IN * vh))));
+
+    // the rail: its lines away while the scene has the window, back as one piece once its foot has left
+    const onWater = y >= foot - tt;
+    const back = smooth((y - (foot - tt + CLEAR)) / BACK);
+    if (rail) put(rail, 'rail', '--hp-rail-o', num(Math.max(1 - smooth(yy / (RAIL_OUT * vh)), back)));
+    if (railTitle) {
+      const leaving = 1 - smooth((y - pinEnd) / (EXIT * vh));
+      let split = '';
+      let a = 1;
+      if (onWater) a = back;
+      else if (mode === 'live') {
+        // the room's ink left of the picture's edge, the scene's right of it
+        const x = Math.min(tr - tl, Math.max(0, edge - tl));
+        split = x >= tr - tl - 0.5 ? '' : `${x.toFixed(1)}px`;
+        a = leaving;
+      } else {
+        // the photograph comes in over the title's ground: the title is away while it does, then in the scene's ink
+        const f = yy / (FADE_IN * vh);
+        split = f < 0.5 ? '' : '0px';
+        a = Math.max(1 - smooth(f / 0.4), smooth((f - 0.6) / 0.4)) * leaving;
+      }
+      put(railTitle, 'split', '--hp-split', split);
+      put(railTitle, 'title-a', '--hp-title-a', num(a));
+    }
+
+    // the scene's title
+    const T = smooth((y - whole) / (TITLE_IN * vh)) * (1 - smooth((y - tOut) / (TITLE_OUT * vh)));
+    if (y < whole) armed = true;
+    else if (armed && (T >= 0.95 || y >= tIn) && y < foot) {
+      armed = false;
+      // (from when it can be read: on a fling from the very top the scene is still coming in)
+      holdUntil = Math.max(now, shownAt + IN_MS) + HOLD_MS;
+    }
+    let o = T;
+    const timed = y > tOut && now < holdUntil + FADE_MS;
+    if (timed) o = now < holdUntil ? 1 : Math.max(T, 1 - smooth((now - holdUntil) / FADE_MS));
+    put(over, 'title-o', '--hp-title-o', o <= 0.001 ? '' : o >= 0.999 ? '1' : o.toFixed(3));
+    // held: its own place on the scene has gone up past the top of the column
+    const held = timed && o > 0.001 && titleTop + Math.min(0, pinEnd - y) < HELD_TOP;
+    flag(title, 'data-held', held);
+    flag(band, 'data-lift', held);
+
+    // the water's own title stands in the page; flung past before it has been on screen HOLD_MS, it is held at the
+    // top of the column for the rest of that time (under the scene's title, if a long fling has both held at once)
+    let callTimed = false;
+    if (call && callIn) {
+      if (y + vh < callTop) callArmed = true;
+      else if (callArmed && y + vh >= callHead[1] && y <= callHead[0] - HELD_TOP) {
+        callArmed = false;
+        callUntil = now + HOLD_MS;
+      }
+      callTimed = y > callTop - HELD_TOP && now < callUntil + FADE_MS;
+      // (it takes its held place once, under the scene's title if that is held there then, and keeps it)
+      if (callTimed && !callIn.hasAttribute('data-held')) callIn.style.setProperty('--hp-held-top', `${held ? HELD_TOP + titleH + 54 : HELD_TOP}px`);
+      flag(callIn, 'data-held', callTimed);
+      flag(call, 'data-lift', callTimed);
+      put(callIn, 'call-o', '--hp-call-o', callTimed && now >= callUntil ? (1 - smooth((now - callUntil) / FADE_MS)).toFixed(3) : '');
+    }
+    if ((timed || callTimed) && !raf) raf = requestAnimationFrame(tick);
+  };
+
+  // --- mounting ----------------------------------------------------------------------------------------------------------
+  const relayout = () => {
+    dirty = true;
+    if (!raf) raf = requestAnimationFrame(tick);
+  };
+  (window as unknown as { __lake: Record<string, unknown> }).__lake = {
+    get still() {
+      return still;
+    },
+    get water() {
+      return water;
+    },
+    state: () => ({ mode, shown, vh, bandTop, foot, pinEnd, whole, tIn, tOut, tOutEnd: tOut + TITLE_OUT * vh, O, F, title: { tl, tr, tt }, titleTop, armed, holding: performance.now() < holdUntil, held: title.hasAttribute('data-held') }),
+  };
+  read();
+  armed = window.scrollY < whole;
+  callArmed = mode !== 'flat' && window.scrollY + vh < callTop;
+  water = mountWater(room, {
+    feedGovernor: true,
+    type: TYPE,
+    covers: COVERS,
+    fadeBottom: FOOT_FADE,
+    fadeVar: '--water-o',
+    records: { 'hold-still': stillMirror },
+    range: (hr) => [band.getBoundingClientRect().bottom - hr.top, feb.getBoundingClientRect().bottom - hr.top],
+  });
+  // the scene, once the opening photograph itself is in (it is the first thing the visitor sees; the scene's own
+  // first image is nearly as large)
+  const mountScene = () => {
+    if (still) return;
+    relayout();
+    still = mountStill(stage, { over, vars: pin });
+    if (mode !== 'flat' && !shown) still.glass(true);
+  };
+  if (!openerImg || (openerImg.complete && openerImg.naturalWidth)) mountScene();
+  else {
+    openerImg.addEventListener('load', mountScene, { once: true });
+    openerImg.addEventListener('error', mountScene, { once: true });
+    window.setTimeout(mountScene, 2500);
+  }
+
+  window.addEventListener('resize', relayout, { passive: true });
+  window.addEventListener('load', relayout);
+  wide.addEventListener('change', relayout);
+  reduce.addEventListener('change', relayout);
+  const column = room.querySelector('.scroll');
+  if (column && 'ResizeObserver' in window) new ResizeObserver(relayout).observe(column);
+  // (the scene says where the church tower stands in its box by custom properties on the pin: the title is fitted again)
+  new MutationObserver(relayout).observe(pin, { attributes: true, attributeFilter: ['style'] });
+
+  return apply;
+}
+
+let apply: ((y: number, now: number) => void) | null = null;
+registerRoomLayer(ROOM, {
+  mount(hosts) {
+    apply = start(hosts);
+  },
+  frame(st) {
+    apply?.(st.scrollY, st.now);
+  },
+});

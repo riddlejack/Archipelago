@@ -1,0 +1,185 @@
+---
+// Hold still, in the room (the `hold-still` slot, straight under the opening photograph): the lab's scene
+// (lab/_HighPlacesStill.astro, lab/_high-places-still.ts) in a band the page scrolls through. Markup and styles;
+// _lake.ts moves it.
+//
+// From 960 px, with motion: the band lies over the opening photograph and runs 2.2 screens past its foot. Its
+// stage is pinned to the window from the top of the page, the whole window wide (over the rail's column too).
+//   - The hand-off. The scene's picture is the opening photograph's own (the same crop, 3600 x 2264). At the top
+//     of the page the stage is not shown. When the page moves it stands exactly over the photograph, showing the
+//     photograph's own file (its background); the scene's frames come in over that in half a second, rippling,
+//     and the picture grows out of the column until it fills the window (GROW in _lake.ts). So there is one
+//     picture on screen the whole way, never two, and no cut from the photograph's edit to the frames' own colour.
+//   - The title stands once the scene has the window, right of the rail's column on the lit mountainside, and
+//     goes with the scroll; after it the lake has the window to itself for the rest of the band.
+//   - Then the stage leaves with the page, and the water ground comes up under its foot.
+// From 960 px under reduced motion: the same band, shorter; the scene is the finished photograph and comes in
+// over the opener by opacity alone. Below 960 px: the scene is a block of its own, one screen high, as its lab.
+//
+// The words are drafts for Jack and are shown in a local build only (the name stays).
+import HighPlacesStill from '../../lab/_HighPlacesStill.astro';
+import { STILL } from '../../lab/_high-places-still';
+import { buildMode } from '../../../lib/content';
+import { PHOTO, SLOTS } from './_room';
+
+const local = buildMode(process.env.PUBLISH) === 'local';
+const LINES = [
+  'These are the 68 frames I took standing in the lake, a quarter of a second each.',
+  'Stop moving and they average, the way I stacked them. The water goes to glass.',
+];
+/** where the scene is the still photograph, the second line would promise what does not happen: this one is true */
+const STILL_LINE = 'Here they are averaged, the way I stacked them. The water has gone to glass.';
+---
+
+<div class="hp-slot hp-hold" data-slot={SLOTS.holdStill} data-hold style={`--hp-ar:${(STILL.w / STILL.h).toFixed(5)}`}>
+  <div class="hp-hold__pin" data-hold-pin data-room-photo={PHOTO.stack}>
+    <HighPlacesStill beside lines={local ? LINES : []} stillLine={local ? STILL_LINE : undefined} draft={local} />
+  </div>
+  {/* the stage where it rests at the band's foot: the water mirrors the scene from here (lab/_high-places-water.ts,
+      from the scene's own record, _still-mirror.json) */}
+  <div class="hp-hold__foot" data-water-photo="hold-still" aria-hidden="true"></div>
+</div>
+
+<style is:global>
+  .room[data-room='high-places'] .hp-hold {
+    pointer-events: none;
+  }
+  .room[data-room='high-places'] .hp-hold__pin {
+    position: relative;
+  }
+  .room[data-room='high-places'] .hp-hold__foot {
+    position: absolute;
+    inset: 0;
+  }
+
+  @media (min-width: 960px) {
+    .room[data-room='high-places'] .visit > .hp-hold {
+      /* the opening photograph's height (the column's width at the picture's shape); _lake.ts sets it in px */
+      --hp-opener: calc((100vw - var(--rail)) / var(--hp-ar));
+      /* how far the band runs past the photograph's foot */
+      --hp-run: 220vh;
+      margin-top: calc(-1 * var(--hp-opener));
+      height: calc(var(--hp-opener) + 12px + var(--hp-run));
+    }
+    .room[data-room='high-places'] .visit > .hp-hold[data-lift] {
+      z-index: 2;
+    }
+    .room[data-room='high-places'] .hp-hold__pin {
+      position: sticky;
+      top: 0;
+      width: var(--hp-vw, 100vw);
+      height: 100vh;
+      margin-left: calc(-1 * var(--rail));
+    }
+    .room[data-room='high-places'] .hp-hold__foot {
+      inset: auto auto 0 calc(-1 * var(--rail));
+      width: var(--hp-vw, 100vw);
+      height: 100vh;
+    }
+    /* the scene's frame is the window; the scene itself is the whole picture, cover-fitted to the window, so it can
+       be drawn smaller (in the opener's place) with nothing cut off. Not shown until _lake.ts says so. */
+    .room[data-room='high-places'] .hp-hold .still__frame {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      visibility: hidden;
+    }
+    .room[data-room='high-places'] .hp-hold[data-on] .still__frame {
+      visibility: visible;
+    }
+    .room[data-room='high-places'] .hp-hold .still {
+      position: absolute;
+      left: var(--hp-fx, 0px);
+      top: var(--hp-fy, 0px);
+      width: var(--hp-fw, 100%);
+      height: var(--hp-fh, 100%);
+      min-height: 0;
+      /* the opening photograph's own file (_lake.ts), under the scene's pictures */
+      background-size: cover;
+      background-position: var(--still-position);
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+    /* the scene's own pictures come in over the photograph on their own clock, and go the same way at the top */
+    .room[data-room='high-places'] .hp-hold[data-hold='live'] .still__layers {
+      opacity: 0;
+      transition: opacity 500ms ease;
+    }
+    .room[data-room='high-places'] .hp-hold[data-hold='live'][data-in] .still__layers {
+      opacity: 1;
+    }
+    /* the words: in the window's own frame, right of the rail's column (the room's title keeps the left edge),
+       the counter on its strip of pale water at the left; shown by _lake.ts once the scene has the window */
+    .room[data-room='high-places'] .hp-hold .still__over {
+      --still-title-left: calc(var(--rail) + 24px);
+      /* the lab's own top, unless _lake.ts has had to move the title up to keep it on the lit mountainside */
+      --still-title-top: var(--hp-title-top, clamp(40px, 8vh, 100px));
+      opacity: var(--hp-title-o, 0);
+    }
+    .room[data-room='high-places'] .hp-hold .still__say {
+      font-size: calc(clamp(18px, 1.45vw, 22px) * var(--hp-fit, 1));
+    }
+    .room[data-room='high-places'] .hp-hold .still__title {
+      max-width: min(var(--still-title-max, 560px), calc(var(--still-tower, 100%) + var(--hp-fx, 0px) - var(--still-title-left) - 24px));
+    }
+    /* the name at the lab's size where there is room for it before the church tower, smaller where there is not */
+    .room[data-room='high-places'] .hp-hold .still__name {
+      font-size: min(clamp(60px, 6.4vw, 104px), calc((var(--still-tower, 100vw) + var(--hp-fx, 0px) - var(--still-title-left) - 24px) / 4.25));
+    }
+    .room[data-room='high-places'] .hp-hold .still__count {
+      top: calc(var(--still-shore, 62%) + var(--hp-fy, 0px));
+    }
+    /* Held (the visitor flung on before the title's hold had run, _lake.ts): at the top of the column, on a clean
+       card of the water's own pale, fitted to its lines, as Abisko's held "Click the ice". In its own place over
+       the scene there is no card. */
+    .room[data-room='high-places'] .hp-hold .still__title[data-held] {
+      position: fixed;
+      top: var(--hp-held-top, 30px);
+    }
+    .room[data-room='high-places'] .hp-hold .still__title[data-held]::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: -18px -24px -20px;
+      border-radius: 14px;
+      background: #d5dbdf;
+      box-shadow:
+        0 0 0 1px rgb(20 32 44 / 0.07),
+        0 10px 30px -10px rgb(20 32 44 / 0.3);
+      animation: hp-card-in 0.2s ease both;
+    }
+    @keyframes hp-card-in {
+      from {
+        opacity: 0;
+      }
+      to {
+        opacity: 1;
+      }
+    }
+  }
+  @media (min-width: 960px) and (prefers-reduced-motion: reduce) {
+    .room[data-room='high-places'] .visit > .hp-hold {
+      --hp-run: 150vh;
+    }
+    .room[data-room='high-places'] .hp-hold .still {
+      will-change: auto;
+    }
+  }
+  @media (max-width: 959px) {
+    /* a block of its own under the opener, as its lab: the scene one screen high, the words over it. The draft
+       mark goes above the name, under the counter: below the lines it would stand on the church's roof. */
+    .room[data-room='high-places'] .hp-hold .still__over {
+      position: absolute;
+      inset: 0;
+    }
+    .room[data-room='high-places'] .hp-hold .still__title {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    .room[data-room='high-places'] .hp-hold .still__draft {
+      order: -1;
+      margin: 0 0 10px;
+    }
+  }
+</style>

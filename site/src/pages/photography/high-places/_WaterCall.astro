@@ -1,0 +1,132 @@
+---
+// The water ground's own title (the `water-call` slot: open ground between the lake story and the dawn rows), as its
+// lab has it (lab/high-places-water.astro): what the ground is, what to do with it, and the record behind it. No box
+// and nothing behind it; its ink is the water's (lab/_high-places-water.ts gives each block the ink that holds on
+// the water under it). The wind is the record's own hour (modelled, not measured), in miles an hour.
+//
+// The words are drafts for Jack: the lines and the mark are shown in a local build only (the name stays). Where the
+// water is its still (below 960 px, reduced motion, the governor's last tier) the first line would promise what does
+// not happen there, and a line that is true stands in for it.
+//
+// Flung past before it has been on screen HOLD_MS (_lake.ts), it is held at the top of the column on a clean card of
+// the water's own pale for the rest of that time, as the Hold still title is; in its own place there is no card.
+import { buildMode } from '../../../lib/content';
+import water from '../../../atmosphere/records/generated/high-places/water.json';
+
+const local = buildMode(process.env.PUBLISH) === 'local';
+const h = water.hours.april;
+const mph = (h.wind_ms * 2.23694).toFixed(0);
+const COMPASS: Record<string, string> = {
+  N: 'north', NNE: 'north-north-east', NE: 'north-east', ENE: 'east-north-east',
+  E: 'east', ESE: 'east-south-east', SE: 'south-east', SSE: 'south-south-east',
+  S: 'south', SSW: 'south-south-west', SW: 'south-west', WSW: 'west-south-west',
+  W: 'west', WNW: 'west-north-west', NW: 'north-west', NNW: 'north-north-west',
+};
+const from = COMPASS[h.wind_from] ?? h.wind_from;
+---
+
+<div class="hp-call" data-water-call>
+  <div class="hp-call__in" data-announce data-call-in>
+    {local && <p class="hp-call__draft" data-draft-badge>Draft text, not yet approved by Jack</p>}
+    <h2 class="hp-call__title">The lake, drawn in code</h2>
+    {
+      local && (
+        <>
+          <p class="hp-call__line hp-call__line--live">
+            Move across the water and it rings. Click to drop a stone. Hold still and it goes to glass, as it did for the sixty-eight frames.
+          </p>
+          <p class="hp-call__line hp-call__line--still">Here it is at rest: glass, as it was for the sixty-eight frames, with four rings left in it.</p>
+          <p class="hp-call__line">
+            Its colours are the photographs' own. Its resting ripple is the modelled wind at 07:00 on 28 April 2025: {mph} mph from the {from}.
+          </p>
+        </>
+      )
+    }
+  </div>
+</div>
+
+<style is:global>
+  /* open water with the ground's own title in it: no box, no halo */
+  .room[data-room='high-places'] .hp-call {
+    box-sizing: border-box;
+    padding: 22vh 24px 20vh;
+    color: var(--ink);
+  }
+  .room[data-room='high-places'] .visit > .hp-call {
+    margin-top: 0;
+  }
+  .room[data-room='high-places'] .hp-call__in {
+    position: relative;
+    width: fit-content;
+    opacity: var(--hp-call-o, 1);
+  }
+  .room[data-room='high-places'] .hp-call__line:last-child {
+    margin-bottom: 0;
+  }
+  @media (min-width: 960px) {
+    .room[data-room='high-places'] .visit > .hp-call[data-lift] {
+      z-index: 2;
+    }
+    .room[data-room='high-places'] .hp-call__in[data-held] {
+      position: fixed;
+      left: calc(var(--rail) + 24px);
+      top: var(--hp-held-top, 30px);
+    }
+    .room[data-room='high-places'] .hp-call__in[data-held]::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: -18px -24px -20px;
+      border-radius: 14px;
+      background: #d5dbdf;
+      box-shadow:
+        0 0 0 1px rgb(20 32 44 / 0.07),
+        0 10px 30px -10px rgb(20 32 44 / 0.3);
+      animation: hp-card-in 0.2s ease both;
+    }
+  }
+  .room[data-room='high-places'] .hp-call__draft {
+    display: inline-block;
+    margin: 0 0 14px;
+    padding: 3px 8px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+    font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: var(--ink-muted);
+  }
+  .room[data-room='high-places'] .hp-call__title {
+    margin: 0 0 14px;
+    font: 400 44px/1.05 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+  .room[data-room='high-places'] .hp-call__line {
+    max-width: 52ch;
+    margin: 0 0 0.5em;
+    font: 400 19px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  .room[data-room='high-places'] .hp-call__line--still {
+    display: none;
+  }
+  .room[data-room='high-places'][data-water-mode='still'] .hp-call__line--live {
+    display: none;
+  }
+  .room[data-room='high-places'][data-water-mode='still'] .hp-call__line--still {
+    display: block;
+  }
+  @media (max-width: 959px), (prefers-reduced-motion: reduce) {
+    .room[data-room='high-places'] .hp-call__line--live {
+      display: none;
+    }
+    .room[data-room='high-places'] .hp-call__line--still {
+      display: block;
+    }
+  }
+  @media (max-width: 959px) {
+    .room[data-room='high-places'] .hp-call {
+      padding: 4rem 16px 3rem;
+    }
+    .room[data-room='high-places'] .hp-call__title {
+      font-size: 34px;
+    }
+  }
+</style>

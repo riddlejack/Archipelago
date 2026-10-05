@@ -4,7 +4,8 @@
 // into, not the room: the page is _HighPlaces.astro, the rail _Rail.astro.
 //
 // Slots (each renders an empty, zero-height element with data-slot="<name>" until its piece is built):
-//   hold-still        #hallstatt, straight under the opener: the 68 frames, full screen
+//   hold-still        #hallstatt, straight under the opener: the 68 frames, full screen (built: _HoldStill.astro; the
+//                     water ground under #hallstatt and #hallstatt-february is mounted with it, _lake.ts)
 //   mist              #meteora, first: the mist off the lake lifting into the Greek haze, with the title
 //   rock              #meteora, after the rows: the pillar drawn in line
 //   evening-passage   #hallstatt-evening, first: the Greek afternoon lowering into the Austrian evening
@@ -104,10 +105,11 @@ const slot = (name: string): Item => ({ kind: 'slot', name });
 const LAKE: Item[] = [
   screen(PHOTO.stack),
   slot(SLOTS.holdStill),
-  // Story A in three blocks: the words, the setup beside the 68 frames building, the ledger line
+  // Story A as one block on the water: the setup photograph beside Jack's words and the ledger line (the 68 frames
+  // building are the scene above now)
   slot('story-lake'),
-  slot('story-lake-stack'),
-  slot('story-lake-ledger'),
+  // the water's own title, in open ground
+  slot('water-call'),
   full(PHOTO.mistVillage),
   row(PHOTO.ferry, PHOTO.rays),
 ];

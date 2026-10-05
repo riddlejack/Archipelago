@@ -1,12 +1,17 @@
 ---
 // The High places room page (index.astro renders it): the scaffold the generated pieces are set into. The parts, rows
-// and slots are declared in _room.ts; the rail's lines are _Rail.astro. Each generated piece mounts later in its named
+// and slots are declared in _room.ts; the rail's lines are _Rail.astro. Each generated piece mounts in its named
 // slot without changing this page's structure: the slot's host is [data-slot="<name>"], empty and without height
-// until then. Nothing here is the room yet: the ground is the plain live ambient, and there are no passages.
+// until then.
+// Built so far: the lake act (#hallstatt and #hallstatt-february). Hold still fills the `hold-still` slot
+// (_HoldStill.astro) and the water ground lies under both sections from its foot (_lake.ts mounts the two lab pieces;
+// _WaterCall.astro is the water's own title). From Meteora on, the ground is still the plain live ambient.
 import Room from '../../../components/room/Room.astro';
 import { initialAmbient } from '../../../components/room/room';
 import { displayable } from '../../../lib/content';
 import StoryLake from './_StoryLake.astro';
+import HoldStill from './_HoldStill.astro';
+import WaterCall from './_WaterCall.astro';
 import StoryClimb from './_StoryClimb.astro';
 import NightLedger from './_NightLedger.astro';
 import MeteoraNote from './_MeteoraNote.astro';
@@ -32,20 +37,22 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
   </head>
   <body style={`background:${amb.hex}`}>
     <Room room={room} photos={roomPhotos()}>
-      <div slot={SLOTS.holdStill} class="hp-slot" data-slot={SLOTS.holdStill}></div>
+      <HoldStill slot={SLOTS.holdStill} />
       <div slot={SLOTS.mist} class="hp-slot" data-slot={SLOTS.mist}></div>
       <div slot={SLOTS.rock} class="hp-slot" data-slot={SLOTS.rock}></div>
       <div slot={SLOTS.eveningPassage} class="hp-slot" data-slot={SLOTS.eveningPassage}></div>
       <div slot={SLOTS.climb} class="hp-slot" data-slot={SLOTS.climb}></div>
-      <StoryLake slot="story-lake" part="head" />
-      <StoryLake slot="story-lake-stack" part="stack" />
-      <StoryLake slot="story-lake-ledger" part="ledger" />
+      <StoryLake slot="story-lake" />
+      <WaterCall slot="water-call" />
       <MeteoraNote slot="meteora-note" />
       <NightLedger slot="night-ledger" />
       <StoryClimb slot="story-climb" />
       <Rail slot="instrument" />
       <Colophon slot="colophon" />
     </Room>
+    <script>
+      import './_lake';
+    </script>
   </body>
 </html>
 
@@ -110,14 +117,12 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
     height: 0;
     margin-top: 0;
   }
-  /* the stories and the Meteora line stand clear of the rows above and below; a story's own blocks sit closer */
-  .room[data-room='high-places'] .visit > :is(.hs--head, .hs--climb, .hp-note) {
+  /* the stories and the Meteora line stand clear of the rows above and below (the lake story has the water's own
+     title, in its open ground, under it) */
+  .room[data-room='high-places'] .visit > :is(.hs--lake, .hs--climb, .hp-note) {
     margin-top: 72px;
   }
-  .room[data-room='high-places'] .visit > :is(.hs--stack, .hs--ledger) {
-    margin-top: 28px;
-  }
-  .room[data-room='high-places'] .visit > :is(.hs--ledger, .hs--climb, .hp-note) {
+  .room[data-room='high-places'] .visit > :is(.hs--climb, .hp-note) {
     margin-bottom: 72px;
   }
   .room[data-room='high-places'] .visit > :is(.hs--climb, .hp-note):last-child {
@@ -125,6 +130,72 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
   }
   .room[data-room='high-places'] .visit > .night-ledger {
     margin-top: 14px;
+  }
+
+  /* --- The lake act on its water (lab/_high-places-water.ts, mounted by _lake.ts) ---------------------------------
+     Open water under the dawn rows, where April's silver turns to February's blue-black over most of a screen; and
+     room under February's last row for the water to go out into the room's own ground. */
+  .room[data-room='high-places'] #hallstatt {
+    padding-bottom: 64vh;
+  }
+  .room[data-room='high-places'] #hallstatt-february {
+    padding-bottom: 20vh;
+  }
+  /* The type on the water takes the ink the module gives each block: dark on April's pale water, pale on February's
+     dark (decision 25). No specificity: a block with a colour of its own keeps it, read from the block's inks. */
+  :where(.room[data-room='high-places'] [data-water-ink]) {
+    color: var(--ink);
+    --ledger-ink: var(--ink);
+    --ledger-muted: var(--ink-muted);
+  }
+  .room[data-room='high-places'] [data-water-ink='dark'] .lline__tip {
+    background: rgb(255 255 255 / 0.97);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 0.12);
+  }
+  /* (the caption's title and a signature's place are tinted from their photograph: on the water they are ink) */
+  .room[data-room='high-places'] .rail__now[data-water-ink] .now__title,
+  .room[data-room='high-places'] [data-water-ink] .sig__place {
+    color: var(--ink);
+  }
+  .room[data-room='high-places'] [data-water-ink] .sig__note {
+    border-color: color-mix(in oklab, var(--ink-muted) 55%, transparent);
+  }
+  .room[data-room='high-places'] [data-water-ink] .story-text__badge {
+    border-color: currentColor;
+    color: var(--ink-muted);
+  }
+  /* (the ledger's notices are a fixed grey: on the water they are ink) */
+  .room[data-room='high-places'] [data-water-ink] .ledger__notices {
+    color: var(--ink-muted);
+  }
+  /* The rail over the lake act (_lake.ts). Its lines are away while the Hold still scene has the window
+     (--hp-rail-o, on the rail) and where the water turns from pale to dark under them (--water-o, on each block).
+     The room's title stays over the scene: the room's ink left of the picture's edge and the scene's black right
+     of it, cut where the edge is (--hp-split). The caption keeps one box whatever its lines, so the water reads
+     its place once. */
+  .room[data-room='high-places'] .rail__title {
+    background-image: linear-gradient(to right, var(--ink) var(--hp-split, 100%), #000 var(--hp-split, 100%));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    opacity: calc(var(--water-o, 1) * var(--hp-title-a, 1));
+  }
+  .room[data-room='high-places'] :is(.hp-rail__places, .hp-rail__parts li, .hp-rail__section, .rail__now) {
+    opacity: calc(var(--water-o, 1) * var(--hp-rail-o, 1));
+  }
+  .room[data-room='high-places'] .rail__now {
+    min-height: 7.5em;
+    align-content: start;
+  }
+  /* (under February's foot the rail's muted lines go from the water's pale ink back to the room's: eased, not cut) */
+  .room[data-room='high-places'] :is(.hp-rail__places, .hp-rail__dates, .rail__now, .rail__now p) {
+    transition: color 500ms ease;
+  }
+  @media (forced-colors: active) {
+    .room[data-room='high-places'] .rail__title {
+      background-image: none;
+      -webkit-text-fill-color: currentColor;
+    }
   }
   @media (max-width: 959px) {
     .room[data-room='high-places'] .visit > * + * {
@@ -136,6 +207,9 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
     .room[data-room='high-places'] .rail__instrument {
       grid-column: 1 / -1;
       padding-bottom: 8px;
+    }
+    .room[data-room='high-places'] #hallstatt {
+      padding-bottom: 46vh;
     }
   }
 </style>
