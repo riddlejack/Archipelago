@@ -21,7 +21,7 @@ import clips from './_media/clips.json';
 /** The night sky: the open sky under the star-trail story (the title moment over its first 0.78 of a screen, then
  *  1.57 screens of the turning sky with nothing over it before the desert's first line comes into the window, the dawn
  *  and the dunes; about 4 screens in all with the story), and the story's offset under the opener. */
-export const NIGHT_SKY_VH = 335;
+export const NIGHT_SKY_VH = 255;
 export const NIGHT_STORY_TOP_VH = 6;
 /** The dunes: the pinned scene comes up from behind the foot of DSC_5106, is whole for 1.4 screens from the slot's
  *  top, and dims to the Atlas's ground over the 1.2 screens before the slot's foot reaches the window's top
@@ -129,6 +129,9 @@ export const STAR_CLIP = 'sand-to-sea-startrail';
  *  ffmpeg -ss 13.5 -i _media/sand-to-sea-startrail.mp4 -frames:v 1 -q:v 3 _media/sand-to-sea-startrail.late.jpg */
 export const STAR_CLIP_POSTER = 'sand-to-sea-startrail.late.jpg';
 
+/** The worm-walk clip (Jack's phone video from the camp; entry "sand-to-sea-wormwalk" in pipeline/config/clips.json). */
+export const WORM_CLIP = 'sand-to-sea-wormwalk';
+
 export function clipAr(id: string): number {
   const c = clips.clips.find((x) => x.id === id);
   if (!c) throw new Error(`no clip ${id} in _media/clips.json`);
@@ -163,7 +166,8 @@ const DESERT: RoomItem[] = [
   full(PHOTO.caravan),
   row(PHOTO.camelWoman, PHOTO.d4956, PHOTO.d4968),
   row(PHOTO.d5173, PHOTO.i5009),
-  row(PHOTO.scarf4854, PHOTO.scarf4855, PHOTO.scarf4860, PHOTO.scarf4862, PHOTO.scarf4864),
+  // the five headscarves, and the worm-walk clip as a sixth frame of their size (_WormWalk.astro; Jack, October 5)
+  { kind: 'row', cells: [...[PHOTO.scarf4854, PHOTO.scarf4855, PHOTO.scarf4860, PHOTO.scarf4862, PHOTO.scarf4864].map((id) => ({ id })), { slot: 'worm-walk', ar: clipAr(WORM_CLIP) }] },
   // the blue eyes strip leads its row, straight after the headscarves and before the dunes (orchestrator, October 4:
   // about 1,120 px wide at 2000, 0.69 source pixels per device pixel, until Jack's full-size export arrives)
   row(PHOTO.blueEyes, PHOTO.d5220),
@@ -173,7 +177,7 @@ const DESERT: RoomItem[] = [
 ];
 
 const ATLAS: RoomItem[] = [
-  label('Over the Atlas'),
+  label('Morocco · the road back from the desert'),
   full(PHOTO.grass),
   row(PHOTO.d5832, PHOTO.d5826),
   row(PHOTO.d5801, PHOTO.d4842),

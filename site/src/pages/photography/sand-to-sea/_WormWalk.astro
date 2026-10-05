@@ -1,0 +1,20 @@
+---
+// The worm-walk clip, a cell of the headscarf row at the portraits' size (Jack, October 5: a frame sized like his friends' headscarf portraits, his worm-walk video autoplaying, his animated figure with the worm below). His phone video from
+// the camp, 6:57 pm on 3 April 2025, cut to 2:3; muted, looped, playing while it is on screen (RoomClip).
+import RoomClip from '../../../components/room/RoomClip.astro';
+import clips from './_media/clips.json';
+import { WORM_CLIP } from './_room';
+
+const MEDIA = import.meta.glob<string>('./_media/*.{mp4,jpg}', { eager: true, query: '?url', import: 'default' });
+const c = clips.clips.find((x) => x.id === WORM_CLIP)!;
+---
+
+<div class="sts-wormwalk">
+  <RoomClip src={MEDIA[`./_media/${c.file}`]} poster={MEDIA[`./_media/${c.poster}`]} ar={c.width / c.height} label={`${c.caption}, a short muted clip`} caption={c.caption} />
+</div>
+
+<style>
+  .sts-wormwalk :global(.clip) {
+    margin: 0;
+  }
+</style>

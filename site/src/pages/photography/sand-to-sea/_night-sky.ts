@@ -68,10 +68,8 @@ const HOURS0 = Math.max(HOURS_MIN, 2.0);
 const STILL_HOURS = 3.5;
 /** Hours of sky per second on screen: an hour every 8 seconds. */
 const CLOCK_RATE = 1 / 8;
-/** The night's end: the trails fade out over this long, the clock goes back to dusk, they fade in again. */
-const LOOP_FADE_S = 0.75;
-/** ... after the sky has stood at dawn this long. */
-const LOOP_HOLD_S = 1.5;
+/** One turn of the sky, in clock hours: the clock wraps here unseen (Jack asked, October 5, for it to keep turning). */
+const SIDEREAL_DAY_H = 24 / SIDEREAL_RATE;
 /** Stars farther than this from the pole are never in the picture. */
 const MAX_POLAR_DEG = 64;
 /** The canvas reaches this share of a screen past the window above and below. */
@@ -674,9 +672,6 @@ registerRoomLayer('sand-to-sea', {
     let lastTitle = '';
     let still = false;
     let reduced = st0.reducedMotion;
-    // the night's end: 3 standing at dawn, 1 fading out, 2 fading in
-    let loopStage = 0;
-    let loopAt = 0;
     const stats = { drawMs: 0, frames: 0, hours: 0, tier: 0, scale: 0, stars: 0, canvas: [0, 0] as [number, number], dragging: false, label: '' };
     (window as unknown as { __nightsky: unknown }).__nightsky = { stats, geom: () => G, range: [HOURS_MIN, HOURS_MAX], arc: ARC_DEG };
 
@@ -871,7 +866,6 @@ registerRoomLayer('sand-to-sea', {
         const a = pointerAng(e);
         drag = { id: e.pointerId, ang: a ?? NaN };
         stats.dragging = true;
-        loopStage = 0;
         dragZone.classList.add('is-dragging');
         try {
           dragZone.setPointerCapture(e.pointerId);
@@ -925,38 +919,13 @@ registerRoomLayer('sand-to-sea', {
       still = st.reducedMotion || !desk || T.fps === 0;
       // the clock runs only while the sky is on screen, at its own pace; held by ?sky, by a drag and in the still
       const now = st.now;
-      let loopFade = 1;
       if (still) hours = stillHours;
       else if (pinned === null && !drag) {
         if (!wasOn && hours === stillHours) hours = HOURS0;
         const dt = lastNow && wasOn ? Math.min(100, now - lastNow) / 1000 : 0;
-        if (loopStage === 0) {
-          hours += dt * CLOCK_RATE;
-          if (hours >= HOURS_MAX) {
-            hours = HOURS_MAX;
-            loopStage = 3;
-            loopAt = now;
-          }
-        } else if (loopStage === 3) {
-          if (now - loopAt > LOOP_HOLD_S * 1000) {
-            loopStage = 1;
-            loopAt = now;
-          }
-        } else {
-          const k = Math.min(1, (now - loopAt) / (LOOP_FADE_S * 1000));
-          if (loopStage === 1) {
-            loopFade = 1 - k;
-            if (k >= 1) {
-              hours = HOURS_MIN;
-              loopStage = 2;
-              loopAt = now;
-            }
-          } else {
-            loopFade = k;
-            hours += dt * CLOCK_RATE;
-            if (k >= 1) loopStage = 0;
-          }
-        }
+        // the sky simply turns: no stop at dawn, no going back (one sidereal day on, the same stars are in the same place)
+        hours += dt * CLOCK_RATE;
+        if (hours >= HOURS_MIN + SIDEREAL_DAY_H) hours -= SIDEREAL_DAY_H;
       }
       lastNow = now;
       // 30 fps at tier 3
@@ -965,7 +934,7 @@ registerRoomLayer('sand-to-sea', {
       const scale = T.devicePx ? dpr : 1;
       const span = vh * (1 + 2 * MARGIN);
       const ty = Math.round(Math.max(0, Math.min(G.gapBot - G.gapTop - span, Y - MARGIN * vh - G.gapTop)));
-      let fade = loopFade;
+      let fade = 1;
       if (fadeFrom >= 0) {
         const k = Math.min(1, (now - fadeFrom) / 500);
         fade *= k;

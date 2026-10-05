@@ -625,9 +625,10 @@ void main() {
   vec3 skyR = skyC;
   float gapK = 0.0;
   if (wet > 0.0 || water > 0.0) {
-    vec2 sq = p * 0.6 - drift * 1.6;
+    // (the mirrored sky drifts slowly: about 15 px a second on the page; it was 80 to 130 and read as frantic)
+    vec2 sq = p * 0.6 - drift * 0.3;
     vec4 skv = nz(sq, 240.0);
-    float sk = skv.y * 0.5 + nz(sq - drift * 0.36 + 70.0, 80.0).x * 0.32 + nz(sq - drift * 0.6 + 31.0, 26.0).z * 0.18;
+    float sk = skv.y * 0.5 + nz(sq - drift * 0.07 + 70.0, 80.0).x * 0.32 + nz(sq - drift * 0.11 + 31.0, 26.0).z * 0.18;
     float clr = ss(1.5, 2.9, u);
     gapK = ss(0.53 - 0.08 * clr, 0.63 - 0.08 * clr, sk);
     // (the cloud's own body: darker bases, paler tops, a bright rim where it thins to a gap)

@@ -2,18 +2,8 @@
 // The desert's living ground (_sand.ts): the words that say what to do, once, in the sand's own gap at the head of
 // #morocco (0.6 of a screen of open sand under the night sky's dunes, over the Morocco label), on the sand itself. The canvas is made by _sand.ts beside the room's
 // ground layer. The words are a draft (SAND_WORDS, _sand-record.ts): Jack has not approved them.
-import { buildMode } from '../../../lib/content';
-import { SAND_WORDS as WORDS } from './_sand-record';
-
-const local = buildMode(process.env.PUBLISH) === 'local';
+// October 5: the words ("Draw in the sand.") and the furrow are gone; the sand is simply alive.
 ---
-
-<div class="sts-sand-call" data-sts-sand-call>
-  <div class="sts-sand-call__in" data-announce data-sts-sand-in>
-    <h2 class="sts-sand-call__title">{WORDS.title}</h2>
-    <p class="sts-sand-call__line">{WORDS.line}{local && <span class="sts-draft-tag">draft</span>}</p>
-  </div>
-</div>
 
 <script>
   import './_sand';
@@ -25,7 +15,7 @@ const local = buildMode(process.env.PUBLISH) === 'local';
      the window while the gap passes (sticky: no script, the same from above and from below), short of the label. */
   @media (min-width: 960px) {
     .room.room[data-room='sand-to-sea'] #morocco {
-      padding-top: 60vh;
+      padding-top: 26vh;
     }
     .room.room[data-room='sand-to-sea'] .visit > .sts-sand-call.sts-sand-call {
       position: absolute;
@@ -33,7 +23,7 @@ const local = buildMode(process.env.PUBLISH) === 'local';
       left: 24px;
       right: 24px;
       top: 0;
-      height: calc(60vh + 14px);
+      height: calc(26vh + 14px);
       margin: 0;
       pointer-events: none;
     }

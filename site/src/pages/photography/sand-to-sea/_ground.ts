@@ -393,13 +393,14 @@ if (q !== 'off') {
     ];
     stops = marks.filter(([el]) => el).map(([el, id]) => ({ y: doc(el!).top, id }));
     // through the greening: each place's stop from where the passage passes its mark (Barcelona, the row, before them)
-    if (green && greening) {
+    // (the rail's instrument left on October 5: `greening` is then null, the bars none, and only the wet edge remains)
+    if (green) {
       const ids = ['dunes', 'atlas', 'formentor', 'monterosso'];
       const at = stops.findIndex((s) => s.id === 'barcelona');
       const G = green;
       if (at >= 0) stops.splice(at + 1, 0, ...GREEN_MARKS.map((m, i) => ({ y: G.top + m.u * G.unit, id: ids[i] })));
       G.bars = GREEN_MARKS.flatMap((m, i) => {
-        const el = greening!.querySelector<HTMLElement>(`li[data-stop="${ids[i]}"]`);
+        const el = greening?.querySelector<HTMLElement>(`li[data-stop="${ids[i]}"]`);
         return el ? [{ el, u: m.u, g: '' }] : [];
       });
       // the wet edge under the rail, as a picture for the text it crosses

@@ -262,8 +262,8 @@ export function roomLayout(room: RoomConfig, sets: readonly RoomSet[]): RoomSect
       if (it.kind === 'photo') use(it.id);
       else if (it.kind === 'duo') it.ids.forEach((id) => use(id));
       else if (it.kind === 'row') {
-        // (five: the Sand to sea headscarves, one series of five portraits)
-        if (it.cells.length < 2 || it.cells.length > 5) throw new RoomConfigError(`room ${room.id}: a row holds two to five cells`);
+        // (six: the Sand to sea headscarves, one series of five portraits, and the worm-walk clip at their size)
+        if (it.cells.length < 2 || it.cells.length > 6) throw new RoomConfigError(`room ${room.id}: a row holds two to six cells`);
         for (const c of it.cells) if ('id' in c) {
           use(c.id);
           if (c.under && 'id' in c.under) use(c.under.id);

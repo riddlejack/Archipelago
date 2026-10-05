@@ -1,12 +1,13 @@
 ---
-// The lighthouse stack playing itself (SYSTEM.md, "Stacks play themselves when scrolled into view"): the four
+// The lighthouse stack. It shows the finished photograph; a play button in its bottom left corner runs the stacking
+// (Jack, October 5: playing by itself it read as one of the component frames and he scrolled past; he asked for the finished lighthouse, with the stacking run only from its play button). Once started it plays to its end whatever the pointer does. The stacking: the four
 // fifteen-second frames, in the order they were taken, come in one after another over about six seconds, each added
 // to the ones before it as light (CSS lighten: a headlight trail from any frame stays), then the edited composite
 // crossfades in over them. The composite is a tighter crop of the frames, turned a fifth of a degree: the box is the
 // composite's, and each frame is laid out in it where the composite's frame lies in it (_stack-registration.json,
 // written by _stack-register.py: SIFT matches, a similarity fit, 0.5 px RMS at 3,200 px), so the lighthouse and the
-// road stand still through the crossfade. Plays each time it comes on screen after having left it; under reduced motion,
-// or if it never gets the chance, it shows the composite. The stack stands for the composite in the rail's caption.
+// road stand still through the crossfade. Under reduced motion there is no button: the composite only. The stack stands
+// for the composite in the rail's caption.
 // Debug: ?stack=<0..4> pins a state (0: the first frame alone, 1..3: frames added, 4: the composite).
 import { content, srcset, type Photo } from '../../../lib/content';
 import { PHOTO, STACK_FRAMES } from './_room';
@@ -41,6 +42,10 @@ const reg = (id: string) => {
       <source type="image/webp" srcset={srcset(final, 'webp')} sizes={SIZES} />
       <img src={largest(final).webp} width={final.width} height={final.height} alt="" loading="lazy" decoding="async" />
     </picture>
+    <button class="sts-stack__play" type="button" data-sts-stack-play hidden>
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5 L10.5 6 L3 10.5 Z"></path></svg>
+      <span data-label>Watch the four exposures stack</span>
+    </button>
   </div>
 </figure>
 
@@ -86,6 +91,48 @@ const reg = (id: string) => {
   .sts-stack[data-step='4'] .sts-stack__final {
     opacity: 1;
   }
+  /* the play button: on the photograph's bottom left corner, quiet until pointed at; away while it plays */
+  .sts-stack__play {
+    position: absolute;
+    z-index: 2;
+    left: 16px;
+    bottom: 16px;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 14px 9px 12px;
+    border: 1px solid rgb(255 255 255 / 0.55);
+    border-radius: 999px;
+    background: rgb(8 14 28 / 0.55);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    color: #fff;
+    font: 500 13px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    transition: opacity 300ms ease, background-color 200ms ease, border-color 200ms ease;
+  }
+  .sts-stack__play[hidden] {
+    display: none;
+  }
+  .sts-stack__play svg {
+    width: 11px;
+    height: 11px;
+    fill: currentColor;
+  }
+  .sts-stack__play:hover,
+  .sts-stack__play:focus-visible {
+    background: rgb(8 14 28 / 0.8);
+    border-color: #fff;
+  }
+  .sts-stack__play:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+  .sts-stack[data-playing] .sts-stack__play {
+    opacity: 0;
+    pointer-events: none;
+  }
   @media (prefers-reduced-motion: no-preference) {
     .sts-stack[data-playing] .sts-stack__layer {
       transition: opacity 1700ms linear;
@@ -116,9 +163,19 @@ const reg = (id: string) => {
       set(Math.max(0, Math.min(4, Number(pin) || 0)));
       continue;
     }
-    if (reduce.matches || !('IntersectionObserver' in window)) continue;
+    const btn = fig.querySelector<HTMLButtonElement>('[data-sts-stack-play]');
+    const label = btn?.querySelector<HTMLElement>('[data-label]');
+    if (!btn || reduce.matches) continue;
+    btn.hidden = false;
     // Frame 1 alone, then one frame added every 1.9 s (each fading in over 1.7 s), then the composite: about six
-    // seconds of frames and a crossfade. It replays only after the figure has left the screen entirely.
+    // seconds of frames and a crossfade. Once begun it runs to the composite; the button comes back when it is there.
+    const END_MS = 300 + 3 * 1900 + 400;
+    const done = () => {
+      stop();
+      delete fig.dataset.playing;
+      set(4);
+      if (label) label.textContent = 'Watch it stack again';
+    };
     const play = () => {
       stop();
       delete fig.dataset.playing;
@@ -126,30 +183,20 @@ const reg = (id: string) => {
       void fig.offsetWidth;
       fig.dataset.playing = '';
       [1, 2, 3].forEach((k) => timers.push(window.setTimeout(() => set(k), 300 + (k - 1) * 1900)));
-      timers.push(window.setTimeout(() => set(4), 300 + 3 * 1900 + 400));
+      timers.push(window.setTimeout(() => set(4), END_MS));
+      timers.push(window.setTimeout(done, END_MS + 1500));
     };
-    let armed = true;
-    new IntersectionObserver(
-      (es) => {
-        for (const e of es) {
-          if (e.isIntersecting && e.intersectionRatio >= 0.6 && armed) {
-            armed = false;
-            play();
-          } else if (!e.isIntersecting) {
-            // gone from the screen: finish where it would have ended, and play again on the next arrival
-            stop();
-            delete fig.dataset.playing;
-            set(4);
-            armed = true;
-          }
-        }
-      },
-      { threshold: [0, 0.6] },
-    ).observe(fig);
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!('playing' in fig.dataset)) play();
+    });
+    // gone from the screen mid-play: it is finished when it is next seen
+    if ('IntersectionObserver' in window) new IntersectionObserver((es) => es.forEach((e) => !e.isIntersecting && 'playing' in fig.dataset && done())).observe(fig);
     reduce.addEventListener('change', () => {
       if (reduce.matches) {
-        stop();
-        set(4);
+        done();
+        btn.hidden = true;
       }
     });
   }

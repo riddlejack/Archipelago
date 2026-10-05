@@ -17,6 +17,27 @@
       "crop": null,
       "recorded_utc": "2025-04-05T11:31:44Z",
       "recorded_source": "the file's creation time (for a screen recording, when the recording was made)"
+    },
+    {
+      "id": "sand-to-sea-wormwalk",
+      "caption": "Trying the worm walk",
+      "file": "sand-to-sea-wormwalk.mp4",
+      "poster": "sand-to-sea-wormwalk.poster.jpg",
+      "width": 960,
+      "height": 1440,
+      "duration_s": 8.93,
+      "bytes": 792067,
+      "audio": false,
+      "source": "@exports/video/morocco/worm-walk.mov",
+      "trim": null,
+      "crop": "2160:3240:0:330",
+      "recorded_local": "2025-04-03T18:57:51+00:00",
+      "recorded_source": "the clip's own QuickTime creation date",
+      "gps": {
+        "lat": 30.3712,
+        "lon": -5.7695,
+        "source": "the clip's own ISO 6709 location"
+      }
     }
   ]
 }

@@ -14,7 +14,8 @@
       "id": "sand-to-sea",
       "out": "site/src/pages/photography/sand-to-sea/_media",
       "clips": [
-        {"id": "sand-to-sea-startrail", "caption": "The star trail as it builds", "source": "@exports/video/morocco/dark-sky-timelapse-morocco.mp4", "_poster": "the page uses sand-to-sea-startrail.late.jpg, a frame at 13.5 s (the poster at 0.5 s is nearly black); see the room's _room.ts"}
+        {"id": "sand-to-sea-startrail", "caption": "The star trail as it builds", "source": "@exports/video/morocco/dark-sky-timelapse-morocco.mp4", "_poster": "the page uses sand-to-sea-startrail.late.jpg, a frame at 13.5 s (the poster at 0.5 s is nearly black); see the room's _room.ts"},
+        {"id": "sand-to-sea-wormwalk", "caption": "Trying the worm walk", "source": "@exports/video/morocco/worm-walk.mov", "crop": "2160:3240:0:330", "_note": "Jack's IMG_1603.MOV (phone, 120 fps, 6:57 pm on 3 April 2025 at the camp), cut to 2:3 so it stands in the headscarf row at the portraits' size (Jack, October 5)"}
       ]
     }
   ]

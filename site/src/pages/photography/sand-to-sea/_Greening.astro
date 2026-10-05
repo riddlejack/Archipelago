@@ -8,10 +8,10 @@
 // edge the four greenness marks, small labels in the scene. The ground is laid out round all of these (_greening.ts
 // measures them). Inks: the label's and the title's are computed from the ground (_ground.ts, data-sts-ink); a mark's
 // from the passage's ground at its height (inkAt).
-import { buildMode, content } from '../../../lib/content';
+import { content } from '../../../lib/content';
 import Pic from './_Pic.astro';
 import { BARCELONA_AT, BARCELONA_ROW, GREENING_VH, sandToSeaRoom } from './_room';
-import { INK_LIGHT, MARKS, MARK_LABEL, PASSAGE_SCREENS, PHOTO_ROW_U, TITLE_GAP_U, WORDS, inkAt } from '../../lab/_sand-to-sea-greening';
+import { MARK_LABEL, PASSAGE_SCREENS, PHOTO_ROW_U, TITLE_GAP_U } from '../../lab/_sand-to-sea-greening';
 
 if (Math.abs(BARCELONA_AT * PASSAGE_SCREENS - PHOTO_ROW_U) > 0.005 || GREENING_VH !== PASSAGE_SCREENS * 100)
   throw new Error('sand-to-sea: _room.ts (GREENING_VH, BARCELONA_AT) and the greening passage (PASSAGE_SCREENS, PHOTO_ROW_U) disagree');
@@ -23,10 +23,7 @@ const cells = BARCELONA_ROW.map((id) => {
 });
 const sum = cells.reduce((a, c) => a + c.ar, 0);
 const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar / sum).toFixed(4)}), 100vw`;
-// the marks: white over the wet sand, near-black over the lit grass (4.5:1 on the painted ground)
-const marks = MARKS.map((m) => ({ ...m, text: WORDS.mark(m.name, m.ndvi), ink: inkAt(m.u) === INK_LIGHT ? '#ffffff' : '#0b0803' }));
-// the title's words are the passage's draft (Jack has not approved them)
-const local = buildMode(process.env.PUBLISH) === 'local';
+// (October 5: the passage's title and the four greenness labels are gone; the ground keeps the shapes it had for them.)
 ---
 
 <div
@@ -43,14 +40,7 @@ const local = buildMode(process.env.PUBLISH) === 'local';
         </div>
       ))}
     </div>
-    <div class="sts-grn__title" data-announce data-sts-ink data-sts-greening-title>
-      <h2 class="sts-grn__heading">{WORDS.title}</h2>
-      <p class="sts-grn__line">{WORDS.line}{local && <span class="sts-draft-tag">draft</span>}</p>
-      <p class="sts-grn__line sts-grn__do">{WORDS.todo}</p>
-      <p class="sts-grn__readout" data-readout></p>
-    </div>
   </div>
-  {marks.map((m) => <p class="sts-grn__mark" style={`top:calc(var(--h) * ${(m.u / PASSAGE_SCREENS).toFixed(4)});color:${m.ink}`}>{m.text}</p>)}
 </div>
 
 <script>

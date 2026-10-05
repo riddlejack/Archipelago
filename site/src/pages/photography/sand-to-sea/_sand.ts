@@ -502,8 +502,11 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
     strokes.push({ ax: pt.x, ay: pt.y, bx: pt.x, by: pt.y, kind: 1 });
     kick();
   };
-  window.addEventListener('pointermove', onMove, { passive: true });
-  window.addEventListener('pointerdown', onDown, { passive: true });
+  // The pointer does nothing to the sand (Jack, October 5: a toy without purpose that made the dunes look like Zen-garden sand).
+  // The furrow's code stays for a later breeze; to bring the drawing back, listen again:
+  //   window.addEventListener('pointermove', onMove, { passive: true });
+  //   window.addEventListener('pointerdown', onDown, { passive: true });
+  void onMove; void onDown;
   document.documentElement.addEventListener('pointerleave', () => { lastPt = null; ptr.on = false; });
 
   // ---- the sand shows what to do: each time its words come into the window a furrow draws itself beside them, once

@@ -13,7 +13,6 @@ import Draft from './_Draft.astro';
 import clips from './_media/clips.json';
 import { CAMP } from './_records';
 import { STAR_NIGHT, NIGHT_SKY_VH, NIGHT_STORY_TOP_VH, PHOTO, STAR_CLIP, STAR_CLIP_POSTER, sandToSeaRoom } from './_room';
-import { buildMode } from '../../../lib/content';
 import { TITLE_WINDOW } from './_night-sky-field';
 
 const MEDIA = import.meta.glob<string>('./_media/*.{mp4,jpg}', { eager: true, query: '?url', import: 'default' });
@@ -25,15 +24,7 @@ const deg = (x: number, p: string, n: string) => `${Math.abs(x).toFixed(2)}° ${
 // the stack's frames: the time-lapse's last frame is frame 357 (frames-sand-to-sea.md); the night from phone GPS
 const ledger = ['357 frames', `the ${STAR_NIGHT}, from phone GPS`, `the camp, ${deg(CAMP.lat, 'N', 'S')}, ${deg(CAMP.lon, 'E', 'W')}`];
 const CELL = '(min-width: 960px) calc((100vw - 388px) * 0.33), 100vw';
-// The drawn sky's title: the thread's draft words (Jack has not approved them), kept here and nowhere else
-const SKY_TITLE = 'The sky over the camp';
-const SKY_LINE = 'The Sahara, the night of 3 April 2025. Drawn in JavaScript from the star catalogue: the stars turning round Polaris, as they did over my camera.';
-// what to do, in the scene: under the title, then as a quiet line that stays while the sky can be turned
-const SKY_DO = 'Drag to turn the night.';
-const SKY_HINT = 'Drag to turn the night';
-const local = buildMode(process.env.PUBLISH) === 'local';
-// the title's track: from the open sky's top to a screen past where the title has gone (sticky in it, so it holds
-// still in the window through its stretch, and has room to be held after a fling)
+// (October 5: the drawn sky's title, its line and the drag are gone; the sky turns by itself and says nothing.)
 const TRACK_VH = Math.round((TITLE_WINDOW.out1 + 1.2) * 100);
 ---
 
@@ -54,18 +45,6 @@ const TRACK_VH = Math.round((TITLE_WINDOW.out1 + 1.2) * 100);
     </div>
   </article>
   <div class="sts-night__open" data-sts-night-open>
-    <div class="sts-night__track">
-      <div class="sts-night__title" data-announce data-sts-ink data-sts-sky-title>
-        <h2 class="sts-night__heading">{SKY_TITLE}</h2>
-        <p class="sts-night__line">{SKY_LINE}{local && <span class="sts-draft-tag">draft</span>}</p>
-        <p class="sts-night__line sts-night__do">{SKY_DO}</p>
-      </div>
-    </div>
-    <div class="sts-night__drag" data-sts-sky-drag></div>
-    <div class="sts-night__hintrack" aria-hidden="true">
-      <p class="sts-night__hint" data-sts-sky-hint>{SKY_HINT}</p>
-    </div>
-    <p class="sts-night__hour" data-sts-sky-hour aria-hidden="true"></p>
   </div>
 </div>
 

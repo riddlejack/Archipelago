@@ -6,11 +6,7 @@
 // opens inline in the rail's own inks; the rail is short enough at 900 px that opening it never makes the rail scroll.
 // The caption of the photograph in view is Room's, below this. Under the dune passage the caption slot will carry the
 // thumper's readout (the dunes passage's work).
-import { buildMode } from '../../../lib/content';
-import { GREENING } from './_records';
 
-const local = buildMode(process.env.PUBLISH) === 'local';
-const FULL = 0.8; // NDVI at which a bar is full: Monterosso's 0.74 is near it, the dunes' 0.09 a sliver
 ---
 
 <div class="sts-rail">
@@ -18,36 +14,9 @@ const FULL = 0.8; // NDVI at which a bar is full: Monterosso's 0.74 is near it, 
     <a href="#morocco">Morocco</a> · <a href="#mallorca">Mallorca</a> · <a href="#cinque-terre">Cinque Terre</a>
   </p>
   <p class="sts-rail__dates" data-sts-ink>2–11 April 2025</p>
-  <section class="sts-green" data-sts-greening data-sts-ink aria-labelledby="sts-green-title">
-    <h2 class="sts-green__title" id="sts-green-title">The greening</h2>
-    <ol class="sts-green__stops">
-      {
-        GREENING.stops.map((s) => (
-          <li class="sts-green__stop" data-stop={s.id}>
-            <span class="sts-green__name">{s.name}</span>
-            {s.ndvi !== null ? (
-              <span class="sts-green__bar" role="img" aria-label={`greenness ${s.ndvi.toFixed(2)}`} style={`--v:${Math.min(1, s.ndvi / FULL).toFixed(3)}`}>
-                <span class="sts-green__fill" />
-              </span>
-            ) : (
-              <span class="sts-green__bar sts-green__bar--none" />
-            )}
-            <span class="sts-green__value">{s.ndvi !== null ? s.ndvi.toFixed(2) : ''}</span>
-          </li>
-        ))
-      }
-    </ol>
-    <details class="sts-about">
-      <summary><span>About this</span><svg class="sts-about__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8"></path></svg></summary>
-      <div class="sts-about__body">
-        <p>
-          How green each stop of the route was from orbit: the vegetation index (NDVI) from NASA's MODIS satellite for the
-          16 days from 7 April 2025, near 0 for bare sand and near 1 for dense green. Barcelona has no value yet.
-          {local && <span class="sts-draft-tag">draft</span>}
-        </p>
-      </div>
-    </details>
-  </section>
+  <!-- October 5: the greening bars and their numbers are gone (Jack could not read them). What the rail holds beyond
+       the title, the places and the caption waits for the pass that makes the homepage and the rooms cohere; the
+       standing line ("Photographs by Jack Riddle. Everything else is drawn live in code.") will go here. -->
   <!-- the dune passage's thumper readout, in the caption's place while no photograph is named there (_dunes.ts) -->
   <p class="sts-rail__readout" data-sts-dunes-readout data-sts-ink></p>
   <!-- the living sea's readout in the same place: the replayed wind off Formentor, the sun's height in the ending (_sea.ts) -->
@@ -65,6 +34,7 @@ const FULL = 0.8; // NDVI at which a bar is full: Monterosso's 0.74 is near it, 
     left: 0;
     right: 0;
     top: calc(100% + 14px);
+    display: none;
     min-height: 1.45em;
     font: 400 12px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
     font-variant-numeric: tabular-nums;

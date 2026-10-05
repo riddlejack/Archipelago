@@ -11,6 +11,7 @@ import Greening from './_Greening.astro';
 import Dunes from './_Dunes.astro';
 import Sand from './_Sand.astro';
 import Stack from './_Stack.astro';
+import WormWalk from './_WormWalk.astro';
 import StoryLighthouse from './_StoryLighthouse.astro';
 import Rail from './_Rail.astro';
 import Colophon from './_Colophon.astro';
@@ -38,6 +39,7 @@ const NIGHT_CSS = 'oklch(0.175 0.042 262)';
       <NightSky slot={SLOTS.nightSky.name} />
       <Dunes slot={SLOTS.dunes.name} />
       <Sand slot="sand" />
+      <WormWalk slot="worm-walk" />
       <Greening slot={SLOTS.greening.name} />
       <StoryLighthouse slot="story-lighthouse" part="head" />
       <Stack slot="stack" />
@@ -127,6 +129,28 @@ const NIGHT_CSS = 'oklch(0.175 0.042 262)';
   }
   .room[data-room='sand-to-sea'] #opener {
     padding-bottom: 0;
+  }
+  /* The opener fills the window and nothing else is in it (Jack, October 5: the top edge of the next row, the star trails, had shown below the photograph against a second blue). The photograph is cut to the window's height where that costs
+     no more than a ninth of its width (at 2000 x 1200: 8 percent, 4 off each side); in a narrower window it stands
+     whole and the rest of the first screen is the night the rail stands on. */
+  @media (min-width: 960px) {
+    .room[data-room='sand-to-sea'] #opener {
+      min-height: 100vh;
+    }
+    .room[data-room='sand-to-sea'] #opener .photo__stage {
+      container-type: inline-size;
+    }
+    .room[data-room='sand-to-sea'] #opener .photo__frame {
+      aspect-ratio: auto !important;
+      height: min(100vh, calc(100cqw / var(--ar, 1.5) * 1.125));
+    }
+    .room[data-room='sand-to-sea'] #opener .photo__frame img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 58% 50%;
+    }
   }
   .room[data-room='sand-to-sea'] .visit {
     padding-bottom: 12vh;
