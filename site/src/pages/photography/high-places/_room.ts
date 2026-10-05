@@ -122,19 +122,19 @@ const FEBRUARY: Item[] = [
   row(PHOTO.boat, PHOTO.platform, PHOTO.group),
 ];
 
+// Jack, October 5, 2026: the monastery opens the part, on the rows' own edges; under it "A monastery on its rock"
+// large at the left with its drawing beside it, part of the gallery (the `rock` slot holds both: _MeteoraRock.astro);
+// then the figure on the rock, and the rest. No words on the drawing, and none about the haze.
 const METEORA: Item[] = [
   slot(SLOTS.mist),
-  screen(PHOTO.meteoraOpener),
+  full(PHOTO.meteoraOpener),
   // the part's label, on the pale ground under the opening photograph: the one Room sets at the section's head would
-  // stand on the lake's dark above the passage, and is not shown (_MeteoraMist.astro)
+  // stand above the passage, and is not shown (_MeteoraMist.astro)
   { kind: 'label', text: 'Meteora · 4 May 2025' },
-  full(PHOTO.hazeRidge),
-  row(PHOTO.rockTall, PHOTO.landscape),
-  row(PHOTO.d7799, PHOTO.d7796),
-  row(PHOTO.d7783, PHOTO.jackMeteora),
-  // the note about the haze under the rows, on the haze; then the drawn rock, on the pale field alone
-  slot('meteora-note'),
   slot(SLOTS.rock),
+  full(PHOTO.hazeRidge),
+  row(PHOTO.landscape, PHOTO.d7799, PHOTO.d7796),
+  row(PHOTO.d7783, PHOTO.jackMeteora),
 ];
 
 // the blue afternoon of 27 April, before Meteora; the sun goes down after it, in SUNSET
@@ -177,9 +177,9 @@ export const LAYOUT: Part[] = [
   // rail; #hallstatt-evening is the afternoon)
   { id: 'hallstatt', name: 'The lake at dawn', items: LAKE },
   { id: 'hallstatt-february', items: FEBRUARY },
-  { id: 'hallstatt-evening', name: 'The afternoon', items: AFTERNOON },
+  { id: 'hallstatt-evening', name: 'The afternoon', label: 'Hallstatt · 27 April 2025', items: AFTERNOON },
   { id: 'meteora', name: 'Meteora', label: 'Meteora · 4 May 2025', items: METEORA },
-  { id: 'sunset', name: 'Sunset', items: SUNSET },
+  { id: 'sunset', name: 'Sunset', label: 'Hallstatt · February and April 2025', items: SUNSET },
   { id: 'climb', name: 'The night', label: 'Hallstatt · 27–28 April 2025', items: CLIMB },
   { id: 'colophon', items: [slot('colophon')] },
 ];

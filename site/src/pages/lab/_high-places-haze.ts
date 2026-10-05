@@ -113,7 +113,9 @@ export const UP_FAST = 0.035;
 /** Where the title's sticky run begins, vh below the gap's top (_HighPlacesHaze.astro uses it). */
 export const INTRO_TOP_VH = 20;
 
-const TIER_MP = [2.5, 1.8, 1.3, 0.9, 2.5];
+// (2.5, 1.8, 1.3, 0.9 until October 5, 2026: at Jack's 2000 x 1200 window at 2x that was half the screen's own
+// pixels each way, and he saw it look grainy)
+const TIER_MP = [4.6, 3.2, 2.2, 1.4, 4.6];
 const NARROW = '(max-width: 959px)';
 const STEP = 12; // css px between the field's stops
 const CHUNK = 2400; // css px of ground per gradient

@@ -61,6 +61,8 @@ const LOCK = 0.03;
 const LOCK_MAX_MS = 4500;
 const FLOOR_SPAN = 0.28;
 const FLOOR_END = 0.12;
+/** the rock in its row: the floor begins this share of a screen past the row standing in the middle of the window */
+const FLOOR_FROM = 0.1;
 /** the haze goes out over this share of a window above the drawn rock */
 const FOOT_FADE = 0.5;
 /** the passage's dark begins this far above the water's foot, px: above the 110 px the water goes out over
@@ -110,17 +112,15 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
     dark: UNDER_SKY,
     ground: opener,
     groundTo: section,
-    hazeTo: rockSlot ?? undefined,
     fadeBottom: (vh) => FOOT_FADE * vh,
     feedGovernor: true,
-    // one heavy canvas at a time: the pen waits while the haze draws
-    onActive: (on) => rock?.pause(on),
     // the passage's title, held: the room's one card (_held.ts)
     titleHeld: heldTitle,
   });
   if (rockEl) {
+    // (the drawing is in the gallery now, on the haze: the two canvases draw together for its few seconds; until
+    // October 5, 2026 the pen waited for the haze to leave, `paused` and `onActive`)
     rock = mountRock(rockEl, {
-      paused: haze.active(),
       // strokes laid at once: the haze stands for those few frames
       onLaying: (on) => haze.hold(on),
     });
@@ -128,98 +128,39 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
   // the pale ground is there: Meteora's type takes the dark inks (_MeteoraMist.astro)
   room.dataset.hpMeteora = '';
 
-  // --- the rock's title, flung past -------------------------------------------------------------------------------
-  // Its places are read when the layout changes, never on scroll: the band's top and foot on the page, and where
-  // the title and its heading stand in the pinned stage.
-  const band = rockEl;
-  const stage = band?.querySelector<HTMLElement>('[data-rock-stage]') ?? null;
-  const title = band?.querySelector<HTMLElement>('[data-rock-title]') ?? null;
+  // --- the drawing in its row --------------------------------------------------------------------------------------
+  // It draws by itself once its row is in the window (the module's own clock). Once the row stands in the middle of
+  // the window, wheel scrolling further down is held until the drawing is done, and each held push hurries it; never
+  // longer than LOCK_MAX_MS, not before its strokes are in. For scrolling that is not held, the drawing is at least
+  // as far along as the scroll over FLOOR_SPAN of a screen from FLOOR_FROM past that place. Places are read when the
+  // layout changes, never on scroll.
   const wide = matchMedia('(min-width: 960px)');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   let dirty = true;
   let live = false;
-  let bandTop = 0;
-  let bandFoot = 0;
-  let stageH = 0;
-  let titleTop = 0; // in the stage
-  let head = [0, 0]; // its heading's top and foot, in the stage
-  let armed = true;
-  let until = -1;
+  let at = 0; // the scroll at which the row stands in the middle of the window
   let raf = 0;
-  const flag = (el: HTMLElement, name: string, on: boolean) => {
-    if (el.hasAttribute(name) !== on) el.toggleAttribute(name, on);
-  };
-  // (the room's one card, _held.ts: told to let go, its hold is over now and it goes by its own fade)
-  const gate = heldTitle(() => {
-    until = Math.min(until, performance.now());
-    if (!raf) raf = requestAnimationFrame(tick);
-  });
   const read = () => {
     dirty = false;
-    live = !!band && !!stage && !!title && wide.matches && !reduce.matches;
-    if (!band || !stage || !title || !rockSlot) return;
-    if (!live) {
-      flag(title, 'data-held', false);
-      flag(rockSlot, 'data-lift', false);
-      title.style.removeProperty('--hp-rock-o');
-      gate.drop();
-      gate.here(false);
-      return;
-    }
-    // (its own place: not where it is held)
-    const was = title.hasAttribute('data-held');
-    if (was) title.removeAttribute('data-held');
-    const y = window.scrollY;
-    const b = band.getBoundingClientRect();
-    const s = stage.getBoundingClientRect();
-    const t = title.getBoundingClientRect();
-    const h = (title.querySelector('h2') ?? title).getBoundingClientRect();
-    if (was) title.setAttribute('data-held', '');
-    bandTop = b.top + y;
-    bandFoot = b.bottom + y;
-    stageH = s.height;
-    titleTop = t.top - s.top;
-    head = [h.top - s.top, h.bottom - s.top];
+    live = !!rockEl && wide.matches && !reduce.matches;
+    if (!rockEl) return;
+    const r = rockEl.getBoundingClientRect();
+    at = r.top + window.scrollY - Math.max(0, (window.innerHeight - r.height) / 2);
   };
   const tick = () => {
     raf = 0;
-    held(window.scrollY, performance.now());
+    held(window.scrollY);
   };
-  const held = (y: number, now: number) => {
+  const held = (y: number) => {
     if (dirty) read();
-    if (!live || !title || !rockSlot) return;
+    if (!live) return;
     const vh = window.innerHeight;
-    // the drawing at least as far along as the scroll over the last of its band
-    if (bandFoot > bandTop) rock?.floor((y - (bandFoot - stageH - (FLOOR_SPAN + FLOOR_END) * vh)) / (FLOOR_SPAN * vh));
-    // the stage's top in the window: coming up with the band, pinned, then leaving with the band's foot
-    const top = y < bandTop ? bandTop - y : Math.min(0, bandFoot - stageH - y);
-    // (its heading whole in the window, on its stage)
-    const whole = top + head[0] >= 0 && top + head[1] <= vh;
-    if (y + vh < bandTop) armed = true;
-    else if (armed && whole) {
-      armed = false;
-      until = now + HOLD_MS;
-    }
-    const timed = !armed && now < until + FADE_MS;
-    // held: its own place has gone up past where a held title stands, and the room's one card is its own
-    const wants = timed && top + titleTop < HELD_TOP;
-    const k = wants ? gate.take() : 0;
-    if (!wants) gate.drop();
-    const on = k > 0;
-    flag(title, 'data-held', on);
-    flag(rockSlot, 'data-lift', on);
-    // (up in its own place where a card stands: on its stage, in the top of the window)
-    gate.here(!on && whole && top + head[0] < HELD_ZONE * vh);
-    const o = on ? (now >= until ? Math.max(0, 1 - (now - until) / FADE_MS) : 1) * k : 1;
-    if (o >= 0.999) title.style.removeProperty('--hp-rock-o');
-    else title.style.setProperty('--hp-rock-o', o.toFixed(3));
-    if (timed && !raf) raf = requestAnimationFrame(tick);
+    rock?.floor((y - (at + FLOOR_FROM * vh)) / (FLOOR_SPAN * vh));
   };
   const relayout = () => {
     dirty = true;
     if (!raf) raf = requestAnimationFrame(tick);
   };
-  // the hold while the rock draws (see LOCK). Places are the ones read at layout; nothing is measured here.
   let lockedSince = 0;
   let holdAt = 0;
   window.addEventListener(
@@ -228,9 +169,7 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
       if (!live || dirty || !rock || e.deltaY <= 0 || e.ctrlKey || rock.done() || !rock.ready()) return;
       const y = window.scrollY;
       const vh = window.innerHeight;
-      const at = bandTop + LOCK * vh;
-      const pinEnd = bandFoot - stageH;
-      if (y >= pinEnd || y + e.deltaY <= at) return;
+      if (y >= at + (FLOOR_FROM + FLOOR_SPAN) * vh || y + e.deltaY <= at) return;
       const now = performance.now();
       if (!lockedSince) {
         lockedSince = now;
@@ -258,9 +197,9 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
   (window as unknown as { __meteora: Record<string, unknown> }).__meteora = {
     haze,
     rock,
-    state: () => ({ haze: haze.state(), rock: rock?.state() ?? null, lock: { since: lockedSince, at: holdAt, bandTop, pinEnd: bandFoot - stageH }, title: { live, armed, holding: performance.now() < until, held: !!title?.hasAttribute('data-held') } }),
+    state: () => ({ haze: haze.state(), rock: rock?.state() ?? null, lock: { since: lockedSince, holdAt, at, live } }),
   };
-  return (st) => held(st.scrollY, st.now);
+  return (st) => held(st.scrollY);
 }
 
 let apply: ((st: LayerState) => void) | null = null;

@@ -54,6 +54,8 @@ interface Place {
 }
 
 const OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('held') === 'off';
+/** No title is held on a card (Jack, October 5, 2026: the card covered the photograph in view; the text should stay put and scroll away with the page). ?held=on brings the cards back, for comparing. */
+const NONE = typeof location === 'undefined' || new URLSearchParams(location.search).get('held') !== 'on';
 const places: Place[] = [];
 let owner: Place | null = null;
 let goingUp = false;
@@ -94,6 +96,7 @@ function wire() {
 /** A title's place among the room's held titles. `letGo` is called when it has the card and must give it up now:
  *  it ends its hold, goes by its own fade, and calls drop() when that has run. */
 export function heldTitle(letGo: () => void): HeldTitle {
+  if (NONE && !OFF) return { here() {}, take: () => 0, drop() {}, up: () => false };
   if (OFF) return { here() {}, take: () => 1, drop() {}, up: () => false };
   wire();
   const me: Place = { letGo, here: false, going: 0, asked: 0, spent: false, waited: false, since: 0 };

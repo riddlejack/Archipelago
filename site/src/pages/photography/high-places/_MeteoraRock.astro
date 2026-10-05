@@ -1,57 +1,81 @@
 ---
-// The rock, drawn, in the room (the `rock` slot, under Meteora's rows and their note): the lab's band
-// (lab/_HighPlacesRock.astro, lab/_high-places-rock.ts) as its lab has it, its title at the left. The band paints no
-// ground: it lies on Meteora's pale field (lab/_high-places-haze.ts), and the haze has gone out above it, so the
-// drawing stands on clean paper as it does in its lab and the haze's canvas and the drawing's never draw at the
-// same moment (_meteora.ts holds the pen while the haze is still on screen).
-//
-// The title is as its lab has it, in the drawing's own ink. Flung past, it is held for a moment on a card, as the
-// room's other titles are (the styles below; _meteora.ts).
-//
-// The title's lines are the lab's own: the first a draft, the second Jack's statement of 3 October, word for word
-// (decision 4 in mountains-decisions.md), which is said here and nowhere else in the room. Both carry the draft
-// mark and are shown in a local build only (the name stays).
+// The rock, drawn, in the room (the `rock` slot): in Meteora's gallery, beside the photograph it is drawn from
+// (Jack, October 5, 2026: the photograph large at the left and its drawing at the right, drawn on scroll, within the gallery, no text).
+// The photograph at the row's left edge and the drawing at its right, one height, the drawing a little smaller than
+// its lab's. The lab's band (lab/_HighPlacesRock.astro, lab/_high-places-rock.ts) is used as it is, with its held
+// stage and its title switched off here: the stage is an ordinary box in the row. _meteora.ts runs it.
+// Until that day it was a band of its own under all of Meteora's rows, a screen high, with a title and two lines.
 import HighPlacesRock from '../../lab/_HighPlacesRock.astro';
-import { buildMode } from '../../../lib/content';
-import { SLOTS } from './_room';
-
-const local = buildMode(process.env.PUBLISH) === 'local';
+import Pic from './_Pic.astro';
+import { PHOTO, SLOTS } from './_room';
 ---
 
 <div class="hp-slot hp-rock" data-slot={SLOTS.rock}>
-  <HighPlacesRock lines={local ? undefined : []} draft={local} />
+  <Pic id={PHOTO.rockTall} sizes="(min-width: 960px) 40vw, 100vw" />
+  <HighPlacesRock lines={[]} draft={false} />
 </div>
 
 <style is:global>
-  /* the title on the rows' own left edge (the rail stands beside the stage here, not over it) */
-  .room[data-room='high-places'] .hp-rock .rock {
-    --rock-left: 24px;
+  .room[data-room='high-places'] #meteora > .hp-rock {
+    /* the row's height: the window's, less a margin, or what the column's width allows two upright pictures */
+    --rr-h: min(86vh, 46vw);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    box-sizing: border-box;
+    padding: 0 24px;
   }
-  /* The title flung past before it could be read (_meteora.ts): held at the top of the column, where its own
-     place went out of the window, on a card of the pale ground, over whatever has come up under it. In its own
-     place there is nothing behind it. */
-  @media (min-width: 960px) {
-    .room[data-room='high-places'] #meteora > .hp-rock[data-lift] {
-      z-index: 3;
+  .room[data-room='high-places'] #meteora > .hp-rock .hp-pic {
+    flex: none;
+    height: var(--rr-h);
+    width: calc(var(--rr-h) * var(--ar));
+  }
+  .room[data-room='high-places'] #meteora > .hp-rock .hp-pic__sig {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .room[data-room='high-places'] #meteora > .hp-rock .rock {
+    flex: none;
+    height: var(--rr-h);
+    width: calc(var(--rr-h) * var(--rock-w) / var(--rock-h));
+    /* its sheet of paper: the pale field's own colour, so the pen lines do not stand on the drifting haze */
+    background: var(--haze-foot, #d7e8dc);
+  }
+  .room[data-room='high-places'] #meteora > .hp-rock .rock__stage {
+    position: relative;
+    top: auto;
+    height: 100%;
+    min-height: 0;
+    overflow: visible;
+  }
+  .room[data-room='high-places'] #meteora > .hp-rock .rock__sheet {
+    right: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+  }
+  .room[data-room='high-places'] #meteora > .hp-rock .rock__title {
+    display: none;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='high-places'] #meteora > .hp-rock {
+      --rr-h: auto;
+      flex-direction: column;
+      gap: 3rem;
+      padding: 0;
     }
-    .room[data-room='high-places'] .hp-rock .rock__title[data-held] {
-      position: fixed;
-      left: calc(var(--rail) + 24px);
-      top: 30px;
-      isolation: isolate;
-      opacity: var(--hp-rock-o, 1);
+    .room[data-room='high-places'] #meteora > .hp-rock .hp-pic {
+      width: 100%;
+      height: auto;
     }
-    .room[data-room='high-places'] .hp-rock .rock__title[data-held]::before {
-      content: '';
-      position: absolute;
-      z-index: -1;
-      inset: -18px -24px -20px;
-      border-radius: 14px;
-      background: var(--haze-foot, #d7e8dc);
-      box-shadow:
-        0 0 0 1px rgb(20 40 60 / 0.07),
-        0 10px 30px -8px rgb(20 40 60 / 0.3);
-      pointer-events: none;
+    .room[data-room='high-places'] #meteora > .hp-rock .rock {
+      width: 100%;
+      height: auto;
+      aspect-ratio: var(--rock-w) / var(--rock-h);
     }
   }
 </style>

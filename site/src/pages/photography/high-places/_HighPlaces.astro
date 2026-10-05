@@ -13,7 +13,6 @@ import StoryLake from './_StoryLake.astro';
 import HoldStill from './_HoldStill.astro';
 import StoryClimb from './_StoryClimb.astro';
 import NightLedger from './_NightLedger.astro';
-import MeteoraNote from './_MeteoraNote.astro';
 // Meteora (#meteora): the haze passage in the `mist` slot with the part's styles, and the drawn rock in the `rock`
 // slot (_meteora.ts mounts the two lab pieces; the rail's instrument is _RailSection.astro, run by _section.ts)
 import MeteoraMist from './_MeteoraMist.astro';
@@ -51,7 +50,6 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
       <EveningCall slot={SLOTS.eveningPassage} />
       <Night slot={SLOTS.climb} />
       <StoryLake slot="story-lake" />
-      <MeteoraNote slot="meteora-note" />
       <NightLedger slot="night-ledger" />
       <StoryClimb slot="story-climb" />
       <Rail slot="instrument" />
