@@ -2,12 +2,13 @@
 // Lab: Holy Cities, "Between the two shells". St Peter's dome in section, filling the window, with Jack and his camera
 // climbing it on his own clock. Module: photography/holy-cities/_climb.ts (sources in its header and in
 // _climb-route.ts and _climb-data.ts). In the room it is mounted by climbGround() in the same file.
-// This page stands in for the room: a stretch of dark ground above, the passage's track (3.56 windows: the stage pins
-// for 2.56 windows of scroll while the view pans up the drawing at the scroll's own pace), and dark ground after.
+// This page stands in for the room: a stretch of dark ground above, the passage's track (3 windows: the stage pins
+// for 2 of them; the view is the camera's and follows him on his clock, the scroll moves nothing in it; the title
+// shows for the first 0.6 of a window), and dark ground after.
 //   ?t=<s> pins his clock, ?stop=1|2|3 pins him at a shutter (gallery, Rome from the top, the square),
-//   ?act=wave|photo|hurry|puff starts an act (&at=<s> pins it), ?p=0..1 pins the pan, ?follow keeps him in the window (for checks), ?tier=0..4.
+//   ?act=wave|photo|hurry|puff starts an act (&at=<s> pins it), ?tier=0..4.
 import { content } from '../../lib/content';
-import { CLIMB_GROUND, CLIMB_SHEET } from '../photography/holy-cities/_climb';
+import { CLIMB_GROUND } from '../photography/holy-cities/_climb';
 
 const byId = new Map(content.photos.map((p) => [p.id, p]));
 const thumb = (id: string, name: string) => {
@@ -40,8 +41,8 @@ const thumbs = [
       .from p, .after p { margin: 0; font: 600 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: rgb(150 138 122); }
       .climb-track { position: relative; }
       .climb { position: sticky; top: 0; height: 100vh; width: 100%; }
-      /* The title stands inside the drum, on the dark of the church, clear of the rail's 300 px; light ink straight on
-         the drawing, nothing behind it. It rides the drawing down as the view climbs. */
+      /* The title stands clear of the rail's 300 px; light ink straight on the drawing, whose lines break round it;
+         nothing behind it. */
       .climb-title {
         position: absolute; left: max(340px, 17vw); top: max(64px, 8vh); width: max-content; max-width: min(520px, 30vw); margin: 0;
         pointer-events: none; color: rgb(244 238 226);
@@ -51,7 +52,6 @@ const thumbs = [
       .climb-title__line { margin: 0; font: 500 clamp(17px, 1.05vw, 20px)/1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
       .climb-title__line + .climb-title__line { margin-top: 0.5em; }
       .climb-photo { display: block; width: min(200px, 15vw); height: auto; outline: 1px solid rgb(236 226 206 / 0.85); outline-offset: 0; }
-      .climb-marker { margin: 0; white-space: nowrap; font: 600 11.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: rgb(236 226 206); }
       @media (max-width: 899px) {
         .climb-title { left: 16px; max-width: calc(100vw - 32px); }
         .from, .after { padding-left: 16px; }
@@ -60,7 +60,7 @@ const thumbs = [
   </head>
   <body>
     <div class="from"><p>Stand-in: the dome’s photographs end here (lab page only)</p></div>
-    <section class="climb-track" id="climb" aria-label="Between the two shells: St Peter’s dome in section, and the climb" style={`height:${CLIMB_SHEET * 100}vh`}>
+    <section class="climb-track" id="climb" aria-label="Between the two shells: St Peter’s dome in section, and the climb" style="height:300vh">
       <div class="climb" data-climb role="img" aria-label="St Peter’s dome drawn in section, looking north, from the crossing to the cross; a small figure with a camera climbs from the roof to the gallery inside the drum, up between the dome’s two shells to the walkway round the lantern, and down again">
         <div class="climb-title" data-announce data-climb-title>
           <p class="climb-title__kicker">14 April 2025 · St Peter’s</p>
@@ -72,8 +72,6 @@ const thumbs = [
         {thumbs.map((t) => (
           <img class="climb-photo" data-climb-photo={t.name} src={t.src} width={t.w} height={t.h} alt={t.alt} decoding="async" />
         ))}
-        <p class="climb-marker" data-climb-marker="up">I am up here</p>
-        <p class="climb-marker" data-climb-marker="down">I am down here</p>
       </div>
     </section>
     <div class="after"><p>Stand-in: 21 April begins here (lab page only)</p></div>
@@ -82,19 +80,10 @@ const thumbs = [
 
       const track = document.querySelector<HTMLElement>('.climb-track')!;
       const host = document.querySelector<HTMLElement>('[data-climb]')!;
-      const pin = new URLSearchParams(location.search).get('p');
-      /** The pan: how far the track has gone up past the window's top, over the scroll it pins for. */
-      const follow = new URLSearchParams(location.search).has('follow');
-      let climb: ReturnType<typeof mountClimb> | null = null;
-      const progress = () => {
-        if (pin !== null) return Number(pin);
-        if (follow) return climb ? climb.state().follow : 0;
-        const r = track.getBoundingClientRect();
-        const span = r.height - innerHeight;
-        return span > 0 ? Math.min(1, Math.max(0, -r.top / span)) : 0;
-      };
-      climb = mountClimb(host, { progress, reportFrames: true });
-      if (follow) climb.frame();
+      /** How far the track has gone up past the window's top, in windows. */
+      const gone = () => -track.getBoundingClientRect().top / innerHeight;
+      const ramp = (a: number, b: number, v: number) => Math.min(1, Math.max(0, (v - a) / (b - a)));
+      const climb = mountClimb(host, { reportFrames: true, titleShow: () => ramp(-0.05, 0, gone()) * (1 - ramp(0.55, 0.6, gone())) });
       (window as unknown as { __climb: typeof climb }).__climb = climb;
       const drop = () => document.querySelectorAll('astro-dev-toolbar').forEach((e) => e.remove());
       drop();

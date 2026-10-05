@@ -4,18 +4,20 @@
 // walkway round the lantern; then down again, facing the way he walks.
 //
 //   import { mountClimb } from './_climb';
-//   const climb = mountClimb(stageEl, { progress: () => 0..1 });
+//   const climb = mountClimb(stageEl, {});
 //
-// The host is a stage the size of the window (the page pins it). `progress` is the pan up the drawing: 0 shows its
-// foot, 1 its top; the drawing is 3.56 windows tall, so the pan is 2.56 windows and, if the page gives it 2.56 windows
-// of scroll, it moves at the scroll's own pace (the room gives it 2.1: climbGround, at the end of this file). Scroll only moves the view. Jack's clock runs while the stage is on
-// screen and stops when it is not, so he is where he was on coming back.
+// The host is a stage the size of the window (the page pins it). The view is a camera's and follows him on his own
+// clock: slowly, eased, never from the scroll. His hips stay in the middle third of the window's height and right of
+// the title's column, the building round him in view (the shells, the stair ahead, the windows); the view goes up
+// the section as he climbs and down as he comes down, and at the top it draws back until the lantern, the ball and
+// the cross stand whole over him. Scroll only decides whether the stage is on screen (and, in the room, brings the
+// title through). His clock runs while the stage is on screen and stops when it is not; when the stage comes on from
+// off screen he is put four seconds before the next place he photographs from, the camera already on him.
 //
 // What the host may hold (the page's words and photographs; this module only places them):
-//   [data-climb-title]                       the title; it rides the drawing (it stands inside the drum) and leaves with it
+//   [data-climb-title]                       the title; fixed in the stage, shown as the page says (titleShow)
 //   img[data-climb-photo="gallery|rome|square"]   the photograph taken at each stop; shown small beside him from the
 //                                            shutter for a few seconds, one at a time, tied to him by a hairline
-//   [data-climb-marker="up"|"down"]          a few words shown at the window's edge when he is above or below it
 //
 // The drawing: _climb-paint.ts (tone and line), _climb-section.ts and _climb-data.ts (Letarouilly's plates, 1882),
 // _climb-route.ts (the way up, the stops, the count of steps, and what is from the plates and what is placed by me).
@@ -26,15 +28,16 @@
 // model of the inside). His frames from that noon show a full overcast, so the shafts are the sun's computed place,
 // modelled, not a record of sun on the floor.
 //
-// Layers, bottom to top: the drawing in strips at 2 px per CSS px (each at most 2.4 MP: about 220 CSS px tall at
-// 2000 px wide; only those near the window are kept); the sun's shafts on one canvas at half a pixel per CSS pixel the size of the whole
-// drawing (soft, redrawn only when the minute changes); dust, the hairline and the edge marker on one canvas the size
-// of the window at 1 px per CSS px; Jack on his own small canvas at 2 px per CSS px, redrawn only when his pose changes.
+// Layers, bottom to top: the drawing's tone in pieces at 1 px per CSS px, and over it the sun's shafts on one soft
+// canvas the size of the whole drawing (redrawn only when the minute changes); its lines and the far windows'
+// daylight in the same pieces at 2 px per CSS px, under a mask that breaks them round the page's words (the
+// title's box and the rail's, each with 24 px round it, feathered: lines stop short of a label as a map's do, and
+// nothing is put behind the words); dust and the hairline on one canvas the size of the window at 1 px per CSS px;
+// Jack on his own small canvas at 2 px per CSS px, redrawn only when his pose changes. Only the pieces near the view
+// are kept, and they are kept at two scales: his own, and the drawn-back one for the lantern.
 //
-// The mount (October 4): the loop is about 2 min 15 s (it was 5 min): he takes the stairs two treads at a stride;
-// he is about 105 px tall at 2000 by 1200, so only the dome's east half fits and the view climbs aslant; when the
-// scene comes on screen he is put at the nearest moment of the climb that is in view; the far wall's lines are left
-// out behind the title; the ball and the cross are above the drawing's top.
+// The mount (October 4): the loop is about 2 min 15 s; he takes the stairs two treads at a stride; he is about
+// 105 px tall at 2000 by 1200 (about 57 with the camera drawn back at the top).
 //
 // Debug: ?t=<s> pins his clock; ?stop=1|2|3 pins him at a shutter (the gallery, Rome from the top, the square);
 // ?act=wave|photo|hurry starts an act at load (&at=<s> pins it at that moment of the act); ?tier=0..4 (governor).
@@ -42,35 +45,31 @@
 import { governor } from '../../../components/room/governor';
 import { sunPosition } from './_sun';
 import { sunWindows, type SunWindow } from './_climb-section';
-import { buildPainted, paintNewel, paintSection, GROUND, type Quiet } from './_climb-paint';
-import { PARAPET, ROOF, buildRoute, type Hold } from './_climb-route';
-import { DRUM } from './_climb-data';
+import { buildPainted, paintLines, paintNewel, paintTone, GROUND } from './_climb-paint';
+import { PARAPET, ROOF, WALK, buildRoute, type Hold } from './_climb-route';
+import { LANTERN } from './_climb-data';
 import { blendBase, drawJack, ease, solve, stand, turn, walk, type Base, type Ctl, type Pose, type V } from './_climb-figure';
 import type { LightContext, LightHandle } from './_light';
 
 export { GROUND as CLIMB_GROUND };
-/** The drawing's height in windows; the pan is this less one. */
-export const CLIMB_SHEET = 3.56;
-export const CLIMB_PAN = CLIMB_SHEET - 1;
-
+export interface ClimbRect { left: number; top: number; right: number; bottom: number }
 export interface ClimbOptions {
-  /** the pan up the drawing, 0..1 */
-  progress: () => number;
   /** false while the stage is off screen (the default asks an IntersectionObserver) */
   active?: () => boolean;
   /** report frame times to the room's governor (a lab page; the room's own loop does it there) */
   reportFrames?: boolean;
   /** false while his clock should wait and no loop should run though the stage is on screen (the room: another scene
-   *  is still the one moving). A scroll still places the drawing. Default: it runs whenever the stage is active. */
+   *  is still the one moving). Default: it runs whenever the stage is active. */
   run?: () => boolean;
   /** the title, where it is not inside the host (the room keeps it in the page's flow, fixed to the window) */
   title?: HTMLElement | null;
-  /** 0..1, multiplied into the title's opacity (the room brings it in once the photographs have left the window) */
+  /** 0..1, the title's opacity (the room brings it in once the photographs have left the window) */
   titleShow?: () => number;
-  /** the part of the window, top and bottom in CSS px, in which the drawing is open to view (the room: under the last
-   *  row of photographs as the scene arrives); he is put inside it when the scene comes on. Default: the whole window. */
-  open?: () => { top: number; bottom: number };
-  /** true while the stage is off screen but about to come on: the strips it will open on are painted one a frame */
+  /** the boxes of the page's other words over the stage, window px (the room: the rail's): the drawing's lines break
+   *  round each, with 24 px to spare */
+  words?: () => ClimbRect[];
+  /** true while the stage is off screen but about to come on: he is put where he will be met and the pieces of the
+   *  drawing round him are painted, one a frame */
   near?: () => boolean;
   /** the rail's width, CSS px (default: 15% of the window, 240 to 300 px; none under 900 px) */
   rail?: () => number;
@@ -82,14 +81,16 @@ export interface ClimbOptions {
 export interface ClimbHandle {
   relayout(): void;
   destroy(): void;
-  /** for checks: his clock, where he is on the window, what he is doing */
-  state(): { t: number; loop: number; clip: string; x: number; y: number; visible: boolean; act: string | null; hurry: boolean; steps: number; tiles: number; sun: string; follow: number; looping: boolean; k: number; tall: number; canvasMp: number[] };
+  /** for checks: his clock, where he is on the window, what he is doing, the camera */
+  state(): Record<string, unknown> & { t: number; loop: number; clip: string; x: number; y: number; visible: boolean; act: string | null; hurry: boolean; looping: boolean; z: number; tall: number };
   /** draw one frame now */
   frame(): void;
   /** whether its animation loop is running */
   looping(): boolean;
   /** for checks: pin his clock at t (and an act at a moment of it, or hurry) and draw */
   seek(t: number, act?: 'wave' | 'photo' | 'puff' | 'hurry' | null, at?: number): void;
+  /** for checks: let his clock run on from where a seek put it */
+  release(): void;
   /** for checks: the figure as he is now, drawn large on a canvas of the caller's (px per metre) */
   portrait(cv: HTMLCanvasElement, scale: number): void;
   pose(): Pose;
@@ -98,11 +99,6 @@ export interface ClimbHandle {
 const PLACE = { lat: 41.9022, lon: 12.4542 };
 /** the top of the cross, metres: the sky's tone is set out from it */
 const SKY_TOP = 133.7;
-/** the window's right edge at the drawing's foot, metres east of the axis: the roof's steps are inside it and he
- *  walks in from the edge */
-const X_EDGE = 33.6;
-/** each strip of the drawing: at most this many device pixels */
-const TILE_PX = 2.4e6;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const wrapPi = (a: number) => {
@@ -279,22 +275,38 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
   const galleryHold = gal.H[gal.H.length - 1];
   const topHold = top.H[top.H.length - 1];
   const STILL_T = clips[3].start + SHUTTER.square - 0.25;
+  const ARRIVE_S = 0.36;
 
-  // elements
+  // elements: the tone and the sun's light on it, then the lines under a mask that breaks them round the page's
+  // words, then the dust and the hairline, then him
   host.style.overflow = 'hidden';
   host.style.background = GROUND;
   host.style.cursor = 'pointer';
-  const sheet = document.createElement('div');
-  sheet.style.cssText = 'position:absolute;left:0;top:0;width:100%;will-change:transform;pointer-events:none;';
+  const mk = (z: number, extra = '') => {
+    const d = document.createElement('div');
+    d.style.cssText = `position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:${z};${extra}`;
+    d.setAttribute('aria-hidden', 'true');
+    return d;
+  };
+  const toneWrap = mk(1);
+  const lineWrap = mk(2, 'mask-repeat:no-repeat;mask-size:100% 100%;');
+  const sheetOf = (wrap: HTMLElement) => {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;will-change:transform,opacity;';
+    wrap.appendChild(d);
+    return d;
+  };
+  /** the two scales the drawing is kept at: 0 his own (he is about 105 px tall), 1 the whole lantern with him on it */
+  const levels = [1, 0].map((n) => ({ n, s: 1, tone: sheetOf(toneWrap), line: sheetOf(lineWrap), cells: new Map<string, { tone: HTMLCanvasElement; line: HTMLCanvasElement }>() })).reverse();
   const glow = document.createElement('canvas');
-  glow.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:2;pointer-events:none;';
-  sheet.appendChild(glow);
+  glow.style.cssText = 'position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;pointer-events:none;';
+  toneWrap.appendChild(glow);
   const live = document.createElement('canvas');
   live.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:3;pointer-events:none;';
   const fig = document.createElement('canvas');
   fig.style.cssText = 'position:absolute;left:0;top:0;z-index:4;pointer-events:none;will-change:transform;';
   for (const c of [glow, live, fig]) c.setAttribute('aria-hidden', 'true');
-  host.prepend(sheet, live, fig);
+  host.prepend(toneWrap, lineWrap, live, fig);
   const title = o.title ?? host.querySelector<HTMLElement>('[data-climb-title]');
   const photos = new Map<string, HTMLElement>();
   for (const el of host.querySelectorAll<HTMLElement>('[data-climb-photo]')) {
@@ -307,100 +319,59 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
     el.style.visibility = 'hidden';
     el.style.pointerEvents = 'none';
   }
-  const markers = new Map<string, HTMLElement>();
-  for (const el of host.querySelectorAll<HTMLElement>('[data-climb-marker]')) {
-    markers.set(el.dataset.climbMarker!, el);
-    el.style.position = 'absolute';
-    el.style.zIndex = '5';
-    el.style.visibility = 'hidden';
-    el.style.pointerEvents = 'none';
-  }
   if (title) {
     title.style.zIndex = '6';
-    title.style.willChange = 'transform, opacity';
+    title.style.willChange = 'opacity';
   }
 
-  // layout
+  // ---- layout: the drawing in metres, and the pieces it is painted in ----
   // The drawing's scale is set by him: he is 1.83 m, about 105 px tall in a window of 2000 by 1200 (79 at 1440 by
-  // 900), on treads of the same scale. At that scale the whole width of the dome does not fit, so the view
-  // goes up the drawing a little aslant: at the foot the window's right edge is just east of the roof's steps, and by
-  // the lantern the dome's axis has come out from under the rail. The sheet is wider than the window by that much.
+  // 900), on treads of the same scale. The view is a camera's: it keeps him in the window (the camera, below) and
+  // draws back at the top until the whole lantern, the ball and the cross stand over him.
   let W = 0;
   let H = 0;
   let k = 40;
-  /** the axis in the window, CSS px (it moves with the pan), and in the sheet */
-  let ox = 600;
-  let oxS = 600;
-  /** how far the sheet goes sideways over the whole pan */
-  let DX = 0;
-  let Ws = 0;
-  let sheetH = 0;
-  /** the drawing's top, metres: the walkway round the lantern stays in the window at the pan's top, so the ball and
-   *  the cross are left out above it */
-  let topM = SKY_TOP;
-  let TILE = 300;
-  let glowK = 0.5;
   let dpr = 2;
-  let viewTop = 0;
-  let quiet: Quiet[] = [];
-  let tiles: { cv: HTMLCanvasElement; done: boolean }[] = [];
-  const sheetY = (m: number) => (topM - m) * k;
-  const yBot = () => topM - sheetH / k;
+  let railW = 0;
+  /** the camera's scale with the whole lantern in view */
+  let ZTOP = 0.55;
+  let CW = 1000;
+  let CH = 240;
+  let glowK = 0.3;
+  const X0 = -40;
+  const X1 = 50;
+  const Y0 = ROOF - 13;
+  const Y1 = SKY_TOP + 1.6;
+  /** the dark of the church's air is graded from here up (as the drawing's first sheet had it) */
+  const AIR_FOOT = ROOF - 4.6;
 
   function layout() {
     W = host.clientWidth;
     H = host.clientHeight;
     if (!W || !H) return;
     dpr = Math.min(2, window.devicePixelRatio || 1);
-    const railW = o.rail ? o.rail() : W < 900 ? 0 : clamp(0.15 * W, 240, 300);
-    // the sheet's 3.56 windows run from the roof, a fifth of a window above its foot (so he is in the open part of
-    // the window as the scene arrives under the photographs), to the walkway round the lantern, across the middle of
-    // the window at the pan's top: that sets the scale by the window's height, within what its width can show
+    railW = o.rail ? o.rail() : W < 900 ? 0 : clamp(0.15 * W, 240, 300);
     k = clamp(0.0477 * H, W / 40, W / 31);
-    sheetH = Math.round(CLIMB_SHEET * H);
-    topM = Math.min(SKY_TOP + 0.6, ROOF - (0.22 * H) / k + sheetH / k);
-    // at the top the lantern's body and its bright windows stand clear of the rail's column
-    const oxTop = Math.max(railW + 5.2 * k + 12, 0.19 * W);
-    // at the foot the rail's column ends just short of the far window next to the drum's middle one, and the
-    // middle one, which would stand in daylight under the rail's words, is left unlit with the far wall's lines
-    // (the quiet box below)
-    const next = DRUM.order.r * Math.cos((67.5 * Math.PI) / 180 + DRUM.window.openHalf / DRUM.order.r);
-    const oxBot = Math.min(oxTop, W - X_EDGE * k, railW > 0 ? railW - 16 - (next - 0.25) * k : Infinity);
-    DX = Math.round(oxTop - oxBot);
-    oxS = oxBot + DX;
-    ox = oxBot;
-    Ws = W + DX;
-    TILE = clamp(Math.floor(TILE_PX / (Ws * dpr * dpr) / 10) * 10, 100, 300);
-    sheet.style.height = `${sheetH}px`;
-    sheet.style.width = `${Ws}px`;
-    // the title stands on the drum's far wall under its windows, and that wall's lines are left out behind it
-    quiet = [];
-    // and under the rail's column, as far up as the view goes straight (the drum): no line of the far wall
-    if (railW > 0) quiet.push({ x0: -80, x1: Math.min(next - 0.3, (railW - 16 - oxBot) / k), y0: -20, y1: 84, feather: 30 / k });
-    if (title) {
-      const top = Math.max(H < 700 ? 40 : 64, Math.round((topM - (DRUM.window.frameFoot - 0.75)) * k - (sheetH - H)));
-      title.style.top = `${top}px`;
-      const L = title.offsetLeft;
-      const tw = title.offsetWidth;
-      const th = title.offsetHeight;
-      if (tw > 0 && th > 0) {
-        const yT = sheetH - H + top;
-        quiet.push({ x0: (L - 24 + DX - oxS) / k, x1: (L + tw + 24 + DX - oxS) / k, y0: topM - (yT + th + 24) / k, y1: topM - (yT - 24) / k, feather: 44 / k });
+    // at the top: his hips two thirds of the way down the window, the top of the cross just inside it
+    ZTOP = clamp((0.66 * H) / ((LANTERN.cross.top + 0.55 - (WALK + 0.925)) * k), 0.4, 1);
+    levels[0].s = 1;
+    levels[1].s = ZTOP;
+    CW = Math.max(400, Math.ceil(W / 2));
+    CH = clamp(Math.round(1.0e6 / (CW * dpr * dpr) / 10) * 10, 120, 320);
+    for (const L of levels) {
+      for (const c of L.cells.values()) {
+        c.tone.remove();
+        c.line.remove();
       }
+      L.cells.clear();
     }
-    for (const t of tiles) t.cv.remove();
-    tiles = [];
-    const n = Math.ceil(sheetH / TILE);
-    for (let i = 0; i < n; i++) {
-      const cv = document.createElement('canvas');
-      cv.setAttribute('aria-hidden', 'true');
-      cv.style.cssText = `position:absolute;left:0;top:${i * TILE}px;width:${Ws}px;height:${TILE}px;z-index:1;`;
-      sheet.insertBefore(cv, glow);
-      tiles.push({ cv, done: false });
-    }
-    glowK = Math.min(0.5, Math.sqrt(2.3e6 / (Ws * sheetH)));
-    glow.width = Math.ceil(Ws * glowK);
-    glow.height = Math.ceil(sheetH * glowK);
+    const gw = (X1 - X0) * k;
+    const gh = (Y1 - Y0) * k;
+    glowK = Math.min(0.5, Math.sqrt(2.3e6 / (gw * gh)));
+    glow.width = Math.ceil(gw * glowK);
+    glow.height = Math.ceil(gh * glowK);
+    glow.style.width = `${gw}px`;
+    glow.style.height = `${gh}px`;
     live.width = W;
     live.height = H;
     const S = Math.max(170, Math.round(5.6 * k));
@@ -410,44 +381,98 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
     fig.style.height = `${fig.height / dpr}px`;
     sunKey = '';
     lastPoseKey = '';
-    place();
+    maskKey = '';
+    wordsAt = -1;
+    snap();
   }
 
-  function paintTile(i: number) {
-    const t = tiles[i];
-    if (!t || t.done) return;
-    t.cv.width = Math.round(Ws * dpr);
-    t.cv.height = Math.round(TILE * dpr);
-    const ctx = t.cv.getContext('2d', { alpha: false })!;
-    ctx.fillStyle = GROUND;
-    ctx.fillRect(0, 0, t.cv.width, t.cv.height);
-    ctx.setTransform(k * dpr, 0, 0, -k * dpr, oxS * dpr, (topM * k - i * TILE) * dpr);
-    const yHi = topM - (i * TILE) / k;
-    const yLo = yHi - TILE / k;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(-oxS / k - 1, yLo - 0.05, Ws / k + 2, yHi - yLo + 0.1);
-    ctx.clip();
-    paintSection(ctx, P, 1 / k, -oxS / k - 1, (Ws - oxS) / k + 1, yLo - 0.05, yHi + 0.05, yBot(), SKY_TOP, quiet);
-    ctx.restore();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    t.done = true;
+  let paintMs = 0;
+  let painted = 0;
+  function paintCell(L: (typeof levels)[number], i: number, j: number) {
+    const key = `${i},${j}`;
+    if (L.cells.has(key)) return;
+    const t0 = performance.now();
+    const ks = k * L.s;
+    const make = (d: number, alpha: boolean, into: HTMLElement) => {
+      const cv = document.createElement('canvas');
+      cv.setAttribute('aria-hidden', 'true');
+      cv.width = Math.round(CW * d);
+      cv.height = Math.round(CH * d);
+      cv.style.cssText = `position:absolute;left:${i * CW}px;top:${j * CH}px;width:${CW}px;height:${CH}px;`;
+      const ctx = cv.getContext('2d', { alpha })!;
+      ctx.setTransform(ks * d, 0, 0, -ks * d, (-X0 * ks - i * CW) * d, (Y1 * ks - j * CH) * d);
+      into.appendChild(cv);
+      return { cv, ctx };
+    };
+    const xLo = X0 + (i * CW) / ks - 0.1;
+    const xHi = X0 + ((i + 1) * CW) / ks + 0.1;
+    const yHi = Y1 - (j * CH) / ks + 0.1;
+    const yLo = Y1 - ((j + 1) * CH) / ks - 0.1;
+    // the tone is soft or flat: half the lines' pixels each way
+    const a = make(Math.max(1, dpr / 2), false, L.tone);
+    paintTone(a.ctx, P, 1 / ks, xLo, xHi, yLo, yHi, AIR_FOOT, SKY_TOP);
+    const b = make(dpr, true, L.line);
+    paintLines(b.ctx, P, 1 / ks);
+    L.cells.set(key, { tone: a.cv, line: b.cv });
+    painted++;
+    paintMs = performance.now() - t0;
   }
-  function ensureTiles() {
-    const a = Math.floor(viewTop / TILE);
-    const b = Math.floor((viewTop + H - 1) / TILE);
-    for (let i = a; i <= b; i++) paintTile(i);
-    // one more a frame just outside the window, so a scroll meets finished strips
-    for (const i of [b + 1, a - 1, b + 2, a - 2]) {
-      if (tiles[i] && !tiles[i].done) {
-        paintTile(i);
-        break;
+  /** The cells of a level that a view shows: the view by its focus (metres), where that stands in the window, its scale. */
+  function cellsOf(L: (typeof levels)[number], v: View, pad = 0): [number, number, number, number] {
+    const ks = k * L.s;
+    const kz = k * v.z;
+    const xa = v.fx - v.ax / kz;
+    const xb = v.fx + (W - v.ax) / kz;
+    const yt = v.fy + v.ay / kz;
+    const yb = v.fy - (H - v.ay) / kz;
+    const iMax = Math.ceil(((X1 - X0) * ks) / CW) - 1;
+    const jMax = Math.ceil(((Y1 - Y0) * ks) / CH) - 1;
+    return [
+      clamp(Math.floor(((xa - X0) * ks) / CW) - pad, 0, iMax),
+      clamp(Math.floor(((xb - X0) * ks - 1) / CW) + pad, 0, iMax),
+      clamp(Math.floor(((Y1 - yt) * ks) / CH) - pad, 0, jMax),
+      clamp(Math.floor(((Y1 - yb) * ks - 1) / CH) + pad, 0, jMax),
+    ];
+  }
+  /** How much of the near scale shows (1) against the far one (0), by the camera's scale. */
+  const nearShare = (z: number) => (ZTOP >= 0.999 ? 1 : ease(((z - ZTOP) / (1 - ZTOP) - 0.4) / 0.35));
+  /**
+   * Paints every piece the window shows that is not there yet, then at most one more: round the view, or where the
+   * camera is about to draw back to. Lets go of the far ones.
+   */
+  function upkeep(budget = 1) {
+    const share = nearShare(cam.z);
+    const want: [(typeof levels)[number], number, number, number, number][] = [];
+    if (share > 0) want.push([levels[0], ...cellsOf(levels[0], cam)]);
+    if (share < 1) want.push([levels[1], ...cellsOf(levels[1], cam)]);
+    for (const [L, i0, i1, j0, j1] of want) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) paintCell(L, i, j);
+    // ahead: where he will be in a few seconds at each scale
+    const ahead = aheadViews();
+    const keep = new Map<(typeof levels)[number], [number, number, number, number][]>([[levels[0], []], [levels[1], []]]);
+    for (const [L, i0, i1, j0, j1] of want) keep.get(L)!.push([i0 - 1, i1 + 1, j0 - 1, j1 + 1]);
+    for (const [L, v] of ahead) {
+      const [i0, i1, j0, j1] = cellsOf(L, v);
+      keep.get(L)!.push([i0, i1, j0, j1]);
+      if (budget > 0) {
+        scan: for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          if (!L.cells.has(`${i},${j}`)) {
+            paintCell(L, i, j);
+            budget--;
+            break scan;
+          }
+        }
       }
     }
-    for (let i = 0; i < tiles.length; i++) {
-      if (tiles[i].done && (i < a - 3 || i > b + 3)) {
-        tiles[i].cv.width = 0;
-        tiles[i].done = false;
+    for (const L of levels) {
+      const boxes = keep.get(L)!;
+      for (const [key, c] of L.cells) {
+        const [i, j] = key.split(',').map(Number);
+        if (boxes.some(([i0, i1, j0, j1]) => i >= i0 - 1 && i <= i1 + 1 && j >= j0 - 1 && j <= j1 + 1)) continue;
+        c.tone.width = 0;
+        c.line.width = 0;
+        c.tone.remove();
+        c.line.remove();
+        L.cells.delete(key);
       }
     }
   }
@@ -479,8 +504,8 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'butt';
     ctx.filter = `blur(${Math.max(2, 0.16 * k).toFixed(1)}px)`;
-    const X = (x: number) => oxS + x * k;
-    const Y = (y: number) => sheetY(y);
+    const X = (x: number) => (x - X0) * k;
+    const Y = (y: number) => (Y1 - y) * k;
     for (const w of wins) {
       const n = w.rays.length;
       if (!n) continue;
@@ -578,8 +603,16 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
       const n = Math.min(c.H.length - 1, Math.round(u));
       return { base: walk(c.H, u, hurryK), ctl: {}, hold: c.H[n], shown: true, photo: null, walking: true, u };
     }
-    if (c.name === 'gallery') return galleryAct(tau, galleryHold);
-    if (c.name === 'top') return topAct(tau, topHold);
+    if (c.name === 'gallery' || c.name === 'top') {
+      // he comes to a stand out of his last stride over a third of a second (the stride ends with his weight
+      // between his feet; the stand has it over the place he stops)
+      const m = c.name === 'gallery' ? galleryAct(tau, galleryHold) : topAct(tau, topHold);
+      if (tau < ARRIVE_S) {
+        const w = c.name === 'gallery' ? gal : top;
+        m.base = blendBase(walk(w.H, w.H.length - 1 - 1e-4, 0), m.base, ease(tau / ARRIVE_S));
+      }
+      return m;
+    }
     const h = (clips[4] as WalkClip).H;
     const last = h[h.length - 1];
     return { base: stand([last.x, last.y, last.z], 0), ctl: {}, hold: last, shown: false, photo: null, walking: false, u: 0 };
@@ -695,6 +728,152 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
     clock = next >= loop ? next - loop : next;
   }
 
+  // ---- the camera: it follows him, on his clock ----
+  // A view is a focus in the drawing (metres), where in the window that focus stands (CSS px), and a scale. Where
+  // the focus should stand and the scale are plain functions of his clock, eased in time: his hips a little under
+  // the window's middle and right of the title's column (further right while he is out by the drum, so the church's
+  // air and not its wall is behind the page's words); on the last flights between the shells the camera draws back over seven seconds
+  // until the lantern, the ball and the cross stand whole above him, and closes again as he turns to go down. The focus itself
+  // follows his hips through a critically damped spring (no overshoot; half a second or so behind him on the
+  // stairs, so his own bob is his and not the picture's; slower still sideways), its speed capped. Scroll never moves any of it.
+  interface View { fx: number; fy: number; ax: number; ay: number; z: number }
+  const FOLLOW_S = 0.85;
+  /** sideways it follows more slowly: on a spiral stair he goes round the newel and the picture does not sway with him */
+  const FOLLOW_SX = 2.2;
+  const FOLLOW_MAX = 3.4; // metres a second
+  const TOP_LEAD = 8;
+  const TOP_IN = 7;
+  const TOP_OUT = 5;
+  const cam: View = { fx: 30, fy: 50, ax: 1000, ay: 600, z: 1 };
+  let camVx = 0;
+  let camVy = 0;
+  /** How far the camera has drawn back for the lantern, 0 to 1, at his clock t. */
+  const topShare = (t: number) => {
+    const c = clips[3];
+    return ease((t - (c.start - TOP_LEAD)) / TOP_IN) * (1 - ease((t - (c.start + c.dur - 1.6)) / TOP_OUT));
+  };
+  /** Where the view would rest at his clock t. */
+  function viewAt(t: number): View {
+    const p = moment(t).base.pelvis;
+    const tk = topShare(t);
+    const wide = W >= 900;
+    const sx = wide ? lerp(0.6 + 0.12 * ease((p[0] - 8) / 13), 0.62, tk) : 0.5;
+    return { fx: p[0], fy: p[1], ax: Math.round(W * sx), ay: Math.round(H * lerp(0.56, 0.66, tk)), z: lerp(1, ZTOP, tk) };
+  }
+  function damp(cur: number, target: number, vel: number, dt: number, time: number): [number, number] {
+    const omega = 2 / time;
+    const x = omega * dt;
+    const e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    const change = clamp(cur - target, -FOLLOW_MAX * time, FOLLOW_MAX * time);
+    const goal = cur - change;
+    const temp = (vel + omega * change) * dt;
+    // (a critically damped spring: it comes up to a standing target without passing it, and its speed never steps)
+    return [goal + (change + temp) * e, (vel - omega * temp) * e];
+  }
+  function snap() {
+    if (!W || !H) return;
+    Object.assign(cam, viewAt(clock));
+    camVx = 0;
+    camVy = 0;
+  }
+  function follow(dt: number) {
+    const v = viewAt(clock);
+    if (pinned || still || dt <= 0) {
+      if (pinned || still) Object.assign(cam, v);
+      else Object.assign(cam, { ax: v.ax, ay: v.ay, z: v.z });
+      return;
+    }
+    [cam.fx, camVx] = damp(cam.fx, v.fx, camVx, dt, FOLLOW_SX);
+    [cam.fy, camVy] = damp(cam.fy, v.fy, camVy, dt, FOLLOW_S);
+    cam.ax = v.ax;
+    cam.ay = v.ay;
+    cam.z = v.z;
+  }
+  /** The views to have painted before they are wanted: round him at his own scale, and the lantern's when it is near. */
+  function aheadViews(): [(typeof levels)[number], View][] {
+    const out: [(typeof levels)[number], View][] = [];
+    const c = clips[3];
+    const near = { ...viewAt(clock), z: 1 };
+    out.push([levels[0], { ...near, fx: cam.fx + camVx * 2.5, fy: cam.fy + camVy * 2.5 }]);
+    if (ZTOP < 0.999 && clock > c.start - 22 && clock < c.start + c.dur + 2) out.push([levels[1], { ...viewAt(c.start + 6), z: ZTOP }]);
+    return out;
+  }
+  /** Window px of a place in the drawing. */
+  const wx = (x: number) => cam.ax + (x - cam.fx) * k * cam.z;
+  const wy = (y: number) => cam.ay - (y - cam.fy) * k * cam.z;
+
+  // ---- the page's words: the drawing's lines break round them ----
+  let words: [number, number, number, number][] = [];
+  let wordsAt = -1;
+  let maskKey = '';
+  let maskUrl = '';
+  let titleBox: [number, number, number, number] | null = null;
+  let titleK = 0;
+  const PAD = 24;
+  const FEATHER = 30;
+  function readWords() {
+    const hr = host.getBoundingClientRect();
+    words = (o.words ? o.words() : []).map((r) => [r.left - hr.left, r.top - hr.top, r.right - hr.left, r.bottom - hr.top]);
+    if (title) {
+      const r = title.getBoundingClientRect();
+      titleBox = r.width > 0 && r.height > 0 ? [r.left - hr.left, r.top - hr.top, r.right - hr.left, r.bottom - hr.top] : null;
+    }
+  }
+  function setMask() {
+    titleK = title ? clamp(o.titleShow ? o.titleShow() : 1) : 0;
+    if (title) {
+      title.style.opacity = titleK >= 0.999 ? '1' : titleK.toFixed(3);
+      title.style.visibility = titleK <= 0 ? 'hidden' : 'visible';
+    }
+    const tb = titleBox && titleK > 0 ? titleBox : null;
+    const key = `${words.map((b) => b.map(Math.round).join(',')).join(';')}|${tb ? tb.map(Math.round).join(',') + '@' + titleK.toFixed(2) : ''}|${W}x${H}`;
+    if (key === maskKey) return;
+    const wordsKey = key.split('|')[0];
+    if (wordsKey !== maskKey.split('|')[0] || !maskUrl) {
+      // the rail's words: a small sheet, clear where they stand and for 24 px round them, soft beyond
+      const s = 0.25;
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(2, Math.round(W * s));
+      cv.height = Math.max(2, Math.round(H * s));
+      const c = cv.getContext('2d')!;
+      c.fillStyle = '#000';
+      c.fillRect(0, 0, cv.width, cv.height);
+      c.globalCompositeOperation = 'destination-out';
+      const N = 8;
+      for (const b of words) {
+        for (let i = 0; i < N; i++) {
+          const g = PAD + (FEATHER * (N - 1 - i)) / (N - 1);
+          c.fillStyle = `rgba(0,0,0,${i === N - 1 ? 1 : 0.3})`;
+          c.beginPath();
+          c.roundRect((b[0] - g) * s, (b[1] - g) * s, (b[2] - b[0] + 2 * g) * s, (b[3] - b[1] + 2 * g) * s, g * s);
+          c.fill();
+        }
+      }
+      maskUrl = words.length ? `url(${cv.toDataURL('image/png')})` : '';
+      cv.width = 0;
+    }
+    maskKey = key;
+    const layers: string[] = [];
+    const ops: string[] = [];
+    if (maskUrl) {
+      layers.push(maskUrl);
+      ops.push('intersect');
+    }
+    if (tb) {
+      const ramp = (dir: string, a: number, b: number, al: number) => `linear-gradient(${dir}, rgba(0,0,0,0) ${Math.round(a - PAD - 2 * FEATHER)}px, rgba(0,0,0,${al.toFixed(3)}) ${Math.round(a - PAD)}px, rgba(0,0,0,${al.toFixed(3)}) ${Math.round(b + PAD)}px, rgba(0,0,0,0) ${Math.round(b + PAD + 2 * FEATHER)}px)`;
+      layers.push('linear-gradient(#000,#000)', ramp('to right', tb[0], tb[2], titleK), ramp('to bottom', tb[1], tb[3], 1));
+      ops.push('subtract', 'intersect', 'add');
+    } else if (maskUrl) ops[ops.length - 1] = 'add';
+    lineWrap.style.maskImage = layers.length ? layers.join(', ') : 'none';
+    lineWrap.style.setProperty('mask-composite', ops.length ? ops.join(', ') : 'add');
+  }
+  /** Whether a window point is on the page's words (the dust keeps off them). */
+  const onWords = (x: number, y: number) => {
+    if (titleBox && titleK > 0 && x > titleBox[0] - 8 && x < titleBox[2] + 8 && y > titleBox[1] - 8 && y < titleBox[3] + 8) return true;
+    for (const b of words) if (x > b[0] - 8 && x < b[2] + 8 && y > b[1] - 8 && y < b[3] + 8) return true;
+    return false;
+  };
+
   // ---- drawing a frame ----
   let lastPoseKey = '';
   let jx = 0;
@@ -702,40 +881,46 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
   let jShown = false;
   let camXY: [number, number] = [0, 0];
   let pointer: [number, number] | null = null;
-  let lastP = -1;
-  let titleBox: [number, number, number, number] | null = null;
+  let ticks = 0;
 
   function place() {
-    const p = clamp(o.progress());
-    const raw = (1 - p) * (sheetH - H);
-    viewTop = Math.round(raw * dpr) / dpr;
-    // aslant: the sheet goes sideways while the window's middle climbs from 78 m to 100 m (the steps between the shells)
-    const yc = topM - (viewTop + H / 2) / k;
-    const sh = Math.round(DX * (1 - ease((yc - 78) / 22)) * dpr) / dpr;
-    ox = oxS - sh;
-    sheet.style.transform = `translate3d(${-sh}px,${-viewTop}px,0)`;
-    if (title) {
-      const moved = sheetH - H - viewTop;
-      title.style.transform = `translate3d(${DX - sh}px,${moved}px,0)`;
-      // it goes out under the window's foot; it is whole while its heading is
-      const head = title.querySelector<HTMLElement>('h1,h2,h3');
-      const r = title.offsetTop + (head ? head.offsetTop + head.offsetHeight : title.offsetHeight) + moved;
-      const op = clamp((H - 8 - r) / 60) * clamp(o.titleShow ? o.titleShow() : 1);
-      title.style.opacity = op >= 0.999 ? '1' : op.toFixed(3);
-      title.style.visibility = op <= 0 ? 'hidden' : 'visible';
-      const top = title.offsetTop + moved;
-      titleBox = op > 0 ? [title.offsetLeft + DX - sh - 8, top - 8, title.offsetLeft + DX - sh + title.offsetWidth + 8, top + title.offsetHeight + 8] : null;
+    const share = nearShare(cam.z);
+    for (const L of levels) {
+      const sc = cam.z / L.s;
+      const ks = k * L.s;
+      // the piece of the drawing at the window's corner, on a whole device pixel
+      const tx = Math.round((cam.ax - (cam.fx - X0) * ks * sc) * dpr) / dpr;
+      const ty = Math.round((cam.ay - (Y1 - cam.fy) * ks * sc) * dpr) / dpr;
+      const tf = `translate3d(${tx}px,${ty}px,0) scale(${sc.toFixed(5)})`;
+      const on = L.n === 0 ? share > 0 : share < 1;
+      for (const el of [L.tone, L.line]) {
+        el.style.transform = tf;
+        el.style.visibility = on ? 'visible' : 'hidden';
+      }
+      // the near scale's sheets are laid over the far one's and go as the camera draws back
+      if (L.n === 0) {
+        L.tone.style.opacity = share >= 1 ? '1' : share.toFixed(3);
+        L.line.style.opacity = share >= 1 ? '1' : share.toFixed(3);
+      } else L.line.style.opacity = share <= 0 ? '1' : (1 - share).toFixed(3);
     }
-    lastP = p;
+    const gx = Math.round((cam.ax - (cam.fx - X0) * k * cam.z) * dpr) / dpr;
+    const gy = Math.round((cam.ay - (Y1 - cam.fy) * k * cam.z) * dpr) / dpr;
+    glow.style.transform = `translate3d(${gx}px,${gy}px,0) scale(${cam.z.toFixed(5)})`;
+    if (ticks++ % 30 === 0 || wordsAt < 0) {
+      wordsAt = ticks;
+      readWords();
+    }
+    setMask();
   }
 
   function drawFigure(m: Moment, pose: Pose) {
     jShown = m.shown;
-    const px = ox + pose.pelvis[0] * k;
-    const py = sheetY(pose.pelvis[1]) - viewTop;
+    const kz = k * cam.z;
+    const px = wx(pose.pelvis[0]);
+    const py = wy(pose.pelvis[1]);
     jx = px;
-    jy = sheetY(pose.chest[1]) - viewTop;
-    camXY = [ox + pose.cam[0] * k, sheetY(pose.cam[1]) - viewTop];
+    jy = wy(pose.chest[1]);
+    camXY = [wx(pose.cam[0]), wy(pose.cam[1])];
     const S = fig.width / dpr;
     const left = Math.round((px - S / 2) * dpr) / dpr;
     const topPx = Math.round((py - S * 0.58) * dpr) / dpr;
@@ -743,17 +928,17 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
     fig.style.visibility = m.shown ? 'visible' : 'hidden';
     if (!m.shown) return;
     const far = m.hold.newel !== undefined && pose.pelvis[2] > 0.04 ? m.hold.newel : null;
-    const key = [pose.pelvis, pose.ankleL, pose.ankleR, pose.toeL, pose.toeR, pose.haL, pose.haR, pose.head, pose.hf, pose.cam, pose.chest, pose.shL].map((v) => `${v[0].toFixed(4)},${v[1].toFixed(4)},${v[2].toFixed(3)}`).join(';') + `|${pose.flash.toFixed(2)}|${far}|${left - px}|${topPx - py}|${k}`;
+    const key = [pose.pelvis, pose.ankleL, pose.ankleR, pose.toeL, pose.toeR, pose.haL, pose.haR, pose.head, pose.hf, pose.cam, pose.chest, pose.shL].map((v) => `${v[0].toFixed(4)},${v[1].toFixed(4)},${v[2].toFixed(3)}`).join(';') + `|${pose.flash.toFixed(2)}|${far}|${(left - px).toFixed(2)}|${(topPx - py).toFixed(2)}|${kz.toFixed(3)}`;
     if (key === lastPoseKey) return;
     lastPoseKey = key;
     const ctx = fig.getContext('2d')!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, fig.width, fig.height);
-    const view = { k: k * dpr, ox: (ox - left) * dpr, oy: (sheetY(0) - viewTop - topPx) * dpr, dpr };
+    const view = { k: kz * dpr, ox: (wx(0) - left) * dpr, oy: (wy(0) - topPx) * dpr, dpr };
     drawJack(ctx, pose, view);
     if (far !== null) {
-      ctx.setTransform(k * dpr, 0, 0, -k * dpr, view.ox, view.oy);
-      paintNewel(ctx, far, pose.pelvis[1] - 1.3, pose.pelvis[1] + 1.25, 1 / k);
+      ctx.setTransform(kz * dpr, 0, 0, -kz * dpr, view.ox, view.oy);
+      paintNewel(ctx, far, pose.pelvis[1] - 1.3, pose.pelvis[1] + 1.25, 1 / kz);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
   }
@@ -761,6 +946,7 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
   function drawLive(m: Moment) {
     const ctx = live.getContext('2d')!;
     ctx.clearRect(0, 0, W, H);
+    const kz = k * cam.z;
     // dust
     if (motes.length) {
       const T = still || pinned ? 0 : animT;
@@ -773,11 +959,11 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
         const dy = r.y1 - r.y0;
         const L = Math.hypot(dx, dy) || 1;
         const wob = Math.sin(T * d.f + d.ph) * d.amp;
-        let x = ox + (r.x0 + dx * t + (-dy / L) * wob) * k;
-        let y = sheetY(r.y0 + dy * t + (dx / L) * wob) - viewTop;
-        if (y < -4 || y > H + 4) continue;
-        // no mote crosses the title's words
-        if (titleBox && x > titleBox[0] && x < titleBox[2] && y > titleBox[1] && y < titleBox[3]) continue;
+        let x = wx(r.x0 + dx * t + (-dy / L) * wob);
+        let y = wy(r.y0 + dy * t + (dx / L) * wob);
+        if (y < -4 || y > H + 4 || x < -4 || x > W + 4) continue;
+        // no mote crosses the page's words
+        if (onWords(x, y)) continue;
         if (pointer) {
           const ex = x - pointer[0];
           const ey = y - pointer[1];
@@ -793,14 +979,13 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
         const tw = 0.3 + 0.5 * (0.5 + 0.5 * Math.sin(T * (0.9 + d.f) + d.ph * 3));
         ctx.fillStyle = `rgba(255,236,200,${(tw * edge).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(x, y, d.size, 0, 7);
+        ctx.arc(x, y, d.size * Math.max(0.7, cam.z), 0, 7);
         ctx.fill();
       }
     }
     // the photograph beside him, on a hairline from the camera
     for (const [name, el] of photos) {
-      // only while he is in the window himself
-      const on = m.photo && m.photo.name === name && jShown && jy > 20 && jy < H - 10 ? m.photo.k : 0;
+      const on = m.photo && m.photo.name === name && jShown ? m.photo.k : 0;
       if (on <= 0) {
         if (el.style.visibility !== 'hidden') {
           el.style.visibility = 'hidden';
@@ -814,11 +999,11 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
       let x = leftSide ? camXY[0] - 64 - w : camXY[0] + 78;
       let y = name === 'gallery' ? camXY[1] - h - 34 : camXY[1] - h - 52;
       // never over the title's words: it goes clear of them, above his head
-      if (titleBox && x < titleBox[2] + 14 && x + w > titleBox[0] && y < titleBox[3] && y + h > titleBox[1]) {
+      if (titleBox && titleK > 0 && x < titleBox[2] + 14 && x + w > titleBox[0] && y < titleBox[3] && y + h > titleBox[1]) {
         x = titleBox[2] + 14;
-        y = camXY[1] - h - 2.1 * k;
+        y = camXY[1] - h - 2.1 * kz;
       }
-      x = clamp(x, Math.min(300, W * 0.15) + 12, W - w - 14);
+      x = clamp(x, railW + 12, W - w - 14);
       y = clamp(y, 14, H - h - 14);
       el.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;
       el.style.visibility = 'visible';
@@ -828,32 +1013,8 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
       ctx.strokeStyle = `rgba(236,226,206,${(0.85 * on).toFixed(3)})`;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(camXY[0] + (leftSide ? -6 : 6), camXY[1] - 4);
+      ctx.moveTo(camXY[0] + (leftSide ? -6 : 6) * cam.z, camXY[1] - 4 * cam.z);
       ctx.lineTo(cx, cy);
-      ctx.stroke();
-    }
-    // at the window's edge when he is above or below it
-    const above = jShown && jy < -8;
-    const below = jShown && jy > H + 46;
-    for (const [name, el] of markers) {
-      const on = (name === 'up' && above) || (name === 'down' && below);
-      el.style.visibility = on ? 'visible' : 'hidden';
-      if (!on) continue;
-      const x = clamp(jx, Math.min(300, W * 0.15) + 30, W - 30);
-      const w = el.offsetWidth;
-      el.style.left = `${Math.round(clamp(x + 16, 0, W - w - 12))}px`;
-      el.style.top = name === 'up' ? '14px' : '';
-      el.style.bottom = name === 'down' ? '14px' : '';
-      const yy = name === 'up' ? 22 : H - 22;
-      const s = name === 'up' ? -1 : 1;
-      ctx.strokeStyle = 'rgba(236,226,206,0.9)';
-      ctx.lineWidth = 1.5;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(x - 6, yy - s * 3);
-      ctx.lineTo(x, yy + s * 3);
-      ctx.lineTo(x + 6, yy - s * 3);
       ctx.stroke();
     }
   }
@@ -861,7 +1022,7 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
   function frame() {
     if (!W || !H) return;
     place();
-    ensureTiles();
+    upkeep();
     sunFor(clock);
     const { m, pose } = poseNow();
     drawFigure(m, pose);
@@ -881,63 +1042,41 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
   }
   const isActive = () => (o.active ? o.active() : onScreen) && !document.hidden;
 
-  // ---- he is in the window when the scene is ----
-  /** Whether at clock t he stands in the part of the window that is open to view. */
-  function inView(t: number): boolean {
-    const m = moment(t);
-    if (!m.shown) return false;
-    const open = o.open ? o.open() : { top: 0, bottom: H };
-    const x = ox + m.base.pelvis[0] * k;
-    const y = sheetY(m.base.pelvis[1]) - viewTop;
-    return x > Math.min(300, W * 0.15) + 1.2 * k && x < W - 0.6 * k && y - 1.05 * k > open.top + 8 && y + 1.0 * k < open.bottom - 8;
-  }
+  // ---- arriving ----
   /**
-   * The scene has come on screen from off it: if he would be outside the part of the drawing in view, his clock goes
-   * to the nearest moment of the climb at which he is in it, both feet on their treads (before anything of the
-   * scene is seen; never while he is).
+   * The scene is coming on screen from off it: his clock goes on to a moment worth arriving at, four seconds before
+   * he reaches the gallery or the walkway round the lantern (whichever comes next; if he is already at one of them,
+   * he stays), and the camera is put on him. Nothing of the scene is seen while this is done.
    */
-  function bringIntoView() {
-    if (pinned || still || !W || !H) return;
-    place();
-    if (inView(clock)) return;
-    let best = -1;
-    let bestD = Infinity;
-    // (a stop where he photographs counts as nearer than its time says: it is the better thing to arrive on)
-    const tryAt = (t: number, weight = 1) => {
-      const d0 = Math.abs(t - clock);
-      const d = Math.min(d0, loop - d0) * weight;
-      if (d < bestD && inView(t)) {
-        bestD = d;
-        best = t;
+  let arrived = false;
+  const ARRIVE_LEAD = 4;
+  function arrive() {
+    if (arrived) return;
+    arrived = true;
+    if (!pinned && !still) {
+      const spans: [number, number][] = [[clips[1].start - ARRIVE_LEAD, clips[1].start + SHUTTER.gallery], [clips[3].start - ARRIVE_LEAD, clips[3].start + SHUTTER.square]];
+      if (!spans.some(([a, b]) => clock >= a && clock <= b)) {
+        clock = (spans.find(([a]) => a >= clock) ?? spans[0])[0];
+        hurry = null;
+        hurryQueued = false;
+        hurryK = 0;
+        inter = null;
       }
-    };
-    for (const c of clips) {
-      if (c.kind === 'walk') for (let i = 0; i < c.T.length - 1; i++) tryAt(c.start + c.T[i]);
-      else if (c.name !== 'away') tryAt(c.start, 0.15);
     }
-    if (best < 0) return;
-    clock = best;
-    hurry = null;
-    hurryQueued = false;
-    hurryK = 0;
-    inter = null;
+    snap();
   }
 
   let raf = 0;
   let lastNow = 0;
   let skip = false;
-  let wasActive = false;
   function tick(now: number) {
     raf = 0;
     if (!isActive()) {
       lastNow = 0;
-      wasActive = false;
+      if (!o.near?.()) arrived = false;
       return;
     }
-    if (!wasActive) {
-      wasActive = true;
-      bringIntoView();
-    }
+    arrive();
     // his clock waits while another scene is the one moving: the drawing is placed and no loop runs
     const running = o.run ? o.run() : true;
     const dt = lastNow && running ? Math.min(0.1, (now - lastNow) / 1000) : 0;
@@ -947,73 +1086,37 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
     still = reduce || gov.tier >= 4;
     if (still && !wasStill && !pinned) clock = STILL_T;
     advance(dt);
+    follow(dt);
     skip = gov.tier >= 3 && running ? !skip : false;
-    if (!skip || lastP !== clamp(o.progress())) frame();
-    else place();
+    if (!skip) frame();
     if (running) raf = requestAnimationFrame(tick);
   }
   function kick() {
     if (!raf) raf = requestAnimationFrame(tick);
   }
   let warmRaf = 0;
-  let flingT = 0;
-  let flingV = 0;
-  let flung = false;
-  let flingEnd = 0;
   function warm() {
     warmRaf = 0;
     if (isActive() || !o.near?.() || !W || !H) return;
-    place();
-    const a = Math.floor(viewTop / TILE);
-    const b = Math.floor((viewTop + H - 1) / TILE);
-    for (let i = a; i <= b; i++) {
-      if (tiles[i] && !tiles[i].done) {
-        paintTile(i);
-        warmRaf = requestAnimationFrame(warm);
-        return;
+    arrive();
+    for (const L of [levels[nearShare(cam.z) > 0 ? 0 : 1]]) {
+      const [i0, i1, j0, j1] = cellsOf(L, cam);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        if (!L.cells.has(`${i},${j}`)) {
+          paintCell(L, i, j);
+          warmRaf = requestAnimationFrame(warm);
+          return;
+        }
       }
     }
     sunFor(clock);
   }
-  let lastSY = window.scrollY;
-  let lastST = 0;
   const onScroll = () => {
-    // a fling is a scroll faster than two and a half windows a second
-    const tNow = performance.now();
-    const sy = window.scrollY;
-    if (!lastST || tNow - lastST >= 200) flung = false; // a new burst of scrolling
-    else if (H && Math.abs(sy - lastSY) / Math.max(1, tNow - lastST) > 0.0025 * H) flung = true;
-    lastSY = sy;
-    lastST = tNow;
     if (!isActive()) {
       // gone from the screen: the next arrival is a new one
-      wasActive = false;
-      if (!warmRaf && o.near?.()) warmRaf = requestAnimationFrame(warm);
+      if (!o.near?.()) arrived = false;
+      else if (!warmRaf) warmRaf = requestAnimationFrame(warm);
       return;
-    }
-    if (wasActive) {
-      place();
-      // a fling: the page is going faster than two and a half windows a second, or the view has gone more than half
-      // a window in a quarter of a second, and he is out of it. He is put in it again (he is not seen, so nothing
-      // jumps); at a reading pace he walks out and the edge marker says where
-      const now = tNow;
-      if (now - flingT > 250) {
-        flingT = now;
-        flingV = viewTop;
-      } else if (Math.abs(viewTop - flingV) > 0.5 * H) {
-        flung = true;
-        if (!inView(clock)) bringIntoView();
-        flingV = viewTop;
-      }
-      // and once more where the fling lands
-      clearTimeout(flingEnd);
-      flingEnd = window.setTimeout(() => {
-        if (flung && isActive() && !inView(clock)) {
-          bringIntoView();
-          frame();
-        }
-        flung = false;
-      }, 140);
     }
     kick();
   };
@@ -1028,7 +1131,7 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
     const r = host.getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top];
   };
-  const near = (p: [number, number]) => jShown && Math.hypot(p[0] - jx, p[1] - (jy + 0.25 * k)) < Math.max(40, 1.25 * k);
+  const near = (p: [number, number]) => jShown && Math.hypot(p[0] - jx, p[1] - (jy + 0.25 * k * cam.z)) < Math.max(40, 1.25 * k * cam.z);
   let hovering = false;
   const onMove = (e: PointerEvent) => {
     if (!isActive() || (o.run && !o.run()) || o.notMine?.(e)) {
@@ -1077,6 +1180,7 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
     }
   }
   if (isActive()) {
+    arrive();
     frame();
     kick();
   }
@@ -1086,7 +1190,6 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
     destroy() {
       cancelAnimationFrame(raf);
       cancelAnimationFrame(warmRaf);
-      clearTimeout(flingEnd);
       io?.disconnect();
       removeEventListener('scroll', onScroll);
       removeEventListener('resize', onResize);
@@ -1094,15 +1197,27 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
       ptr.removeEventListener('pointermove', onMove as EventListener);
       (ptr === window ? document.documentElement : ptr).removeEventListener('pointerleave', onLeave);
       ptr.removeEventListener('click', onClick as EventListener);
-      sheet.remove();
+      toneWrap.remove();
+      lineWrap.remove();
       live.remove();
       fig.remove();
     },
     state() {
       const m = moment(clock);
-      return { t: clock, loop, clip: clipAt(clock).name, x: jx, y: jy, visible: jShown, act: inter ? `${inter.type}:${inter.phase}:${inter.tau.toFixed(2)}` : null, hurry: !!hurry, steps: m.hold.n, tiles: tiles.filter((t) => t.done).length, sun: sunWords, follow: clamp(1 - (sheetY(m.base.pelvis[1]) - H * 0.6) / (sheetH - H)), looping: raf !== 0, k, tall: 1.83 * k, canvasMp: [...host.querySelectorAll('canvas')].filter((c) => c.width > 0).map((c) => +((c.width * c.height) / 1e6).toFixed(2)) };
+      return {
+        t: clock, loop, clip: clipAt(clock).name, x: jx, y: jy, visible: jShown, act: inter ? `${inter.type}:${inter.phase}:${inter.tau.toFixed(2)}` : null, hurry: !!hurry, steps: m.hold.n,
+        tiles: levels[0].cells.size + levels[1].cells.size, painted, paintMs: +paintMs.toFixed(1), sun: sunWords, looping: raf !== 0, k, z: cam.z, tall: 1.83 * k * cam.z,
+        cam: { fx: +cam.fx.toFixed(3), fy: +cam.fy.toFixed(3), ax: cam.ax, ay: cam.ay, vx: +camVx.toFixed(3), vy: +camVy.toFixed(3) },
+        // the top of the cross and the ball's foot, window px (for checks of the framing at the top)
+        cross: [Math.round(wx(0)), Math.round(wy(LANTERN.cross.top)), Math.round(wy(LANTERN.ball.y - LANTERN.ball.r))],
+        words: words.length, titleK,
+        canvasMp: [...host.querySelectorAll('canvas')].filter((c) => c.width > 0).map((c) => +((c.width * c.height) / 1e6).toFixed(2)),
+      };
     },
-    frame,
+    frame() {
+      follow(0);
+      frame();
+    },
     looping: () => raf !== 0,
     pose: () => poseNow().pose,
     portrait(cv, scale) {
@@ -1120,7 +1235,14 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
       hurryK = act === 'hurry' ? 1 : 0;
       inter = act && act !== 'hurry' ? { type: act, phase: 'play', tau: at, waited: 0 } : null;
       seekHold = true;
+      snap();
       frame();
+    },
+    /** for checks: let his clock run again after a seek, from where it is */
+    release() {
+      pinned = false;
+      seekHold = false;
+      kick();
     },
   };
 }
@@ -1136,29 +1258,31 @@ export function climbTimes() {
 /**
  * THE CLIMB IN THE ROOM, by u = how far the top of its track (the `climb` slot, after the dome's last row and before
  * 21 April) has come up from the window's foot, in screens (the track is CLIMB_SCREENS long):
- *   -0.6          the strips the drawing opens on are painted, one a frame, while nothing of it shows
+ *   -0.6          his clock is put where he will be met and the pieces of the drawing round him are painted, one a
+ *                 frame, while nothing of it shows
  *   0.4 to 0.9    the section comes up through the dark it shares with the light inside the dome, under the last
  *                 row of photographs: one picture is laid over the other, and at the half the moving passes from
  *                 the dust to him (until then he stands on his treads; after it the dust waits and the shafts'
  *                 ground is put away once it is covered)
- *   0.81 to 0.87  the title, on the drum's far wall under its windows; it rides the drawing down and out
- *   1.0 to 3.1    the view goes up the drawing, 2.56 windows of it in 2.1 of the page
- *   3.1 to 3.6    the same crossing back to the light inside the dome, which is moving again from the half
- *   3.7           the dust begins to slow for 21 April, as before (the label is a third of a screen under the foot)
- * He walks on his own clock whenever the section is the one moving. Nothing here runs outside 0.4 to 3.6.
+ *   1.0 to 1.56   the title, fixed in the window (whole for 0.46 of a screen); the drawing's lines break round it
+ *                 while it is there
+ *   1.56 to 3.06  the scene alone
+ *   3.06 to 3.4   the same crossing back to the light inside the dome, which is moving again from the half and is
+ *                 already slowing for 21 April (its label comes into the window as the track's foot does, at 3.4)
+ * Scroll decides only that: whether the scene is on screen, and the title. The view is the camera's, on his clock.
+ * Nothing here runs outside 0.4 to 3.4.
  */
-export const CLIMB_SCREENS = 4.05;
+export const CLIMB_SCREENS = 3.4;
 const U_IN: [number, number] = [0.4, 0.9];
-const U_PAN: [number, number] = [1.0, 3.1];
-const U_OUT: [number, number] = [3.1, 3.6];
-const U_TITLE: [number, number] = [0.81, 0.87];
+const U_OUT: [number, number] = [3.06, 3.4];
+const U_TITLE: [number, number, number, number] = [1.0, 1.05, 1.5, 1.56];
 
 export function climbGround(ctx: LightContext): LightHandle {
   const slot = ctx.room.querySelector<HTMLElement>('[data-hc-climb]');
   if (!slot) return { relayout() {}, destroy() {} };
   const title = slot.querySelector<HTMLElement>('[data-climb-title]');
-  // the photographs he takes and the edge markers are the page's; they are placed in the scene's own box
-  for (const el of slot.querySelectorAll<HTMLElement>('[data-climb-photo], [data-climb-marker]')) ctx.host.appendChild(el);
+  // the photographs he takes are the page's; they are placed in the scene's own box
+  for (const el of slot.querySelectorAll<HTMLElement>('[data-climb-photo]')) ctx.host.appendChild(el);
   const under = ctx.room.querySelector<HTMLElement>('[data-light="st-peters-dome"]');
   ctx.host.style.visibility = 'hidden';
   let geo = { top: 0, vh: 1, vw: 1 };
@@ -1186,7 +1310,6 @@ export function climbGround(ctx: LightContext): LightHandle {
   };
   read();
   const h = mountClimb(ctx.host, {
-    progress: () => clamp((u() - U_PAN[0]) / (U_PAN[1] - U_PAN[0])),
     active: () => cover() > 0,
     run: () => cover() >= 0.5,
     near: () => {
@@ -1194,8 +1317,11 @@ export function climbGround(ctx: LightContext): LightHandle {
       return s > -0.6 && s < CLIMB_SCREENS + 0.6;
     },
     title,
-    titleShow: () => ss(U_TITLE[0], U_TITLE[1], u()),
-    open: () => ({ top: Math.max(0, geo.top - window.scrollY), bottom: geo.vh }),
+    titleShow: () => {
+      const s = u();
+      return ss(U_TITLE[0], U_TITLE[1], s) * (1 - ss(U_TITLE[2], U_TITLE[3], s));
+    },
+    words: () => ctx.railText(),
     rail: () => (ctx.railText().length ? (ctx.room.querySelector<HTMLElement>('.rail')?.getBoundingClientRect().width ?? 0) : 0),
     pointerOn: window,
     notMine: (e) => e.target instanceof Element && e.target.closest('a, button, summary, details, input, figure') !== null,
@@ -1211,8 +1337,8 @@ export function climbGround(ctx: LightContext): LightHandle {
       read();
       shown = -1;
       sync();
-      // the drawing is laid out again only for a new window (its strips are costly); a photograph arriving above
-      // moves the track, and a scroll places everything
+      // the drawing is laid out again only for a new window (its pieces are costly); a photograph arriving above
+      // moves the track, and a scroll shows or hides the scene
       const now = `${geo.vw}x${geo.vh}`;
       if (now !== size) {
         size = now;

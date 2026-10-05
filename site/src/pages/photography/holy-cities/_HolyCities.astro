@@ -155,9 +155,9 @@ const dev = import.meta.env.DEV;
       <div slot="drum" class="hc-band" data-hc-band="drum" aria-hidden="true"></div>
       {/* Between the two shells (the scene: _climb.ts through _light.ts): the dome in section and the climb, after the
           dome's photographs and before 21 April. This is its track; the section itself is drawn behind the page, laid
-          over the light inside the dome. The title is fixed to the window and rides the drawing (the scene places it,
-          on the drum's far wall, whose lines are left out behind it); the three photographs he takes and the two edge
-          markers are moved into the scene's own box. */}
+          over the light inside the dome, and its view follows him on his own clock (the scroll moves nothing in it).
+          The title is fixed to the window while the track's first part passes, the drawing's lines breaking round it;
+          the three photographs he takes are moved into the scene's own box. */}
       <div slot="climb" class="hc-climb" data-hc-climb data-slot="climb" style={`height:${CLIMB_SCREENS * 100}vh`}>
         <div class="hc-title hc-title--climb" data-announce data-hc-title data-climb-title style="visibility:hidden">
           <p class="hc-title__kicker">14 April 2025 · St Peter’s{local && <span class="hc-title__draft">Draft</span>}</p>
@@ -169,8 +169,6 @@ const dev = import.meta.env.DEV;
         {climbThumbs.map((t) => (
           <img class="hc-climb__photo" data-climb-photo={t.name} src={t.src} width={t.w} height={t.h} alt={t.alt} decoding="async" loading="lazy" />
         ))}
-        <p class="hc-climb__marker" data-climb-marker="up">I am up here</p>
-        <p class="hc-climb__marker" data-climb-marker="down">I am down here</p>
       </div>
       {/* 21 April: a band of the ground alone directly under the label, where the dust is seen to stop (_shafts.ts). No
           title and no words: the label is the only thing said about that day. */}
@@ -371,7 +369,7 @@ const dev = import.meta.env.DEV;
     margin-top: 0.3em;
   }
   /* Between the two shells: the track is empty (the section is drawn behind the page). Its title is fixed to the
-     window right of the rail and the scene moves it with the drawing; light ink straight on the dark of the drum. */
+     window right of the rail; light ink straight on the drawing, whose lines break round it. */
   .room[data-room='holy-cities'] .visit > .hc-climb {
     display: block;
     margin: 0;
@@ -384,7 +382,7 @@ const dev = import.meta.env.DEV;
     max-width: min(520px, 30vw);
     margin: 0;
     color: rgb(244 238 226);
-    will-change: transform, opacity;
+    will-change: opacity;
   }
   .room[data-room='holy-cities'] .hc-title--climb .hc-title__kicker {
     margin-bottom: 12px;
@@ -403,14 +401,6 @@ const dev = import.meta.env.DEV;
     width: min(200px, 15vw);
     height: auto;
     outline: 1px solid rgb(236 226 206 / 0.85);
-  }
-  .room[data-room='holy-cities'] .hc-climb__marker {
-    margin: 0;
-    white-space: nowrap;
-    font: 600 11.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: rgb(236 226 206);
   }
   @media (max-width: 959px) {
     .room[data-room='holy-cities'] .hc-title.hc-title--climb {
