@@ -187,7 +187,7 @@ const base = { night: 0, beam: 0, glit: 0, roadW: 2400, low: 0, foam: 0, tintK: 
 const mSun = sunAt(Date.UTC(2025, 3, 6, 15), FORMENTOR.lat, FORMENTOR.lon);
 // (the faces take little of the sky: seen from straight above the water is its own blue, not the sky's grey-blue;
 // the glitter is small and white, DSC_6232)
-const DAY: State = { ...base, deep: L('#03285a'), light: L('#0d4f9e'), sky: L('#4f8fe0'), sun: L('#fff4de'), tint: L('#001a33'), glit: 0.06, roadW: 2600, low: 0, foam: 1, tintK: 0.5, az: mSun.az, replay: 1, refl: 0.2 };
+const DAY: State = { ...base, deep: L('#03285a'), light: L('#0d4f9e'), sky: L('#4f8fe0'), sun: L('#fff4de'), tint: L('#001a33'), glit: 0.06, roadW: 7000, low: 0, foam: 1, tintK: 0.5, az: mSun.az, replay: 1, refl: 0.2 };
 /** The lighthouse at night. LighthouseLongExposure (6 April 2025, the blue hour): its sea #021f3e to #01254f, the sky
  *  low over it #3a6d94 and above #86a1ca. */
 const NIGHT: State = { ...base, deep: L('#011a36'), light: L('#0a3765'), sky: L('#3a6d94', 0.55), sun: L('#86a1ca'), tint: L('#000d1c'), night: 1, beam: 1, foam: 0.6, tintK: 0.5, az: 290, wind: 0.8, gust: 0.5 };
@@ -196,10 +196,12 @@ const NIGHT: State = { ...base, deep: L('#011a36'), light: L('#0a3765'), sky: L(
  *  #ffc693, slate #828088; then the lighthouse photograph's blue hour again. */
 const EVE: { alt: number; s: Omit<State, 'az' | 'wind' | 'end' | 'refl'> & { refl?: number } }[] = [
   { alt: 40, s: { ...base, deep: L('#145a6c'), light: L('#3f97a6'), sky: L('#a9cfe0'), sun: L('#fff6e0'), tint: L('#0d4353'), glit: 0.6, roadW: 2000, low: 0.15, foam: 0.3, tintK: 0.4 } },
-  { alt: 16, s: { ...base, deep: L('#1a5061'), light: L('#4b8d95'), sky: L('#cfc6ae'), sun: L('#ffe2a4'), tint: L('#6f7880'), glit: 0.85, roadW: 1100, low: 0.5, foam: 0.1, tintK: 0.22 } },
-  { alt: 7, s: { ...base, deep: L('#233c54'), light: L('#57667e'), sky: L('#e0aa9b'), sun: L('#ffc76e'), tint: L('#b8928a'), glit: 1.0, roadW: 900, low: 0.8, tintK: 0.36 } },
-  { alt: 2.5, s: { ...base, deep: L('#243049'), light: L('#54566f'), sky: L('#dc9d92'), sun: L('#ff9d4a'), tint: L('#ae7f84'), glit: 1.0, roadW: 620, low: 0.95, tintK: 0.4 } },
-  { alt: -0.833, s: { ...base, deep: L('#1f2946'), light: L('#474a6b'), sky: L('#c48a8c'), sun: L('#ff6a36'), tint: L('#8f6a7c'), glit: 0.6, roadW: 380, low: 1, tintK: 0.36 } },
+  { alt: 16, s: { ...base, deep: L('#103f52'), light: L('#3a8591'), sky: L('#e6d2a0'), sun: L('#ffe2a4'), tint: L('#15485e'), glit: 0.85, roadW: 1100, low: 0.5, foam: 0.1, tintK: 0.22 } },
+  // (the last sunset, DSC_6824: its darks and its saturation, not an average of it. Deep blue-black water; the glow
+  // (orange, then rose) only in the faces tilted toward it; violet in the faces tilted away.)
+  { alt: 7, s: { ...base, deep: L('#0f2038'), light: L('#2c3f66'), sky: L('#f6a66e'), sun: L('#ffc76e'), tint: L('#3c3a72'), glit: 1.0, roadW: 900, low: 0.8, tintK: 0.36 } },
+  { alt: 2.5, s: { ...base, deep: L('#0e1932'), light: L('#2a3160'), sky: L('#f48a62'), sun: L('#ff9d4a'), tint: L('#42357a'), glit: 1.0, roadW: 620, low: 0.95, tintK: 0.4 } },
+  { alt: -0.833, s: { ...base, deep: L('#0c152e'), light: L('#262a58'), sky: L('#e0667a'), sun: L('#ff6a36'), tint: L('#3a2f72'), glit: 0.6, roadW: 380, low: 1, tintK: 0.36 } },
   { alt: -3, s: { ...base, deep: L('#10264a'), light: L('#27446f'), sky: L('#7f86a8'), sun: L('#ff5a30'), tint: L('#4c5580'), glit: 0, roadW: 160, low: 1, tintK: 0.3, night: 0.5 } },
   { alt: -6, s: { ...base, deep: L('#011d3b'), light: L('#0c3a6a'), sky: L('#3a6d94', 0.7), sun: L('#86a1ca'), tint: L('#000f20'), glit: 0, roadW: 160, low: 1, tintK: 0.45, night: 0.9 } },
 ];
@@ -278,9 +280,12 @@ function railGround(s: State): RGB {
 }
 /** the water's mean colour in the open column for a state (what the foot settles to), linear */
 function meanGround(s: State): RGB {
-  const c = s.deep.map((v, i) => v + (s.light[i] - v) * 0.27) as RGB;
-  const t = c.map((v, i) => v + (s.tint[i] - v) * s.tintK * 0.5) as RGB;
-  return t.map((v, i) => v + (s.sky[i] - v) * 0.075) as RGB;
+  const c = s.deep.map((v, i) => v + (s.light[i] - v) * 0.25) as RGB;
+  // (the sky in the tilted faces: the glow in half of them, the far sky in the other half)
+  // (measured against the painted ending, October 5: its median, not its mean, which the sun's road lifts; a foot
+  // in the mean's colour lay under the dark water like a pale veil)
+  const k = 0.045 * s.refl * (1 + s.low);
+  return c.map((v, i) => v + ((s.sky[i] + s.tint[i]) / 2 - v) * k) as RGB;
 }
 /** west up, north right: a compass bearing as a page direction */
 const pageDir = (az: number): [number, number] => [Math.cos(az * RAD), Math.sin(az * RAD)];
@@ -311,7 +316,7 @@ export interface SeaOptions {
  *  window ten seconds on. */
 export const SEA_WATER = { cell: 5, gravity: 300, damping: 0.1, viscosity: 0.003, radius: 10, rest: 28 };
 /** the pointer's furrow and a stone: radius (px) and depth; and how much of the simulated slope the sea shows */
-const WAKE = { radius: 8, depth: 0.9 }, STONE = { radius: 9, depth: 12 }, SIM_SHOWN = 5;
+const WAKE = { radius: 10, depth: 0.6 }, STONE = { radius: 9, depth: 12 }, SIM_SHOWN = 5;
 export interface SeaHandle {
   setVisible(v: boolean): void;
   update(): void;
@@ -593,7 +598,8 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
     // (a path is from where the pointer last was on the water, if that was a moment ago)
     // (a hand through water is never even: each stretch presses a little more or less, so the furrow breaks into
     // wavelets that cross, and is not a ruled line)
-    if (isFinite(px) && now - pAt < 120) sim!.stroke(px, py, at[0], at[1], WAKE.radius * (0.8 + 0.5 * Math.random()), WAKE.depth * (0.45 + 1.1 * Math.random()));
+    // (and a jump of the pointer across the window between two events is no path at all)
+    if (isFinite(px) && now - pAt < 120 && Math.hypot(at[0] - px, at[1] - py) < 220) sim!.stroke(px, py, at[0], at[1], WAKE.radius * (0.8 + 0.5 * Math.random()), WAKE.depth * (0.45 + 1.1 * Math.random()));
     px = at[0]; py = at[1]; pAt = now;
     kick();
   };

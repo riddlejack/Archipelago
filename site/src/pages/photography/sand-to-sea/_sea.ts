@@ -15,8 +15,11 @@
 import { mountSea, mountSeaTitle, SEA_FOOT, WORDS } from '../../lab/_sand-to-sea-sea';
 import { measureSea, type SeaMeasure } from './_sea-field';
 
-/** Canvas px per CSS px behind the photographs (the ending and the lighthouse stretch take the device's, up to 2). */
-const RATIO = 1.5;
+/** Canvas px per CSS px behind the photographs (the ending and the lighthouse stretch take the device's, up to 2).
+ *  The device's own everywhere since October 5, 2026: at 1.5 on a 2x screen the water behind the galleries was
+ *  drawn a third soft (Jack noticed it), and the canvas was resized mid-scroll at each change of stretch.
+ *  The governor still steps it down if frames run long. 1.5 is the old value, if the galleries stutter. */
+const RATIO = 2;
 
 const room = document.querySelector<HTMLElement>('.room[data-room="sand-to-sea"]');
 const first = room ? measureSea(room) : null;

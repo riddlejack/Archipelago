@@ -180,16 +180,25 @@ void main() {
   vec4 nBig = nz(vec2(q.x - uT * 4.0, q.y * 0.45) + vec2(400.0, 0.0), 1700.0);
   vec4 nBig2 = nz(vec2(q.x - uT * 2.5, q.y * 0.5) + vec2(0.0, 777.0), 800.0);
   float ptch = (nBig.x - 0.5) * 2.2 + (nBig2.y - 0.5) * 1.3;
-  float bodyK = sat(0.26 + 0.36 * ptch + 0.34 * (lift - 0.3) + 0.07 * rip * rk);
+  float bodyK = sat(0.22 + 0.30 * ptch + 0.40 * (lift - 0.3) + 0.07 * rip * rk);
   vec3 col = mix(DEEP, LIGHT, bodyK);
-  // the far sky's colour lying on the water in patches (rose and slate at evening)
-  col = mix(col, TINT, tintK * ss(0.25, 0.75, nBig2.x * 0.6 + nBig.z * 0.4));
-  // form: the faces turned to the light are lighter, the lee faces darker
-  float face = dot(-s, sun);
-  col *= 1.0 + clamp(face * mix(1.5, 0.9, night), -0.4, 0.6);
-  // the sky in the steeper faces
-  float sk = sat(steep * 1.45);
-  col = mix(col, SKY, (0.035 + 0.5 * sk * sk) * refl * (0.55 + 0.45 * paws));
+  // form: the faces turned to the light are lighter, the lee faces darker; strongly when the sun is low (a clean
+  // ramp from dark to bright across each swell), hardly at all under a high sun, where the sea seen from straight
+  // above has no lit side
+  // (the ramp is the swell's; the small waves are taken at under half, or every ripple is embossed and the water
+  // looks beaten out of metal)
+  float face = dot(-(slSwell + (s - slSwell) * 0.42), sun);
+  // (at 3.0 and 0.72 below, the low sun striped the whole window in bands of rose and violet, like a storm sky)
+  col *= 1.0 + clamp(face * mix(mix(0.5, 1.7, low), 0.9, night), -0.45, 0.8);
+  // the sky in the water. Seen from straight above the water gives back very little of it where it lies flat, more
+  // where the small waves tilt it; a face tilted toward the glow gives back the glow (SKY), one tilted away the far
+  // sky (TINT: deep, and at evening violet). Nothing pale is laid over the sea: its darks stay dark. (Until October 5
+  // TINT lay on the water in wide patches at up to 40 per cent, and the long swell's faces took the sky too: Jack saw a grey film over the water, and streaks that read as a sea seen at an angle.)
+  // (under a high sun the long swell's faces take none of it, or its long crests draw pale streaks that read as a
+  // sea receding to a horizon; at a low sun they do, and that is the glow lying along each swell)
+  float sk = sat(length(s - slSwell * 0.7 * (1.0 - low)) * 1.7);
+  vec3 skyC = mix(TINT, SKY, ss(-0.10, 0.16, face));
+  col = mix(col, skyC, (0.02 + mix(0.14, 0.46, low) * mix(sk * sk, sk, low)) * refl * (0.6 + 0.4 * paws));
 
   // ---- the sun's glitter: the facets tilted just so, gathered into a road toward the sun
   vec2 sp = vec2(-sun.y, sun.x);
@@ -197,11 +206,12 @@ void main() {
   vec2 want = sun * (-(0.2 - 0.07 * low)) + sp * (-lat / roadW);
   vec2 ds = s - want;
   // (a broad lobe: a glint has a gradient for an edge, as light on water does, and none is a hard chip)
-  float sig = 0.082 + 0.014 * low;
+  // (under a high sun the glints are small and few: seen from above the sun's patch is compact)
+  float sig = mix(0.05, 0.096, sat(low * 2.0));
   float spark = exp(-dot(ds, ds) / (2.0 * sig * sig));
   // (a soft sheen under the glints, so the road is light on water and not specks)
   float sheen = exp(-dot(ds, ds) / (2.0 * sig * sig * 4.0));
-  col += SUN * (spark * spark * 1.9 + spark * 0.5 + sheen * (0.10 + 0.14 * low)) * glitK;
+  col += SUN * (spark * spark * mix(1.2, 2.2, low) + spark * mix(0.2, 0.5, low) + sheen * (0.02 + 0.2 * low)) * glitK;
 
   // ---- whitecaps: short broken flecks of foam where a ripple's crest tips over in a gust (DSC_6232: small white
   // dashes lying across the wind, in loose drifts, never a line)
@@ -279,7 +289,7 @@ void main() {
   float topK = ss(0.0, 0.14 * uVH, p.y);
   o = mix(uTop, o, topK);
   // the foot: the water stills into its own mean colour, which whatever follows it continues
-  float footK = 1.0 - ss(uLen - 0.2 * uVH, uLen - 2.0, p.y);
+  float footK = 1.0 - ss(uLen - 0.13 * uVH, uLen - 2.0, p.y);
   o = mix(uFoot, o, footK);
   vec4 gr = texture(uNoise, fc / 512.0 * 3.7);
   o += (gr.y - gr.z) * 1.5 / 255.0 * topK * footK;
