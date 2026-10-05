@@ -1,17 +1,18 @@
 ---
-// Lab: Holy Cities, the street part of the room. One passage down from the monuments into a lane of Jerusalem's Old
-// City, then four places, each on the light of its own minute (the lane, the river in Rome at dusk, a lawn in Florence,
-// the Belvedere in Vienna under storm cloud), with the changes of light between them. Module:
-// photography/holy-cities/_street.ts (what is drawn from what, and what is estimated, is in its header). This page
-// stands in for the room: an empty rail column, the photograph column, a screen of pale marble tone above (the
-// stand-in for Florence's wall, marked), the way in's track with its title, each place's rows from the site's own
-// content with one band of open ground in Jerusalem and in Florence, and the gaps the passages run in.
-//   ?way=<screens> pins the way in, ?place=lane|rome|florence|vienna a place at rest, ?t=<s> the clock,
-//   ?photo=<id> the minute, ?px=<n> the canvases' pixels per CSS pixel, ?tier=0..4.
+// Lab: Holy Cities, the street part of the room, second round. Four grounds seen looking down, each one real surface
+// under its real light: the Old City's paving under slats of sun, the river in Rome through sunset into dusk, winter
+// grass in Florence under the shadows of bare trees, the Belvedere's gravel under cloud. Module:
+// photography/holy-cities/_street.ts (what is drawn from what, and what is estimated, is in its header and its
+// modules'). This page stands in for the room: an empty rail column, the photograph column, a screen of pale marble
+// tone above (the stand-in for Florence's wall, marked), the way in's track with its title, each place's rows from the
+// site's own content with one band of open ground in Jerusalem and in Florence, the gaps the grounds change in, and
+// the sheet the grounds are painted into, lying under all of it.
+//   ?place=lane|rome|florence|vienna and ?way=<screens> scroll there, ?t=<s> pins the clock, ?photo=<id> the minute,
+//   ?dusk=0|1 the dusk, ?px=<n> the tiles' pixels per CSS pixel, ?tier=0..4.
 import { content, srcset } from '../../lib/content';
 import { PHOTO, HOLD, type PhotoName } from '../photography/holy-cities/_room';
 import { sunTable } from '../photography/holy-cities/_sun-table';
-import { STREET_WAY, STREET_GAPS, STREET_DATED } from '../photography/holy-cities/_street';
+import { STREET_WAY, STREET_GAPS, STREET_EDGES, STREET_DATED } from '../photography/holy-cities/_street';
 
 const byId = new Map(content.photos.map((p) => [p.id, p]));
 const held = new Set<string>(HOLD);
@@ -56,14 +57,15 @@ const gaps: Record<string, number> = { 'rome-street': STREET_GAPS.rome, 'florenc
       html, body { margin: 0; background: rgb(236, 231, 220); } /* STREET_MARBLE */
       body { font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; color: #14110e; }
       astro-dev-toolbar { display: none !important; }
-      .street-ground { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+      /* the sheet the grounds are painted into: under the street's sections, from the way in's top to the page's foot */
+      .street-ground { position: absolute; left: 0; right: 0; top: 110vh; bottom: 0; z-index: -1; pointer-events: none; }
       .room { --rail: clamp(240px, 15vw, 300px); position: relative; z-index: 1; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); }
       .rail, .scroll { min-width: 0; }
       .from { height: 110vh; box-sizing: border-box; padding: 24px; }
       .from p { margin: 0 0 12px; max-width: 62em; font: 400 13px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif; color: #1c1915; }
       .from p:first-child { font-weight: 600; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
       .pass { position: relative; }
-      /* The title: pinned on the lane's left wall, dark ink straight on the stone; nothing behind it. */
+      /* The title: pinned over the paving, dark ink straight on the stone; nothing behind it. */
       .pt-track { position: absolute; inset: 0; box-sizing: border-box; padding: 0 24px; pointer-events: none; }
       .pt {
         position: sticky; top: clamp(40px, 9vh, 116px);
@@ -84,7 +86,7 @@ const gaps: Record<string, number> = { 'rome-street': STREET_GAPS.rome, 'florenc
       .row__cell img { display: block; width: 100%; height: auto; }
       .band { height: 62vh; margin-top: 12px; }
       .gap { position: relative; }
-      .dated { position: absolute; left: 24px; margin: 0; font: 600 13px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #14110e; }
+      .dated { position: absolute; left: 124px; margin: 0; font: 600 13px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #14110e; }
       .foot { height: 85vh; }
       @media (max-width: 899px) {
         .room { grid-template-columns: minmax(0, 1fr); }
@@ -95,13 +97,13 @@ const gaps: Record<string, number> = { 'rome-street': STREET_GAPS.rome, 'florenc
     </style>
   </head>
   <body>
-    <div class="street-ground" data-street-ground data-suns={JSON.stringify(suns)}></div>
     <main class="room">
+      <div class="street-ground" data-street-ground data-suns={JSON.stringify(suns)} data-edges={JSON.stringify(STREET_EDGES)}></div>
       <aside class="rail" aria-hidden="true"></aside>
       <div class="scroll">
         <div class="from">
           <p>Stand-in: the pale marble of Florence's Duomo ends here (lab page only)</p>
-          <p>Lab colophon. The sun's direction and height are computed for each photograph's place and corrected minute (NOAA's solar equations, checked against the US Naval Observatory). The cloud over Jerusalem on 7 to 9 February 2025 and over Vienna on 31 March and 3 February 2025 is modelled (ERA5 through Open-Meteo's archive), not measured. Rome's evening is the computed sun for 13 April 2025 from before sunset (19:49) to the end of civil dusk (20:18). The lane, the bridge and river, the lawn and the palace are drawn from my photographs below; the lane's size and bearing, which way each view faces, the trees' places and the cloud's speed are estimated.</p>
+          <p>Lab colophon. The sun's direction and height are computed for each photograph's place and corrected minute (NOAA's solar equations, checked against the US Naval Observatory). The cloud over Jerusalem on 7 to 9 February 2025 and over Vienna on 31 March 2025 is modelled (ERA5 through Open-Meteo's archive), not measured. Rome's evening is the computed sun for 13 April 2025 from before sunset (19:49) to the end of civil dusk (20:18). The paving, the water, the grass and the gravel are drawn from the ground in my photographs below, paler than they were; the scale, the awnings and lamps, the trees, the puddles and which way each view faces are estimated.</p>
         </div>
         <section class="pass" id="street" aria-label="The street: the way down into the lane" style={`height:${STREET_WAY * 100}vh`}>
           <div class="pt-track">
@@ -109,7 +111,7 @@ const gaps: Record<string, number> = { 'rome-street': STREET_GAPS.rome, 'florenc
               <h2 class="pt__heading">The street</h2>
               <p class="pt__kicker">Jerusalem, Rome, Florence, Vienna · {span}</p>
               <p class="pt__line">The light on these streets is drawn live in JavaScript, each place at the sun's height for the minute of my photographs there.</p>
-              <p class="pt__line">Move the pointer through the lamps and the dust. Further down it breaks the reflections, shifts the shadows and opens the cloud.</p>
+              <p class="pt__line">Move the pointer: the lamps' shadows swing and the dust stirs. Further down it rings the water, moves the branches' shadows and brings a patch of sun.</p>
             </div>
           </div>
         </section>
@@ -153,17 +155,10 @@ const gaps: Record<string, number> = { 'rome-street': STREET_GAPS.rome, 'florenc
 
       /** How far the top of the way in's track has come up from the window's foot, in screens. */
       const way = () => (innerHeight - pass.getBoundingClientRect().top) / innerHeight;
-      /** A gap's passage: 0 where its top meets the window's foot, 1 where its foot leaves the window's top. */
-      const through = (el: HTMLElement) => {
-        const r = el.getBoundingClientRect();
-        return Math.min(1, Math.max(0, (innerHeight - r.top) / (r.height + innerHeight)));
-      };
+      const share = JSON.parse(host.dataset.edges ?? '{}');
+      /** Where a gap's change of ground is, in px below the sheet's top. */
+      const edge = (el: HTMLElement, k: number) => el.offsetTop - host.offsetTop + k * el.offsetHeight;
       let titleOn = false;
-      const clear = () => {
-        const out = images.map((im) => im.getBoundingClientRect()).filter((r) => r.bottom > 0 && r.top < innerHeight);
-        if (titleOn) out.push(title.getBoundingClientRect());
-        return out;
-      };
       // the photograph in view: the row nearest the window's middle, and within it the cell its passing has reached
       // (the room's own caption logic takes this over when the scene is mounted there)
       const photo = (): string | null => {
@@ -184,14 +179,9 @@ const gaps: Record<string, number> = { 'rome-street': STREET_GAPS.rome, 'florenc
       };
       const dated = document.querySelector<HTMLElement>('.dated');
       const street = mountStreet(host, {
-        way,
-        toRome: () => through(gapRome),
-        toFlorence: () => through(gapFlorence),
-        toVienna: () => through(gapVienna),
+        edges: () => ({ quay: edge(gapRome, share.rome), bank: edge(gapFlorence, share.florence), path: edge(gapVienna, share.vienna) }),
         photo,
-        clear,
         suns,
-        active: () => way() > -0.6,
         onInks: (inks) => { document.body.dataset.inks = inks; },
         reportFrames: true,
       });
@@ -199,9 +189,8 @@ const gaps: Record<string, number> = { 'rome-street': STREET_GAPS.rome, 'florenc
 
       // the title: in or out by the scroll's place, never left half way; the fade runs on its own clock
       const q = new URLSearchParams(location.search);
-      const pin = q.get('way');
       const setTitle = () => {
-        const s = pin !== null ? Number(pin) : way();
+        const s = way();
         const on = !q.has('place') && s >= STREET_TITLE[0] && s <= STREET_TITLE[1];
         if (on !== titleOn) {
           titleOn = on;
