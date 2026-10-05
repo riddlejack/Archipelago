@@ -1,0 +1,199 @@
+---
+// The rock, drawn: one Meteora rock and its monastery as a pen drawing that draws itself, from Jack's own
+// photograph (High places room, piece 5). Markup and styles only; `mount(el)` in _high-places-rock.ts does the
+// rest, and the header there says how. The strokes are pipeline/high_places_rock.py's.
+//
+// A band BAND_VH long with a stage one screen high held in it (position: sticky). The sheet stands at the
+// right of the stage at the photograph's proportions, as tall as the stage allows; the title at the left, in
+// the drawing's own ink on the pale ground, with nothing behind it. The ground, the ink and the roofs' red are
+// sampled from the photograph (rock.json: colours). The outline and the far ridges are in this markup as an
+// SVG, so the stage is never empty: before the strokes arrive, on a fling, and without JavaScript.
+//
+// Below 960 px and under reduced motion there is no held stage: the title, then the finished drawing under it
+// (below 960 px) or beside it (reduced motion on a wide screen), one screen and no more.
+//
+// The words are drafts for Jack; pass others as props. The second paragraph is his own statement of 3 October
+// (mountains-decisions.md, 4), word for word.
+import record from '../../atmosphere/records/generated/high-places/rock.json';
+import { BAND_VH, OUTLINE_PEN, RIDGE_COLOUR, strokeCountText } from './_high-places-rock';
+
+interface Props {
+  name?: string;
+  lines?: string[];
+  /** the mark over words Jack has not approved (the lab shows it; the room decides) */
+  draft?: boolean;
+}
+const {
+  name = 'The rock, drawn',
+  lines = [
+    `This is my photograph above, redrawn in JavaScript: about ${strokeCountText()} strokes laid along the rock’s own grain.`,
+    'Cameras are not allowed inside the monasteries, and I respected that. Everything here is from outside.',
+  ],
+  draft = true,
+} = Astro.props;
+const { w, h } = record.sheet;
+const c = record.colours;
+const vars = `--rock-band:${BAND_VH}vh;--rock-ground:${c.ground};--rock-ink:${c.ink};--rock-far:${RIDGE_COLOUR};--rock-w:${w};--rock-h:${h}`;
+---
+
+<section class="rock" data-rock="idle" aria-labelledby="rock-name" style={vars}>
+  <div class="rock__stage" data-rock-stage>
+    <div class="rock__title" data-rock-title data-announce>
+      {draft && <p class="rock__draft">Draft text, not yet approved by Jack</p>}
+      <h2 class="rock__name" id="rock-name">{name}</h2>
+      {lines.map((line) => <p class="rock__say">{line}</p>)}
+    </div>
+    <div
+      class="rock__sheet"
+      data-rock-sheet
+      role="img"
+      aria-label="A pen drawing of the photograph above: a monastery with tiled roofs and cypresses on top of a great rock at Meteora, the rock's wall hatched along its water streaks and beds, scrub at its foot, a darker rock in front, and the far ridges as thin lines."
+    >
+      <svg class="rock__outline" viewBox={`0 0 ${w} ${h}`} aria-hidden="true" focusable="false">
+        {record.outline.map((o) => <path class={o.kind === 'ridge' ? 'far' : undefined} d={o.d} stroke-width={(OUTLINE_PEN * o.w).toFixed(3)} />)}
+      </svg>
+      <canvas class="rock__ink" data-rock-ink aria-hidden="true"></canvas>
+      <canvas class="rock__live" data-rock-live aria-hidden="true"></canvas>
+    </div>
+  </div>
+</section>
+
+<style>
+  .rock {
+    /* a page that lays a rail over the stage's left moves the title with --rock-left */
+    --rock-left: clamp(20px, 2.6vw, 52px);
+    --rock-right: clamp(20px, 3vw, 60px);
+    --rock-pad: clamp(18px, 3.2vh, 40px);
+    --rock-gap: clamp(24px, 3vw, 56px);
+    position: relative;
+    height: var(--rock-band, 220vh);
+    background: var(--rock-ground);
+    color: var(--rock-ink);
+    container-type: inline-size;
+  }
+  .rock__stage {
+    /* the sheet: as tall as the stage allows, and never more than 58% of the stage's width */
+    --rock-sheet-h: min(calc(100vh - 2 * var(--rock-pad)), calc(58cqw * var(--rock-h) / var(--rock-w)));
+    --rock-sheet-w: calc(var(--rock-sheet-h) * var(--rock-w) / var(--rock-h));
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    min-height: 420px;
+    overflow: hidden;
+  }
+  @supports (height: 100svh) {
+    .rock__stage {
+      --rock-sheet-h: min(calc(100svh - 2 * var(--rock-pad)), calc(58cqw * var(--rock-h) / var(--rock-w)));
+      height: 100svh;
+    }
+  }
+  .rock__sheet {
+    position: absolute;
+    right: var(--rock-right);
+    top: 0;
+    bottom: 0;
+    width: var(--rock-sheet-w);
+    height: var(--rock-sheet-h);
+    margin: auto 0;
+  }
+  .rock__outline,
+  .rock__ink,
+  .rock__live {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .rock__outline {
+    overflow: visible;
+  }
+  .rock__outline :global(path) {
+    fill: none;
+    stroke: var(--rock-ink);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  /* the far ridges: the same ink, thinned towards the ground */
+  .rock__outline :global(path.far) {
+    stroke: var(--rock-far);
+  }
+  .rock__live {
+    display: none;
+  }
+  .rock__title {
+    position: absolute;
+    left: var(--rock-left);
+    top: clamp(56px, 13vh, 150px);
+    box-sizing: border-box;
+    width: calc(100cqw - var(--rock-sheet-w) - var(--rock-left) - var(--rock-right) - var(--rock-gap));
+    max-width: 860px;
+    margin: 0;
+  }
+  .rock__title :is(h2, p) {
+    margin: 0;
+  }
+  .rock__draft {
+    display: inline-block;
+    margin-bottom: 14px !important;
+    padding: 3px 8px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+    font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  .rock__name {
+    margin-bottom: clamp(14px, 2.4vh, 26px) !important;
+    font: 400 clamp(52px, 5.6cqw, 104px) / 0.95 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+  .rock__say {
+    max-width: 30em;
+    font: 400 clamp(18px, 1.45vw, 22px) / 1.42 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  .rock__say + .rock__say {
+    margin-top: 0.6em;
+  }
+  /* reduced motion: the finished drawing beside its title, one screen, nothing held */
+  @media (prefers-reduced-motion: reduce) {
+    .rock {
+      height: auto;
+    }
+    .rock__stage {
+      position: relative;
+    }
+  }
+  /* phones: the title, then the finished drawing under it */
+  @media (max-width: 959px) {
+    .rock {
+      height: auto;
+    }
+    .rock__stage {
+      position: relative;
+      height: auto;
+      min-height: 0;
+      padding: clamp(28px, 6vh, 56px) 16px clamp(24px, 5vh, 48px);
+      overflow: visible;
+    }
+    .rock__title {
+      position: static;
+      width: auto;
+      max-width: none;
+      margin-bottom: 24px;
+    }
+    .rock__name {
+      font-size: clamp(44px, 12vw, 64px);
+    }
+    .rock__sheet {
+      --rock-sheet-w: min(100cqw - 32px, 560px);
+      position: relative;
+      right: auto;
+      width: var(--rock-sheet-w);
+      height: auto;
+      aspect-ratio: var(--rock-w) / var(--rock-h);
+      /* the top of the sheet is the photograph's sky, which the drawing leaves empty: the far ridges come up under the words */
+      margin: calc(-0.15 * var(--rock-sheet-w)) auto 0;
+    }
+  }
+</style>

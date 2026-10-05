@@ -1,0 +1,58 @@
+---
+// Lab: the rock, drawn, alone (High places room, piece 5). The photograph it is drawn from on a screen of
+// ground (in the room it is on the page just above), the band (the component _HighPlacesRock.astro, mounted
+// through the same call the room will use: mount in _high-places-rock.ts), a screen of ground. The strokes are
+// written by pipeline/high_places_rock.py into src/atmosphere/records/generated/high-places/rock.json and .bin.
+// Debug: ?rock=<0..1> pins the drawing's progress, ?rock=done the finished drawing, ?rockperf frame times;
+// ?rail leaves the room's rail width empty at the left, to see the stage as the room's column will hold it.
+import HighPlacesRock from './_HighPlacesRock.astro';
+const photo = '/photos/athens-meteora-20250504-007';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>The rock, drawn (lab)</title>
+    <style>
+      html, body { margin: 0; background: #cdd9dc; }
+      body { font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; color: #2b3d44; }
+      .column { margin-left: 0; }
+      html[data-rail] .column { margin-left: clamp(260px, 24vw, 340px); }
+      .ground { box-sizing: border-box; min-height: 100vh; padding: 24px; }
+      .ground p { max-width: 62ch; margin: 0 0 0.6em; }
+      .ground .draft { display: inline-block; padding: 3px 8px; border: 1px dashed currentColor; border-radius: 3px; }
+      .ground img { display: block; height: min(82vh, 1100px); width: auto; margin-top: 16px; }
+      .ground--after { min-height: 130vh; }
+      @media (max-width: 959px) { html[data-rail] .column { margin-left: 0; } .ground img { height: auto; width: 100%; } }
+    </style>
+    <script is:inline>
+      if (new URLSearchParams(location.search).has('rail')) document.documentElement.dataset.rail = '';
+    </script>
+  </head>
+  <body>
+    <div class="column">
+      <div class="ground">
+        <p>Lab: the rock, drawn. In the room the photograph it is drawn from is on the page just above it; here it is, and the drawing is the next screen down.</p>
+        <p class="draft">Draft text, not yet approved by Jack: the title and its first line. The second line is his own statement.</p>
+        <img
+          src={`${photo}/1440.webp`}
+          srcset={`${photo}/960.webp 960w, ${photo}/1440.webp 1440w, ${photo}/2200.webp 2200w`}
+          sizes="60vh"
+          alt="A monastery with red roofs and cypresses on top of a great grey rock at Meteora, 4 May 2025"
+          decoding="async"
+        />
+      </div>
+      <HighPlacesRock />
+      <div class="ground ground--after">
+        <p>The rest of Meteora's photographs would follow here.</p>
+      </div>
+    </div>
+    <script>
+      import { mount } from './_high-places-rock';
+      const el = document.querySelector<HTMLElement>('[data-rock]');
+      if (el) (window as unknown as { __rock: unknown }).__rock = mount(el);
+    </script>
+  </body>
+</html>
