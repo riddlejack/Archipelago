@@ -1,12 +1,16 @@
 // The rock, drawn (High places room, piece 5): one Meteora rock and its monastery as a pen drawing that draws
 // itself, from Jack's own photograph (DSC_7832, 4 May 2025).
 //
-// The strokes are made by pipeline/high_places_rock.py from the photograph's pixels and nothing else (how is
-// told there): the skyline and the near rock's edge (outline), cracks, streaks and the edges of shaded faces
-// (structure), beds, hatching laid along the rock's grain with its spacing set by the photograph's tone, scrub
-// as short broken marks, the far ridges, the buildings' own lines and the roofs' edges in the tiles' red.
-// records/generated/high-places/rock.json carries the sheet, the three colours sampled from the photograph, the
-// pens and the outline; rock.bin (about 120 KB) every other stroke in drawing order.
+// The strokes are made by pipeline/high_places_rock.py from the photograph (how is told there): the skyline and
+// the near rock's edge (outline), cracks, streaks and the edges of shaded faces (structure), beds, hatching laid
+// along the rock's grain with its spacing set by the photograph's tone, scrub as short broken marks and the far
+// ridges are all placed by its pixels; the monastery's main lines (walls, eaves, windows, the tiles' edges in the
+// tiles' red) are set by hand from it. Where the photograph's frame cut the rock (left, right, foot) the strokes
+// are trimmed and thinned so the drawing runs out; nothing here knows of it, the strokes simply stop.
+// records/generated/high-places/rock.json carries the sheet, the colours sampled from the photograph, the pens
+// and the outline with its tails; rock.bin (about 100 KB) every other stroke in drawing order.
+//
+// The band paints no ground: every canvas is transparent and the page's own ground shows through.
 //
 // What is on screen (markup in _HighPlacesRock.astro), bottom to top:
 //   1. the outline, as an SVG in the page's own markup: there from first paint, whatever the network does
@@ -47,7 +51,6 @@ export const ROCK = {
   h: record.sheet.h,
   unit: record.sheet.unit,
   strokes: record.strokes,
-  ground: record.colours.ground,
   ink: record.colours.ink,
   roof: record.colours.roof,
 } as const;
@@ -59,8 +62,8 @@ export const DRAW_S = 12;
 export const PEN_REF = 800;
 /** The outline's pen in sheet px (the SVG's stroke-width). */
 export const OUTLINE_PEN = (record.pens.outline * record.sheet.w) / PEN_REF;
-/** The far ridges' ink: the drawing's, thinned towards the ground (they are in the markup with the outline). */
-export const RIDGE_COLOUR = mix(record.colours.ground, record.colours.ink, record.ridge_ink);
+/** The far ridges' ink: the drawing's at this alpha, so it holds on any pale ground (they are in the markup with the outline). */
+export const RIDGE_ALPHA = record.ridge_ink;
 
 const START = 0.35; // the share of the stage on screen at which the drawing begins
 const SLIVER = 0.002; // less of the stage than this on screen counts as off screen
@@ -84,11 +87,9 @@ export function strokeCountText(n: number = record.strokes): string {
   return (Math.round(n / 100) * 100).toLocaleString('en-US');
 }
 
-function mix(a: string, b: string, t: number): string {
-  const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const A = hex(a);
-  const B = hex(b);
-  return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(' ')})`;
+/** A hex colour at an alpha. */
+function alpha(hex: string, a: number): string {
+  return `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ')} / ${a})`;
 }
 
 interface Strokes {
@@ -209,7 +210,7 @@ export function mount(el: HTMLElement): RockHandle {
 
   const inkCtx = ink.getContext('2d')!;
   const liveCtx = live.getContext('2d')!;
-  const inkOf = (kind: number) => (KINDS[kind] === 'roof' ? ROCK.roof : KINDS[kind] === 'ridge' ? RIDGE_COLOUR : ROCK.ink);
+  const inkOf = (kind: number) => (KINDS[kind] === 'roof' ? ROCK.roof : KINDS[kind] === 'ridge' ? alpha(ROCK.ink, RIDGE_ALPHA) : ROCK.ink);
 
   let S: Strokes | null = null;
   let loading = false;

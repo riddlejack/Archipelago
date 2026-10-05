@@ -5,9 +5,13 @@
 //
 // A band BAND_VH long with a stage one screen high held in it (position: sticky). The sheet stands at the
 // right of the stage at the photograph's proportions, as tall as the stage allows; the title at the left, in
-// the drawing's own ink on the pale ground, with nothing behind it. The ground, the ink and the roofs' red are
-// sampled from the photograph (rock.json: colours). The outline and the far ridges are in this markup as an
-// SVG, so the stage is never empty: before the strokes arrive, on a fling, and without JavaScript.
+// the drawing's own ink, with nothing behind it. The band paints no ground of its own: it is transparent and
+// lies on whatever pale ground its page gives it (the room's Meteora ground; the lab's field), and the drawing
+// has no edge to show one: where the photograph's frame cut the rock it runs out as a pen drawing does. The
+// ink and the roofs' red are sampled from the photograph (rock.json: colours); the far ridges are the ink at
+// an alpha, so they hold on any pale ground. The outline and the far ridges are in this markup as an SVG, so
+// the stage is never empty: before the strokes arrive, on a fling, and without JavaScript. Where one of them
+// runs out to nothing its last stretch is a tail: a closed shape, filled, that thins to a point.
 //
 // Below 960 px and under reduced motion there is no held stage: the title, then the finished drawing under it
 // (below 960 px) or beside it (reduced motion on a wide screen), one screen and no more.
@@ -15,7 +19,7 @@
 // The words are drafts for Jack; pass others as props. The second paragraph is his own statement of 3 October
 // (mountains-decisions.md, 4), word for word.
 import record from '../../atmosphere/records/generated/high-places/rock.json';
-import { BAND_VH, OUTLINE_PEN, RIDGE_COLOUR, strokeCountText } from './_high-places-rock';
+import { BAND_VH, OUTLINE_PEN, RIDGE_ALPHA, strokeCountText } from './_high-places-rock';
 
 interface Props {
   name?: string;
@@ -33,7 +37,17 @@ const {
 } = Astro.props;
 const { w, h } = record.sheet;
 const c = record.colours;
-const vars = `--rock-band:${BAND_VH}vh;--rock-ground:${c.ground};--rock-ink:${c.ink};--rock-far:${RIDGE_COLOUR};--rock-w:${w};--rock-h:${h}`;
+const vars = `--rock-band:${BAND_VH}vh;--rock-ink:${c.ink};--rock-far:${RIDGE_ALPHA};--rock-w:${w};--rock-h:${h}`;
+interface Line {
+  kind: string;
+  d: string;
+  w?: number;
+  tail?: number;
+}
+const drawn = record.outline as Line[];
+const near = drawn.filter((o) => o.kind !== 'ridge');
+const far = drawn.filter((o) => o.kind === 'ridge');
+const pen = (o: Line) => (o.tail ? undefined : (OUTLINE_PEN * (o.w ?? 1)).toFixed(3));
 ---
 
 <section class="rock" data-rock="idle" aria-labelledby="rock-name" style={vars}>
@@ -50,7 +64,8 @@ const vars = `--rock-band:${BAND_VH}vh;--rock-ground:${c.ground};--rock-ink:${c.
       aria-label="A pen drawing of the photograph above: a monastery with tiled roofs and cypresses on top of a great rock at Meteora, the rock's wall hatched along its water streaks and beds, scrub at its foot, a darker rock in front, and the far ridges as thin lines."
     >
       <svg class="rock__outline" viewBox={`0 0 ${w} ${h}`} aria-hidden="true" focusable="false">
-        {record.outline.map((o) => <path class={o.kind === 'ridge' ? 'far' : undefined} d={o.d} stroke-width={(OUTLINE_PEN * o.w).toFixed(3)} />)}
+        <g class="far">{far.map((o) => <path class={o.tail ? 'tail' : undefined} d={o.d} stroke-width={pen(o)} />)}</g>
+        {near.map((o) => <path class={o.tail ? 'tail' : undefined} d={o.d} stroke-width={pen(o)} />)}
       </svg>
       <canvas class="rock__ink" data-rock-ink aria-hidden="true"></canvas>
       <canvas class="rock__live" data-rock-live aria-hidden="true"></canvas>
@@ -67,7 +82,7 @@ const vars = `--rock-band:${BAND_VH}vh;--rock-ground:${c.ground};--rock-ink:${c.
     --rock-gap: clamp(24px, 3vw, 56px);
     position: relative;
     height: var(--rock-band, 220vh);
-    background: var(--rock-ground);
+    /* no background: the band is transparent on its page's ground */
     color: var(--rock-ink);
     container-type: inline-size;
   }
@@ -116,9 +131,14 @@ const vars = `--rock-band:${BAND_VH}vh;--rock-ground:${c.ground};--rock-ink:${c.
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  /* the far ridges: the same ink, thinned towards the ground */
-  .rock__outline :global(path.far) {
-    stroke: var(--rock-far);
+  /* where a line runs out: its last stretch as a shape that thins to a point */
+  .rock__outline :global(path.tail) {
+    fill: var(--rock-ink);
+    stroke: none;
+  }
+  /* the far ridges: the same ink at an alpha, the group as one layer (a ridge and its tails do not darken where they meet) */
+  .rock__outline :global(g.far) {
+    opacity: var(--rock-far);
   }
   .rock__live {
     display: none;

@@ -1,23 +1,29 @@
 ---
 // Lab: the rock, drawn, alone (High places room, piece 5). The photograph it is drawn from on a screen of
 // ground (in the room it is on the page just above), the band (the component _HighPlacesRock.astro, mounted
-// through the same call the room will use: mount in _high-places-rock.ts), a screen of ground. The strokes are
+// through the same call the room will use: mount in _high-places-rock.ts), a screen of ground. The band paints
+// no ground of its own; the page's is the Meteora lab's pale field, its top colour at the top of the page to its
+// low colour at the foot (FIELD in _high-places-haze.ts: in the room the haze itself is behind the band). The strokes are
 // written by pipeline/high_places_rock.py into src/atmosphere/records/generated/high-places/rock.json and .bin.
 // Debug: ?rock=<0..1> pins the drawing's progress, ?rock=done the finished drawing, ?rockperf frame times;
 // ?rail leaves the room's rail width empty at the left, to see the stage as the room's column will hold it.
 import HighPlacesRock from './_HighPlacesRock.astro';
+import { FIELD } from './_high-places-haze';
 const photo = '/photos/athens-meteora-20250504-007';
+const css = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(v)).join(' ')})`;
+const FIELD_TOP = css(FIELD.top);
+const FIELD_FOOT = css(FIELD.low);
 ---
 <!doctype html>
-<html lang="en">
+<html lang="en" style={`--field-top:${FIELD_TOP};--field-foot:${FIELD_FOOT}`}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>The rock, drawn (lab)</title>
     <style>
-      html, body { margin: 0; background: #cdd9dc; }
-      body { font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; color: #2b3d44; }
+      html { margin: 0; background: var(--field-foot); }
+      body { margin: 0; background: linear-gradient(var(--field-top), var(--field-foot)); font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; color: #2b3d44; }
       .column { margin-left: 0; }
       html[data-rail] .column { margin-left: clamp(260px, 24vw, 340px); }
       .ground { box-sizing: border-box; min-height: 100vh; padding: 24px; }

@@ -3,18 +3,18 @@
 // laid out as the room lays it out (the rail, the column, 24 px in, the 12 px gutter): February's last three rows
 // on the lake's dark (plain CSS here: the water is another piece), the haze passage with its title
 // (_HighPlacesHaze.astro, _high-places-haze.ts), DSC_7821 the whole width of the column, then Meteora's rows on the
-// ground crossed by cloud shadow (_high-places-shadow.ts), with a label and a paragraph on the ground so the ink
-// can be judged. Both pieces are mounted on the element that holds rail and column alike, through the calls the
-// room will use.
-// Debug: ?haze=<0..1> puts the page at that share of the passage and pins its clock (&hazeat=<seconds> pins the
-// clock alone), ?haze=still, ?haze=off; ?shadow=<seconds> pins the ground's clock, ?shadow=off, ?shadow=still,
-// ?shadowcover=<0..1>; ?tier=0..4 holds the governor.
+// pale field with the same haze, thinned, staying behind them, and a label and a paragraph on the ground so the
+// ink can be judged. One module draws all of it (_high-places-haze.ts), mounted on the element that holds rail and
+// column alike, through the call the room will use. (The cloud shadows of the first pass are not used:
+// _high-places-shadow.ts and its shaders are left in place, unmounted.)
+// Debug: ?haze=<0..1> puts the page at that share of the passage and pins its clock, ?haze=back puts it beside
+// Meteora's first rows and pins the clock (&hazeat=<seconds> pins the clock alone), ?haze=still, ?haze=off;
+// ?tier=0..4 holds the governor.
 import { displayable, srcset, type Photo } from '../../lib/content';
 import { LAYOUT, PHOTO, SUBLINE, TITLE } from '../photography/high-places/_room';
 import record from '../../atmosphere/records/generated/high-places/meteora.json';
 import HighPlacesHaze from './_HighPlacesHaze.astro';
 import { lchToRgb } from './_high-places-haze';
-import { PACE } from './_high-places-shadow';
 
 const shown = new Map(displayable().map((p) => [p.id, p]));
 const get = (id: string) => shown.get(id) as Photo;
@@ -44,8 +44,7 @@ const m = record.mean;
 const mph = (ms: number) => (ms * 2.23694).toFixed(0);
 const degF = (c: number) => ((c * 9) / 5 + 32).toFixed(0);
 const POINTS: Record<string, string> = { N: 'north', NNE: 'north-north-east', NE: 'north-east', ENE: 'east-north-east', E: 'east', ESE: 'east-south-east', SE: 'south-east', SSE: 'south-south-east', S: 'south', SSW: 'south-south-west', SW: 'south-west', WSW: 'west-south-west', W: 'west', WNW: 'west-north-west', NW: 'north-west', NNW: 'north-north-west' };
-const from = POINTS[m.wind100.from] ?? m.wind100.from;
-const pace = Math.round(PACE(m.wind100.ms));
+const from = POINTS[m.wind10.from] ?? m.wind10.from;
 ---
 
 <!doctype html>
@@ -74,13 +73,11 @@ const pace = Math.round(PACE(m.wind100.ms));
             }
           </ol>
           <div class="rail__lab">
-            <p>Lab: the way into Meteora, and the ground under its photographs.</p>
+            <p>Lab: the way into Meteora, and the haze that stays behind its photographs.</p>
             <p>
-              {`Modelled air over the viewpoint, 15:00 to 17:00 EEST on 4 May 2025, not measured (Open-Meteo, ECMWF IFS): ${degF(m.temp_c)} °F, ${Math.round(m.rh_pct)}% humidity, ${Math.round(m.cloud_pct)}% of the sky in cloud (${Math.round(m.shadow_cloud_pct)}% low or middle cloud), wind at 330 ft ${mph(m.wind100.ms)} mph from the ${from}.`}
+              {`Modelled air over the viewpoint, 15:00 to 17:00 EEST on 4 May 2025, not measured (Open-Meteo, ECMWF IFS): ${degF(m.temp_c)} °F, ${Math.round(m.rh_pct)}% humidity, ${Math.round(m.cloud_pct)}% of the sky in cloud, wind at 33 ft ${mph(m.wind10.ms)} mph from the ${from}.`}
             </p>
-            <p>
-              {`The haze is drawn thin for dry air. ${Math.round(m.shadow_cloud_pct)}% of the ground is in cloud shadow, drifting the way that wind blew, at ${pace} px a second: far faster than a real shadow at this scale.`}
-            </p>
+            <p>The bank thins to the haze that dry air leaves, and that haze stays as the ground here, drifting and rising the way that wind blew: far faster than real haze at this scale.</p>
           </div>
         </div>
       </aside>
@@ -141,7 +138,7 @@ const pace = Math.round(PACE(m.wind100.ms));
             <p class="open__draft">Draft text, not yet approved by Jack</p>
             <p class="open__line">Cameras are not allowed inside the monasteries, and I respected that. Everything here is from outside.</p>
             <p class="open__line">
-              {`The shadows on this page are drawn. They cross it the way the modelled wind blew over the rocks that afternoon: from the ${from}, at ${mph(m.wind100.ms)} mph.`}
+              {`The haze behind these photographs is drawn. It drifts the way the modelled wind blew over the rocks that afternoon: from the ${from}, at ${mph(m.wind10.ms)} mph.`}
             </p>
           </div>
         </section>
@@ -149,29 +146,22 @@ const pace = Math.round(PACE(m.wind100.ms));
     </div>
 
     <script>
-      import { mount as mountHaze, type HazeHandle } from './_high-places-haze';
-      import { mount as mountShadow } from './_high-places-shadow';
+      import { mount as mountHaze } from './_high-places-haze';
       const host = document.querySelector<HTMLElement>('[data-meteora-host]');
       const gap = host?.querySelector<HTMLElement>('[data-haze-gap]');
       const section = document.getElementById('meteora');
       if (host && gap && section) {
-        let haze: HazeHandle | null = null;
-        // the ground first: the passage ends on its top colour. The shadows begin where the passage has gone
-        // (its last haze leaves 0.85 of a window after the photograph's top comes in), so one canvas draws at a time.
-        const shadow = mountShadow(host, { from: section, startBelow: 0.85, feedGovernor: true, wait: () => !!haze?.active() });
-        const light = shadow.top();
-        host.style.setProperty('--haze-light', `rgb(${light.map((v) => Math.round(v)).join(' ')})`);
+        // one module, one canvas: the passage, the pale field under Meteora's section, and the haze that stays on it
         const dark = (host.dataset.lake ?? '15,23,25').split(',').map(Number) as [number, number, number];
-        haze = mountHaze(host, {
+        const haze = mountHaze(host, {
           gap,
           title: gap.querySelector<HTMLElement>('[data-haze-title]'),
           pinned: '.rail__inner > *',
           dark,
-          light,
+          ground: section,
           feedGovernor: true,
-          onActive: () => shadow.nudge(),
         });
-        Object.assign(window, { __haze: haze, __shadow: shadow });
+        Object.assign(window, { __haze: haze });
       }
     </script>
   </body>
@@ -187,9 +177,10 @@ const pace = Math.round(PACE(m.wind100.ms));
     -webkit-text-size-adjust: 100%;
   }
   /* The room's own measures (components/room/Room.astro, high-places/_HighPlaces.astro), set down here so the lab
-     stands alone. Two sets of inks: pale on the lake's dark, and on Meteora's pale ground the dark inks the ground
-     module works out (--shadow-ink, --shadow-ink-muted: 4.5:1 in sun and in shade). Meteora's own blocks take the
-     dark ones; a line of the pinned rail takes them when the passage says it stands on the pale ground. */
+     stands alone. Two sets of inks: pale on the lake's dark, and on Meteora's pale ground the dark inks the haze
+     module works out (--haze-ink, --haze-ink-muted: 4.5:1 on the field and on the thickest of the haze left on it).
+     Meteora's own blocks take the dark ones; a line of the pinned rail takes them when the passage says it stands
+     on the pale ground. */
   .room {
     --rail: clamp(260px, 24vw, 340px);
     --ink: #f4f2ec;
@@ -209,8 +200,8 @@ const pace = Math.round(PACE(m.wind100.ms));
     min-width: 0;
   }
   .room :is([data-haze-on='light'], .visit--meteora) {
-    --ink: var(--shadow-ink, #10202c);
-    --ink-muted: var(--shadow-ink-muted, #33444f);
+    --ink: var(--haze-ink, #10202c);
+    --ink-muted: var(--haze-ink-muted, #33444f);
     color: var(--ink);
   }
   .rail__inner {

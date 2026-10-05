@@ -1,3 +1,6 @@
+// NOT USED since the second pass on Meteora (4 October 2026): the cloud shadows read as blobs and were dropped; the pale
+// field this module drew is now drawn by _high-places-haze.ts, with the haze staying on it. Left in place, unmounted.
+//
 // Meteora's ground (High places room, piece 4): a pale field in the photographs' own light, crossed by cloud shadow.
 //
 //   const ground = mount(host, { from: meteoraSection, startBelow: 0.85, feedGovernor: true, wait: () => haze.active() });

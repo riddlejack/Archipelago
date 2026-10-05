@@ -15,7 +15,11 @@
 //   turned the sun itself is a wide brightness in the haze;
 // - `fill` closes the farthest layer (the cover: the window is opaque from then on); the thinning front opens the
 //   layers again from the top of the window down, the near ones first and streak by streak, so what is left never
-//   ends in an outline and the far, blue haze is the last to go;
+//   ends in an outline. Above the front the haze is not gone: each layer is left at its own thinness and strength
+//   (uE.z, uE.w), which is the dry afternoon's haze that stays behind the photographs. The same four layers, the
+//   same pattern, the same places: the bank thins into the backdrop, nothing is redrawn;
+// - in the backdrop each layer's pattern also rises on its own clock (uE.y: the wind's northward part), its light
+//   is flatter (thin air has no lit heads) and the nearer layers are drawn bluer, so they show on the pale ground;
 // - two sets of colours, the mist over the lake and the afternoon's haze, and the turn between them.
 // Metal-safe: every smoothstep has its edges in order.
 
@@ -73,15 +77,22 @@ uniform vec4 uA[4]; // top line (css px from the canvas's top), freq, drift (vie
 uniform vec4 uB[4]; // alpha, amp, depth, contrast
 uniform vec4 uC[4]; // soft, seed, stretch, tone (0 far .. 1 near)
 uniform vec4 uD[4]; // rise, solid, how far the cover's fill closes it, how much banding it keeps inside
-uniform vec4 uE[4]; // lift: how far its top has gone up past its line (viewport heights); its pattern stays put
+uniform vec4 uE[4]; // lift: how far its top has gone up past its line (viewport heights), its pattern staying put;
+                    // rise: how far its pattern has drifted up (viewport heights); and above the front, where the
+                    // bank has thinned to the backdrop: how thin it is left (0..1) and at what strength (0..1)
 uniform vec3 uFarA, uNearA, uShadeA, uLitA, uUnderA; // the mist over the lake, and the lake under it
 uniform vec3 uFarB, uNearB, uShadeB, uLitB, uUnderB; // the afternoon's haze, and the pale ground under it
 uniform vec3 uTurn;  // from A to B: clamp(x + (y - uTurn.y) * uTurn.z, 0, 1), y in css px
 uniform vec3 uFill;  // the far layer closes: amount (0..1), and for a still bank the heights (css px) it closes between
-uniform vec3 uFront; // the thinning front: y (css px), width (css px), on (0 or 1): gone above it, whole below
+uniform vec3 uFront; // the thinning front: y (css px), width (css px), on (0 or 1): the backdrop above it, the bank below
+uniform vec3 uBack;  // the backdrop's look: how flat its light is (0..1), how far the near layers go to the far blue (0..1),
+                     // how much of the sun's brightness it keeps (0..1)
+uniform vec2 uBack3; // and: how far its long slow masses are damped (0..1), how strongly its bands are drawn instead
+uniform vec2 uBack2; // and: how soft its bands' edges are against the bank's (1: the same), how far its bands go to the shade's blue (0..1)
 uniform vec2 uLight; // towards the light: x right, y down
 uniform vec4 uGlow;  // the sun in the haze: x, y (css px), radius (css px), strength
 uniform vec2 uFoot;  // a still bank's foot: y (css px) where it ends, and the fade above it
+uniform vec2 uHead;  // a still backdrop's head: y (css px) where it begins, and the fade below it
 
 vec4 T(vec2 p){ return texture2D(uNoise, p); }
 mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
@@ -93,14 +104,14 @@ float wave(float x, float seed){
 
 // A layer at p (x, and depth below its top line, viewport heights): its density with the cover's fill (what is
 // seen), in open without it (what the light falls on), and in n its banding.
-float shape(vec2 p, vec4 A, vec4 B, vec4 C, vec4 D, float lift, float thin, float fill, out float open, out float n){
+float shape(vec2 p, vec4 A, vec4 B, vec4 C, vec4 D, vec4 E, float thin, float gate, float k, float fill, out float open, out float n){
   float t = uTime;
   float freq = A.y, amp = B.y, depth = B.z, seed = C.y;
   // long swells along the top: where the body stands higher
   float swell = smoothstep(0.2, 0.8, wave(p.x + t * 0.002, seed));
-  float rel = p.y + lift - D.x - amp * (1.0 - swell);
-  // the bands: noise read stretched along the horizon, folded a little by a slow warp
-  vec2 q = vec2(p.x / C.z, p.y);
+  float rel = p.y + E.x - D.x - amp * (1.0 - swell);
+  // the bands: noise read stretched along the horizon, folded a little by a slow warp (and, in the backdrop, risen)
+  vec2 q = vec2(p.x / C.z, p.y + E.y);
   vec2 w = (T(rot(0.35 + seed) * q * freq * 0.1 + vec2(t * 0.0014, seed)).ba - 0.5) * (0.7 / freq);
   vec2 qw = q + w;
   float n1 = T(rot(0.07 + seed * 0.2) * qw * (freq / 4.0) + vec2(seed * 0.21, t * 0.0008)).r;
@@ -116,39 +127,46 @@ float shape(vec2 p, vec4 A, vec4 B, vec4 C, vec4 D, float lift, float thin, floa
   float env = smoothstep(0.0, 0.08, p.y) * smoothstep(-D.x - 0.04, 0.02, rel) * (D.w + (1.0 - D.w) * (1.0 - smoothstep(0.0, depth * 2.2, rel)));
   // thinning takes the haze streak by streak (the fine bands, undamped), so what is left never ends in an outline
   float streak = n2 * 0.45 + n3 * 0.55;
-  open = body + (n - 0.5) * B.w * 1.6 * env - thin * (1.75 - 1.5 * streak);
+  // (in the backdrop the long slow masses give way to the bands: thin air lies in layers, evenly, not in banks)
+  float bands = n2 * 0.7 + n3 * 0.3;
+  open = body + (n - 0.5) * B.w * 1.6 * env * (1.0 - k * uBack3.x) + k * uBack3.y * (bands - 0.5) - thin * (1.75 - 1.5 * streak);
   // (the fill lets go as soon as the front reaches a place, so the far layer thins over the front's whole width,
   // unevenly, by its bands; held to the last, it would end in a line of its own)
-  return open + fill * D.z * (1.0 - smoothstep(0.0, 0.35, thin)) * 2.0 * smoothstep(0.0, 0.2, rel) * smoothstep(0.0, 0.08, p.y);
+  return open + fill * D.z * (1.0 - smoothstep(0.0, 0.35, gate)) * 2.0 * smoothstep(0.0, 0.2, rel) * smoothstep(0.0, 0.08, p.y);
 }
 
 vec4 layer(vec4 A, vec4 B, vec4 C, vec4 D, vec4 E, vec2 css, float hash, float turn, float fill){
   vec2 p = vec2(css.x / uVH + A.z, (css.y - A.x) / uVH);
   if (p.y <= 0.0) return vec4(0.0);
   // the front is no line: it stands higher and lower along the window, and reaches the near layers first, so the
-  // far haze, the blue one, is the last to go
-  float fy = css.y - C.w * 0.12 * uVH + (wave(css.x / uVH * 1.3, C.y + 0.5) - 0.5) * 0.1 * uVH;
-  float thin = max(A.w, uFront.z * (1.0 - smoothstep(uFront.x - 0.5 * uFront.y, uFront.x + 0.5 * uFront.y, fy)));
+  // far haze, the blue one, is the last to thin
+  float fy = css.y - C.w * 0.12 * uVH + (wave(css.x / uVH * 1.3, C.y + 0.5) - 0.5) * 0.1 * uVH + (wave(css.x / uVH * 0.47, C.y + 2.3) - 0.5) * uFront.y * 0.4;
+  // k: 0 the bank, whole .. 1 the backdrop
+  float k = uFront.z * (1.0 - smoothstep(uFront.x - 0.5 * uFront.y, uFront.x + 0.5 * uFront.y, fy));
+  float thin = max(A.w, k * E.z);
   if (thin >= 0.999) return vec4(0.0);
+  float gate = max(A.w, k);
   float n, nu, o, ou;
-  float d = shape(p, A, B, C, D, E.x, thin, fill, o, n);
-  float lo = 0.5 - 0.45 * C.x, hi = 0.5 + 0.45 * C.x;
+  float d = shape(p, A, B, C, D, E, thin, gate, k, fill, o, n);
+  float sft = C.x * mix(1.0, uBack2.x, k);
+  float lo = 0.5 - 0.45 * sft, hi = 0.5 + 0.45 * sft;
   float al = smoothstep(lo, hi, d + (hash - 0.5) * 0.01) * (1.0 - smoothstep(0.86, 0.999, thin));
   if (al <= 0.0) return vec4(0.0);
   // lit from the sun's side: clear air towards the light lights a point, haze towards it shades it
-  shape(p + uLight * (0.1 / A.y), A, B, C, D, E.x, thin, fill, ou, nu);
+  shape(p + uLight * (0.1 / A.y), A, B, C, D, E, thin, gate, k, fill, ou, nu);
   float inside = smoothstep(hi, hi + 0.6, o);
-  float lit = 0.56 + clamp(o - ou, -0.4, 0.4) * 1.3 * (1.0 - 0.8 * inside) + clamp((n - 0.5) * 2.0, -0.26, 0.4) * inside;
+  float lit = 0.56 + (clamp(o - ou, -0.4, 0.4) * 1.3 * (1.0 - 0.8 * inside) + clamp((n - 0.5) * 2.0, -0.26, 0.4) * inside) * (1.0 - k * uBack.x);
   vec2 g = (css - uGlow.xy) / uGlow.z;
-  lit += uGlow.w * turn * exp(-dot(g, g)) * (0.24 + 0.5 * (n - 0.3));
+  lit += uGlow.w * turn * exp(-dot(g, g)) * (0.24 + 0.5 * (n - 0.3)) * mix(1.0, uBack.z, k);
   lit = clamp(lit, 0.0, 1.0);
-  vec3 body = mix(mix(uFarA, uNearA, C.w), mix(uFarB, uNearB, C.w), turn);
+  float tone = C.w * (1.0 - k * uBack.y);
   vec3 shade = mix(uShadeA, uShadeB, turn);
+  vec3 body = mix(mix(mix(uFarA, uNearA, tone), mix(uFarB, uNearB, tone), turn), shade, k * uBack2.y * (1.0 - C.w));
   vec3 bright = mix(uLitA, uLitB, turn);
   vec3 c = lit < 0.56 ? mix(shade, body, lit / 0.56) : mix(body, bright, (lit - 0.56) / 0.44);
   // the thin trailing parts take a little of the ground under them
   c = mix(c, mix(uUnderA, uUnderB, turn), 0.22 * (1.0 - al) * (1.0 - al));
-  al *= mix(B.x, 1.0, fill * D.z);
+  al *= mix(B.x, 1.0, fill * D.z) * mix(1.0, E.w, k);
   return vec4(c * al, al);
 }
 
@@ -165,10 +183,11 @@ void main(){
     vec4 l = layer(uA[i], uB[i], uC[i], uD[i], uE[i], css, hash, turn, fill);
     o += l * (1.0 - o.a);
   }
-  // a still bank ends in an uneven foot
+  // a still bank ends in an uneven foot, and so does the backdrop where its ground ends
   // (it has gone everywhere by uFoot.x: the unevenness only ever starts the fade sooner)
   float ragged = wave(css.x / uVH * 1.6, 0.77) * uFoot.y * 0.9;
   o *= 1.0 - smoothstep(uFoot.x - uFoot.y, uFoot.x, css.y + ragged);
+  o *= smoothstep(uHead.x, uHead.x + uHead.y, css.y - wave(css.x / uVH * 1.9, 0.31) * uHead.y * 0.6);
   o.rgb += (hash - 0.5) / 255.0 * o.a;
   gl_FragColor = o;
 }`;

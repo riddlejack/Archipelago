@@ -4,22 +4,34 @@ A CLI, not an enrich stage: `PIPELINE_MODULE=pipeline.high_places_rock pipeline/
 Needs NumPy, Pillow and OpenCV from the pipeline's venv (nothing else). It reads one photograph from the
 archive (DSC_7832, 4 May 2025) and writes two files under site/src/atmosphere/records/generated/high-places/:
 
-- rock.json   what the page needs at once: the sheet's size, the three colours sampled from the photograph
-              (ground, ink, roof red), the outline and the far ridges as SVG paths (in the page's markup, so
-              the stage is never empty), the kinds of stroke with their counts, the pens, the checks.
-- rock.bin    every other stroke, in drawing order (see `encode`): about 125 KB.
+- rock.json   what the page needs at once: the sheet's size, the colours sampled from the photograph (ink, roof
+              red; the ground is kept as a record, the page paints none), the outline and the far ridges as
+              SVG paths with the tails they run out in (in the page's markup, so the stage is never empty),
+              the kinds of stroke with their counts, the pens, the checks.
+- rock.bin    every other stroke, in drawing order (see `encode`): about 100 KB.
 
-It touches no content file, so it needs no pipeline lock. Nothing here is invented: every stroke is placed
-by the photograph's own pixels. The hand-set things are which photograph, the box the buildings stand in
-(BUILT), a rough line along the near rock's edge (NEAR_EDGE), and the numbers that say how a pen behaves
-(widths, spacings, lengths, the tone curve).
+It touches no content file, so it needs no pipeline lock. The rock, the scrub, the far ridges, the trees and
+every tone are placed by the photograph's own pixels. Set by hand: which photograph; the box the buildings
+stand in (BUILT); a rough line along the near rock's edge (NEAR_EDGE); the numbers that say how a pen behaves
+(widths, spacings, lengths, the tone curve, the fade at the sheet's edges); and, since the second pass, the
+monastery's main lines, read off the photograph at full size by eye (the block of M_ tables under BUILT):
+  M_SKY      the skyline over the buildings, from the long wing's first chimney to the right wing's roof
+  M_INK      wall corners and feet, the shadow under each eave, ledges, chimneys, the balcony, crosses, terraces
+  M_RED      eaves, hips, verges and the ridges not against the sky, in the tiles' red
+  M_WINDOWS  every window and door, as a box (left, right, top, foot)
+  M_TILES    each roof face as a polygon and the way its tiles run (the thin red lines down it are then laid
+             by rule, with a seeded chance in their lengths)
+  M_SHADE    the faces in shade that the tone does not separate from lit stone, as polygons with their ink
+What the finders still do inside BUILT: the skyline either side of the monastery (rock, trees, cypresses), the
+upright hatching of stone in shade and of the cypresses (by the photograph's tone; it now stops at the
+hand-set lines and keeps clear of them), the scrub's marks, the tiles' and the ink's colours.
 
 How the strokes are made:
 
 1. Outline (on the sheet from the first frame, with the far ridges). The sky and the far ridges are the
    cool, light part of the frame joined to its top; the boundary of everything else is the skyline of rock,
-   roofs and cypresses, traced to a fraction of a pixel (over the buildings with a finer pen, its straight
-   runs made straight and its corners square). The near rock at the lower right is found by GrabCut from a
+   roofs and cypresses, traced to a fraction of a pixel (inside BUILT with a finer pen; over the monastery
+   itself the traced line gives way to the hand-set M_SKY, joined to it at both ends). The near rock at the lower right is found by GrabCut from a
    rough line along its edge (NEAR_EDGE, by eye); its edge against the lit wall is the second outline.
    The far ridges are the two or three strongest tonal steps inside the haze, each followed as one thin line.
 2. Structure. Cracks and the narrow water streaks are dark lines: the ridge of the image's second derivative
@@ -38,9 +50,13 @@ How the strokes are made:
    PEN / INK_MAX. Beyond that spacing, deeper shade is carried by a heavier pen (up to HEAVY), not by more
    lines. (A second set along the beds can be switched on with CROSS_INK; it made a mesh, and is off.)
 4. Scrub. Where the frame is green, short broken marks along the leaves' own edges, closer in shade.
-5. The buildings (`buildings`): the tiles' patches outlined as straight-sided polygons in the tiles' red, with
-   their hips and ridges; each lit face of stonework outlined in ink; windows as ticks; stone in shade and the
-   cypresses hatched upright.
+5. The buildings: the hand-set lines (`monastery`), walls and windows in ink, the tiles' edges and the lines
+   down each roof in the tiles' red; stone in shade and the cypresses hatched upright (`buildings` reads the
+   tone), the deepest shade and the cypresses with a heavier pen.
+6. The sheet's edges (`fade_edges`, the last step, over the finished strokes): where the photograph's frame cut
+   the rock (left, right, foot) the drawing runs out over about a tenth of the sheet. Strokes are only
+   trimmed, thinned or dropped; none is found or ordered again. The outline, the near rock's edge and the far
+   ridges end in tails that thin to a point.
 
 Order: from the foot of the frame upwards (a stroke's lowest point, with a slow unevenness so the front is not
 a ruled line), structure a little ahead of hatching, then the buildings from left to right and the roofs last.
@@ -78,6 +94,409 @@ UNIT = 8192  # stored coordinates: UNIT to the sheet's width
 # by `buildings`, and the rock's hatching keeps out. Corners clockwise from the top left; the top is the sky.
 BUILT = [(338, 380), (912, 380), (912, 492), (742, 500), (724, 512), (716, 540), (640, 548), (540, 532), (470, 520), (392, 514), (338, 502)]
 
+# ----------------------------------------------------------------------------- the monastery, set by hand
+#
+# Everything from here to `monastery()` is read off the photograph at full size by eye (a grid in working px
+# laid over it), because the finders left the buildings a loose sketch at 2x: the wall faces fragmentary, the
+# tower's corners soft, the roofs floating. Each line is one pen stroke: "weight  x,y  x,y ..." in working px.
+# Ink lines are walls, corners, the shadow under an eave, ledges, chimneys, posts and window frames; red lines
+# are the tiles' edges: eaves, hips, verges and the ridges that are not against the sky.
+
+
+def _chimney(xl, xr, top, cap, yl, yr=None):
+    """A chimney against the sky: its shaft xl..xr standing up from the ridge (at yl, yr), its cap from `cap`
+    up to `top`."""
+    yr = yl if yr is None else yr
+    xm = (xl + xr) / 2
+    return [(xl, yl), (xl, cap), (xl - 0.8, cap), (xl - 0.5, cap - 1.3), (xm, top), (xr + 0.5, cap - 1.3), (xr + 0.8, cap), (xr, cap), (xr, yr)]
+
+
+# The skyline where it is architecture, from the long wing's first chimney to the right wing's roof, left to
+# right: the long wing's ridge and three chimneys, the dark roof, the church's drum and its roof, the roof
+# behind it, the apse, the small drum, the hipped roof, the right wing's ridge with the cypress behind it. It
+# replaces the traced skyline over that span (the traced line rounds every corner); either side of it the
+# skyline stays as traced (rock, trees, the hill behind).
+M_SKY = [
+    (455.2, 442.6), (455.5, 441.3), (457.55, 439.5), (459.6, 441.3), (459.9, 442.6), (459.1, 442.6), (459.1, 447.9),  # the first chimney: the hill behind hides its shaft on the left
+    (475.0, 445.3),
+    *_chimney(485.5, 488.7, 439.3, 442.3, 445.0),
+    *_chimney(497.6, 501.1, 439.9, 442.8, 444.8),
+    (508.5, 444.5), (511.8, 444.2), (510.3, 440.2), (523.6, 431.9), (534.6, 431.9), (534.6, 429.8), (537.8, 429.8),
+    (537.8, 404.8), (536.4, 404.7), (535.8, 402.9), (555.2, 395.5), (574.7, 403.2), (574.2, 404.9), (573.1, 404.9),
+    (573.1, 430.0), (575.7, 430.1), (575.7, 431.9), (587.2, 431.9), (590.8, 435.2), (595.6, 439.9), (596.6, 440.2),
+    (599.2, 438.1), (605.1, 437.3), (605.1, 424.8), (603.3, 424.6), (602.6, 422.7), (616.0, 419.1), (630.1, 422.9),
+    (629.5, 424.7), (628.6, 424.8), (628.6, 434.6), (629.7, 434.9), (639.7, 425.1), (660.9, 434.2), (660.9, 435.6),
+    (660.7, 442.2), (683.0, 442.2), (683.5, 437.5), (684.2, 434.0), (684.9, 437.5), (685.4, 442.2), (710.5, 442.2),
+    (735.5, 449.1),
+]
+
+M_INK = """
+# the long wing: the shadow under its eave, its corner and end face, its foot, its chimneys below the ridge
+1.2  444.8,460.0  562.0,459.5
+1.0  443.3,459.6  443.3,470.0
+0.8  421.4,458.4  421.4,465.0
+0.9  421.4,458.9  443.3,460.0
+0.8  534.5,494.3  590.0,493.6
+1.2  456.0,455.6  456.0,447.5
+0.7  459.1,455.4  459.1,447.9
+1.2  485.5,455.6  485.5,445.0
+0.7  488.7,455.4  488.7,445.0
+1.2  497.6,455.2  497.6,444.8
+0.7  501.1,455.0  501.1,444.8
+1.2  520.7,454.8  520.7,442.6
+0.7  524.0,454.6  524.0,442.6
+0.7  519.9,442.6  520.2,441.3  522.35,439.8  524.5,441.3  524.8,442.6  519.9,442.6
+1.2  538.3,454.8  538.3,443.3
+0.7  540.4,454.6  540.4,443.3
+0.7  537.5,443.3  537.8,442.2  539.35,441.1  540.9,442.2  541.2,443.3  537.5,443.3
+1.2  557.1,454.6  557.1,443.4
+0.7  559.1,454.4  559.1,443.4
+0.7  556.3,443.4  556.6,442.3  558.1,441.2  559.6,442.3  559.9,443.4  556.3,443.4
+# the small chimney by its end, on the low roof
+1.0  453.0,472.3  453.0,465.2
+0.7  455.8,473.0  455.8,465.2
+# the timber balcony on its right end: posts, rail, floor, struts
+1.2  567.4,471.5  567.4,460.5
+1.2  573.9,471.5  573.9,460.5
+1.2  582.5,471.5  582.5,460.3
+1.2  563.0,471.6  588.0,471.2
+1.0  563.0,475.3  588.0,474.9
+0.8  563.3,480.5  566.0,475.5
+0.8  577.0,480.3  580.0,475.3
+# the dark roof left of the drum: its eave
+0.8  510.3,440.2  512.2,443.8  531.5,443.8
+# the church's drum: cornice, corners, ledge, cross, the arched niche on its lit face
+0.7  537.8,406.5  573.1,406.7
+0.75 551.0,429.7  551.0,406.6
+1.0  564.7,429.9  564.7,406.6
+1.0  534.6,429.8  575.7,430.1
+0.7  555.2,395.5  555.2,391.2
+0.7  554.0,392.7  556.4,392.7
+0.7  566.5,429.9  566.5,413.2  567.2,411.3  568.45,410.5  569.7,411.3  570.4,413.2  570.4,429.9
+# the gable under it: the tympanum
+0.7  545.0,443.0  566.6,434.1  588.4,443.0
+# the apse in shade between the wings
+1.0  594.6,480.0  594.6,443.2
+# the small drum: cornice, corner, its arched window, cross; the hipped roof's cross
+0.7  605.1,426.0  628.6,426.2
+1.0  617.7,440.5  617.7,426.1
+0.7  619.9,438.3  619.9,432.2  620.6,431.0  621.8,430.5  623.0,431.0  623.7,432.2  623.7,438.3
+0.7  616.0,419.1  616.0,416.3
+0.7  615.1,417.3  616.9,417.3
+0.7  639.6,425.1  639.6,422.2
+0.7  638.7,423.2  640.5,423.2
+# the right block under the hipped roof: its edges, the fold in its face, the shadow under its eave, the slab it stands on
+1.0  612.4,477.5  612.4,446.0
+1.0  660.7,468.0  660.7,436.0
+1.0  639.4,447.6  639.4,436.0
+0.7  639.4,474.5  639.4,447.6
+0.7  628.4,439.2  638.9,443.0
+1.1  629.8,436.6  660.7,436.2
+0.7  616.0,472.0  652.0,480.8
+# the right wing: the shadow under its eave, its end, its window's frame
+1.1  660.9,454.0  735.3,452.9
+0.9  735.3,474.0  735.3,453.0
+0.7  713.2,469.4  713.2,461.0  717.8,461.0  717.8,469.4  713.2,469.4
+# the small building in front: corners, foot, the shadow under its eaves
+1.0  655.7,492.7  655.7,470.0
+1.0  672.8,492.6  672.8,470.3
+1.0  706.3,492.4  706.3,469.6
+0.9  655.7,492.7  706.3,492.3
+1.1  673.2,470.9  706.3,470.0
+1.1  656.0,470.2  672.8,470.9
+# the white block below: top, ends, the two pipes; the walls to its right
+0.9  610.2,495.8  661.0,495.5
+0.9  610.2,513.0  610.2,495.8
+0.9  661.0,521.6  661.0,495.5
+0.7  628.7,521.8  628.7,500.8
+0.7  643.4,521.6  643.4,500.8
+0.8  661.0,495.4  687.5,494.6
+0.8  687.5,494.4  719.2,493.5
+0.8  719.2,505.0  719.2,493.5
+0.8  687.5,516.0  687.5,494.5
+# the lower building on the left: corners, foot, the shadow under its eave, its window's frame
+1.0  536.2,524.3  536.2,506.9
+0.9  562.0,524.6  562.0,508.2
+0.8  575.8,525.0  575.8,508.0
+0.8  584.2,525.0  584.2,507.8
+1.0  600.8,530.0  600.8,507.3
+0.9  536.2,524.3  600.8,525.2
+1.1  536.2,507.6  561.7,508.9  605.0,507.9
+0.8  546.2,520.0  546.2,512.4  550.1,512.4  550.1,520.0  546.2,520.0
+# under the lowest roof: the wall, its opening, the low wall with its buttresses
+0.9  625.2,536.0  625.2,525.5
+0.9  625.2,536.0  654.2,536.2
+0.7  630.0,534.2  630.0,530.8  636.7,530.8  636.7,534.2
+0.8  654.2,536.2  683.5,535.6
+0.8  654.5,541.3  683.5,540.8
+0.8  660.8,541.0  660.8,536.5
+0.8  668.3,541.0  668.3,536.5
+0.8  675.0,541.0  675.0,536.5
+0.8  682.5,541.0  682.5,536.5
+# the low building on the left: the shadow under its eave where the trees leave the wall showing, its chimney, the awning's post
+1.0  365.0,478.9  391.8,479.3
+1.0  403.0,479.9  416.0,480.3
+1.0  404.9,472.0  404.9,462.3
+0.7  409.6,467.6  409.6,462.3
+0.8  346.2,496.0  346.2,487.6
+# the terraces on the right: wall tops, the lit pier
+0.8  795.4,476.9  882.0,476.9
+0.8  794.8,488.5  794.8,477.0
+0.8  801.2,488.5  801.2,477.0
+0.7  791.5,488.8  858.0,489.5
+0.7  720.0,490.0  791.5,490.4
+0.7  885.8,479.8  911.5,480.0
+"""
+
+M_RED = """
+# the long wing: eave, the hipped end, the ridge where the hill is behind it, the gable's foot on it
+1.0  444.6,458.9  490.0,459.3  545.0,458.7  562.0,458.3  589.0,459.9
+0.9  415.6,457.3  449.8,449.4
+1.0  415.6,457.3  444.6,458.9
+0.8  449.8,449.4  444.6,458.9
+0.8  449.8,449.4  456.0,448.4
+0.7  531.5,443.9  594.2,443.1
+0.8  452.2,465.2  455.3,463.4  458.6,465.0  452.2,465.2
+# the drum's roof: eave and hips
+1.0  536.4,404.7  574.2,404.9
+0.8  555.2,395.5  550.7,403.6
+0.8  555.2,395.5  564.9,404.1
+# the gable's verges
+0.9  531.4,443.7  565.6,432.7
+0.9  565.6,432.7  594.3,442.9
+# the small drum's roof, the lean-to at its foot, the porch roof by the apse, the hipped roof
+1.0  603.3,424.6  629.5,424.7
+0.8  613.6,443.2  614.0,441.4  626.9,438.5  628.2,439.5  613.6,443.2
+0.8  605.8,446.2  612.6,445.6  612.9,448.0  606.0,448.3  605.8,446.2
+0.8  616.0,419.1  617.9,424.6
+1.0  629.6,435.7  660.9,435.2
+0.8  639.7,425.1  639.7,435.4
+# the right wing's eave
+1.0  660.8,453.0  741.0,451.8
+# the small building's roof
+0.9  655.1,468.8  668.0,462.7  697.3,462.0  706.7,468.8
+1.0  655.1,469.4  673.2,470.2  706.7,469.4
+0.8  668.0,462.7  673.2,470.2
+# the lower building on the left
+0.9  535.8,505.0  556.7,499.2  586.7,497.5  605.3,505.8
+1.0  535.8,506.7  561.7,508.0  605.3,507.0
+0.8  556.7,499.2  562.3,508.0
+0.8  574.2,498.3  584.2,507.5
+0.8  535.8,506.7  535.8,505.0
+0.8  605.3,507.0  605.3,505.8
+# the lowest roof
+0.9  627.5,523.0  656.7,521.7  686.7,533.0  654.2,535.3  627.5,523.0
+# the low building on the left: slopes either side of the cypress, hip, eave, the porch roof, the chimney's cap, the awning
+0.9  364.4,473.5  392.3,466.5
+0.9  402.3,465.3  425.6,465.2  473.4,478.5
+0.9  425.6,465.2  416.2,478.6
+1.0  364.2,477.9  392.0,478.3
+1.0  402.5,478.9  416.2,479.4  473.4,479.3
+0.8  416.7,481.1  458.9,480.7  459.4,484.3  420.6,484.5  416.7,481.1
+0.8  403.8,462.0  407.2,459.4  411.7,462.0  403.8,462.0
+0.8  341.3,485.5  353.3,477.3  353.5,483.8  342.0,487.4  341.3,485.5
+"""
+
+# Windows and doors: x0, x1, top, foot (working px). One wider than 2.4 px is a frame with dark strokes in it;
+# a narrower one is a single heavy stroke.
+M_WINDOWS = """
+# the long wing: the upper row, the end face, the lower row and the door
+482.7 486.0 463.0 469.7
+503.3 506.8 462.6 469.4
+525.7 529.1 462.1 469.0
+544.0 547.3 461.7 468.6
+458.5 461.9 469.0 473.8
+435.7 437.9 460.9 466.2
+506.7 509.3 484.0 488.3
+538.7 540.4 486.0 489.7
+553.3 555.0 485.0 488.0
+565.0 566.8 482.7 486.7
+580.0 582.0 482.3 485.7
+# the low building on the left, behind the trees
+403.9 406.9 486.6 493.8
+408.5 411.5 486.6 493.8
+# the drum's three slits, the small drum's two
+545.1 546.5 417.4 429.3
+557.1 558.7 417.8 429.6
+567.9 568.9 418.0 427.4
+613.0 614.4 433.4 437.6
+621.1 622.5 432.0 438.2
+# the apse, the right block, the right wing
+597.4 598.6 456.8 460.0
+608.6 609.8 457.4 461.3
+630.1 632.3 457.0 464.0
+714.0 717.0 461.6 468.9
+# the small building in front, the white block's four, the lower building on the left
+683.2 686.0 475.5 481.2
+632.9 634.3 509.2 519.0
+637.6 639.0 509.2 519.0
+650.1 651.5 508.6 518.6
+655.0 656.4 508.3 518.3
+546.6 549.8 512.8 519.8
+573.4 574.6 512.6 517.4
+588.8 590.0 511.8 517.0
+"""
+
+# Faces in shade that the photograph's tone alone does not separate from lit stone: a polygon and how much ink
+# it wants (as `tone_of`: 0.34 is the hatching's most). They are hatched upright with the rest of the shade.
+M_SHADE = [
+    (0.26, [(537.8, 406.6), (564.7, 406.6), (564.7, 429.7), (537.8, 429.7)]),  # the drum's two faces in shade
+    (0.24, [(421.4, 459.5), (443.3, 460.0), (443.3, 470.0), (421.4, 465.2)]),  # the long wing's end
+    (0.26, [(655.7, 470.4), (672.8, 470.9), (672.8, 492.6), (655.7, 492.7)]),  # the small building's side
+    (0.22, [(536.2, 508.0), (562.0, 509.0), (562.0, 524.5), (536.2, 524.3)]),  # the lower building's side
+    (0.26, [(575.8, 508.3), (584.2, 508.2), (584.2, 525.0), (575.8, 525.0)]),  # its recess
+    (0.26, [(605.1, 426.1), (617.7, 426.2), (617.7, 438.3), (605.1, 438.3)]),  # the small drum's face in shade
+    (0.28, [(594.6, 444.0), (612.4, 446.0), (612.4, 477.0), (594.6, 480.0)]),  # the apse
+    (0.26, [(661.0, 495.6), (687.5, 494.8), (687.5, 516.0), (661.0, 521.5)]),  # the wall under the small building
+    (0.45, [(510.3, 440.2), (523.6, 431.9), (534.6, 431.9), (536.0, 437.0), (531.5, 443.8), (512.2, 443.8)]),  # the dark roof
+    (0.40, [(562.0, 460.0), (589.0, 460.5), (589.0, 481.0), (562.0, 481.0)]),  # the balcony
+]
+
+
+# The tiles: each roof face as a polygon, how its tiles run (a direction down the slope, or "fan" from the apex
+# of a pyramid's face, which is the polygon's first point), the distance between the lines, and boxes the lines
+# keep out of (a chimney's shaft, a cypress in front). `monastery` lays thin red lines down each face, each
+# starting a little below the ridge and stopping short of the eave by its own amount.
+M_TILES = [
+    # the long wing's front, its hipped end
+    ((0.0, 1.0), 2.9, [(449.8, 449.4), (459.1, 447.9), (475.0, 445.3), (508.5, 444.5), (531.5, 443.9), (562.0, 443.5), (562.0, 458.3), (545.0, 458.7), (490.0, 459.3), (444.6, 458.9)],
+     [(455.2, 459.9, 440, 456.2), (484.7, 489.5, 440, 456.2), (496.8, 501.9, 440, 455.8), (519.9, 524.8, 440, 455.4), (537.5, 541.2, 440, 455.4), (556.3, 559.9, 440, 455.2)]),
+    ((-0.915, 0.404), 2.6, [(415.6, 457.3), (449.8, 449.4), (444.6, 458.9)], []),
+    # the drum's three faces
+    ("fan", 2.3, [(555.2, 395.5), (550.7, 403.6), (536.4, 404.7), (535.8, 402.9)], []),
+    ("fan", 2.3, [(555.2, 395.5), (564.9, 404.1), (550.7, 403.6)], []),
+    ("fan", 2.6, [(555.2, 395.5), (574.7, 403.2), (574.2, 404.9), (564.9, 404.1)], []),
+    # the roof behind the drum
+    ((0.72, 0.69), 2.6, [(575.7, 431.9), (587.2, 431.9), (595.6, 439.9), (594.3, 442.9), (575.7, 436.3)], []),
+    # the small drum, the hipped roof
+    ("fan", 2.4, [(616.0, 419.1), (617.9, 424.6), (603.3, 424.6), (602.6, 422.7)], []),
+    ("fan", 2.6, [(616.0, 419.1), (630.1, 422.9), (629.5, 424.7), (617.9, 424.6)], []),
+    ("fan", 2.4, [(639.7, 425.1), (639.7, 435.4), (629.7, 434.9)], []),
+    ("fan", 2.9, [(639.7, 425.1), (660.9, 434.2), (660.9, 435.2), (639.7, 435.4)], []),
+    # the right wing
+    ((0.0, 1.0), 2.9, [(660.7, 442.2), (710.5, 442.2), (735.5, 449.1), (741.0, 451.8), (660.8, 453.0)], []),
+    # the small building in front: its side, its front
+    ((-0.5, 0.87), 2.2, [(655.1, 468.8), (668.0, 462.7), (673.2, 470.2), (655.1, 469.4)], []),
+    ((0.12, 1.0), 2.7, [(668.0, 462.7), (697.3, 462.0), (706.7, 468.8), (706.7, 469.4), (673.2, 470.2)], []),
+    # the lower building on the left: three faces
+    ((-0.45, 0.89), 2.2, [(535.8, 505.0), (556.7, 499.2), (562.3, 508.0), (535.8, 506.7)], []),
+    ((0.62, 0.78), 2.7, [(556.7, 499.2), (574.2, 498.3), (584.2, 507.5), (562.3, 508.0)], []),
+    ((0.80, 0.60), 2.7, [(574.2, 498.3), (586.7, 497.5), (605.3, 505.8), (605.3, 507.0), (584.2, 507.5)], []),
+    # the lowest roof
+    ((0.92, 0.40), 2.6, [(627.5, 523.0), (656.7, 521.7), (686.7, 533.0), (654.2, 535.3)], []),
+    # the low building on the left: its long face either side of the cypress, its hipped end; the awning
+    ((0.0, 1.0), 2.9, [(364.4, 473.5), (392.3, 466.5), (401.7, 465.3), (425.6, 465.2), (416.2, 479.4), (402.5, 478.9), (392.0, 478.3), (364.2, 477.9)], [(392.2, 402.4, 450, 480), (404.1, 410.4, 450, 472.4)]),
+    ((0.81, 0.59), 2.7, [(425.6, 465.2), (473.4, 478.5), (473.4, 479.3), (416.2, 479.4)], [(452.2, 456.6, 460, 473.4)]),
+    ((-0.83, 0.56), 2.2, [(341.3, 485.5), (353.3, 477.3), (353.5, 483.8), (342.0, 487.4)], []),
+]
+
+
+def _tiles(rng):
+    """The tiles' lines for M_TILES: [(weight, points)]."""
+    out = []
+    for how, gap, poly, holes in M_TILES:
+        P = np.array(poly, np.float64)
+        E = list(zip(P, np.roll(P, -1, axis=0)))
+
+        def inside(a, d):  # the stretches of the line a + t d that lie in the polygon: [(t0, t1)]
+            ts = []
+            for p0, p1 in E:
+                e = p1 - p0
+                den = d[0] * e[1] - d[1] * e[0]
+                if abs(den) < 1e-9:
+                    continue
+                t = ((p0[0] - a[0]) * e[1] - (p0[1] - a[1]) * e[0]) / den
+                u = ((p0[0] - a[0]) * d[1] - (p0[1] - a[1]) * d[0]) / den
+                if 0 <= u < 1:
+                    ts.append(t)
+            ts.sort()
+            return list(zip(ts[::2], ts[1::2]))
+
+        lines = []
+        if how == "fan":
+            apex = P[0]
+            # along the eave (the polygon's other points), a line from the apex to every `gap` of it
+            eave = P[1:]
+            seg = np.hypot(*np.diff(eave, axis=0).T)
+            total = float(seg.sum())
+            n = max(2, int(total / gap))
+            for i in range(n):
+                s = (i + 0.5 + rng.uniform(-0.2, 0.2)) * total / n
+                j = 0
+                while j < len(seg) - 1 and s > seg[j]:
+                    s -= seg[j]
+                    j += 1
+                q = eave[j] + (eave[j + 1] - eave[j]) * s / max(seg[j], 1e-9)
+                lines.append((apex, q - apex, 0.0, 1.0))
+        else:
+            d = np.array(how, np.float64)
+            d /= math.hypot(*d)
+            nrm = np.array([-d[1], d[0]])
+            o = P @ nrm
+            k = float(o.min()) + gap * rng.uniform(0.35, 0.65)
+            while k < o.max():
+                a = nrm * (k + rng.uniform(-0.22, 0.22) * gap)
+                for t0, t1 in inside(a, d):
+                    lines.append((a, d, t0, t1))
+                k += gap
+        for a, d, t0, t1 in lines:
+            L = t1 - t0
+            # from a little below the ridge to short of the eave, each by its own amount
+            t0, t1 = t0 + L * (rng.uniform(0.30, 0.48) if how == "fan" else rng.uniform(0.04, 0.16)), t1 - L * rng.uniform(0.06, 0.38)
+            parts = [(t0, t1)]
+            for x0, x1, y0, y1 in holes:  # out of the boxes
+                nxt = []
+                for u0, u1 in parts:
+                    ts = np.linspace(u0, u1, max(2, int(abs(u1 - u0) * math.hypot(*d) * 3)))
+                    pts = a[None] + ts[:, None] * d[None]
+                    ok = ~((pts[:, 0] > x0) & (pts[:, 0] < x1) & (pts[:, 1] > y0) & (pts[:, 1] < y1))
+                    i = 0
+                    while i < len(ts):
+                        if ok[i]:
+                            j = i
+                            while j + 1 < len(ts) and ok[j + 1]:
+                                j += 1
+                            nxt.append((ts[i], ts[j]))
+                            i = j + 1
+                        else:
+                            i += 1
+                parts = nxt
+            for u0, u1 in parts:
+                if (u1 - u0) * math.hypot(*d) >= 2.2:
+                    out.append((0.7, np.array([a + u0 * d, a + u1 * d])))
+    return out
+
+
+def _strokes(text):
+    out = []
+    for line in text.splitlines():
+        line = line.split("#")[0].split()
+        if len(line) >= 3:
+            out.append((float(line[0]), np.array([[float(v) for v in p.split(",")] for p in line[1:]], np.float64)))
+    return out
+
+
+def monastery():
+    """The hand-set lines as strokes: {'sky': the skyline's piece, 'ink': [(weight, points)], 'red': the same,
+    'tiles': the same (the lines down the roofs), 'windows': ink strokes, 'shade': [(ink, polygon)]}."""
+    win = []
+    for line in M_WINDOWS.splitlines():
+        v = [float(t) for t in line.split("#")[0].split()]
+        if len(v) != 4:
+            continue
+        x0, x1, top, foot = v
+        if x1 - x0 <= 2.4:
+            xm = (x0 + x1) / 2
+            win.append((min(1.65, 0.75 + 0.55 * (x1 - x0)), np.array([(xm, foot), (xm, top)])))
+        else:
+            win.append((0.7, np.array([(x0, foot), (x0, top), (x1, top), (x1, foot), (x0, foot)])))
+            n = max(1, int(round((x1 - x0) / 1.45)))
+            for i in range(n):
+                x = x0 + (x1 - x0) * (i + 0.5) / n
+                win.append((1.3, np.array([(x, foot - 0.4), (x, top + 0.4)])))
+    return {"sky": np.array(M_SKY, np.float64), "ink": _strokes(M_INK), "red": _strokes(M_RED), "tiles": _tiles(np.random.default_rng(1388)), "windows": win, "shade": M_SHADE}
+
+
 KINDS = ["outline", "structure", "bed", "hatch", "cross", "scrub", "ridge", "building", "roof"]
 FIRST = ("outline", "ridge")  # on the sheet from the first frame: in the page's markup, not in rock.bin
 K = {k: i for i, k in enumerate(KINDS)}
@@ -89,7 +508,6 @@ CROSS_FROM = 0.30  # tone beyond this goes to the second set
 CROSS_INK = 0.0  # how much of that the second set lays (0: none; the deep shade is carried by heavier lines)
 HEAVY = 1.6  # the pen's width in the deepest shade, against 1 at the darkest spacing alone
 FINE_OUTLINE = 0.62  # the skyline's pen over the buildings, against 1 over the rock
-LSD_SCALE = 0.5  # the photograph is reduced by this before the buildings' straight lines are looked for
 INK_MIN = 0.055  # less than this and the paper is left open
 WHITE_PCT = 70  # the land's lightness at this percentile and above is a lit face: open paper
 SHADE_LIFT = 0.6  # how far the deep shade's tone goes towards its own range (0: the photograph's, flat and dark)
@@ -621,28 +1039,43 @@ def tone_of(L, land):
     return (0.50 * t ** 1.15 + 0.17 * local * (1 - t)).astype(np.float32), white
 
 
-def render(strokes, H, px_w, colours, ss=4, kinds=None, dpr=2.0, ref_w=800.0, until=None):
+FIELD = ((0xCD, 0xE4, 0xED), (0xD7, 0xE8, 0xDC))  # the previews' ground, top and foot: the lab page's pale field
+
+
+def render(strokes, H, px_w, colours, ss=4, kinds=None, dpr=2.0, ref_w=800.0, until=None, tails=()):
     """A picture of the strokes as the page draws them, px_w device px wide (for looking, not for the page):
-    drawn ss times larger with whole-pixel pens and reduced, so a pen's width is right to 1/ss of a device px."""
+    drawn ss times larger with whole-pixel pens and reduced, so a pen's width is right to 1/ss of a device px.
+    On the lab page's field, since the page paints no ground of its own; the far ridges at their alpha."""
     sc = px_w * ss / W
-    img = np.empty((round(H * sc), px_w * ss, 3), np.uint8)
-    img[:] = colours["ground"][::-1]
+    h = round(H * sc)
+    t = np.linspace(0, 1, h, dtype=np.float32)[:, None, None]
+    img = (np.array(FIELD[0][::-1], np.float32) * (1 - t) + np.array(FIELD[1][::-1], np.float32) * t).repeat(px_w * ss, axis=1).astype(np.uint8)
+    far = np.zeros(img.shape[:2], np.uint8)
     css = px_w / dpr / ref_w  # the page scales its pens with the drawing
     for kind, pts, weight, t0 in strokes:
         name = KINDS[kind]
         if (kinds and name not in kinds) or (until is not None and t0 > until):
             continue
-        w = WIDTHS[name] * weight * css * dpr * ss
-        col = colours["roof"] if name == "roof" else colours["ink"]
+        w = max(1, round(WIDTHS[name] * weight * css * dpr * ss))
+        q = [np.round(pts * sc * 16).astype(np.int32).reshape(-1, 1, 2)]
         if name == "ridge":
-            col = tuple(round(colours["ground"][i] * (1 - RIDGE_INK) + colours["ink"][i] * RIDGE_INK) for i in range(3))
-        cv2.polylines(img, [np.round(pts * sc * 16).astype(np.int32).reshape(-1, 1, 2)], False, col[::-1], max(1, round(w)), cv2.LINE_AA, shift=4)
+            cv2.polylines(far, q, False, 255, w, cv2.LINE_AA, shift=4)
+        else:
+            cv2.polylines(img, q, False, (colours["roof"] if name == "roof" else colours["ink"])[::-1], w, cv2.LINE_AA, shift=4)
+    for kind, poly in tails:
+        q = [np.round(poly * sc * 16).astype(np.int32).reshape(-1, 1, 2)]
+        if KINDS[kind] == "ridge":
+            cv2.fillPoly(far, q, 255, cv2.LINE_AA, shift=4)
+        else:
+            cv2.fillPoly(img, q, colours["ink"][::-1], cv2.LINE_AA, shift=4)
+    a = (far.astype(np.float32) / 255 * RIDGE_INK)[..., None]
+    img = (img * (1 - a) + np.array(colours["ink"][::-1], np.float32) * a).astype(np.uint8)
     return cv2.resize(img, (px_w, round(H * sc / ss)), interpolation=cv2.INTER_AREA)
 
 
 # the pens' widths, CSS px, on a drawing 800 px wide (the page scales them with the drawing)
 WIDTHS = {"outline": 1.15, "structure": 0.8, "bed": 0.55, "hatch": 0.5, "cross": 0.45, "scrub": 0.5, "ridge": 0.6, "building": 0.5, "roof": 0.55}
-RIDGE_INK = 0.45  # the far ridges are drawn in the ink thinned this far towards the ground
+RIDGE_INK = 0.45  # the far ridges are drawn in the ink at this alpha, so they hold on whatever pale ground the band is laid over
 
 
 # --------------------------------------------------------------------------------------------- the parts
@@ -750,54 +1183,13 @@ def structure(L, allow, veg, n_dark, n_edges, lift=1.0):
     return calm(dark, 2.0, n_dark), calm(edges, 2.6, n_edges)
 
 
-def straight_edges(contour: np.ndarray, eps: float) -> np.ndarray:
-    """A closed outline as a polygon with straight sides: the corners Douglas and Peucker keep, each side then
-    fitted to all of the outline's points along it, and the corners moved to where neighbouring sides meet."""
-    c = contour.reshape(-1, 2).astype(np.float64)
-    ap = cv2.approxPolyDP(contour.reshape(-1, 1, 2).astype(np.int32), eps, True).reshape(-1, 2)
-    if len(ap) < 3:
-        return ap.astype(np.float64)
-    idx = []
-    for q in ap:
-        idx.append(int(np.argmin(np.abs(c[:, 0] - q[0]) + np.abs(c[:, 1] - q[1]))))
-    idx.sort()
-    n = len(idx)
-    lines = []
-    for i in range(n):
-        a, b = idx[i], idx[(i + 1) % n]
-        pts = c[a : b + 1] if b > a else np.vstack([c[a:], c[: b + 1]])
-        if len(pts) >= 6:
-            pts = pts[1:-1]
-            vx, vy, x0, y0 = cv2.fitLine(pts.astype(np.float32), cv2.DIST_L2, 0, 0.01, 0.01).ravel()
-            lines.append((float(x0), float(y0), float(vx), float(vy)))
-        else:
-            d = c[b] - c[a]
-            m = math.hypot(*d) or 1.0
-            lines.append((float(c[a][0]), float(c[a][1]), float(d[0] / m), float(d[1] / m)))
-    out = []
-    for i in range(n):
-        x1, y1, ux, uy = lines[i - 1]
-        x2, y2, vx, vy = lines[i]
-        den = ux * vy - uy * vx
-        v = c[idx[i]]
-        if abs(den) > 0.25:
-            t = ((x2 - x1) * vy - (y2 - y1) * vx) / den
-            q = np.array([x1 + t * ux, y1 + t * uy])
-            if math.hypot(*(q - v)) < 3.0:
-                v = q
-        out.append(v)
-    return np.array(out)
-
-
-def buildings(d, skyB, skyline):
-    """The buildings' own lines, from the photograph at its full resolution inside BUILT. The frame is read
-    there as a few flat things, each by its colour: tile (red), lit stonework (light and warm), stone in shade,
-    leaf, deep shade. Roofs: each patch of tile outlined as a polygon with straight sides, and the hips and
-    ridges inside it (straight segments by Grompone von Gioi's detector, in OpenCV). Walls: each lit face
-    outlined the same way, in ink, where it does not meet a roof, the sky or a tree (those are drawn already,
-    or by the scrub). Windows and doors: each small dark opening in a lit face, a tick as tall as it is.
-    Returns walls and roofs (lines in working px) and, in working px, the masks of tile and of deep shade (the
-    cypresses) and the tone of the stone in shade (which `build` hatches upright)."""
+def buildings(d, skyB):
+    """What the photograph says of the buildings' surfaces, at its full resolution inside BUILT. The frame is
+    read there as a few flat things, each by its colour: tile (red), lit stonework (light and warm), stone in
+    shade, leaf, deep shade. Returns, in working px, the masks of tile and of deep shade (the cypresses, the
+    shadow under an eave) and the tone of the stone in shade, which `build` hatches upright. (The walls', roofs'
+    and windows' own lines were found here too in the first pass, as polygons round the patches of tile and of
+    lit stone; at 2x they were a loose sketch, and they are now set by hand: `monastery`.)"""
     full, a = d["full"], d["a"]
     h, w = a.shape[:2]
     k = d["fw"] / W  # full px to a working px
@@ -814,7 +1206,6 @@ def buildings(d, skyB, skyline):
     zone = zone > 0
     sky = cv2.resize(skyB.astype(np.uint8), None, fx=k / FINE, fy=k / FINE, interpolation=cv2.INTER_NEAREST)[y0:y1, x0:x1] > 0
     e5 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-    e9 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
     skyD = cv2.dilate(sky.astype(np.uint8), e5).astype(bool)
 
     def tidy(m):
@@ -824,67 +1215,6 @@ def buildings(d, skyB, skyline):
     green = (B > 13) & (A < 0.3 * B) & (L > 38)
     lit = tidy((L > 150) & (B > 5) & ~red & ~green & ~sky & zone)
     darkleaf = cv2.morphologyEx(((L < 72) & zone & ~skyD).astype(np.uint8), cv2.MORPH_OPEN, e5).astype(bool)
-    onsky = np.zeros((ch_, cw_), np.uint8)
-    for sline in skyline:
-        cv2.polylines(onsky, [np.round(sline * k - off).astype(np.int32).reshape(-1, 1, 2)], False, 1, thickness=7)
-    red_by = cv2.dilate(red.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))).astype(bool)
-    red_in = cv2.erode(red.astype(np.uint8), e9).astype(bool)
-    green_by = cv2.dilate(green.astype(np.uint8), e9).astype(bool)
-
-    def share(mask, seg, n=11, t0=0.08, t1=0.92):
-        t = np.linspace(t0, t1, n)
-        x = np.clip(np.round(seg[0, 0] + (seg[1, 0] - seg[0, 0]) * t).astype(int), 0, cw_ - 1)
-        y = np.clip(np.round(seg[0, 1] + (seg[1, 1] - seg[0, 1]) * t).astype(int), 0, ch_ - 1)
-        return float(mask[y, x].mean())
-
-    def lay(seg, over=0.0):  # in working px, from its left, or, upright, from its foot; a little past its ends
-        seg = (np.asarray(seg, np.float64) + off) / k
-        dx, dy = seg[1] - seg[0]
-        m = math.hypot(dx, dy) or 1.0
-        if over:
-            u = np.array([dx, dy]) / m * over
-            seg = np.array([seg[0] - u, seg[1] + u])
-        if abs(dx) > abs(dy):
-            return seg[::-1] if dx < 0 else seg
-        return seg[::-1] if dy > 0 else seg
-
-    def faces(mask, min_area, eps, skip):
-        out = []
-        cs, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
-        for c in cs:
-            if cv2.contourArea(c) < min_area:
-                continue
-            poly = straight_edges(c, eps)
-            for i in range(len(poly)):
-                seg = np.array([poly[i], poly[(i + 1) % len(poly)]])
-                if length(seg) < 5 or share(onsky, seg) > 0.5 or share(zone, seg) < 0.9 or any(share(m, seg) > 0.5 for m in skip):
-                    continue
-                out.append(seg)
-        return out
-
-    roofs = [lay(sg) for sg in faces(red, 220, 3.2, [])]
-    walls = [lay(sg, 0.3) for sg in faces(lit, 260, 4.2, [red_by, green_by]) if length(sg) >= 8]
-    # hips, ridges and the chimneys' sides: straight segments inside the tile
-    gray = cv2.cvtColor(crop[..., ::-1].copy(), cv2.COLOR_BGR2GRAY)
-    lsd = cv2.createLineSegmentDetector(cv2.LSD_REFINE_STD, scale=LSD_SCALE, sigma_scale=0.6, quant=2.0, ang_th=22.5, log_eps=0, density_th=0.6, n_bins=1024)
-    hips = []
-    for seg in lsd.detect(gray)[0].reshape(-1, 2, 2).astype(np.float64):
-        if length(seg) >= 12 and share(zone, seg) > 0.99 and share(red_in, seg) > 0.75 and share(onsky, seg) < 0.5:
-            hips.append(lay(seg))
-    # windows and doors
-    Ls = cv2.GaussianBlur(lab_of(crop)[..., 0], (0, 0), 1.0)
-    e13 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))
-    bh = cv2.morphologyEx(Ls, cv2.MORPH_BLACKHAT, e13)
-    masonry = (cv2.morphologyEx(Ls, cv2.MORPH_CLOSE, e13) > 150) & (B > 5) & ~red & ~green & ~sky
-    op = (bh > 24) & zone & masonry & ~green_by & ~red_by & ~skyD & ~darkleaf
-    n, lab_i, stats, cent = cv2.connectedComponentsWithStats(op.astype(np.uint8), connectivity=8)
-    ticks = []
-    for i in range(1, n):
-        x, y, cw, ch, area = stats[i]
-        if area < 10 or area > 140 or cw > 11 or ch > 22 or ch < cw:
-            continue
-        cx = cent[i][0]
-        ticks.append(lay([(cx, y + ch), (cx, y)]))
 
     def to_work(mask):
         m = np.zeros((int(math.ceil(h * k)), int(math.ceil(w * k))), np.float32)
@@ -893,32 +1223,7 @@ def buildings(d, skyB, skyline):
 
     # stone in shade: how much ink it wants (none on a lit face, tile, leaf or sky)
     shade = np.where(zone & ~red & ~green & ~sky & ~lit, 0.30 * np.clip((158 - L) / 100, 0, 1), 0).astype(np.float32)
-    return dedupe(walls, 0.5) + ticks, dedupe(roofs, 0.4) + dedupe(hips, 0.6), to_work(red.astype(np.float32)) > 0.4, to_work(darkleaf.astype(np.float32)) > 0.5, to_work(shade)
-
-
-def dedupe(segs, tol=0.8):
-    """Drop a segment that lies along a longer one within tol px (the two sides of one thin line)."""
-    segs = sorted(segs, key=lambda s: -length(s))
-    kept = []
-    for s in segs:
-        a, b = s[0], s[-1]
-        dup = False
-        for kpt in kept:
-            p, q = kpt[0], kpt[-1]
-            d = q - p
-            n = math.hypot(*d)
-            if n < 1e-6:
-                continue
-            u = d / n
-            nrm = np.array([-u[1], u[0]])
-            if abs((a - p) @ nrm) < tol and abs((b - p) @ nrm) < tol:
-                ta, tb = (a - p) @ u, (b - p) @ u
-                if min(ta, tb) > -tol and max(ta, tb) < n + tol:
-                    dup = True
-                    break
-        if not dup:
-            kept.append(s)
-    return kept
+    return to_work(red.astype(np.float32)) > 0.4, to_work(darkleaf.astype(np.float32)) > 0.5, to_work(shade)
 
 
 def srgb_lin(v):
@@ -957,7 +1262,26 @@ def colours(a, lab, sky, land, red):
 # --------------------------------------------------------------------------------------------- the drawing
 
 
-def build(d, verbose=True):
+def no_rests(strokes):
+    """The strokes in drawing order with no rest in it: where nothing would begin for more than a moment (the lit
+    top of the rock is nearly bare), what follows is brought forward, and the whole is stretched back to its
+    length. The order is not changed."""
+    REST = 0.004
+    strokes = sorted(strokes, key=lambda s: s[3])
+    out, shift, prev = [], 0.0, None
+    for k, p, w, t in strokes:
+        if KINDS[k] in FIRST:
+            out.append((k, p, w, 0.0))
+            continue
+        if prev is not None and t - shift - prev > REST:
+            shift = t - prev - REST
+        prev = t - shift
+        out.append((k, p, w, prev))
+    end = max(t for k, p, w, t in out)
+    return [(k, p, w, t * 0.992 / end if KINDS[k] not in FIRST else 0.0) for k, p, w, t in out]
+
+
+def build(d, verbose=True, fade=True):
     a, b, H = d["a"], d["b"], d["H"]
     rng = np.random.default_rng(1832)
     lab = lab_of(a)
@@ -996,8 +1320,28 @@ def build(d, verbose=True):
 
     for p in runs(soft, False):
         outline.append((p, 1.0))
+    mon = monastery()
+    hand = mon["sky"]
     for p in runs(crisp, True):
-        outline.append((square_up(p), FINE_OUTLINE))
+        # over the monastery's own span the traced line gives way to the one set by hand, joined to it at
+        # both ends (the hand-set piece starts and ends on the traced line's own points)
+        q = p if p[0, 0] <= p[-1, 0] else p[::-1]
+        inside = (q[:, 0] >= hand[0, 0]) & (q[:, 0] <= hand[-1, 0])
+        if not inside.any():
+            outline.append((square_up(p), FINE_OUTLINE))
+            continue
+        i0 = int(np.argmax(inside))
+        i1 = len(q) - 1 - int(np.argmax(inside[::-1]))
+        left, right = q[:i0], q[i1 + 1 :]
+        mid = hand.copy()
+        if len(left):
+            mid = np.vstack([left[-1:], mid])
+        if len(right):
+            mid[-1] = right[0]
+        for part in (left, right):  # rock, trees and cypresses: left as traced (squaring was for the roofs)
+            if len(part) > 4:
+                outline.append((part, FINE_OUTLINE))
+        outline.append((mid, FINE_OUTLINE))
     skyline = soft
     near = near_rock(a)
     near_edge = sorted(contour_lines(near, 1, 2.2, 60), key=length)[-1:]
@@ -1083,15 +1427,30 @@ def build(d, verbose=True):
     far = ridges(L, sky)
 
     # 6. buildings
-    walls, roofs, red, darkleaf, tz = buildings(d, skyB, skyline)
+    red, darkleaf, tz = buildings(d, skyB)
     # the cypresses and the deep shade under the eaves: close upright hatching, no outline; the stone in shade:
     # open upright hatching by its tone, so the lit faces stand clear
     deep = zone & land & darkleaf & ~red
     n, lab_i, stats, _ = cv2.connectedComponentsWithStats(deep.astype(np.uint8), connectivity=8)
     deep &= np.isin(lab_i, np.where(stats[:, cv2.CC_STAT_AREA] >= 18)[0][1:] if n > 1 else [])
     shade = zone & land & ~red & ~veg & ((tz >= 0.08) | deep)
+    # the faces set by hand as in shade want at least their ink
+    for ink_, poly in mon["shade"]:
+        m = np.zeros((H * 4, W * 4), np.uint8)
+        cv2.fillPoly(m, [np.round(np.array(poly) * 4).astype(np.int32)], 1)
+        m = cv2.resize(m, (W, H), interpolation=cv2.INTER_AREA) > 0
+        tz = np.where(m, np.maximum(tz, ink_), tz).astype(np.float32)
+        shade |= m & zone
     sepz = np.where(deep, 1.45, np.where(shade, PEN / np.maximum(tz, 0.08), 1e9)).astype(np.float32)
-    hz, _ = hatch(np.full((H, W), math.pi / 2, np.float32), sepz, shade, np.zeros_like(lines_r), sep_max=PEN / 0.08, min_len=2.0, grid=2, seed=5, dtest=0.75)
+    # the hand-set lines are down first: the hatching stops at them and keeps its own spacing clear of them
+    sep_max_z = PEN / 0.08
+    pad = int(sep_max_z * OS) + 4
+    occ_z = np.zeros((H * OS + 2 * pad, W * OS + 2 * pad), np.uint8)
+    stops = np.zeros_like(lines_r)
+    for _, p in mon["ink"] + mon["red"] + mon["windows"] + [(1.0, hand)]:
+        cv2.polylines(occ_z, [np.round(p * OS + pad).astype(np.int32).reshape(-1, 1, 2)], False, 1, thickness=1)
+        cv2.polylines(stops, [np.round(p * OS).astype(np.int32).reshape(-1, 1, 2)], False, 1, thickness=1)
+    hz, _ = hatch(np.full((H, W), math.pi / 2, np.float32), sepz, shade, stops, sep_max=sep_max_z, min_len=2.0, grid=2, seed=5, dtest=0.75, occ=occ_z)
 
     cols = colours(a, lab, sky, land, red)
 
@@ -1141,28 +1500,21 @@ def build(d, verbose=True):
         strokes.append((K["scrub"], across(p), 0.85 + 0.5 * float(rng.random()) ** 2, when(p, 0.03)))
     for i, p in enumerate(far):
         strokes.append((K["ridge"], p, 1.0, 0.0))
-    for p in walls:
-        strokes.append((K["building"], p, 1.0, built_when(p, 0.835, 0.09)))
+    def from_left_or_foot(p):  # a line across from its left end, an upright one from its foot
+        dx, dy = p[-1] - p[0]
+        if abs(dx) > abs(dy):
+            return p[::-1] if dx < 0 else p
+        return p[::-1] if dy > 0 else p
+
+    for w, p in mon["ink"] + mon["windows"]:
+        strokes.append((K["building"], from_left_or_foot(p), w, built_when(p, 0.835, 0.09)))
     for p in hz:
-        strokes.append((K["hatch"], up(p), 1.0, built_when(p, 0.85, 0.09)))
-    for p in roofs:
-        strokes.append((K["roof"], p, 1.0, built_when(p, 0.935, 0.05)))
-    strokes = [(k, p, w, min(0.992, max(0.0, t))) for k, p, w, t in strokes]
-    strokes.sort(key=lambda s: s[3])
-    # the pen never rests: where nothing would begin for more than a moment (the lit top of the rock is nearly
-    # bare), what follows is brought forward, and the whole is stretched back to its length
-    REST = 0.004
-    out, shift, prev, first = [], 0.0, None, True
-    for k, p, w, t in strokes:
-        if KINDS[k] in FIRST:
-            out.append((k, p, w, 0.0))
-            continue
-        if prev is not None and t - shift - prev > REST:
-            shift = t - prev - REST
-        prev = t - shift
-        out.append((k, p, w, prev))
-    end = max(t for k, p, w, t in out)
-    strokes = [(k, p, w, t * 0.992 / end if KINDS[k] not in FIRST else 0.0) for k, p, w, t in out]
+        # the cypresses and the deep shade: the same close lines with a heavier pen, as the rock's deep shade is
+        dk = float(np.mean([deep[min(H - 1, int(y)), min(W - 1, int(x))] for x, y in p[:: max(1, len(p) // 5)]]))
+        strokes.append((K["hatch"], up(p), 1.0 + (HEAVY - 1.0) * dk, built_when(p, 0.85, 0.09)))
+    for w, p in mon["red"] + mon["tiles"]:
+        strokes.append((K["roof"], from_left_or_foot(p), w, built_when(p, 0.935, 0.05)))
+    strokes = no_rests([(k, p, w, min(0.992, max(0.0, t))) for k, p, w, t in strokes])
 
     # how much ink the hatching lays at each tone (the check that density carries tone)
     ink = np.zeros((H * 2, W * 2), np.float32)
@@ -1177,7 +1529,248 @@ def build(d, verbose=True):
     info = {"white_L": round(white, 1), "tone_bands": bands, "veg_share": round(float(vegs.sum() / land.sum()), 3)}
     if verbose:
         log("tone bands (share of rock, ink laid):", json.dumps(bands))
-    return {"strokes": strokes, "colours": cols, "H": H, "info": info}
+    tails = []
+    if fade:
+        strokes, tails = fade_edges(strokes, H)
+    return {"strokes": strokes, "tails": tails, "colours": cols, "H": H, "info": info}
+
+
+# ----------------------------------------------------------------------------------- the sheet's edges
+
+EDGE = 0.10  # the fade's depth: about this share of the sheet's width at its sides, of its height at its foot
+FRINGE = 0.22  # of that depth: how far in from where a stroke stops its neighbourhood counts as the drawing's fringe
+
+
+def _wander(rng, shape, cell, octaves=3):
+    """Smooth noise that never repeats, 0..1 over the image: random values on a coarse grid, cubic between, three
+    sizes of grid summed (no sine in it, so no wave)."""
+    h, w = shape
+    out = np.zeros((h, w), np.float32)
+    amp, tot = 1.0, 0.0
+    for o in range(octaves):
+        c = cell / 2.3 ** o
+        gh, gw = int(h / c) + 4, int(w / c) + 4
+        g = rng.uniform(0, 1, (gh, gw)).astype(np.float32)
+        big = cv2.resize(g, (int(gw * c), int(gh * c)), interpolation=cv2.INTER_CUBIC)
+        oy, ox = int(rng.uniform(0, c)), int(rng.uniform(0, c))
+        out += amp * big[oy : oy + h, ox : ox + w]
+        tot += amp
+        amp *= 0.5
+    out /= tot
+    lo, hi = np.percentile(out, [1.5, 98.5])
+    return np.clip((out - lo) / (hi - lo), 0, 1)
+
+
+def edge_field(H, rng):
+    """Where the pen stops near the frame's left side, right side and foot, which is where the photograph cut
+    the rock. Two numbers for every place on the sheet. `E`: how far in from the frame the place is, as a share
+    of a fade's depth (EDGE of the sheet, itself wandering between 0.55 and 1.45 of that along each edge; the
+    corners rounded): 0 on the frame, 1 a depth in, more beyond. `F`: E less a stop line that wanders between
+    0.2 and 0.78 of the depth: 0 where an average stroke stops, negative towards the frame. The top of the sheet
+    is sky, and is left alone."""
+    x = np.arange(W, dtype=np.float32)[None, :]
+    y = np.arange(H, dtype=np.float32)[:, None]
+    bl = EDGE * W * (0.55 + 0.9 * _wander(rng, (H, 1), 230, 2))  # the depth down the left side
+    br = EDGE * W * (0.55 + 0.9 * _wander(rng, (H, 1), 230, 2))
+    bb = EDGE * H * (0.55 + 0.9 * _wander(rng, (1, W), 230, 2))  # along the foot
+    cl = np.clip(1 - x / bl, 0, 1)
+    cr = np.clip(1 - (W - 1 - x) / br, 0, 1)
+    cb = np.clip(1 - (H - 1 - y) / bb, 0, 1)
+    inner = np.minimum(np.minimum(x / bl, (W - 1 - x) / br), (H - 1 - y) / bb)
+    e = np.where(inner >= 1, inner, 1 - np.sqrt(cl * cl + cr * cr + cb * cb)).astype(np.float32)
+    # the stop line: a slow wander pushed towards its ends (bays and tongues, not one even margin) with a quicker
+    # one on it (so it never lies flat along the frame where the slow one is at an end)
+    wd = 2 * _wander(rng, (H, W), 105) - 1
+    stop = 0.20 + 0.58 * (0.7 * (0.5 + 0.5 * np.sign(wd) * np.abs(wd) ** 0.65) + 0.3 * _wander(rng, (H, W), 34, 2))
+    return (e - stop).astype(np.float32), e
+
+
+def fade_edges(strokes, H, seed=7832):
+    """The last step, over the finished strokes: where the photograph's frame cut the rock (the left side, the
+    right side, the foot) the drawing runs out as a pen drawing does. Nothing is found or ordered again: strokes
+    are only trimmed, thinned or dropped, and each keeps its place in the order.
+
+    Every stroke has its own stopping place (the stop line of `edge_field`, shifted by the stroke's own chance),
+    so ends are ragged and unequal. Hatching that crosses the fade stops there, its last stretch drawn with a
+    thinner pen; hatching that runs along the fade (down the sides) is broken into shorter strokes, fewer and
+    thinner the nearer the stop line, and none shorter than a dash (no dots). The long structure lines run out a
+    little further than the hatching. Scrub is kept or dropped mark by mark, in clumps. The outline, the near
+    rock's edge and the far ridges run furthest and end by the pen lifting: their last stretch is returned apart
+    as a tapered shape (`tails`: [(kind, closed polygon)]), which the page fills.
+    Returns the strokes and the tails."""
+    rng = np.random.default_rng(seed)
+    F, E = edge_field(H, rng)
+    clump = (_wander(rng, (H, W), 30, 2) - 0.5) * 0.44
+
+    def at(img, p):
+        xi = np.clip(np.rint(p[:, 0]).astype(int), 0, W - 1)
+        yi = np.clip(np.rint(p[:, 1]).astype(int), 0, H - 1)
+        return img[yi, xi]
+
+    def resample(p, step):
+        d = np.hypot(*np.diff(p, axis=0).T)
+        s = np.concatenate([[0], np.cumsum(d)])
+        if s[-1] < 1e-6:
+            return p, s
+        n = max(2, int(math.ceil(s[-1] / step)) + 1)
+        t = np.linspace(0, s[-1], n)
+        return np.stack([np.interp(t, s, p[:, 0]), np.interp(t, s, p[:, 1])], axis=1), t
+
+    def runs_of(mask):
+        out, i, n = [], 0, len(mask)
+        while i < n:
+            if mask[i]:
+                j = i
+                while j + 1 < n and mask[j + 1]:
+                    j += 1
+                out.append((i, j))
+                i = j + 1
+            else:
+                i += 1
+        return out
+
+    rules = {  # a stroke's own shift of the stop line (from, to), the shortest piece left (px), broken where it runs along the fade
+        "hatch": ((-0.13, 0.14), 9.0, True),
+        "cross": ((-0.13, 0.14), 9.0, True),
+        "structure": ((-0.22, 0.02), 24.0, False),
+        "bed": ((0.04, 0.24), 16.0, False),  # a bed lies across the fade at the sides: it stops inside the hatching, not out beyond it
+    }
+    clear = 0.24 + FRINGE + 0.02  # a stroke nowhere below this is clear of the fade whatever its chance
+    out, tails, scrub = [], [], []
+    for kind, pts, weight, t0 in strokes:
+        name = KINDS[kind]
+        if name == "ridge":
+            pass  # a far ridge runs out to nothing at both its ends, wherever they are
+        elif name in ("building", "roof") or float(at(F, pts).min()) > clear:
+            if name == "scrub":
+                m = pts[len(pts) // 2]
+                scrub.append((len(out), float(m[0]), float(m[1]), False))
+            out.append((kind, pts, weight, t0))
+            continue
+        if name == "scrub":
+            m = pts[len(pts) // 2 : len(pts) // 2 + 1]
+            f = float(at(F, m)[0] + at(clump, m)[0]) - rng.uniform(0.0, 0.07)
+            if f > 0 and float(at(E, m)[0]) > 0.12 + 0.45 * abs(float(at(clump, m)[0])):
+                scrub.append((len(out), float(m[0, 0]), float(m[0, 1]), f < FRINGE))
+                out.append((kind, pts, weight * (0.8 + 0.2 * min(1.0, f / FRINGE)), t0))
+            continue
+        if name in FIRST:
+            p, s = resample(pts, 1.0)
+            j = rng.uniform(-0.30, -0.20) if name == "outline" else rng.uniform(-0.16, -0.04)
+            f = np.minimum(at(F, p) - j, at(E, p) - rng.uniform(0.10, 0.18))  # and never to the frame itself
+            pen = WIDTHS[name] * weight * W / 800.0  # sheet px, as the page strokes it
+            for a, b in runs_of(f > 0):
+                # no hook or barb at a tip: where the fade cut an end, its last 40 px (the hairline of the tail) are
+                # walked outwards in 9 px steps, and the line stops at the first turn sharper than about 35 degrees
+                for end, step in ((0, -1), (1, 1)):
+                    tip = a if end == 0 else b
+                    if tip == 0 or tip == len(p) - 1:
+                        continue
+                    i = tip - step * min(40, (b - a) // 2)
+                    while (i + 18 * step - tip) * step <= 0:
+                        v0, v1 = p[i + 9 * step] - p[i], p[i + 18 * step] - p[i + 9 * step]
+                        if float(v0 @ v1) / (math.hypot(*v0) * math.hypot(*v1) + 1e-9) < 0.82:
+                            if end == 0:
+                                a = i + 9 * step
+                            else:
+                                b = i + 9 * step
+                            break
+                        i += 3 * step
+                run_len = s[b] - s[a]
+                if run_len < 70:  # a scrap of outline left out beyond the rest is not a line
+                    continue
+                i0, i1 = a, b
+                for end in (0, 1):
+                    cut_here = (a > 0) if end == 0 else (b < len(p) - 1)
+                    if not cut_here and name != "ridge":
+                        continue
+                    want = rng.uniform(70, 115) if name == "outline" else rng.uniform(100, 160) if cut_here else rng.uniform(45, 80)
+                    ln = min(want, 0.42 * run_len)
+                    if end == 0:
+                        k = int(np.searchsorted(s, s[a] + ln))
+                        q = p[a : k + 1][::-1]  # from the full line out to the tip
+                        i0 = k
+                    else:
+                        k = int(np.searchsorted(s, s[b] - ln))
+                        q = p[k : b + 1]
+                        i1 = k
+                    tails.append((kind, _tail(q, pen)))
+                out.append((kind, p[i0 : i1 + 1], weight, t0))
+            continue
+        (jlo, jhi), min_len, chop = rules[name]
+        j = rng.uniform(jlo, jhi)
+        if chop and rng.random() < 0.04:  # a stray: a few lines run on a little past their neighbours
+            j = rng.uniform(jlo - 0.12, jlo)
+        p, s = resample(pts, 1.5)
+        f = np.minimum(at(F, p) - j, at(E, p) - rng.uniform(0.06, 0.22))  # and never to the frame itself
+        draw = f > 0
+        if chop:
+            for a, b in runs_of(draw & (f < FRINGE)):
+                if s[b] - s[a] <= 46:  # crossing the fade: it stops at its own place, whole
+                    continue
+                # running along it: shorter strokes, fewer the nearer the stop line
+                pos = s[a] - rng.uniform(0, 12)
+                while pos < s[b]:
+                    i = min(b, int(np.searchsorted(s, max(pos, s[a]))))
+                    depth = float(np.clip(f[i] / FRINGE, 0, 1))
+                    piece = rng.uniform(0.7, 1.3) * (15 + 40 * depth)
+                    gap = rng.uniform(0.6, 1.4) * (17 - 11 * depth)
+                    if rng.random() > 0.30 + 0.62 * depth:
+                        draw[(s >= pos) & (s < pos + piece + gap) & (np.arange(len(s)) >= a) & (np.arange(len(s)) <= b)] = False
+                    else:
+                        draw[(s >= pos + piece) & (s < pos + piece + gap) & (np.arange(len(s)) >= a) & (np.arange(len(s)) <= b)] = False
+                    pos += piece + gap
+        for a, b in runs_of(draw):
+            ln = s[b] - s[a]
+            if ln < min_len:
+                continue
+            depth = float(np.clip(f[a : b + 1] / FRINGE, 0, 1).mean())
+            if not chop and ln < 50 and depth < 0.6:  # a short scrap of a structure line left alone out in the fringe
+                continue
+            w = weight * (0.76 + 0.24 * depth)
+            # the end that stops at the fade is drawn with the pen lifting: a last stretch apart, thinner
+            lo_end = f[a] < 0.05 and a > 0
+            hi_end = f[b] < 0.05 and b < len(p) - 1
+            i0, i1 = a, b
+            if ln > 30 and lo_end:
+                k = int(np.searchsorted(s, s[a] + rng.uniform(9, 22)))
+                out.append((kind, p[a : k + 1], w * 0.74, t0))
+                i0 = k
+            if ln > 30 and hi_end:
+                k = int(np.searchsorted(s, s[b] - rng.uniform(9, 22)))
+                if k > i0 + 2:
+                    out.append((kind, p[k : b + 1], w * 0.74, t0))
+                    i1 = k
+            out.append((kind, p[i0 : i1 + 1], w, t0))
+    # no lone marks of scrub left out in the fringe: a mark there stays only with two neighbours within 11 px
+    if scrub:
+        xy = np.array([(x, y) for _, x, y, _ in scrub])
+        drop = set()
+        for i, (idx, x, y, fr) in enumerate(scrub):
+            if fr and int(((np.abs(xy[:, 0] - x) < 11) & (np.abs(xy[:, 1] - y) < 11)).sum()) < 3:
+                drop.add(idx)
+        out = [st for i, st in enumerate(out) if i not in drop]
+    return no_rests(out), tails
+
+
+def _tail(q, pen):
+    """A line's last stretch as the pen lifts: the closed outline of a stroke `pen` wide at q[0] that thins to
+    a point at q[-1]."""
+    q = smooth_line(q, 1.5)
+    d = np.hypot(*np.diff(q, axis=0).T)
+    s = np.concatenate([[0], np.cumsum(d)])
+    keep = [0]
+    for i in range(1, len(q) - 1):  # a point every 2.5 px or so
+        if s[i] - s[keep[-1]] >= 2.5:
+            keep.append(i)
+    keep.append(len(q) - 1)
+    t = np.gradient(q, axis=0)
+    t /= np.hypot(t[:, 0], t[:, 1])[:, None] + 1e-9
+    nrm = np.stack([-t[:, 1], t[:, 0]], axis=1)
+    half = 0.5 * pen * (1 - 0.93 * s / s[-1]) ** 0.6  # to a fifth of the pen, then the point (thinner is only a dotted smear on a screen)
+    left = (q + nrm * half[:, None])[keep]
+    right = (q - nrm * half[:, None])[keep]
+    return np.vstack([left[:-1], q[-1:], right[:-1][::-1]])
 
 
 def encode(strokes, H):
@@ -1218,9 +1811,10 @@ def encode(strokes, H):
     return bytes(out), counts, points
 
 
-def svg_paths(strokes):
+def svg_paths(strokes, tails=()):
     """What is on the sheet from the first frame (the outline and the far ridges) as SVG paths in sheet px,
-    each with its kind and its pen (a multiple of the outline's width)."""
+    each with its kind and its pen (a multiple of the outline's width); then the tails, where one of them runs
+    out to nothing (`fade_edges`), each a closed shape to fill."""
     out = []
     for kind, pts, weight, _ in strokes:
         name = KINDS[kind]
@@ -1228,6 +1822,8 @@ def svg_paths(strokes):
             continue
         p = simplify(pts, 0.1)
         out.append({"kind": name, "w": round(weight * WIDTHS[name] / WIDTHS["outline"], 3), "d": "M" + "L".join(f"{x:.2f} {y:.2f}" for x, y in p)})
+    for kind, poly in tails:  # where a line runs out: a closed shape the page fills, no stroke
+        out.append({"kind": KINDS[kind], "tail": 1, "d": "M" + "L".join(f"{x:.2f} {y:.2f}" for x, y in poly) + "Z"})
     return out
 
 
@@ -1240,11 +1836,12 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     d = load(args.archive)
     res = build(d)
-    strokes, H, cols = res["strokes"], res["H"], res["colours"]
+    strokes, tails, H, cols = res["strokes"], res["tails"], res["H"], res["colours"]
     blob, counts, points = encode(strokes, H)
-    outline = svg_paths(strokes)
+    outline = svg_paths(strokes, tails)
     for o in outline:
-        counts[o["kind"]] += 1
+        if "tail" not in o:
+            counts[o["kind"]] += 1
     total = sum(counts.values())
     ink_px = {k: 0.0 for k in KINDS}
     for kind, pts, *_ in strokes:
@@ -1254,13 +1851,14 @@ def main(argv=None) -> int:
         "$comment": "Written by pipeline/high_places_rock.py; do not edit by hand.",
         "room": "high-places",
         "piece": "rock",
-        "source": {"frame": FRAME, "photo": PHOTO_ID, "taken": "2025-05-04", "px": [d["fw"], d["fh"]], "what": "every stroke is placed by this photograph's own pixels"},
+        "source": {"frame": FRAME, "photo": PHOTO_ID, "taken": "2025-05-04", "px": [d["fw"], d["fh"]], "what": "drawn from this photograph alone: the rock, scrub, ridges and tones are placed by its pixels, the monastery's main lines set by hand from it (hand_set)"},
         "sheet": {"w": W, "h": H, "unit": UNIT},
         "colours": {
             "ground": hexc(cols["ground"]),
             "ink": hexc(cols["ink"]),
             "roof": hexc(cols["roof"]),
             "how": f"means in linear light: the haze over the far ridges (the sky's lower half, {hexc(cols['haze_sampled'])}) mixed {cols['ground_mix_to_white']} of the way to white for the ground; the land's 8th to 22nd percentile of lightness for the ink; the reddest third of the tiles' darker half for the roofs",
+            "ground_note": "the page paints no ground: the band is transparent and lies on its room's own ground; this colour is kept as the paper the ink was chosen against",
         },
         "kinds": KINDS,
         "pens": WIDTHS,
@@ -1270,6 +1868,9 @@ def main(argv=None) -> int:
         "points": points,
         "ink_sheet_px": {k: round(v) for k, v in ink_px.items()},
         "ridge_ink": RIDGE_INK,
+        "ridge_ink_note": "the far ridges' alpha: the ink over whatever ground the band lies on",
+        "hand_set": "the monastery's main lines (M_SKY, M_INK, M_RED, M_WINDOWS, M_TILES, M_SHADE in the script): read off the photograph by eye; everything else is found in its pixels",
+        "edges": {"depth": EDGE, "what": "where the frame cut the rock (left, right, foot) strokes are trimmed, thinned or dropped so the drawing runs out; the outline and the ridges end in tails (outline entries with tail: 1, closed shapes to fill)", "tails": len(tails)},
         "outline": outline,
         "bin": {"file": "rock.bin", "bytes": len(blob), "layout": "per stroke: u8 kind<<4|weight, u8 n, u16 start, u16 x, u16 y, then n-1 x (i8 dx, i8 dy); little-endian; UNIT to the sheet's width; weight w: width x (0.7 + 0.065 w)"},
         "checks": res["info"],
@@ -1285,7 +1886,7 @@ def main(argv=None) -> int:
     if args.preview:
         args.preview.mkdir(parents=True, exist_ok=True)
         col = {k: tuple(cols[k]) for k in ("ground", "ink", "roof")}
-        img = render(strokes, H, 1630, col)
+        img = render(strokes, H, 1630, col, tails=tails)
         cv2.imwrite(str(args.preview / "rock-2x.png"), img)
         cv2.imwrite(str(args.preview / "rock-1x.jpg"), cv2.resize(img, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 90])
         log(f"rock: previews in {args.preview}")

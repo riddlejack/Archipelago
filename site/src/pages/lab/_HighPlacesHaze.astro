@@ -6,9 +6,9 @@
 // The title is in the scene: title size in the rooms' display serif, at the place Abisko's "The lights" has, with
 // nothing behind it. It rests at the top of the column while the haze covers the window (sticky inside the intro,
 // which runs from INTRO_TOP_VH below the gap's top to its foot); its opacity and its ink are the module's. Where
-// the passage is a still (reduced motion, below 960 px, the governor's last tier: [data-still] on the gap) it is in
-// the page, on the bank, at --haze-still-top. Held past the passage on a fling ([data-held]) it stands on a card
-// of the pale ground fitted to its lines, as Abisko's "Click the ice" does.
+// the passage is a still (reduced motion, below 960 px, the governor's last tier: [data-still] on the gap) the gap
+// is STILL_GAP_VH and the title is in the page, on the bank, at --haze-still-top. Held past the passage on a
+// fling ([data-held]) it stands on a card of the pale ground fitted to its lines, as Abisko's "Click the ice" does.
 //
 // The words are a draft for Jack (the orchestrator's wording), shown under the draft mark. The figures in the
 // last sentence are the record's own (records/generated/high-places/meteora.json: Open-Meteo, ECMWF IFS, modelled).
@@ -39,7 +39,7 @@ const cloud = EIGHTHS[Math.min(8, Math.max(0, eighths))];
 <style is:global>
   .haze-gap {
     position: relative;
-    height: var(--haze-gap, 190vh);
+    height: var(--haze-gap, 330vh);
   }
   .haze-gap__intro {
     position: absolute;
@@ -107,7 +107,7 @@ const cloud = EIGHTHS[Math.min(8, Math.max(0, eighths))];
   }
   /* the still: the title in the page, on the bank */
   .haze-gap[data-still] {
-    height: var(--haze-gap, 190vh);
+    height: var(--haze-gap-still, 130vh);
   }
   .haze-gap[data-still] .haze-gap__intro {
     top: 0;

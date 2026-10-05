@@ -1,14 +1,25 @@
-// The way into Meteora (High places room, piece 3): haze rising off the dark lake and clearing to a Greek afternoon.
+// The way into Meteora and Meteora's ground (High places room, pieces 3 and 4): haze rising off the dark lake,
+// clearing to a Greek afternoon, and staying, thin, as the ground behind Meteora's photographs.
 //
-//   const haze = mount(host, { gap, title, pinned: '.rail__inner > *', dark, light, feedGovernor: true });
+//   const haze = mount(host, { gap, title, pinned: '.rail__inner > *', dark, ground: meteoraSection, feedGovernor: true });
 //
-// `host` is the element the passage lies behind (in the room: the room itself, rail and column alike). It must be
-// positioned and its content must stack above z-index 0. `gap` is the passage's own stretch of the page
-// (_HighPlacesHaze.astro: GAP_VH tall, with the title in it). mount() puts two things in the host, under its content:
+// `host` is the element the passage and the ground lie behind (in the room: the room itself, rail and column
+// alike). It must be positioned and its content must stack above z-index 0. `gap` is the passage's own stretch of
+// the page (_HighPlacesHaze.astro: GAP_VH tall, with the title in it). `ground` is the element whose top is the
+// ground's top (Meteora's section: the gap's foot); the ground runs to `groundTo`'s foot (the host's own by
+// default). mount() puts three things in the host, under its content:
 //   1. a panel across the gap, the whole width of the host: the pale ground the passage ends on. It comes in over
 //      a short stretch of scroll while the haze covers the whole window, so the ground turns from the lake's dark
 //      to the afternoon's pale unseen (the host's own background is the dark);
-//   2. one WebGL canvas (the shaders are _high-places-haze-glsl.ts), fixed to the window while the passage moves.
+//   2. the pale field, as CSS gradients, the whole width of the host and the whole height of the ground: one
+//      continuous field, the same under the rail and the column. High on the page it is the haze's blue-white (the
+//      sky of DSC_7821 and the far ridges of DSC_7805, taken pale); down the page it goes to the valley's sunlit
+//      green-grey (the brightest of the valley in DSC_7783); and at every height it takes the colours of the
+//      photographs beside it (the left-edge colours of each row's first photograph, taken pale), a
+//      Gaussian-weighted mean in OKLab that falls to the plain ground away from any photograph. It is measured
+//      when the layout changes, never on scroll, and it scrolls with the page;
+//   3. one WebGL canvas (the shaders are _high-places-haze-glsl.ts), fixed to the window, drawing from the
+//      passage's first haze to the ground's foot: the passage, then the same haze thinned, behind the photographs.
 //
 // The passage is anchored to the page: everything is a function of `a`, the viewport heights scrolled since the
 // gap's top met the foot of the window (timeline() below), so the same place on the page shows the same picture
@@ -24,14 +35,26 @@
 //   - as the cover closes the haze itself goes from the mist over the lake (cool, dim) to the afternoon's (pale,
 //     lit from the sun's side, the sun a wide brightness in it), and under it the ground turns;
 //   - the title is up while the window is covered, in an ink computed from the haze under it;
-//   - then the haze thins from the top of the window down, streak by streak: the pale ground shows at the top
-//     first, the photograph comes up from the foot into the haze that is left, and the last of it goes above the
-//     photograph and beside it.
+//   - then, for more than a screen and a half with nothing over it, the bank thins to the dry afternoon's haze:
+//     a broad uneven front comes down the window at one pace, the near layers first and streak by streak. Above
+//     it the layers are not gone: each is left open, in long thin bands, at a strength the record's humidity
+//     sets (BACK, AIR). The front reaches the foot of the window as the photograph's top comes in, and the last
+//     of the bank goes as the photograph rises;
+//   - from there on the picture is the backdrop: the same four layers at the same places on the page, moving up
+//     with it, behind the photographs, across the rail and the column alike, to the ground's foot. The rail's
+//     lines come back over it as the photograph rises. Nothing finishes and nothing restarts.
+// In the backdrop the layers also rise slowly, by the wind's northward part (north is up the page), so a band
+// crosses a gutter or a line of the rail within a few seconds.
+//
 // The record (records/generated/high-places/meteora.json, pipeline/high_places_meteora.py; Open-Meteo's archive of
 // ECMWF IFS, modelled, not measured): the mean relative humidity of 15:00 to 17:00 EEST on 4 May 2025 sets how
-// thick the far layers are (dry air: they are drawn thin and broken); the mean 10 m wind sets which way the layers
-// drift; the sun's bearing at 16:30 (computed) sets the side the haze is lit from. Its colours are the far ridges
-// of DSC_7805 and the sky of DSC_7821, as the record has them.
+// thick the far layers are and how much haze the afternoon is left with (dry air: thin and broken); the mean 10 m
+// wind sets which way the layers drift and rise; the sun's bearing at 16:30 (computed) sets the side the haze is
+// lit from. Its colours are the far ridges of DSC_7805 and the sky of DSC_7821, as the record has them.
+//
+// Inks: the ground is pale everywhere, under the thickest of the backdrop too, so type on it is dark. The module
+// works out a dark ink and the palest muted ink that still holds 4.6:1 on the darkest the backdrop can paint, and
+// sets them on the host as --haze-ink and --haze-ink-muted (and the field's top colour as --haze-light).
 //
 // The title: its opacity follows the scroll. Once it has been fully shown it stays HOLD_MS whatever the scroll
 // (a fling would pass it in a tenth of a second): in its place while the passage is still under it, and if the
@@ -39,25 +62,34 @@
 // to its lines (as Abisko's "Click the ice" is), then faded. Going back up past the passage's top ends the hold,
 // and a fling back up through its stretch does not bring it up at all. The page's scroll is never held.
 //
-// Still (reduced motion, below 960 px, ?haze=still, and the governor's last tier, which is only taken while the
-// passage is off screen): one bank drawn once across the gap and anchored to the page: loose bands over the dark,
+// Still (reduced motion, below 960 px, ?haze=still, and the governor's last tier when it is taken before the
+// passage is reached): one bank drawn once across the gap and anchored to the page: loose bands over the dark,
 // closing to a solid bank, the ground turning under it, the title in the page on the bank, and an uneven foot
-// thinning onto the pale ground above the photograph. Without WebGL: the panel alone, as a long turn of the ground.
-// Nothing is drawn while the passage is off screen or the page is hidden; the canvas holds one pixel until the
-// passage is near.
+// thinning onto the pale ground above the photograph; and the backdrop drawn once over the whole ground, held
+// where a composed clock puts it, coming in unevenly below the ground's top (a picture in the page: no work on
+// scroll). The governor's last tier met on or after the passage holds the moving picture where it had got to: a
+// frame when the window has moved, none otherwise. Without WebGL: the panel, as a long turn of the ground, and
+// the field. Nothing is drawn while all of it is off screen or the page is hidden; the canvas holds one pixel
+// until the passage is near.
 //
 // Debug: ?haze=<0..1> puts the page at that share of the passage (0: its top at the foot of the window; 1: its
-// foot at the top) and pins the clock; &hazeat=<seconds> pins the clock alone; ?haze=still, ?haze=off;
-// ?tier=0..4 holds the governor (0: 2.5 MP; 1: 1.8; 2: 1.3; 3: 0.9 at 30 frames a second; 4: the still).
+// foot at the top) and pins the clock; ?haze=back puts the page a window below the ground's top (the backdrop,
+// beside the first rows) and pins the clock; &hazeat=<seconds> pins the clock alone; ?haze=still; ?haze=off (no
+// haze: the panel and the field alone, as without WebGL);
+// ?tier=0..4 holds the governor (0: 2.5 MP; 1: 1.8; 2: 1.3; 3: 0.9 at 30 frames a second; 4: the still, or the
+// moving picture held at 0.9 MP if it is met on screen).
 import record from '../../atmosphere/records/generated/high-places/meteora.json';
 import { governor, TIER_MAX } from '../../components/room/governor';
 import { BAKE_FRAG, FRAG, VERT } from './_high-places-haze-glsl';
 
 export type RGB = [number, number, number];
 type Lch = [number, number, number];
+type Lab = [number, number, number];
 
-/** The passage's stretch of the page, in vh (and where it is a still: STILL_GAP_VH, set in _HighPlacesHaze.astro). */
-export const GAP_VH = 190;
+/** The passage's stretch of the page, in vh (and where it is a still: STILL_GAP_VH, set in _HighPlacesHaze.astro).
+ * 330: the title has gone by a = 1.70 and the photograph's top meets the foot of the window at a = 3.30, so the
+ * haze has the window to itself for 1.6 screens. */
+export const GAP_VH = 330;
 export const STILL_GAP_VH = 130;
 /** The title stays this long once fully shown, and takes this long to go when the scroll has left it behind. */
 export const HOLD_MS = 1800;
@@ -69,6 +101,9 @@ export const INTRO_TOP_VH = 20;
 
 const TIER_MP = [2.5, 1.8, 1.3, 0.9, 2.5];
 const NARROW = '(max-width: 959px)';
+const STEP = 12; // css px between the field's stops
+const CHUNK = 2400; // css px of ground per gradient
+const SIGMA = 240; // px: how far a row's colours reach up and down the page
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const smooth = (x: number) => {
@@ -82,7 +117,12 @@ const smooth = (x: number) => {
 // window at a = G and the top of the window at a = G + 1.
 export function timeline(G: number) {
   const cover = 1.14; // the layers' tops have gone up out of the window and the far one has closed
-  const thinFrom = Math.max(cover + 0.44, G - 0.34);
+  const thinFrom = cover + 0.44;
+  // the thinning front comes down the window the whole of the stretch the haze has to itself: when the
+  // photograph's top meets the foot of the window (a = G) only the foot's last tenth has bank left in it, and that
+  // goes as the photograph rises
+  const thinTo = Math.max(thinFrom + 0.5, G + 0.3);
+  const railFrom = Math.max(thinFrom + 0.2, G);
   return {
     /** the air between the bands closes over this stretch */
     fillFrom: 1.03,
@@ -97,31 +137,30 @@ export function timeline(G: number) {
     titleIn1: cover + 0.02,
     titleOut0: thinFrom + 0.06,
     titleOut1: thinFrom + 0.12,
-    /** the thinning front sets out from above the window here... */
+    /** the thinning front sets out from above the window here, and is clear of its foot here */
     thinFrom,
-    /** the last of the haze, above the photograph and beside it, goes over this stretch */
-    goneFrom: G + 0.5,
-    end: G + 0.85,
+    thinTo,
+    /** the rail's lines come back over the backdrop, as the photograph rises */
+    railFrom,
+    railTo: railFrom + 0.24,
   };
 }
-/** Half the front's width, viewport heights: the haze is whole this far below it, and gone this far above it and
- * FRONT_WAVE more (the front stands higher and lower along the window by that much: the shader's own number). */
-const FRONT_HALF = 0.18;
-const FRONT_WAVE = 0.05;
-/** The thinning front's place in the window (0 top .. 1 foot) at a: it comes down from above the window, quickly
- * at first, so the pale ground shows at the top before the photograph comes in, then all but rests a third of
- * the way down, so the haze lasts while the photograph rises to meet it. It never goes back up. */
-export function frontAt(a: number, tl: ReturnType<typeof timeline>, G: number) {
-  const u = clamp((a - tl.thinFrom) / (G + 0.1 - tl.thinFrom), 0, 1);
-  const v = clamp((a - (G + 0.1)) / 0.55, 0, 1);
-  const from = -(FRONT_HALF + FRONT_WAVE);
-  return from + (0.36 - from) * (1 - (1 - u) * (1 - u)) + 0.06 * v;
+/** Half the front's width, viewport heights: the bank is whole this far below it and thinned to the backdrop
+ * this far above it, and FRONT_WAVE more either way (the front stands higher and lower along the window by that
+ * much, and reaches the near layers sooner: the shader's own numbers). */
+const FRONT_HALF = 0.3;
+const FRONT_WAVE = 0.05 + 0.4 * FRONT_HALF;
+const FRONT_NEAR = 0.12;
+/** The thinning front's place in the window (0 top .. 1 foot) at a: it comes down from above the window to below
+ * its foot at one pace, the whole stretch. It never goes back up. */
+export function frontAt(a: number, tl: ReturnType<typeof timeline>) {
+  const from = -(FRONT_HALF + FRONT_WAVE + FRONT_NEAR);
+  const to = 1 + FRONT_HALF + FRONT_WAVE;
+  return from + (to - from) * clamp((a - tl.thinFrom) / (tl.thinTo - tl.thinFrom), 0, 1);
 }
 
 // --- colour ------------------------------------------------------------------------------------------------
-export function lchToRgb([L, C, h]: Lch): RGB {
-  const a = C * Math.cos((h * Math.PI) / 180);
-  const b = C * Math.sin((h * Math.PI) / 180);
+function labToRgb([L, a, b]: Lab): RGB {
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
@@ -131,6 +170,11 @@ export function lchToRgb([L, C, h]: Lch): RGB {
     return clamp(v, 0, 1) * 255;
   }) as RGB;
 }
+const toLab = ([l, c, h]: Lch): Lab => [l, c * Math.cos((h * Math.PI) / 180), c * Math.sin((h * Math.PI) / 180)];
+const mixLab = (p: Lab, r: Lab, t: number): Lab => [p[0] + (r[0] - p[0]) * t, p[1] + (r[1] - p[1]) * t, p[2] + (r[2] - p[2]) * t];
+export function lchToRgb(c: Lch): RGB {
+  return labToRgb(toLab(c));
+}
 const lum = (c: RGB) => {
   const f = (v: number) => {
     const x = v / 255;
@@ -138,17 +182,18 @@ const lum = (c: RGB) => {
   };
   return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
 };
-const contrast = (a: RGB, b: RGB) => {
-  const x = lum(a);
-  const y = lum(b);
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-};
+const ratio = (x: number, y: number) => (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+const contrast = (a: RGB, b: RGB) => ratio(lum(a), lum(b));
 const mixRgb = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const cssRgb = (c: RGB) => `rgb(${c.map((v) => Math.round(v)).join(' ')})`;
 
 // The haze's colours, from the record. The frames' own blues are too deep to cover a window with (the far ridge
 // of DSC_7805 is at lightness 0.61, the sky of DSC_7821 at 0.74): each keeps its hue and its chroma and is lifted
 // to the lightness the haze is drawn at. A: the mist over the lake, cooler and dimmer. B: the afternoon's.
+const REC = record as unknown as {
+  colours: { valley: { DSC_7783: { light: Lch } } };
+  photos: Record<string, { name: string; left: Lch[]; right: Lch[] }>;
+};
 const HZ = record.colours.haze;
 const ridge = HZ.DSC_7805.ridge_far.oklch as Lch;
 const ridgeNear = HZ.DSC_7805.ridge_near.oklch as Lch;
@@ -156,6 +201,7 @@ const air = HZ.DSC_7805.valley_air.oklch as Lch;
 const sky = HZ.DSC_7821.sky_high.oklch as Lch;
 const horizon = HZ.DSC_7821.sky_horizon.oklch as Lch;
 const ridge21 = HZ.DSC_7821.ridge_far.oklch as Lch;
+const valley = REC.colours.valley.DSC_7783.light;
 const midHue = (a: number, b: number, t = 0.5) => a + (((b - a + 540) % 360) - 180) * t;
 export const HAZE = {
   farA: lchToRgb([0.66, ridge[1], ridge[2]]),
@@ -177,12 +223,30 @@ export function titleInk(t: number, light: RGB): RGB {
   return Math.min(contrast(INK_DARK, hazeFloor(t)), contrast(INK_DARK, light)) >= 4.5 ? INK_DARK : INK_PALE;
 }
 
+// --- the pale field's colours, from the record -----------------------------------------------------------------
+/** haze blue-white: the sky's lightness taken pale, its hue half way to the ridges' */
+const TOP: Lch = [0.905, Math.min(0.028, sky[1] * 0.85), midHue(sky[2], ridge[2])];
+/** the valley's sunlit green-grey, taken pale (its chroma kept: it is a grey with green in it) */
+const LOW: Lch = [0.915, Math.min(0.03, valley[1] * 1.5), midHue(valley[2], 140, 0.5)];
+const RIDGE_HUE = ridge[2];
+/** The field's plain colours, top and low (for a page that wants them without a ground of its own). */
+export const FIELD = { top: lchToRgb(TOP), low: lchToRgb(LOW) } as const;
+/** A photograph's edge colour as a tint of the pale ground. */
+function tint([l, c, h]: Lch, ground: Lab): Lab {
+  const L = clamp(ground[0] + (l - ground[0]) * 0.1, 0.885, 0.935);
+  const C = Math.min(0.036, c * 0.55);
+  const w = Math.min(1, c / 0.03);
+  return [L, C * Math.cos((h * Math.PI) / 180) * w + ground[1] * (1 - w), C * Math.sin((h * Math.PI) / 180) * w + ground[2] * (1 - w)];
+}
+
 // --- the record --------------------------------------------------------------------------------------------
 const MEAN = record.mean;
 /** 0 (dry: thin, broken far layers) .. 1 (wet: full ones), from the modelled relative humidity */
 const DENSITY = clamp((MEAN.rh_pct - 20) / 60, 0, 1);
 /** the layers drift along the horizon with the 10 m wind's east-west part (north up the page), never quite still */
 const EAST = (MEAN.wind10.to_east_ms < 0 ? -1 : 1) * Math.max(0.7, Math.abs(MEAN.wind10.to_east_ms));
+/** and, in the backdrop, up or down the page with its north-south part too, in the same proportion */
+const NORTH = MEAN.wind10.to_north_ms * (Math.abs(EAST) / Math.max(0.05, Math.abs(MEAN.wind10.to_east_ms)));
 /** towards the light, in the picture: the sun's bearing with north up (west of south: from the left), from above */
 const SUN = record.sun;
 const LIGHT: [number, number] = (() => {
@@ -194,10 +258,13 @@ const LIGHT: [number, number] = (() => {
 
 // --- the layers --------------------------------------------------------------------------------------------
 // In viewport heights. A moving layer's top line is at H * (1 + c - r * a) on screen, never above the gap's top
-// plus its margin m; v is its drift, viewport heights a second at a wind of 1 m/s. The farthest layer is with the
+// plus its margin m; v is its drift, viewport heights a second at a wind of 1 m/s (u: its pace in the backdrop,
+// where it goes the wind's whole way, across and up the page; the far layers, whose bands are the ones seen
+// there, are not left as slow as they are in the bank). The farthest layer is with the
 // gap's top from the start (the haze comes up with the page), has the only solid body, and is the one the cover
 // closes; the three nearer ones come up from under the foot of the window, each faster than the last, and stay
-// banded all the way down.
+// banded all the way down. Once a layer is up with the gap's top it moves with the page: under the cover, and
+// behind the photographs, all four are anchored to it.
 interface Look {
   freq: number;
   alpha: number;
@@ -219,15 +286,38 @@ interface Look {
   keep: number;
 }
 const far = (x: number) => x * (0.7 + 0.3 * DENSITY);
-const LAYERS: { r: number; c: number; m: number; v: number; look: Look }[] = [
-  { r: 1, c: -0.3, m: 0.03, v: 0.004, look: { freq: 2.0, alpha: far(0.86), amp: 0.16, depth: 0.24, contrast: 2.0, soft: 0.6, seed: 0.13, stretch: 5.0, tone: 0, thin: (1 - DENSITY) * 0.1, rise: 0.04, solid: 1, fill: 1, keep: 0.35 } },
-  { r: 1.02, c: 0.06, m: 0.03, v: 0.0065, look: { freq: 2.8, alpha: far(0.9), amp: 0.22, depth: 0.3, contrast: 1.9, soft: 0.6, seed: 0.41, stretch: 4.6, tone: 0.4, thin: (1 - DENSITY) * 0.08, rise: 0.08, solid: 0.5, fill: 0, keep: 0.85 } },
-  { r: 1.2, c: 0.12, m: 0.03, v: 0.01, look: { freq: 3.8, alpha: far(0.96), amp: 0.22, depth: 0.26, contrast: 1.9, soft: 0.55, seed: 0.67, stretch: 4.0, tone: 0.72, thin: (1 - DENSITY) * 0.04, rise: 0.14, solid: 0.55, fill: 0, keep: 0.85 } },
-  { r: 1.45, c: 0.32, m: 0.03, v: 0.014, look: { freq: 5.0, alpha: 1, amp: 0.2, depth: 0.22, contrast: 2.0, soft: 0.5, seed: 0.89, stretch: 3.6, tone: 1, thin: 0, rise: 0.16, solid: 0.6, fill: 0, keep: 0.85 } },
+const LAYERS: { r: number; c: number; m: number; v: number; u: number; look: Look }[] = [
+  { r: 1, c: -0.3, m: 0.03, v: 0.004, u: 0.009, look: { freq: 2.0, alpha: far(0.86), amp: 0.16, depth: 0.24, contrast: 2.0, soft: 0.6, seed: 0.13, stretch: 5.0, tone: 0, thin: (1 - DENSITY) * 0.1, rise: 0.04, solid: 1, fill: 1, keep: 0.35 } },
+  { r: 1.02, c: 0.06, m: 0.03, v: 0.0065, u: 0.0105, look: { freq: 2.8, alpha: far(0.9), amp: 0.22, depth: 0.3, contrast: 1.9, soft: 0.6, seed: 0.41, stretch: 4.6, tone: 0.4, thin: (1 - DENSITY) * 0.08, rise: 0.08, solid: 0.5, fill: 0, keep: 0.85 } },
+  { r: 1.2, c: 0.12, m: 0.03, v: 0.01, u: 0.012, look: { freq: 3.8, alpha: far(0.96), amp: 0.22, depth: 0.26, contrast: 1.9, soft: 0.55, seed: 0.67, stretch: 4.0, tone: 0.72, thin: (1 - DENSITY) * 0.04, rise: 0.14, solid: 0.55, fill: 0, keep: 0.85 } },
+  { r: 1.45, c: 0.32, m: 0.03, v: 0.014, u: 0.014, look: { freq: 5.0, alpha: 1, amp: 0.2, depth: 0.22, contrast: 2.0, soft: 0.5, seed: 0.89, stretch: 3.6, tone: 1, thin: 0, rise: 0.16, solid: 0.6, fill: 0, keep: 0.85 } },
 ];
+/** Once the gap's top has left the window each layer's top goes up past its line by this, out of sight. */
+const LIFT = 0.7;
 /** the still bank's top lines, viewport heights below the gap's top */
 const STILL_LINES = [0.03, 0.07, 0.12, 0.16];
 const STILL_CLOCK = 7.3;
+
+// --- the backdrop --------------------------------------------------------------------------------------------
+/** How much haze the dry afternoon is left with, from the modelled humidity: 0.5 at this record's 33%, more in
+ * wetter air. */
+const AIR = 0.37 + 0.6 * DENSITY;
+/** What each layer is left as where the bank has thinned, farthest first. thin: how far it is opened into bands
+ * (the far layer, the solid one, the furthest); alpha: its strength, times AIR (0.92, 0.82, 0.72, 0.6 at this
+ * record: the far, blue bands the strongest, since they are what shows on a pale ground). */
+const BACK = [
+  { thin: 0.52, alpha: 1.84 },
+  { thin: 0.3, alpha: 1.64 },
+  { thin: 0.33, alpha: 1.44 },
+  { thin: 0.4, alpha: 1.2 },
+].map((b) => ({ thin: b.thin, alpha: Math.min(1, b.alpha * AIR) }));
+/** Its look: how flat its light is, how far the near layers go to the far blue, how much of the sun's brightness
+ * it keeps; how soft its bands' edges are against the bank's, how far the far bands go to the shade's deeper blue;
+ * how far the long slow masses are damped, and how strongly the bands are drawn in their place. */
+const BACK_LOOK = [0.4, 0.55, 0.6, 0.62, 0.65, 0.7, 1.9] as const;
+/** The still backdrop: its clock, and how far below the ground's top it has come in (viewport heights). */
+const BACK_STILL_CLOCK = 52;
+const BACK_STILL_HEAD = 0.4;
 
 export interface HazeOptions {
   /** the passage's stretch of the page */
@@ -236,23 +326,32 @@ export interface HazeOptions {
   title?: HTMLElement | null;
   /** lines pinned in the window that the haze passes behind (a sticky rail's): a selector, within the host */
   pinned?: string;
-  /** the ground the passage rises from and the one it leaves, sRGB 0..255 */
+  /** the ground the passage rises from, sRGB 0..255 */
   dark: RGB;
-  light: RGB;
+  /** the element whose top is the pale ground's top (Meteora's section, the gap's foot) */
+  ground: HTMLElement;
+  /** the element whose foot is the ground's foot (the host's, by default) */
+  groundTo?: HTMLElement;
+  /** px over which the haze goes, unevenly, above the ground's foot (none by default: the ground runs to the page's end) */
+  fadeBottom?: number;
   /** report frame intervals to the room's governor (a lab page has no room loop to do it) */
   feedGovernor?: boolean;
-  /** told when the passage's canvas starts and stops drawing: one heavy canvas at a time */
+  /** told when the canvas starts and stops drawing: one heavy canvas at a time */
   onActive?: (active: boolean) => void;
 }
 export interface HazeHandle {
   destroy(): void;
   measure(): void;
-  /** whether the passage's canvas is drawing */
+  /** whether the canvas is drawing */
   active(): boolean;
+  /** the field's colour at its top, sRGB */
+  light(): RGB;
+  /** hold the clock at a value, or let it run again (for the checks) */
+  at(seconds: number | null): void;
   /** what the passage is doing now (for the checks) */
   state(): Record<string, number | string | boolean>;
   /** draw now and read the canvas back: its least and mean alpha over the window (for the checks) */
-  probe(): { min: number; mean: number; clear: number } | null;
+  probe(): { min: number; mean: number; max: number; clear: number } | null;
 }
 
 interface Pinned {
@@ -268,7 +367,8 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   const q = new URLSearchParams(location.search);
   const dbg = q.get('haze') ?? '';
   const pinP = /^(\d+(\.\d+)?|\.\d+)$/.test(dbg) ? clamp(Number(dbg), 0, 1) : null;
-  const pinClock = q.has('hazeat') ? Number(q.get('hazeat')) || 0 : pinP !== null ? 40 : null;
+  const pinBack = dbg === 'back';
+  let pinClock: number | null = q.has('hazeat') ? Number(q.get('hazeat')) || 0 : pinP !== null || pinBack ? 40 : null;
   const { gap, title = null } = options;
   const gov = governor();
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -278,28 +378,33 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     t.addEventListener(type, fn as EventListener, opts);
     cleanup.push(() => t.removeEventListener(type, fn as EventListener, opts));
   };
-  const off: HazeHandle = { destroy() {}, measure() {}, active: () => false, state: () => ({ mode: 'off' }), probe: () => null };
-  if (dbg === 'off') {
-    gap.dataset.hazeMode = 'off';
-    return off;
-  }
 
-  // --- the two things in the host ----------------------------------------------------------------------------
+  // --- the three things in the host --------------------------------------------------------------------------
   const panel = document.createElement('div');
   panel.setAttribute('aria-hidden', 'true');
   panel.dataset.hazePanel = '';
   panel.style.cssText = 'position:absolute;left:0;right:0;top:0;height:0;z-index:0;pointer-events:none;opacity:0';
+  const field = document.createElement('div');
+  field.setAttribute('aria-hidden', 'true');
+  field.dataset.hazeField = '';
+  field.style.cssText = 'position:absolute;left:0;right:0;top:0;height:0;z-index:0;pointer-events:none;overflow:hidden;overflow:clip';
+  const fieldGround = document.createElement('div');
+  fieldGround.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0';
+  // the still backdrop: a picture in the page, drawn once (a 2D canvas the WebGL one is copied into)
+  const backStill = document.createElement('canvas');
+  backStill.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:none';
+  backStill.width = backStill.height = 1;
+  field.append(fieldGround, backStill);
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   canvas.dataset.hazeCanvas = '';
   canvas.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;z-index:0;pointer-events:none;display:block;visibility:hidden';
   canvas.width = canvas.height = 1;
-  // the panel under every other ground layer; the canvas over them all, under the host's content
-  host.prepend(panel);
-  let firstContent: Element | null = panel.nextElementSibling;
+  // the panel and the field under every other ground layer; the canvas over them all, under the host's content
+  host.prepend(panel, field);
+  let firstContent: Element | null = field.nextElementSibling;
   while (firstContent && firstContent.getAttribute('aria-hidden') === 'true') firstContent = firstContent.nextElementSibling;
   host.insertBefore(canvas, firstContent);
-  const lightCss = cssRgb(options.light);
 
   // --- GL ------------------------------------------------------------------------------------------------------
   let gl: WebGLRenderingContext | null = null;
@@ -358,7 +463,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
       prog = program(FRAG);
       g.useProgram(prog);
-      for (const u of ['uRes', 'uDpr', 'uVH', 'uTime', 'uNoise', 'uA', 'uB', 'uC', 'uD', 'uE', 'uFarA', 'uNearA', 'uShadeA', 'uLitA', 'uUnderA', 'uFarB', 'uNearB', 'uShadeB', 'uLitB', 'uUnderB', 'uTurn', 'uFill', 'uFront', 'uLight', 'uGlow', 'uFoot'])
+      for (const u of ['uRes', 'uDpr', 'uVH', 'uTime', 'uNoise', 'uA', 'uB', 'uC', 'uD', 'uE', 'uFarA', 'uNearA', 'uShadeA', 'uLitA', 'uUnderA', 'uFarB', 'uNearB', 'uShadeB', 'uLitB', 'uUnderB', 'uTurn', 'uFill', 'uFront', 'uBack', 'uBack2', 'uBack3', 'uLight', 'uGlow', 'uFoot', 'uHead'])
         U[u] = g.getUniformLocation(prog, u);
       g.disable(g.BLEND);
       return true;
@@ -367,7 +472,8 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       return false;
     }
   };
-  let ok = initGL();
+  // (?haze=off: as a browser without WebGL has it)
+  let ok = dbg !== 'off' && initGL();
 
   // --- layout: read when the page's layout changes, never on scroll ---------------------------------------------
   type Mode = 'live' | 'still' | 'plain';
@@ -380,6 +486,12 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   let gapH = 0;
   let G = GAP_VH / 100;
   let tl = timeline(G);
+  let groundTop = 0; // document px
+  let groundH = 0;
+  let aEnd = G + 1; // a at which the ground's foot leaves the top of the window
+  let light: RGB = FIELD.top as RGB;
+  let lightCss = cssRgb(light);
+  let inks = { ink: '', muted: '', onField: 0, onHaze: 0, mutedOnHaze: 0, floor: '' };
   let pinned: Pinned[] = [];
   let titleTop = 0; // where the sticky title rests, window px
   let titleH = 0;
@@ -388,6 +500,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   let stuckFrom = 0;
   let stuckTo = 0;
   let stillKey = '';
+  let backKey = '';
   let still = { canvasH: 0, fill0: 0, fill1: 0, turn0: 0, turn1: 0, title: 0, foot: 0, footFade: 0, groundFrom: 0, groundTo: 0 };
   let tier = gov.tier;
   let tierStill = gov.tier >= TIER_MAX;
@@ -395,19 +508,106 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
 
   const wantMode = (): Mode => {
     if (!ok || lost) return 'plain';
-    // the governor's last tier is taken only while the passage is off screen: the still bank and the moving one
-    // cover different parts of it
+    // the governor's last tier becomes the still only while the passage is still below the window: the still and
+    // the moving picture are composed differently, and the still's gap is shorter. Met later, it holds the moving
+    // one (frame() below)
     const t = gov.tier >= TIER_MAX;
-    if (t !== tierStill) {
-      const a = aNow();
-      if (a <= -0.05 || a >= G + 1.05) tierStill = t;
-    }
+    if (t !== tierStill && aNow() <= -0.05) tierStill = t;
     return reduce.matches || narrow.matches || dbg === 'still' || tierStill ? 'still' : 'live';
   };
 
   const stickyOf = (el: HTMLElement): HTMLElement | null => {
     for (let p: HTMLElement | null = el; p && p !== host; p = p.parentElement) if (getComputedStyle(p).position === 'sticky') return p;
     return null;
+  };
+
+  /** The field's colour y px below its top: the plain ground, and the colours of the rows beside it. */
+  const fieldAt = (y: number, rows: { top: number; bottom: number; stops: Lch[] }[]): Lab => {
+    const base = mixLab(toLab(TOP), toLab(LOW), smooth((y - H * 0.6) / Math.max(1, Math.min(groundH, H * 3.2))));
+    let wsum = 0;
+    const acc: Lab = [0, 0, 0];
+    for (const r of rows) {
+      const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+      if (d > SIGMA * 3) continue;
+      const w = Math.exp(-0.5 * (d / SIGMA) ** 2);
+      const u = clamp((y - r.top) / Math.max(1, r.bottom - r.top), 0, 1) * (r.stops.length - 1);
+      const i = Math.min(r.stops.length - 2, Math.floor(u));
+      const c = mixLab(tint(r.stops[i], base), tint(r.stops[i + 1], base), u - i);
+      acc[0] += c[0] * w;
+      acc[1] += c[1] * w;
+      acc[2] += c[2] * w;
+      wsum += w;
+    }
+    if (wsum <= 0) return base;
+    // the ground's very top is the plain haze, whatever stands under it: the passage ends on one colour
+    const k = Math.min(1, wsum) * 0.85 * smooth(y / (H * 0.5));
+    return mixLab(base, [acc[0] / wsum, acc[1] / wsum, acc[2] / wsum], k);
+  };
+
+  const measureGround = (hr: DOMRect) => {
+    const fr = options.ground.getBoundingClientRect();
+    const top = fr.top - hr.top;
+    const foot = options.groundTo ? options.groundTo.getBoundingClientRect().bottom - hr.top : hr.height;
+    groundTop = fr.top + window.scrollY;
+    groundH = Math.max(0, Math.round(foot - top));
+    field.style.top = `${Math.round(top)}px`;
+    field.style.height = `${groundH}px`;
+    // each row's first photograph (the one beside the rail), with its left-edge colours
+    const firsts = new Map<number, { left: number; top: number; bottom: number; stops: Lch[] }>();
+    for (const el of host.querySelectorAll<HTMLElement>('[data-photo]')) {
+      const rec = REC.photos[el.dataset.photo ?? ''];
+      if (!rec) continue;
+      const r = (el.querySelector('img') ?? el).getBoundingClientRect();
+      if (r.height < 2) continue;
+      const row = { left: r.left, top: r.top - hr.top - top, bottom: r.bottom - hr.top - top, stops: rec.left };
+      const key = Math.round(row.top / 8);
+      const was = firsts.get(key);
+      if (!was || row.left < was.left) firsts.set(key, row);
+    }
+    const rows = [...firsts.values()];
+    const stops = Math.max(2, Math.ceil(groundH / STEP) + 1);
+    const sun: RGB[] = [];
+    for (let i = 0; i < stops; i++) sun.push(labToRgb(fieldAt(i * STEP, rows)));
+    light = sun[0];
+    lightCss = cssRgb(light);
+    // the page's own ground: gradients in chunks
+    const parts: string[] = [];
+    const per = Math.round(CHUNK / STEP);
+    for (let i0 = 0; i0 < stops - 1; i0 += per) {
+      const i1 = Math.min(stops - 1, i0 + per);
+      const cs: string[] = [];
+      for (let i = i0; i <= i1; i += 2) cs.push(`${cssRgb(sun[Math.min(i, i1)])} ${(Math.min(i, i1) - i0) * STEP}px`);
+      if ((i1 - i0) % 2) cs.push(`${cssRgb(sun[i1])} ${(i1 - i0) * STEP}px`);
+      parts.push(`<div style="position:absolute;left:0;right:0;top:${i0 * STEP}px;height:${(i1 - i0) * STEP}px;background:linear-gradient(to bottom,${cs.join(',')})"></div>`);
+    }
+    fieldGround.innerHTML = parts.join('');
+    // the inks, from the darkest the backdrop can paint on the field: every layer over a place at its full
+    // strength, in the haze's shade
+    const most = 1 - BACK.reduce((t, b) => t * (1 - b.alpha), 1);
+    let floor = 1;
+    let floorRgb: RGB = light;
+    let pale = 0;
+    for (const c of sun) {
+      const d = mixRgb(c, HAZE.shadeB, most);
+      if (lum(d) < floor) {
+        floor = lum(d);
+        floorRgb = d;
+      }
+      pale = Math.max(pale, lum(c));
+    }
+    const ink = lchToRgb([0.22, 0.03, RIDGE_HUE]);
+    let muted = ink;
+    for (let L = 0.5; L >= 0.22; L -= 0.005) {
+      const c = lchToRgb([L, 0.025, RIDGE_HUE]);
+      if (ratio(lum(c), floor) >= 4.6) {
+        muted = c;
+        break;
+      }
+    }
+    inks = { ink: cssRgb(ink), muted: cssRgb(muted), onField: ratio(lum(ink), pale), onHaze: ratio(lum(ink), floor), mutedOnHaze: ratio(lum(muted), floor), floor: cssRgb(floorRgb) };
+    host.style.setProperty('--haze-ink', inks.ink);
+    host.style.setProperty('--haze-ink-muted', inks.muted);
+    host.style.setProperty('--haze-light', lightCss);
   };
 
   const measure = () => {
@@ -425,6 +625,8 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     gapH = gr.height;
     G = gapH / Math.max(1, H);
     tl = timeline(G);
+    measureGround(hr);
+    aEnd = (groundTop + groundH - gapTop) / Math.max(1, H) + 1;
 
     // the lines pinned in the window: where each rests while its rail is stuck
     pinned = [];
@@ -461,6 +663,9 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       }
       Object.assign(canvas.style, { position: 'fixed', left: '0', top: '0', width: `${W}px`, height: `${H}px` });
       stillKey = '';
+      backKey = '';
+      backStill.style.display = 'none';
+      if (backStill.width !== 1) backStill.width = backStill.height = 1;
     } else {
       // the still bank, px below the gap's top: loose bands over the dark from the top, closing between fill0 and
       // fill1, the ground turning under the closed part, the title on it, and a foot above the photograph
@@ -483,11 +688,14 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       Object.assign(canvas.style, { position: 'absolute', left: '0', top: `${Math.round(gapTop - hostTop)}px`, width: `${Math.round(hr.width)}px`, height: `${still.canvasH}px` });
       if (title) {
         title.style.opacity = '1';
-        title.style.color = cssRgb(titleInk(1, options.light));
+        title.style.color = cssRgb(titleInk(1, light));
         unfix();
       }
     }
-    if (mode === 'plain') canvas.style.visibility = 'hidden';
+    if (mode === 'plain') {
+      canvas.style.visibility = 'hidden';
+      backStill.style.display = 'none';
+    }
   };
 
   // --- drawing ---------------------------------------------------------------------------------------------------
@@ -515,6 +723,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   interface Pic {
     lines: number[]; // each layer's top line, css px from the canvas's top
     drift: number[];
+    rise: number[];
     thin: number[];
     lift: number[];
     time: number;
@@ -522,6 +731,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     fill: [number, number, number];
     front: [number, number, number];
     foot: [number, number];
+    head: [number, number];
     glow: number;
   }
   const draw = (w: number, h: number, dpr: number, pic: Pic) => {
@@ -541,7 +751,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     const D: number[] = [];
     const E: number[] = [];
     LAYERS.forEach((l, i) => {
-      E.push(pic.lift[i], 0, 0, 0);
+      E.push(pic.lift[i], pic.rise[i], BACK[i].thin, BACK[i].alpha);
       A.push(pic.lines[i], l.look.freq, pic.drift[i], pic.thin[i]);
       B.push(l.look.alpha, l.look.amp, l.look.depth, l.look.contrast);
       C.push(l.look.soft, l.look.seed, l.look.stretch, l.look.tone);
@@ -561,38 +771,45 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     rgb('uNearB', HAZE.nearB);
     rgb('uShadeB', HAZE.shadeB);
     rgb('uLitB', HAZE.litB);
-    rgb('uUnderB', options.light);
+    rgb('uUnderB', light);
     g.uniform3f(U.uTurn, pic.turn[0], pic.turn[1], pic.turn[2]);
     g.uniform3f(U.uFill, pic.fill[0], pic.fill[1], pic.fill[2]);
     g.uniform3f(U.uFront, pic.front[0], pic.front[1], pic.front[2]);
+    g.uniform3f(U.uBack, BACK_LOOK[0], BACK_LOOK[1], BACK_LOOK[2]);
+    g.uniform2f(U.uBack2, BACK_LOOK[3], BACK_LOOK[4]);
+    g.uniform2f(U.uBack3, BACK_LOOK[5], BACK_LOOK[6]);
     g.uniform2f(U.uLight, LIGHT[0], LIGHT[1]);
     // the sun, a wide brightness on its own side of the window, clear of the title
     g.uniform4f(U.uGlow, LIGHT[0] < 0 ? w * 0.2 : w * 0.8, h * 0.08, Math.max(w, h) * 0.5, pic.glow);
     g.uniform2f(U.uFoot, pic.foot[0], pic.foot[1]);
+    g.uniform2f(U.uHead, pic.head[0], pic.head[1]);
     g.drawArrays(g.TRIANGLES, 0, 3);
   };
 
-  /** The moving passage's picture at a and clock t (seconds). */
-  const livePic = (a: number, t: number): Pic => {
-    const gone = smooth((a - tl.goneFrom) / (tl.end - tl.goneFrom));
-    return {
-      lines: LAYERS.map((l) => H * Math.max(1 + l.c - l.r * a, 1 - a + l.m)),
-      drift: LAYERS.map((l) => t * l.v * EAST),
-      thin: LAYERS.map((l) => Math.max(l.look.thin, gone)),
-      // once the gap's top has left the window each layer's top goes up past its line, out of sight, so the whole
-      // window is under its body; its pattern stays where it was
-      lift: LAYERS.map(() => clamp(4 * (a - 1), 0, 0.7)),
-      time: t,
-      turn: [smooth((a - tl.lightFrom) / (tl.lightTo - tl.lightFrom)), 0, 0],
-      fill: [smooth((a - tl.fillFrom) / (tl.cover - tl.fillFrom)), -2e6, -1e6],
-      front: a > tl.thinFrom ? [frontAt(a, tl, G) * H, FRONT_HALF * 2 * H, 1] : [-1e6, 1, 0],
-      foot: [1e7, 1],
-      glow: 0.8,
-    };
-  };
+  /** How much of the backdrop's rise a has: none under the bank, all of it once the bank has thinned. */
+  const riseAt = (a: number) => smooth((a - tl.thinFrom) / (tl.thinTo - tl.thinFrom));
+  /** The moving picture at a, clock t and rise-clock r (seconds): the passage, then the backdrop. */
+  const livePic = (a: number, t: number, r: number): Pic => ({
+    lines: LAYERS.map((l) => H * Math.max(1 + l.c - l.r * a, 1 - a + l.m)),
+    drift: LAYERS.map((l) => (t * l.v + r * (l.u - l.v)) * EAST),
+    rise: LAYERS.map((l) => r * l.u * NORTH),
+    thin: LAYERS.map((l) => l.look.thin),
+    // once the gap's top has left the window each layer's top goes up past its line, out of sight, so the whole
+    // window is under its body; its pattern stays where it was
+    lift: LAYERS.map(() => clamp(4 * (a - 1), 0, LIFT)),
+    time: t,
+    turn: [smooth((a - tl.lightFrom) / (tl.lightTo - tl.lightFrom)), 0, 0],
+    fill: [smooth((a - tl.fillFrom) / (tl.cover - tl.fillFrom)), -2e6, -1e6],
+    front: a > tl.thinFrom ? [frontAt(a, tl) * H, FRONT_HALF * 2 * H, 1] : [-1e6, 1, 0],
+    // where its ground ends (a room that gives the next part its own ground), the haze goes above the foot
+    foot: options.fadeBottom ? [groundTop + groundH - window.scrollY, Math.max(1, options.fadeBottom)] : [1e7, 1],
+    head: [-1e7, 1],
+    glow: 0.8,
+  });
   const stillPic = (): Pic => ({
     lines: STILL_LINES.map((v) => v * H),
     drift: LAYERS.map(() => 0),
+    rise: LAYERS.map(() => 0),
     thin: LAYERS.map((l) => l.look.thin),
     lift: LAYERS.map(() => 0),
     time: STILL_CLOCK,
@@ -600,8 +817,43 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     fill: [1, still.fill0, still.fill1],
     front: [-1e6, 1, 0],
     foot: [still.foot, still.footFade],
+    head: [-1e7, 1],
     glow: 0.5,
   });
+  /** The still backdrop: the thinned layers over the whole ground, in a canvas whose top is the ground's. */
+  const backStillPic = (): Pic => ({
+    lines: LAYERS.map((l) => gapTop + l.m * H - groundTop),
+    drift: LAYERS.map((l) => BACK_STILL_CLOCK * l.u * EAST),
+    rise: LAYERS.map((l) => BACK_STILL_CLOCK * l.u * NORTH),
+    thin: LAYERS.map((l) => l.look.thin),
+    lift: LAYERS.map(() => LIFT),
+    time: BACK_STILL_CLOCK,
+    turn: [1, 0, 0],
+    fill: [1, -2e6, -1e6],
+    front: [1e7, 1, 1],
+    foot: options.fadeBottom ? [groundH, Math.max(1, options.fadeBottom)] : [1e7, 1],
+    head: [0, BACK_STILL_HEAD * H],
+    glow: 0,
+  });
+  /** Draw the still backdrop once and keep it as a picture in the page. */
+  const plotBack = () => {
+    const w = hostW || W;
+    const k = Math.min(Math.min(2, window.devicePixelRatio || 1), Math.sqrt((TIER_MP[0] * 1e6) / Math.max(1, w * groundH)), 4096 / Math.max(1, groundH), 4096 / Math.max(1, w));
+    const bw = Math.max(1, Math.round(w * k));
+    const bh = Math.max(1, Math.round(groundH * k));
+    canvas.width = bw;
+    canvas.height = bh;
+    sized = '';
+    draw(w, groundH, bw / w, backStillPic());
+    backStill.width = bw;
+    backStill.height = bh;
+    const c2 = backStill.getContext('2d');
+    if (c2) {
+      c2.clearRect(0, 0, bw, bh);
+      c2.drawImage(canvas, 0, 0);
+    }
+    backStill.style.display = 'block';
+  };
 
   // --- the lines pinned in the window -------------------------------------------------------------------------------
   const setPinned = (p: Pinned, f: number, ground: string) => {
@@ -610,19 +862,19 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     if (ground !== p.on) p.el.dataset.hazeOn = p.on = ground;
   };
   const livePinned = (a: number) => {
-    const light = a >= (tl.swapFrom + tl.swapTo) / 2;
+    const onLight = a >= (tl.swapFrom + tl.swapTo) / 2;
     // before the turn: each line goes ahead of the highest of the layers' lines, coming up under it
     const line = Math.min(...LAYERS.map((l) => H * Math.max(1 + l.c - l.r * a, 1 - a + l.m)));
-    // after it: each comes back where the thinning front has left nothing over it, or when the last has gone
-    const clear = a > tl.thinFrom ? (frontAt(a, tl, G) - FRONT_HALF - FRONT_WAVE) * H : -1e6;
-    const gone = smooth((smooth((a - tl.goneFrom) / (tl.end - tl.goneFrom)) - 0.8) / 0.2);
+    // after it: the haze has the window to itself until the bank has thinned; they come back, all together, over
+    // the backdrop as the photograph rises
+    const back = smooth((a - tl.railFrom) / (tl.railTo - tl.railFrom));
     for (const p of pinned) {
       if (Number.isNaN(p.top)) {
         setPinned(p, 1, gapTop + gapH * 0.5 < window.scrollY ? 'light' : 'dark');
         continue;
       }
-      const f = light ? Math.max(gone, smooth((clear - p.bottom) / (0.06 * H))) : 1 - smooth((p.bottom + 0.1 * H - line) / (0.1 * H));
-      setPinned(p, f, light ? 'light' : 'dark');
+      const f = onLight ? back : 1 - smooth((p.bottom + 0.1 * H - line) / (0.1 * H));
+      setPinned(p, f, onLight ? 'light' : 'dark');
     }
   };
   const stillPinned = () => {
@@ -704,7 +956,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       title.style.opacity = o >= 0.999 ? '1' : o <= 0.001 ? '0' : o.toFixed(3);
       title.style.visibility = o <= 0.001 ? 'hidden' : 'visible';
     }
-    const ink = titleInk(smooth((a - tl.lightFrom) / (tl.lightTo - tl.lightFrom)), options.light);
+    const ink = titleInk(smooth((a - tl.lightFrom) / (tl.lightTo - tl.lightFrom)), light);
     const key = ink.join(',');
     if (key !== inkKey) {
       inkKey = key;
@@ -717,17 +969,21 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   let raf = 0;
   let last = 0;
   let clock = 0;
+  let riseClock = 0; // seconds of the backdrop's rise: the clock, counted only where the bank has thinned
   let frames = 0;
   let drawing = false;
   let skip = false;
   let visible = !document.hidden;
   let dprNow = 1;
   let lastA = NaN;
+  let drawnA = NaN;
+  let dirty = true;
   const setActive = (v: boolean) => {
     if (v === drawing) return;
     drawing = v;
     options.onActive?.(v);
   };
+  const riseNow = (a: number) => (pinClock !== null ? pinClock * riseAt(a) : riseClock);
   const frame = (ms: number) => {
     raf = 0;
     if (!visible) return;
@@ -735,13 +991,25 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       tier = gov.tier;
       if (wantMode() !== mode) measure();
       sized = sized === '1x1' ? sized : '';
+      dirty = true;
     } else if (wantMode() !== mode) measure();
     const a = aNow();
     lastA = a;
 
     if (mode !== 'live') {
-      // a still: the bank is drawn once per layout; a frame only moves the pinned lines
+      // a still: the backdrop and the bank are each drawn once per layout; a frame only moves the pinned lines
       if (mode === 'still') {
+        const bkey = `${W}x${H}x${Math.round(hostW)}x${groundH}x${Math.round(gapTop - groundTop)}`;
+        if (bkey !== backKey && a > -1 && a < aEnd + 1) {
+          plotBack();
+          backKey = bkey;
+          stillKey = ''; // (the bank is drawn again: the one WebGL canvas was the plotter)
+          frames++;
+        } else if (backKey && (a <= -2.5 || a >= aEnd + 2.5)) {
+          backStill.width = backStill.height = 1;
+          backStill.style.display = 'none';
+          backKey = '';
+        }
         const key = `${W}x${H}x${Math.round(gapH)}x${still.canvasH}`;
         if (key !== stillKey && a > -1 && a < G + 2) {
           const dpr = size(hostW || W, still.canvasH, TIER_MP[0]);
@@ -750,7 +1018,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
           canvas.style.visibility = 'visible';
           stillKey = key;
           frames++;
-        } else if (stillKey && (a <= -2 || a >= G + 3)) {
+        } else if ((stillKey && (a <= -2 || a >= G + 3)) || (!stillKey && sized !== '1x1')) {
           release();
           stillKey = '';
         }
@@ -763,10 +1031,9 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       return;
     }
 
-    // (its memory from a window before the passage; let go as soon as the last of it has gone, when the ground's
-    // own canvas takes over)
-    const near = a > -1 && a < tl.end + 0.02;
-    const onScreen = a > -0.03 && a < tl.end;
+    // (its memory from a window before the passage to the ground's foot)
+    const near = a > -1 && a < aEnd + 0.5;
+    const onScreen = a > -0.03 && a < aEnd;
     // the ground under it turns under the cover
     const swap = smooth((a - tl.swapFrom) / (tl.swapTo - tl.swapFrom));
     const so = swap >= 0.999 ? '1' : swap <= 0.001 ? '0' : swap.toFixed(3);
@@ -787,24 +1054,36 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       }
       setActive(false);
       last = 0;
+      drawnA = NaN;
       if (titleBusy) wake();
       return;
     }
     setActive(true);
+    // the governor's last tier, met on screen: the picture is held where it had got to (a frame when the window
+    // has moved, none otherwise)
+    const held = tier >= TIER_MAX;
     const now = ms / 1000;
     const dtReal = last ? now - last : 0;
-    if (options.feedGovernor && last && pinClock === null) gov.frame(dtReal * 1000, ms);
-    last = now;
+    if (options.feedGovernor && last && pinClock === null && !held) gov.frame(dtReal * 1000, ms);
+    last = held ? 0 : now;
     // tier 3: every other frame
-    skip = tier >= 3 && !skip;
+    skip = tier === 3 && !skip;
     if (!skip) {
-      if (pinClock === null) clock += Math.min(0.1, dtReal) * (tier >= 3 ? 2 : 1);
-      dprNow = size(W, H, TIER_MP[clamp(tier, 0, 3)]);
-      draw(W, H, dprNow, livePic(a, pinClock ?? clock));
-      canvas.style.visibility = 'visible';
-      frames++;
+      if (pinClock === null && !held) {
+        const dt = Math.min(0.1, dtReal) * (tier === 3 ? 2 : 1);
+        clock += dt;
+        riseClock += dt * riseAt(a);
+      }
+      if (!held || a !== drawnA || dirty) {
+        dprNow = size(W, H, TIER_MP[clamp(tier, 0, 3)]);
+        draw(W, H, dprNow, livePic(a, pinClock ?? clock, riseNow(a)));
+        canvas.style.visibility = 'visible';
+        drawnA = a;
+        dirty = false;
+        frames++;
+      }
     }
-    wake();
+    if (!held || titleBusy) wake();
   };
   function wake() {
     if (!raf && visible) raf = requestAnimationFrame(frame);
@@ -820,6 +1099,8 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   const relayout = () => {
     measure();
     stillKey = '';
+    backKey = '';
+    dirty = true;
     wake();
   };
   const ro = new ResizeObserver(() => requestAnimationFrame(relayout));
@@ -831,8 +1112,10 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   on(window, 'scroll', wake, { passive: true });
   on(document, 'visibilitychange', () => {
     visible = !document.hidden;
-    if (visible) wake();
-    else stop();
+    if (visible) {
+      dirty = true;
+      wake();
+    } else stop();
   });
   on(reduce, 'change', relayout);
   on(narrow, 'change', relayout);
@@ -844,7 +1127,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   });
   on(canvas, 'webglcontextrestored', () => {
     lost = false;
-    ok = initGL();
+    ok = dbg !== 'off' && initGL();
     sized = '';
     relayout();
   });
@@ -854,17 +1137,18 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   // card to build the shader
   if (ok && gl && (mode as Mode) === 'live') {
     try {
-      draw(1, 1, 1, livePic(1.3, 0));
+      draw(1, 1, 1, livePic(1.3, 0, 0));
     } catch {
       /* the passage draws it again when it is reached */
     }
   }
-  if (pinP !== null) {
-    // the debug pin: put the page at that share of the passage
+  if (pinP !== null || pinBack) {
+    // the debug pin: put the page at that share of the passage, or a window below the ground's top
     history.scrollRestoration = 'manual';
     const go = () => {
       measure();
-      window.scrollTo({ top: Math.round(gapTop - H + pinP * (G + 1) * H), behavior: 'instant' as ScrollBehavior });
+      const y = pinP !== null ? gapTop - H + pinP * (G + 1) * H : groundTop + H;
+      window.scrollTo({ top: Math.round(y), behavior: 'instant' as ScrollBehavior });
       wake();
     };
     go();
@@ -881,12 +1165,20 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
         p.el.style.removeProperty('opacity');
         delete p.el.dataset.hazeOn;
       }
+      for (const p of ['--haze-ink', '--haze-ink-muted', '--haze-light']) host.style.removeProperty(p);
       gl?.getExtension('WEBGL_lose_context')?.loseContext();
       canvas.remove();
       panel.remove();
+      field.remove();
     },
     measure: relayout,
     active: () => drawing,
+    light: () => light,
+    at(seconds) {
+      pinClock = seconds;
+      dirty = true;
+      wake();
+    },
     state() {
       const a = aNow();
       return {
@@ -894,6 +1186,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
         tier,
         a: Math.round(a * 1000) / 1000,
         G: Math.round(G * 1000) / 1000,
+        aEnd: Math.round(aEnd * 1000) / 1000,
         drawing,
         running: raf !== 0,
         frames,
@@ -906,32 +1199,49 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
         held: fixed,
         hold: holdUntil,
         clock: Math.round((pinClock ?? clock) * 100) / 100,
+        rise: Math.round(riseNow(a) * 100) / 100,
         lastA: Math.round(lastA * 1000) / 1000,
+        front: a > tl.thinFrom ? Math.round(frontAt(a, tl) * 1000) / 1000 : 'off',
         rh: MEAN.rh_pct,
         thickness: Math.round(DENSITY * 100) / 100,
+        air: Math.round(AIR * 100) / 100,
+        back: BACK.map((b) => `${b.thin}/${b.alpha.toFixed(2)}`).join(' '),
         drift: `${(LAYERS[3].v * EAST * H).toFixed(1)} px/s (near), ${(LAYERS[0].v * EAST * H).toFixed(1)} (far)`,
+        backDrift: `${(LAYERS[3].u * EAST * H).toFixed(1)} px/s across, ${(LAYERS[3].u * NORTH * H).toFixed(1)} up (near); ${(LAYERS[0].u * EAST * H).toFixed(1)} across, ${(LAYERS[0].u * NORTH * H).toFixed(1)} up (far)`,
         timeline: Object.entries(tl).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', '),
         ink: inkKey,
+        field: lightCss,
+        fieldTop: Math.round(groundTop),
+        fieldHeight: groundH,
+        groundInk: inks.ink,
+        groundMuted: inks.muted,
+        hazeFloor: inks.floor,
+        inkOnField: Math.round(inks.onField * 100) / 100,
+        inkOnHaze: Math.round(inks.onHaze * 100) / 100,
+        mutedOnHaze: Math.round(inks.mutedOnHaze * 100) / 100,
+        backStill: `${backStill.width}x${backStill.height}`,
       };
     },
     probe() {
       if (!gl || mode !== 'live' || !drawing) return null;
       const a = aNow();
-      draw(W, H, dprNow, livePic(a, pinClock ?? clock));
+      draw(W, H, dprNow, livePic(a, pinClock ?? clock, riseNow(a)));
       const w = canvas.width;
       const h = canvas.height;
       const px = new Uint8Array(w * h * 4);
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
       let min = 255;
+      let max = 0;
       let sum = 0;
       let clear = 0;
       for (let i = 3; i < px.length; i += 4) {
         const v = px[i];
         if (v < min) min = v;
+        if (v > max) max = v;
         if (v < 250) clear++;
         sum += v;
       }
-      return { min, mean: Math.round((sum / (w * h)) * 10) / 10, clear: Math.round((clear / (w * h)) * 1e5) / 1e5 };
+      return { min, mean: Math.round((sum / (w * h)) * 10) / 10, max, clear: Math.round((clear / (w * h)) * 1e5) / 1e5 };
     },
   };
 }

@@ -1,3 +1,5 @@
+// NOT USED since the second pass on Meteora (4 October 2026): see the note at the top of _high-places-shadow.ts.
+//
 // Shaders for Meteora's ground (_high-places-shadow.ts): cloud shadow crossing a pale field.
 //
 // The cloud field is one function of a place on the ground (CSS px, with the wind's drift taken off): how far that
