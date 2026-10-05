@@ -334,8 +334,11 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
       // (he loses his footing: over onto his back, head away from the middle, and slides feet first; about his hips,
       // so he drops onto the sand and does not swing out over it)
       const sgn = ride.lip.cx - rect.left >= here.X - 1 ? 1 : -1;
-      const over = sm(0.17, 0.58, ride.k);
-      const ang = -sgn * (TAKEN.tip * over + 0.16 * Math.sin(jt * 9) * over * (1 - sm(0.6, 0.9, ride.k)));
+      // (he staggers while the dish is shallow, and goes over only once the slope under him is steep enough to take
+      // his feet: the funnel, not the dish)
+      const over = sm(0.4, 0.72, ride.k);
+      const stagger = 0.14 * Math.sin(jt * 11) * sm(0.04, 0.2, ride.k) * (1 - over);
+      const ang = -sgn * (TAKEN.tip * over + 0.16 * Math.sin(jt * 9) * over * (1 - sm(0.7, 0.92, ride.k))) + stagger;
       const hip = 0.5 * here.h * (1 - 0.75 * over);
       jx.translate(rx, ry - hip);
       jx.rotate(ang);

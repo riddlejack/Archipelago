@@ -918,22 +918,11 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     LEFT_CLEAR = inset / Math.max(1, r.width);
     const foot = (p: Place) => { const c = uvToClient(toUv(p.B)); return { x: c[0], y: c[1], r: (p.full.R / p.distEff) * PHOTO.fPx * cssPerPhotoPx }; };
     let side0 = 0;
-    const clearOfWords = (from: [number, number]): [number, number] => {
-      if (inset <= 0) return from;
-      const C = uvToClient(from);
-      for (let dx = 0; dx <= 1600; dx += 12) {
-        if (C[0] + dx > r.right - 0.03 * r.width) break;
-        const uv = clientToUv(C[0] + dx, C[1]);
-        const f = foot(makePlace(uv, sy, sx, 1, false));
-        // (its head is wider than its foot and leans back toward the thumper: three radii and a bit)
-        if (f.x - 3.2 * f.r < r.left + inset) continue;
-        if (f.x - 8.5 * f.r < r.left + inset) side0 = 1;
-        if (dx > 0) sim.moved = dx;
-        return uv;
-      }
-      return from;
-    };
-    at = clearOfWords(at);
+    // (words over the host's left side: the hole still opens under the thumper, wherever that is: Jack's ruling of October 5. Only the worm's lean and its back are turned away from the words.)
+    if (inset > 0) {
+      const f0 = foot(makePlace(at, sy, sx, 1, false));
+      if (f0.x - 8.5 * f0.r < r.left + inset) side0 = 1;
+    }
     let pl = makePlace(at, sy, sx, side0, false);
     const ko = opts.victim?.() ?? null;
     sim.victimUv = null;

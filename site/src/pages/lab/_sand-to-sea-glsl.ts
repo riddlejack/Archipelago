@@ -710,7 +710,8 @@ vec3 faceAx() { return normalize(cross(uGN, vec3(0.0, 0.0, 1.0))); }
 // sinking, sector by sector, each at its own moment: uHoleK.z 0..1), broken finer between. slump: 0..1 as this
 // sector's edge is letting go now (the sand of it is on its way down the wall).
 float holeSlump(float th, out float going) {
-  float x = (th / (2.0 * PI) + 0.5) * 11.0 + 0.35 * ring(th, 4.0, 81.0);
+  // (the sectors are of uneven widths: some twice others)
+  float x = (th / (2.0 * PI) + 0.5) * 11.0 + 0.7 * ring(th, 3.0, 81.0) + 0.15 * ring(th, 7.0, 82.0);
   float i = floor(x), f = x - i;
   float h0 = h1(mod(i, 11.0), 83.0), h1_ = h1(mod(i + 1.0, 11.0), 83.0);
   float g0 = smoothstep(h0 * 0.8, h0 * 0.8 + 0.14, uHoleK.z), g1 = smoothstep(h1_ * 0.8, h1_ * 0.8 + 0.14, uHoleK.z);
