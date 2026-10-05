@@ -706,7 +706,24 @@ float moundH(vec2 gM) {
 vec3 faceAx() { return normalize(cross(uGN, vec3(0.0, 0.0, 1.0))); }
 // the hole: how far the sand's surface lies under its plane at ground point q (m from the hole's middle). A shallow
 // dish first (its rim a clean edge), then a cone; its rim a little ragged round the ring.
-float holeRad(vec2 q) { float th = atan(q.x, q.y); return uHole.x * (1.0 + 0.05 * ring(th, 5.0, 71.0) + 0.03 * ring(th, 13.0, 72.0)); }
+// its rim is no ellipse: a ring of scallops, each a slump of the edge that has let go (the rim eats outward through the
+// sinking, sector by sector, each at its own moment: uHoleK.z 0..1), broken finer between. slump: 0..1 as this
+// sector's edge is letting go now (the sand of it is on its way down the wall).
+float holeSlump(float th, out float going) {
+  float x = (th / (2.0 * PI) + 0.5) * 11.0 + 0.35 * ring(th, 4.0, 81.0);
+  float i = floor(x), f = x - i;
+  float h0 = h1(mod(i, 11.0), 83.0), h1_ = h1(mod(i + 1.0, 11.0), 83.0);
+  float g0 = smoothstep(h0 * 0.8, h0 * 0.8 + 0.14, uHoleK.z), g1 = smoothstep(h1_ * 0.8, h1_ * 0.8 + 0.14, uHoleK.z);
+  float k = smoothstep(0.7, 1.0, f);
+  float g = mix(g0, g1, k);
+  going = 4.0 * g * (1.0 - g);
+  // (a scallop: each sector's edge bows out in its middle)
+  return g * (0.8 + 0.2 * sin(PI * clamp(f / 0.85, 0.0, 1.0)));
+}
+float holeRad(vec2 q) {
+  float th = atan(q.x, q.y), going;
+  return uHole.x * (0.8 + 0.24 * holeSlump(th, going) + 0.035 * ring(th, 23.0, 72.0) + 0.02 * ring(th, 47.0, 73.0));
+}
 float holeDepth(vec2 q, float rad) {
   float x = clamp(length(q) / rad, 0.0, 1.0);
   float dish = (1.0 - x * x); dish *= dish;
@@ -1237,14 +1254,31 @@ void main() {
         dep = holeDepth(qh, a);
       }
       float xr = length(qh) / a;
-      // (the tremble: the sand round the thumper goes alive before anything sinks: its grains shiver)
-      float trem = uHole.w * (1.0 - smoothstep(0.6 * uHoleK.y, uHoleK.y, xr)) * own;
+      // (the tremble: the sand round the thumper goes alive before anything sinks: its ripples shiver, grains dance on
+      // it, fine dust starts off it; unmistakable at the window's scale)
+      float trem = uHole.w * (1.0 - smoothstep(1.3, 2.7, xr)) * own;
       if (trem > 0.003 && xr >= 1.0) {
-        vec2 jit = vec2(gnoise(vec3(P * 0.11, uT * 17.0)), gnoise(vec3(P * 0.11 + 31.0, uT * 17.0 + 5.0)));
-        vec3 shiv = lin(photoRaw((P + jit * (2.0 + 2.5 * gFpp) * trem) / FULL));
-        float danc = vnoise(vec3(P / (gFpp * 1.6), floor(uT * 30.0)));
-        shiv *= 1.0 + (smoothstep(0.82, 1.0, danc) * 0.35 - smoothstep(0.2, 0.0, danc) * 0.22) * trem;
-        col = mix(col, shiv, min(1.0, 1.4 * trem));
+        float tq = floor(uT * 22.0);
+        vec2 jit = vec2(gnoise(vec3(P * 0.045, tq * 1.7)), gnoise(vec3(P * 0.045 + 31.0, tq * 1.7 + 5.0)));
+        vec3 shiv = lin(photoRaw((P + jit * (7.0 + 3.0 * gFpp) * trem) / FULL));
+        float danc = vnoise(vec3(P / (gFpp * 1.7), tq));
+        shiv *= 1.0 + (smoothstep(0.78, 1.0, danc) * 0.5 - smoothstep(0.22, 0.0, danc) * 0.3) * trem;
+        // (a shimmer that runs outward from the thumper in rings, quick)
+        shiv *= 1.0 + 0.09 * sin(xr * 26.0 - uT * 30.0) * trem * (1.0 - smoothstep(1.0, 2.4, xr));
+        col = mix(col, shiv, min(1.0, 1.5 * trem));
+        float sk = fbm(vec3(P * 0.02 / gFpp + vec2(uT * 1.2, 0.0), uT * 0.9), 2);
+        col = mix(col, VEIL * 1.08, clamp(0.16 * trem * smoothstep(-0.1, 0.5, sk), 0.0, 0.2));
+        any = true;
+      }
+      // the ground beyond the rim is dragged in: its ripples run toward the lip and over it
+      float dragK = uHole.z * own * (1.0 - smoothstep(1.02, 1.75, xr)) * step(1.0, xr) * step(0.001, uHole.y);
+      if (dragK > 0.01) {
+        float d1 = fract(uT * 0.55), d2 = fract(uT * 0.55 + 0.5);
+        vec3 pa = uHoleC + (ax * qh.x + az * qh.y) * (1.0 + 0.22 * d1), pb = uHoleC + (ax * qh.x + az * qh.y) * (1.0 + 0.22 * d2);
+        vec2 ua = project(pa) / FULL, ub = project(pb) / FULL;
+        vec3 da = abs(texture(uMap, ua).r * 255.0 / 60.0 - uWormLayer) < 0.3 ? lin(photoRaw(ua)) : col;
+        vec3 db = abs(texture(uMap, ub).r * 255.0 / 60.0 - uWormLayer) < 0.3 ? lin(photoRaw(ub)) : col;
+        col = mix(col, mix(da, db, abs(d1 - 0.5) * 2.0), 0.85 * dragK);
         any = true;
       }
       float inside = (1.0 - smoothstep(1.0 - 1.5 * gFpp * tg / F / a, 1.0 + 1.5 * gFpp * tg / F / a, xr)) * own * step(0.001, uHole.y);
@@ -1258,7 +1292,11 @@ void main() {
         s2 = normalize(s2);
         float qs = dot(qh, s2);
         float reach = -qs + sqrt(max(qs * qs + a * a - dot(qh, qh), 0.0));
-        float sunK = smoothstep(-0.16 * a, 0.16 * a, reach * tanE - dep);
+        float thh = atan(qh.x, qh.y);
+        float going;
+        float slump = holeSlump(thh, going);
+        // (a soft, broken edge to the rim's shadow: the rim is ragged and the air is full of dust)
+        float sunK = smoothstep(-0.42 * a, 0.3 * a, reach * tanE - dep + 0.12 * a * gnoise(vec3(qh / a * 3.0, uT * 0.4)));
         float deep = clamp(dep / (1.15 * a), 0.0, 1.0);
         float lightH = (max(dot(nh, uL), 0.0) * sunK * 1.15 + (0.3 - 0.24 * deep * uHole.z) * (0.45 + 0.55 * sunK + 0.3 * (1.0 - uHole.z))) / (max(dot(uGN, uL), 0.0) + 0.3);
         // the sand on the walls: the photograph's, from the plane above this point, drawn out down the wall and running
@@ -1273,10 +1311,21 @@ void main() {
         vec3 sa1 = abs(texture(uMap, us1).r * 255.0 / 60.0 - uWormLayer) < 0.3 ? lin(photoRaw(us1)) : here_;
         vec3 sa2 = abs(texture(uMap, us2).r * 255.0 / 60.0 - uWormLayer) < 0.3 ? lin(photoRaw(us2)) : here_;
         vec3 sand = mix(sa1, sa2, abs(f1 - 0.5) * 2.0);
-        float thh = atan(qh.x, qh.y);
-        float pour = gnoise(vec3(cos(thh) * 14.0, sin(thh) * 14.0, xr * 5.0 + uT * 2.6));
-        float fine = gnoise(vec3(cos(thh) * 46.0, sin(thh) * 46.0, xr * 9.0 + uT * 3.4));
-        sand *= 1.0 + (0.2 * pour + 0.14 * fine) * (0.4 + 0.6 * uHole.z) * smoothstep(1.0, 0.75, xr);
+        // streams and slides down the wall, lane by lane, each at its own speed: brighter runnels, darker gaps between
+        float streamK = (0.35 + 0.65 * uHole.z) * smoothstep(1.0, 0.8, xr);
+        float lanes = 0.0;
+        for (int k = 0; k < 2; k++) {
+          float fk = float(k);
+          float ln = (thh / (2.0 * PI) + 0.5) * (k == 0 ? 38.0 : 97.0) + 0.6 * gnoise(vec3(xr * 3.0, fk * 5.0, 1.0));
+          float li = floor(ln), lf = ln - li;
+          float hl = h1(li, 77.0 + fk);
+          float speed = mix(1.0, 4.6, hl) * (k == 0 ? 1.0 : 1.5);
+          float runN = gnoise(vec3(li * 3.7, xr * (k == 0 ? 5.0 : 9.0) + uT * speed, 2.0 + fk));
+          lanes += (k == 0 ? 0.34 : 0.2) * (runN + 0.35 * (hl - 0.5)) * smoothstep(0.0, 0.3, lf) * smoothstep(1.0, 0.7, lf);
+        }
+        // (a sector of the rim letting go: its sand goes down the wall under it as a brighter sheet)
+        float sheet_ = going * smoothstep(-0.2, 0.5, gnoise(vec3(cos(thh) * 5.0, sin(thh) * 5.0, xr * 4.0 + uT * 3.2))) * smoothstep(0.25, 0.95, xr);
+        sand *= 1.0 + lanes * streamK + 0.4 * sheet_;
         vec3 hc = sand * clamp(lightH, 0.07, 1.6);
         // the lip: sand going over the edge catches the sun where the wall under it is turned to it
         hc *= 1.0 + 0.22 * smoothstep(0.86, 0.99, xr) * sunK * uHole.z;
@@ -1301,6 +1350,41 @@ void main() {
         floorK = min(floorK, mix(0.95, 0.5, core * inside));
         any = true;
       } else if (own > 0.0) gHoleT = tg;
+      // fine dust lifting off the rim as it crumbles and hanging over the hole in the backlight (in the air: read where
+      // the plane is a little lower on the screen, so it stands above the far rim), most over the sectors letting go
+      if (uHole.y > 0.0 && uHole.z > 0.02) {
+        float rise = 0.42 * uHole.x * F / tg;                       // full-size px
+        vec3 rdU = rayDir(P + vec2(0.0, rise));
+        vec3 pU = rdU * (bn / dot(rdU, uGN)) - uHoleC;
+        vec2 qU = vec2(dot(pU, ax), dot(pU, az));
+        float xU = length(qU) / max(uHole.x, 1e-3);
+        float goingU;
+        holeSlump(atan(qU.x, qU.y), goingU);
+        float ringD = exp(-sq((xU - 0.95) / 0.42)) + 0.5 * (1.0 - smoothstep(0.0, 1.0, xU));
+        if (ringD > 0.03) {
+          float dn = fbm(vec3(P * 0.016 / gFpp + vec2(uT * 0.7, uT * 0.5), uT * 0.25), 3);
+          float dA = clamp(ringD * (0.2 + 0.5 * goingU) * smoothstep(-0.35, 0.5, dn) * uHole.z, 0.0, 0.42) * behind * fadeAll * (1.0 - 0.6 * uHoleK.y);
+          col = mix(col, mix(FARFACE * 1.1, VEIL * 1.32, 0.7), dA);
+          if (dA > 0.0) any = true;
+        }
+      }
+    }
+    // the close: as the hole fills, one big soft billow of dust goes up over it and drifts off downwind (uHoleK.y: 0..1
+    // through it), lit from behind
+    if (uHole.x > 0.0 && uHoleK.y > 0.0 && uHoleK.y < 1.0) {
+      float kb = uHoleK.y;
+      vec2 Cs = project(uHoleC);
+      float aPx = uHole.x * F / length(uHoleC);
+      vec2 qb = (P - Cs - vec2(-1.8 * kb, -(0.25 + 0.55 * sqrt(kb))) * aPx) / (aPx * vec2(1.5 + 2.2 * kb, 0.6 + 0.6 * kb));
+      float eb = exp(-dot(qb, qb));
+      if (eb > 0.02) {
+        float bnz = fbm(vec3(P * 0.0032 * vec2(1.0, 1.5) + vec2(uT * 0.3, uT * 0.2), uT * 0.15), 3);
+        vec2 bxyB = min(uv - uBox.xy, uBox.zw - uv) / (uBox.zw - uBox.xy);
+        float bA = clamp(smoothstep(0.03, 0.75, eb * (0.8 + 0.7 * bnz)) * (layer == 0 ? 0.45 : 0.82), 0.0, 0.82) * smoothstep(0.0, 0.1, kb) * (1.0 - smoothstep(0.45, 1.0, kb)) * behind * fadeAll * smoothstep(0.0, 0.1, min(bxyB.x, bxyB.y));
+        float litB = clamp(0.5 + 1.2 * (fbm(vec3(P * 0.0032 * vec2(1.0, 1.5) + vec2(uT * 0.3 + 0.35, uT * 0.2 - 0.25), uT * 0.15), 2) - bnz), 0.0, 1.0);
+        col = mix(col, mix(FARFACE * 1.0, VEIL * 1.2, litB), bA);
+        if (bA > 0.0) any = true;
+      }
     }
 
     // the body, traced in the worm pass: taken with a small blur (no edge of it sharper than the photograph's)
@@ -1421,7 +1505,7 @@ void main() {
         float eR = max(max(eF, eT), 0.85 * sk);
         if (eR > 0.03) {
           // (it rolls: the billows run back along the body and climb)
-          float n1 = fbmF(vec3((Q.x + fw * t * 5.0) * 0.15, (Q.y - t * 1.6) * 0.19, t * 0.09 + 3.0), 4);
+          float n1 = fbmF(vec3((Q.x + fw * t * 5.0) * 0.15, (Q.y - t * 1.6) * 0.19, t * 0.09 + 3.0), 3);
           rideD = smoothstep(0.08, 0.8, eR * (0.62 + 0.9 * n1));
         }
       }
@@ -1441,12 +1525,12 @@ void main() {
       env = max(env, exp(-dot(dq, dq)) * headLow * smoothstep(0.1, 0.3, uDive) * (1.0 - smoothstep(0.85, 1.0, uDive)) * 1.3);
       boil = 0.0;
       if (max(env, envEnds) > 0.04) {
-        float nb = fbmF(bp, 5);
-        float nb2 = fbmF(bp + vec3(0.1, 0.07, 0.0), 4);
+        float nb = fbmF(bp, 3);
+        float nb2 = fbmF(bp + vec3(0.1, 0.07, 0.0), 2);
         boilLight = clamp(0.55 + 2.4 * (nb2 - nb), 0.0, 1.0);
         boil = smoothstep(0.08, 0.5, env * (0.75 + 0.75 * nb)) * uBreach;
         // (the ends' billows are smaller: noise at their own scale, or a soft round puff reads as a glow)
-        float nE = envEnds > 0.02 ? fbmF(vec3(Qd.x * 0.2 + t * 0.35 * w, (Qd.y - t * 1.6) * 0.24, t * 0.06 + 7.0), 4) : 0.0;
+        float nE = envEnds > 0.02 ? fbmF(vec3(Qd.x * 0.2 + t * 0.35 * w, (Qd.y - t * 1.6) * 0.24, t * 0.06 + 7.0), 3) : 0.0;
         boil = max(boil, 0.55 * smoothstep(0.3, 1.0, envEnds * clamp(0.1 + 1.7 * (0.75 * nE + 0.25 * nb + 0.25), 0.0, 1.6)));
       }
       boil = max(boil, rideD);
@@ -1461,7 +1545,7 @@ void main() {
       float envp = smoothstep(-1.5 * R, 1.0 * R, along) * exp(-along / (6.5 * R)) * exp(-pow((qp.y - yc) / spread, 2.0));
       plume = 0.0;
       if (envp > 0.01) {
-        float pt = fbmF(vec3((Q.x + t * 7.0 * w) * 0.05, Q.y * 0.16, t * 0.08), 4);
+        float pt = fbmF(vec3((Q.x + t * 7.0 * w) * 0.05, Q.y * 0.16, t * 0.08), 3);
         float ps = fbmF(vec3((Q.x + t * 7.0 * w) * 0.03, Q.y * 0.9, t * 0.15 + 3.0), 3);
         plume = envp * smoothstep(-0.4, 0.6, pt) * (0.7 + 0.3 * smoothstep(-0.4, 0.5, ps)) * uBreach * uDustK.x;
       }
@@ -1479,7 +1563,7 @@ void main() {
     // the haze hanging round the whole breach, thicker low and downwind
     vec2 qh = (Qd - vec2(-0.9 * R, 0.35 * H)) / vec2(3.2 * R, 0.8 * H);
     float halo = exp(-dot(qh, qh));
-    halo *= halo > 0.02 ? 0.5 + 0.5 * fbmF(vec3(Q * 0.045 + vec2(t * 0.35 * w, -t * 0.12), t * 0.04), 4) : 0.5;
+    halo *= halo > 0.04 ? 0.5 + 0.5 * fbmF(vec3(Q * 0.045 + vec2(t * 0.35 * w, -t * 0.12), t * 0.04), 2) : 0.5;
     halo *= uDustK.x;
     // the wake of a ride: the dust it has raised hangs where its tail went, rising, spreading and drifting downwind
     float wake = 0.0;
@@ -1496,7 +1580,7 @@ void main() {
         if (e > bestW) { bestW = e; bw = wd; }
       }
       if (bestW > 0.01) {
-        float wn = fbmF(vec3((Q.x + t * 2.6 * w) * 0.11, (Q.y - t * 0.5) * 0.2, t * 0.07 + 5.0), 4);
+        float wn = fbmF(vec3((Q.x + t * 2.6 * w) * 0.11, (Q.y - t * 0.5) * 0.2, t * 0.07 + 5.0), 3);
         float wst = veilPattern(P, vec2(-0.985, -0.17), t, 170.0 * w, 23.0);
         wake = bestW * smoothstep(-0.45, 0.5, wn) * mix(0.75, 1.15, wst);
       }

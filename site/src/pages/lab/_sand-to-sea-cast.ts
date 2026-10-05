@@ -74,9 +74,10 @@ export const DUNE_WORDS = {
   todo: 'Click to plant a thumper.',
   credit: 'Inspired by Dune: Part Two (Denis Villeneuve, 2024)',
 } as const;
-/** Taken: he rides the sinking sand down (the dunes' rideDown); how far he tips back as his feet go from under him (rad),
+/** Taken: he rides the sinking sand down (the dunes' rideDown); how far he goes over as his feet go from under him (rad:
+ *  past flat on his back, feet first down the wall, a little turn and wobble on the way),
  *  and how dark the hole's shade makes him. */
-const TAKEN = { tip: 0.5, dark: 0.82 } as const;
+const TAKEN = { tip: 1.85, dark: 0.82 } as const;
 export interface DuneSceneHandle extends DunesHandle {
   readonly jack: Figure | null;
   /** the photograph's mean colour under a client rect (null until it has loaded), and an ink that reads on it */
@@ -227,6 +228,7 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
   let shadeAt = -1;
   let want: 'walk' | 'watch' = 'walk';
   let flinched = false;
+  let wormOver = false;             // the worm's column stands in front of him: he is redrawn every frame
   let held = false;                 // ?jp=rest:0 on a live scene: he stands and stays (to check he is still)
   // the worm is coming up under him: where its middle is (host px), its progress, and whether he has gone under
   let taken: { cx: number; cy: number; thumpAt: [number, number]; since: number; k: number; gone: boolean; healedFor: number; ride: import('./_sand-to-sea-dunes').Ride | null } | null = null;
@@ -329,9 +331,15 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
     if (ride && ride.k > 0) {
       // riding the sand down: he is where the sunken surface under him is, tipping back as his feet go from under him
       const rx = ride.x - rect.left, ry = ride.y - rect.top;
-      jx.translate(rx, ry);
-      jx.rotate(-TAKEN.tip * sm(0.15, 0.85, ride.k) * (ride.lip.cx - rect.left >= here.X - 1 ? 1 : -1));
-      jx.translate(-here.X, -here.Y);
+      // (he loses his footing: over onto his back, head away from the middle, and slides feet first; about his hips,
+      // so he drops onto the sand and does not swing out over it)
+      const sgn = ride.lip.cx - rect.left >= here.X - 1 ? 1 : -1;
+      const over = sm(0.17, 0.58, ride.k);
+      const ang = -sgn * (TAKEN.tip * over + 0.16 * Math.sin(jt * 9) * over * (1 - sm(0.6, 0.9, ride.k)));
+      const hip = 0.5 * here.h * (1 - 0.75 * over);
+      jx.translate(rx, ry - hip);
+      jx.rotate(ang);
+      jx.translate(-here.X, -(here.Y - 0.5 * here.h));
     }
     fig.draw(jt);
     if (ride && ride.k > 0) {
@@ -380,6 +388,23 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
       if (any) jx.fill();
       jx.restore();
     }
+    // the worm standing nearer than he is hides what of him is behind its column
+    {
+      const ws = taken ? null : dunes.wormShape();
+      if (ws && ws.footY - rect.top > here.Y + 2) {
+        jx.setTransform(dpr, 0, 0, dpr, -jcAt[0] * dpr, -jcAt[1] * dpr);
+        jx.save();
+        jx.globalCompositeOperation = 'destination-out';
+        jx.filter = `blur(${(1.5 * dpr).toFixed(1)}px)`;
+        jx.lineCap = 'round'; jx.lineJoin = 'round';
+        jx.lineWidth = 2 * ws.r;
+        jx.beginPath();
+        ws.pts.forEach((q, i) => { const x = q[0] - rect.left, y = q[1] - rect.top; if (i) jx.lineTo(x, y); else jx.moveTo(x, y); });
+        jx.stroke();
+        jx.restore();
+        wormOver = true;
+      } else wormOver = false;
+    }
     if (jc.style.display !== 'block') jc.style.display = 'block';
     drawn = true;
   }
@@ -402,7 +427,7 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
           const r = st.state === 'approach' ? null : dunes.rideDown(rect.left + here.X, rect.top + here.Y);
           taken.ride = r;
           const k = r ? r.k : 0;
-          if (k > 0.04 && taken.k <= 0.04) fig.flinch();
+          if (k > 0.04 && taken.k <= 0.04) { fig.setState('clicked'); fig.flinch(); }
           taken.k = Math.max(taken.k, r?.gone || (st.state !== 'approach' && st.state !== 'sink') ? 1 : Math.min(k, 0.99));
         }
         if (taken.since > 1.2) fig.look(dirTo(taken.cx, taken.cy + 0.3 * here.h));
@@ -443,7 +468,7 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
     else if (rider?.visible && paulShown > 0.2) fig.look(dirTo(rider.x, rider.y));
     else fig.look(null);
     // (standing still: the canvas is left exactly as it is)
-    if (drawn && !still && !fig.moving()) { fig.update(jt); return; }
+    if (drawn && !still && !fig.moving() && !wormOver && !dunes.wormShape()) { fig.update(jt); return; }
     drawJack();
     xp = fig.travel();
   }
