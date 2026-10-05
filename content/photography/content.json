@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-10-05T20:55:36Z",
+  "generated_at": "2026-10-05T22:46:15Z",
   "photos": [
     {
       "id": "brussels-20250124-001",
@@ -31085,6 +31085,136 @@
       ]
     },
     {
+      "id": "wyoming-20250811-026",
+      "file": "@exports/wyoming/DSC_8633.jpg",
+      "sha256": "db1ffcb99f1026f12f2d67b11a196b3baef4c13c86cbc5ace5008819ce7feeca",
+      "width": 5471,
+      "height": 3647,
+      "trip": "wyoming",
+      "place": "Below the Tetons, Wyoming",
+      "title": "A wrangler above the valley",
+      "time": {
+        "camera_local": "2025:08:11 22:52:41",
+        "corrected_utc": "2025-08-11T21:52:41Z",
+        "corrected_local": "2025-08-11T15:52:41-06:00",
+        "tz": "America/Denver",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
+      },
+      "location": {
+        "lat": 43.8,
+        "lon": -110.56,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.0003125,
+        "aperture": 1.4,
+        "iso": 100,
+        "focal_mm": 30.0,
+        "focal_35mm": 45.0,
+        "camera": "NIKON D7500",
+        "lens": "30.0 mm f/1.4",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#ccd3d5",
+          "oklch": [
+            0.862,
+            0.0081,
+            216.63
+          ],
+          "weight": 0.264
+        },
+        {
+          "hex": "#808c73",
+          "oklch": [
+            0.6231,
+            0.0391,
+            128.42
+          ],
+          "weight": 0.218
+        },
+        {
+          "hex": "#b9b198",
+          "oklch": [
+            0.7603,
+            0.0357,
+            92.33
+          ],
+          "weight": 0.1972
+        },
+        {
+          "hex": "#4c665f",
+          "oklch": [
+            0.4872,
+            0.0328,
+            176.5
+          ],
+          "weight": 0.1885
+        },
+        {
+          "hex": "#2b3c30",
+          "oklch": [
+            0.3372,
+            0.0305,
+            153.79
+          ],
+          "weight": 0.1323
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#ccd3d5",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/wyoming-20250811-026/480.avif",
+            "webp": "/photos/wyoming-20250811-026/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/wyoming-20250811-026/960.avif",
+            "webp": "/photos/wyoming-20250811-026/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/wyoming-20250811-026/1440.avif",
+            "webp": "/photos/wyoming-20250811-026/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/wyoming-20250811-026/2200.avif",
+            "webp": "/photos/wyoming-20250811-026/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/wyoming-20250811-026/3200.avif",
+            "webp": "/photos/wyoming-20250811-026/3200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/wyoming-20250811-026/480.avif": "ecb9fad3dfef8d1502f8607275abcc7d8acc99d5e5ed70694f7a28ff3148135f",
+          "/photos/wyoming-20250811-026/480.webp": "4eccfbe40eeb072cb57ac4fbcaa1816c4109ece4d6be7add0d0dcfb2056407ea",
+          "/photos/wyoming-20250811-026/960.avif": "cd392d05f56dbb1307754c3427dfa5ad4c919d4200349872716af12f2704d350",
+          "/photos/wyoming-20250811-026/960.webp": "b3746716fdc8deb19e2f08bfbe4d1eadc56c5aa263ba42c3a5473b2be38ac864",
+          "/photos/wyoming-20250811-026/1440.avif": "3077c78e72e48467f9d527f50b5e13adc7820623fa324f80b1dfc067e758696a",
+          "/photos/wyoming-20250811-026/1440.webp": "0f1c451132a118ea123d61dc32dbdf8d3f534c4ad505c57cef8454d97a7dfab1",
+          "/photos/wyoming-20250811-026/2200.avif": "1b8cc9435f27b9a068dd3e0629c5bf6ba13587726ccde16798688b5e68794164",
+          "/photos/wyoming-20250811-026/2200.webp": "d1572c3b8bdcb0e79814c9c1b84e438141307a4814c0bb8dc4a684f25a70c02f",
+          "/photos/wyoming-20250811-026/3200.avif": "9f8981d05fc257edbd2bcb6a54eb05187610d6d4155464dfdd0d91326f1f5e96",
+          "/photos/wyoming-20250811-026/3200.webp": "8195e13af862c63f72b24442f1ef7c4d60a8a65fa038ae690afc55fa5f1eb733"
+        }
+      }
+    },
+    {
       "id": "wyoming-20250811-005",
       "file": "By Location/2025 Wyoming/Wyoming - Moosehead Ranch - August 2025/2025-08-11/IMG_3307__B630AA45-9B45-4B75-9C99-C5F71E2DC011.JPG",
       "sha256": "8c421739d79d013d76944366986254e500175689a168739b87de045276d1ee61",
@@ -38952,6 +39082,7 @@
         "wyoming-20250811-020",
         "wyoming-20250811-004",
         "wyoming-20250811-021",
+        "wyoming-20250811-026",
         "wyoming-20250811-005",
         "wyoming-20250811-022",
         "wyoming-20250811-006",
@@ -39009,7 +39140,7 @@
         "australia-20260319-001",
         "australia-20260319-002"
       ],
-      "frames": 292,
+      "frames": 293,
       "same_frame": [
         [
           "wyoming-20250809-001",
@@ -39034,7 +39165,7 @@
         ]
       ],
       "by_curation": {
-        "candidate": 298,
+        "candidate": 299,
         "keep": 0,
         "flagship": 0
       },
@@ -39288,6 +39419,7 @@
         "wyoming-20250811-020",
         "wyoming-20250811-004",
         "wyoming-20250811-021",
+        "wyoming-20250811-026",
         "wyoming-20250811-005",
         "wyoming-20250811-022",
         "wyoming-20250811-006",
@@ -39347,7 +39479,7 @@
       ],
       "coverage": {
         "counted": 13,
-        "of": 298,
+        "of": 299,
         "missing": [
           "brussels-20250124-001",
           "brussels-20250125-001",
@@ -39578,6 +39710,7 @@
           "wyoming-20250811-020",
           "wyoming-20250811-004",
           "wyoming-20250811-021",
+          "wyoming-20250811-026",
           "wyoming-20250811-005",
           "wyoming-20250811-022",
           "wyoming-20250811-006",
@@ -39718,7 +39851,7 @@
       "entries": [
         {
           "id": "frames",
-          "value": 292,
+          "value": 293,
           "unit": "frames",
           "op": "count",
           "source": "exif",
@@ -39961,6 +40094,7 @@
             "wyoming-20250811-003",
             "wyoming-20250811-020",
             "wyoming-20250811-004",
+            "wyoming-20250811-026",
             "wyoming-20250811-005",
             "wyoming-20250811-006",
             "wyoming-20250811-007",
@@ -40017,8 +40151,8 @@
             "australia-20260319-002"
           ],
           "coverage": {
-            "counted": 292,
-            "of": 292,
+            "counted": 293,
+            "of": 293,
             "missing": []
           }
         },
@@ -40033,8 +40167,8 @@
             "hallstatt-apr-20250427-001"
           ],
           "coverage": {
-            "counted": 258,
-            "of": 292,
+            "counted": 259,
+            "of": 293,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
@@ -40083,8 +40217,8 @@
             "jerusalem-20250207-009"
           ],
           "coverage": {
-            "counted": 251,
-            "of": 292,
+            "counted": 252,
+            "of": 293,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
@@ -40141,7 +40275,7 @@
           ],
           "coverage": {
             "counted": 61,
-            "of": 292,
+            "of": 293,
             "missing": [
               "brussels-20250124-001",
               "brussels-20250125-001",
@@ -40350,6 +40484,7 @@
               "wyoming-20250811-003",
               "wyoming-20250811-020",
               "wyoming-20250811-004",
+              "wyoming-20250811-026",
               "wyoming-20250811-005",
               "wyoming-20250811-006",
               "wyoming-20250811-007",
@@ -40383,8 +40518,8 @@
           "id": "shutter-open",
           "reason": "exposure-missing",
           "coverage": {
-            "counted": 258,
-            "of": 292,
+            "counted": 259,
+            "of": 293,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
@@ -42891,6 +43026,14 @@
           "reason": "correction_source none"
         },
         {
+          "id": "wyoming-20250811-026",
+          "frame": "wyoming-20250811-026",
+          "photos": [
+            "wyoming-20250811-026"
+          ],
+          "reason": "correction_source none"
+        },
+        {
           "id": "wyoming-20250811-005",
           "frame": "wyoming-20250811-005",
           "photos": [
@@ -43086,11 +43229,11 @@
         }
       ],
       "excluded_by_reason": {
-        "correction_source none": 237
+        "correction_source none": 238
       },
       "coverage": {
         "counted": 61,
-        "of": 298,
+        "of": 299,
         "missing": [
           "brussels-20250124-001",
           "brussels-20250125-001",
@@ -43303,6 +43446,7 @@
           "wyoming-20250811-020",
           "wyoming-20250811-004",
           "wyoming-20250811-021",
+          "wyoming-20250811-026",
           "wyoming-20250811-005",
           "wyoming-20250811-022",
           "wyoming-20250811-006",
@@ -43363,7 +43507,7 @@
           0
         ],
         "exposures": 61,
-        "photos_left_off": 237
+        "photos_left_off": 238
       },
       "focal_35mm": {
         "unit": "mm, 35 mm equivalent",
@@ -43480,7 +43624,7 @@
           },
           {
             "mm": 45.0,
-            "frames": 129,
+            "frames": 130,
             "inputs": [
               "athens-meteora-20250504-001",
               "australia-20260316-001",
@@ -43610,6 +43754,7 @@
               "wyoming-20250811-020",
               "wyoming-20250811-024",
               "wyoming-20250811-025",
+              "wyoming-20250811-026",
               "wyoming-20250813-001"
             ]
           },
@@ -43910,8 +44055,8 @@
           }
         ],
         "coverage": {
-          "counted": 257,
-          "of": 292,
+          "counted": 258,
+          "of": 293,
           "missing": [
             "hallstatt-feb-20250225-001",
             "abisko-20250320-004",
@@ -43954,6 +44099,84 @@
       "lens": {
         "source": "exif",
         "values": [
+          {
+            "lens": "30.0 mm f/1.4",
+            "frames": 72,
+            "inputs": [
+              "athens-meteora-20250504-001",
+              "australia-20260316-001",
+              "australia-20260316-002",
+              "australia-20260316-003",
+              "australia-20260316-004",
+              "australia-20260316-005",
+              "australia-20260317-003",
+              "australia-20260317-008",
+              "australia-20260317-009",
+              "australia-20260317-010",
+              "australia-20260317-011",
+              "australia-20260317-012",
+              "australia-20260317-013",
+              "australia-20260317-014",
+              "australia-20260317-016",
+              "australia-20260317-017",
+              "australia-20260317-019",
+              "australia-20260317-020",
+              "australia-20260317-021",
+              "australia-20260319-001",
+              "australia-20260319-002",
+              "cinque-terre-20250411-001",
+              "cinque-terre-20250411-002",
+              "cinque-terre-20250411-005",
+              "cinque-terre-20250411-010",
+              "hallstatt-apr-20250427-001",
+              "hallstatt-apr-20250428-001",
+              "mallorca-20250406-001",
+              "mallorca-20250406-002",
+              "mallorca-20250406-003",
+              "mallorca-20250406-012",
+              "mallorca-20250406-013",
+              "mallorca-20250406-014",
+              "mallorca-20250406-015",
+              "mallorca-20250406-016",
+              "morocco-20250403-001",
+              "morocco-20250403-002",
+              "morocco-20250403-003",
+              "morocco-20250403-004",
+              "morocco-20250403-015",
+              "morocco-20250403-016",
+              "morocco-20250403-017",
+              "morocco-20250403-019",
+              "morocco-20250403-020",
+              "rome-first-20250413-010",
+              "vienna-20250331-001",
+              "wyoming-20250809-001",
+              "wyoming-20250809-003",
+              "wyoming-20250809-004",
+              "wyoming-20250809-005",
+              "wyoming-20250809-006",
+              "wyoming-20250809-008",
+              "wyoming-20250809-011",
+              "wyoming-20250809-016",
+              "wyoming-20250809-019",
+              "wyoming-20250811-001",
+              "wyoming-20250811-003",
+              "wyoming-20250811-004",
+              "wyoming-20250811-005",
+              "wyoming-20250811-011",
+              "wyoming-20250811-012",
+              "wyoming-20250811-013",
+              "wyoming-20250811-014",
+              "wyoming-20250811-015",
+              "wyoming-20250811-016",
+              "wyoming-20250811-017",
+              "wyoming-20250811-018",
+              "wyoming-20250811-019",
+              "wyoming-20250811-020",
+              "wyoming-20250811-025",
+              "wyoming-20250811-026",
+              "wyoming-20250813-001"
+            ]
+          },
           {
             "lens": "18.0-300.0 mm f/3.5-5.6",
             "frames": 71,
@@ -44029,83 +44252,6 @@
               "wyoming-20250808-003",
               "wyoming-20250808-004",
               "wyoming-20250808-005"
-            ]
-          },
-          {
-            "lens": "30.0 mm f/1.4",
-            "frames": 71,
-            "inputs": [
-              "athens-meteora-20250504-001",
-              "australia-20260316-001",
-              "australia-20260316-002",
-              "australia-20260316-003",
-              "australia-20260316-004",
-              "australia-20260316-005",
-              "australia-20260317-003",
-              "australia-20260317-008",
-              "australia-20260317-009",
-              "australia-20260317-010",
-              "australia-20260317-011",
-              "australia-20260317-012",
-              "australia-20260317-013",
-              "australia-20260317-014",
-              "australia-20260317-016",
-              "australia-20260317-017",
-              "australia-20260317-019",
-              "australia-20260317-020",
-              "australia-20260317-021",
-              "australia-20260319-001",
-              "australia-20260319-002",
-              "cinque-terre-20250411-001",
-              "cinque-terre-20250411-002",
-              "cinque-terre-20250411-005",
-              "cinque-terre-20250411-010",
-              "hallstatt-apr-20250427-001",
-              "hallstatt-apr-20250428-001",
-              "mallorca-20250406-001",
-              "mallorca-20250406-002",
-              "mallorca-20250406-003",
-              "mallorca-20250406-012",
-              "mallorca-20250406-013",
-              "mallorca-20250406-014",
-              "mallorca-20250406-015",
-              "mallorca-20250406-016",
-              "morocco-20250403-001",
-              "morocco-20250403-002",
-              "morocco-20250403-003",
-              "morocco-20250403-004",
-              "morocco-20250403-015",
-              "morocco-20250403-016",
-              "morocco-20250403-017",
-              "morocco-20250403-019",
-              "morocco-20250403-020",
-              "rome-first-20250413-010",
-              "vienna-20250331-001",
-              "wyoming-20250809-001",
-              "wyoming-20250809-003",
-              "wyoming-20250809-004",
-              "wyoming-20250809-005",
-              "wyoming-20250809-006",
-              "wyoming-20250809-008",
-              "wyoming-20250809-011",
-              "wyoming-20250809-016",
-              "wyoming-20250809-019",
-              "wyoming-20250811-001",
-              "wyoming-20250811-003",
-              "wyoming-20250811-004",
-              "wyoming-20250811-005",
-              "wyoming-20250811-011",
-              "wyoming-20250811-012",
-              "wyoming-20250811-013",
-              "wyoming-20250811-014",
-              "wyoming-20250811-015",
-              "wyoming-20250811-016",
-              "wyoming-20250811-017",
-              "wyoming-20250811-018",
-              "wyoming-20250811-019",
-              "wyoming-20250811-020",
-              "wyoming-20250811-025",
-              "wyoming-20250813-001"
             ]
           },
           {
@@ -44217,8 +44363,8 @@
           }
         ],
         "coverage": {
-          "counted": 195,
-          "of": 292,
+          "counted": 196,
+          "of": 293,
           "missing": [
             "hallstatt-feb-20250225-001",
             "barcelona-20250308-001",
