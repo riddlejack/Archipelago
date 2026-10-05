@@ -57,6 +57,7 @@ import record from '../../../atmosphere/records/generated/high-places/evening.js
 import { CLIMB, DUSK, eveningSky, skyAtAltitude, mount as mountClimb, type ClimbHandle } from '../../lab/_high-places-climb';
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import { HELD_ZONE, heldTitle } from './_held';
+import { lakeDark } from './_meteora';
 
 const ROOM = 'high-places';
 type RGB = [number, number, number];
@@ -93,6 +94,10 @@ const HELD_TOP = 30;
  *  has the window, and go before its foot. */
 const SECTION_IN_CLIMB = true;
 const SECTION_IN = 0.18;
+/** the sky begins this far above the foot of the lake's water, px (under water that is whole), and the lake's dark
+ *  goes out of it over HEAD_TOP px */
+const SKY_UNDER = 220;
+const HEAD_TOP = 560;
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (x: number) => {
@@ -230,6 +235,11 @@ function start(hosts: LayerHosts) {
   const room = hosts.room;
   const q = <T extends HTMLElement>(sel: string, from: ParentNode = room) => from.querySelector<T>(sel);
   const eve = q('#hallstatt-evening');
+  // By light (October 5, 2026): the afternoon's rows are above Meteora and the sun goes down under it, in #sunset.
+  // The sky is one ground from the foot of the lake's water to the dusk's stage; Meteora's field lies over the
+  // middle of it, and the time stands still under that.
+  const sun = (q('#sunset') ?? eve) as HTMLElement;
+  const feb = q('#hallstatt-february');
   const band = q('[data-night] [data-climb]');
   const night = q('[data-night]');
   if (!eve || !band || !night) return null;
@@ -256,8 +266,12 @@ function start(hosts: LayerHosts) {
   pane.className = 'hp-sky__pane';
   const head = document.createElement('div');
   head.className = 'hp-sky__head';
-  sky.append(pane, head);
-  room.append(sky);
+  // (the lake's dark going out at the sky's top, as Meteora's pale does at the top of #sunset)
+  const headTop = document.createElement('div');
+  headTop.className = 'hp-sky__head';
+  sky.append(pane, headTop, head);
+  // under every other ground of the room (the water's foot and Meteora's field lie over it)
+  room.prepend(sky);
   // (over the top of the band where it is the lab's still: see read())
   const lip = document.createElement('div');
   lip.className = 'hp-night__lip';
@@ -326,6 +340,7 @@ function start(hosts: LayerHosts) {
   let paneH = 1;
   let railW = 0;
   let top = 0; // page y of the sky's top (the section's)
+  let inkTop = 0; // where the rail's lines become this part's (the lake's dark has mostly gone out of the sky)
   let bandTop = 0; // and of the stage's
   let ownH = 1; // the band's own stretch
   let duskH = 0;
@@ -390,7 +405,7 @@ function start(hosts: LayerHosts) {
     const f = q('[data-haze-field]');
     if (f) {
       const fr = f.getBoundingClientRect();
-      const er = eve.getBoundingClientRect();
+      const er = sun.getBoundingClientRect();
       // only if the field does end where this part begins
       if (Math.abs(fr.bottom - er.top) < 6) {
         const grads = [...f.querySelectorAll<HTMLElement>('div')].filter((d) => d.style.background.includes('gradient'));
@@ -410,7 +425,10 @@ function start(hosts: LayerHosts) {
     const rr = room.getBoundingClientRect();
     const er = eve.getBoundingClientRect();
     const br = band.getBoundingClientRect();
-    top = er.top + y;
+    // (from under the water's last, whole stretch, if the lake is there)
+    top = feb ? Math.min(er.top, feb.getBoundingClientRect().bottom - SKY_UNDER) + y : er.top + y;
+    const sunTop = sun.getBoundingClientRect().top + y;
+    inkTop = feb ? top + SKY_UNDER + 0.2 * HEAD_TOP : top;
     bandTop = br.top + y;
     ownH = br.height - climb.state().rest;
     duskH = duskEl ? duskEl.getBoundingClientRect().height : 0;
@@ -429,15 +447,22 @@ function start(hosts: LayerHosts) {
     const pale = paleField();
     const stops = [0, 0.1, 0.24, 0.4, 0.55, 0.7, 0.85, 1].map((s) => `${css(pale, 1 - smooth((s - 0.08) / 0.92))} ${(s * 100).toFixed(0)}%`);
     put(head, 'head-bg', 'background', `linear-gradient(to bottom, ${stops.join(', ')})`);
+    put(head, 'head-top', 'top', `${Math.round(sunTop - top)}px`);
+    put(headTop, 'headtop-h', 'height', `${HEAD_TOP}px`);
+    put(headTop, 'headtop-bg', 'background', `linear-gradient(to bottom, ${[0, 0.3, 0.5, 0.7, 0.85, 1].map((s) => `${css(lakeDark(), 1 - smooth((s - 0.25) / 0.75))} ${(s * 100).toFixed(0)}%`).join(', ')})`);
     // the rows and their times
     const rows: [number, number][] = [];
-    for (const el of eve.children) {
+    let heldMs = FIRST_MS; // the last of the afternoon's rows: the time stands there while Meteora passes
+    for (const el of sun === eve ? [...eve.children] : [...eve.children, ...sun.children]) {
       const ids = [...(el.matches('[data-photo]') ? [el] : el.querySelectorAll('[data-photo]'))].map((p) => (p as HTMLElement).dataset.photo ?? '');
       const times = ids.map((id) => TIME.get(id)).filter((t): t is number => t !== undefined);
       if (!times.length || el.closest('[data-eve-call]')) continue;
       const r = el.getBoundingClientRect();
-      rows.push([r.top + y + r.height / 2, times.reduce((a, b) => a + b, 0) / times.length]);
+      const ms = times.reduce((a, b) => a + b, 0) / times.length;
+      if (r.top + y < sunTop) heldMs = Math.max(heldMs, ms);
+      rows.push([r.top + y + r.height / 2, ms]);
     }
+    if (sun !== eve) rows.push([sunTop + 0.2 * vh, heldMs]);
     rows.sort((a, b) => a[0] - b[0]);
     // (a later row is never earlier than the one above it)
     for (let i = 1; i < rows.length; i++) rows[i][1] = Math.max(rows[i][1], rows[i - 1][1]);
@@ -478,7 +503,7 @@ function start(hosts: LayerHosts) {
     }
     // (a narrow page shows each photograph's caption under it: the last ones stand where the sky goes dark)
     if (!stuck) {
-      for (const el of eve.querySelectorAll<HTMLElement>('.photo__caption')) {
+      for (const el of [...eve.querySelectorAll<HTMLElement>('.photo__caption'), ...(sun === eve ? [] : sun.querySelectorAll<HTMLElement>('.photo__caption'))]) {
         const r = el.getBoundingClientRect();
         if (r.height < 4 || r.width < 4) continue;
         const old = was.get(el);
@@ -610,7 +635,9 @@ function start(hosts: LayerHosts) {
     }
   };
   const give = (b: Block, ink: string, muted: string, kind: 'dark' | 'pale', o: number) => {
-    if (ink !== b.ink || muted !== b.muted) {
+    // (the water and the haze give these same lines their inks above and take them away as they leave: what is on
+    // the element is what counts, not what was last written here)
+    if (ink !== b.ink || muted !== b.muted || b.el.style.getPropertyValue('--ink') !== ink) {
       b.ink = ink;
       b.muted = muted;
       b.el.dataset.eveInk = kind;
@@ -640,7 +667,7 @@ function start(hosts: LayerHosts) {
       const y1 = paged ? b.y1 - y : b.y1;
       if (paged && (y1 < -40 || y0 > vh + 40)) continue;
       // not over this part yet: the page's
-      if (!paged && y + y1 <= top) {
+      if (!paged && y + y1 <= inkTop) {
         release(b);
         continue;
       }

@@ -114,11 +114,12 @@ const LAKE: Item[] = [
   row(PHOTO.ferry, PHOTO.rays),
 ];
 
+// February's frames with water in them, on the same water as the dawn (Jack's split, October 5, 2026; the three warm
+// frames are with the alpenglow, in SUNSET)
 const FEBRUARY: Item[] = [
-  row(PHOTO.cliff, PHOTO.restaurant, PHOTO.slope, PHOTO.houses),
   row(PHOTO.jack, PHOTO.shoreline),
   row(PHOTO.basin, PHOTO.dusk),
-  row(PHOTO.boat, PHOTO.platform, PHOTO.group),
+  row(PHOTO.houses, PHOTO.boat, PHOTO.platform, PHOTO.group),
 ];
 
 const METEORA: Item[] = [
@@ -136,13 +137,16 @@ const METEORA: Item[] = [
   slot(SLOTS.rock),
 ];
 
-const EVENING: Item[] = [
+// the blue afternoon of 27 April, before Meteora; the sun goes down after it, in SUNSET
+const AFTERNOON: Item[] = [
   slot(SLOTS.eveningPassage),
   row(PHOTO.d7251, PHOTO.d7276),
   row(PHOTO.d7268, PHOTO.d7279, PHOTO.d7299),
   row(PHOTO.obertraun, PHOTO.hdr),
-  full(PHOTO.alpenglow),
 ];
+
+// the sun going down: February's warm frames, then the alpenglow on the wall (27 April, 19:51), last
+const SUNSET: Item[] = [row(PHOTO.cliff, PHOTO.restaurant, PHOTO.slope), full(PHOTO.alpenglow)];
 
 const CLIMB: Item[] = [
   slot(SLOTS.climb),
@@ -164,11 +168,16 @@ export interface Part {
   items: Item[];
 }
 export const LAYOUT: Part[] = [
-  { id: 'hallstatt', name: 'The lake', dates: '28 April 2025', items: LAKE },
-  { id: 'hallstatt-february', name: 'February', dates: '24–25 February 2025', label: 'Hallstatt · 24–25 February 2025', items: FEBRUARY },
-  { id: 'meteora', name: 'Meteora', dates: '4 May 2025', label: 'Meteora · 4 May 2025', items: METEORA },
-  { id: 'hallstatt-evening', name: 'The evening', dates: '27 April 2025', label: 'Hallstatt · 27 April 2025', items: EVENING },
-  { id: 'climb', name: 'The climb', dates: '27–28 April 2025', label: 'Hallstatt · 27–28 April 2025', items: CLIMB },
+  // By light, Meteora in the middle (Jack's ruling, October 5, 2026): the lake at dawn, the afternoon's blue, Meteora
+  // in its afternoon haze, the sun going down, the night. Dates are in the captions; they no longer divide the parts.
+  // (the ids are the code's: #hallstatt-february is the rest of the lake part, on darker water, with no line in the
+  // rail; #hallstatt-evening is the afternoon)
+  { id: 'hallstatt', name: 'The lake at dawn', items: LAKE },
+  { id: 'hallstatt-february', items: FEBRUARY },
+  { id: 'hallstatt-evening', name: 'The afternoon', items: AFTERNOON },
+  { id: 'meteora', name: 'Meteora', label: 'Meteora · 4 May 2025', items: METEORA },
+  { id: 'sunset', name: 'Sunset', items: SUNSET },
+  { id: 'climb', name: 'The night', label: 'Hallstatt · 27–28 April 2025', items: CLIMB },
   { id: 'colophon', items: [slot('colophon')] },
 ];
 

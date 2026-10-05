@@ -54,13 +54,15 @@ const FOOT_FADE = 0.5;
 /** the passage's dark begins this far above the water's foot, px: above the 110 px the water goes out over
  *  (_lake.ts, FOOT_FADE) and its own way in (80 px), so its top is under water that is whole */
 const DARK_UNDER = 220;
+/** the afternoon's sky about where the haze's first bands cross it (the middle of the pane at 18:46, _night.ts) */
+const UNDER_SKY: RGB = [140, 186, 240];
 /** the rail's lines the haze passes behind; the room's title comes back with the passage's own */
 const PINNED = '.rail__title, .hp-rail__places, .hp-rail__parts li, .rail__now';
 const KEEP = '.rail__title';
 
 /** February's water at rest: the hue of the boat frame's and the dusk ferry frame's water, as the water module
  *  takes it (lightness 0.19, chroma 0.03). */
-function lakeDark(): RGB {
+export function lakeDark(): RGB {
   const photos = water.photos as unknown as Record<string, { mid: number[] } | undefined>;
   let a = 0;
   let b = 0;
@@ -91,13 +93,13 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
     title: gap.querySelector<HTMLElement>('[data-haze-title]'),
     pinned: PINNED,
     keep: KEEP,
-    dark: lakeDark(),
+    // (what the passage rises from: the afternoon's sky, which _night.ts lays under this whole part; until October 5,
+    // 2026 it was February's dark water, laid by the module itself with `darkAbove`)
+    dark: UNDER_SKY,
     ground: opener,
     groundTo: section,
     hazeTo: rockSlot ?? undefined,
     fadeBottom: (vh) => FOOT_FADE * vh,
-    // (read with the layout, never on scroll: how far the passage's top stands above the water's foot)
-    darkAbove: () => (feb ? Math.max(0, feb.getBoundingClientRect().bottom - gap.getBoundingClientRect().top) : 0) + DARK_UNDER,
     feedGovernor: true,
     // one heavy canvas at a time: the pen waits while the haze draws
     onActive: (on) => rock?.pause(on),

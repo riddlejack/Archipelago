@@ -34,8 +34,12 @@ const local = buildMode(process.env.PUBLISH) === 'local';
 <style is:global>
   /* The passage begins in February's open water, 6vh under its last row. */
   .room[data-room='high-places'] #meteora > .hp-mist {
-    margin-top: -14vh;
+    margin-top: -12vh;
     pointer-events: none;
+  }
+  /* the passage, shorter than its lab's 330vh (Jack, October 5, 2026: the clouds are on screen a little too long) */
+  .room[data-room='high-places'] #meteora > .hp-mist .haze-gap:not([data-still]) {
+    --haze-gap: 250vh !important;
   }
   /* Where the water moves, it runs on 26vh under the rising bank, so the bands come up over water that is still
      rippling and its last stretch goes out under the bank's body. The water lies to the foot of
@@ -45,11 +49,9 @@ const local = buildMode(process.env.PUBLISH) === 'local';
      same dark as the passage's own, and its foot is left where the lake act set it, so its rings stay where they
      were composed. (_meteora.ts reads the overlap back from the layout.) */
   @media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
-    .room.room--grounds[data-room='high-places'] #hallstatt-february {
-      padding-bottom: 32vh;
-    }
+    /* (until October 5, 2026 the passage rose out of February's water; it rises into the afternoon's sky now) */
     .room[data-room='high-places'] #meteora > .hp-mist {
-      margin-top: -26vh;
+      margin-top: -12vh;
     }
   }
   /* A link to #meteora (the rail's) lands where the passage has the window and its title is up, three tenths of a
