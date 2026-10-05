@@ -1,0 +1,476 @@
+---
+// Lab: the section in the rail, alone (High places room, piece 8). The room's rail twice, at its real width and
+// the window's height, with the room's title, its two places and its parts above the instrument and the caption
+// of the photograph in view below it: once in the room's pale ink on a dark ground, once in a dark ink on the
+// pale haze ground Meteora's part stands on. The instrument is the component _HighPlacesSection.astro, mounted
+// through the call the room will use (mount in _high-places-section.ts); the buttons at the right call its three
+// methods on both rails at once, with real photographs and their places from the content set.
+// Debug: ?section=hallstatt|meteora pins the part from the first frame; ?section-point=<lat>,<lon>;
+// ?section-climb=<feet>; ?section-about opens the About; ?photo=<key> picks one of the listed photographs;
+// ?climb=play starts the scripted climb (12 s, even steps from the foot to the top); ?fill shows the option of
+// the drawing at the rail's own width.
+import HighPlacesSection from './_HighPlacesSection.astro';
+import { FIELD } from './_high-places-haze';
+import { content } from '../../lib/content';
+import { signature, signatureText } from '../../components/room/room';
+import { LAYOUT, PHOTO, SUBLINE, TITLE, roomPhotos } from '../photography/high-places/_room';
+import record from '../../atmosphere/records/generated/high-places/section.json';
+
+const css = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(v)).join(' ')})`;
+const parts = LAYOUT.filter((p) => p.name);
+const places = SUBLINE.split(' · ');
+const photos = new Map(roomPhotos().map((p) => [p.id, p]));
+const trips = new Map(content.trips.map((t) => [t.id, t]));
+const checks = new Map(record.places.map((r) => [r.photo, r]));
+
+// Real photographs of the room, with the places the content set gives them.
+const LIST: [keyof typeof PHOTO, string][] = [
+  ['stack', 'the opener: placed by the setup photograph’s GPS, in the lake north of the cut'],
+  ['night', 'the Milky Way: at the top station'],
+  ['platform', 'the viewing platform, about 250 ft from the cut’s end'],
+  ['route', 'the staircase photograph: by the valley station'],
+  ['group', 'the far shore: at the water’s edge, but 0.9 mi from the cut’s own shore (the rule allows 0.75)'],
+  ['ferry', 'area only'],
+  ['jackMeteora', 'the second viewpoint: the cut runs through it'],
+  ['meteoraOpener', 'area only'],
+];
+const items = LIST.map(([key, note]) => {
+  const p = photos.get(PHOTO[key])!;
+  const c = checks.get(p.id);
+  return {
+    key,
+    note,
+    id: p.id,
+    file: p.file.split('/').pop()!.split('__')[0].replace(/(_camera)?\.\w+$/, ''),
+    title: p.title ?? '',
+    sig: signatureText(signature(p, trips.get(p.trip)!)),
+    lat: p.location.lat,
+    lon: p.location.lon,
+    confidence: p.location.confidence,
+    part: p.trip === 'athens-meteora' ? 'meteora' : 'hallstatt',
+    expect: p.location.confidence === 'area' ? 'no dot' : c?.shown ? `${c.ft?.toLocaleString('en-US')} ft` : 'no dot',
+  };
+});
+const h = record.sections.hallstatt;
+const m = record.sections.meteora;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>The section in the rail (lab)</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        display: flex;
+        align-items: flex-start;
+        min-height: 170vh;
+        background: #101410;
+        font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+        color: #d8d5cc;
+      }
+      /* The room's rail (Room.astro and the room's own rules), by the numbers the scaffold shows. */
+      .rail {
+        --rail: clamp(260px, 24vw, 340px);
+        flex: none;
+        position: sticky;
+        top: 0;
+        box-sizing: border-box;
+        width: var(--rail);
+        height: 100vh;
+        max-height: 100vh;
+        overflow-y: auto;
+        scrollbar-width: none;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding: 36px 28px 28px;
+        background: var(--ground);
+        color: var(--ink);
+      }
+      .rail::-webkit-scrollbar {
+        display: none;
+      }
+      .rail > * {
+        flex-shrink: 0;
+      }
+      .rail--dark {
+        --ground: oklch(0.28 0.078 132);
+        --ink: #ebe7e0;
+        --ink-muted: #a8a39a;
+        --accent: oklch(0.86 0.12 132);
+      }
+      .rail--pale {
+        --ground: var(--pale);
+        --ink: oklch(0.17 0.03 250);
+        --ink-muted: oklch(0.38 0.03 250);
+        --accent: oklch(0.17 0.03 250);
+      }
+      .rail__title {
+        margin: 0;
+        font: 400 44px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+        letter-spacing: -0.01em;
+      }
+      .hp-rail {
+        display: grid;
+        gap: 14px;
+      }
+      .hp-rail p,
+      .hp-rail ol {
+        margin: 0;
+        padding: 0;
+      }
+      .hp-rail__places {
+        font: italic 400 17px/1.2 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+        color: var(--ink-muted);
+      }
+      .hp-rail__parts {
+        list-style: none;
+        display: grid;
+        gap: 4px;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      .hp-rail__parts li {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0 12px;
+      }
+      .hp-rail__dates {
+        color: var(--ink-muted);
+      }
+      .rail__now {
+        display: grid;
+        gap: 3px;
+        align-content: start;
+        min-height: 7.5em;
+        font-size: 12px;
+        line-height: 1.45;
+        font-variant-numeric: tabular-nums;
+        color: var(--ink-muted);
+      }
+      .rail__now p {
+        margin: 0;
+      }
+      .now__title {
+        font: 400 16px/1.25 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+        color: var(--accent, var(--ink));
+      }
+      /* the 900 px line, where the window is taller */
+      .rail::after {
+        content: '900';
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 900px;
+        border-top: 1px dashed color-mix(in oklab, var(--ink) 35%, transparent);
+        font: 10px/1 ui-monospace, monospace;
+        color: var(--ink-muted);
+        text-align: right;
+        padding: 2px 4px 0;
+        pointer-events: none;
+      }
+      @media (max-height: 905px) {
+        .rail::after {
+          display: none;
+        }
+      }
+
+      .desk {
+        flex: 1;
+        min-width: 0;
+        box-sizing: border-box;
+        padding: 32px 36px 80px;
+        max-width: 860px;
+      }
+      .desk h1 {
+        margin: 0 0 6px;
+        font: 400 26px/1.2 ui-serif, Georgia, serif;
+      }
+      .desk h2 {
+        margin: 26px 0 8px;
+        font: 600 11px/1.4 ui-sans-serif, system-ui, sans-serif;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: #9a978e;
+      }
+      .desk p {
+        margin: 0 0 8px;
+        max-width: 68ch;
+      }
+      .desk .draft {
+        display: inline-block;
+        padding: 3px 8px;
+        border: 1px dashed currentColor;
+        border-radius: 3px;
+      }
+      .desk button {
+        font: inherit;
+        color: inherit;
+        background: #20261f;
+        border: 1px solid #3a4238;
+        border-radius: 4px;
+        padding: 5px 10px;
+        cursor: pointer;
+      }
+      .desk button[aria-pressed='true'] {
+        background: #dcd8cd;
+        color: #14180f;
+        border-color: #dcd8cd;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      .list {
+        display: grid;
+        gap: 6px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .list button {
+        width: 100%;
+        text-align: left;
+        display: grid;
+        grid-template-columns: 11em 1fr auto;
+        gap: 0 12px;
+      }
+      .list small {
+        grid-column: 2 / -1;
+        opacity: 0.7;
+      }
+      .list .ft {
+        font-variant-numeric: tabular-nums;
+      }
+      pre {
+        margin: 8px 0 0;
+        font: 12px/1.5 ui-monospace, monospace;
+        white-space: pre-wrap;
+        color: #b9c7a8;
+      }
+      input[type='range'] {
+        width: 260px;
+      }
+      @media (max-width: 959px) {
+        body {
+          display: block;
+        }
+        .rail {
+          position: static;
+          width: auto;
+          height: auto;
+          max-height: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    {
+      (['dark', 'pale'] as const).map((tone) => (
+        <aside class={`rail rail--${tone}`} data-rail={tone} style={tone === 'pale' ? `--pale:${css(FIELD.top)}` : undefined}>
+          <h1 class="rail__title">{TITLE}</h1>
+          <div class="hp-rail">
+            <p class="hp-rail__places">{places.join(' · ')}</p>
+            <ol class="hp-rail__parts">
+              {parts.map((p) => (
+                <li>
+                  <span>{p.name}</span>
+                  <span class="hp-rail__dates">{p.dates}</span>
+                </li>
+              ))}
+            </ol>
+            <div class="hp-rail__section">
+              <HighPlacesSection />
+            </div>
+          </div>
+          <div class="rail__now" data-now>
+            <p class="now__title" data-now-title />
+            <p class="now__sig" data-now-sig />
+          </div>
+        </aside>
+      ))
+    }
+    <main class="desk">
+      <h1>The section in the rail</h1>
+      <p>
+        The room’s one rail instrument, on the rail at its real width, in a pale ink on a dark ground and a dark ink on a pale one. The dashed line
+        on each rail is 900 px down, where the window is taller than that.
+      </p>
+      <p class="draft">Drafts, not yet approved by Jack: the two headings, the labels’ words (“to scale”, “heights ×3”) and the About text.</p>
+
+      <h2>The part</h2>
+      <div class="row">
+        <button type="button" data-part="hallstatt" aria-pressed="true">Hallstatt</button>
+        <button type="button" data-part="meteora" aria-pressed="false">Meteora</button>
+      </div>
+      <p>
+        Hallstatt: {h.length_mi} mi, true to scale; the lake {h.marks[0].ft.toLocaleString('en-US')} ft, the track {h.track.foot_ft.toLocaleString('en-US')}
+        to {h.track.top_ft.toLocaleString('en-US')} ft. Meteora: {m.length_mi} mi on bearing {m.bearing_deg}° (the phone recorded {m.viewpoint.bearing_recorded_deg}°),
+        heights ×{m.exaggeration}; the plain {m.marks[0].ft.toLocaleString('en-US')} ft, the viewpoint {m.marks[1].ft.toLocaleString('en-US')} ft.
+      </p>
+
+      <h2>The photograph in view</h2>
+      <ul class="list">
+        {
+          items.map((it) => (
+            <li>
+              <button type="button" data-photo={it.key} data-item={JSON.stringify(it)} aria-pressed="false">
+                <span>{it.file}</span>
+                <span>{it.title}</span>
+                <span class="ft">{it.expect}</span>
+                <small>
+                  {it.confidence}: {it.note}
+                </small>
+              </button>
+            </li>
+          ))
+        }
+        <li>
+          <button type="button" data-photo="none" aria-pressed="true">
+            <span>none</span>
+            <span>No photograph in view</span>
+            <span class="ft">no dot</span>
+          </button>
+        </li>
+      </ul>
+
+      <h2>The size</h2>
+      <div class="row">
+        <button type="button" data-fill aria-pressed="false">Fill the rail’s width (an option: 284 px wide here, labels still 11.2 px)</button>
+      </div>
+
+      <h2>The climb</h2>
+      <div class="row">
+        <button type="button" data-climb="play">Play the climb (12 s)</button>
+        <button type="button" data-climb="end">End the climb</button>
+        <input type="range" min={h.track.foot_ft} max={h.track.top_ft} step="1" value={h.track.foot_ft} data-climb-range aria-label="Height on the climb, feet" />
+        <span data-climb-ft></span>
+      </div>
+
+      <h2>What is showing</h2>
+      <pre data-readout></pre>
+    </main>
+
+    <script>
+      import { mount, type PartKey, type SectionHandle } from './_high-places-section';
+
+      const rails = [...document.querySelectorAll<HTMLElement>('[data-rail]')];
+      const handles: SectionHandle[] = rails.map((r) => mount(r.querySelector<HTMLElement>('[data-hps]')!, { debug: true }));
+      const all = (fn: (h: SectionHandle) => void) => handles.forEach(fn);
+      const q = new URLSearchParams(location.search);
+
+      const partButtons = [...document.querySelectorAll<HTMLButtonElement>('button[data-part]')];
+      const setPart = (p: PartKey) => {
+        all((h) => h.setPart(p));
+        for (const b of partButtons) b.setAttribute('aria-pressed', String(b.dataset.part === p));
+      };
+      for (const b of partButtons) b.addEventListener('click', () => setPart(b.dataset.part as PartKey));
+
+      const photoButtons = [...document.querySelectorAll<HTMLButtonElement>('button[data-photo]')];
+      const caption = (title: string, sig: string) => {
+        for (const r of rails) {
+          r.querySelector('[data-now-title]')!.textContent = title;
+          r.querySelector('[data-now-sig]')!.textContent = sig;
+        }
+      };
+      const pick = (key: string) => {
+        const b = photoButtons.find((x) => x.dataset.photo === key);
+        if (!b) return;
+        for (const x of photoButtons) x.setAttribute('aria-pressed', String(x === b));
+        if (key === 'none') {
+          caption('', '');
+          all((h) => h.setPoint(null));
+          return;
+        }
+        const it = JSON.parse(b.dataset.item!) as { title: string; sig: string; lat: number; lon: number; confidence: string; part: PartKey };
+        caption(it.title, it.sig);
+        setPart(it.part);
+        all((h) => h.setPoint(it.lat, it.lon, it.confidence));
+      };
+      for (const b of photoButtons) b.addEventListener('click', () => pick(b.dataset.photo!));
+
+      // the climb: the scene's own number, here from a script (even steps from the foot to the top) or the slider
+      const range = document.querySelector<HTMLInputElement>('[data-climb-range]')!;
+      const ftOut = document.querySelector<HTMLElement>('[data-climb-ft]')!;
+      const lo = Number(range.min);
+      const hi = Number(range.max);
+      let playing = 0;
+      const climbTo = (ft: number | null) => {
+        all((h) => h.setClimb(ft));
+        ftOut.textContent = ft === null ? '' : `${Math.round(ft).toLocaleString('en-US')} ft`;
+        if (ft !== null) range.value = String(ft);
+      };
+      const play = (seconds = 12) => {
+        cancelAnimationFrame(playing);
+        setPart('hallstatt');
+        const t0 = performance.now();
+        const tick = (now: number) => {
+          const t = Math.min(1, Math.max(0, (now - t0) / (seconds * 1000)));
+          climbTo(lo + (hi - lo) * t);
+          if (t < 1) playing = requestAnimationFrame(tick);
+        };
+        playing = requestAnimationFrame(tick);
+      };
+      document.querySelector('[data-climb="play"]')!.addEventListener('click', () => play());
+      document.querySelector('[data-climb="end"]')!.addEventListener('click', () => {
+        cancelAnimationFrame(playing);
+        climbTo(null);
+      });
+      range.addEventListener('input', () => {
+        cancelAnimationFrame(playing);
+        setPart('hallstatt');
+        climbTo(Number(range.value));
+      });
+
+      // what is showing, and how the rail fits its window
+      const readout = document.querySelector<HTMLElement>('[data-readout]')!;
+      const measure = () => {
+        const lines: string[] = [];
+        rails.forEach((r, i) => {
+          const fig = r.querySelector<HTMLElement>('[data-hps]')!;
+          const stage = fig.querySelector<HTMLElement>('.hps__stage')!;
+          const svg = fig.querySelector<SVGSVGElement>(`[data-for="${fig.dataset.part}"] svg`)!;
+          const now = r.querySelector<HTMLElement>('[data-now]')!;
+          const st = handles[i].state();
+          const s = svg.getBoundingClientRect();
+          lines.push(
+            `${r.dataset.rail}: rail ${Math.round(r.clientWidth)} px wide (${Math.round(r.clientWidth - 56)} inside); drawing ${s.width.toFixed(1)} x ${s.height.toFixed(1)} px; ` +
+              `heading and drawing ${stage.offsetHeight} px; the caption ends at ${Math.round(now.getBoundingClientRect().bottom)} of ${window.innerHeight} px; ` +
+              `rail scrolls: ${r.scrollHeight > r.clientHeight ? 'YES' : 'no'}; page scrollY ${Math.round(window.scrollY)}`,
+          );
+          lines.push(`  ${st.part}: ${st.dot ? `dot at ${st.dot.s.toFixed(0)} m, ${st.dot.label}${st.dot.mark ? ` (the ${st.dot.mark} mark's own label)` : ''}, ${st.dot.how}${st.moving ? ', moving' : ''}` : 'no dot'}`);
+        });
+        readout.textContent = lines.join('\n');
+      };
+      window.setInterval(measure, 250);
+      measure();
+
+      // the option: the drawing at the rail's own width (the component's `fill`)
+      const fillButton = document.querySelector<HTMLButtonElement>('[data-fill]')!;
+      const setFill = (on: boolean) => {
+        for (const r of rails) r.querySelector('[data-hps]')!.classList.toggle('hps--fill', on);
+        fillButton.setAttribute('aria-pressed', String(on));
+      };
+      fillButton.addEventListener('click', () => setFill(fillButton.getAttribute('aria-pressed') !== 'true'));
+      if (q.has('fill')) setFill(true);
+
+      const w = window as unknown as { __section: unknown };
+      w.__section = { handles, all, setPart, pick, climbTo, play, measure, setFill };
+      const want = q.get('photo');
+      if (want) pick(want);
+      if (q.get('climb') === 'play') play();
+      const part = q.get('section');
+      if (part === 'hallstatt' || part === 'meteora') for (const b of partButtons) b.setAttribute('aria-pressed', String(b.dataset.part === part));
+    </script>
+  </body>
+</html>
