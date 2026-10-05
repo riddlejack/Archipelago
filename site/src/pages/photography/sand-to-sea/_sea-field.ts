@@ -26,6 +26,9 @@ export interface SeaMeasure {
   heading: { top: number; height: number; left: number };
 }
 
+/** how far above #mallorca's top the sea begins, in screens (under the greening's fading foot) */
+const SEA_LEAD = 0.5;
+
 /** where the lighthouse's lamp is in the composite (shares of its width and height) */
 const LAMP = [0.489, 0.388];
 
@@ -71,7 +74,9 @@ export function measureSea(room: HTMLElement): SeaMeasure | null {
   };
   const view = window.innerHeight;
   const desk = window.matchMedia('(min-width: 960px)').matches;
-  const top = box(mall).t;
+  // The sea begins half a screen above #mallorca, under the greening's foot: the passage fades to nothing over its last
+  // 0.4 of a screen, and what it uncovers is this moving water, not a painted gradient (Jack, October 5: the join looked pasted on).
+  const top = box(mall).t - (desk ? SEA_LEAD * view : 0);
   const eb = box(end);
   const bottom = eb.b;
   const ctTop = box(ct).t;
