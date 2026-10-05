@@ -1,8 +1,14 @@
-// Coloured light: the shader. One full-window pass: a ray from the eye to the floor or a column, the light that
-// reaches that point (the sun through the Passion side's glass, the sky through both sides' glass, the visitor's
-// candles), the dusty air on the way, and the day outside as the door's edge crosses. What each thing is drawn from:
-// _colour-data.ts. Lengths are metres; +x is the Passion wall's side, +z the Glory façade, y up.
-import { COLUMNS, COOL, DARK, DAYLIGHT, PLAN, STONE, WARM, type RGB } from './_colour-data';
+// Coloured light: the shader. One pass over a region of the window (the whole of it at about one canvas pixel to a
+// CSS pixel, or one strip of it at the screen's own pixels; _colour.ts): a ray from the eye to the floor or a column,
+// the light that reaches that point (the sun through the Passion side's glass, the sky through both sides' glass, the
+// visitor's candles), the dusty air on the way, and the jamb's shade inside the door's edge (the day beyond the edge
+// is the page's: _colour.ts cuts the scene's box at the edge). What each thing is drawn from: _colour-data.ts.
+// Lengths are metres; +x is the Passion wall's side, +z the Glory façade, y up.
+//
+// The glass is leaded pieces, each its own colour (PANES_WARM, PANES_COOL: the frames' colours, picked piece by
+// piece, never graded): a light's colour at a point is the mean of the pieces within the sun's penumbra there, so
+// pieces are distinct where the light is sharp and mix where it is soft.
+import { COLUMNS, COOL, DARK, PANES_COOL, PANES_WARM, PLAN, STONE, WARM, type RGB } from './_colour-data';
 import { CANDLE } from './_candles-data';
 
 const lin = (v: number) => {
@@ -26,8 +32,10 @@ void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
 export const COLOUR_FS = /* glsl */ `#version 300 es
 precision highp float;
-uniform vec2 uRes;        // canvas px
 uniform float uPx;        // canvas px per css px
+uniform vec2 uWin;        // the window, css px
+uniform vec2 uOrg;        // the region's top left corner in the window, css px
+uniform float uRegH;      // the region's height, canvas px
 uniform float uTime;
 uniform vec3 uCam, uR, uU, uF; // the eye and its axes
 uniform float uFocal;     // css px
@@ -38,10 +46,11 @@ uniform float uSoft;      // the light's softness: metres of blur per metre from
 uniform float uSky;       // the sky's light through the glass (both sides)
 uniform float uAmt;       // how many openings are lit, 0 to 1
 uniform float uGain;      // the whole interior's light
-uniform vec3 uDoor;       // the door's edge: css x at mid height, slant, 1 while any daylight shows
+uniform vec3 uDoor;       // the door's edge: css x at mid height, slant, 1 while the door is in the window
 uniform vec4 uPtr;        // the pointer on the floor: x, z, how long it has rested (0 to 1), 1 if on
 uniform vec4 uStir;       // the pointer in the window: css x, y, how hard it stirs the dust, turn
-uniform vec4 uLast;       // the ending's last pool: css x, y, half width, strength
+uniform vec4 uLast;       // the ending's last pool: css x, y, half length, strength
+uniform float uLastH;     // the link's half height with room round it, css px
 uniform vec4 uCandS[${MAX_CANDLES}]; // a candle: css x, y of its foot, px per metre, how far lit (0 to 1)
 uniform vec4 uCandW[${MAX_CANDLES}]; // its place x, z, seed, distance from the eye
 uniform int uCandN;
@@ -52,7 +61,6 @@ const float BAY = ${f(PLAN.module)};
 const float WALL = ${f(PLAN.wall)};
 const float PI = 3.14159265;
 const vec3 STONE_COL = ${v3(STONE.column)};
-const vec3 DAY = ${v3(DAYLIGHT)};
 const vec3 DARK = ${v3(DARK)};
 const vec3 FL_CORE = ${raw3(CANDLE.core)};
 const vec3 FL_EDGE = ${raw3(CANDLE.edge)};
@@ -67,6 +75,66 @@ float vnoise(vec2 p){
 }
 ${palette('palWarm', WARM)}
 ${palette('palCool', COOL)}
+
+// The leaded pieces. One piece's colour: by its own number, leaning with its height in the window and its bay (the
+// foot of a window redder, its head yellower; the other side bluer low and greener high), a few of them the other
+// side's colours. side +1 the Passion wall, -1 the Nativity wall.
+const vec3 PW[6] = vec3[6](${PANES_WARM.main.map(v3).join(', ')}, ${v3(PANES_WARM.main[PANES_WARM.main.length - 1])});
+const vec3 PC[6] = vec3[6](${PANES_COOL.main.map(v3).join(', ')}, ${v3(PANES_COOL.main[PANES_COOL.main.length - 1])});
+vec3 pane(vec2 id, float lean, float side){
+  vec2 h = h22(id * vec2(1.0, 1.7) + side * 17.3);
+  float g = h21(id + 91.7 + side * 5.0);
+  float depth = 0.6 + 0.55 * h21(id * 1.31 + 3.3);
+  float x = clamp(lean + (h.x - 0.5) * 0.74, 0.0, 0.999) * 5.0;
+  if (side > 0.0) {
+    if (g < ${f(PANES_WARM.flecks[0][0])}) return ${v3(PANES_WARM.flecks[0][1])} * 1.1;
+    if (g < ${f(PANES_WARM.flecks[1][0])}) return ${v3(PANES_WARM.flecks[1][1])} * 0.85;
+    return PW[int(x)] * depth;
+  }
+  if (g < ${f(PANES_COOL.flecks[0][0])}) return ${v3(PANES_COOL.flecks[0][1])};
+  if (g < ${f(PANES_COOL.flecks[1][0])}) return ${v3(PANES_COOL.flecks[1][1])};
+  return PC[int(x)] * depth;
+}
+// One cell of the leading at l (its own lengths, 0 at its middle): one piece, or two parted by a slanting lead.
+// d: metres to that lead (large where there is none).
+vec3 cell(vec2 id, vec2 l, vec2 cs, float b, float lean, float side, out float d){
+  float hd = h21(id * 1.9 + 7.7 + side);
+  vec3 a = pane(id, lean, side);
+  d = 1e3;
+  if (hd > 0.62) return a;
+  float sg = hd < 0.31 ? 1.0 : -1.0;
+  float off = (fract(hd * 37.0) - 0.5) * 0.5;
+  d = (l.x * sg * 0.8 + l.y * 0.6 - off * 0.4) * min(cs.x, cs.y);
+  vec3 c2 = pane(id + vec2(37.0, 11.0), lean, side);
+  float t = clamp(0.5 + d / b, 0.0, 1.0);
+  d = abs(d);
+  return mix(a, c2, t);
+}
+// The pieces at p (metres on the glass), seen through a blur of b metres: courses cs.y high, the cells cs.x long
+// and each course set off from the next. The mean over the blur's width is taken across the two nearest cells of
+// the two nearest courses. w: metres to the nearest lead.
+vec3 panes(vec2 p, vec2 cs, float b, float lean, float side, float seed, out float w){
+  float fy = p.y / cs.y, r0 = floor(fy), ty = fy - r0;
+  float r1 = ty < 0.5 ? r0 - 1.0 : r0 + 1.0;
+  float dy = min(ty, 1.0 - ty) * cs.y;
+  float wy = clamp(0.5 - dy / b, 0.0, 0.5);
+  vec3 acc = vec3(0.0); float dmin = dy;
+  vec2 sd = vec2(seed * 13.0, seed * 7.0);
+  for (int i = 0; i < 2; i++) {
+    float r = i == 0 ? r0 : r1;
+    float fx = p.x / cs.x + h21(vec2(r, seed)) * 7.0, c0 = floor(fx), tx = fx - c0;
+    float c1 = tx < 0.5 ? c0 - 1.0 : c0 + 1.0;
+    float dx = min(tx, 1.0 - tx) * cs.x;
+    float wx = clamp(0.5 - dx / b, 0.0, 0.5);
+    float d0, d1;
+    vec3 a = cell(vec2(c0, r) + sd, vec2(fx - c0 - 0.5, fy - r - 0.5), cs, b, lean, side, d0);
+    vec3 c = cell(vec2(c1, r) + sd, vec2(fx - c1 - 0.5, fy - r - 0.5), cs, b, lean, side, d1);
+    acc += mix(a, c, wx) * (i == 0 ? 1.0 - wy : wy);
+    if (i == 0) dmin = min(dmin, min(dx, d0));
+  }
+  w = dmin;
+  return acc;
+}
 
 float sdPill(vec2 p, float y0, float y1, float r){ p.y -= clamp(p.y, y0, y1); return length(p) - r; }
 
@@ -108,20 +176,22 @@ vec3 glass(float zz, float h, float b, float side){
   // the openings come on, and go out, one by one
   float g = h21(vec2(k * 7.0 + t.y + side * 3.0, j * 13.0 + t.y * 1.7));
   cov *= smoothstep(0.0, 0.09, uAmt * 1.09 - g);
-  // the leaded pieces: each a little off its neighbours in hue and depth; the blur melts them together
-  vec2 cell = vec2(u, v) / 0.34;
-  float keep = 1.0 - clamp(b / 0.55, 0.0, 1.0);
-  float n1 = mix(0.5, vnoise(cell + k * 3.1), keep * 0.85 + 0.15);
-  float n2 = mix(0.5, vnoise(cell * 1.7 + 19.3 + k), keep);
-  float bayShift = (h21(vec2(k, 5.0 + side)) - 0.5) * 0.22;
-  float x = clamp(v / 12.5 + (n1 - 0.5) * 0.34 + bayShift, 0.0, 1.0);
+  // the leaded pieces: each its own colour; the blur mixes neighbours (far from the glass, to the bay's mean)
+  float lean = 0.06 + 0.4 * v / 12.5 + 0.16 * j + (h21(vec2(k, 5.0 + side)) - 0.5) * 0.2;
   vec3 c;
-  if (side > 0.0) c = palWarm(mix(x * 0.66, 0.1 + 0.8 * x, j));
-  else c = palCool(mix(x * 0.85, 0.25 + 0.75 * x, j));
+  if (b > 0.95) {
+    c = side > 0.0 ? palWarm(lean * 0.8) : palCool(lean);
+  } else {
+    // a little off the square, as cut glass is
+    vec2 q = vec2(u + 0.1 * sin(v * 2.9 + k * 1.7) + 0.04 * sin(v * 7.1 + k), v + 0.11 * sin(u * 4.3 + k * 2.3 + j) + 0.04 * sin(u * 9.7));
+    float lead;
+    c = panes(q, vec2(0.6, 0.52), b, lean, side, k * 3.0 + j, lead);
+    cov *= 1.0 - 0.75 * (1.0 - smoothstep(0.008, 0.02 + b * 0.8, lead)) * (0.045 / (0.045 + b));
+  }
   // the saddle bars across the glass
   float bar = abs(fract(v / 0.92 + 0.2) - 0.5) * 0.92;
   cov *= 1.0 - 0.6 * (1.0 - smoothstep(0.03, 0.05 + b * 1.3, bar)) * (0.07 / (0.07 + b));
-  return c * cov * (0.66 + 0.62 * n2);
+  return c * cov * 1.08;
 }
 
 // How much of a ray from P along dir (unit) the columns let through before it has gone tmax. Rows near and far.
@@ -168,9 +238,12 @@ vec3 sunAt(vec3 P, float extra, float selfRow, float selfK, bool shadows){
 vec3 skyAt(vec3 P, vec3 N, float selfRow, float selfK){
   vec3 sum = vec3(0.0);
   float kc = floor((P.z - uZ0) / BAY);
-  for (int dk = -2; dk <= 2; dk++) {
+  for (int dk = -1; dk <= 1; dk++) {
     float k = kc + float(dk);
     float zc = uZ0 + (k + 0.5) * BAY;
+    // the columns' shadows in a bay's light: found once, toward the bay's middle, for both its tiers
+    vec3 Lb = vec3(WALL, 14.0, zc) - P;
+    float pass = columnsPass(P, normalize(Lb), length(Lb), 0.3, selfRow, selfK);
     for (int j = 0; j < 2; j++) {
       float g = h21(vec2(k * 7.0 + 15.0, float(j) * 13.0 + 20.4));
       float on = 0.25 + 0.75 * smoothstep(0.0, 0.2, uAmt * 1.2 - g);
@@ -182,8 +255,7 @@ vec3 skyAt(vec3 P, vec3 N, float selfRow, float selfK){
       float ce = max(-l.x, 0.0);
       float bayShift = (h21(vec2(k, 6.0)) - 0.5) * 0.22;
       vec3 col = palWarm((j == 0 ? 0.16 : 0.5) + bayShift);
-      float pass = columnsPass(P, normalize(L), length(L), 0.3, selfRow, selfK);
-      sum += col * on * cr * ce * ce * pass * 9.0 / (PI * d2);
+      sum += col * on * cr * ce * ce * pass * 10.0 / (PI * d2);
     }
   }
   return sum * uSky;
@@ -238,15 +310,13 @@ vec3 tone(vec3 c){
 }
 
 void main(){
-  vec2 css = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uPx;
-  vec2 win = uRes / uPx;
+  vec2 css = vec2(gl_FragCoord.x, uRegH - gl_FragCoord.y) / uPx + uOrg;
+  vec2 win = uWin;
   float dither = (h21(gl_FragCoord.xy + 17.0) + h21(gl_FragCoord.xy * 1.37 + 71.3) - 1.0) / 255.0;
 
-  // the door's edge: the dark has come in from the left as far as it; the day is still to its right
+  // the door's edge: the dark has come in from the left as far as it; beyond it is the page's day (the box is cut there)
   float edge = uDoor.x + (css.y - win.y * 0.5) * uDoor.y;
-  float inside = uDoor.z > 0.5 ? smoothstep(-1.0, 1.0, (edge - css.x) / 1.2) : 1.0;
-  vec3 day = DAY * (0.985 + 0.03 * vnoise(css * 0.004));
-  if (inside <= 0.0) { o = vec4(pow(day, vec3(1.0 / 2.2)) + dither, 1.0); return; }
+  if (uDoor.z > 0.5 && css.x > edge + 3.0) { o = vec4(pow(DARK, vec3(1.0 / 2.2)), 1.0); return; }
 
   vec2 pc = css - win * 0.5;
   vec3 rd = normalize(uR * pc.x - uU * pc.y + uF * uFocal);
@@ -333,7 +403,10 @@ void main(){
       float hue = 0.1 + 0.3 * (0.5 + 0.5 * sin(zb * 0.9 + 1.3)) + 0.25 * clamp(P.y / 6.0, 0.0, 1.0);
       float face = max(-N.x * 0.72 + N.y * 0.42 + 0.3, 0.0);
       float reach = exp(-max(tHit - 3.0, 0.0) / 9.5) / (1.0 + max(P.x + WALL, 0.0) * 0.045) * 2.25;
-      E += palCool(hue) * face * bay * reach * uSky * 0.97 * columnsPass(P, normalize(vec3(-1.0, 0.45, 0.12)), 60.0, 0.12, hRow, hK);
+      // its pieces' colours, far from their glass: soft patches of blue, sea green and green, a few yellow and orange
+      float sN = P.x + WALL, wl;
+      vec3 cN = mix(palCool(hue), panes(vec2(P.z - sN * 0.12 - uZ0, P.y + sN * 0.45), vec2(2.3, 1.9), 1.5, hue, -1.0, 4.0, wl) * 1.15, 0.62);
+      E += cN * face * bay * reach * uSky * 0.97 * columnsPass(P, normalize(vec3(-1.0, 0.45, 0.12)), 60.0, 0.12, hRow, hK);
     }
     if (kind > 1.5) {
       // the lit floor throws its colour back up the column's foot
@@ -349,17 +422,33 @@ void main(){
       E += vec3(0.05, 0.045, 0.036) * uPtr.z * w * uGain;
     }
     E += candleLight(P, N);
-    // the ending's last pool: the foot of one window lying long on the floor, under the link
-    if (uLast.w > 0.0 && kind < 1.5) {
+    // the ending's last pool: the feet of two lancets and a round light lying long on the floor, the link standing in
+    // the nearer one. Under the link's words it is the glass's deep red (light ink reads on it); toward its ends,
+    // orange and amber. uLast.z is its half length; the link's own half height comes with the strength's sign-free
+    // partner in uLastH.
+    vec3 pool = vec3(0.0);
+    if (uLast.w > 0.0) {
       vec2 q = (css - uLast.xy) / uLast.z;
-      q = vec2(q.x + q.y * 1.5, q.y / 0.36);
-      float d = min(sdPill(vec2(q.y - 0.42, q.x), -0.62, 0.5, 0.26), sdPill(vec2(q.y + 0.42, q.x + 0.1), -0.55, 0.62, 0.26));
-      d = min(d, length(q - vec2(0.98, 0.0)) - 0.2);
-      float cov = smoothstep(0.16, -0.2, d);
-      float n = vnoise(q * 3.0 + 4.0);
-      E += palWarm(0.04 + 0.2 * (q.x * 0.5 + 0.5) + 0.1 * (n - 0.5)) * cov * (0.75 + 0.5 * n) * uLast.w * 0.34;
+      q.x += q.y * 0.7;
+      float hh = uLastH / uLast.z;
+      float d1 = sdPill(vec2(q.y, q.x), -1.0 + hh, 1.0 - hh, hh);
+      float d2 = sdPill(vec2(q.y + hh * 2.55, q.x - 0.3), -0.62, 0.62, hh * 0.62);
+      float d3 = length(vec2(q.x + 0.62, q.y + hh * 2.5)) - hh * 0.6;
+      float edge = 0.035;
+      float c1 = smoothstep(edge, -edge, d1), c2 = smoothstep(edge, -edge, min(d2, d3));
+      float wl;
+      vec3 pc = panes(vec2(q.x * 2.3 + 0.4 * q.y / hh, q.y / hh * 0.5) + 3.0, vec2(0.62, 0.52), 0.05, 0.3, 1.0, 21.0, wl);
+      float lum = dot(pc, vec3(0.2126, 0.7152, 0.0722));
+      vec3 warm = mix(palWarm(0.2 + 0.3 * smoothstep(0.45, 1.0, abs(q.x))), pc, 0.55) * (0.8 + 0.6 * lum);
+      // the red under the words, one tone with its pieces only just told apart
+      vec3 deep = mix(palWarm(0.0), pc, 0.25) * (0.3 + 0.08 * lum);
+      vec3 main = mix(deep, warm * 1.5, smoothstep(0.22, 0.86, abs(q.x - q.y * 0.7)));
+      pool = (main * c1 + warm * 1.35 * c2) * uLast.w;
     }
-    col = alb * E * occ * (1.0 - line);
+    // (once the interior has gone dark the pool lies whole where the link has gone: no unseen column's foot cuts it)
+    float gone = 1.0 - uGain;
+    if (kind < 1.5) col = alb * (E * occ + pool * mix(occ, 1.0, gone)) * (1.0 - line * (1.0 - 0.7 * gone));
+    else col = alb * E * occ * (1.0 - line) + pool * 0.29 * gone;
     col *= exp(-max(tHit - 24.0, 0.0) / 11.0);
   }
 
@@ -452,11 +541,7 @@ void main(){
 
   col = tone(col) + DARK;
   col = pow(max(col, 0.0), vec3(1.0 / 2.2));
-  // the door's edge: the jamb's own shade just inside it, the day beyond
-  if (uDoor.z > 0.5) {
-    float dIn = edge - css.x;
-    col *= 1.0 - 0.55 * exp(-max(dIn, 0.0) / 70.0);
-    col = mix(pow(day, vec3(1.0 / 2.2)), col, inside);
-  }
+  // the door's edge: the jamb's own shade just inside it
+  if (uDoor.z > 0.5) col *= 1.0 - 0.55 * exp(-max(edge - css.x, 0.0) / 70.0);
   o = vec4(col + dither, 1.0);
 }`;

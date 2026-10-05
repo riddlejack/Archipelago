@@ -15,6 +15,7 @@ import { shaftsGround } from './_shafts';
 import { climbGround } from './_climb';
 import { duomoGround } from './_duomo';
 import { streetGround } from './_street';
+import { colourGround } from './_colour';
 
 export { PASSAGE_SCREENS as LIGHTS_SCREENS } from './_candles';
 
@@ -57,6 +58,7 @@ const GROUNDS: Record<string, LightGround> = {
   climb: climbGround, // between the two shells: the dome in section and the climb, after the dome's rows (laid over the light inside the dome)
   florence: duomoGround, // with its passage out of 21 April's still dark, the Duomo from the bell tower, and the marble wall behind the rows
   street: streetGround, // the way in from the wall's foot and the four grounds seen looking down, on a sheet of its own in the page
+  elsewhere: colourGround, // with the way in from the street's gravel, the Sagrada Família's coloured light on a floor, and the room's ending
 };
 
 const mounted: LightHandle[] = [];

@@ -480,24 +480,26 @@ export function mountStreet(host: HTMLElement, opts: StreetOptions): StreetHandl
  * THE STREET IN THE ROOM (_light.ts). The page gives it: the way in's track ([data-hc-passage="street"], the #street
  * section, STREET_WAY screens, with the title in it); the three stretches of open ground the surfaces change in
  * ([data-street-gap="rome|florence|vienna"], at the head of those sections); and, after #vienna, the room's own gap
- * before the next section (a PLACEHOLDER until the next part's ground is mounted).
+ * before the next section (the track of the passage into Elsewhere, _colour.ts).
  *
  * The sheet the surfaces are painted into is made here and laid in the page's own flow, under the street's sections
- * and the rail, from the top of the way in to the foot of that last gap (it scrolls with the page; only the light is
+ * and the rail, from the top of the way in to one screen into that last gap (it scrolls with the page; only the light is
  * pinned). The street's sections are light sections; the rail's inks are set here for as long as the sheet is under
  * the rail (data-hc-street on the room: dark on paving, grass and gravel, light on the river after dusk), each
  * change made once, as the dusk falls or lifts.
  *
- * The end. When the last gap's top has all but reached the top of the window (the window is then gravel alone,
- * and the next section about to come into it), the sheet fades on its own clock, in 0.7 s, to the room's dark, which the room has already turned to
- * under it (this sets the gap's data-swap); at the half the rail's inks are given back to the room, which has them
- * light. Scrolling back, the same the other way.
+ * The end. The gravel goes on under its cloud for the last gap's first screen while the next scene's dark closes
+ * over it from the rail's side (_colour.ts: its box lies over this sheet, cut at a door's edge, and takes the rail's
+ * inks as the edge crosses the rail). When the gap's top reaches the top of the window that scene covers the window:
+ * the sheet is hidden under it at once (END_S is 0: nothing is seen to change), the light's loop stops, and the
+ * rail's inks are no longer set here. The room turns its own ground to the dark a little later, under that scene
+ * (this sets the gap's data-swap). Scrolling back, the same the other way.
  *
  * One scene at a time: the street's light waits (it is drawn where the page is, and no loop runs) until Florence's
  * wall above has faded and its scene is idle, and once the sheet has faded out.
  */
 const WAY_RUN = 0.62;
-const END_S = 0.7;
+const END_S = 0;
 const END_SWAP = 0.2;
 
 export function streetGround(ctx: LightContext): LightHandle {
@@ -526,7 +528,7 @@ export function streetGround(ctx: LightContext): LightHandle {
   let geo = { top: 0, bottom: 1, footTop: 0, quay: 0, bank: 0, path: 0, lastPhoto: 0, vh: 1, key: '' };
   const read = (): boolean => {
     const sc = ctx.doc(scroll), w = ctx.doc(way);
-    const bottom = foot ? ctx.doc(foot).bottom : ctx.doc(lastSec).bottom;
+    const bottom = foot ? Math.min(ctx.doc(foot).bottom, ctx.doc(foot).top + window.innerHeight) : ctx.doc(lastSec).bottom;
     const edge = (el: HTMLElement, k: number) => { const r = ctx.doc(el); return r.top + k * (r.bottom - r.top) - w.top; };
     const shots = ctx.photos('vienna');
     const width = document.documentElement.clientWidth;
@@ -551,7 +553,7 @@ export function streetGround(ctx: LightContext): LightHandle {
   let endLast = 0;
   let dusk: 'dark' | 'light' = 'dark';
   const smoothV = (v: number) => v * v * (3 - 2 * v);
-  const endTarget = () => (window.scrollY > Math.max(geo.lastPhoto, geo.footTop - 0.04 * geo.vh) ? 1 : 0);
+  const endTarget = () => (foot ? (window.scrollY >= geo.footTop ? 1 : 0) : window.scrollY > geo.lastPhoto ? 1 : 0);
   const setInks = () => {
     const want = !inView() || smoothV(endV) >= 0.5 ? '' : dusk;
     if ((room.dataset.hcStreet ?? '') !== want) {
@@ -581,7 +583,7 @@ export function streetGround(ctx: LightContext): LightHandle {
   let first = true;
   const syncEnd = () => {
     const target = endTarget();
-    if (first || reduced) {
+    if (first || reduced || END_S <= 0) {
       first = false;
       endV = target;
       showEnd();

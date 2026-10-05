@@ -9,7 +9,9 @@
 // second: out of the church to the Western Wall, in the gap before #western-wall (the `wall` slot), where the room
 // changes to its dark inks under the passage's glare; the Wall and Palm Sunday are light sections (_room.ts). The
 // fourth: the way in from the square to the light inside St Peter's dome, in the gap before #st-peters-dome (the
-// `shafts` slot), where the room changes back to its light inks as the dark closes at the door.
+// `shafts` slot), where the room changes back to its light inks as the dark closes at the door. The last: the passage
+// "Coloured light" in the gap before #elsewhere (the `colour` slot), a band of its floor between Elsewhere's rows, and
+// the room's ending after them (the `ending` slot), with the link to the next room.
 import Room from '../../../components/room/Room.astro';
 import { initialAmbient, visitDates } from '../../../components/room/room';
 import { oklchToHex } from '../../../lib/ambient';
@@ -24,6 +26,7 @@ import { DUOMO_FIRST, TOWER } from './_duomo';
 import { windWords } from './_palms-wind';
 import { sunOf, sunTable } from './_sun-table';
 import { STREET_DATED, STREET_GAPS, STREET_WAY } from './_street';
+import { COLOUR_ENDING, COLOUR_FRAMES, NEXT_ROOM_HREF, NEXT_ROOM_TITLE } from './_colour';
 
 const room = holyCitiesRoom();
 // Only the room's own photographs reach the room (its trips hold many more; the held one stays out of the payload too).
@@ -92,6 +95,12 @@ const streetDays = streetRows.map((r) => r.date).sort();
 const streetSpan = `${MONTHS[Number(streetDays[0].slice(5, 7)) - 1]} to ${MONTHS[Number(streetDays[streetDays.length - 1].slice(5, 7)) - 1]} ${streetDays[0].slice(0, 4)}`;
 const floDays = streetRows.filter((r) => r.section === 'florence-street').map((r) => r.date).sort();
 const floLine = `${Number(floDays[0].slice(8))} to ${Number(floDays[floDays.length - 1].slice(8))} ${MONTHS[Number(floDays[0].slice(5, 7)) - 1]} ${floDays[0].slice(0, 4)}`;
+// Coloured light: the day and place its title says, and the minute it is first lit for, from the two frames themselves.
+const colourFrames = Object.keys(COLOUR_FRAMES).map((id) => photos.find((p) => p.id === id)!);
+const colourDay = colourFrames[0].time.corrected_local.slice(0, 10);
+if (colourFrames.some((p) => p.time.corrected_local.slice(0, 10) !== colourDay || p.place !== colourFrames[0].place)) throw new Error('holy cities: the two Sagrada Família frames no longer share a day and a place');
+const colourKicker = `${Number(colourDay.slice(8))} ${MONTHS[Number(colourDay.slice(5, 7)) - 1]} ${colourDay.slice(0, 4)} · ${colourFrames[0].place}`;
+const colourMinute = photos.find((p) => p.id === PHOTO.sagradaLight)!.time.corrected_local.slice(11, 16).replace(/^0/, '');
 // A part with no rows of its own is its divider alone: it closes up onto its first section's sub-label.
 const heads = ROWS.filter((p) => p.rows.length === 0 && p.sections.length > 0).map((p) => `#${p.anchor}`);
 const headCss = heads.length ? `.room[data-room='holy-cities'] :is(${heads.join(', ')}){padding-bottom:0}` : '';
@@ -219,6 +228,26 @@ const dev = import.meta.env.DEV;
         <p class="hc-open__dated" style={`top:${STREET_DATED * 100}%`}>Back to February: Florence, {floLine}</p>
       </div>
       <div slot="to-vienna" class="hc-open" data-street-gap="vienna" style={`height:${STREET_GAPS.vienna * 100}vh`} aria-hidden="true"></div>
+      {/* Coloured light (the scene: _colour.ts through _light.ts): the passage is the gap before #elsewhere, a door's
+          edge closing over the street's gravel onto the Sagrada Família's floor; its title is pinned on the dark floor
+          beside the rail. Light ink straight on the floor; nothing behind it. The section keeps its own small label
+          over the first row. */}
+      <div slot="colour" class="hc-title hc-title--colour" data-announce data-hc-title style="--pt-k:0">
+        <p class="hc-title__kicker">{colourKicker}{local && <span class="hc-title__draft">Draft</span>}</p>
+        <h2 class="hc-title__heading">Coloured light</h2>
+        <p class="hc-title__line">This light is drawn live in JavaScript in the colours of my two photographs of it, falling from the side the sun was on at {colourMinute} that day.</p>
+        <p class="hc-title__line">Move the pointer: the light leans toward it, the dust stirs, and the stone brightens where it rests. Click a dark part of the floor to light a candle.</p>
+      </div>
+      {/* The floor seen whole, between Elsewhere's two rows: a band of the ground alone (_room.ts BANDS). */}
+      <div slot="floor" class="hc-band" data-hc-band="floor" aria-hidden="true"></div>
+      {/* The ending (_colour.ts): its track after the last row, the sun going down on the floor to one last pool, and
+          in that pool the link to the next room. */}
+      <div slot="ending" class="hc-ending" data-hc-ending data-slot="ending" style={`height:${COLOUR_ENDING * 100}vh`}>
+        <a class="hc-next" href={NEXT_ROOM_HREF} data-colour-next>
+          <span class="hc-next__kicker">Next room</span>
+          <span class="hc-next__title">{NEXT_ROOM_TITLE}</span>
+        </a>
+      </div>
       {/* The brief's slots, named and empty: nothing is mounted in them until Jack approves stills. */}
       <div slot="door" class="hc-slot" data-slot="door" aria-hidden="true"></div>
       <div slot="square" class="hc-slot" data-slot="square" aria-hidden="true"></div>
@@ -500,18 +529,92 @@ const dev = import.meta.env.DEV;
       left: 16px;
     }
   }
-  /* The palms', the Duomo's and the street's titles come and go on their own clock, whole or not at all (--pt-k is 0 or 1). */
-  .room[data-room='holy-cities'] :is(.hc-title--palms, .hc-title--duomo, .hc-title--street) {
+  /* Coloured light: the title on the dark floor beside the rail, in a narrow column the sun's light is kept out of. */
+  .room[data-room='holy-cities'] .hc-title--colour {
+    top: clamp(40px, 8vh, 104px);
+    max-width: min(372px, 18.6vw);
+    color: #f3efe7;
+  }
+  .room[data-room='holy-cities'] .hc-title--colour .hc-title__heading {
+    font-size: clamp(38px, 3.5vw, 70px);
+    line-height: 1.02;
+  }
+  .room[data-room='holy-cities'] .hc-title--colour .hc-title__line {
+    font-weight: 500;
+    font-size: clamp(16px, 1.02vw, 20px);
+  }
+  @media (max-width: 959px) {
+    .room[data-room='holy-cities'] .hc-title.hc-title--colour {
+      max-width: 78vw;
+    }
+  }
+  /* The ending: its track is empty but for the link to the next room, pinned where the last pool of light lies
+
+     Light ink straight on the pool's deep red; the link comes whole or not at all, and is always in the tab order
+     (_colour.ts brings the page to it when the keyboard reaches it early). */
+  .room[data-room='holy-cities'] .visit > .hc-ending {
+    display: block;
+    margin: 0;
+  }
+  .room[data-room='holy-cities'] .hc-next {
+    position: sticky;
+    top: 58vh;
+    display: block;
+    width: max-content;
+    margin-left: clamp(24px, 30vw, 620px);
+    padding: 14px 6px;
+    text-decoration: none;
+    color: #f6f2ea;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 500ms ease, color 300ms ease;
+  }
+  .room[data-room='holy-cities'] .hc-next[data-live] {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .room[data-room='holy-cities'] .hc-next__kicker {
+    display: block;
+    margin: 0 0 6px;
+    font: 600 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .room[data-room='holy-cities'] .hc-next__title {
+    display: block;
+    font: 400 clamp(28px, 2vw, 40px) / 1.1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    border-bottom: 1px solid transparent;
+  }
+  .room[data-room='holy-cities'] .hc-next:hover .hc-next__title,
+  .room[data-room='holy-cities'] .hc-next:focus-visible .hc-next__title {
+    border-bottom-color: currentColor;
+  }
+  .room[data-room='holy-cities'] .hc-next:focus-visible {
+    outline: 2px solid #f6f2ea;
+    outline-offset: 8px;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='holy-cities'] .hc-next {
+      margin-left: 16px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .room[data-room='holy-cities'] .hc-next {
+      transition: none;
+    }
+  }
+  /* The palms', the Duomo's, the street's and the coloured light's titles come and go on their own clock, whole or not at all (--pt-k is 0 or 1). */
+  .room[data-room='holy-cities'] :is(.hc-title--palms, .hc-title--duomo, .hc-title--street, .hc-title--colour) {
     visibility: hidden;
     transition: opacity 380ms ease, visibility 0s linear 380ms;
   }
-  .room[data-room='holy-cities'] :is(.hc-title--palms, .hc-title--duomo, .hc-title--street)[data-live] {
+  .room[data-room='holy-cities'] :is(.hc-title--palms, .hc-title--duomo, .hc-title--street, .hc-title--colour)[data-live] {
     visibility: visible;
     transition: opacity 380ms ease, visibility 0s;
   }
   @media (prefers-reduced-motion: reduce) {
-    .room[data-room='holy-cities'] :is(.hc-title--palms, .hc-title--duomo),
-    .room[data-room='holy-cities'] :is(.hc-title--palms, .hc-title--duomo, .hc-title--street)[data-live] {
+    .room[data-room='holy-cities'] :is(.hc-title--palms, .hc-title--duomo, .hc-title--colour),
+    .room[data-room='holy-cities'] :is(.hc-title--palms, .hc-title--duomo, .hc-title--street, .hc-title--colour)[data-live] {
       transition: none;
     }
   }
@@ -542,6 +645,13 @@ const dev = import.meta.env.DEV;
     --accent: #2b1d0b !important;
   }
   .room[data-room='holy-cities'][data-ink][data-hc-street='light'] {
+    --ink: #f1ede5 !important;
+    --ink-muted: #e6e1d7 !important;
+    --accent: #ecdcb6 !important;
+  }
+  /* On the coloured light's floor (_colour.ts sets the attribute once the door's edge has crossed the rail, and it
+     stays to the end of the page) the inks are light, whatever the sheet above or the room's own ground says. */
+  .room[data-room='holy-cities'][data-ink][data-hc-colour][data-hc-colour] {
     --ink: #f1ede5 !important;
     --ink-muted: #e6e1d7 !important;
     --accent: #ecdcb6 !important;

@@ -8,6 +8,7 @@
 //   dome    after the dome rows (after the photographs, never before)
 //   climb   after the dome rows too: the track of the climb between the two shells (_climb.ts)
 //   duomo   after the Florence rows
+//   ending  after Elsewhere's rows: the track of the room's ending, with the link to the next room (_colour.ts)
 // The street (_street.ts): its way in and title are the #street section (`street-way`); a band of open ground in
 // the Old City and in Florence (BANDS); a stretch of open ground at the head of Rome, Florence and Vienna, where the
 // surface changes (OPEN_BEFORE).
@@ -275,7 +276,7 @@ export const ROWS: readonly Part[] = [
 // --- the room the page shows ------------------------------------------------------------------------------------
 
 /** The brief's slots and the section each one closes. Empty, of no height, until Jack approves stills. */
-export const SLOTS = { door: 'holy-sepulchre', square: 'palm-sunday', dome: 'st-peters-dome', climb: 'st-peters-dome', duomo: 'florence' } as const;
+export const SLOTS = { door: 'holy-sepulchre', square: 'palm-sunday', dome: 'st-peters-dome', climb: 'st-peters-dome', duomo: 'florence', ending: 'elsewhere' } as const;
 
 /** The note beside a camera frame's time (the brief, "Time and place"): never "confirmed", never "unconfirmed". */
 export const CAMERA_CLOCK = 'camera clock, corrected from phone metadata';
@@ -308,6 +309,7 @@ export const BANDS: Readonly<Record<string, readonly { after: PhotoName; name: s
   florence: [{ after: 'coupleInCage', name: 'lantern' }], // the lantern seen nearer, between Florence's two rows (_duomo.ts)
   'old-city': [{ after: 'twoMenAtStall', name: 'lane' }], // the lane's paving under its slats of sun, after the first row (_street.ts)
   'florence-street': [{ after: 'twoMenOnGrass', name: 'grass' }], // the grass under the bare trees' shadows, between its two rows
+  elsewhere: [{ after: 'palmaCathedral', name: 'floor' }], // the Sagrada Família's coloured light on the floor, between Elsewhere's two rows (_colour.ts)
 };
 /** A stretch of open ground at the head of a section, before its label: where the street's surface changes on the
  *  way to that place (the slot is filled in _HolyCities.astro; the heights are _street.ts's STREET_GAPS). */
@@ -353,12 +355,13 @@ const LIGHT = new Set(['western-wall', 'vatican', 'palm-sunday', 'florence', 'st
  * Florence is a light section and the room changes to its dark inks once, as the daylight reaches the rail
  * (_duomo.ts sets the gap's data-swap). The street (_street.ts) is light sections throughout, on a sheet of its own
  * that sets the rail's inks while it is under the rail (light on the river after dusk); there is no gap before it
- * (its way in, the #street section, begins at the foot of Florence's wall). Before Elsewhere: a plain screen, a
- * PLACEHOLDER until that part's ground is mounted, in which the street's gravel fades to the room's dark and the
- * inks turn light once (_street.ts sets the gap's data-swap).
+ * (its way in, the #street section, begins at the foot of Florence's wall). Before Elsewhere: the passage "Coloured
+ * light", 3 screens (_colour.ts's timeline, COLOUR_SCREENS), with its title in it (the `colour` slot): a door's edge
+ * closes over the street's gravel and the inks turn light once as it crosses the rail (_colour.ts; the room's own
+ * ground turns under that scene, where _street.ts sets the gap's data-swap).
  */
-const GAP_VH: Record<string, number> = { threshold: 0, 'western-wall': 340, 'st-peters-dome': 375, florence: 500, elsewhere: 100 };
-const GAP_SLOT: Record<string, string> = { 'western-wall': 'wall', 'st-peters-dome': 'shafts', florence: 'duomo-pass' };
+const GAP_VH: Record<string, number> = { threshold: 0, 'western-wall': 340, 'st-peters-dome': 375, florence: 500, elsewhere: 300 };
+const GAP_SLOT: Record<string, string> = { 'western-wall': 'wall', 'st-peters-dome': 'shafts', florence: 'duomo-pass', elsewhere: 'colour' };
 const ground = (id: string): Pick<RoomSection, 'ground' | 'groundColor' | 'gap'> => ({
   ground: LIGHT.has(id) ? 'light' : 'dark',
   ...(ON_BLACK.has(id) ? { groundColor: BLACK } : {}),

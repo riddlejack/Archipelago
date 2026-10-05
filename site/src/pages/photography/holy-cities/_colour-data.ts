@@ -57,8 +57,9 @@
 //
 // ESTIMATED (not sourced): where the viewer stands and the eye's height; the windows' tracery (lancets with round
 // heads, round lights and a rose of petals in each bay, in two tiers, after what IMG_1223 shows; their sizes and
-// heights); which glass is which colour bay by bay (the gradient red at the foot to green at the head is IMG_1223's
-// and IMG_1191's; the booklet gives only "bluer" and "more orangey"); the columns' diameters, the six points given to
+// heights); which piece of glass is which colour (each leaded piece is given one of the frames' colours, the foot of a
+// window leaning red and its head yellow and green as IMG_1223 and IMG_1191 show, with a few blue and green pieces
+// among them as IMG_1223 has; the booklet gives only "bluer" and "more orangey"); the pieces' size and shape; the columns' diameters, the six points given to
 // the side naves' row, how fast the two twists part, the shape of the base above its sourced height; the floor's
 // slabs and joints; how soft the light's edges are; the dust; the sun's fast clock (it swings four minutes either side
 // of the frame's minute in a minute and a half); the candle. Light through the Glory façade's own windows, which the
@@ -110,9 +111,22 @@ export const COOL: readonly (readonly [number, RGB])[] = [
   [0.78, [25, 226, 181]], // IMG_1223, the roses' cyan
   [1.0, [47, 231, 82]], // IMG_1223, green
 ];
+/** The leaded pieces, one colour each (_colour-glsl.ts picks them piece by piece): `main` from a window's foot to its
+ *  head, and `flecks`, the few pieces of the other side's colours ([share of the pieces up to which it is picked,
+ *  colour]). In IMG_1223 one Passion-side lancet holds red, orange, yellow, green and blue pieces side by side; the
+ *  colours are the stops above (the same sampling); how many pieces are which is estimated by eye from that frame. */
+export const PANES_WARM = {
+  main: [WARM[0][1], WARM[1][1], WARM[2][1], WARM[3][1], WARM[4][1]] as readonly RGB[],
+  flecks: [[0.045, COOL[1][1]], [0.13, WARM[5][1]]] as readonly (readonly [number, RGB])[], // blue, then the roses' green
+} as const;
+export const PANES_COOL = {
+  main: [COOL[0][1], COOL[1][1], COOL[2][1], COOL[3][1], COOL[4][1]] as readonly RGB[],
+  flecks: [[0.05, WARM[3][1]], [0.09, WARM[4][1]]] as readonly (readonly [number, RGB])[], // yellow, then yellow-green
+} as const;
 /** The stone: IMG_1191's unlit grey (116 116 111, its paler fifth 141 142 138). */
 export const STONE = { column: [141, 142, 138] as RGB, floor: [106, 106, 100] as RGB } as const;
-/** The pale neutral ground the lab page stands on above the passage (a stand-in for the street's last ground). */
+/** The pale neutral ground the lab page stands on above the passage (a stand-in for the street's last ground; the
+ *  lab page's own background, not drawn by the scene). */
 export const DAYLIGHT: RGB = [226, 224, 217];
 /** The room's dark, which the ending fades to. */
 export const DARK: RGB = [9, 8, 7];

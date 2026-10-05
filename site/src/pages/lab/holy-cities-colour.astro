@@ -76,14 +76,14 @@ const minute = clock('barcelona-20250310-001');
       .ending { position: relative; }
       .next-track { position: absolute; inset: 0; pointer-events: none; }
       .next {
-        position: sticky; top: 58vh; display: block; width: max-content; margin-left: clamp(24px, 21vw, 420px); padding: 14px 6px;
+        position: sticky; top: 58vh; display: block; width: max-content; margin-left: clamp(24px, 30vw, 620px); padding: 14px 6px;
         pointer-events: auto; text-decoration: none; color: #f3efe7;
         opacity: 0; visibility: hidden; transition: opacity 700ms ease, visibility 0s linear 700ms, color 300ms ease;
       }
       .next[data-live] { opacity: 1; visibility: visible; transition: opacity 700ms ease, visibility 0s, color 300ms ease; }
       .next__kicker { display: block; margin: 0 0 6px; font: 600 11px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; }
       .next__title { display: block; font: 400 clamp(26px, 1.9vw, 38px)/1.1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; border-bottom: 1px solid transparent; }
-      .next:hover, .next:focus-visible { color: #ffd9a8; }
+      .next:focus-visible { outline: 2px solid #f6f2ea; outline-offset: 8px; }
       .next:hover .next__title, .next:focus-visible .next__title { border-bottom-color: currentColor; }
       .colophon { box-sizing: border-box; min-height: 70vh; padding: 28px 24px 56px; color: #a8a39a; font: 400 12px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif; }
       .colophon p { margin: 0 0 10px; max-width: 88ch; }
@@ -145,7 +145,7 @@ const minute = clock('barcelona-20250310-001');
       </div>
     </main>
     <script>
-      import { mountColour, COLOUR_SCREENS, COLOUR_TITLE, COLOUR_LINK_AT } from '../photography/holy-cities/_colour';
+      import { mountColour, COLOUR_SCREENS, COLOUR_TITLE, COLOUR_LINK_AT, COLOUR_LAST_AT } from '../photography/holy-cities/_colour';
 
       const host = document.querySelector<HTMLElement>('[data-colour-ground]')!;
       const pass = document.querySelector<HTMLElement>('.pass')!;
@@ -191,7 +191,7 @@ const minute = clock('barcelona-20250310-001');
         ending: end,
         photo,
         clear: () => [...images, ...texts].map(box).filter((r) => r.bottom > -40 && r.top < innerHeight + 40 && r.right > r.left),
-        link: () => (next.hasAttribute('data-live') || end() > COLOUR_LINK_AT - 0.12 ? box(next) : null),
+        link: () => (end() > COLOUR_LAST_AT - 0.05 ? box(next) : null),
         rail: () => rail.getBoundingClientRect().width,
         onInks: (inks) => { document.body.dataset.inks = inks; },
         feedGovernor: true,
