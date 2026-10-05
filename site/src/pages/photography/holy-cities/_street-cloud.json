@@ -1,0 +1,376 @@
+{
+ "source": "Open-Meteo Historical Weather API (ERA5 reanalysis; modelled, not measured), https://open-meteo.com/en/docs/historical-weather-api",
+ "read": "2026-10-04",
+ "units": {
+  "cloud": "percent",
+  "precipitation": "mm",
+  "wind": "mph",
+  "direction": "degrees the wind blows from",
+  "shortwave": "W/m2"
+ },
+ "records": {
+  "vienna-2025-03-31": {
+   "request": "https://archive-api.open-meteo.com/v1/archive?latitude=48.19&longitude=16.38&start_date=2025-03-31&end_date=2025-03-31&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,wind_speed_10m,wind_direction_10m,shortwave_radiation&models=era5&wind_speed_unit=mph&timezone=Europe%2FVienna",
+   "grid": {
+    "latitude": 48.25,
+    "longitude": 16.5,
+    "elevation_m": 199.0
+   },
+   "timezone": "Europe/Vienna",
+   "hours": [
+    {
+     "time": "2025-03-31T12:00",
+     "cloud": 77,
+     "low": 67,
+     "mid": 44,
+     "high": 15,
+     "precipitation": 0.1,
+     "wind": 12.8,
+     "direction": 325,
+     "shortwave": 505.0
+    },
+    {
+     "time": "2025-03-31T13:00",
+     "cloud": 65,
+     "low": 45,
+     "mid": 39,
+     "high": 24,
+     "precipitation": 0.2,
+     "wind": 12.8,
+     "direction": 327,
+     "shortwave": 642.0
+    },
+    {
+     "time": "2025-03-31T14:00",
+     "cloud": 64,
+     "low": 36,
+     "mid": 8,
+     "high": 41,
+     "precipitation": 0.2,
+     "wind": 12.8,
+     "direction": 328,
+     "shortwave": 644.0
+    },
+    {
+     "time": "2025-03-31T15:00",
+     "cloud": 55,
+     "low": 28,
+     "mid": 2,
+     "high": 42,
+     "precipitation": 0.2,
+     "wind": 13.1,
+     "direction": 331,
+     "shortwave": 567.0
+    },
+    {
+     "time": "2025-03-31T16:00",
+     "cloud": 47,
+     "low": 20,
+     "mid": 15,
+     "high": 32,
+     "precipitation": 1.4,
+     "wind": 13.0,
+     "direction": 332,
+     "shortwave": 472.0
+    },
+    {
+     "time": "2025-03-31T17:00",
+     "cloud": 80,
+     "low": 27,
+     "mid": 77,
+     "high": 47,
+     "precipitation": 0.1,
+     "wind": 14.7,
+     "direction": 337,
+     "shortwave": 312.0
+    },
+    {
+     "time": "2025-03-31T18:00",
+     "cloud": 72,
+     "low": 27,
+     "mid": 63,
+     "high": 30,
+     "precipitation": 0.2,
+     "wind": 12.9,
+     "direction": 336,
+     "shortwave": 187.0
+    }
+   ]
+  },
+  "vienna-2025-02-03": {
+   "request": "https://archive-api.open-meteo.com/v1/archive?latitude=48.21&longitude=16.37&start_date=2025-02-03&end_date=2025-02-03&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,wind_speed_10m,wind_direction_10m,shortwave_radiation&models=era5&wind_speed_unit=mph&timezone=Europe%2FVienna",
+   "grid": {
+    "latitude": 48.25,
+    "longitude": 16.25,
+    "elevation_m": 194.0
+   },
+   "timezone": "Europe/Vienna",
+   "hours": [
+    {
+     "time": "2025-02-03T10:00",
+     "cloud": 2,
+     "low": 2,
+     "mid": 1,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 4.0,
+     "direction": 312,
+     "shortwave": 112.0
+    },
+    {
+     "time": "2025-02-03T11:00",
+     "cloud": 2,
+     "low": 2,
+     "mid": 1,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 4.0,
+     "direction": 331,
+     "shortwave": 236.0
+    },
+    {
+     "time": "2025-02-03T12:00",
+     "cloud": 2,
+     "low": 2,
+     "mid": 1,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 4.5,
+     "direction": 337,
+     "shortwave": 335.0
+    },
+    {
+     "time": "2025-02-03T13:00",
+     "cloud": 2,
+     "low": 2,
+     "mid": 2,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 5.2,
+     "direction": 345,
+     "shortwave": 395.0
+    },
+    {
+     "time": "2025-02-03T14:00",
+     "cloud": 8,
+     "low": 8,
+     "mid": 0,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 4.6,
+     "direction": 347,
+     "shortwave": 391.0
+    }
+   ]
+  },
+  "jerusalem-2025-02-07-to-09": {
+   "request": "https://archive-api.open-meteo.com/v1/archive?latitude=31.78&longitude=35.23&start_date=2025-02-07&end_date=2025-02-09&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,wind_speed_10m,wind_direction_10m,shortwave_radiation&models=era5&wind_speed_unit=mph&timezone=Asia%2FJerusalem",
+   "grid": {
+    "latitude": 31.75,
+    "longitude": 35.25,
+    "elevation_m": 764.0
+   },
+   "timezone": "Asia/Jerusalem",
+   "hours": [
+    {
+     "time": "2025-02-07T09:00",
+     "cloud": 68,
+     "low": 55,
+     "mid": 63,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 5.9,
+     "direction": 254,
+     "shortwave": 124.0
+    },
+    {
+     "time": "2025-02-07T10:00",
+     "cloud": 76,
+     "low": 67,
+     "mid": 73,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 7.0,
+     "direction": 265,
+     "shortwave": 211.0
+    },
+    {
+     "time": "2025-02-07T11:00",
+     "cloud": 81,
+     "low": 77,
+     "mid": 71,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 9.6,
+     "direction": 276,
+     "shortwave": 342.0
+    },
+    {
+     "time": "2025-02-07T12:00",
+     "cloud": 84,
+     "low": 77,
+     "mid": 79,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 10.3,
+     "direction": 280,
+     "shortwave": 424.0
+    },
+    {
+     "time": "2025-02-07T13:00",
+     "cloud": 60,
+     "low": 47,
+     "mid": 58,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 10.3,
+     "direction": 278,
+     "shortwave": 424.0
+    },
+    {
+     "time": "2025-02-07T14:00",
+     "cloud": 90,
+     "low": 69,
+     "mid": 85,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 11.7,
+     "direction": 274,
+     "shortwave": 369.0
+    },
+    {
+     "time": "2025-02-07T15:00",
+     "cloud": 83,
+     "low": 63,
+     "mid": 77,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 12.9,
+     "direction": 275,
+     "shortwave": 343.0
+    },
+    {
+     "time": "2025-02-08T09:00",
+     "cloud": 17,
+     "low": 15,
+     "mid": 10,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 2.9,
+     "direction": 270,
+     "shortwave": 159.0
+    },
+    {
+     "time": "2025-02-08T10:00",
+     "cloud": 16,
+     "low": 13,
+     "mid": 9,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 2.6,
+     "direction": 304,
+     "shortwave": 346.0
+    },
+    {
+     "time": "2025-02-08T11:00",
+     "cloud": 47,
+     "low": 46,
+     "mid": 17,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 4.9,
+     "direction": 323,
+     "shortwave": 474.0
+    },
+    {
+     "time": "2025-02-08T12:00",
+     "cloud": 92,
+     "low": 92,
+     "mid": 59,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 6.8,
+     "direction": 328,
+     "shortwave": 573.0
+    },
+    {
+     "time": "2025-02-08T13:00",
+     "cloud": 77,
+     "low": 75,
+     "mid": 26,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 5.4,
+     "direction": 355,
+     "shortwave": 358.0
+    },
+    {
+     "time": "2025-02-08T14:00",
+     "cloud": 60,
+     "low": 60,
+     "mid": 11,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 4.0,
+     "direction": 344,
+     "shortwave": 386.0
+    },
+    {
+     "time": "2025-02-08T15:00",
+     "cloud": 49,
+     "low": 49,
+     "mid": 14,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 4.8,
+     "direction": 319,
+     "shortwave": 279.0
+    },
+    {
+     "time": "2025-02-09T09:00",
+     "cloud": 61,
+     "low": 20,
+     "mid": 60,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 5.1,
+     "direction": 244,
+     "shortwave": 96.0
+    },
+    {
+     "time": "2025-02-09T10:00",
+     "cloud": 63,
+     "low": 23,
+     "mid": 61,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 4.8,
+     "direction": 233,
+     "shortwave": 232.0
+    },
+    {
+     "time": "2025-02-09T11:00",
+     "cloud": 42,
+     "low": 18,
+     "mid": 40,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 4.4,
+     "direction": 228,
+     "shortwave": 390.0
+    },
+    {
+     "time": "2025-02-09T12:00",
+     "cloud": 30,
+     "low": 6,
+     "mid": 30,
+     "high": 0,
+     "precipitation": 0.0,
+     "wind": 4.5,
+     "direction": 226,
+     "shortwave": 557.0
+    }
+   ]
+  }
+ }
+}
