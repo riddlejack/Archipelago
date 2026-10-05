@@ -50,7 +50,7 @@
 // the ending's sun, ?beam=<0..1> pins the beam's turn, ?tier=<0..4>, ?still, ?perf, ?debug=1 (flat) / 2 (slopes) /
 // 3 (the simulated water's slope alone) / 4 (its height field, walls dark).
 
-import { VS, FS, LUT_COLS, MAX_RECTS, MAX_CALM, WORD_KNEE, WORD_TOP } from './_sand-to-sea-sea-glsl';
+import { VS, FS, LUT_COLS, MAX_RECTS, MAX_CALM, WORD_KNEE, WORD_TOP, WAVE_N } from './_sand-to-sea-sea-glsl';
 import { createWaterSim, type WaterSim } from '../../components/room/water-sim';
 import record from './_sand-to-sea-sea-record.json';
 import { governor } from '../../components/room/governor';
@@ -311,7 +311,7 @@ export interface SeaOptions {
  *  window ten seconds on. */
 export const SEA_WATER = { cell: 5, gravity: 300, damping: 0.1, viscosity: 0.003, radius: 10, rest: 28 };
 /** the pointer's furrow and a stone: radius (px) and depth; and how much of the simulated slope the sea shows */
-const WAKE = { radius: 8, depth: 0.9 }, STONE = { radius: 9, depth: 12 }, SIM_SHOWN = 6;
+const WAKE = { radius: 8, depth: 0.9 }, STONE = { radius: 9, depth: 12 }, SIM_SHOWN = 5;
 export interface SeaHandle {
   setVisible(v: boolean): void;
   update(): void;
@@ -354,6 +354,82 @@ function bakeNoise(): Uint8Array {
     const sd = Math.sqrt(m2 / (N * N) - m * m);
     for (let i = 0; i < N * N; i++) out[i * 4 + c] = Math.round(Math.min(1, Math.max(0, 0.5 + ((a[i] - m) / sd) * 0.17)) * 255);
   }
+  return out;
+}
+
+/** The short waves, baked once: a random sea with a continuous directional spectrum on a tile of WAVE_N texels that
+ *  repeats without a seam. Every wave the tile can hold between 10 and 90 texels long is in it, heading within a
+ *  quarter turn of downwind (+x; the long ones nearly straight down it, the short ones spread wide), each with its
+ *  own random phase, their heights falling as k^-2.6 past the peak at 34 texels: the slopes are smooth and mostly
+ *  long, and what fine detail there is is low. RG: slope downwind and across; B: height; each in units of its rms
+ *  (0.5 is zero, 1/9 a unit). An inverse FFT of the spectrum. */
+function bakeWaves(): Uint8Array {
+  const N = WAVE_N, M = N * N;
+  let sd = 0x9e3779b9;
+  const rnd = () => { sd ^= sd << 13; sd ^= sd >>> 17; sd ^= sd << 5; return ((sd >>> 0) + 0.5) / 4294967296; };
+  const gauss = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
+  const hr = new Float64Array(M), hi = new Float64Array(M);
+  const kp = (2 * Math.PI) / 34, kc = (2 * Math.PI) / 10;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const fx = i < N / 2 ? i : i - N, fy = j < N / 2 ? j : j - N;
+    const kx = (2 * Math.PI * fx) / N, ky = (2 * Math.PI * fy) / N, k = Math.hypot(kx, ky);
+    if (k === 0 || kx <= 0) continue;
+    const c = kx / k;
+    // (the long waves hold close to the wind, the short ones spread)
+    const n = 1.5 + 4.5 * Math.exp(-((k / (2.2 * kp)) ** 2));
+    const a = Math.pow(k, -2.6) * Math.exp(-((kp / k) ** 2) * 1.2) * Math.exp(-((k / kc) ** 4)) * Math.pow(c, n);
+    hr[j * N + i] = gauss() * a;
+    hi[j * N + i] = gauss() * a;
+  }
+  // an in-place radix-2 transform of one row or column
+  const fft = (re: Float64Array, im: Float64Array, off: number, step: number) => {
+    for (let i = 1, j = 0; i < N; i++) {
+      let bit = N >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) { const a = off + i * step, b = off + j * step; let t = re[a]; re[a] = re[b]; re[b] = t; t = im[a]; im[a] = im[b]; im[b] = t; }
+    }
+    for (let len = 2; len <= N; len <<= 1) {
+      const ang = (2 * Math.PI) / len, wr = Math.cos(ang), wi = Math.sin(ang);
+      for (let i = 0; i < N; i += len) {
+        let cr = 1, ci = 0;
+        for (let k = 0; k < len / 2; k++) {
+          const a = off + (i + k) * step, b = off + (i + k + len / 2) * step;
+          const xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr;
+          re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+          const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+        }
+      }
+    }
+  };
+  const field = (mul: (kx: number, ky: number) => [number, number]): Float64Array => {
+    const re = new Float64Array(M), im = new Float64Array(M);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const fx = i < N / 2 ? i : i - N, fy = j < N / 2 ? j : j - N;
+      const [mr, mi] = mul((2 * Math.PI * fx) / N, (2 * Math.PI * fy) / N), o = j * N + i;
+      re[o] = hr[o] * mr - hi[o] * mi; im[o] = hr[o] * mi + hi[o] * mr;
+    }
+    for (let j = 0; j < N; j++) fft(re, im, j * N, 1);
+    for (let i = 0; i < N; i++) fft(re, im, i, N);
+    let v = 0;
+    for (let o = 0; o < M; o++) v += re[o] * re[o];
+    const k = 1 / Math.sqrt(v / M);
+    for (let o = 0; o < M; o++) re[o] *= k;
+    return re;
+  };
+  const sx = field((kx) => [0, kx]), sy = field((_kx, ky) => [0, ky]), h = field(() => [1, 0]);
+  // (the two slopes keep their true proportion: together they are one unit)
+  let vx = 0, vy = 0;
+  const out = new Uint8Array(M * 4);
+  // the slope across the wind is smaller than the one along it by the spectrum's spread: measured from the fields'
+  // own spectra (both were normalised above, so put the proportion back)
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const fx = i < N / 2 ? i : i - N, fy = j < N / 2 ? j : j - N, o = j * N + i, p2 = hr[o] * hr[o] + hi[o] * hi[o];
+    vx += p2 * fx * fx; vy += p2 * fy * fy;
+  }
+  const tot = Math.sqrt(vx + vy), ax = Math.sqrt(vx) / tot, ay = Math.sqrt(vy) / tot;
+  const enc = (v: number) => Math.round(Math.min(1, Math.max(0, 0.5 + v / 9)) * 255);
+  for (let o = 0; o < M; o++) { out[o * 4] = enc(sx[o] * ax); out[o * 4 + 1] = enc(sy[o] * ay); out[o * 4 + 2] = enc(h[o]); out[o * 4 + 3] = 255; }
   return out;
 }
 
@@ -427,6 +503,17 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
   gl.bindTexture(gl.TEXTURE_2D, noiseTex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, NOISE, NOISE, 0, gl.RGBA, gl.UNSIGNED_BYTE, bakeNoise());
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+
+  const waveTex = gl.createTexture()!;
+  gl.bindTexture(gl.TEXTURE_2D, waveTex);
+  const bake0 = performance.now();
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, WAVE_N, WAVE_N, 0, gl.RGBA, gl.UNSIGNED_BYTE, bakeWaves());
+  const bakeMs = performance.now() - bake0;
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
@@ -544,6 +631,9 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
     gl!.activeTexture(gl!.TEXTURE1);
     gl!.bindTexture(gl!.TEXTURE_2D, lutTex);
     gl!.uniform1i(u('uLut'), 1);
+    gl!.activeTexture(gl!.TEXTURE3);
+    gl!.bindTexture(gl!.TEXTURE_2D, waveTex);
+    gl!.uniform1i(u('uWave'), 3);
     gl!.uniform2f(u('uRes'), canvas.width, canvas.height);
     gl!.uniform1f(u('uScale'), canvas.width / W);
     gl!.uniform1f(u('uPan'), pan);
@@ -662,7 +752,7 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
     if (frames.length > 90) frames.shift();
     const avg = frames.reduce((a, b) => a + b, 0) / frames.length;
     if (perfEl && frames.length % 20 === 0) perfEl.textContent = `frame ${avg.toFixed(1)} ms · gpu ${gpuMs.toFixed(2)} ms · sim ${(sim?.gpuMs() ?? 0).toFixed(2)} ms · ${canvas.width}x${canvas.height} · tier ${tier}`;
-    win.__sea = { hi, sim: sim ? { active: sim.active, size: sim.size, gpuMs: sim.gpuMs() } : null, t: clock, endS: es, alt: altNow, pan, tier, size: [canvas.width, canvas.height], gpuMs, avg, onScreen };
+    win.__sea = { hi, bakeMs, sim: sim ? { active: sim.active, size: sim.size, gpuMs: sim.gpuMs() } : null, t: clock, endS: es, alt: altNow, pan, tier, size: [canvas.width, canvas.height], gpuMs, avg, onScreen };
     if (running || (onScreen && (!due || sim?.active))) raf = requestAnimationFrame(frame);
     else last = 0;
   }

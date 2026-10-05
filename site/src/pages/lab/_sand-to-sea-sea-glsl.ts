@@ -3,18 +3,15 @@
 // wake, a stone) is a simulated height field (components/room/water-sim.ts) whose slope is added to the sea's own
 // before anything is lit, so a ring bends the glitter, the sky and the swell's faces it passes through.
 //
-// The surface is a sum of plain waves (WAVES below): three bands (swell, wind ripple, the finest facets), each a
-// handful of waves a few degrees apart in direction, every one travelling downwind at the speed deep water gives
-// its length (w^2 = g k). Nothing bends a wave's phase: the groups, the short crests and the glints' wandering come
-// from the waves crossing, as they do on the sea. (Until October 5, 2026 each train's phase was bent on noise fields
-// that slid along at their own speeds, which made the crests writhe, and Jack objected.)
+// The surface is two things. The swell: six long waves a few degrees apart in direction, every one travelling
+// downwind at the speed deep water gives its length (w^2 = g k), their groups coming from the waves crossing.
+// Everything shorter (the wind ripple, the small facets): one random field with a continuous spectrum, baked once by
+// the module (bakeWaves() in _sand-to-sea-sea.ts: thousands of waves of every length and heading about the wind,
+// their energy falling steeply with frequency), read three times at different sizes and carried rigidly down the
+// wind at different speeds. Nothing bends a phase, so nothing writhes; nothing is periodic at a visible pitch, so
+// nothing weaves. (History, October 5, 2026: first each train's phase was bent on noise sliding at its own speed, and Jack objected; then twenty plain waves and a grain, which crossed into a lattice of small hard
+// facets, which he compared to coarse inflatable fabric. Water's slopes are smooth and mostly long.)
 //
-// The page looks straight down on the water with west at the top and north to the right. p is in CSS px: x from the
-// window's left, y down the sea from its top. What changes down the page (the water's colours, the sky in its faces,
-// the sun's colour and height, how much night there is, where the beam turns) is read from a small table (uLut, one
-// row per stretch of page, linear RGB, half floats) written by the module from its regimes; the ending's row is
-// replaced by the module's own clock (uEnd).
-
 import { WATER_SIM_GLSL } from '../../components/room/water-sim';
 
 /** px/s^2 on the page: a wave L px long travels at sqrt(G L / 2 pi) px/s (230 px: 32 px/s) */
@@ -25,32 +22,19 @@ const SWELL: Wave[] = [
   { len: 334, ang: 0.05, slope: 0.09, sharp: 1.4 }, { len: 263, ang: -0.13, slope: 0.105, sharp: 1.4 }, { len: 211, ang: 0.17, slope: 0.105, sharp: 1.3 },
   { len: 172, ang: -0.05, slope: 0.1, sharp: 1.2 }, { len: 139, ang: 0.24, slope: 0.085, sharp: 1.1 }, { len: 113, ang: -0.22, slope: 0.075, sharp: 1.0 },
 ];
-// (the ripple's crests lie across the wind and are short because waves a few degrees apart cross, not because two
-// trains cross at a wide angle, which weaves a lattice of diamonds)
-const RIPPLE: Wave[] = [
-  { len: 67, ang: 0.12, slope: 0.055 }, { len: 53, ang: -0.21, slope: 0.06 }, { len: 43.5, ang: 0.27, slope: 0.06 }, { len: 36, ang: -0.06, slope: 0.065 },
-  { len: 29.4, ang: 0.19, slope: 0.065 }, { len: 24.1, ang: -0.3, slope: 0.06 }, { len: 19.8, ang: 0.02, slope: 0.06 }, { len: 16.3, ang: -0.16, slope: 0.055 },
-];
-const FINE: Wave[] = [
-  { len: 12.4, ang: 0.3, slope: 0.055 }, { len: 9.7, ang: -0.42, slope: 0.055 }, { len: 7.9, ang: 0.1, slope: 0.055 },
-  { len: 6.4, ang: -0.22, slope: 0.05 }, { len: 5.3, ang: 0.5, slope: 0.045 }, { len: 4.4, ang: -0.55, slope: 0.04 },
-];
 const fl = (v: number) => { const t = v.toPrecision(7); return /[.e]/.test(t) ? t : t + '.0'; };
 /** the steepest slope of exp(k (cos t - 1)) over t, for a crest sharpened by k */
 const peak = (k: number) => { let m = 0; for (let i = 0; i < 400; i++) { const t = (i / 400) * Math.PI; m = Math.max(m, k * Math.sin(t) * Math.exp(k * (Math.cos(t) - 1))); } return m; };
-function waves(list: Wave[], kind: 'S' | 'R' | 'F', seed: number): string {
+function waves(list: Wave[], seed: number): string {
   return list.map((w, i) => {
     const k = (2 * Math.PI) / w.len, om = Math.sqrt(G * k), ph = ((Math.sin((i + 1) * 12.9898 * seed) * 43758.5453) % 1) * 6.2831853;
     const kx = k * Math.cos(w.ang), ky = k * Math.sin(w.ang);
-    // S: a sharpened crest, height amp * e in (0, amp]; R, F: a plain wave
-    if (kind === 'S') return `SW(${fl(kx)}, ${fl(ky)}, ${fl(om)}, ${fl(ph)}, ${fl(w.sharp!)}, ${fl(w.slope / (peak(w.sharp!) * k))})`;
-    if (kind === 'R') return `RW(${fl(kx)}, ${fl(ky)}, ${fl(om)}, ${fl(ph)}, ${fl(w.slope / k)}, ${i % 2 ? 'mB' : 'mA'})`;
-    // (a wave too short for the canvas's pixels is left out before it can shimmer)
-    return `FW(${fl(kx)}, ${fl(ky)}, ${fl(om)}, ${fl(ph)}, ${fl(w.slope / k)}, ${fl(w.len)})`;
+    return `SW(${fl(kx)}, ${fl(ky)}, ${fl(om)}, ${fl(ph)}, ${fl(w.sharp!)}, ${fl(w.slope / (peak(w.sharp!) * k))})`;
   }).join('\n  ');
 }
 const SWELL_SUM = SWELL.reduce((a, w) => a + w.slope / (peak(w.sharp!) * ((2 * Math.PI) / w.len)), 0);
-const RIPPLE_SUM = RIPPLE.reduce((a, w) => a + (w.slope * w.len) / (2 * Math.PI), 0);
+/** the baked field's tile, texels (see bakeWaves) */
+export const WAVE_N = 256;
 
 /** the linear luminance above which the water is held down behind words, and the ceiling it is pressed toward */
 export const WORD_KNEE = 0.075, WORD_TOP = 0.155;
@@ -70,6 +54,7 @@ precision highp int;
 out vec4 outColor;
 uniform sampler2D uNoise;   // 512 px of smooth noise, four channels
 uniform sampler2D uLut;     // the state down the page
+uniform sampler2D uWave;    // the baked field of short waves: RG slope (downwind, across), B height, in units of their rms
 uniform vec2 uRes;
 uniform float uScale;       // canvas px per CSS px
 uniform float uPan;         // the canvas's top, CSS px down the sea
@@ -108,8 +93,11 @@ vec4 nz(vec2 p, float f) { return texture(uNoise, p * (5.0 / 512.0) / f); }
 
 // the waves, in the wind's frame q; each adds its height and its slope
 #define SW(kx, ky, om, ph, kk, amp) { float th = q.x * kx + q.y * ky - uT * om + ph; float e = exp(kk * (cos(th) - 1.0)); hS += amp * e; sS -= vec2(kx, ky) * (amp * kk * sin(th) * e); }
-#define RW(kx, ky, om, ph, amp, m) { float th = q.x * kx + q.y * ky - uT * om + ph; hR += amp * m * cos(th); sR -= vec2(kx, ky) * (amp * m * sin(th)); }
-#define FW(kx, ky, om, ph, amp, len) { float th = q.x * kx + q.y * ky - uT * om + ph; sF -= vec2(kx, ky) * (amp * sin(th) * sat((len * uScale - 2.2) / 1.6)); }
+// the baked field read at px CSS px a texel, carried downwind at speed px/s; xy slope, z height (rms units)
+vec3 wave(vec2 q, float px, float speed, vec2 off) {
+  return (texture(uWave, vec2(q.x - uT * speed, q.y) / (px * ${WAVE_N}.0) + off).rgb - 0.5) * 9.0;
+}
+vec2 rot(vec2 v, float c, float s) { return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
 
 void main() {
   vec2 fc = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
@@ -158,19 +146,19 @@ void main() {
   vec4 nMid = nz(vec2(q.x - uT * 16.0, q.y * 0.6) + vec2(91.0, 37.0), 230.0);
   float paws = ss(0.36, 0.64, gust.x * 0.65 + nMid.z * 0.35);
   float wk = 0.45 + 0.55 * windK;
-  float hS = 0.0, hR = 0.0;
-  // (two families of ripple, each standing higher in its own drifting patches: no pattern holds for long)
-  float mA = 0.45 + 1.1 * ss(0.3, 0.7, nMid.x), mB = 0.45 + 1.1 * ss(0.3, 0.7, nMid.y);
-  vec2 sS = vec2(0.0), sR = vec2(0.0), sF = vec2(0.0);
-  ${waves(SWELL, 'S', 1.0)}
-  ${waves(RIPPLE, 'R', 2.3)}
-  ${waves(FINE, 'F', 3.7)}
-  // the finest facets are not all trains: a grain of small tilts carried down the wind whole (it slides, it is never
-  // bent), so the waves' crossings never settle into a weave
-  vec4 nF = nz(vec2(q.x - uT * 6.5, q.y * 0.3) + vec2(7.0, 19.0), 7.0);
-  sF = sF * 0.9 + vec2(nF.x - 0.5, (nF.y - 0.5) * 0.4) * 0.26 * sat((7.0 * uScale - 2.2) / 3.0);
-  float rk = (0.35 + 0.65 * paws) * wk;
-  float fk = 0.5 + 0.5 * rk;
+  float hS = 0.0;
+  vec2 sS = vec2(0.0);
+  ${waves(SWELL, 1.0)}
+  // the short waves: the field twice at ripple size, a few degrees apart and at different speeds (so no crest stays
+  // beside another for long), and once small, low, only in the gusts' patches (cat's paws: most of the sea has none)
+  vec3 m1 = wave(q, 2.4, 20.0, vec2(0.0));
+  vec3 m2 = wave(rot(q, 0.955, 0.296), 3.3, 24.0, vec2(0.37, 0.61));
+  vec3 m3 = wave(rot(q, 0.980, -0.199), 1.3, 14.5, vec2(0.11, 0.73));
+  vec3 f1 = wave(rot(q, 0.990, 0.141), 0.62, 9.5, vec2(0.53, 0.29));
+  float rk = (0.4 + 0.6 * paws) * wk;
+  float fk = (0.3 + 0.7 * paws) * (0.4 + 0.6 * wk);
+  vec2 sR = m1.xy * 0.058 + rot(m2.xy, 0.955, -0.296) * 0.048 + rot(m3.xy, 0.980, 0.199) * 0.058;
+  vec2 sF = rot(f1.xy, 0.990, -0.141) * 0.055;
   vec2 sq = sS * wk + sR * rk + sF * fk;
   vec2 slSwell = (D * sS.x + Dp * sS.y) * wk;
   vec2 s = D * sq.x + Dp * sq.y;
@@ -183,9 +171,9 @@ void main() {
   sw /= 1.0 + length(sw) / 0.34;
   s += sw;
   float steep = length(s);
-  // the swell's height, 0 in the troughs to 1 on the highest crests (mean about 0.3), and the ripple's, -1..1
+  // the swell's height, 0 in the troughs to 1 on the highest crests (mean about 0.3), and the ripple's (about -2..2)
   float lift = (hS / ${fl(SWELL_SUM)} - 0.4) * 2.5 + 0.3 + sim.z * 0.05;
-  float rip = hR / ${fl(RIPPLE_SUM)} * 2.4;
+  float rip = (m1.z * 0.78 + m2.z * 0.64) * 0.75;
 
   // ---- the water's own colour: deep and clear, lighter where the swell lifts it thin, with slow fields of lighter
   // and darker water lying across the wind (cloud shadow, depth)
@@ -208,11 +196,12 @@ void main() {
   float lat = (p.x - uRoad.x) * sp.x + (p.y - uRoad.y) * sp.y * endK;
   vec2 want = sun * (-(0.2 - 0.07 * low)) + sp * (-lat / roadW);
   vec2 ds = s - want;
-  float sig = 0.05 + 0.012 * low;
+  // (a broad lobe: a glint has a gradient for an edge, as light on water does, and none is a hard chip)
+  float sig = 0.082 + 0.014 * low;
   float spark = exp(-dot(ds, ds) / (2.0 * sig * sig));
   // (a soft sheen under the glints, so the road is light on water and not specks)
-  float sheen = exp(-dot(ds, ds) / (2.0 * sig * sig * 12.0));
-  col += SUN * (spark * 3.2 + sheen * (0.16 + 0.2 * low)) * glitK;
+  float sheen = exp(-dot(ds, ds) / (2.0 * sig * sig * 4.0));
+  col += SUN * (spark * spark * 1.9 + spark * 0.5 + sheen * (0.10 + 0.14 * low)) * glitK;
 
   // ---- whitecaps: short broken flecks of foam where a ripple's crest tips over in a gust (DSC_6232: small white
   // dashes lying across the wind, in loose drifts, never a line)
@@ -221,10 +210,13 @@ void main() {
     // small soft flecks (a few px, a little longer across the wind), kept where a ripple's crest runs
     vec4 cut = nz(vec2(q.x - uT * 9.0, q.y * 0.5), 1.5);
     vec4 cut2 = nz(vec2(q.x - uT * 12.0, q.y * 0.4) + vec2(31.0, 5.0), 3.6);
-    float speck = ss(0.60, 0.80, cut.z * 0.62 + cut2.x * 0.38);
-    float big = ss(0.66, 0.84, cut2.z * 0.7 + cut.x * 0.3) * ss(0.55, 0.72, nMid.x);
-    float crest = ss(0.75, 1.5, rip);
-    float foam = sat((speck * crest * 1.5 + big * crest * 0.9) * brk);
+    float speck = ss(0.54, 0.9, cut.z * 0.62 + cut2.x * 0.38);
+    float big = ss(0.6, 0.9, cut2.z * 0.7 + cut.x * 0.3) * ss(0.55, 0.72, nMid.x);
+    float crest = ss(0.7, 1.7, rip);
+    // (off: on the smooth surface the hard-edged flecks read as scraps of paper lying on the water, at any strength;
+    // FOAM_SHOWN brings them back)
+    const float FOAM_SHOWN = 0.0;
+    float foam = sat((speck * crest * 1.5 + big * crest * 0.9) * brk) * 0.85 * FOAM_SHOWN;
     col = mix(col, mix(mix(SKY, vec3(1.0), 0.9), SKY * 1.6, night), foam);
   }
 
@@ -247,7 +239,7 @@ void main() {
     float near = ss(60.0, 420.0, ld);
     float lit = (b + 0.07 * skirt) * fall * near * beamK;
     float towards = dot(-s, -ldir);                       // the face is turned to the lamp
-    float faceL = 0.5 + sat(towards * 2.4) + 0.2 * sat(lift - 0.25);
+    float faceL = 0.55 + sat(towards * 1.6) * 0.9 + 0.2 * sat(lift - 0.25);
     vec3 BEAM = vec3(1.0, 0.93, 0.78);
     vec3 lit0 = mix(LIGHT * 3.4 + vec3(0.02, 0.07, 0.1), BEAM, 0.3);
     col += lit0 * BEAM * lit * faceL * 0.62;
@@ -266,7 +258,7 @@ void main() {
   if (uMoon.z > 0.0 && night > 0.01) {
     vec2 dm = s - uMoon.xy * 0.3;
     float sparkM = exp(-dot(dm, dm) / (2.0 * 0.05 * 0.05));
-    float sheenM = exp(-dot(dm, dm) / (2.0 * 0.05 * 0.05 * 10.0)) * 0.5;
+    float sheenM = exp(-dot(dm, dm) / (2.0 * 0.05 * 0.05 * 5.0)) * 0.4;
     vec3 MOON = vec3(0.62, 0.74, 0.92);
     col += MOON * (sparkM * 1.25 + sheenM * 0.07) * uMoon.z * night * (0.6 + 0.4 * paws);
     col *= 1.0 + 0.6 * uMoon.z * night * clamp(dot(-slSwell, uMoon.xy) * 1.6, -0.3, 0.6);
