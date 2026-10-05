@@ -1,0 +1,63 @@
+---
+// Lab: the cast, drawn (Wyoming room). The strip (the partial _WyomingCast.astro, mounted through the same call the
+// room would use: mount in _wyoming-cast.ts) at the width of the room's photo column, on the water's pale ground,
+// directly above the two fishing photographs as they will sit in the room (Jack's sister on the bank with her line on
+// the water; his father mid-cast across the pond, his mother shading her eyes).
+// Debug (see _wyoming-cast.ts): ?cast=done, ?cast=draw:0.4, ?cast=overhead:0.5, ?cast=roll:0.3, ?cast=side:0.6,
+// ?cast=long:0.8, ?castperf.
+import WyomingCast from './_WyomingCast.astro';
+const sister = '/photos/wyoming-20250809-008';
+const father = '/photos/wyoming-20250809-009';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>The cast, drawn (lab)</title>
+    <style>
+      :root { --ground: oklch(0.954 0.012 212); --text: #22200f; }
+      html { margin: 0; background: var(--ground); }
+      body { margin: 0; background: var(--ground); font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; color: var(--text); }
+      /* the room's column at 2000 px: the rail at the left (clamp(260px, 24vw, 340px) and the gaps), the photographs to the right */
+      .column { box-sizing: border-box; margin-left: 364px; padding: 40px 24px 0 0; }
+      .note { max-width: 70ch; margin: 0 0 18px; }
+      .before { height: 30vh; }
+      .row { display: flex; gap: 12px; margin-top: 12px; }
+      .row img { display: block; width: calc((100% - 12px) / 2); height: auto; }
+      .after { min-height: 120vh; padding-top: 60px; }
+      @media (max-width: 1999px) and (min-width: 960px) { .column { margin-left: calc(clamp(260px, 24vw, 340px) + 24px); } }
+      @media (max-width: 959px) { .column { margin-left: 0; padding: 16px; } }
+    </style>
+  </head>
+  <body>
+    <div class="column">
+      <p class="note">Lab: the cast, drawn. A study for the Wyoming room, to sit above the two photographs of the family fishing at the pond. Scroll down: it draws itself in when it comes on screen.</p>
+      <div class="before"></div>
+      <WyomingCast id="cast" />
+      <div class="row">
+        <img
+          src={`${sister}/1440.webp`}
+          srcset={`${sister}/960.webp 960w, ${sister}/1440.webp 1440w, ${sister}/2200.webp 2200w`}
+          sizes="(min-width: 960px) calc((100vw - 400px) / 2), 100vw"
+          alt="Jack's sister in a cowboy hat on the grassy bank of the pond, her fly line laid out on the water, spruce reflected behind it"
+          decoding="async"
+        />
+        <img
+          src={`${father}/1440.webp`}
+          srcset={`${father}/960.webp 960w, ${father}/1440.webp 1440w, ${father}/2048.webp 2048w`}
+          sizes="(min-width: 960px) calc((100vw - 400px) / 2), 100vw"
+          alt="Jack's father mid-cast on the far bank of the pond under tall spruce, his mother shading her eyes in the foreground"
+          decoding="async"
+        />
+      </div>
+      <div class="after"><p class="note">The rest of the room's water would follow here.</p></div>
+    </div>
+    <script>
+      import { mount } from './_wyoming-cast';
+      const el = document.querySelector<HTMLElement>('[data-cast]');
+      if (el) (window as unknown as { __cast: unknown }).__cast = mount(el);
+    </script>
+  </body>
+</html>

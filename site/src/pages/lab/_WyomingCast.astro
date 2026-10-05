@@ -1,0 +1,98 @@
+---
+// The cast, drawn (Wyoming room): a fly fisherman at the pond, in the room's pen hand, who casts when the pointer is
+// on him. Markup and styles only; `mount(el)` in _wyoming-cast.ts does the rest, and its header says how.
+//
+// A strip at the full width of its container (the room's photo column), at the sheet's proportions, to sit directly
+// above the two fishing photographs. It paints no ground: one canvas, transparent on its page's ground, in an ink
+// that is a parameter (--cast-ink, and --cast-blue for his shirt). The words telling the visitor what to do are set
+// in the open sky at the upper left of the drawing, in the page's ink, no box.
+//
+//   import { mount } from './_wyoming-cast'; mount(document.querySelector('[data-cast]'))
+import { SHEET_H, SHEET_W } from './_wyoming-cast-sheet';
+
+interface Props {
+  /** the drawing's ink (default: a blue-black like the range's) */
+  ink?: string;
+  /** the second ink: the blue of his shirt */
+  blue?: string;
+  /** the words set with the drawing */
+  words?: string;
+  /** mark the words as a draft not yet approved by Jack */
+  draft?: boolean;
+  id?: string;
+}
+const {
+  ink = '#132228',
+  blue = '#3d6a9e',
+  words = 'Hover over the fisherman and he casts. Click the water to choose where.',
+  draft = true,
+  id,
+} = Astro.props;
+const vars = `--cast-ink:${ink};--cast-blue:${blue};--cast-w:${SHEET_W};--cast-h:${SHEET_H}`;
+---
+
+<figure class="cast" data-cast="idle" id={id} style={vars}>
+  <div
+    class="cast__sheet"
+    data-cast-sheet
+    role="img"
+    aria-label="A pen drawing of the pond at the ranch: spruce standing close along the far bank and hanging upside down in the still water, a fallen log at the far shore and a bare snag in the open water, a meadow opening at the left with low hills beyond. On the near bank at the right a man in a blue shirt and jeans stands in deep grass with a fly rod, his line laid out straight on the water in front of him. Hovering over him makes him cast."
+  >
+    <canvas class="cast__ink" data-cast-ink aria-hidden="true"></canvas>
+    <p class="cast__words" data-announce>
+      {draft && <span class="cast__draft">Draft text, not yet approved by Jack</span>}
+      <span class="cast__line">{words}</span>
+    </p>
+  </div>
+</figure>
+
+<style>
+  .cast {
+    margin: 0;
+    color: var(--cast-ink);
+  }
+  .cast__sheet {
+    position: relative;
+    width: 100%;
+    aspect-ratio: var(--cast-w) / var(--cast-h);
+    touch-action: pan-y;
+  }
+  .cast__ink {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .cast__sheet[data-hot='fisher'] {
+    cursor: pointer;
+  }
+  .cast__sheet[data-hot='water'] {
+    cursor: crosshair;
+  }
+  /* the words: in the open sky at the upper left, set like an engraver's lettering, no box */
+  .cast__words {
+    position: absolute;
+    left: calc(100% * 18 / var(--cast-w));
+    top: calc(100% * 22 / var(--cast-h));
+    max-width: 21em;
+    margin: 0;
+    font: italic 400 17px/1.4 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: 0.01em;
+    color: var(--cast-ink);
+    pointer-events: none;
+  }
+  .cast__draft {
+    display: block;
+    width: max-content;
+    margin: 0 0 6px;
+    padding: 2px 7px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+    font: normal 11.5px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  /* a still drawing (reduced motion, narrow windows) has nothing to hover: no words */
+  .cast[data-still='1'] .cast__words {
+    display: none;
+  }
+</style>
