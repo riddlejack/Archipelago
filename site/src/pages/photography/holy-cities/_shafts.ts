@@ -67,7 +67,7 @@ import { governor } from '../../../components/room/governor';
 import { COPY_FS, GROUND_FS, MIX_FS, MOTE_FS, MOTE_VS, QUAD_VS, SHADOW_FS } from './_shafts-glsl';
 import { AXIS_TURN, FRIEZE, RAD, WIN, setView, axes, beamPoint, beams, eye, frame, landingWords, project, travel, windowBearing, type Beam, type Frame } from './_shafts-data';
 import type { LightContext, LightHandle } from './_light';
-import { announce } from './_titles';
+import { announce, lite } from './_titles';
 
 export interface ShaftsRect {
   left: number;
@@ -634,7 +634,7 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
 
   /** The dust for one sun: homes scattered through and round its shafts, from the window to the landing. */
   function makeMotes(s: SunState, reach: Float32Array): MoteSet {
-    const n = MOTES[Math.min(4, gov.tier)];
+    const n = MOTES[Math.min(4, Math.max(gov.tier, lite() ? 2 : 0))]; // a phone: the dust of the lower tiers
     const data = new Float32Array(n * 7);
     const r = rng(Math.round(s.azimuth * 100) * 7919 + Math.round(s.altitude * 100));
     const live = s.slots.map((b, i) => ({ b, i })).filter((x): x is { b: Beam; i: number } => !!x.b && x.b.area > 0);
@@ -937,7 +937,7 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
       lastTier = gov.tier;
       size();
       const cur = sets[sets.length - 1];
-      if (cur && cur.n !== MOTES[Math.min(4, gov.tier)]) aim(sunTo, true);
+      if (cur && cur.n !== MOTES[Math.min(4, Math.max(gov.tier, lite() ? 2 : 0))]) aim(sunTo, true);
     }
 
     // the sun follows the photograph in view, on its own clock; once stopped it is simply there
@@ -990,7 +990,7 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
     }
 
     // the clock and the pointer
-    const tier3 = gov.tier === 3 && now - lastDraw < 30;
+    const tier3 = (gov.tier === 3 || lite()) && now - lastDraw < 30; // (a phone too: thirty frames a second)
     if (rate > 0) {
       T += dt * rate;
       const speed = Math.hypot(ptr.vx, ptr.vy) / Math.max(dt, 0.001);

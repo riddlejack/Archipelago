@@ -61,7 +61,7 @@ import { governor } from '../../../components/room/governor';
 import { CANDLE, DOME, FLAMES, FLAME_H, FRAME_AR } from './_candles-data';
 import { BACK_FS, BACK_VS, CANDLE_FS, CANDLE_VS, GLOW_FS, GLOW_VS } from './_candles-glsl';
 import type { LightContext, LightHandle } from './_light';
-import { announce } from './_titles';
+import { announce, lite } from './_titles';
 import { PHOTO } from './_room';
 
 export const CANDLE_CLICK = true;
@@ -402,7 +402,8 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
   function size() {
     W = host.clientWidth || document.documentElement.clientWidth;
     vh = window.innerHeight;
-    const dpr = window.devicePixelRatio || 1;
+    // (a phone: two canvas pixels to a CSS pixel at most, and thirty frames a second in frame(): the flicker, at less heat)
+    const dpr = Math.min(window.devicePixelRatio || 1, lite() ? 2 : 8);
     const tierK = [1, 0.85, 0.7, 0.7, 1][Math.min(4, gov.tier)];
     px = Math.min(dpr, Math.sqrt(RENDER_PX / Math.max(1, W * vh))) * tierK;
     bandTop = Math.round((HOR - 0.02) * vh);
@@ -657,8 +658,8 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
     if (gov.tier !== lastTier) { lastTier = gov.tier; size(); }
     const animate = !isStill && pinT === null;
     if (animate) request();
-    // tier 3: thirty frames a second
-    if (animate && gov.tier === 3 && now - lastDraw < 30) return;
+    // tier 3, and a phone: thirty frames a second
+    if (animate && (gov.tier === 3 || lite()) && now - lastDraw < 30) return;
     lastDraw = now;
     const dt = Math.min(0.05, dtMs / 1000);
     const t = isStill ? stillClock : clock();

@@ -131,7 +131,7 @@ const dev = import.meta.env.DEV;
           <p class="hc-title__kicker">7 to 9 February 2025 · Jerusalem{local && <span class="hc-title__draft">Draft</span>}</p>
           <h2 class="hc-title__heading">Church of the Holy Sepulchre</h2>
           <p class="hc-title__line">This candlelight is drawn live in JavaScript. Each stand repeats one of the three in my photograph of these candles, and the stone takes its colour from the column at that photograph’s left edge. The church around them is drawn, not measured.</p>
-          <p class="hc-title__line">Click the dark to light a candle.</p>
+          <p class="hc-title__line"><span class="hc-ptr">Click the dark to light a candle.</span><span class="hc-touch">Tap the dark to light a candle.</span></p>
         </div>
       </div>
       {/* The nave by candlelight again, between the Holy Sepulchre's two rows: a band of the ground alone (_room.ts BANDS). */}
@@ -156,7 +156,7 @@ const dev = import.meta.env.DEV;
           <h2 class="hc-title__heading">Palm Sunday</h2>
           <p class="hc-title__line">These palms and olive branches are drawn live in JavaScript and move in that morning’s wind: about {palmWind.mph} mph from the {palmWind.from}, gusting to {palmWind.gustMph} (modelled, ERA5 through Open-Meteo).</p>
           <p class="hc-title__line">The sky is overcast, as the same model has that morning, and the colonnade is drawn from my photograph of the square.</p>
-          <p class="hc-title__line">Move through them. Click for a gust.</p>
+          <p class="hc-title__line hc-ptr">Move through them. Click for a gust.</p>
         </div>
       </div>
       {/* The square's paving with palms standing in it, between Palm Sunday's rows: two bands of the ground alone
@@ -185,7 +185,7 @@ const dev = import.meta.env.DEV;
           <h2 class="hc-title__heading">Between the two shells</h2>
           <p class="hc-title__line">This section of the dome is drawn live in JavaScript from Paul Letarouilly’s plates of 1882, with the sun where it stood as I climbed. That is me, with the camera.</p>
           <p class="hc-title__line">From the roof it is 320 steps to the walkway round the lantern, about 350 feet above the floor, and the last of them lean in with the dome.</p>
-          <p class="hc-title__line">Click to send me up the next flight.</p>
+          <p class="hc-title__line"><span class="hc-ptr">Click to send me up the next flight.</span><span class="hc-touch">Tap to send me up the next flight.</span></p>
         </div>
         {climbThumbs.map((t) => (
           <img class="hc-climb__photo" data-climb-photo={t.name} src={t.src} width={t.w} height={t.h} alt={t.alt} decoding="async" loading="lazy" />
@@ -202,7 +202,7 @@ const dev = import.meta.env.DEV;
         <h2 class="hc-title__heading">The Duomo, from the bell tower</h2>
         <p class="hc-title__line">This dome is drawn live in JavaScript in the colours of my photographs, lit from where the sun stood at {duomoClock} that afternoon.</p>
         <p class="hc-title__line">I was at the top of the bell tower: {TOWER.steps} steps, about {Math.round(TOWER.feet)} feet up.</p>
-        <p class="hc-title__line">Move the pointer to put the lens to the wire.</p>
+        <p class="hc-title__line hc-ptr">Move the pointer to put the lens to the wire.</p>
       </div>
       {/* The lantern seen nearer, between Florence's two rows: a band of the ground alone (_room.ts BANDS). */}
       <div slot="lantern" class="hc-band" data-hc-band="lantern" aria-hidden="true"></div>
@@ -215,7 +215,7 @@ const dev = import.meta.env.DEV;
           <p class="hc-title__kicker">Jerusalem, Rome, Florence, Vienna · {streetSpan}{local && <span class="hc-title__draft">Draft</span>}</p>
           <h2 class="hc-title__heading">The street</h2>
           <p class="hc-title__line">The light on these streets is drawn live in JavaScript, each place at the sun’s height for the minute of my photographs there.</p>
-          <p class="hc-title__line">Move the pointer: the lamps’ shadows swing and the dust stirs. Further down it rings the water, moves the branches’ shadows and brings a patch of sun.</p>
+          <p class="hc-title__line hc-ptr">Move the pointer: the lamps’ shadows swing and the dust stirs. Further down it rings the water, moves the branches’ shadows and brings a patch of sun.</p>
         </div>
       </div>
       {/* A band of the ground alone in the Old City and in Florence (_room.ts BANDS), and the open ground the surface
@@ -236,7 +236,7 @@ const dev = import.meta.env.DEV;
         <p class="hc-title__kicker">{colourKicker}{local && <span class="hc-title__draft">Draft</span>}</p>
         <h2 class="hc-title__heading">Coloured light</h2>
         <p class="hc-title__line">This light is drawn live in JavaScript in the colours of my two photographs of it, falling from the side the sun was on at {colourMinute} that day.</p>
-        <p class="hc-title__line">Move the pointer: the light leans toward it, the dust stirs, and the stone brightens where it rests. Click a dark part of the floor to light a candle.</p>
+        <p class="hc-title__line hc-ptr">Move the pointer: the light leans toward it, the dust stirs, and the stone brightens where it rests. Click a dark part of the floor to light a candle.</p>
       </div>
       {/* The floor seen whole, between Elsewhere's two rows: a band of the ground alone (_room.ts BANDS). */}
       <div slot="floor" class="hc-band" data-hc-band="floor" aria-hidden="true"></div>
@@ -418,8 +418,11 @@ const dev = import.meta.env.DEV;
     max-width: min(900px, 66%);
   }
   @media (max-width: 959px) {
+    /* (a phone: the drum's windows and the frieze's gold cross the dark wall there, 138 px apart at 844 px of
+       height; the title stands under the frieze, on the dark of the arch, where its ink reads 5:1 on the brightest
+       1% of the shafts) */
     .room[data-room='holy-cities'] .hc-title.hc-title--dome {
-      top: 9vh;
+      top: 46vh;
       max-width: none;
     }
   }
@@ -548,8 +551,9 @@ const dev = import.meta.env.DEV;
     font-size: clamp(16px, 1.02vw, 20px);
   }
   @media (max-width: 959px) {
+    /* (a phone: the sun's light reaches further left across the narrow floor; the lines keep to the dark of it) */
     .room[data-room='holy-cities'] .hc-title.hc-title--colour {
-      max-width: 78vw;
+      max-width: 62vw;
     }
   }
   /* The ending: its track is empty but for the link to the next room, pinned where the last pool of light lies
@@ -688,6 +692,21 @@ const dev = import.meta.env.DEV;
     .room[data-room='holy-cities'] .hc-title {
       top: 6vh;
       margin: 0 16px;
+    }
+  }
+  /* What a pointer does is said only where there is one, and only where the scene answers it: on a phone (under
+     960 px wide, where each scene shows its still) and on any screen that cannot hover, the lines marked hc-ptr are
+     not shown; where a finger does the same thing (lighting a candle, sending me up the next flight), hc-touch says
+     so in their place. */
+  .room[data-room='holy-cities'] .hc-touch {
+    display: none;
+  }
+  @media (max-width: 959px), (hover: none) {
+    .room[data-room='holy-cities'] .hc-ptr {
+      display: none;
+    }
+    .room[data-room='holy-cities'] .hc-touch {
+      display: inline;
     }
   }
   /* A divider's own padding is the space above the photographs under it. */

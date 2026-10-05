@@ -71,7 +71,7 @@ import { CAMERA, DAY, FRAME_UTC, GLORY_BEARING, SAGRADA } from './_colour-data';
 import { COLOUR_FS, COLOUR_VS, MAX_CANDLES } from './_colour-glsl';
 import cloudRecord from './_colour-cloud.json';
 import type { LightContext, LightHandle, LightRect } from './_light';
-import { announce } from './_titles';
+import { announce, lite } from './_titles';
 
 /** The passage's track, in screens; the title's stretch within it; where the inks turn. */
 export const COLOUR_SCREENS = 3;
@@ -166,7 +166,7 @@ export function mountColour(host: HTMLElement, o: ColourOptions): ColourHandle {
     z0: Number.isFinite(camQ[4]) ? camQ[4] : CAMERA.z0,
   };
   const rmQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const reduced = () => o.reducedMotion ?? rmQuery.matches;
+  const reduced = () => o.reducedMotion ?? (rmQuery.matches || lite()); // a phone: the still
   const gov = governor();
 
   // the hidden canvas that draws, the quick whole-window copy, the sharp strips over it

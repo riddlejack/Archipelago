@@ -46,7 +46,7 @@ import { sunDay, sunPosition } from './_sun';
 import cloudRecord from './_street-cloud.json';
 import { type Ctx, type Edges, RAIL, blob, clamp, css, lerp, mix, smooth } from './_street-kit';
 import type { LightContext, LightHandle } from './_light';
-import { announce } from './_titles';
+import { announce, lite } from './_titles';
 import { COPING, FOOT, type LampState, paintStone, stepLamps, stoneLayout, stoneLight, type StoneLight } from './_street-stone';
 import { DUSK_WATER, type Ring, bridgeSpan, lampXs, paintWater, waterDay, waterDusk, waterRings } from './_street-water';
 import { branchShadows, paintGrass, shadowClip } from './_street-grass';
@@ -113,7 +113,7 @@ export function mountStreet(host: HTMLElement, opts: StreetOptions): StreetHandl
   const pinPhoto = q.get('photo');
   const pinDusk = q.has('dusk') ? Number(q.get('dusk')) : null;
   const pinPx = q.has('px') ? clamp(Number(q.get('px')), 0.5, 3) : null;
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || lite(); // a phone: the still
   const gov = governor();
 
   const tilesEl = document.createElement('div');

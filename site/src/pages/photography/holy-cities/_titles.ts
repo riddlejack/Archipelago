@@ -17,6 +17,12 @@
 // Debug: ?titles=hold holds every title for as long as it stays pinned (for looking at a title against the rest of
 // its track); ?titles=ride turns the hold off.
 
+/**
+ * A phone's window (under 960 px wide: the rail is not pinned). There each scene shows its still, with at most a
+ * light motion of its own (a flame's flicker, dust), and what answers only a pointer is not offered.
+ */
+export const lite = (): boolean => typeof window !== 'undefined' && 'matchMedia' in window && window.matchMedia('(max-width: 959px)').matches;
+
 /** How long a title stays readable once it could be read, ms. */
 export const HOLD_MS = 1700;
 /** The opacity it counts as readable at. */
