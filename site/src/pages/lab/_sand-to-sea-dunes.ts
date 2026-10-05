@@ -8,8 +8,13 @@
 //   approach  a click plants a thumper at the ground point under it (sky clicks drop to the first sand below; a click
 //             on the figure plants it at his feet). It thumps; wormsign (a swell under the sand, on an authored path
 //             along the thumper's own dune) comes to it in TOY.approach seconds
-//   breach    the sand gives way round the thumper, the rim breaks the surface, the column rises and takes it (and the
-//             figure, if he stands within the worm's reach: DunesOptions.victim; the breach is then under him)
+//             (over its last second and a half the sand round the thumper trembles)
+//   sink      (after the film's scene: Dune: Part Two, the thumper by the bodies) the sand's surface itself goes down
+//             under the thumper: a shallow dish with a clean rim, then a funnel with a dark middle, sand streaming
+//             down its walls. What stands on it rides it down and inward (the thumper; the figure, if he stands
+//             within the worm's reach: DunesOptions.victim; the hole is then under him), behind the near lip, into
+//             the dark; late, the teeth show in the dark: the hole is the mouth
+//   breach    the rim comes up out of the hole and the column rises through it
 //   hold      at full height, shedding sand
 //   dive      it tips forward and goes under, its back following in a low, long arc
 //   heal      the dust drifts downwind and thins, the sand heals to the untouched photograph; then idle again
@@ -48,14 +53,15 @@ export const WIND = { mph: 18, gustMph: 31, source: 'ERA5, Erg Chebbi, 2025-04-0
 
 /** The toy's numbers. */
 export const TOY = {
-  approach: 2.9,                   // the wormsign's time to the thumper, s (the same from anywhere: an authored beat)
+  approach: 2.6,                   // the wormsign's time to the thumper, s (the same from anywhere: an authored beat)
   approachShare: 0.3,              // how far off it rises, share of the shown width
   thumpEvery: 0.8,                 // s
-  rise: 3.0, hold: 2.2, dive: 2.6, heal: 3.6, ride: 6.4, rideGap: 0.5, wakeHeal: 2.8,
+  sink: 3.2,                       // the sand going down under the thumper, s: tremble, dish, funnel
+  rise: 2.4, hold: 2.2, dive: 2.6, heal: 3.6, ride: 6.4, rideGap: 0.5, wakeHeal: 2.8,
   autoplayAfter: 6,
-  size: { at: 0.27, min: 0.22, max: 0.42 },   // the breached worm's height, share of the viewport: at the home spot, clamp
+  size: { at: 0.27, min: 0.22, max: 0.39 },   // the breached worm's height, share of the viewport: at the home spot, clamp
   home: [0.47, 0.43] as [number, number],     // the far dune spot the toy plays itself at
-  stakePx: 20 / 1200,              // the thumper's height at the far dune, share of the viewport height (to 2.6 times nearer)
+  thumper: { ofFigure: 0.27, px: [11, 40] as const },   // its height: this share of the figure's there (knee-high), held between these CSS px at a 2000 px window
   footRoom: [0.12, 0.16] as const, // a thumper lower than this share of the frame from its bottom: the worm's foot stands this far up
 } as const;
 /** the thumper's rings: their reach (x the worm's radius, and at least this share of the frame's width) */
@@ -121,7 +127,7 @@ function placeOnScreen(p: V3): { u: number; v: number; vis: number; band: number
 /** each layer's ground, as a plane normal for the worm and the relighting (camera space): the faces as they read */
 const LAYER_N: V3[] = [[0, 1, 0], norm([0.1, 0.72, -0.69]), norm([0.35, 0.7, -0.62]), norm([-0.12, 0.85, -0.5]), norm([0.05, 0.93, -0.36])];
 
-type StateName = 'idle' | 'approach' | 'breach' | 'hold' | 'dive' | 'ride' | 'heal';
+type StateName = 'idle' | 'approach' | 'sink' | 'breach' | 'hold' | 'dive' | 'ride' | 'heal';
 interface Debug { zoom: [number, number, number] | null; worm: boolean; seq: number | null; pin: { state: StateName | 'wake'; p: number } | null; at: [number, number] | null; t: number | null; veil: boolean; perf: boolean; run: boolean; body: boolean; dust: boolean; matte: number; ride: boolean; detail: boolean; auto: boolean; ridge: [number, number, number, number] | null }
 function readDebug(): Debug {
   const q = new URLSearchParams(location.search);
@@ -195,7 +201,7 @@ function pathAt(r: RideSpec, d: number): V3 {
   const f = (d - c[lo]) / Math.max(1e-6, c[hi] - c[lo]);
   return add(mul(r.pts[lo], 1 - f), mul(r.pts[hi], f));
 }
-interface Phase { breach: number; dive: number; rideT: number; ride: RideSpec | null; side?: number }
+interface Phase { breach: number; dive: number; rideT: number; ride: RideSpec | null; side?: number; /** the sand swells over the head before it breaks through (the far dunes, where no hole is drawn) */ swell?: boolean }
 
 /** The worm's pose at base B on a ground plane of normal GN (worm space). */
 function wormPose(B: V3, GN: V3, ph: Phase) {
@@ -330,7 +336,9 @@ function wormPose(B: V3, GN: V3, ph: Phase) {
   const sv = add(mul(Dc, kc), mul(GN, kn));
   const mC = add(sub(pTop, mul(sv, hTop / Math.max(1e-3, dot(sv, GN)))), mul(upSlope, 1.1 * R));
   const moundC = add(mul(mC, 1 - sm(0.45, 0.9, breach)), mul(B, sm(0.45, 0.9, breach)));
-  const moundH = R * (1.1 * sm(0.0, 0.3, breach) * (1 - 0.6 * sm(0.3, 0.6, breach)) + 0.1 * sm(0.5, 1, breach));
+  // (the sand no longer swells before the head: it has gone down into the hole the head comes up through)
+  // (on the far dunes, seen small and nearly face-on, there is no hole: the sand swells over the head as it did)
+  const moundH = ph.swell ? R * (1.1 * sm(0.0, 0.3, breach) * (1 - 0.6 * sm(0.3, 0.6, breach)) + 0.1 * sm(0.5, 1, breach)) : R * 0.1 * sm(0.5, 1, breach);
   const rimH = R * 0.42 * sm(0.35, 0.85, breach) * (1 - 0.5 * sm(0.3, 1, dive));
   // the head's top and the foot, for the height on screen
   let vTop = 1e9;
@@ -590,6 +598,10 @@ export interface DunesOptions {
  * PI/2 away from us); length: feet (a foot about 1, a toe scuff about 0.4, a drag as long as it was dragged); age and
  * life: seconds (it fades over the last 20 % of its life; ages run on with the toy's clock after setMarks). */
 export interface SandMark { u: number; v: number; kind: 'foot' | 'toe' | 'drag'; angle: number; length?: number; age?: number; life?: number; /** 0..1, default 1 */ depth?: number }
+/** Riding the sand down into the hole: the client point now; how far into the hole's dark (0..1); gone: under; the
+ *  hole's rim on screen (its middle and half extents, client px): what is below its near arc is behind the lip; k: the
+ *  sinking's progress 0..1 */
+export interface Ride { x: number; y: number; shade: number; gone: boolean; lip: { cx: number; cy: number; rx: number; ry: number }; k: number; depthPx: number }
 export interface GroundSpot { x: number; y: number; pxPerFt: number; layer: number; ft: number; u: number; v: number }
 export interface DunesHandle {
   /** a ground point in photo UV -> client px, CSS px per foot there (by the ground map's estimated distance), its layer (1 far .. 4 near) */
@@ -602,6 +614,8 @@ export interface DunesHandle {
   occludes(u: number, v: number, x: number, y: number): boolean;
   /** the client y at client x below which something standing at (u, v) is behind a nearer crest (Infinity: none) */
   hideBelow(u: number, v: number, clientX: number): number;
+  /** where something that stood on the sand at a client point is now, riding the sinking sand down (null: no hole) */
+  rideDown(clientX: number, clientY: number): Ride | null;
   setVisible(v: boolean): void;
   destroy(): void;
   plantThumper(x: number, y: number): ThumperInfo | null;
@@ -642,7 +656,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
   const fallback = (src: string) => { host.style.background = `center / cover no-repeat url(${src})`; };
   const noop: DunesHandle = {
     project: () => ({ x: 0, y: 0, pxPerFt: 0, layer: 0, ft: 0, u: 0, v: 0 }), groundAt: () => ({ x: 0, y: 0, pxPerFt: 0, layer: 0, ft: 0, u: 0, v: 0 }),
-    setMarks() {}, occludes: () => false, hideBelow: () => Infinity,
+    setMarks() {}, occludes: () => false, hideBelow: () => Infinity, rideDown: () => null,
     setVisible() {}, destroy() { canvas.remove(); }, plantThumper: () => null,
     state: () => ({ busy: false, seq: 0, state: 'idle', thumper: null, etaLeft: 0, queued: false, breach: 0, dive: 0, ride: 0, heal: 0, ridge: { u: 0, v: 0, amp: 0, visible: false }, heightFrac: 0, breaches: 0 }),
     onThumper() {}, onState() {}, onRider() {}, onFrame() {}, toClient: () => [0, 0], toUv: () => [0, 0], clock: () => 0, still: true,
@@ -886,7 +900,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
    * where they stand in front), it comes up under them (sim.takes), a little toward the thumper; if not, there, with
    * its back on the side away from them.
    */
-  const REACH = { side: 2.5, behind: 2.6, front: 0.9, toward: 0.7 };
+  const REACH = { side: 2.0, behind: 2.3, front: 0.9 };
   function placeFor(at: [number, number]): Place {
     const sx = viewFx(), sy = viewFy();
     sim.moved = 0;
@@ -921,11 +935,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
       const dx = jx - f.x, dy = jy - f.y;
       const m = Math.hypot(dx / REACH.side, dy / (dy < 0 ? REACH.behind : REACH.front)) / f.r;
       if (m < 1) {
-        // under him, a little toward the thumper
-        const d = Math.hypot(dx, dy) || 1;
-        const k = Math.min(1, (REACH.toward * f.r) / d);
-        const uv = clearOfWords(clientToUv(jx - dx * k, jy - dy * k));
-        pl = makePlace(uv, sy, sx, side0, false);
+        // (the hole opens under the thumper, as in the film; he is near enough that the sand running in takes him)
         sim.takes = true;
       } else if (!side0 && Math.abs(dy) < 3 * f.r && Math.abs(dx) < 9 * f.r) {
         // (the back lies 1.9 to 6.4 radii to one side of the column: the side away from him)
@@ -933,11 +943,11 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
         if (sd !== pl.side) pl = makePlace(at, sy, sx, sd, false);
       }
     }
-    // the maw comes up round its mark: the place is moved until the middle of the opening, as the rim breaks the sand
-    // (the breach 0.45 through), shows where the thumper (or he) stands
+    // the column comes up through the hole, and the hole opens under the thumper: the place is moved until the
+    // column's foot is where the thumper stands
     const want: [number, number] = [pl.at[0], pl.at[1]];
     for (let k = 0; k < 3; k++) {
-      const m = toUv(wormPose(pl.B, pl.GN, { breach: 0.45, dive: 0, rideT: 0, ride: null, side: pl.side }).M);
+      const m = toUv(pl.B);
       const nx: [number, number] = [pl.at[0] + (want[0] - m[0]), pl.at[1] + (want[1] - m[1])];
       const g = groundPoint(nx[0], nx[1]);
       if (g.id !== pl.id) break;
@@ -987,19 +997,15 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
         const th = activeThumper();
         sim.place = th?.place ?? makePlace(toUv(P.p1), viewFy(), viewFx());
         sim.path = null;
-        setState('breach');
+        setState('sink');
       }
-    } else if (sim.state === 'breach') {
+    } else if (sim.state === 'sink') {
       sim.amp = 0;
-      // the sand giving way draws the thumper in toward the middle of the breach
-      for (const th of sim.thumpers) if (sim.place && th.place === sim.place) {
-        const k = sm(0.08, 0.36, el / TOY.rise);
-        const gm = groundPoint(sim.mark[0], sim.mark[1]);
-        const c = groundXYZ(gm.u, gm.v, gm.ft);
-        th.G = add(mul(th.G0, 1 - k), mul(c, k));
-      }
       // (the furrow the wormsign left closes as the sand gives way: its banks alone read as two bars)
       for (const q of trail) q.amp *= Math.exp(-dt * 5);
+      if (el >= TOY.sink) setState('breach');
+    } else if (sim.state === 'breach') {
+      sim.amp = 0;
       if (el >= TOY.rise) setState('hold');
     } else if (sim.state === 'hold') {
       if (el >= TOY.hold) setState('dive');
@@ -1034,6 +1040,74 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     recordTrail();
   }
 
+  const BREACH0 = 0.24;
+  /** the hole is drawn on the foreground only (ground layer 4: seen from above enough to look into it); on the far
+   *  dunes and the mid ridge the sand trembles and then swells over the head, as in the first build */
+  const HOLE_LAYER = 4;
+  /**
+   * The hole of the moment (worm space, on the plane through the place's base): its middle C under the mark, the plane's
+   * axes as the shader has them, its radius a and depth D, how far it has gone from dish to funnel, the tremble round
+   * it, the teeth in its dark, and the sinking's progress k.
+   */
+  function holeNow() {
+    const pl = sim.state === 'approach' ? activeThumper()?.place ?? null : sim.place;
+    if (!pl || sim.state === 'idle' || sim.state === 'ride') return null;
+    const el = sim.t - sim.phaseStart;
+    const GN = pl.GN;
+    const rdm = rayDir(sim.mark[0], sim.mark[1]);
+    const C = mul(rdm, dot(pl.B, GN) / dot(rdm, GN));
+    const ax = norm(cross(GN, [0, 0, 1])), az = cross(ax, GN);
+    const Rh = 1.24 * pl.full.R;
+    let k = 0, trem = 0, close = 0, teeth = 0;
+    if (sim.state === 'approach' && sim.path) trem = sm(0.42, 1, (sim.t - sim.path.start) / sim.path.eta);
+    else if (sim.state === 'sink') { k = clamp(el / TOY.sink, 0, 1); trem = 1 - 0.75 * sm(0.4, 0.9, k); teeth = sm(0.72, 1, k); }
+    else if (sim.state === 'breach') { k = 1; trem = 0.25 * (1 - sm(0, 0.5, el / TOY.rise)); teeth = 1 - sm(0.05, 0.3, el / TOY.rise); }
+    else if (sim.state === 'heal') { k = 1; close = sm(0, 0.5, clamp((sim.t - sim.healStart) / TOY.heal, 0, 1)); }
+    else k = 1;
+    if (reduced) { k = 1; trem = 0; teeth = 0; close = 0; }
+    const a = Rh * (0.5 + 0.5 * sm(0, 0.5, k));
+    const D = pl.id < HOLE_LAYER ? 0 : (0.26 * a * sm(0, 0.42, k) + 0.86 * Rh * sm(0.36, 0.95, k)) * (1 - close);
+    const z = sm(0.34, 0.85, k) * (1 - close);
+    return { pl, C, ax, az, a, D, z, trem, teeth, k, Rh };
+  }
+  /** the sunken surface's depth under its plane at r metres from the hole's middle (the shader's holeDepth, unragged) */
+  const holeDepthAt = (h: NonNullable<ReturnType<typeof holeNow>>, r: number) => {
+    const x = clamp(r / h.a, 0, 1);
+    const dish = (1 - x * x) ** 2, cone = Math.pow(1 - x, 1.12) * (1 - 0.35 * x * x * x);
+    return h.D * mix(dish, cone, h.z);
+  };
+  /**
+   * Riding the sand down: where a thing that stood on the plane at worm-space point P0 is now. It keeps its bearing
+   * from the hole's middle, is carried in toward it as the sand runs in, lies on the sunken surface, and at the end goes
+   * under the sand pouring in at the bottom. (Outside the hole's final rim it stays where it stood.)
+   */
+  function rideAt(h: NonNullable<ReturnType<typeof holeNow>>, P0: V3, taken = false) {
+    const rel = sub(P0, h.C);
+    const q: [number, number] = [dot(rel, h.ax), dot(rel, h.az)];
+    const r0 = Math.hypot(q[0], q[1]);
+    const inK = taken || r0 < h.Rh ? 1 : 1 - sm(h.Rh, 1.25 * h.Rh, r0);
+    // (from outside the rim it is carried further: all the way in)
+    const r = r0 * (1 - Math.max(0.86, 1 - 0.14 * h.Rh / Math.max(r0, 1e-6)) * sm(0.12, 0.92, h.k) * inK);
+    const f = r0 > 1e-6 ? r / r0 : 1;
+    const dep = holeDepthAt(h, r) + 0.45 * h.pl.full.R * sm(0.8, 1, h.k) * inK;
+    const P = sub(add(h.C, add(mul(h.ax, q[0] * f), mul(h.az, q[1] * f))), mul(h.pl.GN, dep));
+    const shade = sm(0.3, 0.78, dep / (1.1 * h.Rh)) * h.z;
+    return { P, dep, shade, gone: h.k >= 0.93 && inK > 0.5 };
+  }
+  function rideDown(clientX: number, clientY: number): Ride | null {
+    const h = holeNow();
+    if (!h) return null;
+    const uv0 = clientToUv(clientX, clientY);
+    const rd0 = rayDir(uv0[0], uv0[1]);
+    const P0 = mul(rd0, dot(h.pl.B, h.pl.GN) / dot(rd0, h.pl.GN));
+    const rr = rideAt(h, P0, true);
+    const c = uvToClient(toUv(rr.P));
+    const cc = uvToClient(toUv(h.C));
+    const ex = uvToClient(toUv(add(h.C, mul(h.ax, h.a)))), ez0 = uvToClient(toUv(add(h.C, mul(h.az, h.a)))), ez1 = uvToClient(toUv(sub(h.C, mul(h.az, h.a))));
+    const flat = uvToClient(toUv(add(rr.P, mul(h.pl.GN, rr.dep))));
+    return { x: c[0], y: c[1], shade: rr.shade, gone: rr.gone, lip: { cx: cc[0], cy: (ez0[1] + ez1[1]) / 2, rx: Math.abs(ex[0] - cc[0]), ry: Math.abs(ez0[1] - ez1[1]) / 2 }, k: h.k, depthPx: c[1] - flat[1] };
+  }
+
   /** the uniforms of the moment, from the toy's state (or a pinned debug state) */
   function scene() {
     let place: Place | null = sim.place;
@@ -1041,9 +1115,14 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     let dustCol = 0, dustEnds = 0, drift = 0, groundK = 0, wakeK = 0;
     let showWorm = false;
     const t = sim.t;
-    if (sim.state === 'breach' || sim.state === 'hold' || sim.state === 'dive' || sim.state === 'ride' || sim.state === 'heal') {
+    const under = sim.state === 'sink' || sim.state === 'approach';
+    if (sim.state === 'sink' || sim.state === 'breach' || sim.state === 'hold' || sim.state === 'dive' || sim.state === 'ride' || sim.state === 'heal') {
       const el = t - sim.phaseStart;
-      if (sim.state === 'breach') ph.breach = clamp(el / TOY.rise, 0, 1);
+      // (the worm is wholly under while the sand sinks; its rise begins where the rim is about to show)
+      const farPl = !!place && place.id < HOLE_LAYER;
+      ph.swell = farPl;
+      if (sim.state === 'sink') ph.breach = farPl ? BREACH0 * sm(0.25, 1, el / TOY.sink) : 0;
+      else if (sim.state === 'breach') ph.breach = BREACH0 + (1 - BREACH0) * clamp(el / TOY.rise, 0, 1);
       else ph.breach = 1;
       if (sim.state === 'dive') ph.dive = clamp(el / TOY.dive, 0, 1);
       if (sim.state === 'ride' || sim.state === 'heal') ph.dive = 1;
@@ -1056,7 +1135,14 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
       if (sim.state === 'dive') drift = sm(0.5, 1, ph.dive) * 4;
       groundK = 1 - sm(0.1, 1, hk);
       dustEnds = ph.ride ? 1 : dustCol;
+      // (while the sand sinks the worm is wholly under: none of its dust yet)
+      if (under && !farPl) dustCol = dustEnds = 0;
       showWorm = true;
+    }
+    // (the tremble before the sand sinks: the place is the thumper's, the worm wholly under)
+    if (sim.state === 'approach' && sim.path && (t - sim.path.start) / sim.path.eta > 0.42) {
+      place = activeThumper()?.place ?? null;
+      showWorm = !!place;
     }
     // reduced motion: one still breach frame that fades
     let fade = 1;
@@ -1201,7 +1287,13 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
       rideUniforms(wf, sc);
       gl!.uniform4fv(u('uBox'), wormBox(sc));
       gl!.uniform4fv(u('uLips[0]'), lipsOf(wf, pl, sc.ph.breach));
-    }
+      const h = holeNow();
+      if (h && h.pl === pl) {
+        f3('uHoleC', h.C);
+        gl!.uniform4f(u('uHole'), h.a, h.D, h.z, h.trem);
+        gl!.uniform4f(u('uHoleK'), h.teeth, 2.6, 0, pl.sigma);
+      } else gl!.uniform4f(u('uHole'), 0, 0, 0, 0);
+    } else gl!.uniform4f(u('uHole'), 0, 0, 0, 0);
     // the swell, and the furrow behind it
     const rv = ridgeVisible();
     {
@@ -1217,23 +1309,35 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     markUniforms();
     // the thumpers: up to two stakes (the newest, and one sinking away), the rings of the newest
     const ths = sim.thumpers.slice(-2);
+    const hole = holeNow();
     for (let i = 0; i < 2; i++) {
       const th = ths[i];
-      if (!th || !dbg.worm) { gl!.uniform4f(u(`uStake[${i}]`), 0, 0, 1, 0); continue; }
-      const z = len(th.G);
-      // 14 px at the far dune, larger nearer (to three times)
-      const hPx = TOY.stakePx * PHOTO.h * clamp(Math.sqrt(homeFt / th.info.distanceFt), 1, 2.6);
-      let vis = sm(0, 0.25, t - th.plantedAt);
-      // taken by the sand giving way under it, before the rim comes up
-      const taking = sc.place && th.place === sc.place && (sim.state !== 'approach');
-      const sunk = taking ? sm(0.1, 0.34, sc.ph.breach) : 0;
-      if (taking) vis *= 1 - sm(0.28, 0.36, sc.ph.breach);
+      if (!th || !dbg.worm) { gl!.uniform4f(u(`uStake[${i}]`), 0, 0, 1, 0); gl!.uniform4f(u(`uStakeP[${i}]`), 0, 0, 0, 0); continue; }
+      // knee-high on the figure standing there (whose height is held between 70 and 150 px at a 2000 px window)
+      const r = host.getBoundingClientRect();
+      const K = r.width / 2000;
+      const g0 = spot({ u: th.info.u, v: th.info.v, id: th.info.layer, ft: th.info.distanceFt });
+      const hCss = clamp(TOY.thumper.ofFigure * clamp(6 * g0.pxPerFt, 70 * K, 150 * K), TOY.thumper.px[0] * K, TOY.thumper.px[1] * K);
+      const hPx = hCss / (r.width / (S0.fx * PHOTO.w));
+      let vis = sm(0, 0.2, t - th.plantedAt);
+      // it rides the sinking sand down and in, into the dark (real metres: the worm-space point on its own ray)
+      let G = th.G0, shade = 0;
+      if (hole && th.place === hole.pl && sim.state !== 'approach' && hole.pl.id < HOLE_LAYER) {
+        if (sim.state !== 'sink') vis = 0; else vis *= 1 - sm(0.7, 0.95, hole.k);
+      } else if (hole && th.place === hole.pl && sim.state !== 'approach') {
+        const rd0 = norm(th.G0);
+        const rr = rideAt(hole, mul(rd0, dot(hole.pl.B, hole.pl.GN) / dot(rd0, hole.pl.GN)), true);
+        G = mul(rr.P, 1 / hole.pl.sigma);
+        shade = rr.shade;
+        if (rr.gone || sim.state !== 'sink') vis = 0;
+      }
+      th.G = G;
       if (th.gone != null) vis *= 1 - sm(0, 0.5, t - th.gone);
-      gl!.uniform4f(u(`uStake[${i}]`), th.G[0], th.G[1], th.G[2], sunk);
-      gl!.uniform4f(u(`uStakeP[${i}]`), hPx * z / PHOTO.fPx, vis, th.info.layer, t - th.plantedAt);
+      gl!.uniform4f(u(`uStake[${i}]`), G[0], G[1], G[2], shade);
+      gl!.uniform4f(u(`uStakeP[${i}]`), hPx * len(G) / PHOTO.fPx, vis, th.info.layer, t - th.plantedAt);
     }
     const th = activeThumper();
-    const thumping = th && th.gone == null && (sim.state === 'approach' || sc.ph.breach < 0.12);
+    const thumping = th && th.gone == null && (sim.state === 'approach' || (sim.state === 'sink' && sim.t - sim.phaseStart < 0.35 * TOY.sink));
     if (th && thumping && dbg.worm) {
       const z = len(th.G);
       const pxPerM = PHOTO.fPx / z;
@@ -1504,7 +1608,8 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     gl!.viewport(0, 0, aw, ah);
     gl!.clearColor(0, 0, 0, 0);
     gl!.clear(gl!.COLOR_BUFFER_BIT);
-    if (sc.pose && dbg.worm) {
+    // (wholly under, while the sand trembles and sinks: nothing of it to trace)
+    if (sc.pose && dbg.worm && sc.ph.breach > 0) {
       const box = wormBox(sc);
       const cen = dbg.zoom ? [dbg.zoom[0], dbg.zoom[1]] : [0.5, 0.5];
       const toPx = (uvx: number, uvy: number) => [((uvx - cen[0]) / s.fx + 0.5) * aw, (1 - ((uvy - cen[1]) / s.fy + 0.5)) * ah];
@@ -1703,7 +1808,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
   }
 
   const handle: DunesHandle = {
-    project, groundAt: groundAtClient, setMarks, occludes, hideBelow,
+    project, groundAt: groundAtClient, setMarks, occludes, hideBelow, rideDown,
     setVisible(v: boolean) { wantVisible = v; if (v) kick(true); },
     destroy() {
       dead = true;

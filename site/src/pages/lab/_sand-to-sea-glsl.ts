@@ -84,7 +84,13 @@ uniform vec4 uMarks[96];
 uniform vec4 uMarksK[96];
 uniform int uMarkN;
 uniform vec4 uMarkBox;
-uniform vec4 uStake[2];      // foot x, y, z; how far it has sunk into the sand, 0..1
+// the hole the sand falls into (worm space, on the plane through uB): its middle; (radius m, depth m, 0 dish .. 1
+// funnel, the tremble 0..1); (the teeth in its dark 0..1, how far the tremble reaches x the radius, unused, worm-space
+// metres per real metre)
+uniform vec3 uHoleC;
+uniform vec4 uHole;
+uniform vec4 uHoleK;
+uniform vec4 uStake[2];      // foot x, y, z; how far into the hole's dark it is, 0..1
 uniform vec4 uStakeP[2];     // (height m, shown 0..1, layer, seconds since planted)
 uniform vec4 uRing;          // (on screen x, y full-size px, seconds since the last thump, strength)
 uniform vec4 uRingW;         // (ring speed px/s, ring width px, height px, seconds since planted)
@@ -197,6 +203,7 @@ float vnoise(vec3 p) {
 float gFpp; // full-size photo px per canvas px
 float gLayerF; // the ground map's layer at this pixel (0 sky .. 4 the foreground)
 vec2 gP;    // this pixel in full-size photo px
+float gHoleT; // how far along this pixel's ray the sand is, where the hole is drawn (worm-space m; 1e9: not drawn)
 // Catmull-Rom in 9 bilinear taps (keeps the photograph's fine ripples when the rendition is near 1:1)
 vec3 photoCR(vec2 uv) {
   vec2 sz = vec2(textureSize(uPhoto, 0));
@@ -697,6 +704,15 @@ float moundH(vec2 gM) {
   return h;
 }
 vec3 faceAx() { return normalize(cross(uGN, vec3(0.0, 0.0, 1.0))); }
+// the hole: how far the sand's surface lies under its plane at ground point q (m from the hole's middle). A shallow
+// dish first (its rim a clean edge), then a cone; its rim a little ragged round the ring.
+float holeRad(vec2 q) { float th = atan(q.x, q.y); return uHole.x * (1.0 + 0.05 * ring(th, 5.0, 71.0) + 0.03 * ring(th, 13.0, 72.0)); }
+float holeDepth(vec2 q, float rad) {
+  float x = clamp(length(q) / rad, 0.0, 1.0);
+  float dish = (1.0 - x * x); dish *= dish;
+  float cone = pow(1.0 - x, 1.12) * (1.0 - 0.35 * x * x * x);
+  return uHole.y * mix(dish, cone, uHole.z);
+}
 
 // the worm's surface. returns (colour, alpha); lit: how much sun the point gets (for the dust over it)
 vec4 shadeWorm(vec3 p, vec3 rd, vec4 q, float t, out float litOut, out float deepOut) {
@@ -912,6 +928,7 @@ void main() {
   vec4 m = texture(uMap, uv);
   float layerF = m.r * 255.0 / 60.0;
   gLayerF = layerF;
+  gHoleT = 1e9;
   int layer = int(layerF + 0.5);
   float ft = mapFt(m);
   vec4 cr = crestAt(uv.x);
@@ -1175,6 +1192,115 @@ void main() {
       ground *= mix(vec3(1.0), mix(SHADOWTINT, vec3(1.0), mix(0.3, 0.5, uHaze)), shd * mix(0.85, 0.7, uHaze) * uBodyOn);
       col = mix(col, ground, onFace * fadeAll);
       any = true;
+    }
+
+    // ---- the hole: the sand's surface itself goes down (a dish, then a funnel), drawn as a surface in the
+    // photograph's light. The ray is carried on past the plane to where it meets the sunken surface, so the far wall
+    // shows and the near wall is hidden behind the near lip; the wall turned to the sun is lit and the rest lies in
+    // the rim's shadow, deepening to the dark of the middle; the sand on it is the photograph's own, streaming down
+    // the walls; in the dark, late, the teeth.
+    if (uHole.x > 0.0 && (uHole.y > 0.0 || uHole.w > 0.0)) {
+      float own = behind * (1.0 - smoothstep(0.15, 0.45, abs(layerF - uWormLayer))) * step(0.0, tg);
+      vec2 bxyH = min(uv - uBox.xy, uBox.zw - uv) / (uBox.zw - uBox.xy);
+      own *= smoothstep(0.0, 0.06, min(bxyH.x, bxyH.y));
+      float bn = dot(uB, uGN);
+      float th_ = tg;
+      vec3 rl0 = pg - uHoleC;
+      vec2 qh = vec2(dot(rl0, ax), dot(rl0, az));
+      float dep = 0.0;
+      // (the rim's ragged radius is read once, where the ray comes through the plane)
+      float a = holeRad(qh);
+      if (uHole.y > 0.0 && length(qh) < a) {
+        // the ray has come through the plane inside the rim: on along it, in steps, to where it meets the sunken sand
+        // (the first place it is under the surface), then closed in on by halving
+        float span = 2.3 * uHole.x / max(sqrt(1.0 - den * den), 0.2);
+        float dt_ = span / 26.0;
+        float t0 = tg, t1 = tg + span;
+        bool hit = false;
+        for (int k = 1; k <= 26; k++) {
+          float tt = tg + dt_ * float(k);
+          vec3 rl = rd * tt - uHoleC;
+          vec2 qq = vec2(dot(rl, ax), dot(rl, az));
+          float under = -(dot(rd * tt, uGN) - bn) - holeDepth(qq, a);   // how far the ray is under the plane, less the sand's depth there
+          if (under >= 0.0) { t1 = tt; hit = true; break; }
+          t0 = tt;
+        }
+        if (hit) for (int k = 0; k < 6; k++) {
+          float tm = 0.5 * (t0 + t1);
+          vec3 rl = rd * tm - uHoleC;
+          vec2 qq = vec2(dot(rl, ax), dot(rl, az));
+          if (-(dot(rd * tm, uGN) - bn) - holeDepth(qq, a) >= 0.0) t1 = tm; else t0 = tm;
+        }
+        th_ = hit ? 0.5 * (t0 + t1) : tg;
+        vec3 rl = rd * th_ - uHoleC;
+        qh = vec2(dot(rl, ax), dot(rl, az));
+        dep = holeDepth(qh, a);
+      }
+      float xr = length(qh) / a;
+      // (the tremble: the sand round the thumper goes alive before anything sinks: its grains shiver)
+      float trem = uHole.w * (1.0 - smoothstep(0.6 * uHoleK.y, uHoleK.y, xr)) * own;
+      if (trem > 0.003 && xr >= 1.0) {
+        vec2 jit = vec2(gnoise(vec3(P * 0.11, uT * 17.0)), gnoise(vec3(P * 0.11 + 31.0, uT * 17.0 + 5.0)));
+        vec3 shiv = lin(photoRaw((P + jit * (2.0 + 2.5 * gFpp) * trem) / FULL));
+        float danc = vnoise(vec3(P / (gFpp * 1.6), floor(uT * 30.0)));
+        shiv *= 1.0 + (smoothstep(0.82, 1.0, danc) * 0.35 - smoothstep(0.2, 0.0, danc) * 0.22) * trem;
+        col = mix(col, shiv, min(1.0, 1.4 * trem));
+        any = true;
+      }
+      float inside = (1.0 - smoothstep(1.0 - 1.5 * gFpp * tg / F / a, 1.0 + 1.5 * gFpp * tg / F / a, xr)) * own * step(0.001, uHole.y);
+      if (inside > 0.0) {
+        float e = 0.03 * a;
+        float dx = (holeDepth(qh + vec2(e, 0.0), a) - dep) / e, dz = (holeDepth(qh + vec2(0.0, e), a) - dep) / e;
+        vec3 nh = normalize(uGN + ax * dx + az * dz);
+        // the rim's shadow: the sun (in the plane, toward it) clears the rim above this point or it does not
+        vec2 s2 = vec2(dot(uL, ax), dot(uL, az));
+        float tanE = dot(uL, uGN) / max(length(s2), 1e-3);
+        s2 = normalize(s2);
+        float qs = dot(qh, s2);
+        float reach = -qs + sqrt(max(qs * qs + a * a - dot(qh, qh), 0.0));
+        float sunK = smoothstep(-0.16 * a, 0.16 * a, reach * tanE - dep);
+        float deep = clamp(dep / (1.15 * a), 0.0, 1.0);
+        float lightH = (max(dot(nh, uL), 0.0) * sunK * 1.15 + (0.3 - 0.24 * deep * uHole.z) * (0.45 + 0.55 * sunK + 0.3 * (1.0 - uHole.z))) / (max(dot(uGN, uL), 0.0) + 0.3);
+        // the sand on the walls: the photograph's, from the plane above this point, drawn out down the wall and running
+        // in (two phases, cross-faded)
+        float f1 = fract(uT * 0.9), f2 = fract(uT * 0.9 + 0.5);
+        float run = 0.55 * (0.3 + 0.7 * uHole.z) * (1.0 - 0.6 * xr);
+        vec3 up1 = uHoleC + (ax * qh.x + az * qh.y) * (1.0 + run * f1);
+        vec3 up2 = uHoleC + (ax * qh.x + az * qh.y) * (1.0 + run * f2);
+        // (only ever this dune's own sand: on a far dune the plane above runs up past its crest into the sky)
+        vec2 us1 = project(up1) / FULL, us2 = project(up2) / FULL;
+        vec3 here_ = lin(base);
+        vec3 sa1 = abs(texture(uMap, us1).r * 255.0 / 60.0 - uWormLayer) < 0.3 ? lin(photoRaw(us1)) : here_;
+        vec3 sa2 = abs(texture(uMap, us2).r * 255.0 / 60.0 - uWormLayer) < 0.3 ? lin(photoRaw(us2)) : here_;
+        vec3 sand = mix(sa1, sa2, abs(f1 - 0.5) * 2.0);
+        float thh = atan(qh.x, qh.y);
+        float pour = gnoise(vec3(cos(thh) * 14.0, sin(thh) * 14.0, xr * 5.0 + uT * 2.6));
+        float fine = gnoise(vec3(cos(thh) * 46.0, sin(thh) * 46.0, xr * 9.0 + uT * 3.4));
+        sand *= 1.0 + (0.2 * pour + 0.14 * fine) * (0.4 + 0.6 * uHole.z) * smoothstep(1.0, 0.75, xr);
+        vec3 hc = sand * clamp(lightH, 0.07, 1.6);
+        // the lip: sand going over the edge catches the sun where the wall under it is turned to it
+        hc *= 1.0 + 0.22 * smoothstep(0.86, 0.99, xr) * sunK * uHole.z;
+        // the dark of the middle
+        vec3 dark = DEEPEST * 0.55;
+        float core = smoothstep(0.3, 0.8, deep) * uHole.z;
+        hc = mix(hc, dark, core * (1.0 - 0.6 * sunK));
+        // the teeth: pale fine filaments in the dark, all pointing in and down
+        if (uHoleK.x > 0.0) {
+          float fN = 150.0;
+          float fx = (thh / (2.0 * PI) + 0.5) * fN;
+          float fl = gnoise(vec3(fx, xr * 2.2, 3.0));
+          float fl2 = gnoise(vec3(fx * 2.3 + 7.0, xr * 3.1, 9.0));
+          float teeth = smoothstep(0.05, 0.5, fl * 0.7 + fl2 * 0.5) * smoothstep(0.02, 0.2, xr) * (1.0 - smoothstep(0.55, 0.82, xr));
+          hc = mix(hc, C(204.0, 172.0, 124.0) * (0.22 + 0.55 * sunK), teeth * 0.8 * uHoleK.x * smoothstep(0.25, 0.6, deep));
+        }
+        col = mix(col, hc, inside * fadeAll);
+        // sand lifting off the pouring walls: a thin haze hanging in the hole and over its downwind lip
+        float hz = fbm(vec3(P * 0.012 / gFpp * 0.5 + vec2(uT * 0.5, -uT * 0.25), uT * 0.2), 3);
+        col = mix(col, VEIL * 1.05, clamp((0.1 + 0.3 * hz) * uHole.z * (0.4 + 0.6 * deep) * (1.0 - 0.5 * uHoleK.x), 0.0, 0.3) * inside * fadeAll);
+        gHoleT = mix(tg, th_, step(0.5, inside));
+        floorK = min(floorK, mix(0.95, 0.5, core * inside));
+        any = true;
+      } else if (own > 0.0) gHoleT = tg;
     }
 
     // the body, traced in the worm pass: taken with a small blur (no edge of it sharper than the photograph's)
@@ -1465,62 +1591,67 @@ void main() {
     col = mix(col, sheetCol, aS);
   }
 
-  // (drawn after the worm's ground, which is the photograph's sand redrawn: before it, the thumper was painted out as
-  // the sand began to give way)
-  // ---- the thumper: low and wide, close to the sand (after the film's: a squat canister on a flange, its heavy cap
-  // drawn up on a rod and dropped, once every 0.8 s). Dark metal, lit on the sun's side, its shadow on the sand to the
-  // lower left; each drop throws a low ring of dust that runs out over the sand and blows downwind. uStake.w: how far
-  // it has sunk into the sand giving way under it (0..1 of its height).
+  // ---- the thumper, after the film's: slender. A narrow stem spiked into the sand with a small collar at its foot,
+  // and a dark barrel with a rounded cap riding on the stem: it is drawn up and dropped once every 0.8 s. Matte worn
+  // metal, lit from the photograph's sun side (the right), a contact shadow at its foot and its shadow cast along the
+  // sand to the lower left as the figure's is; a small puff of sand at each strike. About knee-high on the figure.
+  // (drawn after the worm's ground and the hole; where the hole's near lip stands in front of it, it is hidden)
   for (int i = 0; i < 2; i++) {
     vec4 sp = uStakeP[i];
     if (sp.y <= 0.001) continue;
     vec3 A = uStake[i].xyz;
-    float sunk = uStake[i].w;
+    float inShade = uStake[i].w;
     vec2 a = project(A), b = project(A + vec3(0.0, sp.x, 0.0));
     float hPx = length(b - a);
-    if (length(P - a) > 7.0 * hPx + 12.0) continue;
-    // in its own heights: x to the right, y up from the sand
-    vec2 q = vec2(P.x - a.x, a.y - P.y) / hPx;
+    if (length(P - a) > 3.2 * hPx + 12.0) continue;
+    vec2 q = vec2(P.x - a.x, a.y - P.y) / hPx;             // in its own heights: x right, y up from the sand
     float px = gFpp / hPx;                                  // a canvas pixel
-    float ph = mod(max(sp.w, 0.0), 0.8) / 0.8;              // 0 just after the cap lands .. 1 as it lands again
+    float ph = mod(max(sp.w, 0.0), 0.8) / 0.8;              // 0 just after the barrel lands .. 1 as it lands again
     float started = step(0.0, sp.w);
-    // the cap: drawn up over most of the beat, dropped in its last eighth
-    float up = started * 0.34 * (ph < 0.86 ? smoothstep(0.08, 0.86, ph) : 1.0 - sq((ph - 0.86) / 0.14));
-    vec2 qs = q + vec2(0.0, sunk * 1.2);                    // (sinking: the sand line stays, the thing goes down)
-    // rounded boxes: flange, canister, rod, cap
-    #define RB(c, hs, r) (length(max(abs(qs - (c)) - (hs) + (r), 0.0)) - (r))
-    float dFl = RB(vec2(0.0, 0.05), vec2(0.5, 0.05), 0.03);
-    float dCan = RB(vec2(0.0, 0.33), vec2(0.31, 0.27), 0.06);
-    float dRod = RB(vec2(0.0, 0.6 + 0.5 * up), vec2(0.06, 0.5 * up + 0.04), 0.02);
-    float dCap = RB(vec2(0.0, 0.72 + up), vec2(0.4, 0.11), 0.06);
-    float d = min(min(dFl, dCan), min(dRod, dCap));
-    float cov = (1.0 - smoothstep(-0.6 * px, 0.9 * px, d)) * step(0.0, q.y + 0.5 * px);
+    float up = started * 0.2 * (ph < 0.84 ? smoothstep(0.1, 0.84, ph) : 1.0 - sq((ph - 0.84) / 0.16));
+    #define RB(p_, c, hs, r) (length(max(abs((p_) - (c)) - (hs) + (r), 0.0)) - (r))
+    // the silhouette at a point (stem, collar, barrel with its rounded cap, a band round the barrel's foot)
+    #define THUMP(p_) min(min(RB(p_, vec2(0.0, 0.3 + 0.5 * up), vec2(0.032, 0.3 + 0.5 * up), 0.01), RB(p_, vec2(0.0, 0.035), vec2(0.085, 0.035), 0.02)), min(RB(p_, vec2(0.0, 0.66 + up), vec2(0.1, 0.34), 0.085), RB(p_, vec2(0.0, 0.36 + up), vec2(0.115, 0.035), 0.015)))
+    float d = THUMP(q);
     float hid = hiddenBy(int(sp.z + 0.5), P, uv.x, cr, soft);
-    float show = sp.y * (1.0 - hid) * fadeAll;
-    // its shadow on the sand: toward us and to the left, low
-    vec2 qsh = (q - vec2(-0.75, -0.1)) / vec2(0.95, 0.15);
-    float shd = exp(-dot(qsh, qsh)) * 0.5 * (1.0 - sunk) * step(1.5, sp.z);
-    col *= mix(vec3(1.0), SHADOWTINT * 1.15, shd * show);
-    // the ring of dust thrown by each drop: low and wide, running out over the sand, torn downwind (left)
-    float ringA = 0.0;
-    if (sp.w > 0.0) {
-      vec2 qr = (q - vec2(-0.9 * ph, 0.06 + 0.22 * ph)) / vec2(1.0, 0.3);
-      float r = length(qr);
-      float rad = 0.5 + 4.6 * sqrt(ph);
-      float wd = 0.35 + 1.3 * ph;
-      float nz = fbm(vec3(q * vec2(1.6, 4.5) + vec2(uT * 0.9, 0.0), uT * 0.6 + float(i) * 3.0), 3);
-      float body = exp(-sq((r - rad) / wd)) + 0.6 * exp(-sq(r / (0.9 + 1.5 * ph))) * (1.0 - ph);
-      ringA = clamp(body * pow(1.0 - ph, 1.1) * (0.55 + 0.9 * nz) * 0.9, 0.0, 0.7) * step(-0.4, q.y) * step(0.02, sp.w) * (1.0 - sunk);
+    // (behind the hole's near lip once it has gone down into it)
+    float lipHide = uHole.x > 0.0 && gHoleT < 1e8 ? 1.0 - smoothstep(-0.25 * uR, 0.1 * uR, gHoleT - length(A) * uHoleK.w) : 0.0;
+    float show = sp.y * (1.0 - hid) * (1.0 - lipHide) * fadeAll;
+    float cov = 1.0 - smoothstep(-0.5 * px, 0.5 * px, d);
+    // its shadow along the sand: each height of it lands that far along the shadow's way (lower left), so the shadow is
+    // its own silhouette laid down; and a small dark contact at the foot. Only on its own ground, and not in the hole's dark
+    float sgate = step(1.5, sp.z) * (1.0 - smoothstep(0.2, 0.5, abs(layerF - sp.z))) * (1.0 - inShade);
+    vec2 sd = vec2(-1.25, -0.2);                             // where the top of a thing one height tall lands
+    float ys = q.y / sd.y;
+    vec2 qsil = vec2(q.x - ys * sd.x, ys);
+    float dS = THUMP(qsil);
+    float castS = (1.0 - smoothstep(-0.02, 0.03 + 0.05 * ys, dS)) * step(0.0, ys) * step(ys, 1.3) * (1.0 - 0.35 * ys);
+    vec2 qc = q / vec2(0.2, 0.05);
+    float contact = exp(-dot(qc, qc));
+    col *= mix(vec3(1.0), SHADOWTINT * 0.95, clamp(max(castS * 0.82, contact * 0.7), 0.0, 1.0) * show * sgate);
+    // the puff at each strike: small, low, torn downwind (left)
+    float puffA = 0.0;
+    if (sp.w > 0.02 && inShade < 0.5) {
+      vec2 qp = (q - vec2(-0.5 * ph, 0.05 + 0.16 * ph)) / vec2(0.34 + 0.9 * ph, 0.1 + 0.2 * ph);
+      float nz = fbm(vec3(q * vec2(5.0, 9.0) + vec2(uT * 1.4, 0.0), uT * 0.8 + float(i) * 3.0), 3);
+      puffA = clamp(exp(-dot(qp, qp)) * pow(1.0 - ph, 1.4) * (0.45 + 0.9 * nz) * 0.75, 0.0, 0.6) * step(-0.12, q.y);
     }
-    col = mix(col, VEIL * 1.12, ringA * show);
-    // dark metal, the canister's round side lit from the right; the cap's top face and the flange catch the sky
-    float sideX = clamp(qs.x / 0.34, -1.0, 1.0);
-    vec3 metal = mix(C(44.0, 36.0, 30.0), C(184.0, 150.0, 108.0), smoothstep(-0.25, 1.0, sideX) * 0.85);
-    metal = mix(metal, C(205.0, 190.0, 168.0), (1.0 - smoothstep(0.0, 0.05, abs(dCap + 0.02))) * step(0.72 + up, qs.y) * 0.5);
-    metal *= mix(1.0, 0.72, step(dRod, min(dCan, dCap)));                  // the rod, in the cap's shade
-    metal *= 0.82 + 0.18 * smoothstep(0.0, 0.1, abs(qs.y - 0.33));         // a band round the canister
+    col = mix(col, VEIL * 1.12, puffA * show);
+    // matte worn metal: a round thing lit from the right, its left in shade; a thin highlight down the lit side, the
+    // cap's top a little lighter, the stem and the band darker; sand's light thrown up onto its foot
+    float bw = q.y > 0.3 + up ? 0.1 : 0.04;
+    float sx = clamp(q.x / bw, -1.0, 1.0);
+    float lam = clamp(0.25 + 0.75 * sx, 0.0, 1.0) * sqrt(max(1.0 - sx * sx * 0.55, 0.0));
+    vec3 metal = mix(C(30.0, 26.0, 23.0), C(128.0, 110.0, 88.0), lam);
+    metal += C(210.0, 190.0, 160.0) * 0.35 * exp(-sq((sx - 0.55) / 0.16));
+    metal *= 0.9 + 0.2 * vnoise(vec3(q * vec2(60.0, 22.0), 4.0));                     // worn
+    metal *= mix(1.0, 0.62, step(q.y, 0.31 + up) * step(0.075, q.y));                 // the stem, under the barrel
+    metal *= 1.0 - 0.3 * exp(-sq((q.y - (0.36 + up)) / 0.03));                        // the band
+    metal *= 1.0 + 0.25 * smoothstep(0.86 + up, 1.0 + up, q.y);                       // the cap's top
+    metal += LITSAND * 0.1 * smoothstep(0.25, 0.0, q.y);
+    metal *= mix(1.0, 0.3, inShade);
     col = mix(col, metal, cov * show);
-    if (cov + ringA + shd > 0.0) any = true;
+    if (cov + puffA + castS + contact > 0.001) any = true;
   }
 
   // ---- wind: the veil off the crests and the streamers

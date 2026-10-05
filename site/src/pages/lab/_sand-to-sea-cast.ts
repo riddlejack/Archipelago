@@ -6,10 +6,11 @@
 // take him. What he does through a sequence:
 //   far      (the worm comes up out of reach) he hears the thumper (freezes, looks toward it, tiptoes on), stops and
 //            watches the breach (a start as the head clears the sand), walks on at the dive
-//   taken    (ThumperInfo.takes: the worm comes up under him) he freezes and looks at the thumper, then down at the
-//            sand as the wormsign arrives; as the sand gives way he starts, tips back and goes down into it, drawn in
-//            toward the middle (TAKEN), under the boil, before the rim shows; once the sand has healed he walks back
-//            in from the left edge (CAST.backAfter)
+//   taken    (ThumperInfo.takes: the hole opens under him) he freezes and looks at the thumper, then down at the
+//            sand as it trembles; he starts as it begins to sink, and rides it down: he stays on the sand's surface as
+//            it goes down and in (the dunes' rideDown), tipping back, hidden from the feet up behind the hole's near
+//            lip, darkening into its shade, gone before the teeth show; once the sand has healed he walks back in
+//            from the left edge (CAST.backAfter)
 // The older notes below describe the figures as first built:
 //
 //   Jack   worm-walks across the foreground slope, left to right, along JACK_PATH (the ground map); his height comes
@@ -50,7 +51,7 @@ export const CAST = {
   paulPx: [30, 40] as const,        // Paul's height on screen, at a 2000 px window: on the far dune, and in the foreground (never under 24 px)
   paulFade: 0.3,                    // s
   flinchAt: 0.42,                   // the breach's progress at which the head clears the sand
-  backAfter: 0.5,                   // s after the sand has healed before he walks back in, when the worm took him
+  backAfter: 0.2,                   // s after the sand has healed before he walks back in, when the worm took him
   shadowTint: [0.54, 0.46, 0.4] as const, // the photograph's shadow over its lit sand, per channel (sRGB): the hollow's
   veil: [226, 184, 126] as const,   // the photograph's blowing sand (the haze over a far figure)
 } as const;
@@ -73,9 +74,9 @@ export const DUNE_WORDS = {
   todo: 'Click to plant a thumper.',
   credit: 'Inspired by Dune: Part Two (Denis Villeneuve, 2024)',
 } as const;
-/** Taken: when in the breach (its progress 0..1) the sand gives way under him, and when he is gone under it; how far
- *  down he goes (x his height) and how far he tips back (rad). */
-const TAKEN = { from: 0.05, gone: 0.3, down: 1.15, tip: 0.55 } as const;
+/** Taken: he rides the sinking sand down (the dunes' rideDown); how far he tips back as his feet go from under him (rad),
+ *  and how dark the hole's shade makes him. */
+const TAKEN = { tip: 0.5, dark: 0.82 } as const;
 export interface DuneSceneHandle extends DunesHandle {
   readonly jack: Figure | null;
   /** the photograph's mean colour under a client rect (null until it has loaded), and an ink that reads on it */
@@ -228,7 +229,7 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
   let flinched = false;
   let held = false;                 // ?jp=rest:0 on a live scene: he stands and stays (to check he is still)
   // the worm is coming up under him: where its middle is (host px), its progress, and whether he has gone under
-  let taken: { cx: number; cy: number; thumpAt: [number, number]; since: number; k: number; gone: boolean; healedFor: number } | null = null;
+  let taken: { cx: number; cy: number; thumpAt: [number, number]; since: number; k: number; gone: boolean; healedFor: number; ride: import('./_sand-to-sea-dunes').Ride | null } | null = null;
   let lastState = 'idle';
   let wormAt: [number, number] | null = null;   // host px of what he watches
   let rider: RiderInfo | null = null;
@@ -324,24 +325,42 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
     jx.setTransform(1, 0, 0, 1, 0, 0);
     jx.clearRect(0, 0, jc.width, jc.height);
     jx.setTransform(dpr, 0, 0, dpr, -jcAt[0] * dpr, -jcAt[1] * dpr);
-    const fall = taken ? taken.k : 0;
-    if (fall > 0) {
-      // going down into the sand: drawn in toward the middle of the breach, tipping back, sinking faster as he goes
-      const k2 = fall * fall;
-      jx.translate(here.X + (taken!.cx - here.X) * 0.85 * sm(0, 1, fall), here.Y + TAKEN.down * here.h * k2 + (taken!.cy - here.Y) * 0.6 * fall);
-      jx.rotate(-TAKEN.tip * sm(0, 0.8, fall) * (taken!.cx >= here.X ? 1 : -1));
+    const ride = taken?.ride ?? null;
+    if (ride && ride.k > 0) {
+      // riding the sand down: he is where the sunken surface under him is, tipping back as his feet go from under him
+      const rx = ride.x - rect.left, ry = ride.y - rect.top;
+      jx.translate(rx, ry);
+      jx.rotate(-TAKEN.tip * sm(0.15, 0.85, ride.k) * (ride.lip.cx - rect.left >= here.X - 1 ? 1 : -1));
       jx.translate(-here.X, -here.Y);
     }
     fig.draw(jt);
-    if (fall > 0) {
-      // the sand he is going into hides what is under its surface (soft: it is boiling), a little lower in the middle
+    if (ride && ride.k > 0) {
       jx.setTransform(dpr, 0, 0, dpr, -jcAt[0] * dpr, -jcAt[1] * dpr);
-      jx.save();
-      jx.globalCompositeOperation = 'destination-out';
-      jx.filter = `blur(${(0.05 * here.h * dpr).toFixed(1)}px)`;
-      const yl = here.Y + (taken!.cy - here.Y) * 0.6 * fall + 0.1 * here.h * fall;
-      jx.fillRect(X0 - 20, yl, jc.width / dpr + 40, jc.height / dpr);
-      jx.restore();
+      // the hole's shade on him
+      if (ride.shade > 0.01) {
+        jx.save();
+        jx.globalCompositeOperation = 'source-atop';
+        jx.fillStyle = `rgba(38,24,12,${(TAKEN.dark * ride.shade).toFixed(3)})`;
+        jx.fillRect(X0 - 20, Y0 - 20, jc.width / dpr + 40, jc.height / dpr + 40);
+        jx.restore();
+      }
+      // what is below the near arc of the hole's rim is behind its lip
+      if (ride.depthPx > 0.5) {
+        const L = ride.lip, cx = L.cx - rect.left, cy = L.cy - rect.top;
+        jx.save();
+        jx.globalCompositeOperation = 'destination-out';
+        jx.filter = `blur(${(1.2 * dpr).toFixed(1)}px)`;
+        jx.beginPath();
+        const N = 40;
+        for (let i = 0; i <= N; i++) {
+          const x = cx - L.rx + (2 * L.rx * i) / N;
+          const y = cy + L.ry * Math.sqrt(Math.max(0, 1 - ((x - cx) / L.rx) ** 2));
+          if (i === 0) jx.moveTo(x, y); else jx.lineTo(x, y);
+        }
+        jx.lineTo(cx + L.rx, cy + 6 * hMax); jx.lineTo(cx - L.rx, cy + 6 * hMax); jx.closePath();
+        jx.fill();
+        jx.restore();
+      }
     }
     // behind a nearer crest: cut away below its line, soft over a few pixels as the photograph's crests are
     if (here.layer < 4) {
@@ -378,16 +397,17 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
         jt += dt;
         taken.since += dt;
         {
-          // (read every frame: the scene's own state events come only a few times a second)
+          // (read every frame: where the sand under his feet is now)
           const st = dunes.state();
-          const k = st.state === 'breach' ? clamp((st.breach - TAKEN.from) / (TAKEN.gone - TAKEN.from), 0, 1) : st.state === 'approach' ? 0 : 1;
-          if (k > 0 && taken.k === 0) fig.flinch();
-          taken.k = Math.max(taken.k, k);
+          const r = st.state === 'approach' ? null : dunes.rideDown(rect.left + here.X, rect.top + here.Y);
+          taken.ride = r;
+          const k = r ? r.k : 0;
+          if (k > 0.04 && taken.k <= 0.04) fig.flinch();
+          taken.k = Math.max(taken.k, r?.gone || (st.state !== 'approach' && st.state !== 'sink') ? 1 : Math.min(k, 0.99));
         }
-        // he looks at the thumper, then down at the sand where the wormsign is arriving
-        if (taken.since > 1.5) fig.look(dirTo(taken.cx, taken.cy + 0.3 * here.h));
+        if (taken.since > 1.2) fig.look(dirTo(taken.cx, taken.cy + 0.3 * here.h));
         else fig.look(dirTo(taken.thumpAt[0], taken.thumpAt[1]));
-        figOpts.shadowColor = figOpts.shadowColor.replace(/[\d.]+\)$/, `${(0.7 * (1 - sm(0, 0.5, taken.k))).toFixed(3)})`);
+        figOpts.shadowColor = figOpts.shadowColor.replace(/[\d.]+\)$/, `${(0.7 * (1 - sm(0.1, 0.55, taken.k))).toFixed(3)})`);
         if (taken.k >= 1) { taken.gone = true; onStage = false; jc.style.display = 'none'; drawn = false; fig.look(null); return; }
         drawJack();
         return;
@@ -403,7 +423,7 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
       pause -= dt;
       if (pause > 0) return;
       // round again from beyond the left edge (just beyond it: he is in sight within a second)
-      const from = table.find((r) => r.X >= -0.32 * hMax) ?? table[0];
+      const from = table.find((r) => r.X >= -0.12 * hMax) ?? table[0];
       offset = from.cm - xp;
     }
     jt += dt;
@@ -476,7 +496,7 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
     const at: [number, number] = [c[0] - rect.left, c[1] - rect.top];
     if (t.takes) {
       const w = dunes.toClient(t.wormU, t.wormV);
-      taken = { cx: w[0] - rect.left, cy: w[1] - rect.top, thumpAt: at, since: 0, k: 0, gone: false, healedFor: 0 };
+      taken = { cx: w[0] - rect.left, cy: w[1] - rect.top, thumpAt: at, since: 0, k: 0, gone: false, healedFor: 0, ride: null };
       // (a thumper at his own feet: he looks down at it)
       if (Math.hypot(at[0] - here.X, at[1] - here.Y) < 0.3 * here.h) taken.thumpAt = [here.X + 0.2 * here.h, here.Y + 0.6 * here.h];
       fig.setState('rest', { now: true });
@@ -488,16 +508,8 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
   function onState(s: DunesState) {
     if (s.thumper) riderFt = s.thumper.distanceFt;
     if (!fig || still) { lastState = s.state; return; }
-    if (taken) {
-      if (!taken.gone && (s.state === 'breach' || s.state === 'hold' || s.state === 'dive' || s.state === 'heal')) {
-        const k = s.state === 'breach' ? clamp((s.breach - TAKEN.from) / (TAKEN.gone - TAKEN.from), 0, 1) : 1;
-        if (k > 0 && taken.k === 0) fig.flinch();
-        taken.k = Math.max(taken.k, k);
-      }
-      lastState = s.state;
-      return;
-    }
-    const up = s.state === 'breach' || s.state === 'hold';
+    if (taken) { lastState = s.state; return; }
+    const up = s.state === 'sink' || s.state === 'breach' || s.state === 'hold';
     if (up && want !== 'watch' && onStage) {
       want = 'watch';
       flinched = false;
@@ -505,7 +517,7 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
       wormAt = c ? [c[0] - rect.left, c[1] - rect.top - 0.12 * rect.height] : null;
       fig.setState('rest', { now: true });
     }
-    if (up && !flinched && s.breach >= CAST.flinchAt && onStage) { flinched = true; fig.flinch(); }
+    if (up && !flinched && s.state !== 'sink' && s.breach >= CAST.flinchAt && onStage) { flinched = true; fig.flinch(); }
     if (!up && want === 'watch' && !held) { want = 'walk'; wormAt = null; fig.setState('walk'); }
     lastState = s.state;
   }
