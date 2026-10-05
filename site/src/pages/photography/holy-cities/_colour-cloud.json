@@ -1,0 +1,147 @@
+{
+ "source": "Open-Meteo Historical Weather API (ERA5 reanalysis; modelled, not measured), https://open-meteo.com/en/docs/historical-weather-api",
+ "read": "2026-10-04",
+ "request": "https://archive-api.open-meteo.com/v1/archive?latitude=41.4036&longitude=2.1745&start_date=2025-03-10&end_date=2025-03-10&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,shortwave_radiation,direct_radiation,diffuse_radiation&models=era5&timezone=GMT",
+ "note": "Times are UTC (Barcelona was on UTC+1 that day). Radiation is the mean of the hour ending at the time given. The photographs are at 11:02 and 11:37 UTC.",
+ "grid": {
+  "latitude": 41.5,
+  "longitude": 2.25,
+  "elevation_m": 38.0
+ },
+ "units": {
+  "cloud": "percent",
+  "radiation": "W/m2"
+ },
+ "hours": [
+  {
+   "utc": "06:00",
+   "cloud": 96,
+   "low": 11,
+   "mid": 3,
+   "high": 96,
+   "shortwave": 0.0,
+   "direct": 0.0,
+   "diffuse": 0.0
+  },
+  {
+   "utc": "07:00",
+   "cloud": 99,
+   "low": 28,
+   "mid": 23,
+   "high": 99,
+   "shortwave": 24.0,
+   "direct": 4.0,
+   "diffuse": 20.0
+  },
+  {
+   "utc": "08:00",
+   "cloud": 100,
+   "low": 30,
+   "mid": 24,
+   "high": 100,
+   "shortwave": 139.0,
+   "direct": 38.0,
+   "diffuse": 101.0
+  },
+  {
+   "utc": "09:00",
+   "cloud": 100,
+   "low": 28,
+   "mid": 62,
+   "high": 100,
+   "shortwave": 261.0,
+   "direct": 115.0,
+   "diffuse": 146.0
+  },
+  {
+   "utc": "10:00",
+   "cloud": 99,
+   "low": 19,
+   "mid": 74,
+   "high": 99,
+   "shortwave": 269.0,
+   "direct": 51.0,
+   "diffuse": 218.0
+  },
+  {
+   "utc": "11:00",
+   "cloud": 100,
+   "low": 44,
+   "mid": 94,
+   "high": 99,
+   "shortwave": 209.0,
+   "direct": 4.0,
+   "diffuse": 205.0
+  },
+  {
+   "utc": "12:00",
+   "cloud": 99,
+   "low": 23,
+   "mid": 98,
+   "high": 95,
+   "shortwave": 312.0,
+   "direct": 38.0,
+   "diffuse": 274.0
+  },
+  {
+   "utc": "13:00",
+   "cloud": 69,
+   "low": 18,
+   "mid": 49,
+   "high": 51,
+   "shortwave": 364.0,
+   "direct": 118.0,
+   "diffuse": 246.0
+  },
+  {
+   "utc": "14:00",
+   "cloud": 53,
+   "low": 25,
+   "mid": 43,
+   "high": 17,
+   "shortwave": 360.0,
+   "direct": 165.0,
+   "diffuse": 195.0
+  },
+  {
+   "utc": "15:00",
+   "cloud": 39,
+   "low": 20,
+   "mid": 32,
+   "high": 6,
+   "shortwave": 494.0,
+   "direct": 375.0,
+   "diffuse": 119.0
+  },
+  {
+   "utc": "16:00",
+   "cloud": 13,
+   "low": 9,
+   "mid": 1,
+   "high": 4,
+   "shortwave": 339.0,
+   "direct": 240.0,
+   "diffuse": 99.0
+  },
+  {
+   "utc": "17:00",
+   "cloud": 20,
+   "low": 17,
+   "mid": 1,
+   "high": 3,
+   "shortwave": 193.0,
+   "direct": 138.0,
+   "diffuse": 55.0
+  },
+  {
+   "utc": "18:00",
+   "cloud": 14,
+   "low": 12,
+   "mid": 2,
+   "high": 1,
+   "shortwave": 33.0,
+   "direct": 17.0,
+   "diffuse": 16.0
+  }
+ ]
+}
