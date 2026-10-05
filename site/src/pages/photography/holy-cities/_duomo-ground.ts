@@ -1,7 +1,8 @@
 // The Duomo, Florence: what is round and under the dome. The February sky and its high cloud; the far hills in haze
 // and a low suggestion of the town under them, as frame -005 has them from the same tower; the shadow a cloud throws;
-// and the Florence section's ground: the cathedral's cladding in its three marbles, flat-toned and pale, on which the
-// bell tower's shadow lies (_duomo.ts moves it). Sources, what is estimated and the house rules: _duomo.ts's header.
+// and the ground of Florence's photographs: the cathedral's cladding in its three marbles, flat-toned and pale
+// (SHADOW_MUL, the bell tower's shadow on it, is no longer used on the page). Sources, what is estimated and the house
+// rules: _duomo.ts's header.
 import { type Cam } from './_duomo-model';
 
 type RGB = [number, number, number];
@@ -243,6 +244,8 @@ const RED: RGB = [228, 192, 178];
 // (lightened at the mount from 0.72, 0.78, 0.9: the rail's words stand on the shadowed green marble at 4.5:1 or better)
 export const SHADOW_MUL: RGB = [0.8, 0.85, 0.94];
 export const CLAD = { white: WHITE, green: GREEN, red: RED };
+/** The wall's white, for what stands under a tile not yet drawn. */
+export const MARBLE_BG = css(WHITE);
 
 const PIER_EVERY = 6.2;
 const PIER_W = 1.24;
@@ -280,13 +283,15 @@ const PALE_FEATHER = 360;
  * One tile of the wall. `x0`, `y0`: the tile's corner in the wall's own CSS px (x from the window's left, y from the
  * wall's top); `ppm`: px per metre. `holes`: the bands left open (wall px), each closed with a moulding.
  */
-export function drawWall(ctx: CanvasRenderingContext2D, x0: number, y0: number, w: number, h: number, ppm: number, holes: Hole[], plain = 0): void {
+export function drawWall(ctx: CanvasRenderingContext2D, x0: number, y0: number, w: number, h: number, ppm: number, holes: Hole[], plain = 0, calm = 0): void {
+  // `calm`: how far the green and the red go toward the white, and the hairlines with them (0: as drawn on October 4)
+  const GREEN = mix(CLAD.green, WHITE, calm), RED = mix(CLAD.red, WHITE, calm);
   ctx.save();
   ctx.translate(-x0, -y0);
   const px = (m: number) => m * ppm;
   const fine = Math.max(0.6, ppm / 70);
-  const INKL = 'rgba(74,72,60,0.42)';
-  const SH = 'rgba(92,108,140,0.3)';
+  const INKL = `rgba(74,72,60,${(0.42 * (1 - 0.55 * calm)).toFixed(3)})`;
+  const SH = `rgba(92,108,140,${(0.3 * (1 - 0.5 * calm)).toFixed(3)})`;
   const slab = (xa: number, ya: number, xb: number, yb: number, base: RGB, id: number, veins = true) => {
     const v = 0.975 + 0.04 * hash(id, 3, 1);
     const warm = hash(id, 4, 2) - 0.5;
@@ -508,7 +513,7 @@ export function drawWall(ctx: CanvasRenderingContext2D, x0: number, y0: number, 
         ctx.moveTo(left, yy);
         ctx.lineTo(x0 + w, yy);
       }
-    ctx.strokeStyle = 'rgba(74,72,60,0.6)';
+    ctx.strokeStyle = `rgba(74,72,60,${(0.6 * (1 - 0.5 * calm)).toFixed(3)})`;
     ctx.lineWidth = fine * 1.2;
     ctx.stroke();
     ctx.fillStyle = SH;
@@ -530,7 +535,7 @@ export function drawWall(ctx: CanvasRenderingContext2D, x0: number, y0: number, 
           ctx.moveTo(left, yy);
           ctx.lineTo(x0 + w, yy);
         }
-      ctx.strokeStyle = 'rgba(74,72,60,0.6)';
+      ctx.strokeStyle = `rgba(74,72,60,${(0.6 * (1 - 0.5 * calm)).toFixed(3)})`;
       ctx.lineWidth = fine * 1.2;
       ctx.stroke();
       if (!lip) {

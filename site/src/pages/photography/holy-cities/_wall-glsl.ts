@@ -45,6 +45,9 @@ uniform float uCourses[9];// course boundaries, metres above the pavement
 uniform vec2 uLong;       // the long stone the title stands on: its X extent, metres
 uniform float uWash;      // 0..1: the stone paling into the day ground as the section's foot leaves
 uniform vec3 uDay;        // the day ground, sRGB
+#ifdef GROUND
+uniform float uHigh;      // the still ground: how weathered its stones are, 0..1 (highK)
+#endif
 #ifdef ATLAS
 uniform sampler2D uAtlas;     // the lit stone, painted by STONE_FRAG with uBake: rgb as shown, a half the pool's ratio
 uniform sampler2D uAtlasPrev; // the sheet for the sun before this one, while one gives way to the other
@@ -89,14 +92,37 @@ float fbm(vec2 p, uint s, int n) {
 struct Blk { vec2 lo; vec2 hi; float id; float longStone; };
 const float CELL = 2.15;
 float bound(float i, int r) { return (i + 0.19 + 0.62 * hi(ivec2(int(i), r), 3u)) * CELL - CELL * hi(ivec2(r, 5), 4u); }
+#ifdef GROUND
+// The still ground: a wall with no foot and no top, so its courses are made, not listed: boundary r stands at
+// (r + 0.3 h) COURSE metres, h the course's own number, so courses run 1.05 to 1.95 m (the source: 1.1 m and more).
+const float COURSE = 1.5;
+float courseAt(int r) { return (float(r) + 0.30 * hi(ivec2(r, 9), 6u)) * COURSE; }
+// how weathered the stones are (the room: the share of the Wall's upper courses), and no polished band low down
+float highK(float y) { return uHigh; }
+float lowK(float y) { return 0.0; }
+// and less of the Wall's dirt: the grey wash, its runs and slits a third as strong, no cavities
+const float STAIN = 0.35;
+const float CAVS = 0.0;
+#else
+const float STAIN = 1.0;
+const float CAVS = 1.0;
+float highK(float y) { return ss(2.0, 4.6, y); }
+float lowK(float y) { return ss(2.25, 1.25, y); }
+#endif
 Blk block(vec2 w) {
+#ifdef GROUND
+  int r = int(floor(w.y / COURSE));
+  if (w.y < courseAt(r)) r -= 1;
+#else
   int r = 0;
   for (int i = 1; i < 8; i++) if (w.y >= uCourses[i]) r = i;
+#endif
   Blk b; b.longStone = 0.0;
   float off = CELL * hi(ivec2(r, 5), 4u);
   float i = floor((w.x + off) / CELL);
   float b0 = bound(i, r), x0, x1;
   if (w.x < b0) { x1 = b0; x0 = bound(i - 1.0, r); i -= 1.0; } else { x0 = b0; x1 = bound(i + 1.0, r); }
+#ifndef GROUND
   if (r == 2) {
     // the long stone the title stands on; its neighbours are cut to it, and a remnant under 0.8 m joins the stone beyond
     if (w.x >= uLong.x && w.x < uLong.y) { x0 = uLong.x; x1 = uLong.y; i = 61.0; b.longStone = 1.0; }   // a small number of its own: noise is offset by it
@@ -104,6 +130,9 @@ Blk block(vec2 w) {
     else { x0 = max(x0, uLong.y); if (x1 - x0 < 0.8) { x1 = bound(i + 2.0, r); } if (x1 - x0 < 0.8) x1 = bound(i + 3.0, r); }
   }
   b.lo = vec2(x0, uCourses[r]); b.hi = vec2(x1, uCourses[r + 1]);
+#else
+  b.lo = vec2(x0, courseAt(r)); b.hi = vec2(x1, courseAt(r + 1));
+#endif
   b.id = i * 13.0 + float(r) * 131.0;
   return b;
 }
@@ -195,7 +224,7 @@ Face macro(vec2 w, bool lite) {
   ivec2 bi = ivec2(int(b.id), 3);
   Face f; f.id = b.id; f.longStone = b.longStone;
   // most stones low down are nearly as laid; higher up more have weathered back (his frame of the three men)
-  float high = ss(2.0, 4.6, w.y);
+  float high = highK(w.y);
   float er = ss(0.80 - 0.34 * high, 0.99 - 0.30 * high, hi(bi, 21u)) * (1.0 - b.longStone);
   f.er = er;
   float dxl = w.x - b.lo.x, dxr = b.hi.x - w.x, dyb = w.y - b.lo.y, dyt = b.hi.y - w.y;
@@ -232,7 +261,7 @@ Face macro(vec2 w, bool lite) {
   float warp = lite ? 0.0 : 0.55 * (vn(w * 13.0, 34u) - 0.5) + 0.30 * (vn(w * 41.0, 35u) - 0.5);
   for (int k = 0; k < 2; k++) {
     ivec2 ci = ivec2(int(b.id), 40 + k);
-    if (hi(ci, 36u) > (0.20 + 0.45 * er - 0.14 * float(k)) * (1.0 - b.longStone)) continue;
+    if (hi(ci, 36u) > (0.20 + 0.45 * er - 0.14 * float(k)) * (1.0 - b.longStone) * CAVS) continue;
     vec2 c = b.lo + size * vec2(0.14 + 0.72 * hi(ci, 37u), 0.18 + 0.64 * hi(ci, 38u));
     float r = (0.035 + 0.075 * hi(ci, 39u)) * (1.0 + 0.9 * er);
     vec2 q = (w - c) / r; q.x *= 0.65 + 0.9 * hi(ci, 30u);
@@ -303,7 +332,7 @@ vec3 stone(vec2 w, float eps, out float poolR) {
   lod = abs(lod - floor(lod + 0.5)) < 0.1 ? floor(lod + 0.5) : lod;
   vec3 gr = grain(w, f, lod);
   // low down, where the stone is touched, it is polished: browner, its grain rubbed down
-  float low = ss(2.25, 1.25, w.y + 0.5 * (vn(w * 0.8, 64u) - 0.5));
+  float low = lowK(w.y + 0.5 * (vn(w * 0.8, 64u) - 0.5));
   float amp = mix(0.0021, 0.0060, f.er) * (1.0 - 0.45 * low) * f.joint * (1.0 + 0.5 * max(lod - uTex.y, 0.0));
   // the large relief's slope, held under a limit: an arris is worn round, never a knife edge that flares white
   vec2 gm = vec2(hx - f.h, hy - f.h) / e;
@@ -315,7 +344,7 @@ vec3 stone(vec2 w, float eps, out float poolR) {
   vec3 tan_ = toLin(vec3(152.0, 134.0, 118.0) / 255.0), pale = toLin(vec3(176.0, 166.0, 152.0) / 255.0);
   vec3 grey = toLin(vec3(154.0, 152.0, 152.0) / 255.0), touched = toLin(vec3(115.0, 96.0, 80.0) / 255.0);
   float broad = fbm(w * 0.42 + 11.0, 74u, 4);
-  float high = ss(2.0, 4.6, w.y);
+  float high = highK(w.y);
   vec3 alb = mix(tan_, pale, clamp(0.85 * f.er + 0.30 * high * hi(bi, 61u) + 0.5 * ss(0.55, 0.8, broad) * high, 0.0, 1.0));
   alb *= 0.93 + 0.14 * hi(bi, 63u);
   // the Wall's own weather runs across its stones: broad warm and grey patches that no joint stops
@@ -329,7 +358,7 @@ vec3 stone(vec2 w, float eps, out float poolR) {
   alb *= 1.0 + 0.16 * ss(0.66, 0.90, fbm(mat2(0.8, -0.6, 0.6, 0.8) * w * 17.0 + f.id, 88u, 2) * 1.33) * ss(0.45, 0.7, vn(w * 2.7 + 8.0, 89u));
   alb = mix(alb, touched * (0.92 + 0.16 * hi(bi, 65u)) * (0.85 + 0.3 * broad), 0.85 * low);
   // the grey wash under a stone's top edge (his soldier frame: the top third of the stone), ragged at its foot
-  float stainK = ss(0.30, 0.75, hi(bi, 70u));
+  float stainK = ss(0.30, 0.75, hi(bi, 70u)) * STAIN;
   float reach = f.tall * (0.14 + 0.36 * hi(bi, 71u));
   float edge = f.top + reach * 0.9 * (vn(vec2(w.x * 5.5, w.y * 1.3) + f.id, 79u) - 0.5) + reach * 0.3 * (vn(vec2(w.x * 23.0, w.y * 3.0), 80u) - 0.5);
   float wash = (1.0 - ss(reach * 0.55, reach * 1.1, edge)) * stainK * f.joint;
@@ -341,7 +370,7 @@ vec3 stone(vec2 w, float eps, out float poolR) {
   float fall = f.top / max(f.tall, 0.1);
   float runA = ss(0.56, 0.80, vn(vec2(w.x * 19.0 + 0.5 * vn(w * 2.3, 68u), w.y * 0.7), 69u)) * (1.0 - ss(0.15, 0.25 + 0.75 * colA, fall));
   float runB = ss(0.70, 0.84, vn(vec2(w.x * 61.0 + 0.6 * vn(w * 3.1, 81u), w.y * 1.1), 82u)) * (1.0 - ss(0.05, 0.12 + 0.6 * colB * colB, fall));
-  alb *= 1.0 - (0.26 * runA + 0.40 * runB) * (0.45 + 0.55 * stainK) * f.joint;
+  alb *= 1.0 - (0.26 * runA + 0.40 * runB) * (0.45 + 0.55 * stainK) * f.joint * STAIN;
   // the slits: thick in the wash, thin elsewhere
   float px = eps;
   float sl = slits(w + vec2(0.012 * (vn(vec2(w.x * 9.0, w.y * 16.0), 37u) - 0.5), 0.04 * vn(w * 7.0, 35u)), (0.035 + 0.42 * wash + 0.09 * ss(0.45, 0.8, vn(w * 1.6 + f.id, 42u))) * (1.0 - 0.6 * low), 41u, px, vec2(0.030, 0.11), 1.0) * f.joint * (1.0 - f.er);
@@ -350,7 +379,7 @@ vec3 stone(vec2 w, float eps, out float poolR) {
   sl = max(sl, 0.6 * hair);
   // the grain itself: tone as his frames have it (dark is deep)
   alb *= max(1.0 + (0.85 + 0.1 * f.er) * (1.0 - 0.35 * low) * tone, 0.12);
-  alb *= 1.0 - 0.72 * sl;
+  alb *= 1.0 - 0.72 * sl * mix(1.0, STAIN, 0.6);
   // weathered stone: grey growth in patches, rust-pink veins (his frame of the hand on the Wall)
   alb *= 1.0 - 0.20 * f.er * ss(0.50, 0.72, fbm(w * 2.1 + 9.0, 76u, 3));
   float vein = (1.0 - ss(0.0, 0.016, abs(vn(w * 1.15 + 0.25 * vec2(vn(w * 6.0, 57u), vn(w * 6.0, 58u)), 59u) - 0.5))) * ss(0.56, 0.68, vn(w * 0.55 + 7.0, 60u)) * ss(0.5, 0.8, vn(w * 0.3, 71u));
@@ -565,8 +594,36 @@ void main() {
   o = vec4(col, 1.0);
 }`;
 
+// ---- the still ground --------------------------------------------------------------------------------------------
+// The Wall's stone as the ground under the Wall's and the Old City's photographs (_wall.ts, mountStone): the same
+// masonry and grain, lit once, then quietened: of the drawn stone's variation about its own mean (uMean, measured on
+// a sample of it) only uK is kept, laid on one pale colour (uTint), so the joints, margins and grain are there but
+// faint and the colour nearly gone. Painted once, a band at a time, into images the page moves (never per frame).
+const GROUND_MAIN = `
+uniform float uBandTop;   // CSS px: this band's top, measured from the stone's top
+uniform vec2 uFoot;       // CSS px from the stone's top: the stone gives way to the day ground between these
+uniform vec3 uTint;       // sRGB: the colour the stone's own mean is shown as
+uniform vec3 uMean;       // linear: the drawn stone's mean as lit (before quietening)
+uniform float uK;         // how much of its variation about that mean is kept
+uniform float uMeasure;   // 1: the drawn stone as lit, for measuring uMean
+void main() {
+  vec2 dev = vec2(gl_FragCoord.x, uVp.y - gl_FragCoord.y);   // this band's px, y down
+  vec2 css = dev / uPx + vec2(uOrg.x, uBandTop);
+  vec2 w = vec2((css.x - uOriginX) / uScale, uTop - css.y / uScale);
+  float r;
+  vec3 lc = toLin(shown(stone(w, 1.0 / (uScale * uPx), r)));
+  if (uMeasure > 0.5) { o = vec4(toSrgb(lc), 1.0); return; }
+  vec3 rel = lc / max(uMean, vec3(1e-4));
+  vec3 c = toSrgb(toLin(uTint) * max(vec3(1.0) + uK * (rel - vec3(1.0)), vec3(0.0)));
+  c = mix(c, uDay, ss(uFoot.x, uFoot.y, css.y));
+  o = vec4(c + (ign(dev) - 0.5) / 255.0, 1.0);
+}`;
+
 export const STONE_FRAG = `#version 300 es
 ${HEAD}${MASONRY}${PICTURE}`;
+export const GROUND_FRAG = `#version 300 es
+#define GROUND
+${HEAD}${MASONRY}${GROUND_MAIN}`;
 export const COMP_FRAG = `#version 300 es
 #define ATLAS
 ${HEAD}${PICTURE}`;

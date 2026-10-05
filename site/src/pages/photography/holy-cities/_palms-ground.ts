@@ -1,5 +1,5 @@
-// What stands behind the palms and lies under them (_palms.ts): the overcast sky and Bernini's colonnade during the
-// passage, and the square's paving as the section's ground.
+// What stands behind the palms (_palms.ts) and what lies behind Rome's photographs: the overcast sky and Bernini's
+// colonnade in the title scene, and the square's paving, pale, as the ground of all of Rome's photographs.
 //
 // The sky: the record has cloud cover at 99 to 100 percent all morning (modelled: ERA5 through Open-Meteo,
 // _palms-wind.json) and rome-first-20250413-009 ("The square, full") shows it white (237,247,255). Drawn as a bright
@@ -21,13 +21,14 @@
 // the entablature 0.18, the balustrade 0.15, a saint 0.19. The saints are small standing figures, each a little different; none is a portrait of a particular statue.
 // The arm curves toward the viewer at both ends, so it stands a little taller there.
 //
-// The paving: St Peter's Square is paved with sampietrini (small dark setts; drawn 12 cm deep, my estimate from
+// The paving: the ground behind Rome's photographs, from Palm Sunday's first to the foot of Rome's street; it travels
+// with the page like a wall the photographs hang on. St Peter's Square is paved with sampietrini (small dark setts; drawn 12 cm deep, my estimate from
 // Jack's frame rome-first-20250413-002), crossed by radiating bands of travertine (sources in _palms.ts). Drawn from
 // above at PX_PER_M, each sett its own size and tone from a hash of its course and place (nothing repeats), the
 // travertine bands in slabs with their bedding lines.
 // It is drawn PALE: the setts' dark grey is taken up to a light ground so the rail's dark ink reads on it (every
 // colour here is at luminance 0.65 or more); the pattern is the square's, the tone is not. No shadow is cast on it:
-// the sun was behind cloud. The cloud's brightness drifts across it (lightField).
+// the sun was behind cloud. The cloud's uneven brightness lies on it, still (cloudCanvas, laid by _palms.ts).
 
 export const PX_PER_M = 280;
 const PITCH = 0.12 * PX_PER_M; // one sett and its joint
@@ -54,6 +55,11 @@ function hash2(a: number, b: number): number {
 /** A field of soft cloud, w by h, repeating in both directions: fractal value noise on wrapped lattices, as a data
  *  URL of the colour given at an alpha that follows the noise (0 below `floor`, `peak` at its densest). */
 export function cloudField(w: number, h: number, seed: number, rgb: [number, number, number], floor: number, peak: number): string {
+  return cloudCanvas(w, h, seed, rgb, floor, peak).toDataURL('image/png');
+}
+
+/** The same field as a canvas. */
+export function cloudCanvas(w: number, h: number, seed: number, rgb: [number, number, number], floor: number, peak: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const g = c.getContext('2d')!;
@@ -79,7 +85,7 @@ export function cloudField(w: number, h: number, seed: number, rgb: [number, num
     }
   }
   g.putImageData(im, 0, 0);
-  return c.toDataURL('image/png');
+  return c;
 }
 
 // the colonnade's tones: travertine under a white sky, far off (the frame's 167,160,153 in shade to 223,218,211 lit,

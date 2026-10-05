@@ -87,9 +87,10 @@ const dev = import.meta.env.DEV;
       {/* The rail under the title: the dates of the part in view, then the instrument, the sundial (_Sundial.astro). */}
       <p slot="instrument" class="hc-when" data-hc-when>{dates.opener}</p>
       <Sundial slot="instrument" />
-      {/* Jerusalem opens on the candles of the Holy Sepulchre (the scene: _candles.ts through _light.ts): the whole of
-          the #jerusalem section is its track, and its title says that section's label and the Holy Sepulchre's. */}
-      <div slot="lights" class="hc-passage" data-hc-passage="lights" style={`height:${LIGHTS_SCREENS * 100}vh`}>
+      {/* Jerusalem opens on the candles of the Holy Sepulchre (the scene: _candles.ts through _light.ts): a picture a
+          window high at the head of the #jerusalem section, moving with the page, then black to the candles
+          photograph; its title stands in the picture's dark and says that section's label and the Holy Sepulchre's. */}
+      <div slot="lights" class="hc-passage hc-passage--lights" data-hc-passage="lights" style={`height:${LIGHTS_SCREENS * 100}vh`}>
         <div class="hc-title" data-announce data-hc-title style="--pt-k:0; visibility:hidden">
           <p class="hc-title__kicker">7 to 9 February 2025 · Jerusalem{local && <span class="hc-title__draft">Draft</span>}</p>
           <h2 class="hc-title__heading">Church of the Holy Sepulchre</h2>
@@ -283,18 +284,43 @@ const dev = import.meta.env.DEV;
       max-width: 80vw;
     }
   }
-  /* The ending: the link to the next room, in the dark among the candles. */
+  /* The candles' title is not pinned: it stands in the dark of the picture (_candles.ts paints it at the track's head)
+     and goes up with it, as a caption printed on a photograph would. */
+  .room[data-room='holy-cities'] .hc-passage--lights {
+    position: relative;
+  }
+  .room[data-room='holy-cities'] .hc-passage--lights > .hc-title {
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 1;
+  }
+  /* The ending: the candles once more, a picture 85vh high (ENDING_SCREENS in _candles.ts), and the link to the next
+     room standing in its dark above them. The picture is lit only once the room's ground is black. */
   .room[data-room='holy-cities'] .visit > .hc-ending {
     display: block;
+    position: relative;
+    box-sizing: border-box;
+    height: 85vh;
+    min-height: 420px;
     margin: 0;
-    padding: 18vh 24px 10vh;
+    padding: 0;
   }
   .room[data-room='holy-cities'] .hc-next {
     display: block;
+    position: absolute;
+    z-index: 1;
+    left: 18px;
+    top: 32%;
     width: max-content;
     padding: 14px 6px;
     text-decoration: none;
     color: #f6f2ea;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='holy-cities'] .hc-next {
+      left: 10px;
+    }
   }
   .room[data-room='holy-cities'] .hc-next__kicker {
     display: block;
@@ -335,11 +361,6 @@ const dev = import.meta.env.DEV;
     .room[data-room='holy-cities'].room--grounds .rail {
       transition: opacity 600ms ease;
     }
-  }
-  /* The empty section between the Holy Sepulchre's black and the Wall's light (_room.ts): no height. */
-  .room[data-room='holy-cities'] .visit#threshold {
-    padding: 0;
-    height: 0;
   }
   .room[data-room='holy-cities'] .hc-title__kicker {
     margin: 0 0 14px;

@@ -1,6 +1,11 @@
-// The Western Wall: the passage out of the dark church into daylight on the Wall, and the Wall's stone as the living
-// ground behind its photographs. Mounted in the room by wallGround() (one line in _light.ts) and on the lab page,
-// /lab/holy-cities-wall, by mountWall(). Shaders: _wall-glsl.ts. The stone's fine relief: _wall-stone.py.
+// The Western Wall's stone. Two pieces share the masonry below:
+//   - in the room since October 5, 2026, the still ground under the Wall's and the Old City's photographs:
+//     mountStone() and wallGround() at the end of this file (one line in _light.ts). Read "THE STILL GROUND" there.
+//   - taken off the page that day (Jack ruled out the slit passage; the Wall's ground kept still) and kept on the lab page
+//     /lab/holy-cities-wall: the passage out of the dark church into daylight on the Wall, and the stone walking and
+//     relighting behind the rows, mountWall(). Everything from here to "THE STILL GROUND" describes that piece.
+// Shaders: _wall-glsl.ts (STONE_FRAG, COMP_FRAG, MOTE_* for the passage; GROUND_FRAG for the still ground). The
+// stone's fine relief: _wall-stone.py.
 //
 // WHAT IS DRAWN FROM WHAT
 //   The sun. Its direction and height for the minute of the Wall photograph in view (the photographs' corrected times,
@@ -92,9 +97,8 @@
 //   Debug: ?p=0..1 pins the passage, ?descent=0..1 the view's place on the Wall, ?t=<seconds> the clock (no loop),
 //   ?photo=<id> the sun, ?tier=0..4 the governor's tier, ?wall=quick draws at the middle tiers' px (a canvas pixel to two of a 2x screen's).
 import { governor } from '../../../components/room/governor';
-import { VERT, STONE_FRAG, COMP_FRAG, MOTE_VERT, MOTE_FRAG } from './_wall-glsl';
+import { VERT, STONE_FRAG, COMP_FRAG, MOTE_VERT, MOTE_FRAG, GROUND_FRAG } from './_wall-glsl';
 import type { LightContext, LightHandle } from './_light';
-import { announce } from './_titles';
 import texAUrl from './_wall-stone-a.webp?url';
 import texBUrl from './_wall-stone-b.webp?url';
 
@@ -1198,10 +1202,331 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
   };
 }
 
+
+// ---- THE STILL GROUND -----------------------------------------------------------------------------------------------
+//
+// The room (Jack's choice, October 5, 2026: a still ground of Wall stone; under the photographs, a surface opaque enough that they stand by themselves). The Wall's stone as the ground under the Wall's and the
+// Old City's photographs: the masonry, grain and colours above, lit once and quietened (GROUND_FRAG in _wall-glsl.ts).
+//   Lit once: the minute of jerusalem-20250209-004 (the prayer shawl, 9 February 2025, 10:54), when the sun stood
+//     behind the face (azimuth 161°, the face looks to 260°): open shade, the light of the sky and the pavement, no
+//     raking shadow. The other Wall frames were taken with the sun 3° to 16° in front of the face, a hard rake; the
+//     shade is the calmer of the two lights his frames have, and the stone does not change with the photograph in view.
+//   Quietened: only STONE_K of the drawn stone's variation about its own mean is kept, laid on one pale colour (the
+//     room's day ground, STONE_SHADE of its light and STONE_GREY of its warmth given up), so joints, drafted margins
+//     and grain are there, faint, and the colour nearly gone; the grey wash, runs and slits a third as strong and no
+//     cavities (GROUND in _wall-glsl.ts). Nothing on it moves; no plants, no dust, nothing answers the pointer.
+//   Travels with the page: the stone is painted once, a band a screen high at a time, into images that stand in the
+//     page behind the photographs (an element of the room's own, at the layers' depth), so scrolling moves them on the
+//     compositor with the photographs and nothing is drawn for a frame of a scroll. The wall is one continuous drawing
+//     (its courses are made, not tiled), so no band repeats another.
+//   Comes and goes with the room's ground: in the gap before #western-wall the room eases night to day and flips the
+//     rail's inks; the stone is not there while the inks are the night's, is STONE_AT_FLIP there the moment they turn
+//     (so the dark ink reads on it), and follows the room's share of day (--day) to whole. At #old-city's foot it gives way to
+//     the day ground over FOOT_SCREENS of a screen, painted into the last band, so it ends in the day ground's colour.
+//   Debug: ?tier=0..4 (painted at fewer px from tier 1), ?stone=raw the drawn stone unquietened, ?stone=k:<0..1> its kept
+//   share, ?stone=off none of it (the room's own ground).
+
+/** The Wall photograph whose minute lights the still ground (see above). */
+export const WALL_GROUND_PHOTO = 'jerusalem-20250209-004';
+const WALL_GROUND_SUN: WallSun = { azimuth: 160.97, altitude: 41.63 };
+/** Metres of Wall a window's height shows, for the still ground (the passage's view was 3.6). */
+const GROUND_METRES_PER_SCREEN = 4.5;
+/** The share of the drawn stone's variation about its mean that the ground keeps. */
+const STONE_K = 0.25;
+/** The stone's mean colour against the day ground: this share of its light (linear). */
+const STONE_SHADE = 0.9;
+/** How much of the day ground's warmth the stone gives up (0 none, 1 grey). */
+const STONE_GREY = 0.4;
+/** How weathered the stones are (0 as laid, 1 the upper courses). */
+const STONE_HIGH = 0.1;
+/** The bands the stone is painted in, CSS px high. */
+const BAND_CSS = 1200;
+/** The foot: the stone gives way to the day ground over this much of a screen at #old-city's foot. */
+const FOOT_SCREENS = 0.3;
+/** Px of the stone's shader painted in a frame: a band on screen and missing, at rest, while the page moves. */
+const PAINT_NOW = 4e6;
+const PAINT_REST = 1.2e6;
+const PAINT_MOVING = 0.4e6;
+
+export interface StoneSpec {
+  /** CSS px: the stone's size (the element it is painted into) */
+  w: number;
+  h: number;
+  /** CSS px per metre of Wall */
+  scale: number;
+  /** device px per CSS px to paint at */
+  px: number;
+  /** CSS px from the stone's top: it gives way to the day ground from [0] and is the day ground at [1]; null: no foot */
+  foot: [number, number] | null;
+  /** the day ground, sRGB 0..1 */
+  day: [number, number, number];
+  /** the stone's top in the window now, CSS px (to paint the band nearest the window first) */
+  viewTop: () => number;
+}
+export interface StoneHandle {
+  relayout(): void;
+  state(): { bands: number; ready: number; px: number; scale: number; painting: boolean; mean: number[]; sun: [number, number, number] };
+  destroy(): void;
+}
+interface Band { key: string; img: HTMLImageElement | null; url: string; pending: boolean }
+
+/**
+ * Paints the still ground into `el` (which the caller places and sizes in the page) as images, a band at a time,
+ * nearest the window first. Idle once every band is painted; again only when the layout changes.
+ */
+export function mountStone(el: HTMLElement, spec: () => StoneSpec, sun: WallSun = WALL_GROUND_SUN): StoneHandle {
+  const q = new URLSearchParams(location.search);
+  const raw = q.get('stone') === 'raw';
+  const kq = /^k:([\d.]+)$/.exec(q.get('stone') ?? '');
+  const K = raw ? 1 : kq ? Math.min(1, Math.max(0, Number(kq[1]))) : STONE_K;
+  const L = wallSunVector(sun);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+  const prog = gl ? program(gl, VERT, GROUND_FRAG) : null;
+  const bands: Band[] = [];
+  let destroyed = false;
+  let raf = 0;
+  let scrolledAt = -1e9;
+  let mean: [number, number, number] | null = null;
+  let meanKey = '';
+  let sp: StoneSpec = spec();
+  if (!gl || !prog) {
+    // no WebGL2: the stone's pale colour, flat, so the ground is never bare
+    const d = sp.day;
+    el.style.background = `rgb(${d.map((v) => Math.round(255 * Math.pow(Math.pow(v, 2.2) * STONE_SHADE, 1 / 2.2))).join(',')})`;
+    return { relayout() {}, state: () => ({ bands: 0, ready: 0, px: 0, scale: 0, painting: false, mean: [], sun: L }), destroy() { el.style.background = ''; } };
+  }
+  const U = (() => {
+    const locs = new Map<string, WebGLUniformLocation | null>();
+    return (n: string) => {
+      if (!locs.has(n)) locs.set(n, gl.getUniformLocation(prog, n));
+      return locs.get(n)!;
+    };
+  })();
+  const quad = gl.createBuffer()!;
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.useProgram(prog);
+  gl.uniform1i(U('uTexA'), 0);
+  gl.uniform1i(U('uTexB'), 1);
+  // the grain: nothing is painted until both have come (a band painted without it would be kept)
+  let loaded = 0;
+  const textures = [texAUrl, texBUrl].map((url, unit) => {
+    const tex = gl.createTexture()!;
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      if (destroyed) return;
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      loaded++;
+      kick();
+    };
+    img.src = url;
+    return tex;
+  });
+
+  /** The uniforms every pass shares, for a target of tw by th px whose top-left is (ox, bandTop) CSS px of the stone, at px. */
+  function common(tw: number, th: number, px: number, ox: number, bandTop: number): void {
+    const s = sp;
+    const perM = s.scale * px;
+    const lod = Math.max(0, Math.round(Math.log2(667 / perM)));
+    gl!.viewport(0, 0, tw, th);
+    gl!.uniform2f(U('uVp'), 0, th);
+    gl!.uniform2f(U('uOrg'), ox, 0);
+    gl!.uniform1f(U('uPx'), px);
+    gl!.uniform1f(U('uScale'), s.scale);
+    gl!.uniform1f(U('uOriginX'), 0);
+    // metres at the stone's top: high enough that the whole stretch stands well above the pavement
+    gl!.uniform1f(U('uTop'), 400);
+    gl!.uniform1f(U('uBandTop'), bandTop);
+    gl!.uniform3f(U('uSun'), L[0], L[1], L[2]);
+    gl!.uniform1f(U('uHigh'), STONE_HIGH);
+    gl!.uniform2f(U('uTex'), 1024 / 2 ** lod / perM, lod);
+    const d = s.day;
+    gl!.uniform3f(U('uDay'), d[0], d[1], d[2]);
+    gl!.uniform2f(U('uFoot'), s.foot ? s.foot[0] : 1e9, s.foot ? Math.max(s.foot[1], s.foot[0] + 1) : 2e9);
+    const toLin = (v: number) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+    const toS = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+    // the day ground's colour a little darker, and greyer by STONE_GREY (the same light, less of its warmth)
+    const dl = d.map((v) => toLin(v) * STONE_SHADE);
+    const y = 0.2126 * dl[0] + 0.7152 * dl[1] + 0.0722 * dl[2];
+    const tint = dl.map((v) => toS(v + (y - v) * STONE_GREY));
+    gl!.uniform3f(U('uTint'), tint[0], tint[1], tint[2]);
+    gl!.uniform1f(U('uK'), K);
+  }
+
+  /** The drawn stone's mean as lit, linear: a coarse patch of several metres, read back once per scale. */
+  function measure(): [number, number, number] {
+    const N = 256;
+    canvas.width = N;
+    canvas.height = N;
+    gl!.useProgram(prog);
+    // a pixel of the patch is 6 CSS px: about 1,500 px of stone across, several stones each way
+    common(N, N, 1 / 6, 0, 2400);
+    gl!.uniform1f(U('uMeasure'), 1);
+    gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+    gl!.uniform1f(U('uMeasure'), 0);
+    const buf = new Uint8Array(N * N * 4);
+    gl!.readPixels(0, 0, N, N, gl!.RGBA, gl!.UNSIGNED_BYTE, buf);
+    const lin = (v: number) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    const m: [number, number, number] = [0, 0, 0];
+    for (let i = 0; i < buf.length; i += 4) for (let k = 0; k < 3; k++) m[k] += lin(buf[i + k]);
+    for (let k = 0; k < 3; k++) m[k] /= N * N;
+    return m;
+  }
+
+  const bandsOf = (s: StoneSpec) => Math.max(0, Math.ceil(s.h / BAND_CSS));
+  function bandKey(s: StoneSpec, i: number): string {
+    const top = i * BAND_CSS, bh = Math.min(BAND_CSS, s.h - top);
+    // the foot only for the bands it reaches
+    const foot = s.foot && s.foot[0] < top + bh ? s.foot.map((v) => Math.round(v - top)).join(':') : '-';
+    return [s.w, bh, s.px.toFixed(4), s.scale.toFixed(3), foot, s.day.map((v) => v.toFixed(4)).join(':'), K].join(',');
+  }
+
+  // the band being painted: its index, its key, rows done
+  let job: { i: number; key: string; row: number; w: number; h: number; top: number } | null = null;
+
+  function choose(): number {
+    const s = sp;
+    const n = bandsOf(s);
+    const vt = s.viewTop();
+    const vh = window.innerHeight;
+    let best = -1, bestD = Infinity;
+    for (let i = 0; i < n; i++) {
+      const b = bands[i];
+      if (b && b.key === bandKey(s, i)) continue;
+      if (b && b.pending) continue;
+      const top = vt + i * BAND_CSS, bottom = top + Math.min(BAND_CSS, s.h - i * BAND_CSS);
+      const d = bottom < 0 ? -bottom : top > vh ? top - vh : 0;
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+
+  function step(): boolean {
+    if (loaded < 2) return false;
+    const s = sp;
+    const mk = `${s.scale.toFixed(3)},${s.px.toFixed(4)}`;
+    if (!mean || meanKey !== mk) {
+      mean = measure();
+      meanKey = mk;
+    }
+    if (job && job.key !== bandKey(s, job.i)) job = null;
+    if (!job) {
+      const i = choose();
+      if (i < 0) {
+        // all painted: let the canvas's memory go until the layout changes
+        if (canvas.width > 1) { canvas.width = 1; canvas.height = 1; }
+        return false;
+      }
+      const top = i * BAND_CSS, bh = Math.min(BAND_CSS, s.h - top);
+      job = { i, key: bandKey(s, i), row: 0, w: Math.max(1, Math.round(s.w * s.px)), h: Math.max(1, Math.round(bh * s.px)), top };
+      canvas.width = job.w;
+      canvas.height = job.h;
+    }
+    const j = job;
+    // the budget: fast for a band on screen with nothing yet under it, light while the page moves
+    const vt = s.viewTop() + j.top;
+    const onScreen = vt < window.innerHeight && vt + j.h / s.px > 0 && !bands[j.i]?.img;
+    const budget = onScreen ? PAINT_NOW : performance.now() - scrolledAt < 250 ? PAINT_MOVING : PAINT_REST;
+    const rows = Math.min(j.h - j.row, Math.max(8, Math.floor(budget / j.w)));
+    gl!.useProgram(prog);
+    for (let u = 0; u < 2; u++) { gl!.activeTexture(gl!.TEXTURE0 + u); gl!.bindTexture(gl!.TEXTURE_2D, textures[u]); }
+    common(j.w, j.h, s.px, 0, j.top);
+    gl!.uniform3f(U('uMean'), mean[0], mean[1], mean[2]);
+    gl!.uniform1f(U('uMeasure'), raw ? 1 : 0);
+    gl!.enable(gl!.SCISSOR_TEST);
+    // rows from the top: GL's y runs up
+    gl!.scissor(0, j.h - j.row - rows, j.w, rows);
+    gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+    gl!.disable(gl!.SCISSOR_TEST);
+    j.row += rows;
+    if (j.row >= j.h) {
+      job = null;
+      const band = (bands[j.i] ??= { key: '', img: null, url: '', pending: false });
+      band.pending = true;
+      const key = j.key, i = j.i, top = j.top, hCss = j.h / s.px;
+      canvas.toBlob((blob) => {
+        band.pending = false;
+        if (destroyed || !blob) return;
+        if (key !== bandKey(sp, i)) { kick(); return; }
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.alt = '';
+        img.draggable = false;
+        img.style.cssText = `position:absolute;left:0;top:${top}px;width:${sp.w}px;height:${hCss}px;display:block;pointer-events:none;user-select:none`;
+        img.src = url;
+        img.decode().catch(() => {}).then(() => {
+          if (destroyed) { URL.revokeObjectURL(url); return; }
+          if (band.img) { band.img.remove(); URL.revokeObjectURL(band.url); }
+          band.img = img;
+          band.url = url;
+          band.key = key;
+          el.appendChild(img);
+          kick();
+        });
+      }, 'image/jpeg', 0.92);
+    }
+    return true;
+  }
+
+  function loop(): void {
+    raf = 0;
+    if (destroyed || document.hidden) return;
+    if (step()) kick();
+  }
+  function kick(): void {
+    if (!raf && !destroyed && !document.hidden) raf = requestAnimationFrame(loop);
+  }
+  const onScroll = () => { scrolledAt = performance.now(); };
+  const onVis = () => kick();
+  window.addEventListener('scroll', onScroll, { passive: true });
+  document.addEventListener('visibilitychange', onVis);
+
+  function relayout(): void {
+    sp = spec();
+    const n = bandsOf(sp);
+    // bands past the stone's new foot go; a band whose key no longer holds stays shown until its new image is in
+    for (let i = n; i < bands.length; i++) {
+      const b = bands[i];
+      if (b?.img) { b.img.remove(); URL.revokeObjectURL(b.url); }
+    }
+    bands.length = Math.min(bands.length, n);
+    for (const b of bands) if (b?.img) { b.img.style.width = `${sp.w}px`; }
+    kick();
+  }
+  kick();
+
+  return {
+    relayout,
+    state: () => ({ bands: bandsOf(sp), ready: bands.filter((b, i) => b && b.img && b.key === bandKey(sp, i)).length, px: sp.px, scale: sp.scale, painting: !!job || bands.some((b) => b?.pending), mean: mean ?? [], sun: L }),
+    destroy() {
+      destroyed = true;
+      if (raf) cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', onScroll);
+      document.removeEventListener('visibilitychange', onVis);
+      for (const b of bands) if (b?.img) { b.img.remove(); URL.revokeObjectURL(b.url); }
+      for (const t of textures) gl.deleteTexture(t);
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    },
+  };
+}
+
 // ---- in the room ------------------------------------------------------------------------------------------------------
 
 /** "oklch(...)" or any CSS colour as sRGB 0..1. */
-function cssRgb(css: string): [number, number, number] | null {
+export function cssRgb(css: string): [number, number, number] | null {
   const c = document.createElement('canvas');
   c.width = c.height = 1;
   const x = c.getContext('2d', { willReadFrequently: true });
@@ -1214,99 +1539,98 @@ function cssRgb(css: string): [number, number, number] | null {
 }
 
 /**
- * The Wall's ground in the room (_light.ts): the door passage in the gap before #western-wall, taking over from the
- * candle ground as that gutters, then the stone behind the section's rows to its foot.
+ * The Wall's ground in the room (_light.ts): the still stone under #western-wall and #old-city. It stands in the
+ * page from a little above the gap before #western-wall (shown as the room's ground turns to day there) to
+ * #old-city's foot, where it has given way to the day ground. The fixed host _light.ts gives it is not used: the stone
+ * is an element of the room's own at the layers' depth, so it moves with the page.
  */
 export function wallGround(ctx: LightContext): LightHandle {
-  const section = ctx.section('western-wall');
-  const gap = section?.previousElementSibling as HTMLElement | null;
+  const wallSec = ctx.section('western-wall');
+  const city = ctx.section('old-city') ?? wallSec;
+  const gap = wallSec?.previousElementSibling as HTMLElement | null;
   const none: LightHandle = { relayout() {}, destroy() {} };
-  if (!section || !gap || !gap.matches('[data-ground-gap]')) return none;
-  const title = gap.querySelector<HTMLElement>('[data-hc-title]');
-  const said = announce(title); // its opacity is _titles.ts's
-  const column = ctx.room.querySelector<HTMLElement>('.scroll');
-  let suns: Record<string, WallSun> = {};
-  try { suns = JSON.parse(title?.dataset.suns ?? '{}'); } catch { /* the stone is then lit by the default sun */ }
-  const day = cssRgb(getComputedStyle(ctx.room).getPropertyValue('--day-ground').trim());
-
-  // the page's boxes, read when they move and never in a frame
-  let geo = { gapTop: 0, gapH: 1, secTop: 0, secBottom: 1, anchorX: 0, doorX: 0, textBottom: 0, textRight: 0, photos: [] as WallRect[], vh: 1 };
-  const read = () => {
-    const g = ctx.doc(gap), s = ctx.doc(section);
-    const vh = window.innerHeight;
-    const col = column ? ctx.doc(column) : { left: 0, right: window.innerWidth, top: 0, bottom: 0 };
-    const rail = ctx.railText().filter((r) => r.bottom < 0.66 * vh);
-    geo = {
-      gapTop: g.top,
-      gapH: g.bottom - g.top,
-      secTop: s.top,
-      secBottom: s.bottom,
-      anchorX: title ? ctx.doc(title).left - window.scrollX : col.left + 24,
-      doorX: (col.left + col.right) / 2 - window.scrollX,
-      // the rail's text as it stands with a caption of the usual length (not read again when a caption changes)
-      textBottom: Math.max(0.515 * vh, ...rail.map((r) => r.bottom)),
-      textRight: Math.max(col.left - window.scrollX, ...rail.map((r) => r.right)),
-      photos: ctx.photos('western-wall'),
-      vh,
-    };
-    // where the room may change its ground and inks: under the dazzle (ground.ts reads this off the gap; the inks
-    // flip a little way into its 6% ease, about 0.62 of it for a dark night ground and this day ground)
-    gap.dataset.swap = ((INK_AT - 0.5) / (geo.gapH / vh) - 0.037).toFixed(4);
-  };
-  read();
-  const screens = () => (window.scrollY + geo.vh - geo.gapTop) / geo.vh;
-  const G = () => geo.gapH / geo.vh;
-  let on = false;
-  let blend = '';
-  const sync = () => {
-    const s = screens();
-    const now = s > 0 && window.scrollY < geo.secBottom - 0.2 * geo.vh;
-    if (now !== on) {
-      on = now;
-      ctx.host.style.display = on ? '' : 'none';
-    }
-    // laid over the candle ground as light while that still burns; the whole picture after
-    const b = s < SCREEN_UNTIL ? 'screen' : 'normal';
-    if (b !== blend) {
-      blend = b;
-      ctx.host.style.mixBlendMode = b;
-    }
-    said.say(on ? wallTitleK(s, G()) : 0);
-    return s;
-  };
   ctx.host.style.display = 'none';
-  ctx.host.style.background = '#000';
-  const wall = mountWall(ctx.host, {
-    progress: () => {
-      const s = sync();
-      const y = window.scrollY;
-      return {
-        passage: passageAt(s),
-        descent: (y + geo.vh - geo.secTop) / Math.max(1, geo.secBottom - geo.secTop),
-        wash: ss(0, 1, (y + geo.vh - geo.secBottom) / (WASH * geo.vh)),
-      };
-    },
-    photo: () => ctx.room.dataset.active ?? null,
-    calm: () => {
-      const y = window.scrollY, x = window.scrollX;
-      return geo.photos.map((r) => ({ left: r.left - x, top: r.top - y, right: r.right - x, bottom: r.bottom - y })).filter((r) => r.bottom > -geo.vh && r.top < 2 * geo.vh);
-    },
-    suns,
-    anchorX: () => geo.anchorX,
-    textBottom: () => geo.textBottom,
-    textRight: () => geo.textRight,
-    doorX: () => geo.doorX,
-    day: day ? () => day : undefined,
-    active: () => { sync(); return on; },
-  });
-  // (for checks, as the climb's is)
-  (window as unknown as { __wall: WallHandle }).__wall = wall;
-  const onScroll = () => sync();
+  if (!wallSec || !city || !gap || !gap.matches('[data-ground-gap]')) return none;
+  if (new URLSearchParams(location.search).get('stone') === 'off') return none;
+  let suns: Record<string, WallSun> = {};
+  try { suns = JSON.parse(document.querySelector('script[data-hc-wall-suns]')?.textContent ?? '{}'); } catch { /* the default minute */ }
+  const sun = suns[WALL_GROUND_PHOTO] ?? WALL_GROUND_SUN;
+  const day = cssRgb(getComputedStyle(ctx.room).getPropertyValue('--day-ground').trim()) ?? [0.89, 0.85, 0.78];
+  const gov = governor();
+
+  // the stone's element: in the room, after the fixed layers and the rising whiteness (the same depth, later), so
+  // under the column and the rail
+  const el = document.createElement('div');
+  el.dataset.wallStone = '';
+  el.setAttribute('aria-hidden', 'true');
+  el.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;z-index:0;pointer-events:none;overflow:hidden;contain:strict;opacity:0;visibility:hidden';
+  const after = ctx.room.querySelector(':scope > .room-rise') ?? ctx.host.parentElement;
+  if (after && after.parentElement === ctx.room) after.after(el);
+  else ctx.room.prepend(el);
+
+  let geo = { top: 0, h: 1, w: 1, gapTop: 0, gapH: 1, vh: 1, left: 0 };
+  const read = () => {
+    const vh = window.innerHeight;
+    // the window's height to the nearest 50 px, so a phone's bar coming and going does not repaint the stone
+    const vq = Math.max(400, Math.round(vh / 50) * 50);
+    const room = ctx.doc(ctx.room), g = ctx.doc(gap), c = ctx.doc(city);
+    const dpr = window.devicePixelRatio || 1;
+    const top = Math.round((g.top - 0.6 * vq) * dpr) / dpr;
+    geo = { top, h: Math.max(1, Math.round(c.bottom - top)), w: document.documentElement.clientWidth, gapTop: g.top, gapH: Math.max(1, g.bottom - g.top), vh, left: room.left };
+    el.style.top = `${(top - room.top).toFixed(2)}px`;
+    el.style.left = `${-room.left}px`;
+    el.style.width = `${geo.w}px`;
+    el.style.height = `${geo.h}px`;
+    return vq;
+  };
+  let vq = read();
+  const stone = mountStone(el, () => {
+    const dpr = window.devicePixelRatio || 1;
+    const tier = Math.min(4, gov.tier);
+    return {
+      w: geo.w,
+      h: geo.h,
+      scale: vq / GROUND_METRES_PER_SCREEN,
+      px: Math.min(dpr, 2) * (tier >= 1 && tier <= 3 ? TIER_SCALE[tier] : 1),
+      foot: [geo.h - FOOT_SCREENS * vq, geo.h],
+      day,
+      viewTop: () => geo.top - window.scrollY,
+    };
+  }, sun);
+
+  // the stone's opacity: the room's own share of day in its ground (--day, which room-client.ts writes in its frame,
+  // before this one), once the rail's inks are the day's; whole below the gap. Above the gap, nothing of it shows.
+  let raf = 0;
+  let shownK = -1;
+  const update = () => {
+    raf = 0;
+    const below = window.scrollY + 0.5 * geo.vh > geo.gapTop + geo.gapH;
+    const t = below ? 1 : Number(ctx.room.style.getPropertyValue('--day')) || 0;
+    const k = window.scrollY + geo.vh <= geo.gapTop ? 0 : below ? 1 : ctx.room.dataset.ink === 'day' ? Math.max(STONE_AT_FLIP, sm((t - STONE_IN[0]) / (STONE_IN[1] - STONE_IN[0]))) : 0;
+    const kk = Math.round(k * 1000) / 1000;
+    if (kk === shownK) return;
+    shownK = kk;
+    el.style.opacity = String(kk);
+    el.style.visibility = kk > 0 ? 'visible' : 'hidden';
+  };
+  const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
   window.addEventListener('scroll', onScroll, { passive: true });
-  sync();
+  update();
+  (window as unknown as { __wall: StoneHandle }).__wall = stone;
   return {
-    relayout() { read(); sync(); wall.render(); },
-    onScreen: () => on && !wall.state().still,
-    destroy() { window.removeEventListener('scroll', onScroll); wall.destroy(); },
+    relayout() { vq = read(); stone.relayout(); onScroll(); },
+    onScreen: () => false,
+    destroy() {
+      window.removeEventListener('scroll', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+      stone.destroy();
+      el.remove();
+    },
   };
 }
+/**
+ * The day ground's share in the gap over which the stone comes in, once the rail's inks are the day's; and how much of
+ * it is there the moment they turn (enough that the dark ink reads at 4.5:1 on the ground the room has eased to then).
+ */
+const STONE_IN: [number, number] = [0.55, 0.9];
+const STONE_AT_FLIP = 0.2;

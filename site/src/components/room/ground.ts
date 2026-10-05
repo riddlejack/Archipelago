@@ -121,7 +121,8 @@ export function groundAt(
       const k = g.from === 'dark' && g.to === 'light' && g.swap !== undefined ? ease((p - g.swap) / 0.06) : ease(p);
       if (g.from === 'dark' && g.to === 'light') {
         const rise = g.swap === undefined ? ease(clamp01((bottom - g.top) / g.height)) : 0;
-        return { t: k, phase: 'whiteout', gap: p, rise, bg: mix(night, day, k) };
+        // (from a section's fixed colour where it has one: the Holy Cities room's black before the Wall)
+        return { t: k, phase: 'whiteout', gap: p, rise, bg: mix(fixed ?? night, day, k) };
       }
       if (g.from === 'light' && g.to === 'dark') {
         // A light-to-dark gap whose layer draws its own cover (the Australia fog) says where the ground may
@@ -136,6 +137,7 @@ export function groundAt(
       return settled(g.to, night, day, 0);
     }
     ground = g.to;
+    fixed = undefined; // a fixed colour does not outlast a change of ground
   }
   return settled(ground, fixed ?? night, day, 0);
 }

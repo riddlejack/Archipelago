@@ -297,15 +297,15 @@ function rowItems(rows: RowGroup['rows']): RoomItem[] {
  * ground. Light, with dark inks, from the Western Wall to the foot of Florence: each city's daylight photographs on
  * its own pale stone (_wall.ts, _palms.ts, _duomo.ts). Dark again for Elsewhere, tinted by the photographs in view,
  * and black for the ending, where the candles come back (_candles.ts), and the colophon. Where dark meets light, or
- * the tinted dark meets black, the room puts its own plain gap (components/room/ground.ts). A fixed
- * dark colour may not meet a light section (Room.astro), so an empty section of no height, #threshold, stands
- * between the Holy Sepulchre's black and the Wall.
+ * the tinted dark meets black, the room puts its own plain gap (components/room/ground.ts): out of the Holy
+ * Sepulchre the ground eases from black to the day ground as that gap crosses the middle of the window.
  */
 const BLACK: Oklch = { l: 0, c: 0, h: 0 };
 const ON_BLACK = new Set(['opener', 'jerusalem', 'holy-sepulchre', 'ending', 'colophon']);
 const LIGHT = new Set(['western-wall', 'old-city', 'vatican', 'palm-sunday', 'st-peters-dome', 'april-21', 'rome-street', 'florence', 'florence-street']);
-/** The gap before a section where the ground changes, in vh (default 70): none before #threshold. */
-const GAP_VH: Record<string, number> = { threshold: 0 };
+/** The gap before a section where the ground changes, in vh (default 70): shorter here, since nothing is drawn in
+ *  them (black to the Wall's stone; Florence's marble to the dark of Elsewhere; that dark to the ending's black). */
+const GAP_VH: Record<string, number> = { 'western-wall': 45, elsewhere: 45, ending: 30 };
 const ground = (id: string): Pick<RoomSection, 'ground' | 'groundColor' | 'gap'> => ({
   ground: LIGHT.has(id) ? 'light' : 'dark',
   ...(ON_BLACK.has(id) ? { groundColor: BLACK } : {}),
@@ -338,8 +338,6 @@ export function holyCitiesLayout(): RoomSection[] {
     const said = (g: RowGroup) => TITLED_BY_PASSAGE.has(g.anchor);
     out.push({ id: part.anchor, ...(said(part) ? {} : { label: part.label ?? part.heading }), ...ground(part.anchor), items: [...passageBefore(part.anchor), ...rowItems(part.rows), ...slotsAfter(part.anchor)] });
     for (const sec of part.sections) {
-      // the empty section between the black of the Holy Sepulchre and the light of the Wall (see `ground` above)
-      if (sec.anchor === 'western-wall') out.push({ id: 'threshold', ...ground('threshold'), items: [] });
       out.push({ id: sec.anchor, ...ground(sec.anchor), items: [...(said(sec) ? [] : [{ kind: 'label', text: sec.label ?? sec.heading } as RoomItem]), ...rowItems(sec.rows), ...slotsAfter(sec.anchor)] });
     }
   }

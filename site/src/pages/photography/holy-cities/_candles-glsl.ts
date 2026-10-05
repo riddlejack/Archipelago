@@ -3,12 +3,14 @@
 //
 //   GLOW   a half-size half-float target. rgb: the light in the air round each stand. a: more light on the floor
 //          (the streak of a stand's flames reflected toward the viewer; the pool of a clicked candle past the 32).
-//   BACK   the full-screen ground: black, and the church seen only by the stands' light: each pixel's ray is cast
+//   BACK   the picture's ground: dark (transparent: the canvas is premultiplied, its alpha the light's brightest
+//          channel, so where nothing is lit the room's own ground shows), and the church seen only by the stands' light: each pixel's ray is cast
 //          against a worn stone floor, two rows of columns (plinth, base, shaft, block) and the wall over their
 //          arches, and what it meets is lit by up to 32 stands (falling off with distance, turned from the light on
 //          the round of a shaft, shadowed on the floor by the column a stand is next to). Over it the air's light and
 //          the dome's light (the sixteen windows and the lantern's eye, glowing, their light on the ribs between
-//          and on the shell); all brought to nothing before a photograph's edge and behind the rail's text.
+//          and on the shell; off since October 5, 2026); all brought to nothing behind text and over the picture's
+//          top, foot and sides (uEdge), so it has no edge on any ground.
 //   CANDLE instanced, far to near, premultiplied over: a stand's stem to the floor, its tray (sand lit by its
 //          flames, the lip a fine line), a taper (lit from its own flame and its stand's), a flame (teardrop body,
 //          blue foot, wick, tight halo).
@@ -74,6 +76,7 @@ uniform int uRects;
 uniform vec2 uClear;     // light is nothing inside x, whole beyond y (css px from a rectangle)
 uniform vec4 uDark;      // the rail's text (one box, css px in the window): no light behind it
 uniform vec2 uDarkF;     // on (0 or 1), and how far from it the light is whole again (css px)
+uniform vec3 uEdge;      // the light falls off to nothing over this many css px at the picture's top, its foot, its sides
 uniform vec4 uRing;      // centre x, y; radius; opacity
 uniform vec3 uRingK;     // windows, eye, the light on the ribs (each 0..1)
 uniform vec4 uCam;       // horizon y (css px), focal length (css px), eye height (m), where the viewer stands (m)
@@ -292,9 +295,11 @@ void main(){
     float t = clamp((length(dd) - 6.0) / uDarkF.y, 0.0, 1.0);
     k *= t * t * (3.0 - 2.0 * t);
   }
+  k *= smoothstep(0.0, uEdge.x, p.y) * smoothstep(uRes.y, uRes.y - uEdge.y, p.y) * smoothstep(0.0, uEdge.z, p.x) * smoothstep(uRes.x, uRes.x - uEdge.z, p.x);
   c *= k;
   c += tri(gl_FragCoord.xy) * (0.9 / 255.0) * step(0.0005, max(c.r, c.g));
-  o = vec4(max(c, 0.0), 1.0);
+  c = max(c, 0.0);
+  o = vec4(c, min(1.0, max(c.r, max(c.g, c.b))));
 }`;
 
 export const CANDLE_VS = /* glsl */ `#version 300 es
@@ -305,9 +310,10 @@ layout(location=2) in vec4 i1; // gain, kindle, lean, stretch
 layout(location=3) in vec4 i2; // taper length (tray ry; stem length), taper width, seed, kind (0 flame, 1 taper, 2 tray, 3 stem)
 layout(location=4) in vec4 i3; // visible, taper tilt, taper bend, gutter
 uniform vec2 uRes;     // css px: the canvas's box
-uniform float uTop;    // css px: the canvas's top in the window
+uniform float uTop;    // css px: the canvas's top in the picture
 uniform float uTime;
 out vec2 vP;
+out vec2 vS;           // css px in the picture
 flat out vec4 v0, v1, v2, v3;
 flat out vec3 vDyn; // sway, height factor, phase
 void main(){
@@ -342,6 +348,7 @@ void main(){
     + 0.02 * sin(uTime * (0.31 + 0.4 * fract(s * 5.9)) + ph));
   vDyn = vec3(sway, hf, ph);
   vec2 sp = i0.xy + vec2(p.x, -p.y);
+  vS = sp;
   sp.y -= uTop;
   if (i3.x <= 0.001) sp = vec2(-9999.0);
   gl_Position = vec4(sp.x / uRes.x * 2.0 - 1.0, 1.0 - sp.y / uRes.y * 2.0, 0.0, 1.0);
@@ -350,11 +357,14 @@ void main(){
 export const CANDLE_FS = /* glsl */ `#version 300 es
 precision highp float;
 in vec2 vP;
+in vec2 vS;
 flat in vec4 v0, v1, v2, v3;
 flat in vec3 vDyn;
 uniform float uPx;
 uniform float uTime;
 uniform float uFade;
+uniform vec2 uPic;     // the picture, css px
+uniform vec3 uEdge;    // its light's fall-off at the top, the foot, the sides (css px)
 uniform vec3 cCore, cEdge, cTaperLit, cTaperMid, cTaperDark, cHalo;
 out vec4 o;
 ${HASH}
@@ -462,8 +472,9 @@ void main(){
     alpha = cov * vis * 0.96;
     col *= cov * vis;
   }
-  col *= uFade;
-  alpha *= uFade;
+  float ek = uFade * smoothstep(0.0, uEdge.x, vS.y) * smoothstep(uPic.y, uPic.y - uEdge.y, vS.y) * smoothstep(0.0, uEdge.z, vS.x) * smoothstep(uPic.x, uPic.x - uEdge.z, vS.x);
+  col *= ek;
+  alpha *= ek;
   col += tri(gl_FragCoord.xy + seed * 91.0) * (0.9 / 255.0) * step(0.001, max(col.r, col.g));
   o = vec4(max(col, 0.0), clamp(alpha, 0.0, 1.0));
 }`;

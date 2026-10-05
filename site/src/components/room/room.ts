@@ -99,8 +99,8 @@ export interface RoomSection {
   ground?: Ground;
   /**
    * A dark section's ground as one fixed colour in place of the live ambient (the Holy Cities room: black from the
-   * top of the page to the end of the Holy Sepulchre, the candles photograph's own edge). Dark sections only, between
-   * dark sections. Where the colour changes the room puts its gap (`gap`, below), and the ground eases from one to the
+   * top of the page to the end of the Holy Sepulchre, the candles photograph's own edge). Dark sections only; a light
+   * section may follow one (the whiteout starts from the colour), not precede one. Where the colour changes the room puts its gap (`gap`, below), and the ground eases from one to the
    * other as that gap crosses the top of the viewport, so the section above has left the screen before the colour
    * moves (ground.ts). Default: the live ambient.
    */

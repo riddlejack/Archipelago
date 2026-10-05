@@ -133,7 +133,7 @@ interface Leaf { ax: number; u: number; s: number; a: number; l: number; w: numb
 
 function pack(kind: Kind, layer: number, axes: Axis[], leaves: Leaf[], ramp: RGB[], R: () => number): Frond {
   const n = leaves.length;
-  const hz = HAZE_BY_LAYER[layer];
+  const hz = hazeFor ?? HAZE_BY_LAYER[layer];
   const f: Frond = {
     kind, layer, axes, n,
     lax: new Uint8Array(n), lu: new Float32Array(n), ls: new Int8Array(n), la: new Float32Array(n), ll: new Float32Array(n),
@@ -246,9 +246,20 @@ function olive(R: () => number, layer: number): Frond {
   return pack('olive', layer, axes, leaves, OLIVE, R);
 }
 
-export function makeFrond(kind: Kind, layer: number, seed: number): Frond {
+/** The haze the frond being made is drawn through (null: its layer's). */
+let hazeFor: number | null = null;
+
+/** A frond of a kind and layer (0 far, 2 near), from a seed. `haze` (0 to 1) overrides how far its colours are taken
+ *  toward the pale air (HAZE): the ground's stand under the photographs is drawn paler than its layer, so the room's
+ *  dark ink reads at 4.5:1 on any of its pixels. */
+export function makeFrond(kind: Kind, layer: number, seed: number, haze?: number): Frond {
   const R = rng(seed);
-  return kind === 'palm' ? palm(R, layer) : kind === 'woven' ? woven(R, layer) : olive(R, layer);
+  hazeFor = haze ?? null;
+  try {
+    return kind === 'palm' ? palm(R, layer) : kind === 'woven' ? woven(R, layer) : olive(R, layer);
+  } finally {
+    hazeFor = null;
+  }
 }
 
 // --- pose and paint ---------------------------------------------------------------------------------------------

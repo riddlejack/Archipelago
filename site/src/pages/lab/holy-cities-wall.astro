@@ -8,6 +8,9 @@
 //   0 to 0.9 the slit, 0.9 to 2.3 to the door and out, 2.42 the title until the photographs come at 3.4.
 //   ?p=0..1 pins the passage, ?descent=0..1 the view's place on the Wall, ?t=<s> the clock, ?photo=<id> the sun,
 //   ?tier=0..4 the governor's tier, ?wall=quick the quick pass only.
+//   ?ground: the room's ground since October 5, 2026 instead: the Wall's stone still, lit once, quiet, behind the two
+//   rows and moving with the page (mountStone; no passage, no title, no band between the rows), on the room's day ground.
+//   With it, ?stone=raw shows the drawn stone unquietened and ?stone=k:<0..1> the share of its variation kept.
 import { content, srcset } from '../../lib/content';
 import { PHOTO } from '../photography/holy-cities/_room';
 import { sunOf } from '../photography/holy-cities/_sun-table';
@@ -115,7 +118,7 @@ for (const r of built) for (const c of r.cells) {
       </div>
     </main>
     <script>
-      import { mountWall, passageAt, wallTitleK, type WallRect } from '../photography/holy-cities/_wall';
+      import { mountWall, mountStone, cssRgb, passageAt, wallTitleK, type WallRect } from '../photography/holy-cities/_wall';
 
       const host = document.querySelector<HTMLElement>('[data-wall-ground]')!;
       const pass = document.querySelector<HTMLElement>('.pass')!;
@@ -146,6 +149,40 @@ for (const r of built) for (const c of r.cells) {
         }
         return best;
       };
+      if (new URLSearchParams(location.search).has('ground')) {
+        // the room's ground since October 5: the still stone behind the rows, on the room's day ground
+        const DAY = 'oklch(0.885 0.028 82)';
+        document.documentElement.style.background = DAY;
+        document.body.style.background = DAY;
+        host.remove();
+        title.remove();
+        pass.style.height = '0';
+        for (const b of document.querySelectorAll<HTMLElement>('.band')) b.style.height = '80px';
+        const day = cssRgb(DAY) ?? [0.89, 0.84, 0.78];
+        const el = document.createElement('div');
+        el.setAttribute('aria-hidden', 'true');
+        el.style.cssText = 'position:absolute;left:0;top:0;z-index:0;pointer-events:none;overflow:hidden;contain:strict';
+        document.body.prepend(el);
+        let geo = { top: 0, h: 1 };
+        const read = () => {
+          const r = wallSec.getBoundingClientRect();
+          geo = { top: Math.round(r.top + scrollY - 0.5 * innerHeight), h: Math.round(r.height + 0.5 * innerHeight) };
+          Object.assign(el.style, { top: `${geo.top}px`, width: `${document.documentElement.clientWidth}px`, height: `${geo.h}px` });
+        };
+        read();
+        const stone = mountStone(el, () => ({
+          w: document.documentElement.clientWidth,
+          h: geo.h,
+          scale: Math.round(innerHeight / 50) * 50 / 4.5,
+          px: Math.min(devicePixelRatio || 1, 2),
+          foot: [geo.h - 0.3 * innerHeight, geo.h],
+          day,
+          viewTop: () => geo.top - scrollY,
+        }));
+        (window as unknown as { __wall: typeof stone }).__wall = stone;
+        addEventListener('resize', () => { read(); stone.relayout(); });
+        for (const im of images) if (!im.complete) im.addEventListener('load', () => { read(); stone.relayout(); }, { once: true });
+      } else {
       const wall = mountWall(host, {
         progress,
         photo,
@@ -167,6 +204,7 @@ for (const r of built) for (const c of r.cells) {
       addEventListener('scroll', setTitle, { passive: true });
       addEventListener('resize', () => { setTitle(); wall.render(); });
       for (const im of images) if (!im.complete) im.addEventListener('load', () => wall.render(), { once: true });
+      }
     </script>
   </body>
 </html>

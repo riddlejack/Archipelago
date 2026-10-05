@@ -1,42 +1,41 @@
 ---
-// Lab: Holy Cities, the passage into Palm Sunday in St Peter's Square (raised palms and olive branches coming up
-// across the window in that morning's wind, the overcast sky and Bernini's colonnade behind) and the section's ground
-// behind its photographs (the square's paving under the cloud's drifting brightness, fronds in the rail's column and
-// in two bands between rows). Module: photography/holy-cities/_palms.ts (sources in its header). The same scene is
-// mounted in the room (_light.ts, palmsGround). This page stands in for the room: an empty rail column, the
-// photograph column, a screen and a half of flat stone for the Wall above, the passage's track (4.1 screens, as the
-// room's), the section's five rows from the site's own content, and the two bands (after the lead, and after the
-// three palm frames).
-//   The page, in screens since the track's top met the window's foot: 0 to 0.75 the first fronds rise under the stone;
-//   1.15 to 1.85 the title; then the window full of palms with nothing over them; from 3.5 the scene lifts away with
-//   the page and the fronds lower and part; at 4.1 the first photograph meets the window's foot.
-//   ?p=0..1 pins the passage, ?t=<s> the clock, ?wind=<mph> the wind, ?photo=<id> the sun and hour, ?tier=0..4.
+// Lab: Holy Cities, the scene that opens Rome (raised palms and olive branches standing up from the window's foot in
+// that morning's wind, the overcast sky and Bernini's colonnade behind) and the ground of Rome's photographs (the
+// square's paving, pale, travelling with the page, and a low stand of fronds at the window's foot to the end of the
+// dome's photographs; from 21 April's label the paving alone, still). Module: photography/holy-cities/_palms.ts
+// (sources and the whole design in its header). The same scene is mounted in the room (_light.ts, palmsGround). This
+// page stands in for the room: an empty rail column, the photograph column, a screen of the plain day ground for the
+// Old City above, the scene's track (PALMS_SCREENS, as the room's), then Rome's sections with the room's own rows
+// (_room.ts) and labels, and a screen of day ground after.
+//   ?t=<s> pins the clock, ?wind=<mph> the wind, ?photo=<id> the hour, ?tier=0..4. The scroll is the rest of the
+//   state: nothing is placed by it.
 import { content, srcset } from '../../lib/content';
-import { PHOTO } from '../photography/holy-cities/_room';
+import { PHOTO, ROWS, HOLD } from '../photography/holy-cities/_room';
 import { sunOf } from '../photography/holy-cities/_sun-table';
 import { windWords } from '../photography/holy-cities/_palms-wind';
 import { PALMS_SCREENS } from '../photography/holy-cities/_palms';
 
 const byId = new Map(content.photos.map((p) => [p.id, p]));
-const rows = [
-  ['cardinals'],
-  ['facade', 'foldingPalm'],
-  ['cameraman', 'throughPalms', 'crowdWithPalms'],
-  ['redStoles', 'popeFrancis'],
-  ['squareFull', 'oliveBranches'],
-] as const;
-/** Rows after which a band of open ground is left (the proposal). */
-const bandAfter: Record<number, string> = { 0: '46vh', 2: '52vh' };
-const built = rows.map((names) => {
-  const cells = names.map((n) => {
-    const p = byId.get(PHOTO[n])!;
-    const largest = [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
-    return { id: p.id, alt: p.title ?? p.place, w: p.width, h: p.height, ar: p.width / p.height, hex: p.renditions.lqip_hex, srcset: srcset(p, 'webp'), src: largest.webp };
-  });
-  return { cells, sum: cells.reduce((a, c) => a + c.ar, 0), n: cells.length };
-});
+const ROME = ['palm-sunday', 'st-peters-dome', 'april-21', 'rome-street'];
+const sections = ROWS.flatMap((p) => p.sections).filter((s) => ROME.includes(s.anchor));
+const built = sections.map((sec) => ({
+  id: sec.anchor,
+  // Palm Sunday's label is said by the scene's title, as in the room
+  label: sec.anchor === 'palm-sunday' ? null : (sec.label ?? sec.heading),
+  rows: sec.rows
+    .map((r) => r.filter((n) => !HOLD.includes(n)))
+    .filter((r) => r.length)
+    .map((names) => {
+      const cells = names.map((n) => {
+        const p = byId.get(PHOTO[n])!;
+        const largest = [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+        return { id: p.id, alt: p.title ?? p.place, w: p.width, h: p.height, ar: p.width / p.height, hex: p.renditions.lqip_hex, srcset: srcset(p, 'webp'), src: largest.webp };
+      });
+      return { cells, sum: cells.reduce((a, c) => a + c.ar, 0) };
+    }),
+}));
 const suns: Record<string, { utc: string }> = {};
-for (const r of built) for (const c of r.cells) {
+for (const sec of built) if (sec.id === 'palm-sunday') for (const r of sec.rows) for (const c of r.cells) {
   const s = sunOf(c.id);
   if (s) suns[c.id] = { utc: s.utc };
 }
@@ -52,31 +51,33 @@ const wind = windWords(suns[PHOTO.cardinals].utc);
     <title>Holy Cities: Palm Sunday (lab)</title>
     <link rel="icon" href="data:," />
     <style is:global>
-      html, body { margin: 0; background: rgb(203,190,167); }
-      body { font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; color: #1b1a14; }
+      /* the room's day ground (_room.ts dayGround) */
+      html, body { margin: 0; background: oklch(0.885 0.028 82); }
+      body { font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; color: #17120d; }
       astro-dev-toolbar { display: none !important; }
-      .palms-ground { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+      .palms-ground { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
       /* the room's grid: an empty rail, then the column */
       .room {
-        --rail: clamp(240px, 15vw, 300px);
+        --rail: 340px;
         position: relative; z-index: 1;
         display: grid; grid-template-columns: var(--rail) minmax(0, 1fr);
       }
       .rail { min-width: 0; }
       .scroll { min-width: 0; }
-      .from { height: 160vh; box-sizing: border-box; padding: 24px; }
-      .from p { margin: 0; max-width: 46em; font: 600 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #2c2416; }
+      .from { height: 100vh; box-sizing: border-box; padding: 24px; }
+      .from p { margin: 0; max-width: 46em; font: 600 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #100c09; }
       .pass { position: relative; }
-      /* The title: pinned in the upper left of the column, on the open sky the fronds leave for it. Dark ink straight
-         on the sky; nothing behind it. Its one writer is the script below (--k from the scroll's place). */
-      .pt-track { position: absolute; left: 0; right: 0; top: 0; bottom: 0; box-sizing: border-box; padding: 0 24px; pointer-events: none; }
+      /* The title: pinned in the upper left of the column, on the sky the crowd leaves open. Dark ink straight on the
+         sky; nothing behind it. Its one writer is the script below. */
       .pt {
         position: sticky; top: clamp(40px, 7.5vh, 96px);
-        max-width: min(760px, 62%);
-        color: #151a10;
+        margin: 0 24px;
+        max-width: min(1040px, 62%);
+        color: #17120d;
         opacity: var(--k, 0);
         visibility: hidden;
         transition: opacity 380ms ease, visibility 0s linear 380ms;
+        pointer-events: none;
       }
       .pt[data-live] { visibility: visible; transition: opacity 380ms ease, visibility 0s; }
       @media (prefers-reduced-motion: reduce) { .pt, .pt[data-live] { transition: none; } }
@@ -84,27 +85,26 @@ const wind = windWords(suns[PHOTO.cardinals].utc);
       .pt__heading { margin: 0 0 18px; font: 400 clamp(40px, 4.6vw, 88px)/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; letter-spacing: -0.01em; }
       .pt__line { margin: 0; max-width: 38em; font: 500 clamp(18px, 1.15vw, 20px)/1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
       .pt__line + .pt__line { margin-top: 0.5em; }
-      /* the section's photographs, in the room's rows: one height each, spanning the column */
-      .photos { padding: 0 0 70vh; }
-      .photos > .row:first-child { margin-top: 0; }
+      /* the photographs, in the room's rows: one height each, spanning the column */
+      .sec { padding: 28px 0 56px; }
       .row {
         display: flex; align-items: flex-start; gap: 12px; box-sizing: border-box;
         width: 100%; margin: 12px 0 0; padding: 0 24px;
       }
+      .row:first-of-type { margin-top: 0; }
       .row__cell { flex: var(--grow) 1 0; min-width: 0; margin: 0; }
       .row__cell img { display: block; width: 100%; height: auto; }
-      .band { height: var(--h); }
       .label {
         box-sizing: border-box; margin: 0; padding: 0 24px 16px;
-        font: 600 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
-        letter-spacing: 0.08em; text-transform: uppercase; color: #2c2416;
+        font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+        letter-spacing: 0.08em; text-transform: uppercase; color: #100c09;
       }
-      @media (max-width: 899px) {
+      .after { height: 100vh; }
+      @media (max-width: 959px) {
         .room { grid-template-columns: minmax(0, 1fr); }
         .rail { display: none; }
         .row { padding: 0 16px; }
-        .pt-track { padding: 0 16px; }
-        .pt { max-width: none; }
+        .pt { margin: 0 16px; max-width: none; top: 6vh; }
       }
     </style>
   </head>
@@ -113,48 +113,46 @@ const wind = windWords(suns[PHOTO.cardinals].utc);
     <main class="room">
       <aside class="rail" aria-hidden="true"></aside>
       <div class="scroll">
-        <div class="from"><p>Stand-in: the Western Wall’s sunlit stone ends here (lab page only)</p></div>
-        <section class="pass" id="palms" aria-label="Into Palm Sunday in St Peter’s Square" style={`height:${PALMS_SCREENS * 100}vh`}>
-          <div class="pt-track">
-            <div class="pt" data-announce data-palms-title style="--k:0">
-              <p class="pt__kicker">Rome and the Vatican · 13 April 2025 · St Peter’s Square</p>
-              <h2 class="pt__heading">Palm Sunday</h2>
-              <p class="pt__line">These palms and olive branches are drawn live in JavaScript and move in that morning’s wind: about {wind.mph} mph from the {wind.from}, gusting to {wind.gustMph} (modelled, ERA5 through Open-Meteo).</p>
-              <p class="pt__line">The sky is overcast, as the same model has that morning, and the colonnade is drawn from my photograph of the square.</p>
-              <p class="pt__line">Move through them. Click for a gust.</p>
-            </div>
+        <div class="from"><p>Stand-in: the room's plain day ground, below the Old City (lab page only)</p></div>
+        <section class="pass" id="palms" aria-label="Palm Sunday in St Peter’s Square" style={`height:${PALMS_SCREENS * 100}vh`}>
+          <div class="pt" data-palms-title style="--k:0">
+            <p class="pt__kicker">Rome and the Vatican · 13 April 2025 · St Peter’s Square</p>
+            <h2 class="pt__heading">Palm Sunday</h2>
+            <p class="pt__line">These palms move in that morning’s wind: about {wind.mph} mph from the {wind.from}, gusting to {wind.gustMph} (modelled).</p>
+            <p class="pt__line">Move through them. Click for a gust.</p>
           </div>
         </section>
-        <section class="photos" id="palm-sunday">
-          {built.map((r, i) => (
-            <>
-              <div class="row" style={`--sum: ${r.sum}; --n: ${r.n}${i === 0 ? '; margin-top: 0' : ''}`}>
+        {built.map((sec) => (
+          <section class="sec" id={sec.id} style={sec.id === 'palm-sunday' ? 'padding-top: 28px' : ''}>
+            {sec.label && <p class="label">{sec.label}</p>}
+            {sec.rows.map((r) => (
+              <div class="row">
                 {r.cells.map((c) => (
                   <figure class="row__cell" style={`--grow: ${c.ar}`} data-photo={c.id}>
-                    <img src={c.src} srcset={c.srcset} sizes={`(max-width: 899px) 100vw, ${Math.round((c.ar / r.sum) * 84)}vw`} width={c.w} height={c.h} alt={c.alt} style={`background:${c.hex}`} />
+                    <img src={c.src} srcset={c.srcset} sizes={`(max-width: 959px) 100vw, ${Math.round((c.ar / r.sum) * 84)}vw`} width={c.w} height={c.h} alt={c.alt} style={`background:${c.hex}`} />
                   </figure>
                 ))}
               </div>
-              {bandAfter[i] && <div class="band" data-band style={`--h: ${bandAfter[i]}`} aria-hidden="true"></div>}
-            </>
-          ))}
-        </section>
+            ))}
+          </section>
+        ))}
+        <div class="after"></div>
       </div>
     </main>
     <script>
-      import { mountPalms, PALMS_TITLE } from '../photography/holy-cities/_palms';
+      import { mountPalms, PALMS_TITLE, PALMS_FIRST } from '../photography/holy-cities/_palms';
 
       const host = document.querySelector<HTMLElement>('[data-palms-ground]')!;
       const pass = document.querySelector<HTMLElement>('.pass')!;
-      const photos = document.querySelector<HTMLElement>('.photos')!;
       const title = document.querySelector<HTMLElement>('[data-palms-title]')!;
       const rail = document.querySelector<HTMLElement>('.rail')!;
-      const figures = [...document.querySelectorAll<HTMLElement>('[data-photo]')];
-      const images = figures.map((f) => f.querySelector('img')!);
+      const first = document.querySelector<HTMLElement>(`[data-photo="${PALMS_FIRST}"]`)!;
+      const april = document.querySelector<HTMLElement>('#april-21 .label') ?? document.querySelector<HTMLElement>('#april-21');
+      const street = document.querySelector<HTMLElement>('#rome-street')!;
+      const images = [...document.querySelectorAll<HTMLElement>('[data-photo] img')];
       const suns = JSON.parse(host.dataset.suns ?? '{}');
 
-      const bandEls = [...document.querySelectorAll<HTMLElement>('[data-band]')];
-      /** How far the top of the passage's track has come up from the window's foot, in screens. */
+      /** How far the top of the scene's track has come up from the window's foot, in screens. */
       const screens = () => (innerHeight - pass.getBoundingClientRect().top) / innerHeight;
       const clear = () => images.map((im) => im.getBoundingClientRect()).filter((r) => r.bottom > -innerHeight && r.top < 2 * innerHeight);
       // the photograph in view: the first of the row nearest the window's middle (the room's own caption logic takes
@@ -170,29 +168,30 @@ const wind = windWords(suns[PHOTO.cardinals].utc);
         }
         return best;
       };
-      // where the title sits while it shows (pinned near the window's top): the fronds hold below this box
+      // where the title stands while it is pinned: the crowd is composed clear of this box
       const titleBox = () => {
         const r = title.getBoundingClientRect();
         const top = parseFloat(getComputedStyle(title).top) || 0;
         return { left: r.left, right: r.right, top, bottom: top + r.height };
       };
       const palms = mountPalms(host, {
-        screens,
+        top: () => pass.getBoundingClientRect().top,
+        first: () => first.getBoundingClientRect().top,
+        stop: () => (april ? april.getBoundingClientRect().top : Infinity),
+        foot: () => street.getBoundingClientRect().bottom,
         photo,
         clear,
         title: titleBox,
         suns,
         rail: () => (rail.offsetWidth ? rail.getBoundingClientRect().right + 24 : 0),
-        bands: () => bandEls.map((el) => el.getBoundingClientRect()),
-        active: () => photos.getBoundingClientRect().bottom > -innerHeight * 0.2,
+        active: () => pass.getBoundingClientRect().top < innerHeight && street.getBoundingClientRect().bottom > 0,
         reportFrames: true,
       });
       (window as unknown as { __palms: typeof palms }).__palms = palms;
 
       // the title: in or out by the scroll's place, never left half way; the fade runs on its own clock
-      const pin = new URLSearchParams(location.search).get('p');
       const setTitle = () => {
-        const s = pin !== null ? Number(pin) * (pass.offsetHeight / innerHeight) : screens();
+        const s = screens();
         const on = s >= PALMS_TITLE[0] && s <= PALMS_TITLE[1];
         title.style.setProperty('--k', on ? '1' : '0');
         title.toggleAttribute('data-live', on);
@@ -200,7 +199,7 @@ const wind = windWords(suns[PHOTO.cardinals].utc);
       setTitle();
       addEventListener('scroll', setTitle, { passive: true });
       addEventListener('resize', setTitle);
-      for (const im of images) if (!im.complete) im.addEventListener('load', () => palms.relayout(), { once: true });
+      for (const im of images) if (!(im as HTMLImageElement).complete) im.addEventListener('load', () => palms.relayout(), { once: true });
     </script>
   </body>
 </html>

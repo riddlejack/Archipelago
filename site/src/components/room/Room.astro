@@ -171,7 +171,8 @@ for (const sec of layout) {
   if (!sec.ground) continue;
   if (sec.groundColor && sec.ground !== 'dark') throw new RoomConfigError(`room ${room.id}: section ${sec.id}: a fixed ground colour is for a dark section`);
   if (prevGround && prevGround !== sec.ground) {
-    if (fixedCss(prevSec) || fixedCss(sec)) throw new RoomConfigError(`room ${room.id}: section ${sec.id}: a fixed ground colour is for a dark section between dark sections`);
+    // (a dark section's fixed colour may give way to a light section: the whiteout then starts from that colour)
+    if (fixedCss(sec)) throw new RoomConfigError(`room ${room.id}: section ${sec.id}: a fixed ground colour may not follow a light section directly`);
     gapBefore.set(sec.id, { from: prevGround, to: sec.ground });
   } else if (prevGround && fixedCss(prevSec) !== fixedCss(sec)) gapBefore.set(sec.id, { from: 'dark', to: 'dark', fromColor: fixedCss(prevSec), toColor: fixedCss(sec) });
   prevGround = sec.ground;
