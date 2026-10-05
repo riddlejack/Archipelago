@@ -24,6 +24,13 @@
 //    of the column, where its own place went out, on a card of the pale ground for the rest of that time, then
 //    fades (as the passage's title is, and the lake's two). Only on the way down, from 960 px, with motion. One
 //    card at a time in the whole room (_held.ts): the passage's title and the rock's each ask there for it.
+//    The drawing holds the page while it draws, as the lake's stack does (_lake.ts, LOCK; Jack, October 5, 2026: the rock holds the page briefly, and the drawing quickens with a faster scroll): once its stage has the window (LOCK of a screen past that), wheel scrolling further down is
+//    held until the drawing is done, and each held push hurries the pen (three times its pace: 8 s left alone,
+//    about 2.7 s pushed all the way). Never longer than LOCK_MAX_MS from the first held push, once in a visit, and
+//    not at all until its strokes are loaded or while the haze has the frames. Scrolling by other means is not
+//    held: for that, over the last of the band (from FLOOR_SPAN + FLOOR_END of a screen before the stage starts to
+//    leave) the drawing is at least as far along as the scroll, so the stage always leaves fully drawn; and from
+//    there down the drawing is whole whenever it is met (a visit that starts below it, too).
 //
 // One heavy canvas at a time. The haze's canvas draws from the passage's first band to the haze's foot leaving
 // the top of the window; the rock's stage is whole in the window from that moment. While the haze draws, the
@@ -49,6 +56,11 @@ const ROOM = 'high-places';
 const HOLD_MS = 1800;
 const FADE_MS = 400;
 const HELD_TOP = 30;
+/** the drawing's hold on the page and its floor (see 2 above): the lake's own numbers */
+const LOCK = 0.03;
+const LOCK_MAX_MS = 4500;
+const FLOOR_SPAN = 0.28;
+const FLOOR_END = 0.12;
 /** the haze goes out over this share of a window above the drawn rock */
 const FOOT_FADE = 0.5;
 /** the passage's dark begins this far above the water's foot, px: above the 110 px the water goes out over
@@ -177,6 +189,8 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
     if (dirty) read();
     if (!live || !title || !rockSlot) return;
     const vh = window.innerHeight;
+    // the drawing at least as far along as the scroll over the last of its band
+    if (bandFoot > bandTop) rock?.floor((y - (bandFoot - stageH - (FLOOR_SPAN + FLOOR_END) * vh)) / (FLOOR_SPAN * vh));
     // the stage's top in the window: coming up with the band, pinned, then leaving with the band's foot
     const top = y < bandTop ? bandTop - y : Math.min(0, bandFoot - stageH - y);
     // (its heading whole in the window, on its stage)
@@ -205,6 +219,35 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
     dirty = true;
     if (!raf) raf = requestAnimationFrame(tick);
   };
+  // the hold while the rock draws (see LOCK). Places are the ones read at layout; nothing is measured here.
+  let lockedSince = 0;
+  let holdAt = 0;
+  window.addEventListener(
+    'wheel',
+    (e) => {
+      if (!live || dirty || !rock || e.deltaY <= 0 || e.ctrlKey || rock.done() || !rock.ready()) return;
+      const y = window.scrollY;
+      const vh = window.innerHeight;
+      const at = bandTop + LOCK * vh;
+      const pinEnd = bandFoot - stageH;
+      if (y >= pinEnd || y + e.deltaY <= at) return;
+      const now = performance.now();
+      if (!lockedSince) {
+        lockedSince = now;
+        holdAt = Math.max(at, y);
+      }
+      if (now - lockedSince > LOCK_MAX_MS) return;
+      // (Chrome lets a wheel event be cancelled only if the first of its gesture was: where it cannot be, the page
+      // is put back)
+      if (e.cancelable) e.preventDefault();
+      // (a push already on its way when the hold began may carry the page a little further: it is held where that
+      // leaves it, never put back up)
+      if (e.cancelable && y > holdAt) holdAt = y;
+      else if (y !== holdAt) window.scrollTo(0, holdAt);
+      rock.hurry();
+    },
+    { passive: false },
+  );
   window.addEventListener('resize', relayout, { passive: true });
   window.addEventListener('load', relayout);
   wide.addEventListener('change', relayout);
@@ -215,7 +258,7 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
   (window as unknown as { __meteora: Record<string, unknown> }).__meteora = {
     haze,
     rock,
-    state: () => ({ haze: haze.state(), rock: rock?.state() ?? null, title: { live, armed, holding: performance.now() < until, held: !!title?.hasAttribute('data-held') } }),
+    state: () => ({ haze: haze.state(), rock: rock?.state() ?? null, lock: { since: lockedSince, at: holdAt, bandTop, pinEnd: bandFoot - stageH }, title: { live, armed, holding: performance.now() < until, held: !!title?.hasAttribute('data-held') } }),
   };
   return (st) => held(st.scrollY, st.now);
 }

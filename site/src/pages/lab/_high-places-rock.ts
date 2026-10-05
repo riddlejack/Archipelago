@@ -31,6 +31,12 @@
 // that have not begun are begun now, nearest first, HAND a frame, each a little faster than it would have
 // been. Once the drawing is finished the pointer does nothing.
 //
+// It always finishes (Jack, October 5, 2026, asked for it to play faster, to finish before anyone can scroll past, and to hurry when someone scrolls). The
+// module gives its page three things for that and does nothing with the scroll itself: hurry() runs the clock HURRY
+// times as fast for HURRY_S after each call (a page that holds a wheel push calls it per push); floor(x) says the
+// drawing is to be at least x of the way along (0..1; at 1 the rest is laid at once), which only ever moves it on;
+// ready() and done() say whether a hold would be of any use. The room's use of them: photography/high-places/_meteora.ts.
+//
 // Still for reduced motion and below 960 px: the finished drawing, laid while the stage is still off screen.
 // No work off screen or while the page is hidden. Without JavaScript the outline and the title stand.
 // Debug: ?rock=<0..1> pins the drawing's progress (a share of DRAW_S); ?rock=done the finished drawing;
@@ -60,9 +66,11 @@ export const ROCK = {
   roof: record.colours.roof,
 } as const;
 
-/** The band's length and the drawing's time. */
-export const BAND_VH = 220;
-export const DRAW_S = 12;
+/** The band's length and the drawing's time. (Until October 5, 2026: 220 and 12, with the pen at 430 px a second and
+ *  strokes of 0.16 to 1.4 s; Jack asked for it quicker, so the clock and the pen are both a third faster and the
+ *  band, which no longer has to give a slow drawing its time, is 60 vh shorter.) */
+export const BAND_VH = 160;
+export const DRAW_S = 8;
 /** The pens are given for a drawing this wide (CSS px) and scale with it. */
 export const PEN_REF = 800;
 /** The outline's pen in sheet px (the SVG's stroke-width). */
@@ -72,10 +80,12 @@ export const RIDGE_ALPHA = record.ridge_ink;
 
 const START = 0.35; // the share of the stage on screen at which the drawing begins
 const SLIVER = 0.002; // less of the stage than this on screen counts as off screen
-const TAIL = 0.5; // seconds: the last stroke begins this long before DRAW_S
-const SPEED = 430; // CSS px a second: the pen along a stroke
-const MIN_S = 0.16; // seconds: the shortest stroke
-const MAX_S = 1.4;
+const TAIL = 0.35; // seconds: the last stroke begins this long before DRAW_S
+const SPEED = 645; // CSS px a second: the pen along a stroke
+const MIN_S = 0.11; // seconds: the shortest stroke
+const MAX_S = 0.95;
+const HURRY = 3; // the clock's pace while the page says the visitor is pushing on...
+const HURRY_S = 0.15; // ...for this long after each push
 const REACH = 0.105; // of the sheet's width: how near the pointer a stroke is begun early
 const HAND = 3; // strokes the hand begins each frame
 const HAND_FAST = 0.7; // a stroke begun by the hand takes this share of its time
@@ -197,6 +207,14 @@ export interface RockHandle {
   destroy(): void;
   /** Hold the drawing's clock, or let it go: held, the pen neither sets out nor moves. */
   pause(on: boolean): void;
+  /** The visitor is pushing on: the clock runs HURRY times as fast for HURRY_S from now. */
+  hurry(): void;
+  /** The drawing is to be at least this far along (0..1); at 1 the rest is laid at once. Only ever moves it on. */
+  floor(x: number): void;
+  /** Its strokes are in hand: it draws, or will as soon as it has the window and its clock is let go. */
+  ready(): boolean;
+  /** Nothing is left to draw (finished, or being laid at once, or a still). */
+  done(): boolean;
   /** What the drawing is doing now (for the checks). */
   state(): Record<string, number | string | boolean>;
 }
@@ -237,6 +255,8 @@ export function mount(el: HTMLElement, options: RockOptions = {}): RockHandle {
   let raf = 0;
   let last = 0;
   let clock = 0;
+  let hurryUntil = 0; // ms, the frame clock's
+  let floorX = 0;
 
   // --- layout: the sheet on whole device pixels, the canvases at the screen's resolution --------------
   let cssW = 0;
@@ -579,7 +599,7 @@ export function mount(el: HTMLElement, options: RockOptions = {}): RockHandle {
         if (now - last > 20) slow.push(`${clock.toFixed(2)}s:${Math.round(now - last)}ms`);
       }
       last = now;
-      clock += dt;
+      clock = Math.max(clock + dt * (now < hurryUntil ? HURRY : 1), floorX * DRAW_S);
       step();
       if (down >= S!.n) finished();
     }
@@ -612,7 +632,7 @@ export function mount(el: HTMLElement, options: RockOptions = {}): RockHandle {
     schedule();
     el.dataset.rock = 'ready';
     if (pin !== null) pinAt(pin);
-    else if (still()) finish();
+    else if (still() || floorX >= 1) finish();
     else if (held) begin();
   };
   const load = async () => {
@@ -761,6 +781,21 @@ export function mount(el: HTMLElement, options: RockOptions = {}): RockHandle {
       if (held && phase === 'outline' && S) begin();
       wake();
     },
+    hurry() {
+      hurryUntil = performance.now() + HURRY_S * 1000;
+    },
+    floor(x) {
+      const f = Math.min(1, Math.max(0, x));
+      if (!(f > floorX)) return;
+      floorX = f;
+      if (!S || pin !== null || phase === 'done' || phase === 'laying' || phase === 'pinned') return;
+      if (f >= 1) {
+        stop();
+        finish();
+      } else wake();
+    },
+    ready: () => !!S && pin === null,
+    done: () => phase === 'done' || phase === 'laying' || phase === 'pinned' || still(),
     state() {
       const a = [...times].sort((x, y) => x - y);
       const w = [...work].sort((x, y) => x - y);
@@ -774,6 +809,8 @@ export function mount(el: HTMLElement, options: RockOptions = {}): RockHandle {
         visible,
         held,
         paused,
+        floor: Math.round(floorX * 1000) / 1000,
+        hurried: performance.now() < hurryUntil,
         running: raf !== 0,
         frames,
         draws,
