@@ -183,6 +183,12 @@ export interface RoomConfig {
    * Default: the camera's own clock, marked "camera clock, unconfirmed".
    */
   cameraClockNote?: string;
+  /**
+   * Photographs the page draws itself (in a slot) that the viewer should still step through, after the layout's own,
+   * in this order (the Wyoming horse cell: the cut-out and the frame it was cut from). Each must be a photo the room
+   * may show; its slot gives it a link with data-open. Default: none.
+   */
+  viewerAlso?: string[];
 }
 
 export class RoomConfigError extends Error {}

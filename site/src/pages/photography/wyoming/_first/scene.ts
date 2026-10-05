@@ -18,10 +18,10 @@
 //   rail's rectangles are set once per layout; the instrument and the caption wear black where they stand over the
 //   range, for the same reason.
 // - The caterpillar in its strip; the rail's instrument when its module exists (lab/_wyoming-day.ts).
-import { governor } from '../../../components/room/governor';
-import { createCaterpillar } from '../../lab/_wyoming-caterpillar';
-import { mountGround, type GroundNow } from '../../lab/_wyoming-ground';
-import { CALM_SLOTS, LAPSES, createRange, localMs, type CalmRect, type LapseName } from '../../lab/_wyoming-range';
+import { governor } from '../../../../components/room/governor';
+import { createCaterpillar } from '../../../lab/_wyoming-caterpillar';
+import { mountGround, type GroundNow } from '../../../lab/_wyoming-ground';
+import { CALM_SLOTS, LAPSES, createRange, localMs, type CalmRect, type LapseName } from '../../../lab/_wyoming-range';
 
 /** the night the colophon stands on: local time at the ranch, well after the sun has gone (it set behind the range
  *  at 7:58 pm and below the true horizon about 8:35 pm) */
@@ -841,8 +841,8 @@ export function mountScene(): void {
 
   // ---- the rail's instrument: mounted when its module exists (it is built separately)
   const dayHost = document.querySelector<HTMLElement>('[data-slot="rail-day"]');
-  const dayModules = import.meta.glob('../../lab/_wyoming-day.ts');
-  const loadDay = dayModules['../../lab/_wyoming-day.ts'];
+  const dayModules = import.meta.glob('../../../lab/_wyoming-day.ts');
+  const loadDay = dayModules['../../../lab/_wyoming-day.ts'];
   if (dayHost && loadDay) {
     loadDay()
       .then((m) => {

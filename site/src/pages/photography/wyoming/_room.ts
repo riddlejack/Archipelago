@@ -1,80 +1,181 @@
-// The Wyoming room (brief: docs/photography-run/rooms/wyoming.md, October 4, 2026). Data only: the photographs by
-// name, the cover and opener, the parts and their rows, and the named slots the generated pieces mount in. The page
-// is _Wyoming.astro. Nothing here is approved by Jack: every choice and how to undo it is in
-// docs/photography-run/rooms/wyoming-decisions.md.
+// The Wyoming room, second start (October 5, 2026): one gallery of the forty photographs Jack marked on the sort page
+// (docs/photography-run/sheets/picks-wyoming.md: 8 prominent, 2 use, 30 use after an edit) on a quiet ground. Data
+// only: the photographs by frame, the cover and opener, the parts and their rows, the named slots. The page is
+// _Wyoming.astro. The first version (rejected by Jack on October 5) is in _first/ and viewable at /lab/wyoming-first/.
 //
-// Slots ([data-slot="<name>"]; _Wyoming.astro fills them, _scene.ts mounts the generated pieces in them):
-//   ground             a fixed full-viewport layer behind the whole page: the range's one canvas (not a row)
-//   passage-firstlight between the opener and #river: first light on the range, titled
-//   caterpillar        after the river rows: the caterpillar's strip
-//   passage-afternoon  after the river part, before #ridge: the day turning, untitled
-//   passage-stretch    after the ridge part, before #flat: the stretch, titled
-//   passage-sundown    the body of #evening: sundown, titled, then the dusk
-//   rail-day           the rail's instrument, above the caption (_Rail.astro)
+// The homepage reads COVER, TITLE and HREF from here (photography/_home/_home.ts); keep those three names.
+//
+// Slots ([data-slot="<name>"]; empty and zero height unless noted, for drawn pieces mounted later):
+//   range        directly under the opener
+//   cast         between #ride and #water
+//   caterpillar  directly under the caterpillar photograph (holds the first version's caterpillar strip)
+//   sparks       between #water and #fire, inside the change of ground
+//   horse        the last part: the cut-out on black, with the frame it was cut from behind a toggle (_Horse.astro)
 import { visitDates, type RoomConfig, type RoomItem, type RoomSection } from '../../../components/room/room';
 import { content, type Photo, type Trip } from '../../../lib/content';
+import type { Oklch } from '../../../lib/ambient';
 
 export const TITLE = 'Wyoming';
 export const HREF = '/photography/wyoming/';
-/** The rail's line under the title. The page does not name the ranch (decision 7). */
+/** The rail's line under the title. The page does not name the ranch. */
 export const SUBLINE = 'A ranch below the Tetons';
 export const TRIP = 'wyoming';
 
 /**
- * The photographs by name (content ids; the frame each is in the comment). `stand-in`: the camera's own JPEG from the
- * NEF (~/Pictures/Lightroom Exports/wyoming/) until Jack exports his edit; a new export is a new id, so a swap is one
- * line here.
+ * The forty, by frame (content ids). Titles are drafts (pipeline/config/selection.csv). Kinds of file:
+ *   finished  Jack's file in the archive, or his Lightroom export in ~/Pictures/Lightroom Exports/wyoming/
+ *   lr        STAND-IN: Lightroom's stored preview of his current edit (2,048 px), DSC_xxxx_lr-preview.jpg
+ *   camera    STAND-IN: the camera's own JPEG from the NEF (unedited; the frame has no edit), DSC_xxxx_camera.jpg
+ *   tif       his finished TIF from Lightroom's library, rendered to a full-size JPEG, <name>_from-tif.jpg
+ * A new export of a frame is a new id: a swap is one line here.
  */
 export const PHOTO = {
-  riders: 'wyoming-20250809-003', // IMG_3241, three riders toward Mount Moran
-  riverBend: 'wyoming-20250808-001', // IMG_2375, phone, GPS verified
-  wranglerRiver: 'wyoming-20250809-004', // IMG_2382
-  caterpillar: 'wyoming-20250809-005', // IMG_3289 (the cooler grade; IMG_3248 is the warmer one, not ingested)
-  riderBluff: 'wyoming-20250809-006', // IMG_2383
-  horse: 'wyoming-20250811-002', // IMG_3278, the cut-out on black
-  horseFrame: 'wyoming-20250811-001', // DSC_8574, the frame it was cut from (process)
-  rays: 'wyoming-20250811-003', // IMG_3236, 2,160 px wide
-  wranglerValley: 'wyoming-20250811-004', // IMG_3276
-  stretch: 'wyoming-20250811-005', // IMG_3307
-  // DSC_8659, stand-in (process). NOT the frame IMG_3307 was made from: that is the camera's shutter count 21,090
-  // (DSC_8657, 4:32:12 pm), which is not on this Mac; DSC_8659 is count 21,092, ten seconds later.
-  stretchCamera: 'wyoming-20250811-006',
-  pointing: 'wyoming-20250811-009', // IMG_3263
-  brush: 'wyoming-20250811-011', // IMG_3251
-  flat8691: 'wyoming-20250811-010', // DSC_8691, stand-in
-  flat8669: 'wyoming-20250811-008', // DSC_8669, stand-in
-  flat8667: 'wyoming-20250811-007', // DSC_8667, stand-in
+  IMG_3253: 'wyoming-20250811-021', // finished; a wrangler above the valley. Only 1,935 px wide (IMG_3276 is the same frame, 5,557 px, 3:2)
+  IMG_3241: 'wyoming-20250809-003', // finished; three riders toward Mount Moran
+  DSC_8408: 'wyoming-20250809-015', // lr
+  newflowersfield2: 'wyoming-20250811-025', // tif
+  DSC_8470: 'wyoming-20250809-019', // finished (export)
+  JacksonPixelStretch: 'wyoming-20250811-023', // tif (uncropped: Lightroom holds a 4,860 x 2,734 crop on it, as in IMG_3263)
+  DSC_8680: 'wyoming-20250811-024', // camera
+  IMG_3236: 'wyoming-20250811-003', // finished; only 2,160 px wide, Jack owes a larger export
+  DSC_8551: 'wyoming-20250811-019', // finished (export)
+  DSC_8630: 'wyoming-20250811-020', // finished (export)
+  DSC_8454: 'wyoming-20250809-017', // lr
+  DSC_8462: 'wyoming-20250809-018', // lr
+  DSC_8440: 'wyoming-20250809-016', // finished (export)
+  DSC_8317: 'wyoming-20250809-013', // lr
+  IMG_3309: 'wyoming-20250811-022', // finished; the pixel-stretch portrait
+  DSC_8047: 'wyoming-20250808-004', // finished (export)
+  DSC_8028: 'wyoming-20250808-003', // finished (export)
+  DSC_8050: 'wyoming-20250808-005', // finished (export)
+  IMG_2360: 'wyoming-20250808-002', // finished (phone); the gate
+  DSC_8056: 'wyoming-20250808-006', // lr
+  IMG_2375: 'wyoming-20250808-001', // finished (phone); the river bend
+  IMG_2382: 'wyoming-20250809-004', // finished
+  IMG_2383: 'wyoming-20250809-006', // finished
+  DSC_8305: 'wyoming-20250809-012', // lr
+  DSC_8188: 'wyoming-20250809-010', // lr
+  jacksonlakefishing2: 'wyoming-20250809-008', // finished (export of his TIF)
+  DSC_8152: 'wyoming-20250809-009', // lr
+  IMG_3248: 'wyoming-20250809-011', // finished; the caterpillar, the warmer grade Jack marked (the first version used IMG_3289)
+  busybee: 'wyoming-20250809-014', // tif
+  DSC_8104: 'wyoming-20250809-007', // camera
+  DSC_8480: 'wyoming-20250811-012', // finished (export)
+  DSC_8483: 'wyoming-20250811-013', // finished (export)
+  DSC_8487: 'wyoming-20250811-014', // finished (export; 3,712 px, Lightroom's full-size export came out small)
+  DSC_8490: 'wyoming-20250811-015', // finished (export of DSC_8490-Edit.tif)
+  IMG_2384: 'wyoming-20250811-016', // finished
+  IMG_2405: 'wyoming-20250813-001', // finished
+  IMG_2385: 'wyoming-20250811-017', // finished
+  IMG_2386: 'wyoming-20250811-018', // finished
+  IMG_3278: 'wyoming-20250811-002', // finished; the horse cut out against black
+  DSC_8574: 'wyoming-20250811-001', // finished; the frame the cut-out was made from
 } as const;
+type Frame = keyof typeof PHOTO;
 
-/** The room's cover (the homepage and the photography index read COVER, TITLE and HREF) and its opener. */
-export const COVER = PHOTO.riders;
-export const OPENER = PHOTO.riders;
+/** Stand-ins (not Jack's own export of his edit), with their kind: what to swap when his exports arrive. */
+export const STAND_INS: Readonly<Partial<Record<Frame, 'lr-preview' | 'camera' | 'from-tif'>>> = {
+  DSC_8408: 'lr-preview',
+  DSC_8454: 'lr-preview',
+  DSC_8462: 'lr-preview',
+  DSC_8317: 'lr-preview',
+  DSC_8056: 'lr-preview',
+  DSC_8305: 'lr-preview',
+  DSC_8188: 'lr-preview',
+  DSC_8152: 'lr-preview',
+  DSC_8680: 'camera',
+  DSC_8104: 'camera',
+  newflowersfield2: 'from-tif',
+  JacksonPixelStretch: 'from-tif',
+  busybee: 'from-tif',
+};
 
-/** Camera stand-ins, to be swapped for Jack's edits (decision 13). */
-export const STAND_INS: readonly string[] = [PHOTO.stretchCamera, PHOTO.flat8691, PHOTO.flat8669, PHOTO.flat8667];
+/** The room's cover (the homepage reads it) and its opener, Jack's pick as the strongest photograph of the set (October 5). */
+export const COVER = PHOTO.IMG_3253;
+export const OPENER = PHOTO.IMG_3253;
 
-/** The named slots. */
+/** The named slots (see the head of this file). */
 export const SLOTS = {
-  ground: 'ground',
-  firstLight: 'passage-firstlight',
+  range: 'range',
+  cast: 'cast',
   caterpillar: 'caterpillar',
-  afternoon: 'passage-afternoon',
-  stretch: 'passage-stretch',
-  sundown: 'passage-sundown',
-  railDay: 'rail-day',
+  sparks: 'sparks',
+  horse: 'horse',
 } as const;
+
+/** The horse cell's two photographs: the cut-out shown first, the frame behind its toggle; the viewer steps through both last. */
+export const HORSE = { cutout: PHOTO.IMG_3278, frame: PHOTO.DSC_8574 } as const;
 
 /**
- * The two stories (_Story.astro). Each is one cell the full width of the column: the finished photograph, with its
- * process frame behind a toggle that names it; then the words under it (a title, a one-line ledger, a draft paragraph).
- * The finished photographs are drawn by the story cells, not as rows, so they are not in the viewer's sequence.
+ * THE ROWS, one line each, top to bottom. To change them:
+ * - a frame at the full width of the column:  full('IMG_xxxx')
+ * - frames side by side at one height:        row('DSC_xxxx', 'DSC_yyyy')   (two to five)
+ * - a named slot:                             slot(SLOTS.x)
+ * - move a line to reorder (within a part, or into another part's list).
  */
-export const STORY = {
-  horse: 'story-horse',
-  horseWords: 'story-horse-words',
-  stretch: 'story-stretch',
-  stretchWords: 'story-stretch-words',
-} as const;
+const full = (f: Frame): RoomItem => ({ kind: 'photo', id: PHOTO[f] });
+const row = (...fs: Frame[]): RoomItem => ({ kind: 'row', cells: fs.map((f) => ({ id: PHOTO[f] })) });
+const slot = (name: string): RoomItem => ({ kind: 'slot', name });
+
+const OPENING: RoomItem[] = [
+  full('IMG_3253'),
+  slot(SLOTS.range),
+];
+
+const RIDE: RoomItem[] = [
+  full('IMG_3241'),
+  row('DSC_8408', 'newflowersfield2'),
+  row('DSC_8470', 'JacksonPixelStretch', 'DSC_8680'),
+  full('IMG_3236'),
+  row('DSC_8551', 'DSC_8630'),
+  row('DSC_8454', 'DSC_8462'),
+  row('DSC_8440', 'DSC_8317', 'IMG_3309'),
+  row('DSC_8047', 'DSC_8028', 'DSC_8050'),
+  row('IMG_2360', 'DSC_8056'),
+  slot(SLOTS.cast),
+];
+
+const WATER: RoomItem[] = [
+  full('IMG_2375'),
+  row('IMG_2382', 'IMG_2383'),
+  row('DSC_8305', 'DSC_8188'),
+  row('jacksonlakefishing2', 'DSC_8152'),
+  full('IMG_3248'),
+  slot(SLOTS.caterpillar),
+  row('busybee', 'DSC_8104'),
+];
+
+const FIRE: RoomItem[] = [
+  row('DSC_8480', 'DSC_8483'),
+  row('DSC_8487', 'DSC_8490'),
+  row('IMG_2384', 'IMG_2405'),
+  row('IMG_2385', 'IMG_2386'),
+];
+
+const HORSE_PART: RoomItem[] = [
+  slot(SLOTS.horse),
+];
+
+/**
+ * The grounds. #ride and #water are pale (the room's day ground is the ride's dry sage and dust; the water's cooler
+ * tint is laid over it while #water has the screen, _ground-tint.ts); #fire is dusk, the live ambient of its own
+ * photographs held dark; the horse is on the cut-out's own black. Each change of ground is about half a screen.
+ */
+export const DAY_GROUND = { l: 0.952, maxC: 0.016, h: 104 };
+export const WATER_GROUND: Oklch = { l: 0.954, c: 0.012, h: 212 };
+const HORSE_BLACK: Oklch = { l: 0.07, c: 0.008, h: 276 }; // rgb(1 1 3), the cut-out's corners
+const CHANGE_VH = 50;
+
+/** The parts in order: anchor id, ground, rows. */
+export function wyomingLayout(): RoomSection[] {
+  return [
+    { id: 'opener', ground: 'light', items: OPENING },
+    { id: 'ride', ground: 'light', items: RIDE },
+    { id: 'water', ground: 'light', items: WATER },
+    { id: 'fire', ground: 'dark', gap: { vh: CHANGE_VH, slot: SLOTS.sparks }, items: FIRE },
+    { id: 'horse', ground: 'dark', groundColor: HORSE_BLACK, gap: { vh: CHANGE_VH }, items: HORSE_PART },
+  ];
+}
 
 const photoOf = (id: string): Photo => {
   const p = content.photos.find((x) => x.id === id);
@@ -82,93 +183,27 @@ const photoOf = (id: string): Photo => {
   return p;
 };
 
-/**
- * THE ROWS, one line each, top to bottom. To change them:
- * - a frame at the full width of the column:  full(PHOTO.x)
- * - frames side by side at one height:        row(PHOTO.x, PHOTO.y)   (two to five)
- * - a named slot (a passage, the toy):        slot(SLOTS.x)
- * - a story's cell and its words:              slot(STORY.x), slot(STORY.xWords)
- * - move a line to reorder; a part's `label` is its small-caps divider.
- */
-const full = (id: string): RoomItem => ({ kind: 'photo', id });
-const row = (...ids: string[]): RoomItem => ({ kind: 'row', cells: ids.map((id) => ({ id })) });
-const slot = (name: string): RoomItem => ({ kind: 'slot', name });
-
-const OPENING: RoomItem[] = [
-  full(OPENER),
-  slot(SLOTS.firstLight),
-];
-
-const RIVER: RoomItem[] = [
-  full(PHOTO.riverBend),
-  row(PHOTO.wranglerRiver, PHOTO.caterpillar, PHOTO.riderBluff),
-  slot(SLOTS.caterpillar),
-  slot(SLOTS.afternoon),
-];
-
-const RIDGE: RoomItem[] = [
-  slot(STORY.horse), // IMG_3278, the cut-out, with DSC_8574 behind its toggle as "the frame"
-  slot(STORY.horseWords),
-  row(PHOTO.rays, PHOTO.wranglerValley),
-  slot(SLOTS.stretch),
-];
-
-const FLAT: RoomItem[] = [
-  slot(STORY.stretch), // IMG_3307 at the full width, with the camera's frame of the grove behind its toggle
-  slot(STORY.stretchWords),
-  row(PHOTO.pointing, PHOTO.brush),
-  row(PHOTO.flat8691, PHOTO.flat8669, PHOTO.flat8667),
-];
-
-const EVENING: RoomItem[] = [
-  slot(SLOTS.sundown),
-];
-
-/** The parts in order: anchor id, small-caps divider, rows. The colophon follows them. */
-export const ROWS: readonly { id: string; label?: string; items: RoomItem[] }[] = [
-  { id: 'opener', items: OPENING },
-  { id: 'river', label: 'The river · 8 and 9 August 2025', items: RIVER },
-  { id: 'ridge', label: 'The ridge · 11 August 2025', items: RIDGE },
-  { id: 'flat', label: 'The flat · 11 August 2025', items: FLAT },
-  { id: 'evening', label: 'Sundown · 10 August 2025', items: EVENING },
-];
-
-/** Every photograph the page shows: the rows', and the stories' four (the two finished and their process frames, which _Story.astro draws). */
+/** Every photograph the page shows (the rows', the opener and the horse cell's two). */
 export const SHOWN: readonly string[] = Object.values(PHOTO);
 
 /**
- * The photo records the room draws from: only its own sixteen. The trip holds two older selection rows (a bee and a
- * flower field, out of this room) whose titles and place carry the ranch's name; they never reach this page.
+ * The photo records the room draws from: only its own forty. The trip holds other rows (the first version's frames,
+ * and two older rows whose titles carry the ranch's name); they never reach this page.
  */
 export function roomPhotos(): Photo[] {
   return SHOWN.map(photoOf);
 }
 
-/**
- * The trip as this page shows it: the content set's record without its name (which carries the ranch's name).
- * The dates are the trip table's (pipeline/config/trips.json).
- */
+/** The trip as this page shows it: the content set's record without its name (which carries the ranch's name). */
 export function roomTrips(): Trip[] {
   return content.trips.map((t) => (t.id === TRIP ? { ...t, name: TITLE } : t));
 }
 
-/**
- * The room's dates, from the trip table: 8 to 13 August 2025. The brief says 8 to 14; the trip record ends on the
- * 13th, the last photograph taken there is from the evening of the 12th, and the phone photographs of the 14th carry
- * UTC-5, not Mountain time. To state other dates, replace this with a string.
- */
+/** The room's dates, from the trip table (pipeline/config/trips.json): 8 to 13 August 2025. */
 export const DATES: string = visitDates(roomTrips().find((t) => t.id === TRIP)!);
 
 /** How this room says the camera's clock was set right (the camera read UTC+1; local time is seven hours earlier). */
 export const CAMERA_CLOCK = 'camera clock, corrected from phone metadata';
-
-export function wyomingLayout(): RoomSection[] {
-  return [
-    ...ROWS.map((p) => ({ id: p.id, label: p.label, ground: 'light' as const, items: p.items })),
-    // night at the colophon: the room's own gap before it carries the dusk (components/room/ground.ts)
-    { id: 'colophon', ground: 'dark' as const, gap: { vh: 40 }, items: [slot('colophon')] },
-  ];
-}
 
 export function wyomingRoom(): RoomConfig {
   return {
@@ -179,6 +214,9 @@ export function wyomingRoom(): RoomConfig {
     captionMinShare: 0.25,
     map: 'blank',
     cameraClockNote: CAMERA_CLOCK,
+    dayGround: DAY_GROUND,
+    night: { maxL: 0.2, maxC: 0.04 },
+    viewerAlso: [HORSE.cutout, HORSE.frame],
     layout: wyomingLayout(),
   };
 }

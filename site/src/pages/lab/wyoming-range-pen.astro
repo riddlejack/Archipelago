@@ -1,0 +1,68 @@
+---
+// Lab: the range, drawn (Wyoming room, study). The strip (the component _WyomingRangePen.astro, mounted through the
+// same call a room would use: mount in _wyoming-range-pen.ts) at the width of the room's photo column, on a pale
+// ground of dry sage, under one of Jack's own photographs of the same range, as it would sit in the room. The
+// strokes are written by pipeline/wyoming_range_pen.py into src/atmosphere/records/generated/wyoming/.
+// Debug: ?pen=<0..1> pins the drawing's progress, ?pen=done the finished drawing, ?penperf frame times;
+// ?ground=paper a warm paper ground instead of the sage; ?ink=<hex without #> another ink.
+import WyomingRangePen from './_WyomingRangePen.astro';
+import record from '../../atmosphere/records/generated/wyoming/range-pen.json';
+const photo = '/photos/wyoming-20250808-001';
+// the hour as the record has it ("14:00" -> "2 p.m.")
+const [hh, mm] = record.sun.local.split(':').map(Number);
+const hour = `${hh % 12 || 12}${mm ? `:${String(mm).padStart(2, '0')}` : ''} ${hh < 12 ? 'a.m.' : 'p.m.'}`;
+const sentence = `The Tetons as they stand from the ranch gate, drawn in code from the U.S. Geological Survey’s elevation model; the shading is the sun at ${hour} on August 10, 2025, as modelled.`;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>The range, drawn (lab)</title>
+    <style>
+      :root { --ground: #e9e9dc; --text: #1d2a2c; }
+      html[data-ground='paper'] { --ground: #f3efe4; }
+      html { margin: 0; background: var(--ground); }
+      body { margin: 0; background: var(--ground); font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; color: var(--text); }
+      /* the room's column: the rail's width at the left (Room.astro: about 308 px with its gaps), the photographs to the right */
+      .column { box-sizing: border-box; margin-left: 308px; padding: 40px 40px 0 0; }
+      .note { max-width: 70ch; margin: 0 0 18px; }
+      .photo { display: block; width: 100%; height: auto; margin: 0 0 12px; }
+      .photo-cap { margin: 0 0 clamp(40px, 7vh, 90px); font: italic 14px/1.4 ui-serif, Georgia, serif; }
+      .after { min-height: 120vh; padding-top: 60px; }
+      @media (max-width: 959px) { .column { margin-left: 0; padding: 16px; } }
+    </style>
+    <script is:inline>
+      {
+        const q = new URLSearchParams(location.search);
+        if (q.get('ground') === 'paper') document.documentElement.dataset.ground = 'paper';
+        const ink = q.get('ink');
+        if (ink && /^[0-9a-f]{6}$/i.test(ink)) document.documentElement.style.setProperty('--lab-ink', '#' + ink);
+      }
+    </script>
+  </head>
+  <body>
+    <div class="column">
+      <p class="note">Lab: the range, drawn. A study for the Wyoming room: the range from the ranch gate as a pen drawing that draws itself, in the hand of the Meteora rock, under Jack’s photograph of the same peaks. The pointer along the skyline names the peak under it.</p>
+      <img
+        class="photo"
+        src={`${photo}/2200.webp`}
+        srcset={`${photo}/1440.webp 1440w, ${photo}/2200.webp 2200w, ${photo}/3200.webp 3200w`}
+        sizes="(min-width: 960px) calc(100vw - 348px), 100vw"
+        alt="The Snake River bending under the Teton range on a summer day, the Grand Teton at the left and Mount Moran at the right"
+        decoding="async"
+      />
+      <p class="photo-cap">The river bend under the range, August 8, 2025</p>
+      <WyomingRangePen id="range-pen" caption={sentence} />
+      <div class="after"><p class="note">The rest of the room’s photographs would follow here.</p></div>
+    </div>
+    <script>
+      import { mount } from './_wyoming-range-pen';
+      const el = document.querySelector<HTMLElement>('[data-pen]');
+      const ink = getComputedStyle(document.documentElement).getPropertyValue('--lab-ink').trim();
+      if (ink && el) el.style.setProperty('--pen-ink', ink);
+      if (el) (window as unknown as { __pen: unknown }).__pen = mount(el, ink ? { ink } : {});
+    </script>
+  </body>
+</html>

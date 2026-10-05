@@ -1,0 +1,544 @@
+---
+// The Wyoming room page (index.astro renders it). The parts, rows and slots are declared in _room.ts; the rail's
+// lines are _Rail.astro; the two stories are _Story.astro; the colophon is _Colophon.astro.
+//
+// One scene behind the whole page: the range (lab/_wyoming-range.ts), one fixed canvas in the `ground` slot, under
+// the rail and the column alike. _scene.ts drives it from what is on screen (lab/_wyoming-ground.ts): in the galleries
+// it stands at the corrected hour of the photograph the rail's caption names, with that part's land; in a passage (a
+// tall open section of the page, below) it plays that passage's replay on its own clock. The passages:
+//   passage-firstlight  after the opener: first light on the range, with the title that introduces it
+//   passage-afternoon   after the river part: the day turning, about a screen of open ground, untitled
+//   passage-stretch     after the ridge part: the stretch, with its title
+//   passage-sundown     the body of #evening: the sun going down behind Mount Moran, with its title; its second half
+//                       is the dusk (the clock runs on to night by itself), so the colophon stands on the night
+// and, under the river row, the caterpillar's strip (lab/_wyoming-caterpillar.ts).
+//
+// Words that lie on the scene (the dividers, the stories' words, the titles, the colophon) are marked
+// data-ground-text. No panel and nothing painted into the sky for them: in the sky they wear the sky's ink, which
+// follows the sky; over the range and the trees the range draws only the haze their ink needs; on the land they wear
+// the land's own ink over calmed columns (_scene.ts).
+// Reduced motion and widths under 960 px: one still of the range per part, each passage a shorter open section with
+// its title simply in the page.
+// Debug: the range's own (?t=, ?lapse=sundown:0.4, ?land=, ?still, ?tier=, ?pull=) and ?haze=0 (no haze under words),
+// ?title=firstlight (that title held on).
+import Room from '../../../../components/room/Room.astro';
+import { groundPalette } from '../../../../components/room/room';
+import { buildMode } from '../../../../lib/content';
+import record from '../../../lab/_wyoming-range.json';
+import Colophon from './Colophon.astro';
+import Rail from './Rail.astro';
+import Story from './Story.astro';
+import { PHOTO, ROWS, SLOTS, STORY, TITLE, roomPhotos, roomTrips, wyomingRoom } from './room';
+
+const room = wyomingRoom();
+const photos = roomPhotos();
+const local = buildMode(process.env.PUBLISH) === 'local';
+// The page is served on the day ground (the first part is light), so nothing flashes before the room's script runs.
+const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMap((s) => s.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []))));
+const ground = groundPalette(photos.filter((p) => lightIds.has(p.id)), room.dayGround);
+const title = `${TITLE} · Photography · Jack Riddle`;
+
+// What the scene needs to know of the photographs: each one's corrected instant (ms, UTC) and the part it is shown
+// in. The stories' cells stand for their finished photographs; their process frames are in the same part.
+const storyPhotos: Record<string, string[]> = { [STORY.horse]: [PHOTO.horse, PHOTO.horseFrame], [STORY.stretch]: [PHOTO.stretch, PHOTO.stretchCamera] };
+const partOf = new Map<string, string>();
+for (const part of ROWS)
+  for (const it of part.items) {
+    if (it.kind === 'photo') partOf.set(it.id, part.id);
+    else if (it.kind === 'row') it.cells.forEach((c) => 'id' in c && partOf.set(c.id, part.id));
+    else if (it.kind === 'slot') (storyPhotos[it.name] ?? []).forEach((id) => partOf.set(id, part.id));
+  }
+const ms = (id: string) => {
+  const p = photos.find((x) => x.id === id);
+  const t = p ? Date.parse(p.time.corrected_utc) : NaN;
+  if (!Number.isFinite(t)) throw new Error(`wyoming: ${id} has no corrected time`);
+  return t;
+};
+const scene = {
+  photos: Object.fromEntries(photos.map((p) => [p.id, { ms: ms(p.id), part: partOf.get(p.id) ?? '' }])),
+  // each part's own hour, shown while none of its photographs is in view: its first photograph's
+  parts: { opener: ms(PHOTO.riders), river: ms(PHOTO.riders), ridge: ms(PHOTO.horse), flat: ms(PHOTO.stretch) },
+};
+if (Object.values(scene.photos).some((p) => !p.part)) throw new Error('wyoming: a photograph of the room is in no part');
+
+// The sundown title's fact, from the record the range is drawn from (never typed): the minute the sun's disc met
+// the ridge, and the peak it went behind.
+const touch = record.sundown.touches.local.match(/T(\d\d):(\d\d)/)!;
+const touchClock = `${((Number(touch[1]) + 11) % 12) + 1}:${touch[2]} ${Number(touch[1]) < 12 ? 'am' : 'pm'}`;
+const behind = record.sundown.behind.name;
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content={ground.dayHex} />
+    <title>{title}</title>
+  </head>
+  <body style={`background:${ground.dayHex}`}>
+    <div class="wy-ground" data-slot={SLOTS.ground} aria-hidden="true"><canvas data-wy-range></canvas></div>
+    <Room room={room} photos={photos} trips={roomTrips()}>
+      {/* First light: where the visitor first meets the range, so its title introduces it. */}
+      <section slot={SLOTS.firstLight} class="wy-passage wy-passage--firstlight" data-slot={SLOTS.firstLight} data-wy-passage="firstlight" aria-label="First light on the Teton skyline, drawn">
+        <div class="wy-passage__zone" data-wy-zone></div>
+        <div class="wy-title" data-wy-title="firstlight" data-announce data-ground-text>
+          <p class="wy-title__kicker">9 August 2025 · replay</p>
+          <h2 class="wy-title__name">The Tetons</h2>
+          {local && (
+            <>
+              <p class="wy-title__say">This range is drawn in JavaScript from the U.S. Geological Survey’s elevation model, as it stands from the ranch gate.</p>
+              <p class="wy-title__say">
+                The light is the sun’s, minute by minute, on the morning of 9 August 2025.<span class="wy-fine"> Move the pointer along the skyline.</span>
+              </p>
+              <p class="wy-title__draft" data-draft-badge>Draft words</p>
+            </>
+          )}
+        </div>
+      </section>
+
+      {/* The caterpillar's strip, under the river row; then the day turning, a screen of open ground. */}
+      <div slot={SLOTS.caterpillar} class="wy-catstrip" data-slot={SLOTS.caterpillar} data-caterpillar data-draft={local ? '' : undefined}></div>
+      <section slot={SLOTS.afternoon} class="wy-passage wy-passage--afternoon" data-slot={SLOTS.afternoon} data-wy-passage="afternoon" aria-label="The Teton skyline as the day turns from morning to afternoon, drawn"></section>
+
+      <section slot={SLOTS.stretch} class="wy-passage wy-passage--stretch" data-slot={SLOTS.stretch} data-wy-passage="stretch" aria-label="The valley floor and the sky, stretched into columns, drawn">
+        <div class="wy-passage__zone" data-wy-zone></div>
+        <div class="wy-title" data-wy-title="stretch" data-announce data-ground-text>
+          <p class="wy-title__kicker">11 August 2025 · 4:32 pm · replay</p>
+          <h2 class="wy-title__name">The stretch</h2>
+          {local && (
+            <>
+              <p class="wy-title__say">The ground and its columns are drawn in JavaScript from the colours of the photographs beside it, in the manner of the photograph below.</p>
+              <p class="wy-title__say"><span class="wy-fine">Click the ground and it stretches.</span><span class="wy-coarse">Tap the ground and it stretches.</span></p>
+              <p class="wy-title__draft" data-draft-badge>Draft words</p>
+            </>
+          )}
+        </div>
+      </section>
+
+      {/* Sundown: the replay, then the dusk (the clock runs on to night by itself), so the colophon stands on the night. */}
+      <section slot={SLOTS.sundown} class="wy-passage wy-passage--sundown" data-slot={SLOTS.sundown} aria-label="The sun going down behind the Teton skyline, drawn">
+        <div class="wy-passage__play" data-wy-passage="sundown">
+          <div class="wy-passage__zone" data-wy-zone></div>
+          <div class="wy-title" data-wy-title="sundown" data-announce data-ground-text>
+            <p class="wy-title__kicker">10 August 2025 · replay</p>
+            <h2 class="wy-title__name">Sundown</h2>
+            {local && (
+              <>
+                <p class="wy-title__say">From the gate, the sun met {behind}’s ridge at {touchClock}.</p>
+                <p class="wy-title__say">Computed from the elevation model and the sun’s position for that evening.</p>
+                <p class="wy-title__draft" data-draft-badge>Draft words</p>
+              </>
+            )}
+          </div>
+        </div>
+        <div class="wy-passage__dusk" data-wy-dusk></div>
+      </section>
+
+      <Story slot={STORY.horse} part="horse" />
+      <Story slot={STORY.horseWords} part="horse-words" />
+      <Story slot={STORY.stretch} part="stretch" />
+      <Story slot={STORY.stretchWords} part="stretch-words" />
+      <Rail slot="instrument" />
+      <Colophon slot="colophon" />
+    </Room>
+    <script type="application/json" is:inline data-wy-scene set:html={JSON.stringify(scene).replace(/</g, '\\u003c')} />
+    <script>
+      import { mountScene } from './scene';
+      const start = () => mountScene();
+      if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start, { once: true });
+      else start();
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  /* The range's layer: the whole viewport, fixed, behind the rail and the column (which Room.astro lifts above it).
+     The canvas is transparent until its first frame is drawn, then comes in over half a second from the page's own
+     ground colour (the range module); it never takes the pointer itself. */
+  .wy-ground {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+  .wy-ground canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  /* the room stands on the range: its own flat ground is not painted (one class more than Room's own rule, so it
+     holds whatever order a build lays the two style sheets in) */
+  .room.room--grounds[data-room='wyoming'] {
+    background: transparent;
+    --wy-ink: var(--range-ink-sky, var(--ink));
+    --wy-title-top: clamp(56px, 11vh, 140px);
+    --wy-night: #0c1424;
+  }
+  /* The rail: the title, then this room's lines and the instrument (the visits list is replaced by them), then the
+     caption; at its foot, on the land, the one line about the ground. It stands on the sky, in the ink the range
+     gives for it; no panel, no shade, no halo. */
+  .room[data-room='wyoming'] .rail__visits {
+    display: none;
+  }
+  .room[data-room='wyoming'] .rail__instrument {
+    display: block;
+  }
+  .room[data-room='wyoming'] .rail__inner {
+    gap: 14px;
+  }
+  .room[data-room='wyoming'] .rail {
+    --ink-muted: var(--wy-ink);
+    --accent: var(--wy-ink);
+    color: var(--wy-ink);
+    text-shadow: none !important;
+  }
+  .room[data-room='wyoming'] .rail :is(h1, p, a, span, summary) {
+    transition: color 0.4s ease;
+  }
+  @media (min-width: 960px) {
+    .room[data-room='wyoming'] .rail__inner {
+      min-height: 100vh;
+      overflow: visible;
+    }
+  }
+
+  /* Words on the scene: the range's ink for the sky; while a block lies on the land (_scene.ts marks it), the land's
+     own ink. The haze under them holds the scene for whichever it is. */
+  .room[data-room='wyoming'] .visit__label {
+    color: var(--wy-ink);
+    transition: color 0.4s ease;
+  }
+  /* (over the range and on the land _scene.ts gives the block its ink as --wy-ink on the block itself) */
+  .room[data-room='wyoming'] [data-wy-on] {
+    color: var(--wy-ink);
+  }
+  /* the rail's caption where it stands over the range: the ink _scene.ts gives it */
+  .room[data-room='wyoming'] .rail__now[data-wy-over] {
+    --ink-muted: var(--wy-now-ink);
+    --accent: var(--wy-now-ink);
+    color: var(--wy-now-ink);
+  }
+  /* The evening has no photographs, and its passage's own kicker carries the date: its divider is not drawn (the
+     heading stays for the outline and for readers, and #evening stays the anchor). */
+  .room[data-room='wyoming'] #evening > .visit__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .room[data-room='wyoming'] .wy-cat__title,
+  .room[data-room='wyoming'] .wy-cat__title > * {
+    transition: color 0.4s ease;
+  }
+
+  /* The column: every block on the rows' edges (24 px in), one 12 px gutter between neighbours. The opener spans the
+     whole column. A full-width photograph's signature is read in the rail, as the rows' are. */
+  .room[data-room='wyoming'] .visit > * + * {
+    margin-top: 12px;
+  }
+  @media (min-width: 960px) {
+    .room[data-room='wyoming'] :is(#river, #ridge, #flat, #evening) > .photo {
+      box-sizing: border-box;
+      padding: 0 24px;
+    }
+    .room[data-room='wyoming'] .visit > .photo .photo__stage {
+      width: 100%;
+    }
+    .room[data-room='wyoming'] .visit > .photo .photo__caption {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      min-height: 0;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  .room[data-room='wyoming'] .visit {
+    padding-bottom: 12vh;
+  }
+  /* a part that ends in a passage ends with it: the open ground is the passage's own */
+  .room[data-room='wyoming'] :is(#opener, #river, #ridge, #evening) {
+    padding-bottom: 0;
+  }
+  .room[data-room='wyoming'] #colophon {
+    box-sizing: border-box;
+    min-height: 62vh;
+    padding-bottom: 0;
+  }
+
+  /* The passages: tall open sections of the page over the one canvas, with nothing in them but a title that comes
+     and goes. */
+  .wy-passage {
+    position: relative;
+    box-sizing: border-box;
+  }
+  .wy-passage--firstlight,
+  .wy-passage--stretch {
+    height: 260vh;
+  }
+  .wy-passage--afternoon {
+    height: 100vh;
+  }
+  .wy-passage--sundown {
+    height: 300vh;
+  }
+  /* the sundown: its replay over the first half, the dusk over the second */
+  .wy-passage__play {
+    position: relative;
+    height: 150vh;
+  }
+  .wy-passage__dusk {
+    height: 150vh;
+  }
+  /* the title's zone: while the top of the window is in it (and the passage has the whole window) the title shows */
+  .wy-passage__zone {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 55vh;
+    pointer-events: none;
+  }
+  /* A title: the display serif and scale of the finished rooms' titles, in the upper left of the photo column over
+     the sky, in the ink the range gives for the sky; no box, no halo. Its place is in its passage, pinned (sticky) at
+     the top of the column; while it is up it is fixed to the window at that same place (it is shown only while its
+     passage has the window, or for the rest of its hold), so nothing about it moves with the scroll. */
+  .wy-title {
+    position: sticky;
+    z-index: 3;
+    top: var(--wy-title-top);
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: min(700px, calc(100vw - var(--rail) - 24px));
+    padding: 0 24px;
+    color: var(--wy-ink);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.3s ease,
+      color 0.4s ease,
+      visibility 0s linear 0.3s;
+    pointer-events: none;
+  }
+  .wy-title[data-on] {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 0.3s ease,
+      color 0.4s ease,
+      visibility 0s;
+  }
+  .wy-title[data-title-up] {
+    position: fixed;
+    left: var(--rail);
+  }
+  /* (its passage is lifted over the rows that follow while its title is up: _scene.ts) */
+  .wy-passage[data-title-up],
+  .wy-catstrip[data-title-up] {
+    z-index: 3 !important;
+  }
+  .wy-title :is(p, h2) {
+    margin: 0;
+  }
+  .wy-title__kicker {
+    margin-bottom: clamp(8px, 1.4vh, 14px) !important;
+    font: 600 11.5px/1.3 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    font-variant-numeric: tabular-nums;
+  }
+  .wy-title__name {
+    margin-bottom: clamp(14px, 2.4vh, 26px) !important;
+    font: 400 clamp(60px, 6.4vw, 104px) / 0.95 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+  .wy-title__say {
+    max-width: 30em;
+    font: 400 clamp(18px, 1.45vw, 22px) / 1.42 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  .wy-title__say + .wy-title__say {
+    margin-top: 0.5em !important;
+  }
+  /* the draft mark: a line of small caps in the title's own ink, no badge and no box in the scene */
+  .wy-title__draft {
+    margin-top: 12px !important;
+    font: 600 10.5px/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    opacity: 0.72;
+  }
+  /* Held over the page (the visitor flung on before the title's hold had run): a clean opaque card of the ground's
+     colour, fitted to the title's own lines, with a hairline and a light shadow at its edge (as Abisko's held
+     "Click the ice"). In its own place over the scene there is no card. */
+  .wy-title[data-card]::before,
+  .wy-cat__title[data-held]::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -18px 4px -16px 4px;
+    border-radius: 14px;
+    background: var(--day-ground, #eef2f7);
+    box-shadow:
+      0 0 0 1px rgb(24 40 64 / 0.07),
+      0 1px 3px rgb(24 40 64 / 0.1),
+      0 10px 30px -8px rgb(24 40 64 / 0.3);
+    animation: wy-card-in 0.2s ease both;
+  }
+  :root[data-wy-sky='light'] :is(.wy-title[data-card], .wy-cat__title[data-held])::before {
+    background: var(--wy-night);
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.08),
+      0 10px 30px -8px rgb(0 0 0 / 0.5);
+  }
+  @keyframes wy-card-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  .wy-coarse {
+    display: none;
+  }
+  @media (hover: none) and (pointer: coarse) {
+    .wy-fine {
+      display: none;
+    }
+    .wy-coarse {
+      display: inline;
+    }
+  }
+  @media (max-height: 800px) {
+    .wy-title__name {
+      font-size: clamp(48px, 5.4vw, 76px);
+    }
+    .wy-title__say {
+      font-size: 17px;
+      line-height: 1.38;
+    }
+  }
+
+  /* The caterpillar's strip: on the column's edges, 12 px under the river row (the column's gutter); its title takes
+     the sky's ink. The module gives it its height. */
+  .wy-catstrip {
+    margin-left: 24px;
+    margin-right: 24px;
+    color: var(--wy-ink);
+    transition: color 0.4s ease;
+  }
+  /* The caterpillar's title flung past before it could be read: held at the top of the column on its card for the
+     rest of its hold (_scene.ts), then gone, and back in its place in the strip. */
+  .wy-cat__title[data-held] {
+    position: fixed !important;
+    left: calc(var(--rail) + 24px) !important;
+    top: var(--wy-held-top, var(--wy-title-top)) !important;
+    padding: 0 20px;
+    margin-left: -20px !important;
+    opacity: 1;
+    transition: opacity 0.3s ease;
+  }
+  .wy-cat__title[data-held][data-out] {
+    opacity: 0;
+  }
+  .wy-cat__title[data-held]::before {
+    inset: -16px 0 -14px 0;
+  }
+  .wy-cat__draft {
+    margin: 8px 0 0;
+    font: 600 10.5px/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    opacity: 0.72;
+  }
+
+  /* Stills (reduced motion, widths under 960 px): each passage is a shorter open section showing its replay's best
+     instant, with its title simply in the page. */
+  @media (prefers-reduced-motion: reduce), (max-width: 959px) {
+    .wy-passage--firstlight,
+    .wy-passage--stretch {
+      height: 120vh;
+    }
+    .wy-passage--afternoon {
+      height: 70vh;
+    }
+    .wy-passage--sundown {
+      height: 170vh;
+    }
+    .wy-passage__play {
+      height: 110vh;
+    }
+    .wy-passage__dusk {
+      height: 60vh;
+    }
+    .wy-passage {
+      padding-top: var(--wy-title-top);
+    }
+    .wy-passage--sundown {
+      padding-top: 0;
+    }
+    .wy-passage__play {
+      box-sizing: border-box;
+      padding-top: var(--wy-title-top);
+    }
+    .wy-title,
+    .wy-title[data-title-up] {
+      position: relative;
+      left: auto;
+      top: auto;
+      opacity: 1;
+      visibility: visible;
+      max-width: min(700px, 100%);
+      transition: color 0.4s ease;
+    }
+  }
+  @media (max-width: 959px) {
+    /* the photographs' captions lie on the scene here: the range's ink, as the other words on it */
+    .room[data-room='wyoming'] .photo__caption,
+    .room[data-room='wyoming'] .photo__caption :is(.sig__place, .sig__note) {
+      color: var(--wy-ink);
+      border-color: color-mix(in oklab, var(--wy-ink) 55%, transparent);
+      transition: color 0.4s ease;
+    }
+    .room[data-room='wyoming'] .visit > * + * {
+      margin-top: 3rem;
+    }
+    .room[data-room='wyoming'] .visit > .wy-swap + .wy-words {
+      margin-top: 1rem;
+    }
+    /* the rail on a phone: the title, then the lines the full width under it */
+    .room[data-room='wyoming'] .rail__instrument {
+      grid-column: 1 / -1;
+      padding-bottom: 8px;
+    }
+    .wy-title {
+      padding: 0 16px;
+    }
+    .wy-title__name {
+      font-size: clamp(44px, 12vw, 60px);
+    }
+    .wy-title__say {
+      font-size: 17px;
+    }
+    .wy-catstrip {
+      margin-left: 16px;
+      margin-right: 16px;
+    }
+  }
+</style>

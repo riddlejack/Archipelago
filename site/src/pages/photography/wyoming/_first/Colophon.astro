@@ -6,12 +6,12 @@
 // from the records the scene is drawn from (lab/_wyoming-range.json, lab/_wyoming-stretch.json, the range module's
 // DRAWN), never typed, so the sentences cannot drift from them. Draft wording: under the draft badge in a local build
 // until Jack has read it. The page does not name the ranch.
-import { buildMode, content } from '../../../lib/content';
-import { DRAWN, EXAGGERATE } from '../../lab/_wyoming-range';
-import record from '../../lab/_wyoming-range.json';
-import stretch from '../../lab/_wyoming-stretch.json';
-import { CAMERA_CLOCK, DATES, PHOTO, roomPhotos } from './_room';
-import { WEATHER, WEATHER_FETCHED, WEATHER_SPAN } from './_records';
+import { buildMode, content } from '../../../../lib/content';
+import { DRAWN, EXAGGERATE } from '../../../lab/_wyoming-range';
+import record from '../../../lab/_wyoming-range.json';
+import stretch from '../../../lab/_wyoming-stretch.json';
+import { CAMERA_CLOCK, DATES, PHOTO, roomPhotos } from './room';
+import { WEATHER, WEATHER_FETCHED, WEATHER_SPAN } from '../_records';
 
 const local = buildMode(process.env.PUBLISH) === 'local';
 const NEXT = { href: '/photography/', text: 'Back to the rooms' };

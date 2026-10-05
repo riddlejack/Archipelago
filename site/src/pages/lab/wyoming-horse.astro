@@ -1,0 +1,39 @@
+---
+// Lab: the horse at the end of the Wyoming room, on black: the cell (photography/wyoming/_Horse.astro: the cut-out,
+// and the frame it was cut from registered under it) and then the drawing (_WyomingHorsePen.astro, mounted through
+// the call the room will use: mount in _wyoming-horse-pen.ts), as they would sit as the room's last three things.
+// The room's viewer is not on this page, so the cell is built without its anchor.
+// Debug: ?horse=frame shows the frame; ?pen=<0..1> pins the drawing's progress, ?pen=done the finished drawing,
+// ?penperf frame times (window.__horsePen.state()).
+import Horse from '../photography/wyoming/_Horse.astro';
+import WyomingHorsePen from './_WyomingHorsePen.astro';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>The horse (lab)</title>
+    <style>
+      html, body { margin: 0; background: #000; }
+      body { font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; color: rgb(255 248 236 / 0.55); }
+      .note { box-sizing: border-box; min-height: 40vh; padding: 24px clamp(16px, 2vw, 40px); display: flex; flex-direction: column; justify-content: flex-end; }
+      .note p { max-width: 70ch; margin: 0 0 0.5em; }
+      .after { height: 110vh; }
+    </style>
+  </head>
+  <body>
+    <div class="note">
+      <p>Lab: the horse at the end of the Wyoming room. First the cut-out, with the frame it was cut from under the control; then the same cut-out drawn by a pen, at the same size and place.</p>
+    </div>
+    <Horse viewer={false} />
+    <WyomingHorsePen />
+    <div class="after"></div>
+    <script>
+      import { mount } from './_wyoming-horse-pen';
+      const el = document.querySelector<HTMLElement>('[data-horse-pen]');
+      if (el) (window as unknown as { __horsePen: unknown }).__horsePen = mount(el);
+    </script>
+  </body>
+</html>

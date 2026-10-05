@@ -11,10 +11,10 @@
 //                         crop ends (on a phone the cell has the cut-out's shape)
 //   part "stretch":       IMG_3307 and the camera's frame of the grove (a stand-in; see _room.ts, stretchCamera)
 //   part "horse-words", "stretch-words": the words under each
-import { content, srcset, type Photo } from '../../../lib/content';
-import { cameraOffsetTime, formatAperture, formatFocal, formatIso, formatShutter } from '../../../components/room/room';
-import Draft from './_Draft.astro';
-import { CAMERA_CLOCK, PHOTO } from './_room';
+import { content, srcset, type Photo } from '../../../../lib/content';
+import { cameraOffsetTime, formatAperture, formatFocal, formatIso, formatShutter } from '../../../../components/room/room';
+import Draft from './Draft.astro';
+import { CAMERA_CLOCK, PHOTO } from './room';
 
 interface Props {
   part: 'horse' | 'horse-words' | 'stretch' | 'stretch-words';

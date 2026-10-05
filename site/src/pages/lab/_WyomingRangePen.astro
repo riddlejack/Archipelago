@@ -1,0 +1,173 @@
+---
+// The range, drawn (Wyoming room, study): the Teton range from the ranch gate as a pen drawing that draws itself.
+// Markup and styles only; `mount(el)` in _wyoming-range-pen.ts does the rest, and its header says how. The strokes
+// are pipeline/wyoming_range_pen.py's.
+//
+// A strip at the full width of its container (the room's photo column), at the sheet's proportions. It paints no
+// ground: it lies transparent on its page's ground, in an ink that is a parameter (the `ink` prop, or --pen-ink
+// from the page). The skyline is in this markup as an SVG, so the strip is never empty: before the strokes arrive,
+// and without JavaScript. Where it runs out at the strip's sides its last stretch is a tail, a filled shape that
+// thins to a point.
+//
+// The peak finder's label lives here, empty; the script fills and places it over the summit under the pointer.
+//
+// `caption`: one line under the strip (a draft for Jack unless `draft` is false). Mount with
+//   import { mount } from './_wyoming-range-pen'; mount(document.querySelector('[data-pen]'))
+import record from '../../atmosphere/records/generated/wyoming/range-pen.json';
+import { alphaOf } from './_wyoming-range-pen';
+
+interface Props {
+  /** the ink: any CSS colour (default: the Meteora rock's blue-black) */
+  ink?: string;
+  /** a line under the strip */
+  caption?: string;
+  /** mark the caption as a draft not yet approved by Jack */
+  draft?: boolean;
+  id?: string;
+}
+const { ink = record.ink, caption, draft = true, id } = Astro.props;
+const { w, h } = record.sheet;
+const pen = (wt: number) => ((record.pens.skyline * wt * w) / record.ref_w).toFixed(3);
+const vars = `--pen-ink:${ink};--pen-w:${w};--pen-h:${h}`;
+---
+
+<figure class="pen" data-pen="idle" id={id} style={vars}>
+  <div
+    class="pen__sheet"
+    data-pen-sheet
+    role="img"
+    aria-label="A pen drawing of the Teton range seen from the ranch gate, from the South Teton and the Grand Teton on the left to Mount Moran on the right: the skyline, the ridges that stand in front, the ribs and couloirs of every face hatched down their fall lines and heavier in shade, snowfields left white, timber on the lower slopes up to the treeline, and a dark belt of forest along the foot of the range above the pale flat."
+  >
+    <svg class="pen__sky" data-pen-sky viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      {
+        record.skyline.map((p) => (
+          <path d={p.d} stroke-width={pen(p.w)} stroke-opacity={alphaOf('skyline', p.w).toFixed(3)} pathLength={p.len} data-len={p.len} />
+        ))
+      }
+      {record.tails.map((t) => <path class="tail" d={t.d} fill-opacity={alphaOf('skyline', t.w).toFixed(3)} data-tail={t.end} />)}
+    </svg>
+    <canvas class="pen__ink" data-pen-ink aria-hidden="true"></canvas>
+    <canvas class="pen__live" data-pen-live aria-hidden="true"></canvas>
+    <p class="pen__peak" data-pen-peak aria-live="polite">
+      <span class="pen__peak-name" data-pen-peak-name></span>
+      <span class="pen__peak-ft" data-pen-peak-ft></span>
+    </p>
+  </div>
+  {
+    caption && (
+      <figcaption class="pen__caption">
+        {draft && <span class="pen__draft">Draft text, not yet approved by Jack</span>}
+        {caption}
+      </figcaption>
+    )
+  }
+</figure>
+
+<style>
+  .pen {
+    margin: 0;
+    color: var(--pen-ink);
+    /* no background: the strip is transparent on its page's ground */
+  }
+  .pen__sheet {
+    position: relative;
+    width: 100%;
+    aspect-ratio: var(--pen-w) / var(--pen-h);
+    touch-action: pan-y;
+  }
+  .pen__sky,
+  .pen__ink,
+  .pen__live {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .pen__sky {
+    overflow: visible;
+  }
+  .pen__sky :global(path) {
+    fill: none;
+    stroke: var(--pen-ink);
+    /* the pieces meet end to end (each its own weight): butt ends, so the lighter ones do not darken at a join */
+    stroke-linecap: butt;
+    stroke-linejoin: round;
+  }
+  .pen__sky :global(path.tail) {
+    fill: var(--pen-ink);
+    stroke: none;
+  }
+  .pen__live {
+    display: none;
+  }
+  /* the peak finder: the name and height over the summit, a hairline down to it; no box */
+  .pen__peak {
+    position: absolute;
+    left: 0;
+    top: 0;
+    margin: 0;
+    padding-bottom: 22px;
+    transform: translate(-50%, -100%) translateY(-6px);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.18s linear;
+    font: 400 12.5px/1.25 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: 0.01em;
+    color: var(--pen-ink);
+  }
+  .pen__peak::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 3px;
+    width: 1px;
+    height: 15px;
+    background: currentColor;
+    opacity: 0.7;
+  }
+  .pen__peak[data-on] {
+    opacity: 1;
+  }
+  .pen__peak[data-side='left'] {
+    transform: translate(calc(-100% + 0.5px), -100%) translateY(-6px);
+    text-align: right;
+  }
+  .pen__peak[data-side='left']::after {
+    left: auto;
+    right: 0;
+  }
+  .pen__peak[data-side='right'] {
+    transform: translate(-0.5px, -100%) translateY(-6px);
+  }
+  .pen__peak[data-side='right']::after {
+    left: 0;
+  }
+  .pen__peak-name {
+    font-style: italic;
+  }
+  .pen__peak-ft {
+    margin-left: 0.45em;
+    font-variant-numeric: lining-nums;
+  }
+  .pen__caption {
+    margin: 14px 0 0;
+    max-width: 46em;
+    font: 400 15px/1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  .pen__draft {
+    display: inline-block;
+    margin: 0 10px 6px 0;
+    padding: 2px 7px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+    font: 11.5px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pen__peak {
+      transition: none;
+    }
+  }
+</style>

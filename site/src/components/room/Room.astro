@@ -57,6 +57,11 @@ if (!sets.length) throw new RoomConfigError(`room ${room.id}: no photograph may 
 const layout = roomLayout(room, sets);
 const all = new Map(sets.flatMap((s) => s.photos).map((p) => [p.id, p]));
 const order = scrollOrder(layout);
+// (RoomConfig.viewerAlso: photographs a slot draws, stepped through after the layout's own)
+for (const id of room.viewerAlso ?? []) {
+  if (!all.has(id)) throw new RoomConfigError(`room ${room.id}: viewerAlso names ${id}, which is not a photo this room may show`);
+  if (!order.includes(id)) order.push(id);
+}
 // Every photo of the room has a place on the map and in the payload (a story's setup photo too);
 // the viewer steps through the layout's photos only.
 const photos = [...order.map((id) => all.get(id)!), ...[...all.values()].filter((p) => !order.includes(p.id))];

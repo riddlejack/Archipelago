@@ -1,0 +1,86 @@
+---
+// The Wyoming rail, under the room's title (Room.astro): the sub-line, the dates, then the slot the rail's
+// instrument mounts in (the day: the skyline strip, the sun's arc, the hour, one line of modelled weather;
+// lab/_wyoming-day.ts, mounted by _scene.ts), above the caption of the photograph in view (which is Room's, below
+// this). At the rail's foot, on the land, one quiet line says the ground stretches: it comes once the stretch's title
+// has been seen (_scene.ts), in the ink the range gives for the land there. The parts' anchors (#river, #ridge,
+// #flat, #evening) stay on their sections.
+import { buildMode } from '../../../../lib/content';
+import { DATES, SLOTS, SUBLINE } from './room';
+
+const local = buildMode(process.env.PUBLISH) === 'local';
+---
+
+<div class="wy-rail">
+  <p class="wy-rail__sub">{SUBLINE}</p>
+  <p class="wy-rail__dates">{DATES}</p>
+  <div class="wy-slot wy-rail__day" data-slot={SLOTS.railDay}></div>
+  {
+    local && (
+      <p class="wy-rail__ground" data-wy-ground-line hidden>
+        <span data-wy-line data-coarse="The ground stretches where you tap.">The ground stretches where you click.</span>
+        <span class="wy-rail__draft" data-draft-badge>Draft</span>
+      </p>
+    )
+  }
+</div>
+
+<style is:global>
+  .room[data-room='wyoming'] .wy-rail {
+    display: grid;
+    gap: 6px;
+  }
+  .room[data-room='wyoming'] .wy-rail p {
+    margin: 0;
+  }
+  .room[data-room='wyoming'] .wy-slot:empty {
+    display: none;
+  }
+  .room[data-room='wyoming'] .wy-rail__sub {
+    font: 400 15px/1.3 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    color: var(--wy-ink);
+  }
+  .room[data-room='wyoming'] .wy-rail__dates {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--wy-ink);
+  }
+  .room[data-room='wyoming'] .wy-rail__day:not(:empty) {
+    margin-top: 14px;
+  }
+  /* the line about the ground: at the rail's foot, on the land */
+  .room[data-room='wyoming'] .wy-rail__ground {
+    position: absolute;
+    left: 28px;
+    right: 28px;
+    bottom: 26px;
+    font: 400 15px/1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    color: var(--range-ink-land, var(--wy-ink));
+    transition: color 0.4s ease;
+    animation: wy-line-in 0.6s ease both;
+  }
+  .room[data-room='wyoming'] .wy-rail__ground[hidden] {
+    display: none;
+  }
+  /* the draft mark: small capitals after the line, no badge */
+  .room[data-room='wyoming'] .wy-rail__draft {
+    margin-left: 6px;
+    font: 600 10px/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    opacity: 0.7;
+  }
+  @keyframes wy-line-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @media (max-width: 959px) {
+    .room[data-room='wyoming'] .wy-rail__ground {
+      display: none;
+    }
+  }
+</style>

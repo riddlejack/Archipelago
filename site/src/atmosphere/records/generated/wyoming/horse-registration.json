@@ -1,0 +1,113 @@
+{
+ "$comment": "Written by pipeline/wyoming_horse.py (register); do not edit by hand.",
+ "room": "wyoming",
+ "piece": "horse",
+ "cutout": {
+  "id": "wyoming-20250811-002",
+  "frame": "IMG_3278",
+  "px": [
+   4651,
+   5814
+  ]
+ },
+ "frame": {
+  "id": "wyoming-20250811-001",
+  "frame": "DSC_8574",
+  "px": [
+   5132,
+   2887
+  ]
+ },
+ "transform": {
+  "what": "the cut-out's pixels to the frame's: [x', y'] = matrix x [x, y, 1]; a similarity (scale, rotation about the cut-out's top left corner, shift)",
+  "matrix": [
+   [
+    0.50047947,
+    -0.00466327,
+    541.02134988
+   ],
+   [
+    0.00466327,
+    0.50047947,
+    27.72521885
+   ]
+  ],
+  "scale": 0.500501,
+  "rotation_deg": 0.5338,
+  "shift_px": [
+   541.02,
+   27.73
+  ]
+ },
+ "stage": {
+  "what": "the box round the frame and the cut-out together, in frame px; the page draws both photographs on it",
+  "origin_px": [
+   0.0,
+   0.0
+  ],
+  "w": 5132.0,
+  "h": 2959.2,
+  "aspect": 1.734251
+ },
+ "css": {
+  "what": "each photograph's box in percent of the stage; the cut-out's box is turned by rotate_deg about its own top left corner",
+  "frame": {
+   "left": 0.0,
+   "top": 0.0,
+   "width": 100.0,
+   "height": 97.5601
+  },
+  "cutout": {
+   "left": 10.5421,
+   "top": 0.9369,
+   "width": 45.3591,
+   "height": 98.3344,
+   "rotate_deg": 0.5338
+  }
+ },
+ "measured": {
+  "method": "SIFT on both photographs (the cut-out at half size; both through CLAHE, clip 3, 8 x 8 tiles), the cut-out's black masked out; Lowe's ratio 0.75; a similarity by RANSAC (3 px), refitted by least squares (Umeyama) on its inliers",
+  "features": [
+   11391,
+   20000
+  ],
+  "matches": 278,
+  "inliers": 204,
+  "residual_frame_px": {
+   "n": 204,
+   "median": 0.59,
+   "p90": 1.53,
+   "rms": 0.99,
+   "max": 3.84
+  },
+  "by_region": {
+   "muzzle and mouth (the cut-out's left third)": {
+    "n": 22,
+    "median": 1.64,
+    "p90": 2.71,
+    "rms": 1.97,
+    "max": 3.84
+   },
+   "face, eye and bridle (the middle third)": {
+    "n": 95,
+    "median": 0.6,
+    "p90": 1.41,
+    "rms": 0.88,
+    "max": 2.37
+   },
+   "neck (the right third)": {
+    "n": 87,
+    "median": 0.49,
+    "p90": 1.16,
+    "rms": 0.7,
+    "max": 2.25
+   }
+  },
+  "ecc_check": {
+   "correlation": 0.7479,
+   "moves_frame_px": 1.1,
+   "what": "ECC on the two photographs' gradient images over the head, started from the fitted similarity and allowed a full affine; the largest distance it then moves the head's corners and centre"
+  },
+  "residual_note": "frame px; at the page, multiply by the stage's CSS width / stage.w"
+ }
+}

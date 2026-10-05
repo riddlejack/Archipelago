@@ -12,9 +12,9 @@
 // The words on this page are drafts by the Wyoming thread; Jack has approved none of them.
 import Room from '../../components/room/Room.astro';
 import { groundPalette, type RoomConfig, type RoomItem, type RoomSection } from '../../components/room/room';
-import Rail from '../photography/wyoming/_Rail.astro';
-import Story from '../photography/wyoming/_Story.astro';
-import { CAMERA_CLOCK, PHOTO, STORY, TITLE, TRIP, roomPhotos, roomTrips } from '../photography/wyoming/_room';
+import Rail from '../photography/wyoming/_first/Rail.astro';
+import Story from '../photography/wyoming/_first/Story.astro';
+import { CAMERA_CLOCK, PHOTO, STORY, TITLE, TRIP, roomPhotos, roomTrips } from '../photography/wyoming/_first/room';
 
 const full = (id: string): RoomItem => ({ kind: 'photo', id });
 const row = (...ids: string[]): RoomItem => ({ kind: 'row', cells: ids.map((id) => ({ id })) });

@@ -1,0 +1,99 @@
+---
+// The horse, drawn (Wyoming room, study): Jack's cut-out of the paint horse redrawn by a pen in pale ink on black,
+// drawing itself. Markup and styles only; `mount(el)` in _wyoming-horse-pen.ts does the rest, and its header says how.
+// The strokes are pipeline/wyoming_horse.py's.
+//
+// The block is black, with the horse's stage in it at the same size and place as the cell's above it
+// (photography/wyoming/_Horse.astro; both size their stage by photography/wyoming/_horse-geometry.ts, and this keeps
+// the cell's control row as empty space), so the drawing stands exactly where the cut-out stood. The sheet is the
+// cut-out's box on the stage; the canvases cover it turned by the cut-out's fraction of a degree. Below 960 px the
+// stage is cropped to the cut-out's box, as the cell's is. No words here: the room decides what, if anything, is
+// said; the block stands for the cut-out in the rail's caption (data-room-photo) unless told otherwise.
+import { HORSE_REG, STAGE_W, CONTROL_H, stageVars } from '../photography/wyoming/_horse-geometry';
+
+interface Props {
+  /** the photograph the drawing stands for in the room's caption (null: none) */
+  photo?: string | null;
+  id?: string;
+}
+const { photo = HORSE_REG.cutout.id, id = 'horse-drawn' } = Astro.props;
+const c = HORSE_REG.css.cutout;
+const [cw, ch] = HORSE_REG.cutout.px;
+const crop = `--hz-crop-l:${((-100 * c.left) / c.width).toFixed(4)}%;--hz-crop-t:${((-100 * c.top) / c.height).toFixed(4)}%;--hz-crop-w:${((100 * 100) / c.width).toFixed(4)}%;--hz-crop-h:${((100 * 100) / c.height).toFixed(4)}%;--hz-crop-ar:${cw} / ${ch}`;
+const style = `${stageVars()};${crop};--hz-stage-w:${STAGE_W};--hz-control-h:${CONTROL_H}px`;
+---
+
+<section class="hpen" id={id} data-horse-pen data-pen="idle" data-room-photo={photo ?? undefined} style={style}>
+  <div class="hpen__stage" data-pen-stage>
+    <div class="hpen__plane">
+      <div
+        class="hpen__sheet"
+        data-pen-sheet
+        role="img"
+        aria-label="A pen drawing of the cut-out above, in pale ink on black: the paint horse with its mouth wide open, teeth bared, eye shut, the rope noseband and the bit, the white of its face and the blaze down its chestnut neck in close lines that follow the coat."
+      >
+        <canvas class="hpen__ink" data-pen-ink aria-hidden="true"></canvas>
+        <canvas class="hpen__live" data-pen-live aria-hidden="true"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="hpen__under" aria-hidden="true"></div>
+</section>
+
+<style>
+  .hpen {
+    /* the cell's margins (_Horse.astro), so the two stages match */
+    --hz-pad-x: clamp(16px, 2vw, 40px);
+    --hz-pad-y: clamp(20px, 5vh, 64px);
+    container-type: inline-size;
+    box-sizing: border-box;
+    padding: var(--hz-pad-y) var(--hz-pad-x) 0;
+    background: #000;
+  }
+  .hpen__stage {
+    position: relative;
+    width: var(--hz-stage-w);
+    aspect-ratio: var(--hz-ar);
+    margin: 0 auto;
+    overflow: hidden;
+    background: #000;
+  }
+  .hpen__plane {
+    position: absolute;
+    inset: 0;
+  }
+  .hpen__sheet {
+    position: absolute;
+    left: var(--hz-cut-l);
+    top: var(--hz-cut-t);
+    width: var(--hz-cut-w);
+    height: var(--hz-cut-h);
+  }
+  .hpen__ink,
+  .hpen__live {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: block;
+    pointer-events: none;
+  }
+  .hpen__live {
+    display: none;
+  }
+  .hpen__under {
+    height: var(--hz-control-h);
+  }
+  @media (max-width: 959px) {
+    .hpen__stage {
+      width: calc(100cqw - 2 * var(--hz-pad-x));
+      aspect-ratio: var(--hz-crop-ar);
+    }
+    .hpen__plane {
+      inset: auto;
+      left: var(--hz-crop-l);
+      top: var(--hz-crop-t);
+      width: var(--hz-crop-w);
+      height: var(--hz-crop-h);
+    }
+  }
+</style>
