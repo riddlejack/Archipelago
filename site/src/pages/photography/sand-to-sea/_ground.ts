@@ -27,8 +27,9 @@ import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../co
 import edgesDoc from './_edges.json';
 import { backCrest, fieldLab, frontCrest, nightGeom, publishNightEnds, type NightGeom } from './_night-sky-field';
 import { SCREENS as GREEN_SCREENS, WET_REACH, WET_U, greeningLab, wetEdgeU } from './_greening-field';
-import { dunesLab, dunesRailInk } from './_dunes-field';
+import { GROUND_FROM as DUNES_GROUND_FROM, dunesLab, dunesRailInk } from './_dunes-field';
 import { MARKS as GREEN_MARKS } from '../../lab/_sand-to-sea-greening';
+import { seaField } from './_sea-field';
 
 type Lab = [number, number, number];
 type Lch = [number, number, number];
@@ -241,7 +242,11 @@ if (q !== 'off') {
       const j = Math.min(s.cols.length - 1, i + 1);
       return mixLab(s.cols[i], s.cols[j], clamp(t - i, 0, 1));
     };
+    // Mallorca, Cinque Terre and the colophon: the living sea's own ground under the rail (_sea-field.ts)
+    const sea = q === 'flat' ? null : seaField(room);
     const plain = (y: number): Lab => {
+      const sv = sea?.(y);
+      if (sv) return sv;
       const s = sections.find((x) => y >= x.top && y < x.bottom) ?? (y < (sections[0]?.top ?? 0) ? sections[0] : sections[sections.length - 1]);
       const base = toLab(s?.ground ?? NIGHT);
       // every section on the same ground is one field (Mallorca, Cinque Terre and the colophon on the sea), so a
@@ -285,7 +290,8 @@ if (q !== 'off') {
       nightGap!.dataset.swap = ((a + 0.97) / 2 - 0.03).toFixed(3);
     }
     // the dunes (_dunes-field.ts): the sand turning to the photograph's sky tone above the scene, the Atlas's sand at its foot
-    if (du) slots.push({ top: du.top, bottom: du.bottom, k: () => 0, col: (y, from, to) => dunesLab(y, du.top, du.bottom, window.innerHeight, from, to) });
+    // (the ground begins to turn DUNES_GROUND_FROM screens above the slot's top, beside DSC_5106: the scene comes up from behind it)
+    if (du) slots.push({ top: du.top + DUNES_GROUND_FROM * window.innerHeight, bottom: du.bottom, k: () => 0, col: (y, from, to) => dunesLab(y, du.top, du.bottom, window.innerHeight, from, to) });
     if (gg) {
       // the greening (_greening-field.ts): the passage's ground under the rail, from this sand to this sea; the
       // room's own ground turns at the wet edge, where the rail's ink does

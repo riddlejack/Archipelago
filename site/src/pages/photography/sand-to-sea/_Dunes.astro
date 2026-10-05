@@ -3,8 +3,9 @@
 // mountDuneScene: Jack's photograph DSC_5107 with its sand moving, the thumper and the worm, Jack's drawn figure and
 // Paul), mounted by _dunes.ts as one pinned full-screen passage.
 //
-// The slot is DUNES_VH tall. Its track runs from LEAD under the slot's top to TAIL past its foot (under the Atlas's
-// label and first photograph, which stand over it), reaches under the rail to the window's left edge, and holds:
+// The slot is DUNES_VH tall. Its track runs from LEAD (above the slot's top: behind the foot of DSC_5106, which stands
+// over it, so the scene's crest follows the photograph closely) to TAIL past its foot (under the Atlas's label and
+// first photograph, which stand over it too), reaches under the rail to the window's left edge, and holds:
 //   the stage   sticky at the window's top, one window tall: the scene's host (taller than the window where the
 //               window is short, so the rail's words stand on the photograph's sky: _dunes.ts), its still photograph
 //               behind the canvas until the first frame is drawn
@@ -21,7 +22,7 @@ import { DUNE_WORDS as WORDS } from '../../lab/_sand-to-sea-cast';
 import { DUNES_VH, SLOTS } from './_room';
 import { LEAD, SCREENS, SKY_RGB, TAIL } from './_dunes-field';
 
-if (Math.abs(SCREENS * 100 - DUNES_VH) > 0.5) throw new Error('sand-to-sea: _room.ts DUNES_VH and _dunes-field.ts (LEAD + WHOLE + FADE_FROM) disagree');
+if (Math.abs(SCREENS * 100 - DUNES_VH) > 0.5) throw new Error('sand-to-sea: _room.ts DUNES_VH and _dunes-field.ts (WHOLE + FADE_FROM) disagree');
 const local = buildMode(process.env.PUBLISH) === 'local';
 const sky = SKY_RGB.join(' ');
 // the feather's fall, eased (alpha down its height)
@@ -182,11 +183,25 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
     text-align: right;
     font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
   }
-  /* the Atlas's label and rows stand over the scene's track where it runs on under them */
+  /* the Atlas's label and rows stand over the scene's track where it runs on under them, and DSC_5106 over its top,
+     where it comes up from behind the photograph's foot */
   @media (min-width: 960px) {
     .room[data-room='sand-to-sea'] #morocco > .sts-slot--dunes ~ * {
       position: relative;
     }
+    .room[data-room='sand-to-sea'] #morocco > .photo:has(+ .sts-slot--dunes) {
+      position: relative;
+      z-index: 2;
+    }
+  }
+  /* the Atlas's label comes up over the dimming scene: the section's full ink, not the muted one (4.5:1 on the
+     photograph's sand while it shows through) */
+  .room[data-room='sand-to-sea'] #morocco > .sts-slot--dunes ~ .visit__label--sub {
+    color: var(--ink);
+  }
+  /* over the scene the rail's empty ground is the scene's (a crosshair, _dunes.ts); its blocks of words are not */
+  .room[data-room='sand-to-sea'] .rail :is(.rail__title, .rail__titles, .rail__instrument, .rail__now) {
+    cursor: default;
   }
   @media (prefers-reduced-motion: reduce) {
     .room[data-room='sand-to-sea'] .sts-dunes__say-in,

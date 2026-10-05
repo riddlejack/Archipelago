@@ -8,6 +8,10 @@ import { cameraOffsetTime } from '../../../components/room/room';
 import Draft from './_Draft.astro';
 import { FORMENTOR_HOUR } from './_records';
 import { STACK_FRAMES } from './_room';
+import { WORDS as SEA_WORDS } from '../../lab/_sand-to-sea-sea';
+import { buildMode } from '../../../lib/content';
+
+const local = buildMode(process.env.PUBLISH) === 'local';
 
 interface Props {
   part: 'head' | 'ledger';
@@ -45,7 +49,11 @@ const ledger = [
       <Draft text={DRAFT} />
     </header>
   ) : (
-    <p class="sts-ledger sts-story-ledger" data-sts-ink>{ledger.join(' · ')}</p>
+    <Fragment>
+      <p class="sts-ledger sts-story-ledger" data-sts-ink>{ledger.join(' · ')}</p>
+      {/* the light's character, as published (the beams on the water behind this story turn to it) */}
+      <p class="sts-ledger sts-story-light" data-sts-ink>{SEA_WORDS.light}{local && <span class="sts-draft-tag">draft</span>}</p>
+    </Fragment>
   )
 }
 
@@ -55,12 +63,17 @@ const ledger = [
     gap: 16px;
     padding: 0 24px;
   }
-  .sts-story-ledger {
+  .sts-story-ledger,
+  .sts-story-light {
     padding: 0 24px;
+  }
+  .sts-story-light {
+    margin-top: 4px !important;
   }
   @media (max-width: 959px) {
     .sts-story-head,
-    .sts-story-ledger {
+    .sts-story-ledger,
+    .sts-story-light {
       padding: 0 16px;
     }
   }

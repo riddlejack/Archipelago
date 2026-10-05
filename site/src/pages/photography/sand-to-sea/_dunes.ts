@@ -10,8 +10,8 @@
 // The title (data-announce) comes up once the scene is whole and leaves after TITLE_S seconds of the scene's clock or
 // on the first click; "About this" brings it back. It comes up again on a later visit unless a click put it away.
 // If nobody has clicked AUTOPLAY_S seconds after the scene is whole, one thumper is planted on the far dune.
-// Clicks and pointer moves over the rail's empty areas are passed on to the scene (the rail lies over it); the rail's
-// links and its "About this" keep their own. Where the window is short the scene's host is taller than the window, so
+// Clicks and pointer moves over the rail's empty ground under its last block are passed on to the scene (the rail lies
+// over it); the rail's blocks (title, lines, gauge, "About this", readout, caption) are not the scene's. Where the window is short the scene's host is taller than the window, so
 // the photograph's left crest stays under the rail's last line and the rail's words stand on sky; the worm comes up
 // and rides to the right of the rail (the scene's clearLeft). The rail's ink over the scene is computed from the
 // photograph's pixels behind each block (_dunes-field.ts dunesRailInk, asked by _ground.ts); the caption slot shows the
@@ -287,7 +287,9 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
       if (railEl) railEl.style.cursor = live ? 'crosshair' : '';
       showLine();
     }
-    const w = pinnedLayout && P.pinned && P.p === 0 && on;
+    // (whole: pinned, not yet dimming, and DSC_5106's foot, which the scene comes up from behind, gone from the window)
+    const clearTop = y >= G.top - 1 + Math.max(0, LEAD) * G.vh;
+    const w = pinnedLayout && P.pinned && clearTop && P.p === 0 && on;
     if (w !== whole) {
       whole = w;
       if (whole && (reduced || (armed && !dismissed))) {
@@ -299,7 +301,7 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
     }
     // above the scene's pin the title is not shown; through the dimming it leaves ahead of the Atlas's label
     if (pinnedLayout) {
-      const o = !P.pinned ? 0 : 1 - smooth((P.p - 0.58) / 0.3);
+      const o = !P.pinned || !clearTop ? 0 : 1 - smooth((P.p - 0.58) / 0.3);
       if (o !== sayOp) {
         sayOp = o;
         say.style.opacity = o.toFixed(3);
@@ -357,11 +359,28 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
 
   // ---- the rail lies over the scene: what falls on its empty areas is the scene's
   if (railEl && canvas && pinnedLayout && !still) {
+    // the foot of the rail's last block of words (window px), read on a click or a move, at most four times a second
+    const BLOCKS = '.rail__title, .rail__titles, .rail__instrument, .rail__now';
+    let blocksFoot = 0;
+    let blocksAt = -1e9;
+    const railFoot = () => {
+      const now = performance.now();
+      if (now - blocksAt > 250) {
+        blocksAt = now;
+        blocksFoot = 0;
+        for (const el of railEl.querySelectorAll<HTMLElement>(BLOCKS)) {
+          if (!el.textContent?.trim()) continue;
+          const r = el.getBoundingClientRect();
+          if (r.height > 1) blocksFoot = Math.max(blocksFoot, r.bottom);
+        }
+      }
+      return blocksFoot;
+    };
     const mine = (e: MouseEvent) => {
       if (!live) return false;
       const t = e.target as Element | null;
-      if (t?.closest('a, button, summary, details[open] .sts-about__body, input, select, textarea, label')) return false;
-      return true;
+      if (!t || t.closest(`a, button, summary, details, input, select, textarea, label, ${BLOCKS}`)) return false;
+      return e.clientY > railFoot() + 10;
     };
     railEl.addEventListener('click', (e) => {
       if (!mine(e) || e.button !== 0) return;

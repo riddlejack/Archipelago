@@ -2,12 +2,15 @@
 // The lighthouse stack playing itself (SYSTEM.md, "Stacks play themselves when scrolled into view"): the four
 // fifteen-second frames, in the order they were taken, come in one after another over about six seconds, each added
 // to the ones before it as light (CSS lighten: a headlight trail from any frame stays), then the edited composite
-// crossfades in over them. The frames are not aligned to the composite's crop (5568x3712 against 5412x3601); both
-// are shown filling the same 3:2 box. Plays each time it comes on screen after having left it; under reduced motion,
+// crossfades in over them. The composite is a tighter crop of the frames, turned a fifth of a degree: the box is the
+// composite's, and each frame is laid out in it where the composite's frame lies in it (_stack-registration.json,
+// written by _stack-register.py: SIFT matches, a similarity fit, 0.5 px RMS at 3,200 px), so the lighthouse and the
+// road stand still through the crossfade. Plays each time it comes on screen after having left it; under reduced motion,
 // or if it never gets the chance, it shows the composite. The stack stands for the composite in the rail's caption.
 // Debug: ?stack=<0..4> pins a state (0: the first frame alone, 1..3: frames added, 4: the composite).
 import { content, srcset, type Photo } from '../../../lib/content';
 import { PHOTO, STACK_FRAMES } from './_room';
+import registration from './_stack-registration.json';
 
 const byId = (id: string) => content.photos.find((p) => p.id === id) as Photo;
 const frames = STACK_FRAMES.map(byId);
@@ -15,13 +18,18 @@ const final = byId(PHOTO.lighthouse);
 const SIZES = '(min-width: 960px) calc(100vw - 388px), 100vw';
 const largest = (p: Photo) => [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
 const f0 = frames[0];
+const reg = (id: string) => {
+  const r = (registration.frames as Record<string, { width: number; height: number; left: number; top: number; turn_deg: number }>)[id];
+  if (!r) throw new Error(`sand-to-sea: no registration for stack frame ${id}`);
+  return `width:${(r.width * 100).toFixed(4)}%;height:${(r.height * 100).toFixed(4)}%;left:${(r.left * 100).toFixed(4)}%;top:${(r.top * 100).toFixed(4)}%;transform:rotate(${r.turn_deg}deg)`;
+};
 ---
 
-<figure class="sts-stack" data-sts-stack data-room-photo={final.id} data-hover-photo={final.id} style={`--ar:${(f0.width / f0.height).toFixed(4)}`}>
+<figure class="sts-stack" data-sts-stack data-room-photo={final.id} data-hover-photo={final.id} style={`--ar:${(final.width / final.height).toFixed(4)}`}>
   <div class="sts-stack__box photo__frame" role="img" aria-label="The four fifteen-second frames of the lighthouse added together one by one, then the edited composite" style={`background:${f0.renditions.lqip_hex}`}>
     {
       frames.map((p, i) => (
-        <picture class="sts-stack__layer" data-k={i}>
+        <picture class="sts-stack__layer sts-stack__frame" data-k={i} style={reg(p.id)}>
           <source type="image/avif" srcset={srcset(p, 'avif')} sizes={SIZES} />
           <source type="image/webp" srcset={srcset(p, 'webp')} sizes={SIZES} />
           <img src={largest(p).webp} width={p.width} height={p.height} alt="" loading="lazy" decoding="async" />
@@ -59,6 +67,11 @@ const f0 = frames[0];
   }
   .sts-stack__layer img {
     object-fit: cover;
+  }
+  /* a frame: where the composite's crop lies in it (inline width, height, left, top and turn) */
+  .sts-stack__frame {
+    inset: auto;
+    transform-origin: 0 0;
   }
   .sts-stack__layer:not([data-k='0']):not(.sts-stack__final) {
     mix-blend-mode: lighten;

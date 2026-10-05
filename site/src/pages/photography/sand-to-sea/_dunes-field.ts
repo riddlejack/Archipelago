@@ -1,23 +1,34 @@
 // The dune passage's numbers and the two things the room's ground (_ground.ts) asks of it: the ground's colour down
 // the dunes slot, and the rail's ink over the scene. The scene itself is _dunes.ts (mounted by _Dunes.astro).
 //
-// The slot, top to bottom (screens of the window):
-//   LEAD      the desert's sand ground turns to the photograph's sky tone (the scene's top edge is feathered into it)
-//   the scene comes up, pins at the window's top and is whole for H - LEAD - FADE_FROM screens
-//   the last FADE_FROM screens of scroll before the slot's foot reaches the window's foot: the pinned scene dims to
-//   nothing over FADE_LEN screens, to the Atlas's own sand ground under it, which the label and DSC_5128 come up over
+// The slot, top to bottom (screens of the window; the slot's top is the foot of DSC_5106):
+//   LEAD      where the scene's track begins, from the slot's top. It is negative: the scene comes up from behind the
+//             foot of DSC_5106 (the photograph stands over it), so the scene's crest follows the photograph by a fifth
+//             to a quarter of a screen and no screen is the pale sky tone alone. The ground has turned to the photograph's
+//             sky tone by the track's top (over GROUND_LEAD screens above it, beside DSC_5106: the scene's top edge is
+//             feathered into it).
+//   the scene pins at the window's top while the foot of DSC_5106 is still in the window; it is whole (nothing over
+//   it but its own words) from when the photograph has left, at the slot's top, for WHOLE screens
+//   the last FADE_FROM screens of scroll before the slot's foot reaches the window's top: the pinned scene dims to
+//   nothing over FADE_LEN screens, to the Atlas's own sand ground under it; the Atlas's label comes into the window
+//   FADE_FROM - 1 screens after the dimming begins and stands 1 - (FADE_FROM - FADE_LEN) of the way up the window
+//   when the scene has gone
 //   TAIL      how far the scene's track runs on under the Atlas's first row, so the scene is gone before it unpins
+//             (TAIL >= 1 - (FADE_FROM - FADE_LEN))
 
 type Lab = [number, number, number];
 
-export const LEAD = 0.28;
-export const FADE_FROM = 1.36;
-export const FADE_LEN = 0.6;
+export const LEAD = -0.3;
+export const GROUND_LEAD = 0.16;
+export const FADE_FROM = 1.2;
+export const FADE_LEN = 0.5;
 export const TAIL = 0.3;
 /** The scene is whole (pinned, nothing over it but its own words) for this many screens of scroll. */
 export const WHOLE = 1.4;
 /** The slot's height in screens: _room.ts DUNES_VH is this times 100 (_Dunes.astro checks that they agree). */
-export const SCREENS = LEAD + WHOLE + FADE_FROM;
+export const SCREENS = Math.max(LEAD, 0) + WHOLE + FADE_FROM;
+/** Where the ground begins to turn to the sky tone, from the slot's top (screens; negative is above it). */
+export const GROUND_FROM = Math.min(0, LEAD - GROUND_LEAD);
 
 /** The photograph's sky along its top edge (the mean of DSC_5107's top 3 %), sRGB; and where its left crest begins
  *  (photo v: the first row under the sky anywhere in the left three tenths is 0.431). */
@@ -58,15 +69,17 @@ let foot: Lab | null = null;
 export const dunesFoot = (): Lab | null => foot;
 
 /**
- * The ground down the dunes slot (page y; the slot from `top` to `bottom`; `vh` the window's height): the desert's
- * sand above (`from`) turning to the photograph's sky tone over the lead; under the scene, where it never shows, on to
- * the Atlas's sand (`to`), which the last screen holds: that is what the dimming scene uncovers.
+ * The ground round the dunes slot (page y; the slot from `top` to `bottom`; `vh` the window's height): the desert's
+ * sand above (`from`, at GROUND_FROM) turning to the photograph's sky tone by the scene's track's top; under the scene,
+ * where it never shows, on to the Atlas's sand (`to`), which it has reached before the scene begins to dim: that is
+ * what the dimming scene uncovers.
  */
 export function dunesLab(y: number, top: number, bottom: number, vh: number, from: Lab, to: Lab): Lab {
   foot = to;
+  const a0 = top + GROUND_FROM * vh;
   const a = top + LEAD * vh;
-  if (y < a) return mixLab(from, SKY_LAB, smooth((y - top) / Math.max(1, a - top)));
-  const b = Math.max(a + 1, bottom - vh);
+  if (y < a) return mixLab(from, SKY_LAB, smooth((y - a0) / Math.max(1, a - a0)));
+  const b = Math.max(a + 1, bottom - (FADE_FROM + 0.1) * vh);
   return mixLab(SKY_LAB, to, smooth((y - a) / (b - a)));
 }
 

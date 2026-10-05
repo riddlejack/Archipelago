@@ -949,5 +949,18 @@
     40
    ]
   }
+ },
+ "moon": {
+  "place": "Cap de Formentor, Mallorca (39.96 N, 3.21 E)",
+  "when": "2025-04-06T19:00Z (9 pm local, CEST)",
+  "label": "computed",
+  "source": "Astronomy Engine 2.1.19 (pipeline/requirements.txt): topocentric, with refraction",
+  "altitude_deg": 70.8,
+  "azimuth_deg": 157.4,
+  "lit": 0.676,
+  "phase": "waxing gibbous, two days past first quarter",
+  "set_utc": "2025-04-07T03:00Z",
+  "sun_altitude_deg": -8.3,
+  "used": "Up, high in the south-south-east: the night water carries its glint between the light's groups of flashes."
  }
 }

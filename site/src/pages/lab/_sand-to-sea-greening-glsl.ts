@@ -508,10 +508,14 @@ void main() {
   float s = mix(1.0 + 0.35 * (sh0 - 1.0), sh0, sunK);
   vec3 grain = h3(ivec2(fc), 17);
   float mott = nz(p, 34.0).z - 0.5;
-  // the hand-over at the top: the first sand is the colour of the ground the passage comes out of (uFrom), flat; the
-  // ripples come up in it over the first third of a screen and it warms to the dunes' own tones over the first half
+  // the hand-over at the top: the first sand is the colour of the ground the passage comes out of (uFrom); the
+  // ripples are there from the very top at RIP_TOP of their depth (the room's sand above runs the same train of
+  // crests up to this edge at about that depth; behind the rail's words, railK, they come up from flat as before, so
+  // the rail's inks hold), reach their own over the first third of a screen, and the sand warms to the dunes' own
+  // tones over the first half
+  const float RIP_TOP = 0.5;
   float topN = 0.06 * (nz(vec2(p.x, 0.0), 400.0).x - 0.5);
-  float kR = ss(0.015, 0.36, u + topN), kC = ss(0.1, 0.58, u + topN);
+  float kR = mix(RIP_TOP * (1.0 - railK), 1.0, ss(0.015, 0.36, u + topN)), kC = ss(0.1, 0.58, u + topN);
   s = mix(1.0, s, kR);
   vec3 tone = sandRamp(s);
   tone = mix(toLin(uFrom) * tone / SAND_MID, tone, kC);

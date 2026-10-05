@@ -1,0 +1,64 @@
+---
+// The desert's living ground (_sand.ts): the words that say what to do, once, in the sand's own gap at the head of
+// #morocco (0.6 of a screen of open sand under the night sky's dunes, over the Morocco label), on the sand itself. The canvas is made by _sand.ts beside the room's
+// ground layer. The words are a draft (SAND_WORDS, _sand-record.ts): Jack has not approved them.
+import { buildMode } from '../../../lib/content';
+import { SAND_WORDS as WORDS } from './_sand-record';
+
+const local = buildMode(process.env.PUBLISH) === 'local';
+---
+
+<div class="sts-sand-call" data-sts-sand-call>
+  <div class="sts-sand-call__in" data-announce data-sts-sand-in>
+    <h2 class="sts-sand-call__title">{WORDS.title}</h2>
+    <p class="sts-sand-call__line">{WORDS.line}{local && <span class="sts-draft-tag">draft</span>}</p>
+  </div>
+</div>
+
+<script>
+  import './_sand';
+</script>
+
+<style is:global>
+  /* The sand's own moment: SAND_GAP of a screen of open sand at the head of #morocco, over its label (the sand first
+     fills the window here, under the night sky's dunes). The words stand in it on the column's left edge and stay in
+     the window while the gap passes (sticky: no script, the same from above and from below), short of the label. */
+  @media (min-width: 960px) {
+    .room.room[data-room='sand-to-sea'] #morocco {
+      padding-top: 60vh;
+    }
+    .room.room[data-room='sand-to-sea'] .visit > .sts-sand-call.sts-sand-call {
+      position: absolute;
+      z-index: 1;
+      left: 24px;
+      right: 24px;
+      top: 0;
+      height: calc(60vh + 14px);
+      margin: 0;
+      pointer-events: none;
+    }
+    .room[data-room='sand-to-sea'] .sts-sand-call__in {
+      position: sticky;
+      top: 14vh;
+      margin-top: 3vh;
+    }
+  }
+  .room[data-room='sand-to-sea'] .sts-sand-call__title {
+    margin: 0 0 8px;
+    font: 400 clamp(34px, 3vw, 54px) / 1.05 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+  .room[data-room='sand-to-sea'] .sts-sand-call__line {
+    margin: 0;
+    max-width: 68ch;
+    font: 400 17px/1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    color: var(--ink);
+    text-wrap: pretty;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='sand-to-sea'] .visit > .sts-sand-call {
+      padding: 0 16px;
+    }
+  }
+</style>

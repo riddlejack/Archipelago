@@ -8,7 +8,7 @@
 //   night-sky   the gap between the opener and the desert: the star-trail story NIGHT_STORY_TOP_VH under the opener,
 //               then NIGHT_SKY_VH of open sky under the story (its title moment, the turning stars, the dawn and the
 //               dunes down to the sand); the gap is as long as the story makes it (_NightSky.astro, _night-sky*.ts)
-//   dunes       in #morocco, straight after DSC_5106: one pinned full-screen scene and room for its title (DUNES_VH)
+//   dunes       in #morocco, straight after DSC_5106: one pinned full-screen scene with its title (DUNES_VH)
 //   greening    the gap between the Atlas and Mallorca (GREENING_VH): the drawn passage (_Greening.astro, _greening.ts),
 //               the Barcelona row inside it with its label's top at BARCELONA_AT of its height, labelled with its own
 //               dates; the anchor #barcelona is the row's label; the passage's title under the row
@@ -23,9 +23,10 @@ import clips from './_media/clips.json';
  *  and the dunes; about 4 screens in all with the story), and the story's offset under the opener. */
 export const NIGHT_SKY_VH = 335;
 export const NIGHT_STORY_TOP_VH = 6;
-/** The dunes: 0.28 of a screen of ground turning to the photograph's sky, the pinned scene whole for 1.4 screens, and
- *  1.36 screens in which it dims to the Atlas's ground (_dunes-field.ts LEAD + WHOLE + FADE_FROM; _Dunes.astro checks). */
-export const DUNES_VH = 304;
+/** The dunes: the pinned scene comes up from behind the foot of DSC_5106, is whole for 1.4 screens from the slot's
+ *  top, and dims to the Atlas's ground over the 1.2 screens before the slot's foot reaches the window's top
+ *  (_dunes-field.ts WHOLE + FADE_FROM; _Dunes.astro checks). */
+export const DUNES_VH = 260;
 export const GREENING_VH = 450;
 /** The Barcelona row's label stands this share of the way down the greening slot: 1.26 screens of 4.5, in the rain
  *  (the passage's PHOTO_ROW_U over its PASSAGE_SCREENS; _Greening.astro checks that they agree). */
@@ -157,6 +158,8 @@ const label = (text: string): RoomItem => ({ kind: 'label', text });
 const slot = (name: string): RoomItem => ({ kind: 'slot', name });
 
 const DESERT: RoomItem[] = [
+  // the living sand's words (_Sand.astro): out of the flow, in the sand over the Morocco label
+  slot('sand'),
   full(PHOTO.caravan),
   row(PHOTO.camelWoman, PHOTO.d4956, PHOTO.d4968),
   row(PHOTO.d5173, PHOTO.i5009),
@@ -203,6 +206,8 @@ const CINQUE_TERRE: RoomItem[] = [
   full(PHOTO.d6785),
   row(PHOTO.d6779, PHOTO.d6823),
   full(PHOTO.lastSunset),
+  // the ending (_Sea.astro): one screen of the living sea, the last sunset, with its title
+  slot('sea'),
 ];
 
 /**

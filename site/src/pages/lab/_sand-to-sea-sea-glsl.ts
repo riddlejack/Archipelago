@@ -13,7 +13,8 @@ void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
 /** rows of the state table (what each holds: see stateAt() in the module) */
 export const LUT_COLS = 7;
-export const MAX_RECTS = 10;
+export const MAX_RECTS = 16;
+export const MAX_CALM = 8;
 export const PTR_N = 8;
 
 export const FS = `#version 300 es
@@ -39,7 +40,10 @@ uniform float uGust;        // whitecaps, 0..1 (the record's gusts)
 uniform vec2 uRoad;         // a point on the glitter road's axis: CSS px from the window's left, sea px down
 uniform vec2 uLamp;         // the light, page px
 uniform float uBeam;        // the beam's turn, radians
-uniform vec4 uCalm;         // a box of words to keep the glitter off: left, right (window px), top, foot (sea px)
+uniform vec4 uCalm[${MAX_CALM}];  // boxes of words on the water (the water is deeper and calmer under them): left, right (window px), top, foot (sea px)
+uniform int uCalmN;
+uniform float uFade;        // 1: the top seam is a fade to nothing over whatever lies under the canvas (the room's ground)
+uniform vec3 uMoon;         // the Moon over the night water: toward it on the page (unit), and its light (0: not up)
 uniform vec4 uRect[${MAX_RECTS}];  // photographs on screen: left, top, right, foot (sea px); nothing is drawn under them
 uniform int uRectN;
 uniform vec3 uPtr[${PTR_N}];      // the pointer's rings: x, y (sea px), age (s)
@@ -72,7 +76,7 @@ void main() {
     vec4 r = uRect[i];
     if (p.x > r.x && p.x < r.z && p.y > r.y && p.y < r.w) { outColor = vec4(0.0); return; }
   }
-  if (p.y <= 0.0 || uDebug == 1.0) { outColor = vec4(uTop, 1.0); return; }
+  if (p.y <= 0.0 || uDebug == 1.0) { outColor = vec4(uTop, 1.0) * (1.0 - uFade); return; }
 
   // ---- the state here
   float v = (clamp(p.y / uLen, 0.0, 1.0) * 255.0 + 0.5) / 256.0;
@@ -84,18 +88,24 @@ void main() {
   // toward the sun on the page (west up, north right)
   vec2 sun = vec2(cos(S[4].w), sin(S[4].w));
   // the wind here: the replayed record where S[6].y says so, else the stretch's own strength
-  float windK = mix(S[6].x, uWindK, S[6].y), gustK = mix(S[6].z, uGust, S[6].y);
+  float windK = mix(S[6].x, uWindK, S[6].y), gustK = mix(S[6].z, uGust, S[6].y), refl = S[6].w;
 
   // behind the rail's words the water is deeper and calmer (one field, shelving away to the left; a drawn, wandering edge)
   float railK = uRail > 0.0 ? 1.0 - ss(uRail - 60.0, uRail + 260.0 + 90.0 * (nz(vec2(0.0, p.y), 300.0).x - 0.5) * 2.0, p.x) : 0.0;
 
   // the same deep water reaches out under the ending's words (a rounded bay of it, no box)
   float calm = 1.0;
-  if (uCalm.y > uCalm.x) {
-    vec2 cd = max(vec2(uCalm.x - p.x, uCalm.z - p.y), vec2(p.x - uCalm.y, p.y - uCalm.w));
-    float dd = length(max(cd, 0.0)) + min(max(cd.x, cd.y), 0.0);
-    calm = ss(-30.0, 300.0 + 120.0 * (nz(p, 400.0).y - 0.5), dd);
-    railK = max(railK, 0.9 * (1.0 - calm));
+  if (uCalmN > 0) {
+    float dd = 1e6;
+    for (int i = 0; i < ${MAX_CALM}; i++) {
+      if (i >= uCalmN) break;
+      vec4 cb = uCalm[i];
+      vec2 cd = max(vec2(cb.x - p.x, cb.z - p.y), vec2(p.x - cb.y, p.y - cb.w));
+      dd = min(dd, length(max(cd, 0.0)) + min(max(cd.x, cd.y), 0.0));
+    }
+    // whole under the words and a little round them, shelving away over a drawn, wandering edge
+    calm = ss(14.0, 250.0 + 110.0 * (nz(p, 400.0).y - 0.5), dd);
+    railK = max(railK, 1.0 - calm);
   }
 
   // ---- the surface
@@ -162,7 +172,7 @@ void main() {
   col *= 1.0 + clamp(face * mix(1.5, 0.9, night), -0.4, 0.6);
   // the sky in the steeper faces
   float sk = sat(steep * 1.45);
-  col = mix(col, SKY, (0.035 + 0.5 * sk * sk) * (0.55 + 0.45 * paws) * (1.0 - 0.5 * railK));
+  col = mix(col, SKY, (0.035 + 0.5 * sk * sk) * refl * (0.55 + 0.45 * paws) * (1.0 - 0.5 * railK));
 
   // ---- the sun's glitter: the facets tilted just so, gathered into a road toward the sun
   vec2 sp = vec2(-sun.y, sun.x);
@@ -176,17 +186,18 @@ void main() {
   float gk = glitK * (1.0 - 0.9 * railK) * (0.25 + 0.75 * calm);
   col += SUN * (spark * 3.2 + sheen * (0.16 + 0.2 * low)) * gk;
 
-  // ---- whitecaps: a crest breaks where a group runs high in a gust, and leaves a streak of foam up the wind
+  // ---- whitecaps: short broken flecks of foam where a ripple's crest tips over in a gust (DSC_6232: small white
+  // dashes lying across the wind, in loose drifts, never a line)
   if (foamK > 0.01) {
-    float thA = TAU * (dot(p, rot(D, 0.10)) - uT * 30.0) / 230.0 + TAU * 2.4 * (nLow.x - 0.5) + TAU * 0.5 * (nMid.x - 0.5);
-    float behind = fract(-thA / TAU + 0.02);          // 0 at the crest, growing up the wind
-    float brk = ss(0.63, 0.74, grpA * 0.5 + gust.y * 0.34 + nMid.w * 0.3) * ss(0.56, 0.66, nFine.w * 0.75 + nMid.z * 0.25) * foamK * gustK;
-    // streaks long down the wind, feathering out behind the crest
-    float streak = nz(vec2(q.x * 0.22 - uT * 5.0, q.y), 3.2).z * 0.65 + f1.w * 0.35;
-    float core = 1.0 - ss(0.0, 0.02, behind);
-    float tail = exp(-behind * 30.0) * (0.25 + 0.75 * ss(0.3, 0.7, streak));
-    float foam = sat((core + 0.8 * tail) * brk) * (1.0 - railK);
-    col = mix(col, mix(mix(SKY, vec3(1.0), 0.85), SKY * 1.6, night), foam);
+    float brk = ss(0.50, 0.68, grpA * 0.3 + gust.y * 0.45 + nMid.w * 0.35) * foamK * (0.25 + 0.75 * gustK);
+    // small soft flecks (a few px, a little longer across the wind), kept where a ripple's crest runs
+    vec4 cut = nz(vec2(q.x - uT * 9.0, q.y * 0.5), 1.5);
+    vec4 cut2 = nz(vec2(q.x - uT * 12.0, q.y * 0.4) + vec2(31.0, 5.0), 3.6);
+    float speck = ss(0.60, 0.80, cut.z * 0.62 + cut2.x * 0.38);
+    float big = ss(0.66, 0.84, cut2.z * 0.7 + cut.x * 0.3) * ss(0.6, 0.75, nFine.w);
+    float crest = ss(0.55, 0.95, hC) * (0.4 + 0.6 * ss(0.3, 0.8, hD));
+    float foam = sat((speck * crest * 1.5 + big * crest * 0.9) * brk) * (1.0 - railK);
+    col = mix(col, mix(mix(SKY, vec3(1.0), 0.9), SKY * 1.6, night), foam);
   }
   col += SKY * ringZ * 0.6;
 
@@ -219,8 +230,19 @@ void main() {
     vec2 dl = s - ldir * 0.2;
     float sparkL = exp(-dot(dl, dl) / (2.0 * 0.07 * 0.07));
     col += BEAM * sparkL * lit * 1.5 * (1.0 - 0.85 * railK);
-    // the loom round the lamp, always there
-    col += BEAM * LIGHT * 2.0 * exp(-ld / 520.0) * beamK * (0.5 + 0.5 * faceL) * (1.0 - 0.6 * railK);
+    // the loom round the lamp, always there: the light never goes out between the flashes, it turns away
+    col += BEAM * LIGHT * (1.1 * exp(-ld / 520.0) + 0.45 * exp(-ld / 1500.0)) * beamK * (0.5 + 0.5 * faceL) * (1.0 - 0.6 * railK);
+    col += BEAM * sparkL * 0.1 * exp(-ld / 1100.0) * near * beamK * (1.0 - 0.85 * railK);
+  }
+  // ---- the Moon on the night water (it was up, high in the south): the facets turned to it glint, and the swell's
+  // faces toward it are a little lighter; this carries the water between the light's groups of flashes
+  if (uMoon.z > 0.0 && night > 0.01) {
+    vec2 dm = s - uMoon.xy * 0.17;
+    float sparkM = exp(-dot(dm, dm) / (2.0 * 0.075 * 0.075));
+    float sheenM = exp(-dot(dm, dm) / (2.0 * 0.075 * 0.075 * 10.0));
+    vec3 MOON = vec3(0.62, 0.74, 0.92);
+    col += MOON * (sparkM * 1.25 + sheenM * 0.07) * uMoon.z * night * (0.6 + 0.4 * paws) * (1.0 - 0.9 * railK);
+    col *= 1.0 + 0.6 * uMoon.z * night * clamp(dot(-slSwell, uMoon.xy) * 1.6, -0.3, 0.6);
   }
 
   // behind the rail's words the brightest things are calmed (the water's own tone, never a shade laid over it)
@@ -240,5 +262,7 @@ void main() {
   o = mix(uFoot, o, footK);
   vec4 gr = texture(uNoise, fc / 512.0 * 3.7);
   o += (gr.y - gr.z) * 1.5 / 255.0 * topK * footK;
-  outColor = vec4(o, 1.0);
+  // (in the room the top seam is a fade to the ground painted under the canvas: premultiplied)
+  float al = mix(1.0, ss(0.0, 0.34 * uVH, p.y), uFade);
+  outColor = vec4(o * al, al);
 }`;

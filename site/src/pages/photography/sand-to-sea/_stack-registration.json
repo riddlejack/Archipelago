@@ -1,0 +1,52 @@
+{
+ "$comment": "Written by _stack-register.py; do not edit by hand.",
+ "final": "mallorca-20250406-013",
+ "rendition": "3200.webp",
+ "method": "SIFT, ratio test 0.75, RANSAC similarity (3 px)",
+ "frames": {
+  "mallorca-20250406-012": {
+   "width": 1.028993,
+   "height": 1.030926,
+   "left": -0.023912,
+   "top": -0.005569,
+   "turn_deg": 0.208,
+   "scale": 1.028993,
+   "inliers": 2104,
+   "matches": 2147,
+   "rms_px": 0.476
+  },
+  "mallorca-20250406-014": {
+   "width": 1.028971,
+   "height": 1.030905,
+   "left": -0.023856,
+   "top": -0.005556,
+   "turn_deg": 0.2093,
+   "scale": 1.028971,
+   "inliers": 2217,
+   "matches": 2264,
+   "rms_px": 0.521
+  },
+  "mallorca-20250406-015": {
+   "width": 1.028941,
+   "height": 1.030874,
+   "left": -0.023848,
+   "top": -0.005478,
+   "turn_deg": 0.2072,
+   "scale": 1.028941,
+   "inliers": 2081,
+   "matches": 2156,
+   "rms_px": 0.538
+  },
+  "mallorca-20250406-016": {
+   "width": 1.028953,
+   "height": 1.030886,
+   "left": -0.023835,
+   "top": -0.005502,
+   "turn_deg": 0.209,
+   "scale": 1.028953,
+   "inliers": 2153,
+   "matches": 2193,
+   "rms_px": 0.519
+  }
+ }
+}

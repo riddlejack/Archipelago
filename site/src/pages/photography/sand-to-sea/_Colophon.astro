@@ -6,6 +6,10 @@
 import { buildMode } from '../../../lib/content';
 import starSources from '../../../atmosphere/sky/generated/sources.json';
 import { CAMP, FORMENTOR_HOUR, GREENING } from './_records';
+import seaRecord from '../../lab/_sand-to-sea-sea-record.json';
+import { SUN_FACTS } from '../../lab/_sand-to-sea-sea';
+
+const MOON = seaRecord.moon;
 
 const local = buildMode(process.env.PUBLISH) === 'local';
 const NEXT = { href: '/photography/', text: 'Back to the rooms' };
@@ -48,6 +52,24 @@ const NEXT = { href: '/photography/', text: 'Back to the rooms' };
       </dd>
     </div>
     <div>
+      <dt>The sea</dt>
+      <dd>
+        Drawn in JavaScript, from straight above. Off Mallorca it moves on the wind at Cap de Formentor on 6 April 2025,
+        10 am to 10 pm, replayed: the <a href="https://open-meteo.com/en/docs/historical-weather-api">Open-Meteo</a>{' '}
+        archive (ECMWF IFS analysis). Modelled, not measured. Off Cinque Terre it is lit by where the sun stood at
+        Monterosso on 11 April 2025 (computed; sunset {SUN_FACTS.sunsetLocal}, bearing {Math.round(SUN_FACTS.sunsetAzimuth)}°).
+      </dd>
+    </div>
+    <div>
+      <dt>The light</dt>
+      <dd>
+        The light at Cap de Formentor shows a group of four flashes every 20 seconds, 689 ft above the sea: the
+        character published by the Autoritat Portuària de Balears. The spacing of the flashes within the group is
+        drawn, not recorded. The Moon that evening was {Math.round(MOON.lit * 100)} percent lit and {Math.round(MOON.altitude_deg)}° up
+        at 9 pm (computed), so the night water is moonlit.
+      </dd>
+    </div>
+    <div>
       <dt>Sky</dt>
       <dd>
         The night sky over the camp on the night of {CAMP.night}: stars from the HYG catalogue. {starSources.attribution[0]}.
@@ -64,12 +86,19 @@ const NEXT = { href: '/photography/', text: 'Back to the rooms' };
 </footer>
 
 <style>
+  /* it follows the ending on the colour the sea settles to (_sea.ts): no rule and no gap of another ground between */
   .sts-colophon {
-    margin-top: 14vh;
     padding: 28px 24px 56px;
-    border-top: 1px solid color-mix(in oklab, var(--ink) 14%, transparent);
     color: var(--ink-muted);
     font: 400 12px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  /* while the ending's title is held over its place after a fling to the page's foot (_sea.ts) */
+  .sts-colophon {
+    transition: opacity 500ms ease;
+  }
+  .sts-colophon:global(.is-waiting) {
+    opacity: 0;
+    transition-duration: 120ms;
   }
   h2 {
     margin: 0 0 14px;

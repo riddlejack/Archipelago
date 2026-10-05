@@ -41,7 +41,7 @@
 // Debug: ?stage=<0..1> (the lab page scrolls there), ?t=<s> pins the clock (and the ending's), ?sun=<degrees> pins
 // the ending's sun, ?beam=<0..1> pins the beam's turn, ?tier=<0..4>, ?still, ?perf, ?debug=1 (flat) / 2 (slopes).
 
-import { VS, FS, LUT_COLS, MAX_RECTS, PTR_N } from './_sand-to-sea-sea-glsl';
+import { VS, FS, LUT_COLS, MAX_RECTS, MAX_CALM, PTR_N } from './_sand-to-sea-sea-glsl';
 import record from './_sand-to-sea-sea-record.json';
 import { governor } from '../../components/room/governor';
 
@@ -159,9 +159,9 @@ const ctWind = (localHour: number) => { const u = Math.min(22, Math.max(0, local
 interface State {
   deep: RGB; light: RGB; sky: RGB; sun: RGB; tint: RGB;
   night: number; beam: number; glit: number; roadW: number; low: number; foam: number; tintK: number; az: number;
-  wind: number; replay: number; gust: number; end: number;
+  wind: number; replay: number; gust: number; end: number; refl: number;
 }
-const NUM: (keyof State)[] = ['night', 'beam', 'glit', 'roadW', 'low', 'foam', 'tintK', 'az', 'wind', 'replay', 'gust', 'end'];
+const NUM: (keyof State)[] = ['night', 'beam', 'glit', 'roadW', 'low', 'foam', 'tintK', 'az', 'wind', 'replay', 'gust', 'end', 'refl'];
 const COL: (keyof State)[] = ['deep', 'light', 'sky', 'sun', 'tint'];
 const mixS = (a: State, b: State, f: number): State => {
   const o = { ...a } as unknown as Record<string, unknown>;
@@ -169,20 +169,22 @@ const mixS = (a: State, b: State, f: number): State => {
   for (const k of COL) o[k] = (a[k] as RGB).map((v, i) => v * (1 - f) + (b[k] as RGB)[i] * f);
   return o as unknown as State;
 };
-const base = { night: 0, beam: 0, glit: 0, roadW: 2400, low: 0, foam: 0, tintK: 0, az: 270, wind: 1, replay: 0, gust: 0, end: 0 };
+const base = { night: 0, beam: 0, glit: 0, roadW: 2400, low: 0, foam: 0, tintK: 0, az: 270, wind: 1, replay: 0, gust: 0, end: 0, refl: 1 };
 
 /** Mallorca by day. DSC_6059 (Formentor, 6 April 2025): its sea, dark to light #022b5a #063364 #124178, its sky
  *  #6498d4; DSC_5994 (the cove): the turquoise #206c75 to #1fa9bb in the water lifted thin on the crests; DSC_6232:
  *  the dark sea #00182b to #001f37 in the fields of shadow. The sun where it stood at the cape at 5 pm local. */
 const mSun = sunAt(Date.UTC(2025, 3, 6, 15), FORMENTOR.lat, FORMENTOR.lon);
-const DAY: State = { ...base, deep: L('#052d5c'), light: L('#1668a6'), sky: L('#6498d4'), sun: L('#fff4de'), tint: L('#001a30'), glit: 0.32, roadW: 2600, low: 0.25, foam: 1, tintK: 0.55, az: mSun.az, replay: 1 };
+// (the faces take little of the sky: seen from straight above the water is its own blue, not the sky's grey-blue;
+// the glitter is small and white, DSC_6232)
+const DAY: State = { ...base, deep: L('#03285a'), light: L('#0d4f9e'), sky: L('#4f8fe0'), sun: L('#fff4de'), tint: L('#001a33'), glit: 0.06, roadW: 2600, low: 0, foam: 1, tintK: 0.5, az: mSun.az, replay: 1, refl: 0.2 };
 /** The lighthouse at night. LighthouseLongExposure (6 April 2025, the blue hour): its sea #021f3e to #01254f, the sky
  *  low over it #3a6d94 and above #86a1ca. */
 const NIGHT: State = { ...base, deep: L('#011a36'), light: L('#0a3765'), sky: L('#3a6d94', 0.55), sun: L('#86a1ca'), tint: L('#000d1c'), night: 1, beam: 1, foam: 0.6, tintK: 0.5, az: 290, wind: 0.8, gust: 0.5 };
 /** The evening at Monterosso by the sun's height. DSC_6749 and DSC_6742 (11 April 2025): the green-blue #378190
  *  #488393 #5898a6 and the pale sky in it #89aebc; DSC_6824 (the last sunset): rose #e0aa9b #f7c3a6, gold #ffe9b8
  *  #ffc693, slate #828088; then the lighthouse photograph's blue hour again. */
-const EVE: { alt: number; s: Omit<State, 'az' | 'wind' | 'end'> }[] = [
+const EVE: { alt: number; s: Omit<State, 'az' | 'wind' | 'end' | 'refl'> & { refl?: number } }[] = [
   { alt: 40, s: { ...base, deep: L('#145a6c'), light: L('#3f97a6'), sky: L('#a9cfe0'), sun: L('#fff6e0'), tint: L('#0d4353'), glit: 0.6, roadW: 2000, low: 0.15, foam: 0.3, tintK: 0.4 } },
   { alt: 16, s: { ...base, deep: L('#1a5061'), light: L('#4b8d95'), sky: L('#cfc6ae'), sun: L('#ffe2a4'), tint: L('#6f7880'), glit: 0.85, roadW: 1100, low: 0.5, foam: 0.1, tintK: 0.22 } },
   { alt: 7, s: { ...base, deep: L('#233c54'), light: L('#57667e'), sky: L('#e0aa9b'), sun: L('#ffc76e'), tint: L('#b8928a'), glit: 1.0, roadW: 900, low: 0.8, tintK: 0.36 } },
@@ -198,7 +200,7 @@ function evening(alt: number, az: number, mph: number, end = 0): State {
   const a = EVE[i], b = EVE[i + 1];
   const f = Math.min(1, Math.max(0, (a.alt - alt) / (a.alt - b.alt)));
   const s = mixS({ ...a.s, az: 0, wind: 0, end: 0 } as State, { ...b.s, az: 0, wind: 0, end: 0 } as State, f);
-  return { ...s, az, wind: Math.min(1, 0.14 + mph / 20), end };
+  return { ...s, az, wind: Math.min(1, 0.14 + mph / 20), end, refl: 1 };
 }
 /** the ending's state at s seconds on its own clock (or at a pinned sun) */
 export function endingAlt(s: number): number {
@@ -221,6 +223,9 @@ export interface SeaLayout {
   regimes: SeaRegime[];
   photos?: [number, number, number, number][];   // left, top, right, foot of everything that covers the sea
   calm?: [number, number, number, number];       // the ending's words: left, right, top, foot
+  calms?: [number, number, number, number][];    // more words on the water (labels, a story's lines): the same
+  /** the Cinque Terre stretch's sun runs over this span (default: the 'cinque' regime's own) */
+  cinqueSpan?: [number, number];
   lamp?: [number, number];          // the light: x, y; default off the top right of the lighthouse stretch
 }
 
@@ -242,7 +247,8 @@ function stateAt(y: number, lay: SeaLayout): State {
     if (r.kind === 'mallorca') s = DAY;
     else if (r.kind === 'lighthouse') s = NIGHT;
     else if (r.kind === 'cinque') {
-      const f = Math.min(1, Math.max(0, (y - r.from) / Math.max(1, r.to - r.from)));
+      const cs = lay.cinqueSpan ?? [r.from, r.to];
+      const f = Math.min(1, Math.max(0, (y - cs[0]) / Math.max(1, cs[1] - cs[0])));
       const h = CT_FROM_H + (CT_TO_H - CT_FROM_H) * f, sn = ctSun(h);
       s = evening(sn.alt, sn.az, ctWind(h));
     } else s = endingState(END_ALT0);
@@ -255,7 +261,10 @@ const RAIL_LMAX = 0.105;
 /** the mean ground under the rail for a state (what the shader does there: deeper water, the bright things calmed) */
 function railGround(s: State): RGB {
   const c = s.deep.map((v, i) => (v + (s.light[i] - v) * 0.3) * (1 - s.tintK * 0.25) + s.tint[i] * s.tintK * 0.25) as RGB;
-  const d = c.map((v, i) => (v * 0.72) * 0.9 + s.sky[i] * 0.06) as RGB;
+  // (at night the light's loom and its beams lie on it too: counted at their brightest, so the ink is right when a beam crosses)
+  const LOOM: RGB = [0.03, 0.045, 0.07];
+  // (and the lit faces and the glints: the painted water behind a line of the rail measures about 1.4 of the body's mean)
+  const d = c.map((v, i) => ((v * 0.72) * 0.9 + s.sky[i] * 0.06) * 1.4 + LOOM[i] * s.beam) as RGB;
   const l = lum(d), lc = RAIL_LMAX * (1 - Math.exp(-l / RAIL_LMAX));
   return d.map((v) => (v * lc) / Math.max(l, 1e-5)) as RGB;
 }
@@ -284,6 +293,10 @@ export interface SeaOptions {
   govern?: boolean;
   reducedMotion?: boolean;
   onFrame?: (r: SeaReadout) => void;
+  /** the top seam fades to nothing over what lies under the canvas (the room's painted ground) */
+  fade?: boolean;
+  /** canvas px per CSS px behind the photographs (the ending and the lighthouse stretch take the device's, up to 2) */
+  ratio?: number;
 }
 export interface SeaHandle {
   setVisible(v: boolean): void;
@@ -304,6 +317,8 @@ export function seaGroundAt(y: number, lay: SeaLayout): string {
 /** the colours at the two ends: the top seam, and the foot once the blue hour holds */
 export const SEA_TOP = SEA_DEEP;
 export const SEA_FOOT = toHex(meanGround(endingState(END_ALT2)));
+/** the foot's colour at its lightest, while the sun goes down (for an ink that reads on it the whole time) */
+export const SEA_FOOT_LIGHTEST = toHex([END_ALT0, 4.5, 2.5, 0.8, END_ALT1].map((al) => meanGround(endingState(al))).sort((x, y) => lum(y) - lum(x))[0]);
 
 const TIERS = [{ scale: 1, fps: 0 }, { scale: 0.75, fps: 0 }, { scale: 0.5, fps: 0 }, { scale: 0.5, fps: 30 }, { scale: 0.5, fps: 30 }];
 const NOISE = 512;
@@ -331,7 +346,7 @@ function bakeNoise(): Uint8Array {
 function readDebug() {
   const q = new URLSearchParams(location.search);
   const num = (k: string) => { const v = q.get(k); return v != null && v !== '' && isFinite(parseFloat(v)) ? parseFloat(v) : null; };
-  return { t: num('t'), sun: num('sun'), beam: num('beam'), still: q.has('still'), perf: q.has('perf'), debug: num('debug') ?? 0 };
+  return { t: num('t'), sun: num('sun'), beam: num('beam'), still: q.has('still'), perf: q.has('perf'), debug: num('debug') ?? 0, px: num('seapx') };
 }
 
 /** the light turns once in this many seconds (the published period); four beams 45 degrees apart */
@@ -406,7 +421,7 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
   const LUT_N = 256;
   const lutTex = gl.createTexture()!;
   const packState = (s: State, out: Float32Array, o: number) => {
-    out.set([...s.deep, s.night, ...s.light, s.beam, ...s.sky, s.glit, ...s.sun, s.roadW, s.low, s.end, s.foam, s.az * RAD, ...s.tint, s.tintK, s.wind, s.replay, s.gust, 0], o);
+    out.set([...s.deep, s.night, ...s.light, s.beam, ...s.sky, s.glit, ...s.sun, s.roadW, s.low, s.end, s.foam, s.az * RAD, ...s.tint, s.tintK, s.wind, s.replay, s.gust, s.refl], o);
   };
   function buildLut() {
     const data = new Float32Array(LUT_N * LUT_COLS * 4);
@@ -422,8 +437,25 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
   // ---- sizes
   let W = 1, CH = 1;
   const isStill = () => dbg.still || reduced || window.innerWidth < 960 || tier >= 4;
-  const scale = () => Math.min(2, window.devicePixelRatio || 1) * TIERS[Math.min(4, Math.max(0, tier))].scale;
+  // the pixel ratio: the device's (up to 2) where the water is the subject (the ending, the lighthouse stretch), the
+  // background ratio behind the photographs
+  let hi = true;
+  const scale = () => {
+    const full = Math.min(2, window.devicePixelRatio || 1);
+    const bg = dbg.px ?? opts.ratio ?? full;
+    return (hi ? full : Math.min(full, bg)) * TIERS[Math.min(4, Math.max(0, tier))].scale;
+  };
   let ending: SeaRegime | null = null, lightR: SeaRegime | null = null;
+  const hiAt = (pan: number) => {
+    if ((dbg.px ?? opts.ratio) == null) return true;
+    const m = 0.2 * Lay.view;
+    return Lay.regimes.some((r) => (r.kind === 'ending' || r.kind === 'lighthouse') && r.to > pan - m && r.from < pan + CH + m);
+  };
+  function resize() {
+    const s = scale();
+    const cw = Math.max(1, Math.round(W * s)), ch = Math.max(1, Math.round(CH * s));
+    if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+  }
   function size() {
     Lay = opts.layout();
     W = Math.max(1, Lay.width);
@@ -433,9 +465,7 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
       canvas.style.width = `${W}px`;
       canvas.style.height = `${CH}px`;
     }
-    const s = scale();
-    const cw = Math.max(1, Math.round(W * s)), ch = Math.max(1, Math.round(CH * s));
-    if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+    resize();
     ending = Lay.regimes.find((r) => r.kind === 'ending') ?? null;
     lightR = Lay.regimes.find((r) => r.kind === 'lighthouse') ?? null;
     buildLut();
@@ -449,7 +479,7 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
   const onPointer = (e: PointerEvent) => {
     if (e.pointerType === 'touch' || isStill() || !shown) return;
     const tg = e.target as Element | null;
-    if (tg?.closest?.('figure, [data-room-photo], a, button, summary, input')) return;
+    if (tg?.closest?.('figure, picture, video, [data-room-photo], a, button, summary, details, input, dialog')) return;
     const y = e.clientY - opts.getTop();
     if (y < 0 || y > Lay.length) return;
     const now = performance.now();
@@ -469,6 +499,10 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
   const top3 = hexRGB(SEA_DEEP);
   const endData = new Float32Array(LUT_COLS * 4);
   const rectData = new Float32Array(MAX_RECTS * 4);
+  const calmData = new Float32Array(MAX_CALM * 4);
+  const MOON = (record as unknown as { moon?: { altitude_deg: number; azimuth_deg: number; lit: number } }).moon;
+  const moonDir = MOON ? pageDir(MOON.azimuth_deg) : [0, 0];
+  const moonK = MOON && MOON.altitude_deg > 0 ? MOON.lit * Math.min(1, Math.sin(MOON.altitude_deg * RAD) * 1.2) : 0;
   let altNow = END_ALT0;
 
   function render(clock: number, pan: number, es: number) {
@@ -510,13 +544,21 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
     // the beams turn clockwise on the page; ?beam pins the turn (0..1 of a revolution)
     // (the still frame: one beam across the middle of the stretch)
     gl!.uniform1f(u('uBeam'), (dbg.beam ?? (isStill() && dbg.t == null ? 0.4167 : (clock / LIGHT_PERIOD_S) % 1)) * 2 * Math.PI);
-    const c = Lay.calm;
-    gl!.uniform4f(u('uCalm'), c ? c[0] : 0, c ? c[1] : 0, c ? c[2] : 0, c ? c[3] : 0);
+    // the words on screen (the nearest to the window's middle first, if there are more than the shader takes)
+    let nc = 0;
+    const mid = pan + CH / 2;
+    const cs = [...(Lay.calm ? [Lay.calm] : []), ...(Lay.calms ?? [])].filter((c) => c[1] > c[0] && c[3] > pan - 400 && c[2] < pan + CH + 400);
+    if (cs.length > MAX_CALM) cs.sort((a, b) => Math.abs((a[2] + a[3]) / 2 - mid) - Math.abs((b[2] + b[3]) / 2 - mid));
+    for (const c of cs) { if (nc >= MAX_CALM) break; calmData.set(c, nc * 4); nc++; }
+    gl!.uniform4fv(u('uCalm[0]'), calmData);
+    gl!.uniform1i(u('uCalmN'), nc);
+    gl!.uniform1f(u('uFade'), opts.fade ? 1 : 0);
+    gl!.uniform3f(u('uMoon'), moonDir[0], moonDir[1], moonK);
     // the photographs on screen (nothing is drawn under them)
     let nr = 0;
     for (const r of Lay.photos ?? []) {
       if (nr >= MAX_RECTS) break;
-      if (r[3] < pan || r[1] > pan + CH) continue;
+      if (r[3] < pan || r[1] > pan + CH || r[2] <= r[0]) continue;
       rectData.set([r[0] + 2, r[1] + 2, r[2] - 2, r[3] - 2], nr * 4);
       nr++;
     }
@@ -555,6 +597,8 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
     const pan = anchored ? Math.round(Math.max(0, Math.min(Lay.length - CH, -topPx - MARGIN * Lay.view))) : -topPx;
     if (anchored && pan !== lastTy) { lastTy = pan; canvas.style.transform = `translate3d(0, ${pan}px, 0)`; }
     const onScreen = topPx < Lay.view - 1 && topPx + Lay.length > 1;
+    const h = hiAt(pan);
+    if (h !== hi) { hi = h; resize(); }
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
     last = now;
     const running = onScreen && !pinned();
@@ -599,7 +643,7 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
     if (frames.length > 90) frames.shift();
     const avg = frames.reduce((a, b) => a + b, 0) / frames.length;
     if (perfEl && frames.length % 20 === 0) perfEl.textContent = `frame ${avg.toFixed(1)} ms · gpu ${gpuMs.toFixed(2)} ms · ${canvas.width}x${canvas.height} · tier ${tier}`;
-    win.__sea = { t: clock, endS: es, alt: altNow, pan, tier, size: [canvas.width, canvas.height], gpuMs, avg, onScreen };
+    win.__sea = { hi, ptr: trail.length, lean, t: clock, endS: es, alt: altNow, pan, tier, size: [canvas.width, canvas.height], gpuMs, avg, onScreen };
     if (running || (onScreen && !due)) raf = requestAnimationFrame(frame);
     else last = 0;
   }
@@ -627,7 +671,7 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
       canvas.style.visibility = v ? '' : 'hidden';
       if (v) { lastKey = ''; kick(); }
     },
-    update: kick,
+    update() { lastKey = ''; kick(); },
     relayout() { size(); lastKey = ''; kick(); },
     destroy() {
       dead = true;
@@ -659,7 +703,7 @@ export const SUN_FACTS = {
 
 // ---------------------------------------------------------------- the ending's title
 /** on a fling past it the title stays whole for this long after it was first whole (s), then fades in FADE_S */
-export const TITLE_GRACE_S = 1.7;
+export const TITLE_GRACE_S = 2.0;
 export const TITLE_FADE_S = 0.35;
 /** a pass that carries it out of the window sooner than this after it was first whole is a fling */
 export const TITLE_FAST_S = 0.8;
