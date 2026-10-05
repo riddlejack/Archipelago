@@ -145,6 +145,9 @@ export function buildPainted(): Painted {
   return { ink, cut, air, shell, voids, beyond, roofs, windows, glazing, reveal, hatch, art, shafts, shaftLines, treadsFar, treadsNear, teeth, teethFill };
 }
 
+/** A box of the drawing (metres) in which the far wall's lines are left out, fading over `feather` round it. */
+export interface Quiet { x0: number; y0: number; x1: number; y1: number; feather: number }
+
 /** A small repeatable noise for the sky's cloud. */
 const hash = (i: number) => {
   const s = Math.sin(i * 127.1 + 311.7) * 43758.5453;
@@ -155,7 +158,7 @@ const hash = (i: number) => {
  * Paint the section. `ctx` is already transformed so that metres (x east of the axis, y up) land on the page; `px` is
  * one CSS pixel in metres. `yLo`, `yHi`: the heights this strip covers (for the sky's cloud, drawn only where seen).
  */
-export function paintSection(ctx: CanvasRenderingContext2D, P: Painted, px: number, xLo: number, xHi: number, yLo: number, yHi: number, yBot: number, yTop: number) {
+export function paintSection(ctx: CanvasRenderingContext2D, P: Painted, px: number, xLo: number, xHi: number, yLo: number, yHi: number, yBot: number, yTop: number, quiets: Quiet[] = []) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   // the sky at noon on 14 April 2025: a full overcast (his two frames from the top show it), kept low in the drawing's
@@ -220,11 +223,20 @@ export function paintSection(ctx: CanvasRenderingContext2D, P: Painted, px: numb
   const day = ctx.createLinearGradient(0, 61.2, 0, 66.5);
   day.addColorStop(0, 'rgb(214 216 210)');
   day.addColorStop(1, 'rgb(158 166 172)');
+  // (no far window is lit inside a quiet box: the rail's words stand there, and daylight would put them out)
+  ctx.save();
+  if (quiets.length) {
+    const keep = new Path2D();
+    keep.rect(xLo - 1, yLo - 1, xHi - xLo + 2, yHi - yLo + 2);
+    for (const q of quiets) keep.rect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0);
+    ctx.clip(keep, 'evenodd');
+  }
   ctx.fillStyle = day;
   ctx.fill(P.windows);
   ctx.strokeStyle = 'rgb(60 52 44 / 0.9)';
   ctx.lineWidth = 1.6 * px;
   ctx.stroke(P.glazing);
+  ctx.restore();
   ctx.fillStyle = 'rgb(11 7 5)';
   ctx.fill(P.voids);
   for (const s of [1, -1]) {
@@ -235,19 +247,51 @@ export function paintSection(ctx: CanvasRenderingContext2D, P: Painted, px: numb
     ctx.fillRect(s > 0 ? 21.7 : -24.7, 60.4, 3.0, 6.6);
   }
   // line: the elevation beyond, three weights. The gold catches more where the light is.
-  const orn = ctx.createRadialGradient(-4, 78, 4, 0, 78, 50);
-  orn.addColorStop(0, `rgb(${GOLD} / 0.95)`);
-  orn.addColorStop(0.45, `rgb(${GOLD} / 0.62)`);
-  orn.addColorStop(1, `rgb(${GOLD} / 0.42)`);
-  ctx.strokeStyle = orn;
-  ctx.lineWidth = 0.7 * px;
-  ctx.stroke(P.ink.d.orn);
-  ctx.strokeStyle = `rgb(${IVORY} / 0.4)`;
-  ctx.lineWidth = 0.75 * px;
-  ctx.stroke(P.ink.d.fine);
-  ctx.strokeStyle = `rgb(${IVORY} / 0.72)`;
-  ctx.lineWidth = 1.05 * px;
-  ctx.stroke(P.ink.d.elev);
+  const farLines = (c: CanvasRenderingContext2D) => {
+    const orn = c.createRadialGradient(-4, 78, 4, 0, 78, 50);
+    orn.addColorStop(0, `rgb(${GOLD} / 0.95)`);
+    orn.addColorStop(0.45, `rgb(${GOLD} / 0.62)`);
+    orn.addColorStop(1, `rgb(${GOLD} / 0.42)`);
+    c.strokeStyle = orn;
+    c.lineWidth = 0.7 * px;
+    c.stroke(P.ink.d.orn);
+    c.strokeStyle = `rgb(${IVORY} / 0.4)`;
+    c.lineWidth = 0.75 * px;
+    c.stroke(P.ink.d.fine);
+    c.strokeStyle = `rgb(${IVORY} / 0.72)`;
+    c.lineWidth = 1.05 * px;
+    c.stroke(P.ink.d.elev);
+  };
+  const here = quiets.filter((q) => q.x1 + q.feather > xLo && q.x0 - q.feather < xHi && q.y1 + q.feather > yLo && q.y0 - q.feather < yHi);
+  if (here.length) {
+    // where words stand on the far wall its lines are left out, fading over `feather`: drawn on a sheet of their own,
+    // rubbed out there with a soft-edged shape, and laid on the tone (nothing is put behind the words)
+    const cv = document.createElement('canvas');
+    cv.width = ctx.canvas.width;
+    cv.height = ctx.canvas.height;
+    const c = cv.getContext('2d')!;
+    c.setTransform(ctx.getTransform());
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    farLines(c);
+    c.globalCompositeOperation = 'destination-out';
+    // nested boxes, each rubbing a little more: full inside the words' box, nothing at the feather's edge
+    const N = 12;
+    for (const quiet of here) {
+      for (let i = 0; i < N; i++) {
+        const g = (quiet.feather * (N - 1 - i)) / (N - 1);
+        c.fillStyle = `rgba(0,0,0,${i === N - 1 ? 1 : 0.22})`;
+        c.beginPath();
+        c.roundRect(quiet.x0 - g, quiet.y0 - g, quiet.x1 - quiet.x0 + 2 * g, quiet.y1 - quiet.y0 + 2 * g, g);
+        c.fill();
+      }
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(cv, 0, 0);
+    ctx.restore();
+    cv.width = 0;
+  } else farLines(ctx);
   // the cut: stone in tone, hatched, the heaviest line, its weight a little uneven as a pen's is
   ctx.fillStyle = 'rgb(70 56 43)';
   ctx.fill(P.cut);

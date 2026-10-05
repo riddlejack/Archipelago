@@ -1147,7 +1147,8 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
  *                with them, so the two cannot disagree)
  *   1.2 to 1.38  the last of the square goes under the dark (the palms' ground lets go: FOOT_FADE in _palms.ts);
  *                until then this scene's clock waits, so only one of the two is moving
- *   1.4 to 2.2   the shafts come on through the dust one after another, each with the light it throws back on the gold
+ *   0.78 to 1.15 the first shaft comes on behind the jamb, so one shaft and its dust stand in the dark as the door is passed
+ *   1.4 to 2.2   the other shafts come on through the dust one after another, each with the light it throws back on the gold
  *   1.55 to 2.13 the title, on the dark of the drum's wall under the windows
  *   to the end   the scene alone
  */
@@ -1322,8 +1323,11 @@ export function shaftsGround(ctx: LightContext): LightHandle {
     extent: () => ({ top: geo.gapTop - (1 - S_JAMB[0]) * geo.vh, bottom: Math.min(geo.bottom, geo.outTop + (OUT_FADE[1] - 1) * geo.vh) }),
     rail: () => geo.rail,
     mask: () => column,
-    arrive: () => clamp01((screens() - S_LIGHT[0]) / (S_LIGHT[1] - S_LIGHT[0])),
-    hold: () => screens() < S_INSIDE[1],
+    // the first shaft is already on, with its dust, by the time the door's edge has crossed (it comes on behind the
+    // jamb from 0.78 to 1.15 screens); the rest follow one after another as before
+    arrive: () => Math.max(clamp01((screens() - S_LIGHT[0]) / (S_LIGHT[1] - S_LIGHT[0])), 0.34 * clamp01((screens() - 0.78) / 0.37)),
+    // (and while the climb's section is the scene that moves, laid over this one: _climb.ts sets the attribute)
+    hold: () => screens() < S_INSIDE[1] || ctx.room.hasAttribute('data-hc-climb'),
     clip: false,
   });
   (window as unknown as { __shafts: ShaftsHandle }).__shafts = h;
