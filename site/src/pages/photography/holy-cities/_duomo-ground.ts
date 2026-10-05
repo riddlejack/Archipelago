@@ -56,6 +56,16 @@ export function skyCss(cam: Cam, top = 0): string {
  * The picture comes round at its right edge, so that it can drift and return.
  */
 export function cloudTexture(w: number, h: number, seed: number): HTMLCanvasElement {
+  const t = cloudTextureInParts(w, h, seed);
+  t.rows(h);
+  return t.canvas();
+}
+/**
+ * The same picture made a few rows at a time (it is about 200 ms of work in one piece, which was one long frame as
+ * the passage came near): rows(n) makes up to n more rows and says whether any are left; canvas() finishes what is
+ * left and gives the picture.
+ */
+export function cloudTextureInParts(w: number, h: number, seed: number): { rows(n: number): boolean; canvas(): HTMLCanvasElement } {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -63,7 +73,8 @@ export function cloudTexture(w: number, h: number, seed: number): HTMLCanvasElem
   const img = ctx.createImageData(w, h);
   const d = img.data;
   const PX = 5;
-  for (let y = 0; y < h; y++) {
+  let at = 0;
+  const row = (y: number) => {
     const v = (y / h) * 2.6;
     // none at the very top (a clean edge would show), thinning into the haze at the foot
     const fade = smooth(0, 0.12, y / h) * (1 - smooth(0.72, 1, y / h));
@@ -83,9 +94,19 @@ export function cloudTexture(w: number, h: number, seed: number): HTMLCanvasElem
       d[i + 2] = 246;
       d[i + 3] = Math.round(a * 255);
     }
-  }
-  ctx.putImageData(img, 0, 0);
-  return c;
+  };
+  const rows = (n: number) => {
+    for (const end = Math.min(h, at + n); at < end; at++) row(at);
+    return at < h;
+  };
+  return {
+    rows,
+    canvas() {
+      rows(h);
+      ctx.putImageData(img, 0, 0);
+      return c;
+    },
+  };
 }
 
 /** The shadows of that cloud on the dome: a few broad soft shapes, a picture that comes round at every edge. */

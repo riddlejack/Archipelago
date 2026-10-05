@@ -124,6 +124,14 @@ const WASH = 0.75;
 
 const BUDGET_PX = 2.5e6;
 const SETTLE_MS = 140;
+/**
+ * While the page moves the stone is drawn again at most this often (ms): the quick pass is a whole window of the
+ * stone's shader, and at sixty a second it kept the graphics card busy for the whole of every frame of a scroll
+ * through the Wall (trace.mjs, y 10600 to 17400: GPU busy 2917 ms of 2893). The page and its photographs still move
+ * at the screen's rate; what follows them at thirty a second is the stone's slow walk sideways and its calm beside
+ * the rows. At rest nothing differs: the last place is always drawn, and then the sharp pass.
+ */
+const QUICK_MS = 30;
 const TIER_SCALE = [1, 0.86, 0.72, 0.6, 1];
 const RAD = Math.PI / 180;
 
@@ -493,6 +501,10 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
   let destroyed = false;
   let changedAt = 0;
   let sharpNext = -1; // the next strip to draw; -1: none wanted
+  let quickAt = -1e9; // when the stone was last drawn (QUICK_MS), and where the page stood
+  let quickY = -1;
+  let stonePending = false; // the stone's newest place has not been drawn yet
+  let everDrawn = false;
   let sharpShown = false;
   let plantKey = '';
   let plantAt = 0;
@@ -803,9 +815,17 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
     topNow = top;
     const r3 = (n: number) => Math.round(n * 1000) / 1000;
     const key = [W, H, pxQ, pxS, loaded, r3(p * 4), top.toFixed(5), lift.toFixed(3), originX.toFixed(2), sunNow.map(r3), Math.round(pool.x), Math.round(pool.y), r3(pool.k), cA.map(Math.round), cB.map(Math.round), Math.round(doorX), r3(wash)].join(',');
-    if (key !== stoneKey) {
+    stonePending = false;
+    if (key !== stoneKey && stoneKey !== '' && now - quickAt < QUICK_MS && now >= quickAt && window.scrollY !== quickY) {
+      // the page is moving, and the stone was drawn a moment ago: this place waits a frame (the loop comes back for
+      // it). The pointer's pool and the sun's easing with the page at rest are drawn every frame, as before.
+      stonePending = true;
+      changedAt = now;
+    } else if (key !== stoneKey) {
       stoneKey = key;
       changedAt = now;
+      quickAt = now;
+      quickY = window.scrollY;
       const day = opts.day?.() ?? [0.89, 0.85, 0.78];
       gl!.uniform2f(U('uView'), W, H);
       gl!.uniform1f(U('uP'), p);
@@ -822,16 +842,19 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
       gl!.uniform2f(U('uTex'), texM, texLod);
       gl!.uniform1f(U('uWash'), wash);
       gl!.uniform3f(U('uDay'), day[0], day[1], day[2]);
-      if (dual && still) {
-        // the still frame: sharp at once
+      if (dual && still && !everDrawn) {
+        // the still frame as the page opens on it: sharp at once
         for (let i = 0; i < strips.length; i++) drawStrip(i);
         sharpNext = -1;
         if (!sharpShown) { sharpBox.style.visibility = 'visible'; sharpShown = true; }
       } else {
+        // (the still frame too, once the page moves: four strips of the stone's shader for every scroll event was
+        // the dearest path of all, on the machines least able to pay for it; it comes sharp when the page rests)
         drawQuick();
         if (sharpShown) { sharpBox.style.visibility = 'hidden'; sharpShown = false; }
         sharpNext = dual ? 0 : -1;
       }
+      everDrawn = true;
     } else if (sharpNext >= 0 && now - changedAt > SETTLE_MS) {
       // still for a moment: the sharp pass, a strip a frame
       drawStrip(sharpNext++);
@@ -853,7 +876,8 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
     raf = 0;
     if (!wanted()) { last = 0; return; }
     draw(now);
-    if (!still) raf = requestAnimationFrame(loop);
+    // (a still frame has no loop of its own: it comes back only for a place not drawn yet and for the sharp pass)
+    if (!still || stonePending || sharpNext >= 0) raf = requestAnimationFrame(loop);
   }
   const kick = () => {
     if (!raf && wanted()) raf = requestAnimationFrame(loop);
@@ -890,7 +914,7 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
 
   return {
     canvas: quick,
-    render: () => { stoneKey = ''; plantKey = ''; if (still) draw(performance.now()); else kick(); },
+    render: () => { stoneKey = ''; plantKey = ''; if (still) { draw(performance.now()); kick(); } else kick(); },
     state: () => ({
       megapixels: [(quick.width * quick.height) / 1e6, ...strips.map((s) => (s.c.width * s.c.height) / 1e6), (dustC.width * dustC.height) / 1e6],
       pxPerCss: sharpShown ? pxS : pxQ,

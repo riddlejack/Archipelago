@@ -122,9 +122,9 @@
 import { governor } from '../../../components/room/governor';
 import { sunPosition } from './_sun';
 import { camera, domeBox, domeSpan, drawDome, drawLit, galleryPoint, oculusFoot, railing, ribPaths, sidesInSun, sunVector, project, EYE, RANGE, SPRING, PLATFORM, DRUM_FOOT, LANTERN_TOP, TOWER_AT, TOWER_H, type Cam, type Scene, type V3 } from './_duomo-model';
-import { cloudTexture, drawHorizon, drawWall, shadowTexture, skyCss, SHADOW_MUL, type Hole } from './_duomo-ground';
+import { cloudTextureInParts, drawHorizon, drawWall, shadowTexture, skyCss, SHADOW_MUL, type Hole } from './_duomo-ground';
 import type { LightContext, LightHandle } from './_light';
-import { announce } from './_titles';
+import { announce, lite } from './_titles';
 
 /** The track's length in screens: the first photograph's top meets the window's foot at this s. */
 export const DUOMO_SCREENS = 5;
@@ -268,7 +268,7 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
   const pinP = q.has('p') ? clamp(Number(q.get('p'))) : null;
   const pinT = q.has('t') ? Number(q.get('t')) : null;
   const pinPhoto = q.get('photo');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || lite(); // a phone: the still
   const hovers = matchMedia('(hover: hover)').matches;
   const gov = governor();
   const G = DUOMO_SCREENS;
@@ -311,6 +311,27 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
   let boxA: Box = { left: 0, top: 0, right: 0, bottom: 0 };
   let cloudA: HTMLDivElement | null = null, cloudB: HTMLDivElement | null = null;
   let cloudW = 1, cloudUrl = '';
+  // The cloud's picture is made ahead of the passage, a few rows at a time while the page is idle, and encoded off
+  // the main thread: made in one piece as the passage came near it was a frame of about 230 ms (scrollprof, first
+  // pass, y 39600).
+  const cloudParts = cloudTextureInParts(1280, 480, 3);
+  let cloudAhead = false;
+  const idle = (fn: () => void): void => {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: 2000 });
+    else setTimeout(fn, 60);
+  };
+  const cloudStep = () => {
+    if (cloudAhead) return;
+    const until = performance.now() + 4;
+    let more = true;
+    while (more && performance.now() < until) more = cloudParts.rows(4);
+    if (more) { idle(cloudStep); return; }
+    cloudAhead = true;
+    cloudParts.canvas().toBlob((b) => {
+      if (b && !cloudUrl) cloudUrl = URL.createObjectURL(b);
+    }, 'image/png');
+  };
+  window.setTimeout(() => idle(cloudStep), 1500);
   let lines: SVGSVGElement | null = null, linePaths: SVGPathElement[] = [];
   let flat: HTMLCanvasElement | null = null, detail: Strips | null = null;
   let shade: HTMLCanvasElement | null = null, litMask: HTMLCanvasElement | null = null, shadeTex: HTMLCanvasElement | null = null;
@@ -391,7 +412,9 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
     rail = W < 900 ? 0 : (opts.rail?.() ?? clamp(0.15 * W, 240, 300));
     const sceneW = W - rail;
     const span = domeSpan(), up = (LANTERN_TOP - EYE[2]) / RANGE, down = oculusFoot();
-    const pad = 0.035 * H, foot = 0.012 * H;
+    // (a phone: the dome fills the window's width and there is no sky beside the lantern for the title, so the sky is
+    // kept above it: the cross stands 46% of the way down the window, the title on the sky over it)
+    const pad = (W < 700 ? 0.46 : 0.035) * H, foot = 0.012 * H;
     let f = (DUOMO_SHARE * sceneW) / span;
     if (pad + f * (up + down) + foot < 1.04 * H) f = (1.04 * H - pad - foot) / (up + down);
     share = (f * span) / sceneW;
@@ -408,8 +431,9 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
     el('div', view, `position:absolute;left:${xL}px;top:0;width:${xR - xL}px;height:${PH}px;background:${skyCss(camA)};`);
     // the cloud: a picture made once, laid twice over and drifting
     if (!cloudUrl) {
-      const tex = cloudTexture(1280, 480, 3);
-      cloudUrl = tex.toDataURL('image/png');
+      // (not made ahead in time, the page having been opened here or jumped here: all at once)
+      cloudAhead = true;
+      cloudUrl = cloudParts.canvas().toDataURL('image/png');
     }
     const cloudH = Math.max(120, Math.round(hy - 0.02 * f));
     cloudW = Math.round(Math.max(2.2 * W, cloudH * 3.4));
