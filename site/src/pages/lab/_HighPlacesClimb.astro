@@ -14,6 +14,10 @@
 // screen: the top of the climb, still, with its title; the dusk has no band there.
 //
 // A page that lays a rail over the scene's left edge moves the titles with --climb-left.
+// A page that runs the band on past its own stretch (setRest in _high-places-climb.ts; never on the lab page)
+// gets the stage held through that run as a still backdrop: --climb-rest is the run's length, --climb-settle
+// (0..1, from the scroll) how far the backdrop has quietened, --climb-veil (the page's) how dark the veil over
+// it is at the end, --climb-veil-colour its colour. With none of them set the band is as it was.
 // The words are drafts for Jack (first person, facts from the records); pass others as props.
 interface Props {
   id?: string;
@@ -25,6 +29,8 @@ interface Props {
   duskLines?: string[];
   /** the dusk's length in screens */
   dusk?: number;
+  /** a draft mark under each title's lines: small capitals in the title's own ink, nothing behind it (off by default) */
+  draft?: boolean;
 }
 const {
   id,
@@ -37,6 +43,7 @@ const {
   duskName = 'Dusk, 27 April',
   duskLines = ['The sky darkens by the sun’s real depth below the horizon over Hallstatt that evening. The ridge is the real one.'],
   dusk = 1.2,
+  draft = false,
 } = Astro.props;
 ---
 
@@ -46,10 +53,12 @@ const {
     <div class="climb__dusk-title" data-dusk-title data-announce data-on="1">
       <h2 class="climb__dusk-name">{duskName}</h2>
       {duskLines.map((line) => <p class="climb__say">{line}</p>)}
+      {draft && <p class="climb__draft" data-draft-badge>Draft words</p>}
     </div>
     <div class="climb__title" data-climb-title data-announce data-on="0">
       <h2 class="climb__name" id="climb-name">{name}</h2>
       {lines.map((line) => <p class="climb__say">{line}</p>)}
+      {draft && <p class="climb__draft" data-draft-badge>Draft words</p>}
     </div>
     <p class="climb__read" data-climb-read aria-hidden="true">2,770 ft · 00:42 CEST</p>
     <div class="climb__stars" aria-hidden="true">
@@ -69,8 +78,10 @@ const {
     --climb-ink: #fff;
     --dusk-ink: #fff;
     position: relative;
-    height: calc((var(--dusk-screens) + var(--climb-screens)) * 100vh);
-    height: calc((var(--dusk-screens) + var(--climb-screens)) * 100svh);
+    height: calc((var(--dusk-screens) + var(--climb-screens)) * 100vh + var(--climb-rest, 0px));
+    height: calc((var(--dusk-screens) + var(--climb-screens)) * 100svh + var(--climb-rest, 0px));
+    /* (a run past the band's own stretch lies under what follows it on the page) */
+    margin-bottom: calc(-1 * var(--climb-rest, 0px));
     /* the night at the top, until the canvas has drawn: never an empty screen */
     background: #0f1320;
   }
@@ -165,6 +176,12 @@ const {
   .climb__say + .climb__say {
     margin-top: 0.6em;
   }
+  .climb__draft {
+    margin: 12px 0 0;
+    font: 600 10.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
   /* low at the right: the staircase and its lit treads have the lower left */
   .climb__read {
     position: absolute;
@@ -199,8 +216,8 @@ const {
   }
   /* No WebGL: the night's ground with the climb's title; the dusk has no band. */
   .climb[data-climb='none'] {
-    height: calc(var(--climb-screens) * 100vh);
-    height: calc(var(--climb-screens) * 100svh);
+    height: calc(var(--climb-screens) * 100vh + var(--climb-rest, 0px));
+    height: calc(var(--climb-screens) * 100svh + var(--climb-rest, 0px));
   }
   .climb[data-climb='none'] .climb__dusk,
   .climb[data-climb='none'] .climb__dusk-title {
@@ -209,15 +226,39 @@ const {
   .climb[data-climb='none'] .climb__night {
     top: 0;
   }
+  /* The stage as a still backdrop (a page that runs the band on): a veil over the picture, by the scroll, and
+     the scene's own type away. */
+  .climb[data-climb-backdrop] .climb__stage::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--climb-veil-colour, #05070f);
+    opacity: calc(var(--climb-veil, 0) * var(--climb-settle, 0));
+    pointer-events: none;
+  }
+  .climb[data-climb-rest] .climb__stage :is(.climb__title, .climb__dusk-title, .climb__read, .climb__stars) {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 400ms ease, visibility 0s linear 400ms;
+  }
   /* Still: one screen, the top of the climb with its title. */
   @media (prefers-reduced-motion: reduce), (max-width: 959px) {
     .climb {
-      height: 100vh;
-      height: 100svh;
+      height: calc(100vh + var(--climb-rest, 0px));
+      height: calc(100svh + var(--climb-rest, 0px));
       min-height: 420px;
     }
     .climb__stage {
       position: relative;
+    }
+    /* (the still held as the backdrop: its title and reading go with the scroll, as the veil comes) */
+    .climb[data-climb-backdrop] .climb__stage {
+      position: sticky;
+    }
+    .climb[data-climb-rest] .climb__stage :is(.climb__title, .climb__read) {
+      opacity: calc(1 - var(--climb-settle, 0));
+      visibility: visible;
+      transition: none;
     }
     .climb__dusk,
     .climb__dusk-title {
