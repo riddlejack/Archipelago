@@ -2,8 +2,10 @@
 // Lab: the Sand to sea room's living sea, alone: the ground of the Mallorca and Cinque Terre acts, the lighthouse's
 // beam at night, and the room's ending. Half a screen of the greening's flat foot (SEA_DEEP), then the sea with grey
 // rectangles standing for the photographs (rows of the room's column), then the ending's one clear screen.
+// The pointer leaves a wake on the water and a click drops a stone (components/room/water-sim.ts); the rectangles are
+// walls to it. The links at the top right go to the day sea, the lighthouse's night, the evening and the sunset.
 // Debug: ?stage=<0..1> scrolls to that point of the sea; ?t=<s> pins the clock; ?sun=<degrees> the ending's sun;
-// ?beam=<0..1> the beam's turn; ?tier=<0..4>; ?still; ?perf.
+// ?beam=<0..1> the beam's turn; ?tier=<0..4>; ?still; ?perf; ?debug=3 (the simulated slope alone) / 4 (its height).
 import { SEA_DEEP, SEA_FOOT, INK_LIGHT, WORDS } from './_sand-to-sea-sea';
 const rows = {
   mallorca: [[1], [3], [3], [4], [4]],
@@ -57,6 +59,9 @@ const rows = {
       .title__back { font: 400 17px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; color: inherit; text-underline-offset: 4px; opacity: 0; transition: opacity 1.6s ease; pointer-events: none; }
       .title__back.is-on { opacity: 1; pointer-events: auto; }
       .after { position: relative; height: 40vh; background: var(--foot); padding: 24px 24px 24px calc(var(--rail) + 24px); box-sizing: border-box; color: #8fb0d0; }
+      .go { position: fixed; z-index: 6; top: 10px; right: 12px; display: flex; gap: 14px; align-items: baseline; padding: 6px 12px; font: 500 12px/1.4 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.03em; color: #fff; background: rgba(0, 0, 0, 0.42); border-radius: 4px; }
+      .go a { color: inherit; text-underline-offset: 3px; }
+      .go span { opacity: 0.75; }
       .draft { position: fixed; z-index: 5; left: 8px; bottom: 8px; padding: 3px 8px; font: 600 11px/1.3 ui-sans-serif, system-ui, sans-serif; color: #5a3c00; background: #ffd88a; border-radius: 3px; }
       @media (max-width: 959px) {
         body { --rail: 0px; }
@@ -107,6 +112,13 @@ const rows = {
     </section>
     <div class="after" data-after>The colophon would follow, on the sea's foot colour.</div>
     <p class="draft">Draft words</p>
+    <nav class="go" aria-label="Stretches of the sea">
+      <span>Move the pointer over the water; click to drop a stone.</span>
+      <a href="#" data-go="mallorca">Day</a>
+      <a href="#" data-go="lighthouse">Lighthouse</a>
+      <a href="#" data-go="cinque">Evening</a>
+      <a href="#" data-go="ending">Sunset</a>
+    </nav>
     <script>
       import { mountSea, mountSeaTitle, WORDS, type SeaLayout, type SeaKind } from './_sand-to-sea-sea';
       const sea = document.querySelector<HTMLElement>('.sea')!;
@@ -172,6 +184,17 @@ const rows = {
       document.fonts?.ready.then(() => { measure(); s.relayout(); });
       new IntersectionObserver(([e]) => s.setVisible(e.isIntersecting), { rootMargin: '2px 0px' }).observe(sea);
       mountSeaTitle(title, () => ({ top: headTop - scrollY, height: headH }), matchMedia('(prefers-reduced-motion: reduce)').matches);
+      // the links: to a place in each stretch with open water and photographs' edges both in the window
+      const GO: Record<string, number> = { mallorca: 0.47, lighthouse: 0.3, cinque: 0.2, ending: 1 };
+      for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-go]')) {
+        a.addEventListener('click', (e) => {
+          e.preventDefault();
+          const r = lay.regimes.find((g) => g.kind === a.dataset.go);
+          if (!r) return;
+          const y = a.dataset.go === 'ending' ? r.to - innerHeight : r.from + GO[a.dataset.go!] * (r.to - r.from) - innerHeight / 2;
+          scrollTo({ top: pageTop + y, behavior: 'instant' });
+        });
+      }
       (window as unknown as { __lab: unknown }).__lab = { s, pageTop: () => pageTop, layout: () => lay };
     </script>
   </body>

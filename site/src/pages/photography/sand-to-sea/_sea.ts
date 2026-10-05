@@ -6,7 +6,8 @@
 // ending settles to (the foot's colour now while the sun goes down, then the blue hour's), a plain layer here.
 // The rail's caption slot: the replayed wind while the window is on the Mallorca water and the sun's height in the
 // ending, while no photograph is named there. The ending's title is held for its reading time after a fling, and
-// "Back to the lighthouse" comes up at the blue hour.
+// "Back to the lighthouse" comes up at the blue hour. The pointer leaves a wake on the water and a click drops a stone
+// (components/room/water-sim.ts); the photographs' boxes are its walls.
 // Pixel ratio: see RATIO. Reduced motion, phones and the governor's last tier: still water in each stretch's colours,
 // the ending a still at a low sun. Nothing is drawn while the sea is off screen or the page is hidden.
 // Debug: ?sea=off, ?t=<s> pins the clock (and the ending's), ?sun=<degrees>, ?beam=<0..1>, ?seapx=<ratio>, ?tier=,

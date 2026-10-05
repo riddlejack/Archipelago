@@ -17,9 +17,17 @@
 // The page is laid out with west at the top and north to the right (the way you face to watch the sun set over the
 // sea), so the wind (from 285 degrees) runs the swell down the page and the sun's road runs up it.
 //
-// Everything is one fragment shader (_sand-to-sea-sea-glsl.ts) computing each pixel from (where, when). What changes
-// down the page is a small table of states (the colours, the sun, the night) built here from the regimes; the same
-// table answers seaGroundAt() for the rail's ink.
+// The sea is one fragment shader (_sand-to-sea-sea-glsl.ts) computing each pixel from (where, when): a sum of plain
+// waves travelling downwind, each at the speed deep water gives its length. What changes down the page is a small
+// table of states (the colours, the sun, the night) built here from the regimes; the same table answers
+// seaGroundAt() for the rail's ink. It is one sea from the window's left edge to its right, the rail included: the
+// same waves and the same light everywhere; behind words only its brightest things are held down.
+//
+// What the visitor does to it is simulated (components/room/water-sim.ts, shared with other rooms' water): the
+// pointer's path presses a furrow into a height field and a click drops a stone; the disturbance spreads as real
+// ripples do (long waves outrunning short ones), comes back off the photographs' edges, stays where it is on the page
+// while the page scrolls, and its slope is added to the sea's own before anything is lit. SEA_WATER and the two
+// lines under it are this room's tuning.
 //
 // API:
 //   const sea = mountSea(hostEl, {
@@ -27,7 +35,7 @@
 //     layout: () => SeaLayout,           // length, regimes, rail, photographs and the title's box (read on relayout)
 //     anchored?: number,                 // hostEl is the sea's own box: the canvas rides the page inside it, reaching
 //                                        // this share of a screen past the window; without it hostEl is a fixed layer
-//     pointer?: boolean,                 // rings under the pointer; the ending's road leans to it
+//     pointer?: boolean,                 // the pointer leaves a wake on the water, a click drops a stone (water-sim.ts)
 //     govern?: boolean, reducedMotion?: boolean,
 //     onFrame?: (r: SeaReadout) => void, // the replayed hour's wind, the ending's sun, the foot's colour now
 //   });
@@ -39,16 +47,18 @@
 // The governor steps it down: 0.75, 0.5, 0.5 at 30 fps, then a still frame.
 //
 // Debug: ?stage=<0..1> (the lab page scrolls there), ?t=<s> pins the clock (and the ending's), ?sun=<degrees> pins
-// the ending's sun, ?beam=<0..1> pins the beam's turn, ?tier=<0..4>, ?still, ?perf, ?debug=1 (flat) / 2 (slopes).
+// the ending's sun, ?beam=<0..1> pins the beam's turn, ?tier=<0..4>, ?still, ?perf, ?debug=1 (flat) / 2 (slopes) /
+// 3 (the simulated water's slope alone) / 4 (its height field, walls dark).
 
-import { VS, FS, LUT_COLS, MAX_RECTS, MAX_CALM, PTR_N } from './_sand-to-sea-sea-glsl';
+import { VS, FS, LUT_COLS, MAX_RECTS, MAX_CALM, WORD_KNEE, WORD_TOP } from './_sand-to-sea-sea-glsl';
+import { createWaterSim, type WaterSim } from '../../components/room/water-sim';
 import record from './_sand-to-sea-sea-record.json';
 import { governor } from '../../components/room/governor';
 
 // ---------------------------------------------------------------- the words (drafts until Jack approves them)
 export const WORDS = {
   title: 'The last sunset',
-  line: 'Monterosso, 11 April 2025. Drawn in JavaScript: the sea from above, lit by where the sun was that evening.',
+  line: 'Monterosso, 11 April 2025.',
   back: 'Back to the lighthouse',
   /** the Mallorca readout: the replayed hour's wind */
   wind: (hour: number, mph: number, from: number, gust: number) => `Cap de Formentor, 6 April 2025, ${fmtHour(hour)}: wind ${Math.round(mph)} mph from the ${compass(from)}, gusts ${Math.round(gust)} (modelled)`,
@@ -257,15 +267,13 @@ function stateAt(y: number, lay: SeaLayout): State {
   }
   return out ?? DAY;
 }
-const RAIL_LMAX = 0.105;
-/** the mean ground under the rail for a state (what the shader does there: deeper water, the bright things calmed) */
+/** the mean ground under the rail for a state: the open water's mean (the sea is one sea), with what the shader
+ *  does behind words (its brightest things held down: the knee) and a margin for the lit faces and the light's loom,
+ *  so the ink chosen from this is right on the painted water at its lightest */
 function railGround(s: State): RGB {
-  const c = s.deep.map((v, i) => (v + (s.light[i] - v) * 0.3) * (1 - s.tintK * 0.25) + s.tint[i] * s.tintK * 0.25) as RGB;
-  // (at night the light's loom and its beams lie on it too: counted at their brightest, so the ink is right when a beam crosses)
   const LOOM: RGB = [0.03, 0.045, 0.07];
-  // (and the lit faces and the glints: the painted water behind a line of the rail measures about 1.4 of the body's mean)
-  const d = c.map((v, i) => ((v * 0.72) * 0.9 + s.sky[i] * 0.06) * 1.4 + LOOM[i] * s.beam) as RGB;
-  const l = lum(d), lc = RAIL_LMAX * (1 - Math.exp(-l / RAIL_LMAX));
+  const d = meanGround(s).map((v, i) => v * 1.25 + LOOM[i] * s.beam) as RGB;
+  const l = lum(d), lc = l <= WORD_KNEE ? l : WORD_KNEE + (WORD_TOP - WORD_KNEE) * (1 - Math.exp(-(l - WORD_KNEE) / (WORD_TOP - WORD_KNEE)));
   return d.map((v) => (v * lc) / Math.max(l, 1e-5)) as RGB;
 }
 /** the water's mean colour in the open column for a state (what the foot settles to), linear */
@@ -298,6 +306,12 @@ export interface SeaOptions {
   /** canvas px per CSS px behind the photographs (the ending and the lighthouse stretch take the device's, up to 2) */
   ratio?: number;
 }
+/** How the simulated water (components/room/water-sim.ts) is set for this sea: slow and long-lived, a sea seen from
+ *  high up. A 60 px ripple travels at 54 px/s and its group at half that; a stone's rings are still crossing the
+ *  window ten seconds on. */
+export const SEA_WATER = { cell: 5, gravity: 300, damping: 0.1, viscosity: 0.003, radius: 10, rest: 28 };
+/** the pointer's furrow and a stone: radius (px) and depth; and how much of the simulated slope the sea shows */
+const WAKE = { radius: 8, depth: 0.9 }, STONE = { radius: 9, depth: 12 }, SIM_SHOWN = 6;
 export interface SeaHandle {
   setVisible(v: boolean): void;
   update(): void;
@@ -466,29 +480,40 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
       canvas.style.height = `${CH}px`;
     }
     resize();
+    sim?.setObstacles(Lay.photos ?? []);
     ending = Lay.regimes.find((r) => r.kind === 'ending') ?? null;
     lightR = Lay.regimes.find((r) => r.kind === 'lighthouse') ?? null;
     buildLut();
   }
 
-  // ---- the pointer: a short trail of rings, and where it is (the ending's road leans to it)
-  const PTR_S = 2.0;
-  const trail: { x: number; y: number; at: number }[] = [];
-  const ptrData = new Float32Array(PTR_N * 3);
-  let ptrX = NaN, lean = 0, leanTo = 0, leanAt = 0;
-  const onPointer = (e: PointerEvent) => {
-    if (e.pointerType === 'touch' || isStill() || !shown) return;
-    const tg = e.target as Element | null;
-    if (tg?.closest?.('figure, picture, video, [data-room-photo], a, button, summary, details, input, dialog')) return;
+  // ---- the visitor's hand on the water: the pointer's path presses a furrow into the simulated surface (a still
+  // pointer does nothing), a click drops a stone. Not over a photograph or a control.
+  const sim: WaterSim | null = opts.pointer && !reduced ? createWaterSim(gl, SEA_WATER) : null;
+  if (dbg.perf) sim?.measure(true);
+  const BLOCK = 'figure, picture, video, [data-room-photo], a, button, summary, details, input, dialog';
+  let px = NaN, py = NaN, pAt = 0;
+  const seaPoint = (e: PointerEvent): [number, number] | null => {
+    if (!sim || e.pointerType === 'touch' || isStill() || !shown) return null;
+    if ((e.target as Element | null)?.closest?.(BLOCK)) return null;
     const y = e.clientY - opts.getTop();
-    if (y < 0 || y > Lay.length) return;
+    if (y < 0 || y > Lay.length) return null;
+    return [e.clientX, y];
+  };
+  const onPointer = (e: PointerEvent) => {
+    const at = seaPoint(e);
+    if (!at) { px = NaN; return; }
     const now = performance.now();
-    ptrX = e.clientX;
-    leanAt = now;
-    const lastP = trail[trail.length - 1];
-    if (lastP && now - lastP.at < 400 && Math.hypot(e.clientX - lastP.x, y - lastP.y) < 46) { kick(); return; }
-    trail.push({ x: e.clientX, y, at: now });
-    if (trail.length > PTR_N) trail.shift();
+    // (a path is from where the pointer last was on the water, if that was a moment ago)
+    // (a hand through water is never even: each stretch presses a little more or less, so the furrow breaks into
+    // wavelets that cross, and is not a ruled line)
+    if (isFinite(px) && now - pAt < 120) sim!.stroke(px, py, at[0], at[1], WAKE.radius * (0.8 + 0.5 * Math.random()), WAKE.depth * (0.45 + 1.1 * Math.random()));
+    px = at[0]; py = at[1]; pAt = now;
+    kick();
+  };
+  const onDown = (e: PointerEvent) => {
+    const at = seaPoint(e);
+    if (!at || e.button !== 0) return;
+    sim!.drop(at[0], at[1], STONE.radius, STONE.depth);
     kick();
   };
 
@@ -536,9 +561,9 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
     gl!.uniform2f(u('uWind'), d[0], d[1]);
     gl!.uniform1f(u('uWindK'), Math.min(1, w.mph / 20));
     gl!.uniform1f(u('uGust'), Math.min(1, Math.max(0, (w.gust - 15) / 9)));
-    // the road's axis: through the column's middle (a little right of it), leaning to the pointer in the ending
+    // the road's axis: through the column's middle (a little right of it)
     const colMid = Lay.rail + (W - Lay.rail) * 0.56;
-    gl!.uniform2f(u('uRoad'), colMid + lean, ending ? (ending.from + ending.to) / 2 : 0);
+    gl!.uniform2f(u('uRoad'), colMid, ending ? (ending.from + ending.to) / 2 : 0);
     const lamp = Lay.lamp ?? (lightR ? [W + 90, lightR.from - 40] : [W + 90, 0]);
     gl!.uniform2f(u('uLamp'), lamp[0], lamp[1]);
     // the beams turn clockwise on the page; ?beam pins the turn (0..1 of a revolution)
@@ -564,18 +589,12 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
     }
     gl!.uniform4fv(u('uRect[0]'), rectData);
     gl!.uniform1i(u('uRectN'), nr);
-    const nowP = performance.now();
-    let np = 0;
-    for (const s of trail) {
-      const age = (nowP - s.at) / 1000;
-      if (age >= PTR_S) continue;
-      ptrData[np * 3] = s.x; ptrData[np * 3 + 1] = s.y; ptrData[np * 3 + 2] = age;
-      np++;
-    }
-    gl!.uniform3fv(u('uPtr[0]'), ptrData);
-    gl!.uniform1i(u('uPtrN'), np);
+    if (sim) sim.bind(prog, 2);
+    else gl!.uniform4f(u('uSimField'), 0, 0, 1, 0);
+    gl!.uniform1f(u('uSimK'), SIM_SHOWN);
     gl!.uniform1f(u('uDebug'), dbg.debug);
     gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+    if (sim && dbg.debug === 4) { gl!.viewport(0, 0, canvas.width, canvas.height); sim.drawDebug(); }
   }
 
   let shown = true, raf = 0, last = 0, lastDraw = 0, lastKey = '', lastTy = NaN, dead = false;
@@ -613,18 +632,17 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
       else if (endOn && vis <= 0) { endOn = false; endS = 0; }
       else if (endOn && running) endS += dt;
     }
-    // the road leans toward the pointer (eased, never past it), and comes back when the pointer has been still a while
-    const colMid = Lay.rail + (W - Lay.rail) * 0.56;
-    leanTo = isFinite(ptrX) && now - leanAt < 6000 ? Math.max(-0.3 * (W - Lay.rail), Math.min(0.3 * (W - Lay.rail), (ptrX - colMid) * 0.6)) : 0;
-    const leaning = Math.abs(leanTo - lean) > 0.5;
-    if (leaning) lean += (leanTo - lean) * (1 - Math.exp(-dt * 2.2));
-    while (trail.length && now - trail[0].at > PTR_S * 1000) trail.shift();
+    // the simulated water: where the canvas is on the sea now, and a step (nothing while the water is at rest)
+    if (sim) {
+      if (onScreen && !isStill()) { sim.setView(0, pan, W, CH); sim.step(dt); }
+      else if (sim.active) sim.clear();
+    }
     const clock = pinned() ? (dbg.t ?? STILL_T) : t;
     const es = dbg.t != null ? dbg.t : endS;
     const fps = TIERS[Math.min(4, tier)].fps;
     const key = `${pan.toFixed(2)}|${canvas.width}x${canvas.height}`;
     const due = !fps || now - lastDraw >= 1000 / fps - 3;
-    if (onScreen && due && (running || key !== lastKey)) {
+    if (onScreen && due && (running || key !== lastKey || sim?.active)) {
       if (timer && !query) { query = gl!.createQuery(); gl!.beginQuery(timer.TIME_ELAPSED_EXT, query!); }
       render(clock, pan, es);
       lastDraw = now;
@@ -643,9 +661,9 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
     frames.push(dt * 1000);
     if (frames.length > 90) frames.shift();
     const avg = frames.reduce((a, b) => a + b, 0) / frames.length;
-    if (perfEl && frames.length % 20 === 0) perfEl.textContent = `frame ${avg.toFixed(1)} ms · gpu ${gpuMs.toFixed(2)} ms · ${canvas.width}x${canvas.height} · tier ${tier}`;
-    win.__sea = { hi, ptr: trail.length, lean, t: clock, endS: es, alt: altNow, pan, tier, size: [canvas.width, canvas.height], gpuMs, avg, onScreen };
-    if (running || (onScreen && !due)) raf = requestAnimationFrame(frame);
+    if (perfEl && frames.length % 20 === 0) perfEl.textContent = `frame ${avg.toFixed(1)} ms · gpu ${gpuMs.toFixed(2)} ms · sim ${(sim?.gpuMs() ?? 0).toFixed(2)} ms · ${canvas.width}x${canvas.height} · tier ${tier}`;
+    win.__sea = { hi, sim: sim ? { active: sim.active, size: sim.size, gpuMs: sim.gpuMs() } : null, t: clock, endS: es, alt: altNow, pan, tier, size: [canvas.width, canvas.height], gpuMs, avg, onScreen };
+    if (running || (onScreen && (!due || sim?.active))) raf = requestAnimationFrame(frame);
     else last = 0;
   }
   const kick = () => { if (!raf && !dead && shown) raf = requestAnimationFrame(frame); };
@@ -662,7 +680,7 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
   window.addEventListener('scroll', kick, { passive: true });
   window.addEventListener('resize', onResize);
   document.addEventListener('visibilitychange', onVis);
-  if (opts.pointer) window.addEventListener('pointermove', onPointer, { passive: true });
+  if (opts.pointer) { window.addEventListener('pointermove', onPointer, { passive: true }); window.addEventListener('pointerdown', onDown, { passive: true }); }
   size();
   kick();
   return {
@@ -681,6 +699,8 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('pointermove', onPointer);
+      window.removeEventListener('pointerdown', onDown);
+      sim?.destroy();
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       canvas.remove();
       perfEl?.remove();
