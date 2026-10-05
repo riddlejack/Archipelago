@@ -4,6 +4,8 @@
 // section through the terrain where Jack stood, decision 13). No map. The caption of the photograph in view is
 // Room's, below this; it clears while no photograph is on screen (captionClears in _room.ts).
 import { LAYOUT, SLOTS, SUBLINE } from './_room';
+// (the instrument in its place: the section, run by _section.ts)
+import RailSection from './_RailSection.astro';
 
 const parts = LAYOUT.filter((p) => p.name);
 // "Hallstatt · Meteora": each name a link to its first part
@@ -29,7 +31,7 @@ const places = SUBLINE.split(' · ').map((name) => ({ name, href: name === 'Mete
       ))
     }
   </ol>
-  <div class="hp-rail__section" data-slot={SLOTS.section}></div>
+  <div class="hp-rail__section" data-slot={SLOTS.section}><RailSection /></div>
 </div>
 
 <style is:global>

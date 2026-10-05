@@ -15,8 +15,17 @@ import WaterCall from './_WaterCall.astro';
 import StoryClimb from './_StoryClimb.astro';
 import NightLedger from './_NightLedger.astro';
 import MeteoraNote from './_MeteoraNote.astro';
+// Meteora (#meteora): the haze passage in the `mist` slot with the part's styles, and the drawn rock in the `rock`
+// slot (_meteora.ts mounts the two lab pieces; the rail's instrument is _RailSection.astro, run by _section.ts)
+import MeteoraMist from './_MeteoraMist.astro';
+import MeteoraRock from './_MeteoraRock.astro';
 import Rail from './_Rail.astro';
 import Colophon from './_Colophon.astro';
+// The afternoon of 27 April, the dusk and the climb, and the night to the foot of the page (#hallstatt-evening, #climb,
+// #colophon): the afternoon's title in the `evening-passage` slot, the lab's dusk-and-climb band in the `climb` slot
+// (_night.ts lays the afternoon's sky, mounts the band and holds its stage as the night behind what follows)
+import EveningCall from './_EveningCall.astro';
+import Night from './_Night.astro';
 import { FULL_SCREEN, PHOTO, SLOTS, TITLE, highPlacesRoom, roomPhotos } from './_room';
 
 const room = highPlacesRoom();
@@ -38,10 +47,10 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
   <body style={`background:${amb.hex}`}>
     <Room room={room} photos={roomPhotos()}>
       <HoldStill slot={SLOTS.holdStill} />
-      <div slot={SLOTS.mist} class="hp-slot" data-slot={SLOTS.mist}></div>
-      <div slot={SLOTS.rock} class="hp-slot" data-slot={SLOTS.rock}></div>
-      <div slot={SLOTS.eveningPassage} class="hp-slot" data-slot={SLOTS.eveningPassage}></div>
-      <div slot={SLOTS.climb} class="hp-slot" data-slot={SLOTS.climb}></div>
+      <MeteoraMist slot={SLOTS.mist} />
+      <MeteoraRock slot={SLOTS.rock} />
+      <EveningCall slot={SLOTS.eveningPassage} />
+      <Night slot={SLOTS.climb} />
       <StoryLake slot="story-lake" />
       <WaterCall slot="water-call" />
       <MeteoraNote slot="meteora-note" />
@@ -52,6 +61,9 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
     </Room>
     <script>
       import './_lake';
+      import './_meteora';
+      import './_section';
+      import './_night';
     </script>
   </body>
 </html>

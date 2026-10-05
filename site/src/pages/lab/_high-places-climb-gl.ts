@@ -10,6 +10,9 @@
 // No frame buffer but the canvas's own; the fade keeps one texture of the earlier frame while it runs.
 // release() gives the textures and vertex buffers back (the canvas's own store goes when the page shrinks the
 // canvas); acquire() takes them again. The shaders stay compiled.
+// Both set-ups are also to be had a step at a time, for a page that is being scrolled while the scene loads
+// (lazy(), programSteps(), acquireSteps(): the same calls in the same order, with places to stop between them;
+// create() and acquire() run them straight through, as they always did).
 import * as G from './_high-places-climb-glsl';
 
 export type Vec3 = [number, number, number];
@@ -112,6 +115,10 @@ interface Prog {
   u: Record<string, WebGLUniformLocation>;
 }
 
+/** Where a set-up taken a step at a time may stop: anywhere (void), or 'frame' where something large has just been
+ *  handed to the GPU and the next thing should wait for the next frame. */
+export type Step = 'frame' | void;
+
 const NEAR = 2;
 const FAR = 16000;
 
@@ -176,6 +183,8 @@ export class ClimbRenderer {
   private lineData = new Float32Array(14 * 6 * 1024);
   private fadeTex: WebGLTexture | null = null;
   private fadeSize: [number, number] = [0, 0];
+  /** what is worked out from the record once and handed to the GPU again at each acquire */
+  private kept: { cells?: Int16Array; idx: { 1?: Uint32Array; 2?: Uint32Array }; road?: Float32Array } = { idx: {} };
   private toPatch: number[];
   private town: Vec3;
   private townAz: number;
@@ -197,7 +206,14 @@ export class ClimbRenderer {
     }
   }
 
-  private constructor(gl: WebGL2RenderingContext, private assets: Assets) {
+  /** The renderer with nothing compiled and nothing taken yet (`released`): run programSteps() to its end, then
+   *  acquireSteps(), a step at a time. */
+  static lazy(canvas: HTMLCanvasElement, assets: Assets): ClimbRenderer | null {
+    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, depth: true, stencil: true, premultipliedAlpha: false, powerPreference: 'high-performance' });
+    return gl ? new ClimbRenderer(gl, assets, true) : null;
+  }
+
+  private constructor(gl: WebGL2RenderingContext, private assets: Assets, lazy = false) {
     this.gl = gl;
     const rec = assets.record;
     // (east, north, up) to the Milky Way patch's frame is the patch's matrix times the horizon matrix's transpose
@@ -219,6 +235,10 @@ export class ClimbRenderer {
     this.town = [sx / Math.max(1, n), sy / Math.max(1, n), rec.lake.level_m + 30];
     const mid = rec.track.points[Math.floor(rec.track.points.length / 2)];
     this.townAz = Math.atan2(this.town[0] - mid[0], this.town[1] - mid[1]);
+    if (lazy) {
+      this.released = true;
+      return;
+    }
     this.programs();
     this.buffers();
   }
@@ -265,17 +285,33 @@ export class ClimbRenderer {
   }
 
   private programs(): void {
+    const it = this.programSteps();
+    while (!it.next().done);
+  }
+  /** The shaders, one program a step. */
+  *programSteps(): Generator<Step, void, void> {
     this.sky = this.prog(G.SKY_VERT, G.SKY_FRAG);
+    yield;
     this.star = this.prog(G.STAR_VERT, G.STAR_FRAG);
+    yield;
     this.faint = this.prog(G.FAINT_VERT, G.FAINT_FRAG);
+    yield;
     this.land = this.prog(G.LAND_VERT, G.LAND_FRAG);
+    yield;
     this.lake = this.prog(G.LAKE_VERT, G.LAKE_FRAG);
+    yield;
     this.tree = this.prog(G.TREE_VERT, G.TREE_FRAG);
+    yield;
     this.lamp = this.prog(G.LAMP_VERT, G.LAMP_FRAG);
+    yield;
     this.road = this.prog(G.ROAD_VERT, G.ROAD_FRAG);
+    yield;
     this.line = this.prog(G.LINE_VERT, G.LINE_FRAG);
+    yield;
     this.face = this.prog(G.FACE_VERT, G.FACE_FRAG);
+    yield;
     this.spruce = this.prog(G.QUAD_VERT, G.SPRUCE_FRAG);
+    yield;
     this.fadeP = this.prog(G.QUAD_VERT, G.FADE_FRAG);
   }
 
@@ -291,15 +327,26 @@ export class ClimbRenderer {
   }
 
   private buffers(): void {
+    const it = this.bufferSteps();
+    while (!it.next().done);
+  }
+  /** The textures and the vertex buffers, with places to stop between them. What is worked out from the record
+   *  (the lattice, the road's ribbon) is kept, so taking them again later is only the handing over. */
+  private *bufferSteps(): Generator<Step, void, void> {
     const gl = this.gl;
     const a = this.assets;
     const rec = a.record;
 
     this.tex.height = this.texture(a.terrain, { filter: gl.LINEAR });
+    yield;
     this.tex.lake = this.texture(a.lake, { filter: gl.LINEAR, internal: gl.R8, format: gl.RED });
+    yield 'frame';
     this.tex.light = this.texture(a.light, { filter: gl.LINEAR });
+    yield;
     this.tex.mw = this.texture(a.milkyway, { filter: gl.LINEAR, mips: true });
+    yield 'frame';
     this.tex.spruce = this.texture(a.spruce, { filter: gl.LINEAR, format: gl.RGBA, internal: gl.RGBA8 });
+    yield 'frame';
 
     // stars
     this.starVao = this.vao();
@@ -313,6 +360,7 @@ export class ClimbRenderer {
     this.starCount = a.stars.length / 7;
     // the faint field has no attributes: each star comes from its vertex's number
     this.emptyVao = this.vao();
+    yield;
 
     // the ground's lattice: two points per cell each way, inside each row's span
     const T = rec.terrain;
@@ -331,31 +379,77 @@ export class ClimbRenderer {
     }
     const nv = off[rows];
     this.landVerts = nv;
-    const cells = new Int16Array(nv * 2);
-    for (let b = 0, k = 0; b < rows; b++) for (let x = a0[b]; x <= a1[b]; x++) {
-      cells[k++] = x;
-      cells[k++] = b;
+    let cells = this.kept.cells;
+    if (!cells) {
+      cells = this.kept.cells = new Int16Array(nv * 2);
+      for (let b = 0, k = 0; b < rows; b++) {
+        for (let x = a0[b]; x <= a1[b]; x++) {
+          cells[k++] = x;
+          cells[k++] = b;
+        }
+        if (b % 200 === 199) yield;
+      }
     }
+    yield 'frame';
+    // (the lattice's points, handed over in pieces too)
     this.landVao = this.vao();
+    const cellBuf = this.buf();
     gl.bindVertexArray(this.landVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf());
-    gl.bufferData(gl.ARRAY_BUFFER, cells, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, cellBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, cells.byteLength, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribIPointer(0, 2, gl.SHORT, 0, 0);
+    yield 'frame';
+    const CELLS = 1 << 18;
+    for (let at = 0; at < cells.length; at += CELLS) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, cellBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, at * 2, cells, at, Math.min(CELLS, cells.length - at));
+      yield 'frame';
+    }
     for (const stride of [1, 2] as const) {
-      const idx: number[] = [];
-      for (let b = 0; b + stride < rows; b += stride) {
-        const lo = Math.ceil(Math.max(a0[b], a0[b + stride]) / stride) * stride;
-        const hi = Math.min(a1[b], a1[b + stride]);
-        for (let x = lo; x + stride <= hi; x += stride) {
-          const p = off[b] + (x - a0[b]);
-          const q = off[b + stride] + (x - a0[b + stride]);
-          idx.push(p, q, p + stride, p + stride, q, q + stride);
+      let idx = this.kept.idx[stride];
+      if (!idx) {
+        // (counted, then filled: the same triangles in the same order)
+        let n = 0;
+        for (let b = 0; b + stride < rows; b += stride) {
+          const lo = Math.ceil(Math.max(a0[b], a0[b + stride]) / stride) * stride;
+          const hi = Math.min(a1[b], a1[b + stride]);
+          for (let x = lo; x + stride <= hi; x += stride) n += 6;
         }
+        idx = new Uint32Array(n);
+        let k = 0;
+        for (let b = 0; b + stride < rows; b += stride) {
+          const lo = Math.ceil(Math.max(a0[b], a0[b + stride]) / stride) * stride;
+          const hi = Math.min(a1[b], a1[b + stride]);
+          for (let x = lo; x + stride <= hi; x += stride) {
+            const p = off[b] + (x - a0[b]);
+            const q = off[b + stride] + (x - a0[b + stride]);
+            idx[k++] = p;
+            idx[k++] = q;
+            idx[k++] = p + stride;
+            idx[k++] = p + stride;
+            idx[k++] = q;
+            idx[k++] = q + stride;
+          }
+          if (((b / stride) | 0) % 120 === 119) yield;
+        }
+        this.kept.idx[stride] = idx;
+        yield;
       }
+      // (handed over in pieces, in frames of its own: its making is the longest single call of the set-up)
+      yield 'frame';
       const buf = this.buf();
+      gl.bindVertexArray(this.landVao);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(idx), gl.STATIC_DRAW);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx.byteLength, gl.STATIC_DRAW);
+      yield 'frame';
+      const PIECE = 1 << 19;
+      for (let at = 0; at < idx.length; at += PIECE) {
+        gl.bindVertexArray(this.landVao);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf);
+        gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, at * 4, idx, at, Math.min(PIECE, idx.length - at));
+        yield 'frame';
+      }
       this.landIdx[stride] = { buf, n: idx.length };
     }
 
@@ -375,6 +469,7 @@ export class ClimbRenderer {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
+    yield;
     // lamps
     const L = rec.lamps.data;
     const lamps = new Float32Array((L.length / 5) * 7);
@@ -397,54 +492,61 @@ export class ClimbRenderer {
     gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
     this.lampCount = L.length / 5;
 
+    yield;
     // the main road: a ribbon along each lit stretch, with the lamps' light on it summed at each point
+    let roadData = this.kept.road;
     const road: number[] = [];
-    const lightAt = (x: number, y: number) => {
-      let s = 0;
-      for (let i = 0; i < L.length; i += 5) {
-        if (L[i + 4] >= 2) continue;
-        const dx = L[i] / 10 - x;
-        const dy = L[i + 1] / 10 - y;
-        const d2 = dx * dx + dy * dy;
-        if (d2 < 900) s += (L[i + 3] / 200) * Math.exp(-d2 / (8 * 8));
-      }
-      return s;
-    };
-    const ways: [number[], number, number][] = [...rec.roads.lines.map((l): [number[], number, number] => [l, ROAD.half, 1]), ...rec.roads.streets.map((l): [number[], number, number] => [l, ROAD.streetHalf, 0.55])];
-    for (const [line, half, gain] of ways) {
-      const n2 = line.length / 3;
-      const pt = (i: number) => [line[i * 3] / 10, line[i * 3 + 1] / 10, line[i * 3 + 2] / 10 + ROAD.lift];
-      let prev: number[] | null = null;
-      for (let i = 0; i < n2; i++) {
-        const p = pt(i);
-        const q0 = pt(Math.max(0, i - 1));
-        const q1 = pt(Math.min(n2 - 1, i + 1));
-        const dx = q1[0] - q0[0];
-        const dy = q1[1] - q0[1];
-        const m = Math.hypot(dx, dy) || 1;
-        const nx = (-dy / m) * half;
-        const ny = (dx / m) * half;
-        const li = lightAt(p[0], p[1]) * gain;
-        const here = [p[0] - nx, p[1] - ny, p[2], li, -1, p[0] + nx, p[1] + ny, p[2], li, 1];
-        if (prev) {
-          const A = prev.slice(0, 5);
-          const B = prev.slice(5);
-          const C = here.slice(0, 5);
-          const D = here.slice(5);
-          road.push(...A, ...B, ...C, ...C, ...B, ...D);
+    if (!roadData) {
+      const lightAt = (x: number, y: number) => {
+        let s = 0;
+        for (let i = 0; i < L.length; i += 5) {
+          if (L[i + 4] >= 2) continue;
+          const dx = L[i] / 10 - x;
+          const dy = L[i + 1] / 10 - y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 900) s += (L[i + 3] / 200) * Math.exp(-d2 / (8 * 8));
         }
-        prev = here;
+        return s;
+      };
+      const ways: [number[], number, number][] = [...rec.roads.lines.map((l): [number[], number, number] => [l, ROAD.half, 1]), ...rec.roads.streets.map((l): [number[], number, number] => [l, ROAD.streetHalf, 0.55])];
+      for (const [line, half, gain] of ways) {
+        const n2 = line.length / 3;
+        const pt = (i: number) => [line[i * 3] / 10, line[i * 3 + 1] / 10, line[i * 3 + 2] / 10 + ROAD.lift];
+        let prev: number[] | null = null;
+        for (let i = 0; i < n2; i++) {
+          const p = pt(i);
+          const q0 = pt(Math.max(0, i - 1));
+          const q1 = pt(Math.min(n2 - 1, i + 1));
+          const dx = q1[0] - q0[0];
+          const dy = q1[1] - q0[1];
+          const m = Math.hypot(dx, dy) || 1;
+          const nx = (-dy / m) * half;
+          const ny = (dx / m) * half;
+          const li = lightAt(p[0], p[1]) * gain;
+          const here = [p[0] - nx, p[1] - ny, p[2], li, -1, p[0] + nx, p[1] + ny, p[2], li, 1];
+          if (prev) {
+            const A = prev.slice(0, 5);
+            const B = prev.slice(5);
+            const C = here.slice(0, 5);
+            const D = here.slice(5);
+            road.push(...A, ...B, ...C, ...C, ...B, ...D);
+          }
+          prev = here;
+        }
+        yield;
       }
+      roadData = this.kept.road = new Float32Array(road);
     }
     this.roadVao = this.vao();
     gl.bindVertexArray(this.roadVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(road), gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, roadData, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12);
-    this.roadCount = road.length / 5;
+    this.roadCount = roadData.length / 5;
+    yield;
 
     // lines
     this.lineVao = this.vao();
@@ -494,6 +596,18 @@ export class ClimbRenderer {
     if (!this.released || this.lost) return;
     this.buffers();
     this.released = false;
+  }
+  /** Take them again a step at a time; held (`released` no longer) only once the last step has run. */
+  *acquireSteps(): Generator<Step, void, void> {
+    if (!this.released || this.lost) return;
+    yield* this.bufferSteps();
+    this.released = false;
+  }
+  /** Give back what an unfinished acquireSteps() has taken so far. */
+  abandon(): void {
+    if (!this.released || this.lost) return;
+    this.released = false;
+    this.release();
   }
 
   /** After the context comes back. */

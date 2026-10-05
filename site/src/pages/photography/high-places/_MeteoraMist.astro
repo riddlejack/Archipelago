@@ -1,0 +1,110 @@
+---
+// The way into Meteora, in the room (the `mist` slot, first in #meteora): the haze lab's passage with its title
+// (lab/_HighPlacesHaze.astro), and the styles of the whole Meteora part on its pale ground. Markup and styles;
+// _meteora.ts mounts the haze (lab/_high-places-haze.ts: one module and one canvas for the passage, the pale field
+// and the haze that stays behind the rows) and the drawn rock.
+//
+// What the visitor meets, in order:
+//   - February's foot. The passage's stretch begins in the open water under February's last row, and the water
+//     runs on under the rising bank, so the first bands of haze come up over the water itself and the water's
+//     last stretch goes out under the bank (_lake.ts fades its last 110 px). What it goes out into is the
+//     passage's own dark, the colour of February's water at rest, laid by the haze module from above the water's
+//     foot to the passage's foot (`darkAbove`): the room's live ambient never shows there.
+//   - The passage, 3.3 screens, exactly as its lab: over the rail's column too. The rail's lines go ahead of the
+//     haze and come back as the photograph rises, in the dark ink; the room's title is away only while the haze's
+//     front passes under it and is back, dark, with the passage's own title (`keep`).
+//   - DSC_7821 the whole width of the column, its top the passage's foot; then the part's label and the rows on
+//     the pale field, the haze thinned behind them, rail and column one ground. Every block of type takes the
+//     module's dark inks (--haze-ink, --haze-ink-muted).
+//   - The note under the rows (_MeteoraNote.astro), then the rock, drawn (_MeteoraRock.astro). The haze goes out
+//     over the half screen above the drawing, which stands on the pale field alone, as in its lab, to the part's foot.
+//
+// The words in the title are drafts for Jack and are shown in a local build only (the name and the date stay).
+import HighPlacesHaze from '../../lab/_HighPlacesHaze.astro';
+import { buildMode } from '../../../lib/content';
+import { SLOTS } from './_room';
+
+const local = buildMode(process.env.PUBLISH) === 'local';
+---
+
+<div class="hp-slot hp-mist" data-slot={SLOTS.mist}>
+  <HighPlacesHaze draft={local} say={local} />
+</div>
+
+<style is:global>
+  /* The passage begins in February's open water, 6vh under its last row. */
+  .room[data-room='high-places'] #meteora > .hp-mist {
+    margin-top: -14vh;
+    pointer-events: none;
+  }
+  /* Where the water moves, it runs on 26vh under the rising bank, so the bands come up over water that is still
+     rippling and its last stretch goes out under the bank's body. The water lies to the foot of
+     #hallstatt-february (_lake.ts), so that foot is set 12vh lower here and the passage pulled up by as much again:
+     nothing above the passage's top moves, and the page is no longer. More than this would only keep the water
+     drawing behind the closed bank. Where the water is its still (reduced motion, below 960 px) it is glass, the
+     same dark as the passage's own, and its foot is left where the lake act set it, so its rings stay where they
+     were composed. (_meteora.ts reads the overlap back from the layout.) */
+  @media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
+    .room.room--grounds[data-room='high-places'] #hallstatt-february {
+      padding-bottom: 32vh;
+    }
+    .room[data-room='high-places'] #meteora > .hp-mist {
+      margin-top: -26vh;
+    }
+  }
+  /* A link to #meteora (the rail's) lands where the passage has the window and its title is up, three tenths of a
+     screen below the section's top, not on the first bands over February's water. */
+  .room[data-room='high-places'] #meteora {
+    scroll-margin-top: -30vh;
+  }
+  /* a title held past the passage on a fling stands over the rows that have come up under it */
+  .room[data-room='high-places'] #meteora > .hp-mist:has(.haze-title[data-held]) {
+    z-index: 3;
+  }
+  /* the passage's foot is the opening photograph's top: nothing between them */
+  .room[data-room='high-places'] #meteora > .hp-mist + .photo {
+    margin-top: 0;
+  }
+  /* The part's label. Room sets one at the section's head, which here is the lake's dark above the passage; the one
+     in the rows (_room.ts) stands on the pale ground under the opening photograph, set as the other parts' are. */
+  .room[data-room='high-places'] #meteora > h2.visit__label {
+    display: none;
+  }
+  .room[data-room='high-places'] #meteora > .visit__label--sub {
+    padding-top: 36px;
+  }
+  .room[data-room='high-places'] #meteora > .visit__label--sub + * {
+    margin-top: 12px;
+  }
+
+  /* Type on the pale ground, once the haze is mounted (_meteora.ts marks the room): Meteora's own blocks, and each
+     line of the pinned rail while the haze module says it stands on the pale ground (data-haze-on). The inks are
+     the module's: dark, 4.5:1 on the field and on the thickest of the haze left on it. No box and no halo. */
+  .room[data-room='high-places'][data-hp-meteora] #meteora {
+    --ink: var(--haze-ink);
+    --ink-muted: var(--haze-ink-muted);
+    color: var(--ink);
+  }
+  /* (over whatever ink a line carried on to the pale ground from the water above) */
+  .room[data-room='high-places'] .rail [data-haze-on='light'] {
+    --ink: var(--haze-ink) !important;
+    --ink-muted: var(--haze-ink-muted) !important;
+  }
+  /* (the caption's title and a signature's place are tinted from their photograph: on the pale ground they are ink) */
+  .room[data-room='high-places'] .rail__now[data-haze-on='light'] .now__title,
+  .room[data-room='high-places'][data-hp-meteora] #meteora .sig__place {
+    color: var(--ink);
+  }
+  .room[data-room='high-places'][data-hp-meteora] #meteora .sig__note {
+    border-color: color-mix(in oklab, var(--ink-muted) 55%, transparent);
+  }
+
+  @media (max-width: 959px) {
+    .room[data-room='high-places'] #meteora > .visit__label--sub {
+      padding-top: 28px;
+    }
+    .room[data-room='high-places'] #meteora > .visit__label--sub + * {
+      margin-top: 3rem;
+    }
+  }
+</style>

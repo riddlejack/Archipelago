@@ -35,6 +35,11 @@
 // No work off screen or while the page is hidden. Without JavaScript the outline and the title stand.
 // Debug: ?rock=<0..1> pins the drawing's progress (a share of DRAW_S); ?rock=done the finished drawing;
 // ?rockperf keeps frame times (state().perf, and a line in the console when the drawing finishes).
+//
+// In a room where one heavy canvas draws at a time (photography/high-places/_meteora.ts; off by default, the lab
+// page is as it was): mount(el, { paused: true }) and pause(on) hold the drawing's clock, so the pen neither sets
+// out nor moves while another canvas has the frames (what is drawn stays; let go, it goes on from where it was);
+// onLaying says when strokes are being laid at once, a few frames long, so the page can hold the other canvas.
 import record from '../../atmosphere/records/generated/high-places/rock.json';
 import binUrl from '../../atmosphere/records/generated/high-places/rock.bin?url';
 
@@ -182,13 +187,21 @@ function parse(buf: ArrayBuffer): Strokes {
   return s;
 }
 
+export interface RockOptions {
+  /** start with the drawing's clock held (see pause) */
+  paused?: boolean;
+  /** told when strokes start being laid at once (the finished drawing, the rest after leaving), and when that is done */
+  onLaying?: (on: boolean) => void;
+}
 export interface RockHandle {
   destroy(): void;
+  /** Hold the drawing's clock, or let it go: held, the pen neither sets out nor moves. */
+  pause(on: boolean): void;
   /** What the drawing is doing now (for the checks). */
   state(): Record<string, number | string | boolean>;
 }
 
-export function mount(el: HTMLElement): RockHandle {
+export function mount(el: HTMLElement, options: RockOptions = {}): RockHandle {
   const stage = el.querySelector<HTMLElement>('[data-rock-stage]')!;
   const sheet = el.querySelector<HTMLElement>('[data-rock-sheet]')!;
   const ink = el.querySelector<HTMLCanvasElement>('[data-rock-ink]')!;
@@ -220,6 +233,7 @@ export function mount(el: HTMLElement): RockHandle {
   let near = false;
   let visible = false;
   let held = false;
+  let paused = !!options.paused;
   let raf = 0;
   let last = 0;
   let clock = 0;
@@ -498,6 +512,7 @@ export function mount(el: HTMLElement): RockHandle {
       const then = lay.then;
       lay = null;
       then();
+      options.onLaying?.(false);
     }
   };
   const finished = () => {
@@ -522,6 +537,7 @@ export function mount(el: HTMLElement): RockHandle {
     sizeLive(false);
     if (fresh) ink.style.visibility = 'hidden';
     lay = { si: 0, k: 0, upto: null, then: finished };
+    options.onLaying?.(true);
     wake();
   };
   const pinAt = (p: number) => {
@@ -540,6 +556,7 @@ export function mount(el: HTMLElement): RockHandle {
         stop();
       },
     };
+    options.onLaying?.(true);
     wake();
   };
 
@@ -569,7 +586,7 @@ export function mount(el: HTMLElement): RockHandle {
     if (perf) work.push(performance.now() - t0);
     if (phase === 'drawing' || lay) wake();
   };
-  const canRun = () => !dead && !document.hidden && ((phase === 'drawing' && visible) || (phase === 'laying' && lay !== null));
+  const canRun = () => !dead && !document.hidden && ((phase === 'drawing' && visible && !paused) || (phase === 'laying' && lay !== null));
   function wake() {
     if (!raf && canRun()) raf = requestAnimationFrame(frame);
   }
@@ -579,7 +596,7 @@ export function mount(el: HTMLElement): RockHandle {
     last = 0;
   }
   const begin = () => {
-    if (!S || phase !== 'outline' || still() || pin !== null) return;
+    if (!S || phase !== 'outline' || still() || pin !== null || paused) return;
     phase = 'drawing';
     el.dataset.rock = 'drawing';
     clock = 0;
@@ -728,9 +745,21 @@ export function mount(el: HTMLElement): RockHandle {
     destroy() {
       dead = true;
       stop();
+      if (lay) options.onLaying?.(false);
       for (const fn of cleanup) fn();
       ink.width = ink.height = 0;
       live.width = live.height = 0;
+    },
+    pause(on) {
+      if (on === paused) return;
+      paused = on;
+      if (on) {
+        // (what is laying is let finish: it is a few frames, and the page holds the other canvas for them)
+        if (phase === 'drawing') stop();
+        return;
+      }
+      if (held && phase === 'outline' && S) begin();
+      wake();
     },
     state() {
       const a = [...times].sort((x, y) => x - y);
@@ -744,6 +773,7 @@ export function mount(el: HTMLElement): RockHandle {
         clock: Math.round(clock * 1000) / 1000,
         visible,
         held,
+        paused,
         running: raf !== 0,
         frames,
         draws,

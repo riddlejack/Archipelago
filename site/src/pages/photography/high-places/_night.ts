@@ -1,0 +1,803 @@
+// The last third of the room, set into the page (#hallstatt-evening, #climb, #colophon): the afternoon of 27 April
+// 2025 on a sky that follows the sun, the dusk and the climb (lab/_high-places-climb.ts, in _Night.astro), and the
+// night that stays behind the Milky Way photograph, the story and the colophon.
+//
+// 1. THE AFTERNOON'S SKY, a ground the whole width of the room (the rail's column and the photo column alike) from
+//    the top of #hallstatt-evening to the top of the dusk's stage. One pane, a window high, that holds at the top of
+//    the window while the section passes (position: sticky; nothing reads the scroll to move it); its picture is a
+//    function of the scroll alone, so the same place on the page shows the same sky from above and from below.
+//    REAL
+//    - each frame's instant (the content set's, on the offset Jack confirmed) and where the sun stood then over the
+//      lake: its altitude and bearing a row a minute (Astronomy Engine; records/generated/high-places/evening.json,
+//      pipeline/high_places_evening.py). 43.6 degrees up on bearing 237 at 15:37:55; 2.3 up on 288 at 19:51:59; set
+//      at 20:11:46.
+//    - the sky's blues: measured in the skies of his own frames (the camera's unedited JPEGs), high, middle and low
+//      in each: DSC_7279 (17:33, the sun 25.4 degrees up) and DSC_7330-HDR (18:46, 13.1 up). The pale of the sky
+//      toward the sun: DSC_7251 (15:37). The pink of the last light: the sunlit rock in DSC_7365 (19:51).
+//    - the sun's height in the window: 58 degrees at the window's top, the horizon at its foot, even steps between.
+//    DRAWN
+//    - a row's time: the mean of its frames' (a row holds frames up to an hour and a half apart), reached when the
+//      row is at the middle of the window; between rows the time runs evenly with the page; above the first row it
+//      is the first frame's.
+//    - the sky above the frames' own height (they reach about 20 degrees up): carried on up by each frame's own
+//      step, never darker than dark type can stand on. Between the two measured frames, and from the later one to
+//      19:51, the colours are mixed by the sun's altitude; at 19:51 and after they are the dusk scene's own evening
+//      sky (eveningSky in the lab module: the alpenglow frame's sky, held a little deeper), so the two are one sky.
+//    - the sun: a small white core and a wide aureole, warming as it lowers, and the band of pink along the horizon
+//      at the end. Sideways it drifts right with its bearing (51 degrees across half the rail's width), not to the
+//      scale of its height: it is kept in the rail's column, where the ground shows.
+//    - under the alpenglow photograph the page looks up, from the horizon to the sky above the dusk scene's frame,
+//      while the sun goes from 2.3 degrees up to 4.6 down (the scene's first instant): the pane's last row is then
+//      the scene's own top row (the same colours by the same rule, at the altitudes of the stage's top edge), and
+//      stays so while the stage rises and darkens. No step where the stage's edge is.
+//    - at the head: Meteora's pale field (its last colour, read from the page) going out over 0.6 of a screen.
+//    - where the band is the lab's still (reduced motion, below 960 px) there is no dusk: the sky under the alpenglow
+//      photograph goes down to the night itself, and its last colour is laid a little way over the still's top edge.
+//
+// 2. THE DUSK AND THE CLIMB: the lab's band as it is. The room adds only the run past its own stretch (setRest): the
+//    stage stays held to the foot of the page as the night behind everything that follows, under a veil.
+//
+// 3. THE RAIL over this part. Each block's ink is worked out from the sky painted under it: dark through the
+//    afternoon (the muted ink the lightest that still holds 4.6:1 there). Under the alpenglow photograph, as the sky
+//    goes down through the luminance where neither a dark nor a pale ink holds 4.5:1, each block is away: the lines
+//    go for good (they stay away while the dusk and the climb have the window), the room's title comes back white
+//    once the sky under it is dark enough. Everything returns in the night's pale as the backdrop quietens. All of
+//    it from the scroll alone. The rail's section is not one of these blocks: it takes its ink and its fade from
+//    the lines beside it (_section.ts), so it goes and returns with them. Through the climb it is told the height
+//    the scene shows (window.__hpSection.setClimb, and an `hp:climb` event on the room), though with the lines
+//    away it is away too; SECTION_IN_CLIMB keeps it and the two lines beside it in the window for the climb.
+//
+// No layout is read in a scroll handler: the places are read once after each change of layout (read()), and each
+// frame works from the scroll position. Debug: the lab's own (?dusk=, ?climb=, ?tier=); ?eve=<HH:MM> holds the sky
+// at that time of the afternoon; ?climbsection keeps the rail's section in the window through the climb;
+// window.__night holds the climb's handle and state().
+import record from '../../../atmosphere/records/generated/high-places/evening.json';
+import { CLIMB, DUSK, eveningSky, skyAtAltitude, mount as mountClimb, type ClimbHandle } from '../../lab/_high-places-climb';
+import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
+
+const ROOM = 'high-places';
+type RGB = [number, number, number];
+
+/** the sky's top in the window, degrees up (the foot is the horizon): the highest of the evening sky's own stops */
+const A_TOP = 58;
+/** the afternoon's dark ink, and the darkest and lightest its muted ink may be (relative luminance) */
+const DARK: RGB = [11, 17, 24];
+const MUTED: RGB = [30, 40, 52];
+/** the night's pale inks (the room's own ink; a muted one light enough for the veiled sky and its stars) */
+const PALE = '#ebe7e0';
+const PALE_MUTED = '#c6c2ba';
+const WHITE = '#ffffff';
+/** a caption's muted words once the sky under it is dark (4.6:1 up to a ground of 0.15) */
+const CAPTION_MUTED = '#eef0f5';
+/** Meteora's field at its foot, if the page has not built it (lab/_high-places-haze.ts, FIELD at its foot) */
+const PALE_FIELD: RGB = [214, 232, 220];
+/** The dark ink goes between these luminances of the ground under a block (4.6:1 fails under 0.21), and white
+ *  comes between these (4.6:1 fails over 0.178). */
+const DARK_OUT = [0.215, 0.275];
+const WHITE_IN = [0.168, 0.118];
+/** Where the band is the lab's still (reduced motion, below 960 px: no dusk passage), the sky under the alpenglow
+ *  photograph goes on down to the night the still stands in: the sun this far down (the evening sky's last colours). */
+const NIGHT_GEO = -18;
+/** seconds the dusk's and the climb's titles are owed once up, however fast the page is flung (the lab's titleHold) */
+const TITLE_HOLD_S = 1.7;
+/** the held title (as the water's, _lake.ts) */
+const HOLD_MS = 1800;
+const FADE_MS = 400;
+const HELD_TOP = 30;
+/** Keep the rail's section in the window through the climb, with the two lines it stands between (the climb's own
+ *  line of the parts and the caption's place), so its dot is seen riding the track. Off: the brief has every line
+ *  but the room's title away while a scene has the window. They come over SECTION_IN of a screen once the climb
+ *  has the window, and go before its foot. */
+const SECTION_IN_CLIMB = true;
+const SECTION_IN = 0.18;
+
+const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+const smooth = (x: number) => {
+  const t = clamp01(x);
+  return t * t * (3 - 2 * t);
+};
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const lin = (v: number) => {
+  const s = v / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+};
+const lum = (c: number[]) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+const css = (c: number[], a = 1) => (a >= 0.999 ? `rgb(${Math.round(c[0])} ${Math.round(c[1])} ${Math.round(c[2])})` : `rgb(${Math.round(c[0])} ${Math.round(c[1])} ${Math.round(c[2])} / ${Math.max(0, a).toFixed(3)})`);
+const mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t);
+/** A row of numbers along [x, row] stops, x falling; linear between. */
+function along(stops: [number, number[]][], x: number): number[] {
+  if (x >= stops[0][0]) return stops[0][1];
+  for (let i = 0; i + 1 < stops.length; i++) {
+    if (x >= stops[i + 1][0]) return mix(stops[i + 1][1], stops[i][1], (x - stops[i + 1][0]) / (stops[i][0] - stops[i + 1][0]));
+  }
+  return stops[stops.length - 1][1];
+}
+
+// --- the record --------------------------------------------------------------------------------------------------------
+const SUN = (() => {
+  const d = record.sun.data;
+  const n = d.length / 4;
+  const t = { n, sec: new Float64Array(n), geo: new Float64Array(n), app: new Float64Array(n), az: new Float64Array(n), start: Date.parse(record.sun.start_utc) };
+  for (let i = 0; i < n; i++) {
+    t.sec[i] = d[i * 4];
+    t.geo[i] = d[i * 4 + 1] / 100;
+    t.app[i] = d[i * 4 + 2] / 100;
+    t.az[i] = d[i * 4 + 3] / 100;
+  }
+  return t;
+})();
+/** Where the sun stood at an instant of that afternoon. */
+function sunAt(ms: number): { geo: number; app: number; az: number } {
+  const s = (ms - SUN.start) / 1000;
+  const step = record.sun.step_s;
+  const x = Math.min(SUN.n - 1, Math.max(0, s / step));
+  const i = Math.min(SUN.n - 2, Math.floor(x));
+  const k = x - i;
+  return { geo: lerp(SUN.geo[i], SUN.geo[i + 1], k), app: lerp(SUN.app[i], SUN.app[i + 1], k), az: lerp(SUN.az[i], SUN.az[i + 1], k) };
+}
+/** The instant the sun's centre stood at this geometric altitude (all afternoon it only sinks). */
+function msAtGeo(geo: number): number {
+  let lo = 0;
+  let hi = SUN.n - 1;
+  if (geo >= SUN.geo[0]) return SUN.start;
+  if (geo <= SUN.geo[hi]) return SUN.start + SUN.sec[hi] * 1000;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (SUN.geo[mid] >= geo) lo = mid;
+    else hi = mid;
+  }
+  return SUN.start + lerp(SUN.sec[lo], SUN.sec[hi], (SUN.geo[lo] - geo) / (SUN.geo[lo] - SUN.geo[hi])) * 1000;
+}
+const TIME = new Map(record.frames.map((f) => [f.id, Date.parse(f.utc)]));
+const FIRST_MS = Date.parse(record.frames[0].utc);
+const LAST = record.frames[record.frames.length - 1];
+const AZ0 = record.frames[0].sun.az_deg;
+const AZ1 = LAST.sun.az_deg;
+
+/** A frame's sky as five colours at the evening sky's own altitudes (58, 30, 14, 6, 0 degrees up): its three
+ *  measured colours at 30, 14 and 6, carried on up by its own step (no darker than `floor`) and on down to the
+ *  horizon's haze. */
+function frameSky(file: string, floor = 0.32): { geo: number; sky: number[] } {
+  const f = record.sky.frames.find((x) => x.file === file);
+  if (!f) throw new Error(`high-places: no sky measured in ${file}`);
+  const b = f.boxes as unknown as Record<string, { rgb: number[] } | undefined>;
+  const high = b.high!.rgb;
+  const low = b.low!.rgb;
+  const mid = b.mid?.rgb ?? mix(high, low, 0.5);
+  let top = high;
+  for (let k = 2; k >= 0; k -= 0.1) {
+    top = high.map((v, i) => Math.max(0, Math.min(255, v + (v - mid[i]) * k)));
+    if (lum(top) >= floor) break;
+  }
+  const foot = low.map((v, i) => Math.max(0, Math.min(255, v + (v - mid[i]) * 0.8)));
+  return { geo: f.sun_geometric_alt_deg, sky: [...top, ...high, ...mid, ...low, ...foot] };
+}
+const SKY_B = frameSky('DSC_7279_camera.jpg');
+const SKY_C = frameSky('DSC_7330-HDR_camera.jpg');
+const GEO_L = LAST.sun.geometric_alt_deg;
+const SKY_L = eveningSky(GEO_L);
+/** The sky's five colours for the sun's geometric altitude: his frames', then the dusk scene's own. */
+function skyFor(geo: number): number[] {
+  if (geo <= GEO_L) return eveningSky(geo);
+  if (geo >= SKY_B.geo) return SKY_B.sky;
+  if (geo >= SKY_C.geo) return mix(SKY_C.sky, SKY_B.sky, (geo - SKY_C.geo) / (SKY_B.geo - SKY_C.geo));
+  return mix(SKY_L, SKY_C.sky, (geo - GEO_L) / (SKY_C.geo - GEO_L));
+}
+/** the sky toward the sun (DSC_7251) and the last sunlight on the rock (DSC_7365) */
+const TOWARD_SUN = (record.sky.frames.find((f) => f.file === 'DSC_7251_camera.jpg')?.boxes.high.rgb ?? [215, 244, 255]) as number[];
+const LAST_LIGHT = record.last_light.rgb as number[];
+// The sun's own colours by its apparent altitude (drawn; the ends are the two measured ones).
+const CORE: [number, number[]][] = [
+  [30, [255, 254, 246]],
+  [13, [255, 245, 216]],
+  [6, [255, 228, 182]],
+  [2.3, [253, 202, 164]],
+  [0, [246, 176, 150]],
+  [-2, [228, 156, 146]],
+];
+const AURA: [number, number[]][] = [
+  [38, TOWARD_SUN],
+  [25, mix(TOWARD_SUN, [255, 244, 222], 0.35)],
+  [13, [252, 236, 200]],
+  [6, [248, 214, 176]],
+  [2.3, LAST_LIGHT],
+  [-3, mix(LAST_LIGHT, [170, 140, 176], 0.6)],
+];
+
+// --- the rail's hook: the section's dot rides the track during the climb -----------------------------------------------
+type ClimbHook = { setClimb(ft: number | null): void };
+function findHook(): ClimbHook | null {
+  const ok = (v: unknown): v is ClimbHook => !!v && typeof (v as ClimbHook).setClimb === 'function';
+  const w = window as unknown as Record<string, unknown>;
+  for (const key of ['__hpSection', '__section', '__rail', '__hpRail']) {
+    try {
+      const v = w[key];
+      if (ok(v)) return v;
+      if (v && typeof v === 'object') for (const inner of Object.values(v as Record<string, unknown>)) if (ok(inner)) return inner;
+    } catch {
+      /* a getter that throws is not the hook */
+    }
+  }
+  const el = document.querySelector('[data-slot="section"]') as unknown as Record<string, unknown> | null;
+  for (const key of ['__section', '__handle', 'section', 'handle']) if (el && ok(el[key])) return el[key] as ClimbHook;
+  return null;
+}
+
+function start(hosts: LayerHosts) {
+  const room = hosts.room;
+  const q = <T extends HTMLElement>(sel: string, from: ParentNode = room) => from.querySelector<T>(sel);
+  const eve = q('#hallstatt-evening');
+  const band = q('[data-night] [data-climb]');
+  const night = q('[data-night]');
+  if (!eve || !band || !night) return null;
+  const duskEl = q('[data-climb-dusk]', band);
+  const call = q('[data-eve-call]', eve);
+  const callIn = call ? q('[data-eve-in]', call) : null;
+  const railInner = q('.rail__inner');
+  const wide = matchMedia('(min-width: 960px)');
+  const Q = new URLSearchParams(location.search);
+  /** (?climbsection tries the section kept in the window through the climb) */
+  const keepSection = SECTION_IN_CLIMB || Q.has('climbsection');
+  const pinnedMs = (() => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(Q.get('eve') ?? '');
+    if (!m) return null;
+    const d = new Date(FIRST_MS);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), Number(m[1]) - record.utc_offset_hours, Number(m[2]));
+  })();
+
+  // --- the sky's own elements, under the rail and the column ---------------------------------------------------------
+  const sky = document.createElement('div');
+  sky.className = 'hp-sky';
+  sky.setAttribute('aria-hidden', 'true');
+  const pane = document.createElement('div');
+  pane.className = 'hp-sky__pane';
+  const head = document.createElement('div');
+  head.className = 'hp-sky__head';
+  sky.append(pane, head);
+  room.append(sky);
+  // (over the top of the band where it is the lab's still: see read())
+  const lip = document.createElement('div');
+  lip.className = 'hp-night__lip';
+  lip.setAttribute('aria-hidden', 'true');
+  night.append(lip);
+
+  const climb: ClimbHandle = mountClimb(band, { feedGovernor: false, titleHold: TITLE_HOLD_S, gentle: true });
+
+  // --- the climb's title, flung on past its stretch: held over what follows --------------------------------------------
+  // (the lab module marks the band while it is owed its time; its own place is on the stage, which is under the
+  // photograph by then, so the title itself is moved out onto a card at the top of the column, and back)
+  const climbTitle = q('[data-climb-title]', band);
+  const stageEl = q('[data-climb-stage]', band);
+  const climbSec = q('#climb');
+  if (climbTitle && stageEl && climbSec) {
+    const box = document.createElement('div');
+    box.className = 'hp-night__held';
+    box.hidden = true;
+    climbSec.append(box);
+    let on = false;
+    let backT = 0;
+    const back = () => {
+      if (on) return;
+      stageEl.insertBefore(climbTitle, q('[data-climb-read]', stageEl));
+      box.hidden = true;
+    };
+    const sync = () => {
+      const want = band.dataset.climbHeld === '1';
+      if (want === on) return;
+      on = want;
+      window.clearTimeout(backT);
+      if (want) {
+        box.hidden = false;
+        box.append(climbTitle);
+        // (shown on the next frame, so it comes in and is not simply there)
+        requestAnimationFrame(() => on && box.setAttribute('data-on', ''));
+      } else {
+        box.removeAttribute('data-on');
+        // back in the scene at once if the scene is what the visitor has gone back to; else when it has faded
+        if (band.dataset.climbRest !== '1') back();
+        else backT = window.setTimeout(back, 700);
+      }
+    };
+    new MutationObserver(sync).observe(band, { attributes: true, attributeFilter: ['data-climb-held'] });
+  }
+
+  // --- writes, each only when its value changes --------------------------------------------------------------------------
+  const last = new Map<string, string>();
+  const put = (el: HTMLElement, key: string, name: string, value: string) => {
+    if (last.get(key) === value) return;
+    last.set(key, value);
+    if (name.startsWith('--')) {
+      if (value) el.style.setProperty(name, value);
+      else el.style.removeProperty(name);
+    } else (el.style as unknown as Record<string, string>)[name] = value;
+  };
+  const flag = (el: HTMLElement, name: string, on: boolean) => {
+    if (el.hasAttribute(name) !== on) el.toggleAttribute(name, on);
+  };
+  const num = (x: number) => (x >= 0.999 ? '' : x <= 0.001 ? '0' : x.toFixed(3));
+
+  // --- the places, read after each change of layout ---------------------------------------------------------------------
+  let dirty = true;
+  let vh = 1;
+  let vw = 1;
+  let paneH = 1;
+  let railW = 0;
+  let top = 0; // page y of the sky's top (the section's)
+  let bandTop = 0; // and of the stage's
+  let ownH = 1; // the band's own stretch
+  let duskH = 0;
+  let stillBand = false; // the band is the lab's still: one screen, no dusk
+  let stuck = false; // the rail holds in the window (a wide page)
+  /** the time keys: the window's middle line at this page y shows the sky of this instant */
+  let keys: [number, number][] = [];
+  let lastRowY = 0;
+  let enterY = 0; // the middle line when the stage's top meets the foot of the window
+  /** the continuation of the dusk scene's picture above its frame: altitudes, NY rows of NX, top row first */
+  const NX = 9;
+  const NY = 9;
+  let cont: number[][] | null = null;
+  let contKey = '';
+  /** the rail's blocks, where they stand in the window while the rail holds */
+  interface Block {
+    el: HTMLElement;
+    /** the rail's (they stand in the window): the room's title, a line, one of the two beside the section; or a
+     *  photograph's caption in the page (a narrow page shows them), which moves with it */
+    kind: 'title' | 'line' | 'beside' | 'caption';
+    /** where it stands in the window (the rail's), or on the page (a caption's) */
+    y0: number;
+    y1: number;
+    x0: number;
+    x1: number;
+    ink: string;
+    muted: string;
+    o: string;
+  }
+  let blocks: Block[] = [];
+  /** the afternoon's title: its top, and its heading's top and foot (page y) */
+  let callTop = 0;
+  let callHead = [0, 0];
+
+  const readCont = () => {
+    const key = `${vw}x${vh}`;
+    if (cont && contKey === key) return;
+    const rows: number[][] = [];
+    for (let j = 0; j < NY; j++) {
+      const above = 1 - j / (NY - 1);
+      let row = climb.edgeAltitude(NX, above);
+      if (!row) {
+        // before the record is in: the same camera, from its constants (a wide window; the record's is exact)
+        const p = (CLIMB.pitch0 * Math.PI) / 180;
+        const tx = Math.tan((CLIMB.hfov0 * Math.PI) / 360);
+        const ty = ((tx * vh) / vw) * (1 + 2 * above);
+        row = [];
+        for (let i = 0; i < NX; i++) {
+          const nx = -1 + (2 * i) / (NX - 1);
+          row.push((Math.atan2(Math.sin(p) + ty * Math.cos(p), Math.hypot(Math.cos(p) - ty * Math.sin(p), nx * tx)) * 180) / Math.PI);
+        }
+      } else if (j === NY - 1) contKey = key;
+      rows.push(row);
+    }
+    cont = rows;
+  };
+
+  const paleField = (): RGB => {
+    // (the haze says its field's colour at its foot on the room)
+    const said = /(\d+)[\s,]+(\d+)[\s,]+(\d+)/.exec(room.style.getPropertyValue('--haze-foot'));
+    if (said) return [Number(said[1]), Number(said[2]), Number(said[3])];
+    const f = q('[data-haze-field]');
+    if (f) {
+      const fr = f.getBoundingClientRect();
+      const er = eve.getBoundingClientRect();
+      // only if the field does end where this part begins
+      if (Math.abs(fr.bottom - er.top) < 6) {
+        const grads = [...f.querySelectorAll<HTMLElement>('div')].filter((d) => d.style.background.includes('gradient'));
+        const m = [...(grads[grads.length - 1]?.style.background ?? '').matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g)];
+        const c = m[m.length - 1];
+        if (c) return [Number(c[1]), Number(c[2]), Number(c[3])];
+      }
+    }
+    return PALE_FIELD;
+  };
+
+  const read = () => {
+    dirty = false;
+    const y = window.scrollY;
+    vh = window.innerHeight;
+    vw = room.clientWidth;
+    const rr = room.getBoundingClientRect();
+    const er = eve.getBoundingClientRect();
+    const br = band.getBoundingClientRect();
+    top = er.top + y;
+    bandTop = br.top + y;
+    ownH = br.height - climb.state().rest;
+    duskH = duskEl ? duskEl.getBoundingClientRect().height : 0;
+    stillBand = duskH < 1;
+    flag(night, 'data-still-band', stillBand);
+    stuck = wide.matches;
+    railW = stuck && railInner ? railInner.getBoundingClientRect().width : 0;
+    put(night, 'vw', '--hp-night-vw', `${vw}px`);
+    // the band runs on to the foot of the room, the stage held through it
+    // (to the px above its foot: a px short would leave a line of the page's own colour under the night)
+    climb.setRest(Math.max(0, Math.ceil(rr.bottom + y - (bandTop + ownH))));
+    // the sky: from the section's top (a px over Meteora's foot, in its own colour) to the stage's
+    put(sky, 'top', 'top', `${Math.round(top - rr.top - y) - 1}px`);
+    put(sky, 'height', 'height', `${Math.round(bandTop - top) + 1}px`);
+    paneH = pane.offsetHeight || vh;
+    const pale = paleField();
+    const stops = [0, 0.1, 0.24, 0.4, 0.55, 0.7, 0.85, 1].map((s) => `${css(pale, 1 - smooth((s - 0.08) / 0.92))} ${(s * 100).toFixed(0)}%`);
+    put(head, 'head-bg', 'background', `linear-gradient(to bottom, ${stops.join(', ')})`);
+    // the rows and their times
+    const rows: [number, number][] = [];
+    for (const el of eve.children) {
+      const ids = [...(el.matches('[data-photo]') ? [el] : el.querySelectorAll('[data-photo]'))].map((p) => (p as HTMLElement).dataset.photo ?? '');
+      const times = ids.map((id) => TIME.get(id)).filter((t): t is number => t !== undefined);
+      if (!times.length || el.closest('[data-eve-call]')) continue;
+      const r = el.getBoundingClientRect();
+      rows.push([r.top + y + r.height / 2, times.reduce((a, b) => a + b, 0) / times.length]);
+    }
+    rows.sort((a, b) => a[0] - b[0]);
+    // (a later row is never earlier than the one above it)
+    for (let i = 1; i < rows.length; i++) rows[i][1] = Math.max(rows[i][1], rows[i - 1][1]);
+    enterY = bandTop - vh / 2;
+    lastRowY = rows.length ? rows[rows.length - 1][0] : top;
+    keys = [[top + vh / 2, FIRST_MS], ...rows.filter((r) => r[0] > top + vh / 2 && r[0] < enterY), [enterY, msAtGeo(DUSK.startGeo)]];
+    for (let i = 1; i < keys.length; i++) keys[i][1] = Math.max(keys[i][1], keys[i - 1][1]);
+    if (keys.length > 1 && lastRowY >= enterY) lastRowY = keys[keys.length - 2][0];
+    readCont();
+    // (the still's top edge: the sky's last colour laid a little way down over it, so no line is seen)
+    if (stillBand) {
+      const c = skyAtAltitude(eveningSky(NIGHT_GEO), cont ? cont[NY - 1][(NX - 1) >> 1] : 40);
+      put(lip, 'lip-bg', 'background', `linear-gradient(to bottom, ${css(c)} 0, ${css(c, 0.86)} 22%, ${css(c, 0.55)} 50%, ${css(c, 0.2)} 78%, ${css(c, 0)} 100%)`);
+    }
+    // the rail's blocks
+    const was = new Map(blocks.map((b) => [b.el, b]));
+    blocks = [];
+    if (stuck && railInner) {
+      const add = (el: HTMLElement | null, kind: Block['kind']) => {
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        if (r.height < 1) return;
+        const old = was.get(el);
+        blocks.push({ el, kind, y0: r.top, y1: r.bottom, x0: r.left - rr.left, x1: r.right - rr.left, ink: old?.ink ?? '', muted: old?.muted ?? '', o: old?.o ?? '' });
+      };
+      // (read where they stand while the rail holds: the rail's own box is at the window's top then)
+      const shift = railInner.getBoundingClientRect().top;
+      add(q('.rail__title', railInner), 'title');
+      add(q('.hp-rail__places', railInner), 'line');
+      const lis = [...railInner.querySelectorAll<HTMLElement>('.hp-rail__parts li')];
+      // (the section stands between the last of the parts' lines and the caption)
+      for (const li of lis) add(li, li === lis[lis.length - 1] ? 'beside' : 'line');
+      add(q('.rail__now', railInner), 'beside');
+      for (const b of blocks) {
+        b.y0 -= shift;
+        b.y1 -= shift;
+      }
+    }
+    // (a narrow page shows each photograph's caption under it: the last ones stand where the sky goes dark)
+    if (!stuck) {
+      for (const el of eve.querySelectorAll<HTMLElement>('.photo__caption')) {
+        const r = el.getBoundingClientRect();
+        if (r.height < 4 || r.width < 4) continue;
+        const old = was.get(el);
+        blocks.push({ el, kind: 'caption', y0: r.top + y, y1: r.bottom + y, x0: r.left - rr.left, x1: r.right - rr.left, ink: old?.ink ?? '', muted: old?.muted ?? '', o: old?.o ?? '' });
+      }
+    }
+    for (const [el, b] of was) if (!blocks.some((x) => x.el === el)) release(b);
+    if (call && callIn && !callIn.hasAttribute('data-held')) {
+      call.style.minHeight = '';
+      const c = callIn.getBoundingClientRect();
+      const hd = (callIn.querySelector('h2') ?? callIn).getBoundingClientRect();
+      callTop = c.top + y;
+      callHead = [hd.top + y, hd.bottom + y];
+      call.style.minHeight = `${call.offsetHeight}px`;
+    }
+  };
+
+  // --- the sky's picture -----------------------------------------------------------------------------------------------------
+  interface Sky {
+    geo: number;
+    app: number;
+    az: number;
+    /** 0 the afternoon's window (58 degrees to the horizon), 1 the sky above the dusk scene's frame */
+    k: number;
+    sky: number[];
+  }
+  let now: Sky = { geo: 40, app: 40, az: AZ0, k: 0, sky: SKY_B.sky };
+  /** the pane's top in the window at a scroll (it holds at 0 while the section passes) */
+  const paneTop = (y: number) => (y < top ? top - y : y > bandTop - paneH ? bandTop - paneH - y : 0);
+  const skyAtScroll = (y: number): Sky => {
+    if (pinnedMs !== null) {
+      const s = sunAt(pinnedMs);
+      return { ...s, k: 0, sky: skyFor(s.geo) };
+    }
+    if (y >= bandTop - vh) {
+      // the stage is in the window: the sky is the scene's own, at the scene's own instant (the still's: the night)
+      const geo = stillBand ? NIGHT_GEO : (climb.evening()?.geo ?? DUSK.startGeo);
+      return { geo, app: geo, az: AZ1, k: 1, sky: skyFor(geo) };
+    }
+    const c = y + vh / 2;
+    let ms = keys[0][1];
+    for (let i = 0; i + 1 < keys.length; i++) {
+      if (c <= keys[i][0]) break;
+      ms = lerp(keys[i][1], keys[i + 1][1], clamp01((c - keys[i][0]) / Math.max(1, keys[i + 1][0] - keys[i][0])));
+    }
+    const s = sunAt(ms);
+    const after = clamp01((c - lastRowY) / Math.max(1, enterY - lastRowY));
+    // (above the still there is no dusk to take the light down: the sky does it here, from the last frame's to the night's)
+    if (stillBand && after > 0) s.geo = lerp(GEO_L, NIGHT_GEO, after);
+    return { ...s, k: smooth(after), sky: skyFor(s.geo) };
+  };
+  /** The altitude at a place in the pane (x, y as shares of it). */
+  const altAt = (s: Sky, x: number, y: number): number => {
+    const a0 = A_TOP * (1 - y);
+    if (s.k <= 0 || !cont) return a0;
+    const fx = clamp01(x) * (NX - 1);
+    const fy = clamp01(y) * (NY - 1);
+    const i = Math.min(NX - 2, Math.floor(fx));
+    const j = Math.min(NY - 2, Math.floor(fy));
+    const a1 = lerp(lerp(cont[j][i], cont[j][i + 1], fx - i), lerp(cont[j + 1][i], cont[j + 1][i + 1], fx - i), fy - j);
+    return lerp(a0, a1, s.k);
+  };
+  /** The sky's own colour there (without the sun's light: the least it can be). */
+  const colourAt = (s: Sky, x: number, y: number): number[] => skyAtAltitude(s.sky, altAt(s, x, y));
+
+  const paint = (s: Sky) => {
+    const layers: string[] = [];
+    const W = vw;
+    const H = paneH;
+    const aTop = altAt(s, 0.5, 0);
+    const aBot = altAt(s, 0.5, 1);
+    const yOf = (alt: number) => (H * (aTop - alt)) / Math.max(1e-3, aTop - aBot);
+    // the sun: in the rail's column on a wide page, drifting right with its bearing
+    const u = clamp01((s.az - AZ0) / (AZ1 - AZ0));
+    const xs = stuck && railW > 0 ? railW * (0.3 + 0.5 * u) : W * (0.2 + 0.36 * u);
+    const ys = yOf(s.app);
+    const low = smooth((14 - s.app) / 12);
+    const coreA = smooth((s.app + 1.1) / 1.3) * (1 - 0.12 * low);
+    const auraA = 0.86 * smooth((s.app + 4.2) / 4.2);
+    const bandA = 0.62 * smooth((15 - s.app) / 11) * (1 - smooth((-0.4 - s.app) / 3.2));
+    if (coreA > 0.004 && ys < H + 160) {
+      // the disc, a clean edge; its glare; (drawn larger than half a degree, as a sun in a picture is)
+      const c = along(CORE, s.app);
+      const rd = Math.max(8, Math.min(13, H * 0.0088));
+      const at = `${xs.toFixed(1)}px ${ys.toFixed(1)}px`;
+      layers.push(`radial-gradient(circle at ${at}, ${css(c, coreA)} 0, ${css(c, coreA)} ${(rd - 0.8).toFixed(1)}px, ${css(c, 0)} ${(rd + 0.8).toFixed(1)}px)`);
+      const R = Math.max(70, H * 0.085);
+      layers.push(`radial-gradient(circle ${R.toFixed(0)}px at ${at}, ${css(c, coreA * 0.86)} 0, ${css(c, coreA * 0.62)} 14%, ${css(c, coreA * 0.34)} 34%, ${css(c, coreA * 0.13)} 62%, ${css(c, 0)} 100%)`);
+    }
+    if (auraA > 0.004) {
+      const c = along(AURA, s.app);
+      const rx = H * lerp(0.58, 1.0, low);
+      const ry = H * lerp(0.58, 0.42, low);
+      layers.push(
+        `radial-gradient(ellipse ${rx.toFixed(0)}px ${ry.toFixed(0)}px at ${xs.toFixed(1)}px ${ys.toFixed(1)}px, ${css(c, auraA)} 0, ${css(c, auraA * 0.8)} 8%, ${css(c, auraA * 0.55)} 20%, ${css(c, auraA * 0.3)} 38%, ${css(c, auraA * 0.12)} 62%, ${css(c, 0)} 100%)`,
+      );
+    }
+    if (bandA > 0.004) {
+      const c = mix(LAST_LIGHT, [236, 170, 168], 0.3);
+      const yb = yOf(0);
+      layers.push(
+        `radial-gradient(ellipse ${(W * 1.25).toFixed(0)}px ${(H * 0.3).toFixed(0)}px at ${xs.toFixed(1)}px ${yb.toFixed(1)}px, ${css(c, bandA)} 0, ${css(c, bandA * 0.72)} 22%, ${css(c, bandA * 0.38)} 48%, ${css(c, bandA * 0.12)} 76%, ${css(c, 0)} 100%)`,
+      );
+    }
+    // the sky down the middle of the pane, clear over its last third so the row along its foot shows through
+    const col: string[] = [];
+    const ys2 = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.7, 0.775, 0.85, 0.925, 1];
+    for (const yy of ys2) col.push(`${css(colourAt(s, 0.5, yy), 1 - smooth((yy - 0.625) / 0.375))} ${(yy * 100).toFixed(1)}%`);
+    layers.push(`linear-gradient(to bottom, ${col.join(', ')})`);
+    // the row along its foot: the horizon in the afternoon; at the end the dusk scene's own top row
+    const row: string[] = [];
+    for (let i = 0; i < NX; i++) row.push(`${css(colourAt(s, stillBand ? 0.5 : i / (NX - 1), 1))} ${((i / (NX - 1)) * 100).toFixed(1)}%`);
+    layers.push(`linear-gradient(to right, ${row.join(', ')})`);
+    put(pane, 'pane-bg', 'backgroundImage', layers.join(', '));
+  };
+
+  // --- the rail ------------------------------------------------------------------------------------------------------------------
+  const release = (b: Block) => {
+    if (b.ink) {
+      b.ink = '';
+      b.muted = '';
+      delete b.el.dataset.eveInk;
+      b.el.style.removeProperty('--ink');
+      b.el.style.removeProperty('--ink-muted');
+    }
+    if (b.o) {
+      b.o = '';
+      b.el.style.removeProperty('--eve-o');
+    }
+  };
+  const give = (b: Block, ink: string, muted: string, kind: 'dark' | 'pale', o: number) => {
+    if (ink !== b.ink || muted !== b.muted) {
+      b.ink = ink;
+      b.muted = muted;
+      b.el.dataset.eveInk = kind;
+      b.el.style.setProperty('--ink', ink);
+      b.el.style.setProperty('--ink-muted', muted);
+    }
+    const v = num(o);
+    if (v !== b.o) {
+      b.o = v;
+      if (v) b.el.style.setProperty('--eve-o', v);
+      else b.el.style.removeProperty('--eve-o');
+    }
+  };
+  const rail = (y: number, s: Sky) => {
+    if (!blocks.length) return;
+    const pt = paneTop(y);
+    const stageTop = bandTop - y; // the stage's top in the window (it holds at 0)
+    // (the lines come back once the backdrop has begun to quieten)
+    const settle = smooth((climb.state().settle - 0.25) / 0.75);
+    const sc = y - bandTop; // the scroll into the band
+    // (the section and the lines beside it through the climb, if kept: in once the climb has the window, out before its foot)
+    const inClimb = keepSection ? smooth((sc - duskH) / (SECTION_IN * vh)) * (1 - smooth((sc - (ownH - vh - SECTION_IN * vh)) / (SECTION_IN * vh))) : 0;
+    for (const b of blocks) {
+      // (a caption moves with the page: where it stands in the window now)
+      const paged = b.kind === 'caption';
+      const y0 = paged ? b.y0 - y : b.y0;
+      const y1 = paged ? b.y1 - y : b.y1;
+      if (paged && (y1 < -40 || y0 > vh + 40)) continue;
+      // not over this part yet: the page's
+      if (!paged && y + y1 <= top) {
+        release(b);
+        continue;
+      }
+      const mid = (y0 + y1) / 2;
+      if (!paged && mid >= stageTop) {
+        // over the stage: the scene, then the backdrop
+        if (b.kind === 'title') give(b, WHITE, WHITE, 'pale', 1);
+        else give(b, PALE, PALE_MUTED, 'pale', b.kind === 'beside' ? Math.max(inClimb, settle) : settle);
+        continue;
+      }
+      // over the sky: the least and the most it is painted under the block
+      let lo = 1;
+      let hi = 0;
+      for (const yy of [y0, y1]) {
+        for (const xx of [b.x0, (b.x0 + b.x1) / 2, b.x1]) {
+          const L = lum(colourAt(s, xx / vw, (yy - pt) / paneH));
+          lo = Math.min(lo, L);
+          hi = Math.max(hi, L);
+        }
+      }
+      // (the sun's light only lifts the afternoon's sky; by the time white type comes it has gone, and its pink
+      // stands lower than any block)
+      const dark = (lo + hi) / 2 >= 0.195;
+      if (dark) {
+        const o = smooth((lo - DARK_OUT[0]) / (DARK_OUT[1] - DARK_OUT[0]));
+        // the muted ink: the lightest that holds 4.6:1 on the least of the ground, never lighter than MUTED
+        const want = Math.min(lum(MUTED), Math.max(lum(DARK), (lo + 0.05) / 4.65 - 0.05));
+        const f = Math.min(1, (want / lum(MUTED)) ** (1 / 2.3));
+        const muted = f >= 0.985 ? MUTED : MUTED.map((v) => Math.round(v * f));
+        give(b, css(DARK), css(muted), 'dark', o);
+      } else if (b.kind === 'title') give(b, WHITE, WHITE, 'pale', smooth((WHITE_IN[0] - hi) / (WHITE_IN[0] - WHITE_IN[1])));
+      // (a caption comes back too, in white, its muted words where a pale grey holds: darker ground still)
+      else if (paged) give(b, WHITE, CAPTION_MUTED, 'pale', smooth((0.15 - hi) / 0.05));
+      else give(b, PALE, PALE_MUTED, 'pale', 0);
+    }
+  };
+
+  // --- the section's dot on the track --------------------------------------------------------------------------------------
+  let hook: ClimbHook | null = null;
+  let hookTried = 0;
+  let fed: number | null = null;
+  let sent: number | null = null;
+  const feed = (ft: number | null) => {
+    const v = ft === null ? null : Math.round(ft / 10) * 10;
+    // (also said on the room, for a rail that would rather listen: detail is the height in feet, or null)
+    if (v !== sent) {
+      sent = v;
+      room.dispatchEvent(new CustomEvent('hp:climb', { detail: v }));
+    }
+    if (v === fed) return;
+    if (!hook && performance.now() - hookTried > 1500) {
+      hookTried = performance.now();
+      hook = findHook();
+    }
+    if (!hook) return;
+    try {
+      hook.setClimb(v);
+      fed = v;
+    } catch {
+      hook = null;
+    }
+  };
+
+  // --- the afternoon's title: its hold -------------------------------------------------------------------------------------
+  let callArmed = true;
+  let callUntil = -1;
+  let raf = 0;
+  const tick = () => {
+    raf = 0;
+    apply(window.scrollY, performance.now());
+  };
+
+  let climbing = false;
+  const apply = (y: number, t: number) => {
+    if (dirty) read();
+    // the sky, while any of it is in the window
+    if (y + vh > top - 4 && y < bandTop + 4) {
+      if (!cont || !contKey) readCont();
+      now = skyAtScroll(y);
+      paint(now);
+    }
+    rail(y, now);
+    // the climb's height, to the rail's section
+    const sc = y - bandTop;
+    climbing = !stillBand && sc >= duskH - 2 && sc < ownH - vh + 2;
+    // (past the page's foot, where a trackpad lets the page be pulled up, the window shows the root's colour: the
+    // night's own while the night is what stands there, not the room's ambient)
+    flag(document.documentElement, 'data-hp-night', sc >= ownH - vh);
+    feed(climbing ? climb.heightFt() : null);
+
+    let callTimed = false;
+    if (call && callIn && stuck) {
+      if (y + vh < callTop) callArmed = true;
+      else if (callArmed && y + vh >= callHead[1] && y <= callHead[0] - HELD_TOP) {
+        callArmed = false;
+        callUntil = t + HOLD_MS;
+      }
+      callTimed = y > callTop - HELD_TOP && t < callUntil + FADE_MS;
+      flag(callIn, 'data-held', callTimed);
+      flag(call, 'data-lift', callTimed);
+      put(callIn, 'call-o', '--hp-eve-o', callTimed && t >= callUntil ? (1 - smooth((t - callUntil) / FADE_MS)).toFixed(3) : '');
+    }
+    if (callTimed && !raf) raf = requestAnimationFrame(tick);
+  };
+
+  // --- mounting ----------------------------------------------------------------------------------------------------------------
+  const relayout = () => {
+    dirty = true;
+    if (!raf) raf = requestAnimationFrame(tick);
+  };
+  (window as unknown as { __night: Record<string, unknown> }).__night = {
+    climb,
+    state: () => ({ top, bandTop, ownH, duskH, vh, vw, paneH, railW, keys: keys.map((k) => [Math.round(k[0]), new Date(k[1] + record.utc_offset_hours * 3600000).toISOString().slice(11, 19)]), enterY, lastRowY, sky: now, climbing, fed, hook: !!hook, blocks: blocks.map((b) => ({ kind: b.kind, y0: Math.round(b.y0), y1: Math.round(b.y1), ink: b.ink, muted: b.muted, o: b.o })) }),
+    /** the sky's colour and luminance at a place in the window, as worked out (for the checks) */
+    at: (x: number, yWin: number) => {
+      const c = colourAt(now, x / vw, (yWin - paneTop(window.scrollY)) / paneH);
+      return { rgb: c.map(Math.round), lum: lum(c) };
+    },
+    sunAt: (hhmm: string) => {
+      const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(hhmm);
+      const d = new Date(FIRST_MS);
+      return m ? sunAt(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), Number(m[1]) - record.utc_offset_hours, Number(m[2]), Number(m[3] ?? 0))) : null;
+    },
+  };
+  read();
+  callArmed = stuck && window.scrollY + vh < callTop;
+  apply(window.scrollY, performance.now());
+
+  window.addEventListener('resize', relayout, { passive: true });
+  window.addEventListener('load', relayout);
+  wide.addEventListener('change', relayout);
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', relayout);
+  const column = room.querySelector('.scroll');
+  if ('ResizeObserver' in window) {
+    const ro = new ResizeObserver(relayout);
+    if (column) ro.observe(column);
+    if (railInner) ro.observe(railInner);
+    for (const el of railInner?.children ?? []) ro.observe(el);
+  }
+  // (the record comes in while the scene is still two and a half screens off: the stage's own top row, then)
+  const t0 = performance.now();
+  const poll = window.setInterval(() => {
+    if (climb.edgeAltitude(2)) {
+      window.clearInterval(poll);
+      cont = null;
+      relayout();
+    } else if (performance.now() - t0 > 120000) window.clearInterval(poll);
+  }, 400);
+
+  return { apply, wants: () => climbing };
+}
+
+let live: { apply: (y: number, now: number) => void; wants: () => boolean } | null = null;
+registerRoomLayer(ROOM, {
+  animate: true,
+  wants: () => !!live?.wants(),
+  mount(hosts) {
+    live = start(hosts);
+  },
+  frame(st: LayerState) {
+    live?.apply(st.scrollY, st.now);
+  },
+});

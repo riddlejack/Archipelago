@@ -72,6 +72,14 @@
 // the field. Nothing is drawn while all of it is off screen or the page is hidden; the canvas holds one pixel
 // until the passage is near.
 //
+// In a room (photography/high-places/_meteora.ts; every one of these is off by default, and the lab page is as it
+// was): the ground begins at an element inside the section and the haze may end above the ground's foot (`hazeTo`),
+// going out unevenly over `fadeBottom`, so what follows stands on the pale field alone; the module lays the dark
+// the passage rises from itself (`darkAbove`), so a room's own changing ground never shows under the bank; a kept
+// line (`keep`: the room's title) comes back with the passage's title and stays through it; a pinned line that has
+// gone on below the ground's foot is given back to the page; hold(on) stops the drawing while another canvas has
+// the frames; foot() and --haze-foot say the field's colour at its foot, for whatever ground comes next.
+//
 // Debug: ?haze=<0..1> puts the page at that share of the passage (0: its top at the foot of the window; 1: its
 // foot at the top) and pins the clock; ?haze=back puts the page a window below the ground's top (the backdrop,
 // beside the first rows) and pins the clock; &hazeat=<seconds> pins the clock alone; ?haze=still; ?haze=off (no
@@ -332,12 +340,24 @@ export interface HazeOptions {
   ground: HTMLElement;
   /** the element whose foot is the ground's foot (the host's, by default) */
   groundTo?: HTMLElement;
-  /** px over which the haze goes, unevenly, above the ground's foot (none by default: the ground runs to the page's end) */
-  fadeBottom?: number;
+  /** px over which the haze goes, unevenly, above its foot (none by default: the ground runs to the page's end);
+   *  a function is given the window's height */
+  fadeBottom?: number | ((vh: number) => number);
   /** report frame intervals to the room's governor (a lab page has no room loop to do it) */
   feedGovernor?: boolean;
   /** told when the canvas starts and stops drawing: one heavy canvas at a time */
   onActive?: (active: boolean) => void;
+  // --- for a room (all off by default: the lab page is as it was) ------------------------------------------------
+  /** the element whose top is the haze's foot: from there to the ground's foot the ground is the pale field alone
+   *  (default: the haze runs to the ground's foot) */
+  hazeTo?: HTMLElement;
+  /** lines among `pinned` that come back as soon as the window is covered, with the passage's own title, in the
+   *  ink the haze needs, and stay through the passage (a room's title): a selector, within the host */
+  keep?: string;
+  /** the dark the passage rises from, laid by the module itself under everything else in the host, from this many
+   *  px above the gap's top to the gap's foot (a function is given the window's height): for a host whose own
+   *  ground there is some other colour, or changes. It comes in over its first px, which the page keeps covered */
+  darkAbove?: number | ((vh: number) => number);
 }
 export interface HazeHandle {
   destroy(): void;
@@ -352,6 +372,10 @@ export interface HazeHandle {
   state(): Record<string, number | string | boolean>;
   /** draw now and read the canvas back: its least and mean alpha over the window (for the checks) */
   probe(): { min: number; mean: number; max: number; clear: number } | null;
+  /** draw nothing while held (another heavy canvas has the frames); let go, it draws where the page now is */
+  hold(on: boolean): void;
+  /** the field's colour at its foot, sRGB (also on the host as --haze-foot) */
+  foot(): RGB;
 }
 
 interface Pinned {
@@ -361,6 +385,8 @@ interface Pinned {
   bottom: number;
   o: string;
   on: string;
+  /** one of the `keep` lines */
+  keep: boolean;
 }
 
 export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
@@ -402,6 +428,15 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   canvas.width = canvas.height = 1;
   // the panel and the field under every other ground layer; the canvas over them all, under the host's content
   host.prepend(panel, field);
+  // (a room's own dark, under the panel: options.darkAbove)
+  const under = options.darkAbove !== undefined ? document.createElement('div') : null;
+  if (under) {
+    under.setAttribute('aria-hidden', 'true');
+    under.dataset.hazeUnder = '';
+    under.style.cssText = 'position:absolute;left:0;right:0;top:0;height:0;z-index:0;pointer-events:none';
+    host.prepend(under);
+  }
+  const vhOpt = (v: number | ((vh: number) => number) | undefined) => (typeof v === 'function' ? v(window.innerHeight) : (v ?? 0));
   let firstContent: Element | null = field.nextElementSibling;
   while (firstContent && firstContent.getAttribute('aria-hidden') === 'true') firstContent = firstContent.nextElementSibling;
   host.insertBefore(canvas, firstContent);
@@ -488,9 +523,12 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   let tl = timeline(G);
   let groundTop = 0; // document px
   let groundH = 0;
-  let aEnd = G + 1; // a at which the ground's foot leaves the top of the window
+  let hazeH = 0; // the haze's own stretch of the ground, from its top (the ground's whole height without options.hazeTo)
+  let aEnd = G + 1; // a at which the haze's foot leaves the top of the window
   let light: RGB = FIELD.top as RGB;
   let lightCss = cssRgb(light);
+  let footRgb: RGB = FIELD.low as RGB;
+  let holding = false;
   let inks = { ink: '', muted: '', onField: 0, onHaze: 0, mutedOnHaze: 0, floor: '' };
   let pinned: Pinned[] = [];
   let titleTop = 0; // where the sticky title rests, window px
@@ -516,6 +554,21 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     return reduce.matches || narrow.matches || dbg === 'still' || tierStill ? 'still' : 'live';
   };
 
+  /** An element's box as it is laid out: less any translation it, or a box it is in, is under (a room's photograph
+   *  on its way in). Without one, as on the lab page, its box as it is. */
+  const settled = (el: Element): { top: number; bottom: number; left: number; height: number } => {
+    const r = el.getBoundingClientRect();
+    let dx = 0;
+    let dy = 0;
+    for (let p: Element | null = el; p && p !== host; p = p.parentElement) {
+      const t = getComputedStyle(p).transform;
+      if (!t || t === 'none') continue;
+      const m = new DOMMatrixReadOnly(t);
+      dx += m.m41;
+      dy += m.m42;
+    }
+    return { top: r.top - dy, bottom: r.bottom - dy, left: r.left - dx, height: r.height };
+  };
   const stickyOf = (el: HTMLElement): HTMLElement | null => {
     for (let p: HTMLElement | null = el; p && p !== host; p = p.parentElement) if (getComputedStyle(p).position === 'sticky') return p;
     return null;
@@ -545,19 +598,21 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   };
 
   const measureGround = (hr: DOMRect) => {
-    const fr = options.ground.getBoundingClientRect();
+    const fr = settled(options.ground);
     const top = fr.top - hr.top;
     const foot = options.groundTo ? options.groundTo.getBoundingClientRect().bottom - hr.top : hr.height;
     groundTop = fr.top + window.scrollY;
     groundH = Math.max(0, Math.round(foot - top));
+    hazeH = options.hazeTo ? clamp(Math.round(options.hazeTo.getBoundingClientRect().top - hr.top - top), 0, groundH) : groundH;
     field.style.top = `${Math.round(top)}px`;
     field.style.height = `${groundH}px`;
+    backStill.style.height = hazeH < groundH ? `${hazeH}px` : '100%';
     // each row's first photograph (the one beside the rail), with its left-edge colours
     const firsts = new Map<number, { left: number; top: number; bottom: number; stops: Lch[] }>();
     for (const el of host.querySelectorAll<HTMLElement>('[data-photo]')) {
       const rec = REC.photos[el.dataset.photo ?? ''];
       if (!rec) continue;
-      const r = (el.querySelector('img') ?? el).getBoundingClientRect();
+      const r = settled(el.querySelector('img') ?? el);
       if (r.height < 2) continue;
       const row = { left: r.left, top: r.top - hr.top - top, bottom: r.bottom - hr.top - top, stops: rec.left };
       const key = Math.round(row.top / 8);
@@ -570,6 +625,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     for (let i = 0; i < stops; i++) sun.push(labToRgb(fieldAt(i * STEP, rows)));
     light = sun[0];
     lightCss = cssRgb(light);
+    footRgb = sun[sun.length - 1];
     // the page's own ground: gradients in chunks
     const parts: string[] = [];
     const per = Math.round(CHUNK / STEP);
@@ -608,6 +664,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     host.style.setProperty('--haze-ink', inks.ink);
     host.style.setProperty('--haze-ink-muted', inks.muted);
     host.style.setProperty('--haze-light', lightCss);
+    host.style.setProperty('--haze-foot', cssRgb(footRgb));
   };
 
   const measure = () => {
@@ -626,22 +683,31 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     G = gapH / Math.max(1, H);
     tl = timeline(G);
     measureGround(hr);
-    aEnd = (groundTop + groundH - gapTop) / Math.max(1, H) + 1;
+    aEnd = (groundTop + hazeH - gapTop) / Math.max(1, H) + 1;
+    if (under) {
+      // the room's dark under the passage: from above the gap's top (under what the page keeps there) to its foot
+      const up = Math.max(0, vhOpt(options.darkAbove));
+      under.style.top = `${Math.round(gapTop - hostTop - up)}px`;
+      under.style.height = `${Math.round(gapH + up)}px`;
+      under.style.background = `linear-gradient(to bottom, transparent, ${cssRgb(options.dark)} ${Math.round(Math.min(80, up * 0.4))}px)`;
+    }
 
     // the lines pinned in the window: where each rests while its rail is stuck
     pinned = [];
     if (options.pinned) {
+      const kept = options.keep ? new Set(host.querySelectorAll<HTMLElement>(options.keep)) : null;
       for (const el of host.querySelectorAll<HTMLElement>(options.pinned)) {
         const st = stickyOf(el);
         const was = el.dataset.hazeOn ?? '';
+        const keep = !!kept?.has(el);
         if (!st) {
-          pinned.push({ el, top: NaN, bottom: NaN, o: '', on: was });
+          pinned.push({ el, top: NaN, bottom: NaN, o: '', on: was, keep });
           continue;
         }
         const r = el.getBoundingClientRect();
         const sr = st.getBoundingClientRect();
         const rest = parseFloat(getComputedStyle(st).top) || 0;
-        pinned.push({ el, top: r.top - sr.top + rest, bottom: r.bottom - sr.top + rest, o: el.style.opacity, on: was });
+        pinned.push({ el, top: r.top - sr.top + rest, bottom: r.bottom - sr.top + rest, o: el.style.opacity, on: was, keep });
       }
     }
 
@@ -802,7 +868,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     fill: [smooth((a - tl.fillFrom) / (tl.cover - tl.fillFrom)), -2e6, -1e6],
     front: a > tl.thinFrom ? [frontAt(a, tl) * H, FRONT_HALF * 2 * H, 1] : [-1e6, 1, 0],
     // where its ground ends (a room that gives the next part its own ground), the haze goes above the foot
-    foot: options.fadeBottom ? [groundTop + groundH - window.scrollY, Math.max(1, options.fadeBottom)] : [1e7, 1],
+    foot: options.fadeBottom ? [groundTop + hazeH - window.scrollY, Math.max(1, vhOpt(options.fadeBottom))] : [1e7, 1],
     head: [-1e7, 1],
     glow: 0.8,
   });
@@ -831,20 +897,20 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     turn: [1, 0, 0],
     fill: [1, -2e6, -1e6],
     front: [1e7, 1, 1],
-    foot: options.fadeBottom ? [groundH, Math.max(1, options.fadeBottom)] : [1e7, 1],
+    foot: options.fadeBottom ? [hazeH, Math.max(1, vhOpt(options.fadeBottom))] : [1e7, 1],
     head: [0, BACK_STILL_HEAD * H],
     glow: 0,
   });
   /** Draw the still backdrop once and keep it as a picture in the page. */
   const plotBack = () => {
     const w = hostW || W;
-    const k = Math.min(Math.min(2, window.devicePixelRatio || 1), Math.sqrt((TIER_MP[0] * 1e6) / Math.max(1, w * groundH)), 4096 / Math.max(1, groundH), 4096 / Math.max(1, w));
+    const k = Math.min(Math.min(2, window.devicePixelRatio || 1), Math.sqrt((TIER_MP[0] * 1e6) / Math.max(1, w * hazeH)), 4096 / Math.max(1, hazeH), 4096 / Math.max(1, w));
     const bw = Math.max(1, Math.round(w * k));
-    const bh = Math.max(1, Math.round(groundH * k));
+    const bh = Math.max(1, Math.round(hazeH * k));
     canvas.width = bw;
     canvas.height = bh;
     sized = '';
-    draw(w, groundH, bw / w, backStillPic());
+    draw(w, hazeH, bw / w, backStillPic());
     backStill.width = bw;
     backStill.height = bh;
     const c2 = backStill.getContext('2d');
@@ -861,6 +927,17 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     if (o !== p.o) p.el.style.opacity = p.o = o;
     if (ground !== p.on) p.el.dataset.hazeOn = p.on = ground;
   };
+  /** A line that has gone on below the ground's foot is the page's: nothing of the haze's is left on it. (On a page
+   *  whose ground runs to its end, as the lab's, no pinned line gets there.) */
+  const pastFoot = (p: Pinned) => {
+    if (window.scrollY + (p.top + p.bottom) / 2 < groundTop + groundH) return false;
+    if (p.o !== '') p.el.style.opacity = p.o = '';
+    if (p.on !== '') {
+      delete p.el.dataset.hazeOn;
+      p.on = '';
+    }
+    return true;
+  };
   const livePinned = (a: number) => {
     const onLight = a >= (tl.swapFrom + tl.swapTo) / 2;
     // before the turn: each line goes ahead of the highest of the layers' lines, coming up under it
@@ -873,8 +950,16 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
         setPinned(p, 1, gapTop + gapH * 0.5 < window.scrollY ? 'light' : 'dark');
         continue;
       }
-      const f = onLight ? back : 1 - smooth((p.bottom + 0.1 * H - line) / (0.1 * H));
-      setPinned(p, f, onLight ? 'light' : 'dark');
+      if (pastFoot(p)) continue;
+      const ahead = 1 - smooth((p.bottom + 0.1 * H - line) / (0.1 * H));
+      if (p.keep) {
+        // a kept line (a room's title): away ahead of the haze like the rest, back with the passage's own title
+        // once the window is covered, in the ink the haze needs
+        const covered = a >= tl.titleIn0;
+        setPinned(p, covered ? smooth((a - tl.titleIn0) / (tl.titleIn1 - tl.titleIn0)) : ahead, covered ? 'light' : 'dark');
+        continue;
+      }
+      setPinned(p, onLight ? back : ahead, onLight ? 'light' : 'dark');
     }
   };
   const stillPinned = () => {
@@ -884,6 +969,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
         setPinned(p, 1, y > gapH * 0.5 ? 'light' : 'dark');
         continue;
       }
+      if (pastFoot(p)) continue;
       if (mode === 'plain') {
         // a long turn of the ground and no bank: the line is away while the turn's middle passes under it
         const m = (y + (p.top + p.bottom) / 2) / Math.max(1, gapH);
@@ -893,6 +979,11 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       const top = y + p.top;
       const bottom = y + p.bottom;
       const above = 1 - smooth((bottom + 0.1 * H - STILL_LINES[0] * H) / (0.1 * H));
+      if (p.keep) {
+        // a kept line is back where the bank has closed under it
+        setPinned(p, Math.max(above, smooth((top - still.fill1) / (0.04 * H))), top > still.fill1 ? 'light' : 'dark');
+        continue;
+      }
       const below = smooth((top - (still.foot - still.footFade * 0.25)) / (0.08 * H));
       setPinned(p, Math.max(above, below), top > (still.groundFrom + still.groundTo) / 2 ? 'light' : 'dark');
     }
@@ -999,7 +1090,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     if (mode !== 'live') {
       // a still: the backdrop and the bank are each drawn once per layout; a frame only moves the pinned lines
       if (mode === 'still') {
-        const bkey = `${W}x${H}x${Math.round(hostW)}x${groundH}x${Math.round(gapTop - groundTop)}`;
+        const bkey = `${W}x${H}x${Math.round(hostW)}x${hazeH}x${Math.round(gapTop - groundTop)}`;
         if (bkey !== backKey && a > -1 && a < aEnd + 1) {
           plotBack();
           backKey = bkey;
@@ -1059,6 +1150,12 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       return;
     }
     setActive(true);
+    // held by the page (another heavy canvas has the frames): nothing is drawn until it lets go
+    if (holding) {
+      last = 0;
+      if (titleBusy) wake();
+      return;
+    }
     // the governor's last tier, met on screen: the picture is held where it had got to (a frame when the window
     // has moved, none otherwise)
     const held = tier >= TIER_MAX;
@@ -1165,7 +1262,8 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
         p.el.style.removeProperty('opacity');
         delete p.el.dataset.hazeOn;
       }
-      for (const p of ['--haze-ink', '--haze-ink-muted', '--haze-light']) host.style.removeProperty(p);
+      for (const p of ['--haze-ink', '--haze-ink-muted', '--haze-light', '--haze-foot']) host.style.removeProperty(p);
+      under?.remove();
       gl?.getExtension('WEBGL_lose_context')?.loseContext();
       canvas.remove();
       panel.remove();
@@ -1174,6 +1272,15 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     measure: relayout,
     active: () => drawing,
     light: () => light,
+    foot: () => footRgb,
+    hold(on) {
+      if (on === holding) return;
+      holding = on;
+      if (!on) {
+        dirty = true;
+        wake();
+      }
+    },
     at(seconds) {
       pinClock = seconds;
       dirty = true;
@@ -1213,6 +1320,8 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
         field: lightCss,
         fieldTop: Math.round(groundTop),
         fieldHeight: groundH,
+        hazeHeight: hazeH,
+        holding,
         groundInk: inks.ink,
         groundMuted: inks.muted,
         hazeFloor: inks.floor,

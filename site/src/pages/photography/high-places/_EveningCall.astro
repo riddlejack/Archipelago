@@ -1,0 +1,103 @@
+---
+// The afternoon's own title (the `evening-passage` slot, at the head of #hallstatt-evening): open ground in which
+// Meteora's pale field turns into the sky over Hallstatt on the afternoon of 27 April 2025 (_night.ts lays that sky
+// behind the rows, the rail's column included), and in it what the ground is and the record behind it. The size of
+// the water's own announcement (_WaterCall.astro): this is a ground, not a scene. No box and nothing behind it; its
+// ink is the afternoon's dark (the section's, set in _Night.astro's styles).
+//
+// The words are drafts for Jack: the lines and the mark are shown in a local build only (the name stays).
+//
+// Flung past before it has been on screen HOLD_MS (_night.ts), it is held at the top of the column on a clean card of
+// the sky's own pale for the rest of that time, as the water's title is; in its own place there is no card.
+import { buildMode } from '../../../lib/content';
+import { SLOTS } from './_room';
+
+const local = buildMode(process.env.PUBLISH) === 'local';
+---
+
+<div class="hp-slot hp-eve" data-slot={SLOTS.eveningPassage} data-eve-call>
+  <div class="hp-eve__in" data-announce data-eve-in>
+    {local && <p class="hp-eve__draft" data-draft-badge>Draft text, not yet approved by Jack</p>}
+    <h2 class="hp-eve__title">Hallstatt, the afternoon before</h2>
+    {
+      local && (
+        <>
+          <p class="hp-eve__line">
+            The ground here is the sky over the lake on 27 April 2025, drawn in code. The sun stands in it at its real height for the
+            time of each row of photographs, and sets as you go down.
+          </p>
+          <p class="hp-eve__line">Its blues are measured from the skies in my own frames of that afternoon.</p>
+        </>
+      )
+    }
+  </div>
+</div>
+
+<style is:global>
+  /* open sky with the ground's own title in it: no box, no halo */
+  .room[data-room='high-places'] .hp-eve {
+    box-sizing: border-box;
+    padding: 9vh 24px 21vh;
+    color: var(--ink);
+  }
+  .room[data-room='high-places'] .visit > .hp-eve {
+    margin-top: 0;
+  }
+  .room[data-room='high-places'] .hp-eve__in {
+    position: relative;
+    width: fit-content;
+    opacity: var(--hp-eve-o, 1);
+  }
+  .room[data-room='high-places'] .hp-eve__line:last-child {
+    margin-bottom: 0;
+  }
+  @media (min-width: 960px) {
+    .room[data-room='high-places'] .visit > .hp-eve[data-lift] {
+      z-index: 2;
+    }
+    .room[data-room='high-places'] .hp-eve__in[data-held] {
+      position: fixed;
+      left: calc(var(--rail) + 24px);
+      top: var(--hp-held-top, 30px);
+    }
+    .room[data-room='high-places'] .hp-eve__in[data-held]::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: -18px -24px -20px;
+      border-radius: 14px;
+      background: #d9e9f6;
+      box-shadow:
+        0 0 0 1px rgb(20 32 44 / 0.07),
+        0 10px 30px -10px rgb(20 32 44 / 0.3);
+      animation: hp-card-in 0.2s ease both;
+    }
+  }
+  .room[data-room='high-places'] .hp-eve__draft {
+    display: inline-block;
+    margin: 0 0 14px;
+    padding: 3px 8px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+    font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: var(--ink-muted);
+  }
+  .room[data-room='high-places'] .hp-eve__title {
+    margin: 0 0 14px;
+    font: 400 44px/1.05 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+  .room[data-room='high-places'] .hp-eve__line {
+    max-width: 52ch;
+    margin: 0 0 0.5em;
+    font: 400 19px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='high-places'] .hp-eve {
+      padding: 4rem 16px 3rem;
+    }
+    .room[data-room='high-places'] .hp-eve__title {
+      font-size: 34px;
+    }
+  }
+</style>

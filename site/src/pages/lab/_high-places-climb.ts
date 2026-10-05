@@ -87,6 +87,20 @@
 // given back and the canvas shrinks to one pixel; within a screen and a half they are taken again and one
 // frame is drawn before any of it can be seen.
 //
+// A page may run the band on past its own stretch (handle.setRest(px): the room does, to the foot of its page;
+// off unless called, and the lab page never calls it). The stage then stays held in the window for that run
+// as a still backdrop: when the band's own foot meets the foot of the window the picture as it stands fades,
+// in REST.settle seconds, to the top of the climb as the still has it (the photograph's framing, the stars
+// where they stood at 00:42) without the spruce, and nothing more is drawn. It quietens under a veil by the scroll alone
+// (--climb-settle on the band, 0..1 over REST.over of a screen; the page says how far with --climb-veil).
+// Scrolled back up into the scene, the backdrop's frame fades over the scene's in 0.7 s and the loop's clock
+// carries on. For such a page the handle also says what the evening sky is doing (evening, edgeAltitude) and
+// what height the reading shows (heightFt).
+//
+// Such a page is being scrolled while the scene loads, so it may also ask for the set-up a step at a time
+// (ClimbOptions.gentle: the shaders one a frame from two and a half screens off, the textures and buffers a few
+// milliseconds a frame from a screen and a half off), and for its titles' time on a fling (titleHold).
+//
 // Still (reduced motion, below 960 px, the governor's last tier, ?climb=still): the top of the climb, drawn
 // once; the dusk has no band.
 // The governor's tiers: 1 a canvas 0.82 as large each way, 2 and 3 0.66, the ground at one point per cell
@@ -100,7 +114,7 @@
 // (and shows the sky as it stands once the title has gone).
 import { governor, TIER_MAX } from '../../components/room/governor';
 import { horizonMatrix, julianDate, radecToVec, starColour, apply, type Mat3 } from '../../atmosphere/sky/sky';
-import { ClimbRenderer, type Assets, type ClimbRecord, type Frame, type Segment, type Vec3 } from './_high-places-climb-gl';
+import { ClimbRenderer, DUSK_ALT, type Assets, type ClimbRecord, type Frame, type Segment, type Step, type Vec3 } from './_high-places-climb-gl';
 import recordUrl from '../../atmosphere/records/generated/high-places/climb.json?url';
 import starsUrl from '../../atmosphere/records/generated/high-places/climb-stars.json?url';
 import terrainUrl from '../../atmosphere/records/generated/high-places/climb-terrain.png?url';
@@ -166,6 +180,14 @@ export const DUSK = {
   ] as [number, number][],
 };
 
+/** Only for a page that runs the band on past its own stretch (handle.setRest): the stage as a still backdrop. */
+export const REST = {
+  /** seconds: the scene's picture as it stands, fading to the top's */
+  settle: 0.8,
+  /** the backdrop quietens over this share of a screen of scroll past the stretch's foot (--climb-settle) */
+  over: 0.45,
+};
+
 const DEG = Math.PI / 180;
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const smooth = (a: number, b: number, x: number) => {
@@ -210,17 +232,29 @@ const img = (url: string) =>
     i.src = url;
   });
 
+/** A picture decoded off the main thread, its pixels as the file has them (the gentle set-up); the picture itself if that cannot be had. */
+const decoded = async (url: string): Promise<TexImageSource> => {
+  try {
+    // (from the file's bytes, so the decoding is not the main thread's)
+    const blob = await (await fetch(url)).blob();
+    return await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'none' });
+  } catch {
+    return img(url);
+  }
+};
+
 let loading: Promise<Assets> | null = null;
-function load(): Promise<Assets> {
+function load(gentle = false): Promise<Assets> {
+  const pic: (url: string) => Promise<TexImageSource> = gentle && typeof createImageBitmap === 'function' ? decoded : img;
   loading ??= (async () => {
     const [record, starFile, terrain, lake, light, milkyway, spruce] = await Promise.all([
       fetch(recordUrl).then((r) => r.json() as Promise<ClimbRecord>),
       fetch(starsUrl).then((r) => r.json() as Promise<{ count: number; data: number[] }>),
-      img(terrainUrl),
-      img(lakeUrl),
-      img(lightUrl),
-      img(milkywayUrl),
-      img(spruceUrl),
+      pic(terrainUrl),
+      pic(lakeUrl),
+      pic(lightUrl),
+      pic(milkywayUrl),
+      pic(spruceUrl),
     ]);
     const n = starFile.count;
     const stars = new Float32Array(n * 7);
@@ -342,6 +376,22 @@ const AMBIENT_AT: [number, number[]][] = [
   [-12, [0.014, 0.018, 0.03]],
   [-15, [0, 0, 0]],
 ];
+
+/** The evening sky's five colours for the sun's geometric altitude (the table above): sRGB 0..255, fifteen
+ *  numbers, top first, at the altitudes DUSK_ALT. For a page that lays its own sky above the stage. */
+export function eveningSky(geo: number): number[] {
+  return along(SKY_AT, geo);
+}
+/** That sky's colour at an altitude (degrees), mixed as the shader mixes it (duskSky in the GLSL): sRGB 0..255. */
+export function skyAtAltitude(sky: number[], alt: number): [number, number, number] {
+  const c: [number, number, number] = [sky[0], sky[1], sky[2]];
+  for (let k = 0; k < 4; k++) {
+    const t = clamp01((DUSK_ALT[k] - alt) / Math.max(DUSK_ALT[k] - DUSK_ALT[k + 1], 1e-3));
+    const s = t * t * (3 - 2 * t);
+    for (let i = 0; i < 3; i++) c[i] += (sky[(k + 1) * 3 + i] - c[i]) * s;
+  }
+  return c;
+}
 
 interface SunTable {
   sec: Float64Array;
@@ -690,12 +740,34 @@ export interface ClimbHandle {
   /** the loop's clock, seconds */
   clock(): number;
   /** for checks: whether the GPU memory is held, the canvas's size, which passage the scroll stands in */
-  state(): { released: boolean; canvas: [number, number]; zone: 'dusk' | 'climb' | null; dusk: number; near: boolean };
+  state(): { released: boolean; canvas: [number, number]; zone: 'dusk' | 'climb' | 'rest' | null; dusk: number; near: boolean; rest: number; settle: number };
+  /** The band runs on this many px past its own stretch, the stage held through them as a still backdrop
+   *  (the top of the climb, drawn once). 0, the default, is the band as the lab has it. */
+  setRest(px: number): void;
+  /** For a page that lays its own sky above the stage: the sun's geometric altitude the dusk draws for the
+   *  scroll as it stands (the passage's first until it starts). Null until the record is in. */
+  evening(): { geo: number; d: number } | null;
+  /** The altitude (degrees) of the sky along the stage's top edge at n points, left to right, for the camera
+   *  at the foot of the climb; `above` continues the picture that many stage heights up. Null until the record is in. */
+  edgeAltitude(n: number, above?: number): number[] | null;
+  /** The height the reading shows, feet, while the climb itself is running on screen; null in the dusk, at
+   *  rest, as a still and off screen. */
+  heightFt(): number | null;
   destroy(): void;
 }
 export interface ClimbOptions {
   /** report frame intervals to the room's governor (true where no room loop does it, as on the lab page) */
   feedGovernor?: boolean;
+  /** Set the scene up in small steps over many frames, and take its GPU memory back the same way, for a page
+   *  that is being scrolled while the scene is still a screen and more away (a room). The same calls in the same
+   *  order as the lab's all-at-once set-up, which this leaves as it is; if the stage reaches the window first,
+   *  what is left is done at once. The pictures are decoded off the main thread for it. Off unless given. */
+  gentle?: boolean;
+  /** Seconds a title is owed once it has come up, however fast the page is flung on (off unless given; the lab
+   *  page gives none). The dusk's stays its time out on the stage, and the climb's waits for it. The climb's,
+   *  flung on past the band's own stretch (setRest), is marked for that time with data-climb-held on the band and
+   *  stays `on`: the page moves it out over what follows, since the stage is under it there. */
+  titleHold?: number;
 }
 
 export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
@@ -717,6 +789,8 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const gov = governor();
   const feed = opts.feedGovernor ?? !document.querySelector('[data-room]');
+  const hold = Math.max(0, opts.titleHold ?? 0) * 1000;
+  const gentle = !!opts.gentle;
   if (q.has('notitle')) el.dataset.notitle = '1';
 
   let assets: Assets | null = null;
@@ -742,7 +816,11 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
   let stillDrawn = '';
   let duskDrawn = '';
   let readShown = '';
-  let zone: 'dusk' | 'climb' | null = null;
+  let zone: 'dusk' | 'climb' | 'rest' | null = null;
+  /** px the band runs on past its own stretch with the stage held as a backdrop (setRest; 0: the band as it is) */
+  let rest = 0;
+  let restDrawn = '';
+  let settleShown = '';
   let titleK = 1;
   let releaseTimer = 0;
   const stair: Stair = { lines: [], faces: new Float32Array(6 * 6 * 900), faceCount: 0 };
@@ -787,6 +865,7 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
       gl?.drop();
       fade = 0;
       duskDrawn = '';
+      restDrawn = '';
     }
   };
   /** The stage's top in the window, from the scroll alone (it holds at 0 while the band passes). */
@@ -795,8 +874,11 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
     const held = bandH - cssH;
     return y < 0 ? -y : y > held ? held - y : 0;
   };
-  /** Which of the two the scroll stands in. */
-  const zoneNow = (): 'dusk' | 'climb' => {
+  /** The band's own foot has met the foot of the window: the stage is the backdrop (only with setRest). */
+  const resting = () => rest > 0 && window.scrollY - bandTop >= bandH - rest - vh;
+  /** Which of the two the scroll stands in (or, past them on a page that runs the band on, the rest). */
+  const zoneNow = (): 'dusk' | 'climb' | 'rest' => {
+    if (resting()) return 'rest';
     if (pinnedDusk !== null) return 'dusk';
     if (pinned !== null || duskH < 1) return 'climb';
     return window.scrollY - bandTop < duskH ? 'dusk' : 'climb';
@@ -1000,12 +1082,16 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
   const drawStill = () => {
     if (!gl || !assets) return;
     size();
-    const key = `${canvas.width}x${canvas.height}|${swanHeld}`;
+    // (held as a backdrop, setRest: the spruce goes off as the stage quietens, with the scroll; the photograph
+    // that rises over it has the spruce itself)
+    const spruce = rest > 0 ? 1 - Number(settleShown || 0) : 1;
+    const key = `${canvas.width}x${canvas.height}|${swanHeld}${rest > 0 ? `|${spruce.toFixed(3)}` : ''}`;
     if (key === stillDrawn) return;
     stillDrawn = key;
     fade = 0;
     titleK = 1;
     const f = frameFor(1, DUSK.t0);
+    if (rest > 0) f.spruce = spruce;
     gl.draw(f, scale);
     showReading(1);
     updateSwan(f, 1, performance.now());
@@ -1026,6 +1112,27 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
     showReading(0, ev.ms);
   };
 
+  /** The backdrop's picture (setRest): the top of the climb as the still has it, its sky and its ridge, without
+   *  the spruce (the photograph that rises over it has the spruce itself). */
+  const restFrame = (): Frame => {
+    titleK = 1;
+    const f = frameFor(1, DUSK.t0);
+    f.spruce = 0;
+    return f;
+  };
+  /** The backdrop, drawn when it is first wanted, when the canvas has changed, and while the scene's last
+   *  picture fades over it. */
+  const drawRest = () => {
+    if (!gl || !assets) return;
+    const key = `${canvas.width}x${canvas.height}`;
+    if (fade <= 0 && key === restDrawn) return;
+    restDrawn = key;
+    const f = restFrame();
+    f.fade = fade * fade * (3 - 2 * fade);
+    gl.draw(f, scale);
+    showReading(1);
+  };
+
   const times: number[] = [];
   const frame = (now: number) => {
     raf = 0;
@@ -1044,7 +1151,30 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
 
     const z = zoneNow();
     if (z !== zone) {
-      if (zone === 'dusk' && z === 'climb') {
+      if (z === 'rest') {
+        // the scene's own stretch is over: the picture as it stands gives way to the top's, which stays as the backdrop
+        fade = 0;
+        if (zone === 'dusk') drawDusk(true);
+        else if (zone === 'climb') gl.draw(frameFor(pinned ?? progressAt(u), shimmer), scale);
+        if (zone !== null) {
+          gl.hold();
+          fade = 1;
+          fadeOver = REST.settle;
+        }
+        if (!swanHeld) swanAlpha = swanReveal = 0;
+        for (const lab of labels) lab.style.opacity = '0';
+        restDrawn = '';
+        if (feed) gov.reset();
+      } else if (zone === 'rest') {
+        // back up into the scene: the backdrop's frame, fading over the scene's; the title stands as on any arrival
+        fade = 0;
+        gl.draw(restFrame(), scale);
+        gl.hold();
+        fade = 1;
+        fadeOver = DUSK.back;
+        duskDrawn = '';
+        arrivedAt = now;
+      } else if (zone === 'dusk' && z === 'climb') {
         // the dusk hands over: its last frame is the climb's first
         u = 0;
         slide = 0;
@@ -1063,6 +1193,19 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
       }
       zone = z;
       setTitle();
+    }
+
+    if (z === 'rest') {
+      if (fade > 0) fade = Math.max(0, fade - dtReal / fadeOver);
+      drawRest();
+      if (el.dataset.climb !== 'live') el.dataset.climb = 'live';
+      if (fade === 0) {
+        // settled: nothing more is drawn until the scroll leaves the rest or the canvas changes
+        gl.drop();
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      return;
     }
 
     if (z === 'dusk') {
@@ -1122,14 +1265,41 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
 
   // the titles
   let titleTimer = 0;
+  /** (titleHold) when each title first came up in this pass down the band; for the climb's, -1 once its stretch has
+   *  been reached without it; whether the climb's is waiting for the dusk's */
+  let duskSeen = 0;
+  let climbSeen = 0;
+  let waited = false;
+  /** when the climb's held title is let go (0: the stage is not the backdrop; -1: it is, and nothing is held) */
+  let heldUntil = 0;
+  /** a title's way in, ms (the transition in _HighPlacesClimb.astro) */
+  const IN_MS = 500;
   const setTitle = () => {
     const now = performance.now();
     const y = window.scrollY - bandTop;
     const s = (y - duskH) / vh;
     let climbOn: boolean;
     let duskOn: boolean;
+    // (a page that runs the band on: whether the stage is the backdrop now, and how far it has quietened)
+    const atRest = resting();
+    if (rest > 0) {
+      const k = atRest ? smooth(0, REST.over * vh, y - (bandH - rest - vh)) : 0;
+      const v = k <= 0.001 ? '' : k >= 0.999 ? '1' : k.toFixed(3);
+      if (v !== settleShown) {
+        settleShown = v;
+        if (v) el.style.setProperty('--climb-settle', v);
+        else el.style.removeProperty('--climb-settle');
+      }
+      if ((el.dataset.climbRest === '1') !== atRest) {
+        if (atRest) el.dataset.climbRest = '1';
+        else delete el.dataset.climbRest;
+      }
+    }
     if (still()) {
       climbOn = true;
+      duskOn = false;
+    } else if (atRest) {
+      climbOn = false;
       duskOn = false;
     } else if (pinnedDusk !== null) {
       climbOn = false;
@@ -1148,11 +1318,59 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
       climbOn = s < CLIMB.titleUntil || now - arrivedAt < CLIMB.titleFor * 1000;
       duskOn = false;
     }
+    // A page may ask that a title flung past still gets its time (titleHold).
+    let wake = 0;
+    if (hold > 0 && !still() && pinned === null && pinnedDusk === null && duskH >= 1) {
+      // (a pass begins above the band: both titles are owed their time again)
+      if (y < -vh) {
+        duskSeen = climbSeen = 0;
+        waited = false;
+      }
+      // the stage is far enough into the window for a title on it to be read
+      const up = near && y > -0.7 * vh;
+      if (duskOn && up && !duskSeen) duskSeen = now;
+      // the dusk's stays its time out on the stage, and the climb's waits for it
+      const duskLeft = duskSeen ? duskSeen + IN_MS + hold - now : 0;
+      if (!duskOn && duskLeft > 0 && y >= 0 && !atRest) {
+        duskOn = true;
+        wake = duskLeft;
+        if (y >= duskH) {
+          climbOn = false;
+          waited = true;
+        }
+      } else if (waited) {
+        // its wait is over: it stands as on an arrival
+        waited = false;
+        if (y >= duskH && !atRest) {
+          arrivedAt = now;
+          climbOn = true;
+        }
+      }
+      // the climb's: flung on past the band's own stretch before it has had its time, it has the whole of it
+      // again, held for the page to show over what follows
+      if (!atRest) {
+        heldUntil = 0;
+        if (y >= duskH && !climbSeen) climbSeen = -1;
+        if (climbOn && up && climbSeen <= 0) climbSeen = now;
+      } else if (!heldUntil) heldUntil = climbSeen && (climbSeen < 0 || now < climbSeen + IN_MS + hold) ? now + IN_MS / 2 + hold : -1;
+      const held = atRest && heldUntil > now;
+      // (it has had its time: not again in this pass)
+      if (atRest && heldUntil > 0 && !held) climbSeen = now - IN_MS - hold;
+      if (held) {
+        climbOn = true;
+        wake = wake > 0 ? Math.min(wake, heldUntil - now) : heldUntil - now;
+      }
+      if ((el.dataset.climbHeld === '1') !== held) {
+        if (held) el.dataset.climbHeld = '1';
+        else delete el.dataset.climbHeld;
+      }
+    }
     if (title && (title.dataset.on === '1') !== climbOn) title.dataset.on = climbOn ? '1' : '0';
     if (duskTitle && (duskTitle.dataset.on === '1') !== duskOn) duskTitle.dataset.on = duskOn ? '1' : '0';
     window.clearTimeout(titleTimer);
     const left = CLIMB.titleFor * 1000 - (now - arrivedAt);
-    if (climbOn && left > 0 && s >= CLIMB.titleUntil) titleTimer = window.setTimeout(setTitle, left + 30);
+    if (climbOn && left > 0 && s >= CLIMB.titleUntil && !atRest) wake = wake > 0 ? Math.min(wake, left) : left;
+    if (wake > 0) titleTimer = window.setTimeout(setTitle, wake + 30);
   };
   let queued = false;
   const onScroll = () => {
@@ -1161,6 +1379,10 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
     requestAnimationFrame(() => {
       queued = false;
       setTitle();
+      // (the loop stops once the backdrop has settled: the scroll leaving the rest starts it again)
+      if (rest > 0 && !raf && zone !== null && zoneNow() !== zone) kick();
+      // (the still, held as a backdrop, follows the scroll into it)
+      if (rest > 0 && near && gl && !gl.released && still()) drawStill();
     });
   };
 
@@ -1175,7 +1397,10 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
     }
     zone = zoneNow();
     fade = 0;
-    if (zone === 'dusk') drawDusk(true);
+    if (zone === 'rest') {
+      restDrawn = '';
+      drawRest();
+    } else if (zone === 'dusk') drawDusk(true);
     else {
       const p = pinned ?? progressAt(u);
       gl.draw(frameFor(p, shimmer), scale);
@@ -1184,14 +1409,94 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
     el.dataset.climb = 'live';
   };
 
+  // The gentle set-up: what is still to run, a few milliseconds a frame, and what follows it.
+  let steps: Generator<Step, void, void> | null = null;
+  let after: (() => void) | null = null;
+  let stepRaf = 0;
+  /** the shaders are compiled (gentle) */
+  let ready = false;
+  const STEP_MS = 3.5;
+  const stepsFailed = (e: unknown) => {
+    steps = null;
+    after = null;
+    failed = true;
+    el.dataset.climb = 'none';
+    console.warn('climb: the scene could not be set up', e);
+  };
+  const runSteps = () => {
+    stepRaf = 0;
+    if (!steps) return;
+    const t0 = performance.now();
+    let done = false;
+    try {
+      for (;;) {
+        const r = steps.next();
+        done = !!r.done;
+        // (enough for this frame: the time is up, or something large has just gone to the GPU)
+        if (done || r.value === 'frame' || performance.now() - t0 >= STEP_MS) break;
+      }
+    } catch (e) {
+      stepsFailed(e);
+      return;
+    }
+    if (!done) {
+      stepRaf = requestAnimationFrame(runSteps);
+      return;
+    }
+    steps = null;
+    const then = after;
+    after = null;
+    then?.();
+  };
+  const begin = (gen: Generator<Step, void, void>, then: () => void) => {
+    steps = gen;
+    after = then;
+    if (!stepRaf) stepRaf = requestAnimationFrame(runSteps);
+  };
+  /** All that is left of it, now (the stage has reached the window). */
+  const flush = () => {
+    while (steps) {
+      cancelAnimationFrame(stepRaf);
+      stepRaf = 0;
+      const gen = steps;
+      try {
+        while (!gen.next().done);
+      } catch (e) {
+        stepsFailed(e);
+        return;
+      }
+      if (steps === gen) steps = null;
+      const then = after;
+      after = null;
+      then?.();
+    }
+  };
+
+  let starting = false;
   const start = () => {
-    if (assets || failed) return;
-    load()
+    if (assets || failed || starting) return;
+    starting = true;
+    load(gentle)
       .then((a) => {
         assets = a;
         swan = swanOf(a.record);
         sun = sunTable(a.record);
         sunOf = monotone([[0, DUSK.startGeo], ...DUSK.sun, [1, sun.geo[sun.geo.length - 1]]]);
+        if (gentle) {
+          gl = ClimbRenderer.lazy(canvas, a);
+          if (!gl) {
+            failed = true;
+            el.dataset.climb = 'none';
+            return;
+          }
+          begin(gl.programSteps(), () => {
+            ready = true;
+            if (gl) gl.faintBox = faintBox();
+            if (close || near) acquire();
+          });
+          if (near) flush();
+          return;
+        }
         gl = ClimbRenderer.create(canvas, a);
         if (!gl) {
           failed = true;
@@ -1216,7 +1521,17 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
 
   /** Give the scene's GPU memory back, and take it again. */
   const release = () => {
-    if (!gl || gl.released || near) return;
+    if (!gl || near) return;
+    if (gentle && ready && steps) {
+      // (taking it back was under way: what it has taken so far is given back)
+      cancelAnimationFrame(stepRaf);
+      stepRaf = 0;
+      steps = null;
+      after = null;
+      gl.abandon();
+      return;
+    }
+    if (gl.released) return;
     cancelAnimationFrame(raf);
     raf = 0;
     gl.release();
@@ -1224,11 +1539,22 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
     canvas.height = 1;
     stillDrawn = '';
     duskDrawn = '';
+    restDrawn = '';
     fade = 0;
     el.dataset.climb = 'idle';
   };
   const acquire = () => {
     if (!gl || !gl.released) return;
+    if (gentle) {
+      // a step at a time while the scene is still off screen; at once if the stage is in the window already
+      if (ready && !steps)
+        begin(gl.acquireSteps(), () => {
+          first();
+          kick();
+        });
+      if (near) flush();
+      return;
+    }
     gl.acquire();
     first();
   };
@@ -1333,6 +1659,7 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
     gl?.restore();
     stillDrawn = '';
     duskDrawn = '';
+    restDrawn = '';
     kick();
   }) as EventListener);
   measure();
@@ -1346,9 +1673,43 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
 
   return {
     clock: () => u,
-    state: () => ({ released: !gl || gl.released, canvas: [canvas.width, canvas.height], zone, dusk: duskNow(), near }),
+    state: () => ({ released: !gl || gl.released, canvas: [canvas.width, canvas.height], zone, dusk: duskNow(), near, rest, settle: Number(settleShown || 0) }),
+    setRest(px) {
+      const v = Math.max(0, Math.round(px));
+      if (v === rest) return;
+      rest = v;
+      if (v) {
+        el.style.setProperty('--climb-rest', `${v}px`);
+        el.dataset.climbBackdrop = '1';
+      } else {
+        el.style.removeProperty('--climb-rest');
+        delete el.dataset.climbBackdrop;
+      }
+      measure();
+      setTitle();
+      kick();
+    },
+    evening: () => (sun && sunOf ? { geo: sunOf(duskNow()), d: duskNow() } : null),
+    edgeAltitude(n, above = 0) {
+      if (!assets) return null;
+      const cam = cameraAt(assets.record, 0, cssW, cssH);
+      const tx = cssW / (2 * cam.focal);
+      const ty = (cssH / (2 * cam.focal)) * (1 + 2 * above);
+      const out: number[] = [];
+      for (let i = 0; i < n; i++) {
+        const nx = n > 1 ? -1 + (2 * i) / (n - 1) : 0;
+        const z = cam.fwd[2] + nx * tx * cam.right[2] + ty * cam.up[2];
+        const m = Math.hypot(cam.fwd[0] + nx * tx * cam.right[0] + ty * cam.up[0], cam.fwd[1] + nx * tx * cam.right[1] + ty * cam.up[1], z);
+        out.push(Math.asin(Math.max(-1, Math.min(1, z / m))) / DEG);
+      }
+      return out;
+    },
+    heightFt: () => (assets && near && zone === 'climb' && !still() && !document.hidden ? lerp(assets.record.track.valley_m, assets.record.track.top_m, pinned ?? progressAt(u)) / 0.3048 : null),
     destroy() {
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(stepRaf);
+      steps = null;
+      after = null;
       window.clearTimeout(releaseTimer);
       window.clearTimeout(titleTimer);
       nearIO.disconnect();
