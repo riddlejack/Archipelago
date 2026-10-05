@@ -1,8 +1,9 @@
 // The street, Jerusalem: the Old City's paving seen looking down, and the sun that crosses it.
 //
 // What the frames show of the ground ("The green cart", 7 February: a ramped lane seen from above; "The policeman",
-// 9 February: steps): limestone flags in courses across the lane, each a different size, worn to a polish down the
-// middle of the way and wet-dark at the joints; short grooves cut across some of them for grip (the dark dashes in
+// 9 February: steps): limestone flags, each a different size, worn to a polish down the middle of the way, dull by
+// the walls and wet-dark at the joints (laid here in a random bond of large flags, so that it reads as a floor
+// under the eye and not as a wall's courses); short grooves cut across some of them for grip (the dark dashes in
 // the green cart frame); round iron covers set in the paving; low steps with pale, rounded nosings. Their colours
 // are sampled from those frames (lit paving 171,160,153 to 119,105,95) and lifted pale, as the room's other
 // daylight grounds are, so the rail's dark ink reads: the pattern is the lane's, the tone is not.
@@ -27,109 +28,169 @@ export const COPING = 168;
 /** Left of this (units) nothing darker than shade is laid: the rail's column and the title's. */
 const CLEAR = 790;
 const BLOCK = 1200;
-const COURSES = 12;
+/** The bond's grid: every flag is a whole number of these each way. */
+const U = 60;
+const ROWS = BLOCK / U;
 
 const FLAGS: RGB[] = [[238, 226, 200], [232, 212, 178], [236, 218, 200], [228, 224, 212], [244, 237, 220], [222, 200, 164], [230, 220, 192], [226, 206, 186], [240, 230, 206]];
-const JOINT: RGB = [134, 112, 92];
+const STONE: RGB = [234, 222, 198];
+const JOINT: RGB = [126, 104, 86];
 const JOINT_PALE: RGB = [184, 168, 148];
-const POLISH: RGB = [249, 245, 234];
+const POLISH: RGB = [250, 246, 236];
+const DULL: RGB = [214, 200, 178];
 const MARBLE: RGB = [236, 231, 220];
 
-/** The courses of one block of paving: their tops, from the block's top, and whether each is a step's nosing. */
-function courses(b: number): { top: number; h: number; step: boolean; groove: boolean; key: number }[] {
-  const raw: number[] = [];
-  let sum = 0;
-  for (let i = 0; i < COURSES; i++) { const v = 0.6 + 0.9 * hash(b, i, 11) ** 1.4; raw.push(v); sum += v; }
-  const stepAt = hash(b, 97, 3) < 0.55 ? 2 + Math.floor(hash(b, 98, 3) * 6) : -1;
-  const out = [];
-  let y = 0;
-  for (let i = 0; i < COURSES; i++) {
-    const h = (raw[i] / sum) * BLOCK;
-    out.push({ top: FOOT + b * BLOCK + y, h, step: i === stepAt, groove: hash(b, i, 12) < 0.42, key: b * 32 + i });
-    y += h;
+/** Where the walked middle of the lane runs (and its drain), in units from the left. */
+const drainX = (UW: number) => Math.round(UW * 0.585);
+/** How worn the paving is at x: 1 down the walked middle, falling to nothing by the walls. */
+const wearAt = (x: number, UW: number) => Math.exp(-(((x - drainX(UW)) / (UW * 0.2)) ** 2));
+
+interface Flag { x: number; y: number; w: number; h: number; key: number; cover: boolean }
+interface Bond { flags: Flag[]; step: boolean }
+const bonds = new Map<string, Bond>();
+/**
+ * One block of the lane's paving, laid in a random bond: flags of two to seven grid squares by two to five, each
+ * placed where the last ones left room, so no course runs across the lane and no joint runs far. The drain's run
+ * down the walked middle is left clear; a round cover or two takes a square of its own. A block may begin with a
+ * low step across the lane.
+ */
+function bond(b: number, UW: number): Bond {
+  const id = `${b}|${Math.round(UW)}`;
+  const got = bonds.get(id);
+  if (got) return got;
+  const dx = drainX(UW);
+  const before = Math.ceil((dx + 150) / U);
+  const x0 = dx - U - before * U;
+  const cols = Math.ceil((UW + 150 - x0) / U);
+  const top = FOOT + b * BLOCK;
+  const occ = new Uint8Array(cols * ROWS);
+  const flags: Flag[] = [];
+  for (let r = 0; r < ROWS; r++) { occ[r * cols + before] = 1; occ[r * cols + before + 1] = 1; }
+  const free = (c: number, r: number, w: number, h: number): boolean => {
+    if (c < 0 || r < 0 || c + w > cols || r + h > ROWS) return false;
+    for (let j = r; j < r + h; j++) for (let i = c; i < c + w; i++) if (occ[j * cols + i]) return false;
+    return true;
+  };
+  const take = (c: number, r: number, w: number, h: number, cover: boolean): void => {
+    for (let j = r; j < r + h; j++) for (let i = c; i < c + w; i++) occ[j * cols + i] = 1;
+    flags.push({ x: x0 + c * U, y: top + r * U, w: w * U, h: h * U, key: (b * 131 + r) * 257 + c, cover });
+  };
+  const step = b > 0 && hash(b, 97, 3) < 0.62;
+  // round covers, as the green cart frame has them: off the walked middle and clear of the rail's column
+  for (let k = 0; k < 2; k++) {
+    if (hash(b, k, 31) > 0.6) continue;
+    const c = Math.floor((lerp(CLEAR + 60, UW - 260, hash(b, k, 32)) - x0) / U), r = 3 + Math.floor(hash(b, k, 33) * (ROWS - 7));
+    if (Math.abs(x0 + (c + 1.5) * U - dx) < 260 || !free(c, r, 3, 3)) continue;
+    take(c, r, 3, 3, true);
   }
+  const WS = [2, 3, 3, 4, 4, 5, 5, 6, 7], HS = [2, 2, 3, 3, 3, 4, 4, 5];
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (occ[r * cols + c]) continue;
+      let w = WS[Math.floor(hash(b * 64 + r, c, 301) * WS.length)], h = HS[Math.floor(hash(b * 64 + r, c, 302) * HS.length)];
+      // a long flag lies one way or the other, never as a slab both ways
+      if (w >= 6 && h >= 4) h = 3;
+      let run = 0;
+      while (c + run < cols && !occ[r * cols + c + run]) run++;
+      w = Math.min(w, run);
+      if (run - w === 1) w = run; // no sliver left beside it
+      h = Math.min(h, ROWS - r);
+      if (ROWS - r - h === 1) h++;
+      while (h > 1 && !free(c, r, w, h)) h--;
+      take(c, r, w, h, false);
+    }
+  }
+  const out = { flags, step };
+  if (bonds.size > 40) bonds.clear();
+  bonds.set(id, out);
   return out;
 }
-/** Where the drain runs, in units from the left. */
-const drainX = (UW: number) => Math.round(UW * 0.585);
 
-function flag(ctx: Ctx, x: number, y: number, w: number, h: number, key: number, step: boolean, groove: boolean, wear: number): void {
+/** One flag: its face, worn smooth and pale where the lane is walked, dull by the walls; its marks. */
+function flag(ctx: Ctx, x: number, y: number, w: number, h: number, key: number, UW: number): void {
   const r = rng(key);
-  const j = 0.8 + r() * 1.1;
-  // the courses are laid by eye: their lines wander a little along the lane
-  const wy = (xx: number, yy: number) => yy + 9 * (noise(xx / 340, yy / 97, 6) - 0.5);
-  const q: Pt[] = [[x + j + r() * 2, wy(x, y) + j + r() * 2], [x + w - j - r() * 2, wy(x + w, y) + j + r() * 2], [x + w - j - r() * 2, wy(x + w, y + h) - j - r() * 2], [x + j + r() * 2, wy(x, y + h) - j - r() * 2]];
-  // the stone: one flat tone, chosen by the stone and by slow patches along the lane
-  const pick = clamp(r() * 0.7 + noise(x / 620, y / 480, 5) * 0.5 - 0.1);
-  let base = FLAGS[Math.min(FLAGS.length - 1, Math.floor(pick * FLAGS.length))];
-  if (step) base = mix(base, POLISH, 0.5);
-  if (x < RAIL) base = mix(base, [240, 233, 216], 0.5); // under the rail's column the stones keep to the paler tones
-  const edge = x < CLEAR ? tone(base, 0.92) : mix(tone(base, 0.86), JOINT, 0.12);
+  const cx = x + w / 2, cy = y + h / 2;
+  const wear = wearAt(cx, UW);
+  const clear = x < CLEAR;
+  const j = clear ? 1.1 + r() * 0.7 : 1.3 + r() * 1.5 - 0.5 * wear;
+  // laid by eye: no edge is quite square to the next
+  const d = () => (r() - 0.5) * 5;
+  const q: Pt[] = [[x + j + d(), y + j + d()], [x + w - j + d(), y + j + d()], [x + w - j + d(), y + h - j + d()], [x + j + d(), y + h - j + d()]];
+  // the stone: near one tone, a little its own, paler with wear and duller toward the walls
+  const pick = FLAGS[Math.floor(clamp(r() * 0.75 + noise(x / 700, y / 560, 5) * 0.4 - 0.08) * (FLAGS.length - 0.01))];
+  let base = mix(STONE, pick, 0.5);
+  base = mix(mix(base, DULL, clear ? 0 : 0.5 * (1 - wear)), POLISH, 0.42 * wear);
+  if (x < RAIL) base = mix(base, [240, 233, 216], 0.6); // under the rail's column the stones keep to the paler tones
   // a corner knocked off, on some
   let shape = q;
-  if (r() < 0.22) {
-    const c = Math.floor(r() * 4), d = 10 + r() * 18, a = q[c];
-    const two: Pt[] = c === 0 ? [[a[0], a[1] + d], [a[0] + d, a[1]]] : c === 1 ? [[a[0] - d, a[1]], [a[0], a[1] + d]] : c === 2 ? [[a[0], a[1] - d], [a[0] - d, a[1]]] : [[a[0] + d, a[1]], [a[0], a[1] - d]];
+  if (r() < 0.2) {
+    const c = Math.floor(r() * 4), k = 12 + r() * 22, a = q[c];
+    const two: Pt[] = c === 0 ? [[a[0], a[1] + k], [a[0] + k, a[1]]] : c === 1 ? [[a[0] - k, a[1]], [a[0], a[1] + k]] : c === 2 ? [[a[0], a[1] - k], [a[0] - k, a[1]]] : [[a[0] + k, a[1]], [a[0], a[1] - k]];
     shape = [...q.slice(0, c), ...two, ...q.slice(c + 1)];
   }
-  // the margin first, where the joint's dirt has gone into the stone; then the worn face inside it, its edge uneven
-  fillPoly(ctx, shape, css(edge));
-  const cx = x + w / 2, cy = y + h / 2;
+  // the margin first, where the joint's damp has gone into the stone all round; then the worn face inside it,
+  // its edge uneven. Nothing here is lit from one side: it lies flat under the eye
+  fillPoly(ctx, shape, css(clear ? tone(base, 0.955) : mix(tone(base, 0.9), JOINT, 0.1 + 0.08 * wear)));
   {
-    const m = 3.5 + r() * 4.5, pts: Pt[] = [];
-    const nx = Math.max(2, Math.round(w / 70)), ny = Math.max(2, Math.round(h / 60));
-    const jig = () => m * (0.45 + 1.1 * r());
+    const m = 3 + r() * 3.5 + 2 * wear, pts: Pt[] = [];
+    const nx = Math.max(2, Math.round(w / 64)), ny = Math.max(2, Math.round(h / 56));
+    const jig = () => m * (0.4 + 1.2 * r());
     for (let i = 0; i <= nx; i++) pts.push([lerp(x + j + m, x + w - j - m, i / nx), y + j + jig()]);
     for (let i = 1; i <= ny; i++) pts.push([x + w - j - jig(), lerp(y + j + m, y + h - j - m, i / ny)]);
     for (let i = nx - 1; i >= 0; i--) pts.push([lerp(x + j + m, x + w - j - m, i / nx), y + h - j - jig()]);
     for (let i = ny - 1; i >= 1; i--) pts.push([x + j + jig(), lerp(y + j + m, y + h - j - m, i / ny)]);
     ctx.save(); ctx.beginPath(); poly(ctx, shape); ctx.clip();
-    fillPoly(ctx, pts, css(mix(base, POLISH, 0.12 + 0.3 * wear)));
+    fillPoly(ctx, pts, css(base));
+    // the dish feet have worn in it: a paler hollow, off its middle, on the walked stones
+    if (wear > 0.25 && w > 150 && r() < 0.75) {
+      const hw = w * (0.2 + 0.14 * r()), hh = h * (0.22 + 0.14 * r()), hx = cx + (r() - 0.5) * w * 0.2, hy = cy + (r() - 0.5) * h * 0.2, n = 9, hp: Pt[] = [];
+      for (let i = 0; i < n; i++) { const a = (i / n) * 6.283, k = 0.75 + 0.5 * r(); hp.push([hx + Math.cos(a) * hw * k, hy + Math.sin(a) * hh * k]); }
+      ctx.beginPath(); blob(ctx, hp); ctx.fillStyle = css(mix(base, POLISH, 0.16 + 0.3 * wear)); ctx.fill();
+    }
+    // a stain from one edge, on some: the stone's own darker bed
+    if (r() < 0.3 && !clear) {
+      const sx = x + r() * w, sy = y + r() * h, n = 8, sp: Pt[] = [];
+      for (let i = 0; i < n; i++) { const a = (i / n) * 6.283, k = 0.6 + 0.7 * r(); sp.push([sx + Math.cos(a) * w * 0.3 * k, sy + Math.sin(a) * h * 0.3 * k]); }
+      ctx.beginPath(); blob(ctx, sp); ctx.fillStyle = css(tone(base, 0.95)); ctx.fill();
+    }
     ctx.restore();
   }
-  // the polish: where feet have worn it the stone gleams in slivers, as the wet paving does in the frame
-  if (r() < 0.42 + 0.55 * wear) {
-    const n = 1 + Math.floor(r() * (1.8 + 2 * wear));
+  // the gleam: where it is walked the stone shines in slivers lying along the lane, as the damp paving does in the frame
+  if (r() < 0.2 + 0.8 * wear) {
+    const n = 1 + Math.floor(r() * (1.5 + 4.5 * wear));
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
-      const gw = w * (0.18 + 0.4 * r()), gx = x + 14 + r() * Math.max(4, w - gw - 28) + gw / 2, gy = y + h * (0.18 + 0.56 * r()), gh = 2.2 + r() * 4.2, tilt = (r() - 0.5) * 6;
-      ctx.moveTo(gx - gw / 2, gy - tilt); ctx.quadraticCurveTo(gx, gy - gh, gx + gw / 2, gy + tilt); ctx.quadraticCurveTo(gx, gy + gh * 0.6, gx - gw / 2, gy - tilt);
+      const gl = Math.min(h - 24, h * (0.22 + 0.4 * r())), gx = x + 14 + r() * Math.max(4, w - 28), gy = y + 12 + r() * Math.max(4, h - gl - 24) + gl / 2, gw = 1.8 + r() * 3.6 * (0.5 + wear), tilt = (r() - 0.5) * 7;
+      ctx.moveTo(gx - tilt, gy - gl / 2); ctx.quadraticCurveTo(gx + gw, gy, gx + tilt, gy + gl / 2); ctx.quadraticCurveTo(gx - gw * 0.6, gy, gx - tilt, gy - gl / 2);
     }
-    ctx.fillStyle = css(mix(base, [255, 253, 246], 0.86)); ctx.fill();
+    ctx.fillStyle = css(mix(base, [255, 254, 248], 0.9)); ctx.fill();
   }
-  // a stain along one edge, on some: the stone's own darker bed
-  if (r() < 0.3 && x > RAIL) {
-    const side = r() < 0.5, d = 7 + r() * 16, pts: Pt[] = [];
-    if (side) { pts.push([x + j + 2, y + j + 2]); for (let i = 0; i <= 5; i++) pts.push([x + j + 2 + ((w - 2 * j - 4) * i) / 5, y + j + 2 + d * (0.35 + 0.65 * r())]); pts.push([x + w - j - 2, y + j + 2]); }
-    else { pts.push([x + j + 2, y + j + 2]); for (let i = 0; i <= 4; i++) pts.push([x + j + 2 + d * (0.35 + 0.65 * r()), y + j + 2 + ((h - 2 * j - 4) * i) / 4]); pts.push([x + j + 2, y + h - j - 2]); }
-    fillPoly(ctx, pts, css(tone(base, 0.95)));
-  }
-  // the arris: a light line where the top edge catches, a dark one under the foot edge
-  line(ctx, [q[0][0] + 2, q[0][1] + 1.2], [x + w - j - 4, y + j + 1.6], 1.5, css(mix(base, [255, 252, 244], 0.7)));
-  line(ctx, [x + j + 4, y + h - j - 1.4], [x + w - j - 3, y + h - j - 1.2], 1.5, css(tone(base, 0.86)));
-  // grooves cut for grip, as the green cart frame shows them
-  if (groove) {
-    const n = Math.max(1, Math.round(w / 110));
-    ctx.fillStyle = css(mix(x < CLEAR ? JOINT_PALE : JOINT, base, 0.2));
-    for (let i = 0; i < n; i++) { if (r() < 0.25) continue; const gx = x + ((i + 0.5) * w) / n + (r() - 0.5) * 16; ctx.fillRect(gx - 13, cy - 3 + (r() - 0.5) * h * 0.36, 24 + r() * 10, 4.6); }
+  // grooves cut across the way for grip, in rows, as the green cart frame shows them (its dark dashes)
+  if (r() < 0.16 + 0.3 * wear && w > 110) {
+    const rows = h > 170 ? 2 : 1, n = Math.max(1, Math.round(w / 96));
+    ctx.fillStyle = css(mix(clear ? JOINT_PALE : JOINT, base, 0.25));
+    for (let k = 0; k < rows; k++) {
+      const gy = y + h * (rows === 2 ? 0.3 + 0.4 * k : 0.5) + (r() - 0.5) * 10;
+      for (let i = 0; i < n; i++) { if (r() < 0.2) continue; const gx = x + ((i + 0.5) * w) / n + (r() - 0.5) * 12; ctx.fillRect(gx - 15, gy - 2.4, 26 + r() * 10, 4.8); }
+    }
   }
   // a crack, on a few
-  if (r() < 0.09 && x > CLEAR) {
+  if (r() < 0.08 && !clear) {
     const pts: Pt[] = [];
     const a: Pt = [x + j + r() * w * 0.3, y + j], b: Pt = [x + w * (0.5 + 0.4 * r()), y + h - j];
     for (let i = 0; i <= 5; i++) pts.push([lerp(a[0], b[0], i / 5) + (i % 5 ? (r() - 0.5) * 14 : 0), lerp(a[1], b[1], i / 5)]);
     ctx.beginPath(); poly(ctx, pts, false); ctx.lineWidth = 1.3; ctx.strokeStyle = css(mix(JOINT, base, 0.3)); ctx.stroke();
   }
   // pits
-  ctx.fillStyle = css(tone(base, 0.84));
-  const pits = 2 + Math.floor(r() * 5);
+  ctx.fillStyle = css(tone(base, 0.86));
+  const pits = 2 + Math.floor(r() * 5 * (1.2 - wear));
   for (let i = 0; i < pits; i++) { const s = 1.2 + r() * 2.2; ctx.fillRect(x + 8 + r() * (w - 16), y + 8 + r() * (h - 16), s * (1 + r()), s); }
 }
 
 /** An iron cover, round, in its square of stone (the green cart frame has four of them). */
 function cover(ctx: Ctx, cx: number, cy: number, R: number, key: number): void {
   const r = rng(key);
-  fillPoly(ctx, [[cx - R - 16, cy - R - 16], [cx + R + 16, cy - R - 14], [cx + R + 15, cy + R + 16], [cx - R - 15, cy + R + 15]], css(FLAGS[3]));
+  fillPoly(ctx, [[cx - R - 22, cy - R - 22], [cx + R + 22, cy - R - 20], [cx + R + 21, cy + R + 22], [cx - R - 21, cy + R + 21]], css(mix(STONE, FLAGS[3], 0.6)));
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.2832); ctx.fillStyle = css([152, 142, 132]); ctx.fill();
   ctx.lineWidth = 3; ctx.strokeStyle = css([112, 102, 94]); ctx.stroke();
   ctx.beginPath(); ctx.arc(cx, cy, R - 9, 0, 6.2832); ctx.lineWidth = 1.5; ctx.stroke();
@@ -139,8 +200,8 @@ function cover(ctx: Ctx, cx: number, cy: number, R: number, key: number): void {
   ctx.beginPath(); ctx.arc(cx, cy, 7, 0, 6.2832); ctx.fillStyle = css([112, 102, 94]); ctx.fill();
 }
 
-/** Paints the paving for rows y0 to y1 of the sheet (units): the marble wall's foot, the flags, the drain, the steps,
- *  the quay's coping. The context draws in units. */
+/** Paints the paving for rows y0 to y1 of the sheet (units): the marble wall's foot, the flags in their random bond,
+ *  the drain down the walked middle, the damp, the low steps, the quay's coping. The context draws in units. */
 export function paintStone(ctx: Ctx, E: Edges, y0: number, y1: number): void {
   const end = E.quay - COPING;
   if (y0 > E.quay + 30 || y1 < 0) return;
@@ -155,38 +216,24 @@ export function paintStone(ctx: Ctx, E: Edges, y0: number, y1: number): void {
     ctx.fillStyle = jg;
     ctx.fillRect(0, y0, UW, y1 - y0);
     const dx = drainX(UW);
-    for (let b = Math.floor((y0 - FOOT) / BLOCK); b <= Math.floor((y1 - FOOT) / BLOCK); b++) {
+    for (let b = Math.floor((y0 - 40 - FOOT) / BLOCK); b <= Math.floor((y1 + 40 - FOOT) / BLOCK); b++) {
       if (b < 0) continue;
-      for (const c of courses(b)) {
-        if (c.top + c.h < y0 - 4 || c.top > y1 + 4) continue;
-        let x = -hash(c.key, 1) * 300 - 20;
-        for (let i = 0; x < UW; i++) {
-          const w = c.step ? 300 + 280 * hash(c.key, i, 2) : Math.max(105, c.h * 0.9) + 215 * hash(c.key, i, 2) ** 1.4;
-          const wear = Math.exp(-(((x + w / 2 - dx) / (UW * 0.3)) ** 2));
-          if (x + w > 0) flag(ctx, x, c.top, w, c.step ? c.h - 20 : c.h, c.key * 64 + i, c.step, c.groove && !c.step, wear);
-          x += w;
-        }
-        if (c.step) {
-          // the step down: its riser seen from above as a dark band under the pale nosing, jointed, with the shadow it throws
-          const ry = c.top + c.h - 20;
-          ctx.fillStyle = css([186, 172, 152]); ctx.fillRect(0, ry, UW, 15);
-          ctx.fillStyle = css([164, 150, 132]); ctx.fillRect(0, ry + 15, UW, 5);
-          ctx.fillStyle = css([252, 248, 238]); ctx.fillRect(0, ry - 5, UW, 4);
-          for (let x2 = -hash(c.key, 5) * 200; x2 < UW; x2 += 260 + 220 * hash(c.key, Math.round(x2), 6)) line(ctx, [x2, ry], [x2 + 1, ry + 15], 1.6, css(JOINT));
-        }
-      }
-      // the drain: a run of long dished stones down the way, their joints, and the line the water takes
+      const B = bond(b, UW);
       const by0 = FOOT + b * BLOCK;
-      for (let k = 0; k < 5; k++) {
-        const ya = by0 + (k * BLOCK) / 5 + (k ? (hash(b, k, 21) - 0.5) * 70 : 0), yb = by0 + ((k + 1) * BLOCK) / 5 + (k < 4 ? (hash(b, k + 1, 21) - 0.5) * 70 : 0);
+      for (const f of B.flags) {
+        if (f.y + f.h < y0 - 6 || f.y > y1 + 6) continue;
+        if (f.cover) cover(ctx, f.x + f.w / 2, f.y + f.h / 2, 56 + 10 * hash(f.key, 34), f.key);
+        else flag(ctx, f.x, f.y, f.w, f.h, f.key, UW);
+      }
+      // the drain: a run of long dished stones down the walked middle, and the line the water takes
+      for (let k = 0; k < 4; k++) {
+        const ya = by0 + (k * BLOCK) / 4 + (k ? Math.round((hash(b, k, 21) - 0.5) * 2) * U : 0), yb = by0 + ((k + 1) * BLOCK) / 4 + (k < 3 ? Math.round((hash(b, k + 1, 21) - 0.5) * 2) * U : 0);
         if (yb < y0 - 4 || ya > y1 + 4) continue;
-        const base = FLAGS[(Math.floor(hash(b, k, 22) * 3) + 3) % FLAGS.length];
-        ctx.fillStyle = css(JOINT); ctx.fillRect(dx - 66, ya, 132, yb - ya);
-        fillPoly(ctx, [[dx - 62, ya + 3], [dx + 62, ya + 3], [dx + 62, yb - 3], [dx - 62, yb - 3]], css(base));
-        fillPoly(ctx, [[dx - 30, ya + 3], [dx + 30, ya + 3], [dx + 30, yb - 3], [dx - 30, yb - 3]], css(tone(base, 0.95)));
-        fillPoly(ctx, [[dx - 9, ya + 3], [dx + 9, ya + 3], [dx + 9, yb - 3], [dx - 9, yb - 3]], css(tone(base, 0.88)));
-        line(ctx, [dx - 30, ya + 4], [dx - 30, yb - 4], 1.2, css(mix(base, POLISH, 0.8)));
-        line(ctx, [dx + 30, ya + 4], [dx + 30, yb - 4], 1.2, css(tone(base, 0.84)));
+        const base = mix(mix(STONE, FLAGS[(Math.floor(hash(b, k, 22) * 3) + 3) % FLAGS.length], 0.5), POLISH, 0.4);
+        fillPoly(ctx, [[dx - 58, ya + 2], [dx + 58, ya + 2], [dx + 58, yb - 2], [dx - 58, yb - 2]], css(tone(base, 0.93)));
+        fillPoly(ctx, [[dx - 50, ya + 7], [dx + 50, ya + 7], [dx + 50, yb - 7], [dx - 50, yb - 7]], css(base));
+        fillPoly(ctx, [[dx - 24, ya + 7], [dx + 24, ya + 7], [dx + 24, yb - 7], [dx - 24, yb - 7]], css(tone(base, 0.955)));
+        fillPoly(ctx, [[dx - 8, ya + 7], [dx + 8, ya + 7], [dx + 8, yb - 7], [dx - 8, yb - 7]], css(tone(base, 0.9)));
         if (hash(b, k, 23) < 0.3) {
           // a slotted stone where the drain goes under
           const gy = (ya + yb) / 2;
@@ -194,14 +241,50 @@ export function paintStone(ctx: Ctx, E: Edges, y0: number, y1: number): void {
           for (let s2 = -3; s2 <= 3; s2++) { ctx.beginPath(); (ctx as Ctx & { roundRect: (...a: number[]) => void }).roundRect(dx - 20, gy + s2 * 13 - 3.5, 40, 7, 3.5); ctx.fill(); }
         }
       }
-      // round covers, where the frame has them: off the middle of the way
-      for (let k = 0; k < 2; k++) {
-        if (hash(b, k, 31) > 0.62) continue;
-        const cx = lerp(CLEAR + 110, UW - 120, hash(b, k, 32)), cy = by0 + (0.2 + 0.6 * hash(b, k, 33)) * BLOCK;
-        if (Math.abs(cx - dx) < 190 || cy + 90 < y0 || cy - 90 > y1 || cy > end - 120) continue;
-        if (courses(b).some((c) => c.step && Math.abs(c.top + c.h - cy) < 130)) continue;
-        cover(ctx, cx, cy, 54 + 14 * hash(b, k, 34), b * 8 + k);
+      // the damp: where the lane is walked the stone holds a wet shine in long patches lying down the way, across
+      // flags and joints alike (the gleam in the green cart frame); none by the walls or under the rail's column
+      for (let k = 0; k < 9; k++) {
+        const gx = dx + (hash(b, k, 311) + hash(b, k, 312) - 1) * UW * 0.26, gy = by0 + (k + hash(b, k, 313)) * (BLOCK / 9);
+        const gw = 14 + 40 * hash(b, k, 314), gh = 160 + 360 * hash(b, k, 315);
+        if (gx - gw < CLEAR + 40 || gy + gh < y0 || gy - gh > y1) continue;
+        const rr = rng(b * 16 + k + 7000);
+        for (const [sc, al] of [[1, 0.2], [0.5, 0.2]] as const) {
+          const n = 11, pts: Pt[] = [];
+          for (let i = 0; i < n; i++) { const a = (i / n) * 6.283, q = 0.6 + 0.6 * rr(); pts.push([gx + Math.cos(a) * gw * sc * q, gy + Math.sin(a) * gh * sc * q]); }
+          ctx.beginPath(); blob(ctx, pts); ctx.fillStyle = `rgba(255,253,246,${al})`; ctx.fill();
+        }
       }
+      // a low step across the lane where the block begins: the upper flags' worn nosing, the riser's lit face
+      // (rough-tooled, as "The policeman" has the steps), and the shade it stands in at its foot
+      if (B.step && by0 + 80 > y0 && by0 - 20 < y1) {
+        const ry = by0;
+        ctx.fillStyle = css([252, 249, 240]); ctx.fillRect(0, ry - 7, UW, 7);
+        ctx.fillStyle = css(mix(JOINT_PALE, [236, 226, 206], 0.4)); ctx.fillRect(0, ry - 9, UW, 2);
+        const rg = ctx.createLinearGradient(CLEAR - 80, 0, CLEAR + 200, 0);
+        rg.addColorStop(0, css([247, 240, 224])); rg.addColorStop(1, css([240, 226, 198]));
+        ctx.fillStyle = rg; ctx.fillRect(0, ry, UW, 36);
+        const rr = rng(b + 9100);
+        ctx.fillStyle = css([214, 196, 166]);
+        for (let i = 0; i < UW / 5; i++) { const px = rr() * UW, py = ry + 3 + rr() * 30; if (px < CLEAR && i % 3) continue; ctx.fillRect(px, py, 2 + rr() * 5, 1.4 + rr() * 1.6); }
+        for (let x2 = -hash(b, 5, 9) * 200; x2 < UW; x2 += 300 + 320 * hash(b, Math.round(x2), 6)) line(ctx, [x2, ry + 1], [x2 + 1, ry + 35], 1.5, css(x2 < CLEAR ? JOINT_PALE : JOINT));
+        // its foot: the dark of the angle, then its shade thinning over the flags below
+        const sh = (a: number): string => { const g = ctx.createLinearGradient(CLEAR - 120, 0, CLEAR + 260, 0); g.addColorStop(0, `rgba(96,72,62,${(a * 0.4).toFixed(3)})`); g.addColorStop(1, `rgba(96,72,62,${a.toFixed(3)})`); return g as unknown as string; };
+        ctx.fillStyle = sh(0.85); ctx.fillRect(0, ry + 36, UW, 6);
+        for (let i = 0; i < 6; i++) { ctx.fillStyle = sh(0.5 - i * 0.08); ctx.fillRect(0, ry + 42 + i * 13, UW, 13.5); }
+      }
+    }
+    // by the far wall the paving is dull and holds the damp: a darker margin, its edge the flags' own, and the
+    // line of the wall's foot
+    {
+      const a = Math.max(y0, FOOT), bb = Math.min(y1, end);
+      ctx.beginPath();
+      ctx.moveTo(UW + 4, a - 4);
+      for (let y = Math.floor(a / 40) * 40 - 40; y <= bb + 40; y += 40) ctx.lineTo(UW - 96 - 70 * noise(3.7, y / 260, 77) - 16 * noise(9.1, y / 47, 78), y);
+      ctx.lineTo(UW + 4, bb + 44);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(120,96,80,0.2)'; ctx.fill();
+      ctx.fillStyle = 'rgba(96,74,62,0.3)'; ctx.fillRect(UW - 38, a, 38, bb - a);
+      ctx.fillStyle = css([92, 76, 66]); ctx.fillRect(UW - 9, a, 9, bb - a);
     }
     ctx.restore();
   }
@@ -350,9 +433,9 @@ export function stoneLight(
     for (let x = E.UW + 100; x >= -10; x -= 92) low.quadraticCurveTo(x - 46, s1 + 22 + 6 * Math.sin(clock * 0.55 + x * 0.013), x - 92, s1 + 4 * Math.sin(x * 0.05));
     low.closePath();
     // deeper away from the rail's column, which keeps to the pale end
-    const sg = low.createLinearGradient(RAIL - 40, 0, RAIL + 760, 0);
+    const sg = low.createLinearGradient(RAIL - 40, 0, RAIL + 560, 0);
     sg.addColorStop(0, css(SHADE, SHADE_A));
-    sg.addColorStop(1, css(SHADE, 0.54));
+    sg.addColorStop(1, css(SHADE, 0.62));
     low.fillStyle = sg;
     low.fill();
     // the sun through the gaps: the shade taken out, and the stone washed pale where it lies

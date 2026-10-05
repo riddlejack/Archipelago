@@ -16,7 +16,8 @@ const MID_WATER: RGB = [138, 163, 178];
 const DAY_WATER: RGB = [170, 186, 152];
 const WALL_WATER: RGB = [232, 227, 214];
 export const DUSK_WATER: RGB = [30, 47, 72];
-const REFLECTION: RGB = [8, 11, 20];
+const REFLECTION: RGB = [19, 28, 47];
+const BANK: RGB = [13, 21, 37];
 const LAMP: RGB = [255, 196, 118];
 
 /** The water's own colour at a row: the evening sky's near the quay, the Arno's pale green toward the bank. */
@@ -210,22 +211,45 @@ export function waterDusk(ctx: Ctx, E: Edges, y0: number, y1: number, clock: num
   // the bridge, upside down: pier feet at the top, the arches closing downward to the deck, then the parapet's comb
   const wob = (y: number) => { const rel = clamp((y - B.top) / (B.foot - B.top)), amp = 1.5 + 9 * rel * rel; return amp * Math.sin(y * 0.045 + clock * 1.7) + amp * 0.4 * Math.sin(y * 0.15 - clock * 1.1); };
   if (B.foot > a - 20 && B.top < b) {
-    ctx.fillStyle = css(REFLECTION, 0.95 * V);
+    // a reflection, not a cut-out: a little lighter than black, laid in thin rows that the ripple pushes out of
+    // line, each row's ends its own, so every edge of it is broken as the water breaks it
+    ctx.fillStyle = css(REFLECTION, 0.86 * V);
     const f = (B.deck - 0.025 * E.UH - B.feet) / Math.max(...A.bays.map((q) => q.a));
-    const yTop = (x: number): number => { for (const q of A.bays) { const d = Math.abs(x - q.cx); if (d < q.a) return B.feet + f * Math.sqrt(q.a * q.a - d * d); } return B.top; };
     const solid = B.top + 0.8 * (B.foot - B.top);
+    // a reflection, drawn as the water holds it: each side of each pier wanders with the ripple, more the further
+    // from the bridge, and slivers of it lie loose beside it
+    const openAt = (q: { cx: number; a: number }, y: number): number => { if (y < B.feet) return q.a; const t = (y - B.feet) / f; return t < q.a ? Math.sqrt(q.a * q.a - t * t) : 0; };
+    const rag = (y: number, i: number): number => { const rel = clamp((y - B.top) / (B.foot - B.top)), amp = 3.5 + 10 * rel; return wob(y) + amp * (0.55 * Math.sin(y * 0.19 + i * 2.1 + clock * (1.3 + 0.17 * i)) + 0.3 * Math.sin(y * 0.47 - i * 1.3 + clock * 2.2) + 0.15 * Math.sin(y * 1.1 + i + clock * 3.1)); };
+    const T0 = B.top + 12, STEP = 3;
     ctx.beginPath();
-    ctx.moveTo(-100, solid);
-    ctx.lineTo(-100, B.top);
-    let prev = B.top;
-    for (let x = -100; x <= E.UW + 100; x += 5) {
-      const y = yTop(x);
-      if (Math.abs(y - prev) > 30) for (let k = 1; k < 6; k++) { const yy = lerp(prev, y, k / 6); ctx.lineTo(x + wob(yy), yy); } // a pier's side: follow it down
-      ctx.lineTo(x + wob(y), y);
-      prev = y;
+    for (let i = 0; i <= A.bays.length; i++) {
+      const L = A.bays[i - 1], R = A.bays[i];
+      // (where an arch has closed, the two sides are one line)
+      const side = (q: { cx: number; a: number }, y: number, s: number, own: number, both: number) => { const o = openAt(q, y), k = clamp(o / 60); return q.cx + s * o + rag(y, both) * (1 - k) + rag(y, own) * k; };
+      const xl = (y: number) => (L ? side(L, y, 1, i * 2, 50 + i - 1) : -100), xr = (y: number) => (R ? side(R, y, -1, i * 2 + 1, 50 + i) : E.UW + 100);
+      ctx.moveTo(xl(T0), T0);
+      for (let y = T0; y <= solid; y += STEP) ctx.lineTo(xl(y), y);
+      ctx.lineTo(xl(solid), solid + 1);
+      ctx.lineTo(xr(solid), solid + 1);
+      for (let y = solid; y >= T0; y -= STEP) ctx.lineTo(xr(y), y);
+      ctx.closePath();
     }
-    ctx.lineTo(E.UW + 100, solid);
-    ctx.closePath();
+    // the pier feet's far ends, and slivers loose in the bays beside the piers
+    A.piers.forEach((px, i) => {
+      for (let y = B.top - 14; y < T0 + 4; y += 6.5) { const o = Math.sin(y * 1.9 + clock * 1.3 + i); if (o > -0.3) lens(ctx, px + rag(y, i) + 6 * o, y, A.pw * (0.7 + 0.25 * o), 3.4); }
+      for (let y = T0; y < solid; y += 17) { const o = Math.sin(y * 0.61 + i * 1.7 + clock * 0.9), q = A.bays[Math.min(A.bays.length - 1, i)], side = i === A.bays.length ? -1 : hash(i, Math.round(y), 131) < 0.5 && i > 0 ? -1 : 1, qq = side > 0 ? q : A.bays[i - 1]; if (o > 0.35 && qq) lens(ctx, qq.cx - side * (openAt(qq, y) - 16 - 24 * o) + rag(y, i), y, 30 + 40 * o, 2.2); }
+    });
+    ctx.fill();
+    // and the sky's light lying in slivers across it
+    ctx.beginPath();
+    for (let r = Math.floor(B.top / 30); r <= Math.floor(B.foot / 30); r++) for (let c = -1; c < E.UW / 210 + 1; c++) {
+      const ph = hash(r, c, 121) * 6.283, on = Math.sin(clock * 0.7 * (0.6 + hash(r, c, 122)) + ph);
+      if (on < 0.2) continue;
+      const x = c * 210 + hash(r, c, 123) * 210 + 20 * Math.sin(clock * 0.3 + ph), y = r * 30 + hash(r, c, 124) * 30;
+      if (x < RAIL + 60) continue;
+      lens(ctx, x, y, (40 + 110 * hash(r, c, 125)) * on, 1.2 + 1.8 * on);
+    }
+    ctx.fillStyle = css([96, 128, 158], 0.34 * V);
     ctx.fill();
     // toward its foot the reflection breaks into rungs: the parapet, then the balusters, the statues a little lower
     ctx.beginPath();
@@ -237,26 +261,50 @@ export function waterDusk(ctx: Ctx, E: Edges, y0: number, y1: number, clock: num
     }
     ctx.fill();
   }
-  // the near bank's wall, dark down the water's left side as the frame has the banks; its edge breaks on the ripples
+  // the near bank in the water, down its left side as the frame has the banks: not a wall of black but the same
+  // water, deep blue-black where the bank's dark lies in it (deepest at the bank, thinning out into the river),
+  // with the ripple's lines showing through and the dark's far edge breaking into slivers
   {
-    ctx.fillStyle = css([13, 19, 32], 0.97 * V);
-    ctx.beginPath();
-    ctx.moveTo(-10, a);
-    const ex = (y: number) => wallEdge(y, clock) + 6;
-    for (let y = a; y <= b; y += 8) ctx.lineTo(ex(y), y);
-    ctx.lineTo(-10, b);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    for (let y = Math.floor(a / 24) * 24; y < b; y += 24) { const on = Math.sin(y * 0.7 + clock * 1.2); if (on > 0.1) lens(ctx, ex(y) + 30 + 16 * on, y + 8, 40 + 36 * on, 2.6); }
-    ctx.fill();
-    // the little the wall keeps of the sky: faint lines down in the dark
-    ctx.beginPath();
-    for (let r = Math.floor(a / 44) - 1; r <= Math.floor(b / 44) + 1; r++) for (let c = 0; c < 3; c++) {
-      const ph = hash(r, c, 114) * 6.283; if (Math.sin(clock * 0.7 + ph) < 0) continue;
-      lens(ctx, 40 + c * 120 + hash(r, c, 115) * 90, r * 44 + hash(r, c, 116) * 44, 40 + 60 * hash(r, c, 117), 1.6);
+    // (in thin bands, each reaching as far as the ripple lets it there, so its far edge is the water's and not a line)
+    const BAND = 12;
+    for (let y = Math.floor(a / BAND) * BAND; y < b; y += BAND) {
+      const reach = RAIL + 170 + 130 * (noise(y / 190, clock * 0.06, 61) - 0.5) + 34 * Math.sin(y * 0.13 + clock * 0.8) + 16 * Math.sin(y * 0.37 - clock * 1.3);
+      const g2 = ctx.createLinearGradient(0, 0, reach, 0);
+      g2.addColorStop(0, css(BANK, 0.9 * V));
+      g2.addColorStop(clamp((RAIL - 30) / reach, 0.05, 0.95), css(BANK, 0.86 * V));
+      g2.addColorStop(1, css(BANK, 0));
+      ctx.fillStyle = g2;
+      ctx.fillRect(0, y, reach, BAND + 0.3);
     }
-    ctx.fillStyle = css([40, 58, 84], 0.9 * V);
+    ctx.fillStyle = css(BANK, 0.55 * V);
+    ctx.beginPath();
+    for (let y = Math.floor(a / 11) * 11; y < b; y += 11) { const on = Math.sin(y * 0.7 + clock * 1.2), ex = wallEdge(y, clock); if (on > -0.5) lens(ctx, ex + 70 + 70 * on + 40 * Math.sin(y * 0.13), y + 5, 150 + 110 * on, 3.2); }
+    ctx.fill();
+    // and the river's own tone reaching in between them
+    ctx.beginPath();
+    for (let y = Math.floor(a / 17) * 17; y < b; y += 17) { const on = Math.sin(y * 0.43 - clock * 0.9); if (on > 0) lens(ctx, wallEdge(y, clock) + 10 + 60 * on, y + 9, 110 + 90 * on, 2.2); }
+    ctx.fillStyle = css([62, 88, 120], 0.4 * V);
+    ctx.fill();
+    ctx.fillStyle = css(BANK, 0.55 * V);
+    // the swell under the bank's dark: long shapes a little lighter and a little deeper, moving
+    for (const dark of [0, 1]) {
+      ctx.beginPath();
+      for (let r = Math.floor(a / 64) - 1; r <= Math.floor(b / 64) + 1; r++) for (let c = -1; c < 2; c++) {
+        if ((hash(r, c, 118) < 0.5 ? 1 : 0) !== dark) continue;
+        const ph = hash(r, c, 119) * 6.283;
+        lens(ctx, c * 260 + hash(r, c, 120) * 260 + 30 * Math.sin(clock * 0.23 + ph), r * 64 + hash(r, c, 126) * 64 + 5 * Math.sin(clock * 0.5 + ph), (200 + 260 * hash(r, c, 127)) * (0.85 + 0.15 * Math.sin(clock * 0.4 + ph)), 6 + 10 * hash(r, c, 128));
+      }
+      ctx.fillStyle = dark ? css([6, 10, 20], 0.34 * V) : css([34, 50, 76], 0.5 * V);
+      ctx.fill();
+    }
+    // the ripple's lines: the little of the sky the dark water keeps
+    ctx.beginPath();
+    for (let r = Math.floor(a / 30) - 1; r <= Math.floor(b / 30) + 1; r++) for (let c = 0; c < 4; c++) {
+      const ph = hash(r, c, 114) * 6.283, on = Math.sin(clock * 0.7 * (0.6 + hash(r, c, 129)) + ph);
+      if (on < -0.1) continue;
+      lens(ctx, c * 105 + hash(r, c, 115) * 105 + 14 * Math.sin(clock * 0.3 + ph), r * 30 + hash(r, c, 116) * 30 + 2 * Math.sin(clock * 0.6 + ph), (36 + 80 * hash(r, c, 117)) * (0.5 + 0.5 * on), 1.3 + 0.9 * on);
+    }
+    ctx.fillStyle = css([44, 64, 94], 0.9 * V);
     ctx.fill();
   }
   // the lamps: each a ladder of warm rungs running down the water from under the parapet, trembling; they kindle

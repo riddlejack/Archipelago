@@ -1,6 +1,7 @@
 // The street part of the Holy Cities room (decisions page: the four "The street" rows, decision 6), second round:
 // four grounds, each one real surface under its real light, seen as the eye sees the ground when walking: looking
-// down. No building, no horizon. Lab: /lab/holy-cities-street. Nothing here is in the room page yet.
+// down. No building, no horizon. Lab: /lab/holy-cities-street. In the room it is mounted by streetGround(), at the
+// end of this file (one line in _light.ts).
 //
 // What is drawn, and from what (each module's header has the detail):
 //   Jerusalem  the Old City's limestone paving (_street-stone.ts) from "The green cart" and "The policeman", under
@@ -30,7 +31,7 @@
 // The inks. Dark on the paving, the grass and the gravel, light on the dusk water. Between pale water and dusk
 // there is no tone on which either of the rail's inks reads, so dusk does not come with the scroll: where the sun
 // goes under (the quay's edge a tenth of a screen above the window's top) it falls on its own clock in 0.7 s, and
-// lifts the same way where the bank is in the window's lower half ("Back to February"). The inks change once in
+// lifts the same way as the bank comes to the window's foot ("Back to February"), so the grass is never seen dark. The inks change once in
 // each, as the light passes the tone between them.
 //
 // Estimated, not recorded: the scale; that the lane runs north; that up the page is west on the river; the
@@ -44,6 +45,7 @@ import { governor } from '../../../components/room/governor';
 import { sunDay, sunPosition } from './_sun';
 import cloudRecord from './_street-cloud.json';
 import { type Ctx, type Edges, RAIL, blob, clamp, css, lerp, mix, smooth } from './_street-kit';
+import type { LightContext, LightHandle } from './_light';
 import { COPING, FOOT, type LampState, paintStone, stepLamps, stoneLayout, stoneLight, type StoneLight } from './_street-stone';
 import { DUSK_WATER, type Ring, bridgeSpan, lampXs, paintWater, waterDay, waterDusk, waterRings } from './_street-water';
 import { branchShadows, paintGrass, shadowClip } from './_street-grass';
@@ -75,17 +77,22 @@ export interface StreetOptions {
   onInks?: (inks: 'dark' | 'light') => void;
   /** True where no room loop reports frame times to the governor (the lab page). */
   reportFrames?: boolean;
+  /** False while the light should wait though the sheet is in view (the room: another scene is still the one
+   *  moving, or the sheet has faded out): no loop runs, and a scroll still draws the frame where the page is. */
+  run?: () => boolean;
 }
 export interface StreetHandle {
   render: () => void;
   relayout: () => void;
   destroy: () => void;
   state: () => Record<string, unknown>;
+  /** whether its animation loop is running */
+  looping: () => boolean;
 }
 
 const ROME = { lat: 41.9, lon: 12.46, date: '2025-04-13' } as const;
 const P_FLIP = 0.1;
-const Q_FLIP = -0.55;
+const Q_FLIP = -0.97;
 const DUSK_S = 0.7;
 const TILE = 120;
 
@@ -378,10 +385,11 @@ export function mountStreet(host: HTMLElement, opts: StreetOptions): StreetHandl
 
   // --- the loop: only while in view ----------------------------------------------------------------------------------------
   const still = () => reduced || gov.tier >= 4 || pinT !== null;
+  const runs = () => (opts.run ? opts.run() : true);
   const active = () => { const r = host.getBoundingClientRect(); return r.bottom > -H * 0.5 && r.top < H * 1.5; };
   function frame(now: number): void {
     raf = 0;
-    if (document.hidden || !active()) { last = 0; lastTop = NaN; return; }
+    if (document.hidden || !active() || !runs()) { last = 0; lastTop = NaN; return; }
     if (opts.reportFrames && last) gov.frame(now - last, now);
     last = now;
     if (++ticks % 40 === 0 && readEdges()) lastTop = NaN;
@@ -400,10 +408,10 @@ export function mountStreet(host: HTMLElement, opts: StreetOptions): StreetHandl
     }
   }
   function kick(): void {
-    if (!raf && !still() && !document.hidden && active()) raf = requestAnimationFrame(frame);
+    if (!raf && !still() && runs() && !document.hidden && active()) raf = requestAnimationFrame(frame);
   }
 
-  const onScroll = () => { if (still()) render(); else kick(); };
+  const onScroll = () => { if (still() || !runs()) { if (active()) render(); } else kick(); };
   const onMove = (e: PointerEvent) => {
     if (e.pointerType === 'touch') return;
     const now = performance.now(), r = wrap.getBoundingClientRect();
@@ -439,6 +447,7 @@ export function mountStreet(host: HTMLElement, opts: StreetOptions): StreetHandl
   return {
     render,
     relayout,
+    looping: () => raf !== 0,
     destroy() {
       cancelAnimationFrame(raf);
       removeEventListener('scroll', onScroll);
@@ -456,11 +465,177 @@ export function mountStreet(host: HTMLElement, opts: StreetOptions): StreetHandl
       const B = bridgeSpan(E);
       return {
         ...S, V, inks, px, opx, s, tiles: tiles.size, tilesPainted: painted, tileMs: +paintMs.toFixed(1), tileMP: (Math.round(W * px) * Math.round(TILE * px)) / 1e6,
-        lightMP: (canvas.width * canvas.height) / 1e6, onScreenMP: (on + canvas.width * canvas.height) / 1e6, frames, drawMs: +drawMs.toFixed(2), tier: gov.tier, still: still(),
+        lightMP: (canvas.width * canvas.height) / 1e6, onScreenMP: (on + canvas.width * canvas.height) / 1e6, frames, drawMs: +drawMs.toFixed(2), tier: gov.tier, still: still(), runs: runs(), active: active(),
         sunLane: { ...sun.lane }, sunLawn: { ...sun.lawn }, evening: eveningAt(S.p), lamps: [...lamps.entries()].map(([id, l]) => [id, +l.a.toFixed(3)]), lampOn: lampOn.map((v) => +v.toFixed(2)),
         rings: rings.length, spot: { ...spot }, stir: { ...stir }, slats: layout?.gaps.length ?? 0, pointer: { ...pointer },
         edges: { quay: E.quay * s, bank: E.bank * s, path: E.path * s }, bridge: { top: B.top * s, foot: B.foot * s }, flips: { rome: (E.quay + P_FLIP * E.UH) * s, florence: (E.bank + Q_FLIP * E.UH) * s },
       };
+    },
+  };
+}
+
+// ---- in the room ------------------------------------------------------------------------------------------------------
+
+/**
+ * THE STREET IN THE ROOM (_light.ts). The page gives it: the way in's track ([data-hc-passage="street"], the #street
+ * section, STREET_WAY screens, with the title in it); the three stretches of open ground the surfaces change in
+ * ([data-street-gap="rome|florence|vienna"], at the head of those sections); and, after #vienna, the room's own gap
+ * before the next section (a PLACEHOLDER until the next part's ground is mounted).
+ *
+ * The sheet the surfaces are painted into is made here and laid in the page's own flow, under the street's sections
+ * and the rail, from the top of the way in to the foot of that last gap (it scrolls with the page; only the light is
+ * pinned). The street's sections are light sections; the rail's inks are set here for as long as the sheet is under
+ * the rail (data-hc-street on the room: dark on paving, grass and gravel, light on the river after dusk), each
+ * change made once, as the dusk falls or lifts.
+ *
+ * The end. When the last gap's top has all but reached the top of the window (the window is then gravel alone,
+ * and the next section about to come into it), the sheet fades on its own clock, in 0.7 s, to the room's dark, which the room has already turned to
+ * under it (this sets the gap's data-swap); at the half the rail's inks are given back to the room, which has them
+ * light. Scrolling back, the same the other way.
+ *
+ * One scene at a time: the street's light waits (it is drawn where the page is, and no loop runs) until Florence's
+ * wall above has faded and its scene is idle, and once the sheet has faded out.
+ */
+const WAY_RUN = 0.62;
+const END_S = 0.7;
+const END_SWAP = 0.2;
+
+export function streetGround(ctx: LightContext): LightHandle {
+  const none: LightHandle = { relayout() {}, destroy() {} };
+  const room = ctx.room;
+  const way = room.querySelector<HTMLElement>('[data-hc-passage="street"]');
+  const gap = (id: string) => room.querySelector<HTMLElement>(`[data-street-gap="${id}"]`);
+  const gRome = gap('rome'), gFlorence = gap('florence'), gVienna = gap('vienna');
+  const scroll = room.querySelector<HTMLElement>('.scroll');
+  const lastSec = ctx.section('vienna');
+  if (!way || !gRome || !gFlorence || !gVienna || !scroll || !lastSec) return none;
+  const after = lastSec.nextElementSibling as HTMLElement | null;
+  const foot = after && after.matches('[data-ground-gap]') ? after : null;
+  const title = way.querySelector<HTMLElement>('[data-hc-title]');
+  let suns: Record<string, StreetSun> = {};
+  try { suns = JSON.parse(title?.dataset.suns ?? '{}'); } catch { suns = {}; }
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  ctx.host.style.display = 'none'; // the room's fixed box is not used: the sheet is in the page
+
+  const sheet = document.createElement('div');
+  sheet.dataset.hcStreetSheet = '';
+  sheet.setAttribute('aria-hidden', 'true');
+  sheet.style.cssText = 'position:absolute;z-index:-1;pointer-events:none;';
+  scroll.prepend(sheet);
+
+  let geo = { top: 0, bottom: 1, footTop: 0, quay: 0, bank: 0, path: 0, lastPhoto: 0, vh: 1, key: '' };
+  const read = (): boolean => {
+    const sc = ctx.doc(scroll), w = ctx.doc(way);
+    const bottom = foot ? ctx.doc(foot).bottom : ctx.doc(lastSec).bottom;
+    const edge = (el: HTMLElement, k: number) => { const r = ctx.doc(el); return r.top + k * (r.bottom - r.top) - w.top; };
+    const shots = ctx.photos('vienna');
+    const width = document.documentElement.clientWidth;
+    sheet.style.left = `${-sc.left}px`;
+    sheet.style.width = `${width}px`;
+    sheet.style.top = `${w.top - sc.top}px`;
+    sheet.style.height = `${bottom - w.top}px`;
+    const g = { top: w.top, bottom, footTop: foot ? ctx.doc(foot).top : 0, quay: edge(gRome, STREET_EDGES.rome), bank: edge(gFlorence, STREET_EDGES.florence), path: edge(gVienna, STREET_EDGES.vienna), lastPhoto: shots.length ? Math.max(...shots.map((r) => r.bottom)) : ctx.doc(lastSec).bottom, vh: window.innerHeight };
+    const key = [g.bottom - g.top, g.quay, g.bank, g.path, g.vh, width].map(Math.round).join(',');
+    const changed = key !== geo.key;
+    geo = { ...g, key };
+    // the room turns its ground to the dark early in the last gap, under the gravel (ground.ts reads this off the gap)
+    if (foot) foot.dataset.swap = String(END_SWAP);
+    return changed;
+  };
+  const wayU = () => (window.scrollY + geo.vh - geo.top) / geo.vh;
+  const inView = () => window.scrollY + geo.vh > geo.top && window.scrollY < geo.bottom;
+
+  // the end's fade, and the inks
+  let endV = 0;
+  let endRaf = 0;
+  let endLast = 0;
+  let dusk: 'dark' | 'light' = 'dark';
+  const smoothV = (v: number) => v * v * (3 - 2 * v);
+  const endTarget = () => (window.scrollY > Math.max(geo.lastPhoto, geo.footTop - 0.04 * geo.vh) ? 1 : 0);
+  const setInks = () => {
+    const want = !inView() || smoothV(endV) >= 0.5 ? '' : dusk;
+    if ((room.dataset.hcStreet ?? '') !== want) {
+      if (want) room.dataset.hcStreet = want;
+      else delete room.dataset.hcStreet;
+    }
+  };
+  const showEnd = () => {
+    const o = 1 - smoothV(endV);
+    sheet.style.opacity = o >= 1 ? '' : o.toFixed(3);
+    sheet.style.visibility = o <= 0 ? 'hidden' : '';
+    setInks();
+  };
+  const endStep = (now: number) => {
+    endRaf = 0;
+    const target = endTarget();
+    const dt = endLast ? Math.min(0.1, (now - endLast) / 1000) : 0.016;
+    endLast = now;
+    endV = target > endV ? Math.min(1, endV + dt / END_S) : Math.max(0, endV - dt / END_S);
+    showEnd();
+    if (endV !== target) endRaf = requestAnimationFrame(endStep);
+    else {
+      endLast = 0;
+      h.render();
+    }
+  };
+  let first = true;
+  const syncEnd = () => {
+    const target = endTarget();
+    if (first || reduced) {
+      first = false;
+      endV = target;
+      showEnd();
+    } else if (endV !== target && !endRaf) endRaf = requestAnimationFrame(endStep);
+    else setInks();
+  };
+
+  read();
+  const h = mountStreet(sheet, {
+    edges: () => ({ quay: geo.quay, bank: geo.bank, path: geo.path }),
+    photo: () => {
+      const a = room.dataset.active ?? '';
+      return suns[a] ? a : null;
+    },
+    suns,
+    onInks: (inks) => {
+      dusk = inks;
+      setInks();
+    },
+    // (Florence's scene is idle once its wall has faded, 0.6 of a screen after the way in's top has come into the window)
+    run: () => wayU() >= WAY_RUN && endV < 1,
+  });
+  (window as unknown as { __street: StreetHandle }).__street = h;
+
+  let titleOn = false;
+  const sync = () => {
+    syncEnd();
+    if (title) {
+      const u = wayU();
+      const on = u >= STREET_TITLE[0] && u <= STREET_TITLE[1];
+      if (on !== titleOn) {
+        titleOn = on;
+        title.style.setProperty('--pt-k', on ? '1' : '0');
+        title.toggleAttribute('data-live', on);
+      }
+    }
+  };
+  const onScroll = () => sync();
+  window.addEventListener('scroll', onScroll, { passive: true });
+  sync();
+  return {
+    relayout() {
+      const changed = read();
+      sync();
+      if (changed) h.relayout();
+      else if (inView()) h.render();
+    },
+    onScreen: () => h.looping() || endRaf !== 0,
+    destroy() {
+      window.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(endRaf);
+      delete room.dataset.hcStreet;
+      h.destroy();
+      sheet.remove();
     },
   };
 }

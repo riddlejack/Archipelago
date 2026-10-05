@@ -47,6 +47,19 @@ export function paintGrass(ctx: Ctx, E: Edges, y0: number, y1: number): void {
     ctx.beginPath(); bankPath(ctx, E, 44, foot); ctx.fillStyle = css(tone(GRASS, 0.72)); ctx.fill();
   }
   ctx.beginPath(); bankPath(ctx, E, 50, foot); ctx.fillStyle = css(GRASS); ctx.fill();
+  // under the rail's column the walk's own pale stone runs up to the water: the bank's dark earth is not laid
+  // behind the rail's words
+  if (y0 < E.bank + 160) {
+    ctx.beginPath();
+    ctx.moveTo(-10, bankY(E, -10) - 6);
+    for (let x = 0; x < RAIL; x += 20) ctx.lineTo(x, bankY(E, x) - 6);
+    ctx.lineTo(RAIL, bankY(E, RAIL) - 6);
+    ctx.lineTo(RAIL, bankY(E, RAIL) + 84);
+    ctx.lineTo(-10, bankY(E, 0) + 80);
+    ctx.closePath();
+    ctx.fillStyle = css([241, 237, 228]); ctx.fill();
+    line(ctx, [RAIL - 1, bankY(E, RAIL) - 4], [RAIL - 1, bankY(E, RAIL) + 80], 2, css([206, 200, 186]));
+  }
   // the walk under the rail: pale flags in two files, and a kerb against the grass
   const wTop = (x: number) => bankY(E, x) + 78;
   if (y1 > E.bank) {
@@ -75,7 +88,7 @@ export function paintGrass(ctx: Ctx, E: Edges, y0: number, y1: number): void {
     ctx.fillStyle = css([150, 140, 118]); ctx.fillRect(RAIL - 3, y0, 3, y1 - y0);
     ctx.restore();
     // the walk's head, by the water: a kerb across
-    if (y0 < E.bank + 160) { fillPoly(ctx, [[-10, wTop(0) - 26], [RAIL, wTop(RAIL) - 22], [RAIL, wTop(RAIL) + 6], [-10, wTop(0) + 2]], css([243, 239, 230])); line(ctx, [-10, wTop(0) + 2], [RAIL, wTop(RAIL) + 6], 2, css([176, 168, 150])); }
+    if (y0 < E.bank + 160) { fillPoly(ctx, [[-10, wTop(0) - 26], [RAIL, wTop(RAIL) - 22], [RAIL, wTop(RAIL) + 6], [-10, wTop(0) + 2]], css([243, 239, 230])); line(ctx, [-10, wTop(0) + 2], [RAIL, wTop(RAIL) + 6], 2, css([212, 206, 192])); }
   }
   // the blades: each one a sliver with its own lean, length and tone; thatch and bare places come and go slowly
   const C = 34;
