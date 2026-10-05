@@ -4,17 +4,19 @@
 // each blade catching, yellow-green with straw in it (35,52,13 to 102,130,51 in the frame's deep exposure; drawn
 // pale, as the room's daylight grounds are); the river behind; bare branches at the frames' edges, the trees in
 // winter. "The wedding couple" has pale paving. So: the river's bank, grass in blades (paintGrass, in the page), a
-// paved walk under the rail's column (pale stone, so the rail's ink reads), and every frame the shadows of bare
+// paved walk under the rail's column (pale stone, so the rail's ink reads; it runs on to the right and is lost in the grass), and every frame the shadows of bare
 // trees standing off the page to the left (branchShadows): each bough and twig thrown h / tan(altitude) from the
 // point under it, away from the computed sun for the photograph in view, so the shadows turn and lengthen with the
 // minute. The trees' places and shapes are estimated; none is drawn, only its shadow.
-import { type Ctx, type Edges, type Pt, type RGB, M, RAIL, css, fillPoly, hash, line, mix, noise, rng, shadowOffset, tone } from './_street-kit';
+import { type Ctx, type Edges, type Pt, type RGB, M, RAIL, css, fillPoly, hash, line, mix, noise, rng, shadowOffset, smooth, tone } from './_street-kit';
 
 const GRASS: RGB = [170, 184, 100];
 const BLADES: RGB[] = [[118, 146, 66], [146, 170, 82], [180, 199, 100], [200, 212, 126], [218, 210, 148]];
 const EARTH: RGB = [132, 116, 92];
 const WALK: RGB[] = [[236, 231, 219], [231, 225, 211], [240, 236, 226], [228, 224, 214]];
 const WALK_JOINT: RGB = [190, 183, 168];
+/** How far right of the rail's column the walk's stone runs on before it is all grass, units. */
+const WALK_OUT = 400;
 
 /** The water's edge at a place across the window (units down the sheet): it wanders, as a bank does. */
 export const bankY = (E: Edges, x: number) => E.bank + 60 * (noise(x / 230, 0.5, 7) - 0.5) + 16 * (noise(x / 52, 0.5, 8) - 0.5);
@@ -47,30 +49,38 @@ export function paintGrass(ctx: Ctx, E: Edges, y0: number, y1: number): void {
     ctx.beginPath(); bankPath(ctx, E, 44, foot); ctx.fillStyle = css(tone(GRASS, 0.72)); ctx.fill();
   }
   ctx.beginPath(); bankPath(ctx, E, 50, foot); ctx.fillStyle = css(GRASS); ctx.fill();
+  // The walk's pale stone does not stop at the rail's column (it did, at a kerb, and the step in tone stood at the
+  // rail's edge): it runs on to the right and is lost in the grass over WALK_OUT, the turf's colour coming over the
+  // flags and the blades thickening, so there is no edge to it anywhere.
+  const out = (c: RGB): CanvasGradient => {
+    const g = ctx.createLinearGradient(RAIL - 30, 0, RAIL + WALK_OUT, 0);
+    for (let i = 0; i <= 8; i++) { const t = i / 8; g.addColorStop(t, css(c, 1 - t * t * (3 - 2 * t))); }
+    return g;
+  };
   // under the rail's column the walk's own pale stone runs up to the water: the bank's dark earth is not laid
   // behind the rail's words
   if (y0 < E.bank + 160) {
     ctx.beginPath();
     ctx.moveTo(-10, bankY(E, -10) - 6);
-    for (let x = 0; x < RAIL; x += 20) ctx.lineTo(x, bankY(E, x) - 6);
-    ctx.lineTo(RAIL, bankY(E, RAIL) - 6);
-    ctx.lineTo(RAIL, bankY(E, RAIL) + 84);
-    ctx.lineTo(-10, bankY(E, 0) + 80);
+    for (let x = 0; x <= RAIL + WALK_OUT; x += 20) ctx.lineTo(x, bankY(E, x) - 6);
+    for (let x = RAIL + WALK_OUT; x >= -10; x -= 20) ctx.lineTo(x, bankY(E, x) + 82);
     ctx.closePath();
-    ctx.fillStyle = css([241, 237, 228]); ctx.fill();
-    line(ctx, [RAIL - 1, bankY(E, RAIL) - 4], [RAIL - 1, bankY(E, RAIL) + 80], 2, css([206, 200, 186]));
+    ctx.fillStyle = out([241, 237, 228]); ctx.fill();
   }
-  // the walk under the rail: pale flags in two files, and a kerb against the grass
+  // the walk: pale flags in files
   const wTop = (x: number) => bankY(E, x) + 78;
   if (y1 > E.bank) {
+    const reach = RAIL + WALK_OUT;
     ctx.save();
-    ctx.beginPath(); ctx.moveTo(-10, wTop(0)); ctx.lineTo(RAIL, wTop(RAIL) + 4); ctx.lineTo(RAIL, foot); ctx.lineTo(-10, foot); ctx.closePath(); ctx.clip();
-    ctx.fillStyle = css(WALK_JOINT); ctx.fillRect(0, y0, RAIL, y1 - y0);
-    const files = [0, 176, RAIL - 34];
-    for (let f = 0; f < 2; f++) {
-      const span = 230 + f * 24;
+    ctx.beginPath(); ctx.moveTo(-10, wTop(0) - 26);
+    for (let x = 0; x <= reach; x += 20) ctx.lineTo(x, wTop(x) - 26);
+    ctx.lineTo(reach, foot); ctx.lineTo(-10, foot); ctx.closePath(); ctx.clip();
+    ctx.fillStyle = css(WALK_JOINT); ctx.fillRect(0, y0, reach, y1 - y0);
+    const files = [0, 176, RAIL - 34, RAIL + 150, RAIL + 330, reach + 60];
+    for (let f = 0; f < files.length - 1; f++) {
+      const span = 230 + (f % 3) * 24;
       for (let k = Math.floor((y0 - E.bank) / span) - 1; k <= Math.floor((y1 - E.bank) / span) + 1; k++) {
-        const ya = E.bank + k * span + (f ? 90 : 0) + (hash(k, f, 131) - 0.5) * 50, yb = E.bank + (k + 1) * span + (f ? 90 : 0) + (hash(k + 1, f, 131) - 0.5) * 50;
+        const ya = E.bank + k * span + (f % 2 ? 90 : 0) + (hash(k, f, 131) - 0.5) * 50, yb = E.bank + (k + 1) * span + (f % 2 ? 90 : 0) + (hash(k + 1, f, 131) - 0.5) * 50;
         const base = WALK[Math.floor(hash(k, f, 132) * WALK.length)];
         const r = rng(k * 2 + f + 5000);
         fillPoly(ctx, [[files[f] + 3, ya + 3], [files[f + 1] - 3, ya + 3 + r() * 2], [files[f + 1] - 3, yb - 3], [files[f] + 3, yb - 3 - r() * 2]], css(base));
@@ -79,16 +89,21 @@ export function paintGrass(ctx: Ctx, E: Edges, y0: number, y1: number): void {
         for (let i = 0; i < 9; i++) ctx.fillRect(files[f] + 10 + r() * 150, ya + 10 + r() * (yb - ya - 20), 2 + r() * 5, 1.5 + r() * 1.5);
       }
     }
-    // the kerb: long stones on edge
-    for (let k = Math.floor((y0 - E.bank) / 410) - 1; k <= Math.floor((y1 - E.bank) / 410) + 1; k++) {
-      const ya = E.bank + k * 410 + hash(k, 3, 133) * 80, yb = E.bank + (k + 1) * 410 + hash(k + 1, 3, 133) * 80;
-      fillPoly(ctx, [[RAIL - 31, ya + 2], [RAIL - 3, ya + 2], [RAIL - 3, yb - 2], [RAIL - 31, yb - 2]], css([243, 239, 230]));
-      line(ctx, [RAIL - 29, ya + 4], [RAIL - 29, yb - 4], 1.4, css([252, 250, 246]));
-    }
-    ctx.fillStyle = css([150, 140, 118]); ctx.fillRect(RAIL - 3, y0, 3, y1 - y0);
-    ctx.restore();
     // the walk's head, by the water: a kerb across
-    if (y0 < E.bank + 160) { fillPoly(ctx, [[-10, wTop(0) - 26], [RAIL, wTop(RAIL) - 22], [RAIL, wTop(RAIL) + 6], [-10, wTop(0) + 2]], css([243, 239, 230])); line(ctx, [-10, wTop(0) + 2], [RAIL, wTop(RAIL) + 6], 2, css([212, 206, 192])); }
+    if (y0 < E.bank + 160) {
+      ctx.beginPath(); ctx.moveTo(-10, wTop(0) - 26);
+      for (let x = 0; x <= reach; x += 20) ctx.lineTo(x, wTop(x) - 26);
+      for (let x = reach; x >= -10; x -= 20) ctx.lineTo(x, wTop(x) + 4);
+      ctx.closePath(); ctx.fillStyle = css([243, 239, 230]); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-10, wTop(0) + 3);
+      for (let x = 0; x <= reach; x += 20) ctx.lineTo(x, wTop(x) + 3);
+      ctx.lineWidth = 2; ctx.strokeStyle = css([212, 206, 192]); ctx.stroke();
+    }
+    // the turf's colour coming over the stone, none under the rail and all of it by the walk's far reach
+    const turf = ctx.createLinearGradient(RAIL - 30, 0, reach, 0);
+    for (let i = 0; i <= 8; i++) { const t = i / 8; turf.addColorStop(t, css(GRASS, t * t * (3 - 2 * t))); }
+    ctx.fillStyle = turf; ctx.fillRect(RAIL - 30, y0, reach - RAIL + 32, y1 - y0);
+    ctx.restore();
   }
   // the blades: each one a sliver with its own lean, length and tone; thatch and bare places come and go slowly
   const C = 34;
@@ -104,7 +119,8 @@ export function paintGrass(ctx: Ctx, E: Edges, y0: number, y1: number): void {
           const pick = Math.min(4, Math.max(0, Math.floor((h1 * 0.62 + patch * 0.5 + (thatch > 0.66 ? 0.3 : 0) - 0.06) * 5)));
           if (pick !== t) continue;
           const bx = (c + hash(r * 4096 + c, i, 142)) * C, by = (r + hash(r * 4096 + c, i, 143)) * C;
-          if (bx < RAIL - 2 + 10 * hash(r, i, 144)) continue;
+          // (none on the walk under the rail; more and more of them over the stone to the right of it)
+          if (bx < RAIL - 2 + 10 * hash(r, i, 144) || hash(r * 4096 + c, i, 144) > smooth(RAIL - 60, RAIL + 0.8 * WALK_OUT, bx)) continue;
           if (by < bankY(E, bx) + 34 + 22 * hash(c, i, 145) || by > E.path + 7) continue;
           const len = 13 + 21 * hash(r * 4096 + c, i, 146), lean = (hash(r * 4096 + c, i, 147) - 0.5) * 1.5 + wind, w = 1.5 + 1.3 * hash(r * 4096 + c, i, 148);
           ctx.moveTo(bx - w, by); ctx.lineTo(bx + lean * len * 0.6, by - len); ctx.lineTo(bx + w, by);

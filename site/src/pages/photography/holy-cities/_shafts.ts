@@ -67,6 +67,7 @@ import { governor } from '../../../components/room/governor';
 import { COPY_FS, GROUND_FS, MIX_FS, MOTE_FS, MOTE_VS, QUAD_VS, SHADOW_FS } from './_shafts-glsl';
 import { AXIS_TURN, FRIEZE, RAD, WIN, setView, axes, beamPoint, beams, eye, frame, landingWords, project, travel, windowBearing, type Beam, type Frame } from './_shafts-data';
 import type { LightContext, LightHandle } from './_light';
+import { announce } from './_titles';
 
 export interface ShaftsRect {
   left: number;
@@ -1183,7 +1184,7 @@ export function shaftsGround(ctx: LightContext): LightHandle {
   const raw = ctx.room.querySelector('[data-sd-rows]')?.textContent;
   const gap = start?.previousElementSibling as HTMLElement | null;
   if (!start || !stop || !raw || !gap || !gap.matches('[data-ground-gap]')) return { relayout() {}, destroy() {} };
-  const title = gap.querySelector<HTMLElement>('[data-hc-title]');
+  const said = announce(gap.querySelector<HTMLElement>('[data-hc-title]')); // its opacity is _titles.ts's
   const out = stop.querySelector<HTMLElement>('[data-hc-out]');
   const column = ctx.room.querySelector<HTMLElement>('.scroll');
   const dial = ctx.room.querySelector<HTMLElement>('[data-sundial]');
@@ -1296,14 +1297,7 @@ export function shaftsGround(ctx: LightContext): LightHandle {
       set(shade, 'left', `${x - w}px`);
       set(shade, 'width', `${w}px`);
     }
-    if (title) {
-      const k = ss(S_TITLE[0] - TITLE_FADE, S_TITLE[0], s) * (1 - ss(S_TITLE[1], S_TITLE[1] + TITLE_FADE, s));
-      const str = k.toFixed(3);
-      if (title.style.getPropertyValue('--pt-k') !== str) {
-        title.style.setProperty('--pt-k', str);
-        title.style.visibility = k > 0.004 ? 'visible' : 'hidden';
-      }
-    }
+    said.say(ss(S_TITLE[0] - TITLE_FADE, S_TITLE[0], s) * (1 - ss(S_TITLE[1], S_TITLE[1] + TITLE_FADE, s)));
     return s;
   };
 

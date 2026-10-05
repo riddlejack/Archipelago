@@ -76,6 +76,7 @@ import { makeFrond, pose, paint, rng, BOX, type Frond, type Kind, type Pose } fr
 import { colonnade, cloudField, drawPaving, SKY_CSS, COLONNADE_BAND, PX_PER_M, type Band, type Rect } from './_palms-ground';
 import { windAt, MPH, type WindNow } from './_palms-wind';
 import type { LightContext, LightHandle } from './_light';
+import { announce } from './_titles';
 
 /** The way the passage's view looks, degrees clockwise from north: across the square to its northern colonnade. */
 export const VIEW_BEARING = 0;
@@ -119,6 +120,8 @@ export interface PalmsOptions {
   clear: () => Rect[];
   /** The title's box in the window while it shows, CSS px: the fronds under it hold below it for its stretch. */
   title?: () => Rect | null;
+  /** How much of the title is on screen now, 0 to 1, where it may stay longer than its stretch (_titles.ts): the fronds hold below it for as long. */
+  titleShown?: () => number;
   /** The wind's minute for each photograph of the section (built from _sun-table.ts at page build). */
   suns: Record<string, PalmsSun>;
   /** CSS px from the window's left edge to the photographs' left edge: the rail's column, where fronds may stand
@@ -573,7 +576,7 @@ export function mountPalms(host: HTMLElement, o: PalmsOptions): PalmsHandle {
     };
 
     const title = o.title?.() ?? null;
-    const kTitle = title ? 1 - smooth(PALMS_TITLE[1] + 0.1, PALMS_TITLE[1] + 0.55, s) : 0;
+    const kTitle = title ? Math.max(1 - smooth(PALMS_TITLE[1] + 0.1, PALMS_TITLE[1] + 0.55, s), o.titleShown?.() ?? 0) : 0;
     if (title && kTitle > 0) {
       const key = `${Math.round(title.left)},${Math.round(title.right)},${Math.round(title.bottom)},${items.length},${W},${H}`;
       if (key !== titleKey) {
@@ -745,6 +748,7 @@ export function palmsGround(ctx: LightContext): LightHandle {
   const none: LightHandle = { relayout() {}, destroy() {} };
   if (!section || !track) return none;
   const title = track.querySelector<HTMLElement>('[data-hc-title]');
+  const said = announce(title, { ramp: 380 }); // its opacity is _titles.ts's
   const column = ctx.room.querySelector<HTMLElement>('.scroll');
   const bandEls = [...section.querySelectorAll<HTMLElement>('[data-hc-band]')];
   let suns: Record<string, PalmsSun> = {};
@@ -789,13 +793,7 @@ export function palmsGround(ctx: LightContext): LightHandle {
       on = now;
       ctx.host.style.display = on ? '' : 'none';
     }
-    if (title) {
-      const k = on && s >= PALMS_TITLE[0] && s <= PALMS_TITLE[1] ? '1' : '0';
-      if (title.style.getPropertyValue('--pt-k') !== k) {
-        title.style.setProperty('--pt-k', k);
-        title.toggleAttribute('data-live', k === '1');
-      }
-    }
+    said.say(on && s >= PALMS_TITLE[0] && s <= PALMS_TITLE[1] ? 1 : 0);
     return s;
   };
   ctx.host.style.display = 'none';
@@ -806,6 +804,7 @@ export function palmsGround(ctx: LightContext): LightHandle {
     photo: () => (ctx.room.dataset.active && suns[ctx.room.dataset.active] ? ctx.room.dataset.active : null),
     clear: () => geo.photos.map(win).filter((r) => r.bottom > -geo.vh && r.top < 2 * geo.vh),
     title: () => geo.title,
+    titleShown: said.shown,
     suns,
     rail: () => geo.rail,
     railText: () => geo.railText,

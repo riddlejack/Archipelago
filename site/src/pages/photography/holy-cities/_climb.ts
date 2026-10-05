@@ -30,9 +30,9 @@
 //
 // Layers, bottom to top: the drawing's tone in pieces at 1 px per CSS px, and over it the sun's shafts on one soft
 // canvas the size of the whole drawing (redrawn only when the minute changes); its lines and the far windows'
-// daylight in the same pieces at 2 px per CSS px, under a mask that breaks them round the page's words (the
-// title's box and the rail's, each with 24 px round it, feathered: lines stop short of a label as a map's do, and
-// nothing is put behind the words); dust and the hairline on one canvas the size of the window at 1 px per CSS px;
+// daylight in the same pieces at 2 px per CSS px, under a mask that thins them out toward the page's words (the
+// title's box and the rail's, clear for 18 px round each and eased back over 170 px with no straight part, so no
+// edge of a box shows; the tone and the shafts go on unbroken under the words, and nothing is put behind them); dust and the hairline on one canvas the size of the window at 1 px per CSS px;
 // Jack on his own small canvas at 2 px per CSS px, redrawn only when his pose changes. Only the pieces near the view
 // are kept, and they are kept at two scales: his own, and the drawn-back one for the lantern.
 //
@@ -50,6 +50,7 @@ import { PARAPET, ROOF, WALK, buildRoute, type Hold } from './_climb-route';
 import { LANTERN } from './_climb-data';
 import { blendBase, drawJack, ease, solve, stand, turn, walk, type Base, type Ctl, type Pose, type V } from './_climb-figure';
 import type { LightContext, LightHandle } from './_light';
+import { announce } from './_titles';
 
 export { GROUND as CLIMB_GROUND };
 export interface ClimbRect { left: number; top: number; right: number; bottom: number }
@@ -319,7 +320,7 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
     el.style.visibility = 'hidden';
     el.style.pointerEvents = 'none';
   }
-  if (title) {
+  if (title && !o.title) {
     title.style.zIndex = '6';
     title.style.willChange = 'opacity';
   }
@@ -806,11 +807,14 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
   let words: [number, number, number, number][] = [];
   let wordsAt = -1;
   let maskKey = '';
-  let maskUrl = '';
   let titleBox: [number, number, number, number] | null = null;
   let titleK = 0;
-  const PAD = 24;
-  const FEATHER = 30;
+  // The lines and the far windows' daylight thin out toward the words and are gone under them; the tone and the
+  // sun's shafts go on unbroken. The thinning is long and has no straight part (each box is cleared for PAD round it
+  // and then eased back over FEATHER, its corners rounding as it goes), so no edge of a box can be seen.
+  const PAD = 18;
+  const FEATHER = 170;
+  const STEPS = 22;
   function readWords() {
     const hr = host.getBoundingClientRect();
     words = (o.words ? o.words() : []).map((r) => [r.left - hr.left, r.top - hr.top, r.right - hr.left, r.bottom - hr.top]);
@@ -820,52 +824,53 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
     }
   }
   function setMask() {
+    const was = titleK;
     titleK = title ? clamp(o.titleShow ? o.titleShow() : 1) : 0;
-    if (title) {
+    // (coming up, its box is read at once: it is pinned in its track by then, and may not have been at the last reading)
+    if (was <= 0 && titleK > 0) readWords();
+    // (a title given by the room is the room's to show, _titles.ts: only the lines' thinning follows it here)
+    if (title && !o.title) {
       title.style.opacity = titleK >= 0.999 ? '1' : titleK.toFixed(3);
       title.style.visibility = titleK <= 0 ? 'hidden' : 'visible';
     }
     const tb = titleBox && titleK > 0 ? titleBox : null;
-    const key = `${words.map((b) => b.map(Math.round).join(',')).join(';')}|${tb ? tb.map(Math.round).join(',') + '@' + titleK.toFixed(2) : ''}|${W}x${H}`;
+    // the title's share is redrawn in tenths as it comes and goes
+    const tk = tb ? Math.max(0.1, Math.round(titleK * 10) / 10) : 0;
+    const key = `${words.map((b) => b.map(Math.round).join(',')).join(';')}|${tb ? tb.map(Math.round).join(',') + '@' + tk : ''}|${W}x${H}`;
     if (key === maskKey) return;
-    const wordsKey = key.split('|')[0];
-    if (wordsKey !== maskKey.split('|')[0] || !maskUrl) {
-      // the rail's words: a small sheet, clear where they stand and for 24 px round them, soft beyond
-      const s = 0.25;
-      const cv = document.createElement('canvas');
-      cv.width = Math.max(2, Math.round(W * s));
-      cv.height = Math.max(2, Math.round(H * s));
-      const c = cv.getContext('2d')!;
-      c.fillStyle = '#000';
-      c.fillRect(0, 0, cv.width, cv.height);
-      c.globalCompositeOperation = 'destination-out';
-      const N = 8;
-      for (const b of words) {
-        for (let i = 0; i < N; i++) {
-          const g = PAD + (FEATHER * (N - 1 - i)) / (N - 1);
-          c.fillStyle = `rgba(0,0,0,${i === N - 1 ? 1 : 0.3})`;
-          c.beginPath();
-          c.roundRect((b[0] - g) * s, (b[1] - g) * s, (b[2] - b[0] + 2 * g) * s, (b[3] - b[1] + 2 * g) * s, g * s);
-          c.fill();
-        }
-      }
-      maskUrl = words.length ? `url(${cv.toDataURL('image/png')})` : '';
-      cv.width = 0;
-    }
     maskKey = key;
-    const layers: string[] = [];
-    const ops: string[] = [];
-    if (maskUrl) {
-      layers.push(maskUrl);
-      ops.push('intersect');
+    const boxes: [number[], number][] = words.map((b) => [b, 1]);
+    if (tb) boxes.push([tb, tk]);
+    if (!boxes.length) {
+      lineWrap.style.maskImage = 'none';
+      return;
     }
-    if (tb) {
-      const ramp = (dir: string, a: number, b: number, al: number) => `linear-gradient(${dir}, rgba(0,0,0,0) ${Math.round(a - PAD - 2 * FEATHER)}px, rgba(0,0,0,${al.toFixed(3)}) ${Math.round(a - PAD)}px, rgba(0,0,0,${al.toFixed(3)}) ${Math.round(b + PAD)}px, rgba(0,0,0,0) ${Math.round(b + PAD + 2 * FEATHER)}px)`;
-      layers.push('linear-gradient(#000,#000)', ramp('to right', tb[0], tb[2], titleK), ramp('to bottom', tb[1], tb[3], 1));
-      ops.push('subtract', 'intersect', 'add');
-    } else if (maskUrl) ops[ops.length - 1] = 'add';
-    lineWrap.style.maskImage = layers.length ? layers.join(', ') : 'none';
-    lineWrap.style.setProperty('mask-composite', ops.length ? ops.join(', ') : 'add');
+    const s = 0.25;
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(2, Math.round(W * s));
+    cv.height = Math.max(2, Math.round(H * s));
+    const c = cv.getContext('2d')!;
+    c.fillStyle = '#000';
+    c.fillRect(0, 0, cv.width, cv.height);
+    c.globalCompositeOperation = 'destination-out';
+    const sm = (x: number) => x * x * (3 - 2 * x);
+    for (const [b, k] of boxes) {
+      let left = 1;
+      for (let i = 1; i <= STEPS; i++) {
+        // what is left of the lines inside this ring, eased from all of them at the feather's rim to none at the pad
+        const want = 1 - k * sm(i / STEPS);
+        const a = left > 0.002 ? 1 - want / left : 1;
+        left = want;
+        const g = PAD + FEATHER * (1 - i / STEPS);
+        c.fillStyle = `rgba(0,0,0,${Math.min(1, Math.max(0, a)).toFixed(4)})`;
+        c.beginPath();
+        c.roundRect((b[0] - g) * s, (b[1] - g) * s, (b[2] - b[0] + 2 * g) * s, (b[3] - b[1] + 2 * g) * s, (g + 10) * s);
+        c.fill();
+      }
+    }
+    lineWrap.style.maskImage = `url(${cv.toDataURL('image/png')})`;
+    lineWrap.style.setProperty('mask-composite', 'add');
+    cv.width = 0;
   }
   /** Whether a window point is on the page's words (the dust keeps off them). */
   const onWords = (x: number, y: number) => {
@@ -1281,6 +1286,9 @@ export function climbGround(ctx: LightContext): LightHandle {
   const slot = ctx.room.querySelector<HTMLElement>('[data-hc-climb]');
   if (!slot) return { relayout() {}, destroy() {} };
   const title = slot.querySelector<HTMLElement>('[data-climb-title]');
+  // its opacity is _titles.ts's; the page says its stretch (U_TITLE) in sync(). Held on a fling, it is let go where
+  // the drawing begins to cross back to the light inside the dome (U_OUT), whose frieze would come under it
+  const said = announce(title, { until: () => geo.top + (U_OUT[0] - 1) * geo.vh });
   // the photographs he takes are the page's; they are placed in the scene's own box
   for (const el of slot.querySelectorAll<HTMLElement>('[data-climb-photo]')) ctx.host.appendChild(el);
   const under = ctx.room.querySelector<HTMLElement>('[data-light="st-peters-dome"]');
@@ -1298,6 +1306,8 @@ export function climbGround(ctx: LightContext): LightHandle {
   let shown = -1;
   const sync = () => {
     const c = cover();
+    const s = u();
+    said.say(c > 0 ? ss(U_TITLE[0], U_TITLE[1], s) * (1 - ss(U_TITLE[2], U_TITLE[3], s)) : 0);
     if (c === shown) return;
     shown = c;
     ctx.host.style.visibility = c > 0 ? 'visible' : 'hidden';
@@ -1306,7 +1316,6 @@ export function climbGround(ctx: LightContext): LightHandle {
     // while it is wholly covered
     ctx.room.toggleAttribute('data-hc-climb', c >= 0.5);
     if (under) under.style.visibility = c >= 1 ? 'hidden' : '';
-    if (title) title.style.pointerEvents = 'none';
   };
   read();
   const h = mountClimb(ctx.host, {
@@ -1317,10 +1326,7 @@ export function climbGround(ctx: LightContext): LightHandle {
       return s > -0.6 && s < CLIMB_SCREENS + 0.6;
     },
     title,
-    titleShow: () => {
-      const s = u();
-      return ss(U_TITLE[0], U_TITLE[1], s) * (1 - ss(U_TITLE[2], U_TITLE[3], s));
-    },
+    titleShow: said.shown,
     words: () => ctx.railText(),
     rail: () => (ctx.railText().length ? (ctx.room.querySelector<HTMLElement>('.rail')?.getBoundingClientRect().width ?? 0) : 0),
     pointerOn: window,

@@ -176,16 +176,15 @@ export function paintGravel(ctx: Ctx, E: Edges, y0: number, y1: number): void {
   // the border where the Arno's grass ends: a cut edge, the earth under it, and a line of setts
   if (y0 < E.path + 40) {
     // (pale under the rail's column, where the rail's words pass over it)
-    ctx.fillStyle = css([112, 100, 80]); ctx.fillRect(RAIL, E.path, UW - RAIL, 7);
-    ctx.fillStyle = css([214, 208, 196]); ctx.fillRect(0, E.path, RAIL, 7);
+    const edge = (pale: RGB, dark: RGB) => { const g = ctx.createLinearGradient(RAIL - 30, 0, RAIL + 400, 0); g.addColorStop(0, css(pale)); g.addColorStop(1, css(dark)); return g; };
+    ctx.fillStyle = edge([214, 208, 196], [112, 100, 80]); ctx.fillRect(0, E.path, UW, 7);
     for (let x = -hash(5, 5, 211) * 60; x < UW; x += 58 + 30 * hash(Math.round(x), 1, 211)) {
       const w = 54 + 26 * hash(Math.round(x), 2, 211);
       ctx.fillStyle = css(mix([236, 233, 226], [220, 216, 206], hash(Math.round(x), 3, 211)));
       ctx.fillRect(x + 2, E.path + 9, w - 4, 22);
       ctx.fillStyle = css([252, 251, 247]); ctx.fillRect(x + 3, E.path + 9, w - 6, 2);
     }
-    ctx.fillStyle = css([198, 192, 180]); ctx.fillRect(RAIL, E.path + 31, UW - RAIL, 3);
-    ctx.fillStyle = css([222, 217, 207]); ctx.fillRect(0, E.path + 31, RAIL, 3);
+    ctx.fillStyle = edge([222, 217, 207], [198, 192, 180]); ctx.fillRect(0, E.path + 31, UW, 3);
   }
   ctx.restore();
 }

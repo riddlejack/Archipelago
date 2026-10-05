@@ -251,6 +251,10 @@ function tiers(untilM: number): Tier[] {
 
 export interface Hole { top: number; bottom: number }
 
+/** How far the inlay's colours go toward the wall's white under the rail, and over how many CSS px they come back to the right of it. */
+const PALE = 0.74;
+const PALE_FEATHER = 360;
+
 /**
  * One tile of the wall. `x0`, `y0`: the tile's corner in the wall's own CSS px (x from the window's left, y from the
  * wall's top); `ppm`: px per metre. `holes`: the bands left open (wall px), each closed with a moulding.
@@ -282,8 +286,11 @@ export function drawWall(ctx: CanvasRenderingContext2D, x0: number, y0: number, 
       ctx.stroke();
     }
   };
-  // `plain`: the rail's column, CSS px from the wall's left. The marbles' tones go on under the rail's words; the dark
-  // hairlines (joints, mouldings, the inlay's outlines) do not: a hairline under a word took it to 3.15:1.
+  // `plain`: the rail's column, CSS px from the wall's left. Everything is drawn across it, hairlines too (they used
+  // to stop at its edge, which stood as a line down the wall once the colours were paled); under the rail the whole
+  // inlay is then paled toward the wall's white (below), which takes a hairline under a word from 3.15:1 to over 6:1.
+  const pale = plain;
+  plain = 0;
   const left = Math.max(x0, plain);
   const box = (xa: number, ya: number, xb: number, yb: number) => {
     if (xa < plain) return;
@@ -510,6 +517,21 @@ export function drawWall(ctx: CanvasRenderingContext2D, x0: number, y0: number, 
         ctx.fillRect(x0, ya + mh, w, px(0.1));
       }
     }
+  }
+  // Under the rail the inlay is paler: the green frames and the pink bands crossed the caption's small lines and made
+  // them busy to read. The marbles go toward the wall's own white there, in the wall itself (it is the same stone,
+  // less saturated; nothing is laid over the page), and come back to full colour over PALE_FEATHER to the right, so
+  // there is no edge. Only what is painted is touched: the open bands stay open.
+  if (pale > 0 && x0 < pale + PALE_FEATHER) {
+    const g = ctx.createLinearGradient(pale, 0, pale + PALE_FEATHER, 0);
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8;
+      g.addColorStop(t, `rgba(${WHITE[0]},${WHITE[1]},${WHITE[2]},${(PALE * (1 - t * t * (3 - 2 * t))).toFixed(3)})`);
+    }
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = g;
+    ctx.fillRect(x0, y0, Math.min(w, pale + PALE_FEATHER - x0), h);
+    ctx.globalCompositeOperation = 'source-over';
   }
   ctx.restore();
 }

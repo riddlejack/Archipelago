@@ -370,7 +370,10 @@ const ground = (id: string): Pick<RoomSection, 'ground' | 'groundColor' | 'gap'>
 
 /** The passages that open a section, by its anchor (the slot is filled in _HolyCities.astro; the scene is _light.ts's). */
 export const PASSAGES: Readonly<Record<string, string>> = { jerusalem: 'lights', vatican: 'palms', street: 'street-way' };
-/** Sections whose label is said by the title of the passage into them: no label is printed; the anchors stay. */
+/** Sections whose label is said by the title of the passage into them: no label is printed; the anchors stay.
+ *  (#florence-street's small label is still laid out, so nothing below it moves, but is not shown: the dated line in
+ *  the open ground before it, "Back to February: Florence, 15 to 17 February 2025", already names the place, and the
+ *  label beside it said it twice. The rule is _HolyCities.astro's.) */
 const TITLED_BY_PASSAGE = new Set(['jerusalem', 'holy-sepulchre', 'western-wall', 'vatican', 'palm-sunday', 'st-peters-dome', 'florence', 'street']);
 const passageBefore = (anchor: string): RoomItem[] => (PASSAGES[anchor] ? [{ kind: 'slot', name: PASSAGES[anchor] }] : []);
 

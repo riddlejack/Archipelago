@@ -84,6 +84,7 @@
 import { governor } from '../../../components/room/governor';
 import { VERT, STONE_FRAG, MOTE_VERT, MOTE_FRAG } from './_wall-glsl';
 import type { LightContext, LightHandle } from './_light';
+import { announce } from './_titles';
 import texAUrl from './_wall-stone-a.webp?url';
 import texBUrl from './_wall-stone-b.webp?url';
 
@@ -942,6 +943,7 @@ export function wallGround(ctx: LightContext): LightHandle {
   const none: LightHandle = { relayout() {}, destroy() {} };
   if (!section || !gap || !gap.matches('[data-ground-gap]')) return none;
   const title = gap.querySelector<HTMLElement>('[data-hc-title]');
+  const said = announce(title); // its opacity is _titles.ts's
   const column = ctx.room.querySelector<HTMLElement>('.scroll');
   let suns: Record<string, WallSun> = {};
   try { suns = JSON.parse(title?.dataset.suns ?? '{}'); } catch { /* the stone is then lit by the default sun */ }
@@ -989,14 +991,7 @@ export function wallGround(ctx: LightContext): LightHandle {
       blend = b;
       ctx.host.style.mixBlendMode = b;
     }
-    if (title) {
-      const k = on ? wallTitleK(s, G()) : 0;
-      const str = k.toFixed(3);
-      if (title.style.getPropertyValue('--pt-k') !== str) {
-        title.style.setProperty('--pt-k', str);
-        title.style.visibility = k > 0.004 ? 'visible' : 'hidden';
-      }
-    }
+    said.say(on ? wallTitleK(s, G()) : 0);
     return s;
   };
   ctx.host.style.display = 'none';

@@ -61,6 +61,7 @@ import { governor } from '../../../components/room/governor';
 import { CANDLE, DOME, FLAMES, FLAME_H, FRAME_AR } from './_candles-data';
 import { BACK_FS, BACK_VS, CANDLE_FS, CANDLE_VS, GLOW_FS, GLOW_VS } from './_candles-glsl';
 import type { LightContext, LightHandle } from './_light';
+import { announce } from './_titles';
 import { PHOTO } from './_room';
 
 export const CANDLE_CLICK = true;
@@ -326,6 +327,8 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
   const forceStill = (query.get('candles') ?? '').split(',').includes('still');
   const rmQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const gov = governor();
+  // the title's opacity is _titles.ts's: this scene only says what the page shows of it
+  const said = announce(o.title);
 
   const mkCanvas = () => {
     const c = document.createElement('canvas');
@@ -644,11 +647,7 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
     if (!onScreen) {
       last = 0;
       show(false);
-      if (o.title && o.title.dataset.k !== '0.000') {
-        o.title.dataset.k = '0.000';
-        o.title.style.setProperty('--pt-k', '0');
-        o.title.style.visibility = 'hidden';
-      }
+      said.say(0);
       return;
     }
     show(true);
@@ -937,14 +936,7 @@ export function mountCandles(host: HTMLElement, o: CandlesOptions): CandlesHandl
     flame.drawCandles(lights.data, lights.n, W, bandH, bandTop, fpx, t, fade);
 
     // the title
-    if (o.title) {
-      const str = tk.toFixed(3);
-      if (o.title.dataset.k !== str) {
-        o.title.dataset.k = str;
-        o.title.style.setProperty('--pt-k', str);
-        o.title.style.visibility = tk > 0.002 ? '' : 'hidden';
-      }
-    }
+    said.say(tk);
     drawn = { stands: nStands, flames, lit, lights: nl, tallest: Math.round(tallest), ms: performance.now() - started };
   }
 

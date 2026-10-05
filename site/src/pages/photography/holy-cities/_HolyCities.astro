@@ -151,7 +151,7 @@ const dev = import.meta.env.DEV;
           #vatican section; its title says that section's label and Palm Sunday's. Dark ink straight on the overcast
           sky; nothing behind it; the fronds hold below it while it shows. */}
       <div slot="palms" class="hc-passage" data-hc-passage="palms" style={`height:${PALMS_SCREENS * 100}vh`}>
-        <div class="hc-title hc-title--day hc-title--palms" data-announce data-hc-title data-suns={JSON.stringify(palmSuns)} style="--pt-k:0">
+        <div class="hc-title hc-title--day hc-title--palms" data-announce data-hc-title data-suns={JSON.stringify(palmSuns)} style="--pt-k:0; visibility:hidden">
           <p class="hc-title__kicker">Rome and the Vatican · 13 April 2025 · St Peter’s Square{local && <span class="hc-title__draft">Draft</span>}</p>
           <h2 class="hc-title__heading">Palm Sunday</h2>
           <p class="hc-title__line">These palms and olive branches are drawn live in JavaScript and move in that morning’s wind: about {palmWind.mph} mph from the {palmWind.from}, gusting to {palmWind.gustMph} (modelled, ERA5 through Open-Meteo).</p>
@@ -177,10 +177,10 @@ const dev = import.meta.env.DEV;
       {/* Between the two shells (the scene: _climb.ts through _light.ts): the dome in section and the climb, after the
           dome's photographs and before 21 April. This is its track; the section itself is drawn behind the page, laid
           over the light inside the dome, and its view follows him on his own clock (the scroll moves nothing in it).
-          The title is fixed to the window while the track's first part passes, the drawing's lines breaking round it;
+          The title is pinned in the track while its first part passes, the drawing's lines thinning out under it;
           the three photographs he takes are moved into the scene's own box. */}
       <div slot="climb" class="hc-climb" data-hc-climb data-slot="climb" style={`height:${CLIMB_SCREENS * 100}vh`}>
-        <div class="hc-title hc-title--climb" data-announce data-hc-title data-climb-title style="visibility:hidden">
+        <div class="hc-title hc-title--climb" data-announce data-hc-title data-climb-title style="--pt-k:0; visibility:hidden">
           <p class="hc-title__kicker">14 April 2025 · St Peter’s{local && <span class="hc-title__draft">Draft</span>}</p>
           <h2 class="hc-title__heading">Between the two shells</h2>
           <p class="hc-title__line">This section of the dome is drawn live in JavaScript from Paul Letarouilly’s plates of 1882, with the sun where it stood as I climbed. That is me, with the camera.</p>
@@ -197,7 +197,7 @@ const dev = import.meta.env.DEV;
       {/* Into Florence (the scene: _duomo.ts through _light.ts): the passage is the gap before #florence, out of
           21 April's still dark through an arched opening to the Duomo seen from the bell tower; its title, pinned on
           the sky left of the lantern, says that section's label. Dark ink straight on the sky; nothing behind it. */}
-      <div slot="duomo-pass" class="hc-title hc-title--day hc-title--duomo" data-announce data-hc-title data-suns={JSON.stringify(duomoSuns)} style="--pt-k:0">
+      <div slot="duomo-pass" class="hc-title hc-title--day hc-title--duomo" data-announce data-hc-title data-suns={JSON.stringify(duomoSuns)} style="--pt-k:0; visibility:hidden">
         <p class="hc-title__kicker">15 February 2025 · Florence{local && <span class="hc-title__draft">Draft</span>}</p>
         <h2 class="hc-title__heading">The Duomo, from the bell tower</h2>
         <p class="hc-title__line">This dome is drawn live in JavaScript in the colours of my photographs, lit from where the sun stood at {duomoClock} that afternoon.</p>
@@ -211,7 +211,7 @@ const dev = import.meta.env.DEV;
           Florence's wall down onto the Old City's paving, with the title pinned on the paving; it says the part's
           name, so no divider is printed (the anchor stays). Dark ink straight on the stone; nothing behind it. */}
       <div slot="street-way" class="hc-passage" data-hc-passage="street" style={`height:${STREET_WAY * 100}vh`}>
-        <div class="hc-title hc-title--day hc-title--street" data-announce data-hc-title data-suns={JSON.stringify(streetSuns)} style="--pt-k:0">
+        <div class="hc-title hc-title--day hc-title--street" data-announce data-hc-title data-suns={JSON.stringify(streetSuns)} style="--pt-k:0; visibility:hidden">
           <p class="hc-title__kicker">Jerusalem, Rome, Florence, Vienna · {streetSpan}{local && <span class="hc-title__draft">Draft</span>}</p>
           <h2 class="hc-title__heading">The street</h2>
           <p class="hc-title__line">The light on these streets is drawn live in JavaScript, each place at the sun’s height for the minute of my photographs there.</p>
@@ -232,7 +232,7 @@ const dev = import.meta.env.DEV;
           edge closing over the street's gravel onto the Sagrada Família's floor; its title is pinned on the dark floor
           beside the rail. Light ink straight on the floor; nothing behind it. The section keeps its own small label
           over the first row. */}
-      <div slot="colour" class="hc-title hc-title--colour" data-announce data-hc-title style="--pt-k:0">
+      <div slot="colour" class="hc-title hc-title--colour" data-announce data-hc-title style="--pt-k:0; visibility:hidden">
         <p class="hc-title__kicker">{colourKicker}{local && <span class="hc-title__draft">Draft</span>}</p>
         <h2 class="hc-title__heading">Coloured light</h2>
         <p class="hc-title__line">This light is drawn live in JavaScript in the colours of my two photographs of it, falling from the side the sun was on at {colourMinute} that day.</p>
@@ -385,7 +385,8 @@ const dev = import.meta.env.DEV;
   }
   /* The passage "the lights go down": the #jerusalem section is its track alone, closed up onto the opener above and
      the candles photograph below. Its title is pinned in the black above the scene's horizon while the track passes:
-     white letters straight on the dark, nothing behind them (_candles.ts writes --pt-k and keeps the flames away). */
+     white letters straight on the dark, nothing behind them (_candles.ts says its stretch and keeps the flames away;
+     _titles.ts writes --pt-k for every title). */
   .room[data-room='holy-cities'] .visit#jerusalem {
     padding-bottom: 0;
   }
@@ -431,15 +432,14 @@ const dev = import.meta.env.DEV;
   .room[data-room='holy-cities'] .hc-title--dome .hc-title__line + .hc-title__line {
     margin-top: 0.3em;
   }
-  /* Between the two shells: the track is empty (the section is drawn behind the page). Its title is fixed to the
-     window right of the rail; light ink straight on the drawing, whose lines break round it. */
+  /* Between the two shells: the track is empty but for its title (the section is drawn behind the page), which is
+     pinned in the track at the column's left edge like the others; light ink straight on the drawing, whose lines
+     thin out under it. */
   .room[data-room='holy-cities'] .visit > .hc-climb {
     display: block;
     margin: 0;
   }
   .room[data-room='holy-cities'] .hc-title--climb {
-    position: fixed;
-    left: calc(clamp(240px, 15vw, 300px) + 40px);
     top: 64px;
     width: max-content;
     max-width: min(520px, 30vw);
@@ -467,10 +467,9 @@ const dev = import.meta.env.DEV;
   }
   @media (max-width: 959px) {
     .room[data-room='holy-cities'] .hc-title.hc-title--climb {
-      left: 16px;
       top: 40px;
       max-width: calc(100vw - 32px);
-      margin: 0;
+      margin: 0 16px;
     }
   }
   /* The Duomo's title stands on the open sky left of the lantern, in a darker blue-black ink, and keeps to that sky. */
@@ -528,6 +527,11 @@ const dev = import.meta.env.DEV;
     .room[data-room='holy-cities'] .hc-open__dated {
       left: 16px;
     }
+  }
+  /* Florence's small label under that line is kept in the layout (nothing below it moves) and not shown: the dated
+     line already names the place. The anchor #florence-street stays. */
+  .room[data-room='holy-cities'] .visit#florence-street > .visit__label--sub {
+    visibility: hidden;
   }
   /* Coloured light: the title on the dark floor beside the rail, in a narrow column the sun's light is kept out of. */
   .room[data-room='holy-cities'] .hc-title--colour {
@@ -603,21 +607,8 @@ const dev = import.meta.env.DEV;
       transition: none;
     }
   }
-  /* The palms', the Duomo's, the street's and the coloured light's titles come and go on their own clock, whole or not at all (--pt-k is 0 or 1). */
-  .room[data-room='holy-cities'] :is(.hc-title--palms, .hc-title--duomo, .hc-title--street, .hc-title--colour) {
-    visibility: hidden;
-    transition: opacity 380ms ease, visibility 0s linear 380ms;
-  }
-  .room[data-room='holy-cities'] :is(.hc-title--palms, .hc-title--duomo, .hc-title--street, .hc-title--colour)[data-live] {
-    visibility: visible;
-    transition: opacity 380ms ease, visibility 0s;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .room[data-room='holy-cities'] :is(.hc-title--palms, .hc-title--duomo, .hc-title--colour),
-    .room[data-room='holy-cities'] :is(.hc-title--palms, .hc-title--duomo, .hc-title--street, .hc-title--colour)[data-live] {
-      transition: none;
-    }
-  }
+  /* Every title's opacity and visibility are _titles.ts's (--pt-k, written from script): the page says its stretch,
+     and once it could be read it stays for its minimum time while it is still pinned in its own track. */
   /* The day inks, on stone rather than on the flat day ground: darker than the room's defaults, so the rail reads at
      4.5:1 on the Wall's stone (the script sets --ink inline; these rules outrank it). The muted ink is nearly the
      ink itself: on the Wall's darker stones the dates line read 3.8:1 in the lighter one. No halo behind the rail's

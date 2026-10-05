@@ -46,6 +46,7 @@ import { sunDay, sunPosition } from './_sun';
 import cloudRecord from './_street-cloud.json';
 import { type Ctx, type Edges, RAIL, blob, clamp, css, lerp, mix, smooth } from './_street-kit';
 import type { LightContext, LightHandle } from './_light';
+import { announce } from './_titles';
 import { COPING, FOOT, type LampState, paintStone, stepLamps, stoneLayout, stoneLight, type StoneLight } from './_street-stone';
 import { DUSK_WATER, type Ring, bridgeSpan, lampXs, paintWater, waterDay, waterDusk, waterRings } from './_street-water';
 import { branchShadows, paintGrass, shadowClip } from './_street-grass';
@@ -339,14 +340,18 @@ export function mountStreet(host: HTMLElement, opts: StreetOptions): StreetHandl
       lowB.g.fillStyle = 'rgb(44,62,56)';
       lowB.g.fillRect(0, y0, UW, UH);
       const a = (1 - c) * day;
-      for (const part of [0, 1]) {
-        ctx.save();
-        shadowClip(ctx, E, y1 + 10);
-        ctx.beginPath(); ctx.rect(part ? RAIL : 0, y0, part ? UW - RAIL : RAIL, UH); ctx.clip();
-        ctx.globalAlpha = (part ? 0.56 : 0.24) * a;
-        ctx.drawImage(lowB.c, 0, y0, UW, UH);
-        ctx.restore();
-      }
+      // lighter under the rail's column (0.24 of it against 0.56), deepening to the right over 400 units: no step at the rail's edge
+      const thin = lowB.g.createLinearGradient(RAIL - 30, 0, RAIL + 400, 0);
+      for (let i = 0; i <= 8; i++) { const t = i / 8; thin.addColorStop(t, `rgba(0,0,0,${(0.24 / 0.56 + (1 - 0.24 / 0.56) * t * t * (3 - 2 * t)).toFixed(3)})`); }
+      lowB.g.globalCompositeOperation = 'destination-in';
+      lowB.g.fillStyle = thin;
+      lowB.g.fillRect(0, y0, UW, UH);
+      lowB.g.globalCompositeOperation = 'source-over';
+      ctx.save();
+      shadowClip(ctx, E, y1 + 10);
+      ctx.globalAlpha = 0.56 * a;
+      ctx.drawImage(lowB.c, 0, y0, UW, UH);
+      ctx.restore();
     }
     // 3. Vienna: the cloud's shadow, open round the pointer's patch of sun, the puddles left bright
     if (c > 0.01 && cloudImg) {
@@ -608,18 +613,11 @@ export function streetGround(ctx: LightContext): LightHandle {
   });
   (window as unknown as { __street: StreetHandle }).__street = h;
 
-  let titleOn = false;
+  const said = announce(title, { ramp: 380 }); // its opacity is _titles.ts's
   const sync = () => {
     syncEnd();
-    if (title) {
-      const u = wayU();
-      const on = u >= STREET_TITLE[0] && u <= STREET_TITLE[1];
-      if (on !== titleOn) {
-        titleOn = on;
-        title.style.setProperty('--pt-k', on ? '1' : '0');
-        title.toggleAttribute('data-live', on);
-      }
-    }
+    const u = wayU();
+    said.say(u >= STREET_TITLE[0] && u <= STREET_TITLE[1] ? 1 : 0);
   };
   const onScroll = () => sync();
   window.addEventListener('scroll', onScroll, { passive: true });

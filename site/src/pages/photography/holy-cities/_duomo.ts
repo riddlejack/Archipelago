@@ -124,11 +124,14 @@ import { sunPosition } from './_sun';
 import { camera, domeBox, domeSpan, drawDome, drawLit, galleryPoint, oculusFoot, railing, ribPaths, sidesInSun, sunVector, project, EYE, RANGE, SPRING, PLATFORM, DRUM_FOOT, LANTERN_TOP, TOWER_AT, TOWER_H, type Cam, type Scene, type V3 } from './_duomo-model';
 import { cloudTexture, drawHorizon, drawWall, shadowTexture, skyCss, SHADOW_MUL, type Hole } from './_duomo-ground';
 import type { LightContext, LightHandle } from './_light';
+import { announce } from './_titles';
 
 /** The track's length in screens: the first photograph's top meets the window's foot at this s. */
 export const DUOMO_SCREENS = 5;
 /** The title's stretch, in screens. */
 export const DUOMO_TITLE: [number, number] = [1.95, 2.75];
+/** The sky left of the lantern is open under the title's lines until this many screens. */
+const DUOMO_TITLE_CLEAR = 3.2;
 /** The wall's top comes up this many screens before the photographs. */
 export const DUOMO_WALL_LEAD = 0.5;
 /** The photograph whose minute lights the passage, and the one whose minute lights the lantern's band. */
@@ -1176,7 +1179,8 @@ export function duomoGround(ctx: LightContext): LightHandle {
     return s >= S_INKS + 0.4 ? true : s <= S_INKS - 0.4 ? false : ink ? ink === 'day' : s >= S_INKS;
   };
   read();
-  let titleOn = false;
+  // its opacity is _titles.ts's. Held on a fling, it is let go before the dome's shoulder comes up under its lines
+  const said = announce(title, { ramp: 380, until: () => geo.gapTop + (DUOMO_TITLE_CLEAR - 1) * geo.vh });
   const h = mountDuomo(ctx.host, {
     screens,
     photo: () => {
@@ -1199,15 +1203,8 @@ export function duomoGround(ctx: LightContext): LightHandle {
   const sync = () => {
     const f = fade().toFixed(3);
     if (f !== shownFade) ctx.host.style.opacity = shownFade = f;
-    if (title) {
-      const s = screens();
-      const on = s >= DUOMO_TITLE[0] && s <= DUOMO_TITLE[1];
-      if (on !== titleOn) {
-        titleOn = on;
-        title.style.setProperty('--pt-k', on ? '1' : '0');
-        title.toggleAttribute('data-live', on);
-      }
-    }
+    const s = screens();
+    said.say(s >= DUOMO_TITLE[0] && s <= DUOMO_TITLE[1] ? 1 : 0);
   };
   const onScroll = () => sync();
   window.addEventListener('scroll', onScroll, { passive: true });

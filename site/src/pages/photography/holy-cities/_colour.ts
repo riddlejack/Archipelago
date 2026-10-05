@@ -71,11 +71,14 @@ import { CAMERA, DAY, FRAME_UTC, GLORY_BEARING, SAGRADA } from './_colour-data';
 import { COLOUR_FS, COLOUR_VS, MAX_CANDLES } from './_colour-glsl';
 import cloudRecord from './_colour-cloud.json';
 import type { LightContext, LightHandle, LightRect } from './_light';
+import { announce } from './_titles';
 
 /** The passage's track, in screens; the title's stretch within it; where the inks turn. */
 export const COLOUR_SCREENS = 3;
 export const COLOUR_TITLE: [number, number] = [0.9, 1.5];
 export const INK_AT = 0.335;
+/** The floor under the title's column is dark until this many screens of the passage (the sun goes on from SUN_ON). */
+const COLOUR_TITLE_CLEAR = 2.2;
 /** How long the door's edge takes to cross the rail's column, and how far into that the inks turn (ms). */
 const DOOR_MS = 240;
 const DOOR_INK_MS = 110;
@@ -708,15 +711,13 @@ export function colourGround(ctx: LightContext): LightHandle {
   });
   (window as unknown as { __colour: ColourHandle }).__colour = h;
 
-  let titleOn = false, nextOn = false;
+  let nextOn = false;
+  // its opacity is _titles.ts's. Held on a fling, it is let go before the sun's light, going on with the page, reaches its column
+  const said = announce(title, { ramp: 380, until: () => geo.gapTop + (COLOUR_TITLE_CLEAR - 1) * geo.vh });
   const sync = () => {
     const s = way();
     const on = s >= COLOUR_TITLE[0] && s <= COLOUR_TITLE[1];
-    if (title && on !== titleOn) {
-      titleOn = on;
-      title.style.setProperty('--pt-k', on ? '1' : '0');
-      title.toggleAttribute('data-live', on);
-    }
+    said.say(on ? 1 : 0);
     const n = end() >= COLOUR_LINK_AT;
     if (n !== nextOn) { nextOn = n; next.toggleAttribute('data-live', n); }
     if (s > 0 && s < 1.2) requestAnimationFrame(() => requestAnimationFrame(setShade));
