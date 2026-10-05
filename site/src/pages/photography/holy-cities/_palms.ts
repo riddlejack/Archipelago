@@ -76,7 +76,7 @@ import { makeFrond, pose, paint, rng, BOX, type Frond, type Kind, type Pose } fr
 import { colonnade, cloudField, drawPaving, SKY_CSS, COLONNADE_BAND, PX_PER_M, type Band, type Rect } from './_palms-ground';
 import { windAt, MPH, type WindNow } from './_palms-wind';
 import type { LightContext, LightHandle } from './_light';
-import { announce } from './_titles';
+import { announce, lite } from './_titles';
 
 /** The way the passage's view looks, degrees clockwise from north: across the square to its northern colonnade. */
 export const VIEW_BEARING = 0;
@@ -213,7 +213,7 @@ export function mountPalms(host: HTMLElement, o: PalmsOptions): PalmsHandle {
   const pinPhoto = q.get('photo');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const gov = governor();
-  const still = () => reduced || gov.tier >= 4;
+  const still = () => reduced || gov.tier >= 4 || lite(); // a phone: the still (the fronds as the page has raised them)
 
   // --- the layers, back to front ----------------------------------------------------------------------------------
   const box = (parent: HTMLElement, css: string) => {
@@ -695,7 +695,24 @@ export function mountPalms(host: HTMLElement, o: PalmsOptions): PalmsHandle {
     if (!raf && live()) raf = requestAnimationFrame(tick);
   }
   const render = () => { if (!raf) { prev = 0; if (live()) draw(); if (!still() && pinT === null) wake(); } };
-  const onScroll = () => { if (still() || pinT !== null) { if (live()) draw(); } else wake(); };
+  // A still is drawn when the page moves. Where the title is timed (the governor's last tier and a phone; not under
+  // reduced motion, where it only follows the page) it comes and goes after the page has stopped, and the fronds
+  // that hold below it must follow: while it is on screen they are drawn again whenever its share changes. Without
+  // this they stayed half lowered after a fling (tier 4, y 19200).
+  let heldRaf = 0, heldWas = -1;
+  const watchTitle = (): void => {
+    heldRaf = 0;
+    if (!live() || !still()) return;
+    const k = o.titleShown?.() ?? 0;
+    if (k !== heldWas) { heldWas = k; draw(); }
+    if (k > 0) heldRaf = requestAnimationFrame(watchTitle);
+  };
+  const onScroll = () => {
+    if (still() || pinT !== null) {
+      if (live()) draw();
+      if (!reduced && pinT === null && !heldRaf && (o.titleShown?.() ?? 0) > 0) { heldWas = o.titleShown?.() ?? 0; heldRaf = requestAnimationFrame(watchTitle); }
+    } else wake();
+  };
   const onResize = () => { resize(); render(); };
   const onVis = () => { prev = 0; wake(); };
   gov.onChange(() => { resize(); render(); });
@@ -724,6 +741,7 @@ export function mountPalms(host: HTMLElement, o: PalmsOptions): PalmsHandle {
     }),
     destroy: () => {
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(heldRaf);
       removeEventListener('scroll', onScroll);
       removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVis);

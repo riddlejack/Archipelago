@@ -352,7 +352,9 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
     if (!W || !H) return;
     dpr = Math.min(2, window.devicePixelRatio || 1);
     railW = o.rail ? o.rail() : W < 900 ? 0 : clamp(0.15 * W, 240, 300);
-    k = clamp(0.0477 * H, W / 40, W / 31);
+    // (a phone's window is too narrow for the building round him at that scale and him still a person: there the
+    // window shows about 11.5 m across, and he is about 62 px tall at 390 by 844)
+    k = W < 700 ? clamp(0.0477 * H, W / 40, W / 11.5) : clamp(0.0477 * H, W / 40, W / 31);
     // at the top: his hips two thirds of the way down the window, the top of the cross just inside it
     ZTOP = clamp((0.66 * H) / ((LANTERN.cross.top + 0.55 - (WALK + 0.925)) * k), 0.4, 1);
     levels[0].s = 1;
@@ -1074,11 +1076,26 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
   let raf = 0;
   let lastNow = 0;
   let skip = false;
+  /** Gone and not near: every piece of the drawing is let go (they are painted again, a piece a frame, on the way back: warm). */
+  function release() {
+    for (const L of levels) {
+      for (const c of L.cells.values()) {
+        c.tone.width = 0;
+        c.line.width = 0;
+        c.tone.remove();
+        c.line.remove();
+      }
+      L.cells.clear();
+    }
+  }
   function tick(now: number) {
     raf = 0;
     if (!isActive()) {
       lastNow = 0;
-      if (!o.near?.()) arrived = false;
+      if (!o.near?.()) {
+        arrived = false;
+        release();
+      }
       return;
     }
     arrive();
@@ -1094,7 +1111,9 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
     follow(dt);
     skip = gov.tier >= 3 && running ? !skip : false;
     if (!skip) frame();
-    if (running) raf = requestAnimationFrame(tick);
+    // a still asks for nothing more: under reduced motion the page's scroll asks for each frame (onScroll); at the
+    // governor's last tier the title is timed (_titles.ts), so the lines' thinning follows it while it is on screen
+    if (running && !(still && (reduce || titleK <= 0))) raf = requestAnimationFrame(tick);
   }
   function kick() {
     if (!raf) raf = requestAnimationFrame(tick);
@@ -1119,8 +1138,10 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
   const onScroll = () => {
     if (!isActive()) {
       // gone from the screen: the next arrival is a new one
-      if (!o.near?.()) arrived = false;
-      else if (!warmRaf) warmRaf = requestAnimationFrame(warm);
+      if (!o.near?.()) {
+        arrived = false;
+        if (levels[0].cells.size || levels[1].cells.size) release();
+      } else if (!warmRaf) warmRaf = requestAnimationFrame(warm);
       return;
     }
     kick();
