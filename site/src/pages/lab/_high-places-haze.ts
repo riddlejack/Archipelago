@@ -78,7 +78,13 @@
 // the passage rises from itself (`darkAbove`), so a room's own changing ground never shows under the bank; a kept
 // line (`keep`: the room's title) comes back with the passage's title and stays through it; a pinned line that has
 // gone on below the ground's foot is given back to the page; hold(on) stops the drawing while another canvas has
-// the frames; foot() and --haze-foot say the field's colour at its foot, for whatever ground comes next.
+// the frames; foot() and --haze-foot say the field's colour at its foot, for whatever ground comes next; the held
+// title asks the room for its one card (`titleHeld`), lets go when another title is up, and is not held on the
+// way up.
+//
+// A change of picture (the governor's last tier taken or left, reduced motion, the window narrowed) empties the
+// canvas and puts it away before the other picture is set up, and the title is set afresh: nothing of the one is
+// ever shown in the other's place.
 //
 // Debug: ?haze=<0..1> puts the page at that share of the passage (0: its top at the foot of the window; 1: its
 // foot at the top) and pins the clock; ?haze=back puts the page a window below the ground's top (the backdrop,
@@ -358,6 +364,11 @@ export interface HazeOptions {
    *  px above the gap's top to the gap's foot (a function is given the window's height): for a host whose own
    *  ground there is some other colour, or changes. It comes in over its first px, which the page keeps covered */
   darkAbove?: number | ((vh: number) => number);
+  /** The title's place among a room's held titles (photography/high-places/_held.ts): given what to do when it
+   *  must let go, it returns the room's one card to ask for. Held past the passage the title takes the card only
+   *  when it may (take() over 0: its opacity), lets go when told, says when it is up in its own place at the top of
+   *  the window (here), and is not held while the visitor is going up (up). */
+  titleHeld?: (letGo: () => void) => { here(on: boolean): void; take(): number; drop(): void; up(): boolean };
 }
 export interface HazeHandle {
   destroy(): void;
@@ -540,6 +551,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   let stillKey = '';
   let backKey = '';
   let still = { canvasH: 0, fill0: 0, fill1: 0, turn0: 0, turn1: 0, title: 0, foot: 0, footFade: 0, groundFrom: 0, groundTo: 0 };
+  let stillTitleH = 0;
   let tier = gov.tier;
   let tierStill = gov.tier >= TIER_MAX;
   const aNow = () => (window.scrollY + H - gapTop) / Math.max(1, H);
@@ -673,7 +685,23 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     const hr = host.getBoundingClientRect();
     hostTop = hr.top + window.scrollY;
     hostW = hr.width;
+    const was = mode;
     mode = wantMode();
+    if (mode !== was) {
+      // A change of picture. The canvas is emptied and put away, and each picture draws it again when its own
+      // place is reached: the still's bank, drawn a gap high, was otherwise left on the canvas when the moving
+      // picture took it back (fixed, the whole window), and stood pale over the dark water and its rows from a
+      // window above the passage down to it, until the page moved on. The title is set afresh too.
+      release();
+      setActive(false);
+      titleO = -1;
+      titleA = NaN;
+      inkKey = '';
+      lastMs = 0;
+      if (title) title.style.visibility = '';
+      gate?.drop();
+      gate?.here(false);
+    }
     gap.dataset.hazeMode = mode;
     gap.toggleAttribute('data-still', mode !== 'live');
     // (the attribute changes the title's place: read the layout after it)
@@ -715,6 +743,11 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       panel.style.top = `${Math.round(gapTop - hostTop)}px`;
       panel.style.height = `${Math.round(gapH)}px`;
       panel.style.background = lightCss;
+      if (was !== 'live') {
+        // (the ground under the cover is the scroll's from this moment, not the still's until the next frame)
+        const sw = smooth((aNow() - tl.swapFrom) / (tl.swapTo - tl.swapFrom));
+        panel.style.opacity = sw >= 0.999 ? '1' : sw <= 0.001 ? '0' : sw.toFixed(3);
+      }
       if (title) {
         title.style.removeProperty('--haze-still-top');
         const cs = getComputedStyle(title);
@@ -736,6 +769,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       // the still bank, px below the gap's top: loose bands over the dark from the top, closing between fill0 and
       // fill1, the ground turning under the closed part, the title on it, and a foot above the photograph
       const tH = title ? title.getBoundingClientRect().height : 0;
+      stillTitleH = tH;
       const fill0 = 0.42 * H;
       const fill1 = 0.62 * H;
       const titleAt = Math.round(Math.min(0.7 * H, Math.max(fill1 + 0.04 * H, gapH - tH - 0.34 * H)));
@@ -996,6 +1030,12 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   let fixed = false;
   let inkKey = '';
   let lastMs = 0;
+  // (a room's one card, options.titleHeld: told to let go, the hold is over and the title goes at its own pace)
+  const gate =
+    options.titleHeld?.(() => {
+      if (holdUntil > 0) holdUntil = 1;
+      wake();
+    }) ?? null;
   function unfix() {
     if (!title || !fixed) return;
     fixed = false;
@@ -1022,13 +1062,19 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     if (flungUp) o = 0;
     else if (pinP === null) {
       if (s >= 0.999 && holdUntil === -1) holdUntil = ms + HOLD_MS;
+      // (in a room, nothing is held while the visitor is going up: the hold ends where they turn)
+      if (holdUntil > 0 && gate?.up()) holdUntil = 1;
       // (a visitor going back up past the passage's top is leaving it: the hold ends there, and nothing pale is
       // held over the dark rows above)
       if (holdUntil > 0 && ms < holdUntil && a >= stuckFrom) {
-        // held: whole, and where the page has run on past the passage, at the same place in the window
-        o = 1;
+        // held: whole, and where the page has run on past the passage, at the same place in the window (in a
+        // room: once its one card is this title's; until then it stays in its place and goes up with the page)
+        const past = a > stuckTo;
+        const k = past && gate ? gate.take() : 1;
+        if (!past) gate?.drop();
+        o = past && k > 0 ? k : 1;
         busy = true;
-        if (a > stuckTo) fix();
+        if (past && k > 0) fix();
         else unfix();
       } else if (holdUntil > 0 || holdUntil === -2) {
         // released: it goes to what the scroll says at a bounded pace, then is the scroll's again
@@ -1038,10 +1084,13 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
         if (Math.abs(o - s) < 0.001) {
           o = s;
           unfix();
+          gate?.drop();
           if (s <= 0.001) holdUntil = -1;
         } else busy = true;
       }
     }
+    // (up in its own place, for a room's other titles)
+    gate?.here(!fixed && o > 0.001);
     if (o !== titleO) {
       titleO = o;
       title.style.opacity = o >= 0.999 ? '1' : o <= 0.001 ? '0' : o.toFixed(3);
@@ -1115,6 +1164,11 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
         }
       }
       stillPinned();
+      if (gate && title) {
+        // (the still's title stands in the page: up while it is in the top of the window, where a card stands)
+        const top = gapTop + still.title - window.scrollY;
+        gate.here(mode === 'still' && top < 0.4 * H && top + stillTitleH > 0);
+      }
       const g = window.scrollY - gapTop + H * 0.5 > (still.groundFrom + still.groundTo) / 2 ? 'light' : 'dark';
       if (host.dataset.hazeGround !== g) host.dataset.hazeGround = g;
       last = 0;

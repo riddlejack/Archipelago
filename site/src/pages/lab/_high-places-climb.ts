@@ -768,6 +768,12 @@ export interface ClimbOptions {
    *  flung on past the band's own stretch (setRest), is marked for that time with data-climb-held on the band and
    *  stays `on`: the page moves it out over what follows, since the stage is under it there. */
   titleHold?: number;
+  /** With titleHold: each title's place among a room's held titles (photography/high-places/_held.ts), so that one
+   *  title is held at a time in the whole room. Given what to do when it must let go, it returns the room's one
+   *  card to ask for. The climb's title is marked data-climb-held only once the card is its own (take() over 0),
+   *  gives it up CARD_OUT_MS after the mark has gone (the page's fade), and lets go when told; each title says
+   *  when it is up on the stage (here); the dusk's is not held while the visitor is going up (up). */
+  titleHeld?: (letGo: () => void) => { here(on: boolean): void; take(): number; drop(): void; up(): boolean };
 }
 
 export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
@@ -1274,6 +1280,19 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
   let heldUntil = 0;
   /** a title's way in, ms (the transition in _HighPlacesClimb.astro) */
   const IN_MS = 500;
+  /** (titleHeld) the page's fade of the held title and its putting away, ms: the card is given up when both have run */
+  const CARD_OUT_MS = 750;
+  let carded = false;
+  let cardTimer = 0;
+  const duskGate = hold > 0 ? (opts.titleHeld?.(() => {}) ?? null) : null;
+  const climbGate =
+    hold > 0
+      ? (opts.titleHeld?.(() => {
+          // told to let go: nothing is held from now, and it has had its time
+          if (heldUntil > 0) heldUntil = -1;
+          setTitle();
+        }) ?? null)
+      : null;
   const setTitle = () => {
     const now = performance.now();
     const y = window.scrollY - bandTop;
@@ -1329,6 +1348,8 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
       // the stage is far enough into the window for a title on it to be read
       const up = near && y > -0.7 * vh;
       if (duskOn && up && !duskSeen) duskSeen = now;
+      // (in a room, nothing is held while the visitor is going up: its time is over where they turn)
+      if (duskSeen && duskGate?.up()) duskSeen = Math.min(duskSeen, now - IN_MS - hold);
       // the dusk's stays its time out on the stage, and the climb's waits for it
       const duskLeft = duskSeen ? duskSeen + IN_MS + hold - now : 0;
       if (!duskOn && duskLeft > 0 && y >= 0 && !atRest) {
@@ -1353,12 +1374,26 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
         if (y >= duskH && !climbSeen) climbSeen = -1;
         if (climbOn && up && climbSeen <= 0) climbSeen = now;
       } else if (!heldUntil) heldUntil = climbSeen && (climbSeen < 0 || now < climbSeen + IN_MS + hold) ? now + IN_MS / 2 + hold : -1;
-      const held = atRest && heldUntil > now;
+      const owed = atRest && heldUntil > now;
       // (it has had its time: not again in this pass)
-      if (atRest && heldUntil > 0 && !held) climbSeen = now - IN_MS - hold;
-      if (held) {
-        climbOn = true;
-        wake = wake > 0 ? Math.min(wake, heldUntil - now) : heldUntil - now;
+      if (atRest && heldUntil > 0 && !owed) climbSeen = now - IN_MS - hold;
+      // (in a room: held once the room's one card is its own; asked for again shortly while it is not. The dusk's
+      // title says first whether it is still up on the stage: at rest it is not.)
+      duskGate?.here(near && y > -0.3 * vh && !atRest && duskOn);
+      const held = owed && (!climbGate || climbGate.take() > 0);
+      if (climbGate) {
+        if (held) {
+          carded = true;
+          window.clearTimeout(cardTimer);
+        } else if (carded) {
+          carded = false;
+          cardTimer = window.setTimeout(() => climbGate.drop(), CARD_OUT_MS);
+        } else if (!owed) climbGate.drop();
+      }
+      if (owed) {
+        if (held) climbOn = true;
+        const left = held ? heldUntil - now : Math.min(40, heldUntil - now);
+        wake = wake > 0 ? Math.min(wake, left) : left;
       }
       if ((el.dataset.climbHeld === '1') !== held) {
         if (held) el.dataset.climbHeld = '1';
@@ -1367,6 +1402,13 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
     }
     if (title && (title.dataset.on === '1') !== climbOn) title.dataset.on = climbOn ? '1' : '0';
     if (duskTitle && (duskTitle.dataset.on === '1') !== duskOn) duskTitle.dataset.on = duskOn ? '1' : '0';
+    // (for a room's other titles: which of the two is up on the stage, once the stage's top is in the top third
+    // of the window, where a held card stands)
+    if (duskGate || climbGate) {
+      const onStage = near && y > -0.3 * vh && !atRest;
+      duskGate?.here(onStage && duskOn);
+      climbGate?.here(onStage && climbOn);
+    }
     window.clearTimeout(titleTimer);
     const left = CLIMB.titleFor * 1000 - (now - arrivedAt);
     if (climbOn && left > 0 && s >= CLIMB.titleUntil && !atRest) wake = wake > 0 ? Math.min(wake, left) : left;

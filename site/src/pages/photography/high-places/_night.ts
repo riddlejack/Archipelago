@@ -36,6 +36,8 @@
 //
 // 2. THE DUSK AND THE CLIMB: the lab's band as it is. The room adds only the run past its own stretch (setRest): the
 //    stage stays held to the foot of the page as the night behind everything that follows, under a veil.
+//    A title flung past (the afternoon's, the dusk's, the climb's) is held for the rest of its time, one at a time
+//    in the whole room and never on the way up (_held.ts).
 //
 // 3. THE RAIL over this part. Each block's ink is worked out from the sky painted under it: dark through the
 //    afternoon (the muted ink the lightest that still holds 4.6:1 there). Under the alpenglow photograph, as the sky
@@ -54,6 +56,7 @@
 import record from '../../../atmosphere/records/generated/high-places/evening.json';
 import { CLIMB, DUSK, eveningSky, skyAtAltitude, mount as mountClimb, type ClimbHandle } from '../../lab/_high-places-climb';
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
+import { HELD_ZONE, heldTitle } from './_held';
 
 const ROOM = 'high-places';
 type RGB = [number, number, number];
@@ -261,7 +264,7 @@ function start(hosts: LayerHosts) {
   lip.setAttribute('aria-hidden', 'true');
   night.append(lip);
 
-  const climb: ClimbHandle = mountClimb(band, { feedGovernor: false, titleHold: TITLE_HOLD_S, gentle: true });
+  const climb: ClimbHandle = mountClimb(band, { feedGovernor: false, titleHold: TITLE_HOLD_S, gentle: true, titleHeld: heldTitle });
 
   // --- the climb's title, flung on past its stretch: held over what follows --------------------------------------------
   // (the lab module marks the band while it is owed its time; its own place is on the stage, which is under the
@@ -709,6 +712,11 @@ function start(hosts: LayerHosts) {
     raf = 0;
     apply(window.scrollY, performance.now());
   };
+  // (the room's one card, _held.ts: told to let go, its hold is over now and it goes by its own fade)
+  const callHeld = heldTitle(() => {
+    callUntil = Math.min(callUntil, performance.now());
+    if (!raf) raf = requestAnimationFrame(tick);
+  });
 
   let climbing = false;
   const apply = (y: number, t: number) => {
@@ -736,9 +744,22 @@ function start(hosts: LayerHosts) {
         callUntil = t + HOLD_MS;
       }
       callTimed = y > callTop - HELD_TOP && t < callUntil + FADE_MS;
-      flag(callIn, 'data-held', callTimed);
-      flag(call, 'data-lift', callTimed);
-      put(callIn, 'call-o', '--hp-eve-o', callTimed && t >= callUntil ? (1 - smooth((t - callUntil) / FADE_MS)).toFixed(3) : '');
+      // held once the room's one card is its own
+      const k = callTimed ? callHeld.take() : 0;
+      if (!callTimed) callHeld.drop();
+      const up = k > 0;
+      flag(callIn, 'data-held', up);
+      flag(call, 'data-lift', up);
+      // (up in its own place where a card stands: its heading in the top of the window)
+      callHeld.here(!up && y <= callHead[0] && y >= callHead[0] - HELD_ZONE * vh);
+      const f = (t >= callUntil ? 1 - smooth((t - callUntil) / FADE_MS) : 1) * k;
+      put(callIn, 'call-o', '--hp-eve-o', up && f < 0.999 ? f.toFixed(3) : '');
+    } else if (call && callIn && callIn.hasAttribute('data-held')) {
+      // (the window narrowed while it was held)
+      flag(callIn, 'data-held', false);
+      flag(call, 'data-lift', false);
+      callHeld.drop();
+      callHeld.here(false);
     }
     if (callTimed && !raf) raf = requestAnimationFrame(tick);
   };

@@ -22,7 +22,8 @@
 // 2. The rock, drawn (lab/_high-places-rock.ts) in the `rock` slot (_MeteoraRock.astro). Its title stands in the
 //    drawing's pinned stage and goes with it. Flung past before it has been readable HOLD_MS, it is held at the top
 //    of the column, where its own place went out, on a card of the pale ground for the rest of that time, then
-//    fades (as the passage's title is, and the lake's two). Only on the way down, from 960 px, with motion.
+//    fades (as the passage's title is, and the lake's two). Only on the way down, from 960 px, with motion. One
+//    card at a time in the whole room (_held.ts): the passage's title and the rock's each ask there for it.
 //
 // One heavy canvas at a time. The haze's canvas draws from the passage's first band to the haze's foot leaving
 // the top of the window; the rock's stage is whole in the window from that moment. While the haze draws, the
@@ -40,6 +41,7 @@ import water from '../../../atmosphere/records/generated/high-places/water.json'
 import { lchToRgb, mount as mountHaze, type HazeHandle, type RGB } from '../../lab/_high-places-haze';
 import { mount as mountRock, type RockHandle } from '../../lab/_high-places-rock';
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
+import { HELD_ZONE, heldTitle } from './_held';
 
 const ROOM = 'high-places';
 /** the rock's title, flung past: it stays this long from when it could first be read, then goes in FADE_MS; held,
@@ -99,6 +101,8 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
     feedGovernor: true,
     // one heavy canvas at a time: the pen waits while the haze draws
     onActive: (on) => rock?.pause(on),
+    // the passage's title, held: the room's one card (_held.ts)
+    titleHeld: heldTitle,
   });
   if (rockEl) {
     rock = mountRock(rockEl, {
@@ -131,6 +135,11 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
   const flag = (el: HTMLElement, name: string, on: boolean) => {
     if (el.hasAttribute(name) !== on) el.toggleAttribute(name, on);
   };
+  // (the room's one card, _held.ts: told to let go, its hold is over now and it goes by its own fade)
+  const gate = heldTitle(() => {
+    until = Math.min(until, performance.now());
+    if (!raf) raf = requestAnimationFrame(tick);
+  });
   const read = () => {
     dirty = false;
     live = !!band && !!stage && !!title && wide.matches && !reduce.matches;
@@ -139,6 +148,8 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
       flag(title, 'data-held', false);
       flag(rockSlot, 'data-lift', false);
       title.style.removeProperty('--hp-rock-o');
+      gate.drop();
+      gate.here(false);
       return;
     }
     // (its own place: not where it is held)
@@ -166,17 +177,24 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
     const vh = window.innerHeight;
     // the stage's top in the window: coming up with the band, pinned, then leaving with the band's foot
     const top = y < bandTop ? bandTop - y : Math.min(0, bandFoot - stageH - y);
+    // (its heading whole in the window, on its stage)
+    const whole = top + head[0] >= 0 && top + head[1] <= vh;
     if (y + vh < bandTop) armed = true;
-    else if (armed && top + head[0] >= 0 && top + head[1] <= vh) {
+    else if (armed && whole) {
       armed = false;
       until = now + HOLD_MS;
     }
     const timed = !armed && now < until + FADE_MS;
-    // held: its own place has gone up past where a held title stands
-    const on = timed && top + titleTop < HELD_TOP;
+    // held: its own place has gone up past where a held title stands, and the room's one card is its own
+    const wants = timed && top + titleTop < HELD_TOP;
+    const k = wants ? gate.take() : 0;
+    if (!wants) gate.drop();
+    const on = k > 0;
     flag(title, 'data-held', on);
     flag(rockSlot, 'data-lift', on);
-    const o = on && now >= until ? Math.max(0, 1 - (now - until) / FADE_MS) : 1;
+    // (up in its own place where a card stands: on its stage, in the top of the window)
+    gate.here(!on && whole && top + head[0] < HELD_ZONE * vh);
+    const o = on ? (now >= until ? Math.max(0, 1 - (now - until) / FADE_MS) : 1) * k : 1;
     if (o >= 0.999) title.style.removeProperty('--hp-rock-o');
     else title.style.setProperty('--hp-rock-o', o.toFixed(3));
     if (timed && !raf) raf = requestAnimationFrame(tick);

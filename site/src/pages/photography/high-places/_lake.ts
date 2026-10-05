@@ -19,7 +19,8 @@
 //      lake has the window to itself for the rest of the band. It stays at least HOLD_MS once it has come up,
 //      whatever the scroll (a fling): on the scene while its place there is in the window, then at the top of the
 //      column on a card (as Abisko's "Click the ice"), then it fades. The water's own title (_WaterCall.astro), which
-//      stands in the page, is held the same way when it is flung past.
+//      stands in the page, is held the same way when it is flung past. One card at a time in the whole room, and
+//      none on the way up (_held.ts): the scene's title lets go when the water's is up, and so on down the page.
 //    From 960 px under reduced motion the scene is the finished photograph: it comes in over the opener by opacity
 //    over FADE_IN of a screen, nothing grows, the rest is the same. Below 960 px it is a block in the page.
 // 2. The water ground (lab/_high-places-water.ts), mounted once on the room for both sections: from the band's foot
@@ -37,6 +38,7 @@
 import { STILL, anchor, mount as mountStill, type StillHandle } from '../../lab/_high-places-still';
 import { mount as mountWater, type WaterHandle } from '../../lab/_high-places-water';
 import { registerRoomLayer, type LayerHosts } from '../../../components/room/layers';
+import { HELD_ZONE, heldTitle } from './_held';
 import stillMirror from './_still-mirror.json';
 
 const ROOM = 'high-places';
@@ -173,6 +175,10 @@ function start(hosts: LayerHosts) {
       railTitle?.style.removeProperty('--hp-title-a');
       flag(title, 'data-held', false);
       flag(band, 'data-lift', false);
+      sceneHeld.drop();
+      sceneHeld.here(false);
+      callHeld.drop();
+      callHeld.here(false);
       if (call && callIn) {
         flag(callIn, 'data-held', false);
         flag(call, 'data-lift', false);
@@ -281,6 +287,18 @@ function start(hosts: LayerHosts) {
     raf = 0;
     apply(window.scrollY, performance.now());
   };
+  // The room's one card (_held.ts). Told to let go, a title's hold is over now and it goes by its own fade.
+  const letGo = () => {
+    if (!raf) raf = requestAnimationFrame(tick);
+  };
+  const sceneHeld = heldTitle(() => {
+    holdUntil = Math.min(holdUntil, performance.now());
+    letGo();
+  });
+  const callHeld = heldTitle(() => {
+    callUntil = Math.min(callUntil, performance.now());
+    letGo();
+  });
 
   const apply = (y: number, now: number) => {
     if (dirty) read();
@@ -333,17 +351,26 @@ function start(hosts: LayerHosts) {
       // (from when it can be read: on a fling from the very top the scene is still coming in)
       holdUntil = Math.max(now, shownAt + IN_MS) + HOLD_MS;
     }
+    // (nothing is held on the way up: its hold ends where the visitor turns)
+    if (now < holdUntil && sceneHeld.up()) holdUntil = now;
     let o = T;
     const timed = y > tOut && now < holdUntil + FADE_MS;
     if (timed) o = now < holdUntil ? 1 : Math.max(T, 1 - smooth((now - holdUntil) / FADE_MS));
+    // held: its own place on the scene has gone up past the top of the column, and the room's one card is its own
+    // (until it is, it stays on the scene and goes up with it)
+    const place = titleTop + Math.min(0, pinEnd - y);
+    const wants = timed && o > 0.001 && place < HELD_TOP;
+    const card = wants ? sceneHeld.take() : 0;
+    if (!wants) sceneHeld.drop();
+    const held = card > 0;
+    if (held) o *= card;
     put(over, 'title-o', '--hp-title-o', o <= 0.001 ? '' : o >= 0.999 ? '1' : o.toFixed(3));
-    // held: its own place on the scene has gone up past the top of the column
-    const held = timed && o > 0.001 && titleTop + Math.min(0, pinEnd - y) < HELD_TOP;
     flag(title, 'data-held', held);
     flag(band, 'data-lift', held);
+    sceneHeld.here(!held && o > 0.001 && place + titleH > 0);
 
     // the water's own title stands in the page; flung past before it has been on screen HOLD_MS, it is held at the
-    // top of the column for the rest of that time (under the scene's title, if a long fling has both held at once)
+    // top of the column for the rest of that time, once the card is its own
     let callTimed = false;
     if (call && callIn) {
       if (y + vh < callTop) callArmed = true;
@@ -352,11 +379,15 @@ function start(hosts: LayerHosts) {
         callUntil = now + HOLD_MS;
       }
       callTimed = y > callTop - HELD_TOP && now < callUntil + FADE_MS;
-      // (it takes its held place once, under the scene's title if that is held there then, and keeps it)
-      if (callTimed && !callIn.hasAttribute('data-held')) callIn.style.setProperty('--hp-held-top', `${held ? HELD_TOP + titleH + 54 : HELD_TOP}px`);
-      flag(callIn, 'data-held', callTimed);
-      flag(call, 'data-lift', callTimed);
-      put(callIn, 'call-o', '--hp-call-o', callTimed && now >= callUntil ? (1 - smooth((now - callUntil) / FADE_MS)).toFixed(3) : '');
+      const k = callTimed ? callHeld.take() : 0;
+      if (!callTimed) callHeld.drop();
+      const up = k > 0;
+      flag(callIn, 'data-held', up);
+      flag(call, 'data-lift', up);
+      // (up in its own place where a card stands: its heading in the top of the window)
+      callHeld.here(!up && y <= callHead[0] && y >= callHead[0] - HELD_ZONE * vh);
+      const f = (now >= callUntil ? 1 - smooth((now - callUntil) / FADE_MS) : 1) * k;
+      put(callIn, 'call-o', '--hp-call-o', up && f < 0.999 ? f.toFixed(3) : '');
     }
     if ((timed || callTimed) && !raf) raf = requestAnimationFrame(tick);
   };
