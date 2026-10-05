@@ -6,7 +6,8 @@ Three kinds of photograph, shown together by location so Jack can see overlaps a
   album      loose albums whose photographs belong to several trips (so far the SD-card RAWs in
              ~/Desktop/Additional abroad flicks); Jack places each by trip on the page
   lightroom  RAW originals the Lightroom app keeps locally (read-only), for the trips' dates, that are not
-             already selected, on the SD card, or rejected in triage
+             already selected, on the SD card, or rejected in triage; for a trip in LIGHTROOM_ALBUMS, the photographs
+             of one Lightroom album at a star rating instead (lightroom_album.py), shown with Lightroom's edit
 
 Each gets a 2000 px preview (RAW: the embedded JPEG, so unedited) and a difference hash; frames that are the same
 shot (same camera file number on the same day) or look alike (hash, or seconds apart) are linked.
@@ -14,7 +15,7 @@ shot (same camera file number on the same day) or look alike (hash, or seconds a
 Usage: sort_build.py [--album DIR ...]
 Reads only. Writes previews to tools/triage/cache/sort-thumbs/ and tools/triage/cache/sort-index.json.
 """
-import argparse, csv, glob, hashlib, json, os, subprocess, sys
+import argparse, csv, glob, hashlib, json, os, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
@@ -60,6 +61,11 @@ LIGHTROOM_TRIPS = [
     ('2025-04-27', '2025-04-28', 'hallstatt-apr'), ('2025-05-03', '2025-05-04', 'athens-meteora'),
     ('2025-08-08', '2025-08-14', 'wyoming'),
 ]
+
+# A trip whose Lightroom photographs are one album at a star rating (read from the app's catalog by
+# lightroom_album.py), not every original Lightroom holds for the trip's dates. Jack, October 5, 2026: Wyoming is
+# the five-star photographs of his album "moosehead 2025". A date-scanned original he has already marked stays.
+LIGHTROOM_ALBUMS = {'wyoming': ('moosehead 2025', 5)}
 
 # Rooms and the triage trips that feed them. A trip may feed two rooms (Barcelona: the rain and the Sagrada
 # Família). Every other trip that has photographs falls under "Places without a room".
@@ -221,6 +227,62 @@ def triage():
     return selected, files
 
 
+def frame_key(name):
+    """The camera frame a file comes from: 'DSC_8488-Edit.tif' and 'DSC_8488.NEF' are both DSC_8488."""
+    m = re.match(r'(DSC_\d+|DSCF\d+|IMG_\d+)', stem(name))
+    return m.group(1) if m else stem(name)
+
+
+def scan_lightroom_album(trip, album, stars):
+    """The album's photographs at `stars` or more as sort items, one card per camera frame.
+
+    Copies of one frame (the RAW twice, the RAW and its exported JPEG, the RAW behind an '-Edit' TIF: the same file
+    number at the same second) are one card: the finished file if there is one, else the RAW with Lightroom's edited
+    look, else the edited RAW, else the RAW as shot. The others are listed under the card's `also`.
+    """
+    import lightroom_album
+    found = lightroom_album.build(album, stars, trip)
+    folder = os.path.join(CACHE, 'lightroom-album', trip)
+    rank = {'file': 0, 'lightroom-preview': 1, 'unedited': 2, 'as-shot': 3, 'none': 9}
+    groups = {}
+    for it in found:
+        groups.setdefault((frame_key(it['name']), it['dt']), []).append(it)
+    items, folded, no_picture = [], [], []
+    for (_, _), g in sorted(groups.items(), key=lambda kv: kv[0][1]):
+        g.sort(key=lambda it: (rank[it['look']], 0 if it['original'] else 1, -(it['bytes'] or 0)))
+        it = g[0]
+        if it['look'] == 'none':
+            no_picture += [x['name'] for x in g]; continue
+        folded += [(x['name'], it['name']) for x in g[1:]]
+        ext = os.path.splitext(it['name'])[1].lower()
+        iid = hashlib.sha1(f"{it['name']}:{it['bytes']}".encode()).hexdigest()[:12]   # fid() of the original, here or not
+        shutil.copyfile(os.path.join(folder, it['asset'] + '.jpg'), os.path.join(THUMBS, iid + '.jpg'))
+        tag = {'file': 'Lightroom · finished file', 'lightroom-preview': 'Lightroom · raw, shown with your edit',
+               'unedited': 'Lightroom · raw, edited (shown unedited)', 'as-shot': 'Lightroom · raw, not edited'}[it['look']]
+        items.append({'id': iid, 'source': 'lightroom', 'path': it['original'] or it['proxy'] or '', 'name': it['name'], 'ext': ext,
+                      'bytes': it['bytes'], 'dt': it['dt'], 'date': day(it['dt']), 'w': it['cw'], 'h': it['ch'], 'exposure': it['exposure'],
+                      'trip': trip, 'album': album, 'stars': it['rating'], 'look': it['look'], 'tag': f"{tag} · {it['rating']}★",
+                      'original_here': bool(it['original']), 'also': [x['name'] for x in g[1:]]})
+    return items, {'album': album, 'stars': stars, 'rated': len(found), 'cards': len(items), 'folded': folded, 'no_picture': no_picture}
+
+
+def same_picture(a_jpg, b_jpg):
+    """True when two previews are one picture (an export of the same frame at the same crop), not two frames of a
+    burst: the same shape and edges that line up."""
+    import numpy as np
+    from PIL import Image
+    from lightroom_album import grad
+    try:
+        a, b = Image.open(a_jpg), Image.open(b_jpg)
+        if abs((a.size[0] / a.size[1]) / (b.size[0] / b.size[1]) - 1) > 0.02:
+            return False
+        A, B = grad(a, 128), grad(b, 128)
+        h = min(A.shape[0], B.shape[0]); A, B = A[:h] - A[:h].mean(), B[:h] - B[:h].mean()
+        return float((A * B).sum() / (np.sqrt((A * A).sum() * (B * B).sum()) + 1e-6)) >= 0.9
+    except Exception:
+        return False
+
+
 def secs(dt):
     try:
         return datetime.strptime(dt[:19], '%Y:%m:%d %H:%M:%S').timestamp()
@@ -257,8 +319,8 @@ def link(selected, album, lightroom, all_triage):
         if k in alb_frame:                      # the same RAW is on the SD card: one card, the album's
             entry(alb_frame[k])['lightroom'] = True; hidden['album'] += 1; continue
         arch = by_frame.get(k, [])
-        if arch and all(f['mark'] == 'reject' for f in arch):   # already ruled out in triage
-            hidden['rejected'] += 1; continue
+        if arch and all(f['mark'] == 'reject' for f in arch) and not l.get('stars'):   # already ruled out in triage
+            hidden['rejected'] += 1; continue                    # (a photograph Jack has starred in Lightroom is shown again)
         l['in_archive'] = bool(arch)
         shown.append(l)
 
@@ -290,18 +352,48 @@ def main():
         else:
             print(f'album not found: {d}', file=sys.stderr)
     lightroom = scan_lightroom()
+    # trips fed by one Lightroom album: its rated photographs replace the date scan (an original Jack has already
+    # marked on the page stays, so no answer is left without its card)
+    csv_path = os.path.join(ROOT, 'content', 'photography', 'sort.csv')
+    picked = {r['id'] for r in csv.DictReader(open(csv_path, newline='')) if r.get('pick')} if os.path.exists(csv_path) else set()
+    from_album, album_report = [], {}
+    for trip, (name, stars) in LIGHTROOM_ALBUMS.items():
+        got, album_report[trip] = scan_lightroom_album(trip, name, stars)
+        ids = {x['id'] for x in got}
+        dropped = [l for l in lightroom if l['trip'] == trip and l['id'] not in ids and l['id'] not in picked]
+        album_report[trip]['unrated_left_out'] = len(dropped)
+        lightroom = [l for l in lightroom if not (l['trip'] == trip and (l['id'] in ids or l['id'] not in picked))]
+        from_album += got
     with ThreadPoolExecutor(6) as ex:
         ok = list(ex.map(thumb, album + lightroom))
     good = {it['id'] for it, g in zip(album + lightroom, ok) if g}
     album = sorted((x for x in album if x['id'] in good), key=lambda it: (it['dt'] or '9', it['name']))
-    lightroom = sorted((x for x in lightroom if x['id'] in good), key=lambda it: (it['dt'] or '9', it['name']))
+    lightroom = sorted([x for x in lightroom if x['id'] in good] + from_album, key=lambda it: (it['dt'] or '9', it['name']))
     for x in album + lightroom:
         x['hash'] = dhash(os.path.join(THUMBS, x['id'] + '.jpg'))
     selected, all_triage = triage()
     for s in selected:   # triage hashes come from its own 1200 px previews, the same measure
         if s.get('hash') is None:
             s['hash'] = dhash(os.path.join(CACHE, 'thumbs', s['id'] + '.jpg'))
+    # an album photograph that is the same picture as one already selected (the archive holds exports under other
+    # names: the phone's IMG_ numbers) is that card, not a second one
+    twins = []
+    for x in from_album:
+        for sel in selected:
+            if sel['trip'] != x['trip'] or sel.get('hash') is None or x.get('hash') is None:
+                continue
+            if bin(sel['hash'] ^ x['hash']).count('1') <= 8 and same_picture(os.path.join(CACHE, 'thumbs', sel['id'] + '.jpg'), os.path.join(THUMBS, x['id'] + '.jpg')):
+                twins.append((x, sel)); break
+    twin_ids = {x['id'] for x, _ in twins}
+    lightroom = [l for l in lightroom if l['id'] not in twin_ids]
     links, lightroom, hidden = link(selected, album, lightroom, all_triage)
+    for x, sel in twins:
+        links.setdefault(sel['id'], {'same': [], 'near': []})['lightroom'] = True
+    shown_ids = {l['id'] for l in lightroom}
+    for trip, rep in album_report.items():
+        rep['same_picture_as_selected'] = [(x['name'], sel['name']) for x, sel in twins if x['trip'] == trip]
+        rep['same_frame_as_selected'] = [x['name'] for x in from_album if x['trip'] == trip and x['id'] not in shown_ids and x['id'] not in twin_ids]
+        rep['shown'] = sum(1 for x in from_album if x['trip'] == trip and x['id'] in shown_ids)
     for x in selected + album + lightroom:
         x.pop('hash', None); x.pop('orientation', None)
     room_of = {}
@@ -311,8 +403,15 @@ def main():
             room_of[x['id']] = r
     idx = {'generated_at': datetime.now().isoformat(timespec='seconds'), 'places': PLACES, 'trip_of_place': TRIP_OF_PLACE,
            'rooms': ROOMS, 'finished': sorted(FINISHED), 'trip_names': TRIP_NAMES,
-           'album': album, 'selected': selected, 'lightroom': lightroom, 'links': links, 'lightroom_hidden': hidden, 'room_of': room_of}
+           'album': album, 'selected': selected, 'lightroom': lightroom, 'links': links, 'lightroom_hidden': hidden, 'room_of': room_of,
+           'lightroom_albums': album_report}
     json.dump(idx, open(os.path.join(CACHE, 'sort-index.json'), 'w'))
+    for trip, rep in album_report.items():
+        print(f"{trip}: Lightroom album {rep['album']!r}, {rep['rated']} at {rep['stars']} stars or more -> {rep['cards']} frames "
+              f"({len(rep['folded'])} copies of a frame folded in, {len(rep['no_picture'])} with no picture on this Mac); "
+              f"{rep['shown']} new cards, {len(rep['same_frame_as_selected'])} are the RAW of a card already there, "
+              f"{len(rep['same_picture_as_selected'])} the same picture as a card already there; "
+              f"{rep['unrated_left_out']} unrated originals no longer listed")
     same = sum(1 for x in album if links.get(x['id'], {}).get('same'))
     near = sum(1 for x in album if links.get(x['id'], {}).get('near'))
     print(f'{len(album)} album photographs: {same} are the same shot as a selected photograph, {near} look like another photograph')

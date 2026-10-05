@@ -2,7 +2,7 @@
 """Serve the sort page on 127.0.0.1 and write Jack's answers to content/photography/sort.csv.
 
 Two kinds of answer per photograph: `place` (which trip a loose album photograph belongs to) and `pick`
-(prominent, use, skip). Rows are keyed by id; album rows carry the file's path, triage rows the triage id.
+(star, use, use-edit, skip). Rows are keyed by id; album rows carry the file's path, triage rows the triage id.
 """
 import csv, json, os, sys, threading
 from datetime import datetime
