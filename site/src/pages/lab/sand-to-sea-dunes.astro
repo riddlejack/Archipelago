@@ -1,11 +1,12 @@
 ---
-// Lab: Sand to sea, the dunes: the finished toy. Jack's dune photograph (DSC_5107, April 3 2025) as living ground, the
-// veil off the crests and the streamers over the ripples; a swell follows the pointer under the sand, a click plants a
-// thumper and the worm comes up where it stands (after Denis Villeneuve's Dune films); Jack worm-walks across the
-// foreground leaving his tracks in the sand, and on every third breach Paul Atreides rides the worm away.
-// The scene is mountDuneScene (_sand-to-sea-cast.ts); debug parameters are listed there and in _sand-to-sea-dunes.ts.
+// Lab: Sand to sea, the dunes, alone. Jack's dune photograph (DSC_5107, April 3 2025) as living ground, the veil off the
+// crests and the streamers over the ripples; Jack worm-walks across the foreground leaving his tracks; one click plants
+// a thumper, the worm comes to it and breaches there once (after Denis Villeneuve's Dune films), taking Jack if he is
+// within its reach; the sand settles and it can be done again. Nothing follows the pointer; a click during the
+// sequence is ignored. The scene is mountDuneScene (_sand-to-sea-cast.ts); debug parameters are listed there and in
+// _sand-to-sea-dunes.ts (?seq=<seconds>&at=<u>,<v> holds any moment of the sequence).
 
-// The words on the scene (DRAFT, not yet approved by Jack) are kept in one place: DUNE_WORDS in _sand-to-sea-cast.ts.
+// The words on the scene are kept in one place: DUNE_WORDS in _sand-to-sea-cast.ts.
 import { DUNE_WORDS as WORDS } from './_sand-to-sea-cast';
 ---
 <!doctype html>
@@ -18,73 +19,31 @@ import { DUNE_WORDS as WORDS } from './_sand-to-sea-cast';
     <style is:global>
       html, body { margin: 0; height: 100%; background: #e8eae4; overflow: hidden; }
       .dunes { position: fixed; inset: 0; }
-      /* words over the scene: no box, shade or halo behind any of them; each takes an ink computed from the photograph under it */
-      .say, .credit, .readout, .about { position: fixed; z-index: 2; margin: 0; color: #25251f; }
-      .say { left: clamp(20px, 3.2vw, 64px); top: clamp(20px, 5.5vh, 66px); max-width: min(34rem, 44vw); pointer-events: none; opacity: 1; transition: opacity 0.9s ease; }
-      .say.is-away { opacity: 0; }
-      .say__title { margin: 0 0 0.28em; font: 400 clamp(44px, 4.6vw, 76px) / 1.02 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; letter-spacing: -0.01em; }
-      .say__line, .say__do { margin: 0 0 0.5em; font: 400 18px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
-      .say__do { font-style: italic; }
-      .about { left: clamp(20px, 3.2vw, 64px); top: clamp(20px, 5.5vh, 66px); padding: 0; border: 0; background: none; font: 500 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.02em; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 0.9s ease; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-      .about.is-shown { opacity: 0.85; pointer-events: auto; }
-      .about:hover, .about:focus-visible { opacity: 1; }
-      .readout { left: 16px; bottom: 14px; font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; pointer-events: none; }
-      .readout small { display: block; font-size: 11px; opacity: 0.86; }
-      .credit { right: 16px; bottom: 14px; max-width: 46vw; text-align: right; font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; pointer-events: none; }
-      @media (prefers-reduced-motion: reduce) { .say, .about { transition: none; } }
+      /* words over the scene: a prompt until the first click, and the credit; no box, shade or halo behind either;
+         each takes an ink computed from the photograph under it */
+      .do, .credit { position: fixed; z-index: 2; margin: 0; color: #25251f; pointer-events: none; }
+      .do { left: clamp(20px, 3.2vw, 64px); top: clamp(20px, 5.5vh, 66px); font: italic 400 20px/1.4 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; opacity: 1; transition: opacity 0.9s ease; }
+      .do.is-away { opacity: 0; }
+      .credit { right: 16px; bottom: 14px; max-width: 46vw; text-align: right; font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; }
+      @media (prefers-reduced-motion: reduce) { .do { transition: none; } }
       astro-dev-toolbar { display: none !important; }
     </style>
   </head>
   <body>
     <div class="dunes" role="img" aria-label="Wind-rippled dunes in Morocco with sand blowing off the crests. A drawn figure of Jack worm-walks across the sand leaving tracks; click the sand to plant a thumper and a sandworm comes up there."></div>
-    <div class="say" data-announce data-say data-ink>
-      <h1 class="say__title">{WORDS.title}</h1>
-      <p class="say__line">{WORDS.line}</p>
-      <p class="say__do">{WORDS.todo}</p>
-    </div>
-    <button class="about" type="button" data-about data-ink aria-expanded="true">{WORDS.about}</button>
-    <p class="readout" aria-live="polite" data-ink><span data-line data-idle={WORDS.idle}>&nbsp;</span><small>{WORDS.small}</small></p>
+    <p class="do" data-announce data-do data-ink>{WORDS.todo}</p>
     <p class="credit" data-ink>{WORDS.credit}</p>
     <script>
       import { mountDuneScene } from './_sand-to-sea-cast';
       const host = document.querySelector<HTMLElement>('.dunes')!;
-      const line = document.querySelector<HTMLElement>('[data-line]')!;
-      const say = document.querySelector<HTMLElement>('[data-say]')!;
-      const about = document.querySelector<HTMLButtonElement>('[data-about]')!;
-      const idle = line.dataset.idle ?? '';
-      const ft = (n: number) => Math.round(n / 10) * 10;
-      let out = '';
-      let away = false;
+      const todo = document.querySelector<HTMLElement>('[data-do]')!;
+      const q = new URLSearchParams(location.search);
       const toy = mountDuneScene(host, {
-        onThumper: (t) => { out = `Thumper ${ft(t.distanceFt).toLocaleString('en-US')} ft out`; line.textContent = `${out} · worm ${t.etaSeconds.toFixed(1)} s away`; },
-        onState: (s) => {
-          // (the instruction is in the title while that is up: not said twice)
-          if (s.state === 'idle' && !s.thumper) line.textContent = away ? idle : ' ';
-          else if (s.state === 'approach') line.textContent = `${out} · worm ${s.etaLeft.toFixed(1)} s away`;
-          else if (s.state === 'breach' || s.state === 'hold') line.textContent = `${out} · worm here`;
-        },
+        // the prompt stays until a thumper has been planted
+        onThumper: () => { if (q.get('title') !== '1') todo.classList.add('is-away'); },
       });
       (window as unknown as { __toy?: unknown }).__toy = toy;
-
-      // the title: up for the scene's first six seconds (on the scene's own clock) or until the first click; "About this"
-      // brings it back, and puts it away again
-      const q = new URLSearchParams(location.search);
-      const setAway = (v: boolean) => {
-        away = v;
-        say.classList.toggle('is-away', v);
-        about.classList.toggle('is-shown', v);
-        about.setAttribute('aria-expanded', String(!v));
-        if (v && line.textContent === ' ') line.textContent = idle;
-      };
-      let shown = 0, auto = q.get('title') !== '1';
-      if (q.get('title') === '0') setAway(true);
-      toy.onFrame((dt) => { if (!auto || away) return; shown += dt; if (shown > 6) { auto = false; setAway(true); } });
-      host.addEventListener('click', () => { if (q.get('title') === '1') return; auto = false; if (!away) setAway(true); });
-      about.addEventListener('click', () => { auto = false; setAway(!away); });
-      // "About this" sits where the title was; with the title back, it moves below it
-      const placeAbout = () => { about.style.transform = away ? '' : `translateY(${say.offsetHeight + 6}px)`; };
-      new MutationObserver(placeAbout).observe(say, { attributes: true, attributeFilter: ['class'] });
-      about.addEventListener('click', () => { about.classList.add('is-shown'); placeAbout(); });
+      if (q.get('title') === '0') todo.classList.add('is-away');
 
       // ink: each block of words takes a colour computed from the photograph's pixels under it
       const ink = () => {
@@ -97,7 +56,7 @@ import { DUNE_WORDS as WORDS } from './_sand-to-sea-cast';
       toy.whenColours(ink);
       addEventListener('resize', ink);
 
-      // the rider's spot (?rider=1 marks it with a hairline of its height)
+      // (?ride=1, the old ride) the rider's spot; ?rider=1 marks it with a hairline of its height
       const w = window as unknown as { __rider?: unknown };
       const mark = q.get('rider') === '1' ? document.body.appendChild(document.createElement('div')) : null;
       if (mark) mark.style.cssText = 'position:fixed;z-index:3;width:2px;background:#c00;pointer-events:none;transform-origin:50% 100%;';

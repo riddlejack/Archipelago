@@ -23,10 +23,9 @@ import clips from './_media/clips.json';
  *  and the dunes; about 4 screens in all with the story), and the story's offset under the opener. */
 export const NIGHT_SKY_VH = 255;
 export const NIGHT_STORY_TOP_VH = 6;
-/** The dunes: the pinned scene comes up from behind the foot of DSC_5106, is whole for 1.4 screens from the slot's
- *  top, and dims to the Atlas's ground over the 1.2 screens before the slot's foot reaches the window's top
- *  (_dunes-field.ts WHOLE + FADE_FROM; _Dunes.astro checks). */
-export const DUNES_VH = 260;
+/** The dunes: the scene comes up from behind the foot of DSC_5106, is held for 0.3 of a screen, then goes up with the
+ *  page like anything else on it (October 5; _dunes-field.ts WHOLE and SCREENS; _Dunes.astro checks they agree). */
+export const DUNES_VH = 130;
 export const GREENING_VH = 450;
 /** The Barcelona row's label stands this share of the way down the greening slot: 1.26 screens of 4.5, in the rain
  *  (the passage's PHOTO_ROW_U over its PASSAGE_SCREENS; _Greening.astro checks that they agree). */

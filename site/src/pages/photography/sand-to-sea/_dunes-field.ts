@@ -1,32 +1,31 @@
 // The dune passage's numbers and the two things the room's ground (_ground.ts) asks of it: the ground's colour down
 // the dunes slot, and the rail's ink over the scene. The scene itself is _dunes.ts (mounted by _Dunes.astro).
 //
-// The slot, top to bottom (screens of the window; the slot's top is the foot of DSC_5106):
+// The slot, top to bottom (screens of the window; the slot's top is the foot of DSC_5106). October 5 2026, after Jack's
+// review: the scene no longer dims onto the next ground; it scrolls away upward like anything else on the page.
 //   LEAD      where the scene's track begins, from the slot's top. It is negative: the scene comes up from behind the
 //             foot of DSC_5106 (the photograph stands over it), so the scene's crest follows the photograph by a fifth
 //             to a quarter of a screen and no screen is the pale sky tone alone. The ground has turned to the photograph's
 //             sky tone by the track's top (over GROUND_LEAD screens above it, beside DSC_5106: the scene's top edge is
 //             feathered into it).
 //   the scene pins at the window's top while the foot of DSC_5106 is still in the window; it is whole (nothing over
-//   it but its own words) from when the photograph has left, at the slot's top, for WHOLE screens
-//   the last FADE_FROM screens of scroll before the slot's foot reaches the window's top: the pinned scene dims to
-//   nothing over FADE_LEN screens, to the Atlas's own sand ground under it; the Atlas's label comes into the window
-//   FADE_FROM - 1 screens after the dimming begins and stands 1 - (FADE_FROM - FADE_LEN) of the way up the window
-//   when the scene has gone
-//   TAIL      how far the scene's track runs on under the Atlas's first row, so the scene is gone before it unpins
-//             (TAIL >= 1 - (FADE_FROM - FADE_LEN))
+//   it but its own words) from when the photograph has left, at the slot's top, for WHOLE screens of scroll: a short
+//   hold, so that it is whole at more than one scroll position. Then it unpins and goes up with the page for one
+//   screen, its foot feathered into the Atlas's ground, and the Atlas's label follows straight under it.
+//   FADE_FROM, FADE_LEN and TAIL are 0 (kept because _sand.ts and _ground.ts place the sand by them: the Atlas's
+//   ground now begins at the slot's foot).
 
 type Lab = [number, number, number];
 
 export const LEAD = -0.3;
 export const GROUND_LEAD = 0.16;
-export const FADE_FROM = 1.2;
-export const FADE_LEN = 0.5;
-export const TAIL = 0.3;
+export const FADE_FROM = 0;
+export const FADE_LEN = 0;
+export const TAIL = 0;
 /** The scene is whole (pinned, nothing over it but its own words) for this many screens of scroll. */
-export const WHOLE = 1.4;
+export const WHOLE = 0.3;
 /** The slot's height in screens: _room.ts DUNES_VH is this times 100 (_Dunes.astro checks that they agree). */
-export const SCREENS = Math.max(LEAD, 0) + WHOLE + FADE_FROM;
+export const SCREENS = Math.max(LEAD, 0) + WHOLE + 1;
 /** Where the ground begins to turn to the sky tone, from the slot's top (screens; negative is above it). */
 export const GROUND_FROM = Math.min(0, LEAD - GROUND_LEAD);
 
@@ -71,8 +70,7 @@ export const dunesFoot = (): Lab | null => foot;
 /**
  * The ground round the dunes slot (page y; the slot from `top` to `bottom`; `vh` the window's height): the desert's
  * sand above (`from`, at GROUND_FROM) turning to the photograph's sky tone by the scene's track's top; under the scene,
- * where it never shows, on to the Atlas's sand (`to`), which it has reached before the scene begins to dim: that is
- * what the dimming scene uncovers.
+ * where it never shows, on to the Atlas's sand (`to`), which it has reached by the slot's foot.
  */
 export function dunesLab(y: number, top: number, bottom: number, vh: number, from: Lab, to: Lab): Lab {
   foot = to;
