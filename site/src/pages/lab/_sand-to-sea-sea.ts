@@ -309,7 +309,7 @@ export interface SeaHandle {
 }
 /** The ground under the rail at y px down a sea laid out as `lay` (the ending at its start), sRGB hex: for the ink. */
 export function seaGroundAt(y: number, lay: SeaLayout): string {
-  const k = Math.min(1, Math.max(0, y / Math.max(1, lay.view * 0.42)));
+  const k = Math.min(1, Math.max(0, y / Math.max(1, lay.view * 0.14)));
   const kk = k * k * (3 - 2 * k);
   const g = railGround(stateAt(y, lay)).map(unlin), t = hexRGB(SEA_DEEP);
   return toHex(g.map((v, i) => lin(t[i] + (v - t[i]) * kk)) as RGB);
@@ -598,7 +598,8 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
     if (anchored && pan !== lastTy) { lastTy = pan; canvas.style.transform = `translate3d(0, ${pan}px, 0)`; }
     const onScreen = topPx < Lay.view - 1 && topPx + Lay.length > 1;
     const h = hiAt(pan);
-    if (h !== hi) { hi = h; resize(); }
+    // (a new size clears the canvas: it is drawn again in this same frame, also on a tier that draws every other frame)
+    if (h !== hi) { hi = h; resize(); lastDraw = 0; }
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
     last = now;
     const running = onScreen && !pinned();
@@ -703,7 +704,7 @@ export const SUN_FACTS = {
 
 // ---------------------------------------------------------------- the ending's title
 /** on a fling past it the title stays whole for this long after it was first whole (s), then fades in FADE_S */
-export const TITLE_GRACE_S = 2.0;
+export const TITLE_GRACE_S = 2.4;
 export const TITLE_FADE_S = 0.35;
 /** a pass that carries it out of the window sooner than this after it was first whole is a fling */
 export const TITLE_FAST_S = 0.8;

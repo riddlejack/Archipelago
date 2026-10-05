@@ -23,7 +23,7 @@ if (room && host && pass && new URLSearchParams(location.search).get('greening')
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   let pageTop = 0;
-  let titleCtl: { reset(): void } | null = null;
+  let titleCtl: { reset(): void; rest(seconds: number): boolean; forget(): void } | null = null;
   let headTop = 0;
   let headH = 0;
   // where a held title may stand (page y): under the Barcelona row, over the passage, short of Mallorca's label
@@ -108,7 +108,10 @@ if (room && host && pass && new URLSearchParams(location.search).get('greening')
   if ('ResizeObserver' in window) new ResizeObserver(again).observe(room);
   window.addEventListener('load', again);
   document.fonts?.ready.then(again);
-  new IntersectionObserver(([e]) => g.setVisible(e.isIntersecting), { rootMargin: '2px 0px' }).observe(pass);
+  new IntersectionObserver(([e]) => {
+    g.setVisible(e.isIntersecting);
+    if (!e.isIntersecting) titleCtl?.forget();
+  }, { rootMargin: '2px 0px' }).observe(pass);
   titleCtl = mountGreeningTitle(
     title,
     () => {
@@ -117,5 +120,18 @@ if (room && host && pass && new URLSearchParams(location.search).get('greening')
     },
     reduced || window.innerWidth < 960,
   );
+  // The page at rest (no scroll for REST_MS) with the passage over at least half the window and its title not yet seen
+  // on this visit (flung past its place, or come to from below): the title comes up held at the head of the column
+  // for REST_S, where that place is clear of the Barcelona row and of Mallorca (mountGreeningTitle's rest()).
+  const REST_MS = 140, REST_S = 1.5;
+  let restT = 0;
+  window.addEventListener('scroll', () => {
+    clearTimeout(restT);
+    restT = window.setTimeout(() => {
+      const y = window.scrollY, vh = window.innerHeight;
+      const share = (Math.min(y + vh, passFoot) - Math.max(y, pageTop)) / vh;
+      if (share >= 0.5) titleCtl?.rest(REST_S);
+    }, REST_MS);
+  }, { passive: true });
   (window as unknown as { __stsGreening: unknown }).__stsGreening = { g, layout: () => lay, pageTop: () => pageTop };
 }

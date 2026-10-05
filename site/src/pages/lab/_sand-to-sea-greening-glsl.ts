@@ -789,6 +789,9 @@ void main() {
   col = mix(shadeOf(col, thick, wet * (1.0 - cov)), col, max(sunK, 0.8 * water * (1.0 - cov) * (1.0 - ss(uShoreU - 0.1, uShoreU, u))));
   // the sunlit green a little warmer
   col *= mix(vec3(1.0), vec3(1.04, 1.02, 0.94), sunK * cov);
+  // behind the rail's words the shore is deeper in tone: its wet sand, swash and shallows are mid-tones that neither
+  // ink reads on at 4.5:1 (the same shore, a quarter darker, feathered out into the column with railK)
+  col *= 1.0 - 0.26 * railK * ss(uShoreU - 0.24, uShoreU - 0.1, u) * (1.0 - ss(uShoreU + 0.16, uShoreU + 0.34, u));
   vec3 o = toSRGB(col);
   // seamless into the grounds above and below: onto the flat colours (uEnds 1), or fading to nothing so the page's
   // own ground shows through the passage's last 0.4 of a screen (uEnds 0; premultiplied)

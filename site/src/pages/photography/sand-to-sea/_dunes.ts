@@ -307,7 +307,9 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
         say.style.opacity = o.toFixed(3);
         about.style.visibility = o < 0.5 ? 'hidden' : '';
       }
-      const co = P.pinned ? P.op : 0;
+      // (the credit leaves at the start of the dimming, while the scene under it is still nearly whole: a line that
+      // fades with the scene spends half a screen under 4.5:1)
+      const co = P.pinned ? 1 - smooth(P.p / 0.12) : 0;
       if (co !== creditOp) {
         creditOp = co;
         credit.style.opacity = co.toFixed(3);

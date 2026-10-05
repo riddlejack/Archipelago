@@ -254,8 +254,8 @@ void main() {
   if (uDebug == 2.0) col = vec3(0.5 + s * 1.5, 0.5);
 
   vec3 o = toSRGB(col);
-  // the top seam: the water comes alive out of the flat colour above
-  float topK = ss(0.0, 0.42 * uVH, p.y);
+  // the top seam: the water comes alive out of the flat colour above (quickly: the act's first screen is alive)
+  float topK = ss(0.0, 0.14 * uVH, p.y);
   o = mix(uTop, o, topK);
   // the foot: the water stills into its own mean colour, which whatever follows it continues
   float footK = 1.0 - ss(uLen - 0.2 * uVH, uLen - 2.0, p.y);
@@ -263,6 +263,6 @@ void main() {
   vec4 gr = texture(uNoise, fc / 512.0 * 3.7);
   o += (gr.y - gr.z) * 1.5 / 255.0 * topK * footK;
   // (in the room the top seam is a fade to the ground painted under the canvas: premultiplied)
-  float al = mix(1.0, ss(0.0, 0.34 * uVH, p.y), uFade);
+  float al = mix(1.0, ss(0.0, 0.11 * uVH, p.y), uFade);
   outColor = vec4(o * al, al);
 }`;

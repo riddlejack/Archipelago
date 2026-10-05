@@ -26,7 +26,7 @@
 import { governor } from '../../../components/room/governor';
 import { BAKE_FS, BAKE_SEG, BAKE_VS } from '../../lab/_sand-to-sea-greening-glsl';
 import { FOOT_VH } from './_night-sky-field';
-import { FADE_FROM, GROUND_FROM, LEAD } from './_dunes-field';
+import { FADE_FROM, GROUND_FROM, LEAD, TAIL } from './_dunes-field';
 import { FURROW, FUR_STAMP_FS, FUR_STEP_FS, FUR_VS, SAND_GRASS, sandFragmentShader } from './_sand-glsl';
 import { SAND_WIND, windOnPage } from './_sand-record';
 
@@ -304,10 +304,11 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
     ripY = gTop;
     const atlas = morocco.querySelector(':scope > .visit__label--sub');
     const aTop = atlas ? doc(atlas).y0 : dBot;
-    // the tufts: the first in the sand the dimming dune scene uncovers (above the Atlas's label), at the Atlas's cover
+    // the tufts: the first under the foot of the dune scene's track (TAIL under the slot's foot: the last of the page the
+    // pinned scene stands over while it dims, so no tuft is ever seen through it), at the Atlas's cover
     // from about a third of the way down, thinning out before the greening's dry sand (the greening begins without grass)
     const span = Math.max(1, gTop - aTop);
-    GR = [Math.min(aTop - 0.04 * VH, dBot - 0.62 * VH), aTop + 0.42 * span, gTop - 0.75 * VH, gTop - 0.3 * VH];
+    GR = [dBot + TAIL * VH, aTop + 0.42 * span, gTop - 0.75 * VH, gTop - 0.3 * VH];
     // (a photograph that has not arrived yet stands 28 px low until it does, by a transform: Room.astro's
     // [data-arrive]; its box is taken where it will stand, or a strip of bare ground is left under every row)
     const settled = (el: Element): Box => {

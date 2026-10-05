@@ -117,7 +117,7 @@ if (q !== 'off') {
   let lastKey = '';
   let noise = '';
   // rail blocks: their place on the screen (sticky) or on the page (a phone), read on layout changes
-  let rail: { el: HTMLElement; top: number; bottom: number; left: number; sticky: boolean; key: string; wet?: boolean }[] = [];
+  let rail: { el: HTMLElement; top: number; bottom: number; left: number; sticky: boolean; key: string; wet?: boolean; now?: boolean; under?: boolean }[] = [];
   // The greening's wet edge under the rail (one change of ink): the sand is light above it and the wet ground dark
   // below it (the passage draws the edge as one line there, _greening-field.ts wetEdgeU), so a block it is crossing
   // takes both inks, each on its own side of the line. `top`..`bot`: the edge's reach under the rail, page y.
@@ -130,6 +130,16 @@ if (q !== 'off') {
   // own fill, split below); above it the light inks go to white as the sky lightens, under it near-black goes to the
   // day inks as the sand pales. `top`..`bot`: the crest's reach under the rail, page y.
   let dawn: { g: NightGeom; top: number; bot: number; from: number; h: number } | null = null;
+  // the greening's title: on the page it takes its place's ink (below); while it is held in the window (after a fling,
+  // or at rest in the passage: _greening.ts) it takes the ink of the ground behind it there
+  let gTitle: { el: HTMLElement; top: number; h: number; home: InkSet; was: boolean } | null = null;
+  const heldInk = (y: number) => {
+    if (!gTitle) return;
+    const held = gTitle.el.classList.contains('is-held');
+    if (held) paint(gTitle.el, inkFor(y + gTitle.top, y + gTitle.top + gTitle.h));
+    else if (gTitle.was) paint(gTitle.el, gTitle.home);
+    gTitle.was = held;
+  };
   let stops: { y: number; id: string }[] = [];
   let greening: HTMLElement | null = null;
   let lastStop = '';
@@ -349,15 +359,23 @@ if (q !== 'off') {
     }
     for (const el of room.querySelectorAll<HTMLElement>('.scroll [data-sts-ink]')) {
       if (el.closest('section[data-visit]') && !el.closest('.sts-pass')) continue; // takes its section's
+      if (el.classList.contains('is-held')) continue; // out of its place: frame() inks it
       const r = doc(el);
-      if (r.bottom > r.top) paint(el, inkFor(r.top, r.bottom));
+      if (r.bottom <= r.top) continue;
+      const s = inkFor(r.top, r.bottom);
+      paint(el, s);
+      if (el.matches('[data-sts-greening-title]')) {
+        if (!gTitle) new MutationObserver(() => heldInk(lastSt?.scrollY ?? window.scrollY)).observe(el, { attributes: true, attributeFilter: ['class'] });
+        gTitle = { el, top: 0.16 * window.innerHeight, h: r.bottom - r.top, home: s, was: false };
+      }
     }
     // the rail's blocks
     const desk = window.matchMedia('(min-width: 960px)').matches;
     const railEls = [...room.querySelectorAll<HTMLElement>('.rail .rail__title, .rail .rail__now, .rail [data-sts-ink]')];
     rail = railEls.map((el) => {
       const r = el.getBoundingClientRect();
-      return { el, top: desk ? r.top : r.top + Y, bottom: desk ? r.bottom : r.bottom + Y, left: r.left, sticky: desk, key: '' };
+      el.classList.remove('sts-under');
+      return { el, top: desk ? r.top : r.top + Y, bottom: desk ? r.bottom : r.bottom + Y, left: r.left, sticky: desk, key: '', now: el.matches('.rail__now') };
     });
     if (!(ng && st && nightOpen)) dawn = null;
     if (dawn && desk && rail.length) splitImage(dawn, Math.ceil(Math.max(...railEls.map((el) => el.getBoundingClientRect().right))) + 8);
@@ -402,6 +420,12 @@ if (q !== 'off') {
       // over the dune scene (pinned under the rail): the ink from the photograph's pixels behind the block (_dunes.ts)
       const dk = b.sticky ? dunesRailInk(b.top, b.bottom, b.left, y) : null;
       const s = dk === 'black' ? BLACK : dk === 'white' ? WHITE : s0;
+      // the caption clears in a passage: once the dune scene has come up under its place it is not shown (the scene's
+      // crest crosses it there, sky above and shaded sand below: no one ink reads on both)
+      if (b.now && !!dk !== !!b.under) {
+        b.under = !!dk;
+        b.el.classList.toggle('sts-under', !!dk);
+      }
       if (b.key && s.key !== 'split') {
         b.key = '';
         b.el.classList.remove('sts-split');
@@ -420,6 +444,7 @@ if (q !== 'off') {
         paint(b.el, (y + b.top + y + b.bottom) / 2 < (wetEdge!.top + wetEdge!.bot) / 2 ? { ...BLACK, key: 'gsplit-b' } : { ...WHITE, key: 'gsplit-w' });
       } else paint(b.el, s);
     }
+    heldInk(y);
     // the instrument through the greening: the bars empty over the dry sand and fill again as each mark is reached
     if (green) {
       const um = (y + st.vh / 2 - green.top) / green.unit;
@@ -561,6 +586,7 @@ if (q !== 'off') {
         s.textContent = `
 .sts-ground{position:absolute;left:0;right:0;top:0;z-index:0;pointer-events:none}
 .sts-ground__chunk{position:absolute;left:0;right:0;background-repeat:repeat,no-repeat;background-size:96px 96px,100% 100%}
+.room[data-room='sand-to-sea'] .rail .rail__now.sts-under{visibility:hidden}
 .room[data-room='sand-to-sea'] .rail .sts-gsplit{-webkit-text-fill-color:transparent;-webkit-background-clip:text;background-clip:text;background-repeat:no-repeat;background-image:var(--sts-gsplit-img),linear-gradient(to bottom,#141210 var(--sts-sg),#ffffff var(--sts-sg));background-position:var(--sts-sx) var(--sts-sy),0 0;background-size:var(--sts-gsplit-size),100% 100%}
 .room[data-room='sand-to-sea'] .rail .sts-split{-webkit-text-fill-color:transparent;-webkit-background-clip:text;background-clip:text;background-repeat:no-repeat;background-image:var(--sts-split-img),linear-gradient(to bottom,#ffffff var(--sts-sg),#141210 var(--sts-sg));background-position:var(--sts-sx) var(--sts-sy),0 0;background-size:var(--sts-split-size),100% 100%}
 `;

@@ -144,7 +144,8 @@ void main() {
   float t = smoothstep(uDawn.x, uDawn.y, y);
   float lim = mix(12.2, 8.0, t);
   env *= 1.0 - smoothstep(lim - 2.2, lim, mag);
-  env *= mix(0.42, 1.0, smoothstep(0.35 * uRail, 1.5 * uRail + 1.0, p.x));
+  // (thin under the whole of the rail's words, its right-hand numbers too; whole again a rail's width into the column)
+  env *= mix(0.32, 1.0, smoothstep(0.92 * uRail, 1.9 * uRail + 1.0, p.x));
   // the air: dimmer and redder toward the horizon
   vec2 g = vec2(p.x - uPole.x, uPole.y - p.y) / uF;
   float sinAlt = (uSinLat + g.y * uCosLat) / sqrt(1.0 + dot(g, g));

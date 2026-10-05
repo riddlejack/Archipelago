@@ -117,6 +117,14 @@ const NIGHT_CSS = 'oklch(0.175 0.042 262)';
       white-space: nowrap;
     }
   }
+  /* Photographs stand whole from their first frame: no fade or rise on arrival here (the shared skeleton's
+     [data-arrive]), because this room's sand and sea are drawn round the photographs' boxes and a see-through row
+     showed the ground through it after a fling. */
+  .room.room[data-room='sand-to-sea'] [data-arrive] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
   .room[data-room='sand-to-sea'] #opener {
     padding-bottom: 0;
   }
@@ -129,7 +137,7 @@ const NIGHT_CSS = 'oklch(0.175 0.042 262)';
   .room[data-room='sand-to-sea'] .visit > .sts-slot--dunes {
     margin-top: 0;
   }
-  .room[data-room='sand-to-sea'] .visit > .sts-slot--dunes + .visit__label--sub {
+  .room[data-room='sand-to-sea'] .visit > .sts-slot--dunes ~ .visit__label--sub {
     margin-top: 0;
     padding-top: 0;
   }

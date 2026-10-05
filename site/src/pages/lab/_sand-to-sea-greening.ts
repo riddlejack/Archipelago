@@ -734,8 +734,8 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
  *  `at()` gives the heading's top in the window as the page lays it out (from cached page offsets: no layout reads
  *  here) and its height, and whether the place it is held at is clear (over the passage's open ground: a held title is
  *  never over a photograph; where it would be, the hold ends at once, in TITLE_CUT_S). */
-export function mountGreeningTitle(el: HTMLElement, at: () => { top: number; height: number; clear?: boolean }, reduced = false): { destroy(): void; held(): boolean; reset(): void } {
-  let raf = 0, wholeAt = -1, backAt = -1, cutAt = -1, dead = false, held = false, lastKey = '';
+export function mountGreeningTitle(el: HTMLElement, at: () => { top: number; height: number; clear?: boolean }, reduced = false): { destroy(): void; held(): boolean; reset(): void; rest(seconds: number): boolean; forget(): void } {
+  let raf = 0, wholeAt = -1, backAt = -1, cutAt = -1, dead = false, held = false, lastKey = '', seen = false;
   const frame = (now: number) => {
     raf = 0;
     if (dead) return;
@@ -743,6 +743,7 @@ export function mountGreeningTitle(el: HTMLElement, at: () => { top: number; hei
     const whole = top >= 0 && top + height <= window.innerHeight;
     let op = 1, again = false;
     if (!reduced) {
+      if (whole) seen = true;
       if (whole && wholeAt === -1 && !held) wholeAt = now;
       if (wholeAt >= 0) {
         const age = (now - wholeAt) / 1000;
@@ -790,5 +791,20 @@ export function mountGreeningTitle(el: HTMLElement, at: () => { top: number; hei
   kick();
   return { destroy() { dead = true; if (raf) cancelAnimationFrame(raf); window.removeEventListener('scroll', kick); window.removeEventListener('resize', kick); }, held: () => held,
     /** the page's layout moved under the title (photographs arriving on a reload part way down): no hold from what it saw before */
-    reset() { held = false; backAt = -1; cutAt = -1; wholeAt = -2; lastKey = ''; kick(); } };
+    reset() { held = false; backAt = -1; cutAt = -1; wholeAt = -2; lastKey = ''; kick(); },
+    /** The page has come to rest in the passage with the title out of the window and not yet seen on this visit: it
+     *  comes up held at the head of the column (0.3 s), stays whole for `seconds`, then fades as after a fling. Only
+     *  where the held place is clear; true if it was taken. */
+    rest(seconds: number) {
+      if (reduced || dead || held || seen || wholeAt >= 0) return false;
+      const { top, height, clear = true } = at();
+      if (!clear || (top + height > 0 && top < window.innerHeight)) return false;
+      const now = performance.now();
+      seen = true; held = true; cutAt = -1; backAt = now;
+      wholeAt = now - (TITLE_GRACE_S - seconds - 0.3) * 1000;
+      kick();
+      return true;
+    },
+    /** the passage has left the window: the next visit starts afresh */
+    forget() { if (!held) seen = false; } };
 }

@@ -40,10 +40,10 @@ if (room && first && new URLSearchParams(location.search).get('sea') !== 'off') 
   ground.after(host, foot);
 
   let M: SeaMeasure = first;
-  // The photographs the water is left out under: those that have arrived. One still coming in (Room fades it up over
-  // 0.7 s) is see-through, so the water is drawn under it until it stands; then its box is cut.
+  // The photographs the water is left out under: all of them, whatever their arrival state (in this room a photograph
+  // is opaque from its first frame: _SandToSea.astro switches the skeleton's arrival fade off).
   const arrived = new WeakSet<HTMLElement>();
-  const here = (a: HTMLElement | null) => !a || a.dataset.arrive === undefined || arrived.has(a);
+  const here = (_a: HTMLElement | null) => true;
   const cut = () => {
     M.layout.photos = M.photos.filter((p) => here(p.arrive)).map((p) => p.box);
   };
