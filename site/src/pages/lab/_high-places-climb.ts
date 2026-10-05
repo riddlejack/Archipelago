@@ -47,13 +47,14 @@
 //     white type reads and the faint field is dim; when the title has gone the band may stand twice as bright
 //     and the faint field comes up (and goes down again while the swan's names are shown). The photograph
 //     below is brighter still
-//   - where each lamp stands along its street (OpenStreetMap maps no lamps here; they are set at uneven gaps),
+//   - where each lamp stands along its street (OpenStreetMap maps no lamps here; they are set at uneven gaps), which
+//     side streets are lit at all (the main road is, whole; LAMPS in _high-places-climb-gl.ts),
 //     which houses show a light, the lamps' colours and powers, and the light on the streets' surface (summed
 //     from those lamps). The town's houses are not drawn at all, and the ground round the lamps is black
 //   - the valley floor by the foot of the stairs: the surface model carries the town's roofs there as lumps,
 //     so the floor is drawn as its own smooth fan, falling nine metres from the stairs' foot to the shore
 //   - the staircase: its planks, their grain and knots, its rails and the torch on them (their slope and
-//     bearing are the track's; the view of them is from about twenty feet beside the stairs, since from on
+//     bearing are the track's; the view of them is from about forty-five feet beside the stairs; the rate its treads pass at is drawn, a time-lapse's;, since from on
 //     them they are below the frame, and they keep their place in the frame while the view turns out over
 //     the town)
 //   - the camera before the top: at the valley station it looks east-north-east (bearing 78 degrees), 15
@@ -67,7 +68,7 @@
 //     more sky than a mirror would, as rough water does)
 //   - on the slopes: the beds, ledges and joints of the rock, its streaks, the forest's crowns, where the
 //     last snow lies; where each spruce stands (these slopes are spruce forest; the trees are set on a
-//     lattice: every one round the track but none in its cutting, across the lake only those on a slope that
+//     lattice: every one round the track but none in its cutting, which is drawn 120 m wide each side, across the lake only those on a slope that
 //     turns from the eye, none on the far ridge, none where it would stand into the photograph's frame); the
 //     warm edge on the crests at night; how the spruce at the top comes in
 //
@@ -77,7 +78,7 @@
 // is half in view to the climb's first instant a little before the dusk's foot. Its last frame is the
 // climb's first: the same camera, the same instant, every evening term at nothing.
 //
-// The loop: 45 s of climb, 15 s held at the top, then the first seconds of the next climb under a slow fade
+// The loop: 21 s of climb, 15 s held at the top, then the first seconds of the next climb under a slow fade
 // of the top's last frame. It runs on its own clock; scroll only decides whether it is on screen, and the
 // clock stops while it is off screen or the page is hidden, so leaving and returning carries on. Reached from
 // the dusk it starts at the foot (the dusk's last frame); reached any other way the first arrival is a third
@@ -135,13 +136,14 @@ const stair0 = nums('stair', 3);
 
 export const CLIMB = {
   /** seconds: the climb, the hold at the top, the fade into the next round */
-  climb: 45,
+  // (the climb was 45 s until October 5, when Jack asked for it twice as quick)
+  climb: 21,
   hold: 15,
-  fade: 4,
+  fade: 3,
   /** seconds of easing at each end of the climb */
-  ease: 2,
+  ease: 1.5,
   /** where the loop's clock stands on the first arrival (unless the dusk hands it over) */
-  enter: 14,
+  enter: 6.5,
   /** the camera at the valley station: field across, tilt and bearing, degrees */
   hfov0: cam0?.[2] ?? 80,
   pitch0: cam0?.[1] ?? 15,
@@ -461,7 +463,7 @@ const NIGHT_EVENING: Omit<Evening, 'ms' | 'limit'> = {
 };
 
 // --- the staircase -----------------------------------------------------------------------------
-// Its slope and bearing are the track's (70.9 percent, toward 341 degrees). It is seen from about twenty feet
+// Its slope and bearing are the track's (70.9 percent, toward 341 degrees). It is seen from about forty-five feet (twenty until October 5)
 // to its west, looking across it toward the lake: from on the stairs themselves nothing of them is inside
 // this frame. As the clips have it: planks of weathered pale wood on two steel stringers, nothing between
 // one plank and the next, a flat steel rail each side on posts. Drawn in flat tones and lines: each plank
@@ -472,24 +474,31 @@ const NIGHT_EVENING: Omit<Evening, 'ms' | 'limit'> = {
 const STAIR = {
   grade: Math.atan(0.709),
   /** the stair's centre line where the torch is, from the eye: metres right, forward and up, along the bearing the climb starts on */
-  at: (stair0 ?? [-3.7, 7.2, -1.0]) as Vec3,
+  // (October 5, Jack: steps too big, and too few of them passing by. The stair
+  // stood 27 ft off and showed three lit treads a hand wide each; it stands about 45 ft off now, in the same
+  // place in the frame, its treads the clips' own size (a shoe and a bit deep, under three shoes wide), and the
+  // torch carries a dozen of them)
+  at: (stair0 ?? [-6.2, 12.1, -1.7]) as Vec3,
   /** and where it stands once the view has turned out over the town (the eye a little higher over it) */
-  atTown: [-3.4, 6.2, -2.8] as Vec3,
-  half: 0.46,
-  step: 0.343,
-  plank: 0.25,
+  atTown: [-5.7, 10.4, -4.7] as Vec3,
+  half: 0.38,
+  step: 0.31,
+  plank: 0.24,
   thick: 0.045,
   rail: 0.98,
   railH: 0.075,
   mid: 0.52,
   post: 1.7,
-  from: -6.0,
-  to: 5.4,
+  from: -10.5,
+  to: 9.5,
   /** the torch: this far up the stair from the centre, toward the lake, above the treads */
-  torch: [-1.1, 0.0, 0.9] as Vec3,
-  reach: 0.82,
-  /** metres of stair passed per second */
-  pace: 0.42,
+  torch: [-2.2, 0.0, 1.1] as Vec3,
+  reach: 3.2,
+  /** Metres of stair passed per second: seven treads a second, a time-lapse of a climb, each tread still seen
+   *  (a sixth of a tread a frame at 60 Hz). The real pace of this climb, 28 m of stair a second, would be ninety
+   *  treads a second and no stair at all; so the stair's pace is drawn, and the spruces are kept far enough from
+   *  the track (TREES.cut in _high-places-climb-gl.ts) that none crosses the frame faster than the treads do. */
+  pace: 2.2,
 };
 const WOOD: Vec3 = [0.8, 0.79, 0.75];
 const STEEL: Vec3 = [0.62, 0.64, 0.66];
@@ -583,7 +592,7 @@ function buildStair(az: number, at: Vec3, bearing: number, slide: number, torch:
   const up: Vec3 = [0, 0, 1];
   const west: Vec3 = [-lat[0], -lat[1], 0];
   const east: Vec3 = [lat[0], lat[1], 0];
-  const piece = 0.343;
+  const piece = 0.31;
 
   // the stringers and the rails: the near pair shows its outer face (the torch is inside: dark), the far its inner
   for (const l of [STAIR.half, -STAIR.half]) {

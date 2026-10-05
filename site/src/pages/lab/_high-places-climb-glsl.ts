@@ -681,6 +681,7 @@ uniform vec4 uNearBox;     // the fine lattice's box (x0, y0, x1, y1): the coars
 uniform vec4 uTrack;       // the track: its foot (x, y) and its top (x, y)
 uniform vec4 uKeep;        // the photograph's view from the top: eye z, azimuth, half-width (radians), the lowest altitude in frame (radians)
 uniform vec2 uTopXY;
+uniform vec2 uCut;         // the track's cutting: no spruce within x metres of the track, all of them from y
 out vec2 vQ;
 out vec3 vSeed;
 out vec3 vRel;
@@ -718,7 +719,9 @@ void main() {
     vec2 ab = uTrack.zw - uTrack.xy;
     float along = clamp(dot(xy - uTrack.xy, ab) / dot(ab, ab), -0.08, 1.12);
     float off = distance(xy, uTrack.xy + ab * along);
-    k *= smoothstep(24.0, 46.0, off) * mix(0.5, 1.0, smoothstep(40.0, 150.0, off));
+    // (the cutting is drawn wide: the climb is eighty minutes in twenty seconds, and a spruce closer than this
+    // would cross the frame faster than the treads of the stair do; uCut is its near and far edge, metres)
+    k *= smoothstep(uCut.x, uCut.y, off) * mix(0.5, 1.0, smoothstep(uCut.y, uCut.y + 110.0, off));
     k *= smoothstep(22.0, 40.0, dEye);
   } else {
     // only where the hill's surface turns from the eye (its edge against what is behind it), and not on the far ridge

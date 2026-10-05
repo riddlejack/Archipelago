@@ -20,10 +20,13 @@ import { buildMode } from '../../../lib/content';
 import { SLOTS } from './_room';
 
 const local = buildMode(process.env.PUBLISH) === 'local';
+// The climb's stretch of the band, in screens (the lab's own is 3.1, for a climb of 45 s). The climb takes 21 s since
+// October 5 (Jack: twice as fast), so the stage is held for 1.2 screens of scroll, not 2.1.
+const CLIMB_SCREENS = 2.2;
 ---
 
 <div class="hp-slot hp-night" data-slot={SLOTS.climb} data-night>
-  {local ? <HighPlacesClimb draft /> : <HighPlacesClimb lines={[]} duskLines={[]} />}
+  {local ? <HighPlacesClimb draft screens={CLIMB_SCREENS} /> : <HighPlacesClimb lines={[]} duskLines={[]} screens={CLIMB_SCREENS} />}
 </div>
 
 <style is:global>

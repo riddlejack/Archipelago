@@ -24,7 +24,7 @@ export interface ClimbRecord {
   track: { bearing_deg: number; valley_m: number; top_m: number; points: Vec3[] };
   terrain: { width: number; height: number; x0_m: number; dx_m: number; y0_m: number; dy_m: number; z_min_m: number; z_max_m: number; row_spans: number[] };
   lake: { width: number; height: number; texel_m: number; x0_m: number; y1_m: number; level_m: number };
-  lamps: { count: number; data: number[] };
+  lamps: { count: number; data: number[]; by_kind?: { main: number; street: number; path: number; house: number } };
   roads: { count: number; lines: number[][]; streets: number[][] };
   dusk: {
     start_utc: string;
@@ -141,9 +141,59 @@ const LAMP = [1.0, 0.72, 0.42];
 /** the altitudes the evening sky's five colours stand at, degrees, top first */
 export const DUSK_ALT = [58, 30, 14, 6, 0];
 // The near hillside's spruces: a lattice of cells round the middle of the track.
-const TREES = { side: 184, cell: 7.2 };
+// cut: the cutting round the track, metres from it at which the spruces begin and are all there (see STAIR.pace
+// in _high-places-climb.ts: the nearest spruce crosses the frame no faster than the treads do)
+const TREES = { side: 184, cell: 7.2, cut: [120, 175] };
 // And those across the lake: a coarser lattice east of the track, drawn only where a slope turns from the eye.
 const FAR_TREES = { side: 400, cell: 10.5, west: -150, south: -2200 };
+// Which of the record's lamps are lit, and how brightly (drawn: the record sets a lamp every 25 m or so along
+// every street of a built-up place and a light at four houses in ten, which from the stairs read as a field of
+// points, not a town at midnight; Jack, October 5). Here the main road keeps every lamp, so it is the one bright
+// line his "Coming down" clip shows; a side street is lit whole or left dark (the longer ones mostly lit, the
+// stubs mostly dark), each lit one at its own level; and a window shows only beside a lit street, about one in three.
+// The record's order is main road, streets, paths, houses, each way's lamps together.
+const LAMPS = { street: 0.7, stub: 0.16, stubUnder: 5, newWay: 70, window: 0.36, windowWithin: 38, windowGain: 0.7 };
+function litLamps(rec: ClimbRecord): Float32Array {
+  const L = rec.lamps.data;
+  const n = L.length / 5;
+  const lit = new Float32Array(n).fill(1);
+  const kinds = rec.lamps.by_kind;
+  if (!kinds) return lit;
+  const rnd = (a: number, b: number) => {
+    const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  const x = (i: number) => L[i * 5] / 10;
+  const y = (i: number) => L[i * 5 + 1] / 10;
+  const from = kinds.main;
+  const to = kinds.main + kinds.street + kinds.path;
+  // a way's lamps follow one another: a jump of more than newWay metres starts the next way
+  let a = from;
+  let way = 0;
+  while (a < to) {
+    let b = a + 1;
+    while (b < to && b !== kinds.main + kinds.street && Math.hypot(x(b) - x(b - 1), y(b) - y(b - 1)) < LAMPS.newWay) b++;
+    way++;
+    const on = rnd(way, 1) < (b - a < LAMPS.stubUnder ? LAMPS.stub : LAMPS.street);
+    const level = 0.55 + 0.45 * rnd(way, 2);
+    for (let i = a; i < b; i++) lit[i] = on ? level : 0;
+    a = b;
+  }
+  // a window: beside a lit street, about one in three, lower than a street lamp
+  const cell = LAMPS.windowWithin;
+  const grid = new Set<number>();
+  const key = (cx: number, cy: number) => (cx + 4096) * 8192 + (cy + 4096);
+  for (let i = 0; i < to; i++) if (lit[i] > 0) grid.add(key(Math.floor(x(i) / cell), Math.floor(y(i) / cell)));
+  for (let i = to; i < n; i++) {
+    const cx = Math.floor(x(i) / cell);
+    const cy = Math.floor(y(i) / cell);
+    let by = false;
+    for (let u = -1; u <= 1 && !by; u++) for (let v = -1; v <= 1 && !by; v++) by = grid.has(key(cx + u, cy + v));
+    lit[i] = by && rnd(i, 3) < LAMPS.window ? LAMPS.windowGain : 0;
+  }
+  return lit;
+}
+
 /** the main road's half width, metres, and how far it is lifted off the lattice so it never sinks into it */
 const ROAD = { half: 2.9, streetHalf: 1.7, lift: 1.1 };
 
@@ -184,7 +234,7 @@ export class ClimbRenderer {
   private fadeTex: WebGLTexture | null = null;
   private fadeSize: [number, number] = [0, 0];
   /** what is worked out from the record once and handed to the GPU again at each acquire */
-  private kept: { cells?: Int16Array; idx: { 1?: Uint32Array; 2?: Uint32Array }; road?: Float32Array } = { idx: {} };
+  private kept: { cells?: Int16Array; idx: { 1?: Uint32Array; 2?: Uint32Array }; road?: Float32Array; lit?: Float32Array } = { idx: {} };
   private toPatch: number[];
   private town: Vec3;
   private townAz: number;
@@ -470,14 +520,19 @@ export class ClimbRenderer {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
     yield;
-    // lamps
+    // lamps: those that are lit (litLamps), each at its own share of its power
     const L = rec.lamps.data;
-    const lamps = new Float32Array((L.length / 5) * 7);
+    const lit = (this.kept.lit ??= litLamps(rec));
+    let nLit = 0;
+    for (let j = 0; j < lit.length; j++) if (lit[j] > 0) nLit++;
+    const lamps = new Float32Array(nLit * 7);
     for (let i = 0, k = 0; i < L.length; i += 5) {
+      const g = lit[i / 5];
+      if (g <= 0) continue;
       lamps[k++] = L[i] / 10;
       lamps[k++] = L[i + 1] / 10;
       lamps[k++] = L[i + 2] / 10;
-      lamps[k++] = L[i + 3] / 200;
+      lamps[k++] = (L[i + 3] / 200) * g;
       lamps[k++] = L[i + 4];
       lamps[k++] = Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1);
       lamps[k++] = 0;
@@ -490,7 +545,7 @@ export class ClimbRenderer {
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
-    this.lampCount = L.length / 5;
+    this.lampCount = nLit;
 
     yield;
     // the main road: a ribbon along each lit stretch, with the lamps' light on it summed at each point
@@ -500,11 +555,12 @@ export class ClimbRenderer {
       const lightAt = (x: number, y: number) => {
         let s = 0;
         for (let i = 0; i < L.length; i += 5) {
-          if (L[i + 4] >= 2) continue;
+          const g = lit[i / 5];
+          if (L[i + 4] >= 2 || g <= 0) continue;
           const dx = L[i] / 10 - x;
           const dy = L[i + 1] / 10 - y;
           const d2 = dx * dx + dy * dy;
-          if (d2 < 900) s += (L[i + 3] / 200) * Math.exp(-d2 / (8 * 8));
+          if (d2 < 900) s += (L[i + 3] / 200) * g * Math.exp(-d2 / (8 * 8));
         }
         return s;
       };
@@ -896,6 +952,7 @@ export class ClimbRenderer {
       gl.uniform4f(this.tree.u.uField, mid[0] - span / 2, mid[1] - span / 2, TREES.cell, TREES.side);
       gl.uniform4f(this.tree.u.uNearBox, mid[0] - span * 0.45, mid[1] - span * 0.45, mid[0] + span * 0.45, mid[1] + span * 0.45);
       gl.uniform1f(this.tree.u.uFar, 0);
+      gl.uniform2f(this.tree.u.uCut, TREES.cut[0], TREES.cut[1]);
       gl.uniform4f(this.tree.u.uTrack, foot[0], foot[1], top[0], top[1]);
       gl.uniform2f(this.tree.u.uTopXY, top[0], top[1]);
       const rad = Math.PI / 180;
