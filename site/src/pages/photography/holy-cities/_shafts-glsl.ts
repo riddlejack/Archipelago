@@ -143,6 +143,7 @@ uniform vec3 uSun;            // the direction sunlight travels
 uniform vec4 uBeamRect[4];    // u0, u1, h0, h1 at the inner frame's plane
 uniform vec4 uBeamGeo[4];     // the window's bearing (rad), sideways and rise per metre outward, 1 where sun comes through
 uniform vec4 uBeamK[4];       // edge scales across and up, the window's number, the beam's longest reach
+uniform vec4 uBeamOn;         // how far each beam has come on (the way in brings them on one after another): 0 to 1
 uniform sampler2D uShadow;    // 4 maps side by side: how far each ray goes before stone
 // (across, height, distance along) of a point in beam i
 vec3 beamAt(vec3 p, int i){
@@ -382,7 +383,7 @@ float tunnelSun(vec3 q, float k){
     float ok = step(q.z + (24.2 - q.x) * m, 66.42) * step(abs(q.y + (24.2 - q.x) * tau), 1.52);
     if (q.x < 23.6) ok *= step(61.35, q.z + (23.6 - q.x) * m) * step(abs(q.y + (23.6 - q.x) * tau), 1.52);
     if (q.x < 22.55) ok *= step(q.z + (22.55 - q.x) * m, 65.6);
-    lit = max(lit, ok);
+    lit = max(lit, ok * uBeamOn[i]);
   }
   return lit;
 }
@@ -448,7 +449,7 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float t, int part){
       float sh = beamShape(c, i);
       if (sh < 0.002) continue;
       float reach = beamReach(c, i);
-      sun += sh * beamBars(c, i) * (1.0 - smoothstep(reach + 0.5, reach + 1.2, c.z));
+      sun += uBeamOn[i] * sh * beamBars(c, i) * (1.0 - smoothstep(reach + 0.5, reach + 1.2, c.z));
     }
     if (inWin) sun = max(sun, tunnelSun(vec3(w.x, w.y, p.z), w.z));
     sun = min(sun, 1.0);
@@ -458,7 +459,7 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float t, int part){
       if (uBeamGeo[i].w < 0.5) continue;
       vec4 R = uBeamRect[i];
       float reach = texture(uShadow, vec2((float(i) + 0.5) * 0.25, 0.5)).r;
-      float area = (R.y - R.x) * (R.w - R.z);
+      float area = (R.y - R.x) * (R.w - R.z) * uBeamOn[i];
       // the light thrown back from the landing
       vec3 l = uBeamMid[i] + (reach - 0.8) * uSun - p;
       float d2 = dot(l, l);
@@ -515,7 +516,7 @@ vec3 shafts(vec3 rd, float tmax, float jit){
       vec3 p = uEye + rd * t;
       sum += sh * beamBars(c, i) * (0.5 + 0.62 * vnoise(vec3(p.xy * 0.37, p.z * 0.27)) + 0.38 * vnoise(vec3(p.xy * 1.3 + 7.1, p.z * 0.9)));
     }
-    acc += sum * dt;
+    acc += sum * dt * uBeamOn[i];
   }
   float mu = -dot(rd, uSun);
   float g = 0.6;
@@ -649,7 +650,7 @@ void main(){
       vec3 c = beamAt(aHome, i);
       vec4 R = uBeamRect[i];
       vec2 off = vec2(c.x - clamp(c.x, R.x, R.y), c.y - clamp(c.y, R.z, R.w));
-      near += step(0.0, c.z) * 9.0 / (dot(off, off) + 9.0);
+      near += uBeamOn[i] * step(0.0, c.z) * 9.0 / (dot(off, off) + 9.0);
     }
     float wink = pow(0.5 + 0.5 * sin(T * (0.22 + 0.5 * aSeed.x) + s.y), 14.0);
     float gb = (0.25 + 1.1 * min(near, 1.5)) * wink * (0.35 + 0.65 * aSeed.z) * uAmount;
@@ -697,7 +698,7 @@ void main(){
     float sh = beamShape(c, i);
     if (sh < 0.004) continue;
     float reach = beamReach(c, i);
-    light += sh * (1.0 - smoothstep(reach - 0.3, reach, c.z));
+    light += uBeamOn[i] * sh * (1.0 - smoothstep(reach - 0.3, reach, c.z));
   }
   if (light < 0.004) return;
   if (at.x < -8.0 || at.y < -8.0 || at.x > uView.x + 8.0 || at.y > uView.y + 8.0) return;

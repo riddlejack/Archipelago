@@ -11,13 +11,17 @@
 //     extent: () => ({ top, bottom }),          // the ground's stretch of the page, document px
 //     rail: () => number,         // the rail column's width at the window's left, css px (0: none)
 //     mask?: () => HTMLElement,   // where the gutters between photographs are closed (see ShaftsOptions)
+//     arrive?: () => number,      // 0 to 1: the shafts come on one after another (the room's way in); default 1
+//     hold?: () => boolean,       // true: the clock waits and no loop runs, without saying "still" (another scene
+//                                 // is still moving on the same screen)
+//     clip?: boolean,             // false: the ground is not cut to its stretch of the page (the room fades it)
 //     feedGovernor?: boolean,     // true where no room loop reports frames to the governor (the lab page)
 //     reducedMotion?: boolean,
 //   })
 //   shaftsStill()                 // true while the dust is stopped: for the room's other layers (the sundial has
 //                                 // data-still). The host also carries data-still="true|false" and the window gets a
 //                                 // "holy-cities:still" event (detail: { still }) at each change.
-//   shaftsGround(ctx)             // the same, as a ground for _light.ts: one import and one line there
+//   shaftsGround(ctx)             // the same in the room, with the way in from Palm Sunday (see THE WAY IN, below)
 //
 // WHAT IS REAL. The sun: _sun.ts at the photograph's place and corrected minute. The building: _shafts-data.ts, from
 // Letarouilly's 1882 plates (its header has every source and everything estimated). From those two alone follow which
@@ -89,6 +93,13 @@ export interface ShaftsOptions {
    * the photographs, exactly over each 12 px gutter, so no slice of a bright window shows between two photographs.
    */
   mask?: () => HTMLElement | null;
+  /** 0 to 1: how far the sun's light has come on. The beams come on one after another, the nearest the sun first,
+   *  each with its dust, its landing's thrown-back light and the gold that answers it. Default 1. */
+  arrive?: () => number;
+  /** True while the clock should wait and no loop should run, without the room being told it is still. */
+  hold?: () => boolean;
+  /** False: the ground is not clipped to `extent` (whoever mounts it covers or fades it). Default true. */
+  clip?: boolean;
   feedGovernor?: boolean;
   reducedMotion?: boolean;
 }
@@ -303,7 +314,9 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
 
   // ---- the page's canvases: tiles over the window
   const box = document.createElement('div');
-  box.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;background:' + DARK + ';';
+  // (with clip off, whoever mounts it may fade the whole ground: then no flat dark stands behind the tiles, since
+  // Chrome keeps a background opaque under an ancestor's opacity when its children are canvases of their own layers)
+  box.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;' + (o.clip === false ? '' : 'background:' + DARK + ';');
   host.appendChild(box);
   interface Tile {
     c: HTMLCanvasElement;
@@ -371,6 +384,17 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
   const puffBorn = new Float64Array(8).fill(-1e9);
   let puffNext = 0;
 
+  let arriveAt = o.arrive ? clamp01(o.arrive()) : 1; // how far the light has come on
+  let heldNow = false;
+  const onNow = new Float32Array(4);
+  /** Each slot's share at this stage of the way in: the beams in order of nearness to the sun, each over a third of it. */
+  const beamsOn = (st: SunState): Float32Array => {
+    const live = st.slots.map((b, i) => ({ b, i })).filter((x): x is { b: Beam; i: number } => !!x.b && x.b.area > 0).sort((a, b) => Math.abs(a.b.off) - Math.abs(b.b.off));
+    onNow.fill(arriveAt >= 1 ? 1 : 0);
+    if (arriveAt < 1) live.forEach(({ i }, j) => (onNow[i] = smooth((arriveAt - (0.66 * j) / live.length) / 0.34)));
+    return onNow;
+  };
+
   let dirtyLow = true; // the half-size ground must be drawn again (size or sun changed)
   let dirtyDust = true;
   let bakeAt = 0; // the next band to draw of the tiles' own grounds: tile * BANDS + band
@@ -437,6 +461,7 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
     gl.uniform4fv(u('uBeamRect'), s.rect);
     gl.uniform4fv(u('uBeamGeo'), s.geo);
     gl.uniform4fv(u('uBeamK'), s.k);
+    gl.uniform4fv(u('uBeamOn'), beamsOn(s));
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, shadow.tex);
     gl.uniform1i(u('uShadow'), 0);
@@ -825,7 +850,7 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
     const r = host.getBoundingClientRect();
     const x = ev.clientX - r.left;
     const y = ev.clientY - r.top;
-    if (k >= 1 || reduced() || !onScreen || overPhoto(ev.clientX, ev.clientY + 0)) {
+    if (k >= 1 || heldNow || reduced() || !onScreen || overPhoto(ev.clientX, ev.clientY + 0)) {
       ptr.has = false;
       return;
     }
@@ -895,7 +920,7 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
     // the ground keeps to its stretch of the page
     const top = Math.max(0, ext.top - scrollY);
     const bottom = Math.max(0, scrollY + H - ext.bottom);
-    const c = top > 0 || bottom > 0 ? `inset(${top}px 0 ${bottom}px 0)` : '';
+    const c = o.clip !== false && (top > 0 || bottom > 0) ? `inset(${top}px 0 ${bottom}px 0)` : '';
     if (c !== clip) box.style.clipPath = clip = c;
 
     const dtMs = last ? now - last : 16.7;
@@ -904,7 +929,8 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
     const isReduced = reduced();
     k = isReduced ? 1 : stillness();
     setStill(stillness() >= 1);
-    const rate = pinT !== null ? 0 : 1 - smooth(k);
+    heldNow = !isReduced && o.hold?.() === true;
+    const rate = pinT !== null || heldNow ? 0 : 1 - smooth(k);
     if (o.feedGovernor && rate > 0) gov.frame(dtMs, now);
     if (gov.tier !== lastTier) {
       lastTier = gov.tier;
@@ -932,6 +958,13 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
         stale();
       } else sunMoving = true;
       dirtyDust = true;
+    }
+    // the way in: the light coming on is drawn as the sun's moving is (the stone kept, the sun's part again)
+    const arriving = o.arrive ? clamp01(o.arrive()) : 1;
+    if (arriving !== arriveAt) {
+      arriveAt = arriving;
+      stale();
+      sunMoving = true;
     }
 
     // the ground: the half-size frame at once, then the tiles' own, two bands a frame
@@ -1064,6 +1097,8 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
       onScreen,
       still: stillNow,
       stillness: k,
+      held: heldNow,
+      arrive: arriveAt,
       looping: raf !== 0,
       clock: T,
       tier: gov.tier,
@@ -1098,45 +1133,230 @@ export function mountShafts(host: HTMLElement, o: ShaftsOptions): ShaftsHandle {
   };
 }
 
+// ---- in the room ------------------------------------------------------------------------------------------------------
+
 /**
- * The same as a ground for _light.ts. The suns come from the sundial's rows (the room's one sun table, already on the
- * page as JSON); the active photograph is the room's; the stillness is 21 April's label rising to the middle of the
- * window over 0.85 of a screen of scroll. In _light.ts: `'st-peters-dome': shaftsGround`. The gutters between
- * photographs are not closed here: pass `mask` (see ShaftsOptions) once the room has an element for it.
+ * THE WAY IN, by s = how far the top of its track (the gap before #st-peters-dome) has come up from the window's
+ * foot, in screens (the track is SHAFTS_SCREENS long; the dome's first row meets the window's foot at its end):
+ *   0.3 to 1.2   the door's jamb comes across the window from the right, and the square goes behind it: beyond its
+ *                edge is the dark of the basilica with the drum's windows already bright in it, high up; before
+ *                it, its shadow lies on Palm Sunday's paving and last fronds, which dim (the room's dark inks still
+ *                read on them: the rail's column is the last strip of the square)
+ *   1.2          through the door: the edge has reached the rail's column and crosses it at once, on its own clock;
+ *                under that the room changes to its light inks, once (the scene watches the room's inks and closes
+ *                with them, so the two cannot disagree)
+ *   1.2 to 1.38  the last of the square goes under the dark (the palms' ground lets go: FOOT_FADE in _palms.ts);
+ *                until then this scene's clock waits, so only one of the two is moving
+ *   1.4 to 2.2   the shafts come on through the dust one after another, each with the light it throws back on the gold
+ *   1.55 to 2.13 the title, on the dark of the drum's wall under the windows
+ *   to the end   the scene alone
+ */
+export const SHAFTS_SCREENS = 3.75;
+const S_JAMB: [number, number] = [0.3, 1.2];
+const S_DOOR = 1.2;
+const S_INSIDE: [number, number] = [1.2, 1.38];
+const S_LIGHT: [number, number] = [1.4, 2.2];
+const S_TITLE: [number, number] = [1.55, 2.13];
+const TITLE_FADE = 0.08;
+/** How much the whole square dims as the door nears (the dark inks must still read on it). */
+const DIM = 0.22;
+/** The jamb's shadow on the square before its edge: this share of the window's width at the most. */
+const SHADOW_W = 0.3;
+/** The edge's last step, across the rail's column, in ms, on its own clock (under reduced motion: at once). */
+const DOOR_MS = 180;
+/** PLACEHOLDER (Florence's passage is to come): the still light fades to the room's dark over this stretch of the
+ *  plain gap after 21 April, in screens of that gap risen from the window's foot. */
+const OUT_FADE: [number, number] = [0.5, 1.2];
+
+const ss = (a: number, b: number, x: number) => smooth((x - a) / (b - a));
+
+/**
+ * The dome's ground in the room (_light.ts): the way in from Palm Sunday in the gap before #st-peters-dome, the light
+ * behind the dome's rows (the sun at each active photograph's minute, from the sundial's rows: the room's one sun
+ * table, already on the page as JSON), and the same light stopped for 21 April: the dust eases to a stop as that
+ * section's label rises to the middle of the window, stays stopped to the section's end, and fades in the gap after it.
  */
 export function shaftsGround(ctx: LightContext): LightHandle {
   const start = ctx.section('st-peters-dome');
   const stop = ctx.section('april-21');
   const raw = ctx.room.querySelector('[data-sd-rows]')?.textContent;
-  if (!start || !stop || !raw) return { relayout() {}, destroy() {} };
+  const gap = start?.previousElementSibling as HTMLElement | null;
+  if (!start || !stop || !raw || !gap || !gap.matches('[data-ground-gap]')) return { relayout() {}, destroy() {} };
+  const title = gap.querySelector<HTMLElement>('[data-hc-title]');
+  const out = stop.querySelector<HTMLElement>('[data-hc-out]');
+  const column = ctx.room.querySelector<HTMLElement>('.scroll');
+  const dial = ctx.room.querySelector<HTMLElement>('[data-sundial]');
+  const label = stop.querySelector<HTMLElement>('.visit__label');
+  const rm = window.matchMedia('(prefers-reduced-motion: reduce)');
   const suns: Record<string, ShaftsSun> = {};
-  const sectionOf: Record<string, boolean> = {};
+  const stillRow: Record<string, boolean> = {};
   for (const r of JSON.parse(raw) as { id: string; azimuth: number; altitude: number; still: boolean }[]) {
     suns[r.id] = { azimuth: r.azimuth, altitude: r.altitude };
-    sectionOf[r.id] = r.still;
+    stillRow[r.id] = r.still;
   }
-  const label = stop.querySelector<HTMLElement>('.visit__label');
   const domeIds = new Set([...start.querySelectorAll<HTMLElement>('figure[data-photo]')].map((f) => f.dataset.photo ?? ''));
   const first = [...domeIds][0] ?? '';
   const firstStill = [...stop.querySelectorAll<HTMLElement>('figure[data-photo]')][0]?.dataset.photo ?? '';
   let lastDome = first;
-  const h = mountShafts(ctx.host, {
+
+  // the jamb's shadow on the square (over the palms' ground) and the scene's own box, cut at the jamb's edge
+  const shade = document.createElement('div');
+  const stops = [[0, 1], [0.2, 0.74], [0.45, 0.4], [0.7, 0.15], [1, 0]].map(([at, k]) => `rgba(6,5,4,${k.toFixed(3)}) ${(at * 100).toFixed(0)}%`);
+  shade.style.cssText = `position:absolute;top:0;bottom:0;left:0;width:0;pointer-events:none;display:none;background:linear-gradient(to left, ${stops.join(', ')});`;
+  const inner = document.createElement('div');
+  inner.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;';
+  ctx.host.append(shade, inner);
+
+  // a photograph's box where the page lays it out, document px: not where it is drawn while it arrives (the room
+  // brings a photograph up from 28 px lower, and a box read then would put the gutters' strips 28 px low for good)
+  const frames = [...start.querySelectorAll<HTMLElement>('figure[data-photo] .photo__frame'), ...stop.querySelectorAll<HTMLElement>('figure[data-photo] .photo__frame')];
+  const laidOut = (el: HTMLElement): ShaftsRect => {
+    let left = 0;
+    let top = 0;
+    for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) {
+      left += e.offsetLeft;
+      top += e.offsetTop;
+    }
+    return { left, top, right: left + el.offsetWidth, bottom: top + el.offsetHeight };
+  };
+
+  // the page's boxes, read when they move and never in a frame
+  let geo = { gapTop: 0, G: SHAFTS_SCREENS, labelTop: 0, outTop: 0, bottom: 1, photos: [] as ShaftsRect[], rail: 0, stopX: 0, vw: 1, vh: 1 };
+  const read = () => {
+    const vh = window.innerHeight;
+    const g = ctx.doc(gap);
+    const st = ctx.doc(stop);
+    geo = {
+      gapTop: g.top,
+      G: (g.bottom - g.top) / vh,
+      labelTop: ctx.doc(label ?? stop).top,
+      outTop: out ? ctx.doc(out).top : st.bottom,
+      bottom: out ? ctx.doc(out).bottom : st.bottom,
+      photos: frames.map(laidOut),
+      rail: ctx.room.querySelector<HTMLElement>('.rail')?.getBoundingClientRect().width ?? 0,
+      // where the jamb's edge waits for the door: the photographs' left edge, with the rail's column still in the square
+      // (a phone has no column beside the photographs: the edge goes to the window's own)
+      stopX: ctx.railText().length && column ? ctx.doc(column).left - window.scrollX + 24 : 0,
+      vw: window.innerWidth,
+      vh,
+    };
+    // where the room may change its ground and inks: at the door (ground.ts reads this off the gap; the inks flip
+    // about 0.41 of the way into its 6% ease, for this day ground and a dark night ground)
+    gap.dataset.swap = ((S_DOOR - 0.5) / geo.G - 0.0246).toFixed(4);
+  };
+  const screens = () => (window.scrollY + geo.vh - geo.gapTop) / geo.vh;
+  /** 0 while 21 April's label is 1.35 screens down the window or lower, 1 once it has risen to the middle. */
+  const stillness = () => clamp01((1.35 * geo.vh - (geo.labelTop - window.scrollY)) / (0.85 * geo.vh));
+
+  let inside: boolean | null = null;
+  // the sundial holds still with the light while this ground is under it (it reads data-still); otherwise it says
+  // its own photograph's
+  let under = true;
+  let stopped = false;
+  const dialStill = () => {
+    if (!dial) return;
+    const v = String((stopped && under) || stillRow[dial.dataset.photo ?? ''] === true);
+    if (dial.dataset.still !== v) dial.dataset.still = v;
+  };
+  let doorTimer = 0;
+  const set = (el: HTMLElement, prop: string, v: string) => {
+    if (el.style.getPropertyValue(prop) !== v) el.style.setProperty(prop, v);
+  };
+  const sync = () => {
+    const s = screens();
+    // through the door with the room's inks (near the door; away from it, by the page alone)
+    const ink = ctx.room.dataset.ink;
+    const now = s >= S_DOOR + 0.4 ? true : s <= S_DOOR - 0.4 ? false : ink ? ink === 'night' : s >= S_DOOR;
+    if (now !== inside) {
+      if (inside !== null && !rm.matches) {
+        inner.style.transition = `clip-path ${DOOR_MS}ms ease-out`;
+        window.clearTimeout(doorTimer);
+        doorTimer = window.setTimeout(() => (inner.style.transition = ''), DOOR_MS + 60);
+      }
+      inside = now;
+    }
+    // the jamb's edge, css px from the window's left: off to the right, then across to the rail's column, then gone
+    const before = s <= S_JAMB[0];
+    const x = inside ? 0 : before ? geo.vw + 2 : Math.round(geo.stopX + (geo.vw + 2 - geo.stopX) * (1 - smooth((s - S_JAMB[0]) / (S_JAMB[1] - S_JAMB[0]))));
+    set(inner, 'clip-path', x > 0 ? `inset(0 0 0 ${x}px)` : 'none');
+    const fade = 1 - ss(OUT_FADE[0], OUT_FADE[1], (window.scrollY + geo.vh - geo.outTop) / geo.vh);
+    set(inner, 'opacity', fade.toFixed(3));
+    // while this ground is under the rail, the room's muted ink is a lighter one (_HolyCities.astro): the frieze's
+    // gold passes behind the caption
+    ctx.room.toggleAttribute('data-hc-inside', inside === true && fade > 0);
+    under = fade > 0;
+    dialStill();
+    const shading = !before && s < S_INSIDE[1];
+    set(ctx.host, 'background', shading ? `rgba(6,5,4,${(DIM * ss(S_JAMB[0], S_JAMB[1] - 0.1, s)).toFixed(3)})` : 'none');
+    set(shade, 'display', shading && !inside ? 'block' : 'none');
+    if (shading && !inside) {
+      // the shadow never reaches under the rail's text: it narrows as the edge nears the column
+      const w = Math.max(0, Math.min(SHADOW_W * geo.vw, x - (geo.stopX - 54)));
+      set(shade, 'left', `${x - w}px`);
+      set(shade, 'width', `${w}px`);
+    }
+    if (title) {
+      const k = ss(S_TITLE[0] - TITLE_FADE, S_TITLE[0], s) * (1 - ss(S_TITLE[1], S_TITLE[1] + TITLE_FADE, s));
+      const str = k.toFixed(3);
+      if (title.style.getPropertyValue('--pt-k') !== str) {
+        title.style.setProperty('--pt-k', str);
+        title.style.visibility = k > 0.004 ? 'visible' : 'hidden';
+      }
+    }
+    return s;
+  };
+
+  read();
+  const h = mountShafts(inner, {
     // each dome photograph's own minute while it is the room's active one; from the moment the dust begins to slow,
     // and for every photograph of 21 April, that day's first photograph's, where it stays
     photo: () => {
       const active = ctx.room.dataset.active ?? '';
-      if (stillnessOf(label ?? stop) > 0 || sectionOf[active]) return firstStill;
+      if (stillness() > 0 || stillRow[active]) return firstStill;
       if (domeIds.has(active) && suns[active]) lastDome = active;
       return lastDome;
     },
     suns,
-    stillness: () => stillnessOf(label ?? stop),
-    clear: () => ctx.photos('st-peters-dome', 'april-21'),
-    extent: () => ({ top: ctx.doc(start).top, bottom: ctx.doc(stop).bottom }),
-    rail: () => ctx.room.querySelector<HTMLElement>('.rail')?.getBoundingClientRect().width ?? 0,
+    stillness,
+    clear: () => geo.photos,
+    extent: () => ({ top: geo.gapTop - (1 - S_JAMB[0]) * geo.vh, bottom: Math.min(geo.bottom, geo.outTop + (OUT_FADE[1] - 1) * geo.vh) }),
+    rail: () => geo.rail,
+    mask: () => column,
+    arrive: () => clamp01((screens() - S_LIGHT[0]) / (S_LIGHT[1] - S_LIGHT[0])),
+    hold: () => screens() < S_INSIDE[1],
+    clip: false,
   });
   (window as unknown as { __shafts: ShaftsHandle }).__shafts = h;
-  return { relayout: h.relayout, destroy: h.destroy, onScreen: () => h.info().onScreen === true && h.info().looping === true };
+
+  const onStill = (ev: Event) => {
+    stopped = (ev as CustomEvent<{ still: boolean }>).detail?.still === true;
+    dialStill();
+  };
+  window.addEventListener('holy-cities:still', onStill);
+  stopped = h.still();
+  const onScroll = () => sync();
+  window.addEventListener('scroll', onScroll, { passive: true });
+  const inks = new MutationObserver(() => sync());
+  inks.observe(ctx.room, { attributes: true, attributeFilter: ['data-ink'] });
+  sync();
+  return {
+    relayout() {
+      read();
+      sync();
+      h.relayout();
+    },
+    onScreen: () => h.info().onScreen === true && h.info().looping === true,
+    destroy() {
+      window.removeEventListener('holy-cities:still', onStill);
+      window.removeEventListener('scroll', onScroll);
+      inks.disconnect();
+      ctx.room.removeAttribute('data-hc-inside');
+      window.clearTimeout(doorTimer);
+      h.destroy();
+      shade.remove();
+      inner.remove();
+    },
+  };
 }
 
 /** 0 while an element is 1.35 screens down the window or lower, 1 once it has risen to the middle. */

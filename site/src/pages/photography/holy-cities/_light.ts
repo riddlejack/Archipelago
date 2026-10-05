@@ -11,6 +11,7 @@ import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../co
 import { candleGround } from './_candles';
 import { wallGround } from './_wall';
 import { palmsGround } from './_palms';
+import { shaftsGround } from './_shafts';
 
 export { PASSAGE_SCREENS as LIGHTS_SCREENS } from './_candles';
 
@@ -49,6 +50,7 @@ const GROUNDS: Record<string, LightGround> = {
   'holy-sepulchre': candleGround, // with its passage from the opener, "the lights go down"
   'western-wall': wallGround, // with its passage out of the church, the door of daylight (laid over the candles until they are out)
   'palm-sunday': palmsGround, // with its passage, the palms coming up under the last of the Wall's stone
+  'st-peters-dome': shaftsGround, // with the way in from the square, the light in the dome, and the same light stopped for 21 April
 };
 
 const mounted: LightHandle[] = [];

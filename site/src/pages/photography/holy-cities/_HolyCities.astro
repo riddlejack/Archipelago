@@ -7,7 +7,9 @@
 // The generated grounds and passages are _light.ts's (one line per section there); this page holds a passage's track
 // and title. The first: the lights going down from the opener into the candle ground of the Holy Sepulchre. The
 // second: out of the church to the Western Wall, in the gap before #western-wall (the `wall` slot), where the room
-// changes to its dark inks under the passage's glare; the Wall and Palm Sunday are light sections (_room.ts).
+// changes to its dark inks under the passage's glare; the Wall and Palm Sunday are light sections (_room.ts). The
+// fourth: the way in from the square to the light inside St Peter's dome, in the gap before #st-peters-dome (the
+// `shafts` slot), where the room changes back to its light inks as the dark closes at the door.
 import Room from '../../../components/room/Room.astro';
 import { initialAmbient, visitDates } from '../../../components/room/room';
 import { oklchToHex } from '../../../lib/ambient';
@@ -121,6 +123,25 @@ const dev = import.meta.env.DEV;
           (_room.ts BANDS), after the cardinals and after the row of three. */}
       <div slot="palms-a" class="hc-band" data-hc-band="palms-a" style="height:46vh" aria-hidden="true"></div>
       <div slot="palms-b" class="hc-band" data-hc-band="palms-b" style="height:52vh" aria-hidden="true"></div>
+      {/* Into St Peter's (the scene: _shafts.ts through _light.ts): the way in is the gap before #st-peters-dome, and
+          its title, pinned on the dark of the drum's wall under the windows, says that section's label. Light ink
+          straight on the dark; nothing behind it. */}
+      <div slot="shafts" class="hc-title hc-title--dome" data-announce data-hc-title style="--pt-k:0; visibility:hidden">
+        <p class="hc-title__kicker">14 April 2025 · St Peter’s{local && <span class="hc-title__draft">Draft</span>}</p>
+        <h2 class="hc-title__heading">Inside the dome</h2>
+        <p class="hc-title__line">This light is drawn live in JavaScript: the sun through the drum’s windows where it stood at the minute of each photograph.</p>
+        <p class="hc-title__line">The drum is as Letarouilly’s 1882 plates measure it. The dust is drawn.</p>
+      </div>
+      {/* The light in the drum seen whole, after the dome's first row: a band of the ground alone (_room.ts BANDS). */}
+      <div slot="drum" class="hc-band" data-hc-band="drum" aria-hidden="true"></div>
+      {/* The climb between the two shells is another executor's (_climb.ts): it is mounted here, after the dome's
+          photographs and before 21 April. Until then the slot is empty and of no height. */}
+      <div slot="climb" class="hc-slot" data-slot="climb" aria-hidden="true"></div>
+      {/* 21 April: a band of the ground alone directly under the label, where the dust is seen to stop (_shafts.ts). No
+          title and no words: the label is the only thing said about that day. */}
+      <div slot="stopped" class="hc-band" data-hc-band="stopped" style="height:56vh" aria-hidden="true"></div>
+      {/* PLACEHOLDER until Florence's passage is built: a plain gap in which the still light fades to the room's dark. */}
+      <div slot="still-out" class="hc-band" data-hc-out style="height:100vh" aria-hidden="true"></div>
       {/* The brief's slots, named and empty: nothing is mounted in them until Jack approves stills. */}
       <div slot="door" class="hc-slot" data-slot="door" aria-hidden="true"></div>
       <div slot="square" class="hc-slot" data-slot="square" aria-hidden="true"></div>
@@ -284,6 +305,26 @@ const dev = import.meta.env.DEV;
   .room[data-room='holy-cities'] .hc-title--day .hc-title__line {
     font-weight: 500;
   }
+  /* Inside the dome the title stands lower, on the dark of the drum's wall between the windows and the frieze. */
+  .room[data-room='holy-cities'] .hc-title--dome {
+    top: 9.5vh;
+    max-width: min(900px, 66%);
+  }
+  @media (max-width: 959px) {
+    .room[data-room='holy-cities'] .hc-title.hc-title--dome {
+      top: 9vh;
+      max-width: none;
+    }
+  }
+  .room[data-room='holy-cities'] .hc-title--dome .hc-title__kicker {
+    margin-bottom: 10px;
+  }
+  .room[data-room='holy-cities'] .hc-title--dome .hc-title__heading {
+    margin-bottom: 12px;
+  }
+  .room[data-room='holy-cities'] .hc-title--dome .hc-title__line + .hc-title__line {
+    margin-top: 0.3em;
+  }
   /* The palms' title comes and goes on its own clock, whole or not at all (_palms.ts sets --pt-k to 0 or 1). */
   .room[data-room='holy-cities'] .hc-title--palms {
     visibility: hidden;
@@ -307,8 +348,19 @@ const dev = import.meta.env.DEV;
     --ink-muted: #2b241c !important;
     --accent: #2b1d0b !important;
   }
+  /* Inside St Peter's (the dome and 21 April; _shafts.ts sets the attribute at the door, under its dark) the muted ink
+     is lighter: the frieze's gold passes behind the rail's caption. */
+  .room[data-room='holy-cities'][data-ink='night'][data-hc-inside] {
+    --ink-muted: #cfcac0 !important;
+  }
   .room[data-room='holy-cities'].room--grounds .rail {
     text-shadow: none !important;
+  }
+  /* The inks change at once under a passage's cover: never a crossfade through a mid tone. */
+  @media (prefers-reduced-motion: no-preference) {
+    .room[data-room='holy-cities'].room--grounds .rail {
+      transition: opacity 600ms ease;
+    }
   }
   /* The empty section between the Holy Sepulchre's black and the Wall's light (_room.ts): no height. */
   .room[data-room='holy-cities'] .visit#threshold {

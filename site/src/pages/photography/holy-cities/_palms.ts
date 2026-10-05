@@ -89,11 +89,10 @@ const RELEASE_BEFORE = 0.6;
 export const PALMS_TITLE: [number, number] = [1.15, 1.85];
 /** The photograph whose minute the passage is blown by: the cardinals, the section's first. */
 export const PALMS_FIRST = 'rome-first-20250413-007';
-/** PLACEHOLDER (the dome's passage is another executor's): the ground fades out over the plain gap after the section
- *  while the room's own ground under it goes to its dark: from the section's foot 0.2 of a screen below the window's
- *  middle to 0.3 above it, so the paving is gone as the room changes its inks (ground.ts) and never stands pale
- *  under light ink. */
-const FOOT_FADE: [number, number] = [-0.2, 0.3];
+/** The ground is let go under the dome's way in (_shafts.ts), which has closed its dark over the window by then: it
+ *  fades from the section's foot 0.78 of a screen above the window's middle to 0.88 above it (1.28 to 1.38 screens of
+ *  that passage), and is idle after. */
+const FOOT_FADE: [number, number] = [0.78, 0.88];
 
 const BUDGET_PX = 2.5e6;
 const TIER_PX = [2, 1.5, 1.25, 1, 2];
@@ -811,8 +810,7 @@ export function palmsGround(ctx: LightContext): LightHandle {
     rail: () => geo.rail,
     railText: () => geo.railText,
     bands: () => geo.bands.map(win),
-    // PLACEHOLDER until the dome's passage is mounted: the ground fades through the plain gap after the section as
-    // the room's own ground goes to its dark under it
+    // the ground is let go under the dome's way in, once that has closed its dark over the window (FOOT_FADE)
     foot: () => smooth(FOOT_FADE[0], FOOT_FADE[1], (window.scrollY + 0.5 * geo.vh - geo.secBottom) / geo.vh),
     active: () => { sync(); return on; },
   });

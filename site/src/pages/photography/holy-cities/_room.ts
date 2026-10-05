@@ -6,8 +6,9 @@
 //   door    between the Church of the Holy Sepulchre and the Western Wall
 //   square  after the Palm Sunday rows
 //   dome    after the dome rows (after the photographs, never before)
+//   climb   after the dome rows too: the climb between the two shells (_climb.ts, another executor's) is mounted there
 //   duomo   after the Florence rows
-// No slot and no generated layer on 21 April, ever.
+// 21 April has no slot for anything drawn of its own; its ground is the dome's light, stopped (decision 3).
 // A passage opens its section (PASSAGES): `lights`, the lights going down from the opener into the Holy Sepulchre,
 // is the whole of the #jerusalem section; its title says that section's label and the Holy Sepulchre's.
 //
@@ -271,7 +272,7 @@ export const ROWS: readonly Part[] = [
 // --- the room the page shows ------------------------------------------------------------------------------------
 
 /** The brief's slots and the section each one closes. Empty, of no height, until Jack approves stills. */
-export const SLOTS = { door: 'holy-sepulchre', square: 'palm-sunday', dome: 'st-peters-dome', duomo: 'florence' } as const;
+export const SLOTS = { door: 'holy-sepulchre', square: 'palm-sunday', dome: 'st-peters-dome', climb: 'st-peters-dome', duomo: 'florence' } as const;
 
 /** The note beside a camera frame's time (the brief, "Time and place"): never "confirmed", never "unconfirmed". */
 export const CAMERA_CLOCK = 'camera clock, corrected from phone metadata';
@@ -300,7 +301,13 @@ export const BANDS: Readonly<Record<string, readonly { after: PhotoName; name: s
   'western-wall': [{ after: 'soldier', name: 'stone' }], // the Wall's stone seen whole between its two rows
   // the square's paving with palms standing in it: after the cardinals, and after the row of three (_palms.ts)
   'palm-sunday': [{ after: 'cardinals', name: 'palms-a' }, { after: 'cameraman', name: 'palms-b' }],
+  'st-peters-dome': [{ after: 'insideDome', name: 'drum' }], // the light in the drum seen whole after the first row (_shafts.ts)
 };
+/** A band of the ground alone directly under a section's label: on 21 April, where the dust is seen to stop. */
+const BAND_UNDER_LABEL: Readonly<Record<string, string>> = { 'april-21': 'stopped' };
+/** A plain gap that closes a section (PLACEHOLDER until Florence's passage is built: the still light fades to the
+ *  room's dark in it, _shafts.ts). */
+const GAP_AFTER: Readonly<Record<string, string>> = { 'april-21': 'still-out' };
 
 /** A group's rows as room items, the held photographs left out (their row closes up): one photograph spans the column. */
 function rowItems(rows: RowGroup['rows'], anchor?: string): RoomItem[] {
@@ -330,11 +337,12 @@ const ON_BLACK = new Set(['opener', 'jerusalem', 'holy-sepulchre']);
 const LIGHT = new Set(['western-wall', 'vatican', 'palm-sunday']);
 /**
  * The gap before a section, in vh: the door passage out to the Wall is 3.4 screens (_wall.ts's timeline); none before
- * #threshold. Before the dome: a plain screen, a PLACEHOLDER until the dome's passage is mounted (Palm Sunday's
- * ground fades into the room's day ground above it, _palms.ts, and the room takes that to its dark through the gap).
+ * #threshold. Before the dome: the way in from the square, 3.75 screens (_shafts.ts's timeline, SHAFTS_SCREENS), with
+ * its title in it (the `shafts` slot); the room changes back to its light inks once, as the dark closes at the door
+ * (_shafts.ts sets the gap's data-swap).
  */
-const GAP_VH: Record<string, number> = { threshold: 0, 'western-wall': 340, 'st-peters-dome': 100 };
-const GAP_SLOT: Record<string, string> = { 'western-wall': 'wall' };
+const GAP_VH: Record<string, number> = { threshold: 0, 'western-wall': 340, 'st-peters-dome': 375 };
+const GAP_SLOT: Record<string, string> = { 'western-wall': 'wall', 'st-peters-dome': 'shafts' };
 const ground = (id: string): Pick<RoomSection, 'ground' | 'groundColor' | 'gap'> => ({
   ground: LIGHT.has(id) ? 'light' : 'dark',
   ...(ON_BLACK.has(id) ? { groundColor: BLACK } : {}),
@@ -344,8 +352,11 @@ const ground = (id: string): Pick<RoomSection, 'ground' | 'groundColor' | 'gap'>
 /** The passages that open a section, by its anchor (the slot is filled in _HolyCities.astro; the scene is _light.ts's). */
 export const PASSAGES: Readonly<Record<string, string>> = { jerusalem: 'lights', vatican: 'palms' };
 /** Sections whose label is said by the title of the passage into them: no label is printed; the anchors stay. */
-const TITLED_BY_PASSAGE = new Set(['jerusalem', 'holy-sepulchre', 'western-wall', 'vatican', 'palm-sunday']);
+const TITLED_BY_PASSAGE = new Set(['jerusalem', 'holy-sepulchre', 'western-wall', 'vatican', 'palm-sunday', 'st-peters-dome']);
 const passageBefore = (anchor: string): RoomItem[] => (PASSAGES[anchor] ? [{ kind: 'slot', name: PASSAGES[anchor] }] : []);
+
+const under = (anchor: string): RoomItem[] => (BAND_UNDER_LABEL[anchor] ? [{ kind: 'slot', name: BAND_UNDER_LABEL[anchor] }] : []);
+const closing = (anchor: string): RoomItem[] => (GAP_AFTER[anchor] ? [{ kind: 'slot', name: GAP_AFTER[anchor] }] : []);
 
 const slotsAfter = (anchor: string): RoomItem[] =>
   Object.entries(SLOTS)
@@ -370,7 +381,7 @@ export function holyCitiesLayout(): RoomSection[] {
     for (const sec of part.sections) {
       // the empty section between the black of the Holy Sepulchre and the light of the Wall (see `ground` above)
       if (sec.anchor === 'western-wall') out.push({ id: 'threshold', ...ground('threshold'), items: [] });
-      out.push({ id: sec.anchor, ...ground(sec.anchor), items: [...(said(sec) ? [] : [{ kind: 'label', text: sec.label ?? sec.heading } as RoomItem]), ...rowItems(sec.rows, sec.anchor), ...slotsAfter(sec.anchor)] });
+      out.push({ id: sec.anchor, ...ground(sec.anchor), items: [...(said(sec) ? [] : [{ kind: 'label', text: sec.label ?? sec.heading } as RoomItem]), ...under(sec.anchor), ...rowItems(sec.rows, sec.anchor), ...slotsAfter(sec.anchor), ...closing(sec.anchor)] });
     }
   }
   out.push({ id: 'colophon', ...ground('colophon'), items: [{ kind: 'slot', name: 'colophon' }] });
