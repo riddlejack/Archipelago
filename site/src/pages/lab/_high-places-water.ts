@@ -54,6 +54,14 @@
 // - No frost: the record puts the air at 13.1 C and 15.2 C at midday on 24 and 25 February 2025 (the days' lowest
 //   hours 4.3 and 4.6 C), above freezing, so none is drawn.
 //
+// In a room (photography/high-places/_lake.ts) the host is the whole room and the water lies in a part of it:
+// `range` says where (px from the host's top, read with the layout), and everything here is then measured from the
+// range's top. A picture the page stands in for with an element of its own ([data-water-photo="<id>"]: the foot of
+// the Hold still scene) is mirrored like any other, from the record's entry of that name or from one the page
+// hands in (`records`: the scene's own colours, not the finished photograph's). Boxes are read as laid out, less any translation a
+// row is under on its way in. Type outside the range is left to the page. `fadeVar` names a custom property the
+// crossing's fade is written to instead of the block's opacity, for a page that fades the same blocks itself.
+//
 // Still (reduced motion, below 960 px, the governor's last tier, or no float target): the glass with four finished
 // rings set into the open ground; one frame when the window has moved, none otherwise; no clock, no pointer.
 // Nothing is drawn while the host is off screen or the page is hidden.
@@ -72,8 +80,8 @@ type Lch = [number, number, number];
 interface PhotoRec {
   name: string;
   hour: string;
-  left: Lch[];
-  right: Lch[];
+  left?: Lch[];
+  right?: Lch[];
   light: Lch;
   mid: Lch;
   dark: Lch;
@@ -304,6 +312,14 @@ export interface WaterOptions {
   /** px over which the water comes in at the host's top and goes at its foot (0: it meets the edges whole) */
   fadeTop?: number;
   fadeBottom?: number;
+  /** where the water lies in the host: its top and its foot, px from the host's top (default: the whole host);
+   *  called whenever the layout is read */
+  range?: (host: DOMRect) => [number, number];
+  /** a custom property that takes a block's fade over the crossing (0 to 1) instead of its opacity */
+  fadeVar?: string;
+  /** records of pictures the page stands in for ([data-water-photo="<id>"]), in the shape of the record's own
+   *  (pipeline/high_places_water.py): hour, light, mid, dark, mirror, foot */
+  records?: Record<string, unknown>;
 }
 export interface WaterHandle {
   destroy(): void;
@@ -321,6 +337,7 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
   const pinClock = q.has('at') ? Math.max(0, Number(q.get('at')) || 0) : null;
   const holdDensity = Math.max(0, Number(q.get('density')) || 0);
   const blockers = options.blockers ?? BLOCKERS;
+  const ranged = !!options.range;
   const gov = governor();
   const perf = q.has('waterperf') ? { frames: 0, js: 0, jsMax: 0, intervals: [] as number[], draws: 0, shadedMax: 0 } : null;
   if (perf) (window as unknown as { __waterPerf: typeof perf }).__waterPerf = perf;
@@ -337,7 +354,7 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
   const layer = document.createElement('div');
   layer.setAttribute('aria-hidden', 'true');
   layer.dataset.water = '';
-  layer.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0;z-index:0;pointer-events:none;overflow:hidden;overflow:clip';
+  layer.style.cssText = `position:absolute;left:0;top:0;right:0;${options.range ? 'height:0' : 'bottom:0'};z-index:0;pointer-events:none;overflow:hidden;overflow:clip`;
   const ground = document.createElement('div');
   ground.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0';
   const canvas = document.createElement('canvas');
@@ -544,6 +561,21 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
     darkInks.push({ ink: hex(lchLab([WATER_INK.darkL, WATER_INK.darkC, h])), muted: hex(lchLab([WATER_INK.darkMutedL, WATER_INK.darkC, h])) });
   }
   const stickTop = (s: Stick, y: number) => clamp(y + s.top, s.natural, Math.max(s.natural, s.limit));
+  const setFade = (b: Block, o: string) => {
+    if (o === b.o) return;
+    b.o = o;
+    if (!options.fadeVar) b.el.style.opacity = o;
+    else if (o) b.el.style.setProperty(options.fadeVar, o);
+    else b.el.style.removeProperty(options.fadeVar);
+  };
+  const release = (b: Block) => {
+    setFade(b, '');
+    if (!b.ink) return;
+    b.ink = '';
+    delete b.el.dataset.waterInk;
+    b.el.style.removeProperty('--ink');
+    b.el.style.removeProperty('--ink-muted');
+  };
   /** Give every block the ink of the water under it now; a block the crossing is under is away. */
   const inks = () => {
     inkRaf = 0;
@@ -552,6 +584,11 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
     const last = fieldRows - 1;
     for (const b of blocks) {
       const y0 = b.stick ? stickTop(b.stick, y) + b.y : b.y;
+      // a block in a sticky box that is over the range's top edge or above it, or below its foot, is the page's
+      if (ranged && b.stick && (y0 < 0 || y0 >= HH)) {
+        release(b);
+        continue;
+      }
       const i0 = clamp(Math.floor(y0 / GY), 0, last);
       const i1 = clamp(Math.ceil((y0 + b.h) / GY), 0, last);
       let pale = Math.min(toNotPale[i0], toNotPale[i1]);
@@ -573,8 +610,7 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
         b.el.style.setProperty('--ink', d.ink);
         b.el.style.setProperty('--ink-muted', d.muted);
       }
-      const o = vis >= 0.995 ? '' : vis.toFixed(2);
-      if (o !== b.o) b.el.style.opacity = b.o = o;
+      setFade(b, vis >= 0.995 ? '' : vis.toFixed(2));
     }
   };
   let inkRaf = 0;
@@ -582,10 +618,35 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
     if (!inkRaf) inkRaf = requestAnimationFrame(inks);
   };
 
+  /** An element's box as it is laid out: less any translation it or a box it is in is under (a row on its way in). */
+  const settled = (el: Element): DOMRect => {
+    const r = el.getBoundingClientRect();
+    let dx = 0;
+    let dy = 0;
+    for (let a: Element | null = el; a && a !== host; a = a.parentElement) {
+      const t = getComputedStyle(a).transform;
+      if (!t || t === 'none') continue;
+      const m = new DOMMatrixReadOnly(t);
+      dx += m.e;
+      dy += m.f;
+    }
+    return dx || dy ? new DOMRect(r.left - dx, r.top - dy, r.width, r.height) : r;
+  };
   const measure = (force = false) => {
     const t0 = performance.now();
-    const hr = host.getBoundingClientRect();
+    const whole = host.getBoundingClientRect();
     const Y = window.scrollY;
+    // the water's own box: the host, or the part of it the page names; everything below is measured from its top
+    let hr: { left: number; top: number; width: number; height: number } = whole;
+    if (options.range) {
+      const [a, b] = options.range(whole);
+      // (to whole px, outwards: no sliver of the host's own ground between the water and what stands at its head)
+      const top = clamp(Math.floor(a), 0, Math.round(whole.height));
+      const foot = clamp(Math.ceil(b), top, Math.round(whole.height));
+      hr = { left: whole.left, top: whole.top + top, width: whole.width, height: foot - top };
+      layer.style.top = `${top}px`;
+      layer.style.height = `${foot - top}px`;
+    }
     const key = `${Math.round(hr.width)}x${Math.round(hr.height)}x${window.innerHeight}x${Math.round(hr.top + Y)}`;
     if (key === geo && !force) return;
     geo = key;
@@ -596,10 +657,11 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
 
     // the photographs, grouped into rows
     const figs: Fig[] = [];
-    for (const el of host.querySelectorAll<HTMLElement>('[data-photo]')) {
-      const rec = REC.photos[el.dataset.photo ?? ''];
+    for (const el of host.querySelectorAll<HTMLElement>('[data-photo], [data-water-photo]')) {
+      const id = el.dataset.waterPhoto ?? el.dataset.photo ?? '';
+      const rec = (options.records?.[id] as PhotoRec | undefined) ?? REC.photos[id];
       if (!rec) continue;
-      const r = (el.querySelector('img') ?? el).getBoundingClientRect();
+      const r = settled(el.querySelector('.photo__frame') ?? el.querySelector('img') ?? el);
       if (r.width < 2 || r.height < 2) continue;
       const feb = rec.hour === 'april' ? 0 : 1;
       const tone = feb ? darkTone : paleTone;
@@ -651,7 +713,7 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
 
     // the type: where each block is (a block in a sticky box by its place in the box, and how far the box travels)
     for (const b of blocks) {
-      b.el.style.removeProperty('opacity');
+      b.el.style.removeProperty(options.fadeVar ?? 'opacity');
     }
     const sticks = new Map<Element, Stick | null>();
     const stickOf = (el: Element): { box: Element; s: Stick } | null => {
@@ -673,7 +735,8 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
       return null;
     };
     const old = new Map(blocks.map((b) => [b.el, b]));
-    const found = [...host.querySelectorAll<HTMLElement>(options.type ?? TYPE)].filter((el) => !el.closest('[data-water], [data-photo], dialog'));
+    // (a page that names its own blocks may name a caption that hangs under a photograph)
+    const found = [...host.querySelectorAll<HTMLElement>(options.type ?? TYPE)].filter((el) => !el.closest(options.type ? '[data-water], dialog' : '[data-water], [data-photo], dialog'));
     blocks = [];
     for (const el of found) {
       // the outermost block that matches takes the ink for what is in it
@@ -681,6 +744,8 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
       const r = el.getBoundingClientRect();
       if (r.height < 2 || r.width < 2) continue;
       const st = stickOf(el);
+      // (a block that stands on the page outside the water's part of it is not the water's)
+      if (ranged && !st && (r.bottom - hr.top <= 0 || r.top - hr.top >= hr.height)) continue;
       const was = old.get(el);
       blocks.push({ el, y: st ? r.top - st.box.getBoundingClientRect().top : r.top - hr.top, h: r.height, stick: st?.s ?? null, ink: was?.ink ?? '', o: '' });
       old.delete(el);
@@ -690,6 +755,8 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
       b.el.style.removeProperty('--ink');
       b.el.style.removeProperty('--ink-muted');
     }
+    // (a block is given its ink afresh: whatever released it since the last reading is forgotten)
+    for (const b of blocks) if (b.ink && b.el.dataset.waterInk === undefined) b.ink = '';
 
     // --- the two lights down the page: 0 April, 1 February, and between two rows of different seasons the
     // passage from one to the other, with its crossing where no type stands -------------------------------------
@@ -803,6 +870,7 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
     hueAt = new Uint8Array(n);
     const loP = new Float32Array(n);
     const hiP = new Float32Array(n);
+    const presentAt = new Float32Array(n);
     const lakeRow: Lab[] = new Array(n);
     const fadeTop = options.fadeTop ?? 0;
     const fadeBottom = options.fadeBottom ?? 0;
@@ -818,6 +886,7 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
       const light = bound(mixLab(t < 1 ? aprilAt(y, (r) => r.light, fbLight) : FEB_LIGHT, FEB_LIGHT, t), loP[i], Math.min(1, hiP[i]));
       const dark = bound(mixLab(t < 1 ? aprilAt(y, (r) => r.dark, fbDark) : FEB_DARK, FEB_DARK, t), loP[i], Math.min(1, hiP[i]));
       const present = (fadeTop > 0 ? smoother(y / fadeTop) : 1) * (fadeBottom > 0 ? smoother((HH - y) / fadeBottom) : 1);
+      presentAt[i] = present;
       const l = labToLin(light);
       const d = labToLin(dark);
       // (the ripple's season: April's until the water has all but crossed, February's from there)
@@ -971,7 +1040,10 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
       const parts: string[] = [];
       for (let y = 0; y <= h + GY; y += GY) {
         const yy = Math.min(y, h + 1);
-        parts.push(`${cssLab(css[clamp(Math.round((y0 + yy) / GY), 0, n - 1)])} ${(yy + 1).toFixed(0)}px`);
+        const at = clamp(Math.round((y0 + yy) / GY), 0, n - 1);
+        // (where the water comes in or goes, the ground under the canvas goes with it)
+        const c = cssLab(css[at]);
+        parts.push(`${presentAt[at] < 0.999 ? c.replace(')', ` / ${presentAt[at].toFixed(3)})`) : c} ${(yy + 1).toFixed(0)}px`);
       }
       const d = document.createElement('div');
       d.style.cssText = `position:absolute;left:0;right:0;top:${y0 - 1}px;height:${h + 2}px;background-image:linear-gradient(in oklab to bottom, ${parts.join(', ')})`;
@@ -982,7 +1054,7 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
     {
       const covers: [number, number, number, number][] = [];
       for (const el of host.querySelectorAll<HTMLElement>(options.covers ?? COVERS)) {
-        const r = el.getBoundingClientRect();
+        const r = settled(el);
         if (r.width < 4 || r.height < 4) continue;
         covers.push([r.left - hr.left + 1, r.top - hr.top + 1, r.right - hr.left - 1, r.bottom - hr.top - 1]);
       }
@@ -1227,11 +1299,12 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
     py = e.screenY;
     if (!same && !first) moved();
     if (same || pin || mode !== 'live' || e.pointerType === 'touch') return;
-    if (!isGround(e)) {
+    const y = e.clientY + window.scrollY - hostTop;
+    if (!isGround(e) || y < 0 || y > HH) {
       path.t = -Infinity; // the path starts again where it next meets the water
       return;
     }
-    trail(e.clientX - hostLeft + window.scrollX, e.clientY + window.scrollY - hostTop, performance.now() / 1000);
+    trail(e.clientX - hostLeft + window.scrollX, y, performance.now() / 1000);
   };
   const drop = (x: number, y: number) => {
     const now = performance.now() / 1000;
@@ -1240,10 +1313,12 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
   };
   const click = (e: MouseEvent) => {
     if (pin || mode !== 'live' || !isGround(e)) return;
+    const y = e.clientY + window.scrollY - hostTop;
+    if (y < 0 || y > HH) return;
     const sel = window.getSelection();
     if (sel && !sel.isCollapsed) return;
     moved();
-    drop(e.clientX - hostLeft + window.scrollX, e.clientY + window.scrollY - hostTop);
+    drop(e.clientX - hostLeft + window.scrollX, y);
   };
 
   // --- drawing -----------------------------------------------------------------------------------------------------
@@ -1505,7 +1580,8 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
       heldSince = Infinity;
     }
   });
-  io.observe(host);
+  // (the water's own box: the host, or the part of it the water lies in)
+  io.observe(layer);
   cleanup.push(() => io.disconnect());
   on(document, 'visibilitychange', () => {
     if (document.hidden) stop();
@@ -1567,7 +1643,7 @@ export function mount(host: HTMLElement, options: WaterOptions = {}): WaterHandl
         delete b.el.dataset.waterInk;
         b.el.style.removeProperty('--ink');
         b.el.style.removeProperty('--ink-muted');
-        b.el.style.removeProperty('opacity');
+        b.el.style.removeProperty(options.fadeVar ?? 'opacity');
       }
       gl?.getExtension('WEBGL_lose_context')?.loseContext();
       layer.remove();

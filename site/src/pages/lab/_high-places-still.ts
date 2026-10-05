@@ -20,6 +20,11 @@
 //
 // Still for reduced motion and below 960 px: the finished photograph and the title, no canvas, no frames.
 // No work off screen or while the page is hidden. Without JavaScript the markup shows the finished photograph.
+// In a room (photography/high-places/_lake.ts): `mount(el, { over, vars })` takes the title and the counter from a
+// box beside the scene instead of inside it (the room holds them still while it moves the scene), and puts the
+// custom properties on a box that holds both. `glass(true)` on the handle eases the scene to the finished
+// photograph and rests it there whatever the visitor does (the room does this at the top of the page, where the
+// scene lies exactly over the opening photograph); `glass(false)` is a movement: the ripples come back.
 // Debug: ?still=ripple | glass | t:<seconds of stillness>;
 // &at=<seconds> pins the ripples' own clock; &fps=<frames a second> and &ease=<0 to 1> try another pace;
 // &cap=<megapixels> caps the canvas; &stilllog prints frame times.
@@ -126,18 +131,36 @@ export function countText(n: number): string {
   return n <= 1 ? `1 frame · ${open} s` : `${n} frames · ${open} s open`;
 }
 
+export interface StillOptions {
+  /** the box the title and the counter are in, when a page keeps them beside the scene (default: the scene) */
+  over?: HTMLElement;
+  /** the box that takes --still-position, --still-tower, --still-shore and --still-title-max (default: the scene) */
+  vars?: HTMLElement;
+}
 export interface StillHandle {
   destroy(): void;
   /** What the scene is doing now (for the checks). */
   state(): Record<string, number | string | boolean>;
+  /** true: ease to the finished photograph (in RELEASE seconds) and rest there, whatever the visitor does;
+   *  false: a movement, and the ripples come back. */
+  glass(on: boolean): void;
 }
 
-export function mount(el: HTMLElement): StillHandle {
+export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle {
+  const over = options.over ?? el;
+  const vars = options.vars ?? el;
   const base = el.querySelector<HTMLImageElement>('[data-still-base]')!;
   const final = el.querySelector<HTMLImageElement>('[data-still-final]')!;
   const canvas = el.querySelector<HTMLCanvasElement>('[data-still-water]')!;
-  const title = el.querySelector<HTMLElement>('[data-still-title]')!;
-  const count = el.querySelector<HTMLElement>('[data-still-count]')!;
+  const title = over.querySelector<HTMLElement>('[data-still-title]')!;
+  const count = over.querySelector<HTMLElement>('[data-still-count]')!;
+  // (the markup carries a first crop on the scene itself: the box that takes the properties now says where it is held)
+  if (vars !== el) el.style.removeProperty('--still-position');
+  /** the scene's state, where the styles read it (and on the box beside it, if there is one) */
+  const mark = (state: string) => {
+    el.dataset.still = state;
+    if (over !== el) over.dataset.still = state;
+  };
   const N = STILL.frames;
   const q = new URLSearchParams(location.search);
   const dbg = q.get('still') ?? '';
@@ -184,7 +207,7 @@ export function mount(el: HTMLElement): StillHandle {
   let mode: 'idle' | 'still' | 'live' = 'idle';
   const goStill = () => {
     mode = 'still';
-    el.dataset.still = 'still';
+    mark('still');
     canvas.style.visibility = 'hidden';
     final.style.opacity = '0';
     if (!base.src.includes('/final.')) base.src = url('final');
@@ -264,11 +287,11 @@ export function mount(el: HTMLElement): StillHandle {
     const at = anchor(boxW / boxH);
     const x0 = (boxW - STILL.w * s) * at.x;
     const y0 = (boxH - STILL.h * s) * at.y;
-    el.style.setProperty('--still-position', `${(at.x * 100).toFixed(2)}% ${(at.y * 100).toFixed(2)}%`);
-    el.style.setProperty('--still-tower', `${Math.round(x0 + TOWER_LEFT * s)}px`);
-    el.style.setProperty('--still-shore', `${Math.round(y0 + COUNT_ROW * s)}px`);
+    vars.style.setProperty('--still-position', `${(at.x * 100).toFixed(2)}% ${(at.y * 100).toFixed(2)}%`);
+    vars.style.setProperty('--still-tower', `${Math.round(x0 + TOWER_LEFT * s)}px`);
+    vars.style.setProperty('--still-shore', `${Math.round(y0 + COUNT_ROW * s)}px`);
     // the title's measure follows the picture's size, so in a smaller window it stays on the pale haze
-    el.style.setProperty('--still-title-max', `${Math.round(Math.min(560, Math.max(330, 0.3 * STILL.w * s)))}px`);
+    vars.style.setProperty('--still-title-max', `${Math.round(Math.min(560, Math.max(330, 0.3 * STILL.w * s)))}px`);
     if (mode !== 'live') return;
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const top = Math.max(0, Math.floor((y0 + STILL.bandTop * s) * dpr) / dpr);
@@ -352,6 +375,7 @@ export function mount(el: HTMLElement): StillHandle {
       finalReady = true;
       final.style.opacity = String(FINAL_FLOOR); // painted now, while nothing is moving yet
       shownFinal = FINAL_FLOOR;
+      wake(); // (a scene held at the photograph has stopped its loop: one frame to show it whole)
       await new Promise((done) => setTimeout(done, 300)); // room for that first drawing before anything moves
       finalPainted = true;
       checkReady();
@@ -480,10 +504,15 @@ export function mount(el: HTMLElement): StillHandle {
   let relFrom = 0; // the build time on screen when the visitor moved
   let px = NaN;
   let py = NaN;
+  // glass(true): the scene is held at the finished photograph; on its way there it is `settling`
+  let hold = false;
+  let settling = false;
+  let setStart = 0;
+  let setFrom = 1; // the ripples' share on screen when the hold began
 
   const moved = () => {
     lastMove = performance.now() / 1000;
-    if (pin !== null) return;
+    if (pin !== null || hold) return;
     if (building) {
       building = false;
       if (b > 0) {
@@ -535,8 +564,21 @@ export function mount(el: HTMLElement): StillHandle {
     if (up) up();
 
     // where the build stands
+    if (hold && pin === null && !settling && !building) {
+      // held at the finished photograph with nothing on the way (a first frame, a return to the screen): there at once
+      releasing = false;
+      building = true;
+      buildStart = now - FINAL_TO;
+    }
     if (pin !== null) {
       b = pin;
+    } else if (settling) {
+      if (now - setStart >= RELEASE) {
+        settling = false;
+        building = true;
+        buildStart = now - FINAL_TO;
+        b = FINAL_TO;
+      }
     } else if (releasing) {
       if (now - relStart >= RELEASE) {
         releasing = false;
@@ -553,8 +595,8 @@ export function mount(el: HTMLElement): StillHandle {
         b = Math.min(FINAL_TO, now - buildStart);
       }
     }
-    const back = releasing ? smoother((now - relStart) / RELEASE) : 0;
-    const bb = releasing ? relFrom : b;
+    const back = settling ? setFrom * (1 - smoother((now - setStart) / RELEASE)) : releasing ? smoother((now - relStart) / RELEASE) : 0;
+    const bb = settling ? FINAL_TO : releasing ? relFrom : b;
     const { k, frac, n } = ladderAt(bb);
     const finalA = smoother((bb - FINAL_FROM) / (FINAL_TO - FINAL_FROM)) * (1 - back);
     const titleA = 1 - smoother((bb - TITLE_FROM) / (TITLE_TO - TITLE_FROM)) * (1 - back);
@@ -612,7 +654,7 @@ export function mount(el: HTMLElement): StillHandle {
       if (!revealed) {
         canvas.style.visibility = 'visible';
         revealed = true;
-        el.dataset.still = 'live';
+        mark('live');
       }
     }
 
@@ -634,16 +676,59 @@ export function mount(el: HTMLElement): StillHandle {
   const reset = () => {
     building = false;
     releasing = false;
+    settling = false;
     b = 0;
-    if (pin === null && mode === 'live') show(0, 1, 1);
+    if (pin === null && mode === 'live' && !hold) show(0, 1, 1);
     dirty = true;
+  };
+  /** The time into a release at which the ripples' share is `back` (the inverse of the release's curve). */
+  const releaseTime = (back: number) => {
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 20; i++) {
+      const m = (lo + hi) / 2;
+      if (smoother(m) < back) lo = m;
+      else hi = m;
+    }
+    return ((lo + hi) / 2) * RELEASE;
+  };
+  const glass = (on: boolean) => {
+    if (on === hold) return;
+    const now = performance.now() / 1000;
+    if (on) {
+      hold = true;
+      // an average already building runs on to its end; ripples on screen ease out of the picture
+      if (pin === null && mode === 'live' && !building) {
+        setFrom = releasing ? smoother((now - relStart) / RELEASE) : 1;
+        releasing = false;
+        if (revealed && visible) {
+          settling = true;
+          setStart = now;
+        }
+      }
+      wake();
+      return;
+    }
+    hold = false;
+    if (settling) {
+      // on its way to the photograph: back from where it has got to
+      const back = setFrom * (1 - smoother((now - setStart) / RELEASE));
+      settling = false;
+      releasing = true;
+      relFrom = FINAL_TO;
+      relStart = now - releaseTime(back);
+      lastMove = now;
+      wake();
+      return;
+    }
+    moved();
   };
 
   // --- going live ------------------------------------------------------------------------------------------
   let near = false;
   const goLive = () => {
     mode = 'live';
-    el.dataset.still = 'loading';
+    mark('loading');
     count.textContent = countText(1);
     shownCount = 1;
     if (near) void load();
@@ -752,7 +837,7 @@ export function mount(el: HTMLElement): StillHandle {
   on(base, 'error', () => {
     // no AVIF: nothing of the scene can be shown from these files; say so once
     console.warn('hold still: the image could not be decoded (AVIF)');
-    el.dataset.still = 'failed';
+    mark('failed');
   });
 
   if (reduce.matches || narrow.matches) mode = 'idle';
@@ -775,8 +860,10 @@ export function mount(el: HTMLElement): StillHandle {
       const ext = gl?.getExtension('WEBGL_lose_context');
       ext?.loseContext();
     },
+    glass,
     state() {
       return {
+        hold, settling,
         mode, started, avail, ladderUp: ladderUp(), finalReady, visible, held, building, releasing,
         b: Math.round(b * 1000) / 1000, clock: Math.round(clock * 1000) / 1000, frameA: iA + 1, frameB: iB + 1,
         final: shownFinal, title: shownTitle, count: shownCount,
