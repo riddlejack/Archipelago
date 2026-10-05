@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-10-04T17:51:34Z",
+  "generated_at": "2026-10-05T01:17:53Z",
   "photos": [
     {
       "id": "brussels-20250124-001",
@@ -122,6 +122,254 @@
           "/photos/brussels-20250124-001/1440.webp": "a7b5523d9e9d5d099acb986cde9a76d5a7f8758523e75b78f50651747892dd45",
           "/photos/brussels-20250124-001/2200.avif": "c8f5bd92cf2333569825ffbb13a48654bbdac24c43f7277c9f72bcbf20acaf49",
           "/photos/brussels-20250124-001/2200.webp": "ce98826a9841645e0b853099b0647396f3f3ae30f9f89e2f2ad855acb15ed9e4"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "brussels-20250125-001",
+      "file": "By Location/2025 Abroad/Belgium - Brussels/2025-01-25/DSC_6330__FD05BD68-1487-4F8D-AF80-10EAC0AF5374.JPG",
+      "sha256": "f8885d3c3d26b2477f14928a7e347168e75dd447b729f92af452d59fe7d892a4",
+      "width": 3193,
+      "height": 4790,
+      "trip": "brussels",
+      "place": "Brussels",
+      "title": "The bride and groom in the Grand Place",
+      "time": {
+        "camera_local": "2025:01:25 13:38:39",
+        "corrected_utc": "2025-01-25T12:38:39Z",
+        "corrected_local": "2025-01-25T13:38:39+01:00",
+        "tz": "Europe/Brussels",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
+      },
+      "location": {
+        "lat": 50.84,
+        "lon": 4.35,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.004,
+        "aperture": 4.8,
+        "iso": 720,
+        "focal_mm": 38.0,
+        "focal_35mm": 57.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#212427",
+          "oklch": [
+            0.2585,
+            0.0071,
+            248.1
+          ],
+          "weight": 0.2768
+        },
+        {
+          "hex": "#0b0c0e",
+          "oklch": [
+            0.1541,
+            0.0046,
+            264.43
+          ],
+          "weight": 0.2427
+        },
+        {
+          "hex": "#3f403e",
+          "oklch": [
+            0.3698,
+            0.0036,
+            128.57
+          ],
+          "weight": 0.2023
+        },
+        {
+          "hex": "#6b6658",
+          "oklch": [
+            0.5107,
+            0.0223,
+            90.67
+          ],
+          "weight": 0.1629
+        },
+        {
+          "hex": "#000000",
+          "oklch": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "weight": 0.1153
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#212427",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/brussels-20250125-001/480.avif",
+            "webp": "/photos/brussels-20250125-001/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/brussels-20250125-001/960.avif",
+            "webp": "/photos/brussels-20250125-001/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/brussels-20250125-001/1440.avif",
+            "webp": "/photos/brussels-20250125-001/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/brussels-20250125-001/2200.avif",
+            "webp": "/photos/brussels-20250125-001/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/brussels-20250125-001/480.avif": "c55c214f434b2b646cfa8d518edf746b51637fa6b72e8e5722bc6194134bc872",
+          "/photos/brussels-20250125-001/480.webp": "1f0e7ae6917be1766b2663d7267368f0f3dc07cc0ec42fd09dda088781de76c7",
+          "/photos/brussels-20250125-001/960.avif": "d2ead8c0dc078fe1f6364470cdac930f0cbe6e45b472e8c1c61fe15aba3c112b",
+          "/photos/brussels-20250125-001/960.webp": "907629b52c981ba5b65a8d754ae8e9e3043eb24c586c240b10757056d3e33061",
+          "/photos/brussels-20250125-001/1440.avif": "bb0f7e57658c4e55b1c31ce98b6677369f39a04c4711ea2118f9422076a420f8",
+          "/photos/brussels-20250125-001/1440.webp": "b206ebf26a6ccfa2ed08e5511248e03c2e41cbbfa4b9d4bfd9c1ad9e27a9e56b",
+          "/photos/brussels-20250125-001/2200.avif": "c88779609cf02eb9499d1b26693e6c56e552a3cbc595124059a33ad1e8fd38a6",
+          "/photos/brussels-20250125-001/2200.webp": "09997380c155f3385579dac467e4aff30a40813775b8a4e094f59705df9128f7"
+        }
+      },
+      "people": "strangers"
+    },
+    {
+      "id": "prague-20250201-001",
+      "file": "By Location/2025 Abroad/Czechia - Prague/2025-02-01/DSC_6486__0819ABC5-754E-4D4A-80B0-84938E917A4B.JPG",
+      "sha256": "5b4af88a16de1c5709802b51fc3db9e417f631f3c31141355d66c542c103c2d4",
+      "width": 3616,
+      "height": 4715,
+      "trip": "prague",
+      "place": "Prague",
+      "title": "The guard at his sentry box",
+      "time": {
+        "camera_local": "2025:02:01 13:55:15",
+        "corrected_utc": "2025-02-01T12:55:15Z",
+        "corrected_local": "2025-02-01T13:55:15+01:00",
+        "tz": "Europe/Prague",
+        "offset_applied_s": 0,
+        "correction_source": "none",
+        "camera_offset": "+01:00",
+        "camera_clock": "ok",
+        "basis": "camera-offset",
+        "anchor_status": "insufficient"
+      },
+      "location": {
+        "lat": 50.09,
+        "lon": 14.41,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "heading_source": "none",
+      "exposure": {
+        "shutter_s": 0.0125,
+        "aperture": 3.5,
+        "iso": 110,
+        "focal_mm": 18.0,
+        "focal_35mm": 27.0,
+        "camera": "NIKON D7500",
+        "lens": "18.0-300.0 mm f/3.5-5.6",
+        "tripod_inferred": false
+      },
+      "palette": [
+        {
+          "hex": "#0f1215",
+          "oklch": [
+            0.1803,
+            0.0078,
+            248.26
+          ],
+          "weight": 0.4192
+        },
+        {
+          "hex": "#706c6d",
+          "oklch": [
+            0.5352,
+            0.0052,
+            0.14
+          ],
+          "weight": 0.1543
+        },
+        {
+          "hex": "#aca19b",
+          "oklch": [
+            0.7166,
+            0.0155,
+            50.72
+          ],
+          "weight": 0.1497
+        },
+        {
+          "hex": "#d2d2cf",
+          "oklch": [
+            0.8629,
+            0.0041,
+            106.48
+          ],
+          "weight": 0.1397
+        },
+        {
+          "hex": "#3a3b3d",
+          "oklch": [
+            0.3521,
+            0.0037,
+            264.52
+          ],
+          "weight": 0.1371
+        }
+      ],
+      "curation": "candidate",
+      "final_confirmed": false,
+      "renditions": {
+        "lqip_hex": "#0f1215",
+        "sizes": [
+          {
+            "w": 480,
+            "avif": "/photos/prague-20250201-001/480.avif",
+            "webp": "/photos/prague-20250201-001/480.webp"
+          },
+          {
+            "w": 960,
+            "avif": "/photos/prague-20250201-001/960.avif",
+            "webp": "/photos/prague-20250201-001/960.webp"
+          },
+          {
+            "w": 1440,
+            "avif": "/photos/prague-20250201-001/1440.avif",
+            "webp": "/photos/prague-20250201-001/1440.webp"
+          },
+          {
+            "w": 2200,
+            "avif": "/photos/prague-20250201-001/2200.avif",
+            "webp": "/photos/prague-20250201-001/2200.webp"
+          }
+        ],
+        "sha256": {
+          "/photos/prague-20250201-001/480.avif": "0febd160c9b4e8e8e78733ffd41692327311b0a1286ddd9f8bbbb4204ad962eb",
+          "/photos/prague-20250201-001/480.webp": "1162b632ae3981c636f708525539e6590cc5f0c972726c90ab60bd27a97e797d",
+          "/photos/prague-20250201-001/960.avif": "99d2dcd6ad17bfcd8a637b22205f0cdd36f1b36b46b81dd4cff895cd737ca1c2",
+          "/photos/prague-20250201-001/960.webp": "24b457e8832eb70099635ec2ea5f99bfb363db7d03d77e0359a56a9571f2e656",
+          "/photos/prague-20250201-001/1440.avif": "82ab5fdfbb3381d3c7a661df59f740c0aa78adf563b738a0aec3ed90502f8edc",
+          "/photos/prague-20250201-001/1440.webp": "751f0df6e2f8342557ff12e09c72e4426f6ad0599a5510d7bbc12fab7deaa2f4",
+          "/photos/prague-20250201-001/2200.avif": "9d4af8b25cca3ffb44bbe93f9680a75b41b5802d02293c1651adfac9d6df37da",
+          "/photos/prague-20250201-001/2200.webp": "bb8cefa1aab9f097900eb7c71ef02659fda32b8e065624c8db50a7362ceff5ff"
         }
       },
       "people": "strangers"
@@ -6509,6 +6757,11 @@
             "w": 2200,
             "avif": "/photos/abisko-20250324-012/2200.avif",
             "webp": "/photos/abisko-20250324-012/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/abisko-20250324-012/3200.avif",
+            "webp": "/photos/abisko-20250324-012/3200.webp"
           }
         ],
         "sha256": {
@@ -6519,7 +6772,9 @@
           "/photos/abisko-20250324-012/1440.avif": "8093027363ce79eaa67456f9200dd7f7b4e7e7a833372491bdabb094c47e4344",
           "/photos/abisko-20250324-012/1440.webp": "a6995be4b3f797018f5593dcae30fa7a74e3246d048477e0c5b7e0b067f8e899",
           "/photos/abisko-20250324-012/2200.avif": "21b116cfa089c49cb274458fefee05396c7b7bec46e6d9d13784e1fd2f24bcb2",
-          "/photos/abisko-20250324-012/2200.webp": "6f6da37ccb46d547b9ba75e3594587358c3d244f784250f35ff71de7fb8a9b1d"
+          "/photos/abisko-20250324-012/2200.webp": "6f6da37ccb46d547b9ba75e3594587358c3d244f784250f35ff71de7fb8a9b1d",
+          "/photos/abisko-20250324-012/3200.avif": "98e63f59dc8bd68be32eecec506245682931b1f3888a7ccb9a2fa72cd4092b4e",
+          "/photos/abisko-20250324-012/3200.webp": "32d8f673b7559aa70aa35864d6681090c43b614adb0e9f66c46fa2a3226e4313"
         }
       },
       "people": "none"
@@ -13882,6 +14137,11 @@
             "w": 2200,
             "avif": "/photos/morocco-20250403-004/2200.avif",
             "webp": "/photos/morocco-20250403-004/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/morocco-20250403-004/3200.avif",
+            "webp": "/photos/morocco-20250403-004/3200.webp"
           }
         ],
         "sha256": {
@@ -13892,7 +14152,9 @@
           "/photos/morocco-20250403-004/1440.avif": "fe5dc5fa095831b337560a969d2391679a61a63a4613f6ecae641c0a431a123f",
           "/photos/morocco-20250403-004/1440.webp": "daa7ce690a2fc3ce9edef4a02ff4f78f741b7b7c00853e76273af50bf798ef0d",
           "/photos/morocco-20250403-004/2200.avif": "3f2d9e1b4252262f219f3eb404f1b52ab1ac840026d1e77a1db5a8b7cd741e29",
-          "/photos/morocco-20250403-004/2200.webp": "7a3b721b2c1cab50d0115a2129259f87bbcadb03f3c0e08a6b9a3194d7fc063f"
+          "/photos/morocco-20250403-004/2200.webp": "7a3b721b2c1cab50d0115a2129259f87bbcadb03f3c0e08a6b9a3194d7fc063f",
+          "/photos/morocco-20250403-004/3200.avif": "57cf7a0c05cb12fec6d74ce39347a7609b83fcebf3507d218adf796cd17b5cb6",
+          "/photos/morocco-20250403-004/3200.webp": "cee4fb465e89453ab64bc5ffcf7d55b688931655459a7b5286487134a8da1117"
         }
       },
       "composition": {
@@ -15262,6 +15524,11 @@
             "w": 2200,
             "avif": "/photos/mallorca-20250405-002/2200.avif",
             "webp": "/photos/mallorca-20250405-002/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/mallorca-20250405-002/3200.avif",
+            "webp": "/photos/mallorca-20250405-002/3200.webp"
           }
         ],
         "sha256": {
@@ -15272,7 +15539,9 @@
           "/photos/mallorca-20250405-002/1440.avif": "6a29560aca596855ad4549ab33f14071b215cd6d81e2700c8c3aece0ed182b11",
           "/photos/mallorca-20250405-002/1440.webp": "aa8c165d14f407cb9bf1d02a86edf47ce46aeee4fb45ec048b19ae3cc2767c88",
           "/photos/mallorca-20250405-002/2200.avif": "2c77ac3e66c2c587d08ab65b2ad3c8d89a0fec08f259d4fef3952d977d638bbd",
-          "/photos/mallorca-20250405-002/2200.webp": "b24fe1d90317368516cb722a6c0a9237305a6d97ea28533387c33234eeaf4b72"
+          "/photos/mallorca-20250405-002/2200.webp": "b24fe1d90317368516cb722a6c0a9237305a6d97ea28533387c33234eeaf4b72",
+          "/photos/mallorca-20250405-002/3200.avif": "29e46cdc5b6bfe6731bef5a3559127c4f14a21a468d515b71f75f2704a67ff4c",
+          "/photos/mallorca-20250405-002/3200.webp": "790068db4e377058f7ecf8b8ed5626a52a13cea3f765c14de73c476bc437e7be"
         }
       }
     },
@@ -18054,6 +18323,11 @@
             "w": 2200,
             "avif": "/photos/mallorca-20250407-004/2200.avif",
             "webp": "/photos/mallorca-20250407-004/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/mallorca-20250407-004/3200.avif",
+            "webp": "/photos/mallorca-20250407-004/3200.webp"
           }
         ],
         "sha256": {
@@ -18064,7 +18338,9 @@
           "/photos/mallorca-20250407-004/1440.avif": "411ff9551c1cf0002eb9cd9120bdd86dbdb072d047636c2e004c2fa94112096e",
           "/photos/mallorca-20250407-004/1440.webp": "7a487a168ff36812d1d6d24cc057f176eff04e230e8e6b078e913d05ec5a0252",
           "/photos/mallorca-20250407-004/2200.avif": "ead691b8d6a2b6d1dbb630dc282000929ea17bfbc61e5d74ae494b4a7d2c0c71",
-          "/photos/mallorca-20250407-004/2200.webp": "6ae1b94809f8a95d65101791775b5b7c9b34b4ef8763ba7a82edad98994df813"
+          "/photos/mallorca-20250407-004/2200.webp": "6ae1b94809f8a95d65101791775b5b7c9b34b4ef8763ba7a82edad98994df813",
+          "/photos/mallorca-20250407-004/3200.avif": "78f542784b410b2b1f5cdc6b2cec084237c74d248ae42d8a23eb6b5c095da29f",
+          "/photos/mallorca-20250407-004/3200.webp": "f715a99e1505279e284a227a3875b7bb911eb5d148dddcefa2d8b63b9d5e937a"
         }
       }
     },
@@ -21055,6 +21331,11 @@
             "w": 3200,
             "avif": "/photos/rome-first-20250414-001/3200.avif",
             "webp": "/photos/rome-first-20250414-001/3200.webp"
+          },
+          {
+            "w": 3700,
+            "avif": "/photos/rome-first-20250414-001/3700.avif",
+            "webp": "/photos/rome-first-20250414-001/3700.webp"
           }
         ],
         "sha256": {
@@ -21067,7 +21348,9 @@
           "/photos/rome-first-20250414-001/2200.avif": "5943396d995db5adc662bd32399cbd37e89aa60ce9e664161b680d4a70b7384e",
           "/photos/rome-first-20250414-001/2200.webp": "f0a6aac2df9770919cd80a3c5c0c25840e96d8593dea5cf014f0e54e3f56518d",
           "/photos/rome-first-20250414-001/3200.avif": "4ed9165c16195a171e8d2be9ace26a840cf898c7665ba4c597ca2cfd4b6bf792",
-          "/photos/rome-first-20250414-001/3200.webp": "29e13d4db9640859dd1d0df8eb027cad7586d0df7c3e6254c585c4c98257fb3a"
+          "/photos/rome-first-20250414-001/3200.webp": "29e13d4db9640859dd1d0df8eb027cad7586d0df7c3e6254c585c4c98257fb3a",
+          "/photos/rome-first-20250414-001/3700.avif": "494a38ceccb5be1a5a65e9c0f7f6ca5bc5313cd4910f85efe895e3544212f202",
+          "/photos/rome-first-20250414-001/3700.webp": "bfc811ee5046bfed0ec711aa05d7d06f03b5472f413e8ff3388e2fe964007853"
         }
       },
       "people": "none"
@@ -24078,235 +24361,235 @@
         "frame_decode": "file",
         "intermediates": [
           {
-            "frames": 1,
             "file": "/photos/hallstatt-apr-20250428-001/stack/1/3200.webp",
-            "width": 3200,
+            "frames": 1,
             "height": 2133,
             "sizes": [
               {
-                "w": 480,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/1/480.avif",
+                "w": 480,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/1/480.webp"
               },
               {
-                "w": 960,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/1/960.avif",
+                "w": 960,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/1/960.webp"
               },
               {
-                "w": 1440,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/1/1440.avif",
+                "w": 1440,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/1/1440.webp"
               },
               {
-                "w": 2200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/1/2200.avif",
+                "w": 2200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/1/2200.webp"
               },
               {
-                "w": 3200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/1/3200.avif",
+                "w": 3200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/1/3200.webp"
               }
-            ]
+            ],
+            "width": 3200
           },
           {
-            "frames": 2,
             "file": "/photos/hallstatt-apr-20250428-001/stack/2/3200.webp",
-            "width": 3200,
+            "frames": 2,
             "height": 2133,
             "sizes": [
               {
-                "w": 480,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/2/480.avif",
+                "w": 480,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/2/480.webp"
               },
               {
-                "w": 960,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/2/960.avif",
+                "w": 960,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/2/960.webp"
               },
               {
-                "w": 1440,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/2/1440.avif",
+                "w": 1440,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/2/1440.webp"
               },
               {
-                "w": 2200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/2/2200.avif",
+                "w": 2200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/2/2200.webp"
               },
               {
-                "w": 3200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/2/3200.avif",
+                "w": 3200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/2/3200.webp"
               }
-            ]
+            ],
+            "width": 3200
           },
           {
-            "frames": 4,
             "file": "/photos/hallstatt-apr-20250428-001/stack/4/3200.webp",
-            "width": 3200,
+            "frames": 4,
             "height": 2133,
             "sizes": [
               {
-                "w": 480,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/4/480.avif",
+                "w": 480,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/4/480.webp"
               },
               {
-                "w": 960,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/4/960.avif",
+                "w": 960,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/4/960.webp"
               },
               {
-                "w": 1440,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/4/1440.avif",
+                "w": 1440,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/4/1440.webp"
               },
               {
-                "w": 2200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/4/2200.avif",
+                "w": 2200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/4/2200.webp"
               },
               {
-                "w": 3200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/4/3200.avif",
+                "w": 3200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/4/3200.webp"
               }
-            ]
+            ],
+            "width": 3200
           },
           {
-            "frames": 8,
             "file": "/photos/hallstatt-apr-20250428-001/stack/8/3200.webp",
-            "width": 3200,
+            "frames": 8,
             "height": 2133,
             "sizes": [
               {
-                "w": 480,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/8/480.avif",
+                "w": 480,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/8/480.webp"
               },
               {
-                "w": 960,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/8/960.avif",
+                "w": 960,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/8/960.webp"
               },
               {
-                "w": 1440,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/8/1440.avif",
+                "w": 1440,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/8/1440.webp"
               },
               {
-                "w": 2200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/8/2200.avif",
+                "w": 2200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/8/2200.webp"
               },
               {
-                "w": 3200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/8/3200.avif",
+                "w": 3200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/8/3200.webp"
               }
-            ]
+            ],
+            "width": 3200
           },
           {
-            "frames": 16,
             "file": "/photos/hallstatt-apr-20250428-001/stack/16/3200.webp",
-            "width": 3200,
+            "frames": 16,
             "height": 2133,
             "sizes": [
               {
-                "w": 480,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/16/480.avif",
+                "w": 480,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/16/480.webp"
               },
               {
-                "w": 960,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/16/960.avif",
+                "w": 960,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/16/960.webp"
               },
               {
-                "w": 1440,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/16/1440.avif",
+                "w": 1440,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/16/1440.webp"
               },
               {
-                "w": 2200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/16/2200.avif",
+                "w": 2200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/16/2200.webp"
               },
               {
-                "w": 3200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/16/3200.avif",
+                "w": 3200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/16/3200.webp"
               }
-            ]
+            ],
+            "width": 3200
           },
           {
-            "frames": 32,
             "file": "/photos/hallstatt-apr-20250428-001/stack/32/3200.webp",
-            "width": 3200,
+            "frames": 32,
             "height": 2133,
             "sizes": [
               {
-                "w": 480,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/32/480.avif",
+                "w": 480,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/32/480.webp"
               },
               {
-                "w": 960,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/32/960.avif",
+                "w": 960,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/32/960.webp"
               },
               {
-                "w": 1440,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/32/1440.avif",
+                "w": 1440,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/32/1440.webp"
               },
               {
-                "w": 2200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/32/2200.avif",
+                "w": 2200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/32/2200.webp"
               },
               {
-                "w": 3200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/32/3200.avif",
+                "w": 3200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/32/3200.webp"
               }
-            ]
+            ],
+            "width": 3200
           },
           {
-            "frames": 68,
             "file": "/photos/hallstatt-apr-20250428-001/stack/68/3200.webp",
-            "width": 3200,
+            "frames": 68,
             "height": 2133,
             "sizes": [
               {
-                "w": 480,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/68/480.avif",
+                "w": 480,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/68/480.webp"
               },
               {
-                "w": 960,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/68/960.avif",
+                "w": 960,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/68/960.webp"
               },
               {
-                "w": 1440,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/68/1440.avif",
+                "w": 1440,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/68/1440.webp"
               },
               {
-                "w": 2200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/68/2200.avif",
+                "w": 2200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/68/2200.webp"
               },
               {
-                "w": 3200,
                 "avif": "/photos/hallstatt-apr-20250428-001/stack/68/3200.avif",
+                "w": 3200,
                 "webp": "/photos/hallstatt-apr-20250428-001/stack/68/3200.webp"
               }
-            ]
+            ],
+            "width": 3200
           }
         ]
       }
@@ -25614,6 +25897,11 @@
             "w": 3200,
             "avif": "/photos/athens-meteora-20250504-002/3200.avif",
             "webp": "/photos/athens-meteora-20250504-002/3200.webp"
+          },
+          {
+            "w": 4200,
+            "avif": "/photos/athens-meteora-20250504-002/4200.avif",
+            "webp": "/photos/athens-meteora-20250504-002/4200.webp"
           }
         ],
         "sha256": {
@@ -25626,7 +25914,9 @@
           "/photos/athens-meteora-20250504-002/2200.avif": "4e0a4891111032bbb5ecc96d138b9d3bd37e059a7c48cf50492398023c149cb8",
           "/photos/athens-meteora-20250504-002/2200.webp": "f805a28b0e304e1e6c40afdfb262076fcdcb75ac70a7f3409622fbbacfb32667",
           "/photos/athens-meteora-20250504-002/3200.avif": "ee5f18f25d6065b6a378b20847f11a06c7697ad397ffc3e4ac7cf1bc8b2c6f21",
-          "/photos/athens-meteora-20250504-002/3200.webp": "cf050171d6be319650a9a4abba7c83b264c4138d832e18c7e665ddc5b43fc831"
+          "/photos/athens-meteora-20250504-002/3200.webp": "cf050171d6be319650a9a4abba7c83b264c4138d832e18c7e665ddc5b43fc831",
+          "/photos/athens-meteora-20250504-002/4200.avif": "e35c49bc45439d51eccd70405af7cca75ababd278120e761ecf6e270291c1d6a",
+          "/photos/athens-meteora-20250504-002/4200.webp": "cc95b14d517946a0f8707885fb9c7b75f628a0c5145ec005af635df83a85d6fa"
         }
       },
       "composition": {
@@ -26057,6 +26347,11 @@
             "w": 3200,
             "avif": "/photos/wyoming-20250809-003/3200.avif",
             "webp": "/photos/wyoming-20250809-003/3200.webp"
+          },
+          {
+            "w": 3600,
+            "avif": "/photos/wyoming-20250809-003/3600.avif",
+            "webp": "/photos/wyoming-20250809-003/3600.webp"
           }
         ],
         "sha256": {
@@ -26069,7 +26364,9 @@
           "/photos/wyoming-20250809-003/2200.avif": "f1b399719a14400c95efc93a4e9acfdb2d97eb114900d2c59c4c3a7b5d72ffb5",
           "/photos/wyoming-20250809-003/2200.webp": "aa616ffa984f984ffacfe65b67d7db597a81ffb8f149f84745030e775fe9452b",
           "/photos/wyoming-20250809-003/3200.avif": "81c53269a1c942883f4f0e8c43e474719cb34c13605a49bc268a896915fcfd4f",
-          "/photos/wyoming-20250809-003/3200.webp": "6b0f62f02b236204dcb1d8250aa5e189eca810e0a2ec77b560f0876d85eb8b58"
+          "/photos/wyoming-20250809-003/3200.webp": "6b0f62f02b236204dcb1d8250aa5e189eca810e0a2ec77b560f0876d85eb8b58",
+          "/photos/wyoming-20250809-003/3600.avif": "ee94d38e4deb51b1a52e4111c443297e1bf0f984d9f87db39545b8f040f10df1",
+          "/photos/wyoming-20250809-003/3600.webp": "b4a4002c89e7896af8a581d49c42e5350435b0ef44fe8601dc0e565970f327f8"
         }
       }
     },
@@ -28192,6 +28489,11 @@
             "w": 2200,
             "avif": "/photos/wyoming-20250811-011/2200.avif",
             "webp": "/photos/wyoming-20250811-011/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/wyoming-20250811-011/3200.avif",
+            "webp": "/photos/wyoming-20250811-011/3200.webp"
           }
         ],
         "sha256": {
@@ -28202,7 +28504,9 @@
           "/photos/wyoming-20250811-011/1440.avif": "a5ca707350f05df9ca2e4fd6d9a93cb3117a34b5f41d73d71c5f1475f9dbb1d3",
           "/photos/wyoming-20250811-011/1440.webp": "3195542d6826f7a4bdd2b1906f1c8e8971749d97954adfefaf27ff5bc71b63d9",
           "/photos/wyoming-20250811-011/2200.avif": "ec757b1c9bfc3f301725833f89095925fe3b2747f3e07103d41dc193821d81d9",
-          "/photos/wyoming-20250811-011/2200.webp": "a6f044df0f23a6f769c6a74026efd48e2b14fa7aa51216dac113142ad8aa38db"
+          "/photos/wyoming-20250811-011/2200.webp": "a6f044df0f23a6f769c6a74026efd48e2b14fa7aa51216dac113142ad8aa38db",
+          "/photos/wyoming-20250811-011/3200.avif": "c7984ddb4d9db342663de09b6e9da99b5f29cf221d62e4a4c70458da934a4e9b",
+          "/photos/wyoming-20250811-011/3200.webp": "05ad5901d8635a1cd0826cda67d2ba57d61093ba0d63ad60b9f6d5f7b54e9f29"
         }
       }
     },
@@ -29791,6 +30095,11 @@
             "w": 2200,
             "avif": "/photos/australia-20260317-003/2200.avif",
             "webp": "/photos/australia-20260317-003/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/australia-20260317-003/3200.avif",
+            "webp": "/photos/australia-20260317-003/3200.webp"
           }
         ],
         "sha256": {
@@ -29801,7 +30110,9 @@
           "/photos/australia-20260317-003/1440.avif": "4aa9aba4ccde4db40ab83623d0dd50f204b40e8b79f961a664594738ea3e80f6",
           "/photos/australia-20260317-003/1440.webp": "b0f3d4b8786c818cc1adc59d034061bb2d4d84362b249abb8933f348d3e3efda",
           "/photos/australia-20260317-003/2200.avif": "0ce065a894417903378ca41f8ff4162e02da60aa7309c798cee867b891c6c781",
-          "/photos/australia-20260317-003/2200.webp": "3d394530c83e1cd12597b57a458018b33975f172f16103feb6c8c211435efede"
+          "/photos/australia-20260317-003/2200.webp": "3d394530c83e1cd12597b57a458018b33975f172f16103feb6c8c211435efede",
+          "/photos/australia-20260317-003/3200.avif": "9bd6a350b6e37687a240c14068987e548160c3e38f70fce2533aafbf70224c2a",
+          "/photos/australia-20260317-003/3200.webp": "b5ad02597869d42eee4e96e0aac528a2578b76db01f064354e4c1f648301f06e"
         }
       },
       "people": "strangers"
@@ -33719,6 +34030,22 @@
       "legs": []
     },
     {
+      "id": "prague",
+      "name": "Prague, Czech Republic",
+      "sequence": 3,
+      "start": "2025-01-31",
+      "end": "2025-02-02",
+      "nights": 2,
+      "tz": "Europe/Prague",
+      "centroid": {
+        "lat": 50.09,
+        "lon": 14.41,
+        "confidence": "area",
+        "source": "trip-centroid"
+      },
+      "legs": []
+    },
+    {
       "id": "jerusalem",
       "name": "Jerusalem via Tel Aviv, Israel",
       "sequence": 4,
@@ -34305,6 +34632,8 @@
       "rule": "the photos the site shows: curation candidate, keep or flagship; people not friends-uncleared; wrong_version absent or false (site/src/lib/content.ts)",
       "photos": [
         "brussels-20250124-001",
+        "brussels-20250125-001",
+        "prague-20250201-001",
         "vienna-20250203-001",
         "jerusalem-20250207-001",
         "jerusalem-20250207-002",
@@ -34568,7 +34897,7 @@
         "australia-20260319-001",
         "australia-20260319-002"
       ],
-      "frames": 261,
+      "frames": 263,
       "same_frame": [
         [
           "wyoming-20250809-001",
@@ -34580,7 +34909,7 @@
         ]
       ],
       "by_curation": {
-        "candidate": 263,
+        "candidate": 265,
         "keep": 0,
         "flagship": 0
       },
@@ -34606,6 +34935,8 @@
       ],
       "photos_not_segmented": [
         "brussels-20250124-001",
+        "brussels-20250125-001",
+        "prague-20250201-001",
         "vienna-20250203-001",
         "jerusalem-20250207-001",
         "jerusalem-20250207-002",
@@ -34858,9 +35189,11 @@
       ],
       "coverage": {
         "counted": 13,
-        "of": 263,
+        "of": 265,
         "missing": [
           "brussels-20250124-001",
+          "brussels-20250125-001",
+          "prague-20250201-001",
           "vienna-20250203-001",
           "jerusalem-20250207-001",
           "jerusalem-20250207-002",
@@ -35194,12 +35527,14 @@
       "entries": [
         {
           "id": "frames",
-          "value": 261,
+          "value": 263,
           "unit": "frames",
           "op": "count",
           "source": "exif",
           "inputs": [
             "brussels-20250124-001",
+            "brussels-20250125-001",
+            "prague-20250201-001",
             "vienna-20250203-001",
             "jerusalem-20250207-001",
             "jerusalem-20250207-002",
@@ -35462,8 +35797,8 @@
             "australia-20260319-002"
           ],
           "coverage": {
-            "counted": 261,
-            "of": 261,
+            "counted": 263,
+            "of": 263,
             "missing": []
           }
         },
@@ -35478,8 +35813,8 @@
             "hallstatt-apr-20250427-001"
           ],
           "coverage": {
-            "counted": 227,
-            "of": 261,
+            "counted": 229,
+            "of": 263,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
@@ -35528,8 +35863,8 @@
             "jerusalem-20250207-009"
           ],
           "coverage": {
-            "counted": 222,
-            "of": 261,
+            "counted": 224,
+            "of": 263,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
@@ -35584,9 +35919,11 @@
           ],
           "coverage": {
             "counted": 60,
-            "of": 261,
+            "of": 263,
             "missing": [
               "brussels-20250124-001",
+              "brussels-20250125-001",
+              "prague-20250201-001",
               "vienna-20250203-001",
               "jerusalem-20250207-001",
               "jerusalem-20250207-002",
@@ -35796,8 +36133,8 @@
           "id": "shutter-open",
           "reason": "exposure-missing",
           "coverage": {
-            "counted": 227,
-            "of": 261,
+            "counted": 229,
+            "of": 263,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
@@ -36635,6 +36972,22 @@
           "frame": "brussels-20250124-001",
           "photos": [
             "brussels-20250124-001"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "brussels-20250125-001",
+          "frame": "brussels-20250125-001",
+          "photos": [
+            "brussels-20250125-001"
+          ],
+          "reason": "correction_source none"
+        },
+        {
+          "id": "prague-20250201-001",
+          "frame": "prague-20250201-001",
+          "photos": [
+            "prague-20250201-001"
           ],
           "reason": "correction_source none"
         },
@@ -38242,13 +38595,15 @@
         }
       ],
       "excluded_by_reason": {
-        "correction_source none": 203
+        "correction_source none": 205
       },
       "coverage": {
         "counted": 60,
-        "of": 263,
+        "of": 265,
         "missing": [
           "brussels-20250124-001",
+          "brussels-20250125-001",
+          "prague-20250201-001",
           "vienna-20250203-001",
           "jerusalem-20250207-001",
           "jerusalem-20250207-002",
@@ -38485,7 +38840,7 @@
           0
         ],
         "exposures": 60,
-        "photos_left_off": 203
+        "photos_left_off": 205
       },
       "focal_35mm": {
         "unit": "mm, 35 mm equivalent",
@@ -38537,7 +38892,7 @@
           },
           {
             "mm": 27.0,
-            "frames": 11,
+            "frames": 12,
             "inputs": [
               "abisko-20250321-007",
               "abisko-20250321-011",
@@ -38549,6 +38904,7 @@
               "athens-meteora-20250504-005",
               "jerusalem-20250207-008",
               "mallorca-20250406-006",
+              "prague-20250201-001",
               "vienna-20250203-001"
             ]
           },
@@ -38745,8 +39101,9 @@
           },
           {
             "mm": 57.0,
-            "frames": 1,
+            "frames": 2,
             "inputs": [
+              "brussels-20250125-001",
               "florence-20250215-007"
             ]
           },
@@ -39001,8 +39358,8 @@
           }
         ],
         "coverage": {
-          "counted": 226,
-          "of": 261,
+          "counted": 228,
+          "of": 263,
           "missing": [
             "hallstatt-feb-20250225-001",
             "abisko-20250320-004",
@@ -39047,7 +39404,7 @@
         "values": [
           {
             "lens": "18.0-300.0 mm f/3.5-5.6",
-            "frames": 66,
+            "frames": 68,
             "inputs": [
               "abisko-20250321-007",
               "abisko-20250321-008",
@@ -39068,6 +39425,7 @@
               "athens-meteora-20250504-006",
               "athens-meteora-20250504-007",
               "brussels-20250124-001",
+              "brussels-20250125-001",
               "florence-20250215-001",
               "florence-20250215-002",
               "florence-20250215-003",
@@ -39112,6 +39470,7 @@
               "mallorca-20250406-008",
               "mallorca-20250406-009",
               "mallorca-20250406-011",
+              "prague-20250201-001",
               "rome-first-20250413-004",
               "rome-first-20250413-008",
               "vienna-20250203-001"
@@ -39287,8 +39646,8 @@
           }
         ],
         "coverage": {
-          "counted": 174,
-          "of": 261,
+          "counted": 176,
+          "of": 263,
           "missing": [
             "hallstatt-feb-20250225-001",
             "barcelona-20250308-001",
