@@ -1,0 +1,113 @@
+---
+// The fire at the ranch (Wyoming room, study): the stone fire ring as a pen drawing that draws itself and then
+// burns. Markup and styles only; `mount(el)` in _wyoming-fire.ts does the rest, and its header says how. The
+// strokes are pipeline/wyoming_fire.py's.
+//
+// A band at the full width of its container (the room's photo column) and BAND_VH of the viewport's height. It
+// paints no ground: both canvases are transparent on the page's ground, which is meant to go from the day's pale at
+// the band's top to the dusk at its foot (the drawing stands in the lower part, in a pale ink, so it wants dusk
+// under it; the sparks go out before the pale). The words stand at the band's left, beside the ring.
+//
+// Drop it into the room's `sparks` slot and mount it:
+//   import { mount } from '../../lab/_wyoming-fire'; mount(document.querySelector('[data-fire]'))
+import { BAND_VH, WORDS_W, FIRE_PEN, windSentence } from './_wyoming-fire';
+
+interface Props {
+  /** the line under the prompt (a draft for Jack unless `draft` is false); default: the wind sentence */
+  caption?: string;
+  draft?: boolean;
+  id?: string;
+  /** the band's height in vh */
+  vh?: number;
+}
+const { caption = windSentence(), draft = true, id, vh = BAND_VH } = Astro.props;
+const vars = `--fire-h:${vh}vh;--fire-words:${WORDS_W}px;--fire-bone:${FIRE_PEN.bone};--fire-ink:${FIRE_PEN.fire}`;
+---
+
+<figure class="fire" data-fire="idle" id={id} style={vars}>
+  <div
+    class="fire__stage"
+    data-fire-stage
+    role="img"
+    aria-label="A pen drawing in pale ink of the fire ring at the ranch at dusk: a ring of river stones mortared round an inner wall of blocks, split logs burning in it with the branding iron resting in the coals and its coiled handle over the rim, two heavy slab benches on log rounds behind, tall trunks with a string of small lights swagged between them, and the pale dust of the ground. The flames move, and sparks rise from them and drift away on the wind."
+  >
+    <canvas class="fire__sheet" data-fire-sheet aria-hidden="true"></canvas>
+    <canvas class="fire__live" data-fire-live aria-hidden="true"></canvas>
+  </div>
+  <div class="fire__words" data-announce>
+    <p class="fire__call">Click the fire</p>
+    {
+      caption && (
+        <p class="fire__line">
+          {draft && <span class="fire__draft">Draft text, not yet approved by Jack</span>}
+          {caption}
+        </p>
+      )
+    }
+  </div>
+</figure>
+
+<style>
+  .fire {
+    position: relative;
+    margin: 0;
+    color: var(--fire-bone);
+    /* no background: the band is transparent on its page's ground */
+  }
+  .fire__stage {
+    position: relative;
+    width: 100%;
+    height: var(--fire-h, 92vh);
+    min-height: 560px;
+    touch-action: pan-y;
+  }
+  .fire__stage[data-hot='1'] {
+    cursor: pointer;
+  }
+  .fire__sheet,
+  .fire__live {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: block;
+    pointer-events: none;
+  }
+  .fire__words {
+    position: absolute;
+    left: 0;
+    bottom: calc(var(--fire-sheet-h, 60vh) * 0.3);
+    width: calc(var(--fire-words) - 28px);
+  }
+  .fire__call {
+    margin: 0 0 12px;
+    font: 400 34px/1.1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: 0.005em;
+  }
+  .fire__line {
+    margin: 0;
+    font: 400 15px/1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  .fire__draft {
+    display: inline-block;
+    margin: 0 10px 6px 0;
+    padding: 2px 7px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+    font: 11.5px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  @media (max-width: 959px) {
+    .fire__stage {
+      height: auto;
+      min-height: 0;
+      aspect-ratio: 1040 / 760;
+    }
+    .fire__words {
+      position: static;
+      width: auto;
+      padding-top: 12px;
+    }
+    .fire__call {
+      display: none; /* phones get the still drawing: there is nothing to click */
+    }
+  }
+</style>

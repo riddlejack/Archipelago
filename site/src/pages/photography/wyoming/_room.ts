@@ -9,7 +9,7 @@
 //   range        directly under the opener
 //   cast         in #water, directly above the fishing row
 //   caterpillar  directly above the caterpillar photograph (holds the first version's caterpillar strip, the toy)
-//   sparks       between #water and #fire, inside the change of ground
+//   sparks       the first thing in #fire, on the dusk ground: the fire ring, drawn (lab/_wyoming-fire.ts)
 //   horse        the last part: the cut-out on black, with the frame it was cut from behind a toggle (_Horse.astro)
 import { visitDates, type RoomConfig, type RoomItem, type RoomSection } from '../../../components/room/room';
 import { content, type Photo, type Trip } from '../../../lib/content';
@@ -150,6 +150,7 @@ const WATER: RoomItem[] = [
 ];
 
 const FIRE: RoomItem[] = [
+  slot(SLOTS.sparks), // the fire ring, drawn; on the dusk ground, above the evening's photographs
   row('DSC_8480', 'DSC_8483'),
   row('DSC_8487', 'DSC_8490'),
   row('IMG_2384', 'IMG_2405'),
@@ -169,6 +170,8 @@ const HORSE_PART: RoomItem[] = [
 export { DAY_GROUND };
 const HORSE_BLACK: Oklch = { l: 0.07, c: 0.008, h: 276 }; // rgb(1 1 3), the cut-out's corners
 const CHANGE_VH = 50;
+/** The change into the dusk is shorter: the drawn fire follows it and has the next screen to itself. */
+const FIRE_CHANGE_VH = 36;
 
 /** The parts in order: anchor id, ground, rows. */
 export function wyomingLayout(): RoomSection[] {
@@ -176,7 +179,7 @@ export function wyomingLayout(): RoomSection[] {
     { id: 'opener', ground: 'light', items: OPENING },
     { id: 'ride', ground: 'light', items: RIDE },
     { id: 'water', ground: 'light', items: WATER },
-    { id: 'fire', ground: 'dark', gap: { vh: CHANGE_VH, slot: SLOTS.sparks }, items: FIRE },
+    { id: 'fire', ground: 'dark', gap: { vh: FIRE_CHANGE_VH }, items: FIRE },
     { id: 'horse', ground: 'dark', groundColor: HORSE_BLACK, gap: { vh: CHANGE_VH }, items: HORSE_PART },
   ];
 }

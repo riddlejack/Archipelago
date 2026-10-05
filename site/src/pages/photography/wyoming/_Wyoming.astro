@@ -12,6 +12,7 @@
 // version's caterpillar strip (lab/_wyoming-caterpillar.ts), without its title.
 import Room from '../../../components/room/Room.astro';
 import { groundPalette } from '../../../components/room/room';
+import WyomingFire from '../../lab/_WyomingFire.astro';
 import WyomingRangePen from '../../lab/_WyomingRangePen.astro';
 import Horse from './_Horse.astro';
 import Rail from './_Rail.astro';
@@ -50,7 +51,9 @@ const times = Object.fromEntries(
       </div>
       <div slot={SLOTS.cast} class="wy-slot" data-slot={SLOTS.cast}></div>
       <div slot={SLOTS.caterpillar} class="wy-slot wy-catstrip" data-slot={SLOTS.caterpillar}></div>
-      <div slot={SLOTS.sparks} class="wy-slot" data-slot={SLOTS.sparks}></div>
+      <div slot={SLOTS.sparks} class="wy-slot wy-fire" data-slot={SLOTS.sparks}>
+        <WyomingFire id="fire-scene" vh={72} />
+      </div>
       <Horse slot={SLOTS.horse} id="horse-cell" />
       <Rail slot="instrument" />
     </Room>
@@ -58,10 +61,13 @@ const times = Object.fromEntries(
     <script>
       import { mountWyoming } from './_page';
       import { mount as mountRangePen } from '../../lab/_wyoming-range-pen';
+      import { mount as mountFire } from '../../lab/_wyoming-fire';
       const start = () => {
         mountWyoming();
         const pen = document.querySelector<HTMLElement>('#range-pen');
         if (pen) mountRangePen(pen);
+        const fire = document.querySelector<HTMLElement>('#fire-scene');
+        if (fire) mountFire(fire);
       };
       if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start, { once: true });
       else start();
@@ -135,6 +141,10 @@ const times = Object.fromEntries(
     }
   }
   /* The range, drawn (a study): on the column's edges, a little air above and below it. */
+  /* The fire, drawn: on the column's edges, the first thing on the dusk ground. */
+  .room[data-room='wyoming'] .wy-fire {
+    margin: 0 24px;
+  }
   .room[data-room='wyoming'] .wy-range {
     margin: 28px 24px 20px;
     color: var(--ink);
