@@ -23,17 +23,14 @@ import { buildMode } from '../../../lib/content';
 import { PHOTO, SLOTS } from './_room';
 
 const local = buildMode(process.env.PUBLISH) === 'local';
-const LINES = [
-  'These are the 68 frames I took standing in the lake, a quarter of a second each.',
-  'Here they average by themselves, the way I stacked them, and the water goes to glass.',
-];
+const LINES = ['I took them standing in the lake, a quarter of a second each. Averaged, the way I stacked them, the water goes to glass.'];
 /** where the scene is the still photograph, the second line would promise what does not happen: this one is true */
 const STILL_LINE = 'Here they are averaged, the way I stacked them. The water has gone to glass.';
 ---
 
 <div class="hp-slot hp-hold" data-slot={SLOTS.holdStill} data-hold style={`--hp-ar:${(STILL.w / STILL.h).toFixed(5)}`}>
   <div class="hp-hold__pin" data-hold-pin data-room-photo={PHOTO.stack}>
-    <HighPlacesStill beside lines={local ? LINES : []} stillLine={local ? STILL_LINE : undefined} draft={local} />
+    <HighPlacesStill beside name="Sixty-eight frames" lines={local ? LINES : []} stillLine={local ? STILL_LINE : undefined} draft={local} />
   </div>
   {/* the stage where it rests at the band's foot: the water mirrors the scene from here (lab/_high-places-water.ts,
       from the scene's own record, _still-mirror.json) */}

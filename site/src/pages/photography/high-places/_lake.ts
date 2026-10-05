@@ -44,10 +44,15 @@ import stillMirror from './_still-mirror.json';
 const ROOM = 'high-places';
 /** the picture grows from the opener's place to the whole window over this share of a screen of scroll */
 const GROW = 0.55;
-/** The stack builds by itself (lab/_high-places-still.ts, `auto`); the scroll only hurries it. From FLOOR_FROM of a
- *  screen into the band to FLOOR_END of a screen before the stage starts to leave, the build is at least as far along
- *  as the scroll is, so the stage always leaves as the finished photograph (Jack, October 5, 2026). */
-const FLOOR_FROM = 0.7;
+/** The stack builds by itself (lab/_high-places-still.ts, `auto`). Jack, October 5, 2026: a quick scroll must not rush the visitor past it; a scroll holds the page a moment while it plays. So: once the scene has the window (LOCK of a screen past that), wheel scrolling further
+ *  down is held until the build is done; each held push hurries the build (three times its pace, so about 1.2 s at
+ *  the least and 4 s left alone). Never longer than LOCK_MAX_MS, and not at all until the scene's files are in.
+ *  Scrolling by other means is not held: for that, over the last of the band (from FLOOR_SPAN + FLOOR_END of a screen
+ *  before the stage starts to leave) the build is at least as far along as the scroll, so the stage always leaves as
+ *  the finished photograph. */
+const LOCK = 0.03;
+const LOCK_MAX_MS = 4500;
+const FLOOR_SPAN = 0.28;
 const FLOOR_END = 0.12;
 /** reduced motion: the finished photograph comes in over the opener over this share of a screen */
 const FADE_IN = 0.12;
@@ -324,7 +329,7 @@ function start(hosts: LayerHosts) {
         edge = O.x + (F.x - O.x) * e;
         put(stage, 'transform', 'transform', `translate3d(${(edge - F.x).toFixed(2)}px,${(ry - F.y).toFixed(2)}px,0) scale(${(w / F.w).toFixed(5)})`);
       }
-      still?.floor((yy - FLOOR_FROM * vh) / Math.max(1, pinEnd - bandTop - (FLOOR_FROM + FLOOR_END) * vh));
+      still?.floor((y - (pinEnd - (FLOOR_SPAN + FLOOR_END) * vh)) / (FLOOR_SPAN * vh));
     } else put(frameEl, 'opacity', 'opacity', num(smooth(yy / (FADE_IN * vh))));
 
     // the rail: its lines away while the scene has the window, back as one piece once its foot has left
@@ -441,6 +446,30 @@ function start(hosts: LayerHosts) {
     window.setTimeout(mountScene, 2500);
   }
 
+  // the hold while the stack builds (see LOCK)
+  let lockedSince = 0;
+  let holdAt = 0;
+  window.addEventListener(
+    'wheel',
+    (e) => {
+      if (mode !== 'live' || !still || e.deltaY <= 0 || e.ctrlKey || still.done() || !still.ready()) return;
+      const y = window.scrollY;
+      const at = whole + LOCK * vh;
+      if (y >= pinEnd || y + e.deltaY <= at) return;
+      const now = performance.now();
+      if (!lockedSince) {
+        lockedSince = now;
+        holdAt = Math.max(at, y);
+      }
+      if (now - lockedSince > LOCK_MAX_MS) return;
+      // (Chrome lets a wheel event be cancelled only if the first of its gesture was: where it cannot be, the page
+      // is put back)
+      if (e.cancelable) e.preventDefault();
+      if (y !== holdAt) window.scrollTo(0, holdAt);
+      still.hurry();
+    },
+    { passive: false },
+  );
   window.addEventListener('resize', relayout, { passive: true });
   window.addEventListener('load', relayout);
   wide.addEventListener('change', relayout);

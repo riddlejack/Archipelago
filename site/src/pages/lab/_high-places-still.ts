@@ -73,7 +73,13 @@ const FINAL_TO = 6.4; // ...and is whole here: seven seconds after the last move
 const TITLE_FROM = 5.0;
 const TITLE_TO = 6.2;
 const RELEASE = 0.5; // the ripples come back in this long
-const LEAD = 1.0; // `auto`: seconds of ripples alone before the average starts
+const LEAD = 0.4; // `auto`: seconds of ripples alone before the average starts
+// `auto`: the whole build in this long, and quick at its start (Jack, October 5, 2026, asked for the opening frames to go by faster): the build's place is the clock's share
+// to this power, so the first stops take about 0.3 s each and the finished photograph still eases in over a second
+const AUTO_S = 3.6;
+const AUTO_POW = 0.75;
+const HURRY = 3; // `auto`: how much faster the clock runs while the page says the visitor is pushing on...
+const HURRY_S = 0.15; // ...for this long after each push
 const HELD = 0.5; // the share of the scene that must be on screen before stillness counts
 const FEATHER_ROWS = 28; // rows at the top of the band (land, the same in every frame) where the canvas fades in
 // The finished photograph is never at opacity 0 once it has loaded: Chrome does not draw a fully transparent
@@ -153,6 +159,10 @@ export interface StillHandle {
   glass(on: boolean): void;
   /** `auto` only: the build is at least this far along (0 to 1; 1 is the finished photograph, at once and for good). */
   floor(x: number): void;
+  /** `auto` only: the visitor is pushing on (a scroll the page is holding back): the clock runs faster for a moment. */
+  hurry(): void;
+  /** `auto` only: everything the build needs is loaded and it is running or has run. */
+  ready(): boolean;
   /** `auto` only: the build has reached the finished photograph (it does not leave it again). */
   done(): boolean;
 }
@@ -527,6 +537,7 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
   let played = -LEAD;
   let floorB = 0;
   let done = false;
+  let hurryUntil = 0;
   const finish = (now: number) => {
     done = true;
     hold = true;
@@ -623,9 +634,9 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
       b = Math.min(FINAL_TO, now - buildStart);
     } else if (auto) {
       // by itself once the frames and the means are in hand; the page's floor only ever moves it on
-      if (started && now >= readyAt) played += dt;
-      played = Math.max(played, floorB * FINAL_TO);
-      b = clamp01(played / FINAL_TO) * FINAL_TO;
+      if (started && now >= readyAt) played += dt * (now < hurryUntil ? HURRY : 1);
+      played = Math.max(played, AUTO_S * Math.pow(floorB, 1 / AUTO_POW));
+      b = Math.pow(clamp01(played / AUTO_S), AUTO_POW) * FINAL_TO;
       if (b >= FINAL_TO) finish(now);
     } else {
       b = 0;
@@ -907,6 +918,10 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
       floorB = clamp01(x);
       if (auto && !done) wake();
     },
+    hurry() {
+      hurryUntil = performance.now() / 1000 + HURRY_S;
+    },
+    ready: () => done || (started && performance.now() / 1000 >= readyAt),
     done: () => done,
     state() {
       return {
