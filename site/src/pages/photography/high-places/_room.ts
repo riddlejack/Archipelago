@@ -117,9 +117,9 @@ const LAKE: Item[] = [
 // February's frames with water in them, on the same water as the dawn (Jack's split, October 5, 2026; the three warm
 // frames are with the alpenglow, in SUNSET)
 const FEBRUARY: Item[] = [
-  row(PHOTO.jack, PHOTO.shoreline),
-  row(PHOTO.basin, PHOTO.dusk),
-  row(PHOTO.houses, PHOTO.boat, PHOTO.platform, PHOTO.group),
+  row(PHOTO.shoreline, PHOTO.basin),
+  row(PHOTO.dusk, PHOTO.houses),
+  row(PHOTO.boat, PHOTO.platform, PHOTO.group),
 ];
 
 const METEORA: Item[] = [
@@ -146,7 +146,10 @@ const AFTERNOON: Item[] = [
 ];
 
 // the sun going down: February's warm frames, then the alpenglow on the wall (27 April, 19:51), last
-const SUNSET: Item[] = [row(PHOTO.cliff, PHOTO.restaurant, PHOTO.slope), full(PHOTO.alpenglow)];
+// (the Fuji frame of Jack with his camera is taken from the alpenglow's own spot, and shows the white house of the lit
+// cliff under the same wall: it stands beside that frame, not up on the water. October 5, 2026, after his fourth
+// message; to undo, put PHOTO.jack back in FEBRUARY's first row and PHOTO.cliff in the row below here)
+const SUNSET: Item[] = [row(PHOTO.jack, PHOTO.cliff), row(PHOTO.restaurant, PHOTO.slope), full(PHOTO.alpenglow)];
 
 const CLIMB: Item[] = [
   slot(SLOTS.climb),

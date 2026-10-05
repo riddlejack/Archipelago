@@ -98,6 +98,9 @@ const SECTION_IN = 0.18;
  *  goes out of it over HEAD_TOP px */
 const SKY_UNDER = 220;
 const HEAD_TOP = 560;
+/** the sun's height given to #sunset's warm February frames, and where it stands as the alpenglow photograph leaves */
+const WARM_GEO = 7;
+const PINK_GEO = 0.3;
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (x: number) => {
@@ -456,18 +459,28 @@ function start(hosts: LayerHosts) {
     for (const el of sun === eve ? [...eve.children] : [...eve.children, ...sun.children]) {
       const ids = [...(el.matches('[data-photo]') ? [el] : el.querySelectorAll('[data-photo]'))].map((p) => (p as HTMLElement).dataset.photo ?? '');
       const times = ids.map((id) => TIME.get(id)).filter((t): t is number => t !== undefined);
-      if (!times.length || el.closest('[data-eve-call]')) continue;
+      if (el.closest('[data-eve-call]') || !ids.length) continue;
       const r = el.getBoundingClientRect();
+      // (#sunset's warm frames are February's: on this sky they are given the low gold sun of the evening, drawn)
+      if (!times.length && sun !== eve && r.top + y >= sunTop) times.push(msAtGeo(WARM_GEO));
+      if (!times.length) continue;
       const ms = times.reduce((a, b) => a + b, 0) / times.length;
       if (r.top + y < sunTop) heldMs = Math.max(heldMs, ms);
       rows.push([r.top + y + r.height / 2, ms]);
     }
     if (sun !== eve) rows.push([sunTop + 0.2 * vh, heldMs]);
+    // the last light holds while the alpenglow photograph is in the window: the sun is on the horizon as its foot
+    // reaches the window's middle, and only then does the page look up into the dusk
+    const lastEl = sun !== eve ? [...sun.querySelectorAll<HTMLElement>('[data-photo]')].pop() : null;
+    // (a third of a screen past its foot: the photograph has all but left before the pink starts to go)
+    const lastFoot = lastEl ? lastEl.getBoundingClientRect().bottom + y + 0.35 * vh : 0;
+    if (lastFoot) rows.push([lastFoot, msAtGeo(PINK_GEO)]);
     rows.sort((a, b) => a[0] - b[0]);
     // (a later row is never earlier than the one above it)
     for (let i = 1; i < rows.length; i++) rows[i][1] = Math.max(rows[i][1], rows[i - 1][1]);
     enterY = bandTop - vh / 2;
     lastRowY = rows.length ? rows[rows.length - 1][0] : top;
+    if (lastFoot) lastRowY = Math.max(lastRowY, lastFoot);
     keys = [[top + vh / 2, FIRST_MS], ...rows.filter((r) => r[0] > top + vh / 2 && r[0] < enterY), [enterY, msAtGeo(DUSK.startGeo)]];
     for (let i = 1; i < keys.length; i++) keys[i][1] = Math.max(keys[i][1], keys[i - 1][1]);
     if (keys.length > 1 && lastRowY >= enterY) lastRowY = keys[keys.length - 2][0];
