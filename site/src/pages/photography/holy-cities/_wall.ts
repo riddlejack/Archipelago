@@ -67,22 +67,32 @@
 //   at the section's foot the stone pales into the day ground.
 //
 // HOW IT IS DRAWN
-//   One hidden WebGL2 canvas draws the stone a region at a time and hands each region to a plain 2D canvas on the
-//   page: a quick pass for the whole window at one canvas pixel to a CSS pixel while anything is changing, and, once
-//   the picture has been still for SETTLE_MS, a sharp pass at the screen's own pixels in strips of at most 2.5
-//   megapixels each (four at 2000×1200 on a 2x screen), so joints, arrises, slits and cavities are sharp at 2x. The
-//   dust is a second, transparent WebGL canvas (at most 2.5 megapixels); the plants are SVG. A frame in which nothing
-//   has changed costs the dust and the plants only.
+//   The stone does not change while the page scrolls except by moving: its light changes only with the photograph in
+//   view (the sun's minute). So its shader (a height field with a shadow march; dear) never runs for a frame of a
+//   scroll. One WebGL2 canvas at the screen's own pixels:
+//   - paints the lit stone once per sun into a sheet (a texture: the window, the length of the walk to its right,
+//     and what the passage's zoom shows beyond the window's edges; 25 megapixels at 2000×1200 on a 2x screen), a
+//     few rows a frame, before the Wall is on screen; a new sun's sheet is painted the same way while the old one
+//     is shown and then takes over from it over FADE_S;
+//   - draws every frame from that sheet: on the Wall's rows a texel to a pixel, so the stone is as sharp moving as
+//     at rest; in the door passage through the passage's zoom, with the dark interior, the door, the glare and each
+//     stone's own exposure worked out round it. The pointer's pool, the calm beside the photographs' rows and the
+//     wash at the section's foot are arithmetic on the sheet's texel;
+//   - in the door passage, once the picture has been still for SETTLE_MS, draws it with the stone's own shader in
+//     strips of at most 2.5 megapixels, a strip a frame, and shows that when whole (the passage's zoom is not the
+//     sheet's scale, so at rest it is drawn as it always was).
+//   The dust is a second, transparent WebGL canvas (at most 2.5 megapixels); the plants are SVG. A frame in which
+//   nothing has changed costs the dust and the plants only.
 //
 // HOUSE RULES KEPT
 //   The passage's progress is the page's (scroll decides it; the same picture arriving from above or below); the dust
 //   and the plants run on the scene's own clock. Idle when the page says it is out of view or the tab is hidden.
-//   governor.ts tiers: 0 full, 1 to 3 the quick pass only, at smaller buffers, 4 the still frame. Reduced motion: the
+//   governor.ts tiers: 0 full, 1 to 3 the canvas and its sheet at smaller buffers, 4 the still frame. Reduced motion: the
 //   still frame (the dust where it hangs, the plants at rest); the page's place still decides the picture.
 //   Debug: ?p=0..1 pins the passage, ?descent=0..1 the view's place on the Wall, ?t=<seconds> the clock (no loop),
-//   ?photo=<id> the sun, ?tier=0..4 the governor's tier, ?wall=quick keeps the quick pass only.
+//   ?photo=<id> the sun, ?tier=0..4 the governor's tier, ?wall=quick draws at the middle tiers' px (a canvas pixel to two of a 2x screen's).
 import { governor } from '../../../components/room/governor';
-import { VERT, STONE_FRAG, MOTE_VERT, MOTE_FRAG } from './_wall-glsl';
+import { VERT, STONE_FRAG, COMP_FRAG, MOTE_VERT, MOTE_FRAG } from './_wall-glsl';
 import type { LightContext, LightHandle } from './_light';
 import { announce } from './_titles';
 import texAUrl from './_wall-stone-a.webp?url';
@@ -124,14 +134,22 @@ const WASH = 0.75;
 
 const BUDGET_PX = 2.5e6;
 const SETTLE_MS = 140;
+/** The passage's progress from which the picture is the Wall alone, every stone out of the glare (the shader's own numbers). */
+const P_SHEET = 0.88;
+/** The most a sheet of lit stone may hold, px (25.1 million at 2000×1200 on a 2x screen); a larger window's is coarser than its screen. */
+const SHEET_PX = 26e6;
 /**
- * While the page moves the stone is drawn again at most this often (ms): the quick pass is a whole window of the
- * stone's shader, and at sixty a second it kept the graphics card busy for the whole of every frame of a scroll
- * through the Wall (trace.mjs, y 10600 to 17400: GPU busy 2917 ms of 2893). The page and its photographs still move
- * at the screen's rate; what follows them at thirty a second is the stone's slow walk sideways and its calm beside
- * the rows. At rest nothing differs: the last place is always drawn, and then the sharp pass.
+ * How much of a sheet is painted in a frame, px of the stone's shader: while the page moves, at rest, and with a
+ * stale sheet on screen (a new window size). On Jack's M5 Pro, with six other headless Chromes drawing, a megapixel
+ * of that shader was about 13 ms of the card (the old quick pass: 2.4 megapixels thirty times a second kept it
+ * busy 2,950 ms of 3,150). So a whole sheet is about a third of a second of the card: 81 frames of a scroll at 4 ms
+ * each, or 25 frames at rest.
  */
-const QUICK_MS = 30;
+const BAKE_MOVING = 0.3e6;
+const BAKE_REST = 1.0e6;
+const BAKE_FAST = 2.5e6;
+/** A new sun's sheet takes over from the old one in this long, seconds. */
+const FADE_S = 1.1;
 const TIER_SCALE = [1, 0.86, 0.72, 0.6, 1];
 const RAD = Math.PI / 180;
 
@@ -199,7 +217,7 @@ export interface WallHandle {
   /** Draw once now (after a layout change). */
   render: () => void;
   /** Numbers for checks. */
-  state: () => { megapixels: number[]; pxPerCss: number; sharp: boolean; sun: [number, number, number]; tier: number; still: boolean; photo: string; p: number; top: number };
+  state: () => { megapixels: number[]; pxPerCss: number; sharp: boolean; rest?: boolean; painting?: boolean; fade?: number; sun: [number, number, number]; tier: number; still: boolean; photo: string; p: number; top: number };
   destroy: () => void;
 }
 
@@ -207,6 +225,32 @@ export interface WallHandle {
 export function wallSunVector(sun: WallSun): [number, number, number] {
   const ch = Math.cos(sun.altitude * RAD);
   return [ch * Math.cos((sun.azimuth - (WALL_FACE_BEARING - 90)) * RAD), Math.sin(sun.altitude * RAD), ch * Math.cos((sun.azimuth - WALL_FACE_BEARING) * RAD)];
+}
+
+/** A sheet of lit stone: the texture, its frame on the Wall, the sun it was painted for, how far the painting has got. */
+interface Sheet {
+  tex: WebGLTexture;
+  fbo: WebGLFramebuffer;
+  id: number;
+  w: number;
+  h: number;
+  /** its px per CSS px */
+  px: number;
+  /** CSS px per metre, and metres above the pavement at the row the window's top edge lies on */
+  scale: number;
+  top: number;
+  /** CSS px from its left edge to the Wall's X = 0, and from its top edge to the window's */
+  ox: number;
+  mT: number;
+  /** the layout and the sun it is for */
+  lk: string;
+  sk: string;
+  sun: [number, number, number];
+  /** rows painted so far */
+  row: number;
+  courses: Float32Array;
+  texM: number;
+  texLod: number;
 }
 
 function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram | null {
@@ -226,6 +270,7 @@ function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgr
   const p = gl.createProgram()!;
   gl.attachShader(p, v);
   gl.attachShader(p, f);
+  gl.bindAttribLocation(p, 0, vs.includes('in vec2 a;') ? 'a' : 'm');
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
     console.error('wall: link', gl.getProgramInfoLog(p));
@@ -381,13 +426,9 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
     host.appendChild(el);
     return el;
   };
-  // the stone: the hidden canvas that draws it, the quick whole-window copy, the sharp strips over it
-  const glc = document.createElement('canvas');
+  // the stone: one canvas, which paints the lit stone into its sheet and shows each frame from it
+  const glc = layer(document.createElement('canvas')) as HTMLCanvasElement;
   const gl = glc.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
-  const quick = layer(document.createElement('canvas')) as HTMLCanvasElement;
-  const quick2d = quick.getContext('2d', { alpha: false });
-  const sharpBox = layer(document.createElement('div')) as HTMLDivElement;
-  sharpBox.style.visibility = 'hidden';
   const svg = layer(document.createElementNS(SVG, 'svg')) as SVGSVGElement;
   svg.style.overflow = 'hidden';
   const dustC = layer(document.createElement('canvas')) as HTMLCanvasElement;
@@ -396,10 +437,11 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
     canvas: null,
     render() {},
     state: () => ({ megapixels: [], pxPerCss: 0, sharp: false, sun: [0, 0, 0], tier: gov.tier, still: true, photo: '', p: 0, top: 0 }),
-    destroy() { for (const el of [quick, sharpBox, svg, dustC]) el.remove(); },
+    destroy() { for (const el of [glc, svg, dustC]) el.remove(); },
   };
   const stoneP = gl ? program(gl, VERT, STONE_FRAG) : null;
-  if (!gl || !quick2d || !stoneP) {
+  const compP = gl ? program(gl, VERT, COMP_FRAG) : null;
+  if (!gl || !stoneP || !compP) {
     // no WebGL2: a plain sunlit stone colour, so the page is never bare
     dead.destroy();
     host.style.background = '#b8a58d';
@@ -408,19 +450,21 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
   const quad = gl.createBuffer()!;
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const aStone = gl.getAttribLocation(stoneP, 'a');
-  gl.enableVertexAttribArray(aStone);
-  gl.vertexAttribPointer(aStone, 2, gl.FLOAT, false, 0, 0);
-  gl.useProgram(stoneP);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   gl.disable(gl.BLEND);
-  const locs = new Map<string, WebGLUniformLocation | null>();
-  const U = (n: string) => {
-    if (!locs.has(n)) locs.set(n, gl.getUniformLocation(stoneP, n));
-    return locs.get(n)!;
+  const uniforms = (prog: WebGLProgram) => {
+    const locs = new Map<string, WebGLUniformLocation | null>();
+    return (n: string) => {
+      if (!locs.has(n)) locs.set(n, gl.getUniformLocation(prog, n));
+      return locs.get(n)!;
+    };
   };
+  const US = uniforms(stoneP), UC = uniforms(compP);
+  const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
 
   // the two textures of fine relief: mid grey (no grain) until each has loaded
-  let stoneKey = '';
+  let loaded = 0;
   const textures = [texAUrl, texBUrl].map((url, unit) => {
     const tex = gl.createTexture()!;
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -440,16 +484,22 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
       loaded++;
-      stoneKey = '';
-      if (still) draw(performance.now());
-      else kick();
+      // (the sheet is painted again with the grain: its key holds how many of the two have come)
+      drawKey = '';
+      if (still && wanted()) draw(performance.now());
+      kick();
+      kickPump();
     };
     img.src = url;
     return tex;
   });
-  let loaded = 0;
-  gl.uniform1i(U('uTexA'), 0);
-  gl.uniform1i(U('uTexB'), 1);
+  gl.useProgram(stoneP);
+  gl.uniform1i(US('uTexA'), 0);
+  gl.uniform1i(US('uTexB'), 1);
+  gl.useProgram(compP);
+  gl.uniform1i(UC('uAtlas'), 2);
+  gl.uniform1i(UC('uAtlasPrev'), 3);
+  gl.uniform1i(UC('uRest'), 4);
 
   // the dust
   const moteP = dgl ? program(dgl, MOTE_VERT, MOTE_FRAG) : null;
@@ -493,19 +543,25 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
 
   const courses = new Float32Array(WALL_COURSES);
   let W = 0, H = 0, pxQ = 1, pxS = 1, dual = false, pxD = 1;
-  let strips: { c: HTMLCanvasElement; ctx: CanvasRenderingContext2D; y0: number; h: number }[] = [];
   let still = false;
   let t = 0; // the scene's own clock, seconds
   let last = 0;
   let raf = 0;
+  let pumpRaf = 0;
   let destroyed = false;
   let changedAt = 0;
-  let sharpNext = -1; // the next strip to draw; -1: none wanted
-  let quickAt = -1e9; // when the stone was last drawn (QUICK_MS), and where the page stood
-  let quickY = -1;
-  let stonePending = false; // the stone's newest place has not been drawn yet
+  let scrolledAt = -1e9;
+  let drawKey = '';
   let everDrawn = false;
-  let sharpShown = false;
+  // the sheets of lit stone: the one shown, the one it is taking over from (a new sun), the one being painted
+  let cur: Sheet | null = null, prev: Sheet | null = null, next: Sheet | null = null;
+  let fade = 1;
+  let sheetIds = 0;
+  // the passage's picture at rest: STONE_FRAG's own, a strip a frame, handed to the page when whole
+  let rest: { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number } | null = null;
+  let restNext = -1; // the next strip to draw; -1: none wanted
+  let restShown = false;
+  let exactNow = false;
   let plantKey = '';
   let plantAt = 0;
   const sunNow: [number, number, number] = [0, 0, 0];
@@ -519,57 +575,196 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
   const tierStill = () => gov.tier >= 4;
   const computeStill = () => reduce.matches || tierStill() || pinT !== null;
 
-  function resize(): boolean {
-    const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight);
+  /** The window's box (the host's; its parent's while the host is put away), and the px the stone is drawn at. */
+  function sizing() {
+    const box = host.clientWidth > 0 && host.clientHeight > 0 ? host : (host.parentElement ?? host);
+    const w = Math.max(1, box.clientWidth), h = Math.max(1, box.clientHeight);
     const dpr = window.devicePixelRatio || 1;
     const tier = Math.min(4, gov.tier);
     const cap = Math.sqrt(BUDGET_PX / (w * h));
-    // the quick pass: a whole number of device pixels to each canvas pixel (2 on a 2x screen at Jack's window), so
-    // the browser's scaling never beats against the stone's grain; lower tiers give that up for speed
+    // the governor's middle tiers: a whole number of device pixels to each canvas pixel (2 on a 2x screen at Jack's
+    // window), so the browser's scaling never beats against the stone's grain, and smaller again tier by tier
     const nq = (dpr <= cap ? dpr : dpr / Math.ceil(dpr / cap - 1e-6)) * TIER_SCALE[tier];
-    // the sharp pass: the screen's own pixels, in strips of at most BUDGET_PX each
+    // otherwise the screen's own pixels
     const wantDual = !quickOnly && (tier === 0 || tier === 4) && dpr > nq * 1.01;
-    const key = `${w},${h},${dpr},${nq},${wantDual}`;
+    return { w, h, dpr, tier, nq, wantDual, px: wantDual ? dpr : nq };
+  }
+
+  function resize(): boolean {
+    const z = sizing();
+    const key = `${z.w},${z.h},${z.dpr},${z.nq},${z.wantDual}`;
     if (key === sizeKey) return false;
     sizeKey = key;
-    W = w;
-    H = h;
-    pxQ = nq;
-    dual = wantDual;
-    pxS = dual ? dpr : nq;
-    quick.width = Math.max(1, Math.round(w * nq));
-    quick.height = Math.max(1, Math.round(h * nq));
-    for (const s of strips) s.c.remove();
-    strips = [];
-    let gw = quick.width, gh = quick.height;
-    if (dual) {
-      const wd = Math.round(w * dpr), hd = Math.round(h * dpr);
-      const n = Math.ceil((wd * hd) / BUDGET_PX);
-      for (let i = 0; i < n; i++) {
-        const y0 = Math.floor((i * hd) / n), y1 = Math.floor(((i + 1) * hd) / n);
-        const c = document.createElement('canvas');
-        c.width = wd;
-        c.height = y1 - y0;
-        c.style.cssText = `position:absolute;left:0;top:${y0 / dpr}px;width:${wd / dpr}px;height:${(y1 - y0) / dpr}px;display:block`;
-        sharpBox.appendChild(c);
-        strips.push({ c, ctx: c.getContext('2d', { alpha: false })!, y0, h: y1 - y0 });
-      }
-      gw = wd;
-      gh = Math.max(...strips.map((s) => s.h));
-    }
-    glc.width = gw;
-    glc.height = gh;
+    W = z.w;
+    H = z.h;
+    pxQ = z.nq;
+    dual = z.wantDual;
+    pxS = z.px;
+    glc.width = Math.max(1, Math.round(W * pxS));
+    glc.height = Math.max(1, Math.round(H * pxS));
+    freeRest();
     if (dgl && moteP) {
-      pxD = Math.min(dpr, Math.sqrt(BUDGET_PX / (w * h))) * TIER_SCALE[tier];
-      dustC.width = Math.max(1, Math.round(w * pxD));
-      dustC.height = Math.max(1, Math.round(h * pxD));
+      pxD = Math.min(z.dpr, Math.sqrt(BUDGET_PX / (W * H))) * TIER_SCALE[z.tier];
+      dustC.width = Math.max(1, Math.round(W * pxD));
+      dustC.height = Math.max(1, Math.round(H * pxD));
     }
-    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    stoneKey = '';
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    drawKey = '';
     plantKey = '';
     return true;
   }
   let sizeKey = '';
+
+  /**
+   * Where the stone lies for a window of w by h drawn at px: the Wall's scale, the height at the window's top, the
+   * courses, the long stone's place and the walk, the door, and the frame of the sheet that holds all of it.
+   */
+  function plan(w: number, h: number, px: number) {
+    const scale = h / WALL_METRES_PER_SCREEN;
+    // the tall course's lower joint lies just under the rail's text; its upper joint is raised above the window
+    const jointY = Math.min(0.78 * h, Math.max(0.5 * h, (opts.textBottom?.() ?? 0.515 * h) + 46));
+    const top = Math.round((WALL_COURSES[TALL_COURSE] + jointY / scale) * scale * px) / (scale * px);
+    const lift = Math.min(3.5, Math.max(WALL_COURSES[TALL_COURSE + 1] - WALL_COURSES[TALL_COURSE], top + 0.14 - WALL_COURSES[TALL_COURSE])) - (WALL_COURSES[TALL_COURSE + 1] - WALL_COURSES[TALL_COURSE]);
+    // the walk along the Wall, never so far that the long stone leaves the rail
+    const anchor = opts.anchorX?.() ?? Math.min(w * 0.3, 340);
+    const walk = Math.max(0, Math.min(WALK * w, anchor + LONG_STONE[1] * scale - (opts.textRight?.() ?? anchor) - 0.2 * scale));
+    const doorX = opts.doorX?.() ?? w * 0.5;
+    // The sheet: the window as it stands before the walk, the walk's length to its right, and round it what the
+    // passage's zoom shows of the Wall beyond the window's edges (the door's own geometry, as the shader has it).
+    let l = 0, r = 0, up = 0, down = 0;
+    const cy = 0.47 * h;
+    for (let i = 0; i <= 144; i++) {
+      const p = (0.72 * i) / 144;
+      const a = Math.pow(clamp01(p / 0.6), 1.6);
+      const dfar = 6.5 * Math.pow(0.0185, a);
+      let open = ss(0.015, 0.4, p);
+      open = open * (0.35 + 0.65 * open);
+      const hx = ((0.8 * 0.62 * open) / dfar) * h, yt = ((0.8 * 1.2) / dfar) * h, yb = ((0.8 * 1.55) / dfar) * h;
+      const zoom = 1.75 - 0.75 * sm(clamp01(p / 0.72));
+      l = Math.max(l, Math.min(doorX, hx) * zoom - doorX);
+      r = Math.max(r, Math.min(w - doorX, hx) * zoom - (w - doorX));
+      up = Math.max(up, Math.min(cy, yt) * zoom - cy);
+      down = Math.max(down, Math.min(h - cy, yb) * zoom - (h - cy));
+    }
+    const PAD = 12;
+    const cssW = l + PAD + w + Math.max(walk, r) + PAD, cssH = up + PAD + h + down + PAD;
+    // its px: the pass's own, unless that is more than a card should be asked to hold
+    const apx = Math.min(px, Math.sqrt(SHEET_PX / (cssW * cssH)), (maxTex - 2) / cssW, (maxTex - 2) / cssH);
+    const anchorR = Math.round(anchor * apx) / apx;
+    const mL = Math.ceil((l + PAD) * apx) / apx, mT = Math.ceil((up + PAD) * apx) / apx;
+    const sw = Math.ceil((mL + w + Math.max(walk, r) + PAD) * apx), sh = Math.ceil((mT + h + down + PAD) * apx);
+    const perM = scale * apx;
+    const texLod = Math.max(0, Math.round(Math.log2(667 / perM)));
+    const lk = [w, h, apx.toFixed(4), loaded, top.toFixed(5), lift.toFixed(3), anchorR, mL, mT, sw, sh].join(',');
+    // (one texel of the grain to one pixel, at the mip level nearest the scale it was made for: the sheet's, and the pass's own)
+    const perS = scale * px;
+    const texLodS = Math.max(0, Math.round(Math.log2(667 / perS)));
+    return { scale, top, lift, anchor, walk, doorX, apx, anchorR, mL, mT, sw, sh, texLod, texM: 1024 / 2 ** texLod / perM, texLodS, texMS: 1024 / 2 ** texLodS / perS, lk };
+  }
+  type Plan = ReturnType<typeof plan>;
+
+  function freeSheet(s: Sheet | null): void {
+    if (!s) return;
+    gl!.deleteFramebuffer(s.fbo);
+    gl!.deleteTexture(s.tex);
+  }
+  function target2d(w: number, h: number, filter: number): { tex: WebGLTexture; fbo: WebGLFramebuffer } | null {
+    const tex = gl!.createTexture()!;
+    gl!.activeTexture(gl!.TEXTURE5);
+    gl!.bindTexture(gl!.TEXTURE_2D, tex);
+    gl!.texStorage2D(gl!.TEXTURE_2D, 1, gl!.RGBA8, w, h);
+    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MIN_FILTER, filter);
+    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MAG_FILTER, filter);
+    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_WRAP_S, gl!.CLAMP_TO_EDGE);
+    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_WRAP_T, gl!.CLAMP_TO_EDGE);
+    const fbo = gl!.createFramebuffer()!;
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, fbo);
+    gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.TEXTURE_2D, tex, 0);
+    const ok = gl!.checkFramebufferStatus(gl!.FRAMEBUFFER) === gl!.FRAMEBUFFER_COMPLETE;
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
+    if (!ok) {
+      gl!.deleteFramebuffer(fbo);
+      gl!.deleteTexture(tex);
+      return null;
+    }
+    return { tex, fbo };
+  }
+  function newSheet(g: Plan, sun: [number, number, number], sk: string): Sheet | null {
+    const made = target2d(g.sw, g.sh, gl!.LINEAR);
+    if (!made) return null;
+    const courses = new Float32Array(WALL_COURSES);
+    for (let i = 0; i < courses.length; i++) courses[i] = WALL_COURSES[i] + (i > TALL_COURSE ? g.lift : 0);
+    return { ...made, id: ++sheetIds, w: g.sw, h: g.sh, px: g.apx, scale: g.scale, top: g.top, ox: g.anchorR + g.mL, mT: g.mT, lk: g.lk, sk, sun, row: 0, courses, texM: g.texM, texLod: g.texLod };
+  }
+  /** Paint the next rows of a sheet: about budget px of the stone's shader. */
+  function paint(s: Sheet, budget: number): void {
+    const rows = Math.min(s.h - s.row, Math.max(4, Math.floor(budget / s.w)));
+    if (rows <= 0) return;
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, s.fbo);
+    gl!.viewport(0, 0, s.w, s.h);
+    gl!.enable(gl!.SCISSOR_TEST);
+    gl!.scissor(0, s.row, s.w, rows);
+    gl!.useProgram(stoneP);
+    gl!.uniform1f(US('uBake'), 1);
+    gl!.uniform1f(US('uFlip'), -1);
+    gl!.uniform2f(US('uVp'), 0, 0);
+    gl!.uniform2f(US('uOrg'), 0, -s.mT * s.px);
+    gl!.uniform1f(US('uPx'), s.px);
+    gl!.uniform2f(US('uView'), W, H);
+    gl!.uniform1f(US('uP'), 1);
+    gl!.uniform1f(US('uTop'), s.top);
+    gl!.uniform1f(US('uScale'), s.scale);
+    gl!.uniform1f(US('uOriginX'), s.ox);
+    gl!.uniform3f(US('uSun'), s.sun[0], s.sun[1], s.sun[2]);
+    gl!.uniform1fv(US('uCourses[0]'), s.courses);
+    gl!.uniform2f(US('uLong'), LONG_STONE[0], LONG_STONE[1]);
+    gl!.uniform2f(US('uTex'), s.texM, s.texLod);
+    gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+    gl!.disable(gl!.SCISSOR_TEST);
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
+    s.row += rows;
+  }
+  /**
+   * Keeps the sheet for this layout and this sun: painted a few rows a frame while another is shown (or nothing of
+   * the Wall is), all at once only when the Wall is on screen with no sheet at all. A new sun's sheet takes over
+   * from the old one over FADE_S; a new layout's replaces it as soon as it is whole (until then the old one is
+   * shown through its own frame, so a window being dragged to a new size costs a texture read a pixel).
+   */
+  function keep(g: Plan, sun: [number, number, number], now: number, dt: number, shown: boolean): void {
+    const sk = sun.map((v) => v.toFixed(4)).join(',');
+    if (prev && (still || !cur || cur.lk !== g.lk)) { freeSheet(prev); prev = null; fade = 1; }
+    if (cur && cur.lk === g.lk && cur.sk === sk) {
+      if (next) { freeSheet(next); next = null; }
+    } else if (next && next.lk === g.lk && next.sk !== sk && !prev) {
+      // another photograph's sun before this one's sheet was whole: the same texture, begun again
+      next.sk = sk;
+      next.sun = sun;
+      next.row = 0;
+    } else if (!(next && next.lk === g.lk && next.sk === sk) && !prev) {
+      freeSheet(next);
+      next = newSheet(g, sun, sk);
+    }
+    if (next) {
+      const moving = now - scrolledAt < 250;
+      paint(next, shown && !cur ? Infinity : cur && cur.lk !== g.lk && shown ? BAKE_FAST : moving ? BAKE_MOVING : BAKE_REST);
+      if (next.row >= next.h) {
+        if (cur && cur.lk === next.lk && !still && shown) { prev = cur; fade = 0; }
+        else { freeSheet(cur); fade = 1; }
+        cur = next;
+        next = null;
+        drawKey = '';
+      }
+    }
+    if (prev) {
+      fade = Math.min(1, fade + dt / FADE_S);
+      if (fade >= 1) { freeSheet(prev); prev = null; }
+    }
+  }
+  function freeRest(): void {
+    if (rest) { gl!.deleteFramebuffer(rest.fbo); gl!.deleteTexture(rest.tex); rest = null; }
+    restNext = -1;
+    restShown = false;
+  }
 
   function sunTarget(): [number, number, number] {
     const id = pinPhoto && opts.suns[pinPhoto] ? pinPhoto : (opts.photo() ?? '');
@@ -661,23 +856,6 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
     dgl.drawArrays(dgl.POINTS, 0, DUST);
   }
 
-  /** Draw one region of the picture and hand it to a 2D canvas: (ox, oy) its top-left in the window in that pass's px. */
-  function region(ctx: CanvasRenderingContext2D, px: number, ox: number, oy: number, w: number, h: number, dxp: number, dyp: number): void {
-    gl!.viewport(0, 0, w, h);
-    gl!.uniform2f(U('uVp'), 0, h);
-    gl!.uniform2f(U('uOrg'), ox, oy);
-    gl!.uniform1f(U('uPx'), px);
-    gl!.drawArrays(gl!.TRIANGLES, 0, 3);
-    ctx.drawImage(glc, 0, glc.height - h, w, h, dxp, dyp, w, h);
-  }
-  function drawQuick(): void {
-    for (let y = 0; y < quick.height; y += glc.height) region(quick2d!, pxQ, 0, y, quick.width, Math.min(glc.height, quick.height - y), 0, y);
-  }
-  function drawStrip(i: number): void {
-    const s = strips[i];
-    region(s.ctx, pxS, 0, s.y0, s.c.width, s.h, 0, 0);
-  }
-
   /** Where the plants hang and how they lean, at this moment. */
   function drawPlants(p: number, top: number, scale: number, originX: number, doorX: number, wash: number, now: number): void {
     // gone early in the wash at the section's foot, before the next section's words come over them
@@ -724,6 +902,79 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
     }
   }
 
+  /** The uniforms both programs read for the picture as it stands now. */
+  function picture(U: (n: string) => WebGLUniformLocation, g: Plan, p: number, originX: number, cA: number[], cB: number[], wash: number): void {
+    const day = opts.day?.() ?? [0.89, 0.85, 0.78];
+    gl!.uniform1f(U('uPx'), pxS);
+    gl!.uniform2f(U('uView'), W, H);
+    gl!.uniform1f(U('uP'), p);
+    gl!.uniform1f(U('uTop'), g.top);
+    gl!.uniform1f(U('uScale'), g.scale);
+    gl!.uniform1f(U('uOriginX'), originX);
+    gl!.uniform1f(U('uDoorX'), g.doorX);
+    gl!.uniform3f(U('uSun'), sunNow[0], sunNow[1], sunNow[2]);
+    gl!.uniform4f(U('uPool'), pool.x, pool.y, pool.k, 0);
+    gl!.uniform4f(U('uCalm'), cA[0], cA[1], 0, 0);
+    gl!.uniform4f(U('uCalm2'), cB[0], cB[1], 0, 0);
+    gl!.uniform1fv(U('uCourses[0]'), courses);
+    gl!.uniform2f(U('uLong'), LONG_STONE[0], LONG_STONE[1]);
+    gl!.uniform1f(U('uWash'), wash);
+    gl!.uniform3f(U('uDay'), day[0], day[1], day[2]);
+  }
+  /** A frame of the picture, from the sheet (mode 0), or the passage's own picture at rest handed over (mode 2). */
+  function compose(mode: number, g: Plan, p: number, originX: number, cA: number[], cB: number[], wash: number): void {
+    const s = cur!;
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
+    gl!.viewport(0, 0, glc.width, glc.height);
+    gl!.useProgram(compP);
+    gl!.activeTexture(gl!.TEXTURE2);
+    gl!.bindTexture(gl!.TEXTURE_2D, s.tex);
+    gl!.activeTexture(gl!.TEXTURE3);
+    gl!.bindTexture(gl!.TEXTURE_2D, (prev ?? s).tex);
+    gl!.activeTexture(gl!.TEXTURE4);
+    gl!.bindTexture(gl!.TEXTURE_2D, (rest ?? s).tex);
+    picture(UC, g, p, originX, cA, cB, wash);
+    gl!.uniform1f(UC('uFlip'), 1);
+    gl!.uniform2f(UC('uVp'), 0, glc.height);
+    gl!.uniform2f(UC('uOrg'), 0, 0);
+    gl!.uniform1f(UC('uMode'), mode);
+    gl!.uniform1f(UC('uFade'), prev ? sm(fade) : 1);
+    gl!.uniform4f(UC('uAt'), s.scale, s.top, s.ox, s.mT);
+    gl!.uniform1f(UC('uApx'), s.px);
+    gl!.uniform2f(UC('uAtOff'), Math.round((s.ox - originX) * s.px), Math.round(s.mT * s.px));
+    gl!.uniform1f(UC('uExact'), exactNow ? 1 : 0);
+    gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+  }
+  /** One strip of the passage's own picture, at rest: the stone's shader, at most BUDGET_PX of it. */
+  function restStrips(): number {
+    return Math.max(1, Math.ceil((glc.width * glc.height) / BUDGET_PX));
+  }
+  function drawRest(i: number, g: Plan, p: number, originX: number, cA: number[], cB: number[], wash: number): boolean {
+    if (!rest || rest.w !== glc.width || rest.h !== glc.height) {
+      if (rest) { gl!.deleteFramebuffer(rest.fbo); gl!.deleteTexture(rest.tex); rest = null; }
+      const made = target2d(glc.width, glc.height, gl!.NEAREST);
+      if (!made) return false;
+      rest = { ...made, w: glc.width, h: glc.height };
+    }
+    const n = restStrips();
+    const y0 = Math.floor((i * rest.h) / n), y1 = Math.floor(((i + 1) * rest.h) / n);
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, rest.fbo);
+    gl!.viewport(0, 0, rest.w, rest.h);
+    gl!.enable(gl!.SCISSOR_TEST);
+    gl!.scissor(0, y0, rest.w, y1 - y0);
+    gl!.useProgram(stoneP);
+    picture(US, g, p, originX, cA, cB, wash);
+    gl!.uniform1f(US('uBake'), 0);
+    gl!.uniform1f(US('uFlip'), -1);
+    gl!.uniform2f(US('uVp'), 0, 0);
+    gl!.uniform2f(US('uOrg'), 0, 0);
+    gl!.uniform2f(US('uTex'), g.texMS, g.texLodS);
+    gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+    gl!.disable(gl!.SCISSOR_TEST);
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
+    return true;
+  }
+
   function draw(now: number): void {
     if (destroyed) return;
     resize();
@@ -761,15 +1012,20 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
       pointer.vy *= Math.exp(-6 * dt);
     }
 
-    // the sun: eased on the scene's clock between photographs
-    const target = sunTarget();
+    // the stone's sheet for this layout and the sun of the photograph in view
+    const g = plan(W, H, pxS);
+    keep(g, sunTarget(), now, dt, true);
+
+    // the sun the stone is lit by: the shown sheet's, eased on the scene's clock while one sheet gives way to the
+    // next (the plants' shadows and the dust follow it)
+    const lit = cur ? cur.sun : sunTarget();
     if (!sunSet || still) {
-      sunNow[0] = target[0]; sunNow[1] = target[1]; sunNow[2] = target[2];
+      sunNow[0] = lit[0]; sunNow[1] = lit[1]; sunNow[2] = lit[2];
       sunSet = true;
     } else {
       const k = 1 - Math.exp(-2.4 * dt);
-      for (let i = 0; i < 3; i++) sunNow[i] += (target[i] - sunNow[i]) * k;
-      for (let i = 0; i < 3; i++) if (Math.abs(target[i] - sunNow[i]) < 0.0015) sunNow[i] = target[i];
+      for (let i = 0; i < 3; i++) sunNow[i] += (lit[i] - sunNow[i]) * k;
+      for (let i = 0; i < 3; i++) if (Math.abs(lit[i] - sunNow[i]) < 0.0015) sunNow[i] = lit[i];
     }
 
     // the pointer's pool: in where it rests on stone, easing back when it leaves or crosses a photograph
@@ -796,72 +1052,45 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
     const near = bands.filter((b) => b[1] > -0.3 * H && b[0] < 1.3 * H).slice(0, 2);
     const cA = near[0] ?? [1, 0], cB = near[1] ?? [1, 0];
 
-    const scale = H / WALL_METRES_PER_SCREEN;
-    // the tall course's lower joint lies just under the rail's text; its upper joint is raised above the window
-    const jointY = Math.min(0.78 * H, Math.max(0.5 * H, (opts.textBottom?.() ?? 0.515 * H) + 46));
-    const top = Math.round((WALL_COURSES[TALL_COURSE] + jointY / scale) * scale * pxS) / (scale * pxS);
-    const lift = Math.min(3.5, Math.max(WALL_COURSES[TALL_COURSE + 1] - WALL_COURSES[TALL_COURSE], top + 0.14 - WALL_COURSES[TALL_COURSE])) - (WALL_COURSES[TALL_COURSE + 1] - WALL_COURSES[TALL_COURSE]);
-    for (let i = 0; i < courses.length; i++) courses[i] = WALL_COURSES[i] + (i > TALL_COURSE ? lift : 0);
-    // the walk along the Wall, in whole device pixels, never so far that the long stone leaves the rail
-    const anchor = opts.anchorX?.() ?? Math.min(W * 0.3, 340);
-    const walk = Math.max(0, Math.min(WALK * W, anchor + LONG_STONE[1] * scale - (opts.textRight?.() ?? anchor) - 0.2 * scale));
-    const originX = Math.round((anchor - walk * descent) * pxS) / pxS;
-    // one texel of the grain to one pixel of the sharp pass (at the mip level nearest the scale it was made for)
-    const perM = scale * pxS;
-    const texLod = Math.max(0, Math.round(Math.log2(667 / perM)));
-    const texM = 1024 / 2 ** texLod / perM;
-    const doorX = opts.doorX?.() ?? W * 0.5;
+    const { scale, top, doorX } = g;
+    for (let i = 0; i < courses.length; i++) courses[i] = WALL_COURSES[i] + (i > TALL_COURSE ? g.lift : 0);
+    // the walk along the Wall, in whole device pixels
+    const originX = Math.round((g.anchor - g.walk * descent) * pxS) / pxS;
     pNow = p;
     topNow = top;
+    exactNow = !!cur && cur.lk === g.lk && cur.px === pxS;
+    // at rest the passage is the stone's own shader (its zoom is not the sheet's scale), and so is any layout whose
+    // sheet is not a texel to a pixel (a window too large for one)
+    const wantRest = !!cur && !next && (p < P_SHEET || !exactNow);
     const r3 = (n: number) => Math.round(n * 1000) / 1000;
-    const key = [W, H, pxQ, pxS, loaded, r3(p * 4), top.toFixed(5), lift.toFixed(3), originX.toFixed(2), sunNow.map(r3), Math.round(pool.x), Math.round(pool.y), r3(pool.k), cA.map(Math.round), cB.map(Math.round), Math.round(doorX), r3(wash)].join(',');
-    stonePending = false;
-    if (key !== stoneKey && stoneKey !== '' && now - quickAt < QUICK_MS && now >= quickAt && window.scrollY !== quickY) {
-      // the page is moving, and the stone was drawn a moment ago: this place waits a frame (the loop comes back for
-      // it). The pointer's pool and the sun's easing with the page at rest are drawn every frame, as before.
-      stonePending = true;
+    const key = [W, H, pxS, cur?.id, prev ? r3(fade) : 1, exactNow, p < P_SHEET ? r3(p * 4) : 1, top.toFixed(5), originX.toFixed(2), sunNow.map(r3), Math.round(pool.x), Math.round(pool.y), r3(pool.k), cA.map(Math.round), cB.map(Math.round), Math.round(doorX), r3(wash), wantRest].join(',');
+    if (!cur) {
+      // (no sheet could be made: nothing is drawn, and the host's own ground shows)
+    } else if (key !== drawKey) {
+      drawKey = key;
       changedAt = now;
-    } else if (key !== stoneKey) {
-      stoneKey = key;
-      changedAt = now;
-      quickAt = now;
-      quickY = window.scrollY;
-      const day = opts.day?.() ?? [0.89, 0.85, 0.78];
-      gl!.uniform2f(U('uView'), W, H);
-      gl!.uniform1f(U('uP'), p);
-      gl!.uniform1f(U('uTop'), top);
-      gl!.uniform1f(U('uScale'), scale);
-      gl!.uniform1f(U('uOriginX'), originX);
-      gl!.uniform1f(U('uDoorX'), doorX);
-      gl!.uniform3f(U('uSun'), sunNow[0], sunNow[1], sunNow[2]);
-      gl!.uniform4f(U('uPool'), pool.x, pool.y, pool.k, 0);
-      gl!.uniform4f(U('uCalm'), cA[0], cA[1], 0, 0);
-      gl!.uniform4f(U('uCalm2'), cB[0], cB[1], 0, 0);
-      gl!.uniform1fv(U('uCourses[0]'), courses);
-      gl!.uniform2f(U('uLong'), LONG_STONE[0], LONG_STONE[1]);
-      gl!.uniform2f(U('uTex'), texM, texLod);
-      gl!.uniform1f(U('uWash'), wash);
-      gl!.uniform3f(U('uDay'), day[0], day[1], day[2]);
-      if (dual && still && !everDrawn) {
+      if (wantRest && still && !everDrawn) {
         // the still frame as the page opens on it: sharp at once
-        for (let i = 0; i < strips.length; i++) drawStrip(i);
-        sharpNext = -1;
-        if (!sharpShown) { sharpBox.style.visibility = 'visible'; sharpShown = true; }
+        const n = restStrips();
+        let ok = true;
+        for (let i = 0; i < n && ok; i++) ok = drawRest(i, g, p, originX, cA, cB, wash);
+        compose(ok ? 2 : 0, g, p, originX, cA, cB, wash);
+        restNext = -1;
+        restShown = ok;
       } else {
-        // (the still frame too, once the page moves: four strips of the stone's shader for every scroll event was
-        // the dearest path of all, on the machines least able to pay for it; it comes sharp when the page rests)
-        drawQuick();
-        if (sharpShown) { sharpBox.style.visibility = 'hidden'; sharpShown = false; }
-        sharpNext = dual ? 0 : -1;
+        compose(0, g, p, originX, cA, cB, wash);
+        restShown = false;
+        restNext = wantRest ? 0 : -1;
+        if (!wantRest && rest) freeRest();
       }
       everDrawn = true;
-    } else if (sharpNext >= 0 && now - changedAt > SETTLE_MS) {
-      // still for a moment: the sharp pass, a strip a frame
-      drawStrip(sharpNext++);
-      if (sharpNext >= strips.length) {
-        sharpNext = -1;
-        sharpBox.style.visibility = 'visible';
-        sharpShown = true;
+    } else if (restNext >= 0 && now - changedAt > SETTLE_MS) {
+      // still for a moment: the stone's own shader, a strip a frame, shown when whole
+      if (!drawRest(restNext++, g, p, originX, cA, cB, wash)) restNext = -1;
+      else if (restNext >= restStrips()) {
+        restNext = -1;
+        compose(2, g, p, originX, cA, cB, wash);
+        restShown = true;
       }
     }
 
@@ -874,13 +1103,32 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
   const wanted = () => !destroyed && !document.hidden && (opts.active?.() ?? true);
   function loop(now: number): void {
     raf = 0;
-    if (!wanted()) { last = 0; return; }
+    if (!wanted()) {
+      last = 0;
+      // out of view: the passage's rest picture is let go; a sheet still wanted is painted in the background
+      freeRest();
+      drawKey = '';
+      kickPump();
+      return;
+    }
     draw(now);
-    // (a still frame has no loop of its own: it comes back only for a place not drawn yet and for the sharp pass)
-    if (!still || stonePending || sharpNext >= 0) raf = requestAnimationFrame(loop);
+    // (a still frame has no loop of its own: it comes back only for a sheet being painted and for the rest pass)
+    if (!still || next || prev || restNext >= 0) raf = requestAnimationFrame(loop);
   }
   const kick = () => {
     if (!raf && wanted()) raf = requestAnimationFrame(loop);
+  };
+  /** Out of view: the sheet for the layout and the sun the Wall will be met with, a few rows a frame, then nothing. */
+  function pump(now: number): void {
+    pumpRaf = 0;
+    if (destroyed || document.hidden || wanted()) return;
+    const z = sizing();
+    still = computeStill();
+    keep(plan(z.w, z.h, z.px), sunTarget(), now, 0, false);
+    if (next) pumpRaf = requestAnimationFrame(pump);
+  }
+  const kickPump = () => {
+    if (!pumpRaf && !destroyed) pumpRaf = requestAnimationFrame(pump);
   };
 
   const onMove = (e: PointerEvent) => {
@@ -899,26 +1147,31 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
     kick();
   };
   const onLeave = () => { pointer.has = false; };
-  const onScroll = () => kick();
-  const onVis = () => { last = 0; kick(); };
-  const onTier = () => { sizeKey = ''; stoneKey = ''; kick(); };
+  const onScroll = () => { scrolledAt = performance.now(); kick(); };
+  const onResize = () => { kick(); kickPump(); };
+  const onVis = () => { last = 0; kick(); kickPump(); };
+  const onTier = () => { sizeKey = ''; drawKey = ''; kick(); kickPump(); };
   window.addEventListener('pointermove', onMove, { passive: true });
   document.documentElement.addEventListener('pointerleave', onLeave);
   window.addEventListener('blur', onLeave);
   window.addEventListener('scroll', onScroll, { passive: true });
-  window.addEventListener('resize', onScroll);
+  window.addEventListener('resize', onResize);
   document.addEventListener('visibilitychange', onVis);
   reduce.addEventListener('change', onTier);
   gov.onChange(onTier);
   kick();
+  kickPump();
 
   return {
-    canvas: quick,
-    render: () => { stoneKey = ''; plantKey = ''; if (still) { draw(performance.now()); kick(); } else kick(); },
+    canvas: glc,
+    render: () => { drawKey = ''; plantKey = ''; if (still && wanted()) draw(performance.now()); kick(); kickPump(); },
     state: () => ({
-      megapixels: [(quick.width * quick.height) / 1e6, ...strips.map((s) => (s.c.width * s.c.height) / 1e6), (dustC.width * dustC.height) / 1e6],
-      pxPerCss: sharpShown ? pxS : pxQ,
-      sharp: sharpShown,
+      megapixels: [(glc.width * glc.height) / 1e6, ...[cur, prev, next].filter((s) => !!s).map((s) => (s!.w * s!.h) / 1e6), (dustC.width * dustC.height) / 1e6],
+      pxPerCss: pxS,
+      sharp: exactNow || restShown,
+      rest: restShown,
+      painting: !!next,
+      fade: prev ? fade : 1,
       sun: [sunNow[0], sunNow[1], sunNow[2]],
       tier: gov.tier,
       still,
@@ -929,15 +1182,18 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
     destroy() {
       destroyed = true;
       if (raf) cancelAnimationFrame(raf);
+      if (pumpRaf) cancelAnimationFrame(pumpRaf);
       window.removeEventListener('pointermove', onMove);
       document.documentElement.removeEventListener('pointerleave', onLeave);
       window.removeEventListener('blur', onLeave);
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVis);
       reduce.removeEventListener('change', onTier);
       for (const tex of textures) gl.deleteTexture(tex);
-      for (const el of [quick, sharpBox, svg, dustC]) el.remove();
+      for (const s of [cur, prev, next]) freeSheet(s);
+      freeRest();
+      for (const el of [glc, svg, dustC]) el.remove();
     },
   };
 }
@@ -1043,6 +1299,8 @@ export function wallGround(ctx: LightContext): LightHandle {
     day: day ? () => day : undefined,
     active: () => { sync(); return on; },
   });
+  // (for checks, as the climb's is)
+  (window as unknown as { __wall: WallHandle }).__wall = wall;
   const onScroll = () => sync();
   window.addEventListener('scroll', onScroll, { passive: true });
   sync();

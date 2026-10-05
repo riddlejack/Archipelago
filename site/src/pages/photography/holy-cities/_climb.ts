@@ -290,7 +290,7 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
     return d;
   };
   const toneWrap = mk(1);
-  const lineWrap = mk(2, 'mask-repeat:no-repeat;mask-size:100% 100%;');
+  const lineWrap = mk(2, 'mask-repeat:no-repeat;mask-size:100% 100%;mask-composite:add;');
   const sheetOf = (wrap: HTMLElement) => {
     const d = document.createElement('div');
     d.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;will-change:transform,opacity;';
@@ -499,16 +499,46 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
     paintGlow();
     seedMotes();
   }
+  /**
+   * The sun's shafts, their landings and the gold that catches them, soft. They are laid sharp on a sheet of their
+   * own and that sheet is softened once on the way to the page. (Softening each ray and each landing as it was laid,
+   * as this did, is the same picture but for rounding (a blur being a sum; see ROUND below), and was some hundreds of blurs of a 2.3-megapixel canvas
+   * on the graphics card in one frame: the 63 to 242 ms the card took to present the frame this was painted in,
+   * which was the frame the scene came on screen in, his clock having been put on to a new minute. trace.mjs, y
+   * 34400 to 37800: GPU main busy 490 to 911 ms with it, 254 to 289 without.)
+   */
   function paintGlow() {
-    const ctx = glow.getContext('2d')!;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, glow.width, glow.height);
+    const raw = document.createElement('canvas');
+    raw.width = glow.width;
+    raw.height = glow.height;
+    const ctx = raw.getContext('2d')!;
     ctx.setTransform(glowK, 0, 0, glowK, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'butt';
-    ctx.filter = `blur(${Math.max(2, 0.16 * k).toFixed(1)}px)`;
     const X = (x: number) => (x - X0) * k;
     const Y = (y: number) => (Y1 - y) * k;
+    // A ray is a few parts in 255 of light. Softened one at a time, each ray's colour was rounded to whole parts
+    // before the rays were added, and the shafts' colour as it has always been seen is the sum of those (a ray of
+    // 3.06, 2.47, 1.68 parts is laid as 3, 2, 2). So each gradient is given here in the whole parts it comes to,
+    // with a step where a channel passes the next. ROUND: where each channel steps, set by matching frames of the
+    // scene as it was (his clock pinned at 4 s and 27 s, 2000×1200 at 2x: the shafts within 1.4 parts in 255 on
+    // the mean and 11 at most; the old sum's own woven rounding pattern is not in the new one).
+    const ROUND = [0.3, 0.28, 0.35];
+    const stops = (g: CanvasGradient, c0: number[], a0: number, c1: number[], a1: number) => {
+      let was = '';
+      const N = 96;
+      for (let i = 0; i <= N; i++) {
+        const t = i / N;
+        const al = a0 + (a1 - a0) * t;
+        const A = Math.round(255 * al);
+        const pm = [0, 1, 2].map((j) => Math.min(A, Math.floor((c0[j] + (c1[j] - c0[j]) * t) * al + ROUND[j])));
+        const css = A > 0 ? `rgba(${pm.map((v) => ((v * 255) / A).toFixed(3)).join(',')},${(A / 255).toFixed(5)})` : 'rgba(0,0,0,0)';
+        if (css === was && i < N) continue;
+        if (was && i > 0) g.addColorStop(t, was);
+        g.addColorStop(t, css);
+        was = css;
+      }
+    };
     for (const w of wins) {
       const n = w.rays.length;
       if (!n) continue;
@@ -516,8 +546,7 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
       // the shaft: every lit ray of the opening laid along its path; where more overlap it is brighter
       for (const r of w.rays) {
         const g = ctx.createLinearGradient(X(r.x0), Y(r.y0), X(r.x1), Y(r.y1));
-        g.addColorStop(0, `rgba(255,226,170,${a * 1.5})`);
-        g.addColorStop(1, `rgba(255,206,140,${a * 0.75})`);
+        stops(g, [255, 226, 170], a * 1.5, [255, 206, 140], a * 0.75);
         ctx.strokeStyle = g;
         ctx.lineWidth = 0.9 * k;
         ctx.beginPath();
@@ -529,8 +558,7 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
       for (const r of w.rays) {
         for (const [x, y, rad, al] of [[r.x1, r.y1, 1.5, a * 1.6], [r.x0, r.y0, 0.9, a * 1.3]] as number[][]) {
           const g = ctx.createRadialGradient(X(x), Y(y), 0, X(x), Y(y), rad * k);
-          g.addColorStop(0, `rgba(255,214,150,${al})`);
-          g.addColorStop(1, 'rgba(255,200,130,0)');
+          stops(g, [255, 214, 150], al, [255, 200, 130], 0);
           ctx.fillStyle = g;
           ctx.beginPath();
           ctx.arc(X(x), Y(y), rad * k, 0, 7);
@@ -548,8 +576,13 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
       ctx.arc(X(mx), Y(my), 9 * k, 0, 7);
       ctx.fill();
     }
-    ctx.filter = 'none';
-    ctx.globalCompositeOperation = 'source-over';
+    const out = glow.getContext('2d')!;
+    out.setTransform(1, 0, 0, 1, 0, 0);
+    out.clearRect(0, 0, glow.width, glow.height);
+    out.filter = `blur(${Math.max(2, 0.16 * k).toFixed(1)}px)`;
+    out.drawImage(raw, 0, 0);
+    out.filter = 'none';
+    raw.width = 0;
   }
 
   // ---- dust in the shafts ----
@@ -809,6 +842,7 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
   let words: [number, number, number, number][] = [];
   let wordsAt = -1;
   let maskKey = '';
+  const masks = new Map<string, string>();
   let titleBox: [number, number, number, number] | null = null;
   let titleK = 0;
   // The lines and the far windows' daylight thin out toward the words and are gone under them; the tone and the
@@ -841,9 +875,19 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
     const key = `${words.map((b) => b.map(Math.round).join(',')).join(';')}|${tb ? tb.map(Math.round).join(',') + '@' + tk : ''}|${W}x${H}`;
     if (key === maskKey) return;
     maskKey = key;
+    // each mask is made once for a layout and a share of the title, and kept: the title coming and going, and every
+    // later pass through the scene, set a mask already made (the canvas is the processor's, so making one is a
+    // small PNG and no wait on the graphics card: that wait was 8 to 16 ms a mask, seven or eight masks a pass)
+    const made = masks.get(key);
+    if (made !== undefined) {
+      lineWrap.style.maskImage = made;
+      return;
+    }
+    if (masks.size > 40) masks.clear();
     const boxes: [number[], number][] = words.map((b) => [b, 1]);
     if (tb) boxes.push([tb, tk]);
     if (!boxes.length) {
+      masks.set(key, 'none');
       lineWrap.style.maskImage = 'none';
       return;
     }
@@ -851,7 +895,7 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
     const cv = document.createElement('canvas');
     cv.width = Math.max(2, Math.round(W * s));
     cv.height = Math.max(2, Math.round(H * s));
-    const c = cv.getContext('2d')!;
+    const c = cv.getContext('2d', { willReadFrequently: true })!;
     c.fillStyle = '#000';
     c.fillRect(0, 0, cv.width, cv.height);
     c.globalCompositeOperation = 'destination-out';
@@ -870,8 +914,9 @@ export function mountClimb(host: HTMLElement, o: ClimbOptions): ClimbHandle {
         c.fill();
       }
     }
-    lineWrap.style.maskImage = `url(${cv.toDataURL('image/png')})`;
-    lineWrap.style.setProperty('mask-composite', 'add');
+    const url = `url(${cv.toDataURL('image/png')})`;
+    masks.set(key, url);
+    lineWrap.style.maskImage = url;
     cv.width = 0;
   }
   /** Whether a window point is on the page's words (the dust keeps off them). */

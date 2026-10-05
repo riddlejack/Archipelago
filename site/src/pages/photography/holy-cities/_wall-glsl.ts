@@ -1,10 +1,14 @@
 // GLSL for the Western Wall scene (_wall.ts; WebGL2, GLSL ES 3.00). What is drawn from what, and every source, is in
-// _wall.ts's header. Two programs:
-//   STONE_FRAG  the whole picture without its dust and plants, drawn only when something it depends on changes (the
-//               passage's progress, the view's place on the Wall, the sun, the pointer's pool, the photographs'
-//               rows): the dark interior with its door and floor, the daylight through the opening, the Wall's
-//               masonry lit from the sun's computed direction. It is drawn a region at a time (uVp, uOrg), so the
-//               same shader fills the quick whole-window pass and each strip of the sharp one.
+// _wall.ts's header. Three programs:
+//   STONE_FRAG  the masonry itself, lit from the sun's computed direction: the dear shader (a height field, three
+//               reads of it for the slope and eight more for the shadow it throws). It is never run for a frame of
+//               a scroll. With uBake it paints the lit stone, a few rows a frame, into the sheet the page then shows
+//               (one sheet per sun: the stone's light changes only with the photograph in view); without, it draws
+//               the whole picture of the door passage a strip at a time once the page has come to rest there.
+//   COMP_FRAG   the picture a frame shows: the same main() with the stone read from that sheet instead of worked
+//               out (a texel a pixel on the Wall's rows; the dark interior with its door and floor, the glare and
+//               each stone's own exposure in the passage; the pointer's pool, the calm beside the photographs' rows
+//               and the wash at the section's foot over it). A texture read and a little arithmetic a pixel.
 //   MOTE_*      the dust: points whose places and light the script works out on its own clock.
 // The stone: a drawn block structure (courses, joints, worn arrises, drafted margins, stones that have weathered
 // back, a few deep cavities) carrying a fine relief and tone synthesised from the statistics of Jack's frames
@@ -18,12 +22,13 @@ export const VERT = `#version 300 es
 in vec2 a;
 void main() { gl_Position = vec4(a, 0.0, 1.0); }`;
 
-export const STONE_FRAG = `#version 300 es
+const HEAD = `
 precision highp float;
 precision highp int;
 
-uniform vec2 uVp;         // this pass's viewport in the canvas: its left edge, and the GL y of its upper edge
-uniform vec2 uOrg;        // where that viewport's top-left corner sits in the window, in this pass's px
+uniform vec2 uVp;         // this pass's target: its left edge, and the GL y that stands for the picture's top edge
+uniform float uFlip;      // 1: the target's y runs up (the page's canvas); -1: down (a sheet: row 0 is the top)
+uniform vec2 uOrg;        // where that corner sits in the window, in this pass's px
 uniform float uPx;        // this pass's px per CSS px
 uniform vec2 uView;       // the window, CSS px
 uniform float uP;         // the passage, 0 (dark) to 1 (the Wall in sun)
@@ -40,10 +45,24 @@ uniform float uCourses[9];// course boundaries, metres above the pavement
 uniform vec2 uLong;       // the long stone the title stands on: its X extent, metres
 uniform float uWash;      // 0..1: the stone paling into the day ground as the section's foot leaves
 uniform vec3 uDay;        // the day ground, sRGB
+#ifdef ATLAS
+uniform sampler2D uAtlas;     // the lit stone, painted by STONE_FRAG with uBake: rgb as shown, a half the pool's ratio
+uniform sampler2D uAtlasPrev; // the sheet for the sun before this one, while one gives way to the other
+uniform float uFade;          // 0 the sun before, 1 this one
+uniform vec4 uAt;             // the sheet's own frame: CSS px per metre, metres above the pavement at its window-top
+                              // row, its left and top margins in CSS px
+uniform float uApx;           // its px per CSS px
+uniform vec2 uAtOff;          // exact: the sheet's texel under a window px is that px plus this
+uniform float uExact;         // 1: the sheet was painted for this layout at this pass's px (a texel a pixel)
+uniform sampler2D uRest;      // the passage's picture at rest (STONE_FRAG's strips), for uMode 2
+uniform float uMode;          // 0 the picture; 2 hand uRest to the page
+#else
 uniform sampler2D uTexA;  // fine relief and tone, the dressed face (repeats)
 uniform sampler2D uTexB;  // the same for stone that has weathered back
 uniform vec2 uTex;        // x: metres of Wall one repeat of those covers (1.54 at 2000x1200, 2x), set so that one
                           // texel is one pixel of the sharp pass; y: the mip level at which that holds
+uniform float uBake;      // 1: paint the lit stone alone into its sheet (no door, no pool, no calm, no wash)
+#endif
 out vec4 o;
 
 float sm(float x) { x = clamp(x, 0.0, 1.0); return x * x * (3.0 - 2.0 * x); }
@@ -89,6 +108,73 @@ Blk block(vec2 w) {
   return b;
 }
 
+
+// ---- light, the pool, the calm, the eye's curve: shared by the stone and by the picture read from its sheet ----------
+const vec3 SUN_C = vec3(1.0, 0.93, 0.82) * 3.3;
+const vec3 SUN_POOL = vec3(1.0, 0.84, 0.60) * 4.3;
+const vec3 SKY_C = vec3(0.60, 0.73, 1.0) * 0.45;
+const vec3 BOUNCE_C = vec3(1.0, 0.85, 0.66) * 0.27;
+// with no sun on the face the eye opens up: open shade, the sky's light and the pavement's, softer
+float expoOf(vec3 L, float sunUp) {
+  float flat_ = 3.3 * max(L.z, 0.0) * sunUp + 0.36;
+  return mix(1.0, 1.0 / flat_, 0.55) * 1.32;
+}
+// The light on a point of the stone: n its normal, occ what the large relief throws on it, tone its grain (dark is
+// deep), ao how much of the sky a hollow holds; pool 0 or 1.
+vec3 lightOf(float pool, vec3 n, float ndl, float occ, float tone, float ao, vec3 L, float sunUp) {
+  float shadow = 1.0;
+  if (sunUp > 0.0) {
+    shadow = 1.0 - occ;
+    // the grain's own small shadows: its deep places lie in shade when the sun rakes
+    shadow *= 1.0 - (0.45 + 0.4 * pool) * ss(0.10, 0.45, -tone) * (1.0 - ss(0.25, 0.7, L.z));
+  }
+  vec3 sunC = mix(SUN_C, SUN_POOL, pool);
+  float deep = 1.0 - 0.68 * pool;
+  vec3 amb = (SKY_C * clamp(0.5 + mix(0.5, 1.5, 1.0 - sunUp) * n.y, 0.0, 1.6) + BOUNCE_C * clamp(0.5 - 0.5 * n.y - 0.35 * n.x * (1.0 - sunUp), 0.0, 1.4)) * ao * deep;
+  return (sunC * ndl * shadow * sunUp + amb) * (1.0 + 0.12 * pool);
+}
+// The pointer's pool at a window place, 0..1.
+float poolAt(vec2 css) { vec2 pd = (css - uPool.xy) / 250.0; return uPool.z * exp(-dot(pd, pd)); }
+// The pool laid on the lit stone: r is how much brighter the point is with the pool full on it (stone() works it
+// out; the sheet keeps it). Where that is the sun's share the light warms; where it is the sky's (a joint, a
+// hollow, a shadow) it deepens. Between none and full it is taken as a straight line.
+vec3 poolLight(vec3 c, float r, float k, float sunUp) {
+  if (k <= 0.0) return c;
+  vec3 sig = SUN_POOL / SUN_C;
+  float ls = lum(sig);
+  float rn = r / (1.12 * (1.0 + 0.25 * (1.0 - sunUp)));
+  float t = clamp((rn - 0.32) / (ls - 0.32), 0.0, 1.0);
+  return c * mix(vec3(1.0), r * mix(vec3(1.0), sig / ls, t), k);
+}
+// Beside the photographs the stone stays in sun, a little lower in contrast, so the photographs lead.
+float calmAt(float y) {
+  float feather = 0.22 * uView.y;
+  float k1 = uCalm.x < uCalm.y ? ss(uCalm.x - feather, uCalm.x, y) * (1.0 - ss(uCalm.y, uCalm.y + feather, y)) : 0.0;
+  float k2 = uCalm2.x < uCalm2.y ? ss(uCalm2.x - feather, uCalm2.x, y) * (1.0 - ss(uCalm2.y, uCalm2.y + feather, y)) : 0.0;
+  return max(k1, k2);
+}
+vec3 calmDown(vec3 c, float calmK, float pool) {
+  if (calmK <= 0.0) return c;
+  vec3 L = uSun;
+  float sunUp = ss(0.0, 0.035, L.z);
+  vec3 tan_ = toLin(vec3(152.0, 134.0, 118.0) / 255.0);
+  float pivot = lum(tan_ * (mix(SUN_C, SUN_POOL, pool) * max(L.z, 0.0) * sunUp + SKY_C * 0.5 + BOUNCE_C * 0.5) * expoOf(L, sunUp));
+  float l = max(lum(c), 1e-4);
+  float l2 = pivot * pow(l / pivot, mix(1.0, 0.66, calmK * (1.0 - 0.7 * pool)));
+  return c * (l2 / l);
+}
+// the eye's curve, then the display's; and back from a sheet's texel to light
+vec3 shown(vec3 col) {
+  col = 1.0 - exp(-col * 1.45);
+  return toSrgb(col / (1.0 - exp(-1.45)) * 0.92);
+}
+vec3 unshown(vec3 v) {
+  vec3 lin = toLin(clamp(v, 0.0, 1.0)) * ((1.0 - exp(-1.45)) / 0.92);
+  return -log(max(1.0 - lin, 1e-4)) / 1.45;
+}
+`;
+
+const MASONRY = `
 struct Face {
   float h;      // relief in metres, out of the Wall
   float hl;     // the same without its slow swell and runnels (what the shadow march compares)
@@ -205,8 +291,9 @@ vec3 grain(vec2 w, Face f, float lod) {
   return a;
 }
 
-// The stone as lit: linear colour. eps is one px of this pass in metres.
-vec3 stone(vec2 w, float eps, vec2 css, out float calmK) {
+// The stone as lit, without the pointer's pool: linear colour. eps is one px of this pass in metres. poolR: how much
+// brighter the same point is with the pool full on it (luminance, pool over none).
+vec3 stone(vec2 w, float eps, out float poolR) {
   Face f = macro(w, false);
   ivec2 bi = ivec2(int(f.id), 3);
   float e = max(eps, 0.0015);
@@ -272,68 +359,82 @@ vec3 stone(vec2 w, float eps, vec2 css, out float calmK) {
   alb *= 1.0 - 0.62 * f.cav;
   alb *= mix(0.50, 1.0, ss(0.0, 0.6, f.joint));
 
-  // --- the pointer's pool: the light warms, the small shadows deepen ---
-  vec2 pd = (css - uPool.xy) / 250.0;
-  float pool = uPool.z * exp(-dot(pd, pd));
-
   // --- light ---
   vec3 L = uSun;
   float sunUp = ss(0.0, 0.035, L.z);            // the sun in front of the face at all
   float ndl = max(dot(n, L), 0.0);
   // what the relief throws: a march along the face toward the sun over the large relief
-  float shadow = 1.0;
+  float occ = 0.0;
   if (sunUp > 0.0) {
     vec2 dir = normalize(L.xy + vec2(1e-5));
     float rise = max(L.z, 0.0) / max(length(L.xy), 1e-4);
-    float occ = 0.0;
     float tt = 0.004;
     for (int i = 0; i < 8; i++) {
       tt *= 1.7;
       Face g = macro(w + dir * tt, true);
       occ = max(occ, ss(0.0, 0.004 + 0.02 * tt, g.hl - (f.hl + rise * tt)));
     }
-    shadow = 1.0 - occ;
-    // the grain's own small shadows: its deep places lie in shade when the sun rakes
-    shadow *= 1.0 - (0.45 + 0.4 * pool) * ss(0.10, 0.45, -tone) * (1.0 - ss(0.25, 0.7, L.z));
   }
   // hollows hold less of the sky
   float ao = (0.30 + 0.70 * ss(-0.09, 0.0, f.h)) * (1.0 - 0.5 * ss(0.08, 0.5, -tone)) * (1.0 - 0.5 * sl);
-  vec3 sunC = vec3(1.0, 0.93, 0.82) * 3.3;
-  vec3 skyC = vec3(0.60, 0.73, 1.0) * 0.45;
-  vec3 bounceC = vec3(1.0, 0.85, 0.66) * 0.27;
-  sunC = mix(sunC, vec3(1.0, 0.84, 0.60) * 4.3, pool);
-  float deep = 1.0 - 0.68 * pool;
-  vec3 amb = (skyC * clamp(0.5 + mix(0.5, 1.5, 1.0 - sunUp) * n.y, 0.0, 1.6) + bounceC * clamp(0.5 - 0.5 * n.y - 0.35 * n.x * (1.0 - sunUp), 0.0, 1.4)) * ao * deep;
-  vec3 light = (sunC * ndl * shadow * sunUp + amb) * (1.0 + 0.12 * pool);
-  // with no sun on the face the eye opens up: open shade, the sky's light and the pavement's, softer
-  float flat_ = 3.3 * max(L.z, 0.0) * sunUp + 0.36;
-  float expo = mix(1.0, 1.0 / flat_, 0.55) * 1.32;
-  vec3 c = alb * light * expo;
-  // in open shade the pool still warms: a little of the pavement's bounce
-  c *= 1.0 + 0.25 * pool * (1.0 - sunUp);
-
-  // --- beside the photographs the stone stays in sun, a little lower in contrast, so the photographs lead ---
-  float feather = 0.22 * uView.y;
-  float k1 = uCalm.x < uCalm.y ? ss(uCalm.x - feather, uCalm.x, css.y) * (1.0 - ss(uCalm.y, uCalm.y + feather, css.y)) : 0.0;
-  float k2 = uCalm2.x < uCalm2.y ? ss(uCalm2.x - feather, uCalm2.x, css.y) * (1.0 - ss(uCalm2.y, uCalm2.y + feather, css.y)) : 0.0;
-  calmK = max(k1, k2);
-  if (calmK > 0.0) {
-    float pivot = lum(tan_ * (sunC * max(L.z, 0.0) * sunUp + skyC * 0.5 + bounceC * 0.5) * expo);
-    float l = max(lum(c), 1e-4);
-    float l2 = pivot * pow(l / pivot, mix(1.0, 0.66, calmK * (1.0 - 0.7 * pool)));
-    c *= l2 / l;
-  }
+  float expo = expoOf(L, sunUp);
+  vec3 c = alb * lightOf(0.0, n, ndl, occ, tone, ao, L, sunUp) * expo;
+  // the pointer's pool: the light warms, the small shadows deepen; in open shade a little of the pavement's bounce
+  vec3 c1 = alb * lightOf(1.0, n, ndl, occ, tone, ao, L, sunUp) * expo * (1.0 + 0.25 * (1.0 - sunUp));
+  poolR = lum(c1) / max(lum(c), 1e-5);
   return c;
 }
+`;
 
+const PICTURE = `
 // ---- the picture ---------------------------------------------------------------------------------------------------
 float sdBox(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 
+#ifdef ATLAS
+// The lit stone at a window place (zcss: that place as the passage's zoom has it), from its sheet.
+vec4 sheet(vec2 zcss, vec2 dev, bool exact) {
+  if (exact) {
+    ivec2 q = ivec2(dev + uAtOff);
+    vec4 t = texelFetch(uAtlas, q, 0);
+    if (uFade < 1.0) t = mix(texelFetch(uAtlasPrev, q, 0), t, uFade);
+    return t;
+  }
+  vec2 w = vec2((zcss.x - uOriginX) / uScale, uTop - zcss.y / uScale);
+  vec2 a = vec2(w.x * uAt.x + uAt.z, (uAt.y - w.y) * uAt.x + uAt.w) * uApx / vec2(textureSize(uAtlas, 0));
+  vec4 t = textureLod(uAtlas, a, 0.0);
+  if (uFade < 1.0) t = mix(textureLod(uAtlasPrev, a, 0.0), t, uFade);
+  return t;
+}
+#endif
+
 void main() {
-  vec2 dev = vec2(gl_FragCoord.x - uVp.x + uOrg.x, uVp.y - gl_FragCoord.y + uOrg.y);   // this pass's px in the window, y down
+  vec2 dev = vec2(gl_FragCoord.x - uVp.x + uOrg.x, uFlip * (uVp.y - gl_FragCoord.y) + uOrg.y);   // this pass's px in the window, y down
   vec2 css = dev / uPx;
   float H = uView.y;
   float p = uP;
+  float sunUp = ss(0.0, 0.035, uSun.z);
+
+#ifdef ATLAS
+  if (uMode > 1.5) { o = texelFetch(uRest, ivec2(dev), 0); return; }
+  if (p >= 0.88) {
+    // the Wall's rows: every stone is out of the glare and the view stands square on the Wall. The sheet's texel,
+    // as it was painted, wherever no row of photographs and no pointer is near.
+    vec4 t = sheet(css, dev, uExact > 0.5);
+    float ck = calmAt(css.y), pk = poolAt(css);
+    vec3 c = t.rgb;
+    if (ck > 0.0 || pk > 0.0) c = shown(calmDown(poolLight(unshown(c), t.a * 2.0, pk, sunUp), ck, pk));
+    if (uWash > 0.0) c = mix(c, uDay, uWash) + uWash * (ign(dev) - 0.5) / 255.0;
+    o = vec4(c, 1.0);
+    return;
+  }
+#else
+  if (uBake > 0.5) {
+    float r;
+    vec3 c = shown(stone(vec2((css.x - uOriginX) / uScale, uTop - css.y / uScale), 1.0 / (uScale * uPx), r));
+    o = vec4(c + (ign(dev) - 0.5) / 255.0, clamp(r * 0.5, 0.0, 1.0));
+    return;
+  }
+#endif
 
   // The eye in the dark: looking at the wall the door is in. f in window heights; metres otherwise.
   const float F = 0.8, EYE = 1.55, HALF = 0.62, TALL = 2.75, THICK = 0.7;
@@ -367,8 +468,16 @@ void main() {
   vec3 glare = vec3(1.25, 1.17, 1.05);
 
   if (inFar) {
-    float ck;
-    vec3 s = stone(w, zoom / (uScale * uPx), css, ck);
+    float r;
+#ifdef ATLAS
+    vec4 t = sheet(zcss, dev, uExact > 0.5 && zoom == 1.0);
+    vec3 s = unshown(t.rgb);
+    r = t.a * 2.0;
+#else
+    vec3 s = stone(w, zoom / (uScale * uPx), r);
+#endif
+    float pk = poolAt(css);
+    s = calmDown(poolLight(s, r, pk, sunUp), calmAt(css.y), pk);
     // block by block: each stone comes out of the glare in its own time
     Blk b = block(w);
     float late = hi(ivec2(int(b.id), 3), 81u);
@@ -449,13 +558,18 @@ void main() {
   }
 
   // the eye's curve, then the display's
-  col = 1.0 - exp(-col * 1.45);
-  col = toSrgb(col / (1.0 - exp(-1.45)) * 0.92);
+  col = shown(col);
   // at the section's foot the stone pales into the day ground
   col = mix(col, uDay, uWash);
   col += (ign(dev) - 0.5) / 255.0;
   o = vec4(col, 1.0);
 }`;
+
+export const STONE_FRAG = `#version 300 es
+${HEAD}${MASONRY}${PICTURE}`;
+export const COMP_FRAG = `#version 300 es
+#define ATLAS
+${HEAD}${PICTURE}`;
 
 // The dust. A mote is a point: xy in clip space, its size in px, its light 0..1 (the script works out how much
 // daylight the air holds where it hangs).
