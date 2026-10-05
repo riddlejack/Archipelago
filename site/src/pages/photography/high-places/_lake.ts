@@ -44,6 +44,11 @@ import stillMirror from './_still-mirror.json';
 const ROOM = 'high-places';
 /** the picture grows from the opener's place to the whole window over this share of a screen of scroll */
 const GROW = 0.55;
+/** The stack builds by itself (lab/_high-places-still.ts, `auto`); the scroll only hurries it. From FLOOR_FROM of a
+ *  screen into the band to FLOOR_END of a screen before the stage starts to leave, the build is at least as far along
+ *  as the scroll is, so the stage always leaves as the finished photograph (Jack, October 5, 2026). */
+const FLOOR_FROM = 0.7;
+const FLOOR_END = 0.12;
 /** reduced motion: the finished photograph comes in over the opener over this share of a screen */
 const FADE_IN = 0.12;
 /** the scene's title: its way in, its stay and its way out, in screens of scroll from the scene having the window */
@@ -156,7 +161,8 @@ function start(hosts: LayerHosts) {
     band.dataset.hold = mode;
     // what the water mirrors at its head: the scene's frames where it ripples, the finished photograph where the
     // scene is that photograph (reduced motion, below 960 px)
-    const mirror = mode === 'live' ? 'hold-still' : (pin.dataset.roomPhoto ?? 'hold-still');
+    // (the stage always leaves as the finished photograph now: the water mirrors that in every mode)
+    const mirror = pin.dataset.roomPhoto ?? 'hold-still';
     if (footEl && footEl.dataset.waterPhoto !== mirror) {
       footEl.dataset.waterPhoto = mirror;
       water?.measure();
@@ -268,7 +274,8 @@ function start(hosts: LayerHosts) {
       shownAt = performance.now();
       flag(band, 'data-on', true);
       flag(band, 'data-in', true);
-      still?.glass(false);
+      // (once the stack has built it stays built: the stage is then the finished photograph, growing)
+      if (!still?.done()) still?.glass(false);
     } else {
       // back at the top: the frames go out over the photograph's own file, the scene rests, and the stage is put away
       flag(band, 'data-in', false);
@@ -317,6 +324,7 @@ function start(hosts: LayerHosts) {
         edge = O.x + (F.x - O.x) * e;
         put(stage, 'transform', 'transform', `translate3d(${(edge - F.x).toFixed(2)}px,${(ry - F.y).toFixed(2)}px,0) scale(${(w / F.w).toFixed(5)})`);
       }
+      still?.floor((yy - FLOOR_FROM * vh) / Math.max(1, pinEnd - bandTop - (FLOOR_FROM + FLOOR_END) * vh));
     } else put(frameEl, 'opacity', 'opacity', num(smooth(yy / (FADE_IN * vh))));
 
     // the rail: its lines away while the scene has the window, back as one piece once its foot has left
@@ -423,7 +431,7 @@ function start(hosts: LayerHosts) {
   const mountScene = () => {
     if (still) return;
     relayout();
-    still = mountStill(stage, { over, vars: pin });
+    still = mountStill(stage, { over, vars: pin, auto: true });
     if (mode !== 'flat' && !shown) still.glass(true);
   };
   if (!openerImg || (openerImg.complete && openerImg.naturalWidth)) mountScene();

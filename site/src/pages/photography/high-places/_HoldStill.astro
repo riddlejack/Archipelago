@@ -25,7 +25,7 @@ import { PHOTO, SLOTS } from './_room';
 const local = buildMode(process.env.PUBLISH) === 'local';
 const LINES = [
   'These are the 68 frames I took standing in the lake, a quarter of a second each.',
-  'Stop moving and they average, the way I stacked them. The water goes to glass.',
+  'Here they average by themselves, the way I stacked them, and the water goes to glass.',
 ];
 /** where the scene is the still photograph, the second line would promise what does not happen: this one is true */
 const STILL_LINE = 'Here they are averaged, the way I stacked them. The water has gone to glass.';
@@ -57,7 +57,8 @@ const STILL_LINE = 'Here they are averaged, the way I stacked them. The water ha
       /* the opening photograph's height (the column's width at the picture's shape); _lake.ts sets it in px */
       --hp-opener: calc((100vw - var(--rail)) / var(--hp-ar));
       /* how far the band runs past the photograph's foot */
-      --hp-run: 220vh;
+      /* (220vh until October 5: the stack no longer waits for the visitor to hold still, and the scroll hurries it) */
+      --hp-run: 150vh;
       margin-top: calc(-1 * var(--hp-opener));
       height: calc(var(--hp-opener) + 12px + var(--hp-run));
     }

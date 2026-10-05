@@ -73,6 +73,7 @@ const FINAL_TO = 6.4; // ...and is whole here: seven seconds after the last move
 const TITLE_FROM = 5.0;
 const TITLE_TO = 6.2;
 const RELEASE = 0.5; // the ripples come back in this long
+const LEAD = 1.0; // `auto`: seconds of ripples alone before the average starts
 const HELD = 0.5; // the share of the scene that must be on screen before stillness counts
 const FEATHER_ROWS = 28; // rows at the top of the band (land, the same in every frame) where the canvas fades in
 // The finished photograph is never at opacity 0 once it has loaded: Chrome does not draw a fully transparent
@@ -136,6 +137,12 @@ export interface StillOptions {
   over?: HTMLElement;
   /** the box that takes --still-position, --still-tower, --still-shore and --still-title-max (default: the scene) */
   vars?: HTMLElement;
+  /**
+   * The average builds by itself (Jack, October 5, 2026: the pointer and the scroll must never undo it). After LEAD
+   * seconds of ripples it runs once on its own clock to the finished photograph and stays there. The page may hurry
+   * it with `floor()`; nothing sends it back.
+   */
+  auto?: boolean;
 }
 export interface StillHandle {
   destroy(): void;
@@ -144,11 +151,16 @@ export interface StillHandle {
   /** true: ease to the finished photograph (in RELEASE seconds) and rest there, whatever the visitor does;
    *  false: a movement, and the ripples come back. */
   glass(on: boolean): void;
+  /** `auto` only: the build is at least this far along (0 to 1; 1 is the finished photograph, at once and for good). */
+  floor(x: number): void;
+  /** `auto` only: the build has reached the finished photograph (it does not leave it again). */
+  done(): boolean;
 }
 
 export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle {
   const over = options.over ?? el;
   const vars = options.vars ?? el;
+  const auto = options.auto === true;
   const base = el.querySelector<HTMLImageElement>('[data-still-base]')!;
   const final = el.querySelector<HTMLImageElement>('[data-still-final]')!;
   const canvas = el.querySelector<HTMLCanvasElement>('[data-still-water]')!;
@@ -510,9 +522,26 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
   let setStart = 0;
   let setFrom = 1; // the ripples' share on screen when the hold began
 
-  const moved = () => {
+  // `auto`: the build's own clock (seconds; negative while the ripples have the picture to themselves), how far the
+  // page says it must be at least, and whether it has arrived
+  let played = -LEAD;
+  let floorB = 0;
+  let done = false;
+  const finish = (now: number) => {
+    done = true;
+    hold = true;
+    settling = false;
+    releasing = false;
+    building = true;
+    buildStart = now - FINAL_TO;
+    b = FINAL_TO;
+  };
+
+  /** The ripples come back over whatever is on screen. */
+  const release = () => {
     lastMove = performance.now() / 1000;
     if (pin !== null || hold) return;
+    played = -LEAD;
     if (building) {
       building = false;
       if (b > 0) {
@@ -522,6 +551,11 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
       }
     }
     wake();
+  };
+  /** A scroll or a real pointer movement: with `auto` it changes nothing. */
+  const moved = () => {
+    if (auto) return;
+    release();
   };
   // Chrome sends a mousemove with unchanged coordinates when the page moves or changes under a resting
   // pointer; only a change of place on the screen is movement. The first event only tells where it is.
@@ -564,6 +598,7 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
     if (up) up();
 
     // where the build stands
+    if (auto && pin === null && !done && floorB >= 1) finish(now);
     if (hold && pin === null && !settling && !building) {
       // held at the finished photograph with nothing on the way (a first frame, a return to the screen): there at once
       releasing = false;
@@ -586,6 +621,12 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
       }
     } else if (building) {
       b = Math.min(FINAL_TO, now - buildStart);
+    } else if (auto) {
+      // by itself once the frames and the means are in hand; the page's floor only ever moves it on
+      if (started && now >= readyAt) played += dt;
+      played = Math.max(played, floorB * FINAL_TO);
+      b = clamp01(played / FINAL_TO) * FINAL_TO;
+      if (b >= FINAL_TO) finish(now);
     } else {
       b = 0;
       const since = Math.max(lastMove, heldSince, readyAt);
@@ -678,6 +719,7 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
     releasing = false;
     settling = false;
     b = 0;
+    played = -LEAD;
     if (pin === null && mode === 'live' && !hold) show(0, 1, 1);
     dirty = true;
   };
@@ -693,7 +735,7 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
     return ((lo + hi) / 2) * RELEASE;
   };
   const glass = (on: boolean) => {
-    if (on === hold) return;
+    if (on === hold || done) return;
     const now = performance.now() / 1000;
     if (on) {
       hold = true;
@@ -721,7 +763,7 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
       wake();
       return;
     }
-    moved();
+    release();
   };
 
   // --- going live ------------------------------------------------------------------------------------------
@@ -785,7 +827,7 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
       if (!visible && was) {
         stop();
         reset();
-      } else if (!held && building) moved();
+      } else if (!held && building && !auto) moved();
       wake();
     },
     { threshold: [0, 0.002, HELD] },
@@ -861,9 +903,14 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
       ext?.loseContext();
     },
     glass,
+    floor(x: number) {
+      floorB = clamp01(x);
+      if (auto && !done) wake();
+    },
+    done: () => done,
     state() {
       return {
-        hold, settling,
+        hold, settling, auto, done, played: Math.round(played * 1000) / 1000, floor: Math.round(floorB * 1000) / 1000,
         mode, started, avail, ladderUp: ladderUp(), finalReady, visible, held, building, releasing,
         b: Math.round(b * 1000) / 1000, clock: Math.round(clock * 1000) / 1000, frameA: iA + 1, frameB: iB + 1,
         final: shownFinal, title: shownTitle, count: shownCount,

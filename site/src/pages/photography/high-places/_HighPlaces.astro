@@ -11,7 +11,6 @@ import { initialAmbient } from '../../../components/room/room';
 import { displayable } from '../../../lib/content';
 import StoryLake from './_StoryLake.astro';
 import HoldStill from './_HoldStill.astro';
-import WaterCall from './_WaterCall.astro';
 import StoryClimb from './_StoryClimb.astro';
 import NightLedger from './_NightLedger.astro';
 import MeteoraNote from './_MeteoraNote.astro';
@@ -52,7 +51,6 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
       <EveningCall slot={SLOTS.eveningPassage} />
       <Night slot={SLOTS.climb} />
       <StoryLake slot="story-lake" />
-      <WaterCall slot="water-call" />
       <MeteoraNote slot="meteora-note" />
       <NightLedger slot="night-ledger" />
       <StoryClimb slot="story-climb" />

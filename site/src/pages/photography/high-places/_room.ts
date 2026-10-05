@@ -108,8 +108,8 @@ const LAKE: Item[] = [
   // Story A as one block on the water: the setup photograph beside Jack's words and the ledger line (the 68 frames
   // building are the scene above now)
   slot('story-lake'),
-  // the water's own title, in open ground
-  slot('water-call'),
+  // ("The lake, drawn in code" and its open water stood here until October 5, 2026: cut by Jack. _WaterCall.astro is
+  // kept, unmounted; to bring it back, slot('water-call') here and <WaterCall slot="water-call" /> in _HighPlaces.astro)
   full(PHOTO.mistVillage),
   row(PHOTO.ferry, PHOTO.rays),
 ];
