@@ -123,6 +123,7 @@ import { governor } from '../../../components/room/governor';
 import { sunPosition } from './_sun';
 import { camera, domeBox, domeSpan, drawDome, drawLit, galleryPoint, oculusFoot, railing, ribPaths, sidesInSun, sunVector, project, EYE, RANGE, SPRING, PLATFORM, DRUM_FOOT, LANTERN_TOP, TOWER_AT, TOWER_H, type Cam, type Scene, type V3 } from './_duomo-model';
 import { cloudTexture, drawHorizon, drawWall, shadowTexture, skyCss, SHADOW_MUL, type Hole } from './_duomo-ground';
+import type { LightContext, LightHandle } from './_light';
 
 /** The track's length in screens: the first photograph's top meets the window's foot at this s. */
 export const DUOMO_SCREENS = 5;
@@ -205,8 +206,22 @@ export interface DuomoOptions {
   active?: () => boolean;
   /** True where no room loop reports frame times to the governor (the lab page). */
   reportFrames?: boolean;
+  /** False while nothing of the scene may move yet (the room: 21 April is still on screen and the daylight has not
+   *  opened): the waiting paintings are done, one a frame, and then no loop runs. Default: it runs while active. */
+  run?: () => boolean;
+  /** The room: the scene comes out of whatever is under it. The host has no ground of its own, and the stair's dark
+   *  comes on over what is beneath between these two places of s (the view is cut to the opening until then). */
+  emerge?: [number, number];
+  /** The room: the rail's column (its width, CSS px) stays in the stair's dark until `through()` says the room has
+   *  changed to its dark inks; then the dark leaves the column at once, on its own clock. */
+  column?: () => number;
+  through?: () => boolean;
 }
 export interface DuomoHandle {
+  /** whether its animation loop is running */
+  looping: () => boolean;
+  /** ask for a frame (something the scene watches has changed) */
+  wake: () => void;
   render: () => void;
   relayout: () => void;
   state: () => Record<string, unknown>;
@@ -257,7 +272,7 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
 
   host.style.overflow = 'hidden';
   host.style.contain = 'strict';
-  host.style.background = '#0d0b09';
+  if (!opts.emerge) host.style.background = '#0d0b09';
   // the wide view: everything in it is placed in the picture's own px and the whole is moved and scaled as one
   const sceneA = el('div', host, 'position:absolute;inset:0;overflow:hidden;');
   const view = el('div', sceneA, 'position:absolute;left:0;top:0;will-change:transform;');
@@ -275,7 +290,12 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
   stairDark.setAttribute('fill-rule', 'evenodd');
   const stairJamb = document.createElementNS(NS, 'path');
   const stairTreads = document.createElementNS(NS, 'g');
-  stair.append(stairDark, stairJamb, stairTreads);
+  const stairCol = document.createElementNS(NS, 'path');
+  stairCol.setAttribute('fill', '#0d0b09');
+  stair.append(stairDark, stairJamb, stairTreads, stairCol);
+  /** The rail's column out of the dark, 0 to 1 (see DuomoOptions.column). */
+  let thruK = opts.through ? (opts.through() ? 1 : 0) : 1;
+  const COLUMN_MS = 180;
   const bloom = el('div', host, 'position:absolute;inset:0;mix-blend-mode:screen;pointer-events:none;');
   const wall = el('div', host, 'position:absolute;left:0;top:0;width:100%;height:0;isolation:isolate;will-change:transform;');
   const wallTiles = el('div', wall, 'position:absolute;inset:0;');
@@ -667,9 +687,18 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
 
   function drawStair(s: number): void {
     const o = clamp((s - 0.25) / 1.0);
+    // in the room the dark comes on over what is under the scene, and until it is whole the view is cut to the opening
+    const dark = opts.emerge ? smooth(opts.emerge[0], opts.emerge[1], s) : 1;
+    const cut = (d: string | null) => {
+      const v = opts.emerge && dark < 1 ? (d ? `path('${d}')` : 'inset(50%)') : '';
+      if (sceneA.style.clipPath !== v) sceneA.style.clipPath = meshWrap.style.clipPath = v;
+    };
+    stairDark.setAttribute('fill-opacity', dark.toFixed(3));
+    stairCol.setAttribute('fill-opacity', dark.toFixed(3));
     if (o >= 1) {
       stair.style.display = 'none';
       bloom.style.display = 'none';
+      cut(null);
       return;
     }
     stair.style.display = 'block';
@@ -678,6 +707,7 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
       stairJamb.setAttribute('d', '');
       stairTreads.replaceChildren();
       bloom.style.display = 'none';
+      cut(null);
       return;
     }
     const e = o ** 1.6;
@@ -689,6 +719,7 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
     const n = (v: number) => v.toFixed(1);
     const door = `M${n(cx - hw)} ${n(yBot)}V${n(yTop + ry)}A${n(hw)} ${n(ry)} 0 0 1 ${n(cx + hw)} ${n(yTop + ry)}V${n(yBot)}Z`;
     stairDark.setAttribute('d', `M0 0H${W}V${H}H0Z${door}`);
+    cut(door);
     // the thickness of the wall the opening is cut through: its left side takes the light
     const jw = 10 + hw * 0.06;
     stairJamb.setAttribute('d', `M${n(cx - hw)} ${n(yBot)}V${n(yTop + ry)}A${n(hw)} ${n(ry)} 0 0 1 ${n(cx)} ${n(yTop)}L${n(cx)} ${n(yTop - jw * 0.5)}A${n(hw + jw)} ${n(ry + jw * 0.5)} 0 0 0 ${n(cx - hw - jw)} ${n(yTop + ry)}V${n(yBot + jw * 0.5)}Z`);
@@ -784,7 +815,8 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
         c.height = Math.round(th * wallPx);
         const ctx = c.getContext('2d')!;
         ctx.scale(wallPx, wallPx);
-        drawWall(ctx, col * tileW, row * TILE_H, tw, th, ppm, holes);
+        // no dark hairline of the wall under the rail's words (the rail's column, to just short of the photographs)
+        drawWall(ctx, col * tileW, row * TILE_H, tw, th, ppm, holes, rail > 0 ? rail + 12 : 0);
         tiles.set(k, c);
         drawn++;
       }
@@ -897,6 +929,14 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
         life.style.display = gD > 0 ? 'block' : 'none';
       }
     } else if (s !== last.s) drawStair(s);
+    // the rail's column leaves the dark when the room's inks have changed, in 180 ms of the scene's own clock
+    if (opts.column) {
+      const want = !opts.through || opts.through() ? 1 : 0;
+      if (want !== thruK) thruK = still || !dt ? want : want > thruK ? Math.min(1, thruK + (dt * 1000) / COLUMN_MS) : Math.max(0, thruK - (dt * 1000) / COLUMN_MS);
+      const cw = thruK < 1 && s < 1.25 ? opts.column() * (1 - thruK) : 0;
+      const d = cw > 0.5 ? `M0 0H${cw.toFixed(1)}V${H}H0Z` : '';
+      if (stairCol.getAttribute('d') !== d) stairCol.setAttribute('d', d);
+    }
     if (aOn) {
       // cloud: its own slow drift, coming round
       if (cloudA) cloudA.style.transform = `translate3d(${(-((t * 9) % cloudW)).toFixed(2)}px,0,0)`;
@@ -957,7 +997,9 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
 
     updateWall(wallTop, ground.bottom, dt, still);
     last.s = s;
-    if ((!still && pinT === null) || jobs.length) raf = requestAnimationFrame(frame);
+    const running = opts.run ? opts.run() : true;
+    if (!running) last.now = 0;
+    if ((!still && pinT === null && running) || jobs.length || (opts.column && thruK > 0 && thruK < 1)) raf = requestAnimationFrame(frame);
   }
   const wake = () => {
     if (!raf) raf = requestAnimationFrame(frame);
@@ -996,6 +1038,8 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
   wake();
 
   return {
+    looping: () => raf !== 0,
+    wake,
     render,
     relayout: () => {
       holesKey = '';
@@ -1011,6 +1055,7 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
       const s = pinP !== null ? pinP * G : opts.screens();
       return {
         s,
+        looping: raf !== 0,
         tier,
         px,
         size: [W, H],
@@ -1057,6 +1102,136 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
       removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onResize);
       host.replaceChildren();
+    },
+  };
+}
+
+// ---- in the room ------------------------------------------------------------------------------------------------------
+
+/**
+ * THE PASSAGE IN THE ROOM (_light.ts): its track is the gap before #florence (DUOMO_SCREENS long, with the title in
+ * it), and s is as above. What the room adds:
+ *   under 0.22   21 April's stopped light is all there is: nothing of this scene shows and no loop of it runs (its
+ *                canvases are painted, one a frame, from s = -0.6, and then it is idle)
+ *   0.25         the arched opening appears in that still dark, and with the daylight the motion begins again (the
+ *                cloud in the opening): the scene is cut to the opening, and round it the stopped shafts and their
+ *                dust still hang
+ *   0.3 to 0.8   the stair's own dark comes on over them (the stopped light fades under it, _shafts.ts)
+ *   to 1.0       the opening widens to the photographs' column; the rail's column stays in the dark, light inks on it
+ *   1.0          the room changes to its dark inks, once (this scene sets the gap's data-swap and watches the room's
+ *                inks), and the dark leaves the rail's column at once, in 180 ms: daylight is under the whole rail
+ *   after        as the lab page: the dome, the title, the view down the dome, the marble wall with the page
+ * Below #florence: the wall goes on through the gap before the next section (a PLACEHOLDER until the street's ground
+ * is mounted) and fades there to the room's ground.
+ */
+const S_RUN = 0.22;
+const S_EMERGE: [number, number] = [0.3, 0.8];
+const S_INKS = 1.0;
+/** PLACEHOLDER: the wall fades over this stretch of the gap after the section, in screens of that gap risen (it is
+ *  gone before the room's ground, turning to its dark through the gap, changes the inks at about 0.75). */
+const FOOT_FADE: [number, number] = [0.05, 0.6];
+
+export function duomoGround(ctx: LightContext): LightHandle {
+  const sec = ctx.section('florence');
+  const gap = sec?.previousElementSibling as HTMLElement | null;
+  if (!sec || !gap || !gap.matches('[data-ground-gap]')) return { relayout() {}, destroy() {} };
+  const title = gap.querySelector<HTMLElement>('[data-hc-title]');
+  const after = sec.nextElementSibling as HTMLElement | null;
+  const foot = after && after.matches('[data-ground-gap]') ? after : null;
+  const bandEls = [...sec.querySelectorAll<HTMLElement>('[data-hc-band]')];
+  const ids = new Set([...sec.querySelectorAll<HTMLElement>('figure[data-photo]')].map((f) => f.dataset.photo ?? ''));
+  let suns: Record<string, DuomoSun> = {};
+  try {
+    suns = JSON.parse(title?.dataset.suns ?? '{}');
+  } catch {
+    suns = {};
+  }
+  let geo = { gapTop: 0, gapBottom: 0, secBottom: 0, footTop: 0, footBottom: 0, vh: 1, rail: 0, photos: [] as Rect[], bands: [] as Rect[] };
+  const read = () => {
+    const g = ctx.doc(gap);
+    const s = ctx.doc(sec);
+    const f = foot ? ctx.doc(foot) : { top: s.bottom, bottom: s.bottom };
+    geo = {
+      gapTop: g.top,
+      gapBottom: g.bottom,
+      secBottom: s.bottom,
+      footTop: f.top,
+      footBottom: f.bottom,
+      vh: window.innerHeight,
+      rail: ctx.railText().length ? (ctx.room.querySelector<HTMLElement>('.rail')?.getBoundingClientRect().width ?? 0) : 0,
+      photos: ctx.photos('florence'),
+      bands: bandEls.map((el) => ctx.doc(el)),
+    };
+    // where the room may change its ground and inks (ground.ts reads this off the gap; for a dark-to-light gap the
+    // inks flip about 0.037 of the gap after it, as at the Wall)
+    gap.dataset.swap = ((S_INKS - 0.5) / ((g.bottom - g.top) / geo.vh) - 0.037).toFixed(4);
+  };
+  const screens = () => (window.scrollY + geo.vh - geo.gapTop) / geo.vh;
+  const inWindow = (r: Rect): Rect => ({ left: r.left - window.scrollX, right: r.right - window.scrollX, top: r.top - window.scrollY, bottom: r.bottom - window.scrollY });
+  const fade = () => 1 - smooth(FOOT_FADE[0], FOOT_FADE[1], (window.scrollY + geo.vh - geo.footTop) / geo.vh);
+  // through the opening with the room's inks (near the change; away from it, by the page alone)
+  const through = () => {
+    const s = screens();
+    const ink = ctx.room.dataset.ink;
+    return s >= S_INKS + 0.4 ? true : s <= S_INKS - 0.4 ? false : ink ? ink === 'day' : s >= S_INKS;
+  };
+  read();
+  let titleOn = false;
+  const h = mountDuomo(ctx.host, {
+    screens,
+    photo: () => {
+      const a = ctx.room.dataset.active ?? '';
+      return ids.has(a) && suns[a] ? a : null;
+    },
+    clear: () => geo.photos.map(inWindow).filter((r) => r.bottom > 0 && r.top < geo.vh),
+    suns,
+    ground: () => ({ top: geo.gapBottom - DUOMO_WALL_LEAD * geo.vh - window.scrollY, bottom: geo.footBottom - window.scrollY }),
+    bands: () => geo.bands.map(inWindow),
+    rail: () => geo.rail,
+    active: () => screens() > -0.6 && window.scrollY < geo.footBottom && fade() > 0,
+    run: () => screens() >= S_RUN,
+    emerge: S_EMERGE,
+    column: () => geo.rail,
+    through,
+  });
+  (window as unknown as { __duomo: DuomoHandle }).__duomo = h;
+  let shownFade = '';
+  const sync = () => {
+    const f = fade().toFixed(3);
+    if (f !== shownFade) ctx.host.style.opacity = shownFade = f;
+    if (title) {
+      const s = screens();
+      const on = s >= DUOMO_TITLE[0] && s <= DUOMO_TITLE[1];
+      if (on !== titleOn) {
+        titleOn = on;
+        title.style.setProperty('--pt-k', on ? '1' : '0');
+        title.toggleAttribute('data-live', on);
+      }
+    }
+  };
+  const onScroll = () => sync();
+  window.addEventListener('scroll', onScroll, { passive: true });
+  // the inks changing is the column's cue
+  const inks = new MutationObserver(() => h.wake());
+  inks.observe(ctx.room, { attributes: true, attributeFilter: ['data-ink'] });
+  sync();
+  let box = '';
+  return {
+    relayout() {
+      read();
+      sync();
+      // the wall's open bands and the photographs may have moved: the wall is laid out again only if they have
+      const now = [geo.gapBottom - geo.gapTop, geo.footBottom - geo.gapBottom, ...geo.bands.map((b) => `${Math.round(b.top - geo.gapTop)}:${Math.round(b.bottom - geo.gapTop)}`), geo.vh, geo.rail].join(',');
+      if (now !== box) {
+        box = now;
+        if (screens() > -0.6 && window.scrollY < geo.footBottom) h.relayout();
+      }
+    },
+    onScreen: () => h.looping(),
+    destroy() {
+      window.removeEventListener('scroll', onScroll);
+      inks.disconnect();
+      h.destroy();
     },
   };
 }

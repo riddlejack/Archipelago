@@ -19,6 +19,8 @@ import Sundial from './_Sundial.astro';
 import { COVER, HOLD, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
 import { LIGHTS_SCREENS } from './_light';
 import { PALMS_SCREENS } from './_palms';
+import { CLIMB_SCREENS } from './_climb';
+import { DUOMO_FIRST, TOWER } from './_duomo';
 import { windWords } from './_palms-wind';
 import { sunOf } from './_sun-table';
 
@@ -61,6 +63,23 @@ for (const sec of ROWS.flatMap((p) => p.sections).filter((g) => g.anchor === 'pa
     if (sun) palmSuns[id] = { utc: sun.utc };
   }
 const palmWind = windWords(palmSuns[PHOTO.cardinals].utc);
+// Florence: each photograph's corrected instant and sun, for the bell tower's shadow and the dome's light (_duomo.ts),
+// and the clock time the passage's title says (the first of them the passage is lit for).
+const duomoSuns: Record<string, { utc: string; azimuth: number; altitude: number }> = {};
+for (const part of ROWS.filter((g) => g.anchor === 'florence'))
+  for (const id of ids(part)) {
+    const sun = sunOf(id);
+    if (sun) duomoSuns[id] = { utc: sun.utc, azimuth: sun.azimuth, altitude: sun.altitude };
+  }
+const duomoFirst = sunOf(DUOMO_FIRST)!;
+const duomoHour = Number(duomoFirst.when.slice(-5, -3));
+const duomoClock = `${duomoHour > 12 ? duomoHour - 12 : duomoHour}:${duomoFirst.when.slice(-2)}`;
+// The three photographs taken on the climb, small, for the scene to show beside him at each shutter (_climb.ts).
+const climbThumbs = ([['insideDome', 'gallery'], ['romeFromTop', 'rome'], ['squareFromTop', 'square']] as const).map(([n, name]) => {
+  const p = photos.find((q) => q.id === PHOTO[n])!;
+  const small = [...p.renditions.sizes].sort((a, b) => a.w - b.w)[0];
+  return { name, src: small.webp, w: p.width, h: p.height, alt: p.title ?? p.place };
+});
 // A part with no rows of its own is its divider alone: it closes up onto its first section's sub-label.
 const heads = ROWS.filter((p) => p.rows.length === 0 && p.sections.length > 0).map((p) => `#${p.anchor}`);
 const headCss = heads.length ? `.room[data-room='holy-cities'] :is(${heads.join(', ')}){padding-bottom:0}` : '';
@@ -134,14 +153,40 @@ const dev = import.meta.env.DEV;
       </div>
       {/* The light in the drum seen whole, after the dome's first row: a band of the ground alone (_room.ts BANDS). */}
       <div slot="drum" class="hc-band" data-hc-band="drum" aria-hidden="true"></div>
-      {/* The climb between the two shells is another executor's (_climb.ts): it is mounted here, after the dome's
-          photographs and before 21 April. Until then the slot is empty and of no height. */}
-      <div slot="climb" class="hc-slot" data-slot="climb" aria-hidden="true"></div>
+      {/* Between the two shells (the scene: _climb.ts through _light.ts): the dome in section and the climb, after the
+          dome's photographs and before 21 April. This is its track; the section itself is drawn behind the page, laid
+          over the light inside the dome. The title is fixed to the window and rides the drawing (the scene places it,
+          on the drum's far wall, whose lines are left out behind it); the three photographs he takes and the two edge
+          markers are moved into the scene's own box. */}
+      <div slot="climb" class="hc-climb" data-hc-climb data-slot="climb" style={`height:${CLIMB_SCREENS * 100}vh`}>
+        <div class="hc-title hc-title--climb" data-announce data-hc-title data-climb-title style="visibility:hidden">
+          <p class="hc-title__kicker">14 April 2025 · St Peter’s{local && <span class="hc-title__draft">Draft</span>}</p>
+          <h2 class="hc-title__heading">Between the two shells</h2>
+          <p class="hc-title__line">This section of the dome is drawn live in JavaScript from Paul Letarouilly’s plates of 1882, with the sun where it stood as I climbed. That is me, with the camera.</p>
+          <p class="hc-title__line">From the roof it is 320 steps to the walkway round the lantern, about 350 feet above the floor, and the last of them lean in with the dome.</p>
+          <p class="hc-title__line">Click to send me up the next flight.</p>
+        </div>
+        {climbThumbs.map((t) => (
+          <img class="hc-climb__photo" data-climb-photo={t.name} src={t.src} width={t.w} height={t.h} alt={t.alt} decoding="async" loading="lazy" />
+        ))}
+        <p class="hc-climb__marker" data-climb-marker="up">I am up here</p>
+        <p class="hc-climb__marker" data-climb-marker="down">I am down here</p>
+      </div>
       {/* 21 April: a band of the ground alone directly under the label, where the dust is seen to stop (_shafts.ts). No
           title and no words: the label is the only thing said about that day. */}
       <div slot="stopped" class="hc-band" data-hc-band="stopped" style="height:56vh" aria-hidden="true"></div>
-      {/* PLACEHOLDER until Florence's passage is built: a plain gap in which the still light fades to the room's dark. */}
-      <div slot="still-out" class="hc-band" data-hc-out style="height:100vh" aria-hidden="true"></div>
+      {/* Into Florence (the scene: _duomo.ts through _light.ts): the passage is the gap before #florence, out of
+          21 April's still dark through an arched opening to the Duomo seen from the bell tower; its title, pinned on
+          the sky left of the lantern, says that section's label. Dark ink straight on the sky; nothing behind it. */}
+      <div slot="duomo-pass" class="hc-title hc-title--day hc-title--duomo" data-announce data-hc-title data-suns={JSON.stringify(duomoSuns)} style="--pt-k:0">
+        <p class="hc-title__kicker">15 February 2025 · Florence{local && <span class="hc-title__draft">Draft</span>}</p>
+        <h2 class="hc-title__heading">The Duomo, from the bell tower</h2>
+        <p class="hc-title__line">This dome is drawn live in JavaScript in the colours of my photographs, lit from where the sun stood at {duomoClock} that afternoon.</p>
+        <p class="hc-title__line">I was at the top of the bell tower: {TOWER.steps} steps, about {Math.round(TOWER.feet)} feet up.</p>
+        <p class="hc-title__line">Move the pointer to put the lens to the wire.</p>
+      </div>
+      {/* The lantern seen nearer, between Florence's two rows: a band of the ground alone (_room.ts BANDS). */}
+      <div slot="lantern" class="hc-band" data-hc-band="lantern" aria-hidden="true"></div>
       {/* The brief's slots, named and empty: nothing is mounted in them until Jack approves stills. */}
       <div slot="door" class="hc-slot" data-slot="door" aria-hidden="true"></div>
       <div slot="square" class="hc-slot" data-slot="square" aria-hidden="true"></div>
@@ -325,33 +370,108 @@ const dev = import.meta.env.DEV;
   .room[data-room='holy-cities'] .hc-title--dome .hc-title__line + .hc-title__line {
     margin-top: 0.3em;
   }
-  /* The palms' title comes and goes on its own clock, whole or not at all (_palms.ts sets --pt-k to 0 or 1). */
-  .room[data-room='holy-cities'] .hc-title--palms {
+  /* Between the two shells: the track is empty (the section is drawn behind the page). Its title is fixed to the
+     window right of the rail and the scene moves it with the drawing; light ink straight on the dark of the drum. */
+  .room[data-room='holy-cities'] .visit > .hc-climb {
+    display: block;
+    margin: 0;
+  }
+  .room[data-room='holy-cities'] .hc-title--climb {
+    position: fixed;
+    left: calc(clamp(240px, 15vw, 300px) + 40px);
+    top: 64px;
+    width: max-content;
+    max-width: min(520px, 30vw);
+    margin: 0;
+    color: rgb(244 238 226);
+    will-change: transform, opacity;
+  }
+  .room[data-room='holy-cities'] .hc-title--climb .hc-title__kicker {
+    margin-bottom: 12px;
+  }
+  .room[data-room='holy-cities'] .hc-title--climb .hc-title__heading {
+    margin-bottom: 16px;
+    font-size: clamp(40px, 3.5vw, 70px);
+    line-height: 1.02;
+  }
+  .room[data-room='holy-cities'] .hc-title--climb .hc-title__line {
+    font-weight: 500;
+    font-size: clamp(17px, 1.05vw, 20px);
+  }
+  .room[data-room='holy-cities'] .hc-climb__photo {
+    display: block;
+    width: min(200px, 15vw);
+    height: auto;
+    outline: 1px solid rgb(236 226 206 / 0.85);
+  }
+  .room[data-room='holy-cities'] .hc-climb__marker {
+    margin: 0;
+    white-space: nowrap;
+    font: 600 11.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgb(236 226 206);
+  }
+  @media (max-width: 959px) {
+    .room[data-room='holy-cities'] .hc-title.hc-title--climb {
+      left: 16px;
+      top: 40px;
+      max-width: calc(100vw - 32px);
+      margin: 0;
+    }
+  }
+  /* The Duomo's title stands on the open sky left of the lantern, in a darker blue-black ink, and keeps to that sky. */
+  .room[data-room='holy-cities'] .hc-title--duomo {
+    top: clamp(40px, 8vh, 104px);
+    max-width: min(590px, 33vw);
+    color: #10151b;
+  }
+  .room[data-room='holy-cities'] .hc-title--duomo .hc-title__heading {
+    font-size: clamp(38px, 3.5vw, 70px);
+    line-height: 1.02;
+  }
+  .room[data-room='holy-cities'] .hc-title--duomo .hc-title__line {
+    max-width: 34em;
+    font-size: clamp(17px, 1.05vw, 20px);
+  }
+  @media (max-width: 959px) {
+    .room[data-room='holy-cities'] .hc-title.hc-title--duomo {
+      max-width: 80vw;
+    }
+  }
+  /* The palms' and the Duomo's titles come and go on their own clock, whole or not at all (--pt-k is 0 or 1). */
+  .room[data-room='holy-cities'] :is(.hc-title--palms, .hc-title--duomo) {
     visibility: hidden;
     transition: opacity 380ms ease, visibility 0s linear 380ms;
   }
-  .room[data-room='holy-cities'] .hc-title--palms[data-live] {
+  .room[data-room='holy-cities'] :is(.hc-title--palms, .hc-title--duomo)[data-live] {
     visibility: visible;
     transition: opacity 380ms ease, visibility 0s;
   }
   @media (prefers-reduced-motion: reduce) {
-    .room[data-room='holy-cities'] .hc-title--palms,
-    .room[data-room='holy-cities'] .hc-title--palms[data-live] {
+    .room[data-room='holy-cities'] :is(.hc-title--palms, .hc-title--duomo),
+    .room[data-room='holy-cities'] :is(.hc-title--palms, .hc-title--duomo)[data-live] {
       transition: none;
     }
   }
   /* The day inks, on stone rather than on the flat day ground: darker than the room's defaults, so the rail reads at
-     4.5:1 on the Wall's stone (the script sets --ink inline; these rules outrank it). No halo behind the rail's text
-     while the ground changes: the passage's glare covers the change (_wall.ts). */
+     4.5:1 on the Wall's stone (the script sets --ink inline; these rules outrank it). The muted ink is nearly the
+     ink itself: on the Wall's darker stones the dates line read 3.8:1 in the lighter one. No halo behind the rail's
+     text while the ground changes: the passage's glare covers the change (_wall.ts). */
   .room[data-room='holy-cities'][data-ink='day'] {
     --ink: #17120d !important;
-    --ink-muted: #2b241c !important;
+    --ink-muted: #100c09 !important;
     --accent: #2b1d0b !important;
   }
   /* Inside St Peter's (the dome and 21 April; _shafts.ts sets the attribute at the door, under its dark) the muted ink
      is lighter: the frieze's gold passes behind the rail's caption. */
   .room[data-room='holy-cities'][data-ink='night'][data-hc-inside] {
     --ink-muted: #cfcac0 !important;
+  }
+  /* Over the dome's section (_climb.ts sets the attribute while its drawing is the scene on screen) lighter still:
+     the overcast sky beside the lantern passes behind the dates line. */
+  .room[data-room='holy-cities'][data-ink='night'][data-hc-climb] {
+    --ink-muted: #e9e4da !important;
   }
   .room[data-room='holy-cities'].room--grounds .rail {
     text-shadow: none !important;

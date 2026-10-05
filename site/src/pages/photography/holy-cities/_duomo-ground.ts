@@ -219,7 +219,8 @@ const WHITE: RGB = [244, 239, 228];
 const GREEN: RGB = [160, 182, 166];
 const RED: RGB = [228, 192, 178];
 /** The tower's shadow on the marble: what every tone is multiplied by. */
-export const SHADOW_MUL: RGB = [0.72, 0.78, 0.9];
+// (lightened at the mount from 0.72, 0.78, 0.9: the rail's words stand on the shadowed green marble at 4.5:1 or better)
+export const SHADOW_MUL: RGB = [0.8, 0.85, 0.94];
 export const CLAD = { white: WHITE, green: GREEN, red: RED };
 
 const PIER_EVERY = 6.2;
@@ -254,7 +255,7 @@ export interface Hole { top: number; bottom: number }
  * One tile of the wall. `x0`, `y0`: the tile's corner in the wall's own CSS px (x from the window's left, y from the
  * wall's top); `ppm`: px per metre. `holes`: the bands left open (wall px), each closed with a moulding.
  */
-export function drawWall(ctx: CanvasRenderingContext2D, x0: number, y0: number, w: number, h: number, ppm: number, holes: Hole[]): void {
+export function drawWall(ctx: CanvasRenderingContext2D, x0: number, y0: number, w: number, h: number, ppm: number, holes: Hole[], plain = 0): void {
   ctx.save();
   ctx.translate(-x0, -y0);
   const px = (m: number) => m * ppm;
@@ -281,7 +282,11 @@ export function drawWall(ctx: CanvasRenderingContext2D, x0: number, y0: number, 
       ctx.stroke();
     }
   };
+  // `plain`: the rail's column, CSS px from the wall's left. The marbles' tones go on under the rail's words; the dark
+  // hairlines (joints, mouldings, the inlay's outlines) do not: a hairline under a word took it to 3.15:1.
+  const left = Math.max(x0, plain);
   const box = (xa: number, ya: number, xb: number, yb: number) => {
+    if (xa < plain) return;
     ctx.strokeStyle = INKL;
     ctx.lineWidth = fine;
     ctx.strokeRect(xa, ya, xb - xa, yb - ya);
@@ -339,7 +344,7 @@ export function drawWall(ctx: CanvasRenderingContext2D, x0: number, y0: number, 
           ctx.fill();
           ctx.strokeStyle = INKL;
           ctx.lineWidth = fine;
-          ctx.stroke();
+          if (cx - r >= plain) ctx.stroke();
           ctx.fillStyle = css(GREEN);
           ctx.fillRect(cx - r * 0.24, cy - r * 0.24, r * 0.48, r * 0.48);
         }
@@ -362,11 +367,11 @@ export function drawWall(ctx: CanvasRenderingContext2D, x0: number, y0: number, 
           ctx.fill();
           ctx.strokeStyle = INKL;
           ctx.lineWidth = fine;
-          ctx.stroke();
+          if (la >= plain) ctx.stroke();
           lancet(px(0.21));
           ctx.fillStyle = css(WHITE, 0.98 + 0.03 * hash(id, j, 3));
           ctx.fill();
-          ctx.stroke();
+          if (la >= plain) ctx.stroke();
           lancet(px(0.5));
           ctx.strokeStyle = css(RED, 0.94);
           ctx.lineWidth = Math.max(1.5, px(0.045));
@@ -378,7 +383,7 @@ export function drawWall(ctx: CanvasRenderingContext2D, x0: number, y0: number, 
           ctx.fill();
           ctx.strokeStyle = INKL;
           ctx.lineWidth = fine;
-          ctx.stroke();
+          if (la >= plain) ctx.stroke();
           ctx.beginPath();
           ctx.arc((la + lb) / 2, sp + px(0.1), (lb - la) * 0.07, 0, 2 * Math.PI);
           ctx.fillStyle = css(GREEN);
@@ -428,10 +433,11 @@ export function drawWall(ctx: CanvasRenderingContext2D, x0: number, y0: number, 
           ctx.fillRect(bx, ia + (ib - ia) * 0.36, bw, (ib - ia) * 0.28);
         }
         ctx.beginPath();
-        for (const yy of [ya, ia, ib, yb]) {
-          ctx.moveTo(bx, yy);
-          ctx.lineTo(bx + bw, yy);
-        }
+        if (bx + bw > plain)
+          for (const yy of [ya, ia, ib, yb]) {
+            ctx.moveTo(Math.max(bx, plain), yy);
+            ctx.lineTo(bx + bw, yy);
+          }
         ctx.strokeStyle = INKL;
         ctx.lineWidth = fine;
         ctx.stroke();
@@ -466,13 +472,14 @@ export function drawWall(ctx: CanvasRenderingContext2D, x0: number, y0: number, 
       ctx.fillRect(x + step * 0.64, c * 0.56, step * 0.2, c * 0.44);
       ctx.strokeStyle = INKL;
       ctx.lineWidth = fine;
-      ctx.strokeRect(x + step * 0.18, c * 0.56, step * 0.46, c * 0.4);
+      if (x >= plain) ctx.strokeRect(x + step * 0.18, c * 0.56, step * 0.46, c * 0.4);
     }
     ctx.beginPath();
-    for (const yy of [0.5, c * 0.34, c * 0.4, c * 0.52, c]) {
-      ctx.moveTo(x0, yy);
-      ctx.lineTo(x0 + w, yy);
-    }
+    if (x0 + w > left)
+      for (const yy of [0.5, c * 0.34, c * 0.4, c * 0.52, c]) {
+        ctx.moveTo(left, yy);
+        ctx.lineTo(x0 + w, yy);
+      }
     ctx.strokeStyle = 'rgba(74,72,60,0.6)';
     ctx.lineWidth = fine * 1.2;
     ctx.stroke();
@@ -490,10 +497,11 @@ export function drawWall(ctx: CanvasRenderingContext2D, x0: number, y0: number, 
       ctx.fillStyle = css(RED);
       ctx.fillRect(x0, ya + mh * 0.38, w, mh * 0.24);
       ctx.beginPath();
-      for (const yy of [ya, ya + mh * 0.38, ya + mh * 0.62, ya + mh]) {
-        ctx.moveTo(x0, yy);
-        ctx.lineTo(x0 + w, yy);
-      }
+      if (x0 + w > left)
+        for (const yy of [ya, ya + mh * 0.38, ya + mh * 0.62, ya + mh]) {
+          ctx.moveTo(left, yy);
+          ctx.lineTo(x0 + w, yy);
+        }
       ctx.strokeStyle = 'rgba(74,72,60,0.6)';
       ctx.lineWidth = fine * 1.2;
       ctx.stroke();
