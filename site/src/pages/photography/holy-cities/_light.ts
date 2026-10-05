@@ -11,11 +11,7 @@ import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../co
 import { candleGround } from './_candles';
 import { wallGround } from './_wall';
 import { palmsGround } from './_palms';
-import { shaftsGround } from './_shafts';
-import { climbGround } from './_climb';
 import { duomoGround } from './_duomo';
-import { streetGround } from './_street';
-import { colourGround } from './_colour';
 
 export { PASSAGE_SCREENS as LIGHTS_SCREENS } from './_candles';
 
@@ -49,16 +45,16 @@ export interface LightHandle {
 }
 export type LightGround = (ctx: LightContext) => LightHandle;
 
-/** Which ground for which section, in the room's order. */
+/**
+ * Which ground for which city, in the room's order: three scenes, each opening its city with a title, then quiet
+ * behind that city's photographs (Jack, October 5, 2026). Left out of the page that day and kept in the tree and on
+ * their lab pages: _shafts.ts ("Inside the dome"), _climb.ts, _street.ts, _colour.ts.
+ */
 const GROUNDS: Record<string, LightGround> = {
-  'holy-sepulchre': candleGround, // with its passage from the opener, "the lights go down"
-  'western-wall': wallGround, // with its passage out of the church, the door of daylight (laid over the candles until they are out)
-  'palm-sunday': palmsGround, // with its passage, the palms coming up under the last of the Wall's stone
-  'st-peters-dome': shaftsGround, // with the way in from the square, the light in the dome, and the same light stopped for 21 April
-  climb: climbGround, // between the two shells: the dome in section and the climb, after the dome's rows (laid over the light inside the dome)
-  florence: duomoGround, // with its passage out of 21 April's still dark, the Duomo from the bell tower, and the marble wall behind the rows
-  street: streetGround, // the way in from the wall's foot and the four grounds seen looking down, on a sheet of its own in the page
-  elsewhere: colourGround, // with the way in from the street's gravel, the Sagrada Família's coloured light on a floor, and the room's ending
+  'holy-sepulchre': candleGround, // the candle scene that opens Jerusalem, and the candles' return at the room's end
+  'western-wall': wallGround, // the Wall's stone, still, behind the Wall's and the Old City's photographs
+  'palm-sunday': palmsGround, // the palms that open Rome, then pale stone with fronds at the window's foot
+  florence: duomoGround, // the Duomo from the bell tower that opens Florence, then the marble behind its photographs
 };
 
 const mounted: LightHandle[] = [];
@@ -79,8 +75,9 @@ registerRoomLayer('holy-cities', {
       host.dataset.light = id;
       host.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;';
       hosts.sky.appendChild(host);
-      mounted.push(
-        ground({
+      const handle = (() => {
+        try {
+          return ground({
           room,
           host,
           section: (s) => room.querySelector<HTMLElement>(`section.visit[id="${s}"]`),
@@ -94,8 +91,15 @@ registerRoomLayer('holy-cities', {
                   return r.width > 0 && r.height > 0 ? [{ left: r.left, top: r.top, right: r.right, bottom: r.bottom }] : [];
                 })
               : [],
-        }),
-      );
+          });
+        } catch (err) {
+          // one ground failing to mount must not take the others, or the photographs' page, with it
+          console.error(`holy cities: the ${id} ground did not mount`, err);
+          host.remove();
+          return null;
+        }
+      })();
+      if (handle) mounted.push(handle);
     }
   },
   frame(state: LayerState) {
