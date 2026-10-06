@@ -1,8 +1,9 @@
 ---
 // Lab: Holy Cities, the candles of the Holy Sepulchre, as the room shows them since October 5, 2026: the opener, the
-// opening picture (a window high, moving with the page, its title in its dark) and the black after it, the Holy
-// Sepulchre's photographs in the room's rows on black, then the ending: the candles once more, smaller, round the link
-// to the next room. The scene is photography/holy-cities/_candles.ts (what is sampled and what is drawn:
+// opening picture (a window high and the window's width, under the empty rail too, moving with the page, its title in
+// its dark) and the black after it, the Holy Sepulchre's photographs in the room's rows on black with the small candles
+// hanging in the black round them (_candles-lights.ts), then the ending: the candles once more, smaller, round the
+// link to the next room. The scene is photography/holy-cities/_candles.ts (what is sampled and what is drawn:
 // _candles-data.ts); this page supplies the two boxes and the text to keep clear. The room mounts the same scene
 // through photography/holy-cities/_light.ts. The photographs are the site's own content, untouched, as real <img>.
 // The rail is an empty column of the room's width.
@@ -114,7 +115,8 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
     </main>
 
     <script>
-      import { mountCandles, type CandleRect } from '../photography/holy-cities/_candles';
+      import { LEAD_SCREENS, mountCandles, type CandleRect } from '../photography/holy-cities/_candles';
+      import { mountFloatLights } from '../photography/holy-cities/_candles-lights';
 
       history.scrollRestoration = 'manual';
       const track = document.querySelector<HTMLElement>('[data-passage]')!;
@@ -129,8 +131,22 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
       const docTop = (el: Element) => el.getBoundingClientRect().top + scrollY;
       const opening = mountCandles(track, { kind: 'opening', title, text: () => rect(title), feedGovernor: true });
       const end = mountCandles(ending, { kind: 'ending', text: () => rect(link), litFrom: () => docTop(ending) });
-      Object.assign(window, { __candles: opening, __candlesEnd: end });
-      addEventListener('load', () => { opening.relayout(); end.relayout(); });
+      const docRect = (el: Element): CandleRect => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top + scrollY, right: r.right, bottom: r.bottom + scrollY };
+      };
+      const frames = [...document.querySelectorAll('.photo__frame')];
+      const sepulchre = [...document.querySelectorAll('#holy-sepulchre .photo__frame')];
+      const desk = matchMedia('(min-width: 960px)');
+      const lights = mountFloatLights({
+        host: track,
+        region: () => ({ top: docTop(track) + Math.round((LEAD_SCREENS + 1) * innerHeight), bottom: Math.max(...sepulchre.map((e) => docRect(e).bottom)) }),
+        photos: () => frames.map(docRect),
+        railText: () => [],
+        railRight: () => (desk.matches ? track.getBoundingClientRect().left : 0),
+      });
+      Object.assign(window, { __candles: opening, __candlesEnd: end, __floatLights: lights });
+      addEventListener('load', () => { opening.relayout(); end.relayout(); lights.relayout(); });
 
       const p = new URLSearchParams(location.search).get('p');
       if (p !== null && Number.isFinite(Number(p))) {
@@ -223,7 +239,7 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
   /* The title stands in the picture's dark and goes up with it, as the room's does. */
   .hl-title {
     position: absolute;
-    top: clamp(40px, 7.5vh, 96px);
+    top: 35vh;
     left: 0;
     right: 0;
     z-index: 1;
@@ -303,7 +319,7 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
       padding: 0;
     }
     .hl-title {
-      top: 6vh;
+      top: 21vh;
       margin: 0 16px;
     }
     .next {

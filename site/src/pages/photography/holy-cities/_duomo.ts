@@ -48,10 +48,10 @@
 //     ink's sake. The high cloud is after the wisps on frame -004's horizon; its drift is drawn. The hills and the
 //     far town under them are after the background of frame -005: no hill or building in them is a real one, and
 //     under them there is haze and nothing else (the cathedral's own roofs and the near town are left out).
-//   The cage. The wire in front of the view is the cage at the tower's top that frame -005 is shot through: a square
-//     mesh of bronze-coloured wire with heavier bars at intervals. A lens focused on the dome sees wire that close
-//     as broad soft bands of the wire's own lit colour, so that is how it is drawn. The pointer is the lens put to
-//     the wire: the bands melt away in a wide circle round it, and shift a little against the dome as it moves.
+//   The cage (switched off, WIRE below; October 5, 2026, Jack: with no context the viewer may not know what is on the
+//     screen, and the cage was wire, not a net of that colour). It was the cage at the tower's top that frame -005 is
+//     shot through, drawn as the broad soft bands a lens focused on the dome makes of wire that close; the pointer was
+//     the lens put to the wire. The code stays here; nothing of it is built or listens while WIRE is false.
 //
 // SOURCES (read October 4, 2026)
 //   Footprints, bearings and distances: OpenStreetMap, way 43768260 (Cattedrale di Santa Maria del Fiore) and way
@@ -85,23 +85,22 @@
 //   row with its cornice, rises over the dome with the page, runs behind every photograph of Florence's two sections
 //   and under the rail, and fades out (a mask: whatever ground is beneath shows) over DUOMO_FOOT of a screen to the
 //   foot of the last section. So the scroll moves the page and nothing else: where the soft top edge and the cornice
-//   stand decides how much of the dome is uncovered; the cloud, its shadow, the people and the wire's answer to the
-//   pointer run on the scene's own clock; the marble is still.
+//   stand decides how much of the dome is uncovered; the cloud, its shadow and the people run on the scene's own clock;
+//   the marble is still. Nothing answers the pointer.
 //
 // HOW IT IS DRAWN
 //   2D canvases in flat tone and line, each of at most 2.5 megapixels, each drawn once. The dome: bands one over
 //   another at 2 px per CSS px (four at 2000 by 1200). The horizon: one strip. The marble: tiles in the page at 1.5 px,
 //   drawn as they come within a screen of the window and dropped a little beyond that. Redrawn while the dome is on screen:
 //   the cloud's shadow (half a px per CSS px, twenty times a second), the people on the gallery (a small canvas,
-//   twelve times a second). The sky is a gradient, the cloud a picture made once and laid as a background, the wire one
-//   canvas with a CSS mask at the pointer. The window onto the scene is one box moved by transforms only.
+//   twelve times a second). The sky is a gradient, the cloud a picture made once and laid as a background. The window
+//   onto the scene is one box moved by transforms only.
 //
 // HOUSE RULES KEPT
 //   Behind the photographs; nothing is drawn over one and the pointer does nothing over one. Idle when the dome is out
 //   of view or the tab is hidden; nothing is built until the track is near. governor.ts tiers: 0 full, 1 to 3 fewer
 //   pixels (1.5, 1.25, 1 to a CSS pixel), 4 the still frame. Reduced motion and phones (lite()): the still frame (cloud,
-//   its shadow and the people where they stand at T0, the wire fainter, no pointer). Touch: the wire fainter, no
-//   pointer. Debug: ?t=<seconds> pins the clock, ?tier=0..4, ?calm=0..1 the marble's inlay. window.__duomo: state(), move(x, y), leave(), render().
+//   its shadow and the people where they stand at T0). Debug: ?t=<seconds> pins the clock, ?tier=0..4, ?calm=0..1 the marble's inlay. window.__duomo: state(), move(x, y), leave(), render().
 import { governor } from '../../../components/room/governor';
 import { camera, domeBox, domeSpan, drawDome, drawLit, galleryPoint, oculusFoot, railing, sidesInSun, sunVector, EYE, RANGE, DRUM_FOOT, LANTERN_TOP, TOWER_H, type Cam, type Scene, type V3 } from './_duomo-model';
 import { cloudTextureInParts, drawHorizon, drawWall, shadowTexture, skyCss, MARBLE_BG } from './_duomo-ground';
@@ -120,6 +119,8 @@ export const DUOMO_FOOT = 0.25;
 export const DUOMO_TITLE_FROM = 0.88;
 /** How far the marble's green and red go toward its white, so that the photographs keep the eye. */
 export const MARBLE_CALM = 0.45;
+/** The cage's wire over the view, and the pointer as the lens put to it: off since October 5, 2026 (the header). */
+const WIRE = false;
 /** The photograph whose minute lights the dome. */
 export const DUOMO_FIRST = 'florence-20250215-003';
 /** The tower, as the colophon words it. */
@@ -221,7 +222,7 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
   const win = el('div', host, 'position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;will-change:transform;visibility:hidden;');
   const inner = el('div', win, 'position:absolute;left:0;top:0;width:100%;height:100%;will-change:transform;');
   const view = el('div', inner, 'position:absolute;left:0;top:0;');
-  const meshWrap = el('div', inner, 'position:absolute;inset:0;overflow:hidden;pointer-events:none;');
+  const meshWrap = el('div', inner, `position:absolute;inset:0;overflow:hidden;pointer-events:none;${WIRE ? '' : 'display:none;'}`);
   const mesh = el('canvas', meshWrap, 'position:absolute;will-change:transform;');
   // the soft top edge: the room's own ground (whatever --ambient is there) going clear
   const feather = el('div', win, 'position:absolute;left:0;top:0;width:100%;will-change:transform;background:linear-gradient(to bottom, var(--ambient, #e6dccb) 0%, color-mix(in oklab, var(--ambient, #e6dccb) 72%, transparent) 30%, color-mix(in oklab, var(--ambient, #e6dccb) 22%, transparent) 70%, transparent 100%);');
@@ -382,7 +383,7 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
     lifeBox = galleryBox(camA);
     life = el('canvas', view, 'position:absolute;');
     sizeCanvas(life, lifeBox, px);
-    buildMesh();
+    if (WIRE) buildMesh();
     feather.style.height = `${Math.round(DUOMO_HEAD * H)}px`;
     last.lifeA = last.shade = -1;
   }
@@ -699,9 +700,9 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
         last.lifeA = tick;
         drawLife(life, lifeBox, camA, t, DUOMO_FIRST);
       }
-      // the pointer: over the uncovered dome it is the lens at the wire
+      // the pointer (with the wire only): over the uncovered dome it is the lens at the wire
       let wantLens = false;
-      if (pointer.on && !still && hovers && pointer.y > Math.max(0, tTop) && pointer.y < corn) {
+      if (WIRE && pointer.on && !still && hovers && pointer.y > Math.max(0, tTop) && pointer.y < corn) {
         wantLens = true;
         for (const r of opts.clear()) if (pointer.x >= r.left && pointer.x <= r.right && pointer.y >= r.top && pointer.y <= r.bottom) wantLens = false;
       }
@@ -711,8 +712,10 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
       const follow = dt ? 1 - Math.exp(-dt * 6) : 1;
       pointer.ox += (txo - pointer.ox) * follow;
       pointer.oy += (tyo - pointer.oy) * follow;
-      meshWrap.style.opacity = still || !hovers ? '0.5' : '1';
-      placeMesh();
+      if (WIRE) {
+        meshWrap.style.opacity = still || !hovers ? '0.5' : '1';
+        placeMesh();
+      }
     }
     const missing = updateMarble();
     if ((on && !still && pinT === null) || (near && jobs.length) || missing) raf = requestAnimationFrame(frame);
@@ -751,9 +754,11 @@ export function mountDuomo(host: HTMLElement, opts: DuomoOptions): DuomoHandle {
     last.now = 0;
     wake();
   };
-  addEventListener('pointermove', onMove, { passive: true });
-  document.documentElement.addEventListener('pointerleave', onLeave);
-  addEventListener('blur', onLeave);
+  if (WIRE) {
+    addEventListener('pointermove', onMove, { passive: true });
+    document.documentElement.addEventListener('pointerleave', onLeave);
+    addEventListener('blur', onLeave);
+  }
   addEventListener('scroll', wake, { passive: true });
   addEventListener('resize', onResize);
   document.addEventListener('visibilitychange', onResize);

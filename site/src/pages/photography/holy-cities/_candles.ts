@@ -15,19 +15,21 @@
 //   candles.info();      // numbers for checks
 //   candles.destroy();
 //
-// The picture is painted at the top of `box`, an element in the page's column, as wide as the box and a window high
-// (the opening) or ENDING_SCREENS of one (the ending). It moves with the page as a photograph does: the scroll only
-// moves the page. Nothing in it is driven by the scroll: no drift, no zoom, no kindling by position. Its canvases are
+// The picture is painted in `box`, an element in the page's column: the opening LEAD_SCREENS down its box (so the room's
+// first frame is the opener alone), a window high and the window's whole width, under the rail too (full bleed: its
+// canvases reach out of the column to the window's left edge; the rail's lines stand on it, and no light is behind
+// them); the ending at the top of its box, ENDING_SCREENS high and as wide as the box. Each moves with the page as a
+// photograph does: the scroll only moves the page. Nothing in it is driven by the scroll: no drift, no zoom, no kindling by position. Its canvases are
 // transparent where it is dark, so it has no edge on any ground; at its top, foot and sides the light falls off to
 // nothing before the picture ends.
 //
-// The scene is the nave of a dark church at eye level, seen only by its candles. The horizon is `hor` of the way down
-// the picture. In the opening a stand of tapers at each side of the column, near enough that its flames are a hand
-// high; more stands in ranks down the floor to small sharp points under the horizon; and the church they light: a worn
-// stone floor, two rows of columns (the plinth, base and plain shaft at the left edge of DSC_7346) with the arches they
-// carry, each lit by the stands near its foot, the light falling off up the stone into the dark. One world, in metres
-// (the list SET and what follows it in build()). The ending is the same nave from the same place, with fewer stands and
-// none near: smaller flames, a dimmer church, the link to the next room in the dark above them.
+// The scene is the nave of a dark church at eye level, seen only by its candles. The horizon is half way down the
+// picture. Stands of tapers in ranks down the floor, none nearer than 3.3 m (Jack, October 5, 2026: he liked the ending's camera, pulled back from the candles), to small sharp points under the horizon; and the
+// church they light: a worn stone floor, two rows of columns (the plinth, base and plain shaft at the left edge of
+// DSC_7346) with the arches they carry, each lit by the stands near its foot, the light falling off up the stone into
+// the dark. One world, in metres (the lists SET_OPEN, SET_END and what follows them in build()). The ending is the
+// same nave from the same place with fewer stands: smaller flames, a dimmer church, the link to the next room in the
+// dark above them. (SET, the October 4 opening with a stand at each side near enough to show its pixels, is kept.)
 //
 // On arrival (a fifth of a window of the picture in view, from above or below) the candles kindle by themselves, nearest
 // first, in KINDLE_S seconds of the clock, and always finish. The ending's kindle once the page has reached `litFrom`
@@ -42,13 +44,18 @@
 // and columns are set, the floor, the arches, and all motion are drawn, not measured.
 //
 // The pointer: flames within reach lean with its movement as from a draught and settle (a damped spring per flame).
-// A click on the dark lights a candle standing on the floor at that place, sized for its distance: it kindles over a
+// A click on open floor lights a candle on its own iron stem standing there, at that depth and sized for it: the
+// pointer's ray must meet the floor (below the horizon, 3 to 19 m off) before any column, clear of the plinths and of
+// the stands, and the whole candle must be in sight (blocked()); a click anywhere else does nothing. It kindles over a
 // second, burns for the visit, slowly shortens, and lights the stone round it. Not stored. Nothing answers on text.
 // CANDLE_CLICK = false takes the click away.
 //
 // Budget: idle while the picture is off screen (an IntersectionObserver); the room's governor
 // (components/room/governor.ts) lowers the scale, then the rate, then at tier 4 draws the still frame that reduced
 // motion gets: the candles lit, the clock stopped, the pointer unanswered. A phone draws thirty frames a second.
+//
+// In the black round the Holy Sepulchre's photographs below the opening, small candles hang at different depths:
+// _candles-lights.ts (FLOAT_LIGHTS there turns them off or thins them).
 //
 // Before October 5, 2026 the opening was a 4.5-screen passage driven by the scroll (the dome's ring narrowing, a
 // drift down the nave, kindling by position) and the nave went on behind the Holy Sepulchre's photographs. Jack found the zoom pointless and the candles beside the photographs a distraction from them.
@@ -62,10 +69,15 @@ import { CANDLE, FLAMES, FLAME_H, FRAME_AR } from './_candles-data';
 import { BACK_FS, BACK_VS, CANDLE_FS, CANDLE_VS, GLOW_FS, GLOW_VS } from './_candles-glsl';
 import type { LightContext, LightHandle } from './_light';
 import { announce, lite } from './_titles';
+import { mountFloatLights } from './_candles-lights';
 
 export const CANDLE_CLICK = true;
-/** The opening's track, in screens (the room sizes the `lights` slot with it): the picture, a window high, then black. */
-export const PASSAGE_SCREENS = 1.5;
+/** The opening's track, in screens (the room sizes the `lights` slot with it): LEAD_SCREENS of black, the picture, a
+ *  window high, then half a screen of black to the candles photograph. */
+export const PASSAGE_SCREENS = 1.65;
+/** Where the opening's picture starts in its track, in screens: low enough that the room's first frame (the opener
+ *  photograph and its caption) shows nothing of the scene or its title (Jack found it busy, October 5, 2026). */
+export const LEAD_SCREENS = 0.15;
 /** The ending's picture, in screens. */
 export const ENDING_SCREENS = 0.85;
 const RENDER_PX = 2.5e6;
@@ -83,6 +95,8 @@ const TOP = 1.3; // no flame's tip stands higher: under the eye, so under the ho
 // the church: two rows of columns, the left's x and first z, the right's, the bay (shader: _candles-glsl.ts)
 const ROWS = { xl: -3.9, xr: 2.3, zl: 5.0, zr: 5.4, bay: 3.2, n: 8 };
 const LIGHTS = 32;
+// a column's lower parts (as the shader draws them): the plinth's half width and height, the base's radius
+const COLUMN = { plh: 0.47, hpl: 0.72, rbs: 0.43 };
 // The stands down the nave, nearest first: metres from the aisle's middle, metres from the viewer, which of the
 // photograph's stands (null: one tall taper on its own stem). The opening's two nearest of all, one at each side of
 // the column, are set in build() from the picture's own width.
@@ -103,6 +117,28 @@ const SET: readonly Placed[] = [
   [-3.0, 10.9, [2]],
   [1.55, 11.4, [1, 2]],
 ];
+// The opening's, since Jack's third review (October 5, 2026: pulled back, no candle close by): the
+// ending's camera, none nearer than 3.3 m, but more of them and wider, so the full width of the window is filled.
+const SET_OPEN: readonly Placed[] = [
+  [-2.3, 3.4, [1, 2]],
+  [1.45, 3.55, [2]],
+  [-3.55, 4.3, [2]], // at the foot of the first column on the left
+  [2.75, 4.7, [1, 2]], // and beyond the first on the right
+  [-0.85, 4.95, [1]],
+  [0.65, 5.7, [0, 1]],
+  [-5.2, 5.6, [1, 2]], // in the aisle beyond the left row
+  [-2.75, 6.5, [1]],
+  [1.65, 6.95, [2]],
+  [3.4, 7.6, [1]],
+  [-1.3, 7.75, [2]],
+  [-4.9, 8.4, [2]],
+  [0.35, 8.7, null],
+  [-3.0, 9.4, [1, 2]],
+  [1.45, 10.0, [1]],
+  [-0.65, 10.8, [2]],
+  [2.25, 11.4, [1, 2]],
+  [-2.05, 12.1, [1]],
+];
 // The ending's: fewer, none near, most of them to the right of the link.
 const SET_END: readonly Placed[] = [
   [1.35, 4.2, [2]],
@@ -115,6 +151,8 @@ const SET_END: readonly Placed[] = [
 ];
 
 interface Look {
+  bleed: boolean; // the picture spans the window's width (under the rail too), else its box's
+  lead: number; // where it starts in its box, in screens
   hor: number; // the horizon, down the picture
   gain: number; // the stone's light
   near: boolean; // a stand at each side of the column
@@ -123,8 +161,8 @@ interface Look {
   fade: [number, number, number]; // the light falls off over this share of the picture at its top, its foot, its sides
 }
 const LOOKS: Record<'opening' | 'ending', Look> = {
-  opening: { hor: 0.47, gain: 0.62, near: true, set: SET, farStep: 1.3, fade: [0.1, 0.17, 0.035] },
-  ending: { hor: 0.5, gain: 0.42, near: false, set: SET_END, farStep: 2.6, fade: [0.12, 0.2, 0.06] },
+  opening: { bleed: true, lead: LEAD_SCREENS, hor: 0.5, gain: 0.62, near: false, set: SET_OPEN, farStep: 1.15, fade: [0.1, 0.17, 0] },
+  ending: { bleed: false, lead: 0, hor: 0.5, gain: 0.42, near: false, set: SET_END, farStep: 2.6, fade: [0.12, 0.2, 0.06] },
 };
 
 export interface CandleRect {
@@ -312,6 +350,17 @@ class Instances {
  * ground is black (the #ending section's top at the window's top). Behind the Holy Sepulchre's photographs there is
  * nothing of it: the room's black ground.
  */
+/** An element's box in document px from its offsets: where it rests, whatever transform it is under. */
+function restingBox(el: HTMLElement): CandleRect {
+  let top = 0;
+  let left = 0;
+  for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) {
+    top += e.offsetTop;
+    left += e.offsetLeft;
+  }
+  return { left, top, right: left + el.offsetWidth, bottom: top + el.offsetHeight };
+}
+
 export function candleGround(ctx: LightContext): LightHandle {
   const track = ctx.room.querySelector<HTMLElement>('[data-hc-passage="lights"]');
   const ending = ctx.room.querySelector<HTMLElement>('[data-hc-ending]');
@@ -323,9 +372,30 @@ export function candleGround(ctx: LightContext): LightHandle {
   const handles: CandlesHandle[] = [];
   if (track) {
     const title = track.querySelector<HTMLElement>('[data-hc-title]');
-    const h = mountCandles(track, { kind: 'opening', title, text: () => rectOf(title) });
+    // full bleed: the rail's lines stand on the picture too
+    const h = mountCandles(track, { kind: 'opening', title, text: () => [...rectOf(title), ...ctx.railText()] });
     handles.push(h);
     (window as unknown as { __candles: CandlesHandle }).__candles = h;
+    // the small candles hanging in the gallery's black, from the picture's foot to the section's last photograph
+    const hs = ctx.section('holy-sepulchre');
+    if (hs) {
+      const desk = window.matchMedia('(min-width: 960px)');
+      const f = mountFloatLights({
+        host: track,
+        region: () => {
+          const t = ctx.doc(track).top + Math.round((LEAD_SCREENS + 1) * window.innerHeight);
+          const ph = ctx.photos('holy-sepulchre');
+          return { top: t, bottom: ph.length ? Math.max(...ph.map((p) => p.bottom)) : ctx.doc(hs).bottom };
+        },
+        // (where the photographs rest: their boxes without the room's arrival transform, which holds a photograph
+        // 28 px low until it is in view)
+        photos: () => [...ctx.room.querySelectorAll<HTMLElement>('section.visit:is(#opener, #holy-sepulchre) figure[data-photo] .photo__frame')].map(restingBox),
+        railText: ctx.railText,
+        railRight: () => (desk.matches ? track.getBoundingClientRect().left : 0),
+      });
+      handles.push({ relayout: f.relayout, destroy: f.destroy, info: () => ({ onScreen: false }) });
+      (window as unknown as { __floatLights: typeof f }).__floatLights = f;
+    }
   }
   if (ending) {
     const link = ending.querySelector('.hc-next');
@@ -407,6 +477,9 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   let yH = 0; // the horizon, css px down the picture
   let cx = 0; // the vanishing point's x
   let edge: [number, number, number] = [1, 1, 1]; // the light's fall-off at the top, the foot and the sides, css px
+  let off = 0; // how far into the window the box starts (full bleed), css px
+  let colCx = 0; // the box's middle, picture px
+  let lead = 0; // the picture's top in its box, css px
   let signature = '';
   let stands: Stand[] = []; // far to near
   const clicked: Stand[] = [];
@@ -430,8 +503,14 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
 
   /** Size the two canvases: the ground the picture, the flames their band; RENDER_PX at most each, less at the governor's lower tiers. */
   function size() {
-    W = box.clientWidth || document.documentElement.clientWidth;
     const vh = window.innerHeight;
+    // full bleed: the canvases reach from the window's left edge (under the rail) to its right, however far into the
+    // window the box starts; the vanishing point stays on the box's middle
+    const boxW = box.clientWidth || document.documentElement.clientWidth;
+    off = look.bleed ? Math.max(0, box.getBoundingClientRect().left) : 0;
+    W = look.bleed ? document.documentElement.clientWidth : boxW;
+    colCx = off + boxW / 2;
+    lead = Math.round(look.lead * vh);
     PH = Math.max(200, Math.round(o.height ? o.height() : kind === 'ending' ? ENDING_SCREENS * vh : vh));
     // (a phone: two canvas pixels to a CSS pixel at most, and thirty frames a second in frame(): the flicker, at less heat)
     const dpr = Math.min(window.devicePixelRatio || 1, lite() ? 2 : 8);
@@ -449,7 +528,8 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       }
       c.style.width = `${w}px`;
       c.style.height = `${h}px`;
-      c.style.top = `${top}px`;
+      c.style.top = `${lead + top}px`;
+      c.style.left = `${-off}px`;
     };
     set(canvas, W, PH, px, 0);
     set(flameCanvas, W, bandH, fpx, bandTop);
@@ -514,6 +594,51 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     return { ...base, x, z, half: G.half, tray, single: false, seed, hL: sum / candles.length + 0.04, candles };
   }
 
+  const rowsAt = (): [number, number][] => [[ROWS.xl * xs, ROWS.zl], [ROWS.xr * xs, ROWS.zr]];
+  /**
+   * Does the line of sight from the eye to (x, y, z) (metres) pass through a column before it gets there? The plinth
+   * as its box, the base and the shaft as one cylinder of the base's radius up to above the eye (the shader's
+   * columns, _candles-glsl.ts, are inside these).
+   */
+  function blocked(qx: number, qy: number, qz: number) {
+    const dy = qy - EYE;
+    const T1 = 0.999;
+    for (const [X, z0] of rowsAt())
+      for (let i = 0; i < ROWS.n; i++) {
+        const cz = z0 + i * ROWS.bay;
+        if (cz - 0.8 > qz) break;
+        // the plinth (slabs)
+        let t0 = 0;
+        let t1 = T1;
+        const slab = (o: number, d: number, lo: number, hi: number) => {
+          if (Math.abs(d) < 1e-9) return o >= lo && o <= hi;
+          let a = (lo - o) / d;
+          let b = (hi - o) / d;
+          if (a > b) [a, b] = [b, a];
+          t0 = Math.max(t0, a);
+          t1 = Math.min(t1, b);
+          return t0 <= t1;
+        };
+        if (slab(0, qx, X - COLUMN.plh, X + COLUMN.plh) && slab(EYE, dy, 0, COLUMN.hpl) && slab(0, qz, cz - COLUMN.plh, cz + COLUMN.plh)) return true;
+        // the base and the shaft
+        const ox = -X;
+        const oz = -cz;
+        const a = qx * qx + qz * qz;
+        const b = 2 * (ox * qx + oz * qz);
+        const c = ox * ox + oz * oz - COLUMN.rbs * COLUMN.rbs;
+        const disc = b * b - 4 * a * c;
+        if (disc <= 0) continue;
+        const sq = Math.sqrt(disc);
+        const ta = Math.max(0, (-b - sq) / (2 * a));
+        const tb = Math.min(T1, (-b + sq) / (2 * a));
+        if (ta > tb) continue;
+        const ya = EYE + dy * ta;
+        const yb = EYE + dy * tb;
+        if (Math.max(ya, yb) >= COLUMN.hpl && Math.min(ya, yb) <= EYE + 0.3) return true;
+      }
+    return false;
+  }
+
   /** The column a place on the floor stands by, if any. */
   const columnBy = (x: number, z: number): [number, number] => {
     let best: [number, number] = [1e5, 1e5];
@@ -552,7 +677,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       // the two nearest, one at each side of the column: a taller stand, its flames a hand high
       const wide = W >= 960;
       const zf = wide ? 1.3 : 1.9;
-      cluster(((0.075 * W - cx) * zf) / F, zf, [2], 0.8, 1.22);
+      cluster(((off + 0.075 * (W - off) - cx) * zf) / F, zf, [2], 0.8, 1.22);
       cluster(((0.93 * W - cx) * zf * 0.88) / F, zf * 0.88, [1], 1.02, 1.42);
     }
     for (const [x, z, groups] of look.set) cluster(x * xs, z, groups);
@@ -570,7 +695,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     size();
     F = FOCAL * PH;
     yH = look.hor * PH;
-    cx = W / 2;
+    cx = colCx;
     edge = [Math.max(1, look.fade[0] * PH), Math.max(1, look.fade[1] * PH), Math.max(1, look.fade[2] * W)];
     const sig = [W, PH].join(',');
     if (force || sig !== signature) {
@@ -598,37 +723,54 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     for (const rc of texts) if (x > rc.left - pad && x < rc.right + pad && y > rc.top - pad && y < rc.bottom + pad) return false;
     return true;
   };
-  const onClick = (e: MouseEvent) => {
-    if (!CANDLE_CLICK || e.button !== 0 || e.defaultPrevented || !visible || kp < 0.9) return;
-    const t = e.target as Element | null;
-    if (t?.closest?.('a, button, summary, input, textarea, select, label, img, picture, video, svg, dialog, [data-no-candle]')) return;
-    const sel = window.getSelection?.();
-    if (sel && !sel.isCollapsed) return;
+  /**
+   * Light a candle where the pointer is (window px), or say why not. Where the pointer's ray meets the world: only
+   * open floor takes a candle (Jack, October 5, 2026: candles clicked onto the pillars and plinths seemed to hang in the air):
+   * not above the horizon, not where a column stands in front of the floor, not on a plinth or beside one, not on a
+   * stand; the candle then stands at that depth on its own iron stem, and nothing nearer may cover it.
+   */
+  function place(clientX: number, clientY: number, commit: boolean): string {
+    if (!visible || kp < 0.9) return 'not lit yet';
     const r = canvas.getBoundingClientRect();
-    const lx = e.clientX - r.left;
-    const ly = e.clientY - r.top;
-    if (lx < 0 || lx > W || ly < 0 || ly > PH) return;
+    const lx = clientX - r.left;
+    const ly = clientY - r.top;
+    if (lx < 0 || lx > W || ly < 0 || ly > PH) return 'off the picture';
     texts = readTexts(r);
-    if (!onGround(lx, ly, 10)) return;
-    // the place on the floor under the pointer; above the horizon, far down the nave
-    const zr = ly > yH + 6 ? Math.max(3.05, Math.min(20, (F * EYE) / (ly - yH))) : 20;
-    let wx = ((lx - cx) * zr) / F;
-    const by = columnBy(wx, zr);
-    if (Math.abs(by[0] - wx) < 0.62 && Math.abs(by[1] - zr) < 0.62) wx = by[0] - Math.sign(by[0]) * 0.8; // not inside a column: beside it
-    const st = makeStand(rng(Math.floor(e.clientX * 31 + (e.clientY + window.scrollY) * 17 + clicked.length * 101)), wx, zr, null, 1, null);
+    // (the foot may stand in the upper half of the fall-off at the picture's foot)
+    if (!onGround(lx, Math.min(ly, PH - edge[1] - 1), 10) || ly > PH - 0.5 * edge[1]) return 'on text or in the fall-off';
+    if (ly < yH + 8) return 'above the floor';
+    const zr = (F * EYE) / (ly - yH);
+    if (zr < 3 || zr > 19) return 'too near or too far';
+    const wx = ((lx - cx) * zr) / F;
+    if (blocked(wx, 0.002, zr)) return 'a column in front';
+    for (const [X, z0] of rowsAt()) for (let i = 0; i < ROWS.n; i++) if (Math.max(Math.abs(wx - X), Math.abs(zr - z0 - i * ROWS.bay)) < COLUMN.plh + 0.2) return 'on or against a plinth';
+    for (const o2 of stands) if (Math.abs(wx - o2.x) < o2.half + 0.2 && Math.abs(zr - o2.z) < 0.35) return 'on a stand';
+    const st = makeStand(rng(Math.floor(clientX * 31 + (clientY + window.scrollY) * 17 + clicked.length * 101)), wx, zr, null, 1, null);
     st.col = columnBy(st.x, st.z);
-    // its flame must stand on the dark too, clear of text and inside the picture's light
     const c = st.candles[0];
+    if (blocked(wx, st.tray, zr) || blocked(wx, c.foot + 1.2 * c.H, zr) || blocked(wx + 0.1, 0.002, zr) || blocked(wx - 0.1, 0.002, zr)) return 'partly behind a column';
+    // its flame must stand on the dark too, clear of text and inside the picture's light
     const k = F / zr;
     const fx = cx + wx * k;
     const fy = yH + (EYE - c.foot) * k;
-    if (!onGround(fx, fy - 1.3 * c.H * k, 12 + c.H * k) || !onGround(fx, Math.min(PH - edge[1] - 1, fy + c.len * k), 12)) return;
+    if (!onGround(fx, fy - 1.3 * c.H * k, 12 + c.H * k)) return 'its flame on text or out of the light';
+    if (!commit) return 'ok';
     st.born = clock();
     clicked.push(st);
     if (clicked.length > 120) clicked.shift();
     stands = [...stands.filter((x) => x.born < 0 || clicked.includes(x)), st].sort((a, b) => b.z - a.z);
     request();
+    return 'lit';
+  }
+  const onClick = (e: MouseEvent) => {
+    if (!CANDLE_CLICK || e.button !== 0 || e.defaultPrevented) return;
+    const t = e.target as Element | null;
+    if (t?.closest?.('a, button, summary, input, textarea, select, label, img, picture, video, svg, dialog, [data-no-candle]')) return;
+    const sel = window.getSelection?.();
+    if (sel && !sel.isCollapsed) return;
+    lastPlace = place(e.clientX, e.clientY, true);
   };
+  let lastPlace = '';
   window.addEventListener('pointermove', onMove, { passive: true });
   document.documentElement.addEventListener('pointerleave', onLeave);
   window.addEventListener('click', onClick);
@@ -894,16 +1036,20 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     gl!.uniform1f(backP.u.uBay, ROWS.bay);
     gl!.uniform3fv(backP.u.cFloor, CANDLE.stone);
     gl!.uniform3fv(backP.u.cShaft, CANDLE.shaft);
-    gl!.uniform1i(backP.u.uRects, 0);
-    gl!.uniform2f(backP.u.uClear, 8, 76);
+    // no light behind text (the title, the link, the rail's lines over a full-bleed picture): a box round each
+    const flat = new Float32Array(32);
+    const nt = Math.min(8, texts.length);
+    for (let i = 0; i < nt; i++) flat.set([texts[i].left, texts[i].top, texts[i].right, texts[i].bottom], i * 4);
+    for (let i = 8; i < texts.length; i++) {
+      const j = 28;
+      flat[j] = Math.min(flat[j], texts[i].left); flat[j + 1] = Math.min(flat[j + 1], texts[i].top);
+      flat[j + 2] = Math.max(flat[j + 2], texts[i].right); flat[j + 3] = Math.max(flat[j + 3], texts[i].bottom);
+    }
+    gl!.uniform4fv(backP.u.uRect, flat);
+    gl!.uniform1i(backP.u.uRects, nt);
+    gl!.uniform2f(backP.u.uClear, 6, 0.12 * PH);
     gl!.uniform3f(backP.u.uEdge, edge[0], edge[1], edge[2]);
-    // no light behind text: one box round all of it
-    if (texts.length) {
-      let l = 1e9, tp = 1e9, rr = -1e9, b = -1e9;
-      for (const rc of texts) { l = Math.min(l, rc.left); tp = Math.min(tp, rc.top); rr = Math.max(rr, rc.right); b = Math.max(b, rc.bottom); }
-      gl!.uniform4f(backP.u.uDark, l, tp, rr, b);
-      gl!.uniform2f(backP.u.uDarkF, 1, 0.14 * PH);
-    } else gl!.uniform2f(backP.u.uDarkF, 0, 1);
+    gl!.uniform2f(backP.u.uDarkF, 0, 1);
     gl!.uniform4f(backP.u.uRing, 0, 0, 0, 0); // the dome's ring: off since October 5, 2026
     gl!.bindVertexArray(backVao);
     gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
@@ -958,6 +1104,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       kindled: kp,
       placed: stands.length,
       clicked: clicked.length,
+      lastClick: lastPlace,
       onScreen,
       running: !!raf,
       ...drawn,

@@ -1219,9 +1219,9 @@ export function mountWall(host: HTMLElement, opts: WallOptions): WallHandle {
 //     page behind the photographs (an element of the room's own, at the layers' depth), so scrolling moves them on the
 //     compositor with the photographs and nothing is drawn for a frame of a scroll. The wall is one continuous drawing
 //     (its courses are made, not tiled), so no band repeats another.
-//   Comes and goes with the room's ground: in the gap before #western-wall the room eases night to day and flips the
-//     rail's inks; the stone is not there while the inks are the night's, is STONE_AT_FLIP there the moment they turn
-//     (so the dark ink reads on it), and follows the room's share of day (--day) to whole. At #old-city's foot it gives way to
+//   Comes in out of the dark: from the moment the gap before #western-wall comes up into the window the stone is the
+//     whole ground under a black veil that lifts as the page rises, held under and over the rail's ink flip so its
+//     text reads (the way in, in wallGround). At #old-city's foot it gives way to
 //     the day ground over FOOT_SCREENS of a screen, painted into the last band, so it ends in the day ground's colour.
 //   Debug: ?tier=0..4 (painted at fewer px from tier 1), ?stone=raw the drawn stone unquietened, ?stone=k:<0..1> its kept
 //   share, ?stone=off none of it (the room's own ground).
@@ -1575,7 +1575,7 @@ export function wallGround(ctx: LightContext): LightHandle {
     const vq = Math.max(400, Math.round(vh / 50) * 50);
     const room = ctx.doc(ctx.room), g = ctx.doc(gap), c = ctx.doc(city);
     const dpr = window.devicePixelRatio || 1;
-    const top = Math.round((g.top - 0.6 * vq) * dpr) / dpr;
+    const top = Math.round((g.top - 1.05 * vq) * dpr) / dpr;
     geo = { top, h: Math.max(1, Math.round(c.bottom - top)), w: document.documentElement.clientWidth, gapTop: g.top, gapH: Math.max(1, g.bottom - g.top), vh, left: room.left };
     el.style.top = `${(top - room.top).toFixed(2)}px`;
     el.style.left = `${-room.left}px`;
@@ -1598,20 +1598,46 @@ export function wallGround(ctx: LightContext): LightHandle {
     };
   }, sun);
 
-  // the stone's opacity: the room's own share of day in its ground (--day, which room-client.ts writes in its frame,
-  // before this one), once the rail's inks are the day's; whole below the gap. Above the gap, nothing of it shows.
+  // The way in (Jack asked, October 5 evening, for the Wall to appear or firm up sooner). From the moment the gap's top comes up into the window the stone is the whole ground, under a black veil
+  // of its own (the room's black, so nothing changes where the veil is whole) that lifts as the gap rises: the stone
+  // comes up out of the dark. The veil holds the stone's light to WAY_NIGHT_L while the rail's inks are the night's,
+  // and to WAY_DAY_L at least once they are the day's (room-client.ts turns them as its ground passes its own mark),
+  // so both inks keep 4.5:1; then the veil is gone by the time the first row's top is at the window's middle. The
+  // room's rising whiteness is under the stone and never shows. s: 0 with the gap's top at the window's foot, 1 with
+  // #western-wall's top at the window's middle.
+  const dayL = Math.cbrt(day.reduce((acc, v, i) => acc + [0.2126, 0.7152, 0.0722][i] * (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)), 0));
+  const veil = document.createElement('div');
+  veil.style.cssText = 'position:absolute;inset:0;z-index:1;background:#000;pointer-events:none;display:none';
+  el.appendChild(veil);
   let raf = 0;
-  let shownK = -1;
+  let shown = '';
   const update = () => {
     raf = 0;
-    const below = window.scrollY + 0.5 * geo.vh > geo.gapTop + geo.gapH;
-    const t = below ? 1 : Number(ctx.room.style.getPropertyValue('--day')) || 0;
-    const k = window.scrollY + geo.vh <= geo.gapTop ? 0 : below ? 1 : ctx.room.dataset.ink === 'day' ? Math.max(STONE_AT_FLIP, sm((t - STONE_IN[0]) / (STONE_IN[1] - STONE_IN[0]))) : 0;
-    const kk = Math.round(k * 1000) / 1000;
-    if (kk === shownK) return;
-    shownK = kk;
-    el.style.opacity = String(kk);
-    el.style.visibility = kk > 0 ? 'visible' : 'hidden';
+    const s = (window.scrollY + geo.vh - geo.gapTop) / (0.5 * geo.vh + geo.gapH);
+    let L = WAY_FULL_L;
+    if (s < 1.2) {
+      // the room's own clock: its share of day, and the lightness it turns the inks at (room-client.ts: the ground's
+      // lightness, plus the rising whiteness's share, against INK_FLIP_L)
+      const st = ctx.room.style;
+      const t = Number(st.getPropertyValue('--day')) || 0;
+      const rise = Number(st.getPropertyValue('--rise')) || 0;
+      const lEff = dayL * t + (dayL - dayL * t) * rise * (1 - t) * 0.6;
+      if (ctx.room.dataset.ink === 'day') L = WAY_DAY_L[0] + (WAY_FULL_L - WAY_DAY_L[0]) * sm((t - WAY_DAY_L[1]) / WAY_DAY_L[2]);
+      else {
+        const near = Math.min(1, Math.max(0, (lEff - WAY_NIGHT_L[3]) / (INK_FLIP_L - WAY_NIGHT_L[3])));
+        L = Math.max(WAY_NIGHT_L[0] * sm(s / WAY_NIGHT_L[1]), near > 0 ? WAY_NIGHT_L[0] + (WAY_NIGHT_L[2] - WAY_NIGHT_L[0]) * near : 0);
+      }
+    }
+    // the veil: black over the stone, so the stone's value (sRGB) scales by f and its lightness (OKLab) by about f^0.733
+    const f = Math.min(1, Math.pow(Math.max(0, L) / WAY_FULL_L, 1 / 0.733));
+    const on = s > 0;
+    const key = `${on},${f.toFixed(3)}`;
+    if (key === shown) return;
+    shown = key;
+    el.style.opacity = on ? '1' : '0';
+    el.style.visibility = on ? 'visible' : 'hidden';
+    veil.style.display = on && f < 0.999 ? '' : 'none';
+    veil.style.opacity = (1 - f).toFixed(3);
   };
   const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
   window.addEventListener('scroll', onScroll, { passive: true });
@@ -1629,8 +1655,18 @@ export function wallGround(ctx: LightContext): LightHandle {
   };
 }
 /**
- * The day ground's share in the gap over which the stone comes in, once the rail's inks are the day's; and how much of
- * it is there the moment they turn (enough that the dark ink reads at 4.5:1 on the ground the room has eased to then).
+ * The way in (wallGround): the stone's lightness (OKLab L of its mean) under the veil: whole; at most this while the
+ * rail's inks are the night's (light ink at 4.5:1 on the stone's lighter places), reached at s = WAY_NIGHT_TO (about
+ * where the room turns its inks with a 45vh gap); at least this once they are the day's.
  */
-const STONE_IN: [number, number] = [0.55, 0.9];
-const STONE_AT_FLIP = 0.2;
+const WAY_FULL_L = 0.86;
+/**
+ * While the inks are the night's: up to [0] (the muted light ink at 4.5:1 on the stone's lighter places), reached at
+ * s = [1]; then, as the room's own lightness nears its turn (from [3] to INK_FLIP_L), up to [2] (that ink at 3:1), so
+ * the step at the turn is small.
+ */
+const WAY_NIGHT_L = [0.29, 0.62, 0.39, 0.585] as const;
+/** Once they are the day's: [0] at once (the dark ink at 3:1 and more), then whole as the room's share of day goes from [1] over [2]. */
+const WAY_DAY_L = [0.6, 0.6, 0.12] as const;
+/** room-client.ts's mark (ground.ts INK_FLIP_L), the lightness over which the room turns its inks to the day's. */
+const INK_FLIP_L = 0.62;

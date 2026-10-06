@@ -6,7 +6,7 @@
 // the photograph column, a screen of the room's plain day ground above (Rome's street, in the room), the scene's
 // track (DUOMO_SCREENS) with the title pinned in it, #florence's two rows and #florence-street's two rows from the
 // site's own content, then a plain dark stand-in for the room's gap into Elsewhere.
-//   ?t=<s> pins the clock, ?tier=0..4, ?calm=0..1 the marble's inlay.
+//   ?t=<s> pins the clock, ?tier=0..4, ?calm=0..1 the marble's inlay. (The cage's wire is off: _duomo.ts, WIRE.)
 import { content, srcset } from '../../lib/content';
 import { PHOTO, type PhotoName } from '../photography/holy-cities/_room';
 import { sunOf } from '../photography/holy-cities/_sun-table';
@@ -112,7 +112,6 @@ for (const g of built) for (const r of g.rows) for (const c of r.cells) {
                 <div class="pt" data-duomo-title style="--k:0">
                   <p class="pt__kicker">15 February 2025 · Florence</p>
                   <h2 class="pt__heading">The Duomo, from the bell tower</h2>
-                  <p class="pt__line ptr">Move the pointer to put the lens to the wire.</p>
                 </div>
               </div>
             )}

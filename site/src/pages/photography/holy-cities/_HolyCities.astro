@@ -11,6 +11,7 @@ import { oklchToHex } from '../../../lib/ambient';
 import { content } from '../../../lib/content';
 import Colophon from './_Colophon.astro';
 import Sundial from './_Sundial.astro';
+import Place from './_Place.astro';
 import { COVER, HOLD, NEXT_ROOM_HREF, NEXT_ROOM_TITLE, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
 import { LIGHTS_SCREENS } from './_light';
 import { PALMS_SCREENS } from './_palms';
@@ -86,6 +87,8 @@ const dev = import.meta.env.DEV;
     <Room room={room} photos={photos}>
       {/* The rail under the title: the dates of the part in view, then the instrument, the sundial (_Sundial.astro). */}
       <p slot="instrument" class="hc-when" data-hc-when>{dates.opener}</p>
+      {/* For Florence's sections, a drawing of the place in the dial's box (_Place.astro, a pilot); the sundial elsewhere. */}
+      <Place slot="instrument" />
       <Sundial slot="instrument" />
       {/* Jerusalem opens on the candles of the Holy Sepulchre (the scene: _candles.ts through _light.ts): a picture a
           window high at the head of the #jerusalem section, moving with the page, then black to the candles
@@ -114,7 +117,6 @@ const dev = import.meta.env.DEV;
         <div class="hc-title hc-title--day hc-title--duomo" data-announce data-hc-title data-suns={JSON.stringify(duomoSuns)} style="--pt-k:0; visibility:hidden">
           <p class="hc-title__kicker">15 February 2025 · Florence{local && <span class="hc-title__draft">Draft</span>}</p>
           <h2 class="hc-title__heading">The Duomo, from the bell tower</h2>
-          <p class="hc-title__line hc-ptr">Move the pointer to put the lens to the wire.</p>
         </div>
       </div>
       {/* The ending: the candles once more (_candles.ts), and among them the link to the next room. */}
@@ -284,16 +286,23 @@ const dev = import.meta.env.DEV;
       max-width: 80vw;
     }
   }
-  /* The candles' title is not pinned: it stands in the dark of the picture (_candles.ts paints it at the track's head)
-     and goes up with it, as a caption printed on a photograph would. */
+  /* The candles' title is not pinned: it stands in the dark of the picture, a fifth of the way down (_candles.ts paints it 15vh into the track,
+     LEAD_SCREENS, so the room's first frame is the opener alone) and goes up with it, as a caption printed on a
+     photograph would. */
   .room[data-room='holy-cities'] .hc-passage--lights {
     position: relative;
   }
   .room[data-room='holy-cities'] .hc-passage--lights > .hc-title {
     position: absolute;
+    top: 35vh;
     left: 0;
     right: 0;
-    z-index: 1;
+    z-index: 3;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='holy-cities'] .hc-passage--lights > .hc-title {
+      top: 21vh;
+    }
   }
   /* The ending: the candles once more, a picture 85vh high (ENDING_SCREENS in _candles.ts), and the link to the next
      room standing in its dark above them. The picture is lit only once the room's ground is black. */

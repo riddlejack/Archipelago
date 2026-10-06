@@ -51,6 +51,10 @@
 //     as large and as many as on October 4) keeps clear of it, and of the rail's text, by where its fronds stand and
 //     how long each is (fit(), from the title's box at layout, leaning either way by CROWD_SWING): low under the
 //     words, the full height of the window to their right. The pale low stand stands behind the crowd.
+//     The title gets out of the way (Jack, October 5: gone at the first click, so the palms can fill the screen with no words over them): a click in the scene (the gust) takes
+//     it away at once, and it stays away while the scene is on screen (a fresh arrival may bring it back); by scroll
+//     alone it goes after its stretch, and the scene is held full with no words on it for more than half a screen
+//     before the first photograph comes up. Nothing moves into the space the words leave: the sky is open there.
 //   The turn (TURN_AT). The scene does not move to give way to the ground: once the first photograph (the cardinals)
 //     has come half way up the window, the sky, the colonnade and the crowd dissolve where they stand (behind the photograph, which covers them), over
 //     FADE_MS on the scene's own clock, and the paving behind them is there (back the same way if the page goes back
@@ -96,9 +100,12 @@ export const VIEW_BEARING = 0;
 /** A frond's bend at its tip in a steady 10 mph (radians), before its own stiffness. */
 const BEND_AT_10_MPH = 0.2;
 /** The title scene's track, in screens: the first photograph's top meets the window's foot just after this. */
-export const PALMS_SCREENS = 1.5;
-/** The title's stretch, in screens of the track come up from the window's foot (pinned from 0.93 at 2000×1200). */
-export const PALMS_TITLE: [number, number] = [0.9, 1.5];
+export const PALMS_SCREENS = 2;
+/** The title's stretch, in screens of the track come up from the window's foot (pinned from 0.93 at 2000×1200): it is
+ *  readable for half a screen, and gone (TITLE_RAMP) more than half a screen before the first photograph's top. */
+export const PALMS_TITLE: [number, number] = [0.88, 1.4];
+/** The title comes and goes over this many ms. */
+const TITLE_RAMP = 200;
 /** The photograph whose minute the scene is blown by: the cardinals, Rome's first. */
 export const PALMS_FIRST = 'rome-first-20250413-007';
 /** The scene's top edge: soft over this share of the window's height, below its track's top. */
@@ -780,7 +787,9 @@ export function palmsGround(ctx: LightContext): LightHandle {
   const none: LightHandle = { relayout() {}, destroy() {} };
   if (!track || !street || new URLSearchParams(location.search).get('palms') === 'off') return none;
   const title = track.querySelector<HTMLElement>('[data-hc-title]');
-  const said = announce(title, { ramp: 380 }); // its opacity is _titles.ts's
+  // its opacity is _titles.ts's; its hold on a fling ends at the end of its stretch, and at once after a click
+  let dismissed = false;
+  const said = announce(title, { ramp: TITLE_RAMP, until: () => (dismissed ? -Infinity : geo.top + (PALMS_TITLE[1] + 0.08 - 1) * geo.vh) });
   const column = ctx.room.querySelector<HTMLElement>('.scroll');
   const stopEl = april?.querySelector<HTMLElement>('.visit__label') ?? april;
   const SECTIONS = ['palm-sunday', 'st-peters-dome', 'april-21', 'rome-street'];
@@ -833,8 +842,23 @@ export function palmsGround(ctx: LightContext): LightHandle {
       ctx.host.style.display = on ? '' : 'none';
     }
     const s = screens();
-    said.say(on && s >= PALMS_TITLE[0] && s <= PALMS_TITLE[1] ? 1 : 0);
+    // the scene is on screen until its track has gone below the window or the turn has come (TURN_AT): a click's
+    // dismissal lasts as long as that
+    const scene = on && s > 0 && geo.first - y >= (1 - TURN_AT) * geo.vh;
+    if (!scene) dismissed = false;
+    said.say(scene && !dismissed && s >= PALMS_TITLE[0] && s <= PALMS_TITLE[1] ? 1 : 0);
   };
+  // a click in the scene (the gust; anywhere under the track's top, not on a link, a control or a photograph) takes the
+  // title away; under reduced motion and on a touch screen too, where no gust answers it
+  const onClick = (e: MouseEvent) => {
+    const t = e.target as Element | null;
+    if (t && t.closest('a, button, summary, input, [data-photo]')) return;
+    sync();
+    if (dismissed || e.clientY < geo.top - Y || !(on && screens() > 0 && geo.first - Y >= (1 - TURN_AT) * geo.vh)) return;
+    dismissed = true;
+    sync();
+  };
+  window.addEventListener('click', onClick);
   ctx.host.style.display = 'none';
   const win = (r: Rect): Rect => ({ left: r.left - X, top: r.top - Y, right: r.right - X, bottom: r.bottom - Y });
   const palms = mountPalms(ctx.host, {
@@ -857,6 +881,6 @@ export function palmsGround(ctx: LightContext): LightHandle {
   return {
     relayout() { read(); sync(); palms.relayout(); },
     onScreen: () => on && palms.moving(),
-    destroy() { window.removeEventListener('scroll', onScroll); palms.destroy(); },
+    destroy() { window.removeEventListener('scroll', onScroll); window.removeEventListener('click', onClick); palms.destroy(); },
   };
 }
