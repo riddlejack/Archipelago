@@ -71,6 +71,10 @@ float shoreDY(float xT) {
 }
 // behind the rail's words the beach's sand is a quarter deeper in tone (in both shaders), so the rail's light ink reads
 float shoreRailK(float x, float rail) { return rail > 1.0 ? 1.0 - ss(rail - 40.0, rail + 120.0, x) : 0.0; }
+// faint lineations lying along the beach face, left by the swash: sdPx px above the shoreline (the same in both shaders)
+float beachLines(float sdPx, float x) {
+  return 0.6 * sin(sdPx * 0.55 + 2.6 * sin(x / 170.0) + 1.7 * sin(x / 61.0 + 1.3)) + 0.4 * sin(sdPx * 1.3 + 3.1 * sin(x / 97.0 + 0.6));
+}
 // how much further up the beach the sea stands in the wash's mouth, screens
 float shoreMouth(float xT) {
   float b = (xT - 0.47 * ${WT.toFixed(1)}) / (0.085 * ${WT.toFixed(1)});
@@ -575,6 +579,9 @@ void main() {
     // (behind the rail's words no water stands: the same wet sand, its ripples clear of the pools)
     Hm = mix(Hm, max(Hm, 0.62), railK);
     Hm = mix(Hm, max(Hm, 0.4), lfG);
+    // (the wash reaches the sea through its mouth only: beside it the beach stands clear of the water, so its side
+    // arms end at a bank above the beach and never as a smear on it)
+    Hm += 1.8 * (1.0 - ss(0.13, 0.36, uShoreU + shoreDY(pt.x) - u + 0.05 * (wp.x - 0.5))) * (1.0 - ss(0.012, 0.05, shoreMouth(pt.x)));
   }
   float rk = mix(0.42, 0.07, ss(1.5, 2.4, u));
   float H = Hm + rk * h;
@@ -777,14 +784,26 @@ void main() {
   col = mix(shadeOf(col, thick, wet * (1.0 - cov)), col, max(sunK, 0.8 * water * (1.0 - cov)));
   // the sunlit green a little warmer
   col *= mix(vec3(1.0), vec3(1.04, 1.02, 0.94), sunK * cov);
-  // ---- the shore: the ground's last stretch is the beach face, smooth wet sand (the ripples and the wash's last
-  // water run out into it), and the passage thins to nothing over it: below is the sea's canvas, which paints the same
-  // sand down to its waterline and everything under the water
+  // ---- the shore: the ground's last stretch is the beach face, and the passage thins to nothing over it: below is
+  // the sea's canvas, which paints the same wet sand down to its waterline and everything under the water. Down the
+  // beach: the ripples flatten out gradually and unevenly into damp sand (grain and mottle still in it, faint
+  // lineations along the shore); then the old high-water mark, one thin irregular contour with a paler drying edge
+  // above it, and below it the darker wet sand the last tide left. All matte: no sky in any of it.
   float sd = uShoreU + shoreDY(pt.x) - u;   // screens above the shoreline
-  float beachK = 1.0 - ss(${SHORE_BEACH[1].toFixed(3)}, ${SHORE_BEACH[0].toFixed(3)}, sd + 0.02 * (cA.x - 0.5));
   // (the wash keeps its water to the end: in its mouth the sea stands a little higher up the beach, shoreMouth in
   // the sea's shader, so there the passage's last water thins out over the sea's first)
-  col = mix(col, BEACH * (1.0 + 0.05 * (grain.x - 0.5) + 0.1 * mott), beachK * (1.0 - water * ss(0.012, 0.05, shoreMouth(pt.x))));
+  float keepW = water * ss(0.012, 0.05, shoreMouth(pt.x));
+  float bl = beachLines(sd * uVH, p.x);
+  float un = 0.1 * (cA.x - 0.5) + 0.09 * (nz(pt, 90.0).y - 0.5) + 0.035 * (nz(p, 23.0).x - 0.5);
+  float flatK = 1.0 - ss(0.07, 0.27, sd + un);
+  float fine = 0.16 * (nz(p, 2.2).y - 0.5);
+  vec3 damp = BEACH * 1.32 * (1.0 + 0.07 * (grain.x - 0.5) + 0.1 * mott + fine + 0.008 * bl);
+  col = mix(col, damp, flatK * (1.0 - keepW));
+  float tl = 0.105 + 0.022 * sin(p.x / 143.0 + 0.8) + 0.012 * sin(p.x / 47.0 + 2.2) + 0.02 * (nz(vec2(p.x, 11.0), 30.0).z - 0.5) + 0.008 * (nz(p, 7.0).x - 0.5);
+  float wetZ = 1.0 - ss(tl - 0.0025, tl + 0.0025, sd);
+  col = mix(col, BEACH * (1.0 + 0.06 * (grain.x - 0.5) + 0.1 * mott + fine + 0.009 * bl), wetZ * (1.0 - keepW));
+  float dq = (sd - tl - 0.004) / 0.003;
+  col *= 1.0 + 0.09 * exp(-dq * dq) * ss(0.38, 0.6, nz(vec2(p.x, 5.0), 40.0).x) * (1.0 - keepW);
   col *= 1.0 - 0.26 * shoreRailK(p.x, uRail) * ss(uShoreU - 0.36, uShoreU - 0.2, u);
   float gone = 1.0 - ss(${SHORE_GONE[1].toFixed(3)}, ${SHORE_GONE[0].toFixed(3)}, sd);
   vec3 o = toSRGB(col);

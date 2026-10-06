@@ -121,7 +121,7 @@ void main() {
   // smooth at the sand, the waves growing with their fetch over the first screen. dOff: screens out from the still
   // waterline; dpx: px below the water's edge now (the swash slides a little way up the beach face and back, slowly).
   bool shore = uShore > -1e5;
-  float dOff = 9.0, dpx = 9e5, fet = 1.0;
+  float dOff = 9.0, dpx = 9e5, fet = 1.0, Dz = 99.0, adv = 0.0, dTop = 9e5, sdPx = 0.0;
   // (toward the rail the bed falls away sooner, over a wide reach of the column: a deeper side of the bay)
   float railSide = uRail > 0.0 ? 1.0 - ss(uRail * 0.2, uRail + 0.42 * (uW - uRail), p.x) : 0.0;
   if (shore) {
@@ -130,11 +130,29 @@ void main() {
     vec4 sn = nz(vec2(p.x, 3.0), 520.0);
     float r1 = 0.5 + 0.5 * sin(uT * TAU / 9.5 + 9.0 * sn.x), r2 = 0.5 + 0.5 * sin(uT * TAU / 6.1 + 13.0 * sn.y + 1.7);
     float run = 0.65 * r1 * r1 + 0.35 * r2;
+    // (how fast the swash is coming in just now, 0..1: the foam is wider on an arriving swash)
+    float q1 = 0.5 + 0.5 * sin((uT - 0.8) * TAU / 9.5 + 9.0 * sn.x), q2 = 0.5 + 0.5 * sin((uT - 0.8) * TAU / 6.1 + 13.0 * sn.y + 1.7);
+    adv = sat((run - 0.65 * q1 * q1 - 0.35 * q2) * 4.0);
     // (the water's edge: from just under the greening's last sand, ${SHORE_GONE[1].toFixed(3)} of a screen above the shoreline, to 0.04 below)
-    float yw = ys + uVH * (0.04 - 0.046 * run - shoreMouth(xT)) + 3.0 * (nz(vec2(p.x, 40.0), 26.0).z - 0.5);
+    float ye = ys - uVH * shoreMouth(xT) + 3.0 * (nz(vec2(p.x, 40.0), 26.0).z - 0.5) + 1.5 * (nz(vec2(p.x, 3.0), 6.0).x - 0.5);
+    float yw = ye + uVH * (0.04 - 0.046 * run);
     dpx = p.y - yw;
+    dTop = p.y - (ye - 0.006 * uVH);   // px below the highest the swash reaches
+    sdPx = ys - p.y;
     dOff = max(dpx, 0.0) / uVH;
-    fet = mix(0.2, 1.0, ss(0.02, 0.85, (p.y - ys) / uVH));
+    // the bed's depth, never a ruled gradient along the shore: it shelves faster in places, a bar lies a quarter of a
+    // screen out (paler water over it, a trough inside it), and off the wash's mouth a channel runs out deeper
+    float along = max(0.45, 1.0 + 0.32 * sin(xT / 290.0 + 0.7) + 0.18 * sin(xT / 113.0 + 2.1) + 0.6 * (sn.z - 0.5));
+    float barC = 0.27 + 0.07 * sin(xT / 370.0 + 1.9) + 0.12 * (sn.w - 0.5);
+    float bq = (dOff - barC) / 0.075, mq = (xT - 0.47 * ${LAND_W.toFixed(1)}) / (0.1 * ${LAND_W.toFixed(1)});
+    // (inside the bay the water is shallow: depth is counted from the line of the beach either side of it, or the
+    // bay's head, far from that line, would be the deepest water on the shore)
+    float bb = (xT - 0.5 * ${LAND_W.toFixed(1)}) / (0.19 * ${LAND_W.toFixed(1)});
+    float dE = max(dOff * 0.3, dOff - 0.8 * (0.15 * exp(-bb * bb) + shoreMouth(xT)));
+    Dz = 5.2 * pow(dE, 1.2) * along * (1.0 + 2.4 * railSide) * (1.0 - 0.5 * exp(-bq * bq) * (0.5 + nz(vec2(p.x, 90.0), 300.0).x))
+       * (1.0 + 0.4 * exp(-mq * mq) * ss(0.08, 0.3, dOff) * ss(600.0, 1200.0, uW));   // (no channel in a narrow window: there it is a ruled stripe)
+    // (the waves grow with their fetch, and sooner where the water is already deep: deep water never lies flat)
+    fet = max(mix(0.2, 1.0, ss(0.02, 0.85, (p.y - ys) / uVH)), 0.9 * (1.0 - exp(-Dz * 0.6)));
   }
 
   // ---- the state here
@@ -304,34 +322,50 @@ void main() {
   // ---- the shallows and the beach
   float wetMask = 1.0;
   if (shore && dOff < 1.2) {
-    // (toward the rail the bed shelves faster: the same shore, its pale shallows narrower behind the rail's words)
-    float Dz = 5.2 * pow(dOff, 1.2) * (1.0 + 2.4 * railSide);
     float bedVis = exp(-Dz * 1.25);
     // the bed: the beach's own sand going on under the water, paler where the sun reaches it through clear water;
-    // low sand ripples lying along the shore, seen through the surface (bent by its slope, more with depth)
-    vec2 pb = p + s * (40.0 + 500.0 * dOff);
+    // low sand ripples lying along the shore and broad bars, seen through the surface (hardly bent by it: at 40 to
+    // 540 px of bending the bed heaved with every wave and read as quilting)
+    // (what the visitor does to the water bends the bed and its net of light: sw, the wake's and the stone's slope)
+    vec2 pb = p + s * (8.0 + 70.0 * dOff) + sw * 110.0;
     vec4 bn = nz(pb, 260.0);
     float bth = TAU * (pb.y * 0.94 + pb.x * 0.34) / 38.0 + TAU * 2.4 * (bn.x - 0.5) + TAU * 0.9 * (nz(pb + 91.0, 70.0).y - 0.5);
     float brip = cos(bth - 0.55 * sin(bth));
     float bars = nz(pb * vec2(0.35, 1.0) + vec2(17.0, 300.0), 150.0).z - 0.5;
-    vec3 bed = mix(BEACH * 0.7, SANDBED, ss(0.0, 0.075, dOff)) * (1.0 + (0.085 * brip + 0.22 * bars) * ss(0.012, 0.11, dOff));
-    // the net of light on the bed: the small waves' own doing. Where the surface curves like a lens the light gathers
-    // on the sand below it (the divergence of the surface's slope, taken across a pixel), sharper with depth until
-    // the bed is lost. It travels with the waves that make it, at their pace.
-    vec2 sc = D * (m1.x * 0.06 + m3.x * 0.03) + Dp * (m1.y * 0.06 + m3.y * 0.03) + sw * 0.5;
-    float dv = (dFdx(sc.x) - dFdy(sc.y)) * uScale;
-    float caus = clamp(exp(-dv * (10.0 + 130.0 * dOff)), 0.72, 1.75);
-    bed *= mix(1.0, caus, ss(0.004, 0.06, dOff) * (1.0 - 0.6 * railSide));
+    vec3 bed = mix(BEACH * 0.7, SANDBED, ss(0.0, 0.075, dOff)) * (1.0 + (0.05 * brip + 0.22 * bars) * ss(0.012, 0.11, dOff));
+    // the net of light on the bed: thin bright lines round soft darker cells (where two slow fields cross), small
+    // and bright over the pale shallows, larger and fainter with depth, drifting down the wind and changing slowly.
+    // Lines of light, not relief: nothing here is shaded like a surface.
+    vec2 cw = D * uT;
+    vec2 pc = p + (nz(p + vec2(31.0, 7.0) - cw * 2.0, 40.0).xy - 0.5) * 12.0 + sw * 110.0;
+    float ca = nz(pc - cw * 3.0, 7.5).x, cb = nz(pc * 1.07 - cw * 0.8 + vec2(140.0, 60.0), 7.5).y;
+    float cc = nz(pc * 0.6 - cw * 1.8 + 70.0, 7.5).z, cd = nz(pc * 0.64 - cw * 0.5 + vec2(9.0, 220.0), 7.5).w;
+    float netF = sat(1.0 - abs(ca - cb) * 5.5), netC = sat(1.0 - abs(cc - cd) * 5.5);
+    float net = mix(netF * netF * netF, netC * netC * netC, ss(0.03, 0.22, dOff));
+    // (brighter in some places than others, as the waves over them are: the net is never one even mesh)
+    net *= 0.35 + 1.3 * ss(0.3, 0.7, nz(p - cw * 2.5 + vec2(55.0, 410.0), 48.0).w);
+    bed *= 1.0 + (0.3 * net - 0.05) * ss(0.004, 0.035, dOff) * (1.0 - 0.6 * railSide);
     // the water over it: red goes first, then green; what the water scatters back is its own blue-green
     vec3 shal = bed * exp(-Dz * vec3(3.4, 0.82, 0.5)) + vec3(0.010, 0.275, 0.40) * (1.0 - exp(-Dz * 1.7)) * exp(-Dz * 0.35);
+    // (and a ring's faces show on the clear water as they do on the deep: lighter toward the sun, darker away)
+    shal *= 1.0 + clamp(dot(-sw, sun) * 1.7, -0.25, 0.32);
     col = mix(col, shal, bedVis);
-    // the water's edge: a thin lace of foam left along it, broken, never a ruled line
-    vec4 fnz = nz(vec2(p.x * 0.9, p.y * 0.5 + uT * 1.2), 15.0);
-    float lace = ss(-1.0, 0.6, dpx) * (1.0 - ss(0.8, 2.2 + 5.0 * fnz.y * fnz.y, dpx)) * ss(0.42, 0.62, fnz.x * 0.55 + nz(vec2(p.x, uT * 1.5), 90.0).w * 0.45);
-    col = mix(col, vec3(0.84, 0.87, 0.84), lace * 0.5 * (1.0 - 0.5 * railSide));
-    // the beach face above it: the smooth wet sand the greening's ground ends on, darker where the water has just been
+    // the water's edge: foam, in a broken lace (strands round holes, solid only at the very edge and only in
+    // places), a few px wide on a swash that is going out and several times that on one that has just come in
+    vec4 fz = nz(vec2(p.x, p.y * 1.4) + vec2(uT * 0.8, 0.0), 5.0);
+    vec4 fy = nz(vec2(p.x * 0.7, p.y) + vec2(31.0, uT * 0.6), 13.0);
+    float brk = ss(0.36, 0.58, fy.x * 0.6 + nz(vec2(p.x, uT * 1.2), 80.0).w * 0.4);
+    float wF = 3.0 + 4.5 * fy.y + 13.0 * adv * (0.4 + fy.z);
+    float band = ss(-1.2, 0.4, dpx) * (1.0 - ss(0.45 * wF, wF, dpx));
+    float strands = 1.0 - ss(0.03, 0.1, abs(fz.x - fz.y));
+    float solid = (1.0 - ss(0.6, 2.2, dpx)) * ss(0.3, 0.5, fz.z);
+    col = mix(col, vec3(0.84, 0.87, 0.84), band * brk * max(solid, 0.8 * strands) * 0.62 * (1.0 - 0.5 * railSide));
+    // the beach face above it: the wet sand the greening's ground ends on (the same grain and lineations), darker
+    // where the swash has just been, and along the highest it reaches a thin broken line of what it left to dry
     wetMask = ss(-1.2, 1.2, dpx);
-    vec3 beach = BEACH * (1.0 - 0.34 * exp(min(dpx, 0.0) / 34.0)) * (1.0 + 0.05 * (texture(uNoise, fc / 512.0 * 3.7).x - 0.5) + 0.1 * (nz(p, 34.0).z - 0.5));
+    vec3 beach = BEACH * (1.0 - 0.2 * ss(-3.0, 3.0, dTop) - 0.14 * exp(min(dpx, 0.0) / 20.0))
+               * (1.0 + 0.06 * (texture(uNoise, fc / 512.0 * 3.7).x - 0.5) + 0.1 * (nz(p, 34.0).z - 0.5) + 0.16 * (nz(p, 2.2).y - 0.5) + 0.009 * beachLines(sdPx, p.x));
+    beach = mix(beach, vec3(0.6, 0.56, 0.48), 0.08 * exp(-dTop * dTop / 5.0) * ss(0.35, 0.65, fy.w));
     beach *= 1.0 - 0.26 * shoreRailK(p.x, uRail);
     col = mix(beach, col, wetMask);
   }
