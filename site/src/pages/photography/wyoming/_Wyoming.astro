@@ -1,14 +1,14 @@
 ---
 // The Wyoming room page (index.astro renders it), second start, October 5, 2026: the opener, then the forty
-// photographs in rows on a quiet ground, in three parts (#ride, #water, #fire) and the horse on black. Rows, parts,
-// grounds and slots are declared in _room.ts; the rail's lines are _Rail.astro; the horse cell is _Horse.astro; the
-// page's script is _page.ts (the water's tint, the caterpillar, the rail's sun path). Nothing generated covers or
+// photographs in rows on a quiet ground, in three parts (#ride, #water, #fire), the day ending slowly into the evening's
+// dusk between #water and #fire. Rows, parts, grounds and slots are declared in _room.ts; the rail's lines are
+// _Rail.astro; the page's script is _page.ts (the water's tint, the caterpillar, the rail's sun path). Nothing generated covers or
 // stands behind a photograph. The first version is in _first/ (/lab/wyoming-first/).
 //
 // The opener stands alone on the first screen, as Abisko's does (Jack, October 5: the mountain is drawn only after the scroll leaves the first screen): its photograph's block is a full screen tall, so the
 // range drawn in pen (the range slot) comes only as the visitor scrolls, and starts drawing as it comes on screen.
 // Empty named slots, zero height, for drawn pieces mounted later: cast (in #water, above the fishing row), sparks
-// (inside the change of ground before #fire). The caterpillar slot, above the caterpillar photograph, holds the first
+// (in #fire, under its first row). The caterpillar slot, above the caterpillar photograph, holds the first
 // version's caterpillar strip (lab/_wyoming-caterpillar.ts), without its title.
 import Room from '../../../components/room/Room.astro';
 import { groundPalette } from '../../../components/room/room';
@@ -115,8 +115,10 @@ const times = Object.fromEntries(
   .room[data-room='wyoming'] .wy-slot:not(.wy-catstrip):empty {
     display: none;
   }
-  .room[data-room='wyoming'] #horse {
-    padding-bottom: 12px;
+  /* The rail's inks are computed from the ground every frame through the dusk (ground.ts inksOn) and switch once:
+     no easing on them, which would put a half-way grey on a half-way ground. */
+  .room[data-room='wyoming'] .rail {
+    transition: none !important;
   }
   @media (min-width: 960px) {
     .room[data-room='wyoming'] .visit:not(#opener) > .photo {
@@ -145,7 +147,7 @@ const times = Object.fromEntries(
     }
   }
   /* The range, drawn (a study): on the column's edges, a little air above and below it. */
-  /* The fire, drawn: on the column's edges, the first thing on the dusk ground. */
+  /* The fire, drawn: on the column's edges, under the first row of #fire. */
   .room[data-room='wyoming'] .wy-cast {
     margin: 12px 24px 0;
     color: var(--ink);

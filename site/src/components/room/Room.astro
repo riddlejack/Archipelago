@@ -336,6 +336,7 @@ const variants = local ? (room.variants ?? []) : [];
             data-to={gapBefore.get(sec.id)!.to}
             data-from-color={gapBefore.get(sec.id)!.fromColor}
             data-to-color={gapBefore.get(sec.id)!.toColor}
+            data-dusk={sec.gap?.dusk && gapBefore.get(sec.id)!.from === 'light' && gapBefore.get(sec.id)!.to === 'dark' ? JSON.stringify(sec.gap.dusk) : undefined}
             aria-hidden={sec.gap?.slot ? undefined : 'true'}
             style={sec.gap?.vh !== undefined ? `--gap:${sec.gap.vh}vh` : undefined}
           >

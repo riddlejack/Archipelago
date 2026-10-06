@@ -109,7 +109,7 @@ export interface RoomSection {
    * The gap the room puts before this section where the ground changes (ground.ts): its height
    * (default 70vh) and a slot the page fills inside it (the Abisko blue hour holds a sky band).
    */
-  gap?: { vh?: number; slot?: string };
+  gap?: { vh?: number; slot?: string; dusk?: RoomDusk };
   items: RoomItem[];
 }
 
@@ -736,6 +736,22 @@ export function scaleBar(v: MapView): { km: number; units: number; label: string
   const km = m / 1000;
   const units = (km * MAP_SIZE) / (v.radiusKm * 2);
   return { km, units, label: scaleLabel(m) };
+}
+
+/**
+ * A light-to-dark change of ground spread over a stretch of scroll longer than its gap (ground.ts Dusk; off unless a
+ * section's gap sets it, the Wyoming room's evening). The change begins when the top of the element `from.sel`
+ * (a selector inside the room) stands at `from.at` of the window's height (0 its top, 1 its bottom) and is complete
+ * when the top of `to.sel` stands at `to.at`; the ground walks from the day ground through `path` (OKLCH, lightness
+ * falling) to its last stop, which the dark section then holds. With a dusk the room's inks are computed from the
+ * ground every frame (ground.ts inksOn) and switch polarity once.
+ */
+export interface RoomDusk {
+  from: { sel: string; at: number };
+  to: { sel: string; at: number };
+  path: Oklch[];
+  /** the colour the change starts from where a layer covers the window as it begins (ground.ts Dusk.from) */
+  start?: Oklch;
 }
 
 // --- ambient, colour, motion ------------------------------------------------------------

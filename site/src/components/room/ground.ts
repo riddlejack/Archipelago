@@ -12,7 +12,125 @@
 // Ordinary scrolling only: nothing here moves the page.
 import type { Oklch } from '../../lib/ambient.ts';
 
-export type Phase = 'night' | 'whiteout' | 'day' | 'blue-hour';
+export type Phase = 'night' | 'whiteout' | 'day' | 'blue-hour' | 'dusk';
+
+/**
+ * A light-to-dark change of ground spread over a stretch of scroll longer than its gap (RoomSection.gap.dusk; the
+ * Wyoming room, October 5, 2026). Off unless a room sets it. The ground is a function of `scrollY` alone: day ground
+ * while `scrollY < start`, the path's last stop from `end` on (and through the dark section after it, as its fixed
+ * colour), and between them it walks `path` (from `from`, or the day ground) with its OKLab lightness linear in scroll
+ * (eased in and out over DUSK_SHOULDER of the stretch at each end), its a and b piecewise linear in lightness
+ * between the stops. The stops' lightnesses must fall monotonically. Phase 'dusk' (no halo on the rail: the room's
+ * inks are computed from the ground, inksOn below).
+ */
+export interface Dusk {
+  /** scrollY at which the change begins and at which it is complete, px */
+  start: number;
+  end: number;
+  /** after the start: the colours passed through, the last one the dark ground */
+  path: Oklch[];
+  /**
+   * The colour the change starts from, where a layer covers the whole window as it begins (the Wyoming room's living
+   * ground, whose tints by the end of the day sit below the day ground's lightness): the ground moves to it there
+   * unseen, so the change starts from the colour on screen. Default: the day ground.
+   */
+  from?: Oklch;
+}
+/** The share of a dusk's stretch over which its rate of change eases in (and, at the far end, out). */
+export const DUSK_SHOULDER = 0.12;
+
+/** Progress 0..1 to the share of a dusk's lightness change: linear, with quadratic ease-in and ease-out shoulders. */
+export function duskEase(p: number): number {
+  const s = DUSK_SHOULDER;
+  const x = clamp01(p);
+  const v = 1 / (1 - s); // the top rate, so the whole comes to 1
+  if (x < s) return (v * x * x) / (2 * s);
+  if (x > 1 - s) return 1 - (v * (1 - x) * (1 - x)) / (2 * s);
+  return v * (x - s / 2);
+}
+
+/** The colour of a dusk at progress p: `stops` from the day ground to the dark ground, lightness by duskEase. */
+export function duskAt(stops: readonly Oklch[], p: number): Oklch {
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  const l = first.l + (last.l - first.l) * duskEase(p);
+  for (let i = 0; i < stops.length - 1; i++) {
+    const a = stops[i];
+    const b = stops[i + 1];
+    if (l <= a.l && l >= b.l) return mix(a, b, a.l === b.l ? 0 : (a.l - l) / (a.l - b.l));
+  }
+  return l > first.l ? first : last;
+}
+
+/** WCAG 2 relative luminance of an OKLCH colour (sRGB-clipped). */
+function luminance(c: Oklch): number {
+  const h = (c.h * Math.PI) / 180;
+  const a = c.c * Math.cos(h);
+  const b = c.c * Math.sin(h);
+  const l_ = c.l + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = c.l - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = c.l - 0.0894841775 * a - 1.291485548 * b;
+  const [L, M, S] = [l_ ** 3, m_ ** 3, s_ ** 3];
+  const rgb = [
+    4.0767416621 * L - 3.3077115913 * M + 0.2309699292 * S,
+    -1.2684380046 * L + 2.6097574011 * M - 0.3413193965 * S,
+    -0.0041960863 * L - 0.7034186147 * M + 1.707614701 * S,
+  ].map((v) => Math.min(1, Math.max(0, v)));
+  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+}
+/** "#rrggbb" to OKLCH. */
+export function hexToOklch(hex: string): Oklch {
+  const n = parseInt(hex.replace('#', ''), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return lch([
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ]);
+}
+/** WCAG 2 contrast of two OKLCH colours. */
+export function contrastOk(x: Oklch, y: Oklch): number {
+  const [p, q] = [luminance(x), luminance(y)].sort((m, n) => n - m);
+  return (p + 0.05) / (q + 0.05);
+}
+const BLACK: Oklch = { l: 0, c: 0, h: 0 };
+const WHITE: Oklch = { l: 1, c: 0, h: 0 };
+/**
+ * Inks computed from the ground (a room with a dusk): dark inks while the ground is lighter than the point where pure
+ * black and pure white read equally on it (luminance about 0.18, OKLab L about 0.56), light inks below it, so the
+ * polarity switches once. Each ink is the room's own colour for that polarity, moved along OKLab toward black (or
+ * white) only as far as it must be to keep `want` contrast on the ground; next to the switch every ink is pure black
+ * or white, which is 4.58:1 at the switch itself, the most any ink can have there.
+ */
+export function inksOn(
+  bg: Oklch,
+  day: readonly Oklch[],
+  night: readonly Oklch[],
+  want: readonly number[],
+): { polarity: 'day' | 'night'; inks: Oklch[] } {
+  const yb = luminance(bg);
+  const polarity = (yb + 0.05) / 0.05 >= 1.05 / (yb + 0.05) ? 'day' : 'night';
+  const set = polarity === 'day' ? day : night;
+  const pole = polarity === 'day' ? BLACK : WHITE;
+  const inks = set.map((c, i) => {
+    if (contrastOk(c, bg) >= want[i]) return c;
+    let lo = 0;
+    let hi = 1;
+    for (let k = 0; k < 14; k++) {
+      const m = (lo + hi) / 2;
+      if (contrastOk(mix(c, pole, m), bg) >= want[i]) hi = m;
+      else lo = m;
+    }
+    return mix(c, pole, hi);
+  });
+  return { polarity, inks };
+}
 
 export interface GapBox {
   /** document y of the gap's top and its height, px */
@@ -35,6 +153,8 @@ export interface GapBox {
    */
   fromColor?: Oklch;
   toColor?: Oklch;
+  /** A light-to-dark change spread over a longer stretch (Dusk, above); the gap's own box is then not used. */
+  dusk?: Dusk;
 }
 
 export interface GroundState {
@@ -100,6 +220,21 @@ export function groundAt(
   let ground = start;
   let fixed = startColor;
   for (const g of gaps) {
+    if (g.dusk) {
+      // A dusk (light to dark), read at scrollY: day before its start, its last stop from its end on.
+      const { start, end, path } = g.dusk;
+      if (scrollY < start) return settled(ground, fixed ?? night, day, 0);
+      const stops = [g.dusk.from ?? day, ...path];
+      const last = stops[stops.length - 1];
+      if (scrollY < end) {
+        const p = (scrollY - start) / Math.max(1, end - start);
+        const bg = duskAt(stops, p);
+        return { t: clamp01((bg.l - last.l) / Math.max(1e-6, stops[0].l - last.l)), phase: 'dusk', gap: p, rise: 0, bg };
+      }
+      ground = g.to;
+      fixed = last; // the dark section after a dusk holds its last stop
+      continue;
+    }
     if (g.fromColor || g.toColor) {
       // A fixed colour's gap (dark to dark): read at the viewport's top edge.
       if (scrollY < g.top) return settled(ground, fixed ?? night, day, 0);

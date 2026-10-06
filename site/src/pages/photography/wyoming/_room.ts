@@ -9,9 +9,10 @@
 //   range        directly under the opener
 //   cast         in #water, directly above the fishing row
 //   caterpillar  directly above the caterpillar photograph (holds the first version's caterpillar strip, the toy)
-//   sparks       the first thing in #fire, on the dusk ground: the fire ring, drawn (lab/_wyoming-fire.ts)
-//   horse        the last part: the cut-out on black, with the frame it was cut from behind a toggle (_Horse.astro)
-import { visitDates, type RoomConfig, type RoomItem, type RoomSection } from '../../../components/room/room';
+//   sparks       in #fire under its first row, on the dusk ground: the fire ring, drawn (lab/_wyoming-fire.ts)
+// (The horse's cell, _Horse.astro, the cut-out on black with its frame behind a toggle, is out of the page since
+// October 5, evening: the two photographs are a row in #ride. The component and its modules stay in the tree.)
+import { visitDates, type RoomConfig, type RoomDusk, type RoomItem, type RoomSection } from '../../../components/room/room';
 import { content, type Photo, type Trip } from '../../../lib/content';
 import type { Oklch } from '../../../lib/ambient';
 import { DAY_GROUND } from './_day-ground';
@@ -101,11 +102,7 @@ export const SLOTS = {
   cast: 'cast',
   caterpillar: 'caterpillar',
   sparks: 'sparks',
-  horse: 'horse',
 } as const;
-
-/** The horse cell's two photographs: the cut-out shown first, the frame behind its toggle; the viewer steps through both last. */
-export const HORSE = { cutout: PHOTO.IMG_3278, frame: PHOTO.DSC_8574 } as const;
 
 /**
  * THE ROWS, one line each, top to bottom. To change them:
@@ -158,21 +155,41 @@ const FIRE: RoomItem[] = [
   row('IMG_2385', 'IMG_2386'),
 ];
 
-const HORSE_PART: RoomItem[] = [
-  slot(SLOTS.horse),
-];
-
 /**
  * The grounds. The opener, #ride and #water are pale (the room's day ground, _day-ground.ts), and beside and between
- * the photographs that ground takes, softly, the colours of the photographs in view (_ground-field.ts); #fire is
- * dusk, the live ambient of its own photographs held dark; the horse is on the cut-out's own black. Each change of
- * ground is about half a screen.
+ * the photographs that ground takes, softly, the colours of the photographs in view (_ground-field.ts); #fire is the
+ * evening, on one dark warm ground. The room ends at #fire's last row.
+ *
+ * The day ends slowly (Jack, October 5, night: the change of ground came too fast, reading almost as a cut from light to dark). The change of ground is spread over nearly two screens of
+ * scroll with photographs on screen throughout (ground.ts Dusk): it begins as the bee's row comes up the window (its
+ * top at the window's foot) and is complete as the second row of #fire arrives at the window's
+ * foot, before the drawn fire between them stands in the middle of the window. Between them, a short bare gap. The
+ * lightness falls evenly with scroll (OKLab L linear, eased in and out at the ends), from the field's own colour where it
+ * begins (DUSK.start); the colour goes the way his own
+ * evening photographs go, sampled from the eight fire and kitchen frames by lightness band (their mean at L 0.74 is
+ * h 88 C 0.016, at 0.55 h 81 C 0.019, at 0.35 h 85 C 0.014, at 0.25 h 79 C 0.008; the guitars' and songs' darks h 73
+ * to 80 C 0.024): the pale ground, a warm grey, an olive-brown dusk, a deep brown, then the dark warm ground under the
+ * fire frames. The rail's inks are computed from the ground and switch once (ground.ts inksOn).
  */
 export { DAY_GROUND };
-const HORSE_BLACK: Oklch = { l: 0.07, c: 0.008, h: 276 }; // rgb(1 1 3), the cut-out's corners
-const CHANGE_VH = 50;
-/** The change into the dusk is shorter: the drawn fire follows it and has the next screen to itself. */
-const FIRE_CHANGE_VH = 36;
+/** The bare gap between the bee's row and #fire, vh. */
+const FIRE_GAP_VH = 24;
+/** The evening's dark ground: the fire frames' darks, warm. */
+export const DUSK_GROUND: Oklch = { l: 0.2, c: 0.016, h: 72 };
+export const DUSK: RoomDusk = {
+  from: { sel: `#water figure[data-photo="${PHOTO.busybee}"]`, at: 1 },
+  to: { sel: `#fire figure[data-photo="${PHOTO.DSC_8487}"]`, at: 1 },
+  // the living ground's colour on screen as the change begins (_ground-field.ts; measured October 5 at 2000 x 1200,
+  // the margins and rail beside the caterpillar and the bee: OKLab L 0.862 to 0.882, mean 0.872, C 0.015, h 113): the
+  // field covers the whole window there, so the ground moves to it unseen and the change starts from what is shown
+  start: { l: 0.872, c: 0.015, h: 112 },
+  path: [
+    { l: 0.76, c: 0.018, h: 88 }, // a warm grey
+    { l: 0.58, c: 0.024, h: 81 }, // the olive-brown dusk
+    { l: 0.38, c: 0.022, h: 75 }, // a deep brown
+    DUSK_GROUND,
+  ],
+};
 
 /** The parts in order: anchor id, ground, rows. */
 export function wyomingLayout(): RoomSection[] {
@@ -180,7 +197,7 @@ export function wyomingLayout(): RoomSection[] {
     { id: 'opener', ground: 'light', items: OPENING },
     { id: 'ride', ground: 'light', items: RIDE },
     { id: 'water', ground: 'light', items: WATER },
-    { id: 'fire', ground: 'dark', gap: { vh: FIRE_CHANGE_VH }, items: FIRE },
+    { id: 'fire', ground: 'dark', gap: { vh: FIRE_GAP_VH, dusk: DUSK }, items: FIRE },
   ];
 }
 
@@ -190,7 +207,7 @@ const photoOf = (id: string): Photo => {
   return p;
 };
 
-/** Every photograph the page shows (the rows', the opener and the horse cell's two). */
+/** Every photograph the page shows (the opener and the rows'). */
 export const SHOWN: readonly string[] = Object.values(PHOTO);
 
 /**

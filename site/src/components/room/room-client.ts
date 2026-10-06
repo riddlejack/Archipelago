@@ -9,7 +9,7 @@
 // photo is ever held back for arrival and every change lands as its end state.
 import { accent, ambient, ambientCss, type InView, type Oklch } from '../../lib/ambient.ts';
 import { arrivalDelay, holdNight, visibleArea, CAPTION_SHARE_HYSTERESIS, INK, INK_MUTED, type ClientPhoto, type RoomPayload } from './room.ts';
-import { groundAt, INK_FLIP_L, parseOklch, type GapBox, type GroundState } from './ground.ts';
+import { groundAt, hexToOklch, inksOn, INK_FLIP_L, parseOklch, type GapBox, type GroundState } from './ground.ts';
 import { onRoomLayer, type LayerHosts, type LayerSection, type LayerState, type RoomLayer } from './layers.ts';
 import { governor } from './governor.ts';
 
@@ -139,6 +139,22 @@ function mountRoom(root: HTMLElement): void {
         sections: [...root.querySelectorAll<HTMLElement>('section[data-visit]')],
       }
     : null;
+  // A dusk (RoomSection.gap.dusk, ground.ts): its anchors and path, per gap; with one, the inks are computed every frame.
+  type DuskSpec = { from: { el: HTMLElement; at: number }; to: { el: HTMLElement; at: number }; path: Oklch[]; start?: Oklch };
+  const dusks = new Map<HTMLElement, DuskSpec>();
+  for (const el of grounds?.gaps ?? []) {
+    if (!el.dataset.dusk) continue;
+    const d = JSON.parse(el.dataset.dusk) as { from: { sel: string; at: number }; to: { sel: string; at: number }; path: Oklch[]; start?: Oklch };
+    const a = root.querySelector<HTMLElement>(d.from.sel);
+    const b = root.querySelector<HTMLElement>(d.to.sel);
+    if (a && b) dusks.set(el, { from: { el: a, at: d.from.at }, to: { el: b, at: d.to.at }, path: d.path, start: d.start });
+  }
+  const computedInks =
+    gp && dusks.size
+      ? { day: [hexToOklch(gp.dayInk), hexToOklch(gp.dayInkMuted), hexToOklch(gp.dayAccent)], night: [hexToOklch(INK), hexToOklch(INK_MUTED)] }
+      : null;
+  // ink, muted ink, accent: the contrast each keeps on the ground (the ink more, for the rail's words drawn at 0.86 of it)
+  const INK_WANT = [7.5, 4.7, 4.7];
   const vars = new Map<string, string>();
   const setVar = (k: string, v: string): void => {
     if (vars.get(k) === v) return;
@@ -149,7 +165,8 @@ function mountRoom(root: HTMLElement): void {
   let lastGround: (GroundState & { css: string }) | null = null;
   let ink: 'night' | 'day' | '' = '';
   const applyGround = (g: GroundState): void => {
-    const css = ambientCss(quant(g.bg));
+    const q = quant(g.bg);
+    const css = ambientCss(q);
     lastGround = { ...g, css };
     // Every write below is skipped when its value has not changed: a custom property set on the room
     // invalidates the style of everything under it, and the layers read layout right after this.
@@ -162,14 +179,26 @@ function mountRoom(root: HTMLElement): void {
     if (g.rise > 0.05 && g.t < 0.99) {
       if (root.dataset.rising === undefined) root.dataset.rising = '';
     } else if (root.dataset.rising !== undefined) delete root.dataset.rising;
-    if (wantInk !== ink && gp) {
+    if (computedInks) {
+      // computed from the ground as painted (quantised), polarity switching once
+      const acc = accent(q);
+      const r = inksOn(q, computedInks.day, [...computedInks.night, acc], INK_WANT);
+      if (r.polarity !== ink) {
+        ink = r.polarity;
+        root.dataset.ink = ink;
+        setVar('--halo', ink === 'day' ? 'rgb(255 255 255 / 0.85)' : 'rgb(0 0 0 / 0.75)');
+      }
+      setVar('--ink', ambientCss(r.inks[0]));
+      setVar('--ink-muted', ambientCss(r.inks[1]));
+      setVar('--accent', ambientCss(r.inks[2]));
+    } else if (wantInk !== ink && gp) {
       ink = wantInk;
       root.dataset.ink = ink;
       root.style.setProperty('--ink', ink === 'day' ? gp.dayInk : INK);
       root.style.setProperty('--ink-muted', ink === 'day' ? gp.dayInkMuted : INK_MUTED);
       root.style.setProperty('--halo', ink === 'day' ? 'rgb(255 255 255 / 0.85)' : 'rgb(0 0 0 / 0.75)');
     }
-    setVar('--accent', ink === 'day' && gp ? gp.dayAccent : ambientCss(quant(accent(night ?? g.bg))));
+    if (!computedInks) setVar('--accent', ink === 'day' && gp ? gp.dayAccent : ambientCss(quant(accent(night ?? g.bg))));
     if (css === lastAmbient) return;
     lastAmbient = css;
     root.style.setProperty('--ambient', css);
@@ -402,6 +431,17 @@ function mountRoom(root: HTMLElement): void {
         const swap = el.dataset.swap !== undefined ? Number(el.dataset.swap) : NaN;
         // a fixed colour's gap (RoomSection.groundColor) says its colours
         const { fromColor, toColor } = el.dataset;
+        const dk = dusks.get(el);
+        if (dk) {
+          // the scrollY at which each anchor's top stands at its share of the window (its place in the layout, by
+          // offsets: a row's arrival transform must not move the ground)
+          const at = (a: { el: HTMLElement; at: number }) => {
+            let y = 0;
+            for (let e: HTMLElement | null = a.el; e; e = e.offsetParent as HTMLElement | null) y += e.offsetTop;
+            return y - a.at * vh;
+          };
+          return { top: r.top + window.scrollY, height: r.height, from: 'light', to: 'dark', dusk: { start: at(dk.from), end: at(dk.to), path: dk.path, ...(dk.start ? { from: dk.start } : {}) } };
+        }
         return { top: r.top + window.scrollY, height: r.height, from: el.dataset.from as 'dark', to: el.dataset.to as 'light', ...(Number.isFinite(swap) ? { swap } : {}), ...(fromColor ? { fromColor: parseOklch(fromColor) } : {}), ...(toColor ? { toColor: parseOklch(toColor) } : {}) };
       });
       applyGround(groundAt(window.scrollY, vh, gaps, grounds.start, night, grounds.day, grounds.blue, grounds.startColor));

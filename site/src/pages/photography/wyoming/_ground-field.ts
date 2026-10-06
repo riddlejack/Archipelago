@@ -13,13 +13,15 @@
 //   the two sides of the rail's edge are always the same colour, and no seam where one part meets the next). The
 //   colour at each height is a Gaussian-weighted mean, in OKLab, of the photographs' colours (a row counts as the
 //   width-weighted mean of its frames; each source's weight falls off with the distance from its top and bottom,
-//   sigma SIGMA px); its strength fades smoothly to the plain ground where no photograph is near, and to the plain
-//   ground over END_RAMP px at the foot of #water, where the change to the evening's dusk begins. Sampled every STEP
-//   px, drawn as gradients interpolated in OKLab in CHUNK px pieces with the same colour at each join, and a faint
-//   noise tile against banding. Measured on layout changes only, never on scroll; it scrolls with the page.
-// - It is gone before the dusk before #fire begins: it fades out over the half screen before the day part's foot
-//   reaches the middle of the window, where the room's ground starts to turn (ground.ts), so the dusk turns a plain
-//   ground and leaves no edge at the field's foot. Its opacity is also the ground's share of day.
+//   sigma SIGMA px); its strength fades smoothly to the plain ground where no photograph is near, and it fades to
+//   transparent over END_RAMP px at the foot of #water, so whatever the ground under it its foot leaves no edge.
+//   Sampled every STEP px, drawn as gradients interpolated in OKLab in CHUNK px pieces with the same colour at each
+//   join, and a faint noise tile against banding. Measured on layout changes only, never on scroll; it scrolls with
+//   the page.
+// - The hand-over to the evening (_room.ts DUSK, ground.ts Dusk): the field is whole while the ground is day, and it
+//   goes in the first FIELD_OUT of the dusk's stretch, while the ground's darkening is still easing in, so the tints
+//   drain as the light starts to go, one change and not two; past that the ground alone carries the dusk. Its
+//   opacity is a function of the dusk's progress, which is a function of the scroll position alone.
 // Debug: ?field=off (the plain ground), ?field=strong (the stops at twice the chroma, for seeing where they fall).
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import edgesDoc from './_edges.json';
@@ -32,7 +34,7 @@ const SIGMA = 260; // px: how far a photograph's colours reach above and below i
 const STEP = 12; // px between gradient stops
 const CHUNK = 2400; // px: the height of one gradient piece
 const END_RAMP = 360; // px: the foot of the day part eases to the plain ground
-const HANDOVER_VH = 0.5; // screens: the field fades out over this before the change to the dusk begins
+const FIELD_OUT = 0.12; // the share of the dusk's stretch over which the field goes (ground.ts DUSK_SHOULDER)
 /** the share of the photograph's own lightness kept, its chroma's share and cap: the strength of the field */
 export const FIELD = { lShare: 0.33, cShare: 0.6, cMax: 0.05, lMin: 0.865, lMax: 0.965 } as const;
 
@@ -43,7 +45,7 @@ const smooth = (x: number) => {
   const t = clamp(x, 0, 1);
   return t * t * (3 - 2 * t);
 };
-const css = ([l, a, b]: Lab) => `oklab(${l.toFixed(4)} ${a.toFixed(4)} ${b.toFixed(4)})`;
+const css = ([l, a, b]: Lab, alpha = 1) => `oklab(${l.toFixed(4)} ${a.toFixed(4)} ${b.toFixed(4)}${alpha < 1 ? ` / ${alpha.toFixed(3)}` : ''})`;
 
 /** The room's day ground as OKLCH: the lightness and hue _room.ts gives it, at its chroma cap. */
 const GROUND: Lch = [DAY_GROUND.l, DAY_GROUND.maxC, DAY_GROUND.h];
@@ -143,6 +145,7 @@ export function mountGroundField(roomId: string): void {
     const srcs = secs.flatMap((s) => sourcesOf(s, rr.top + top));
     if (!srcs.length) return;
     const colourAt = (y: number): Lab => {
+      if (y > fH - 24) return GROUND_LAB;
       let wsum = 0;
       let near = 0;
       const acc: Lab = [0, 0, 0];
@@ -158,8 +161,8 @@ export function mountGroundField(roomId: string): void {
         near = Math.max(near, w);
       }
       if (wsum < 1e-6) return GROUND_LAB;
-      // full beside a photograph, easing to the plain ground far from any, and at the day part's foot
-      const k = smooth(near * 1.15) * smooth((fH - 24 - y) / END_RAMP);
+      // full beside a photograph, easing to the plain ground far from any
+      const k = smooth(near * 1.15);
       return [0, 1, 2].map((i) => GROUND_LAB[i] + (acc[i] / wsum - GROUND_LAB[i]) * k) as Lab;
     };
     const noise = noiseTile();
@@ -168,7 +171,8 @@ export function mountGroundField(roomId: string): void {
       const stops: string[] = [];
       for (let y = 0; y <= h + STEP - 1; y += STEP) {
         const yy = Math.min(y, h);
-        stops.push(`${css(colourAt(y0 + yy))} ${((yy / h) * 100).toFixed(3)}%`);
+        // at the day part's foot, to transparent
+        stops.push(`${css(colourAt(y0 + yy), smooth((fH - 24 - (y0 + yy)) / END_RAMP))} ${((yy / h) * 100).toFixed(3)}%`);
         if (yy === h) break;
       }
       const piece = document.createElement('div');
@@ -210,18 +214,9 @@ export function mountGroundField(roomId: string): void {
     },
     frame(st: LayerState) {
       if (!layer) return;
-      // Gone before the ground starts to turn: the field is page-anchored and the dusk is screen-anchored, so a field
-      // still showing while the ground darkens would leave an edge at its foot. It fades out over the half screen
-      // before the foot of the day part reaches the middle of the window (where ground.ts starts the change), while
-      // the ground under it is still the plain day ground its foot has already eased to.
-      let dayFoot = Infinity;
-      for (let i = 1; i < st.sections.length; i++)
-        if (st.sections[i].ground === 'dark' && st.sections[i - 1].ground === 'light') {
-          dayFoot = st.sections[i - 1].bottom;
-          break;
-        }
-      const middle = st.scrollY + st.vh * 0.5;
-      const o = (clamp(st.ground.t, 0, 1) * smooth((dayFoot - middle) / (st.vh * HANDOVER_VH))).toFixed(3);
+      // whole by day, gone over the first FIELD_OUT of the dusk, none by night
+      const g = st.ground;
+      const o = (g.phase === 'dusk' ? 1 - smooth((g.gap ?? 0) / FIELD_OUT) : g.phase === 'day' ? 1 : clamp(g.t, 0, 1)).toFixed(3);
       if (o !== lastOpacity) layer.style.opacity = lastOpacity = o;
     },
   });
