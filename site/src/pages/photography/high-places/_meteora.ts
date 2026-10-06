@@ -110,7 +110,8 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
     // (what the passage rises from: the afternoon's sky, which _night.ts lays under this whole part; until October 5,
     // 2026 it was February's dark water, laid by the module itself with `darkAbove`)
     dark: UNDER_SKY,
-    ground: opener,
+    // (the part's label stands over the opening photograph now: the pale ground begins at the label)
+    ground: section.querySelector<HTMLElement>(':scope > .visit__label--sub') ?? opener,
     groundTo: section,
     fadeBottom: (vh) => FOOT_FADE * vh,
     feedGovernor: true,

@@ -117,6 +117,14 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
   .room[data-room='high-places'] .visit {
     padding-bottom: 12vh;
   }
+  /* the labels over the Hallstatt parts in the same dark ink as Meteora's (Jack, October 5, 2026); the afternoon's
+     stands lower, where the lake's dark has gone out of the sky */
+  .room[data-room='high-places'] :is(#hallstatt-evening, #sunset) > h2.visit__label {
+    color: #0b1118;
+  }
+  .room[data-room='high-places'] #hallstatt-evening > h2.visit__label {
+    padding-top: 150px;
+  }
   /* room under the alpenglow photograph for the pink to stay and the dusk to come down (Jack, October 5, 2026) */
   .room[data-room='high-places'] #sunset {
     padding-bottom: 100vh;

@@ -127,13 +127,13 @@ const FEBRUARY: Item[] = [
 // then the figure on the rock, and the rest. No words on the drawing, and none about the haze.
 const METEORA: Item[] = [
   slot(SLOTS.mist),
-  full(PHOTO.meteoraOpener),
-  // the part's label, on the pale ground under the opening photograph: the one Room sets at the section's head would
-  // stand above the passage, and is not shown (_MeteoraMist.astro)
+  // the part's label, at the head of its gallery, over the opening photograph (Jack, October 5, 2026: above it, not below); the one Room sets at the section's head would stand above the passage, and is not shown
+  // (_MeteoraMist.astro). The pale ground begins at it (_meteora.ts)
   { kind: 'label', text: 'Meteora · 4 May 2025' },
+  full(PHOTO.meteoraOpener),
+  row(PHOTO.landscape, PHOTO.d7799, PHOTO.d7796),
   slot(SLOTS.rock),
   full(PHOTO.hazeRidge),
-  row(PHOTO.landscape, PHOTO.d7799, PHOTO.d7796),
   row(PHOTO.d7783, PHOTO.jackMeteora),
 ];
 

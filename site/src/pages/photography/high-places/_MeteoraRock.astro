@@ -17,18 +17,17 @@ import { PHOTO, SLOTS } from './_room';
 
 <style is:global>
   .room[data-room='high-places'] #meteora > .hp-rock {
-    /* the row's height: the window's, less a margin, or what the column's width allows two upright pictures */
-    --rr-h: min(86vh, 46vw);
+    /* the two fill the row, one gutter apart, as every other row of the gallery (Jack, October 5, 2026: no wide gap
+       between them); each as wide as its own shape asks, so they are one height */
     display: flex;
-    justify-content: space-between;
+    gap: 12px;
     align-items: flex-start;
     box-sizing: border-box;
     padding: 0 24px;
   }
   .room[data-room='high-places'] #meteora > .hp-rock .hp-pic {
-    flex: none;
-    height: var(--rr-h);
-    width: calc(var(--rr-h) * var(--ar));
+    flex: var(--ar) 1 0;
+    min-width: 0;
   }
   .room[data-room='high-places'] #meteora > .hp-rock .hp-pic__sig {
     position: absolute;
@@ -39,9 +38,10 @@ import { PHOTO, SLOTS } from './_room';
     white-space: nowrap;
   }
   .room[data-room='high-places'] #meteora > .hp-rock .rock {
-    flex: none;
-    height: var(--rr-h);
-    width: calc(var(--rr-h) * var(--rock-w) / var(--rock-h));
+    flex: calc(var(--rock-w) / var(--rock-h)) 1 0;
+    min-width: 0;
+    height: auto;
+    aspect-ratio: var(--rock-w) / var(--rock-h);
     /* its sheet of paper: the pale field's own colour, so the pen lines do not stand on the drifting haze */
     background: var(--haze-foot, #d7e8dc);
   }
@@ -63,7 +63,6 @@ import { PHOTO, SLOTS } from './_room';
   }
   @media (max-width: 959px) {
     .room[data-room='high-places'] #meteora > .hp-rock {
-      --rr-h: auto;
       flex-direction: column;
       gap: 3rem;
       padding: 0;
