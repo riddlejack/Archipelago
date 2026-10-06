@@ -28,7 +28,8 @@
 // Still for reduced motion and below 960 px: the finished drawing with the line laid on the water, and no words.
 // Debug: ?cast=done (finished, at rest), ?cast=draw:0.4 (the drawing at a share of its clock), ?cast=<kind>:<share>
 // with kind overhead, roll, side or long (that cast pinned at a share of its length), ?castperf (frame times, in
-// state() and a line in the console after the drawing and after each cast), ?hat (the hat the photograph lacks).
+// state() and a line in the console after the drawing and after each cast), ?hat=off (bareheaded, as in the fishing
+// photograph; by default he wears the black brimmed hat of the family photographs that week).
 import { FEET, M, NEAR_DROP, SHEET_H, SHEET_W, WATER_Y, isWater, pack, type Packed } from './_wyoming-cast-sheet';
 import { place } from './_wyoming-cast-place';
 import { paint, proj, type Part } from './_wyoming-cast-figure';
@@ -37,7 +38,6 @@ import {
   type Kind,
   type Lay,
   type Shape,
-  type V3,
   DEFAULT_TARGET,
   KINDS,
   LEADER,
@@ -66,7 +66,7 @@ const FIG_B = 0.9;
 const LINE_A = 0.9;
 const LINE_B = 0.985;
 /** the fisherman's hover box (sheet px) */
-const HIT = { x0: FEET.x - 30, y0: FEET.y - 122, x1: FEET.x + 30, y1: FEET.y + 8 };
+const HIT = { x0: FEET.x - 30, y0: FEET.y - 118, x1: FEET.x + 26, y1: FEET.y + 10 };
 
 export interface CastOptions {
   ink?: string;
@@ -95,7 +95,7 @@ export function mount(el: HTMLElement, options: CastOptions = {}): CastHandle {
   const pinDraw = /^draw:/.test(dbg) ? clamp01(Number(dbg.slice(5)) || 0) : null;
   const pinCast = /^(overhead|roll|side|long):/.test(dbg) ? { kind: dbg.split(':')[0] as Kind, share: clamp01(Number(dbg.split(':')[1]) || 0) } : null;
   const perf = q.has('castperf');
-  const hat = q.has('hat');
+  const hat = q.get('hat') !== 'off';
   const css = getComputedStyle(el);
   const INK = (options.ink || css.getPropertyValue('--cast-ink') || '#132228').trim();
   const BLUE = (options.blue || css.getPropertyValue('--cast-blue') || '#3d6a9e').trim();
@@ -215,16 +215,17 @@ export function mount(el: HTMLElement, options: CastOptions = {}): CastHandle {
   // --- the fisherman, drawn -----------------------------------------------------------------------------------------
   /** draw the parts; `reveal` (0..1) draws them in as the pen would, head first */
   const REVEAL: Record<string, [number, number]> = {
-    head: [0, 0.16],
-    shirt: [0.1, 0.34],
-    armShadow: [0.3, 0.42],
-    armR: [0.28, 0.44],
-    seat: [0.4, 0.5],
-    legR: [0.45, 0.62],
-    legL: [0.55, 0.7],
-    armL: [0.62, 0.74],
+    hat: [0, 0.14],
+    head: [0.04, 0.18],
+    shirt: [0.14, 0.36],
+    armL: [0.3, 0.44],
+    handL: [0.38, 0.46],
+    hips: [0.4, 0.5],
+    legL: [0.46, 0.62],
+    legR: [0.54, 0.7],
+    armR: [0.6, 0.74],
+    handR: [0.68, 0.78],
     rod: [0.72, 0.92],
-    handR: [0.7, 0.8],
   };
   const drawParts = (c: CanvasRenderingContext2D, parts: Part[], reveal: number) => {
     for (const pt of parts) {
@@ -359,21 +360,27 @@ export function mount(el: HTMLElement, options: CastOptions = {}): CastHandle {
     }
     return [x0 - 3, y0 - 3, x1 + 3, y1 + 3] as [number, number, number, number];
   };
-  /** the line hand's bit of line: from the reel up to the hand, and from the hand to the first guide */
-  const drawRunningLine = (c: CanvasRenderingContext2D, rod: [number, number][], hand: V3) => {
-    const h = proj(hand);
-    const reel = rod[0];
-    const guide = rod[3];
+  /** the running line (the figure's: guide to the hands, and the slack hanging to the reel), on a channel of paper */
+  const drawRunningLine = (c: CanvasRenderingContext2D, lines: number[][]) => {
+    for (const pts of lines) {
+      c.globalCompositeOperation = 'destination-out';
+      c.globalAlpha = 1;
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.moveTo(pts[0], pts[1]);
+      for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]);
+      c.stroke();
+    }
+    c.globalCompositeOperation = 'source-over';
     const pp = pen(0.5);
     c.strokeStyle = INK;
-    c.globalAlpha = 0.9 * pp.a;
+    c.globalAlpha = 0.95 * pp.a;
     c.lineWidth = pp.lw;
     c.beginPath();
-    // a slight belly in each length
-    c.moveTo(guide[0], guide[1]);
-    c.quadraticCurveTo((guide[0] + h[0]) / 2, Math.max(guide[1], h[1]) + 3, h[0], h[1]);
-    c.moveTo(h[0], h[1]);
-    c.quadraticCurveTo((reel[0] + h[0]) / 2, Math.max(reel[1], h[1]) + 4, reel[0], reel[1]);
+    for (const pts of lines) {
+      c.moveTo(pts[0], pts[1]);
+      for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]);
+    }
     c.stroke();
     c.globalAlpha = 1;
   };
@@ -431,13 +438,16 @@ export function mount(el: HTMLElement, options: CastOptions = {}): CastHandle {
     const t = castT;
     const pose = poseAt(cast, t, rest);
     const fig = paint(pose, { hat });
-    drawParts(c, fig.parts, figReveal);
     let box: [number, number, number, number] = fig.box;
-    if (figReveal >= 1) drawRunningLine(c, fig.rod, [pose.lhx, pose.lhy, pose.lhz]);
+    // the fly line first: it runs from the rod tip on his far side, so where it passes him (the roll cast's D going
+    // forward past his legs, a back cast behind his head) he stands in front of it
     if (lineReveal > 0) {
       const sh = machine ? machine.at(t, lineBuf) : restLine(rest, lineBuf);
       box = unite(box, drawLine(c, sh, pose.L, lineReveal));
     }
+    if (figReveal >= 1 && fig.runningBehind.length) drawRunningLine(c, fig.runningBehind);
+    drawParts(c, fig.parts, figReveal);
+    if (figReveal >= 1) drawRunningLine(c, fig.running);
     const rb = drawRings(c, t);
     if (rb) box = unite(box, rb);
     return box;
@@ -634,6 +644,8 @@ export function mount(el: HTMLElement, options: CastOptions = {}): CastHandle {
     nextLay = null;
     castT = 0;
     queued = false;
+    // the clock starts fresh (not from the last frame the drawing or a cast ran)
+    last = 0;
     el.dataset.cast = `casting-${kd}`;
     times.length = 0;
     work.length = 0;

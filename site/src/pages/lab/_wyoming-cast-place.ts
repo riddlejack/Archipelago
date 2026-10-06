@@ -529,56 +529,66 @@ function nearBank(c: Ctx) {
     }
   }
   // tufts of grass, growing toward the foreground
-  const tuft = (x: number, y: number, size: number) => {
-    const n = 5 + Math.floor(R.r(0, 5));
+  const tuft = (x: number, y: number, size: number, dark = 1) => {
+    const n = 4 + Math.floor(R.r(0, 4));
     const t0 = tClock(y);
     for (let k = 0; k < n; k++) {
-      const ang = R.r(-0.85, 0.85);
-      const l = size * R.r(0.55, 1.15);
+      const ang = R.r(-0.8, 0.8);
+      const l = size * R.r(0.5, 1.1);
       const bend = R.r(-0.25, 0.25) * l;
       const bx = x + R.r(-1, 1) * size * 0.12;
       const ex = bx + Math.sin(ang) * l;
       const ey = y - Math.cos(ang) * l;
-      c.S.add([bx, y, (bx + ex) / 2 + bend * 0.3, (y + ey) / 2, ex + bend * 0.15, ey], 0.42 + size * 0.012, t0);
+      c.S.add([bx, y, (bx + ex) / 2 + bend * 0.3, (y + ey) / 2, ex + bend * 0.15, ey], 0.42 + size * 0.01, t0, 0, Math.min(1, 0.75 * dark + 0.1));
     }
     // the shade at its foot
-    c.S.add([x - size * 0.35, y + 0.4, x + size * 0.45, y + 0.6], 0.5, t0, 0, 0.8);
+    c.S.add([x - size * 0.3, y + 0.4, x + size * 0.4, y + 0.6], 0.45, t0, 0, 0.7 * dark);
   };
-  // a slow field that gathers the grass into clumps and leaves open ground between
-  const clump = (x: number, y: number) =>
-    0.5 + 0.28 * Math.sin(x * 0.021 + y * 0.013) + 0.2 * Math.sin(x * 0.047 - y * 0.031 + 1.3) + 0.14 * Math.sin(x * 0.009 + 2.1);
-  for (let gy = 294; gy < H + 6; ) {
+  // The bank is a quiet pale ground, as an engraver leaves a foreground: mostly paper, a fine stipple, a few tufts
+  // that grow larger toward the viewer, and the grass thick only along the lip where the bank turns over to the
+  // water. The figure stands out against it.
+  const lip = (x: number, y: number) => x - edgeX(y);
+  for (let gy = 296; gy < H + 6; ) {
     const near = Math.max(0, (gy - 290) / (H - 290));
-    const base = 2.4 + 13 * Math.pow(near, 1.3);
-    const stepY = Math.max(1.6, base * 0.45);
-    for (let gx = edgeX(gy) + 2; gx < W + 8; gx += base * R.r(0.5, 0.9)) {
+    const base = 2.4 + 12 * Math.pow(near, 1.25);
+    const stepY = Math.max(1.6, base * 0.42);
+    for (let gx = edgeX(gy) + 1.5; gx < W + 8; gx += base * R.r(0.55, 0.95)) {
       const x = gx + R.r(-2, 2);
       const yy = gy + R.r(-stepY * 0.45, stepY * 0.45);
-      if (yy < farBank(x) + 2) continue;
-      const df = Math.hypot((x - FEET.x) / 32, (yy - FEET.y) / 7);
+      if (yy < farBank(x) + 3) continue;
+      const df = Math.hypot((x - FEET.x) / 26, (yy - FEET.y) / 7);
       if (df < 1) continue;
-      const cl = clump(x, yy);
+      const d = lip(x, yy);
+      // the lip: a band of grass a few tufts deep, thinning inward
+      const edge = Math.exp(-Math.max(0, d) / (7 + 16 * near));
       const r = R.next();
-      // tufts where the grass gathers, stipple on the open ground, fewer of both toward the far end
-      if (r < 0.06 + 0.42 * Math.max(0, cl - 0.35) * (0.5 + near)) {
-        tuft(x, yy, base * R.r(0.6, 1.35) * (0.7 + 0.5 * cl));
-      } else if (r < 0.62) {
-        const nd = 1 + Math.floor(R.r(0, 2 + 3 * cl));
-        for (let k = 0; k < nd; k++) c.S.dot(x + R.r(-base, base) * 0.5, yy + R.r(-stepY, stepY) * 0.5, 0.5 + near * 0.4, tClock(yy), 0, 0.85);
+      if (r < 0.62 * edge) {
+        tuft(x, yy, base * R.r(0.55, 1.0) * (0.8 + 0.4 * near), 0.9);
+        continue;
       }
-      if (near > 0.45 && R.next() < 0.03 + 0.05 * near) {
+      // the open bank: a tuft now and then, larger toward the viewer
+      if (r < 0.62 * edge + 0.012 + 0.03 * near * near) {
+        tuft(x, yy, base * R.r(0.7, 1.3), 0.75 + 0.25 * near);
+        continue;
+      }
+      // stipple, sparse and fine, a little closer by the lip and toward the viewer
+      if (R.next() < 0.16 + 0.22 * edge + 0.1 * near) {
+        const nd = 1 + Math.floor(R.r(0, 1.6 + 2 * edge));
+        for (let k = 0; k < nd; k++) c.S.dot(x + R.r(-base, base) * 0.5, yy + R.r(-stepY, stepY) * 0.5, 0.42 + near * 0.25, tClock(yy), 0, 0.65);
+      }
+      if (near > 0.55 && R.next() < 0.006 + 0.012 * near) {
         // a tall stalk with a seed head, bowed
-        const l = base * R.r(1.6, 2.8);
+        const l = base * R.r(1.4, 2.4);
         const bend = R.r(-0.35, 0.35) * l;
         const ex = x + bend;
         const ey = yy - l;
-        c.S.add([x, yy, x + bend * 0.2, yy - l * 0.5, ex, ey], 0.45, tClock(yy));
+        c.S.add([x, yy, x + bend * 0.2, yy - l * 0.5, ex, ey], 0.42, tClock(yy), 0, 0.85);
         for (let k = 0; k < 5; k++) {
           const hy = ey + k * 1.3;
-          c.S.add([ex + bend * 0.02 * k, hy, ex + bend * 0.02 * k + (k % 2 ? 1.6 : -1.6), hy + 1.1], 0.42, tClock(yy));
+          c.S.add([ex + bend * 0.02 * k, hy, ex + bend * 0.02 * k + (k % 2 ? 1.6 : -1.6), hy + 1.1], 0.42, tClock(yy), 0, 0.85);
         }
       }
-      if (R.next() < 0.012 && near > 0.15) {
+      if (R.next() < 0.004 && near > 0.2) {
         // a flower: a small star of five marks
         const fx = x + R.r(-2, 2);
         const fy = yy - base * R.r(0.6, 1.1);
@@ -592,17 +602,19 @@ function nearBank(c: Ctx) {
     }
     gy += stepY;
   }
-  // the trodden ground under his feet: stipple, and his shadow laid back from his heels in level strokes
-  for (let i = 0; i < 70; i++) {
-    const x = FEET.x + R.r(-28, 30);
-    const yy = FEET.y + R.r(-3, 5);
-    c.S.dot(x, yy, 0.55, 0.74, 0, 0.8);
+  // the trodden ground under his boots: a little stipple, and his shadow laid back from his heels up the bank, away
+  // from the sun at the upper left
+  for (let i = 0; i < 40; i++) {
+    const x = FEET.x + R.r(-24, 26);
+    const yy = FEET.y + R.r(-4, 6);
+    c.S.dot(x, yy, 0.5, 0.74, 0, 0.7);
   }
-  for (let k = 0; k < 6; k++) {
-    const yy = FEET.y + 0.5 + k * 1.3;
-    const x0 = FEET.x - 6 + k * 2 + R.r(-1, 1);
-    const x1 = FEET.x + 46 - k * 6 + R.r(-3, 3);
-    c.S.add([x0, yy, x1, yy + 0.3], 0.5, 0.76, 0, 0.85);
+  for (let k = 0; k < 7; k++) {
+    const f = k / 6;
+    const yy = FEET.y + 2.5 - f * 9 + R.r(-0.3, 0.3);
+    const x0 = FEET.x - 4 + f * 18 + R.r(-1, 1);
+    const x1 = FEET.x + 20 + f * 34 - Math.pow(f, 2) * 12 + R.r(-2, 2);
+    c.S.add([x0, yy, x1, yy - 1.2], 0.5, 0.76, 0, 0.75 - 0.25 * f);
   }
 }
 

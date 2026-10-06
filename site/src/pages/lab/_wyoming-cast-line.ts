@@ -67,26 +67,36 @@ export function track(keys: Key[], t: number): number {
   return keys[keys.length - 1][1];
 }
 
-export const CHANNELS = ['th', 'ps', 'hx', 'hy', 'hz', 'px', 'kn', 'ln', 'tw', 'lhx', 'lhy', 'lhz', 'bg', 'hd'] as const;
+// He is right-handed and seen from his left, as his father is in DSC_8152: facing the water at the left with his
+// chest turned toward the viewer, the rod hand on the far side (z < 0), the line hand on the near side (z > 0).
+// Channels: th, ps the rod's angle and its plane's tilt (negative: out to his right, away from the viewer); hx, hy,
+// hz the rod hand (the grip); px the pelvis forward (weight to the front foot); kn the knees' give; ln the spine's lean
+// forward; tw the shoulders' turn (rad, + toward his left, opening to the viewer; the hips follow by a third); lhx,
+// lhy, lhz the line hand; bg the roll cast's D; hd the head's pitch (rad, + up); hw the head's turn (rad, absolute:
+// 0 looks along the cast, + toward the viewer, - over his right shoulder).
+export const CHANNELS = ['th', 'ps', 'hx', 'hy', 'hz', 'px', 'kn', 'ln', 'tw', 'lhx', 'lhy', 'lhz', 'bg', 'hd', 'hw'] as const;
 export type Channel = (typeof CHANNELS)[number];
-export type Pose = Record<Channel, number> & { L: number; bend: number };
+/** a pose; `ev` is where the rod hand is going (its travel over the next 70 ms), so the elbow can lead it */
+export type Pose = Record<Channel, number> & { L: number; bend: number; ev: V3 };
 
-/** at rest: rod low toward his line, hand forward of the hip, weight even, line hand at the reel */
+/** at rest: planted, knees soft, weight a little forward; the rod low toward his line, the line pinched under a
+ * finger of the rod hand and held in the line hand at his belt */
 export const REST: Record<Channel, number> = {
-  th: -9,
-  ps: 8,
-  hx: 0.34,
-  hy: 0.97,
-  hz: 0.24,
-  px: 0,
-  kn: 0.016,
-  ln: 0.07,
+  th: -10,
+  ps: -8,
+  hx: 0.42,
+  hy: 0.99,
+  hz: -0.12,
+  px: 0.03,
+  kn: 0.034,
+  ln: 0.12,
   tw: 0,
-  lhx: 0.2,
-  lhy: 0.9,
-  lhz: 0.04,
+  lhx: 0.25,
+  lhy: 0.94,
+  lhz: 0.13,
   bg: 0,
-  hd: -0.12,
+  hd: -0.26,
+  hw: 0.12,
 };
 
 // --- the rod --------------------------------------------------------------------------------------------------
@@ -163,7 +173,8 @@ export function hang(T: V3, hand: V3, L: number, target: V3, bg: number, out?: S
   // rod and comes round to the water in front of him
   const span = Math.max(0.3, C[0] - T[0]);
   const p1: V3 = [T[0] + lerp(0.3 * span, -0.62 * h, bg), T[1] - lerp(0.22, 0.42, bg) * h, T[2] + lerp(0, 0.1, bg)];
-  const p2: V3 = [C[0] - lerp(dx * 0.38 * span, 0.75 * h, bg), YW + lerp(0, 0.18, bg) * h, C[2] - dz * 0.38 * span * (1 - bg)];
+  // (the D's belly hangs behind him in the air, at about his waist, not down on the bank)
+  const p2: V3 = [C[0] - lerp(dx * 0.38 * span, 0.5 * h, bg), YW + lerp(0, 0.42, bg) * h, C[2] - dz * 0.38 * span * (1 - bg)];
   const pts: V3[] = [];
   const n = 24;
   for (let i = 0; i <= n; i++) {
@@ -255,6 +266,12 @@ export function poseAt(c: Cast | null, t: number, rest: Lay): Pose {
     p.bend = -om * RAD * 0.034;
     p.bend = Math.max(-0.75, Math.min(0.75, p.bend));
   } else p.bend = 0;
+  // where the rod hand is going
+  if (c) {
+    const tr = c.tracks;
+    const ahead = (ch: 'hx' | 'hy' | 'hz') => (tr[ch] ? track(tr[ch]!, t + 0.07) - p[ch] : 0);
+    p.ev = [ahead('hx'), ahead('hy'), ahead('hz')];
+  } else p.ev = [0, 0, 0];
   return p;
 }
 export const handOf = (p: Pose): V3 => [p.hx, p.hy, p.hz];
@@ -484,11 +501,16 @@ class Score {
 }
 
 const BODY: Channel[] = ['th', 'ps', 'hx', 'hy', 'hz', 'px', 'kn', 'ln', 'tw', 'hd'];
-const HAND_BACK = { hx: 0.05, hy: 1.6, hz: 0.32 };
-const HAND_FWD = { hx: 0.46, hy: 1.34, hz: 0.29 };
+const HAND_BACK = { hx: 0.11, hy: 1.67, hz: -0.29 };
+const HAND_FWD = { hx: 0.52, hy: 1.34, hz: -0.25 };
+/** a key for the head's turn (the caller keeps them in time order) */
+const look = (S: Score, t: number, v: number, e: Ease = 'io') => S.k('hw', t, v, e);
 
 /** An overhead cast: pick-up, `falses` false casts, a lay-down; `haul` how far the line hand pulls on each stroke
- * (a double haul when large), the final delivery shooting line to the target. */
+ * (a double haul when large), the final delivery shooting line to the target. The body carries it: on each back
+ * stroke the weight goes to the back foot and the shoulders turn to his right, the head turning after the stop to
+ * watch the loop go back (all the way on the first, a glance after); he waits for it; on the forward stroke the
+ * weight comes onto the front foot, the shoulders turn back through and he leans into it, eyes on the loop. */
 function overhead(from: Lay, to: Lay, falses: number, haul: number, kind: Kind, seed: number): Cast {
   const S = new Score();
   const ph: Phase[] = [{ t: 0, kind: 'hang', target: 'from' }];
@@ -497,7 +519,8 @@ function overhead(from: Lay, to: Lay, falses: number, haul: number, kind: Kind, 
   const big = kind === 'long';
   // the pick-up: the rod rises slowly, the line slides in; line stripped to the carrying length
   let t = 0.55;
-  S.set(t, { th: 32, hx: 0.3, hy: 1.1, hz: 0.25, px: -0.02, ln: 0.04, lhx: 0.16, lhy: 0.98, hd: -0.08 }, 'io');
+  S.set(t, { th: 32, hx: 0.36, hy: 1.12, hz: -0.14, px: 0.01, ln: 0.06, tw: -0.06, lhx: 0.18, lhy: 0.98, lhz: 0.12, hd: -0.18 }, 'io');
+  look(S, t, 0.04);
   Lk.push([t, carry, 'io']);
   const backD = 0.62;
   const fwdD = 0.62;
@@ -507,20 +530,25 @@ function overhead(from: Lay, to: Lay, falses: number, haul: number, kind: Kind, 
     S.hold(t);
     const t1 = t + stroke;
     ph.push({ t, kind: 'pull', dur: stroke });
-    S.set(t1, { th: big ? 122 : 116, ...HAND_BACK, px: -0.055, kn: 0.02, ln: -0.02, tw: 0.2, hd: -0.1 }, 'in');
-    S.set(t1, { lhx: 0.08 - haul * 0.25, lhy: 0.92 - haul * 0.55, lhz: 0.0 }, 'in');
+    S.set(t1, { th: big ? 122 : 116, ...HAND_BACK, px: -0.09, kn: 0.04, ln: -0.01, tw: big ? -0.5 : -0.42, hd: 0.08 }, 'in');
+    S.set(t1, { lhx: 0.1 - haul * 0.25, lhy: 0.92 - haul * 0.55, lhz: 0.17 }, 'in');
     ph.push({ t: t1, kind: 'loop', a: big ? 160 : 162, r: 0.3, dur: backD });
+    const back = i === 0 ? -1.25 : -0.7;
+    look(S, t1 - 0.04, i === 0 ? 0.04 : 0.14);
+    look(S, t1 + 0.24, back);
     // the pause: the rod drifts a little back while the loop unrolls behind; the line hand gives line back
     const t2 = t1 + backD * 0.94;
-    S.set(t1 + 0.22, { th: big ? 128 : 123, hy: 1.63, hx: 0.03 }, 'out');
-    S.set(t2, { lhx: 0.1, lhy: 1.18, lhz: 0.05 }, 'io');
+    S.set(t1 + 0.22, { th: big ? 128 : 123, hy: 1.7, hx: 0.09 }, 'out');
+    S.set(t2, { lhx: 0.12, lhy: 1.18, lhz: 0.1 }, 'io');
+    look(S, t2 - 0.02, back * 0.9);
     // the forward stroke: weight onto the front foot, accelerate to a stop at ten o'clock
     const last = i === falses;
     const t3 = t2 + stroke + 0.02;
     S.hold(t2);
     ph.push({ t: t2, kind: 'pull', dur: t3 - t2 });
-    S.set(t3, { th: last ? 54 : 62, ...HAND_FWD, px: 0.055, kn: 0.024, ln: 0.15, tw: -0.06, hd: -0.14 }, 'in');
-    S.set(t3, { lhx: 0.22 - haul * 0.1, lhy: 0.95 - haul * 0.6, lhz: 0.06 }, 'in');
+    S.set(t3, { th: last ? 54 : 62, ...HAND_FWD, px: 0.095, kn: 0.06, ln: 0.17, tw: big ? 0.28 : 0.22, hd: -0.08 }, 'in');
+    S.set(t3, { lhx: 0.24 - haul * 0.1, lhy: 0.95 - haul * 0.6, lhz: 0.17 }, 'in');
+    look(S, t3 + 0.1, 0.16);
     ph.push({ t: t3, kind: 'loop', a: last ? -9 : 7, r: 0.28, dur: last ? fwdD + 0.12 : fwdD });
     if (last) {
       // shoot: the line hand lets go and the loop carries the line out to the target
@@ -529,8 +557,9 @@ function overhead(from: Lay, to: Lay, falses: number, haul: number, kind: Kind, 
       // follow the line down to the water
       const tf = t3 + fwdD * 0.86;
       ph.push({ t: tf, kind: 'fall', dur: 0.55 });
-      S.set(t3 + 0.25, { th: 40, hx: 0.44, hy: 1.18 }, 'out');
-      S.set(tf + 0.75, { th: REST.th, hx: REST.hx, hy: REST.hy, hz: REST.hz, px: 0.02, ln: 0.09, tw: 0 }, 'io');
+      S.set(t3 + 0.25, { th: 40, hx: 0.5, hy: 1.18 }, 'out');
+      S.k('hd', tf + 0.3, -0.34, 'io');
+      S.set(tf + 0.75, { th: REST.th, hx: REST.hx, hy: REST.hy, hz: REST.hz, px: 0.04, ln: 0.1, tw: 0 }, 'io');
       S.set(tf + 0.75, { lhx: REST.lhx, lhy: REST.lhy, lhz: REST.lhz }, 'io');
       const land = tf + 0.55 * 0.9;
       const rings: Rings[] = [{ t: land, at: to.target, n: 3, big: 1, seed }];
@@ -541,7 +570,7 @@ function overhead(from: Lay, to: Lay, falses: number, haul: number, kind: Kind, 
     // a false cast: drift a little forward, then back again as the loop straightens
     t = t3 + fwdD * 0.94;
     S.set(t3 + 0.2, { th: 57, hy: 1.27 }, 'out');
-    S.set(t, { lhx: 0.1, lhy: 1.16 }, 'io');
+    S.set(t, { lhx: 0.12, lhy: 1.16, lhz: 0.1 }, 'io');
   }
   throw new Error('unreachable');
 }
@@ -559,7 +588,8 @@ function landEnd(land: number, rings: Rings[], seed: number, to: Lay): number {
 }
 
 /** The roll cast: the rod drawn slowly back to one o'clock, the line sliding in across the water and hanging behind
- * the rod as a D; a short pause; a crisp forward stroke; the loop rolls out over the water and lays the line out. */
+ * the rod as a D (he glances back at it); a short pause; a crisp forward stroke; the loop rolls out over the water
+ * and lays the line out. */
 function roll(from: Lay, to: Lay, seed: number): Cast {
   const S = new Score();
   const carry = Math.min(7.6, Math.max(MIN_L + 1, from.L));
@@ -568,19 +598,24 @@ function roll(from: Lay, to: Lay, seed: number): Cast {
     [1.3, carry, 'io'],
   ];
   const ph: Phase[] = [{ t: 0, kind: 'hang', target: 'from' }];
-  S.set(1.3, { th: 104, ps: 24, hx: -0.02, hy: 1.42, hz: 0.33, px: -0.045, ln: 0.0, tw: 0.16, bg: 1, lhx: 0.12, lhy: 1.02, hd: -0.12 }, 'io');
+  S.set(1.3, { th: 104, ps: -24, hx: 0.0, hy: 1.44, hz: -0.3, px: -0.075, ln: 0.01, tw: -0.32, bg: 1, lhx: 0.14, lhy: 1.02, lhz: 0.12, hd: -0.1 }, 'io');
+  look(S, 0.45, 0.08);
+  look(S, 1.2, -0.8);
   // the D hangs; then the forward stroke, accelerating to a stop
-  S.set(1.55, { th: 107, hy: 1.44 }, 'out');
+  S.set(1.55, { th: 107, hy: 1.46 }, 'out');
   S.hold(1.6);
+  look(S, 1.6, -0.62);
   const stop = 1.89;
-  S.set(stop, { th: 40, ps: 14, hx: 0.46, hy: 1.16, hz: 0.28, px: 0.06, ln: 0.18, tw: -0.08, lhx: 0.2, lhy: 0.84, hd: -0.18 }, 'in');
+  S.set(stop, { th: 40, ps: -14, hx: 0.52, hy: 1.16, hz: -0.24, px: 0.095, ln: 0.19, tw: 0.2, lhx: 0.22, lhy: 0.84, lhz: 0.16, hd: -0.2 }, 'in');
+  look(S, stop + 0.08, 0.16);
   ph.push({ t: stop, kind: 'loop', a: -21, r: 0.3, dur: 0.95, anchor: true });
   Lk.push([stop, carry, 'lin']);
   Lk.push([stop + 0.9, to.L, 'out']);
   const tf = stop + 0.82;
   ph.push({ t: tf, kind: 'fall', dur: 0.5 });
   S.set(stop + 0.3, { th: 34, hy: 1.12 }, 'out');
-  S.set(tf + 0.7, { th: REST.th, ps: REST.ps, hx: REST.hx, hy: REST.hy, hz: REST.hz, px: 0.02, ln: 0.09, tw: 0, bg: 0, lhx: REST.lhx, lhy: REST.lhy }, 'io');
+  S.k('hd', tf + 0.25, -0.32, 'io');
+  S.set(tf + 0.7, { th: REST.th, ps: REST.ps, hx: REST.hx, hy: REST.hy, hz: REST.hz, px: 0.04, ln: 0.1, tw: 0, bg: 0, lhx: REST.lhx, lhy: REST.lhy, lhz: REST.lhz }, 'io');
   const land = tf + 0.5 * 0.9;
   const rings: Rings[] = [{ t: land, at: to.target, n: 3, big: 0.9, seed }];
   const end = landEnd(land, rings, seed, to);
@@ -589,8 +624,8 @@ function roll(from: Lay, to: Lay, seed: number): Cast {
   return { kind: 'roll', dur: end, tracks: S.tracks, Lk, phases: ph, rings, from, to };
 }
 
-/** The side-arm cast: the rod laid over toward the water, the loops travelling low and flat across it, one false
- * cast and the delivery, as under branches. */
+/** The side-arm cast: the rod laid over to his right, the loops travelling low and flat across the water, one false
+ * cast and the delivery, as under branches; the turn is in the shoulders, the arm sweeping round at his side. */
 function side(from: Lay, to: Lay, seed: number): Cast {
   const S = new Score();
   const carry = Math.min(6.8, to.L, Math.max(MIN_L, from.L));
@@ -599,25 +634,31 @@ function side(from: Lay, to: Lay, seed: number): Cast {
     [0.5, carry, 'io'],
   ];
   const ph: Phase[] = [{ t: 0, kind: 'hang', target: 'from' }];
-  const PS = 56;
+  const PS = -56;
   let t = 0.5;
-  S.set(t, { th: 24, ps: PS, hx: 0.36, hy: 1.06, hz: 0.42, px: -0.01, ln: 0.08, tw: 0.04, lhx: 0.18, lhy: 0.96, hd: -0.14 }, 'io');
+  S.set(t, { th: 24, ps: PS, hx: 0.38, hy: 1.06, hz: -0.36, px: 0.0, ln: 0.09, tw: -0.08, lhx: 0.2, lhy: 0.96, lhz: 0.13, hd: -0.2 }, 'io');
+  look(S, t, 0.04);
   const stroke = 0.25;
   const D = 0.55;
   for (let i = 0; i < 2; i++) {
     S.hold(t);
     const t1 = t + stroke;
     ph.push({ t, kind: 'pull', dur: stroke });
-    S.set(t1, { th: 150, hx: -0.06, hy: 1.24, hz: 0.5, px: -0.05, tw: 0.26, ln: 0.05, lhx: 0.04, lhy: 0.84 }, 'in');
+    S.set(t1, { th: 150, hx: -0.04, hy: 1.24, hz: -0.48, px: -0.085, tw: -0.46, ln: 0.05, lhx: 0.06, lhy: 0.84, lhz: 0.17 }, 'in');
     ph.push({ t: t1, kind: 'loop', a: 166, r: 0.26, dur: D });
+    const back = i === 0 ? -1.0 : -0.6;
+    look(S, t1 - 0.04, i === 0 ? 0.04 : 0.12);
+    look(S, t1 + 0.2, back);
     S.set(t1 + 0.2, { th: 158 }, 'out');
     const t2 = t1 + D * 0.95;
-    S.set(t2, { lhx: 0.12, lhy: 1.02 }, 'io');
+    S.set(t2, { lhx: 0.14, lhy: 1.02, lhz: 0.1 }, 'io');
+    look(S, t2 - 0.02, back * 0.9);
     const last = i === 1;
     const t3 = t2 + stroke;
     S.hold(t2);
     ph.push({ t: t2, kind: 'pull', dur: stroke });
-    S.set(t3, { th: last ? 22 : 28, hx: 0.46, hy: 1.12, hz: 0.46, px: 0.05, tw: -0.08, ln: 0.14, lhx: 0.2, lhy: 0.86 }, 'in');
+    S.set(t3, { th: last ? 22 : 28, hx: 0.5, hy: 1.12, hz: -0.42, px: 0.09, tw: 0.2, ln: 0.15, lhx: 0.22, lhy: 0.86, lhz: 0.17 }, 'in');
+    look(S, t3 + 0.1, 0.12);
     ph.push({ t: t3, kind: 'loop', a: last ? 2 : 6, r: 0.24, dur: last ? D + 0.1 : D });
     if (last) {
       Lk.push([t3, carry, 'lin']);
@@ -625,7 +666,8 @@ function side(from: Lay, to: Lay, seed: number): Cast {
       const tf = t3 + D * 0.82;
       ph.push({ t: tf, kind: 'fall', dur: 0.45 });
       S.set(t3 + 0.25, { th: 12 }, 'out');
-      S.set(tf + 0.75, { th: REST.th, ps: REST.ps, hx: REST.hx, hy: REST.hy, hz: REST.hz, px: 0.02, ln: 0.09, tw: 0, lhx: REST.lhx, lhy: REST.lhy, lhz: REST.lhz }, 'io');
+      S.k('hd', tf + 0.25, -0.32, 'io');
+      S.set(tf + 0.75, { th: REST.th, ps: REST.ps, hx: REST.hx, hy: REST.hy, hz: REST.hz, px: 0.04, ln: 0.1, tw: 0, lhx: REST.lhx, lhy: REST.lhy, lhz: REST.lhz }, 'io');
       const land = tf + 0.45 * 0.9;
       const rings: Rings[] = [{ t: land, at: to.target, n: 3, big: 0.85, seed }];
       const end = landEnd(land, rings, seed, to);
