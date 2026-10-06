@@ -39,6 +39,10 @@
 //   ?matte=1             the worm's visible body white on black, nothing else; ?matte=2 the maw's opening
 //   ?detail=0            no full-resolution plate and crust detail
 //   ?perf=1              frame and GPU time in the corner
+//   ?farhole=1           (a trial, not yet shown to Jack) a drawn hole on the far dunes and the mid ridge: a dark
+//                        crescent with a pale far lip and dust off it, under the thumper and where the head goes in
+//   ?dustfull=1          the soft dust (boil, plume, haze) worked out at the canvas's resolution, as it was before it
+//                        moved to the worm pass: for comparing the two
 //   ?run=1               with a pinned state or clock: keep drawing frames (the figures on the scene run on)
 // The figures on the scene (Jack walking the sand, Paul on the worm's back) are staged by _sand-to-sea-cast.ts, whose
 // mountDuneScene(host, opts) is what a page mounts; it uses this module's claim, keepOut, onFrame, onRider and setMarks.
@@ -686,12 +690,14 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p));
     return p;
   };
-  // two passes: the worm (its body, the dust clinging to it, its shadow, and where on its hide each pixel is) into its
-  // own targets, at half the canvas's resolution on a dense screen; then everything, taking the worm from those
+  // three passes: the worm (its body, the dust clinging to it, its shadow, and where on its hide each pixel is) into its
+  // own targets, at half the canvas's resolution on a dense screen; the soft dust of the breach (its boil, plume and
+  // haze: broad billows) into a small target of its own; then everything, taking the worm and the dust from those
   const progMain = link(FS.replace('#version 300 es', `#version 300 es\n${detailOn ? '#define DETAIL' : ''}`));
   const progWorm = link(FS.replace('#version 300 es', `#version 300 es\n#define WORM_PASS\n${detailOn ? '#define DETAIL' : ''}`));
+  const progDust = link(FS.replace('#version 300 es', '#version 300 es\n#define DUST_PASS'));
   let prog = progMain;
-  const U = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>([[progMain, new Map()], [progWorm, new Map()]]);
+  const U = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>([[progMain, new Map()], [progWorm, new Map()], [progDust, new Map()]]);
   const u = (n: string) => { const m = U.get(prog)!; if (!m.has(n)) m.set(n, gl.getUniformLocation(prog, n)); return m.get(n)!; };
 
   const quad = gl.createBuffer();
@@ -736,6 +742,12 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
   }
   const fbo = gl.createFramebuffer();
   let wormSize = [0, 0];
+  // the dust pass's target (the soft dust of a breach, read by the main pass)
+  const dustTex = tex(7);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  const fboDust = gl.createFramebuffer();
+  let dustSize = [0, 0];
   const photoTex = tex(0);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -761,6 +773,9 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
   let query: WebGLQuery | null = null;
   let last = 0;
   const manual = new URLSearchParams(location.search).get('manual') === '1';
+  const dustFull = new URLSearchParams(location.search).get('dustfull') === '1';
+  /** a drawn hole on the far dunes and the mid ridge (a trial: see uFarHole in the shader); off unless ?farhole=1 */
+  const farHole = new URLSearchParams(location.search).get('farhole') === '1';
   let warp = 0;                  // ?seq=: 0 not yet, 1 stepping on, 2 done
 
   function size() {
@@ -1527,7 +1542,24 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
         gl!.uniform4f(u('uHole[1]'), h2.a, h2.D, h2.z, 0);
         gl!.uniform4f(u('uHoleK[1]'), sim.state === 'dive' ? 1 - sm(0.9, 1, sc.ph.dive) : 0, h2.billow, h2.eat, pl.sigma);
       } else gl!.uniform4f(u('uHole[1]'), 0, 0, 0, 0);
-    } else { gl!.uniform4f(u('uHole[0]'), 0, 0, 0, 0); gl!.uniform4f(u('uHole[1]'), 0, 0, 0, 0); }
+      {
+        // (?farhole=1: a trial, off unless asked for) on the far dunes and the mid ridge, a hole as it reads from here: it
+        // opens under the thumper through the wait and the head comes up through it; another where the head goes in
+        let k0 = 0, k1 = 0;
+        if (farHole && pl.id < HOLE_LAYER && !reduced) {
+          const el = sim.t - sim.phaseStart, hk = sim.state === 'heal' ? clamp((sim.t - sim.healStart) / TOY.heal, 0, 1) : 0, hit = WORM_SHAPE.dive.hit;
+          if (sim.state === 'sink') k0 = sm(0.05, 0.7, el / TOY.sinkFar);
+          else if (sim.state === 'breach') k0 = 1 - sm(0.0, 0.35, el / TOY.rise);
+          else if (sim.state === 'dive') k1 = sm(hit - 0.012, hit + 0.06, sc.ph.dive);
+          else if (sim.state === 'heal') k1 = 1 - sm(0.0, 0.25, hk);
+        }
+        const pxOf = (p: V3) => { const q = toUv(p); return [q[0] * PHOTO.w, q[1] * PHOTO.h]; };
+        const aPx = 1.05 * (wf.R / len(wf.B)) * PHOTO.fPx;
+        const c0 = [sim.mark[0] * PHOTO.w, sim.mark[1] * PHOTO.h], c1 = pxOf(wf.E ?? wf.B);
+        gl!.uniform4f(u('uFarHole[0]'), c0[0], c0[1], aPx, k0);
+        gl!.uniform4f(u('uFarHole[1]'), c1[0], c1[1], aPx, k1);
+      }
+    } else { gl!.uniform4f(u('uHole[0]'), 0, 0, 0, 0); gl!.uniform4f(u('uHole[1]'), 0, 0, 0, 0); gl!.uniform4f(u('uFarHole[0]'), 0, 0, 0, 0); gl!.uniform4f(u('uFarHole[1]'), 0, 0, 0, 0); }
     // the swell, and the furrow behind it
     const rv = ridgeVisible();
     {
@@ -1557,7 +1589,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
       // it rides the sinking sand down and in, into the dark (real metres: the worm-space point on its own ray)
       let G = th.G0, shade = 0;
       if (hole && th.place === hole.pl && sim.state !== 'approach' && hole.pl.id < HOLE_LAYER) {
-        if (sim.state !== 'sink') vis = 0; else vis *= 1 - sm(0.7, 0.95, hole.k);
+        if (sim.state !== 'sink') vis = 0; else vis *= 1 - (farHole ? sm(0.12, 0.4, hole.k) : sm(0.7, 0.95, hole.k));
       } else if (hole && th.place === hole.pl && sim.state !== 'approach') {
         const rd0 = norm(th.G0);
         const rr = rideAt(hole, mul(rd0, dot(hole.pl.B, hole.pl.GN) / dot(rd0, hole.pl.GN)), true);
@@ -1820,6 +1852,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
   }
 
   let lastSc: ReturnType<typeof scene> | null = null;
+  let dustDrawn = true;          // the dust pass's target holds something (true at first: it is cleared once)
   let riderShown = false;
   function render(t: number) {
     const s = size();
@@ -1832,7 +1865,9 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     // (a worm that stands over three tenths of the window is traced at four tenths of the canvas's resolution on a
     // dense screen: 0.8 of a CSS pixel; its plates' edges are drawn again at full resolution from where on the hide each pixel is)
     const big = !!sc.place && sc.place.frac / viewFy() > 0.3;
-    const k = wkQ > 0 ? wkQ : fpp < 1.6 ? (big ? 0.4 : 0.5) : 1;
+    // (and a large canvas at a quality tier between (1.5 pixels to the CSS pixel) is traced at the same 0.8 or 1 CSS
+    // pixel a texel: traced at its full size it cost more than the tier above it, which is no step down)
+    const k = wkQ > 0 ? wkQ : fpp < 1.6 ? (big ? 0.4 : 0.5) : s.dpr > 1 && s.cw * s.ch > 4e6 ? (big ? 0.8 : 1) / s.dpr : 1;
     const aw = Math.max(1, Math.ceil(s.cw * k)), ah = Math.max(1, Math.ceil(s.ch * k));
     if (timer && !query) { query = gl!.createQuery(); gl!.beginQuery(timer.TIME_ELAPSED_EXT, query!); }
     if (aw !== wormSize[0] || ah !== wormSize[1]) {
@@ -1853,26 +1888,59 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
         gl!.drawBuffers([gl!.COLOR_ATTACHMENT0, gl!.COLOR_ATTACHMENT1, gl!.COLOR_ATTACHMENT2]);
       } else gl!.drawBuffers([gl!.COLOR_ATTACHMENT0, gl!.COLOR_ATTACHMENT1]);
     }
+    /** the worm's box (photo uv), as a scissor on a target w by h */
+    const boxScissor = (w: number, h: number) => {
+      const box = wormBox(sc);
+      const cen = dbg.zoom ? [dbg.zoom[0], dbg.zoom[1]] : [0.5, 0.5];
+      const toPx = (uvx: number, uvy: number) => [((uvx - cen[0]) / s.fx + 0.5) * w, (1 - ((uvy - cen[1]) / s.fy + 0.5)) * h];
+      const a = toPx(box[0], box[3]), b = toPx(box[2], box[1]);
+      const x0 = Math.max(0, Math.floor(a[0]) - 1), y0 = Math.max(0, Math.floor(a[1]) - 1);
+      const x1 = Math.min(w, Math.ceil(b[0]) + 1), y1 = Math.min(h, Math.ceil(b[1]) + 1);
+      if (!(x1 > x0 && y1 > y0)) return false;
+      gl!.enable(gl!.SCISSOR_TEST);
+      gl!.scissor(x0, y0, x1 - x0, y1 - y0);
+      return true;
+    };
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, fbo);
     gl!.viewport(0, 0, aw, ah);
     gl!.clearColor(0, 0, 0, 0);
     gl!.clear(gl!.COLOR_BUFFER_BIT);
     // (wholly under, while the sand trembles and sinks: nothing of it to trace)
     if (sc.pose && dbg.worm && (sc.ph.breach > 0 || (sc.ph.head ?? -1e9) > -1.25 * WORM_SHAPE.R)) {
-      const box = wormBox(sc);
-      const cen = dbg.zoom ? [dbg.zoom[0], dbg.zoom[1]] : [0.5, 0.5];
-      const toPx = (uvx: number, uvy: number) => [((uvx - cen[0]) / s.fx + 0.5) * aw, (1 - ((uvy - cen[1]) / s.fy + 0.5)) * ah];
-      const a = toPx(box[0], box[3]), b = toPx(box[2], box[1]);
-      const x0 = Math.max(0, Math.floor(a[0]) - 1), y0 = Math.max(0, Math.floor(a[1]) - 1);
-      const x1 = Math.min(aw, Math.ceil(b[0]) + 1), y1 = Math.min(ah, Math.ceil(b[1]) + 1);
-      if (x1 > x0 && y1 > y0) {
-        gl!.enable(gl!.SCISSOR_TEST);
-        gl!.scissor(x0, y0, x1 - x0, y1 - y0);
+      if (boxScissor(aw, ah)) {
         prog = progWorm;
         gl!.useProgram(prog);
         uniforms(s, t, aw, ah, sc);
         gl!.drawArrays(gl!.TRIANGLES, 0, 3);
         gl!.disable(gl!.SCISSOR_TEST);
+      }
+    }
+    // the soft dust of the breach, at about 0.8 of a CSS pixel a texel (it is all broad billows; at the canvas's
+    // resolution it was most of a breach's cost on a dense screen). Drawn only while any of it hangs.
+    {
+      const kD = clamp(0.8 / s.dpr, 0.4, 1);
+      const dw = Math.max(1, Math.ceil(s.cw * kD)), dh = Math.max(1, Math.ceil(s.ch * kD));
+      const dusty = !!sc.pose && dbg.worm && !dustFull && (sc.dustCol > 0 || sc.dustEnds > 0 || sc.ph.breach > 0);
+      if (dusty || dustDrawn) {
+        gl!.bindFramebuffer(gl!.FRAMEBUFFER, fboDust);
+        if (dw !== dustSize[0] || dh !== dustSize[1]) {
+          dustSize = [dw, dh];
+          gl!.activeTexture(gl!.TEXTURE0 + 7);
+          gl!.bindTexture(gl!.TEXTURE_2D, dustTex);
+          gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA8, dw, dh, 0, gl!.RGBA, gl!.UNSIGNED_BYTE, null);
+          gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.TEXTURE_2D, dustTex, 0);
+        }
+        gl!.viewport(0, 0, dw, dh);
+        gl!.clear(gl!.COLOR_BUFFER_BIT);
+        dustDrawn = false;
+        if (dusty && boxScissor(dw, dh)) {
+          prog = progDust;
+          gl!.useProgram(prog);
+          uniforms(s, t, dw, dh, sc);
+          gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+          gl!.disable(gl!.SCISSOR_TEST);
+          dustDrawn = true;
+        }
       }
     }
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
@@ -1883,6 +1951,8 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     gl!.uniform1i(u('uWormA'), 3);
     gl!.uniform1i(u('uWormAux'), 4);
     gl!.uniform1i(u('uWormDet'), 6);
+    gl!.uniform1i(u('uWormDust'), 7);
+    gl!.uniform1f(u('uDustFull'), dustFull ? 1 : 0);
     gl!.uniform2f(u('uResA'), aw, ah);
     gl!.drawArrays(gl!.TRIANGLES, 0, 3);
     if (timer && query) {
