@@ -13,7 +13,8 @@ const local = buildMode(process.env.PUBLISH) === 'local';
   <div class="sts-sea-end__title" data-announce data-sts-sea-title>
     <h2 class="sts-sea-end__heading">{WORDS.title}</h2>
     <p class="sts-sea-end__line">{WORDS.line}{local && <span class="sts-draft-tag">draft</span>}</p>
-    <p class="sts-sea-end__readout" data-sts-sea-sun></p>
+    <!-- the sun's height and bearing: kept for the script, not shown (October 5: numbers a visitor cannot use) -->
+    <p class="sts-sea-end__readout" data-sts-sea-sun hidden></p>
     <a class="sts-sea-end__back" href="#opener" data-sts-sea-back>{WORDS.back}</a>
   </div>
 </div>
