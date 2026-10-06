@@ -449,7 +449,7 @@ function shiftFoot(g: FootGeo, d: V3): FootGeo {
 }
 
 // ---------- states ----------
-export type State = 'walk' | 'rest' | 'thump' | 'clicked';
+export type State = 'walk' | 'rest' | 'thump' | 'clicked' | 'fall';
 export const THUMP_DUR = 6.6;
 export const CLICK_DUR = 2.7;
 export const REST_IN = 0.7;
@@ -615,4 +615,84 @@ export function clickedPose(base: Pose, u: number): Pose {
   p.hpitch += 0.16 * win(u, 2.05, 2.4, 0.1);
   p.blink = Math.max(p.blink, win(u, 1.72, 1.86, 0.05));
   return p;
+}
+
+
+// ---------- falling ----------
+/** every number of a pose, feet and all (blendPose keeps a planted foot's place: here nothing is planted) */
+function mixAll(a: Pose, b: Pose, k: number): Pose {
+  if (k <= 0) return a;
+  if (k >= 1) return b;
+  const o = blendPose(a, b, k);
+  o.feet = [0, 1].map((i) => {
+    const fa = a.feet[i], fb = b.feet[i];
+    return { x: lerp(fa.x, fb.x, k), z: lerp(fa.z, fb.z, k), yaw: lerp(fa.yaw, fb.yaw, k), lift: lerp(fa.lift, fb.lift, k), beta: lerp(fa.beta, fb.beta, k), air: lerp(fa.air, fb.air, k) };
+  }) as [FootPose, FootPose];
+  return o;
+}
+/**
+ * The sand goes from under him. `f` runs 0 standing as he was .. 1 off balance, arms windmilling .. 2 down .. 3 going
+ * over; `way` is where the ground is going: +1 ahead of him (his feet go from under him: he sits down hard on his
+ * backside and slides feet first, hands dug in behind him, then goes over on his back, arms and legs in the air),
+ * -1 behind him (he pitches forward onto his hands and knees and claws at the slope as he is drawn back feet first,
+ * then is stretched out full length, letting go). `t` (s) turns the windmilling arms and the clawing hands. `cower`
+ * 0..1 lays a crouch over it: knees bent, arms over his head, looking up at what is coming down on him from `way`.
+ */
+export function fallPose(base: Pose, f: number, way: 1 | -1, t: number, cower = 0): Pose {
+  const st: Pose = { ...base, feet: [{ ...base.feet[0] }, { ...base.feet[1] }] };
+  if (f <= 0 && cower <= 0) return st;
+  const x0 = base.P[0], z0 = base.P[2];
+  const fz = [base.feet[0].z, base.feet[1].z];
+  const ph = 9.5 * t;
+  const face = { eye: 1.55, brow: 1, open: 0.85, smile: 0, blink: 0, purse: 0, shh: 0 };
+  const mk = (o: Partial<Pose> & { P: V3; arm: [V3, V3]; feet: [FootPose, FootPose] }): Pose => ({ ...st, pyaw: 0, proll: 0, sroll: 0, twist: 0, hroll: 0, hyaw: 0, splay: 1, limp: 0, look: 0, sq: 0, shrug: 0.9, ...face, ...o });
+  // crouched, arms over his head, looking up at it
+  const crouch = mk({
+    P: [x0, 60, z0], spitch: 0.42, hpitch: -0.6, hyaw: 0.55 * way, shrug: 1.2, sq: -0.08,
+    arm: [[12, 31, 7], [14, 29, 5]],
+    feet: [{ ...base.feet[0], lift: 0, beta: 0.25, air: 0 }, { ...base.feet[1], lift: 0, beta: 0.35, air: 0 }],
+  });
+  if (f <= 0) return mixAll(st, crouch, smooth(cower));
+  let k1: Pose, k2: Pose, k3: Pose;
+  if (way > 0) {
+    // 1: thrown back on his heels, the leading foot kicking up, arms going round
+    k1 = mk({
+      P: [x0 - 9, 86, z0], spitch: -0.4, sroll: 0.12 * Math.sin(ph * 0.5), hpitch: -0.12, proll: 0.05,
+      arm: [[14 * Math.cos(ph), 20 + 24 * Math.sin(ph), 30], [-14 * Math.cos(ph + 2.4), 20 + 24 * Math.sin(ph + 2.4), 30]],
+      feet: [{ x: base.feet[0].x + 12, z: fz[0], yaw: base.feet[0].yaw, lift: 16, beta: -0.35, air: 1 }, { ...base.feet[1], lift: 0, beta: 0.1, air: 0 }],
+    });
+    // 2: on his backside, heels dug in ahead of him, hands in the sand behind
+    k2 = mk({
+      P: [x0 - 20, 17, z0], spitch: -0.5, hpitch: 0.22, shrug: 1.0, sq: -0.06,
+      arm: [[-24 + 3 * Math.sin(ph), -34, 15], [-20 - 3 * Math.sin(ph), -37, 17]],
+      feet: [{ x: x0 + 34, z: fz[0], yaw: 0.1, lift: 2, beta: -0.5, air: 0.6 }, { x: x0 + 48, z: fz[1], yaw: -0.1, lift: 3, beta: -0.55, air: 0.6 }],
+    });
+    // 3: over on his back, arms and legs in the air
+    k3 = mk({
+      P: [x0 - 12, 15, z0], spitch: -1.2, hpitch: -0.35, shrug: 1.2, open: 1, eye: 1.65,
+      arm: [[14 + 5 * Math.sin(ph), 44, 24], [-4 - 5 * Math.sin(ph), 49, 22]],
+      feet: [{ x: x0 + 30, z: fz[0], yaw: 0.2, lift: 52 + 6 * Math.sin(ph * 0.7), beta: 0.3, air: 1 }, { x: x0 + 46, z: fz[1], yaw: -0.2, lift: 34 - 6 * Math.sin(ph * 0.7), beta: 0.2, air: 1 }],
+    } as Partial<Pose> & { P: V3; arm: [V3, V3]; feet: [FootPose, FootPose] });
+  } else {
+    // 1: the ground goes from behind him: he lurches forward, arms going round, the back foot slipping away
+    k1 = mk({
+      P: [x0 + 8, 86, z0], spitch: 0.36, sroll: 0.12 * Math.sin(ph * 0.5), hpitch: -0.25, hyaw: -0.5,
+      arm: [[16 + 12 * Math.cos(ph), 16 + 22 * Math.sin(ph), 28], [14 - 12 * Math.cos(ph + 2.4), 16 + 22 * Math.sin(ph + 2.4), 28]],
+      feet: [{ ...base.feet[0], lift: 0, beta: 0.3, air: 0 }, { x: base.feet[1].x - 16, z: fz[1], yaw: base.feet[1].yaw, lift: 7, beta: 0.7, air: 1 }],
+    });
+    // 2: on his hands and knees, clawing at the slope, drawn back feet first
+    k2 = mk({
+      P: [x0 + 2, 33, z0], spitch: 1.0, hpitch: -0.6, shrug: 1.1,
+      arm: [[36, 16 + 9 * Math.sin(ph), 10], [38, 12 - 9 * Math.sin(ph), 14]],
+      feet: [{ x: x0 - 52, z: fz[0], yaw: 0, lift: 1, beta: 1.0, air: 0.5 }, { x: x0 - 66, z: fz[1], yaw: 0, lift: 1, beta: 1.1, air: 0.5 }],
+    });
+    // 3: stretched out full length, the hands letting go
+    k3 = mk({
+      P: [x0 - 2, 19, z0], spitch: 1.32, hpitch: -0.75, shrug: 1.3, open: 1, eye: 1.65,
+      arm: [[47, 22 + 5 * Math.sin(ph), 8], [48, 15 - 5 * Math.sin(ph), 12]],
+      feet: [{ x: x0 - 58, z: fz[0], yaw: 0, lift: 26 + 8 * Math.sin(ph * 0.7), beta: 0.9, air: 1 }, { x: x0 - 74, z: fz[1], yaw: 0, lift: 12 - 6 * Math.sin(ph * 0.7), beta: 1.0, air: 1 }],
+    });
+  }
+  const out = f <= 1 ? mixAll(st, k1, smooth(f)) : f <= 2 ? mixAll(k1, k2, smoother(f - 1)) : mixAll(k2, k3, smooth(f - 2));
+  return cower > 0 ? mixAll(out, crouch, smooth(cower)) : out;
 }

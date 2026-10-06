@@ -64,6 +64,7 @@ uniform vec4 uBoundH;        // bounding sphere of the back
 uniform vec4 uMound;         // the sand over the breach: (centre x, y, z in camera space, swell height m)
 uniform float uRimH;
 uniform vec3 uHumpE0, uHumpE1, uHumpTop; // where the back goes under the sand at each end; its top
+uniform vec4 uCore;          // photo-uv box round the body itself (with the dust that clings to it): its texture is read only inside
 uniform vec4 uBox;           // photo-uv box where anything of the worm can show (u0, v0, u1, v1)
 uniform vec3 uLipBox;        // the pouring lips' reach in the dust frame: (least x, greatest x, greatest y), m
 uniform vec4 uLips[29];      // where sand pours from: (x, y in the dust frame m, how much, fall length x the head's height)
@@ -87,9 +88,14 @@ uniform vec4 uMarkBox;
 // the hole the sand falls into (worm space, on the plane through uB): its middle; (radius m, depth m, 0 dish .. 1
 // funnel, the tremble 0..1); (the teeth in its dark 0..1, how far the tremble reaches x the radius, unused, worm-space
 // metres per real metre)
-uniform vec3 uHoleC;
-uniform vec4 uHole;
-uniform vec4 uHoleK;
+// (two of them: [0] the hole under the thumper that the worm comes up through; [1] the one its head makes going back in)
+uniform vec3 uHoleC[2];
+uniform vec4 uHole[2];
+uniform vec4 uHoleK[2];
+uniform vec4 uMound2;        // the lip thrown up round the second hole: (centre, camera space; height m)
+uniform float uTail;         // where the body ends, metres behind the maw along the spine (1e6: it does not end in sight)
+uniform vec4 uEntry;         // the dive's entry: (seconds since the maw met the sand, how hard the sand is still being thrown 0..1, the squash of a ground circle on screen there, unused)
+uniform float uMawFill;      // the sand lying in the maw, 1 full .. 0 drained
 uniform vec4 uStake[2];      // foot x, y, z; how far into the hole's dark it is, 0..1
 uniform vec4 uStakeP[2];     // (height m, shown 0..1, layer, seconds since planted)
 uniform vec4 uRing;          // (on screen x, y full-size px, seconds since the last thump, strength)
@@ -203,6 +209,9 @@ float vnoise(vec3 p) {
 float gFpp; // full-size photo px per canvas px
 float gLayerF; // the ground map's layer at this pixel (0 sky .. 4 the foreground)
 vec2 gP;    // this pixel in full-size photo px
+vec3 gHC; vec4 gH, gHK;   // the hole being drawn (one of the two)
+vec3 gAx, gAz;            // the worm's ground plane's axes
+float gGnd;               // the last sdWorm point's height over the sand (the holes' surfaces counted)
 float gHoleT; // how far along this pixel's ray the sand is, where the hole is drawn (worm-space m; 1e9: not drawn)
 // Catmull-Rom in 9 bilinear taps (keeps the photograph's fine ripples when the rendition is near 1:1)
 vec3 photoCR(vec2 uv) {
@@ -396,12 +405,17 @@ float rimWidth(float th) { return max(0.1, 0.235 + 0.1 * ring(th, 4.0, 4.0) + 0.
 void spine(vec3 p, out vec3 r, out float s, out vec3 nl) {
   float Rb = uSpine.x, tilt = uSpine.y, Lh = uSpine.z, Lc = uSpine.w;
   vec3 w = p - uP1;
-  float y = clamp(dot(w, uDc), -Lc, 0.0);
-  r = w - uDc * y;
-  s = Lh + Rb * tilt - y;
+  float sA = Lh + Rb * tilt;
+  // (the body ends at uTail: the column, then the bend, is cut off there)
+  float y = clamp(dot(w, uDc), max(-Lc, sA - uTail), 0.0);
+  r = uTail < sA ? vec3(1e4) : w - uDc * y;
+  s = sA - y;
   nl = uNb;
   vec3 wa = p - uCb;
-  float a = clamp(atan(dot(wa, uDc), dot(wa, -uNb)), 0.0, tilt);
+  // (the angle round the bend, from its start; a point behind the start, under the bend's centre, counts as before it)
+  float a = atan(dot(wa, uDc), dot(wa, -uNb));
+  if (a < -0.5 * (2.0 * PI - tilt)) a += 2.0 * PI;
+  a = clamp(a, max(0.0, tilt - (uTail - Lh) / Rb), tilt);
   vec3 r1 = wa - Rb * (uDc * sin(a) - uNb * cos(a));
   if (dot(r1, r1) < dot(r, r)) { r = r1; s = Lh + Rb * (tilt - a); nl = uNb * cos(a) - uDc * sin(a); }
   vec3 wh = p - uP2;
@@ -410,6 +424,8 @@ void spine(vec3 p, out vec3 r, out float s, out vec3 nl) {
   if (dot(r2, r2) < dot(r, r)) { r = r2; s = Lh - yh; nl = uNb * cos(tilt) - uDc * sin(tilt); }
 }
 
+// (the column's rings: this long, x R. Narrow rings round a long tube, after the film's worm)
+#define PLATE 0.3
 // the plates: heavy overlapping segments, each rising to a proud trailing edge that overhangs the next, the edge worn
 // round (not a blade). returns (radius offset in R, profile 0 at the groove .. 1 at the proud edge, plate id)
 vec3 plates(float s, float th, float P) {
@@ -421,6 +437,21 @@ vec3 plates(float s, float th, float P) {
   return vec3(amp * prof, prof, id);
 }
 
+// how far the sand's surface lies under the worm's ground plane at p: the two holes, as smooth cones (their ragged
+// rims are the main pass's; the body is cut by this surface, so it is seen down inside a hole and nowhere else under)
+float sandDip(vec3 p) {
+  float dip = 0.0;
+  for (int i = 0; i < 2; i++) {
+    if (uHole[i].y <= 0.0) continue;
+    vec3 rl = p - uHoleC[i];
+    float x = length(vec2(dot(rl, gAx), dot(rl, gAz))) / (0.94 * uHole[i].x);
+    if (x >= 1.0) continue;
+    float dish = (1.0 - x * x); dish *= dish;
+    float cone = pow(1.0 - x, 1.12) * (1.0 - 0.35 * x * x * x);
+    dip += uHole[i].y * mix(dish, cone, uHole[i].z);
+  }
+  return dip;
+}
 // signed distance to everything of the worm above the sand. q = (s, theta, radius fraction, part):
 // part 0 the hide, 1 the crust of the maw's rim, 2 the opening, 3 the back's hide
 float sdWorm(vec3 p, out vec4 q, bool fine) {
@@ -429,7 +460,10 @@ float sdWorm(vec3 p, out vec4 q, bool fine) {
   float s = 0.0;
   if (uParts.x > 0.5) spine(p, r, s, nl);
   float d = length(r);
-  float gnd = dot(p - uB, uGN);
+  float gnd = dot(p - uB, uGN) + sandDip(p);
+  gGnd = gnd;
+  // (the tail: the body thins to nothing over its last few radii)
+  float tap = uTail > 1e5 ? 1.0 : pow(clamp((uTail - s) / (5.0 * R), 0.0, 1.0), 0.55);
   float hX = 0.0, hY = 0.0, hZ = 0.0, hq = 0.0, dh = 1e9, rs = 0.0;
   vec3 rr3 = vec3(0.0), rt3 = uHx;
   bool riding = uParts.y > 1.5;
@@ -453,7 +487,7 @@ float sdWorm(vec3 p, out vec4 q, bool fine) {
     dh = length(vec2(hq, hZ));
   }
   // plain tubes outside every displacement: a safe bound far from the surface
-  float cBody = uParts.x > 0.5 ? max(max(d - 1.2 * R, -0.25 * R - s), -gnd) : 1e9;
+  float cBody = uParts.x > 0.5 ? max(max(d - 1.2 * R * tap, -0.25 * R - s), -gnd) : 1e9;
   float cHump = uParts.y > 0.5 ? max(dh - 1.25 * uHump.y, -gnd) : 1e9;
   q = vec4(s, 0.0, d / R, 0.0);
   float coarse = min(cBody, cHump);
@@ -462,11 +496,11 @@ float sdWorm(vec3 p, out vec4 q, bool fine) {
   float rough = 0.022 * ridged(p * 0.3);
   if (cBody < 0.4 * R) {
     float th = atan(dot(r, uBn), dot(r, nl));
-    vec3 pl = plates(s + uFlowS, th, 0.5 * R);
+    vec3 pl = plates(s + uFlowS, th, PLATE * R);
     // toward the head the plates give way to the crust of the rim
-    float headK = smoothstep(1.5 * R, 0.25 * R, s);
+    float headK = smoothstep(1.5 * R, 0.25 * R, s + uFlowS);
     float lump = 0.035 * ring(th, 7.0, 11.0) + 0.02 * gnoise(p * 0.05);
-    float rr = R * (1.0 + mix(pl.x + lump + rough, headOuter(th) - 1.0 + 1.6 * rough + 0.05 * gnoise(vec3(cos(th) * 3.0, sin(th) * 3.0, s / R * 2.5)), headK));
+    float rr = R * tap * (1.0 + mix(pl.x + lump + rough, headOuter(th) - 1.0 + 1.6 * rough + 0.05 * gnoise(vec3(cos(th) * 3.0, sin(th) * 3.0, s / R * 2.5)), headK));
     float side = d - rr;
     float rho = d / rr;
     // the crust's front: lumps and slabs standing proud, never a flat cut face
@@ -564,11 +598,27 @@ void marchWorm(vec3 rd, out float tHit, out float minPx, out float tMin, out vec
   float gap0 = 1e9, gap1 = -1e9;
   if (ha && hb) { gap0 = min(a.y, b.y); gap1 = max(a.x, b.x); }
   float pxAng = gFpp / F;                                  // radians per canvas px
+  // the sand hides whatever is under it: a ray that comes down through the ground plane outside both holes ends there
+  {
+    float tp = dot(uB, uGN) / dot(rd, uGN);
+    if (tp > 0.0) {
+      bool inHole = false;
+      for (int i = 0; i < 2; i++) {
+        if (uHole[i].y <= 0.0) continue;
+        vec3 rl = rd * tp - uHoleC[i];
+        if (length(vec2(dot(rl, gAx), dot(rl, gAz))) < 0.94 * uHole[i].x) inHole = true;
+      }
+      if (!inHole) tEnd = min(tEnd, tp);
+    }
+  }
+  if (t > tEnd) return;
   vec4 q;
   for (int i = 0; i < 120; i++) {
     if (t > gap0 && t < gap1) t = gap1;
     vec3 p = rd * t;
     float d = sdWorm(p, q, true);
+    // (under the sand: whatever is beyond is hidden by it)
+    if (gGnd < -0.03 * uR) return;
     float dp = d / (t * pxAng);
     if (dp < minPx) { minPx = dp; tMin = t; }
     if (dp < 0.3) { tHit = t; qHit = q; return; }
@@ -643,14 +693,16 @@ vec3 paintMaw(vec3 rd, float foot, out float deep) {
       if (line > cov) { cov = line; shade = (0.6 + 0.4 * hA) * (1.0 - 0.55 * along); }
     }
     // deeper rows are darker; the rows near the rim catch a little warm light on the sun side
-    float lightK = smoothstep(0.35, 0.95, rho) * (0.12 + 0.88 * sunSide);
-    vec3 bcol = mix(hideD * 1.05, C(206.0, 168.0, 118.0), lightK * 0.8) * shade * (1.0 - 0.1 * fk) * (0.35 + 0.65 * smoothstep(0.0, 0.8, rho));
+    // (pale teeth, after the film's: a ring of fine ivory needles round a dark throat; brightest in the outer rows and on
+    // the side the sun reaches, but pale all the way round)
+    float lightK = smoothstep(0.25, 0.9, rho) * (0.42 + 0.58 * sunSide);
+    vec3 bcol = mix(hideD * 1.05, C(226.0, 200.0, 156.0), lightK * 0.9) * shade * (1.0 - 0.12 * fk) * (0.3 + 0.7 * smoothstep(0.0, 0.7, rho));
     col = mix(col, bcol, cov * 0.9);
   }
   // the lip shades the outermost rim of the opening (it is recessed, not painted on)
   col *= mix(1.0, 0.45, smoothstep(0.8, 1.04, rho) * (1.0 - 0.85 * sunSide));
   // sand pouring in while the head breaks the surface: streams running in from the rim
-  float fill = 1.0 - smoothstep(0.4, 0.68, uBreach);
+  float fill = uMawFill;
   if (fill > 0.0) {
     // the sand lies in the opening and drains into it: a dark hole opens at the centre and widens to the rim;
     // the sand around it runs inward in fine streaks, shaded by the rim
@@ -701,6 +753,8 @@ float moundH(vec2 gM) {
   float h = uRimH * exp(-pow((length(gM) - 1.2 * R) / (0.55 * R), 2.0)) + uMound.w * exp(-pow(length(gM) / (1.6 * R), 2.0));
   // (riding: the bow wave, the sand heaped ahead of the shoulder)
   if (uBow.z > 0.0) { vec2 gb = gM - uBow.xy; h += uBow.z * exp(-dot(gb, gb) / (uBow.w * uBow.w)); }
+  // (the lip thrown up where the head goes in)
+  if (uMound2.w > 0.0) { vec3 r2 = uMound2.xyz - uMound.xyz; float l2 = length(gM - vec2(dot(r2, gAx), dot(r2, gAz))); h += uMound2.w * exp(-pow((l2 - 1.25 * R) / (0.42 * R), 2.0)); }
   return h;
 }
 vec3 faceAx() { return normalize(cross(uGN, vec3(0.0, 0.0, 1.0))); }
@@ -714,7 +768,7 @@ float holeSlump(float th, out float going) {
   float x = (th / (2.0 * PI) + 0.5) * 11.0 + 0.7 * ring(th, 3.0, 81.0) + 0.15 * ring(th, 7.0, 82.0);
   float i = floor(x), f = x - i;
   float h0 = h1(mod(i, 11.0), 83.0), h1_ = h1(mod(i + 1.0, 11.0), 83.0);
-  float g0 = smoothstep(h0 * 0.8, h0 * 0.8 + 0.14, uHoleK.z), g1 = smoothstep(h1_ * 0.8, h1_ * 0.8 + 0.14, uHoleK.z);
+  float g0 = smoothstep(h0 * 0.8, h0 * 0.8 + 0.14, gHK.z), g1 = smoothstep(h1_ * 0.8, h1_ * 0.8 + 0.14, gHK.z);
   float k = smoothstep(0.7, 1.0, f);
   float g = mix(g0, g1, k);
   going = 4.0 * g * (1.0 - g);
@@ -723,13 +777,13 @@ float holeSlump(float th, out float going) {
 }
 float holeRad(vec2 q) {
   float th = atan(q.x, q.y), going;
-  return uHole.x * (0.8 + 0.24 * holeSlump(th, going) + 0.035 * ring(th, 23.0, 72.0) + 0.02 * ring(th, 47.0, 73.0));
+  return gH.x * (0.8 + 0.24 * holeSlump(th, going) + 0.035 * ring(th, 23.0, 72.0) + 0.02 * ring(th, 47.0, 73.0));
 }
 float holeDepth(vec2 q, float rad) {
   float x = clamp(length(q) / rad, 0.0, 1.0);
   float dish = (1.0 - x * x); dish *= dish;
   float cone = pow(1.0 - x, 1.12) * (1.0 - 0.35 * x * x * x);
-  return uHole.y * mix(dish, cone, uHole.z);
+  return gH.y * mix(dish, cone, gH.z);
 }
 
 // the worm's surface. returns (colour, alpha); lit: how much sun the point gets (for the dust over it)
@@ -776,11 +830,11 @@ vec4 shadeWorm(vec3 p, vec3 rd, vec4 q, float t, out float litOut, out float dee
   float mottle = fbm(p * 0.35, 2);
   float grit = gnoise(p * 1.1 + 2.0);
   // the crust round the head: heavy lumps, darker than the hide, sand lodged in its cracks
-  float headK = part > 2.5 ? 0.0 : (part > 0.5 ? 1.0 : smoothstep(0.9 * R, 0.15 * R, s));
+  float headK = part > 2.5 ? 0.0 : (part > 0.5 ? 1.0 : smoothstep(0.9 * R, 0.15 * R, s + uFlowS));
   vec3 A;
   float ao = 1.0;
   if (part > 2.5 || headK < 1.0) {
-    vec3 pl = plates(part > 2.5 ? s : s + uFlowS, th, part > 2.5 && uParts.y < 1.5 ? 0.3 * R : 0.5 * R);
+    vec3 pl = plates(part > 2.5 ? s : s + uFlowS, th, part > 2.5 ? (uParts.y < 1.5 ? 0.3 * R : 0.5 * R) : PLATE * R);
     float prof = pl.y;
     // the groove under each proud edge: deep occlusion, soft
     ao = mix(part > 2.5 ? 0.18 : 0.3, 1.0, smoothstep(0.0, 0.6, prof));
@@ -823,7 +877,9 @@ vec4 shadeWorm(vec3 p, vec3 rd, vec4 q, float t, out float litOut, out float dee
   // (it meets the sand over a short height, where the heaped rim and the boil take over: a long fade made the column
   // see-through wherever its foot is in view)
   float sinkH = part > 2.5 ? 0.45 * R : (part > 0.5 ? 0.3 * R : 0.55 * R);
-  alpha *= smoothstep(0.0, sinkH, dot(p - uB, uGN));
+  // (where a hole is drawn the body goes down into it: it meets the sand of the hole's wall, closely)
+  if (part < 2.5 && uHole[0].y + uHole[1].y > 0.0) sinkH = 0.16 * R;
+  alpha *= smoothstep(0.0, sinkH, dot(p - uB, uGN) + sandDip(p));
   return vec4(col, alpha);
 }
 
@@ -947,6 +1003,7 @@ void main() {
   float layerF = m.r * 255.0 / 60.0;
   gLayerF = layerF;
   gHoleT = 1e9;
+  gAx = faceAx(); gAz = cross(gAx, uGN);
   int layer = int(layerF + 0.5);
   float ft = mapFt(m);
   vec4 cr = crestAt(uv.x);
@@ -1165,6 +1222,12 @@ void main() {
     // (and never up to the edge of the box it is computed in)
     vec2 bxyF = min(uv - uBox.xy, uBox.zw - uv) / (uBox.zw - uBox.xy);
     onFace *= smoothstep(0.0, 0.1, min(bxyF.x, bxyF.y));
+    // (only where the sand is raised or slides, or the worm's shadow falls: not across the whole of its box)
+    if (onFace > 0.0 && uBow.z <= 0.0) {
+      vec3 rA = pg - uMound.xyz, rB2 = pg - uMound2.xyz;
+      float nearM = min(dot(rA, rA), uMound2.w > 0.0 ? dot(rB2, rB2) : 1e9);
+      if (nearM > 12.0 * R * R && texture(uWormAux, gl_FragCoord.xy / uRes).a < 0.004) onFace = 0.0;
+    }
     if (onFace > 0.0) {
       vec3 relM = pg - uMound.xyz;
       vec2 gM = vec2(dot(relM, ax), dot(relM, az));
@@ -1204,7 +1267,9 @@ void main() {
       vec2 bxyS = min(uv - uBox.xy, uBox.zw - uv) / (uBox.zw - uBox.xy);
       float shd = texture(uWormAux, gl_FragCoord.xy / uRes).a * smoothstep(0.0, 0.1, min(bxyS.x, bxyS.y));
       // (a long low shadow thins out with distance from the worm: run to the box's edge, it ended in a straight line)
-      shd *= 1.0 - smoothstep(2.2 * R, 5.5 * R, length(g2 * vec2(1.0, 0.6)));
+      float dShd = length(g2 * vec2(1.0, 0.6));
+      if (uMound2.w > 0.0 || uDive > 0.0) { vec3 re = pg - uMound2.xyz; dShd = min(dShd, length(vec2(dot(re, ax), dot(re, az)) * vec2(1.0, 0.6))); }
+      shd *= 1.0 - smoothstep(2.2 * R, 5.5 * R, dShd);
       shd *= smoothstep(0.0, 0.3, (uv.x - uBox.x) / (uBox.z - uBox.x));
       // (near, where there is no haze to fill it, deeper)
       ground *= mix(vec3(1.0), mix(SHADOWTINT, vec3(1.0), mix(0.3, 0.5, uHaze)), shd * mix(0.85, 0.7, uHaze) * uBodyOn);
@@ -1217,27 +1282,31 @@ void main() {
     // shows and the near wall is hidden behind the near lip; the wall turned to the sun is lit and the rest lies in
     // the rim's shadow, deepening to the dark of the middle; the sand on it is the photograph's own, streaming down
     // the walls; in the dark, late, the teeth.
-    if (uHole.x > 0.0 && (uHole.y > 0.0 || uHole.w > 0.0)) {
+    for (int hi = 0; hi < 2; hi++) {
+    gHC = uHoleC[hi]; gH = uHole[hi]; gHK = uHoleK[hi];
+    // (only near its hole: the rim's ragged radius and the rest are not worked out across the whole of the worm's box)
+    vec3 rlF = pg - gHC;
+    if (gH.x > 0.0 && (gH.y > 0.0 || gH.w > 0.0) && dot(rlF, rlF) < 9.6 * gH.x * gH.x) {
       float own = behind * (1.0 - smoothstep(0.15, 0.45, abs(layerF - uWormLayer))) * step(0.0, tg);
       vec2 bxyH = min(uv - uBox.xy, uBox.zw - uv) / (uBox.zw - uBox.xy);
       own *= smoothstep(0.0, 0.06, min(bxyH.x, bxyH.y));
       float bn = dot(uB, uGN);
       float th_ = tg;
-      vec3 rl0 = pg - uHoleC;
+      vec3 rl0 = pg - gHC;
       vec2 qh = vec2(dot(rl0, ax), dot(rl0, az));
       float dep = 0.0;
       // (the rim's ragged radius is read once, where the ray comes through the plane)
       float a = holeRad(qh);
-      if (uHole.y > 0.0 && length(qh) < a) {
+      if (gH.y > 0.0 && length(qh) < a) {
         // the ray has come through the plane inside the rim: on along it, in steps, to where it meets the sunken sand
         // (the first place it is under the surface), then closed in on by halving
-        float span = 2.3 * uHole.x / max(sqrt(1.0 - den * den), 0.2);
+        float span = 2.3 * gH.x / max(sqrt(1.0 - den * den), 0.2);
         float dt_ = span / 26.0;
         float t0 = tg, t1 = tg + span;
         bool hit = false;
         for (int k = 1; k <= 26; k++) {
           float tt = tg + dt_ * float(k);
-          vec3 rl = rd * tt - uHoleC;
+          vec3 rl = rd * tt - gHC;
           vec2 qq = vec2(dot(rl, ax), dot(rl, az));
           float under = -(dot(rd * tt, uGN) - bn) - holeDepth(qq, a);   // how far the ray is under the plane, less the sand's depth there
           if (under >= 0.0) { t1 = tt; hit = true; break; }
@@ -1245,19 +1314,19 @@ void main() {
         }
         if (hit) for (int k = 0; k < 6; k++) {
           float tm = 0.5 * (t0 + t1);
-          vec3 rl = rd * tm - uHoleC;
+          vec3 rl = rd * tm - gHC;
           vec2 qq = vec2(dot(rl, ax), dot(rl, az));
           if (-(dot(rd * tm, uGN) - bn) - holeDepth(qq, a) >= 0.0) t1 = tm; else t0 = tm;
         }
         th_ = hit ? 0.5 * (t0 + t1) : tg;
-        vec3 rl = rd * th_ - uHoleC;
+        vec3 rl = rd * th_ - gHC;
         qh = vec2(dot(rl, ax), dot(rl, az));
         dep = holeDepth(qh, a);
       }
       float xr = length(qh) / a;
       // (the tremble: the sand round the thumper goes alive before anything sinks: its ripples shiver, grains dance on
       // it, fine dust starts off it; unmistakable at the window's scale)
-      float trem = uHole.w * (1.0 - smoothstep(1.3, 2.7, xr)) * own;
+      float trem = gH.w * (1.0 - smoothstep(1.3, 2.7, xr)) * own;
       if (trem > 0.003 && xr >= 1.0) {
         float tq = floor(uT * 22.0);
         vec2 jit = vec2(gnoise(vec3(P * 0.045, tq * 1.7)), gnoise(vec3(P * 0.045 + 31.0, tq * 1.7 + 5.0)));
@@ -1272,17 +1341,17 @@ void main() {
         any = true;
       }
       // the ground beyond the rim is dragged in: its ripples run toward the lip and over it
-      float dragK = uHole.z * own * (1.0 - smoothstep(1.02, 1.75, xr)) * step(1.0, xr) * step(0.001, uHole.y);
+      float dragK = gH.z * own * (1.0 - smoothstep(1.02, 1.75, xr)) * step(1.0, xr) * step(0.001, gH.y);
       if (dragK > 0.01) {
         float d1 = fract(uT * 0.55), d2 = fract(uT * 0.55 + 0.5);
-        vec3 pa = uHoleC + (ax * qh.x + az * qh.y) * (1.0 + 0.22 * d1), pb = uHoleC + (ax * qh.x + az * qh.y) * (1.0 + 0.22 * d2);
+        vec3 pa = gHC + (ax * qh.x + az * qh.y) * (1.0 + 0.22 * d1), pb = gHC + (ax * qh.x + az * qh.y) * (1.0 + 0.22 * d2);
         vec2 ua = project(pa) / FULL, ub = project(pb) / FULL;
         vec3 da = abs(texture(uMap, ua).r * 255.0 / 60.0 - uWormLayer) < 0.3 ? lin(photoRaw(ua)) : col;
         vec3 db = abs(texture(uMap, ub).r * 255.0 / 60.0 - uWormLayer) < 0.3 ? lin(photoRaw(ub)) : col;
         col = mix(col, mix(da, db, abs(d1 - 0.5) * 2.0), 0.85 * dragK);
         any = true;
       }
-      float inside = (1.0 - smoothstep(1.0 - 1.5 * gFpp * tg / F / a, 1.0 + 1.5 * gFpp * tg / F / a, xr)) * own * step(0.001, uHole.y);
+      float inside = (1.0 - smoothstep(1.0 - 1.5 * gFpp * tg / F / a, 1.0 + 1.5 * gFpp * tg / F / a, xr)) * own * smoothstep(0.0, 0.07, gH.y / max(gH.x, 1e-3));
       if (inside > 0.0) {
         float e = 0.03 * a;
         float dx = (holeDepth(qh + vec2(e, 0.0), a) - dep) / e, dz = (holeDepth(qh + vec2(0.0, e), a) - dep) / e;
@@ -1299,13 +1368,13 @@ void main() {
         // (a soft, broken edge to the rim's shadow: the rim is ragged and the air is full of dust)
         float sunK = smoothstep(-0.42 * a, 0.3 * a, reach * tanE - dep + 0.12 * a * gnoise(vec3(qh / a * 3.0, uT * 0.4)));
         float deep = clamp(dep / (1.15 * a), 0.0, 1.0);
-        float lightH = (max(dot(nh, uL), 0.0) * sunK * 1.15 + (0.3 - 0.24 * deep * uHole.z) * (0.45 + 0.55 * sunK + 0.3 * (1.0 - uHole.z))) / (max(dot(uGN, uL), 0.0) + 0.3);
+        float lightH = (max(dot(nh, uL), 0.0) * sunK * 1.15 + (0.3 - 0.24 * deep * gH.z) * (0.45 + 0.55 * sunK + 0.3 * (1.0 - gH.z))) / (max(dot(uGN, uL), 0.0) + 0.3);
         // the sand on the walls: the photograph's, from the plane above this point, drawn out down the wall and running
         // in (two phases, cross-faded)
         float f1 = fract(uT * 0.9), f2 = fract(uT * 0.9 + 0.5);
-        float run = 0.55 * (0.3 + 0.7 * uHole.z) * (1.0 - 0.6 * xr);
-        vec3 up1 = uHoleC + (ax * qh.x + az * qh.y) * (1.0 + run * f1);
-        vec3 up2 = uHoleC + (ax * qh.x + az * qh.y) * (1.0 + run * f2);
+        float run = 0.55 * (0.3 + 0.7 * gH.z) * (1.0 - 0.6 * xr);
+        vec3 up1 = gHC + (ax * qh.x + az * qh.y) * (1.0 + run * f1);
+        vec3 up2 = gHC + (ax * qh.x + az * qh.y) * (1.0 + run * f2);
         // (only ever this dune's own sand: on a far dune the plane above runs up past its crest into the sky)
         vec2 us1 = project(up1) / FULL, us2 = project(up2) / FULL;
         vec3 here_ = lin(base);
@@ -1313,7 +1382,7 @@ void main() {
         vec3 sa2 = abs(texture(uMap, us2).r * 255.0 / 60.0 - uWormLayer) < 0.3 ? lin(photoRaw(us2)) : here_;
         vec3 sand = mix(sa1, sa2, abs(f1 - 0.5) * 2.0);
         // streams and slides down the wall, lane by lane, each at its own speed: brighter runnels, darker gaps between
-        float streamK = (0.35 + 0.65 * uHole.z) * smoothstep(1.0, 0.8, xr);
+        float streamK = (0.35 + 0.65 * gH.z) * smoothstep(1.0, 0.8, xr);
         float lanes = 0.0;
         for (int k = 0; k < 2; k++) {
           float fk = float(k);
@@ -1327,55 +1396,46 @@ void main() {
         // (a sector of the rim letting go: its sand goes down the wall under it as a brighter sheet)
         float sheet_ = going * smoothstep(-0.2, 0.5, gnoise(vec3(cos(thh) * 5.0, sin(thh) * 5.0, xr * 4.0 + uT * 3.2))) * smoothstep(0.25, 0.95, xr);
         sand *= 1.0 + lanes * streamK + 0.4 * sheet_;
-        vec3 hc = sand * clamp(lightH, 0.07, 1.6);
+        vec3 hc = sand * clamp(lightH, 0.07, 1.28) * mix(1.0, 0.5, gHK.x * smoothstep(0.5, 0.9, xr));
         // the lip: sand going over the edge catches the sun where the wall under it is turned to it
-        hc *= 1.0 + 0.22 * smoothstep(0.86, 0.99, xr) * sunK * uHole.z;
+        hc *= 1.0 + 0.22 * smoothstep(0.86, 0.99, xr) * sunK * gH.z;
         // the dark of the middle
         vec3 dark = DEEPEST * 0.55;
-        float core = smoothstep(0.3, 0.8, deep) * uHole.z;
+        float core = smoothstep(0.3, 0.8, deep) * gH.z;
         hc = mix(hc, dark, core * (1.0 - 0.6 * sunK));
-        // the teeth: pale fine filaments in the dark, all pointing in and down
-        if (uHoleK.x > 0.0) {
-          float fN = 150.0;
-          float fx = (thh / (2.0 * PI) + 0.5) * fN;
-          float fl = gnoise(vec3(fx, xr * 2.2, 3.0));
-          float fl2 = gnoise(vec3(fx * 2.3 + 7.0, xr * 3.1, 9.0));
-          float teeth = smoothstep(0.05, 0.5, fl * 0.7 + fl2 * 0.5) * smoothstep(0.02, 0.2, xr) * (1.0 - smoothstep(0.55, 0.82, xr));
-          hc = mix(hc, C(204.0, 172.0, 124.0) * (0.22 + 0.55 * sunK), teeth * 0.8 * uHoleK.x * smoothstep(0.25, 0.6, deep));
-        }
         col = mix(col, hc, inside * fadeAll);
         // sand lifting off the pouring walls: a thin haze hanging in the hole and over its downwind lip
         float hz = fbm(vec3(P * 0.012 / gFpp * 0.5 + vec2(uT * 0.5, -uT * 0.25), uT * 0.2), 3);
-        col = mix(col, VEIL * 1.05, clamp((0.1 + 0.3 * hz) * uHole.z * (0.4 + 0.6 * deep) * (1.0 - 0.5 * uHoleK.x), 0.0, 0.3) * inside * fadeAll);
-        gHoleT = mix(tg, th_, step(0.5, inside));
+        col = mix(col, VEIL * 1.05, clamp((0.1 + 0.3 * hz) * gH.z * (0.4 + 0.6 * deep) * (1.0 - 0.5 * gHK.x), 0.0, 0.3) * inside * fadeAll);
+        if (hi == 0) gHoleT = mix(tg, th_, step(0.5, inside));
         floorK = min(floorK, mix(0.95, 0.5, core * inside));
         any = true;
-      } else if (own > 0.0) gHoleT = tg;
+      } else if (own > 0.0 && hi == 0) gHoleT = tg;
       // fine dust lifting off the rim as it crumbles and hanging over the hole in the backlight (in the air: read where
       // the plane is a little lower on the screen, so it stands above the far rim), most over the sectors letting go
-      if (uHole.y > 0.0 && uHole.z > 0.02) {
-        float rise = 0.42 * uHole.x * F / tg;                       // full-size px
+      if (gH.y > 0.0 && gH.z > 0.02) {
+        float rise = 0.42 * gH.x * F / tg;                       // full-size px
         vec3 rdU = rayDir(P + vec2(0.0, rise));
-        vec3 pU = rdU * (bn / dot(rdU, uGN)) - uHoleC;
+        vec3 pU = rdU * (bn / dot(rdU, uGN)) - gHC;
         vec2 qU = vec2(dot(pU, ax), dot(pU, az));
-        float xU = length(qU) / max(uHole.x, 1e-3);
+        float xU = length(qU) / max(gH.x, 1e-3);
         float goingU;
         holeSlump(atan(qU.x, qU.y), goingU);
         float ringD = exp(-sq((xU - 0.95) / 0.42)) + 0.5 * (1.0 - smoothstep(0.0, 1.0, xU));
         if (ringD > 0.03) {
           float dn = fbm(vec3(P * 0.016 / gFpp + vec2(uT * 0.7, uT * 0.5), uT * 0.25), 3);
-          float dA = clamp(ringD * (0.2 + 0.5 * goingU) * smoothstep(-0.35, 0.5, dn) * uHole.z, 0.0, 0.42) * behind * fadeAll * (1.0 - 0.6 * uHoleK.y);
+          float dA = clamp(ringD * (0.2 + 0.5 * goingU) * smoothstep(-0.35, 0.5, dn) * gH.z, 0.0, 0.42) * behind * fadeAll * (1.0 - 0.6 * gHK.y);
           col = mix(col, mix(FARFACE * 1.1, VEIL * 1.32, 0.7), dA);
           if (dA > 0.0) any = true;
         }
       }
     }
-    // the close: as the hole fills, one big soft billow of dust goes up over it and drifts off downwind (uHoleK.y: 0..1
+    // the close: as the hole fills, one big soft billow of dust goes up over it and drifts off downwind (gHK.y: 0..1
     // through it), lit from behind
-    if (uHole.x > 0.0 && uHoleK.y > 0.0 && uHoleK.y < 1.0) {
-      float kb = uHoleK.y;
-      vec2 Cs = project(uHoleC);
-      float aPx = uHole.x * F / length(uHoleC);
+    if (gH.x > 0.0 && gHK.y > 0.0 && gHK.y < 1.0) {
+      float kb = gHK.y;
+      vec2 Cs = project(gHC);
+      float aPx = gH.x * F / length(gHC);
       vec2 qb = (P - Cs - vec2(-1.8 * kb, -(0.25 + 0.55 * sqrt(kb))) * aPx) / (aPx * vec2(1.5 + 2.2 * kb, 0.6 + 0.6 * kb));
       float eb = exp(-dot(qb, qb));
       if (eb > 0.02) {
@@ -1388,6 +1448,8 @@ void main() {
       }
     }
 
+    }
+
     // the body, traced in the worm pass: taken with a small blur (no edge of it sharper than the photograph's)
     vec2 fT = gl_FragCoord.xy / uRes;
     vec4 aux = texture(uWormAux, fT);
@@ -1396,10 +1458,13 @@ void main() {
       return;
     }
     vec2 tx = 0.95 / uResA;
-    vec4 w0 = texture(uWormA, fT), w1 = texture(uWormA, fT + vec2(tx.x, tx.y)), w2 = texture(uWormA, fT + vec2(-tx.x, tx.y));
-    vec4 w3 = texture(uWormA, fT + vec2(tx.x, -tx.y)), w4 = texture(uWormA, fT - tx);
     #define DEC(v) vec4((v).rgb * (v).rgb, (v).a)
-    wormLayer = 0.28 * DEC(w0) + 0.18 * (DEC(w1) + DEC(w2) + DEC(w3) + DEC(w4));
+    bool inCore = uv.x > uCore.x && uv.x < uCore.z && uv.y > uCore.y && uv.y < uCore.w;
+    if (inCore) {
+      vec4 w0 = texture(uWormA, fT), w1 = texture(uWormA, fT + vec2(tx.x, tx.y)), w2 = texture(uWormA, fT + vec2(-tx.x, tx.y));
+      vec4 w3 = texture(uWormA, fT + vec2(tx.x, -tx.y)), w4 = texture(uWormA, fT - tx);
+      wormLayer = 0.28 * DEC(w0) + 0.18 * (DEC(w1) + DEC(w2) + DEC(w3) + DEC(w4));
+    }
     // where the body sinks into its own ground but that ground is not what lies behind it on screen (the traced crest
     // is a little below where the worm's ground plane meets the sky, or farther sand shows there), its sinking fade
     // would show the sky or the far dune through it: there it is solid to its edge
@@ -1430,7 +1495,7 @@ void main() {
         float mm = 1.0;
         vec3 cs = vec3(cos(th), sin(th), 0.0);
         if (part < 0.6 || part > 2.4) {
-          float Pp = part > 2.4 && uParts.y < 1.5 ? 0.3 * uR : 0.5 * uR;
+          float Pp = part > 2.4 ? (uParts.y < 1.5 ? 0.3 * uR : 0.5 * uR) : PLATE * uR;
           vec3 pl = plates(part > 2.4 ? s : s + uFlowS, th, Pp);
           // the shadow line under each proud edge (where the profile drops), a pixel or two wide
           float edge = smoothstep(0.12, 0.45, fwidth(pl.y)) * (1.0 - smoothstep(0.5, 0.95, pl.y));
@@ -1472,6 +1537,7 @@ void main() {
     // the boil at the foot: billows climbing and rolling downwind (left), lit from the sun's side
     float boil;
     float boilLight = 0.5;
+    float crown = 0.0, crownLit = 0.5;
     {
       vec2 qb = Qd - vec2(-0.8 * R, -0.3 * R);
       float rise = t * 2.2;
@@ -1480,6 +1546,13 @@ void main() {
       // (near, the boil keeps to the foot: over the body it hid the plates and the body's light, and it read flat)
       float env = exp(-pow(qb.x / (3.8 * R), 2.0)) * exp(-max(qb.y - lean, 0.0) / (mix(0.17, 0.32, smoothstep(0.3, 0.95, uHaze)) * H)) * (1.0 - smoothstep(0.0, 2.0 * R, -qb.y - 2.0 * R));
       env *= uDustK.x;
+      if (uHole[0].y > 0.0) {
+        // (where the hole is drawn the boil lies along its near rim and out to the sides: over the body standing in the
+        // hole it is thin, so the body is seen going down into its sand)
+        float aH = 1.25 * uR, xh = clamp(Q.x / aH, -1.0, 1.0);
+        float yF = -uEntry.z * aH * sqrt(1.0 - xh * xh);
+        env *= 0.65 * (1.0 - 0.9 * smoothstep(yF - 0.1 * uR, yF + 0.22 * uR, Q.y) * (1.0 - smoothstep(0.95, 1.35, abs(Q.x) / aH)));
+      }
       // and lower ones where the back goes under the sand at each end, hiding where it goes, and a skirt along it
       vec2 e0 = project(uHumpE0), e1 = project(uHumpE1), ht = project(uHumpTop);
       vec2 q0 = vec2(e0.x - Pb.x, Pb.y - e0.y) * mpp, q1 = vec2(e1.x - Pb.x, Pb.y - e1.y) * mpp, qt = vec2(ht.x - Pb.x, Pb.y - ht.y) * mpp;
@@ -1518,12 +1591,45 @@ void main() {
       vec2 qm = vec2(Ms.x - Pb.x, Pb.y - Ms.y) * mpp;
       vec2 dm = (Q - qm - vec2(-0.3 * R, 0.1 * R)) / vec2(1.7 * R, 0.75 * R);
       float envB = exp(-dot(dm, dm)) * (smoothstep(0.1, 0.35, uBreach) * (1.0 - smoothstep(0.6, 0.85, uBreach)));
+      // (where the hole is drawn the collar is a ring round the rim, where the lip is breaking: the maw and the body
+      // coming through the middle of it stay to be seen)
+      if (uHole[0].y > 0.0) envB *= 0.03 + 0.5 * exp(-pow((length(dm) - 0.95) / 0.3, 2.0));
       env = max(env, envB * 1.25 / max(uBreach, 0.2));
-      // where the head goes under in the dive: a burst of sand round it
-      vec2 Mh = project(uM);
-      vec2 dq = (Q - vec2(Mh.x - Pb.x, Pb.y - Mh.y) * mpp) / vec2(2.0 * R, 1.0 * R);
-      float headLow = 1.0 - smoothstep(0.3 * uR, 1.6 * uR, dot(uM - uB, uGN));
-      env = max(env, exp(-dot(dq, dq)) * headLow * smoothstep(0.1, 0.3, uDive) * (1.0 - smoothstep(0.85, 1.0, uDive)) * 1.3);
+      // where the head goes in in the dive: the sand it throws up. A crown of it goes up and out from the rim as the maw
+      // meets the ground (two curtains: the ring's near and far sides, thickest at its ends where they are seen
+      // edge-on), falls back, and keeps fountaining lower while the body runs in; under it the ground boils
+      if (uEntry.x > -0.3 && uEntry.y > 0.0) {
+        vec2 Es = project(uMound2.xyz);
+        vec2 qe = Q - vec2(Es.x - Pb.x, Pb.y - Es.y) * mpp;
+        float te = max(uEntry.x, 0.0);
+        float rc = uR * (1.2 + 1.3 * (1.0 - exp(-te * 1.7)));
+        float xn = qe.x / rc;
+        float ed = sqrt(max(1.0 - xn * xn, 0.0));
+        float yF = -uEntry.z * rc * ed, yB = uEntry.z * rc * ed;
+        // (the boil lies along the ring's near side, low: the body going in behind it stays to be seen)
+        vec2 dq = vec2(qe.x / (1.25 * rc), (qe.y - yF - 0.1 * uR) / (0.42 * uR + 0.25 * uR * exp(-te * 1.5)));
+        env = max(env, exp(-dq.x * dq.x * dq.x * dq.x - dq.y * dq.y) * smoothstep(-0.2, 0.15, uEntry.x) * (0.55 + 0.75 * exp(-te * 1.0)) * uEntry.y);
+        if (uEntry.x > 0.0) {
+          // a bowl of thrown sand standing on the rim and flaring outward: dense at its foot and its two sides (where
+          // the wall of it is seen edge-on), thinner across its middle, its top broken into tongues that lean out
+          float topH = uR * max(4.3 * (1.0 - exp(-te * 6.0)) * exp(-te * 1.15), 0.7 * smoothstep(0.3, 1.0, te)) * uEntry.y;
+          float y0 = -uEntry.z * 1.2 * uR;
+          float up = qe.y - y0;
+          float wd = 1.25 * uR + (0.55 + 0.5 * min(te, 1.0)) * max(up, 0.0);
+          float ex = abs(qe.x) / wd;
+          if (ex < 1.15 && up > -0.3 * uR && up < topH * 1.7 && topH > 0.01) {
+            float xs = qe.x / wd;
+            float jag = clamp(0.8 + 0.7 * fbmF(vec3(xs * 4.3 + 1.7, te * 0.8, 5.0), 2) + 0.2 * ex * ex, 0.45, 1.3);
+            float hn = up / (topH * jag);
+            float st = 0.5 + 0.5 * fbmF(vec3(xs * 3.1, (up - 9.0 * te * (1.0 - 0.55 * te)) * 0.07, te * 0.5), 3);
+            float fine = 0.5 + 0.5 * gnoiseF(vec3(xs * 9.0, (up - 12.0 * te) * 0.16, te));
+            float tong = 0.8 * st + 0.2 * fine;
+            float body = clamp(0.72 + 0.28 * smoothstep(0.4, 0.95, ex) + (1.0 - smoothstep(0.0, 0.4, hn)), 0.0, 1.0);
+            crown = smoothstep(-0.12, 0.05, up / uR) * (1.0 - smoothstep(0.35, 1.0, hn + 1.5 * (0.5 - tong))) * body * smoothstep(1.15, 0.95, ex) * smoothstep(0.0, 0.06, te);
+            crownLit = clamp(0.25 + 0.45 * max(hn, 0.0) + 0.5 * (tong - 0.5) + 0.2 * xs, 0.0, 1.0);
+          }
+        }
+      }
       boil = 0.0;
       if (max(env, envEnds) > 0.04) {
         float nb = fbmF(bp, 3);
@@ -1545,7 +1651,7 @@ void main() {
       float spread = 0.24 * H + along * 0.14;
       float envp = smoothstep(-1.5 * R, 1.0 * R, along) * exp(-along / (6.5 * R)) * exp(-pow((qp.y - yc) / spread, 2.0));
       plume = 0.0;
-      if (envp > 0.01) {
+      if (envp > 0.03) {
         float pt = fbmF(vec3((Q.x + t * 7.0 * w) * 0.05, Q.y * 0.16, t * 0.08), 3);
         float ps = fbmF(vec3((Q.x + t * 7.0 * w) * 0.03, Q.y * 0.9, t * 0.15 + 3.0), 3);
         plume = envp * smoothstep(-0.4, 0.6, pt) * (0.7 + 0.3 * smoothstep(-0.4, 0.5, ps)) * uBreach * uDustK.x;
@@ -1564,7 +1670,7 @@ void main() {
     // the haze hanging round the whole breach, thicker low and downwind
     vec2 qh = (Qd - vec2(-0.9 * R, 0.35 * H)) / vec2(3.2 * R, 0.8 * H);
     float halo = exp(-dot(qh, qh));
-    halo *= halo > 0.04 ? 0.5 + 0.5 * fbmF(vec3(Q * 0.045 + vec2(t * 0.35 * w, -t * 0.12), t * 0.04), 2) : 0.5;
+    halo *= halo > 0.09 ? 0.5 + 0.5 * fbmF(vec3(Q * 0.045 + vec2(t * 0.35 * w, -t * 0.12), t * 0.04), 2) : 0.5;
     halo *= uDustK.x;
     // the wake of a ride: the dust it has raised hangs where its tail went, rising, spreading and drifting downwind
     float wake = 0.0;
@@ -1633,14 +1739,14 @@ void main() {
     vec3 dustCol = mix(FARFACE * 1.05, VEIL * 1.25, 0.35 + 0.5 * sunSide);
     vec3 boilCol = mix(FARFACE * 0.95, VEIL * 1.35, boilLight * (0.55 + 0.45 * sunSide));
     vec3 sheetCol = mix(VEIL, LITSAND, 0.35) * (1.05 + 0.25 * sunSide);
-    float grainD = vnoiseF(vec3(P / (gFpp * 1.2), floor(t * 24.0)));
+    float grainD = boil + 0.4 * halo + plume + sheetA + crown + wake + cling > 0.004 ? vnoiseF(vec3(P / (gFpp * 1.2), floor(t * 24.0))) : 0.5;
     vec2 bxy = min(uv - uBox.xy, uBox.zw - uv) / (uBox.zw - uBox.xy);
     // (downwind, to the left, the dust thins out over a third of the box: a short ramp there stood as the straight
     // edge of a slab of haze)
     float boxFade = smoothstep(0.0, 0.12, min(bxy.x, bxy.y)) * smoothstep(0.0, 0.34, (uv.x - uBox.x) / (uBox.z - uBox.x));
     // the maw, painted here at full resolution on the plane of its opening
     float inMaw = 0.0;
-    float mawCov = 0.28 * aux.r + 0.18 * (texture(uWormAux, fT + vec2(tx.x, tx.y)).r + texture(uWormAux, fT + vec2(-tx.x, tx.y)).r
+    float mawCov = !inCore ? 0.0 : 0.28 * aux.r + 0.18 * (texture(uWormAux, fT + vec2(tx.x, tx.y)).r + texture(uWormAux, fT + vec2(-tx.x, tx.y)).r
                  + texture(uWormAux, fT + vec2(tx.x, -tx.y)).r + texture(uWormAux, fT - tx).r);
     if (mawCov > 0.002 && uBodyOn > 0.5) {
       float tp = dot(uM, uDh) / dot(rd, uDh);
@@ -1667,6 +1773,7 @@ void main() {
     wa *= vis;
     aD *= vis;
     aS *= vis;
+    float aC = boxFade * clamp(crown * mix(0.85, 1.05, grainD), 0.0, 0.94) * uDustOn * vis;
     veilHide *= fadeAll;
     if (wa + aD + aS > 0.0) any = true;
     floorK = mix(0.95, 0.72, inMaw * wa * (1.0 - aD));
@@ -1674,6 +1781,8 @@ void main() {
     vec3 dCol = mix(dustCol, boilCol, smoothstep(0.0, 0.4, boil));
     col = mix(col, dCol, aD);
     col = mix(col, sheetCol, aS);
+    // (the sand thrown up at the dive's entry: dense, in its own shade low down, catching the sun in its tongues)
+    if (aC > 0.0) { col = mix(col, mix(C(126.0, 84.0, 42.0), VEIL * 1.4, crownLit * crownLit) * (0.88 + 0.24 * grainD), aC); any = true; }
   }
 
   // ---- the thumper, after the film's: slender. A narrow stem spiked into the sand with a small collar at its foot,
@@ -1700,7 +1809,7 @@ void main() {
     float d = THUMP(q);
     float hid = hiddenBy(int(sp.z + 0.5), P, uv.x, cr, soft);
     // (behind the hole's near lip once it has gone down into it)
-    float lipHide = uHole.x > 0.0 && gHoleT < 1e8 ? 1.0 - smoothstep(-0.25 * uR, 0.1 * uR, gHoleT - length(A) * uHoleK.w) : 0.0;
+    float lipHide = uHole[0].x > 0.0 && gHoleT < 1e8 ? 1.0 - smoothstep(-0.25 * uR, 0.1 * uR, gHoleT - length(A) * uHoleK[0].w) : 0.0;
     float show = sp.y * (1.0 - hid) * (1.0 - lipHide) * fadeAll;
     float cov = 1.0 - smoothstep(-0.5 * px, 0.5 * px, d);
     // its shadow along the sand: each height of it lands that far along the shadow's way (lower left), so the shadow is
@@ -1751,6 +1860,8 @@ void main() {
     col = col * (1.0 - sm.a) + sm.rgb;
   }
 
+  // (the swell is the ground's: the worm's body standing in front of it takes none of its light)
+  { float wk = 1.0 - wormLayer.a * behind; toyLight = mix(1.0, toyLight, wk); swR = mix(1.0, swR, wk); swSlip *= wk; }
   col *= toyLight;
   // ?matte=5: the swell's light (grey 0.5 as the photograph), its slipping grains (green), its box (blue)
   if (uMatte > 4.5 && uMatte < 5.5) { outColor = vec4(swR * 0.5, swSlip, inRidge ? 0.3 : 0.0, 1.0); return; }
@@ -1783,6 +1894,8 @@ void main() {
       float gr = vnoise(vec3(P / (gFpp * 1.3), floor(uT * 24.0)));
       float a = clamp(env * smoothstep(0.15, 0.9, pat) * mix(0.6, 1.4, gr) * 0.6 * uRidge.z * uRidgeDir.w, 0.0, 0.4);
       a *= layer == 0 ? 1.0 : smoothstep(0.82, 0.93, texture(uDist, uv).r / uRidgeZ.x);
+      // (the worm's body stands in front of it)
+      a *= 1.0 - wormLayer.a * behind;
       col = mix(col, VEIL * 1.16, a * fadeAll);
       if (a > 0.0) any = true;
     }
@@ -1807,6 +1920,7 @@ void main() {
   gFpp = uShown.x * FULL.x / uRes.x;
   vec2 P = uv * FULL;
   gP = P;
+  gAx = faceAx(); gAz = cross(gAx, uGN);
   oWorm = vec4(0.0);
   oAux = vec4(0.0);
 #ifdef DETAIL

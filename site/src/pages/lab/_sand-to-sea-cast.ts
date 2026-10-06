@@ -228,6 +228,11 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
   let shadeAt = -1;
   let want: 'walk' | 'watch' = 'walk';
   let flinched = false;
+  // the diving head is coming down on or beside him: under it he crouches and is taken; beside it he is thrown clear
+  // by the sand it throws up, lands, and is buried as it falls back (tt: seconds since the maw met the sand)
+  let dv: { mode: 'under' | 'thrown'; way: 1 | -1; tt: number; dx: number; dy: number; ang: number; bury: number; r: number } | null = null;
+  let dvStart = false;              // he has jumped at this dive's impact
+  const jfall = q.get('jfall')?.split(',').map(Number) ?? null;   // ?jfall=<way>,<f>[,<cower>]: he holds a falling pose (to look at them)
   let wormOver = false;             // the worm's column stands in front of him: he is redrawn every frame
   let held = false;                 // ?jp=rest:0 on a live scene: he stands and stays (to check he is still)
   // the worm is coming up under him: where its middle is (host px), its progress, and whether he has gone under
@@ -329,20 +334,20 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
     jx.setTransform(dpr, 0, 0, dpr, -jcAt[0] * dpr, -jcAt[1] * dpr);
     const ride = taken?.ride ?? null;
     if (ride && ride.k > 0) {
-      // riding the sand down: he is where the sunken surface under him is, tipping back as his feet go from under him
+      // riding the sand down: he is where the sunken surface under him is. The falling is drawn (the figure's fall
+      // poses); the canvas only lays him to the slope as it steepens under him, and over the lip at the end
       const rx = ride.x - rect.left, ry = ride.y - rect.top;
-      // (he loses his footing: over onto his back, head away from the middle, and slides feet first; about his hips,
-      // so he drops onto the sand and does not swing out over it)
       const sgn = ride.lip.cx - rect.left >= here.X - 1 ? 1 : -1;
-      // (he staggers while the dish is shallow, and goes over only once the slope under him is steep enough to take
-      // his feet: the funnel, not the dish)
       const over = sm(0.4, 0.72, ride.k);
-      const stagger = 0.14 * Math.sin(jt * 11) * sm(0.04, 0.2, ride.k) * (1 - over);
-      const ang = -sgn * (TAKEN.tip * over + 0.16 * Math.sin(jt * 9) * over * (1 - sm(0.7, 0.92, ride.k))) + stagger;
-      const hip = 0.5 * here.h * (1 - 0.75 * over);
-      jx.translate(rx, ry - hip);
+      const stagger = 0.05 * Math.sin(jt * 11) * sm(0.04, 0.2, ride.k) * (1 - over);
+      const ang = -sgn * (0.3 * sm(0.38, 0.62, ride.k) + 0.6 * sm(0.72, 0.95, ride.k)) + stagger;
+      jx.translate(rx, ry);
       jx.rotate(ang);
-      jx.translate(-here.X, -(here.Y - 0.5 * here.h));
+      jx.translate(-here.X, -here.Y);
+    } else if (dv && (dv.dx || dv.dy || dv.ang)) {
+      jx.translate(here.X + dv.dx, here.Y + dv.dy - 0.25 * here.h * Math.abs(Math.sin(dv.ang)));
+      jx.rotate(dv.ang);
+      jx.translate(-here.X, -here.Y);
     }
     fig.draw(jt);
     if (ride && ride.k > 0) {
@@ -391,19 +396,51 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
       if (any) jx.fill();
       jx.restore();
     }
-    // the worm standing nearer than he is hides what of him is behind its column
+    // the worm's shadow on him, and the sand in the air round him
     {
-      const ws = taken ? null : dunes.wormShape();
-      if (ws && ws.footY - rect.top > here.Y + 2) {
+      const fx = rect.left + here.X + (dv?.dx ?? 0), fy = rect.top + here.Y;
+      const sh = taken ? null : dunes.shadeOn(fx, fy);
+      const bury = dv?.bury ?? 0;
+      if ((sh && (sh.shadow > 0.02 || sh.dust > 0.02)) || bury > 0) {
+        jx.setTransform(1, 0, 0, 1, 0, 0);
+        jx.save();
+        jx.globalCompositeOperation = 'source-atop';
+        if (sh && sh.shadow > 0.02) { jx.fillStyle = `rgba(40,26,14,${(0.5 * sh.shadow).toFixed(3)})`; jx.fillRect(0, 0, jc.width, jc.height); }
+        const dust = Math.max(sh?.dust ?? 0, bury);
+        if (dust > 0.02) { jx.fillStyle = `rgba(${CAST.veil.join(',')},${Math.min(0.92, 0.62 * dust + 0.4 * bury).toFixed(3)})`; jx.fillRect(0, 0, jc.width, jc.height); }
+        jx.restore();
+      }
+      const op = bury > 0 ? (1 - bury * bury).toFixed(3) : '';
+      if (jc.style.opacity !== op) jc.style.opacity = op;
+    }
+    // the worm between us and him hides what of him is behind it: every part of it, sorted by depth against where he
+    // stands (its column, its head coming over, the arch of its dive, its tail)
+    {
+      const ws = taken ? null : dunes.wormShape(rect.left + here.X + (dv?.dx ?? 0), rect.top + here.Y);
+      if (ws) {
         jx.setTransform(dpr, 0, 0, dpr, -jcAt[0] * dpr, -jcAt[1] * dpr);
         jx.save();
         jx.globalCompositeOperation = 'destination-out';
         jx.filter = `blur(${(1.5 * dpr).toFixed(1)}px)`;
-        jx.lineCap = 'round'; jx.lineJoin = 'round';
-        jx.lineWidth = 2 * ws.r;
         jx.beginPath();
-        ws.pts.forEach((q, i) => { const x = q[0] - rect.left, y = q[1] - rect.top; if (i) jx.lineTo(x, y); else jx.moveTo(x, y); });
-        jx.stroke();
+        // (each run as discs at its points joined by quads: sound however the spine lies on screen, end-on included)
+        for (const run of ws.runs) {
+          for (let i = 0; i < run.length; i++) {
+            const x = run[i][0] - rect.left, y = run[i][1] - rect.top, r = run[i][2];
+            // (the first point of the run that begins at the maw has the head's ellipse instead)
+            if (!(i === 0 && ws.head && Math.abs(run[0][0] - ws.head.x) < 0.5 && Math.abs(run[0][1] - ws.head.y) < 0.5)) { jx.moveTo(x + r, y); jx.arc(x, y, r, 0, 2 * Math.PI); }
+            if (i + 1 < run.length) {
+              const x1 = run[i + 1][0] - rect.left, y1 = run[i + 1][1] - rect.top, r1 = run[i + 1][2];
+              const dl = Math.hypot(x1 - x, y1 - y);
+              if (dl > 0.5) {
+                const nx = -(y1 - y) / dl, ny = (x1 - x) / dl;
+                jx.moveTo(x + nx * r, y + ny * r); jx.lineTo(x1 + nx * r1, y1 + ny * r1); jx.lineTo(x1 - nx * r1, y1 - ny * r1); jx.lineTo(x - nx * r, y - ny * r); jx.closePath();
+              }
+            }
+          }
+        }
+        if (ws.head) { const h = ws.head, x = h.x - rect.left, y = h.y - rect.top; jx.moveTo(x + h.r * h.k * Math.cos(h.ang), y + h.r * h.k * Math.sin(h.ang)); jx.ellipse(x, y, h.r * h.k, h.r, h.ang, 0, 2 * Math.PI); }
+        jx.fill('nonzero');
         jx.restore();
         wormOver = true;
       } else wormOver = false;
@@ -430,7 +467,8 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
           const r = st.state === 'approach' ? null : dunes.rideDown(rect.left + here.X, rect.top + here.Y);
           taken.ride = r;
           const k = r ? r.k : 0;
-          if (k > 0.04 && taken.k <= 0.04) { fig.setState('clicked'); fig.flinch(); }
+          // (the sand going from under him: off balance as the dish forms, down as the funnel takes his feet, over as he goes in)
+          if (r && k > 0.02) fig.fall(r.lip.cx - rect.left >= here.X - 1 ? 1 : -1, sm(0.04, 0.3, k) + sm(0.36, 0.6, k) + sm(0.74, 0.93, k));
           taken.k = Math.max(taken.k, r?.gone || (st.state !== 'approach' && st.state !== 'sink') ? 1 : Math.min(k, 0.99));
         }
         if (taken.since > 1.2) fig.look(dirTo(taken.cx, taken.cy + 0.3 * here.h));
@@ -453,6 +491,47 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
       // round again from beyond the left edge (just beyond it: he is in sight within a second)
       const from = table.find((r) => r.X >= -0.12 * hMax) ?? table[0];
       offset = from.cm - xp;
+    }
+    if (jfall && !still) { jt += dt; place(lookup(xp + offset)); fig.fall(jfall[0] < 0 ? -1 : 1, jfall[1] ?? 0, jfall[2] ?? 0); onStage = true; drawJack(); return; }
+    // the head coming down in the dive: on him, he crouches under it and is taken; beside him, the sand it throws up
+    // throws him clear, he lands, and is buried as it falls back
+    if (!still) {
+      const ds = dunes.diveSpot();
+      if (ds && onStage && !dv && ds.layer === here.layer && ds.dive > ds.hit - 0.2 && ds.dive < ds.hit + 0.02) {
+        const hx = rect.left + here.X, hy = rect.top + here.Y;
+        const e = Math.hypot((hx - ds.x) / ds.r, (hy - ds.y) / ds.ry);
+        if (e < 2.4) dv = { mode: e < 1.15 ? 'under' : 'thrown', way: ds.x >= hx ? 1 : -1, tt: 0, dx: 0, dy: 0, ang: 0, bury: 0, r: ds.r };
+        // (further off, it only makes him jump: once, as the maw meets the sand)
+        else if (e < 5 && ds.dive >= ds.hit - 0.01 && !dvStart) { dvStart = true; fig.flinch(); }
+      }
+      if (!ds) dvStart = false;
+      if (dv) {
+        jt += dt;
+        const gone = () => {
+          taken = { cx: here.X, cy: here.Y, thumpAt: [here.X, here.Y], since: 9, k: 1, gone: true, healedFor: 0, ride: null };
+          onStage = false; jc.style.display = 'none'; jc.style.opacity = ''; drawn = false; fig!.look(null); dv = null;
+        };
+        const d = ds ? ds.dive : 1, hit = ds ? ds.hit : 0;
+        if (dv.tt === 0 && d < hit - 0.015) {
+          // it is coming down: he looks up at it and goes into a crouch, arms over his head
+          fig.fall(dv.way, 0, sm(hit - 0.2, hit - 0.08, d));
+          fig.look(null);
+          drawJack();
+          return;
+        }
+        if (dv.mode === 'under') { gone(); return; }
+        dv.tt += dt;
+        const tt = dv.tt, T1 = 0.62;
+        const a = Math.min(tt / T1, 1);
+        dv.dx = -dv.way * 0.8 * dv.r * (1 - (1 - a) * (1 - a));
+        dv.dy = -0.7 * here.h * 4 * a * (1 - a) + 0.18 * here.h * sm(1.0, 2.0, tt);
+        dv.ang = -dv.way * (1.1 * Math.sin(Math.PI * Math.min(1, tt / (T1 + 0.12))) + 0.12 * sm(T1, T1 + 0.2, tt));
+        fig.fall(dv.way, tt < T1 ? 3 * sm(0, 0.22, tt) : 3 - sm(T1 - 0.06, T1 + 0.22, tt), 1 - sm(0, 0.1, tt));
+        dv.bury = sm(1.0, 2.0, tt);
+        if (tt > 2.05) { gone(); return; }
+        drawJack();
+        return;
+      }
     }
     jt += dt;
     const pc = xp + offset;
@@ -603,6 +682,8 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
       build();
       if (fig && !free) { offset = cmAtU(u) - xp; if (still) drawn = false; }
     }
+    // (the host moves with the page: where it is now, for everything asked of the scene in client px)
+    rect = host.getBoundingClientRect();
     stepJack(dt);
     stepPaul(dt);
   });

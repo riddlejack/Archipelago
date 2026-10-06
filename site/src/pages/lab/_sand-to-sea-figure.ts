@@ -11,7 +11,7 @@
 // perfectly still), thump (freeze mid-step, look toward dir, tiptoe on), clicked (startle, shush you, carry
 // on). pin('walk', 0.42) holds a state at a phase for stills.
 
-import { type Mark, type Pose, type Skeleton, type State, CLICK_DUR, D, REST_IN, REST_OUT, T, THUMP_DUR, clickedPose, marksBetween, restWindowAt, solve, thumpPose, thumpRate, toRest, walkPose } from './_sand-to-sea-figure-rig';
+import { type Mark, type Pose, type Skeleton, type State, CLICK_DUR, D, REST_IN, REST_OUT, T, THUMP_DUR, clickedPose, fallPose, marksBetween, restWindowAt, solve, thumpPose, thumpRate, toRest, walkPose } from './_sand-to-sea-figure-rig';
 import { type Lag, type View, bounds, drawJack, groundToScreen } from './_sand-to-sea-figure-jack';
 import { type V3, add, at, mul, sub } from './_sand-to-sea-figure-ink';
 import { drawPaul, paulPose, type PaulState } from './_sand-to-sea-figure-paul';
@@ -27,7 +27,8 @@ type Seg =
   | { kind: 'rest'; t0: number; w0: number; base?: Pose }
   | { kind: 'unrest'; t0: number; w0: number }
   | { kind: 'thump'; t0: number; w0: number; dir: number }
-  | { kind: 'clicked'; t0: number; w0: number; back: 'walk' | 'rest' };
+  | { kind: 'clicked'; t0: number; w0: number; back: 'walk' | 'rest' }
+  | { kind: 'fall'; t0: number; w0: number; base: Pose; way: 1 | -1; samples: [number, number, number][] };
 
 function thumpW(u: number): number {
   // the walk clock's advance during a thump (integral of thumpRate)
@@ -167,6 +168,16 @@ export function mountFigure(target: HTMLCanvasElement | CanvasRenderingContext2D
       case 'clicked': {
         const base = s.back === 'rest' ? standOf(walkPose(s.w0)) : walkPose(s.w0);
         return { pose: clickedPose(base, u), w: s.w0 };
+      }
+      case 'fall': {
+        // (how far gone he is, as it was at that moment: the last samples given, joined)
+        const tt = s.t0 + u, sp = s.samples;
+        let f = sp.length ? sp[sp.length - 1][1] : 0, c = sp.length ? sp[sp.length - 1][2] : 0;
+        for (let i = sp.length - 1; i > 0; i--) {
+          if (sp[i - 1][0] <= tt) { const a = sp[i - 1], b = sp[i], k = Math.max(0, Math.min(1, (tt - a[0]) / Math.max(1e-4, b[0] - a[0]))); f = a[1] + (b[1] - a[1]) * k; c = a[2] + (b[2] - a[2]) * k; break; }
+          if (i === 1) { f = sp[0][1]; c = sp[0][2]; }
+        }
+        return { pose: fallPose(s.base, f, s.way, tt, c), w: s.w0 };
       }
     }
   }
@@ -314,6 +325,7 @@ export function mountFigure(target: HTMLCanvasElement | CanvasRenderingContext2D
       }
       if (s === 'walk') {
         wantRest = false;
+        if (seg.kind === 'fall') { setSeg({ kind: 'walk', t0: now, w0: seg.w0 }); prevSeg = null; return; }
         if (seg.kind === 'rest') setSeg({ kind: 'unrest', t0: now - REST_OUT * (1 - Math.min(1, u / REST_IN)), w0: seg.w0 });
         return;
       }
@@ -331,6 +343,23 @@ export function mountFigure(target: HTMLCanvasElement | CanvasRenderingContext2D
         const back = seg.kind === 'rest' ? 'rest' : 'walk';
         if (seg.kind === 'thump' && u < 2) return; // frozen with fright already
         setSeg({ kind: 'clicked', t0: now, w0: w, back });
+      }
+    },
+    /**
+     * The sand goes from under him (see fallPose): `way` +1 ahead of him, -1 behind; `f` 0 standing .. 1 off balance ..
+     * 2 down .. 3 going over, or 3 .. 4 crouched under something coming down. Called every frame with how far gone he
+     * is now; the first call starts it from whatever he was doing.
+     */
+    fall(way: 1 | -1, f: number, cower = 0) {
+      pinned = null;
+      if (seg.kind !== 'fall') {
+        const cur = evalSeg(seg, now - seg.t0);
+        setSeg({ kind: 'fall', t0: now, w0: cur.w, base: cur.pose, way, samples: [[now, 0, 0]] });
+      }
+      if (seg.kind === 'fall') {
+        seg.way = way;
+        seg.samples.push([now, f, cower]);
+        if (seg.samples.length > 40) seg.samples.shift();
       }
     },
     /** Hold a state at a phase (0..1 of its length) for stills: pin('walk', 0.42), pin('rest'). */
