@@ -1,42 +1,49 @@
 // The Holy Cities rail's place drawing (a pilot, October 5, 2026): while a city's sections are in view the rail shows,
-// where the sundial stands, a still ink drawing of the place the photographs were taken from, so that a title such as
-// "The Duomo, from the bell tower" is understood without a sentence. Jack asked for a small, static sketch at the left showing the holy place he stood in
-// (docs/ideation/2026-10-05-holy-cities-review-3.verbatim.md). _Place.astro renders each entry of PLACES as inline SVG
-// in the rail's inks; this file draws them (at build: the markup is plain SVG paths) and, in the browser, says which
-// one shows. One entry so far: Florence. Another place is another entry with its own sections and drawing.
+// at its foot, a still ink drawing of the place the photographs were taken from, so that a title such as "The Duomo,
+// from the bell tower" is understood without a sentence. Jack asked for a small, static sketch at the left showing the holy place he stood in; then, of the first sketch, that it be exact, true in shape and proportion
+// (docs/ideation/2026-10-05-holy-cities-review-3 and -4.verbatim.md). _Place.astro renders each entry of PLACES as
+// inline SVG in the rail's inks; this file draws them (at build: plain SVG paths) and, in the browser, says which one
+// shows. One entry so far: Florence. Another place is another entry with its own sections, source and drawing.
 //
-// FLORENCE: the cathedral seen from the south, in elevation (no perspective), west to the left, at true relative
-// heights and lengths. What is drawn, and from what:
-//   cited, through _duomo-model.ts (addresses in _duomo.ts's header): the bell tower 84.7 m tall and 14.45 m square;
-//     the dome springing at 55 m from a drum of 13 m, 54.8 m across its corners outside, its corners rising on an arc
-//     whose radius is three quarters of that span; the nave's axis (91.3°) and where the tower, the façade and the
-//     dome's axis stand, from the OpenStreetMap footprints (ways 43768260 and 251650632): the façade 108 m west of the
-//     dome's axis, the tower's west face in line with the façade and on its south side;
-//   cited here: the church 153 m long ("length 153 m (502 ft)", Wikipedia, "Florence Cathedral",
-//     https://en.wikipedia.org/wiki/Florence_Cathedral), so its east end stands 45 m east of the dome's axis, as the
-//     crossing's 90 m width ("width at the crossing 90 m", the same page) has it; the nave's vaults spring at 23 m and
-//     their extrados stands at about 45 m ("Altezza dell'imposta delle volte nella navata è di 23 metri, al sommo
-//     dell'estradosso delle volte di circa 45 metri", Italian Wikipedia, "Cattedrale di Santa Maria del Fiore",
-//     https://it.wikipedia.org/wiki/Cattedrale_di_Santa_Maria_del_Fiore): the roofline is drawn at 45 m, the vaults'
-//     springing as a fine line at 23 m;
-//   estimated (after the frames and common photographs, not measured): the lantern's parts (as _duomo-model.ts reads
-//     them off frame -004); the drum's round windows; the tower's storeys, its windows, its corner pilasters and the
-//     cornice of its terrace. Left out: the tribunes round the crossing, the façade's own height, every ornament.
-//   where Jack stood: the model's eye, on the east side of the tower's terrace, 1.7 m under its top; the hairline is
-//     the line from there to the lantern's gallery, ending where it meets the dome.
+// FLORENCE: the cathedral and Giotto's bell tower in elevation, traced from two measured plates. Every shape below is
+// a point read off a plate (in the plate's own pixels, as written in the lists) and carried into metres by the plate's
+// own scale bar; nothing is drawn from memory.
+//   The church: Bernardo Sansone Sgrilli (engraver), after the survey of Giovan Battista Nelli, "Alzata Esteriore del
+//     medesimo Tempio" (Fig. VI), in Sgrilli, Descrizione e studj dell'insigne fabbrica di S. Maria del Fiore, Florence,
+//     1733. Rijksmuseum, Amsterdam, RP-P-OB-39.195 (http://hdl.handle.net/10934/RM0001.COLLECT.65837), public domain
+//     (CC0); the scan: https://commons.wikimedia.org/wiki/File:Exterieur_van_de_Santa_Maria_del_Fiore_te_Florence_Alzata_Esteriore_del_medesimo_Tempio_(titel_op_object),_RP-P-OB-39.195.jpg
+//     (5430 by 4142 px). Coordinates below are in that scan scaled to 1600 px wide (×1600/5430). Its scale of 50
+//     Florentine braccia measures 31.70 px a metre on the scan (9.341 here; a braccio taken as 0.5836 m); its scale of
+//     120 Roman palms gives 32.08 (palmo 0.2234 m), 1.2% apart; the braccia, the survey's own unit, are used.
+//   The tower: the same work, "Piante, et Alzati Esteriore, et interiore del Campanile" (Fig. XVI), drawn by
+//     Vincenzo Ramponi, engraved by Sgrilli. Rijksmuseum RP-P-OB-39.205 (http://hdl.handle.net/10934/RM0001.COLLECT.65847),
+//     CC0; the scan: https://commons.wikimedia.org/wiki/File:Campanile_van_de_Santa_Maria_del_Fiore_te_Florence_Pianta,_et_Alzati_Esteriore,_et_interio_(titel_op_object),_RP-P-OB-39.205.jpg
+//     (3914 by 5418 px). Coordinates below are in that scan scaled to 1200 px wide; its scales of 30 braccia and 60
+//     palms agree at 17.31 px a metre there.
+//   Against the cited figures (_duomo.ts's header, Wikipedia): the church's length on the plate is 152.8 m (cited
+//     153); the dome's outline at its foot 52.0 m across (54.8 cited across the corners: a face-on view shows 50.6 of
+//     them, the plate's cornice a little more); the ball's top 111.9 m (the cross, 114.5 to 116.5 cited, is not on the
+//     plate and is not drawn); the dome springs from the gallery's top at 58.0 m (about 55 cited). The tower's plinth
+//     is 14.7 m wide (14.45 cited) and its body 13.2; its parapet stands 81.6 m up (84.7 cited, 3.7% more).
+//   What is not taken: the plate shows the north flank (the façade to the right); it is drawn mirrored, as the south
+//     side seen from the south, west to the left, because the church is symmetrical about the nave's axis in its
+//     outline, tribunes, drum and dome. The doors and windows of the flanks, which are not symmetrical, are left out,
+//     and so is all ornament. The tower plate's low roof and pole over the terrace are left out (the terrace is open
+//     today). The façade (built 1876 to 1887) is not on the 1733 plate; seen from the side it is the church's west end.
+//   Where they stand: the tower's plinth from 0.2 m west of the façade's line, on its south side and in front of it,
+//     after the OpenStreetMap footprints (ways 43768260 and 251650632). The mark: where Jack stood, the east side of the
+//     tower's terrace, 1.7 m under its parapet's top (_duomo-model.ts's eye); the dotted line runs from there toward
+//     the lantern's gallery and stops at the dome.
 //
 // Which shows (mountPlaces): the place whose sections hold the photograph the room marks as in view (`data-active`);
 // with none in view, the section across the middle of the window. The room's root then carries data-hc-place, and CSS
-// (_Place.astro) swaps the drawing for the dial in the same box. No scroll handler, no layout read in a frame.
+// (_Place.astro) shows the drawing. No scroll handler, no layout read in a frame.
 
 const f = (n: number) => n.toFixed(2);
 
-/** The drawing's box, the sundial dial's own (_sundial.ts GEO: 216 by 230), so the two swap with nothing moving. */
-export const VIEW = { W: 216, H: 230 } as const;
-
 export interface PlaceLabel {
   text: string;
-  /** where its left edge and its baseline stand, in the drawing's units */
+  /** where its left edge and its baseline stand, as shares of the drawing's box */
   x: number;
   y: number;
 }
@@ -46,140 +53,176 @@ export interface Place {
   sections: string[];
   /** for a screen reader */
   label: string;
+  /** the SVG's viewBox: x, y, width, height (metres; y down from the top of the box, the ground at 0) */
+  view: [number, number, number, number];
   svg: string;
   labels: PlaceLabel[];
 }
 
-// --- Florence -----------------------------------------------------------------------------------------------------------
+type Pt = [number, number];
 
-/** Cited (see the header): metres. */
-const TOWER_H = 84.7;
-const TOWER_W = 14.45;
-const R0 = 54.8 / 2;
-const SPRING = 55;
-const DRUM_FOOT = SPRING - 13;
-const ARC_R = 0.75 * 54.8;
-const ARC_OFF = ARC_R - R0;
-const FACADE = -108.2; // m east of the dome's axis
-const EAST_END = FACADE + 153;
-const NAVE_TOP = 45;
-const VAULT_SPRING = 23;
-/** The model's (estimated) lantern: the platform where the corner arc has come in to 7.4 m, and its parts above it. */
-const PLATFORM_R = 7.4;
-const TOP_T = Math.acos((PLATFORM_R + ARC_OFF) / ARC_R);
-const PLATFORM = SPRING + ARC_R * Math.sin(TOP_T);
-const EYE = { x: -93.8, z: TOWER_H - 1.7 };
-const C8 = Math.cos((22.5 * Math.PI) / 180);
+// --- Florence: the plates' points ------------------------------------------------------------------------------------
+
+/** The church plate (Fig. VI, 1600 px wide): its ground line, the façade's line, px a metre. */
+const E0 = { ground: 1113, west: 1493, k: 9.341 };
+/** The tower plate (Fig. XVI, 1200 px wide): the plinth's foot and its west edge, px a metre; where the plinth's
+ *  west edge stands east of the façade's line (m). */
+const T0 = { ground: 1572, west: 135, k: 17.31, at: -0.2 };
+
+/** Church plate px to metres, mirrored (the plate's north flank drawn as the south): x east of the façade, z up. */
+export const E = ([x, y]: Pt): Pt => [(E0.west - x) / E0.k, (E0.ground - y) / E0.k];
+/** Tower plate px to metres. */
+export const T = ([x, y]: Pt): Pt => [T0.at + (x - T0.west) / T0.k, (T0.ground - y) / T0.k];
+
+/** Everything traced, in plate px, by plate: closed shapes and open lines, and circles/ellipses [cx, cy, rx, ry]. */
+export const FLORENCE_TRACE = {
+  church: {
+    // the outline: up the east end's chapels and roofs, over the east tribune's half-dome, up the drum's corner, round
+    // the gallery under the dome, down the drum's west corner to the nave's roof, along it, down the west end
+    mass: [[66, 1113], [66, 918], [85, 917], [115, 881], [116, 837], [125, 830], [140, 826], [147, 799], [153, 787], [164, 771], [170, 763], [185, 750], [199, 741], [215, 735], [232, 730], [246, 727], [248, 727], [248, 590], [245, 590], [253, 571], [748, 571], [757, 590], [752, 590], [752, 680], [1493, 680], [1493, 1113]] as Pt[],
+    dome: [[430, 284], [421, 290], [408, 300], [393, 312], [379, 325], [364, 340], [350, 356], [337, 372], [324, 390], [311, 410], [301, 430], [291, 450], [284, 470], [277, 490], [271, 510], [267, 530], [264, 550], [263, 562], [258, 571], [741, 571], [738, 562], [736, 550], [733, 530], [728, 510], [725, 490], [718, 470], [708, 450], [700, 430], [690, 410], [677, 390], [664, 372], [651, 356], [638, 340], [623, 325], [609, 312], [594, 300], [581, 290], [572, 284]] as Pt[],
+    lantern: [[435, 282], [442, 276], [442, 270], [449, 262], [449, 242], [459, 236], [464, 228], [470, 215], [470, 196], [463, 186], [472, 175], [472, 158], [480, 152], [484, 140], [489, 125], [494, 110], [498, 98], [510, 98], [513, 110], [518, 125], [523, 140], [526, 152], [534, 158], [534, 175], [542, 186], [535, 196], [535, 215], [541, 228], [545, 236], [557, 242], [556, 262], [563, 270], [563, 276], [567, 282]] as Pt[],
+    ball: [503, 75.5, 9.5, 9.5],
+    // the central (north, drawn south) tribune's half-dome and its middle edge; the two small exedrae and their drums
+    halfDome: [[400, 827], [407, 800], [423, 773], [446, 750], [473, 736], [496, 732], [523, 736], [550, 755], [573, 782], [586, 805], [591, 827]] as Pt[],
+    exedrae: [
+      [[268, 775], [314, 736], [364, 775]],
+      [[632, 775], [682, 735], [736, 775]],
+    ] as Pt[][],
+    lines: [
+      // the dome's two ribs facing the eye, from the lantern's gallery to the dome's foot
+      [[471, 291], [439.5, 395], [422.5, 478], [407, 562], [406, 571]],
+      [[531, 291], [567.5, 395], [587, 478], [601, 562], [602, 571]],
+      // the lantern's tiers: its gallery, the volutes' top, the cornices, the top of its upper storey; the ball's stem
+      [[442, 270], [563, 270]],
+      [[449, 242], [557, 242]],
+      [[470, 196], [535, 196]],
+      [[463, 186], [542, 186]],
+      [[472, 158], [534, 158]],
+      [[503, 98], [503, 85]],
+      // the drum: its cornice and its lower band; the edges of the face toward the eye
+      [[248, 610], [752, 610]],
+      [[248, 722], [752, 722]],
+      [[397, 610], [397, 722]],
+      [[591, 610], [591, 722]],
+      // the central half-dome's middle edge; the exedrae's drums
+      [[497, 732], [497, 827]],
+      [[272, 775], [272, 827]],
+      [[358, 775], [358, 827]],
+      [[636, 775], [636, 827]],
+      [[730, 775], [730, 827]],
+      // the gallery that runs round the church (C), top and foot
+      [[125, 830], [1493, 830]],
+      [[125, 850], [1493, 850]],
+      // the tribunes' chapels' cornice
+      [[66, 916], [752, 916]],
+      // the nave: its roof's edge, the clerestory's cornice, the aisle's cornice, the plinth's band; the bays
+      [[752, 697], [1493, 697]],
+      [[752, 713], [1493, 713]],
+      [[752, 730], [1493, 730]],
+      [[752, 893], [1493, 893]],
+      [[66, 1052], [1493, 1052]],
+      [[910, 713], [910, 1113]],
+      [[1095, 713], [1095, 1113]],
+      [[1285, 713], [1285, 1113]],
+    ] as Pt[][],
+    rounds: [
+      [501, 676, 39, 39], [501, 676, 28, 28], [329, 677, 26, 37.5], [673, 676, 26, 37.5],
+      [831, 785, 25, 25], [1015, 785, 25, 25], [1200, 785, 25, 25], [1380, 785, 25, 25],
+    ],
+  },
+  tower: {
+    plinth: [[135, 1572], [135, 1545], [390, 1545], [390, 1572]] as Pt[],
+    body: [[148, 1545], [148, 215], [377, 215], [377, 1545]] as Pt[],
+    crown: [[142, 215], [142, 160], [385, 160], [385, 215]] as Pt[],
+    lines: [
+      [[142, 195], [385, 195]], // the corbels under the parapet
+      [[168, 215], [168, 1545]], // the corner pilasters' inner edges
+      [[358, 215], [358, 1545]],
+      ...[590, 845, 1060, 1205, 1338, 1445].map((y) => [[148, y], [377, y]]), // the string courses between the storeys
+      [[200, 330], [266, 250], [332, 330]], // the gable over the great window
+    ] as Pt[][],
+    // openings: [left, right, bottom, top of the arch] (round-headed)
+    openings: [
+      [232, 300, 545, 335],
+      [222, 264, 790, 655],
+      [268, 310, 790, 655],
+      [219, 261, 1030, 895],
+      [269, 311, 1030, 895],
+    ],
+  },
+};
 
 function florence(): Place {
-  const { W } = VIEW;
-  // the scale: the church's length and the tower across the box, a little margin either side; the ground near the foot
-  const west = FACADE - 2, east = EAST_END + 2;
-  const k = (W - 12) / (east - west);
-  const GROUND = 222;
-  const X = (x: number) => 6 + (x - west) * k;
-  const Y = (z: number) => GROUND - z * k;
-  const P = (x: number, z: number) => `${f(X(x))} ${f(Y(z))}`;
-  const poly = (pts: [number, number][], close = true) => `M${pts.map(([x, z]) => P(x, z)).join('L')}${close ? 'Z' : ''}`;
-  const rect = (x0: number, z0: number, x1: number, z1: number) => poly([[x0, z0], [x1, z0], [x1, z1], [x0, z1]]);
-
-  // the dome's corner arc: radius from the axis and height, for t from the springing (0) to the platform (TOP_T)
-  const arc = (t: number) => ({ r: ARC_R * Math.cos(t) - ARC_OFF, z: SPRING + ARC_R * Math.sin(t) });
-  const N = 40;
-  const side: [number, number][] = [];
-  for (let i = 0; i <= N; i++) {
-    const a = arc((i / N) * TOP_T);
-    side.push([-a.r * C8, a.z]);
-  }
-  const dome = poly([...side, ...[...side].reverse().map(([x, z]) => [-x, z] as [number, number])]);
-  // the two corners facing south, seen between the outline's: at 247.5° and 292.5° from the axis
-  const rib = (sgn: number) => poly(side.map(([x, z]) => [(sgn * x * Math.cos((67.5 * Math.PI) / 180)) / C8, z] as [number, number]), false);
-  // the drum, its faces' edges and round windows
-  const drum = rect(-R0 * C8, DRUM_FOOT, R0 * C8, SPRING);
-  const fe = R0 * Math.cos((67.5 * Math.PI) / 180);
-  const drumEdges = `M${P(-fe, DRUM_FOOT)}L${P(-fe, SPRING)}M${P(fe, DRUM_FOOT)}L${P(fe, SPRING)}`;
-  const oz = DRUM_FOOT + 6.5, or = 2.3 * k;
-  const ocul = [
-    `<ellipse cx="${f(X(0))}" cy="${f(Y(oz))}" rx="${f(or)}" ry="${f(or)}"/>`,
-    `<ellipse cx="${f(X(-R0 * C8 * Math.SQRT1_2))}" cy="${f(Y(oz))}" rx="${f(or * Math.SQRT1_2)}" ry="${f(or)}"/>`,
-    `<ellipse cx="${f(X(R0 * C8 * Math.SQRT1_2))}" cy="${f(Y(oz))}" rx="${f(or * Math.SQRT1_2)}" ry="${f(or)}"/>`,
-  ].join('');
-  // the lantern (the model's parts, metres above the platform)
-  const L = (h: number) => PLATFORM + h;
-  const lantern = [
-    rect(-PLATFORM_R * C8, L(-0.6), PLATFORM_R * C8, L(0)), // the gallery's floor
-    rect(-3.9, L(0), 3.9, L(9.9)), // the core
-    // the buttresses, each a scroll from the gallery up to the core
-    `M${P(-6.55, L(0))}L${P(-6.55, L(2.2))}Q${P(-6.4, L(6.6))} ${P(-3.9, L(8.55))}`,
-    `M${P(6.55, L(0))}L${P(6.55, L(2.2))}Q${P(6.4, L(6.6))} ${P(3.9, L(8.55))}`,
-    rect(-4.8, L(9.9), 4.8, L(10.9)), // the cornice
-    rect(-3.95, L(10.9), 3.95, L(13.2)), // the attic
-    poly([[-3.2, L(13.2)], [0, L(19.7)], [3.2, L(13.2)]]), // the cone
-  ].join('');
-  const lanternWin = `M${P(-1.1, L(1.7))}L${P(-1.1, L(6.75))}Q${P(0, L(8.2))} ${P(1.1, L(6.75))}L${P(1.1, L(1.7))}`;
-  const ball = `<circle cx="${f(X(0))}" cy="${f(Y(L(21.5)))}" r="${f(1.19 * k)}"/>`;
-  const cross = `M${P(0, L(20.3))}L${P(0, L(24.7))}M${P(-0.9, L(23.85))}L${P(0.9, L(23.85))}`;
-  // the nave and the east end: one long mass to the roofline, behind the tower
-  const tx0 = FACADE, tx1 = FACADE + TOWER_W;
-  const nave = rect(tx1, 0, EAST_END, NAVE_TOP);
-  const naveLine = `M${P(tx1, VAULT_SPRING)}L${P(EAST_END, VAULT_SPRING)}`;
-  // the tower, in front: its storeys (estimated), corner pilasters, windows, the terrace's cornice standing out a little
-  const tower = rect(tx0, 0, tx1, TOWER_H - 2.6);
-  const cornice = rect(tx0 - 0.8, TOWER_H - 2.6, tx1 + 0.8, TOWER_H);
-  const storeys = [16.5, 31, 45.5, 61].map((z) => `M${P(tx0, z)}L${P(tx1, z)}`).join('');
-  const pil = 1.5;
-  const pilasters = `M${P(tx0 + pil, 0)}L${P(tx0 + pil, TOWER_H - 2.6)}M${P(tx1 - pil, 0)}L${P(tx1 - pil, TOWER_H - 2.6)}`;
-  const lancet = (cx: number, z0: number, z1: number, w: number) => `M${P(cx - w / 2, z0)}L${P(cx - w / 2, z1 - w * 0.6)}Q${P(cx - w / 2, z1)} ${P(cx, z1)}Q${P(cx + w / 2, z1)} ${P(cx + w / 2, z1 - w * 0.6)}L${P(cx + w / 2, z0)}Z`;
-  const mid = (tx0 + tx1) / 2;
-  const windows = [
-    lancet(mid - 2.2, 34.5, 42.5, 2.6),
-    lancet(mid + 2.2, 34.5, 42.5, 2.6),
-    lancet(mid - 2.2, 49, 57.5, 2.6),
-    lancet(mid + 2.2, 49, 57.5, 2.6),
-    lancet(mid, 64.5, 78.5, 6.4),
-  ].join('');
-  // the sightline: from the eye toward the lantern's gallery, ending where it meets the dome's outline
-  const target = { x: -PLATFORM_R * C8, z: PLATFORM };
-  let end = target;
-  for (let i = 0; i <= 400; i++) {
-    const u = i / 400;
-    const x = EYE.x + (target.x - EYE.x) * u, z = EYE.z + (target.z - EYE.z) * u;
-    if (z < SPRING) continue;
-    const t = Math.asin(Math.min(1, (z - SPRING) / ARC_R));
-    if (x >= -arc(t).r * C8) {
-      end = { x, z };
-      break;
+  const P = ([x, z]: Pt) => `${f(x)} ${f(-z)}`;
+  const path = (pts: Pt[], map: (p: Pt) => Pt, close: boolean) => `M${pts.map((p) => P(map(p))).join('L')}${close ? 'Z' : ''}`;
+  const ell = ([cx, cy, rx, ry]: number[], map: (p: Pt) => Pt, k: number) => {
+    const [x, z] = map([cx, cy]);
+    return `<ellipse cx="${f(x)}" cy="${f(-z)}" rx="${f(rx / k)}" ry="${f(ry / k)}"/>`;
+  };
+  const arch = ([l, r, b, t]: number[]) => {
+    // a round-headed opening: its sides up to where the half circle springs, the half circle over it
+    const rad = (r - l) / 2, spring = t + rad;
+    const [x0, z0] = T([l, b]), [x1] = T([r, b]), [, zs] = T([l, spring]);
+    const rm = rad / T0.k;
+    return `M${f(x0)} ${f(-z0)}V${f(-zs)}A${f(rm)} ${f(rm)} 0 0 1 ${f(x1)} ${f(-zs)}V${f(-z0)}`;
+  };
+  const C = FLORENCE_TRACE.church, Tw = FLORENCE_TRACE.tower;
+  // the mark and the sightline
+  const [towerEast] = T([377, 0]);
+  const [, parapet] = T([0, 160]);
+  const eye: Pt = [towerEast, parapet - 1.7];
+  const domeW = C.dome.filter(([x]) => x > 501).map((p) => E(p)); // the dome's west outline, drawn on the left
+  const target = E([567, 282]); // the lantern's gallery, its west end
+  let end: Pt = target;
+  for (let i = 1; i <= 600; i++) {
+    const u = i / 600;
+    const x = eye[0] + (target[0] - eye[0]) * u, z = eye[1] + (target[1] - eye[1]) * u;
+    // the outline's x at this height (it rises to the east): inside the dome once past it
+    for (let j = 0; j + 1 < domeW.length; j++) {
+      const [xa, za] = domeW[j], [xb, zb] = domeW[j + 1];
+      if ((z - za) * (z - zb) <= 0 && za !== zb) {
+        const xo = xa + ((xb - xa) * (z - za)) / (zb - za);
+        if (x >= xo) end = [x, z];
+        break;
+      }
     }
+    if (end !== target) break;
   }
-  const sight = `M${P(EYE.x + 1.4, EYE.z + 0.15)}L${P(end.x - 0.6, end.z - 0.05)}`;
-  const ground = `M${P(west + 0.5, 0)}L${P(east - 0.5, 0)}`;
+  const sight = `M${P([eye[0] + 1.6, eye[1] + 0.12])}L${P([end[0] - 0.8, end[1] - 0.06])}`;
 
+  const view: [number, number, number, number] = [-3, -115, 159, 117];
+  // the tower stands in front of the church's west end: the church is masked out behind its silhouette
+  const towerShape = `${path(Tw.plinth, T, true)}${path(Tw.body, T, true)}${path(Tw.crown, T, true)}`;
   const svg = [
-    `<path class="hc-place__ground" d="${ground}"/>`,
-    `<path class="hc-place__mass" d="${nave}"/>`,
-    `<path class="hc-place__fine" d="${naveLine}"/>`,
-    `<path class="hc-place__mass" d="${drum}"/>`,
-    `<path class="hc-place__fine" d="${drumEdges}"/>`,
-    `<g class="hc-place__fine">${ocul}</g>`,
-    `<path class="hc-place__dome" d="${dome}"/>`,
-    `<path class="hc-place__fine" d="${rib(-1)}${rib(1)}"/>`,
-    `<path class="hc-place__mass" d="${lantern}"/>`,
-    `<path class="hc-place__fine" d="${lanternWin}"/>`,
-    `<g class="hc-place__line">${ball}</g>`,
-    `<path class="hc-place__line" d="${cross}"/>`,
-    `<path class="hc-place__tower" d="${tower}"/>`,
-    `<path class="hc-place__fine" d="${storeys}${pilasters}"/>`,
-    `<path class="hc-place__fine" d="${windows}"/>`,
-    `<path class="hc-place__tower" d="${cornice}"/>`,
+    `<defs><mask id="hc-place-florence-tower" maskUnits="userSpaceOnUse" x="${view[0]}" y="${view[1]}" width="${view[2]}" height="${view[3]}"><rect x="${view[0]}" y="${view[1]}" width="${view[2]}" height="${view[3]}" fill="#fff"/><path d="${towerShape}" fill="#000"/></mask></defs>`,
+    `<path class="hc-place__ground" d="M-2.5 0H155.5"/>`,
+    `<g mask="url(#hc-place-florence-tower)">`,
+    `<path class="hc-place__mass" d="${path(C.mass, E, true)}"/>`,
+    `<path class="hc-place__fine" d="${C.lines.map((l) => path(l, E, false)).join('')}"/>`,
+    `<g class="hc-place__fine">${C.rounds.map((r) => ell(r, E, E0.k)).join('')}</g>`,
+    `<path class="hc-place__line" d="${path(C.halfDome, E, false)}${C.exedrae.map((x) => path(x, E, false)).join('')}"/>`,
+    `<path class="hc-place__dome" d="${path(C.dome, E, true)}"/>`,
+    `<path class="hc-place__fine" d="${C.lines.slice(0, 2).map((l) => path(l, E, false)).join('')}"/>`,
+    `<path class="hc-place__mass" d="${path(C.lantern, E, true)}"/>`,
+    `<path class="hc-place__fine" d="${C.lines.slice(2, 8).map((l) => path(l, E, false)).join('')}"/>`,
+    `<g class="hc-place__line">${ell(C.ball, E, E0.k)}</g>`,
+    `</g>`,
+    `<path class="hc-place__tower" d="${path(Tw.plinth, T, true)}${path(Tw.body, T, true)}"/>`,
+    `<path class="hc-place__tower" d="${path(Tw.crown, T, true)}"/>`,
+    `<path class="hc-place__fine" d="${Tw.lines.map((l) => path(l, T, false)).join('')}${Tw.openings.map(arch).join('')}"/>`,
     `<path class="hc-place__sight" d="${sight}"/>`,
-    `<circle class="hc-place__mark" cx="${f(X(EYE.x))}" cy="${f(Y(EYE.z))}" r="3.6"/>`,
+    `<circle class="hc-place__mark" cx="${f(eye[0])}" cy="${f(-eye[1])}" r="2.1"/>`,
   ].join('');
+  const share = ([x, z]: Pt): [number, number] => [(x - view[0]) / view[2], (-z - view[1]) / view[3]];
+  const [lx, ly] = share([T([142, 0])[0], parapet + 5.5]);
   return {
     id: 'florence',
     sections: ['florence', 'florence-street'],
-    label: 'Florence cathedral from the south: the nave, the dome and its lantern, and the bell tower beside the façade, with a mark on the tower’s top terrace where the photographs of the dome were taken',
+    label: 'Florence cathedral and its bell tower from the south, after the measured plates of 1733: the nave, the tribunes, the drum and the dome with its lantern, and the bell tower in front of the west end, with a mark on the tower’s terrace where the photographs of the dome were taken',
+    view,
     svg,
-    labels: [{ text: 'Where I stood', x: X(tx0 - 0.8), y: Y(TOWER_H) - 9 }],
+    labels: [{ text: 'Where I stood', x: lx, y: ly }],
   };
 }
 
@@ -190,7 +233,8 @@ export const PLACES: Place[] = [florence()];
 /**
  * Sets `data-hc-place` on the room's root to the place whose sections are in view (else removes it). In view: the
  * section holding the photograph the room marks as active; with none, the section across the middle of the window
- * (an IntersectionObserver on a band 1% of the window high there; the lower one where two meet it). Desk only: on a phone the rail is not pinned and no drawing shows.
+ * (an IntersectionObserver on a band 1% of the window high there; the lower one where two meet it). Desk only: on a
+ * phone the rail is not pinned and no drawing shows. `?place=<id>` pins one.
  */
 export function mountPlaces(root: HTMLElement): () => void {
   const bySection = new Map<string, string>();

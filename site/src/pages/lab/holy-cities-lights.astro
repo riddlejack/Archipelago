@@ -59,8 +59,8 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
 
         <div class="passage" data-passage style={`height:${PASSAGE_SCREENS * 100}vh`}>
           <div class="hl-title" data-announce data-title style="--pt-k:0; visibility:hidden">
-            <p class="hl-title__kicker">7 to 9 February 2025 · Jerusalem</p>
             <h2 class="hl-title__heading">Church of the Holy Sepulchre</h2>
+            <p class="hl-title__kicker">7 to 9 February 2025 · Jerusalem</p>
             <p class="hl-title__line">Click the dark to light a candle.</p>
           </div>
         </div>
@@ -129,7 +129,7 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
         return [{ left: r.left, top: r.top, right: r.right, bottom: r.bottom }];
       };
       const docTop = (el: Element) => el.getBoundingClientRect().top + scrollY;
-      const opening = mountCandles(track, { kind: 'opening', title, text: () => rect(title), feedGovernor: true });
+      const opening = mountCandles(track, { kind: 'opening', title, text: () => (title.style.visibility !== 'hidden' ? rect(title) : []), shade: () => [], feedGovernor: true });
       const end = mountCandles(ending, { kind: 'ending', text: () => rect(link), litFrom: () => docTop(ending) });
       const docRect = (el: Element): CandleRect => {
         const r = el.getBoundingClientRect();
@@ -236,33 +236,33 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
   .passage {
     position: relative;
   }
-  /* The title stands in the picture's dark and goes up with it, as the room's does. */
+  /* The title as the room's: at the rail title's size and height, pinned there while the scene is behind it; a click
+     in the scene puts it away. */
   .hl-title {
-    position: absolute;
-    top: 35vh;
-    left: 0;
-    right: 0;
+    position: sticky;
+    top: 36px;
     z-index: 1;
-    margin: 0 24px;
+    width: max-content;
+    margin: calc(15vh + 36px) 24px 0;
     color: #f3efe6;
     opacity: var(--pt-k, 1);
     pointer-events: none;
   }
   .hl-title__kicker {
-    margin: 0 0 14px;
-    font: 600 13px/1.3 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    margin: 0 0 4px;
+    font: 600 12px/1.3 ui-sans-serif, system-ui, -apple-system, sans-serif;
     letter-spacing: 0.16em;
     text-transform: uppercase;
   }
   .hl-title__heading {
-    margin: 0 0 18px;
-    font: 400 clamp(40px, 4.6vw, 88px) / 1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    margin: 0 0 10px;
+    font: 400 44px / 1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
     letter-spacing: -0.01em;
   }
   .hl-title__line {
     margin: 0;
     max-width: 34em;
-    font: 400 clamp(18px, 1.15vw, 20px) / 1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 16px / 1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   }
   #ending {
     padding-top: 70vh;
@@ -319,8 +319,8 @@ const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
       padding: 0;
     }
     .hl-title {
-      top: 21vh;
-      margin: 0 16px;
+      top: 6vh;
+      margin: 21vh 16px 0;
     }
     .next {
       left: 10px;

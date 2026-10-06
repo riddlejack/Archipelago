@@ -16,6 +16,10 @@
 // above PEAK opacity), both dimmer with depth. Reduced motion and the governor's tier 4: still, no flicker, no bob. Idle off
 // screen (the animations are paused).
 //
+// A click on open black (Jack, October 5, 2026) lights one more there, a near-to-middle one kindling over a second;
+// it stays for the visit, not stored. A click on a photograph, in the rail's column or within CLEAR of a photograph
+// does nothing.
+//
 // FLOAT_LIGHTS is the one knob: 0 takes them away, 0.5 thins them to half, 1 is as built.
 
 import { governor } from '../../../components/room/governor';
@@ -202,33 +206,64 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
   let lights: Light[] = [];
   let layerTop = 0; // document px
   let signature = '';
+  // the layer's state for free(): its width and height, the photographs, the rail's right edge
+  let LW = 0;
+  let LH = 0;
+  let photos: FloatRect[] = [];
+  let railR = 0;
+  /** Is a light's box (x, y as laid: its top y - 0.3 h) open black: inside the layer, CLEAR from every photograph, off the rail's edge? */
+  const free = (x: number, y: number, w: number, h: number) => {
+    if (x - w / 2 < EDGE || x + w / 2 > LW - EDGE || y - h * 0.3 - 4 < 0 || y + h * 0.7 + 4 > LH) return false;
+    const dy = y + layerTop;
+    for (const p of photos) if (x + w / 2 > p.left - CLEAR && x - w / 2 < p.right + CLEAR && dy + h * 0.7 + 4 > p.top - CLEAR && dy - h * 0.3 - 4 < p.bottom + CLEAR) return false;
+    if (railR > 0 && x + w / 2 > railR - 30 && x - w / 2 < railR + 30) return false;
+    return true;
+  };
+  /** One light at (x, y) in the layer, at `depth` (0 near, 1 far): its size, brightness, bob and flicker. */
+  function addLight(x: number, y: number, depth: number, R: () => number, kindle = false): Light {
+    const h = 22 + 128 * Math.pow(1 - depth, 1.3); // the sprite's height, px: the near ones' candle and halo show 60 to 110 px of it, the far ones a glow and a dot
+    const w = h * SPRITE_AR;
+    const el = document.createElement('i');
+    const a = PEAK * (0.4 + 0.6 * Math.pow(1 - depth, 1.2));
+    el.style.cssText =
+      `left:${(x - w / 2).toFixed(1)}px;top:${(y - h * 0.3).toFixed(1)}px;width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;opacity:${kindle ? 0 : a.toFixed(3)};` +
+      `--bob:${(0.8 + 2.6 * (1 - depth)).toFixed(2)}px;--bob-t:${(3.8 + 4 * R()).toFixed(2)}s;--bob-d:${(-8 * R()).toFixed(2)}s`;
+    const b = document.createElement('b');
+    b.style.cssText = `--fl-t:${(1.3 + 1.6 * R()).toFixed(2)}s;--fl-d:${(-3 * R()).toFixed(2)}s`;
+    el.appendChild(b);
+    layer.appendChild(el);
+    if (kindle) {
+      // it kindles: up from nothing over a second
+      el.getBoundingClientRect();
+      el.style.transition = 'opacity 1s ease-out';
+      el.style.opacity = a.toFixed(3);
+    }
+    const l: Light = { el, x, y, w, h, inRail: railR > 0 && x < railR, a, shown: 1 };
+    lights.push(l);
+    return l;
+  }
+  // the visitor's: where they were lit (document px) and at what depth; kept for the visit, laid again with the rest
+  const lit: { x: number; yDoc: number; depth: number }[] = [];
 
   function layout() {
     const hr = o.host.getBoundingClientRect();
     const hostTop = hr.top + window.scrollY;
     const W = document.documentElement.clientWidth;
     const reg = o.region();
-    const photos = o.photos();
-    const railR = o.railRight();
+    photos = o.photos();
+    railR = o.railRight();
     const sig = [W, Math.round(reg.top), Math.round(reg.bottom), Math.round(hr.left), ...photos.map((p) => `${Math.round(p.left)},${Math.round(p.top)},${Math.round(p.right)},${Math.round(p.bottom)}`)].join('|');
     if (sig === signature) return;
     signature = sig;
     layerTop = reg.top;
     const H = Math.max(0, reg.bottom - reg.top);
+    LW = W;
+    LH = H;
     layer.style.cssText = `left:${-hr.left}px;top:${reg.top - hostTop}px;width:${W}px;height:${H}px`;
     layer.replaceChildren();
     lights = [];
     // the open black: a point is open if a light's box round it stays CLEAR from every photograph
     const R = rng(7346 + W);
-    // (the box round a light: its sprite, and the bob above and below)
-    const free = (x: number, y: number, w: number, h: number) => {
-      if (x - w / 2 < EDGE || x + w / 2 > W - EDGE || y - h * 0.3 - 4 < 0 || y + h * 0.7 + 4 > H) return false;
-      const dy = y + layerTop;
-      for (const p of photos) if (x + w / 2 > p.left - CLEAR && x - w / 2 < p.right + CLEAR && dy + h * 0.7 + 4 > p.top - CLEAR && dy - h * 0.3 - 4 < p.bottom + CLEAR) return false;
-      // nor astride the rail's edge
-      if (railR > 0 && x + w / 2 > railR - 30 && x - w / 2 < railR + 30) return false;
-      return true;
-    };
     // how much of the region is open: sampled
     let open = 0;
     const S = 4000;
@@ -247,16 +282,12 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
       for (const q of placed) if (Math.hypot(q.x - x, (q.y - y) * 0.8) < 60 + 0.6 * (q.h + h)) { near = true; break; }
       if (near) continue;
       placed.push({ x, y, h });
-      const el = document.createElement('i');
-      const a = PEAK * (0.4 + 0.6 * Math.pow(1 - depth, 1.2));
-      el.style.cssText =
-        `left:${(x - w / 2).toFixed(1)}px;top:${(y - h * 0.3).toFixed(1)}px;width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;opacity:${a.toFixed(3)};` +
-        `--bob:${(0.8 + 2.6 * (1 - depth)).toFixed(2)}px;--bob-t:${(3.8 + 4 * R()).toFixed(2)}s;--bob-d:${(-8 * R()).toFixed(2)}s`;
-      const b = document.createElement('b');
-      b.style.cssText = `--fl-t:${(1.3 + 1.6 * R()).toFixed(2)}s;--fl-d:${(-3 * R()).toFixed(2)}s`;
-      el.appendChild(b);
-      layer.appendChild(el);
-      lights.push({ el, x, y, w, h, inRail: railR > 0 && x < railR, a, shown: 1 });
+      addLight(x, y, depth, R);
+    }
+    for (const c of lit) {
+      const h = 22 + 128 * Math.pow(1 - c.depth, 1.3);
+      const y = c.yDoc - layerTop;
+      if (free(c.x, y, h * SPRITE_AR, h)) addLight(c.x, y, c.depth, R);
     }
     mask();
   }
@@ -293,6 +324,30 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
       mask();
     });
   };
+  // A click on open black lights one more, a near-to-middle one, its flame where the pointer is (Jack, October 5, 2026: a click sets a new candle back in the dark); not on a photograph, not
+  // in the rail's column, not within CLEAR of a photograph. Not stored.
+  const CLICK_DEPTH = 0.25;
+  let lastClick = '';
+  const onClick = (e: MouseEvent) => {
+    if (e.button !== 0 || e.defaultPrevented) return;
+    const t = e.target as Element | null;
+    if (t?.closest?.('a, button, summary, input, textarea, select, label, img, picture, video, svg, dialog, .rail, [data-no-candle]')) { lastClick = 'on a photograph or a control'; return; }
+    const sel = window.getSelection?.();
+    if (sel && !sel.isCollapsed) return;
+    const lr = layer.getBoundingClientRect();
+    const x = e.clientX - lr.left;
+    const yl = e.clientY - lr.top;
+    if (x < 0 || x > LW || yl < 0 || yl > LH) { lastClick = 'outside the gallery'; return; }
+    if (railR > 0 && x < railR + 30) { lastClick = 'in the rail'; return; }
+    const h = 22 + 128 * Math.pow(1 - CLICK_DEPTH, 1.3);
+    const y = yl - 0.09 * h; // its flame (0.39 of the sprite down) under the pointer
+    if (!free(x, y, h * SPRITE_AR, h)) { lastClick = 'too near a photograph or the edge'; return; }
+    if (lit.length >= 80) lit.shift();
+    lit.push({ x, yDoc: y + layerTop, depth: CLICK_DEPTH });
+    addLight(x, y, CLICK_DEPTH, rng(Math.floor(e.clientX * 31 + e.clientY * 17 + lit.length * 101)), true);
+    lastClick = 'lit';
+  };
+  window.addEventListener('click', onClick);
   const still = () => gov.tier >= 4;
   const play = () => {
     layer.classList.toggle('hc-float--still', still());
@@ -313,12 +368,13 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
 
   return {
     relayout: () => layout(),
-    info: () => ({ lights: lights.length, inRail: lights.filter((l) => l.inRail).length, visible, railBottom }),
+    info: () => ({ lights: lights.length, inRail: lights.filter((l) => l.inRail).length, lit: lit.length, lastClick, visible, railBottom }),
     destroy() {
       io?.disconnect();
       ro?.disconnect();
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('click', onClick);
       layer.remove();
     },
   };

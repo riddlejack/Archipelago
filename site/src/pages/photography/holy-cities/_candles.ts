@@ -4,7 +4,8 @@
 //   const candles = mountCandles(box, {
 //     kind: 'opening' | 'ending',     // the nave that opens Jerusalem, or the calmer one the room ends on
 //     height: () => px,               // optional: the picture's height (default: the window's, times ENDING_SCREENS for the ending)
-//     text: () => [rect, ...],        // WINDOW px: text standing on the picture (the title, the link); no flame comes near, no light behind
+//     text: () => [rect, ...],        // WINDOW px: text standing on the picture (the title, the link); no flame comes near
+//     shade: () => [rect, ...],       // optional, WINDOW px: boxes with no light behind them (default: text)
 //     litFrom: () => y,               // optional, document px: the candles are lit only once the page is scrolled this far (the
 //                                     // ending: where the room's ground has become black); leaving upward, they go out
 //     title: el,                      // optional: the picture's title (shown while the picture is on screen, through _titles.ts)
@@ -82,6 +83,8 @@ export const LEAD_SCREENS = 0.15;
 export const ENDING_SCREENS = 0.85;
 const RENDER_PX = 2.5e6;
 const KINDLE_S = 1.5;
+/** The opening's title shows once the picture's top is this far down the window, or higher (css px). */
+const TITLE_FROM = 200;
 const OUT_S = 0.7;
 
 // the nave (metres; the picture's height is the unit of the lens)
@@ -175,6 +178,9 @@ export interface CandlesOptions {
   kind?: 'opening' | 'ending';
   height?: () => number;
   text?: () => CandleRect[];
+  /** WINDOW px: boxes with no light behind them (default: `text`). The opening's title is not among them: its words
+   *  stand straight on the scene (Jack asked for the dark backing to go, October 5, 2026). */
+  shade?: () => CandleRect[];
   litFrom?: () => number;
   title?: HTMLElement | null;
   reducedMotion?: boolean;
@@ -373,7 +379,10 @@ export function candleGround(ctx: LightContext): LightHandle {
   if (track) {
     const title = track.querySelector<HTMLElement>('[data-hc-title]');
     // full bleed: the rail's lines stand on the picture too
-    const h = mountCandles(track, { kind: 'opening', title, text: () => [...rectOf(title), ...ctx.railText()] });
+    // the title is pinned beside the rail's own title while the scene is behind it; flames keep clear of it while it is
+    // shown, and no light is cut from behind it (only from behind the rail's lines)
+    const shown = () => (title && title.style.visibility !== 'hidden' ? rectOf(title) : []);
+    const h = mountCandles(track, { kind: 'opening', title, text: () => [...shown(), ...ctx.railText()], shade: ctx.railText });
     handles.push(h);
     (window as unknown as { __candles: CandlesHandle }).__candles = h;
     // the small candles hanging in the gallery's black, from the picture's foot to the section's last photograph
@@ -424,7 +433,13 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   const rmQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const gov = governor();
   // the title's opacity is _titles.ts's: this scene only says whether its picture is on screen
-  const said = announce(o.title);
+  // The opening's title (Jack, October 5, 2026: level with the room's heading, gone at the first click): pinned at the rail title's height (CSS), shown while the picture is behind it, from its top
+  // TITLE_FROM px below the window's top to the horizon coming up under it; a click in the scene puts it away for as
+  // long as the scene stays on screen.
+  let dismissed = false;
+  let picDocTop = 0;
+  let titleTo = Infinity; // the page offset past which the scene no longer suits the words
+  const said = announce(o.title, { ramp: 220, until: () => (dismissed ? -Infinity : titleTo) });
 
   const mkCanvas = () => {
     const c = document.createElement('canvas');
@@ -768,7 +783,16 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     if (t?.closest?.('a, button, summary, input, textarea, select, label, img, picture, video, svg, dialog, [data-no-candle]')) return;
     const sel = window.getSelection?.();
     if (sel && !sel.isCollapsed) return;
+    // a click in the scene puts its title away (and lights a candle where one may stand)
+    if (o.title && visible) {
+      const r = canvas.getBoundingClientRect();
+      if (e.clientY >= Math.max(0, r.top) && e.clientY <= Math.min(window.innerHeight, r.bottom) && !dismissed) {
+        dismissed = true;
+        said.say(0);
+      }
+    }
     lastPlace = place(e.clientX, e.clientY, true);
+    request();
   };
   let lastPlace = '';
   window.addEventListener('pointermove', onMove, { passive: true });
@@ -777,7 +801,10 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
 
   /** The text standing on the picture, in picture px. */
   function readTexts(r: DOMRect): CandleRect[] {
-    return (o.text?.() ?? []).map((rc) => ({ left: rc.left - r.left, right: rc.right - r.left, top: rc.top - r.top, bottom: rc.bottom - r.top }));
+    return readBoxes(r, o.text?.() ?? []);
+  }
+  function readBoxes(r: DOMRect, boxes: CandleRect[]): CandleRect[] {
+    return boxes.map((rc) => ({ left: rc.left - r.left, right: rc.right - r.left, top: rc.top - r.top, bottom: rc.bottom - r.top }));
   }
 
   // ---- the clock and the loop
@@ -801,8 +828,18 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     onScreen = visible && !document.hidden && r.bottom > 0 && r.top < vhW;
     if (!onScreen) {
       last = 0;
+      dismissed = false;
       said.say(0);
       return;
+    }
+    if (o.title) {
+      // pinned, its foot this far down the window; shown from the picture's top TITLE_FROM px down the window until the
+      // horizon comes within 20 px under it
+      const foot = (parseFloat(getComputedStyle(o.title).top) || 0) + o.title.offsetHeight;
+      picDocTop = r.top + window.scrollY;
+      titleTo = picDocTop + look.hor * PH - foot - 20;
+      const k = !dismissed && arrivedAt >= 0 && r.top <= TITLE_FROM && r.top + look.hor * PH - 20 >= foot ? 1 : 0;
+      said.say(k);
     }
     pic = { left: r.left, top: r.top };
     const dtMs = last ? now - last : 16.7;
@@ -833,7 +870,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     lastDraw = now;
     const t = isStill ? stillClock : clock();
     const started = performance.now();
-    said.say(1);
+    if (!o.title) said.say(1);
 
     texts = readTexts(r);
     // the draught: the pointer's movement since the last frame, in the picture's px
@@ -1036,14 +1073,15 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     gl!.uniform1f(backP.u.uBay, ROWS.bay);
     gl!.uniform3fv(backP.u.cFloor, CANDLE.stone);
     gl!.uniform3fv(backP.u.cShaft, CANDLE.shaft);
-    // no light behind text (the title, the link, the rail's lines over a full-bleed picture): a box round each
+    // no light behind the link or the rail's lines over a full-bleed picture: a box round each
+    const shades = o.shade ? readBoxes(r, o.shade()) : texts;
     const flat = new Float32Array(32);
-    const nt = Math.min(8, texts.length);
-    for (let i = 0; i < nt; i++) flat.set([texts[i].left, texts[i].top, texts[i].right, texts[i].bottom], i * 4);
-    for (let i = 8; i < texts.length; i++) {
+    const nt = Math.min(8, shades.length);
+    for (let i = 0; i < nt; i++) flat.set([shades[i].left, shades[i].top, shades[i].right, shades[i].bottom], i * 4);
+    for (let i = 8; i < shades.length; i++) {
       const j = 28;
-      flat[j] = Math.min(flat[j], texts[i].left); flat[j + 1] = Math.min(flat[j + 1], texts[i].top);
-      flat[j + 2] = Math.max(flat[j + 2], texts[i].right); flat[j + 3] = Math.max(flat[j + 3], texts[i].bottom);
+      flat[j] = Math.min(flat[j], shades[i].left); flat[j + 1] = Math.min(flat[j + 1], shades[i].top);
+      flat[j + 2] = Math.max(flat[j + 2], shades[i].right); flat[j + 3] = Math.max(flat[j + 3], shades[i].bottom);
     }
     gl!.uniform4fv(backP.u.uRect, flat);
     gl!.uniform1i(backP.u.uRects, nt);
@@ -1105,6 +1143,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       placed: stands.length,
       clicked: clicked.length,
       lastClick: lastPlace,
+      titleDismissed: dismissed,
       onScreen,
       running: !!raf,
       ...drawn,

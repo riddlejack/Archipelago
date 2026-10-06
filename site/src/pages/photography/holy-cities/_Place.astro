@@ -1,21 +1,21 @@
 ---
-// The Holy Cities rail's place drawing (a pilot): for a city's sections, a still ink drawing of the place in the box
-// where the sundial's dial stands; the sundial's words stay under it. The drawings, their sources and which one shows:
-// _place.ts. Mounted in the rail's `instrument` slot just before <Sundial> (_HolyCities.astro), so that it takes the
-// dial's place in the flow: the same width (min(100%, 28vh)), the same 216 by 230 box, the same 6 px under it, and the
-// dial and its About this are taken out of sight (About this keeps its height) while a drawing shows. Nothing moves in
-// the rail at the swap. Desk only: on a phone the rail is not pinned and the dial is not drawn either.
+// The Holy Cities rail's place drawing (a pilot): for a city's sections, a still ink drawing of the place, standing at
+// the foot of the rail's column. The drawings, their sources and which one shows: _place.ts. Mounted in the rail's
+// `instrument` slot (_HolyCities.astro), but held to the window (position: fixed, the rail's own width less its
+// padding, 28 px up from the window's foot), so that it takes no room in the rail's flow: the title, the dates and the
+// caption stand where they stand in every section, and nothing in the rail moves when the drawing comes or goes.
+// Desk only (960 px and wider, where the rail is pinned beside the photographs); on a phone it is not shown.
 // Debug: `?place=florence` pins one.
-import { PLACES, VIEW } from './_place';
+import { PLACES } from './_place';
 const local = (process.env.PUBLISH ?? '') !== '1';
 ---
 
 {
   PLACES.map((p) => (
     <figure class="hc-place" data-hc-place-figure={p.id} role="img" aria-label={p.label}>
-      <svg viewBox={`0 0 ${VIEW.W} ${VIEW.H}`} aria-hidden="true" set:html={p.svg} />
+      <svg viewBox={p.view.join(' ')} aria-hidden="true" set:html={p.svg} />
       {p.labels.map((l) => (
-        <span class="hc-place__label" aria-hidden="true" style={`left:${((l.x / VIEW.W) * 100).toFixed(2)}%;top:${((l.y / VIEW.H) * 100).toFixed(2)}%`}>
+        <span class="hc-place__label" aria-hidden="true" style={`left:${(l.x * 100).toFixed(2)}%;top:${(l.y * 100).toFixed(2)}%`}>
           {local && <span class="hc-place__draft">Draft</span>}
           {l.text}
         </span>
@@ -34,10 +34,21 @@ const local = (process.env.PUBLISH ?? '') !== '1';
 <style is:global>
   .hc-place {
     display: none;
-    position: relative;
-    margin: 0 0 6px;
-    width: min(100%, var(--sundial-max, 28vh));
+    margin: 0;
     color: var(--ink);
+    pointer-events: none;
+  }
+  @media (min-width: 960px) {
+    .room[data-hc-place='florence'] .hc-place[data-hc-place-figure='florence'] {
+      display: block;
+      position: fixed;
+      left: 28px;
+      bottom: 28px;
+      z-index: 2;
+      /* the rail's column less its padding (Room.astro: --rail, 28 px either side), and never taller than a quarter
+         of a short window */
+      width: min(calc(var(--rail, 300px) - 56px), 38vh);
+    }
   }
   .hc-place > svg {
     display: block;
@@ -63,20 +74,20 @@ const local = (process.env.PUBLISH ?? '') !== '1';
     stroke-width: 1px;
   }
   .hc-place__dome {
-    fill: color-mix(in oklab, var(--ink) 17%, transparent);
+    fill: color-mix(in oklab, var(--ink) 16%, transparent);
     stroke: var(--ink);
-    stroke-width: 1.25px;
+    stroke-width: 1.2px;
   }
   .hc-place__tower {
-    fill: color-mix(in oklab, var(--ink) 4%, transparent);
+    fill: color-mix(in oklab, var(--ink) 5%, transparent);
     stroke: var(--ink);
-    stroke-width: 1.25px;
+    stroke-width: 1.1px;
   }
   .hc-place__fine,
   .hc-place__fine * {
     fill: none;
-    stroke: color-mix(in oklab, var(--ink) 62%, transparent);
-    stroke-width: 1px;
+    stroke: color-mix(in oklab, var(--ink) 55%, transparent);
+    stroke-width: 0.75px;
   }
   .hc-place__line,
   .hc-place__line * {
@@ -90,7 +101,7 @@ const local = (process.env.PUBLISH ?? '') !== '1';
     stroke-width: 1px;
     stroke-dasharray: 1.5 3;
   }
-  /* The one mark: the sundial's gold (its sun), ringed in ink so it holds on pale stone and on the sky. */
+  /* The one mark: gold, ringed in ink, so it holds on pale stone and on the sky. */
   .hc-place__mark {
     fill: #e6b450;
     stroke: var(--ink);
@@ -103,29 +114,12 @@ const local = (process.env.PUBLISH ?? '') !== '1';
     font: 500 12px/1.2 ui-sans-serif, system-ui, -apple-system, sans-serif;
     color: var(--ink);
   }
-  /* (stacked over the words, where the sky is clear: beside them it ran into the lantern at 1280×720) */
+  /* (stacked over the words, where the sky is clear) */
   .hc-place__draft {
     display: block;
     margin: 0 0 3px;
     font: 600 11px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-  }
-  @media (min-width: 960px) {
-    .room[data-hc-place='florence'] .hc-place[data-hc-place-figure='florence'] {
-      display: block;
-    }
-    .room[data-hc-place] .sundial__dial {
-      display: none;
-    }
-    .room[data-hc-place] .sundial__about {
-      visibility: hidden;
-    }
-  }
-  /* As the dial does in a short window with About this open. */
-  @media (max-height: 800px) {
-    .rail__instrument:has(.sundial__about[open]) .hc-place {
-      width: min(100%, var(--sundial-max, 19vh));
-    }
   }
 </style>
