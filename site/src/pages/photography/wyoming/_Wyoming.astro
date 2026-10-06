@@ -23,6 +23,8 @@ const photos = roomPhotos();
 const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMap((s) => s.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []))));
 const ground = groundPalette(photos.filter((p) => lightIds.has(p.id)), DAY_GROUND);
 // the study's one line (a draft): what record the drawing is, and whose sun shades it
+// the fire's line, in Jack's words (October 5, his third look): approved, so no draft banner
+const FIRE_LINE = 'The fire ring at the ranch. Its sparks drift on the wind modelled for that evening, 3 mph from the north-west.';
 const RANGE_LINE =
   'The Tetons as they stand from the ranch gate, drawn in code from the U.S. Geological Survey’s elevation model; the sage flat in front is drawn from my photographs. The shading is the sun at 2 p.m. on August 10, 2025, as modelled. Move the pointer along the skyline.';
 const title = `${TITLE} · Photography · Jack Riddle`;
@@ -54,7 +56,7 @@ const times = Object.fromEntries(
       </div>
       <div slot={SLOTS.caterpillar} class="wy-slot wy-catstrip" data-slot={SLOTS.caterpillar}></div>
       <div slot={SLOTS.sparks} class="wy-slot wy-fire" data-slot={SLOTS.sparks}>
-        <WyomingFire id="fire-scene" />
+        <WyomingFire id="fire-scene" caption={FIRE_LINE} draft={false} />
       </div>
       <Rail slot="instrument" />
     </Room>
