@@ -15,7 +15,6 @@ import { groundPalette } from '../../../components/room/room';
 import WyomingCast from '../../lab/_WyomingCast.astro';
 import WyomingFire from '../../lab/_WyomingFire.astro';
 import WyomingRangePen from '../../lab/_WyomingRangePen.astro';
-import Horse from './_Horse.astro';
 import Rail from './_Rail.astro';
 import { DAY_GROUND, SLOTS, TITLE, roomPhotos, roomTrips, wyomingRoom } from './_room';
 
@@ -57,7 +56,6 @@ const times = Object.fromEntries(
       <div slot={SLOTS.sparks} class="wy-slot wy-fire" data-slot={SLOTS.sparks}>
         <WyomingFire id="fire-scene" vh={72} />
       </div>
-      <Horse slot={SLOTS.horse} id="horse-cell" />
       <Rail slot="instrument" />
     </Room>
     <script type="application/json" is:inline data-wy-times set:html={JSON.stringify(times)} />
@@ -156,8 +154,13 @@ const times = Object.fromEntries(
     margin: 0 24px;
   }
   .room[data-room='wyoming'] .wy-range {
-    margin: 28px 24px 20px;
+    /* drawn up into the bare ground under the opener, so the summits stand about 80 px below the photograph */
+    margin: -55px 24px 20px;
     color: var(--ink);
+  }
+  /* the strip's sentence runs the strip's width */
+  .room[data-room='wyoming'] .wy-range .pen__caption {
+    max-width: none;
   }
   /* The caterpillar's strip, on the column's edges under the caterpillar photograph (the module gives it its height). */
   .room[data-room='wyoming'] .wy-catstrip {

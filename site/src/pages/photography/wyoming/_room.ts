@@ -131,6 +131,7 @@ const RIDE: RoomItem[] = [
   full('JacksonPixelStretch'),
   row('DSC_8470', 'DSC_8680'),
   full('IMG_3236'),
+  row('IMG_3278', 'DSC_8574'), // the horse: the cut-out, and the frame it was cut from, as two photographs
   row('DSC_8551', 'DSC_8630'),
   row('DSC_8454', 'DSC_8462'),
   row('DSC_8317', 'IMG_3309'),
@@ -150,8 +151,8 @@ const WATER: RoomItem[] = [
 ];
 
 const FIRE: RoomItem[] = [
-  slot(SLOTS.sparks), // the fire ring, drawn; on the dusk ground, above the evening's photographs
   row('DSC_8480', 'DSC_8483'),
+  slot(SLOTS.sparks), // the fire ring, drawn: under the first two branding photographs
   row('DSC_8487', 'DSC_8490'),
   row('IMG_2384', 'IMG_2405'),
   row('IMG_2385', 'IMG_2386'),
@@ -180,7 +181,6 @@ export function wyomingLayout(): RoomSection[] {
     { id: 'ride', ground: 'light', items: RIDE },
     { id: 'water', ground: 'light', items: WATER },
     { id: 'fire', ground: 'dark', gap: { vh: FIRE_CHANGE_VH }, items: FIRE },
-    { id: 'horse', ground: 'dark', groundColor: HORSE_BLACK, gap: { vh: CHANGE_VH }, items: HORSE_PART },
   ];
 }
 
@@ -223,7 +223,6 @@ export function wyomingRoom(): RoomConfig {
     cameraClockNote: CAMERA_CLOCK,
     dayGround: DAY_GROUND,
     night: { maxL: 0.2, maxC: 0.04 },
-    viewerAlso: [HORSE.cutout, HORSE.frame],
     layout: wyomingLayout(),
   };
 }
