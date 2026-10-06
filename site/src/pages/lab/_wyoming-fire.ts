@@ -1,36 +1,41 @@
-// The fire at the ranch (Wyoming room, study): the evening's stone fire ring as a pen drawing that draws itself in
-// the room's hand, and then lives: the flames move as pen strokes, sparks rise from them on the evening's modelled
-// wind and go out as they climb into the dusk, and a click on the fire stokes it.
+// The fire at the ranch (Wyoming room): the evening of the branding as a pen drawing in a wide, short strip that
+// draws itself in the room's hand, and then lives: the flames move as pen strokes, sparks rise from them on the
+// evening's modelled wind and go out as they climb into the dusk, and a click on the fire stokes it.
 //
 // The drawing's strokes are made by pipeline/wyoming_fire.py (how the scene is built is told there):
 // records/generated/wyoming/fire-pen.json carries the sheet, the two inks, the pens and the fire's own geometry
-// (where the flames root, the coals, the brand, the rim a click stokes); fire-pen.bin every stroke in drawing order.
-// The flames, the sparks and the fire's light are made here, each frame.
+// (where the flames root, the coals, the brand, the rim a click stokes, the clear place for the words);
+// fire-pen.bin every stroke in drawing order. The flames, the sparks and the fire's light are made here, each frame.
+//
+// The strip. It stands in the room's photo column at the column's full width; its height follows the sheet's shape
+// (SW x SH: about 390 px at a 1,610 px column). The drawing fills it edge to edge; the words sit inside it, in the
+// dusk the drawing leaves at its upper left.
 //
 // The wind. The room's record of the week (photography/wyoming/_weather.json: ERA5 reanalysis through Open-Meteo,
-// modelled, hourly) read at 7:32 p.m. on 10 August 2025, the minute of the branding frames (DSC_8480 to 8490,
-// corrected camera clock), between its 7 and 8 p.m. hours: about 6.4 km/h (4 mph) from 306 degrees, the northwest.
-// The drawing faces west, as the room's drawing of the range does, so that wind crosses it from right to left and a
-// little towards the eye. Its speed at 10 m is taken down under the trees (SHELTER, more of it higher up), and it
-// leans the flames (its speed against the flames' own rise) and carries the sparks; gusts are a slow wander about it.
+// modelled, hourly) read as the room's rail reads it (lab/_wyoming-day.ts: the model hour nearest the instant): for
+// 7:32 p.m. on 10 August 2025, the minute of the branding frames (DSC_8480 to 8490, corrected camera clock), the
+// 8 p.m. hour, 5.5 km/h (3 mph) from 302 degrees, the north-west. The drawing faces west, as the room's drawing of
+// the range does, so that wind crosses it from right to left and a little towards the eye. Its speed at 10 m is
+// taken down under the trees (SHELTER, more of it higher up), and it leans the flames (its speed against the
+// flames' own rise) and carries the sparks; gusts are a slow wander about it.
 //
 // What is on screen, bottom to top (markup in _WyomingFire.astro):
-//   1. one 2D canvas, the sheet: the drawing in the bone ink and the lights' warm ink, laid once and never again
-//      (while it draws, each stroke is laid as far as the pen has come, a piece a frame)
-//   2. one 2D canvas, the fire: the column over the ring, from the ring's front up most of the way to the band's
-//      top. Cleared and drawn every frame while on screen: the firelight's strokes (on the inside of the far wall,
-//      the rim, the logs, the coals, the benches' fronts) as bright as the fire is, the brand on the iron's head,
-//      the flames, and the sparks.
-//   3. the words: "Click the fire" and the sentence about the wind (a draft for Jack)
+//   1. one 2D canvas, the sheet: the drawing in the bone ink and the warm ink, laid once and never again (while it
+//      draws, each stroke is laid as far as the pen has come, a piece a frame)
+//   2. one 2D canvas, the fire: a box round the ring, from the strip's top to its foot, wider to the left (the wind
+//      carries the sparks that way). Cleared and drawn every frame while on screen: the firelight's strokes (on the
+//      inside of the far wall, the rim, the logs, the coals, the nearer benches and trunks) as bright as the fire
+//      is, the brand on the iron's head, the flames, and the sparks.
+//   3. the words: "Click the fire" and one sentence (a draft for Jack), in the strip's upper left
 // Both canvases are at the screen's own resolution or under it, at most MAX_MP each.
 //
-// The drawing: when the sheet is START or more on screen the first time, it draws on its own clock over DRAW_S
-// seconds: the ring's stones (the front left to right, then the rim behind), the inner wall and the bed, the logs
-// and the iron, the benches, the trunks from the foot up, the lights along their wire, the ground last, spreading
-// out from the ring. The fire is lit as the logs go down and is burning by the time the benches are drawn; the
-// sparks start then. If the band leaves the screen before the drawing is finished, the rest is laid at once.
-// Then it lives on its own clock while it is on screen, and does nothing off screen or while the page is hidden.
-// Scroll only decides whether it is on screen.
+// The drawing: when the strip is START or more on screen the first time, it draws on its own clock over DRAW_S
+// seconds: the ring's stones, the inner wall and the bed, the logs and the iron, the benches, the trunks from the
+// foot up, the lights along their wire, the ground spreading out from the ring, and last the things left lying (the
+// glove, the hat, the guitar, the boots). The fire is lit as the logs go down and is burning by the time the
+// benches are drawn; the sparks start then. If the strip leaves the screen before the drawing is finished, the rest
+// is laid at once. Then it lives on its own clock while it is on screen, and does nothing off screen or while the
+// page is hidden. Scroll only decides whether it is on screen.
 //
 // The fire never repeats: every flame is born, licks and dies on its own random span, its waves are sums of
 // unrelated frequencies, and the sparks are born at random. A click (or a tap) on the fire stokes it: the flames
@@ -47,6 +52,7 @@ import weather from '../photography/wyoming/_weather.json';
 
 export const FIRE_PEN = {
   w: record.sheet.w,
+  off: record.sheet.off,
   h: record.sheet.h,
   refCol: record.sheet.ref_col,
   bone: record.ink.bone,
@@ -63,18 +69,16 @@ const MAX_S = 0.8;
 const WHOLE_PX = 5; // strokes shorter than this (CSS px) are set down whole
 const MAX_MP = 2.5;
 const MIN_DEV = 0.7; // no pen thinner than this many device px
-const CHUNK = 2500; // strokes laid a frame when laid at once
-const IGNITE: [number, number] = [0.36, 0.56]; // shares of the drawing: the fire is lit, and is burning
-const SPARKS_FROM = 0.5;
+const CHUNK = 1200; // strokes laid a frame when laid at once
+const IGNITE: [number, number] = [0.29, 0.46]; // shares of the drawing: the fire is lit, and is burning
+const SPARKS_FROM = 0.45;
 const STOKE_EVERY = 4;
-/** Shares of the band's height from its top: the sparks are gone by SPARK_GONE, at full strength below SPARK_FULL. */
-const SPARK_GONE = 0.17;
-const SPARK_FULL = 0.42;
-const TRAIL = 17; // sheet px: a spark is a stroke about this long, curving with its path
-/** The words' column at the band's left (CSS px), kept clear of the drawing. */
-export const WORDS_W = 300;
-/** The band's height, as a share of the viewport's height (the drawing in its lower part, the sparks' climb above). */
-export const BAND_VH = 92;
+/** Sheet px from the strip's top: the sparks are gone by SPARK_GONE, at full strength below SPARK_FULL. */
+const SPARK_GONE = 26;
+const SPARK_FULL = 150;
+const TRAIL = 9; // sheet px: a spark is a stroke about this long, curving with its path
+/** The clear place for the words (sheet px: x0, y0, x1, y1), from the record. */
+export const WORDS_BOX = record.fire.words as [number, number, number, number];
 
 // --- the wind, from the room's record --------------------------------------------------------------------------
 interface WeatherHour {
@@ -86,35 +90,23 @@ interface WeatherHour {
 const HOURS = (weather as { hours: WeatherHour[] }).hours;
 /** The branding frames' minute, local (Mountain Daylight Time): DSC_8480 at 19:31:44, DSC_8490 at 19:32:34. */
 export const WIND_AT = '2025-08-10T19:32';
+/** The model hour nearest a local instant, as the rail reads the record (lab/_wyoming-day.ts, hourNear). */
 function windAt(local: string) {
-  const [d, hm] = local.split('T');
-  const [h, m] = hm.split(':').map(Number);
-  const key = (hh: number) => `${d}T${String(hh).padStart(2, '0')}`;
-  const a = HOURS.find((x) => x.t.startsWith(key(h)))!;
-  const b = HOURS.find((x) => x.t.startsWith(key(h + 1))) ?? a;
-  const f = m / 60;
-  // interpolate the wind as a vector (direction is circular)
-  const vec = (x: WeatherHour) => {
-    const r = (x.windDir * Math.PI) / 180;
-    return [x.windKph * Math.sin(r), x.windKph * Math.cos(r)];
-  };
-  const [ax, ay] = vec(a);
-  const [bx, by] = vec(b);
-  const vx = ax + (bx - ax) * f;
-  const vy = ay + (by - ay) * f;
-  const kph = Math.hypot(vx, vy);
-  const from = ((Math.atan2(vx, vy) * 180) / Math.PI + 360) % 360;
-  return { kph, mph: kph / 1.609344, from, tempF: (a.tempC + (b.tempC - a.tempC) * f) * 1.8 + 32 };
+  const ms = Date.parse(`${local}:00-06:00`);
+  const t0 = Date.parse(HOURS[0].t);
+  const i = Math.round((ms - t0) / 3600000);
+  const h = HOURS[Math.min(HOURS.length - 1, Math.max(0, i))];
+  return { kph: h.windKph, mph: h.windKph / 1.609344, from: h.windDir, tempF: h.tempC * 1.8 + 32, hour: h.t };
 }
 export const WIND = windAt(WIND_AT);
-/** "northwest" and the like, for the page. */
+/** "north-west" and the like, eight points, worded as the rail words them. */
 export function compass(deg: number): string {
-  const names = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
-  return names[Math.round(deg / 45) % 8];
+  const names = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+  return names[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 }
 /** The draft sentence for the page (Jack has not approved it). */
 export function windSentence(): string {
-  return `The fire ring at the ranch, drawn in code from my photographs of the branding. The flames lean and the sparks drift on the wind modelled for 7:30 p.m. on August 10, 2025: about ${Math.round(WIND.mph)} mph from the ${compass(WIND.from)}.`;
+  return `The fire ring at the ranch, drawn in code from my photographs of the branding; its sparks drift on the wind modelled for that evening, ${Math.round(WIND.mph)} mph from the ${compass(WIND.from)}.`;
 }
 const FACING = 270; // the drawing faces west
 const toward = ((WIND.from + 180) * Math.PI) / 180; // where the air goes
@@ -153,6 +145,7 @@ function parse(buf: ArrayBuffer): Strokes {
   const dv = new DataView(buf);
   const u8 = new Uint8Array(buf);
   const k = 1 / record.sheet.unit;
+  const OFF = record.sheet.off;
   let n = 0;
   let pts = 0;
   for (let o = 0; o + 10 <= u8.length; ) {
@@ -188,8 +181,8 @@ function parse(buf: ArrayBuffer): Strokes {
     let y = dv.getUint16(o + 8, true);
     o += 10;
     s.off[i] = p;
-    let px = x * k;
-    let py = y * k;
+    let px = x * k - OFF;
+    let py = y * k - OFF;
     s.xy[p * 2] = px;
     s.xy[p * 2 + 1] = py;
     s.cum[p] = 0;
@@ -202,8 +195,8 @@ function parse(buf: ArrayBuffer): Strokes {
     for (let j = 1; j < np; j++, p++, o += 2) {
       x += dv.getInt8(o);
       y += dv.getInt8(o + 1);
-      const qx = x * k;
-      const qy = y * k;
+      const qx = x * k - OFF;
+      const qy = y * k - OFF;
       l += Math.hypot(qx - px, qy - py);
       px = qx;
       py = qy;
@@ -315,6 +308,12 @@ const behindWall = (() => {
   return p;
 })();
 const PX_M = record.fire.px_per_m as number;
+/** No flame roots this near the brand (sheet px): it stands on the coals clear of them. */
+const BRAND_CLEAR = (() => {
+  const pts = BRAND.brand.flat();
+  const xs = pts.map((p) => p[0]);
+  return (Math.max(...xs) - Math.min(...xs)) * 0.75;
+})();
 const [FX, FY] = record.fire.fire_xy as [number, number];
 
 export function mount(el: HTMLElement, options: FireOptions = {}): FireHandle {
@@ -374,22 +373,17 @@ export function mount(el: HTMLElement, options: FireOptions = {}): FireHandle {
     if (r.width < 2 || r.height < 2) return false;
     stageW = r.width;
     stageH = r.height;
-    const wide = !narrow.matches;
-    const wordsW = wide ? WORDS_W : 0;
-    k = Math.min((stageH * 0.68) / FIRE_PEN.h, (stageW - wordsW) / FIRE_PEN.w, stageW / FIRE_PEN.refCol);
-    if (!wide) k = Math.min((stageH * 0.8) / FIRE_PEN.h, stageW / FIRE_PEN.w);
+    // the drawing fills the strip: its width is the strip's, its height follows the sheet's shape
+    k = stageW / FIRE_PEN.w;
     const sw = FIRE_PEN.w * k;
     const sh = FIRE_PEN.h * k;
-    sheetL = wordsW + (stageW - wordsW - sw) * 0.5;
-    sheetT = stageH - sh;
-    // the fire's column: wider to the left (the wind carries the sparks that way), from high in the band to the
-    // sheet's foot
+    sheetL = 0;
+    sheetT = Math.max(0, stageH - sh);
+    // the fire's box: round the ring, wider to the left (the wind carries the sparks that way), top to foot
     const fx = sheetL + FX * k;
-    const lw = Math.min(stageW, 820 * k);
-    const x0 = Math.max(0, fx - lw * 0.62);
-    const x1 = Math.min(stageW, fx + lw * 0.38);
-    const y0 = Math.round(stageH * 0.12);
-    box = { x: Math.round(x0), y: y0, w: Math.round(x1 - x0), h: Math.round(stageH - y0) };
+    const x0 = Math.max(0, fx - 430 * k);
+    const x1 = Math.min(stageW, fx + 280 * k);
+    box = { x: Math.round(x0), y: 0, w: Math.round(x1 - x0), h: Math.round(stageH) };
     const real = Math.min(3, window.devicePixelRatio || 1);
     sdpr = Math.min(real, Math.sqrt((MAX_MP * 1e6) / Math.max(1, sw * sh)));
     ldpr = Math.min(real, Math.sqrt((MAX_MP * 1e6) / Math.max(1, box.w * box.h)));
@@ -397,8 +391,7 @@ export function mount(el: HTMLElement, options: FireOptions = {}): FireHandle {
     const H = Math.round(sh * sdpr);
     Object.assign(sheetC.style, { left: `${sheetL}px`, top: `${sheetT}px`, width: `${sw}px`, height: `${sh}px` });
     Object.assign(liveC.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
-    el.style.setProperty('--fire-sheet-left', `${sheetL}px`);
-    el.style.setProperty('--fire-sheet-h', `${sh}px`);
+    el.style.setProperty('--fire-k', `${k}`);
     const LW = Math.round(box.w * ldpr);
     const LH = Math.round(box.h * ldpr);
     let changed = false;
@@ -579,7 +572,7 @@ const brandXY = (() => {
   const pts = BRAND.brand.flat();
   return [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
 })();
-const hotBases = BASES.map((b, i) => ({ i, w: b[2] })).filter((b) => b.w > 0.12 && Math.hypot(BASES[b.i][0] - brandXY[0], BASES[b.i][1] - brandXY[1]) > 55);
+const hotBases = BASES.map((b, i) => ({ i, w: b[2] })).filter((b) => b.w > 0.12 && Math.hypot(BASES[b.i][0] - brandXY[0], BASES[b.i][1] - brandXY[1]) > BRAND_CLEAR);
   const pickBase = () => {
     let sum = 0;
     for (const b of hotBases) sum += b.w;
@@ -618,20 +611,20 @@ const hotBases = BASES.map((b, i) => ({ i, w: b[2] })).filter((b) => b.w > 0.12 
   let sparkDebt = 0;
   const newSpark = (t: number, hot: number) => {
     const b = BASES[pickBase()];
-    const up = (PX_M * (0.8 + 1.0 * R())) * (0.8 + 0.35 * hot); // sheet px/s, off the fire
+    const up = (PX_M * (0.45 + 0.6 * R())) * (0.8 + 0.3 * hot); // sheet px/s, off the fire
     const sp: Spark = {
       x: b[0] + (R() - 0.5) * 16,
       y: b[1] - 10 - R() * 30,
       vx: (R() - 0.5) * PX_M * 0.5,
       vy: -up,
       born: t,
-      life: 4 + R() * 6,
-      rise: PX_M * (0.22 + 0.32 * R()),
-      curl: R() < 0.75 ? 4 + R() * 10 : 0,
+      life: 2.5 + R() * 3.5,
+      rise: PX_M * (0.12 + 0.2 * R()),
+      curl: R() < 0.7 ? 2 + R() * 5 : 0,
       om: (R() < 0.5 ? -1 : 1) * (3.5 + R() * 4),
       ph: R() * 6.28,
       tw: wander(R, 1.6),
-      hist: new Float32Array(48),
+      hist: new Float32Array(32),
       hn: 0,
     };
     sparks.push(sp);
@@ -792,20 +785,18 @@ const hotBases = BASES.map((b, i) => ({ i, w: b[2] })).filter((b) => b.w > 0.12 
     lctx.restore();
     // sparks
     if (!still() && clock >= SPARKS_FROM * DRAW_S) {
-      sparkDebt += dt * (0.35 + 0.8 * lv * lv);
+      sparkDebt += dt * (0.25 + 0.5 * lv * lv);
       while (sparkDebt >= 1) {
         sparkDebt -= 1;
-        if (sparks.length < 70) newSpark(t, lv);
+        if (sparks.length < 40) newSpark(t, lv);
       }
     }
     drawSparks(dt, t, sc);
   };
 
   const fadeTop = () => {
-    // in sheet px: the sparks are gone before the band's upper part (where the ground is still pale)
-    const yGone = (stageH * SPARK_GONE - sheetT) / k;
-    const yFull = (stageH * SPARK_FULL - sheetT) / k;
-    return [yGone, yFull];
+    // in sheet px: the sparks are gone before the strip's top
+    return [SPARK_GONE, SPARK_FULL];
   };
   const drawSparks = (dt: number, t: number, sc: number) => {
     const [yGone, yFull] = fadeTop();
@@ -854,7 +845,7 @@ const hotBases = BASES.map((b, i) => ({ i, w: b[2] })).filter((b) => b.w > 0.12 
       groups[g].push([p, a]);
     }
     // draw each spark as its trail: a fine faint tail curving back along its path, and a short bright head
-    const wHead = Math.max(1.3 * k * ldpr, 1.2) / sc;
+    const wHead = Math.max(1.05 * k * ldpr, 1.1) / sc;
     const trail = (p: Spark, upto: number) => {
       lctx.moveTo(p.hist[0], p.hist[1]);
       let L = 0;
@@ -892,8 +883,8 @@ const hotBases = BASES.map((b, i) => ({ i, w: b[2] })).filter((b) => b.w > 0.12 
     if (lit() <= 0) return;
     stoked = life;
     // the burst: a few dozen, hotter and faster
-    const n = 22 + Math.floor(R() * 10);
-    for (let j = 0; j < n && sparks.length < 90; j++) {
+    const n = 12 + Math.floor(R() * 6);
+    for (let j = 0; j < n && sparks.length < 56; j++) {
       newSpark(life - R() * 0.15, 2.2);
     }
     // the tongues jump: the oldest are born again, taller
