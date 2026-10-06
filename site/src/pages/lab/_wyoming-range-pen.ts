@@ -10,7 +10,10 @@
 // range's foot. Below the range, the sage flat in front of the gate, drawn (not measured) from Jack's photographs of
 // it: stipple and fine level dashes closest far off and opening towards the viewer, sagebrush in tufts of short
 // radiating strokes, small and many at the trees, large at the foot of the sheet. Where the strip's sides cut it the
-// strokes are trimmed and thinned so the drawing runs out.
+// strokes are trimmed and thinned so the drawing runs out. In front of it all, Moosehead Ranch's gate (drawn from
+// Jack's photograph of it): the log uprights, the log across their tops with the ranch's brand hanging from it in
+// iron over the road, the pole gate in the right span, the fences running off to the sides. The sheet has paper
+// added above the range for the gate's top log (record.sheet.top_px), clear of where the peak finder looks.
 // range-pen.json carries the sheet, the pens, the skyline (in the markup, _WyomingRangePen.astro) and the peaks;
 // range-pen.bin (about 380 KB, some 44,000 marks in 10,000 records) every other mark in drawing order, in the rock's
 // layout with a pen lift: a record of trees, bushes or dashes is many marks, the pen lifted between them (moveTo).
@@ -29,7 +32,11 @@
 // The drawing: when the strip is START or more on screen for the first time, it draws on its own clock over DRAW_S
 // seconds: the skyline left to right first (the SVG's own line, revealed along its length), then the ridges and
 // the hatching from the summits down with the slopes' timber, the belt at the foot (left to right), then the flat
-// from its far edge forward, the big bushes at the foot last. Scroll only decides whether it is on screen.
+// from its far edge forward, the big bushes at the foot last; then, every other stroke finished, the gate (from
+// GATE_S0): the fences from the sides inward, the uprights rising from the ground, the log across, their shading
+// and shadows, the brand last. The gate claims its paper: a "paper" record is a part's silhouette, cleared of the
+// drawing under it (destination-out) as that part begins, so the gate is drawn over the finished view and nothing
+// shows through it; the skyline's stretches behind it are hidden then. Scroll only decides whether it is on screen.
 // If it leaves the screen unfinished, the rest is laid at once; afterwards it is a still picture and nothing here
 // runs but the pointer's one listener.
 //
@@ -51,8 +58,8 @@ export const RANGE_PEN = {
   ink: record.ink,
 } as const;
 
-/** The drawing's time, seconds. */
-export const DRAW_S = 10;
+/** The drawing's time, seconds (the pipeline's PAGE_DRAW_S). */
+export const DRAW_S = 11;
 /** The skyline's share of it (it is drawn first, left to right). */
 const SKY_T: number = record.sky_t;
 const START = 0.5; // the share of the strip on screen at which the drawing begins
@@ -74,6 +81,12 @@ const FIND_DEG = 1.3;
 
 const KINDS = record.kinds as string[];
 const PENS = record.pens as Record<string, number>;
+/** The gate's kinds: drawn last, over the paper its silhouette clears (see the header). */
+const GATE = new Set(((record as { gate?: { kinds?: string[] } }).gate?.kinds ?? []).map((name) => KINDS.indexOf(name)));
+/** The kind whose records are not stroked: closed shapes cleared of the drawing under them (destination-out). */
+const PAPER = KINDS.indexOf('paper');
+/** When the gate begins, seconds: every other stroke is finished by then. */
+const GATE_S0 = ((record as { gate?: { t0?: number } }).gate?.t0 ?? 1) * (DRAW_S - TAIL);
 const [WQ0, WQ1] = record.weight_q as [number, number];
 
 /** "about 2,600": the stroke count, to the hundred. */
@@ -105,6 +118,8 @@ interface Strokes {
   mv: Uint8Array;
   cum: Float32Array;
   styles: { kind: number; weight: number; list: Int32Array }[];
+  /** the styles in the order they are laid: the range and the flat, then the gate's paper, then the gate */
+  order: number[];
 }
 
 /** The kinds whose records are dashes, a pair of points each (the pen lifted between pairs). */
@@ -135,6 +150,7 @@ function parse(buf: ArrayBuffer): Strokes {
     mv: new Uint8Array(pts),
     cum: new Float32Array(pts),
     styles: [],
+    order: [],
   };
   const styleOf = new Map<number, number>();
   const lists: number[][] = [];
@@ -192,6 +208,8 @@ function parse(buf: ArrayBuffer): Strokes {
   }
   s.off[n] = p;
   s.styles.forEach((st, j) => (st.list = Int32Array.from(lists[j])));
+  const rank = (si: number) => (s.styles[si].kind === PAPER ? 1 : GATE.has(s.styles[si].kind) ? 2 : 0);
+  s.order = s.styles.map((_, j) => j).sort((a, b) => rank(a) - rank(b) || a - b);
   return s;
 }
 
@@ -227,6 +245,22 @@ export function mount(el: HTMLElement, options: RangePenOptions = {}): RangePenH
   const label = el.querySelector<HTMLElement>('[data-pen-peak]');
   const skyPaths = Array.from(svg.querySelectorAll<SVGPathElement>('path[data-len]'));
   const skyTails = Array.from(svg.querySelectorAll<SVGPathElement>('path[data-tail]'));
+  // the stretches of the skyline that pass behind the gate: hidden when the gate's paper there is cleared
+  const under = Array.from(svg.querySelectorAll<SVGPathElement>('path[data-under]')).map((p) => ({
+    p,
+    t: Number(p.dataset.under) * (DRAW_S - TAIL),
+    hid: false,
+  }));
+  /** hide the skyline behind the gate up to this time (Infinity: all of it; -1: none) */
+  const hideUnder = (upto: number) => {
+    for (const u of under) {
+      const h = u.t <= upto;
+      if (h !== u.hid) {
+        u.hid = h;
+        u.p.style.display = h ? 'none' : '';
+      }
+    }
+  };
   const q = new URLSearchParams(location.search);
   const dbg = q.get('pen');
   const pinDone = dbg === 'done';
@@ -375,6 +409,14 @@ export function mount(el: HTMLElement, options: RangePenOptions = {}): RangePenH
       ctx.lineTo(x0 + (s.xy[p * 2] - x0) * t, y0 + (s.xy[p * 2 + 1] - y0) * t);
     }
   };
+  /** the path's closed shapes cleared of what is drawn under them (the gate's paper) */
+  const clearPaper = (ctx: CanvasRenderingContext2D) => {
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = '#000';
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    draws++;
+  };
   const strokeStyle = (ctx: CanvasRenderingContext2D, si: number) => {
     const st = S!.styles[si];
     const a = alphaOf(KINDS[st.kind], st.weight) * (penInk[si] ?? 1);
@@ -404,6 +446,8 @@ export function mount(el: HTMLElement, options: RangePenOptions = {}): RangePenH
       s0[i] = s.t0[i] * (DRAW_S - TAIL);
       du[i] = Math.min(MAX_S, Math.max(MIN_S, MIN_S * 0.6 + (s.len[i] * cssPerSheet) / SPEED));
       if (s0[i] + du[i] > DRAW_S) du[i] = Math.max(0.05, DRAW_S - s0[i]);
+      if (s.kind[i] === PAPER) du[i] = 0.02; // cleared at once, as the gate's part there begins
+      else if (!GATE.has(s.kind[i]) && s0[i] < GATE_S0) du[i] = Math.min(du[i], Math.max(0.05, GATE_S0 - s0[i])); // done before the gate
     }
   };
 
@@ -424,11 +468,13 @@ export function mount(el: HTMLElement, options: RangePenOptions = {}): RangePenH
       liveCtx.clearRect(0, 0, live.width, live.height);
       liveDirty = false;
     }
+    if (under.length) hideUnder(clock);
     prep(inkCtx);
     prep(liveCtx);
-    for (let si = 0; si < act.length; si++) {
+    for (const si of s.order) {
       const a = act[si];
       if (!a.length) continue;
+      const paper = s.styles[si].kind === PAPER;
       let anyDown = false;
       let anyLive = false;
       inkCtx.beginPath();
@@ -443,12 +489,13 @@ export function mount(el: HTMLElement, options: RangePenOptions = {}): RangePenH
           a[k] = a[a.length - 1];
           a.pop();
           anyDown = true;
-        } else if (f > 0) {
+        } else if (f > 0 && !paper) {
           part(liveCtx, i, 1 - (1 - f) * (1 - f));
           anyLive = true;
         }
       }
-      if (anyDown) {
+      if (anyDown && paper) clearPaper(inkCtx);
+      else if (anyDown) {
         strokeStyle(inkCtx, si);
         inkCtx.stroke();
         draws++;
@@ -470,7 +517,8 @@ export function mount(el: HTMLElement, options: RangePenOptions = {}): RangePenH
     prep(inkCtx);
     let budget = CHUNK;
     while (budget > 0 && lay.si < s.styles.length) {
-      const list = s.styles[lay.si].list;
+      const si = s.order[lay.si];
+      const list = s.styles[si].list;
       inkCtx.beginPath();
       let any = false;
       for (; lay.k < list.length && budget > 0; lay.k++) {
@@ -487,13 +535,15 @@ export function mount(el: HTMLElement, options: RangePenOptions = {}): RangePenH
             whole(inkCtx, i);
             st[i] = 2;
             down++;
-          } else part(inkCtx, i, 1 - (1 - f) * (1 - f));
+          } else if (s.kind[i] !== PAPER) part(inkCtx, i, 1 - (1 - f) * (1 - f));
+          else continue;
         }
         any = true;
         budget--;
       }
-      if (any) {
-        strokeStyle(inkCtx, lay.si);
+      if (any && s.styles[si].kind === PAPER) clearPaper(inkCtx);
+      else if (any) {
+        strokeStyle(inkCtx, si);
         inkCtx.stroke();
         draws++;
       }
@@ -512,6 +562,7 @@ export function mount(el: HTMLElement, options: RangePenOptions = {}): RangePenH
     phase = 'done';
     sizeLive(false);
     showSky(1);
+    hideUnder(Infinity);
     ink.style.visibility = 'visible';
     el.dataset.pen = 'done';
     stop();
@@ -538,6 +589,7 @@ export function mount(el: HTMLElement, options: RangePenOptions = {}): RangePenH
     sizeLive(false);
     ink.style.visibility = 'hidden';
     showSky((p * DRAW_S) / (SKY_T * DRAW_S));
+    hideUnder(p * DRAW_S);
     lay = {
       si: 0,
       k: 0,
@@ -717,7 +769,7 @@ export function mount(el: HTMLElement, options: RangePenOptions = {}): RangePenH
       sizeLive(true);
       liveDirty = false;
       prep(inkCtx);
-      for (let si = 0; si < S.styles.length; si++) {
+      for (const si of S.order) {
         inkCtx.beginPath();
         let any = false;
         for (const i of S.styles[si].list) {
@@ -726,7 +778,8 @@ export function mount(el: HTMLElement, options: RangePenOptions = {}): RangePenH
             any = true;
           }
         }
-        if (any) {
+        if (any && S.styles[si].kind === PAPER) clearPaper(inkCtx);
+        else if (any) {
           strokeStyle(inkCtx, si);
           inkCtx.stroke();
           draws++;

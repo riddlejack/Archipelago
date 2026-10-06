@@ -9,6 +9,10 @@
 // and without JavaScript. Where it runs out at the strip's sides its last stretch is a tail, a filled shape that
 // thins to a point.
 //
+// Where the skyline passes behind Moosehead Ranch's gate its stretch carries data-under (when, as a share of the
+// drawing's time, the gate's paper there is cleared): the script hides it then, and without the script the skyline
+// is whole (and there is no gate).
+//
 // The peak finder's label lives here, empty; the script fills and places it over the summit under the pointer.
 //
 // `caption`: one line under the strip (a draft for Jack unless `draft` is false). Mount with
@@ -36,12 +40,19 @@ const vars = `--pen-ink:${ink};--pen-w:${w};--pen-h:${h}`;
     class="pen__sheet"
     data-pen-sheet
     role="img"
-    aria-label="A pen drawing of the Teton range seen from the ranch gate, from the South Teton and the Grand Teton on the left to Mount Moran on the right: the skyline, the ridges that stand in front, the ribs and couloirs of every face hatched down their fall lines and heavier in shade, snowfields left white, conifers on the lower slopes up to the treeline and a dark belt of forest along the foot of the range, and in front the sage flat, stippled, its sagebrush small and many at the trees and large in the foreground."
+    aria-label="A pen drawing of the Teton range seen through the gate of Moosehead Ranch, from the South Teton and the Grand Teton on the left to Mount Moran on the right: the skyline, the ridges that stand in front, the ribs and couloirs of every face hatched down their fall lines and heavier in shade, snowfields left white, conifers on the lower slopes up to the treeline and a dark belt of forest along the foot of the range, and in front the sage flat, stippled, its sagebrush small and many at the trees and large in the foreground. In the foreground the ranch gate stands round the view: tall peeled log posts and a long log across their tops, the ranch's brand, an M and an H sharing a leg over a bar, hanging in iron from it over the gravel road, a pole gate closing the right-hand span, and a buck-and-rail fence running off to both sides."
   >
     <svg class="pen__sky" data-pen-sky viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
       {
         record.skyline.map((p) => (
-          <path d={p.d} stroke-width={pen(p.w)} stroke-opacity={alphaOf('skyline', p.w).toFixed(3)} pathLength={p.len} data-len={p.len} />
+          <path
+            d={p.d}
+            stroke-width={pen(p.w)}
+            stroke-opacity={alphaOf('skyline', p.w).toFixed(3)}
+            pathLength={p.len}
+            data-len={p.len}
+            data-under={'under' in p ? String(p.under) : undefined}
+          />
         ))
       }
       {record.tails.map((t) => <path class="tail" d={t.d} fill-opacity={alphaOf('skyline', t.w).toFixed(3)} data-tail={t.end} />)}

@@ -664,15 +664,18 @@ def sstep(a, b, x):
 
 # --- the drawing ------------------------------------------------------------------------------------------------
 
-KINDS = ["skyline", "ridge", "hatch", "tree", "gully", "rib", "sage", "stip"]
+KINDS = ["skyline", "ridge", "hatch", "tree", "gully", "rib", "sage", "stip", "road", "gate", "bark", "paper"]
 # kinds whose records are many marks with the pen lifted between them (a lift is the step (-128, -128) in the
 # bin, then a step to where the pen comes down again); "stip" records are dashes, two points each, the pen lifted
-# between every pair (no markers)
-GROUPED = ("tree", "sage")
+# between every pair (no markers). The gate's kinds (GATE_KINDS) are drawn last, on top; a "paper" record is not
+# stroked: it is a closed shape the page clears of the drawing under it (the gate's silhouette, see `gate`).
+GROUPED = ("tree", "sage", "road", "bark")
 PAIRS = ("stip",)
+GATE_KINDS = ("gate", "bark")
 K = {k: i for i, k in enumerate(KINDS)}
 REF_W = 1650  # the pens are CSS px on a strip this wide; the page scales them with the strip
-PENS = {"skyline": 1.0, "ridge": 0.74, "hatch": 0.5, "tree": 0.5, "gully": 0.56, "rib": 0.48, "sage": 0.55, "stip": 0.5}
+PENS = {"skyline": 1.0, "ridge": 0.74, "hatch": 0.5, "tree": 0.5, "gully": 0.56, "rib": 0.48, "sage": 0.55, "stip": 0.5,
+        "road": 0.5, "gate": 0.9, "bark": 0.5, "paper": 0.0}
 PEN = PENS["hatch"] * W / REF_W  # the hatching pen in sheet px, as the spacing counts it
 INK_MAX = 0.42  # the most ink one set of hatching lays (its closest spacing is PEN / INK_MAX)
 INK_MIN = 0.10  # less than this and the paper is left open
@@ -1019,7 +1022,7 @@ def build(verbose=True):
     strokes.sort(key=lambda s_: s_[3])
     info = {"sun": {"azimuth_deg": round(az, 2), "altitude_deg": round(alt, 2)},
             "shadow_share_of_range": round(float((shf[m & (np.nan_to_num(dist) > RANGE_M)] > 0.5).mean()), 4)}
-    return {"rec": rec, "strokes": strokes, "sky": sky, "sky_pieces": sky_pieces, "tails": tails, "info": info,
+    return {"rec": rec, "strokes": strokes, "sky": sky, "sky_pieces": sky_pieces, "tails": tails, "info": info, "yh": yh, "yb": yb_belt,
             "valley_edges": valley_edges, "T": T, "allow": allow, "ang": ang, "L": L, "Ds": Ds, "snow": snow, "wood": wood, "snowy": snowy, "Tsun": Tsun, "glacier": pool(np.where(m, P["glacier"], 0.0))}
 
 
@@ -1516,6 +1519,642 @@ def fade_sides(strokes, sky, sky_d, far_w, rng):
     return out, pieces, tails
 
 
+# --- the ranch gate, in the foreground ----------------------------------------------------------------------------
+#
+# Moosehead Ranch's gate, drawn (not measured) from Jack's photograph of it (IMG_2360, 8 August 2025, arriving): three
+# tall peeled log uprights (the left one, a taller one in the middle, a pair at the right), short posts at their feet,
+# one long log across the top, the brand (an M and an H sharing a leg, a bar under both, cut from iron) hanging from
+# it by two hooks over the road; a pole gate closing the right span, a long brace across it, poles leaning against the
+# outer posts, and a buck-and-rail fence running off to both sides. The viewer stands on the road a little outside it.
+#
+# Its perspective is the flat's: the flat recedes to a horizon E of its depth above the belt's foot (`plain`: a
+# bush's size is (v + E) / (1 + E), so the horizon is v = -E); the gate is set on that ground with an eye 1.6 m up and
+# its foot GATE_FOOT px down the flat, which puts its top log 5.6 m up at the sheet's top, so the gate stands round
+# the range as it does in the photograph. Heights are drawn EXAGGERATE times as tall as widths, as the range's are.
+# To keep the log clear of the peak finder (the pointer is looked for 70 CSS px above the skyline), the sheet has
+# TOP_PX of paper added above the range; the range itself is not changed, only moved down by it.
+#
+# The hand is the range's pen: each log a contour, firm and heavier on its shade side, broken on the lit one; the
+# sun at 2 p.m. stands to the left and in front, so only the left third of an upright is in the light and the rest is
+# modelled with short strokes across the log, following its round (curved as the log's section is seen from below
+# the eye or above it), closer in the core of the shade, with a little reflected light at the far edge; long checks
+# and knots along the grain; the top log's underside dark. The brand is solid iron, the heaviest line in the drawing.
+# The gate claims its own paper: a "paper" record is its silhouette (a little larger), which the page clears of the
+# drawing under it when that part of the gate begins, so the gate is drawn over a finished drawing and nothing shows
+# through it; within the gate the parts behind are cut where a nearer part stands. The road is cut into the flat
+# (no bush or ground mark on it) and drawn with the flat; the gate is drawn last (GATE_T on), from the fences inward,
+# the uprights rising from the ground, the top log across, the shading, the shadows, and the brand last of all.
+
+TOP_PX = 175  # paper added above the range, px (for the gate's top log and the uprights' tops)
+HS = H + TOP_PX  # the sheet's height with it
+EYE = 1.6  # metres: the viewer's eye above the road
+GATE_Z = 20.0  # metres to the gate (sets only the scale of what stands off its line)
+GATE_FOOT = 614.0  # the gate's foot, px from the top of the drawing before TOP_PX
+ROAD_VP = 470.0  # the road's vanishing point across, px (the camera's centre for the gate)
+GATE_T = 0.80  # the gate's share of the drawing's time begins here (the rest of the drawing is in TIME_K of it)
+TIME_K = 0.77  # every mark of the range and the flat is drawn in this share of its old time
+PAGE_DRAW_S, PAGE_TAIL = 11.0, 0.4  # the page's drawing time and its tail (_wyoming-range-pen.ts: DRAW_S, TAIL)
+GATE_SEED = 2360
+SUN_SCREEN = np.array([-0.82, -0.57])  # towards the light, on the sheet (the sun to the left, high)
+
+
+class _Cam:
+    """The flat's perspective, in sheet px with TOP_PX added: (X across, Y up, Z away, metres) to the sheet."""
+
+    def __init__(self, hz_old):
+        self.hz = hz_old + TOP_PX
+        self.gy = GATE_FOOT + TOP_PX
+        self.fy = (GATE_FOOT - hz_old) * GATE_Z / EYE
+        self.fx = self.fy / EXAGGERATE
+
+    def p(self, X, Y, Z):
+        X, Y, Z = np.broadcast_arrays(np.asarray(X, float), np.asarray(Y, float), np.asarray(Z, float))
+        return np.stack([ROAD_VP + self.fx * X / Z, self.hz + self.fy * (EYE - Y) / Z], axis=-1)
+
+    def ppm(self, Z):
+        return self.fx / Z
+
+
+def _smooth_noise(rng, n, scale, amp):
+    a = rng.normal(0, 1, n + 8).astype(np.float32).reshape(1, -1)
+    a = cv2.GaussianBlur(a, (0, 0), max(0.6, scale)).ravel()[4 : 4 + n]
+    return a / (np.abs(a).max() + 1e-6) * amp
+
+
+def _resample(P, step=1.0):
+    d = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))])
+    n = max(2, int(math.ceil(d[-1] / step)) + 1)
+    t = np.linspace(0, d[-1], n)
+    return np.stack([np.interp(t, d, P[:, 0]), np.interp(t, d, P[:, 1])], axis=1)
+
+
+def _ccw(poly):
+    x, y = poly[:, 0], poly[:, 1]
+    a = 0.5 * float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+    return poly if a > 0 else poly[::-1]
+
+
+class _Log:
+    """One log of the gate: its centreline C (sheet px, from its start: the ground for an upright, the left for a
+    log across), half-width hw per point, and the cross-section's bow b per point (px, along the log: + towards its
+    end). u runs across it from -1 (the lit edge) to 1 (the shade edge)."""
+
+    def __init__(self, C, hw, rng, bow=None, wob=0.45, knots=0):
+        self.C = _resample(np.asarray(C, float), 1.0)
+        n = len(self.C)
+        self.n = n
+        t = np.gradient(self.C, axis=0)
+        t /= np.hypot(*t.T)[:, None] + 1e-9
+        self.T = t
+        nrm = np.stack([-t[:, 1], t[:, 0]], axis=1)
+        s = 1.0 if float(np.mean(nrm @ SUN_SCREEN)) < 0 else -1.0
+        self.Nu = nrm * s  # towards the shade edge
+        self.hw = np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(hw)), np.asarray(hw, float)) if np.ndim(hw) else np.full(n, float(hw))
+        self.bow = np.zeros(n) if bow is None else np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(bow)), np.asarray(bow, float))
+        el = _smooth_noise(rng, n, 9, wob) + _smooth_noise(rng, n, 2.5, wob * 0.35)
+        er = _smooth_noise(rng, n, 9, wob) + _smooth_noise(rng, n, 2.5, wob * 0.35)
+        self.knots = []
+        for _ in range(knots):  # a knot swells the edge a little where it is near it
+            i = int(rng.integers(int(0.08 * n), max(int(0.08 * n) + 1, int(0.92 * n))))
+            u = float(rng.uniform(-0.5, 0.6))
+            r = float(rng.uniform(2.2, 3.6))
+            self.knots.append((i, u, r))
+            bump = 0.9 * np.exp(-(((np.arange(n) - i) / (r * 1.6)) ** 2))
+            if u < -0.2:
+                el += bump
+            elif u > 0.3:
+                er += bump
+        self.el, self.er = el, er
+
+    def edge(self, side, extra=0.0, i0=0, i1=None):
+        i1 = self.n if i1 is None else i1
+        sl = slice(i0, i1)
+        e = self.el if side < 0 else self.er
+        return self.C[sl] + side * self.Nu[sl] * (self.hw[sl] + e[sl] + extra)[:, None]
+
+    def at(self, i, u):
+        """The point at u across, at i along (u array), on the log's round."""
+        i = int(np.clip(i, 0, self.n - 1))
+        u = np.asarray(u, float)
+        lp = self.C[i] - self.Nu[i] * (self.hw[i] + self.el[i])
+        rp = self.C[i] + self.Nu[i] * (self.hw[i] + self.er[i])
+        p = lp[None, :] + (rp - lp)[None, :] * ((u + 1) / 2)[:, None]
+        return p + self.T[i][None, :] * (self.bow[i] * np.sqrt(np.clip(1 - u * u, 0, 1)))[:, None]
+
+    def outline(self, extra=0.0, cap0=0.0, cap1=0.0, i0=0, i1=None):
+        """A closed outline from i0 to i1, `extra` px outside the edges, the ends bowed out by cap0, cap1 px."""
+        i1 = self.n if i1 is None else i1
+        L = self.edge(-1, extra, i0, i1)
+        R = self.edge(1, extra, i0, i1)
+
+        def end(i, d, cap, uu):
+            w = self.hw[i] + extra
+            return np.array([self.C[i] + self.Nu[i] * (u * (w + (self.er[i] if u > 0 else self.el[i]))) + self.T[i] * d * (cap + extra * 0.5) * math.sqrt(max(0.0, 1 - u * u)) for u in uu])
+
+        top = end(i1 - 1, 1.0, cap1, np.linspace(-1, 1, 11))  # round the far end, lit edge to shade edge
+        foot = end(i0, -1.0, cap0, np.linspace(1, -1, 11))  # and back round the start
+        return np.concatenate([L, top, R[::-1], foot])
+
+
+def _pieces(P, rng, lo, hi, gap_lo, gap_hi, p_gap=1.0):
+    """P cut into pieces lo..hi px long with gaps gap_lo..gap_hi between (a gap only with probability p_gap)."""
+    d = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))])
+    out, a = [], 0.0
+    while a < d[-1] - 1.0:
+        b = min(d[-1], a + rng.uniform(lo, hi))
+        i0, i1 = int(np.searchsorted(d, a)), int(np.searchsorted(d, b))
+        seg = P[max(0, i0) : min(len(P), i1 + 1)]
+        if len(seg) >= 2:
+            out.append((seg, a / max(d[-1], 1e-6)))
+        a = b + (rng.uniform(gap_lo, gap_hi) if rng.random() < p_gap else 0.0)
+    return out
+
+
+def draw_log(lg, rng, *, term=-0.3, sp=2.3, w_shade=1.35, w_lit=0.8, lit_broken=True, cap1=0.0, cap0=0.0,
+             checks=4, core=True, start_edge=True, shade_scale=1.0, ticks_lit=True):
+    """The pen's marks for one log: contours [(pts, w, f)], bark [(sub, w, f)] (f: 0..1 along the log, for its
+    time). The lit edge broken, the shade edge firm; strokes across the log on the shade side following its round,
+    a second set between them in the core of the shade; a few in the light; checks and knots along the grain;
+    a cap's arc at the end when cap1 (px: the end seen from below bows up)."""
+    n = lg.n
+    contours, bark = [], []
+    R = lg.edge(1)
+    L = lg.edge(-1)
+    for seg, f in _pieces(R, rng, 90, 190, 0.0, 1.8, 0.35):
+        contours.append((seg, w_shade * rng.uniform(0.93, 1.07), f))
+    if lit_broken:
+        for seg, f in _pieces(L, rng, 25, 120, 3.0, 14.0):
+            contours.append((seg, w_lit * rng.uniform(0.85, 1.1), f))
+    else:
+        for seg, f in _pieces(L, rng, 90, 190, 0.0, 1.5, 0.3):
+            contours.append((seg, w_lit, f))
+    if cap1 > 0:  # the end: its round, a chamfer under it
+        i = n - 1
+        uu = np.linspace(-1, 1, 15)
+        lp = lg.C[i] - lg.Nu[i] * (lg.hw[i] + lg.el[i])
+        rp = lg.C[i] + lg.Nu[i] * (lg.hw[i] + lg.er[i])
+        arc = lp[None, :] + (rp - lp)[None, :] * ((uu + 1) / 2)[:, None] + lg.T[i][None, :] * (cap1 * np.sqrt(1 - uu * uu))[:, None]
+        contours.append((arc, (w_lit + w_shade) / 2, 1.0))
+        j = max(0, n - 1 - int(rng.uniform(3.0, 4.5)))
+        ch = lg.at(j, np.linspace(-0.75, 0.97, 12))
+        ch = ch + lg.T[j][None, :] * (0.6 * cap1 * np.sqrt(np.clip(1 - np.linspace(-0.75, 0.97, 12) ** 2, 0, 1)))[:, None]
+        bark.append((ch, 1.0, 1.0))
+        for k in range(int(rng.integers(3, 6))):  # the band under the round, ticked on the shade side
+            u = float(rng.uniform(0.15, 0.9))
+            a = lg.at(j, [u])[0]
+            b = lg.at(n - 1, [u])[0] + lg.T[n - 1] * cap1 * math.sqrt(1 - u * u) * 0.8
+            bark.append((np.array([a, b]), 1.0, 1.0))
+    if cap0 > 0:
+        i = 0
+        uu = np.linspace(-1, 1, 15)
+        lp = lg.C[i] - lg.Nu[i] * (lg.hw[i] + lg.el[i])
+        rp = lg.C[i] + lg.Nu[i] * (lg.hw[i] + lg.er[i])
+        arc = lp[None, :] + (rp - lp)[None, :] * ((uu + 1) / 2)[:, None] - lg.T[i][None, :] * (cap0 * np.sqrt(1 - uu * uu))[:, None]
+        contours.append((arc, (w_lit + w_shade) / 2, 0.0))
+    # the shade, modelled along the grain: lines along the log at places across it, closer the deeper the shade
+    # (none in the light, closest in the core, a little reflected light at the far edge), each broken into pieces,
+    # long in the core and short, far apart dashes towards the light
+    pen = PENS["bark"] * W / REF_W
+    width = 2.0 * float(np.mean(lg.hw))
+    tmax = 0.235 * shade_scale
+    i_end = n - 1 - (int(cap1) + 4 if cap1 > 0 else 1)
+    i_beg = int(cap0) + 2 if cap0 > 0 else 0
+
+    if width > 14:  # in the light, a few long lines of the grain, far apart and broken
+        for _ in range(int(rng.integers(2, 4))):
+            u = float(rng.uniform(-0.85, term))
+            uw = u + _smooth_noise(rng, n, 18, 0.04)
+            a_ = int(rng.uniform(0, 0.4) * n)
+            b_ = min(i_end, a_ + int(rng.uniform(0.35, 0.8) * n))
+            if b_ - a_ < 10:
+                continue
+            ii = np.arange(a_, b_)
+            lp = lg.C[ii] - lg.Nu[ii] * (lg.hw[ii] + lg.el[ii])[:, None]
+            rp = lg.C[ii] + lg.Nu[ii] * (lg.hw[ii] + lg.er[ii])[:, None]
+            P = lp + (rp - lp) * ((uw[ii] + 1) / 2)[:, None]
+            for seg, f in _pieces(P, rng, 8, 50, 4.0, 20.0):
+                bark.append((seg, rng.uniform(0.75, 0.9), (a_ + f * (b_ - a_)) / n))
+
+    def tone(u):  # rising from the terminator, a darker core, a little reflected light at the far edge
+        core = math.exp(-(((u - 0.55) / 0.2) ** 2))
+        return float(sstep(term - 0.08, term + 0.65, u) * (1.0 + 0.8 * core) * (1.0 - 0.45 * sstep(0.78, 1.02, u))) * tmax
+
+    u = term + float(rng.uniform(-0.04, 0.04))
+    while u < 0.96 and i_end - i_beg > 6:
+        t = tone(u)
+        if t > 0.035:
+            q = min(1.0, t / tmax)
+            uw = u + _smooth_noise(rng, n, 18, 0.035)
+            ii = np.arange(i_beg, i_end)
+            lp = lg.C[ii] - lg.Nu[ii] * (lg.hw[ii] + lg.el[ii])[:, None]
+            rp = lg.C[ii] + lg.Nu[ii] * (lg.hw[ii] + lg.er[ii])[:, None]
+            P = lp + (rp - lp) * ((uw[ii] + 1) / 2)[:, None]
+            for seg, f in _pieces(P, rng, 4 + 60 * q * q, 10 + 120 * q * q, 1.0 + 5.0 * (1 - q), 3.0 + 12.0 * (1 - q), 0.35 + 0.65 * (1 - q * q)):
+                bark.append((seg, (0.8 + 0.3 * min(1.0, q)) * rng.uniform(0.95, 1.05), (i_beg + f * (i_end - i_beg)) / n))
+        u += min(0.09, (pen / max(t, 0.035)) * 2.0 / width) * rng.uniform(0.85, 1.15)
+    # and across them, the bark: short strokes following the log's round, scattered in the shade
+    if width > 14:
+        i = float(rng.uniform(0, 4))
+        while i < i_end:
+            ii = int(i)
+            uc = float(rng.uniform(0.05, 0.85))
+            hl = float(rng.uniform(0.06, 0.16))
+            arc = lg.at(ii, np.linspace(uc - hl, min(1.0, uc + hl), 5))
+            bark.append((arc, rng.uniform(1.0, 1.2), ii / n))
+            i += rng.uniform(6.0, 16.0) * 18.0 / max(18.0, width)
+    # checks along the grain (the peeled log's cracks), and knots
+    for _ in range(checks):
+        u = float(rng.uniform(-0.7, 0.55))
+        a = int(rng.uniform(0.02, 0.75) * n)
+        b = min(n - 2, a + int(rng.uniform(0.12, 0.38) * n))
+        if b - a < 8:
+            continue
+        uw = u + _smooth_noise(rng, b - a, 10, 0.06)
+        pts = np.array([lg.at(j, [uw[j - a]])[0] for j in range(a, b, 2)])
+        for seg, f in _pieces(pts, rng, 12, 60, 2.0, 7.0):
+            bark.append((seg, rng.uniform(0.95, 1.2), (a + f * (b - a)) / n))
+    for i0, u, r in lg.knots:
+        c = lg.at(i0, [u])[0]
+        th = np.linspace(0.3, 0.3 + 2 * math.pi * 0.85, 14)
+        ring = c[None, :] + np.outer(np.cos(th), lg.T[i0] * r) + np.outer(np.sin(th), lg.Nu[i0] * r * 0.55)
+        bark.append((ring, 1.15, i0 / n))
+        for kk in range(3):
+            th2 = np.linspace(-0.6, 0.6, 5)
+            rr = r * (0.75 - 0.18 * kk)
+            bark.append((c[None, :] + np.outer(np.cos(th2), lg.Nu[i0] * rr * 0.5) + np.outer(np.sin(th2), lg.T[i0] * rr), 1.2, i0 / n))
+    return contours, bark
+
+
+def _brand_polys(x0, y0, wpx, hpx):
+    """The ranch's brand as cut iron (as in the photograph, and as the fire's iron, pipeline/wyoming_fire.py): an M and
+    an H sharing a leg, a bar under both; legs at 0, 1 and 1.75 of a unit 1 high, the M's V meeting at 0.42. Polygons
+    in sheet px, the brand's top-left at (x0, y0), wpx by hpx."""
+    t, tb = 0.145, 0.12  # a leg's width and the bar's depth, in the unit across and the height
+    sx = wpx / 1.91
+
+    def P(pts):
+        return np.array([[x0 + (gx + 0.08) * sx, y0 + (1.0 - gy) * hpx] for gx, gy in pts])
+
+    h = t / 2
+    return [
+        P([(-0.08, 0.0), (1.83, 0.0), (1.83, tb), (-0.08, tb)]),  # the bar under both
+        P([(-h, 0.0), (h, 0.0), (h, 1.0), (-h, 1.0)]),  # the M's left leg
+        P([(1 - h, 0.0), (1 + h, 0.0), (1 + h, 1.0), (1 - h, 1.0)]),  # the leg they share
+        P([(1.75 - h, 0.0), (1.75 + h, 0.0), (1.75 + h, 1.0), (1.75 - h, 1.0)]),  # the H's right leg
+        P([(1.0, 0.58 - tb / 2), (1.75, 0.58 - tb / 2), (1.75, 0.58 + tb / 2), (1.0, 0.58 + tb / 2)]),  # its bar
+        P([(-h, 1.0), (h + 0.05, 1.0), (0.5, 0.42 + 0.2), (1 - h - 0.05, 1.0), (1 + h, 1.0), (0.5, 0.42)]),  # the V
+    ]
+
+
+def gate(res):
+    """Moosehead Ranch's gate (see the section's head). Returns the gate's strokes (kinds gate and bark, t0 from GATE_T),
+    its papers [(polygon, t0)], the road's strokes (kind road, timed with the flat) and the road's outline (to cut
+    the flat), and the places the skyline passes behind it [(polygon, t0)]."""
+    rng = np.random.default_rng(GATE_SEED)
+    yh = res["yh"]
+    hz_old = float(np.mean(yh[300:700]) - PLAIN_E * (H - np.mean(yh[300:700])))
+    cam = _Cam(hz_old)
+    ppm = cam.ppm(GATE_Z)
+    els = []  # (z, name, contours [(pts, w, t0)], bark [(sub, w, t0)], sil [poly], papers [(poly, t0)])
+
+    def add(z, name, contours, bark, sil, papers):
+        els.append({"z": z, "name": name, "contours": contours, "bark": bark, "sil": sil, "papers": papers})
+
+    def upright(X, r, Y1, ta, z, name, *, knots=2, checks=4, D=0.06, cap=True, Z=GATE_Z, sp=2.3, lean=0.0):
+        """A log standing on the ground at (X, Z), Y1 m tall, drawn from the ground up from ta over D."""
+        Ys = np.linspace(0.0, Y1, 60)
+        C = cam.p(X + lean * Ys, Ys, np.full_like(Ys, Z))
+        rr = r * (1 - 0.08 * Ys / max(Y1, 1e-6))  # a little taper
+        hw = cam.ppm(Z) * rr
+        bow = cam.fy * (Ys - EYE) * rr / Z ** 2  # the section seen from below the eye bows down, from above up
+        lg = _Log(C, hw, rng, bow=bow, wob=0.5, knots=knots)
+        cap1 = max(1.6, float(bow[-1]) * 0.9 + 1.2) if cap else 0.0
+        con, bk = draw_log(lg, rng, sp=sp, checks=checks, cap1=cap1)
+        con = [(p, w, ta + D * f) for p, w, f in con]
+        bk = [(p, w, ta + 0.025 + (D + 0.05) * f + float(rng.uniform(0, 0.006))) for p, w, f in bk]
+        sil = [lg.outline(0.0, 0.0, cap1)]
+        papers = []
+        nb = max(1, int(lg.n / 70))
+        for b in range(nb):  # in bands from the ground up, each cleared as the pen reaches it
+            i0 = int(b * lg.n / nb)
+            i1 = min(lg.n, int((b + 1) * lg.n / nb) + 2)
+            papers.append((lg.outline(1.4, 1.4 if b == 0 else 0.0, cap1 if b == nb - 1 else 0.0, i0, i1), ta + D * i0 / lg.n - 0.003))
+        add(z, name, con, bk, sil, papers)
+        return lg
+
+    def pole(P0, P1, r, ta, z, name, *, D=0.03, sp=2.6, checks=1, term=-0.15, core=False, w_shade=1.15, paper=True, cap=0.0, shade=0.8):
+        """A pole between two points (X, Y, Z), drawn from P0."""
+        s = np.linspace(0, 1, 40)[:, None]
+        Q = np.asarray(P0, float)[None, :] * (1 - s) + np.asarray(P1, float)[None, :] * s
+        C = cam.p(Q[:, 0], Q[:, 1], Q[:, 2])
+        hw = cam.ppm(Q[:, 2]) * r
+        lg = _Log(C, hw, rng, wob=0.35, knots=int(rng.integers(0, 2)))
+        con, bk = draw_log(lg, rng, term=term, sp=sp, checks=checks, core=core, w_shade=w_shade, w_lit=0.75, cap1=cap, cap0=cap, ticks_lit=False, shade_scale=shade)
+        con = [(p, w, ta + D * f) for p, w, f in con]
+        bk = [(p, w, ta + 0.012 + D * 1.3 * f + float(rng.uniform(0, 0.004))) for p, w, f in bk]
+        sil = [lg.outline(0.0, cap, cap)]
+        papers = [(lg.outline(1.3, cap + 0.5, cap + 0.5), ta - 0.003)] if paper else []
+        add(z, name, con, bk, sil, papers)
+        return lg
+
+    # --- where the parts stand (metres; X across from the road's line, Z away) ---
+    XL, XM, XRI, XRO = (140.0 - ROAD_VP) / ppm, (795.0 - ROAD_VP) / ppm, (1555.0 - ROAD_VP) / ppm, (1602.0 - ROAD_VP) / ppm
+    YBAR, RBAR = 5.75, 0.135
+    G0 = GATE_T
+    # the fences, far ends first, running in to the uprights (buck and rail: legs crossed in an X across the line,
+    # two rails on the near legs, one in the crotch)
+    def fence(start, ang, ts, te, z0, side):
+        d = np.array([math.cos(ang), math.sin(ang)])
+        nrm = np.array([-d[1], d[0]])
+        bucks = []
+        t = 0.45
+        while True:
+            B = np.array(start) + t * d
+            x_ = cam.p(B[0], 0.0, B[1])[0]
+            bucks.append((t, B))
+            if x_ < -60 or x_ > W + 60 or len(bucks) > 26:
+                break
+            t += 2.7
+        nb = len(bucks)
+        for k, (t, B) in enumerate(bucks):
+            tt = te - (te - ts) * k / max(1, nb - 1)  # the far ones first
+            zz = z0 - 0.01 * k
+            spread = rng.uniform(0.48, 0.62)
+            for sgn in (1, -1):
+                g0 = B + nrm * spread * sgn + d * rng.uniform(-0.06, 0.06)
+                g1 = B - nrm * rng.uniform(0.18, 0.27) * sgn + d * rng.uniform(-0.05, 0.05)
+                pole((g0[0], 0.0, g0[1]), (g1[0], rng.uniform(1.32, 1.5), g1[1]), 0.042, tt, zz + (0.002 if sgn < 0 else 0), f"buck{side}{k}", D=0.012, sp=3.2, checks=0, cap=1.0, shade=0.6)
+        for k in range(nb - 1):
+            tA, A = bucks[k]
+            tB, Bp = bucks[k + 1]
+            tt = te - (te - ts) * (k + 0.5) / max(1, nb - 1)
+            for yy, off in ((0.38, -0.36), (0.72, -0.2), (1.02, 0.0)):
+                a = A + nrm * off - d * 0.35
+                b = Bp + nrm * off + d * 0.35
+                pole((a[0], yy + rng.uniform(-0.04, 0.04), a[1]), (b[0], yy + rng.uniform(-0.05, 0.05), b[1]), 0.04, tt + 0.004, z0 + 0.005 - 0.01 * k, f"rail{side}{k}", D=0.012, sp=3.4, checks=0, cap=1.0, shade=0.6)
+    fence((XRO + 0.45, GATE_Z + 0.1), math.radians(38), G0 + 0.0, G0 + 0.035, 1.0, "R")
+    fence((XL - 0.45, GATE_Z + 0.1), math.radians(180 - 40), G0 + 0.0, G0 + 0.015, 1.0, "L")
+    # the short posts at the uprights' feet
+    upright(XL - 0.31, 0.12, 1.35, G0 + 0.025, 4.0, "stubL1", knots=1, checks=1, D=0.015, sp=2.0)
+    upright(XL + 0.3, 0.11, 1.12, G0 + 0.028, 4.0, "stubL2", knots=0, checks=1, D=0.015, sp=2.0)
+    upright(XM - 0.33, 0.13, 1.6, G0 + 0.035, 4.0, "stubM1", knots=1, checks=1, D=0.015, sp=2.0)
+    upright(XM + 0.33, 0.13, 1.5, G0 + 0.038, 4.0, "stubM2", knots=1, checks=1, D=0.015, sp=2.0)
+    upright(XRO + 0.32, 0.12, 1.3, G0 + 0.045, 4.0, "stubR", knots=0, checks=1, D=0.015, sp=2.0)
+    # the uprights
+    upright(XL, 0.21, YBAR + 0.32, G0 + 0.035, 5.0, "postL", knots=3, checks=5)
+    upright(XM, 0.22, YBAR + 0.55, G0 + 0.045, 7.0, "postM", knots=3, checks=5)
+    upright(XRI, 0.16, YBAR + 0.18, G0 + 0.055, 5.0, "postRI", knots=2, checks=4)
+    upright(XRO, 0.22, YBAR + 0.42, G0 + 0.06, 7.0, "postRO", knots=3, checks=5)
+    # the pole gate in the right span: two stiles and five rails, the long brace across it, the leaning poles
+    Xs0, Xs1 = XM + 0.52, XRI - 0.2
+    pole((Xs0, 0.12, GATE_Z - 0.05), (Xs0, 1.6, GATE_Z - 0.05), 0.05, G0 + 0.07, 3.0, "stile0", D=0.012, checks=0, cap=1.2)
+    pole((Xs1, 0.12, GATE_Z - 0.05), (Xs1, 1.6, GATE_Z - 0.05), 0.05, G0 + 0.072, 3.0, "stile1", D=0.012, checks=0, cap=1.2)
+    for k, yy in enumerate((1.4, 1.12, 0.84, 0.56, 0.28)):
+        pole((Xs0 - 0.08, yy, GATE_Z - 0.1), (Xs1 + 0.08, yy + 0.02, GATE_Z - 0.1), 0.04, G0 + 0.075 + 0.004 * k, 2.0, f"grail{k}", D=0.02, checks=1, cap=1.0, shade=0.6)
+    pole((XRI - 0.1, 2.75, GATE_Z - 0.18), (XM + 0.75, 0.0, GATE_Z - 0.18), 0.07, G0 + 0.095, 3.5, "brace", D=0.03, checks=2, core=True, cap=1.6)
+    pole((XRO + 0.12, 3.5, GATE_Z + 0.05), (XRO + 1.75, 0.0, GATE_Z + 0.25), 0.07, G0 + 0.1, 3.4, "leanR", D=0.025, checks=2, core=True, cap=1.6)
+    pole((XL - 0.12, 2.3, GATE_Z + 0.05), (XL - 2.5, 0.0, GATE_Z - 0.6), 0.065, G0 + 0.03, 3.4, "leanL", D=0.02, checks=1, core=True, cap=1.6)
+    # the top log, across, sagging a little in each span, drawn left to right after the uprights stand
+    xs_ = np.linspace(XL - 0.5, XRO + 0.55, 260)
+    sag = np.where(xs_ < XM, np.sin(np.clip((xs_ - XL) / (XM - XL), 0, 1) * math.pi), np.sin(np.clip((xs_ - XM) / (XRO - XM), 0, 1) * math.pi))
+    Yb = YBAR - 0.06 * sag - 0.012 * (xs_ - xs_[0])  # and a touch lower at the right
+    C = cam.p(xs_, Yb, np.full_like(xs_, GATE_Z))
+    bow = cam.fx * xs_ * RBAR / GATE_Z ** 2
+    lgB = _Log(C, ppm * RBAR, rng, bow=bow, wob=0.5, knots=4)
+    con, bk = draw_log(lgB, rng, term=-0.17, sp=2.5, checks=6, cap0=2.5, cap1=2.5)
+    tb = G0 + 0.105
+    add(6.0, "bar", [(p, w, tb + 0.06 * f) for p, w, f in con], [(p, w, tb + 0.02 + 0.065 * f + float(rng.uniform(0, 0.006))) for p, w, f in bk],
+        [lgB.outline(0.0, 2.5, 2.5)], [(lgB.outline(1.4, 3.5, 3.5), tb - 0.003)])
+    # the brand, hanging from the top log over the road by two hooks, drawn last
+    Xs = -1.9
+    sx = float(cam.p(Xs, 0, GATE_Z)[0])
+    ib = int(np.argmin(np.abs(lgB.C[:, 0] - sx)))
+    bar_foot = float(lgB.edge(1)[ib, 1])
+    wpx, hpx = 0.98 * ppm, 0.69 * ppm * EXAGGERATE * 0.68
+    top_y = bar_foot + 9.0
+    x0 = sx - wpx / 2
+    polys = _brand_polys(x0, top_y, wpx, hpx)
+    bmask = np.zeros((int(HS * 4), int(W * 4)), np.uint8)
+    for q in polys:
+        cv2.fillPoly(bmask, [np.round(q * 4 * 4).astype(np.int32).reshape(-1, 1, 2)], 1, shift=2)
+    cs, _ = cv2.findContours(bmask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+    brand_con = []
+    for cnt in cs:
+        q = cnt.reshape(-1, 2).astype(float) / 4.0 + 0.125
+        brand_con.append((simplify(np.vstack([q, q[:1]]), 0.2), 1.45))
+    # filled solid: level lines a pen's width apart, inside the iron (the pen just inside its edge)
+    brand_fill = []
+    inner = cv2.erode(bmask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
+    yy = top_y - 1.0
+    while yy < top_y + hpx + 2.0:
+        row = inner[min(inner.shape[0] - 1, int(yy * 4))]
+        for r0, r1 in runs_of(row > 0):
+            if r1 - r0 >= 2:
+                brand_fill.append((np.array([[r0 / 4.0 + 0.1, yy], [r1 / 4.0 + 0.15, yy]]), 1.0, (yy - top_y) / hpx))
+        yy += 0.75
+    tbr = G0 + 0.172
+    hooks = []
+    for gx in (0.0, 1.0, 1.75):  # a short hook over each leg
+        hx = x0 + (gx + 0.08) * wpx / 1.91
+        j = int(np.argmin(np.abs(lgB.C[:, 0] - hx)))
+        yb_ = float(lgB.edge(1)[j, 1])
+        th_ = np.linspace(-1.2, 2 * math.pi - 1.9, 14)
+        ring = np.stack([hx + 1.9 * np.cos(th_), yb_ + 1.2 + 2.4 * np.sin(th_)], axis=1)
+        hooks.append((ring, 1.0, tbr))
+        hooks.append((np.array([[hx + 0.2, yb_ + 3.4], [hx, top_y + 1.2]]), 1.2, tbr + 0.003))
+    con = [(p, w, tbr + 0.006) for p, w in brand_con]
+    fill = [(p, w, tbr + 0.008 + 0.012 * min(1.0, f)) for p, w, f in brand_fill]
+    add(8.0, "brand", hooks + con + fill, [], [cnt.reshape(-1, 2).astype(float) / 4.0 for cnt in cs], [])
+    brand_box = (x0, top_y, wpx, hpx)
+    # what falls on the ground: the uprights' shadows, right and towards the viewer, the top log's along their ends
+    sh_dir = np.array([0.954, -0.299]) * 0.561  # per metre of height (the sun's bearing and height at 2 p.m.)
+    shadows = []
+    for X, Yt, r in ((XL, YBAR + 0.32, 0.21), (XM, YBAR + 0.55, 0.22), (XRI, YBAR + 0.18, 0.16), (XRO, YBAR + 0.42, 0.22)):
+        for o in (-r * 0.5, r * 0.5):
+            Ys = np.linspace(0.15, YBAR - 0.1, 30)
+            gx = X + o + sh_dir[0] * Ys
+            gz = GATE_Z + sh_dir[1] * Ys
+            P = cam.p(gx, 0.0, gz)
+            for seg, f in _pieces(P, rng, 10, 45, 1.5, 5.0):
+                shadows.append((seg, rng.uniform(0.95, 1.15), G0 + 0.135 + 0.02 * f))
+    for o in (-0.05, 0.05):  # the top log's, seen where it crosses the road's pale gravel
+        xx = np.linspace(max(-2.1, XL - 0.5 + sh_dir[0] * YBAR), 2.1, 80)
+        P = cam.p(xx, 0.0, np.full_like(xx, GATE_Z + sh_dir[1] * YBAR + o))
+        for seg, f in _pieces(P, rng, 14, 70, 2.0, 9.0):
+            shadows.append((seg, rng.uniform(0.95, 1.1), G0 + 0.14 + 0.02 * f))
+    xb = Xs + sh_dir[0] * 5.0  # the brand's, a dark smudge on the road
+    for k in range(4):
+        zz = GATE_Z + sh_dir[1] * 5.0 + 0.05 * k
+        P = cam.p(np.linspace(xb - 0.45, xb + 0.45, 12) + rng.uniform(-0.08, 0.08), 0.0, np.full(12, zz))
+        shadows.append((P, 1.1, G0 + 0.16))
+    add(-1.0, "shadows", [], shadows, [], [])
+    # grass at the feet of the posts, in front of them
+    grass = []
+    for X in (XL - 0.31, XL, XL + 0.3, XM - 0.33, XM, XM + 0.33, XRI, XRO, XRO + 0.32, Xs0, Xs1):
+        for _ in range(int(rng.integers(2, 5))):
+            x_, y_ = cam.p(X + rng.uniform(-0.3, 0.3), 0.0, GATE_Z - rng.uniform(0.05, 0.3))
+            for sub in fleck(float(x_), float(y_), float(rng.uniform(5, 11)), rng):
+                grass.append((sub, rng.uniform(0.95, 1.15), G0 + 0.15 + float(rng.uniform(0, 0.02))))
+    add(9.0, "grass", [], grass, [], [])
+
+    # --- the parts behind cut where a nearer part stands; the papers likewise --------------------------------
+    S2 = 2
+    Hm, Wm = int(HS * S2), int(W * S2)
+    front = np.zeros((Hm, Wm), np.uint8)
+    out_gate = []
+    papers_out = []
+    for el in sorted(els, key=lambda e: -e["z"]):
+        clip = cv2.dilate(front, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))) if front.any() else front
+        def trim(P):
+            q = _resample(P, 0.5) if len(P) >= 2 and length(P) > 0.5 else P
+            xi = np.clip((q[:, 0] * S2).astype(int), 0, Wm - 1)
+            yi = np.clip((q[:, 1] * S2).astype(int), 0, Hm - 1)
+            ok = clip[yi, xi] == 0
+            res_ = []
+            for a, b in runs_of(ok):
+                seg = q[a : b + 1]
+                if len(seg) >= 2 and length(seg) >= 0.8:
+                    res_.append(simplify(seg, 0.08))
+            return res_
+        for p, w, t0 in el["contours"]:
+            for seg in trim(p):
+                out_gate.append(("gate", seg, w, t0, el["name"]))
+        for p, w, t0 in el["bark"]:
+            for seg in trim(p):
+                out_gate.append(("bark", seg, w, t0, el["name"]))
+        for poly, t0 in el["papers"]:
+            papers_out.append((poly, t0))
+        for poly in el["sil"]:
+            cv2.fillPoly(front, [np.round(poly * S2 * 4).astype(np.int32).reshape(-1, 1, 2)], 1, shift=2)
+    # the sheet's sides: the fences run out (marks past a wandering stop left out, the last ones lighter)
+    kept = []
+    for kind, seg, w, t0, name in out_gate:
+        xm = float(seg[:, 0].mean())
+        edge = max(0.0, min(xm, W - xm)) / (EDGE * W)
+        if edge < 1.0 and (name.startswith(("buck", "rail", "lean")) or name == "shadows"):
+            if rng.random() > edge ** 0.8:
+                continue
+            w = w * (0.7 + 0.3 * edge)
+        kept.append((kind, seg, w, t0, name))
+    out_gate = kept
+
+    # --- the road, cut into the flat and drawn with it -------------------------------------------------------
+    Zs = np.geomspace(cam.fy * EYE / (HS - cam.hz) * 0.97, cam.fy * EYE / max(1.0, float(np.min(yh[300:700]) + TOP_PX - cam.hz)), 160)
+    drift = np.where(Zs > GATE_Z, 0.018 * (Zs - GATE_Z), 0.0)
+    halfw = 2.0
+    Ledge = cam.p(-halfw + drift, 0.0, Zs)
+    Redge = cam.p(halfw + drift, 0.0, Zs)
+    yb_new = res["yb"] + TOP_PX
+    def above_belt(P):
+        xi = np.clip(P[:, 0].astype(int), 0, W - 1)
+        return P[:, 1] > yb_new[xi] + 0.6
+    road_poly = np.concatenate([Ledge, Redge[::-1]])
+    yh_new = yh + TOP_PX
+    def v_of(x, y):
+        xi = int(np.clip(x, 0, W - 1))
+        return float(np.clip((y - yh_new[xi]) / (HS - yh_new[xi]), 0, 1))
+    def t_flat(v):
+        return PLAIN_T[0] + (PLAIN_T[1] - PLAIN_T[0]) * v ** 0.85
+    road = []
+    for E_ in (Ledge, Redge):
+        E_ = E_[above_belt(E_)]
+        E_ = E_[::-1]  # far to near
+        for seg, f in _pieces(_resample(E_, 1.0), rng, 4, 30, 1.0, 6.0):
+            ym = float(seg[:, 1].mean())
+            v = v_of(float(seg[0, 0]), ym)
+            road.append((seg, 0.85 + 0.5 * v, t_flat(v)))
+    for X in (-0.85, 0.85):  # the wheel tracks
+        Z2 = Zs[Zs < 70]
+        P = cam.p(X + np.where(Z2 > GATE_Z, 0.018 * (Z2 - GATE_Z), 0.0), 0.0, Z2)[::-1]
+        for seg, f in _pieces(_resample(P, 1.0), rng, 3, 18, 3.0, 14.0):
+            v = v_of(float(seg[0, 0]), float(seg[:, 1].mean()))
+            road.append((seg, 0.75 + 0.3 * v, t_flat(v) + 0.005))
+    # gravel: short level dashes and dots, fewer than on the flat, the crown's grass along the middle
+    nG = 900
+    for _ in range(nG):
+        Z = float(np.exp(rng.uniform(math.log(Zs[0]), math.log(min(Zs[-1], 200.0)))))
+        X = float(rng.uniform(-halfw + 0.15, halfw - 0.15)) + (0.018 * (Z - GATE_Z) if Z > GATE_Z else 0.0)
+        x_, y_ = cam.p(X, 0.0, Z)
+        if not above_belt(np.array([[x_, y_]]))[0]:
+            continue
+        v = v_of(float(x_), float(y_))
+        if rng.random() > 0.35 + 0.65 * v:
+            continue
+        L = (0.4 + 2.2 * v) * rng.uniform(0.3, 1.2)
+        road.append((np.array([[x_, y_], [x_ + L, y_ + rng.uniform(-0.1, 0.1)]]), 0.85 + 0.3 * v, t_flat(v) + 0.004))
+    for Z in np.geomspace(Zs[0], 60.0, 38):
+        X = float(rng.uniform(-0.25, 0.25)) + (0.018 * (Z - GATE_Z) if Z > GATE_Z else 0.0)
+        x_, y_ = cam.p(X, 0.0, Z)
+        v = v_of(float(x_), float(y_))
+        for sub in fleck(float(x_), float(y_), float(cam.ppm(Z) * rng.uniform(0.1, 0.22)), rng):
+            road.append((sub, 0.9, t_flat(v) + 0.006))
+    # the cattle guard under the gate: pipes across the road over a dark pit
+    for k, Zg in enumerate(np.linspace(GATE_Z - 0.6, GATE_Z + 0.45, 4)):
+        P = cam.p(np.linspace(-halfw - 0.1, halfw + 0.1, 30), 0.0, np.full(30, Zg))
+        v = v_of(float(P[0, 0]), float(P[0, 1]))
+        road.append((P, 1.05, t_flat(v) + 0.01))
+        Pn = cam.p(np.linspace(-halfw, halfw, 30), -0.02, np.full(30, Zg - 0.1))
+        for seg, f in _pieces(Pn, rng, 6, 30, 1.0, 4.0):
+            road.append((seg, 0.9, t_flat(v) + 0.012))
+    # the skyline behind the gate: where a paper covers it, and from when
+    return {"gate": out_gate, "papers": papers_out, "road": road, "road_poly": road_poly, "cam": cam, "hz": cam.hz,
+            "brand_box": brand_box, "bar": lgB}
+
+
+def cut_road(strokes, road_poly):
+    """The flat's marks off the road: a bush or a tuft on it is left out whole, a dash of the ground on it dropped."""
+    m = np.zeros((int(HS * 2), int(W * 2)), np.uint8)
+    cv2.fillPoly(m, [np.round(road_poly * 2 * 4).astype(np.int32).reshape(-1, 1, 2)], 1, shift=2)
+    m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+
+    def hit(p):
+        xi = np.clip((p[:, 0] * 2).astype(int), 0, m.shape[1] - 1)
+        yi = np.clip((p[:, 1] * 2).astype(int), 0, m.shape[0] - 1)
+        return bool(m[yi, xi].any())
+
+    out = []
+    for kind, p, w, t in strokes:
+        name = KINDS[kind]
+        if name == "stip":
+            keep = [d_ for d_ in p if not hit(np.array([[d_[0], d_[1]], [d_[2], d_[3]]]))]
+            if keep:
+                out.append((kind, keep, w, t))
+        elif name == "sage":
+            subs = p if isinstance(p, list) else [p]
+            if not any(hit(s_) for s_ in subs):
+                out.append((kind, p, w, t))
+        else:
+            out.append((kind, p, w, t))
+    return out
+
+
+def shift(strokes, dy):
+    out = []
+    for kind, p, w, t in strokes:
+        if KINDS[kind] in PAIRS:
+            out.append((kind, [(a, b + dy, c, d + dy) for a, b, c, d in p], w, t))
+        elif isinstance(p, list):
+            out.append((kind, [s_ + [0.0, dy] for s_ in p], w, t))
+        else:
+            out.append((kind, p + [0.0, dy], w, t))
+    return out
+
+
+def group_gate(items, kind, most=12):
+    """Gate marks of one part, close in time, into records of up to `most` (one pass of the pen, lifted between)."""
+    by = collections.defaultdict(list)
+    for k_, seg, w, t0, name in items:
+        if k_ == kind:
+            by[(name, round(w / WEIGHT_Q[1]))].append((t0, seg, w))
+    out = []
+    for (name, _), lst in by.items():
+        lst.sort(key=lambda a: a[0])
+        for i in range(0, len(lst), most):
+            chunk = lst[i : i + most]
+            out.append((K[kind], [c[1] for c in chunk], float(np.mean([c[2] for c in chunk])), float(chunk[0][0])))
+    return out
+
+
 # --- a picture of it, for looking ---------------------------------------------------------------------------------
 
 GROUND = (0xE7, 0xE8, 0xDA)  # the previews' paper: a pale dry sage
@@ -1530,12 +2169,17 @@ def render(strokes, sky=None, sky_d=None, css_w=1650, dpr=2, ss=2, until=None, g
     """The strokes as the page draws them, css_w x dpr device px wide."""
     px_w = css_w * dpr
     sc = px_w * ss / W
-    h = int(round(H * sc))
+    h = int(round(HS * sc))
     k = css_w / REF_W * dpr * ss  # CSS px of pen to drawn px
     layers = collections.defaultdict(lambda: np.zeros((h, px_w * ss), np.uint8))
+    top = collections.defaultdict(lambda: np.zeros((h, px_w * ss), np.uint8))  # the gate, over the paper it clears
+    paper = np.zeros((h, px_w * ss), np.uint8)
     for kind, pts, weight, t0 in strokes:
         name = KINDS[kind]
         if until is not None and t0 > until:
+            continue
+        if name == "paper":
+            cv2.fillPoly(paper, [np.round(pts * sc * 16).astype(np.int32).reshape(-1, 1, 2)], 255, cv2.LINE_AA, shift=4)
             continue
         w = max(1, int(round(PENS[name] * weight * k)))
         a = round(alpha_of(name, weight), 2)
@@ -1543,17 +2187,22 @@ def render(strokes, sky=None, sky_d=None, css_w=1650, dpr=2, ss=2, until=None, g
             polys = [np.array([[d_[0], d_[1]], [d_[2], d_[3]]]) for d_ in pts]
         else:
             polys = pts if isinstance(pts, list) else [pts]
-        cv2.polylines(layers[a], [np.round(q_ * sc * 16).astype(np.int32).reshape(-1, 1, 2) for q_ in polys], False, 255, w, cv2.LINE_AA, shift=4)
+        dest = top if name in GATE_KINDS else layers
+        cv2.polylines(dest[a], [np.round(q_ * sc * 16).astype(np.int32).reshape(-1, 1, 2) for q_ in polys], False, 255, w, cv2.LINE_AA, shift=4)
     for kind, poly, weight in tails:
         a = round(alpha_of(KINDS[kind], weight), 2)
         cv2.fillPoly(layers[a], [np.round(poly * sc * 16).astype(np.int32).reshape(-1, 1, 2)], 255, cv2.LINE_AA, shift=4)
     img = np.empty((h, px_w * ss, 3), np.float32)
     img[:] = np.array(ground[::-1], np.float32)
     col = np.array(_rgb(ink)[::-1], np.float32)
+    keep = 1.0 - paper.astype(np.float32)[..., None] / 255
     for a, lay in sorted(layers.items()):
+        f = (lay.astype(np.float32) / 255 * a)[..., None] * keep
+        img = img * (1 - f) + col * f
+    for a, lay in sorted(top.items()):
         f = (lay.astype(np.float32) / 255 * a)[..., None]
         img = img * (1 - f) + col * f
-    return cv2.resize(img.astype(np.uint8), (px_w, int(round(H * sc / ss))), interpolation=cv2.INTER_AREA)
+    return cv2.resize(img.astype(np.uint8), (px_w, int(round(HS * sc / ss))), interpolation=cv2.INTER_AREA)
 
 
 def encode(strokes):
@@ -1634,6 +2283,8 @@ def encode(strokes):
                 continue
             new = ([LIFT, tuple(st)] for st in steps(cur, qq)) if lift else ([tuple(st)] for st in steps(cur, qq))
             add = [e for grp in new for e in grp]
+            if len(ents) + len(add) > 254 and name == "paper":
+                raise ValueError("a paper record is too long for one record (its shape would be filled in pieces)")
             if len(ents) + len(add) > 254:
                 emit(kind, wq, t0, head, ents)
                 ents = []
@@ -1662,15 +2313,59 @@ def main(argv=None) -> int:
     if args.fresh:
         march(True)
     res = build()
-    rec, strokes = res["rec"], res["strokes"]
-    sk = [(K["skyline"], p, w, 0.0) for p, w in res["sky_pieces"]]
+    rec = res["rec"]
+    # the range and the flat, moved down by the paper added above; the gate; the road cut into the flat
+    base = shift(res["strokes"], TOP_PX)
+    G = gate(res)
+    base = cut_road(base, G["road_poly"])
+    road = sorted(G["road"], key=lambda r_: (r_[2], r_[0][0, 0]))
+    road_recs = []
+    for i in range(0, len(road), 10):
+        chunk = road[i : i + 10]
+        road_recs.append((K["road"], [c[0] for c in chunk], float(np.mean([c[1] for c in chunk])), float(chunk[0][2])))
+    base = [(k_, p, w, t * TIME_K) for k_, p, w, t in base + road_recs]
+    gate_recs = group_gate(G["gate"], "gate", most=1) + group_gate(G["gate"], "bark", most=12)
+    papers = []
+    for poly, t0 in G["papers"]:
+        q = simplify(np.vstack([poly, poly[:1]]), 0.3)
+        q = _ccw(q[:-1])
+        papers.append((K["paper"], np.vstack([q, q[:1]]), 1.0, float(t0)))
+    strokes = sorted(base + gate_recs + papers, key=lambda s_: s_[3])
+    sky_pieces = [(p + [0.0, TOP_PX], w) for p, w in res["sky_pieces"]]
+    res_tails = [(k_, poly + [0.0, TOP_PX], w) for k_, poly, w in res["tails"]]
+    # where the skyline passes behind the gate, and from when (the page hides those stretches when the gate's
+    # paper there is cleared)
+    tm = np.full((int(HS * 2), int(W * 2)), 2.0, np.float32)
+    for _, poly, _, t0 in papers:
+        one = np.zeros(tm.shape, np.uint8)
+        cv2.fillPoly(one, [np.round(poly * 2 * 4).astype(np.int32).reshape(-1, 1, 2)], 1, shift=2)
+        tm = np.where(one > 0, np.minimum(tm, t0), tm)
+    sky_split = []
+    for p, w in sky_pieces:
+        q = _resample(p, 0.5)
+        xi = np.clip((q[:, 0] * 2).astype(int), 0, tm.shape[1] - 1)
+        yi = np.clip((q[:, 1] * 2).astype(int), 0, tm.shape[0] - 1)
+        tq = tm[yi, xi]
+        a = 0
+        for j in range(1, len(q) + 1):
+            if j == len(q) or tq[j] != tq[a]:
+                seg = q[a : min(len(q), j + 1)]
+                if len(seg) >= 2:
+                    sky_split.append((seg, w, float(tq[a]) if tq[a] < 1.5 else None))
+                a = j
+    sk = [(K["skyline"], p, w, 0.0) for p, w, _ in sky_split]
     blob, counts, n_records, points = encode(strokes)
     counts["skyline"] = len(sk)
     # the skyline as the page's markup: pieces of one weight, left to right, then the two tails (closed shapes)
-    sky_paths = [{"d": _path(simplify(p, 0.05)), "w": round(w, 3), "len": round(length(p), 2)} for p, w in res["sky_pieces"]]
-    tails = [{"d": _path(poly, True), "w": round(w, 3), "end": "left" if i == 0 else "right"} for i, (_, poly, w) in enumerate(res["tails"])]
+    sky_paths = []
+    for p, w, under in sky_split:
+        d_ = {"d": _path(simplify(p, 0.05)), "w": round(w, 3), "len": round(length(p), 2)}
+        if under is not None:
+            d_["under"] = round(under, 4)
+        sky_paths.append(d_)
+    tails = [{"d": _path(poly, True), "w": round(w, 3), "end": "left" if i == 0 else "right"} for i, (_, poly, w) in enumerate(res_tails)]
     # the skyline's height at every sheet px, for the peak finder
-    sky = res["sky"]
+    sky = res["sky"] + [0.0, TOP_PX]
     xs = np.arange(W) + 0.5
     sky_y = np.interp(xs, sky[:, 0], sky[:, 1])
     peaks = []
@@ -1678,9 +2373,28 @@ def main(argv=None) -> int:
         x = (p["bearing_deg"] - B_FROM) / STEP
         if not p["on_skyline"] or x < 0.04 * W or x > 0.97 * W:
             continue
-        y = (A_TOP - p["angle_deg"]) * EXAGGERATE / STEP
+        y = (A_TOP - p["angle_deg"]) * EXAGGERATE / STEP + TOP_PX
         peaks.append({"name": p["name"], "height_ft": p["height_ft"], "distance_mi": p["distance_mi"], "bearing_deg": p["bearing_deg"],
                       "x": round(x, 1), "y": round(y, 1)})
+    # the peak finder looks for the skyline within 70 CSS px above it and 40 below (at the strip's reference width),
+    # 1.3 degrees either side of a summit: the top log and the brand must stand clear of that
+    k_css = REF_W / W
+    for pk in peaks:
+        x0_, x1_ = pk["x"] - 1.3 / STEP, pk["x"] + 1.3 / STEP
+        for kind_, seg, w, t0, name in G["gate"]:
+            if name not in ("bar", "brand"):
+                continue
+            sel = (seg[:, 0] >= x0_) & (seg[:, 0] <= x1_)
+            if not sel.any():
+                continue
+            xi = np.clip(seg[sel, 0].astype(int), 0, W - 1)
+            dy = seg[sel, 1] - sky_y[xi]
+            if ((dy > -70 / k_css) & (dy < 40 / k_css)).any():
+                log(f"pen: WARNING the gate's {name} is where the pointer looks for {pk['name']}")
+                break
+    gate_counts = collections.Counter(n_ for _, _, _, _, n_ in G["gate"])
+    log(f"pen: the gate: {len(G['gate'])} marks ({sum(1 for g_ in G['gate'] if g_[0] == 'gate')} contour, "
+        f"{sum(1 for g_ in G['gate'] if g_[0] == 'bark')} bark), {len(papers)} papers, road {len(G['road'])} marks; horizon y {G['hz']:.1f}")
     sun_ = res["info"]["sun"]
     record = {
         "$comment": "Written by pipeline/wyoming_range_pen.py; do not edit by hand.",
@@ -1698,7 +2412,8 @@ def main(argv=None) -> int:
                    "what": f"one sheet px is {STEP} degree of bearing across; heights are drawn {EXAGGERATE} times their true angle"},
         "sun": {"date": DATE, "local": HOUR, "zone": "Mountain Daylight Time", "utc_offset_hours": UTC_OFFSET, **sun_,
                 "what": "the sun's cosine on each face of the 3DEP ground, and cast shadow marched over the same ground towards the sun (astronomy-engine, as wyoming_range.py): modelled"},
-        "sheet": {"w": W, "h": H, "unit": UNIT},
+        "sheet": {"w": W, "h": HS, "unit": UNIT, "top_px": TOP_PX,
+                  "what": f"the range is drawn from {TOP_PX} px down (paper above it for the gate's top log); the flat below it to {H + TOP_PX} px"},
         "ink": INK,
         "kinds": KINDS,
         "pens": PENS,
@@ -1706,7 +2421,10 @@ def main(argv=None) -> int:
         "ref_w": REF_W,
         "weight_q": list(WEIGHT_Q),
         "alpha": "skyline and ridges: clamp(0.42 + 0.58 (w - 0.6) / 0.5, 0.42, 1); others 1",
-        "sky_t": SKY_T,
+        "sky_t": round(SKY_T * 10.0 / (10.0 - PAGE_TAIL) * TIME_K * (PAGE_DRAW_S - PAGE_TAIL) / PAGE_DRAW_S, 4),
+        "draw_s": PAGE_DRAW_S,
+        "gate": {"t0": GATE_T, "kinds": list(GATE_KINDS), "paper": "paper", "time_k": TIME_K,
+                 "what": "Moosehead Ranch's gate, drawn from Jack's photograph of it (IMG_2360): drawn last, from this share of the drawing's time; a paper record is the gate's silhouette, cleared of the drawing under it when it begins (the skyline's stretches marked under are hidden then)"},
         "skyline": sky_paths,
         "tails": tails,
         "sky_y": [round(float(v), 1) for v in sky_y],
@@ -1715,7 +2433,7 @@ def main(argv=None) -> int:
         "counts_what": "marks of the pen by kind (a tree, a bush's stroke, a dash of the ground: one each); records hold many marks of a grouped kind, the pen lifted between them",
         "grouped": list(GROUPED),
         "pairs": list(PAIRS),
-        "strokes": sum(counts.values()),
+        "strokes": sum(v for k, v in counts.items() if k != "paper"),
         "records": n_records,
         "points": points,
         "bin": {"file": "range-pen.bin", "bytes": len(blob)},
@@ -1730,7 +2448,7 @@ def main(argv=None) -> int:
         log(f"pen: wrote {args.out / 'range-pen.json'} and range-pen.bin")
     if args.preview:
         args.preview.mkdir(parents=True, exist_ok=True)
-        img = render(strokes + sk, tails=res["tails"])
+        img = render(strokes + sk, tails=res_tails)
         cv2.imwrite(str(args.preview / "pen-2x.png"), img)
         cv2.imwrite(str(args.preview / "pen-1x.jpg"), cv2.resize(img, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 92])
         log(f"pen: previews in {args.preview}")
