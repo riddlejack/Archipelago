@@ -13,6 +13,7 @@
 // facets, which he compared to coarse inflatable fabric. Water's slopes are smooth and mostly long.)
 //
 import { WATER_SIM_GLSL } from '../../components/room/water-sim';
+import { SHORE_GLSL, BEACH_LIN, SHORE_GONE, WT as LAND_W } from './_sand-to-sea-greening-glsl';
 
 /** px/s^2 on the page: a wave L px long travels at sqrt(G L / 2 pi) px/s (230 px: 32 px/s) */
 const G = 28;
@@ -79,6 +80,7 @@ uniform vec3 uMoon;         // the Moon over the night water: toward it on the p
 uniform vec4 uRect[${MAX_RECTS}];  // photographs on screen: left, top, right, foot (sea px); nothing is drawn under them
 uniform int uRectN;
 uniform float uSimK;        // how much of the simulated water's slope is shown
+uniform float uShore;       // the mean shoreline, sea px down from the top (the greening's beach above it); < -1e5: no shore
 ${WATER_SIM_GLSL}
 uniform float uDebug;
 
@@ -98,6 +100,9 @@ vec3 wave(vec2 q, float px, float speed, vec2 off) {
   return (texture(uWave, vec2(q.x - uT * speed, q.y) / (px * ${WAVE_N}.0) + off).rgb - 0.5) * 9.0;
 }
 vec2 rot(vec2 v, float c, float s) { return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
+${SHORE_GLSL}
+const vec3 BEACH = vec3(${BEACH_LIN.map((v) => v.toFixed(4)).join(', ')});
+const vec3 SANDBED = vec3(0.560, 0.372, 0.160);   // the same sand under clear water, sunlit
 
 void main() {
   vec2 fc = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
@@ -109,6 +114,28 @@ void main() {
     if (p.x > r.x && p.x < r.z && p.y > r.y && p.y < r.w) { outColor = vec4(0.0); return; }
   }
   if (p.y <= 0.0 || uDebug == 1.0) { outColor = vec4(uTop, 1.0) * (1.0 - uFade); return; }
+
+  // ---- the shore (Mallorca's beach, where the greening's ground ends). One water from the beach to the open sea:
+  // its colour is set by its depth over the bed and nothing else, and its surface is this sea's own waves. The wind
+  // here blows off the land (the record's, down the page), so the water under the beach is in its lee: nearly
+  // smooth at the sand, the waves growing with their fetch over the first screen. dOff: screens out from the still
+  // waterline; dpx: px below the water's edge now (the swash slides a little way up the beach face and back, slowly).
+  bool shore = uShore > -1e5;
+  float dOff = 9.0, dpx = 9e5, fet = 1.0;
+  // (toward the rail the bed falls away sooner, over a wide reach of the column: a deeper side of the bay)
+  float railSide = uRail > 0.0 ? 1.0 - ss(uRail * 0.2, uRail + 0.42 * (uW - uRail), p.x) : 0.0;
+  if (shore) {
+    float xT = (p.x - uRail) * (${LAND_W.toFixed(1)} / max(1.0, uW - uRail));
+    float ys = uShore + shoreDY(xT) * uVH;
+    vec4 sn = nz(vec2(p.x, 3.0), 520.0);
+    float r1 = 0.5 + 0.5 * sin(uT * TAU / 9.5 + 9.0 * sn.x), r2 = 0.5 + 0.5 * sin(uT * TAU / 6.1 + 13.0 * sn.y + 1.7);
+    float run = 0.65 * r1 * r1 + 0.35 * r2;
+    // (the water's edge: from just under the greening's last sand, ${SHORE_GONE[1].toFixed(3)} of a screen above the shoreline, to 0.04 below)
+    float yw = ys + uVH * (0.04 - 0.046 * run - shoreMouth(xT)) + 3.0 * (nz(vec2(p.x, 40.0), 26.0).z - 0.5);
+    dpx = p.y - yw;
+    dOff = max(dpx, 0.0) / uVH;
+    fet = mix(0.2, 1.0, ss(0.02, 0.85, (p.y - ys) / uVH));
+  }
 
   // ---- the state here
   float v = (clamp(p.y / uLen, 0.0, 1.0) * 255.0 + 0.5) / 256.0;
@@ -159,8 +186,8 @@ void main() {
   float fk = (0.3 + 0.7 * paws) * (0.4 + 0.6 * wk);
   vec2 sR = m1.xy * 0.058 + rot(m2.xy, 0.955, -0.296) * 0.048 + rot(m3.xy, 0.980, 0.199) * 0.058;
   vec2 sF = rot(f1.xy, 0.990, -0.141) * 0.055;
-  vec2 sq = sS * wk + sR * rk + sF * fk;
-  vec2 slSwell = (D * sS.x + Dp * sS.y) * wk;
+  vec2 sq = (sS * wk + sR * rk + sF * fk) * fet;
+  vec2 slSwell = (D * sS.x + Dp * sS.y) * wk * fet;
   vec2 s = D * sq.x + Dp * sq.y;
   // what the visitor has done to it: the simulated water's slope, added before anything is lit
   vec4 sim = waterSim(p);
@@ -172,7 +199,7 @@ void main() {
   s += sw;
   float steep = length(s);
   // the swell's height, 0 in the troughs to 1 on the highest crests (mean about 0.3), and the ripple's (about -2..2)
-  float lift = (hS / ${fl(SWELL_SUM)} - 0.4) * 2.5 + 0.3 + sim.z * 0.05;
+  float lift = (hS / ${fl(SWELL_SUM)} - 0.4) * 2.5 * fet + 0.3 + sim.z * 0.05;
   float rip = (m1.z * 0.78 + m2.z * 0.64) * 0.75;
 
   // ---- the water's own colour: deep and clear, lighter where the swell lifts it thin, with slow fields of lighter
@@ -274,8 +301,45 @@ void main() {
     col *= 1.0 + 0.6 * uMoon.z * night * clamp(dot(-slSwell, uMoon.xy) * 1.6, -0.3, 0.6);
   }
 
+  // ---- the shallows and the beach
+  float wetMask = 1.0;
+  if (shore && dOff < 1.2) {
+    // (toward the rail the bed shelves faster: the same shore, its pale shallows narrower behind the rail's words)
+    float Dz = 5.2 * pow(dOff, 1.2) * (1.0 + 2.4 * railSide);
+    float bedVis = exp(-Dz * 1.25);
+    // the bed: the beach's own sand going on under the water, paler where the sun reaches it through clear water;
+    // low sand ripples lying along the shore, seen through the surface (bent by its slope, more with depth)
+    vec2 pb = p + s * (40.0 + 500.0 * dOff);
+    vec4 bn = nz(pb, 260.0);
+    float bth = TAU * (pb.y * 0.94 + pb.x * 0.34) / 38.0 + TAU * 2.4 * (bn.x - 0.5) + TAU * 0.9 * (nz(pb + 91.0, 70.0).y - 0.5);
+    float brip = cos(bth - 0.55 * sin(bth));
+    float bars = nz(pb * vec2(0.35, 1.0) + vec2(17.0, 300.0), 150.0).z - 0.5;
+    vec3 bed = mix(BEACH * 0.7, SANDBED, ss(0.0, 0.075, dOff)) * (1.0 + (0.085 * brip + 0.22 * bars) * ss(0.012, 0.11, dOff));
+    // the net of light on the bed: the small waves' own doing. Where the surface curves like a lens the light gathers
+    // on the sand below it (the divergence of the surface's slope, taken across a pixel), sharper with depth until
+    // the bed is lost. It travels with the waves that make it, at their pace.
+    vec2 sc = D * (m1.x * 0.06 + m3.x * 0.03) + Dp * (m1.y * 0.06 + m3.y * 0.03) + sw * 0.5;
+    float dv = (dFdx(sc.x) - dFdy(sc.y)) * uScale;
+    float caus = clamp(exp(-dv * (10.0 + 130.0 * dOff)), 0.72, 1.75);
+    bed *= mix(1.0, caus, ss(0.004, 0.06, dOff) * (1.0 - 0.6 * railSide));
+    // the water over it: red goes first, then green; what the water scatters back is its own blue-green
+    vec3 shal = bed * exp(-Dz * vec3(3.4, 0.82, 0.5)) + vec3(0.010, 0.275, 0.40) * (1.0 - exp(-Dz * 1.7)) * exp(-Dz * 0.35);
+    col = mix(col, shal, bedVis);
+    // the water's edge: a thin lace of foam left along it, broken, never a ruled line
+    vec4 fnz = nz(vec2(p.x * 0.9, p.y * 0.5 + uT * 1.2), 15.0);
+    float lace = ss(-1.0, 0.6, dpx) * (1.0 - ss(0.8, 2.2 + 5.0 * fnz.y * fnz.y, dpx)) * ss(0.42, 0.62, fnz.x * 0.55 + nz(vec2(p.x, uT * 1.5), 90.0).w * 0.45);
+    col = mix(col, vec3(0.84, 0.87, 0.84), lace * 0.5 * (1.0 - 0.5 * railSide));
+    // the beach face above it: the smooth wet sand the greening's ground ends on, darker where the water has just been
+    wetMask = ss(-1.2, 1.2, dpx);
+    vec3 beach = BEACH * (1.0 - 0.34 * exp(min(dpx, 0.0) / 34.0)) * (1.0 + 0.05 * (texture(uNoise, fc / 512.0 * 3.7).x - 0.5) + 0.1 * (nz(p, 34.0).z - 0.5));
+    beach *= 1.0 - 0.26 * shoreRailK(p.x, uRail);
+    col = mix(beach, col, wetMask);
+  }
+
   // behind words the brightest things are held down: a knee, so water darker than the knee is exactly the water
   // beside it and only what stands above it is pressed toward a ceiling (never a shade laid over the sea)
+  // (the beach is sand, not water: it is left as the greening's own sand, which it meets)
+  wordK *= wetMask;
   if (wordK > 0.0) {
     float L = lumL(col);
     float Lc = L <= WORD_KNEE ? L : WORD_KNEE + (WORD_TOP - WORD_KNEE) * (1.0 - exp(-(L - WORD_KNEE) / (WORD_TOP - WORD_KNEE)));
@@ -287,7 +351,7 @@ void main() {
   vec3 o = toSRGB(col);
   // the top seam: the water comes alive out of the flat colour above (quickly: the act's first screen is alive)
   float topK = ss(0.0, 0.14 * uVH, p.y);
-  o = mix(uTop, o, topK);
+  o = mix(shore ? toSRGB(BEACH) : uTop, o, topK);
   // the foot: the water stills into its own mean colour, which whatever follows it continues
   float footK = 1.0 - ss(uLen - 0.13 * uVH, uLen - 2.0, p.y);
   o = mix(uFoot, o, footK);

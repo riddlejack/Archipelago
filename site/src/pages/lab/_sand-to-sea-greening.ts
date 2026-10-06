@@ -222,6 +222,14 @@ const DAY = Array.from({ length: 24 }, (_, h) => ({
   mph: H.wind_speed_10m[i0 + h],
   from: H.wind_direction_10m[i0 + h],
 }));
+/** where the day's wind blows to on the page (north up): the hours' directions averaged as vectors weighted by their
+ *  speed. One direction, fixed: cloud shadows, the mirrored sky and the gusts in the grass all travel along it. */
+const WIND_DIR = (() => {
+  let x = 0, y = 0;
+  for (const d of DAY) { const a = (d.from * Math.PI) / 180 + Math.PI; x += Math.sin(a) * d.mph; y += -Math.cos(a) * d.mph; }
+  const l = Math.hypot(x, y) || 1;
+  return [x / l, y / l] as const;
+})();
 /** how hard it rains, 0..1, for an hour's modelled mm: a trace still shows a few drops, 1.4 mm (the day's most) is
  *  the heaviest */
 const rainK = (mm: number) => (mm <= 0.04 ? 0.07 : 0.2 + 0.8 * Math.sqrt(Math.min(1, mm / 1.4)));
@@ -578,8 +586,9 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
     gl!.uniform1f(u('uAcc'), interp(ACC, hour, 20));
     gl!.uniform1f(u('uCloud'), interp(DAY.map((d) => d.cloud), hour));
     // the wind: the record gives where it blows from (degrees from north); on the page north is up
-    const from = interp(DAY.map((d) => d.from), hour) * (Math.PI / 180) + Math.PI;
-    gl!.uniform2f(u('uWind'), Math.sin(from), -Math.cos(from));
+    // (one direction for the whole day, WIND_DIR: everything that travels in the shader is direction x clock, so a
+    // direction that turned with the replayed hour swung every moving field round the page)
+    gl!.uniform2f(u('uWind'), WIND_DIR[0], WIND_DIR[1]);
     gl!.uniform1f(u('uWindK'), Math.min(1, 0.25 + interp(DAY.map((d) => d.mph), hour) / 22));
     gl!.uniform4f(u('uMarkU'), markU[0], markU[1], markU[2], markU[3]);
     gl!.uniform4f(u('uMarkC'), markC[0], markC[1], markC[2], markC[3]);

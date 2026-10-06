@@ -239,6 +239,9 @@ export interface SeaLayout {
   /** the Cinque Terre stretch's sun runs over this span (default: the 'cinque' regime's own) */
   cinqueSpan?: [number, number];
   lamp?: [number, number];          // the light: x, y; default off the top right of the lighthouse stretch
+  /** the mean shoreline, px down the sea (the room: the greening's beach ends on it; the sea draws the beach face,
+   *  the swash and the shallows from there). None: open water from the top. */
+  shore?: number;
 }
 
 /** the state at y px down the sea, for a layout's regimes (the ending's own clock is not in it: its row is the
@@ -688,6 +691,7 @@ export function mountSea(host: HTMLElement, opts: SeaOptions): SeaHandle {
     if (sim) sim.bind(prog, 2);
     else gl!.uniform4f(u('uSimField'), 0, 0, 1, 0);
     gl!.uniform1f(u('uSimK'), SIM_SHOWN);
+    gl!.uniform1f(u('uShore'), Lay.shore ?? -1e6);
     gl!.uniform1f(u('uDebug'), dbg.debug);
     gl!.drawArrays(gl!.TRIANGLES, 0, 3);
     if (sim && dbg.debug === 4) { gl!.viewport(0, 0, canvas.width, canvas.height); sim.drawDebug(); }

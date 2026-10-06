@@ -2,10 +2,10 @@
 // (_Greening.astro). One canvas, anchored to the page inside the slot's host and stretched to the window's left edge
 // (under the rail, where the same ground goes on), following the window down the slot. Its first sand is the colour
 // of the room's ground at the slot's top (the Atlas's sand, published by _ground.ts), warming to the dunes' own as the
-// ripples come up; its last 0.4 of a screen fades to nothing over the room's own ground (_greening-field.ts), so its
-// foot is Mallorca's sea. The ground is laid out round what the page holds: the Barcelona row and its label (a band of wet sand, pools
+// ripples come up; it ends on a beach, and from the beach down the picture is the sea's canvas
+// (_sea.ts, which begins there: _sea-field.ts; the shore's shape and sand are shared, lab/_sand-to-sea-greening-glsl.ts). The ground is laid out round what the page holds: the Barcelona row and its label (a band of wet sand, pools
 // above and below), the title under the row (a bar of wet sand), the four greenness marks (the valley's right flank).
-// Those boxes are measured here on layout changes only, never on scroll. The pointer brings a drift of rain.
+// Those boxes are measured here on layout changes only, never on scroll.
 // The rail's instrument through the passage (the stop for each mark, the bars filling) is _ground.ts's, from the
 // same marks. Reduced motion and phones: the passage's still frame. Debug: ?t=<s> pins the clock, ?tier=, ?still,
 // ?debug=<n>, ?greening=off (the room's ground alone).

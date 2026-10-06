@@ -1,8 +1,8 @@
 // The living sea in the room: the ground of the Mallorca and Cinque Terre acts and the room's ending
 // (lab/_sand-to-sea-sea.ts, laid out by _sea-field.ts, mounted by _Sea.astro). One canvas in a host beside the room's
-// ground layer (under the rail and the column, never over a photograph or a word), from #mallorca's top to the foot of
-// the ending, anchored to the page and following the window down it. Its top is a fade over the room's own ground,
-// which is the sea's top colour there (the greening's foot); under its foot the colophon stands on the colour the
+// ground layer (under the rail and the column, never over a photograph or a word), from the greening's beach to the foot of
+// the ending, anchored to the page and following the window down it. Its top is the beach face the greening's ground
+// ends on (the same sand, drawn here down to the waterline), then the swash, the shallows and the open sea, one water; under its foot the colophon stands on the colour the
 // ending settles to (the foot's colour now while the sun goes down, then the blue hour's), a plain layer here.
 // The rail's caption slot: the replayed wind while the window is on the Mallorca water and the sun's height in the
 // ending, while no photograph is named there. The ending's title is held for its reading time after a fling, and

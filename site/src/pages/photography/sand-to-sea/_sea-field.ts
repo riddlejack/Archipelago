@@ -4,14 +4,15 @@
 // inks for the painted water, the greening hands over to the sea's own top colour, and the ground is the picture if
 // WebGL is missing). Measured on layout changes only, never on scroll. DOM reads here; no drawing.
 //
-// The stretches, down the page from #mallorca's top (the greening's foot) to the foot of the ending:
-//   mallorca     from the section's top
+// The stretches, down the page from the greening's beach to the foot of the ending:
+//   mallorca     from the sea's top: the greening's beach (the sea draws the beach face, the swash and the shallows)
 //   lighthouse   from a little above the story's heading to a little below its ledger and the light's line (the lamp
 //                is the lighthouse in the stack's photograph, so the beams turn about it, behind the photographs)
 //   cinque       on to the foot of the last photograph (DSC_6824); the sun runs from mid-afternoon at #cinque-terre's
 //                top to just above the horizon at that foot
 //   ending       the screen after the last photograph ([data-sts-sea-end])
 import { SEA_FOOT_LIGHTEST, seaGroundAt, type SeaLayout, type SeaRegime } from '../../lab/_sand-to-sea-sea';
+import { PASSAGE_SCREENS, SHORE_U } from '../../lab/_sand-to-sea-greening';
 
 export type Lab = [number, number, number];
 export interface SeaMeasure {
@@ -26,8 +27,9 @@ export interface SeaMeasure {
   heading: { top: number; height: number; left: number };
 }
 
-/** how far above #mallorca's top the sea begins, in screens (under the greening's fading foot) */
-const SEA_LEAD = 0.5;
+/** how far above the greening's shoreline the sea's canvas begins, in screens: it paints the beach face from under the
+ *  passage's last sand (the passage is whole until SHORE_BEACH[1] + the shoreline's reach above its mean) */
+const SEA_ABOVE_SHORE = 0.32;
 
 /** where the lighthouse's lamp is in the composite (shares of its width and height) */
 const LAMP = [0.489, 0.388];
@@ -74,9 +76,13 @@ export function measureSea(room: HTMLElement): SeaMeasure | null {
   };
   const view = window.innerHeight;
   const desk = window.matchMedia('(min-width: 960px)').matches;
-  // The sea begins half a screen above #mallorca, under the greening's foot: the passage fades to nothing over its last
-  // 0.4 of a screen, and what it uncovers is this moving water, not a painted gradient (Jack, October 5: the join looked pasted on).
-  const top = box(mall).t - (desk ? SEA_LEAD * view : 0);
+  // The sea begins on the greening's beach: the passage's ground ends on a beach face and is gone below it, and from
+  // there down everything is this canvas: the same sand to the waterline, the swash, the shallows over their bed and
+  // the open sea, one water (Jack, October 5: the join had looked pasted on, faded in by opacity alone). Without the passage (no slot): from #mallorca's top, open water.
+  const pass = room.querySelector<HTMLElement>('[data-sts-slot="greening"]')?.parentElement ?? null;
+  const pb = pass ? box(pass) : null;
+  const shoreY = pb ? pb.t + (SHORE_U / PASSAGE_SCREENS) * (pb.b - pb.t) : null;
+  const top = shoreY != null ? shoreY - SEA_ABOVE_SHORE * view : box(mall).t;
   const eb = box(end);
   const bottom = eb.b;
   const ctTop = box(ct).t;
@@ -128,6 +134,7 @@ export function measureSea(room: HTMLElement): SeaMeasure | null {
     calms,
     cinqueSpan: [ctTop - top, endFrom],
     lamp: sb ? [sb.l + LAMP[0] * (sb.r - sb.l), sb.t + LAMP[1] * (sb.b - sb.t) - top] : undefined,
+    shore: shoreY != null ? shoreY - top : undefined,
   };
   return { top, bottom, layout, photos, heading: lastTitle?.heading ?? { top: eb.t, height: 0, left: eb.l } };
 }
