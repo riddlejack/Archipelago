@@ -121,7 +121,7 @@ vec3 above(vec3 dir, float lod, out float dist, out float cover) {
   float steep = t.b;
   // the ground: forest, rock where it is steep, snow high where it can lie
   float tex = n2(uv * vec2(140.0, 52.0)) * 0.6 + n2(uv * vec2(520.0, 190.0)) * 0.4;
-  vec3 alb = mix(vec3(0.034, 0.048, 0.042), vec3(0.15, 0.145, 0.14), smoothstep(0.55, 0.9, steep));
+  vec3 alb = mix(vec3(0.055, 0.075, 0.062), vec3(0.17, 0.165, 0.16), smoothstep(0.55, 0.9, steep));
   float snow = smoothstep(uSnow - 120.0, uSnow + 160.0, alt + (tex - 0.5) * 260.0) * (1.0 - smoothstep(0.62, 0.85, steep));
   alb = mix(alb * (0.75 + 0.5 * tex), vec3(0.72, 0.75, 0.80), snow);
   float lit = smoothstep(-2.0, 3.0, uMinute - t.g * 255.0);
@@ -137,7 +137,12 @@ vec3 above(vec3 dir, float lod, out float dist, out float cover) {
   float crowns = n2(cq / 16.0) * 0.65 + n2(cq / 7.0 + 0.5) * 0.35;
   float forest = (1.0 - smoothstep(0.55, 0.9, steep)) * (1.0 - snow) * smoothstep(2.5, 7.0, crownPx);
   c0shade = mix(1.0, 0.45 + 1.1 * smoothstep(0.3, 0.75, crowns), forest);
-  vec3 c = alb * c0shade * (uAmb * (0.9 + 2.6 * up * up) * (0.8 + 0.4 * tex) + uSunLow * ndl * lit * 7.0);
+  // (the sky toward the sun is the bright part of it: a face turned that way, even in shade, takes more of it; the
+  // spurs and gullies show by that)
+  vec2 sh = normalize(uSun.xz + 1e-4);
+  float toward = clamp(dot(normalize(n.xz + 1e-4), sh) * length(n.xz), -1.0, 1.0);
+  float open = (1.9 + 3.0 * up * up) * (1.0 + 0.9 * toward) * (0.7 + 0.6 * tex);
+  vec3 c = alb * 1.6 * c0shade * (uAmb * open + uSunLow * ndl * lit * 4.0);
   litBehind = lit * smoothstep(0.0, 0.25, ndl + 0.1) * cover;
   // the air between: thick in the valley, thinner over the tops (the haze lies low), blue near, the low sky's pale
   // far; the layer the eye looks through to a top is averaged over the climb
@@ -165,8 +170,8 @@ float mistAlong(vec2 dirXZ, float g, float L) {
   float bdeg = atan(dirXZ.x, dirXZ.y) / DEG;
   float hdeg = atan(h - uEye, s) / DEG;
   float drift = uWind.x * uT / max(s, 200.0) / DEG;   // degrees the wind has carried it across
-  float a = fbm(vec2((bdeg - drift) * 0.024, hdeg * 0.22 - uT * 0.0035 + s * 0.00011));
-  float bb = fbm(vec2((bdeg - drift * 1.3) * 0.06 + 3.7, hdeg * 0.5 - uT * 0.008 + s * 0.0003));
+  float a = fbm(vec2((bdeg - drift) * 0.013, hdeg * 0.07 - uT * 0.0012 + s * 0.00004));
+  float bb = fbm(vec2((bdeg - drift * 1.3) * 0.04 + 3.7, hdeg * 0.2 - uT * 0.003 + s * 0.0001));
   float m = smoothstep(0.42, 0.82, a * 0.7 + bb * 0.45);
   // the density integrated along the line through the layer (closed form for an exponential layer)
   float len = min(L, 3000.0) - near;

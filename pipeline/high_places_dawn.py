@@ -313,11 +313,25 @@ def build():
     enc = np.where(np.isnan(dist), 255, np.clip(np.log(np.nan_to_num(dist, nan=DIST1) / DIST0) / math.log(DIST1 / DIST0) * 255, 0, 255))
     slope = np.degrees(np.arccos(np.clip(n[2], -1, 1)))
     steep = np.clip(slope / 60 * 255, 0, 255)
-    rgba = np.stack([enc, np.clip(lit, 0, 255), np.where(np.isnan(dist), 0, steep), cover * 255]).transpose(1, 2, 0)
+    # (each sky texel takes the values of the ground under it in its column, so filtering across the skyline never
+    # mixes the ground with nothing: the edge is the coverage alone)
+    enc = np.asarray(enc, dtype=np.float64)
+    lit = np.asarray(lit, dtype=np.float64).copy()
+    steep = np.where(np.isnan(dist), 0, steep)
+    nx, ny = n[0].copy(), n[1].copy()
+    altm = dem.at(np.nan_to_num(hx), np.nan_to_num(hy))
+    ground = ~np.isnan(dist)
+    for j in range(cols):
+        rows_g = np.nonzero(ground[:, j])[0]
+        if not len(rows_g):
+            continue
+        r0 = rows_g[0]
+        for arr in (enc, lit, steep, nx, ny, altm):
+            arr[:r0, j] = arr[r0, j]
+    rgba = np.stack([enc, np.clip(lit, 0, 255), steep, cover * 255]).transpose(1, 2, 0)
     Image.fromarray(np.round(rgba).astype(np.uint8), "RGBA").save(OUT_DIR / "dawn-terrain.png", optimize=True)
-    alt = dem.at(np.nan_to_num(hx), np.nan_to_num(hy))
-    nrm = np.stack([n[0] * 127.5 + 127.5, n[1] * 127.5 + 127.5, np.clip((alt - ALT0) / ALT_STEP, 0, 255)]).transpose(1, 2, 0)
-    nrm = np.where(np.isnan(dist)[..., None], np.array([127.5, 127.5, 0.0]), np.nan_to_num(nrm))
+    nrm = np.stack([np.nan_to_num(nx, nan=0.0) * 127.5 + 127.5, np.nan_to_num(ny, nan=0.0) * 127.5 + 127.5,
+                    np.clip((np.nan_to_num(altm, nan=ALT0) - ALT0) / ALT_STEP, 0, 255)]).transpose(1, 2, 0)
     Image.fromarray(np.round(nrm).astype(np.uint8), "RGB").save(OUT_DIR / "dawn-normal.png", optimize=True)
 
     doc = {

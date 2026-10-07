@@ -236,8 +236,9 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     return sh;
   };
   const prog = gl.createProgram()!;
+  const fs = compile(gl.FRAGMENT_SHADER, FRAG);
   gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT));
-  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
+  gl.attachShader(prog, fs);
   gl.bindAttribLocation(prog, 0, 'aPos');
   gl.linkProgram(prog);
   const par = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null;
@@ -247,7 +248,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     if (linked || failed) return linked;
     if (par && !gl.getProgramParameter(prog, par.COMPLETION_STATUS_KHR)) return false;
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      console.error('dawn:', gl.getProgramInfoLog(prog));
+      console.error('dawn:', gl.getProgramInfoLog(prog), gl.getShaderInfoLog(fs));
       failed = true;
       return false;
     }
