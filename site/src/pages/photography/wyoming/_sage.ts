@@ -23,8 +23,9 @@
 // - The photographs scroll over it. Round a photograph the brush thins to quiet bare earth (the gutters); under the
 //   drawn range strip and its sentence the flat thins and the rendered range goes into its haze, so the pen and the
 //   range never draw over each other.
-// - The pointer: the brush parts round it in the foreground and springs back in about a second and a half. Nothing on
-//   a photograph or a control; no click.
+// - The pointer: the brush leans away from it as it passes (the photograph's own stems pushed aside, the tallest
+//   furthest) and springs back, a little past upright, in about a second and a half. A lean only: a gap of bare earth
+//   cannot be shown in a photograph convincingly, so none is. Nothing on a photograph or a control; no click.
 // - The hand-off: as the water part comes up the window the whole view fades to the room's own field (_ground-field.ts),
 //   a function of the scroll position (as the field and the dusk are); the turn to water is the next study.
 // - Over the opener and the drawn strip the horizon stands below the window (sky alone, so the pen range and the
@@ -33,7 +34,7 @@
 // - Cost: the range (one canvas, at most its own MAX_PIXELS) and this canvas at the window's size, drawn only below the
 //   horizon in the open ground. Governor tiers: device px, 1.5, 1, 30 fps, a still frame. Phones (under 960 px) and
 //   reduced motion: the still frame.
-// Debug: ?sage=off | still; ?saget=<s> pins the clock; ?sagedebug=1 the density, 2 the height, 3 no wind; ?tier=0..4;
+// ?flat=first shows the flat from the first screen. Debug: ?sage=off | still; ?saget=<s> pins the clock; ?sagedebug=1 the density, 2 the height, 3 no wind; ?tier=0..4;
 // the range's own (?t=2025-08-10T14:00 holds its instant). window.__sage: state(), wake(x0, y0, x1, y1) (window px).
 import { governor } from '../../../components/room/governor';
 import { createRange, type Range } from '../../lab/_wyoming-range';
@@ -56,6 +57,10 @@ const ASSETS = '/photos/_lab/wyoming/';
 const HORIZON = 0.64;
 const HORIZON_SKY = 1.45;
 const TILT_S = 3.2;
+/** the view's middle bearing and width (degrees) */
+const VIEW = { yaw: 268.5, hfov: 46 };
+/** the range's air and light (lab/_wyoming-range.ts `air`) */
+const AIR = { density: 0.6, grey: 0.2, ambient: 0.7, sun: 1.15 };
 /** the instant runs on at this many times real time */
 const DRIFT = 40;
 /** the eye above the flat, metres (in the saddle) */
@@ -71,7 +76,7 @@ const CELL_EARTH = 100;
 const CANOPY = 0.55;
 /** how far a full gust leans the brush's tops at the window's foot (CSS px) and the pointer's push */
 const LEAN = 6.0;
-const PUSH = 9;
+const PUSH = 15;
 /** round a photograph: the brush gone within, whole beyond (CSS px from its edge) */
 const PHOTO_CLEAR = [4, 110] as const;
 /** under the strip and its sentence: gone within, whole beyond, the brush's floor there, how far the ground pales */
@@ -123,6 +128,7 @@ uniform vec4 uTrail[${TRAIL_N}];
 uniform int uNTrail;
 uniform vec4 uTrailBox;
 uniform float uFull;
+uniform vec3 uAir;           // the valley's haze at the trees' feet (the range's air, a little greener)
 uniform float uDebug;
 out vec4 o;
 
@@ -264,7 +270,7 @@ void main(){
 
   // ---- the pointer's wake (window px)
   vec2 Lw = vec2(0.0);
-  float gap = 0.0;
+  float gap = 0.0; // (kept for the wake's shape; nothing is darkened by it)
   if (uNTrail > 1 && s.x > uTrailBox.x && s.x < uTrailBox.z && s.y > uTrailBox.y && s.y < uTrailBox.w){
     float wid = (12.0 + 10.0 * near) * (1.0 + 0.4 * vnoise(s / 120.0 + 0.3));
     for (int i = 1; i < ${TRAIL_N}; i++){
@@ -288,7 +294,6 @@ void main(){
     float lw = length(Lw);
     if (lw > 1.0) Lw /= lw;
   }
-  D *= 1.0 - 0.75 * gap;
 
   // ---- the brush: its tops lean, sampled where the leaning brush now stands (the lean in window px, as big as the
   // ground is there)
@@ -306,15 +311,11 @@ void main(){
   // the bare earth, where the brush has thinned (round the photographs, under the strip, in the parting)
   // (sampled everywhere: the derivatives behind its filtering are not defined inside a branch that differs pixel to
   // pixel)
-  float he;
-  vec3 earth = hexPlate(uEarth, uEarthSize, s, ${(K_SAGE / K_EARTH).toFixed(3)}, ${K_EARTH.toFixed(2)}, ${CELL_EARTH.toFixed(1)}, 3, uEarthR[0], uEarthR[1], uEarthR[2], 11.0, 1.0, he).rgb;
-  if (uFull > 0.5){
-    float hb = flatAt(s, 32.0).a;
-    float mb = smoothstep(th - 0.04, th + 0.12, hb);
-    earth *= 1.0 - 0.22 * mb * (1.0 - m);
-    earth = mix(earth, earth * vec3(0.95, 0.93, 0.88), 0.6 * mb * (1.0 - m));
-  }
-  earth = mix(earth, earth * vec3(0.6, 0.58, 0.54), 0.85 * gap);
+  // (one lookup, mirrored across the window at the plate's own grain: it shows only in the gutters and margins)
+  vec2 et = s * ${K_EARTH.toFixed(2)} * 0.5;
+  vec2 em = mod(et, 2.0 * uEarthSize);
+  em = mix(em, 2.0 * uEarthSize - em, step(uEarthSize, em));
+  vec3 earth = textureGrad(uEarth, em / uEarthSize, dFdx(et) / uEarthSize, dFdy(et) / uEarthSize).rgb;
   vec3 col = mix(earth, brush, m);
   // dust off the trail and the bare earth in the gusts, streaming downwind
   float st = vnoise(vec2((bf.x - 1.25 * c * t) / 0.9, bf.y / 0.14));
@@ -328,14 +329,15 @@ void main(){
     col *= 1.0 - uCloud.y * sh;
   }
   // the air: far ground goes into the range's haze
-  float air = 1.0 - exp(-z / 700.0);
-  col = mix(col, vec3(0.73, 0.75, 0.73), air * 0.85);
+  // the air: the flat's far edge goes into the valley's haze in front of the cottonwoods (distance, not a band)
+  float far = 1.0 - smoothstep(0.0, 90.0, s.y - uView.y);
+  col = mix(col, uAir, 0.55 * far * far + 0.12 * far);
   // under the strip and its words the ground pales
   col = mix(col, vec3(0.86, 0.84, 0.79), Q);
   if (uDebug == 1.0) col = vec3(D);
   if (uDebug == 2.0) col = vec3(h);
   // out of the range's own floor at the far edge
-  float a = smoothstep(uView.y, uView.y + 26.0, s.y);
+  float a = smoothstep(uView.y - 2.0, uView.y + 18.0, s.y);
   o = vec4(col * a, a);
 }`;
 
@@ -377,9 +379,17 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
   }
   const gl: WebGL2RenderingContext = glx;
   // (the range reads its options' horizon at every frame: the tilt is written into them)
-  const rangeOpts = { mode: 'ground' as const, horizon: HORIZON_SKY, land: 'soft' as const, finder: false, pull: false, drift: DRIFT, inkTarget: host };
+  // the view: the Grand Teton just right of the rail, Mount Moran toward the right edge; the air thinner and greyer
+  // than the range's own passage default and the shadowed faces darker, so the range has its relief (his frames of it
+  // at these hours: lit and shaded faces, the snowfields, the canyons, paler with distance). ?air=d,g,a,s for tuning.
+  const airQ = (qs.get('air') ?? '').split(',').map(Number);
+  const air = { density: airQ[0] || AIR.density, grey: airQ[1] ?? AIR.grey, ambient: airQ[2] || AIR.ambient, sun: airQ[3] || AIR.sun };
+  if (!Number.isFinite(air.grey)) air.grey = AIR.grey;
+  // ?flat=first: the flat from the first screen (no sky alone behind the opener and the strip), for Jack to compare
+  const flatFirst = qs.get('flat') === 'first';
+  const rangeOpts = { mode: 'ground' as const, horizon: flatFirst ? HORIZON : HORIZON_SKY, yaw: VIEW.yaw, hfov: VIEW.hfov, land: 'soft' as const, finder: false, pull: false, drift: DRIFT, fps: 30, inkTarget: host, air };
   const range: Range = createRange(rangeCanvas, rangeOpts);
-  let tilt = { from: HORIZON_SKY, to: HORIZON_SKY, start: 0 };
+  let tilt = { from: rangeOpts.horizon, to: rangeOpts.horizon, start: 0 };
 
   const gov = governor();
   let tier = gov.tier;
@@ -697,6 +707,7 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
     gl.uniform1i(U('uNTrail'), k);
     gl.uniform4f(U('uTrailBox'), x0 - 92, yA - 92, x1 + 92, yB + 92);
     gl.uniform1f(U('uFull'), tier <= 1 ? 1 : 0);
+    gl.uniform3f(U('uAir'), 0.62, 0.66, 0.66);
     gl.uniform1f(U('uDebug'), debug);
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     gl.enableVertexAttribArray(0);
@@ -720,7 +731,7 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
 
   // the range's calm under the rail's words and under the drawn strip (the strip's rectangle moves with the page)
   const calmRange = (sy: number) => {
-    if (railText) range.setCalm(0, { x: railText.x0, y: railText.y0, w: railText.x1 - railText.x0, h: railText.y1 - railText.y0, feather: 120, ink: 'dark', haze: 1, wear: { dark: true, lum: 0.1 } });
+    if (railText) range.setCalm(0, { x: railText.x0, y: railText.y0, w: railText.x1 - railText.x0, h: railText.y1 - railText.y0, feather: 120, ink: 'dark', haze: 0.75, wear: { dark: true, lum: 0.1 } });
     if (strip) {
       const y = strip.y0 - sy;
       const on = y + (strip.y1 - strip.y0) > -200 && y < VH + 200;
@@ -767,7 +778,7 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
     calmRange(sy);
     const still = isStill();
     // the tilt: sky alone while the opener and the drawn range have the window, the land up once the ride begins
-    const want = strip && sy < strip.y1 - VH * 0.3 ? HORIZON_SKY : HORIZON;
+    const want = !flatFirst && strip && sy < strip.y1 - VH * 0.3 ? HORIZON_SKY : HORIZON;
     if (want !== tilt.to) tilt = { from: rangeOpts.horizon, to: want, start: now };
     {
       const k = still || !tilt.start ? 1 : Math.min(1, (now - tilt.start) / (TILT_S * 1000));

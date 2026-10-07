@@ -147,6 +147,12 @@ export interface RangeOptions {
   /** ground mode: the held instant runs on at this many times real time (the cloud drifts on, the light keeps its
    *  hour), from each instant set; 0 or absent holds it still (the sage flat, October 6, sets it) */
   drift?: number;
+  /** the air and the light, adjusted after the hour's look is worked out: a multiplier on the haze's density, a share
+   *  of the way its colour goes to a grey-blue, a multiplier on the sky's light in the shadows (the ambient), on the
+   *  sun's; the sage flat (October 6, second round) uses it to give the range its relief */
+  air?: { density?: number; grey?: number; ambient?: number; sun?: number };
+  /** at most this many frames a second while the scene runs by itself (the drift); default 60 */
+  fps?: number;
 }
 
 export interface RangeLayout {
@@ -197,7 +203,7 @@ export interface Range {
   hit(clientX: number, clientY: number, target?: Element | null): boolean;
   /** for checks: frames drawn so far, seconds into the replay's pass, the instant shown (ms, UTC), pulls alive, pulls
    *  made, the replay, the land's row, the land's ink and the luminance it was decided from */
-  stats(): { draws: number; clock: number; instant: number; pulls: number; pulled: number; lapse: LapseName | null; land: string; inkLand: string; landL: number; running: boolean; calm: number; rects: (CalmRect | null)[]; inkSky: string; skyL: [number, number]; sunAlt: number };
+  stats(): { draws: number; clock: number; instant: number; pulls: number; pulled: number; lapse: LapseName | null; land: string; inkLand: string; landL: number; running: boolean; calm: number; rects: (CalmRect | null)[]; inkSky: string; skyL: [number, number]; sunAlt: number; gpuMs?: number };
   destroy(): void;
   readonly ready: Promise<void>;
 }
@@ -618,7 +624,7 @@ const airmassAt = (e: number): number => {
 };
 
 /** `eye`: the view (its yaw and width), and the elevation angle (true degrees) of the canvas's top edge */
-function lookAt(ms: number, eye: { yaw: number; hfov: number; top: number }): Look {
+function lookAt(ms: number, eye: { yaw: number; hfov: number; top: number }, air?: RangeOptions['air']): Look {
   const yaw = eye.yaw;
   const w = weatherAt(ms);
   const sun = sunAt(ms, VIEWPOINT.lat, VIEWPOINT.lon, 78.6, w.tempC);
@@ -643,11 +649,15 @@ function lookAt(ms: number, eye: { yaw: number; hfov: number; top: number }): Lo
   const turb = 0.07 + 0.03 * front + 0.02 * over;
 
   const direct = Math.max(0.3, 1 - 0.14 * w.high - 0.34 * w.mid - 0.5 * w.low);
-  const sunCol = scale3(keyed(SUN_LIGHT, alt), direct * 1.02);
-  const ambCol = scale3(keyed(AMBIENT, alt), 1 + 0.35 * over);
+  const sunCol = scale3(keyed(SUN_LIGHT, alt), direct * 1.02 * (air?.sun ?? 1));
+  const ambCol = scale3(keyed(AMBIENT, alt), (1 + 0.35 * over) * (air?.ambient ?? 1));
 
-  const hazeCol = grey(mix3(keyed(HAZE_ANTI, alt), keyed(HAZE_SOLAR, alt), front), 0.3 * over);
-  const density = (0.058 + 0.010 * front * day + 0.01 * over) * (1 + 0.2 * (1 - day));
+  let hazeCol = grey(mix3(keyed(HAZE_ANTI, alt), keyed(HAZE_SOLAR, alt), front), 0.3 * over);
+  let density = (0.058 + 0.010 * front * day + 0.01 * over) * (1 + 0.2 * (1 - day));
+  if (air) {
+    density *= air.density ?? 1;
+    if (air.grey) hazeCol = mix3(hazeCol, scale3([0.86, 0.9, 0.97], lum(hazeCol) * 1.05 + 0.04), air.grey * day);
+  }
 
   const glowCol = keyed(GLOW, alt);
   const lowSun = 1 - sstep(8, 30, alt);
@@ -1108,7 +1118,37 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   const calmD = new Float32Array(CALM_SLOTS * 4);
   let calmN = 0;
 
+  // (a GPU timer on the draws, for checks: stats().gpuMs)
+  let gpuMs = 0;
+  let gq: WebGLQuery | null = null;
+  let gext: { TIME_ELAPSED_EXT: number } | null | undefined;
   function draw(shot: Shot, look: Look, fade: number): void {
+    const g = gl!;
+    if (gext === undefined) gext = g.getExtension('EXT_disjoint_timer_query_webgl2');
+    const timing = !!gext && !gq;
+    if (timing) {
+      gq = g.createQuery();
+      g.beginQuery(gext!.TIME_ELAPSED_EXT, gq!);
+    }
+    try {
+      drawInner(shot, look, fade);
+    } finally {
+      if (timing && gq) {
+        g.endQuery(gext!.TIME_ELAPSED_EXT);
+        const qq = gq;
+        const poll = () => {
+          if (!gl) return;
+          if (gl.getQueryParameter(qq, gl.QUERY_RESULT_AVAILABLE)) {
+            gpuMs = gpuMs * 0.8 + (gl.getQueryParameter(qq, gl.QUERY_RESULT) / 1e6) * 0.2;
+            gl.deleteQuery(qq);
+            gq = null;
+          } else setTimeout(poll, 4);
+        };
+        setTimeout(poll, 4);
+      }
+    }
+  }
+  function drawInner(shot: Shot, look: Look, fade: number): void {
     const g = gl!;
     const v = view();
     const k = canvas.width / cssW;
@@ -1421,14 +1461,14 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       a = { ms: instant, up: NO_UP };
     }
 
-    const look = lookAt(a.ms, eye);
+    const look = lookAt(a.ms, eye, opts.air);
     const moving = step(now, look);
 
     // a switch (an instant to another, a part's instant to a replay and back): the last thing shown fades into this
     if (from) {
       const kf = still ? 1 : clamp01((now - fadeStart) / SWITCH_MS);
       if (kf < 1) {
-        draw(from, lookAt(from.ms, eye), 1);
+        draw(from, lookAt(from.ms, eye, opts.air), 1);
         draw(a, look, kf * kf * (3 - 2 * kf));
         if (kf > 0.5) announce(look);
         last = a;
@@ -1441,7 +1481,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     if (!playing && !moving && !dirty) return false;
     draw(a, look, 1);
     if (b) {
-      const first = lookAt(b.shot.ms, eye);
+      const first = lookAt(b.shot.ms, eye, opts.air);
       draw(b.shot, first, b.k);
       announce(b.k > 0.5 ? first : look);
     } else announce(look);
@@ -1454,7 +1494,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     raf = 0;
     if (destroyed || !visible || document.hidden) return;
     // 60 frames a second at the full tiers, 30 from tier 2
-    const gap = gov.tier >= 2 ? 30 : 13;
+    const gap = Math.max(gov.tier >= 2 ? 30 : 13, opts.fps ? 1000 / opts.fps - 3 : 0);
     if (now - lastDraw < gap) {
       raf = requestAnimationFrame(tick);
       return;
@@ -1807,7 +1847,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       const p = pullOn ? groundPoint(x, y, target ?? document.elementFromPoint(x, y)) : null;
       return !!p && !(finderOn && onSummit(p[0], p[1]));
     },
-    stats: () => ({ draws, clock, instant, pulls: pulls.length, pulled, lapse, land: landName, inkLand: landInkCss, landL: Math.round(landL * 1000) / 1000, running: !!run, calm: calmN, rects: calm.map((c) => (c.want > 0 || c.k > 0 ? c.rect : null)), inkSky: lastSky.css, skyL: lastSkyL, sunAlt: lastSunAlt }),
+    stats: () => ({ draws, clock, instant, pulls: pulls.length, pulled, lapse, land: landName, inkLand: landInkCss, landL: Math.round(landL * 1000) / 1000, running: !!run, calm: calmN, rects: calm.map((c) => (c.want > 0 || c.k > 0 ? c.rect : null)), inkSky: lastSky.css, skyL: lastSkyL, sunAlt: lastSunAlt, gpuMs }),
     destroy() {
       destroyed = true;
       if (raf) cancelAnimationFrame(raf);
