@@ -45,7 +45,8 @@ import { FRAG, MAX_RECTS, VERT } from './_high-places-dawn-glsl';
 const YAW_DEG = 121;
 const HFOV_DEG = 80;
 /** the horizon's height in the window, a share of it from the top */
-const HORIZON = 0.62;
+/** the horizon's height in the dawn's band, a share of it from its top */
+const HORIZON = 0.72;
 const EYE_M = record.view.eye_m;
 
 // --- the clock --------------------------------------------------------------------------------------------------------
@@ -71,9 +72,16 @@ export const DAWN_INK = { ink: '#0b1118', muted: '#0e151d' } as const;
 const SNOW_M = 1650;
 const HAZE_PER_M = 1 / 4200;
 const FOOT_FADE = 520;
-const HOLE_IN = 64;
+/** the holes under the photographs stand this far inside them (a row on its way in is under a translation) */
+const HOLE_IN = 36;
+/** the canvas reaches this share of a window above and below it (a fling outruns a frame) */
+const MARGIN = 0.12;
+/** the view's water goes into the water seen from above over this many px of the band's foot */
+const BAND_BLEND = 240;
 /** under dark photographs: nothing is painted brighter than this (relative luminance), so the pale inks hold */
 const CAP = 0.13;
+const DARK_IN = 420;
+const DARK_OUT = 380;
 export const DAWN_INK_PALE = { ink: '#f6f3ed', muted: '#eeebe4' } as const;
 /** the type's floor is kept this far round the rail's lines and the words in the column (CSS px, soft) */
 const FLOOR_FEATHER = 110;
@@ -81,12 +89,17 @@ const MAX_BACKING_MP = 12;
 const TIER_SCALE = [1, 0.75, 0.6, 0.5, 0.6];
 const TIER_FPS = [0, 0, 0, 30, 0];
 /** the water: cm, the lake's own tuning of the shared simulation */
-export const LAKE_WATER = { cell: 8, gravity: 981, damping: 0.09, viscosity: 0.003, radius: 10, rest: 26, margin: 120 };
-const WAKE = { radius: 9, depth: 1.4 };
-const STONE = { radius: 7, depth: 9 };
-const SIM_SHOWN = 1.6;
+export const LAKE_WATER = { cell: 4, gravity: 1600, damping: 0.16, viscosity: 0.006, radius: 10, rest: 22 };
+const WAKE = { radius: 7, depth: 0.55 };
+const STONE = { radius: 7, depth: 10 };
+const SIM_SHOWN = 2.4;
+/** how much of the water's own play is kept under the rows: a quiet ground (Jack, October 6: it pulled the eye away) */
+const QUIET = 0.55;
+/** the water under the rows is seen at a slant, as from the shore above it: its rings are ellipses this much
+ *  shorter than wide (the simulation runs in the water's own px, the page's height divided by this) */
+const FORE = 0.5;
 /** the simulated stretch of water: from the window's foot out to this far (m) */
-const SIM_FAR_M = 26;
+
 
 type RGB = [number, number, number];
 const hexLin = (hex: string): RGB => {
@@ -201,6 +214,8 @@ export interface DawnOptions {
   /** the clock's marks: [px from the host's top, minutes after 06:00], in page order (read with the layout); the
    *  minute the page asks for runs between them */
   clockMarks?: (hostRect: DOMRect) => [number, number][];
+  /** the dawn's view, once: its band's top and height, px from the host's top */
+  band: (hostRect: DOMRect) => [number, number];
   /** the stretch under dark photographs, px from the host's top: the ground's gain goes down while it has the window */
   dark?: (hostRect: DOMRect) => [number, number] | null;
   /** the afternoon's sky the ground hands over to at its foot: its colour (sRGB 0..255) at a height in the window */
@@ -231,17 +246,18 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   const wide = matchMedia('(min-width: 960px)');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
-  // --- the elements: a box over the ground's stretch of the page, clipping a canvas a window high that stays in the
-  // window while the box passes (position: sticky: the compositor holds it, so it never lags the page)
+  // --- the elements: a box over the ground's stretch of the page, clipping a canvas a little more than a window high
+  // that rides the page with everything else: it is moved down the page in the frame its picture is drawn for that
+  // place, and between frames it scrolls with the photographs (Jack, October 6, 2026: the ground must move with them)
   const box = document.createElement('div');
   box.className = 'hp-dawn';
   box.setAttribute('aria-hidden', 'true');
   box.style.cssText =
     'position:absolute;left:0;right:0;top:0;height:0;overflow:clip;pointer-events:none;z-index:0;' +
     // (before the first frame, and without WebGL2: the sky over the pale water, as CSS)
-    'background:linear-gradient(to bottom,#bccbe0 0%,#d9dfe8 52%,#c9d2dd 62%,#d3dbe5 80%,#c4cfdb 100%)';
+    'background:#7f8a95';
   const canvas = document.createElement('canvas');
-  canvas.style.cssText = 'position:sticky;top:0;display:block;width:100%;height:100vh';
+  canvas.style.cssText = 'position:absolute;left:0;top:0;display:block;width:100%;will-change:transform';
   box.append(canvas);
   host.prepend(box);
 
@@ -331,7 +347,12 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   let vw = 1;
   let vh = 1;
   let f = 1; // focal length, CSS px
-  let hz = 0; // the horizon, CSS px from the window's top
+  let hz = 0; // the horizon, CSS px from the band's top
+  let bandTop = 0; // the dawn's band, page px
+  let bandH = 1;
+  let CH = 1; // the canvas's height, CSS px
+  let pan = 0; // its top, px from the box's top
+  let photos: [number, number, number, number][] = []; // the photographs, page px, as they are (the water's walls)
   let rects: [number, number, number, number][] = []; // page px
   let typeEls: HTMLElement[] = [];
   let typeBox: { el: HTMLElement; top: number; bottom: number; left: number; right: number; sticky: boolean }[] = [];
@@ -353,16 +374,22 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     box.style.height = `${Math.max(0, Math.round(b - a))}px`;
     vw = document.documentElement.clientWidth;
     vh = window.innerHeight;
-    canvas.style.height = `${vh}px`;
+    CH = Math.round(vh * (1 + 2 * MARGIN));
+    canvas.style.height = `${CH}px`;
     f = vw / 2 / Math.tan((HFOV_DEG / 2) * (Math.PI / 180));
-    hz = vh * HORIZON;
+    const [bt, bh] = opts.band(hr);
+    bandTop = hr.top + y + bt;
+    bandH = Math.max(1, bh);
+    hz = bandH * HORIZON;
     // (nothing is drawn under a photograph, but its hole stands HOLE_IN px inside it: the canvas holds in the window
     // while the page scrolls, so between two of its frames a photograph may have moved a little over it, and a row
     // on its way in is under a translation)
-    rects = [...host.querySelectorAll<HTMLElement>(opts.covers)].map((el) => {
+    photos = [...host.querySelectorAll<HTMLElement>(opts.covers)].map((el) => {
       const r = el.getBoundingClientRect();
-      return [r.left + HOLE_IN, r.top + y + HOLE_IN, r.right - HOLE_IN, r.bottom + y - HOLE_IN] as [number, number, number, number];
-    }).filter((r) => r[2] > r[0] && r[3] > r[1]);
+      return [r.left, r.top + y, r.right, r.bottom + y] as [number, number, number, number];
+    }).filter((r) => r[2] - r[0] > 2 * HOLE_IN && r[3] - r[1] > 2 * HOLE_IN);
+    rects = photos.map((r) => [r[0] + HOLE_IN, r[1] + HOLE_IN, r[2] - HOLE_IN, r[3] - HOLE_IN] as [number, number, number, number]);
+    sim?.setObstacles(photos.map((r) => [r[0], r[1] / FORE, r[2], r[3] / FORE] as [number, number, number, number]));
     typeEls = [...host.querySelectorAll<HTMLElement>(opts.type)];
     typeBox = typeEls.map((el) => {
       const r = el.getBoundingClientRect();
@@ -377,12 +404,6 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     const dk = opts.dark?.(hr) ?? null;
     darkRange = dk ? [hr.top + y + dk[0], hr.top + y + dk[1]] : null;
     resize();
-    // the simulated stretch: on the plane (cm), from the window's foot out to SIM_FAR_M, as wide as the window there
-    if (sim) {
-      const z0 = (EYE_M * f) / Math.max(1, vh - hz);
-      const xm = (SIM_FAR_M * (vw / 2)) / f;
-      sim.setView(-xm * 100, z0 * 100 * 0.9, 2 * xm * 100, (SIM_FAR_M - z0 * 0.9) * 100);
-    }
     dirtyDraw = true;
     wake();
   };
@@ -390,8 +411,8 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     // (a phone draws its one still frame again as the page moves: at half its pixels, which a still haze can spare)
     let s = dpr * (!wide.matches ? 0.5 : TIER_SCALE[Math.min(4, tier)]);
-    if (vw * vh * s * s > MAX_BACKING_MP * 1e6) s = Math.sqrt((MAX_BACKING_MP * 1e6) / (vw * vh));
-    const cw = Math.max(1, Math.round(vw * s)), ch = Math.max(1, Math.round(vh * s));
+    if (vw * CH * s * s > MAX_BACKING_MP * 1e6) s = Math.sqrt((MAX_BACKING_MP * 1e6) / (vw * CH));
+    const cw = Math.max(1, Math.round(vw * s)), ch = Math.max(1, Math.round(CH * s));
     if (canvas.width !== cw || canvas.height !== ch) {
       canvas.width = cw;
       canvas.height = ch;
@@ -401,27 +422,33 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
 
   // --- the inks: every block of type on the ground has the dark ink; below the ground's foot it is the page's ---------
   const inked = new Map<HTMLElement, string>();
-  /** the ground's gain under dark photographs at a scroll: 0 the dawn as it is, 1 its dark (a pale ink) */
-  const gainAt = (y: number) => {
-    if (!darkRange) return 0;
+  /** The water's gain under February's dark frames, at a place on the page: 0 the dawn's water, 1 its dark (a pale
+   *  ink). It goes down over DARK_IN px round the first dark row's top and comes back over DARK_OUT px under the
+   *  last one's foot: a place on the water, not a time, so it rides the page with the rows. */
+  const darkEdges = (): [number, number, number, number] => {
+    if (!darkRange) return [1e9, 1e9 + 1, 1e9 + 2, 1e9 + 3];
     const [a, b] = darkRange;
-    // (down as the first dark row comes up past the window's lower third; up again as the last leaves its lower
-    // quarter, so the ground is the dawn's again before the foot hands it to the afternoon)
-    return smooth(0, 0.45 * vh, y + 0.62 * vh - a) * (1 - smooth(0, 0.3 * vh, y + 0.8 * vh - b));
+    return [a - 0.75 * DARK_IN, a + 0.25 * DARK_IN, b - 0.1 * DARK_OUT, b + 0.9 * DARK_OUT];
   };
-  const inks = (y: number, g: number) => {
+  const gainAt = (py: number) => {
+    const [a0, a1, b0, b1] = darkEdges();
+    return smooth(a0, a1, py) * (1 - smooth(b0, b1, py));
+  };
+  const inks = (y: number) => {
     const footWin = foot - y; // the foot in the window
-    // the ink for the gain (dark below 0.4, pale over 0.6) and the blocks away while it passes between
-    const pale = g > 0.5;
-    const o = pale ? smooth(0.6, 0.72, g) : 1 - smooth(0.28, 0.4, g);
-    const want = pale ? DAWN_INK_PALE : DAWN_INK;
-    const ov = o >= 0.999 ? '' : o.toFixed(3);
     for (const b of typeBox) {
       const t = b.sticky ? b.top : b.top - y;
       const bt = b.sticky ? b.bottom : b.bottom - y;
       // (held until the block is past the foot: the afternoon's sky below takes its blocks a little above it, in the
-      // same dark ink)
-      const on = (t + bt) / 2 < footWin + 40 && bt > -200 && t < vh + 200 && (b.sticky || b.top < foot);
+      // same dark ink; above the dawn's band it is the opener's own green, and the page's ink)
+      const mid = y + (t + bt) / 2;
+      const on = (t + bt) / 2 < footWin + 40 && mid > bandTop && bt > -200 && t < vh + 200 && (b.sticky || b.top < foot);
+      // the ink for the water under it (dark below 0.4, pale over 0.6), the block away while the gain passes between
+      const g = gainAt(mid);
+      const pale = g > 0.5;
+      const o = pale ? smooth(0.6, 0.72, g) : 1 - smooth(0.28, 0.4, g);
+      const want = pale ? DAWN_INK_PALE : DAWN_INK;
+      const ov = o >= 0.999 ? '' : o.toFixed(3);
       const was = inked.get(b.el);
       if (on) {
         if (was !== want.ink || b.el.style.getPropertyValue('--ink') !== want.ink) {
@@ -464,18 +491,13 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   // --- the pointer on the water ------------------------------------------------------------------------------------------
   const BLOCK = 'figure, picture, video, img, [data-room-photo], a, button, summary, details, input, dialog, [data-still-over], .still';
   let px = NaN, py = NaN, pAt = 0;
-  const plane = (cx: number, cy: number): [number, number] | null => {
-    const dy = (hz - cy) / f;
-    if (dy > -0.004) return null;
-    const t = EYE_M / -dy;
-    const dx = (cx - vw / 2) / f;
-    return [dx * t * 100, t * 100];
-  };
   const pointAt = (e: PointerEvent): [number, number] | null => {
     if (!sim || still() || e.pointerType === 'touch' || !visible) return null;
     if ((e.target as Element | null)?.closest?.(BLOCK)) return null;
-    if (e.clientY > foot - window.scrollY - FOOT_FADE * 0.5) return null;
-    return plane(e.clientX, e.clientY);
+    const py = e.clientY + window.scrollY;
+    // (all the water: from the view's far water down to where it becomes the afternoon's sky)
+    if (py < bandTop + hz + 2 || py > foot - FOOT_FADE * 0.6) return null;
+    return [e.clientX, py / FORE];
   };
   const onMove = (e: PointerEvent) => {
     const at = pointAt(e);
@@ -484,7 +506,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
       return;
     }
     const now = performance.now();
-    if (Number.isFinite(px) && now - pAt < 120 && Math.hypot(at[0] - px, at[1] - py) < 400) {
+    if (Number.isFinite(px) && now - pAt < 120 && Math.hypot(at[0] - px, at[1] - py) < 220) {
       sim!.stroke(px, py, at[0], at[1], WAKE.radius * (0.8 + 0.5 * Math.random()), WAKE.depth * (0.5 + Math.random()));
       wake();
     }
@@ -541,7 +563,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     const cr: RGB = [Math.cos(yaw), 0, -Math.sin(yaw)];
     const cf: RGB = [Math.sin(yaw), 0, Math.cos(yaw)];
     const sx = s[0] * cr[0] + s[2] * cr[2], sz = s[0] * cf[0] + s[2] * cf[2];
-    const sunPx = sz > 0.01 ? [vw / 2 + (sx / sz) * f, hz - (s[1] / sz) * f] : [-1e4, -1e4];
+    const sunPx = sz > 0.01 ? [vw / 2 + (sx / sz) * f, hz - (s[1] / sz) * f] : [-1e4, -1e4]; // in the band
 
     gl.useProgram(prog);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -561,7 +583,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     gl.uniform1f(u('uSimK'), SIM_SHOWN);
     gl.uniform2f(u('uRes'), canvas.width, canvas.height);
     gl.uniform1f(u('uDpr'), canvas.width / vw);
-    gl.uniform2f(u('uView'), vw, vh);
+    gl.uniform2f(u('uView'), vw, bandH);
     gl.uniform3f(u('uCam'), yaw, f, hz);
     gl.uniform1f(u('uEye'), EYE_M);
     gl.uniform4f(u('uPano'), PANO.bearings[0], (PANO.bearings[1] - PANO.bearings[0] + 360) % 360 || 360, PANO.elev[1], PANO.elev[1] - PANO.elev[0]);
@@ -591,7 +613,19 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     gl.uniform1f(u('uSnow'), SNOW_M);
     gl.uniform1f(u('uFloor'), FLOOR);
     gl.uniform1f(u('uCap'), CAP);
-    gl.uniform1f(u('uGain'), gainNow);
+    const ctop = top + pan;
+    gl.uniform1f(u('uCanvasTop'), ctop);
+    gl.uniform1f(u('uScroll'), y);
+    gl.uniform1f(u('uWinH'), vh);
+    gl.uniform3f(u('uBand'), bandTop, bandH, BAND_BLEND);
+    const de = darkEdges();
+    gl.uniform4f(u('uDark'), de[0], de[1], de[2], de[3]);
+    // (the wind seen from above: the page's up is away across the lake, so it drifts up the page and a little left)
+    gl.uniform2f(u('uWindPx'), -wx * w.wind * 3, wy * w.wind * 3);
+    c3('uWaterSky', mix3(hexLin('#b9c6d6'), hexLin('#c7d0da'), k));
+    c3('uWaterDeep', mix3(hexLin('#2e3f4a'), hexLin('#35454f'), k));
+    gl.uniform1f(u('uQuiet'), QUIET);
+    gl.uniform1f(u('uFore'), FORE);
     gl.uniform1f(u('uLook'), darkLook ? 1 : 0);
     // where type stands: the rail's lines (held in the window) and the words in the column on screen
     gl.uniform3f(u('uRailBox'), railBox[0], railBox[1], FLOOR_FEATHER);
@@ -615,15 +649,15 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     }
     gl.uniform3fv(u('uNext[0]'), nd);
     gl.uniform1f(u('uNextOn'), nextOk && nd[0] + nd[1] + nd[2] > 0 ? 1 : 0);
-    gl.uniform2f(u('uFoot'), foot - y, FOOT_FADE);
+    gl.uniform2f(u('uFoot'), foot, FOOT_FADE);
     gl.uniform1f(u('uDebug'), 0);
     // the photographs on screen, in the window (the nearest the window's middle first)
     let n = 0;
-    const list = rects.filter((r) => r[3] - y > 0 && r[1] - y < vh);
+    const list = rects.filter((r) => r[3] > ctop && r[1] < ctop + CH);
     if (list.length > MAX_RECTS) list.sort((a, b) => Math.abs((a[1] + a[3]) / 2 - y - vh / 2) - Math.abs((b[1] + b[3]) / 2 - y - vh / 2));
     for (const r of list) {
       if (n >= MAX_RECTS) break;
-      rectData.set([r[0], r[1] - y, r[2], r[3] - y], n * 4);
+      rectData.set(r, n * 4);
       n++;
     }
     gl.uniform4fv(u('uRect[0]'), rectData);
@@ -639,11 +673,17 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     if (dead) return;
     const y = window.scrollY;
     const onScreen = top - y < vh && foot - y > 0 && !document.hidden;
+    // the canvas's place on the page: the window and a margin above and below, inside the box
+    const p = clamp(Math.round(y - top - MARGIN * vh), 0, Math.max(0, Math.round(foot - top) - CH));
+    if (p !== pan) {
+      pan = p;
+      canvas.style.transform = `translate3d(0,${pan}px,0)`;
+      dirtyDraw = true;
+    }
     const covered = opts.occluded?.(y) ?? false;
     visible = onScreen && !covered;
-    const g = gainAt(y);
-    gainNow = g;
-    inks(y, g);
+    gainNow = gainAt(y + vh * 0.5);
+    inks(y);
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
     last = now;
     if (!onScreen) {
@@ -670,7 +710,10 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
       resize();
     }
     if (visible) {
-      if (sim && !st) sim.step(dt);
+      if (sim && !st) {
+        sim.setView(0, (top + pan) / FORE, vw, CH / FORE);
+        sim.step(dt);
+      }
       const fps = TIER_FPS[Math.min(4, tier)];
       const due = !fps || now - lastDraw >= 1000 / fps - 3;
       if ((due && !st) || dirtyDraw) {

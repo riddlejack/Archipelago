@@ -20,6 +20,8 @@ export const HREF = '/photography/high-places/';
 
 export const SLOTS = {
   holdStill: 'hold-still',
+  /** the dawn's view across the lake, once, as the lake's passage (_DawnBand.astro) */
+  dawn: 'dawn',
   mist: 'mist',
   rock: 'rock',
   eveningPassage: 'evening-passage',
@@ -105,6 +107,9 @@ const slot = (name: string): Item => ({ kind: 'slot', name });
 const LAKE: Item[] = [
   screen(PHOTO.stack),
   slot(SLOTS.holdStill),
+  // the dawn across the lake, once (Jack, October 6, 2026: a held view is a passage; under the rows the water rides
+  // the page)
+  slot(SLOTS.dawn),
   // Story A as one block on the water: the setup photograph beside Jack's words and the ledger line (the 68 frames
   // building are the scene above now)
   slot('story-lake'),

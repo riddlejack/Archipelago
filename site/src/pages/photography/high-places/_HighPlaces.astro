@@ -11,6 +11,7 @@ import { initialAmbient } from '../../../components/room/room';
 import { displayable } from '../../../lib/content';
 import StoryLake from './_StoryLake.astro';
 import HoldStill from './_HoldStill.astro';
+import DawnBand from './_DawnBand.astro';
 import StoryClimb from './_StoryClimb.astro';
 import NightLedger from './_NightLedger.astro';
 // Meteora (#meteora): the haze passage in the `mist` slot with the part's styles, and the drawn rock in the `rock`
@@ -45,6 +46,7 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
   <body style={`background:${amb.hex}`}>
     <Room room={room} photos={roomPhotos()}>
       <HoldStill slot={SLOTS.holdStill} />
+      <DawnBand slot={SLOTS.dawn} />
       <MeteoraMist slot={SLOTS.mist} />
       <MeteoraRock slot={SLOTS.rock} />
       <EveningCall slot={SLOTS.eveningPassage} />
@@ -155,8 +157,9 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
   /* --- The lake act on its water (lab/_high-places-water.ts, mounted by _lake.ts) ---------------------------------
      Open water under the dawn rows, where April's silver turns to February's blue-black over most of a screen; and
      room under February's last row for the water to go out into the room's own ground. */
+  /* (the open water between April's rows and February's, 40vh until October 6, 2026, when Jack found the gap awkward) */
   .room[data-room='high-places'] #hallstatt {
-    padding-bottom: 40vh;
+    padding-bottom: 12px;
   }
   .room[data-room='high-places'] #hallstatt-february {
     padding-bottom: 20vh;
@@ -228,8 +231,6 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
       grid-column: 1 / -1;
       padding-bottom: 8px;
     }
-    .room[data-room='high-places'] #hallstatt {
-      padding-bottom: 46vh;
-    }
+
   }
 </style>

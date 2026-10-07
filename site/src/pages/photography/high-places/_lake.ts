@@ -422,7 +422,12 @@ function start(hosts: LayerHosts) {
     covers: COVERS,
     // (the stage covers the whole window from when the scene has it until it starts to leave)
     occluded: (y) => mode === 'live' && shown && y >= whole + 2 && y < pinEnd - 2,
-    range: (hr) => [0, feb.getBoundingClientRect().bottom - hr.top],
+    // from the dawn's band under Hold still (above it the opener keeps its own green: Jack, October 6, 2026, kept on purpose) to the foot of February's rows
+    range: (hr) => [(q('[data-dawn-band]')?.getBoundingClientRect().top ?? band.getBoundingClientRect().bottom) - hr.top, feb.getBoundingClientRect().bottom - hr.top],
+    band: (hr) => {
+      const r = (q('[data-dawn-band]') ?? band).getBoundingClientRect();
+      return [r.top - hr.top, r.height];
+    },
     // The dawn's clock (minutes after 06:00) at the window's middle: 06:40 at the top, the stack and its story by
     // 07:00, April's dawn rows round 07:20, the open water 07:32, and the sun clearing the ridge (07:41) while
     // February's rows have the window, 07:46 at their foot. It runs on its own between and only hurries toward these.

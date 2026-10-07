@@ -1,0 +1,23 @@
+---
+// The dawn's passage (the `dawn` slot, under Hold still): once, high in the lake part, the view across the lake from
+// where Jack stood at dawn on 28 April 2025: the sky, the ridges, the mist on the far water, the sun coming up over
+// the ridge in the rail's column. Drawn by lab/_high-places-dawn.ts on the ground under the page; this band only
+// keeps the room for it, and it scrolls away with the page like anything else. Its foot is the lake's own water,
+// which goes on under the rows (seen from above, riding the page). Jack, October 6, 2026: the ground under the
+// photographs must move with them; a held view is a passage, once.
+import { SLOTS } from './_room';
+---
+
+<div class="hp-dawnband" data-slot={SLOTS.dawn} data-dawn-band aria-hidden="true"></div>
+
+<style is:global>
+  .room[data-room='high-places'] .visit > .hp-dawnband {
+    height: 88vh;
+    pointer-events: none;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='high-places'] .visit > .hp-dawnband {
+      height: 46vh;
+    }
+  }
+</style>
