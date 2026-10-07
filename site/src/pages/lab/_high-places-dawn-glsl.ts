@@ -51,6 +51,14 @@ uniform float uRipple;      // the ripple's strength (the wind's)
 uniform float uT;           // seconds
 uniform float uSnow;        // m
 uniform float uFloor;
+uniform float uCap;          // under dark photographs: nothing brighter than this (pale type)
+uniform float uGain;         // 0 the dawn as it is, 1 its dark under dark photographs
+uniform float uLook;         // 0 the misty dawn, 1 the backlit ridge as dark as the ferry and rays frames
+uniform vec3 uRailBox;       // the rail's lines: right edge, foot (window CSS px), the floor's feather
+uniform vec4 uType[8];       // words in the column on screen (window CSS px)
+uniform int uTypeN;
+uniform vec3 uNext[8];       // the afternoon's sky down the window, sRGB, at 0, 1/7 .. 1 of its height
+uniform float uNextOn;
 uniform vec3 uHazeCol;    // the morning's haze, what darks are lifted toward
 uniform vec2 uFoot;         // the ground's foot in the window (CSS px), its fade (px)
 uniform float uSimK;
@@ -142,14 +150,16 @@ vec3 above(vec3 dir, float lod, out float dist, out float cover) {
   vec2 sh = normalize(uSun.xz + 1e-4);
   float toward = clamp(dot(normalize(n.xz + 1e-4), sh) * length(n.xz), -1.0, 1.0);
   float open = (1.9 + 3.0 * up * up) * (1.0 + 0.9 * toward) * (0.7 + 0.6 * tex);
-  vec3 c = alb * 1.6 * c0shade * (uAmb * open + uSunLow * ndl * lit * 4.0);
+  float near = 1.0 - smoothstep(1800.0, 4500.0, d);
+  float look = mix(0.3, 1.0, uLook) * near;
+  vec3 c = alb * 1.6 * c0shade * (uAmb * open * (1.0 - 0.45 * look) + uSunLow * ndl * lit * 4.0);
   litBehind = lit * smoothstep(0.0, 0.25, ndl + 0.1) * cover;
   // the air between: thick in the valley, thinner over the tops (the haze lies low), blue near, the low sky's pale
   // far; the layer the eye looks through to a top is averaged over the climb
   float dh = max(alt - uAlt.x - 10.0, 1.0) / 900.0;
   float thin = (1.0 - exp(-dh)) / dh;
   vec3 low = skyCol(normalize(vec3(dir.x, 0.03, dir.z)));
-  float f = 1.0 - exp(-d * uHaze * (0.35 + 0.65 * thin));
+  float f = 1.0 - exp(-d * uHaze * (0.35 + 0.65 * thin) * (1.0 - 0.5 * look));
   vec3 hz = mix(uAmb * 1.05, low, smoothstep(0.2, 0.9, f));
   c = mix(c, hz, f);
   return mix(sky, c, smoothstep(0.0, 1.0, cover));
@@ -194,7 +204,7 @@ void main() {
     if (px.x > r.x && px.x < r.z && px.y > r.y && px.y < r.w) discard;
   }
   litBehind = 0.0;
-  float alpha = 1.0 - smoothstep(uFoot.x - uFoot.y, uFoot.x, px.y);
+  float alpha = uNextOn > 0.5 ? 1.0 : 1.0 - smoothstep(uFoot.x - uFoot.y, uFoot.x, px.y);
   if (alpha <= 0.0) discard;
   float yaw = uCam.x;
   camFwd = vec3(sin(yaw), 0.0, cos(yaw));
@@ -227,7 +237,7 @@ void main() {
     vec2 q = toWind * P;            // across, along the wind
     float paw = smoothstep(0.35, 0.8, fbm(q * vec2(0.035, 0.02) - vec2(0.0, uT * 0.05)));
     vec2 slope = vec2(0.0);
-    float amp = uRipple * (0.12 + 0.88 * paw) * smoothstep(7.0, 30.0, t);
+    float amp = uRipple * (0.12 + 0.88 * paw) * (0.25 + 0.75 * smoothstep(7.0, 30.0, t));
     for (int k = 0; k < 3; k++) {
       float L = k == 0 ? 2.4 : k == 1 ? 0.75 : 0.26;   // m: the noise's feature size at each scale
       float spd = sqrt(9.81 * L / 6.2832) * 0.6;       // m/s downwind, as waves that long run
@@ -257,7 +267,7 @@ void main() {
     float dist, cover;
     vec3 refl = above(r, lod, dist, cover);
     // (the sky's glow round the sun, mirrored: the calm near water would give it back as one blinding disc)
-    refl = min(refl, vec3(1.6));
+    { float lr = lum(refl); refl *= lr > 0.75 ? (0.75 + 0.25 * (1.0 - exp(-(lr - 0.75) / 0.25))) / lr : 1.0; }
     groundCover = 1.0;
     // (and the mist it is seen through, mirrored)
     float rh = length(r.xz);
@@ -265,8 +275,19 @@ void main() {
     refl = mix(refl, mistLight(normalize(vec3(r.x, 0.02, r.z)), litBehind * 0.85), mistAlong(rc, r.y / max(rh, 1e-4), min(dist, 6000.0)));
     float cosI = max(dot(-dir, n), 0.0);
     float F = 0.02 + 0.98 * pow(1.0 - cosI, 5.0);
-    F = mix(0.62, 1.0, F); // (a still lake at dawn: held up a little, as the photographs read)
+    // (a still lake at dawn: held up a little, as the photographs read; at the window's foot, where the water is a
+    // few metres off and shallow, it shows its bed as it does under the tripod in IMG_1917)
+    float shallow = 1.0 - smoothstep(3.5, 9.0, t);
+    F = mix(mix(0.62, 1.0, F), mix(0.3, 1.0, F), shallow);
     vec3 body = uBody * (uAmb * 0.9 + 0.1);
+    if (shallow > 0.0) {
+      // stones a few centimetres across under a few tens of centimetres of water, moved by the surface's slope
+      vec2 b = P + slope * 0.9;
+      float st = n2(b * 0.95) * 0.6 + n2(b * 2.3 + 0.4) * 0.4;
+      float gaps = smoothstep(0.35, 0.6, st);
+      vec3 bed = mix(vec3(0.05, 0.055, 0.05), vec3(0.24, 0.215, 0.17), gaps) * (uAmb * 1.4 + 0.15);
+      body = mix(body, bed, shallow * 0.85);
+    }
     col = mix(body, refl, F);
     // what the visitor stirs up catches the bright sky toward the sun on the faces that turn to it and loses it on the
     // others (a mirror of a dark ridge would otherwise hide the rings in it)
@@ -274,7 +295,7 @@ void main() {
     float tilt = dot(simSlope, sunC) * -1.0 + simSlope.y * 0.6;
     col += (uGlow * 0.6 + uHor * 0.5) * clamp(tilt * 3.5, -0.35, 0.8);
     // the sun on the water once it is over the ridge: its glitter where the facets catch it
-    float sp = pow(max(dot(r, uSun), 0.0), 1400.0) * 4.0 + pow(max(dot(r, uSun), 0.0), 120.0) * 0.2;
+    float sp = pow(max(dot(r, uSun), 0.0), 2600.0) * 9.0 * smoothstep(0.004, 0.02, length(slope));
     col += uSunCol * sp * uSunVis;
     // mist over the water, from the clear stretch at the shore out to the point
     float hor = sqrt(1.0 + d.x * d.x);
@@ -298,19 +319,45 @@ void main() {
   }
   // a soft shoulder over the brightest light (the sun's glare and its reflection), so nothing burns out flat
   col = mix(col, 0.78 + 0.2 * (1.0 - exp(-(col - 0.78) / 0.2)), step(0.78, col));
-  // nothing darker than the floor, so dark type holds on every pixel: what is darker is seen through more of the
-  // morning's haze (mixed toward the haze's own colour until it is as light as the floor, with a soft knee), not
-  // greyed: the shading under it stays, in a narrower range
+  // Where type stands (the rail's lines, the words in the column) nothing is darker than the floor, so dark type
+  // holds on every pixel there: what is darker is seen through more of the morning's haze (mixed toward the haze's
+  // own colour until it is as light as the floor, with a soft knee). Elsewhere the darks are the dawn's own.
+  float fr = uRailBox.z;
+  float railM = uRailBox.x > 0.0 ? (1.0 - smoothstep(uRailBox.x, uRailBox.x + fr, px.x)) * (1.0 - smoothstep(uRailBox.y, uRailBox.y + fr, px.y)) : 0.0;
+  float typeM = 0.0;
+  for (int i = 0; i < 8; i++) {
+    if (i >= uTypeN) break;
+    vec4 q = uType[i];
+    vec2 dd = max(max(q.xy - px, px - q.zw), 0.0);
+    typeM = max(typeM, 1.0 - smoothstep(0.0, fr, length(dd)));
+  }
+  float floorK = max(railM, typeM) * (1.0 - uGain);
   float L0 = lum(col);
   float K = uFloor + 0.1;
-  if (L0 < K) {
+  if (L0 < K && floorK > 0.001) {
     float target = uFloor + (K - uFloor) * pow(max(L0, 0.0) / K, 0.8);
-    vec3 hz = uHazeCol;
-    float Lh = lum(hz);
-    float t = clamp((target - L0) / max(Lh - L0, 1e-4), 0.0, 1.0);
-    col = mix(col, hz, t);
+    float t = clamp((target - L0) / max(lum(uHazeCol) - L0, 1e-4), 0.0, 1.0);
+    col = mix(col, uHazeCol, t * floorK);
+  }
+  // under dark photographs the ground's gain goes down: the same dawn, darker and bluer, nothing brighter than the cap
+  if (uGain > 0.001) {
+    vec3 dk = col * vec3(0.20, 0.23, 0.29);
+    float Ld = lum(dk);
+    dk *= min(1.0, uCap * 0.95 / max(Ld, 1e-4));
+    col = mix(col, dk, uGain);
   }
   if (uDebug > 0.5) col = vec3(fract(px.y / 100.0));
-  vec3 s8 = toSrgb(col) + (hash(gl_FragCoord.xy + fract(uT)) - 0.5) / 255.0;
+  vec3 s8 = toSrgb(col);
+  // the foot: the dawn's sky and the afternoon's are one sky at two hours; over its last uFoot.y px the picture
+  // becomes the afternoon's own colours, height for height, so where the box ends the sky under it goes on
+  if (uNextOn > 0.5) {
+    float yy = clamp(px.y / uView.y, 0.0, 1.0) * 7.0;
+    int i0 = int(min(floor(yy), 6.0));
+    vec3 nx = mix(uNext[i0], uNext[i0 + 1], yy - float(i0));
+    float w = smoothstep(uFoot.x - uFoot.y, uFoot.x - 2.0, px.y);
+    s8 = mix(s8, nx, w);
+    alpha = 1.0;
+  }
+  s8 += (hash(gl_FragCoord.xy + fract(uT)) - 0.5) / 255.0;
   o = vec4(s8 * alpha, alpha);
 }`;

@@ -423,6 +423,32 @@ function start(hosts: LayerHosts) {
     // (the stage covers the whole window from when the scene has it until it starts to leave)
     occluded: (y) => mode === 'live' && shown && y >= whole + 2 && y < pinEnd - 2,
     range: (hr) => [0, feb.getBoundingClientRect().bottom - hr.top],
+    // The dawn's clock (minutes after 06:00) at the window's middle: 06:40 at the top, the stack and its story by
+    // 07:00, April's dawn rows round 07:20, the open water 07:32, and the sun clearing the ridge (07:41) while
+    // February's rows have the window, 07:46 at their foot. It runs on its own between and only hurries toward these.
+    clockMarks: (hr) => {
+      const at = (el: Element | null, k = 0) => (el ? el.getBoundingClientRect().top + k * el.getBoundingClientRect().height - hr.top : null);
+      const febRows = feb.querySelectorAll('.row');
+      const list: [number | null, number][] = [
+        [0, 40],
+        [at(q('#story-lake') ?? q('.hs--lake')), 58],
+        [at(q('#hallstatt > figure[data-photo]:not(:first-of-type)') ?? null), 72],
+        [at(q('#hallstatt'), 1) , 92],
+        [at(febRows[0] ?? null, 0.5), 100],
+        [at(febRows[febRows.length - 1] ?? null, 1), 106],
+      ];
+      return list.filter((m): m is [number, number] => m[0] !== null);
+    },
+    // February's frames are dark (the boat, the ferry at dusk, the black water): the ground's gain goes down under them
+    dark: (hr) => {
+      const rows = feb.querySelectorAll('.row');
+      return rows.length ? [rows[0].getBoundingClientRect().top - hr.top, rows[rows.length - 1].getBoundingClientRect().bottom - hr.top] : null;
+    },
+    // the afternoon's sky the foot hands over to (_night.ts), height for height
+    next: (yWin) => {
+      const n = (window as unknown as { __night?: { at: (x: number, y: number) => { rgb: number[] } } }).__night;
+      return n ? n.at(document.documentElement.clientWidth / 2, yWin).rgb : null;
+    },
   });
   // the scene, once the opening photograph itself is in (it is the first thing the visitor sees; the scene's own
   // first image is nearly as large)

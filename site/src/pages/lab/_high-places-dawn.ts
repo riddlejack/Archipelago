@@ -58,7 +58,9 @@ const T_MAX = 112;
 const T_STILL = 90;
 /** on its own: a minute of the morning every AUTO_S seconds; hurried by the page at most CATCH minutes a second */
 const AUTO_S = 6;
-const CATCH = 2.5;
+const CATCH = 1.3;
+/** on its own it never runs more than this far ahead of the page's minute */
+const AHEAD = 3;
 
 // --- the picture ----------------------------------------------------------------------------------------------------
 /** nothing is painted darker than this (relative luminance): the dark inks hold 4.5:1 on it */
@@ -68,7 +70,13 @@ export const DAWN_FOOT: [number, number, number] = [196, 205, 218];
 export const DAWN_INK = { ink: '#0b1118', muted: '#0e151d' } as const;
 const SNOW_M = 1650;
 const HAZE_PER_M = 1 / 4200;
-const FOOT_FADE = 420;
+const FOOT_FADE = 520;
+const HOLE_IN = 64;
+/** under dark photographs: nothing is painted brighter than this (relative luminance), so the pale inks hold */
+const CAP = 0.13;
+export const DAWN_INK_PALE = { ink: '#f6f3ed', muted: '#eeebe4' } as const;
+/** the type's floor is kept this far round the rail's lines and the words in the column (CSS px, soft) */
+const FLOOR_FEATHER = 110;
 const MAX_BACKING_MP = 12;
 const TIER_SCALE = [1, 0.75, 0.6, 0.5, 0.6];
 const TIER_FPS = [0, 0, 0, 30, 0];
@@ -190,6 +198,13 @@ export interface DawnOptions {
   covers: string;
   /** every block of type on the ground: each is given the dark ink while it stands on it */
   type: string;
+  /** the clock's marks: [px from the host's top, minutes after 06:00], in page order (read with the layout); the
+   *  minute the page asks for runs between them */
+  clockMarks?: (hostRect: DOMRect) => [number, number][];
+  /** the stretch under dark photographs, px from the host's top: the ground's gain goes down while it has the window */
+  dark?: (hostRect: DOMRect) => [number, number] | null;
+  /** the afternoon's sky the ground hands over to at its foot: its colour (sRGB 0..255) at a height in the window */
+  next?: (yWin: number) => number[] | null;
   /** true while something covers the whole window at this scroll (the stack's stage) */
   occluded?: (scrollY: number) => boolean;
   feedGovernor?: boolean;
@@ -209,6 +224,8 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     return m ? Number(m[1]) * 60 + Number(m[2]) - 360 : null;
   })();
   const rate = Number(Q.get('dawnrate') ?? '1') || 1;
+  /** ?dawnlook=dark: the backlit ridge as dark as his ferry and rays frames have it, where no type stands */
+  const darkLook = Q.get('dawnlook') === 'dark';
   const perf = Q.has('dawnperf');
   const gov = governor();
   const wide = matchMedia('(min-width: 960px)');
@@ -317,7 +334,11 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   let hz = 0; // the horizon, CSS px from the window's top
   let rects: [number, number, number, number][] = []; // page px
   let typeEls: HTMLElement[] = [];
-  let typeBox: { el: HTMLElement; top: number; bottom: number; sticky: boolean }[] = [];
+  let typeBox: { el: HTMLElement; top: number; bottom: number; left: number; right: number; sticky: boolean }[] = [];
+  let marks: [number, number][] = [];
+  let darkRange: [number, number] | null = null;
+  let railBox = [0, 0]; // the rail's lines: their right edge and foot in the window (0 0: none)
+  const typeData = new Float32Array(8 * 4);
   const rectData = new Float32Array(MAX_RECTS * 4);
   let tier = gov.tier;
   const still = () => reduce.matches || !wide.matches || tier >= 4 || !sim;
@@ -335,16 +356,26 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     canvas.style.height = `${vh}px`;
     f = vw / 2 / Math.tan((HFOV_DEG / 2) * (Math.PI / 180));
     hz = vh * HORIZON;
+    // (nothing is drawn under a photograph, but its hole stands HOLE_IN px inside it: the canvas holds in the window
+    // while the page scrolls, so between two of its frames a photograph may have moved a little over it, and a row
+    // on its way in is under a translation)
     rects = [...host.querySelectorAll<HTMLElement>(opts.covers)].map((el) => {
       const r = el.getBoundingClientRect();
-      return [r.left + 1, r.top + y + 1, r.right - 1, r.bottom + y - 1] as [number, number, number, number];
+      return [r.left + HOLE_IN, r.top + y + HOLE_IN, r.right - HOLE_IN, r.bottom + y - HOLE_IN] as [number, number, number, number];
     }).filter((r) => r[2] > r[0] && r[3] > r[1]);
     typeEls = [...host.querySelectorAll<HTMLElement>(opts.type)];
     typeBox = typeEls.map((el) => {
       const r = el.getBoundingClientRect();
-      const sticky = !!el.closest('.rail');
-      return { el, top: sticky ? r.top : r.top + y, bottom: sticky ? r.bottom : r.bottom + y, sticky };
+      const sticky = !!el.closest('.rail') && getComputedStyle(el.closest('.rail__inner') ?? el).position === 'sticky';
+      return { el, top: sticky ? r.top : r.top + y, bottom: sticky ? r.bottom : r.bottom + y, left: r.left, right: r.right, sticky };
     });
+    // (a block hidden to the eye, a few px across, is no type on the ground)
+    typeBox = typeBox.filter((b) => b.right - b.left > 4 && b.bottom - b.top > 4);
+    railBox = [0, 0];
+    for (const b of typeBox) if (b.sticky && b.bottom > b.top) railBox = [Math.max(railBox[0], b.right), Math.max(railBox[1], b.bottom)];
+    marks = (opts.clockMarks?.(hr) ?? []).map(([py, m]) => [hr.top + y + py, m] as [number, number]);
+    const dk = opts.dark?.(hr) ?? null;
+    darkRange = dk ? [hr.top + y + dk[0], hr.top + y + dk[1]] : null;
     resize();
     // the simulated stretch: on the plane (cm), from the window's foot out to SIM_FAR_M, as wide as the window there
     if (sim) {
@@ -369,26 +400,43 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   };
 
   // --- the inks: every block of type on the ground has the dark ink; below the ground's foot it is the page's ---------
-  const inked = new Set<HTMLElement>();
-  const inks = (y: number) => {
+  const inked = new Map<HTMLElement, string>();
+  /** the ground's gain under dark photographs at a scroll: 0 the dawn as it is, 1 its dark (a pale ink) */
+  const gainAt = (y: number) => {
+    if (!darkRange) return 0;
+    const [a, b] = darkRange;
+    // (down as the first dark row comes up past the window's lower third; up again as the last leaves its lower
+    // quarter, so the ground is the dawn's again before the foot hands it to the afternoon)
+    return smooth(0, 0.45 * vh, y + 0.62 * vh - a) * (1 - smooth(0, 0.3 * vh, y + 0.8 * vh - b));
+  };
+  const inks = (y: number, g: number) => {
     const footWin = foot - y; // the foot in the window
+    // the ink for the gain (dark below 0.4, pale over 0.6) and the blocks away while it passes between
+    const pale = g > 0.5;
+    const o = pale ? smooth(0.6, 0.72, g) : 1 - smooth(0.28, 0.4, g);
+    const want = pale ? DAWN_INK_PALE : DAWN_INK;
+    const ov = o >= 0.999 ? '' : o.toFixed(3);
     for (const b of typeBox) {
       const t = b.sticky ? b.top : b.top - y;
       const bt = b.sticky ? b.bottom : b.bottom - y;
       // (held until the block is past the foot: the afternoon's sky below takes its blocks a little above it, in the
       // same dark ink)
       const on = (t + bt) / 2 < footWin + 40 && bt > -200 && t < vh + 200 && (b.sticky || b.top < foot);
-      const was = inked.has(b.el);
-      if (on && (!was || b.el.style.getPropertyValue('--ink') !== DAWN_INK.ink)) {
-        inked.add(b.el);
-        b.el.dataset.waterInk = 'dark';
-        b.el.style.setProperty('--ink', DAWN_INK.ink);
-        b.el.style.setProperty('--ink-muted', DAWN_INK.muted);
-      } else if (!on && was) {
+      const was = inked.get(b.el);
+      if (on) {
+        if (was !== want.ink || b.el.style.getPropertyValue('--ink') !== want.ink) {
+          inked.set(b.el, want.ink);
+          b.el.dataset.waterInk = pale ? 'pale' : 'dark';
+          b.el.style.setProperty('--ink', want.ink);
+          b.el.style.setProperty('--ink-muted', want.muted);
+        }
+        if (b.el.style.getPropertyValue('--water-o') !== ov) ov ? b.el.style.setProperty('--water-o', ov) : b.el.style.removeProperty('--water-o');
+      } else if (was) {
         inked.delete(b.el);
         delete b.el.dataset.waterInk;
+        b.el.style.removeProperty('--water-o');
         // (another ground may have given it its own ink since: only ours is taken back)
-        if (b.el.style.getPropertyValue('--ink') === DAWN_INK.ink) {
+        if (b.el.style.getPropertyValue('--ink') === was) {
           b.el.style.removeProperty('--ink');
           b.el.style.removeProperty('--ink-muted');
         }
@@ -400,8 +448,17 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   let minute = pinned ?? T_TOP;
   let clockS = 0;
   const target = (y: number) => {
-    const p = clamp((y + vh * 0.5 - top) / Math.max(1, foot - vh * 0.5 - top), 0, 1);
-    return T_TOP + (T_FOOT - T_TOP) * p;
+    const c = y + vh * 0.5;
+    if (!marks.length) {
+      const p = clamp((c - top) / Math.max(1, foot - vh * 0.5 - top), 0, 1);
+      return T_TOP + (T_FOOT - T_TOP) * p;
+    }
+    if (c <= marks[0][0]) return marks[0][1];
+    for (let i = 0; i + 1 < marks.length; i++) {
+      const [a, ma] = marks[i], [b, mb] = marks[i + 1];
+      if (c <= b) return ma + (mb - ma) * clamp((c - a) / Math.max(1, b - a), 0, 1);
+    }
+    return marks[marks.length - 1][1];
   };
 
   // --- the pointer on the water ------------------------------------------------------------------------------------------
@@ -447,6 +504,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
 
   // --- the frame -----------------------------------------------------------------------------------------------------------
   let raf = 0;
+  let gainNow = 0;
   let last = 0;
   let lastDraw = 0;
   let dirtyDraw = true;
@@ -525,13 +583,38 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     c3('uBody', SKY.body);
     c3('uHazeCol', mix3(SKY.hazeEarly, SKY.hazeLate, k));
     gl.uniform1f(u('uHaze'), HAZE_PER_M);
-    gl.uniform3f(u('uMist'), mistD, mistH, 70);
+    gl.uniform3f(u('uMist'), mistD, mistH, 22);
     gl.uniform1f(u('uMistLit'), sunOn);
     gl.uniform2f(u('uWind'), wx * w.wind * 0.6, wy * w.wind * 0.6);
     gl.uniform1f(u('uRipple'), clamp(w.wind / 2.2, 0.3, 1.6));
     gl.uniform1f(u('uT'), clockS);
     gl.uniform1f(u('uSnow'), SNOW_M);
     gl.uniform1f(u('uFloor'), FLOOR);
+    gl.uniform1f(u('uCap'), CAP);
+    gl.uniform1f(u('uGain'), gainNow);
+    gl.uniform1f(u('uLook'), darkLook ? 1 : 0);
+    // where type stands: the rail's lines (held in the window) and the words in the column on screen
+    gl.uniform3f(u('uRailBox'), railBox[0], railBox[1], FLOOR_FEATHER);
+    let nt = 0;
+    for (const b of typeBox) {
+      if (b.sticky || nt >= 8) continue;
+      const t = b.top - y, bt = b.bottom - y;
+      if (bt < -FLOOR_FEATHER || t > vh + FLOOR_FEATHER) continue;
+      typeData.set([b.left, t, b.right, bt], nt * 4);
+      nt++;
+    }
+    gl.uniform4fv(u('uType[0]'), typeData);
+    gl.uniform1i(u('uTypeN'), nt);
+    // the afternoon's sky the foot hands over to, down the window (sRGB)
+    const nextOk = !!opts.next && foot - y < vh + 50;
+    const nd = new Float32Array(8 * 3);
+    if (nextOk) for (let i = 0; i < 8; i++) {
+      const c = opts.next!((i / 7) * vh);
+      if (!c) { nd.fill(0); break; }
+      nd.set([c[0] / 255, c[1] / 255, c[2] / 255], i * 3);
+    }
+    gl.uniform3fv(u('uNext[0]'), nd);
+    gl.uniform1f(u('uNextOn'), nextOk && nd[0] + nd[1] + nd[2] > 0 ? 1 : 0);
     gl.uniform2f(u('uFoot'), foot - y, FOOT_FADE);
     gl.uniform1f(u('uDebug'), 0);
     // the photographs on screen, in the window (the nearest the window's middle first)
@@ -558,7 +641,9 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     const onScreen = top - y < vh && foot - y > 0 && !document.hidden;
     const covered = opts.occluded?.(y) ?? false;
     visible = onScreen && !covered;
-    inks(y);
+    const g = gainAt(y);
+    gainNow = g;
+    inks(y, g);
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
     last = now;
     if (!onScreen) {
@@ -573,7 +658,8 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     else if (st) minute = reduce.matches || !wide.matches ? T_STILL : minute;
     else {
       const tg = target(y);
-      minute += (dt * rate) / AUTO_S;
+      // (on its own a minute every AUTO_S seconds, but never more than AHEAD ahead of where the page is)
+      if (minute < tg + AHEAD) minute = Math.min(tg + AHEAD, minute + (dt * rate) / AUTO_S);
       if (tg > minute) minute = Math.min(tg, minute + dt * CATCH * rate);
       minute = Math.min(minute, T_MAX);
     }
@@ -622,10 +708,19 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     wake();
   });
   measure();
+  // (the page's layout settles as its photographs and fonts come in: every change of the host's size is read again,
+  // once a frame at most, so the holes under the photographs never stand off them)
+  let mRaf = 0;
+  const remeasure = () => {
+    if (!mRaf) mRaf = requestAnimationFrame(() => { mRaf = 0; measure(); });
+  };
+  if ('ResizeObserver' in window) new ResizeObserver(remeasure).observe(host);
+  window.addEventListener('load', remeasure);
+  document.fonts?.ready.then(remeasure);
   const handle: DawnHandle = {
     measure,
     minute: () => minute,
-    state: () => ({ minute, clock: clockText(minute), top, foot, vw, vh, f, hz, tier, visible, still: still(), canvas: [canvas.width, canvas.height], rects: rects.length, simActive: sim?.active ?? false }),
+    state: () => ({ minute, clock: clockText(minute), top, foot, vw, vh, f, hz, tier, visible, still: still(), canvas: [canvas.width, canvas.height], rects: rects.length, simActive: sim?.active ?? false, gain: gainNow, railBox, holes: rects.filter((r) => r[3] - window.scrollY > 0 && r[1] - window.scrollY < vh).map((r) => [Math.round(r[0]), Math.round(r[1] - window.scrollY), Math.round(r[2]), Math.round(r[3] - window.scrollY)]), types: typeBox.filter((b) => !b.sticky && b.bottom - window.scrollY > -110 && b.top - window.scrollY < vh + 110).map((b) => [b.el.className, Math.round(b.left), Math.round(b.top - window.scrollY), Math.round(b.right), Math.round(b.bottom - window.scrollY)]) }),
     destroy() {
       dead = true;
       window.removeEventListener('pointermove', onMove);
