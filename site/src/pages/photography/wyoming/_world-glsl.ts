@@ -328,82 +328,101 @@ void main(){
   o = vec4(uPale * d, d);
 }`;
 
-/** The valley's flat beyond the bench's brow (the bench mode; _world.ts): the same plane, seen from higher and from
- *  a hundred metres off, where no bare earth shows between the brush: brush merged, at the grain brush has on screen
- *  at each distance, in broad patches, then the air. It does not move with the scroll, so it is the same ground
- *  every frame. Nothing is drawn below the brow (the bench hides it). */
+/** The valley's flat beyond the bench's brow (the bench mode; _world.ts), as it is far off. Drawn ONCE into a
+ *  picture that is kept (it never moves with the scroll), unlit and without the air: the hour's light and the air are
+ *  put on when the picture is put back (BLIT_FS), so a change of hour costs nothing.
+ *  - Its drifts (paler where dry grass stands through the brush, darker where the brush is thick) are noise ON THE
+ *    GROUND, in metres, the same in both directions there: so on screen they are wider than deep, deeper the nearer
+ *    they lie, and far off they thin to level streaks, as a flat seen from seven metres up does. Each scale goes to
+ *    its mean before it is finer than the screen's pixels. Nothing has an edge: every pattern is a continuous noise at
+ *    low contrast (a thresholded one reads as a print).
+ *  - Its grain is the brush itself: small crowns the size a bush has on screen at each distance, lit from above,
+ *    gone into an even tone by the middle distance. (In its nearest part real crowns from the atlas stand on it.) */
 export const FARFLAT_FS = `#version 300 es
 precision highp float;
 precision highp int;
 ${NOISE}
 ${CAM}
-${FLAT}
-uniform float uOff;      // G of the eye's own foot (m): a point at depth Z has G = uOff - Z
-uniform vec3 uGrass;     // dry grass
+uniform vec3 uFlat[3];   // paler grass, the merged sage, darker brush (display colour)
 uniform vec2 uEdge;      // the plane's far edge wanders between these, CSS px under the horizon
-uniform vec3 uFlatFar;   // the flat far off, as his frames have it
+uniform vec3 uFlatFar;   // the flat far off, under the trees
 out vec4 o;
+const mat2 R1 = mat2(0.8, 0.6, -0.6, 0.8);
+const mat2 R2 = mat2(0.28, 0.96, -0.96, 0.28);
+float oct(float lambda, float fa){ return smoothstep(2.0, 5.0, lambda / fa); }
 void main(){
   vec2 s = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale;
   float dy = s.y - uCam.y;
-  if (dy <= uEdge.x - 2.0){ o = vec4(0.0); return; }
+  if (dy <= uEdge.x - 3.0){ o = vec4(0.0); return; }
   float bx = (s.x - uCam.x) / uCam.z;
   float en = 0.50 * vnoise(vec2(bx * 36.0 + 11.0, 3.3)) + 0.32 * vnoise(vec2(bx * 110.0, 7.1)) + 0.18 * vnoise(vec2(bx * 340.0, 1.7));
   float edgeY = mix(uEdge.x, uEdge.y, en);
-  float a = smoothstep(edgeY - 1.5, edgeY + 2.0, dy);
+  // it thins into the range's own floor (which lies under it from 0.16 degree under the horizon) over a degree's
+  // two thirds: no line where the two meet, at any hour
+  float a = smoothstep(edgeY - 3.0, edgeY + 27.0, dy);
   if (a <= 0.0){ o = vec4(0.0); return; }
   float Z = uCam.z * uCam.w / dy;
-  vec2 w = vec2((s.x - uCam.x) * Z / uCam.z, uOff - Z);
-  float fa = Z * Z / (uCam.z * uCam.w * uScale);
-  float fx = Z / (uCam.z * uScale);
-  // Near the brow, the planted field's own colours (the brush planted there goes into them). Further off, patches as
-  // the eye has them from here: wider than deep, and deeper the nearer they lie. They are laid out by bearing and by
-  // the logarithm of the distance, which are the window's own x and (a function of) its y: the flat does not move,
-  // and a pattern fixed in the window has no lattice running to the vanishing point (a world lattice, seen this
-  // flat, shears into a fan).
-  float lz = log(Z);
-  vec3 fl = flatAt(w, fa);
-  float p1 = gnoise(vec2(bx * 30.0 + 3.0, lz * 3.4));
-  float p2 = gnoise(vec2(bx * 85.0 - 7.0, lz * 9.0 + 2.0));
-  float p3 = gnoise(vec2(bx * 9.0 + 1.0, lz * 1.3 + 5.0));
-  float kk = clamp(0.5 + 0.34 * p1 + 0.2 * p2 + 0.3 * p3, 0.0, 1.0);
-  vec3 farc = mix(uFlat[0], uFlat[1], smoothstep(0.18, 0.5, kk));
-  farc = mix(farc, uFlat[2], smoothstep(0.55, 0.88, kk));
-  // drifts of dry grass through the brush
-  float gr = gnoise(vec2(bx * 14.0 + 11.0, lz * 6.0)) + 0.5 * gnoise(vec2(bx * 47.0, lz * 15.0 + 4.0));
-  farc = mix(farc, mix(uFlat[0], uGrass, 0.5), 0.42 * smoothstep(0.2, 0.75, gr));
-  fl = mix(fl, farc, smoothstep(uFar.x * 0.9, uFar.y * 1.25, Z));
-  // the brush itself: dabs about the size a bush has on screen at each distance, never under a few pixels, each lit
-  // from above with the gap behind it dark
-  float bushPx = max(uCam.z * 0.3 / Z, 1.25);              // half a bush there, CSS px
-  float dab = 0.0, wsum = 0.0;
-  for (int i = 0; i < 4; i++){
-    float cell = 1.1 * exp2(float(i));                      // CSS px
-    float lg = log2(bushPx / cell) - 0.3;
-    float wgt = exp(-1.6 * lg * lg) * smoothstep(1.6, 2.4, cell * uScale);
+  vec2 w = vec2(bx * Z, -Z);
+  float fa = Z * Z / (uCam.z * uCam.w * uScale);        // ground under one device px along the view, m
+  // the drifts, five scales of them
+  float n1 = gnoise(R1 * w / 9.0 + vec2(3.1, 0.7)) * oct(9.0, fa);
+  float n2 = gnoise(R2 * w / 23.0 + vec2(17.0, 5.5)) * oct(23.0, fa);
+  float n3 = gnoise(R1 * w / 60.0 + vec2(5.0, 9.0)) * oct(60.0, fa);
+  float n4 = gnoise(R2 * w / 150.0 + vec2(41.0, 13.0)) * oct(150.0, fa);
+  float n5 = gnoise(R1 * w / 420.0 + vec2(8.0, 60.0)) * oct(420.0, fa);
+  float g1 = gnoise(R2 * w / 14.0 + vec2(9.0, 2.0)) * oct(14.0, fa) + gnoise(R1 * w / 37.0 + vec2(1.0, 2.0)) * oct(37.0, fa) + 0.8 * gnoise(R2 * w / 95.0 + vec2(7.0, 3.0)) * oct(95.0, fa) + 0.6 * gnoise(R1 * w / 260.0) * oct(260.0, fa);
+  float b1 = gnoise(R1 * w / 17.0 + vec2(4.0, 8.0)) * oct(17.0, fa) + gnoise(R2 * w / 44.0 + vec2(6.0, 1.0)) * oct(44.0, fa) + 0.8 * gnoise(R1 * w / 120.0 + vec2(2.0, 9.0)) * oct(120.0, fa) + 0.6 * gnoise(R2 * w / 330.0) * oct(330.0, fa);
+  // (they are strongest near the brow, where the crowns on them are still seen, and nearly gone by the middle
+  // distance: a soft patch with nothing fine on it reads as out of focus, and the range's own floor, which the flat
+  // runs out into, is plain)
+  float dk = 1.0 - 0.8 * smoothstep(180.0, 520.0, Z);
+  vec3 col = uFlat[1] * (1.0 + dk * (0.035 * n1 + 0.03 * n2 + 0.03 * n3) + 0.02 * n4 + 0.02 * n5);
+  col = mix(col, uFlat[0], 0.38 * dk * smoothstep(-0.2, 1.6, g1));
+  col = mix(col, uFlat[2], 0.38 * dk * smoothstep(-0.2, 1.6, b1));
+  // and over the drifts, where the crowns are too small to see, fine level streaks a pixel or two deep (a drift alone,
+  // with nothing fine on it, reads as out of focus)
+  float st = gnoise(vec2(s.x / 26.0, s.y / 1.25) + 9.0) + 0.7 * gnoise(vec2(s.x / 9.0 + 3.0, s.y / 0.7)) + 0.6 * gnoise(vec2(s.x / 61.0 + 5.0, s.y / 2.1));
+  col *= 1.0 + 0.04 * st * smoothstep(150.0, 420.0, Z) * (1.0 - 0.6 * smoothstep(900.0, 1700.0, Z));
+  // the brush itself: crowns the size a bush has on screen there, each a little lighter above than below; two sizes
+  // of cell either side of that size, weighed by how near each is to it; none finer than two device px
+  float bushPx = uCam.z * 0.85 / Z;                       // a bush's width there, CSS px
+  float grain = 0.0, wsum = 0.0;
+  for (int i = 0; i < 5; i++){
+    float cell = 1.1 * exp2(float(i));                     // CSS px
+    float lg = log2(bushPx / cell);
+    float wgt = exp(-2.2 * lg * lg) * smoothstep(1.6, 2.4, cell * uScale);
     if (wgt < 0.02) continue;
-    vec2 q = s / vec2(cell * 1.7, cell * 0.85) + float(i) * vec2(17.3, 5.1);
-    q = vec2(0.94 * q.x + 0.34 * q.y, -0.34 * q.x + 0.94 * q.y);
-    // a crown here, a gap there: one value to a cell of the lattice, its edge broken by a finer grain
-    float n = 0.72 * vnoise(q) + 0.28 * (0.5 + 0.5 * gnoise(q * 2.3 + 3.0));
-    dab += smoothstep(0.36, 0.6, n) * wgt;
+    vec2 q = s / vec2(cell, cell * 0.72) + float(i) * vec2(17.3, 5.1);
+    q = vec2(q.x + 0.31 * q.y, q.y - 0.31 * q.x);
+    float n = vnoise(q) - 0.5;
+    float lit = vnoise(q + vec2(0.0, 0.45)) - 0.5 - n;
+    grain += (1.1 * n + 1.3 * lit) * wgt;
     wsum += wgt;
   }
-  dab = wsum > 0.0 ? dab / wsum : 0.5;
-  float dk = 1.0 - 0.5 * smoothstep(450.0, 1500.0, Z);
-  fl *= mix(1.0, mix(0.83, 1.09, dab), dk);
-  float farK = smoothstep(uFar.w * 1.6, uFar.w * 5.0, Z);
-  fl = mix(fl, uFlatFar * (0.84 + 0.3 * dot(fl, vec3(0.3333)) / max(dot(uFlat[1], vec3(0.3333)), 0.01)), farK);
-  vec3 col = fl * uLight;
-  col = mix(col, uAir, hazeK(Z));
-  col *= mix(0.9, 1.0, smoothstep(0.0, 1.5 * uEdge.y, dy - edgeY));
+  grain = wsum > 0.0 ? grain / max(wsum, 0.5) : 0.0;
+  col *= 1.0 + 0.26 * grain * (1.0 - smoothstep(320.0, 1000.0, Z));
+  // toward the trees: the far flat
+  col = mix(col, uFlatFar * (1.0 + 0.02 * n4 + 0.02 * n5 + 0.02 * st), smoothstep(350.0, 1300.0, Z));
   o = vec4(col * a, a);
 }`;
 
-/** A picture drawn once and kept (the flat beyond the bench, which does not move), put back row for row. */
+/** The kept picture of the valley put back row for row, in the hour's light and behind the air of its distance (a
+ *  veil from the brow on, deepening toward the trees: the valley is far, paler and bluer than the bench). */
 export const BLIT_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uTex;
 uniform vec2 uOrigin;    // the kept picture's lower left corner on the canvas, device px
+uniform vec2 uRes;
+uniform float uScale;
+uniform vec4 uCam;       // cx, horizon y, focal length (CSS px); the eye's height (m)
+uniform vec3 uLight;
+uniform vec3 uAir;
+uniform vec3 uHaze;      // the veil at the brow (0..1); the air's length (m); the most air there is, at the trees
 out vec4 o;
-void main(){ o = texelFetch(uTex, ivec2(gl_FragCoord.xy - uOrigin), 0); }`;
+void main(){
+  vec4 c = texelFetch(uTex, ivec2(gl_FragCoord.xy - uOrigin), 0);
+  float dy = max((uRes.y - gl_FragCoord.y) / uScale - uCam.y, 0.5);
+  float Z = uCam.z * uCam.w / dy;
+  float hz = min(1.0 - (1.0 - uHaze.x) * exp(-Z / uHaze.y), uHaze.z);
+  o = vec4(mix(c.rgb * uLight, uAir * c.a, hz), c.a);
+}`;

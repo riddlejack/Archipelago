@@ -6,70 +6,63 @@
 //   under, the sky and the Tetons (lab/_wyoming-range.ts in its ground mode, heights at their true angle), which never
 //   move; over it, one WebGL2 canvas with the ground, what grows on it and the mist.
 // - THE BENCH (the default). The camera stands on a low sage bench above the valley floor, looking over its brow.
-//   * The near ground, from the window's foot up to the brow line (BROW down the window), is the bench, drawn in
-//     PARALLEL projection: no vanishing point, one scale (PX_PER_M CSS px to the metre across; along the ride a metre
-//     of ground is DEPTH of that, as a long lens sees ground from about 30 degrees above). It is rigid to the page:
-//     in its flat part a ground point moves exactly one pixel per pixel of scroll, straight up, with the photographs.
-//     In its upper part it rolls over the brow like a drum of radius ROLL_R (_world-bench-glsl.ts has the curve), so
-//     a bush slows as it nears the brow, and past it its foot goes down behind and it sinks out of sight. Nothing on
-//     the bench ever moves sideways. Its ground coordinate along the ride is G = (scrollY + a) / (PX_PER_M DEPTH)
-//     metres, a being px along the ground from the brow: page position P lies on the flat part where
-//     a = P - scrollY - browY - R (1 - pi/2).
-//   * Beyond the brow everything is far and holds still: the valley's flat in true perspective (the skeleton's plane,
-//     its eye EYE_FAR_M up, no longer moved by the scroll), drawn from the brow line up to the horizon and running to
-//     the feet of the range's tree line; the range; the sky. Wind and cloud move there on their own clocks.
-//   * The brow is an edge made by what stands on it: the bench's own plants and grass as they cross it.
-//   * Drawn in this order: the far flat and its brush; the bench's plants beyond the brow (far to near); the bench's
-//     ground, opaque up to the brow, with its fringe of grass; dust; the bench's plants this side of the brow, far to
-//     near; the mist.
+//   * The near ground is the bench, drawn in PARALLEL projection: no vanishing point, one scale. It is rigid to the
+//     page: in its flat part a ground point moves exactly one pixel per pixel of scroll, straight up, with the
+//     photographs. In its upper part it rolls over the brow like a drum of radius ROLL_R (_world-bench-glsl.ts has
+//     the curve), so a crown slows as it nears the brow, and past it its foot goes down behind and it sinks out of
+//     sight. Nothing on the bench ever moves sideways. Its coordinates are page px: X across from the window's
+//     middle, A = scrollY + a along the ride, a being px along the ground from the brow.
+//   * The bench is a MASS OF CROWNS at their own pixels (the gate's third round, October 7; _world-bench.ts plants
+//     it): every crown at 0.8 to 1.0 of its atlas pixels on a 2x screen, so a crown stands 100 to 170 px and the
+//     largest clumps are 250 to 450 px wide; each nearer crown hides about the lower half of those behind; no ground
+//     between them (what little shows in a chink is the brush's own shade). No drawn grass, no soil, no shadow
+//     blobs, no dust: nothing on the bench but his photographs' crowns. Depth between the rows is light: each crown
+//     is darker where it goes down behind the next tops, and the last rows before the brow take a little of the air.
+//   * The brow line (where the ground turns over) lies a crown's rise BELOW where the brow is seen: what is seen as
+//     the brow is the tops of the crowns standing on it, real fronds against the valley. BROW_TOP is where that
+//     silhouette sits in the window.
+//   * Beyond the brow everything is far and holds still: the valley's flat in true perspective (eye EYE_FAR_M up),
+//     from the brow up to the horizon, running to the feet of the range's tree line; the range; the sky. The valley
+//     never moves with the scroll, so it is drawn ONCE into a kept picture (its soft ground and, in its nearest part,
+//     small crowns from the atlas), unlit; each frame that picture is put back in the hour's light, behind the air of
+//     its distance. It has no wind.
+//   * Drawn in this order: the valley's picture; the shade under the bench, opaque up to the brow line; the crowns,
+//     far to near in the order they were planted (those beyond the brow cut at the brow line); the mist.
 // - ?ride=plane is the skeleton of the morning of October 7, kept for comparison: ONE perspective plane from the
 //   window's foot to the range, rigid to the page at the foot (eye EYE_M, the horizon HORIZON down the window). A
 //   ground point Z m ahead and X m right is at x = W/2 + f X / Z, y = horizonY + f EYE_M / Z; k = zFoot / (H -
 //   horizonY) metres of ground pass per pixel of scroll; G = k (scrollY + H) + zFoot - Z. Its ground streams toward
-//   the vanishing point, which is why it was set aside (see the decisions).
-// - The plants: upright sprites from the sage atlas (/photos/_lab/wyoming/sage-atlas.webp and .json, cut from Jack's
-//   photographs; never flipped, never stretched: one scale per plant), planted by a hash of the ground cell they
-//   stand in: the same plant every time it is on screen. Chosen by weight (_world-plants.ts: ordinary rounded sage
-//   mostly; trunked and leaning ones are rare), no sprite beside itself. The bench is BRUSH (the gate's amendment
-//   of October 7): crowns in nearly every cell of ground, each nearer row hiding the lower part of the row behind,
-//   about three quarters of the ground hidden; bare earth only in openings a metre or two across and on an
-//   occasional narrow trail. A crown whose own foot is not in its cut-out stands on its lowest wide row, and where
-//   no nearer crown hides that foot, dry bunchgrass stands in front of it. Bunchgrass is drawn (the atlas names
-//   none): a sheet of bunches painted once and uploaded beside the atlas. A rabbitbrush in yellow flower is planted
-//   one at a time, a couple of screens apart.
-// - The earth on the bench is drawn in the shader as a function of (X, G) alone, in the colours the atlas measured
-//   from his frames: pale dry soil in patches, straw, bleached and dark twigs, short dry blades, a few stones, darker
-//   littered soil under each plant. Each plant's own silhouette is thrown on it along the sun's azimuth, as long as
-//   its altitude makes it (a mask at half resolution, blended by the greater: overlapping shadows are one shadow).
+//   the vanishing point, which is why it was set aside (see the decisions). It keeps its own small bushes and earth.
+// - The sprites: /photos/_lab/wyoming/sage-atlas.webp and .json, cut from Jack's photographs; never flipped, never
+//   stretched (one scale per plant), read as the atlas comes (no sprite is named here).
 // - The wind (the hour's modelled wind, ERA5 at the gate, for the photograph the rail names), brought down to brush
-//   height: gust fronts in trains and lulls crossing the ground at that speed. Each plant bends in them (a curve:
-//   feet planted, the upper third moving most, a sage about 6% of its height at most, grass three times that); its
-//   outer foliage trembles only in a gust; in the stronger gusts a little dust runs downwind over the bare earth.
-// - The pointer: moved over open ground on the bench (never over a photograph, the rail's words, a link, a control or
-//   a pen strip) it sends a small gust out from that point of the ground: plants within about two metres bend away
-//   and spring back in about 1.2 s, by the pointer's speed; nothing when it rests. It bends plants and does nothing
-//   else to the picture.
+//   height: gust fronts in trains and lulls crossing the bench at that speed. Each crown bends in them from its foot
+//   (a curve: the upper third moving most, about 5% of its rise at most); its frond tips tremble only in a gust.
+// - The pointer: moved over the bench (never over a photograph, the rail's words, a link, a control or a pen strip)
+//   it sends a small gust out from that point: crowns within about 250 px bend away and spring back in about 1.2 s,
+//   by the pointer's speed; nothing when it rests. It bends crowns and does nothing else to the picture.
 // - The hour: the photograph the rail's caption names, once it has been named SETTLE_MS (as the rail's sun path);
-//   the range crosses to it in about a second and the ground's light and shadows with it.
+//   the range crosses to it in about a second and the ground's light with it.
 // - The mist is the "covered" join (wyoming-decisions.md, the joins): the page's own pale ground lying over the
 //   world, a function of the PAGE position of each pixel: whole down to the pen strip's foot, thinning over MIST_TOP
 //   of a window below it; whole again at #water's top (TEMPORARY, until the river is built).
 // - Reduced motion, windows under 960 px, the governor's last tier: one still frame per scroll position, no wind, no
-//   dust, no gust. Nothing is drawn while the world is off screen (both canvases are taken out of the page's
-//   rendering, which also rests the range). Backing store at most min(devicePixelRatio, 2), three quarters of it on
-//   tier 2, half on 3.
-// Debug: ?world=off; ?ride=plane; ?brow=<0.6..0.9>; ?gust=off; ?wt=<seconds> pins the world's clock; ?wind=<from>,<kph>;
-// ?hz=<0.5..0.7>; ?yaw=<deg>; ?anchor=<m> (ANCHOR_M, the plane); ?plane=off | ?brush=off | ?mist=off | ?bench=off |
-// ?dust=off leave a part out; window.__world.stats(); __world.puff(x, y, strength) sends the pointer's gust from a
-// window point. For checks: ?sparse=<n> plants one in n of the bench's plants and __world.plants() says where each
-// stands; ?mark=1 draws the bench's crowns in one flat colour (to measure the ground they hide); ?stand=<0..1>.
+//   gust. Nothing is drawn while the world is off screen (both canvases are taken out of the page's rendering, which
+//   also rests the range). Backing store at most min(devicePixelRatio, 2), three quarters of it on tier 2, half on 3.
+// Debug: ?world=off; ?ride=plane; ?brow=<0.6..0.9> (the brow LINE); ?roll=<px>; ?gust=off; ?wt=<seconds> pins the
+// world's clock; ?wind=<from>,<kph>; ?hz=<0.5..0.7>; ?yaw=<deg>; ?anchor=<m> (ANCHOR_M, the plane); ?plane=off |
+// ?brush=off | ?mist=off | ?bench=off leave a part out; window.__world.stats(); __world.puff(x, y, strength) sends the
+// pointer's gust from a window point. For checks: ?rows=<0.3..0.7> plants the bench's rows that share of a crown's
+// depth apart (its own: about 0.43); ?cut=off draws every crown whole; ?mark=1 draws the bench's crowns in one flat colour and the shade
+// under them in another (to measure the ground they hide); __world.plants() says where each crown in the window stands.
 import { governor } from '../../../components/room/governor';
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import { createRange, localMs, PEAKS, type Range } from '../../lab/_wyoming-range';
 import { sunAt } from '../../lab/_wyoming-range-sun';
-import { BENCH_DUST_FS, BENCH_GROUND_FS, BENCH_MASK_FS, BENCH_MASK_VS, BENCH_PLANT_FS, BENCH_PLANT_VS, PUFFS } from './_world-bench-glsl';
+import { BAND, BFLOATS, chainStart, crownOf, CSS_PER_TEXEL, cutBelow, K0, plantNext, PROFILE_W, profilesOf, SCALE, shadePatch, type Band, type Chain, type Crown, type CrownSet } from './_world-bench';
+import { BENCH_GROUND_FS, BENCH_PLANT_FS, BENCH_PLANT_VS, PUFFS } from './_world-bench-glsl';
 import { BLIT_FS, BUSH_FS, BUSH_VS, FARFLAT_FS, GROUND_FS, MIST_FS, QUAD_VS, SHADOW_FS, SHADOW_VS } from './_world-glsl';
-import { paintTufts, shapeOf, weightOf } from './_world-plants';
+import { shapeOf, weightOf } from './_world-plants';
 
 export interface WorldHour {
   /** the hour's local time, "2025-08-09T14" */
@@ -98,40 +91,24 @@ const ANCHOR_M = 0;
 const LAT = 43.78757;
 const LON = -110.54034;
 // ---- the bench ------------------------------------------------------------------------------------------------------
-/** the brow line, as a share of the window's height from its top */
-const BROW = 0.7;
-/** CSS px to the metre across the bench, and how much of that a metre along the ride is */
-const PX_PER_M = 87;
-const DEPTH = 0.5;
-/** the radius of the roll over the brow, CSS px */
+/** where the brow is SEEN (the tops of the crowns standing on it), as a share of the window's height from its top;
+ *  the brow LINE, where the ground turns over, lies a crown's rise below it */
+const BROW_TOP = 0.71;
+/** the radius of the roll over the brow, CSS px (never more than ROLL_SHARE of the ground below the brow line) */
 const ROLL_R = 150;
-/** The bench is brush, not bushes on a floor (the gate's amendment of October 7): crowns stand in nearly every cell
- *  of ground, BRUSH_P of them, a cell being ROW_SHARE of a crown's visible height deep on screen, so each nearer row
- *  hides the lower part of the row behind. Bare earth shows only in openings a metre or two across (where
- *  openField() is under OPEN_T) and on an occasional narrow trail. */
-const BRUSH_P = 0.95;
-const ROW_SHARE = 0.6;
-const OPEN_T = 0.3;
-/** the trail: its half width, m; how far it wanders either side of its line, m */
-const TRAIL_HALF = 0.22;
-const TRAIL_WANDER = 2.2;
-/** a rabbitbrush in yellow flower is conspicuous: one to this much ground along the ride, m (two and a half screens
- *  at 1200 px), kept to the middle half of its stretch so no two are ever in view together */
-const YELLOW_EVERY_M = 68;
-/** ground is planted this far under the window's foot (a plant's top, a morning shadow), CSS px */
-const BENCH_BELOW = 190;
-/** about how deep one band of the bench is, m */
-const BENCH_BAND_M = 2.1;
-const BENCH_POOL = 22;
-/** a plant whose own foot is not in its cut-out stands this far from the cut-out's lowest point (0) toward its lowest
- *  row that is still most of its width (1); what is left under that line is not drawn */
-const STAND = 1;
-const BFLOATS = 20;
+const ROLL_SHARE = 0.65;
+/** along the ride a metre of ground is this much of a metre across, on screen (a long lens from about 30 degrees
+ *  above): only the wind's fronts are measured in metres on the bench */
+const DEPTH = 0.5;
+/** bands of crowns kept on the graphics card at once */
+const BENCH_POOL = 12;
 /** the pointer's gust: none under MIN px/s, full at FULL; one at most every GAP s and STEP px */
 const PUFF_MIN = 70;
 const PUFF_FULL = 1100;
 const PUFF_GAP = 0.085;
 const PUFF_STEP = 9;
+/** the crown under the pointer stands on ground about this far below it, CSS px */
+const PUFF_FOOT = 80;
 /** what the pointer never stirs the ground through */
 const NOT_GROUND = 'figure, .photo, a, button, summary, details, input, select, textarea, label, svg, canvas, video, dialog, h1, h2, h3, h4, p, li, ol, ul, nav, [data-slot]:not([data-slot="open"]), [data-instrument], .rail__inner > *';
 // ---- the range ------------------------------------------------------------------------------------------------------
@@ -153,8 +130,19 @@ const FLAT_FROM_M = 25;
 const FLAT_TO_M = 95;
 /** the air's length: ground this far off is 63% air, m */
 const HAZE_M = 9000;
-/** (the flat beyond the bench) a shorter air, so the valley stands back from the brow: 4% at the nearest brush */
-const HAZE_BENCH_M = 2800;
+/** (the valley beyond the bench) the air between the brow and it: a veil from the brow on, the air's length (m), and
+ *  the most air there is (at the trees' feet, where it meets the range's own floor) */
+const VALLEY_VEIL = 0.2;
+const VALLEY_AIR_M = 9000;
+const VALLEY_AIR_MOST = 0.25;
+/** the valley's far colour before its light and air: the range's own floor (lab/_wyoming-range.ts: display rgb 128,
+ *  132, 104, which it lights and hazes itself), by this much, so that at the trees' feet the valley IS that floor's
+ *  colour (measured against the range at 3:52 pm on 11 August: 117, 124, 108) */
+const RANGE_FLOOR = [128, 132, 104];
+const FLOOR_LIGHT = 0.76;
+/** the valley's far edge, degrees under the horizon (the bench): below the feet of the range's trees, which stand on
+ *  its floor down to about 0.42 */
+const EDGE_BENCH_DEG: [number, number] = [0.44, 0.52];
 /** the plane's far edge wanders between these, degrees under the horizon on the range's own scale: in front of the
  *  feet of the range's tree line (which it draws down to about 0.6 degrees under, in pulled columns) */
 const EDGE_DEG: [number, number] = [0.2, 0.36];
@@ -165,8 +153,8 @@ const ASSETS = '/photos/_lab/wyoming/';
 /** bushes are planted out to FAR_M and go into the merged flat from FADE_M: the plane; the flat beyond the bench */
 const FAR_M = 150;
 const FADE_M = 88;
-const FAR_BENCH_M = 260;
-const FADE_BENCH_M = 165;
+const FAR_BENCH_M = 230;
+const FADE_BENCH_M = 100;
 /** (the flat beyond the bench) brush is planted from where its feet stand this far under the brow line, CSS px */
 const FAR_UNDER = 26;
 /** (the plane) nothing nearer than this share of the foot's distance is drawn */
@@ -229,14 +217,6 @@ function density(wx: number, wg: number): number {
   const g = -0.6 * wx + 0.8 * wg;
   return clamp(0.5 * vnoise(x / 9 + 13.7, g / 9 + 4.1) + 0.28 * vnoise(x / 3.7 + 2.3, g / 3.7 + 31.9) + 0.34 * vnoise(x / 21 + 71.3, g / 21 + 9.4) - 0.06, 0, 1);
 }
-/** and on the bench (the shader's `clump`) */
-/** the bench's openings: bare earth where this is under OPEN_T (the shader's `clump` reads the same field) */
-function openField(wx: number, wg: number): number {
-  const x = 0.8 * wx + 0.6 * wg;
-  const g = -0.6 * wx + 0.8 * wg;
-  return 0.62 * vnoise(x / 1.5 + 13.7, g / 1.5 + 4.1) + 0.38 * vnoise(x / 0.7 + 2.3, g / 0.7 + 31.9);
-}
-
 interface Sprite {
   id: string;
   uv: [number, number, number, number];
@@ -246,14 +226,9 @@ interface Sprite {
   /** its mean colour, and its crown's (the upper part, which is what shows of it from far off) */
   tone: [number, number, number];
   crown: [number, number, number];
-  /** how often it is planted against an ordinary sage; its foot is cut or hidden (it stands in grass); its own foot
-   *  is not in the cut-out at all (it stands on the lowest row still most of its width, and is drawn from there up);
-   *  how wide it is where it stands, m */
+  /** how often it is planted against an ordinary sage */
   weight: number;
-  cut: boolean;
-  hidden: boolean;
-  base: number;
-  /** a rabbitbrush in yellow flower (by its own colour): conspicuous, planted one at a time */
+  /** a rabbitbrush in yellow flower (by its own colour): conspicuous */
   yellow: boolean;
 }
 /** sprites with the running sum of their weights, to choose one by */
@@ -322,7 +297,8 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
   if (qs.get('world') === 'off') return;
   const bench = qs.get('ride') !== 'plane';
   const horizon = clamp(Number(qs.get('hz')) || (bench ? HORIZON_BENCH : HORIZON), 0.5, 0.7);
-  const brow = clamp(Number(qs.get('brow')) || BROW, horizon + 0.04, 0.9);
+  const browLine = qs.has('brow') ? clamp(Number(qs.get('brow')) || 0, horizon + 0.04, 0.92) : NaN;
+  const rollMax = clamp(Number(qs.get('roll')) || ROLL_R, 30, 400);
   const eye = bench ? EYE_FAR_M : EYE_M;
   const farM = bench ? FAR_BENCH_M : FAR_M;
   const fadeM = bench ? FADE_BENCH_M : FADE_M;
@@ -331,13 +307,13 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
   const pinClock = qs.has('wt') ? Number(qs.get('wt')) || 0 : NaN;
   const pinWind = (qs.get('wind') ?? '').match(/^(-?[\d.]+),([\d.]+)$/);
   const pinT = qs.get('t') ? localMs(qs.get('t')!) : NaN;
-  // (a check's aid: ?sparse=<n> plants one in n of the bench's plants, so each stands clear of the others)
-  // (?stand=<0..1>: where a plant whose foot is hidden stands, from the atlas's lowest point, 0, to its lowest wide row, 1)
-  const standK = qs.has('stand') ? clamp(Number(qs.get('stand')) || 0, 0, 1) : STAND;
   // (?mark=1 draws the bench's crowns in one flat colour, to measure how much of the ground they hide)
   const mark = qs.get('mark') === '1';
-  const sparse = Math.max(1, Math.floor(Number(qs.get('sparse')) || 1));
-  const off = { plane: qs.get('plane') === 'off', brush: qs.get('brush') === 'off', mist: qs.get('mist') === 'off', bench: qs.get('bench') === 'off', dust: qs.get('dust') === 'off', gust: qs.get('gust') === 'off' };
+  // (?cut=off draws every crown whole, hidden parts and all: to check that the cut changes nothing in the picture)
+  const noCut = qs.get('cut') === 'off';
+  // (?rows=<0.3..0.7>: how far apart the bench's rows stand, as a share of a crown's depth: 0.43 is the planting's own)
+  const rowsApart = qs.has('rows') ? clamp(Number(qs.get('rows')) || 0, 0.2, 0.85) : 0;
+  const off = { plane: qs.get('plane') === 'off', brush: qs.get('brush') === 'off', mist: qs.get('mist') === 'off', bench: qs.get('bench') === 'off', gust: qs.get('gust') === 'off' };
   const gov = governor();
   const tanHalf = Math.tan((HFOV / 2) * RAD);
   // the planting grid (set from the atlas's plants, layoutPlanting): the cell, the rows of cells in a band, the band's
@@ -347,12 +323,16 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
   let chunkM = cellM * rows;
   let xHalf = 1;
   let maxInst = 1;
-  // and the bench's own
-  let bCell = 0.5;
-  let bRows = 4;
-  let bChunkM = bCell * bRows;
-  let bxHalf = 1;
-  let maxInstB = 1;
+  // the bench: its crowns (_world-bench.ts), the chain they are planted by and every band planted so far
+  let crownSet: CrownSet = { crowns: [], accents: [], atlasCount: 0 };
+  let chain: Chain | null = null;
+  const benchBands = new Map<number, Band>();
+  // the crowns' rise (CSS px): what the brow's silhouette stands above the brow line by; the tallest; a sprite's height
+  let riseTop = 120;
+  let riseMost = 160;
+  let tallest = 320;
+  // metres to a CSS px of the bench across, at the crowns' own scale (the wind's fronts are measured in metres)
+  let mPerPx = 1 / 330;
 
   let room: HTMLElement;
   let host: HTMLElement;
@@ -373,7 +353,6 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
   let browY = 1;
   let rollR = ROLL_R;
   let quarter = (ROLL_R * Math.PI) / 2;
-  const pxd = PX_PER_M * DEPTH;
   let mistTop = 1e9;
   let waterTop = 2e9;
   let railRight = 0;
@@ -410,13 +389,12 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
   // ---- the atlas
   const kinds: Record<'sage' | 'rabbitbrush' | 'grass' | 'forb', Sprite[]> = { sage: [], rabbitbrush: [], grass: [], forb: [] };
   let tables: Record<'sage' | 'rabbitbrush' | 'grass' | 'forb', Table> = { sage: tableOf([]), rabbitbrush: tableOf([]), grass: tableOf([]), forb: tableOf([]) };
-  // the bench's crowns, dealt into five hands: a cell takes from the hand (i + 2j) mod 5, which none of its eight
-  // neighbours shares, so no sprite stands next to itself; and the rabbitbrush in flower
-  let hands: Table[] = [];
-  let yellows: Sprite[] = [];
-  let lowTufts: Sprite[] = [];
-  let tallTufts: Sprite[] = [];
   let atlasTex: WebGLTexture | null = null;
+  let profileTex: WebGLTexture | null = null;
+  // the shade's material: a piece of the atlas (its rectangle in the texture) and its size on screen, CSS px
+  const shadeUV = new Float32Array(4);
+  let shadeW = 0;
+  let shadeH = 0;
   let atlasName = 'none';
   let earth = EARTH as Required<NonNullable<AtlasDoc['earth']>>;
   let generation = 0;
@@ -431,8 +409,6 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
   let blit: Prog;
   let bGround: Prog;
   let bPlant: Prog;
-  let bMask: Prog;
-  let bDust: Prog;
   let quadVao: WebGLVertexArrayObject;
   let corner: WebGLBuffer;
   interface Chunk {
@@ -447,29 +423,18 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
   let scratch = new Float32Array(0);
   let sorted = new Float32Array(0);
   let order = new Uint32Array(0);
-  let bscratch = new Float32Array(0);
-  let bsorted = new Float32Array(0);
-  let border = new Uint32Array(0);
   const drawList: Chunk[] = [];
   const bDrawList: Chunk[] = [];
-  const planted = new Map<number, Float32Array>();
-  let stat = { instances: 0, inView: 0, chunks: 0, generated: 0, cover: 0, plantMs: 0, gpuMs: -1, frames: 0, pr: 1, bench: 0, benchChunks: 0, benchCover: 0, benchGenerated: 0 };
+  let stat = { instances: 0, inView: 0, chunks: 0, generated: 0, cover: 0, plantMs: 0, gpuMs: -1, frames: 0, pr: 1, bench: 0, benchChunks: 0, benchPlantMs: 0, benchPlantedInFrame: 0, farBakes: 0 };
   let coverSum = 0;
-  let bCoverSum = 0;
   let timerExt: { TIME_ELAPSED_EXT: number } | null = null;
   let query: WebGLQuery | null = null;
   let queryBusy = false;
-  // the bench's mask (its plants' shadows and the soil under them), half the canvas's density
-  let maskFbo: WebGLFramebuffer | null = null;
-  let maskTex: WebGLTexture | null = null;
-  let maskW = 0;
-  let maskH = 0;
   // the flat beyond the bench as last drawn (its ground and the shadows on it: neither moves), and what it was drawn for
   let farFbo: WebGLFramebuffer | null = null;
   let farTex: WebGLTexture | null = null;
   let farW = 0;
   let farH = 0;
-  let farKey = '';
   // the pointer's gusts: where on the ground (X, G; m), when (s on the pointer's clock), how strong
   const puffs = new Float32Array(PUFFS * 4);
   let puffNext = 0;
@@ -535,19 +500,14 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
     pool(chunks, POOL, FLOATS);
     if (bench) {
-      const b = ['uRes', 'uScale', 'uBench', 'uBench2'];
-      const w = ['uWind', 'uT', 'uNow', 'uPuff'];
-      farflat = program(QUAD_VS, FARFLAT_FS, [...cam, 'uFlat', 'uFlatFar', 'uOff', 'uGrass', 'uEdge']);
-      blit = program(QUAD_VS, BLIT_FS, ['uTex', 'uOrigin']);
+      const b = ['uRes', 'uScale', 'uBench'];
+      farflat = program(QUAD_VS, FARFLAT_FS, [...cam, 'uFlat', 'uFlatFar', 'uEdge']);
+      blit = program(QUAD_VS, BLIT_FS, ['uTex', 'uOrigin', 'uRes', 'uScale', 'uCam', 'uLight', 'uAir', 'uHaze']);
       farFbo = g.createFramebuffer();
       farTex = g.createTexture();
-      bGround = program(QUAD_VS, BENCH_GROUND_FS, [...b, 'uGb', 'uEarth', 'uStraw', 'uTwig', 'uLitter', 'uCrest', 'uLight', 'uAir', 'uSun', 'uShade', 'uMask', 'uMaskRect']);
-      bPlant = program(BENCH_PLANT_VS, BENCH_PLANT_FS, [...b, ...w, 'uA0', 'uG0', 'uSide', 'uAtlas', 'uLight', 'uAir', 'uHour']);
-      bMask = program(BENCH_MASK_VS, BENCH_MASK_FS, [...b, ...w, 'uA0', 'uG0', 'uMode', 'uSun', 'uPerp', 'uMaskRect', 'uAtlas']);
-      bDust = program(QUAD_VS, BENCH_DUST_FS, [...b, ...w, 'uGb', 'uDust', 'uDustK']);
+      bGround = program(QUAD_VS, BENCH_GROUND_FS, [...b, 'uScroll', 'uShadeCol', 'uMark']);
+      bPlant = program(BENCH_PLANT_VS, BENCH_PLANT_FS, [...b, 'uWind', 'uGround', 'uT', 'uNow', 'uPuff', 'uA0', 'uBandA', 'uAtlas', 'uProfile', 'uShadeCol', 'uShadeUV', 'uShadePx', 'uLight', 'uAir', 'uHour']);
       pool(bchunks, BENCH_POOL, BFLOATS);
-      maskFbo = g.createFramebuffer();
-      maskTex = g.createTexture();
     }
     g.bindVertexArray(null);
     timerExt = g.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number } | null;
@@ -580,46 +540,10 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     }
     coverSum = 0;
     stat.generated = 0;
-    if (bench) {
-      // a row of crowns is ROW_SHARE of a crown's visible height deep on screen (visible: above where it stands)
-      const all = hands.flatMap((t) => t.list);
-      const wall = all.reduce((a, sp) => a + sp.weight, 0) || 1;
-      const seen = (all.reduce((a, sp) => a + sp.weight * sp.h * sp.foot[1], 0) / wall) * ((SIZE[0] + SIZE[1]) / 2);
-      bCell = clamp((ROW_SHARE * seen) / DEPTH, 0.34, 0.6);
-      bRows = Math.max(2, Math.round(BENCH_BAND_M / bCell));
-      bChunkM = bCell * bRows;
-      layoutBench();
-    }
-  }
-  /** The bench's bands are as wide as the window (and a plant's width beyond it each side). */
-  function layoutBench(): void {
-    const half = Math.ceil((W / 2 / PX_PER_M + 1.8) / bCell);
-    const need = Math.min(16383, Math.ceil(2 * half * bRows * 4.5));
-    // (the trail keeps to the rail's strip of the window, where it can be seen)
-    trailX0 = -(W / 2 - 190) / PX_PER_M;
-    bxHalf = half;
-    if (need > maxInstB || !bscratch.length) {
-      maxInstB = need;
-      bscratch = new Float32Array(maxInstB * BFLOATS);
-      bsorted = new Float32Array(maxInstB * BFLOATS);
-      border = new Uint32Array(maxInstB);
-      const g = gl!;
-      for (const c of bchunks) {
-        g.bindBuffer(g.ARRAY_BUFFER, c.vbo);
-        g.bufferData(g.ARRAY_BUFFER, bscratch.byteLength, g.DYNAMIC_DRAW);
-      }
-    }
-    for (const c of bchunks) {
-      c.key = NaN;
-      c.gen = -1;
-      c.n = 0;
-    }
-    bCoverSum = 0;
-    stat.benchGenerated = 0;
   }
 
   // ---- the atlas: the sprites by kind, the earth's colours, the texture (premultiplied, with mipmaps); on the bench
-  // the drawn grass beside it in the same texture
+  // each sprite big enough to stand there at its own pixels is measured as a crown (_world-bench.ts)
   async function loadAtlas(): Promise<void> {
     const res = await fetch(`${ASSETS}sage-atlas.json`);
     if (!res.ok) throw new Error(`sage-atlas.json ${res.status}`);
@@ -632,7 +556,7 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     const g = gl!;
     const [aw, ah] = [bmp.width, bmp.height];
     // each sprite's mean colour as it will be drawn (by its own cover), read once from a small copy of the image
-    const small = Math.min(1, 1024 / Math.max(aw, ah));
+    const small = Math.min(1, 2048 / Math.max(aw, ah));
     const copy = document.createElement('canvas');
     copy.width = Math.max(1, Math.round(aw * small));
     copy.height = Math.max(1, Math.round(ah * small));
@@ -661,22 +585,12 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     };
     if (doc.size && (doc.size[0] !== aw || doc.size[1] !== ah)) console.warn(`world: sage-atlas.json says ${doc.size.join('x')}, the image is ${aw}x${ah}`);
     earth = { ...EARTH, ...(doc.earth ?? {}) } as typeof earth;
-    // the bench's drawn grass goes under the atlas in the same texture, a gap between them
-    const GAP = 32;
-    const sageMean = (doc.sprites.find((s) => s.kind === 'sage')?.tone ?? [106, 102, 81]) as number[];
-    const tufts = bench ? paintTufts(earth.dryGrass ?? EARTH.dryGrass, sageMean) : null;
-    const tw = tufts ? Math.max(aw, tufts.canvas.width) : aw;
-    const th = tufts ? ah + GAP + tufts.canvas.height : ah;
+    const tw = aw;
+    const th = ah;
     const tex = g.createTexture()!;
     g.bindTexture(g.TEXTURE_2D, tex);
     g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    if (tufts) {
-      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, tw, th, 0, g.RGBA, g.UNSIGNED_BYTE, null);
-      g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, g.RGBA, g.UNSIGNED_BYTE, bmp);
-      g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-      g.texSubImage2D(g.TEXTURE_2D, 0, 0, ah + GAP, g.RGBA, g.UNSIGNED_BYTE, tufts.canvas);
-      g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    } else g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE, bmp);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE, bmp);
     g.generateMipmap(g.TEXTURE_2D);
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
@@ -684,6 +598,8 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
     bmp.close();
     for (const list of Object.values(kinds)) list.length = 0;
+    const crowns: Crown[] = [];
+    const accents: Crown[] = [];
     for (const s of doc.sprites) {
       const [x, y, w, h] = s.rect;
       // the foot: atlas px, or px within the rectangle (told apart by where the foot's y can be)
@@ -695,51 +611,76 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
       const list = kinds[s.kind as keyof typeof kinds] ?? kinds.sage;
       const tone = meanOf(x, y, w, h) ?? ((s.tone ?? [128, 132, 104]).map((v) => v / 255) as [number, number, number]);
       const shape = shapeOf(px, copy.width, copy.height, small, s.rect, [bx, by]);
-      const hidden = !!s.footHidden;
-      // (the plane keeps every sprite on the foot the atlas names)
-      const stand = bench && hidden;
-      const named: [number, number] = [clamp((bx - x) / w, 0, 1), clamp((by - y) / h, 0.05, 1)];
-      list.push({
+      const sp: Sprite = {
         id: s.id,
         uv: [(x + 0.5) / tw, (y + 0.5) / th, (x + w - 0.5) / tw, (y + h - 0.5) / th],
-        foot: stand ? [named[0] + (shape.baseX - named[0]) * standK, named[1] + (shape.baseY - named[1]) * standK] : named,
+        foot: [clamp((bx - x) / w, 0, 1), clamp((by - y) / h, 0.05, 1)],
         w: s.widthFt * 0.3048,
         h: s.heightFt * 0.3048,
         tone,
         crown: meanOf(x, y, w, (by - y) * 0.45) ?? tone,
-        weight: weightOf(s.id, s.rect, shape, s.widthFt, s.heightFt, hidden),
-        cut: hidden || shape.cut,
-        hidden,
-        base: (stand ? shape.baseW : 0.4) * s.widthFt * 0.3048,
+        weight: weightOf(shape, s.widthFt, s.heightFt, !!s.footHidden),
         yellow: s.kind === 'rabbitbrush' && (Math.max(...tone) - Math.min(...tone)) / Math.max(...tone, 0.01) > 0.42,
-      });
+      };
+      list.push(sp);
+      // (grass and forbs are not crowns, and a plant with a foot of its own is for an opening: the bench has none)
+      if (bench && s.footHidden && (s.kind === 'sage' || s.kind === 'rabbitbrush')) {
+        const c = crownOf(px, copy.width, copy.height, small, { id: s.id, rect: s.rect, uv: sp.uv, tone, kind: s.kind, yellow: sp.yellow, weight: 1 });
+        if (c) (c.accent ? accents : crowns).push(c);
+      }
     }
     if (!kinds.sage.length) throw new Error('sage-atlas.json names no sage');
-    // (beyond the bench a rabbitbrush in flower is planted an eighth as often: a few yellow points in the valley)
-    const quiet = (list: Sprite[]) => (bench ? list.map((sp) => (sp.yellow ? { ...sp, weight: sp.weight * 0.12 } : sp)) : list);
+    // (in the valley no rabbitbrush stands in flower: at that distance a yellow point is a speck in the picture)
+    const quiet = (list: Sprite[]) => (bench ? list.filter((sp) => !sp.yellow) : list);
     tables = { sage: tableOf(kinds.sage), rabbitbrush: tableOf(quiet(kinds.rabbitbrush)), grass: tableOf(kinds.grass), forb: tableOf(kinds.forb) };
-    // the bench's crowns: the sage, and the rabbitbrush not in flower (a tenth as often); small plants less often
-    // (among crowns they are mostly hidden)
-    const crowns = [...kinds.sage, ...kinds.rabbitbrush.filter((sp) => !sp.yellow).map((sp) => ({ ...sp, weight: sp.weight * 0.1 }))]
-      .map((sp) => ({ ...sp, weight: sp.weight * clamp(sp.h / 0.34, 0.35, 1) }))
-      .sort((a, b) => b.weight - a.weight);
-    const nh = Math.max(1, Math.min(5, crowns.length));
-    hands = Array.from({ length: nh }, (_, q) => tableOf(crowns.filter((_s, n) => n % nh === q)));
-    yellows = kinds.rabbitbrush.filter((sp) => sp.yellow);
-    lowTufts = [];
-    tallTufts = [];
-    for (const t of tufts?.cells ?? []) {
-      const [x, y, w, h] = t.rect;
-      const y0 = ah + GAP + y;
-      (t.tall ? tallTufts : lowTufts).push({ id: 'tuft', uv: [(x + 0.5) / tw, (y0 + 0.5) / th, (x + w - 0.5) / tw, (y0 + h - 0.5) / th], foot: t.foot, w: t.w, h: t.h, tone: t.mean, crown: t.mean, weight: 1, cut: false, hidden: false, base: 0.2, yellow: false });
+    // the bench: its crowns, and from them how high the brow's silhouette stands over the brow line (the rise that
+    // most crowns reach), the tallest, and the metre the wind is measured by (a crown's width on screen over its
+    // width on the ground)
+    crownSet = { crowns, accents, atlasCount: doc.sprites.length, hide: rowsApart ? [clamp(1 - rowsApart - 0.05, 0.1, 0.8), clamp(1 - rowsApart + 0.05, 0.15, 0.85)] : undefined };
+    // their outlines, for the shade under each (one row to a crown); and the shade's material
+    {
+      const sp = bench ? shadePatch(px, copy.width, small, crowns) : null;
+      if (sp) {
+        shadeUV.set([(sp[0] + 1) / tw, (sp[1] + 1) / th, (sp[0] + sp[2] - 1) / tw, (sp[1] + sp[3] - 1) / th]);
+        shadeW = sp[2] * CSS_PER_TEXEL * 0.9;
+        shadeH = sp[3] * CSS_PER_TEXEL * 0.9;
+      } else shadeW = shadeH = 0;
+      const pf = profilesOf(crownSet);
+      profileTex ??= g.createTexture();
+      g.bindTexture(g.TEXTURE_2D, profileTex);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, PROFILE_W, pf.rows, 0, g.RGBA, g.UNSIGNED_BYTE, pf.data);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
     }
+    benchBands.clear();
+    gpuCopy.clear();
+    chain = crowns.length ? chainStart() : null;
+    if (crowns.length) {
+      const mid = (SCALE[0] + SCALE[1]) / 2;
+      const rises = crowns.map((c) => c.rise * CSS_PER_TEXEL * mid).sort((a, b) => a - b);
+      riseTop = rises[Math.min(rises.length - 1, Math.floor(rises.length * 0.8))];
+      riseMost = rises[rises.length - 1] * (SCALE[1] / mid);
+      tallest = Math.max(...[...crowns, ...accents].map((c) => c.rect[3])) * CSS_PER_TEXEL * SCALE[1];
+      const byId = new Map(doc.sprites.map((d) => [d.id, d]));
+      const ws = crowns.map((c) => (c.rect[2] * CSS_PER_TEXEL * mid) / Math.max(0.1, (byId.get(c.id)?.widthFt ?? 2) * 0.3048)).sort((a, b) => a - b);
+      mPerPx = 1 / clamp(ws[Math.floor(ws.length / 2)], 180, 600);
+    }
+    measure();
     palette();
     layoutPlanting();
+    for (const c of bchunks) {
+      c.key = NaN;
+      c.gen = -1;
+      c.n = 0;
+    }
     atlasTex = tex;
-    atlasName = `${doc.standin ? 'STAND-IN' : 'photographs'} (${doc.sprites.length} sprites, ${aw}x${ah})`;
+    atlasName = `${doc.standin ? 'STAND-IN' : 'photographs'} (${doc.sprites.length} sprites, ${aw}x${ah}; on the bench ${crowns.length} crowns and ${accents.length} conspicuous)`;
     generation++;
     dirty = true;
     kick();
+    plantAhead();
   }
 
   // ---- planting: one band of ground, a pure function of the cells in it, far to near
@@ -787,14 +728,15 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
         const x = (i + (h1 & 0xffff) / 65536) * cellM;
         const g = (j + (h1 >>> 16) / 65536) * cellM;
         const d = density(x, g);
-        const p = SAGE_P[0] + (SAGE_P[1] - SAGE_P[0]) * smooth((d - 0.33) / 0.36);
+        // (in the valley beyond the bench the brush never opens far: at that distance an opening is a smooth patch)
+        const p = (bench ? 0.6 : SAGE_P[0]) + (SAGE_P[1] - (bench ? 0.6 : SAGE_P[0])) * smooth((d - 0.33) / 0.36);
         const roll = (h2 & 0xffff) / 65536;
         if (roll < p) put(kinds.sage, tables.sage, 0, x, g, h3);
         else if (lesser) {
           // between the sage: grass tufts mostly, a few rabbitbrush, a forb here and there
           const rest = (roll - p) / (1 - p);
           if (rest < 0.16 && kinds.grass.length) put(kinds.grass, tables.grass, 2, x, g, h3);
-          else if (rest >= 0.16 && rest < 0.2 && kinds.rabbitbrush.length) put(kinds.rabbitbrush, tables.rabbitbrush, 1, x, g, h3);
+          else if (rest >= 0.16 && rest < (bench ? 0.168 : 0.2) && tables.rabbitbrush.list.length) put(tables.rabbitbrush.list, tables.rabbitbrush, 1, x, g, h3);
           else if (rest >= 0.2 && rest < 0.24 && kinds.forb.length) put(kinds.forb, tables.forb, 3, x, g, h3);
         }
         // and a second, smaller chance of a grass tuft anywhere, off the cell's own point
@@ -819,127 +761,112 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     stat.plantMs = Math.max(stat.plantMs, performance.now() - t0);
   }
 
-  // ---- the bench's planting: where the trail runs, where brush stands
-  let trailX0 = -9;
-  const trailX = (g: number) => trailX0 + 2 * TRAIL_WANDER * (vnoise(g / 16 + 3.3, 7.7) - 0.5) + 0.7 * Math.sin(g / 2.7);
-  const trailOn = (g: number) => vnoise(g / 38 + 50.1, 2.2) > 0.56;
-  const onTrail = (x: number, g: number) => trailOn(g) && Math.abs(x - trailX(g)) < TRAIL_HALF * (0.8 + 0.5 * vnoise(g / 3, 9.1));
-  const u16 = (h: number) => (h & 0xffff) / 65536;
-  const v16 = (h: number) => (h >>> 16) / 65536;
-  /** the point of a cell of the bench, and whether a crown stands on it (a pure function of the cell) */
-  const spot = { x: 0, g: 0 };
-  function crownAt(i: number, j: number): boolean {
-    const h1 = hashu(i + 911, j + 3571);
-    spot.x = (i + u16(h1)) * bCell;
-    spot.g = (j + v16(h1)) * bCell;
-    if (onTrail(spot.x, spot.g)) return false;
-    // (no opening beside the trail: the two together would be a floor)
-    const beside = trailOn(spot.g) ? 1 - smooth((Math.abs(spot.x - trailX(spot.g)) - 0.6) / 1.2) : 0;
-    const p = BRUSH_P * smooth((openField(spot.x, spot.g) + 0.2 * beside - (OPEN_T - 0.02)) / 0.06);
-    return u16(hashu(i + 7919, j - 104729)) < p;
+  // ---- the bench's bands: planted in order by the chain (_world-bench.ts), kept, and put on the graphics card when
+  // they come into view
+  /** the band with this number, if the chain has reached it; it is taken there at most `budget` bands at a call */
+  let budget = 0;
+  function benchBand(k: number): Band | null {
+    const have = benchBands.get(k);
+    if (have || !chain || k < K0) return have ?? null;
+    // (wanted now: whatever is left of the bands up to it is planted at once)
+    while (chain.k < k && budget > 0) {
+      const t0 = performance.now();
+      const b = plantNext(chain, crownSet);
+      if (b) benchBands.set(b.k, b);
+      budget--;
+      stat.benchPlantMs = Math.max(stat.benchPlantMs, performance.now() - t0);
+      stat.benchPlantedInFrame++;
+    }
+    return benchBands.get(k) ?? null;
   }
-  /** the one rabbitbrush in flower of the stretch of ground a row lies in: the cell it stands in */
-  const yellowCell = { i: 0, j: 0, n: 0 };
-  function yellowOf(j: number): void {
-    const k = Math.floor((j * bCell) / YELLOW_EVERY_M);
-    const h = hashu(k + 4409, 733);
-    yellowCell.j = Math.floor(((k + 0.25 + 0.5 * u16(h)) * YELLOW_EVERY_M) / bCell);
-    yellowCell.i = Math.floor(((v16(h) - 0.5) * 2 * Math.max(1, W / 2 / PX_PER_M - 1.5)) / bCell);
-    yellowCell.n = hashu(k, 9001) >>> 3;
+  /** The chain is planted ahead in the browser's idle time, a few crowns at a go, to the end of the world's stretch
+   *  of the page: so a band is there before the scroll reaches it, and no frame pays for one. The valley's bands of
+   *  small crowns are planted the same way, so its one picture is drawn in one go when the world first shows. */
+  let idling = false;
+  /** the valley's next band still to plant (the nearest first), or NaN */
+  function valleyNext(): number {
+    if (!atlasTex || off.brush || off.plane) return NaN;
+    const c0 = Math.floor(-farM / chunkM);
+    const c1 = Math.floor(-((f * eye) / (browY + FAR_UNDER - hy)) / chunkM);
+    for (let c = c1; c >= c0; c--) if (!chunkFor(c, c0, c1, false)) return c;
+    return NaN;
   }
-
-  /** One band of the bench: crowns in nearly every cell (by weight, no sprite beside itself), openings and the trail
-   *  left bare; dry bunchgrass standing in front of the foot of every crown that no nearer crown hides, and a little
-   *  in the openings. */
-  function plantBench(c: Chunk, key: number): void {
-    const g0 = key * bChunkM;
-    let n = 0;
-    let area = 0;
-    const put = (s: Sprite, kind: number, x: number, g: number, size: number, hh: number, flex: number, shade: number, underR: number, underK: number) => {
-      if (n >= maxInstB || (sparse > 1 && (hashu(hh, 77) >>> 8) % sparse !== 0)) return;
-      const i = n * BFLOATS;
-      bscratch[i] = x;
-      bscratch[i + 1] = g - g0;
-      bscratch[i + 2] = s.w * size;
-      bscratch[i + 3] = s.h * size;
-      bscratch[i + 4] = s.uv[0];
-      bscratch[i + 5] = s.uv[1];
-      bscratch[i + 6] = s.uv[2];
-      bscratch[i + 7] = s.uv[3];
-      bscratch[i + 8] = s.foot[0];
-      bscratch[i + 9] = s.foot[1];
-      // (its own brightness, 6% either way)
-      bscratch[i + 10] = 0.94 + 0.12 * ((hh >>> 22) / 1024);
-      bscratch[i + 11] = (hh & 0xffff) / 65536;
-      bscratch[i + 12] = s.tone[0];
-      bscratch[i + 13] = s.tone[1];
-      bscratch[i + 14] = s.tone[2];
-      bscratch[i + 15] = kind;
-      bscratch[i + 16] = flex;
-      bscratch[i + 17] = shade;
-      bscratch[i + 18] = underR;
-      bscratch[i + 19] = underK;
-      border[n] = ((Math.min(262143, Math.max(0, Math.floor(((g - g0) / bChunkM + 0.25) * 174762))) << 14) | n) >>> 0;
-      n++;
-    };
-    const tuft = (x: number, g: number, hh: number, scale: number, tallShare: number) => {
-      const tall = tallTufts.length > 0 && ((hh >>> 4) & 255) / 255 < tallShare;
-      const list = tall ? tallTufts : lowTufts;
-      if (!list.length) return;
-      const s = list[(hh >>> 12) % list.length];
-      const size = (0.72 + 0.4 * u16(hh >>> 3)) * scale;
-      put(s, 4, x, g, size, hh, 3, 0.45, 0.16 * size, 0.4);
-    };
-    // grass in front of a plant's foot: all along it where nothing nearer hides it, less where something does
-    const dress = (s: Sprite, x: number, g: number, size: number, i: number, j: number, nearer: number) => {
-      const bw = s.base * size;
-      const nt = !s.cut ? 0 : nearer >= 3 ? 0 : nearer >= 1 ? 2 : clamp(Math.round((bw * PX_PER_M) / 13), 2, 7);
-      for (let t = 0; t < nt; t++) {
-        const hh = hashu(i * 7 + t + 17, j * 5 - t);
-        const at = (t + 0.15 + 0.7 * u16(hh >>> 9)) / nt - 0.5;
-        tuft(x + at * 1.15 * bw, g + 0.03 + 0.035 * (t % 3), hh, 1, 0.08);
+  function plantAhead(): void {
+    if (idling || !chain) return;
+    const end = () => Math.ceil((waterTop + 2 * H) / BAND) + 1;
+    if (chain.k >= end() && Number.isNaN(valleyNext())) return;
+    idling = true;
+    const go = (left: () => number) => {
+      idling = false;
+      if (!chain) return;
+      while (chain.k < end() && left() > 3) {
+        const b = plantNext(chain, crownSet, 24);
+        if (b) benchBands.set(b.k, b);
       }
+      while (left() > 4) {
+        const c = valleyNext();
+        if (Number.isNaN(c)) break;
+        chunkFor(c, Math.floor(-farM / chunkM), Math.floor(-((f * eye) / (browY + FAR_UNDER - hy)) / chunkM), true);
+      }
+      plantAhead();
     };
-    for (let r = 0; r < bRows; r++) {
-      const j = key * bRows + r;
-      yellowOf(j);
-      for (let i = -bxHalf; i < bxHalf; i++) {
-        const h3 = hashu(i - 15485863, j + 32452843);
-        const h4 = hashu(i + 2750159, j - 86028121);
-        const stands = crownAt(i, j);
-        const x = spot.x;
-        const g = spot.g;
-        const flower = yellows.length > 0 && i === yellowCell.i && j === yellowCell.j && !onTrail(x, g);
-        if (stands || flower) {
-          const s = flower ? yellows[yellowCell.n % yellows.length] : pick(hands[(((i + 2 * j) % 5) + 5) % hands.length], u16(h3));
-          const size = SIZE[0] + (SIZE[1] - SIZE[0]) * (((h3 >>> 16) & 0x3ff) / 1024);
-          const nearer = (crownAt(i - 1, j + 1) ? 1 : 0) + (crownAt(i, j + 1) ? 1 : 0) + (crownAt(i + 1, j + 1) ? 1 : 0);
-          put(s, (flower ? 1 : 0) + (s.hidden ? 10 : 0), x, g, size, h3, flower ? 1.2 : 1, 1, 0.6 * s.w * size, 1);
-          area += Math.PI * (0.4 * s.w * size) ** 2;
-          dress(s, x, g, size, i, j, nearer);
-        } else if (u16(h4) < (onTrail(x, g) ? 0.03 : 0.2)) tuft(x, g, h4, 0.6 + 0.4 * v16(h4), 0.15);
+    const ric = (window as unknown as { requestIdleCallback?: (cb: (d: { timeRemaining(): number }) => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    if (ric) ric.call(window, (d) => go(() => d.timeRemaining()), { timeout: 600 });
+    else {
+      setTimeout(() => {
+        const t0 = performance.now();
+        go(() => 8 - (performance.now() - t0));
+      }, 30);
+    }
+  }
+  /** a band's crowns on the graphics card: its own buffer, or the one whose band is furthest outside lo..hi. What
+   *  goes there is the band with each crown cut off where the nearer crowns surely hide it (cutBelow), which takes
+   *  the two bands after it: a band put up before they were planted is put up again when they are. */
+  const gpuCopy = new Map<number, { data: Float32Array; later: number }>();
+  const later: Band[] = [];
+  function benchChunk(b: Band, lo: number, hi: number): Chunk | null {
+    later.length = 0;
+    for (let d = 1; d <= 2 && !noCut; d++) {
+      const nb = benchBands.get(b.k + d);
+      if (!nb) break;
+      later.push(nb);
+    }
+    let copy = gpuCopy.get(b.k);
+    const stale = !copy || copy.later < later.length;
+    if (stale) {
+      copy ??= { data: new Float32Array(b.data.length), later: 0 };
+      copy.later = later.length;
+      if (noCut) {
+        copy.data.set(b.data);
+        for (let i = 0; i < b.n; i++) copy.data[i * BFLOATS + 18] = 1;
+      } else cutBelow(b, later, crownSet, copy.data);
+      gpuCopy.set(b.k, copy);
+    }
+    let spare: Chunk | null = null;
+    let far = -1;
+    for (const c of bchunks) {
+      if (c.key === b.k && c.gen === generation) {
+        if (stale) {
+          const g = gl!;
+          g.bindBuffer(g.ARRAY_BUFFER, c.vbo);
+          g.bufferData(g.ARRAY_BUFFER, copy!.data, g.STATIC_DRAW);
+        }
+        return c;
+      }
+      const d = c.gen !== generation || Number.isNaN(c.key) ? 1e9 : c.key < lo ? lo - c.key : c.key > hi ? c.key - hi : -1;
+      if (d > far) {
+        far = d;
+        spare = c;
       }
     }
-    border.subarray(0, n).sort();
-    for (let i = 0; i < n; i++) {
-      const src = (border[i] & 0x3fff) * BFLOATS;
-      const dst = i * BFLOATS;
-      for (let q = 0; q < BFLOATS; q++) bsorted[dst + q] = bscratch[src + q];
-    }
-    const gg = gl!;
-    gg.bindBuffer(gg.ARRAY_BUFFER, c.vbo);
-    gg.bufferSubData(gg.ARRAY_BUFFER, 0, bsorted, 0, n * BFLOATS);
-    if (sparse > 1) {
-      // (the check's aid keeps what it planted, to say where each plant stands)
-      if (planted.size > 64) planted.clear();
-      planted.set(key, bsorted.slice(0, n * BFLOATS));
-    }
-    c.key = key;
-    c.gen = generation;
-    c.n = n;
-    stat.benchGenerated++;
-    bCoverSum += area;
-    stat.benchCover = bCoverSum / (stat.benchGenerated * 2 * bxHalf * bCell * bChunkM);
+    if (!spare || far < 0) return null;
+    const g = gl!;
+    g.bindBuffer(g.ARRAY_BUFFER, spare.vbo);
+    g.bufferData(g.ARRAY_BUFFER, copy!.data, g.STATIC_DRAW);
+    spare.key = b.k;
+    spare.gen = generation;
+    spare.n = b.n;
+    return spare;
   }
 
   const chunkIn = (list: Chunk[], make: (c: Chunk, key: number) => void, key: number, lo: number, hi: number, may: boolean): Chunk | null => {
@@ -967,7 +894,6 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
 
   // ---- measuring (layout changes only)
   function measure(): void {
-    const w0 = W;
     W = Math.max(1, host.clientWidth || window.innerWidth);
     H = Math.max(1, host.clientHeight || window.innerHeight);
     const sy = window.scrollY;
@@ -980,14 +906,12 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     hy = H * horizon;
     zFoot = (f * eye) / (H - hy);
     k = bench ? 0 : (f * (EYE_M - anchor)) / ((H - hy) * (H - hy));
-    browY = Math.round(H * brow);
-    rollR = Math.min(ROLL_R, 0.5 * (H - browY));
+    // the brow line: a crown's rise under where the brow is seen, and always some ground below it
+    browY = Number.isFinite(browLine) ? Math.round(H * browLine) : Math.round(Math.min(H * BROW_TOP + riseTop, H - 90));
+    rollR = Math.min(rollMax, ROLL_SHARE * (H - browY));
     quarter = (rollR * Math.PI) / 2;
-    if (bench && W !== w0 && atlasTex) {
-      layoutBench();
-      generation++;
-    }
     dirty = true;
+    plantAhead();
   }
 
   // ---- the hour: the photograph the caption names, settled a moment; none named, the first of the ride
@@ -1061,15 +985,8 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     far: new Float32Array(3),
     grass: new Float32Array(3),
     shade: new Float32Array(3),
-    // the bench: its soil (middle, darker, paler), straw, bleached wood, the soil under brush (a multiplier), what the
-    // ground goes to at the brow, the ground in shadow (a multiplier), dust
-    bEarth: new Float32Array(9),
-    straw: new Float32Array(3),
-    twig: new Float32Array(3),
-    litter: new Float32Array([0.6, 0.555, 0.53]),
-    crest: new Float32Array(3),
-    shadeMul: new Float32Array(3),
-    dust: new Float32Array(3),
+    // the bench: the brush's own shade (what shows in a chink between crowns)
+    shadeCol: new Float32Array([0.2, 0.19, 0.165]),
   };
   function palette(): void {
     const lum = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -1094,41 +1011,30 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
       const wsum = kinds.sage.reduce((a, sp) => a + sp.w * sp.h * (bench ? sp.weight : 1), 0);
       near = [0, 1, 2].map((i) => (kinds.sage.reduce((a, sp) => a + sp.crown[i] * sp.w * sp.h * (bench ? sp.weight : 1), 0) / wsum) * 0.96);
     }
-    // (beyond the bench the merged brush is measured against the planted brush it takes over from, as drawn: the
-    // crowns' mean is a little cooler than whole plants with their flowers and the grass among them)
-    if (bench) near = near.map((v, i) => v * [1.02, 0.975, 0.87][i]);
+    // (the valley beyond the bench: the crowns' own mean, a third of the way to the range's floor it runs out into)
+    const floor = RANGE_FLOOR.map((v) => (v / 255) * FLOOR_LIGHT);
+    const crownMean = near;
+    if (bench) near = near.map((v, i) => v + (floor[i] - v) * 0.35);
     pal.flat.set([...near.map((v, i) => v + (grass[i] - v) * 0.3), ...near, ...near.map((v) => v * 0.82)]);
-    pal.far.set(far);
+    pal.far.set(bench ? floor : far);
     pal.grass.set(grass);
     pal.shade.set(rgb(earth.shadow, 0.6, EARTH.shadow));
-    // the bench's soil is his frames' pale tan: the measured colours with their warmth drawn out half as much again
-    // (the list's means hold litter and shade, which grey them; the soil itself is not grey), a little under their
-    // full lightness so the brush stands on it quietly
-    const warm = (c: number[], gain: number) => {
-      const y = lum(c);
-      return c.map((v, i) => clamp((y + (v - y) * 1.3) * gain * [1.006, 1, 0.985][i], 0, 1));
-    };
-    const mid = warm(rgb(earth.bare, 0.62, EARTH.bare), 0.93);
-    pal.bEarth.set([...mid, ...warm(rgb(earth.bare, 0.3, EARTH.bare), 0.98), ...warm(rgb(earth.bare, 0.92, EARTH.bare), 0.93)]);
-    // sunlit straw: the palest of the dry grass, lifted (the measured means hold the tufts' own shade)
-    const top = rgb(earth.dryGrass, 1, EARTH.dryGrass);
-    const straw = top.map((v, i) => clamp(v * [1.3, 1.27, 1.16][i] + 0.03, 0, 1));
-    pal.straw.set(straw);
-    pal.twig.set(warm(rgb(earth.bare, 1, EARTH.bare), 1.05).map((v) => v + (1 - v) * 0.3));
-    pal.crest.set(straw.map((v, i) => v * 0.8 + (near[i] - v * 0.8) * 0.5));
-    const sh = rgb(earth.shadow, 0.6, EARTH.shadow);
-    const bare = rgb(earth.bare, 0.62, EARTH.bare);
-    pal.shadeMul.set(sh.map((v, i) => 1 + (clamp(v / Math.max(bare[i], 0.05), 0.15, 0.9) - 1) * 0.86));
-    pal.dust.set(warm(rgb(earth.bare, 0.95, EARTH.bare), 1.02));
+    // the valley's drifts: paler where dry grass stands through the brush, darker where the brush is thick (both near
+    // the sage's own colour: the drifts are low)
+    if (bench) pal.flat.set([...near.map((v, i) => v + (grass[i] * 1.15 - v) * 0.5), ...near, ...near.map((v, i) => v * [0.8, 0.82, 0.84][i])]);
+    // the brush's shade: the darkest of the measured shadows, warmed toward the sage's own dark
+    const sh = rgb(earth.shadow, 0.5, EARTH.shadow);
+    pal.shadeCol.set(sh.map((v, i) => v * 0.55 + crownMean[i] * 0.3));
   }
   palette();
 
   // ---- the pointer's gust: from a window point, if it lies on the bench
   function puff(x: number, y: number, strength: number): void {
-    if (!bench || y < browY - 40) return;
+    // (from where the crown under the pointer stands: its foot is below what shows of it)
+    if (!bench || y < browY - riseMost) return;
     const i = (puffNext++ % PUFFS) * 4;
-    puffs[i] = (x - W / 2) / PX_PER_M;
-    puffs[i + 1] = (window.scrollY + aOf(Math.max(y, browY))) / pxd;
+    puffs[i] = x - W / 2;
+    puffs[i + 1] = window.scrollY + aOf(Math.max(y + PUFF_FOOT, browY));
     puffs[i + 2] = puffClock();
     puffs[i + 3] = clamp(strength, 0, 1);
     puffLast = puffs[i + 2];
@@ -1182,8 +1088,7 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     g.uniform4f(p.u.uCam, W / 2, hy, f, eye);
     g.uniform3f(p.u.uLight, light.light[0], light.light[1], light.light[2]);
     g.uniform3f(p.u.uAir, light.air[0], light.air[1], light.air[2]);
-    if (bench) g.uniform4f(p.u.uFar, fadeM, farM, HAZE_BENCH_M, farM);
-    else g.uniform4f(p.u.uFar, FLAT_FROM_M, FLAT_TO_M, HAZE_M, FAR_M);
+    g.uniform4f(p.u.uFar, FLAT_FROM_M, FLAT_TO_M, HAZE_M, FAR_M);
   }
   function bands(p: Prog): void {
     const g = gl!;
@@ -1198,33 +1103,13 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
       g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, c.n);
     }
   }
-  /** the bench's shared uniforms; `res`: the target's size in device px and its density */
-  function benchU(p: Prog, rw: number, rh: number, sc: number): void {
+  /** the bench's shared uniforms */
+  function benchU(p: Prog): void {
     const g = gl!;
     g.useProgram(p.p);
-    g.uniform2f(p.u.uRes, rw, rh);
-    g.uniform1f(p.u.uScale, sc);
-    g.uniform4f(p.u.uBench, W / 2, browY, rollR, PX_PER_M);
-    g.uniform3f(p.u.uBench2, pxd, quarter, OPEN_T);
-  }
-  function windU(p: Prog, now: number): void {
-    const g = gl!;
-    g.uniform4f(p.u.uWind, wind.x, wind.g, wind.speed, windK);
-    g.uniform1f(p.u.uT, clock);
-    g.uniform1f(p.u.uNow, now);
-    g.uniform4fv(p.u.uPuff, puffs);
-  }
-  function benchBands(p: Prog, sy: number): void {
-    const g = gl!;
-    for (let i = 0; i < bDrawList.length; i++) {
-      const c = bDrawList[i];
-      if (!c.n) continue;
-      const g0 = c.key * bChunkM;
-      g.uniform1f(p.u.uA0, g0 * pxd - sy);
-      g.uniform1f(p.u.uG0, g0);
-      g.bindVertexArray(c.vao);
-      g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, c.n);
-    }
+    g.uniform2f(p.u.uRes, cw, ch);
+    g.uniform1f(p.u.uScale, scale);
+    g.uniform4f(p.u.uBench, W / 2, browY, rollR, quarter);
   }
   /** scissor to window rows ya..yb (CSS px from the top); false if none of it is in the window */
   function rowsOnly(ya: number, yb: number): boolean {
@@ -1243,101 +1128,28 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     if (rowsOnly(ya, yb)) g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
   }
 
-  /** The plane (?ride=plane), or on the bench the flat beyond the brow: the ground, then its brush far to near.
-   *  Beyond the bench the ground and the shadows on it never move, so they are drawn once into a picture that is
-   *  kept (until the light, the window or the planting changes) and put back each frame; only the brush, which the
-   *  wind bends, is drawn every frame. */
+  /** The plane (?ride=plane): the ground, the shadows on it, its brush far to near, every frame. */
   function drawPlane(sy: number, isStill: boolean): void {
     const g = gl!;
-    offG = bench ? 0 : zFoot + k * (sy + H);
-    zNear = bench ? (f * eye) / (browY + FAR_UNDER - hy) : zFoot * NEAR;
+    offG = zFoot + k * (sy + H);
+    zNear = zFoot * NEAR;
     const brush = !!atlasTex && !off.brush;
     const c0 = Math.floor((offG - farM) / chunkM);
     const c1 = Math.floor((offG - zNear) / chunkM);
-    let whole = true;
     drawList.length = 0;
     if (brush) {
-      // (the flat beyond the bench is planted once, a few bands a frame, the nearest first)
-      let made = 0;
-      for (let c = c1; c >= c0; c--) {
-        const have = chunkFor(c, c0, c1, false);
-        const ck = have ?? (!bench || made < 4 ? chunkFor(c, c0, c1, true) : null);
-        if (ck && !have) made++;
+      for (let c = c0; c <= c1; c++) {
+        const ck = chunkFor(c, c0, c1, true);
         if (ck) drawList.push(ck);
-        else whole = false;
       }
-      drawList.reverse();
-      if (!whole) more = true;
     }
-    const groundU = (p: Prog) => {
-      cam(p);
-      g.uniform3fv(p.u.uFlat, pal.flat);
-      g.uniform3fv(p.u.uFlatFar, pal.far);
-      g.uniform3fv(p.u.uGrass, pal.grass);
-      g.uniform1f(p.u.uOff, offG);
-      g.uniform2f(p.u.uEdge, (EDGE_DEG[0] * W) / HFOV, (EDGE_DEG[1] * W) / HFOV);
-    };
-    const shadows = () => {
-      cam(shadow);
-      g.uniform3f(shadow.u.uShade, pal.shade[0] * light.light[0], pal.shade[1] * light.light[1], pal.shade[2] * light.light[2]);
-      g.uniform4f(shadow.u.uSun, light.sh[0], light.sh[1], light.sh[2], light.sh[3]);
-      g.enable(g.BLEND);
-      g.blendFuncSeparate(g.ONE, g.ONE_MINUS_SRC_ALPHA, g.ZERO, g.ONE);
-      bands(shadow);
-    };
-    if (bench) {
-      const top = Math.max(0, Math.floor(hy) - 2);
-      const bot = browY + 1;
-      if (!off.plane) {
-        // the kept picture covers canvas rows rb .. rb + fh (device px from the canvas's foot)
-        const rb = Math.floor((H - bot) * scale);
-        const fh = Math.ceil((H - top) * scale) - rb;
-        const key = [cw, ch, rb, fh, generation, brush, ...light.light, ...light.air, ...light.sh].join('|');
-        g.activeTexture(g.TEXTURE0);
-        g.bindTexture(g.TEXTURE_2D, farTex);
-        if (key !== farKey) {
-          if (farW !== cw || farH !== fh) {
-            farW = cw;
-            farH = fh;
-            g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, cw, fh, 0, g.RGBA, g.UNSIGNED_BYTE, null);
-            g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST);
-            g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST);
-            g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
-            g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
-            g.bindFramebuffer(g.FRAMEBUFFER, farFbo);
-            g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, farTex, 0);
-          } else g.bindFramebuffer(g.FRAMEBUFFER, farFbo);
-          g.bindTexture(g.TEXTURE_2D, null);
-          // the canvas's own geometry, the picture's rows of it: the viewport is the whole canvas, moved down by rb
-          g.viewport(0, -rb, cw, ch);
-          g.disable(g.SCISSOR_TEST);
-          g.clearColor(0, 0, 0, 0);
-          g.clear(g.COLOR_BUFFER_BIT);
-          groundU(farflat);
-          g.uniform2f(farflat.u.uRes, cw, ch - rb);
-          g.disable(g.BLEND);
-          g.bindVertexArray(quadVao);
-          g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
-          if (brush) shadows();
-          g.bindFramebuffer(g.FRAMEBUFFER, null);
-          g.viewport(0, 0, cw, ch);
-          g.bindTexture(g.TEXTURE_2D, farTex);
-          // (kept only once every band has been planted and its shadow is in the picture)
-          farKey = whole ? key : '';
-        }
-        if (rowsOnly(top, bot)) {
-          g.useProgram(blit.p);
-          g.uniform1i(blit.u.uTex, 0);
-          g.uniform2f(blit.u.uOrigin, 0, rb);
-          g.enable(g.BLEND);
-          g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
-          g.bindVertexArray(quadVao);
-          g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
-        }
-      }
-      if (!rowsOnly(0, bot)) return;
-    } else if (!off.plane) {
-      groundU(ground);
+    if (!off.plane) {
+      cam(ground);
+      g.uniform3fv(ground.u.uFlat, pal.flat);
+      g.uniform3fv(ground.u.uFlatFar, pal.far);
+      g.uniform3fv(ground.u.uGrass, pal.grass);
+      g.uniform1f(ground.u.uOff, offG);
+      g.uniform2f(ground.u.uEdge, (EDGE_DEG[0] * W) / HFOV, (EDGE_DEG[1] * W) / HFOV);
       g.uniform3fv(ground.u.uEarth, pal.earth);
       g.uniform2f(ground.u.uSunX, light.sunX, 0.14 * light.sh[3]);
       g.disable(g.BLEND);
@@ -1349,13 +1161,19 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     }
     if (brush) {
       g.enable(g.BLEND);
-      if (!bench && !off.plane) shadows();
+      if (!off.plane) {
+        cam(shadow);
+        g.uniform3f(shadow.u.uShade, pal.shade[0] * light.light[0], pal.shade[1] * light.light[1], pal.shade[2] * light.light[2]);
+        g.uniform4f(shadow.u.uSun, light.sh[0], light.sh[1], light.sh[2], light.sh[3]);
+        g.blendFuncSeparate(g.ONE, g.ONE_MINUS_SRC_ALPHA, g.ZERO, g.ONE);
+        bands(shadow);
+      }
       cam(bush);
       g.uniform3fv(bush.u.uFlat, pal.flat);
       g.uniform4f(bush.u.uWind, wind.x, wind.g, wind.speed, isStill ? 0 : wind.strength);
       g.uniform1f(bush.u.uT, clock);
       g.uniform2f(bush.u.uFade, fadeM, farM);
-      g.uniform1f(bush.u.uTint, bench ? 0.3 : 0.9);
+      g.uniform1f(bush.u.uTint, 0.9);
       g.activeTexture(g.TEXTURE0);
       g.bindTexture(g.TEXTURE_2D, atlasTex);
       g.uniform1i(bush.u.uAtlas, 0);
@@ -1364,152 +1182,203 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
       for (let i = 0; i < drawList.length; i++) {
         const c = drawList[i];
         stat.instances += c.n;
-        stat.inView += bench ? c.n : c.n * Math.min(1, (tanHalf * Math.max(zNear, offG - (c.key + 0.5) * chunkM)) / (xHalf * cellM));
+        stat.inView += c.n * Math.min(1, (tanHalf * Math.max(zNear, offG - (c.key + 0.5) * chunkM)) / (xHalf * cellM));
       }
       stat.chunks = drawList.length;
       // one band ahead of the scroll either way, so a fling finds its ground already planted
-      if (!bench) {
-        for (let d = 1; d <= 5; d++) {
-          if (!chunkFor(c1 + d, c0 - 5, c1 + 5, false)) {
-            chunkFor(c1 + d, c0 - 5, c1 + 5, true);
-            break;
-          }
-          if (!chunkFor(c0 - d, c0 - 5, c1 + 5, false)) {
-            chunkFor(c0 - d, c0 - 5, c1 + 5, true);
-            break;
-          }
+      for (let d = 1; d <= 5; d++) {
+        if (!chunkFor(c1 + d, c0 - 5, c1 + 5, false)) {
+          chunkFor(c1 + d, c0 - 5, c1 + 5, true);
+          break;
+        }
+        if (!chunkFor(c0 - d, c0 - 5, c1 + 5, false)) {
+          chunkFor(c0 - d, c0 - 5, c1 + 5, true);
+          break;
         }
       }
+    }
+  }
+
+  /** The valley beyond the bench. It never moves with the scroll, so its ground and the small crowns of its nearest
+   *  part are drawn ONCE into a kept picture, unlit and without the air (again only when the window or the atlas
+   *  changes; while its bands are still being planted, a few a frame, it is drawn as far as it has got). Each frame
+   *  the picture is put back in the hour's light, behind the air of its distance. */
+  let farFor = [0, 0, 0, 0, -1, -1];
+  let farWhole = false;
+  function drawValley(): void {
+    const g = gl!;
+    if (off.plane) return;
+    offG = 0;
+    zNear = (f * eye) / (browY + FAR_UNDER - hy);
+    const brush = !!atlasTex && !off.brush;
+    const top = Math.max(0, Math.floor(hy) - 2);
+    const bot = browY + 1;
+    // the kept picture covers canvas rows rb .. rb + fh (device px from the canvas's foot)
+    const rb = Math.floor((H - bot) * scale);
+    const fh = Math.ceil((H - top) * scale) - rb;
+    const same = farWhole && farFor[0] === cw && farFor[1] === ch && farFor[2] === rb && farFor[3] === fh && farFor[4] === generation && farFor[5] === (brush ? 1 : 0);
+    g.activeTexture(g.TEXTURE0);
+    g.bindTexture(g.TEXTURE_2D, farTex);
+    if (!same) {
+      // its bands, the nearest first, at most four new ones a frame
+      const c0 = Math.floor(-farM / chunkM);
+      const c1 = Math.floor(-zNear / chunkM);
+      let whole = true;
+      drawList.length = 0;
+      if (brush) {
+        let made = 0;
+        for (let c = c1; c >= c0; c--) {
+          const have = chunkFor(c, c0, c1, false);
+          const ck = have ?? (made < 4 ? chunkFor(c, c0, c1, true) : null);
+          if (ck && !have) made++;
+          if (ck) drawList.push(ck);
+          else whole = false;
+        }
+        drawList.reverse();
+        if (!whole) more = true;
+      }
+      if (farW !== cw || farH !== fh) {
+        farW = cw;
+        farH = fh;
+        g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, cw, fh, 0, g.RGBA, g.UNSIGNED_BYTE, null);
+        g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST);
+        g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST);
+        g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+        g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+        g.bindFramebuffer(g.FRAMEBUFFER, farFbo);
+        g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, farTex, 0);
+      } else g.bindFramebuffer(g.FRAMEBUFFER, farFbo);
+      g.bindTexture(g.TEXTURE_2D, null);
+      // the canvas's own geometry, the picture's rows of it: the viewport is the whole canvas, moved down by rb
+      g.viewport(0, -rb, cw, ch);
+      g.disable(g.SCISSOR_TEST);
+      g.clearColor(0, 0, 0, 0);
+      g.clear(g.COLOR_BUFFER_BIT);
+      // (unlit, no air: uLight 1, an endless air)
+      const unlit = (p: Prog) => {
+        g.useProgram(p.p);
+        g.uniform2f(p.u.uRes, cw, ch);
+        g.uniform1f(p.u.uScale, scale);
+        g.uniform4f(p.u.uCam, W / 2, hy, f, eye);
+        g.uniform3f(p.u.uLight, 1, 1, 1);
+        g.uniform3f(p.u.uAir, 0, 0, 0);
+        g.uniform4f(p.u.uFar, fadeM, farM, 1e12, farM);
+      };
+      unlit(farflat);
+      // (the picture's rows are the canvas's rows from rb up: the fragment's own y is measured from there)
+      g.uniform2f(farflat.u.uRes, cw, ch - rb);
+      g.uniform3fv(farflat.u.uFlat, pal.flat);
+      g.uniform3fv(farflat.u.uFlatFar, pal.far);
+      g.uniform2f(farflat.u.uEdge, (EDGE_BENCH_DEG[0] * W) / HFOV, (EDGE_BENCH_DEG[1] * W) / HFOV);
+      g.disable(g.BLEND);
+      g.bindVertexArray(quadVao);
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+      if (brush) {
+        unlit(bush);
+        g.uniform3fv(bush.u.uFlat, pal.flat);
+        g.uniform4f(bush.u.uWind, 1, 0, 1, 0);
+        g.uniform1f(bush.u.uT, 0);
+        g.uniform2f(bush.u.uFade, fadeM, farM);
+        g.uniform1f(bush.u.uTint, 0);
+        g.bindTexture(g.TEXTURE_2D, atlasTex);
+        g.uniform1i(bush.u.uAtlas, 0);
+        g.enable(g.BLEND);
+        g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
+        bands(bush);
+        stat.instances = 0;
+        for (let i = 0; i < drawList.length; i++) stat.instances += drawList[i].n;
+        stat.chunks = drawList.length;
+      }
+      g.bindFramebuffer(g.FRAMEBUFFER, null);
+      g.viewport(0, 0, cw, ch);
+      g.bindTexture(g.TEXTURE_2D, farTex);
+      stat.farBakes++;
+      farWhole = whole;
+      farFor = [cw, ch, rb, fh, generation, brush ? 1 : 0];
+    }
+    if (rowsOnly(top, bot)) {
+      g.useProgram(blit.p);
+      g.uniform1i(blit.u.uTex, 0);
+      g.uniform2f(blit.u.uOrigin, 0, rb);
+      g.uniform2f(blit.u.uRes, cw, ch);
+      g.uniform1f(blit.u.uScale, scale);
+      g.uniform4f(blit.u.uCam, W / 2, hy, f, eye);
+      g.uniform3f(blit.u.uLight, light.light[0], light.light[1], light.light[2]);
+      g.uniform3f(blit.u.uAir, light.air[0], light.air[1], light.air[2]);
+      g.uniform3f(blit.u.uHaze, VALLEY_VEIL, VALLEY_AIR_M, VALLEY_AIR_MOST);
+      g.enable(g.BLEND);
+      g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
+      g.bindVertexArray(quadVao);
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
     }
     g.disable(g.SCISSOR_TEST);
   }
 
-  /** The bench: its plants beyond the brow, its ground, the dust, its plants this side. */
+  /** The bench: the shade under it, opaque from the brow line down; then its crowns in the order they were planted,
+   *  far to near (those beyond the brow are cut at the brow line in the vertex shader: the ground hides them). */
   function drawBench(sy: number, isStill: boolean): void {
     const g = gl!;
-    const now = puffClock();
-    const ready = !!atlasTex && !off.brush;
-    bDrawList.length = 0;
-    if (ready) {
-      const gA = (sy - quarter - 6) / pxd;
-      const gB = (sy + aOf(H) + BENCH_BELOW) / pxd;
-      const c0 = Math.floor(gA / bChunkM);
-      const c1 = Math.floor(gB / bChunkM);
-      for (let c = c0; c <= c1; c++) {
-        const ck = chunkIn(bchunks, plantBench, c, c0, c1, true);
-        if (ck) bDrawList.push(ck);
-      }
-      // a band ahead either way
-      for (let d = 1; d <= 3; d++) {
-        if (!chunkIn(bchunks, plantBench, c1 + d, c0 - 3, c1 + 3, false)) {
-          chunkIn(bchunks, plantBench, c1 + d, c0 - 3, c1 + 3, true);
-          break;
-        }
-        if (!chunkIn(bchunks, plantBench, c0 - d, c0 - 3, c1 + 3, false)) {
-          chunkIn(bchunks, plantBench, c0 - d, c0 - 3, c1 + 3, true);
-          break;
-        }
-      }
-      stat.benchChunks = bDrawList.length;
-      for (const c of bDrawList) stat.bench += c.n;
-    }
-    // the mask: the plants' shadows (red) and the soil under them (green), each blended by the greater
-    const maskTop = browY - 2;
-    const mw = Math.max(1, Math.ceil(cw / 2));
-    const mh = Math.max(1, Math.ceil(((H - maskTop) * scale) / 2));
-    g.activeTexture(g.TEXTURE1);
-    g.bindTexture(g.TEXTURE_2D, maskTex);
-    if (mw !== maskW || mh !== maskH) {
-      maskW = mw;
-      maskH = mh;
-      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, mw, mh, 0, g.RGBA, g.UNSIGNED_BYTE, null);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
-      g.bindFramebuffer(g.FRAMEBUFFER, maskFbo);
-      g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, maskTex, 0);
-    } else g.bindFramebuffer(g.FRAMEBUFFER, maskFbo);
-    g.activeTexture(g.TEXTURE0);
-    g.viewport(0, 0, mw, mh);
-    g.disable(g.SCISSOR_TEST);
-    g.clearColor(0, 0, 0, 0);
-    g.clear(g.COLOR_BUFFER_BIT);
-    if (ready) {
-      benchU(bMask, mw, mh, scale / 2);
-      windU(bMask, now);
-      g.uniform3f(bMask.u.uMaskRect, W, maskTop, H - maskTop);
-      // across the sun's way, its x kept positive so the silhouette is thrown as it stands
-      const px = light.sh[1];
-      const pg = -light.sh[0];
-      const sgn = px < 0 ? -1 : 1;
-      g.uniform4f(bMask.u.uSun, light.sh[0], light.sh[1], light.len, 0);
-      g.uniform2f(bMask.u.uPerp, px * sgn, pg * sgn);
-      g.bindTexture(g.TEXTURE_2D, atlasTex);
-      g.uniform1i(bMask.u.uAtlas, 0);
-      g.enable(g.BLEND);
-      g.blendEquation(g.MAX);
-      g.blendFunc(g.ONE, g.ONE);
-      g.colorMask(true, false, false, false);
-      g.uniform1f(bMask.u.uMode, 0);
-      benchBands(bMask, sy);
-      g.colorMask(false, true, false, false);
-      g.uniform1f(bMask.u.uMode, 1);
-      benchBands(bMask, sy);
-      g.colorMask(true, true, true, true);
-      g.blendEquation(g.FUNC_ADD);
-    }
-    g.bindFramebuffer(g.FRAMEBUFFER, null);
-    g.viewport(0, 0, cw, ch);
-
-    g.enable(g.BLEND);
-    g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
-    const plants = (side: number) => {
-      benchU(bPlant, cw, ch, scale);
-      windU(bPlant, now);
-      g.uniform1f(bPlant.u.uSide, side);
-      g.uniform3f(bPlant.u.uLight, light.light[0], light.light[1], light.light[2]);
-      g.uniform3f(bPlant.u.uAir, light.air[0], light.air[1], light.air[2]);
-      g.uniform4f(bPlant.u.uHour, light.late, isStill ? 0 : 0.9, clock, mark ? 1 : 0);
-      g.activeTexture(g.TEXTURE0);
-      g.bindTexture(g.TEXTURE_2D, atlasTex);
-      g.uniform1i(bPlant.u.uAtlas, 0);
-      benchBands(bPlant, sy);
-    };
-    // what stands beyond the brow shows only above it
-    if (ready && rowsOnly(0, browY)) plants(0);
-    // the ground, opaque up to the brow, its fringe of blades over the brow line
-    if (!off.plane && rowsOnly(browY - 16, H)) {
-      benchU(bGround, cw, ch, scale);
-      g.uniform1f(bGround.u.uGb, sy / pxd);
-      g.uniform3fv(bGround.u.uEarth, pal.bEarth);
-      g.uniform3fv(bGround.u.uStraw, pal.straw);
-      g.uniform3fv(bGround.u.uTwig, pal.twig);
-      g.uniform3fv(bGround.u.uLitter, pal.litter);
-      g.uniform3fv(bGround.u.uCrest, pal.crest);
-      g.uniform3f(bGround.u.uLight, light.light[0], light.light[1], light.light[2]);
-      g.uniform3f(bGround.u.uAir, light.air[0], light.air[1], light.air[2]);
-      g.uniform4f(bGround.u.uSun, light.sh[0], light.sh[1], light.sh[3] / 0.62, 0.76 * (light.sh[3] / 0.62));
-      g.uniform3fv(bGround.u.uShade, pal.shadeMul);
-      g.uniform3f(bGround.u.uMaskRect, W, maskTop, H - maskTop);
-      g.activeTexture(g.TEXTURE1);
-      g.bindTexture(g.TEXTURE_2D, maskTex);
-      g.uniform1i(bGround.u.uMask, 1);
-      g.activeTexture(g.TEXTURE0);
+    if (!off.plane && rowsOnly(browY, H)) {
+      benchU(bGround);
+      g.uniform1f(bGround.u.uScroll, sy);
+      g.uniform3f(bGround.u.uShadeCol, pal.shadeCol[0] * light.light[0], pal.shadeCol[1] * light.light[1], pal.shadeCol[2] * light.light[2]);
+      g.uniform1f(bGround.u.uMark, mark ? 1 : 0);
+      g.disable(g.BLEND);
       g.bindVertexArray(quadVao);
       g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
-      // dust, low over it
-      if (!off.dust && windK > 0 && rowsOnly(browY, H)) {
-        benchU(bDust, cw, ch, scale);
-        windU(bDust, now);
-        g.uniform1f(bDust.u.uGb, sy / pxd);
-        g.uniform3f(bDust.u.uDust, pal.dust[0] * light.light[0], pal.dust[1] * light.light[1], pal.dust[2] * light.light[2]);
-        g.uniform1f(bDust.u.uDustK, 1);
-        g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
-      }
     }
     g.disable(g.SCISSOR_TEST);
-    if (ready) plants(1);
+    bDrawList.length = 0;
+    if (!atlasTex || off.brush || !chain) return;
+    // the ground in view along the ride: from what still shows over the brow from beyond it, to what reaches up into
+    // the window's foot from below it
+    const gA = sy - quarter - riseMost - 8;
+    const gB = sy + aOf(H) + riseMost + 8;
+    const kLo = Math.max(K0, Math.floor((gA - tallest) / BAND) - 1);
+    const kHi = Math.floor((gB + riseMost) / BAND) + 1;
+    // (the chain is planted ahead in idle time, plantAhead; if the scroll has outrun it, as when the page is opened
+    // part way down, what is missing is planted here and now)
+    budget = 400;
+    for (let kb = kLo; kb <= kHi; kb++) {
+      const b = benchBand(kb);
+      if (!b) {
+        more = true;
+        break;
+      }
+      if (!b.n || b.gMax < gA || b.gMin > gB) continue;
+      const ck = benchChunk(b, kLo - 2, kHi + 2);
+      if (ck) bDrawList.push(ck);
+    }
+    if (!bDrawList.length) return;
+    benchU(bPlant);
+    g.uniform4f(bPlant.u.uWind, wind.x, wind.g, wind.speed, windK);
+    g.uniform2f(bPlant.u.uGround, mPerPx, mPerPx / DEPTH);
+    g.uniform1f(bPlant.u.uT, clock);
+    g.uniform1f(bPlant.u.uNow, puffClock());
+    g.uniform4fv(bPlant.u.uPuff, puffs);
+    g.uniform3f(bPlant.u.uLight, light.light[0], light.light[1], light.light[2]);
+    g.uniform3f(bPlant.u.uAir, light.air[0], light.air[1], light.air[2]);
+    g.uniform4f(bPlant.u.uHour, light.late, isStill ? 0 : 1.1, clock, mark ? 1 : 0);
+    g.uniform3fv(bPlant.u.uShadeCol, pal.shadeCol);
+    g.uniform4fv(bPlant.u.uShadeUV, shadeUV);
+    g.uniform3f(bPlant.u.uShadePx, Math.max(1, shadeW), Math.max(1, shadeH), shadeW > 0 ? 1 : 0);
+    g.activeTexture(g.TEXTURE1);
+    g.bindTexture(g.TEXTURE_2D, profileTex);
+    g.uniform1i(bPlant.u.uProfile, 1);
+    g.activeTexture(g.TEXTURE0);
+    g.bindTexture(g.TEXTURE_2D, atlasTex);
+    g.uniform1i(bPlant.u.uAtlas, 0);
+    g.enable(g.BLEND);
+    g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
+    for (let i = 0; i < bDrawList.length; i++) {
+      const c = bDrawList[i];
+      g.uniform1f(bPlant.u.uA0, c.key * BAND - sy);
+      g.uniform1f(bPlant.u.uBandA, c.key * BAND);
+      g.bindVertexArray(c.vao);
+      g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, c.n);
+      stat.bench += c.n;
+    }
+    stat.benchChunks = bDrawList.length;
   }
 
   function draw(now: number): void {
@@ -1575,11 +1444,14 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     g.disable(g.SCISSOR_TEST);
     g.clearColor(0, 0, 0, 0);
     g.clear(g.COLOR_BUFFER_BIT);
-    stat.instances = stat.inView = stat.chunks = stat.bench = stat.benchChunks = 0;
+    stat.inView = stat.bench = stat.benchChunks = 0;
+    if (!bench) stat.instances = stat.chunks = 0;
 
     if (inWorld) {
-      drawPlane(sy, isStill);
-      if (bench && !off.bench) drawBench(sy, isStill);
+      if (bench) {
+        drawValley();
+        if (!off.bench) drawBench(sy, isStill);
+      } else drawPlane(sy, isStill);
     }
 
     // the mist, over everything: whole above the strip's foot (and from #water's top), thinning between
@@ -1638,7 +1510,7 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
         return;
       }
       measure();
-      range = createRange(rangeCanvas, { mode: 'ground', horizon, yaw, hfov: HFOV, exaggerate: 1, land: 'soft', finder: false, pull: false, drift: DRIFT, fps: 30, inkTarget: host, air: AIR });
+      range = createRange(rangeCanvas, { mode: 'ground', horizon, yaw, hfov: HFOV, exaggerate: 1, land: 'soft', finder: false, pull: false, drift: DRIFT, fps: 30, inkTarget: host, air: AIR, fine: true });
       void range.ready.then(() => {
         // a frame or two for its first picture, then it may rest while the world is off screen
         setTimeout(() => {
@@ -1678,21 +1550,23 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
         __world: {
           range,
           puff,
-          /** the bench's plants in the window this side of the brow, as they stand at this scroll: window px */
+          /** the bench's crowns in the window, as they stand at this scroll (window px): the foot, how far along the
+           *  ground from the brow, the sprite's size and its rise above the foot, which sprite (1000 and up: conspicuous) */
           plants: () => {
-            const out: { x: number; foot: number; a: number; w: number; h: number; kind: number }[] = [];
+            const out: { x: number; foot: number; a: number; w: number; h: number; rise: number; sprite: number }[] = [];
             const sy = window.scrollY;
             for (const c of bDrawList) {
-              if (c.gen !== generation) continue;
-              const g0 = c.key * bChunkM;
-              for (let i = 0; i < c.n; i++) {
-                const q = planted.get(c.key);
-                if (!q) break;
+              const b = benchBands.get(c.key);
+              if (!b || c.gen !== generation) continue;
+              for (let i = 0; i < b.n; i++) {
                 const j = i * BFLOATS;
-                const a = (g0 + q[j + 1]) * pxd - sy;
-                if (a < 0) continue;
-                const cl = Math.min(a, quarter);
-                out.push({ x: W / 2 + q[j] * PX_PER_M, foot: browY + rollR * (1 - Math.cos(cl / rollR)) + Math.max(0, a - quarter), a, w: q[j + 2] * PX_PER_M, h: q[j + 3] * PX_PER_M, kind: q[j + 15] });
+                const a = c.key * BAND + b.data[j + 1] - sy;
+                const cl = Math.min(Math.abs(a), quarter);
+                const foot = browY + rollR * (1 - Math.cos(cl / rollR)) + Math.max(0, Math.abs(a) - quarter);
+                const rise = b.data[j + 9] * b.data[j + 3];
+                const x = W / 2 + b.data[j];
+                if (foot - rise > H || (a < 0 && foot - rise > browY) || x < -b.data[j + 2] || x > W + b.data[j + 2]) continue;
+                out.push({ x, foot, a, w: b.data[j + 2], h: b.data[j + 3], rise, sprite: b.data[j + 18] });
               }
             }
             return out;
@@ -1709,10 +1583,16 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
               instances: Math.round(stat.instances),
               inView: Math.round(stat.inView),
               cover: Number(stat.cover.toFixed(3)),
-              benchCover: Number(stat.benchCover.toFixed(3)),
               cellM,
               bandM: chunkM,
-              benchCellM: bCell,
+              benchBandsPlanted: benchBands.size,
+              benchStalls: chain?.stalls ?? 0,
+              crowns: crownSet.crowns.map((c) => `${c.id}:${c.weight.toFixed(2)}`),
+              accents: crownSet.accents.map((c) => `${c.id}${c.yellow ? ' (yellow)' : ''}`),
+              riseTop,
+              riseMost,
+              tallest,
+              pxPerMetre: 1 / mPerPx,
               W,
               H,
               yaw,
@@ -1722,20 +1602,18 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
               rangeHorizonY: lay?.horizonY,
               browY,
               rollR,
-              pxPerM: PX_PER_M,
               depth: DEPTH,
               eye,
               focal: f,
               zFoot,
               k,
-              metresPerScreen: bench ? H / pxd : k * H,
+              metresPerScreen: bench ? H * mPerPx / DEPTH : k * H,
               clock,
               instant: Number.isFinite(instant) ? new Date(instant).toISOString() : null,
               wind,
               light,
               atlas: atlasName,
-              sprites: Object.fromEntries(Object.entries(kinds).map(([kind, list]) => [kind, list.map((s) => `${s.id}:${s.weight.toFixed(2)}${s.cut ? 'c' : ''}`)])),
-              tufts: lowTufts.length + tallTufts.length,
+              sprites: Object.fromEntries(Object.entries(kinds).map(([kind, list]) => [kind, list.map((s) => `${s.id}:${s.weight.toFixed(2)}`)])),
               puffs: puffNext,
               mistTop,
               mistEnd: mistTop + MIST_TOP * H,
