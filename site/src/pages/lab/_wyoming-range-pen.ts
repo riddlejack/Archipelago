@@ -59,13 +59,13 @@ export const RANGE_PEN = {
 } as const;
 
 /** The drawing's time, seconds (the pipeline's PAGE_DRAW_S). */
-export const DRAW_S = 11;
+export const DRAW_S = 8.8; // 11 until October 6; Jack asked for it 20% faster
 /** The skyline's share of it (it is drawn first, left to right). */
 const SKY_T: number = record.sky_t;
 const START = 0.5; // the share of the strip on screen at which the drawing begins
 const SLIVER = 0.002;
 const TAIL = 0.4; // seconds: the last stroke begins this long before DRAW_S
-const SPEED = 260; // CSS px a second: the pen along a stroke
+const SPEED = 325; // CSS px a second: the pen along a stroke (260 until October 6, 20% faster)
 const MIN_S = 0.12;
 const MAX_S = 0.9;
 // The strip is 1,650 by 500 CSS px in the room at Jack's window: 3.3 MP at 2x. Held to 2.5 MP its fine strokes (the

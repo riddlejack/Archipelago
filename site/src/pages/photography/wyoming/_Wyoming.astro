@@ -60,6 +60,7 @@ const hours = Object.fromEntries(
       <div slot={SLOTS.range} class="wy-slot wy-range" data-slot={SLOTS.range}>
         <WyomingRangePen id="range-pen" caption={RANGE_LINE} />
       </div>
+      <div slot={SLOTS.vista} class="wy-slot wy-vista-slot" data-slot={SLOTS.vista} aria-hidden="true"></div>
       <div slot={SLOTS.cast} class="wy-slot wy-cast" data-slot={SLOTS.cast}>
         <WyomingCast id="cast-scene" />
       </div>
@@ -124,7 +125,17 @@ const hours = Object.fromEntries(
     margin-top: 12px;
   }
   /* an empty slot takes no room, and no gutter after it */
-  .room[data-room='wyoming'] .wy-slot:not(.wy-catstrip):empty {
+  /* the passage into the sage flat: an empty block of the page the view (_sage.ts) is held in */
+  .room[data-room='wyoming'] .wy-vista-slot {
+    display: block;
+    height: 165vh;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='wyoming'] .wy-vista-slot {
+      height: 70vh;
+    }
+  }
+  .room[data-room='wyoming'] .wy-slot:not(.wy-catstrip):not(.wy-vista-slot):empty {
     display: none;
   }
   /* The rail's inks are computed from the ground every frame through the dusk (ground.ts inksOn) and switch once:
@@ -178,12 +189,12 @@ const hours = Object.fromEntries(
   }
   /* Over the sage flat (_sage.ts sets data-sage while it is under the rail) the rail's secondary words and the caption's
      title take deeper inks, so they keep 4.5:1 on the flat's earth and the brush thinned under them. */
-  .room[data-room='wyoming'][data-sage='on'] .rail {
+  .room[data-room='wyoming']:is([data-sage='on'], [data-brush='on']) .rail {
     --ink-muted: oklch(0.33 0.026 100);
     --accent: oklch(0.36 0.07 104);
   }
   /* (and the sun path's small words, drawn a little under the ink elsewhere, at the full ink) */
-  .room[data-room='wyoming'][data-sage='on'] .wy-rail__day {
+  .room[data-room='wyoming']:is([data-sage='on'], [data-brush='on']) .wy-rail__day {
     --wy-up: 1;
   }
   /* The caterpillar's strip, on the column's edges under the caterpillar photograph (the module gives it its height). */

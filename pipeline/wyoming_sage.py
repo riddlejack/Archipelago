@@ -9,6 +9,9 @@ record and touches no content file (no pipeline lock). Writes, under site/public
               to the foot of the frame, its light evened across. A view in its own perspective: the page lays it
               under the horizon as it is. Alpha: the brush's height as the page reads it (a clump map, so a bush
               goes as a whole, mixed with the leaves' own light, so its tips go last).
+- brush.webp  1200 x 3600. The brush under the ride's rows: the sagebrush standing on bare ground either side of
+              the path in DSC_8047, quilted (Efros and Freeman) into one sharp plate with no repeat inside it. Alpha:
+              the brush's height.
 - earth.webp  920 x 752. The bare ground between: the middle of the trail through the brush in DSC_8047 (his
               export), flat-fielded and lifted toward a pale dry earth, with its mirror. Alpha: the grit's height.
 
@@ -94,6 +97,72 @@ def height_map(im: np.ndarray, clump_sigma: float) -> np.ndarray:
     return np.clip(0.6 * clump + 0.4 * fine, 0, 1)
 
 
+def mincut(d: np.ndarray) -> np.ndarray:
+    """The cheapest path down an overlap's error (rows x columns): per row, the column where the new patch begins."""
+    R, C = d.shape
+    E = d.copy()
+    B = np.zeros((R, C), int)
+    for r in range(1, R):
+        for c in range(C):
+            lo, hi = max(0, c - 1), min(C, c + 2)
+            k = lo + int(np.argmin(E[r - 1, lo:hi]))
+            E[r, c] += E[r - 1, k]
+            B[r, c] = k
+    path = np.zeros(R, int)
+    path[-1] = int(np.argmin(E[-1]))
+    for r in range(R - 1, 0, -1):
+        path[r - 1] = B[r, path[r]]
+    return path
+
+
+def quilt(srcs: list, out_w: int, out_h: int, P: int = 200, O: int = 40, cands: int = 360, tol: float = 0.12, seed: int = 7) -> np.ndarray:
+    """Image quilting (Efros and Freeman, 2001): patches of the sources laid in rows, each chosen among the ones that
+    match its neighbours in the overlap, joined along the cheapest path through the overlap (cut, not blended: a
+    one-pixel feather only). The material keeps the photographs' own sharpness; nothing is averaged. Matching on the
+    colour channels; any further channels (the brush's height) travel with the patch."""
+    rng = np.random.default_rng(seed)
+    step = P - O
+    nx = int(np.ceil((out_w - O) / step))
+    ny = int(np.ceil((out_h - O) / step))
+    ch = srcs[0].shape[2]
+    out = np.zeros((ny * step + O, nx * step + O, ch), np.float32)
+    pool = []
+    for s in srcs:
+        H, W = s.shape[:2]
+        for _ in range(cands * 3 // len(srcs)):
+            y = int(rng.integers(0, H - P))
+            x = int(rng.integers(0, W - P))
+            pool.append(s[y:y + P, x:x + P])
+    pool = np.stack(pool)
+    for j in range(ny):
+        for i in range(nx):
+            y, x = j * step, i * step
+            if i == 0 and j == 0:
+                out[y:y + P, x:x + P] = pool[int(rng.integers(len(pool)))]
+                continue
+            idx = rng.choice(len(pool), cands, replace=False)
+            C = pool[idx]
+            e = np.zeros(cands, np.float32)
+            if i > 0:
+                e += ((C[:, :, :O, :3] - out[y:y + P, x:x + O, :3]) ** 2).sum((1, 2, 3))
+            if j > 0:
+                e += ((C[:, :O, :, :3] - out[y:y + O, x:x + P, :3]) ** 2).sum((1, 2, 3))
+            ok = np.where(e <= e.min() * (1 + tol))[0]
+            p = C[int(rng.choice(ok))].copy()
+            mask = np.ones((P, P), np.float32)
+            if i > 0:
+                cut = mincut(((p[:, :O, :3] - out[y:y + P, x:x + O, :3]) ** 2).sum(2))
+                for r in range(P):
+                    mask[r, :cut[r]] = 0
+            if j > 0:
+                cut = mincut(((p[:O, :, :3] - out[y:y + O, x:x + P, :3]) ** 2).sum(2).T)
+                for c in range(P):
+                    mask[:cut[c], c] = 0
+            m = cv2.GaussianBlur(mask, (0, 0), 0.7)[..., None]
+            out[y:y + P, x:x + P] = out[y:y + P, x:x + P] * (1 - m) + p * m
+    return out[:out_h, :out_w]
+
+
 def fit(im: np.ndarray, w: int, h: int) -> np.ndarray:
     """Crop the band's centre to w x h (it must be at least that large)."""
     H, W = im.shape[:2]
@@ -132,6 +201,21 @@ def main() -> None:
     fh = height_map(F, 10)
     save(F, fh, out / 'flat.webp', 72, alpha_q=60)
 
+    # ---- the brush under the rows: the sagebrush standing on bare ground either side of the path in DSC_8047 (his
+    # export, 8 August: the family on the path through the sage), quilted into one plate at 0.45 of the photograph
+    # (a bush about 300 plate px across: shown at one plate px per device px on his 2x screen, so a bush is about 150
+    # CSS px, the brush at a few feet), sharp, with no repeat inside it. The family stands in the middle of the frame:
+    # only its two sides are used. Alpha: the brush's height (the page leans the tops in the wind, never the ground).
+    d8047 = read(EXPORTS / 'DSC_8047.jpg')
+    kq = 0.45
+    sides = []
+    for x0, x1 in ((0, 1700), (3470, 5568)):
+        part = d8047[2400:3712, x0:x1]
+        part = cv2.resize(part, None, fx=kq, fy=kq, interpolation=cv2.INTER_AREA)
+        sides.append(np.dstack([part, height_map(part, 6)]))
+    Q = quilt(sides, 1200, 3600)
+    save(Q[..., :3], Q[..., 3], out / 'brush.webp', 74, alpha_q=50)
+
     # ---- the earth: the bare middle of the trail between the sagebrush in DSC_8047 (the path the family stood on,
     # 8 August), where nothing grows, at full resolution; with its mirror beside it (soil has no handedness)
     d8047 = read(EXPORTS / 'DSC_8047.jpg')
@@ -147,11 +231,12 @@ def main() -> None:
     save(earth, eh * 0.6, out / 'earth.webp', 80)
 
     meta = {
+        'brush': {'w': 1200, 'h': 3600, 'px_per_css': 2, 'from': 'DSC_8047, both sides of the path, quilted'},
         'flat': {'w': int(F.shape[1]), 'h': int(F.shape[0]), 'from': 'DSC_8317 (camera JPEG), rows 2800 to 3712'},
         'earth': {'w': 920, 'h': 752, 'rects': [[0, 0, 460, 752], [460, 0, 920, 752]], 'from': ['DSC_8047']},
     }
     (out / 'sage.json').write_text(json.dumps(meta, indent=1))
-    for f in ('flat.webp', 'earth.webp'):
+    for f in ('brush.webp', 'flat.webp', 'earth.webp'):
         print(f, (out / f).stat().st_size // 1024, 'KB')
 
 
