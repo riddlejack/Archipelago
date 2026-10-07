@@ -9,6 +9,9 @@ CLI, not an enrich stage (the tiles are large and gitignored; the outputs are co
     PIPELINE_MODULE=pipeline.wyoming_range pipeline/run.sh sun 2025-08-10T19:45 ...   the sun at local instants
     PIPELINE_MODULE=pipeline.wyoming_range pipeline/run.sh stretch  offline: the land's colour rows and the tree line,
         from the room's own renditions (site/public/photos/); needs nothing fetched. See STRETCH below.
+    PIPELINE_MODULE=pipeline.wyoming_range pipeline/run.sh fine     offline: the same record at the screen's own
+        pixels, for the range as the room's fixed host (see FINE below); reads the record `build` wrote
+    PIPELINE_MODULE=pipeline.wyoming_range pipeline/run.sh trees    offline: the fine tree line, in colour (see TREES)
 
 Needs numpy (pipeline/requirements-register.txt pins it; requirements.txt does not).
 
@@ -659,6 +662,163 @@ def _cop_check(M, p, lat, lon, pc):
             "max_abs_deg": round(float(np.abs(d).max()), 3), "glo30_ground_at_eye_m": round(ground, 1)}
 
 
+# --- the fine record: the same horizon at the screen's own pixels ----------------------------------
+#
+# The room's world stands the range in the window full width, 46 degrees across 4,000 device pixels: 0.0115
+# degree a pixel. The first record (0.02 degree a column, distance in 8 bits) is 0.58 texel a pixel there,
+# and its distance steps by 1.8% (380 m at the Grand), too coarse to place anything on a face. `fine` writes
+# a second record beside the first, read only by the range's fine path (_wyoming-range.ts, `fine`):
+#
+# * _wyoming-range-fine-a.webp, -b.webp (lossless): as the first record's, at FINE's steps, with
+#     a.R, a.G  distance, log-coded in 16 bits: (R * 256 + G) / 65535 = ln(d / d_min) / ln(d_max / d_min)
+#               (0.007% a step: 1.5 m at the Grand). Sky is 65535.
+#     a.B       openness, as the first record's
+#     b         as the first record's (normal east, normal north, snow)
+#   Height is not stored: it follows from the texel's own angle and its distance (the same curvature and
+#   refraction the rays were marched with), to about a metre.
+# * _wyoming-range-fine.json: the grid and the skyline at the fine step.
+#
+# What the elevation model holds. 3DEP's posts are 1/3 arc-second, about 10 m: at the Grand Teton (21.7 km)
+# 0.026 degree apart, 2.3 device pixels of the room's view; at the nearest front of the range (18 km) 2.8.
+# The first record already had more columns than the model has posts. The fine record does not find more
+# ground (between posts the model is interpolated, as before); what it holds that the first did not is where
+# a near ridge ends against a far face to about a device pixel, and distance fine enough to stand a point of
+# a face in space. Everything finer than a post on the page is drawing (see the range's shader).
+FINE = {"step_deg": 0.0125, "angle_step_deg": 0.0125}
+FINE_JSON = "_wyoming-range-fine.json"
+FINE_A = "_wyoming-range-fine-a.webp"
+FINE_B = "_wyoming-range-fine-b.webp"
+
+
+def _webp_bytes(arr) -> bytes:
+    """Lossless WebP (every value exact; about a quarter smaller than the PNG)."""
+    import io
+
+    buf = io.BytesIO()
+    Image.fromarray(arr, "RGB").save(buf, format="WEBP", lossless=True, quality=100, method=6)
+    if not np.array_equal(np.asarray(Image.open(io.BytesIO(buf.getvalue())).convert("RGB")), arr):
+        raise RangeError("the WebP did not come back exact")
+    return buf.getvalue()
+
+
+def encode_fine(p, pc):
+    """The fine record's two RGB textures: 16-bit log distance and openness; normal and snow."""
+    na, nb = p["na"], p["nb"]
+    mask = p["mask"]
+    lr = math.log(pc["d_max_m"] / pc["d_min_m"])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        v = 65535.0 * np.log(np.where(mask, p["dist"], pc["d_max_m"]).astype(np.float64) / pc["d_min_m"]) / lr
+    v = np.clip(np.rint(v), 0, 65534).astype(np.int64)
+    a = np.zeros((na, nb, 3), dtype=np.float32)
+    b = np.zeros((na, nb, 3), dtype=np.float32)
+    a[..., 0] = v >> 8
+    a[..., 1] = v & 255
+    a[..., 2] = 128.0 + 127.0 * np.clip(p["open"] / OPEN_SCALE_M, -1.0, 1.0)
+    b[..., 0] = 255.0 * (p["ne"] * 0.5 + 0.5)
+    b[..., 1] = 255.0 * (p["nn"] * 0.5 + 0.5)
+    b[..., 2] = 255.0 * np.clip(p["snow"], 0.0, 1.0)
+    # the sky: 65535 and a level normal (the page draws the edge itself, from `skyline`, and reads ground only)
+    sky = ~mask
+    a[sky] = (255.0, 255.0, 128.0)
+    b[sky] = (128.0, 128.0, 0.0)
+    return (np.clip(np.rint(a), 0, 255).astype(np.uint8), np.clip(np.rint(b), 0, 255).astype(np.uint8))
+
+
+def build_fine(cfg, out_dir=OUT_DIR, log=print):
+    """The fine record, from the viewpoint the first record names (so the archive is not needed again)."""
+    first = OUT_DIR / OUT_JSON
+    if not first.is_file():
+        raise RangeError(f"{first.name} is not written; run `build` first")
+    rec = json.loads(first.read_text(encoding="utf-8"))
+    lat, lon = rec["viewpoint"]["lat"], rec["viewpoint"]["lon"]
+    pc = {**cfg["panorama"], **FINE}
+    g, gl, _, _, meta = _ground(cfg, lat, lon, pc, log)
+    p = panorama(g, lat, lon, pc, log, gl)
+    if abs(round(p["eye"], 1) - rec["viewpoint"]["eye_m"]) > 0.05:
+        raise RangeError(f"the eye stands at {p['eye']:.1f} m, the first record's at {rec['viewpoint']['eye_m']} m")
+    # the two records must draw one skyline: the fine one against the first, at the first's columns
+    cols = (np.arange(rec["panorama"]["width"]) + 0.5) * rec["panorama"]["step_deg"] / pc["step_deg"] - 0.5
+    again = np.interp(cols, np.arange(p["nb"]), p["sky_ang"]) - np.array(rec["skyline"]["alt"]) / 1000.0
+    log(f"range: fine skyline against the first record's: mean {float(again.mean()):+.4f} deg, mean abs "
+        f"{float(np.abs(again).mean()):.4f}, max {float(np.abs(again).max()):.4f}")
+    a, b = encode_fine(p, pc)
+    a_png, b_png = _webp_bytes(a), _webp_bytes(b)
+    post = math.degrees(10.0 / (next(q for q in rec["peaks"] if q["name"] == "Grand Teton")["distance_km"] * 1000))
+    doc = {
+        "$comment": "Written by pipeline/wyoming_range.py fine from the cached USGS 3DEP tile; do not edit by hand.",
+        "what": ("The record of _wyoming-range.json again at the screen's own pixels, for the range drawn as the room's "
+                 "fixed host: one texel per step_deg of bearing and angle_step_deg of elevation angle, the same rays, the "
+                 "same viewpoint, the same elevation model. It holds no ground the first does not (3DEP's posts are about "
+                 f"10 m, {post:.4f} degree apart at the Grand Teton); it holds where a near ridge ends against a far face "
+                 "to about a device pixel, and distance in 16 bits."),
+        "viewpoint": rec["viewpoint"],
+        "panorama": {**pc, "width": p["nb"], "height": p["na"], "step_m": STEP_M,
+                     "a": {"file": FINE_A, "sha256": terrain.sha256_bytes(a_png), "bytes": len(a_png)},
+                     "b": {"file": FINE_B, "sha256": terrain.sha256_bytes(b_png), "bytes": len(b_png)},
+                     "encoding": {
+                         "a.rg": "distance: d = d_min * (d_max / d_min) ^ ((r * 256 + g) / 65535); 65535 is sky",
+                         "a.b": f"openness: (v - 128) / 127 * {OPEN_SCALE_M:g} m above the mean of the ground round it",
+                         "b.r": "normal, east: v / 255 * 2 - 1", "b.g": "normal, north: v / 255 * 2 - 1 (up is the rest)",
+                         "b.b": "snow: v / 255 (the mapped glaciers and the modelled late snow, as the first record's)",
+                         "height": ("not stored: z = eye_m + d * tan(angle) + d^2 * (1 - k) / (2 R) at the texel's own "
+                                    f"angle, k = {K_REFRACTION}, R = {R_EARTH:g} m"),
+                         "open_scale_m": OPEN_SCALE_M, "k_refraction": K_REFRACTION, "r_earth_m": R_EARTH}},
+        "resolves": {"dem_post_m": 10, "post_deg_at_grand_teton": round(post, 4),
+                     "texel_m_at_grand_teton": round(math.radians(pc["step_deg"]) * 21660, 1)},
+        "units": {"skyline.alt": "degrees x 1000, column i at bearing_from + (i + 0.5) * step_deg, true north"},
+        "skyline": {"alt": [int(round(float(v) * 1000)) for v in p["sky_ang"]]},
+        "checks": {"skyline_against_first_record_deg": {"mean": round(float(again.mean()), 4),
+                                                         "mean_abs": round(float(np.abs(again).mean()), 4),
+                                                         "max_abs": round(float(np.abs(again).max()), 4)}},
+        "dataset": {"dem": rec["dataset"]["dem"], "osm": rec["dataset"]["osm"]},
+    }
+    if meta["sha256"] != rec["dataset"]["dem"]["sha256"]:
+        raise RangeError("the cached 3DEP tile is not the one the first record was built from")
+    text = json.dumps(doc, indent=1, ensure_ascii=False)
+    text = text.replace(json.dumps(doc["skyline"]["alt"], indent=1).replace("\n", "\n  "),
+                        json.dumps(doc["skyline"]["alt"], separators=(",", ":")), 1)
+    json.loads(text)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, data in ((FINE_A, a_png), (FINE_B, b_png), (FINE_JSON, (text + "\n").encode("utf-8"))):
+        path = out_dir / name
+        if not path.is_file() or path.read_bytes() != data:
+            terrain._atomic_write_bytes(path, data)
+            log(f"range: {name} written ({len(data)} bytes)")
+        else:
+            log(f"range: {name} unchanged")
+    return doc, p, a, b
+
+
+def _ground(cfg, lat, lon, pc, log=print):
+    """The 3DEP cells the rays can reach, the mapped glaciers on them, their names and count, the tile's manifest."""
+    tif, meta_path = _usgs_paths(cfg)
+    if not tif.is_file() or not meta_path.is_file():
+        raise RangeError(f"{tif.name} is not cached; run `PIPELINE_MODULE=pipeline.wyoming_range pipeline/run.sh fetch`")
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    if terrain.sha256_file(tif) != meta["sha256"]:
+        raise RangeError(f"{tif.name} does not hash to its manifest")
+    full = read_usgs(tif)
+    la, lo = dest(lat, lon, np.linspace(pc["bearing_from"], pc["bearing_to"], 200)[None, :],
+                  np.array([pc["d_min_m"], pc["d_max_m"]])[:, None])
+    south, north = float(min(la.min(), lat)), float(max(la.max(), lat))
+    west, east = float(min(lo.min(), lon)), float(max(lo.max(), lon))
+    cs, cw = full.lat0 - (full.h - 1) * full.dlat, full.lon0
+    if south < cs or west < cw or north > full.lat0 or east > full.lon0 + (full.w - 1) * full.dlon:
+        raise RangeError(f"the rays leave the 3DEP tile (S{south:.3f} W{west:.3f} N{north:.3f} E{east:.3f})")
+    g = full.crop(south, west, north, east)
+    del full
+    log(f"range: 3DEP crop {g.w} x {g.h} cells, {float(g.z.min()):.0f} to {float(g.z.max()):.0f} m")
+    opath = _osm_path(cfg)
+    if not opath.is_file():
+        raise RangeError("OpenStreetMap's glaciers are not cached; run `PIPELINE_MODULE=pipeline.wyoming_range pipeline/run.sh fetch`")
+    osm = json.loads(opath.read_text(encoding="utf-8"))
+    gl, gl_names, gl_n = glacier_mask(g, osm)
+    log(f"range: {gl_n} mapped glacier and snowfield outlines ({', '.join(gl_names)})")
+    return g, gl, gl_names, gl_n, meta
+
+
+
 # --- build ---------------------------------------------------------------------------------
 
 
@@ -1036,9 +1196,60 @@ def stretch(out_dir=OUT_DIR, log=print):
     log(f"range: wrote {out_dir / STRETCH_JSON} and {STRETCH_TREES}")
 
 
+# --- the fine tree line ---------------------------------------------------------------------------
+#
+# TREES: the tree line of the range's fine path (_wyoming-range.ts, `fine`), in the photographs' own colour.
+# `trees` writes, beside the lab page:
+#
+# * _wyoming-range-trees.webp: 5024 x 256, RGBA, straight alpha (lossy colour, quality 92; exact alpha; the
+#   trees' edge colour is kept under alpha 0, so filtering pulls no sky in). The stretch's tree line
+#   (STRETCH_TREES_STRIPS, above) at twice its scale: the same five boxes of the same four frames, the same
+#   overlaps and shoulders, so every tree stands where it stood; but cut at the size of each photograph's
+#   full-size file and reduced, never enlarged, and keyed with a matte that keeps trunks, bare branches and
+#   shadowed leaves (pipeline/wyoming_range_trees.py, which needs OpenCV: it is in pipeline/.venv).
+# * _wyoming-range-trees.json: the strips, their source files and boxes, the gain and cast given to each.
+#
+# It reads the photographs' full-size files (the photo archive and the Lightroom exports), read only, and
+# the site's renditions; it is not where trees stand from the gate.
+FINE_TREES = "_wyoming-range-trees.webp"
+FINE_TREES_JSON = "_wyoming-range-trees.json"
+
+
+def fine_trees(out_dir=OUT_DIR, log=print):
+    import io
+
+    try:
+        from . import wyoming_range_trees as ft
+    except ImportError as e:
+        raise RangeError(f"the fine tree line needs OpenCV and its module ({e})")
+    atlas, record = ft.build_atlas(log)
+    buf = io.BytesIO()
+    Image.fromarray(atlas, "RGBA").save(buf, "WEBP", quality=92, method=6, exact=True, alpha_quality=100)
+    data = buf.getvalue()
+    doc = {
+        "$comment": "Written by pipeline/wyoming_range.py trees from Jack's photographs; do not edit by hand.",
+        "room": "wyoming",
+        "what": ("The fine tree line: strips of the photographs' own tree bands, side by side at one height, in "
+                 "their own colour (display sRGB), straight alpha. The same strips and places as "
+                 "_wyoming-stretch-trees.png at twice its scale."),
+        "file": FINE_TREES, "sha256": terrain.sha256_bytes(data), "bytes": len(data),
+        "width": int(atlas.shape[1]), "height": int(atlas.shape[0]),
+        "overlap": ft.OVERLAP, "shoulder": ft.SHOULDER, "strips": record,
+    }
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, body in ((FINE_TREES, data), (FINE_TREES_JSON, (json.dumps(doc, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))):
+        path = out_dir / name
+        if not path.is_file() or path.read_bytes() != body:
+            terrain._atomic_write_bytes(path, body)
+            log(f"range: {name} written ({len(body)} bytes)")
+        else:
+            log(f"range: {name} unchanged")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="pipeline.wyoming_range", description=__doc__.split("\n\n")[0])
-    ap.add_argument("command", choices=["fetch", "build", "sun", "stretch"])
+    ap.add_argument("command", choices=["fetch", "build", "sun", "stretch", "fine", "trees"])
     ap.add_argument("instants", nargs="*", help="for `sun`: local instants, e.g. 2025-08-10T19:45")
     ap.add_argument("--archive", default=str(paths.DEFAULT_ARCHIVE))
     ap.add_argument("--config", default=str(CONFIG))
@@ -1051,9 +1262,18 @@ def main(argv=None):
             print(f"range: {e}", file=sys.stderr)
             return 1
         return 0
+    if a.command == "trees":
+        try:
+            fine_trees(Path(a.out))
+        except RangeError as e:
+            print(f"range: {e}", file=sys.stderr)
+            return 1
+        return 0
     cfg, photos = sk._load_config(a.config)
     try:
-        if a.command == "fetch":
+        if a.command == "fine":
+            build_fine(cfg, Path(a.out))
+        elif a.command == "fetch":
             fetch(cfg)
         elif a.command == "sun":
             sun_cli(cfg, photos, Path(a.archive), a.instants)

@@ -58,7 +58,26 @@
 // that fades. Nothing is drawn while the canvas is off screen or the page hidden. The canvas is transparent until
 // its first frame is drawn.
 //
-// Debug: ?t=2025-08-10T19:45 holds every range at that local time; ?lapse=sundown:0.6 holds that replay at that
+// The fine path (opts.fine; October 7, 2026): the range as a room's fixed host, standing full width in the window
+// beside Jack's own photographs of it. The first path draws one frame at about half the screen's resolution (a
+// 2,000 by 1,200 canvas shown on 4,000 by 2,400 pixels) from a record of 0.58 texel a device pixel, and reads soft
+// at 1:1. The fine path draws at the screen's own pixels from a finer record (pipeline/wyoming_range.py fine) and a
+// tree line in the photographs' own colour (pipeline/wyoming_range.py trees), and pays for it by drawing less often:
+// the range, the floor's far edge and the trees are baked once per instant into a band (two instants half a second
+// of the page's clock apart are kept and blended as the scene's clock runs, so the light moves without a step), and
+// a frame is the sky, the high cloud (two lookups of forms baked once), the middle deck (marched at a quarter of
+// the resolution, its edges given back the screen's pixels) and that band. No grain is added: only a dither of one
+// level. What is the record and what is drawing is in _wyoming-range-glsl.ts and in DRAWN. It is for a held ground
+// behind a page: the stretch, the pulls and the calm rectangles are the first path's and are not drawn in it; the
+// layout (layout(), PEAKS, groundTopAt) is the first path's, to the pixel. opts.floor: the plain floor from the
+// valley floor's far edge (0.16 degree under the horizon) down, on which the trees stand: by default the sage
+// flat's far colour (display rgb 128, 132, 104, in full daylight; lit by the hour's land light and in a little
+// air), or another colour, or false for none: the canvas is then transparent there, between the trunks too, and
+// something must be drawn behind it.
+//
+// Debug: ?fine=1 (or 0) turns the fine path on (or off) whatever the page asked; ?floor=0 leaves its floor out;
+// ?finetime waits for the graphics card after the fine path's one-off bakes (stats().fine.initMs);
+// ?t=2025-08-10T19:45 holds every range at that local time; ?lapse=sundown:0.6 holds that replay at that
 // fraction (?stretch=0.55 is ?lapse=stretch:0.55); ?pull=600,0.5 a pull at x = 600 px, half a second in;
 // ?land=flat that part's row (or soft); ?still the still frames; ?tier=0..4 the governor's tier.
 import record from './_wyoming-range.json';
@@ -66,9 +85,13 @@ import reliefA from './_wyoming-range-a.png?url';
 import reliefB from './_wyoming-range-b.png?url';
 import stretchData from './_wyoming-stretch.json';
 import treesUrl from './_wyoming-stretch-trees.png?url';
+import fineRecord from './_wyoming-range-fine.json';
+import fineA from './_wyoming-range-fine-a.webp?url';
+import fineB from './_wyoming-range-fine-b.webp?url';
+import fineTreesUrl from './_wyoming-range-trees.webp?url';
 import weather from '../photography/wyoming/_weather.json';
 import { governor } from '../../components/room/governor';
-import { BAKE_FS, FS, VS } from './_wyoming-range-glsl';
+import { BAKE_FS, FINE_DECK_FS, FINE_FORMS_FS, FINE_FS, FINE_GROUND_FS, FS, VS } from './_wyoming-range-glsl';
 import { skyVector, sunAt } from './_wyoming-range-sun';
 
 export type LapseName = 'firstlight' | 'afternoon' | 'sundown' | 'stretch';
@@ -153,6 +176,14 @@ export interface RangeOptions {
   air?: { density?: number; grey?: number; ambient?: number; sun?: number };
   /** at most this many frames a second while the scene runs by itself (the drift); default 60 */
   fps?: number;
+  /** the range as a room's fixed host: drawn at the screen's own pixels from the fine record, the range and the tree
+   *  line baked once per instant and only the sky and the cloud drawn each frame (see the header). Off by default:
+   *  the first path, unchanged. The stretch, the pulls and the calm rectangles are not drawn in it. */
+  fine?: boolean;
+  /** fine only: the range's own floor below the trees' feet. true (the default): a plain soft floor in the sage
+   *  flat's far colour (display rgb 128, 132, 104), lit by the hour and in a little air; a colour (display RGB,
+   *  0..255): that instead; false: none, and the canvas is transparent there (only the trees stand on it). */
+  floor?: boolean | RGB;
 }
 
 export interface RangeLayout {
@@ -203,7 +234,7 @@ export interface Range {
   hit(clientX: number, clientY: number, target?: Element | null): boolean;
   /** for checks: frames drawn so far, seconds into the replay's pass, the instant shown (ms, UTC), pulls alive, pulls
    *  made, the replay, the land's row, the land's ink and the luminance it was decided from */
-  stats(): { draws: number; clock: number; instant: number; pulls: number; pulled: number; lapse: LapseName | null; land: string; inkLand: string; landL: number; running: boolean; calm: number; rects: (CalmRect | null)[]; inkSky: string; skyL: [number, number]; sunAlt: number; gpuMs?: number };
+  stats(): { draws: number; clock: number; instant: number; pulls: number; pulled: number; lapse: LapseName | null; land: string; inkLand: string; landL: number; running: boolean; calm: number; rects: (CalmRect | null)[]; inkSky: string; skyL: [number, number]; sunAlt: number; gpuMs?: number; fine?: { bakes: number; frameMs: number; bakeFrameMs: number; band: [number, number]; keys: [number, number]; mix: number; canvas: [number, number]; initMs: number } };
   destroy(): void;
   readonly ready: Promise<void>;
 }
@@ -244,6 +275,14 @@ export const DRAWN = {
   },
   trees: 'the tree line is cut from the photographs\' own cottonwoods and spruce; it is not where trees stand from the gate',
   land: 'the land below the range is rows of the photographs\' pixels pulled along the frame (_wyoming-stretch.json), not ground',
+  /** the fine path (opts.fine): what is the record and what is drawing */
+  fine: {
+    record:
+      'where every face stands and how far, its slope and aspect, where a near ridge ends against a far face, hollows and spurs down to about 70 m (USGS 3DEP, 10 m posts: 2.3 screen pixels apart at the Grand Teton); the mapped glaciers (OpenStreetMap); the sun\'s direction at the instant; the amount of high and middle cloud and the wind (ERA5)',
+    drawn:
+      'everything finer than a post: the ribs and gullies down each face (they follow the record\'s fall line; their forms are noise), the rock\'s banding and grain, scree in the gullies, outcrops and islands of low trees, the forest\'s crowns and its ragged upper edge, the ragged edge of the snow where the record says snow can lie; the air between the range\'s front and its far peaks counted twice; the cloud\'s forms; the valley floor (a plain colour)',
+    trees: 'the tree line is cut from the photographs\' own cottonwoods and spruce, in their own colour, lit by the hour; it is not where trees stand from the gate',
+  },
 } as const;
 
 /** A local time at the ranch ('2025-08-10T19:45' or with seconds) as ms UTC. */
@@ -780,6 +819,32 @@ function loadRelief(): Promise<[ImageBitmap, ImageBitmap, ImageBitmap]> {
   return reliefPromise;
 }
 
+// ---- the fine record (the fine path): decoded only by a range that asks for it ---------------------------------------
+const FPANO = fineRecord.panorama;
+let fineLine: Float32Array | null = null;
+const fineSkyline = (): Float32Array => (fineLine ??= Float32Array.from(fineRecord.skyline.alt, (v) => v / 1000));
+/** the fine canvas is the screen's own pixels up to this many (a 2,000 by 1,200 window at 2x is 9.6 million) */
+const FINE_MAX_PIXELS = 10.4e6;
+/** the range is baked at two instants this far apart on the page's clock, and a frame blends between them */
+const KEY_MS = 500;
+/** the instant after those is baked ahead of its time in this many upright slices, one a frame, so no frame carries a whole bake */
+const KEY_SLICES = 5;
+/** the fine cloud's forms: a square tile this many texels a side */
+const FORMS_N = 2048;
+/** the fine path's middle deck is marched at one pixel to this many of the canvas's */
+const DECK_DIV = 4;
+let finePromise: Promise<[ImageBitmap, ImageBitmap, ImageBitmap]> | null = null;
+function loadFine(): Promise<[ImageBitmap, ImageBitmap, ImageBitmap]> {
+  if (!finePromise) {
+    const get = async (url: string, premultiply = false) => {
+      const blob = await (await fetch(url)).blob();
+      return createImageBitmap(blob, { premultiplyAlpha: premultiply ? 'premultiply' : 'none', colorSpaceConversion: 'none' });
+    };
+    finePromise = Promise.all([get(fineA), get(fineB), get(fineTreesUrl, true)]);
+  }
+  return finePromise;
+}
+
 const UNIFORMS = [
   'uRes', 'uView', 'uPano', 'uPanoSize', 'uCode', 'uEye', 'uA', 'uB', 'uLine', 'uNoise', 'uRows', 'uBroad', 'uTrees', 'uSeed', 'uFade', 'uSunDir',
   'uSun', 'uSunCol', 'uAmbCol', 'uLight', 'uEast', 'uSkyTop', 'uSkyHor', 'uTurb', 'uGlowCol', 'uGlow', 'uArchCol', 'uArch', 'uBeltCol',
@@ -846,6 +911,9 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   const forceStill = q.has('still');
   const pinColumn = Number(q.get('colpx')) || 0;
   const pinSharp = q.has('sharp') ? Number(q.get('sharp')) : -1;
+  const fine = q.has('fine') ? q.get('fine') !== '0' : !!opts.fine;
+  const floorOn = !(opts.floor === false || q.get('floor') === '0');
+  const floorLin: RGB = (Array.isArray(opts.floor) ? opts.floor : [128, 132, 104]).map((c) => Math.pow(c / 255, 2.2)) as RGB;
   const gov = governor();
   const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   // The governor's last tier is the still frames, but never in the middle of a scene: it is taken up when the scene
@@ -891,6 +959,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   let lastSky = { dark: true, css: INK_SKY_DARK, lum: SKY_DARKS[0].lum };
   let lastSkyL: [number, number] = [1, 1];
   let lastSunAlt = 0;
+  let fineInitMs = 0;
 
   // the land: soft or the stretch (a share, eased), and which rows
   let stretchShare = 0;
@@ -952,9 +1021,17 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   };
 
   const ready = (async () => {
-    const [a, b, trees] = await loadRelief();
+    const [a, b, trees] = await (fine ? loadFine() : loadRelief());
     if (destroyed) return;
-    init(a, b, trees);
+    if (fine) {
+      const t0 = performance.now();
+      initFine(a, b, trees);
+      // (?finetime: wait for the graphics card, so stats().fine.initMs is what the one-off bakes cost)
+      if (q.has('finetime')) {
+        (gl as WebGL2RenderingContext | null)?.finish();
+        fineInitMs = performance.now() - t0;
+      }
+    } else init(a, b, trees);
     dirty = true;
     // the first frame at once, whatever the frame clock is doing (a pane that throttles it would show an empty
     // canvas for seconds); the canvas is transparent until this frame is in it
@@ -1062,6 +1139,8 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     // within a few per cent of one canvas pixel to two of the screen's: exactly that, so every column of the
     // stretch falls on the screen's own pixels and none is smeared across two
     if (dpr === 2 && Math.abs(scale - 1) < 0.06) scale = 1;
+    // the fine path: the screen's own pixels (to 2x), whatever the window's size, less only on the governor's tiers
+    if (fine) scale = Math.min(dpr, 2, Math.sqrt(FINE_MAX_PIXELS / (cssW * cssH))) * tier;
     const w = Math.max(2, Math.round(cssW * scale));
     const h = Math.max(2, Math.round(cssH * scale));
     if (canvas.width !== w || canvas.height !== h) {
@@ -1130,16 +1209,22 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       gq = g.createQuery();
       g.beginQuery(gext!.TIME_ELAPSED_EXT, gq!);
     }
+    bakedThisDraw = false;
     try {
-      drawInner(shot, look, fade);
+      if (fine) drawFine(shot, look, fade);
+      else drawInner(shot, look, fade);
     } finally {
       if (timing && gq) {
         g.endQuery(gext!.TIME_ELAPSED_EXT);
         const qq = gq;
+        // (the fine path: a draw that also baked the range is timed apart from the ordinary ones)
+        const baked = bakedThisDraw;
         const poll = () => {
           if (!gl) return;
           if (gl.getQueryParameter(qq, gl.QUERY_RESULT_AVAILABLE)) {
-            gpuMs = gpuMs * 0.8 + (gl.getQueryParameter(qq, gl.QUERY_RESULT) / 1e6) * 0.2;
+            const ms = gl.getQueryParameter(qq, gl.QUERY_RESULT) / 1e6;
+            if (baked) bakeFrameMs = bakeFrameMs ? bakeFrameMs * 0.6 + ms * 0.4 : ms;
+            else gpuMs = gpuMs * 0.8 + ms * 0.2;
             gl.deleteQuery(qq);
             gq = null;
           } else setTimeout(poll, 4);
@@ -1148,6 +1233,335 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       }
     }
   }
+
+  // ---- the fine path: the range baked once per instant, the sky and the cloud every frame
+  interface Key {
+    tex: WebGLTexture | null;
+    fbo: WebGLFramebuffer | null;
+    w: number;
+    h: number;
+    /** the instant baked (ms, UTC) and the view and size it was baked for */
+    ms: number;
+    sig: string;
+  }
+  const newKey = (): Key => ({ tex: null, fbo: null, w: 0, h: 0, ms: NaN, sig: '' });
+  // the scene's own clock runs between two baked instants (key0 before it, key1 after); a second, still picture
+  // drawn in the same frame (what a switch fades out of, a replay's first frame coming up over its last) has its own
+  let key0 = newKey();
+  let key1 = newKey();
+  // (the instant after key1, baked a slice a frame while the clock runs toward key1)
+  let key2 = newKey();
+  let pending: { ms: number; sig: string; next: number } | null = null;
+  const keyAux = newKey();
+  let fineRole: 'main' | 'aux' = 'main';
+  /** how fast the scene's clock runs in the frame being drawn, scene ms per ms (0: held) */
+  let fineRate = 0;
+  let progGround: WebGLProgram | null = null;
+  let progFine: WebGLProgram | null = null;
+  let progDeck: WebGLProgram | null = null;
+  type Loc = (name: string) => WebGLUniformLocation | null;
+  let ug: Loc = () => null;
+  let uf: Loc = () => null;
+  let ud: Loc = () => null;
+  const deck = { tex: null as WebGLTexture | null, fbo: null as WebGLFramebuffer | null, w: 0, h: 0 };
+  let band: [number, number] = [0, 2];
+  let treeAtlas = { w: 2, h: 1 };
+  let fineTop = 6;
+  let fineBakes = 0;
+  let bakedThisDraw = false;
+  let bakeFrameMs = 0;
+  let fineMix = 0;
+
+  function locs(p: WebGLProgram): Loc {
+    const m = new Map<string, WebGLUniformLocation | null>();
+    return (name) => {
+      if (!m.has(name)) m.set(name, gl!.getUniformLocation(p, name));
+      return m.get(name)!;
+    };
+  }
+
+  function initFine(a: ImageBitmap, b: ImageBitmap, trees: ImageBitmap): void {
+    // (a canvas with no floor is transparent below the trees' feet; otherwise it is opaque, as the first path's)
+    gl = canvas.getContext('webgl2', { alpha: !floorOn, antialias: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
+    if (!gl) return;
+    const g = gl;
+    g.pixelStorei(g.UNPACK_ALIGNMENT, 1);
+    g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    g.pixelStorei(g.UNPACK_COLORSPACE_CONVERSION_WEBGL, g.NONE);
+    const quad = g.createBuffer();
+    g.bindBuffer(g.ARRAY_BUFFER, quad);
+    g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW);
+    g.enableVertexAttribArray(0);
+    g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+    const aniso = g.getExtension('EXT_texture_filter_anisotropic');
+    const anisoMax = aniso ? g.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1;
+
+    // the baked noise (unit 3), as the first path's
+    const N = 512;
+    const noise = tex(3, g.LINEAR_MIPMAP_LINEAR, g.REPEAT);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, N, N, 0, g.RGBA, g.UNSIGNED_BYTE, null);
+    const fbo = g.createFramebuffer();
+    g.bindFramebuffer(g.FRAMEBUFFER, fbo);
+    g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, noise, 0);
+    const bake0 = link(g, BAKE_FS);
+    g.useProgram(bake0);
+    g.uniform2f(g.getUniformLocation(bake0, 'uSize'), N, N);
+    g.viewport(0, 0, N, N);
+    g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    g.deleteProgram(bake0);
+    g.generateMipmap(g.TEXTURE_2D);
+    if (aniso) g.texParameterf(g.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, anisoMax));
+
+    // the cloud's forms (unit 7), baked once from the noise
+    const forms = tex(7, g.LINEAR_MIPMAP_LINEAR, g.REPEAT);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RG8, FORMS_N, FORMS_N, 0, g.RG, g.UNSIGNED_BYTE, null);
+    g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, forms, 0);
+    const bake1 = link(g, FINE_FORMS_FS);
+    g.useProgram(bake1);
+    g.uniform1i(g.getUniformLocation(bake1, 'uNoise'), 3);
+    g.uniform2f(g.getUniformLocation(bake1, 'uSize'), FORMS_N, FORMS_N);
+    g.viewport(0, 0, FORMS_N, FORMS_N);
+    g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    g.deleteProgram(bake1);
+    g.generateMipmap(g.TEXTURE_2D);
+    if (aniso) g.texParameterf(g.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, anisoMax));
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+    g.deleteFramebuffer(fbo);
+
+    // the fine relief (units 0 and 1), its skyline (2), the tree line (6)
+    tex(0, g.NEAREST, g.CLAMP_TO_EDGE);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGB8, g.RGB, g.UNSIGNED_BYTE, a);
+    tex(1, g.NEAREST, g.CLAMP_TO_EDGE);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGB8, g.RGB, g.UNSIGNED_BYTE, b);
+    const line = fineSkyline();
+    fineTop = line.reduce((m, v) => Math.max(m, v), 0) + 0.15;
+    tex(2, g.NEAREST, g.CLAMP_TO_EDGE);
+    g.texImage2D(g.TEXTURE_2D, 0, g.R32F, line.length, 1, 0, g.RED, g.FLOAT, line);
+    tex(6, g.LINEAR_MIPMAP_LINEAR, g.CLAMP_TO_EDGE);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE, trees);
+    g.generateMipmap(g.TEXTURE_2D);
+    treeAtlas = { w: trees.width, h: trees.height };
+
+    progGround = link(g, FINE_GROUND_FS);
+    progFine = link(g, FINE_FS);
+    progDeck = link(g, FINE_DECK_FS);
+    ug = locs(progGround);
+    uf = locs(progFine);
+    ud = locs(progDeck);
+    const enc = FPANO.encoding;
+    for (const [p, u] of [[progGround, ug], [progFine, uf], [progDeck, ud]] as [WebGLProgram, Loc][]) {
+      g.useProgram(p);
+      g.uniform1i(u('uA'), 0);
+      g.uniform1i(u('uB'), 1);
+      g.uniform1i(u('uLine'), 2);
+      g.uniform1i(u('uNoise'), 3);
+      g.uniform1i(u('uTrees'), 6);
+      g.uniform1i(u('uForms'), 7);
+      g.uniform1i(u('uG0'), 8);
+      g.uniform1i(u('uG1'), 9);
+      g.uniform1i(u('uDeckTex'), 10);
+      g.uniform4f(u('uPano'), FPANO.bearing_from, FPANO.step_deg, FPANO.angle_to, FPANO.angle_step_deg);
+      g.uniform2f(u('uPanoSize'), FPANO.width, FPANO.height);
+      g.uniform3f(u('uCode'), FPANO.d_min_m, Math.log(FPANO.d_max_m / FPANO.d_min_m), (1 - enc.k_refraction) / (2 * enc.r_earth_m));
+      g.uniform1f(u('uEye'), VIEWPOINT.eye_m);
+      g.uniform1fv(u('uLight'), new Float32Array(EAST_HORIZON));
+      g.uniform1f(u('uSeed'), seed);
+    }
+    g.blendFunc(g.CONSTANT_ALPHA, g.ONE_MINUS_CONSTANT_ALPHA);
+    size();
+  }
+
+  /** what both fine programs are told of the view and of the hour */
+  function fineUniforms(u: Loc, v: RangeLayout, look: Look): void {
+    const g = gl!;
+    const k = canvas.width / cssW;
+    g.uniform2f(u('uRes'), canvas.width, canvas.height);
+    g.uniform4f(u('uView'), v.yaw, v.hfov, v.horizonY * k, v.pxPerDegY * k);
+    g.uniform4f(u('uBand'), band[0], band[1], LAND_TOP_DEG, floorOn ? 1 : 0);
+    g.uniform3fv(u('uSunDir'), look.sunDir);
+    g.uniform4f(u('uSun'), look.sunAz, look.sunAlt, look.sunRadius, look.discK);
+    g.uniform3fv(u('uSunCol'), look.sunCol);
+    g.uniform3fv(u('uAmbCol'), look.ambCol);
+    g.uniform1f(u('uEast'), look.east);
+    g.uniform3fv(u('uSkyTop'), look.skyTop);
+    g.uniform3fv(u('uSkyHor'), look.skyHor);
+    g.uniform1f(u('uTurb'), look.turb);
+    g.uniform3fv(u('uGlowCol'), look.glowCol);
+    g.uniform4fv(u('uGlow'), look.glow);
+    g.uniform3fv(u('uArchCol'), look.archCol);
+    g.uniform3fv(u('uArch'), look.arch);
+    g.uniform3fv(u('uBeltCol'), look.beltCol);
+    g.uniform3fv(u('uShadowCol'), look.shadowCol);
+    g.uniform4fv(u('uBelt'), look.belt);
+    g.uniform3fv(u('uHazeCol'), look.hazeCol);
+    g.uniform4fv(u('uHaze'), look.haze);
+    g.uniform1f(u('uRays'), look.rays);
+  }
+
+  /** the range, the floor's far edge and the trees at one instant, into a key's band */
+  function bakeKey(key: Key, ms: number, sig: string, v: RangeLayout, eye: { yaw: number; hfov: number; top: number }, slice = -1): void {
+    const g = gl!;
+    const w = canvas.width;
+    const h = band[1];
+    if (!key.tex || key.w !== w || key.h !== h) {
+      if (key.tex) g.deleteTexture(key.tex);
+      if (key.fbo) g.deleteFramebuffer(key.fbo);
+      key.tex = tex(8, g.NEAREST, g.CLAMP_TO_EDGE);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, w, h, 0, g.RGBA, g.UNSIGNED_BYTE, null);
+      key.fbo = g.createFramebuffer();
+      g.bindFramebuffer(g.FRAMEBUFFER, key.fbo);
+      g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, key.tex, 0);
+      key.w = w;
+      key.h = h;
+    }
+    const look = lookAt(ms, eye, opts.air);
+    g.bindFramebuffer(g.FRAMEBUFFER, key.fbo);
+    g.viewport(0, 0, w, h);
+    g.disable(g.BLEND);
+    g.useProgram(progGround);
+    fineUniforms(ug, v, look);
+    g.uniform3fv(ug('uLandLight'), look.landLight);
+    g.uniform3fv(ug('uTreeLight'), look.treeLight);
+    g.uniform3fv(ug('uFloor'), floorLin);
+    // the tree line: the atlas runs the canvas's width; its feet stand a little below the land's top (as the first path's)
+    g.uniform4f(ug('uTreesA'), (w * treeAtlas.h) / treeAtlas.w, 15 * (canvas.height / 1200), 1, 0.8);
+    if (slice >= 0) {
+      // one upright slice of the band (a key baked ahead of its time is not used until its last slice is in)
+      const x0 = Math.floor((w * slice) / KEY_SLICES);
+      const x1 = Math.floor((w * (slice + 1)) / KEY_SLICES);
+      g.enable(g.SCISSOR_TEST);
+      g.scissor(x0, 0, x1 - x0, h);
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+      g.disable(g.SCISSOR_TEST);
+    } else g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+    if (slice < 0 || slice === KEY_SLICES - 1) {
+      key.ms = ms;
+      key.sig = sig;
+      fineBakes++;
+    }
+    bakedThisDraw = true;
+  }
+
+  function drawFine(shot: Shot, look: Look, fade: number): void {
+    const g = gl!;
+    const v = view();
+    const k = canvas.width / cssW;
+    // the band of the canvas the range, the floor's edge and the trees stand in: from above the highest summit
+    // (and the tallest tree) to under the trees' feet
+    const ppd = v.pxPerDegY * k;
+    const hy = v.horizonY * k;
+    const landTop = hy - LAND_TOP_DEG * ppd;
+    const treeH = (canvas.width * treeAtlas.h) / treeAtlas.w;
+    const top = Math.min(canvas.height - 2, Math.max(0, Math.floor(Math.min(hy - fineTop * ppd, landTop - treeH) - 4)));
+    const bot = Math.min(canvas.height, Math.max(top + 2, Math.ceil(landTop + 15 * (canvas.height / 1200) + 0.12 * ppd + 4)));
+    band = [top, bot - top];
+    const sig = [canvas.width, canvas.height, top, bot, v.yaw, v.hfov, v.horizonY, v.pxPerDegY].join('|');
+    const eye = { yaw: v.yaw, hfov: v.hfov, top: v.horizonY / v.pxPerDegY };
+    let a: Key;
+    let b: Key;
+    let mix = 0;
+    if (fineRole === 'aux') {
+      if (keyAux.sig !== sig || Math.abs(keyAux.ms - shot.ms) > 1) bakeKey(keyAux, shot.ms, sig, v, eye);
+      a = b = keyAux;
+    } else {
+      // how far apart the two instants are: what the clock runs in KEY_MS (0: the scene is held, one instant does)
+      const step = fineRate * KEY_MS;
+      const ok1 = key1.sig === sig;
+      if (key0.sig !== sig || shot.ms < key0.ms - 1 || (ok1 ? shot.ms > key1.ms + Math.max(step, 1000) * 1.5 : Math.abs(shot.ms - key0.ms) > Math.max(1000, step * 1.5))) {
+        // a new instant (or a new view, or a new size): one whole bake now; the instant after it comes in slices
+        bakeKey(key0, shot.ms, sig, v, eye);
+        key1.sig = '';
+        pending = null;
+      } else if (step > 0) {
+        if (pending && pending.sig !== sig) pending = null;
+        if (ok1 && shot.ms >= key1.ms) {
+          // the clock has reached the later instant: it becomes the earlier one, and the one baked ahead the later
+          if (pending) while (pending.next < KEY_SLICES) bakeKey(key2, pending.ms, sig, v, eye, pending.next++);
+          const t = key0;
+          key0 = key1;
+          key1 = key2;
+          key2 = t;
+          key2.sig = '';
+          if (!pending) key1.sig = '';
+          pending = null;
+        }
+        // the next instant to bake ahead: the later key while there is none, then the one after it
+        if (!pending) pending = { ms: (key1.sig === sig ? key1.ms : Math.max(shot.ms, key0.ms)) + step, sig, next: 0 };
+        if (pending.next < KEY_SLICES) bakeKey(key2, pending.ms, sig, v, eye, pending.next++);
+        if (key1.sig !== sig && pending.next >= KEY_SLICES) {
+          // (after a new instant: the first one baked ahead is the later key at once)
+          const t = key1;
+          key1 = key2;
+          key2 = t;
+          key2.sig = '';
+          pending = null;
+        }
+      }
+      a = key0;
+      b = key1.sig === sig ? key1 : key0;
+      mix = b === key1 ? clamp01((shot.ms - key0.ms) / Math.max(1, key1.ms - key0.ms)) : 0;
+      fineMix = mix;
+    }
+    // what is soft in the sky (the middle deck, the shafts at sundown), when there is any: at a quarter of the
+    // canvas's resolution, from the top to the horizon
+    const dw = Math.ceil(canvas.width / DECK_DIV);
+    const dh = Math.max(1, Math.ceil(Math.min(canvas.height, hy + 0.35 * ppd) / DECK_DIV));
+    const soft = look.cloud[1] > 0.004 || look.rays > 0.001;
+    if (soft || !deck.tex) {
+      if (!deck.tex || deck.w !== dw || deck.h !== dh) {
+        if (deck.tex) g.deleteTexture(deck.tex);
+        if (deck.fbo) g.deleteFramebuffer(deck.fbo);
+        deck.tex = tex(10, g.LINEAR, g.CLAMP_TO_EDGE);
+        g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, dw, dh, 0, g.RGBA, g.UNSIGNED_BYTE, null);
+        deck.fbo = g.createFramebuffer();
+        g.bindFramebuffer(g.FRAMEBUFFER, deck.fbo);
+        g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, deck.tex, 0);
+        deck.w = dw;
+        deck.h = dh;
+      }
+      g.bindFramebuffer(g.FRAMEBUFFER, deck.fbo);
+      g.viewport(0, 0, dw, dh);
+      g.disable(g.BLEND);
+      g.useProgram(progDeck);
+      fineUniforms(ud, v, look);
+      g.uniform4fv(ud('uCloud'), look.cloud);
+      g.uniform2fv(ud('uWind'), look.wind);
+      g.uniform2fv(ud('uWindDir'), look.windDir);
+      g.uniform3f(ud('uDeck'), DECK_DIV, dh, dw);
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    }
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+    g.viewport(0, 0, canvas.width, canvas.height);
+    g.useProgram(progFine);
+    fineUniforms(uf, v, look);
+    g.uniform3f(uf('uDeck'), DECK_DIV, dh, dw);
+    g.activeTexture(g.TEXTURE10);
+    g.bindTexture(g.TEXTURE_2D, deck.tex);
+    g.uniform4fv(uf('uCloud'), look.cloud);
+    g.uniform2fv(uf('uWind'), look.wind);
+    g.uniform2fv(uf('uWindDir'), look.windDir);
+    g.uniform3fv(uf('uCloudLit'), look.cloudLit);
+    g.uniform3fv(uf('uCloudDark'), look.cloudDark);
+    g.uniform3fv(uf('uCloudRim'), look.cloudRim);
+    g.activeTexture(g.TEXTURE8);
+    g.bindTexture(g.TEXTURE_2D, a.tex);
+    g.activeTexture(g.TEXTURE9);
+    g.bindTexture(g.TEXTURE_2D, b.tex);
+    g.uniform1f(uf('uMix'), mix);
+    if (fade < 1) {
+      g.enable(g.BLEND);
+      g.blendColor(0, 0, 0, fade);
+    } else g.disable(g.BLEND);
+    g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    draws++;
+    if (!shown) {
+      shown = true;
+      void getComputedStyle(canvas).opacity;
+      canvas.style.opacity = '1';
+    }
+  }
+
   function drawInner(shot: Shot, look: Look, fade: number): void {
     const g = gl!;
     const v = view();
@@ -1405,7 +1819,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
 
   /** One frame. Returns whether another is wanted. */
   function frame(now: number): boolean {
-    if (!gl || !prog) return false;
+    if (!gl || !(fine ? progFine : prog)) return false;
     const vw = view();
     const eye = { yaw: vw.yaw, hfov: vw.hfov, top: vw.horizonY / vw.pxPerDegY };
     const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
@@ -1416,6 +1830,8 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     let a: Shot;
     let b: { shot: Shot; k: number } | null = null;
     let playing = false;
+    // (the fine path: how fast the scene's clock runs, scene ms per ms)
+    let rate = 0;
     if (lapse && !Number.isFinite(pinT)) {
       const L = LAPSES[lapse];
       const pin = pinLapse && pinLapse[1] === lapse ? clamp01(Number(pinLapse[2])) : null;
@@ -1441,6 +1857,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
           instant = kf > 0.5 ? L.from : L.to;
         }
         playing = true;
+        rate = clock <= L.seconds ? (L.to - L.from) / (L.seconds * 1000) : 0;
       }
     } else if (run && !Number.isFinite(pinT)) {
       // the clock on its way to an instant: eased at both ends, so the cloud neither starts nor stops with a jerk
@@ -1450,16 +1867,22 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
         instant = run.to;
         run = null;
         dirty = true;
-      } else playing = true;
+      } else {
+        playing = true;
+        rate = (run.to - run.from) / run.ms;
+      }
       a = { ms: instant, up: NO_UP };
     } else {
-      // a held instant may run on slowly by itself (opts.drift): the scene's own clock
-      if (opts.drift && !still && !Number.isFinite(pinT) && dt > 0) {
+      // a held instant may run on slowly by itself (opts.drift): the scene's own clock. (It runs from the first
+      // frame: a frame that follows a rest has no interval of its own, and still asks for the next.)
+      if (opts.drift && !still && !Number.isFinite(pinT)) {
         instant += dt * opts.drift * 1000;
         playing = true;
+        rate = opts.drift;
       }
       a = { ms: instant, up: NO_UP };
     }
+    fineRate = rate;
 
     const look = lookAt(a.ms, eye, opts.air);
     const moving = step(now, look);
@@ -1468,7 +1891,9 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     if (from) {
       const kf = still ? 1 : clamp01((now - fadeStart) / SWITCH_MS);
       if (kf < 1) {
+        fineRole = 'aux';
         draw(from, lookAt(from.ms, eye, opts.air), 1);
+        fineRole = 'main';
         draw(a, look, kf * kf * (3 - 2 * kf));
         if (kf > 0.5) announce(look);
         last = a;
@@ -1482,7 +1907,9 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     draw(a, look, 1);
     if (b) {
       const first = lookAt(b.shot.ms, eye, opts.air);
+      fineRole = 'aux';
       draw(b.shot, first, b.k);
+      fineRole = 'main';
       announce(b.k > 0.5 ? first : look);
     } else announce(look);
     last = b && b.k > 0.5 ? b.shot : a;
@@ -1847,7 +2274,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       const p = pullOn ? groundPoint(x, y, target ?? document.elementFromPoint(x, y)) : null;
       return !!p && !(finderOn && onSummit(p[0], p[1]));
     },
-    stats: () => ({ draws, clock, instant, pulls: pulls.length, pulled, lapse, land: landName, inkLand: landInkCss, landL: Math.round(landL * 1000) / 1000, running: !!run, calm: calmN, rects: calm.map((c) => (c.want > 0 || c.k > 0 ? c.rect : null)), inkSky: lastSky.css, skyL: lastSkyL, sunAlt: lastSunAlt, gpuMs }),
+    stats: () => ({ draws, clock, instant, pulls: pulls.length, pulled, lapse, land: landName, inkLand: landInkCss, landL: Math.round(landL * 1000) / 1000, running: !!run, calm: calmN, rects: calm.map((c) => (c.want > 0 || c.k > 0 ? c.rect : null)), inkSky: lastSky.css, skyL: lastSkyL, sunAlt: lastSunAlt, gpuMs, ...(fine ? { fine: { bakes: fineBakes, frameMs: gpuMs, bakeFrameMs, band, keys: [key0.ms, key1.sig ? key1.ms : NaN] as [number, number], mix: fineMix, canvas: [canvas.width, canvas.height] as [number, number], initMs: fineInitMs } } : {}) }),
     destroy() {
       destroyed = true;
       if (raf) cancelAnimationFrame(raf);
