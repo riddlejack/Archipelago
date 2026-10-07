@@ -17,6 +17,7 @@ import WyomingFire from '../../lab/_WyomingFire.astro';
 import WyomingRangePen from '../../lab/_WyomingRangePen.astro';
 import Rail from './_Rail.astro';
 import { DAY_GROUND, SLOTS, TITLE, roomPhotos, roomTrips, wyomingRoom } from './_room';
+import { weatherAt } from './_records';
 
 const room = wyomingRoom();
 const photos = roomPhotos();
@@ -34,6 +35,14 @@ const times = Object.fromEntries(
     const t = Date.parse(p.time.corrected_utc);
     if (!Number.isFinite(t)) throw new Error(`wyoming: ${p.id} has no corrected time`);
     return [p.id, t];
+  }),
+);
+// each photograph's hour in the wind record (local time, ERA5 at the ranch gate), for the sage flat's wind (_sage.ts)
+const hours = Object.fromEntries(
+  Object.entries(times).flatMap(([id, ms]) => {
+    const local = new Date(ms - 6 * 3600e3).toISOString().slice(0, 16);
+    const h = weatherAt(local);
+    return h ? [[id, { hour: local.slice(0, 13), from: h.windDir, kph: h.windKph, low: h.cloudLow, mid: h.cloudMid, high: h.cloudHigh }]] : [];
   }),
 );
 ---
@@ -61,6 +70,7 @@ const times = Object.fromEntries(
       <Rail slot="instrument" />
     </Room>
     <script type="application/json" is:inline data-wy-times set:html={JSON.stringify(times)} />
+    <script type="application/json" is:inline data-wy-hours set:html={JSON.stringify(hours)} />
     <script>
       import { mountWyoming } from './_page';
       import { mount as mountRangePen } from '../../lab/_wyoming-range-pen';
@@ -165,6 +175,16 @@ const times = Object.fromEntries(
   /* the strip's sentence runs the strip's width */
   .room[data-room='wyoming'] .wy-range .pen__caption {
     max-width: none;
+  }
+  /* Over the sage flat (_sage.ts sets data-sage while it is under the rail) the rail's secondary words and the caption's
+     title take deeper inks, so they keep 4.5:1 on the flat's earth and the brush thinned under them. */
+  .room[data-room='wyoming'][data-sage='on'] .rail {
+    --ink-muted: oklch(0.33 0.026 100);
+    --accent: oklch(0.36 0.07 104);
+  }
+  /* (and the sun path's small words, drawn a little under the ink elsewhere, at the full ink) */
+  .room[data-room='wyoming'][data-sage='on'] .wy-rail__day {
+    --wy-up: 1;
   }
   /* The caterpillar's strip, on the column's edges under the caterpillar photograph (the module gives it its height). */
   .room[data-room='wyoming'] .wy-catstrip {

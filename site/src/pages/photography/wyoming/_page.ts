@@ -7,6 +7,7 @@
 // Debug: ?day=0 leaves the sun path out; ?cat=0 leaves the caterpillar out (and the caterpillar's own, see its module).
 import { createCaterpillar } from '../../lab/_wyoming-caterpillar';
 import { mountGroundField } from './_ground-field';
+import { mountSage, type SageHour } from './_sage';
 
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
 const SETTLE_MS = 450;
@@ -14,6 +15,12 @@ const SETTLE_MS = 450;
 export function mountWyoming(): void {
   const q = new URLSearchParams(location.search);
   mountGroundField('wyoming');
+  const roomEl = document.querySelector<HTMLElement>('.room[data-room="wyoming"]');
+  // the sage flat under the opener and the ride (_sage.ts), after the field so it lies over it
+  if (roomEl) {
+    const hours = JSON.parse(document.querySelector('[data-wy-hours]')?.textContent ?? '{}') as Record<string, SageHour>;
+    requestAnimationFrame(() => mountSage({ room: roomEl, hours, endSel: 'section#water' }));
+  }
 
   const cat = document.querySelector<HTMLElement>('[data-slot="caterpillar"]');
   if (cat && q.get('cat') !== '0') createCaterpillar(cat, { title: false });
