@@ -43,7 +43,7 @@
 
 import { governor } from '../../../components/room/governor';
 import { lite } from './_titles';
-import { DETAIL_FS, LIGHT_FS, MAX_LEDGES, MAX_LIGHTS, MAX_PHOTOS, QUAD_VS, STONE_FS } from './_candles-ground-glsl';
+import { AIR_FS, DETAIL_FS, LIGHT_FS, MAX_LEDGES, MAX_LIGHTS, MAX_PHOTOS, QUAD_VS, STONE_FS } from './_candles-ground-glsl';
 import { LEDGE_H, LEDGE_OUT, ledgesBetween } from './_candles-wall';
 import type { FloatHandle } from './_candles-lights';
 import type { CandlesHandle } from './_candles';
@@ -76,6 +76,19 @@ export interface GroundOptions {
   fade: () => { from: number; to: number };
   /** told where the coping closes the nave's picture (document px), whenever it moves */
   onCoping?: (y: number) => void;
+  /** the landing: the opener photograph's frame and id; its colours are the ground of the first screen */
+  opener?: { frame: HTMLElement; id: string } | null;
+  /** the passage from those colours into the stone (document px): it begins to show at t0, the candles have it at t1 */
+  passage?: () => { t0: number; t1: number };
+  /** the daylight grounds laid over the room's own stone (document px: in from `from` to `full`, out from `end` to `to`) */
+  overlays?: () => Overlay[];
+}
+export interface Overlay {
+  mode: 1 | 2; // 1 the Wall's plaza air, 2 St Peter's Square's colonnade shadows
+  from: number;
+  full: number;
+  end: number;
+  to: number;
 }
 export interface GroundHandle {
   relayout(): void;
@@ -85,6 +98,32 @@ export interface GroundHandle {
 }
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+
+/**
+ * The sun over St Peter's Square on Palm Sunday, 13 April 2025, from the first of Jack's frames to the last of that
+ * morning (07:12 to 10:01 UTC; _sun.ts at the obelisk, 41.9022 N 12.4573 E): azimuth and altitude, degrees, by UTC
+ * hour. Replayed over REPLAY_S seconds, again and again; at the seam the shadows go soft into the cloud and come back,
+ * so nothing jumps.
+ */
+const PALM_SUN: [number, number, number][] = [[7.2, 104, 29], [7.5, 107.7, 31.7], [8, 114, 37], [9, 129.3, 46.5], [10, 149.5, 53.8], [10.03, 150, 54]];
+const REPLAY_S = 150;
+/** A column of the colonnade, 16 m to the capital (Wikipedia, "St. Peter's Square"), at the paving's scale (_palms-ground.ts PX_PER_M, 280). */
+const COLUMN_PX = 16 * 280;
+export function palmSun(t: number): { dx: number; dy: number; len: number; strength: number; utc: number } {
+  const ph = (((t / REPLAY_S) % 1) + 1) % 1;
+  const h = PALM_SUN[0][0] + ph * (PALM_SUN[PALM_SUN.length - 1][0] - PALM_SUN[0][0]);
+  let i = 0;
+  while (i < PALM_SUN.length - 2 && h > PALM_SUN[i + 1][0]) i++;
+  const [h0, a0, e0] = PALM_SUN[i];
+  const [h1, a1, e1] = PALM_SUN[i + 1];
+  const f = clamp01((h - h0) / (h1 - h0));
+  const az = ((a0 + (a1 - a0) * f) * Math.PI) / 180;
+  const alt = ((e0 + (e1 - e0) * f) * Math.PI) / 180;
+  // the page as the square seen from above with south at its top: a shadow, pointing away from the sun, runs
+  // (sin A, -cos A) across and down the page
+  const strength = 0.27 * (1 - Math.max(1 - Math.min(1, ph / 0.06), Math.min(1, Math.max(0, (ph - 0.9) / 0.1))));
+  return { dx: Math.sin(az), dy: -Math.cos(az), len: COLUMN_PX / Math.tan(alt), strength, utc: h };
+}
 const smooth = (a: number, b: number, x: number) => {
   const t = clamp01((x - a) / (b - a));
   return t * t * (3 - 2 * t);
@@ -154,11 +193,12 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
   if (!gl) return none;
   const floatOk = !!gl.getExtension('EXT_color_buffer_float');
   gl.getExtension('OES_texture_float_linear');
-  let detailP: ReturnType<typeof program>, lightP: ReturnType<typeof program>, stoneP: ReturnType<typeof program>;
+  let detailP: ReturnType<typeof program>, lightP: ReturnType<typeof program>, stoneP: ReturnType<typeof program>, airP: ReturnType<typeof program>;
   try {
     detailP = program(gl, QUAD_VS, DETAIL_FS);
     lightP = program(gl, QUAD_VS, LIGHT_FS);
     stoneP = program(gl, QUAD_VS, STONE_FS);
+    airP = program(gl, QUAD_VS, AIR_FS);
   } catch (err) {
     console.error(err);
     return none;
@@ -199,6 +239,30 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     gl.deleteFramebuffer(fb);
     gl.bindTexture(gl.TEXTURE_2D, detail);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  }
+  // the landing's colours: the opener photograph's smallest rendition, blurred, as a small texture (black until it comes)
+  const fieldTex = gl.createTexture()!;
+  gl.bindTexture(gl.TEXTURE_2D, fieldTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  if (o.opener) {
+    fetch(`/photos/${o.opener.id}/480.webp`)
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+      .then((b) => createImageBitmap(b, { resizeWidth: 96, resizeHeight: 52, resizeQuality: 'medium' }))
+      .then((bm) => {
+        const c = document.createElement('canvas');
+        c.width = 48;
+        c.height = 26;
+        const g = c.getContext('2d')!;
+        g.filter = 'blur(1.2px)';
+        // (drawn larger than the canvas so the blur does not darken the edges)
+        g.drawImage(bm, -6, -4, 60, 34);
+        bm.close();
+        gl!.bindTexture(gl!.TEXTURE_2D, fieldTex);
+        gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA8, gl!.RGBA, gl!.UNSIGNED_BYTE, c);
+        request();
+      })
+      .catch((err) => console.error('holy cities: the landing colours did not load', err));
   }
   let light0: WebGLTexture | null = null;
   let light1: WebGLTexture | null = null;
@@ -285,11 +349,15 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       })
       .catch(() => darkEdge.set(el, 0)); // (an image from elsewhere cannot be read: treat its edge as light)
   };
+  let openerBox = { left: 0, top: 0, width: 1, height: 1 };
   function readFrames() {
     const y = window.scrollY;
+    if (o.opener) {
+      const r = o.opener.frame.getBoundingClientRect();
+      openerBox = { left: r.left, top: r.top + y, width: Math.max(1, r.width), height: Math.max(1, r.height) };
+    }
     frames = o.photos().map((el) => {
       const r = el.getBoundingClientRect();
-      if (!darkEdge.has(el)) sampleEdge(el);
       return { el, top: r.top + y - 60, bottom: r.bottom + y + 60 };
     });
   }
@@ -320,7 +388,9 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     const sy = window.scrollY;
     const fade = o.fade();
     const bandTop = sy - MARGIN * vh;
-    visible = !document.hidden && sy < fade.to && bandTop + BH > 0;
+    const ovs = (o.overlays?.() ?? []).filter((v) => bandTop < v.to && bandTop + BH > v.from);
+    const inJer = bandTop < fade.to;
+    visible = !document.hidden && bandTop + BH > 0 && (inJer || ovs.length > 0);
     if (!visible) {
       canvas.style.visibility = 'hidden';
       return;
@@ -386,7 +456,9 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       uLs.set([l.sway, l.seed, l.lamp, l.power], i * 4);
     }
     // the ledges round the band, and the coping
-    const lg = ledgesBetween(bandTop - 1100, bandTop + BH + 1100).filter((y) => !(o.nave?.geometry && y > mask[0] - 60 && y < coping + 80));
+    // (no ledge in the passage out of the landing's colours: one there read as an edge across the window)
+    const passFloor = o.passage ? o.passage().t0 + 0.42 * window.innerHeight : -1e9;
+    const lg = ledgesBetween(bandTop - 1100, bandTop + BH + 1100).filter((y) => y > passFloor && !(o.nave?.geometry && y > mask[0] - 60 && y < coping + 80));
     if (coping > -1e8) lg.push(coping);
     lg.sort((a, b) => Math.abs(a - (bandTop + BH / 2)) - Math.abs(b - (bandTop + BH / 2)));
     const nl = Math.min(MAX_LEDGES, lg.length);
@@ -399,6 +471,7 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       const r = f.el.getBoundingClientRect();
       const top = r.top + sy - bandTop;
       uP.set([(r.left + r.right) / 2, top + r.height / 2, r.width / 2, r.height / 2], np * 4);
+      if (!darkEdge.has(f.el)) sampleEdge(f.el);
       uPk[np] = darkEdge.get(f.el) ?? 0;
       np++;
       const vis = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0)) * Math.max(0, Math.min(r.right, W) - Math.max(r.left, 0));
@@ -406,6 +479,13 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     }
     const gain = 1 - (1 - GAIN_UNDER_PHOTOS) * smooth(0.15, 0.6, share);
 
+    gl!.bindVertexArray(vao);
+    if (!inJer) {
+      gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
+      gl!.viewport(0, 0, canvas.width, canvas.height);
+      gl!.clearColor(0, 0, 0, 0);
+      gl!.clear(gl!.COLOR_BUFFER_BIT);
+    } else {
     // ---- pass 1: the light, at half resolution
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, lightFb);
     gl!.viewport(0, 0, lw, lh);
@@ -457,7 +537,40 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     gl!.uniform3fv(stoneP.u.uAlbedo, ALBEDO);
     gl!.uniform3fv(stoneP.u.uSmokeC, SMOKE_C);
     gl!.uniform1f(stoneP.u.uExpo, 1.0);
+    gl!.activeTexture(gl!.TEXTURE3);
+    gl!.bindTexture(gl!.TEXTURE_2D, fieldTex);
+    gl!.uniform1i(stoneP.u.uField, 3);
+    if (o.opener && o.passage) {
+      const pa = o.passage();
+      gl!.uniform4f(stoneP.u.uPhoto, openerBox.left, openerBox.top, openerBox.width, openerBox.height);
+      gl!.uniform4f(stoneP.u.uPass, pa.t0, pa.t1, 1, 0);
+    } else gl!.uniform4f(stoneP.u.uPass, 0, 0, 0, 0);
     gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
+    }
+    // ---- the daylight grounds' air and light, each in its own stretch of the band
+    if (ovs.length) {
+      gl!.useProgram(airP.p);
+      gl!.uniform2f(airP.u.uSize, W, BH);
+      gl!.uniform2f(airP.u.uBand, bandTop, t);
+      gl!.uniform1f(airP.u.uPx, px);
+      gl!.uniform4fv(airP.u.uP, uP);
+      gl!.uniform1i(airP.u.uNP, np);
+      gl!.uniform1f(airP.u.uGain, gain);
+      const sun = palmSun(t);
+      gl!.uniform4f(airP.u.uSun, sun.dx, sun.dy, sun.len, sun.strength);
+      gl!.enable(gl!.SCISSOR_TEST);
+      for (const v of ovs) {
+        const y0 = Math.max(0, v.from - bandTop);
+        const y1 = Math.min(BH, v.to - bandTop);
+        if (y1 <= y0) continue;
+        gl!.scissor(0, Math.floor((BH - y1) * px), canvas.width, Math.ceil((y1 - y0) * px) + 1);
+        gl!.uniform1i(airP.u.uMode, v.mode);
+        gl!.uniform4f(airP.u.uRange, v.from, v.full, v.end, v.to);
+        gl!.uniform4f(airP.u.uCols, 120, v.from - 500, 1000, 460);
+        gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
+      }
+      gl!.disable(gl!.SCISSOR_TEST);
+    }
     gl!.bindVertexArray(null);
     drawn = { lights: n, photos: np, ms: performance.now() - started, gain };
   }

@@ -288,7 +288,8 @@ const dev = import.meta.env.DEV;
   /* The candles' title (Jack, October 5, 2026: level with the rail's Holy Cities title, and not covering the room): the
      heading at the rail title's size and height (Room.astro: 44px/1, 36px down), pinned there while the scene is behind
      it, the date and the click line small under it; straight on the scene, nothing behind it. It comes in with the
-     picture's top (15vh into the track, LEAD_SCREENS, so the room's first frame is the opener alone); _candles.ts shows
+     picture's top (65vh into the track, LEAD_SCREENS: the first screen is the opener on its own colours, then the
+     passage into the stone, _candles-ground.ts); _candles.ts shows
      it while the vault's dark is under it and puts it away on a click in the scene. */
   .room[data-room='holy-cities'] .hc-passage--lights {
     position: relative;
@@ -299,7 +300,7 @@ const dev = import.meta.env.DEV;
     z-index: 3;
     width: max-content;
     max-width: calc(100% - 48px);
-    margin: calc(15vh + 36px) 24px 0;
+    margin: calc(65vh + 36px) 24px 0;
   }
   .room[data-room='holy-cities'] .hc-title--candles .hc-title__heading {
     margin: 0 0 10px;
@@ -316,7 +317,7 @@ const dev = import.meta.env.DEV;
   @media (max-width: 959px) {
     .room[data-room='holy-cities'] .hc-passage--lights > .hc-title--candles {
       top: 6vh;
-      margin: 21vh 16px 0;
+      margin: 71vh 16px 0;
     }
     .room[data-room='holy-cities'] .hc-title--candles .hc-title__heading {
       font-size: 32px;

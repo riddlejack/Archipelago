@@ -195,7 +195,41 @@ uniform vec3 uAlbedo;
 uniform vec3 uSmokeC;
 uniform float uSmoke;
 uniform float uExpo;
+uniform sampler2D uField; // the opener photograph, blurred (sRGB)
+uniform vec4 uPhoto;      // its box, document px: left, top, width, height
+uniform vec4 uPass;       // the passage, document px: where the stone begins to show, where the candles have it, on (1/0)
 ${LIGHTS_DECL}
+
+// The landing's ground: the opener photograph's own colours where they meet its edges, carried out past them at the
+// heights they occur (a little of the inside mixed in, for the dome's blues), darkened so the photograph stays the
+// brightest thing, and breathing very slowly. sRGB.
+vec3 fieldAt(vec2 q, float t) {
+  vec2 uv = (q - uPhoto.xy) / uPhoto.zw;
+  vec2 uvc = clamp(uv, 0.0, 1.0);
+  float dpx = length((uv - uvc) * uPhoto.zw);
+  vec2 drift = (vec2(vnoise(vec2(t * 0.025, q.y * 0.0015), 0.0), vnoise(vec2(q.x * 0.0015, t * 0.025) + 7.0, 0.0)) - 0.5) * 0.07;
+  // (outside the photograph, the colour a little way in from its nearest edge: the dome's gold and its teal, not the
+  // grey average of its rim)
+  vec2 uvIn = clamp(mix(uvc, vec2(0.5), 0.22) + drift, 0.0, 1.0);
+  // (spread along the edge the farther it is carried from it, so it does not run out in streaks)
+  float sp = min(0.22, dpx / 2600.0);
+  vec2 ax = abs(uv.y - uvc.y) > abs(uv.x - uvc.x) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+  vec3 rim = vec3(0.0);
+  vec3 inner = vec3(0.0);
+  for (int k = -2; k <= 2; k++) {
+    vec2 o2 = ax * sp * float(k) * 0.5;
+    rim += texture(uField, clamp(uvc + drift * 0.5 + o2, 0.0, 1.0)).rgb;
+    inner += texture(uField, clamp(uvIn + o2, 0.0, 1.0)).rgb;
+  }
+  vec3 col = mix(rim, inner, 0.6) / 5.0;
+  float l = dot(col, vec3(0.299, 0.587, 0.114));
+  col = clamp(mix(vec3(l), col, 1.9), 0.0, 1.0);
+  float breathe = 1.0 + 0.06 * sin(t * 0.32 + q.x * 0.0021 + q.y * 0.0013) * sin(t * 0.21 + q.y * 0.0009);
+  return col * (0.39 * exp(-dpx / 1300.0) + 0.09) * breathe;
+}
+vec3 toLinear(vec3 c) {
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+}
 
 // the courses between two ledges (document px: a = the one above's foot, b = the one below's top): the block's
 // edge distance and ids. Course k runs from B(k) to B(k + 1); the inner boundaries are jittered by up to 15%.
@@ -291,6 +325,22 @@ void main() {
   vec4 l0 = texture(uLight0, vUv);
   vec4 l1 = texture(uLight1, vUv);
   vec3 E = l0.rgb * 4.0;
+  // the passage from the landing's colour into the church: the stone comes up out of the colour, lit by it (the dome's
+  // light raking the stone), then the colour's light gives way to the candles'
+  float s1 = 1.0;
+  vec3 field = vec3(0.0);
+  if (uPass.z > 0.0 && docY < uPass.y) {
+    float D = uPass.y - uPass.x;
+    s1 = smoothstep(uPass.x, uPass.x + 0.85 * D, docY);
+    float s2 = smoothstep(uPass.x + 0.3 * D, uPass.y + 0.15 * D, docY);
+    field = fieldAt(q, uBand.y);
+    if (s1 <= 0.0) {
+      vec3 f = field + (hash12(gl_FragCoord.xy + fract(uBand.y) * 91.0) - 0.5) / 255.0;
+      o = vec4(f * band, band);
+      return;
+    }
+    E += toLinear(field) * 2.6 * (1.0 - s2);
+  }
   vec3 dir = l1.rgb * 2.0 - 1.0;
   vec4 info;
   vec4 tmp;
@@ -347,5 +397,121 @@ void main() {
   c = toSrgb(c);
   c += (hash12(gl_FragCoord.xy + fract(uBand.y) * 91.0) - 0.5) / 255.0;
   c = max(c, 0.0) * keep;
+  c = mix(field, c, s1);
   o = vec4(c * band, band);
+}`;
+
+/**
+ * The daylight grounds' air and light, laid over the stone the room already draws there (premultiplied: rgb is light
+ * added, alpha is how much of what is under it is taken away, so it can both lighten and shade):
+ *   mode 1, the Western Wall and the Old City: the plaza's air at midday, the sun just coming round onto the Wall's face
+ *     from the south: dust in the air lit by it (motes that drift on the air and glint as they turn), a faint luminous
+ *     haze, and the light on the stone breathing as thin cloud passes the sun.
+ *   mode 2, St Peter's Square (Palm Sunday and the dome): the colonnade's columns' shadows on the paving, from bases
+ *     out of sight above, along the sun of that morning replayed; soft and faint, because the record has the morning
+ *     overcast; firmer where the cloud thins; the lit paving a little warmer.
+ * Quiet under the photographs (their occlusion and the room's gain), anchored to the page, on its own clock.
+ */
+export const AIR_FS = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+${NOISE}
+uniform vec2 uSize;
+uniform vec2 uBand;     // the band's top (document px), the time (s)
+uniform float uPx;
+uniform int uMode;
+uniform vec4 uRange;    // document px: in from x to y, out from z to w
+uniform vec4 uSun;      // mode 2: the shadows' direction on the page (x, y), their length (px), their strength
+uniform vec4 uCols;     // mode 2: the first column's base (x, document y), the spacing (px), a column's shadow width (px)
+uniform vec4 uP[${MAX_PHOTOS}];
+uniform int uNP;
+uniform float uGain;
+float sdBox(vec2 p, vec2 b) {
+  vec2 d = abs(p) - b;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+// one layer of motes: cells of size c drifting with v; a mote in some cells, glinting
+float motes(vec2 q, float t, float c, vec2 v, float r, float seed) {
+  vec2 pq = q - v * t;
+  vec2 cell = floor(pq / c);
+  float sum = 0.0;
+  for (int j = -1; j <= 1; j++)
+    for (int i = -1; i <= 1; i++) {
+      vec2 cc = cell + vec2(float(i), float(j));
+      float h = hash12(cc + seed);
+      if (h > 0.3) continue;
+      vec2 at = (cc + vec2(hash12(cc + seed + 3.1), hash12(cc + seed + 7.7))) * c;
+      at += vec2(sin(t * (0.3 + h) + h * 40.0), cos(t * (0.25 + h * 0.7) + h * 17.0)) * c * 0.18;
+      vec2 d = pq - at;
+      float glint = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(t * (1.2 + 3.0 * hash12(cc + 1.3)) + h * 60.0), 6.0);
+      sum += exp(-dot(d, d) / (r * r)) * glint * (0.5 + h * 1.6);
+    }
+  return sum;
+}
+void main() {
+  vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uSize;
+  float docY = p.y + uBand.x;
+  vec2 q = vec2(p.x, docY);
+  float t = uBand.y;
+  float k = smoothstep(uRange.x, uRange.y, docY) * (1.0 - smoothstep(uRange.z, uRange.w, docY));
+  if (k <= 0.0) { o = vec4(0.0); return; }
+  float occ = 1.0;
+  for (int j = 0; j < ${MAX_PHOTOS}; j++) {
+    if (j >= uNP) break;
+    occ *= 1.0 - 0.6 * exp(-max(sdBox(p - uP[j].xy, uP[j].zw), 0.0) / 60.0);
+  }
+  k *= mix(0.55, 1.0, uGain) * occ;
+  vec3 add = vec3(0.0);
+  float take = 0.0;
+  if (uMode == 1) {
+    // thin cloud passing the sun: the light on the stone breathes in slow patches drifting east
+    float cl = fbm4(q * 0.0012 + vec2(-t * 0.03, t * 0.006));
+    float shade = smoothstep(0.4, 0.68, cl);
+    take = 0.16 * shade;
+    // and where it has passed, the sun warm on the stone
+    add += vec3(0.05, 0.035, 0.012) * (1.0 - smoothstep(0.25, 0.5, cl));
+    // the air: a faint haze, lit where the cloud is thin
+    float hz = fbm4(q * vec2(0.0024, 0.004) + vec2(-t * 0.03, t * 0.01) + 3.0);
+    add += vec3(1.0, 0.95, 0.86) * 0.035 * smoothstep(0.35, 0.8, hz) * (1.0 - 0.7 * shade);
+    // dust: two layers, the nearer larger and quicker, glinting in the sun
+    float px = 1.0 / max(uPx, 0.5);
+    float m = motes(q, t, 46.0, vec2(-12.0, 3.0), 1.6 * px + 0.6, 0.0) + 0.6 * motes(q, t, 30.0, vec2(-7.0, 2.0), 1.1 * px + 0.45, 11.0);
+    add += vec3(1.0, 0.95, 0.84) * 0.9 * m * (1.0 - 0.6 * shade);
+    // a mote against the pale stone shows by its shadow side too: a faint dark fleck under the glint
+    take += 0.12 * motes(q + vec2(0.0, -1.6 * px), t, 46.0, vec2(-12.0, 3.0), 1.6 * px + 0.6, 0.0);
+  } else {
+    // the colonnade's columns, four deep: rows of bases ROW px apart down the page, each column casting a soft band
+    // along the sun's shadow direction, as long as its height allows; the deepest shade wins
+    vec2 d = uSun.xy;
+    float S = uCols.z;
+    float w = uCols.w * 0.5;
+    float ROW = 2600.0;
+    float sh0 = 0.0;
+    float r0 = floor((docY - uCols.y) / ROW);
+    for (int kk = 0; kk < 3; kk++) {
+      float rowY = uCols.y + (r0 - float(kk)) * ROW;
+      vec2 rel = q - vec2(uCols.x + float(kk) * 0.37 * S, rowY);
+      float back = rel.y / max(d.y, 0.05);   // how far back along the shadow to the row of bases
+      if (back < 0.0) continue;
+      float xb = rel.x - d.x * back;
+      float fi = fract(xb / S + 0.5) - 0.5;
+      float across = abs(fi * S) * max(d.y, 0.05);
+      float pen = 150.0 + 0.035 * back;
+      float inBand = 1.0 - smoothstep(w - pen, w + pen, across);
+      float len = 1.0 - smoothstep(uSun.z * 0.8, uSun.z * 1.05, back);
+      sh0 = max(sh0, inBand * len);
+    }
+    float inBand = sh0;
+    float len = 1.0;
+    // the cloud: thicker and thinner on its own clock and drifting with that morning's wind
+    float thin = smoothstep(0.35, 0.75, fbm4(q * 0.0007 + vec2(t * 0.01, -t * 0.006)));
+    float sh = inBand * len * uSun.w * (0.45 + 0.9 * thin);
+    take = sh;
+    add += vec3(0.035, 0.022, 0.006) * thin * (1.0 - inBand * len);
+  }
+  take *= k;
+  add *= k;
+  add += (hash12(gl_FragCoord.xy + fract(t) * 91.0) - 0.5) / 255.0 * k;
+  o = vec4(max(add, 0.0), clamp(take, 0.0, 1.0));
 }`;

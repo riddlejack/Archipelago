@@ -77,10 +77,10 @@ import { ledgesBetween } from './_candles-wall';
 export const CANDLE_CLICK = true;
 /** The opening's track, in screens (the room sizes the `lights` slot with it): LEAD_SCREENS of black, the picture, a
  *  window high, then half a screen of black to the candles photograph. */
-export const PASSAGE_SCREENS = 1.65;
+export const PASSAGE_SCREENS = 2.15;
 /** Where the opening's picture starts in its track, in screens: low enough that the room's first frame (the opener
  *  photograph and its caption) shows nothing of the scene or its title (Jack found it busy, October 5, 2026). */
-export const LEAD_SCREENS = 0.15;
+export const LEAD_SCREENS = 0.65;
 /** The ending's picture, in screens. */
 export const ENDING_SCREENS = 0.85;
 const RENDER_PX = 2.5e6;
@@ -382,6 +382,15 @@ export function candleGround(ctx: LightContext): LightHandle {
     return r.width > 0 && r.height > 0 ? [{ left: r.left, top: r.top, right: r.right, bottom: r.bottom }] : [];
   };
   const handles: CandlesHandle[] = [];
+  // The landing (Jack, October 6, 2026: the first screen on the dome photograph's own colours, then a passage to the wall on the scroll): the colours hold to the foot of the first screen or just
+  // past the photograph, whichever is lower, then half a screen of passage into the stone and the candles.
+  const openerFrame = ctx.room.querySelector<HTMLElement>('section.visit#opener figure[data-photo] .photo__frame');
+  const passage = () => {
+    const vh = window.innerHeight;
+    const foot = openerFrame ? ctx.doc(openerFrame).bottom : 0;
+    const t0 = Math.max(foot + 0.05 * vh, vh);
+    return { t0, t1: t0 + 0.5 * vh };
+  };
   let nave: CandlesHandle | null = null;
   let floats: FloatHandle | null = null;
   if (track) {
@@ -403,11 +412,11 @@ export function candleGround(ctx: LightContext): LightHandle {
         const top = ctx.doc(track).top + Math.round(LEAD_SCREENS * window.innerHeight);
         return { top, coping: top + COPING_AT * window.innerHeight };
       };
-      const opener = ctx.room.querySelector<HTMLElement>('section.visit#opener figure[data-photo] .photo__frame');
       const f = mountFloatLights({
         host: track,
+        // (the lamps come in during the passage out of the landing's colours, never on the first screen)
         region: () => {
-          const t = opener ? ctx.doc(opener).bottom + 30 : ctx.doc(track).top;
+          const t = passage().t0 + 0.3 * window.innerHeight;
           const ph = ctx.photos('holy-sepulchre');
           return { top: t, bottom: ph.length ? Math.max(...ph.map((p) => p.bottom)) : ctx.doc(hs).bottom };
         },
@@ -422,7 +431,8 @@ export function candleGround(ctx: LightContext): LightHandle {
         },
         ledges: (top, bottom) => {
           const p = pic();
-          return ledgesBetween(top, bottom).filter((y) => y < p.top - 60 || y > p.coping + 80);
+          const pa = passage();
+          return ledgesBetween(top, bottom).filter((y) => (y < p.top - 60 || y > p.coping + 80) && y > pa.t0 + 0.42 * window.innerHeight);
         },
         clickable: (_x, yDoc) => {
           const p = pic();
@@ -454,12 +464,33 @@ export function candleGround(ctx: LightContext): LightHandle {
       fadeAt = { from: end - 0.2 * window.innerHeight, to: end + 0.03 * window.innerHeight };
     };
     readFade();
+    let overlayAt: { mode: 1 | 2; from: number; full: number; end: number; to: number }[] = [];
+    const readOverlays = () => {
+      const vh = window.innerHeight;
+      const top = (id: string) => { const e = ctx.section(id); return e ? ctx.doc(e).top : NaN; };
+      const bottom = (id: string) => { const e = ctx.section(id); return e ? ctx.doc(e).bottom : NaN; };
+      const out: typeof overlayAt = [];
+      const w0 = top('western-wall');
+      const w1 = bottom('old-city');
+      if (Number.isFinite(w0) && Number.isFinite(w1)) out.push({ mode: 1, from: w0 - 0.2 * vh, full: w0 + 0.15 * vh, end: w1 - 0.6 * vh, to: w1 });
+      const r0 = top('palm-sunday');
+      const r1 = top('april-21');
+      if (Number.isFinite(r0) && Number.isFinite(r1)) out.push({ mode: 2, from: r0 - 0.15 * vh, full: r0 + 0.25 * vh, end: r1 - 0.4 * vh, to: r1 });
+      overlayAt = out;
+    };
+    readOverlays();
     const g = mountCandleGround({
       scroll,
-      photos: () => [...ctx.room.querySelectorAll<HTMLElement>('section.visit:is(#opener, #holy-sepulchre) figure[data-photo] .photo__frame')],
+      photos: () => [...ctx.room.querySelectorAll<HTMLElement>('section.visit:is(#opener, #holy-sepulchre, #western-wall, #old-city, #palm-sunday, #st-peters-dome) figure[data-photo] .photo__frame')],
       floats,
       nave,
       fade: () => fadeAt,
+      opener: openerFrame ? { frame: openerFrame, id: openerFrame.closest<HTMLElement>('figure[data-photo]')?.dataset.photo ?? '' } : null,
+      passage,
+      // the daylight grounds (Jack's option A, October 6, 2026): the Wall's plaza air over the Wall's and the Old City's
+      // stone; the colonnade's shadows on St Peter's Square from Palm Sunday's first row until the label of 21 April,
+      // the day nothing is drawn for
+      overlays: () => overlayAt,
       // the coping closes the nave's picture: its canvases end at the coping's top
       onCoping: (y) => {
         for (const c of track.querySelectorAll<HTMLCanvasElement>(':scope > canvas')) {
@@ -469,7 +500,7 @@ export function candleGround(ctx: LightContext): LightHandle {
         }
       },
     });
-    handles.push({ relayout: () => { readFade(); g.relayout(); }, destroy: g.destroy, info: () => ({ ...g.info(), onScreen: g.onScreen() }) });
+    handles.push({ relayout: () => { readFade(); readOverlays(); g.relayout(); }, destroy: g.destroy, info: () => ({ ...g.info(), onScreen: g.onScreen() }) });
     (window as unknown as { __hcGround: typeof g }).__hcGround = g;
   }
   if (ending) {
@@ -893,6 +924,9 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     const isStill = still();
     const r = canvas.getBoundingClientRect();
     const vhW = window.innerHeight;
+    // (the opening kindles while it is still most of a screen away, so a dash down the page never finds its picture
+    // dark under the lit wall above it: October 7, 2026)
+    if (!o.litFrom && arrivedAt < 0 && visible && r.top < 1.8 * vhW && r.bottom > -0.8 * vhW) arrivedAt = now;
     onScreen = visible && !document.hidden && r.bottom > 0 && r.top < vhW;
     if (!onScreen) {
       last = 0;
@@ -1192,7 +1226,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
           // the ending, left upward unseen: dark when it comes back, so nothing of it shows before the ground is black
           if (!visible && o.litFrom && window.scrollY < o.litFrom() - 2) kp = want = 0;
           request();
-        })
+        }, kind === 'opening' ? { rootMargin: '100% 0px 100% 0px' } : undefined)
       : null;
   if (io) io.observe(canvas);
   else visible = true;
