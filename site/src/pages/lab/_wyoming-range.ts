@@ -144,6 +144,9 @@ export interface RangeOptions {
   onInstant?: (ms: number, sun: { az: number; alt: number }) => void;
   /** report frame intervals to the room's governor (a lab page with no room loop sets this) */
   reportFrames?: boolean;
+  /** ground mode: the held instant runs on at this many times real time (the cloud drifts on, the light keeps its
+   *  hour), from each instant set; 0 or absent holds it still (the sage flat, October 6, sets it) */
+  drift?: number;
 }
 
 export interface RangeLayout {
@@ -859,6 +862,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   let lastNow = 0;
   let lastDraw = 0;
   let instant = Number.isFinite(pinT) ? pinT : LAPSES.sundown.still;
+  let setMs = NaN; // the instant last set (a drifting instant runs on from it)
   let last: Shot | null = null; // the last thing drawn
   let from: Shot | null = null; // a switch: what is being faded out of
   let fadeStart = 0;
@@ -1408,7 +1412,14 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
         dirty = true;
       } else playing = true;
       a = { ms: instant, up: NO_UP };
-    } else a = { ms: instant, up: NO_UP };
+    } else {
+      // a held instant may run on slowly by itself (opts.drift): the scene's own clock
+      if (opts.drift && !still && !Number.isFinite(pinT) && dt > 0) {
+        instant += dt * opts.drift * 1000;
+        playing = true;
+      }
+      a = { ms: instant, up: NO_UP };
+    }
 
     const look = lookAt(a.ms, eye);
     const moving = step(now, look);
@@ -1689,7 +1700,8 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       if (Number.isFinite(pinT)) return;
       const ms = typeof when === 'string' ? localMs(when) : +when;
       if (!Number.isFinite(ms)) return;
-      if (lapse === null && !run && Math.abs(ms - instant) <= 1000) return;
+      if (lapse === null && !run && Math.abs(ms - (opts.drift ? setMs : instant)) <= 1000) return;
+      setMs = ms;
       // (a run under way to this very instant goes on)
       if (lapse === null && run && Math.abs(ms - run.to) <= 1000) return;
       switchFrom();

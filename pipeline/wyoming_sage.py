@@ -5,18 +5,14 @@ A CLI: `pipeline/.venv/bin/python pipeline/wyoming_sage.py [--out DIR]`. Needs N
 record and touches no content file (no pipeline lock). Writes, under site/public/photos/_lab/wyoming/ (served at
 /photos/_lab/wyoming/, not in git, like every photograph; run this again on a fresh checkout):
 
-- sage.webp   4096 x 1860. The brush, two bands of the flat at one scale: the lower half of DSC_8462 (the hillside of
-              big sagebrush above the riders, 9 August) and the foot of DSC_8317 (the flat under the lone tree, the
-              same afternoon). Each band is flat-fielded (the frame's own light and vignette divided out, so one part of
-              the band is as bright as any other and a patch taken from anywhere sits beside a patch from anywhere
-              else) and scaled so a bush is about 150 texels across. Alpha: the brush's height as the page reads it,
-              a clump map (where the foliage stands, softened, so a bush thins from its edge and goes as a whole) mixed
-              with the leaves' own light (so its tips go last).
+- flat.webp   5568 x 912. The flat: DSC_8317 (the flat under the lone tree, 9 August) from just under the treeline
+              to the foot of the frame, its light evened across. A view in its own perspective: the page lays it
+              under the horizon as it is. Alpha: the brush's height as the page reads it (a clump map, so a bush
+              goes as a whole, mixed with the leaves' own light, so its tips go last).
 - earth.webp  920 x 752. The bare ground between: the middle of the trail through the brush in DSC_8047 (his
               export), flat-fielded and lifted toward a pale dry earth, with its mirror. Alpha: the grit's height.
 
-Sources, the camera's own rendering where Jack has no edit (DSC_8317 and DSC_8462: the camera's JPEG from the NEF,
-unedited): these are material for the ground, not photographs shown as his.
+Sources, the camera's own rendering where Jack has no edit (DSC_8317: the camera's JPEG from the NEF, unedited): these are material for the ground, not photographs shown as his.
 """
 
 import argparse
@@ -108,10 +104,10 @@ def fit(im: np.ndarray, w: int, h: int) -> np.ndarray:
     return im[y:y + h, x:x + w]
 
 
-def save(rgb: np.ndarray, alpha: np.ndarray, path: Path, quality: int) -> None:
+def save(rgb: np.ndarray, alpha: np.ndarray, path: Path, quality: int, alpha_q: int = 90) -> None:
     from PIL import Image
     rgba = np.dstack([rgb[..., ::-1], alpha])
-    Image.fromarray((np.clip(rgba, 0, 1) * 255 + 0.5).astype(np.uint8), 'RGBA').save(path, 'WEBP', quality=quality, alpha_quality=90, method=6)
+    Image.fromarray((np.clip(rgba, 0, 1) * 255 + 0.5).astype(np.uint8), 'RGBA').save(path, 'WEBP', quality=quality, alpha_quality=alpha_q, method=6)
 
 
 def main() -> None:
@@ -121,26 +117,20 @@ def main() -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
-    # ---- the brush
-    d8462 = camera_jpeg(LR / '2025-08-09/DSC_8462.NEF')
+    # ---- the flat: DSC_8317's sagebrush flat itself, from just under the treeline (the lone tree's trunk left out)
+    # to the frame's foot, at full resolution: a view across the flat from the saddle, already in its own perspective,
+    # laid under the page's horizon as it is. Its light is evened across (the frame's vignette and the cloud's
+    # patches), never down (the air in the distance is the photograph's own).
     d8317 = camera_jpeg(LR / '2025-08-09/DSC_8317.NEF')
-    # DSC_8462: the hillside's lower half, nearly one distance from the camera; a bush about 200 px across at 5568
-    a = band(flat_field(d8462, 180), 2150, 3712, 0.74)
-    # DSC_8317: the flat's foot under the treeline, at its own scale (a bush about the same size there)
-    b = band(flat_field(d8317, 180), 2950, 3712, 1.0)
-    A = fit(a, 4096, 1100)
-    B = fit(b, 4096, 760)
-    # the two bands to one tone: the same median light and colour
-    def match(src, ref):
-        s_m, s_s = src.reshape(-1, 3).mean(0), src.reshape(-1, 3).std(0)
-        r_m, r_s = ref.reshape(-1, 3).mean(0), ref.reshape(-1, 3).std(0)
-        return np.clip((src - s_m) / (s_s + 1e-6) * (0.6 * r_s + 0.4 * s_s) + r_m, 0, 1)
-    B = match(B, A)
-    sage = np.vstack([A, B])
-    hA = height_map(A, 14)
-    hB = height_map(B, 12)
-    sage_h = np.vstack([hA, hB])
-    save(sage, sage_h, out / 'sage.webp', 74)
+    F = d8317[2800:3712].copy()
+    Lf = lin(F)
+    Y = Lf @ np.array([0.0722, 0.7152, 0.2126], np.float32)
+    rowm = Y.mean(1, keepdims=True)
+    big = cv2.GaussianBlur(Y, (0, 0), 260) + 1e-4
+    rowbig = cv2.GaussianBlur(Y, (0, 0), 260).mean(1, keepdims=True)
+    F = enc(Lf * (rowbig / big)[..., None]).astype(np.float32)
+    fh = height_map(F, 10)
+    save(F, fh, out / 'flat.webp', 72, alpha_q=60)
 
     # ---- the earth: the bare middle of the trail between the sagebrush in DSC_8047 (the path the family stood on,
     # 8 August), where nothing grows, at full resolution; with its mirror beside it (soil has no handedness)
@@ -157,11 +147,11 @@ def main() -> None:
     save(earth, eh * 0.6, out / 'earth.webp', 80)
 
     meta = {
-        'sage': {'w': 4096, 'h': 1860, 'rects': [[0, 0, 4096, 1100], [0, 1100, 4096, 1860]], 'from': ['DSC_8462 (camera JPEG)', 'DSC_8317 (camera JPEG)']},
+        'flat': {'w': int(F.shape[1]), 'h': int(F.shape[0]), 'from': 'DSC_8317 (camera JPEG), rows 2800 to 3712'},
         'earth': {'w': 920, 'h': 752, 'rects': [[0, 0, 460, 752], [460, 0, 920, 752]], 'from': ['DSC_8047']},
     }
     (out / 'sage.json').write_text(json.dumps(meta, indent=1))
-    for f in ('sage.webp', 'earth.webp'):
+    for f in ('flat.webp', 'earth.webp'):
         print(f, (out / f).stat().st_size // 1024, 'KB')
 
 

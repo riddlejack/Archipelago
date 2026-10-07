@@ -19,7 +19,8 @@ export function mountWyoming(): void {
   // the sage flat under the opener and the ride (_sage.ts), after the field so it lies over it
   if (roomEl) {
     const hours = JSON.parse(document.querySelector('[data-wy-hours]')?.textContent ?? '{}') as Record<string, SageHour>;
-    requestAnimationFrame(() => mountSage({ room: roomEl, hours, endSel: 'section#water' }));
+    const times = JSON.parse(document.querySelector('[data-wy-times]')?.textContent ?? '{}') as Record<string, number>;
+    requestAnimationFrame(() => mountSage({ room: roomEl, hours, times, endSel: 'section#water' }));
   }
 
   const cat = document.querySelector<HTMLElement>('[data-slot="caterpillar"]');

@@ -1,36 +1,42 @@
 // The sage flat: the Wyoming room's first ground (October 6, 2026; IMMERSION-2026-10-06.md, option A, with Jack's ruling
 // that the room's environment is real material, not the pen, because it felt real, as if standing in the place).
-// From the top of the room to where the water part begins, the whole window (rail included) is the sagebrush flat
-// below the Tetons, made of his own photographs of it, moving on its own clock in the wind modelled for the hour of
-// the photograph in view.
+// Second round, after the direction thread's gate the same night: not a textured page but a place. One picture for the
+// whole window, rail included, held still while the page scrolls over it (as Abisko's sky is): the view from horseback
+// at the ranch across the sagebrush flat to the Tetons, from the top of the room to where the water part begins.
 //
-// - The material: two plates cut from his frames by pipeline/wyoming_sage.py (served from /photos/_lab/wyoming/): the
-//   brush (DSC_8462's hillside and DSC_8317's flat, flat-fielded to one light, about two texels per CSS px, so it is
-//   drawn at device resolution on his 2x screen) with its height in alpha, and the bare earth between (the trail in
-//   "Pointing the way", the dusty ground by the horse in DSC_8680, the dry grass of DSC_8470). Neither is tiled: every
-//   point of the page is a blend of three patches of the plate, each from its own place (hex tiling after Mikkelsen,
-//   "Practical Real-Time Hex-Tiling", 2022), joined where the brush is highest, so no two screens are alike and there
-//   is no seam and no repeat.
-// - Where the brush stands: a density over the page. It is thick in the open (the rail's column, the passage under
-//   the opener), thins toward every photograph to bare pale earth along its edges (the gutters are earth), and opens
-//   to earth under the rail's words and under the drawn range, so they stand on the quiet ground (no shape: the brush
-//   thins as it would round a clearing). Thinning is by height: the low brush goes first, a bush shrinks to its crown
-//   and then goes, so the earth shows between bushes and not as a dissolve. It ends above the water part, giving way
-//   to the earth and then to the room's own field (_ground-field.ts).
-// - The wind: ERA5 at the ranch gate for the hour of the photograph the rail names (the page passes each photograph's
-//   hour: direction, speed, cloud), eased to it over a few seconds on the ground's own clock (never on scroll). Gusts
-//   run downwind across the flat at the wind's speed brought down to the brush; where they pass, the bushes' tops lean
-//   and silver (sagebrush leaves are pale beneath); a finer flutter never stops. Dust lifts off the bare earth in the
-//   gusts. Where the hour had cloud, its shadows drift over the flat (the share of the sky the model gives, low and
-//   mid cloud dark, high cloud faint).
-// - The pointer: the brush parts round it as it moves (pushed aside, the earth showing in the parting) and springs
-//   back in about a second and a half. Not over a photograph or a control. Nothing for a click.
-// - Cost: one WebGL2 canvas the window's size (plus a margin), moved with the page and drawn only in the open ground
-//   between the photographs (scissored boxes); the governor's tiers: device resolution, then 1.5, then 1 px per CSS
-//   px, then 30 fps, then a still frame. Phones (under 960 px) and reduced motion: one still frame.
-// Debug: ?sage=off | still; ?saget=<s> pins the clock; ?sagedebug=1 the density, 2 the height, 3 no wind; ?tier=0..4.
-// window.__sage: state(), wake(x0, y0, x1, y1) (viewport px: the pointer drawn through the brush).
+// - The sky and the range: lab/_wyoming-range.ts in its ground mode, the western horizon from the ranch gate from the
+//   USGS 3DEP elevation model, lit by the sun at the hour of the photograph the rail names, its cloud the hour's in
+//   the modelled record, hazed by distance; the horizon HORIZON of the way down the window. Its instant runs on at
+//   DRIFT times real time from each photograph's hour (the cloud drifts, the light keeps its hour), and a change of
+//   hour is the range's own cross-fade of about a second (never on scroll).
+// - The flat (this module's canvas, over the range's soft floor): Jack's own photograph of the flat, DSC_8317 (the
+//   flat under the lone tree, 9 August; the camera's JPEG), from just under its treeline to its foot, laid under the
+//   horizon as it is: it is already a view across the sage from the saddle, in its own perspective, so the brush is
+//   largest at the window's foot and recedes to the cottonwoods under the range (cut by pipeline/wyoming_sage.py,
+//   served from /photos/_lab/wyoming/; mirrored beyond its sides on a very wide window). Where the page clears it
+//   (round the photographs, under the drawn strip, in the pointer's parting) the brush thins by its height to the bare
+//   earth of the trail in DSC_8047, laid in patches at the ground's own scale. The far flat goes into the range's air.
+// - On its own clock, on the record: the wind of the photograph's hour (ERA5 at the gate, the page's data-wy-hours),
+//   eased to a new hour over a few seconds. Gusts sweep across the flat downwind in perspective, the brush's tops lean
+//   (the photograph's own pixels, displaced by the brush's height) and silver, a flutter never stops, dust lifts off
+//   the bare earth in the gusts, and the hour's low and mid cloud sends its shadows across the flat.
+// - The photographs scroll over it. Round a photograph the brush thins to quiet bare earth (the gutters); under the
+//   drawn range strip and its sentence the flat thins and the rendered range goes into its haze, so the pen and the
+//   range never draw over each other.
+// - The pointer: the brush parts round it in the foreground and springs back in about a second and a half. Nothing on
+//   a photograph or a control; no click.
+// - The hand-off: as the water part comes up the window the whole view fades to the room's own field (_ground-field.ts),
+//   a function of the scroll position (as the field and the dusk are); the turn to water is the next study.
+// - Over the opener and the drawn strip the horizon stands below the window (sky alone, so the pen range and the
+//   rendered one never meet); once the ride begins the land comes up into the window over a few seconds, on the
+//   scene's own clock (HORIZON_SKY, TILT_S).
+// - Cost: the range (one canvas, at most its own MAX_PIXELS) and this canvas at the window's size, drawn only below the
+//   horizon in the open ground. Governor tiers: device px, 1.5, 1, 30 fps, a still frame. Phones (under 960 px) and
+//   reduced motion: the still frame.
+// Debug: ?sage=off | still; ?saget=<s> pins the clock; ?sagedebug=1 the density, 2 the height, 3 no wind; ?tier=0..4;
+// the range's own (?t=2025-08-10T14:00 holds its instant). window.__sage: state(), wake(x0, y0, x1, y1) (window px).
 import { governor } from '../../../components/room/governor';
+import { createRange, type Range } from '../../lab/_wyoming-range';
 
 export interface SageHour {
   /** the hour's local time, "2025-08-09T14" */
@@ -44,36 +50,44 @@ export interface SageHour {
 }
 
 const ASSETS = '/photos/_lab/wyoming/';
-/** the plates' texels per CSS px (the brush and the earth) */
+/** the horizon, as a share of the window's height from its top; over the opener and the drawn range it stands below
+ *  the window (sky alone behind them, so the pen and the rendered range never meet), and the land comes up into the
+ *  window when the ride begins: a tilt on the scene's own clock over TILT_S seconds, never on scroll */
+const HORIZON = 0.64;
+const HORIZON_SKY = 1.45;
+const TILT_S = 3.2;
+/** the instant runs on at this many times real time */
+const DRIFT = 40;
+/** the eye above the flat, metres (in the saddle) */
+const EYE_M = 2.4;
+/** the plates' texels per metre of ground (a sagebrush a metre across is about 60 texels of the hillside in the plate) */
+const TEX_PER_M = 60;
+/** texels per plate unit (the hex cells are sized in plate units) */
 const K_SAGE = 1.7;
 const K_EARTH = 2.0;
-/** the hex cells' size (CSS px): a patch of the plate is about a third of this across */
-const CELL_SAGE = 680;
-const CELL_EARTH = 370;
-/** CSS px per metre of ground, and the share of the 10 m wind at the brush's height */
-const PX_PER_M = 70;
+const CELL_SAGE = 160;
+const CELL_EARTH = 100;
+/** the share of the 10 m wind at the brush's height */
 const CANOPY = 0.55;
-/** how far a full gust leans the brush's tops (CSS px) and the pointer's push */
-const LEAN = 4.2;
+/** how far a full gust leans the brush's tops at the window's foot (CSS px) and the pointer's push */
+const LEAN = 6.0;
 const PUSH = 9;
-/** the density: how far from a photograph's edge the brush is gone and where it is whole (CSS px) */
-const PHOTO_CLEAR = [4, 90] as const;
-/** under words: thinned within, whole beyond (CSS px from the words' box), the brush's floor there, and how far the
- *  ground pales there (a share of the way to the pale earth) */
-const TEXT_CLEAR = [0, 240, 0.18, 0.4] as const;
-/** under the drawn range and its sentence: sparse brush, paled, so the pen reads */
-const STRIP_CLEAR = [10, 140, 0.3, 0.5] as const;
-/** above the water part: the brush thins over END_THIN, then the earth gives way to the field over END_FADE (CSS px) */
-const END_THIN = 520;
-const END_FADE = 360;
-const MARGIN = 0.1;
+/** round a photograph: the brush gone within, whole beyond (CSS px from its edge) */
+const PHOTO_CLEAR = [4, 110] as const;
+/** under the strip and its sentence: gone within, whole beyond, the brush's floor there, how far the ground pales */
+const STRIP_CLEAR = [0, 200, 0.12, 0.55] as const;
+/** the hand-off: the view fades as the water part's top goes from FADE_FROM to FADE_TO of the window's height */
+const FADE_FROM = 0.95;
+const FADE_TO = 0.2;
 const MAX_PH = 24;
-const MAX_CALM = 12;
+const MAX_CALM = 4;
 const WAKE_S = 1.6;
 const TRAIL_N = 48;
 const TRAIL_DT = 0.03;
 /** easing to a new hour's wind (s) */
 const EASE_S = 3.5;
+/** how long the rail must name a photograph before the scene goes to its hour (ms) */
+const SETTLE_MS = 450;
 const T0 = 40;
 const TIERS = [
   { scale: 2, fps: 0, still: false },
@@ -89,29 +103,31 @@ void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
 const FS = `#version 300 es
 precision highp float;
-uniform sampler2D uSage, uEarth;
-uniform vec2 uSageSize, uEarthSize;
-uniform vec4 uSageR[2];
+uniform sampler2D uFlat, uEarth;
+uniform vec2 uFlatSize, uEarthSize;
 uniform vec4 uEarthR[3];
 uniform vec2 uRes;
 uniform float uScale;
-uniform float uPan;          // page y (room px) of the canvas's top
+uniform vec4 uView;          // the horizon (CSS px from the top), the land's top, px per degree across, px per degree up
+uniform float uCx;           // the view's middle, CSS px
 uniform float uT;            // the ground's clock, s
 uniform float uPlay;         // the pointer's clock, s
-uniform vec4 uWind;          // downwind on screen (x, y), the gusts' speed (CSS px/s), strength 0..1
-uniform vec3 uCloud;         // the shadowed share of the ground, its darkness, its speed (CSS px/s)
+uniform vec4 uWind;          // downwind on the ground (x right, z away), the gusts' speed (m/s), strength 0..1
+uniform vec3 uCloud;         // the shadowed share of the ground, its darkness, its speed (m/s)
 uniform vec4 uPh[${MAX_PH}];
 uniform int uNPh;
 uniform vec4 uCalm[${MAX_CALM}];
-uniform vec4 uCalmR[${MAX_CALM}];   // gone within, whole beyond (px), the brush's floor there, how far the ground pales there
+uniform vec4 uCalmR[${MAX_CALM}];
 uniform int uNCalm;
-uniform vec2 uEnd;           // page y where the brush starts to go, and where the ground is gone
 uniform vec4 uTrail[${TRAIL_N}];
 uniform int uNTrail;
 uniform vec4 uTrailBox;
-uniform float uFull;         // 1: the full look (the height pass and the cast shadow); 0: the cheaper one
+uniform float uFull;
 uniform float uDebug;
 out vec4 o;
+
+const float EYE = ${EYE_M.toFixed(2)};
+const float PI = 3.14159265;
 
 float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec2 hash22(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
@@ -124,101 +140,140 @@ float vnoise(vec2 p){
 float fbm(vec2 p){ return 0.55 * vnoise(p) + 0.3 * vnoise(p * 2.03 + 7.1) + 0.15 * vnoise(p * 4.1 + 3.7); }
 float sdBox(vec2 p, vec4 r){ vec2 c = 0.5 * (r.xy + r.zw), h = 0.5 * (r.zw - r.xy); vec2 d = abs(p - c) - h; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 
-// hex tiling: three patches of the plate, each from its own place, blended where the plate is highest
-vec4 hexPlate(sampler2D tex, vec2 size, vec2 p, float k, float cell, int nr, vec4 r0, vec4 r1, vec4 r2, float salt, float blur, out float hgt){
-  vec2 q = p / cell * 3.4641016;
-  vec2 sk = vec2(q.x - 0.57735027 * q.y, 1.15470054 * q.y);
-  vec2 base = floor(sk);
-  vec3 tm = vec3(fract(sk), 0.0);
-  tm.z = 1.0 - tm.x - tm.y;
-  float s = step(0.0, -tm.z), s2 = 2.0 * s - 1.0;
-  vec3 w = vec3(-tm.z * s2, s - tm.y * s2, s - tm.x * s2);
-  vec2 v[3];
-  v[0] = base + vec2(s, s);
-  v[1] = base + vec2(s, 1.0 - s);
-  v[2] = base + vec2(1.0 - s, s);
-  vec2 gx = dFdx(p) * k / size * blur, gy = dFdy(p) * k / size * blur;
+// the ground under a point of the window: (x across, z away) in metres, and the plate's coordinates there (plate
+// units; a row keeps the photograph's own shape at its own scale)
+void ground(vec2 s, out vec2 w, out vec2 pp){
+  float dy = max(s.y - uView.x, 0.05);
+  float av = radians(dy / uView.w);
+  float z = EYE / tan(av);
+  float ah = radians((s.x - uCx) / uView.z);
+  w = vec2(z * tan(ah), z);
+  pp = vec2(w.x, EYE * (uView.w / uView.z) * log(dy)) * (${TEX_PER_M.toFixed(1)} / ${K_SAGE.toFixed(2)});
+}
+
+// The plate laid on the flat: rows of patches, each row at the scale of the ground at its middle (log-spaced toward
+// the horizon), each patch upright (stems stand up as in the photograph; nothing leans toward the horizon) and taken
+// from its own place in the plate, four patches blended at every point (two along the row, two rows), where the
+// plate is highest. unit: the plate's units per the brush plate's (the earth's are finer).
+float plateA(float unit){ return EYE * (uView.w / uView.z) * ${TEX_PER_M.toFixed(1)} / ${K_SAGE.toFixed(2)} * unit; }
+vec4 hexPlate(sampler2D tex, vec2 size, vec2 s, float unit, float k, float cell, int nr, vec4 r0, vec4 r1, vec4 r2, float salt, float blur, out float hgt){
+  float A = plateA(unit);
+  float bandH = cell * 0.55;
+  float dy = max(s.y - uView.x, 0.5);
+  float fj = A * log(dy) / bandH - 0.5;
+  float j0 = floor(fj), fy = fj - j0;
+  vec2 dsx = dFdx(s), dsy = dFdy(s);
+  vec2 m = vec2(cell * k, A * (exp(bandH / A) - 1.0) * k) + 6.0;
   vec4 acc = vec4(0.0);
   float wsum = 0.0;
-  hgt = 0.0;
-  for (int i = 0; i < 3; i++){
-    vec2 c = vec2(v[i].x + 0.5 * v[i].y, 0.8660254 * v[i].y) * cell / 3.4641016;
-    vec2 hv = hash22(v[i] + salt);
-    float pick = hash12(v[i] * 1.31 + salt + 17.0);
-    vec4 r = r0;
-    if (nr > 1 && pick > 0.55) r = r1;
-    if (nr > 2 && pick > 0.8) r = r2;
-    float m = cell / 3.4641016 * k * (salt > 5.0 ? 1.0 : 1.0) + 6.0;
-    vec2 rp = mix(r.xy + m, r.zw - m, hv);
-    rp = clamp(rp, r.xy + 4.0, r.zw - 4.0);
-    vec2 dp = (p - c) * k;
-    vec2 ga = gx, gb = gy;
-    if (salt > 5.0){
-      // soil has no up: each patch turned its own way
-      float an = hash12(v[i] * 0.77 + 5.0) * 6.2831853;
-      mat2 R = mat2(cos(an), sin(an), -sin(an), cos(an));
-      dp = R * dp;
-      ga = R * gx;
-      gb = R * gy;
+  for (int b = 0; b < 2; b++){
+    float jj = j0 + float(b);
+    float wy = b == 0 ? 1.0 - fy : fy;
+    float dyc = exp((jj + 0.5) * bandH / A);
+    float rc = A / dyc;                                 // plate units per window px in this row
+    float shift = hash12(vec2(jj, salt + 3.0));
+    float fi = (s.x - uCx) * rc / cell - 0.5 - shift;
+    float i0 = floor(fi), fx = fi - i0;
+    for (int a = 0; a < 2; a++){
+      float ii = i0 + float(a);
+      float wx = a == 0 ? 1.0 - fx : fx;
+      vec2 id = vec2(ii, jj);
+      vec2 cs = vec2(uCx + (ii + 0.5 + shift) * cell / rc, uView.x + dyc);
+      vec2 hv = hash22(id + salt);
+      float pick = hash12(id * 1.31 + salt + 17.0);
+      vec4 r = r0;
+      if (nr > 1 && pick > 0.55) r = r1;
+      if (nr > 2 && pick > 0.8) r = r2;
+      vec2 rp = clamp(mix(r.xy + m, r.zw - m, hv), r.xy + 4.0, r.zw - 4.0);
+      vec2 dp = (s - cs) * rc * k;
+      vec2 ga = dsx * rc * k * blur / size, gb = dsy * rc * k * blur / size;
+      if (salt > 5.0){
+        float an = hash12(id * 0.77 + 5.0) * 6.2831853;
+        mat2 R = mat2(cos(an), sin(an), -sin(an), cos(an));
+        dp = R * dp; ga = R * ga; gb = R * gb;
+      }
+      vec2 tc = clamp(rp + dp, r.xy + 1.0, r.zw - 1.0);
+      vec4 smp = textureGrad(tex, tc / size, ga, gb);
+      float wi = pow(wx * wy, 3.0) * (0.15 + smp.a * smp.a * 1.6);
+      acc += smp * wi;
+      wsum += wi;
     }
-    vec2 t = rp + dp;
-    vec4 smp = textureGrad(tex, t / size, ga, gb);
-    float wi = pow(w[i], 5.0) * (0.2 + smp.a * smp.a * 1.6);
-    acc += smp * wi;
-    wsum += wi;
   }
   acc /= max(wsum, 1e-5);
   hgt = acc.a;
   return acc;
 }
 
+// the flat: his photograph of it laid under the horizon as it is (its far edge at the land's top, its foot at the
+// window's foot), at the same scale across; mirrored beyond its sides on a wide window
+vec4 flatAt(vec2 s, float blur){
+  float H = uRes.y / uScale;
+  float kf = uFlatSize.y / max(H - uView.y, 1.0);              // plate px per window px
+  vec2 tc = vec2(uFlatSize.x * 0.5 + (s.x - uCx) * kf, (s.y - uView.y) * kf);
+  float px = mod(tc.x, 2.0 * uFlatSize.x);
+  tc.x = px < uFlatSize.x ? px : 2.0 * uFlatSize.x - px;
+  tc.y = clamp(tc.y, 0.5, uFlatSize.y - 0.5);
+  return textureGrad(uFlat, tc / uFlatSize, vec2(kf * blur / uFlatSize.x, 0.0) * dFdx(s.x), vec2(0.0, kf * blur / uFlatSize.y) * dFdy(s.y));
+}
+vec4 flatAt(vec2 s){ return flatAt(s, 1.0); }
+
 void main(){
-  vec2 p = vec2(gl_FragCoord.x / uScale, uPan + (uRes.y - gl_FragCoord.y) / uScale);
-  if (p.y > uEnd.y){ o = vec4(0.0); return; }
+  vec2 s = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale;   // CSS px in the window
+  if (s.y < uView.y){ o = vec4(0.0); return; }
   float dPh = 1e5;
   for (int i = 0; i < ${MAX_PH}; i++){
     if (i >= uNPh) break;
-    dPh = min(dPh, sdBox(p, uPh[i]));
+    dPh = min(dPh, sdBox(s, uPh[i]));
   }
   if (dPh < 0.0){ o = vec4(0.0); return; }
 
-  // ---- where the brush stands
+  vec2 w, pp;
+  ground(s, w, pp);
+  float z = w.y;
+  // how big the ground is here against the window's foot (the lean, the push and the parting scale with it)
+  float near = clamp((s.y - uView.x) / max(uRes.y / uScale - uView.x, 1.0), 0.0, 1.0);
+
+  // ---- where the brush stands (on the ground: patches of open ground, the trail; and round the page's things)
   float Q = 0.0;
-  float D = 0.62 + 0.42 * smoothstep(0.25, 0.75, fbm(p / 700.0 + 3.3)) - 0.16 * smoothstep(0.55, 0.85, fbm(p / 260.0 + 9.1));
-  D *= smoothstep(${PHOTO_CLEAR[0].toFixed(1)}, ${PHOTO_CLEAR[1].toFixed(1)}, dPh + 110.0 * (fbm(p / 170.0 + 1.3) - 0.5));
+  // (the flat is his photograph of it, as it grew: the brush stands everywhere but where the page clears it)
+  float D = 1.0;
+  D *= smoothstep(${PHOTO_CLEAR[0].toFixed(1)}, ${PHOTO_CLEAR[1].toFixed(1)}, dPh + 70.0 * (fbm(s / 150.0 + 1.3) - 0.5));
   for (int i = 0; i < ${MAX_CALM}; i++){
     if (i >= uNCalm) break;
-    float dc = sdBox(p, uCalm[i]) + 30.0 * (vnoise(p / 70.0 + float(i)) - 0.5);
+    float dc = sdBox(s, uCalm[i]) + 40.0 * (vnoise(s / 80.0 + float(i)) - 0.5);
     float k = smoothstep(uCalmR[i].x, uCalmR[i].y, dc);
     D *= mix(uCalmR[i].z, 1.0, k);
     Q = max(Q, uCalmR[i].w * (1.0 - k));
   }
-  D *= 1.0 - smoothstep(uEnd.x - ${END_THIN.toFixed(1)}, uEnd.x, p.y);
 
-  // ---- the wind
-  vec2 d = uWind.xy, nr = vec2(-d.y, d.x);
+  // ---- the wind, on the ground
+  vec2 d = uWind.xy;
+  vec2 nr = vec2(-d.y, d.x);
   float c = uWind.z, t = uT;
-  vec2 bf = vec2(dot(p, d), dot(p, nr));
-  float g1 = vnoise(vec2((bf.x - c * t) / 230.0, bf.y / 620.0));
-  float g2 = vnoise(vec2((bf.x - 0.82 * c * t) / 150.0 + 3.1, bf.y / 330.0 + 1.7));
-  float env = vnoise(vec2((bf.x - 0.9 * c * t) / 1700.0 + 5.3, bf.y / 3600.0 + 2.2));
+  vec2 bf = vec2(dot(w, d), dot(w, nr));
+  float g1 = vnoise(vec2((bf.x - c * t) / 6.0, bf.y / 9.0));
+  float g2 = vnoise(vec2((bf.x - 0.82 * c * t) / 3.8 + 3.1, bf.y / 5.5 + 1.7));
+  float env = vnoise(vec2((bf.x - 0.9 * c * t) / 24.0 + 5.3, bf.y / 50.0 + 2.2));
   float G = smoothstep(0.42, 0.86, 0.55 * g1 + 0.45 * g2) * (0.25 + 0.75 * smoothstep(0.3, 0.72, env)) * uWind.w;
+  // (far off the gusts are too fine to see: their envelope alone, so nothing aliases into lines)
+  G = mix(G, (0.25 + 0.75 * smoothstep(0.3, 0.72, env)) * 0.35 * uWind.w, smoothstep(60.0, 160.0, z));
   if (uDebug == 3.0) G = 0.0;
-  // the leaves never quite stop
-  vec2 fl = vec2(vnoise(p / 7.0 + vec2(t * 2.1, -t * 1.3)), vnoise(p / 7.0 + vec2(5.2 - t * 1.7, 1.9 + t * 2.3))) - 0.5;
+  vec2 fl = vec2(vnoise(s / 7.0 + vec2(t * 2.1, -t * 1.3)), vnoise(s / 7.0 + vec2(5.2 - t * 1.7, 1.9 + t * 2.3))) - 0.5;
+  // downwind as it lies on the window: across, and away (up the window, foreshortened)
+  vec2 dS = normalize(vec2(d.x, -d.y * 0.35) + 1e-4);
 
-  // ---- the pointer's wake: the brush pushed aside from its path, springing back
+  // ---- the pointer's wake (window px)
   vec2 Lw = vec2(0.0);
   float gap = 0.0;
-  if (uNTrail > 1 && p.x > uTrailBox.x && p.x < uTrailBox.z && p.y > uTrailBox.y && p.y < uTrailBox.w){
-    float wid = 20.0 + 12.0 * vnoise(p / 120.0 + 0.3);
+  if (uNTrail > 1 && s.x > uTrailBox.x && s.x < uTrailBox.z && s.y > uTrailBox.y && s.y < uTrailBox.w){
+    float wid = (12.0 + 10.0 * near) * (1.0 + 0.4 * vnoise(s / 120.0 + 0.3));
     for (int i = 1; i < ${TRAIL_N}; i++){
       if (i >= uNTrail) break;
       vec4 A = uTrail[i - 1], B = uTrail[i];
       if (A.w != B.w) continue;
       vec2 ab = B.xy - A.xy;
-      float kk = clamp(dot(p - A.xy, ab) / max(dot(ab, ab), 1e-3), 0.0, 1.0);
-      vec2 dv = p - (A.xy + ab * kk);
+      float kk = clamp(dot(s - A.xy, ab) / max(dot(ab, ab), 1e-3), 0.0, 1.0);
+      vec2 dv = s - (A.xy + ab * kk);
       float dist = length(dv);
       if (dist > 90.0) continue;
       float age = uPlay - mix(A.z, B.z, kk);
@@ -235,55 +290,52 @@ void main(){
   }
   D *= 1.0 - 0.75 * gap;
 
-  // ---- the brush: its tops lean (the higher the further), sampled where the leaning brush now stands
-  vec2 L = d * (G * ${LEAN.toFixed(2)}) + fl * (0.55 + 0.9 * G) + Lw * ${PUSH.toFixed(1)};
+  // ---- the brush: its tops lean, sampled where the leaning brush now stands (the lean in window px, as big as the
+  // ground is there)
+  float scale = 0.15 + 0.85 * near;
+  vec2 L = (dS * (G * ${LEAN.toFixed(2)}) + fl * (0.55 + 0.9 * G)) * scale + Lw * ${PUSH.toFixed(1)} * (0.4 + 0.6 * near);
   float h0 = 0.6;
-  if (uFull > 0.5) hexPlate(uSage, uSageSize, p, ${K_SAGE.toFixed(2)}, ${CELL_SAGE.toFixed(1)}, 2, uSageR[0], uSageR[1], uSageR[1], 0.0, 1.0, h0);
-  float h;
-  vec4 sg = hexPlate(uSage, uSageSize, p - L * h0, ${K_SAGE.toFixed(2)}, ${CELL_SAGE.toFixed(1)}, 2, uSageR[0], uSageR[1], uSageR[1], 0.0, 1.0, h);
-  float he;
-  vec4 ea = hexPlate(uEarth, uEarthSize, p - L * 0.25, ${K_EARTH.toFixed(2)}, ${CELL_EARTH.toFixed(1)}, 3, uEarthR[0], uEarthR[1], uEarthR[2], 11.0, 1.0, he);
+  if (uFull > 0.5) h0 = flatAt(s - L * 0.6).a;
+  vec4 sg = flatAt(s - L * h0);
+  float h = sg.a;
 
   float th = 1.0 - D;
-  float m = smoothstep(th - 0.12, th + 0.08, h);
-  vec3 brush = sg.rgb;
-  // in a gust the leaves show their paler side, the tallest first
-  brush = mix(brush, vec3(0.84, 0.86, 0.81), clamp(G * (0.2 + 0.6 * h), 0.0, 0.5));
-  vec3 earth = ea.rgb;
-  // the brush's shadow on the earth beside it (the sun high and to the south-west of the view)
+  float m = smoothstep(th - 0.3, th + 0.12, h * 0.85 + 0.15 * D);
+  vec3 brush = mix(sg.rgb, vec3(0.84, 0.86, 0.81), clamp(G * (0.15 + 0.45 * h), 0.0, 0.35));
+  brush *= 1.0 + 0.08 * G;
+  // the bare earth, where the brush has thinned (round the photographs, under the strip, in the parting)
+  // (sampled everywhere: the derivatives behind its filtering are not defined inside a branch that differs pixel to
+  // pixel)
+  float he;
+  vec3 earth = hexPlate(uEarth, uEarthSize, s, ${(K_SAGE / K_EARTH).toFixed(3)}, ${K_EARTH.toFixed(2)}, ${CELL_EARTH.toFixed(1)}, 3, uEarthR[0], uEarthR[1], uEarthR[2], 11.0, 1.0, he).rgb;
   if (uFull > 0.5){
-    float hs;
-    hexPlate(uSage, uSageSize, p - L * h0 + vec2(-5.0, -7.0), ${K_SAGE.toFixed(2)}, ${CELL_SAGE.toFixed(1)}, 2, uSageR[0], uSageR[1], uSageR[1], 0.0, 1.0, hs);
-    float ms = smoothstep(th - 0.12, th + 0.08, hs);
-    earth *= 1.0 - 0.32 * clamp(ms - m, 0.0, 1.0);
-  }
-  // the earth round a bush is in its shade and its litter: a soft darkening from the brush's height seen blurred
-  if (uFull > 0.5){
-    float hb;
-    hexPlate(uSage, uSageSize, p - L * h0, ${K_SAGE.toFixed(2)}, ${CELL_SAGE.toFixed(1)}, 2, uSageR[0], uSageR[1], uSageR[1], 0.0, 40.0, hb);
+    float hb = flatAt(s, 32.0).a;
     float mb = smoothstep(th - 0.04, th + 0.12, hb);
     earth *= 1.0 - 0.22 * mb * (1.0 - m);
     earth = mix(earth, earth * vec3(0.95, 0.93, 0.88), 0.6 * mb * (1.0 - m));
   }
-  // in the parting the earth is in the brush's shade
-  earth = mix(earth, earth * vec3(0.72, 0.7, 0.66), 0.8 * gap);
+  earth = mix(earth, earth * vec3(0.6, 0.58, 0.54), 0.85 * gap);
   vec3 col = mix(earth, brush, m);
-  // dust off the bare earth in the gusts, streaming downwind
-  float st = vnoise(vec2((bf.x - 1.25 * c * t) / 60.0, bf.y / 9.0));
-  float dust = (1.0 - m) * smoothstep(0.55, 0.95, G) * smoothstep(0.35, 0.8, st) * 0.22;
+  // dust off the trail and the bare earth in the gusts, streaming downwind
+  float st = vnoise(vec2((bf.x - 1.25 * c * t) / 0.9, bf.y / 0.14));
+  float dust = (1.0 - m) * smoothstep(0.5, 0.95, G) * smoothstep(0.35, 0.8, st) * 0.2 * (1.0 - smoothstep(25.0, 60.0, z));
   col = mix(col, vec3(0.88, 0.83, 0.74), dust);
-  // the cloud's shadows drifting over the flat
+  // the hour's cloud shadows crossing the flat
   if (uCloud.x > 0.01){
-    vec2 cp = (p - d * uCloud.z * t) / 1500.0;
+    vec2 cp = (w - vec2(d.x, d.y) * uCloud.z * t) / 190.0;
     float cf = fbm(cp + vec2(1.7, 4.2)) * 0.8 + 0.2 * vnoise(cp * 3.7);
-    float sh = 1.0 - smoothstep(uCloud.x - 0.1, uCloud.x + 0.1, cf + (1.0 - uCloud.x) * 0.05);
+    float sh = 1.0 - smoothstep(uCloud.x - 0.12, uCloud.x + 0.12, cf + (1.0 - uCloud.x) * 0.05);
     col *= 1.0 - uCloud.y * sh;
   }
-  // under words the ground pales (the brush still there, quieter)
-  col = mix(col, vec3(0.86, 0.83, 0.77), Q);
+  // the air: far ground goes into the range's haze
+  float air = 1.0 - exp(-z / 700.0);
+  col = mix(col, vec3(0.73, 0.75, 0.73), air * 0.85);
+  // under the strip and its words the ground pales
+  col = mix(col, vec3(0.86, 0.84, 0.79), Q);
   if (uDebug == 1.0) col = vec3(D);
   if (uDebug == 2.0) col = vec3(h);
-  float a = 1.0 - smoothstep(uEnd.x, uEnd.y, p.y);
+  // out of the range's own floor at the far edge
+  float a = smoothstep(uView.y, uView.y + 26.0, s.y);
   o = vec4(col * a, a);
 }`;
 
@@ -294,7 +346,7 @@ interface Box {
   y1: number;
 }
 
-export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour>; endSel: string }): void {
+export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour>; times: Record<string, number>; endSel: string }): void {
   const qs = new URLSearchParams(location.search);
   const qv = qs.get('sage') ?? '';
   if (qv === 'off') return;
@@ -303,18 +355,31 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const room = o.room;
 
+  // one host, fixed to the window behind the rail and the column: the range's canvas, and the flat's over it
+  const host = document.createElement('div');
+  host.className = 'wy-sage';
+  host.setAttribute('aria-hidden', 'true');
+  host.style.cssText = 'position:fixed;inset:0;z-index:0;pointer-events:none;opacity:0;transition:opacity 900ms ease;contain:strict';
+  const rangeCanvas = document.createElement('canvas');
+  rangeCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
   const canvas = document.createElement('canvas');
-  canvas.className = 'wy-sage';
-  canvas.setAttribute('aria-hidden', 'true');
-  canvas.style.cssText = 'position:absolute;top:0;left:0;z-index:0;display:block;pointer-events:none;will-change:transform;visibility:hidden;opacity:0;transition:opacity 900ms ease';
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
   canvas.width = canvas.height = 1;
-  const glx = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, depth: false, stencil: false, powerPreference: 'high-performance' });
-  if (!glx) return;
-  const gl: WebGL2RenderingContext = glx;
-  // over the room's living field (_ground-field.ts), under the rail and the column
+  host.append(rangeCanvas, canvas);
   const field = room.querySelector('.wy-field');
-  if (field) field.after(canvas);
-  else (room.querySelector('.room-rise') ?? room.firstElementChild)?.after(canvas);
+  if (field) field.after(host);
+  else (room.querySelector('.room-rise') ?? room.firstElementChild)?.after(host);
+
+  const glx = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, depth: false, stencil: false, powerPreference: 'high-performance' });
+  if (!glx) {
+    host.remove();
+    return;
+  }
+  const gl: WebGL2RenderingContext = glx;
+  // (the range reads its options' horizon at every frame: the tilt is written into them)
+  const rangeOpts = { mode: 'ground' as const, horizon: HORIZON_SKY, land: 'soft' as const, finder: false, pull: false, drift: DRIFT, inkTarget: host };
+  const range: Range = createRange(rangeCanvas, rangeOpts);
+  let tilt = { from: HORIZON_SKY, to: HORIZON_SKY, start: 0 };
 
   const gov = governor();
   let tier = gov.tier;
@@ -322,7 +387,6 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     dead = true;
-    canvas.style.visibility = 'hidden';
   });
 
   // ---- the program
@@ -356,14 +420,8 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
   // ---- the plates (loaded after first paint)
-  const plates: { sage: WebGLTexture | null; earth: WebGLTexture | null; sageSize: [number, number]; earthSize: [number, number]; sageR: number[]; earthR: number[] } = {
-    sage: null,
-    earth: null,
-    sageSize: [1, 1],
-    earthSize: [1, 1],
-    sageR: [],
-    earthR: [],
-  };
+  const plates = { flat: null as WebGLTexture | null, flatSize: [1, 1] as [number, number], earth: null as WebGLTexture | null, earthSize: [1, 1] as [number, number], earthR: [] as number[] };
+  const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
   const loadTex = async (src: string): Promise<{ tex: WebGLTexture; w: number; h: number }> => {
     const img = new Image();
     img.decoding = 'async';
@@ -379,6 +437,8 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    // the far flat is seen at a grazing angle: keep it crisp across
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
     const out = { tex, w: bmp.width, h: bmp.height };
     bmp.close();
     return out;
@@ -386,12 +446,11 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
   const start = async () => {
     try {
       const meta = await (await fetch(ASSETS + 'sage.json')).json();
-      const [s, e] = await Promise.all([loadTex(ASSETS + 'sage.webp'), loadTex(ASSETS + 'earth.webp')]);
-      plates.sage = s.tex;
+      const [f, e] = await Promise.all([loadTex(ASSETS + 'flat.webp'), loadTex(ASSETS + 'earth.webp')]);
+      plates.flat = f.tex;
+      plates.flatSize = [f.w, f.h];
       plates.earth = e.tex;
-      plates.sageSize = [s.w, s.h];
       plates.earthSize = [e.w, e.h];
-      plates.sageR = (meta.sage.rects as number[][]).flat();
       const er = meta.earth.rects as number[][];
       plates.earthR = [...er[0], ...er[1], ...er[1]];
       kick();
@@ -405,18 +464,16 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
   if (document.readyState === 'complete') ric(() => void start(), { timeout: 1200 });
   else window.addEventListener('load', () => ric(() => void start(), { timeout: 1200 }), { once: true });
 
-  // ---- the layout: measured on layout changes only
+  // ---- the layout: measured on layout changes only (page px, from the room's top)
   let W = 1;
   let VH = 1;
-  let CH = 1;
   let roomTop = 0;
   let roomLeft = 0;
   let scale = 1;
   let endY = 0;
   let photos: Box[] = [];
   let strip: Box | null = null;
-  let stripCaption: Box | null = null;
-  let railText: Box[] = [];
+  let railText: Box | null = null;
   let desk = true;
   const isStill = () => reduced || !desk || tier >= 4 || qv === 'still';
   const size = () => {
@@ -424,48 +481,12 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
     scale = Math.min(dpr, TIERS[Math.min(4, Math.max(0, tier))].scale);
     if (!desk) scale = Math.min(scale, 1.5);
     const cw = Math.max(1, Math.round(W * scale));
-    const ch = Math.max(1, Math.round(CH * scale));
-    canvas.style.width = `${W}px`;
-    canvas.style.height = `${CH}px`;
+    const ch = Math.max(1, Math.round(VH * scale));
     if (canvas.width !== cw || canvas.height !== ch) {
       canvas.width = cw;
       canvas.height = ch;
     }
     scale = cw / W;
-  };
-  const measureRail = () => {
-    // the rail's words, where they stand in the window (the rail is pinned on a desk window)
-    const inner = room.querySelector<HTMLElement>('.rail__inner');
-    railText = [];
-    if (!inner) return;
-    const rg = document.createRange();
-    const tw = document.createTreeWalker(inner, NodeFilter.SHOW_TEXT);
-    const lines: Box[] = [];
-    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
-      if (!n.nodeValue?.trim()) continue;
-      const el = n.parentElement;
-      if (!el || el.closest('[hidden]') || getComputedStyle(el).visibility === 'hidden') continue;
-      rg.selectNodeContents(n);
-      // (on a desk window the rail is pinned: window px; else page px, as everything else)
-      const dy = desk ? 0 : window.scrollY - roomTop;
-      for (const r of rg.getClientRects()) if (r.width > 1 && r.height > 1) lines.push({ x0: r.left - roomLeft, y0: r.top + dy, x1: r.right - roomLeft, y1: r.bottom + dy });
-    }
-    for (const svg of inner.querySelectorAll('svg, canvas')) {
-      const r = svg.getBoundingClientRect();
-      const dy = desk ? 0 : window.scrollY - roomTop;
-      if (r.width > 4 && r.height > 4) lines.push({ x0: r.left - roomLeft, y0: r.top + dy, x1: r.right - roomLeft, y1: r.bottom + dy });
-    }
-    // runs of lines close together become one box
-    lines.sort((a, b) => a.y0 - b.y0);
-    for (const l of lines) {
-      const last = railText[railText.length - 1];
-      if (last && l.y0 - last.y1 < 28) {
-        last.x0 = Math.min(last.x0, l.x0);
-        last.x1 = Math.max(last.x1, l.x1);
-        last.y1 = Math.max(last.y1, l.y1);
-      } else railText.push({ ...l });
-    }
-    railText = railText.slice(0, MAX_CALM - 2);
   };
   const measure = () => {
     const Y = window.scrollY;
@@ -473,16 +494,14 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
     const rr = room.getBoundingClientRect();
     roomLeft = rr.left;
     roomTop = rr.top + Y;
-    W = Math.round(rr.width);
+    W = document.documentElement.clientWidth;
     VH = window.innerHeight;
-    CH = Math.round(VH * (1 + 2 * MARGIN));
     const doc = (el: Element): Box => {
       const r = el.getBoundingClientRect();
-      return { x0: r.left - roomLeft, y0: r.top + Y - roomTop, x1: r.right - roomLeft, y1: r.bottom + Y - roomTop };
+      return { x0: r.left, y0: r.top + Y - roomTop, x1: r.right, y1: r.bottom + Y - roomTop };
     };
     const end = room.querySelector(o.endSel);
-    endY = end ? doc(end).y0 + END_FADE * 0.25 : 0;
-    // the photographs, where they will stand (Room.astro's [data-arrive] lifts a photograph that has not arrived)
+    endY = end ? doc(end).y0 : 1e9;
     const settled = (el: Element): Box => {
       const b = doc(el);
       const a = el.closest('[data-arrive]');
@@ -494,57 +513,67 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
       }
       return b;
     };
-    photos = [...room.querySelectorAll('.scroll .photo__frame, .scroll video')]
-      .map(settled)
-      .filter((b) => b.x1 - b.x0 > 8 && b.y1 - b.y0 > 8 && b.y0 < endY + END_FADE);
-    const st = room.querySelector('.wy-range canvas, .wy-range svg, .wy-range [class*="pen__sheet"]');
+    photos = [...room.querySelectorAll('.scroll .photo__frame, .scroll video')].map(settled).filter((b) => b.x1 - b.x0 > 8 && b.y1 - b.y0 > 8 && b.y0 < endY + VH);
+    // the drawn range and its sentence, as one box
     const stEl = room.querySelector('.wy-range');
-    strip = st ? doc(st) : stEl ? doc(stEl) : null;
-    const cap = room.querySelector('.wy-range .pen__caption');
-    stripCaption = cap ? doc(cap) : null;
-    measureRail();
+    strip = stEl ? doc(stEl) : null;
+    // the rail's words (pinned on a desk window: window px)
+    const inner = room.querySelector<HTMLElement>('.rail__inner');
+    railText = null;
+    if (inner && desk) {
+      const kids = [...inner.children].map((c) => c.getBoundingClientRect()).filter((r) => r.width > 2 && r.height > 2);
+      if (kids.length) railText = { x0: Math.min(...kids.map((r) => r.left)), y0: Math.min(...kids.map((r) => r.top)), x1: Math.max(...kids.map((r) => r.right)), y1: Math.max(...kids.map((r) => r.bottom)) };
+    }
     size();
   };
 
-  // ---- the hour's wind, eased on the ground's own clock
+  // ---- the hour: the range's instant and the wind, from the photograph the rail names (settled a moment)
   const hourOf = (id: string | undefined) => (id ? o.hours[id] : undefined);
-  const firstHour = Object.values(o.hours)[0];
+  const firstId = Object.keys(o.times)[0];
   const windVec = (h: SageHour) => {
+    // downwind on the ground, against the view's bearing (x right, z away)
+    const yaw = (range.layout().yaw * Math.PI) / 180;
     const to = ((h.from + 180) * Math.PI) / 180;
+    const rel = to - yaw;
     const mps = h.kph / 3.6;
     return {
-      x: Math.sin(to),
-      y: -Math.cos(to),
-      speed: Math.max(30, mps * CANOPY * PX_PER_M),
+      x: Math.sin(rel),
+      y: Math.cos(rel),
+      speed: Math.max(0.6, mps * CANOPY),
       strength: Math.min(1, 0.25 + mps / 4.5),
       cover: Math.min(0.5, (Math.max(h.low, h.mid) / 100) * 0.55 + (h.high / 100) * 0.1),
-      dark: Math.max(h.low, h.mid) > 15 ? 0.2 : 0.1,
+      dark: Math.max(h.low, h.mid) > 15 ? 0.34 : 0.14,
+      cloudSpeed: Math.max(3, mps * 2.2),
     };
   };
-  let wind = windVec(firstHour);
+  const startHour = hourOf(room.dataset.active) ?? hourOf(firstId)!;
+  let wind = windVec(startHour);
   let target = wind;
-  let shownHour = firstHour?.hour ?? '';
-  const setTarget = () => {
-    const h = hourOf(room.dataset.active) ?? null;
-    if (!h || h.hour === shownHour) return;
-    shownHour = h.hour;
+  let shownId = '';
+  let settle = 0;
+  const goTo = (id: string) => {
+    const h = hourOf(id);
+    const ms = o.times[id];
+    if (!h || ms === undefined || id === shownId) return;
+    shownId = id;
+    range.setInstant(ms);
     target = windVec(h);
+    kick();
   };
-  new MutationObserver(setTarget).observe(room, { attributes: true, attributeFilter: ['data-active'] });
-  setTarget();
-  wind = target;
+  new MutationObserver(() => {
+    clearTimeout(settle);
+    settle = window.setTimeout(() => room.dataset.active && goTo(room.dataset.active), SETTLE_MS);
+  }).observe(room, { attributes: true, attributeFilter: ['data-active'] });
 
-  // ---- the pointer's trail
+  // ---- the pointer's trail (window px)
   const trail: { x: number; y: number; t: number; s: number }[] = [];
   const trailU = new Float32Array(TRAIL_N * 4);
   let stroke = 0;
   let tp = 0;
   const NOT_BRUSH = 'a,button,input,select,textarea,summary,[role="button"],figure,img,picture,video,dialog,[data-photo],.photo';
   const playing = () => trail.length > 0 && tp - trail[trail.length - 1].t < WAKE_S;
-  const addTrail = (cx: number, cy: number, ok: boolean) => {
-    const x = cx - roomLeft;
-    const y = cy + window.scrollY - roomTop;
-    if (!ok || y > endY) {
+  const addTrail = (x: number, y: number, ok: boolean) => {
+    if (!ok || y < range.layout().horizonY) {
       stroke++;
       return;
     }
@@ -565,11 +594,12 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
   window.addEventListener('pointermove', onMove, { passive: true });
   document.documentElement.addEventListener('pointerleave', () => stroke++);
 
-  // ---- the open ground in the window: the canvas's rows less the photographs, as boxes
+  // ---- the open ground in the window (window px): rows below the land's top, less the photographs
   const rects: number[] = [];
+  let shownPh: Box[] = [];
   const openGround = (y0: number, y1: number) => {
     rects.length = 0;
-    const ph = photos.filter((b) => b.y1 > y0 && b.y0 < y1);
+    const ph = shownPh.filter((b) => b.y1 > y0 && b.y0 < y1);
     const ys = [y0, y1];
     for (const b of ph) {
       if (b.y0 + 1 > y0 && b.y0 + 1 < y1) ys.push(b.y0 + 1);
@@ -597,8 +627,10 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
   let t = pinT ?? T0;
   let drawn = 0;
   let boxes = 0;
-  const render = (pan: number, still: boolean) => {
-    if (!plates.sage || !plates.earth) return false;
+  let stripCalm = false;
+  const render = (sy: number, still: boolean) => {
+    if (!plates.flat || !plates.earth) return false;
+    const lay = range.layout();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.disable(gl.SCISSOR_TEST);
@@ -607,48 +639,46 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(prog);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, plates.sage);
-    gl.uniform1i(U('uSage'), 0);
+    gl.bindTexture(gl.TEXTURE_2D, plates.flat);
+    gl.uniform1i(U('uFlat'), 0);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, plates.earth);
     gl.uniform1i(U('uEarth'), 1);
-    gl.uniform2f(U('uSageSize'), ...plates.sageSize);
+    gl.uniform2f(U('uFlatSize'), ...plates.flatSize);
     gl.uniform2f(U('uEarthSize'), ...plates.earthSize);
-    gl.uniform4fv(U('uSageR[0]'), plates.sageR);
     gl.uniform4fv(U('uEarthR[0]'), plates.earthR);
     gl.uniform2f(U('uRes'), canvas.width, canvas.height);
     gl.uniform1f(U('uScale'), scale);
-    gl.uniform1f(U('uPan'), pan);
+    gl.uniform4f(U('uView'), lay.horizonY, Math.max(lay.horizonY, lay.landTopY), lay.pxPerDegX, lay.pxPerDegY);
+    gl.uniform1f(U('uCx'), W / 2);
     gl.uniform1f(U('uT'), t);
     gl.uniform1f(U('uPlay'), tp);
     gl.uniform4f(U('uWind'), wind.x, wind.y, wind.speed, still ? 0.35 : wind.strength);
-    gl.uniform3f(U('uCloud'), wind.cover, wind.dark, wind.speed * 0.45);
-    let n = 0;
+    gl.uniform3f(U('uCloud'), wind.cover, wind.dark, wind.cloudSpeed);
+    // the photographs on screen, in window px
+    shownPh = [];
     phU.fill(0);
     for (const b of photos) {
-      if (b.y1 < pan - 200 || b.y0 > pan + CH + 200 || n >= MAX_PH) continue;
-      phU.set([b.x0, b.y0, b.x1, b.y1], n * 4);
-      n++;
+      const v = { x0: b.x0, y0: b.y0 - sy, x1: b.x1, y1: b.y1 - sy };
+      if (v.y1 < -200 || v.y0 > VH + 200 || shownPh.length >= MAX_PH) continue;
+      phU.set([v.x0, v.y0, v.x1, v.y1], shownPh.length * 4);
+      shownPh.push(v);
     }
     gl.uniform4fv(U('uPh[0]'), phU);
-    gl.uniform1i(U('uNPh'), n);
+    gl.uniform1i(U('uNPh'), shownPh.length);
     let c = 0;
-    const scrollY = window.scrollY;
-    const putCalm = (b: Box, r: readonly [number, number, number, number]) => {
-      if (c >= MAX_CALM || b.y1 < pan - 200 || b.y0 > pan + CH + 200) return;
-      calmU.set([b.x0, b.y0, b.x1, b.y1], c * 4);
-      calmR.set(r, c * 4);
-      c++;
-    };
-    if (strip) putCalm(strip, STRIP_CLEAR);
-    if (stripCaption) putCalm(stripCaption, TEXT_CLEAR);
-    const pinned = desk;
-    for (const b of railText) putCalm(pinned ? { x0: b.x0, y0: b.y0 + scrollY - roomTop, x1: b.x1, y1: b.y1 + scrollY - roomTop } : b, TEXT_CLEAR);
+    calmU.fill(0);
+    if (strip) {
+      const v = { x0: strip.x0, y0: strip.y0 - sy, x1: strip.x1, y1: strip.y1 - sy };
+      if (v.y1 > -300 && v.y0 < VH + 300) {
+        calmU.set([v.x0, v.y0, v.x1, v.y1], 0);
+        calmR.set(STRIP_CLEAR, 0);
+        c = 1;
+      }
+    }
     gl.uniform4fv(U('uCalm[0]'), calmU);
     gl.uniform4fv(U('uCalmR[0]'), calmR);
     gl.uniform1i(U('uNCalm'), c);
-    gl.uniform2f(U('uEnd'), endY, endY + END_FADE);
-    // the trail
     let x0 = 1e9;
     let yA = 1e9;
     let x1 = -1e9;
@@ -671,14 +701,14 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    openGround(Math.max(pan, 0), Math.min(pan + CH, endY + END_FADE));
+    openGround(Math.max(0, Math.min(lay.horizonY, lay.landTopY)), VH);
     gl.enable(gl.SCISSOR_TEST);
     boxes = rects.length / 4;
     for (let i = 0; i < rects.length; i += 4) {
       const sx = Math.floor(rects[i] * scale);
       const ex = Math.ceil(rects[i + 2] * scale);
-      const syT = Math.floor((rects[i + 1] - pan) * scale);
-      const eyT = Math.ceil((rects[i + 3] - pan) * scale);
+      const syT = Math.floor(rects[i + 1] * scale);
+      const eyT = Math.ceil(rects[i + 3] * scale);
       if (ex <= sx || eyT <= syT) continue;
       gl.scissor(sx, canvas.height - eyT, ex - sx, eyT - syT);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -688,14 +718,26 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
     return true;
   };
 
+  // the range's calm under the rail's words and under the drawn strip (the strip's rectangle moves with the page)
+  const calmRange = (sy: number) => {
+    if (railText) range.setCalm(0, { x: railText.x0, y: railText.y0, w: railText.x1 - railText.x0, h: railText.y1 - railText.y0, feather: 120, ink: 'dark', haze: 1, wear: { dark: true, lum: 0.1 } });
+    if (strip) {
+      const y = strip.y0 - sy;
+      const on = y + (strip.y1 - strip.y0) > -200 && y < VH + 200;
+      if (on) range.setCalm(1, { x: strip.x0, y, w: strip.x1 - strip.x0, h: strip.y1 - strip.y0, feather: 220, ink: 'dark', haze: 1, ragged: 0.6 });
+      else if (stripCalm) range.setCalm(1, null);
+      stripCalm = on;
+    }
+  };
+
   let raf = 0;
   let last = 0;
   let lastDraw = 0;
   let lastKey = '';
-  let lastTy = NaN;
   let shown = false;
   let jsMs = 0;
   let gpuMs = 0;
+  let fade = 1;
   const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
   let query: WebGLQuery | null = null;
   function frame(now: number) {
@@ -706,26 +748,36 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
     }
     if (!checkLinked()) return;
     const sy = window.scrollY - roomTop;
-    const m = MARGIN * VH;
-    const onScreen = sy - m < endY + END_FADE;
-    if (!onScreen) {
+    // the hand-off: the whole view fades as the water part comes up the window (a function of the scroll position)
+    const endIn = (endY - sy) / VH;
+    const f = Math.min(1, Math.max(0, (endIn - FADE_TO) / (FADE_FROM - FADE_TO)));
+    fade = f * f * (3 - 2 * f);
+    const op = shown ? fade.toFixed(3) : '0';
+    if (host.style.opacity !== op) host.style.opacity = op;
+    if (fade <= 0) {
+      if (host.style.display !== 'none') host.style.display = 'none';
       if (room.dataset.sage !== 'off') room.dataset.sage = 'off';
-      if (shown) {
-        shown = false;
-        canvas.style.visibility = 'hidden';
-      }
       last = 0;
       lastKey = '';
       return;
     }
+    if (host.style.display === 'none') host.style.display = '';
+    if (room.dataset.sage !== 'on') room.dataset.sage = 'on';
+    if (shown) host.style.transition = 'none';
+    calmRange(sy);
     const still = isStill();
-    const pan = Math.round(Math.max(0, sy - m));
-    // while the flat is under the rail, the rail's secondary words take a deeper ink (_Wyoming.astro)
-    const on = sy + VH < endY + END_FADE ? 'on' : 'off';
-    if (room.dataset.sage !== on) room.dataset.sage = on;
-    if (pan !== lastTy) {
-      lastTy = pan;
-      canvas.style.transform = `translate3d(0, ${pan}px, 0)`;
+    // the tilt: sky alone while the opener and the drawn range have the window, the land up once the ride begins
+    const want = strip && sy < strip.y1 - VH * 0.3 ? HORIZON_SKY : HORIZON;
+    if (want !== tilt.to) tilt = { from: rangeOpts.horizon, to: want, start: now };
+    {
+      const k = still || !tilt.start ? 1 : Math.min(1, (now - tilt.start) / (TILT_S * 1000));
+      const e2 = k * k * (3 - 2 * k);
+      const hz = tilt.from + (tilt.to - tilt.from) * e2;
+      if (hz !== rangeOpts.horizon) {
+        rangeOpts.horizon = hz;
+        range.wake();
+      }
+      if (k < 1) lastKey = '';
     }
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
     last = now;
@@ -735,27 +787,26 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
       if (gov.forced === null && dt < 0.1) gov.frame(dt * 1000, now);
     }
     if (!still) tp += dt;
-    // the wind eases to the hour's
-    const e = Math.min(1, dt / EASE_S * 2.2);
+    const e = Math.min(1, (dt / EASE_S) * 2.2);
     if (target !== wind) {
       const mix = (a: number, b: number) => a + (b - a) * e;
       const nx = mix(wind.x, target.x);
       const ny = mix(wind.y, target.y);
       const nl = Math.hypot(nx, ny) || 1;
-      wind = { x: nx / nl, y: ny / nl, speed: mix(wind.speed, target.speed), strength: mix(wind.strength, target.strength), cover: mix(wind.cover, target.cover), dark: mix(wind.dark, target.dark) };
-      if (Math.abs(wind.speed - target.speed) < 0.5 && Math.abs(wind.x - target.x) < 0.002 && Math.abs(wind.cover - target.cover) < 0.002) wind = target;
+      wind = { x: nx / nl, y: ny / nl, speed: mix(wind.speed, target.speed), strength: mix(wind.strength, target.strength), cover: mix(wind.cover, target.cover), dark: mix(wind.dark, target.dark), cloudSpeed: mix(wind.cloudSpeed, target.cloudSpeed) };
+      if (Math.abs(wind.speed - target.speed) < 0.02 && Math.abs(wind.x - target.x) < 0.002 && Math.abs(wind.cover - target.cover) < 0.002) wind = target;
     }
     const fps = TIERS[Math.min(4, tier)].fps;
     const due = !fps || now - lastDraw >= 1000 / fps - 3;
-    const key = `${pan}|${canvas.width}x${canvas.height}|${still}|${plates.sage ? 1 : 0}`;
-    const live = running || playing();
+    const key = `${Math.round(sy)}|${canvas.width}x${canvas.height}|${still}|${plates.flat ? 1 : 0}`;
+    const live = running || playing() || (tilt.start > 0 && now - tilt.start < TILT_S * 1000 + 100);
     if (due && (live || key !== lastKey)) {
       const t0 = performance.now();
       if (timer && !query) {
         query = gl.createQuery();
         gl.beginQuery(timer.TIME_ELAPSED_EXT, query!);
       }
-      const ok = render(pan, still);
+      const ok = render(sy, still);
       if (timer && query) {
         gl.endQuery(timer.TIME_ELAPSED_EXT);
         const qq = query;
@@ -773,8 +824,7 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
         lastKey = key;
         if (!shown) {
           shown = true;
-          canvas.style.visibility = 'visible';
-          canvas.style.opacity = '1';
+          host.style.opacity = fade.toFixed(3);
         }
       }
       jsMs = jsMs * 0.9 + (performance.now() - t0) * 0.1;
@@ -782,10 +832,12 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
     if (live || !due) raf = requestAnimationFrame(frame);
     else last = 0;
   }
-  const kick = () => {
+  function kick() {
     if (!raf && !dead) raf = requestAnimationFrame(frame);
-  };
+  }
 
+  goTo(room.dataset.active ?? firstId);
+  wind = target;
   measure();
   let rz = 0;
   const again = () => {
@@ -805,12 +857,6 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
   window.addEventListener('resize', again);
   window.addEventListener('load', again);
   document.fonts?.ready.then(again);
-  // the caption changes its lines with the photograph: the clearing under the rail's words follows
-  new MutationObserver(() => {
-    measureRail();
-    lastKey = '';
-    kick();
-  }).observe(room, { attributes: true, attributeFilter: ['data-active'] });
   window.addEventListener('scroll', kick, { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) kick();
@@ -825,13 +871,13 @@ export function mountSage(o: { room: HTMLElement; hours: Record<string, SageHour
   kick();
 
   (window as unknown as { __sage: unknown }).__sage = {
-    state: () => ({ t, tp, tier, scale, gpuMs, size: [canvas.width, canvas.height], drawn, boxes, shown, jsMs, wind, shownHour, endY, photos: photos.length, railText, strip, ready: !!plates.sage }),
+    state: () => ({ t, tp, tier, scale, gpuMs, size: [canvas.width, canvas.height], rangeSize: [rangeCanvas.width, rangeCanvas.height], drawn, boxes, shown, jsMs, wind, shownId, endY, fade, photos: photos.length, railText, strip, ready: !!plates.flat, range: range.stats(), layout: range.layout() }),
     wake: (ax: number, ay: number, bx: number, by: number, dur = 0.5) => {
       stroke++;
       const n = Math.max(2, Math.ceil(dur / TRAIL_DT));
       for (let i = 0; i <= n; i++) {
-        const k = i / n;
-        trail.push({ x: ax + (bx - ax) * k - roomLeft, y: ay + (by - ay) * k + window.scrollY - roomTop, t: tp - dur + dur * k, s: stroke });
+        const kk = i / n;
+        trail.push({ x: ax + (bx - ax) * kk, y: ay + (by - ay) * kk, t: tp - dur + dur * kk, s: stroke });
       }
       while (trail.length > TRAIL_N) trail.shift();
       kick();
