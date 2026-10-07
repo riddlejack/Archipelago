@@ -70,7 +70,8 @@ import { CANDLE, FLAMES, FLAME_H, FRAME_AR } from './_candles-data';
 import { BACK_FS, BACK_VS, CANDLE_FS, CANDLE_VS, GLOW_FS, GLOW_VS } from './_candles-glsl';
 import type { LightContext, LightHandle } from './_light';
 import { announce, lite } from './_titles';
-import { mountFloatLights } from './_candles-lights';
+import { mountFloatLights, type FloatHandle } from './_candles-lights';
+import { mountCandleGround } from './_candles-ground';
 
 export const CANDLE_CLICK = true;
 /** The opening's track, in screens (the room sizes the `lights` slot with it): LEAD_SCREENS of black, the picture, a
@@ -188,6 +189,10 @@ export interface CandlesOptions {
 }
 export interface CandlesHandle {
   relayout(): void;
+  /** the stands lit this frame: their foot on the floor (window x, document y) and their light (for the ground below the picture) */
+  emitters?(): readonly { x: number; yDoc: number; I: number; z: number }[];
+  /** the picture's place: its top (document px), height, and the fall-off at its top and foot (css px) */
+  geometry?(): { top: number; height: number; fadeTop: number; fadeFoot: number };
   info(): Record<string, unknown>;
   destroy(): void;
 }
@@ -376,6 +381,8 @@ export function candleGround(ctx: LightContext): LightHandle {
     return r.width > 0 && r.height > 0 ? [{ left: r.left, top: r.top, right: r.right, bottom: r.bottom }] : [];
   };
   const handles: CandlesHandle[] = [];
+  let nave: CandlesHandle | null = null;
+  let floats: FloatHandle | null = null;
   if (track) {
     const title = track.querySelector<HTMLElement>('[data-hc-title]');
     // full bleed: the rail's lines stand on the picture too
@@ -384,6 +391,7 @@ export function candleGround(ctx: LightContext): LightHandle {
     const shown = () => (title && title.style.visibility !== 'hidden' ? rectOf(title) : []);
     const h = mountCandles(track, { kind: 'opening', title, text: () => [...shown(), ...ctx.railText()], shade: ctx.railText });
     handles.push(h);
+    nave = h;
     (window as unknown as { __candles: CandlesHandle }).__candles = h;
     // the small candles hanging in the gallery's black, from the picture's foot to the section's last photograph
     const hs = ctx.section('holy-sepulchre');
@@ -403,8 +411,33 @@ export function candleGround(ctx: LightContext): LightHandle {
         railRight: () => (desk.matches ? track.getBoundingClientRect().left : 0),
       });
       handles.push({ relayout: f.relayout, destroy: f.destroy, info: () => ({ onScreen: false }) });
+      floats = f;
       (window as unknown as { __floatLights: typeof f }).__floatLights = f;
     }
+  }
+  // Jerusalem's ground: the stone behind the photographs, lit by these candles, from the top of the room to the Wall
+  const scroll = ctx.room.querySelector<HTMLElement>('.scroll');
+  const wall = ctx.section('western-wall');
+  if (scroll && track) {
+    let fadeAt = { from: 1e9, to: 1e9 };
+    const readFade = () => {
+      const gap = wall?.previousElementSibling as HTMLElement | null;
+      const el = gap?.matches('[data-ground-gap]') ? gap : wall;
+      if (!el) return;
+      const r = ctx.doc(el);
+      const h = gap === el ? r.bottom - r.top : 0.45 * window.innerHeight;
+      fadeAt = { from: r.top - 0.05 * h, to: r.top + 0.55 * h };
+    };
+    readFade();
+    const g = mountCandleGround({
+      scroll,
+      photos: () => [...ctx.room.querySelectorAll<HTMLElement>('section.visit:is(#opener, #holy-sepulchre) figure[data-photo] .photo__frame')],
+      floats,
+      nave,
+      fade: () => fadeAt,
+    });
+    handles.push({ relayout: () => { readFade(); g.relayout(); }, destroy: g.destroy, info: () => ({ ...g.info(), onScreen: g.onScreen() }) });
+    (window as unknown as { __hcGround: typeof g }).__hcGround = g;
   }
   if (ending) {
     const link = ending.querySelector('.hc-next');
@@ -506,6 +539,8 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   let found: number[] = []; // this frame's lights, far to near: x, height, z, strength, column x, column z, sx, floorY, k
   let xs = 1;
   let drawn = { stands: 0, flames: 0, lit: 0, lights: 0, tallest: 0, ms: 0 };
+  let picDoc = 0; // the picture's top, document px
+  let emit: { x: number; yDoc: number; I: number; z: number }[] = [];
   let lastTier = gov.tier;
   let visible = false; // the IntersectionObserver's word
   let onScreen = false;
@@ -842,6 +877,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       said.say(k);
     }
     pic = { left: r.left, top: r.top };
+    picDoc = r.top + window.scrollY;
     const dtMs = last ? now - last : 16.7;
     last = now;
     if (o.feedGovernor && !isStill && pinT === null) gov.frame(dtMs, now);
@@ -1019,6 +1055,9 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
         glow(sx, yH + (EYE + st.tray + 0.25) * k, Math.max(2.5, halfPx * 0.9), 0.62 * k, I * (st.single ? 0.3 : 0.46), 2);
       }
     }
+    // the stands' light for the ground below the picture (_candles-ground.ts)
+    emit = [];
+    for (let i = 0; i < found.length; i += 9) emit.push({ x: pic.left + found[i + 6], yDoc: picDoc + found[i + 7], I: found[i + 3], z: found[i + 2] });
     // the stone's lights: the nearest LIGHTS of them; any farther get a plain pool on the floor
     const nf = found.length / 9;
     const from = Math.max(0, nf - LIGHTS);
@@ -1128,6 +1167,8 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
 
   return {
     relayout: () => layout(),
+    emitters: () => (onScreen ? emit : []),
+    geometry: () => ({ top: picDoc || canvas.getBoundingClientRect().top + window.scrollY, height: PH, fadeTop: edge[0], fadeFoot: edge[1] }),
     info: () => ({
       kind,
       ground: [canvas.width, canvas.height],

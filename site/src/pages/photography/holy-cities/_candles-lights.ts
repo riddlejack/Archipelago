@@ -44,8 +44,24 @@ export interface FloatOptions {
   railText: () => FloatRect[]; // WINDOW px (empty where the rail is not pinned)
   railRight: () => number; // window px: the rail column's right edge (0 where there is none)
 }
+/** One hanging candle, for the ground that its light falls on (_candles-ground.ts). */
+export interface FloatEntry {
+  x: number; // window px (the layer spans the window's width)
+  yDoc: number; // its flame's middle, document px
+  depth: number; // 0 near the viewer, 1 far (near the wall)
+  a: number; // its opacity at rest
+  flame: HTMLElement; // the sprite (its opacity and sway are the ground's to drive, with drive(true))
+  born: number; // performance.now() when a visitor lit it, else -1
+  seed: number;
+  inRail: boolean;
+  shown: number; // 0..1: faded out near the rail's lines
+}
 export interface FloatHandle {
   relayout(): void;
+  /** the candles laid now */
+  entries(): readonly FloatEntry[];
+  /** true: the flames' flicker is driven from script (the ground's clock), so flame and light flicker together */
+  drive(on: boolean): void;
   info(): Record<string, unknown>;
   destroy(): void;
 }
@@ -86,11 +102,13 @@ function candleSprite(): string {
   const hy = fTip + fl * 0.58;
   const R = fl * 2; // four flame-heights across
   const halo = g.createRadialGradient(fx, hy, 0, fx, hy, R);
-  halo.addColorStop(0, 'rgba(255,152,64,0.44)');
-  halo.addColorStop(0.18, 'rgba(255,140,54,0.38)');
-  halo.addColorStop(0.4, 'rgba(244,122,44,0.26)');
-  halo.addColorStop(0.66, 'rgba(226,104,36,0.12)');
-  halo.addColorStop(0.86, 'rgba(210,94,30,0.035)');
+  // (October 6, 2026: smaller and fainter than before, now that the candle's real light falls on the stone behind
+  // it, _candles-ground.ts; this is only the glow in the air round the flame)
+  halo.addColorStop(0, 'rgba(255,152,64,0.34)');
+  halo.addColorStop(0.12, 'rgba(255,140,54,0.24)');
+  halo.addColorStop(0.3, 'rgba(244,122,44,0.11)');
+  halo.addColorStop(0.55, 'rgba(226,104,36,0.035)');
+  halo.addColorStop(0.8, 'rgba(210,94,30,0.008)');
   halo.addColorStop(1, 'rgba(200,90,30,0)');
   g.fillStyle = halo;
   g.fillRect(0, 0, w, h);
@@ -184,11 +202,12 @@ const STYLE = `
 @keyframes hc-float-bob{from{transform:translate3d(0,calc(var(--bob) * -1),0)}to{transform:translate3d(0,var(--bob),0)}}
 @keyframes hc-float-flick{0%{opacity:1}17%{opacity:.88}31%{opacity:.97}46%{opacity:.84}62%{opacity:1}78%{opacity:.91}100%{opacity:1}}
 .hc-float--still>i,.hc-float--still>i>b{animation:none}
+.hc-float--driven>i>b{animation:none}
 @media (prefers-reduced-motion: reduce){.hc-float>i,.hc-float>i>b{animation:none}}
 `;
 
 export function mountFloatLights(o: FloatOptions): FloatHandle {
-  if (FLOAT_LIGHTS <= 0) return { relayout() {}, info: () => ({ off: true }), destroy() {} };
+  if (FLOAT_LIGHTS <= 0) return { relayout() {}, entries: () => [], drive() {}, info: () => ({ off: true }), destroy() {} };
   if (!document.querySelector('style[data-hc-float]')) {
     const st = document.createElement('style');
     st.dataset.hcFloat = '';
@@ -202,7 +221,7 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
   if (getComputedStyle(o.host).position === 'static') o.host.style.position = 'relative';
   o.host.appendChild(layer);
 
-  interface Light { el: HTMLElement; x: number; y: number; w: number; h: number; inRail: boolean; a: number; shown: number }
+  interface Light { el: HTMLElement; x: number; y: number; w: number; h: number; inRail: boolean; a: number; shown: number; depth: number; born: number; seed: number }
   let lights: Light[] = [];
   let layerTop = 0; // document px
   let signature = '';
@@ -238,7 +257,7 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
       el.style.transition = 'opacity 1s ease-out';
       el.style.opacity = a.toFixed(3);
     }
-    const l: Light = { el, x, y, w, h, inRail: railR > 0 && x < railR, a, shown: 1 };
+    const l: Light = { el, x, y, w, h, inRail: railR > 0 && x < railR, a, shown: 1, depth, born: kindle ? performance.now() : -1, seed: Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 };
     lights.push(l);
     return l;
   }
@@ -368,6 +387,9 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
 
   return {
     relayout: () => layout(),
+    entries: () =>
+      lights.map((l) => ({ x: l.x, yDoc: layerTop + l.y + 0.09 * l.h, depth: l.depth, a: l.a, flame: l.el.firstElementChild as HTMLElement, born: l.born, seed: l.seed, inRail: l.inRail, shown: l.shown })),
+    drive: (on: boolean) => layer.classList.toggle('hc-float--driven', on),
     info: () => ({ lights: lights.length, inRail: lights.filter((l) => l.inRail).length, lit: lit.length, lastClick, visible, railBottom }),
     destroy() {
       io?.disconnect();
