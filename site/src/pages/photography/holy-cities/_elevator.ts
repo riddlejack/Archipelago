@@ -26,8 +26,14 @@ export const eyeDocY = (scrollY: number = window.scrollY, vh: number = window.in
 export const eyeAbove = (levelDocY: number, scrollY: number = window.scrollY, vh: number = window.innerHeight): number =>
   (levelDocY - eyeDocY(scrollY, vh)) / PX_PER_M;
 
-const docTop = (el: Element | null): number => (el ? el.getBoundingClientRect().top + window.scrollY : 0);
-const docBottom = (el: Element | null): number => (el ? el.getBoundingClientRect().bottom + window.scrollY : 0);
+// Layout offsets, not boxes on screen: a row waiting to arrive is drawn 28 px low by a transform, and a line that
+// moved with it would move the world (found by the Rome executor, October 7).
+function docTop(el: Element | null): number {
+  let y = 0;
+  for (let e = el as HTMLElement | null; e; e = e.offsetParent as HTMLElement | null) y += e.offsetTop;
+  return y;
+}
+const docBottom = (el: Element | null): number => (el ? docTop(el) + (el as HTMLElement).offsetHeight : 0);
 /** The foot of a section's last photograph, document px. */
 function lastPhotoFoot(sectionId: string): number {
   const frames = document.getElementById(sectionId)?.querySelectorAll('figure[data-photo]');
