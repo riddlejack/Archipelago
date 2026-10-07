@@ -66,6 +66,7 @@ await page.send('Runtime.enable');
 await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: false });
 await page.send('Page.navigate', { url });
 await sleep(3500);
+await page.ev(`console.info('governor: (look.mjs is listening for the governor)')`);
 console.log(JSON.stringify(await page.ev(`({H: document.documentElement.scrollHeight, vis: document.visibilityState, w: innerWidth, h: innerHeight, dpr: devicePixelRatio})`)));
 
 const pad = (n, w = 5) => String(Math.round(n)).padStart(w, '0');
