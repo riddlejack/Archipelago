@@ -345,11 +345,11 @@ export function bakeTextures(gl: WebGL2RenderingContext, quad: WebGLVertexArrayO
   const hash = texture(gl, 256, 256, { internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, mips: false, wrapS: R, wrapT: R, mag: gl.NEAREST, min: gl.LINEAR_MIPMAP_LINEAR, aniso: 8 }, bytes);
   gl.generateMipmap(gl.TEXTURE_2D);
   const srgb = { internal: gl.SRGB8_ALPHA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, mips: true, wrapS: R, wrapT: R };
-  const carrara = texture(gl, CARRARA_SIZE, CARRARA_SIZE, { ...srgb, aniso: 8 });
+  const carrara = texture(gl, CARRARA_SIZE, CARRARA_SIZE, { ...srgb, aniso: 16 });
   draw(gl, quad, carrara, CARRARA_SIZE, CARRARA_SIZE, CARRARA_FS, (p) => gl.uniform3f(p.u.uWhite, ...CARRARA_WHITE), true);
-  const serpentine = texture(gl, 1024, 1024, { ...srgb, aniso: 4 });
+  const serpentine = texture(gl, 1024, 1024, { ...srgb, aniso: 16 });
   draw(gl, quad, serpentine, 1024, 1024, SERPENTINE_FS, () => {}, true);
-  const rosso = texture(gl, 1024, 1024, { ...srgb, aniso: 4 });
+  const rosso = texture(gl, 1024, 1024, { ...srgb, aniso: 16 });
   draw(gl, quad, rosso, 1024, 1024, ROSSO_FS, () => {}, true);
   const tile = texture(gl, 1024, 1024, { internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, mips: true, wrapS: R, wrapT: R, aniso: 8 });
   draw(gl, quad, tile, 1024, 1024, TILE_FS, () => {}, true);

@@ -275,8 +275,8 @@ void tiles(inout Surf s, vec2 uv, float aux, float fw, float north) {
   vec4 r2 = rndf(key.yx + vec2(91.0, 33.0), gx.yx, gy.yx);
   vec4 face = textureGrad(uTile, (floor(r2.xy * 7.999) + f) / 8.0, gx / 8.0, gy / 8.0);
   // the firing: one clay; each tile a little lighter or darker than its neighbour, some a shade paler, some deeper
-  vec3 c = CLAY * (0.78 + 0.44 * r.z);
-  c = mix(c, CLAY_PALE, 0.55 * smoothstep(0.72, 1.0, r.x));
+  vec3 c = CLAY * (0.72 + 0.56 * r.z);
+  c = mix(c, CLAY_PALE * vec3(1.0, 1.02, 0.9), 0.7 * smoothstep(0.68, 1.0, r.x));
   c = mix(c, CLAY_DEEP, 0.65 * (1.0 - smoothstep(0.0, 0.3, r.x)));
   // where on its face it is
   float dome = step(aux, 7.5);
@@ -320,7 +320,7 @@ void tiles(inout Surf s, vec2 uv, float aux, float fw, float north) {
   P *= 1.0 - fresh;
   c = mix(c, CLAY_PALE * 1.05, 0.7 * fresh);
   // the clay's own mottle and grit, darker toward the tile's foot where the wet stays; pale scuffs
-  c *= (0.80 + 0.40 * face.r) * (0.95 + 0.10 * face.a) * (0.90 + 0.16 * f.y);
+  c *= (0.74 + 0.52 * face.r) * (0.95 + 0.10 * face.a) * (0.90 + 0.16 * f.y);
   c = mix(c, CLAY_PALE * 1.25, 0.34 * face.b * (1.0 - P));
   // the patina: in each tile's own blotches, and as a stain that lies across tiles where the weather is worst
   // (sun-bleached in broad zones, a shade paler)
@@ -335,16 +335,16 @@ void tiles(inout Surf s, vec2 uv, float aux, float fw, float north) {
   // dark line; the tile's own foot catches the light; mortar stands pale at each joint's foot (the points -003 shows)
   float show = 1.0 - smoothstep(0.3, 0.75, fw / CH);
   float dHead = (1.0 - f.y) * CH, dFoot = f.y * CH, dSide = min(f.x, 1.0 - f.x) * TW;
-  float shadow = 1.0 - smoothstep(0.048 - 0.5 * fw, 0.048 + 0.5 * fw, dHead);
+  float shadow = 1.0 - smoothstep(0.055 - 0.5 * fw, 0.055 + 0.5 * fw, dHead);
   float soft = 1.0 - smoothstep(0.03, 0.11, dHead);
   float lip = 1.0 - smoothstep(0.02 - 0.5 * fw, 0.02 + 0.5 * fw, dFoot);
-  float gap = 1.0 - smoothstep(0.016 - 0.5 * fw, 0.016 + 0.5 * fw, dSide);
+  float gap = 1.0 - smoothstep(0.02 - 0.5 * fw, 0.02 + 0.5 * fw, dSide);
   float point = (1.0 - smoothstep(0.015, 0.03, dSide)) * (1.0 - smoothstep(0.02, 0.06, dFoot)) * step(0.45, r2.z);
   c = mix(c, vec3(0.36, 0.28, 0.19), 0.42 * point * show * (1.0 - 0.6 * P));
   // (the glaze's sheen under the course's shadow, where the tile's face turns up to the sky)
   c *= 1.0 + 0.2 * show * smoothstep(0.5, 0.86, f.y) * (1.0 - shadow) * (1.0 - 0.7 * P) * (0.4 + 0.6 * face.r);
   c *= 1.0 + 0.2 * show * lip * (1.0 - shadow);
-  c *= mix(1.0, 0.2, show * shadow) * (1.0 - 0.16 * show * soft) * mix(1.0, 0.33, show * gap * (1.0 - point));
+  c *= mix(1.0, 0.15, show * shadow) * (1.0 - 0.18 * show * soft) * mix(1.0, 0.26, show * gap * (1.0 - point));
   s.bump = show * (vec2(r.x - 0.5, r2.w - 0.5) * 0.16 + vec2(0.0, -0.22 * (f.y - 0.5)));
   // an opening: a dark stone frame set in the tiles, its lower member lit, the hole black
   vec3 stone = vec3(0.085, 0.074, 0.062) * (0.75 + 0.5 * n4.a);
@@ -927,8 +927,8 @@ Wall wallAt(vec2 p, float px, bool tex) {
     // the rain's wash down the face
     white *= 0.97 + 0.06 * nz(vec2(p.x * 11.0, p.y * 0.45)).r;
   }
-  // (the joints are fine and not deep: the rail's words lie across them)
-  W.alb = white * (1.0 - 0.3 * joint);
+  // (the joints are fine and not deep: the rail's words lie across them, and keep 4.5:1 on a joint in the shade)
+  W.alb = white * (1.0 - 0.22 * joint);
   W.h = -0.0015 * joint;
   float x = p.x - pier;
   // Behind the gallery (_florence-gallery.ts; after the photograph cited there): through the arches a field of the
