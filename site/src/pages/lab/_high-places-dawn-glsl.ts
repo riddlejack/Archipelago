@@ -76,6 +76,7 @@ float n2(vec2 p) { return textureLod(uNoise, p, 0.0).r; }
 float fbm(vec2 p) { return 0.55 * n2(p) + 0.28 * n2(p * 2.03 + 0.31) + 0.17 * n2(p * 4.11 + 0.67); }
 
 vec3 camRight, camFwd;
+bool lobes = true; // the sky's narrow glow round the sun (left out of a reflection, which draws it as glitter)
 float c0shade;
 float litBehind;
 // the world direction of a pixel (CSS px)
@@ -89,7 +90,7 @@ vec3 skyCol(vec3 dir) {
   vec3 c = mix(uHor, uZen, pow(e, 0.55));
   float cs = max(dot(dir, uSun), 0.0);
   // the glow toward the sun: a wide warm lobe low in the sky, and a tighter bright one round the disc
-  c += uGlow * (0.45 * pow(cs, 5.0) * (1.0 - 0.6 * e) + 0.5 * pow(cs, 60.0) + 1.2 * pow(cs, 900.0));
+  c += uGlow * (0.45 * pow(cs, 5.0) * (1.0 - 0.6 * e) + (lobes ? 0.5 * pow(cs, 60.0) + 1.2 * pow(cs, 900.0) : 0.0));
   return c;
 }
 
@@ -265,7 +266,10 @@ void main() {
     // far off, the ripple's detail is finer than a pixel: the reflection is read blurred, as the eye sees it
     float lod = clamp(log2(max(foot * 4.0, 1e-4) / 0.02) - 2.0, 0.0, 4.5);
     float dist, cover;
+    lobes = false;
     vec3 refl = above(r, lod, dist, cover);
+    lobes = true;
+    float open = 1.0 - smoothstep(0.0, 0.5, cover);
     // (the sky's glow round the sun, mirrored: the calm near water would give it back as one blinding disc)
     { float lr = lum(refl); refl *= lr > 0.75 ? (0.75 + 0.25 * (1.0 - exp(-(lr - 0.75) / 0.25))) / lr : 1.0; }
     groundCover = 1.0;
@@ -277,15 +281,15 @@ void main() {
     float F = 0.02 + 0.98 * pow(1.0 - cosI, 5.0);
     // (a still lake at dawn: held up a little, as the photographs read; at the window's foot, where the water is a
     // few metres off and shallow, it shows its bed as it does under the tripod in IMG_1917)
-    float shallow = 1.0 - smoothstep(3.5, 9.0, t);
-    F = mix(mix(0.62, 1.0, F), mix(0.3, 1.0, F), shallow);
+    float shallow = 1.0 - smoothstep(3.5, 11.0, t);
+    F = mix(mix(0.62, 1.0, F), mix(0.16, 1.0, F), shallow);
     vec3 body = uBody * (uAmb * 0.9 + 0.1);
     if (shallow > 0.0) {
       // stones a few centimetres across under a few tens of centimetres of water, moved by the surface's slope
       vec2 b = P + slope * 0.9;
       float st = n2(b * 0.95) * 0.6 + n2(b * 2.3 + 0.4) * 0.4;
       float gaps = smoothstep(0.35, 0.6, st);
-      vec3 bed = mix(vec3(0.05, 0.055, 0.05), vec3(0.24, 0.215, 0.17), gaps) * (uAmb * 1.4 + 0.15);
+      vec3 bed = mix(vec3(0.06, 0.065, 0.06), vec3(0.34, 0.31, 0.25), gaps) * (uAmb * 1.5 + 0.2);
       body = mix(body, bed, shallow * 0.85);
     }
     col = mix(body, refl, F);
@@ -295,8 +299,15 @@ void main() {
     float tilt = dot(simSlope, sunC) * -1.0 + simSlope.y * 0.6;
     col += (uGlow * 0.6 + uHor * 0.5) * clamp(tilt * 3.5, -0.35, 0.8);
     // the sun on the water once it is over the ridge: its glitter where the facets catch it
-    float sp = pow(max(dot(r, uSun), 0.0), 2600.0) * 9.0 * smoothstep(0.004, 0.02, length(slope));
-    col += uSunCol * sp * uSunVis;
+    // The sun's road on the water: the glow round the sun, mirrored, only where a facet of the ripple turns it to the eye:
+    // a path that breaks into glitter with the catspaws, never one bright patch. (Before the sun is up, its glow over
+    // the ridge does the same, fainter.)
+    float cs = max(dot(r, uSun), 0.0);
+    float lobe = 0.5 * pow(cs, 60.0) + 1.2 * pow(cs, 900.0);
+    float sparkle = smoothstep(0.5, 0.9, n2(vec2(P.x * 3.1, P.y * 1.4) + vec2(0.0, uT * 0.35)) * 0.6 + n2(vec2(P.x * 7.3, P.y * 3.2) - vec2(uT * 0.21, 0.0)) * 0.4);
+    float facets = smoothstep(0.003, 0.02, length(slope));
+    col += uGlow * lobe * open * (0.18 + 2.4 * sparkle * facets);
+    col += uSunCol * pow(cs, 2600.0) * 9.0 * facets * sparkle * uSunVis * open;
     // mist over the water, from the clear stretch at the shore out to the point
     float hor = sqrt(1.0 + d.x * d.x);
     float m = mistAlong(vec2(d.x, 1.0) / hor, d.y / hor, t * hor);
