@@ -5,8 +5,9 @@
 // material is drawn from them per pixel, _florence-glsl.ts), a material and one number the material reads.
 //
 // WHAT IS BUILT FROM WHAT
-//   The dome's eight fields, its eight ribs, the drum with its round windows, the lantern: the figures and the
-//     estimates of _duomo-model.ts (cited in _duomo.ts's header), now as surfaces.
+//   The dome's eight fields, the drum with its round windows, the lantern: the figures and the estimates of
+//     _duomo-model.ts (cited in _duomo.ts's header), now as surfaces. Its eight ribs: Sgrilli's measured section
+//     (second round, October 7, 2026; cited where they are built, below).
 //   The cathedral's body (added October 7, 2026, for the descent). Heights are read off the Nelli/Sgrilli elevation as
 //     _place.ts traced it (its points and its scale of braccia): the nave's ridge 46.4 m, the clerestory's cornice
 //     41.0 to 42.8 m, its round windows 2.7 m in radius with their centres 35.1 m up and 12.1, 31.4, 51.2 and 70.9 m
@@ -150,33 +151,96 @@ export function buildFarMesh(): FarMesh {
       return fc.point(t, (2 * a - 1) * arcR(t) * S8);
     }, (a, b) => [(2 * a - 1) * arcR(b * TOP_T) * S8, b * TOP_T * ARC_R], MAT.TILE, k, (p) => [fc.nh[0], fc.nh[1], 0.2 + 0.02 * (p[2] - SPRING)]);
   }
-  // --- its eight ribs: a flank each side, a flat band, a roll up the corner -------------------------------------------
-  for (let k = 0; k < 8; k++) {
-    const ca = cornerAngle(k);
-    for (const side of [-1, 1]) {
-      const o = corner(side < 0 ? k - 1 : k + 1, 1), c1 = corner(k, 1);
-      const dl = Math.hypot(o[0] - c1[0], o[1] - c1[1]);
-      const dir: P2 = [(o[0] - c1[0]) / dl, (o[1] - c1[1]) / dl];
-      const wAt = (t: number) => 1.18 - 0.42 * (t / TOP_T);
-      const at = (t: number, w: number, out: number): V3 => {
-        const c = corner(k, arcR(t) + out);
-        return [c[0] + dir[0] * w, c[1] + dir[1] * w, arcZ(t) + out * Math.sin(t) * 0.6];
-      };
-      const roll: P2[] = [[0, 0.72], [0.1, 0.71], [0.2, 0.67], [0.29, 0.6], [0.34, 0.5]];
+  // --- its eight ribs -------------------------------------------------------------------------------------------------
+  // Their section is Sgrilli's "B. Modine delle Costole della Cupola" (plate XIII of his Descrizione e studj
+  // dell'insigne fabbrica di S. Maria del Fiore, 1733, with its own scale of 2 braccia; Rijksmuseum RP-P-OB-39.197,
+  // https://commons.wikimedia.org/wiki/File:Dwarsdoorsnede_van_gewelf_en_zijbeuk_van_de_Santa_Maria_del_Fiore_te_Florence,_RP-P-OB-39.197.jpg ),
+  // measured off the scan to about a tenth: a roof-shaped ridge over the octagon's corner ("scorniciate e a tetto",
+  // the builders' programme of 1420 has it), 1.6 m across its two drips, a roll 0.26 m wide on its arris with two
+  // small steps beside it, flat flanks falling to a drip at each edge, the roll's crown 0.58 m over the drips, and
+  // an upright side under each drip, 1.3 m across the two, down to the tiles. The same all the way up (R. Corazzi,
+  // "Nel cuore della cupola del Brunelleschi", Disegnarecon 8/14, 2015: "costoloni in marmo bianco a sezione
+  // costante", https://disegnarecon.univaq.it/ojs/index.php/disegnarecon/article/download/24/19 ).
+  // A point of the section is [s, r]: s across from the corner's line, r out along the corner's own radius from
+  // the tiles' corner (the tiles on each side fall away from that radius at 22.5 degrees).
+  {
+    const T8 = Math.tan(Math.PI / 8), C8r = Math.cos(Math.PI / 8);
+    const rollPts: P2[] = [], beadPts: P2[] = [];
+    for (let i = 0; i <= 6; i++) {
+      const a = ((90 - 15 * i) * Math.PI) / 180;
+      rollPts.push([0.13 * Math.cos(a), 0.91 + 0.13 * Math.sin(a)]);
+    }
+    for (let i = 0; i <= 6; i++) {
+      const a = ((90 - 30 * i) * Math.PI) / 180;
+      beadPts.push([0.78 + 0.025 * Math.cos(a), 0.445 + 0.025 * Math.sin(a)]);
+    }
+    const pieces: { pts: P2[]; part: number }[] = [
+      { pts: rollPts, part: 0 },
+      { pts: [[0.13, 0.91], [0.17, 0.91]], part: 1 },
+      { pts: [[0.17, 0.91], [0.17, 0.87]], part: 1 },
+      { pts: [[0.17, 0.87], [0.21, 0.87]], part: 1 },
+      { pts: [[0.21, 0.87], [0.21, 0.83]], part: 1 },
+      { pts: [[0.21, 0.83], [0.78, 0.47]], part: 2 },
+      { pts: beadPts, part: 3 },
+      { pts: [[0.78, 0.42], [0.65, 0.4]], part: 3 },
+      { pts: [[0.65, 0.4], [0.65, -0.3]], part: 4 },
+    ];
+    // (how far across the mouldings each piece begins)
+    const starts: number[] = [];
+    let run = 0;
+    for (const pc of pieces) {
+      starts.push(run);
+      for (let i = 0; i + 1 < pc.pts.length; i++) run += Math.hypot(pc.pts[i + 1][0] - pc.pts[i][0], pc.pts[i + 1][1] - pc.pts[i][1]);
+    }
+    const NB = 46;
+    for (let k = 0; k < 8; k++) {
+      const ca = cornerAngle(k);
       const up: V3 = [Math.cos(ca), Math.sin(ca), 0.6];
-      const uvw = (w: number, t: number): P2 => [side * w + 0.01 * k, t * ARC_R];
-      m.patch(6, 46, (a, b) => {
-        const t = b * TOP_T, q = along(roll, a);
-        return at(t, q[0] * wAt(t), q[1]);
-      }, (a, b) => uvw(along(roll, a)[0] * wAt(b * TOP_T), b * TOP_T), MAT.MARBLE, 100 + k, () => up);
-      m.patch(1, 46, (a, b) => {
-        const t = b * TOP_T;
-        return at(t, lerp(0.34, 1, a) * wAt(t), 0.5);
-      }, (a, b) => uvw(lerp(0.34, 1, a) * wAt(b * TOP_T), b * TOP_T), MAT.MARBLE, 100 + k, () => up);
-      m.patch(1, 46, (a, b) => {
-        const t = b * TOP_T;
-        return at(t, wAt(t), lerp(0.5, -0.05, a));
-      }, (a, b) => [side * (wAt(b * TOP_T) + 0.5 * a) + 0.01 * k, b * TOP_T * ARC_R], MAT.MARBLE, 100 + k, () => [dir[0], dir[1], 0.1]);
+      for (const side of [-1, 1]) {
+        const o = corner(side < 0 ? k - 1 : k + 1, 1), c1 = corner(k, 1);
+        const dl = Math.hypot(o[0] - c1[0], o[1] - c1[1]);
+        const dir: P2 = [(o[0] - c1[0]) / dl, (o[1] - c1[1]) / dl];
+        // (toward the lantern the rib draws in a little, to die into the platform it runs to)
+        const at = (b: number, q: P2): V3 => {
+          const t = b * TOP_T;
+          const e = clamp01((b - 0.9) / 0.1);
+          const r = q[1] * (1 - 0.3 * e * e * (3 - 2 * e)), w = q[0] / C8r, out = r + q[0] * T8;
+          const c = corner(k, arcR(t) + out);
+          return [c[0] + dir[0] * w, c[1] + dir[1] * w, arcZ(t) + out * Math.sin(t) * 0.6];
+        };
+        // which way the pieces' faces look: the flank's looks out from the dome
+        let sign = 1;
+        {
+          const q: P2 = [0.5, 0.65], q2: P2 = [0.51, 0.6437];
+          const ta = sub(at(0.5, q2), at(0.5, q)), tb = sub(at(0.51, q), at(0.5, q));
+          if (dot(cross(ta, tb), up) < 0) sign = -1;
+        }
+        pieces.forEach((pc, pi) => {
+          const na = pc.pts.length - 1;
+          const base = m.n;
+          // the way across the mouldings at each of the piece's points
+          const across: number[] = [starts[pi]];
+          for (let i = 0; i < na; i++) across.push(across[i] + Math.hypot(pc.pts[i + 1][0] - pc.pts[i][0], pc.pts[i + 1][1] - pc.pts[i][1]));
+          for (let j = 0; j <= NB; j++) {
+            const b = j / NB;
+            for (let i = 0; i <= na; i++) {
+              const q = pc.pts[i];
+              const p = at(b, q);
+              // the face's own tangents: along the section (its neighbours in the piece), and up the dome
+              const qa = pc.pts[Math.max(0, i - 1)], qb = pc.pts[Math.min(na, i + 1)];
+              const ta = sub(at(b, qb), at(b, qa));
+              const tb = sub(at(Math.min(1, b + 1e-3), q), at(Math.max(0, b - 1e-3), q));
+              const nr = norm(cross(ta, tb));
+              m.add(p, [nr[0] * sign, nr[1] * sign, nr[2] * sign], side * across[i], b * TOP_T * ARC_R, MAT.MARBLE, 100 + 10 * pc.part + k);
+            }
+          }
+          const w = na + 1;
+          for (let j = 0; j < NB; j++) for (let i = 0; i < na; i++) {
+            const v = base + j * w + i;
+            m.i.push(v, v + 1, v + w + 1, v, v + w + 1, v + w);
+          }
+        });
+      }
     }
   }
 

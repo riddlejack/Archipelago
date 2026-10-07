@@ -30,14 +30,24 @@
 // one composition (the dome whole) laid in the page as a picture a window high, directly over the gallery; the gallery
 // is drawn from one height; cloud and visitors stand where they are at STILL_T.
 //
-// Budget: one canvas of at most RENDER_PX, idle off screen and whenever neither the page nor its own clock moves it
-// (under the photographs nothing here has a clock); the governor's tiers lower its scale. Debug: ?t=<s> pins the
-// clock, ?tier=0..4, ?fpx=<megapixels> the canvas's budget. window.__duomo.state() says what was drawn.
+// RESOLUTION (second round, October 7, 2026). The canvas is drawn at the screen's own pixels: 2 to the CSS px on
+// Jack's screen, the same whether the page moves or rests (so nothing sharpens after a stop), up to RENDER_PX (a
+// 2000 by 1200 window with its margin is 11.5 MP). That is paid for per pixel, not in pixels: a frame's shaders read
+// textures made once (_florence-bake.ts) where they used to compute noise, the gallery is triangles with a shadow
+// map where it was traced ray by ray, and the hills and the cirrus are two lookups. The canvas is laid on whole
+// pixels of the page (the track's own top is not on one), so a canvas pixel is a screen pixel; ?fgrid draws a
+// one-pixel chequer to see it. The governor's tiers lower the canvas's scale and nothing else.
+//
+// Budget: one canvas, idle off screen and whenever neither the page nor its own clock moves it (under the
+// photographs nothing here has a clock). Debug: ?t=<s> pins the clock, ?tier=0..4, ?fpx=<megapixels> the canvas's
+// budget, ?fgrid. window.__duomo.state() says what was drawn, the GPU's time for a frame and for each part of it.
 import { governor } from '../../../components/room/governor';
 import { FOCAL_PX, PX_PER_M, WALL_M, registerShaftGround } from './_elevator';
-import { ARC_OFF, ARC_R, EYE, LANTERN_TOP, PLATFORM, PLATFORM_R, RANGE, SPRING, domeSpan, sunVector, type V3 } from './_duomo-model';
+import { ARC_OFF, ARC_R, DRUM_FOOT, EYE, LANTERN_TOP, PLATFORM, PLATFORM_R, R0, RANGE, SPRING, domeSpan, sunVector, type V3 } from './_duomo-model';
 import { buildFarMesh, galleryAt, NAVE, STRIDE, type FarMesh } from './_florence-mesh';
-import { DEPTH_FS, FAR_FS, FAR_VS, FOLK_FS, FOLK_VS, NEAR_FS, QUAD_VS, SKY_FS } from './_florence-glsl';
+import { buildGallery, GAL, GSTRIDE, type GalleryMesh } from './_florence-gallery';
+import { CLAD_FS, DEPTH_FS, FAR_FS, FAR_VS, FOLK_FS, FOLK_VS, GAL_DEPTH_FS, GAL_FS, GAL_VS, GRID_FS, QUAD_VS, SKY_FS } from './_florence-glsl';
+import { bakeHills, bakeTextures, CARRARA_SIZE, CIRRUS_PERIOD, HILLS_TOP, program, type FlorenceTextures, type Prog } from './_florence-bake';
 import { lite } from './_titles';
 
 /** The eye's level in the far view, as a share of the window's height from its top. */
@@ -47,9 +57,9 @@ export const FAR_FOCAL_H = 1.4;
 export const DOME_SHARE = 0.72;
 /** The eye's height (m) when the near gallery enters the window's foot: a little over the nave's ridge (46.4 m). */
 export const EYE_END = 47.5;
-/** The gallery: how far its slab stands out, and its string course's foot under its top (m; the shader's OUT and CFOOT). */
-export const GALLERY = { out: 0.62, foot: 0.94 } as const;
-/** From the gallery's top down to the first photograph's top (m): the gallery, the inlaid frieze, a hand of marble. */
+/** The gallery: how far its cornice stands out, and its sill's foot under its top (m; _florence-gallery.ts's GAL). */
+export const GALLERY = { out: GAL.out, foot: GAL.foot } as const;
+/** From the gallery's top down to the first photograph's top (m): the gallery to its sill's foot, and a hand of marble. */
 export const GALLERY_OVER_FIRST = 1.31;
 /** The marble below Florence's last photograph, in screens, and its going at its foot (the room's gap is under it). */
 export const FOOT_SCREENS = 0.6;
@@ -57,11 +67,13 @@ export const FOOT_FADE = 0.2;
 /** The piazza's shade: its edge stands this many screens above the last photograph's foot at the window's left, and rises this many px per px to the right. */
 export const SHADE = { above: 0.34, slant: -0.055, soft: 0.085 } as const;
 
-const RENDER_PX = 2.9e6;
+const RENDER_PX = 12e6;
 const MARGIN = 0.1;
 const STILL_T = 30;
 const TIER_K = [1, 0.85, 0.7, 0.6, 0.6];
 const SHADOW_SIZE = 2560;
+const DOME_SHADOW = 4096;
+const GAL_SHADOW = 8192;
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const smooth = (a: number, b: number, v: number) => {
   const t = clamp((v - a) / (b - a));
@@ -88,6 +100,8 @@ export interface FlorenceLayout {
   titleRight: number;
   /** the upright gaps between photographs and beside their column, window px (the panels' borders keep out of them) */
   gutters?: [number, number][];
+  /** the photographs' boxes: left and right in the window, top and foot in the document (the wall is not drawn under them) */
+  photos?: [number, number, number, number][];
 }
 export interface FlorenceOptions {
   /** the track: the canvas is hung from it, under its own words (it must be positioned and stack its own) */
@@ -262,32 +276,9 @@ function skyLum(te: number): number {
   return SKY_STOPS[SKY_STOPS.length - 1][1];
 }
 /** The pier's marble under the rail, in the sun and in the piazza's shade, and the nave's roof where it comes up behind
- *  the rail (relative luminance, the medians of painted pixels in headless frames at 2000 by 1200, October 7, 2026). */
-export const PIER_LUM = { sun: 0.58, shade: 0.36, roof: 0.1 };
-
-function program(gl: WebGL2RenderingContext, vs: string, fs: string, attribs: string[]) {
-  const mk = (type: number, src: string) => {
-    const s = gl.createShader(type)!;
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('florence shader: ' + gl.getShaderInfoLog(s));
-    return s;
-  };
-  const p = gl.createProgram()!;
-  gl.attachShader(p, mk(gl.VERTEX_SHADER, vs));
-  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
-  attribs.forEach((a, i) => gl.bindAttribLocation(p, i, a));
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('florence program: ' + gl.getProgramInfoLog(p));
-  const u: Record<string, WebGLUniformLocation | null> = {};
-  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) as number;
-  for (let i = 0; i < n; i++) {
-    const name = gl.getActiveUniform(p, i)!.name.replace(/\[0\]$/, '');
-    u[name] = gl.getUniformLocation(p, name);
-  }
-  return { p, u };
-}
-type Prog = ReturnType<typeof program>;
+ *  the rail (relative luminance, the medians of painted pixels in headless frames at 2000 by 1200, October 7, 2026;
+ *  measured again for the second round's whiter marble and the roof in the bell tower's shadow: they were 0.58, 0.36, 0.1). */
+export const PIER_LUM = { sun: 0.7, shade: 0.39, roof: 0.02 };
 
 interface Walker { a: number; v: number; coat: V3; phase: number; hair: V3; tall: number; dark: number }
 const hex = (h: string): V3 => [0, 2, 4].map((i) => (parseInt(h.slice(1 + i, 3 + i), 16) / 255) ** 2.2) as V3;
@@ -299,6 +290,8 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
   const q = new URLSearchParams(location.search);
   const pinT = q.has('t') && Number.isFinite(Number(q.get('t'))) ? Number(q.get('t')) : null;
   const budget = q.has('fpx') && Number(q.get('fpx')) > 0 ? Number(q.get('fpx')) * 1e6 : RENDER_PX;
+  /** ?fgrid: a one-pixel chequer over the canvas, to see that a canvas pixel is a screen pixel */
+  const grid = q.has('fgrid');
   const rm = matchMedia('(prefers-reduced-motion: reduce)');
   const gov = governor();
 
@@ -323,25 +316,91 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
 
   // --- what is made once, ahead of need ------------------------------------------------------------------------------------
   let ready = false, failed = false;
-  let sky: Prog, far: Prog, farCut: Prog, depthP: Prog, folk: Prog, near: Prog;
+  let sky: Prog, far: Prog, farCut: Prog, depthP: Prog, folk: Prog, clad: Prog, gal: Prog, galDepth: Prog, gridP: Prog;
   let mesh: FarMesh;
+  let tx: FlorenceTextures;
   let quadVao: WebGLVertexArrayObject, farVao: WebGLVertexArrayObject, folkVao: WebGLVertexArrayObject;
   let folkBuf: WebGLBuffer;
-  let shadowTex: WebGLTexture;
-  const light = new Float32Array(16);
+  let shadowTex: WebGLTexture, domeTex: WebGLTexture;
+  const light = new Float32Array(16), lightDome = new Float32Array(16);
+  let shadowSize = SHADOW_SIZE, domeSize = DOME_SHADOW;
+  // the gallery: made for a length of wall, and made again when the window is wider than it
+  let galMesh: GalleryMesh | null = null;
+  let galVao: WebGLVertexArrayObject | null = null, galBufs: WebGLBuffer[] = [];
+  let galTex: WebGLTexture | null = null;
+  let galSize: [number, number] = [1, 1];
+  const galLight = new Float32Array(16);
   const walkers: Walker[] = [];
   for (let i = 0; i < 46; i++) walkers.push({ a: hash(i, 1) * 2 * Math.PI, v: (hash(i, 2) < 0.5 ? -1 : 1) * (0.01 + 0.022 * hash(i, 3)), coat: COATS[Math.floor(hash(i, 4) * COATS.length)], phase: hash(i, 5) * 40, hair: HAIR[Math.floor(hash(i, 6) * HAIR.length)], tall: 0.9 + 0.16 * hash(i, 7), dark: hash(i, 8) });
   const folkData = new Float32Array(walkers.length * 12);
+
+  /** The sun's own view of a box, as a matrix (column-major): right, up, and depth toward the sun. */
+  function sunMatrix(out: Float32Array, l: V3, upAxis: V3, min: V3, max: V3): [number, number] {
+    // (a level axis across the sun's bearing: the frame's own up is the model's z, or the wall's y)
+    let r: V3 = [upAxis[1] * l[2] - upAxis[2] * l[1], upAxis[2] * l[0] - upAxis[0] * l[2], upAxis[0] * l[1] - upAxis[1] * l[0]];
+    const m = Math.hypot(r[0], r[1], r[2]) || 1;
+    r = [r[0] / m, r[1] / m, r[2] / m];
+    const u: V3 = [l[1] * r[2] - l[2] * r[1], l[2] * r[0] - l[0] * r[2], l[0] * r[1] - l[1] * r[0]];
+    const ext = [[Infinity, -Infinity], [Infinity, -Infinity], [Infinity, -Infinity]];
+    for (let i = 0; i < 8; i++) {
+      const p: V3 = [i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]];
+      [r, u, l].forEach((ax, k) => {
+        const d = p[0] * ax[0] + p[1] * ax[1] + p[2] * ax[2];
+        ext[k][0] = Math.min(ext[k][0], d);
+        ext[k][1] = Math.max(ext[k][1], d);
+      });
+    }
+    const sx = 2 / (ext[0][1] - ext[0][0]), sy = 2 / (ext[1][1] - ext[1][0]), sz = -2 / (ext[2][1] - ext[2][0]);
+    out.set([sx * r[0], sy * u[0], sz * l[0], 0, sx * r[1], sy * u[1], sz * l[1], 0, sx * r[2], sy * u[2], sz * l[2], 0, -1 - sx * ext[0][0], -1 - sy * ext[1][0], 1 - sz * ext[2][0], 1]);
+    return [ext[0][1] - ext[0][0], ext[1][1] - ext[1][0]];
+  }
+  /** A depth texture the size given, and one draw of `count` indices of the bound mesh into it from the sun. */
+  function shadowMap(w: number, h: number, format: number, type: number, draw: () => void, slope: number, units: number): WebGLTexture {
+    const t = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, format, w, h, 0, gl.DEPTH_COMPONENT, type, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    const fb = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+    gl.viewport(0, 0, w, h);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.CULL_FACE);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.depthFunc(gl.LESS);
+    gl.clearDepth(1);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(slope, units);
+    draw();
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
+    return t;
+  }
 
   function prepare(): void {
     if (ready || failed) return;
     try {
       sky = program(gl, QUAD_VS, SKY_FS, ['aPos']);
-      near = program(gl, QUAD_VS, NEAR_FS, ['aPos']);
+      clad = program(gl, QUAD_VS, CLAD_FS, ['aPos']);
       far = program(gl, FAR_VS, FAR_FS.replace('#define CUTOUT 1', '#define CUTOUT 0'), ['aPos', 'aNrm', 'aUv', 'aMat']);
       farCut = program(gl, FAR_VS, FAR_FS, ['aPos', 'aNrm', 'aUv', 'aMat']);
       depthP = program(gl, FAR_VS, DEPTH_FS, ['aPos', 'aNrm', 'aUv', 'aMat']);
       folk = program(gl, FOLK_VS, FOLK_FS, ['aCorner', 'aAt', 'aCoat', 'aHair']);
+      gal = program(gl, GAL_VS, GAL_FS, ['aPos', 'aNrm', 'aUv', 'aMat', 'aJoint']);
+      galDepth = program(gl, GAL_VS, GAL_DEPTH_FS, ['aPos', 'aNrm', 'aUv', 'aMat', 'aJoint']);
+      if (grid) gridP = program(gl, QUAD_VS, GRID_FS, ['aPos']);
     } catch (err) {
       console.error(err);
       failed = true;
@@ -354,6 +413,15 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
     gl.bindVertexArray(quadVao);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+    // what the frame's shaders read in place of noise, and the marbles
+    try {
+      tx = bakeTextures(gl, quadVao);
+    } catch (err) {
+      console.error(err);
+      failed = true;
+      return;
+    }
     // the cathedral
     mesh = buildFarMesh();
     farVao = gl.createVertexArray()!;
@@ -386,70 +454,89 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       gl.vertexAttribDivisor(1 + i, 1);
     }
     gl.bindVertexArray(null);
-    // the sun's view of it, once: the shadow map
-    const l = sunDir;
-    const rl = Math.hypot(l[0], l[1]);
-    const r: V3 = [l[1] / rl, -l[0] / rl, 0];
-    const u: V3 = [l[1] * r[2] - l[2] * r[1], l[2] * r[0] - l[0] * r[2], l[0] * r[1] - l[1] * r[0]];
-    const ext = [[Infinity, -Infinity], [Infinity, -Infinity], [Infinity, -Infinity]];
-    for (let i = 0; i < 8; i++) {
-      const p: V3 = [i & 1 ? mesh.max[0] : mesh.min[0], i & 2 ? mesh.max[1] : mesh.min[1], i & 4 ? mesh.max[2] : mesh.min[2]];
-      [r, u, l].forEach((ax, k) => {
-        const d = p[0] * ax[0] + p[1] * ax[1] + p[2] * ax[2];
-        ext[k][0] = Math.min(ext[k][0], d);
-        ext[k][1] = Math.max(ext[k][1], d);
-      });
-    }
-    const sx = 2 / (ext[0][1] - ext[0][0]), sy = 2 / (ext[1][1] - ext[1][0]), sz = -2 / (ext[2][1] - ext[2][0]);
-    // (column-major)
-    light.set([sx * r[0], sy * u[0], sz * l[0], 0, sx * r[1], sy * u[1], sz * l[1], 0, sx * r[2], sy * u[2], sz * l[2], 0, -1 - sx * ext[0][0], -1 - sy * ext[1][0], 1 - sz * ext[2][0], 1]);
-    const size = Math.min(SHADOW_SIZE, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
-    shadowTex = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, shadowTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, size, size, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
-    const fb = gl.createFramebuffer()!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0);
-    gl.drawBuffers([gl.NONE]);
-    gl.readBuffer(gl.NONE);
-    gl.viewport(0, 0, size, size);
-    gl.disable(gl.SCISSOR_TEST);
-    gl.disable(gl.BLEND);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthMask(true);
-    gl.depthFunc(gl.LESS);
-    gl.clearDepth(1);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.POLYGON_OFFSET_FILL);
-    gl.polygonOffset(2.5, 6);
-    gl.useProgram(depthP.p);
-    gl.uniformMatrix4fv(depthP.u.uProj, false, light);
-    gl.bindVertexArray(farVao);
-    gl.drawElements(gl.TRIANGLES, mesh.indices.length, gl.UNSIGNED_INT, 0);
-    gl.disable(gl.POLYGON_OFFSET_FILL);
-    gl.bindVertexArray(null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.deleteFramebuffer(fb);
-    shadowSize = size;
+    // The sun's view of it, once: two shadow maps. One of the whole cathedral (the bell tower's shadow on the nave, the
+    // tribune's on the aisle); one of the dome, its drum and the lantern alone at three times the fineness, so that a
+    // rib's shadow on the tiles has an edge at the screen's own pixels.
+    const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+    const drawAll = (m: Float32Array) => () => {
+      gl.useProgram(depthP.p);
+      gl.uniformMatrix4fv(depthP.u.uProj, false, m);
+      gl.bindVertexArray(farVao);
+      gl.drawElements(gl.TRIANGLES, mesh.indices.length, gl.UNSIGNED_INT, 0);
+    };
+    sunMatrix(light, sunDir, [0, 0, 1], mesh.min, mesh.max);
+    shadowSize = Math.min(SHADOW_SIZE, maxTex);
+    shadowTex = shadowMap(shadowSize, shadowSize, gl.DEPTH_COMPONENT24, gl.UNSIGNED_INT, drawAll(light), 2.5, 6);
+    // (the dome's own: across and up, the dome's box; in depth, the whole cathedral's, so that nothing between it and the sun is cut away)
+    const R = R0 + 2.2;
+    sunMatrix(lightDome, sunDir, [0, 0, 1], [-R, -R, DRUM_FOOT - 1], [R, R, mesh.max[2] + 0.5]);
+    lightDome[2] = light[2]; lightDome[6] = light[6]; lightDome[10] = light[10]; lightDome[14] = light[14];
+    domeSize = Math.min(DOME_SHADOW, maxTex);
+    domeTex = shadowMap(domeSize, domeSize, gl.DEPTH_COMPONENT24, gl.UNSIGNED_INT, drawAll(lightDome), 2, 4);
     ready = true;
+    // every program drawn once, the hills and the gallery made: two frames while nothing is shown (the far view alone;
+    // the gallery at the eye's level with the far view over it and the cladding under it)
+    if (!shown && W > 0) {
+      const now = performance.now();
+      frame(now, geo.trackTop + 0.4 * plan.sWall);
+      frame(now, plan.galleryTop - 0.5 * vh);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.colorMask(true, true, true, true);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    }
   }
-  let shadowSize = SHADOW_SIZE;
+
+  /** The gallery for this window: its triangles and its own shadow map (made again only if the window has grown past it). */
+  function gallery(): void {
+    const need = W / PX_PER_M - pierEdge(geo.rail, W) / PX_PER_M + 0.4;
+    if (galMesh && galMesh.length >= need && galMesh.length < need + 4) return;
+    for (const b of galBufs) gl.deleteBuffer(b);
+    if (galVao) gl.deleteVertexArray(galVao);
+    if (galTex) gl.deleteTexture(galTex);
+    galMesh = buildGallery(need + 0.7);
+    galVao = gl.createVertexArray()!;
+    gl.bindVertexArray(galVao);
+    const vb = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+    gl.bufferData(gl.ARRAY_BUFFER, galMesh.vertices, gl.STATIC_DRAW);
+    const ib = gl.createBuffer()!;
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, galMesh.indices, gl.STATIC_DRAW);
+    galBufs = [vb, ib];
+    const B = GSTRIDE * 4;
+    [[0, 3, 0], [1, 3, 12], [2, 2, 24], [3, 3, 32], [4, 2, 44]].forEach(([loc, n, off]) => {
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, n, gl.FLOAT, false, B, off);
+    });
+    gl.bindVertexArray(null);
+    // its shadows, from the same sun: on itself, and on the wall behind and under it
+    const lo: V3 = [galMesh.min[0] - 0.05, galMesh.min[1] - 0.2, galMesh.min[2] - 0.02], hi: V3 = [galMesh.max[0], galMesh.max[1] + 0.02, 0.01];
+    const [across, upw] = sunMatrix(galLight, sunWall, [0, 1, 0], lo, hi);
+    const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+    const w = Math.min(GAL_SHADOW, maxTex);
+    const h = Math.max(256, Math.min(4096, Math.ceil((w * upw) / across)));
+    galSize = [w, h];
+    const count = galMesh.indices.length;
+    galTex = shadowMap(w, h, gl.DEPTH_COMPONENT16, gl.UNSIGNED_SHORT, () => {
+      gl.useProgram(galDepth.p);
+      gl.uniformMatrix4fv(galDepth.u.uProj, false, galLight);
+      gl.bindVertexArray(galVao);
+      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
+    }, 1.5, 3);
+  }
 
   // --- where things stand ---------------------------------------------------------------------------------------------------
   let geo = o.layout();
   let W = 0, vh = 0, BH = 0, px = 1, tierSeen = -1;
+  let hillsWant = 'x', hillsHave = '';
   let plan = planFor(geo, innerWidth, innerHeight);
   function size(): void {
     W = document.documentElement.clientWidth || innerWidth;
     vh = innerHeight;
     BH = Math.round(vh * (1 + 2 * MARGIN));
-    const dpr = Math.min(devicePixelRatio || 1, lite() ? 2 : 8);
+    const dpr = Math.min(devicePixelRatio || 1, lite() ? 2 : 3);
     tierSeen = gov.tier;
     px = Math.min(dpr, Math.sqrt(budget / Math.max(1, W * BH))) * TIER_K[Math.min(4, gov.tier)];
     const cw = Math.max(2, Math.round(W * px)), ch = Math.max(2, Math.round(BH * px));
@@ -457,10 +544,13 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       canvas.width = cw;
       canvas.height = ch;
     }
+    // (the scale the canvas is really drawn at, so that its pixels lie on the screen's)
+    px = cw / W;
     canvas.style.width = `${W}px`;
     canvas.style.height = `${BH}px`;
-    canvas.style.left = `${(-geo.trackLeft).toFixed(1)}px`;
+    canvas.style.left = `${-geo.trackLeft}px`;
     plan = planFor(geo, W, vh);
+    hillsWant = [cw, ch, plan.f, plan.cx, plan.horizon].join(',');
   }
   const isStill = () => rm.matches || gov.tier >= 4 || lite();
   const end = () => geo.foot + FOOT_SCREENS * vh;
@@ -469,26 +559,42 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
   const t0 = performance.now();
   let raf = 0, lastDraw = 0, lastY = NaN, lastNow = 0, shown = false;
   let drawn: Record<string, unknown> = {};
-  const proj = new Float32Array(16);
-  // the GPU's own time for a frame, where the browser gives it
+  const proj = new Float32Array(16), gproj = new Float32Array(16);
+  // the GPU's own time for a frame, where the browser gives it: the whole frame's, and the far view's alone
   const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
-  let query: WebGLQuery | null = null, gpuMs = -1, gpuMax = -1;
+  let query: WebGLQuery | null = null, gpuMs = -1, gpuMax = -1, timed = 0;
+  const part = { sky: -1, far: -1, near: -1, gallery: -1 };
+  let frames = 0;
+  const texUnit = (p: Prog, name: string, unit: number, t: WebGLTexture | null) => {
+    if (p.u[name] === undefined || p.u[name] === null) return;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.uniform1i(p.u[name], unit);
+  };
 
-  function frame(now: number): void {
-    raf = 0;
-    if (document.hidden) return;
-    const y = window.scrollY;
+  /**
+   * A frame for the page's place. With `warmY` it is drawn for that place instead, into the canvas while it is not
+   * shown, and nothing else is touched: prepare() does that once, so that the GPU's programs, the hills and the
+   * gallery are all made while the page is idle and not in the first frame the visitor scrolls into.
+   */
+  function frame(now: number, warmY?: number): void {
+    const warm = warmY !== undefined;
+    if (!warm) {
+      raf = 0;
+      if (document.hidden) return;
+    }
+    const y = warm ? warmY : window.scrollY;
     if (innerHeight !== vh || (document.documentElement.clientWidth || innerWidth) !== W || gov.tier !== tierSeen) size();
     const bandTop = Math.round(y) - Math.round(MARGIN * vh);
     const mine = bandTop + BH > geo.trackTop && bandTop < end();
     // made ahead: once the track is within three screens
-    if (!ready && !failed && y + 4 * vh > geo.trackTop && y < end() + vh) prepare();
+    if (!warm && !ready && !failed && y + 4 * vh > geo.trackTop && y < end() + vh) prepare();
     if (!mine || !ready) {
-      if (shown) {
+      if (shown && !warm) {
         shown = false;
         canvas.style.visibility = 'hidden';
       }
-      lastNow = 0;
+      if (!warm) lastNow = 0;
       return;
     }
     const still = isStill();
@@ -505,24 +611,57 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
     const nearOn = nearTop < topWin + BH;
     // its own clock: only the far view has one
     const moving = farOn && !still && pinT === null;
-    if (moving) raf = requestAnimationFrame(frame);
-    if (o.reportFrames && moving && lastNow) gov.frame(now - lastNow, now);
-    lastNow = moving ? now : 0;
-    if (y === lastY && moving && now - lastDraw < 31) return;
-    lastY = y;
-    lastDraw = now;
     const started = performance.now();
     const t = pinT ?? (still ? STILL_T : STILL_T + (now - t0) / 1000);
-    if (!shown) {
-      shown = true;
-      canvas.style.visibility = 'visible';
+    if (!warm) {
+      if (moving) raf = requestAnimationFrame(frame);
+      if (o.reportFrames && moving && lastNow) gov.frame(now - lastNow, now);
+      lastNow = moving ? now : 0;
+      if (y === lastY && moving && now - lastDraw < 31) return;
+      lastY = y;
+      lastDraw = now;
+      if (!shown) {
+        shown = true;
+        canvas.style.visibility = 'visible';
+      }
+      // (the canvas is laid on whole pixels of the page. The track's own top is not on one, 24,699.375 here; the browser
+      // paints the holder at the nearest device pixel to it, and the canvas is moved from there)
+      const dp = devicePixelRatio || 1;
+      canvas.style.transform = `translate3d(0,${bandTop - Math.round(geo.trackTop * dp) / dp}px,0)`;
     }
-    canvas.style.transform = `translate3d(0,${bandTop - Math.round(geo.trackTop)}px,0)`;
 
-    if (tq && query === null && !gl.getParameter(tq.GPU_DISJOINT_EXT)) {
-      query = gl.createQuery();
-      gl.beginQuery(tq.TIME_ELAPSED_EXT, query!);
-    }
+    // which part of the frame the GPU's clock is on this time (one query at a time is all WebGL gives): the whole frame
+    // most times, and each part in its turn
+    const turn = warm ? 0 : frames++ % 8;
+    const timing = !warm && tq && query === null && !gl.getParameter(tq.GPU_DISJOINT_EXT) ? (turn === 1 ? 'sky' : turn === 3 ? 'far' : turn === 5 ? 'near' : turn === 7 ? 'gallery' : 'all') : null;
+    const begin = (what: string) => {
+      if (timing === what && tq) {
+        query = gl.createQuery();
+        gl.beginQuery(tq.TIME_ELAPSED_EXT, query!);
+        timed = 1;
+      }
+    };
+    const finish = (what: string) => {
+      if (timing !== what || !tq || !query || !timed) return;
+      gl.endQuery(tq.TIME_ELAPSED_EXT);
+      timed = 0;
+      const qy = query;
+      const poll = () => {
+        if (gl.getQueryParameter(qy, gl.QUERY_RESULT_AVAILABLE)) {
+          if (!gl.getParameter(tq.GPU_DISJOINT_EXT)) {
+            const ms = (gl.getQueryParameter(qy, gl.QUERY_RESULT) as number) / 1e6;
+            if (what === 'all') {
+              gpuMs = ms;
+              gpuMax = Math.max(gpuMax, ms);
+            } else (part as Record<string, number>)[what] = ms;
+          }
+          gl.deleteQuery(qy);
+          query = null;
+        } else setTimeout(poll, 4);
+      };
+      setTimeout(poll, 4);
+    };
+    begin('all');
     const cw = canvas.width, ch = canvas.height;
     const rows = (r0: number, r1: number) => {
       // a band of the window's rows as a scissor box
@@ -543,7 +682,17 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       eye = still ? plan.eyeStill : descent(plan, s);
       horizonWin = still ? plan.horizon + (plan.stillTop - y) : plan.horizon;
       rows(lineT, farFoot + 1);
-      // the sky
+      // the sky: the hills' strip is made for the window as it stands while the page moves (the horizon's row then
+      // keeps its place in the canvas, and a texel of the strip is a pixel)
+      begin('sky');
+      if (hillsHave !== hillsWant) {
+        const m = Math.round(MARGIN * vh);
+        bakeHills(gl, quadVao, tx, [-plan.cx / plan.f, (W - plan.cx) / plan.f], (plan.horizon + m - BH) / plan.f, 1 / (plan.f * px), cw);
+        hillsHave = hillsWant;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, cw, ch);
+        gl.enable(gl.SCISSOR_TEST);
+      }
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
       gl.useProgram(sky.p);
@@ -554,9 +703,16 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       gl.uniform1f(sky.u.uF, plan.f);
       gl.uniform1f(sky.u.uCx, plan.cx);
       gl.uniform1f(sky.u.uTime, t);
+      gl.uniform1f(sky.u.uCirrusPeriod, CIRRUS_PERIOD);
+      gl.uniform1f(sky.u.uHillsTop, Math.min(HILLS_TOP, tx.hillsTe[1]));
+      gl.uniform4f(sky.u.uHillsBox, tx.hillsTa[0], 1 / (tx.hillsTa[1] - tx.hillsTa[0]), tx.hillsTe[0], 1 / (tx.hillsTe[1] - tx.hillsTe[0]));
+      texUnit(sky, 'uCirrus', 0, tx.cirrus);
+      texUnit(sky, 'uHills', 1, tx.hills);
       gl.bindVertexArray(quadVao);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      finish('sky');
       // the cathedral: a level camera at the eye's height, the frame raised so that its level is the horizon's row
+      begin('far');
       const E: V3 = [EYE[0], EYE[1], eye];
       const ax = (2 * plan.cx) / W - 1, bx = (2 * plan.f) / W;
       const ay = 1 - (2 * (horizonWin - topWin)) / BH, by = (2 * plan.f) / BH;
@@ -580,18 +736,21 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.BACK);
       gl.frontFace(gl.CCW);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, shadowTex);
       gl.bindVertexArray(farVao);
       // what is solid all over first (nothing of it is thrown away per pixel), then what has openings cut in it
       for (const P of [far, farCut]) {
         gl.useProgram(P.p);
         gl.uniformMatrix4fv(P.u.uProj, false, proj);
         gl.uniformMatrix4fv(P.u.uLight, false, light);
+        gl.uniformMatrix4fv(P.u.uLightDome, false, lightDome);
         gl.uniform3f(P.u.uSun, sunDir[0], sunDir[1], sunDir[2]);
         gl.uniform3f(P.u.uEye, E[0], E[1], E[2]);
-        gl.uniform1f(P.u.uShadowPx, 1 / shadowSize);
-        gl.uniform1i(P.u.uShadow, 0);
+        gl.uniform2f(P.u.uShadowPx, 1 / shadowSize, 1 / domeSize);
+        texUnit(P, 'uShadow', 0, shadowTex);
+        texUnit(P, 'uShadowDome', 1, domeTex);
+        texUnit(P, 'uNoise', 2, tx.noise);
+        texUnit(P, 'uHash', 3, tx.hash);
+        texUnit(P, 'uTile', 4, tx.tile);
         if (P === far) gl.drawElements(gl.TRIANGLES, mesh.solid, gl.UNSIGNED_INT, 0);
         else {
           gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
@@ -622,51 +781,138 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.colorMask(true, true, true, true);
       gl.disable(gl.DEPTH_TEST);
+      finish('far');
     }
     if (nearOn) {
-      rows(Math.max(lineT, nearTop - 2), end() - y + 1);
+      gallery();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, cw, ch);
+      gl.enable(gl.SCISSOR_TEST);
+      const pier = pierEdge(geo.rail, W);
+      begin('near');
       gl.disable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.useProgram(near.p);
-      gl.uniform2f(near.u.uRes, cw, ch);
-      gl.uniform1f(near.u.uPx, px);
-      gl.uniform1f(near.u.uTop, topWin);
-      gl.uniform2f(near.u.uWin, W, vh);
-      gl.uniform1f(near.u.uYc, ycWin);
-      gl.uniform1f(near.u.uEyeRow, eyeRow);
-      gl.uniform1f(near.u.uPier, pierEdge(geo.rail, W));
+      gl.useProgram(clad.p);
+      gl.uniform2f(clad.u.uRes, cw, ch);
+      gl.uniform1f(clad.u.uPx, px);
+      gl.uniform1f(clad.u.uTop, topWin);
+      gl.uniform2f(clad.u.uWin, W, vh);
+      gl.uniform1f(clad.u.uYc, ycWin);
+      gl.uniform1f(clad.u.uPier, pier);
       // (a window with no rail has the photographs' captions lying on the wall: it is plain marble all over there)
-      gl.uniform1f(near.u.uPlain, geo.rail > 0 ? pierEdge(geo.rail, W) : W + 100);
-      gl.uniform3f(near.u.uShade, geo.foot - SHADE.above * vh - y, SHADE.slant, SHADE.soft * vh);
-      gl.uniform2f(near.u.uFade, end() - FOOT_FADE * vh - y, end() - y);
-      if (geo.band) gl.uniform4f(near.u.uBand, geo.band[0] - y, geo.band[1] - y, 0, 1);
-      else gl.uniform4f(near.u.uBand, 0, 0, 0, 0);
-      gl.uniform1f(near.u.uFoot, geo.foot - y);
-      gl.uniform1f(near.u.uPanel, plan.panelStep);
-      gl.uniform3f(near.u.uSunW, sunWall[0], sunWall[1], sunWall[2]);
+      gl.uniform1f(clad.u.uPlain, geo.rail > 0 ? pier : W + 100);
+      gl.uniform3f(clad.u.uShade, geo.foot - SHADE.above * vh - y, SHADE.slant, SHADE.soft * vh);
+      gl.uniform2f(clad.u.uFade, end() - FOOT_FADE * vh - y, end() - y);
+      if (geo.band) gl.uniform4f(clad.u.uBand, geo.band[0] - y, geo.band[1] - y, 0, 1);
+      else gl.uniform4f(clad.u.uBand, 0, 0, 0, 0);
+      gl.uniform1f(clad.u.uFoot, geo.foot - y);
+      gl.uniform1f(clad.u.uPanel, plan.panelStep);
+      gl.uniform3f(clad.u.uSunW, sunWall[0], sunWall[1], sunWall[2]);
+      // (the marbles' texels are the page's own pixels at 2 to the CSS px: the canvas's top row in the page, in texels)
+      const rowTex = bandTop * 2;
+      gl.uniform2f(clad.u.uTexY, ((rowTex % CARRARA_SIZE) + CARRARA_SIZE) % CARRARA_SIZE, ((rowTex % 1024) + 1024) % 1024);
+      gl.uniform1f(clad.u.uLod, Math.max(0, Math.log2(2 / px)));
+      gl.uniform1f(clad.u.uGallery, 1);
+      gl.uniform1f(clad.u.uHand, (geo.firstPhoto - plan.galleryTop) / PX_PER_M + 0.02);
+      gl.uniformMatrix4fv(clad.u.uGalLight, false, galLight);
+      gl.uniform2f(clad.u.uGalShadowPx, 1 / galSize[0], 1 / galSize[1]);
+      texUnit(clad, 'uGalShadow', 0, galTex);
+      texUnit(clad, 'uNoise', 2, tx.noise);
+      texUnit(clad, 'uHash', 3, tx.hash);
+      texUnit(clad, 'uCarrara', 4, tx.carrara);
+      texUnit(clad, 'uGreen', 5, tx.serpentine);
+      texUnit(clad, 'uRed', 6, tx.rosso);
       gl.bindVertexArray(quadVao);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      // The wall is drawn where it shows: not under the photographs, which hang on it and hide it (their boxes, drawn
+      // in by two px so that the wall always runs in under their edges). Row by row of what the photographs leave.
+      {
+        const a0 = Math.max(lineT, ycWin - 1, topWin), a1 = Math.min(end() - y + 1, topWin + BH);
+        const box = (x0: number, r0: number, x1: number, r1: number) => {
+          const X0 = Math.round(clamp(x0 / W) * cw), X1 = Math.round(clamp(x1 / W) * cw);
+          const Y0 = Math.round(clamp((r0 - topWin) / BH) * ch), Y1 = Math.round(clamp((r1 - topWin) / BH) * ch);
+          if (X1 <= X0 || Y1 <= Y0) return;
+          gl.scissor(X0, ch - Y1, X1 - X0, Y1 - Y0);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        };
+        const hung = (geo.photos ?? []).map(([l, t, r, b]) => [l + 2, t - y + 2, r - 2, b - y - 2]).filter((p) => p[3] > a0 && p[1] < a1 && p[2] > p[0] && p[3] > p[1]);
+        if (a1 > a0) {
+          const cuts = [a0, a1];
+          for (const p of hung) for (const v of [p[1], p[3]]) if (v > a0 && v < a1) cuts.push(v);
+          cuts.sort((a, b) => a - b);
+          for (let i = 0; i + 1 < cuts.length; i++) {
+            const r0 = cuts[i], r1 = cuts[i + 1];
+            if (r1 - r0 < 1e-3) continue;
+            let x = 0;
+            for (const p of hung.filter((p) => p[1] <= r0 + 1e-3 && p[3] >= r1 - 1e-3).sort((a, b) => a[0] - b[0])) {
+              if (p[0] > x) box(x, r0, p[0], r1);
+              x = Math.max(x, p[2]);
+            }
+            if (x < W) box(x, r0, W, r1);
+          }
+        }
+      }
       gl.disable(gl.BLEND);
+      finish('near');
+      // the gallery itself: the room's camera (level, WALL_M off the wall, the eye at eyeRow), in the gallery's own frame
+      const galFoot = ycWin + GAL.foot * PX_PER_M;
+      const footRow = Math.max(galFoot, eyeRow + (galFoot - eyeRow) * K) + 2;
+      if (galMesh && galVao && footRow > topWin && nearTop < topWin + BH) {
+        begin('gallery');
+        rows(Math.max(lineT, nearTop - 2), footRow);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+        const sx = (2 * FOCAL_PX) / W, sy = (2 * FOCAL_PX) / BH;
+        const cy = 1 - (2 * (eyeRow - topWin)) / BH;
+        const roY = (ycWin - eyeRow) / PX_PER_M;
+        const nz = 0.4, fz = 8;
+        const A = (fz + nz) / (fz - nz), Bq = (-2 * fz * nz) / (fz - nz);
+        // rows of the matrix (x, y, z, 1 of the gallery's frame), written column-major
+        const g0 = [sx, 0, 0, sx * (pier / PX_PER_M - W / (2 * PX_PER_M))];
+        const g1 = [0, sy, cy, cy * WALL_M - sy * roY];
+        const g2 = [0, 0, A, A * WALL_M + Bq];
+        const g3 = [0, 0, 1, WALL_M];
+        for (let c = 0; c < 4; c++) {
+          gproj[c * 4] = g0[c];
+          gproj[c * 4 + 1] = g1[c];
+          gproj[c * 4 + 2] = g2[c];
+          gproj[c * 4 + 3] = g3[c];
+        }
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthFunc(gl.LESS);
+        gl.enable(gl.CULL_FACE);
+        gl.cullFace(gl.BACK);
+        // (the gallery's frame is left-handed, its z into the wall: its faces come round the other way)
+        gl.frontFace(gl.CW);
+        gl.useProgram(gal.p);
+        gl.uniformMatrix4fv(gal.u.uProj, false, gproj);
+        gl.uniformMatrix4fv(gal.u.uGalLight, false, galLight);
+        gl.uniform2f(gal.u.uGalShadowPx, 1 / galSize[0], 1 / galSize[1]);
+        gl.uniform3f(gal.u.uSunW, sunWall[0], sunWall[1], sunWall[2]);
+        texUnit(gal, 'uGalShadow', 0, galTex);
+        texUnit(gal, 'uNoise', 2, tx.noise);
+        texUnit(gal, 'uHash', 3, tx.hash);
+        texUnit(gal, 'uCarrara', 4, tx.carrara);
+        texUnit(gal, 'uGreen', 5, tx.serpentine);
+        texUnit(gal, 'uRed', 6, tx.rosso);
+        gl.bindVertexArray(galVao);
+        gl.drawElements(gl.TRIANGLES, galMesh.indices.length, gl.UNSIGNED_INT, 0);
+        gl.frontFace(gl.CCW);
+        gl.disable(gl.CULL_FACE);
+        gl.disable(gl.DEPTH_TEST);
+        finish('gallery');
+      }
     }
     gl.disable(gl.SCISSOR_TEST);
-    gl.bindVertexArray(null);
-    if (tq && query) {
-      gl.endQuery(tq.TIME_ELAPSED_EXT);
-      const qy = query;
-      query = null;
-      const poll = () => {
-        if (gl.getQueryParameter(qy, gl.QUERY_RESULT_AVAILABLE)) {
-          if (!gl.getParameter(tq.GPU_DISJOINT_EXT)) {
-            gpuMs = (gl.getQueryParameter(qy, gl.QUERY_RESULT) as number) / 1e6;
-            gpuMax = Math.max(gpuMax, gpuMs);
-          }
-          gl.deleteQuery(qy);
-        } else setTimeout(poll, 4);
-      };
-      setTimeout(poll, 4);
+    if (grid) {
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+      gl.useProgram(gridP.p);
+      gl.bindVertexArray(quadVao);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
-    drawn = { s: Math.round(s), eye: farOn ? +eye.toFixed(3) : null, far: farOn, near: nearOn, still, t: +t.toFixed(2), ms: +(performance.now() - started).toFixed(2) };
+    gl.bindVertexArray(null);
+    finish('all');
+    if (!warm) drawn = { s: Math.round(s), eye: farOn ? +eye.toFixed(3) : null, far: farOn, near: nearOn, still, t: +t.toFixed(2), ms: +(performance.now() - started).toFixed(2) };
   }
   const wake = () => {
     if (!raf) raf = requestAnimationFrame(frame);
@@ -732,7 +978,7 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
   });
   size();
   wake();
-  // (the shaders, the model and the shadow map made while the page is idle, not as the track comes near)
+  // (the shaders, the textures, the model and the shadow maps made while the page is idle, not as the track comes near)
   const ric = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
   const early = () => {
     prepare();
@@ -759,8 +1005,10 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       canvas: [canvas.width, canvas.height],
       megapixels: +((canvas.width * canvas.height) / 1e6).toFixed(2),
       triangles: ready ? mesh.drawn / 3 : 0,
+      galleryTriangles: galMesh ? galMesh.indices.length / 3 : 0,
       gpuMs: +gpuMs.toFixed(2),
       gpuMax: +gpuMax.toFixed(2),
+      extra: { sky: +part.sky.toFixed(2), far: +part.far.toFixed(2), near: +part.near.toFixed(2), gallery: +part.gallery.toFixed(2), shadow: [shadowSize, domeSize, ...galSize] },
       plan: { ...plan },
       layout: { ...geo },
       sun: o.sun,

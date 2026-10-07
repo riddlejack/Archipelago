@@ -18,29 +18,49 @@
 //     gallery enters the window's foot, and on from there at the wall's rate. The lens, the raised frame and what
 //     is licence: _florence-view.ts's header.
 //   The dome, the drum, the lantern: as measured and estimated on October 4 (the paragraphs below the sources, and
-//     _duomo-model.ts). Estimated from frames -003, -004 and -006: every surface's colour and weathering, a tile's
-//     size, the ribs' section, the lantern's parts. The visitors on the gallery are in frame -004; here they walk.
+//     _duomo-model.ts). Estimated from frames -003, -004 and -006: every surface's colour and weathering, the
+//     lantern's parts. The visitors on the gallery are in frame -004; here they walk.
+//   The tiles (second round, October 7). 37 cm wide (Corazzi, below: "30000 tegoloni di terracotta rossa (37 x 50
+//     cm) ... accostati lateralmente, sovrapposti lungo i margini inferiore e superiore"); the course that shows is
+//     drawn square to that, as frame -003 has the tribune's, which is an estimate; laid in straight columns, not
+//     breaking joint, as -003 and -006 have them. Their colours are frame -003's (the tribune's tiles in that
+//     afternoon's sun), sampled and carried back through this renderer's light: the clay's orange, its paler and
+//     deeper firings, the brown-black of the weather. Where the weather lies is drawn: no survey of it is behind a
+//     patch or a run. The openings are drawn as -006 shows them, a square stone frame round a dark hole.
+//   The ribs (second round). Sgrilli's measured section of them (below), the same all the way up (Corazzi: "a sezione
+//     costante"): _florence-mesh.ts. Their blocks' length (1.4 m) is read off a photograph, not measured.
 //   The cathedral's body: _florence-mesh.ts's header (the Nelli/Sgrilli elevation as _place.ts traced it, and the
 //     OpenStreetMap footprint).
 //   The sun. _sun.ts (NOAA's equations) for the tower's place at frame -003's minute (15:23 local on 15 February
 //     2025: 21.3° up at 226.1°). One shadow map from that sun: the ribs' shadows on the fields, the cornices' on the
 //     drum, the bell tower's own across the nave's roof.
-//   The near gallery. The corbelled gallery ("ballatoio") that crowns the south aisle's wall: line C of the
-//     Nelli/Sgrilli elevation, 28.2 to 30.3 m up (_place.ts), its corbels after frame -006. Simplified, and said so:
-//     a slab standing 0.62 m out with dentils under it, on corbels of three steps 0.62 m apart, a sunk panel on each
-//     step's face, a string course under them; the real corbels' small arches and lion heads and the pierced parapet
-//     over the slab are left out. It ends against a plain pier of the white that fills the rail's column, so that
-//     nothing of it, and none of its shadow, lies behind the rail's words. Its marble's weather is drawn.
+//   The near gallery (second round). The gallery ("ballatoio", Sgrilli's "ringhiera") that crowns the south aisle's
+//     wall, as triangles through the room's own camera with its own shadow map: _florence-gallery.ts, where its
+//     sources (a photograph taken level with it from the bell tower; Sgrilli's engraved profile; the builders'
+//     4 3/4 braccia for its height) and what is estimated are set out. From its top: the walk's floor, a red cornice
+//     at its edge, a white string, an arcade of one cusped pointed arch to a bay with sunk triangles of the green, red
+//     abaci, corbels in three tiers each ending in a rolled nose with two sunk squares on each cheek, between them
+//     white slabs with inlaid roundels, a white sill. Left out, and why: the pierced parapet on the walk's edge and
+//     the small frieze under it (with them the gallery would come into the window a third of a screen sooner and
+//     stand over the drum and the roof: the descent's composition is not mine to change); the leaf under each nose;
+//     the gargoyles; the roundels that are figures. Drawn at about seven eighths of the size Sgrilli's shares of
+//     4 3/4 braccia give, to stand in the 1.31 m the page has between its top and the first photograph. It ends
+//     against a plain pier of the white that fills the rail's column, so that nothing of it, and none of its shadow,
+//     lies behind the rail's words. Its marble's weather is drawn.
 //   The cladding. White marble from Carrara, green from Prato, red from Siena (SOURCES), in the flank's scheme as
-//     frame -006 has it: an inlaid frieze under the corbels, then tiers of upright white panels each in a green
-//     border with a fine green line inside it and a small red flower at its heart, white stiles between them, and a
-//     red course, a white roll and a green course between tiers. Not measured: the panels' sizes are estimated from
-//     -006, and the scheme is set out to the page, so that the photographs keep the eye: a tier runs from the frieze
-//     to a plain white course laid under the label between the Duomo's rows and the street's, the next from there to
+//     frame -006 has it: tiers of upright white panels each in a green border with a fine green line inside it and
+//     a small red flower at its heart, white stiles between them, and a red course, a white roll and a green course
+//     between tiers. Not measured: the panels' sizes are estimated from -006, and the scheme is set out to the page,
+//     so that the photographs keep the eye: a plain hand of white under the gallery's sill, a tier from there to a
+//     plain white course laid under the label between the Duomo's rows and the street's, the next from there to
 //     just under the last photograph, and its closing courses and the tiers below them stand in the open; the panels
-//     are stepped along the wall so that no upright border lies in a gap between photographs; the borders are slim
-//     and drawn as stone long in the weather, paler than the frieze's under the gallery's shelter; in a window with
-//     no rail (captions lie on the wall there) the wall is the white alone.
+//     are stepped along the wall so that no upright border lies in a gap between photographs, and the two tiers set
+//     to the page begin behind the sill and the label's course so that no border lies along a photograph's head;
+//     the borders are slim and drawn as stone long in the weather; in a window with no rail (captions lie on the
+//     wall there) the wall is the white alone. The white is Carrara's own (second round): a clean, faintly cool
+//     white with grey veining, lit as the eye has it standing close to a white wall in that sun, less given to the
+//     low sun's yellow than the far view is. The wall is not drawn under a photograph that has arrived and come to
+//     rest (it hides it).
 //   The light on the flank: the same sun (the flank looks toward 181.3°; the sun stood 44.8° west of that), so the
 //     gallery's shadows fall to the right and down. The piazza's shade at the foot is drawn: no survey of the
 //     buildings across the piazza is behind its edge.
@@ -69,6 +89,17 @@
 //     "il profilo angolare esterno è un sesto di quarto acuto"; "un piano in cui si aprono otto grandi occhi"; the
 //     ribs "convergono verso il serraglio"; the beds "seguivano una curva aperta verso l'alto, detta a corda blanda":
 //     Italian Wikipedia, "Cupola del Brunelleschi", https://it.wikipedia.org/wiki/Cupola_del_Brunelleschi .
+//   The tiles' size, the ribs' constant section: R. Corazzi, "Nel cuore della cupola del Brunelleschi", Disegnarecon
+//     8/14 (2015), https://disegnarecon.univaq.it/ojs/index.php/disegnarecon/article/download/24/19 .
+//   The ribs' section and the gallery's profile: B. S. Sgrilli, Descrizione e studj dell'insigne fabbrica di S. Maria
+//     del Fiore (Florence, 1733), plate XIII, details B ("Modine delle Costole della Cupola", with a scale of 2
+//     braccia) and C ("Ringhiera di Marmi"); the Rijksmuseum's impression, RP-P-OB-39.197 (public domain),
+//     https://commons.wikimedia.org/wiki/File:Dwarsdoorsnede_van_gewelf_en_zijbeuk_van_de_Santa_Maria_del_Fiore_te_Florence,_RP-P-OB-39.197.jpg .
+//     The builders' programme for the ribs (1420), "scorniciate e a tetto": C. Guasti, La cupola di Santa Maria del
+//     Fiore (Florence, 1857), p. 30, https://archive.org/details/lacupoladisantam00guas .
+//   The gallery as it stands: Sailko, "Santa maria del fiore, doccione 01" (CC BY 2.5),
+//     https://commons.wikimedia.org/wiki/File:Santa_maria_del_fiore,_doccione_01.JPG . Its height, 4 3/4 braccia:
+//     C. Guasti, Santa Maria del Fiore (Florence, 1887), document 425, https://archive.org/details/santamariadelfio00guas .
 //   The sun: _sun.ts (NOAA Solar Calculator, https://gml.noaa.gov/grad/solcalc/calcdetails.html), checked there
 //     against the US Naval Observatory for this place and afternoon.
 //
@@ -84,7 +115,10 @@
 //   Behind the photographs; nothing is drawn over one and nothing answers the pointer. Idle when off screen, when the
 //   tab is hidden, and under the photographs whenever the page is still. governor.ts tiers 0 to 3: the canvas's
 //   scale; 4, reduced motion and phones: the still (_florence-view.ts). Debug: ?t=<seconds> pins the clock,
-//   ?tier=0..4, ?fpx=<megapixels>. window.__duomo: state(), render(), eyeAt(scrollY).
+//   ?tier=0..4, ?fpx=<megapixels>, ?fgrid. window.__duomo: state(), render(), eyeAt(scrollY).
+//   The photographs' places are read as the page lays them out (layout offsets), not as they stand on screen: a row
+//   that has not yet arrived is drawn 28 px low by a transform, and the first round's gallery was set out from that
+//   box, so it stood 28 px lower than its own arithmetic meant whenever the layout was read before the row arrived.
 import { TOWER_H } from './_duomo-model';
 import { mountFlorence, FOOT_SCREENS, GALLERY_OVER_FIRST, type FlorenceHandle, type FlorenceLayout } from './_florence-view';
 import { PX_PER_M } from './_elevator';
@@ -124,6 +158,8 @@ export interface DuomoGeometry {
   titleRight?: number;
   /** the upright gaps between photographs and beside their column, window px */
   gutters?: [number, number][];
+  /** the photographs' boxes: left and right in the window, top and foot in the document */
+  photos?: [number, number, number, number][];
 }
 export interface DuomoOptions {
   /** The scene's track in the page: the canvas is made a child of it (it must be positioned and stack its own). */
@@ -159,6 +195,7 @@ export function mountDuomo(_host: HTMLElement, opts: DuomoOptions): DuomoHandle 
       titleBottom: g.titleBottom ?? 0.26 * vh,
       titleRight: g.titleRight ?? g.trackLeft + 24 + Math.min(590, 0.33 * window.innerWidth),
       gutters: g.gutters,
+      photos: g.photos,
     };
   };
   // (another module looks for the old marble's element by this name: one is left, holding nothing)
@@ -206,10 +243,35 @@ export function duomoGround(ctx: LightContext): LightHandle {
   }
   const desk = window.matchMedia('(min-width: 960px)');
   let g: DuomoGeometry & { vh: number } = { trackTop: 0, trackLeft: 0, marbleTop: 0, marbleBottom: 0, rail: 0, vh: 1 };
+  // The photographs' boxes as the page lays them out, not as they stand on screen: a row waiting to arrive is drawn
+  // 28 px low by a transform (the room's arrival), and a gallery set out from that box would stand 28 px low until the
+  // layout was next read, and then jump (as _elevator.ts's lines: found by the Rome executor, October 7, 2026).
+  const frames = (): HTMLElement[] => [sec, street].flatMap((s) => (s ? [...s.querySelectorAll<HTMLElement>('figure[data-photo] .photo__frame')] : []));
+  const layTop = (el: HTMLElement): number => {
+    let y = 0;
+    for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) y += e.offsetTop;
+    return y;
+  };
+  // (a photograph hides the wall under it once its row has arrived and come to rest: until then the wall is drawn there)
+  const arrived = new WeakMap<Element, number>();
+  const REST_MS = 1100;
+  let again = 0;
+  const hides = (el: HTMLElement, now: number): boolean => {
+    const row = el.closest<HTMLElement>('[data-arrive-target]');
+    if (!row || row.dataset.arrive === undefined) return true;
+    if (row.dataset.arrive !== 'in') return false;
+    if (!arrived.has(row)) arrived.set(row, now);
+    return now - (arrived.get(row) ?? now) >= REST_MS;
+  };
   const read = () => {
     const vh = window.innerHeight;
     const t = ctx.doc(track);
-    const photos = ctx.photos('florence', 'florence-street');
+    const now = performance.now();
+    const els = frames();
+    const photos = els.map((el) => {
+      const r = el.getBoundingClientRect(), top = layTop(el);
+      return { left: r.left + window.scrollX, right: r.right + window.scrollX, top, bottom: top + el.offsetHeight, hides: hides(el, now) };
+    });
     const first = photos.length ? Math.min(...photos.map((r) => r.top)) : t.bottom;
     const foot = photos.length ? Math.max(...photos.map((r) => r.bottom)) : ctx.doc(street ?? sec).bottom;
     let titleBottom = 0.26 * vh, titleRight = t.left - window.scrollX + 24 + Math.min(590, 0.33 * window.innerWidth);
@@ -249,6 +311,7 @@ export function duomoGround(ctx: LightContext): LightHandle {
       titleBottom,
       titleRight,
       gutters,
+      photos: photos.filter((r) => r.hides).map((r) => [r.left - window.scrollX, r.top, r.right - window.scrollX, r.bottom]),
       vh,
     };
   };
@@ -281,6 +344,19 @@ export function duomoGround(ctx: LightContext): LightHandle {
   window.addEventListener('scroll', sync, { passive: true });
   fit();
   sync();
+  // when a row arrives, the wall under its photographs stops being drawn once they have come to rest
+  const reread = () => {
+    again = 0;
+    read();
+    h.relayout();
+  };
+  const watch = 'MutationObserver' in window ? new MutationObserver(() => {
+    const now = performance.now();
+    for (const el of frames()) hides(el, now);
+    if (!again) again = window.setTimeout(reread, REST_MS + 60);
+  }) : null;
+  for (const s of [sec, street]) if (s && watch) watch.observe(s, { attributes: true, subtree: true, attributeFilter: ['data-arrive'] });
+  if (!again) again = window.setTimeout(reread, REST_MS + 60);
   let box = '';
   return {
     relayout() {
@@ -296,6 +372,8 @@ export function duomoGround(ctx: LightContext): LightHandle {
     onScreen: () => h.looping(),
     destroy() {
       window.removeEventListener('scroll', sync);
+      watch?.disconnect();
+      if (again) window.clearTimeout(again);
       h.destroy();
     },
   };
