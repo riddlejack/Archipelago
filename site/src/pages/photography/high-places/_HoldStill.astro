@@ -10,11 +10,15 @@
 //     photograph's own file (its background); the scene's frames come in over that in half a second, rippling,
 //     and the picture grows out of the column until it fills the window (GROW in _lake.ts). So there is one
 //     picture on screen the whole way, never two, and no cut from the photograph's edit to the frames' own colour.
-//   - The title stands once the scene has the window, right of the rail's column on the lit mountainside, and
-//     goes with the scroll; after it the lake has the window to itself for the rest of the band.
+//   - The title stands right of the rail's column on the lit mountainside, the counter on the pale water at the
+//     left. Neither is ever set part-way by the scroll: they come up in 300 ms when the build's clock begins
+//     (data-still-run, the scene's) while the scene has the window (data-here, _lake.ts), and are away in 200 ms
+//     when it has not. The title goes as the finished photograph arrives, on the scene's own clock; the counter
+//     stays 2.4 s on the finished photograph and then leaves it to itself (data-still-done).
 //   - Then the stage leaves with the page, and the water ground comes up under its foot.
-// From 960 px under reduced motion: the same band, shorter; the scene is the finished photograph and comes in
-// over the opener by opacity alone. Below 960 px: the scene is a block of its own, one screen high, as its lab.
+// From 960 px under reduced motion: the same band; the scene is the finished photograph and comes in over the
+// opener by opacity alone, its title up for a stretch of the scroll (--hp-title-o, _lake.ts). Below 960 px: the
+// scene is a block of its own, one screen high, as its lab.
 //
 // The words are drafts for Jack and are shown in a local build only (the name stays).
 import HighPlacesStill from '../../lab/_HighPlacesStill.astro';
@@ -54,13 +58,10 @@ const STILL_LINE = 'Here they are averaged, the way I stacked them. The water ha
       /* the opening photograph's height (the column's width at the picture's shape); _lake.ts sets it in px */
       --hp-opener: calc((100vw - var(--rail)) / var(--hp-ar));
       /* how far the band runs past the photograph's foot */
-      /* (220vh until October 5: the stack no longer waits for the visitor to hold still, and the scroll hurries it) */
+      /* (220vh until October 5: the stack no longer waits for the visitor to hold still) */
       --hp-run: 150vh;
       margin-top: calc(-1 * var(--hp-opener));
       height: calc(var(--hp-opener) + 12px + var(--hp-run));
-    }
-    .room[data-room='high-places'] .visit > .hp-hold[data-lift] {
-      z-index: 2;
     }
     .room[data-room='high-places'] .hp-hold__pin {
       position: sticky;
@@ -107,12 +108,30 @@ const STILL_LINE = 'Here they are averaged, the way I stacked them. The water ha
       opacity: 1;
     }
     /* the words: in the window's own frame, right of the rail's column (the room's title keeps the left edge),
-       the counter on its strip of pale water at the left; shown by _lake.ts once the scene has the window */
+       the counter on its strip of pale water at the left */
     .room[data-room='high-places'] .hp-hold .still__over {
       --still-title-left: calc(var(--rail) + 24px);
       /* the lab's own top, unless _lake.ts has had to move the title up to keep it on the lit mountainside */
       --still-title-top: var(--hp-title-top, clamp(40px, 8vh, 100px));
+      /* reduced motion: up for a stretch of the scroll, as the photograph is (_lake.ts) */
       opacity: var(--hp-title-o, 0);
+    }
+    /* With motion: whole or away, on a clock, never part-way by the scroll. Up in 300 ms once the build's clock
+       has begun (the scene's flag) while the scene has the window (_lake.ts's flag); away in 200 ms when it has
+       not. Nothing stands behind the words in either state. */
+    .room[data-room='high-places'] .hp-hold[data-hold='live'] .still__over {
+      opacity: 0;
+      transition: opacity 200ms ease;
+    }
+    .room[data-room='high-places'] .hp-hold[data-hold='live'][data-here] .still__over[data-still-run] {
+      opacity: 1;
+      transition-duration: 300ms;
+    }
+    /* the counter reads "68 frames" on the finished photograph for a moment, then leaves it to itself, on a clock
+       (the scene's flag: the build has arrived) */
+    .room[data-room='high-places'] .hp-hold[data-hold='live'] .still__over[data-still-done] .still__count {
+      opacity: 0;
+      transition: opacity 500ms ease 2400ms;
     }
     .room[data-room='high-places'] .hp-hold .still__say {
       font-size: calc(clamp(18px, 1.45vw, 22px) * var(--hp-fit, 1));
@@ -127,25 +146,8 @@ const STILL_LINE = 'Here they are averaged, the way I stacked them. The water ha
     .room[data-room='high-places'] .hp-hold .still__count {
       top: calc(var(--still-shore, 62%) + var(--hp-fy, 0px));
     }
-    /* Held (the visitor flung on before the title's hold had run, _lake.ts): at the top of the column, on a clean
-       card of the water's own pale, fitted to its lines, as Abisko's held "Click the ice". In its own place over
-       the scene there is no card. */
-    .room[data-room='high-places'] .hp-hold .still__title[data-held] {
-      position: fixed;
-      top: var(--hp-held-top, 30px);
-    }
-    .room[data-room='high-places'] .hp-hold .still__title[data-held]::before {
-      content: '';
-      position: absolute;
-      z-index: -1;
-      inset: -18px -24px -20px;
-      border-radius: 14px;
-      background: #d5dbdf;
-      box-shadow:
-        0 0 0 1px rgb(20 32 44 / 0.07),
-        0 10px 30px -10px rgb(20 32 44 / 0.3);
-      animation: hp-card-in 0.2s ease both;
-    }
+    /* (the scene's title is never held on a card. The keyframes are kept here for the room's other titles, whose
+       cards name them: _WaterCall.astro, _EveningCall.astro) */
     @keyframes hp-card-in {
       from {
         opacity: 0;

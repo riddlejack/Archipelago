@@ -15,14 +15,22 @@
 //      it, cut at the edge itself as it passes under the letters (--hp-split). When the stage starts to leave it
 //      fades, and the whole rail comes back as one piece, in the water's ink, once the stage's foot has left the
 //      top of the window. The same in reverse.
-//    - The scene's title: up once the scene has the window, for TITLE_ON of a screen of scroll, then gone, and the
-//      lake has the window to itself for the rest of the band. It stays at least HOLD_MS once it has come up,
-//      whatever the scroll (a fling): on the scene while its place there is in the window, then at the top of the
-//      column on a card (as Abisko's "Click the ice"), then it fades. The water's own title (_WaterCall.astro), which
-//      stands in the page, is held the same way when it is flung past. One card at a time in the whole room, and
-//      none on the way up (_held.ts): the scene's title lets go when the water's is up, and so on down the page.
+//    - The build. The scroll places the picture and nothing else (Jack, October 7, 2026: otherwise the way someone scrolls could break it; his brief of that day, rooms/mountains.kickoff-3.md: never part-faded, whatever the scroll, and never hurried by one). When the
+//      scene has the window (`whole`) this module says so (`begin()`), and the scene's clock runs the build from
+//      there at its own pace, the same for every visitor.
+//      Wheel scrolling further down is held meanwhile (LOCK). A page that has gone by the whole band (`foot`) with
+//      the build unfinished completes it unseen (`finish()`), so from below the stage is always the finished
+//      photograph.
+//    - The scene's title and counter are whole or away, never between by the scroll. They come up in 300 ms when
+//      the build's clock begins and the scene has the window (data-still-run from the scene, data-here from here;
+//      the styles in _HoldStill.astro), and are away in 200 ms whenever the scene has not (the picture is leaving
+//      the window's size on the way back up). The title goes as the finished photograph arrives, on the scene's
+//      clock; the counter reads "68 frames · 16.7 s open" on the finished photograph for 2.4 s, then goes. Nothing
+//      is held on a card (Jack, October 5, 2026; _held.ts).
+//      The water's own title (_WaterCall.astro, not mounted now), which stands in the page, keeps its hold.
 //    From 960 px under reduced motion the scene is the finished photograph: it comes in over the opener by opacity
-//    over FADE_IN of a screen, nothing grows, the rest is the same. Below 960 px it is a block in the page.
+//    over FADE_IN of a screen, nothing grows, and its title is up for a stretch of the scroll (TITLE_ON). Below
+//    960 px it is a block in the page.
 // 2. The lake (lab/_high-places-dawn.ts), mounted once on the room: one water from the band's foot through
 //    February and on under the afternoon of 27 April (#hallstatt-evening) to where Meteora's haze takes the window
 //    (`range`), the room's photographs as what hides it and as its walls, every block of type the room sets on it
@@ -53,22 +61,23 @@ const ROOM = 'high-places';
 /** the picture grows from the opener's place to the whole window over this share of a screen of scroll */
 const GROW = 0.55;
 /** The stack builds by itself (lab/_high-places-still.ts, `auto`). Jack, October 5, 2026: a quick scroll must not rush the visitor past it; a scroll holds the page a moment while it plays. So: once the scene has the window (LOCK of a screen past that), wheel scrolling further
- *  down is held until the build is done; each held push hurries the build (1.6 times its pace, so about 2.3 s at
- *  the least and 4 s left alone). Never longer than LOCK_MAX_MS, and not at all until the scene's files are in.
- *  Scrolling by other means is not held: for that, over the last of the band (from FLOOR_SPAN + FLOOR_END of a screen
- *  before the stage starts to leave) the build is at least as far along as the scroll, so the stage always leaves as
- *  the finished photograph. */
+ *  down is held until the build is done. A held push changes nothing in the build (his brief of October 7: no scroll may hurry it). The hold lasts as long as the build's pace, and the wait for the frames to come in before it
+ *  (half a second at most); it is given up LOCK_SLACK_MS after the pace's length whatever has happened, and is not
+ *  taken at all until the scene's files are in. The page is always held at that one place, the top of the pinned
+ *  stage's stretch, where nothing shows that it is held: a page that runs on between two wheel events (a fling
+ *  whose events cannot be cancelled is put back at each one) has the whole stretch to run in before the stage
+ *  would start to leave. A page that has got past that stretch all the same is let go.
+ *  Scrolling by other means is not held: the build plays on at its pace while the stage leaves. */
 const LOCK = 0.03;
-const LOCK_MAX_MS = 4500;
-const FLOOR_SPAN = 0.28;
-const FLOOR_END = 0.12;
+const LOCK_SLACK_MS = 1500;
 /** reduced motion: the finished photograph comes in over the opener over this share of a screen */
 const FADE_IN = 0.12;
-/** the scene's title: its way in, its stay and its way out, in screens of scroll from the scene having the window */
+/** reduced motion: the scene's title, its way in, its stay and its way out, in screens of scroll from the scene
+ *  having the window */
 const TITLE_IN = 0.05;
 const TITLE_ON = 0.5;
 const TITLE_OUT = 0.08;
-/** once it has come up it stays at least this long, then goes in FADE_MS */
+/** the water's own title: once it has come up it stays at least this long, then goes in FADE_MS */
 const HOLD_MS = 1800;
 const FADE_MS = 400;
 /** where a held title stands, px from the window's top */
@@ -91,9 +100,8 @@ const CLEAR = 6;
  *  photograph (its own last rows' colours), and pale lines would not hold on it; it has sunk to the lake's own level
  *  this far down */
 const RAIL_DEEP = 130;
-/** the scene's frames come in over the photograph in this long (the transition in _HoldStill.astro, and the scene's
- *  own release); back at the top, the stage is put away HIDE_MS after they have started to go */
-const IN_MS = 500;
+/** the scene's frames come in over the photograph in half a second (the transition in _HoldStill.astro, and the
+ *  scene's own release); back at the top, the stage is put away HIDE_MS after they have started to go */
 const HIDE_MS = 600;
 /** the afternoon's light begins to arrive this far above February's foot (in the open water under its last row,
  *  where the lake has come out of February's dark), and takes at least JOIN_MIN of a screen */
@@ -173,7 +181,7 @@ function start(hosts: LayerHosts) {
   let foot = 0; // page y of the band's foot: where the water begins
   let pinEnd = 0; // the scroll at which the stage starts to leave
   let whole = 0; // the scroll at which the scene has the window
-  let tIn = 0; // the title is fully up
+  let tIn = 0; // reduced motion: the title is fully up
   let tOut = 0; // and starts to go
   /** the opener's picture and the scene's at rest (cover-fitted to the window), in the pinned stage's own frame */
   let O = { x: 0, y: 0, w: 1 };
@@ -182,9 +190,6 @@ function start(hosts: LayerHosts) {
   let tl = 0;
   let tr = 0;
   let tt = 0;
-  /** the scene's title: its top in the stage's frame, and its height */
-  let titleTop = 0;
-  let titleH = 0;
   /** the water's own title, in the page: its top, and its heading's top and foot (page y) */
   let callTop = 0;
   let callHead = [0, 0];
@@ -206,10 +211,8 @@ function start(hosts: LayerHosts) {
       rail?.style.removeProperty('--hp-rail-o');
       railTitle?.style.removeProperty('--hp-split');
       railTitle?.style.removeProperty('--hp-title-a');
-      flag(title, 'data-held', false);
-      flag(band, 'data-lift', false);
-      sceneHeld.drop();
-      sceneHeld.here(false);
+      here = false;
+      flag(band, 'data-here', false);
       callHeld.drop();
       callHeld.here(false);
       if (call && callIn) {
@@ -258,11 +261,7 @@ function start(hosts: LayerHosts) {
       tr = r.right - p.left;
       tt = Math.max(0, Math.min(r.top, vh));
     }
-    if (!title.hasAttribute('data-held')) {
-      fit(F.y + SAFE_ROW * s - 8);
-      titleTop = title.offsetTop;
-      titleH = title.offsetHeight;
-    }
+    fit(F.y + SAFE_ROW * s - 8);
     if (call && callIn && !callIn.hasAttribute('data-held')) {
       // (its block keeps its height while the title is held out of it)
       call.style.minHeight = '';
@@ -298,29 +297,32 @@ function start(hosts: LayerHosts) {
   const hazeLive = () => hazeGap?.dataset.hazeMode === 'live';
   let shown = false; // the scene is shown (the page has left the top)
   let railBack = 1; // how much of the rail's lines is back on the water
-  let shownAt = -1e9; // when it last was (its frames, and its title with them, take IN_MS to come in)
+  let here = false; // the scene has the window (with motion: the page is at `whole` or past it)
+  let seen = 0; // the furthest down the page has been found (for the checks)
   let hideT = 0;
+  // the hold while the stack builds (see LOCK): when it was taken (0: it has not been), and where the page is kept
+  let lockedSince = 0;
+  const holdAt = () => Math.round(whole + LOCK * vh);
   const show = (on: boolean) => {
     if (on === shown) return;
     shown = on;
     clearTimeout(hideT);
     if (on) {
-      shownAt = performance.now();
       flag(band, 'data-on', true);
       flag(band, 'data-in', true);
       // (once the stack has built it stays built: the stage is then the finished photograph, growing)
       if (!still?.done()) still?.glass(false);
     } else {
-      // back at the top: the frames go out over the photograph's own file, the scene rests, and the stage is put away
+      // back at the top: the frames go out over the photograph's own file, the scene rests, and the stage is put
+      // away. A build that had not finished begins again from here, and may hold the page again
       flag(band, 'data-in', false);
       still?.glass(true);
+      lockedSince = 0;
       hideT = window.setTimeout(() => !shown && flag(band, 'data-on', false), mode === 'live' ? HIDE_MS : 0);
     }
   };
 
-  // --- the scene's title: its hold ----------------------------------------------------------------------------------
-  let armed = true;
-  let holdUntil = -1;
+  // --- the water's own title: its hold --------------------------------------------------------------------------------
   let callArmed = true;
   let callUntil = -1;
   let raf = 0;
@@ -332,10 +334,6 @@ function start(hosts: LayerHosts) {
   const letGo = () => {
     if (!raf) raf = requestAnimationFrame(tick);
   };
-  const sceneHeld = heldTitle(() => {
-    holdUntil = Math.min(holdUntil, performance.now());
-    letGo();
-  });
   const callHeld = heldTitle(() => {
     callUntil = Math.min(callUntil, performance.now());
     letGo();
@@ -350,6 +348,7 @@ function start(hosts: LayerHosts) {
       water.under();
     }
     if (mode === 'flat') return;
+    if (y > seen) seen = y;
     const yy = y - bandTop;
     show(yy > 0.5);
 
@@ -364,7 +363,13 @@ function start(hosts: LayerHosts) {
         edge = O.x + (F.x - O.x) * e;
         put(stage, 'transform', 'transform', `translate3d(${(edge - F.x).toFixed(2)}px,${(ry - F.y).toFixed(2)}px,0) scale(${(w / F.w).toFixed(5)})`);
       }
-      still?.floor((y - (pinEnd - (FLOOR_SPAN + FLOOR_END) * vh)) / (FLOOR_SPAN * vh));
+      // The build: the scroll says only that the scene has the window (its clock begins then, and takes nothing
+      // more from here), and that the page has gone by the whole band (it is completed, unseen). The title and
+      // the counter are up while the scene has the window, by a flag: whole or away.
+      here = y >= whole;
+      flag(band, 'data-here', here);
+      if (here) still?.begin();
+      if (y >= foot) still?.finish();
     } else put(frameEl, 'opacity', 'opacity', num(smooth(yy / (FADE_IN * vh))));
 
     // the rail: its lines away while the scene has the window, back as one piece once its foot has left
@@ -392,31 +397,12 @@ function start(hosts: LayerHosts) {
       put(railTitle, 'title-a', '--hp-title-a', num(a));
     }
 
-    // the scene's title
-    const T = smooth((y - whole) / (TITLE_IN * vh)) * (1 - smooth((y - tOut) / (TITLE_OUT * vh)));
-    if (y < whole) armed = true;
-    else if (armed && (T >= 0.95 || y >= tIn) && y < foot) {
-      armed = false;
-      // (from when it can be read: on a fling from the very top the scene is still coming in)
-      holdUntil = Math.max(now, shownAt + IN_MS) + HOLD_MS;
+    // the scene's title under reduced motion: up for a stretch of the scroll, as the photograph comes in by the
+    // scroll there. (With motion nothing of it is set from the scroll: see `here`.)
+    if (mode === 'fade') {
+      const T = smooth((y - whole) / (TITLE_IN * vh)) * (1 - smooth((y - tOut) / (TITLE_OUT * vh)));
+      put(over, 'title-o', '--hp-title-o', T <= 0.001 ? '' : T >= 0.999 ? '1' : T.toFixed(3));
     }
-    // (nothing is held on the way up: its hold ends where the visitor turns)
-    if (now < holdUntil && sceneHeld.up()) holdUntil = now;
-    let o = T;
-    const timed = y > tOut && now < holdUntil + FADE_MS;
-    if (timed) o = now < holdUntil ? 1 : Math.max(T, 1 - smooth((now - holdUntil) / FADE_MS));
-    // held: its own place on the scene has gone up past the top of the column, and the room's one card is its own
-    // (until it is, it stays on the scene and goes up with it)
-    const place = titleTop + Math.min(0, pinEnd - y);
-    const wants = timed && o > 0.001 && place < HELD_TOP;
-    const card = wants ? sceneHeld.take() : 0;
-    if (!wants) sceneHeld.drop();
-    const held = card > 0;
-    if (held) o *= card;
-    put(over, 'title-o', '--hp-title-o', o <= 0.001 ? '' : o >= 0.999 ? '1' : o.toFixed(3));
-    flag(title, 'data-held', held);
-    flag(band, 'data-lift', held);
-    sceneHeld.here(!held && o > 0.001 && place + titleH > 0);
 
     // the water's own title stands in the page; flung past before it has been on screen HOLD_MS, it is held at the
     // top of the column for the rest of that time, once the card is its own
@@ -438,7 +424,7 @@ function start(hosts: LayerHosts) {
       const f = (now >= callUntil ? 1 - smooth((now - callUntil) / FADE_MS) : 1) * k;
       put(callIn, 'call-o', '--hp-call-o', up && f < 0.999 ? f.toFixed(3) : '');
     }
-    if ((timed || callTimed) && !raf) raf = requestAnimationFrame(tick);
+    if (callTimed && !raf) raf = requestAnimationFrame(tick);
   };
 
   // --- mounting ----------------------------------------------------------------------------------------------------------
@@ -453,10 +439,9 @@ function start(hosts: LayerHosts) {
     get water() {
       return water;
     },
-    state: () => ({ mode, shown, vh, bandTop, foot, pinEnd, whole, tIn, tOut, tOutEnd: tOut + TITLE_OUT * vh, O, F, title: { tl, tr, tt }, titleTop, armed, holding: performance.now() < holdUntil, held: title.hasAttribute('data-held') }),
+    state: () => ({ mode, shown, here, seen, vh, bandTop, foot, pinEnd, whole, tIn, tOut, tOutEnd: tOut + TITLE_OUT * vh, O, F, title: { tl, tr, tt }, lockedSince, holdAt: holdAt() }),
   };
   read();
-  armed = window.scrollY < whole;
   callArmed = mode !== 'flat' && window.scrollY + vh < callTop;
   water = mountDawn(room, {
     feedGovernor: true,
@@ -558,30 +543,31 @@ function start(hosts: LayerHosts) {
     window.setTimeout(mountScene, 2500);
   }
 
-  // the hold while the stack builds (see LOCK)
-  let lockedSince = 0;
-  let holdAt = 0;
+  // the hold while the stack builds (see LOCK). Nothing the page shows is set from the scroll between `whole` and
+  // `pinEnd` (the stage is pinned and whole, the rail's lines are away, the title is on its flag), so the page being
+  // put back there cannot be seen.
   window.addEventListener(
     'wheel',
     (e) => {
       if (mode !== 'live' || !still || e.deltaY <= 0 || e.ctrlKey || still.done() || !still.ready()) return;
       const y = window.scrollY;
-      const at = whole + LOCK * vh;
+      const at = holdAt();
       if (y >= pinEnd || y + e.deltaY <= at) return;
       const now = performance.now();
-      if (!lockedSince) {
-        lockedSince = now;
-        holdAt = Math.max(at, y);
-      }
-      if (now - lockedSince > LOCK_MAX_MS) return;
+      if (!lockedSince) lockedSince = now;
+      if (now - lockedSince > still.length() * 1000 + LOCK_SLACK_MS) return;
       // (Chrome lets a wheel event be cancelled only if the first of its gesture was: where it cannot be, the page
-      // is put back)
+      // is put back, at once, since under the pinned stage that cannot be seen. A page still short of the hold,
+      // its picture still growing, goes on to it at the room's own eased scroll.)
       if (e.cancelable) e.preventDefault();
-      if (y !== holdAt) window.scrollTo(0, holdAt);
-      still.hurry();
+      if (Math.abs(y - at) > 0.5) window.scrollTo({ top: at, behavior: y > at ? 'instant' : 'auto' });
     },
     { passive: false },
   );
+  // (a tab that was hidden before the build had finished starts it again: so may the hold)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) lockedSince = 0;
+  });
   window.addEventListener('resize', relayout, { passive: true });
   window.addEventListener('load', relayout);
   wide.addEventListener('change', relayout);

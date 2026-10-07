@@ -25,9 +25,26 @@
 // custom properties on a box that holds both. `glass(true)` on the handle eases the scene to the finished
 // photograph and rests it there whatever the visitor does (the room does this at the top of the page, where the
 // scene lies exactly over the opening photograph); `glass(false)` is a movement: the ripples come back.
+//
+// `auto` (the room): stillness is not asked for. The average builds once, on its own clock, and nothing the
+// visitor does changes that clock (Jack, October 7, 2026, warned that scrolling could break it and asked for a slower start, building up a frame at a time; a scroll must never speed it up).
+//   - The clock begins when three things hold: the page has said the scene has the window (`begin()`), the
+//     frames have come in over the photograph (no release is running), and the means and the finished photograph
+//     are in hand. Until then the ripples play. From then the build's place is the time since, and only that.
+//   - The pace is a table of seconds, one entry a stretch (PACE_A, PACE_B): the ripples alone, each doubling of
+//     the ladder, the finished photograph easing in. It is laid on the build's own time (the ladder's stops 0.9
+//     apart, the photograph whole at FINAL_TO) piece by piece, so the ladder, the counter and the photograph's
+//     fade work as they do for the lab. ?pace=b is the quicker table; ?pace=<2 to 12> is PACE_A in that many
+//     seconds in all.
+//   - It rests at the finished photograph for the rest of the visit. It starts again only if the page takes it
+//     back to rest before it has finished (`glass(true)`, then the page must say `begin()` again), or if it
+//     went off screen or the tab was hidden before it had finished. `finish()` completes it at once, unseen (the
+//     page has gone on past it).
+//   - `data-still-run` on the title's box says the build is running or has run: the page's styles bring the
+//     title and the counter up on it. The title goes as the finished photograph arrives (this module's clock).
 // Debug: ?still=ripple | glass | t:<seconds of stillness>;
 // &at=<seconds> pins the ripples' own clock; &fps=<frames a second> and &ease=<0 to 1> try another pace;
-// &cap=<megapixels> caps the canvas; &stilllog prints frame times.
+// &cap=<megapixels> caps the canvas; &stilllog prints frame times; with `auto`, &pace= as above.
 
 // Printed by `pipeline/high_places_still.py --print-ts`; paste over the block in _high-places-still.ts.
 export const STILL = {
@@ -73,14 +90,12 @@ const FINAL_TO = 6.4; // ...and is whole here: seven seconds after the last move
 const TITLE_FROM = 5.0;
 const TITLE_TO = 6.2;
 const RELEASE = 0.5; // the ripples come back in this long
-const LEAD = 0.4; // `auto`: seconds of ripples alone before the average starts
-// `auto`: the whole build in this long, and quick at its start (Jack, October 5, 2026, asked for the opening frames to go by faster): the build's place is the clock's share
-// to this power, so the first stops take about 0.3 s each and the finished photograph still eases in over a second
-const AUTO_S = 3.6;
-const AUTO_POW = 0.75;
-// (3 until Jack saw it, October 5, 2026, and found that scrolling hurried it too much)
-const HURRY = 1.6; // `auto`: how much faster the clock runs while the page says the visitor is pushing on...
-const HURRY_S = 0.15; // ...for this long after each push
+// `auto`: the pace, in seconds a stretch: the ripples alone, 1 frame to 2, 2 to 4, 4 to 8, 8 to 16, 16 to 32,
+// 32 to 68, the finished photograph easing in. Slow enough at the start to see one frame, then two, then four,
+// and only then gathering pace (Jack, October 7, 2026; the pace before it, by his word of October 5, had the first
+// stops 0.3 s each, and he found the water turned reflective too fast). 4.5 s in all; PACE_B is 3.1 s.
+const PACE_A = [0.8, 0.7, 0.7, 0.5, 0.4, 0.3, 0.3, 0.8];
+const PACE_B = [0.6, 0.45, 0.45, 0.3, 0.25, 0.2, 0.2, 0.65];
 const HELD = 0.5; // the share of the scene that must be on screen before stillness counts
 const FEATHER_ROWS = 28; // rows at the top of the band (land, the same in every frame) where the canvas fades in
 // The finished photograph is never at opacity 0 once it has loaded: Chrome does not draw a fully transparent
@@ -90,6 +105,9 @@ const FEATHER_ROWS = 28; // rows at the top of the band (land, the same in every
 const FINAL_FLOOR = 0.004;
 const MAX_MP = 3.6; // the band at the source's own resolution is 3.48 MP; see the report for what it costs
 const STOPS = [1, ...STILL.ladder];
+// the build's own time at the ends of the pace's stretches: 0 while the ripples are alone, each stop of the
+// ladder, the finished photograph whole
+const PACE_AT = [0, ...STOPS.map((_, i) => (i * LADDER_S) / (STOPS.length - 1)), FINAL_TO];
 
 const VERT = `
 attribute vec2 p;
@@ -145,9 +163,9 @@ export interface StillOptions {
   /** the box that takes --still-position, --still-tower, --still-shore and --still-title-max (default: the scene) */
   vars?: HTMLElement;
   /**
-   * The average builds by itself (Jack, October 5, 2026: the pointer and the scroll must never undo it). After LEAD
-   * seconds of ripples it runs once on its own clock to the finished photograph and stays there. The page may hurry
-   * it with `floor()`; nothing sends it back.
+   * The average builds by itself (Jack, October 5, 2026: the pointer and the scroll must never undo it; October 7:
+   * nor hurry it). Once the page has said `begin()` it runs once on its own clock, at the pace's table, to the
+   * finished photograph and stays there. Nothing sends it back and nothing changes its speed.
    */
   auto?: boolean;
 }
@@ -156,12 +174,16 @@ export interface StillHandle {
   /** What the scene is doing now (for the checks). */
   state(): Record<string, number | string | boolean>;
   /** true: ease to the finished photograph (in RELEASE seconds) and rest there, whatever the visitor does;
-   *  false: a movement, and the ripples come back. */
+   *  false: a movement, and the ripples come back. With `auto`, true before the build has finished also takes
+   *  it back to its start: the page says `begin()` again. */
   glass(on: boolean): void;
-  /** `auto` only: the build is at least this far along (0 to 1; 1 is the finished photograph, at once and for good). */
-  floor(x: number): void;
-  /** `auto` only: the visitor is pushing on (a scroll the page is holding back): the clock runs faster for a moment. */
-  hurry(): void;
+  /** `auto` only: the scene has the window. The build's clock begins once the frames are in over the photograph
+   *  and the files are in hand. Saying it again changes nothing. */
+  begin(): void;
+  /** `auto` only: the finished photograph at once and for good (the page has gone on past the scene). */
+  finish(): void;
+  /** `auto` only: how long the build takes once its clock has begun, seconds. */
+  length(): number;
   /** `auto` only: everything the build needs is loaded and it is running or has run. */
   ready(): boolean;
   /** `auto` only: the build has reached the finished photograph (it does not leave it again). */
@@ -196,6 +218,19 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
   const log = q.has('stilllog');
   const fps = Math.min(12, Math.max(0.5, Number(q.get('fps')) || FPS));
   const ease = q.has('ease') ? clamp01(Number(q.get('ease')) || 0) : EASE;
+  // `auto`: the pace's table, its length, and the build's own time at a time on its clock
+  const paceQ = (q.get('pace') ?? '').toLowerCase();
+  const paceN = Number(paceQ);
+  const pace = paceQ === 'b' ? PACE_B : paceN >= 2 && paceN <= 12 ? PACE_A.map((s) => (s * paceN) / PACE_A.reduce((a, c) => a + c, 0)) : PACE_A;
+  const paceS = pace.reduce((a, c) => a + c, 0);
+  const paceAt = (t: number) => {
+    let from = 0;
+    for (let i = 0; i < pace.length; i++) {
+      if (t < from + pace[i]) return PACE_AT[i] + ((t - from) / pace[i]) * (PACE_AT[i + 1] - PACE_AT[i]);
+      from += pace[i];
+    }
+    return FINAL_TO;
+  };
 
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const narrow = matchMedia('(max-width: 959px)');
@@ -396,8 +431,9 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
       final.src = url('final');
       await final.decode();
       finalReady = true;
-      final.style.opacity = String(FINAL_FLOOR); // painted now, while nothing is moving yet
-      shownFinal = FINAL_FLOOR;
+      // painted now, while nothing is moving yet (whole, if the page has completed the build meanwhile)
+      shownFinal = done ? 1 : FINAL_FLOOR;
+      final.style.opacity = String(shownFinal);
       wake(); // (a scene held at the photograph has stopped its loop: one frame to show it whole)
       await new Promise((done) => setTimeout(done, 300)); // room for that first drawing before anything moves
       finalPainted = true;
@@ -532,13 +568,30 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
   let settling = false;
   let setStart = 0;
   let setFrom = 1; // the ripples' share on screen when the hold began
+  // ...the build time the water is held at while the photograph comes in over it, and the photograph's own share
+  // when the hold began (`auto`, held part-way through its build: the water stays as it was, nothing jumps)
+  let setB = FINAL_TO;
+  let setFinal0 = 0;
 
-  // `auto`: the build's own clock (seconds; negative while the ripples have the picture to themselves), how far the
-  // page says it must be at least, and whether it has arrived
-  let played = -LEAD;
-  let floorB = 0;
+  // `auto`: whether the page has said the scene has the window, when the build's clock began (seconds; 0: it has
+  // not), the time on that clock, and whether the build has arrived
+  let asked = false;
+  let beganAt = 0;
+  let played = 0;
   let done = false;
-  let hurryUntil = 0;
+  let running = false; // data-still-run is on the title's box
+  /** `auto`: say on the title's box whether the build is running or has run (the page's styles read it). */
+  const run = (on: boolean) => {
+    if (!auto || on === running) return;
+    running = on;
+    over.toggleAttribute('data-still-run', on);
+  };
+  /** `auto`: the build's clock back to its start; it begins again when its three conditions hold. */
+  const rewind = () => {
+    beganAt = 0;
+    played = 0;
+    run(false);
+  };
   const finish = (now: number) => {
     done = true;
     hold = true;
@@ -547,13 +600,16 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
     building = true;
     buildStart = now - FINAL_TO;
     b = FINAL_TO;
+    run(true);
+    // (the page's styles take the counter off the finished photograph a moment after it is whole)
+    over.toggleAttribute('data-still-done', true);
   };
 
   /** The ripples come back over whatever is on screen. */
   const release = () => {
     lastMove = performance.now() / 1000;
     if (pin !== null || hold) return;
-    played = -LEAD;
+    rewind();
     if (building) {
       building = false;
       if (b > 0) {
@@ -610,7 +666,6 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
     if (up) up();
 
     // where the build stands
-    if (auto && pin === null && !done && floorB >= 1) finish(now);
     if (hold && pin === null && !settling && !building) {
       // held at the finished photograph with nothing on the way (a first frame, a return to the screen): there at once
       releasing = false;
@@ -634,11 +689,16 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
     } else if (building) {
       b = Math.min(FINAL_TO, now - buildStart);
     } else if (auto) {
-      // by itself once the frames and the means are in hand; the page's floor only ever moves it on
-      if (started && now >= readyAt) played += dt * (now < hurryUntil ? HURRY : 1);
-      played = Math.max(played, AUTO_S * Math.pow(floorB, 1 / AUTO_POW));
-      b = Math.pow(clamp01(played / AUTO_S), AUTO_POW) * FINAL_TO;
-      if (b >= FINAL_TO) finish(now);
+      // by itself. The clock begins once the page has said the scene has the window, the frames are in over the
+      // photograph (no release is running here) and the means and the finished photograph are in hand; from
+      // there the build's place is the time since, whatever the page or the pointer does
+      if (!beganAt && asked && started && now >= readyAt) {
+        beganAt = now;
+        run(true);
+      }
+      played = beganAt ? now - beganAt : 0;
+      b = paceAt(played);
+      if (played >= paceS) finish(now);
     } else {
       b = 0;
       const since = Math.max(lastMove, heldSince, readyAt);
@@ -649,11 +709,14 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
       }
     }
     const back = settling ? setFrom * (1 - smoother((now - setStart) / RELEASE)) : releasing ? smoother((now - relStart) / RELEASE) : 0;
-    const bb = settling ? FINAL_TO : releasing ? relFrom : b;
+    const bb = settling ? setB : releasing ? relFrom : b;
     const { k, frac, n } = ladderAt(bb);
-    const finalA = smoother((bb - FINAL_FROM) / (FINAL_TO - FINAL_FROM)) * (1 - back);
+    const finalA = settling ? setFinal0 + (1 - setFinal0) * smoother((now - setStart) / RELEASE) : smoother((bb - FINAL_FROM) / (FINAL_TO - FINAL_FROM)) * (1 - back);
     const titleA = 1 - smoother((bb - TITLE_FROM) / (TITLE_TO - TITLE_FROM)) * (1 - back);
-    show(finalA, titleA, Math.max(1, Math.round(n + (1 - n) * back)));
+    const count1 = Math.max(1, Math.round(n + (1 - n) * back));
+    // (`auto`: until the build's clock has begun the counter is out of sight, or on its way out, and is left as it
+    // is: it is never seen to run back)
+    show(finalA, titleA, auto && pin === null && !beganAt && !done && shownCount > 0 ? shownCount : count1);
 
     // the ripples run while any of them is in the picture
     const rippling = k === 0 || back > 0;
@@ -725,15 +788,17 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
     raf = 0;
     last = 0;
   };
-  /** Off screen or hidden: back to the ripples, so every arrival starts the same. */
+  /** Off screen or hidden: back to the ripples, so every arrival starts the same. A build that has finished
+   *  stays finished. */
   const reset = () => {
+    dirty = true;
+    if (done) return;
     building = false;
     releasing = false;
     settling = false;
     b = 0;
-    played = -LEAD;
+    rewind();
     if (pin === null && mode === 'live' && !hold) show(0, 1, 1);
-    dirty = true;
   };
   /** The time into a release at which the ripples' share is `back` (the inverse of the release's curve). */
   const releaseTime = (back: number) => {
@@ -751,9 +816,16 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
     const now = performance.now() / 1000;
     if (on) {
       hold = true;
+      // (`auto`: at rest before it had finished, the build is back at its start, and waits to be told again. What
+      // it had built stays on the water while the photograph comes in over it)
+      const mid = auto && beganAt > 0;
+      asked = false;
+      rewind();
       // an average already building runs on to its end; ripples on screen ease out of the picture
       if (pin === null && mode === 'live' && !building) {
-        setFrom = releasing ? smoother((now - relStart) / RELEASE) : 1;
+        setFrom = mid ? 0 : releasing ? smoother((now - relStart) / RELEASE) : 1;
+        setB = mid ? b : FINAL_TO;
+        setFinal0 = mid ? Math.max(0, shownFinal) : 1 - setFrom;
         releasing = false;
         if (revealed && visible) {
           settling = true;
@@ -915,18 +987,25 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
       ext?.loseContext();
     },
     glass,
-    floor(x: number) {
-      floorB = clamp01(x);
-      if (auto && !done) wake();
+    begin() {
+      if (!auto || asked) return;
+      asked = true;
+      wake();
     },
-    hurry() {
-      hurryUntil = performance.now() / 1000 + HURRY_S;
+    finish() {
+      if (!auto || done || pin !== null) return;
+      finish(performance.now() / 1000);
+      // (the frame loop is stopped off screen: what is shown is set here, so the scene comes back as the photograph)
+      if (mode === 'live') show(1, 0, N);
+      dirty = true;
+      wake();
     },
-    ready: () => done || (started && performance.now() / 1000 >= readyAt),
+    length: () => paceS,
+    ready: () => mode === 'live' && (done || (started && performance.now() / 1000 >= readyAt)),
     done: () => done,
     state() {
       return {
-        hold, settling, auto, done, played: Math.round(played * 1000) / 1000, floor: Math.round(floorB * 1000) / 1000,
+        hold, settling, auto, done, asked, begun: beganAt > 0, played: Math.round(played * 1000) / 1000, pace: Math.round(paceS * 1000) / 1000,
         mode, started, avail, ladderUp: ladderUp(), finalReady, visible, held, building, releasing,
         b: Math.round(b * 1000) / 1000, clock: Math.round(clock * 1000) / 1000, frameA: iA + 1, frameB: iB + 1,
         final: shownFinal, title: shownTitle, count: shownCount,

@@ -27,7 +27,9 @@
 //    eye, against the water in DSC_7654; the level is set so that pale ink holds on it.
 //
 // The pointer: on the water, its path leaves a wake and a click drops a stone (components/room/water-sim.ts, shared
-// with Sand to sea's sea), on the lake's own plane. The photographs are its walls. Never on a photograph or a control.
+// with Sand to sea's sea), on the lake's own plane. The photographs are its walls. A wake is kept off only by a
+// photograph or a clip itself; a stone also by a control (a link, a button, a line that opens). Captions, the rail's
+// lines and its drawing, and the words of a story stand on the water: the wake runs under them.
 //
 // The afternoon (Jack, October 7, 2026: the afternoon stands on water, its water giving back the blue of that sky pane at full brightness). The same canvas, ripple and facets under the afternoon's rows: over
 // a stretch of the page (`afternoon().from` to `.to`, a screen or more) the light of 27 April arrives on the water,
@@ -817,12 +819,19 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   };
 
   // --- the pointer on the water ------------------------------------------------------------------------------------------
-  // (only what is a photograph, or a control, keeps the pointer off the water: the words of a story stand on it)
-  const BLOCK = 'figure, picture, video, img, a, button, summary, details, input, dialog, [data-still-over], .still';
+  // What keeps the pointer off the water. A wake: only a photograph or a clip itself (the room's `covers`, and any
+  // other picture that is not this canvas). Not the box a photograph sits in, its caption or its gutter, nor a
+  // drawing, a line of the rail or the words of a story: they stand on the water, and the wake runs under them
+  // (Jack, October 7, 2026: no ripple at the rail). A stone, as well: a control, so a click that
+  // follows a link or opens a line drops nothing.
+  const PICTURE = `${opts.covers}, img, video, picture, canvas`;
+  const CONTROL = 'a, button, summary, input, select, textarea, label, dialog';
   let px = NaN, py = NaN, pAt = 0;
-  const pointAt = (e: PointerEvent): [number, number] | null => {
+  const pointAt = (e: PointerEvent, stone = false): [number, number] | null => {
     if (!sim || still() || e.pointerType === 'touch' || !visible) return null;
-    if ((e.target as Element | null)?.closest?.(BLOCK)) return null;
+    const t = e.target as Element | null;
+    const pic = t?.closest?.(PICTURE) ?? null;
+    if ((pic && pic !== canvas) || (stone && t?.closest?.(CONTROL))) return null;
     const py = e.clientY + window.scrollY;
     // (all the water: from its head down to where the haze rises off it; without an afternoon, to its foot)
     if (py < top + 2 || py > (aft ? aft.stirTo : foot - FOOT_FADE * 0.6)) return null;
@@ -846,7 +855,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   };
   const onDown = (e: PointerEvent) => {
     if (e.button !== 0) return;
-    const at = pointAt(e);
+    const at = pointAt(e, true);
     if (!at) return;
     sim!.drop(at[0], at[1], STONE.radius, STONE.depth);
     wake();
