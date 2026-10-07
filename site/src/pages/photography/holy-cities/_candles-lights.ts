@@ -1,35 +1,47 @@
-// Small candles hanging in the dark of the Holy Sepulchre's gallery (Jack, October 5, 2026, his third review: something to give the black some character, small upright flames, like the candles that float in Harry Potter's Great Hall, unobtrusive, tucked into the spaces, dimly lit).
+// The lights of the Holy Sepulchre that stand in front of Jerusalem's ground (_candles-ground.ts): oil lamps hanging on
+// chains from the vault, trays of tapers standing in sand on the wall's ledges, and the tapers a visitor plants.
 //
 //   import { mountFloatLights } from './_candles-lights';
-//   const h = mountFloatLights({ host, region, photos, railText, railRight });
-//   h.relayout(); h.destroy(); h.info();
+//   const h = mountFloatLights({ host, region, photos, avoid, railText, railRight, ledges, clickable });
+//   h.entries(); h.drive(true); h.relayout(); h.destroy(); h.info();
 //
-// A layer laid in the page (absolute, in `host`, which is in the page's flow), so the scroll only moves the page.
-// Each light is a candle: a soft halo, its flame and the lit top of its taper, 22 to 150 px tall, sized and dimmed by its depth, each
-// flickering and bobbing very slightly on its own clock (CSS animations: the compositor's, no script per frame).
-// They stand only in open black: in `region` (document px), never within CLEAR px of a photograph (so never in the
-// rows' gutters), never within EDGE of the window's sides. In the rail's column the rail's lines are pinned to the
-// window while the lights go by with the page: a light there is faded out while it is within reach of them (the only
-// script that runs as the page moves, and only while the layer is on screen).
+// History. Jack, October 5, 2026 (third review) asked for small flames like the candles that float in Harry Potter, unobtrusive and tucked into the spaces, and they were built as candles floating in the black. On
+// October 6 the room's ground became the church's stone lit by its candles, and the gate (the direction thread) asked
+// that the lights be the church's own: in the Holy Sepulchre the lights are oil lamps hanging on chains, and tapers
+// standing in sand trays (his DSC_7346 is a tray of them). So: lamps on chains in the air, trays on the ledges, and a
+// click plants a taper on the ledge nearest below it.
 //
-// Brightness: the halo's brightest pixel about 110/255 at the nearest, the flame's core about 200 (no light is drawn
-// above PEAK opacity), both dimmer with depth. Reduced motion and the governor's tier 4: still, no flicker, no bob. Idle off
-// screen (the animations are paused).
+// A layer laid in the page (absolute, in `host`, in the page's flow), so the scroll only moves the page. Each light is
+// an element of two sprites drawn once on canvases at twice their largest size: the still parts (the chain, the
+// lamp's bowl, the tray, the tapers) and the flame with the glow in its glass, which is the only part that flickers
+// (driven from the ground's clock, so a flame and the light it throws on the stone flicker together; CSS's own
+// flicker where nothing drives it). A lamp also swings, very slightly, from the top of its chain, on its own period.
 //
-// A click on open black (Jack, October 5, 2026) lights one more there, a near-to-middle one kindling over a second;
-// it stays for the visit, not stored. A click on a photograph, in the rail's column or within CLEAR of a photograph
-// does nothing.
+// They stand only in open dark: in `region` (document px), never within CLEAR px of a photograph, its chain included,
+// never in `avoid` (the candle scene's title and its stands), never within EDGE of the window's sides. In the rail's
+// column the rail's lines are pinned to the window while the lights go by: a light there fades out while it is
+// within reach of them.
 //
-// FLOAT_LIGHTS is the one knob: 0 takes them away, 0.5 thins them to half, 1 is as built.
+// A click on the open wall plants a taper in a small brass dish on the ledge nearest below the click (or just above
+// it), where its flame is clear of photographs and of the trays; it kindles over a second and stays for the visit,
+// not stored. A click on a photograph, a control, the rail's column or anywhere with no free ledge near does nothing.
+//
+// FLOAT_LIGHTS is the one knob for the lamps: 0 takes them away, 0.5 thins them, 1 is as built.
 
 import { governor } from '../../../components/room/governor';
+import { LEDGE_OUT, ledgeTop } from './_candles-wall';
 
 export const FLOAT_LIGHTS = 1;
-/** Lights per square px of open black at FLOAT_LIGHTS = 1 (about one to a 275 x 275 px patch). */
-const DENSITY = 1 / 75000;
-const CLEAR = 44; // px from any photograph
-const EDGE = 14; // px from the window's sides
-const PEAK = 0.8; // the nearest light's opacity (the executor's 0.48 read as faint sparks beside the photographs; raised by the orchestrator, October 5)
+/** Lamps per square px of open dark at FLOAT_LIGHTS = 1. */
+const DENSITY = 1 / 110000;
+const CLEAR = 40; // px from any photograph
+const EDGE = 14;
+/** The flames' light, per kind, before depth: what the ground (_candles-ground.ts) multiplies by. */
+const GLASS: Record<string, { col: [number, number, number] }> = {
+  red: { col: [1.0, 0.3, 0.13] },
+  amber: { col: [1.0, 0.52, 0.2] },
+  clear: { col: [1.0, 0.6, 0.28] },
+};
 
 export interface FloatRect {
   left: number;
@@ -38,29 +50,33 @@ export interface FloatRect {
   bottom: number;
 }
 export interface FloatOptions {
-  host: HTMLElement; // positioned, in the page's flow
+  host: HTMLElement;
   region: () => { top: number; bottom: number }; // document px
   photos: () => FloatRect[]; // document px
-  railText: () => FloatRect[]; // WINDOW px (empty where the rail is not pinned)
-  railRight: () => number; // window px: the rail column's right edge (0 where there is none)
+  avoid?: () => FloatRect[]; // document px: no lamp here either
+  railText: () => FloatRect[]; // WINDOW px
+  railRight: () => number; // window px (0 where there is no rail column)
+  ledges: (top: number, bottom: number) => number[]; // the wall's ledges (middles, document px) where trays may stand
+  clickable?: (x: number, yDoc: number) => boolean; // a click here is this layer's (default: anywhere in the region)
 }
-/** One hanging candle, for the ground that its light falls on (_candles-ground.ts). */
+/** One light, for the ground its light falls on. */
 export interface FloatEntry {
+  kind: 'lamp' | 'tray' | 'taper';
   x: number; // window px (the layer spans the window's width)
-  yDoc: number; // its flame's middle, document px
-  depth: number; // 0 near the viewer, 1 far (near the wall)
-  a: number; // its opacity at rest
-  flame: HTMLElement; // the sprite (its opacity and sway are the ground's to drive, with drive(true))
+  yDoc: number; // the flame's middle, document px
+  z: number; // its distance from the wall, px
+  I: number; // its strength before flicker
+  col: [number, number, number]; // its light's colour
+  smoke: number; // 0..1
+  flame: HTMLElement; // the flickering part
   born: number; // performance.now() when a visitor lit it, else -1
   seed: number;
-  inRail: boolean;
   shown: number; // 0..1: faded out near the rail's lines
+  lamp?: number; // 1: a hanging lamp (its bowl shades the wall below it)
 }
 export interface FloatHandle {
   relayout(): void;
-  /** the candles laid now */
   entries(): readonly FloatEntry[];
-  /** true: the flames' flicker is driven from script (the ground's clock), so flame and light flicker together */
   drive(on: boolean): void;
   info(): Record<string, unknown>;
   destroy(): void;
@@ -77,133 +93,268 @@ function rng(seed: number) {
   };
 }
 
-let sprite = '';
-/** The sprite's width as a share of its height (the halo is wider than the taper). */
-const SPRITE_AR = 0.8;
-/**
- * One floating candle, drawn once at 320 x 400 and shown at 22 to 150 px tall: a warm soft halo round the flame, about
- * four flame-heights across, falling off to nothing (most of what makes a candle read at a distance); the
- * flame, an outer tongue and a bright core, a blue foot and the wick; the taper below it, its top lit warm by its own
- * flame and darkening down its length, rounded by the light, gone to the dark at its foot.
- */
-function candleSprite(): string {
-  if (sprite) return sprite;
-  const w = 320;
-  const h = 400;
+// ---- the sprites (drawn once, at K times the unit size) -----------------------------------------------------------
+const K = 2.4;
+type Sprite = { body: string; flame: string; w: number; h: number; fx: number; fy: number };
+const sprites = new Map<string, Sprite>();
+function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
+  c.width = Math.round(w * K);
+  c.height = Math.round(h * K);
   const g = c.getContext('2d')!;
-  const fx = w / 2;
-  const fTip = 116;
-  const fFoot = 194; // the flame from fTip to fFoot: 78 px, a fifth of the sprite; the halo whole inside it
-  const fl = fFoot - fTip;
-  // the halo
-  const hy = fTip + fl * 0.58;
-  const R = fl * 2; // four flame-heights across
-  const halo = g.createRadialGradient(fx, hy, 0, fx, hy, R);
-  // (October 6, 2026: smaller and fainter than before, now that the candle's real light falls on the stone behind
-  // it, _candles-ground.ts; this is only the glow in the air round the flame)
-  halo.addColorStop(0, 'rgba(255,152,64,0.34)');
-  halo.addColorStop(0.12, 'rgba(255,140,54,0.24)');
-  halo.addColorStop(0.3, 'rgba(244,122,44,0.11)');
-  halo.addColorStop(0.55, 'rgba(226,104,36,0.035)');
-  halo.addColorStop(0.8, 'rgba(210,94,30,0.008)');
-  halo.addColorStop(1, 'rgba(200,90,30,0)');
-  g.fillStyle = halo;
-  g.fillRect(0, 0, w, h);
-  // the taper
-  const tw = 22;
-  const tTop = fFoot + 3;
-  const taper = () => {
+  g.scale(K, K);
+  return { c, g };
+}
+/** A flame: a teardrop with a bright core and a blue foot, standing on (fx, fy). */
+function flameAt(g: CanvasRenderingContext2D, fx: number, fy: number, len: number, half: number) {
+  const tear = (s: number, drop: number) => {
+    const foot = fy - drop;
+    const top = foot - len * s;
+    const hw = half * s;
     g.beginPath();
-    g.moveTo(fx - tw / 2, tTop + 4);
-    g.quadraticCurveTo(fx - tw / 2, tTop, fx - tw / 2 + 4, tTop);
-    g.lineTo(fx + tw / 2 - 4, tTop);
-    g.quadraticCurveTo(fx + tw / 2, tTop, fx + tw / 2, tTop + 4);
-    g.lineTo(fx + tw / 2, h);
-    g.lineTo(fx - tw / 2, h);
-    g.closePath();
-  };
-  const tg = g.createLinearGradient(0, tTop, 0, h);
-  tg.addColorStop(0, 'rgba(238,176,112,1)');
-  tg.addColorStop(0.1, 'rgba(206,128,66,1)');
-  tg.addColorStop(0.35, 'rgba(132,62,24,0.95)');
-  tg.addColorStop(0.7, 'rgba(66,26,9,0.7)');
-  tg.addColorStop(1, 'rgba(36,14,5,0)');
-  taper();
-  g.fillStyle = tg;
-  g.fill();
-  // rounded: darker at its edges, a little light down one side
-  g.save();
-  taper();
-  g.clip();
-  const side = g.createLinearGradient(fx - tw / 2, 0, fx + tw / 2, 0);
-  side.addColorStop(0, 'rgba(0,0,0,0.55)');
-  side.addColorStop(0.3, 'rgba(0,0,0,0.05)');
-  side.addColorStop(0.62, 'rgba(0,0,0,0)');
-  side.addColorStop(1, 'rgba(0,0,0,0.6)');
-  g.fillStyle = side;
-  g.fillRect(fx - tw / 2, tTop, tw, h - tTop);
-  g.restore();
-  // the melted rim under the flame catches its light
-  g.fillStyle = 'rgba(255,214,160,0.85)';
-  g.beginPath();
-  g.ellipse(fx, tTop + 1.5, tw / 2 - 2, 2.2, 0, 0, Math.PI * 2);
-  g.fill();
-  // the wick
-  g.strokeStyle = 'rgba(30,14,8,0.9)';
-  g.lineWidth = 2.2;
-  g.beginPath();
-  g.moveTo(fx, tTop + 1);
-  g.lineTo(fx + 1, fFoot - 14);
-  g.stroke();
-  // the flame
-  const tear = (s: number, drop = 0) => {
-    g.beginPath();
-    const foot = fFoot - drop;
-    const top = foot - fl * s;
-    const half = 15 * s;
     g.moveTo(fx, top);
-    g.bezierCurveTo(fx + half * 0.45, top + (foot - top) * 0.32, fx + half, top + (foot - top) * 0.64, fx + half * 0.74, foot - 5 * s);
-    g.quadraticCurveTo(fx, foot + 4 * s, fx - half * 0.74, foot - 5 * s);
-    g.bezierCurveTo(fx - half, top + (foot - top) * 0.64, fx - half * 0.45, top + (foot - top) * 0.32, fx, top);
+    g.bezierCurveTo(fx + hw * 0.45, top + (foot - top) * 0.32, fx + hw, top + (foot - top) * 0.64, fx + hw * 0.74, foot - 0.3 * hw);
+    g.quadraticCurveTo(fx, foot + 0.25 * hw, fx - hw * 0.74, foot - 0.3 * hw);
+    g.bezierCurveTo(fx - hw, top + (foot - top) * 0.64, fx - hw * 0.45, top + (foot - top) * 0.32, fx, top);
     g.closePath();
   };
   g.save();
-  g.shadowColor = 'rgba(255,140,40,0.55)';
-  g.shadowBlur = 16;
-  tear(1);
-  g.fillStyle = 'rgba(255,132,36,0.78)';
+  g.shadowColor = 'rgba(255,140,40,0.6)';
+  g.shadowBlur = half * 1.2;
+  tear(1, 0);
+  g.fillStyle = 'rgba(255,128,34,0.85)';
   g.fill();
   g.restore();
-  g.save();
-  g.shadowColor = 'rgba(255,190,110,0.5)';
-  g.shadowBlur = 8;
-  tear(0.78, 2);
-  g.fillStyle = 'rgba(255,190,104,0.95)';
+  tear(0.76, len * 0.04);
+  g.fillStyle = 'rgba(255,196,110,0.97)';
   g.fill();
-  g.restore();
-  tear(0.5, 5);
-  g.fillStyle = 'rgba(252,240,216,1)';
+  tear(0.48, len * 0.08);
+  g.fillStyle = 'rgba(255,246,226,1)';
   g.fill();
-  g.fillStyle = 'rgba(70,100,230,0.5)';
+  g.fillStyle = 'rgba(70,100,230,0.45)';
   g.beginPath();
-  g.ellipse(fx, fFoot - 6, 7, 5, 0, 0, Math.PI * 2);
+  g.ellipse(fx, fy - len * 0.09, half * 0.42, half * 0.3, 0, 0, Math.PI * 2);
   g.fill();
-  sprite = c.toDataURL('image/png');
-  return sprite;
+}
+/** A chain from (x, y0) down to (x, y1): links alternately face-on and edge-on, lit towards its foot only. */
+function chain(g: CanvasRenderingContext2D, x: number, y0: number, y1: number, lit: (y: number) => number, w = 3.2, link = 7) {
+  for (let y = y1, i = 0; y > y0; y -= link * 0.82, i++) {
+    const k = lit(y);
+    if (k < 0.01) continue;
+    const a = Math.min(1, k * 1.4);
+    if (i % 2 === 0) {
+      g.strokeStyle = `rgba(${Math.round(70 + 150 * k)},${Math.round(44 + 96 * k)},${Math.round(20 + 40 * k)},${a})`;
+      g.lineWidth = 1.1;
+      g.beginPath();
+      g.ellipse(x, y - link / 2, w / 2, link / 2, 0, 0, Math.PI * 2);
+      g.stroke();
+    } else {
+      g.fillStyle = `rgba(${Math.round(60 + 170 * k)},${Math.round(38 + 110 * k)},${Math.round(16 + 46 * k)},${a})`;
+      g.fillRect(x - 0.6, y - link, 1.2, link);
+    }
+  }
+}
+/** A hanging oil lamp, as in the Holy Sepulchre: a metal bowl on three short chains from a ring, a glass cup of oil in
+ *  it with a floating wick, a finial under it, and the chain up to the vault; 64 x 560 units, the flame at (32, 492). */
+function lampSprite(glass: 'red' | 'amber' | 'clear'): Sprite {
+  const key = 'lamp-' + glass;
+  const have = sprites.get(key);
+  if (have) return have;
+  const W = 64;
+  const H = 560;
+  const fx = 32;
+  const fy = 494;
+  const metal = glass === 'red' ? [196, 198, 200] : [206, 150, 72]; // silver for the red cups, brass for the others
+  const m = (k: number, a = 1) => `rgba(${Math.round(metal[0] * k)},${Math.round(metal[1] * k)},${Math.round(metal[2] * k)},${a})`;
+  const b = canvas(W, H);
+  const g = b.g;
+  // the chain to the vault, lit near the lamp and gone to the dark above
+  const litUp = (y: number) => Math.pow(Math.max(0, Math.min(1, (y - 120) / (450 - 120))), 1.6);
+  chain(g, fx, 0, 452, litUp);
+  // the ring and the three short chains to the bowl's rim
+  g.strokeStyle = m(0.75);
+  g.lineWidth = 1.4;
+  g.beginPath();
+  g.ellipse(fx, 455, 4, 2.4, 0, 0, Math.PI * 2);
+  g.stroke();
+  for (const dx of [-17, 0, 17]) {
+    g.strokeStyle = m(0.55 + 0.25 * (1 - Math.abs(dx) / 17), 0.95);
+    g.lineWidth = 0.9;
+    g.setLineDash([2.2, 1.4]);
+    g.beginPath();
+    g.moveTo(fx, 457);
+    g.lineTo(fx + dx, 498);
+    g.stroke();
+  }
+  g.setLineDash([]);
+  // the bowl: a shallow cup of metal, lit from inside at its rim, dark below
+  const bowl = g.createLinearGradient(0, 496, 0, 524);
+  bowl.addColorStop(0, m(1));
+  bowl.addColorStop(0.25, m(0.62));
+  bowl.addColorStop(1, m(0.16));
+  g.fillStyle = bowl;
+  g.beginPath();
+  g.moveTo(fx - 19, 498);
+  g.quadraticCurveTo(fx - 18, 522, fx, 524);
+  g.quadraticCurveTo(fx + 18, 522, fx + 19, 498);
+  g.closePath();
+  g.fill();
+  // pierced work round the bowl: small dark holes
+  g.fillStyle = 'rgba(10,6,3,0.75)';
+  for (let i = -3; i <= 3; i++) {
+    g.beginPath();
+    g.ellipse(fx + i * 4.6, 508, 1.1, 1.8, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  // the rim
+  g.strokeStyle = m(1.15 > 1 ? 1 : 1.15);
+  g.lineWidth = 1.3;
+  g.beginPath();
+  g.ellipse(fx, 498, 19, 2.6, 0, 0, Math.PI * 2);
+  g.stroke();
+  // the finial
+  g.fillStyle = m(0.4);
+  g.beginPath();
+  g.moveTo(fx - 3, 524);
+  g.quadraticCurveTo(fx, 540, fx, 548);
+  g.quadraticCurveTo(fx, 540, fx + 3, 524);
+  g.fill();
+  g.beginPath();
+  g.arc(fx, 549, 1.8, 0, Math.PI * 2);
+  g.fill();
+
+  // the flame's sprite: the glass cup lit through by it, and the flame
+  const f = canvas(W, H);
+  const h = f.g;
+  const tint = glass === 'red' ? [222, 38, 22] : glass === 'amber' ? [236, 140, 40] : [240, 214, 160];
+  const cup = h.createRadialGradient(fx, fy - 2, 1, fx, fy + 4, 20);
+  cup.addColorStop(0, `rgba(${tint[0]},${Math.min(255, tint[1] + 80)},${tint[2] + 40},0.95)`);
+  cup.addColorStop(0.5, `rgba(${tint[0]},${tint[1]},${tint[2]},0.75)`);
+  cup.addColorStop(1, `rgba(${tint[0] * 0.5},${tint[1] * 0.4},${tint[2] * 0.4},0.35)`);
+  h.fillStyle = cup;
+  h.beginPath();
+  h.moveTo(fx - 15, 482);
+  h.lineTo(fx + 15, 482);
+  h.quadraticCurveTo(fx + 15, 506, fx, 507);
+  h.quadraticCurveTo(fx - 15, 506, fx - 15, 482);
+  h.fill();
+  // the glass's lip catching the light
+  h.strokeStyle = `rgba(255,${Math.min(255, tint[1] + 120)},${tint[2] + 120},0.7)`;
+  h.lineWidth = 0.9;
+  h.beginPath();
+  h.ellipse(fx, 482, 15, 1.8, 0, 0, Math.PI * 2);
+  h.stroke();
+  // the bowl's rim lit from inside (in front of the glass's foot)
+  h.strokeStyle = m(1, 0.9);
+  h.lineWidth = 1.1;
+  h.beginPath();
+  h.ellipse(fx, 498, 19, 2.6, 0, 0.1, Math.PI - 0.1);
+  h.stroke();
+  flameAt(h, fx, fy, 15, 4.2);
+  const s: Sprite = { body: b.c.toDataURL('image/png'), flame: f.c.toDataURL('image/png'), w: W, h: H, fx, fy };
+  sprites.set(key, s);
+  return s;
+}
+/** A tray of tapers standing in sand, as in DSC_7346: a shallow brass pan; tapers of the photograph's spread of
+ *  heights; 150 x 120 units, its foot at y 120; the flames' middle about y 40. */
+function traySprite(seed: number): Sprite & { flames: number } {
+  const key = 'tray-' + (seed % 4);
+  const have = sprites.get(key);
+  if (have) return have as Sprite & { flames: number };
+  const R = rng(9001 + (seed % 4) * 77);
+  const W = 150;
+  const H = 120;
+  const b = canvas(W, H);
+  const g = b.g;
+  const f = canvas(W, H);
+  const h = f.g;
+  const n = 6 + Math.floor(R() * 4);
+  const tapers: [number, number][] = [];
+  for (let i = 0; i < n; i++) tapers.push([22 + (106 * (i + 0.5 + (R() - 0.5) * 0.7)) / n, 34 + R() * 52]);
+  tapers.sort((a, c) => c[1] - a[1]); // tall ones behind
+  for (const [x, len] of tapers) {
+    const top = 108 - len;
+    const tg = g.createLinearGradient(0, top, 0, 108);
+    tg.addColorStop(0, 'rgba(240,186,120,1)');
+    tg.addColorStop(0.12, 'rgba(214,138,70,1)');
+    tg.addColorStop(0.5, 'rgba(140,66,24,0.98)');
+    tg.addColorStop(1, 'rgba(70,30,10,0.95)');
+    g.fillStyle = tg;
+    g.fillRect(x - 2.2, top, 4.4, len);
+    g.fillStyle = 'rgba(0,0,0,0.35)';
+    g.fillRect(x + 1.0, top, 1.2, len);
+    g.fillStyle = 'rgba(255,220,170,0.9)';
+    g.fillRect(x - 2.2, top, 4.4, 1.2);
+    flameAt(h, x, top - 1, 11 + R() * 3, 3.1);
+  }
+  // the pan: its front, lit along the lip
+  const pan = g.createLinearGradient(0, 104, 0, 120);
+  pan.addColorStop(0, 'rgba(250,206,130,1)');
+  pan.addColorStop(0.16, 'rgba(176,112,44,1)');
+  pan.addColorStop(0.24, 'rgba(96,58,22,1)');
+  pan.addColorStop(0.6, 'rgba(46,27,10,1)');
+  pan.addColorStop(1, 'rgba(18,10,4,1)');
+  g.fillStyle = pan;
+  g.beginPath();
+  g.moveTo(8, 106);
+  g.lineTo(142, 106);
+  g.lineTo(136, 118);
+  g.lineTo(14, 118);
+  g.closePath();
+  g.fill();
+  g.fillStyle = 'rgba(30,18,8,1)';
+  g.fillRect(30, 118, 6, 2);
+  g.fillRect(114, 118, 6, 2);
+  const flameTop = Math.min(...tapers.map((t) => 108 - t[1]));
+  const s = { body: b.c.toDataURL('image/png'), flame: f.c.toDataURL('image/png'), w: W, h: H, fx: 75, fy: (flameTop + 108 - 34) / 2 - 6, flames: n };
+  sprites.set(key, s);
+  return s;
+}
+/** A taper planted by the visitor: in a small brass dish of sand; 30 x 120 units, its foot at y 120, its flame at y 30. */
+function taperSprite(): Sprite {
+  const have = sprites.get('taper');
+  if (have) return have;
+  const W = 30;
+  const H = 120;
+  const b = canvas(W, H);
+  const g = b.g;
+  const tg = g.createLinearGradient(0, 32, 0, 112);
+  tg.addColorStop(0, 'rgba(244,196,130,1)');
+  tg.addColorStop(0.15, 'rgba(214,140,72,1)');
+  tg.addColorStop(1, 'rgba(90,40,14,1)');
+  g.fillStyle = tg;
+  g.fillRect(12.5, 32, 5, 80);
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.fillRect(16, 32, 1.5, 80);
+  const dish = g.createLinearGradient(0, 110, 0, 120);
+  dish.addColorStop(0, 'rgba(236,176,96,1)');
+  dish.addColorStop(1, 'rgba(50,30,12,1)');
+  g.fillStyle = dish;
+  g.beginPath();
+  g.moveTo(3, 111);
+  g.lineTo(27, 111);
+  g.lineTo(23, 120);
+  g.lineTo(7, 120);
+  g.closePath();
+  g.fill();
+  const f = canvas(W, H);
+  flameAt(f.g, 15, 31, 14, 3.6);
+  const s: Sprite = { body: b.c.toDataURL('image/png'), flame: f.c.toDataURL('image/png'), w: W, h: H, fx: 15, fy: 24 };
+  sprites.set('taper', s);
+  return s;
 }
 
 const STYLE = `
 .hc-float{position:absolute;pointer-events:none;overflow:visible;z-index:0}
-.hc-float>i{position:absolute;display:block;will-change:transform;animation:hc-float-bob var(--bob-t) ease-in-out var(--bob-d) infinite alternate;animation-play-state:var(--hc-float-play,running)}
-.hc-float>i>b{display:block;width:100%;height:100%;background-position:center;background-size:100% 100%;background-repeat:no-repeat;transform-origin:50% 39%;animation:hc-float-flick var(--fl-t) linear var(--fl-d) infinite;animation-play-state:var(--hc-float-play,running)}
-@keyframes hc-float-bob{from{transform:translate3d(0,calc(var(--bob) * -1),0)}to{transform:translate3d(0,var(--bob),0)}}
-@keyframes hc-float-flick{0%{opacity:1}17%{opacity:.88}31%{opacity:.97}46%{opacity:.84}62%{opacity:1}78%{opacity:.91}100%{opacity:1}}
-.hc-float--still>i,.hc-float--still>i>b{animation:none}
-.hc-float--driven>i>b{animation:none}
-@media (prefers-reduced-motion: reduce){.hc-float>i,.hc-float>i>b{animation:none}}
+.hc-float>i{position:absolute;display:block;transform-origin:50% 0;will-change:transform}
+.hc-float>i.hc-lamp{animation:hc-lamp-swing var(--sw-t) ease-in-out var(--sw-d) infinite alternate;animation-play-state:var(--hc-float-play,running)}
+.hc-float>i>b,.hc-float>i>u{position:absolute;inset:0;display:block;background-size:100% 100%;background-repeat:no-repeat;text-decoration:none}
+.hc-float>i>u{animation:hc-float-flick var(--fl-t) linear var(--fl-d) infinite;animation-play-state:var(--hc-float-play,running)}
+@keyframes hc-lamp-swing{from{transform:rotate(calc(var(--sw) * -1))}to{transform:rotate(var(--sw))}}
+@keyframes hc-float-flick{0%{opacity:1}17%{opacity:.9}31%{opacity:.97}46%{opacity:.87}62%{opacity:1}78%{opacity:.93}100%{opacity:1}}
+.hc-float--still>i,.hc-float--still>i>u{animation:none}
+.hc-float--driven>i>u{animation:none}
+@media (prefers-reduced-motion: reduce){.hc-float>i,.hc-float>i>u{animation:none}}
 `;
 
 export function mountFloatLights(o: FloatOptions): FloatHandle {
@@ -211,7 +362,7 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
   if (!document.querySelector('style[data-hc-float]')) {
     const st = document.createElement('style');
     st.dataset.hcFloat = '';
-    st.textContent = STYLE + `.hc-float>i>b{background-image:url("${candleSprite()}")}`;
+    st.textContent = STYLE;
     document.head.appendChild(st);
   }
   const gov = governor();
@@ -221,48 +372,68 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
   if (getComputedStyle(o.host).position === 'static') o.host.style.position = 'relative';
   o.host.appendChild(layer);
 
-  interface Light { el: HTMLElement; x: number; y: number; w: number; h: number; inRail: boolean; a: number; shown: number; depth: number; born: number; seed: number }
+  interface Light extends FloatEntry {
+    el: HTMLElement;
+    box: FloatRect; // in the layer, px (sprite's box)
+    inRail: boolean;
+    a: number;
+  }
   let lights: Light[] = [];
-  let layerTop = 0; // document px
+  let layerTop = 0;
   let signature = '';
-  // the layer's state for free(): its width and height, the photographs, the rail's right edge
   let LW = 0;
   let LH = 0;
   let photos: FloatRect[] = [];
+  let avoid: FloatRect[] = [];
   let railR = 0;
-  /** Is a light's box (x, y as laid: its top y - 0.3 h) open black: inside the layer, CLEAR from every photograph, off the rail's edge? */
-  const free = (x: number, y: number, w: number, h: number) => {
-    if (x - w / 2 < EDGE || x + w / 2 > LW - EDGE || y - h * 0.3 - 4 < 0 || y + h * 0.7 + 4 > LH) return false;
-    const dy = y + layerTop;
-    for (const p of photos) if (x + w / 2 > p.left - CLEAR && x - w / 2 < p.right + CLEAR && dy + h * 0.7 + 4 > p.top - CLEAR && dy - h * 0.3 - 4 < p.bottom + CLEAR) return false;
-    if (railR > 0 && x + w / 2 > railR - 30 && x - w / 2 < railR + 30) return false;
+  /** Is this box (layer px) open: inside the layer and the window, CLEAR of every photograph, off the rail's edge, out of `avoid`? */
+  const free = (l: number, t: number, r: number, b: number, clear = CLEAR) => {
+    if (l < EDGE || r > LW - EDGE || b > LH + 4) return false;
+    const dt = t + layerTop;
+    const db = b + layerTop;
+    for (const p of photos) if (r > p.left - clear && l < p.right + clear && db > p.top - clear && dt < p.bottom + clear) return false;
+    for (const p of avoid) if (r > p.left && l < p.right && db > p.top && dt < p.bottom) return false;
+    if (railR > 0 && r > railR - 24 && l < railR + 24) return false;
     return true;
   };
-  /** One light at (x, y) in the layer, at `depth` (0 near, 1 far): its size, brightness, bob and flicker. */
-  function addLight(x: number, y: number, depth: number, R: () => number, kindle = false): Light {
-    const h = 22 + 128 * Math.pow(1 - depth, 1.3); // the sprite's height, px: the near ones' candle and halo show 60 to 110 px of it, the far ones a glow and a dot
-    const w = h * SPRITE_AR;
+  function add(kind: Light['kind'], sp: Sprite, s: number, x: number, flameYLayer: number, extra: Partial<Light>, R: () => number, kindle = false): Light {
+    const w = sp.w * s;
+    const h = sp.h * s;
+    const left = x - sp.fx * s;
+    const top = flameYLayer - sp.fy * s;
     const el = document.createElement('i');
-    const a = PEAK * (0.4 + 0.6 * Math.pow(1 - depth, 1.2));
+    if (kind === 'lamp') el.className = 'hc-lamp';
+    const a = 1;
     el.style.cssText =
-      `left:${(x - w / 2).toFixed(1)}px;top:${(y - h * 0.3).toFixed(1)}px;width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;opacity:${kindle ? 0 : a.toFixed(3)};` +
-      `--bob:${(0.8 + 2.6 * (1 - depth)).toFixed(2)}px;--bob-t:${(3.8 + 4 * R()).toFixed(2)}s;--bob-d:${(-8 * R()).toFixed(2)}s`;
-    const b = document.createElement('b');
-    b.style.cssText = `--fl-t:${(1.3 + 1.6 * R()).toFixed(2)}s;--fl-d:${(-3 * R()).toFixed(2)}s`;
-    el.appendChild(b);
+      `left:${left.toFixed(1)}px;top:${top.toFixed(1)}px;width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;opacity:${kindle ? 0 : a};` +
+      (kind === 'lamp' ? `--sw:${(0.25 + 0.35 * R()).toFixed(2)}deg;--sw-t:${(3.6 + 2.6 * R()).toFixed(2)}s;--sw-d:${(-6 * R()).toFixed(2)}s;` : '');
+    const body = document.createElement('b');
+    body.style.backgroundImage = `url("${sp.body}")`;
+    const flame = document.createElement('u');
+    flame.style.backgroundImage = `url("${sp.flame}")`;
+    flame.style.cssText += `;--fl-t:${(1.3 + 1.6 * R()).toFixed(2)}s;--fl-d:${(-3 * R()).toFixed(2)}s`;
+    el.append(body, flame);
     layer.appendChild(el);
     if (kindle) {
-      // it kindles: up from nothing over a second
       el.getBoundingClientRect();
       el.style.transition = 'opacity 1s ease-out';
-      el.style.opacity = a.toFixed(3);
+      el.style.opacity = String(a);
     }
-    const l: Light = { el, x, y, w, h, inRail: railR > 0 && x < railR, a, shown: 1, depth, born: kindle ? performance.now() : -1, seed: Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 };
+    const l: Light = {
+      kind, x, yDoc: layerTop + flameYLayer, z: 40, I: 1, col: [1, 0.55, 0.22], smoke: 0, flame, born: kindle ? performance.now() : -1,
+      seed: Math.abs(Math.sin(x * 12.9898 + flameYLayer * 78.233) * 43758.5453) % 1, shown: 1,
+      el, box: { left, top, right: left + w, bottom: top + h }, inRail: railR > 0 && x < railR, a, ...extra,
+    };
     lights.push(l);
     return l;
   }
-  // the visitor's: where they were lit (document px) and at what depth; kept for the visit, laid again with the rest
-  const lit: { x: number; yDoc: number; depth: number }[] = [];
+  const lampFits = (x: number, fy: number, s: number, sp: Sprite) => {
+    // the bowl and the flame's glow, and the chain above it as far as it shows (about 300 units)
+    const bw = 26 * s;
+    if (!free(x - bw, fy - 40 * s, x + bw, fy + 60 * s)) return false;
+    return free(x - 8 * s, fy - (sp.fy - 150) * s, x + 8 * s, fy - 40 * s, CLEAR * 0.6);
+  };
+  const lit: { x: number; yDoc: number }[] = [];
 
   function layout() {
     const hr = o.host.getBoundingClientRect();
@@ -270,8 +441,9 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     const W = document.documentElement.clientWidth;
     const reg = o.region();
     photos = o.photos();
+    avoid = o.avoid?.() ?? [];
     railR = o.railRight();
-    const sig = [W, Math.round(reg.top), Math.round(reg.bottom), Math.round(hr.left), ...photos.map((p) => `${Math.round(p.left)},${Math.round(p.top)},${Math.round(p.right)},${Math.round(p.bottom)}`)].join('|');
+    const sig = [W, Math.round(reg.top), Math.round(reg.bottom), Math.round(hr.left), ...photos.map((p) => `${Math.round(p.left)},${Math.round(p.top)},${Math.round(p.right)},${Math.round(p.bottom)}`), ...avoid.map((p) => `${Math.round(p.top)},${Math.round(p.bottom)}`)].join('|');
     if (sig === signature) return;
     signature = sig;
     layerTop = reg.top;
@@ -281,32 +453,51 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     layer.style.cssText = `left:${-hr.left}px;top:${reg.top - hostTop}px;width:${W}px;height:${H}px`;
     layer.replaceChildren();
     lights = [];
-    // the open black: a point is open if a light's box round it stays CLEAR from every photograph
     const R = rng(7346 + W);
-    // how much of the region is open: sampled
+    // the trays, on the ledges, where a tray and its flames stand clear (a few to each ledge's open stretches)
+    for (const ly of o.ledges(reg.top, reg.bottom)) {
+      const foot = ledgeTop(ly) - layerTop;
+      let lastX = -1e9;
+      for (let x = EDGE + 60; x < W - EDGE - 60; x += 24) {
+        if (x - lastX < 260) continue;
+        const s = 0.95 + 0.3 * R();
+        const sp = traySprite(Math.floor(R() * 4));
+        if (!free(x - 75 * s - 6, foot - 120 * s - 40, x + 75 * s + 6, foot + 2)) continue;
+        if (R() < 0.35) { lastX = x; continue; }
+        lastX = x;
+        const t = traySprite(Math.floor(R() * 4));
+        add('tray', t, s, x, foot - (120 - t.fy) * s, { z: 36, I: 0.55 + 0.05 * t.flames, col: [1, 0.55, 0.22], smoke: R() < 0.4 ? 1 : 0 }, R);
+      }
+    }
+    // the lamps, hanging in the open dark at different depths (0 near the viewer, 1 near the wall)
     let open = 0;
     const S = 4000;
-    for (let i = 0; i < S; i++) if (free(R() * W, R() * H, 2, 2)) open++;
+    for (let i = 0; i < S; i++) {
+      const px = R() * W;
+      const py = R() * H;
+      if (free(px, py, px + 2, py + 2)) open++;
+    }
     const area = (open / S) * W * H;
     const n = Math.round(area * DENSITY * FLOAT_LIGHTS);
-    const placed: { x: number; y: number; h: number }[] = [];
-    for (let tries = 0; placed.length < n && tries < n * 60; tries++) {
-      const depth = Math.pow(R(), 1.15); // 0 near, 1 far; a few more of them near
-      const h = 22 + 128 * Math.pow(1 - depth, 1.3); // the sprite's height, px: the near ones' candle and halo show 60 to 110 px of it, the far ones a glow and a dot
-      const w = h * SPRITE_AR;
+    const placed: { x: number; y: number; s: number }[] = [];
+    const kinds: ('red' | 'amber' | 'clear')[] = ['amber', 'amber', 'red', 'clear', 'red', 'amber'];
+    for (let tries = 0; placed.length < n && tries < n * 80; tries++) {
+      const depth = Math.pow(R(), 0.9);
+      const s = 1.12 - 0.5 * depth; // the lamp's scale: its bowl 43 down to 24 px across
+      const glass = kinds[Math.floor(R() * kinds.length)];
+      const sp = lampSprite(glass);
       const x = R() * W;
       const y = R() * H;
-      if (!free(x, y, w, h)) continue;
+      if (!lampFits(x, y, s, sp)) continue;
       let near = false;
-      for (const q of placed) if (Math.hypot(q.x - x, (q.y - y) * 0.8) < 60 + 0.6 * (q.h + h)) { near = true; break; }
+      for (const q of placed) if (Math.hypot(q.x - x, (q.y - y) * 0.7) < 120 + 90 * (q.s + s)) { near = true; break; }
       if (near) continue;
-      placed.push({ x, y, h });
-      addLight(x, y, depth, R);
+      placed.push({ x, y, s });
+      add('lamp', sp, s, x, y, { z: 34 + 120 * (1 - depth), I: 1.0, col: GLASS[glass].col, smoke: 0, lamp: 1 }, R);
     }
     for (const c of lit) {
-      const h = 22 + 128 * Math.pow(1 - c.depth, 1.3);
-      const y = c.yDoc - layerTop;
-      if (free(c.x, y, h * SPRITE_AR, h)) addLight(c.x, y, c.depth, R);
+      const sp = taperSprite();
+      add('taper', sp, 1.1, c.x, c.yDoc - layerTop, { z: 16, I: 0.62, col: [1, 0.56, 0.22], smoke: 1 }, R);
     }
     mask();
   }
@@ -320,8 +511,8 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     const sy = window.scrollY;
     for (const l of lights) {
       if (!l.inRail) continue;
-      const top = layerTop + l.y - l.h * 0.3 - sy; // window px
-      const t = Math.min(1, Math.max(0, (top - railBottom - 36) / 60));
+      const top = l.yDoc - (l.kind === 'lamp' ? 60 : 50) - sy; // (a lamp's chain above this goes to the dark)
+      const t = Math.min(1, Math.max(0, (top - railBottom - 30) / 60));
       const k = t * t * (3 - 2 * t);
       if (Math.abs(k - l.shown) > 0.01 || (k === 0) !== (l.shown === 0)) {
         l.shown = k;
@@ -338,14 +529,11 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
-      // (the gallery may have moved since the lights were laid; layout() returns at once when nothing has)
       layout();
       mask();
     });
   };
-  // A click on open black lights one more, a near-to-middle one, its flame where the pointer is (Jack, October 5, 2026: a click sets a new candle back in the dark); not on a photograph, not
-  // in the rail's column, not within CLEAR of a photograph. Not stored.
-  const CLICK_DEPTH = 0.25;
+  // A click on the open wall plants a taper on the ledge nearest below it (or just above it).
   let lastClick = '';
   const onClick = (e: MouseEvent) => {
     if (e.button !== 0 || e.defaultPrevented) return;
@@ -357,14 +545,28 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     const x = e.clientX - lr.left;
     const yl = e.clientY - lr.top;
     if (x < 0 || x > LW || yl < 0 || yl > LH) { lastClick = 'outside the gallery'; return; }
-    if (railR > 0 && x < railR + 30) { lastClick = 'in the rail'; return; }
-    const h = 22 + 128 * Math.pow(1 - CLICK_DEPTH, 1.3);
-    const y = yl - 0.09 * h; // its flame (0.39 of the sprite down) under the pointer
-    if (!free(x, y, h * SPRITE_AR, h)) { lastClick = 'too near a photograph or the edge'; return; }
-    if (lit.length >= 80) lit.shift();
-    lit.push({ x, yDoc: y + layerTop, depth: CLICK_DEPTH });
-    addLight(x, y, CLICK_DEPTH, rng(Math.floor(e.clientX * 31 + e.clientY * 17 + lit.length * 101)), true);
-    lastClick = 'lit';
+    if (railR > 0 && x < railR + 24) { lastClick = 'in the rail'; return; }
+    const yDoc = yl + layerTop;
+    if (o.clickable && !o.clickable(e.clientX, yDoc)) { lastClick = 'not the wall'; return; }
+    const sp = taperSprite();
+    const s = 1.1;
+    const cands = o.ledges(yDoc - 260, yDoc + 380).map((ly) => ledgeTop(ly)).sort((a, b) => {
+      const da = a >= yDoc ? a - yDoc : (yDoc - a) * 1.8;
+      const db = b >= yDoc ? b - yDoc : (yDoc - b) * 1.8;
+      return da - db;
+    });
+    for (const foot of cands) {
+      const fl = foot - layerTop;
+      if (!free(x - 16 * s, fl - 120 * s - 24, x + 16 * s, fl + 2, 24)) continue;
+      if (lights.some((l) => l.kind !== 'lamp' && Math.abs(l.x - x) < (l.box.right - l.box.left) / 2 + 14 && Math.abs(l.yDoc - (foot - 96 * s)) < 80)) continue;
+      if (lit.length >= 80) lit.shift();
+      const fy = fl - (120 - sp.fy) * s;
+      lit.push({ x, yDoc: fy + layerTop });
+      add('taper', sp, s, x, fy, { z: 16, I: 0.62, col: [1, 0.56, 0.22], smoke: 1 }, rng(Math.floor(e.clientX * 31 + e.clientY * 17 + lit.length * 101)), true);
+      lastClick = 'lit';
+      return;
+    }
+    lastClick = 'no free ledge near';
   };
   window.addEventListener('click', onClick);
   const still = () => gov.tier >= 4;
@@ -378,7 +580,6 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
   window.addEventListener('scroll', onScroll, { passive: true });
   const onResize = () => { signature = ''; layout(); };
   window.addEventListener('resize', onResize);
-  // the column's photographs settling (a font, a caption) move the gallery: lay the lights again
   const ro = 'ResizeObserver' in window ? new ResizeObserver(() => layout()) : null;
   ro?.observe(o.host.closest('.scroll') ?? document.body);
   gov.onChange(play);
@@ -387,10 +588,9 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
 
   return {
     relayout: () => layout(),
-    entries: () =>
-      lights.map((l) => ({ x: l.x, yDoc: layerTop + l.y + 0.09 * l.h, depth: l.depth, a: l.a, flame: l.el.firstElementChild as HTMLElement, born: l.born, seed: l.seed, inRail: l.inRail, shown: l.shown })),
+    entries: () => lights,
     drive: (on: boolean) => layer.classList.toggle('hc-float--driven', on),
-    info: () => ({ lights: lights.length, inRail: lights.filter((l) => l.inRail).length, lit: lit.length, lastClick, visible, railBottom }),
+    info: () => ({ lights: lights.length, lamps: lights.filter((l) => l.kind === 'lamp').length, trays: lights.filter((l) => l.kind === 'tray').length, tapers: lit.length, inRail: lights.filter((l) => l.inRail).length, lastClick, visible, railBottom }),
     destroy() {
       io?.disconnect();
       ro?.disconnect();

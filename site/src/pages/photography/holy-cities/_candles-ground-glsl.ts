@@ -1,19 +1,23 @@
 // Shaders for Jerusalem's ground (_candles-ground.ts): the church's stone behind the photographs, lit only by the
-// candles in front of it. Three programs:
+// lamps and candles in front of it. Three programs:
 //
 //   DETAIL  baked once: a tileable 512 px square of the stone's surface (r: its relief, g: tooling grooves along x,
-//           b: stain, a: pits). Each block of the wall reads it at its own offset and its own angle, so no two blocks
-//           show the same patch and the joints hide where one patch ends.
-//   LIGHT   at half the canvas's resolution: for each point of the wall, the light from every candle within reach (the
-//           cos-cubed fall-off of a point light over a plane: a pool with a soft edge), the shadows the photographs
-//           cast (each photograph hangs PHOTO_OFF px off the wall; a candle farther out than that throws its shadow
-//           onto the wall away from it), the light's mean direction, and the smoke: threads rising above some of the
-//           candles, broken into curls as they go up, seen only where a candle lights them.
-//   STONE   at full resolution: the masonry (courses and blocks, joints, worn arrises, tooled faces, pits, soot)
-//           shaded by LIGHT's irradiance and direction, so the stone's texture is raked by a candle near it and all
-//           but flat under one far from it; plus the smoke; then out to sRGB with a dither.
+//           b: stain, a: pits). Each block reads it at its own offset and angle, so no two show the same patch.
+//   LIGHT   at half the canvas's resolution: the light of every lamp and candle within reach (cos-cubed pools, in
+//           each one's own colour: a red glass lamp throws red light), the shadows of the photographs (hung PHOTO_OFF
+//           px off the wall) and of the ledges (a flame standing on a ledge leaves the ledge's face below in shadow;
+//           a lamp above one throws its shadow down the wall), a broad warm bounce off the stone that reaches into the
+//           gutters, the occlusion round each photograph, and the light's mean direction.
+//   STONE   at full resolution: the masonry, laid in courses between the ledges (irregular courses, long and short
+//           blocks, wavering deep joints, worn and chipped arrises, tooled faces, pits, soot in streaks), the ledges'
+//           mouldings, all shaded by LIGHT; then the smoke (thin threads rising from some flames, leaning with each
+//           draught and breaking into curls, lit by their own flame); out to sRGB with a toe and a dither.
 //
-// All positions are CSS px. The canvas covers a band of the page (doc px) whose top is uBand.x; x is the window's.
+// All positions are CSS px. The canvas covers a band of the page whose top is uBand.x (document px); x is the window's.
+
+export const MAX_LIGHTS = 48;
+export const MAX_PHOTOS = 8;
+export const MAX_LEDGES = 8;
 
 export const QUAD_VS = /* glsl */ `#version 300 es
 layout(location = 0) in vec2 aPos;
@@ -35,7 +39,6 @@ float hash11(float p) {
   p *= p + p;
   return fract(p);
 }
-// value noise, periodic with period per (in lattice cells) where per > 0
 float vnoise(vec2 p, float per) {
   vec2 i = floor(p);
   vec2 f = fract(p);
@@ -48,9 +51,13 @@ float vnoise(vec2 p, float per) {
   float d = hash12(i1);
   return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
+float fbm4(vec2 p) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) { s += a * vnoise(p, 0.0); p = p * 2.03 + 17.1; a *= 0.5; }
+  return s;
+}
 `;
 
-/** The stone's surface, baked once into a 512 px tile (periodic). */
 export const DETAIL_FS = /* glsl */ `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -66,119 +73,109 @@ float fbm(vec2 p, float per, int n) {
   return s;
 }
 void main() {
-  vec2 p = vUv; // 0..1 across the tile
-  // relief: a slow undulation of the face and a finer grain
+  vec2 p = vUv;
   float r = 0.55 * fbm(p * 6.0, 6.0, 4) + 0.45 * fbm(p * 48.0, 48.0, 4);
-  // tooling: close parallel grooves along x (a claw chisel), wavering, in patches
   float w = fbm(p * vec2(4.0, 16.0), 4.0, 3);
   float ph = p.y * 512.0 / 4.0 + 0.5 * w + 0.25 * vnoise(p * vec2(32.0, 8.0), 32.0);
   float groove = pow(0.5 + 0.5 * sin(ph * 6.2832), 2.0) * (0.55 + 0.45 * vnoise(p * vec2(128.0, 4.0), 128.0));
   float patchy = smoothstep(0.38, 0.62, fbm(p * 5.0 + 7.3, 5.0, 3));
   float g = groove * patchy * (0.6 + 0.4 * vnoise(p * 64.0, 64.0));
-  // stain: soot and wear, large and slow
   float b = fbm(p * 3.0 + 1.7, 3.0, 5);
-  // pits: small dark hollows
   float pn = vnoise(p * 96.0, 96.0) * 0.7 + vnoise(p * 192.0, 192.0) * 0.3;
-  float a = smoothstep(0.72, 0.86, pn);
+  float a = smoothstep(0.8, 0.92, pn);
   o = vec4(r, g, b, a);
 }`;
 
-export const MAX_LIGHTS = 40;
-export const MAX_PHOTOS = 8;
+const LIGHTS_DECL = /* glsl */ `
+uniform vec4 uL[${MAX_LIGHTS}];   // x (window), y (band px), distance from the wall, strength
+uniform vec4 uLc[${MAX_LIGHTS}];  // colour, smoke (0..1)
+uniform vec4 uLs[${MAX_LIGHTS}];  // the flame's sway (px), seed, 1 for a hanging lamp, its power (for the bounce)
+uniform int uN;
+uniform vec4 uLedge[${MAX_LEDGES}]; // a ledge: its middle (band px), how far it stands out, its height, unused
+uniform int uNL;
+`;
 
-/** The light on the wall. Out: 0 = (irradiance / 4, mean direction xyz packed), 1 = (smoke's light / 4, occlusion). */
 export const LIGHT_FS = /* glsl */ `#version 300 es
 precision highp float;
 in vec2 vUv;
 layout(location = 0) out vec4 o0;
 layout(location = 1) out vec4 o1;
 ${NOISE}
-uniform vec2 uSize;          // the band, css px
-uniform vec2 uBand;          // its top in doc px, the time (s)
-uniform vec4 uL[${MAX_LIGHTS}];   // x (window), y (band px), distance from the wall, intensity
-uniform vec4 uLs[${MAX_LIGHTS}];  // smoke (0..1), flame sway (px), seed, unused
-uniform int uN;
-uniform vec4 uP[${MAX_PHOTOS}];   // a photograph: its middle (x, band y), half its size
+uniform vec2 uSize;
+uniform vec2 uBand;
+${LIGHTS_DECL}
+uniform vec4 uP[${MAX_PHOTOS}];
+uniform float uPk[${MAX_PHOTOS}]; // how dark its own edge is (0..1)
 uniform int uNP;
-uniform float uOff;          // how far the photographs hang off the wall, px
-uniform float uAmbient;      // a little light everywhere (the church is not a void)
-uniform float uSmoke;        // the smoke's gain
+uniform float uOff;
+uniform float uAmbient;
+uniform float uBounce;
 float sdBox(vec2 p, vec2 b) {
   vec2 d = abs(p) - b;
   return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
 }
-float fbm4(vec2 p) {
-  float s = 0.0, a = 0.5;
-  for (int i = 0; i < 4; i++) { s += a * vnoise(p, 0.0); p = p * 2.03 + 17.1; a *= 0.5; }
-  return s;
-}
 void main() {
-  vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uSize; // band px, y down
-  float t = uBand.y;
-  float docY = p.y + uBand.x;
-  // occlusion: the wall right round a photograph is in its shadow from every side
+  vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uSize;
   float occ = 1.0;
   for (int k = 0; k < ${MAX_PHOTOS}; k++) {
     if (k >= uNP) break;
     float sd = sdBox(p - uP[k].xy, uP[k].zw);
-    occ *= 1.0 - 0.5 * exp(-max(sd, 0.0) / 22.0);
+    float dk = uPk[k];
+    occ *= 1.0 - (0.5 + 0.48 * dk) * exp(-max(sd, 0.0) / (22.0 + 120.0 * dk));
   }
-  float E = 0.0;
+  vec3 E = vec3(0.0);
   vec3 D = vec3(0.0);
-  float plume = 0.0;
-  float broken = 0.0; // the thread higher up, where it has broken into curls
-  float scat = 0.0;
+  vec3 B = vec3(0.0);
   for (int i = 0; i < ${MAX_LIGHTS}; i++) {
     if (i >= uN) break;
     vec4 L = uL[i];
-    vec4 Ls = uLs[i];
-    vec2 lp = vec2(L.x + Ls.y, L.y);
+    vec2 lp = vec2(L.x + uLs[i].x, L.y);
     vec3 d = vec3(lp - p, L.z);
     float r2 = dot(d, d);
     float e = L.w * pow(L.z * L.z / r2, 1.5);
-    // the photographs' shadows: where the line from this point to the flame crosses a photograph's plane inside it
-    if (e > 0.0004 && L.z > uOff + 4.0) {
-      float k = uOff / L.z;
-      vec2 q = p + (lp - p) * k;
-      float pen = 1.2 + 0.05 * length(lp - p) * k + 0.6;
-      for (int j = 0; j < ${MAX_PHOTOS}; j++) {
-        if (j >= uNP) break;
-        float sd = sdBox(q - uP[j].xy, uP[j].zw);
-        e *= smoothstep(-pen, pen, sd);
+    // the broad bounce: the lit stone round a flame lights the rest of the bay a little
+    B += uLc[i].rgb * uLs[i].w / (1.0 + r2 / (1000.0 * 1000.0));
+    // a hanging lamp's bowl shades the wall below it: a soft cone down from the flame
+    if (uLs[i].z > 0.0) {
+      float below = p.y - lp.y - 4.0;
+      e *= 1.0 - 0.8 * smoothstep(0.0, 16.0, below) * (1.0 - smoothstep(0.55, 1.5, abs(p.x - lp.x) / max(below, 1.0)));
+    }
+    if (e > 0.0003) {
+      // the photographs' shadows
+      if (L.z > uOff + 4.0) {
+        float k = uOff / L.z;
+        vec2 q = p + (lp - p) * k;
+        float pen = 1.8 + 0.06 * length(lp - p) * k;
+        for (int j = 0; j < ${MAX_PHOTOS}; j++) {
+          if (j >= uNP) break;
+          e *= smoothstep(-pen, pen, sdBox(q - uP[j].xy, uP[j].zw));
+        }
+      }
+      // the ledges' shadows: where the line to the flame passes the ledge's plane inside its depth
+      for (int j = 0; j < ${MAX_LEDGES}; j++) {
+        if (j >= uNL) break;
+        vec4 g = uLedge[j];
+        float t0 = g.x - 0.5 * g.z;
+        float f0 = g.x + 0.5 * g.z;
+        if (p.y >= t0 && p.y < f0) continue; // on the ledge itself
+        float Y = p.y > lp.y ? f0 : t0; // a point below the ledge looks up past its underside; one above, down past its top
+        if ((p.y - Y) * (lp.y - Y) >= 0.0) continue; // the ledge is not between them
+        float s = (p.y - Y) / (p.y - lp.y);
+        float zc = L.z * s;
+        e *= smoothstep(g.y - 2.0, g.y + 3.0, zc);
       }
     }
-    E += e;
+    E += uLc[i].rgb * e;
     D += e * d * inversesqrt(r2);
-    // the air round the flame, and its smoke: a thread straight up, widening and wandering as it climbs
-    vec2 a = p - lp;
-    scat += L.w / (1.0 + dot(a, a) / (90.0 * 90.0));
-    float h = -a.y; // height above the flame
-    if (Ls.x > 0.0 && h > 0.0) {
-      float sway = 10.0 * sin(h * 0.011 + t * 0.6 + Ls.z * 40.0) * smoothstep(40.0, 260.0, h)
-                 + 4.0 * sin(h * 0.031 - t * 1.1 + Ls.z * 17.0) * smoothstep(20.0, 120.0, h);
-      float w = 1.6 + 0.085 * h;
-      float x = (a.x - sway) / w;
-      float env = smoothstep(0.0, 26.0, h) * exp(-h / 230.0);
-      plume += Ls.x * L.w * exp(-x * x) * env / (1.0 + h / 220.0) * mix(1.0, 0.0, smoothstep(30.0, 160.0, h) * 0.85);
-      broken += Ls.x * L.w * exp(-x * x * 0.25) * env * smoothstep(40.0, 200.0, h);
-    }
   }
-  // the smoke's body: threads near the flame, curls higher up, rising on the clock
-  vec2 sp = vec2(p.x, docY + t * 26.0);
-  vec2 warp = vec2(fbm4(sp * 0.006 + vec2(0.0, t * 0.03)), fbm4(sp * 0.006 + 5.2));
-  float n = fbm4(sp * vec2(0.022, 0.009) + 3.0 * warp);
-  float ridge = 1.0 - abs(2.0 * n - 1.0);
-  float threads = pow(ridge, 5.0);
-  float haze = smoothstep(0.45, 0.8, fbm4(sp * 0.004 + warp * 0.8));
-  float curls = smoothstep(0.55, 0.95, ridge) * smoothstep(0.35, 0.7, fbm4(sp * 0.03 + warp * 2.0));
-  float smoke = uSmoke * (plume * (0.45 + 1.2 * threads) + broken * 1.4 * curls + 0.035 * scat * haze * threads);
-  E = (E + uAmbient) * occ;
+  // (the bounce is diffuse: the photographs shade it more gently than a flame's direct light)
+  // it saturates: a bay full of candles is not much brighter than one with a few, it is the stone's own glow
+  E = (E + uAmbient) * occ + uBounce * (1.0 - exp(-B / 0.25)) * sqrt(occ);
   vec3 dir = length(D) > 1e-6 ? normalize(D) : vec3(0.0, 0.0, 1.0);
-  o0 = vec4(E / 4.0, dir * 0.5 + 0.5);
-  o1 = vec4(smoke / 4.0, occ, 0.0, 1.0);
+  o0 = vec4(E / 4.0, occ);
+  o1 = vec4(dir * 0.5 + 0.5, 1.0);
 }`;
 
-/** The stone, shaded. Premultiplied out; alpha is the band's (fades out towards the Wall). */
 export const STONE_FS = /* glsl */ `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -187,68 +184,98 @@ ${NOISE}
 uniform sampler2D uDetail;
 uniform sampler2D uLight0;
 uniform sampler2D uLight1;
-uniform vec2 uSize;     // the band, css px
-uniform vec2 uBand;     // its top (doc px), the time
-uniform float uPx;      // canvas px per css px
-uniform vec4 uMask;     // the scene's picture, doc px: its top, where its own dark begins, where it ends, its foot
-uniform vec2 uFade;     // doc px: the ground at full from y < x, gone by y > y
-uniform float uGain;    // the whole ground's gain (lower while photographs fill the window)
-uniform vec3 uWarm;     // the candle's light on the stone, bright
-uniform vec3 uDeep;     // and dim
-uniform vec3 uAlbedo;   // the stone
-uniform vec3 uSmokeC;   // the smoke's colour, lit
+uniform vec2 uSize;
+uniform vec2 uBand;     // its top (document px), the time
+uniform float uPx;
+uniform vec4 uMask;     // document px: the scene's picture covers the wall from x (fading in to y) down to z (its coping)
+uniform vec2 uFade;
+uniform float uGain;
+uniform vec3 uDeep;     // the tint of a dim light
+uniform vec3 uAlbedo;
+uniform vec3 uSmokeC;
+uniform float uSmoke;
 uniform float uExpo;
+${LIGHTS_DECL}
 
-// the masonry at a point (doc px): its height (px), and the block's id
-const float COURSE = 150.0;
-const float BLOCK = 300.0;
-vec4 block(vec2 q) {
-  // the course: boundaries jittered per course, so their heights vary from about 95 to 140 px
-  float i = floor(q.y / COURSE);
-  float b0 = i * COURSE + 30.0 * (hash11(i * 1.37 + 0.2) - 0.5);
-  if (q.y < b0) { i -= 1.0; }
-  else {
-    float b1 = (i + 1.0) * COURSE + 30.0 * (hash11((i + 1.0) * 1.37 + 0.2) - 0.5);
-    if (q.y >= b1) i += 1.0;
-  }
-  float top = i * COURSE + 30.0 * (hash11(i * 1.37 + 0.2) - 0.5);
-  float bot = (i + 1.0) * COURSE + 30.0 * (hash11((i + 1.0) * 1.37 + 0.2) - 0.5);
-  // the blocks along it: lengths from about 150 to 320 px
-  float off = hash11(i * 7.13 + 3.1) * BLOCK;
-  float x = q.x + off;
-  float j = floor(x / BLOCK);
-  float l0 = j * BLOCK + 120.0 * (hash12(vec2(j, i)) - 0.5);
-  if (x < l0) { j -= 1.0; }
-  else {
-    float l1 = (j + 1.0) * BLOCK + 120.0 * (hash12(vec2(j + 1.0, i)) - 0.5);
-    if (x >= l1) j += 1.0;
-  }
-  float left = j * BLOCK + 120.0 * (hash12(vec2(j, i)) - 0.5);
-  float right = (j + 1.0) * BLOCK + 120.0 * (hash12(vec2(j + 1.0, i)) - 0.5);
-  float e = min(min(x - left, right - x), min(q.y - top, bot - q.y));
-  return vec4(e, i, j, 0.0);
+// the courses between two ledges (document px: a = the one above's foot, b = the one below's top): the block's
+// edge distance and ids. Course k runs from B(k) to B(k + 1); the inner boundaries are jittered by up to 15%.
+float courseB(float k, float a, float b, float n, float ch, float seed) {
+  if (k <= 0.0) return a;
+  if (k >= n) return b;
+  return a + k * ch + 0.5 * ch * (hash11(seed * 3.7 + k * 1.31) - 0.5);
 }
-// the height of the wall (px out from the joints' depth) and the stain, at q
-vec2 surface(vec2 q, out vec3 info) {
-  vec4 b = block(q);
+vec4 block(vec2 q, float a, float b, float seed) {
+  float D = max(40.0, b - a);
+  float n = max(1.0, floor(D / 170.0 + 0.5));
+  float ch = D / n;
+  float k = clamp(floor((q.y - a) / ch), 0.0, n - 1.0);
+  if (q.y < courseB(k, a, b, n, ch, seed) && k > 0.0) k -= 1.0;
+  else if (q.y >= courseB(k + 1.0, a, b, n, ch, seed) && k + 1.0 < n) k += 1.0;
+  float top = courseB(k, a, b, n, ch, seed);
+  float bot = courseB(k + 1.0, a, b, n, ch, seed);
+  float cid = fract(seed * 0.0137) * 97.0 + k;
+  // blocks: long and short, about 190 to 490 px
+  float off = hash11(cid * 7.13 + 3.1) * 600.0;
+  float x = q.x + off;
+  float L = 230.0 + 260.0 * hash11(cid * 2.71 + 0.9);
+  float jit = 0.42 * L;
+  float j = floor(x / L);
+  if (x < j * L + jit * (hash12(vec2(j, cid)) - 0.5)) j -= 1.0;
+  else if (x >= (j + 1.0) * L + jit * (hash12(vec2(j + 1.0, cid)) - 0.5)) j += 1.0;
+  float left = j * L + jit * (hash12(vec2(j, cid)) - 0.5);
+  float right = (j + 1.0) * L + jit * (hash12(vec2(j + 1.0, cid)) - 0.5);
+  float e = min(min(x - left, right - x), min(q.y - top, bot - q.y));
+  return vec4(e, cid, j, 0.0);
+}
+// the wall's height at q (px out from the joints' depth), and info (edge, stain, block id, ledge)
+float surface(vec2 q, out vec4 info) {
+  // the ledges round q (band px in the uniforms)
+  float y = q.y - uBand.x;
+  float above = -1e6;
+  float below = 1e6;
+  float seedA = 0.0;
+  float ledge = 0.0;
+  float lh = 0.0;
+  for (int i = 0; i < ${MAX_LEDGES}; i++) {
+    if (i >= uNL) break;
+    vec4 g = uLedge[i];
+    float t = g.x - 0.5 * g.z;
+    float f = g.x + 0.5 * g.z;
+    if (f <= y && f > above) { above = f; seedA = g.x + uBand.x; }
+    if (t > y && t < below) below = t;
+    if (y >= t && y < f) {
+      // the moulding: a rounded top, a flat face, a cavetto under it, the face standing g.y out
+      float u = (y - t) / g.z;
+      float prof = smoothstep(0.0, 0.16, u) * (1.0 - 0.55 * smoothstep(0.62, 1.0, u));
+      ledge = 1.0;
+      lh = g.y * prof;
+    }
+  }
+  if (above < -1e5) { above = -uBand.x; seedA = 0.0; } // above the first ledge: from the page's top
+  if (below > 1e5) below = above + 1800.0;
+  // joints waver a little: the stones were laid by hand
+  vec2 w = q + vec2(vnoise(q * vec2(0.004, 0.02), 0.0) - 0.5, vnoise(q * vec2(0.02, 0.004) + 9.0, 0.0) - 0.5) * 5.0;
+  vec4 b = block(w, above + uBand.x, below + uBand.x, seedA);
   float id = hash12(b.yz + 0.5);
   float id2 = hash12(b.zy * 1.7 + 3.3);
-  // worn arrises: the face falls to the joint over 6 to 16 px, unevenly
   vec2 uo = vec2(id, id2) * 512.0;
   float wear = texture(uDetail, (q * 0.5 + uo) / 512.0).r;
-  // crisp but chipped: the arris breaks back unevenly along its length
-  float chip = (texture(uDetail, (q * vec2(1.7, 1.3) + uo.yx) / 512.0).b - 0.5) * 7.0;
-  float edge = smoothstep(1.0, 2.5 + 5.0 * wear * id2, b.x + min(chip, 0.0) - 0.5);
-  // the face: relief, the chisel's grooves at the block's own angle, pits
+  float chip = (texture(uDetail, (q * vec2(1.7, 1.3) + uo.yx) / 512.0).b - 0.5) * 9.0;
+  // deep joints, worn back unevenly: some arrises crisp, some rounded away
+  float soft = 1.6 + 5.0 * wear * id2 * id2;
+  float edge = smoothstep(1.5, 1.5 + soft, b.x + min(chip, 0.0) - 1.0);
   float ang = (id - 0.5) * 1.7 + 0.785 * step(0.5, id2);
   mat2 R = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
   vec4 d1 = texture(uDetail, (q + uo) / 512.0);
   float g = texture(uDetail, (R * q + uo.yx) / 512.0).g;
   float tooled = step(0.55, id2);
-  float face = 2.2 * d1.r + 0.45 * g * tooled - 0.8 * d1.a;
-  float h = edge * (4.5 + face);
-  info = vec3(edge, d1.b, id);
-  return vec2(h, d1.a);
+  // the face: spalled and worn in broad hollows, then the grain, the chisel, the pits
+  float spall = vnoise((q + uo) * 0.012, 0.0) * 3.4 + vnoise((q + uo) * 0.03, 0.0) * 1.4;
+  float face = spall + 2.4 * d1.r + 0.45 * g * tooled - 0.5 * d1.a;
+  float h = edge * (5.0 + face);
+  if (ledge > 0.0) { h = lh + 1.2 * d1.r; edge = 1.0; }
+  info = vec4(edge, d1.b, id, ledge);
+  return h;
 }
 vec3 toSrgb(vec3 c) {
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
@@ -257,42 +284,66 @@ void main() {
   vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uSize;
   float docY = p.y + uBand.x;
   vec2 q = vec2(p.x, docY);
-  // the scene's picture covers this: nothing of the wall shows through its dark
-  float under = smoothstep(uMask.x, uMask.y, docY) * (1.0 - smoothstep(uMask.z, uMask.w, docY));
-  float band = (1.0 - smoothstep(uFade.x, uFade.y, docY));
+  float under = smoothstep(uMask.x, uMask.y, docY) * step(docY, uMask.z);
+  float band = 1.0 - smoothstep(uFade.x, uFade.y, docY);
   float keep = (1.0 - under) * band;
   if (keep <= 0.0) { o = vec4(0.0, 0.0, 0.0, band); return; }
   vec4 l0 = texture(uLight0, vUv);
   vec4 l1 = texture(uLight1, vUv);
-  float E = l0.r * 4.0;
-  vec3 dir = l0.gba * 2.0 - 1.0;
-  float smoke = l1.r * 4.0;
-  // the relief's slope, from three samples a pixel apart
-  vec3 info;
-  vec3 tmp;
+  vec3 E = l0.rgb * 4.0;
+  vec3 dir = l1.rgb * 2.0 - 1.0;
+  vec4 info;
+  vec4 tmp;
   float s = 1.0 / max(uPx, 0.5);
-  vec2 h0 = surface(q, info);
-  float hx = surface(q + vec2(s, 0.0), tmp).x;
-  float hy = surface(q + vec2(0.0, s), tmp).x;
-  // each block's face is set a little off true, so neighbours take the same light differently
-  vec2 tilt = (vec2(fract(info.z * 17.31), fract(info.z * 41.7)) - 0.5) * 0.22 * info.x;
-  vec3 n = normalize(vec3(-(hx - h0.x) / s + tilt.x, -(hy - h0.x) / s + tilt.y, 1.0));
-  // a candle near the wall rakes it; one far out lights it flat (the flat wall's own share is already in E)
+  float h0 = surface(q, info);
+  float hx = surface(q + vec2(s, 0.0), tmp);
+  float hy = surface(q + vec2(0.0, s), tmp);
+  vec2 tilt = (vec2(fract(info.z * 17.31), fract(info.z * 41.7)) - 0.5) * 0.1 * info.x * (1.0 - info.w);
+  vec3 n = normalize(vec3(-(hx - h0) / s + tilt.x, -(hy - h0) / s + tilt.y, 1.0));
   float lam = clamp(dot(n, dir) / max(dir.z, 0.2), 0.0, 2.2);
-  // the stone: each block its own shade, soot in the stain, darker in the joints and the pits
-  float joint = info.x;
-  vec3 alb = uAlbedo * (0.7 + 0.6 * info.z) * mix(0.4, 1.2, smoothstep(0.3, 0.7, info.y));
-  alb *= mix(0.82, 1.0, joint) * (1.0 - 0.25 * h0.y);
-  vec3 lightC = mix(uDeep, uWarm, smoothstep(0.0, 0.5, E));
-  vec3 c = alb * lightC * E * lam;
-  // a little sheen on the worn faces, towards the viewer
+  // the stone: each block its own shade; soot in long streaks and in the stain; dark deep joints; pits
+  float soot = smoothstep(0.25, 0.85, fbm4(q * vec2(0.0035, 0.0009) + 4.0));
+  vec3 alb = uAlbedo * (0.62 + 0.75 * info.z) * mix(0.42, 1.2, smoothstep(0.3, 0.7, info.y)) * mix(1.0, 0.45, soot);
+  alb *= mix(0.32, 1.0, info.x);
+  if (info.w > 0.0) alb = uAlbedo * mix(0.85, 1.1, info.y);
+  float lum = dot(E, vec3(0.3, 0.55, 0.15));
+  vec3 c = alb * E * mix(uDeep, vec3(1.0), smoothstep(0.0, 0.45, lum)) * lam;
   vec3 hv = normalize(dir + vec3(0.0, 0.0, 1.0));
-  c += uWarm * E * 0.05 * pow(max(dot(n, hv), 0.0), 24.0) * joint;
-  c += uSmokeC * smoke * mix(0.5, 1.0, smoothstep(0.0, 0.4, E + smoke));
+  c += E * 0.05 * pow(max(dot(n, hv), 0.0), 24.0) * info.x;
+
+  // the smoke: a thread from each smoking flame, leaning with the draught, broken into curls as it climbs
+  float t = uBand.y;
+  vec2 sp = vec2(p.x, docY + t * 30.0);
+  vec2 warp = vec2(fbm4(sp * 0.008 + vec2(0.0, t * 0.04)), fbm4(sp * 0.008 + 5.2));
+  float nn = fbm4(sp * vec2(0.03, 0.012) + 2.5 * warp);
+  float ridge = 1.0 - abs(2.0 * nn - 1.0);
+  float curls = smoothstep(0.6, 0.95, ridge);
+  vec3 smoke = vec3(0.0);
+  for (int i = 0; i < ${MAX_LIGHTS}; i++) {
+    if (i >= uN) break;
+    if (uLc[i].a <= 0.0) continue;
+    vec4 L = uL[i];
+    float hgt = L.y - p.y - 6.0; // above the flame's tip
+    if (hgt <= 0.0 || hgt > 520.0) continue;
+    float dx0 = p.x - L.x;
+    if (abs(dx0) > 120.0) continue;
+    float sway = uLs[i].x;
+    float seed = uLs[i].y;
+    // the line leans with the draught (the flame's sway, more as it climbs, a little late) and wanders
+    float lean = sway * (0.6 * hgt / 40.0) * exp(-hgt / 260.0) * 2.2;
+    float wander = 7.0 * sin(hgt * 0.017 - t * 0.9 + seed * 40.0) * smoothstep(60.0, 220.0, hgt)
+                 + 2.5 * sin(hgt * 0.05 - t * 1.7 + seed * 17.0) * smoothstep(20.0, 90.0, hgt);
+    float wdt = 0.6 + 0.016 * hgt;
+    float x = (dx0 - lean - wander) / wdt;
+    float laminar = exp(-x * x) * (1.0 - smoothstep(70.0, 200.0, hgt));
+    float broken = exp(-x * x * 0.08) * smoothstep(80.0, 220.0, hgt) * curls;
+    float lit = L.w / (1.0 + (hgt / 150.0) * (hgt / 150.0));
+    smoke += uLc[i].rgb * uLc[i].a * lit * (laminar * 0.6 + broken * 0.3) * smoothstep(0.0, 14.0, hgt);
+  }
+  c += uSmokeC * smoke * uSmoke;
   c *= uGain;
   c = 1.0 - exp(-c * uExpo);
-  // a toe: the tails of the pools go to black rather than to a brown wash (the sRGB curve lifts them a long way)
-  c = c * c / (c + 0.012);
+  c = c * c / (c + 0.005);
   c = toSrgb(c);
   c += (hash12(gl_FragCoord.xy + fract(uBand.y) * 91.0) - 0.5) / 255.0;
   c = max(c, 0.0) * keep;

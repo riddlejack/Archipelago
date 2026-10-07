@@ -43,7 +43,8 @@
 
 import { governor } from '../../../components/room/governor';
 import { lite } from './_titles';
-import { DETAIL_FS, LIGHT_FS, MAX_LIGHTS, MAX_PHOTOS, QUAD_VS, STONE_FS } from './_candles-ground-glsl';
+import { DETAIL_FS, LIGHT_FS, MAX_LEDGES, MAX_LIGHTS, MAX_PHOTOS, QUAD_VS, STONE_FS } from './_candles-ground-glsl';
+import { LEDGE_H, LEDGE_OUT, ledgesBetween } from './_candles-wall';
 import type { FloatHandle } from './_candles-lights';
 import type { CandlesHandle } from './_candles';
 
@@ -52,14 +53,19 @@ const MARGIN = 0.12; // of the window's height, above and below
 const PHOTO_OFF = 30;
 const GAIN_UNDER_PHOTOS = 0.62;
 const STILL_T = 3.7;
-/** The hanging candles' light: the peak irradiance of the nearest; scaled by its opacity at rest. */
-const FLOAT_I = 0.38;
-/** The nave's stands, below the picture. */
-const NAVE_I = 0.22;
+/** The broad bounce off the lit stone, which reaches into the gutters between the photographs. */
+const BOUNCE = 0.07;
+/** The smoke's gain. */
+const SMOKE = 0.55;
+/** The lamps' and candles' light: the peak irradiance, scaled by each one's own strength and distance from the wall. */
+const FLOAT_I = 0.4;
+/** The nave's stands, on the coping that closes the picture. */
+const NAVE_I = 0.3;
+/** Where the coping closes the nave's picture, as a share of its height (the nave's canvases are clipped there). */
+export const COPING_AT = 0.885;
 const ALBEDO: [number, number, number] = [0.3, 0.26, 0.215];
-const WARM: [number, number, number] = [1.0, 0.5, 0.17];
-const DEEP: [number, number, number] = [0.85, 0.27, 0.06];
-const SMOKE_C: [number, number, number] = [0.42, 0.25, 0.14];
+const DEEP: [number, number, number] = [0.85, 0.55, 0.36]; // a dim light's tint (multiplies its own colour)
+const SMOKE_C: [number, number, number] = [0.5, 0.42, 0.36];
 
 export interface GroundOptions {
   scroll: HTMLElement; // the room's column (.scroll): the canvas is its first child, under every section
@@ -68,6 +74,8 @@ export interface GroundOptions {
   nave: CandlesHandle | null;
   /** document px: the ground at full above `from`, gone below `to` */
   fade: () => { from: number; to: number };
+  /** told where the coping closes the nave's picture (document px), whenever it moves */
+  onCoping?: (y: number) => void;
 }
 export interface GroundHandle {
   relayout(): void;
@@ -242,10 +250,43 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
 
   // the photographs: their frames, and where they rest (document px; for culling only)
   let frames: { el: HTMLElement; top: number; bottom: number }[] = [];
+  /** How dark a photograph's own edge is, 0..1 (1: black, as the candles photograph's is): the stone round it falls
+   *  away to black over a wider margin, so it melts into the dark rather than standing as a box on the lit wall. */
+  const darkEdge = new Map<HTMLElement, number>();
+  const sampleEdge = (el: HTMLElement) => {
+    const img = el.querySelector('img');
+    if (!img || !img.complete || !img.naturalWidth) return;
+    try {
+      const c = document.createElement('canvas');
+      c.width = 24;
+      c.height = 24;
+      const g = c.getContext('2d', { willReadFrequently: true })!;
+      g.drawImage(img, 0, 0, 24, 24);
+      const d = g.getImageData(0, 0, 24, 24).data;
+      let sum = 0;
+      let n = 0;
+      for (let y = 0; y < 24; y++)
+        for (let x = 0; x < 24; x++) {
+          if (x > 1 && x < 22 && y > 1 && y < 22) continue;
+          const i = (y * 24 + x) * 4;
+          sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+          n++;
+        }
+      darkEdge.set(el, 1 - smooth(8, 45, sum / n));
+    } catch {
+      // (an image from elsewhere cannot be read: treat its edge as light)
+      darkEdge.set(el, 0);
+    }
+  };
   function readFrames() {
     const y = window.scrollY;
     frames = o.photos().map((el) => {
       const r = el.getBoundingClientRect();
+      if (!darkEdge.has(el)) {
+        const img = el.querySelector('img');
+        if (img && !img.complete) img.addEventListener('load', () => { sampleEdge(el); request(); }, { once: true });
+        else sampleEdge(el);
+      }
       return { el, top: r.top + y - 60, bottom: r.bottom + y + 60 };
     });
   }
@@ -260,7 +301,11 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
   let drawn = { lights: 0, photos: 0, ms: 0, gain: 1 };
   const uL = new Float32Array(MAX_LIGHTS * 4);
   const uLs = new Float32Array(MAX_LIGHTS * 4);
+  const uLc = new Float32Array(MAX_LIGHTS * 4);
+  const uLedge = new Float32Array(MAX_LEDGES * 4);
+  let copingSaid = NaN;
   const uP = new Float32Array(MAX_PHOTOS * 4);
+  const uPk = new Float32Array(MAX_PHOTOS);
   const request = () => {
     if (!raf) raf = requestAnimationFrame(frame);
   };
@@ -288,52 +333,61 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     canvas.style.transform = `translate3d(0,${(bandTop - scrollDoc.top).toFixed(2)}px,0)`;
 
     // the lights within reach of the band
-    type Lt = { x: number; y: number; z: number; I: number; smoke: number; sway: number; seed: number };
+    type Lt = { x: number; y: number; z: number; I: number; col: [number, number, number]; smoke: number; sway: number; seed: number; lamp: number; power: number };
     const ls: Lt[] = [];
-    const reach = (z: number) => 5 * z + 40;
+    const reach = (z: number) => 5 * z + 900; // (the bounce reaches farther than the pool)
     let kindling = false; // a candle the visitor lit is still coming up: draw again, even when the clock is still
     if (o.floats) {
       for (const e of o.floats.entries()) {
-        // its distance from the wall, px; a candle the visitor lights stands close to the stone, so its light is plain to see
-        const z = e.born >= 0 ? 34 : 22 + 78 * Math.pow(1 - e.depth, 1.3);
         const f = flicker(t, e.seed, e.x);
         const kindle = e.born < 0 ? 1 : smooth(0, 1000, now - e.born);
         if (kindle < 1) kindling = true;
-        const I = FLOAT_I * (e.a / 0.8) * Math.pow(42 / z, 1.3) * f.k * kindle * e.shown;
+        const I = FLOAT_I * e.I * Math.min(2.2, Math.pow(42 / e.z, 1.3)) * f.k * kindle * e.shown;
         const yb = e.yDoc - bandTop;
         // the flame on the page flickers with its light
-        const onPage = yb > -120 && yb < BH + 120;
-        if (onPage) {
-          e.flame.style.opacity = isStill ? '' : (0.55 + 0.45 * f.k).toFixed(3);
-          e.flame.style.transform = isStill ? '' : `translate3d(${(0.35 * f.sway).toFixed(2)}px,0,0)`;
+        if (yb > -160 && yb < BH + 160) {
+          e.flame.style.opacity = isStill ? '' : (0.6 + 0.4 * f.k).toFixed(3);
+          e.flame.style.transform = isStill || e.kind === 'lamp' ? '' : `translate3d(${(0.3 * f.sway).toFixed(2)}px,0,0)`;
         }
         if (I < 0.003) continue;
-        if (yb < -reach(z) || yb > BH + reach(z) + 700) continue; // (smoke reaches 700 px above a flame)
-        ls.push({ x: e.x, y: yb, z, I, smoke: e.seed < 0.4 ? 1 : 0, sway: f.sway, seed: e.seed });
+        if (yb < -reach(e.z) || yb > BH + reach(e.z) + 520) continue; // (smoke climbs 520 px above a flame)
+        ls.push({ x: e.x, y: yb, z: e.z, I, col: e.col, smoke: e.smoke, sway: f.sway, seed: e.seed, lamp: e.lamp ?? 0, power: FLOAT_I * e.I * f.k * kindle * e.shown });
       }
     }
     let mask = [-1e9, -1e9, -1e9, -1e9];
+    let coping = -1e9;
     if (o.nave?.geometry) {
       const g = o.nave.geometry();
-      const foot = g.top + g.height;
-      mask = [g.top + 0.3 * g.fadeTop, g.top + 1.1 * g.fadeTop, foot - 1.5 * g.fadeFoot, foot + 0.15 * g.fadeFoot];
+      coping = g.top + COPING_AT * g.height;
+      mask = [g.top + 0.3 * g.fadeTop, g.top + 1.1 * g.fadeTop, coping - LEDGE_H / 2 + 1, 0];
+      if (Math.abs(coping - copingSaid) > 0.5) {
+        copingSaid = coping;
+        o.onCoping?.(coping - LEDGE_H / 2);
+      }
+      // the stands behind the coping light its top
       for (const e of o.nave.emitters?.() ?? []) {
-        const w = smooth(foot - 1.7 * g.fadeFoot, foot - 0.6 * g.fadeFoot, e.yDoc);
-        if (w <= 0.01) continue;
+        if (e.z > 9) continue;
         const f = flicker(t, (e.x * 0.0137) % 1, e.x);
-        const yb = foot - 0.55 * g.fadeFoot - bandTop;
-        if (yb < -800 || yb > BH + 800) continue;
-        ls.push({ x: e.x, y: yb, z: 120, I: NAVE_I * e.I * w * f.k, smoke: 0, sway: f.sway, seed: 0 });
+        const yb = coping - LEDGE_H / 2 - 40 - bandTop;
+        if (yb < -600 || yb > BH + 600) continue;
+        ls.push({ x: e.x, y: yb, z: 8, I: NAVE_I * e.I * f.k, col: [1, 0.5, 0.17], smoke: 0, sway: 0, seed: 0, lamp: 0, power: 0 });
       }
     }
     if (kindling) request();
-    ls.sort((a, b) => b.I - a.I);
+    ls.sort((a, b) => Math.max(b.I, 0.4 * b.power) - Math.max(a.I, 0.4 * a.power));
     const n = Math.min(MAX_LIGHTS, ls.length);
     for (let i = 0; i < n; i++) {
       const l = ls[i];
       uL.set([l.x, l.y, l.z, l.I], i * 4);
-      uLs.set([l.smoke, l.sway, l.seed, 0], i * 4);
+      uLc.set([l.col[0], l.col[1], l.col[2], l.smoke], i * 4);
+      uLs.set([l.sway, l.seed, l.lamp, l.power], i * 4);
     }
+    // the ledges round the band, and the coping
+    const lg = ledgesBetween(bandTop - 1100, bandTop + BH + 1100).filter((y) => !(o.nave?.geometry && y > mask[0] - 60 && y < coping + 80));
+    if (coping > -1e8) lg.push(coping);
+    lg.sort((a, b) => Math.abs(a - (bandTop + BH / 2)) - Math.abs(b - (bandTop + BH / 2)));
+    const nl = Math.min(MAX_LEDGES, lg.length);
+    for (let i = 0; i < nl; i++) uLedge.set([lg[i] - bandTop, LEDGE_OUT, LEDGE_H, 0], i * 4);
     // the photographs on or near the band, where they are now (with any arrival transform)
     let np = 0;
     let share = 0;
@@ -342,6 +396,7 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       const r = f.el.getBoundingClientRect();
       const top = r.top + sy - bandTop;
       uP.set([(r.left + r.right) / 2, top + r.height / 2, r.width / 2, r.height / 2], np * 4);
+      uPk[np] = darkEdge.get(f.el) ?? 0;
       np++;
       const vis = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0)) * Math.max(0, Math.min(r.right, W) - Math.max(r.left, 0));
       share += vis / (W * vh);
@@ -357,12 +412,16 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     gl!.uniform2f(lightP.u.uBand, bandTop, t);
     gl!.uniform4fv(lightP.u.uL, uL);
     gl!.uniform4fv(lightP.u.uLs, uLs);
+    gl!.uniform4fv(lightP.u.uLc, uLc);
     gl!.uniform1i(lightP.u.uN, n);
+    gl!.uniform4fv(lightP.u.uLedge, uLedge);
+    gl!.uniform1i(lightP.u.uNL, nl);
     gl!.uniform4fv(lightP.u.uP, uP);
+    gl!.uniform1fv(lightP.u.uPk, uPk);
     gl!.uniform1i(lightP.u.uNP, np);
     gl!.uniform1f(lightP.u.uOff, PHOTO_OFF);
     gl!.uniform1f(lightP.u.uAmbient, 0.0015);
-    gl!.uniform1f(lightP.u.uSmoke, 0.22);
+    gl!.uniform1f(lightP.u.uBounce, BOUNCE);
     gl!.bindVertexArray(vao);
     gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
     // ---- pass 2: the stone
@@ -384,8 +443,14 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     gl!.uniform4f(stoneP.u.uMask, mask[0], mask[1], mask[2], mask[3]);
     gl!.uniform2f(stoneP.u.uFade, fade.from, fade.to);
     gl!.uniform1f(stoneP.u.uGain, gain);
-    gl!.uniform3fv(stoneP.u.uWarm, WARM);
     gl!.uniform3fv(stoneP.u.uDeep, DEEP);
+    gl!.uniform4fv(stoneP.u.uL, uL);
+    gl!.uniform4fv(stoneP.u.uLs, uLs);
+    gl!.uniform4fv(stoneP.u.uLc, uLc);
+    gl!.uniform1i(stoneP.u.uN, n);
+    gl!.uniform4fv(stoneP.u.uLedge, uLedge);
+    gl!.uniform1i(stoneP.u.uNL, nl);
+    gl!.uniform1f(stoneP.u.uSmoke, SMOKE);
     gl!.uniform3fv(stoneP.u.uAlbedo, ALBEDO);
     gl!.uniform3fv(stoneP.u.uSmokeC, SMOKE_C);
     gl!.uniform1f(stoneP.u.uExpo, 1.0);

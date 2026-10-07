@@ -71,7 +71,8 @@ import { BACK_FS, BACK_VS, CANDLE_FS, CANDLE_VS, GLOW_FS, GLOW_VS } from './_can
 import type { LightContext, LightHandle } from './_light';
 import { announce, lite } from './_titles';
 import { mountFloatLights, type FloatHandle } from './_candles-lights';
-import { mountCandleGround } from './_candles-ground';
+import { COPING_AT, mountCandleGround } from './_candles-ground';
+import { ledgesBetween } from './_candles-wall';
 
 export const CANDLE_CLICK = true;
 /** The opening's track, in screens (the room sizes the `lights` slot with it): LEAD_SCREENS of black, the picture, a
@@ -393,16 +394,39 @@ export function candleGround(ctx: LightContext): LightHandle {
     handles.push(h);
     nave = h;
     (window as unknown as { __candles: CandlesHandle }).__candles = h;
-    // the small candles hanging in the gallery's black, from the picture's foot to the section's last photograph
+    // the lamps hanging in the dark and the trays on the wall's ledges, from under the opener to the section's last
+    // photograph; over the nave's picture only lamps, high in its vault and clear of its title and its stands
     const hs = ctx.section('holy-sepulchre');
     if (hs) {
       const desk = window.matchMedia('(min-width: 960px)');
+      const pic = () => {
+        const top = ctx.doc(track).top + Math.round(LEAD_SCREENS * window.innerHeight);
+        return { top, coping: top + COPING_AT * window.innerHeight };
+      };
+      const opener = ctx.room.querySelector<HTMLElement>('section.visit#opener figure[data-photo] .photo__frame');
       const f = mountFloatLights({
         host: track,
         region: () => {
-          const t = ctx.doc(track).top + Math.round((LEAD_SCREENS + 1) * window.innerHeight);
+          const t = opener ? ctx.doc(opener).bottom + 30 : ctx.doc(track).top;
           const ph = ctx.photos('holy-sepulchre');
           return { top: t, bottom: ph.length ? Math.max(...ph.map((p) => p.bottom)) : ctx.doc(hs).bottom };
+        },
+        avoid: () => {
+          const p = pic();
+          const vh = window.innerHeight;
+          const tl = track.getBoundingClientRect().left;
+          return [
+            { left: -1e5, right: tl + 780, top: p.top - 40, bottom: p.top + 0.56 * vh }, // the scene's title
+            { left: -1e5, right: 1e5, top: p.top + 0.36 * vh, bottom: p.coping + 50 }, // its stands and floor
+          ];
+        },
+        ledges: (top, bottom) => {
+          const p = pic();
+          return ledgesBetween(top, bottom).filter((y) => y < p.top - 60 || y > p.coping + 80);
+        },
+        clickable: (_x, yDoc) => {
+          const p = pic();
+          return yDoc < p.top || yDoc > p.coping;
         },
         // (where the photographs rest: their boxes without the room's arrival transform, which holds a photograph
         // 28 px low until it is in view)
@@ -420,13 +444,14 @@ export function candleGround(ctx: LightContext): LightHandle {
   const wall = ctx.section('western-wall');
   if (scroll && track) {
     let fadeAt = { from: 1e9, to: 1e9 };
+    // it hands over to the Wall's stone (which the room brings in under the Holy Sepulchre's last row, Jack's October 5
+    // review) over the last row's foot, and is gone just past it, before the rail's inks turn dark for the Wall (they
+    // turn as the room's own ground does; a dark band left over them read 1.3:1)
     const readFade = () => {
+      const ph = ctx.photos('holy-sepulchre');
       const gap = wall?.previousElementSibling as HTMLElement | null;
-      const el = gap?.matches('[data-ground-gap]') ? gap : wall;
-      if (!el) return;
-      const r = ctx.doc(el);
-      const h = gap === el ? r.bottom - r.top : 0.45 * window.innerHeight;
-      fadeAt = { from: r.top - 0.05 * h, to: r.top + 0.55 * h };
+      const end = ph.length ? Math.max(...ph.map((p) => p.bottom)) : gap ? ctx.doc(gap).top : 1e9;
+      fadeAt = { from: end - 0.2 * window.innerHeight, to: end + 0.03 * window.innerHeight };
     };
     readFade();
     const g = mountCandleGround({
@@ -435,6 +460,14 @@ export function candleGround(ctx: LightContext): LightHandle {
       floats,
       nave,
       fade: () => fadeAt,
+      // the coping closes the nave's picture: its canvases end at the coping's top
+      onCoping: (y) => {
+        for (const c of track.querySelectorAll<HTMLCanvasElement>(':scope > canvas')) {
+          const r = c.getBoundingClientRect();
+          const cut = Math.max(0, r.bottom + window.scrollY - y);
+          c.style.clipPath = cut > 0 ? `inset(0 0 ${cut.toFixed(1)}px 0)` : '';
+        }
+      },
     });
     handles.push({ relayout: () => { readFade(); g.relayout(); }, destroy: g.destroy, info: () => ({ ...g.info(), onScreen: g.onScreen() }) });
     (window as unknown as { __hcGround: typeof g }).__hcGround = g;
