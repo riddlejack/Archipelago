@@ -253,40 +253,43 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
   /** How dark a photograph's own edge is, 0..1 (1: black, as the candles photograph's is): the stone round it falls
    *  away to black over a wider margin, so it melts into the dark rather than standing as a box on the lit wall. */
   const darkEdge = new Map<HTMLElement, number>();
+  const sampling = new Set<HTMLElement>();
   const sampleEdge = (el: HTMLElement) => {
-    const img = el.querySelector('img');
-    if (!img || !img.complete || !img.naturalWidth) return;
-    try {
-      const c = document.createElement('canvas');
-      c.width = 24;
-      c.height = 24;
-      const g = c.getContext('2d', { willReadFrequently: true })!;
-      g.drawImage(img, 0, 0, 24, 24);
-      const d = g.getImageData(0, 0, 24, 24).data;
-      let sum = 0;
-      let n = 0;
-      for (let y = 0; y < 24; y++)
-        for (let x = 0; x < 24; x++) {
-          if (x > 1 && x < 22 && y > 1 && y < 22) continue;
-          const i = (y * 24 + x) * 4;
-          sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-          n++;
-        }
-      darkEdge.set(el, 1 - smooth(8, 45, sum / n));
-    } catch {
-      // (an image from elsewhere cannot be read: treat its edge as light)
-      darkEdge.set(el, 0);
-    }
+    const id = el.closest<HTMLElement>('figure[data-photo]')?.dataset.photo;
+    if (!id || sampling.has(el)) return;
+    sampling.add(el);
+    // (its smallest rendition, fetched and decoded off the main thread: reading the shown <img> decoded the whole
+    // photograph on the main thread, 33 ms a photograph, as each one loaded during the first scroll)
+    fetch(`/photos/${id}/480.webp`)
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+      .then((blob) => createImageBitmap(blob, { resizeWidth: 24, resizeHeight: 24, resizeQuality: 'low' }))
+      .then((bm) => {
+        const c = document.createElement('canvas');
+        c.width = 24;
+        c.height = 24;
+        const g = c.getContext('2d', { willReadFrequently: true })!;
+        g.drawImage(bm, 0, 0);
+        bm.close();
+        const d = g.getImageData(0, 0, 24, 24).data;
+        let sum = 0;
+        let n = 0;
+        for (let y = 0; y < 24; y++)
+          for (let x = 0; x < 24; x++) {
+            if (x > 1 && x < 22 && y > 1 && y < 22) continue;
+            const i = (y * 24 + x) * 4;
+            sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+            n++;
+          }
+        darkEdge.set(el, 1 - smooth(8, 45, sum / n));
+        request();
+      })
+      .catch(() => darkEdge.set(el, 0)); // (an image from elsewhere cannot be read: treat its edge as light)
   };
   function readFrames() {
     const y = window.scrollY;
     frames = o.photos().map((el) => {
       const r = el.getBoundingClientRect();
-      if (!darkEdge.has(el)) {
-        const img = el.querySelector('img');
-        if (img && !img.complete) img.addEventListener('load', () => { sampleEdge(el); request(); }, { once: true });
-        else sampleEdge(el);
-      }
+      if (!darkEdge.has(el)) sampleEdge(el);
       return { el, top: r.top + y - 60, bottom: r.bottom + y + 60 };
     });
   }
