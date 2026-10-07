@@ -23,21 +23,29 @@
 //      none on the way up (_held.ts): the scene's title lets go when the water's is up, and so on down the page.
 //    From 960 px under reduced motion the scene is the finished photograph: it comes in over the opener by opacity
 //    over FADE_IN of a screen, nothing grows, the rest is the same. Below 960 px it is a block in the page.
-// 2. The lake (lab/_high-places-dawn.ts), mounted once on the room for both sections: one water from the band's
-//    foot to the foot of February (`range`), the room's photographs as what hides it and as its walls, every block
-//    of type the room sets on it given the water's pale ink, and its last px becoming the afternoon's sky. There is
-//    no view across the lake under the scene (Jack, October 7, 2026: the view is his photograph; _DawnBand.astro is
-//    kept, unmounted). What stands at the water's head is the Hold still stage, which always leaves as the finished
-//    photograph: the first water carries the colours of that photograph's last rows as shown, column for column
-//    (`head`: the finished picture's own image and where the stage puts it), and gives way to the lake's own light
-//    over a screen. While those colours are still bright under the rail's lines the rail stays away (RAIL_DEEP).
-//    Nothing of the lake is under the stage while that covers the window.
+// 2. The lake (lab/_high-places-dawn.ts), mounted once on the room: one water from the band's foot through
+//    February and on under the afternoon of 27 April (#hallstatt-evening) to where Meteora's haze takes the window
+//    (`range`), the room's photographs as what hides it and as its walls, every block of type the room sets on it
+//    given the water's ink. There is no view across the lake under the scene (Jack, October 7, 2026: the view is his
+//    photograph; _DawnBand.astro is kept, unmounted). What stands at the water's head is the Hold still stage, which
+//    always leaves as the finished photograph: the first water carries the colours of that photograph's last rows as
+//    shown, column for column (`head`: the finished picture's own image and where the stage puts it), and gives way
+//    to the lake's own light over a screen. While those colours are still bright under the rail's lines the rail
+//    stays away (RAIL_DEEP). Nothing of the lake is under the stage while that covers the window.
+//    The afternoon (Jack, October 7, 2026: it stands on the water, no second ground): from JOIN_ABOVE px above
+//    February's foot the light of 27 April arrives on the same water, over a screen or more, to the top of the
+//    afternoon's first row (`afternoon`); the afternoon's title stands in that stretch. Its sky and its sun are the
+//    room's record, kept by _night.ts (`afternoonLight`). The water runs on under the haze's rising bands, to where
+//    the haze has closed and its own pale ground has come in over the water (HAZE_COVER of a screen past the
+//    passage's top meeting the foot of the window); from there the lake draws nothing. The lake lies under the
+//    haze's ground in the room (`under()`), so that ground covers its foot. The rail's lines are the lake's down to
+//    RAIL_TO of a screen under the passage's top, where the haze has already taken them.
 //
 // No layout is read in a scroll handler: the places are read once after each change of layout (read()), and each
 // frame works from the scroll position alone. Debug: the lab pieces' own (?still=, ?water=, ?tier=, ?at=);
 // window.__lake holds the two handles and state().
 import { STILL, anchor, mount as mountStill, type StillHandle } from '../../lab/_high-places-still';
-import { mount as mountDawn, type DawnHandle } from '../../lab/_high-places-dawn';
+import { mount as mountDawn, type AfternoonLight, type DawnHandle } from '../../lab/_high-places-dawn';
 import { registerRoomLayer, type LayerHosts } from '../../../components/room/layers';
 import { HELD_ZONE, heldTitle } from './_held';
 
@@ -87,10 +95,26 @@ const RAIL_DEEP = 130;
  *  own release); back at the top, the stage is put away HIDE_MS after they have started to go */
 const IN_MS = 500;
 const HIDE_MS = 600;
+/** the afternoon's light begins to arrive this far above February's foot (in the open water under its last row,
+ *  where the lake has come out of February's dark), and takes at least JOIN_MIN of a screen */
+const JOIN_ABOVE = 380;
+const JOIN_MIN = 1.01;
+/** The haze (lab/_high-places-haze.ts, its timeline in screens since the passage's top met the foot of the window):
+ *  it has closed at 1.14 and its pale ground is whole under it at 1.24. The water lies under its rising bands to
+ *  the window's foot at HAZE_COVER, and draws nothing from there. Where the haze is its still picture (reduced
+ *  motion, below 960 px) the bank has closed HAZE_STILL of a screen under the passage's top and the ground has come
+ *  in under it by there. */
+const HAZE_COVER = 1.27;
+const HAZE_STILL = 0.84;
+/** the rail's lines are the lake's to this share of a screen under the passage's top (each is away, ahead of the
+ *  haze, by the time the haze's top line reaches it) */
+const RAIL_TO = 0.1;
 
 /** every block of type the room sets on the water: each takes its ink from the water under it */
 const ON_WATER = ['.visit__label', '.hs__kicker', '.hs__title', '.story-text p', '.lline__line', '.lline__how', '.hp-call__draft', '.hp-call__title', '.hp-call__line', '.photo__caption', '.hp-pic__sig'];
-const TYPE = ['.rail__title', '.hp-rail__places', '.hp-rail__parts li', '.rail__now', ...ON_WATER.map((s) => `:is(#hallstatt, #hallstatt-february) ${s}`)].join(', ');
+/** ...and the afternoon's own title (_EveningCall.astro) */
+const ON_AFTERNOON = ['.visit__label', '.hp-eve__draft', '.hp-eve__title', '.hp-eve__line', '.photo__caption', '.hp-pic__sig'];
+const TYPE = ['.rail__title', '.hp-rail__places', '.hp-rail__parts li', '.rail__now', ...ON_WATER.map((s) => `:is(#hallstatt, #hallstatt-february) ${s}`), ...ON_AFTERNOON.map((s) => `#hallstatt-evening ${s}`)].join(', ');
 /** what hides the water wholly: the photographs' own frames */
 const COVERS = '[data-photo] img, [data-photo] video, .hp-pic__frame img, [data-water-cover]';
 
@@ -106,6 +130,9 @@ function start(hosts: LayerHosts) {
   const band = q('[data-hold]');
   const feb = q('#hallstatt-february');
   if (!band || !feb) return null;
+  // the afternoon, and the passage the haze rises in (the lake runs on under both, where they are)
+  const eve = q('#hallstatt-evening');
+  const hazeGap = q('#meteora [data-haze-gap]');
   const pin = q('[data-hold-pin]', band)!;
   const frameEl = q('.still__frame', band)!;
   const stage = q('.still', band)!;
@@ -266,6 +293,9 @@ function start(hosts: LayerHosts) {
   // --- the scene -----------------------------------------------------------------------------------------------------
   let water: DawnHandle | null = null;
   let still: StillHandle | null = null;
+  let hazeTop = 1e12; // page y of the haze passage's top
+  let placed = false; // the lake has been put under the room's other grounds
+  const hazeLive = () => hazeGap?.dataset.hazeMode === 'live';
   let shown = false; // the scene is shown (the page has left the top)
   let railBack = 1; // how much of the rail's lines is back on the water
   let shownAt = -1e9; // when it last was (its frames, and its title with them, take IN_MS to come in)
@@ -313,6 +343,12 @@ function start(hosts: LayerHosts) {
 
   const apply = (y: number, now: number) => {
     if (dirty) read();
+    // (every ground of the room is prepended to it as it mounts: by the first frame they all have, and the lake goes
+    // under the haze's pale ground, which then covers its foot)
+    if (!placed && water) {
+      placed = true;
+      water.under();
+    }
     if (mode === 'flat') return;
     const yy = y - bandTop;
     show(yy > 0.5);
@@ -426,12 +462,34 @@ function start(hosts: LayerHosts) {
     feedGovernor: true,
     type: TYPE,
     covers: COVERS,
-    // (the stage covers the whole window from when the scene has it until it starts to leave)
-    occluded: (y) => mode === 'live' && shown && y >= whole + 2 && y < pinEnd - 2,
+    // (the stage covers the whole window from when the scene has it until it starts to leave; the haze, from when
+    // it has closed and its own ground is under it)
+    occluded: (y) => (mode === 'live' && shown && y >= whole + 2 && y < pinEnd - 2) || (hazeLive() && y + window.innerHeight >= hazeTop + HAZE_COVER * window.innerHeight),
     // (the rail's lines are away until the stage's foot has gone by: the water is held down behind them only then)
     railShown: () => (mode === 'flat' ? 1 : railBack),
-    // from the foot of the Hold still band (the stage's foot as it leaves) to the foot of February's rows
-    range: (hr) => [band.getBoundingClientRect().bottom - hr.top, feb.getBoundingClientRect().bottom - hr.top],
+    // from the foot of the Hold still band (the stage's foot as it leaves) to where the haze has covered the water;
+    // without an afternoon, to the foot of February's rows
+    range: (hr) => {
+      const from = band.getBoundingClientRect().bottom - hr.top;
+      if (!eve) return [from, feb.getBoundingClientRect().bottom - hr.top];
+      if (!hazeGap) return [from, eve.getBoundingClientRect().bottom - hr.top];
+      const g = hazeGap.getBoundingClientRect();
+      const h = window.innerHeight;
+      hazeTop = g.top + window.scrollY;
+      // (no haze drawn at all: its pale ground comes in down the whole passage, over the water)
+      const hm = hazeGap.dataset.hazeMode;
+      return [from, g.top - hr.top + (hm === 'live' || hm === undefined ? (HAZE_COVER + 0.03) * h : hm === 'still' ? HAZE_STILL * h : g.height)];
+    },
+    afternoon: (hr) => {
+      if (!eve) return null;
+      const from = feb.getBoundingClientRect().bottom - hr.top - JOIN_ABOVE;
+      const row = eve.querySelector('.row, :scope > figure[data-photo]');
+      const to = Math.max(from + JOIN_MIN * window.innerHeight, row ? row.getBoundingClientRect().top - hr.top : 0);
+      const g = hazeGap?.getBoundingClientRect() ?? null;
+      const end = g ? g.top - hr.top : eve.getBoundingClientRect().bottom - hr.top;
+      return { from, to, railTo: end + (g ? RAIL_TO * window.innerHeight : 0), stirTo: end };
+    },
+    afternoonLight: () => (window as unknown as { __night?: { afternoon?: () => AfternoonLight | null } }).__night?.afternoon?.() ?? null,
     // The photograph at the water's head: the finished picture as the stage shows it when it leaves (cover-fitted to
     // the window from 960 px, to the scene's own block below that, held where the scene holds it), from the scene's
     // own image of it once that is in (its last picture; where the scene is the still photograph, its only one), and
@@ -472,12 +530,16 @@ function start(hosts: LayerHosts) {
       const rows = feb.querySelectorAll('.row');
       return rows.length ? [rows[0].getBoundingClientRect().top - hr.top, rows[rows.length - 1].getBoundingClientRect().bottom - hr.top] : null;
     },
-    // the afternoon's sky the foot hands over to (_night.ts), height for height
-    next: (yWin) => {
-      const n = (window as unknown as { __night?: { at: (x: number, y: number) => { rgb: number[] } } }).__night;
-      return n ? n.at(document.documentElement.clientWidth / 2, yWin).rgb : null;
-    },
   });
+  // (every ground of the room is prepended to it as it mounts, in the same turn as this one: after it, the lake is
+  // put under them all)
+  requestAnimationFrame(() => {
+    placed = true;
+    water?.under();
+  });
+  // (the haze changes its picture with the governor's last tier, reduced motion and the window's width: the water's
+  // foot follows)
+  if (hazeGap) new MutationObserver(() => water?.measure()).observe(hazeGap, { attributes: true, attributeFilter: ['data-haze-mode'] });
   // (the finished picture's own image comes in with the scene: the water's head is read from it then)
   finalImg?.addEventListener('load', () => water?.head());
   baseImg?.addEventListener('load', () => water?.head());

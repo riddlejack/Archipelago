@@ -1,11 +1,12 @@
 // The lake (High places room): the ground of the lake part, from the foot of the Sixty-eight frames photograph to
-// the foot of February's rows. One water, seen where Jack stood in it on 28 April 2025 (the tripod photograph's GPS),
-// 5 ft over the surface, looking east and down at the water in front of him. The page is that surface at a slant:
-// the canvas rides the page with the photographs, and the water's own clock runs it. The view across the lake is
-// not drawn (Jack, October 7, 2026: it is his photograph, which stands at the water's head); the dawn's record
-// stays, as the water's light.
+// the foot of February's rows, and on under the afternoon of 27 April to where Meteora's haze takes the window
+// (`afternoon`: the room says where). One water, seen where Jack stood in it on 28 April 2025 (the tripod
+// photograph's GPS), 5 ft over the surface, looking east and down at the water in front of him. The page is that
+// surface at a slant: the canvas rides the page with the photographs, and the water's own clock runs it. The view
+// across the lake is not drawn (Jack, October 7, 2026: it is his photograph, which stands at the water's head); the
+// dawn's record stays, as the water's light.
 //
-//   const lake = mount(room, { range, covers, type, head, occluded, feedGovernor });
+//   const lake = mount(room, { range, covers, type, head, occluded, afternoon, afternoonLight, feedGovernor });
 //
 // REAL (records/generated/high-places/dawn.json; pipeline/high_places_dawn.py)
 //  - the far skyline from where he stood (Copernicus GLO-30), which says what flat water gives back: sky above it,
@@ -28,10 +29,23 @@
 // The pointer: on the water, its path leaves a wake and a click drops a stone (components/room/water-sim.ts, shared
 // with Sand to sea's sea), on the lake's own plane. The photographs are its walls. Never on a photograph or a control.
 //
+// The afternoon (Jack, October 7, 2026: the afternoon stands on water, its water giving back the blue of that sky pane at full brightness). The same canvas, ripple and facets under the afternoon's rows: over
+// a stretch of the page (`afternoon().from` to `.to`, a screen or more) the light of 27 April arrives on the water,
+// and from there to the haze it gives back that afternoon's sky. REAL: the sky's blues (measured in his frames at
+// two heights of the sun) and the sun's height at each row's time, from the room's record (`afternoonLight`,
+// photography/high-places/_night.ts; records/generated/high-places/evening.json). DRAWN: the sun's bearing (it is
+// behind this camera: its light is kept in the rail's column, where the room's sky had it), how wide a degree of
+// tilt is drawn in the sky, how many of the smallest facets spark at each height of the sun. The afternoon is a
+// place on the page, not a time on the clock: the same row always stands on the same light. The ripple there is
+// still the dawn's (the same wind).
+//
 // Inks: every block of `type` standing on the water is given the pale ink (data-water-ink="pale", --ink,
 // --ink-muted); behind words the shader holds the water's brightest things down (WORD_KNEE, WORD_TOP), so the ink
-// holds 4.5:1 on every painted pixel. At the lake's foot, where the picture becomes the afternoon's sky, a rail
-// block is away while the change passes under it and comes back in the dark ink, which the afternoon then takes.
+// holds 4.5:1 on every painted pixel. Where the afternoon's light arrives a block keeps the pale ink until the water
+// under its foot is INK_PALE of the way there, is away while the turn passes under it, and has the dark ink
+// (data-water-ink="dark") once the water under its top is INK_DARK of the way; behind dark words the shader lifts
+// the water's darkest things instead (DARK_KNEE, DARK_FLOOR). A block of the rail is this ground's down to
+// `afternoon().railTo`, where the haze has already taken it.
 //
 // Still (reduced motion, below 960 px, the governor's last tier, no WebGL2): one frame at 07:30 (T_STILL), redrawn
 // only when the window changes. Nothing is drawn while the ground is off screen, hidden or covered (`occluded`).
@@ -64,16 +78,25 @@ const CATCH = 1.3;
 const AHEAD = 3;
 
 // --- the picture ----------------------------------------------------------------------------------------------------
-/** the water's inks: pale on all of it; the dark one only at its foot, where the picture is the afternoon's sky */
+/** the water's inks: pale on the dawn's and February's; dark on the afternoon's */
 export const DAWN_INK_PALE = { ink: '#f6f3ed', muted: '#eeebe4' } as const;
 export const DAWN_INK = { ink: '#0b1118', muted: '#0e151d' } as const;
-/** the picture becomes the afternoon's sky over this many px above the ground's foot */
+/** without an afternoon (a lab page): February's dark has gone out of the water this far above the ground's foot */
 const FOOT_FADE = 380;
-/** at the foot a rail block keeps the pale ink until the change has come this far under its foot, is away while it
- *  passes, and has the dark ink once it has come this far under its top (shares of the change, measured on the
- *  painted pixels: the pale muted ink holds 4.5:1 to 0.06 of it, the dark inks from 0.6) */
-const FOOT_PALE = 0.03;
-const FOOT_DARK = 0.6;
+/** Where the afternoon's light arrives, a block keeps the pale ink until the water under its foot is INK_PALE of
+ *  the way there, is away while the turn passes, and has the dark ink once the water under its top is INK_DARK of
+ *  the way (shares of the stretch; between the two the shader lets the pale ink's knee go and takes up the dark
+ *  ink's, and the water behind the rail is as it is). Measured on the painted pixels at 2000 x 1200: at INK_PALE the
+ *  dawn's lanes are at 0.17 to 0.2, as bright as pale ink can be held on; by INK_DARK the darkest of the water (the
+ *  ridge given back, coming out of its shade) is at about 0.2, a little under what the dark inks need (0.21), and
+ *  is lifted the rest. A block goes and comes over INK_FADE of the stretch. */
+const INK_PALE = 0;
+const INK_DARK = 0.22;
+const INK_FADE = 0.02;
+/** the sky toward the afternoon's sun is at half its strength this share of the rail's width either side of its
+ *  column, and at its strongest is this much of what the water gives back */
+const GLOW_REACH = 1.9;
+const GLOW = 0.26;
 /** the holes under the photographs stand this far inside them (a row on its way in is under a translation) */
 const HOLE_IN = 36;
 /** the canvas reaches this share of a window above and below it (a fling outruns a frame) */
@@ -82,7 +105,7 @@ const MARGIN = 0.12;
  *  more than half a screen) and goes over DARK_OUT under the last one's foot */
 const DARK_IN = 820;
 const DARK_OUT = 380;
-/** _night.ts takes the rail's blocks at the ground's foot plus 0.2 of its HEAD_TOP (560 px) */
+/** without an afternoon, the next ground takes the rail's blocks this far past the ground's foot */
 const HANDOVER = 112;
 /** behind words the water's highlights are held down this far round them (CSS px, soft): round the rail's lines,
  *  and round words in the column */
@@ -333,6 +356,29 @@ export interface DawnHead {
   width: number;
   v: number;
 }
+export interface DawnAfternoon {
+  from: number;
+  to: number;
+  railTo: number;
+  stirTo: number;
+}
+/** The afternoon's light on the water (photography/high-places/_night.ts makes it from the evening's record). */
+export interface AfternoonLight {
+  /** the sky's five colours (sRGB 0..255, fifteen numbers: 58, 30, 14, 6 and 0 degrees up) with the sun `geoHigh`
+   *  degrees up or more, and with it `geoLow` up or less; between, mixed by its height */
+  skyHigh: number[];
+  skyLow: number[];
+  geoHigh: number;
+  geoLow: number;
+  /** four places down the page, in order: [page y, the sun's height there (degrees), the column of the window its
+   *  light stands in (CSS px)] */
+  knots: [number, number, number][];
+  /** the sky toward the sun with the sun 38, 25 and 13 degrees up; the sun's own light at 30 and 13 (sRGB 0..255) */
+  aura: number[][];
+  core: number[][];
+  /** the rail's width, CSS px (0: no rail beside the column) */
+  rail: number;
+}
 export interface DawnOptions {
   /** the ground's top and foot, px from the host's top (read with the layout) */
   range: (hostRect: DOMRect) => [number, number];
@@ -348,8 +394,12 @@ export interface DawnOptions {
   head?: () => DawnHead | null;
   /** the stretch under dark photographs, px from the host's top: the water is darker and bluer there */
   dark?: (hostRect: DOMRect) => [number, number] | null;
-  /** the afternoon's sky the ground hands over to at its foot: its colour (sRGB 0..255) at a height in the window */
-  next?: (yWin: number) => number[] | null;
+  /** The afternoon the same water runs on under (read with the layout; px from the host's top): its light arrives
+   *  from `from` to `to`; the rail's blocks are this ground's down to `railTo`; the pointer stirs the water down to
+   *  `stirTo`. Null: the ground ends at February's foot, as a lab page's does. */
+  afternoon?: (hostRect: DOMRect) => DawnAfternoon | null;
+  /** the afternoon's sky and sun, from the room's record (asked every frame: return the same object until it changes) */
+  afternoonLight?: () => AfternoonLight | null;
   /** true while something covers the whole window at this scroll (the stack's stage) */
   occluded?: (scrollY: number) => boolean;
   /** how much of the rail's lines the page shows at this scroll (0 away, 1 whole; default 1): the water is held
@@ -363,6 +413,10 @@ export interface DawnHandle {
   head(): void;
   /** the dawn's minute now (minutes after 06:00) */
   minute(): number;
+  /** put the ground under every other ground the host has been given since (they are prepended as this one is) */
+  under(): void;
+  /** the page y down to which the rail's blocks are this ground's (the next ground takes them there) */
+  railFoot(): number;
   state(): Record<string, unknown>;
   destroy(): void;
 }
@@ -579,6 +633,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   let typeBox: { el: HTMLElement; top: number; bottom: number; left: number; right: number; sticky: boolean }[] = [];
   let marks: [number, number][] = [];
   let darkRange: [number, number] | null = null;
+  let aft: DawnAfternoon | null = null; // the afternoon's places, page px
   let railBox = [0, 0]; // the rail's lines: their right edge and foot in the window (0 0: none)
   const typeData = new Float32Array(8 * 4);
   const rectData = new Float32Array(MAX_RECTS * 4);
@@ -591,6 +646,9 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     const [a, b] = opts.range(hr);
     top = hr.top + y + a;
     foot = hr.top + y + b;
+    const af = opts.afternoon?.(hr) ?? null;
+    const oy = hr.top + y;
+    aft = af && af.to > af.from ? { from: oy + af.from, to: oy + af.to, railTo: oy + af.railTo, stirTo: oy + af.stirTo } : null;
     box.style.top = `${Math.round(a)}px`;
     box.style.height = `${Math.max(0, Math.round(b - a))}px`;
     vw = document.documentElement.clientWidth;
@@ -627,7 +685,14 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
         }
         if (rr - l > 4) { left = clamp(l, r.left, r.right); right = clamp(rr, left, r.right); }
       }
-      return { el, top: sticky ? r.top : r.top + y, bottom: sticky ? r.bottom : r.bottom + y, left, right, sticky };
+      let t = sticky ? r.top : r.top + y, bt = sticky ? r.bottom : r.bottom + y;
+      // (a label under the afternoon carries its open ground above it as padding: its words are its type)
+      if (!sticky && aft && t >= aft.from) {
+        const cs = getComputedStyle(el);
+        t += parseFloat(cs.paddingTop) || 0;
+        bt -= parseFloat(cs.paddingBottom) || 0;
+      }
+      return { el, top: t, bottom: bt, left, right, sticky };
     });
     // (a block hidden to the eye, a few px across, is no type on the ground)
     typeBox = typeBox.filter((b) => b.right - b.left > 4 && b.bottom - b.top > 4);
@@ -636,6 +701,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     marks = (opts.clockMarks?.(hr) ?? []).map(([py, m]) => [hr.top + y + py, m] as [number, number]);
     const dk = opts.dark?.(hr) ?? null;
     darkRange = dk ? [hr.top + y + dk[0], hr.top + y + dk[1]] : null;
+    paintBox();
     setHead();
     resize();
     dirtyDraw = true;
@@ -654,6 +720,20 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     }
   };
 
+  /** The box's own colour: seen where a fling outruns the canvas for a frame, and through a photograph while its
+   *  row is coming in (nothing of the canvas is drawn under a photograph). The lake's slate; from where the
+   *  afternoon's light has arrived, the mean of its water as painted (measured at 2000 x 1200, right of the rail's
+   *  column: under the high sun's sky, then under the low sun's from the last of the rows down). */
+  const paintBox = () => {
+    if (!aft) {
+      box.style.background = '#596773';
+      return;
+    }
+    const low = lightOf ? lightOf.knots[lightOf.knots.length - 1][0] : aft.to + 1200;
+    const at = (py: number) => `${Math.round(py - top)}px`;
+    box.style.background = `linear-gradient(to bottom, #596773 ${at(aft.from)}, #6f8aa6 ${at(aft.from + 0.4 * (aft.to - aft.from))}, #8fc3fd ${at(aft.to)}, #7bb5fc ${at(Math.max(low, aft.to + 1))})`;
+  };
+
   // --- the inks: every block of type on the water has the pale ink; below the ground's foot it is the page's ----------
   const inked = new Map<HTMLElement, string>();
   /** The darker water under February's dark frames, at a place on the page: 0 the dawn's water, 1 its dark. It comes
@@ -662,34 +742,42 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   const darkEdges = (): [number, number, number, number] => {
     if (!darkRange) return [1e9, 1e9 + 1, 1e9 + 2, 1e9 + 3];
     const [a, b] = darkRange;
-    // (it is the dawn's water again before the foot starts to become the afternoon's sky)
-    const end = Math.min(b + 0.9 * DARK_OUT, foot - FOOT_FADE - 30);
+    // (it is the dawn's water again before the afternoon's light starts to arrive)
+    const end = Math.min(b + 0.9 * DARK_OUT, (aft ? aft.from : foot - FOOT_FADE) - 30);
     return [a - 0.75 * DARK_IN, a + 0.25 * DARK_IN, end - DARK_OUT, end];
   };
   const gainAt = (py: number) => {
     const [a0, a1, b0, b1] = darkEdges();
     return smooth(a0, a1, py) * (1 - smooth(b0, b1, py));
   };
-  /** how far the picture has become the afternoon's sky at a place on the page (the shader's own curve) */
-  const footAt = (py: number) => smooth(foot - FOOT_FADE, foot - 2, py);
+  /** how far the afternoon's light has come at a place on the page (the shader's own measure, 0..1 down its
+   *  stretch; here it runs on above and below, so a block's fade can begin above the stretch's top) */
+  // (until the room has handed its light over the water there is the dawn's, and its ink the pale one)
+  const aftAt = (py: number) => (aft && lightU ? (py - aft.from) / (aft.to - aft.from) : -1);
+  /** the page y down to which the rail's blocks are this ground's */
+  const railFoot = () => (aft ? aft.railTo : foot + HANDOVER);
   const inks = (y: number) => {
     const footWin = foot - y; // the foot in the window
+    const railTo = railFoot() - y;
     for (const b of typeBox) {
       const t = b.sticky ? b.top : b.top - y;
       const bt = b.sticky ? b.bottom : b.bottom - y;
       const mid = y + (t + bt) / 2;
-      // (the afternoon's sky, _night.ts, takes a rail block once its foot is HANDOVER px past the ground's foot: until
-      // then it is this ground's, so no block is ever left in the page's own ink between the two. Above the water's
-      // top a block is the page's, or the scene's.)
-      const on = (b.sticky ? bt < footWin + HANDOVER : (t + bt) / 2 < footWin + 40) && mid > top && bt > -200 && t < vh + 200 && (b.sticky || b.top < foot);
-      // the ink for what is painted under it: pale on the water; at the foot, where the picture becomes the
-      // afternoon's sky, dark once that has come far enough under the block's top, and the block away between
-      const k0 = footAt(y + t), k1 = footAt(y + bt);
-      const pale = k0 < FOOT_DARK;
-      const o = pale ? 1 - smooth(FOOT_PALE, FOOT_PALE + 0.05, k1) : smooth(FOOT_DARK, FOOT_DARK + 0.06, k0);
+      // (the next ground takes a rail block once its foot is past `railTo`: until then it is this ground's, so no
+      // block is ever left in the page's own ink between the two. Above the water's top a block is the page's, or
+      // the scene's.)
+      const on = (b.sticky ? bt < railTo : (t + bt) / 2 < footWin + 40) && mid > top && bt > -200 && t < vh + 200 && (b.sticky || b.top < foot);
+      // the ink for what is painted under it: pale on the dawn's water and February's; where the afternoon's light
+      // arrives, dark once it has come far enough under the block's top, and the block away between
+      const k0 = aftAt(y + t), k1 = aftAt(y + bt);
+      const pale = k0 < INK_DARK;
+      const o = pale ? 1 - smooth(INK_PALE - INK_FADE, INK_PALE, k1) : smooth(INK_DARK, INK_DARK + INK_FADE, k0);
       const want = pale ? DAWN_INK_PALE : DAWN_INK;
       const ov = o >= 0.999 ? '' : o.toFixed(3);
       const was = inked.get(b.el);
+      // (a block the turn is near changes ink at once, while it is away: never eased through a grey in between)
+      const turning = on && k1 > -0.1;
+      if (turning !== b.el.hasAttribute('data-water-turn')) b.el.toggleAttribute('data-water-turn', turning);
       if (on) {
         if (was !== want.ink || b.el.style.getPropertyValue('--ink') !== want.ink) {
           inked.set(b.el, want.ink);
@@ -736,8 +824,8 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     if (!sim || still() || e.pointerType === 'touch' || !visible) return null;
     if ((e.target as Element | null)?.closest?.(BLOCK)) return null;
     const py = e.clientY + window.scrollY;
-    // (all the water: from its head down to where it becomes the afternoon's sky)
-    if (py < top + 2 || py > foot - FOOT_FADE * 0.6) return null;
+    // (all the water: from its head down to where the haze rises off it; without an afternoon, to its foot)
+    if (py < top + 2 || py > (aft ? aft.stirTo : foot - FOOT_FADE * 0.6)) return null;
     return [e.clientX, py / FORE];
   };
   const onMove = (e: PointerEvent) => {
@@ -779,6 +867,31 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   const sunVec = (alt: number, az: number): RGB => {
     const a = (alt * Math.PI) / 180, z = (az * Math.PI) / 180;
     return [Math.sin(z) * Math.cos(a), Math.sin(a), Math.cos(z) * Math.cos(a)];
+  };
+
+  // the afternoon's light as the shader takes it (linear), made again only when the room hands over another
+  let lightOf: AfternoonLight | null = null;
+  let lightU: { ky: Float32Array; kalt: Float32Array; kx: Float32Array; hi: Float32Array; lo: Float32Array; geo: [number, number]; aura: Float32Array; core: Float32Array; reach: number } | null = null;
+  const light = () => {
+    const l = opts.afternoonLight?.() ?? null;
+    if (l === lightOf) return lightU;
+    lightOf = l;
+    paintBox();
+    if (!l || l.knots.length < 4) return (lightU = null);
+    const lin = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+    const f = (rows: number[][]) => new Float32Array(rows.flat().map(lin));
+    lightU = {
+      ky: new Float32Array(l.knots.map((k) => k[0])),
+      kalt: new Float32Array(l.knots.map((k) => k[1])),
+      kx: new Float32Array(l.knots.map((k) => k[2])),
+      hi: f([l.skyHigh]),
+      lo: f([l.skyLow]),
+      geo: [l.geoHigh, l.geoLow],
+      aura: f(l.aura),
+      core: f(l.core),
+      reach: Math.max(120, GLOW_REACH * (l.rail || 0.3 * vw)),
+    };
+    return lightU;
   };
 
   const draw = (y: number) => {
@@ -828,7 +941,6 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     const ctop = top + pan;
     gl.uniform1f(u('uCanvasTop'), ctop);
     gl.uniform1f(u('uScroll'), y);
-    gl.uniform1f(u('uWinH'), vh);
     const de = darkEdges();
     gl.uniform4f(u('uDark'), de[0], de[1], de[2], de[3]);
     // Where the ripple runs on the water's plane (x right, y toward the eye): down the record's wind, which blows
@@ -857,17 +969,21 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     }
     gl.uniform4fv(u('uType[0]'), typeData);
     gl.uniform1i(u('uTypeN'), nt);
-    // the afternoon's sky the foot hands over to, down the window (sRGB)
-    const nextOk = !!opts.next && foot - y < vh + 50;
-    const nd = new Float32Array(8 * 3);
-    if (nextOk) for (let i = 0; i < 8; i++) {
-      const c = opts.next!((i / 7) * vh);
-      if (!c) { nd.fill(0); break; }
-      nd.set([c[0] / 255, c[1] / 255, c[2] / 255], i * 3);
-    }
-    gl.uniform3fv(u('uNext[0]'), nd);
-    gl.uniform1f(u('uNextOn'), nextOk && nd[0] + nd[1] + nd[2] > 0 ? 1 : 0);
-    gl.uniform2f(u('uFoot'), foot, FOOT_FADE);
+    // the afternoon: where its light arrives, and that light (the room's record)
+    const al = aft ? light() : null;
+    gl.uniform4f(u('uAft'), aft ? aft.from : 0, aft ? aft.to : 1, al ? 1 : 0, 0);
+    gl.uniform2f(u('uAftInk'), INK_PALE, INK_DARK);
+    if (al) {
+      gl.uniform4fv(u('uAftKy'), al.ky);
+      gl.uniform4fv(u('uAftKalt'), al.kalt);
+      gl.uniform4fv(u('uAftKx'), al.kx);
+      gl.uniform3fv(u('uAftSkyHi[0]'), al.hi);
+      gl.uniform3fv(u('uAftSkyLo[0]'), al.lo);
+      gl.uniform2f(u('uAftGeo'), al.geo[0], al.geo[1]);
+      gl.uniform3fv(u('uAftAura[0]'), al.aura);
+      gl.uniform3fv(u('uAftCore[0]'), al.core);
+      gl.uniform2f(u('uAftGlow'), al.reach, GLOW);
+    } else gl.uniform2f(u('uAftGlow'), 1, 0);
     // the photographs on screen, in the window (the nearest the window's middle first)
     let n = 0;
     const list = rects.filter((r) => r[3] > ctop && r[1] < ctop + CH);
@@ -900,6 +1016,13 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     const covered = opts.occluded?.(y) ?? false;
     visible = onScreen && !covered;
     gainNow = gainAt(y + vh * 0.5);
+    // (the afternoon's light is the room's to hand over: it is taken before the inks are given, which follow it,
+    // and a still ground is drawn again when it changes)
+    if (aft) {
+      const was = lightU;
+      light();
+      if (lightU !== was) dirtyDraw = true;
+    }
     inks(y);
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
     last = now;
@@ -982,7 +1105,11 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     measure,
     head: setHead,
     minute: () => minute,
-    state: () => ({ minute, clock: clockText(minute), top, foot, vw, vh, f, tier, visible, still: still(), canvas: [canvas.width, canvas.height], rects: rects.length, simActive: sim?.active ?? false, clockS, bakeMs, skyline: SKYLINE_DEG, gain: gainNow, railBox, head: headOn ? [...headBox, headKey] : null, headMs, holes: rects.filter((r) => r[3] - window.scrollY > 0 && r[1] - window.scrollY < vh).map((r) => [Math.round(r[0]), Math.round(r[1] - window.scrollY), Math.round(r[2]), Math.round(r[3] - window.scrollY)]), types: typeBox.filter((b) => !b.sticky && b.bottom - window.scrollY > -110 && b.top - window.scrollY < vh + 110).map((b) => [b.el.className, Math.round(b.left), Math.round(b.top - window.scrollY), Math.round(b.right), Math.round(b.bottom - window.scrollY)]) }),
+    under: () => {
+      if (host.firstElementChild !== box) host.prepend(box);
+    },
+    railFoot,
+    state: () => ({ minute, clock: clockText(minute), afternoon: aft, top, foot, vw, vh, f, tier, visible, still: still(), canvas: [canvas.width, canvas.height], rects: rects.length, simActive: sim?.active ?? false, clockS, bakeMs, skyline: SKYLINE_DEG, gain: gainNow, railBox, head: headOn ? [...headBox, headKey] : null, headMs, holes: rects.filter((r) => r[3] - window.scrollY > 0 && r[1] - window.scrollY < vh).map((r) => [Math.round(r[0]), Math.round(r[1] - window.scrollY), Math.round(r[2]), Math.round(r[3] - window.scrollY)]), types: typeBox.filter((b) => !b.sticky && b.bottom - window.scrollY > -110 && b.top - window.scrollY < vh + 110).map((b) => [b.el.className, Math.round(b.left), Math.round(b.top - window.scrollY), Math.round(b.right), Math.round(b.bottom - window.scrollY)]) }),
     destroy() {
       dead = true;
       window.removeEventListener('pointermove', onMove);

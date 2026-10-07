@@ -1,11 +1,18 @@
-// The last third of the room, set into the page (#hallstatt-evening, #climb, #colophon): the afternoon of 27 April
-// 2025 on a sky that follows the sun, the dusk and the climb (lab/_high-places-climb.ts, in _Night.astro), and the
-// night that stays behind the Milky Way photograph, the story and the colophon.
+// The last third of the room, set into the page (#hallstatt-evening, #sunset, #climb, #colophon): the record of the
+// afternoon of 27 April 2025 and the sky that follows its sun, the dusk and the climb (lab/_high-places-climb.ts,
+// in _Night.astro), and the night that stays behind the Milky Way photograph, the story and the colophon.
 //
-// 1. THE AFTERNOON'S SKY, a ground the whole width of the room (the rail's column and the photo column alike) from
-//    the top of #hallstatt-evening to the top of the dusk's stage. One pane, a window high, that holds at the top of
-//    the window while the section passes (position: sticky; nothing reads the scroll to move it); its picture is a
-//    function of the scroll alone, so the same place on the page shows the same sky from above and from below.
+// 1. THE AFTERNOON'S SKY, a ground the whole width of the room (the rail's column and the photo column alike) under
+//    #sunset, to the top of the dusk's stage. One pane, a window high, that holds at the top of the window while
+//    the section passes (position: sticky; nothing reads the scroll to move it); its picture is a function of the
+//    scroll alone, so the same place on the page shows the same sky from above and from below.
+//    Until October 7, 2026 the pane began at the top of #hallstatt-evening and was the afternoon's ground too. The
+//    afternoon stands on the lake's water now (Jack's ruling that day; lab/_high-places-dawn.ts, mounted by
+//    _lake.ts): the pane begins a window above #sunset, under Meteora's pale field, so it is holding in the window
+//    when that field goes out over it, as before. What the afternoon keeps of this module is the record: its sky's
+//    measured blues and the sun's height at each row's time are handed to the water (afternoon(), on window.__night),
+//    and the rail's inks there are the water's. Where the lake is not mounted (no WebGL2) the pane begins under
+//    February's foot as it did, and is the afternoon's ground.
 //    REAL
 //    - each frame's instant (the content set's, on the offset Jack confirmed) and where the sun stood then over the
 //      lake: its altitude and bearing a row a minute (Astronomy Engine; records/generated/high-places/evening.json,
@@ -93,10 +100,14 @@ const HELD_TOP = 30;
  *  has the window, and go before its foot. */
 const SECTION_IN_CLIMB = true;
 const SECTION_IN = 0.18;
-/** the sky begins this far above the foot of the lake's water, px (under water that is whole), and the lake's dark
- *  goes out of it over HEAD_TOP px */
+/** the afternoon's time begins this far above the foot of February, px; without the lake's water under the
+ *  afternoon the sky begins there too, and takes the rail's lines 0.2 of HEAD_TOP further down */
 const SKY_UNDER = 220;
 const HEAD_TOP = 560;
+/** the heights of the sun at which the sky toward it and its own light are handed to the water (degrees) */
+const AURA_AT = [38, 25, 13];
+const CORE_AT = [30, 13];
+const AURA_WARM = 0.3;
 /** the sun's height given to #sunset's warm February frames, and where it stands as the alpenglow photograph leaves */
 const WARM_GEO = 7;
 const PINK_GEO = 0.3;
@@ -268,11 +279,8 @@ function start(hosts: LayerHosts) {
   pane.className = 'hp-sky__pane';
   const head = document.createElement('div');
   head.className = 'hp-sky__head';
-  // (the lake's dark going out at the sky's top, as Meteora's pale does at the top of #sunset)
-  const headTop = document.createElement('div');
-  headTop.className = 'hp-sky__head';
-  sky.append(pane, headTop, head);
-  // under every other ground of the room (the water's foot and Meteora's field lie over it)
+  sky.append(pane, head);
+  // under the room's other grounds (Meteora's field lies over its head)
   room.prepend(sky);
   // (over the top of the band where it is the lab's still: see read())
   const lip = document.createElement('div');
@@ -341,8 +349,15 @@ function start(hosts: LayerHosts) {
   let vw = 1;
   let paneH = 1;
   let railW = 0;
-  let top = 0; // page y of the sky's top (the section's)
-  let inkTop = 0; // where the rail's lines become this part's (the lake's dark has mostly gone out of the sky)
+  let top = 0; // page y where the afternoon's time begins (under February's foot)
+  let skyTop = 0; // page y of the sky's top: a window above #sunset; without the lake's water, `top`
+  let inkTop = 0; // where the rail's lines become this part's, without the lake's water under the afternoon
+  /** the lake's water, where it runs on under the afternoon (lab/_high-places-dawn.ts; _lake.ts mounts it first) */
+  const lake = () => (window as unknown as { __dawn?: { railFoot?: () => number } }).__dawn ?? null;
+  let onWater = false;
+  /** the afternoon's light, for that water (lab/_high-places-dawn.ts, AfternoonLight): the same object until it changes */
+  let aftLight: { skyHigh: number[]; skyLow: number[]; geoHigh: number; geoLow: number; knots: [number, number, number][]; aura: number[][]; core: number[][]; rail: number } | null = null;
+  let aftKey = '';
   let bandTop = 0; // and of the stage's
   let ownH = 1; // the band's own stretch
   let duskH = 0;
@@ -431,6 +446,9 @@ function start(hosts: LayerHosts) {
     top = feb ? Math.min(er.top, feb.getBoundingClientRect().bottom - SKY_UNDER) + y : er.top + y;
     const sunTop = sun.getBoundingClientRect().top + y;
     inkTop = feb ? top + SKY_UNDER + 0.2 * HEAD_TOP : top;
+    onWater = sun !== eve && typeof lake()?.railFoot === 'function';
+    // (a window above #sunset, under Meteora's field: the pane is holding in the window when the field goes out)
+    skyTop = onWater ? sunTop - vh : top;
     bandTop = br.top + y;
     ownH = br.height - climb.state().rest;
     duskH = duskEl ? duskEl.getBoundingClientRect().height : 0;
@@ -442,17 +460,14 @@ function start(hosts: LayerHosts) {
     // the band runs on to the foot of the room, the stage held through it
     // (to the px above its foot: a px short would leave a line of the page's own colour under the night)
     climb.setRest(Math.max(0, Math.ceil(rr.bottom + y - (bandTop + ownH))));
-    // the sky: from the section's top (a px over Meteora's foot, in its own colour) to the stage's
-    put(sky, 'top', 'top', `${Math.round(top - rr.top - y) - 1}px`);
-    put(sky, 'height', 'height', `${Math.round(bandTop - top) + 1}px`);
+    // the sky: from its top to the stage's
+    put(sky, 'top', 'top', `${Math.round(skyTop - rr.top - y) - 1}px`);
+    put(sky, 'height', 'height', `${Math.round(bandTop - skyTop) + 1}px`);
     paneH = pane.offsetHeight || vh;
     const pale = paleField();
     const stops = [0, 0.1, 0.24, 0.4, 0.55, 0.7, 0.85, 1].map((s) => `${css(pale, 1 - smooth((s - 0.08) / 0.92))} ${(s * 100).toFixed(0)}%`);
     put(head, 'head-bg', 'background', `linear-gradient(to bottom, ${stops.join(', ')})`);
-    put(head, 'head-top', 'top', `${Math.round(sunTop - top)}px`);
-    put(headTop, 'headtop-h', 'height', `${HEAD_TOP}px`);
-    // (the dawn over the lake becomes this sky itself at its foot, height for height: nothing is laid between them)
-    put(headTop, 'headtop-bg', 'background', 'none');
+    put(head, 'head-top', 'top', `${Math.round(sunTop - skyTop)}px`);
     // the rows and their times
     const rows: [number, number][] = [];
     let heldMs = FIRST_MS; // the last of the afternoon's rows: the time stands there while Meteora passes
@@ -484,6 +499,28 @@ function start(hosts: LayerHosts) {
     keys = [[top + vh / 2, FIRST_MS], ...rows.filter((r) => r[0] > top + vh / 2 && r[0] < enterY), [enterY, msAtGeo(DUSK.startGeo)]];
     for (let i = 1; i < keys.length; i++) keys[i][1] = Math.max(keys[i][1], keys[i - 1][1]);
     if (keys.length > 1 && lastRowY >= enterY) lastRowY = keys[keys.length - 2][0];
+    // The afternoon's light, for the lake's water: the sky at its two measured hours, and at four places down the
+    // page (the afternoon's own time keys: the row standing there) the sun's apparent height and the column its
+    // light stands in (the rail's, drifting right with its bearing, as the pane's sun did).
+    {
+      const ak = keys.filter((k, i) => (sun !== eve ? k[0] < sunTop : i < keys.length - 1));
+      const n = ak.length;
+      const pick = n <= 4 ? [...ak] : [ak[0], ak[Math.round((n - 1) / 3)], ak[Math.round((2 * (n - 1)) / 3)], ak[n - 1]];
+      while (pick.length && pick.length < 4) pick.push([pick[pick.length - 1][0] + 1, pick[pick.length - 1][1]]);
+      const knots = pick.map(([py, ms]): [number, number, number] => {
+        const s = sunAt(ms);
+        const u = clamp01((s.az - AZ0) / (AZ1 - AZ0));
+        return [Math.round(py), Math.round(s.app * 100) / 100, Math.round(stuck && railW > 0 ? railW * (0.3 + 0.5 * u) : vw * (0.2 + 0.36 * u))];
+      });
+      const key = JSON.stringify([knots, stuck ? railW : 0]);
+      if (key !== aftKey) {
+        aftKey = key;
+        // (the sky toward the sun as the water gives it back: the pale measured in DSC_7251, with a part of the
+        // warmth the pane's aureole was drawn with as the sun lowers; whole, that warmth greys the water's blue)
+        const aura = AURA_AT.map((a) => mix(TOWARD_SUN, along(AURA, a), AURA_WARM));
+        aftLight = knots.length === 4 ? { skyHigh: SKY_B.sky, skyLow: SKY_C.sky, geoHigh: SKY_B.geo, geoLow: SKY_C.geo, knots, aura, core: CORE_AT.map((a) => along(CORE, a)), rail: stuck ? railW : 0 } : null;
+      }
+    }
     readCont();
     // (the still's top edge: the sky's last colour laid a little way down over it, so no line is seen)
     if (stillBand) {
@@ -516,7 +553,8 @@ function start(hosts: LayerHosts) {
     }
     // (a narrow page shows each photograph's caption under it: the last ones stand where the sky goes dark)
     if (!stuck) {
-      for (const el of [...eve.querySelectorAll<HTMLElement>('.photo__caption'), ...(sun === eve ? [] : sun.querySelectorAll<HTMLElement>('.photo__caption'))]) {
+      // (the afternoon's own are the water's, where it runs on under them)
+      for (const el of [...(onWater ? [] : eve.querySelectorAll<HTMLElement>('.photo__caption')), ...(sun === eve ? [] : sun.querySelectorAll<HTMLElement>('.photo__caption'))]) {
         const r = el.getBoundingClientRect();
         if (r.height < 4 || r.width < 4) continue;
         const old = was.get(el);
@@ -545,7 +583,7 @@ function start(hosts: LayerHosts) {
   }
   let now: Sky = { geo: 40, app: 40, az: AZ0, k: 0, sky: SKY_B.sky };
   /** the pane's top in the window at a scroll (it holds at 0 while the section passes) */
-  const paneTop = (y: number) => (y < top ? top - y : y > bandTop - paneH ? bandTop - paneH - y : 0);
+  const paneTop = (y: number) => (y < skyTop ? skyTop - y : y > bandTop - paneH ? bandTop - paneH - y : 0);
   const skyAtScroll = (y: number): Sky => {
     if (pinnedMs !== null) {
       const s = sunAt(pinnedMs);
@@ -673,14 +711,15 @@ function start(hosts: LayerHosts) {
     const sc = y - bandTop; // the scroll into the band
     // (the section and the lines beside it through the climb, if kept: in once the climb has the window, out before its foot)
     const inClimb = keepSection ? smooth((sc - duskH) / (SECTION_IN * vh)) * (1 - smooth((sc - (ownH - vh - SECTION_IN * vh)) / (SECTION_IN * vh))) : 0;
+    const from = onWater ? (lake()?.railFoot?.() ?? inkTop) : inkTop;
     for (const b of blocks) {
       // (a caption moves with the page: where it stands in the window now)
       const paged = b.kind === 'caption';
       const y0 = paged ? b.y0 - y : b.y0;
       const y1 = paged ? b.y1 - y : b.y1;
       if (paged && (y1 < -40 || y0 > vh + 40)) continue;
-      // not over this part yet: the page's
-      if (!paged && y + y1 <= inkTop) {
+      // not over this part yet: the page's, or the water's (which hands them over where the haze has taken them)
+      if (!paged && y + y1 <= from) {
         release(b);
         continue;
       }
@@ -761,11 +800,12 @@ function start(hosts: LayerHosts) {
   let climbing = false;
   const apply = (y: number, t: number) => {
     if (dirty) read();
-    // the sky, while any of it is in the window
+    // the sky, while any of it is in the window (its time runs from the afternoon's top: the rail's inks follow it
+    // through Meteora, where the pane is still under the pale field)
     if (y + vh > top - 4 && y < bandTop + 4) {
       if (!cont || !contKey) readCont();
       now = skyAtScroll(y);
-      paint(now);
+      if (y + vh > skyTop - 4) paint(now);
     }
     rail(y, now);
     // the climb's height, to the rail's section
@@ -811,7 +851,9 @@ function start(hosts: LayerHosts) {
   };
   (window as unknown as { __night: Record<string, unknown> }).__night = {
     climb,
-    state: () => ({ top, bandTop, ownH, duskH, vh, vw, paneH, railW, keys: keys.map((k) => [Math.round(k[0]), new Date(k[1] + record.utc_offset_hours * 3600000).toISOString().slice(11, 19)]), enterY, lastRowY, sky: now, climbing, fed, hook: !!hook, blocks: blocks.map((b) => ({ kind: b.kind, y0: Math.round(b.y0), y1: Math.round(b.y1), ink: b.ink, muted: b.muted, o: b.o })) }),
+    /** the afternoon's light, for the lake's water (lab/_high-places-dawn.ts) */
+    afternoon: () => aftLight,
+    state: () => ({ top, skyTop, onWater, bandTop, ownH, duskH, vh, vw, paneH, railW, keys: keys.map((k) => [Math.round(k[0]), new Date(k[1] + record.utc_offset_hours * 3600000).toISOString().slice(11, 19)]), enterY, lastRowY, sky: now, climbing, fed, hook: !!hook, blocks: blocks.map((b) => ({ kind: b.kind, y0: Math.round(b.y0), y1: Math.round(b.y1), ink: b.ink, muted: b.muted, o: b.o })) }),
     /** the sky's colour and luminance at a place in the window, as worked out (for the checks) */
     at: (x: number, yWin: number) => {
       const c = colourAt(now, x / vw, (yWin - paneTop(window.scrollY)) / paneH);

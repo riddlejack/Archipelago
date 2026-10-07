@@ -1,11 +1,14 @@
 ---
-// The afternoon's own title (the `evening-passage` slot, at the head of #hallstatt-evening): open ground in which
-// Meteora's pale field turns into the sky over Hallstatt on the afternoon of 27 April 2025 (_night.ts lays that sky
-// behind the rows, the rail's column included), and in it what the ground is and the record behind it. The size of
-// the water's own announcement (_WaterCall.astro): this is a ground, not a scene. No box and nothing behind it; its
-// ink is the afternoon's dark (the section's, set in _Night.astro's styles).
+// The afternoon's own title (the `evening-passage` slot, at the head of #hallstatt-evening): open water under
+// February's last row, in which the lake goes from February's slate to the blue of the afternoon of 27 April 2025
+// (the same water, lab/_high-places-dawn.ts, mounted by _lake.ts: the light of that afternoon arrives on it over
+// this stretch), and in it what the ground is and the record behind it. The size of the water's own announcement
+// (_WaterCall.astro): this is a ground, not a scene. No box and nothing behind it; its ink is the afternoon's dark,
+// given by the water as every block of type on it is (the section's own, set in _Night.astro's styles, is the same
+// ink): it stands where the water has come far enough for that ink to hold.
 //
-// The words are drafts for Jack: the lines and the mark are shown in a local build only (the name stays).
+// The words are drafts for Jack (reworded October 7, 2026, when the afternoon went from a painted sky to the lake's
+// water): the lines and the mark are shown in a local build only (the name stays).
 //
 // Flung past before it has been on screen HOLD_MS (_night.ts), it is held at the top of the column on a clean card of
 // the sky's own pale for the rest of that time, as the water's title is; in its own place there is no card.
@@ -23,10 +26,10 @@ const local = buildMode(process.env.PUBLISH) === 'local';
       local && (
         <>
           <p class="hp-eve__line">
-            The ground here is the sky over the lake on 27 April 2025, drawn in code. The sun stands in it at its real height for the
-            time of each row of photographs, and sets as you go down.
+            The water here gives back the sky over the lake on 27 April 2025, drawn in code. Its blues are measured from the skies
+            in my own frames of that afternoon.
           </p>
-          <p class="hp-eve__line">Its blues are measured from the skies in my own frames of that afternoon.</p>
+          <p class="hp-eve__line">The sun's light on it follows the sun's real height at the time of each row of photographs.</p>
         </>
       )
     }
@@ -34,7 +37,14 @@ const local = buildMode(process.env.PUBLISH) === 'local';
 </div>
 
 <style is:global>
-  /* open sky with the ground's own title in it: no box, no halo */
+  /* The rail where the afternoon's light arrives on the water (lab/_high-places-dawn.ts marks each block the turn of
+     ink is near with data-water-turn): a block changes ink while it is away, at once, never eased through a grey
+     that holds on neither water (_HighPlaces.astro eases the rail's muted lines elsewhere). */
+  .room[data-room='high-places'] .rail :is(.hp-rail__places, .rail__now)[data-water-turn],
+  .room[data-room='high-places'] .rail [data-water-turn] :is(.hp-rail__dates, p) {
+    transition: none;
+  }
+  /* open water with the ground's own title in it: no box, no halo */
   .room[data-room='high-places'] .hp-eve {
     box-sizing: border-box;
     padding: 9vh 24px 21vh;
