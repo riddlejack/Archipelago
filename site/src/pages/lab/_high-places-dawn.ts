@@ -29,7 +29,7 @@
 // every block of `type` standing on the ground is given the dark ink (data-water-ink="dark", --ink, --ink-muted),
 // and let go below the ground's foot.
 //
-// Still (reduced motion, below 960 px, the governor's last tier, no WebGL2): one frame at the sun's rising, redrawn
+// Still (reduced motion, below 960 px, the governor's last tier, no WebGL2): one frame at 07:30 (T_STILL), redrawn
 // only when the window changes. Nothing is drawn while the ground is off screen, hidden or covered (`occluded`).
 //
 // Debug: ?dawn=HH:MM pins the time; ?dawnrate=<n> runs the clock n times as fast; ?tier=0..4; ?dawnperf collects
@@ -53,6 +53,9 @@ const EYE_M = record.view.eye_m;
 const T_TOP = 40;
 const T_FOOT = 106;
 const T_MAX = 112;
+/** the still frame (reduced motion, phones, the governor's last tier): the rays over the ridge, a few minutes before
+ *  the sun clears it */
+const T_STILL = 90;
 /** on its own: a minute of the morning every AUTO_S seconds; hurried by the page at most CATCH minutes a second */
 const AUTO_S = 6;
 const CATCH = 2.5;
@@ -566,7 +569,8 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     const st = still();
     // the clock: on its own, hurried toward the page's minute, never back
     if (pinned !== null) minute = pinned;
-    else if (st) minute = Math.max(minute, Math.min(T_FOOT, target(y)));
+    // (a ground that was moving and has dropped to the still tier keeps its minute: nothing runs back)
+    else if (st) minute = reduce.matches || !wide.matches ? T_STILL : minute;
     else {
       const tg = target(y);
       minute += (dt * rate) / AUTO_S;
