@@ -1,5 +1,7 @@
-// The Wyoming page's own script (_Wyoming.astro): the living ground of the day part (_ground-field.ts), the caterpillar's
-// strip in its slot, and the rail's sun path. Nothing here is driven by the scroll.
+// The Wyoming page's own script (_Wyoming.astro): the living ground of the opener and of the water (_ground-field.ts),
+// the world under the ride (_world.ts: the sky and the Tetons fixed in the window, the ground plane fixed to the page),
+// the caterpillar's strip in its slot, and the rail's sun path. The scroll moves the world's ground with the page and
+// nothing else.
 //
 // The sun path (lab/_wyoming-day.ts, the first version's rail drawing) is shown at the hour of the photograph the rail's
 // caption names, and changes only when that photograph changes (and has stayed named for a moment, so a fling past a
@@ -7,8 +9,7 @@
 // Debug: ?day=0 leaves the sun path out; ?cat=0 leaves the caterpillar out (and the caterpillar's own, see its module).
 import { createCaterpillar } from '../../lab/_wyoming-caterpillar';
 import { mountGroundField } from './_ground-field';
-import { mountSage, VISTA_PHOTO, type SageHour } from './_sage';
-import { mountBrush } from './_brush';
+import { mountWorld, type WorldHour } from './_world';
 
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
 const SETTLE_MS = 450;
@@ -16,18 +17,12 @@ const SETTLE_MS = 450;
 export function mountWyoming(): void {
   const q = new URLSearchParams(location.search);
   mountGroundField('wyoming');
-  const roomEl = document.querySelector<HTMLElement>('.room[data-room="wyoming"]');
-  // the passage into the sage flat (_sage.ts) under the drawn range, and the sage under the ride's rows (_brush.ts),
-  // after the field so they lie over it
-  const vistaSlot = document.querySelector<HTMLElement>('[data-slot="vista"]');
-  if (roomEl && vistaSlot) {
-    const hours = JSON.parse(document.querySelector('[data-wy-hours]')?.textContent ?? '{}') as Record<string, SageHour>;
-    const times = JSON.parse(document.querySelector('[data-wy-times]')?.textContent ?? '{}') as Record<string, number>;
-    requestAnimationFrame(() => {
-      mountSage({ room: roomEl, slot: vistaSlot, instant: times[VISTA_PHOTO] ?? Object.values(times)[0], fadeColor: getComputedStyle(document.body).backgroundColor });
-      mountBrush({ room: roomEl, hours, times, fromSel: '[data-slot="vista"]', toSel: 'section#water' });
-    });
-  }
+  // the world, in the room's fixed host, under the field (which leaves it the page from the pen strip's foot to #water).
+  // (_sage.ts and _brush.ts, the October 6 passage and plate it replaces, stay in the tree, unreferenced.)
+  mountWorld({
+    hours: JSON.parse(document.querySelector('[data-wy-hours]')?.textContent ?? '{}') as Record<string, WorldHour>,
+    times: JSON.parse(document.querySelector('[data-wy-times]')?.textContent ?? '{}') as Record<string, number>,
+  });
 
   const cat = document.querySelector<HTMLElement>('[data-slot="caterpillar"]');
   if (cat && q.get('cat') !== '0') createCaterpillar(cat, { title: false });

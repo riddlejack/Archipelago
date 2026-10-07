@@ -10,7 +10,8 @@
 //   cast         in #water, directly above the fishing row
 //   caterpillar  directly above the caterpillar photograph (holds the first version's caterpillar strip, the toy)
 //   sparks       in #fire under its first row, on the dusk ground: the fire ring, drawn (lab/_wyoming-fire.ts)
-//   vista        under the range: the passage into the sage flat (_sage.ts), an empty block the view is held in
+//   open         under the range: an empty opening of the page, 95vh, where the world (_world.ts) stands with nothing
+//                in front of it before the ride's first row
 // (The horse's cell, _Horse.astro, the cut-out on black with its frame behind a toggle, is out of the page since
 // October 5, evening: the two photographs are a row in #ride. The component and its modules stay in the tree.)
 import { visitDates, type RoomConfig, type RoomDusk, type RoomItem, type RoomSection } from '../../../components/room/room';
@@ -103,7 +104,7 @@ export const SLOTS = {
   cast: 'cast',
   caterpillar: 'caterpillar',
   sparks: 'sparks',
-  vista: 'vista',
+  open: 'open',
 } as const;
 
 /**
@@ -120,7 +121,7 @@ const slot = (name: string): RoomItem => ({ kind: 'slot', name });
 const OPENING: RoomItem[] = [
   full('DSC_8633'),
   slot(SLOTS.range),
-  slot(SLOTS.vista), // the passage into the sage flat (_sage.ts), before the ride's first row
+  slot(SLOTS.open), // the opening: the world (_world.ts) with nothing in front of it, before the ride's first row
 ];
 
 // The order Jack asked for on his first look (October 5, evening): "Pointing the way" full width, the grove larger

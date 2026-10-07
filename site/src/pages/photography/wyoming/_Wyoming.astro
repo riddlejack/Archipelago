@@ -2,8 +2,8 @@
 // The Wyoming room page (index.astro renders it), second start, October 5, 2026: the opener, then the forty
 // photographs in rows on a quiet ground, in three parts (#ride, #water, #fire), the day ending slowly into the evening's
 // dusk between #water and #fire. Rows, parts, grounds and slots are declared in _room.ts; the rail's lines are
-// _Rail.astro; the page's script is _page.ts (the water's tint, the caterpillar, the rail's sun path). Nothing generated covers or
-// stands behind a photograph. The first version is in _first/ (/lab/wyoming-first/).
+// _Rail.astro; the page's script is _page.ts (the world under the ride, the water's tint, the caterpillar, the rail's
+// sun path). Nothing generated covers a photograph. The first version is in _first/ (/lab/wyoming-first/).
 //
 // The opener stands alone on the first screen, as Abisko's does (Jack, October 5: the mountain is drawn only after the scroll leaves the first screen): its photograph's block is a full screen tall, so the
 // range drawn in pen (the range slot) comes only as the visitor scrolls, and starts drawing as it comes on screen.
@@ -37,7 +37,7 @@ const times = Object.fromEntries(
     return [p.id, t];
   }),
 );
-// each photograph's hour in the wind record (local time, ERA5 at the ranch gate), for the sage flat's wind (_sage.ts)
+// each photograph's hour in the wind record (local time, ERA5 at the ranch gate), for the world's wind (_world.ts)
 const hours = Object.fromEntries(
   Object.entries(times).flatMap(([id, ms]) => {
     const local = new Date(ms - 6 * 3600e3).toISOString().slice(0, 16);
@@ -60,7 +60,7 @@ const hours = Object.fromEntries(
       <div slot={SLOTS.range} class="wy-slot wy-range" data-slot={SLOTS.range}>
         <WyomingRangePen id="range-pen" caption={RANGE_LINE} />
       </div>
-      <div slot={SLOTS.vista} class="wy-slot wy-vista-slot" data-slot={SLOTS.vista} aria-hidden="true"></div>
+      <div slot={SLOTS.open} class="wy-slot wy-open-slot" data-slot={SLOTS.open} aria-hidden="true"></div>
       <div slot={SLOTS.cast} class="wy-slot wy-cast" data-slot={SLOTS.cast}>
         <WyomingCast id="cast-scene" />
       </div>
@@ -125,17 +125,17 @@ const hours = Object.fromEntries(
     margin-top: 12px;
   }
   /* an empty slot takes no room, and no gutter after it */
-  /* the passage into the sage flat: an empty block of the page the view (_sage.ts) is held in */
-  .room[data-room='wyoming'] .wy-vista-slot {
+  /* the opening: an empty block of the page where the world (_world.ts) stands with nothing in front of it */
+  .room[data-room='wyoming'] .wy-open-slot {
     display: block;
-    height: 165vh;
+    height: 95vh;
   }
   @media (max-width: 959px) {
-    .room[data-room='wyoming'] .wy-vista-slot {
-      height: 70vh;
+    .room[data-room='wyoming'] .wy-open-slot {
+      height: 55vh;
     }
   }
-  .room[data-room='wyoming'] .wy-slot:not(.wy-catstrip):not(.wy-vista-slot):empty {
+  .room[data-room='wyoming'] .wy-slot:not(.wy-catstrip):not(.wy-open-slot):empty {
     display: none;
   }
   /* The rail's inks are computed from the ground every frame through the dusk (ground.ts inksOn) and switch once:
@@ -187,14 +187,14 @@ const hours = Object.fromEntries(
   .room[data-room='wyoming'] .wy-range .pen__caption {
     max-width: none;
   }
-  /* Over the sage flat (_sage.ts sets data-sage while it is under the rail) the rail's secondary words and the caption's
-     title take deeper inks, so they keep 4.5:1 on the flat's earth and the brush thinned under them. */
-  .room[data-room='wyoming']:is([data-sage='on'], [data-brush='on']) .rail {
+  /* Over the world (_world.ts sets data-world while it, and not the mist, is under the rail) the rail's secondary words
+     and the caption's title take deeper inks, so they keep 4.5:1 on the sky and the ground under them. */
+  .room[data-room='wyoming'][data-world='on'] .rail {
     --ink-muted: oklch(0.33 0.026 100);
     --accent: oklch(0.36 0.07 104);
   }
   /* (and the sun path's small words, drawn a little under the ink elsewhere, at the full ink) */
-  .room[data-room='wyoming']:is([data-sage='on'], [data-brush='on']) .wy-rail__day {
+  .room[data-room='wyoming'][data-world='on'] .wy-rail__day {
     --wy-up: 1;
   }
   /* The caterpillar's strip, on the column's edges under the caterpillar photograph (the module gives it its height). */

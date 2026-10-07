@@ -18,6 +18,9 @@
 //   Sampled every STEP px, drawn as gradients interpolated in OKLab in CHUNK px pieces with the same colour at each
 //   join, and a faint noise tile against banding. Measured on layout changes only, never on scroll; it scrolls with
 //   the page.
+// - The world (_world.ts, October 7) stands under the page from the pen strip's foot to the top of #water: the field
+//   leaves it that stretch, easing to nothing over END_RAMP above it and coming back over END_RAMP below it (the
+//   world's mist is whole, and the room's plain ground's colour, at both of those edges).
 // - The hand-over to the evening (_room.ts DUSK, ground.ts Dusk): the field is whole while the ground is day, and it
 //   goes in the first FIELD_OUT of the dusk's stretch, while the ground's darkening is still easing in, so the tints
 //   drain as the light starts to go, one change and not two; past that the ground alone carries the dusk. Its
@@ -87,6 +90,7 @@ export function mountGroundField(roomId: string): void {
   const q = new URLSearchParams(location.search).get('field') ?? '';
   if (q === 'off') return;
   const strong = q === 'strong';
+  const worldOn = new URLSearchParams(location.search).get('world') !== 'off';
   let layer: HTMLElement | null = null;
   let room: HTMLElement | null = null;
   let lastKey = '';
@@ -144,6 +148,11 @@ export function mountGroundField(roomId: string): void {
     const fH = secs[secs.length - 1].getBoundingClientRect().bottom - rr.top - top;
     const srcs = secs.flatMap((s) => sourcesOf(s, rr.top + top));
     if (!srcs.length) return;
+    // the stretch left to the world, in the field's own px: none of the field in it, eased either side of it
+    const strip = worldOn ? room.querySelector('[data-slot="range"]') : null;
+    const water = worldOn ? room.querySelector('section#water') : null;
+    const hole = strip && water ? [strip.getBoundingClientRect().bottom - rr.top - top, water.getBoundingClientRect().top - rr.top - top] : null;
+    const kept = (y: number) => (!hole ? 1 : y <= hole[0] ? smooth((hole[0] - y) / END_RAMP) : y >= hole[1] ? smooth((y - hole[1]) / END_RAMP) : 0);
     const colourAt = (y: number): Lab => {
       if (y > fH - 24) return GROUND_LAB;
       let wsum = 0;
@@ -168,11 +177,12 @@ export function mountGroundField(roomId: string): void {
     const noise = noiseTile();
     for (let y0 = 0; y0 < fH; y0 += CHUNK) {
       const h = Math.min(CHUNK, fH - y0);
+      if (hole && y0 >= hole[0] && y0 + h <= hole[1]) continue;
       const stops: string[] = [];
       for (let y = 0; y <= h + STEP - 1; y += STEP) {
         const yy = Math.min(y, h);
         // at the day part's foot, to transparent
-        stops.push(`${css(colourAt(y0 + yy), smooth((fH - 24 - (y0 + yy)) / END_RAMP))} ${((yy / h) * 100).toFixed(3)}%`);
+        stops.push(`${css(colourAt(y0 + yy), smooth((fH - 24 - (y0 + yy)) / END_RAMP) * kept(y0 + yy))} ${((yy / h) * 100).toFixed(3)}%`);
         if (yy === h) break;
       }
       const piece = document.createElement('div');
