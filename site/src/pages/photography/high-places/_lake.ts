@@ -23,14 +23,15 @@
 //      none on the way up (_held.ts): the scene's title lets go when the water's is up, and so on down the page.
 //    From 960 px under reduced motion the scene is the finished photograph: it comes in over the opener by opacity
 //    over FADE_IN of a screen, nothing grows, the rest is the same. Below 960 px it is a block in the page.
-// 2. The water ground (lab/_high-places-water.ts), mounted once on the room for both sections: from the band's foot
-//    to the foot of February (`range`), the room's real photographs, clips, links and controls as what does not
-//    ring, every block of type the room sets on it given the water's ink, and its last FOOT_FADE px going out
-//    into the room's own ground. What stands at its head is the Hold still scene, so that is what it mirrors there:
-//    the frames' own colours (_still-mirror.json, made by _still-mirror.py with the record's own functions), which
-//    is what the visitor sees at the scene's foot on the way down, not the finished photograph's gold and teal.
-//    Where the scene is the finished photograph (reduced motion, below 960 px) it mirrors that, from the record. Nothing of it is under the stage while that covers the window (its box is below
-//    the window then, and the module draws nothing off screen).
+// 2. The lake (lab/_high-places-dawn.ts), mounted once on the room for both sections: one water from the band's
+//    foot to the foot of February (`range`), the room's photographs as what hides it and as its walls, every block
+//    of type the room sets on it given the water's pale ink, and its last px becoming the afternoon's sky. There is
+//    no view across the lake under the scene (Jack, October 7, 2026: the view is his photograph; _DawnBand.astro is
+//    kept, unmounted). What stands at the water's head is the Hold still stage, which always leaves as the finished
+//    photograph: the first water carries the colours of that photograph's last rows as shown, column for column
+//    (`head`: the finished picture's own image and where the stage puts it), and gives way to the lake's own light
+//    over a screen. While those colours are still bright under the rail's lines the rail stays away (RAIL_DEEP).
+//    Nothing of the lake is under the stage while that covers the window.
 //
 // No layout is read in a scroll handler: the places are read once after each change of layout (read()), and each
 // frame works from the scroll position alone. Debug: the lab pieces' own (?still=, ?water=, ?tier=, ?at=);
@@ -78,12 +79,14 @@ const EXIT = 0.06;
 /** the rail comes back over this many px of scroll once the stage's foot is CLEAR px above the title */
 const BACK = 36;
 const CLEAR = 6;
+/** ...and, on the way to the water, this much further: the first water under the stage's foot is as bright as the
+ *  photograph (its own last rows' colours), and pale lines would not hold on it; it has sunk to the lake's own level
+ *  this far down */
+const RAIL_DEEP = 130;
 /** the scene's frames come in over the photograph in this long (the transition in _HoldStill.astro, and the scene's
  *  own release); back at the top, the stage is put away HIDE_MS after they have started to go */
 const IN_MS = 500;
 const HIDE_MS = 600;
-/** the water goes out into the room's own ground over its last px */
-const FOOT_FADE = 110;
 
 /** every block of type the room sets on the water: each takes its ink from the water under it */
 const ON_WATER = ['.visit__label', '.hs__kicker', '.hs__title', '.story-text p', '.lline__line', '.lline__how', '.hp-call__draft', '.hp-call__title', '.hp-call__line', '.photo__caption', '.hp-pic__sig'];
@@ -112,6 +115,8 @@ function start(hosts: LayerHosts) {
   const callIn = call ? q('[data-call-in]', call) : null;
   const opener = q('#hallstatt > figure[data-photo] .photo__frame');
   const openerImg = opener?.querySelector('img') ?? null;
+  const finalImg = q<HTMLImageElement>('[data-still-final]', band);
+  const baseImg = q<HTMLImageElement>('[data-still-base]', band);
   const rail = q('.rail');
   const railTitle = rail ? q('.rail__title', rail) : null;
   if (!opener) return null;
@@ -162,10 +167,6 @@ function start(hosts: LayerHosts) {
     const was = mode;
     mode = !wide.matches ? 'flat' : reduce.matches ? 'fade' : 'live';
     band.dataset.hold = mode;
-    // what the water mirrors at its head: the scene's frames where it ripples, the finished photograph where the
-    // scene is that photograph (reduced motion, below 960 px)
-    // (the stage always leaves as the finished photograph now: the water mirrors that in every mode)
-    water?.measure();
     if (mode !== was) {
       // every inline value belongs to the mode that set it
       for (const [key] of last) last.delete(key);
@@ -196,6 +197,7 @@ function start(hosts: LayerHosts) {
     }
     if (mode === 'flat') {
       stage.style.backgroundImage = '';
+      water?.measure();
       return;
     }
     // the stage's ground: the opening photograph's own file, once the browser has chosen it
@@ -243,6 +245,8 @@ function start(hosts: LayerHosts) {
       callHead = [hd.top + y, hd.bottom + y];
       call.style.minHeight = `${call.offsetHeight}px`;
     }
+    // (the lake reads its own places, and the photograph at its head, once the scene's are set)
+    water?.measure();
   };
   /** The scene's title above `safe` (px from the stage's top): at the lab's place and size where it fits there. */
   const fit = (safe: number) => {
@@ -263,6 +267,7 @@ function start(hosts: LayerHosts) {
   let water: DawnHandle | null = null;
   let still: StillHandle | null = null;
   let shown = false; // the scene is shown (the page has left the top)
+  let railBack = 1; // how much of the rail's lines is back on the water
   let shownAt = -1e9; // when it last was (its frames, and its title with them, take IN_MS to come in)
   let hideT = 0;
   const show = (on: boolean) => {
@@ -328,7 +333,8 @@ function start(hosts: LayerHosts) {
 
     // the rail: its lines away while the scene has the window, back as one piece once its foot has left
     const onWater = y >= foot - tt;
-    const back = smooth((y - (foot - tt + CLEAR)) / BACK);
+    const back = smooth((y - (foot - tt + CLEAR + RAIL_DEEP)) / BACK);
+    railBack = back;
     if (rail) put(rail, 'rail', '--hp-rail-o', num(Math.max(1 - smooth(yy / (RAIL_OUT * vh)), back)));
     if (railTitle) {
       const leaving = 1 - smooth((y - pinEnd) / (EXIT * vh));
@@ -422,11 +428,28 @@ function start(hosts: LayerHosts) {
     covers: COVERS,
     // (the stage covers the whole window from when the scene has it until it starts to leave)
     occluded: (y) => mode === 'live' && shown && y >= whole + 2 && y < pinEnd - 2,
-    // from the dawn's band under Hold still (above it the opener keeps its own green: Jack, October 6, 2026, kept on purpose) to the foot of February's rows
-    range: (hr) => [(q('[data-dawn-band]')?.getBoundingClientRect().top ?? band.getBoundingClientRect().bottom) - hr.top, feb.getBoundingClientRect().bottom - hr.top],
-    band: (hr) => {
-      const r = (q('[data-dawn-band]') ?? band).getBoundingClientRect();
-      return [r.top - hr.top, r.height];
+    // (the rail's lines are away until the stage's foot has gone by: the water is held down behind them only then)
+    railShown: () => (mode === 'flat' ? 1 : railBack),
+    // from the foot of the Hold still band (the stage's foot as it leaves) to the foot of February's rows
+    range: (hr) => [band.getBoundingClientRect().bottom - hr.top, feb.getBoundingClientRect().bottom - hr.top],
+    // The photograph at the water's head: the finished picture as the stage shows it when it leaves (cover-fitted to
+    // the window from 960 px, to the scene's own block below that, held where the scene holds it), from the scene's
+    // own image of it once that is in (its last picture; where the scene is the still photograph, its only one), and
+    // until then from the opening photograph's file (the same picture in the gallery's edit).
+    head: () => {
+      const stillImg = baseImg && /\/final\./.test(baseImg.currentSrc || baseImg.src) ? baseImg : null;
+      const img = [finalImg, stillImg, openerImg].find((i) => i && i.complete && i.naturalWidth > 0) ?? null;
+      if (!img) return null;
+      const flat = mode === 'flat';
+      const sr = flat ? stage.getBoundingClientRect() : pin.getBoundingClientRect();
+      const bw = flat ? sr.width : room.clientWidth;
+      const bh = flat ? sr.height : window.innerHeight;
+      if (bw < 2 || bh < 2) return null;
+      const s = Math.max(bw / STILL.w, bh / STILL.h);
+      const at = anchor(bw / bh);
+      const w = STILL.w * s;
+      const h = STILL.h * s;
+      return { img, left: sr.left + (bw - w) * at.x, width: w, v: (bh - (bh - h) * at.y) / h };
     },
     // The dawn's clock (minutes after 06:00) at the window's middle: 06:40 at the top, the stack and its story by
     // 07:00, April's dawn rows round 07:20, the open water 07:32, and the sun clearing the ridge (07:41) while
@@ -455,6 +478,9 @@ function start(hosts: LayerHosts) {
       return n ? n.at(document.documentElement.clientWidth / 2, yWin).rgb : null;
     },
   });
+  // (the finished picture's own image comes in with the scene: the water's head is read from it then)
+  finalImg?.addEventListener('load', () => water?.head());
+  baseImg?.addEventListener('load', () => water?.head());
   // the scene, once the opening photograph itself is in (it is the first thing the visitor sees; the scene's own
   // first image is nearly as large)
   const mountScene = () => {

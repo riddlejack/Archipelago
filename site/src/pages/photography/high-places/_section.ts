@@ -24,6 +24,7 @@
 // ?section-point=<lat>,<lon> the dot, ?section-climb=<feet>, ?section-about. window.__hpSection.state().
 import { mount as mountSection, type PartKey, type SectionHandle } from '../../lab/_high-places-section';
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
+import { DAWN_INK_PALE } from '../../lab/_high-places-dawn';
 
 const ROOM = 'high-places';
 
@@ -127,6 +128,9 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
     const o = t === tone(inkB) ? Math.min(Number(ca.opacity), Number(cb.opacity)) : 0;
     // (the ink changes only while it is away, or within one tone)
     if (box.dataset.inkTone !== t) box.dataset.inkTone = t;
+    // (on the lake's water the pale ink only just holds whole, as the dark ink does on a pale ground: _RailSection.astro)
+    const whole = t === 'dark' || inkA.toLowerCase() === DAWN_INK_PALE.ink;
+    if (box.hasAttribute('data-ink-whole') !== whole) box.toggleAttribute('data-ink-whole', whole);
     put('--ink', inkA);
     put('--ink-muted', ca.getPropertyValue('--ink-muted').trim());
     put('--hp-inst-o', !Number.isFinite(o) || o >= 0.999 ? '' : o <= 0.001 ? '0' : o.toFixed(3));

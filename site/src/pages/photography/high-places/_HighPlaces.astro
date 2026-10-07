@@ -11,7 +11,6 @@ import { initialAmbient } from '../../../components/room/room';
 import { displayable } from '../../../lib/content';
 import StoryLake from './_StoryLake.astro';
 import HoldStill from './_HoldStill.astro';
-import DawnBand from './_DawnBand.astro';
 import StoryClimb from './_StoryClimb.astro';
 import NightLedger from './_NightLedger.astro';
 // Meteora (#meteora): the haze passage in the `mist` slot with the part's styles, and the drawn rock in the `rock`
@@ -46,7 +45,6 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
   <body style={`background:${amb.hex}`}>
     <Room room={room} photos={roomPhotos()}>
       <HoldStill slot={SLOTS.holdStill} />
-      <DawnBand slot={SLOTS.dawn} />
       <MeteoraMist slot={SLOTS.mist} />
       <MeteoraRock slot={SLOTS.rock} />
       <EveningCall slot={SLOTS.eveningPassage} />

@@ -40,13 +40,14 @@ const json = JSON.stringify(places).replace(/</g, '\\u003c');
     opacity: var(--hp-inst-o, 1);
   }
   /* On a pale ground (a dark ink: _section.ts says so) the lab's thinned labels would fall under 4.5:1 on the
-     painted pixels (the water's pale and the haze are mid tones, and their dark inks only just hold whole). There
+     painted pixels (the water's pale and the haze are mid tones, and their dark inks only just hold whole); so would
+     the pale ink on the lake's slate water (October 7, 2026). There (data-ink-whole, _section.ts)
      the heading, the heights and About are the ink itself, and the scale's two notes the muted ink, whole. On a
      dark ground the instrument is as its lab has it. Its lines and hatching are not type and are not changed. */
-  .room[data-room='high-places'] .hp-rail__section[data-ink-tone='dark'] :is(.hps__what, .hps__mark:not([data-state='away']), .hps-about > summary) {
+  .room[data-room='high-places'] .hp-rail__section[data-ink-whole] :is(.hps__what, .hps__mark:not([data-state='away']), .hps-about > summary) {
     opacity: 1;
   }
-  .room[data-room='high-places'] .hp-rail__section[data-ink-tone='dark'] .hps__note {
+  .room[data-room='high-places'] .hp-rail__section[data-ink-whole] .hps__note {
     fill: var(--ink-muted);
     fill-opacity: 1;
   }
