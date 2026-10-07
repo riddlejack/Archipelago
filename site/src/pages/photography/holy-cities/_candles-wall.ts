@@ -6,6 +6,9 @@
 // head of Jerusalem. The wall's face round it is _candles-ground.ts's; its reveal (jambs, intrados, the sill's top)
 // and everything seen through it are _candles.ts's ray-caster; the trays on its sill are _candles-lights.ts's. All
 // three take its lines from archPlan() here, and the camera from _elevator.ts.
+//
+// The same wall stands again from Elsewhere to the page's foot (elsePlan() below), with the same arch in it once more,
+// onto the nave the room ends on.
 
 import { FOCAL_PX, PX_PER_M, WALL_M } from './_elevator';
 
@@ -57,7 +60,18 @@ const LITE = { width: 0.86, tall: 1.9, wall: 1.2, thick: 0.36 };
 
 /** The track's height (CSS), for _HolyCities.astro: the lead, the arch (5.2 m; a phone's is 1.9 window widths at
  *  most), the foot. The arithmetic of archPlan() below, in CSS (the term times 100000 is a switch at 960 px). */
-export const ARCH_TRACK_CSS = `calc(${ARCH_LEAD}px + ${ARCH_FOOT * 100}vh + min(${ARCH_M * PX_PER_M}px, max(${LITE.width * LITE.tall * 100}vw, (100vw - 959.5px) * 100000)))`;
+const ARCH_TALL_CSS = `min(${ARCH_M * PX_PER_M}px, max(${LITE.width * LITE.tall * 100}vw, (100vw - 959.5px) * 100000))`;
+export const ARCH_TRACK_CSS = `calc(${ARCH_LEAD}px + ${ARCH_FOOT * 100}vh + ${ARCH_TALL_CSS})`;
+
+/** The ending's arch (the same arch, the room's last track): wall from the track's top to the crown, px (its ring of
+ *  voussoirs rises into the gap above the track); the wall under the sill to the track's foot, where the link to the
+ *  next room stands (CSS). In a window 1200 px high the track is 150 + 2184 + 300 px, 2.2 screens: the eye, which is
+ *  the window's middle, comes to the crown above it and ends under the sill at the page's foot. */
+export const ENDING_LEAD = 150;
+export const ENDING_FOOT_CSS = 'max(25vh, 230px)';
+export const ENDING_TRACK_CSS = `calc(${ENDING_LEAD}px + ${ENDING_FOOT_CSS} + ${ARCH_TALL_CSS})`;
+/** The link's top in that track (CSS): on the wall, this far under the sill's top (clear of the sill's ledge). */
+export const ENDING_LINK_TOP_CSS = `calc(100% - ${ENDING_FOOT_CSS} + 64px)`;
 
 export interface ArchPlan {
   /** the axis: the window's vertical centre line, window px */
@@ -133,6 +147,18 @@ export function ledgesWithArch(top: number, bottom: number, p: ArchPlan | null):
   if (d) {
     out = out.filter((y) => y < d.ledge - 1);
     if (d.ledge >= top && d.ledge < bottom) out.push(d.ledge);
+  }
+  const e = elsewhere;
+  if (e) {
+    // Elsewhere's wall: the plan's own ledges again, from where the wall is whole; in the open wall between its last
+    // row and the ending's arch the one ledge of the plan (e.ledge); none from there to the page's foot but the sill's
+    out = out.filter((y) => y < e.top);
+    for (const y of ledgesBetween(Math.max(top, e.whole), bottom)) if (y < e.ownTo) out.push(y);
+    if (e.ledge > 0 && e.ledge >= top && e.ledge < bottom) out.push(e.ledge);
+    if (e.arch) {
+      const s = sillLedge(e.arch);
+      if (s >= top && s < bottom) out.push(s);
+    }
   }
   return out.sort((a, b) => a - b);
 }
@@ -247,4 +273,61 @@ export function dayExposure(p: DayPlan, y: number): number {
   if (y < top) L = DAY_L.over * Math.pow((y - p.from) / (top - p.from), DAY_RISE);
   else L = DAY_L.under + (DAY_L.full - DAY_L.under) * (1 - easeIn(1 - Math.min(1, (y - top) / (p.to - top))));
   return -Math.log(1 - L * L * L);
+}
+
+// ---- Elsewhere and the ending (October 7, 2026: rows 11 and 12 of the join table) ----------------------------------
+// From the top of Elsewhere to the page's foot the wall is the church's again: the same courses between the same
+// ledges, in a dark interior's light. Under Elsewhere's rows that light is the Sagrada Família's glass (the ground's
+// shader: _candles-ground-glsl.ts glassAt). Toward the ending the glass goes, over a screen of the page, as the
+// candles come up on the same stone: a ledge with trays and a few lamps in the open wall under the last row
+// (_candles-lights.ts), then the arch once more, with the nave through it (_candles.ts), and the wall on under its
+// sill and under the colophon to the page's foot. One plan for the ground, the lights and the nave, as dayPlan is.
+
+/** The wall begins to show this share of a window's height over Elsewhere's top, and is whole this share over it.
+ *  (For now: a door from Florence's marble is to be cut here, and the wall's top is then the door's.) */
+export const ELSE_LEAD = 0.25;
+export const ELSE_WHOLE = 0.13;
+/** The glass's light goes over this share of a window's height of the page, and is gone at the ending's crown. */
+export const GLASS_OUT = 1.0;
+
+export interface ElsePlan {
+  /** document px: the wall begins to show, and is whole */
+  top: number;
+  whole: number;
+  /** document px: the glass's light is whole above `glassFrom` and gone below `glassTo` */
+  glassFrom: number;
+  glassTo: number;
+  /** document px: the foot of Elsewhere's last photograph; the wall's own ledges stand above `ownTo` (behind the
+   *  rows), and under it only `ledge` and the arch's sill */
+  rowsFoot: number;
+  ownTo: number;
+  /** the one ledge in the open wall between the last row and the arch's dressed stones (its middle, document px; 0:
+   *  none, the wall there is too short for a tray under the row) */
+  ledge: number;
+  /** the ending's arch (null: none) */
+  arch: ArchPlan | null;
+  /** document px: the page's foot */
+  foot: number;
+  vh: number;
+}
+let elsewhere: ElsePlan | null = null;
+/** The plan in force (null: no wall from Elsewhere down). */
+export const elsePlan = (): ElsePlan | null => elsewhere;
+export function setElsePlan(p: ElsePlan | null): void {
+  elsewhere = p;
+}
+/**
+ * The plan for a page whose Elsewhere section begins at `secTop`, whose last photograph there ends at `rowsFoot`
+ * (where it rests) and whose foot is at `foot` (document px), with the ending's arch `arch`, in a window `vh` high.
+ */
+export function planElse(secTop: number, rowsFoot: number, foot: number, vh: number, arch: ArchPlan | null): ElsePlan | null {
+  if (!(rowsFoot > secTop) || !(foot > rowsFoot)) return null;
+  const open = arch ? arch.crown - arch.ring - 110 : foot;
+  // a ledge for the last trays: a tray and its flames stand 230 px clear under the row; the ledge itself a little
+  // over the arch's ring
+  const lo = rowsFoot + 240;
+  const hi = open - 30;
+  const ledge = arch && hi >= lo ? Math.round(Math.min(hi, Math.max(lo, rowsFoot + 0.46 * (open - rowsFoot)))) : 0;
+  const glassTo = arch ? arch.crown : foot + vh;
+  return { top: secTop - ELSE_LEAD * vh, whole: secTop - ELSE_WHOLE * vh, glassFrom: glassTo - GLASS_OUT * vh, glassTo, rowsFoot, ownTo: rowsFoot - 60, ledge, arch, foot, vh };
 }

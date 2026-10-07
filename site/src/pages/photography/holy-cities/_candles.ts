@@ -1,5 +1,15 @@
 // The candles of the Church of the Holy Sepulchre: one scene, shown twice in the room.
 //
+// THE ENDING, TOO, IS THE NAVE THROUGH THE ARCH (October 7, 2026, later; row 12 of the join table: "the nave once more
+// through the same arch, with the link"; the room's light goes candle, sun, sun, glass, candle, and "closes where it
+// opened"). The wall of Jerusalem's ground stands again from Elsewhere to the page's foot (_candles-wall.ts elsePlan),
+// and in it, in the room's last track, is the same arch (archPlan), the same nave behind it (NAVE_FS), the eye's
+// height read from window.scrollY exactly as at the head. It is a bookend, not a second scene: fewer stands and
+// lamps, dimmer (ARCH_LOOKS.ending), no title; the link to the next room stands on the wall under the sill. A second
+// instance of this scene draws it: only one of the two is ever near the window, and the other returns from its
+// frame before it draws (info().draws does not move). The ending as a flat picture in the page (BACK_FS,
+// LOOKS.ending) is no longer in the room; the lab page still mounts it.
+//
 // SINCE OCTOBER 7, 2026 THE OPENING IS SEEN THROUGH AN ARCH IN THE WALL, IN TRUE DEPTH (Jack pictured the scroll as a camera riding down, dead centre; his ruling: true depth, the eye's height set by the scroll position alone with no easing or lag, the flames and smoke keeping their own time). What follows this block describes the picture as it was and
 // as the ending and the lab page still have it; the opening in the room is this:
 //
@@ -116,13 +126,17 @@ import { DETAIL_FS, QUAD_VS } from './_candles-ground-glsl';
 import type { LightContext, LightHandle } from './_light';
 import { announce, lite } from './_titles';
 import { lampArt, mountFloatLights, type FloatHandle } from './_candles-lights';
-import { flicker, mountCandleGround, type Overlay } from './_candles-ground';
-import { ARCH_LEAD, ARCH_TRACK_CSS, RING, SILL_M, STILL_EYE, archPlan, inArch, ledgesWithArch, sillLedge, type ArchPlan } from './_candles-wall';
+import { flicker, gpuTimer, mountCandleGround } from './_candles-ground';
+import { ARCH_LEAD, ARCH_TRACK_CSS, ENDING_LEAD, ENDING_LINK_TOP_CSS, ENDING_TRACK_CSS, RING, SILL_M, STILL_EYE, archPlan, elsePlan, inArch, ledgesWithArch, sillLedge, type ArchPlan } from './_candles-wall';
 import { eyeAbove } from './_elevator';
 
 export const CANDLE_CLICK = true;
 /** The opening's track in the room (CSS, for _HolyCities.astro): wall, the arch's 5.2 m, wall (_candles-wall.ts). */
 export const PASSAGE_HEIGHT = ARCH_TRACK_CSS;
+/** The ending's track in the room, and where the link stands in it (CSS, for _HolyCities.astro): wall, the same
+ *  arch, wall with the link on it (_candles-wall.ts). */
+export const ENDING_HEIGHT = ENDING_TRACK_CSS;
+export const ENDING_LINK_TOP = ENDING_LINK_TOP_CSS;
 /** The opening's track as it was, in screens (the lab page still sizes its passage with it): LEAD_SCREENS of black,
  *  the picture, a window high, then half a screen of black to the candles photograph. */
 export const PASSAGE_SCREENS = 2.15;
@@ -251,7 +265,25 @@ const SET_ARCH: readonly Placed[] = [
   [-1.3, 12.6, [2]],
   [0.3, 13.3, [0, 1]],
 ];
-// The ending's: fewer, none near, most of them to the right of the link.
+// The ending's, through the arch: a bookend. Fewer than half the opening's, none in the first metre and a half
+// behind the wall, thinning to the dark.
+const SET_ARCH_END: readonly Placed[] = [
+  [0.95, 5.5, [2]],
+  [-1.2, 6.3, [1]],
+  [0.1, 7.6, [1, 2]],
+  [1.4, 9.1, [1]],
+  [-0.9, 10.4, null],
+  [-1.45, 11.9, [2]],
+  [0.7, 13.2, [0, 1]],
+];
+/** Through the arch, the opening and the ending: the stands; metres between the far stands, at least; the lights'
+ *  strength on the stone (the ending's church is dimmer); which of NAVE_LAMPS hang (the ending keeps one down the
+ *  nave and the two before the apse). */
+const ARCH_LOOKS: Record<'opening' | 'ending', { set: readonly Placed[]; farStep: number; dim: number; lamps: readonly number[] }> = {
+  opening: { set: SET_ARCH, farStep: 1.15, dim: 1, lamps: [0, 1, 2, 3, 4, 5] },
+  ending: { set: SET_ARCH_END, farStep: 2.6, dim: 0.72, lamps: [1, 4, 5] },
+};
+// The ending's as a flat picture (the lab page): fewer, none near, most of them to the right of the link.
 const SET_END: readonly Placed[] = [
   [1.35, 4.2, [2]],
   [-2.9, 5.6, [1]],
@@ -302,6 +334,8 @@ export interface CandlesOptions {
 }
 export interface CandlesHandle {
   relayout(): void;
+  /** ?gputime: forget the frames timed so far */
+  gpuReset?(): void;
   /** the stands lit this frame: their foot on the floor (window x, document y) and their light (for the ground below the picture) */
   emitters?(): readonly { x: number; yDoc: number; I: number; z: number }[];
   /** the picture's place: its top (document px), height, and the fall-off at its top and foot (css px) */
@@ -482,10 +516,11 @@ class Instances {
 }
 
 /**
- * The scene in the room (_light.ts mounts it): the opening picture in the `lights` slot at the head of #jerusalem,
- * under its title, and the ending's in the `ending` slot, round the link to the next room, lit once the room's
- * ground is black (the #ending section's top at the window's top). Behind the Holy Sepulchre's photographs there is
- * nothing of it: the room's black ground.
+ * The scene in the room (_light.ts mounts it): the nave through the arch in the `lights` slot at the head of
+ * #jerusalem, under its title, and once more through the same arch in the `ending` slot, the room's last track,
+ * with the link to the next room on the wall under its sill; the wall they are cut in, Jerusalem's ground, from the
+ * top of the room to the foot of the Old City and again from Elsewhere to the page's foot; and the lamps and trays
+ * that stand in front of that wall.
  */
 /** An element's box in document px from its offsets: where it rests, whatever transform it is under. */
 function restingBox(el: HTMLElement): CandleRect {
@@ -501,11 +536,6 @@ function restingBox(el: HTMLElement): CandleRect {
 export function candleGround(ctx: LightContext): LightHandle {
   const track = ctx.room.querySelector<HTMLElement>('[data-hc-passage="lights"]');
   const ending = ctx.room.querySelector<HTMLElement>('[data-hc-ending]');
-  const rectOf = (el: Element | null | undefined): CandleRect[] => {
-    if (!el) return [];
-    const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 ? [{ left: r.left, top: r.top, right: r.right, bottom: r.bottom }] : [];
-  };
   const handles: CandlesHandle[] = [];
   // The landing (Jack, October 6, 2026: the first screen on the dome photograph's own colours, then a passage to the wall on the scroll): the colours hold to the foot of the first screen or just
   // past the photograph, whichever is lower, then half a screen of passage into the stone and the candles.
@@ -529,8 +559,18 @@ export function candleGround(ctx: LightContext): LightHandle {
     return (plan = archPlan(ctx.doc(track).top, vw, !desk.matches, lead));
   };
   readArch();
+  // The same arch once more, in the room's last track (the ending): its crown ENDING_LEAD under the track's top.
+  let plan2: ArchPlan | null = null;
+  const readArch2 = () => {
+    if (!ending) return (plan2 = null);
+    return (plan2 = archPlan(restingBox(ending).top, document.documentElement.clientWidth, !desk.matches, ENDING_LEAD));
+  };
+  readArch2();
   let nave: CandlesHandle | null = null;
   let floats: FloatHandle | null = null;
+  let nave2: CandlesHandle | null = null;
+  let floats2: FloatHandle | null = null;
+  const elsePhotos = () => [...ctx.room.querySelectorAll<HTMLElement>('section.visit#elsewhere figure[data-photo] .photo__frame')].map(restingBox);
   if (track) {
     const title = track.querySelector<HTMLElement>('[data-hc-title]');
     const h = mountCandles(track, {
@@ -597,26 +637,6 @@ export function candleGround(ctx: LightContext): LightHandle {
       fadeAt = { from: end - 0.2 * window.innerHeight, to: end + 0.03 * window.innerHeight };
     };
     readFade();
-    // The daylight ground this canvas still lays over the room's own: Elsewhere's slabs and glass. (Rome's colonnade
-    // shadows and Florence's tower shadow, pigeons and dusk were taken out on October 7, 2026: those stretches are
-    // rebuilt as the elevator's own modules. The Wall's air went the same day: the Wall's stone is this ground's own
-    // now, and the light breathing on it is in the stone's shader.)
-    let overlayAt: Overlay[] = [];
-    const readOverlays = () => {
-      const vh = window.innerHeight;
-      const bottom = (id: string) => { const e = ctx.section(id); return e ? ctx.doc(e).bottom : NaN; };
-      const out: typeof overlayAt = [];
-      // Elsewhere: the Sagrada Família's floor under the Barcelona rows (the second and third), fading out before the ending
-      const el = ctx.section('elsewhere');
-      const rows = el ? [...el.querySelectorAll<HTMLElement>(':scope > .row')] : [];
-      if (rows.length >= 2) {
-        const b0 = ctx.doc(rows[1]).top;
-        const e1 = bottom('elsewhere');
-        out.push({ mode: 4, from: b0 - 0.25 * vh, full: b0 - 0.02 * vh, end: e1 - 0.06 * vh, to: e1 + 0.22 * vh });
-      }
-      overlayAt = out;
-    };
-    readOverlays();
     const g = mountCandleGround({
       room: ctx.room,
       scroll,
@@ -627,7 +647,15 @@ export function candleGround(ctx: LightContext): LightHandle {
       fade: () => fadeAt,
       opener: openerFrame ? { frame: openerFrame, id: openerFrame.closest<HTMLElement>('figure[data-photo]')?.dataset.photo ?? '' } : null,
       passage,
-      overlays: () => overlayAt,
+      // Elsewhere and the ending: the wall again from just over Elsewhere's top to the page's foot (the boxes where
+      // they rest: a row waiting to arrive is drawn 28 px low), with the ending's arch in it
+      elsewhere: () => {
+        const sec = ctx.section('elsewhere');
+        const ph = elsePhotos();
+        return sec && ph.length ? { secTop: restingBox(sec).top, rowsFoot: Math.max(...ph.map((p) => p.bottom)), foot: restingBox(scroll).bottom, arch: plan2 } : null;
+      },
+      floats2: () => floats2,
+      nave2: () => nave2,
       // the way out to the Wall: from the foot of the Holy Sepulchre's last photograph (where it rests, whatever
       // arrival transform it is under) to the top of the Wall's section; the ground plans the rest
       way: () => {
@@ -637,22 +665,56 @@ export function candleGround(ctx: LightContext): LightHandle {
     });
     // (the lights were laid before the way out was planned: the last trays and lamps stand by that plan)
     floats?.relayout();
-    handles.push({ relayout: () => { readFade(); readOverlays(); g.relayout(); floats?.relayout(); }, destroy: g.destroy, info: () => ({ ...g.info(), onScreen: g.onScreen() }) });
+    handles.push({ relayout: () => { readFade(); g.relayout(); floats?.relayout(); }, destroy: g.destroy, info: () => ({ ...g.info(), onScreen: g.onScreen() }) });
     (window as unknown as { __hcGround: typeof g }).__hcGround = g;
   }
   if (ending) {
-    const link = ending.querySelector('.hc-next');
+    // the nave once more, through the same arch: lit on arrival, as the opening is
     const h = mountCandles(ending, {
       kind: 'ending',
-      text: () => rectOf(link),
-      // lit on arrival, as the opening is: the picture is transparent wherever nothing is lit, and the ground above
-      // it is already near black (the room's tinted dark easing to black), so it has no edge there
+      arch: readArch2,
+      sillLights: () => (floats2 ? floats2.entries().filter((e) => e.sill).map((e) => ({ x: e.x, I: e.I * e.shown, seed: e.seed })) : []),
     });
     handles.push(h);
+    nave2 = h;
     (window as unknown as { __candlesEnd: CandlesHandle }).__candlesEnd = h;
+    // the lights of that wall, from Elsewhere to the page's foot: a click plants a taper on it as in Jerusalem; its own
+    // lamps and trays stand only where the glass's light goes, over the arch and on its sill (_candles-lights.ts)
+    const pad = (r: CandleRect, x: number, y: number): CandleRect => ({ left: r.left - x, top: r.top - y, right: r.right + x, bottom: r.bottom + y });
+    const f = mountFloatLights({
+      host: ending,
+      region: () => {
+        const p = elsePlan();
+        const box = restingBox(ending);
+        return p ? { top: p.whole, bottom: p.foot } : { top: box.top, bottom: box.bottom };
+      },
+      // the opening and its dressed stones; the link and the colophon, which stand on this wall
+      avoid: () => {
+        const out: CandleRect[] = [];
+        if (plan2) out.push({ left: plan2.cx - plan2.half - 70, right: plan2.cx + plan2.half + 70, top: plan2.crown - plan2.ring - 40, bottom: plan2.sill + 60 });
+        const link = ending.querySelector<HTMLElement>('.hc-next');
+        const colophon = ctx.room.querySelector<HTMLElement>('.colophon');
+        if (link) out.push(pad(restingBox(link), 40, 30));
+        if (colophon) out.push(pad(restingBox(colophon), 40, 60));
+        return out;
+      },
+      ledges: (top, bottom) => ledgesWithArch(top, bottom, plan),
+      sill: () => (plan2 ? { ledge: sillLedge(plan2), left: plan2.cx - plan2.half, right: plan2.cx + plan2.half } : null),
+      clickable: (x, yDoc) => !(plan2 && inArch(plan2, x, yDoc)),
+      photos: elsePhotos,
+      railText: ctx.railText,
+      railRight: () => (desk.matches ? ending.getBoundingClientRect().left : 0),
+      ending: () => {
+        const p = elsePlan();
+        return p && p.arch ? { ledge: p.ledge, from: p.rowsFoot, to: p.arch.crown - p.arch.ring - 20 } : null;
+      },
+    });
+    handles.push({ relayout: f.relayout, destroy: f.destroy, info: () => ({ onScreen: false }) });
+    floats2 = f;
+    (window as unknown as { __floatLights2: typeof f }).__floatLights2 = f;
   }
   return {
-    relayout: () => { readArch(); handles.forEach((h) => h.relayout()); },
+    relayout: () => { readArch(); readArch2(); handles.forEach((h) => h.relayout()); },
     destroy: () => handles.forEach((h) => h.destroy()),
     onScreen: () => handles.some((h) => h.info().onScreen === true && h.info().still !== true),
   };
@@ -669,8 +731,9 @@ interface Cam {
 export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesHandle {
   const kind = o.kind ?? 'opening';
   const look = LOOKS[kind];
-  // through the arch, in true depth (the room's opening), or the picture in the page (the ending; the lab page)
-  const useArch = kind === 'opening' && typeof o.arch === 'function';
+  // through the arch, in true depth (the room's opening and its ending), or the picture in the page (the lab page)
+  const useArch = typeof o.arch === 'function';
+  const archLook = ARCH_LOOKS[kind];
   const query = new URLSearchParams(location.search);
   const pinT = query.get('t') !== null && Number.isFinite(Number(query.get('t'))) ? Number(query.get('t')) : null;
   const forceStill = (query.get('candles') ?? '').split(',').includes('still');
@@ -710,6 +773,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   }
   const floatOk = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
   gl.getExtension('OES_texture_float_linear');
+  const timer = gpuTimer(gl); // (?gputime: the ground canvas's passes through the arch, for info())
 
   const ground = kit(gl, useArch);
   const flame = kit(fgl, useArch);
@@ -784,6 +848,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       return t;
     };
     NAVE_LAMPS.forEach(([x, h, z, glass], i) => {
+      if (!archLook.lamps.includes(i)) return;
       let a = art.get(glass);
       if (!a) {
         const d = lampArt(glass);
@@ -842,6 +907,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   let titleUntil = TITLE_UNTIL;
   let lastSy = NaN;
   let lastEye = NaN;
+  let draws = 0; // frames drawn through the arch (the scene at the page's other end must not add to it)
 
   const still = () => forceStill || o.reducedMotion === true || (o.reducedMotion === undefined && rmQuery.matches) || gov.tier >= 4;
   /** Through the arch: the one composed frame (the eye STILL_EYE over the floor, riding the page) instead of the camera. */
@@ -1041,9 +1107,9 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     };
     if (useArch) {
       // down the aisle between the two rows, and farther: fewer, smaller, to the dark
-      for (const [x, z, groups] of SET_ARCH) cluster(x, z + zOff, groups);
+      for (const [x, z, groups] of archLook.set) cluster(x, z + zOff, groups);
       let side = 1;
-      for (let z = 14.1; z < Z_FAR[0] - 1; z += look.farStep + 1.5 * R()) {
+      for (let z = 14.1; z < Z_FAR[0] - 1; z += archLook.farStep + 1.5 * R()) {
         const p = R();
         cluster(side * (p < 0.5 ? 0.45 + 0.5 * R() : 1.0 + 0.55 * R()), z + zOff, p < 0.2 ? null : VARIANTS[Math.floor(R() * 3)].groups);
         side = -side;
@@ -1649,6 +1715,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     const nl = packed.all;
 
     // ---- draw: the ground (the reveal, the nave), opaque inside the opening
+    timer.begin();
     drawGlowsAndBindBack(cam, t, nl);
     gl!.uniform2i(backP.u.uLights, packed.nave, packed.all);
     gl!.uniform4fv(backP.u.uLightC, lightC);
@@ -1663,7 +1730,8 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     // lamps' paler light; the tapers' light is deep already, and with that tint the dim stone went red, not brown)
     gl!.uniform3f(backP.u.uAlbedo, 0.3, 0.26, 0.215);
     gl!.uniform3f(backP.u.uDeep, 0.9, 0.74, 0.55);
-    gl!.uniform4f(backP.u.uExpo, NAVE_EXPO.lights, NAVE_EXPO.dark * litK, NAVE_EXPO.sheen, 0);
+    // (the ending's church is dimmer: every light's strength on its stone is ARCH_LOOKS.ending.dim of the opening's)
+    gl!.uniform4f(backP.u.uExpo, NAVE_EXPO.lights * archLook.dim, NAVE_EXPO.dark * litK, NAVE_EXPO.sheen * archLook.dim, 0);
     gl!.activeTexture(gl!.TEXTURE1);
     gl!.bindTexture(gl!.TEXTURE_2D, detailTex);
     gl!.bindSampler(1, plainSampler);
@@ -1704,6 +1772,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       gl!.bindVertexArray(null);
       gl!.disable(gl!.BLEND);
     }
+    timer.end();
     // ---- the flames' band: over the flames, wherever in the picture the camera has them
     const fTop = Math.round(Math.max(0, Math.min(Number.isFinite(s.yMin) ? s.yMin - 12 : PH - bandH, PH - bandH)));
     const fLeft = (W - FW) / 2;
@@ -1713,6 +1782,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     fgl!.clear(fgl!.COLOR_BUFFER_BIT);
     flame.drawCandles(lights.data, lights.n, FW, bandH, fTop, fpx, t, [W, PH], edge, fLeft, cut);
 
+    draws++;
     drawn = { stands: s.nStands, flames: s.flames, lit: s.lit, lights: nl, tallest: Math.round(s.tallest), ms: performance.now() - started, eye, lamps: lamps.length, band: fTop };
   }
 
@@ -1846,7 +1916,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
           // the ending, left upward unseen: dark when it comes back, so nothing of it shows before the ground is black
           if (!visible && o.litFrom && window.scrollY < o.litFrom() - 2) kp = want = 0;
           request();
-        }, kind === 'opening' ? { rootMargin: '100% 0px 100% 0px' } : undefined)
+        }, kind === 'opening' || useArch ? { rootMargin: '100% 0px 100% 0px' } : undefined)
       : null;
   // (through the arch the canvases go where the window is: it is the track that says whether the scene is near)
   if (io) io.observe(useArch ? box : canvas);
@@ -1864,6 +1934,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
 
   return {
     relayout: () => layout(),
+    gpuReset: () => timer.reset(),
     emitters: () => (onScreen || useArch ? emit : []),
     geometry: () =>
       useArch && plan
@@ -1888,6 +1959,8 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       titleDismissed: dismissed,
       onScreen,
       running: !!raf,
+      draws,
+      gpu: timer.stats(),
       ...drawn,
     }),
     destroy() {

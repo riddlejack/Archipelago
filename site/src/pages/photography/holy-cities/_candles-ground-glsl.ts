@@ -1,5 +1,6 @@
 // Shaders for Jerusalem's ground (_candles-ground.ts): the church's stone behind the photographs, lit only by the
-// lamps and candles in front of it. Three programs:
+// lamps and candles in front of it; and the same stone again from Elsewhere to the page's foot, in the light of the
+// Sagrada Família's glass and then of the candles once more. Three programs:
 //
 //   DETAIL  baked once: a tileable 512 px square of the stone's surface (r: its relief, g: tooling grooves along x,
 //           b: stain, a: pits). Each block reads it at its own offset and angle, so no two show the same patch.
@@ -27,12 +28,38 @@
 // margin and a flat face as they grow (wallFace); and daylight is a second light on the same stone (dayX, dayShade):
 // up off the paving under the ledge, the open sky's by the Wall's rows, in the colours of Jack's Wall frames. Nothing
 // is laid twice or cross-faded: one block function per pixel, its numbers a function of the document y.
+//
+// Elsewhere and the ending (October 7, 2026; its plan is _candles-wall.ts elsePlan). The same wall, the church's
+// courses between its ledges, with no daylight: a dark interior. Its light under Elsewhere's rows is the Sagrada
+// Família's glass (glassAt: the lozenges and washes Jack liked, which until then lay on slabs drawn as a floor seen
+// from above, an opaque overlay): here it is light arriving on the stone from up and to the right, so it takes each
+// block's shade, is lost in the joints, rakes the tooling, and is cut off by the photographs and under the ledges
+// (LIGHT's fourth channel). Toward the ending it goes, down the page, and what is left is the candles'.
+//
+// The ledges' edges (the same day). LIGHT is at half this canvas's resolution, and a ledge's top and foot are lines
+// the light changes at (a ledge's own shadow begins at its foot), so the shadow under every ledge was a soft band
+// that bled onto the ledge's face. STONE can read the light from the rows on each pixel's own side of those lines
+// (lightRow), and LIGHT end a ledge's shadow on a line (uPen). HALF-DONE: it is behind ?ledge=crisp
+// (_candles-ground.ts), because the soft dark band on the sill's face is still there with it.
 
 import { COURSE_CHURCH, COURSE_WALL, DAY_CAP, DAY_L, DAY_RISE, LEDGE_LINE } from './_candles-wall';
 
 export const MAX_LIGHTS = 48;
 export const MAX_PHOTOS = 8;
 export const MAX_LEDGES = 8;
+
+/** Elsewhere's light on the stone (linear, before the tone curve). The interior's own dim light: the sky's through
+ *  the glass over the rows, and what the far candles leave by the ending (each the light's colour times its
+ *  strength). The glass: the lozenges' and the washes' strengths; how much of a block's own shade the lozenges take.
+ *  The most the dim light and one lozenge may each give the stone, as luminance: the rail's inks are set against
+ *  them (_candles-ground.ts glassInkLum). */
+export const AMB_GLASS: readonly [number, number, number] = [0.095, 0.106, 0.112];
+export const AMB_CANDLE: readonly [number, number, number] = [0.085, 0.052, 0.03];
+export const GLASS_WARM = 0.45;
+export const GLASS_COOL = 0.2;
+export const GLASS_SHADE = 0.6;
+export const AMB_CAP = 0.036;
+export const GLASS_CAP = 0.15;
 
 export const QUAD_VS = /* glsl */ `#version 300 es
 layout(location = 0) in vec2 aPos;
@@ -222,6 +249,8 @@ uniform int uNP;
 uniform float uOff;
 uniform float uAmbient;
 uniform float uBounce;
+uniform vec2 uPen;   // a ledge's shadow ends over this much of the ledge's depth inside its edge, and outside it (px)
+uniform vec3 uGl;    // the glass's light (Elsewhere): toward it along the wall, px for each px out from the wall; on (1/0)
 float sdBox(vec2 p, vec2 b) {
   vec2 d = abs(p) - b;
   return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
@@ -274,7 +303,7 @@ void main() {
         if ((p.y - Y) * (lp.y - Y) >= 0.0) continue; // the ledge is not between them
         float s = (p.y - Y) / (p.y - lp.y);
         float zc = L.z * s;
-        e *= smoothstep(g.y - 2.0, g.y + 3.0, zc);
+        e *= smoothstep(g.y - uPen.x, g.y + uPen.y, zc);
       }
     }
     E += uLc[i].rgb * e;
@@ -284,8 +313,24 @@ void main() {
   // it saturates: a bay full of candles is not much brighter than one with a few, it is the stone's own glow
   E = (E + uAmbient) * occ + uBounce * (1.0 - exp(-B / 0.25)) * sqrt(occ);
   vec3 dir = length(D) > 1e-6 ? normalize(D) : vec3(0.0, 0.0, 1.0);
+  // the glass's light: how much of it reaches this place past the photographs (hung uOff px off the wall) and past
+  // the ledges (a point under a ledge's foot looks up at the light past the ledge's depth)
+  float gv = 1.0;
+  if (uGl.z > 0.5) {
+    vec2 q = p + uGl.xy * uOff;
+    for (int k = 0; k < ${MAX_PHOTOS}; k++) {
+      if (k >= uNP) break;
+      gv *= smoothstep(-7.0, 7.0, sdBox(q - uP[k].xy, uP[k].zw));
+    }
+    for (int j = 0; j < ${MAX_LEDGES}; j++) {
+      if (j >= uNL) break;
+      vec4 g = uLedge[j];
+      float f0 = g.x + 0.5 * g.z;
+      if (p.y >= f0) gv *= smoothstep(g.y - 1.5, g.y + 1.5, (p.y - f0) / max(-uGl.y, 1e-3));
+    }
+  }
   o0 = vec4(E / 4.0, occ);
-  o1 = vec4(dir * 0.5 + 0.5, 1.0);
+  o1 = vec4(dir * 0.5 + 0.5, gv);
 }`;
 
 export const STONE_FS = /* glsl */ `#version 300 es
@@ -316,6 +361,10 @@ uniform vec4 uOpen;       // the open masonry: its top (the last ledge's foot, d
 uniform vec4 uDress;      // document px: the day sees the church's own shades above x, the Wall's quiet stone from y; the cloud's breathing comes in from z to w
 uniform vec3 uTintUp;     // the daylight's colour on the stone (luminance 1): up off the paving
 uniform vec3 uTintWall;   //   and the Wall's own dressed stone in open shade (the median of Jack's frames)
+uniform vec4 uElse;       // Elsewhere's wall, document px: where it begins to show, where it is whole; on (1/0); the light's rows down the band (0: the light is read plainly)
+uniform vec4 uElse2;      // its light, document px: the glass whole above x, gone below y; -, -
+uniform vec4 uGlass;      // the glass: the sun's drift (px across, px along), the direct light's strength, the sky's
+uniform vec3 uGdir;       // toward the glass's light, in the wall's frame (z out of it)
 ${LIGHTS_DECL}
 ${ARCH_SDF}
 ${ARCH_STONES}
@@ -643,17 +692,129 @@ vec3 dayShade(vec2 q, vec4 info, vec3 n, float docY, float occ, float grow, floa
   vec3 tint = mix(uTintUp, uTintWall, smoothstep(uDay.x, uDay.z, docY)) * mix(vec3(1.025, 1.0, 0.95), vec3(0.985, 1.0, 1.035), patina);
   return tint * (x * alb);
 }
+// The light is drawn at half this canvas's resolution. A ledge's top and its foot are lines the light changes at (a
+// ledge's own shadow begins at its foot): a pixel reads the light from the rows on its own side of the nearest of
+// those lines, so they are as crisp as the stone. y: band px; rows: the light's rows down the band.
+float lightRow(float y, float rows) {
+  float th = uSize.y / rows;
+  for (int i = 0; i < ${MAX_LEDGES}; i++) {
+    if (i >= uNL) break;
+    vec4 g = uLedge[i];
+    float t = g.x - 0.5 * g.z;
+    float f = g.x + 0.5 * g.z;
+    if (y < t - 2.0 * th || y > f + 2.0 * th) continue;
+    // (the first rows whose middles are at or under the ledge's top, and its foot: LIGHT's own test)
+    float kt = ceil(t / th - 0.5);
+    float kf = ceil(f / th - 0.5);
+    if (y < t) y = min(y, (kt - 0.5) * th);
+    else if (y < f) y = clamp(y, (kt + 0.5) * th, (kf - 0.5) * th);
+    else y = max(y, (kf + 0.5) * th);
+  }
+  return y;
+}
+
+// ---- Elsewhere: the Sagrada Família's glass, as light on this wall ------------------------------------------------
+// Its colours are sampled from Jack's IMG_1223 and IMG_1191 (_colour-data.ts): warm from a window's foot (red) to its
+// head (yellow-green), the Passion side's, which the sun reached at his minutes; cool, the Nativity side's blues and
+// greens, which it did not.
+vec3 warmAt(float u) {
+  vec3 c0 = vec3(211.0, 55.0, 18.0), c1 = vec3(251.0, 110.0, 20.0), c2 = vec3(250.0, 142.0, 22.0), c3 = vec3(247.0, 189.0, 35.0), c4 = vec3(192.0, 212.0, 81.0);
+  vec3 c = u < 0.25 ? mix(c0, c1, u / 0.25) : u < 0.5 ? mix(c1, c2, (u - 0.25) / 0.25) : u < 0.75 ? mix(c2, c3, (u - 0.5) / 0.25) : mix(c3, c4, (u - 0.75) / 0.25);
+  return c / 255.0;
+}
+vec3 coolAt(float u) {
+  vec3 c0 = vec3(64.0, 83.0, 169.0), c1 = vec3(66.0, 129.0, 193.0), c2 = vec3(51.0, 178.0, 195.0), c3 = vec3(25.0, 226.0, 181.0);
+  vec3 c = u < 0.33 ? mix(c0, c1, u / 0.33) : u < 0.66 ? mix(c1, c2, (u - 0.33) / 0.33) : mix(c2, c3, (u - 0.66) / 0.34);
+  return c / 255.0;
+}
+// The glass's light at q (document px; xw: the place across the window, 0..1). warm: the Passion side's, one lozenge
+// to a lancet, slanting down from the right, red at the window's foot to yellow-green at its head, a soft mosaic of
+// leaded pieces with the mullion and two transoms as soft dark bars (each 0..1 of the direct light). cool: the
+// Nativity side's, soft washes from the left (no sun on that side at noon: the sky's light through it). env: how
+// much of a lozenge is here, without its bars and pieces (the rail's inks are set from it: _candles-ground.ts
+// glassEnv is this arithmetic). The geometry is the floor's of October 7, kept term for term: it is what he liked.
+void glassAt(vec2 q, float xw, out vec3 warm, out vec3 cool, out float env) {
+  vec2 g = q + uGlass.xy;
+  float cw = smoothstep(0.4, 0.85, fbm4(vec2(g.x * 0.0014, g.y * 0.0008) + 2.0)) * (1.0 - smoothstep(0.0, 0.8, xw));
+  cool = coolAt(fbm4(g * 0.0016 + 5.0)) * cw;
+  vec2 dir = normalize(vec2(-0.62, 1.0));
+  vec2 nrm = vec2(dir.y, -dir.x);
+  float along = dot(g, dir);
+  float across = dot(g, nrm);
+  float bay = 360.0;
+  float li = floor(across / bay);
+  float lf = across - (li + 0.5) * bay;
+  float hl = hash11(li * 1.7 + 0.3);
+  float period = 1500.0 + 500.0 * hash11(li * 5.3);
+  float ln = 300.0 + 140.0 * hash11(li * 2.9 + 1.1);
+  float a0 = along - hl * period;
+  float u = (a0 - floor(a0 / period) * period) / ln;
+  float wdt = 50.0 + 20.0 * hl;
+  float soft = 11.0 + 0.012 * ln;
+  env = (1.0 - smoothstep(wdt - soft, wdt + soft, abs(lf))) * smoothstep(-0.03, 0.04, u) * (1.0 - smoothstep(0.86, 0.95, u));
+  env *= 1.0 - smoothstep(0.66, 0.95, u) * smoothstep(0.35, 1.05, abs(lf) / wdt);   // the lancet's rounded head
+  // the tracery: a mullion down the middle and two transoms across, soft dark bars in the light
+  float bars = (1.0 - 0.7 * (1.0 - smoothstep(2.0, 7.0, abs(lf)))) * (1.0 - 0.6 * (1.0 - smoothstep(0.006, 0.02, abs(u - 0.36)))) * (1.0 - 0.6 * (1.0 - smoothstep(0.006, 0.02, abs(u - 0.68))));
+  float loz = env * bars * (0.6 + 0.4 * hash11(li * 9.1 + 4.0));                    // some windows brighter
+  // the leaded pieces, each its colour, softened by the distance the light has come (a soft mosaic)
+  vec2 cell = vec2((lf + 200.0) / 20.0, u * ln / 26.0);
+  vec2 ci = floor(cell);
+  vec2 cf = fract(cell);
+  float lead = smoothstep(0.0, 0.22, min(min(cf.x, 1.0 - cf.x), min(cf.y, 1.0 - cf.y)));
+  float hcol = hash12(ci + li * 7.0);
+  vec3 pc = warmAt(clamp(u * 0.92 + (hcol - 0.5) * 0.3, 0.0, 1.0));
+  if (hcol > 0.93) pc = coolAt(hash12(ci + 3.3));
+  warm = pc * loz * mix(0.72, 1.0, lead);
+}
+// The wall under that light, and in the dark interior's own (linear, before the tone curve). The stone is the
+// church's: each block's shade, stain and soot, its dark joints. The lozenges arrive from up and to the right
+// (uGdir), so they are brighter on a face turned to them, rake its tooling, and are lost in the joints; the
+// photographs and the ledges cut them off (vis); the washes and the interior's dim light come from everywhere. The
+// glass's colours are kept as his frames have them: the light takes the stone's shade, not its hue. Toward the ending
+// the glass goes, down the page (uElse2), and the dim light left is the far candles'. No lozenge lights the stone
+// past GLASS_CAP of luminance, nor the dim light past AMB_CAP: the rail's inks count on it (_candles-ground.ts).
+const vec3 LUMW = vec3(0.2126, 0.7152, 0.0722);
+vec3 glassShade(vec2 q, vec2 p, vec4 info, vec3 n, float docY, float occ, float vis) {
+  float k = 1.0 - smoothstep(uElse2.x, uElse2.y, docY);
+  float soot = smoothstep(0.25, 0.85, fbm4(q * vec2(0.0035, 0.0009) + 4.0));
+  float shade = (0.62 + 0.75 * info.z) * mix(0.42, 1.2, smoothstep(0.3, 0.7, info.y)) * mix(1.0, 0.45, soot);
+  if (info.w > 0.0) shade = mix(0.85, 1.1, info.y);
+  float joint = mix(0.32, 1.0, info.x);
+  // the interior's own light: the sky's through the glass over the rows, the far candles' by the ending
+  float lamA = clamp(dot(n, vec3(0.0, -0.45, 0.893)) / 0.893, 0.0, 2.0);
+  vec3 amb = mix(vec3(${AMB_CANDLE.map((v) => v.toFixed(4)).join(', ')}), vec3(${AMB_GLASS.map((v) => v.toFixed(4)).join(', ')}), k);
+  vec3 a = uAlbedo * (shade * joint) * amb * (0.6 + 0.4 * lamA) * occ;
+  vec3 g = vec3(0.0);
+  float env = 0.0;
+  if (k > 0.0) {
+    vec3 warm, cool;
+    glassAt(q, p.x / uSize.x, warm, cool, env);
+    float lamG = clamp(dot(n, uGdir) / max(uGdir.z, 0.2), 0.0, 2.2);
+    // (the light takes most of the stone's shade: a lozenge is one light across the blocks it falls on)
+    float sG = mix(1.0, shade / 0.65, ${GLASS_SHADE.toFixed(2)}) * joint * occ * mix(0.7, 1.0, uGain) * k;
+    g = warm * (${GLASS_WARM.toFixed(3)} * uGlass.z * lamG * vis * sG);
+    a += cool * (${GLASS_COOL.toFixed(3)} * uGlass.w * (0.6 + 0.4 * lamA) * sG);
+  }
+  float al = dot(a, LUMW);
+  a *= ${AMB_CAP.toFixed(4)} * (1.0 - exp(-al / ${AMB_CAP.toFixed(4)})) / max(al, 1e-6);
+  float gl = dot(g, LUMW);
+  float cap = ${GLASS_CAP.toFixed(4)} * max(env, 1e-4);
+  g *= cap * (1.0 - exp(-gl / cap)) / max(gl, 1e-6);
+  return a + g;
+}
 void main() {
   vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uSize;
   float docY = p.y + uBand.x;
   vec2 q = vec2(p.x, docY);
   // the opening: black from a pixel and a half inside its line (the nave's canvas lies over it, and draws that line)
   float hole = uArch2.z > 0.5 ? smoothstep(-2.6, -1.4, sdArch(vec2(q.x - uArch.x, uArch.y - docY), uArch.z, uArch.w, uArch2.x)) : 1.0;
-  float band = 1.0 - smoothstep(uFade.x, uFade.y, docY);
+  // (Elsewhere's wall begins at its top and runs to the page's foot; Jerusalem's ends at its foot)
+  float band = uElse.z > 0.5 ? smoothstep(uElse.x, uElse.y, docY) : 1.0 - smoothstep(uFade.x, uFade.y, docY);
   float keep = hole * band;
   if (keep <= 0.0) { o = vec4(0.0, 0.0, 0.0, band); return; }
-  vec4 l0 = texture(uLight0, vUv);
-  vec4 l1 = texture(uLight1, vUv);
+  vec2 luv = uElse.w > 0.0 ? vec2(vUv.x, 1.0 - lightRow(p.y, uElse.w) / uSize.y) : vUv;
+  vec4 l0 = texture(uLight0, luv);
+  vec4 l1 = texture(uLight1, luv);
   vec3 E = l0.rgb * 4.0;
   // the passage from the landing's colour into the church: the stone comes up out of the colour, lit by it (the dome's
   // light raking the stone), then the colour's light gives way to the candles'
@@ -715,12 +876,14 @@ void main() {
     smoke += uLc[i].rgb * uLc[i].a * lit * (laminar * 0.6 + broken * 0.3) * smoothstep(0.0, 14.0, hgt);
   }
   // (no thread climbs into the opening over the sill: under it, the smoke thins out before the sill's ledge)
-  if (uArch2.z > 0.5 && abs(q.x - uArch.x) < uArch.z + 80.0 && docY < uArch.y + 200.0) smoke *= smoothstep(uArch.y + 30.0, uArch.y + 200.0, docY);
+  // (the ending's arch has wall over it with its own trays: there the rule holds from the arch's ring down)
+  if (uArch2.z > 0.5 && abs(q.x - uArch.x) < uArch.z + 80.0 && docY < uArch.y + 200.0 && (uElse.z < 0.5 || docY > uArch.y - uArch.w - uArch.z - uArch2.y)) smoke *= smoothstep(uArch.y + 30.0, uArch.y + 200.0, docY);
   c += uSmokeC * smoke * uSmoke;
   // (the candles' light drops while photographs fill the window; the daylight does not: it is the same at a place
   // on the page wherever the window is)
   c *= uGain;
   if (uDay.w > 0.5 && docY > uDay.x) c += dayShade(q, info, n, docY, l0.a, grow, boss, course, uBand.y);
+  if (uElse.z > 0.5) c += glassShade(q, p, info, n, docY, l0.a, l1.a);
   c = 1.0 - exp(-c * uExpo);
   c = c * c / (c + 0.005);
   c = toSrgb(c);
@@ -728,167 +891,4 @@ void main() {
   c = max(c, 0.0) * keep;
   c = mix(field, c, s1);
   o = vec4(c * band, band);
-}`;
-
-/**
- * The daylight grounds' air and light, laid over what the room already draws there (premultiplied: rgb is light
- * added, alpha is how much of what is under it is taken away, so it can both lighten and shade):
- *   mode 1, the Western Wall and the Old City: the plaza's air at midday, the sun just coming round onto the Wall's face
- *     from the south: dust in the air lit by it (motes that drift on the air and glint as they turn), a faint luminous
- *     haze, and the light on the stone breathing as thin cloud passes the sun.
- *   mode 4, Elsewhere: the Sagrada Família's dark slabs with its glass's light on them. Opaque.
- * Quiet under the photographs (their occlusion and the room's gain), anchored to the page, on its own clock.
- * (Modes 2 and 3, the colonnade's shadows over Rome and the bell tower's shadow, pigeons and dusk over Florence, were
- * taken out on October 7, 2026: those stretches are rebuilt as the elevator's own modules. They are in the history.)
- */
-export const AIR_FS = /* glsl */ `#version 300 es
-precision highp float;
-in vec2 vUv;
-out vec4 o;
-${NOISE}
-vec3 toSrgbA(vec3 c) {
-  c = 1.0 - exp(-c * 1.6);
-  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-}
-uniform vec2 uSize;
-uniform vec2 uBand;     // the band's top (document px), the time (s)
-uniform float uPx;
-uniform int uMode;
-uniform vec4 uRange;    // document px: in from x to y, out from z to w
-uniform vec4 uP[${MAX_PHOTOS}];
-uniform int uNP;
-uniform float uGain;
-uniform vec4 uGlass;    // mode 4: the sun's drift (px across, px along), the direct light's strength, the sky's
-uniform sampler2D uDetail; // the stone's surface (shared with the Jerusalem wall)
-float sdBox(vec2 p, vec2 b) {
-  vec2 d = abs(p) - b;
-  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
-}
-// the Sagrada Família's glass, its colours sampled from Jack's IMG_1223 and IMG_1191 (_colour-data.ts): warm from a
-// window's foot (red) to its head (yellow-green); cool, the Nativity side's blues and greens
-vec3 warmAt(float u) {
-  vec3 c0 = vec3(211.0, 55.0, 18.0), c1 = vec3(251.0, 110.0, 20.0), c2 = vec3(250.0, 142.0, 22.0), c3 = vec3(247.0, 189.0, 35.0), c4 = vec3(192.0, 212.0, 81.0);
-  vec3 c = u < 0.25 ? mix(c0, c1, u / 0.25) : u < 0.5 ? mix(c1, c2, (u - 0.25) / 0.25) : u < 0.75 ? mix(c2, c3, (u - 0.5) / 0.25) : mix(c3, c4, (u - 0.75) / 0.25);
-  return c / 255.0;
-}
-vec3 coolAt(float u) {
-  vec3 c0 = vec3(64.0, 83.0, 169.0), c1 = vec3(66.0, 129.0, 193.0), c2 = vec3(51.0, 178.0, 195.0), c3 = vec3(25.0, 226.0, 181.0);
-  vec3 c = u < 0.33 ? mix(c0, c1, u / 0.33) : u < 0.66 ? mix(c1, c2, (u - 0.33) / 0.33) : mix(c2, c3, (u - 0.66) / 0.34);
-  return c / 255.0;
-}
-// one layer of motes: cells of size c drifting with v; a mote in some cells, glinting
-float motes(vec2 q, float t, float c, vec2 v, float r, float seed) {
-  vec2 pq = q - v * t;
-  vec2 cell = floor(pq / c);
-  float sum = 0.0;
-  for (int j = -1; j <= 1; j++)
-    for (int i = -1; i <= 1; i++) {
-      vec2 cc = cell + vec2(float(i), float(j));
-      float h = hash12(cc + seed);
-      if (h > 0.3) continue;
-      vec2 at = (cc + vec2(hash12(cc + seed + 3.1), hash12(cc + seed + 7.7))) * c;
-      at += vec2(sin(t * (0.3 + h) + h * 40.0), cos(t * (0.25 + h * 0.7) + h * 17.0)) * c * 0.18;
-      vec2 d = pq - at;
-      float glint = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(t * (1.2 + 3.0 * hash12(cc + 1.3)) + h * 60.0), 6.0);
-      sum += exp(-dot(d, d) / (r * r)) * glint * (0.5 + h * 1.6);
-    }
-  return sum;
-}
-void main() {
-  vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uSize;
-  float docY = p.y + uBand.x;
-  vec2 q = vec2(p.x, docY);
-  float t = uBand.y;
-  float k = smoothstep(uRange.x, uRange.y, docY) * (1.0 - smoothstep(uRange.z, uRange.w, docY));
-  if (k <= 0.0) { o = vec4(0.0); return; }
-  float occ = 1.0;
-  for (int j = 0; j < ${MAX_PHOTOS}; j++) {
-    if (j >= uNP) break;
-    occ *= 1.0 - 0.6 * exp(-max(sdBox(p - uP[j].xy, uP[j].zw), 0.0) / 60.0);
-  }
-  if (uMode != 4) k *= mix(0.55, 1.0, uGain) * occ;
-  vec3 add = vec3(0.0);
-  float take = 0.0;
-  if (uMode == 1) {
-    // thin cloud passing the sun: the light on the stone breathes in slow patches drifting east
-    float cl = fbm4(q * 0.0012 + vec2(-t * 0.03, t * 0.006));
-    float shade = smoothstep(0.4, 0.68, cl);
-    take = 0.16 * shade;
-    // and where it has passed, the sun warm on the stone
-    add += vec3(0.05, 0.035, 0.012) * (1.0 - smoothstep(0.25, 0.5, cl));
-    // the air: a faint haze, lit where the cloud is thin
-    float hz = fbm4(q * vec2(0.0024, 0.004) + vec2(-t * 0.03, t * 0.01) + 3.0);
-    add += vec3(1.0, 0.95, 0.86) * 0.035 * smoothstep(0.35, 0.8, hz) * (1.0 - 0.7 * shade);
-    // dust: two layers, the nearer larger and quicker, glinting in the sun
-    float px = 1.0 / max(uPx, 0.5);
-    float m = motes(q, t, 46.0, vec2(-12.0, 3.0), 1.6 * px + 0.6, 0.0) + 0.6 * motes(q, t, 30.0, vec2(-7.0, 2.0), 1.1 * px + 0.45, 11.0);
-    add += vec3(1.0, 0.95, 0.84) * 0.9 * m * (1.0 - 0.6 * shade);
-    // a mote against the pale stone shows by its shadow side too: a faint dark fleck under the glint
-    take += 0.12 * motes(q + vec2(0.0, -1.6 * px), t, 46.0, vec2(-12.0, 3.0), 1.6 * px + 0.6, 0.0);
-  } else if (uMode == 4) {
-    // the Sagrada Família's floor under the Barcelona rows, from above: dark stone slabs, the Nativity side's glass as
-    // soft washes of blue and green (the sky's light through it, no sun on that side at noon), and the Passion side's
-    // as lozenges of leaded colour slanting in from the right, veiled (the record has the sky overcast), drifting a
-    // little as the sun moves. Opaque: it replaces the room's dark there.
-    vec2 g = q + uGlass.xy;
-    // slabs in running bond (rows 190 px, slabs 260 to 460 px), each its own shade; the stone's grain, stain and pits
-    // from the same surface as the Jerusalem wall; thin uneven joints
-    float RH = 190.0;
-    float ri = floor(q.y / RH);
-    float rx = q.x + hash11(ri * 4.1) * 500.0;
-    float SLL = 300.0 + 120.0 * hash11(ri * 1.3);
-    float sx = floor(rx / SLL);
-    vec2 si = vec2(sx, ri);
-    float ex = min(fract(rx / SLL), 1.0 - fract(rx / SLL)) * SLL;
-    float ey = min(fract(q.y / RH), 1.0 - fract(q.y / RH)) * RH;
-    float jn = min(ex, ey) + (texture(uDetail, q / 512.0 * 1.7).b - 0.5) * 2.0;
-    vec2 uo = vec2(hash12(si), hash12(si + 9.0)) * 512.0;
-    vec4 dd = texture(uDetail, (q + uo) / 512.0);
-    float slabK = (0.8 + 0.35 * hash12(si)) * (0.7 + 0.6 * dd.b) * (1.0 - 0.35 * dd.a) * (0.9 + 0.2 * dd.r);
-    vec3 floorC = vec3(0.021, 0.0205, 0.019) * slabK * mix(0.45, 1.0, smoothstep(0.4, 1.8, jn));
-    // the cool wash: broad, soft, from the left
-    float cw = smoothstep(0.4, 0.85, fbm4(vec2(g.x * 0.0014, g.y * 0.0008) + 2.0)) * (1.0 - smoothstep(0.0, 0.8, p.x / uSize.x));
-    vec3 cool = coolAt(fbm4(g * 0.0016 + 5.0)) * cw * uGlass.w;
-    // the warm lozenges: one per lancet, slanting down from the right; projected across the nave the leaded pieces
-    // blur into one another, so a lozenge is soft-edged colour, red at the window's foot to yellow-green at its head,
-    // mottled where the pieces were
-    vec2 dir = normalize(vec2(-0.62, 1.0));
-    vec2 nrm = vec2(dir.y, -dir.x);
-    float along = dot(g, dir);
-    float across = dot(g, nrm);
-    float bay = 360.0;
-    float li = floor(across / bay);
-    float lf = across - (li + 0.5) * bay;
-    float hl = hash11(li * 1.7 + 0.3);
-    float period = 1500.0 + 500.0 * hash11(li * 5.3);
-    float ln = 300.0 + 140.0 * hash11(li * 2.9 + 1.1);
-    float a0 = along - hl * period;
-    float u = (a0 - floor(a0 / period) * period) / ln;
-    float wdt = 50.0 + 20.0 * hl;
-    float soft = 11.0 + 0.012 * ln;
-    float loz = (1.0 - smoothstep(wdt - soft, wdt + soft, abs(lf))) * smoothstep(-0.03, 0.04, u) * (1.0 - smoothstep(0.86, 0.95, u));
-    loz *= 1.0 - smoothstep(0.66, 0.95, u) * smoothstep(0.35, 1.05, abs(lf) / wdt);   // the lancet's rounded head
-    // the tracery: a mullion down the middle and two transoms across, soft dark bars in the light
-    float bars = (1.0 - 0.7 * (1.0 - smoothstep(2.0, 7.0, abs(lf)))) * (1.0 - 0.6 * (1.0 - smoothstep(0.006, 0.02, abs(u - 0.36)))) * (1.0 - 0.6 * (1.0 - smoothstep(0.006, 0.02, abs(u - 0.68))));
-    loz *= bars * (0.6 + 0.4 * hash11(li * 9.1 + 4.0));                               // some windows brighter
-    // the leaded pieces, each its colour, softened by the distance the light has come (a soft mosaic)
-    vec2 cell = vec2((lf + 200.0) / 20.0, u * ln / 26.0);
-    vec2 ci = floor(cell);
-    vec2 cf = fract(cell);
-    float lead = smoothstep(0.0, 0.22, min(min(cf.x, 1.0 - cf.x), min(cf.y, 1.0 - cf.y)));
-    float hcol = hash12(ci + li * 7.0);
-    vec3 pc = warmAt(clamp(u * 0.92 + (hcol - 0.5) * 0.3, 0.0, 1.0));
-    if (hcol > 0.93) pc = coolAt(hash12(ci + 3.3));
-    vec3 warm = pc * loz * mix(0.72, 1.0, lead) * uGlass.z;
-    // the light lies on the stone: it takes the floor's own colour and grain
-    vec3 lit = floorC + (cool * 0.06 + warm * 0.2) * slabK * mix(0.6, 1.0, smoothstep(0.4, 1.8, jn));
-    vec3 cc = toSrgbA(lit * mix(0.5, 1.0, occ) * mix(0.7, 1.0, uGain));
-    cc += (hash12(gl_FragCoord.xy + fract(t) * 91.0) - 0.5) / 255.0;
-    o = vec4(cc * k, k);
-    return;
-  }
-  take *= k;
-  add *= k;
-  add += (hash12(gl_FragCoord.xy + fract(t) * 91.0) - 0.5) / 255.0 * k;
-  o = vec4(max(add, 0.0), clamp(take, 0.0, 1.0));
 }`;

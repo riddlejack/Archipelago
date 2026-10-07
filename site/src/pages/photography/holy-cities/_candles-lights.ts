@@ -39,6 +39,12 @@
 // their own numbers, so not one of the church's lights moves. None of them is in the rail's column, and the lamps
 // that hung in the rail's column low beside the last row are not hung: a light there has to go out as it meets the
 // rail's lines, and it did so with the way out in view (Jack saw it go dark, October 7).
+//
+// Elsewhere and the ending (October 7, 2026; _candles-wall.ts elsePlan): a second layer of these lights, mounted in
+// the ending's track, for the wall that stands again from Elsewhere to the page's foot (`ending`). A click plants a
+// taper anywhere on that wall as in Jerusalem. Of its own lights it has only the candles' return, where the glass's
+// light goes: a tray or two on the one ledge in the open wall under Elsewhere's last row, two or three lamps hanging
+// in that wall, and two trays on the sill of the ending's arch. None in the rail's column, none under the sill.
 
 import { governor } from '../../../components/room/governor';
 import { LEDGE_OUT, dayPlan, ledgeTop } from './_candles-wall';
@@ -72,6 +78,10 @@ export interface FloatOptions {
   /** the arch's sill: its ledge's middle (document px) and the opening's sides (window px); trays stand on it between them */
   sill?: () => { ledge: number; left: number; right: number } | null;
   clickable?: (x: number, yDoc: number) => boolean; // a click here is this layer's (default: anywhere in the region)
+  /** The ending's layer: no lamps or trays of the general plan in `region` (which is then only where a click may
+   *  plant a taper); instead a tray or two on one ledge (its middle, document px; 0: none) and a few lamps hanging
+   *  from `from` to `to` (document px), none in the rail's column, and two trays, not three, on the arch's sill. */
+  ending?: () => { ledge: number; from: number; to: number } | null;
 }
 /** One light, for the ground its light falls on. */
 export interface FloatEntry {
@@ -469,7 +479,8 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     railR = o.railRight();
     const sl = o.sill?.() ?? null;
     const way = dayPlan();
-    const sig = [W, Math.round(reg.top), Math.round(reg.bottom), Math.round(hr.left), way ? `${Math.round(way.ledge)},${Math.round(way.sepFoot)},${Math.round(way.wallTop)},${way.vh}` : '', sl ? `${Math.round(sl.ledge)},${Math.round(sl.left)},${Math.round(sl.right)}` : '', ...photos.map((p) => `${Math.round(p.left)},${Math.round(p.top)},${Math.round(p.right)},${Math.round(p.bottom)}`), ...avoid.map((p) => `${Math.round(p.top)},${Math.round(p.bottom)}`)].join('|');
+    const own = o.ending?.() ?? null;
+    const sig = [W, Math.round(reg.top), Math.round(reg.bottom), Math.round(hr.left), own ? `e${Math.round(own.ledge)},${Math.round(own.from)},${Math.round(own.to)}` : '', way ? `${Math.round(way.ledge)},${Math.round(way.sepFoot)},${Math.round(way.wallTop)},${way.vh}` : '', sl ? `${Math.round(sl.ledge)},${Math.round(sl.left)},${Math.round(sl.right)}` : '', ...photos.map((p) => `${Math.round(p.left)},${Math.round(p.top)},${Math.round(p.right)},${Math.round(p.bottom)}`), ...avoid.map((p) => `${Math.round(p.top)},${Math.round(p.bottom)}`)].join('|');
     if (sig === signature) return;
     signature = sig;
     layerTop = reg.top;
@@ -482,7 +493,7 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     lights = [];
     const R = rng(7346 + W);
     // the trays, on the ledges, where a tray and its flames stand clear (a few to each ledge's open stretches)
-    for (const ly of o.ledges?.(reg.top, reg.bottom) ?? []) {
+    for (const ly of own ? [] : o.ledges?.(reg.top, reg.bottom) ?? []) {
       const foot = ledgeTop(ly) - layerTop;
       let lastX = -1e9;
       for (let x = EDGE + 60; x < W - EDGE - 60; x += 24) {
@@ -501,7 +512,7 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
       const foot = ledgeTop(sl.ledge) - layerTop;
       const span = sl.right - sl.left;
       for (const [u, s, v] of [[0.2, 1.16, 1], [0.775, 1.04, 2], [0.93, 0.9, 3]] as const) {
-        if (v === 3 && span < 900) continue;
+        if (v === 3 && (span < 900 || own)) continue;
         const t = traySprite(v);
         add('tray', t, s, sl.left + u * span, foot - (120 - t.fy) * s, { z: 36, I: 0.55 + 0.05 * t.flames, col: [1, 0.55, 0.22], smoke: 0, sill: true }, R);
       }
@@ -515,7 +526,7 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
       if (free(px, py, px + 2, py + 2)) open++;
     }
     const area = (open / S) * W * H;
-    const n = Math.round(area * DENSITY * FLOAT_LIGHTS);
+    const n = own ? 0 : Math.round(area * DENSITY * FLOAT_LIGHTS);
     const placed: { x: number; y: number; s: number }[] = [];
     const kinds: ('red' | 'amber' | 'clear')[] = ['amber', 'amber', 'red', 'clear', 'red', 'amber'];
     for (let tries = 0; placed.length < n && tries < n * 80; tries++) {
@@ -575,6 +586,44 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
         if (hung.some((q) => Math.hypot(q.x - x, (q.y - y) * 0.7) < 120 + 150 * (q.s + s))) continue;
         hung.push({ x, y, s });
         add('lamp', sp, s, x, y, { z: 34 + 120 * (1 - depth), I: 1.0, col: GLASS[glass].col, smoke: 0, lamp: 1 }, Rw);
+      }
+    }
+    // the ending: the candles come back where the glass's light goes. A tray or two on the one ledge of the open wall
+    // under Elsewhere's last row, and two or three lamps hanging in that wall, on their own numbers; none in the
+    // rail's column (a light there would have to go out at the rail's lines)
+    if (own) {
+      const Re = rng(9406 + W);
+      const left = Math.max(EDGE, railR + 24);
+      const wide = W - left > 1300;
+      const stood: number[] = [];
+      if (own.ledge > 0) {
+        const foot = ledgeTop(own.ledge) - layerTop;
+        for (let tries = 0; stood.length < (wide ? 2 : 1) && tries < 80; tries++) {
+          const s = 0.92 + 0.2 * Re();
+          const x = left + 130 + Re() * (W - left - 260);
+          const t = traySprite(Math.floor(Re() * 4));
+          if (stood.some((q) => Math.abs(q - x) < 460)) continue;
+          if (!free(x - 75 * s - 6, foot - 120 * s - 40, x + 75 * s + 6, foot + 2)) continue;
+          stood.push(x);
+          add('tray', t, s, x, foot - (120 - t.fy) * s, { z: 36, I: 0.55 + 0.05 * t.flames, col: [1, 0.55, 0.22], smoke: stood.length === 1 ? 1 : 0 }, Re);
+        }
+      }
+      const hung: { x: number; y: number; s: number }[] = [];
+      const want = wide ? 3 : 2;
+      const lo = own.from - layerTop;
+      const hi = own.to - layerTop;
+      for (let tries = 0; hung.length < want && tries < 600; tries++) {
+        const depth = Math.pow(Re(), 0.9);
+        const s = 1.12 - 0.5 * depth;
+        const glass = kinds[Math.floor(Re() * kinds.length)];
+        const sp = lampSprite(glass);
+        const x = left + 60 + Re() * (W - left - 120);
+        const y = lo + Re() * (hi - 60 * s - lo);
+        if (y + 60 * s > hi || !lampFits(x, y, s, sp)) continue;
+        if (stood.some((q) => Math.abs(q - x) < 140)) continue; // (not hanging, nor its chain, in front of a tray)
+        if (hung.some((q) => Math.hypot(q.x - x, (q.y - y) * 0.7) < 120 + 150 * (q.s + s))) continue;
+        hung.push({ x, y, s });
+        add('lamp', sp, s, x, y, { z: 34 + 120 * (1 - depth), I: 1.0, col: GLASS[glass].col, smoke: 0, lamp: 1 }, Re);
       }
     }
     for (const c of lit) {

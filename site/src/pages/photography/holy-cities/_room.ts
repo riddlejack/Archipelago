@@ -305,7 +305,7 @@ const ON_BLACK = new Set(['opener', 'jerusalem', 'holy-sepulchre', 'ending', 'co
 const LIGHT = new Set(['western-wall', 'old-city', 'vatican', 'palm-sunday', 'st-peters-dome', 'april-21', 'rome-street', 'florence', 'florence-street']);
 /** The gap before a section where the ground changes, in vh (default 70): shorter here, since nothing is drawn in
  *  them (black to the Wall's stone; Florence's marble to the dark of Elsewhere; that dark to the ending's black). */
-const GAP_VH: Record<string, number> = { 'western-wall': 45, elsewhere: 45, ending: 30 };
+const GAP_VH: Record<string, number> = { 'western-wall': 45, elsewhere: 45, ending: 55 };
 const ground = (id: string): Pick<RoomSection, 'ground' | 'groundColor' | 'gap'> => ({
   ground: LIGHT.has(id) ? 'light' : 'dark',
   ...(ON_BLACK.has(id) ? { groundColor: BLACK } : {}),

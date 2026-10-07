@@ -13,7 +13,7 @@ import Colophon from './_Colophon.astro';
 // (The sundial, _Sundial.astro, left the rail on October 5, 2026: Jack could not read it. It stays in the tree with its lab page.)
 import Place from './_Place.astro';
 import { COVER, HOLD, NEXT_ROOM_HREF, NEXT_ROOM_TITLE, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
-import { PASSAGE_HEIGHT as LIGHTS_HEIGHT } from './_candles';
+import { ENDING_HEIGHT, ENDING_LINK_TOP, PASSAGE_HEIGHT as LIGHTS_HEIGHT } from './_candles';
 import { PALMS_SCREENS } from './_palms';
 import { DUOMO_SCREENS } from './_duomo';
 import { windWords } from './_palms-wind';
@@ -118,9 +118,10 @@ const dev = import.meta.env.DEV;
           <h2 class="hc-title__heading">The Duomo, from the bell tower</h2>
         </div>
       </div>
-      {/* The ending: the candles once more (_candles.ts), and among them the link to the next room. */}
-      <div slot="ending" class="hc-ending" data-hc-ending data-slot="ending">
-        <a class="hc-next" href={NEXT_ROOM_HREF}>
+      {/* The ending: the nave once more through the same arch (_candles.ts; its track's height and the link's place are
+          _candles-wall.ts's), and on the wall under its sill the link to the next room. */}
+      <div slot="ending" class="hc-ending" data-hc-ending data-slot="ending" style={`height:${ENDING_HEIGHT}`}>
+        <a class="hc-next" href={NEXT_ROOM_HREF} style={`top:${ENDING_LINK_TOP}`}>
           <span class="hc-next__kicker">Next room</span>
           <span class="hc-next__title">{NEXT_ROOM_TITLE}</span>
         </a>
@@ -325,14 +326,12 @@ const dev = import.meta.env.DEV;
       font-size: 32px;
     }
   }
-  /* The ending: the candles once more, a picture 85vh high (ENDING_SCREENS in _candles.ts), and the link to the next
-     room standing in its dark above them. The picture is lit only once the room's ground is black. */
+  /* The ending: the track of the arch the nave is seen through once more (its height is set on the element, from
+     _candles-wall.ts), and the link to the next room on the wall under the arch's sill (its top likewise). */
   .room[data-room='holy-cities'] .visit > .hc-ending {
     display: block;
     position: relative;
     box-sizing: border-box;
-    height: 85vh;
-    min-height: 420px;
     margin: 0;
     padding: 0;
   }
@@ -341,7 +340,6 @@ const dev = import.meta.env.DEV;
     position: absolute;
     z-index: 1;
     left: 18px;
-    top: 32%;
     width: max-content;
     padding: 14px 6px;
     text-decoration: none;

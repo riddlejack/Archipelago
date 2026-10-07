@@ -40,10 +40,20 @@
 // daylight comes up from below as a second light on the same stone, in the colours of Jack's Wall frames (the
 // dressed face's median, 152,134,118: _wall.ts), in the open shade _wall.ts computed for 9 February 2025, 10:54 (the
 // sun behind the face). The lamps and trays thin out and the last are still burning in it (_candles-lights.ts). The
-// Wall's own painted sheet and its veil (_wall.ts wallGround) are no longer on the page; of the Wall's air (AIR_FS
+// Wall's own painted sheet and its veil (_wall.ts wallGround) are no longer on the page; of the Wall's air (an overlay,
 // mode 1) the light breathing as thin cloud passes is now in the stone's own light, and the motes and the haze are
 // not drawn (they read as specks on the stone, not as light on it).
 // This ground also tells the rail's inks what is painted behind them (_elevator.ts registerShaftGround; _inks.ts).
+//
+// Elsewhere and the ending (October 7, 2026; rows 11 and 12 of the join table; the plan is _candles-wall.ts elsePlan).
+// The same canvas draws the same wall again from just over Elsewhere's top to the page's foot (the band is only ever
+// in one of the two stretches). There the wall is the church's own courses in a dark interior: its light under
+// Elsewhere's rows is the Sagrada Família's glass, the lozenges and washes Jack liked, now light on the stone the
+// camera faces and not an overlay of slabs seen from above (_candles-ground-glsl.ts glassAt, glassShade), drifting
+// and breathing on the clock as they did; toward the ending the glass goes, top to foot over a screen of the page,
+// and the candles come up on the same stone: a second set of lamps and trays (_candles-lights.ts, `floats2`), the
+// arch once more with the nave through it (`arch2`, `nave2`), and the wall on under the sill and the colophon. The
+// rail's inks are told the most the glass can paint behind them (glassInkLum).
 //
 // Pointer: none of its own. The candle anywhere in the black (a click) is _candles-lights.ts's and the nave's; the
 // ground answers it with light.
@@ -52,12 +62,17 @@
 // tiers lower the scale, then (tier 3) the rate to thirty frames a second; tier 4, reduced motion and a phone draw
 // still frames (the clock stopped at STILL_T, drawn again only when the page moves).
 //
-// Debug: ?ground=off takes it away; ?t=12.5 pins the clock (shared with the candles); ?tier=0..4.
+// Debug: ?ground=off takes it away; ?t=12.5 pins the clock (shared with the candles); ?tier=0..4; ?wallmp=2.45 sets
+// the canvas's megapixels (the default, 2.45, is 0.91 px to the CSS px at 2000x1200; measured October 7 with
+// ?gputime, headless, two other threads' Chromes on the GPU: about 3 to 4 ms a frame at 2.45, 12 to 16 at 6.7 (1.5 px
+// to the CSS px), 22 to 33 at 11.9 (2 px), so it is not raised: the stone's shader has to get cheaper first);
+// ?ledge=crisp tries the ledges' shadows read crisply (half-done, see softLedge below). ?gputime times each frame's
+// two passes on the GPU (a timer query): info().gpu, in ms.
 
 import { governor } from '../../../components/room/governor';
 import { lite } from './_titles';
-import { AIR_FS, DETAIL_FS, LIGHT_FS, MAX_LEDGES, MAX_LIGHTS, MAX_PHOTOS, QUAD_VS, STONE_FS } from './_candles-ground-glsl';
-import { DAY_CAP, GROW_PX, LEDGE_H, LEDGE_OUT, dayExposure, dayPlan, ledgeLine, ledgeTop, ledgesWithArch, planDay, setDayPlan, type ArchPlan, type DayPlan } from './_candles-wall';
+import { AMB_CAP, DETAIL_FS, GLASS_CAP, LIGHT_FS, MAX_LEDGES, MAX_LIGHTS, MAX_PHOTOS, QUAD_VS, STONE_FS } from './_candles-ground-glsl';
+import { DAY_CAP, GROW_PX, LEDGE_H, LEDGE_OUT, dayExposure, dayPlan, elsePlan, ledgeLine, ledgeTop, ledgesWithArch, planDay, planElse, setDayPlan, setElsePlan, type ArchPlan, type DayPlan, type ElsePlan } from './_candles-wall';
 import { LINES, registerShaftGround } from './_elevator';
 import type { FloatHandle } from './_candles-lights';
 import type { CandlesHandle } from './_candles';
@@ -125,6 +140,77 @@ export function stoneInkLum(p: DayPlan, y: number): number {
   return stoneAt(p, y, 0.42).lum;
 }
 
+// ---- Elsewhere's glass, as the rail's inks need it ------------------------------------------------------------------
+/** The glass's light arrives from up and to the right: px along the wall toward it for each px out from the wall. */
+const GLASS_RAKE: [number, number] = [0.79, -1.275];
+/** The lozenges' drift on the clock, px across and along (frame() moves them by sines of these amplitudes). */
+const GLASS_DRIFT: [number, number] = [34, 46];
+const GLASS_DIR: [number, number, number] = (() => {
+  const l = Math.hypot(GLASS_RAKE[0], GLASS_RAKE[1], 1);
+  return [GLASS_RAKE[0] / l, GLASS_RAKE[1] / l, 1 / l];
+})();
+/** The candles' and lamps' light on the stone of the rail's column from Elsewhere down, at most (before the tone
+ *  curve): none of them stands in that column; this is their bounce. */
+const CANDLE_ELSE = 0.012;
+const f32 = Math.fround;
+const fractOf = (x: number) => x - Math.floor(x);
+/** The shader's hash11, in its own arithmetic. */
+function hash11(p: number): number {
+  p = f32(fractOf(f32(p * 0.1031)));
+  p = f32(p * f32(p + 33.33));
+  p = f32(p * f32(p + p));
+  return fractOf(p);
+}
+const LOZ_DIR: [number, number] = [-0.62 / Math.hypot(0.62, 1), 1 / Math.hypot(0.62, 1)];
+/** How much of a lozenge lies at (window x, document y) with the pattern moved by (dx, dy): glassAt's `env`, term for term. */
+export function glassEnv(x: number, y: number, dx = 0, dy = 0): number {
+  const gx = x + dx;
+  const gy = y + dy;
+  const along = gx * LOZ_DIR[0] + gy * LOZ_DIR[1];
+  const across = gx * LOZ_DIR[1] - gy * LOZ_DIR[0];
+  const li = Math.floor(across / 360);
+  const lf = across - (li + 0.5) * 360;
+  const hl = hash11(li * 1.7 + 0.3);
+  const period = 1500 + 500 * hash11(li * 5.3);
+  const ln = 300 + 140 * hash11(li * 2.9 + 1.1);
+  const a0 = along - hl * period;
+  const u = (a0 - Math.floor(a0 / period) * period) / ln;
+  const wdt = 50 + 20 * hl;
+  const soft = 11 + 0.012 * ln;
+  let env = (1 - smooth(wdt - soft, wdt + soft, Math.abs(lf))) * smooth(-0.03, 0.04, u) * (1 - smooth(0.86, 0.95, u));
+  env *= 1 - smooth(0.66, 0.95, u) * smooth(0.35, 1.05, Math.abs(lf) / wdt);
+  return env;
+}
+const envCache = new Map<number, number>();
+/** The most of a lozenge that can lie anywhere in the ink's column (window x 0 to `right`) at a document y, wherever
+ *  the clock has drifted the pattern. */
+function glassEnvMost(y: number, right: number): number {
+  const key = Math.round(y) * 4096 + Math.round(right);
+  const have = envCache.get(key);
+  if (have !== undefined) return have;
+  let most = 0;
+  for (let x = 0; x <= right && most < 0.999; x += 12)
+    for (const dx of [-GLASS_DRIFT[0], 0, GLASS_DRIFT[0]])
+      for (const dy of [-GLASS_DRIFT[1], -0.5 * GLASS_DRIFT[1], 0, 0.5 * GLASS_DRIFT[1], GLASS_DRIFT[1]]) most = Math.max(most, glassEnv(x, y, dx, dy));
+  // (between the places tried a lozenge's soft edge can stand a little higher)
+  most = Math.min(1, most * 1.15 + (most > 0 ? 0.04 : 0));
+  if (envCache.size > 6000) envCache.clear();
+  envCache.set(key, most);
+  return most;
+}
+/**
+ * What the rail's ink has to be read against at a document y from Elsewhere down: the lightest the wall is painted
+ * in the ink's column (the rail's, and the small labels at the photographs' left edge: window x 0 to `right`). The
+ * shader holds the interior's dim light to AMB_CAP and a lozenge to GLASS_CAP times how much of it is there and how
+ * much of the glass is left at that height (glassShade), so this is their sum through the shader's tone curve, with
+ * the candles' bounce. No clock in it: the lozenges' drift is allowed for.
+ */
+export function glassInkLum(p: ElsePlan, y: number, right: number): number {
+  const k = 1 - smooth(p.glassFrom, p.glassTo, y);
+  const env = k > 0 ? glassEnvMost(y, right) : 0;
+  return tone(AMB_CAP + GLASS_CAP * env * k + CANDLE_ELSE);
+}
+
 export interface GroundOptions {
   room: HTMLElement; // the room's root (its data-ink says which inks the rail has)
   scroll: HTMLElement; // the room's column (.scroll): the canvas is its first child, under every section
@@ -142,20 +228,20 @@ export interface GroundOptions {
   opener?: { frame: HTMLElement; id: string } | null;
   /** the passage from those colours into the stone (document px): it begins to show at t0, the candles have it at t1 */
   passage?: () => { t0: number; t1: number };
-  /** the daylight grounds laid over the room's own stone (document px: in from `from` to `full`, out from `end` to `to`) */
-  overlays?: () => Overlay[];
-}
-export interface Overlay {
-  mode: 1 | 4; // 1 the Wall's plaza air, 4 the Sagrada Família's slabs and glass
-  from: number;
-  full: number;
-  end: number;
-  to: number;
+  /** Elsewhere and the ending (document px): Elsewhere's top, the foot of its last photograph where it rests, the
+   *  page's foot; the ending's arch as the page is laid out now. With it the wall stands again from just over
+   *  Elsewhere to the page's foot (_candles-wall.ts planElse). */
+  elsewhere?: () => { secTop: number; rowsFoot: number; foot: number; arch: ArchPlan | null } | null;
+  /** that stretch's own lamps, trays and planted tapers, and the nave seen through the ending's arch */
+  floats2?: () => FloatHandle | null;
+  nave2?: () => CandlesHandle | null;
 }
 export interface GroundHandle {
   relayout(): void;
   onScreen(): boolean;
   info(): Record<string, unknown>;
+  /** ?gputime: forget the frames timed so far */
+  gpuReset?(): void;
   destroy(): void;
 }
 
@@ -191,6 +277,55 @@ export function flicker(t: number, seed: number, x: number): { k: number; sway: 
   return { k, sway };
 }
 
+/**
+ * ?gputime: the GPU's own time for what a context draws between begin() and end(), from a timer query (ms; the
+ * results come a few frames late). stats(): how many frames were timed, their mean and longest, and the last 240.
+ * Nothing is made, and begin() and end() do nothing, without the switch or the extension.
+ */
+export function gpuTimer(gl: WebGL2RenderingContext) {
+  const ext = new URLSearchParams(location.search).has('gputime') ? (gl.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null) : null;
+  const waiting: WebGLQuery[] = [];
+  let open: WebGLQuery | null = null;
+  let n = 0;
+  let sum = 0;
+  let most = 0;
+  let last: number[] = [];
+  return {
+    begin() {
+      if (!ext) return;
+      // the results that have come
+      while (waiting.length && gl.getQueryParameter(waiting[0], gl.QUERY_RESULT_AVAILABLE)) {
+        const q = waiting.shift()!;
+        if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) {
+          const ms = (gl.getQueryParameter(q, gl.QUERY_RESULT) as number) / 1e6;
+          n++;
+          sum += ms;
+          most = Math.max(most, ms);
+          last.push(ms);
+          if (last.length > 240) last.shift();
+        }
+        gl.deleteQuery(q);
+      }
+      if (waiting.length > 12) return;
+      open = gl.createQuery();
+      if (open) gl.beginQuery(ext.TIME_ELAPSED_EXT, open);
+    },
+    end() {
+      if (!ext || !open) return;
+      gl.endQuery(ext.TIME_ELAPSED_EXT);
+      waiting.push(open);
+      open = null;
+    },
+    stats: () => (ext ? { n, mean: n ? sum / n : 0, most, last: last.slice() } : null),
+    reset() {
+      n = 0;
+      sum = 0;
+      most = 0;
+      last = [];
+    },
+  };
+}
+
 function program(gl: WebGL2RenderingContext, vs: string, fs: string) {
   const mk = (type: number, src: string) => {
     const s = gl.createShader(type)!;
@@ -219,6 +354,12 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
   const none: GroundHandle = { relayout() {}, onScreen: () => false, info: () => ({ off: true }), destroy() {} };
   if (query.get('ground') === 'off') return none;
   const pinT = query.get('t') !== null && Number.isFinite(Number(query.get('t'))) ? Number(query.get('t')) : null;
+  const wallMp = Number(query.get('wallmp'));
+  const renderPx = Number.isFinite(wallMp) && wallMp >= 0.2 && wallMp <= 16 ? wallMp * 1e6 : RENDER_PX;
+  // (HALF-DONE, October 7: the ledges' shadows read from the light's rows on each pixel's own side of a ledge's
+  // edges, and ended on a line, are behind ?ledge=crisp. The soft dark band on the sill's face is still there with
+  // it, so its cause is not the half-resolution light alone; until it is found the wall is drawn as it was.)
+  const softLedge = query.get('ledge') !== 'crisp';
   const rmQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const gov = governor();
 
@@ -230,12 +371,12 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
   if (!gl) return none;
   const floatOk = !!gl.getExtension('EXT_color_buffer_float');
   gl.getExtension('OES_texture_float_linear');
-  let detailP: ReturnType<typeof program>, lightP: ReturnType<typeof program>, stoneP: ReturnType<typeof program>, airP: ReturnType<typeof program>;
+  const timer = gpuTimer(gl);
+  let detailP: ReturnType<typeof program>, lightP: ReturnType<typeof program>, stoneP: ReturnType<typeof program>;
   try {
     detailP = program(gl, QUAD_VS, DETAIL_FS);
     lightP = program(gl, QUAD_VS, LIGHT_FS);
     stoneP = program(gl, QUAD_VS, STONE_FS);
-    airP = program(gl, QUAD_VS, AIR_FS);
   } catch (err) {
     console.error(err);
     return none;
@@ -319,7 +460,7 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     BH = Math.round(vh * (1 + 2 * MARGIN));
     const dpr = Math.min(window.devicePixelRatio || 1, lite() ? 1.5 : 8);
     const tierK = [1, 0.85, 0.7, 0.6, 0.6][Math.min(4, gov.tier)];
-    px = Math.min(dpr, Math.sqrt(RENDER_PX / Math.max(1, W * BH))) * tierK;
+    px = Math.min(dpr, Math.sqrt(renderPx / Math.max(1, W * BH))) * tierK;
     tierSeen = gov.tier;
     const cw = Math.max(2, Math.round(W * px));
     const ch = Math.max(2, Math.round(BH * px));
@@ -417,6 +558,7 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     if (!raf) raf = requestAnimationFrame(frame);
   };
   if (o.floats) o.floats.drive(true);
+  let driven2: FloatHandle | null = null; // (the ending's lights are mounted after this ground: driven once they are there)
 
   function frame(now: number) {
     raf = 0;
@@ -425,9 +567,11 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     const way = dayPlan();
     const fade = way ? { from: way.end - way.endFade, to: way.end } : o.fade();
     const bandTop = sy - MARGIN * vh;
-    const ovs = (o.overlays?.() ?? []).filter((v) => bandTop < v.to && bandTop + BH > v.from);
-    const inJer = bandTop < fade.to;
-    visible = !document.hidden && bandTop + BH > 0 && (inJer || ovs.length > 0);
+    // the band is in one stretch of the wall or the other (or in neither: Rome and Florence), never in both
+    const ep = elsePlan();
+    const inElse = !!ep && bandTop + BH > ep.top;
+    const inJer = !inElse && bandTop < fade.to;
+    visible = !document.hidden && bandTop + BH > 0 && (inJer || inElse);
     if (!visible) {
       canvas.style.visibility = 'hidden';
       return;
@@ -447,8 +591,13 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     const ls: Lt[] = [];
     const reach = (z: number) => 5 * z + 900; // (the bounce reaches farther than the pool)
     let kindling = false; // a candle the visitor lit is still coming up: draw again, even when the clock is still
-    if (o.floats) {
-      for (const e of o.floats.entries()) {
+    const floats = inElse ? (o.floats2?.() ?? null) : o.floats;
+    if (inElse && floats && floats !== driven2) {
+      driven2 = floats;
+      floats.drive(true);
+    }
+    if (floats) {
+      for (const e of floats.entries()) {
         const f = flicker(t, e.seed, e.x);
         const kindle = e.born < 0 ? 1 : smooth(0, 1000, now - e.born);
         if (kindle < 1) kindling = true;
@@ -464,13 +613,14 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
         ls.push({ x: e.x, y: yb, z: e.z, I, col: e.col, smoke: e.smoke, sway: f.sway, seed: e.seed, lamp: e.lamp ?? 0, power: FLOAT_I * e.I * f.k * kindle * e.shown });
       }
     }
-    const arch = o.arch?.() ?? null;
-    if (arch && o.nave) {
+    const arch = (inElse ? ep!.arch : o.arch?.()) ?? null;
+    const nave = inElse ? (o.nave2?.() ?? null) : o.nave;
+    if (arch && nave) {
       // the nave's nearest stands, behind the sill: their light on the roll of its ledge (just over it, close to the
       // wall, so it reaches nothing else of this face)
       const yb = arch.sill - 5 - bandTop;
       if (yb > -200 && yb < BH + 200)
-        for (const e of o.nave.emitters?.() ?? []) {
+        for (const e of nave.emitters?.() ?? []) {
           const f = flicker(t, Math.abs(e.x * 0.0137) % 1, e.x);
           ls.push({ x: e.x, y: yb, z: 7, I: NAVE_I * e.I * f.k, col: [1, 0.5, 0.17], smoke: 0, sway: 0, seed: 0, lamp: 0, power: 0 });
         }
@@ -510,12 +660,9 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     const gain = 1 - (1 - GAIN_UNDER_PHOTOS) * smooth(0.15, 0.6, share);
 
     gl!.bindVertexArray(vao);
-    if (!inJer) {
-      gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
-      gl!.viewport(0, 0, canvas.width, canvas.height);
-      gl!.clearColor(0, 0, 0, 0);
-      gl!.clear(gl!.COLOR_BUFFER_BIT);
-    } else {
+    timer.begin();
+    // the glass's light over Elsewhere, drifting a little with the sun and breathing in the veil of cloud
+    const glass: [number, number, number, number] = [GLASS_DRIFT[0] * Math.sin(t / 61), GLASS_DRIFT[1] * Math.sin(t / 87 + 1), 0.6 * (0.85 + 0.15 * Math.sin(t * 0.21) * Math.sin(t * 0.13)), 0.38];
     // ---- pass 1: the light, at half resolution
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, lightFb);
     gl!.viewport(0, 0, lw, lh);
@@ -535,6 +682,9 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     gl!.uniform1f(lightP.u.uOff, PHOTO_OFF);
     gl!.uniform1f(lightP.u.uAmbient, 0.0015);
     gl!.uniform1f(lightP.u.uBounce, BOUNCE);
+    if (softLedge) gl!.uniform2f(lightP.u.uPen, 2, 3);
+    else gl!.uniform2f(lightP.u.uPen, 0.7, 0.7);
+    gl!.uniform3f(lightP.u.uGl, GLASS_RAKE[0], GLASS_RAKE[1], inElse ? 1 : 0);
     gl!.bindVertexArray(vao);
     gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
     // ---- pass 2: the stone
@@ -558,6 +708,10 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       gl!.uniform4f(stoneP.u.uArch2, arch.c, arch.ring, 1, 0);
     } else gl!.uniform4f(stoneP.u.uArch2, 0, 0, 0, 0);
     gl!.uniform2f(stoneP.u.uFade, fade.from, fade.to);
+    gl!.uniform4f(stoneP.u.uElse, ep ? ep.top : 0, ep ? ep.whole : 0, inElse ? 1 : 0, softLedge ? 0 : lh);
+    gl!.uniform4f(stoneP.u.uElse2, ep ? ep.glassFrom : 0, ep ? ep.glassTo : 0, 0, 0);
+    gl!.uniform4fv(stoneP.u.uGlass, glass);
+    gl!.uniform3fv(stoneP.u.uGdir, GLASS_DIR);
     gl!.uniform1f(stoneP.u.uGain, gain);
     gl!.uniform3fv(stoneP.u.uDeep, DEEP);
     gl!.uniform4fv(stoneP.u.uL, uL);
@@ -578,8 +732,9 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       gl!.uniform4f(stoneP.u.uPhoto, openerBox.left, openerBox.top, openerBox.width, openerBox.height);
       gl!.uniform4f(stoneP.u.uPass, pa.t0, pa.t1, 1, 0);
     } else gl!.uniform4f(stoneP.u.uPass, 0, 0, 0, 0);
-    // the way out to the Wall: the daylight, the open masonry under the last ledge, the stone's dressing
-    const dp = dayPlan();
+    // the way out to the Wall: the daylight, the open masonry under the last ledge, the stone's dressing (none of it
+    // from Elsewhere down: the wall there is the church's own again)
+    const dp = inElse ? null : dayPlan();
     if (dp) {
       const top = ledgeTop(dp.ledge);
       gl!.uniform4f(stoneP.u.uDay, dp.from, top, dp.to, 1);
@@ -590,40 +745,9 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       gl!.uniform3fv(stoneP.u.uTintWall, TINT_WALL);
     } else gl!.uniform4f(stoneP.u.uDay, 0, 0, 0, 0);
     gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
-    }
-    // ---- the daylight grounds' air and light, each in its own stretch of the band
-    const here = ovs;
-    const air = (g: WebGL2RenderingContext, P: ReturnType<typeof program>, list: Overlay[], cw: number) => {
-      g.useProgram(P.p);
-      g.uniform2f(P.u.uSize, W, BH);
-      g.uniform2f(P.u.uBand, bandTop, t);
-      g.uniform1f(P.u.uPx, px);
-      g.uniform4fv(P.u.uP, uP);
-      g.uniform1i(P.u.uNP, np);
-      g.uniform1f(P.u.uGain, gain);
-      // the Sagrada Família's light, drifting a little with the sun and breathing in the veil of cloud
-      g.uniform4f(P.u.uGlass, 34 * Math.sin(t / 61), 46 * Math.sin(t / 87 + 1), 0.6 * (0.85 + 0.15 * Math.sin(t * 0.21) * Math.sin(t * 0.13)), 0.38);
-      g.enable(g.SCISSOR_TEST);
-      for (const v of list) {
-        const y0 = Math.max(0, v.from - bandTop);
-        const y1 = Math.min(BH, v.to - bandTop);
-        if (y1 <= y0) continue;
-        g.scissor(0, Math.floor((BH - y1) * px), cw, Math.ceil((y1 - y0) * px) + 1);
-        g.uniform1i(P.u.uMode, v.mode);
-        g.uniform4f(P.u.uRange, v.from, v.full, v.end, v.to);
-        g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
-      }
-      g.disable(g.SCISSOR_TEST);
-    };
-    if (here.length) {
-      gl!.activeTexture(gl!.TEXTURE0);
-      gl!.bindTexture(gl!.TEXTURE_2D, detail);
-      gl!.useProgram(airP.p);
-      gl!.uniform1i(airP.u.uDetail, 0);
-      air(gl!, airP, here, canvas.width);
-    }
+    timer.end();
     gl!.bindVertexArray(null);
-    drawn = { lights: n, photos: np, ms: performance.now() - started, gain, overlays: ovs.map((v) => v.mode).join(','), all: (o.overlays?.() ?? []).map((v) => `${v.mode}:${Math.round(v.from)}-${Math.round(v.to)}`).join(' '), arch: arch ? [Math.round(arch.crown), Math.round(arch.spring), Math.round(arch.sill), arch.half] : null, day: dayPlan() } as typeof drawn;
+    drawn = { lights: n, photos: np, ms: performance.now() - started, gain, stretch: inElse ? 'elsewhere' : 'jerusalem', ledges: lg.slice(0, nl).map((y) => Math.round(y)).sort((a, b) => a - b), arch: arch ? [Math.round(arch.crown), Math.round(arch.spring), Math.round(arch.sill), arch.half] : null, day: dayPlan(), elsewhere: ep ? { ...ep, arch: ep.arch ? [ep.arch.crown, Math.round(ep.arch.spring), ep.arch.sill] : null } : null } as typeof drawn;
   }
 
   // ---- the rail's inks: the luminance of the stone behind the rail's column at a document y, from where the daylight
@@ -640,12 +764,26 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     },
   });
 
+  // and from where Elsewhere's wall is whole to the page's foot: the lightest the wall can be painted behind the
+  // rail's lines and the small labels at the photographs' left edge, wherever the glass's lozenges have drifted
+  const unregisterElse = registerShaftGround({
+    id: 'elsewhere',
+    lumAt(docY: number): number | null {
+      const p = elsePlan();
+      if (!p || docY < p.whole || docY > p.foot) return null;
+      return glassInkLum(p, docY, scrollDoc.left + 150);
+    },
+  });
+
   // the way out to the Wall, planned from the page as laid out: the masonry ends six tenths of a screen under the
-  // Old City's last photograph (the cover into Rome is laid from there by Rome's own module)
+  // Old City's last photograph (the cover into Rome is laid from there by Rome's own module); and the wall from
+  // Elsewhere to the page's foot
   const readWay = () => {
     const w = o.way?.() ?? null;
     const vh = window.innerHeight;
     setDayPlan(w ? planDay(w.sepFoot, w.wallTop, LINES.oldCityFoot() + 0.6 * vh, vh, o.arch?.() ?? null) : null);
+    const e = o.elsewhere?.() ?? null;
+    setElsePlan(e ? planElse(e.secTop, e.rowsFoot, e.foot, vh, e.arch) : null);
   };
   readWay();
 
@@ -676,10 +814,13 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
   return {
     relayout,
     onScreen: () => visible && !still(),
-    info: () => ({ canvas: [canvas.width, canvas.height], megapixels: (canvas.width * canvas.height) / 1e6, px, light: [lw, lh], float: floatOk, tier: gov.tier, still: still(), visible, ...drawn }),
+    info: () => ({ canvas: [canvas.width, canvas.height], megapixels: (canvas.width * canvas.height) / 1e6, px, light: [lw, lh], float: floatOk, tier: gov.tier, still: still(), visible, gpu: timer.stats(), ...drawn }),
+    gpuReset: () => timer.reset(),
     destroy() {
       unregister();
+      unregisterElse();
       setDayPlan(null);
+      setElsePlan(null);
       cancelAnimationFrame(raf);
       cancelAnimationFrame(resizeQ);
       window.removeEventListener('scroll', onScroll);
@@ -689,6 +830,7 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       rmQuery.removeEventListener('change', onVis);
       ro?.disconnect();
       o.floats?.drive(false);
+      o.floats2?.()?.drive(false);
       gl!.getExtension('WEBGL_lose_context')?.loseContext();
       canvas.remove();
     },
