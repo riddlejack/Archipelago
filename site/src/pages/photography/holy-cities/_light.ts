@@ -9,7 +9,6 @@
 // _HolyCities.astro imports this file and nothing else of the room's light.
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import { candleGround } from './_candles';
-import { wallGround } from './_wall';
 import { palmsGround } from './_palms';
 import { duomoGround } from './_duomo';
 
@@ -52,7 +51,8 @@ export type LightGround = (ctx: LightContext) => LightHandle;
  */
 const GROUNDS: Record<string, LightGround> = {
   'holy-sepulchre': candleGround, // the candle scene that opens Jerusalem, and the candles' return at the room's end
-  'western-wall': wallGround, // the Wall's stone, still, behind the Wall's and the Old City's photographs
+  // (the Wall's own painted sheet, _wall.ts wallGround, left the page on October 7, 2026: the Wall's stone is the
+  // candle ground's own masonry run on in daylight. It stays in the tree, and on /lab/holy-cities-wall.)
   'palm-sunday': palmsGround, // the palms that open Rome, then pale stone with fronds at the window's foot
   florence: duomoGround, // the Duomo from the bell tower that opens Florence, then the marble behind its photographs
 };

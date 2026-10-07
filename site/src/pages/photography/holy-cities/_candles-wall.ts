@@ -117,15 +117,134 @@ export const sillLedge = (p: ArchPlan) => p.sill + LEDGE_H / 2;
 
 /**
  * The wall's ledges from `top` to `bottom` with the arch in it: none from just above its ring to a little under its
- * sill (the courses run on there unbroken), and the sill's own ledge, which runs the wall's whole width.
+ * sill (the courses run on there unbroken), and the sill's own ledge, which runs the wall's whole width. With the
+ * way out to the Wall planned (dayPlan below): none under the last ledge, and the last ledge itself where it was placed.
  */
 export function ledgesWithArch(top: number, bottom: number, p: ArchPlan | null): number[] {
-  const all = ledgesBetween(top, bottom);
-  if (!p) return all;
-  const from = p.crown - p.ring - 110;
-  const to = p.sill + 300;
-  const out = all.filter((y) => y < from || y > to);
-  const s = sillLedge(p);
-  if (s >= top && s < bottom) out.push(s);
+  let out = ledgesBetween(top, bottom);
+  if (p) {
+    const from = p.crown - p.ring - 110;
+    const to = p.sill + 300;
+    out = out.filter((y) => y < from || y > to);
+    const s = sillLedge(p);
+    if (s >= top && s < bottom) out.push(s);
+  }
+  const d = day;
+  if (d) {
+    out = out.filter((y) => y < d.ledge - 1);
+    if (d.ledge >= top && d.ledge < bottom) out.push(d.ledge);
+  }
   return out.sort((a, b) => a - b);
+}
+
+// ---- the way out to the Western Wall (October 7, 2026: rows 3 and 4 of the join table, "continuous") ---------------
+// From the Holy Sepulchre's last row to the foot of the Old City the wall is one masonry. The church's wall ends at a
+// last ledge, in the open stretch between its last row and the Wall's label, with the last trays on it. Under that
+// ledge the courses are no longer laid between ledges: they grow, course by course, from the church's (about 0.4 m)
+// to the Western Wall's great ashlars (1.15 m: the survey _wall.ts cites gives "from 1.1 to 3.5 meters in height"),
+// which take a drafted margin and a flat face as they grow. Daylight comes up from below: it begins above the ledge,
+// lies under it, and is whole most of a screen below it. The ledge is the one line in the stretch: it keeps a share
+// of the light from below off the wall above it, so the wall over it reads in light ink and the wall under it in dark
+// (_inks.ts), and the rail's lines change ink there and nowhere else.
+//
+// One plan for the ground (_candles-ground.ts), the lights (_candles-lights.ts) and the rail's inks (through the
+// ground: _inks.ts), made by the ground from the page's boxes (_candles.ts reads them) and kept here, so the lights
+// and the ledges' plan read it without being told by another module.
+
+/** The church's course under the last ledge and the Wall's great course, px (the Wall's: 1.15 m). */
+export const COURSE_CHURCH = 172;
+export const COURSE_WALL = Math.round(1.15 * PX_PER_M);
+/** The courses grow from the one to the other over this many px under the last ledge. */
+export const GROW_PX = 1150;
+/** Daylight begins this share of a window's height over the last ledge's top and is whole this share under it
+ *  (together a screen and four tenths: the join table asks for a screen and a quarter at least). */
+export const DAY_OVER = 0.62;
+export const DAY_UNDER = 0.78;
+/**
+ * The stone's lightness (OKLab L of a flat, mean stone, lit by the daylight alone) down the stretch: nothing where
+ * the daylight begins, rising toward `over` at the ledge (which the cap below stops a little short of), `under`
+ * from the ledge's top, `full` where it is whole. One smooth rise but for the ledge, which keeps a little of the
+ * light from below off the wall over it: the path passes the mark where white and black inks read alike (luminance
+ * 0.179, L 0.565) at the ledge and nowhere else.
+ */
+export const DAY_L = { over: 0.6, under: 0.576, full: 0.856 } as const;
+/**
+ * The shader holds every stone to its light's side of that mark, however light or dark the stone itself is: over
+ * the ledge the day gives no stone more exposure than `over` (it then paints luminance 0.168 at most, L 0.55; the
+ * candles' own light adds a few thousandths: white ink reads 4.7:1), and under the ledge's line none less than
+ * `under` (0.186 at least, L 0.57, whatever shades it: black ink reads 4.7:1). So the step at the ledge is small,
+ * and it is what lets every line of the rail keep its 4.5:1 through the change (ledgeLine()).
+ */
+export const DAY_CAP = { over: 0.19, under: 0.212 } as const;
+/** How the daylight comes in from above toward the ledge: the power of its rise (level where it begins, steepest at the ledge). */
+export const DAY_RISE = 1.3;
+
+export interface DayPlan {
+  /** the last ledge's middle, document px */
+  ledge: number;
+  /** where the last ledge was placed (the wall's own plan had none in the open stretch): the top of the plan's next
+   *  ledge, document px, to which the bay it cuts is laid; 0 where the last ledge is one of the plan's own */
+  bayFoot: number;
+  /** document px: daylight begins, and is whole */
+  from: number;
+  to: number;
+  /** document px: the foot of the Holy Sepulchre's last photograph, the top of the Western Wall's section */
+  sepFoot: number;
+  wallTop: number;
+  /** document px: the masonry's end (it fades out over `endFade` above it) */
+  end: number;
+  endFade: number;
+  /** the window's height the plan was made for */
+  vh: number;
+}
+let day: DayPlan | null = null;
+/** The plan in force (null: the wall is the church's all the way down, as before). */
+export const dayPlan = (): DayPlan | null => day;
+export function setDayPlan(p: DayPlan | null): void {
+  day = p;
+}
+/**
+ * The plan for a page whose Holy Sepulchre photographs end at `sepFoot`, whose Western Wall section begins at
+ * `wallTop` and whose masonry ends at `end` (document px), in a window `vh` high. The last ledge is the wall's own
+ * where one falls in the open stretch (clear of the row above and well over the label); else one is placed there.
+ */
+export function planDay(sepFoot: number, wallTop: number, end: number, vh: number, arch: ArchPlan | null): DayPlan | null {
+  const len = wallTop - sepFoot;
+  if (!(len > 120) || !(end > wallTop)) return null;
+  const lo = sepFoot + Math.max(40, 0.1 * len);
+  const hi = wallTop - Math.max(150, 0.3 * len);
+  const was = day;
+  day = null; // (the wall's own plan, without this one)
+  const own = ledgesWithArch(sepFoot - 1200, wallTop + 1200, arch);
+  day = was;
+  const inside = own.filter((y) => y >= lo && y <= hi);
+  let ledge: number;
+  let bayFoot = 0;
+  if (inside.length) ledge = inside[inside.length - 1];
+  else {
+    ledge = Math.round(sepFoot + 0.42 * len);
+    const next = own.find((y) => y > ledge);
+    bayFoot = next !== undefined ? ledgeTop(next) : ledge + 1800;
+  }
+  const top = ledgeTop(ledge);
+  return { ledge, bayFoot, from: top - DAY_OVER * vh, to: top + DAY_UNDER * vh, sepFoot, wallTop, end, endFade: 0.1 * vh, vh };
+}
+/** The line in the last ledge where the stone under the rail goes from under 0.18 of luminance to over it: this many
+ *  px under the ledge's top, just under the roll of its top, which the light from below does not reach. */
+export const LEDGE_LINE = 5;
+export const ledgeLine = (p: DayPlan): number => ledgeTop(p.ledge) + LEDGE_LINE;
+
+const easeIn = (t: number) => (t * t * (3 - t)) / 2; // 0 and level at 0; 1 and still rising at 1
+/**
+ * The daylight on a flat, mean stone at a document y, as the exposure the ground's shader adds (its tone curve then
+ * gives 1 - exp(-x)): from the lightness path above, rising into the ledge from above with the ledge's shadow on it,
+ * and from the ledge's top down to the whole day. The shader's dayX() is this function, term for term.
+ */
+export function dayExposure(p: DayPlan, y: number): number {
+  if (y <= p.from) return 0;
+  const top = ledgeTop(p.ledge);
+  let L: number;
+  if (y < top) L = DAY_L.over * Math.pow((y - p.from) / (top - p.from), DAY_RISE);
+  else L = DAY_L.under + (DAY_L.full - DAY_L.under) * (1 - easeIn(1 - Math.min(1, (y - top) / (p.to - top))));
+  return -Math.log(1 - L * L * L);
 }

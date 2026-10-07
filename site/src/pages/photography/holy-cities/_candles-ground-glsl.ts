@@ -20,6 +20,15 @@
 // outline this canvas is black and _candles.ts's canvas, which draws the reveal and the nave, lies over it. The pieces
 // both shaders need are exported from here: the noise, the baked surface, the arch's outline (ARCH_SDF), the dressed
 // stones' joints (ARCH_STONES), one block's face (STONE_FACE) and its colour under a light (STONE_SHADE).
+//
+// The way out to the Western Wall (October 7, 2026; its plan is _candles-wall.ts dayPlan). The same masonry runs on
+// under the church's last ledge to the foot of the Old City: there the courses are not laid between ledges but grow,
+// course by course, from the church's to the Wall's great ashlars (openU, blockOpen), whose stones take a drafted
+// margin and a flat face as they grow (wallFace); and daylight is a second light on the same stone (dayX, dayShade):
+// up off the paving under the ledge, the open sky's by the Wall's rows, in the colours of Jack's Wall frames. Nothing
+// is laid twice or cross-faded: one block function per pixel, its numbers a function of the document y.
+
+import { COURSE_CHURCH, COURSE_WALL, DAY_CAP, DAY_L, DAY_RISE, LEDGE_LINE } from './_candles-wall';
 
 export const MAX_LIGHTS = 48;
 export const MAX_PHOTOS = 8;
@@ -302,6 +311,11 @@ uniform float uExpo;
 uniform sampler2D uField; // the opener photograph, blurred (sRGB)
 uniform vec4 uPhoto;      // its box, document px: left, top, width, height
 uniform vec4 uPass;       // the passage, document px: where the stone begins to show, where the candles have it, on (1/0)
+uniform vec4 uDay;        // the daylight, document px: where it begins, the last ledge's top, where it is whole; on (1/0)
+uniform vec4 uOpen;       // the open masonry: its top (the last ledge's foot, document px), the px its courses grow over, the foot of the bay a placed ledge cuts (document px; 0: none), the foot of the Holy Sepulchre's last photograph (document px)
+uniform vec4 uDress;      // document px: the day sees the church's own shades above x, the Wall's quiet stone from y; the cloud's breathing comes in from z to w
+uniform vec3 uTintUp;     // the daylight's colour on the stone (luminance 1): up off the paving
+uniform vec3 uTintWall;   //   and the Wall's own dressed stone in open shade (the median of Jack's frames)
 ${LIGHTS_DECL}
 ${ARCH_SDF}
 ${ARCH_STONES}
@@ -369,6 +383,99 @@ vec4 block(vec2 q, float a, float b, float seed) {
   float e = min(min(x - left, right - x), min(q.y - top, bot - q.y));
   return vec4(e, cid, j, 0.0);
 }
+// One course's stones, as block() lays them: over and under are the px to the course's own joints, L the stones'
+// mean length, off the course's shift along the wall.
+vec4 laid(vec2 q, float over, float under, float cid, float L, float off) {
+  float x = q.x + off;
+  float jit = 0.42 * L;
+  float j = floor(x / L);
+  if (x < j * L + jit * (hash12(vec2(j, cid)) - 0.5)) j -= 1.0;
+  else if (x >= (j + 1.0) * L + jit * (hash12(vec2(j + 1.0, cid)) - 0.5)) j += 1.0;
+  float left = j * L + jit * (hash12(vec2(j, cid)) - 0.5);
+  float right = (j + 1.0) * L + jit * (hash12(vec2(j + 1.0, cid)) - 0.5);
+  return vec4(min(min(x - left, right - x), min(over, under)), cid, j, 0.0);
+}
+// The bay over a last ledge that was placed in it (no ledge of the wall's own plan fell in the open stretch): laid
+// as the plan has it, to the plan's own next ledge at b, so every course above is where it always was, and cut by the
+// ledge's top at yc. A course the cut would leave under 70 px high goes into the one over it.
+vec4 blockCut(vec2 q, float a, float b, float seed, float yc) {
+  float D = max(40.0, b - a);
+  float n = max(1.0, floor(D / 170.0 + 0.5));
+  float ch = D / n;
+  float k = clamp(floor((q.y - a) / ch), 0.0, n - 1.0);
+  if (q.y < courseB(k, a, b, n, ch, seed) && k > 0.0) k -= 1.0;
+  else if (q.y >= courseB(k + 1.0, a, b, n, ch, seed) && k + 1.0 < n) k += 1.0;
+  if (k > 0.0 && yc - courseB(k, a, b, n, ch, seed) < 70.0) k -= 1.0;
+  float top = courseB(k, a, b, n, ch, seed);
+  float bot = min(courseB(k + 1.0, a, b, n, ch, seed), yc);
+  if (yc - bot < 70.0) bot = yc;
+  float cid = fract(seed * 0.0137) * 97.0 + k;
+  return laid(q, q.y - top, bot - q.y, cid, 230.0 + 260.0 * hash11(cid * 2.71 + 0.9), hash11(cid * 7.13 + 3.1) * 600.0);
+}
+// The open masonry under the last ledge. Its courses are counted by u, which grows by one a course: du/dy is one
+// over the course's height there, and that goes from the church's course to the Wall's by a smoothstep over uOpen.y
+// px, so u has a closed form and every joint is one line, wherever the band is. yy: px under the masonry's top.
+const float H_CHURCH = ${COURSE_CHURCH.toFixed(1)};
+const float H_WALL = ${COURSE_WALL.toFixed(1)};
+float openU(float yy, out float rate) {
+  float G = uOpen.y;
+  float r0 = 1.0 / H_CHURCH;
+  float r1 = 1.0 / H_WALL;
+  float t = clamp(yy / G, 0.0, 1.0);
+  rate = r0 + (r1 - r0) * t * t * (3.0 - 2.0 * t);
+  return r0 * min(yy, G) + (r1 - r0) * G * (t * t * t - 0.5 * t * t * t * t) + r1 * max(yy - G, 0.0);
+}
+// (a course's upper joint in u: a tenth of a course either way, so no two courses are one height)
+float openB(float k) { return k <= 0.0 ? 0.0 : k + 0.2 * (hash11(k * 1.31 + 7.7) - 0.5); }
+// what the open masonry's stone is where surface() was last asked: 0 the church's dressing to 1 the Wall's; 0 on a
+// stone's drafted margin to 1 on its raised face; the px under the stone's upper joint, and its course's height
+float gGrow = 0.0;
+float gBoss = 0.0;
+vec2 gCourse = vec2(1e4, 170.0);
+vec4 blockOpen(vec2 q) {
+  float rate;
+  float u = openU(q.y - uOpen.x, rate);
+  float k = max(floor(u), 0.0);
+  if (u < openB(k) && k > 0.0) k -= 1.0;
+  else if (u >= openB(k + 1.0)) k += 1.0;
+  // (px to the joints: the course's height changes slowly, so this is exact at a joint and near it)
+  float over = (u - openB(k)) / rate;
+  float under = (openB(k + 1.0) - u) / rate;
+  gCourse = vec2(over, over + under);
+  // how far this course has grown: by its number, so a course is one thing along its whole length
+  float uG = 0.5 * (1.0 / H_CHURCH + 1.0 / H_WALL) * uOpen.y;
+  float g = clamp((k + 0.5) / uG, 0.0, 1.0);
+  gGrow = g * g * (3.0 - 2.0 * g);
+  float cid = 431.0 + k;
+  // stones 0.55 to 1.2 m long in the church's courses, 1.3 to 3.1 m in the Wall's (the survey: 0.8 m and more, no two alike)
+  float L = mix(230.0 + 260.0 * hash11(cid * 2.71 + 0.9), 560.0 + 740.0 * hash11(cid * 4.3 + 1.7), gGrow);
+  return laid(q, over, under, cid, L, hash11(cid * 7.13 + 3.1) * 900.0);
+}
+// One stone of the open masonry: the church's face (STONE_FACE, term for term) and, as the courses grow, the Wall's
+// dressing: joints laid tighter, a drafted margin 6 to 17 cm wide and 1.5 cm deep (6.3 px) round a raised face, the
+// margin's inner line cut by hand (it wanders, and is worn soft), the face flatter.
+float wallFace(vec2 q, vec3 b, out vec4 info, out float grain) {
+  float id = hash12(b.yz + 0.5);
+  float id2 = hash12(b.zy * 1.7 + 3.3);
+  vec2 uo = vec2(id, id2) * 512.0;
+  float wear = texture(uDetail, (q * 0.5 + uo) / 512.0).r;
+  float chip = (texture(uDetail, (q * vec2(1.7, 1.3) + uo.yx) / 512.0).b - 0.5) * 9.0;
+  float soft = (1.6 + 5.0 * wear * id2 * id2) * mix(1.0, 0.55, gGrow);
+  float edge = smoothstep(1.5 * mix(1.0, 0.45, gGrow), 1.5 + soft, b.x + min(chip, 0.0) - mix(1.0, 0.3, gGrow));
+  float ang = (id - 0.5) * 1.7 + 0.785 * step(0.5, id2);
+  mat2 R = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
+  vec4 d1 = texture(uDetail, (q + uo) / 512.0);
+  float g = texture(uDetail, (R * q + uo.yx) / 512.0).g;
+  float tooled = step(0.55, id2);
+  float spall = vnoise((q + uo) * 0.012, 0.0) * 3.4 + vnoise((q + uo) * 0.03, 0.0) * 1.4;
+  float face = spall + 2.4 * d1.r + 0.45 * g * tooled - 0.5 * d1.a;
+  float mw = min(25.0 + 46.0 * hash12(b.yz * 2.3 + 1.1), 0.13 * gCourse.y) + (vnoise((q + uo) * 0.021, 0.0) - 0.5) * 12.0 + (wear - 0.5) * 6.0;
+  float ms = 3.0 + 5.0 * id2;
+  gBoss = smoothstep(mw - ms, mw + ms, b.x);
+  info = vec4(edge, d1.b, id, 0.0);
+  grain = d1.r;
+  return edge * (mix(5.0, 2.5, gGrow) + mix(1.0, 0.5, gGrow) * face + 6.3 * gGrow * gBoss);
+}
 // The dressed stones round the opening, on the face. pa: px right of the axis, px above the sill. True where pa is on
 // one of them (b: the px to its nearest joint, its ids); else dOut is the px to the nearest of them, which is a joint
 // for the coursed stone that meets them. Inside the opening the nearest stone's face runs on (the other canvas covers it).
@@ -433,7 +540,14 @@ float surface(vec2 q, out vec4 info) {
   if (below > 1e5) below = above + 1800.0;
   // joints waver a little: the stones were laid by hand
   vec2 w = q + vec2(vnoise(q * vec2(0.004, 0.02), 0.0) - 0.5, vnoise(q * vec2(0.02, 0.004) + 9.0, 0.0) - 0.5) * 5.0;
-  vec4 b = block(w, above + uBand.x, below + uBand.x, seedA);
+  vec4 b;
+  // under the last ledge: the open masonry. Over a last ledge that was placed: the plan's own bay, cut by it.
+  bool open = uDay.w > 0.5 && q.y >= uOpen.x;
+  // (the great ashlars were cut true: their joints waver less)
+  if (open) w = mix(w, q, 0.65 * smoothstep(0.0, uOpen.y, q.y - uOpen.x));
+  if (open) b = blockOpen(w);
+  else if (uDay.w > 0.5 && uOpen.z > 0.0 && abs(below + uBand.x - uDay.y) < 1.0) b = blockCut(w, above + uBand.x, uOpen.z, seedA, uDay.y);
+  else b = block(w, above + uBand.x, below + uBand.x, seedA);
   // the arch: its voussoirs and quoins in place of the courses, and their backs a joint for the courses that meet them
   if (uArch2.z > 0.5) {
     vec2 pa = vec2(w.x - uArch.x, uArch.y - w.y);
@@ -445,10 +559,89 @@ float surface(vec2 q, out vec4 info) {
     }
   }
   float grain;
-  float h = stoneFace(q, b.xyz, info, grain);
+  float h;
+  if (open) h = wallFace(q, b.xyz, info, grain);
+  else { gGrow = 0.0; gBoss = 0.0; gCourse = vec2(1e4, 170.0); h = stoneFace(q, b.xyz, info, grain); }
   if (ledge > 0.0) { h = lh + 1.2 * grain; info.x = 1.0; }
   info.w = ledge;
   return h;
+}
+// The daylight on a flat, mean stone at a document y, as exposure (the tone curve gives 1 - exp(-x)): the lightness
+// path of _candles-wall.ts (dayExposure there is this function, term for term): rising into the last ledge from
+// above, then from the ledge's top on down to the whole day.
+float easeIn(float t) { return t * t * (3.0 - t) * 0.5; }
+float dayX(float y) {
+  if (y <= uDay.x) return 0.0;
+  float L;
+  if (y < uDay.y) L = ${DAY_L.over.toFixed(4)} * pow((y - uDay.x) / (uDay.y - uDay.x), ${DAY_RISE.toFixed(2)});
+  else L = ${DAY_L.under.toFixed(4)} + ${(DAY_L.full - DAY_L.under).toFixed(4)} * (1.0 - easeIn(1.0 - min(1.0, (y - uDay.y) / (uDay.z - uDay.y))));
+  return -log(1.0 - L * L * L);
+}
+// A stone's slits: short dark strokes, each a little off the upright its own way, one in some cells of 38 by 64 px.
+float slits(vec2 q, float seed) {
+  vec2 c = vec2(38.0, 64.0);
+  vec2 cell = floor(q / c);
+  float h = hash12(cell + seed);
+  if (h > 0.42) return 0.0;
+  vec2 d = q - (cell + vec2(0.2 + 0.6 * hash12(cell + seed + 3.1), 0.25 + 0.5 * hash12(cell + seed + 7.7))) * c;
+  float len = 3.0 + 9.0 * hash12(cell + seed + 1.3);
+  return (1.0 - smoothstep(0.5, 1.5, abs(d.x + (0.5 * hash12(cell + seed + 5.9) - 0.12) * d.y))) * (1.0 - smoothstep(len - 2.5, len, abs(d.y)));
+}
+// The stone under that daylight (linear, before the tone curve). The same stone: where the day begins each block
+// has the church's shade, soot and stain (the candles go on seeing them so all the way); by the last ledge the day
+// shows it as the Wall's own, clean and nearly of one shade, with what Jack's frames of the Wall show on it kept
+// faint: a patina in broad patches, the grain, pits, slits, runs down the face from the joint above (as quiet under
+// the Wall's photographs as its painted sheet was). Under the ledge the small courses are pointed (their joints the
+// mortar's pale line); the great ashlars are laid dry, a dark hairline between them. The light comes up off the paving at first, raking the stone from below, and is the open
+// sky's by the Wall's rows; its colour goes from that warm bounce to the Wall's dressed stone in open shade.
+// occ: the photographs' occlusion; course: the px under the stone's upper joint, its course's height; t: the clock.
+vec3 dayShade(vec2 q, vec4 info, vec3 n, float docY, float occ, float grow, float boss, vec2 course, float t) {
+  float x = dayX(docY);
+  float w = smoothstep(uDress.x, uDress.y, docY);
+  float sky = smoothstep(uDay.y, uDay.z, docY);
+  float stain = smoothstep(0.3, 0.7, info.y);
+  // the church's stone, as the candles see it
+  float church = (0.62 + 0.75 * info.z) / 0.995 * mix(0.42, 1.2, stain) / 0.81;
+  if (w < 1.0) church *= mix(1.0, 0.45, smoothstep(0.25, 0.85, fbm4(q * vec2(0.0035, 0.0009) + 4.0))) / 0.8;
+  church *= mix(0.32, 1.0, info.x);
+  // the Wall's
+  vec4 dd = texture(uDetail, (q * 1.31 + info.z * vec2(512.0, 311.0)) / 512.0);
+  float patina = fbm4(q * 0.0045 + 11.0);
+  float wall = (0.955 + 0.09 * info.z) * mix(0.93, 1.05, stain) * (0.95 + 0.1 * patina) * (0.97 + 0.06 * dd.r) * (1.0 - 0.2 * dd.a * info.x);
+  if (course.x < 9e3) {
+    // under the last ledge. Runs down the face from the joint above, and the wash under a stone's top edge
+    float run = smoothstep(0.5, 0.8, vnoise(vec2(q.x * 0.085, q.y * 0.005) + info.z * 37.0, 0.0)) * exp(-course.x / (0.38 * course.y));
+    wall *= 1.0 - grow * (0.07 * run + 0.035 * exp(-course.x / 46.0));
+    // the drafted margin, chiselled smooth, is a little lighter than the pecked face it frames
+    wall *= 1.0 + 0.035 * grow * (1.0 - boss);
+    // the joint: pointed where the stones are small (the mortar's pale line), a dark dry hairline between the great ones
+    wall *= mix(mix(1.06, 0.5, grow), 1.0, info.x);
+    // the stone's own slits (in his frames a few mm wide, a centimetre to five long), on the great stones' faces
+    wall *= 1.0 - 0.26 * grow * boss * slits(q, info.z * 91.0);
+  } else {
+    // over it, the church's own wall in the day: its joints pointed like those under the ledge (the day shows the
+    // mortar the candles leave dark), a little of the candles' soot still on it
+    wall *= mix(0.86, 1.0, info.x) * mix(1.0, 0.8, smoothstep(0.25, 0.85, fbm4(q * vec2(0.0035, 0.0009) + 4.0)));
+  }
+  float alb = mix(church, wall, w);
+  if (info.w > 0.0) alb = mix(0.9, 1.08, info.y);
+  vec3 dir = normalize(mix(vec3(0.0, 0.85, 0.5), vec3(0.0, -0.3, 0.95), sky));
+  float lam = clamp(dot(n, dir) / max(dir.z, 0.2), 0.0, 2.2);
+  alb *= mix(1.0, lam, mix(0.55, 0.35, sky));
+  // the photographs' occlusion: whole beside the Holy Sepulchre's dark-edged rows (the stone falls to black round
+  // them, in any light), a soft contact shadow in the open day
+  alb *= mix(occ, pow(occ, 0.45), smoothstep(uOpen.w, uDay.y, docY));
+  // every stone on its light's side of the mark at which white and black inks read alike: over the ledge none is
+  // lit past it by the day, under the ledge's line none is left short of it (_candles-wall.ts DAY_CAP)
+  if (docY < uDay.y) alb = min(alb, ${DAY_CAP.over.toFixed(4)} / max(x, 1e-4));
+  else if (docY >= uDay.y + ${LEDGE_LINE.toFixed(1)}) alb = max(alb, min(1.0, ${DAY_CAP.under.toFixed(4)} / max(x, 1e-4)));
+  // thin cloud passing the sun: over the Wall's rows the light on the stone breathes in slow patches drifting east
+  // (it was the Wall's air, AIR_FS mode 1; none of it near the last ledge, where the rail's lines change ink)
+  float calm = smoothstep(uDress.z, uDress.w, docY);
+  if (calm > 0.0) x *= 1.0 - 0.06 * calm * smoothstep(0.4, 0.68, fbm4(q * 0.0012 + vec2(-t * 0.03, t * 0.006)));
+  // (a patina is a colour too: warmer and cooler in the same broad patches)
+  vec3 tint = mix(uTintUp, uTintWall, smoothstep(uDay.x, uDay.z, docY)) * mix(vec3(1.025, 1.0, 0.95), vec3(0.985, 1.0, 1.035), patina);
+  return tint * (x * alb);
 }
 void main() {
   vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uSize;
@@ -483,6 +676,9 @@ void main() {
   vec4 tmp;
   float s = 1.0 / max(uPx, 0.5);
   float h0 = surface(q, info);
+  float grow = gGrow;
+  float boss = gBoss;
+  vec2 course = gCourse;
   float hx = surface(q + vec2(s, 0.0), tmp);
   float hy = surface(q + vec2(0.0, s), tmp);
   vec2 tilt = (vec2(fract(info.z * 17.31), fract(info.z * 41.7)) - 0.5) * 0.1 * info.x * (1.0 - info.w);
@@ -521,7 +717,10 @@ void main() {
   // (no thread climbs into the opening over the sill: under it, the smoke thins out before the sill's ledge)
   if (uArch2.z > 0.5 && abs(q.x - uArch.x) < uArch.z + 80.0 && docY < uArch.y + 200.0) smoke *= smoothstep(uArch.y + 30.0, uArch.y + 200.0, docY);
   c += uSmokeC * smoke * uSmoke;
+  // (the candles' light drops while photographs fill the window; the daylight does not: it is the same at a place
+  // on the page wherever the window is)
   c *= uGain;
+  if (uDay.w > 0.5 && docY > uDay.x) c += dayShade(q, info, n, docY, l0.a, grow, boss, course, uBand.y);
   c = 1.0 - exp(-c * uExpo);
   c = c * c / (c + 0.005);
   c = toSrgb(c);

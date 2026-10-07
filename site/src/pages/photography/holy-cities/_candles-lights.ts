@@ -31,9 +31,17 @@
 // The arch onto the nave (October 7, 2026): trays stand on its sill as on the ledges (`sill`), on the sill's front
 // edge, which is the wall plane, so they ride the page like the rest. No lamp hangs across the opening (`avoid`): the
 // few lamps seen through it hang in the nave and are _candles.ts's, drawn from this file's lamp (lampArt).
+//
+// The way out to the Western Wall (October 7, 2026; _candles-wall.ts dayPlan): the lights do not stop at the Holy
+// Sepulchre's last row. They thin out: a tray or two on the church's last ledge, and two or three lamps hanging in
+// the open wall round it, low enough that their chains clear the row above, so the lowest hang in the daylight that
+// comes up from below and are still burning in it. These are laid in a pass of their own, after the church's and on
+// their own numbers, so not one of the church's lights moves. None of them is in the rail's column, and the lamps
+// that hung in the rail's column low beside the last row are not hung: a light there has to go out as it meets the
+// rail's lines, and it did so with the way out in view (Jack saw it go dark, October 7).
 
 import { governor } from '../../../components/room/governor';
-import { LEDGE_OUT, ledgeTop } from './_candles-wall';
+import { LEDGE_OUT, dayPlan, ledgeTop } from './_candles-wall';
 
 export const FLOAT_LIGHTS = 1;
 /** Lamps per square px of open dark at FLOAT_LIGHTS = 1. */
@@ -397,12 +405,14 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
   let signature = '';
   let LW = 0;
   let LH = 0;
+  /** The layer's height with the way out to the Wall under the church's region (LH where there is none). */
+  let LHway = 0;
   let photos: FloatRect[] = [];
   let avoid: FloatRect[] = [];
   let railR = 0;
   /** Is this box (layer px) open: inside the layer and the window, CLEAR of every photograph, off the rail's edge, out of `avoid`? */
-  const free = (l: number, t: number, r: number, b: number, clear = CLEAR) => {
-    if (l < EDGE || r > LW - EDGE || b > LH + 4) return false;
+  const free = (l: number, t: number, r: number, b: number, clear = CLEAR, foot = LH) => {
+    if (l < EDGE || r > LW - EDGE || b > foot + 4) return false;
     const dt = t + layerTop;
     const db = b + layerTop;
     for (const p of photos) if (r > p.left - clear && l < p.right + clear && db > p.top - clear && dt < p.bottom + clear) return false;
@@ -441,11 +451,11 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     lights.push(l);
     return l;
   }
-  const lampFits = (x: number, fy: number, s: number, sp: Sprite) => {
+  const lampFits = (x: number, fy: number, s: number, sp: Sprite, foot = LH) => {
     // the bowl and the flame's glow, and the chain above it as far as it shows (about 300 units)
     const bw = 26 * s;
-    if (!free(x - bw, fy - 40 * s, x + bw, fy + 60 * s)) return false;
-    return free(x - 8 * s, fy - (sp.fy - 150) * s, x + 8 * s, fy - 40 * s, CLEAR * 0.6);
+    if (!free(x - bw, fy - 40 * s, x + bw, fy + 60 * s, CLEAR, foot)) return false;
+    return free(x - 8 * s, fy - (sp.fy - 150) * s, x + 8 * s, fy - 40 * s, CLEAR * 0.6, foot);
   };
   const lit: { x: number; yDoc: number }[] = [];
 
@@ -458,14 +468,16 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     avoid = o.avoid?.() ?? [];
     railR = o.railRight();
     const sl = o.sill?.() ?? null;
-    const sig = [W, Math.round(reg.top), Math.round(reg.bottom), Math.round(hr.left), sl ? `${Math.round(sl.ledge)},${Math.round(sl.left)},${Math.round(sl.right)}` : '', ...photos.map((p) => `${Math.round(p.left)},${Math.round(p.top)},${Math.round(p.right)},${Math.round(p.bottom)}`), ...avoid.map((p) => `${Math.round(p.top)},${Math.round(p.bottom)}`)].join('|');
+    const way = dayPlan();
+    const sig = [W, Math.round(reg.top), Math.round(reg.bottom), Math.round(hr.left), way ? `${Math.round(way.ledge)},${Math.round(way.sepFoot)},${Math.round(way.wallTop)},${way.vh}` : '', sl ? `${Math.round(sl.ledge)},${Math.round(sl.left)},${Math.round(sl.right)}` : '', ...photos.map((p) => `${Math.round(p.left)},${Math.round(p.top)},${Math.round(p.right)},${Math.round(p.bottom)}`), ...avoid.map((p) => `${Math.round(p.top)},${Math.round(p.bottom)}`)].join('|');
     if (sig === signature) return;
     signature = sig;
     layerTop = reg.top;
     const H = Math.max(0, reg.bottom - reg.top);
     LW = W;
     LH = H;
-    layer.style.cssText = `left:${-hr.left}px;top:${reg.top - hostTop}px;width:${W}px;height:${H}px`;
+    LHway = way ? Math.max(H, way.wallTop - reg.top) : H;
+    layer.style.cssText = `left:${-hr.left}px;top:${reg.top - hostTop}px;width:${W}px;height:${LHway}px`;
     layer.replaceChildren();
     lights = [];
     const R = rng(7346 + W);
@@ -520,6 +532,51 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
       placed.push({ x, y, s });
       add('lamp', sp, s, x, y, { z: 34 + 120 * (1 - depth), I: 1.0, col: GLASS[glass].col, smoke: 0, lamp: 1 }, R);
     }
+    // the way out to the Wall: the last lights, on their own numbers (so the church's above are as they were)
+    if (way && way.ledge > reg.bottom) {
+      const vh = window.innerHeight;
+      const top = ledgeTop(way.ledge);
+      // no light in the rail's column that would have to go out at the rail's lines while the last ledge is in view
+      lights = lights.filter((l) => {
+        if (!(l.inRail && l.yDoc > top - vh + 300)) return true;
+        l.el.remove();
+        return false;
+      });
+      const Rw = rng(8632 + W);
+      const left = Math.max(EDGE, railR + 24);
+      const wide = W - left > 1300;
+      // a tray or two on the last ledge, clear of the row above
+      const foot = top - layerTop;
+      const stood: number[] = [];
+      for (let tries = 0; stood.length < (wide ? 2 : 1) && tries < 60; tries++) {
+        const s = 0.92 + 0.2 * Rw();
+        const x = left + 110 + Rw() * (W - left - 220);
+        const t = traySprite(Math.floor(Rw() * 4));
+        if (stood.some((q) => Math.abs(q - x) < 420)) continue;
+        if (!free(x - 75 * s - 6, foot - 120 * s - 40, x + 75 * s + 6, foot + 2, CLEAR, LHway)) continue;
+        stood.push(x);
+        add('tray', t, s, x, foot - (120 - t.fy) * s, { z: 36, I: 0.55 + 0.05 * t.flames, col: [1, 0.55, 0.22], smoke: stood.length === 1 ? 1 : 0 }, Rw);
+      }
+      // two or three lamps in the open wall: the first low, under the ledge, in the daylight; the others where their
+      // chains clear the row above. None lower than a lamp's own height over the Wall's label.
+      const hung: { x: number; y: number; s: number }[] = [];
+      const want = wide ? 3 : 2;
+      const lowest = way.wallTop - 24 - layerTop;
+      for (let tries = 0; hung.length < want && tries < 400; tries++) {
+        const depth = Math.pow(Rw(), 0.9);
+        const s = 1.12 - 0.5 * depth;
+        const glass = kinds[Math.floor(Rw() * kinds.length)];
+        const sp = lampSprite(glass);
+        const x = left + 60 + Rw() * (W - left - 120);
+        const from = hung.length === 0 ? foot + LEDGE_OUT + 0.1 * vh : way.sepFoot - layerTop;
+        const y = from + Rw() * (lowest - 60 * s - from);
+        if (y + 60 * s > lowest || !lampFits(x, y, s, sp, LHway)) continue;
+        if (stood.some((q) => Math.abs(q - x) < 140)) continue; // (not hanging, nor its chain, in front of a tray)
+        if (hung.some((q) => Math.hypot(q.x - x, (q.y - y) * 0.7) < 120 + 150 * (q.s + s))) continue;
+        hung.push({ x, y, s });
+        add('lamp', sp, s, x, y, { z: 34 + 120 * (1 - depth), I: 1.0, col: GLASS[glass].col, smoke: 0, lamp: 1 }, Rw);
+      }
+    }
     for (const c of lit) {
       const sp = taperSprite();
       add('taper', sp, 1.1, c.x, c.yDoc - layerTop, { z: 16, I: 0.62, col: [1, 0.56, 0.22], smoke: 1 }, R);
@@ -569,7 +626,7 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     const lr = layer.getBoundingClientRect();
     const x = e.clientX - lr.left;
     const yl = e.clientY - lr.top;
-    if (x < 0 || x > LW || yl < 0 || yl > LH) { lastClick = 'outside the gallery'; return; }
+    if (x < 0 || x > LW || yl < 0 || yl > LHway) { lastClick = 'outside the gallery'; return; }
     if (railR > 0 && x < railR + 24) { lastClick = 'in the rail'; return; }
     const yDoc = yl + layerTop;
     if (o.clickable && !o.clickable(e.clientX, yDoc)) { lastClick = 'not the wall'; return; }
@@ -582,7 +639,7 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     });
     for (const foot of cands) {
       const fl = foot - layerTop;
-      if (!free(x - 16 * s, fl - 120 * s - 24, x + 16 * s, fl + 2, 24)) continue;
+      if (!free(x - 16 * s, fl - 120 * s - 24, x + 16 * s, fl + 2, 24, LHway)) continue;
       if (lights.some((l) => l.kind !== 'lamp' && Math.abs(l.x - x) < (l.box.right - l.box.left) / 2 + 14 && Math.abs(l.yDoc - (foot - 96 * s)) < 80)) continue;
       if (lit.length >= 80) lit.shift();
       const fy = fl - (120 - sp.fy) * s;

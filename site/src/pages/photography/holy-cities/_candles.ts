@@ -555,14 +555,15 @@ export function candleGround(ctx: LightContext): LightHandle {
       (window as unknown as { __floatLights: typeof f }).__floatLights = f;
     }
   }
-  // Jerusalem's ground: the stone behind the photographs, lit by these candles, from the top of the room to the Wall
+  // Jerusalem's ground: the stone behind the photographs, from the top of the room to the foot of the Old City, lit
+  // by these candles and, from the Holy Sepulchre's last row down, by the day (October 7, 2026: one masonry, no gap
+  // of plain ground and no second stone for the Wall; _candles-ground.ts "The way out to the Western Wall")
   const scroll = ctx.room.querySelector<HTMLElement>('.scroll');
   const wall = ctx.section('western-wall');
   if (scroll && track) {
     let fadeAt = { from: 1e9, to: 1e9 };
-    // it hands over to the Wall's stone (which the room brings in under the Holy Sepulchre's last row, Jack's October 5
-    // review) over the last row's foot, and is gone just past it, before the rail's inks turn dark for the Wall (they
-    // turn as the room's own ground does; a dark band left over them read 1.3:1)
+    // (only where the page has no Western Wall section, so no way out is planned: the ground then ends at the Holy
+    // Sepulchre's last row, as it did)
     const readFade = () => {
       const ph = ctx.photos('holy-sepulchre');
       const gap = wall?.previousElementSibling as HTMLElement | null;
@@ -570,18 +571,15 @@ export function candleGround(ctx: LightContext): LightHandle {
       fadeAt = { from: end - 0.2 * window.innerHeight, to: end + 0.03 * window.innerHeight };
     };
     readFade();
-    // The daylight grounds this canvas still lays: the Wall's air, Elsewhere's slabs and glass. (Rome's colonnade
+    // The daylight ground this canvas still lays over the room's own: Elsewhere's slabs and glass. (Rome's colonnade
     // shadows and Florence's tower shadow, pigeons and dusk were taken out on October 7, 2026: those stretches are
-    // rebuilt as the elevator's own modules.)
+    // rebuilt as the elevator's own modules. The Wall's air went the same day: the Wall's stone is this ground's own
+    // now, and the light breathing on it is in the stone's shader.)
     let overlayAt: Overlay[] = [];
     const readOverlays = () => {
       const vh = window.innerHeight;
-      const top = (id: string) => { const e = ctx.section(id); return e ? ctx.doc(e).top : NaN; };
       const bottom = (id: string) => { const e = ctx.section(id); return e ? ctx.doc(e).bottom : NaN; };
       const out: typeof overlayAt = [];
-      const w0 = top('western-wall');
-      const w1 = bottom('old-city');
-      if (Number.isFinite(w0) && Number.isFinite(w1)) out.push({ mode: 1, from: w0 - 0.2 * vh, full: w0 + 0.15 * vh, end: w1 - 0.6 * vh, to: w1 });
       // Elsewhere: the Sagrada Família's floor under the Barcelona rows (the second and third), fading out before the ending
       const el = ctx.section('elsewhere');
       const rows = el ? [...el.querySelectorAll<HTMLElement>(':scope > .row')] : [];
@@ -604,8 +602,16 @@ export function candleGround(ctx: LightContext): LightHandle {
       opener: openerFrame ? { frame: openerFrame, id: openerFrame.closest<HTMLElement>('figure[data-photo]')?.dataset.photo ?? '' } : null,
       passage,
       overlays: () => overlayAt,
+      // the way out to the Wall: from the foot of the Holy Sepulchre's last photograph (where it rests, whatever
+      // arrival transform it is under) to the top of the Wall's section; the ground plans the rest
+      way: () => {
+        const ph = [...ctx.room.querySelectorAll<HTMLElement>('section.visit#holy-sepulchre figure[data-photo] .photo__frame')].map(restingBox);
+        return wall && ph.length ? { sepFoot: Math.max(...ph.map((p) => p.bottom)), wallTop: ctx.doc(wall).top } : null;
+      },
     });
-    handles.push({ relayout: () => { readFade(); readOverlays(); g.relayout(); }, destroy: g.destroy, info: () => ({ ...g.info(), onScreen: g.onScreen() }) });
+    // (the lights were laid before the way out was planned: the last trays and lamps stand by that plan)
+    floats?.relayout();
+    handles.push({ relayout: () => { readFade(); readOverlays(); g.relayout(); floats?.relayout(); }, destroy: g.destroy, info: () => ({ ...g.info(), onScreen: g.onScreen() }) });
     (window as unknown as { __hcGround: typeof g }).__hcGround = g;
   }
   if (ending) {

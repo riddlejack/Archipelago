@@ -31,8 +31,19 @@
 // The arch onto the nave (October 7, 2026; _candles-wall.ts archPlan): on this face a ring of voussoirs and the jambs'
 // quoins in the same stone, the courses running on unbroken above, beside and below it, the sill a ledge like the
 // others; inside its outline this canvas is black, and the nave's own canvas (the reveal and everything through it,
-// _candles.ts) lies over that. No mask, no coping, no fade. Past the Holy Sepulchre's last photograph the ground
-// fades out across the gap to the Wall, whose stone is _wall.ts's.
+// _candles.ts) lies over that. No mask, no coping, no fade.
+//
+// The way out to the Western Wall (October 7, 2026; the plan is _candles-wall.ts dayPlan, the shader's side
+// _candles-ground-glsl.ts). The masonry does not stop at the Holy Sepulchre's last photograph: it runs on, the same
+// stone, to the foot of the Old City and six tenths of a screen past it (where it ends for now: the cover into Rome
+// is Rome's). Under the church's last ledge its courses grow into the Western Wall's great drafted ashlars, and
+// daylight comes up from below as a second light on the same stone, in the colours of Jack's Wall frames (the
+// dressed face's median, 152,134,118: _wall.ts), in the open shade _wall.ts computed for 9 February 2025, 10:54 (the
+// sun behind the face). The lamps and trays thin out and the last are still burning in it (_candles-lights.ts). The
+// Wall's own painted sheet and its veil (_wall.ts wallGround) are no longer on the page; of the Wall's air (AIR_FS
+// mode 1) the light breathing as thin cloud passes is now in the stone's own light, and the motes and the haze are
+// not drawn (they read as specks on the stone, not as light on it).
+// This ground also tells the rail's inks what is painted behind them (_elevator.ts registerShaftGround; _inks.ts).
 //
 // Pointer: none of its own. The candle anywhere in the black (a click) is _candles-lights.ts's and the nave's; the
 // ground answers it with light.
@@ -46,7 +57,8 @@
 import { governor } from '../../../components/room/governor';
 import { lite } from './_titles';
 import { AIR_FS, DETAIL_FS, LIGHT_FS, MAX_LEDGES, MAX_LIGHTS, MAX_PHOTOS, QUAD_VS, STONE_FS } from './_candles-ground-glsl';
-import { LEDGE_H, LEDGE_OUT, ledgesWithArch, type ArchPlan } from './_candles-wall';
+import { DAY_CAP, GROW_PX, LEDGE_H, LEDGE_OUT, dayExposure, dayPlan, ledgeLine, ledgeTop, ledgesWithArch, planDay, setDayPlan, type ArchPlan, type DayPlan } from './_candles-wall';
+import { LINES, registerShaftGround } from './_elevator';
 import type { FloatHandle } from './_candles-lights';
 import type { CandlesHandle } from './_candles';
 
@@ -66,6 +78,52 @@ const NAVE_I = 0.16;
 const ALBEDO: [number, number, number] = [0.3, 0.26, 0.215];
 const DEEP: [number, number, number] = [0.85, 0.55, 0.36]; // a dim light's tint (multiplies its own colour)
 const SMOKE_C: [number, number, number] = [0.5, 0.42, 0.36];
+/** The daylight's colour on the stone, each of luminance 1 (linear): the Wall's dressed face in Jack's frames (the
+ *  median of bare stone in jerusalem-20250207-004: 152,134,118, _wall.ts), and the warmer light that comes up off the
+ *  sunlit paving under the last ledge. */
+const TINT_WALL: [number, number, number] = [1.254, 0.952, 0.724];
+const TINT_UP: [number, number, number] = [1.77, 0.838, 0.335];
+/** The candles' and the lamps' light on the stone of the rail's column where the daylight is, as luminance, at
+ *  most (the last trays' bounce under the last ledge; measured on the painted pixels). */
+const CANDLE_MOST = 0.006;
+
+const srgbOf = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
+/** The shader's tone curve on one linear channel (before sRGB). */
+const tone = (x: number) => {
+  const c = 1 - Math.exp(-x);
+  return (c * c) / (c + 0.005);
+};
+/**
+ * The colour (sRGB 0..1) and the relative luminance of the stone in the rail's column at a document y under the
+ * plan's daylight, with no photograph near: what the shader paints there, by the same arithmetic. `k`: the stone's
+ * own shade against a flat, mean stone's (1), held to its side of the mark as the shader holds it.
+ */
+export function stoneAt(p: DayPlan, y: number, k = 1): { rgb: [number, number, number]; lum: number } {
+  const top = ledgeTop(p.ledge);
+  let x = dayExposure(p, y) * k;
+  if (y < top) x = Math.min(x, DAY_CAP.over);
+  else if (y >= ledgeLine(p)) x = Math.max(x, Math.min(dayExposure(p, y), DAY_CAP.under));
+  const u = Math.min(1, Math.max(0, (y - p.from) / (p.to - p.from)));
+  const s = u * u * (3 - 2 * u);
+  const lin = [0, 1, 2].map((i) => tone((TINT_UP[i] + (TINT_WALL[i] - TINT_UP[i]) * s) * x)) as [number, number, number];
+  return { rgb: lin.map(srgbOf) as [number, number, number], lum: 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2] };
+}
+/**
+ * What the rail's ink has to be read against at a document y: over the last ledge's line the lightest the stone is
+ * painted (the church's stones run to twice a mean stone's shade, the Wall's to half as much again; the candles'
+ * light on top), under it the darkest (a dry joint between two great stones is four tenths of the face beside it).
+ * Measured on the painted pixels at 2000x1200: the 99th and 1st percentiles of the stone behind each line.
+ */
+export function stoneInkLum(p: DayPlan, y: number): number {
+  const top = ledgeTop(p.ledge);
+  if (y < ledgeLine(p)) {
+    // (the roll of the ledge's top faces up: the light from below does not reach it)
+    const yy = Math.min(y, top - 0.01);
+    const w = Math.min(1, Math.max(0, (yy - p.from) / (top - 20 - p.from)));
+    return stoneAt(p, yy, 2.1 - 0.6 * w * w * (3 - 2 * w)).lum + CANDLE_MOST;
+  }
+  return stoneAt(p, y, 0.42).lum;
+}
 
 export interface GroundOptions {
   room: HTMLElement; // the room's root (its data-ink says which inks the rail has)
@@ -73,8 +131,11 @@ export interface GroundOptions {
   photos: () => HTMLElement[]; // the photographs' frames in the stretch
   floats: FloatHandle | null;
   nave: CandlesHandle | null;
-  /** document px: the ground at full above `from`, gone below `to` */
+  /** document px: the ground at full above `from`, gone below `to` (where there is no way out to the Wall: `way`) */
   fade: () => { from: number; to: number };
+  /** the way out to the Western Wall (document px): the foot of the Holy Sepulchre's last photograph where it rests,
+   *  and the top of the Wall's section. With it the masonry runs on to the Old City's foot (_candles-wall.ts planDay). */
+  way?: () => { sepFoot: number; wallTop: number } | null;
   /** the arch onto the nave, as the page is laid out now (null: no arch, the wall whole) */
   arch?: () => ArchPlan | null;
   /** the landing: the opener photograph's frame and id; its colours are the ground of the first screen */
@@ -361,7 +422,8 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     raf = 0;
     const vh = window.innerHeight;
     const sy = window.scrollY;
-    const fade = o.fade();
+    const way = dayPlan();
+    const fade = way ? { from: way.end - way.endFade, to: way.end } : o.fade();
     const bandTop = sy - MARGIN * vh;
     const ovs = (o.overlays?.() ?? []).filter((v) => bandTop < v.to && bandTop + BH > v.from);
     const inJer = bandTop < fade.to;
@@ -516,6 +578,17 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       gl!.uniform4f(stoneP.u.uPhoto, openerBox.left, openerBox.top, openerBox.width, openerBox.height);
       gl!.uniform4f(stoneP.u.uPass, pa.t0, pa.t1, 1, 0);
     } else gl!.uniform4f(stoneP.u.uPass, 0, 0, 0, 0);
+    // the way out to the Wall: the daylight, the open masonry under the last ledge, the stone's dressing
+    const dp = dayPlan();
+    if (dp) {
+      const top = ledgeTop(dp.ledge);
+      gl!.uniform4f(stoneP.u.uDay, dp.from, top, dp.to, 1);
+      gl!.uniform4f(stoneP.u.uOpen, top + LEDGE_H, GROW_PX, dp.bayFoot, dp.sepFoot);
+      // (under the day the stone's own shades go from the church's to the Wall's as the day comes up to the last ledge)
+      gl!.uniform4f(stoneP.u.uDress, dp.from, top - 20, dp.wallTop, dp.wallTop + 0.4 * dp.vh);
+      gl!.uniform3fv(stoneP.u.uTintUp, TINT_UP);
+      gl!.uniform3fv(stoneP.u.uTintWall, TINT_WALL);
+    } else gl!.uniform4f(stoneP.u.uDay, 0, 0, 0, 0);
     gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
     }
     // ---- the daylight grounds' air and light, each in its own stretch of the band
@@ -550,12 +623,36 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       air(gl!, airP, here, canvas.width);
     }
     gl!.bindVertexArray(null);
-    drawn = { lights: n, photos: np, ms: performance.now() - started, gain, overlays: ovs.map((v) => v.mode).join(','), all: (o.overlays?.() ?? []).map((v) => `${v.mode}:${Math.round(v.from)}-${Math.round(v.to)}`).join(' '), arch: arch ? [Math.round(arch.crown), Math.round(arch.spring), Math.round(arch.sill), arch.half] : null } as typeof drawn;
+    drawn = { lights: n, photos: np, ms: performance.now() - started, gain, overlays: ovs.map((v) => v.mode).join(','), all: (o.overlays?.() ?? []).map((v) => `${v.mode}:${Math.round(v.from)}-${Math.round(v.to)}`).join(' '), arch: arch ? [Math.round(arch.crown), Math.round(arch.spring), Math.round(arch.sill), arch.half] : null, day: dayPlan() } as typeof drawn;
   }
+
+  // ---- the rail's inks: the luminance of the stone behind the rail's column at a document y, from where the daylight
+  // begins to the masonry's end (above that the room's own night inks are right, and are left alone). A pure function
+  // of the place on the page: no flame's flicker in it, so an ink never changes at rest. It is the luminance an ink
+  // has to be read against: the lightest stone there over the last ledge's line (which is all under the mark where
+  // white and black read alike), the darkest under it (all over the mark).
+  const unregister = registerShaftGround({
+    id: 'jerusalem',
+    lumAt(docY: number): number | null {
+      const p = dayPlan();
+      if (!p || docY < p.from || docY >= p.end) return null;
+      return stoneInkLum(p, docY);
+    },
+  });
+
+  // the way out to the Wall, planned from the page as laid out: the masonry ends six tenths of a screen under the
+  // Old City's last photograph (the cover into Rome is laid from there by Rome's own module)
+  const readWay = () => {
+    const w = o.way?.() ?? null;
+    const vh = window.innerHeight;
+    setDayPlan(w ? planDay(w.sepFoot, w.wallTop, LINES.oldCityFoot() + 0.6 * vh, vh, o.arch?.() ?? null) : null);
+  };
+  readWay();
 
   const onScroll = () => request();
   let resizeQ = 0;
   const relayout = () => {
+    readWay();
     cancelAnimationFrame(resizeQ);
     resizeQ = requestAnimationFrame(() => {
       size();
@@ -581,6 +678,8 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     onScreen: () => visible && !still(),
     info: () => ({ canvas: [canvas.width, canvas.height], megapixels: (canvas.width * canvas.height) / 1e6, px, light: [lw, lh], float: floatOk, tier: gov.tier, still: still(), visible, ...drawn }),
     destroy() {
+      unregister();
+      setDayPlan(null);
       cancelAnimationFrame(raf);
       cancelAnimationFrame(resizeQ);
       window.removeEventListener('scroll', onScroll);
