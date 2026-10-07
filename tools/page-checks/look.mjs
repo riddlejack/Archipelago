@@ -44,14 +44,16 @@ async function connect(wsUrl) {
   let id = 0;
   const pending = new Map();
   const errors = [];
+  const logs = [];
   ws.onmessage = (m) => {
     const d = JSON.parse(m.data);
     if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); }
     else if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails?.exception?.description?.split('\n')[0] ?? 'page error');
+    else if (d.method === 'Runtime.consoleAPICalled') { const t = (d.params.args ?? []).map((x) => x.value ?? x.description ?? '').join(' '); if (/governor/i.test(t)) logs.push(t); }
   };
   const send = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, (d) => res(d.result ?? d)); ws.send(JSON.stringify({ id: i, method, params })); });
   const ev = async (expression) => (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result?.value;
-  return { send, ev, errors, close: () => ws.close() };
+  return { send, ev, errors, logs, close: () => ws.close() };
 }
 
 let port = 0;
@@ -110,6 +112,10 @@ if (mode === 'sweep') {
     await shot(`f-${pad(i, 2)}-${pad(y)}-b`, scale);
   }
 } else { console.error(`unknown mode ${mode}`); }
+// with ?governor in the address the rooms' quality governor logs each change of tier: printed here, since a room
+// that has fallen to its still tier shows none of what is being judged
+if (page.logs.length) console.log(page.logs.join('\n'));
+console.log('tier at the end:', await page.ev(`document.documentElement.dataset.tier ?? document.querySelector('[data-tier]')?.dataset.tier ?? 'unknown'`));
 if (page.errors.length) console.log('page errors:', [...new Set(page.errors)].slice(0, 8).join(' | '));
 console.log('done at', await page.ev('scrollY'));
 page.close();
