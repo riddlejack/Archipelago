@@ -57,7 +57,7 @@ import record from '../../../atmosphere/records/generated/high-places/evening.js
 import { CLIMB, DUSK, eveningSky, skyAtAltitude, mount as mountClimb, type ClimbHandle } from '../../lab/_high-places-climb';
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import { HELD_ZONE, heldTitle } from './_held';
-import { lakeDark } from './_meteora';
+import { DAWN_FOOT } from '../../lab/_high-places-dawn';
 
 const ROOM = 'high-places';
 type RGB = [number, number, number];
@@ -452,7 +452,7 @@ function start(hosts: LayerHosts) {
     put(head, 'head-bg', 'background', `linear-gradient(to bottom, ${stops.join(', ')})`);
     put(head, 'head-top', 'top', `${Math.round(sunTop - top)}px`);
     put(headTop, 'headtop-h', 'height', `${HEAD_TOP}px`);
-    put(headTop, 'headtop-bg', 'background', `linear-gradient(to bottom, ${[0, 0.3, 0.5, 0.7, 0.85, 1].map((s) => `${css(lakeDark(), 1 - smooth((s - 0.25) / 0.75))} ${(s * 100).toFixed(0)}%`).join(', ')})`);
+    put(headTop, 'headtop-bg', 'background', `linear-gradient(to bottom, ${[0, 0.3, 0.5, 0.7, 0.85, 1].map((s) => `${css(DAWN_FOOT, 1 - smooth((s - 0.25) / 0.75))} ${(s * 100).toFixed(0)}%`).join(', ')})`);
     // the rows and their times
     const rows: [number, number][] = [];
     let heldMs = FIRST_MS; // the last of the afternoon's rows: the time stands there while Meteora passes

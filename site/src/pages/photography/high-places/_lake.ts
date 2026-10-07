@@ -36,10 +36,9 @@
 // frame works from the scroll position alone. Debug: the lab pieces' own (?still=, ?water=, ?tier=, ?at=);
 // window.__lake holds the two handles and state().
 import { STILL, anchor, mount as mountStill, type StillHandle } from '../../lab/_high-places-still';
-import { mount as mountWater, type WaterHandle } from '../../lab/_high-places-water';
+import { mount as mountDawn, type DawnHandle } from '../../lab/_high-places-dawn';
 import { registerRoomLayer, type LayerHosts } from '../../../components/room/layers';
 import { HELD_ZONE, heldTitle } from './_held';
-import stillMirror from './_still-mirror.json';
 
 const ROOM = 'high-places';
 /** the picture grows from the opener's place to the whole window over this share of a screen of scroll */
@@ -90,7 +89,7 @@ const FOOT_FADE = 110;
 const ON_WATER = ['.visit__label', '.hs__kicker', '.hs__title', '.story-text p', '.lline__line', '.lline__how', '.hp-call__draft', '.hp-call__title', '.hp-call__line', '.photo__caption', '.hp-pic__sig'];
 const TYPE = ['.rail__title', '.hp-rail__places', '.hp-rail__parts li', '.rail__now', ...ON_WATER.map((s) => `:is(#hallstatt, #hallstatt-february) ${s}`)].join(', ');
 /** what hides the water wholly: the photographs' own frames */
-const COVERS = '[data-photo] .photo__frame, .hp-pic__frame, [data-water-cover]';
+const COVERS = '[data-photo] img, [data-photo] video, .hp-pic__frame img, [data-water-cover]';
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (x: number) => {
@@ -109,7 +108,6 @@ function start(hosts: LayerHosts) {
   const stage = q('.still', band)!;
   const over = q('[data-still-over]', band)!;
   const title = q('[data-still-title]', over)!;
-  const footEl = q('[data-water-photo]', band);
   const call = q('[data-water-call]');
   const callIn = call ? q('[data-call-in]', call) : null;
   const opener = q('#hallstatt > figure[data-photo] .photo__frame');
@@ -167,11 +165,7 @@ function start(hosts: LayerHosts) {
     // what the water mirrors at its head: the scene's frames where it ripples, the finished photograph where the
     // scene is that photograph (reduced motion, below 960 px)
     // (the stage always leaves as the finished photograph now: the water mirrors that in every mode)
-    const mirror = pin.dataset.roomPhoto ?? 'hold-still';
-    if (footEl && footEl.dataset.waterPhoto !== mirror) {
-      footEl.dataset.waterPhoto = mirror;
-      water?.measure();
-    }
+    water?.measure();
     if (mode !== was) {
       // every inline value belongs to the mode that set it
       for (const [key] of last) last.delete(key);
@@ -266,7 +260,7 @@ function start(hosts: LayerHosts) {
   };
 
   // --- the scene -----------------------------------------------------------------------------------------------------
-  let water: WaterHandle | null = null;
+  let water: DawnHandle | null = null;
   let still: StillHandle | null = null;
   let shown = false; // the scene is shown (the page has left the top)
   let shownAt = -1e9; // when it last was (its frames, and its title with them, take IN_MS to come in)
@@ -422,14 +416,13 @@ function start(hosts: LayerHosts) {
   read();
   armed = window.scrollY < whole;
   callArmed = mode !== 'flat' && window.scrollY + vh < callTop;
-  water = mountWater(room, {
+  water = mountDawn(room, {
     feedGovernor: true,
     type: TYPE,
     covers: COVERS,
-    fadeBottom: FOOT_FADE,
-    fadeVar: '--water-o',
-    records: { 'hold-still': stillMirror },
-    range: (hr) => [band.getBoundingClientRect().bottom - hr.top, feb.getBoundingClientRect().bottom - hr.top],
+    // (the stage covers the whole window from when the scene has it until it starts to leave)
+    occluded: (y) => mode === 'live' && shown && y >= whole + 2 && y < pinEnd - 2,
+    range: (hr) => [0, feb.getBoundingClientRect().bottom - hr.top],
   });
   // the scene, once the opening photograph itself is in (it is the first thing the visitor sees; the scene's own
   // first image is nearly as large)
