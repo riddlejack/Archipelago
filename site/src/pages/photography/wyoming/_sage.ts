@@ -60,7 +60,7 @@ const PUSH = 9;
 const PHOTO_CLEAR = [4, 90] as const;
 /** under words: thinned within, whole beyond (CSS px from the words' box), the brush's floor there, and how far the
  *  ground pales there (a share of the way to the pale earth) */
-const TEXT_CLEAR = [0, 220, 0.42, 0.66] as const;
+const TEXT_CLEAR = [0, 240, 0.18, 0.4] as const;
 /** under the drawn range and its sentence: sparse brush, paled, so the pen reads */
 const STRIP_CLEAR = [10, 140, 0.3, 0.5] as const;
 /** above the water part: the brush thins over END_THIN, then the earth gives way to the field over END_FADE (CSS px) */
