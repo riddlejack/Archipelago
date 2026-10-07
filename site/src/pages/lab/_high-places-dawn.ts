@@ -71,7 +71,7 @@ export const DAWN_FOOT: [number, number, number] = [196, 205, 218];
 export const DAWN_INK = { ink: '#0b1118', muted: '#0e151d' } as const;
 const SNOW_M = 1650;
 const HAZE_PER_M = 1 / 4200;
-const FOOT_FADE = 520;
+const FOOT_FADE = 380;
 /** the holes under the photographs stand this far inside them (a row on its way in is under a translation) */
 const HOLE_IN = 36;
 /** the canvas reaches this share of a window above and below it (a fling outruns a frame) */
@@ -81,6 +81,8 @@ const BAND_BLEND = 240;
 /** under dark photographs: nothing is painted brighter than this (relative luminance), so the pale inks hold */
 const CAP = 0.13;
 const DARK_IN = 420;
+/** _night.ts takes the rail's blocks at the ground's foot plus 0.2 of its HEAD_TOP (560 px) */
+const HANDOVER = 112;
 const DARK_OUT = 380;
 export const DAWN_INK_PALE = { ink: '#f6f3ed', muted: '#eeebe4' } as const;
 /** the type's floor is kept this far round the rail's lines and the words in the column (CSS px, soft) */
@@ -428,7 +430,9 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   const darkEdges = (): [number, number, number, number] => {
     if (!darkRange) return [1e9, 1e9 + 1, 1e9 + 2, 1e9 + 3];
     const [a, b] = darkRange;
-    return [a - 0.75 * DARK_IN, a + 0.25 * DARK_IN, b - 0.1 * DARK_OUT, b + 0.9 * DARK_OUT];
+    // (it is light again before the foot starts to become the afternoon's sky, so the two never meet under type)
+    const end = Math.min(b + 0.9 * DARK_OUT, foot - FOOT_FADE - 30);
+    return [a - 0.75 * DARK_IN, a + 0.25 * DARK_IN, end - DARK_OUT, end];
   };
   const gainAt = (py: number) => {
     const [a0, a1, b0, b1] = darkEdges();
@@ -442,11 +446,15 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
       // (held until the block is past the foot: the afternoon's sky below takes its blocks a little above it, in the
       // same dark ink; above the dawn's band it is the opener's own green, and the page's ink)
       const mid = y + (t + bt) / 2;
-      const on = (t + bt) / 2 < footWin + 40 && mid > bandTop && bt > -200 && t < vh + 200 && (b.sticky || b.top < foot);
+      // (the afternoon's sky, _night.ts, takes a rail block once its foot is HANDOVER px past the ground's foot: until
+      // then it is this ground's, so no block is ever left in the page's own ink between the two)
+      const on = (b.sticky ? bt < footWin + HANDOVER : (t + bt) / 2 < footWin + 40) && mid > bandTop && bt > -200 && t < vh + 200 && (b.sticky || b.top < foot);
       // the ink for the water under it (dark below 0.4, pale over 0.6), the block away while the gain passes between
       const g = gainAt(mid);
-      const pale = g > 0.5;
-      const o = pale ? smooth(0.6, 0.72, g) : 1 - smooth(0.28, 0.4, g);
+      // (measured on the painted pixels: the dark ink holds while the gain is under 0.45, the pale one from 0.82 on;
+      // between, the block is away)
+      const pale = g > 0.64;
+      const o = pale ? smooth(0.82, 0.9, g) : 1 - smooth(0.36, 0.45, g);
       const want = pale ? DAWN_INK_PALE : DAWN_INK;
       const ov = o >= 0.999 ? '' : o.toFixed(3);
       const was = inked.get(b.el);

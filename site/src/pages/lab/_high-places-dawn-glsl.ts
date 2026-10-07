@@ -412,7 +412,10 @@ void main() {
     vec2 dd = max(max(q.xy - wp, wp - q.zw), 0.0);
     typeM = max(typeM, 1.0 - smoothstep(0.0, fr, length(dd)));
   }
-  float floorK = max(railM, typeM) * (1.0 - g);
+  // (where type stands the two inks have their own grounds: the floor holds for the dark ink while the gain is under
+  // 0.45, and the cap for the pale ink is whole from 0.8; the blocks are away between, _high-places-dawn.ts)
+  float typeK = max(railM, typeM);
+  float floorK = typeK * (1.0 - smoothstep(0.45, 0.6, g));
   float L0 = lum(col);
   float K = uFloor + 0.1;
   if (L0 < K && floorK > 0.001) {
@@ -426,6 +429,11 @@ void main() {
     float Ld = lum(dk);
     dk *= min(1.0, uCap * 0.95 / max(Ld, 1e-4));
     col = mix(col, dk, g);
+  }
+  float capK = typeK * smoothstep(0.6, 0.8, g);
+  if (capK > 0.001) {
+    float Lc = lum(col);
+    if (Lc > uCap * 0.95) col = mix(col, col * (uCap * 0.95 / Lc), capK);
   }
   if (uDebug > 0.5) col = vec3(fract(pp.y / 100.0));
   vec3 s8 = toSrgb(col);
