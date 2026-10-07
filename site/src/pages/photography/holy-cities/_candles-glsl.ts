@@ -15,17 +15,25 @@
 //          flames, the lip a fine line), a taper (lit from its own flame and its stand's), a flame (teardrop body,
 //          blue foot, wick, tight halo).
 //
-// The arch (October 7, 2026; the opening picture in the room, _candles-wall.ts archPlan). NAVE_FS is BACK built with
-// ARCH defined, NAVE_CANDLE_FS the same of CANDLE; the ending and the lab page keep BACK_FS and CANDLE_FS, whose
-// source is unchanged by it.
-//   NAVE   the same church, but the eye's height is a uniform that changes with the page (uCam.z), and every ray
-//          first passes a wall a metre thick with an arched opening in it: outside the opening's outline on the
-//          wall's face nothing is drawn (alpha 0: the wall's own canvas shows); a ray that leaves the opening's
-//          section between the wall's two faces meets the reveal (jamb, intrados or the sill's top), which is the
-//          wall's own stone (the blocks, the baked surface and the colour of _candles-ground-glsl.ts, the joints of
-//          the face's voussoirs and quoins carried round the arris) lit by the stands within; any other ray goes on
-//          into the church, which now has a pointed vault with ribs over the arcades, lit from below. Opaque inside
-//          the outline, so there is one antialiased line between wall and nave and no other edge.
+// The arch (October 7, 2026; the opening picture in the room, _candles-wall.ts archPlan). The ending and the lab page keep
+// BACK_FS and CANDLE_FS as they were.
+//   NAVE   the church through the arch, its own shader (NAVE_FS). The eye's height is a uniform that changes with the
+//          page (uCam.z), and every ray first passes a wall a metre thick with an arched opening in it: outside the
+//          opening's outline on the wall's face nothing is drawn (alpha 0: the wall's own canvas shows); a ray that
+//          leaves the opening's section between the wall's two faces meets the reveal (jamb, intrados or the sill's
+//          top), which is the wall's own stone (the blocks, the baked surface and the colour of
+//          _candles-ground-glsl.ts, the joints of the face's voussoirs and quoins carried round the arris); any other
+//          ray goes on into the church. Second round, the same day (too blurry and dated, and the pieces read apart and are to be made one): the church is built of that same stone and drawn at
+//          the screen's own pixels. Columns in drums on moulded bases under bell capitals and chamfered abaci (their
+//          feet and heads are distance fields the ray is walked to), an arcade wall a wall thick with voussoired
+//          arches and their soffits, a string course, a pointed vault in courses with voussoired ribs, aisles, an end
+//          wall with an apse; the floor in worn flags. Each face is laid in stones (courses(), ring()) and shaded by
+//          the wall's own stoneShade from the wall's baked surface, read through the pixel it is seen in (naveFace);
+//          the light is the lights' own, falling off with the square of the distance from each stand, lamp and tray,
+//          with what the lit floor throws back, and the arcade's shadow in the aisles. No outline is drawn and none is
+//          stepped: where a face ends inside a pixel (edgeCov; for a column, how near the ray passes) the pixel is
+//          shared with the face beside or behind it. Opaque inside the outline, so there is one antialiased line
+//          between wall and nave and no other edge.
 //   CANDLE in the arch: each fragment is cut to what can be seen of the nave, the opening's outline on the wall's
 //          face and the same outline on its back as the eye's height projects it.
 //   LAMP   a hanging lamp in the nave (the lamp of _candles-lights.ts, as a texture) in the nave's perspective, cut
@@ -83,8 +91,7 @@ layout(location=0) in vec2 a_c;
 out vec2 vUv;
 void main(){ vUv = a_c; gl_Position = vec4(a_c * 2.0 - 1.0, 0.0, 1.0); }`;
 
-const backFs = (arch: boolean) => /* glsl */ `#version 300 es
-${arch ? '#define ARCH 1' : ''}
+export const BACK_FS = /* glsl */ `#version 300 es
 precision highp float;
 in vec2 vUv;
 uniform sampler2D uGlow;
@@ -110,25 +117,9 @@ uniform float uBay;      // from one column to the next (m)
 uniform float uGain;
 uniform vec3 cGlass, cGoldB, cGold, cGoldD, cEye, cFloor, cShaft;
 out vec4 o;
-#ifdef ARCH
-uniform vec4 uArch;      // the opening on the wall's face, in this canvas's css px: its axis x, its sill's y, half its width, the springing's height over the sill
-uniform vec4 uArch2;     // its arcs' centres beyond the axis (px); px per metre on the wall's face; the face's distance, the back's (m)
-uniform vec4 uArch3;     // the sill's top over the floor (m); the floor's document y; -; -
-uniform sampler2D uDetail; // the wall's baked surface (_candles-ground-glsl.ts DETAIL_FS)
-uniform vec3 uAlbedo, uDeep, uWarm; // the wall's stone, a dim light's tint, the candles' light
-uniform float uBounce;   // the lit floor's light on what is over it
-${NOISE}
-float tri(vec2 p){ return hash12(p) + hash12(p + 17.31) - 1.0; }
-float vnoise(vec2 p){ return vnoise(p, 0.0); }
-${ARCH_SDF}
-${ARCH_STONES}
-${STONE_FACE}
-${STONE_SHADE}
-#else
 ${HASH}
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y); }
-#endif
 float fbm(vec2 p){ return 0.55 * vnoise(p) + 0.28 * vnoise(p * 2.13 + 5.1) + 0.17 * vnoise(p * 4.7 + 11.3); }
 float sdBox(vec2 p, vec2 b, float r){ vec2 d = abs(p) - b + r; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r; }
 // how much of a pixel e wide a line of half-width w covers, d from its middle
@@ -180,10 +171,6 @@ vec3 ring(vec2 p){
 // is the one at the left edge of DSC_7346: a square plinth, a round base, a plain shaft; over it a block and the
 // arch's springing. Nothing here has a light of its own: it is seen only where a stand's light reaches it.
 const float R_SH = 0.32, R_BS = 0.43, H_PL = 0.72, H_BS = 0.94, H_CAP = 3.95, R_CAP = 0.41, H_AB = 4.38, H_TOP = 4.6, PLH = 0.47, ABH = 0.5;
-#ifdef ARCH
-const float H_V = 6.7, RIB = 0.16, RIBW = 0.56;   // the vault's springing; a rib's depth and width (m)
-const float REVEAL_K = 0.2;                       // the stands' light on the reveal, in the wall's own exposure
-#endif
 
 void tryCyl(vec3 ro, vec3 rd, vec2 oc, float a, float b, float perp2, float r, float h0, float h1, inout float tb, inout vec3 nb, inout float eb){
   float disc = r * r - perp2;
@@ -210,13 +197,7 @@ void tryBox(vec3 ro, vec3 rd, vec3 lo, vec3 hi, inout float tb, inout vec3 nb, i
   if (tn > tf || tn <= 0.0 || tn >= tb) return;
   tb = tn;
   nb = -sign(rd) * step(tmin.yzx, tmin.xyz) * step(tmin.zxy, tmin.xyz);
-#ifdef ARCH
-  // (its outline, as the columns have theirs: how far inside the block's edge the ray runs, in canvas px; seen from
-  // above and below a block's edges lie across the pixels, and stepped without this)
-  eb = (tf - tn) * length(rd) * uCam.y / tn * uPx * 0.6 + 0.25;
-#else
   eb = 1e3;
-#endif
 }
 void column(vec3 ro, vec3 rd, vec2 c, inout float tb, inout vec3 nb, inout float eb){
   vec2 oc = ro.xz - c;
@@ -237,11 +218,7 @@ vec3 church(vec2 p, float floorGlow){
   vec3 rd = vec3((p.x - uCx) / uCam.y, (uCam.x - p.y) / uCam.y, 1.0);
   float tb = 1e9, eb = 1e3, kind = -1.0, arch = 0.0;
   vec3 nb = vec3(0.0);
-#ifdef ARCH
-  if (rd.y < -1e-4 && ro.y > 0.0) { tb = ro.y / -rd.y; nb = vec3(0.0, 1.0, 0.0); kind = 0.0; }
-#else
   if (rd.y < -1e-4) { tb = ro.y / -rd.y; nb = vec3(0.0, 1.0, 0.0); kind = 0.0; }
-#endif
   for (int s = 0; s < 2; s++) {
     float X = s == 0 ? uRows.x : uRows.y;
     float z0 = s == 0 ? uRows.z : uRows.w;
@@ -252,11 +229,7 @@ vec3 church(vec2 p, float floorGlow){
     if (tb < t0) kind = 1.0;
     // the wall over the arches, in the row's plane
     float h = ro.y + rd.y * tx;
-#ifdef ARCH
-    if (h > H_TOP && h < H_V && tx < tb) {
-#else
     if (h > H_TOP && tx < tb) {
-#endif
       float zl = ro.z + tx - z0;
       float bi = floor(zl / uBay);
       if (bi >= 0.0 && bi < 7.0) {
@@ -267,40 +240,6 @@ vec3 church(vec2 p, float floorGlow){
       }
     }
   }
-#ifdef ARCH
-  // the vault over the arcades: pointed, two arcs struck from beyond the axis like the arch in the wall; a rib across
-  // it over each pair of columns, standing RIB inside it
-  float rib = 0.0;
-  {
-    float X = uRows.y, cv = 0.2 * X, ax = abs(rd.x), sx = rd.x < 0.0 ? -1.0 : 1.0;
-    float A = ax * ax + rd.y * rd.y, B = ax * cv + (ro.y - H_V) * rd.y, C0 = cv * cv + (ro.y - H_V) * (ro.y - H_V);
-    float Rv = X + cv, Rr = Rv - RIB;
-    float dv = B * B - A * (C0 - Rv * Rv);
-    if (dv > 0.0) {
-      float tv = (-B + sqrt(dv)) / A;
-      float yv = ro.y + rd.y * tv;
-      if (tv > 0.0 && tv < tb && yv > H_V) {
-        float t = tv, R1 = Rv;
-        vec3 n = vec3(0.0);
-        float dr = B * B - A * (C0 - Rr * Rr);
-        if (dr > 0.0) {
-          float tr = (-B + sqrt(dr)) / A;
-          if (tr > 0.0 && ro.y + rd.y * tr > H_V) {
-            float zb = (tr - uRows.z) / uBay;
-            float m = floor(zb + 0.5);
-            if (abs(zb - m) * uBay < 0.5 * RIBW && m >= 0.0) { t = tr; R1 = Rr; rib = 1.0; }                       // its soffit
-            else {
-              float zn = uRows.z + max(0.0, ceil(zb - 0.5 * RIBW / uBay)) * uBay - 0.5 * RIBW;                      // the next rib's near face
-              if (zn > tr && zn < tv) { t = zn; n = vec3(0.0, 0.0, -1.0); rib = 2.0; }
-            }
-          }
-        }
-        if (rib < 1.5) n = -vec3(sx * (ax * t + cv), ro.y + rd.y * t - H_V, 0.0) / R1;
-        tb = t; nb = n; kind = 3.0; eb = 1e3;
-      }
-    }
-  }
-#endif
   if (tb > 1e8) return vec3(0.0);
   vec3 P = ro + rd * tb;
   // the stands' light on it
@@ -322,10 +261,6 @@ vec3 church(vec2 p, float floorGlow){
     }
     E += e;
   }
-#ifdef ARCH
-  // what stands over the lit floor takes its light too: more of it the more it faces down
-  if (kind > 0.5) E = E * (1.0 + 1.6 * smoothstep(1.5, 6.0, P.y)) + uBounce * (0.3 + 0.7 * max(-nb.y, 0.0)) * smoothstep(0.8, 4.5, P.y) / (1.0 + 0.0035 * P.z * P.z);
-#endif
   float v = 1.0 - exp(-E * uGain);
   v = kind < 0.5 ? pow(v, 1.12) * 0.92 : pow(v, 0.7);
   float zr = tb;
@@ -358,22 +293,9 @@ vec3 church(vec2 p, float floorGlow){
     alb = 0.7 + 0.5 * fbm(vec2(ang * 1.3 + P.x * 3.0 + P.z * 1.7, P.y * 1.9)) + 0.1 * (vnoise(vec2(ang * 9.0 + P.x * 23.0 + P.z * 19.0, P.y * 27.0)) - 0.5);
     if (P.y < H_PL + 0.001) alb *= 0.82 + 0.18 * smoothstep(0.0, 0.05, H_PL - P.y) + 0.25 * step(0.5, nb.y);
     alb *= 1.0 - 0.3 * smoothstep(0.035, 0.0, abs(P.y - H_BS)) - 0.25 * smoothstep(0.03, 0.0, abs(P.y - H_CAP));
-#ifdef ARCH
-  } else if (kind > 2.5) {
-    // the vault: plain stone in long courses; a rib a little paler, its arris catching the light
-    float arc = atan(P.y - H_V, abs(P.x) + 0.2 * uRows.y) * 1.2 * uRows.y;
-    float course = abs(fract(arc / 0.42 + 0.5 * hash12(vec2(floor(P.z / 1.1), 3.0))) - 0.5) * 0.42;
-    alb = 0.62 + 0.34 * fbm(vec2(P.z * 0.8, arc * 1.3));
-    if (rib < 0.5) alb *= 1.0 - 0.16 * smoothstep(0.03, 0.0, course) * smoothstep(34.0, 10.0, zr);
-    else alb *= rib > 1.5 ? 1.05 : 1.16;
-#endif
   } else {
     // the wall over the arches: the arch's own edge catches the light from below
     alb = (0.6 + 0.3 * fbm(vec2(P.z * 0.9, P.y * 1.4))) * (1.0 + 1.3 * smoothstep(0.16, 0.0, arch)) * (1.0 - 0.3 * smoothstep(0.02, 0.0, abs(arch - 0.3)));
-#ifdef ARCH
-    // the string course the vault springs from
-    alb *= 1.0 + 0.5 * smoothstep(0.22, 0.16, H_V - P.y) - 0.45 * smoothstep(0.035, 0.0, abs(H_V - P.y - 0.2));
-#endif
   }
   vec3 c = mix(cFloor, cShaft, smoothstep(0.3, 1.0, v)) * v * alb;
   if (kind < 0.5) c += (cFloor + cShaft * floorGlow) * floorGlow * gloss * smoothstep(0.25, 8.0, p.y - uCam.x);
@@ -381,7 +303,701 @@ vec3 church(vec2 p, float floorGlow){
   return c * (1.0 - smoothstep(20.0, 30.0, zr));
 }
 
-#ifdef ARCH
+
+void main(){
+  vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uRes;
+  vec4 g = texture(uGlow, vUv);
+  vec3 c = g.rgb;
+  if (uLights > 0 || g.a > 0.0004) c += church(p, g.a);
+  if (uRing.w > 0.001) c += ring(p);
+  float k = uFade;
+  for (int i = 0; i < 8; i++) {
+    if (i >= uRects) break;
+    vec4 rc = uRect[i];
+    vec2 dd = max(max(rc.xy - p, p - rc.zw), 0.0);
+    k *= smoothstep(uClear.x, uClear.y, length(dd));
+  }
+  if (uDarkF.x > 0.5) {
+    vec2 dd = max(max(uDark.xy - p, p - uDark.zw), 0.0);
+    float t = clamp((length(dd) - 6.0) / uDarkF.y, 0.0, 1.0);
+    k *= t * t * (3.0 - 2.0 * t);
+  }
+  k *= smoothstep(0.0, uEdge.x, p.y) * smoothstep(uRes.y, uRes.y - uEdge.y, p.y) * smoothstep(0.0, uEdge.z, p.x) * smoothstep(uRes.x, uRes.x - uEdge.z, p.x);
+  c *= k;
+  c += tri(gl_FragCoord.xy) * (0.9 / 255.0) * step(0.0005, max(c.r, c.g));
+  c = max(c, 0.0);
+  o = vec4(c, min(1.0, max(c.r, max(c.g, c.b))));
+}`;
+/** How many lights the nave's shader takes (the stands down the nave, the hanging lamps, the trays on the sill). */
+export const NAVE_LIGHTS = 40;
+
+// ---- NAVE: the church through the arch. One ray a pixel, cast against real solids; every edge is found on the
+// ray itself and shared out between the two faces that meet in the pixel, so nothing is stepped at any density.
+export const NAVE_FS = /* glsl */ `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec2 vUv;
+uniform sampler2D uGlow;
+uniform sampler2D uDetail;   // the wall's baked surface (_candles-ground-glsl.ts DETAIL_FS), read plainly: the reveal, as the wall's face reads it
+uniform sampler2D uDetailM;  // the same surface with its mip chain and anisotropy: the nave, at its distances and its glancing angles
+uniform vec2 uRes;       // css px
+uniform float uPx;       // canvas px per css px
+uniform vec4 uCam;       // horizon y (css px), focal length (css px), eye height (m), -
+uniform float uCx;       // the vanishing point's x (css px)
+uniform vec4 uLight[${NAVE_LIGHTS}];  // a light: x, height, z (m), strength
+uniform vec4 uLightB[${NAVE_LIGHTS}]; // the column whose shadow it throws on the floor: x, z (m; far away if none); -; -
+uniform vec4 uLightC[${NAVE_LIGHTS}]; // its colour (linear)
+uniform ivec2 uLights;   // how many of them the nave takes (the stands, the lamps), and the reveal (those and the trays on the sill, which come last)
+uniform vec4 uBounce[8]; // the lit floor under the stands, as a few wide lights lying on it: x, z (m), strength, -
+uniform int uBounces;
+uniform vec3 uBounceC;   // their colour (the tapers' light off the floor's stone)
+uniform vec4 uRows;      // the two rows of columns: the left's x, the right's x, the left's first z, the right's first z (m)
+uniform float uBay;      // from one column to the next (m)
+uniform vec4 uArch;      // the opening on the wall's face, in this canvas's css px: its axis x, its sill's y, half its width, the springing's height over the sill
+uniform vec4 uArch2;     // its arcs' centres beyond the axis (px); px per metre on the wall's face; the face's distance, the back's (m)
+uniform vec4 uArch3;     // the sill's top over the floor (m); the floor's document y; -; -
+uniform vec3 uAlbedo, uDeep; // the wall's stone, a dim light's tint (both as _candles-ground.ts has them)
+uniform vec4 uExpo;      // the lights in the stone's exposure; the light that is everywhere (the dark's own); the floor's sheen; -
+uniform vec3 cFloor, cShaft; // the flames' colours where the worn floor throws them back
+out vec4 o;
+${NOISE}
+float tri(vec2 p){ return hash12(p) + hash12(p + 17.31) - 1.0; }
+float vnoise(vec2 p){ return vnoise(p, 0.0); }
+float fbm(vec2 p){ return 0.55 * vnoise(p) + 0.28 * vnoise(p * 2.13 + 5.1) + 0.17 * vnoise(p * 4.7 + 11.3); }
+${ARCH_SDF}
+${ARCH_STONES}
+${STONE_FACE}
+${STONE_SHADE}
+
+// ---- the church, in metres. The floor is y = 0, the eye on the axis x = 0 at z = 0 looking along +z. Two rows of
+// columns (the one at the left edge of DSC_7346: a square plinth, an Attic base, a plain shaft; over it a bell
+// capital and a chamfered abacus) carry round arches in a wall as thick as the abacus; a pointed vault with a rib over
+// each pair of columns springs from a string course; an aisle beyond each row; an end wall with an apse. Drawn, not
+// measured. Everything is the wall's own stone, and is seen only by the lights within.
+const float R_SH = 0.32, H_PL = 0.72, H_BS = 0.94, H_AB = 4.38, H_TOP = 4.6, PLH = 0.47, ABH = 0.5;
+const float H_V = 6.7, RIB = 0.16, RIBW = 0.56;   // the vault's springing; a rib's depth and width
+const float WH = 0.42;                            // half the arcade wall's thickness
+const float AISLE = 3.4, H_A = 6.5;               // from a row to its aisle's wall; the aisle's ceiling
+const float NCOL = 7.0;                           // columns in a row; the last stands half in the end wall
+const float AP_R = 1.9, AP_H = 4.3;               // the apse: its radius, its arch's springing
+const float COL_RB = 0.73;                        // a column is inside this far of its axis
+const float PI = 3.14159265;
+
+vec3 gRo;      // the eye
+vec3 gRd;      // this pixel's ray (z = 1), folded onto the right-hand half of the church
+float gSide;   // the half it came from: -1 the left, 1 the right
+float gW;      // a canvas pixel's width, a metre off (m)
+float gX, gZ0, gXI, gXO, gXA, gRa, gCv, gRv, gZE;  // the row; its first column; the arcade wall's two faces; the aisle's wall; an arcade arch's radius; the vault's arcs; the end wall
+
+struct Hit { float t; float cov; float id; };
+// ids: 1 the floor, 2 the arcade's face, 3 an arcade arch's soffit, 4 the vault, 5 the end wall, 6 the apse, 7 the
+// aisle's wall, 8 its ceiling, 20+ a rib's soffit, 40+ a rib's face, 60+ a column
+void consider(inout Hit h, float t, float cov, float id, float skip) {
+  if (cov > 0.004 && t > 0.0 && t < h.t && id != skip) { h.t = t; h.cov = cov; h.id = id; }
+}
+// How much of this pixel a face covers, where the ray meets it t along and g metres inside its edge (g's slope on
+// the face is the unit vector e; N the face's normal).
+float edgeCov(float g, vec3 e, vec3 N, float t) {
+  float nr = dot(N, gRd);
+  nr = nr < 0.0 ? min(nr, -1e-3) : max(nr, 1e-3);
+  vec2 G = e.xy - (dot(e, gRd) / nr) * N.xy;
+  return clamp(0.5 + g / (max(length(G), 1e-3) * t * gW), 0.0, 1.0);
+}
+
+float sdRBox(vec3 p, vec3 b, float r){ vec3 d = abs(p) - b + r; return length(max(d, 0.0)) + min(max(d.x, max(d.y, d.z)), 0.0) - r; }
+float sdEll(vec2 p, vec2 ab){ float k1 = length(p / ab), k2 = length(p / (ab * ab)); return k1 * (k1 - 1.0) / max(k2, 1e-5); }
+// A column's foot, as a distance (m), p from its axis on the floor: the plinth, the base's two tori and the scotia
+// between them, the shaft's foot.
+// (the parts are joined with a small fillet, as cut stone is: no crease is sharper than a chisel leaves it)
+float smin(float a, float b, float k){ float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
+float sdFoot(vec3 p){
+  float r = length(p.xz);
+  float d = sdRBox(p - vec3(0.0, 0.5 * H_PL, 0.0), vec3(PLH, 0.5 * H_PL, PLH), 0.012);
+  d = smin(d, length(vec2(r - 0.385, p.y - 0.775)) - 0.055, 0.008);
+  float up = length(vec2(r - 0.352, p.y - 0.905)) - 0.035;
+  d = smin(d, smin(up, max(r - 0.372, abs(p.y - 0.83) - 0.11), 0.008), 0.008);
+  return smin(d, max(r - R_SH, 0.9 - p.y), 0.014);
+}
+// Its head: the shaft's top, the necking's ring, a round bell flaring to the abacus (a quarter ellipse cut out of a
+// drum), the abacus (a square slab, its lower edge chamfered).
+float sdHead(vec3 p){
+  float r = length(p.xz);
+  float d = max(r - R_SH, p.y - 4.1);
+  d = smin(d, length(vec2(r - 0.326, p.y - 3.975)) - 0.028, 0.008);
+  d = smin(d, max(max(r - 0.445, abs(p.y - 4.19) - 0.19), -sdEll(vec2(r - 0.445, p.y - 4.0), vec2(0.125, 0.38))), 0.008);
+  float m = max(abs(p.x), abs(p.z));
+  return smin(d, max(sdRBox(p - vec3(0.0, 4.49, 0.0), vec3(ABH, 0.11, ABH), 0.008), ((m - 0.455) - (p.y - H_AB)) * 0.7071), 0.012);
+}
+float sdCol(vec3 p, int zn){ return zn == 0 ? sdFoot(p) : sdHead(p); }
+vec3 gradFoot(vec3 p, float h){ vec2 e = vec2(1.0, -1.0) * h; return normalize(e.xyy * sdFoot(p + e.xyy) + e.yyx * sdFoot(p + e.yyx) + e.yxy * sdFoot(p + e.yxy) + e.xxx * sdFoot(p + e.xxx)); }
+vec3 gradHead(vec3 p, float h){ vec2 e = vec2(1.0, -1.0) * h; return normalize(e.xyy * sdHead(p + e.xyy) + e.yyx * sdHead(p + e.yyx) + e.yxy * sdHead(p + e.yxy) + e.xxx * sdHead(p + e.xxx)); }
+
+// Column j of the row: the first thing of it the ray comes to (after skipT, if it is the column being looked past):
+// its surface, or an edge of it passing inside the pixel. The shaft is a cylinder; the foot and the head are walked to.
+void column(float j, float skip, float skipT, inout Hit h) {
+  float id = 60.0 + j;
+  float tFrom = id == skip ? skipT + 1e-3 : 0.0;
+  vec2 c = vec2(gX, gZ0 + j * uBay);
+  float a = dot(gRd.xz, gRd.xz), b = -dot(c, gRd.xz);
+  float perp2 = dot(c, c) - b * b / a;
+  if (perp2 >= COL_RB * COL_RB) return;
+  float sq = sqrt((COL_RB * COL_RB - perp2) / a);
+  float tm = -b / a;
+  float tIn = max(tm - sq, tFrom), tOut = min(tm + sq, h.t);
+  if (tOut <= tIn) return;
+  float len = length(gRd);
+  float best = 1e9, bc = 0.0;
+  {
+    float perp = sqrt(max(perp2, 0.0));
+    float cv = clamp(0.5 + (R_SH - perp) / (tm * gW), 0.0, 1.0);
+    if (cv > 0.0) {
+      float ts = perp < R_SH ? tm - sqrt((R_SH * R_SH - perp2) / a) : tm;
+      float y = gRo.y + gRd.y * ts;
+      if (ts > tFrom && y > 0.93 && y < 4.0) { best = ts; bc = cv; }
+    }
+  }
+  vec3 base = vec3(c.x, 0.0, c.y);
+  for (int zn = 0; zn < 2; zn++) {
+    float y0 = zn == 0 ? -0.03 : 3.9, y1 = zn == 0 ? 1.0 : 4.63;
+    float lo = tIn, hi = min(tOut, best);
+    if (abs(gRd.y) > 1e-5) {
+      float ta = (y0 - gRo.y) / gRd.y, tb = (y1 - gRo.y) / gRd.y;
+      lo = max(lo, min(ta, tb));
+      hi = min(hi, max(ta, tb));
+    } else if (gRo.y < y0 || gRo.y > y1) continue;
+    if (hi <= lo) continue;
+    float t = lo, oh = tFrom > 0.0 ? 0.0 : 1e9, ot = lo, oot = lo;
+    bool armed = false, open = true;
+    for (int i = 0; i < 40; i++) {
+      float d = sdCol(gRo + gRd * t - base, zn);
+      float w = t * gW;
+      if (d < 0.04 * w) { best = t; bc = 1.0; open = false; break; }
+      if (d < oh) armed = true;
+      else if (armed && oh < 1.3 * w) {
+        // it has passed an edge about a pixel off: just how near, by closing in on the nearest place
+        float a0 = oot, a1 = t, tn = ot, dm = oh;
+        for (int r = 0; r < 4; r++) {
+          float m1 = 0.5 * (a0 + tn), m2 = 0.5 * (tn + a1);
+          float d1 = sdCol(gRo + gRd * m1 - base, zn), d2 = sdCol(gRo + gRd * m2 - base, zn);
+          if (d1 < dm) { a1 = tn; tn = m1; dm = d1; }
+          else if (d2 < dm) { a0 = tn; tn = m2; dm = d2; }
+          else { a0 = m1; a1 = m2; }
+        }
+        float cv = 1.0 - dm / (tn * gW);
+        if (cv > 0.0) { best = tn; bc = cv; open = false; break; }
+      }
+      oot = ot; oh = d; ot = t;
+      t += d * (zn == 0 ? 1.0 : 0.85) / len;
+      if (t > hi) { open = false; break; }
+    }
+    // (out of steps along a face it is grazing: it is on it, or a hair off)
+    if (open && oh < ot * gW) { best = ot; bc = clamp(1.0 - oh / (ot * gW), 0.0, 1.0); }
+  }
+  if (best < h.t && bc > 0.004) { h.t = best; h.cov = bc; h.id = id; }
+}
+
+// The nearest thing this pixel's ray meets, and how much of the pixel it covers (less than all of it at an edge).
+// skip: a face already taken, to be looked past (a column is looked past only as far as skipT).
+Hit trace(float skip, float skipT) {
+  Hit h = Hit(1e9, 0.0, -1.0);
+  float ax = gRd.x, sy = gRd.y, eye = gRo.y;
+  // the floor, out to the aisle's wall
+  if (sy < -1e-5 && eye > 0.0) {
+    float t = eye / -sy;
+    consider(h, t, edgeCov(gXA - ax * t, vec3(-1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), t), 1.0, skip);
+  }
+  // the end wall, and through its arch the apse: a half drum under a half dome
+  if (ax * gZE < gXA) {
+    float t = gZE;
+    vec2 a = vec2(ax * t, eye + sy * t - AP_H);
+    float sd = a.x - AP_R;
+    vec3 e = vec3(1.0, 0.0, 0.0);
+    if (a.y > 0.0) { float r = length(a); sd = r - AP_R; e = vec3(a / max(r, 1e-4), 0.0); }
+    float cw = edgeCov(sd, e, vec3(0.0, 0.0, -1.0), t);
+    consider(h, t, cw, 5.0, skip);
+    if (cw < 1.0) {
+      float A = ax * ax + 1.0, C = gZE * gZE - AP_R * AP_R;
+      float tp = (gZE + sqrt(max(gZE * gZE - A * C, 0.0))) / A;
+      if (eye + sy * tp > AP_H) {
+        float A2 = A + sy * sy, B2 = sy * (eye - AP_H) - gZE, C2 = (eye - AP_H) * (eye - AP_H) + C;
+        tp = (-B2 + sqrt(max(B2 * B2 - A2 * C2, 0.0))) / A2;
+      }
+      consider(h, max(tp, gZE + 1e-3), 1.0, 6.0, skip);
+    }
+  }
+  // the vault (two arcs struck from beyond the axis, like the arch in the wall), and a rib under it over each pair of columns
+  if (sy > 0.0 || eye > H_V - 0.1) {
+    float A = ax * ax + sy * sy, B = ax * gCv + (eye - H_V) * sy, C0 = gCv * gCv + (eye - H_V) * (eye - H_V);
+    float dv = B * B - A * (C0 - gRv * gRv);
+    if (dv > 0.0 && A > 1e-9) {
+      float tv = (-B + sqrt(dv)) / A;
+      float yv = eye + sy * tv;
+      vec3 N = -vec3(ax * tv + gCv, yv - H_V, 0.0) / gRv;
+      consider(h, tv, min(edgeCov(yv - H_V, vec3(N.y, -N.x, 0.0), N, tv), edgeCov(gZE - tv, vec3(0.0, 0.0, -1.0), N, tv)), 4.0, skip);
+      float Rr = gRv - RIB;
+      float dr = B * B - A * (C0 - Rr * Rr);
+      if (dr > 0.0) {
+        float tr = (-B + sqrt(dr)) / A;
+        float yr = eye + sy * tr;
+        float m = floor((tr - gZ0) / uBay + 0.5);
+        if (m >= 0.0 && m < NCOL) {
+          float zm = gZ0 + m * uBay;
+          vec3 Ns = -vec3(ax * tr + gCv, yr - H_V, 0.0) / Rr;
+          consider(h, tr, min(edgeCov(0.5 * RIBW - abs(tr - zm), vec3(0.0, 0.0, tr < zm ? 1.0 : -1.0), Ns, tr), edgeCov(yr - H_V, vec3(Ns.y, -Ns.x, 0.0), Ns, tr)), 20.0 + m, skip);
+        }
+        for (int k = 0; k < 2; k++) {
+          float kk = m + float(k);
+          float zn = gZ0 + kk * uBay - 0.5 * RIBW;
+          if (kk < 0.0 || kk >= NCOL || zn <= 0.0) continue;
+          vec2 cc = vec2(ax * zn + gCv, eye + sy * zn - H_V);
+          float r = length(cc);
+          float gi = r - Rr, go = gRv - r;
+          vec3 e = vec3(cc / max(r, 1e-4), 0.0) * (gi < go ? 1.0 : -1.0);
+          consider(h, zn, min(edgeCov(min(gi, go), e, vec3(0.0, 0.0, -1.0), zn), edgeCov(cc.y, vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, -1.0), zn)), 40.0 + kk, skip);
+        }
+      }
+    }
+  }
+  if (ax > 1e-5) {
+    float t1 = gXI / ax, t2 = gXO / ax, t3 = gXA / ax;
+    // the arcade wall's face on the nave: between the abaci and the string course, less the arches
+    float yF = eye + sy * t1;
+    if (yF > H_TOP - 0.3 && yF < H_V + 0.3 && t1 < h.t) {
+      float y = yF;
+      float g = H_V - y;
+      vec3 e = vec3(0.0, -1.0, 0.0);
+      if (y - H_TOP < g) { g = y - H_TOP; e = vec3(0.0, 1.0, 0.0); }
+      float bi = floor((t1 - gZ0) / uBay);
+      if (bi >= 0.0 && bi < NCOL - 1.0) {
+        vec2 a = vec2(t1 - gZ0 - (bi + 0.5) * uBay, y - H_TOP);
+        float r = length(a);
+        if (r - gRa < g) { g = r - gRa; e = vec3(0.0, a.y, a.x) / max(r, 1e-4); }
+      }
+      consider(h, t1, min(edgeCov(g, e, vec3(-1.0, 0.0, 0.0), t1), edgeCov(gZE - t1, vec3(0.0, 0.0, -1.0), vec3(-1.0, 0.0, 0.0), t1)), 2.0, skip);
+    }
+    // through an arch: its soffit, the wall's thickness deep
+    if (max(yF, eye + sy * t2) > H_TOP - 0.1 && t1 < h.t) {
+      float ta = t1, tb = t2 + 0.5;
+      if (sy > 1e-5) ta = max(ta, (H_TOP - eye) / sy);
+      else if (sy < -1e-5) tb = min(tb, (H_TOP - eye) / sy + 0.05);
+      else if (eye <= H_TOP) tb = -1.0;
+      float bi = floor((ta - gZ0) / uBay);
+      if (tb > ta && bi >= 0.0 && bi < NCOL - 1.0) {
+        float zc = gZ0 + (bi + 0.5) * uBay;
+        vec2 a0 = vec2(ta - zc, eye + sy * ta - H_TOP);
+        if (gRa - length(a0) > -4.0 * ta * gW / max(ax, 0.15)) {
+          float A = 1.0 + sy * sy, B = -zc + sy * (eye - H_TOP), C = zc * zc + (eye - H_TOP) * (eye - H_TOP) - gRa * gRa;
+          float disc = B * B - A * C;
+          float tc = max(disc > 0.0 ? (-B + sqrt(disc)) / A : ta, ta);
+          vec2 ac = vec2(tc - zc, eye + sy * tc - H_TOP);
+          vec3 N = -vec3(0.0, ac.y, ac.x) / gRa;
+          float cv = min(edgeCov(gXO - ax * tc, vec3(-1.0, 0.0, 0.0), N, tc), edgeCov(ac.y, vec3(0.0, abs(ac.x), -sign(ac.x) * ac.y) / gRa, N, tc));
+          if (tc < tb) consider(h, tc, cv, 3.0, skip);
+        }
+      }
+    }
+    // the aisle beyond: its wall, its ceiling
+    if (t2 < h.t) {
+      float y = eye + sy * t3;
+      vec3 e = vec3(0.0, 1.0, 0.0);
+      float g = y;
+      if (H_A - y < g) { g = H_A - y; e = vec3(0.0, -1.0, 0.0); }
+      consider(h, t3, edgeCov(g, e, vec3(-1.0, 0.0, 0.0), t3), 7.0, skip);
+      if (sy > 1e-5) {
+        float tC = (H_A - eye) / sy;
+        if (ax * tC > gXO) consider(h, tC, edgeCov(gXA - ax * tC, vec3(-1.0, 0.0, 0.0), vec3(0.0, -1.0, 0.0), tC), 8.0, skip);
+      }
+    }
+    // the columns the ray passes, nearest first
+    float s = COL_RB * sqrt(1.0 + ax * ax);
+    float jLo = max(0.0, ceil(((gX - s) / ax - COL_RB - gZ0) / uBay)), jHi = min(NCOL - 1.0, floor(((gX + s) / ax + COL_RB - gZ0) / uBay));
+    for (int k = 0; k < 5; k++) {
+      float j = jLo + float(k);
+      if (j > jHi || gZ0 + j * uBay - COL_RB > h.t) break;
+      column(j, skip, skipT, h);
+    }
+  }
+  return h;
+}
+
+// ---- the stone of each face
+struct Surf {
+  vec3 P, N, Tu, Tv;   // where; the face's normal; the directions its stone's u and v run in
+  vec2 q;              // px on the face (the wall's 420 to the metre), for the grain
+  vec2 jd;             // px to the nearest joint of each of two kinds
+  vec2 ju, jv;         // which way each lies over q (the slope of jd.x, of jd.y)
+  vec2 sid;            // the stone
+  float kind;          // 0 the floor's flags, 1 walling, 2 a moulding
+  float ao;            // how open it is to the light
+  float aisle;         // 1 beyond the arcade, which stands between it and the candles
+};
+
+// Coursed ashlar, as the wall's is laid (block() in _candles-ground-glsl.ts): courses about ch px high, their beds
+// a little out of true, blocks L0 to L0 + L1 px long breaking joint.
+float bedAt(float k, float ch, float seed){ return (k + 0.3 * (hash11(seed * 3.7 + k * 1.31) - 0.5)) * ch; }
+void courses(vec2 q, float ch, float L0, float L1, float seed, inout Surf s) {
+  float k = floor(q.y / ch);
+  if (q.y < bedAt(k, ch, seed)) k -= 1.0;
+  else if (q.y >= bedAt(k + 1.0, ch, seed)) k += 1.0;
+  float top = q.y - bedAt(k, ch, seed), bot = bedAt(k + 1.0, ch, seed) - q.y;
+  float cid = seed + k;
+  float L = L0 + L1 * hash11(cid * 2.71 + 0.9);
+  float x = q.x + hash11(cid * 7.13 + 3.1) * 600.0;
+  float jit = 0.42 * L;
+  float j = floor(x / L);
+  if (x < j * L + jit * (hash12(vec2(j, cid)) - 0.5)) j -= 1.0;
+  else if (x >= (j + 1.0) * L + jit * (hash12(vec2(j + 1.0, cid)) - 0.5)) j += 1.0;
+  float left = x - (j * L + jit * (hash12(vec2(j, cid)) - 0.5)), right = (j + 1.0) * L + jit * (hash12(vec2(j + 1.0, cid)) - 0.5) - x;
+  s.jd = vec2(min(left, right), min(top, bot));
+  s.ju = vec2(left < right ? 1.0 : -1.0, 0.0);
+  s.jv = vec2(0.0, top < bot ? 1.0 : -1.0);
+  s.sid = vec2(cid, j);
+}
+// The voussoirs of a round arch: where each ends, as an angle from the arch's foot.
+float vBound(float i, float n, float seed){ return i <= 0.0 ? 0.0 : i >= n ? PI : PI * (i + 0.24 * (hash11(i * 3.1 + seed) - 0.5)) / n; }
+float vIndex(float th, float n, float seed) {
+  float i = clamp(floor(th / PI * n), 0.0, n - 1.0);
+  if (th < vBound(i, n, seed) && i > 0.0) i -= 1.0;
+  else if (i + 1.0 < n && th >= vBound(i + 1.0, n, seed)) i += 1.0;
+  return i;
+}
+// A ring of voussoirs round an arch of radius R px in a coursed face: a (px, in the face's u and v) from the arch's
+// centre. On the ring the stone is a voussoir; beyond it the ring's back is one more joint for the courses.
+void ring(vec2 a, float R, float len, float seed, inout Surf s) {
+  float rr = length(a);
+  if (a.y <= 0.0 || rr < 1.0) return;
+  vec2 rad = a / rr, tan_ = vec2(-rad.y, rad.x);
+  if (rr < R + len) {
+    float n = max(5.0, floor(PI * R / 150.0 + 0.5));
+    float th = atan(a.y, a.x);
+    float i = vIndex(th, n, seed);
+    float lo = (th - vBound(i, n, seed)) * rr, hi = (vBound(i + 1.0, n, seed) - th) * rr;
+    s.jd = vec2(min(lo, hi), R + len - rr);
+    s.ju = lo < hi ? tan_ : -tan_;
+    s.jv = -rad;
+    s.sid = vec2(seed, i);
+  } else if (rr - R - len < s.jd.y) { s.jd.y = rr - R - len; s.jv = rad; }
+}
+
+// What the ray has met: the place, the face's frame, and how its stone is laid there.
+void surf(Hit h, out Surf s) {
+  float t = h.t, id = h.id, ppm = uArch2.y;
+  vec3 P = gRo + gRd * t;   // (in the folded half; unfolded at the end)
+  vec3 N = vec3(0.0, 1.0, 0.0), Tu = vec3(1.0, 0.0, 0.0), Tv = vec3(0.0, 0.0, 1.0);
+  float sd = gSide < 0.0 ? 0.0 : 1.0;
+  s.q = vec2(0.0);
+  s.jd = vec2(1e4); s.ju = vec2(1.0, 0.0); s.jv = vec2(0.0, 1.0); s.sid = vec2(id, sd);
+  s.kind = 1.0; s.ao = 1.0; s.aisle = 0.0;
+  if (id < 1.5) {
+    // the floor: worn flags in rows across the church (laid from the true x, so the two halves are not twins)
+    Tu = vec3(gSide, 0.0, 0.0);
+    s.q = vec2(P.x * gSide, P.z) * ppm;
+    courses(s.q, 361.0, 380.0, 320.0, 901.0, s);
+    s.kind = 0.0;
+    float zi = clamp(floor((P.z - gZ0) / uBay + 0.5), 0.0, NCOL - 1.0);
+    vec2 dc = abs(vec2(P.x - gX, P.z - gZ0 - zi * uBay));
+    float m = max(dc.x, dc.y) - PLH;
+    s.ao = (0.3 + 0.7 * smoothstep(0.0, 0.035, m)) * (0.72 + 0.28 * smoothstep(0.0, 0.45, m));
+    s.aisle = smoothstep(gX, gX + 0.12, P.x);
+  } else if (id < 2.5) {
+    // the arcade's face: courses; a ring of voussoirs round each arch; the string course the vault springs from
+    N = vec3(-1.0, 0.0, 0.0); Tu = vec3(0.0, 0.0, 1.0); Tv = vec3(0.0, 1.0, 0.0);
+    s.q = vec2(P.z, P.y) * ppm + vec2(3100.0 * sd, 0.0);
+    courses(s.q, 172.0, 230.0, 260.0, 300.0 + 53.0 * sd, s);
+    float bi = floor((P.z - gZ0) / uBay);
+    if (bi >= 0.0 && bi < NCOL - 1.0) ring(vec2(P.z - gZ0 - (bi + 0.5) * uBay, P.y - H_TOP) * ppm, gRa * ppm, 150.0, 400.0 + bi * 3.0 + 40.0 * sd, s);
+    float su = (H_V - P.y) / 0.2;
+    if (su < 1.0) {
+      // (the string course: one long stone in three, a roll standing out of the face)
+      float x = P.z * ppm / 640.0 + 0.37 * sd;
+      float f = fract(x) * 640.0;
+      s.jd = vec2(min(f, 640.0 - f), min(su, 1.0 - su) * 0.2 * ppm);
+      s.ju = vec2(f < 320.0 ? 1.0 : -1.0, 0.0);
+      s.jv = vec2(0.0, su < 0.5 ? -1.0 : 1.0);
+      s.sid = vec2(77.0 + sd, floor(x));
+      s.kind = 2.0;
+      N = normalize(vec3(-1.0, mix(0.35, -0.95, smoothstep(0.0, 1.0, su)) * smoothstep(0.0, 0.1, min(su, 1.0 - su)), 0.0));
+      Tv = normalize(vec3(N.y, -N.x, 0.0));
+    }
+  } else if (id < 3.5) {
+    // an arch's soffit: the same voussoirs, through the wall
+    float bi = clamp(floor((P.z - gZ0) / uBay), 0.0, NCOL - 2.0);
+    vec2 a = vec2(P.z - gZ0 - (bi + 0.5) * uBay, max(P.y - H_TOP, 0.0));
+    float th = atan(a.y, a.x);
+    N = -vec3(0.0, sin(th), cos(th)); Tu = vec3(1.0, 0.0, 0.0); Tv = vec3(0.0, cos(th), -sin(th));
+    s.q = vec2((P.x - gXI) * ppm + 1700.0 * (bi + 8.0 * sd), th * gRa * ppm);
+    float seed = 400.0 + bi * 3.0 + 40.0 * sd;
+    float n = max(5.0, floor(PI * gRa * ppm / 150.0 + 0.5));
+    float i = vIndex(th, n, seed);
+    float lo = (th - vBound(i, n, seed)) * gRa * ppm, hi = (vBound(i + 1.0, n, seed) - th) * gRa * ppm;
+    s.jd.x = min(lo, hi);
+    s.ju = vec2(0.0, lo < hi ? 1.0 : -1.0);
+    s.sid = vec2(seed, i);
+    s.aisle = 0.5 * smoothstep(gX - 0.1, gXO, P.x);
+  } else if (id < 4.5) {
+    // the vault: courses along the church, up each side to the ridge
+    vec2 c = vec2(P.x + gCv, P.y - H_V);
+    float ph = atan(c.y, c.x);
+    N = -vec3(cos(ph), sin(ph), 0.0); Tu = vec3(0.0, 0.0, 1.0); Tv = vec3(-sin(ph), cos(ph), 0.0);
+    s.q = vec2(P.z * ppm + 2300.0 * sd, ph * gRv * ppm);
+    courses(s.q, 184.0, 300.0, 300.0, 500.0 + 41.0 * sd, s);
+    if (P.x * ppm < s.jd.y) { s.jd.y = P.x * ppm; s.jv = vec2(0.0, -1.0); }
+    // (darker in the angle behind each rib, and up at the ridge where little light climbs)
+    float zr = abs(fract((P.z - gZ0) / uBay + 0.5) - 0.5) * uBay - 0.5 * RIBW;
+    s.ao = 0.7 + 0.3 * smoothstep(0.0, 0.3, zr);
+  } else if (id < 5.5) {
+    // the end wall: courses, a ring of voussoirs round the apse's arch
+    N = vec3(0.0, 0.0, -1.0); Tu = vec3(gSide, 0.0, 0.0); Tv = vec3(0.0, 1.0, 0.0);
+    vec2 a = vec2(P.x * gSide, P.y);
+    s.q = a * ppm + vec2(7000.0, 0.0);
+    courses(s.q, 172.0, 230.0, 260.0, 700.0, s);
+    ring(vec2(a.x, a.y - AP_H) * ppm, AP_R * ppm, 160.0, 760.0, s);
+    s.aisle = 0.6 * smoothstep(gXI, gXO, P.x);
+  } else if (id < 6.5) {
+    // the apse
+    vec3 c = vec3(P.x * gSide, P.y - AP_H, P.z - gZE);
+    float az = atan(c.x, c.z);
+    float el = c.y > 0.0 ? asin(clamp(c.y / AP_R, 0.0, 1.0)) : 0.0;
+    vec3 n = -vec3(sin(az) * cos(el), sin(el), cos(az) * cos(el));
+    vec3 tu = vec3(cos(az), 0.0, -sin(az));
+    vec3 tv = cross(tu, n);
+    N = vec3(n.x * gSide, n.yz); Tu = vec3(tu.x * gSide, tu.yz); Tv = vec3(tv.x * gSide, tv.yz);
+    s.q = vec2(az * AP_R, c.y > 0.0 ? AP_H + el * AP_R : P.y) * ppm + vec2(9000.0, 0.0);
+    courses(s.q, 172.0, 230.0, 260.0, 800.0, s);
+  } else if (id < 7.5) {
+    N = vec3(-1.0, 0.0, 0.0); Tu = vec3(0.0, 0.0, 1.0); Tv = vec3(0.0, 1.0, 0.0);
+    s.q = vec2(P.z, P.y) * ppm + vec2(5300.0 * sd + 900.0, 0.0);
+    courses(s.q, 172.0, 230.0, 260.0, 600.0 + 47.0 * sd, s);
+    s.aisle = 1.0;
+    s.ao = 0.7 + 0.3 * smoothstep(0.0, 0.5, min(P.y, H_A - P.y));
+  } else if (id < 8.5) {
+    N = vec3(0.0, -1.0, 0.0); Tu = vec3(0.0, 0.0, 1.0); Tv = vec3(1.0, 0.0, 0.0);
+    s.q = vec2(P.z, P.x) * ppm + vec2(1100.0 * sd, 0.0);
+    courses(s.q, 300.0, 380.0, 320.0, 650.0 + 43.0 * sd, s);
+    s.aisle = 1.0;
+  } else if (id < 59.5) {
+    // a rib, of voussoirs: its soffit (20+), its face toward the wall (40+)
+    bool face = id > 39.5;
+    float m = id - (face ? 40.0 : 20.0);
+    float Rr = gRv - RIB;
+    vec2 c = vec2(P.x + gCv, P.y - H_V);
+    float ph = atan(c.y, c.x);
+    vec3 up = vec3(-sin(ph), cos(ph), 0.0), out_ = vec3(cos(ph), sin(ph), 0.0);
+    float along = ph * Rr * ppm + 61.0 * m + 230.0 * sd;
+    float i = floor(along / 205.0), f = along - i * 205.0;
+    s.jd.x = min(f, 205.0 - f);
+    s.sid = vec2(900.0 + m + 20.0 * sd, i);
+    s.kind = 2.0;
+    if (face) {
+      N = vec3(0.0, 0.0, -1.0); Tu = up; Tv = out_;
+      s.q = vec2(along, (length(c) - Rr) * ppm + 700.0 * m);
+      s.ju = vec2(f < 102.5 ? 1.0 : -1.0, 0.0);
+    } else {
+      N = -out_; Tu = vec3(0.0, 0.0, 1.0); Tv = up;
+      s.q = vec2((P.z - gZ0 - m * uBay) * ppm + 700.0 * m, along);
+      s.ju = vec2(0.0, f < 102.5 ? 1.0 : -1.0);
+    }
+  } else {
+    // a column: its plinth in two courses, its base, its shaft in four drums, its capital
+    float j = id - 60.0;
+    vec3 p = P - vec3(gX, 0.0, gZ0 + j * uBay);
+    float r = length(p.xz);
+    float fh = max(0.0015, 0.6 * t * gW);
+    float cs = 1000.0 + j * 7.0 + 60.0 * sd;
+    // (the shaft runs into its base and its necking with a fillet: the normal is the mouldings' own a little way along it)
+    if (p.y < 0.97) N = gradFoot(p, fh);
+    else if (p.y > 3.92) N = gradHead(p, fh);
+    else N = vec3(p.x, 0.0, p.z) / max(r, 1e-4);
+    bool top = abs(N.y) > 0.75;
+    Tu = top ? normalize(vec3(1.0, 0.0, 0.0) - N * N.x) : normalize(cross(vec3(0.0, 1.0, 0.0), N));
+    Tv = cross(N, Tu);
+    bool boxy = p.y < H_PL + 0.004 || p.y > H_AB + 0.05;
+    s.q = (boxy || top ? vec2(dot(p, Tu), dot(p, Tv)) : vec2(atan(p.z - p.x, -(p.x + p.z)) * 0.36, p.y)) * ppm + vec2(977.0 * j + 5000.0 * sd, 311.0 * j);
+    s.kind = 2.0;
+    if (p.y < H_PL + 0.004 && boxy) {
+      s.sid = vec2(cs + 1.0, p.y < 0.36 ? 0.0 : 1.0);
+      if (!top) { s.jd.y = abs(p.y - 0.36) * ppm; s.jv = vec2(0.0, p.y < 0.36 ? -1.0 : 1.0); }
+      s.ao = top ? 0.6 + 0.4 * smoothstep(0.0, 0.07, r - 0.44) : 0.55 + 0.45 * smoothstep(0.0, 0.12, p.y);
+      s.kind = 1.0;
+    } else if (p.y < H_BS) {
+      // (the base, one stone: its beds are the creases under its tori, which the light already draws)
+      s.sid = vec2(cs + 2.0, 0.0);
+    } else if (p.y < 3.947) {
+      // the drums: three beds, a little out of step from column to column
+      float dh = (3.95 - H_BS) / 4.0;
+      float k = clamp(floor((p.y - H_BS) / dh), 0.0, 3.0);
+      float b0 = k < 0.5 ? H_BS - 0.0 : H_BS + dh * (k + 0.3 * (hash11(cs + k * 1.7) - 0.5));
+      float b1 = k > 2.5 ? 3.947 : H_BS + dh * (k + 1.0 + 0.3 * (hash11(cs + (k + 1.0) * 1.7) - 0.5));
+      if (p.y < b0) { k -= 1.0; b1 = b0; b0 = k < 0.5 ? H_BS : H_BS + dh * (k + 0.3 * (hash11(cs + k * 1.7) - 0.5)); }
+      else if (p.y > b1) { k += 1.0; b0 = b1; b1 = k > 2.5 ? 3.947 : H_BS + dh * (k + 1.0 + 0.3 * (hash11(cs + (k + 1.0) * 1.7) - 0.5)); }
+      s.jd.y = min(p.y - b0, b1 - p.y) * ppm;
+      s.jv = vec2(0.0, p.y - b0 < b1 - p.y ? 1.0 : -1.0);
+      s.sid = vec2(cs + 3.0, k);
+      s.kind = 1.0;
+    } else s.sid = vec2(cs + 4.0, 0.0);
+  }
+  s.P = vec3(P.x * gSide, P.yz);
+  s.N = vec3(N.x * gSide, N.yz);
+  s.Tu = vec3(Tu.x * gSide, Tu.yz);
+  s.Tv = vec3(Tv.x * gSide, Tv.yz);
+}
+
+// One stone's face in the nave: the wall's (stoneFace, _candles-ground-glsl.ts: the same wear, chips, tooling,
+// grain and pits from the same baked surface), read through the pixel it is seen in. gx, gy: a canvas pixel on the
+// face, in q; fw: how wide a pixel is across each kind of joint (a joint finer than the pixel thins out, it does not
+// break up); fm: the pixel's longer side.
+// st: what of it does not change within a pixel or two (how soft its arrises are worn, its chips, its broad
+// hollows, whether it is tooled; found once, in shade()); uo, R: the stone's own place in the baked surface.
+float naveFace(vec2 q, vec2 jd, vec2 fw, vec4 st, vec2 uo, mat2 R, vec2 ux, vec2 uy, out vec4 d1) {
+  vec2 d = jd + min(st.y, 0.0) - 1.0;
+  vec2 e2 = smoothstep(vec2(1.5) - 0.5 * fw, vec2(1.5 + st.x) + 0.5 * fw, d);
+  e2 = mix(vec2(1.0), e2, clamp((2.5 + 0.6 * st.x) * 2.0 / max(fw, vec2(1e-3)), 0.0, 1.0));
+  float edge = min(e2.x, e2.y);
+  d1 = textureGrad(uDetailM, (q + uo) / 512.0, ux, uy);
+  float g = st.w > 0.5 ? textureGrad(uDetailM, (R * q + uo.yx) / 512.0, R * ux, R * uy).g : 0.0;
+  d1.g = edge;
+  return edge * (5.0 + st.z + 2.4 * d1.r + 0.45 * g - 0.5 * d1.a);
+}
+
+// The light arriving at P on a face whose normal is N: its colour and strength, and where most of it comes from.
+// floorK: 1 on the floor (dark under a stand's own tray; a column's shadow); aisle: 1 beyond the arcade (its columns
+// and the wall over them stand in the light); wall: 1 on the reveal (the wall itself shades what a light behind its
+// back cannot see through the opening).
+void lightAt(vec3 P, vec3 N, float floorK, float aisle, float wall, out vec3 E, out vec3 Dir) {
+  E = vec3(0.0);
+  Dir = vec3(0.0);
+  float sx = P.x < 0.0 ? -1.0 : 1.0;
+  int n = wall > 0.5 ? uLights.y : uLights.x;
+  for (int i = 0; i < ${NAVE_LIGHTS}; i++) {
+    if (i >= n) break;
+    vec3 L = uLight[i].xyz - P;
+    float d2 = dot(L, L);
+    float inv = inversesqrt(d2);
+    float e = uLight[i].w * max(dot(N, L) * inv + 0.05, 0.0) / (0.22 + d2);
+    if (floorK > 0.5) {
+      float rho = length(L.xz);
+      e *= mix(0.35, 1.0, smoothstep(0.1, 0.55, rho));
+      vec2 cc = uLightB[i].xy - P.xz;
+      float along = clamp(dot(cc, L.xz) / max(rho * rho, 1e-4), 0.0, 1.0);
+      float off = length(cc - L.xz * along);
+      e *= mix(1.0, smoothstep(PLH * 0.75, PLH * 1.25 + 0.5 * along, off), step(0.001, along) * step(along, 0.999));
+    }
+    if (aisle > 0.01 && e > 1e-5) {
+      // where its line from the light crosses the row: clear between the shafts and through the arches, else shut
+      float k = (sx * gX - uLight[i].x) / (P.x - uLight[i].x);
+      float open = 1.0;
+      if (k > 0.0 && k < 1.0) {
+        float yc = uLight[i].y + k * (P.y - uLight[i].y), zc = uLight[i].z + k * (P.z - uLight[i].z);
+        float u = (zc - gZ0) / uBay;
+        float dz = abs(u - floor(u + 0.5)) * uBay;
+        float r0 = yc < H_PL ? PLH : R_SH;
+        open = yc < H_TOP ? smoothstep(r0 * 0.9, r0 * 1.25 + 0.1 * abs(P.x - sx * gX), dz) : smoothstep(0.08, -0.08, length(vec2(0.5 * uBay - dz, yc - H_TOP)) - gRa);
+        open *= step(gZ0 - 0.3, zc);
+      }
+      e *= mix(1.0, open, aisle);
+    }
+    if (wall > 0.5 && uLight[i].z > uArch2.w) {
+      vec3 Q = P + L * ((uArch2.w - P.z) / L.z);
+      e *= smoothstep(0.05, -0.05, sdArch(vec2(Q.x, Q.y - uArch3.x) * uArch2.y, uArch.z, uArch.w, uArch2.x) / uArch2.y);
+    }
+    E += uLightC[i].rgb * e;
+    Dir += (e * inv) * L;
+  }
+  // and the lit floor throws a little of it back up: a wide, soft light from below
+  for (int i = 0; i < 8; i++) {
+    if (i >= uBounces) break;
+    vec3 L = vec3(uBounce[i].x - P.x, -P.y, uBounce[i].y - P.z);
+    float b2 = dot(L, L);
+    float inv = inversesqrt(b2 + 1e-4);
+    float e = 0.16 * uBounce[i].z * max(dot(N, L) * inv + 0.35, 0.0) / (3.0 + b2) * (1.0 - 0.6 * aisle);
+    if (wall > 0.5) {
+      vec3 Q = P + L * ((uArch2.w - P.z) / max(L.z, 1e-3));
+      e *= smoothstep(0.05, -0.05, sdArch(vec2(Q.x, Q.y - uArch3.x) * uArch2.y, uArch.z, uArch.w, uArch2.x) / uArch2.y);
+    }
+    E += uBounceC * e;
+    Dir += (e * inv) * L;
+  }
+}
+
+// The stone's colour out of the light (the wall's own: stoneShade, its tone curve, to sRGB).
+vec3 expose(vec3 c) {
+  c = 1.0 - exp(-c);
+  c = c * c / (c + 0.005);
+  return toSrgb(c);
+}
+
+// The colour of what the ray has met.
+vec3 shade(Hit h, float floorGlow, vec2 p) {
+  Surf s;
+  surf(h, s);
+  float ppm = uArch2.y;
+  // a canvas pixel on the face (how far the place moves for a pixel across and a pixel down), in the stone's u and v
+  vec3 rd = vec3(gRd.x * gSide, gRd.yz);
+  float nr = dot(s.N, rd);
+  nr = nr < 0.0 ? min(nr, -0.04) : max(nr, 0.04);
+  vec3 dPx = (h.t * gW) * (vec3(1.0, 0.0, 0.0) - rd * (s.N.x / nr));
+  vec3 dPy = (h.t * gW) * (vec3(0.0, 1.0, 0.0) - rd * (s.N.y / nr));
+  vec2 gx = vec2(dot(s.Tu, dPx), dot(s.Tv, dPx)) * ppm, gy = vec2(dot(s.Tu, dPy), dot(s.Tv, dPy)) * ppm;
+  vec2 fw = vec2(abs(dot(s.ju, gx)) + abs(dot(s.ju, gy)), abs(dot(s.jv, gx)) + abs(dot(s.jv, gy)));
+  float su = clamp(length(vec2(gx.x, gy.x)), 0.5, 40.0), sv = clamp(length(vec2(gx.y, gy.y)), 0.5, 40.0);
+  float fm = max(su, sv);
+  // the stone: its place in the baked surface, how it is worn and chipped, its broad hollows, its tooling (the floor's
+  // flags are worn smooth)
+  float id = hash12(s.sid + 0.5);
+  float id2 = hash12(s.sid.yx * 1.7 + 3.3);
+  vec2 uo = vec2(id, id2) * 512.0;
+  vec2 ux = gx / 512.0, uy = gy / 512.0;
+  float wear = textureGrad(uDetailM, (s.q * 0.5 + uo) / 512.0, ux * 0.5, uy * 0.5).r;
+  float chip = (textureGrad(uDetailM, (s.q * vec2(1.7, 1.3) + uo.yx) / 512.0, ux * 1.7, uy * 1.7).b - 0.5) * 9.0;
+  float spall = (vnoise((s.q + uo) * 0.012, 0.0) * 3.4 + vnoise((s.q + uo) * 0.03, 0.0) * 1.4 * clamp(1.6 - 0.05 * fm, 0.0, 1.0)) * clamp(1.6 - 0.02 * fm, 0.0, 1.0);
+  vec4 st = vec4(1.6 + 5.0 * wear * id2 * id2, chip, spall, s.kind < 0.5 ? 0.0 : step(0.55, id2));
+  float ang = (id - 0.5) * 1.7 + 0.785 * step(0.5, id2);
+  mat2 R = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
+  vec4 d1, tmp;
+  float h0 = naveFace(s.q, s.jd, fw, st, uo, R, ux, uy, d1);
+  float hu = naveFace(s.q + vec2(su, 0.0), s.jd + vec2(s.ju.x, s.jv.x) * su, fw, st, uo, R, ux, uy, tmp);
+  float hv = naveFace(s.q + vec2(0.0, sv), s.jd + vec2(s.ju.y, s.jv.y) * sv, fw, st, uo, R, ux, uy, tmp);
+  vec4 info = vec4(d1.g, d1.b, id, 0.0);
+  // (how open this grain of the face is to the light: the hollows and pits of the same relief hold the dark)
+  float cav = 0.7 + 0.6 * d1.r - 0.45 * d1.a;
+  vec2 tilt = (vec2(fract(info.z * 17.31), fract(info.z * 41.7)) - 0.5) * 0.1 * info.x;
+  // (the floor's flags are worn nearly flat)
+  float relief = s.kind < 0.5 ? 0.45 : 1.0;
+  vec3 n = normalize(vec3(-(hu - h0) / su * relief + tilt.x, -(hv - h0) / sv * relief + tilt.y, 1.0));
+  vec3 E, Dir;
+  lightAt(s.P, s.N, s.kind < 0.5 ? 1.0 : 0.0, s.aisle, 0.0, E, Dir);
+  vec3 dir = dot(Dir, Dir) > 1e-12 ? normalize(vec3(dot(Dir, s.Tu), dot(Dir, s.Tv), max(dot(Dir, s.N), 0.0) + 1e-4)) : vec3(0.0, 0.0, 1.0);
+  // the stone is the wall's; higher up it is blacker with the candles' soot, and the floor's flags are darker with feet
+  float dark = (1.0 - 0.6 * smoothstep(2.8, 9.2, s.P.y)) * (s.kind < 0.5 ? 0.6 : 1.0) * cav;
+  // (a stain that reads as soot on a block of the wall would read as a blotch on a round shaft: fainter there)
+  info.y = mix(0.52, info.y, s.kind > 1.5 || h.id > 59.5 ? 0.4 : 0.75);
+  vec3 c = stoneShade(s.q, info, n, dir, (E * uExpo.x + uExpo.y * vec3(1.0, 0.5, 0.2)) * s.ao * dark);
+  c = expose(c);
+  if (s.kind < 0.5) {
+    // worn paving: the stands' flames lie on it in streaks, more where it is polished
+    float gloss = 0.35 + 1.1 * smoothstep(0.35, 0.8, fbm(s.P.xz * 1.7 + 9.0));
+    c += (cFloor + cShaft * floorGlow) * floorGlow * gloss * uExpo.z * smoothstep(0.25, 8.0, p.y - uCam.x) * (0.55 + 0.45 * info.x);
+  }
+  return c;
+}
+
+// The church along this pixel's ray: the nearest face, and at an edge the face beside or behind it for the rest.
+vec3 church(vec2 p, float floorGlow) {
+  vec3 c = vec3(0.0);
+  float w = 1.0, skip = -1.0, skipT = 0.0;
+  for (int k = 0; k < 2; k++) {
+    Hit h = trace(skip, skipT);
+    if (h.id < 0.0) break;
+    float cv = k == 0 ? h.cov : 1.0;
+    c += w * cv * shade(h, floorGlow, p);
+    w *= 1.0 - cv;
+    if (w < 0.004) break;
+    skip = h.id;
+    skipT = h.t;
+  }
+  return c;
+}
+
 // ---- the reveal: the wall's own stone, where a ray leaves the opening between the wall's two faces
 // One of its three faces at (u, v) px on it (f 0 the jamb: depth, height over the sill; 1 the sill's top: across,
 // depth; 2 the intrados: depth, along the arc from the springing), sx the side: the height out of the joints, as the
@@ -426,68 +1042,67 @@ float revealH(float f, vec2 uv, float sx, out vec4 info, out vec2 q) {
   float grain;
   return stoneFace(q, b, info, grain);
 }
+// One face of it (fk as above) where the ray is tk along: its colour.
+vec3 revealFace(float fk, float tk, vec3 ro, vec3 rd, float sx) {
+  float ppm = uArch2.y, D = uArch2.z;
+  float aM = uArch.z / ppm, cM = uArch2.x / ppm, sill = uArch3.x, hS = sill + uArch.w / ppm, R = aM + cM;
+  vec3 P = ro + rd * tk;
+  // the face's own frame: along u, along v, out of it
+  vec3 Tu, Tv, N;
+  vec2 uv;
+  if (fk < 0.5) { Tu = vec3(0.0, 0.0, 1.0); Tv = vec3(0.0, 1.0, 0.0); N = vec3(-sx, 0.0, 0.0); uv = vec2((tk - D) * ppm, max(P.y - sill, 0.0) * ppm); P.x = sx * aM; }
+  else if (fk < 1.5) { Tu = vec3(1.0, 0.0, 0.0); Tv = vec3(0.0, 0.0, 1.0); N = vec3(0.0, 1.0, 0.0); uv = vec2(clamp(P.x, -aM, aM) * ppm + uArch.x, (tk - D) * ppm); P.y = sill; }
+  else {
+    float th = atan(P.y - hS, abs(P.x) + cM);
+    Tu = vec3(0.0, 0.0, 1.0); Tv = vec3(-sx * sin(th), cos(th), 0.0); N = -vec3(sx * cos(th), sin(th), 0.0);
+    uv = vec2((tk - D) * ppm, th * R * ppm);
+  }
+  // the light of the stands within, of the lamps, and of the trays on the sill
+  vec3 E, Dir;
+  lightAt(P, N, 0.0, 0.0, 1.0, E, Dir);
+  vec3 dir = dot(Dir, Dir) > 1e-12 ? normalize(vec3(dot(Dir, Tu), dot(Dir, Tv), max(dot(Dir, N), 0.0) + 1e-4)) : vec3(0.0, 0.0, 1.0);
+  vec4 info, tmp;
+  vec2 q, q2;
+  float s = 1.0 / max(uPx, 0.5);
+  float h0 = revealH(fk, uv, sx, info, q);
+  float hu = revealH(fk, uv + vec2(s, 0.0), sx, tmp, q2);
+  float hv = revealH(fk, uv + vec2(0.0, s), sx, tmp, q2);
+  vec2 tilt = (vec2(fract(info.z * 17.31), fract(info.z * 41.7)) - 0.5) * 0.1 * info.x;
+  vec3 n = normalize(vec3(-(hu - h0) / s + tilt.x, -(hv - h0) / s + tilt.y, 1.0));
+  // (in the corner where the jamb stands on the sill, less of the light gets in)
+  float ao = fk < 0.5 ? 0.6 + 0.4 * smoothstep(0.0, 0.1, P.y - sill) : fk < 1.5 ? 0.6 + 0.4 * smoothstep(0.0, 0.1, aM - abs(P.x)) : 1.0;
+  return expose(stoneShade(q, info, n, dir, (E * uExpo.x + uExpo.y * vec3(1.0, 0.5, 0.2)) * ao));
+}
 vec3 reveal(vec3 ro, vec3 rd) {
   float ppm = uArch2.y, D = uArch2.z, DB = uArch2.w;
   float aM = uArch.z / ppm, cM = uArch2.x / ppm, sill = uArch3.x, hS = sill + uArch.w / ppm, R = aM + cM;
   float ax = abs(rd.x), sx = rd.x < 0.0 ? -1.0 : 1.0;
   float t = 1e9, f = -1.0;
-  if (ax > 1e-6) { float tj = aM / ax; if (ro.y + rd.y * tj <= hS) { t = tj; f = 0.0; } }
-  if (rd.y < -1e-6) { float ts = (sill - ro.y) / rd.y; if (ts > 0.0 && ts < t) { t = ts; f = 1.0; } }
+  float tj = 1e9, ts = 1e9;
+  if (ax > 1e-6) { tj = aM / ax; if (ro.y + rd.y * tj <= hS) { t = tj; f = 0.0; } }
+  if (rd.y < -1e-6) { ts = (sill - ro.y) / rd.y; if (ts > 0.0 && ts < t) { t = ts; f = 1.0; } }
   {
     float A = ax * ax + rd.y * rd.y, B = ax * cM + (ro.y - hS) * rd.y, C = cM * cM + (ro.y - hS) * (ro.y - hS) - R * R;
     float disc = B * B - A * C;
     if (disc > 0.0) { float ta = (-B + sqrt(disc)) / A; if (ta > 0.0 && ta < t && ro.y + rd.y * ta > hS) { t = ta; f = 2.0; } }
   }
   if (f < 0.0) return vec3(0.0);
-  t = clamp(t, D, DB);
-  vec3 P = ro + rd * t;
-  // the face's own frame: along u, along v, out of it
-  vec3 Tu, Tv, N;
-  vec2 uv;
-  if (f < 0.5) { Tu = vec3(0.0, 0.0, 1.0); Tv = vec3(0.0, 1.0, 0.0); N = vec3(-sx, 0.0, 0.0); uv = vec2((t - D) * ppm, (P.y - sill) * ppm); }
-  else if (f < 1.5) { Tu = vec3(1.0, 0.0, 0.0); Tv = vec3(0.0, 0.0, 1.0); N = vec3(0.0, 1.0, 0.0); uv = vec2(P.x * ppm + uArch.x, (t - D) * ppm); }
-  else {
-    float th = atan(P.y - hS, abs(P.x) + cM);
-    Tu = vec3(0.0, 0.0, 1.0); Tv = vec3(-sx * sin(th), cos(th), 0.0); N = -vec3(sx * cos(th), sin(th), 0.0);
-    uv = vec2((t - D) * ppm, th * R * ppm);
+  // the jamb meets the sill's top on a line that runs to the vanishing point: a pixel across that line is shared
+  // between them, by how much of it lies on each side
+  float share = 1.0, f2 = -1.0, t2 = t;
+  if (f < 1.5 && ro.y > sill && tj < 1e8) {
+    vec2 dl = normalize(vec2(aM, ro.y - sill));
+    float dpx = abs(dl.x * rd.y + dl.y * ax) * uCam.y * uPx;     // canvas px from that line
+    share = clamp(0.5 + dpx, 0.0, 1.0);
+    if (share < 1.0) { f2 = 1.0 - f; t2 = f < 0.5 ? max(ts, 0.0) : tj; }
   }
-  // the light of the stands within, and of the trays on the sill; the wall itself shades what a light beyond its back
-  // cannot see through the opening
-  vec3 Dir = vec3(0.0);
-  float E = 0.0;
-  for (int i = 0; i < 32; i++) {
-    if (i >= uLights) break;
-    vec3 L = uLight[i].xyz - P;
-    float d2 = dot(L, L);
-    float inv = inversesqrt(d2);
-    float e = uLight[i].w * max(dot(N, L) * inv + 0.06, 0.0) / (0.3 + d2);
-    if (e < 1e-4) continue;
-    if (uLight[i].z > DB) {
-      vec3 Q = P + L * ((DB - P.z) / L.z);
-      e *= smoothstep(0.05, -0.05, sdArch(vec2(Q.x, Q.y - sill) * ppm, uArch.z, uArch.w, uArch2.x) / ppm);
-    }
-    E += e;
-    Dir += e * L * inv;
-  }
-  vec3 dir = E > 1e-5 ? normalize(vec3(dot(Dir, Tu), dot(Dir, Tv), max(dot(Dir, N), 0.0) + 1e-4)) : vec3(0.0, 0.0, 1.0);
-  vec4 info, tmp;
-  vec2 q, q2;
-  float s = 1.5 / max(uPx, 0.5);
-  float h0 = revealH(f, uv, sx, info, q);
-  float hu = revealH(f, uv + vec2(s, 0.0), sx, tmp, q2);
-  float hv = revealH(f, uv + vec2(0.0, s), sx, tmp, q2);
-  vec2 tilt = (vec2(fract(info.z * 17.31), fract(info.z * 41.7)) - 0.5) * 0.1 * info.x;
-  vec3 n = normalize(vec3(-(hu - h0) / s + tilt.x, -(hv - h0) / s + tilt.y, 1.0));
-  vec3 c = stoneShade(q, info, n, dir, uWarm * (E * REVEAL_K + 0.0012));
-  c = 1.0 - exp(-c);
-  c = c * c / (c + 0.005);
-  return toSrgb(c);
+  vec3 col = revealFace(f, clamp(t, D, DB), ro, rd, sx);
+  if (share < 1.0) col = mix(revealFace(f2, clamp(t2, D, DB), ro, rd, sx), col, share);
+  return col;
 }
-#endif
 
 void main(){
   vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uRes;
-#ifdef ARCH
   // the opening's outline on the wall's face, and on the wall's back as the eye sees it
   vec2 pa = vec2(p.x - uArch.x, uArch.y - p.y);
   float cf = clamp(0.5 - sdArch(pa, uArch.z, uArch.w, uArch2.x) * uPx, 0.0, 1.0);
@@ -495,42 +1110,25 @@ void main(){
   float kb = uArch2.w / uArch2.z;
   vec2 eyeA = vec2(0.0, uArch.y - uCam.x);
   float cb = clamp(0.5 - sdArch(eyeA + (pa - eyeA) * kb, uArch.z, uArch.w, uArch2.x) / kb * uPx, 0.0, 1.0);
+  vec3 rd = vec3((p.x - uCx) / uCam.y, (uCam.x - p.y) / uCam.y, 1.0);
+  gRo = vec3(0.0, uCam.z, 0.0);
+  gSide = rd.x < 0.0 ? -1.0 : 1.0;
+  gRd = vec3(abs(rd.x), rd.yz);
+  gW = 1.0 / (uCam.y * uPx);
+  gX = uRows.y; gZ0 = uRows.w;
+  gXI = gX - WH; gXO = gX + WH; gXA = gX + AISLE;
+  gRa = 0.5 * uBay - 0.44;
+  gCv = 0.2 * gX; gRv = gXI + gCv;
+  gZE = gZ0 + (NCOL - 1.0) * uBay;
   vec3 c = vec3(0.0);
   if (cb > 0.0) {
     vec4 g = texture(uGlow, vUv);
-    vec3 nave = g.rgb;
-    if (uLights > 0 || g.a > 0.0004) nave += church(p, g.a);
-    c += nave * cb;
+    c += (g.rgb + church(p, g.a)) * cb;
   }
-  if (cb < 1.0) c += reveal(vec3(0.0, uCam.z, 0.0), vec3((p.x - uCx) / uCam.y, (uCam.x - p.y) / uCam.y, 1.0)) * (1.0 - cb);
+  if (cb < 1.0) c += reveal(gRo, rd) * (1.0 - cb);
   c += tri(gl_FragCoord.xy) * (0.9 / 255.0) * step(0.0005, max(c.r, c.g));
   o = vec4(max(c, 0.0) * cf, cf);
-#else
-  vec4 g = texture(uGlow, vUv);
-  vec3 c = g.rgb;
-  if (uLights > 0 || g.a > 0.0004) c += church(p, g.a);
-  if (uRing.w > 0.001) c += ring(p);
-  float k = uFade;
-  for (int i = 0; i < 8; i++) {
-    if (i >= uRects) break;
-    vec4 rc = uRect[i];
-    vec2 dd = max(max(rc.xy - p, p - rc.zw), 0.0);
-    k *= smoothstep(uClear.x, uClear.y, length(dd));
-  }
-  if (uDarkF.x > 0.5) {
-    vec2 dd = max(max(uDark.xy - p, p - uDark.zw), 0.0);
-    float t = clamp((length(dd) - 6.0) / uDarkF.y, 0.0, 1.0);
-    k *= t * t * (3.0 - 2.0 * t);
-  }
-  k *= smoothstep(0.0, uEdge.x, p.y) * smoothstep(uRes.y, uRes.y - uEdge.y, p.y) * smoothstep(0.0, uEdge.z, p.x) * smoothstep(uRes.x, uRes.x - uEdge.z, p.x);
-  c *= k;
-  c += tri(gl_FragCoord.xy) * (0.9 / 255.0) * step(0.0005, max(c.r, c.g));
-  c = max(c, 0.0);
-  o = vec4(c, min(1.0, max(c.r, max(c.g, c.b))));
-#endif
 }`;
-export const BACK_FS = backFs(false);
-export const NAVE_FS = backFs(true);
 
 export const CANDLE_VS = /* glsl */ `#version 300 es
 precision highp float;
@@ -758,5 +1356,5 @@ uniform float uK;      // its light (the flame's flicker; the distance's dimming
 out vec4 o;
 ${ARCH_CUT}
 void main(){
-  o = texture(uTex, vT) * uK * archCut(vS, uPx);
+  o = texture(uTex, vT, -0.6) * uK * archCut(vS, uPx);
 }`;

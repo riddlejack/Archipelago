@@ -13,6 +13,14 @@
 //   arcades and a few of the church's hanging lamps under it, so that looking up never finds black. Trays of tapers
 //   stand on the sill's front edge, as on the wall's ledges (_candles-lights.ts), and light the reveal beside them.
 //
+//   Second round, the same day (what Jack calls cheap: coarse, blocky, cartoonish, like an old game; and of this room, that its parts were built apart and must be made one). The nave is built of the wall's
+//   own stone and drawn at the screen's own pixels (NAVE_PX): columns in drums on moulded bases under bell capitals,
+//   an arcade wall a wall thick with voussoired arches, a string course, the vault in courses, aisles, and an end: a
+//   wall with an apse and two lamps before it. Its light is the lights' own (each stand's, lamp's and tray's, in its
+//   colour, falling off with the square of the distance; a little thrown back by the lit floor). The shader and what
+//   it does at an edge are in _candles-glsl.ts (NAVE_FS). The camera, the opening, the stands and the clicks are as
+//   they were.
+//
 //   The camera is level, on the arch's axis. Its height over the nave's floor is eyeAbove(floor) (_elevator.ts)
 //   computed from window.scrollY in the frame that is drawn, and nothing else: the crown comes up from the window's
 //   foot with the eye about 7.5 m up and the far floor and its candles seen from above; near 1.5 m the eye is level
@@ -103,7 +111,7 @@
 
 import { governor } from '../../../components/room/governor';
 import { CANDLE, FLAMES, FLAME_H, FRAME_AR } from './_candles-data';
-import { BACK_FS, BACK_VS, CANDLE_FS, CANDLE_VS, GLOW_FS, GLOW_VS, LAMP_FS, LAMP_VS, NAVE_CANDLE_FS, NAVE_FS } from './_candles-glsl';
+import { BACK_FS, BACK_VS, CANDLE_FS, CANDLE_VS, GLOW_FS, GLOW_VS, LAMP_FS, LAMP_VS, NAVE_CANDLE_FS, NAVE_FS, NAVE_LIGHTS } from './_candles-glsl';
 import { DETAIL_FS, QUAD_VS } from './_candles-ground-glsl';
 import type { LightContext, LightHandle } from './_light';
 import { announce, lite } from './_titles';
@@ -124,6 +132,12 @@ export const LEAD_SCREENS = 0.65;
 /** The ending's picture, in screens. */
 export const ENDING_SCREENS = 0.85;
 const RENDER_PX = 2.5e6;
+/** Through the arch the church is drawn at the screen's own pixels (coarse or blocky pixels being what Jack calls cheap): this many canvas pixels at most for the reveal and the nave, which is the opening in a window of
+ *  2000 x 1200 at two to the pixel with its margins, and half as many for the flames' band. A phone keeps RENDER_PX.
+ *  The glows in the air, which are soft, keep a density of their own (GLOW_PX canvas px to the CSS px). */
+const NAVE_PX = 8.4e6;
+const NAVE_FLAME_PX = 4.2e6;
+const GLOW_PX = 0.56;
 const KINDLE_S = 1.5;
 /** The opening's title shows once the picture's top is this far down the window, or higher (css px). */
 const TITLE_FROM = 200;
@@ -157,7 +171,19 @@ const NAVE_LAMPS: readonly (readonly [number, number, number, 'red' | 'amber' | 
   [0.85, 4.5, 14.0, 'red'],
   [-0.3, 5.4, 18.4, 'clear'],
   [0.5, 5.9, 21.6, 'amber'],
+  // two before the apse, in its arch: their light is what shows the nave has an end
+  [-0.72, 3.7, 26.9, 'amber'],
+  [0.78, 4.15, 27.6, 'red'],
 ];
+/** The lights' colours on the stone (linear): a stand's bare tapers; a lamp's flame through its glass (the glass's
+ *  colours as _candles-lights.ts has them for the wall's lamps, a little deeper). The stone's own colour is the
+ *  wall's: it is this that makes the nave orange. */
+const TAPER_LIGHT: readonly [number, number, number] = [1, 0.27, 0.035];
+const LAMP_LIGHT: Record<'red' | 'amber' | 'clear', readonly [number, number, number]> = { red: [1, 0.2, 0.07], amber: [1, 0.42, 0.12], clear: [1, 0.52, 0.2] };
+/** The lights in the stone's exposure; the light that is everywhere in a church full of candles (so no stone is quite
+ *  black); the worn floor's sheen. Sill: a tray on the sill, on the reveal beside it (a phone's thinner wall stands
+ *  nearer its lights). */
+const NAVE_EXPO = { lights: 0.4, dark: 0.02, sheen: 1, lamp: 0.9, sill: 0.05, sillLite: 0.02 };
 const LAMP_UNIT = 0.0058;
 /** The title leaves by the time the eye is this low (m over the floor): level with the tapers. */
 const TITLE_UNTIL = 1.45;
@@ -705,7 +731,9 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   // ---- through the arch: the wall's baked surface for the reveal, and the lamps that hang in the nave
   let detailTex: WebGLTexture | null = null;
   const lampP = useArch ? program(gl, LAMP_VS, LAMP_FS) : null;
-  interface NaveLamp { x: number; h: number; z: number; seed: number; body: WebGLTexture; flame: WebGLTexture; w: number; ht: number; fx: number; fy: number }
+  interface NaveLamp { x: number; h: number; z: number; seed: number; glass: 'red' | 'amber' | 'clear'; body: WebGLTexture; flame: WebGLTexture; w: number; ht: number; fx: number; fy: number }
+  let plainSampler: WebGLSampler | null = null;
+  let mipSampler: WebGLSampler | null = null;
   const naveLamps: NaveLamp[] = [];
   if (useArch) {
     detailTex = gl.createTexture()!;
@@ -725,6 +753,22 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     gl.bindVertexArray(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.deleteFramebuffer(fb);
+    // it is read two ways: plainly, as the wall's own shader reads it (the reveal: the wall's stone); and through its
+    // mip chain with anisotropy (the nave's stone, at its distances and glancing angles)
+    gl.bindTexture(gl.TEXTURE_2D, detailTex);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    const sampler = (min: number) => {
+      const s = gl.createSampler()!;
+      gl.samplerParameteri(s, gl.TEXTURE_MIN_FILTER, min);
+      gl.samplerParameteri(s, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.samplerParameteri(s, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.samplerParameteri(s, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      return s;
+    };
+    plainSampler = sampler(gl.LINEAR);
+    mipSampler = sampler(gl.LINEAR_MIPMAP_LINEAR);
+    const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (aniso) gl.samplerParameterf(mipSampler, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number));
     const art = new Map<string, { body: WebGLTexture; flame: WebGLTexture; w: number; h: number; fx: number; fy: number }>();
     const upload = (c: HTMLCanvasElement) => {
       const t = gl.createTexture()!;
@@ -746,7 +790,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
         a = { body: upload(d.body), flame: upload(d.flame), w: d.w, h: d.h, fx: d.fx, fy: d.fy };
         art.set(glass, a);
       }
-      naveLamps.push({ x, h, z, seed: (i * 0.37 + 0.11) % 1, body: a.body, flame: a.flame, w: a.w, ht: a.h, fx: a.fx, fy: a.fy });
+      naveLamps.push({ x, h, z, glass, seed: (i * 0.37 + 0.11) % 1, body: a.body, flame: a.flame, w: a.w, ht: a.h, fx: a.fx, fy: a.fy });
     });
   }
 
@@ -771,9 +815,13 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   const lights = new Instances();
   let ginst = new Float32Array(8 * 256);
   let gn = 0;
-  const lightU = new Float32Array(LIGHTS * 4);
-  const lightB = new Float32Array(LIGHTS * 4);
+  const nLights = useArch ? NAVE_LIGHTS : LIGHTS;
+  const lightU = new Float32Array(nLights * 4);
+  const lightB = new Float32Array(nLights * 4);
+  const lightC = new Float32Array(nLights * 4);
+  const bounceU = new Float32Array(8 * 4);
   let found: number[] = []; // this frame's lights, far to near: x, height, z, strength, column x, column z, sx, floorY, k
+  let foundC: number[] = []; // and, four to each: its colour on the stone, and what it is (1 a stand, 0 a lamp, 2 a tray on the sill)
   let xs = 1;
   let drawn: Record<string, number> = { stands: 0, flames: 0, lit: 0, lights: 0, tallest: 0, ms: 0 };
   let picDoc = 0; // the picture's top, document px
@@ -826,10 +874,10 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       boxDoc = { left: r.left, top: r.top + window.scrollY };
       W = 2 * a.half + 2 * PAD;
       PH = Math.round(vh * (1 + 2 * MARGIN));
-      px = Math.min(dpr, Math.sqrt(RENDER_PX / Math.max(1, W * PH))) * tierK;
+      px = Math.min(dpr, Math.sqrt((lite() ? RENDER_PX : NAVE_PX) / Math.max(1, W * PH))) * tierK;
       FW = Math.ceil((2 * a.half * a.wall) / (a.wall + a.thick)) + 2 * PAD;
       bandH = Math.min(PH, Math.round(FLAME_BAND * vh));
-      fpx = Math.min(dpr, Math.sqrt(RENDER_PX / Math.max(1, FW * bandH))) * tierK;
+      fpx = Math.min(dpr, Math.sqrt((lite() ? RENDER_PX : NAVE_FLAME_PX) / Math.max(1, FW * bandH))) * tierK;
       set(canvas, W, PH, px, 0, a.cx - a.half - PAD - boxDoc.left);
       set(flameCanvas, FW, bandH, fpx, 0, a.cx - FW / 2 - boxDoc.left);
     } else {
@@ -848,8 +896,10 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       set(canvas, W, PH, px, lead, -off);
       set(flameCanvas, W, bandH, fpx, lead + bandTop, -off);
     }
-    const w2 = Math.max(2, Math.round(canvas.width / 2));
-    const h2 = Math.max(2, Math.round(canvas.height / 2));
+    // (the glows' target: half the ground's density; through the arch, where the ground is at the screen's, GLOW_PX)
+    const gk = useArch ? Math.min(GLOW_PX, px / 2) / px : 0.5;
+    const w2 = Math.max(2, Math.round(canvas.width * gk));
+    const h2 = Math.max(2, Math.round(canvas.height * gk));
     if (w2 !== gw || h2 !== gh) {
       gw = w2;
       gh = h2;
@@ -1244,6 +1294,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     stems.n = 0;
     lights.n = 0;
     found = [];
+    foundC = [];
     gn = 0;
     let nStands = 0;
     let flames = 0;
@@ -1361,6 +1412,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       const I = light;
       if (I > 0.004) {
         found.push(st.x, st.hL - burn, st.z, I, st.col[0], st.col[1], sx, floorY, k);
+        foundC.push(TAPER_LIGHT[0], TAPER_LIGHT[1], TAPER_LIGHT[2], 1);
         const midY = hor + (eye - st.hL) * k;
         const airR = Math.min(11 * Hpx, 0.22 * (clear ? PH : window.innerHeight));
         glow(sx, midY, halfPx + airR, airR, I * (st.single ? 0.45 : 0.8), 0);
@@ -1387,6 +1439,66 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       lightB[i * 4] = found[j + 4]; lightB[i * 4 + 1] = found[j + 5]; lightB[i * 4 + 2] = 0; lightB[i * 4 + 3] = 0;
     }
     return nl;
+  }
+
+  /**
+   * Through the arch: this frame's lights for the nave's shader. Stands that stand together are one light (a cluster
+   * of the photograph's stands; candles a visitor has lit side by side); then the lamps; last the trays on the sill,
+   * which only the reveal takes. What the lit floor throws back is a few wide lights lying on it, one to each three
+   * metres of the nave. If there are more lights than the shader takes, the farthest stands get a plain pool on the
+   * floor, as in the plain picture.
+   */
+  function packNave(cam: Cam) {
+    const nf = found.length / 9;
+    const st: { x: number; h: number; z: number; I: number; cx: number; cz: number; i: number }[] = [];
+    const lamps: number[] = [];
+    const sill: number[] = [];
+    const bins = new Map<number, [number, number, number]>();
+    for (let i = 0; i < nf; i++) {
+      const j = i * 9;
+      const kind = foundC[i * 4 + 3];
+      if (kind !== 1) { (kind === 2 ? sill : lamps).push(i); continue; }
+      const x = found[j];
+      const h = found[j + 1];
+      const z = found[j + 2];
+      const I = found[j + 3];
+      const b = Math.floor(z / 3);
+      const acc = bins.get(b) ?? [0, 0, 0];
+      acc[0] += I; acc[1] += I * x; acc[2] += I * z;
+      bins.set(b, acc);
+      const m = st.find((q) => Math.abs(q.z - z) < 0.35 && Math.abs(q.x - x) < 0.85);
+      if (m) {
+        const s = m.I + I;
+        m.x = (m.x * m.I + x * I) / s; m.h = (m.h * m.I + h * I) / s; m.z = (m.z * m.I + z * I) / s; m.I = s;
+      } else st.push({ x, h, z, I, cx: found[j + 4], cz: found[j + 5], i });
+    }
+    sill.length = Math.min(sill.length, 8);
+    lamps.length = Math.min(lamps.length, nLights - sill.length);
+    // (far to near, as `found` is: if they do not all fit, it is the farthest that go)
+    const from = Math.max(0, st.length - (nLights - lamps.length - sill.length));
+    if (cam.eye > 0.02)
+      for (let i = 0; i < from; i++) {
+        const j = st[i].i * 9;
+        const k = found[j + 8];
+        glow(found[j + 6], found[j + 7], 1.2 * k, Math.max(2, (1.2 * k * cam.eye * k) / cam.F), st[i].I * 0.5, 1);
+      }
+    let n = 0;
+    const put = (x: number, h: number, z: number, I: number, cx: number, cz: number, r: number, g: number, b: number) => {
+      const o4 = n++ * 4;
+      lightU[o4] = x; lightU[o4 + 1] = h; lightU[o4 + 2] = z; lightU[o4 + 3] = I;
+      lightB[o4] = cx; lightB[o4 + 1] = cz; lightB[o4 + 2] = 0; lightB[o4 + 3] = 0;
+      lightC[o4] = r; lightC[o4 + 1] = g; lightC[o4 + 2] = b; lightC[o4 + 3] = 0;
+    };
+    for (let i = from; i < st.length; i++) put(st[i].x, st[i].h, st[i].z, st[i].I, st[i].cx, st[i].cz, TAPER_LIGHT[0], TAPER_LIGHT[1], TAPER_LIGHT[2]);
+    for (const i of lamps) put(found[i * 9], found[i * 9 + 1], found[i * 9 + 2], found[i * 9 + 3], 1e5, 1e5, foundC[i * 4], foundC[i * 4 + 1], foundC[i * 4 + 2]);
+    const nave = n;
+    for (const i of sill) put(found[i * 9], found[i * 9 + 1], found[i * 9 + 2], found[i * 9 + 3], 1e5, 1e5, foundC[i * 4], foundC[i * 4 + 1], foundC[i * 4 + 2]);
+    let nb = 0;
+    for (const a of [...bins.values()].sort((p, q) => q[0] - p[0]).slice(0, 8)) {
+      bounceU[nb * 4] = a[1] / a[0]; bounceU[nb * 4 + 1] = a[2] / a[0]; bounceU[nb * 4 + 2] = a[0]; bounceU[nb * 4 + 3] = 0;
+      nb++;
+    }
+    return { nave, all: n, bounce: nb };
   }
 
   /** The glows into their half-size target, then the ground's program bound with what both pictures share. */
@@ -1424,7 +1536,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     gl!.uniform1f(backP.u.uGain, look.gain);
     gl!.uniform4fv(backP.u.uLight, lightU);
     gl!.uniform4fv(backP.u.uLightB, lightB);
-    gl!.uniform1i(backP.u.uLights, nl);
+    if (!useArch) gl!.uniform1i(backP.u.uLights, nl);
     const rows = rowsAt();
     gl!.uniform4f(backP.u.uRows, rows[0][0], rows[1][0], rows[0][1], rows[1][1]);
     gl!.uniform1f(backP.u.uBay, BAY);
@@ -1511,9 +1623,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
 
     // the stands' light for the wall's face (_candles-ground.ts): only the roll of the sill's ledge can see them
     emit = [];
-    let all = 0;
     for (let i = 0; i < found.length; i += 9) {
-      all += found[i + 3];
       const d = found[i + 2] - back;
       const x = found[i] * a.ppm;
       if (d < 3.5 && Math.abs(x) < a.half - 30) emit.push({ x: a.cx + x, yDoc: a.sill, I: found[i + 3] / (1 + 0.8 * d * d), z: found[i + 2] });
@@ -1524,31 +1634,44 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       const z = l.z + zOff;
       const k = cam.F / z;
       const f = animate || pinT !== null ? flicker(t, l.seed, l.x * 300).k : 1;
-      const dim = litK * (1 - smooth(Z_FAR[0] + zOff, Z_FAR[1] + zOff, z));
+      const dim = litK;
       if (dim <= 0.002) continue;
       lamps.push({ l, k, x: cam.cx + l.x * k, y: cam.yH + (eye - l.h) * k, f: f * dim });
-      found.push(l.x, l.h, z, 0.5 * f * dim, 1e5, 1e5, 0, 0, k);
+      found.push(l.x, l.h, z, NAVE_EXPO.lamp * f * dim, 1e5, 1e5, 0, 0, k);
+      foundC.push(LAMP_LIGHT[l.glass][0], LAMP_LIGHT[l.glass][1], LAMP_LIGHT[l.glass][2], 0);
     }
     for (const e of o.sillLights?.() ?? []) {
       const f = animate || pinT !== null ? flicker(t, e.seed, e.x).k : 1;
-      found.push((e.x - a.cx) / a.ppm, SILL_M + 0.22, a.wall + 0.07, (a.lite ? 0.14 : 0.45) * e.I * f * litK, 1e5, 1e5, 0, 0, cam.F / a.wall);
+      found.push((e.x - a.cx) / a.ppm, SILL_M + 0.22, a.wall + 0.07, (a.lite ? NAVE_EXPO.sillLite : NAVE_EXPO.sill) * e.I * f * litK, 1e5, 1e5, 0, 0, cam.F / a.wall);
+      foundC.push(TAPER_LIGHT[0], TAPER_LIGHT[1], TAPER_LIGHT[2], 2);
     }
-    const nl = packLights(cam);
+    const packed = packNave(cam);
+    const nl = packed.all;
 
     // ---- draw: the ground (the reveal, the nave), opaque inside the opening
     drawGlowsAndBindBack(cam, t, nl);
+    gl!.uniform2i(backP.u.uLights, packed.nave, packed.all);
+    gl!.uniform4fv(backP.u.uLightC, lightC);
+    gl!.uniform4fv(backP.u.uBounce, bounceU);
+    gl!.uniform1i(backP.u.uBounces, packed.bounce);
+    // (the tapers' light, off the floor's stone)
+    gl!.uniform3f(backP.u.uBounceC, TAPER_LIGHT[0], 0.7 * TAPER_LIGHT[1], 0.45 * TAPER_LIGHT[2]);
     gl!.uniform4f(backP.u.uArch, cut.arch[0], cut.arch[1], cut.arch[2], cut.arch[3]);
     gl!.uniform4f(backP.u.uArch2, a.c, a.ppm, a.wall, back);
     gl!.uniform4f(backP.u.uArch3, SILL_M, a.floor, 0, 0);
-    gl!.uniform1f(backP.u.uBounce, 0.012 * all);
+    // (the stone: the wall's own, as _candles-ground.ts has it. A dim light's tint: the wall's is 0.85 0.55 0.36 for its
+    // lamps' paler light; the tapers' light is deep already, and with that tint the dim stone went red, not brown)
     gl!.uniform3f(backP.u.uAlbedo, 0.3, 0.26, 0.215);
-    gl!.uniform3f(backP.u.uDeep, 0.85, 0.55, 0.36);
-    // (a phone's thinner wall stands nearer its lights)
-    const rk = a.lite ? 0.55 : 1;
-    gl!.uniform3f(backP.u.uWarm, rk, 0.76 * rk, 0.52 * rk);
+    gl!.uniform3f(backP.u.uDeep, 0.9, 0.74, 0.55);
+    gl!.uniform4f(backP.u.uExpo, NAVE_EXPO.lights, NAVE_EXPO.dark * litK, NAVE_EXPO.sheen, 0);
     gl!.activeTexture(gl!.TEXTURE1);
     gl!.bindTexture(gl!.TEXTURE_2D, detailTex);
+    gl!.bindSampler(1, plainSampler);
     gl!.uniform1i(backP.u.uDetail, 1);
+    gl!.activeTexture(gl!.TEXTURE2);
+    gl!.bindTexture(gl!.TEXTURE_2D, detailTex);
+    gl!.bindSampler(2, mipSampler);
+    gl!.uniform1i(backP.u.uDetailM, 2);
     gl!.activeTexture(gl!.TEXTURE0);
     gl!.clearColor(0, 0, 0, 0);
     gl!.clear(gl!.COLOR_BUFFER_BIT);
@@ -1729,6 +1852,15 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   if (io) io.observe(useArch ? box : canvas);
   else visible = true;
   layout(true);
+  if (useArch) {
+    // (the nave's program is a large one: have the driver build it now, while the page is still loading, and not in
+    // the first frame of the first scroll)
+    gl.viewport(0, 0, 2, 2);
+    gl.useProgram(backP.p);
+    gl.bindVertexArray(backVao);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindVertexArray(null);
+  }
 
   return {
     relayout: () => layout(),
