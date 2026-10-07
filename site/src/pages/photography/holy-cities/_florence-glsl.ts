@@ -62,8 +62,8 @@ vec3 skyAt(float te) {
   if (te > 0.4) return mix(s8(1.0, 60.0, 117.0), s8(0.0, 47.0, 105.0), smoothstep(0.4, 0.62, te));
   if (te > 0.22) return mix(s8(8.0, 72.0, 123.0), s8(1.0, 60.0, 117.0), (te - 0.22) / 0.18);
   if (te > 0.11) return mix(s8(28.0, 87.0, 130.0), s8(8.0, 72.0, 123.0), (te - 0.11) / 0.11);
-  if (te > 0.05) return mix(s8(64.0, 108.0, 138.0), s8(28.0, 87.0, 130.0), (te - 0.05) / 0.06);
-  return mix(s8(104.0, 131.0, 148.0), s8(64.0, 108.0, 138.0), clamp(te / 0.05, 0.0, 1.0));
+  if (te > 0.05) return mix(s8(56.0, 101.0, 133.0), s8(28.0, 87.0, 130.0), (te - 0.05) / 0.06);
+  return mix(s8(84.0, 115.0, 136.0), s8(56.0, 101.0, 133.0), clamp(te / 0.05, 0.0, 1.0));
 }
 // a range's skyline: broad shoulders, a few summits, small breaks along the crest
 float ridge(float b, float i) {
@@ -107,11 +107,11 @@ void main() {
     tn *= 0.9 + 0.2 * rel;
     tn += vec3(0.035, 0.028, 0.012) * smoothstep(0.5, 0.8, rel) * (0.4 + 0.2 * fi);
     float nextTop = i < 3 ? ridge(ta, fi + 1.0) : -0.004;
-    tn = mix(tn, s8(92.0, 120.0, 138.0), 0.62 * smoothstep(top - 0.006, nextTop - 0.004, te) * (1.0 - 0.2 * fi));
+    tn = mix(tn, s8(84.0, 112.0, 131.0), 0.62 * smoothstep(top - 0.006, nextTop - 0.004, te) * (1.0 - 0.2 * fi));
     c = mix(c, tn, k);
   }
   float fall = smoothstep(0.004, -0.03, te);
-  vec3 plain = mix(s8(88.0, 112.0, 128.0), s8(52.0, 76.0, 98.0), smoothstep(-0.015, -0.17, te));
+  vec3 plain = mix(s8(80.0, 104.0, 121.0), s8(44.0, 68.0, 90.0), smoothstep(-0.01, -0.15, te));
   // (no roof or street is drawn: a grain, finer toward the hills, as a town's is from far)
   float town = vnoise(vec2(ta * 420.0, te * 900.0)) - 0.5;
   plain *= 1.0 + 0.07 * town * smoothstep(-0.12, -0.005, te) + 0.06 * (fbm(vec2(ta * 9.0, te * 60.0)) - 0.5);
@@ -732,7 +732,7 @@ vec3 carrara(vec2 p, float seed, out float relief) {
   // the grain; pits where the weather has opened the stone
   float g = vnoise(p * 160.0) - 0.5;
   float pit = smoothstep(0.83, 0.96, vnoise(p * 105.0 + 3.0)) * smoothstep(0.4, 0.7, vnoise(p * 2.1 + 7.0 + seed));
-  c *= 1.0 + 0.04 * g - 0.2 * pit;
+  c *= 1.0 + 0.04 * g - 0.13 * pit;
   relief = -0.6 * pit + 0.25 * g;
   return c;
 }
@@ -781,11 +781,12 @@ Wall wallAt(vec2 p, float px, bool tex) {
     white *= mix(vec3(1.0), vec3(1.0, 0.94, 0.84), smoothstep(0.3, 0.8, fbm(p * 0.33 + 5.0)));
     float runs = fbm(vec2(p.x * 2.6, p.y * 0.16)) * fbm(vec2(p.x * 0.5 + 3.0, p.y * 0.3 + 1.0));
     white = mix(white, vec3(0.40, 0.37, 0.32), 0.4 * smoothstep(0.24, 0.5, runs));
-    white *= 1.0 - 0.2 * (1.0 - smoothstep(0.0, 0.035, je)) * (0.4 + 0.6 * vnoise(p * 9.0));
+    white *= 1.0 - 0.12 * (1.0 - smoothstep(0.0, 0.035, je)) * (0.4 + 0.6 * vnoise(p * 9.0));
     // the rain's wash down the face
     white *= 0.965 + 0.07 * fbm(vec2(p.x * 11.0, p.y * 0.45));
   }
-  W.alb = white * (1.0 - 0.5 * joint);
+  // (the joints are fine and not deep: the rail's words lie across them)
+  W.alb = white * (1.0 - 0.3 * joint);
   W.h = rel * 0.0006 - 0.0015 * joint;
   if (p.x < uPlain / PPM) return W;   // the rail's column: the pier, plain
   // a plain course under a label
@@ -953,7 +954,7 @@ vec3 lightOn(vec3 alb, vec3 n, float sun, float shade, float occ) {
   // the sky's light, and the sun thrown back from the paving and the walls across the piazza (most on what looks
   // down). In the piazza's shade the eye has opened: the sky's light is drawn there some five times as strong as it
   // is beside the sun, and nearer white, so that the shaded marble is a cool pale grey and not a dusk.
-  E += mix(SKY_C, vec3(0.85, 1.10, 1.56), shade) * (0.6 + 0.4 * n.y) * occ;
+  E += mix(SKY_C, vec3(0.97, 1.25, 1.75), shade) * (0.6 + 0.4 * n.y) * occ;
   E += BOUNCE_C * (0.5 + 0.5 * clamp(-n.y, 0.0, 1.0)) * occ;
   return alb * E;
 }

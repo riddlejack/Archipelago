@@ -132,6 +132,8 @@ export interface FlorenceHandle {
   still(): boolean;
   /** the eye's height (m) for a scrollY */
   eyeAt(scrollY: number): number;
+  /** the luminance painted behind the rail's column at a document row now (what is registered for the rail's inks) */
+  lumAt(docY: number): number | null;
   state(): Record<string, unknown>;
   destroy(): void;
 }
@@ -248,7 +250,7 @@ export function descent(p: FlorencePlan, s: number): number {
 // --- the sky's and the marble's luminance, for the rail's inks (mirrors the shaders) ---------------------------------------
 const lin8 = (v: number) => (v <= 10.3 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
 const lum8 = (r: number, g: number, b: number) => 0.2126 * lin8(r) + 0.7152 * lin8(g) + 0.0722 * lin8(b);
-const SKY_STOPS: [number, number][] = [[0.62, lum8(13, 42, 100)], [0.42, lum8(18, 56, 122)], [0.28, lum8(27, 74, 142)], [0.16, lum8(48, 102, 162)], [0.08, lum8(88, 138, 182)], [0.03, lum8(134, 168, 194)], [0, lum8(174, 193, 201)], [-0.16, lum8(156, 174, 187)]];
+const SKY_STOPS: [number, number][] = [[0.62, lum8(0, 47, 105)], [0.4, lum8(1, 60, 117)], [0.22, lum8(8, 72, 123)], [0.11, lum8(28, 87, 130)], [0.05, lum8(56, 101, 133)], [0.03, lum8(50, 79, 102)], [0, lum8(80, 104, 121)], [-0.15, lum8(44, 68, 90)]];
 function skyLum(te: number): number {
   if (te >= SKY_STOPS[0][0]) return SKY_STOPS[0][1];
   for (let i = 1; i < SKY_STOPS.length; i++) {
@@ -259,8 +261,9 @@ function skyLum(te: number): number {
   }
   return SKY_STOPS[SKY_STOPS.length - 1][1];
 }
-/** The pier's marble under the rail, in the sun and in the piazza's shade (measured on painted pixels; see the report). */
-export const PIER_LUM = { sun: 0.58, shade: 0.32, roof: 0.1 };
+/** The pier's marble under the rail, in the sun and in the piazza's shade, and the nave's roof where it comes up behind
+ *  the rail (relative luminance, the medians of painted pixels in headless frames at 2000 by 1200, October 7, 2026). */
+export const PIER_LUM = { sun: 0.58, shade: 0.36, roof: 0.1 };
 
 function program(gl: WebGL2RenderingContext, vs: string, fs: string, attribs: string[]) {
   const mk = (type: number, src: string) => {
@@ -292,7 +295,7 @@ const COATS = ['#24232a', '#3a2326', '#27303c', '#2c3329', '#4a3a2a', '#35323a',
 const HAIR = ['#1c1614', '#2a1f18', '#6a5238', '#b8a88c', '#2a2a30'].map(hex);
 
 export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
-  const none: FlorenceHandle = { wake() {}, render() {}, relayout() {}, looping: () => false, plan: () => planFor(o.layout(), innerWidth, innerHeight), still: () => true, eyeAt: () => 0, state: () => ({ off: true }), destroy() {} };
+  const none: FlorenceHandle = { wake() {}, render() {}, relayout() {}, looping: () => false, plan: () => planFor(o.layout(), innerWidth, innerHeight), still: () => true, eyeAt: () => 0, lumAt: () => null, state: () => ({ off: true }), destroy() {} };
   const q = new URLSearchParams(location.search);
   const pinT = q.has('t') && Number.isFinite(Number(q.get('t'))) ? Number(q.get('t')) : null;
   const budget = q.has('fpx') && Number(q.get('fpx')) > 0 ? Number(q.get('fpx')) * 1e6 : RENDER_PX;
@@ -682,7 +685,7 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
   };
 
   // --- the rail's inks: what stands behind the rail's column at a document row, now ------------------------------------------
-  const unregister = registerShaftGround({
+  const ground = {
     id: 'florence',
     lumAt(docY: number): number | null {
       if (!vh || docY < geo.trackTop || docY > end()) return null;
@@ -692,7 +695,9 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       // (the rail's column is the plain pier from the gallery's top down: the gallery itself ends against it)
       if (row >= ycWin) {
         const k = smooth(-SHADE.soft * vh, SHADE.soft * vh, docY - (geo.foot - SHADE.above * vh + SHADE.slant * geo.rail * 0.5));
-        return PIER_LUM.sun + (PIER_LUM.shade - PIER_LUM.sun) * k;
+        // (at its foot the marble goes: where less than half of it is left, the ground is whatever lies under it)
+        const left = 1 - smooth(end() - FOOT_FADE * vh, end(), docY);
+        return left < 0.5 ? null : (PIER_LUM.sun + (PIER_LUM.shade - PIER_LUM.sun) * k) * left;
       }
       // the far view: the sky by its height; the nave's roof where it has come up behind the rail
       const eye = still ? plan.eyeStill : descent(plan, y - geo.trackTop);
@@ -708,7 +713,8 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       }
       return skyLum((horizonWin - row) / plan.f);
     },
-  });
+  };
+  const unregister = registerShaftGround(ground);
 
   const onResize = () => {
     geo = o.layout();
@@ -743,6 +749,7 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
     plan: () => plan,
     still: isStill,
     eyeAt: (y: number) => descent(plan, y - geo.trackTop),
+    lumAt: (docY: number) => ground.lumAt(docY),
     state: () => ({
       ...drawn,
       ready,

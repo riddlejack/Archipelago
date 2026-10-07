@@ -27,16 +27,20 @@
 //     drum, the bell tower's own across the nave's roof.
 //   The near gallery. The corbelled gallery ("ballatoio") that crowns the south aisle's wall: line C of the
 //     Nelli/Sgrilli elevation, 28.2 to 30.3 m up (_place.ts), its corbels after frame -006. Simplified, and said so:
-//     a slab standing 0.62 m out on corbels of three plain steps 0.78 m apart, a string course under them; the real
-//     corbels' coffered soffits, their small arches and lion heads, and the pierced parapet over the slab are left
-//     out. Its marble's weather is drawn.
+//     a slab standing 0.62 m out with dentils under it, on corbels of three steps 0.62 m apart, a sunk panel on each
+//     step's face, a string course under them; the real corbels' small arches and lion heads and the pierced parapet
+//     over the slab are left out. It ends against a plain pier of the white that fills the rail's column, so that
+//     nothing of it, and none of its shadow, lies behind the rail's words. Its marble's weather is drawn.
 //   The cladding. White marble from Carrara, green from Prato, red from Siena (SOURCES), in the flank's scheme as
 //     frame -006 has it: an inlaid frieze under the corbels, then tiers of upright white panels each in a green
 //     border with a fine green line inside it and a small red flower at its heart, white stiles between them, and a
 //     red course, a white roll and a green course between tiers. Not measured: the panels' sizes are estimated from
-//     -006, and the tiers' heights are fitted to the page (a plain white course lies under the label between the
-//     Duomo's rows and the street's). The rail's column is a plain pier of the white. The green is drawn as weathered
-//     stone, paler than a polished slab.
+//     -006, and the scheme is set out to the page, so that the photographs keep the eye: a tier runs from the frieze
+//     to a plain white course laid under the label between the Duomo's rows and the street's, the next from there to
+//     just under the last photograph, and its closing courses and the tiers below them stand in the open; the panels
+//     are stepped along the wall so that no upright border lies in a gap between photographs; the borders are slim
+//     and drawn as stone long in the weather, paler than the frieze's under the gallery's shelter; in a window with
+//     no rail (captions lie on the wall there) the wall is the white alone.
 //   The light on the flank: the same sun (the flank looks toward 181.3°; the sun stood 44.8° west of that), so the
 //     gallery's shadows fall to the right and down. The piazza's shade at the foot is drawn: no survey of the
 //     buildings across the piazza is behind its edge.
