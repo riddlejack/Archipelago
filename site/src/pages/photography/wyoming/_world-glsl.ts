@@ -8,7 +8,7 @@
 // except the wind and the mist's drift, which run on uT, the world's own clock.
 
 /** value noise on an integer hash (the same hash in _world.ts, so the ground knows where the brush is thick) */
-const NOISE = `
+export const NOISE = `
 uint hashu(uvec2 p){
   p *= uvec2(0x9E3779B1u, 0x85EBCA77u);
   uint h = p.x ^ (p.y + 0x165667B1u + (p.x << 6) + (p.x >> 2));
@@ -240,6 +240,7 @@ ${INST}
 uniform vec4 uWind;      // downwind on the ground (X, G; unit), the gusts' speed over the ground (m/s), strength 0..1
 uniform float uT;
 uniform vec2 uFade;      // the bushes go into the merged flat from .x to .y m
+uniform float uTint;     // and are taken this far toward its colour on the way (the plane: 0.9)
 const float MARGIN = 0.07;   // room either side of the sprite for its lean, in heights
 const float LEAN = 0.05;     // the top's lean in a full gust, in heights
 out vec2 vQ;
@@ -270,7 +271,7 @@ void main(){
   float fa = Z * Z / (uCam.z * uCam.w * uScale);
   float hz = hazeK(Z);
   vFar = mix(flatAt(p, fa) * uLight, uAir, hz);
-  vP = vec4(lean, aMisc.y, max(smoothstep(uFade.x * 0.5, uFade.y * 0.92, Z) * 0.9, hz), 1.0 - smoothstep(uFade.x, uFade.y, Z));
+  vP = vec4(lean, aMisc.y, max(smoothstep(uFade.x * 0.5, uFade.y * 0.92, Z) * uTint, hz), 1.0 - smoothstep(uFade.x, uFade.y, Z));
   vTone = aMisc.z;
   vUV = aUV;
   vQ = q;
@@ -326,3 +327,83 @@ void main(){
   float d = 1.0 - smoothstep(0.02, 0.98, e);
   o = vec4(uPale * d, d);
 }`;
+
+/** The valley's flat beyond the bench's brow (the bench mode; _world.ts): the same plane, seen from higher and from
+ *  a hundred metres off, where no bare earth shows between the brush: brush merged, at the grain brush has on screen
+ *  at each distance, in broad patches, then the air. It does not move with the scroll, so it is the same ground
+ *  every frame. Nothing is drawn below the brow (the bench hides it). */
+export const FARFLAT_FS = `#version 300 es
+precision highp float;
+precision highp int;
+${NOISE}
+${CAM}
+${FLAT}
+uniform float uOff;      // G of the eye's own foot (m): a point at depth Z has G = uOff - Z
+uniform vec3 uGrass;     // dry grass
+uniform vec2 uEdge;      // the plane's far edge wanders between these, CSS px under the horizon
+uniform vec3 uFlatFar;   // the flat far off, as his frames have it
+out vec4 o;
+void main(){
+  vec2 s = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale;
+  float dy = s.y - uCam.y;
+  if (dy <= uEdge.x - 2.0){ o = vec4(0.0); return; }
+  float bx = (s.x - uCam.x) / uCam.z;
+  float en = 0.50 * vnoise(vec2(bx * 36.0 + 11.0, 3.3)) + 0.32 * vnoise(vec2(bx * 110.0, 7.1)) + 0.18 * vnoise(vec2(bx * 340.0, 1.7));
+  float edgeY = mix(uEdge.x, uEdge.y, en);
+  float a = smoothstep(edgeY - 1.5, edgeY + 2.0, dy);
+  if (a <= 0.0){ o = vec4(0.0); return; }
+  float Z = uCam.z * uCam.w / dy;
+  vec2 w = vec2((s.x - uCam.x) * Z / uCam.z, uOff - Z);
+  float fa = Z * Z / (uCam.z * uCam.w * uScale);
+  float fx = Z / (uCam.z * uScale);
+  // Near the brow, the planted field's own colours (the brush planted there goes into them). Further off, patches as
+  // the eye has them from here: wider than deep, and deeper the nearer they lie. They are laid out by bearing and by
+  // the logarithm of the distance, which are the window's own x and (a function of) its y: the flat does not move,
+  // and a pattern fixed in the window has no lattice running to the vanishing point (a world lattice, seen this
+  // flat, shears into a fan).
+  float lz = log(Z);
+  vec3 fl = flatAt(w, fa);
+  float p1 = gnoise(vec2(bx * 30.0 + 3.0, lz * 3.4));
+  float p2 = gnoise(vec2(bx * 85.0 - 7.0, lz * 9.0 + 2.0));
+  float p3 = gnoise(vec2(bx * 9.0 + 1.0, lz * 1.3 + 5.0));
+  float kk = clamp(0.5 + 0.34 * p1 + 0.2 * p2 + 0.3 * p3, 0.0, 1.0);
+  vec3 farc = mix(uFlat[0], uFlat[1], smoothstep(0.18, 0.5, kk));
+  farc = mix(farc, uFlat[2], smoothstep(0.55, 0.88, kk));
+  // drifts of dry grass through the brush
+  float gr = gnoise(vec2(bx * 14.0 + 11.0, lz * 6.0)) + 0.5 * gnoise(vec2(bx * 47.0, lz * 15.0 + 4.0));
+  farc = mix(farc, mix(uFlat[0], uGrass, 0.5), 0.42 * smoothstep(0.2, 0.75, gr));
+  fl = mix(fl, farc, smoothstep(uFar.x * 0.9, uFar.y * 1.25, Z));
+  // the brush itself: dabs about the size a bush has on screen at each distance, never under a few pixels, each lit
+  // from above with the gap behind it dark
+  float bushPx = max(uCam.z * 0.3 / Z, 1.25);              // half a bush there, CSS px
+  float dab = 0.0, wsum = 0.0;
+  for (int i = 0; i < 4; i++){
+    float cell = 1.1 * exp2(float(i));                      // CSS px
+    float lg = log2(bushPx / cell) - 0.3;
+    float wgt = exp(-1.6 * lg * lg) * smoothstep(1.6, 2.4, cell * uScale);
+    if (wgt < 0.02) continue;
+    vec2 q = s / vec2(cell * 1.7, cell * 0.85) + float(i) * vec2(17.3, 5.1);
+    q = vec2(0.94 * q.x + 0.34 * q.y, -0.34 * q.x + 0.94 * q.y);
+    // a crown here, a gap there: one value to a cell of the lattice, its edge broken by a finer grain
+    float n = 0.72 * vnoise(q) + 0.28 * (0.5 + 0.5 * gnoise(q * 2.3 + 3.0));
+    dab += smoothstep(0.36, 0.6, n) * wgt;
+    wsum += wgt;
+  }
+  dab = wsum > 0.0 ? dab / wsum : 0.5;
+  float dk = 1.0 - 0.5 * smoothstep(450.0, 1500.0, Z);
+  fl *= mix(1.0, mix(0.83, 1.09, dab), dk);
+  float farK = smoothstep(uFar.w * 1.6, uFar.w * 5.0, Z);
+  fl = mix(fl, uFlatFar * (0.84 + 0.3 * dot(fl, vec3(0.3333)) / max(dot(uFlat[1], vec3(0.3333)), 0.01)), farK);
+  vec3 col = fl * uLight;
+  col = mix(col, uAir, hazeK(Z));
+  col *= mix(0.9, 1.0, smoothstep(0.0, 1.5 * uEdge.y, dy - edgeY));
+  o = vec4(col * a, a);
+}`;
+
+/** A picture drawn once and kept (the flat beyond the bench, which does not move), put back row for row. */
+export const BLIT_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uOrigin;    // the kept picture's lower left corner on the canvas, device px
+out vec4 o;
+void main(){ o = texelFetch(uTex, ivec2(gl_FragCoord.xy - uOrigin), 0); }`;
