@@ -23,9 +23,14 @@
 //     silhouette sits in the window.
 //   * Beyond the brow everything is far and holds still: the valley's flat in true perspective (eye EYE_FAR_M up),
 //     from the brow up to the horizon, running to the feet of the range's tree line; the range; the sky. The valley
-//     never moves with the scroll, so it is drawn ONCE into a kept picture (its soft ground and, in its nearest part,
-//     small crowns from the atlas), unlit; each frame that picture is put back in the hour's light, behind the air of
-//     its distance. It has no wind.
+//     never moves with the scroll, so it is drawn ONCE into a kept picture, unlit; each frame that picture is put back
+//     in the hour's light, behind the air of its distance. It has no wind. What is seen of it is crowns from the atlas
+//     at every distance, each whole and the size a bush has on screen there (about 20 px wide at the brow, two or
+//     three under the trees), losing their contrast with distance and thinning with the flat at its far edge into the
+//     range's own floor: fine at the screen's pixels, then smooth air, never a soft ground with half-gone crowns on
+//     it (the gate's fourth round: "a blurred band"). The crowns nearer than FAR_BENCH_M are kept as planted; those
+//     beyond it (planted thinner the further off: there are several rows of them to a pixel) are drawn far to near
+//     into the valley's kept ground in the browser's idle time, a band at a go, and let go.
 //   * Drawn in this order: the valley's picture; the shade under the bench, opaque up to the brow line; the crowns,
 //     far to near in the order they were planted (those beyond the brow cut at the brow line); the mist.
 // - ?ride=plane is the skeleton of the morning of October 7, kept for comparison: ONE perspective plane from the
@@ -43,9 +48,21 @@
 //   by the pointer's speed; nothing when it rests. It bends crowns and does nothing else to the picture.
 // - The hour: the photograph the rail's caption names, once it has been named SETTLE_MS (as the rail's sun path);
 //   the range crosses to it in about a second and the ground's light with it.
+// - The rail's words (windows of 960 px and more). Where they lie on the range, its trees or the valley, that ground
+//   goes a little into its own air under them, only as far as their ink needs for 4.5:1 and only under the words
+//   (no box, no panel: a feathered, level thickening of the air; the sky is never touched, and ground that already
+//   reads is left exactly as it is). The words are read from the rail as it is laid out (each run of lines with the
+//   ink it wears), again whenever the rail changes; the range draws its part (range.setCalm, the fine path's haze),
+//   the valley's is in BLIT_FS. The bench's crowns are not touched: words that reach down onto them (a short
+//   window with the rail's disclosure open) stay as they are.
 // - The mist is the "covered" join (wyoming-decisions.md, the joins): the page's own pale ground lying over the
 //   world, a function of the PAGE position of each pixel: whole down to the pen strip's foot, thinning over MIST_TOP
 //   of a window below it; whole again at #water's top (TEMPORARY, until the river is built).
+// - Windows under 960 px are one column, and each photograph's caption lies on the ground under it. There the world
+//   is seen only in the opening: the mist thins under the pen strip and is whole again at #ride's top (over shorter
+//   lengths, shares of the opening's own stretch of the page, so that the range, the valley and the bench's brow
+//   stand clear together in it); from there down nothing of the world is drawn and the captions lie on the page's
+//   own pale ground.
 // - Reduced motion, windows under 960 px, the governor's last tier: one still frame per scroll position, no wind, no
 //   gust. Nothing is drawn while the world is off screen (both canvases are taken out of the page's rendering, which
 //   also rests the range). Backing store at most min(devicePixelRatio, 2), three quarters of it on tier 2, half on 3.
@@ -61,7 +78,7 @@ import { createRange, localMs, PEAKS, type Range } from '../../lab/_wyoming-rang
 import { sunAt } from '../../lab/_wyoming-range-sun';
 import { BAND, BFLOATS, chainStart, crownOf, CSS_PER_TEXEL, cutBelow, K0, plantNext, PROFILE_W, profilesOf, SCALE, shadePatch, type Band, type Chain, type Crown, type CrownSet } from './_world-bench';
 import { BENCH_GROUND_FS, BENCH_PLANT_FS, BENCH_PLANT_VS, PUFFS } from './_world-bench-glsl';
-import { BLIT_FS, BUSH_FS, BUSH_VS, FARFLAT_FS, GROUND_FS, MIST_FS, QUAD_VS, SHADOW_FS, SHADOW_VS } from './_world-glsl';
+import { BLIT_FS, BUSH_FS, BUSH_VS, FARFLAT_FS, GROUND_FS, MIST_FS, QUAD_VS, SHADOW_FS, SHADOW_VS, WORDS } from './_world-glsl';
 import { shapeOf, weightOf } from './_world-plants';
 
 export interface WorldHour {
@@ -119,6 +136,10 @@ const DRIFT = 40;
 const MIST_TOP = 0.6;
 /** TEMPORARY (until the river is built): the mist gathers again over this share of a window above #water's top */
 const MIST_FOOT = 0.7;
+/** windows under 960 px: the mist thins, and gathers again above #ride, over these shares of the opening's stretch of
+ *  the page (the pen strip's foot to #ride's top) */
+const MIST_TOP_NARROW = 0.3;
+const MIST_FOOT_NARROW = 0.22;
 /** the billows' drift across the page in a 10 km/h cross wind, px a second */
 const MIST_DRIFT = 7;
 /** how far beyond the mist the canvases are kept ready (shares of a window): the range is shown, and so draws,
@@ -155,6 +176,20 @@ const FAR_M = 150;
 const FADE_M = 88;
 const FAR_BENCH_M = 230;
 const FADE_BENCH_M = 100;
+/** (the valley beyond the bench) its crowns are planted out to here, m: past its far edge under the trees. Those
+ *  nearer than FAR_BENCH_M are kept on the graphics card, every cell of them; beyond it a cell is planted with the
+ *  chance (FAR_BENCH_M / Z)^VALLEY_THIN (as many rows of crowns to a pixel as at FAR_BENCH_M with 2, fewer with more:
+ *  a row there is a fraction of a pixel deep, and what a crown shows of itself is what the next rows leave of it) */
+const VALLEY_FAR_M = 940;
+const VALLEY_THIN = 2.3;
+/** the valley's crowns give up VALLEY_TINT of their own contrast to the flat's colour, between these distances, m */
+const VALLEY_FADE: [number, number] = [120, 560];
+const VALLEY_TINT = 0.75;
+/** the atlas is read this many sizes finer than the screen asks in the valley's kept picture (it never moves, so
+ *  nothing can shimmer): small crowns keep their fronds' edges */
+const VALLEY_BIAS = -0.8;
+/** (a window that opens part way down the page) the far field is drawn this many ms a frame until it is whole */
+const VALLEY_FRAME_MS = 4;
 /** (the flat beyond the bench) brush is planted from where its feet stand this far under the brow line, CSS px */
 const FAR_UNDER = 26;
 /** (the plane) nothing nearer than this share of the foot's distance is drawn */
@@ -177,6 +212,18 @@ const FLOATS = 16;
 /** how long the caption must name a photograph before the world goes to its hour (as the rail's sun path), ms */
 const SETTLE_MS = 450;
 const EASE_MS = 1100;
+// ---- the rail's words on the world ----------------------------------------------------------------------------------
+/** the contrast their ink is given on the ground under them, and a little over (the screen's 8 bits, the dither) */
+const WORDS_CONTRAST = 4.5;
+const WORDS_OVER = 1.03;
+/** how far outside the words the air eases away, CSS px; how many times further sideways; how broken the edge is on the range */
+const WORDS_FEATHER = 64;
+const WORDS_SPREAD = 3.6;
+const WORDS_RAGGED = 0.5;
+/** runs of lines nearer than this, wearing inks that need about the same, are one rectangle, CSS px */
+const WORDS_JOIN = 20;
+/** a rectangle of words comes and goes over this long, ms (on its own clock: the rail's disclosure opening) */
+const WORDS_MS = 320;
 
 const RAD = Math.PI / 180;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
@@ -354,7 +401,11 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
   let rollR = ROLL_R;
   let quarter = (ROLL_R * Math.PI) / 2;
   let mistTop = 1e9;
+  // (where the lower mist is whole again: #water's top; in a window under 960 px, #ride's)
   let waterTop = 2e9;
+  // the lengths the mist thins and gathers over, page px
+  let mistLen = 1;
+  let footLen = 1;
   let railRight = 0;
   let shown: boolean | null = null;
   let wasInWorld = false;
@@ -425,7 +476,7 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
   let order = new Uint32Array(0);
   const drawList: Chunk[] = [];
   const bDrawList: Chunk[] = [];
-  let stat = { instances: 0, inView: 0, chunks: 0, generated: 0, cover: 0, plantMs: 0, gpuMs: -1, frames: 0, pr: 1, bench: 0, benchChunks: 0, benchPlantMs: 0, benchPlantedInFrame: 0, farBakes: 0 };
+  let stat = { instances: 0, inView: 0, chunks: 0, generated: 0, cover: 0, plantMs: 0, gpuMs: -1, frames: 0, pr: 1, bench: 0, benchChunks: 0, benchPlantMs: 0, benchPlantedInFrame: 0, farBakes: 0, farCrowns: 0 };
   let coverSum = 0;
   let timerExt: { TIME_ELAPSED_EXT: number } | null = null;
   let query: WebGLQuery | null = null;
@@ -435,6 +486,17 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
   let farTex: WebGLTexture | null = null;
   let farW = 0;
   let farH = 0;
+  // the valley's ground with its far crowns (beyond FAR_BENCH_M) on it: drawn far to near, a band at a go, each band
+  // planted into the one buffer `farChunk`, drawn and forgotten; what it was drawn for, the next band to draw and the
+  // one to stop at (the first of the kept bands)
+  let baseFbo: WebGLFramebuffer | null = null;
+  let baseTex: WebGLTexture | null = null;
+  let baseW = 0;
+  let baseH = 0;
+  let baseFor = [0, 0, 0, 0, -1, -1];
+  let baseNext = 0;
+  let baseEnd = 0;
+  const farChunks: Chunk[] = [];
   // the pointer's gusts: where on the ground (X, G; m), when (s on the pointer's clock), how strong
   const puffs = new Float32Array(PUFFS * 4);
   let puffNext = 0;
@@ -489,7 +551,7 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     const inst = [...cam, 'uZ0', 'uG0', 'uNear'];
     ground = program(QUAD_VS, GROUND_FS, [...cam, 'uFlat', 'uFlatFar', 'uOff', 'uEarth', 'uGrass', 'uEdge', 'uSunX']);
     shadow = program(SHADOW_VS, SHADOW_FS, [...inst, 'uSun', 'uShade']);
-    bush = program(BUSH_VS, BUSH_FS, [...inst, 'uFlat', 'uWind', 'uT', 'uFade', 'uTint', 'uAtlas']);
+    bush = program(BUSH_VS, BUSH_FS, [...inst, 'uFlat', 'uWind', 'uT', 'uFade', 'uTint', 'uAtlas', 'uValley', 'uFlatFar', 'uBias']);
     mist = program(QUAD_VS, MIST_FS, ['uRes', 'uScale', 'uScroll', 'uMist', 'uPale', 'uDrift', 'uT']);
     corner = g.createBuffer()!;
     g.bindBuffer(g.ARRAY_BUFFER, corner);
@@ -502,9 +564,12 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     if (bench) {
       const b = ['uRes', 'uScale', 'uBench'];
       farflat = program(QUAD_VS, FARFLAT_FS, [...cam, 'uFlat', 'uFlatFar', 'uEdge']);
-      blit = program(QUAD_VS, BLIT_FS, ['uTex', 'uOrigin', 'uRes', 'uScale', 'uCam', 'uLight', 'uAir', 'uHaze']);
+      blit = program(QUAD_VS, BLIT_FS, ['uTex', 'uOrigin', 'uRes', 'uScale', 'uCam', 'uLight', 'uAir', 'uHaze', 'uWordsN', 'uWords', 'uWordsB', 'uWordsBox']);
       farFbo = g.createFramebuffer();
       farTex = g.createTexture();
+      baseFbo = g.createFramebuffer();
+      baseTex = g.createTexture();
+      pool(farChunks, 1, FLOATS);
       bGround = program(QUAD_VS, BENCH_GROUND_FS, [...b, 'uScroll', 'uShadeCol', 'uMark']);
       bPlant = program(BENCH_PLANT_VS, BENCH_PLANT_FS, [...b, 'uWind', 'uGround', 'uT', 'uNow', 'uPuff', 'uA0', 'uBandA', 'uAtlas', 'uProfile', 'uShadeCol', 'uShadeUV', 'uShadePx', 'uLight', 'uAir', 'uHour']);
       pool(bchunks, BENCH_POOL, BFLOATS);
@@ -531,7 +596,7 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     sorted = new Float32Array(maxInst * FLOATS);
     order = new Uint32Array(maxInst);
     const g = gl!;
-    for (const c of chunks) {
+    for (const c of [...chunks, ...farChunks]) {
       g.bindBuffer(g.ARRAY_BUFFER, c.vbo);
       g.bufferData(g.ARRAY_BUFFER, scratch.byteLength, g.DYNAMIC_DRAW);
       c.key = NaN;
@@ -720,8 +785,12 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     for (let r = 0; r < rows; r++) {
       const j = key * rows + r;
       // (beyond the bench the flat does not move: only the cells the view can hold at this row's distance are planted)
-      const iMax = bench ? Math.min(xHalf, Math.ceil((tanHalf * Math.max(1, -j * cellM) + 1.6) / cellM)) : xHalf;
+      const zRow = -j * cellM;
+      const iMax = bench ? Math.min(zRow > farM ? Infinity : xHalf, Math.ceil((tanHalf * Math.max(1, zRow) + 1.6) / cellM)) : xHalf;
+      // (and beyond FAR_BENCH_M only some of them: see VALLEY_THIN)
+      const thin = bench && zRow > farM ? Math.pow(farM / zRow, VALLEY_THIN) : 1;
       for (let i = -iMax; i < iMax; i++) {
+        if (thin < 1 && (hashu(i + 40503, j - 7001) >>> 8) / 16777216 >= thin) continue;
         const h1 = hashu(i, j);
         const h2 = hashu(i + 7919, j - 104729);
         const h3 = hashu(i - 15485863, j + 32452843);
@@ -755,10 +824,11 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     c.key = key;
     c.gen = generation;
     c.n = n;
+    stat.plantMs = Math.max(stat.plantMs, performance.now() - t0);
+    if (c === farChunks[0]) return;
     stat.generated++;
     coverSum += area;
     stat.cover = coverSum / (stat.generated * 2 * xHalf * cellM * chunkM);
-    stat.plantMs = Math.max(stat.plantMs, performance.now() - t0);
   }
 
   // ---- the bench's bands: planted in order by the chain (_world-bench.ts), kept, and put on the graphics card when
@@ -794,7 +864,7 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
   function plantAhead(): void {
     if (idling || !chain) return;
     const end = () => Math.ceil((waterTop + 2 * H) / BAND) + 1;
-    if (chain.k >= end() && Number.isNaN(valleyNext())) return;
+    if (chain.k >= end() && Number.isNaN(valleyNext()) && !farPending()) return;
     idling = true;
     const go = (left: () => number) => {
       idling = false;
@@ -807,6 +877,11 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
         const c = valleyNext();
         if (Number.isNaN(c)) break;
         chunkFor(c, Math.floor(-farM / chunkM), Math.floor(-((f * eye) / (browY + FAR_UNDER - hy)) / chunkM), true);
+      }
+      // (the valley's far field, once the bench and the kept bands are planted: a few bands of it into its picture)
+      if (chain.k >= end() && Number.isNaN(valleyNext()) && farPending() && farField(() => left() - 3)) {
+        dirty = true;
+        kick();
       }
       plantAhead();
     };
@@ -901,6 +976,15 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     const water = room.querySelector<HTMLElement>('section#water');
     mistTop = strip ? strip.getBoundingClientRect().bottom + sy : H;
     waterTop = water ? water.getBoundingClientRect().top + sy : mistTop + 6 * H;
+    mistLen = MIST_TOP * H;
+    footLen = MIST_FOOT * H;
+    // (one column: the world is the opening's only; see the header)
+    const ride = W < 960 ? room.querySelector<HTMLElement>('section#ride') : null;
+    if (ride) {
+      waterTop = Math.max(mistTop + 1, ride.getBoundingClientRect().top + sy);
+      mistLen = MIST_TOP_NARROW * (waterTop - mistTop);
+      footLen = MIST_FOOT_NARROW * (waterTop - mistTop);
+    }
     railRight = W >= 960 ? (room.querySelector<HTMLElement>('.rail')?.getBoundingClientRect().right ?? 0) : 0;
     f = W / 2 / tanHalf;
     hy = H * horizon;
@@ -1059,6 +1143,129 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     puff(e.clientX, e.clientY, 0.3 + 0.7 * smooth((ptr.speed - PUFF_MIN) / (PUFF_FULL - PUFF_MIN)));
   }
 
+  // ---- the rail's words on the world: read from the rail as it is laid out, given to the range and to the valley
+  interface Words {
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+    /** the least luminance the ink of these lines reads on */
+    need: number;
+  }
+  let words: Words[] = [];
+  // (as the valley's shader takes them; each slot's coming and going, 0..1, and when it was last stepped)
+  const wordsRect = new Float32Array(WORDS * 4);
+  const wordsB = new Float32Array(WORDS * 4);
+  const wordsK = new Float32Array(WORDS);
+  let wordsAt = 0;
+  let wordsDue = 0;
+  const inkLum = new Map<string, number>();
+  function lumOf(css: string): number {
+    let l = inkLum.get(css);
+    if (l === undefined && probe2d) {
+      probe2d.clearRect(0, 0, 1, 1);
+      probe2d.fillStyle = '#000';
+      probe2d.fillStyle = css;
+      probe2d.fillRect(0, 0, 1, 1);
+      const d = probe2d.getImageData(0, 0, 1, 1).data;
+      const lin = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : Math.pow((v / 255 + 0.055) / 1.055, 2.4));
+      l = 0.2126 * lin(d[0]) + 0.7152 * lin(d[1]) + 0.0722 * lin(d[2]);
+      if (inkLum.size > 64) inkLum.clear();
+      inkLum.set(css, l);
+    }
+    return l ?? 0;
+  }
+  /** Read the rail: every element that holds words and reaches down to the ground (the range's skyline under the rail
+   *  or lower), with the luminance its ink needs under it; neighbours that need about the same become one rectangle;
+   *  the lowest run is slot 0, so the caption keeps its slot when the disclosure above it opens. */
+  function readWords(): void {
+    wordsDue = 0;
+    const next: Words[] = [];
+    const inner = W >= 960 && range && rangeReady ? room.querySelector<HTMLElement>('.rail__inner') : null;
+    if (inner) {
+      const hr = host.getBoundingClientRect();
+      const ir = inner.getBoundingClientRect();
+      const groundTop = range!.groundTopAt(ir.left - hr.left, ir.right - hr.left) - 6;
+      const seen = new Set<Element>();
+      const walk = document.createTreeWalker(inner, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const el = n.parentElement;
+        if (!el || seen.has(el) || !n.textContent || !n.textContent.trim()) continue;
+        seen.add(el);
+        const check = (el as Element & { checkVisibility?: (o?: object) => boolean }).checkVisibility;
+        if (check && !check.call(el, { visibilityProperty: true, contentVisibilityAuto: true })) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2 || r.bottom - hr.top < groundTop || r.top > hr.bottom || r.right < hr.left) continue;
+        const cs = getComputedStyle(el);
+        const svg = el instanceof SVGElement;
+        let lum = lumOf(svg && cs.fill !== 'none' ? cs.fill : cs.color);
+        // (an ink drawn under its full strength is lighter by what shows through it)
+        let op = 1;
+        for (let e: Element | null = el; e && e !== inner; e = e.parentElement) op *= Number(getComputedStyle(e).opacity) || 0;
+        // (the caption's last line shows only while the pointer is on a photograph: its place is kept for it, so
+        // nothing comes and goes under the words with the pointer)
+        if (op < 0.05) {
+          if (!el.closest('[data-room-now]')) continue;
+          op = 1;
+        }
+        lum += (1 - op) * 0.3;
+        // (a light ink, the dusk's: nothing is lifted for it)
+        if (lum > 0.17) continue;
+        next.push({ x0: r.left - hr.left, y0: r.top - hr.top, x1: r.right - hr.left, y1: r.bottom - hr.top, need: (WORDS_CONTRAST * (lum + 0.05) - 0.05) * WORDS_OVER });
+      }
+      next.sort((a, b) => a.y0 - b.y0);
+      const join = (a: Words, b: Words): Words => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), need: Math.max(a.need, b.need) });
+      for (let i = 0; i + 1 < next.length; ) {
+        const a = next[i];
+        const b = next[i + 1];
+        if (b.y0 - a.y1 < WORDS_JOIN && Math.abs(a.need - b.need) < 0.2 * Math.max(a.need, b.need)) next.splice(i, 2, join(a, b));
+        else i++;
+      }
+      // (more runs than slots: the two nearest become one, until they fit)
+      while (next.length > WORDS) {
+        let at = 0;
+        for (let i = 1; i + 1 < next.length; i++) if (next[i + 1].y0 - next[i].y1 < next[at + 1].y0 - next[at].y1) at = i;
+        next.splice(at, 2, join(next[at], next[at + 1]));
+      }
+      next.reverse();
+    }
+    const same = next.length === words.length && next.every((w, i) => Math.abs(w.x0 - words[i].x0) < 0.5 && Math.abs(w.y0 - words[i].y0) < 0.5 && Math.abs(w.x1 - words[i].x1) < 0.5 && Math.abs(w.y1 - words[i].y1) < 0.5 && Math.abs(w.need - words[i].need) < 0.002);
+    if (same) return;
+    for (let i = 0; i < WORDS; i++) {
+      const w = next[i];
+      if (w) {
+        // (the range takes the ink's own luminance and works out the same need: lab/_wyoming-range.ts needOf)
+        range?.setCalm(i, { x: w.x0, y: w.y0, w: w.x1 - w.x0, h: w.y1 - w.y0, feather: WORDS_FEATHER, hazeFeather: WORDS_FEATHER, haze: 1, hold: 0, ink: 'dark', wear: { dark: true, lum: (w.need + 0.05) / 4.5 - 0.05 }, spread: WORDS_SPREAD, ragged: WORDS_RAGGED });
+        wordsRect.set([w.x0, w.y0, w.x1, w.y1], i * 4);
+        wordsB.set([w.need, wordsK[i], WORDS_FEATHER, WORDS_SPREAD], i * 4);
+      } else if (words[i]) range?.setCalm(i, null);
+    }
+    words = next;
+    dirty = true;
+    kick();
+  }
+  /** the rail has changed (its caption, its disclosure, its inks, the window): read it again, once, next frame */
+  function wordsSoon(): void {
+    if (!wordsDue) wordsDue = requestAnimationFrame(readWords);
+  }
+  /** each slot's coming and going on its own clock; true while any is on its way */
+  function wordsStep(now: number, jump: boolean): boolean {
+    const dt = wordsAt ? Math.min(100, now - wordsAt) : 0;
+    let moving = false;
+    for (let i = 0; i < WORDS; i++) {
+      const to = words[i] ? 1 : 0;
+      if (wordsK[i] !== to) {
+        const d = jump ? 1 : dt / WORDS_MS;
+        wordsK[i] = to > wordsK[i] ? Math.min(1, wordsK[i] + d) : Math.max(0, wordsK[i] - d);
+        if (wordsK[i] !== to) moving = true;
+      }
+      // (eased; a slot on its way out keeps its last rectangle)
+      wordsB[i * 4 + 1] = wordsK[i] * wordsK[i] * (3 - 2 * wordsK[i]);
+    }
+    wordsAt = moving ? now : 0;
+    return moving;
+  }
+
   // ---- one frame
   let raf = 0;
   let reducedNow = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1076,6 +1283,7 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
   let offG = 0;
   let zNear = 1;
   let lastSy = NaN;
+  let lastStamp = NaN;
   let lastGen = -1;
   let windK = 0;
   // some of the ground is still to be planted: another frame, whatever else is going on
@@ -1199,10 +1407,126 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     }
   }
 
-  /** The valley beyond the bench. It never moves with the scroll, so its ground and the small crowns of its nearest
-   *  part are drawn ONCE into a kept picture, unlit and without the air (again only when the window or the atlas
-   *  changes; while its bands are still being planted, a few a frame, it is drawn as far as it has got). Each frame
-   *  the picture is put back in the hour's light, behind the air of its distance. */
+  /** the valley's rows of the window (CSS px from its top) and of the canvas: its kept pictures cover canvas rows
+   *  rb .. rb + fh (device px from the canvas's foot) */
+  function valleyRows(): { top: number; bot: number; rb: number; fh: number } {
+    const top = Math.max(0, Math.floor(hy) - 2);
+    const bot = browY + 1;
+    const rb = Math.floor((H - bot) * scale);
+    return { top, bot, rb, fh: Math.ceil((H - top) * scale) - rb };
+  }
+  /** what the valley's programs are told when they draw into a kept picture: unlit, no air (uLight 1, an endless air) */
+  function valleyU(p: Prog): void {
+    const g = gl!;
+    g.useProgram(p.p);
+    g.uniform2f(p.u.uRes, cw, ch);
+    g.uniform1f(p.u.uScale, scale);
+    g.uniform4f(p.u.uCam, W / 2, hy, f, eye);
+    g.uniform3f(p.u.uLight, 1, 1, 1);
+    g.uniform3f(p.u.uAir, 0, 0, 0);
+    g.uniform4f(p.u.uFar, fadeM, farM, 1e12, farM);
+  }
+  /** the valley's crowns, into a kept picture (the bush program, ready for bands()) */
+  function valleyBush(): void {
+    const g = gl!;
+    valleyU(bush);
+    g.uniform3fv(bush.u.uFlat, pal.flat);
+    g.uniform3fv(bush.u.uFlatFar, pal.far);
+    g.uniform4f(bush.u.uWind, 1, 0, 1, 0);
+    g.uniform1f(bush.u.uT, 0);
+    g.uniform2f(bush.u.uFade, VALLEY_FADE[0], VALLEY_FADE[1]);
+    g.uniform1f(bush.u.uTint, VALLEY_TINT);
+    g.uniform4f(bush.u.uValley, (EDGE_BENCH_DEG[0] * W) / HFOV, (EDGE_BENCH_DEG[1] * W) / HFOV, 1, 0);
+    g.uniform1f(bush.u.uBias, VALLEY_BIAS);
+    g.activeTexture(g.TEXTURE0);
+    g.bindTexture(g.TEXTURE_2D, atlasTex);
+    g.uniform1i(bush.u.uAtlas, 0);
+    g.enable(g.BLEND);
+    g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
+  }
+  /** is the valley's far field still to be drawn (for the size the canvas has now)? */
+  function farPending(): boolean {
+    if (!bench || !gl || !atlasTex || off.plane || cw <= 1 || !farChunks.length) return false;
+    const { rb, fh } = valleyRows();
+    const brush = off.brush ? 0 : 1;
+    return !(baseFor[0] === cw && baseFor[1] === ch && baseFor[2] === rb && baseFor[3] === fh && baseFor[4] === generation && baseFor[5] === brush && baseNext >= baseEnd);
+  }
+  /** The valley's ground with its far crowns on it (those beyond FAR_BENCH_M), in a picture of its own: the ground at
+   *  once, then the crowns band by band, far to near, while `left()` (ms) is more than nothing (one band at least).
+   *  A band is planted into one buffer, drawn and forgotten. Returns whether the picture is whole. It is drawn in the
+   *  browser's idle time (plantAhead) before the world is first seen; a window that opens on the world draws it over
+   *  its first frames. Leaves the canvas's own framebuffer and viewport set. */
+  function farField(left: () => number): boolean {
+    const g = gl!;
+    if (!baseFbo || !baseTex || cw <= 1) return false;
+    const { rb, fh } = valleyRows();
+    const brush = !!atlasTex && !off.brush;
+    offG = 0;
+    zNear = (f * eye) / (browY + FAR_UNDER - hy);
+    const fresh = !(baseFor[0] === cw && baseFor[1] === ch && baseFor[2] === rb && baseFor[3] === fh && baseFor[4] === generation && baseFor[5] === (brush ? 1 : 0));
+    if (!fresh && baseNext >= baseEnd) return true;
+    g.activeTexture(g.TEXTURE0);
+    if (fresh && (baseW !== cw || baseH !== fh)) {
+      baseW = cw;
+      baseH = fh;
+      g.bindTexture(g.TEXTURE_2D, baseTex);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, cw, fh, 0, g.RGBA, g.UNSIGNED_BYTE, null);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+      g.bindFramebuffer(g.FRAMEBUFFER, baseFbo);
+      g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, baseTex, 0);
+      g.bindTexture(g.TEXTURE_2D, null);
+    } else g.bindFramebuffer(g.FRAMEBUFFER, baseFbo);
+    // the canvas's own geometry, the picture's rows of it: the viewport is the whole canvas, moved down by rb
+    g.viewport(0, -rb, cw, ch);
+    g.disable(g.SCISSOR_TEST);
+    if (fresh) {
+      g.clearColor(0, 0, 0, 0);
+      g.clear(g.COLOR_BUFFER_BIT);
+      valleyU(farflat);
+      // (the picture's rows are the canvas's rows from rb up: the fragment's own y is measured from there)
+      g.uniform2f(farflat.u.uRes, cw, ch - rb);
+      g.uniform3fv(farflat.u.uFlat, pal.flat);
+      g.uniform3fv(farflat.u.uFlatFar, pal.far);
+      g.uniform2f(farflat.u.uEdge, (EDGE_BENCH_DEG[0] * W) / HFOV, (EDGE_BENCH_DEG[1] * W) / HFOV);
+      g.disable(g.BLEND);
+      g.bindVertexArray(quadVao);
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+      baseFor = [cw, ch, rb, fh, generation, brush ? 1 : 0];
+      baseEnd = Math.floor(-farM / chunkM);
+      baseNext = brush ? Math.floor(-VALLEY_FAR_M / chunkM) : baseEnd;
+      stat.farCrowns = 0;
+    }
+    if (baseNext < baseEnd) {
+      valleyBush();
+      g.uniform2f(bush.u.uNear, zNear, 0);
+      const c = farChunks[0];
+      do {
+        plant(c, baseNext);
+        if (c.n) {
+          const g0 = c.key * chunkM;
+          g.uniform1f(bush.u.uZ0, offG - g0);
+          g.uniform1f(bush.u.uG0, g0);
+          g.bindVertexArray(c.vao);
+          g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, c.n);
+          stat.farCrowns += c.n;
+        }
+        baseNext++;
+      } while (baseNext < baseEnd && left() > 0);
+    }
+    g.bindVertexArray(null);
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+    g.viewport(0, 0, cw, ch);
+    return baseNext >= baseEnd;
+  }
+
+  /** The valley beyond the bench. It never moves with the scroll, so it is drawn ONCE into a kept picture, unlit and
+   *  without the air: its ground with the far crowns (farField), and over that the crowns of its nearest part, which
+   *  are kept as planted (again only when the window or the atlas changes; while its bands are still being planted
+   *  or its far field drawn, it is drawn as far as it has got). Each frame the picture is put back in the hour's
+   *  light, behind the air of its distance. */
   let farFor = [0, 0, 0, 0, -1, -1];
   let farWhole = false;
   function drawValley(): void {
@@ -1211,12 +1535,14 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     offG = 0;
     zNear = (f * eye) / (browY + FAR_UNDER - hy);
     const brush = !!atlasTex && !off.brush;
-    const top = Math.max(0, Math.floor(hy) - 2);
-    const bot = browY + 1;
-    // the kept picture covers canvas rows rb .. rb + fh (device px from the canvas's foot)
-    const rb = Math.floor((H - bot) * scale);
-    const fh = Math.ceil((H - top) * scale) - rb;
+    const { top, bot, rb, fh } = valleyRows();
     const same = farWhole && farFor[0] === cw && farFor[1] === ch && farFor[2] === rb && farFor[3] === fh && farFor[4] === generation && farFor[5] === (brush ? 1 : 0);
+    let baseWhole = true;
+    if (!same) {
+      const t0 = performance.now();
+      baseWhole = farField(() => VALLEY_FRAME_MS - (performance.now() - t0));
+      if (!baseWhole) more = true;
+    }
     g.activeTexture(g.TEXTURE0);
     g.bindTexture(g.TEXTURE_2D, farTex);
     if (!same) {
@@ -1249,41 +1575,16 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
         g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, farTex, 0);
       } else g.bindFramebuffer(g.FRAMEBUFFER, farFbo);
       g.bindTexture(g.TEXTURE_2D, null);
+      g.disable(g.SCISSOR_TEST);
+      // the ground and the far crowns, as far as they have got, copied row for row; the nearest part's crowns over them
+      g.bindFramebuffer(g.READ_FRAMEBUFFER, baseFbo);
+      g.bindFramebuffer(g.DRAW_FRAMEBUFFER, farFbo);
+      g.blitFramebuffer(0, 0, cw, fh, 0, 0, cw, fh, g.COLOR_BUFFER_BIT, g.NEAREST);
+      g.bindFramebuffer(g.FRAMEBUFFER, farFbo);
       // the canvas's own geometry, the picture's rows of it: the viewport is the whole canvas, moved down by rb
       g.viewport(0, -rb, cw, ch);
-      g.disable(g.SCISSOR_TEST);
-      g.clearColor(0, 0, 0, 0);
-      g.clear(g.COLOR_BUFFER_BIT);
-      // (unlit, no air: uLight 1, an endless air)
-      const unlit = (p: Prog) => {
-        g.useProgram(p.p);
-        g.uniform2f(p.u.uRes, cw, ch);
-        g.uniform1f(p.u.uScale, scale);
-        g.uniform4f(p.u.uCam, W / 2, hy, f, eye);
-        g.uniform3f(p.u.uLight, 1, 1, 1);
-        g.uniform3f(p.u.uAir, 0, 0, 0);
-        g.uniform4f(p.u.uFar, fadeM, farM, 1e12, farM);
-      };
-      unlit(farflat);
-      // (the picture's rows are the canvas's rows from rb up: the fragment's own y is measured from there)
-      g.uniform2f(farflat.u.uRes, cw, ch - rb);
-      g.uniform3fv(farflat.u.uFlat, pal.flat);
-      g.uniform3fv(farflat.u.uFlatFar, pal.far);
-      g.uniform2f(farflat.u.uEdge, (EDGE_BENCH_DEG[0] * W) / HFOV, (EDGE_BENCH_DEG[1] * W) / HFOV);
-      g.disable(g.BLEND);
-      g.bindVertexArray(quadVao);
-      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
       if (brush) {
-        unlit(bush);
-        g.uniform3fv(bush.u.uFlat, pal.flat);
-        g.uniform4f(bush.u.uWind, 1, 0, 1, 0);
-        g.uniform1f(bush.u.uT, 0);
-        g.uniform2f(bush.u.uFade, fadeM, farM);
-        g.uniform1f(bush.u.uTint, 0);
-        g.bindTexture(g.TEXTURE_2D, atlasTex);
-        g.uniform1i(bush.u.uAtlas, 0);
-        g.enable(g.BLEND);
-        g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
+        valleyBush();
         bands(bush);
         stat.instances = 0;
         for (let i = 0; i < drawList.length; i++) stat.instances += drawList[i].n;
@@ -1293,7 +1594,7 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
       g.viewport(0, 0, cw, ch);
       g.bindTexture(g.TEXTURE_2D, farTex);
       stat.farBakes++;
-      farWhole = whole;
+      farWhole = whole && baseWhole;
       farFor = [cw, ch, rb, fh, generation, brush ? 1 : 0];
     }
     if (rowsOnly(top, bot)) {
@@ -1306,6 +1607,28 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
       g.uniform3f(blit.u.uLight, light.light[0], light.light[1], light.light[2]);
       g.uniform3f(blit.u.uAir, light.air[0], light.air[1], light.air[2]);
       g.uniform3f(blit.u.uHaze, VALLEY_VEIL, VALLEY_AIR_M, VALLEY_AIR_MOST);
+      // the rail's words lying on the valley (the slots still coming or going included)
+      let wn = 0;
+      for (let i = 0; i < WORDS; i++) if (wordsB[i * 4 + 1] > 0) wn = i + 1;
+      g.uniform1i(blit.u.uWordsN, wn);
+      if (wn) {
+        let bx0 = 1e9;
+        let by0 = 1e9;
+        let bx1 = -1e9;
+        let by1 = -1e9;
+        for (let i = 0; i < wn; i++) {
+          if (!(wordsB[i * 4 + 1] > 0)) continue;
+          const fy = wordsB[i * 4 + 2] + 1;
+          const fx = fy * Math.max(1, wordsB[i * 4 + 3]);
+          bx0 = Math.min(bx0, wordsRect[i * 4] - fx);
+          by0 = Math.min(by0, wordsRect[i * 4 + 1] - fy);
+          bx1 = Math.max(bx1, wordsRect[i * 4 + 2] + fx);
+          by1 = Math.max(by1, wordsRect[i * 4 + 3] + fy);
+        }
+        g.uniform4f(blit.u.uWordsBox, bx0, by0, bx1, by1);
+        g.uniform4fv(blit.u.uWords, wordsRect);
+        g.uniform4fv(blit.u.uWordsB, wordsB);
+      }
       g.enable(g.BLEND);
       g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
       g.bindVertexArray(quadVao);
@@ -1385,8 +1708,6 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     const g = gl;
     if (!g) return;
     const sy = window.scrollY;
-    const mistLen = MIST_TOP * H;
-    const footLen = MIST_FOOT * H;
     const inWorld = sy + H > mistTop && sy < waterTop;
     const near = sy + H > mistTop - PRE * H && sy < waterTop + PRE * H;
     const show = near || !rangeReady;
@@ -1403,7 +1724,10 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     // the rail's deeper inks while the world, not the mist, is under its words
     const mid = sy + 0.3 * H;
     const flag = inWorld && mid > mistTop + 0.45 * mistLen && mid < waterTop - 0.45 * footLen ? 'on' : 'off';
-    if (flag !== flagged) room.dataset.world = flagged = flag;
+    if (flag !== flagged) {
+      room.dataset.world = flagged = flag;
+      wordsSoon();
+    }
     if (!show) {
       if (easing) {
         light = lightTo;
@@ -1413,9 +1737,14 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
       return;
     }
 
+    // one frame of the world to a frame of the screen: the room's loop and the world's own kick (a change of hour, a
+    // band planted) may both ask within the same one, and the second would draw the same picture again
+    const stamp = Number(document.timeline?.currentTime ?? now);
+    if (!dirty && stamp === lastStamp && sy === lastSy) return;
     const isStill = still(reducedNow);
     const wasEasing = easing;
     ease(now);
+    if (wordsStep(performance.now(), isStill)) more = true;
     if (!isStill && !Number.isFinite(pinClock) && lastNow) clock += Math.min(0.1, (now - lastNow) / 1000);
     lastNow = isStill ? 0 : now;
     const pr = Math.max(1, Math.min(2, window.devicePixelRatio || 1) * (gov.tier >= 3 ? 0.5 : gov.tier >= 2 ? 0.75 : 1));
@@ -1427,6 +1756,7 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
     lastSy = sy;
     lastGen = generation;
     lastDrawn = now;
+    lastStamp = stamp;
     dirty = false;
     cw = w;
     ch = h;
@@ -1516,6 +1846,7 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
         setTimeout(() => {
           rangeReady = true;
           dirty = true;
+          wordsSoon();
           kick();
         }, 400);
       });
@@ -1534,8 +1865,16 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
       }).observe(room, { attributes: true, attributeFilter: ['data-active'] });
       const again = () => requestAnimationFrame(() => {
         measure();
+        wordsSoon();
         kick();
       });
+      // the rail's words: read when the rail changes (its caption's text, its disclosure, a font arriving)
+      const inner = room.querySelector<HTMLElement>('.rail__inner');
+      if (inner) {
+        new MutationObserver(wordsSoon).observe(inner, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['open', 'hidden', 'class', 'data-hover'] });
+        inner.addEventListener('toggle', wordsSoon, true);
+      }
+      void document.fonts?.ready.then(wordsSoon);
       if ('ResizeObserver' in window) new ResizeObserver(again).observe(room);
       window.addEventListener('resize', again);
       window.addEventListener('load', again);
@@ -1616,8 +1955,8 @@ export function mountWorld(o: { hours: Record<string, WorldHour>; times: Record<
               sprites: Object.fromEntries(Object.entries(kinds).map(([kind, list]) => [kind, list.map((s) => `${s.id}:${s.weight.toFixed(2)}`)])),
               puffs: puffNext,
               mistTop,
-              mistEnd: mistTop + MIST_TOP * H,
-              footMistFrom: waterTop - MIST_FOOT * H,
+              mistEnd: mistTop + mistLen,
+              footMistFrom: waterTop - footLen,
               waterTop,
               shown,
               railRight,

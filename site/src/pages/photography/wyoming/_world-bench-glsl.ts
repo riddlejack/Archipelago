@@ -163,6 +163,9 @@ flat in vec3 vMean;
 flat in vec4 vS;
 flat in float vRow;
 out vec4 o;
+const float EDGE_PX = 2.2;   // a crown's edge is resolved over this much of the screen, device px
+// the integral of smoothstep(0.12, 0.7, a) over a: the cut-out's cover, thresholded, summed along a line across an edge
+float coverI(float a){ float t = clamp((a - 0.12) / 0.58, 0.0, 1.0); return 0.58 * t * t * t * (1.0 - 0.5 * t) + max(a - 0.7, 0.0); }
 void main(){
   // nothing at the foot, most in the upper third: the foot never moves
   float hgt = clamp((vP.w - vQ.y) / vP.w, 0.0, 1.1);
@@ -183,6 +186,17 @@ void main(){
   // (at four fifths of its pixels the sprite is still read from its own pixels, not the next size down)
   vec4 c = texture(uAtlas, mix(vUV.xy, vUV.zw, clamp(qq, 0.0, 1.0)), -0.45) * inside;
   float al = smoothstep(0.12, 0.7, c.a);
+  // The crown's own edge, resolved over about two device pixels. The cut-outs' edges are stepped, and the
+  // threshold above takes a frond to air inside one pixel wherever the cut-out's cover falls steeply: hard, and
+  // stair-stepped at 1:1. So where this pixel lies on an edge, its cover is the same threshold's mean over EDGE_PX of
+  // screen across the edge (from how fast the cut-out's cover changes here, per pixel: no more reads of the atlas).
+  // The same silhouette, the same threshold, the colour still this pixel's own; a slow change of cover (a soft tip)
+  // is left as it is; nothing is added where the pixel is clear of the plant, so no rim of it reaches out.
+  float slope = length(vec2(dFdx(c.a), dFdy(c.a)));
+  if (c.a > 0.004 && c.a < 0.996){
+    float hw = 0.5 * EDGE_PX * slope;
+    if (hw > 0.02) al = (coverI(c.a + hw) - coverI(c.a - hw)) / (2.0 * hw);
+  }
   // Under a crown is its own shade: from a line inside its body down to its rectangle's foot, wherever its outline
   // is solid (the edge of that either side broken, so it is never a straight side). It shows only where no nearer
   // crown stands in front: the dark between and under the crowns.

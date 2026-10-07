@@ -241,6 +241,10 @@ uniform vec4 uWind;      // downwind on the ground (X, G; unit), the gusts' spee
 uniform float uT;
 uniform vec2 uFade;      // the bushes go into the merged flat from .x to .y m
 uniform float uTint;     // and are taken this far toward its colour on the way (the plane: 0.9)
+uniform vec4 uValley;    // .z 1: these are the crowns of the valley beyond the bench, which stand whole as far as the
+                         // valley goes and thin with it at its far edge (FARFLAT_FS: the edge wanders between .x and
+                         // .y, CSS px under the horizon); 0: the plane's
+uniform vec3 uFlatFar;   // (the valley) the flat far off, under the trees
 const float MARGIN = 0.07;   // room either side of the sprite for its lean, in heights
 const float LEAN = 0.05;     // the top's lean in a full gust, in heights
 out vec2 vQ;
@@ -270,9 +274,30 @@ void main(){
   float lean = (G * flutter + sway) * LEAN * d.x * (aPos.w / aPos.z);
   float fa = Z * Z / (uCam.z * uCam.w * uScale);
   float hz = hazeK(Z);
-  vFar = mix(flatAt(p, fa) * uLight, uAir, hz);
-  vP = vec4(lean, aMisc.y, max(smoothstep(uFade.x * 0.5, uFade.y * 0.92, Z) * uTint, hz), 1.0 - smoothstep(uFade.x, uFade.y, Z));
-  vTone = aMisc.z;
+  vec3 far = flatAt(p, fa);
+  float tint = max(smoothstep(uFade.x * 0.5, uFade.y * 0.92, Z) * uTint, hz);
+  float left = 1.0 - smoothstep(uFade.x, uFade.y, Z);
+  float drift = 1.0;
+  if (uValley.z > 0.5){
+    // The valley's crowns are never thinned into a soft ground (a half-gone crown over a smooth tone reads as a blur):
+    // each stands whole, smaller the further off it is, down to a pixel or two; on the way it gives up its own
+    // contrast to the flat's colour there (uTint of it, from uFade.x to uFade.y), so the grain is finer AND fainter
+    // with distance; and at the valley's far edge it goes with the flat itself into the range's floor, by where its
+    // foot stands (the same edge, the same curve as FARFLAT_FS's).
+    float bx = aPos.x / max(Z, 0.5);
+    float en = 0.50 * vnoise(vec2(bx * 36.0 + 11.0, 3.3)) + 0.32 * vnoise(vec2(bx * 110.0, 7.1)) + 0.18 * vnoise(vec2(bx * 340.0, 1.7));
+    float edgeY = mix(uValley.x, uValley.y, en);
+    left = smoothstep(edgeY - 3.0, edgeY + 27.0, uCam.w * sc);
+    tint = uTint * smoothstep(uFade.x, uFade.y, Z);
+    far = mix(far, uFlatFar, smoothstep(350.0, 1300.0, Z));
+    // (and the valley's broad drifts, a little paler and darker over tens of metres of ground, are in the crowns'
+    // own brightness: level bands of nothing, a few per cent, as the ground under them had)
+    vec2 wd = turn(p);
+    drift = 1.0 + 0.04 * gnoise(wd / 55.0 + vec2(5.0, 9.0)) + 0.04 * gnoise(wd / 160.0 + vec2(41.0, 13.0));
+  }
+  vFar = mix(far * uLight, uAir, hz);
+  vP = vec4(lean, aMisc.y, tint, left);
+  vTone = aMisc.z * drift;
   vUV = aUV;
   vQ = q;
   gl_Position = Z < uNear.x || vP.w <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : toClip(css);
@@ -282,6 +307,8 @@ export const BUSH_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uAtlas;
 uniform vec3 uLight;
+uniform float uBias;     // the atlas is read this many sizes finer than the screen asks (0: as it asks). The valley's
+                         // kept picture is drawn once and never moves, so it can be read finer without shimmering.
 in vec2 vQ;
 flat in vec4 vUV;
 flat in vec4 vP;
@@ -293,7 +320,7 @@ void main(){
   float h = clamp((vP.y - vQ.y) / vP.y, 0.0, 1.0);
   float qx = vQ.x - vP.x * h * h;
   vec2 uv = vec2(mix(vUV.x, vUV.z, clamp(qx, 0.0, 1.0)), mix(vUV.y, vUV.w, vQ.y));
-  vec4 c = texture(uAtlas, uv) * step(0.0, qx) * step(qx, 1.0);
+  vec4 c = texture(uAtlas, uv, uBias) * step(0.0, qx) * step(qx, 1.0);
   vec3 rgb = c.rgb * vTone * uLight;
   rgb = mix(rgb, vFar * c.a, vP.z);
   o = vec4(rgb, c.a) * vP.w;
@@ -328,16 +355,18 @@ void main(){
   o = vec4(uPale * d, d);
 }`;
 
-/** The valley's flat beyond the bench's brow (the bench mode; _world.ts), as it is far off. Drawn ONCE into a
- *  picture that is kept (it never moves with the scroll), unlit and without the air: the hour's light and the air are
- *  put on when the picture is put back (BLIT_FS), so a change of hour costs nothing.
- *  - Its drifts (paler where dry grass stands through the brush, darker where the brush is thick) are noise ON THE
- *    GROUND, in metres, the same in both directions there: so on screen they are wider than deep, deeper the nearer
- *    they lie, and far off they thin to level streaks, as a flat seen from seven metres up does. Each scale goes to
- *    its mean before it is finer than the screen's pixels. Nothing has an edge: every pattern is a continuous noise at
- *    low contrast (a thresholded one reads as a print).
- *  - Its grain is the brush itself: small crowns the size a bush has on screen at each distance, lit from above,
- *    gone into an even tone by the middle distance. (In its nearest part real crowns from the atlas stand on it.) */
+/** The valley's flat beyond the bench's brow (the bench mode; _world.ts), as it is far off: the GROUND UNDER ITS
+ *  CROWNS. Drawn ONCE into a picture that is kept (it never moves with the scroll), unlit and without the air: the
+ *  hour's light and the air are put on when the picture is put back (BLIT_FS), so a change of hour costs nothing.
+ *  - What is seen of the valley is its crowns (BUSH_VS, uValley): real ones from the atlas, whole, at every distance,
+ *    each the size a bush has on screen there, down to a pixel or two under the trees. From seven metres up each row of
+ *    them hides the ground behind it, so this ground shows only between the nearest of them and, under the trees, where
+ *    the crowns and it thin together into the range's own floor.
+ *  - So it is plain: the merged sage's colour, with drifts (paler where dry grass stands through the brush, darker
+ *    where the brush is thick; noise ON THE GROUND, in metres, each scale gone to its mean before it is finer than the
+ *    screen's pixels, nothing with an edge) only in its nearest part, and beyond that an even tone going to the far
+ *    flat's, with level streaks a pixel or two deep at very low contrast. It carries no grain of its own: a soft
+ *    pattern with nothing fine on it reads as out of focus (the gate, October 7: "a blurred band"). */
 export const FARFLAT_FS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -364,50 +393,36 @@ void main(){
   float Z = uCam.z * uCam.w / dy;
   vec2 w = vec2(bx * Z, -Z);
   float fa = Z * Z / (uCam.z * uCam.w * uScale);        // ground under one device px along the view, m
-  // the drifts, five scales of them
-  float n1 = gnoise(R1 * w / 9.0 + vec2(3.1, 0.7)) * oct(9.0, fa);
-  float n2 = gnoise(R2 * w / 23.0 + vec2(17.0, 5.5)) * oct(23.0, fa);
-  float n3 = gnoise(R1 * w / 60.0 + vec2(5.0, 9.0)) * oct(60.0, fa);
+  // the drifts: in the nearest part only (gone by where the ground can be seen under thinning crowns)
+  float dk = 1.0 - smoothstep(140.0, 320.0, Z);
   float n4 = gnoise(R2 * w / 150.0 + vec2(41.0, 13.0)) * oct(150.0, fa);
   float n5 = gnoise(R1 * w / 420.0 + vec2(8.0, 60.0)) * oct(420.0, fa);
-  float g1 = gnoise(R2 * w / 14.0 + vec2(9.0, 2.0)) * oct(14.0, fa) + gnoise(R1 * w / 37.0 + vec2(1.0, 2.0)) * oct(37.0, fa) + 0.8 * gnoise(R2 * w / 95.0 + vec2(7.0, 3.0)) * oct(95.0, fa) + 0.6 * gnoise(R1 * w / 260.0) * oct(260.0, fa);
-  float b1 = gnoise(R1 * w / 17.0 + vec2(4.0, 8.0)) * oct(17.0, fa) + gnoise(R2 * w / 44.0 + vec2(6.0, 1.0)) * oct(44.0, fa) + 0.8 * gnoise(R1 * w / 120.0 + vec2(2.0, 9.0)) * oct(120.0, fa) + 0.6 * gnoise(R2 * w / 330.0) * oct(330.0, fa);
-  // (they are strongest near the brow, where the crowns on them are still seen, and nearly gone by the middle
-  // distance: a soft patch with nothing fine on it reads as out of focus, and the range's own floor, which the flat
-  // runs out into, is plain)
-  float dk = 1.0 - 0.8 * smoothstep(180.0, 520.0, Z);
-  vec3 col = uFlat[1] * (1.0 + dk * (0.035 * n1 + 0.03 * n2 + 0.03 * n3) + 0.02 * n4 + 0.02 * n5);
-  col = mix(col, uFlat[0], 0.38 * dk * smoothstep(-0.2, 1.6, g1));
-  col = mix(col, uFlat[2], 0.38 * dk * smoothstep(-0.2, 1.6, b1));
-  // and over the drifts, where the crowns are too small to see, fine level streaks a pixel or two deep (a drift alone,
-  // with nothing fine on it, reads as out of focus)
-  float st = gnoise(vec2(s.x / 26.0, s.y / 1.25) + 9.0) + 0.7 * gnoise(vec2(s.x / 9.0 + 3.0, s.y / 0.7)) + 0.6 * gnoise(vec2(s.x / 61.0 + 5.0, s.y / 2.1));
-  col *= 1.0 + 0.04 * st * smoothstep(150.0, 420.0, Z) * (1.0 - 0.6 * smoothstep(900.0, 1700.0, Z));
-  // the brush itself: crowns the size a bush has on screen there, each a little lighter above than below; two sizes
-  // of cell either side of that size, weighed by how near each is to it; none finer than two device px
-  float bushPx = uCam.z * 0.85 / Z;                       // a bush's width there, CSS px
-  float grain = 0.0, wsum = 0.0;
-  for (int i = 0; i < 5; i++){
-    float cell = 1.1 * exp2(float(i));                     // CSS px
-    float lg = log2(bushPx / cell);
-    float wgt = exp(-2.2 * lg * lg) * smoothstep(1.6, 2.4, cell * uScale);
-    if (wgt < 0.02) continue;
-    vec2 q = s / vec2(cell, cell * 0.72) + float(i) * vec2(17.3, 5.1);
-    q = vec2(q.x + 0.31 * q.y, q.y - 0.31 * q.x);
-    float n = vnoise(q) - 0.5;
-    float lit = vnoise(q + vec2(0.0, 0.45)) - 0.5 - n;
-    grain += (1.1 * n + 1.3 * lit) * wgt;
-    wsum += wgt;
+  vec3 col = uFlat[1] * (1.0 + 0.02 * n4 + 0.02 * n5);
+  if (dk > 0.0){
+    float n1 = gnoise(R1 * w / 9.0 + vec2(3.1, 0.7)) * oct(9.0, fa);
+    float n2 = gnoise(R2 * w / 23.0 + vec2(17.0, 5.5)) * oct(23.0, fa);
+    float n3 = gnoise(R1 * w / 60.0 + vec2(5.0, 9.0)) * oct(60.0, fa);
+    float g1 = gnoise(R2 * w / 14.0 + vec2(9.0, 2.0)) * oct(14.0, fa) + gnoise(R1 * w / 37.0 + vec2(1.0, 2.0)) * oct(37.0, fa) + 0.8 * gnoise(R2 * w / 95.0 + vec2(7.0, 3.0)) * oct(95.0, fa) + 0.6 * gnoise(R1 * w / 260.0) * oct(260.0, fa);
+    float b1 = gnoise(R1 * w / 17.0 + vec2(4.0, 8.0)) * oct(17.0, fa) + gnoise(R2 * w / 44.0 + vec2(6.0, 1.0)) * oct(44.0, fa) + 0.8 * gnoise(R1 * w / 120.0 + vec2(2.0, 9.0)) * oct(120.0, fa) + 0.6 * gnoise(R2 * w / 330.0) * oct(330.0, fa);
+    col *= 1.0 + dk * (0.035 * n1 + 0.03 * n2 + 0.03 * n3);
+    col = mix(col, uFlat[0], 0.38 * dk * smoothstep(-0.2, 1.6, g1));
+    col = mix(col, uFlat[2], 0.38 * dk * smoothstep(-0.2, 1.6, b1));
   }
-  grain = wsum > 0.0 ? grain / max(wsum, 0.5) : 0.0;
-  col *= 1.0 + 0.26 * grain * (1.0 - smoothstep(320.0, 1000.0, Z));
+  // fine level streaks a device pixel or two deep, where the ground is far (very low contrast: the crowns are the grain)
+  float st = gnoise(vec2(s.x / 26.0, s.y * uScale / 2.5) + 9.0) + 0.7 * gnoise(vec2(s.x / 9.0 + 3.0, s.y * uScale / 1.4)) + 0.6 * gnoise(vec2(s.x / 61.0 + 5.0, s.y * uScale / 4.2));
+  col *= 1.0 + 0.025 * st * smoothstep(150.0, 420.0, Z);
   // toward the trees: the far flat
-  col = mix(col, uFlatFar * (1.0 + 0.02 * n4 + 0.02 * n5 + 0.02 * st), smoothstep(350.0, 1300.0, Z));
+  col = mix(col, uFlatFar * (1.0 + 0.02 * n4 + 0.02 * n5 + 0.015 * st), smoothstep(350.0, 1300.0, Z));
   o = vec4(col * a, a);
 }`;
 
 /** The kept picture of the valley put back row for row, in the hour's light and behind the air of its distance (a
- *  veil from the brow on, deepening toward the trees: the valley is far, paler and bluer than the bench). */
+ *  veil from the brow on, deepening toward the trees: the valley is far, paler and bluer than the bench).
+ *  Where the rail's words lie on it (uWords: _world.ts, the rail's words) the air on the flat is thicker, only as far
+ *  as their ink needs: what is darker than the least luminance that ink reads on goes into the hour's air until it
+ *  stands just above it, still in its own order (as the range does under them, lab/_wyoming-range-glsl.ts FINE_FS);
+ *  the feather runs further sideways than up and down, so it lies level, as air on a flat does. */
+export const WORDS = 6;
 export const BLIT_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uTex;
@@ -418,11 +433,42 @@ uniform vec4 uCam;       // cx, horizon y, focal length (CSS px); the eye's heig
 uniform vec3 uLight;
 uniform vec3 uAir;
 uniform vec3 uHaze;      // the veil at the brow (0..1); the air's length (m); the most air there is, at the trees
+uniform int uWordsN;
+uniform vec4 uWords[${WORDS}];   // the rail's words on the valley: x0, y0, x1, y1 (CSS px from the window's top left)
+uniform vec4 uWordsB[${WORDS}];  // the least luminance their ink reads on; how far it is come (0..1); the feather (CSS px); how many times further it runs sideways
+uniform vec4 uWordsBox;  // every rectangle with its feather lies inside this (CSS px): nothing is asked outside it
 out vec4 o;
+vec3 toLin(vec3 c){ return mix(c / 12.92, pow((max(c, 0.0) + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+vec3 toDisp(vec3 c){ return mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 void main(){
   vec4 c = texelFetch(uTex, ivec2(gl_FragCoord.xy - uOrigin), 0);
-  float dy = max((uRes.y - gl_FragCoord.y) / uScale - uCam.y, 0.5);
+  vec2 s = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale;
+  float dy = max(s.y - uCam.y, 0.5);
   float Z = uCam.z * uCam.w / dy;
   float hz = min(1.0 - (1.0 - uHaze.x) * exp(-Z / uHaze.y), uHaze.z);
-  o = vec4(mix(c.rgb * uLight, uAir * c.a, hz), c.a);
+  vec3 rgb = mix(c.rgb * uLight, uAir * c.a, hz);
+  if (uWordsN > 0 && c.a > 0.004 && s.x > uWordsBox.x && s.x < uWordsBox.z && s.y > uWordsBox.y && s.y < uWordsBox.w){
+    const vec3 W = vec3(0.2126, 0.7152, 0.0722);
+    const float KEEP = 0.08;
+    vec3 l = toLin(rgb / c.a);
+    float L = dot(l, W);
+    // (where rectangles meet, the most that any of them asks)
+    float want = L;
+    for (int i = 0; i < ${WORDS}; i++){
+      if (i >= uWordsN) break;
+      vec4 r = uWords[i], b = uWordsB[i];
+      if (b.y <= 0.0 || L >= b.x / (1.0 - KEEP)) continue;
+      vec2 d = max(max(r.xy - s, s - r.zw), 0.0);
+      d.x /= max(b.w, 1.0);
+      float t = clamp(1.0 - length(d) / max(b.z, 1.0), 0.0, 1.0);
+      want = max(want, L + t * t * (3.0 - 2.0 * t) * b.y * (b.x + KEEP * L - L));
+    }
+    if (want > L + 0.0005){
+      vec3 air = toLin(uAir);
+      vec3 a = mix(l, air, clamp((want - L) / max(dot(air, W) - L, 0.001), 0.0, 1.0));
+      a *= want / max(dot(a, W), 0.004);
+      rgb = toDisp(a) * c.a;
+    }
+  }
+  o = vec4(rgb, c.a);
 }`;

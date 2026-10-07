@@ -68,7 +68,11 @@
 // a frame is the sky, the high cloud (two lookups of forms baked once), the middle deck (marched at a quarter of
 // the resolution, its edges given back the screen's pixels) and that band. No grain is added: only a dither of one
 // level. What is the record and what is drawing is in _wyoming-range-glsl.ts and in DRAWN. It is for a held ground
-// behind a page: the stretch, the pulls and the calm rectangles are the first path's and are not drawn in it; the
+// behind a page: the stretch and the pulls are the first path's and are not drawn in it, and of the calm rectangles
+// only their haze is (words on the range: `haze`, `wear`, `feather`, `hazeFeather`, `spread`, `ragged`; a dark ink
+// only): the range's faces and the trees under the words go into the air as far as that ink needs, in the frame's
+// own pass, so a rectangle may move or come and go without a bake. A change of instant is baked a slice a frame
+// behind the scene as it stands and then crosses in (`want`), so no frame carries a whole bake. The
 // layout (layout(), PEAKS, groundTopAt) is the first path's, to the pixel. opts.floor: the plain floor from the
 // valley floor's far edge (0.16 degree under the horizon) down, on which the trees stand: by default the sage
 // flat's far colour (display rgb 128, 132, 104, in full daylight; lit by the hour's land light and in a little
@@ -178,7 +182,8 @@ export interface RangeOptions {
   fps?: number;
   /** the range as a room's fixed host: drawn at the screen's own pixels from the fine record, the range and the tree
    *  line baked once per instant and only the sky and the cloud drawn each frame (see the header). Off by default:
-   *  the first path, unchanged. The stretch, the pulls and the calm rectangles are not drawn in it. */
+   *  the first path, unchanged. The stretch and the pulls are not drawn in it; of a calm rectangle only its haze
+   *  under a dark ink is. */
   fine?: boolean;
   /** fine only: the range's own floor below the trees' feet. true (the default): a plain soft floor in the sage
    *  flat's far colour (display rgb 128, 132, 104), lit by the hour and in a little air; a colour (display RGB,
@@ -829,6 +834,9 @@ const FINE_MAX_PIXELS = 10.4e6;
 const KEY_MS = 500;
 /** the instant after those is baked ahead of its time in this many upright slices, one a frame, so no frame carries a whole bake */
 const KEY_SLICES = 5;
+/** a new instant set on a held ground (setInstant) is baked in this many upright slices, one a frame, while the scene
+ *  before it stays on screen as it is; when the last is in, the two cross as before */
+const SWITCH_SLICES = 6;
 /** the fine cloud's forms: a square tile this many texels a side */
 const FORMS_N = 2048;
 /** the fine path's middle deck is marched at one pixel to this many of the canvas's */
@@ -1254,6 +1262,18 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   let pending: { ms: number; sig: string; next: number } | null = null;
   const keyAux = newKey();
   let fineRole: 'main' | 'aux' = 'main';
+  // A change of instant on a held ground (setInstant; the gate, October 7: a whole bake of the scene crossed out of
+  // and another of the scene crossed into, in one frame, was a frame of about 42 ms). Now: the new instant is baked
+  // into key2 a slice a frame (`want`) while the scene goes on as it stands, its own keys held as they are; when the
+  // last slice is in, and no crossing is under way, the scene as it stands becomes the one crossed out of, drawn from
+  // its own two keys exactly as it last was (oldA, oldB, oldMix: nothing is baked for it), and the new instant's key
+  // becomes key0. So no frame bakes more than one slice.
+  let want: { ms: number; next: number; sig: string } | null = null;
+  let oldA = newKey();
+  let oldB = newKey();
+  let oldPair = false;
+  let oldMix = 0;
+  let oldOn = false;
   /** how fast the scene's clock runs in the frame being drawn, scene ms per ms (0: held) */
   let fineRate = 0;
   let progGround: WebGLProgram | null = null;
@@ -1399,7 +1419,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   }
 
   /** the range, the floor's far edge and the trees at one instant, into a key's band */
-  function bakeKey(key: Key, ms: number, sig: string, v: RangeLayout, eye: { yaw: number; hfov: number; top: number }, slice = -1): void {
+  function bakeKey(key: Key, ms: number, sig: string, v: RangeLayout, eye: { yaw: number; hfov: number; top: number }, slice = -1, of = KEY_SLICES): void {
     const g = gl!;
     const w = canvas.width;
     const h = band[1];
@@ -1427,28 +1447,27 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     g.uniform4f(ug('uTreesA'), (w * treeAtlas.h) / treeAtlas.w, 15 * (canvas.height / 1200), 1, 0.8);
     if (slice >= 0) {
       // one upright slice of the band (a key baked ahead of its time is not used until its last slice is in)
-      const x0 = Math.floor((w * slice) / KEY_SLICES);
-      const x1 = Math.floor((w * (slice + 1)) / KEY_SLICES);
+      const x0 = Math.floor((w * slice) / of);
+      const x1 = Math.floor((w * (slice + 1)) / of);
       g.enable(g.SCISSOR_TEST);
       g.scissor(x0, 0, x1 - x0, h);
       g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
       g.disable(g.SCISSOR_TEST);
     } else g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
     g.bindFramebuffer(g.FRAMEBUFFER, null);
-    if (slice < 0 || slice === KEY_SLICES - 1) {
+    if (slice < 0 || slice === of - 1) {
       key.ms = ms;
       key.sig = sig;
       fineBakes++;
-    }
+    } else key.sig = '';
     bakedThisDraw = true;
   }
 
-  function drawFine(shot: Shot, look: Look, fade: number): void {
-    const g = gl!;
+  /** The band of the canvas the range, the floor's edge and the trees stand in (from above the highest summit and
+   *  the tallest tree to under the trees' feet), and what a key is baked for: the view and the size. Sets `band`. */
+  function fineGeom(): { v: RangeLayout; ppd: number; hy: number; sig: string; eye: { yaw: number; hfov: number; top: number } } {
     const v = view();
     const k = canvas.width / cssW;
-    // the band of the canvas the range, the floor's edge and the trees stand in: from above the highest summit
-    // (and the tallest tree) to under the trees' feet
     const ppd = v.pxPerDegY * k;
     const hy = v.horizonY * k;
     const landTop = hy - LAND_TOP_DEG * ppd;
@@ -1457,22 +1476,39 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     const bot = Math.min(canvas.height, Math.max(top + 2, Math.ceil(landTop + 15 * (canvas.height / 1200) + 0.12 * ppd + 4)));
     band = [top, bot - top];
     const sig = [canvas.width, canvas.height, top, bot, v.yaw, v.hfov, v.horizonY, v.pxPerDegY].join('|');
-    const eye = { yaw: v.yaw, hfov: v.hfov, top: v.horizonY / v.pxPerDegY };
+    return { v, ppd, hy, sig, eye: { yaw: v.yaw, hfov: v.hfov, top: v.horizonY / v.pxPerDegY } };
+  }
+
+  function drawFine(shot: Shot, look: Look, fade: number): void {
+    const g = gl!;
+    const { v, ppd, hy, sig, eye } = fineGeom();
     let a: Key;
     let b: Key;
     let mix = 0;
     if (fineRole === 'aux') {
-      if (keyAux.sig !== sig || Math.abs(keyAux.ms - shot.ms) > 1) bakeKey(keyAux, shot.ms, sig, v, eye);
-      a = b = keyAux;
+      if (oldOn && oldA.sig === sig) {
+        // the scene a new instant crosses out of: its own keys, as it last stood
+        a = oldA;
+        b = oldPair && oldB.sig === sig ? oldB : oldA;
+        mix = b === oldB ? oldMix : 0;
+      } else {
+        if (keyAux.sig !== sig || Math.abs(keyAux.ms - shot.ms) > 1) bakeKey(keyAux, shot.ms, sig, v, eye);
+        a = b = keyAux;
+      }
     } else {
       // how far apart the two instants are: what the clock runs in KEY_MS (0: the scene is held, one instant does)
       const step = fineRate * KEY_MS;
       const ok1 = key1.sig === sig;
-      if (key0.sig !== sig || shot.ms < key0.ms - 1 || (ok1 ? shot.ms > key1.ms + Math.max(step, 1000) * 1.5 : Math.abs(shot.ms - key0.ms) > Math.max(1000, step * 1.5))) {
+      if (key0.sig !== sig || (!want && (shot.ms < key0.ms - 1 || (ok1 ? shot.ms > key1.ms + Math.max(step, 1000) * 1.5 : Math.abs(shot.ms - key0.ms) > Math.max(1000, step * 1.5))))) {
         // a new instant (or a new view, or a new size): one whole bake now; the instant after it comes in slices
         bakeKey(key0, shot.ms, sig, v, eye);
         key1.sig = '';
         pending = null;
+      } else if (want) {
+        // a new instant is on its way (see `want`): its next slice, and nothing else is baked this frame; the scene
+        // on screen keeps the keys it has
+        pending = null;
+        if (want.sig === sig && want.next < SWITCH_SLICES) bakeKey(key2, want.ms, sig, v, eye, want.next++, SWITCH_SLICES);
       } else if (step > 0) {
         if (pending && pending.sig !== sig) pending = null;
         if (ok1 && shot.ms >= key1.ms) {
@@ -1549,6 +1585,29 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     g.activeTexture(g.TEXTURE9);
     g.bindTexture(g.TEXTURE_2D, b.tex);
     g.uniform1f(uf('uMix'), mix);
+    // words on the scene: the calm rectangles that ask for haze (step() has them, in canvas px), and the box they
+    // and their feathers lie in
+    g.uniform1i(uf('uCalmN'), calmN);
+    if (calmN > 0) {
+      let x0 = 1e9;
+      let y0 = 1e9;
+      let x1 = -1e9;
+      let y1 = -1e9;
+      for (let i = 0; i < calmN; i++) {
+        if (!(calmB[i * 4 + 1] > 0 && calmC[i * 4] > 0)) continue;
+        const fy = Math.min(calmB[i * 4], calmD[i * 4 + 2]) + 2;
+        const fx = fy * Math.max(1, calmC[i * 4 + 1]);
+        x0 = Math.min(x0, calmData[i * 4] - fx);
+        y0 = Math.min(y0, calmData[i * 4 + 1] - fy);
+        x1 = Math.max(x1, calmData[i * 4 + 2] + fx);
+        y1 = Math.max(y1, calmData[i * 4 + 3] + fy);
+      }
+      g.uniform4f(uf('uCalmBox'), x0, y0, x1, y1);
+      g.uniform4fv(uf('uCalm'), calmData);
+      g.uniform4fv(uf('uCalmB'), calmB);
+      g.uniform4fv(uf('uCalmC'), calmC);
+      g.uniform4fv(uf('uCalmD'), calmD);
+    }
     if (fade < 1) {
       g.enable(g.BLEND);
       g.blendColor(0, 0, 0, fade);
@@ -1826,6 +1885,40 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     lastNow = now;
     const still = isStill();
 
+    // (the fine path) a new instant on its way (see `want`)
+    if (fine && want) {
+      const geo = fineGeom();
+      if (still || lapse !== null || run || !last || key0.sig !== geo.sig) {
+        // nothing on screen worth keeping (a still scene, a new size or view): the new instant at once, whole
+        instant = want.ms;
+        want = null;
+        dirty = true;
+      } else {
+        if (want.sig !== geo.sig) want = { ms: want.ms, next: 0, sig: geo.sig };
+        if (want.next >= SWITCH_SLICES && !from && key2.sig === geo.sig) {
+          // its last slice is in: the scene as it stands is crossed out of, from its own keys; the new one's key is key0
+          const s0 = oldA;
+          const s1 = oldB;
+          oldPair = key1.sig === geo.sig;
+          oldMix = oldPair ? fineMix : 0;
+          oldA = key0;
+          oldB = key1;
+          key0 = key2;
+          key1 = s0;
+          key2 = s1;
+          key1.sig = '';
+          key2.sig = '';
+          pending = null;
+          oldOn = true;
+          from = last;
+          fadeStart = now;
+          instant = want.ms;
+          want = null;
+          dirty = true;
+        }
+      }
+    }
+
     // the scene as it is now: a replay on its clock, or an instant held
     let a: Shot;
     let b: { shot: Shot; k: number } | null = null;
@@ -1901,9 +1994,10 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
         return true;
       }
       from = null;
+      oldOn = false;
       dirty = true;
     }
-    if (!playing && !moving && !dirty) return false;
+    if (!playing && !moving && !dirty && !want) return false;
     draw(a, look, 1);
     if (b) {
       const first = lookAt(b.shot.ms, eye, opts.air);
@@ -1914,7 +2008,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     } else announce(look);
     last = b && b.k > 0.5 ? b.shot : a;
     dirty = false;
-    return playing || moving;
+    return playing || moving || !!want;
   }
 
   function tick(now: number): void {
@@ -1938,6 +2032,8 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
   }
   /** begin a switch from whatever was last drawn */
   function switchFrom(): void {
+    want = null;
+    oldOn = false;
     if (last && shown && !isStill()) {
       // a switch during a switch: go on from the newer of the two
       from = last;
@@ -2167,10 +2263,19 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
       if (Number.isFinite(pinT)) return;
       const ms = typeof when === 'string' ? localMs(when) : +when;
       if (!Number.isFinite(ms)) return;
-      if (lapse === null && !run && Math.abs(ms - (opts.drift ? setMs : instant)) <= 1000) return;
+      if (want && Math.abs(ms - want.ms) <= 1000) return;
+      if (lapse === null && !run && !want && Math.abs(ms - (opts.drift ? setMs : instant)) <= 1000) return;
       setMs = ms;
       // (a run under way to this very instant goes on)
       if (lapse === null && run && Math.abs(ms - run.to) <= 1000) return;
+      // (the fine path, a held instant on screen: the new one is baked a slice a frame behind the scene as it
+      // stands, then crosses in; see `want`. The first instant, a still scene and a replay go the old way.)
+      if (fine && lapse === null && !run && last && shown && !isStill() && key0.sig) {
+        want = { ms, next: 0, sig: '' };
+        dirty = true;
+        kick();
+        return;
+      }
       switchFrom();
       syncStill();
       lapse = null;
@@ -2193,6 +2298,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
         if (left <= dur) return;
       }
       lapse = null;
+      want = null;
       run = { from: instant, to: ms, start: performance.now(), ms: dur };
       dirty = true;
       lastNow = 0;

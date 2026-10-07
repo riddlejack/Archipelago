@@ -1308,6 +1308,16 @@ uniform vec2 uWindDir;
 uniform vec3 uCloudLit;
 uniform vec3 uCloudDark;
 uniform vec3 uCloudRim;
+// Words lying on the scene (the calm rectangles a page gives with haze; of the first path's calm only this is drawn
+// here): under them the range's faces, the floor's edge and the trees go into the air in front of them, only as far
+// as a dark ink needs and no further, each rectangle feathered and its edge broken by a slow field fixed in the scene.
+// What is already light enough is not touched; the sky never is.
+uniform int uCalmN;       // rectangles in use
+uniform vec4 uCalm[12];   // x0, y0, x1, y1 (px from the top left)
+uniform vec4 uCalmB[12];  // feather (px), strength, -, -
+uniform vec4 uCalmC[12];  // haze (0 none .. 1), how many times further the feather runs sideways, how broken its edge is, -
+uniform vec4 uCalmD[12];  // the least luminance its dark ink reads on, -, the haze's own feather (px), -
+uniform vec4 uCalmBox;    // every rectangle with its feather lies inside this (px from the top left): nothing is asked outside it
 
 // where a ray meets a shell h km above the eye (km east, north of the eye)
 vec2 shell(vec3 v, float h){
@@ -1315,6 +1325,17 @@ vec2 shell(vec3 v, float h){
   float dist = sqrt(rs * rs + 2.0 * 6371.0 * h + h * h) - rs;
   return dist * v.xy;
 }
+// (as the first path's) how calm a point is asked to be by a rectangle: 1 inside, easing to 0 over its feather
+float rectK(vec4 r, float feather, float fx, float wob, vec2 p){
+  vec2 d = max(max(r.xy - p, p - r.zw), 0.0);
+  d.x /= max(fx, 1.0);
+  float t = clamp(1.0 - length(d) / max(feather, 1.0), 0.0, 1.0);
+  t = clamp(t + wob * 2.6 * t * (1.0 - t), 0.0, 1.0);
+  return t * t * (3.0 - 2.0 * t);
+}
+// the screen's own coding (sRGB), for a luminance that means what a contrast ratio means
+vec3 toLin(vec3 c){ return mix(c / 12.92, pow((max(c, 0.0) + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+vec3 toDisp(vec3 c){ return mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 
 void main(){
   vec2 px = gl_FragCoord.xy;
@@ -1341,6 +1362,40 @@ void main(){
   vec2 qM = vec2(dot(pM, across), dot(pM, uWindDir) - uWind.y);
   vec2 hx = dFdx(qH), hy = dFdy(qH), mx = dFdx(qM), my = dFdy(qM);
 
+  // Words on the scene. Under each rectangle what is darker than the least luminance its ink reads on goes into the
+  // mist (the sky's own colour at this height, with the sun's wide glow in it) until it stands just above that floor,
+  // the darkest of it at the floor itself, still in its own order (the first path's held(), a dark ink's half, on the
+  // band's own colour); feathered outside the rectangle. Where rectangles meet, the most that any of them asks.
+  if (uCalmN > 0 && g.a > 0.004 && px.x > uCalmBox.x && px.x < uCalmBox.z && yTop > uCalmBox.y && yTop < uCalmBox.w){
+    const vec3 W = vec3(0.2126, 0.7152, 0.0722);
+    const float KEEP = 0.08;
+    vec2 pTop = vec2(px.x, yTop);
+    float sc = uRes.y / 1200.0;
+    float mn = textureLod(uNoise, pTop / (vec2(1500.0, 620.0) * sc) + vec2(0.23, 0.71), 0.0).r
+             + 0.5 * (textureLod(uNoise, pTop / (vec2(520.0, 230.0) * sc) + vec2(0.61, 0.17), 0.0).g - 0.5)
+             + 0.4 * (textureLod(uNoise, pTop / (vec2(210.0, 74.0) * sc) + vec2(0.37, 0.53), 0.0).b - 0.5);
+    vec3 c = toLin(g.rgb / g.a);
+    float L = dot(c, W);
+    float want = L;
+    for (int i = 0; i < 12; i++){
+      if (i >= uCalmN) break;
+      vec4 b = uCalmB[i];
+      vec4 cc = uCalmC[i];
+      float floorL = uCalmD[i].x;
+      if (b.y > 0.0 && cc.x > 0.0 && L < floorL / (1.0 - KEEP)){
+        float kh = rectK(uCalm[i], min(b.x, uCalmD[i].z), cc.y, cc.z * (mn - 0.5), pTop) * b.y * cc.x;
+        want = max(want, L + kh * (floorL + KEEP * L - L));
+      }
+    }
+    if (want > L + 0.0005){
+      float gw;
+      vec3 mist = skyBase(bearing, e, v, gw);
+      mist = toLin(tone(mist + uGlowCol * gw * 0.5));
+      vec3 a = mix(c, mist, clamp((want - L) / max(dot(mist, W) - L, 0.001), 0.0, 1.0));
+      a *= want / max(dot(a, W), 0.004);
+      g.rgb = toDisp(a) * g.a;
+    }
+  }
   vec3 col = g.rgb;
   float alpha = 1.0;
   if (g.a < 0.999){
