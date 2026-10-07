@@ -480,7 +480,9 @@ export function candleGround(ctx: LightContext): LightHandle {
       const fp = ctx.photos('florence');
       const f0 = fp.length ? Math.min(...fp.map((p) => p.top)) : NaN;
       const f1 = bottom('florence-street');
-      if (Number.isFinite(f0) && Number.isFinite(f1)) out.push({ mode: 3, from: f0 - 0.12 * vh, full: f0 + 0.1 * vh, end: f1 - 0.4 * vh, to: f1 + 0.1 * vh });
+      // (its foot: the room's inks turn for Elsewhere when the gap's top is 0.37 of a window below the window's top,
+      // measured October 7, 2026; the light leaves the marble there, _candles-ground-glsl.ts AIR_FS)
+      if (Number.isFinite(f0) && Number.isFinite(f1)) out.push({ mode: 3, from: f0 - 0.12 * vh, full: f0 + 0.1 * vh, end: f1 + 0.05 * vh, to: f1 + 0.25 * vh, dusk: f1 - 0.37 * vh });
       // Elsewhere: the Sagrada Família's floor under the Barcelona rows (the second and third), fading out before the ending
       const el = ctx.section('elsewhere');
       const rows = el ? [...el.querySelectorAll<HTMLElement>(':scope > .row')] : [];
@@ -493,6 +495,7 @@ export function candleGround(ctx: LightContext): LightHandle {
     };
     readOverlays();
     const g = mountCandleGround({
+      room: ctx.room,
       scroll,
       photos: () => [...ctx.room.querySelectorAll<HTMLElement>('section.visit:is(#opener, #holy-sepulchre, #western-wall, #old-city, #palm-sunday, #st-peters-dome, #florence, #florence-street, #elsewhere) figure[data-photo] .photo__frame')],
       floats,

@@ -69,6 +69,7 @@ const DEEP: [number, number, number] = [0.85, 0.55, 0.36]; // a dim light's tint
 const SMOKE_C: [number, number, number] = [0.5, 0.42, 0.36];
 
 export interface GroundOptions {
+  room: HTMLElement; // the room's root (its data-ink says which inks the rail has)
   scroll: HTMLElement; // the room's column (.scroll): the canvas is its first child, under every section
   photos: () => HTMLElement[]; // the photographs' frames in the stretch
   floats: FloatHandle | null;
@@ -88,6 +89,8 @@ export interface GroundOptions {
 }
 export interface Overlay {
   mode: 1 | 2 | 3 | 4; // 1 the Wall's plaza air, 2 St Peter's Square's colonnade shadows, 3 Florence's marble in the sun, 4 the Sagrada Família's floor
+  /** mode 3: the document y where the room's inks turn for Elsewhere (the light leaves the marble there) */
+  dusk?: number;
   from: number;
   full: number;
   end: number;
@@ -428,6 +431,10 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
   const uLedge = new Float32Array(MAX_LEDGES * 4);
   let copingSaid = NaN;
   let flock = { start: -1, y: 0, dir: 1 };
+  // Florence's foot (see AIR_FS): where the room's inks turn for Elsewhere, and how far the light has gone
+  let duskAt = 1e9;
+  let duskK = 0;
+  let duskLast = 0;
   let flockNext = query.get('flock') === 'now' ? 0 : 6; // ?flock=now: a pass of the pigeons as soon as Florence is in view
   const uP = new Float32Array(MAX_PHOTOS * 4);
   const uPk = new Float32Array(MAX_PHOTOS);
@@ -609,10 +616,21 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       flock = { start: t, y: bandTop + BH * (0.3 + 0.4 * Math.random()), dir: Math.random() < 0.5 ? 1 : -1 };
       flockNext = t + (query.get('flock') === 'now' ? 4 : 17 + 14 * Math.random());
     }
+    const f3 = ovs.find((v) => v.mode === 3);
+    if (f3 && f3.dusk !== undefined) {
+      duskAt = f3.dusk;
+      const want = o.room.dataset.ink === 'night' && sy > duskAt - vh ? 1 : 0;
+      const dt = duskLast ? Math.min(0.1, (now - duskLast) / 1000) : 0;
+      duskK = isStill ? want : want > duskK ? Math.min(1, duskK + dt / 0.45) : Math.max(0, duskK - dt / 0.45);
+      if (duskK !== want) request();
+    }
+    duskLast = now;
     const marble = o.florenceHost?.() ?? null;
     const here = ovs.filter((v) => !(v.mode === 3 && marble));
+    // Florence's dusk drawn again here, under the marble, for where the marble fades itself out into the gap
+    const underMarble = marble && f3 && f3.dusk !== undefined ? [{ ...f3, from: f3.dusk - 900, full: f3.dusk - 880, end: f3.to + 0.6 * vh, to: f3.to + 0.6 * vh }] : [];
     const there = marble ? ovs.filter((v) => v.mode === 3) : [];
-    const air = (g: WebGL2RenderingContext, P: ReturnType<typeof program>, list: Overlay[], cw: number, ch: number) => {
+    const air = (g: WebGL2RenderingContext, P: ReturnType<typeof program>, list: Overlay[], cw: number, ch: number, duskOnly = false) => {
       g.useProgram(P.p);
       g.uniform2f(P.u.uSize, W, BH);
       g.uniform2f(P.u.uBand, bandTop, t);
@@ -625,6 +643,7 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       const tw = towerShadow(t, W);
       g.uniform4f(P.u.uTower, tw.left, tw.width, tw.strength, 0);
       g.uniform4f(P.u.uFlock, flock.start, flock.y, flock.dir, flock.start > 0 ? 1 : 0);
+      g.uniform4f(P.u.uDusk, duskAt, duskK, duskOnly ? 1 : 0, 0);
       // the Sagrada Família's light, drifting a little with the sun and breathing in the veil of cloud
       g.uniform4f(P.u.uGlass, 34 * Math.sin(t / 61), 46 * Math.sin(t / 87 + 1), 0.6 * (0.85 + 0.15 * Math.sin(t * 0.21) * Math.sin(t * 0.13)), 0.38);
       g.enable(g.SCISSOR_TEST);
@@ -646,6 +665,13 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       gl!.useProgram(airP.p);
       gl!.uniform1i(airP.u.uDetail, 0);
       air(gl!, airP, here, canvas.width, canvas.height);
+    }
+    if (underMarble.length) {
+      gl!.useProgram(airP.p);
+      gl!.enable(gl!.BLEND);
+      gl!.blendFunc(gl!.ONE, gl!.ONE_MINUS_SRC_ALPHA);
+      air(gl!, airP, underMarble, canvas.width, canvas.height, true);
+      gl!.disable(gl!.BLEND);
     }
     const sd = there.length && marble ? sideOn(marble) : null;
     if (sd) {

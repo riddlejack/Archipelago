@@ -433,6 +433,7 @@ uniform int uNP;
 uniform float uGain;
 uniform vec4 uTower;    // mode 3: the bell tower's shadow: its left edge (window x), its width, its strength
 uniform vec4 uFlock;    // mode 3: a pass of pigeons: its start (s), the document y it crosses at, direction (±1), on
+uniform vec4 uDusk;     // mode 3: the light leaving the marble at Florence's foot: where (document y), how far gone (0..1, on the clock)
 uniform vec4 uGlass;    // mode 4: the sun's drift (px across, px along), the direct light's strength, the sky's
 uniform sampler2D uDetail; // the stone's surface (shared with the Jerusalem wall)
 float sdBox(vec2 p, vec2 b) {
@@ -625,6 +626,28 @@ void main() {
   }
   take *= k;
   add *= k;
+  // Florence's foot: the sun's light leaving the marble into the gap's dark. A dusk laid on the page that deepens
+  // toward the foot (kept light enough for the rail's dark ink), and, once the room's inks have turned for Elsewhere,
+  // the rest of the light going on the clock, to a dark the light ink reads on. Not quietened beside the photographs:
+  // the rail's words stand on it.
+  if (uMode == 3) {
+    // (before the inks turn, the marble may lose only about a fifth of its light, tower shadow included, or the
+    // rail's dark words go under; so the passage's depth comes after, on the clock)
+    float zone = smoothstep(uDusk.x - 900.0, uDusk.x + 36.0, docY);
+    float pre = 0.2 * zone;
+    take = mix(take, min(take, 0.04), zone);
+    float full = 0.93 * smoothstep(uDusk.x - 520.0, uDusk.x + 20.0, docY) * uDusk.y;
+    float dk = max(pre, full);
+    add *= 1.0 - dk;
+    take = 1.0 - (1.0 - take) * (1.0 - dk);
+    add += vec3(0.012, 0.008, 0.005) * dk;
+    if (uDusk.z > 0.0) {
+      // drawn again under the marble, where it fades itself out into the gap: the dusk alone
+      float kk = smoothstep(uRange.x, uRange.y, docY);
+      o = vec4(vec3(0.0), clamp(dk * kk, 0.0, 1.0));
+      return;
+    }
+  }
   add += (hash12(gl_FragCoord.xy + fract(t) * 91.0) - 0.5) / 255.0 * k;
   o = vec4(max(add, 0.0), clamp(take, 0.0, 1.0));
 }`;
