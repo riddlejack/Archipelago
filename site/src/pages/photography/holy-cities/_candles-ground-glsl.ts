@@ -417,6 +417,10 @@ precision highp float;
 in vec2 vUv;
 out vec4 o;
 ${NOISE}
+vec3 toSrgbA(vec3 c) {
+  c = 1.0 - exp(-c * 1.6);
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
 uniform vec2 uSize;
 uniform vec2 uBand;     // the band's top (document px), the time (s)
 uniform float uPx;
@@ -427,9 +431,25 @@ uniform vec4 uCols;     // mode 2: the first column's base (x, document y), the 
 uniform vec4 uP[${MAX_PHOTOS}];
 uniform int uNP;
 uniform float uGain;
+uniform vec4 uTower;    // mode 3: the bell tower's shadow: its left edge (window x), its width, its strength
+uniform vec4 uFlock;    // mode 3: a pass of pigeons: its start (s), the document y it crosses at, direction (±1), on
+uniform vec4 uGlass;    // mode 4: the sun's drift (px across, px along), the direct light's strength, the sky's
+uniform sampler2D uDetail; // the stone's surface (shared with the Jerusalem wall)
 float sdBox(vec2 p, vec2 b) {
   vec2 d = abs(p) - b;
   return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+// the Sagrada Família's glass, its colours sampled from Jack's IMG_1223 and IMG_1191 (_colour-data.ts): warm from a
+// window's foot (red) to its head (yellow-green); cool, the Nativity side's blues and greens
+vec3 warmAt(float u) {
+  vec3 c0 = vec3(211.0, 55.0, 18.0), c1 = vec3(251.0, 110.0, 20.0), c2 = vec3(250.0, 142.0, 22.0), c3 = vec3(247.0, 189.0, 35.0), c4 = vec3(192.0, 212.0, 81.0);
+  vec3 c = u < 0.25 ? mix(c0, c1, u / 0.25) : u < 0.5 ? mix(c1, c2, (u - 0.25) / 0.25) : u < 0.75 ? mix(c2, c3, (u - 0.5) / 0.25) : mix(c3, c4, (u - 0.75) / 0.25);
+  return c / 255.0;
+}
+vec3 coolAt(float u) {
+  vec3 c0 = vec3(64.0, 83.0, 169.0), c1 = vec3(66.0, 129.0, 193.0), c2 = vec3(51.0, 178.0, 195.0), c3 = vec3(25.0, 226.0, 181.0);
+  vec3 c = u < 0.33 ? mix(c0, c1, u / 0.33) : u < 0.66 ? mix(c1, c2, (u - 0.33) / 0.33) : mix(c2, c3, (u - 0.66) / 0.34);
+  return c / 255.0;
 }
 // one layer of motes: cells of size c drifting with v; a mote in some cells, glinting
 float motes(vec2 q, float t, float c, vec2 v, float r, float seed) {
@@ -461,7 +481,7 @@ void main() {
     if (j >= uNP) break;
     occ *= 1.0 - 0.6 * exp(-max(sdBox(p - uP[j].xy, uP[j].zw), 0.0) / 60.0);
   }
-  k *= mix(0.55, 1.0, uGain) * occ;
+  if (uMode != 4) k *= mix(0.55, 1.0, uGain) * occ;
   vec3 add = vec3(0.0);
   float take = 0.0;
   if (uMode == 1) {
@@ -480,6 +500,99 @@ void main() {
     add += vec3(1.0, 0.95, 0.84) * 0.9 * m * (1.0 - 0.6 * shade);
     // a mote against the pale stone shows by its shadow side too: a faint dark fleck under the glint
     take += 0.12 * motes(q + vec2(0.0, -1.6 * px), t, 46.0, vec2(-12.0, 3.0), 1.6 * px + 0.6, 0.0);
+  } else if (uMode == 3) {
+    // Florence, the cathedral's flank in the February afternoon sun from the bell tower's side: the tower's shadow, an
+    // upright band with soft edges sliding as that afternoon's sun is replayed; the lit marble a little warm, the
+    // shade a little cool; once in a while the shadows of a few pigeons crossing the sunlit stone
+    float x = p.x;
+    float edgeL = uTower.x;
+    float edgeR = uTower.x + uTower.y;
+    float pen = 32.0; // a clear afternoon, the tower some fifteen metres off: a firm edge
+    float inShade = smoothstep(edgeL - pen, edgeL + pen, x) * (1.0 - smoothstep(edgeR - pen, edgeR + pen, x));
+    take = uTower.z * inShade;
+    add += vec3(0.0, 0.006, 0.02) * inShade + vec3(0.045, 0.03, 0.01) * (1.0 - inShade) * uTower.z / 0.17;
+    // the pigeons
+    if (uFlock.w > 0.0) {
+      float age = t - uFlock.x;
+      if (age > 0.0 && age < 3.2) {
+        float bird = 0.0;
+        for (int b = 0; b < 5; b++) {
+          float fb = float(b);
+          float hb = hash11(fb * 3.7 + uFlock.x);
+          vec2 at = vec2(uFlock.z > 0.0 ? -200.0 : uSize.x + 200.0, uFlock.y + (hb - 0.5) * 260.0);
+          at.x += uFlock.z * (age - 0.12 * fb) * (uSize.x + 400.0) / 2.6;
+          at.y += -age * 90.0 + 40.0 * sin(age * 2.0 + fb);
+          vec2 d = q - at;
+          float flap = 0.55 + 0.45 * sin(age * 22.0 + fb * 1.9);
+          // a body and two wings, soft: the shadow of a bird some metres above the wall
+          float body = exp(-(d.x * d.x) / 180.0 - (d.y * d.y) / 55.0);
+          float wings = exp(-(d.x * d.x) / (800.0 * flap * flap + 60.0) - pow(d.y + 3.0 * abs(d.x) / 28.0, 2.0) / 40.0);
+          bird = max(bird, max(body, wings * 0.8));
+        }
+        take += 0.22 * bird * (1.0 - inShade) * smoothstep(0.0, 0.3, age) * (1.0 - smoothstep(2.7, 3.2, age));
+      }
+    }
+  } else if (uMode == 4) {
+    // the Sagrada Família's floor under the Barcelona rows, from above: dark stone slabs, the Nativity side's glass as
+    // soft washes of blue and green (the sky's light through it, no sun on that side at noon), and the Passion side's
+    // as lozenges of leaded colour slanting in from the right, veiled (the record has the sky overcast), drifting a
+    // little as the sun moves. Opaque: it replaces the room's dark there.
+    vec2 g = q + uGlass.xy;
+    // slabs in running bond (rows 190 px, slabs 260 to 460 px), each its own shade; the stone's grain, stain and pits
+    // from the same surface as the Jerusalem wall; thin uneven joints
+    float RH = 190.0;
+    float ri = floor(q.y / RH);
+    float rx = q.x + hash11(ri * 4.1) * 500.0;
+    float SLL = 300.0 + 120.0 * hash11(ri * 1.3);
+    float sx = floor(rx / SLL);
+    vec2 si = vec2(sx, ri);
+    float ex = min(fract(rx / SLL), 1.0 - fract(rx / SLL)) * SLL;
+    float ey = min(fract(q.y / RH), 1.0 - fract(q.y / RH)) * RH;
+    float jn = min(ex, ey) + (texture(uDetail, q / 512.0 * 1.7).b - 0.5) * 2.0;
+    vec2 uo = vec2(hash12(si), hash12(si + 9.0)) * 512.0;
+    vec4 dd = texture(uDetail, (q + uo) / 512.0);
+    float slabK = (0.8 + 0.35 * hash12(si)) * (0.7 + 0.6 * dd.b) * (1.0 - 0.35 * dd.a) * (0.9 + 0.2 * dd.r);
+    vec3 floorC = vec3(0.021, 0.0205, 0.019) * slabK * mix(0.45, 1.0, smoothstep(0.4, 1.8, jn));
+    // the cool wash: broad, soft, from the left
+    float cw = smoothstep(0.4, 0.85, fbm4(vec2(g.x * 0.0014, g.y * 0.0008) + 2.0)) * (1.0 - smoothstep(0.0, 0.8, p.x / uSize.x));
+    vec3 cool = coolAt(fbm4(g * 0.0016 + 5.0)) * cw * uGlass.w;
+    // the warm lozenges: one per lancet, slanting down from the right; projected across the nave the leaded pieces
+    // blur into one another, so a lozenge is soft-edged colour, red at the window's foot to yellow-green at its head,
+    // mottled where the pieces were
+    vec2 dir = normalize(vec2(-0.62, 1.0));
+    vec2 nrm = vec2(dir.y, -dir.x);
+    float along = dot(g, dir);
+    float across = dot(g, nrm);
+    float bay = 360.0;
+    float li = floor(across / bay);
+    float lf = across - (li + 0.5) * bay;
+    float hl = hash11(li * 1.7 + 0.3);
+    float period = 1500.0 + 500.0 * hash11(li * 5.3);
+    float ln = 300.0 + 140.0 * hash11(li * 2.9 + 1.1);
+    float a0 = along - hl * period;
+    float u = (a0 - floor(a0 / period) * period) / ln;
+    float wdt = 50.0 + 20.0 * hl;
+    float soft = 11.0 + 0.012 * ln;
+    float loz = (1.0 - smoothstep(wdt - soft, wdt + soft, abs(lf))) * smoothstep(-0.03, 0.04, u) * (1.0 - smoothstep(0.86, 0.95, u));
+    loz *= 1.0 - smoothstep(0.66, 0.95, u) * smoothstep(0.35, 1.05, abs(lf) / wdt);   // the lancet's rounded head
+    // the tracery: a mullion down the middle and two transoms across, soft dark bars in the light
+    float bars = (1.0 - 0.7 * (1.0 - smoothstep(2.0, 7.0, abs(lf)))) * (1.0 - 0.6 * (1.0 - smoothstep(0.006, 0.02, abs(u - 0.36)))) * (1.0 - 0.6 * (1.0 - smoothstep(0.006, 0.02, abs(u - 0.68))));
+    loz *= bars * (0.6 + 0.4 * hash11(li * 9.1 + 4.0));                               // some windows brighter
+    // the leaded pieces, each its colour, softened by the distance the light has come (a soft mosaic)
+    vec2 cell = vec2((lf + 200.0) / 20.0, u * ln / 26.0);
+    vec2 ci = floor(cell);
+    vec2 cf = fract(cell);
+    float lead = smoothstep(0.0, 0.22, min(min(cf.x, 1.0 - cf.x), min(cf.y, 1.0 - cf.y)));
+    float hcol = hash12(ci + li * 7.0);
+    vec3 pc = warmAt(clamp(u * 0.92 + (hcol - 0.5) * 0.3, 0.0, 1.0));
+    if (hcol > 0.93) pc = coolAt(hash12(ci + 3.3));
+    vec3 warm = pc * loz * mix(0.72, 1.0, lead) * uGlass.z;
+    // the light lies on the stone: it takes the floor's own colour and grain
+    vec3 lit = floorC + (cool * 0.06 + warm * 0.2) * slabK * mix(0.6, 1.0, smoothstep(0.4, 1.8, jn));
+    vec3 cc = toSrgbA(lit * mix(0.5, 1.0, occ) * mix(0.7, 1.0, uGain));
+    cc += (hash12(gl_FragCoord.xy + fract(t) * 91.0) - 0.5) / 255.0;
+    o = vec4(cc * k, k);
+    return;
   } else {
     // the colonnade's columns, four deep: rows of bases ROW px apart down the page, each column casting a soft band
     // along the sun's shadow direction, as long as its height allows; the deepest shade wins

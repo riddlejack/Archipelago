@@ -71,7 +71,7 @@ import { BACK_FS, BACK_VS, CANDLE_FS, CANDLE_VS, GLOW_FS, GLOW_VS } from './_can
 import type { LightContext, LightHandle } from './_light';
 import { announce, lite } from './_titles';
 import { mountFloatLights, type FloatHandle } from './_candles-lights';
-import { COPING_AT, mountCandleGround } from './_candles-ground';
+import { COPING_AT, mountCandleGround, type Overlay } from './_candles-ground';
 import { ledgesBetween } from './_candles-wall';
 
 export const CANDLE_CLICK = true;
@@ -464,7 +464,7 @@ export function candleGround(ctx: LightContext): LightHandle {
       fadeAt = { from: end - 0.2 * window.innerHeight, to: end + 0.03 * window.innerHeight };
     };
     readFade();
-    let overlayAt: { mode: 1 | 2; from: number; full: number; end: number; to: number }[] = [];
+    let overlayAt: Overlay[] = [];
     const readOverlays = () => {
       const vh = window.innerHeight;
       const top = (id: string) => { const e = ctx.section(id); return e ? ctx.doc(e).top : NaN; };
@@ -476,12 +476,25 @@ export function candleGround(ctx: LightContext): LightHandle {
       const r0 = top('palm-sunday');
       const r1 = top('april-21');
       if (Number.isFinite(r0) && Number.isFinite(r1)) out.push({ mode: 2, from: r0 - 0.15 * vh, full: r0 + 0.25 * vh, end: r1 - 0.4 * vh, to: r1 });
+      // Florence: from its first row (under the Duomo's scene, which is its own picture) to the foot of its street
+      const fp = ctx.photos('florence');
+      const f0 = fp.length ? Math.min(...fp.map((p) => p.top)) : NaN;
+      const f1 = bottom('florence-street');
+      if (Number.isFinite(f0) && Number.isFinite(f1)) out.push({ mode: 3, from: f0 - 0.12 * vh, full: f0 + 0.1 * vh, end: f1 - 0.4 * vh, to: f1 + 0.1 * vh });
+      // Elsewhere: the Sagrada Família's floor under the Barcelona rows (the second and third), fading out before the ending
+      const el = ctx.section('elsewhere');
+      const rows = el ? [...el.querySelectorAll<HTMLElement>(':scope > .row')] : [];
+      if (rows.length >= 2) {
+        const b0 = ctx.doc(rows[1]).top;
+        const e1 = bottom('elsewhere');
+        out.push({ mode: 4, from: b0 - 0.25 * vh, full: b0 - 0.02 * vh, end: e1 - 0.06 * vh, to: e1 + 0.22 * vh });
+      }
       overlayAt = out;
     };
     readOverlays();
     const g = mountCandleGround({
       scroll,
-      photos: () => [...ctx.room.querySelectorAll<HTMLElement>('section.visit:is(#opener, #holy-sepulchre, #western-wall, #old-city, #palm-sunday, #st-peters-dome) figure[data-photo] .photo__frame')],
+      photos: () => [...ctx.room.querySelectorAll<HTMLElement>('section.visit:is(#opener, #holy-sepulchre, #western-wall, #old-city, #palm-sunday, #st-peters-dome, #florence, #florence-street, #elsewhere) figure[data-photo] .photo__frame')],
       floats,
       nave,
       fade: () => fadeAt,
@@ -491,6 +504,7 @@ export function candleGround(ctx: LightContext): LightHandle {
       // stone; the colonnade's shadows on St Peter's Square from Palm Sunday's first row until the label of 21 April,
       // the day nothing is drawn for
       overlays: () => overlayAt,
+      florenceHost: () => ctx.room.querySelector<HTMLElement>('[data-duomo-marble]'),
       // the coping closes the nave's picture: its canvases end at the coping's top
       onCoping: (y) => {
         for (const c of track.querySelectorAll<HTMLCanvasElement>(':scope > canvas')) {

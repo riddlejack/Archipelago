@@ -352,9 +352,9 @@ const STYLE = `
 .hc-float>i>u{animation:hc-float-flick var(--fl-t) linear var(--fl-d) infinite;animation-play-state:var(--hc-float-play,running)}
 @keyframes hc-lamp-swing{from{transform:rotate(calc(var(--sw) * -1))}to{transform:rotate(var(--sw))}}
 @keyframes hc-float-flick{0%{opacity:1}17%{opacity:.9}31%{opacity:.97}46%{opacity:.87}62%{opacity:1}78%{opacity:.93}100%{opacity:1}}
-.hc-float--still>i,.hc-float--still>i>u{animation:none}
+.hc-float--still>i,.hc-float--still>i.hc-lamp,.hc-float--still>i>u{animation:none}
 .hc-float--driven>i>u{animation:none}
-@media (prefers-reduced-motion: reduce){.hc-float>i,.hc-float>i>u{animation:none}}
+@media (prefers-reduced-motion: reduce){.hc-float>i,.hc-float>i.hc-lamp,.hc-float>i>u{animation:none}}
 `;
 
 export function mountFloatLights(o: FloatOptions): FloatHandle {
