@@ -13,7 +13,7 @@ import Colophon from './_Colophon.astro';
 // (The sundial, _Sundial.astro, left the rail on October 5, 2026: Jack could not read it. It stays in the tree with its lab page.)
 import Place from './_Place.astro';
 import { COVER, HOLD, NEXT_ROOM_HREF, NEXT_ROOM_TITLE, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
-import { LIGHTS_SCREENS } from './_light';
+import { PASSAGE_HEIGHT as LIGHTS_HEIGHT } from './_candles';
 import { PALMS_SCREENS } from './_palms';
 import { DUOMO_SCREENS } from './_duomo';
 import { windWords } from './_palms-wind';
@@ -92,7 +92,7 @@ const dev = import.meta.env.DEV;
       {/* Jerusalem opens on the candles of the Holy Sepulchre (the scene: _candles.ts through _light.ts): a picture a
           window high at the head of the #jerusalem section, moving with the page, then black to the candles
           photograph; its title stands in the picture's dark and says that section's label and the Holy Sepulchre's. */}
-      <div slot="lights" class="hc-passage hc-passage--lights" data-hc-passage="lights" style={`height:${LIGHTS_SCREENS * 100}vh`}>
+      <div slot="lights" class="hc-passage hc-passage--lights" data-hc-passage="lights" style={`height:${LIGHTS_HEIGHT}`}>
         <div class="hc-title hc-title--candles" data-announce data-hc-title style="--pt-k:0; visibility:hidden">
           <h2 class="hc-title__heading">Church of the Holy Sepulchre</h2>
           <p class="hc-title__kicker">7 to 9 February 2025 · Jerusalem{local && <span class="hc-title__draft">Draft</span>}</p>

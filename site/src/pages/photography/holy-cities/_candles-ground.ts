@@ -16,8 +16,8 @@
 //     the near ones (large, far from the wall) throw wide dim pools, the far ones (small, close to it) tight bright
 //     ones that rake the stone so its joints and tooling stand out;
 //   - the candles a visitor lights in that black (a click, as before): their light comes up with the flame;
-//   - the nave's nearest stands (_candles.ts): their light falls on the stone below the picture as it fades out, so
-//     the scene is the source of the ground under it rather than a picture in front of it.
+//   - the nave's nearest stands (_candles.ts), seen through the arch: their light catches the roll of the sill's ledge
+//     from behind, and nothing else of this face (the wall stands between them and it).
 // Each candle's flame and its light flicker together on one clock (flicker() below): a slow breathing, and every
 // eleven seconds or so a draught crossing the window from the left that makes each flame in turn dip, flutter and
 // sway, its light and its shadows with it. Some candles send up a thread of smoke that widens and breaks into curls
@@ -28,8 +28,10 @@
 // they are, stay the brightest things and never stand as boxes on a lit ground. While photographs fill most of the
 // window the whole ground drops (GAIN_UNDER_PHOTOS); in the open black it is at full.
 //
-// Under the nave's picture nothing of the wall shows (the picture is transparent where it is dark): the ground is
-// black there and comes in through the picture's fall-off at its foot. Past the Holy Sepulchre's last photograph it
+// The arch onto the nave (October 7, 2026; _candles-wall.ts archPlan): on this face a ring of voussoirs and the jambs'
+// quoins in the same stone, the courses running on unbroken above, beside and below it, the sill a ledge like the
+// others; inside its outline this canvas is black, and the nave's own canvas (the reveal and everything through it,
+// _candles.ts) lies over that. No mask, no coping, no fade. Past the Holy Sepulchre's last photograph the ground
 // fades out across the gap to the Wall, whose stone is _wall.ts's.
 //
 // Pointer: none of its own. The candle anywhere in the black (a click) is _candles-lights.ts's and the nave's; the
@@ -39,13 +41,12 @@
 // tiers lower the scale, then (tier 3) the rate to thirty frames a second; tier 4, reduced motion and a phone draw
 // still frames (the clock stopped at STILL_T, drawn again only when the page moves).
 //
-// Debug: ?ground=off takes it away; ?t=12.5 pins the clock (shared with the candles); ?tier=0..4; ?flock=now sends
-// Florence's pigeons over at once.
+// Debug: ?ground=off takes it away; ?t=12.5 pins the clock (shared with the candles); ?tier=0..4.
 
 import { governor } from '../../../components/room/governor';
 import { lite } from './_titles';
 import { AIR_FS, DETAIL_FS, LIGHT_FS, MAX_LEDGES, MAX_LIGHTS, MAX_PHOTOS, QUAD_VS, STONE_FS } from './_candles-ground-glsl';
-import { LEDGE_H, LEDGE_OUT, ledgesBetween } from './_candles-wall';
+import { LEDGE_H, LEDGE_OUT, ledgesWithArch, type ArchPlan } from './_candles-wall';
 import type { FloatHandle } from './_candles-lights';
 import type { CandlesHandle } from './_candles';
 
@@ -60,10 +61,8 @@ const BOUNCE = 0.07;
 const SMOKE = 0.55;
 /** The lamps' and candles' light: the peak irradiance, scaled by each one's own strength and distance from the wall. */
 const FLOAT_I = 0.4;
-/** The nave's stands, on the coping that closes the picture. */
-const NAVE_I = 0.3;
-/** Where the coping closes the nave's picture, as a share of its height (the nave's canvases are clipped there). */
-export const COPING_AT = 0.885;
+/** The nave's stands, on the roll of the sill's ledge. */
+const NAVE_I = 0.16;
 const ALBEDO: [number, number, number] = [0.3, 0.26, 0.215];
 const DEEP: [number, number, number] = [0.85, 0.55, 0.36]; // a dim light's tint (multiplies its own colour)
 const SMOKE_C: [number, number, number] = [0.5, 0.42, 0.36];
@@ -76,21 +75,17 @@ export interface GroundOptions {
   nave: CandlesHandle | null;
   /** document px: the ground at full above `from`, gone below `to` */
   fade: () => { from: number; to: number };
-  /** told where the coping closes the nave's picture (document px), whenever it moves */
-  onCoping?: (y: number) => void;
+  /** the arch onto the nave, as the page is laid out now (null: no arch, the wall whole) */
+  arch?: () => ArchPlan | null;
   /** the landing: the opener photograph's frame and id; its colours are the ground of the first screen */
   opener?: { frame: HTMLElement; id: string } | null;
   /** the passage from those colours into the stone (document px): it begins to show at t0, the candles have it at t1 */
   passage?: () => { t0: number; t1: number };
   /** the daylight grounds laid over the room's own stone (document px: in from `from` to `full`, out from `end` to `to`) */
   overlays?: () => Overlay[];
-  /** Florence's marble's element (drawn above this canvas): Florence's light is laid in it */
-  florenceHost?: () => HTMLElement | null;
 }
 export interface Overlay {
-  mode: 1 | 2 | 3 | 4; // 1 the Wall's plaza air, 2 St Peter's Square's colonnade shadows, 3 Florence's marble in the sun, 4 the Sagrada Família's floor
-  /** mode 3: the document y where the room's inks turn for Elsewhere (the light leaves the marble there) */
-  dusk?: number;
+  mode: 1 | 4; // 1 the Wall's plaza air, 4 the Sagrada Família's slabs and glass
   from: number;
   full: number;
   end: number;
@@ -105,45 +100,6 @@ export interface GroundHandle {
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
-/**
- * The sun over St Peter's Square on Palm Sunday, 13 April 2025, from the first of Jack's frames to the last of that
- * morning (07:12 to 10:01 UTC; _sun.ts at the obelisk, 41.9022 N 12.4573 E): azimuth and altitude, degrees, by UTC
- * hour. Replayed over REPLAY_S seconds, again and again; at the seam the shadows go soft into the cloud and come back,
- * so nothing jumps.
- */
-const PALM_SUN: [number, number, number][] = [[7.2, 104, 29], [7.5, 107.7, 31.7], [8, 114, 37], [9, 129.3, 46.5], [10, 149.5, 53.8], [10.03, 150, 54]];
-const REPLAY_S = 150;
-/** Florence, 15 February 2025: the sun from Jack's first frame of the day to his last from the bell tower (12:08 to
- *  14:52 UTC, _sun-table.ts): azimuth 192° to 233°, altitude 33° to 17°. Replayed over FLORENCE_S seconds. */
-const FLORENCE_AZ: [number, number] = [192, 233];
-const FLORENCE_S = 160;
-/** The bell tower's shadow on the cathedral's flank, at Giotto's tower's width (14.45 m) at the cladding's scale. */
-function towerShadow(t: number, W: number): { left: number; width: number; strength: number } {
-  const ph = (((t / FLORENCE_S) % 1) + 1) % 1;
-  const az = FLORENCE_AZ[0] + (FLORENCE_AZ[1] - FLORENCE_AZ[0]) * ph;
-  const width = 0.34 * W;
-  // the shadow slides east along the flank as the sun goes west; at the seam it goes soft and comes back
-  const left = -width + ((az - FLORENCE_AZ[0]) / (FLORENCE_AZ[1] - FLORENCE_AZ[0])) * (W + width);
-  const strength = 0.17 * Math.min(1, ph / 0.05, (1 - ph) / 0.05);
-  return { left, width, strength };
-}
-/** A column of the colonnade, 16 m to the capital (Wikipedia, "St. Peter's Square"), at the paving's scale (_palms-ground.ts PX_PER_M, 280). */
-const COLUMN_PX = 16 * 280;
-export function palmSun(t: number): { dx: number; dy: number; len: number; strength: number; utc: number } {
-  const ph = (((t / REPLAY_S) % 1) + 1) % 1;
-  const h = PALM_SUN[0][0] + ph * (PALM_SUN[PALM_SUN.length - 1][0] - PALM_SUN[0][0]);
-  let i = 0;
-  while (i < PALM_SUN.length - 2 && h > PALM_SUN[i + 1][0]) i++;
-  const [h0, a0, e0] = PALM_SUN[i];
-  const [h1, a1, e1] = PALM_SUN[i + 1];
-  const f = clamp01((h - h0) / (h1 - h0));
-  const az = ((a0 + (a1 - a0) * f) * Math.PI) / 180;
-  const alt = ((e0 + (e1 - e0) * f) * Math.PI) / 180;
-  // the page as the square seen from above with south at its top: a shadow, pointing away from the sun, runs
-  // (sin A, -cos A) across and down the page
-  const strength = 0.27 * (1 - Math.max(1 - Math.min(1, ph / 0.06), Math.min(1, Math.max(0, (ph - 0.9) / 0.1))));
-  return { dx: Math.sin(az), dy: -Math.cos(az), len: COLUMN_PX / Math.tan(alt), strength, utc: h };
-}
 const smooth = (a: number, b: number, x: number) => {
   const t = clamp01((x - a) / (b - a));
   return t * t * (3 - 2 * t);
@@ -382,41 +338,6 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     });
   }
 
-  // Florence's own overlay canvas, laid in the marble's element (made when first needed; the same shader)
-  let side: { canvas: HTMLCanvasElement; gl: WebGL2RenderingContext; P: ReturnType<typeof program>; vao: WebGLVertexArrayObject; host: HTMLElement } | null = null;
-  const sideOn = (host: HTMLElement) => {
-    if (!side || side.host !== host) {
-      side?.canvas.remove();
-      const c = document.createElement('canvas');
-      c.setAttribute('aria-hidden', 'true');
-      c.style.cssText = 'position:absolute;z-index:1;left:0;top:0;display:block;pointer-events:none;will-change:transform;';
-      const g = c.getContext('webgl2', { antialias: false, alpha: true, depth: false, stencil: false, premultipliedAlpha: true });
-      if (!g) return null;
-      const P = program(g, QUAD_VS, AIR_FS);
-      const qb = g.createBuffer()!;
-      g.bindBuffer(g.ARRAY_BUFFER, qb);
-      g.bufferData(g.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), g.STATIC_DRAW);
-      const v = g.createVertexArray()!;
-      g.bindVertexArray(v);
-      g.enableVertexAttribArray(0);
-      g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
-      g.bindVertexArray(null);
-      host.appendChild(c);
-      side = { canvas: c, gl: g, P, vao: v, host };
-    }
-    // (the marble lays and relays its own tiles in that element, and may take this canvas out with them)
-    if (side.canvas.parentElement !== host) host.appendChild(side.canvas);
-    const cw = canvas.width;
-    const ch = canvas.height;
-    if (side.canvas.width !== cw || side.canvas.height !== ch) {
-      side.canvas.width = cw;
-      side.canvas.height = ch;
-    }
-    side.canvas.style.width = `${W}px`;
-    side.canvas.style.height = `${BH}px`;
-    return side;
-  };
-
   // ---- the loop
   const t0 = performance.now();
   const clock = () => (pinT !== null ? pinT : (performance.now() - t0) / 1000);
@@ -429,13 +350,6 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
   const uLs = new Float32Array(MAX_LIGHTS * 4);
   const uLc = new Float32Array(MAX_LIGHTS * 4);
   const uLedge = new Float32Array(MAX_LEDGES * 4);
-  let copingSaid = NaN;
-  let flock = { start: -1, y: 0, dir: 1 };
-  // Florence's foot (see AIR_FS): where the room's inks turn for Elsewhere, and how far the light has gone
-  let duskAt = 1e9;
-  let duskK = 0;
-  let duskLast = 0;
-  let flockNext = query.get('flock') === 'now' ? 0 : 6; // ?flock=now: a pass of the pigeons as soon as Florence is in view
   const uP = new Float32Array(MAX_PHOTOS * 4);
   const uPk = new Float32Array(MAX_PHOTOS);
   const request = () => {
@@ -488,24 +402,16 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
         ls.push({ x: e.x, y: yb, z: e.z, I, col: e.col, smoke: e.smoke, sway: f.sway, seed: e.seed, lamp: e.lamp ?? 0, power: FLOAT_I * e.I * f.k * kindle * e.shown });
       }
     }
-    let mask = [-1e9, -1e9, -1e9, -1e9];
-    let coping = -1e9;
-    if (o.nave?.geometry) {
-      const g = o.nave.geometry();
-      coping = g.top + COPING_AT * g.height;
-      mask = [g.top + 0.3 * g.fadeTop, g.top + 1.1 * g.fadeTop, coping - LEDGE_H / 2 + 1, 0];
-      if (Math.abs(coping - copingSaid) > 0.5) {
-        copingSaid = coping;
-        o.onCoping?.(coping - LEDGE_H / 2);
-      }
-      // the stands behind the coping light its top
-      for (const e of o.nave.emitters?.() ?? []) {
-        if (e.z > 9) continue;
-        const f = flicker(t, (e.x * 0.0137) % 1, e.x);
-        const yb = coping - LEDGE_H / 2 - 40 - bandTop;
-        if (yb < -600 || yb > BH + 600) continue;
-        ls.push({ x: e.x, y: yb, z: 8, I: NAVE_I * e.I * f.k, col: [1, 0.5, 0.17], smoke: 0, sway: 0, seed: 0, lamp: 0, power: 0 });
-      }
+    const arch = o.arch?.() ?? null;
+    if (arch && o.nave) {
+      // the nave's nearest stands, behind the sill: their light on the roll of its ledge (just over it, close to the
+      // wall, so it reaches nothing else of this face)
+      const yb = arch.sill - 5 - bandTop;
+      if (yb > -200 && yb < BH + 200)
+        for (const e of o.nave.emitters?.() ?? []) {
+          const f = flicker(t, Math.abs(e.x * 0.0137) % 1, e.x);
+          ls.push({ x: e.x, y: yb, z: 7, I: NAVE_I * e.I * f.k, col: [1, 0.5, 0.17], smoke: 0, sway: 0, seed: 0, lamp: 0, power: 0 });
+        }
     }
     if (kindling) request();
     ls.sort((a, b) => Math.max(b.I, 0.4 * b.power) - Math.max(a.I, 0.4 * a.power));
@@ -516,11 +422,12 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       uLc.set([l.col[0], l.col[1], l.col[2], l.smoke], i * 4);
       uLs.set([l.sway, l.seed, l.lamp, l.power], i * 4);
     }
-    // the ledges round the band, and the coping
+    // the ledges round the band, the arch's sill among them (far enough that the courses round the arch are laid from
+    // the ledge over it to its sill, wherever the band is in between)
     // (no ledge in the passage out of the landing's colours: one there read as an edge across the window)
     const passFloor = o.passage ? o.passage().t0 + 0.42 * window.innerHeight : -1e9;
-    const lg = ledgesBetween(bandTop - 1100, bandTop + BH + 1100).filter((y) => y > passFloor && !(o.nave?.geometry && y > mask[0] - 60 && y < coping + 80));
-    if (coping > -1e8) lg.push(coping);
+    const far = arch && bandTop + BH > arch.crown - 1500 && bandTop < arch.sill + 1500 ? 3900 : 1100;
+    const lg = ledgesWithArch(bandTop - far, bandTop + BH + far, arch).filter((y) => y > passFloor || (arch !== null && Math.abs(y - arch.sill - LEDGE_H / 2) < 1));
     lg.sort((a, b) => Math.abs(a - (bandTop + BH / 2)) - Math.abs(b - (bandTop + BH / 2)));
     const nl = Math.min(MAX_LEDGES, lg.length);
     for (let i = 0; i < nl; i++) uLedge.set([lg[i] - bandTop, LEDGE_OUT, LEDGE_H, 0], i * 4);
@@ -584,7 +491,10 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     gl!.uniform2f(stoneP.u.uSize, W, BH);
     gl!.uniform2f(stoneP.u.uBand, bandTop, t);
     gl!.uniform1f(stoneP.u.uPx, px);
-    gl!.uniform4f(stoneP.u.uMask, mask[0], mask[1], mask[2], mask[3]);
+    if (arch) {
+      gl!.uniform4f(stoneP.u.uArch, arch.cx, arch.sill, arch.half, arch.sill - arch.spring);
+      gl!.uniform4f(stoneP.u.uArch2, arch.c, arch.ring, 1, 0);
+    } else gl!.uniform4f(stoneP.u.uArch2, 0, 0, 0, 0);
     gl!.uniform2f(stoneP.u.uFade, fade.from, fade.to);
     gl!.uniform1f(stoneP.u.uGain, gain);
     gl!.uniform3fv(stoneP.u.uDeep, DEEP);
@@ -608,29 +518,9 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     } else gl!.uniform4f(stoneP.u.uPass, 0, 0, 0, 0);
     gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
     }
-    // ---- the daylight grounds' air and light, each in its own stretch of the band. Florence's marble is drawn inside
-    // the Duomo scene's track, above this canvas (_duomo.ts), so Florence's light goes on a canvas of its own laid in
-    // the marble's element (`side`); the others are drawn here.
-    if (ovs.some((v) => v.mode === 3) && !isStill && t > flockNext) {
-      // the pigeons over Florence: a pass every twenty seconds or so, across the window where it is
-      flock = { start: t, y: bandTop + BH * (0.3 + 0.4 * Math.random()), dir: Math.random() < 0.5 ? 1 : -1 };
-      flockNext = t + (query.get('flock') === 'now' ? 4 : 17 + 14 * Math.random());
-    }
-    const f3 = ovs.find((v) => v.mode === 3);
-    if (f3 && f3.dusk !== undefined) {
-      duskAt = f3.dusk;
-      const want = o.room.dataset.ink === 'night' && sy > duskAt - vh ? 1 : 0;
-      const dt = duskLast ? Math.min(0.1, (now - duskLast) / 1000) : 0;
-      duskK = isStill ? want : want > duskK ? Math.min(1, duskK + dt / 0.45) : Math.max(0, duskK - dt / 0.45);
-      if (duskK !== want) request();
-    }
-    duskLast = now;
-    const marble = o.florenceHost?.() ?? null;
-    const here = ovs.filter((v) => !(v.mode === 3 && marble));
-    // Florence's dusk drawn again here, under the marble, for where the marble fades itself out into the gap
-    const underMarble = marble && f3 && f3.dusk !== undefined ? [{ ...f3, from: f3.dusk - 900, full: f3.dusk - 880, end: f3.to + 0.6 * vh, to: f3.to + 0.6 * vh }] : [];
-    const there = marble ? ovs.filter((v) => v.mode === 3) : [];
-    const air = (g: WebGL2RenderingContext, P: ReturnType<typeof program>, list: Overlay[], cw: number, ch: number, duskOnly = false) => {
+    // ---- the daylight grounds' air and light, each in its own stretch of the band
+    const here = ovs;
+    const air = (g: WebGL2RenderingContext, P: ReturnType<typeof program>, list: Overlay[], cw: number) => {
       g.useProgram(P.p);
       g.uniform2f(P.u.uSize, W, BH);
       g.uniform2f(P.u.uBand, bandTop, t);
@@ -638,12 +528,6 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       g.uniform4fv(P.u.uP, uP);
       g.uniform1i(P.u.uNP, np);
       g.uniform1f(P.u.uGain, gain);
-      const sun = palmSun(t);
-      g.uniform4f(P.u.uSun, sun.dx, sun.dy, sun.len, sun.strength);
-      const tw = towerShadow(t, W);
-      g.uniform4f(P.u.uTower, tw.left, tw.width, tw.strength, 0);
-      g.uniform4f(P.u.uFlock, flock.start, flock.y, flock.dir, flock.start > 0 ? 1 : 0);
-      g.uniform4f(P.u.uDusk, duskAt, duskK, duskOnly ? 1 : 0, 0);
       // the Sagrada Família's light, drifting a little with the sun and breathing in the veil of cloud
       g.uniform4f(P.u.uGlass, 34 * Math.sin(t / 61), 46 * Math.sin(t / 87 + 1), 0.6 * (0.85 + 0.15 * Math.sin(t * 0.21) * Math.sin(t * 0.13)), 0.38);
       g.enable(g.SCISSOR_TEST);
@@ -654,7 +538,6 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
         g.scissor(0, Math.floor((BH - y1) * px), cw, Math.ceil((y1 - y0) * px) + 1);
         g.uniform1i(P.u.uMode, v.mode);
         g.uniform4f(P.u.uRange, v.from, v.full, v.end, v.to);
-        g.uniform4f(P.u.uCols, 120, v.from - 500, 1000, 460);
         g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
       }
       g.disable(g.SCISSOR_TEST);
@@ -664,29 +547,10 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       gl!.bindTexture(gl!.TEXTURE_2D, detail);
       gl!.useProgram(airP.p);
       gl!.uniform1i(airP.u.uDetail, 0);
-      air(gl!, airP, here, canvas.width, canvas.height);
+      air(gl!, airP, here, canvas.width);
     }
-    if (underMarble.length) {
-      gl!.useProgram(airP.p);
-      gl!.enable(gl!.BLEND);
-      gl!.blendFunc(gl!.ONE, gl!.ONE_MINUS_SRC_ALPHA);
-      air(gl!, airP, underMarble, canvas.width, canvas.height, true);
-      gl!.disable(gl!.BLEND);
-    }
-    const sd = there.length && marble ? sideOn(marble) : null;
-    if (sd) {
-      const mr = marble!.getBoundingClientRect();
-      sd.canvas.style.visibility = '';
-      sd.canvas.style.transform = `translate3d(${(-mr.left).toFixed(2)}px,${(bandTop - (mr.top + sy)).toFixed(2)}px,0)`;
-      sd.gl.viewport(0, 0, sd.canvas.width, sd.canvas.height);
-      sd.gl.clearColor(0, 0, 0, 0);
-      sd.gl.clear(sd.gl.COLOR_BUFFER_BIT);
-      sd.gl.bindVertexArray(sd.vao);
-      air(sd.gl, sd.P, there, sd.canvas.width, sd.canvas.height);
-      sd.gl.bindVertexArray(null);
-    } else if (side) side.canvas.style.visibility = 'hidden';
     gl!.bindVertexArray(null);
-    drawn = { lights: n, photos: np, ms: performance.now() - started, gain, overlays: ovs.map((v) => v.mode).join(','), all: (o.overlays?.() ?? []).map((v) => `${v.mode}:${Math.round(v.from)}-${Math.round(v.to)}`).join(' '), marble: !!marble } as typeof drawn;
+    drawn = { lights: n, photos: np, ms: performance.now() - started, gain, overlays: ovs.map((v) => v.mode).join(','), all: (o.overlays?.() ?? []).map((v) => `${v.mode}:${Math.round(v.from)}-${Math.round(v.to)}`).join(' '), arch: arch ? [Math.round(arch.crown), Math.round(arch.spring), Math.round(arch.sill), arch.half] : null } as typeof drawn;
   }
 
   const onScroll = () => request();
@@ -712,15 +576,6 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
   size();
   readFrames();
   request();
-  // (Florence's canvas and its shader made while the page is idle, not on the first frame Florence comes into view)
-  const ric = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-  const early = () => {
-    const h = o.florenceHost?.();
-    const sd = h ? sideOn(h) : null;
-    if (sd) sd.canvas.style.visibility = 'hidden';
-  };
-  if (o.florenceHost) ric ? ric(early, { timeout: 4000 }) : setTimeout(early, 2500);
-
   return {
     relayout,
     onScreen: () => visible && !still(),
@@ -735,8 +590,6 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       rmQuery.removeEventListener('change', onVis);
       ro?.disconnect();
       o.floats?.drive(false);
-      side?.gl.getExtension('WEBGL_lose_context')?.loseContext();
-      side?.canvas.remove();
       gl!.getExtension('WEBGL_lose_context')?.loseContext();
       canvas.remove();
     },

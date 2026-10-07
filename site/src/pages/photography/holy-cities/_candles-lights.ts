@@ -27,6 +27,10 @@
 // not stored. A click on a photograph, a control, the rail's column or anywhere with no free ledge near does nothing.
 //
 // FLOAT_LIGHTS is the one knob for the lamps: 0 takes them away, 0.5 thins them, 1 is as built.
+//
+// The arch onto the nave (October 7, 2026): trays stand on its sill as on the ledges (`sill`), on the sill's front
+// edge, which is the wall plane, so they ride the page like the rest. No lamp hangs across the opening (`avoid`): the
+// few lamps seen through it hang in the nave and are _candles.ts's, drawn from this file's lamp (lampArt).
 
 import { governor } from '../../../components/room/governor';
 import { LEDGE_OUT, ledgeTop } from './_candles-wall';
@@ -56,7 +60,9 @@ export interface FloatOptions {
   avoid?: () => FloatRect[]; // document px: no lamp here either
   railText: () => FloatRect[]; // WINDOW px
   railRight: () => number; // window px (0 where there is no rail column)
-  ledges: (top: number, bottom: number) => number[]; // the wall's ledges (middles, document px) where trays may stand
+  ledges?: (top: number, bottom: number) => number[]; // the wall's ledges (middles, document px) where trays may stand (none given: none; the lab page's black)
+  /** the arch's sill: its ledge's middle (document px) and the opening's sides (window px); trays stand on it between them */
+  sill?: () => { ledge: number; left: number; right: number } | null;
   clickable?: (x: number, yDoc: number) => boolean; // a click here is this layer's (default: anywhere in the region)
 }
 /** One light, for the ground its light falls on. */
@@ -73,6 +79,7 @@ export interface FloatEntry {
   seed: number;
   shown: number; // 0..1: faded out near the rail's lines
   lamp?: number; // 1: a hanging lamp (its bowl shades the wall below it)
+  sill?: boolean; // it stands on the arch's sill (its light also falls into the opening: _candles.ts)
 }
 export interface FloatHandle {
   relayout(): void;
@@ -95,7 +102,7 @@ function rng(seed: number) {
 
 // ---- the sprites (drawn once, at K times the unit size) -----------------------------------------------------------
 const K = 2.4;
-type Sprite = { body: string; flame: string; w: number; h: number; fx: number; fy: number };
+type Sprite = { body: string; flame: string; w: number; h: number; fx: number; fy: number; art?: { body: HTMLCanvasElement; flame: HTMLCanvasElement } };
 const sprites = new Map<string, Sprite>();
 function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
@@ -251,9 +258,16 @@ function lampSprite(glass: 'red' | 'amber' | 'clear'): Sprite {
   h.ellipse(fx, 498, 19, 2.6, 0, 0.1, Math.PI - 0.1);
   h.stroke();
   flameAt(h, fx, fy, 15, 4.2);
-  const s: Sprite = { body: b.c.toDataURL('image/png'), flame: f.c.toDataURL('image/png'), w: W, h: H, fx, fy };
+  const s: Sprite = { body: b.c.toDataURL('image/png'), flame: f.c.toDataURL('image/png'), w: W, h: H, fx, fy, art: { body: b.c, flame: f.c } };
   sprites.set(key, s);
   return s;
+}
+/** The hanging lamp's two drawings (its still parts; its flame and lit glass) as canvases, for the lamps that hang in
+ *  the nave beyond the arch (_candles.ts draws them in its own perspective): `w` x `h` units, the flame at (fx, fy),
+ *  the bowl 38 units across. */
+export function lampArt(glass: 'red' | 'amber' | 'clear'): { body: HTMLCanvasElement; flame: HTMLCanvasElement; w: number; h: number; fx: number; fy: number } {
+  const s = lampSprite(glass);
+  return { ...s.art!, w: s.w, h: s.h, fx: s.fx, fy: s.fy };
 }
 /** A tray of tapers standing in sand, as in DSC_7346: a shallow brass pan; tapers of the photograph's spread of
  *  heights; 150 x 120 units, its foot at y 120; the flames' middle about y 40. */
@@ -443,7 +457,8 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     photos = o.photos();
     avoid = o.avoid?.() ?? [];
     railR = o.railRight();
-    const sig = [W, Math.round(reg.top), Math.round(reg.bottom), Math.round(hr.left), ...photos.map((p) => `${Math.round(p.left)},${Math.round(p.top)},${Math.round(p.right)},${Math.round(p.bottom)}`), ...avoid.map((p) => `${Math.round(p.top)},${Math.round(p.bottom)}`)].join('|');
+    const sl = o.sill?.() ?? null;
+    const sig = [W, Math.round(reg.top), Math.round(reg.bottom), Math.round(hr.left), sl ? `${Math.round(sl.ledge)},${Math.round(sl.left)},${Math.round(sl.right)}` : '', ...photos.map((p) => `${Math.round(p.left)},${Math.round(p.top)},${Math.round(p.right)},${Math.round(p.bottom)}`), ...avoid.map((p) => `${Math.round(p.top)},${Math.round(p.bottom)}`)].join('|');
     if (sig === signature) return;
     signature = sig;
     layerTop = reg.top;
@@ -455,7 +470,7 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     lights = [];
     const R = rng(7346 + W);
     // the trays, on the ledges, where a tray and its flames stand clear (a few to each ledge's open stretches)
-    for (const ly of o.ledges(reg.top, reg.bottom)) {
+    for (const ly of o.ledges?.(reg.top, reg.bottom) ?? []) {
       const foot = ledgeTop(ly) - layerTop;
       let lastX = -1e9;
       for (let x = EDGE + 60; x < W - EDGE - 60; x += 24) {
@@ -467,6 +482,16 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
         lastX = x;
         const t = traySprite(Math.floor(R() * 4));
         add('tray', t, s, x, foot - (120 - t.fy) * s, { z: 36, I: 0.55 + 0.05 * t.flames, col: [1, 0.55, 0.22], smoke: R() < 0.4 ? 1 : 0 }, R);
+      }
+    }
+    // the trays on the arch's sill: one in each outer third of the opening, the middle left open to the nave
+    if (sl && ledgeTop(sl.ledge) > reg.top && sl.ledge < reg.bottom) {
+      const foot = ledgeTop(sl.ledge) - layerTop;
+      const span = sl.right - sl.left;
+      for (const [u, s, v] of [[0.2, 1.16, 1], [0.775, 1.04, 2], [0.93, 0.9, 3]] as const) {
+        if (v === 3 && span < 900) continue;
+        const t = traySprite(v);
+        add('tray', t, s, sl.left + u * span, foot - (120 - t.fy) * s, { z: 36, I: 0.55 + 0.05 * t.flames, col: [1, 0.55, 0.22], smoke: 0, sill: true }, R);
       }
     }
     // the lamps, hanging in the open dark at different depths (0 near the viewer, 1 near the wall)
@@ -550,7 +575,7 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     if (o.clickable && !o.clickable(e.clientX, yDoc)) { lastClick = 'not the wall'; return; }
     const sp = taperSprite();
     const s = 1.1;
-    const cands = o.ledges(yDoc - 260, yDoc + 380).map((ly) => ledgeTop(ly)).sort((a, b) => {
+    const cands = (o.ledges?.(yDoc - 260, yDoc + 380) ?? []).map((ly) => ledgeTop(ly)).sort((a, b) => {
       const da = a >= yDoc ? a - yDoc : (yDoc - a) * 1.8;
       const db = b >= yDoc ? b - yDoc : (yDoc - b) * 1.8;
       return da - db;

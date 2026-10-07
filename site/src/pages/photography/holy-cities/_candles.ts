@@ -1,4 +1,40 @@
-// The candles of the Church of the Holy Sepulchre: one scene, painted twice in the room as a picture in the page.
+// The candles of the Church of the Holy Sepulchre: one scene, shown twice in the room.
+//
+// SINCE OCTOBER 7, 2026 THE OPENING IS SEEN THROUGH AN ARCH IN THE WALL, IN TRUE DEPTH (Jack pictured the scroll as a camera riding down, dead centre; his ruling: true depth, the eye's height set by the scroll position alone with no easing or lag, the flames and smoke keeping their own time). What follows this block describes the picture as it was and
+// as the ending and the lab page still have it; the opening in the room is this:
+//
+//   The wall of Jerusalem's ground (_candles-ground.ts) has one opening, an arch 5.2 m from sill to crown on the
+//   window's centre line (_candles-wall.ts archPlan; in the form of the church's Crusader arches, slightly pointed;
+//   drawn, not measured). The wall is a metre thick and stands 3 m from the camera (_elevator.ts). This file draws
+//   everything inside the arch's outline, on a canvas the size of the opening's width by the window (and a margin),
+//   put where the window is each frame: the reveal (jambs, intrados, the sill's top, in the wall's own stone, lit by
+//   the candles within) and, through it, the nave: today's nave made symmetrical about the arch's axis (two rows of
+//   columns 2.7 m either side, the stands down the aisle between them), with a pointed vault and its ribs over the
+//   arcades and a few of the church's hanging lamps under it, so that looking up never finds black. Trays of tapers
+//   stand on the sill's front edge, as on the wall's ledges (_candles-lights.ts), and light the reveal beside them.
+//
+//   The camera is level, on the arch's axis. Its height over the nave's floor is eyeAbove(floor) (_elevator.ts)
+//   computed from window.scrollY in the frame that is drawn, and nothing else: the crown comes up from the window's
+//   foot with the eye about 7.5 m up and the far floor and its candles seen from above; near 1.5 m the eye is level
+//   with the tapers; under 0.9 m the sill takes the floor and then the stands, nearest last, and the capitals, arches
+//   and vault are seen from below. Points on the wall's face ride the page; deeper ones move less, as the geometry
+//   says. Flames, their flicker, the kindling on arrival and the lamps' swing are on the clock.
+//
+//   Nothing of the nave is drawn outside what the opening lets through: the ray-caster knows the wall, and every
+//   stem, tray, taper, flame, glow and lamp is cut per fragment to the opening's outline on the wall's face and the
+//   same outline on the wall's back as the eye's height projects it (_candles-glsl.ts archCut). Inside the outline
+//   the canvas is opaque, so wall and nave meet on one antialiased line.
+//
+//   A click on floor seen through the arch plants a taper there (the click's ray, from the eye where it is, must pass
+//   the opening and meet the floor before any column). The still frame (reduced motion, tier 4, under 960 px) is the
+//   same scene from one place, the eye STILL_EYE over the floor, riding the page like a picture in the arch.
+//
+//   The title, pinned beside the room's, is shown while the opening is behind the whole of it: from the springing
+//   passing its top until the eye is level with the tapers (and before any of the nave's lamps comes up behind it).
+//   On a phone it stands on the wall over the arch and goes as the arch's ring comes up to it.
+//
+//   Debug: ?t=12.5 pins the clock and leaves the camera to the page (the purity check: the same frame however a
+//   position is reached); ?candles=still the still frame.
 //
 //   import { mountCandles } from './_candles';
 //   const candles = mountCandles(box, {
@@ -67,16 +103,20 @@
 
 import { governor } from '../../../components/room/governor';
 import { CANDLE, FLAMES, FLAME_H, FRAME_AR } from './_candles-data';
-import { BACK_FS, BACK_VS, CANDLE_FS, CANDLE_VS, GLOW_FS, GLOW_VS } from './_candles-glsl';
+import { BACK_FS, BACK_VS, CANDLE_FS, CANDLE_VS, GLOW_FS, GLOW_VS, LAMP_FS, LAMP_VS, NAVE_CANDLE_FS, NAVE_FS } from './_candles-glsl';
+import { DETAIL_FS, QUAD_VS } from './_candles-ground-glsl';
 import type { LightContext, LightHandle } from './_light';
 import { announce, lite } from './_titles';
-import { mountFloatLights, type FloatHandle } from './_candles-lights';
-import { COPING_AT, mountCandleGround, type Overlay } from './_candles-ground';
-import { ledgesBetween } from './_candles-wall';
+import { lampArt, mountFloatLights, type FloatHandle } from './_candles-lights';
+import { flicker, mountCandleGround, type Overlay } from './_candles-ground';
+import { ARCH_LEAD, ARCH_TRACK_CSS, RING, SILL_M, STILL_EYE, archPlan, inArch, ledgesWithArch, sillLedge, type ArchPlan } from './_candles-wall';
+import { eyeAbove } from './_elevator';
 
 export const CANDLE_CLICK = true;
-/** The opening's track, in screens (the room sizes the `lights` slot with it): LEAD_SCREENS of black, the picture, a
- *  window high, then half a screen of black to the candles photograph. */
+/** The opening's track in the room (CSS, for _HolyCities.astro): wall, the arch's 5.2 m, wall (_candles-wall.ts). */
+export const PASSAGE_HEIGHT = ARCH_TRACK_CSS;
+/** The opening's track as it was, in screens (the lab page still sizes its passage with it): LEAD_SCREENS of black,
+ *  the picture, a window high, then half a screen of black to the candles photograph. */
 export const PASSAGE_SCREENS = 2.15;
 /** Where the opening's picture starts in its track, in screens: low enough that the room's first frame (the opener
  *  photograph and its caption) shows nothing of the scene or its title (Jack found it busy, October 5, 2026). */
@@ -99,6 +139,28 @@ const TRAY = 0.85; // the sand, above the floor
 const TOP = 1.3; // no flame's tip stands higher: under the eye, so under the horizon
 // the church: two rows of columns, the left's x and first z, the right's, the bay (shader: _candles-glsl.ts)
 const ROWS = { xl: -3.9, xr: 2.3, zl: 5.0, zr: 5.4, bay: 3.2, n: 8 };
+// and through the arch: the same church on the arch's axis, its two rows mirror images (NAVE.z0 is from a wall whose
+// back is 4 m off; a phone's nearer wall brings the whole nave with it). The first pair stands just inside the wall,
+// behind the jambs; the rows' place and bay are such that in a window 2000 or 1440 px wide every column is either
+// wholly behind a jamb or stands clear of it (none is left as a sliver at a jamb's edge).
+const NAVE = { x: 2.7, z0: 4.75, bay: 4.05, back: 4 };
+// the arch's canvases: the window and this share of it above and below (the page can move before a frame is drawn);
+// px round the opening's outline; the flames' band, as a share of the window
+const MARGIN = 0.12;
+const PAD = 3;
+const FLAME_BAND = 0.62;
+/** The lamps hanging in the nave: metres from the axis, the flame's height, metres from the camera, the glass. In the
+ *  aisle between the rows, so no column ever stands in front of one. A unit of the lamp's drawing is LAMP_UNIT m (its
+ *  bowl 22 cm across). */
+const NAVE_LAMPS: readonly (readonly [number, number, number, 'red' | 'amber' | 'clear'])[] = [
+  [-0.8, 4.2, 12.6, 'amber'],
+  [0.85, 4.5, 14.0, 'red'],
+  [-0.3, 5.4, 18.4, 'clear'],
+  [0.5, 5.9, 21.6, 'amber'],
+];
+const LAMP_UNIT = 0.0058;
+/** The title leaves by the time the eye is this low (m over the floor): level with the tapers. */
+const TITLE_UNTIL = 1.45;
 const LIGHTS = 32;
 // a column's lower parts (as the shader draws them): the plinth's half width and height, the base's radius
 const COLUMN = { plh: 0.47, hpl: 0.72, rbs: 0.43 };
@@ -144,6 +206,25 @@ const SET_OPEN: readonly Placed[] = [
   [2.25, 11.4, [1, 2]],
   [-2.05, 12.1, [1]],
 ];
+// Through the arch: the opening's stands re-seated in the aisle between the two rows (2.7 m either side of the axis),
+// none nearer than a metre behind the wall. Nothing stands in the side aisles: from the axis the columns hide them.
+const SET_ARCH: readonly Placed[] = [
+  [-1.1, 5.0, [1, 2]],
+  [0.95, 5.3, [2]],
+  [-0.15, 6.05, [1]],
+  [1.45, 6.6, [0, 1]],
+  [-1.5, 6.9, [2]],
+  [0.5, 7.5, [1, 2]],
+  [-0.7, 8.1, [2]],
+  [1.35, 8.7, [1]],
+  [-1.45, 9.5, [1, 2]],
+  [0.1, 9.9, null],
+  [0.9, 10.6, [2]],
+  [-0.55, 11.3, [1]],
+  [1.5, 12.0, [1, 2]],
+  [-1.3, 12.6, [2]],
+  [0.3, 13.3, [0, 1]],
+];
 // The ending's: fewer, none near, most of them to the right of the link.
 const SET_END: readonly Placed[] = [
   [1.35, 4.2, [2]],
@@ -187,6 +268,11 @@ export interface CandlesOptions {
   title?: HTMLElement | null;
   reducedMotion?: boolean;
   feedGovernor?: boolean;
+  /** The opening only: the arch it is seen through, as the page is laid out now. With it the picture is the nave in
+   *  true depth (the head of this file); without it, the picture in the page as before (the lab page). */
+  arch?: () => ArchPlan | null;
+  /** With `arch`: the trays standing on the arch's sill (window x, strength, seed): their light falls into the opening. */
+  sillLights?: () => { x: number; I: number; seed: number }[];
 }
 export interface CandlesHandle {
   relayout(): void;
@@ -289,8 +375,16 @@ function program(gl: WebGL2RenderingContext, vs: string, fs: string) {
   return { p, u };
 }
 
-/** One context's share: the quad, an instanced array of `floats` per instance, the candle program. */
-function kit(gl: WebGL2RenderingContext) {
+/** What the arch lets through, for the shaders that cut to it (archCut): the opening on the wall's face in the
+ *  picture's css px (axis x, sill y, half width, the springing's height), its arcs' centres beyond the axis, the
+ *  eye's y in the picture, and the wall's back over its face as distances. */
+interface Cut {
+  arch: [number, number, number, number];
+  arch2: [number, number, number, number];
+}
+
+/** One context's share: the quad, an instanced array of `floats` per instance, the candle program (cut to the arch if `arch`). */
+function kit(gl: WebGL2RenderingContext, arch = false) {
   const quad = gl.createBuffer()!;
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -310,14 +404,19 @@ function kit(gl: WebGL2RenderingContext) {
     gl.bindVertexArray(null);
     return { vao, buf };
   };
-  const candleP = program(gl, CANDLE_VS, CANDLE_FS);
+  const candleP = program(gl, CANDLE_VS, arch ? NAVE_CANDLE_FS : CANDLE_FS);
   const candleVao = instanced(16);
   /** Draw n candle instances into a box W x H css px whose top is `top` in the picture (pic: the picture's size; edge: its fall-off, css px). */
-  const drawCandles = (data: Float32Array, n: number, W: number, H: number, top: number, px: number, t: number, pic: [number, number], edge: [number, number, number]) => {
+  const drawCandles = (data: Float32Array, n: number, W: number, H: number, top: number, px: number, t: number, pic: [number, number], edge: [number, number, number], left = 0, cut: Cut | null = null) => {
     if (!n) return;
     gl.useProgram(candleP.p);
     gl.uniform2f(candleP.u.uRes, W, H);
     gl.uniform1f(candleP.u.uTop, top);
+    gl.uniform1f(candleP.u.uLeft, left);
+    if (cut) {
+      gl.uniform4fv(candleP.u.uArch, cut.arch);
+      gl.uniform4fv(candleP.u.uArch2, cut.arch2);
+    }
     gl.uniform1f(candleP.u.uPx, px);
     gl.uniform1f(candleP.u.uTime, t);
     gl.uniform1f(candleP.u.uFade, 1);
@@ -391,53 +490,60 @@ export function candleGround(ctx: LightContext): LightHandle {
     const t0 = Math.max(foot + 0.05 * vh, vh);
     return { t0, t1: t0 + 0.5 * vh };
   };
+  // The arch onto the nave, in the wall at the head of Jerusalem: one plan for the wall's face (the ground), the
+  // trays on its sill (the lights) and everything seen through it (the nave). Read when the page's boxes move.
+  const desk = window.matchMedia('(min-width: 960px)');
+  let plan: ArchPlan | null = null;
+  const readArch = () => {
+    if (!track) return (plan = null);
+    const vw = document.documentElement.clientWidth;
+    // (a phone: the title stands on the wall over the arch, at the track's top, so the arch's ring starts under it)
+    const title = track.querySelector<HTMLElement>('[data-hc-title]');
+    const lead = !desk.matches && title ? Math.max(ARCH_LEAD, title.offsetHeight + Math.min(RING, 0.25 * 0.86 * vw) + 56) : undefined;
+    return (plan = archPlan(ctx.doc(track).top, vw, !desk.matches, lead));
+  };
+  readArch();
   let nave: CandlesHandle | null = null;
   let floats: FloatHandle | null = null;
   if (track) {
     const title = track.querySelector<HTMLElement>('[data-hc-title]');
-    // full bleed: the rail's lines stand on the picture too
-    // the title is pinned beside the rail's own title while the scene is behind it; flames keep clear of it while it is
-    // shown, and no light is cut from behind it (only from behind the rail's lines)
-    const shown = () => (title && title.style.visibility !== 'hidden' ? rectOf(title) : []);
-    const h = mountCandles(track, { kind: 'opening', title, text: () => [...shown(), ...ctx.railText()], shade: ctx.railText });
+    const h = mountCandles(track, {
+      kind: 'opening',
+      title,
+      arch: readArch,
+      sillLights: () => (floats ? floats.entries().filter((e) => e.sill).map((e) => ({ x: e.x, I: e.I * e.shown, seed: e.seed })) : []),
+    });
     handles.push(h);
     nave = h;
     (window as unknown as { __candles: CandlesHandle }).__candles = h;
-    // the lamps hanging in the dark and the trays on the wall's ledges, from under the opener to the section's last
-    // photograph; over the nave's picture only lamps, high in its vault and clear of its title and its stands
+    // the lamps hanging in front of the wall and the trays on its ledges, from under the opener to the section's last
+    // photograph; none across the arch (the lamps seen through it hang in the nave, and are the nave's)
     const hs = ctx.section('holy-sepulchre');
     if (hs) {
-      const desk = window.matchMedia('(min-width: 960px)');
-      const pic = () => {
-        const top = ctx.doc(track).top + Math.round(LEAD_SCREENS * window.innerHeight);
-        return { top, coping: top + COPING_AT * window.innerHeight };
-      };
       const f = mountFloatLights({
         host: track,
         // (the lamps come in during the passage out of the landing's colours, never on the first screen)
+        // (to where the section's last photograph rests: read with the room's arrival transform, which holds a
+        // photograph 28 px low until it is in view, the region was 28 px longer until the last row arrived, and every
+        // lamp was laid again, a little moved, when it did)
         region: () => {
           const t = passage().t0 + 0.3 * window.innerHeight;
-          const ph = ctx.photos('holy-sepulchre');
+          const ph = [...ctx.room.querySelectorAll<HTMLElement>('section.visit#holy-sepulchre figure[data-photo] .photo__frame')].map(restingBox);
           return { top: t, bottom: ph.length ? Math.max(...ph.map((p) => p.bottom)) : ctx.doc(hs).bottom };
         },
+        // the opening and its dressed stones; on a phone, also the wall over the arch that the title stands on
         avoid: () => {
-          const p = pic();
-          const vh = window.innerHeight;
-          const tl = track.getBoundingClientRect().left;
-          return [
-            { left: -1e5, right: tl + 780, top: p.top - 40, bottom: p.top + 0.56 * vh }, // the scene's title
-            { left: -1e5, right: 1e5, top: p.top + 0.36 * vh, bottom: p.coping + 50 }, // its stands and floor
-          ];
+          if (!plan) return [];
+          const hole = { left: plan.cx - plan.half - 70, right: plan.cx + plan.half + 70, top: plan.crown - plan.ring - 40, bottom: plan.sill + 60 };
+          return plan.lite ? [hole, { left: -1e5, right: 1e5, top: ctx.doc(track).top - 40, bottom: plan.crown - plan.ring }] : [hole];
         },
         ledges: (top, bottom) => {
-          const p = pic();
           const pa = passage();
-          return ledgesBetween(top, bottom).filter((y) => (y < p.top - 60 || y > p.coping + 80) && y > pa.t0 + 0.42 * window.innerHeight);
+          return ledgesWithArch(top, bottom, plan).filter((y) => y > pa.t0 + 0.42 * window.innerHeight);
         },
-        clickable: (_x, yDoc) => {
-          const p = pic();
-          return yDoc < p.top || yDoc > p.coping;
-        },
+        sill: () => (plan ? { ledge: sillLedge(plan), left: plan.cx - plan.half, right: plan.cx + plan.half } : null),
+        // a click on the wall is the wall's; one inside the opening is the nave's
+        clickable: (x, yDoc) => !(plan && inArch(plan, x, yDoc)),
         // (where the photographs rest: their boxes without the room's arrival transform, which holds a photograph
         // 28 px low until it is in view)
         photos: () => [...ctx.room.querySelectorAll<HTMLElement>('section.visit:is(#opener, #holy-sepulchre) figure[data-photo] .photo__frame')].map(restingBox),
@@ -464,6 +570,9 @@ export function candleGround(ctx: LightContext): LightHandle {
       fadeAt = { from: end - 0.2 * window.innerHeight, to: end + 0.03 * window.innerHeight };
     };
     readFade();
+    // The daylight grounds this canvas still lays: the Wall's air, Elsewhere's slabs and glass. (Rome's colonnade
+    // shadows and Florence's tower shadow, pigeons and dusk were taken out on October 7, 2026: those stretches are
+    // rebuilt as the elevator's own modules.)
     let overlayAt: Overlay[] = [];
     const readOverlays = () => {
       const vh = window.innerHeight;
@@ -473,16 +582,6 @@ export function candleGround(ctx: LightContext): LightHandle {
       const w0 = top('western-wall');
       const w1 = bottom('old-city');
       if (Number.isFinite(w0) && Number.isFinite(w1)) out.push({ mode: 1, from: w0 - 0.2 * vh, full: w0 + 0.15 * vh, end: w1 - 0.6 * vh, to: w1 });
-      const r0 = top('palm-sunday');
-      const r1 = top('april-21');
-      if (Number.isFinite(r0) && Number.isFinite(r1)) out.push({ mode: 2, from: r0 - 0.15 * vh, full: r0 + 0.25 * vh, end: r1 - 0.4 * vh, to: r1 });
-      // Florence: from its first row (under the Duomo's scene, which is its own picture) to the foot of its street
-      const fp = ctx.photos('florence');
-      const f0 = fp.length ? Math.min(...fp.map((p) => p.top)) : NaN;
-      const f1 = bottom('florence-street');
-      // (its foot: the room's inks turn for Elsewhere when the gap's top is 0.37 of a window below the window's top,
-      // measured October 7, 2026; the light leaves the marble there, _candles-ground-glsl.ts AIR_FS)
-      if (Number.isFinite(f0) && Number.isFinite(f1)) out.push({ mode: 3, from: f0 - 0.12 * vh, full: f0 + 0.1 * vh, end: f1 + 0.05 * vh, to: f1 + 0.25 * vh, dusk: f1 - 0.37 * vh });
       // Elsewhere: the Sagrada Família's floor under the Barcelona rows (the second and third), fading out before the ending
       const el = ctx.section('elsewhere');
       const rows = el ? [...el.querySelectorAll<HTMLElement>(':scope > .row')] : [];
@@ -497,25 +596,14 @@ export function candleGround(ctx: LightContext): LightHandle {
     const g = mountCandleGround({
       room: ctx.room,
       scroll,
-      photos: () => [...ctx.room.querySelectorAll<HTMLElement>('section.visit:is(#opener, #holy-sepulchre, #western-wall, #old-city, #palm-sunday, #st-peters-dome, #florence, #florence-street, #elsewhere) figure[data-photo] .photo__frame')],
+      photos: () => [...ctx.room.querySelectorAll<HTMLElement>('section.visit:is(#opener, #holy-sepulchre, #western-wall, #old-city, #elsewhere) figure[data-photo] .photo__frame')],
       floats,
       nave,
+      arch: () => plan,
       fade: () => fadeAt,
       opener: openerFrame ? { frame: openerFrame, id: openerFrame.closest<HTMLElement>('figure[data-photo]')?.dataset.photo ?? '' } : null,
       passage,
-      // the daylight grounds (Jack's option A, October 6, 2026): the Wall's plaza air over the Wall's and the Old City's
-      // stone; the colonnade's shadows on St Peter's Square from Palm Sunday's first row until the label of 21 April,
-      // the day nothing is drawn for
       overlays: () => overlayAt,
-      florenceHost: () => ctx.room.querySelector<HTMLElement>('[data-duomo-marble]'),
-      // the coping closes the nave's picture: its canvases end at the coping's top
-      onCoping: (y) => {
-        for (const c of track.querySelectorAll<HTMLCanvasElement>(':scope > canvas')) {
-          const r = c.getBoundingClientRect();
-          const cut = Math.max(0, r.bottom + window.scrollY - y);
-          c.style.clipPath = cut > 0 ? `inset(0 0 ${cut.toFixed(1)}px 0)` : '';
-        }
-      },
     });
     handles.push({ relayout: () => { readFade(); readOverlays(); g.relayout(); }, destroy: g.destroy, info: () => ({ ...g.info(), onScreen: g.onScreen() }) });
     (window as unknown as { __hcGround: typeof g }).__hcGround = g;
@@ -532,24 +620,36 @@ export function candleGround(ctx: LightContext): LightHandle {
     (window as unknown as { __candlesEnd: CandlesHandle }).__candlesEnd = h;
   }
   return {
-    relayout: () => handles.forEach((h) => h.relayout()),
+    relayout: () => { readArch(); handles.forEach((h) => h.relayout()); },
     destroy: () => handles.forEach((h) => h.destroy()),
     onScreen: () => handles.some((h) => h.info().onScreen === true && h.info().still !== true),
   };
 }
 
+/** The camera of one frame: the vanishing point and the horizon in the picture (css px), the lens (css px), the eye's height over the floor (m). */
+interface Cam {
+  cx: number;
+  yH: number;
+  F: number;
+  eye: number;
+}
+
 export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesHandle {
   const kind = o.kind ?? 'opening';
   const look = LOOKS[kind];
+  // through the arch, in true depth (the room's opening), or the picture in the page (the ending; the lab page)
+  const useArch = kind === 'opening' && typeof o.arch === 'function';
   const query = new URLSearchParams(location.search);
   const pinT = query.get('t') !== null && Number.isFinite(Number(query.get('t'))) ? Number(query.get('t')) : null;
   const forceStill = (query.get('candles') ?? '').split(',').includes('still');
   const rmQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const gov = governor();
   // the title's opacity is _titles.ts's: this scene only says whether its picture is on screen
-  // The opening's title (Jack, October 5, 2026: level with the room's heading, gone at the first click): pinned at the rail title's height (CSS), shown while the picture is behind it, from its top
-  // TITLE_FROM px below the window's top to the horizon coming up under it; a click in the scene puts it away for as
-  // long as the scene stays on screen.
+  // The opening's title (Jack, October 5, 2026: level with the room's heading, gone at the first click): pinned at the rail title's height (CSS). As a picture in the page it is shown while the
+  // picture is behind it, from its top TITLE_FROM px below the window's top to the horizon coming up under it.
+  // Through the arch it is shown while the opening is behind the whole of it (from the springing passing its top)
+  // until the eye is level with the tapers (TITLE_UNTIL), and never while a lamp in the nave is behind it. A click in
+  // the scene puts it away for as long as the scene stays on screen.
   let dismissed = false;
   let picDocTop = 0;
   let titleTo = Infinity; // the page offset past which the scene no longer suits the words
@@ -558,13 +658,14 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   const mkCanvas = () => {
     const c = document.createElement('canvas');
     c.setAttribute('aria-hidden', 'true');
-    c.style.cssText = 'position:absolute;left:0;top:0;display:block;pointer-events:none;';
+    c.style.cssText = `position:absolute;left:0;top:0;display:block;pointer-events:none;${useArch ? 'will-change:transform;' : ''}`;
     return c;
   };
   if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
   const canvas = mkCanvas(); // the ground
   const flameCanvas = mkCanvas(); // the flames' band
   box.prepend(canvas, flameCanvas);
+  // (through the arch the ground's canvas is opaque inside the opening and clear outside it)
   const opts: WebGLContextAttributes = { antialias: false, alpha: true, depth: false, stencil: false, premultipliedAlpha: true, powerPreference: 'high-performance' };
   const gl = canvas.getContext('webgl2', opts);
   const fgl = gl ? flameCanvas.getContext('webgl2', opts) : null;
@@ -578,10 +679,10 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   const floatOk = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
   gl.getExtension('OES_texture_float_linear');
 
-  const ground = kit(gl);
-  const flame = kit(fgl);
+  const ground = kit(gl, useArch);
+  const flame = kit(fgl, useArch);
   const glowP = program(gl, GLOW_VS, GLOW_FS);
-  const backP = program(gl, BACK_VS, BACK_FS);
+  const backP = program(gl, BACK_VS, useArch ? NAVE_FS : BACK_FS);
   const glowVao = ground.instanced(8);
   const backVao = gl.createVertexArray()!;
   gl.bindVertexArray(backVao);
@@ -594,6 +695,54 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   const glowFbo = gl.createFramebuffer()!;
   let gw = 0;
   let gh = 0;
+
+  // ---- through the arch: the wall's baked surface for the reveal, and the lamps that hang in the nave
+  let detailTex: WebGLTexture | null = null;
+  const lampP = useArch ? program(gl, LAMP_VS, LAMP_FS) : null;
+  interface NaveLamp { x: number; h: number; z: number; seed: number; body: WebGLTexture; flame: WebGLTexture; w: number; ht: number; fx: number; fy: number }
+  const naveLamps: NaveLamp[] = [];
+  if (useArch) {
+    detailTex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, detailTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 512, 512, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    const fb = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, detailTex, 0);
+    gl.viewport(0, 0, 512, 512);
+    gl.useProgram(program(gl, QUAD_VS, DETAIL_FS).p);
+    gl.bindVertexArray(backVao);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
+    const art = new Map<string, { body: WebGLTexture; flame: WebGLTexture; w: number; h: number; fx: number; fy: number }>();
+    const upload = (c: HTMLCanvasElement) => {
+      const t = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, c);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return t;
+    };
+    NAVE_LAMPS.forEach(([x, h, z, glass], i) => {
+      let a = art.get(glass);
+      if (!a) {
+        const d = lampArt(glass);
+        a = { body: upload(d.body), flame: upload(d.flame), w: d.w, h: d.h, fx: d.fx, fy: d.fy };
+        art.set(glass, a);
+      }
+      naveLamps.push({ x, h, z, seed: (i * 0.37 + 0.11) % 1, body: a.body, flame: a.flame, w: a.w, ht: a.h, fx: a.fx, fy: a.fy });
+    });
+  }
 
   // ---- state
   let W = 0; // the picture, css px
@@ -615,11 +764,12 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   const stems = new Instances();
   const lights = new Instances();
   let ginst = new Float32Array(8 * 256);
+  let gn = 0;
   const lightU = new Float32Array(LIGHTS * 4);
   const lightB = new Float32Array(LIGHTS * 4);
   let found: number[] = []; // this frame's lights, far to near: x, height, z, strength, column x, column z, sx, floorY, k
   let xs = 1;
-  let drawn = { stands: 0, flames: 0, lit: 0, lights: 0, tallest: 0, ms: 0 };
+  let drawn: Record<string, number> = { stands: 0, flames: 0, lit: 0, lights: 0, tallest: 0, ms: 0 };
   let picDoc = 0; // the picture's top, document px
   let emit: { x: number; yDoc: number; I: number; z: number }[] = [];
   let lastTier = gov.tier;
@@ -629,28 +779,27 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   let kp = 0;
   let arrivedAt = -1; // the opening: when its flames' band first came into the window (performance.now ms)
   let want = 0; // the ending: lit or not
+  // through the arch
+  let plan: ArchPlan | null = null;
+  let boxDoc = { left: 0, top: 0 }; // the box's left in the window and its top in the document, as laid out
+  let FW = 0; // the flames' canvas's width, css px
+  let zOff = 0; // the nave's distance from the camera, less NAVE.back's
+  let titleBox = { top: 0, h: 0, pinFrom: Infinity };
+  let titleUntil = TITLE_UNTIL;
+  let lastSy = NaN;
+  let lastEye = NaN;
 
   const still = () => forceStill || o.reducedMotion === true || (o.reducedMotion === undefined && rmQuery.matches) || gov.tier >= 4;
+  /** Through the arch: the one composed frame (the eye STILL_EYE over the floor, riding the page) instead of the camera. */
+  const fixedEye = () => still() || (plan?.lite ?? false);
 
   /** Size the two canvases: the ground the picture, the flames their band; RENDER_PX at most each, less at the governor's lower tiers. */
   function size() {
     const vh = window.innerHeight;
-    // full bleed: the canvases reach from the window's left edge (under the rail) to its right, however far into the
-    // window the box starts; the vanishing point stays on the box's middle
-    const boxW = box.clientWidth || document.documentElement.clientWidth;
-    off = look.bleed ? Math.max(0, box.getBoundingClientRect().left) : 0;
-    W = look.bleed ? document.documentElement.clientWidth : boxW;
-    colCx = off + boxW / 2;
-    lead = Math.round(look.lead * vh);
-    PH = Math.max(200, Math.round(o.height ? o.height() : kind === 'ending' ? ENDING_SCREENS * vh : vh));
     // (a phone: two canvas pixels to a CSS pixel at most, and thirty frames a second in frame(): the flicker, at less heat)
     const dpr = Math.min(window.devicePixelRatio || 1, lite() ? 2 : 8);
     const tierK = [1, 0.85, 0.7, 0.7, 1][Math.min(4, gov.tier)];
-    px = Math.min(dpr, Math.sqrt(RENDER_PX / Math.max(1, W * PH))) * tierK;
-    bandTop = Math.round((look.hor - 0.02) * PH);
-    bandH = PH - bandTop;
-    fpx = Math.min(dpr, Math.sqrt(RENDER_PX / Math.max(1, W * bandH))) * tierK;
-    const set = (c: HTMLCanvasElement, w: number, h: number, k: number, top: number) => {
+    const set = (c: HTMLCanvasElement, w: number, h: number, k: number, top: number, left: number) => {
       const cw = Math.max(2, Math.round(w * k));
       const ch = Math.max(2, Math.round(h * k));
       if (c.width !== cw || c.height !== ch) {
@@ -659,11 +808,40 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       }
       c.style.width = `${w}px`;
       c.style.height = `${h}px`;
-      c.style.top = `${lead + top}px`;
-      c.style.left = `${-off}px`;
+      c.style.top = `${top}px`;
+      c.style.left = `${left}px`;
     };
-    set(canvas, W, PH, px, 0);
-    set(flameCanvas, W, bandH, fpx, bandTop);
+    if (useArch) {
+      // the ground: the opening's width by the window and a margin; the flames: what the wall's back lets through by
+      // their band. Each is put where the window is, every frame (frameArch).
+      const a = plan;
+      if (!a) return;
+      const r = box.getBoundingClientRect();
+      boxDoc = { left: r.left, top: r.top + window.scrollY };
+      W = 2 * a.half + 2 * PAD;
+      PH = Math.round(vh * (1 + 2 * MARGIN));
+      px = Math.min(dpr, Math.sqrt(RENDER_PX / Math.max(1, W * PH))) * tierK;
+      FW = Math.ceil((2 * a.half * a.wall) / (a.wall + a.thick)) + 2 * PAD;
+      bandH = Math.min(PH, Math.round(FLAME_BAND * vh));
+      fpx = Math.min(dpr, Math.sqrt(RENDER_PX / Math.max(1, FW * bandH))) * tierK;
+      set(canvas, W, PH, px, 0, a.cx - a.half - PAD - boxDoc.left);
+      set(flameCanvas, FW, bandH, fpx, 0, a.cx - FW / 2 - boxDoc.left);
+    } else {
+      // full bleed: the canvases reach from the window's left edge (under the rail) to its right, however far into the
+      // window the box starts; the vanishing point stays on the box's middle
+      const boxW = box.clientWidth || document.documentElement.clientWidth;
+      off = look.bleed ? Math.max(0, box.getBoundingClientRect().left) : 0;
+      W = look.bleed ? document.documentElement.clientWidth : boxW;
+      colCx = off + boxW / 2;
+      lead = Math.round(look.lead * vh);
+      PH = Math.max(200, Math.round(o.height ? o.height() : kind === 'ending' ? ENDING_SCREENS * vh : vh));
+      px = Math.min(dpr, Math.sqrt(RENDER_PX / Math.max(1, W * PH))) * tierK;
+      bandTop = Math.round((look.hor - 0.02) * PH);
+      bandH = PH - bandTop;
+      fpx = Math.min(dpr, Math.sqrt(RENDER_PX / Math.max(1, W * bandH))) * tierK;
+      set(canvas, W, PH, px, lead, -off);
+      set(flameCanvas, W, bandH, fpx, lead + bandTop, -off);
+    }
     const w2 = Math.max(2, Math.round(canvas.width / 2));
     const h2 = Math.max(2, Math.round(canvas.height / 2));
     if (w2 !== gw || h2 !== gh) {
@@ -725,18 +903,19 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     return { ...base, x, z, half: G.half, tray, single: false, seed, hL: sum / candles.length + 0.04, candles };
   }
 
-  const rowsAt = (): [number, number][] => [[ROWS.xl * xs, ROWS.zl], [ROWS.xr * xs, ROWS.zr]];
+  const rowsAt = (): [number, number][] => (useArch ? [[-NAVE.x, NAVE.z0 + zOff], [NAVE.x, NAVE.z0 + zOff]] : [[ROWS.xl * xs, ROWS.zl], [ROWS.xr * xs, ROWS.zr]]);
+  const BAY = useArch ? NAVE.bay : ROWS.bay;
   /**
-   * Does the line of sight from the eye to (x, y, z) (metres) pass through a column before it gets there? The plinth
-   * as its box, the base and the shaft as one cylinder of the base's radius up to above the eye (the shader's
-   * columns, _candles-glsl.ts, are inside these).
+   * Does the line of sight from the eye (`eye` m over the floor) to (x, y, z) (metres) pass through a column before
+   * it gets there? The plinth as its box, the base and the shaft as one cylinder of the base's radius up to the
+   * block over the capital (the shader's columns, _candles-glsl.ts, are inside these).
    */
-  function blocked(qx: number, qy: number, qz: number) {
-    const dy = qy - EYE;
+  function blocked(qx: number, qy: number, qz: number, eye = EYE) {
+    const dy = qy - eye;
     const T1 = 0.999;
     for (const [X, z0] of rowsAt())
       for (let i = 0; i < ROWS.n; i++) {
-        const cz = z0 + i * ROWS.bay;
+        const cz = z0 + i * BAY;
         if (cz - 0.8 > qz) break;
         // the plinth (slabs)
         let t0 = 0;
@@ -750,7 +929,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
           t1 = Math.min(t1, b);
           return t0 <= t1;
         };
-        if (slab(0, qx, X - COLUMN.plh, X + COLUMN.plh) && slab(EYE, dy, 0, COLUMN.hpl) && slab(0, qz, cz - COLUMN.plh, cz + COLUMN.plh)) return true;
+        if (slab(0, qx, X - COLUMN.plh, X + COLUMN.plh) && slab(eye, dy, 0, COLUMN.hpl) && slab(0, qz, cz - COLUMN.plh, cz + COLUMN.plh)) return true;
         // the base and the shaft
         const ox = -X;
         const oz = -cz;
@@ -763,9 +942,9 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
         const ta = Math.max(0, (-b - sq) / (2 * a));
         const tb = Math.min(T1, (-b + sq) / (2 * a));
         if (ta > tb) continue;
-        const ya = EYE + dy * ta;
-        const yb = EYE + dy * tb;
-        if (Math.max(ya, yb) >= COLUMN.hpl && Math.min(ya, yb) <= EYE + 0.3) return true;
+        const ya = eye + dy * ta;
+        const yb = eye + dy * tb;
+        if (Math.max(ya, yb) >= COLUMN.hpl && Math.min(ya, yb) <= 4.6) return true;
       }
     return false;
   }
@@ -774,10 +953,10 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   const columnBy = (x: number, z: number): [number, number] => {
     let best: [number, number] = [1e5, 1e5];
     let d = 2.4;
-    for (const [X, z0] of [[ROWS.xl * xs, ROWS.zl], [ROWS.xr * xs, ROWS.zr]])
+    for (const [X, z0] of rowsAt())
       for (let i = 0; i < ROWS.n; i++) {
-        const dd = Math.hypot(X - x, z0 + i * ROWS.bay - z);
-        if (dd < d) { d = dd; best = [X, z0 + i * ROWS.bay]; }
+        const dd = Math.hypot(X - x, z0 + i * BAY - z);
+        if (dd < d) { d = dd; best = [X, z0 + i * BAY]; }
       }
     return best;
   };
@@ -786,8 +965,8 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   function build() {
     const R = rng(kind === 'ending' ? 7419 : 7346);
     const out: Stand[] = [];
-    xs = Math.min(1, Math.max(0.42, W / (1.55 * PH))); // a narrower picture, a narrower nave
-    const kindle = (z: number) => 0.74 * Math.pow(clamp01((z - 0.8) / 24), 0.6);
+    xs = useArch ? 1 : Math.min(1, Math.max(0.42, W / (1.55 * PH))); // a narrower picture, a narrower nave
+    const kindle = (z: number) => 0.74 * Math.pow(clamp01((z - zOff - 0.8) / 24), 0.6);
     const cluster = (x: number, z: number, groups: number[] | null, tray = TRAY, top = TOP) => {
       const first = out.length;
       const mirror = R() < 0.5 ? 1 : -1;
@@ -804,6 +983,18 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       }
       for (let i = first; i < out.length; i++) out[i].col = columnBy(out[i].x, out[i].z);
     };
+    if (useArch) {
+      // down the aisle between the two rows, and farther: fewer, smaller, to the dark
+      for (const [x, z, groups] of SET_ARCH) cluster(x, z + zOff, groups);
+      let side = 1;
+      for (let z = 14.1; z < Z_FAR[0] - 1; z += look.farStep + 1.5 * R()) {
+        const p = R();
+        cluster(side * (p < 0.5 ? 0.45 + 0.5 * R() : 1.0 + 0.55 * R()), z + zOff, p < 0.2 ? null : VARIANTS[Math.floor(R() * 3)].groups);
+        side = -side;
+      }
+      stands = [...out, ...clicked].sort((a, b) => b.z - a.z);
+      return;
+    }
     if (look.near) {
       // the two nearest, one at each side of the column: a taller stand, its flames a hand high
       const wide = W >= 960;
@@ -823,6 +1014,42 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   }
 
   function layout(force = false) {
+    if (useArch) {
+      plan = o.arch!();
+      size();
+      const a = plan;
+      if (!a) return;
+      const z = a.wall + a.thick - NAVE.back;
+      // the title: where it is pinned, and from which page offset
+      if (o.title) {
+        const cs = getComputedStyle(o.title);
+        const top = parseFloat(cs.top) || 0;
+        const tl = boxDoc.left + (parseFloat(cs.marginLeft) || 0);
+        const h = o.title.offsetHeight;
+        // (it rests at the track's top: its own top margin passes through the track's, which has no padding or border
+        // to hold it, and stands above the track instead)
+        const bs = getComputedStyle(box);
+        const held = (parseFloat(bs.paddingTop) || 0) + (parseFloat(bs.borderTopWidth) || 0);
+        titleBox = { top, h, pinFrom: boxDoc.top + held + (held > 0 ? parseFloat(cs.marginTop) || 0 : 0) - top };
+        // (it is gone before any lamp of the nave, or the lit foot of its chain, comes up behind it)
+        titleUntil = TITLE_UNTIL;
+        const vh = window.innerHeight;
+        for (const l of naveLamps) {
+          const lx = a.cx + (l.x * a.focal) / (l.z + z);
+          if (lx > tl - 40 && lx < tl + o.title.offsetWidth + 40) titleUntil = Math.max(titleUntil, l.h + 0.8 - ((l.z + z) * (vh / 2 - top - h - 30)) / a.focal);
+        }
+      }
+      const sig = [a.half, a.wall, a.thick].join(',');
+      if (force || sig !== signature) {
+        signature = sig;
+        // (candles a visitor lit keep their place in the nave if the wall comes nearer)
+        for (const st of clicked) st.z += z - zOff;
+        zOff = z;
+        build();
+      }
+      request();
+      return;
+    }
     size();
     F = FOCAL * PH;
     yH = look.hor * PH;
@@ -854,6 +1081,57 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     for (const rc of texts) if (x > rc.left - pad && x < rc.right + pad && y > rc.top - pad && y < rc.bottom + pad) return false;
     return true;
   };
+  /** Through the arch: the eye's height and the horizon's place in the window, for the page as it is now. */
+  const eyeNow = (a: ArchPlan) => {
+    const vh = window.innerHeight;
+    const sy = window.scrollY;
+    return fixedEye() ? { eye: STILL_EYE, yH: a.floor - STILL_EYE * a.ppm - sy } : { eye: eyeAbove(a.floor, sy, vh), yH: vh / 2 };
+  };
+  /** Through the arch: can the point (x, y, z) of the nave (metres) be seen from the eye, past the wall's two faces? */
+  const through = (a: ArchPlan, eye: number, x: number, y: number, z: number) => {
+    for (const d of [a.wall, a.wall + a.thick]) {
+      const k = d / z;
+      if (!inArch(a, a.cx + x * k * a.ppm, a.floor - (eye + (y - eye) * k) * a.ppm)) return false;
+    }
+    return true;
+  };
+  /**
+   * Through the arch: light a candle where the pointer is (window px), or say why not. The pointer's ray, from the
+   * eye at the height the page has it now, must pass the opening (its outline on the wall's face and on its back) and
+   * meet open floor: not a column in front, not on a plinth or beside one, not on a stand; the candle stands there on
+   * its own iron stem, and its flame must be in sight too.
+   */
+  function placeArch(clientX: number, clientY: number, commit: boolean): string {
+    const a = plan;
+    if (!a || !visible || kp < 0.9) return 'not lit yet';
+    const { eye, yH: hor } = eyeNow(a);
+    const dx = (clientX - a.cx) / a.focal;
+    const dy = (hor - clientY) / a.focal;
+    const back = a.wall + a.thick;
+    if (!inArch(a, clientX, clientY + window.scrollY)) return 'on the wall';
+    if (!inArch(a, a.cx + dx * back * a.ppm, a.floor - (eye + dy * back) * a.ppm)) return 'on the reveal';
+    if (dy > -1e-4 || eye <= 0.05) return 'above the floor';
+    const zr = eye / -dy;
+    if (zr < back + 0.7 || zr > back + 17) return 'too near or too far';
+    const wx = dx * zr;
+    if (Math.abs(wx) > NAVE.x + 2.6) return 'too far aside';
+    if (blocked(wx, 0.002, zr, eye)) return 'a column in front';
+    for (const [X, z0] of rowsAt()) for (let i = 0; i < ROWS.n; i++) if (Math.max(Math.abs(wx - X), Math.abs(zr - z0 - i * BAY)) < COLUMN.plh + 0.2) return 'on or against a plinth';
+    for (const o2 of stands) if (Math.abs(wx - o2.x) < o2.half + 0.2 && Math.abs(zr - o2.z) < 0.35) return 'on a stand';
+    const st = makeStand(rng(Math.floor(clientX * 31 + (clientY + window.scrollY) * 17 + clicked.length * 101)), wx, zr, null, 1, null);
+    st.col = columnBy(st.x, st.z);
+    const c = st.candles[0];
+    const tip = c.foot + 1.2 * c.H;
+    if (blocked(wx, st.tray, zr, eye) || blocked(wx, tip, zr, eye) || blocked(wx + 0.1, 0.002, zr, eye) || blocked(wx - 0.1, 0.002, zr, eye)) return 'partly behind a column';
+    if (!through(a, eye, wx, tip, zr) || !through(a, eye, wx, c.foot, zr)) return 'its flame behind the wall';
+    if (!commit) return 'ok';
+    st.born = clock();
+    clicked.push(st);
+    if (clicked.length > 120) clicked.shift();
+    stands = [...stands.filter((x) => x.born < 0 || clicked.includes(x)), st].sort((a2, b) => b.z - a2.z);
+    request();
+    return 'lit';
+  }
   /**
    * Light a candle where the pointer is (window px), or say why not. Where the pointer's ray meets the world: only
    * open floor takes a candle (Jack, October 5, 2026: candles clicked onto the pillars and plinths seemed to hang in the air):
@@ -861,6 +1139,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
    * stand; the candle then stands at that depth on its own iron stem, and nothing nearer may cover it.
    */
   function place(clientX: number, clientY: number, commit: boolean): string {
+    if (useArch) return placeArch(clientX, clientY, commit);
     if (!visible || kp < 0.9) return 'not lit yet';
     const r = canvas.getBoundingClientRect();
     const lx = clientX - r.left;
@@ -874,7 +1153,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     if (zr < 3 || zr > 19) return 'too near or too far';
     const wx = ((lx - cx) * zr) / F;
     if (blocked(wx, 0.002, zr)) return 'a column in front';
-    for (const [X, z0] of rowsAt()) for (let i = 0; i < ROWS.n; i++) if (Math.max(Math.abs(wx - X), Math.abs(zr - z0 - i * ROWS.bay)) < COLUMN.plh + 0.2) return 'on or against a plinth';
+    for (const [X, z0] of rowsAt()) for (let i = 0; i < ROWS.n; i++) if (Math.max(Math.abs(wx - X), Math.abs(zr - z0 - i * BAY)) < COLUMN.plh + 0.2) return 'on or against a plinth';
     for (const o2 of stands) if (Math.abs(wx - o2.x) < o2.half + 0.2 && Math.abs(zr - o2.z) < 0.35) return 'on a stand';
     const st = makeStand(rng(Math.floor(clientX * 31 + (clientY + window.scrollY) * 17 + clicked.length * 101)), wx, zr, null, 1, null);
     st.col = columnBy(st.x, st.z);
@@ -901,8 +1180,9 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     if (sel && !sel.isCollapsed) return;
     // a click in the scene puts its title away (and lights a candle where one may stand)
     if (o.title && visible) {
-      const r = canvas.getBoundingClientRect();
-      if (e.clientY >= Math.max(0, r.top) && e.clientY <= Math.min(window.innerHeight, r.bottom) && !dismissed) {
+      const top = useArch ? (plan ? plan.crown - window.scrollY : Infinity) : canvas.getBoundingClientRect().top;
+      const bottom = useArch ? (plan ? plan.sill - window.scrollY : -Infinity) : canvas.getBoundingClientRect().bottom;
+      if (e.clientY >= Math.max(0, top) && e.clientY <= Math.min(window.innerHeight, bottom) && !dismissed) {
         dismissed = true;
         said.say(0);
       }
@@ -931,10 +1211,381 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   let last = 0;
   let lastDraw = 0;
   function request() {
-    if (!raf) raf = requestAnimationFrame(frame);
+    if (!raf) raf = requestAnimationFrame(useArch ? frameArch : frame);
   }
   /** 0 where a box is within `inner` of a rectangle, 1 beyond `outer` (px). */
   const clearOf = (rc: CandleRect, l: number, r: number, t: number, b: number, inner: number, outer: number) => smooth(inner, outer, Math.max(l - rc.right, rc.left - r, t - rc.bottom, rc.top - b));
+
+  const glow = (x: number, y: number, rx: number, ry: number, i: number, kind: number) => {
+    if (i <= 0.002 || y - ry > PH || y + ry < 0 || x + rx < 0 || x - rx > W) return;
+    if ((gn + 1) * 8 > ginst.length) {
+      const bigger = new Float32Array(ginst.length * 2);
+      bigger.set(ginst);
+      ginst = bigger;
+    }
+    const j = gn++ * 8;
+    ginst[j] = x; ginst[j + 1] = y; ginst[j + 2] = rx; ginst[j + 3] = ry; ginst[j + 4] = i; ginst[j + 5] = kind; ginst[j + 6] = 0; ginst[j + 7] = 0;
+  };
+
+  /**
+   * The stands as this frame's camera sees them: their stems (`stems`), trays, tapers and flames (`lights`), their
+   * glows (`ginst`), and their light (`found`). `clear`: the picture in the page, where flames keep clear of text and
+   * of the fall-off at its edges; through the arch nothing is faded, the shaders cut everything to the opening.
+   */
+  function layStands(cam: Cam, c0: { t: number; animate: boolean; isStill: boolean; dt: number; litK: number; draught: boolean; lx: number; ly: number; speed: number; clear: boolean }) {
+    const { cx: vx, yH: hor, F: lens, eye } = cam;
+    const { t, animate, isStill, dt, litK, draught, lx, ly, speed, clear } = c0;
+    stems.n = 0;
+    lights.n = 0;
+    found = [];
+    gn = 0;
+    let nStands = 0;
+    let flames = 0;
+    let lit = 0;
+    let tallest = 0;
+    let yMin = Infinity; // the highest thing on the flames' canvas, css px down the picture
+    const W2 = 6.2832 * 1.25;
+    for (const st of stands) {
+      const zr = st.z;
+      if (zr < Z_NEAR + zOff || zr > Z_FAR[1] + zOff) continue;
+      const k = lens / zr;
+      const sx = vx + st.x * k;
+      const Hpx = FLAME_H * FRAME_M * k;
+      const halfPx = (st.half + 0.06) * k;
+      if (sx + halfPx + 2 * Hpx < -30 || sx - halfPx - 2 * Hpx > W + 30) continue;
+      let age = 0;
+      let burn = 0;
+      if (st.born >= 0) {
+        age = Math.max(0, t - st.born);
+        const c = st.candles[0];
+        burn = Math.min(c.len - 0.07, age * 0.012 * c.H); // it shortens: a flame's height in about 80 s
+      }
+      const trayY = hor + (eye - st.tray) * k;
+      const trayRy = st.single ? 0 : Math.max(0.6, (halfPx * Math.abs(eye - st.tray)) / zr);
+      const floorY = hor + eye * k;
+      const base = smooth(Z_NEAR + zOff, Z_NEAR + zOff + 0.12, zr) * (1 - smooth(Z_FAR[0] + zOff, Z_FAR[1] + zOff, zr));
+      // the tray and stem keep clear of text as one box
+      let visS = base;
+      if (clear && trayY - trayRy < PH) for (const rc of texts) visS *= clearOf(rc, sx - halfPx, sx + halfPx, trayY - trayRy, Math.min(PH, floorY), 10, 46);
+      // each flame: its kindling, and whether it stands clear of text and inside the picture's light
+      const n = st.candles.length;
+      let sum = 0;
+      for (const c of st.candles) {
+        const kind = st.born >= 0 ? (isStill ? 1 : clamp01(age / 1.1)) * litK : c.th < 0 ? litK : smooth(c.th, c.th + 0.07, kp);
+        const len = Math.max(0.05, c.len - burn);
+        const x = sx + c.dx * k;
+        const y = hor + (eye - st.tray - len) * k;
+        const H = c.H * k;
+        let v = base;
+        if (clear) {
+          const b = Math.min(PH, y + len * k);
+          for (const rc of texts) v *= clearOf(rc, x - 0.5 * H, x + 0.5 * H, y - 1.3 * H, b, 10, 46);
+          // a flame is whole or not there: none stands in the fall-off at the picture's edges
+          v *= smooth(edge[2] * 0.6, edge[2], x - 0.5 * H) * smooth(edge[2] * 0.6, edge[2], W - x - 0.5 * H) * smooth(PH - edge[1] * 0.5, PH - edge[1] * 0.8, y);
+        }
+        c.k = kind;
+        c.v = v;
+        sum += c.k * v;
+      }
+      const avg = sum / n;
+      visS *= Math.min(1, avg * 4); // an unlit stand is not seen
+      if (avg <= 0.0005 && visS <= 0.002) continue;
+      const far = clamp01((zr - zOff - 3) / 24);
+      const gainD = 1 - 0.36 * far;
+      const many = st.single ? 0.42 : 0.5 + 0.5 * Math.min(1, n / 8);
+      const flick = animate || pinT !== null ? 1 + 0.035 * Math.sin(t * 1.7 + st.seed * 40) + 0.025 * Math.sin(t * 2.9 + st.seed * 17) : 1;
+      const light = avg * many * flick;
+      nStands++;
+      // the stem and the tray
+      if (visS > 0.002 && trayY - trayRy < PH) {
+        const stemW = Math.max(0.6, (st.single ? 0.026 : 0.042) * k);
+        stems.put(sx, trayY, Hpx, light, 1, Math.min(1, avg * 3), 0, 1, floorY - trayY, stemW, st.seed, 3, visS, 0, 0, 0);
+        if (!st.single) {
+          lights.put(sx, trayY, halfPx, light, 1, Math.min(1, avg * 3), 0, 1, trayRy, 0, st.seed, 2, visS, 0, 0, 0);
+          yMin = Math.min(yMin, trayY - trayRy);
+        }
+      }
+      for (const c of st.candles) {
+        const v = c.v;
+        const len = Math.max(0.05, c.len - burn);
+        const x = sx + c.dx * k;
+        const y = hor + (eye - st.tray - len) * k;
+        // it stands in the sand a little behind or in front of the tray's middle
+        const across = st.single ? 0 : Math.sqrt(Math.max(0, 1 - ((c.dx * k) / halfPx) ** 2));
+        const L = Math.max(4, len * k + c.back * across * trayRy);
+        const H = c.H * k;
+        if (animate) {
+          if (draught) {
+            const dx = x - lx;
+            const dy = y - 0.5 * H - ly;
+            const reach = 150 + 3 * H;
+            const w = Math.exp((-(dx * dx + dy * dy) / (reach * reach)) * 2.2);
+            if (w > 0.004) {
+              c.vel += (ptr.vx * 0.022 + Math.sign(dx || 1) * speed * 0.006) * w * dt * 3.6;
+              c.gut = Math.min(1, c.gut + w * speed * 0.0009 * dt * 60);
+            }
+          }
+          const acc = -W2 * W2 * (c.lean - c.lean0) - 2 * 0.26 * W2 * c.vel;
+          c.vel += acc * dt;
+          c.lean += c.vel * dt;
+          if (c.lean > 1.1) { c.lean = 1.1; c.vel *= -0.2; }
+          if (c.lean < -1.1) { c.lean = -1.1; c.vel *= -0.2; }
+          c.gut *= Math.exp(-dt / 0.9);
+        } else {
+          c.lean = c.lean0;
+          c.vel = 0;
+          c.gut = 0;
+        }
+        if (v <= 0.002) continue;
+        const gut = Math.min(1, c.gut);
+        const stretch = c.stretch * (1 - 0.18 * gut) * (1 + Math.min(0.25, Math.abs(c.lean - c.lean0) * 0.12));
+        const gain = c.gain * gainD;
+        lights.put(x, y, H, light, gain, c.k, c.lean, stretch, L, c.w * k, c.seed, 1, v, c.tilt, c.bend, gut);
+        yMin = Math.min(yMin, y - 2.4 * H);
+        if (c.k > 0.004) {
+          lights.put(x, y, H, light, gain, c.k, c.lean, stretch, L, c.w * k, c.seed, 0, v, c.tilt, c.bend, gut);
+          flames++;
+          if (c.k > 0.5 && x > 0 && x < W) {
+            lit++;
+            if (H > tallest && y < PH) tallest = H;
+          }
+        }
+      }
+      // its light: on the stone (the shader's), in the air round it, and its reflection down the floor
+      const I = light;
+      if (I > 0.004) {
+        found.push(st.x, st.hL - burn, st.z, I, st.col[0], st.col[1], sx, floorY, k);
+        const midY = hor + (eye - st.hL) * k;
+        const airR = Math.min(11 * Hpx, 0.22 * (clear ? PH : window.innerHeight));
+        glow(sx, midY, halfPx + airR, airR, I * (st.single ? 0.45 : 0.8), 0);
+        if (eye > 0.02) glow(sx, hor + (eye + st.tray + 0.25) * k, Math.max(2.5, halfPx * 0.9), 0.62 * k, I * (st.single ? 0.3 : 0.46), 2);
+      }
+    }
+    return { nStands, flames, lit, tallest, yMin };
+  }
+
+  /** The nearest LIGHTS of this frame's lights go to the shader; any farther get a plain pool on the floor. */
+  function packLights(cam: Cam) {
+    const nf = found.length / 9;
+    const from = Math.max(0, nf - LIGHTS);
+    if (cam.eye > 0.02)
+      for (let i = 0; i < from; i++) {
+        const j = i * 9;
+        const k = found[j + 8];
+        glow(found[j + 6], found[j + 7], 1.2 * k, Math.max(2, (1.2 * k * cam.eye * k) / cam.F), found[j + 3] * 0.5, 1);
+      }
+    const nl = nf - from;
+    for (let i = 0; i < nl; i++) {
+      const j = (from + i) * 9;
+      lightU[i * 4] = found[j]; lightU[i * 4 + 1] = found[j + 1]; lightU[i * 4 + 2] = found[j + 2]; lightU[i * 4 + 3] = found[j + 3];
+      lightB[i * 4] = found[j + 4]; lightB[i * 4 + 1] = found[j + 5]; lightB[i * 4 + 2] = 0; lightB[i * 4 + 3] = 0;
+    }
+    return nl;
+  }
+
+  /** The glows into their half-size target, then the ground's program bound with what both pictures share. */
+  function drawGlowsAndBindBack(cam: Cam, t: number, nl: number) {
+    gl!.disable(gl!.DEPTH_TEST);
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, glowFbo);
+    gl!.viewport(0, 0, gw, gh);
+    gl!.clearColor(0, 0, 0, 0);
+    gl!.clear(gl!.COLOR_BUFFER_BIT);
+    if (gn) {
+      gl!.useProgram(glowP.p);
+      gl!.uniform2f(glowP.u.uRes, W, PH);
+      gl!.uniform3f(glowP.u.uWarm, CANDLE.taperLit[0] * 0.5, CANDLE.taperLit[1] * 0.42, CANDLE.taperLit[2] * 0.4);
+      gl!.uniform3f(glowP.u.uDeep, CANDLE.wall[0] * 2.2, CANDLE.wall[1] * 2.2, CANDLE.wall[2] * 2.2);
+      gl!.bindVertexArray(glowVao.vao);
+      gl!.bindBuffer(gl!.ARRAY_BUFFER, glowVao.buf);
+      gl!.bufferData(gl!.ARRAY_BUFFER, ginst.subarray(0, gn * 8), gl!.DYNAMIC_DRAW);
+      gl!.enable(gl!.BLEND);
+      gl!.blendFunc(gl!.ONE, gl!.ONE);
+      gl!.drawArraysInstanced(gl!.TRIANGLE_STRIP, 0, 4, gn);
+    }
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
+    gl!.viewport(0, 0, canvas.width, canvas.height);
+    gl!.disable(gl!.BLEND);
+    gl!.useProgram(backP.p);
+    gl!.activeTexture(gl!.TEXTURE0);
+    gl!.bindTexture(gl!.TEXTURE_2D, glowTex);
+    gl!.uniform1i(backP.u.uGlow, 0);
+    gl!.uniform2f(backP.u.uRes, W, PH);
+    gl!.uniform1f(backP.u.uPx, px);
+    gl!.uniform1f(backP.u.uTime, t);
+    gl!.uniform4f(backP.u.uCam, cam.yH, cam.F, cam.eye, 0);
+    gl!.uniform1f(backP.u.uCx, cam.cx);
+    gl!.uniform1f(backP.u.uFade, 1);
+    gl!.uniform1f(backP.u.uGain, look.gain);
+    gl!.uniform4fv(backP.u.uLight, lightU);
+    gl!.uniform4fv(backP.u.uLightB, lightB);
+    gl!.uniform1i(backP.u.uLights, nl);
+    const rows = rowsAt();
+    gl!.uniform4f(backP.u.uRows, rows[0][0], rows[1][0], rows[0][1], rows[1][1]);
+    gl!.uniform1f(backP.u.uBay, BAY);
+    gl!.uniform3fv(backP.u.cFloor, CANDLE.stone);
+    gl!.uniform3fv(backP.u.cShaft, CANDLE.shaft);
+  }
+
+  // ---- through the arch
+  function frameArch(now: number) {
+    raf = 0;
+    const a = plan;
+    if (!a) return;
+    const vh = window.innerHeight;
+    // the page's place, read in the frame that is drawn: the camera's height is this and nothing else
+    const sy = window.scrollY;
+    const top = a.crown - sy; // the opening, in the window
+    const bottom = a.sill - sy;
+    // (it kindles while it is still most of a screen away, so a dash down the page never finds it dark)
+    if (arrivedAt < 0 && visible && top < 1.8 * vh && bottom > -0.8 * vh) arrivedAt = now;
+    onScreen = visible && !document.hidden && bottom > 0 && top < vh;
+    // (drawn from a third of a window off, for a page that moves before the next frame)
+    if (!(visible && !document.hidden && bottom > -0.35 * vh && top < 1.35 * vh)) {
+      last = 0;
+      lastSy = NaN;
+      dismissed = false;
+      said.say(0);
+      return;
+    }
+    const isStill = still();
+    const fixed = isStill || a.lite;
+    if (o.title) {
+      const foot = titleBox.top + titleBox.h;
+      // (a phone: the title rides the page on the wall over the arch, and goes when the arch's ring comes up to it)
+      const from = a.lite ? -Infinity : Math.max(titleBox.pinFrom, a.spring - titleBox.top + 8);
+      // (the still frame: until the picture's lamps and flames come near under it)
+      titleTo = a.lite ? a.crown - a.ring - 14 - foot : fixed ? a.floor - STILL_EYE * a.ppm - 370 - foot : a.floor - titleUntil * a.ppm - vh / 2;
+      said.say(!dismissed && arrivedAt >= 0 && onScreen && sy >= from && sy <= titleTo ? 1 : 0);
+    }
+    const dtMs = last ? now - last : 16.7;
+    last = now;
+    if (o.feedGovernor && !isStill && pinT === null) gov.frame(dtMs, now);
+    if (gov.tier !== lastTier) { lastTier = gov.tier; size(); }
+    const animate = !isStill && pinT === null;
+    const dt = Math.min(0.05, dtMs / 1000);
+    // the kindling, on the clock, on arrival
+    kp = arrivedAt < 0 ? 0 : isStill || pinT !== null ? 1 : clamp01((now - arrivedAt) / (KINDLE_S * 1000));
+    if (animate || (arrivedAt >= 0 && kp < 1)) request();
+    // tier 3, and a phone: thirty frames a second for what the clock moves; a frame for every move of the page
+    if (animate && (gov.tier === 3 || lite()) && now - lastDraw < 30 && sy === lastSy) return;
+    lastDraw = now;
+    lastSy = sy;
+    const t = isStill ? stillClock : clock();
+    const started = performance.now();
+
+    // ---- the camera: level, on the arch's axis, as high over the nave's floor as the page says
+    const eye = fixed ? STILL_EYE : eyeAbove(a.floor, sy, vh);
+    lastEye = eye;
+    const canvasDoc = sy - MARGIN * vh; // the canvases' top: the window's, less the margin
+    const cam: Cam = { cx: a.half + PAD, yH: (fixed ? a.floor - STILL_EYE * a.ppm : sy + vh / 2) - canvasDoc, F: a.focal, eye };
+    canvas.style.transform = `translate3d(0,${(canvasDoc - boxDoc.top).toFixed(2)}px,0)`;
+    pic = { left: a.cx - a.half - PAD, top: canvasDoc - sy };
+    picDoc = canvasDoc;
+    const back = a.wall + a.thick;
+    const sillY = a.sill - canvasDoc; // the opening, in the picture
+    const cut: Cut = { arch: [cam.cx, sillY, a.half, a.sill - a.spring], arch2: [a.c, cam.yH, back / a.wall, 0] };
+
+    // the draught: the pointer's movement since the last frame, in the picture's px
+    let mvx = 0;
+    let mvy = 0;
+    if (ptr.has && animate) {
+      mvx = (ptr.x - ptr.px) / dt;
+      mvy = (ptr.y - ptr.py) / dt;
+      ptr.px = ptr.x;
+      ptr.py = ptr.y;
+    }
+    ptr.vx += (mvx - ptr.vx) * 0.5;
+    ptr.vy += (mvy - ptr.vy) * 0.5;
+    const speed = Math.hypot(ptr.vx, ptr.vy);
+    const lx = ptr.x - pic.left;
+    const ly = ptr.y - pic.top;
+    const draught = animate && ptr.has && speed > 20 && lx > -100 && lx < W + 100 && ly > -100 && ly < PH + 100;
+    const litK = smooth(0, 0.35, kp); // a clicked candle goes out with the rest
+    const s = layStands(cam, { t, animate, isStill, dt, litK, draught, lx, ly, speed, clear: false });
+
+    // the stands' light for the wall's face (_candles-ground.ts): only the roll of the sill's ledge can see them
+    emit = [];
+    let all = 0;
+    for (let i = 0; i < found.length; i += 9) {
+      all += found[i + 3];
+      const d = found[i + 2] - back;
+      const x = found[i] * a.ppm;
+      if (d < 3.5 && Math.abs(x) < a.half - 30) emit.push({ x: a.cx + x, yDoc: a.sill, I: found[i + 3] / (1 + 0.8 * d * d), z: found[i + 2] });
+    }
+    // the lamps hanging in the nave, and the trays on the sill: their light too (the nearest to the shader, with the stands')
+    const lamps: { l: NaveLamp; k: number; x: number; y: number; f: number }[] = [];
+    for (const l of naveLamps) {
+      const z = l.z + zOff;
+      const k = cam.F / z;
+      const f = animate || pinT !== null ? flicker(t, l.seed, l.x * 300).k : 1;
+      const dim = litK * (1 - smooth(Z_FAR[0] + zOff, Z_FAR[1] + zOff, z));
+      if (dim <= 0.002) continue;
+      lamps.push({ l, k, x: cam.cx + l.x * k, y: cam.yH + (eye - l.h) * k, f: f * dim });
+      found.push(l.x, l.h, z, 0.5 * f * dim, 1e5, 1e5, 0, 0, k);
+    }
+    for (const e of o.sillLights?.() ?? []) {
+      const f = animate || pinT !== null ? flicker(t, e.seed, e.x).k : 1;
+      found.push((e.x - a.cx) / a.ppm, SILL_M + 0.22, a.wall + 0.07, (a.lite ? 0.14 : 0.45) * e.I * f * litK, 1e5, 1e5, 0, 0, cam.F / a.wall);
+    }
+    const nl = packLights(cam);
+
+    // ---- draw: the ground (the reveal, the nave), opaque inside the opening
+    drawGlowsAndBindBack(cam, t, nl);
+    gl!.uniform4f(backP.u.uArch, cut.arch[0], cut.arch[1], cut.arch[2], cut.arch[3]);
+    gl!.uniform4f(backP.u.uArch2, a.c, a.ppm, a.wall, back);
+    gl!.uniform4f(backP.u.uArch3, SILL_M, a.floor, 0, 0);
+    gl!.uniform1f(backP.u.uBounce, 0.012 * all);
+    gl!.uniform3f(backP.u.uAlbedo, 0.3, 0.26, 0.215);
+    gl!.uniform3f(backP.u.uDeep, 0.85, 0.55, 0.36);
+    // (a phone's thinner wall stands nearer its lights)
+    const rk = a.lite ? 0.55 : 1;
+    gl!.uniform3f(backP.u.uWarm, rk, 0.76 * rk, 0.52 * rk);
+    gl!.activeTexture(gl!.TEXTURE1);
+    gl!.bindTexture(gl!.TEXTURE_2D, detailTex);
+    gl!.uniform1i(backP.u.uDetail, 1);
+    gl!.activeTexture(gl!.TEXTURE0);
+    gl!.clearColor(0, 0, 0, 0);
+    gl!.clear(gl!.COLOR_BUFFER_BIT);
+    gl!.bindVertexArray(backVao);
+    gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
+    gl!.bindVertexArray(null);
+    ground.drawCandles(stems.data, stems.n, W, PH, 0, px, t, [W, PH], edge, 0, cut);
+    // the lamps: their still parts, then the flame and the lit glass
+    if (lampP && lamps.length) {
+      gl!.useProgram(lampP.p);
+      gl!.uniform2f(lampP.u.uRes, W, PH);
+      gl!.uniform1f(lampP.u.uPx, px);
+      gl!.uniform4fv(lampP.u.uArch, cut.arch);
+      gl!.uniform4fv(lampP.u.uArch2, cut.arch2);
+      gl!.uniform1i(lampP.u.uTex, 0);
+      gl!.enable(gl!.BLEND);
+      gl!.blendFunc(gl!.ONE, gl!.ONE_MINUS_SRC_ALPHA);
+      gl!.bindVertexArray(backVao);
+      for (const { l, k, x, y, f } of lamps) {
+        const u = LAMP_UNIT * k;
+        gl!.uniform4f(lampP.u.uBox, x - l.fx * u, y - l.fy * u, l.w * u, l.ht * u);
+        gl!.uniform1f(lampP.u.uSwing, animate ? 0.0052 * l.ht * u * Math.sin(t * (0.9 + 0.5 * l.seed) + l.seed * 40) : 0);
+        gl!.uniform1f(lampP.u.uK, 0.85 * Math.min(1, f * 1.2));
+        gl!.bindTexture(gl!.TEXTURE_2D, l.body);
+        gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
+        gl!.uniform1f(lampP.u.uK, Math.min(1, 0.6 + 0.4 * f));
+        gl!.bindTexture(gl!.TEXTURE_2D, l.flame);
+        gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
+      }
+      gl!.bindVertexArray(null);
+      gl!.disable(gl!.BLEND);
+    }
+    // ---- the flames' band: over the flames, wherever in the picture the camera has them
+    const fTop = Math.round(Math.max(0, Math.min(Number.isFinite(s.yMin) ? s.yMin - 12 : PH - bandH, PH - bandH)));
+    const fLeft = (W - FW) / 2;
+    flameCanvas.style.transform = `translate3d(0,${(canvasDoc - boxDoc.top + fTop).toFixed(2)}px,0)`;
+    fgl!.viewport(0, 0, flameCanvas.width, flameCanvas.height);
+    fgl!.clearColor(0, 0, 0, 0);
+    fgl!.clear(fgl!.COLOR_BUFFER_BIT);
+    flame.drawCandles(lights.data, lights.n, FW, bandH, fTop, fpx, t, [W, PH], edge, fLeft, cut);
+
+    drawn = { stands: s.nStands, flames: s.flames, lit: s.lit, lights: nl, tallest: Math.round(s.tallest), ms: performance.now() - started, eye, lamps: lamps.length, band: fTop };
+  }
 
   function frame(now: number) {
     raf = 0;
@@ -1009,193 +1660,16 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     const ly = ptr.y - pic.top;
     const draught = animate && ptr.has && speed > 20 && lx > -100 && lx < W + 100 && ly > -100 && ly < PH + 100;
     const litK = smooth(0, 0.35, kp); // a clicked candle goes out with the rest
-
-    stems.n = 0;
-    lights.n = 0;
-    found = [];
-    let gn = 0;
-    const glow = (x: number, y: number, rx: number, ry: number, i: number, kind: number) => {
-      if (i <= 0.002 || y - ry > PH || y + ry < 0 || x + rx < 0 || x - rx > W) return;
-      if ((gn + 1) * 8 > ginst.length) {
-        const bigger = new Float32Array(ginst.length * 2);
-        bigger.set(ginst);
-        ginst = bigger;
-      }
-      const j = gn++ * 8;
-      ginst[j] = x; ginst[j + 1] = y; ginst[j + 2] = rx; ginst[j + 3] = ry; ginst[j + 4] = i; ginst[j + 5] = kind; ginst[j + 6] = 0; ginst[j + 7] = 0;
-    };
-    let nStands = 0;
-    let flames = 0;
-    let lit = 0;
-    let tallest = 0;
-    const W2 = 6.2832 * 1.25;
-    for (const st of stands) {
-      const zr = st.z;
-      if (zr < Z_NEAR || zr > Z_FAR[1]) continue;
-      const k = F / zr;
-      const sx = cx + st.x * k;
-      const Hpx = FLAME_H * FRAME_M * k;
-      const halfPx = (st.half + 0.06) * k;
-      if (sx + halfPx + 2 * Hpx < -30 || sx - halfPx - 2 * Hpx > W + 30) continue;
-      let age = 0;
-      let burn = 0;
-      if (st.born >= 0) {
-        age = Math.max(0, t - st.born);
-        const c = st.candles[0];
-        burn = Math.min(c.len - 0.07, age * 0.012 * c.H); // it shortens: a flame's height in about 80 s
-      }
-      const trayY = yH + (EYE - st.tray) * k;
-      const trayRy = st.single ? 0 : Math.max(0.6, (halfPx * (EYE - st.tray)) / zr);
-      const floorY = yH + EYE * k;
-      const base = smooth(Z_NEAR, Z_NEAR + 0.12, zr) * (1 - smooth(Z_FAR[0], Z_FAR[1], zr));
-      // the tray and stem keep clear of text as one box
-      let visS = base;
-      if (trayY - trayRy < PH) for (const rc of texts) visS *= clearOf(rc, sx - halfPx, sx + halfPx, trayY - trayRy, Math.min(PH, floorY), 10, 46);
-      // each flame: its kindling, and whether it stands clear of text and inside the picture's light
-      const n = st.candles.length;
-      let sum = 0;
-      for (const c of st.candles) {
-        const kind = st.born >= 0 ? (isStill ? 1 : clamp01(age / 1.1)) * litK : c.th < 0 ? litK : smooth(c.th, c.th + 0.07, kp);
-        const len = Math.max(0.05, c.len - burn);
-        const x = sx + c.dx * k;
-        const y = yH + (EYE - st.tray - len) * k;
-        const H = c.H * k;
-        let v = base;
-        const b = Math.min(PH, y + len * k);
-        for (const rc of texts) v *= clearOf(rc, x - 0.5 * H, x + 0.5 * H, y - 1.3 * H, b, 10, 46);
-        // a flame is whole or not there: none stands in the fall-off at the picture's edges
-        v *= smooth(edge[2] * 0.6, edge[2], x - 0.5 * H) * smooth(edge[2] * 0.6, edge[2], W - x - 0.5 * H) * smooth(PH - edge[1] * 0.5, PH - edge[1] * 0.8, y);
-        c.k = kind;
-        c.v = v;
-        sum += c.k * v;
-      }
-      const avg = sum / n;
-      visS *= Math.min(1, avg * 4); // an unlit stand is not seen
-      if (avg <= 0.0005 && visS <= 0.002) continue;
-      const far = clamp01((zr - 3) / 24);
-      const gainD = 1 - 0.36 * far;
-      const many = st.single ? 0.42 : 0.5 + 0.5 * Math.min(1, n / 8);
-      const flick = animate || pinT !== null ? 1 + 0.035 * Math.sin(t * 1.7 + st.seed * 40) + 0.025 * Math.sin(t * 2.9 + st.seed * 17) : 1;
-      const light = avg * many * flick;
-      nStands++;
-      // the stem and the tray
-      if (visS > 0.002 && trayY - trayRy < PH) {
-        const stemW = Math.max(0.6, (st.single ? 0.026 : 0.042) * k);
-        stems.put(sx, trayY, Hpx, light, 1, Math.min(1, avg * 3), 0, 1, floorY - trayY, stemW, st.seed, 3, visS, 0, 0, 0);
-        if (!st.single) lights.put(sx, trayY, halfPx, light, 1, Math.min(1, avg * 3), 0, 1, trayRy, 0, st.seed, 2, visS, 0, 0, 0);
-      }
-      for (const c of st.candles) {
-        const v = c.v;
-        const len = Math.max(0.05, c.len - burn);
-        const x = sx + c.dx * k;
-        const y = yH + (EYE - st.tray - len) * k;
-        // it stands in the sand a little behind or in front of the tray's middle
-        const across = st.single ? 0 : Math.sqrt(Math.max(0, 1 - ((c.dx * k) / halfPx) ** 2));
-        const L = Math.max(4, len * k + c.back * across * trayRy);
-        const H = c.H * k;
-        if (animate) {
-          if (draught) {
-            const dx = x - lx;
-            const dy = y - 0.5 * H - ly;
-            const reach = 150 + 3 * H;
-            const w = Math.exp((-(dx * dx + dy * dy) / (reach * reach)) * 2.2);
-            if (w > 0.004) {
-              c.vel += (ptr.vx * 0.022 + Math.sign(dx || 1) * speed * 0.006) * w * dt * 3.6;
-              c.gut = Math.min(1, c.gut + w * speed * 0.0009 * dt * 60);
-            }
-          }
-          const acc = -W2 * W2 * (c.lean - c.lean0) - 2 * 0.26 * W2 * c.vel;
-          c.vel += acc * dt;
-          c.lean += c.vel * dt;
-          if (c.lean > 1.1) { c.lean = 1.1; c.vel *= -0.2; }
-          if (c.lean < -1.1) { c.lean = -1.1; c.vel *= -0.2; }
-          c.gut *= Math.exp(-dt / 0.9);
-        } else {
-          c.lean = c.lean0;
-          c.vel = 0;
-          c.gut = 0;
-        }
-        if (v <= 0.002) continue;
-        const gut = Math.min(1, c.gut);
-        const stretch = c.stretch * (1 - 0.18 * gut) * (1 + Math.min(0.25, Math.abs(c.lean - c.lean0) * 0.12));
-        const gain = c.gain * gainD;
-        lights.put(x, y, H, light, gain, c.k, c.lean, stretch, L, c.w * k, c.seed, 1, v, c.tilt, c.bend, gut);
-        if (c.k > 0.004) {
-          lights.put(x, y, H, light, gain, c.k, c.lean, stretch, L, c.w * k, c.seed, 0, v, c.tilt, c.bend, gut);
-          flames++;
-          if (c.k > 0.5 && x > 0 && x < W) {
-            lit++;
-            if (H > tallest && y < PH) tallest = H;
-          }
-        }
-      }
-      // its light: on the stone (the shader's), in the air round it, and its reflection down the floor
-      const I = light;
-      if (I > 0.004) {
-        found.push(st.x, st.hL - burn, st.z, I, st.col[0], st.col[1], sx, floorY, k);
-        const midY = yH + (EYE - st.hL) * k;
-        const airR = Math.min(11 * Hpx, 0.22 * PH);
-        glow(sx, midY, halfPx + airR, airR, I * (st.single ? 0.45 : 0.8), 0);
-        glow(sx, yH + (EYE + st.tray + 0.25) * k, Math.max(2.5, halfPx * 0.9), 0.62 * k, I * (st.single ? 0.3 : 0.46), 2);
-      }
-    }
+    const cam: Cam = { cx, yH, F, eye: EYE };
+    const s = layStands(cam, { t, animate, isStill, dt, litK, draught, lx, ly, speed, clear: true });
     // the stands' light for the ground below the picture (_candles-ground.ts)
     emit = [];
     for (let i = 0; i < found.length; i += 9) emit.push({ x: pic.left + found[i + 6], yDoc: picDoc + found[i + 7], I: found[i + 3], z: found[i + 2] });
     // the stone's lights: the nearest LIGHTS of them; any farther get a plain pool on the floor
-    const nf = found.length / 9;
-    const from = Math.max(0, nf - LIGHTS);
-    for (let i = 0; i < from; i++) {
-      const j = i * 9;
-      const k = found[j + 8];
-      glow(found[j + 6], found[j + 7], 1.2 * k, Math.max(2, (1.2 * k * EYE * k) / F), found[j + 3] * 0.5, 1);
-    }
-    const nl = nf - from;
-    for (let i = 0; i < nl; i++) {
-      const j = (from + i) * 9;
-      lightU[i * 4] = found[j]; lightU[i * 4 + 1] = found[j + 1]; lightU[i * 4 + 2] = found[j + 2]; lightU[i * 4 + 3] = found[j + 3];
-      lightB[i * 4] = found[j + 4]; lightB[i * 4 + 1] = found[j + 5]; lightB[i * 4 + 2] = 0; lightB[i * 4 + 3] = 0;
-    }
+    const nl = packLights(cam);
 
     // ---- draw: the ground
-    gl!.disable(gl!.DEPTH_TEST);
-    gl!.bindFramebuffer(gl!.FRAMEBUFFER, glowFbo);
-    gl!.viewport(0, 0, gw, gh);
-    gl!.clearColor(0, 0, 0, 0);
-    gl!.clear(gl!.COLOR_BUFFER_BIT);
-    if (gn) {
-      gl!.useProgram(glowP.p);
-      gl!.uniform2f(glowP.u.uRes, W, PH);
-      gl!.uniform3f(glowP.u.uWarm, CANDLE.taperLit[0] * 0.5, CANDLE.taperLit[1] * 0.42, CANDLE.taperLit[2] * 0.4);
-      gl!.uniform3f(glowP.u.uDeep, CANDLE.wall[0] * 2.2, CANDLE.wall[1] * 2.2, CANDLE.wall[2] * 2.2);
-      gl!.bindVertexArray(glowVao.vao);
-      gl!.bindBuffer(gl!.ARRAY_BUFFER, glowVao.buf);
-      gl!.bufferData(gl!.ARRAY_BUFFER, ginst.subarray(0, gn * 8), gl!.DYNAMIC_DRAW);
-      gl!.enable(gl!.BLEND);
-      gl!.blendFunc(gl!.ONE, gl!.ONE);
-      gl!.drawArraysInstanced(gl!.TRIANGLE_STRIP, 0, 4, gn);
-    }
-    gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
-    gl!.viewport(0, 0, canvas.width, canvas.height);
-    gl!.disable(gl!.BLEND);
-    gl!.useProgram(backP.p);
-    gl!.activeTexture(gl!.TEXTURE0);
-    gl!.bindTexture(gl!.TEXTURE_2D, glowTex);
-    gl!.uniform1i(backP.u.uGlow, 0);
-    gl!.uniform2f(backP.u.uRes, W, PH);
-    gl!.uniform1f(backP.u.uPx, px);
-    gl!.uniform1f(backP.u.uTime, t);
-    gl!.uniform4f(backP.u.uCam, yH, F, EYE, 0);
-    gl!.uniform1f(backP.u.uCx, cx);
-    gl!.uniform1f(backP.u.uFade, 1);
-    gl!.uniform1f(backP.u.uGain, look.gain);
-    gl!.uniform4fv(backP.u.uLight, lightU);
-    gl!.uniform4fv(backP.u.uLightB, lightB);
-    gl!.uniform1i(backP.u.uLights, nl);
-    gl!.uniform4f(backP.u.uRows, ROWS.xl * xs, ROWS.xr * xs, ROWS.zl, ROWS.zr);
-    gl!.uniform1f(backP.u.uBay, ROWS.bay);
-    gl!.uniform3fv(backP.u.cFloor, CANDLE.stone);
-    gl!.uniform3fv(backP.u.cShaft, CANDLE.shaft);
+    drawGlowsAndBindBack(cam, t, nl);
     // no light behind the link or the rail's lines over a full-bleed picture: a box round each
     const shades = o.shade ? readBoxes(r, o.shade()) : texts;
     const flat = new Float32Array(32);
@@ -1222,7 +1696,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     fgl!.clear(fgl!.COLOR_BUFFER_BIT);
     flame.drawCandles(lights.data, lights.n, W, bandH, bandTop, fpx, t, [W, PH], edge);
 
-    drawn = { stands: nStands, flames, lit, lights: nl, tallest: Math.round(tallest), ms: performance.now() - started };
+    drawn = { stands: s.nStands, flames: s.flames, lit: s.lit, lights: nl, tallest: Math.round(s.tallest), ms: performance.now() - started };
   }
 
   const onScroll = () => { if (visible) request(); };
@@ -1245,16 +1719,21 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
           request();
         }, kind === 'opening' ? { rootMargin: '100% 0px 100% 0px' } : undefined)
       : null;
-  if (io) io.observe(canvas);
+  // (through the arch the canvases go where the window is: it is the track that says whether the scene is near)
+  if (io) io.observe(useArch ? box : canvas);
   else visible = true;
   layout(true);
 
   return {
     relayout: () => layout(),
-    emitters: () => (onScreen ? emit : []),
-    geometry: () => ({ top: picDoc || canvas.getBoundingClientRect().top + window.scrollY, height: PH, fadeTop: edge[0], fadeFoot: edge[1] }),
+    emitters: () => (onScreen || useArch ? emit : []),
+    geometry: () =>
+      useArch && plan
+        ? { top: plan.crown, height: plan.sill - plan.crown, fadeTop: 0, fadeFoot: 0 }
+        : { top: picDoc || canvas.getBoundingClientRect().top + window.scrollY, height: PH, fadeTop: edge[0], fadeFoot: edge[1] },
     info: () => ({
       kind,
+      arch: useArch && plan ? { crown: plan.crown, spring: Math.round(plan.spring), sill: plan.sill, floor: plan.floor, half: plan.half, cx: plan.cx, eye: lastEye, titleUntil, titleFrom: Math.max(titleBox.pinFrom, plan.spring - titleBox.top + 8) } : null,
       ground: [canvas.width, canvas.height],
       groundMegapixels: (canvas.width * canvas.height) / 1e6,
       groundPxPerCss: px,

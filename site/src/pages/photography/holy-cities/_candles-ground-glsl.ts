@@ -14,6 +14,12 @@
 //           draught and breaking into curls, lit by their own flame); out to sRGB with a toe and a dither.
 //
 // All positions are CSS px. The canvas covers a band of the page whose top is uBand.x (document px); x is the window's.
+//
+// The arch onto the nave (October 7, 2026; its plan is _candles-wall.ts archPlan). On this face it is a ring of
+// voussoirs over long-and-short quoins down the jambs, laid in the same stone, and a hole: inside the opening's
+// outline this canvas is black and _candles.ts's canvas, which draws the reveal and the nave, lies over it. The pieces
+// both shaders need are exported from here: the noise, the baked surface, the arch's outline (ARCH_SDF), the dressed
+// stones' joints (ARCH_STONES), one block's face (STONE_FACE) and its colour under a light (STONE_SHADE).
 
 export const MAX_LIGHTS = 48;
 export const MAX_PHOTOS = 8;
@@ -27,7 +33,7 @@ void main() {
   gl_Position = vec4(aPos * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-const NOISE = /* glsl */ `
+export const NOISE = /* glsl */ `
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
   p3 += dot(p3, p3.yzx + 33.33);
@@ -85,6 +91,103 @@ void main() {
   float a = smoothstep(0.8, 0.92, pn);
   o = vec4(r, g, b, a);
 }`;
+
+
+/** The opening's outline on the wall plane. p: px right of the axis, px above the sill; a: half its width; hS: the
+ *  springing's height; c: the arcs' centres beyond the axis. Negative inside, in px near the line. */
+export const ARCH_SDF = /* glsl */ `
+float sdArch(vec2 p, float a, float hS, float c) {
+  float ax = abs(p.x);
+  if (p.y <= hS) return max(ax - a, -p.y);
+  return max(length(vec2(ax + c, p.y - hS)) - (a + c), -p.y);
+}
+`;
+
+/**
+ * The dressed stones round the opening, shared by the face (STONE_FS) and the reveal (_candles-glsl.ts), so a joint on
+ * the face runs on round the arris: the jamb's stones by height (jambY), long and short by turns on the face
+ * (jambLen); the voussoirs by angle from the springing (voussoirs: x the stone's index, y and z the px to its lower
+ * and upper joints along the arc at radius r; the top one on each side ends at the axis).
+ */
+export const ARCH_STONES = /* glsl */ `
+float jambN(float hS) { return max(2.0, floor(hS / 190.0 + 0.5)); }
+float jambY(float k, float nJ, float hS) {
+  if (k <= 0.0) return 0.0;
+  if (k >= nJ) return hS;
+  return (k + 0.3 * (hash11(k * 5.71 + 2.3) - 0.5)) * hS / nJ;
+}
+float jambK(float y, float nJ, float hS) {
+  float k = clamp(floor(y / hS * nJ), 0.0, nJ - 1.0);
+  if (y < jambY(k, nJ, hS) && k > 0.0) k -= 1.0;
+  else if (y >= jambY(k + 1.0, nJ, hS) && k + 1.0 < nJ) k += 1.0;
+  return k;
+}
+float jambLen(float k, float ring) { return ring * (mod(k, 2.0) < 0.5 ? 1.3 : 0.78) * (0.94 + 0.12 * hash11(k * 2.37 + 0.4)); }
+float voussoirB(float i, float nV, float phi) {
+  if (i <= 0.0) return 0.0;
+  return phi * (i + 0.24 * (hash11(i * 3.1 + 0.7) - 0.5)) / nV;
+}
+// th: the angle from the springing, about the far centre; r: the radius there; ax: px from the axis
+vec3 voussoirs(float th, float r, float ax, float a, float c) {
+  float R = a + c;
+  float phi = acos(c / R);
+  float nV = max(3.0, floor(R * phi / 170.0 + 0.5));
+  float i = clamp(floor(th / phi * nV), 0.0, nV - 1.0);
+  if (th < voussoirB(i, nV, phi) && i > 0.0) i -= 1.0;
+  else if (i + 1.0 < nV && th >= voussoirB(i + 1.0, nV, phi)) i += 1.0;
+  float lo = (th - voussoirB(i, nV, phi)) * r;
+  float hi = i + 1.0 < nV ? (voussoirB(i + 1.0, nV, phi) - th) * r : ax;
+  return vec3(i, lo, hi);
+}
+`;
+
+/** One block's face at q (px on its surface): b.x the px to its nearest joint, b.yz its ids. The height out from the
+ *  joints' depth (px); info: the arris (0 in the joint to 1 on the face), the stain, the block's shade, 0; grain: the
+ *  surface's relief there. Needs NOISE and uDetail. */
+export const STONE_FACE = /* glsl */ `
+float stoneFace(vec2 q, vec3 b, out vec4 info, out float grain) {
+  float id = hash12(b.yz + 0.5);
+  float id2 = hash12(b.zy * 1.7 + 3.3);
+  vec2 uo = vec2(id, id2) * 512.0;
+  float wear = texture(uDetail, (q * 0.5 + uo) / 512.0).r;
+  float chip = (texture(uDetail, (q * vec2(1.7, 1.3) + uo.yx) / 512.0).b - 0.5) * 9.0;
+  // deep joints, worn back unevenly: some arrises crisp, some rounded away
+  float soft = 1.6 + 5.0 * wear * id2 * id2;
+  float edge = smoothstep(1.5, 1.5 + soft, b.x + min(chip, 0.0) - 1.0);
+  float ang = (id - 0.5) * 1.7 + 0.785 * step(0.5, id2);
+  mat2 R = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
+  vec4 d1 = texture(uDetail, (q + uo) / 512.0);
+  float g = texture(uDetail, (R * q + uo.yx) / 512.0).g;
+  float tooled = step(0.55, id2);
+  // the face: spalled and worn in broad hollows, then the grain, the chisel, the pits
+  float spall = vnoise((q + uo) * 0.012, 0.0) * 3.4 + vnoise((q + uo) * 0.03, 0.0) * 1.4;
+  float face = spall + 2.4 * d1.r + 0.45 * g * tooled - 0.5 * d1.a;
+  info = vec4(edge, d1.b, id, 0.0);
+  grain = d1.r;
+  return edge * (5.0 + face);
+}
+`;
+
+/** The stone's colour (linear, before the tone curve) under the light E arriving from dir, both in the face's own
+ *  frame (z out of it); n the face's normal there; q its place (for the soot). Needs NOISE, uAlbedo, uDeep. */
+export const STONE_SHADE = /* glsl */ `
+vec3 stoneShade(vec2 q, vec4 info, vec3 n, vec3 dir, vec3 E) {
+  float lam = clamp(dot(n, dir) / max(dir.z, 0.2), 0.0, 2.2);
+  // each block its own shade; soot in long streaks and in the stain; dark deep joints; pits
+  float soot = smoothstep(0.25, 0.85, fbm4(q * vec2(0.0035, 0.0009) + 4.0));
+  vec3 alb = uAlbedo * (0.62 + 0.75 * info.z) * mix(0.42, 1.2, smoothstep(0.3, 0.7, info.y)) * mix(1.0, 0.45, soot);
+  alb *= mix(0.32, 1.0, info.x);
+  if (info.w > 0.0) alb = uAlbedo * mix(0.85, 1.1, info.y);
+  float lum = dot(E, vec3(0.3, 0.55, 0.15));
+  vec3 c = alb * E * mix(uDeep, vec3(1.0), smoothstep(0.0, 0.45, lum)) * lam;
+  vec3 hv = normalize(dir + vec3(0.0, 0.0, 1.0));
+  c += E * 0.05 * pow(max(dot(n, hv), 0.0), 24.0) * info.x;
+  return c;
+}
+vec3 toSrgb(vec3 c) {
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+`;
 
 const LIGHTS_DECL = /* glsl */ `
 uniform vec4 uL[${MAX_LIGHTS}];   // x (window), y (band px), distance from the wall, strength
@@ -187,7 +290,8 @@ uniform sampler2D uLight1;
 uniform vec2 uSize;
 uniform vec2 uBand;     // its top (document px), the time
 uniform float uPx;
-uniform vec4 uMask;     // document px: the scene's picture covers the wall from x (fading in to y) down to z (its coping)
+uniform vec4 uArch;     // the arch onto the nave: its axis (window x), its sill (document y), half its width, the springing's height over the sill (px)
+uniform vec4 uArch2;    // its arcs' centres beyond the axis (px), its voussoirs' length (px), on (1/0)
 uniform vec2 uFade;
 uniform float uGain;
 uniform vec3 uDeep;     // the tint of a dim light
@@ -199,6 +303,10 @@ uniform sampler2D uField; // the opener photograph, blurred (sRGB)
 uniform vec4 uPhoto;      // its box, document px: left, top, width, height
 uniform vec4 uPass;       // the passage, document px: where the stone begins to show, where the candles have it, on (1/0)
 ${LIGHTS_DECL}
+${ARCH_SDF}
+${ARCH_STONES}
+${STONE_FACE}
+${STONE_SHADE}
 
 // The landing's ground: the opener photograph's own colours where they meet its edges, carried out past them at the
 // heights they occur (a little of the inside mixed in, for the dome's blues), darkened so the photograph stays the
@@ -261,6 +369,42 @@ vec4 block(vec2 q, float a, float b, float seed) {
   float e = min(min(x - left, right - x), min(q.y - top, bot - q.y));
   return vec4(e, cid, j, 0.0);
 }
+// The dressed stones round the opening, on the face. pa: px right of the axis, px above the sill. True where pa is on
+// one of them (b: the px to its nearest joint, its ids); else dOut is the px to the nearest of them, which is a joint
+// for the coursed stone that meets them. Inside the opening the nearest stone's face runs on (the other canvas covers it).
+bool archStones(vec2 pa, out vec3 b, out float dOut) {
+  float a = uArch.z, hS = uArch.w, c = uArch2.x, ring = uArch2.y;
+  float ax = abs(pa.x);
+  float side = pa.x < 0.0 ? 0.0 : 1.0;
+  float xo = ax - a;
+  b = vec3(0.0);
+  dOut = 1e5;
+  if (pa.y < 0.0) return false;
+  float nJ = jambN(hS);
+  if (pa.y <= hS) {
+    float k = jambK(pa.y, nJ, hS);
+    float len = jambLen(k, ring);
+    float lo = pa.y - jambY(k, nJ, hS);
+    float hi = jambY(k + 1.0, nJ, hS) - pa.y;
+    if (xo < len) { b = vec3(min(min(lo, hi), len - xo), 613.0 + 31.0 * side, k); return true; }
+    dOut = xo - len;
+    // the longer stone under or over this one, and the springer over the top one
+    if (k > 0.0 && xo < jambLen(k - 1.0, ring)) dOut = min(dOut, lo);
+    if (xo < (k + 1.0 < nJ ? jambLen(k + 1.0, ring) : ring)) dOut = min(dOut, hi);
+    return false;
+  }
+  vec2 d = vec2(ax + c, pa.y - hS);
+  float r = length(d);
+  if (r < a + c + ring) {
+    vec3 v = voussoirs(atan(d.y, d.x), r, ax, a, c);
+    b = vec3(min(min(v.y, v.z), a + c + ring - r), 677.0 + 31.0 * side, v.x);
+    return true;
+  }
+  dOut = r - (a + c + ring);
+  // the top quoin, where it is longer than the springer over it
+  if (xo < jambLen(nJ - 1.0, ring)) dOut = min(dOut, pa.y - hS);
+  return false;
+}
 // the wall's height at q (px out from the joints' depth), and info (edge, stain, block id, ledge)
 float surface(vec2 q, out vec4 info) {
   // the ledges round q (band px in the uniforms)
@@ -290,37 +434,30 @@ float surface(vec2 q, out vec4 info) {
   // joints waver a little: the stones were laid by hand
   vec2 w = q + vec2(vnoise(q * vec2(0.004, 0.02), 0.0) - 0.5, vnoise(q * vec2(0.02, 0.004) + 9.0, 0.0) - 0.5) * 5.0;
   vec4 b = block(w, above + uBand.x, below + uBand.x, seedA);
-  float id = hash12(b.yz + 0.5);
-  float id2 = hash12(b.zy * 1.7 + 3.3);
-  vec2 uo = vec2(id, id2) * 512.0;
-  float wear = texture(uDetail, (q * 0.5 + uo) / 512.0).r;
-  float chip = (texture(uDetail, (q * vec2(1.7, 1.3) + uo.yx) / 512.0).b - 0.5) * 9.0;
-  // deep joints, worn back unevenly: some arrises crisp, some rounded away
-  float soft = 1.6 + 5.0 * wear * id2 * id2;
-  float edge = smoothstep(1.5, 1.5 + soft, b.x + min(chip, 0.0) - 1.0);
-  float ang = (id - 0.5) * 1.7 + 0.785 * step(0.5, id2);
-  mat2 R = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
-  vec4 d1 = texture(uDetail, (q + uo) / 512.0);
-  float g = texture(uDetail, (R * q + uo.yx) / 512.0).g;
-  float tooled = step(0.55, id2);
-  // the face: spalled and worn in broad hollows, then the grain, the chisel, the pits
-  float spall = vnoise((q + uo) * 0.012, 0.0) * 3.4 + vnoise((q + uo) * 0.03, 0.0) * 1.4;
-  float face = spall + 2.4 * d1.r + 0.45 * g * tooled - 0.5 * d1.a;
-  float h = edge * (5.0 + face);
-  if (ledge > 0.0) { h = lh + 1.2 * d1.r; edge = 1.0; }
-  info = vec4(edge, d1.b, id, ledge);
+  // the arch: its voussoirs and quoins in place of the courses, and their backs a joint for the courses that meet them
+  if (uArch2.z > 0.5) {
+    vec2 pa = vec2(w.x - uArch.x, uArch.y - w.y);
+    if (abs(pa.x) < uArch.z + 1.5 * uArch2.y && pa.y > 0.0 && pa.y < uArch.w + uArch.z + uArch2.x + uArch2.y) {
+      vec3 ab;
+      float dOut;
+      if (archStones(pa, ab, dOut)) b = vec4(ab, 0.0);
+      else b.x = min(b.x, dOut);
+    }
+  }
+  float grain;
+  float h = stoneFace(q, b.xyz, info, grain);
+  if (ledge > 0.0) { h = lh + 1.2 * grain; info.x = 1.0; }
+  info.w = ledge;
   return h;
-}
-vec3 toSrgb(vec3 c) {
-  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }
 void main() {
   vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uSize;
   float docY = p.y + uBand.x;
   vec2 q = vec2(p.x, docY);
-  float under = smoothstep(uMask.x, uMask.y, docY) * step(docY, uMask.z);
+  // the opening: black from a pixel and a half inside its line (the nave's canvas lies over it, and draws that line)
+  float hole = uArch2.z > 0.5 ? smoothstep(-2.6, -1.4, sdArch(vec2(q.x - uArch.x, uArch.y - docY), uArch.z, uArch.w, uArch2.x)) : 1.0;
   float band = 1.0 - smoothstep(uFade.x, uFade.y, docY);
-  float keep = (1.0 - under) * band;
+  float keep = hole * band;
   if (keep <= 0.0) { o = vec4(0.0, 0.0, 0.0, band); return; }
   vec4 l0 = texture(uLight0, vUv);
   vec4 l1 = texture(uLight1, vUv);
@@ -350,16 +487,7 @@ void main() {
   float hy = surface(q + vec2(0.0, s), tmp);
   vec2 tilt = (vec2(fract(info.z * 17.31), fract(info.z * 41.7)) - 0.5) * 0.1 * info.x * (1.0 - info.w);
   vec3 n = normalize(vec3(-(hx - h0) / s + tilt.x, -(hy - h0) / s + tilt.y, 1.0));
-  float lam = clamp(dot(n, dir) / max(dir.z, 0.2), 0.0, 2.2);
-  // the stone: each block its own shade; soot in long streaks and in the stain; dark deep joints; pits
-  float soot = smoothstep(0.25, 0.85, fbm4(q * vec2(0.0035, 0.0009) + 4.0));
-  vec3 alb = uAlbedo * (0.62 + 0.75 * info.z) * mix(0.42, 1.2, smoothstep(0.3, 0.7, info.y)) * mix(1.0, 0.45, soot);
-  alb *= mix(0.32, 1.0, info.x);
-  if (info.w > 0.0) alb = uAlbedo * mix(0.85, 1.1, info.y);
-  float lum = dot(E, vec3(0.3, 0.55, 0.15));
-  vec3 c = alb * E * mix(uDeep, vec3(1.0), smoothstep(0.0, 0.45, lum)) * lam;
-  vec3 hv = normalize(dir + vec3(0.0, 0.0, 1.0));
-  c += E * 0.05 * pow(max(dot(n, hv), 0.0), 24.0) * info.x;
+  vec3 c = stoneShade(q, info, n, dir, E);
 
   // the smoke: a thread from each smoking flame, leaning with the draught, broken into curls as it climbs
   float t = uBand.y;
@@ -390,6 +518,8 @@ void main() {
     float lit = L.w / (1.0 + (hgt / 150.0) * (hgt / 150.0));
     smoke += uLc[i].rgb * uLc[i].a * lit * (laminar * 0.6 + broken * 0.3) * smoothstep(0.0, 14.0, hgt);
   }
+  // (no thread climbs into the opening over the sill: under it, the smoke thins out before the sill's ledge)
+  if (uArch2.z > 0.5 && abs(q.x - uArch.x) < uArch.z + 80.0 && docY < uArch.y + 200.0) smoke *= smoothstep(uArch.y + 30.0, uArch.y + 200.0, docY);
   c += uSmokeC * smoke * uSmoke;
   c *= uGain;
   c = 1.0 - exp(-c * uExpo);
@@ -402,15 +532,15 @@ void main() {
 }`;
 
 /**
- * The daylight grounds' air and light, laid over the stone the room already draws there (premultiplied: rgb is light
+ * The daylight grounds' air and light, laid over what the room already draws there (premultiplied: rgb is light
  * added, alpha is how much of what is under it is taken away, so it can both lighten and shade):
  *   mode 1, the Western Wall and the Old City: the plaza's air at midday, the sun just coming round onto the Wall's face
  *     from the south: dust in the air lit by it (motes that drift on the air and glint as they turn), a faint luminous
  *     haze, and the light on the stone breathing as thin cloud passes the sun.
- *   mode 2, St Peter's Square (Palm Sunday and the dome): the colonnade's columns' shadows on the paving, from bases
- *     out of sight above, along the sun of that morning replayed; soft and faint, because the record has the morning
- *     overcast; firmer where the cloud thins; the lit paving a little warmer.
+ *   mode 4, Elsewhere: the Sagrada Família's dark slabs with its glass's light on them. Opaque.
  * Quiet under the photographs (their occlusion and the room's gain), anchored to the page, on its own clock.
+ * (Modes 2 and 3, the colonnade's shadows over Rome and the bell tower's shadow, pigeons and dusk over Florence, were
+ * taken out on October 7, 2026: those stretches are rebuilt as the elevator's own modules. They are in the history.)
  */
 export const AIR_FS = /* glsl */ `#version 300 es
 precision highp float;
@@ -426,14 +556,9 @@ uniform vec2 uBand;     // the band's top (document px), the time (s)
 uniform float uPx;
 uniform int uMode;
 uniform vec4 uRange;    // document px: in from x to y, out from z to w
-uniform vec4 uSun;      // mode 2: the shadows' direction on the page (x, y), their length (px), their strength
-uniform vec4 uCols;     // mode 2: the first column's base (x, document y), the spacing (px), a column's shadow width (px)
 uniform vec4 uP[${MAX_PHOTOS}];
 uniform int uNP;
 uniform float uGain;
-uniform vec4 uTower;    // mode 3: the bell tower's shadow: its left edge (window x), its width, its strength
-uniform vec4 uFlock;    // mode 3: a pass of pigeons: its start (s), the document y it crosses at, direction (±1), on
-uniform vec4 uDusk;     // mode 3: the light leaving the marble at Florence's foot: where (document y), how far gone (0..1, on the clock)
 uniform vec4 uGlass;    // mode 4: the sun's drift (px across, px along), the direct light's strength, the sky's
 uniform sampler2D uDetail; // the stone's surface (shared with the Jerusalem wall)
 float sdBox(vec2 p, vec2 b) {
@@ -501,38 +626,6 @@ void main() {
     add += vec3(1.0, 0.95, 0.84) * 0.9 * m * (1.0 - 0.6 * shade);
     // a mote against the pale stone shows by its shadow side too: a faint dark fleck under the glint
     take += 0.12 * motes(q + vec2(0.0, -1.6 * px), t, 46.0, vec2(-12.0, 3.0), 1.6 * px + 0.6, 0.0);
-  } else if (uMode == 3) {
-    // Florence, the cathedral's flank in the February afternoon sun from the bell tower's side: the tower's shadow, an
-    // upright band with soft edges sliding as that afternoon's sun is replayed; the lit marble a little warm, the
-    // shade a little cool; once in a while the shadows of a few pigeons crossing the sunlit stone
-    float x = p.x;
-    float edgeL = uTower.x;
-    float edgeR = uTower.x + uTower.y;
-    float pen = 32.0; // a clear afternoon, the tower some fifteen metres off: a firm edge
-    float inShade = smoothstep(edgeL - pen, edgeL + pen, x) * (1.0 - smoothstep(edgeR - pen, edgeR + pen, x));
-    take = uTower.z * inShade;
-    add += vec3(0.0, 0.006, 0.02) * inShade + vec3(0.045, 0.03, 0.01) * (1.0 - inShade) * uTower.z / 0.17;
-    // the pigeons
-    if (uFlock.w > 0.0) {
-      float age = t - uFlock.x;
-      if (age > 0.0 && age < 3.2) {
-        float bird = 0.0;
-        for (int b = 0; b < 5; b++) {
-          float fb = float(b);
-          float hb = hash11(fb * 3.7 + uFlock.x);
-          vec2 at = vec2(uFlock.z > 0.0 ? -200.0 : uSize.x + 200.0, uFlock.y + (hb - 0.5) * 260.0);
-          at.x += uFlock.z * (age - 0.12 * fb) * (uSize.x + 400.0) / 2.6;
-          at.y += -age * 90.0 + 40.0 * sin(age * 2.0 + fb);
-          vec2 d = q - at;
-          float flap = 0.55 + 0.45 * sin(age * 22.0 + fb * 1.9);
-          // a body and two wings, soft: the shadow of a bird some metres above the wall
-          float body = exp(-(d.x * d.x) / 180.0 - (d.y * d.y) / 55.0);
-          float wings = exp(-(d.x * d.x) / (800.0 * flap * flap + 60.0) - pow(d.y + 3.0 * abs(d.x) / 28.0, 2.0) / 40.0);
-          bird = max(bird, max(body, wings * 0.8));
-        }
-        take += 0.22 * bird * (1.0 - inShade) * smoothstep(0.0, 0.3, age) * (1.0 - smoothstep(2.7, 3.2, age));
-      }
-    }
   } else if (uMode == 4) {
     // the Sagrada Família's floor under the Barcelona rows, from above: dark stone slabs, the Nativity side's glass as
     // soft washes of blue and green (the sky's light through it, no sun on that side at noon), and the Passion side's
@@ -594,60 +687,9 @@ void main() {
     cc += (hash12(gl_FragCoord.xy + fract(t) * 91.0) - 0.5) / 255.0;
     o = vec4(cc * k, k);
     return;
-  } else {
-    // the colonnade's columns, four deep: rows of bases ROW px apart down the page, each column casting a soft band
-    // along the sun's shadow direction, as long as its height allows; the deepest shade wins
-    vec2 d = uSun.xy;
-    float S = uCols.z;
-    float w = uCols.w * 0.5;
-    float ROW = 2600.0;
-    float sh0 = 0.0;
-    float r0 = floor((docY - uCols.y) / ROW);
-    for (int kk = 0; kk < 3; kk++) {
-      float rowY = uCols.y + (r0 - float(kk)) * ROW;
-      vec2 rel = q - vec2(uCols.x + float(kk) * 0.37 * S, rowY);
-      float back = rel.y / max(d.y, 0.05);   // how far back along the shadow to the row of bases
-      if (back < 0.0) continue;
-      float xb = rel.x - d.x * back;
-      float fi = fract(xb / S + 0.5) - 0.5;
-      float across = abs(fi * S) * max(d.y, 0.05);
-      float pen = 150.0 + 0.035 * back;
-      float inBand = 1.0 - smoothstep(w - pen, w + pen, across);
-      float len = 1.0 - smoothstep(uSun.z * 0.8, uSun.z * 1.05, back);
-      sh0 = max(sh0, inBand * len);
-    }
-    float inBand = sh0;
-    float len = 1.0;
-    // the cloud: thicker and thinner on its own clock and drifting with that morning's wind
-    float thin = smoothstep(0.35, 0.75, fbm4(q * 0.0007 + vec2(t * 0.01, -t * 0.006)));
-    float sh = inBand * len * uSun.w * (0.45 + 0.9 * thin);
-    take = sh;
-    add += vec3(0.035, 0.022, 0.006) * thin * (1.0 - inBand * len);
   }
   take *= k;
   add *= k;
-  // Florence's foot: the sun's light leaving the marble into the gap's dark. A dusk laid on the page that deepens
-  // toward the foot (kept light enough for the rail's dark ink), and, once the room's inks have turned for Elsewhere,
-  // the rest of the light going on the clock, to a dark the light ink reads on. Not quietened beside the photographs:
-  // the rail's words stand on it.
-  if (uMode == 3) {
-    // (before the inks turn, the marble may lose only about a fifth of its light, tower shadow included, or the
-    // rail's dark words go under; so the passage's depth comes after, on the clock)
-    float zone = smoothstep(uDusk.x - 900.0, uDusk.x + 36.0, docY);
-    float pre = 0.2 * zone;
-    take = mix(take, min(take, 0.04), zone);
-    float full = 0.93 * smoothstep(uDusk.x - 520.0, uDusk.x + 20.0, docY) * uDusk.y;
-    float dk = max(pre, full);
-    add *= 1.0 - dk;
-    take = 1.0 - (1.0 - take) * (1.0 - dk);
-    add += vec3(0.012, 0.008, 0.005) * dk;
-    if (uDusk.z > 0.0) {
-      // drawn again under the marble, where it fades itself out into the gap: the dusk alone
-      float kk = smoothstep(uRange.x, uRange.y, docY);
-      o = vec4(vec3(0.0), clamp(dk * kk, 0.0, 1.0));
-      return;
-    }
-  }
   add += (hash12(gl_FragCoord.xy + fract(t) * 91.0) - 0.5) / 255.0 * k;
   o = vec4(max(add, 0.0), clamp(take, 0.0, 1.0));
 }`;
