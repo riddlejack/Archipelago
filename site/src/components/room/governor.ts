@@ -18,11 +18,23 @@
 // but never to a tier that has failed twice. So the tier settles within one to two seconds per step and
 // does not oscillate.
 //
+// The display's frame period is the typical interval of the fastest windows seen (two in a row), taken as a
+// common refresh rate where it is within 6% of one. It was once the shortest single interval seen: on a
+// 120 Hz screen one early frame after a late one then passed for 144 Hz, on-time frames could never count as
+// comfortable, and a tier once lost was not regained.
+//
 // Debug: ?tier=2 holds a tier; ?governor logs each change to the console.
 
 export const TIER_MAX = 4;
 const WINDOW_MS = 500;
 const UP_WINDOWS = 6;
+const REFRESH_HZ = [60, 72, 75, 90, 100, 120, 144];
+
+/** A window's typical frame interval (ms) as a display period: a common refresh rate where it is near one. */
+function displayPeriod(med: number): number {
+  const hz = REFRESH_HZ.reduce((a, b) => (Math.abs(med * b - 1000) < Math.abs(med * a - 1000) ? b : a));
+  return Math.abs(med * hz - 1000) < 60 ? 1000 / hz : Math.min(1000 / 60, Math.max(1000 / 144, med));
+}
 
 type Listener = (tier: number) => void;
 
@@ -33,6 +45,7 @@ class Governor {
   private times: number[] = [];
   private winStart = 0;
   private period = 1000 / 60;
+  private faster = 0;
   private settle = 0;
   private good = 0;
   private slowRun = 0;
@@ -66,8 +79,6 @@ class Governor {
       this.reset();
       return;
     }
-    // the display's frame period: the shortest interval seen lately, rounded to a common refresh
-    if (dt < this.period * 0.8) this.period = Math.max(1000 / 144, dt);
     if (!this.winStart) this.winStart = now;
     this.times.push(dt);
     if (now - this.winStart < WINDOW_MS) return;
@@ -75,11 +86,17 @@ class Governor {
     this.times.length = 0;
     this.winStart = now;
     if (s.length < 6) return;
+    const med = s[Math.floor(s.length * 0.5)];
+    // the display's frame period: two windows in a row faster than the period held, the slower of the two
+    const seen = displayPeriod(med);
+    if (seen < this.period * 0.94) {
+      if (this.faster) this.period = Math.max(seen, this.faster);
+      this.faster = seen;
+    } else this.faster = 0;
     if (this.settle > 0) {
       this.settle--;
       return;
     }
-    const med = s[Math.floor(s.length * 0.5)];
     const p75 = s[Math.floor(s.length * 0.75)];
     const mean = s.reduce((a, b) => a + b, 0) / s.length;
     const P = this.period;
