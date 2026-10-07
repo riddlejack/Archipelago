@@ -78,7 +78,7 @@ const CANOPY = 0.55;
 const LEAN = 6.0;
 const PUSH = 15;
 /** round a photograph: the brush gone within, whole beyond (CSS px from its edge) */
-const PHOTO_CLEAR = [4, 110] as const;
+const PHOTO_CLEAR = [2, 170] as const;
 /** under the strip and its sentence: gone within, whole beyond, the brush's floor there, how far the ground pales */
 const STRIP_CLEAR = [0, 200, 0.12, 0.55] as const;
 /** the hand-off: the view fades as the water part's top goes from FADE_FROM to FADE_TO of the window's height */
@@ -243,7 +243,9 @@ void main(){
   float Q = 0.0;
   // (the flat is his photograph of it, as it grew: the brush stands everywhere but where the page clears it)
   float D = 1.0;
-  D *= smoothstep(${PHOTO_CLEAR[0].toFixed(1)}, ${PHOTO_CLEAR[1].toFixed(1)}, dPh + 70.0 * (fbm(s / 150.0 + 1.3) - 0.5));
+  // round a photograph the brush opens out: a ramp with no line in it, broken at the scale of the bushes, so a bush
+  // here and there stands nearer the edge than its neighbours
+  D *= smoothstep(${PHOTO_CLEAR[0].toFixed(1)}, ${PHOTO_CLEAR[1].toFixed(1)}, dPh + 90.0 * (vnoise(s / 60.0 + 1.3) - 0.5) + 40.0 * (vnoise(s / 23.0 + 7.1) - 0.5));
   for (int i = 0; i < ${MAX_CALM}; i++){
     if (i >= uNCalm) break;
     float dc = sdBox(s, uCalm[i]) + 40.0 * (vnoise(s / 80.0 + float(i)) - 0.5);
@@ -304,18 +306,30 @@ void main(){
   vec4 sg = flatAt(s - L * h0);
   float h = sg.a;
 
+  // thinning goes bush by bush: whole bushes drop out where the brush is sparse (their presence is the brush's height
+  // seen at the size of a bush, so a bush is kept or lost as a whole, its edge its own soft outline), the survivors
+  // stand lower and paler at the open ground's edge, and the earth between them is lit
   float th = 1.0 - D;
-  float m = smoothstep(th - 0.3, th + 0.12, h * 0.85 + 0.15 * D);
+  float bush = mix(flatAt(s - L * h0, 5.0).a, h, 0.5) + 0.2 * (vnoise(s / 41.0 + 3.7) - 0.5);
+  float m = smoothstep(th - 0.14, th + 0.14, bush);
+  m *= mix(smoothstep(0.08, 0.42, h), 1.0, smoothstep(0.45, 0.9, D));
+  m = max(m, smoothstep(0.86, 0.99, D));
   vec3 brush = mix(sg.rgb, vec3(0.84, 0.86, 0.81), clamp(G * (0.15 + 0.45 * h), 0.0, 0.35));
   brush *= 1.0 + 0.08 * G;
   // the bare earth, where the brush has thinned (round the photographs, under the strip, in the parting)
   // (sampled everywhere: the derivatives behind its filtering are not defined inside a branch that differs pixel to
   // pixel)
   // (one lookup, mirrored across the window at the plate's own grain: it shows only in the gutters and margins)
-  vec2 et = s * ${K_EARTH.toFixed(2)} * 0.5;
+  vec2 et = s * ${K_EARTH.toFixed(2)} * 0.9;
   vec2 em = mod(et, 2.0 * uEarthSize);
   em = mix(em, 2.0 * uEarthSize - em, step(uEarthSize, em));
   vec3 earth = textureGrad(uEarth, em / uEarthSize, dFdx(et) / uEarthSize, dFdy(et) / uEarthSize).rgb;
+  // each surviving bush's shade at its foot, on the earth beside it
+  earth *= 1.0 - 0.2 * smoothstep(th - 0.22, th + 0.02, bush) * (1.0 - m) * (1.0 - D * D);
+  brush = mix(brush, brush * 1.05 + 0.03, (1.0 - D) * 0.5);
+  // the earth in the flat's own light: the trail's grain over the colour of the ground between the bushes here
+  vec3 ground = flatAt(s, 48.0).rgb;
+  earth = mix(earth, earth * (ground / max(dot(ground, vec3(0.333)), 0.05)) * 0.62, 0.55);
   vec3 col = mix(earth, brush, m);
   // dust off the trail and the bare earth in the gusts, streaming downwind
   float st = vnoise(vec2((bf.x - 1.25 * c * t) / 0.9, bf.y / 0.14));
