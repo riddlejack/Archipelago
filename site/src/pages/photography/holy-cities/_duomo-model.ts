@@ -26,31 +26,31 @@ export const TOWER_AT = { lat: 43.77285, lon: 11.255696 };
 
 // --- cited dimensions (metres; addresses in _duomo.ts) -------------------------------------------------------------
 /** The outer dome across its corners ("quello dell'esterna è di 54,8"). */
-const R0 = 54.8 / 2;
+export const R0 = 54.8 / 2;
 /** The dome springs "a circa 55 metri dal suolo"; the drum under it "misura 13 metri". */
 export const SPRING = 55;
-const DRUM = 13;
+export const DRUM = 13;
 export const DRUM_FOOT = SPRING - DRUM;
 /** The outer corner profile is "un sesto di quarto acuto": an arc whose radius is three quarters of the span. */
-const ARC_R = 0.75 * 54.8;
-const ARC_OFF = ARC_R - R0;
+export const ARC_R = 0.75 * 54.8;
+export const ARC_OFF = ARC_R - R0;
 /** The tower: 84.7 m (277.9 ft), 14.45 m square. */
 export const TOWER_H = 84.7;
 
 // --- estimated (read off frames -004 and -006 against the cited figures) --------------------------------------------
 /** The lantern's platform: where the corner arc has come in to 7.4 m, 35.3 m above the springing (90.3 m). */
-const PLATFORM_R = 7.4;
-const TOP_T = Math.acos((PLATFORM_R + ARC_OFF) / ARC_R);
+export const PLATFORM_R = 7.4;
+export const TOP_T = Math.acos((PLATFORM_R + ARC_OFF) / ARC_R);
 export const PLATFORM = SPRING + ARC_R * Math.sin(TOP_T);
 /** The eye: on the terrace's east side, 1.7 m under the tower's cited top. */
 export const EYE: V3 = [-93.8, -31.9, TOWER_H - 1.7];
 
-const C8 = Math.cos(22.5 * RAD);
-const S8 = Math.sin(22.5 * RAD);
+export const C8 = Math.cos(22.5 * RAD);
+export const S8 = Math.sin(22.5 * RAD);
 /** Corner k of the octagon stands at this angle (from the axis, counter-clockwise seen from above): face k runs from
  *  corner k to corner k+1 and looks toward 180° + 45k: 0 the nave's side (west), 1 south-west, 2 south, and round. */
-const cornerAngle = (k: number) => (157.5 + 45 * k) * RAD;
-const faceAngle = (k: number) => (180 + 45 * k) * RAD;
+export const cornerAngle = (k: number) => (157.5 + 45 * k) * RAD;
+export const faceAngle = (k: number) => (180 + 45 * k) * RAD;
 export const FACE_NAMES = ['west', 'south-west', 'south', 'south-east', 'east', 'north-east', 'north', 'north-west'];
 /** The bearing a face looks toward, degrees clockwise from north. */
 export const faceBearing = (k: number) => (((AXIS + 180 - 45 * k) % 360) + 360) % 360;
@@ -232,9 +232,9 @@ function blocks(s: Scene, at: (a: number, b: number) => P2, na: number, nb: numb
 // --- the dome --------------------------------------------------------------------------------------------------------
 
 /** The corner arc at angle t along it (0 at the springing): its distance from the axis and its height. */
-const arcR = (t: number) => ARC_R * Math.cos(t) - ARC_OFF;
-const arcZ = (t: number) => SPRING + ARC_R * Math.sin(t);
-const corner = (k: number, r: number): P2 => [r * Math.cos(cornerAngle(k)), r * Math.sin(cornerAngle(k))];
+export const arcR = (t: number) => ARC_R * Math.cos(t) - ARC_OFF;
+export const arcZ = (t: number) => SPRING + ARC_R * Math.sin(t);
+export const corner = (k: number, r: number): P2 => [r * Math.cos(cornerAngle(k)), r * Math.sin(cornerAngle(k))];
 
 /** The eight ribs as screen polylines from the springing to the one point they would meet at over the axis, the far
  *  ones marked, and the springing as one line round the eight sides: the first thing drawn. */
@@ -258,7 +258,7 @@ export function ribPaths(cam: Cam): { ribs: { pts: P2[]; far: boolean }[]; sprin
 /** A face of the dome: its outward level normal, its level tangent (from corner k toward corner k+1), and a point on
  *  it at arc angle t and u metres from its centre line. The courses dip a little toward the middle of each field (the
  *  "corda blanda" of the beds under them; how far the tiles follow it is estimated). */
-function face(k: number) {
+export function face(k: number) {
   const nh: P2 = [Math.cos(faceAngle(k)), Math.sin(faceAngle(k))];
   const th: P2 = [-nh[1], nh[0]];
   const point = (t: number, u: number, lift = 0): V3 => {
@@ -277,7 +277,7 @@ const facesBackToFront = (cam: Cam, r: number) => [...Array(8).keys()].sort((a, 
 const sees = (p: V3, n: V3) => (EYE[0] - p[0]) * n[0] + (EYE[1] - p[1]) * n[1] + (EYE[2] - p[2]) * n[2] > 0;
 
 /** The small openings in each tile field, in three rows (placed by eye from frames -004 and -006). */
-const OPENINGS: [number, number][] = [[0.3, 3], [0.6, 2], [0.86, 2]];
+export const OPENINGS: [number, number][] = [[0.3, 3], [0.6, 2], [0.86, 2]];
 const TILE_W = 0.31, COURSE = 0.3;
 const ARC_LEN = TOP_T * ARC_R;
 
@@ -788,7 +788,7 @@ function panel(s: Scene, fp: (u: number, z: number) => P2, u0: number, z0: numbe
 // Its parts and their heights above the platform are read off frame -004 (the gallery's width there, 15 m, sets the
 // scale), in metres. Estimated, every one.
 const LANT = { sill: 1.7, spring: 6.75, arch: 7.85, cap: 8.55, core: 9.9, corniceTop: 10.9, attic: 13.2, cone: 19.7, collar: 20.25, ball: 21.5, ballR: 1.19, crossFoot: 22.6, crossTop: 24.7, crossArm: 23.85 };
-const CORE_R = 3.9, BUTT_R = 6.55, CORNICE_R = 4.8, ATTIC_R = 3.95, CONE_R = 3.2;
+export const CORE_R = 3.9, BUTT_R = 6.55, CORNICE_R = 4.8, ATTIC_R = 3.95, CONE_R = 3.2;
 
 function lantern(s: Scene): void {
   const { ctx, cam, sun } = s;
