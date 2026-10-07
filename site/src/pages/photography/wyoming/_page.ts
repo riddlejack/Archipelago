@@ -7,7 +7,7 @@
 // Debug: ?day=0 leaves the sun path out; ?cat=0 leaves the caterpillar out (and the caterpillar's own, see its module).
 import { createCaterpillar } from '../../lab/_wyoming-caterpillar';
 import { mountGroundField } from './_ground-field';
-import { mountSage, type SageHour } from './_sage';
+import { mountSage, VISTA_PHOTO, type SageHour } from './_sage';
 import { mountBrush } from './_brush';
 
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
@@ -23,10 +23,8 @@ export function mountWyoming(): void {
   if (roomEl && vistaSlot) {
     const hours = JSON.parse(document.querySelector('[data-wy-hours]')?.textContent ?? '{}') as Record<string, SageHour>;
     const times = JSON.parse(document.querySelector('[data-wy-times]')?.textContent ?? '{}') as Record<string, number>;
-    const first = vistaSlot.closest('section')?.nextElementSibling?.querySelector<HTMLElement>('figure[data-photo]')?.dataset.photo
-      ?? document.querySelector<HTMLElement>('#ride figure[data-photo]')?.dataset.photo;
     requestAnimationFrame(() => {
-      mountSage({ room: roomEl, slot: vistaSlot, instant: times[first ?? ''] ?? Object.values(times)[0], fadeColor: getComputedStyle(document.body).backgroundColor });
+      mountSage({ room: roomEl, slot: vistaSlot, instant: times[VISTA_PHOTO] ?? Object.values(times)[0], fadeColor: getComputedStyle(document.body).backgroundColor });
       mountBrush({ room: roomEl, hours, times, fromSel: '[data-slot="vista"]', toSel: 'section#water' });
     });
   }

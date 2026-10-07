@@ -5,11 +5,12 @@
 // then it scrolls away like anything else, and the sage under the rows (_brush.ts) takes over from its foot.
 //
 // - Sky and range: lab/_wyoming-range.ts in its ground mode: the western horizon from the ranch gate from the USGS
-//   3DEP elevation model, lit and clouded for the hour of "Three riders toward Mount Moran" (9:50 am, 9 August), the
-//   first photograph of the ride, which follows it; its air thinned and greyed (`air`) so the range has relief; its
+//   3DEP elevation model, lit and clouded for the hour of the flat's own photograph (DSC_8454, 4:13 pm, 9 August), so
+//   the flat and the range are one light; its air thinned and greyed (`air`) so the range has relief; its
 //   instant runs on at DRIFT times real time, so the cloud moves on its own clock.
-// - The flat: his photograph DSC_8317 (the flat under the lone tree; the camera's JPEG), from just under its treeline
-//   to its foot, laid under the horizon as it is: a view across the sage from the saddle in its own perspective.
+// - The flat: the sunlit sage hillside in his DSC_8454 (9 August, 4:13 pm; the camera's JPEG), cut along its own
+//   crest, laid under the horizon: a view across the sage from the saddle, in the same light as the range (the
+//   passage is held at that photograph's hour).
 //   It stands still: nothing slides over it (Jack: a moving layer over still brush read as the viewpoint sweeping).
 // - The arrival is on the scene's own clock, never on the scroll (Jack dash-scrolls): while the passage comes up the
 //   window the view is sky over the range's tops; once it has the window the land rises into view over TILT_S seconds,
@@ -63,23 +64,28 @@ float sdBox(vec2 p, vec4 r){ vec2 c = 0.5 * (r.xy + r.zw), h = 0.5 * (r.zw - r.x
 void main(){
   vec2 s = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale;
   float H = uRes.y / uScale, W = uRes.x / uScale;
-  if (s.y < uTop - 2.0){ o = vec4(0.0); return; }
-  float kf = uFlatSize.y / max(H - uTop, 1.0);
-  vec2 tc = vec2(uFlatSize.x * 0.5 + (s.x - W * 0.5) * kf, (s.y - uTop) * kf);
+  if (s.y < uTop - 0.05 * (H - uTop)){ o = vec4(0.0); return; }
+  // the plate's top row a little above the land's top: the hill's own crest (its alpha) is the edge, so the hill
+  // stands against the valley floor the range draws behind it
+  float lift = 0.32 * (H - uTop);
+  float kf = uFlatSize.y / max(H - uTop + lift, 1.0);
+  vec2 tc = vec2(uFlatSize.x * 0.5 + (s.x - W * 0.5) * kf, (s.y - uTop + lift) * kf);
   float px = mod(tc.x, 2.0 * uFlatSize.x);
   tc.x = px < uFlatSize.x ? px : 2.0 * uFlatSize.x - px;
   tc.y = clamp(tc.y, 0.5, uFlatSize.y - 0.5);
-  vec3 col = texture(uFlat, tc / uFlatSize).rgb;
-  // (the frame was made under cloud: lifted toward the light of the ride's sunny frames)
-  col = pow(col, vec3(0.82)) * 1.1;
-  // the flat's far edge goes into the valley's haze in front of the cottonwoods
-  float far = 1.0 - smoothstep(0.0, 90.0, s.y - uTop);
-  col = mix(col, uAir, 0.55 * far * far + 0.12 * far);
+  vec4 smp = texture(uFlat, tc / uFlatSize);
+  vec3 col = smp.rgb;
+  // (a little of the air on the hill's far crest, as in his frame; the edge itself stays sharp)
+  float far = 1.0 - smoothstep(0.0, 120.0, s.y - uTop);
+  col = mix(col, uAir, 0.18 * far);
   // under the rail's words the flat pales, as far as the dark ink needs
   if (uWords.z > uWords.x) col = mix(col, uPale, 0.5 * (1.0 - smoothstep(0.0, 170.0, sdBox(s, uWords))));
-  float a = smoothstep(uTop - 2.0, uTop + 18.0, s.y);
+  float a = smp.a;
   o = vec4(col * a, a);
 }`;
+
+/** the photograph whose hour the passage holds: DSC_8454, the flat's own frame */
+export const VISTA_PHOTO = 'wyoming-20250809-017';
 
 export function mountSage(o: { room: HTMLElement; slot: HTMLElement; instant: number; fadeColor: string }): void {
   const qs = new URLSearchParams(location.search);

@@ -7,8 +7,8 @@
 //   2x screen: the brush at a few feet, as from the saddle looking down beside the trail. It is anchored to the page
 //   and scrolls with the photographs; beyond the plate it repeats mirrored. Nothing is cross-faded: bushes stand on
 //   the photograph's own earth.
-// - Quiet: the whole surface lies under a pale veil (VEIL), a little more of it along every photograph's edge, and
-//   more under the rail's words, so the photographs and the words come first.
+// - Quiet: lower contrast and saturation than the plate (its shadows kept), a touch paler along every photograph's
+//   edge (VEIL_EDGE), and paler under the rail's words only as far as their ink needs (VEIL_WORDS).
 // - The brush itself moves, and nothing else: in the gusts of the hour's modelled wind (ERA5 at the gate, for the
 //   photograph the rail names, eased between hours on the ground's own clock) the bushes' tops lean downwind by a
 //   couple of pixels, as high as they stand (the plate's height channel: the ground and the trunks' feet never move),
@@ -29,9 +29,10 @@ const PLATE_K = 2;
 /** the pale the surface is veiled toward (sRGB 0..1: the room's day ground), and how far, in the open, along a
  *  photograph (within EDGE_PX of its edge) and under the rail's words */
 const PALE = [0.925, 0.915, 0.885] as const;
-const VEIL = 0.3;
-const VEIL_EDGE = 0.46;
+const VEIL = 0.06;
+const VEIL_EDGE = 0.2;
 const VEIL_WORDS = 0.8;
+const VEIL_PHONE = 0.74;
 const EDGE_PX = 120;
 /** how far the tops lean in a full gust (plate px), and the share of the 10 m wind at the brush */
 const LEAN = 4.5;
@@ -70,6 +71,7 @@ uniform vec4 uWords;         // the rail's words (page px), or zero
 uniform vec4 uRun;           // the surface's top, where it is whole, where it starts to go, its foot (page px)
 uniform vec4 uVeil;          // open, along photographs, under words; the edge's reach (px)
 uniform vec3 uPale;
+uniform vec3 uMid;           // the brush's own middle tone, the pivot of its quieter contrast
 out vec4 o;
 
 float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -124,6 +126,11 @@ void main(){
     float dw = sdBox(p, uWords);
     v = max(v, uVeil.z * (1.0 - smoothstep(0.0, 150.0, dw)));
   }
+  // quiet is lower contrast and lower saturation, not lighter: the brush keeps its own shadows; it pales toward the
+  // room's ground only as far as the words over it need
+  float g = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(vec3(g), col, 0.85);
+  col = uMid + (col - uMid) * 0.88;
   col = mix(col, uPale, v);
   o = vec4(col * run, run);
 }`;
@@ -383,9 +390,11 @@ export function mountBrush(o: { room: HTMLElement; hours: Record<string, SageHou
     if (words) gl.uniform4f(U('uWords'), words.x0, words.y0 + sy, words.x1, words.y1 + sy);
     else gl.uniform4f(U('uWords'), 0, 0, 0, 0);
     gl.uniform4f(U('uRun'), ...run);
-    const v = veilQ ?? VEIL;
-    gl.uniform4f(U('uVeil'), v, Math.max(v, VEIL_EDGE), VEIL_WORDS, EDGE_PX);
+    // (on a phone the captions lie on the ground between the photographs: the brush goes quiet under all of it)
+    const v = veilQ ?? (desk ? VEIL : VEIL_PHONE);
+    gl.uniform4f(U('uVeil'), v, Math.max(v, desk ? VEIL_EDGE : VEIL_PHONE), VEIL_WORDS, EDGE_PX);
     gl.uniform3f(U('uPale'), ...PALE);
+    gl.uniform3f(U('uMid'), 0.52, 0.51, 0.47);
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);

@@ -5,17 +5,15 @@ A CLI: `pipeline/.venv/bin/python pipeline/wyoming_sage.py [--out DIR]`. Needs N
 record and touches no content file (no pipeline lock). Writes, under site/public/photos/_lab/wyoming/ (served at
 /photos/_lab/wyoming/, not in git, like every photograph; run this again on a fresh checkout):
 
-- flat.webp   5568 x 912. The flat: DSC_8317 (the flat under the lone tree, 9 August) from just under the treeline
-              to the foot of the frame, its light evened across. A view in its own perspective: the page lays it
-              under the horizon as it is. Alpha: the brush's height as the page reads it (a clump map, so a bush
-              goes as a whole, mixed with the leaves' own light, so its tips go last).
+- flat.webp   2170 x 1012. The passage's flat: the sunlit sage hillside in DSC_8454 (9 August, 4:13 pm, the camera's
+              JPEG), between the aspens and the riders, cut along its own crest. Alpha: the hill (above its crest, nothing).
 - brush.webp  1200 x 3600. The brush under the ride's rows: the sagebrush standing on bare ground either side of
               the path in DSC_8047, quilted (Efros and Freeman) into one sharp plate with no repeat inside it. Alpha:
               the brush's height.
 - earth.webp  920 x 752. The bare ground between: the middle of the trail through the brush in DSC_8047 (his
               export), flat-fielded and lifted toward a pale dry earth, with its mirror. Alpha: the grit's height.
 
-Sources, the camera's own rendering where Jack has no edit (DSC_8317: the camera's JPEG from the NEF, unedited): these are material for the ground, not photographs shown as his.
+Sources, the camera's own rendering where Jack has no edit (DSC_8454: the camera's JPEG from the NEF, unedited): these are material for the ground, not photographs shown as his.
 """
 
 import argparse
@@ -186,20 +184,28 @@ def main() -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
-    # ---- the flat: DSC_8317's sagebrush flat itself, from just under the treeline (the lone tree's trunk left out)
-    # to the frame's foot, at full resolution: a view across the flat from the saddle, already in its own perspective,
-    # laid under the page's horizon as it is. Its light is evened across (the frame's vignette and the cloud's
-    # patches), never down (the air in the distance is the photograph's own).
-    d8317 = camera_jpeg(LR / '2025-08-09/DSC_8317.NEF')
-    F = d8317[2800:3712].copy()
-    Lf = lin(F)
-    Y = Lf @ np.array([0.0722, 0.7152, 0.2126], np.float32)
-    rowm = Y.mean(1, keepdims=True)
-    big = cv2.GaussianBlur(Y, (0, 0), 260) + 1e-4
-    rowbig = cv2.GaussianBlur(Y, (0, 0), 260).mean(1, keepdims=True)
-    F = enc(Lf * (rowbig / big)[..., None]).astype(np.float32)
-    fh = height_map(F, 10)
-    save(F, fh, out / 'flat.webp', 72, alpha_q=60)
+    # ---- the passage's flat: the sunlit sage hillside in DSC_8454 (9 August, 4:13 pm, the range with the small riders;
+    # the camera's JPEG), its left part (the riders stand at the right), from above its crest to the frame's foot.
+    # Above the crest (the aspens and the valley beyond) is cut away along the crest itself, per column, so the hill's
+    # own skyline is the edge the rendered valley shows behind: sharp, no band. Alpha: 1 on the hill, 0 above it.
+    d8454 = camera_jpeg(LR / '2025-08-09/DSC_8454.NEF')
+    F = d8454[2700:3712, 1250:3420].copy()
+    lab = cv2.cvtColor(F, cv2.COLOR_BGR2LAB)
+    hill = ((lab[..., 2] > 8) & (lab[..., 0] > 30)).astype(np.float32)
+    hill = cv2.blur(hill, (3, 13))
+    Hh, Wh = hill.shape
+    crest = np.full(Wh, Hh - 1, np.float32)
+    for x in range(Wh):
+        col = hill[:, x] > 0.6
+        idx = np.argmax(col)
+        if col[idx]:
+            crest[x] = idx
+    pad = np.pad(crest, 15, mode='edge')
+    crest = np.array([np.median(pad[i:i + 31]) for i in range(Wh)], np.float32)
+    crest = np.convolve(np.pad(crest, 20, mode='edge'), np.ones(41) / 41, mode='valid') + 6
+    rows = np.arange(Hh, dtype=np.float32)[:, None]
+    fa = np.clip(rows - crest[None, :] + 0.5, 0, 1)
+    save(F, fa, out / 'flat.webp', 74, alpha_q=60)
 
     # ---- the brush under the rows: the sagebrush standing on bare ground either side of the path in DSC_8047 (his
     # export, 8 August: the family on the path through the sage), quilted into one plate at 0.45 of the photograph
@@ -232,7 +238,7 @@ def main() -> None:
 
     meta = {
         'brush': {'w': 1200, 'h': 3600, 'px_per_css': 2, 'from': 'DSC_8047, both sides of the path, quilted'},
-        'flat': {'w': int(F.shape[1]), 'h': int(F.shape[0]), 'from': 'DSC_8317 (camera JPEG), rows 2800 to 3712'},
+        'flat': {'w': int(F.shape[1]), 'h': int(F.shape[0]), 'from': 'DSC_8454 (camera JPEG), x 1250 to 3420, rows 2700 to 3712, cut along its crest'},
         'earth': {'w': 920, 'h': 752, 'rects': [[0, 0, 460, 752], [460, 0, 920, 752]], 'from': ['DSC_8047']},
     }
     (out / 'sage.json').write_text(json.dumps(meta, indent=1))
