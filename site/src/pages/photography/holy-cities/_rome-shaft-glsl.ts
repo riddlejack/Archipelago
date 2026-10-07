@@ -17,9 +17,14 @@
 //             - through the bays: the three rows behind on their radii, the beams over them, the middle aisle's
 //               barrel vault and the side aisles' ceilings (drawn flat: their coves are not modelled), the floor,
 //               and the daylight on the far side (a pale wall: nothing in it moves);
-//             - over the cornice: the tiled roof, the outer balustrade beyond its ridge, and the sky, which is at
-//               infinity; and, only when asked for (uDbg.y), the saints (outlines and shadow shapes traced from
-//               Jack's frame, baked into uSaints as a relief).
+//             - over the cornice (the head, re-composed October 7, 2026: _rome-head.ts has its lines): the near
+//               balustrade in the open; behind and over its rail the fronds' depth (far fronds drawn here, a rachis
+//               and its leaflets each, riding the page; the drawn ones that move stand in front of them:
+//               _rome-fronds.ts), which hides all that lies beyond the balustrade; over them the sky, which is at
+//               infinity, and at the eye's level the far arm of the colonnade across the square, whole and small,
+//               in its true place and size for the eye's height, with its saints (outlines and shadows traced
+//               from Jack's frame, baked into uFar). The same far fronds are the depth of the default cover out of
+//               Jerusalem (uHead.x). Only when asked for (uDbg.y): the near saints (uSaints, a relief).
 //           Lit by an overcast sky from above (no sun's shadow: the record has the morning at 99 to 100 percent
 //           cloud), with the shade a deep colonnade has; three lights down the page (that morning, flat noon, the
 //           evening of the bridge frame), each with the sun where _sun.ts puts it behind the cloud.
@@ -28,7 +33,8 @@
 // where the page says so (uStill). The camera's height comes from uView alone.
 
 import { FOCAL_PX, PX_PER_M, WALL_M } from './_elevator';
-import { CORNICE_OUT, DRUM, ORDER, RADIUS, RIVER_COURSE, ROWS, TAPER } from './_rome-data';
+import { DEEP, HAZE, SAGE, STRAW, type RGB } from './_palms-fronds';
+import { CORNICE_OUT, DRUM, FAR_ARM, ORDER, RADIUS, RIVER_COURSE, ROWS, TAPER } from './_rome-data';
 
 export const MAX_PHOTOS = 16;
 export const SAINT_CELLS = 3;
@@ -73,12 +79,14 @@ const rRow = ROWS.map((r) => r.dia / 2);
 const Z_OUT = zRow[3] + rRow[3] + 0.5;
 const Z_FAR = zRow[3] + 15;
 const Y_CEIL = Y_ARCH + 0.75;
-/** the roof: its eave behind the balustrade's walk, its ridge over the middle of the colonnade */
-const Z_EAVE = ZF + 1.5;
-const Y_EAVE = Y_CORNICE + 0.55;
-const Z_RIDGE = R1 + ROWS[3].z / 2;
-const Y_RIDGE = Y_EAVE + (Z_RIDGE - Z_EAVE) * Math.tan((15 * Math.PI) / 180);
-const Z_FARBAL = zRow[3] + 0.55;
+/** the back of the balustrade's rail and of its pedestals, behind the wall plane: what hides the fronds' feet */
+export const Z_RAIL_BACK = ZF + 0.56;
+export const Z_RAIL_FRONT = ZF - 0.06;
+/** the far arm: from the wall plane to its first row's axis at the arm's middle (through the near arm, across the
+ *  square); the centre of its circle; half its angle */
+const FAR_APEX = zRow[3] + rRow[3] + FAR_ARM.across + R1;
+const FAR_HALF = FAR_ARM.inner / 2 / RADIUS;
+const ramp = (r: RGB[]) => r.map((c) => `vec3(${f(c[0] / 255)}, ${f(c[1] / 255)}, ${f(c[2] / 255)})`).join(', ');
 
 // ---- the profile: the colonnade cut across and swept along. Segments z0, y0, z1, y1 (z behind the wall plane),
 // a material and how round the face is (0 flat; else the normal turns that many radians from the segment's first end to
@@ -289,6 +297,234 @@ void main() {
   o = vec4(r, clamp(g, 0.0, 1.0), b, a);
 }`;
 
+/**
+ * The fronds' depth as a pass of its own (MASS): the far fronds, the farthest ones along the mass's edges and the air
+ * inside it, for rows of the page. What it gives for a place on the page depends on nothing but the page as laid
+ * out (not on the scroll, not on the clock), so _rome-shaft.ts shades each row once as it comes into the band, keeps
+ * the rows in a ring the height of the canvas, and WORLD reads them back: at Jack's window a frame of scrolling
+ * shades some twenty-five rows of it and not eleven million pixels.
+ */
+const FROND_GLSL = /* glsl */ `
+const vec3 SAGE[5] = vec3[5](${ramp(SAGE)});
+const vec3 DEEP[5] = vec3[5](${ramp(DEEP)});
+const vec3 STRAW[5] = vec3[5](${ramp(STRAW)});
+const vec3 HAZE_C = vec3(${f(HAZE[0] / 255)}, ${f(HAZE[1] / 255)}, ${f(HAZE[2] / 255)});
+// A far frond, made as the drawn ones are (_palms-fronds.ts palm()): a rachis, and leaflets leaving it steeply low
+// down and closing toward its tip, longest below the middle, no two at quite the same angle; each leaflet a folded
+// strap that droops a little, the half turned up to the sky the paler, a pale line along its fold. p: px from its
+// base; ax: along it; L: its length, px; h: its own four numbers; aa: a device pixel, px. Returns its cover; tone:
+// 0 to 4 on its ramp, 5 its rachis, 6 a fold's line.
+float frondAt(vec2 p, vec2 ax, float L, vec4 h, float aa, out float tone) {
+  tone = 2.0;
+  float s = dot(p, ax) / L;
+  if (s < 0.0 || s > 1.2) return 0.0;
+  vec2 px = vec2(-ax.y, ax.x);
+  float d = dot(p, px) - (h.x - 0.5) * 0.2 * L * s * s;      // its own arch
+  float ad = abs(d);
+  if (ad > 0.33 * L) return 0.0;
+  float sd = d < 0.0 ? -1.0 : 1.0;
+  // (leaflets from its very foot, and its rachis drawn out to nothing there: a far frond shows no stalk and no cut end)
+  const float U0 = 0.04, N = 26.0;
+  float open = 0.46 + 0.36 * h.y;
+  float cov = 0.0;
+  float v = clamp((s - U0) / (1.0 - U0), 0.0, 1.0);
+  float al = mix(open, 0.13, pow(v, 1.25));
+  // the leaflet whose root would be under this point if all left at this angle; it and its two neighbours are tried
+  float s0 = s - ad / (tan(al) * L);
+  float off = sd > 0.0 ? 0.5 : 0.0;
+  float j0 = floor((s0 - U0) / (1.0 - U0) * N - off);
+  for (int dj = -1; dj <= 1; dj++) {
+    float j = j0 + float(dj);
+    float vj = (j + 0.5 + off) / N;
+    if (vj <= 0.0 || vj >= 1.0) continue;
+    vec2 hv = vec2(j * 2.0 + sd, h.z * 613.0);
+    float hj = hash12(hv), hk = hash12(hv + 7.7);
+    float alj = mix(open, 0.13, pow(vj, 1.25)) * (0.84 + 0.32 * hj);
+    float len = (0.27 + 0.09 * h.w) * L * (0.5 + 0.5 * sin(1.5708 * min(1.0, vj / 0.42))) * (1.0 - 0.62 * pow(vj, 2.3)) * (0.82 + 0.3 * hk);
+    float rs = (s - U0 - vj * (1.0 - U0)) * L;                // from its root, along the rachis
+    float ca = cos(alj), sa = sin(alj);
+    float along = rs * ca + ad * sa;
+    float tl = along / max(len, 1.0);
+    if (tl <= 0.0 || tl >= 1.0) continue;
+    float across = rs * sa - ad * ca - (hk - 0.35) * 0.16 * len * tl * tl;     // (its droop)
+    float w = max(1.0, 0.0115 * L * (1.0 - 0.3 * vj) * (0.8 + 0.4 * hj));
+    float hw = 2.0 * w * tl * (1.0 - tl);
+    float cv = clamp((hw - abs(across)) / aa + 0.5, 0.0, 1.0);
+    if (cv > cov) {
+      cov = cv;
+      // which half faces the sky: the blade's own normal, tipward, by how far it points up the page
+      vec2 nb = ax * sa - px * sd * ca;
+      float up = -nb.y * (across > 0.0 ? 1.0 : -1.0);
+      tone = clamp(floor(2.7 + (hj - 0.5) * 1.1 + up * 1.4 - (up < 0.0 ? 0.3 : 0.0)), 0.0, 4.0);
+      if (abs(across) < 0.5 * aa && hw > 1.8 * aa) tone = 6.0;
+    }
+  }
+  float wr = max(0.7, 0.0055 * L * (1.0 - 0.82 * s)) * smoothstep(0.0, 0.14, s);
+  float rc = clamp((wr - ad) / aa + 0.5, 0.0, 1.0) * step(s, 1.0) * smoothstep(0.0, 0.05, s);
+  if (rc > cov) tone = 5.0;
+  return max(cov, rc);
+}
+// its ink: fam picks the ramp (the grey-green, the deep green, a bleached palm's straw), taken hz of the way to the air
+vec3 frondInk(float fam, float tone, float hz) {
+  int i = int(clamp(tone, 0.0, 4.0));
+  vec3 c = fam < 0.5 ? SAGE[i] : fam < 0.86 ? DEEP[i] : STRAW[i];
+  if (tone > 5.5) c = mix(fam < 0.5 ? SAGE[4] : fam < 0.86 ? DEEP[4] : STRAW[4], vec3(0.925, 0.933, 0.808), 0.45);
+  else if (tone > 4.5) c = fam < 0.86 ? vec3(0.7, 0.71, 0.52) : vec3(0.86, 0.76, 0.47);
+  return toLin(mix(c, HAZE_C, hz));
+}
+// A layer of them on a scattered grid that rides the page. q: px on the page from the layer's own origin; cell: the
+// grid; lenK: a frond's length in grid heights (least, most); hang: 0 they stand (tips up the page), 1 they hang;
+// lim: bases from x to y (a frond is whole or absent), fewer over z px at the first end and w px at the last; hz: how
+// far their colours are taken toward the air; deep: how far into the mass's own shade (0 none); flat_: one ink for
+// all of it (a: how much). Front to back in one order for every pixel. Premultiplied.
+vec4 frondLayer(vec2 q, vec2 cell, vec2 lenK, float hang, vec4 lim, float seed, float hz, float deep, vec4 flat_, float aa, float t) {
+  vec4 acc = vec4(0.0);
+  vec2 g = q / cell;
+  float ix = floor(g.x), iy = floor(g.y);
+  float dirY = hang > 0.5 ? 1.0 : -1.0;
+  for (int r = 0; r < 3; r++) {
+    float cy = iy - dirY * float(r);
+    float by0 = (cy + 0.1) * cell.y, by1 = (cy + 0.9) * cell.y;
+    if (by1 < lim.x || by0 > lim.y) continue;
+    for (int c = -1; c <= 1; c++) {
+      float cx = ix + float(c);
+      vec2 id = vec2(cx, cy) + seed;
+      vec4 h = vec4(hash12(id), hash12(id + 17.3), hash12(id + 41.7), hash12(id + 73.1));
+      vec2 base = (vec2(cx, cy) + 0.5 + (h.zw - 0.5) * vec2(0.6, 0.8)) * cell;
+      float keep = smoothstep(lim.x, lim.x + lim.z, base.y) * (1.0 - smoothstep(lim.y - lim.w, lim.y, base.y));
+      if (hash12(id + 5.9) >= keep) continue;
+      float L = mix(lenK.x, lenK.y, h.x) * cell.y;
+      // it leans as it was set (t is nothing now: the far fronds are still, so a row of them can be kept)
+      float lean = (h.y - 0.5) * 0.4 + 0.03 * sin(t * (0.55 + 0.5 * h.z) + h.w * 6.28) + 0.012 * sin(t * 1.9 + h.x * 6.28);
+      vec2 ax = vec2(sin(lean), dirY * cos(lean));
+      float tone;
+      float cov = frondAt(q - base, ax, L, h.wzyx, aa, tone);
+      if (cov <= 0.0) continue;
+      // (in one ink: each frond a little its own tone, its blades' two halves just told apart)
+      vec3 ink = flat_.a > 0.5 ? flat_.rgb * (0.9 + 0.2 * h.x) * (1.0 + 0.045 * (min(tone, 4.0) - 2.0)) : frondInk(h.w, tone, hz) * (1.0 - deep * (0.5 - 0.06 * tone));
+      acc += (1.0 - acc.a) * vec4(ink * cov, cov);
+      if (acc.a > 0.995) return acc;
+    }
+  }
+  return acc;
+}
+// A mass of them, as deep as the eye goes. Two layers of far fronds through all of it (frondDeep). Behind them the
+// air inside the mass, pale with the overcast's light as the air behind the old landing's fronds was (shadeInk):
+// it has no edge of its own: where the mass begins and ends, two more layers stand in front of its line, paler,
+// smaller fronds and then the farthest ones in that air's own ink, so that what is seen of its edge is their tips
+// (frondEdge). q in true-size px from the mass's origin; lim as frondLayer's; inRail: 1 under the rail's lines, where
+// everything is drawn paler still for their ink; foot: 1 at the stand's feet behind the rail, where the mass is in
+// its own deep shade.
+vec3 shadeInk(vec2 q, float inRail, float foot, float seed) {
+  vec3 c = mix(vec3(0.2, 0.25, 0.185), vec3(0.33, 0.39, 0.31), inRail) * (0.86 + 0.28 * fbm3(q * vec2(0.011, 0.005) + seed));
+  return mix(c, vec3(0.024, 0.034, 0.021), foot);
+}
+vec4 frondDeep(vec2 q, float hang, vec4 lim, float inRail, float aa, float t, float seed) {
+  vec4 a = frondLayer(q, vec2(410.0, 470.0), vec2(1.15, 1.72), hang, lim, seed, mix(0.3, 0.56, inRail), 0.0, vec4(0.0), aa, t);
+  if (a.a < 0.995) {
+    // (the smaller ones behind are shorter: they may stand nearer the mass's own edge)
+    vec4 lim2 = lim + (hang > 0.5 ? vec4(0.0, 245.0, 0.0, 0.0) : vec4(-245.0, 0.0, 0.0, 0.0));
+    a += (1.0 - a.a) * frondLayer(q + vec2(137.0, 0.0), vec2(290.0, 330.0), vec2(1.2, 1.7), hang, lim2, seed + 50.0, mix(0.5, 0.66, inRail), 0.0, vec4(0.0), aa, t);
+  }
+  return a;
+}
+// The mass's edge at 'line' (its air is whole from there on, in the direction the fronds' feet are: down the page
+// where they stand, up it where they hang), and that air. The air has no edge of its own that is seen: its line
+// wanders, and all along it stand the ends of the leaflets that fill it, close as a comb, no two alike (each a
+// tapered blade in the air's own ink, a little its own tone); out from those, three thin layers of the farthest
+// fronds in the same ink.
+vec4 frondEdge(vec2 q, float hang, float line, float inRail, float foot, float aa, float t, float seed, float airSeed) {
+  float dirY = hang > 0.5 ? -1.0 : 1.0;
+  float into = (q.y - line) * dirY;                 // px into the mass from its line
+  vec3 ink = shadeInk(q, inRail, foot, airSeed);
+  vec4 a = vec4(0.0);
+  if (into > -245.0 && into < 420.0) {
+    // (their feet are inside the air, a hand under its line at the least; their tips reach 240 px out of it at the most)
+    vec4 lim = hang > 0.5 ? vec4(line - 400.0, line - 125.0, 150.0, 1.0) : vec4(line + 125.0, line + 400.0, 1.0, 150.0);
+    vec4 fl = vec4(ink, 1.0);
+    a = frondLayer(q + vec2(311.0, 0.0), vec2(150.0, 190.0), vec2(0.95, 1.5), hang, lim, seed + 130.0, 0.0, 0.0, fl, aa, t);
+    if (a.a < 0.995) a += (1.0 - a.a) * frondLayer(q + vec2(53.0, 0.0), vec2(170.0, 160.0), vec2(1.1, 1.75), hang, lim, seed + 90.0, 0.0, 0.0, fl * vec4(vec3(0.94), 1.0), aa, t);
+    if (a.a < 0.995) a += (1.0 - a.a) * frondLayer(q + vec2(190.0, 0.0), vec2(135.0, 210.0), vec2(0.85, 1.35), hang, lim, seed + 170.0, 0.0, 0.0, fl * vec4(vec3(1.06), 1.0), aa, t);
+  }
+  if (a.a < 0.995) {
+    // the air itself: e px inside its own wandering line; out of it, the comb of leaflets' ends
+    float e = into - 12.0 - 70.0 * fbm3(vec2(q.x * 0.006, seed + 3.0));
+    float k = clamp(e / (1.5 * aa) + 0.5, 0.0, 1.0);
+    vec3 c = ink;
+    if (k < 1.0 && e > -215.0) {
+      float v = -e;                                 // px out from the line
+      const float CW = 10.0;
+      float i0 = floor(q.x / CW);
+      float best = 0.0, tn = 1.0;
+      for (int j = -6; j <= 6; j++) {
+        float id = i0 + float(j);
+        vec2 hid = vec2(id, seed * 7.0 + (hang > 0.5 ? 31.0 : 0.0));
+        float h1 = hash12(hid), h2 = hash12(hid + 3.3), h3 = hash12(hid + 9.1);
+        float H = 34.0 + 176.0 * h1 * h1;           // a blade's length out of the line
+        if (v > H) continue;
+        float lean = (h2 - 0.5) * 0.62 + 0.05 * sin(t * (0.7 + h3) + h1 * 6.28);
+        float cx = (id + 0.5 + (h3 - 0.5) * 0.9) * CW + v * tan(lean) + (h2 - 0.5) * 0.0016 * v * v;
+        float w = (2.2 + 4.2 * h3) * (1.0 - v / H) * (0.55 + 0.45 * min(1.0, v / 14.0 + 0.4));
+        float cv = clamp((w - abs(q.x - cx)) / aa + 0.5, 0.0, 1.0);
+        if (cv > best) { best = cv; tn = (0.88 + 0.26 * h1) * (q.x > cx ? 1.05 : 0.95); }
+      }
+      if (best > k) { c = ink * tn; k = best; }
+    }
+    a += (1.0 - a.a) * vec4(c * k, k);
+  }
+  return a;
+}
+
+`;
+
+export const MASS_FS = /* glsl */ `#version 300 es
+precision highp float;
+out vec4 o;
+uniform vec4 uGeo;      // the window's width (css px); device px per css px; the elevation's scale; the right edge of the rail's text (css px; 0: no rail)
+uniform vec4 uCov;      // as WORLD's
+uniform vec4 uHead;     // as WORLD's
+uniform vec2 uRow;      // the page's row (device px) that this draw's first framebuffer row holds; that framebuffer row
+${NOISE}
+vec3 toLin(vec3 c) {
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+}
+${FROND_GLSL}
+void main() {
+  float docY = (uRow.x + gl_FragCoord.y - uRow.y) / uGeo.y;      // (gl_FragCoord is at the pixel's middle)
+  float px = gl_FragCoord.x / uGeo.y;
+  float s = uGeo.z;
+  const float tt = 0.0;
+  float inR = uGeo.w > 0.0 ? 1.0 - smoothstep(uGeo.w + 30.0, uGeo.w + 250.0, px) : 0.0;
+  float aa = 1.0 / (uGeo.y * s);
+  float qx = (px - 0.5 * uGeo.x) / s;
+  vec4 fd = vec4(0.0);
+  // the stand that rises from behind the rail: dense to uHead.z, its far tips thinning over that
+  float yr = (docY - uHead.y) / s;               // px under the rail's top (over it: negative)
+  float dn = (uHead.y - uHead.z) / s;
+  if (yr > -(dn + 560.0)) {
+    vec2 q = vec2(qx, yr);
+    fd = frondDeep(q, 0.0, vec4(-(dn - 300.0), 150.0, 520.0, 1.0), inR, aa, tt, 3.0);
+    // (at their feet, behind and between the balusters, the mass's own deep shade)
+    float foot = smoothstep(-260.0, -10.0, yr) * (1.0 - 0.75 * inR);
+    if (fd.a < 0.995) fd += (1.0 - fd.a) * frondEdge(q, 0.0, -(dn - 120.0), inR, foot, aa, tt, 3.0, 3.0);
+  }
+  // the cover out of Jerusalem, where it is the fronds: standing in its upper half, hanging in its lower, so that
+  // its first tips stand in front of the stone and its last blades hang on the sky, and no stalk shows
+  if (uHead.x > 0.5 && docY < uCov.w + 6.0) {
+    // (its far fronds at the elevation's size, or smaller where the page has less room for its head and foot)
+    float sc = min(s, min((uCov.y - uCov.x) / 516.0, (uCov.w - uCov.z) / 480.0));
+    float ac = 1.0 / (uGeo.y * sc);
+    float yc = (docY - uCov.y) / sc;             // px under the line the cover is whole from
+    float len = (uCov.z - uCov.y) / sc, fr = (uCov.y - uCov.x) / sc, ft = (uCov.w - uCov.y) / sc;
+    vec2 q = vec2((px - 0.5 * uGeo.x) / sc + 613.0, yc);
+    if (yc < 0.5 * len + 160.0) fd = frondDeep(q, 0.0, vec4(-fr + 820.0, 0.5 * len + 160.0, 260.0, 320.0), inR, ac, tt, 11.0);
+    if (fd.a < 0.995 && yc > 0.5 * len - 160.0) fd += (1.0 - fd.a) * frondDeep(q, 1.0, vec4(0.5 * len - 160.0, ft - 820.0, 320.0, 260.0), inR, ac, tt, 23.0);
+    // the air is whole from the line the cover is whole from to the line it is whole to: its two edges
+    if (fd.a < 0.995) fd += (1.0 - fd.a) * (yc < 0.5 * len ? frondEdge(q, 0.0, -100.0, inR, 0.0, ac, tt, 11.0, 11.0) : frondEdge(q, 1.0, len + 100.0, inR, 0.0, ac, tt, 23.0, 11.0));
+  }
+  o = fd;
+}`;
+
 export const WORLD_FS = /* glsl */ `#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -307,6 +543,11 @@ uniform vec3 uSun[3];   // toward the sun (x right, y up, z into the picture): m
 uniform vec4 uP[${MAX_PHOTOS}]; // the photographs on the band: centre (band px), half width, half height
 uniform int uNP;
 uniform vec4 uDbg;      // x: a light pinned everywhere (1 morning, 2 noon, 3 evening; 0: the page's); y: 1 with the saints
+uniform sampler2D uFar; // the far arm's saints, three across: r the figure's cover, g its traced shade
+uniform vec4 uCov;      // document px: the cover's first tips, whole from here, to here, its last blade (_rome-head.ts)
+uniform vec4 uHead;     // x: 1 the cover is the fronds (their depth is drawn here), 0 the cloud; document px: y the rail's top, z the stand's dense top, w its highest tips
+uniform sampler2D uMass; // the fronds' depth, premultiplied: a ring of the page's rows at the canvas's own pixels
+uniform ivec3 uRing;    // device px: the band's first row on the page; the canvas's height; the ring's height (0: none)
 
 ${NOISE}
 ${PROFILE}
@@ -348,11 +589,11 @@ const vec4 ROWR = vec4(${rRow.map(f).join(', ')});
 const vec4 ROWRAD = vec4(${ROWS.map((r) => f(RADIUS + r.z)).join(', ')});
 const float Z_OUT = ${f(Z_OUT)};
 const float Z_FAR = ${f(Z_FAR)};
-const float Z_EAVE = ${f(Z_EAVE)};
-const float Y_EAVE = ${f(Y_EAVE)};
-const float Z_RIDGE = ${f(Z_RIDGE)};
-const float Y_RIDGE = ${f(Y_RIDGE)};
-const float Z_FARBAL = ${f(Z_FARBAL)};
+const float FAR_APEX = ${f(FAR_APEX)};
+const float FAR_HALF = ${f(FAR_HALF)};
+const float FAR_X = ${f(FAR_ARM.aside)};
+const float BAY_A = ${f(ROWS[0].centres / RADIUS)};
+const vec4 ROWDZ = vec4(${ROWS.map((r) => f(r.z)).join(', ')});
 const float DRUM = ${f((DRUM[0] + DRUM[1]) / 2)};
 const float COURSE = ${f(RIVER_COURSE)};
 const float PED = 0.6;          // a pedestal's half width
@@ -594,6 +835,223 @@ float sdBox2(vec2 p, vec2 b) {
   return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
 }
 
+// =========================== the far arm ===========================
+// The opposite hemicycle across the square, whole, in the overcast's air: its four rows on their circles, its
+// entablature, balustrade and saints, its ends' fronts, the crowd at its foot and the trees over its middle (the
+// last after Jack's frame rome-first-20250413-009). The ray is (dx, dy, 1) * z from (0, ye, 0), ye metres above the
+// stylobate (the far arm's too: the square is taken as level). col: what is behind it (the sky). mpx: metres to a
+// device pixel at one metre's depth.
+float farShield(vec2 q) {
+  // a coat of arms as a shape (q in metres from its foot's middle): a shield square at its shoulders and pointed at
+  // its foot, the crossed keys' bows either side, the tiara over it
+  float ax = abs(q.x);
+  float sh = max(ax - 1.25 + 0.5 * max(0.0, 1.5 - q.y), abs(q.y - 1.7) - 1.7);
+  float keys = length(vec2(ax - 1.75, q.y - 2.9)) - 0.42;
+  float ti = max(ax - 0.75 + 0.42 * max(0.0, q.y - 3.5), abs(q.y - 4.1) - 0.75);
+  return min(min(sh, keys), ti);
+}
+vec3 farArm(float dx, float dy, float ye, float wall, vec3 col, vec3 air, Light L, float mpx, float t) {
+  vec2 C = vec2(FAR_X, wall + FAR_APEX - RAD);
+  float A = dx * dx + 1.0, rA = sqrt(A);
+  float Bq = dx * C.x + C.y, CC = dot(C, C);
+  float disc0 = Bq * Bq - A * (CC - RAD * RAD);
+  float z0 = disc0 > 0.0 ? (Bq + sqrt(disc0)) / A : -1.0;
+  float th0 = z0 > 0.0 ? atan(dx * z0 - C.x, z0 - C.y) : 9.0;
+  bool inArc = abs(th0) <= FAR_HALF;
+  // travertine under the whole sky, cleaner than the near face (his frame: 223,218,211 lit, 167,160,153 in shade)
+  vec3 stone = vec3(0.7, 0.625, 0.53);
+  vec3 lit = stone * (L.sky * 0.95 + L.ground * 0.3);
+  vec3 shd = stone * (L.sky * 0.3 + L.ground * 0.2);
+  vec3 c = col;
+  float zSeen = 300.0;
+
+  // ---- the trees behind the arm's middle: a canopy against the sky
+  {
+    float zt = (z0 > 0.0 ? z0 : wall + FAR_APEX) + 34.0;
+    float yt = ye + dy * zt;
+    float at = atan(dx * zt - C.x, zt - C.y) / BAY_A;
+    float topy = Y_HEAD + 1.5 + 6.0 * fbm3(vec2(at * 0.9, 3.0)) + 2.2 * vnoise(vec2(at * 4.3, 7.0)) + 0.8 * vnoise(vec2(at * 13.0, 1.0));
+    topy -= 14.0 * smoothstep(5.5, 9.5, abs(at - 1.5));
+    float fw = zt * mpx;
+    float cv = clamp((topy - yt) / fw + 0.5, 0.0, 1.0) * (1.0 - smoothstep(6.5, 10.0, abs(at - 1.5))) * step(Y_COL, yt) * step(0.0, z0);
+    if (cv > 0.0) {
+      // lobes: lit from above, dark under
+      float lobe = fbm3(vec2(at * 3.1, yt * 0.55));
+      float deepn = clamp((topy - yt) / 5.0, 0.0, 1.0);
+      vec3 leaf = mix(vec3(0.2, 0.27, 0.13), vec3(0.055, 0.085, 0.045), clamp(0.25 + 0.75 * deepn - 0.5 * (lobe - 0.5), 0.0, 1.0)) * L.sky;
+      c = mix(c, mix(leaf, air, 0.5), cv);
+    }
+  }
+
+  // ---- the square at the arm's foot: the crowd, small, going into the air toward the eye
+  if (dy < -0.001) {
+    float zg = (ye + 0.55) / -dy;
+    vec2 P = vec2(dx * zg, zg);
+    // (they stand thick against the arm's steps and thin out toward the square's middle; none beyond its ends)
+    float fromArm = RAD - 1.2 - length(P - C);
+    float ang = abs(atan(P.x - C.x, P.y - C.y));
+    float k = smoothstep(-1.0, 0.5, fromArm) * (1.0 - smoothstep(1.0, 13.0, fromArm)) * (1.0 - smoothstep(FAR_HALF - 0.08, FAR_HALF + 0.02, ang));
+    if (k > 0.0) {
+      // people: a head and shoulders each, dark coats mostly, some pale, a few in colour; rows merge with distance
+      vec2 gp = vec2(P.x / 0.62, P.y / 0.95);
+      float row = floor(gp.y);
+      float hsh = hash12(vec2(floor(gp.x + 0.5 * mod(row, 2.0)), row));
+      float h2 = hash12(vec2(floor(gp.x + 0.5 * mod(row, 2.0)) + 31.0, row));
+      vec3 person = mix(vec3(0.04, 0.043, 0.052), vec3(0.4, 0.38, 0.35), smoothstep(0.55, 0.97, hsh));
+      person = mix(person, vec3(0.3, 0.07, 0.08), step(0.93, h2) * 0.8);
+      person = mix(person, vec3(0.1, 0.16, 0.3), step(h2, 0.06) * 0.8);
+      // where a pixel holds more than a row, their mean
+      float fz = zg * zg * mpx / max(ye + 0.55, 1.0);
+      person = mix(person, vec3(0.15, 0.146, 0.142), clamp(fz / 0.95 - 0.6, 0.0, 0.7));
+      vec3 crowd = person * (L.sky * 0.9);
+      c = mix(c, mix(crowd, air, 0.24), k * 0.86);
+    }
+  }
+
+  // ---- the arm's two ends: fronts across its depth, their pilasters, the arms over them
+  for (int e = 0; e < 2; e++) {
+    float the = e == 0 ? -FAR_HALF : FAR_HALF;
+    vec2 ev = vec2(sin(the), cos(the));
+    float den = dx * ev.y - ev.x;
+    if (abs(den) < 1e-5) continue;
+    float rho = (C.x - dx * C.y) / den;
+    float z = C.y + rho * ev.y;
+    if (z < 1.0 || rho < RAD - 3.0 || rho > RAD + ROWDZ.w + 1.3) continue;
+    // (the front is seen only from outside the arm's own angle: the eye is beyond that end)
+    float y = ye + dy * z;
+    float fw = z * mpx * rA;
+    float along = rho - RAD;                        // metres through the arm, from its first row
+    float mid = along - 0.5 * ROWDZ.w;
+    vec3 f = c; float cv = 0.0;
+    if (y > -0.5 && y < Y_CORNICE) {
+      cv = 1.0;
+      // four columns across the arm's depth, the three aisles open between them in the colonnade's own shade
+      float pil = 0.0, nx = 0.0;
+      for (int k = 0; k < 4; k++) {
+        float pk = 1.0 - smoothstep(ROWR[k] * 1.05 - fw, ROWR[k] * 1.05 + fw, abs(along - ROWDZ[k]));
+        if (pk > pil) { pil = pk; nx = clamp((along - ROWDZ[k]) / ROWR[k], -1.0, 1.0); }
+      }
+      vec3 open = mix(shd * 0.5, shd * 0.95, smoothstep(Y_COL - 7.0, 1.0, y));
+      f = mix(open, mix(shd, lit, 0.3 + 0.7 * sqrt(max(0.0, 1.0 - nx * nx))), pil);
+      if (y > Y_COL) f = lit * (y > Y_FRIEZE + 0.44 ? 1.04 : y > Y_FRIEZE ? 0.66 : 0.95);
+      if (y < 0.0) f = lit * 0.9;
+    } else if (y >= Y_CORNICE && y < Y_RAIL1) {
+      cv = 1.0; f = lit * (y > Y_RAIL0 ? 1.02 : 0.93);
+    }
+    float edge = clamp((ROWDZ.w + 1.3 - along) / fw, 0.0, 1.0);
+    if (cv * edge > 0.0 && z < zSeen) { c = mix(c, mix(f, air, 1.0 - exp(-z / 1150.0)), cv * edge); if (cv * edge > 0.5) zSeen = z; }
+  }
+  if (!inArc || zSeen < z0) return c;
+
+  // ---- within the arm's own angle: through its first row to the rows behind and the daylight beyond them
+  float y0 = ye + dy * z0;
+  if (y0 < -0.6 || y0 > Y_HEAD + 6.0) return c;
+  float fw0 = z0 * mpx * rA;
+  float haze = 1.0 - exp(-z0 / 1150.0);
+  float a0 = th0 / BAY_A;
+  if (y0 < Y_COL) {
+    // the bays: the far side's daylight low, the ceiling's shade high; the floor under the eye's line
+    float z3 = (Bq + sqrt(max(Bq * Bq - A * (CC - (RAD + ROWDZ.w) * (RAD + ROWDZ.w)), 0.0))) / A;
+    float y3 = ye + dy * z3;
+    vec3 inside = y3 > 0.0 ? mix(L.far * vec3(0.5, 0.49, 0.47), shd * 0.42, smoothstep(Y_COL - 8.5, Y_COL - 2.0, y3)) : shd * 1.0;
+    if (y0 < 0.0) inside = lit * (0.86 - 0.12 * step(0.5, fract(-y0 / 0.16)));    // the steps
+    c = mix(inside, air, haze);
+    if (y0 >= 0.0) {
+      for (int k = 3; k >= 0; k--) {
+        float Rk = RAD + ROWDZ[k];
+        float dk = Bq * Bq - A * (CC - Rk * Rk);
+        if (dk < 0.0) continue;
+        float zk = (Bq + sqrt(dk)) / A;
+        float yk = ye + dy * zk;
+        if (yk < 0.0 || yk > Y_COL) continue;
+        float ak = atan(dx * zk - C.x, zk - C.y) / BAY_A;
+        // a shaft: wider at its base and its capital, drawn in toward its head
+        float u = clamp((yk - Y_SHAFT0) / (Y_SHAFT1 - Y_SHAFT0), 0.0, 1.0);
+        float r = ROWR[k] * (yk < Y_SHAFT0 ? 1.22 : yk > Y_ECHINUS ? 1.14 : 1.0 - (1.0 - TAPER) * max(0.0, (u - 0.33) / 0.67));
+        float fk = zk * mpx * rA;
+        for (int j = -1; j <= 1; j++) {
+          float ai = floor(ak + 0.5) + float(j);
+          if (abs(ai) * BAY_A > FAR_HALF + 0.01) continue;
+          vec2 Ck = C + Rk * vec2(sin(ai * BAY_A), cos(ai * BAY_A));
+          float perp = (Ck.x - dx * Ck.y) / rA;
+          float cv = clamp((r - abs(perp)) / fk + 0.5, 0.0, 1.0);
+          if (cv <= 0.0) continue;
+          float nx = clamp(-perp / r, -1.0, 1.0);
+          // the first row stands in the square's light; the rows behind in the colonnade's shade, lit from its two sides
+          float round = sqrt(max(0.0, 1.0 - nx * nx));
+          vec3 sh = k == 0 ? mix(shd, lit, 0.3 + 0.7 * round) * (1.0 + 0.05 * nx * L.sunDir.x) : mix(shd * 0.62, shd * 1.2, round) * (1.0 - 0.07 * float(k));
+          sh *= 1.0 - 0.2 * smoothstep(Y_COL - 2.2, Y_COL, yk) - 0.1 * step(yk, Y_PLINTH);
+          c = mix(c, mix(sh, air, 1.0 - exp(-zk / 1150.0)), cv);
+        }
+      }
+    }
+    // the nearest of the crowd stand against the steps and the columns' feet: their heads a ragged line
+    {
+      float px0 = th0 * RAD / 0.62;
+      float hd = 1.9 + 0.22 * hash11(floor(px0)) + 0.1 * hash11(floor(px0 * 2.3) + 9.0);
+      float kc = (1.0 - smoothstep(hd - fw0, hd + fw0, y0 + 0.5)) * (1.0 - smoothstep(FAR_HALF - 0.05, FAR_HALF, abs(th0)));
+      float hs = hash11(floor(px0) * 1.7 + 3.0);
+      vec3 person = mix(vec3(0.04, 0.043, 0.052), vec3(0.36, 0.34, 0.32), smoothstep(0.6, 0.97, hs)) * (L.sky * 0.9);
+      c = mix(c, mix(person, air, 0.2), kc * 0.9);
+    }
+    return c;
+  }
+  // ---- over the columns: the entablature, the balustrade, the saints, as the first row carries them
+  float sarc = th0 * RAD;                            // metres along the arm from its middle
+  float ci = floor(a0 + 0.5);
+  float lat = (a0 - ci) * BAY_A * RAD;               // from the nearest column's axis
+  bool pav = abs(a0) < 1.55;                         // the arm's middle carries an attic and the arms over it
+  float pmid = sarc;
+  vec3 f = lit; float cv = 1.0;
+  if (y0 < Y_ARCH) f = lit * (0.97 - 0.07 * (1.0 - smoothstep(0.0, 0.08 + fw0, abs(y0 - Y_COL - 0.42))));
+  else if (y0 < Y_FRIEZE) f = lit * (1.0 - 0.16 * smoothstep(Y_FRIEZE - 0.7, Y_FRIEZE, y0));
+  else if (y0 < Y_FRIEZE + 0.46) f = mix(shd, lit, 0.3);                                  // under the corona
+  else if (y0 < Y_CORNICE) f = lit * 1.05;
+  else if (y0 < Y_BPLINTH) f = lit * 0.95;
+  else if (y0 < Y_RAIL0) {
+    // pedestals, and turned balusters with the sky between them
+    float ped = 1.0 - smoothstep(0.6 - fw0, 0.6 + fw0, abs(lat));
+    float pitch = (SP - 1.2) / BALN;
+    float xl = (fract((abs(lat) - 0.6) / pitch) - 0.5) * pitch;
+    float rb = balR((y0 - Y_BPLINTH) / (Y_RAIL0 - Y_BPLINTH)) * 1.25;
+    float bal = clamp((rb - abs(xl)) / fw0 + 0.5, 0.0, 1.0);
+    cv = pav ? 1.0 : max(ped, bal);
+    f = lit * mix(0.86, 0.98, max(ped, pav ? 1.0 : 0.0));
+  } else if (y0 < Y_RAIL1) f = lit * (1.03 - 0.2 * (1.0 - smoothstep(0.0, 0.1 + fw0, y0 - Y_RAIL0)));
+  else if (pav) {
+    // an attic, and the arms over it
+    float sdv = farShield(vec2(pmid, y0 - (Y_RAIL1 + 0.5)));
+    cv = y0 < Y_RAIL1 + 0.5 ? step(abs(pmid), 3.4) : clamp(0.5 - sdv / fw0, 0.0, 1.0);
+    f = y0 < Y_RAIL1 + 0.5 ? lit : mix(shd * 1.25, lit * 0.95, 0.5 * smoothstep(-0.9, -0.1, sdv) + 0.5 * smoothstep(0.0, 2.5, y0 - Y_RAIL1));
+    // (a saint each side of the arms)
+    if (cv < 0.5 && abs(abs(pmid) - 3.0) < 1.2 && y0 > Y_RAIL1 + 0.5) {
+      vec2 q = vec2((abs(pmid) - 3.0) / (Y_HEAD - Y_FEET), (y0 - Y_RAIL1 - 0.5) / (Y_HEAD - Y_FEET));
+      if (q.y < 1.0 && abs(q.x) < 0.37) {
+        vec4 sv = textureLod(uFar, vec2((1.0 + clamp(q.x / 0.75 + 0.5, 0.01, 0.99)) / 3.0, 1.0 - (q.y * 0.94 + 0.03)), log2(max(192.0 * fw0 / (Y_HEAD - Y_FEET), 1.0)));
+        cv = smoothstep(0.35, 0.65, sv.r);
+        f = lit * 0.9 * (1.0 - 0.5 * sv.g);
+      }
+    }
+  } else if (y0 < Y_FEET) { cv = 1.0 - smoothstep(0.46 - fw0, 0.46 + fw0, abs(lat)); f = lit * 0.92; }
+  else {
+    // a saint over each column: its traced outline and shade
+    float H = Y_HEAD - Y_FEET;
+    vec2 q = vec2(lat / H, (y0 - Y_FEET) / H);
+    cv = 0.0;
+    if (q.y < 1.0 && abs(q.x) < 0.37) {
+      float cell = mod(ci + 60.0, 3.0);
+      // (every other one turned the other way, so no three in a row are the same)
+      float qx = mod(ci + 60.0, 2.0) < 0.5 ? q.x : -q.x;
+      vec4 sv = textureLod(uFar, vec2((cell + clamp(qx / 0.75 + 0.5, 0.01, 0.99)) / 3.0, 1.0 - (q.y * 0.94 + 0.03)), log2(max(192.0 * fw0 / H, 1.0)));
+      cv = smoothstep(0.35, 0.65, sv.r);
+      f = lit * (0.9 + 0.08 * (hash11(ci * 3.7) - 0.5)) * (1.0 - 0.5 * sv.g);
+    }
+  }
+  // each block of the long courses its own tone, faintly
+  f *= 0.97 + 0.06 * hash11(floor(sarc / 2.1) + floor(y0 * 1.3) * 13.0);
+  return mix(c, mix(f, air, haze), cv);
+}
+
 void main() {
   vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uRes;
   float docY = p.y + uView.z;
@@ -629,6 +1087,7 @@ void main() {
   Hit h;
   h.z = BIG; h.n = vec3(0.0, 0.0, -1.0); h.mat = 0.0; h.uv = vec2(0.0); h.id = 0.0; h.aux = 0.0;
   int seg = -1; float segAt = 0.0;
+  float outA = 1.0;          // what of this pixel is painted (less than all only over the cover's first tips)
 
   // the ray's heights across the front (from the cornice's nose to the back of the near row)
   float ya = ye + dy * (wall - 1.2), yb = ye + dy * (wall + 1.7);
@@ -651,6 +1110,7 @@ void main() {
   if (yhi > Y_CORNICE && ylo < Y_HEAD + 0.05) {
     // the pedestal over this column, and the block the saint stands on
     for (int b = 0; b < 2; b++) {
+      if (b == 1 && uDbg.y < 0.5) break;       // (the block a saint stands on: only with the saints)
       float hsx = b == 0 ? PED : 0.46;
       float z0 = wall + ZF + (b == 0 ? -0.1 : -0.02), z1 = wall + ZF + (b == 0 ? 0.56 : 0.5);
       float y0 = b == 0 ? Y_CORNICE + 0.04 : Y_RAIL1, y1 = b == 0 ? Y_RAIL1 : Y_FEET;
@@ -836,108 +1296,26 @@ void main() {
       back = mix(mid, back, mix(0.62, 1.0, quiet));
       backFloor = 0.205;
     } else if (yAtFront >= Y_CORNICE) {
-      // ---- over the cornice: the roof, the outer balustrade beyond its ridge, the sky
-      vec3 sk = skyAt(rd, t * move, lw);
-      back = sk;
-      // the outer balustrade, far: its plinth, its turned balusters with the sky between, its rail; pedestals, no saints
-      float zfb = wall + Z_FARBAL;
-      float yfb = ye + dy * zfb;
-      if (yfb > Y_CORNICE && yfb < Y_RAIL1) {
-        float xf = dx * zfb;
-        float u = (yfb - Y_BPLINTH) / (Y_RAIL0 - Y_BPLINTH);
-        float fpx = zfb / (FOCAL * uCol.y);
-        float cov = 1.0;
-        float shade = 1.0;
-        float bayw = ${f(ROWS[3].centres)};
-        float xp = abs(fract(xf / bayw + 0.5) - 0.5) * bayw;      // from the nearest pedestal's middle
-        float ped = 1.0 - smoothstep(-fpx, fpx, xp - 0.62);
-        if (u > 0.0 && u < 1.0) {
-          float pitch = (bayw - 1.24) / 9.0;
-          float xin = xp - 0.62;
-          float xl = (fract(xin / pitch) - 0.5) * pitch;
-          float r = balR(u);
-          cov = (1.0 - smoothstep(-fpx, fpx, abs(xl) - r)) * step(0.0, xin);
-          // a turned thing: bright where it faces the eye, falling off to its flanks
-          shade = 0.78 + 0.22 * sqrt(max(0.0, 1.0 - (xl / max(r, 0.01)) * (xl / max(r, 0.01))));
-          cov = max(cov, ped);
-          shade = mix(shade, 1.0, ped);
-        }
-        // weather: the rail and the plinth streaked from above, each stone its own tone, lichen on the rail
-        float blk = hash11(floor(xf / 1.3) + floor(yfb * 2.0) * 7.0);
-        float wth = 0.9 + 0.12 * (blk - 0.5) + 0.12 * vnoise(vec2(xf * 1.3, yfb * 2.2)) - 0.14 * smoothstep(0.3, 0.6, vnoise(vec2(xf * 11.0, yfb * 0.6)));
-        wth *= 1.0 + 0.07 * (vnoise(vec2(xf * 60.0, yfb * 70.0)) - 0.5);
-        float rr = (yfb - Y_RAIL0) / (Y_RAIL1 - Y_RAIL0);
-        float band = u > 1.0 ? 1.05 - 0.2 * (1.0 - smoothstep(0.0, 0.12, rr)) - 0.12 * (1.0 - smoothstep(0.0, 0.08, abs(rr - 0.62))) : u < 0.0 ? 0.93 - 0.14 * (1.0 - smoothstep(0.0, 0.06, -u)) : 1.0;
-        vec3 stn = vec3(0.545, 0.492, 0.428) * (L.sky * 0.8 + L.ground * 0.3) * wth * shade * band;
-        stn = mix(stn, sk, 0.2);     // the air between
-        back = mix(back, stn, cov);
-      }
-      // the roof: two slopes of tile (flat pans, half-round covers over their joints), brown under grey lichen
-      float tanr = (Y_RIDGE - Y_EAVE) / (Z_RIDGE - Z_EAVE);
-      float zr = (ye - Y_EAVE + tanr * (wall + Z_EAVE)) / (tanr - dy);
-      float zq = (Y_RIDGE + tanr * (wall + Z_RIDGE) - ye) / (dy + tanr);
-      bool nearS = zr > wall + Z_EAVE && zr < wall + Z_RIDGE;
-      bool farS = !nearS && zq > wall + Z_RIDGE && zq < wall + 2.0 * Z_RIDGE - Z_EAVE;
-      if (nearS || farS) {
-        float z = nearS ? zr : zq;
-        vec3 Q = vec3(dx * z, ye + dy * z, z);
-        float rf = z / (FOCAL * uCol.y);
-        float up = abs(Q.z - wall - Z_RIDGE) / cos(atan(tanr));      // metres down the slope from the ridge
-        // a course and a tile, and how much of each a device pixel covers (the slope is turned from the eye)
-        float crs = 0.36, wid = 0.42;
-        float grazing = abs(dy + (nearS ? -tanr : tanr)) / sqrt(1.0 + dy * dy);
-        float fx = rf / wid;
-        float fy = rf / max(grazing, 0.015) / crs;
-        float kc = clamp(1.5 - fy * 2.2, 0.0, 1.0);
-        float kx = clamp(1.5 - fx * 2.6, 0.0, 1.0);
-        float txq = Q.x / wid;
-        float col_ = floor(txq);
-        float sx = fract(txq) - 0.5;
-        // the cover tile over the joint of two pans: a half round 0.42 of the pitch wide
-        float cw = 0.21;
-        float onCover = 1.0 - smoothstep(cw - fx, cw + fx, abs(sx));
-        float lane = col_ * 2.0 + onCover;             // covers and pans lap at their own places
-        float so = up / crs + 0.61 * hash11(lane * 3.1 + 0.3);
-        float row = floor(so);
-        float sy = fract(so);
-        float tile = hash12(vec2(lane, row));
-        float tile2 = hash12(vec2(lane + 7.0, row * 3.0 + 1.0));
-        // across: the cover's crown to the sky, its flanks turning away; the pan flat, darker under the covers'
-        // edges; a hard line of shade where cover meets pan
-        float u = sx / cw;
-        float coverL = 0.7 + 0.38 * sqrt(max(0.0, 1.0 - u * u));
-        float panL = 0.84 - 0.14 * (1.0 - smoothstep(cw, 0.36, abs(sx)));
-        float prof = mix(panL, coverL, onCover);
-        prof *= 1.0 - 0.5 * kx * (1.0 - smoothstep(0.0, 0.02 + fx, abs(abs(sx) - cw - 0.012)));
-        // down the slope: each tile's butt end stands a finger proud of the next: its edge lit, a line of shade under it
-        float lap = 1.0 - 0.46 * kc * (1.0 - smoothstep(0.0, 0.035 + fy, sy)) + 0.1 * kc * (1.0 - smoothstep(0.0, 0.05 + fy, 1.0 - sy));
-        // old tile, every one its own brown, a few replaced; lichen in pale patches and specks; soot down the pans
-        vec3 tc = mix(vec3(0.275, 0.195, 0.14), vec3(0.365, 0.265, 0.19), mix(0.5, tile, 0.75 * kx * kc));
-        tc = mix(tc, vec3(0.31, 0.27, 0.215), 0.45 * fbm3(vec2(Q.x * 1.7, up * 2.1) + 7.0));
-        tc = mix(tc, vec3(0.43, 0.3, 0.2), step(0.955, tile2) * kx * kc * 0.7);
-        float lich = smoothstep(0.34, 0.7, 0.55 * fbm3(vec2(Q.x * 0.5, up * 0.65) + 2.0) + 0.45 * fbm3(vec2(Q.x * 2.9, up * 3.3) + 4.0));
-        float kg = clamp(1.5 - rf * 60.0, 0.0, 1.0);
-        float speck = smoothstep(0.6, 0.66, vnoise(vec2(Q.x * 23.0, up * 19.0) + 3.0)) * kg;
-        tc = mix(tc, vec3(0.43, 0.42, 0.37), clamp(lich * 0.6 + 0.4 * speck * (0.3 + 0.7 * lich), 0.0, 1.0));
-        tc *= 1.0 - 0.2 * (1.0 - onCover) * smoothstep(0.4, 0.7, vnoise(vec2(col_ * 3.7, up * 1.3)));
-        // the clay's own grain
-        tc *= 1.0 + 0.1 * kg * (vnoise(vec2(Q.x, up) * 170.0) - 0.5) + 0.08 * (vnoise(vec2(Q.x * 2.3, up * 1.7)) - 0.5);
-        tc *= mix(0.86, prof, kx) * mix(0.97, lap, 1.0);
-        // the ridge's own line of covers
-        tc *= 1.0 + 0.12 * (1.0 - smoothstep(0.0, 0.16, up)) - 0.14 * (1.0 - smoothstep(0.0, 0.05, abs(up - 0.2)));
-        vec3 nrm = normalize(vec3(0.0, 1.0, nearS ? -tanr : tanr));
-        vec3 rc = tc * (L.sky * (0.9 + 0.1 * nrm.y) + L.sun * 2.4 * max(0.0, dot(nrm, L.sunDir)));
-        rc = mix(rc, sk, 1.0 - exp(-(z - wall) / 70.0));
-        back = rc;
-      } else if (zr <= wall + Z_EAVE && dy < 0.0) {
-        // the walk behind the balustrade and its gutter
-        float zwk = (Y_CORNICE + 0.5 - ye) / dy;
-        if (zwk > wall + ZF + 0.4 && zwk < wall + Z_EAVE + 0.3) {
-          vec3 Q = vec3(dx * zwk, Y_CORNICE + 0.5, zwk);
-          Stone st = travertine(Q.xz, 55.0 + floor(Q.x / 1.3), zwk / (FOCAL * uCol.y) * 3.0, 0.8);
-          back = vec3(0.5, 0.455, 0.4) * st.alb * L.sky * 0.8 * (1.0 - 0.35 * smoothstep(wall + Z_EAVE - 0.35, wall + Z_EAVE, zwk));
-        }
-      }
+      // ---- over the cornice: the sky; at the eye's level the far arm of the colonnade, standing in the square's
+      // air; and in front of both, riding the page, the fronds' depth (nothing else of what lies beyond the
+      // balustrade is ever seen: _rome-head.ts)
+      float tt = t * move;
+      vec3 sk = skyAt(rd, tt, lw);
+      // under the horizon the square's own pale light, a little warm
+      sk = mix(sk, sk * vec3(0.99, 0.975, 0.95), smoothstep(-0.02, -0.34, dy));
+      vec3 air = lw.x * vec3(0.905, 0.93, 0.955) + lw.y * vec3(0.93, 0.95, 0.965) + lw.z * vec3(0.62, 0.74, 0.84);
+      if (dy > -0.22 && dy < 0.1) sk = farArm(dx, dy, ye, wall, sk, air, L, 1.0 / (FOCAL * uCol.y), tt);
+      float inR = uCol.w > 0.0 ? 1.0 - smoothstep(uCol.w + 30.0, uCol.w + 250.0, p.x) : 0.0;
+      // the fronds' depth: the stand that rises from behind the rail, and the cover out of Jerusalem where that is the
+      // fronds. It is the same for a place on the page whatever the eye's height or the hour, so it is shaded once
+      // for each row of the page as the row comes into the band and kept (MASS_FS below; _rome-shaft.ts keeps the ring)
+      vec4 fd = vec4(0.0);
+      float skyA = uHead.x > 0.5 ? step(uCov.y, docY) : 1.0;
+      if (uRing.z > 0 && (docY > uHead.w - 8.0 || (uHead.x > 0.5 && docY < uCov.w + 6.0)))
+        fd = texelFetch(uMass, ivec2(int(gl_FragCoord.x), (uRing.x + uRing.y - 1 - int(gl_FragCoord.y)) % uRing.z), 0);
+      outA = fd.a + (1.0 - fd.a) * skyA;
+      back = (fd.rgb + sk * (1.0 - fd.a) * skyA) / max(outA, 1e-4);
+      backFloor = 0.25 * inR;
     } else {
       back = vec3(0.545, 0.492, 0.428) * L.sky * 0.4;
     }
@@ -1293,5 +1671,6 @@ void main() {
   col = col / (1.0 + 0.12 * dot(col, vec3(0.3, 0.55, 0.15)) * dot(col, vec3(0.3, 0.55, 0.15)));
   col = toSrgb(clamp(col, 0.0, 1.0));
   col += (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
-  o = vec4(col, 1.0);
+  if (front && h.mat > 0.0) outA = 1.0;
+  o = vec4(col * outA, outA);
 }`;

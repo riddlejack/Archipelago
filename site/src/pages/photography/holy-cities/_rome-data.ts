@@ -38,6 +38,12 @@
 //     and the paving from the dome) and rome-first-20250413-012 (the river walls at dusk, 136,136,138; the sky
 //     194,217,234).
 //  6. The sun: _sun.ts at the obelisk, for the minutes in LIGHTS below.
+//  7. The far arm (FAR_ARM below; read October 7, 2026): "The ovato tondo is 240 metres across": Wikipedia, "St.
+//     Peter's Square", https://en.wikipedia.org/wiki/St._Peter%27s_Square ; an arm's "Internal length: 163 m" and
+//     "External length: 202 m": the Vatican's page (source 2). The 240 m is taken between the two arms' first rows
+//     at their middles (the page does not say from where it is measured). What stands behind the northern arm
+//     ("the colonnade masks an assortment of Vatican structures"; the same Wikipedia page) is not drawn; the trees
+//     over the arm's middle are after Jack's frame -009.
 //
 // ESTIMATED, said once:
 //  - The capital's parts (abacus, echinus, necking, astragal: 0.726 m in all, one module after Vignola's Tuscan), the
@@ -111,6 +117,11 @@ export const CORNICE_OUT = 1.06;
 export const DRUM: [number, number] = [3.5 * PALMO, (4 + 1 / 3) * PALMO];
 /** The river wall's courses, metres. */
 export const RIVER_COURSE = 0.52;
+
+/** The far arm of the colonnade, seen across the square from outside the near one (source 7): the oval's breadth
+ *  between the arms, an arm's length along its first row, and how far the camera stands aside of the square's cross
+ *  axis (mine: the arm's middle then stands right of the window's middle, clear of the title), metres. */
+export const FAR_ARM = { across: 240, inner: 163, aside: 34 } as const;
 
 /** The whole order from the stylobate to a saint's head, metres. */
 export const ORDER_HEIGHT = ORDER.column + ORDER.architrave + ORDER.frieze + ORDER.cornice + ORDER.balustrade + ORDER.statuePlinth + ORDER.statue;

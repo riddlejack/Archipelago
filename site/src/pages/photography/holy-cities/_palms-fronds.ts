@@ -92,17 +92,17 @@ export interface Frond {
   plait?: Plait;
 }
 
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 // rome-first-20250413-002, the frond on the man's knee: leaflets 135,153,113 at the median (5th percentile 46,55,23;
 // 25th 93,108,68; 75th 164,184,151; 95th 179,201,168); rachis 179,180,135 to 216,220,169.
-const SAGE: RGB[] = [[70, 88, 54], [100, 120, 82], [135, 155, 116], [164, 184, 150], [190, 206, 174]];
+export const SAGE: RGB[] = [[70, 88, 54], [100, 120, 82], [135, 155, 116], [164, 184, 150], [190, 206, 174]];
 // rome-first-20250413-006, the fronds over the crowd: 27,28,12 in their own shade to 68,67,51; the lit leaflets
 // olive-green.
-const DEEP: RGB[] = [[40, 50, 24], [62, 74, 36], [90, 104, 54], [122, 134, 80], [158, 166, 112]];
+export const DEEP: RGB[] = [[40, 50, 24], [62, 74, 36], [90, 104, 54], [122, 134, 80], [158, 166, 112]];
 // rome-first-20250413-007, the plaited palms: ochre 159,130,66 in the hollows through 172,152,91 and 201,187,133 to
 // 211,198,147 where the sky is on them in the frame (the frame is a little under-exposed against the travertine: the
 // ramp is lifted to the cream they are, its steps kept).
-const STRAW: RGB[] = [[168, 132, 54], [198, 164, 78], [222, 196, 112], [238, 220, 146], [249, 240, 190]];
+export const STRAW: RGB[] = [[168, 132, 54], [198, 164, 78], [222, 196, 112], [238, 220, 146], [249, 240, 190]];
 // -006 and -010, the olive: upper faces 40,41,32 to 94,92,82; undersides 132,128,124 to 156,160,146.
 const OLIVE: RGB[] = [[48, 58, 40], [68, 80, 56], [94, 106, 78], [142, 150, 132], [182, 188, 172]];
 const STEMS: Record<Kind, [RGB, RGB]> = {
@@ -113,7 +113,7 @@ const STEMS: Record<Kind, [RGB, RGB]> = {
 // the yellowed end of a leaflet (-002: 196,186,120 to 170,150,84) and the fold's pale line
 const TIP: RGB = [198, 186, 118];
 /** The air between the viewer and a far frond: the pale sky of rome-first-20250413-009 (237,247,255), warmed. */
-const HAZE: RGB = [234, 238, 238];
+export const HAZE: RGB = [234, 238, 238];
 const HAZE_BY_LAYER = [0.46, 0.22, 0];
 
 const mix = (c: RGB, d: RGB, k: number): RGB => [c[0] + (d[0] - c[0]) * k, c[1] + (d[1] - c[1]) * k, c[2] + (d[2] - c[2]) * k];
@@ -272,8 +272,8 @@ const LF = new Float32Array(MAX_LEAVES * 8);
 const BA = new Uint8Array(MAX_LEAVES);
 const BB = new Uint8Array(MAX_LEAVES);
 const S3 = new Float32Array(3);
-/** The frond posed last: its left, right and top (px), for the caller's culling. */
-export const BOX = { left: 0, right: 0, top: 0 };
+/** The frond posed last: its left, right, top and bottom (px), for the caller's culling. */
+export const BOX = { left: 0, right: 0, top: 0, bottom: 0 };
 
 function sampleAxis(a: number, u: number): void {
   const x = Math.min(SEG - 0.0001, Math.max(0, u * SEG));
@@ -311,7 +311,7 @@ export interface Pose {
  *  the stem's (x, y pairs) and the count is returned. */
 export function pose(f: Frond, P: Pose, tips?: Float32Array): number {
   const axes = f.axes;
-  let left = 1e9, right = -1e9, top = 1e9, nt = 0;
+  let left = 1e9, right = -1e9, top = 1e9, bottom = -1e9, nt = 0;
   for (let a = 0; a < axes.length; a++) {
     const A = axes[a];
     let x = P.x, y = P.y, th0 = P.lean;
@@ -328,6 +328,7 @@ export function pose(f: Frond, P: Pose, tips?: Float32Array): number {
       if (x < left) left = x;
       if (x > right) right = x;
       if (y < top) top = y;
+      if (y > bottom) bottom = y;
       if (tips && k > SEG / 3 && (k & 1) === 0) { tips[nt++] = x; tips[nt++] = y; }
       x += Math.sin(th) * ds; y -= Math.cos(th) * ds;
     }
@@ -378,11 +379,12 @@ export function pose(f: Frond, P: Pose, tips?: Float32Array): number {
     if (tx < left) left = tx;
     if (tx > right) right = tx;
     if (ty < top) top = ty;
+    if (ty > bottom) bottom = ty;
     if (tips) { tips[nt++] = tx; tips[nt++] = ty; }
   }
   const pl = f.plait;
   if (pl) { const m = pl.w * P.L * 1.5; left -= m; right += m; }
-  BOX.left = left; BOX.right = right; BOX.top = top;
+  BOX.left = left; BOX.right = right; BOX.top = top; BOX.bottom = bottom;
   return nt;
 }
 

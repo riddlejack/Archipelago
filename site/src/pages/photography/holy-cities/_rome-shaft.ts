@@ -7,8 +7,9 @@
 // WHAT IT IS
 //   One canvas laid in the page (in .scroll, under every section's photographs and the rail's text), the window's
 //   size and a tenth above and below, at the screen's own pixels, moved with the page each frame and drawn for the
-//   stretch it covers. It paints from the foot of the Old City's last photograph to the waterline (LINES.oldCityFoot()
-//   and LINES.waterline() of _elevator.ts, read from the layout: see box() below) and nothing outside them.
+//   stretch it covers. It paints from the cover out of Jerusalem (its first tips where the cover is the fronds,
+//   whose depth is drawn here; a line inside it where it is the cloud: _rome-head.ts) to the waterline
+//   (LINES.waterline() of _elevator.ts as the layout has it) and nothing outside them.
 //   The picture is the colonnade as it stands (_rome-data.ts has every measure and its source), seen by the room's
 //   camera: level, WALL_M off the wall plane, on the window's middle, its height a pure function of the page's scroll
 //   (read in the frame that is drawn; nothing is eased). The near row of columns is the wall plane: the line of a
@@ -21,19 +22,19 @@
 //   One near column stands behind the rail's text; the next is 4.3 m along (toward the window's right edge at
 //   2000 px); the bay between them opens behind the photographs' column.
 //
-// HOW THE HEIGHTS ARE LAID OUT (layout() below)
-//   The stylobate (the top of the three steps) is put so the steps fall in the band under 21 April's last row, the
-//   "Rome" label on the middle riser: 21 April's photographs all hang on the colonnade (Jack's ruling 11), Rome's
-//   street on the river wall, which runs from the coping under the steps to the waterline. Upward from the stylobate
-//   the order is true size at PX_PER_M (column 12.85 m, entablature 3.15 m, balustrade 2.23 m, saints 3.1 m: 21.4 m),
-//   and what is left to the Old City's foot is sky: at Jack's window (2000 x 1200) a window and a twentieth of it.
-//   So the attic stands in the open passage and the first photograph covers the balustrade; the entablature and the
-//   capitals fall behind Palm Sunday's rows (they cannot stand in the passage at true size with the steps where they
-//   are: the passage is 6 m, the attic and entablature 8.6 m). ?romesky=0.2 (in windows) sets the sky at the head
-//   instead and lets the river wall take the difference, to see the other way.
+// HOW THE HEIGHTS ARE LAID OUT (_rome-head.ts headLayout(), since the head was re-composed on October 7, 2026)
+//   The top of the near balustrade's rail stands a quarter of a window over Palm Sunday's first photograph (300 px
+//   at Jack's window), so the rail and the heads of its balusters stand in the open over the photograph and the
+//   whole balustrade beside it. Downward from the rail the order is true size at PX_PER_M (balustrade 2.23 m,
+//   entablature 3.15 m, column 12.85 m): at Jack's window the three steps then fall behind 21 April's last row and
+//   the "Rome" label stands on the river wall's first courses, a metre lower than they were first laid (the
+//   elevation was hung from its steps then). Upward from the rail: the fronds that rise from behind it, the open
+//   sky with the far arm at the eye's level, and the cover out of Jerusalem (the fronds, or the cloud with
+//   ?cover=cloud), on the lines _rome-head.ts gives. ?romesky=<windows> moves the whole elevation as before: the
+//   sky from the Old City's foot to a saint's height over the rail.
 //   The page is shorter in a smaller window and longer in a larger one (the photographs scale with it): there the
-//   whole elevation is scaled to keep one window of sky, so nothing is cut and no part is stretched (info().scale;
-//   1 within three percent is held at exactly 1).
+//   elevation is scaled so that its steps meet the "Rome" label (info().scale; within a twelfth of true size it is
+//   held at exactly 1).
 //
 // THE LIGHT
 //   Overcast from above, no sun's shadow. Three lights down the page on the one stone: Palm Sunday's morning to the
@@ -48,7 +49,14 @@
 //   On its own clock: the cloud's drift, and the overcast's light breathing on the stone by a twentieth. From 21
 //   April's label to the foot of that section nothing moves (uStill), and nothing is redrawn but for the scroll.
 //
-// THE SAINTS are not shown (SAINTS_SHOWN): see there. The pedestals stand empty.
+// THE SAINTS of the near arm are not shown (SAINTS_SHOWN): see there; nor is the block one would stand on. The far
+//   arm's are: the same three tracings, baked small into uFar, a few pixels high as they are at that distance.
+//
+// THE HEAD'S LICENCE, said once. The eye is taken as outside the near arm, looking in across the square (the
+//   room's ruling, docs/photography-run/rooms/holy-cities-decisions.md). Of what truly lies beyond the near
+//   balustrade only the sky, the far arm, the trees over it and the crowd at its foot are drawn: the near arm's own
+//   roof and inner balustrade, the obelisk and the near half of the square are not (the fronds' depth stands where
+//   the first two would show while the eye is within five metres of the rail; higher than that, pale air).
 //
 // HOUSE RULES KEPT
 //   Idle off screen (the canvas hidden, its store given back, no frame). Under a photograph that has arrived nothing
@@ -62,10 +70,12 @@
 //   ?romesky=<windows>; ?romesaints=on stands the saints on their pedestals; ?tier=0..4. window.__rome.info().
 
 import { governor } from '../../../components/room/governor';
-import { LINES, PX_PER_M, registerShaftGround } from './_elevator';
+import { PX_PER_M, registerShaftGround } from './_elevator';
 import type { LightContext, LightHandle } from './_light';
-import { LIGHTS, ORDER_HEIGHT, SAINTS } from './_rome-data';
-import { DETAIL_FS, LEVELS, MAX_PHOTOS, QUAD_VS, SAINT_CELLS, WORLD_FS } from './_rome-shaft-glsl';
+import { LIGHTS, SAINTS } from './_rome-data';
+import { CLOUD_LUM, mountRomeCloud, type RomeCloud } from './_rome-cloud';
+import { coverKind, headLayout, restBox, type Head } from './_rome-head';
+import { DETAIL_FS, LEVELS, MASS_FS, MAX_PHOTOS, QUAD_VS, SAINT_CELLS, WORLD_FS } from './_rome-shaft-glsl';
 import { sunPosition } from './_sun';
 import { OBELISK } from './_sun-table';
 import { lite } from './_titles';
@@ -76,8 +86,8 @@ const MARGIN = 0.1;
 const RENDER_PX = 12.5e6;
 const TIER_K = [1, 0.85, 0.7, 0.6, 0.6];
 const STILL_T = 40;
-/** The sky at the head, in windows, that the scale is fitted to. */
-const SKY_VH = 1;
+/** In the cloud's version the world's sky begins this far (windows) under the line the cover is whole from. */
+const SKY_UNDER_CLOUD = 0.35;
 /** How much of the stone's figure and the bay's contrast is left under photographs. */
 const QUIET = 0.45;
 /** Whether the saints are drawn without being asked for. Not yet: traced from a frame where they stand 160 px tall
@@ -88,12 +98,16 @@ const SAINTS_SHOWN = false;
 const VIEW_BEARING = 0;
 const RAD = Math.PI / 180;
 const SECTIONS = ['palm-sunday', 'st-peters-dome', 'april-21', 'rome-street'];
+/** What the rail's inks are told of the head's grounds: the least luminance painted behind the rail's lines where
+ *  the fronds stand (theirs here and the drawn ones over them, both held pale there), and under the cloud. */
+const FROND_LUM = 0.26;
 
 interface Layout {
   top: number;
   styl: number;
   water: number;
   scale: number;
+  head: Head;
   quiet: [number, number, number, number];
   still: [number, number, number, number];
   light: [number, number, number, number];
@@ -284,6 +298,59 @@ function bakeSaints(): Float32Array {
   return out;
 }
 
+/**
+ * The far arm's saints: the same three tracings, small (a figure is some thirty device pixels high across the
+ * square): r the figure's cover, g its traced shade (0 its light to 1 its deepest fold). Three cells of 144 x 192.
+ */
+const FAR_W = 144;
+const FAR_H = 192;
+function bakeFarSaints(): Uint8Array {
+  const out = new Uint8Array(FAR_W * 3 * FAR_H * 4);
+  const cv = document.createElement('canvas');
+  cv.width = FAR_W;
+  cv.height = FAR_H;
+  const g = cv.getContext('2d', { willReadFrequently: true })!;
+  const X = (x: number) => (x / 0.75 + 0.5) * FAR_W;
+  const Y = (y: number) => (1 - (y * 0.94 + 0.03)) * FAR_H;
+  const path = (pts: number[]) => {
+    for (let i = 0; i < pts.length; i += 2) {
+      if (i === 0) g.moveTo(X(pts[i]), Y(pts[i + 1]));
+      else g.lineTo(X(pts[i]), Y(pts[i + 1]));
+    }
+    g.closePath();
+  };
+  const GREY = [0.8, 0.58, 0.36, 0.16];
+  for (let c = 0; c < 3; c++) {
+    const saint = SAINTS[c % SAINTS.length];
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, FAR_W, FAR_H);
+    g.fillStyle = '#fff';
+    g.beginPath();
+    path(saint.outline);
+    g.fill();
+    const cover = g.getImageData(0, 0, FAR_W, FAR_H).data;
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, FAR_W, FAR_H);
+    saint.tones.forEach((tone, i) => {
+      const v = Math.round(255 * (GREY[i] ?? 0.16));
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.beginPath();
+      for (const poly of tone.polys) path(poly);
+      g.fill('evenodd');
+    });
+    const tone = g.getImageData(0, 0, FAR_W, FAR_H).data;
+    for (let y = 0; y < FAR_H; y++)
+      for (let x = 0; x < FAR_W; x++) {
+        const i = (y * FAR_W + x) * 4;
+        const o = (y * FAR_W * 3 + c * FAR_W + x) * 4;
+        out[o] = cover[i];
+        out[o + 1] = 255 - tone[i];
+        out[o + 3] = 255;
+      }
+  }
+  return out;
+}
+
 export function romeShaft(ctx: LightContext): LightHandle {
   const query = new URLSearchParams(location.search);
   const none: LightHandle = { relayout() {}, onScreen: () => false, destroy() {} };
@@ -315,10 +382,14 @@ export function romeShaft(ctx: LightContext): LightHandle {
     st.textContent = SECTIONS.map((id) => `section.visit[id="${id}"] figure[data-photo]{visibility:hidden!important}`).join('');
     document.head.appendChild(st);
   }
-  // over the room's other page-laid ground, under every section
+  // over the room's other page-laid ground, under every section; and under the drawn fronds' own layer and the
+  // cloud's (_rome-fronds.ts, _rome-cloud.ts: divs, wherever they were mounted)
   let ref = scroll.firstElementChild;
   while (ref && ref.tagName === 'CANVAS') ref = ref.nextElementSibling;
   scroll.insertBefore(canvas, ref);
+  const cover = coverKind();
+  // the cloud out of Jerusalem, where that is the cover: its own canvas over this one, drawn in this module's frame
+  const cloud: RomeCloud | null = cover === 'cloud' ? mountRomeCloud(scroll, canvas.nextSibling as Element | null) : null;
 
   const quad = gl.createBuffer()!;
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -334,8 +405,15 @@ export function romeShaft(ctx: LightContext): LightHandle {
   gl.bindTexture(gl.TEXTURE_2D, detail);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1024, 1024, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   let worldP: Program | null = null;
+  let massP: Program | null = null;
   let ready = false;
   let dead = false;
+  program(gl, QUAD_VS, MASS_FS, (m) => {
+    if (dead) return;
+    massP = m;
+    lastKey = '';
+    request();
+  });
   program(gl, QUAD_VS, DETAIL_FS, (detailP) => {
     if (!detailP || dead) return;
     const S = 1024;
@@ -379,6 +457,19 @@ export function romeShaft(ctx: LightContext): LightHandle {
   gl.bindTexture(gl.TEXTURE_2D, saints);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  // the far arm's saints: small, baked now
+  const farTex = gl.createTexture()!;
+  gl.bindTexture(gl.TEXTURE_2D, farTex);
+  try {
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, FAR_W * 3, FAR_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, bakeFarSaints());
+    gl.generateMipmap(gl.TEXTURE_2D);
+  } catch (err) {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+    console.error('holy cities: the far saints were not baked', err);
+  }
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   let saintsReady = false;
   const bake = () => {
     if (saintsReady) return;
@@ -405,17 +496,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
   // Read from the layout, not from the boxes on screen: a row that has not arrived yet is drawn 28 px low
   // (room-client's [data-arrive='pending'] transform), and its box on screen with it. These are the places the rows
   // rest at, which is where _elevator.ts's LINES put them once every row is in.
-  const box = (el: Element | null | undefined): { left: number; top: number; right: number; bottom: number } => {
-    let x = 0;
-    let y = 0;
-    const h = el as HTMLElement | null | undefined;
-    if (!h) return { left: 0, top: 0, right: 0, bottom: 0 };
-    for (let e: HTMLElement | null = h; e; e = e.offsetParent as HTMLElement | null) {
-      x += e.offsetLeft;
-      y += e.offsetTop;
-    }
-    return { left: x, top: y, right: x + h.offsetWidth, bottom: y + h.offsetHeight };
-  };
+  const box = restBox;
   const docTop = (el: Element | null | undefined): number => box(el).top;
   const docBottom = (el: Element | null | undefined): number => box(el).bottom;
   const photoSpan = (id: string): [number, number] => {
@@ -427,29 +508,14 @@ export function romeShaft(ctx: LightContext): LightHandle {
     });
     return [a, b];
   };
-  let lay: Layout = { top: 0, styl: 0, water: 0, scale: 1, quiet: [0, 0, 0, 0], still: [0, 0, 0, 0], light: [0, 0, 0, 0] };
+  let lay: Layout = { top: 0, styl: 0, water: 0, scale: 1, head: headLayout(ctx.room, skyQ, lite()), quiet: [0, 0, 0, 0], still: [0, 0, 0, 0], light: [0, 0, 0, 0] };
   function layout(): Layout {
     const vh = window.innerHeight;
-    // LINES.oldCityFoot(), LINES.romeFoot() and LINES.waterline(), at rest (see box() above)
-    const top = photoSpan('old-city')[1] || LINES.oldCityFoot();
-    const romeFoot = photoSpan('rome-street')[1] || LINES.romeFoot();
+    // the head's lines, the elevation's scale and the stylobate: _rome-head.ts (the fronds and the cloud stand on the same)
+    const head = headLayout(ctx.room, skyQ, lite());
+    const romeFoot = photoSpan('rome-street')[1] || docBottom(ctx.section('rome-street'));
     const water = romeFoot + 0.3 * vh;
     const [firstTop] = photoSpan('palm-sunday');
-    const [, aprilFoot] = photoSpan('april-21');
-    // the steps under 21 April's last row, the label "Rome" (the next section's) on the middle riser
-    const label = ctx.section('rome-street')?.querySelector('.visit__label');
-    const fit = (styl: number) => (styl - top - SKY_VH * vh) / (ORDER_HEIGHT * PX_PER_M);
-    let scale = 1;
-    let styl = aprilFoot + 8;
-    for (let i = 0; i < 3; i++) {
-      // (a phone's page, its photographs stacked, is more than twice as long: the elevation is let grow with it
-      // rather than leave Rome's rows hanging on a long sky)
-      scale = Math.min(lite() ? 3.2 : 1.3, Math.max(0.35, fit(styl)));
-      if (Math.abs(scale - 1) < 0.03) scale = 1;
-      const rise = -LEVELS.pave / 3;
-      styl = label ? (docTop(label) + docBottom(label)) / 2 - 1.5 * rise * PX_PER_M * scale : aprilFoot + 8;
-    }
-    if (skyQ !== null) styl = top + skyQ * vh + ORDER_HEIGHT * PX_PER_M * scale;
     const dome = ctx.section('st-peters-dome');
     const april = ctx.section('april-21');
     const street = ctx.section('rome-street');
@@ -457,10 +523,13 @@ export function romeShaft(ctx: LightContext): LightHandle {
     const palmTop = docTop(palm);
     const first = Number.isFinite(firstTop) ? firstTop : palmTop;
     return {
-      top,
-      styl,
+      // the first row this canvas paints: the cover's first tips where the cover is the fronds (their depth is drawn
+      // here); under the cloud, a line well inside it, where the sky begins
+      top: cover === 'fronds' ? head.fringe : head.c0 + SKY_UNDER_CLOUD * vh,
+      styl: head.styl,
       water,
-      scale,
+      scale: head.scale,
+      head,
       quiet: [first - 0.35 * vh, first + 0.4 * vh, romeFoot - 0.1 * vh, romeFoot + 0.25 * vh],
       still: [docTop(april) - 0.35 * vh, docTop(april), docBottom(april), docBottom(april) + 0.35 * vh],
       light: [palmTop + 0.45 * (docBottom(palm) - palmTop), docTop(dome), docTop(april), docTop(street)],
@@ -495,6 +564,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
     scrollDoc = { left: r.left, top: r.top + window.scrollY };
     canvas.style.left = `${-r.left}px`;
     lay = layout();
+    cloud?.layout(lay.head, W, scrollDoc.top, r.left);
     // the near column behind the rail's text column; with no rail (a phone), off the window's left edge
     const rail = ctx.railText();
     let at = -0.1 * W;
@@ -555,6 +625,87 @@ export function romeShaft(ctx: LightContext): LightHandle {
   });
   arrivals.observe(scroll, { attributes: true, attributeFilter: ['data-arrive'], subtree: true });
 
+  // ---- the fronds' depth, kept: a ring of the page's rows at the canvas's own pixels (MASS_FS). A row is shaded
+  // once, when it comes into the band; the ring is begun again when the page, the window or the tier changes.
+  let massTex: WebGLTexture | null = null;
+  let massFb: WebGLFramebuffer | null = null;
+  let massH = 0;            // the ring's height, device px (0: none)
+  let massW = 0;
+  let massKey = '';
+  let massFrom = 0;         // the rows of the page it holds now: from, to (device px)
+  let massTo = 0;
+  let massRows = 0;         // (rows shaded in the last frame, for info())
+  const freeMass = () => {
+    if (massTex) gl.deleteTexture(massTex);
+    if (massFb) gl.deleteFramebuffer(massFb);
+    massTex = null;
+    massFb = null;
+    massH = massW = 0;
+    massKey = '';
+  };
+  /** Whether a stretch of the page (document px) has any of the fronds' depth in it. */
+  const hasMass = (a: number, b: number): boolean => {
+    const h = lay.head;
+    return (b > h.tips - 10 && a < h.rail + 2 * h.vh) || (cover === 'fronds' && b > h.fringe && a < h.c1 + 8);
+  };
+  /** Bring the ring up to the band that begins at `bandTop`: shade the rows it does not yet hold. */
+  function mass(bandTop: number): boolean {
+    if (!massP || !hasMass(bandTop, bandTop + BH)) { massRows = 0; return false; }
+    const h = lay.head;
+    const key = `${cw}|${ch}|${px}|${W}|${railRight}|${cover}|${h.scale}|${h.fringe}|${h.c0}|${h.cd}|${h.c1}|${h.rail}|${h.dense}|${h.tips}`;
+    if (!massTex || massW !== cw || massH !== ch) {
+      freeMass();
+      massTex = gl.createTexture()!;
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, massTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, cw, ch, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      massFb = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, massFb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, massTex, 0);
+      massW = cw;
+      massH = ch;
+      massKey = '';
+    }
+    const b0 = Math.round(bandTop * px);
+    const b1 = b0 + ch;
+    if (key !== massKey || b0 >= massTo || b1 <= massFrom) {
+      massKey = key;
+      massFrom = massTo = b0;
+    }
+    const todo: [number, number][] = [];
+    if (b0 < massFrom) todo.push([b0, massFrom]);
+    if (b1 > massTo) todo.push([massTo, b1]);
+    massRows = 0;
+    if (todo.length) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, massFb);
+      gl.disable(gl.BLEND);
+      gl.useProgram(massP.p);
+      gl.bindVertexArray(vao);
+      gl.uniform4f(massP.u.uGeo, W, px, lay.scale, railRight);
+      gl.uniform4f(massP.u.uCov, h.fringe, h.c0, h.cd, h.c1);
+      gl.uniform4f(massP.u.uHead, cover === 'fronds' ? 1 : 0, h.rail, h.dense, h.tips);
+      const rect = (r: number, k: number, n: number) => {
+        gl.viewport(0, k, cw, n);
+        gl.uniform2f(massP!.u.uRow, r, k);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      };
+      for (const [r0, r1] of todo) {
+        const k0 = ((r0 % massH) + massH) % massH;
+        const n = r1 - r0;
+        const first = Math.min(n, massH - k0);
+        rect(r0, k0, first);
+        if (n > first) rect(r0 + first, 0, n - first);
+        massRows += n;
+      }
+      gl.bindVertexArray(null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    massFrom = b0;
+    massTo = b1;
+    return true;
+  }
+
   // ---- the loop
   const t0 = performance.now();
   const clock = () => (pinT !== null ? pinT : (performance.now() - t0) / 1000);
@@ -563,6 +714,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
   let raf = 0;
   let visible = false;
   let moving = false;
+  let cloudMoving = false;
   let lastDraw = 0;
   let lastKey = '';
   let drawn: Record<string, unknown> = {};
@@ -577,12 +729,18 @@ export function romeShaft(ctx: LightContext): LightHandle {
     const sy = window.scrollY;
     if (!ready || !worldP) return;
     if (gov.tier !== tierSeen) size();
+    // the cloud first: its head stands over Jerusalem's stone, above where this canvas begins
+    const cloudStill = still();
+    cloud?.frame(sy, vh, cloudStill ? STILL_T : clock(), cloudStill, gov.tier);
+    cloudMoving = !!cloud && !cloudStill && pinT === null && !document.hidden && cloud.onScreen(sy, vh);
+    if (cloudMoving) request();
     // the band's top on a whole device pixel, so the canvas is never resampled
     const bandTop = Math.round((sy - MARGIN * vh) * px) / px;
     visible = !document.hidden && bandTop + BH > lay.top && bandTop < lay.water && lay.water > lay.top;
     if (!visible) {
       canvas.style.visibility = 'hidden';
       if (canvas.width > 2) canvas.width = canvas.height = 2;
+      freeMass();
       moving = false;
       lastKey = '';
       return;
@@ -601,7 +759,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
     moving = !isStill && pinT === null && !allStill;
     if (moving) request();
     const t = isStill ? STILL_T : clock();
-    const key = `${sy}|${vh}|${W}|${px}|${lay.styl}|${lay.top}|${lay.water}|${saintsReady}|${settledCount}`;
+    const key = `${sy}|${vh}|${W}|${px}|${lay.styl}|${lay.top}|${lay.water}|${saintsReady}|${settledCount}|${massP ? 1 : 0}`;
     const every = hasSky ? 30 : 110;
     if (key === lastKey && (!moving || now - lastDraw < every)) return;
     lastKey = key;
@@ -619,6 +777,8 @@ export function romeShaft(ctx: LightContext): LightHandle {
       np++;
     }
 
+    // the fronds' depth for the rows that have come into the band
+    const ring = mass(bandTop);
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
     gl!.viewport(0, 0, canvas.width, canvas.height);
     gl!.disable(gl!.BLEND);
@@ -630,6 +790,15 @@ export function romeShaft(ctx: LightContext): LightHandle {
     gl!.activeTexture(gl!.TEXTURE1);
     gl!.bindTexture(gl!.TEXTURE_2D, saints);
     gl!.uniform1i(worldP.u.uSaints, 1);
+    gl!.activeTexture(gl!.TEXTURE2);
+    gl!.bindTexture(gl!.TEXTURE_2D, farTex);
+    gl!.uniform1i(worldP.u.uFar, 2);
+    gl!.activeTexture(gl!.TEXTURE3);
+    gl!.bindTexture(gl!.TEXTURE_2D, ring ? massTex : null);
+    gl!.uniform1i(worldP.u.uMass, 3);
+    gl!.uniform3i(worldP.u.uRing, Math.round(bandTop * px), canvas.height, ring ? massH : 0);
+    gl!.uniform4f(worldP.u.uCov, lay.head.fringe, lay.head.c0, lay.head.cd, lay.head.c1);
+    gl!.uniform4f(worldP.u.uHead, cover === 'fronds' ? 1 : 0, lay.head.rail, lay.head.dense, lay.head.tips);
     gl!.uniform2f(worldP.u.uRes, W, BH);
     gl!.uniform4f(worldP.u.uView, sy, vh, bandTop, t);
     gl!.uniform4f(worldP.u.uLay, lay.top, lay.styl, lay.water, lay.scale);
@@ -660,6 +829,12 @@ export function romeShaft(ctx: LightContext): LightHandle {
       const noon = sm(lay.light[0], lay.light[1], docY) * (1 - evening);
       const k = 1 + 0.14 * noon - 0.25 * evening;
       // (measured on the painted pixels behind the rail's lines, October 7, 2026, tools: scratch contrast.mjs)
+      // the head, over the rail: the fronds (the cover's, and the stand's from its highest tips to the rail: under
+      // the rail's lines they are drawn pale, none of their pixels under 0.25); the cloud; the sky between
+      if (docY < lay.head.rail && !saintsOn) {
+        if (docY < lay.head.c1) return cover === 'fronds' ? FROND_LUM : CLOUD_LUM;
+        return docY < lay.head.tips ? 0.72 : FROND_LUM;
+      }
       // the sky (a saint against it, if they are shown); the pedestal; the entablature in the cornice's shade; the
       // shaft; the base and the steps; the river wall
       if (y > LEVELS.feet) return saintsOn && y < LEVELS.head + 0.2 ? 0.36 : 0.72;
@@ -695,13 +870,13 @@ export function romeShaft(ctx: LightContext): LightHandle {
   request();
 
   (window as unknown as { __rome?: unknown }).__rome = {
-    info: () => ({ canvas: [canvas.width, canvas.height], megapixels: (cw * ch) / 1e6, px, mountMs, readyMs, tier: gov.tier, still: still(), visible, moving, scale: lay.scale, layout: lay, column: colX, saints: saintsReady, ...drawn }),
+    info: () => ({ canvas: [canvas.width, canvas.height], megapixels: (cw * ch) / 1e6, px, mountMs, readyMs, tier: gov.tier, still: still(), visible, moving, scale: lay.scale, layout: lay, cover, column: colX, saints: saintsReady, cloud: cloud?.info(), massRows, ...drawn }),
     bake,
   };
 
   return {
     relayout,
-    onScreen: () => visible && moving,
+    onScreen: () => (visible && moving) || cloudMoving,
     destroy() {
       dead = true;
       cancelAnimationFrame(raf);
@@ -713,6 +888,9 @@ export function romeShaft(ctx: LightContext): LightHandle {
       arrivals.disconnect();
       ro?.disconnect();
       unregister();
+      cloud?.destroy();
+      freeMass();
+      gl!.deleteTexture(farTex);
       gl!.getExtension('WEBGL_lose_context')?.loseContext();
       canvas.remove();
     },

@@ -93,14 +93,20 @@ import { makeFrond, pose, paint, rng, BOX, type Frond, type Kind, type Pose } fr
 import { colonnade, cloudField, cloudCanvas, drawPaving, SKY_CSS, COLONNADE_BAND, PX_PER_M, type Band, type Rect } from './_palms-ground';
 import { windAt, MPH, type WindNow } from './_palms-wind';
 import type { LightContext, LightHandle } from './_light';
+import { romeFronds } from './_rome-fronds';
+import { HEAD_SCREENS } from './_rome-head';
 import { announce, lite } from './_titles';
 
 /** The way the scene's view looks, degrees clockwise from north: across the square to its northern colonnade. */
 export const VIEW_BEARING = 0;
 /** A frond's bend at its tip in a steady 10 mph (radians), before its own stiffness. */
 const BEND_AT_10_MPH = 0.2;
-/** The title scene's track, in screens: the first photograph's top meets the window's foot just after this. */
+/** The title scene's track, in screens: the first photograph's top meets the window's foot just after this. (The
+ *  fixed scene's, which the lab page still mounts; the room's track is PALMS_TRACK_SCREENS.) */
 export const PALMS_SCREENS = 2;
+/** The room's track since October 7, 2026: the head of Rome's shaft, from the Old City's last photograph to Palm
+ *  Sunday's first (the cover out of Jerusalem, the sky, the fronds over the rail: _rome-head.ts). */
+export const PALMS_TRACK_SCREENS = HEAD_SCREENS;
 /** The title's stretch, in screens of the track come up from the window's foot (pinned from 0.93 at 2000×1200): it is
  *  readable for half a screen, and gone (TITLE_RAMP) more than half a screen before the first photograph's top. */
 export const PALMS_TITLE: [number, number] = [0.88, 1.4];
@@ -777,10 +783,21 @@ export function mountPalms(host: HTMLElement, o: PalmsOptions): PalmsHandle {
 // ---- in the room ------------------------------------------------------------------------------------------------------
 
 /**
- * Rome's scene and ground in the room (_light.ts): the palms in their track (the whole of #vatican), then the paving
- * behind every photograph of Rome to the foot of #rome-street, the stand at the window's foot to 21 April's label.
+ * In the room (_light.ts), since October 7, 2026: the fronds standing in the page (_rome-fronds.ts), over Rome's
+ * world (_rome-shaft.ts). The scene fixed to the window (mountPalms above: its reveal box, its CSS sky, the
+ * line-drawn colonnade, the dissolve, the paving's tiles and the stand pinned in the rail) is off the page; it is
+ * kept whole here for the lab page, /lab/holy-cities-palms, and fixedPalmsGround below is how the room mounted it.
  */
 export function palmsGround(ctx: LightContext): LightHandle {
+  return romeFronds(ctx);
+}
+
+/**
+ * Rome's scene and ground as the room had them until October 7, 2026: the palms in their track (the whole of
+ * #vatican), then the paving behind every photograph of Rome to the foot of #rome-street, the stand at the window's
+ * foot to 21 April's label. Not mounted anywhere now.
+ */
+export function fixedPalmsGround(ctx: LightContext): LightHandle {
   const track = ctx.room.querySelector<HTMLElement>('[data-hc-passage="palms"]');
   const april = ctx.section('april-21');
   const street = ctx.section('rome-street');
