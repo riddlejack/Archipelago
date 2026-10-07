@@ -10,6 +10,7 @@
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import { candleGround } from './_candles';
 import { palmsGround } from './_palms';
+import { romeShaft } from './_rome-shaft';
 import { duomoGround } from './_duomo';
 
 export { PASSAGE_SCREENS as LIGHTS_SCREENS } from './_candles';
@@ -54,6 +55,7 @@ const GROUNDS: Record<string, LightGround> = {
   // (the Wall's own painted sheet, _wall.ts wallGround, left the page on October 7, 2026: the Wall's stone is the
   // candle ground's own masonry run on in daylight. It stays in the tree, and on /lab/holy-cities-wall.)
   'palm-sunday': palmsGround, // the palms that open Rome, then pale stone with fronds at the window's foot
+  'rome-shaft': romeShaft, // Rome's world, laid in the page: the colonnade in travertine from the sky to the river wall
   florence: duomoGround, // the Duomo from the bell tower that opens Florence, then the marble behind its photographs
 };
 
