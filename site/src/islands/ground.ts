@@ -77,6 +77,7 @@ import {
   vec2,
   vec3,
 } from 'three/tsl';
+import type { Patches, ReliefHook } from './cdlod';
 import type { Heightfield } from './heightfield';
 import type { GroundBedding, GroundInputs, GroundLayer, GroundSpec, GroundSurface, IslandContext, Ramp } from './types';
 
@@ -545,11 +546,17 @@ export interface Ground extends GroundSurface {
   faces: MeshStandardNodeMaterial;
   /** Lower tiers shed the coarse scale, sparkle and anisotropy. Returns true when the materials were rebuilt. */
   setTier: (tier: number) => boolean;
+  /** `spec.relief` for the patches' vertex stage (cdlod.ts), or null. */
+  relief: ReliefHook | null;
   dispose: () => void;
 }
 
-/** Build the ground's material and the cut faces' from a spec. Needs the engine's heightfield. */
-export async function makeGround(ctx: IslandContext, spec: GroundSpec): Promise<Ground> {
+/**
+ * Build the ground's material and the cut faces' from a spec. Needs the engine's heightfield. `drawn` is the
+ * patches' detail windows when the ground is drawn as patches (cdlod.ts): inside a loaded window the ground's
+ * own normal is taken from the window's heights, not the file's.
+ */
+export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { detail: Patches['detail'] } | null = null): Promise<Ground> {
   const hf = ctx.heightfield;
   if (!hf) throw new Error(`island ${ctx.def.id}: the ground material needs the engine's heightfield (def.heights)`);
   if (spec.layers.length === 0) throw new Error(`island ${ctx.def.id}: a ground with no layers`);
@@ -610,35 +617,43 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec): Promise<
   // where the sun is, for the sparkle (the engine's own vector, read every frame)
   const sunToward = uniform(ctx.sunDirection);
 
+  /** What both materials read of the ground at a point (xz anywhere on the slab, y the ground's). */
+  const inputs = (at: N, height: N | null): GroundInputs & { raw: N } => {
+    const suv = at.xz.div(vec2(W, D)).add(0.5).clamp(0.5 / hf.nx, 1 - 0.5 / hf.nx);
+    const raw = texture(terrain, suv);
+    const normal = normalize(vec3(raw.r, max(float(1).sub(dot(raw.rg, raw.rg)), 0.0009).sqrt(), raw.g)).toVar();
+    // inside a loaded detail window (the ground itself, not a cut face), the window's own normal
+    const detail = drawn?.detail;
+    if (detail && height === null) {
+      const w = detail.weight(at.xz).toVar();
+      If(w.greaterThan(0), () => {
+        normal.assign(normalize(mix(normal, detail.normal(at.xz), w)));
+      });
+    }
+    const cache = new Map<number, N>();
+    const noise = (wavelength: number): N => {
+      // four reads at most, whatever is asked: the nearest rung of the ladder (callers take different channels)
+      const rung = NOISE_LADDER.reduce((a, b) => (Math.abs(Math.log(b / wavelength)) < Math.abs(Math.log(a / wavelength)) ? b : a));
+      let v = cache.get(rung);
+      if (!v) {
+        // each rung reads the one texture at its own angle and offset
+        const k = NOISE_LADDER.indexOf(rung) + 1;
+        const a = 0.6 + k * 1.93;
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+        const p = vec2(at.x.mul(c).sub(at.z.mul(s)), at.x.mul(s).add(at.z.mul(c))).div(16 * rung).add(vec2(0.137 * k, 0.719 * k));
+        v = texture(noiseTex, p).toVar();
+        cache.set(rung, v);
+      }
+      return v;
+    };
+    const y = height ?? at.y;
+    const steep = texture(steepness, suv).r.toVar();
+    return { position: height ? vec3(at.x, height, at.z) : at, height: y, normal, steep, uv: suv, below: raw.a, sky: raw.b, noise, raw };
+  };
+
   // ---- the graph
   const build = (lean: boolean): { ground: MeshStandardNodeMaterial; faces: MeshStandardNodeMaterial } => {
-    /** What both materials read of the ground at a point (xz anywhere on the slab, y the ground's). */
-    const inputs = (at: N, height: N | null): GroundInputs & { raw: N } => {
-      const suv = at.xz.div(vec2(W, D)).add(0.5).clamp(0.5 / hf.nx, 1 - 0.5 / hf.nx);
-      const raw = texture(terrain, suv);
-      const normal = normalize(vec3(raw.r, max(float(1).sub(dot(raw.rg, raw.rg)), 0.0009).sqrt(), raw.g)).toVar();
-      const cache = new Map<number, N>();
-      const noise = (wavelength: number): N => {
-        // four reads at most, whatever is asked: the nearest rung of the ladder (callers take different channels)
-        const rung = NOISE_LADDER.reduce((a, b) => (Math.abs(Math.log(b / wavelength)) < Math.abs(Math.log(a / wavelength)) ? b : a));
-        let v = cache.get(rung);
-        if (!v) {
-          // each rung reads the one texture at its own angle and offset
-          const k = NOISE_LADDER.indexOf(rung) + 1;
-          const a = 0.6 + k * 1.93;
-          const c = Math.cos(a);
-          const s = Math.sin(a);
-          const p = vec2(at.x.mul(c).sub(at.z.mul(s)), at.x.mul(s).add(at.z.mul(c))).div(16 * rung).add(vec2(0.137 * k, 0.719 * k));
-          v = texture(noiseTex, p).toVar();
-          cache.set(rung, v);
-        }
-        return v;
-      };
-      const y = height ?? at.y;
-      const steep = texture(steepness, suv).r.toVar();
-      return { position: height ? vec3(at.x, height, at.z) : at, height: y, normal, steep, uv: suv, below: raw.a, sky: raw.b, noise, raw };
-    };
-
     /** A layer's weight from its ramps and mask. */
     const weight = (d: GroundLayer, g: GroundInputs): N => {
       let w: N = float(1);
@@ -797,6 +812,19 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec): Promise<
       }
 
       const normal = bend(g.normal, push).toVar();
+      // ROUND TWO, relief finer than any raster (the manual): its slope bends the normal (Mikkelsen 2010, "Bump
+      // Mapping Unparametrized Surfaces on the GPU": the surface gradient from the screen derivatives of the
+      // height), whole while its shortest wavelength spans eight pixels or more and gone by four, so it never
+      // crawls. (The patches' vertex stage lays the same metres into the geometry near the camera: cdlod.ts.)
+      if (spec.relief) {
+        const scale = spec.reliefScale ?? 0.1;
+        const hb = spec.relief(g).mul(float(1).sub(smoothstep(scale / 8, scale / 4, foot)));
+        const r1 = cross(py, normal);
+        const r2 = cross(normal, px);
+        const det = dot(px, r1);
+        const grad = r1.mul(dFdx(hb)).add(r2.mul(dFdy(hb))).mul(det.sign());
+        normal.assign(bend(normal, unit(normal.mul(det.abs()).sub(grad)).sub(normal)));
+      }
 
       // Sparkle: facets in cells that follow the pixel's footprint (two sizes, cross-faded), each a small disc
       // with its own lean of up to about seventeen degrees. A facet glints when the sun, the eye and its lean
@@ -963,11 +991,22 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec): Promise<
     return true;
   };
 
+  const relief: ReliefHook | null = spec.relief
+    ? {
+        at: (p: N) => {
+          const g = inputs(p, null);
+          return { h: spec.relief!(g), normal: g.normal };
+        },
+        scale: spec.reliefScale ?? 0.1,
+      }
+    : null;
+
   return {
     material,
     faces,
     megabytes: Math.round((bytes / 1048576) * 100) / 100,
     setTier,
+    relief,
     dispose: () => {
       for (const t of textures) t.dispose();
       terrain.dispose();

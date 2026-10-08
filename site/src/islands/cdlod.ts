@@ -1,0 +1,767 @@
+// The engine's ground as CDLOD patches: finer where the camera is and where the ground is rough, coarser away
+// from it, at about the same size on the screen everywhere (the manual, THE SLAB). The grid, the morph and the
+// heights read in the vertex stage are Filip Strugar's CDLOD ("Continuous Distance-Dependent Level of Detail for
+// Rendering Heightmaps", Journal of Graphics, GPU, and Game Tools 14(4), 2009); the choice of level by screen-space
+// error as well as distance, and the skirts that close the joins it leaves, are Thatcher Ulrich's chunked LOD
+// ("Rendering Massive Terrains using Chunked Level of Detail Control", SIGGRAPH 2002 course notes). SOURCES.md.
+//
+// How it is put together, for whoever changes it:
+//   - One grid of PATCH x PATCH quads with a skirt round it, drawn instanced. Each instance is a node of a quadtree
+//     over the slab: its corner, its quad size (level l has quads quad0 * 2^l metres wide), its morph and its
+//     error. The vertex stage reads the heights from a float texture of the heightfield (four loads, bilinear, as
+//     heightAt does on the CPU), so the patches carry no heights of their own and one grid serves every level.
+//   - Why not Strugar's distance rings alone: they draw the slab at one density whatever its shape, and a 60 m
+//     cliff whose lip runs between 1 to 2 m quads comes out sawn, the lip's triangles shaded as wall (seen on
+//     Australia's opening view). So a node is split while either its quads are more than EDGE_PX device pixels
+//     across or its geometric error (how far the file's samples lie from its own grid) is more than ERROR_PX: the
+//     cliff is drawn at the file's spacing at the orbit, the flat ground in large quads, and a close view in fine
+//     quads near the camera. Below the file's spacing the error is nil (no data finer than the samples), so only
+//     the density rule refines there, and the patches draw the bilinear surface between samples.
+//   - Morph (Strugar's, by the parent's need): the four children of a node that has just been split begin as their
+//     parent's grid exactly (every odd vertex slid onto its even neighbour) and unfold as the parent's need grows
+//     to MORPH_BAND times the limit, so a split or a merge never pops. Siblings share their morph, so they meet
+//     without a crack; where nodes of other parents or levels meet, the joins are a sub-pixel apart and each
+//     patch's skirt (a strip hanging from its edges, as deep as its error and a few pixels) closes them.
+//   - Patches are cut at the slab's border (their vertices clamped to it; no skirt there). The cut faces' top
+//     edge is moved in its own vertex stage onto the ground's edge as drawn (the level and morph along each border
+//     are a small texture written with the selection), so ground and faces share one edge at every level.
+//   - Detail windows (def.detail): finer rasters over rectangles, fetched when the orbit's centre is inside one
+//     and the camera within its `near`, laid over the file's heights in the vertex stage and in heightAt (picks,
+//     clearance, the pan), blended in over a band inside their border; freed when the camera leaves. Up to
+//     SLOTS at once, the finest winning where they overlap.
+//   - Relief (GroundSpec.relief, ground.ts): metres finer than any raster, added along the normal near the camera
+//     and faded out by the pixel's footprint (far ground untouched), and faded to nothing at the border.
+//   - The sun's shadow map is drawn by the same patches (a second instanced mesh on the shadow layer) at one
+//     level, the one at the file's own spacing, over the whole slab: the map is drawn once and must not depend on
+//     where the camera was when it was drawn.
+import {
+  BufferAttribute,
+  BufferGeometry,
+  DataTexture,
+  FloatType,
+  Frustum,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  Matrix4,
+  Mesh,
+  MeshBasicNodeMaterial,
+  NearestFilter,
+  RGBAFormat,
+  RedFormat,
+  Vector3,
+  Vector4,
+  type Material,
+  type PerspectiveCamera,
+  type Texture,
+} from 'three/webgpu';
+import {
+  Fn,
+  If,
+  attribute,
+  cameraPosition,
+  clamp,
+  float,
+  floor,
+  fract,
+  int,
+  ivec2,
+  max,
+  min,
+  mix,
+  normalLocal,
+  normalize,
+  positionGeometry,
+  positionWorld,
+  smoothstep,
+  texture,
+  uniform,
+  vec2,
+  vec3,
+} from 'three/tsl';
+import { loadWindow, type Heightfield, type HeightWindow } from './heightfield';
+import type { DetailWindow, IslandView } from './types';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+/** Quads along a patch's side (even: the morph pairs vertices), device pixels a quad may span at the node's
+ *  nearest point before the node is split (about half to whole of that settled), and device pixels the file's
+ *  samples may lie off a node's grid before it is split. The lab's ?lod=<edge>,<error>,<patch> overrides them. */
+const TUNE = { patch: 16, edge: 12, error: 1 };
+/** A split node's children unfold from its grid while its need (quad or error over its limit) goes from 1 to this. */
+const MORPH_BAND = 1.6;
+/** Device pixels a skirt hangs below its patch's edge, beyond the patch's own error. */
+const SKIRT_PX = 3;
+/** Detail windows laid at once. */
+const SLOTS = 4;
+/** The finest quad as a share of the finest raster's spacing (the file's, or a window's): below the spacing the
+ *  patches draw the bilinear surface between samples, so a cell seen close is smooth, not two flat triangles. */
+const SUB = 4;
+/** Metres the frustum test is widened by (windows and relief lift the ground a little off its file's box). */
+const CULL_MARGIN = 1;
+
+export interface ReliefHook {
+  /** Metres along `normal` at a world position (vec3), and the ground's normal there. */
+  at: (p: N) => { h: N; normal: N };
+  /** The shortest wavelength in it, metres: the geometry takes it only where a quad is a small share of that. */
+  scale: number;
+}
+
+export interface Patches {
+  /** The camera's patches (instanced; `frustumCulled` off, selected here). */
+  mesh: Mesh;
+  /** The same patches at one level on the shadow layer: what casts the ground's shadow. */
+  caster: Mesh;
+  /** Put the patches' position (and with `normals`, the normal) on a material for the ground mesh. */
+  wear: (material: Material, o: { normals: boolean; relief: ReliefHook | null }) => void;
+  /** Put the cut faces' top edge on the ground's edge as drawn, on the skirt's material. False if it has its own positionNode. */
+  follow: (material: Material) => boolean;
+  /** Select for the camera as placed (call before each drawn frame). Returns true when anything changed. */
+  update: (camera: PerspectiveCamera, heightPx: number) => boolean;
+  /** Detail windows: load or free by the view (call each drawn frame). Calls `changed` when one lands or goes. */
+  tick: (view: IslandView) => void;
+  /** For the ground's material: where windows lie (0..1) and the ground's normal from their heights (world). */
+  detail: { weight: (p: N) => N; normal: (p: N) => N } | null;
+  info: () => { patches: number; levels: number; quad0: number; windows: string[] };
+  dispose: () => void;
+}
+
+interface Level {
+  q: number;
+  size: number;
+  cols: number;
+  rows: number;
+  min: Float32Array;
+  max: Float32Array;
+  /** Metres the file's samples lie off this level's grid at most, per node. */
+  err: Float32Array;
+  /** The largest twist (a + d - b - c) of a cell split the other way from the grid's diagonal, per node: at the
+   *  file's level and finer the grid cuts across such a cell's crease by up to a quarter of it (scaled by q). */
+  crease: Float32Array;
+}
+
+function floatTexture(data: Float32Array, w: number, h: number, rgba = false): DataTexture {
+  const t = new DataTexture(data, w, h, rgba ? RGBAFormat : RedFormat, FloatType);
+  t.minFilter = NearestFilter;
+  t.magFilter = NearestFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
+
+/**
+ * The one grid: (PATCH + 1)^2 vertices at integer (i, 0, j), every quad split along the same diagonal, and a
+ * skirt: each border vertex again with y = 1 (the vertex stage hangs it below its twin), joined to it by quads
+ * facing out of the patch. `index` draws both; `bare` the grid alone (the shadow's caster has no joins to close).
+ */
+function gridAttributes(PATCH: number): { position: BufferAttribute; normal: BufferAttribute; index: BufferAttribute; bare: BufferAttribute } {
+  const n = PATCH + 1;
+  const ring: [number, number][] = [];
+  for (let i = 0; i < PATCH; i++) ring.push([i, 0]);
+  for (let j = 0; j < PATCH; j++) ring.push([PATCH, j]);
+  for (let i = PATCH; i > 0; i--) ring.push([i, PATCH]);
+  for (let j = PATCH; j > 0; j--) ring.push([0, j]);
+  const count = n * n + ring.length;
+  const pos = new Float32Array(count * 3);
+  const nor = new Float32Array(count * 3);
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const k = j * n + i;
+      pos[k * 3] = i;
+      pos[k * 3 + 2] = j;
+      nor[k * 3 + 1] = 1;
+    }
+  }
+  ring.forEach(([i, j], r) => {
+    const k = n * n + r;
+    pos[k * 3] = i;
+    pos[k * 3 + 1] = 1;
+    pos[k * 3 + 2] = j;
+    nor[k * 3 + 1] = 1;
+  });
+  // the diagonal from (i, j) to (i + 1, j + 1) in every quad: a fully morphed grid is then its parent's,
+  // triangle for triangle
+  const idx: number[] = [];
+  for (let j = 0; j < PATCH; j++) {
+    for (let i = 0; i < PATCH; i++) {
+      const a = j * n + i;
+      const b = a + 1;
+      const c = a + n;
+      const d = c + 1;
+      idx.push(a, c, d, a, d, b);
+    }
+  }
+  const bare = idx.length;
+  // the skirt: round the border (anticlockwise seen from above, +y), each piece a quad facing out
+  ring.forEach(([i, j], r) => {
+    const [i2, j2] = ring[(r + 1) % ring.length];
+    const t0 = j * n + i;
+    const t1 = j2 * n + i2;
+    const s0 = n * n + r;
+    const s1 = n * n + ((r + 1) % ring.length);
+    // the quad's normal must point away from the patch's centre: (t1 - t0) x (down) has that sign or its opposite
+    const ex = i2 - i;
+    const ez = j2 - j;
+    // cross((ex, 0, ez), (0, -1, 0)) = (ez, 0, -ex); outward is away from (PATCH/2, PATCH/2)
+    const out = ez * (i - PATCH / 2) - ex * (j - PATCH / 2) > 0;
+    if (out) idx.push(t0, t1, s1, t0, s1, s0);
+    else idx.push(t0, s1, t1, t0, s0, s1);
+  });
+  const all = new Uint16Array(idx);
+  return {
+    position: new BufferAttribute(pos, 3),
+    normal: new BufferAttribute(nor, 3),
+    index: new BufferAttribute(all, 1),
+    bare: new BufferAttribute(all.slice(0, bare), 1),
+  };
+}
+
+export function makePatches(o: {
+  hf: Heightfield;
+  detail: DetailWindow[];
+  datum: number;
+  reliefScale: number | null;
+  /** Called when a detail window lands or is freed (a frame is owed). */
+  changed: () => void;
+  /** Lab: [edge px, error px, quads a patch] in place of TUNE's. */
+  tune?: number[];
+  /** Lab: the ground takes the sun's shadow where it is drawn, not on the caster's surface. */
+  drawnShadow?: boolean;
+  /** What casts the ground's shadow: the slab's old mesh (positions only). */
+  casterGeometry: BufferGeometry;
+}): Patches {
+  const { hf } = o;
+  const EDGE_PX = o.tune?.[0] || TUNE.edge;
+  const ERROR_PX = o.tune?.[1] || TUNE.error;
+  const PATCH = Math.max(2, Math.round((o.tune?.[2] || TUNE.patch) / 2) * 2);
+  const W = hf.width;
+  const D = hf.depth;
+  const dx = W / (hf.nx - 1);
+  const dz = D / (hf.nz - 1);
+  const spacing = Math.max(dx, dz);
+
+  // ---- the levels
+  const windowSpacing = o.detail.map((d) => Math.max((d.rect[2] - d.rect[0]) / (d.meta.width - 1), (d.rect[3] - d.rect[1]) / (d.meta.height - 1)));
+  let quad0 = Math.min(spacing, ...windowSpacing) / SUB;
+  if (o.reliefScale) quad0 = Math.min(quad0, o.reliefScale / 4);
+  const count = Math.max(1, Math.ceil(Math.log2(Math.max(W, D) / (PATCH * quad0) - 1e-9)) + 1);
+  const levels: Level[] = [];
+  for (let l = 0; l < count; l++) {
+    const q = quad0 * 2 ** l;
+    const size = q * PATCH;
+    const cols = Math.max(1, Math.ceil(W / size - 1e-9));
+    const rows = Math.max(1, Math.ceil(D / size - 1e-9));
+    const n = cols * rows;
+    levels.push({ q, size, cols, rows, min: new Float32Array(n), max: new Float32Array(n), err: new Float32Array(n), crease: new Float32Array(n) });
+  }
+  /** The finest level whose quads are no wider than the file's spacing: from it down, the error is nil. */
+  let fileLevel = 0;
+  while (fileLevel + 1 < count && levels[fileLevel + 1].q <= spacing * 1.0001) fileLevel++;
+  {
+    // each node's lowest and highest ground (the file's samples it spans; bilinear never leaves their range)
+    const L0 = levels[0];
+    for (let iz = 0; iz < L0.rows; iz++) {
+      const j0 = Math.max(0, Math.floor((iz * L0.size) / dz));
+      const j1 = Math.min(hf.nz - 1, Math.ceil(((iz + 1) * L0.size) / dz));
+      for (let ix = 0; ix < L0.cols; ix++) {
+        const i0 = Math.max(0, Math.floor((ix * L0.size) / dx));
+        const i1 = Math.min(hf.nx - 1, Math.ceil(((ix + 1) * L0.size) / dx));
+        let lo = Infinity;
+        let hi = -Infinity;
+        let twist = 0;
+        const y = hf.y;
+        const nx = hf.nx;
+        for (let j = j0; j <= j1; j++) {
+          for (let i = i0; i <= i1; i++) {
+            const v = y[j * nx + i];
+            if (v < lo) lo = v;
+            if (v > hi) hi = v;
+            if (i < i1 && j < j1) {
+              const k = j * nx + i;
+              const a = y[k];
+              const b = y[k + 1];
+              const c = y[k + nx];
+              const d = y[k + nx + 1];
+              if (Math.abs(a - d) > Math.abs(b - c)) twist = Math.max(twist, Math.abs(a + d - b - c));
+            }
+          }
+        }
+        L0.min[iz * L0.cols + ix] = lo;
+        L0.max[iz * L0.cols + ix] = hi;
+        L0.crease[iz * L0.cols + ix] = twist;
+      }
+    }
+    // a level's error: how far its children's grid vertices (the five in each of its cells: the four edges'
+    // middles and the centre) lie off its own triangles, and its children's own error (Ulrich's bound)
+    const h = hf.baseHeightAt;
+    for (let l = 1; l < count; l++) {
+      const a = levels[l - 1];
+      const b = levels[l];
+      for (let iz = 0; iz < b.rows; iz++) {
+        for (let ix = 0; ix < b.cols; ix++) {
+          let lo = Infinity;
+          let hi = -Infinity;
+          let err = 0;
+          for (let v = 0; v < 2; v++) {
+            for (let u = 0; u < 2; u++) {
+              const cx = ix * 2 + u;
+              const cz = iz * 2 + v;
+              if (cx >= a.cols || cz >= a.rows) continue;
+              lo = Math.min(lo, a.min[cz * a.cols + cx]);
+              hi = Math.max(hi, a.max[cz * a.cols + cx]);
+              err = Math.max(err, a.err[cz * a.cols + cx]);
+              b.crease[iz * b.cols + ix] = Math.max(b.crease[iz * b.cols + ix], a.crease[cz * a.cols + cx]);
+            }
+          }
+          b.min[iz * b.cols + ix] = lo;
+          b.max[iz * b.cols + ix] = hi;
+          if (l > fileLevel) {
+            const q = b.q;
+            const x0 = -W / 2 + ix * b.size;
+            const z0 = -D / 2 + iz * b.size;
+            const cells = Math.min(PATCH, Math.ceil((W / 2 - x0) / q));
+            const rowsN = Math.min(PATCH, Math.ceil((D / 2 - z0) / q));
+            const clampX = (x: number): number => Math.min(W / 2, x);
+            const clampZ = (z: number): number => Math.min(D / 2, z);
+            for (let j = 0; j < rowsN; j++) {
+              const za = clampZ(z0 + j * q);
+              const zb = clampZ(z0 + (j + 1) * q);
+              const zm = (za + zb) / 2;
+              for (let i = 0; i < cells; i++) {
+                const xa = clampX(x0 + i * q);
+                const xb = clampX(x0 + (i + 1) * q);
+                const xm = (xa + xb) / 2;
+                const A = h(xa, za);
+                const B = h(xb, za);
+                const C = h(xa, zb);
+                const Dd = h(xb, zb);
+                err = Math.max(
+                  err,
+                  Math.abs(h(xm, za) - (A + B) / 2),
+                  Math.abs(h(xa, zm) - (A + C) / 2),
+                  Math.abs(h(xm, zm) - (A + Dd) / 2),
+                );
+                if (i === cells - 1) err = Math.max(err, Math.abs(h(xb, zm) - (B + Dd) / 2));
+                if (j === rowsN - 1) err = Math.max(err, Math.abs(h(xm, zb) - (C + Dd) / 2));
+              }
+            }
+          }
+          b.err[iz * b.cols + ix] = err;
+        }
+      }
+    }
+  }
+
+  // ---- the heights on the GPU
+  const baseTex = floatTexture(hf.y, hf.nx, hf.nz);
+  baseTex.name = 'island heights';
+  const base = texture(baseTex);
+  const half = vec2(W / 2, D / 2);
+  const toSlab = (p: N): N => clamp(p, half.negate(), half);
+  /** Bilinear between the four samples round `s` (in samples) of a raster `size` (nx, nz) samples. */
+  const bilinear = (t: N, size: N, s: N): N => {
+    const c = clamp(s, vec2(0, 0), size.sub(1));
+    const i = min(floor(c), size.sub(2));
+    const f = c.sub(i);
+    const at = ivec2(i);
+    const h00 = t.load(at).r;
+    const h10 = t.load(at.add(ivec2(1, 0))).r;
+    const h01 = t.load(at.add(ivec2(0, 1))).r;
+    const h11 = t.load(at.add(ivec2(1, 1))).r;
+    return mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y);
+  };
+  const baseSize = vec2(hf.nx, hf.nz);
+  const baseScale = vec2((hf.nx - 1) / W, (hf.nz - 1) / D);
+  /**
+   * The file's heights at a world (x, z) (vec2), as the slab's old mesh drew them: each cell two triangles split
+   * along the diagonal whose ends are nearer in height, so a cliff's lip and foot stay straight whichever way
+   * they run (bilinear between samples rounds them into scallops at a close view). heightAt on the CPU stays
+   * bilinear (the sea's bed and every island read it); the two differ by a quarter of a cell's twist at most.
+   */
+  const baseHeight = (p: N): N => {
+    const c = clamp(p.add(half).mul(baseScale), vec2(0, 0), baseSize.sub(1));
+    const i = min(floor(c), baseSize.sub(2));
+    const f = c.sub(i);
+    const at = ivec2(i);
+    const a = base.load(at).r;
+    const b = base.load(at.add(ivec2(1, 0))).r;
+    const cc = base.load(at.add(ivec2(0, 1))).r;
+    const d = base.load(at.add(ivec2(1, 1))).r;
+    const alongAD = a.sub(d).abs().lessThanEqual(b.sub(cc).abs());
+    const ad = f.x.greaterThanEqual(f.y).select(a.add(b.sub(a).mul(f.x)).add(d.sub(b).mul(f.y)), a.add(cc.sub(a).mul(f.y)).add(d.sub(cc).mul(f.x)));
+    const bc = f.x.add(f.y).lessThanEqual(1).select(a.add(b.sub(a).mul(f.x)).add(cc.sub(a).mul(f.y)), d.add(cc.sub(d).mul(float(1).sub(f.x))).add(b.sub(d).mul(float(1).sub(f.y))));
+    return alongAD.select(ad, bc);
+  };
+
+  // detail windows: SLOTS textures, each with its rectangle and (nx, nz, blend, on)
+  const placeholder = floatTexture(new Float32Array(4), 2, 2);
+  const nSlots = Math.min(SLOTS, o.detail.length);
+  const slots = Array.from({ length: nSlots }, () => ({
+    tex: texture(placeholder),
+    rect: uniform(new Vector4(0, 0, 1, 1)),
+    info: uniform(new Vector4(2, 2, 1, 0)),
+    window: null as HeightWindow | null,
+    gpu: null as Texture | null,
+  }));
+  const finest = uniform(spacing);
+  /** How much of slot s lies at p (the CPU's windowWeight). */
+  const slotWeight = (s: (typeof slots)[number], p: N): N => {
+    const e = min(min(p.x.sub(s.rect.x), s.rect.z.sub(p.x)), min(p.y.sub(s.rect.y), s.rect.w.sub(p.y)));
+    return smoothstep(float(0), s.info.z, e).mul(s.info.w);
+  };
+  /** The ground at a world (x, z) with the loaded windows laid over the file's (heightAt's rule). */
+  const height = (p: N): N => {
+    let h: N = baseHeight(p);
+    for (const s of slots) {
+      const size = s.info.xy;
+      const at = p.sub(s.rect.xy).div(s.rect.zw.sub(s.rect.xy)).mul(size.sub(1));
+      h = mix(h, bilinear(s.tex, size, at), slotWeight(s, p));
+    }
+    return h;
+  };
+  /** The ground's unit normal at p from central differences `e` metres either side. */
+  const normalAt = (p: N, e: N): N => {
+    const hx = height(p.add(vec2(e, 0))).sub(height(p.sub(vec2(e, 0))));
+    const hz = height(p.add(vec2(0, e))).sub(height(p.sub(vec2(0, e))));
+    return normalize(vec3(hx.negate(), e.mul(2), hz.negate()));
+  };
+
+  // ---- the meshes
+  const grid = gridAttributes(PATCH);
+  let capacity = 1024;
+  const patchData = { a: new Float32Array(capacity * 4), b: new Float32Array(capacity * 4) };
+  const geometry = new InstancedBufferGeometry();
+  geometry.setIndex(grid.index);
+  geometry.setAttribute('position', grid.position);
+  geometry.setAttribute('normal', grid.normal);
+  const setInstances = (): void => {
+    geometry.setAttribute('cdlodPatch', new InstancedBufferAttribute(patchData.a, 4));
+    geometry.setAttribute('cdlodNode', new InstancedBufferAttribute(patchData.b, 4));
+  };
+  setInstances();
+  geometry.instanceCount = 0;
+  /** Device pixels a metre spans at a metre from the camera, inverted: metres a pixel at distance d is d * pxAngle. */
+  const pxAngle = uniform(0);
+
+  /** The patch vertex: morphed, clamped to the slab, on the ground; a skirt vertex hung below its twin. */
+  const vertex = (v: { camera: boolean; windows: boolean; normals: boolean; relief: ReliefHook | null }): N =>
+    Fn(() => {
+      const g = positionGeometry.xz;
+      const P = attribute('cdlodPatch', 'vec4');
+      const corner = P.xy;
+      const q = P.z;
+      // the morph: odd vertices slide onto their even neighbours by the node's k (P.w)
+      const gm = v.camera ? g.sub(fract(g.mul(0.5)).mul(2).mul(P.w)) : g;
+      const p = toSlab(corner.add(gm.mul(q))).toVar();
+      const out = vec3(p.x, v.windows ? height(p) : baseHeight(p), p.y).toVar();
+      if (v.normals) normalLocal.assign(normalAt(p, max(q, finest)));
+      if (v.camera) {
+        const foot = cameraPosition.distance(out).mul(pxAngle);
+        // from the slab's border inward, metres (the border's own edge belongs to the cut faces)
+        const inside = min(half.x.sub(p.x.abs()), half.y.sub(p.y.abs()));
+        if (v.relief) {
+          const r = v.relief.at(out);
+          // the geometry takes the relief only where a quad is a small share of its shortest wavelength (a
+          // pixel at most a sixth of a quad's share of it; none from a third), and none at the border
+          const s = v.relief.scale;
+          const near = float(1).sub(smoothstep(s / (EDGE_PX * 6), s / (EDGE_PX * 3), foot));
+          out.addAssign(r.normal.mul(r.h.mul(near).mul(smoothstep(float(0), float(0.5), inside))));
+        }
+        const E = attribute('cdlodNode', 'vec4');
+        const drop = max(E.x.mul(2), foot.mul(SKIRT_PX)).mul(positionGeometry.y).mul(inside.greaterThan(1e-4).select(float(1), float(0)));
+        out.y.subAssign(drop);
+      }
+      return out;
+    })();
+
+  const mesh: Mesh<InstancedBufferGeometry, Material> = new Mesh(geometry, new MeshBasicNodeMaterial() as Material);
+  mesh.name = 'island ground';
+  mesh.frustumCulled = false;
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+
+  // the caster: the slab's old mesh (slab.ts, groundGeometry), the same surface as baseHeight draws at the file's
+  // level and finer, on the shadow layer. The map is drawn once and must not depend on where the camera was then.
+  const caster = new Mesh(o.casterGeometry, new MeshBasicNodeMaterial());
+  caster.name = 'island ground shadow';
+  (caster.material as Material).name = 'island ground (shadow)';
+  caster.frustumCulled = false;
+  caster.castShadow = true;
+  caster.receiveShadow = false;
+
+  // The ground takes the sun's shadow as if it lay on the caster's surface (receivedShadowPositionNode), so a
+  // coarse patch, a patch between levels or one bent by relief is never shadowed by the ground it stands for.
+
+  const wear = (material: Material, w: { normals: boolean; relief: ReliefHook | null }): void => {
+    const m = material as Material & { positionNode: N; receivedShadowPositionNode: N };
+    m.positionNode = vertex({ camera: true, windows: nSlots > 0, normals: w.normals, relief: w.relief });
+    if (!m.receivedShadowPositionNode && !o.drawnShadow) m.receivedShadowPositionNode = vec3(positionWorld.x, baseHeight(positionWorld.xz), positionWorld.z);
+    (mesh.material as Material).dispose();
+    mesh.material = material;
+  };
+
+  // ---- the border, for the cut faces' top edge: rows 0..3 each edge's cells (level, morph); row 4 each level's quad
+  const cell = levels[0].size;
+  const cellsX = Math.ceil(W / cell - 1e-9);
+  const cellsZ = Math.ceil(D / cell - 1e-9);
+  const borderW = Math.max(cellsX, cellsZ, count);
+  const borderData = new Float32Array(borderW * 5 * 4);
+  for (let l = 0; l < count; l++) borderData[(4 * borderW + l) * 4] = levels[l].q;
+  const borderTex = floatTexture(borderData, borderW, 5, true);
+  borderTex.name = 'island ground border';
+  const border = texture(borderTex);
+
+  const follow = (material: Material): boolean => {
+    const m = material as Material & { positionNode: N };
+    if (m.positionNode) return false;
+    m.positionNode = Fn(() => {
+      const out = positionGeometry.toVar();
+      const edge = attribute('rim', 'float');
+      If(edge.greaterThanEqual(0), () => {
+        // which axis the edge runs along, and the coordinate along it
+        const alongX = edge.equal(0).or(edge.equal(2));
+        const s = alongX.select(out.x, out.z);
+        const origin = alongX.select(float(-W / 2), float(-D / 2));
+        const end = origin.negate();
+        const cells = alongX.select(float(cellsX), float(cellsZ));
+        const c = floor(s.sub(origin).div(cell)).clamp(0, cells.sub(1));
+        const node = border.load(ivec2(int(c), int(edge)));
+        const q = border.load(ivec2(int(node.x), int(4))).x;
+        const k = node.y;
+        const at = (t: N): N => alongX.select(vec2(t, out.z), vec2(out.x, t));
+        // the drawn edge round s: the even vertex at or before it, the odd one after (slid back by k), the next even
+        const m0 = floor(s.sub(origin).div(q.mul(2))).mul(2);
+        const s0 = clamp(origin.add(m0.mul(q)), origin, end).toVar();
+        const s1 = clamp(origin.add(m0.add(float(1).sub(k)).mul(q)), origin, end).toVar();
+        const s2 = clamp(origin.add(m0.add(2).mul(q)), origin, end).toVar();
+        const h0 = height(at(s0));
+        const h1 = height(at(s1));
+        const h2 = height(at(s2));
+        const y = s
+          .lessThan(s1)
+          .select(mix(h0, h1, s.sub(s0).div(max(s1.sub(s0), 1e-6)).clamp(0, 1)), mix(h1, h2, s.sub(s1).div(max(s2.sub(s1), 1e-6)).clamp(0, 1)));
+        out.y.assign(max(y, attribute('rimFloor', 'float')));
+      });
+      return out;
+    })();
+    return true;
+  };
+
+  // ---- selection
+  const camPos = new Vector3();
+  const frustum = new Frustum();
+  const viewProj = new Matrix4();
+  let n = 0;
+  let lastKey = '';
+  let foot1 = 1; // metres a device pixel spans at a metre
+  const baseY = Math.min(hf.minY, 0) - Math.max(W, D);
+  let box = { x0: 0, x1: 0, z0: 0, z1: 0, y0: 0, y1: 0 };
+  const nodeBox = (l: number, ix: number, iz: number): boolean => {
+    const L = levels[l];
+    const x0 = -W / 2 + ix * L.size;
+    const z0 = -D / 2 + iz * L.size;
+    if (x0 >= W / 2 || z0 >= D / 2) return false;
+    box = { x0, z0, x1: Math.min(W / 2, x0 + L.size), z1: Math.min(D / 2, z0 + L.size), y0: L.min[iz * L.cols + ix], y1: L.max[iz * L.cols + ix] };
+    return true;
+  };
+  /** The node's need: its quads' width and its error at its nearest point, each over its limit (split above 1). */
+  const need = (l: number, ix: number, iz: number): number => {
+    const ex = Math.max(box.x0 - camPos.x, 0, camPos.x - box.x1);
+    const ey = Math.max(box.y0 - camPos.y, 0, camPos.y - box.y1);
+    const ez = Math.max(box.z0 - camPos.z, 0, camPos.z - box.z1);
+    const px = Math.hypot(ex, ey, ez) * foot1;
+    if (px <= 0) return Infinity;
+    const L = levels[l];
+    let err = L.err[iz * L.cols + ix];
+    // at the file's level and finer, where a cell is eight pixels or more, the creases the grid cuts across
+    if (l <= fileLevel && spacing > px * 8) err = Math.max(err, (L.crease[iz * L.cols + ix] * L.q) / (4 * spacing));
+    return Math.max(L.q / (px * EDGE_PX), err / (px * ERROR_PX));
+  };
+  const seen = (): boolean => {
+    const m = CULL_MARGIN;
+    // a node on the border keeps the face under it in the test
+    const low = box.x0 <= -W / 2 || box.z0 <= -D / 2 || box.x1 >= W / 2 || box.z1 >= D / 2 ? baseY : box.y0;
+    for (let k = 0; k < 4; k++) {
+      const pl = frustum.planes[k];
+      const nx = pl.normal.x;
+      const ny = pl.normal.y;
+      const nz = pl.normal.z;
+      // the box's corner farthest along the plane's normal
+      const px = nx >= 0 ? box.x1 + m : box.x0 - m;
+      const py = ny >= 0 ? box.y1 + m : low - m;
+      const pz = nz >= 0 ? box.z1 + m : box.z0 - m;
+      if (nx * px + ny * py + nz * pz + pl.constant < 0) return false;
+    }
+    return true;
+  };
+  const emit = (l: number, ix: number, iz: number, k: number): void => {
+    const L = levels[l];
+    if (n === capacity) {
+      capacity *= 2;
+      const a = new Float32Array(capacity * 4);
+      const b = new Float32Array(capacity * 4);
+      a.set(patchData.a);
+      b.set(patchData.b);
+      patchData.a = a;
+      patchData.b = b;
+      setInstances();
+    }
+    const o4 = n * 4;
+    patchData.a[o4] = -W / 2 + ix * L.size;
+    patchData.a[o4 + 1] = -D / 2 + iz * L.size;
+    patchData.a[o4 + 2] = L.q;
+    patchData.a[o4 + 3] = k;
+    // the skirt hangs at least twice the error the node is drawn with (its own, or its parent's while morphing)
+    const parent = l + 1 < count ? levels[l + 1].err[(iz >> 1) * levels[l + 1].cols + (ix >> 1)] : 0;
+    patchData.b[o4] = Math.max(L.err[iz * L.cols + ix], parent * k);
+    n++;
+    // the border's cells under it: its level and morph, for the cut faces' top edge
+    const c0 = Math.round((box.x0 + W / 2) / cell);
+    const c1 = Math.ceil((box.x1 + W / 2) / cell - 1e-6);
+    const r0 = Math.round((box.z0 + D / 2) / cell);
+    const r1 = Math.ceil((box.z1 + D / 2) / cell - 1e-6);
+    const put = (row: number, from: number, to: number): void => {
+      for (let c = from; c < to; c++) {
+        const at = (row * borderW + c) * 4;
+        borderData[at + 0] = l;
+        borderData[at + 1] = k;
+      }
+    };
+    if (box.z1 >= D / 2) put(0, c0, c1);
+    if (box.x1 >= W / 2) put(1, r0, r1);
+    if (box.z0 <= -D / 2) put(2, c0, c1);
+    if (box.x0 <= -W / 2) put(3, r0, r1);
+  };
+  const visit = (l: number, ix: number, iz: number, k: number): void => {
+    if (!nodeBox(l, ix, iz) || !seen()) return;
+    const b = need(l, ix, iz);
+    if (b <= 1 || l === 0) {
+      emit(l, ix, iz, k);
+      return;
+    }
+    // the children unfold from this node's grid as its need goes from 1 to MORPH_BAND
+    const kc = Math.min(1, Math.max(0, (MORPH_BAND - b) / (MORPH_BAND - 1)));
+    for (let v = 0; v < 2; v++) for (let u = 0; u < 2; u++) visit(l - 1, ix * 2 + u, iz * 2 + v, kc);
+  };
+
+  const update = (camera: PerspectiveCamera, heightPx: number): boolean => {
+    camera.updateMatrixWorld();
+    camPos.setFromMatrixPosition(camera.matrixWorld);
+    const tan = Math.tan(((camera.getEffectiveFOV() * Math.PI) / 180) / 2);
+    const key = `${heightPx},${camera.projectionMatrix.elements.join(',')},${camera.matrixWorld.elements.join(',')}`;
+    if (key === lastKey) return false;
+    lastKey = key;
+    foot1 = (2 * tan) / Math.max(1, heightPx);
+    pxAngle.value = foot1;
+    viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(viewProj);
+    n = 0;
+    const top = count - 1;
+    for (let iz = 0; iz < levels[top].rows; iz++) for (let ix = 0; ix < levels[top].cols; ix++) visit(top, ix, iz, 0);
+    geometry.instanceCount = n;
+    (geometry.getAttribute('cdlodPatch') as InstancedBufferAttribute).needsUpdate = true;
+    (geometry.getAttribute('cdlodNode') as InstancedBufferAttribute).needsUpdate = true;
+    borderTex.needsUpdate = true;
+    return true;
+  };
+
+  // ---- detail windows
+  const state = new Map<string, { d: DetailWindow; loading: AbortController | null; window: HeightWindow | null; failed: boolean }>();
+  for (const d of o.detail) state.set(d.name, { d, loading: null, window: null, failed: false });
+  const inside = (d: DetailWindow, x: number, z: number, grow: number): boolean =>
+    x >= d.rect[0] - grow && x <= d.rect[2] + grow && z >= d.rect[1] - grow && z <= d.rect[3] + grow;
+  /** The loaded windows into the GPU's slots, coarsest first (the finest is laid last and wins). */
+  const assign = (): void => {
+    const loaded = [...state.values()].filter((s) => s.window).map((s) => s.window!) as HeightWindow[];
+    loaded.sort((a, b) => b.spacing - a.spacing);
+    const kept = loaded.slice(Math.max(0, loaded.length - nSlots));
+    for (const w of hf.windows.slice()) if (!kept.includes(w)) hf.removeWindow(w.name);
+    for (const w of kept) hf.addWindow(w);
+    let finestSpacing = spacing;
+    slots.forEach((s, k) => {
+      const w = kept[k] ?? null;
+      if (s.window !== w) {
+        s.gpu?.dispose();
+        s.gpu = w ? floatTexture(w.y, w.nx, w.nz) : null;
+        if (s.gpu) s.gpu.name = `island detail ${w!.name}`;
+        s.tex.value = s.gpu ?? placeholder;
+        s.window = w;
+      }
+      if (w) {
+        s.rect.value.set(w.rect[0], w.rect[1], w.rect[2], w.rect[3]);
+        s.info.value.set(w.nx, w.nz, w.blend, 1);
+        finestSpacing = Math.min(finestSpacing, w.spacing);
+      } else {
+        s.rect.value.set(0, 0, 1, 1);
+        s.info.value.set(2, 2, 1, 0);
+      }
+    });
+    finest.value = finestSpacing;
+    lastKey = '';
+    o.changed();
+  };
+  const tick = (view: IslandView): void => {
+    if (state.size === 0) return;
+    const { x, z } = view.centre;
+    for (const s of state.values()) {
+      const want = !s.failed && inside(s.d, x, z, 0) && view.distance < s.d.near;
+      const keep = inside(s.d, x, z, s.d.near * 0.25) && view.distance < s.d.near * 1.25;
+      if (want && !s.window && !s.loading) {
+        const ctl = new AbortController();
+        s.loading = ctl;
+        loadWindow(s.d, o.datum, ctl.signal).then(
+          (w) => {
+            if (s.loading !== ctl) return;
+            s.loading = null;
+            s.window = w;
+            assign();
+          },
+          (e: unknown) => {
+            if (s.loading !== ctl) return;
+            s.loading = null;
+            s.failed = true;
+            console.warn(`island detail ${s.d.name}: not loaded (${e instanceof Error ? e.message : String(e)})`);
+          },
+        );
+      } else if (!keep && (s.window || s.loading)) {
+        s.loading?.abort();
+        s.loading = null;
+        if (s.window) {
+          s.window = null;
+          assign();
+        }
+      }
+    }
+  };
+
+  const detail =
+    nSlots === 0
+      ? null
+      : {
+          weight: (p: N): N => {
+            let keep: N = float(1);
+            for (const s of slots) keep = keep.mul(float(1).sub(slotWeight(s, p)));
+            return float(1).sub(keep);
+          },
+          normal: (p: N): N => normalAt(p, finest),
+        };
+
+  return {
+    mesh,
+    caster,
+    wear,
+    follow,
+    update,
+    tick,
+    detail,
+    info: () => ({ patches: n, levels: count, quad0, windows: hf.windows.map((w) => w.name) }),
+    dispose: () => {
+      for (const s of state.values()) s.loading?.abort();
+      for (const s of slots) s.gpu?.dispose();
+      for (const w of hf.windows.slice()) hf.removeWindow(w.name);
+      baseTex.dispose();
+      placeholder.dispose();
+      borderTex.dispose();
+    },
+  };
+}

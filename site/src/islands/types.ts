@@ -488,9 +488,15 @@ export interface GroundSpec {
   direct?: (g: GroundInputs) => TslNode;
   /** How dark the cut faces' rock is at the slab's base, as a multiplier. Default 0.5. */
   depthShade?: number;
-  /** ROUND TWO (accepted): metres of relief finer than any raster, added along the normal near the camera and faded
-   *  by the pixel's footprint (sand ripples, rock bedding, drifted snow). */
+  /** ROUND TWO (works): metres of relief finer than any raster (sand ripples, rock bedding, drifted snow), from the
+   *  ground at the point (`g.position`, `g.noise`, ...). On the patches it is laid into the geometry along the normal
+   *  near the camera, and its slope bends the shading normal; both fade by the pixel's footprint against
+   *  `reliefScale`, so far ground is untouched and nothing crawls (the manual, THE GROUND'S MATERIAL). Keep it
+   *  continuous and cheap: it runs once a vertex and once a pixel. */
   relief?: (g: GroundInputs) => TslNode;
+  /** The shortest wavelength in `relief`, metres. Default 0.1. The geometry takes the relief where a quad is a
+   *  small share of it; the normal while it spans eight pixels or more (gone by four). */
+  reliefScale?: number;
 }
 
 /** The engine's ground material, built from a GroundSpec (ground.ts). */
@@ -950,6 +956,9 @@ export interface IslandInfo {
   /** How many renderers (GPU contexts) this page has made. 1 is the mark. */
   contexts: number;
   frames: number;
+  /** How the ground is drawn: the CDLOD patches (with how many this frame, the levels, the finest quad in metres and
+   *  the detail windows loaded), the one mesh (?ground=mesh), or the island's own. */
+  ground?: { kind: 'patches' | 'mesh' | 'own'; patches?: number; levels?: number; quad0?: number; windows?: string[] };
 }
 
 export interface BenchResult {
