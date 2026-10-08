@@ -49,6 +49,9 @@ import { COLS, tileOf } from './atlas';
 import { dither, farShare, nearShare, noiseTexture, placeHash, unpackColour, windPush, yawKind, yawed, type HeathUniforms, type N } from './common';
 import { KIND, LOBE } from './field';
 
+/** The share of the canopy's distance out to which the cluster cards are drawn. */
+export const CLUSTER_FAR = 0.55;
+
 /** An icosphere: 12 vertices subdivided `detail` times, indexed. */
 export function icosphere(detail: number): { pos: Float32Array; index: Uint32Array } {
   const t = (1 + Math.sqrt(5)) / 2;
@@ -293,7 +296,9 @@ function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy
   const cr: N = attribute('crand', 'vec4');
   const dCam: N = distance(cameraPosition, iA.xyz);
   const toSimple: N = nearShare(U, dCam);
-  const toCanopy: N = canopy ? farShare(U, dCam) : float(0);
+  // clusters stop at about half the canopy's distance: beyond, a lobe is ten to twenty pixels and its core alone
+  // carries it (the cards were three of the middle view's five milliseconds); sprigs never reach the canopy
+  const toCanopy: N = cluster ? farShare(U, dCam, CLUSTER_FAR) : canopy ? farShare(U, dCam) : float(0);
   const dir: N = A.xyz;
   const shape: N = lumpy(dir, seed).mul(float(1).sub(A.w));
   const nE: N = yawed(normalize(dir.div(radii)), c, s);
@@ -309,7 +314,7 @@ function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy
     const fallback: N = normalize(cross(toEye, cross(vec3(0, 1, 0), toEye)));
     up = normalize(mix(fallback, seen, step(0.05, length(seen))));
     right = normalize(cross(up, toEye));
-    size = clamp(reach.mul(0.78), 0.26, 1.5).mul(mix(0.8, 1.2, cr.w));
+    size = clamp(reach.mul(0.9), 0.3, 1.7).mul(mix(0.8, 1.2, cr.w));
   } else {
     // near: most cards are clumps of leaves lying over the lobe's surface, a few are single twigs standing out of it
     up = normalize(nE.add(vec3(cr.y, cr.z.mul(0.5), cr.z.negate()).mul(0.7)));
@@ -330,9 +335,12 @@ function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy
     .add(up.mul(cn.y.mul(0.5).add(0.5).add(foot).mul(size)))
     .add(cross(right, up).mul(flutter))
     .add(vec3(U.windTo.x, 0, U.windTo.y).mul(push));
-  // a sprig is drawn only near; a cluster only between near and the canopy; and neither on the lobe's far side, where
-  // the core hides it (half the cards, and most of the cost)
-  const facing: N = step(float(-0.25), dot(nE, toEye));
+  // a sprig is drawn only near; a cluster only between near and the canopy; neither on the lobe's far side, where the
+  // core hides it; and a cluster only on the lobe's rim as seen, where it makes the outline (the face toward the eye
+  // is the core's leafy shading): most of the cost was cards no one could see
+  const facing: N = cluster
+    ? step(float(-0.3), dot(nE, toEye)).mul(step(dot(nE, toEye), float(0.62)))
+    : step(float(-0.25), dot(nE, toEye));
   const drawn: N = (cluster ? step(float(0.001), toSimple).mul(step(toCanopy, float(0.999))) : step(toSimple, float(0.999))).mul(facing);
   m.positionNode = mix(iA.xyz, p, drawn);
   const uv: N = atlasUv(kind, cluster ? float(1) : step(cr.w, float(0.68)), cn).toVarying(cluster ? 'vHeathClusterUv' : 'vHeathSprigUv');
@@ -375,7 +383,7 @@ export function simpleLobes(U: HeathUniforms, atlas: Texture, capacity: number, 
       // (no clifftop lobe takes the island's shadow: the canopy's caster lies just under its surface, and the engine's
       // bias, made to shade the foot of a wall, would count it as shade; their shade is their own form and the sky's)
       [base, coreMaterial(U, canopy, name + ' core', lit), name + ' core'],
-      [cardGeometry(14, -0.25, 5150, 0.2), cardMaterial(U, atlas, true, canopy, name + ' clusters', lit), name + ' clusters'],
+      [cardGeometry(12, -0.1, 5150, 0.15), cardMaterial(U, atlas, true, canopy, name + ' clusters', lit), name + ' clusters'],
     ],
     capacity,
     shadowed || !!lit,
