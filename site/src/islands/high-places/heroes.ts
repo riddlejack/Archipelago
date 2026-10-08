@@ -93,7 +93,7 @@ function lancet(s: Site, a: [number, number], q: [number, number], at: number, s
 }
 
 function evangelical(s: Site) {
-  const stone = col(0xb7c2c0), slate = col(0x3f5a60), foot = 1.2;
+  const stone = col(0xb7c2c0), slate = col(0x45504f), foot = 1.2;
   // the nave: 23 m long on a bearing of 344 degrees, 15.4 m wide at its south gable (the plan narrows north)
   const b = 343.5;
   const nave = rect(19.4, 55.6, b, 11.6, 6.9);
@@ -119,46 +119,48 @@ function evangelical(s: Site) {
     s.face([[...apse[i], foot], [...apse[i + 1], foot], [...apse[i + 1], 10.4], [...apse[i], 10.4]], STONE, stone, [ac[0] - 2, ac[1], 5]);
     s.face([[...apse[i], 10.4], [...apse[i + 1], 10.4], [ac[0] - 2.2, ac[1] - 0.6, 14.6]], ROOF, slate, [ac[0] - 2, ac[1], 5]);
   }
-  // the tower at the north-west corner: 5.4 m square, stone to 25.6 m, a gablet to each face, the spire to 46 m
+  // the tower at the north-west corner: 6.1 m square in the photograph, stone to 23.2 m, a gablet with a clock to
+  // each face, the spire to 45 m
   const tc: [number, number] = [10.0, 64.9];
-  const tw = rect(tc[0], tc[1], b, 2.75, 2.7);
+  const tw = rect(tc[0], tc[1], b, 3.05, 3.05);
   const tin: [number, number, number] = [tc[0], tc[1], 14];
-  s.prism(tw, foot, 25.6, STONE, stone);
+  const top = 23.2;
+  s.prism(tw, foot, top, STONE, stone);
   for (let i = 0; i < 4; i++) {
     const a = tw[i], q = tw[(i + 1) % 4];
     const mid: [number, number] = [(a[0] + q[0]) / 2, (a[1] + q[1]) / 2];
-    s.face([[...a, 25.6], [...q, 25.6], [...mid, 28.9]], STONE, stone, [tc[0], tc[1], 26]);
-    // the belfry's paired lights, and the clock under the gablet
+    s.face([[...a, top], [...q, top], [...mid, top + 4.1]], STONE, stone, [tc[0], tc[1], top + 1]);
+    // the belfry's three lights under the clock, which sits in the gablet
     const L = Math.hypot(q[0] - a[0], q[1] - a[1]);
-    lancet(s, a, q, L / 2 - 0.75, 16.4, 0.8, 3.6, tin);
-    lancet(s, a, q, L / 2 + 0.75, 16.4, 0.8, 3.6, tin);
+    for (const off of [-0.95, 0, 0.95]) lancet(s, a, q, L / 2 + off, 17.6, 0.62, 2.5, tin);
     const d = [(q[0] - a[0]) / L, (q[1] - a[1]) / L];
     const out = [mid[0] - tc[0], mid[1] - tc[1]];
     const ol = Math.hypot(out[0], out[1]);
     const o = [mid[0] + (out[0] / ol) * 0.08, mid[1] + (out[1] / ol) * 0.08];
     const ring = (r: number, off: number): [number, number, number][] => Array.from({ length: 20 }, (_, k) => {
       const t = (k / 20) * Math.PI * 2;
-      return [o[0] + d[0] * Math.cos(t) * r + (out[0] / ol) * off, o[1] + d[1] * Math.cos(t) * r + (out[1] / ol) * off, 22.6 + Math.sin(t) * r] as [number, number, number];
+      return [o[0] + d[0] * Math.cos(t) * r + (out[0] / ol) * off, o[1] + d[1] * Math.cos(t) * r + (out[1] / ol) * off, top + 1.15 + Math.sin(t) * r] as [number, number, number];
     });
-    s.face(ring(1.25, 0), PLAIN, col(0x26323a), tin);
-    s.face(ring(1.02, 0.03), PLAIN, col(0xd9d6c8), tin);
-    s.face(ring(0.1, 0.06), PLAIN, col(0x26323a), tin);
+    s.face(ring(1.05, 0), PLAIN, col(0x7a4a34), tin);
+    s.face(ring(0.86, 0.03), PLAIN, col(0x2f5f86), tin);
+    s.face(ring(0.09, 0.06), PLAIN, col(0xd9c27a), tin);
   }
   const oct: [number, number][] = [];
   for (let i = 0; i < 8; i++) {
     const t = THREE.MathUtils.degToRad(b + 22.5 + i * 45);
-    oct.push([tc[0] + Math.sin(t) * 2.95, tc[1] + Math.cos(t) * 2.95]);
+    oct.push([tc[0] + Math.sin(t) * 3.3, tc[1] + Math.cos(t) * 3.3]);
   }
-  s.spire(oct, 25.4, [tc[0], tc[1], 46.0], ROOF, slate);
-  // the cross
+  s.spire(oct, top, [tc[0], tc[1], 45.0], ROOF, slate);
+  // the ball and the cross
   const cr = col(0xc9b46a);
-  s.prism(rect(tc[0], tc[1], b, 0.07, 0.07), 45.6, 47.6, PLAIN, cr);
-  s.prism(rect(tc[0], tc[1], b + 90, 0.45, 0.07), 46.9, 47.05, PLAIN, cr);
+  s.prism(rect(tc[0], tc[1], b, 0.07, 0.07), 44.6, 47.2, PLAIN, cr);
+  s.prism(rect(tc[0], tc[1], b + 90, 0.5, 0.07), 46.3, 46.45, PLAIN, cr);
+  s.prism(rect(tc[0], tc[1], b, 0.2, 0.2), 45.1, 45.5, PLAIN, cr);
 }
 
 function mariaAmBerg(s: Site) {
   // on its terrace over the town: a white hall with a steep dark roof, the tower on its south side under a helm
-  const white = col(0xe7e3d8), shingle = col(0x4a4f52), foot = 21.0;
+  const white = col(0xd6d2c5), shingle = col(0x4a4f52), foot = 21.0;
   const b = 99;
   const nave = rect(-36.5, 137.4, b, 15.4, 8.4);
   const inside: [number, number, number] = [-36.5, 137.4, 34];
@@ -193,12 +195,57 @@ function mariaAmBerg(s: Site) {
   s.spire(waist, 53.2, [tc[0], tc[1], 60.4], ROOF, shingle);
 }
 
+/** The ferry "Hallstatt" at the quay under the church, still: where the survey shows an 18 m hull moored (its place
+ *  and heading are the surface model's; its decks are the photograph's). It is the stack's content, not a toy. */
+function ferry(s: Site) {
+  const white = col(0xeeeeea), glass = col(0x1c2a33), red = col(0xb23a2e), deck = col(0xcfd3d2);
+  // Of the three hulls the survey shows along the quay, the one that stands just left of the tower from the tripod,
+  // as the ferry does in the photograph; bow to the north-north-west.
+  const c: [number, number] = [25.9, 116.3];
+  const b = 333;
+  const a = [Math.sin(THREE.MathUtils.degToRad(b)), Math.cos(THREE.MathUtils.degToRad(b))];
+  const at = (along: number): [number, number] => [c[0] + a[0] * along, c[1] + a[1] * along];
+  const box = (along: number, hl: number, hw: number, y0: number, y1: number, k: THREE.Color) => {
+    const r = rect(...at(along), b, hl, hw);
+    s.prism(r, y0, y1, PLAIN, k);
+    s.face(r.map(([e, n]) => [e, n, y1] as [number, number, number]), PLAIN, k, [...at(along), y0]);
+  };
+  // the hull: a waterline stripe, white topsides drawn in to the bow
+  const hull = (y0: number, y1: number, k: THREE.Color, grow: number) => {
+    const n = [Math.cos(THREE.MathUtils.degToRad(b)), -Math.sin(THREE.MathUtils.degToRad(b))];
+    const pt = (al: number, w: number): [number, number] => [c[0] + a[0] * al + n[0] * w, c[1] + a[1] * al + n[1] * w];
+    const ring: [number, number][] = [pt(-10.2, -2.5 - grow), pt(5.5, -2.7 - grow), pt(9.2, -1.5), pt(10.6, 0), pt(9.2, 1.5), pt(5.5, 2.7 + grow), pt(-10.2, 2.5 + grow)];
+    s.prism(ring, y0, y1, PLAIN, k);
+    s.face(ring.map(([e, nn]) => [e, nn, y1] as [number, number, number]), PLAIN, deck, [c[0], c[1], y0]);
+  };
+  hull(-0.3, 0.22, red, -0.05);
+  hull(0.22, 1.35, white, 0);
+  // the saloon with its band of windows, the upper deck over it, the wheelhouse forward, a mast and the flag aft
+  box(-1.2, 7.6, 2.3, 1.35, 3.2, white);
+  box(-1.2, 7.3, 2.34, 2.0, 2.85, glass);
+  box(-1.2, 8.2, 2.6, 3.2, 3.32, white);
+  box(3.6, 1.7, 1.7, 3.32, 5.2, white);
+  box(3.6, 1.55, 1.74, 4.1, 4.9, glass);
+  box(3.6, 2.1, 1.95, 5.2, 5.32, white);
+  box(-4.6, 4.2, 2.45, 3.32, 4.35, col(0xd9dcda));
+  box(-4.6, 4.3, 2.5, 4.35, 4.42, white);
+  box(4.2, 0.05, 0.05, 5.32, 7.4, white);
+  box(-9.6, 0.04, 0.04, 1.35, 4.2, white);
+  const n = [Math.cos(THREE.MathUtils.degToRad(b)), -Math.sin(THREE.MathUtils.degToRad(b))];
+  const fl = (y0: number, y1: number, k: THREE.Color) => {
+    const p0 = at(-9.64), p1 = at(-11.0);
+    s.face([[p0[0] + n[0] * 0.01, p0[1] + n[1] * 0.01, y0], [p1[0], p1[1], y0 - 0.25], [p1[0], p1[1], y1 - 0.25], [p0[0] + n[0] * 0.01, p0[1] + n[1] * 0.01, y1]], PLAIN, k, [c[0] + n[0] * 30, c[1] + n[1] * 30, y0]);
+  };
+  fl(3.9, 4.2, red); fl(3.6, 3.9, white); fl(3.3, 3.6, red);
+}
+
 export function createHeroes(cut: Cut, env: Env): { object: THREE.Object3D } | null {
   const [cx, cz] = cut.fromMap(20, 56);
   if (Math.abs(cx) > cut.W / 2 - 40 || Math.abs(cz) > cut.D / 2 - 40) return null;
   const s = new Site(cut, new Build());
   evangelical(s);
   mariaAmBerg(s);
+  ferry(s);
   const mesh = new THREE.Mesh(s.b.geometry(), townMaterial(env));
   mesh.name = 'churches';
   return { object: mesh };

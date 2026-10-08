@@ -1,0 +1,147 @@
+// High places on the island engine (site/src/islands, manual in types.ts): the Hallstatt bowl at dawn on
+// 28 April 2025. The ground is this island's own (the laser survey's bare earth under the forest and the town);
+// the engine hangs the skirts and the plinth from the same heights file and carries the camera, the void and the
+// governor. The sun is driven here from the morning's record, 06:00 to 08:30 CEST, out and back.
+//
+// Three cuts for Jack to choose between (pipeline/island_high_places.py): `bowl` (default), `town`, `lake`.
+// Stand-ins on this island, by name: the lake's surface and its face on the cut (water-standin.ts) until the
+// engine's water and its mirror land; the lake's bed, which trees are broadleaved, and the high snow are drawn
+// (site/src/islands/SOURCES.md).
+import * as THREE from 'three/webgpu';
+import type { IslandContext, IslandDef } from '../types';
+import { BASE, loadCut, type Cut, type CutName } from './cut';
+import { createCanopy, createGround } from './ground';
+import { createHeroes } from './heroes';
+import { COVER_MIN, createEnv, SPAN_MIN, type Env } from './light';
+import { createTown } from './town';
+import { createTrees } from './trees';
+import { createLake, createWaterWall } from './water-standin';
+
+export interface HighPlacesPlaces {
+  cut: Cut;
+  env: Env;
+  ctx: IslandContext | null;
+  minute(): number;
+  /** hold the morning at a minute after 06:00 */
+  setMinute(m: number, hold?: boolean): void;
+  label(): string;
+  /** the tripod's view from a map point (metres east and north of the origin): position, target, the lens's height in degrees */
+  tripod(e?: number, n?: number): { position: [number, number, number]; target: [number, number, number]; fov: number };
+}
+
+/** Replayed minutes per real second: the morning in about a minute and a half, slower round the stack's minute. */
+const RATE = 1.9;
+
+export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchParams(location.search)) {
+  const cut = await loadCut(name);
+  const env = createEnv(cut);
+  let minute = q.has('minute') ? Number(q.get('minute')) : COVER_MIN;
+  let hold = q.has('hold');
+  let dir = 1;
+  env.setMinute(minute);
+  const v = cut.doc.places.vantage;
+  const places: HighPlacesPlaces = {
+    cut, env, ctx: null,
+    minute: () => minute,
+    setMinute(m, h = true) { minute = m; hold = h; env.setMinute(m); },
+    label: () => env.label(),
+    tripod(e, n) {
+      const [x, z] = e === undefined || n === undefined ? [v.x, v.z] : cut.fromMap(e, n);
+      // the lens is turned so the Evangelical tower stands where it does in the frame, 0.85 degrees right of centre
+      const [tx, tz] = cut.fromMap(10.0, 64.9);
+      const a = Math.atan2(tx - x, -(tz - z)) - THREE.MathUtils.degToRad(0.85);
+      const t = Math.tan(THREE.MathUtils.degToRad(v.pitch_deg));
+      return { position: [x, v.eye_m, z], target: [x + Math.sin(a) * 200, v.eye_m + t * 200, z - Math.cos(a) * 200], fov: v.fov_v_deg };
+    },
+  };
+  const size = Math.max(cut.W, cut.D);
+
+  const def: IslandDef = {
+    id: 'high-places',
+    heights: { bin: `${BASE}/${name}/heights.bin`, meta: cut.doc as any },
+    datum: 0,
+    // STAND-IN's need: three's planar reflector clips at the water with an oblique near plane, which is written for
+    // the ordinary depth range. Until the engine's own mirror lands this island asks for it (`?depth=` overrides).
+    depth: (q.get('depth') as IslandDef['depth']) ?? 'standard',
+    light: { exposure: Number(q.get('exp') ?? 0.92) },
+    camera: {
+      fov: 30,
+      azimuth: Number(q.get('az') ?? 24),
+      elevation: Number(q.get('el') ?? 33),
+      target: [0, cut.doc.max_m * 0.22, 0],
+      // the slab is tall at one end: stand nearer than the engine's default, which fits its whole box
+      distance: Number(q.get('dist') ?? size * 1.85),
+      near: size * 0.0004,
+      far: size * 9,
+      minElevation: 6,
+    },
+    slab: { baseDepth: Math.max(140, -cut.doc.min_m + size * 0.02) },
+
+    ground: async (ctx) => {
+      const group = new THREE.Group();
+      group.name = 'high places ground';
+      const ground = await createGround(cut, env);
+      ground.object.renderOrder = ctx.order.ground;
+      group.add(ground.object);
+      if (q.get('forest') !== '0') {
+        // near cuts: a tree for every surveyed crown; the whole lake: the canopy as one surface
+        const trees = name === 'lake' ? null : await createTrees(cut, env);
+        if (trees) group.add(trees.object);
+        else group.add(createCanopy(cut, env).object);
+      }
+      ctx.onDispose(() => { cut.cover.dispose(); cut.light.dispose(); });
+      return group;
+    },
+    borderHeight: (x, z) => cut.heightAt(x, z),
+
+    build: async (ctx) => {
+      places.ctx = ctx;
+      if (q.get('town') !== '0') {
+        const town = await createTown(cut, env);
+        if (town) ctx.world.add(town.object);
+        const heroes = createHeroes(cut, env);
+        if (heroes) ctx.world.add(heroes.object);
+      }
+      // STAND-INS for the engine's water
+      const lake = createLake(cut, env, ctx.world, q.get('mirror') !== '0');
+      lake.renderOrder = ctx.order.water;
+      const wall = createWaterWall(cut, env);
+      wall.renderOrder = ctx.order.water + 1;
+      ctx.world.add(lake, wall);
+
+      const gaze = new THREE.Vector3();
+      let low = false;
+      const give = () => {
+        // the mirror only when the camera looks along the water (within about 15 degrees of level, and near it)
+        ctx.camera.getWorldDirection(gaze);
+        const down = Math.asin(Math.min(1, Math.max(-1, -gaze.y))) * (180 / Math.PI);
+        low = low ? down < 18 : down < 15;
+        (lake.userData as { setMirror?: (l: boolean) => void }).setMirror?.(low && ctx.camera.position.y < 260);
+        // the engine's own light (its skirts take it): the island's sun, kept above the slab; it reaches the lake's
+        // level only late in the morning, so until then it lights nothing of the engine's
+        ctx.sunDirection.set(env.sunDir.x, Math.max(0.06, env.sunDir.y), env.sunDir.z).normalize();
+        const up = THREE.MathUtils.smoothstep(minute, 96, 128);
+        ctx.sun.color.setRGB(1.0, 0.86, 0.68);
+        ctx.sun.intensity = 1.0 * up;
+        const sky = env.uSky.value as THREE.Color;
+        ctx.fill.color.setRGB(sky.r, sky.g, sky.b);
+        ctx.fill.groundColor.setRGB(sky.r * 0.35, sky.g * 0.36, sky.b * 0.34);
+        ctx.fill.intensity = 1.5;
+      };
+      give();
+      ctx.onFrame((dt, t) => {
+        env.uTime.value = t;
+        if (!hold) {
+          // out to 08:30 and back to 06:00: the light's edge comes down the wall and climbs it again; no jump
+          const near = 1 - 0.55 * Math.exp(-(((minute - COVER_MIN) / 9) ** 2));
+          minute += dir * dt * RATE * near;
+          if (minute >= SPAN_MIN) { minute = SPAN_MIN; dir = -1; }
+          if (minute <= 0) { minute = 0; dir = 1; }
+          env.setMinute(minute);
+        }
+        give();
+      });
+    },
+  };
+  return { def, places };
+}

@@ -30,7 +30,7 @@
   "bin_sha256": "a31deea57e9bf56d5e7e400e903707d5c459f108d7dd34eec90fa04411726dc1",
   "layers": {
     "canopy.png": "8-bit, same grid: height of trees over the ground in steps of 0.25 m (surface model minus terrain model; roofs, water and anything under 1.5 m removed)",
-    "cover.png": "RGB, same grid: R bare rock (steep ground with no canopy), G how broadleaved the forest is (drawn), B 255 on a road or path (OSM ways by class), about 150 within 7 m of a building (yard)",
+    "cover.png": "RGB, same grid: R bare rock (steep ground with no canopy), G how broadleaved the forest is (drawn), B 255 on a road or path (OSM ways by class), up to 150 within 4 m of a building (yard; less on a slope, where it is garden)",
     "depth.png": "8-bit, same grid: 0 on land, else 1 + 253 * depth / 125 m",
     "light.png": "8-bit, same grid: when the sun first reaches the surface, value * 150 / 254 minutes after 06:00 CEST on 28 April 2025; 255: not within the span"
   },
@@ -199,9 +199,19 @@
   },
   "places": {
     "vantage": {
+      "x": -1578.0,
+      "z": -554.0,
+      "heading_deg": 192.0,
+      "pitch_deg": 2.3,
+      "fov_v_deg": 26.8,
+      "eye_m": 1.0,
+      "aspect": 1.5899705014749264,
+      "basis": "from the stack photograph (the tower's share of the frame, the ferry under it, open water in front): 8 m from the phone's GPS, good to about 10 m; Jack to confirm"
+    },
+    "vantage_gps": {
       "x": -1578.75,
       "z": -546.57,
-      "basis": "the tripod photograph's GPS; Jack to confirm"
+      "basis": "the tripod photograph's GPS (the phone, 22 minutes before the stack)"
     },
     "church": {
       "x": -1753.9,

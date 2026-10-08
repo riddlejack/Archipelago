@@ -224,7 +224,14 @@ CUTS = {
     "lake": {"centre": (600.0, 1800.0), "size": (9600.0, 7200.0), "up": 270.0, "cell": 5.0, "master": "bowl",
              "says": "the whole lake from Obertraun to Steeg between the Plassen and the Sarstein"},
 }
-VANTAGE_LL = (47.56419, 13.65001)  # the stack's place: the tripod photograph's GPS (content.json); Jack to confirm
+VANTAGE_LL = (47.56419, 13.65001)  # the tripod photograph's GPS (content.json): the phone's place, not the tripod's
+# Where the tripod stood, as far as the stack photograph itself gives it (good to about 10 m). Five spots were
+# rendered beside the photograph: at this one the Evangelical tower fills the same share of the frame (so it is
+# about 161 m off), the ferry lies under the gable and the tower as it does in the photograph, and the whole
+# foreground is water. It is 8 m from the phone's GPS. Heading from where the tower sits in the frame, pitch from
+# the far waterline, the field from the 30 mm lens and the crop. Jack to confirm on the choices page.
+VANTAGE_XY = (46.0, 222.0)
+VANTAGE_VIEW = {"heading_deg": 192.0, "pitch_deg": 2.3, "fov_v_deg": 26.8, "eye_m": 1.0, "aspect": 5390 / 3390}
 CHURCH_XY = (28.8, 46.1)  # the Evangelical church's tower
 LAKE_SEED_XY = (600.0, 0.0)  # open water off the town
 LAKE_TOL_M = 1.2  # about the level: the survey's water tilts
@@ -359,6 +366,8 @@ def _master(name, osm, log):
             cv2.polylines(paved, pts, False, 255, max(1, int(round(wm / cell))), lineType=cv2.LINE_AA, shift=sub)
         elif tags.get("railway") in ("rail", "funicular", "narrow_gauge") and tags.get("tunnel") != "yes":
             cv2.polylines(paved, pts, False, 200, max(1, int(round(3.5 / cell))), lineType=cv2.LINE_AA, shift=sub)
+    gy, gx = np.gradient(cv2.GaussianBlur(dtm, (0, 0), max(0.8, 2.0 / cell)), cell)
+    slope_deg = np.degrees(np.arctan(np.hypot(gx, gy)))
     grow = max(1, int(round(2.5 / cell)))
     near_built = cv2.dilate(built, np.ones((2 * grow + 1, 2 * grow + 1), np.uint8)) > 40
     # a spire's flank is not a tree: nothing grows within 7 m of a church or a tower
@@ -369,8 +378,6 @@ def _master(name, osm, log):
             cv2.fillPoly(tall, np.round(px * (1 << sub)).astype(np.int32)[None], 255, shift=sub)
     tg = max(1, int(round(7.0 / cell)))
     near_built |= cv2.dilate(tall, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * tg + 1, 2 * tg + 1))) > 0
-    gy, gx = np.gradient(cv2.GaussianBlur(dtm, (0, 0), max(0.8, 2.0 / cell)), cell)
-    slope_deg = np.degrees(np.arctan(np.hypot(gx, gy)))
     can = dsm - dtm
     can = cv2.medianBlur(can.astype(np.float32), 3)  # wires and birds
     # on a cliff a metre of misregistration reads as a tree: let the steepest ground take only tall, certain canopy
@@ -384,9 +391,11 @@ def _master(name, osm, log):
     elev = dtm - plane
     leaf = np.clip(0.72 + 1.5 * (_fbm(dtm.shape, cell, 220.0, 7) - 0.5) - np.clip((elev - 250) / 700, 0, 1) * 0.6, 0, 1)
     # round the houses the ground is yard, gravel and paving, not meadow
-    yk = 2 * int(round(7.0 / cell)) + 1
-    yard = cv2.GaussianBlur(cv2.dilate(built, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (yk, yk))), (0, 0), max(1.0, 2.5 / cell))
-    town = np.maximum(paved.astype(np.float32), yard.astype(np.float32) * (150.0 / 255.0))
+    yk = 2 * int(round(4.0 / cell)) + 1
+    yard = cv2.GaussianBlur(cv2.dilate(built, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (yk, yk))), (0, 0), max(1.0, 2.0 / cell))
+    # on the delta the houses stand wall to wall on paving; up the slope each has its garden
+    flat = np.clip(1.25 - slope_deg / 16.0, 0.35, 1.0)
+    town = np.maximum(paved.astype(np.float32), yard.astype(np.float32) * flat * (150.0 / 255.0))
     cover = np.stack([rock * 255, leaf * 255, town,
                       np.clip(depth / BED["deep_m"], 0, 1) * 254 + water], -1)
     log(f"{name}: lake {water.mean() * dtm.size * cell * cell / 1e6:.2f} km2 in window, level {k[0]:.3f} m at the church, "
@@ -592,7 +601,8 @@ def bake(only=None, log=print):
         Image.fromarray(np.ascontiguousarray(c8[..., :3]), "RGB").save(out / "cover.png", optimize=True)
         Image.fromarray(np.ascontiguousarray(c8[..., 3])).save(out / "depth.png", optimize=True)
         Image.fromarray(np.clip(np.round(first), 0, 255).astype(np.uint8)).save(out / "light.png", optimize=True)
-        vx, vz = world_of(name, *ll_to_xy(*VANTAGE_LL))
+        vx, vz = world_of(name, *VANTAGE_XY)
+        gx, gz = world_of(name, *ll_to_xy(*VANTAGE_LL))
         cx, cz = world_of(name, *CHURCH_XY)
         clat = ORIGIN[0] + c["centre"][1] / 111194.9
         clon = ORIGIN[1] + c["centre"][0] / (111319.5 * math.cos(math.radians(clat)))
@@ -607,7 +617,7 @@ def bake(only=None, log=print):
             "bin_sha256": hashlib.sha256(q.tobytes()).hexdigest(),
             "layers": {
                 "canopy.png": f"8-bit, same grid: height of trees over the ground in steps of {CANOPY_STEP_M} m (surface model minus terrain model; roofs, water and anything under {CANOPY_MIN_M} m removed)",
-                "cover.png": "RGB, same grid: R bare rock (steep ground with no canopy), G how broadleaved the forest is (drawn), B 255 on a road or path (OSM ways by class), about 150 within 7 m of a building (yard)",
+                "cover.png": "RGB, same grid: R bare rock (steep ground with no canopy), G how broadleaved the forest is (drawn), B 255 on a road or path (OSM ways by class), up to 150 within 4 m of a building (yard; less on a slope, where it is garden)",
                 "depth.png": "8-bit, same grid: 0 on land, else 1 + 253 * depth / 125 m",
                 "light.png": f"8-bit, same grid: when the sun first reaches the surface, value * {DAWN['minutes']} / 254 minutes after {DAWN['from']} CEST on 28 April 2025; 255: not within the span",
             },
@@ -615,7 +625,9 @@ def bake(only=None, log=print):
                     "alt_deg": [round(a, 3) for _, a, _ in light["table"]],
                     "az_deg": [round(z, 3) for _, _, z in light["table"]],
                     "engine": "NOAA solar position with refraction (pipeline/high_places_dawn.py)"},
-            "places": {"vantage": {"x": round(vx, 2), "z": round(vz, 2), "basis": "the tripod photograph's GPS; Jack to confirm"},
+            "places": {"vantage": {"x": round(vx, 2), "z": round(vz, 2), **VANTAGE_VIEW,
+                                   "basis": "from the stack photograph (the tower's share of the frame, the ferry under it, open water in front): 8 m from the phone's GPS, good to about 10 m; Jack to confirm"},
+                       "vantage_gps": {"x": round(gx, 2), "z": round(gz, 2), "basis": "the tripod photograph's GPS (the phone, 22 minutes before the stack)"},
                        "church": {"x": round(cx, 2), "z": round(cz, 2)}},
             "sources": [
                 {**{k: BEV[k] for k in ("dataset", "licence", "licence_url", "notice", "catalogue", "surface")},

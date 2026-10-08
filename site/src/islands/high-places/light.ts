@@ -17,7 +17,39 @@ export const HIS = {
   timber: 0x2d4a63, timberWarm: 0x6b4a36, meadow: 0x5fa01a, water: 0x0c700e,
 };
 
+/** Four fields of smooth noise in one small tiling texture (32 cells across): a lookup in place of arithmetic.
+ *  The island's materials ask for dozens of octaves a pixel; computed, they cost a 4000 px frame its rate. */
+function noiseTexture() {
+  const cells = 32, up = 8, size = cells * up;
+  const px = new Uint8Array(size * size * 4);
+  let seed = 20250428;
+  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  for (let ch = 0; ch < 4; ch++) {
+    const lat = new Float32Array(cells * cells);
+    for (let i = 0; i < lat.length; i++) lat[i] = rnd();
+    for (let y = 0; y < size; y++) {
+      const fy = y / up, y0 = Math.floor(fy), ty = fy - y0, sy = ty * ty * (3 - 2 * ty);
+      for (let x = 0; x < size; x++) {
+        const fx = x / up, x0 = Math.floor(fx), tx = fx - x0, sx = tx * tx * (3 - 2 * tx);
+        const a = lat[(y0 % cells) * cells + (x0 % cells)], b = lat[(y0 % cells) * cells + ((x0 + 1) % cells)];
+        const c = lat[((y0 + 1) % cells) * cells + (x0 % cells)], e = lat[((y0 + 1) % cells) * cells + ((x0 + 1) % cells)];
+        px[(y * size + x) * 4 + ch] = Math.round(((a + (b - a) * sx) * (1 - sy) + (c + (e - c) * sx) * sy) * 255);
+      }
+    }
+  }
+  const t = new THREE.DataTexture(px, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.colorSpace = THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
+
 export interface Env {
+  /** four smooth noises, 0..1, at a point in noise cells (one cell is one unit) */
+  n: (uvNode: any) => any;
   uMinute: ReturnType<typeof uniform>;
   uSun: ReturnType<typeof uniform>;
   uSunColor: ReturnType<typeof uniform>;
@@ -44,6 +76,8 @@ export function createEnv(cut: Cut): Env {
   const uBounce = uniform(new THREE.Color(0.1, 0.1, 0.08));
   const uTime = uniform(0);
   const size = vec2(cut.W, cut.D);
+  const nTex = noiseTexture();
+  const n = (uvNode: any) => texture(nTex, uvNode.div(32));
   const slabUv = (xz: any) => xz.div(size).add(0.5);
   const sunlit = (xz: any) => {
     const v = texture(cut.light, slabUv(xz)).r.mul(255);
@@ -85,7 +119,7 @@ export function createEnv(cut: Cut): Env {
     const t = 6 * 60 + Math.round(minute);
     return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   };
-  return { uMinute, uSun, uSunColor, uSky, uBounce, uTime, slabUv, sunlit, shade, setMinute, sunDir, label };
+  return { n, uMinute, uSun, uSunColor, uSky, uBounce, uTime, slabUv, sunlit, shade, setMinute, sunDir, label };
 }
 
 export const srgb = (hex: number) => {

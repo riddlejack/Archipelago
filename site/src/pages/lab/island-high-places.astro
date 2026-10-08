@@ -1,0 +1,64 @@
+---
+// Lab: the High places island (the Hallstatt bowl at dawn) on the shared island engine (site/src/islands, manual
+// in types.ts). A bare page: the void and the slab. The body never scrolls.
+//
+// Address switches (all optional):
+//   ?cut=bowl | town | lake   the three extents (default bowl: the town, its basin and the wall the photograph looks at)
+//   ?view=vantage             the camera where the tripod stood for the stack photograph, with its lens
+//   ?view=church | front | roofs | wall   fixed looks at the town and the wall, for checking at 1:1
+//   ?tripod=<east>,<north>    a candidate tripod spot, metres east and north of the island's origin
+//   ?minute=<0..150>          minutes after 06:00 CEST on 28 April 2025 (63 is 07:03, the stack)    ?hold   stop the clock
+//   ?mirror=0 ?town=0 ?forest=0   pieces off, for looking    ?exp=   exposure
+//   and the engine's own: ?webgl ?tier= ?az= ?el=
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <title>Island: High places (lab)</title>
+    <style is:global>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: #0b0d10;
+      }
+      #island {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        touch-action: none;
+        cursor: grab;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #island:active {
+        cursor: grabbing;
+      }
+      #minute {
+        position: fixed;
+        left: 32px;
+        bottom: 28px;
+        margin: 0;
+        z-index: 2;
+        color: #c9cdc8;
+        font: 15px/1.4 ui-sans-serif, system-ui, sans-serif;
+        letter-spacing: 0.01em;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="island"></div>
+    <p id="minute" data-island-minute></p>
+    <script>
+      import '../../islands/high-places/lab-page';
+    </script>
+  </body>
+</html>

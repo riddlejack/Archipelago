@@ -4,8 +4,9 @@
 // is deleted: the camera, the skirts and plinth, the water and its mirror are the engine's, not this island's.
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { attribute, cameraPosition, float, mix, mx_noise_float, positionWorld, pow, reflector, smoothstep, texture, vec3 } from 'three/tsl';
+import { attribute, float, mix, mx_noise_float, positionWorld, smoothstep, vec3 } from 'three/tsl';
 import type { Cut } from './cut';
+import { createLake } from './water-standin';
 import { srgb, type Env } from './light';
 
 export interface View {
@@ -96,34 +97,6 @@ function skirts(cut: Cut, env: Env, base: number) {
   return group;
 }
 
-function lake(cut: Cut, env: Env, scene: THREE.Scene, mirrorOn: boolean) {
-  const geo = new THREE.PlaneGeometry(cut.W, cut.D).rotateX(-Math.PI / 2);
-  const p = positionWorld;
-  const cov = texture(cut.cover, env.slabUv(p.xz));
-  const depth = cov.a; // 0 land, to 1 at 125 m
-  const view = cameraPosition.sub(p).normalize();
-  const fres = float(0.02).add(float(0.98).mul(pow(float(1).sub(view.y.abs()), 5)));
-  // still water is dark from the side and clear from above: what shows through it is the bed, dimly
-  const body = mix(srgb(0x2f6f66), srgb(0x041a22), smoothstep(0.0, 0.16, depth)).mul(env.uSky.mul(0.62).add(env.uBounce));
-  const mat = new THREE.MeshBasicNodeMaterial({ transparent: true });
-  let colour: any = body;
-  if (mirrorOn) {
-    const mirror = reflector({ resolutionScale: 0.75 });
-    mirror.target.rotateX(-Math.PI / 2);
-    scene.add(mirror.target);
-    colour = mix(body, mirror.rgb, fres);
-  } else {
-    colour = mix(body, env.uSky, fres);
-  }
-  mat.colorNode = colour;
-  const edge = smoothstep(0.002, 0.012, depth);
-  mat.opacityNode = edge.mul(mix(mix(float(0.62), float(0.96), smoothstep(0.0, 0.07, depth)), float(1), fres));
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.renderOrder = 100;
-  mesh.name = 'lake (stand-in)';
-  return mesh;
-}
-
 export async function createStage(canvas: HTMLCanvasElement, cut: Cut, env: Env, o: { mirror?: boolean; scale?: number } = {}): Promise<Stage> {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: false });
   await renderer.init();
@@ -136,7 +109,9 @@ export async function createStage(canvas: HTMLCanvasElement, cut: Cut, env: Env,
   const camera = new THREE.PerspectiveCamera(30, 1, size * 0.0004, size * 9);
   const base = cut.doc.min_m - size * 0.03;
   scene.add(skirts(cut, env, base));
-  scene.add(lake(cut, env, scene, o.mirror !== false));
+  const lake = createLake(cut, env, scene, o.mirror !== false);
+  (lake.userData as { setMirror?: (l: boolean) => void }).setMirror?.(true);
+  scene.add(lake);
 
   const aim: [number, number, number] = [0, top * 0.22, 0];
   const R = size * 1.85;
@@ -166,15 +141,18 @@ export async function createStage(canvas: HTMLCanvasElement, cut: Cut, env: Env,
   addEventListener('resize', fit);
   fit();
 
+  // A named view is held as given: the orbit's limits (a least distance, a lowest angle) would move a camera
+  // standing at the water's edge, so the orbit rests until a hand takes it.
   let held = false;
   const cam = (v: View) => {
     camera.position.set(...v.from);
     controls.target.set(...v.to);
     camera.fov = v.fov ?? 30;
     camera.updateProjectionMatrix();
-    controls.update();
+    camera.lookAt(...v.to);
     held = true;
   };
+  canvas.addEventListener('pointerdown', () => { held = false; });
   cam(views.home);
   held = false;
 
@@ -187,8 +165,8 @@ export async function createStage(canvas: HTMLCanvasElement, cut: Cut, env: Env,
       const a = (dt * Math.PI * 2) / 240;
       const p = camera.position.clone().sub(controls.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
       camera.position.copy(controls.target).add(p);
+      controls.update();
     }
-    controls.update();
   };
   return {
     renderer, scene, camera, controls, views,

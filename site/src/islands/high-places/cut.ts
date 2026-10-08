@@ -19,7 +19,11 @@ export interface CutDoc {
   up_bearing_deg: number;
   centre_map_m: [number, number];
   sun: { from: string; step_min: number; alt_deg: number[]; az_deg: number[] };
-  places: { vantage: { x: number; z: number }; church: { x: number; z: number } };
+  places: {
+    vantage: { x: number; z: number; heading_deg: number; pitch_deg: number; fov_v_deg: number; eye_m: number; aspect: number };
+    vantage_gps: { x: number; z: number };
+    church: { x: number; z: number };
+  };
 }
 
 export interface Cut {
