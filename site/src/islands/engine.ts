@@ -9,13 +9,8 @@ import { makeLight } from './light';
 import { VOID_CENTRE, VOID_CORNER, acquireRenderer, beforeToneMapping, contextsMade, makeFrame, setTone, type Antialias } from './renderer';
 import { ORDER, PLINTH_FLOOR_SRGB, SHADOW_LAYER, buildSlab, clayMaterial, groundGeometry } from './slab';
 import { bearingToWorld, sunPosition } from './sun';
-<<<<<<< HEAD
-import type { BenchResult, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandSky, IslandView, MountOptions, PickEvent } from './types';
-import { float, uniform, vec4 } from 'three/tsl';
-=======
-import type { BenchResult, DetailWindow, GroundSpec, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandView, MountOptions, PickEvent } from './types';
+import type { BenchResult, DetailWindow, GroundSpec, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandSky, IslandView, MountOptions, PickEvent } from './types';
 import { float, sin, smoothstep, uniform, vec4 } from 'three/tsl';
->>>>>>> core-r2-lod
 import { mountWater, type Water, type WaterChecks } from './water';
 import { makeSky, type Horizon, type SkyMapMeta, type WorldSky } from './sky';
 
@@ -432,12 +427,9 @@ async function build(
   // ---- the ground, the cut faces, the plinth
   // the sky first: the environment must be in place before the first material is compiled
   light.update(governor.spec.shadow);
-<<<<<<< HEAD
   if (sky && !night) sky.environment(scene, renderer);
   else light.environment(scene, renderer);
   if (sky) scene.fogNode = sky.fog;
-=======
-  light.environment(scene, renderer);
   // The ground: the island's own (`ground`), or the engine's heightfield drawn as CDLOD patches (cdlod.ts) where the
   // island asks for finer ground (detail windows, relief, or ?ground=patches), or the one mesh (slab.ts,
   // groundGeometry; ?ground=mesh forces it).
@@ -476,7 +468,6 @@ async function build(
     const mine = patches;
     disposeHooks.push(() => mine.dispose());
   }
->>>>>>> core-r2-lod
   let surface: Ground | null = null;
   if (spec) {
     surface = await makeGround(ctx, spec, patches);
