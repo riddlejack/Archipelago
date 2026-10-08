@@ -39,6 +39,10 @@
 // (?view=gate) stands at the eye with the wall across its whole window and is the skyline's check: there the face
 // is painted directly on a finer lattice. The sage's selection (sage/index.ts update: which plants, how many
 // blades each) is NOT run every frame: see `driveSage`.
+//
+// ?world=ring (a PROBE, world.ts): the backdrop off, and the real ground round the slab at true scale and true
+// place in its frame, the range 18 to 22 km off; &floor=haze|valley|sunk; a lens rule that holds the range in the
+// window from the orbit. The head of world.ts has its switches.
 import {
   BackSide,
   BufferAttribute,
@@ -76,6 +80,7 @@ import { createSage, type Sage, type Trail } from './sage';
 import { BLEND, Terrain, loadSheets } from './sheets';
 import { makeHour, type Hour } from './sky';
 import { GATE_FALLBACK, axes, downVantage, poseFor, poseVantage, readPoses, type Pose, type Vantage } from './views';
+import { makeLens, makeRing, readWorld, type WorldRing } from './world';
 
 // TSL's published types are narrower than its nodes: the graph is checked by running it on both backends.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -445,6 +450,11 @@ export async function buildBackdrop(terrain: Terrain, rect: Rect, eye: [number, 
     return eb + o.base + o.curve * tp * tp + o.depth;
   };
   return { face, shell, footEast, crest, crestEast: crestEastSum / cols, top, skylineDeg: (Math.atan(skyTan) * 180) / Math.PI, triangles: ix.length / 3 + si.length / 3, ms: performance.now() - t0 };
+}
+
+/** No backdrop (?world=): nothing at the far edge, no shadow from it, the sage to the slab's edge. */
+function noBackdrop(rect: Rect): Backdrop {
+  return { face: new BufferGeometry(), shell: new BufferGeometry(), footEast: () => -Infinity, crest: new Float32Array(CREST).fill(-100), crestEast: rect.west - 1, top: 0, skylineDeg: 0, triangles: 0, ms: 0 };
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -936,6 +946,9 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
   const AIR0 = rays ? AIR_RAYS : AIR;
   const air: AirParams = { ...AIR0, H: num('H', AIR0.H), mie: AIR0.mie * num('haze', 1), gain: AIR0.gain * num('gain', 1) };
   const baseDepth = num('thick', Math.max(4, 9 * size));
+  // ?world= (world.ts): the real ground round the slab in place of the backdrop
+  const worldSpec = readWorld(q);
+  let ring: WorldRing | null = null;
 
   let terrain: Terrain | null = null;
   let tex: GroundTextures | null = null;
@@ -971,6 +984,8 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
       near: 0.3,
       // (a little north-east of the slab's middle: from the south-east the near corner stands larger than the far one, and the whole slab then sits in the window)
       target: [num('tn', VIEW.target[0] * size), num('tu', VIEW.target[1]), num('te', VIEW.target[2] * size)],
+      // (?world=: the range stands 18 to 22 km off and the world reaches 31 km)
+      ...(worldSpec ? { far: worldSpec.farPlane } : {}),
     },
     // (the gate's posts and the wall stand up to 12 m over the ground: the shadow map takes them in)
     slab: {
@@ -998,10 +1013,15 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
       const sun: [number, number, number] = [sd.z, sd.x, sd.y];
       const derived = T.derive(sun);
       lap('slopes, shadow, openness ms');
-      const textures = (tex = makeTextures(sheets, derived));
+      // ?world=: the world's ground is made first (its cloud field with it), and the slab shares its textures
+      if (worldSpec && rays) clouds = makeClouds({ ...CLOUDS, beam: q.get('beam') === 'sun' ? beamOfSun() : CLOUDS.beam });
+      const R = (ring = worldSpec ? makeRing({ terrain: T, derived, flat: cut, spec: worldSpec, air, clouds, debug }) : null);
+      const textures = (tex = R ? R.textures : makeTextures(sheets, derived));
       ctx.onDispose(() => {
-        for (const t of textures.all) t.dispose();
+        if (R) R.dispose();
+        else for (const t of textures.all) t.dispose();
       });
+      if (R) lap('world ms');
       // two sets of the ground's uniforms: the backdrop's (its camera in real space is the eye, always) and the slab's (the orbit's own camera)
       Ub = makeUniforms(cut);
       Us = makeUniforms(cut);
@@ -1009,7 +1029,7 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
       Ub.nearOn.value = 0;
       const theAir = makeAir(Ub, air);
       if (rays) {
-        const field = (clouds = makeClouds({ ...CLOUDS, beam: q.get('beam') === 'sun' ? beamOfSun() : CLOUDS.beam }));
+        const field = (clouds = clouds ?? makeClouds({ ...CLOUDS, beam: q.get('beam') === 'sun' ? beamOfSun() : CLOUDS.beam }));
         hour = makeHour(field, Ub, theAir);
         theAir.deck = hour.deck;
         theAir.fill = hour.fill;
@@ -1021,7 +1041,7 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
       light = { U: Us, sunShare: hour ? hour.veilSun : float(1), fill: theAir.fill, overcast: hour ? hour.overcast.mul(sunLum) : vec3(0, 0, 0) };
       lap('textures ms');
 
-      const B = (backdrop = await buildBackdrop(T, rect, eye, spec));
+      const B = (backdrop = worldSpec ? noBackdrop(rect) : await buildBackdrop(T, rect, eye, spec));
       lap('backdrop ms');
       const crestData = new Uint16Array(CREST);
       for (let k = 0; k < CREST; k++) crestData[k] = DataUtils.toHalfFloat(Math.max(-100, B.crest[k]));
@@ -1070,41 +1090,45 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
       gg.setIndex(new BufferAttribute(gi, 1));
       const slab = new Mesh(gg, slabMaterial(textures, light, { e0: cut.e0, n0: cut.n0, rect, sun, casters: logs.casters, crest, crestEast: B.crestEast, stand: num('dens', 1), far: q.has('earth') ? q.get('earth') === 'far' : !posed && view !== 'down' }));
       slab.name = 'wyoming flat ground';
-      // ---- the backdrop's face, painted by the ground's own fragment stage at each vertex's real place
-      const faceM = new MeshBasicNodeMaterial();
-      faceM.name = 'wyoming flat backdrop';
-      const realP = attribute('real', 'vec3').toVarying('wyReal');
-      let paint: N = surfaceColour(textures, Ub, theAir, debug, realP);
-      const latP = attribute('lat', 'vec2').toVarying('wyLat');
-      if (q.get('brush') !== '0' && !debug) {
-        // THE BRUSH AT THE WALL'S FOOT, PAINTED. The wall's lowest metre and a half is the valley floor beyond the
-        // slab seen edge on: the sheets' paint there is one flat tone, where the eye sees the flat's own brush
-        // standing row behind row. So the ground within half a kilometre of the eye is broken into crowns and the
-        // dark between them, laid in the wall's own plane (a crown well under a metre across and a third of one high
-        // on the wall): a backdrop painter's brush, DRAWN, where the slab's sage meets the wall.
-        const near = float(1).sub(smoothstep(110, 520, length(realP.xy.sub(vec2(eye[0], eye[1])))));
-        const at = vec2(latP.x.mul(cut.width / 7.5), latP.y.mul(Math.max(3, B.top) / 2.6));
-        const crowns = smoothstep(0.43, 0.57, texture(textures.noise, at).r.mul(0.55).add(texture(textures.noise, at.mul(2.3).add(vec2(0.37, 0.61))).g.mul(0.45)));
-        paint = paint.mul(mix(vec3(1, 1, 1), mix(vec3(0.5, 0.51, 0.49), vec3(1.1, 1.12, 0.98), crowns), near));
+      const parts: Mesh[] = [slab];
+      // (?world=: no backdrop, the world's ground stands round the slab instead: world.ts)
+      if (!worldSpec) {
+        // ---- the backdrop's face, painted by the ground's own fragment stage at each vertex's real place
+        const faceM = new MeshBasicNodeMaterial();
+        faceM.name = 'wyoming flat backdrop';
+        const realP = attribute('real', 'vec3').toVarying('wyReal');
+        let paint: N = surfaceColour(textures, Ub, theAir, debug, realP);
+        const latP = attribute('lat', 'vec2').toVarying('wyLat');
+        if (q.get('brush') !== '0' && !debug) {
+          // THE BRUSH AT THE WALL'S FOOT, PAINTED. The wall's lowest metre and a half is the valley floor beyond the
+          // slab seen edge on: the sheets' paint there is one flat tone, where the eye sees the flat's own brush
+          // standing row behind row. So the ground within half a kilometre of the eye is broken into crowns and the
+          // dark between them, laid in the wall's own plane (a crown well under a metre across and a third of one high
+          // on the wall): a backdrop painter's brush, DRAWN, where the slab's sage meets the wall.
+          const near = float(1).sub(smoothstep(110, 520, length(realP.xy.sub(vec2(eye[0], eye[1])))));
+          const at = vec2(latP.x.mul(cut.width / 7.5), latP.y.mul(Math.max(3, B.top) / 2.6));
+          const crowns = smoothstep(0.43, 0.57, texture(textures.noise, at).r.mul(0.55).add(texture(textures.noise, at.mul(2.3).add(vec2(0.37, 0.61))).g.mul(0.45)));
+          paint = paint.mul(mix(vec3(1, 1, 1), mix(vec3(0.5, 0.51, 0.49), vec3(1.1, 1.12, 0.98), crowns), near));
+        }
+        // (the head of this file, FRAME TIME: baked in the orbit, direct behind a posed camera; ?bake=0|1 says otherwise)
+        if (q.has('bake') ? q.get('bake') !== '0' : !posed) {
+          const made = (bake = new Bake(B.face, paint, num('bakeW', 4096), num('bakeH', 512)));
+          ctx.onDispose(() => made.dispose());
+          // (a picture drawn into a target is read back top row first, on both backends: seen, WebGPU and WebGL2)
+          faceM.colorNode = texture(made.target.texture, vec2(latP.x, float(1).sub(latP.y))).rgb;
+        } else faceM.colorNode = paint;
+        const face = new Mesh(B.face, faceM);
+        face.name = 'wyoming flat backdrop';
+        const shell = new Mesh(B.shell, boardMaterial(light));
+        shell.name = 'wyoming flat backdrop board';
+        parts.push(face, shell);
+        if (q.get('back') === '0') face.visible = shell.visible = false;
       }
-      // (the head of this file, FRAME TIME: baked in the orbit, direct behind a posed camera; ?bake=0|1 says otherwise)
-      if (q.has('bake') ? q.get('bake') !== '0' : !posed) {
-        const made = (bake = new Bake(B.face, paint, num('bakeW', 4096), num('bakeH', 512)));
-        ctx.onDispose(() => made.dispose());
-        // (a picture drawn into a target is read back top row first, on both backends: seen, WebGPU and WebGL2)
-        faceM.colorNode = texture(made.target.texture, vec2(latP.x, float(1).sub(latP.y))).rgb;
-      } else faceM.colorNode = paint;
-      const face = new Mesh(B.face, faceM);
-      face.name = 'wyoming flat backdrop';
-      const shell = new Mesh(B.shell, boardMaterial(light));
-      shell.name = 'wyoming flat backdrop board';
-      const parts = [slab, face, shell];
       if (logs.casters.length) {
         const gateMesh = new Mesh(logs.geometry(), logMaterial(textures, light));
         gateMesh.name = 'wyoming flat gate';
         parts.push(gateMesh);
       }
-      if (q.get('back') === '0') face.visible = shell.visible = false;
       for (const mesh of parts) {
         mesh.frustumCulled = false;
         mesh.castShadow = false;
@@ -1127,6 +1151,24 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
       const us = Us;
       const camera = ctx.camera;
       const groundAt = (e: number, n: number): number => T.heightAt(e, n);
+
+      // ---- ?world= (world.ts): the world's ground round the slab, and the lens rule as the first frame hook (it
+      // runs after the rig has placed the camera and before anything below reads its projection)
+      const wr = ring;
+      let lens: ReturnType<typeof makeLens> | null = null;
+      if (wr) {
+        ctx.world.add(wr.object);
+        for (const m of wr.ground.object.children) m.renderOrder = ctx.order.ground;
+        if (worldSpec?.lens) {
+          const t0 = new Vector3(...(def.camera?.target ?? [0, 0, 0]));
+          // the slab's farthest corner from the orbit's centre (the plinth's margin with it), and the plinth's foot under it
+          const margin = cut.width * 0.022;
+          let reach = 0;
+          for (const sx of [-1, 1]) for (const sz of [-1, 1]) reach = Math.max(reach, Math.hypot(sx * (cut.width / 2 + margin) - t0.x, sz * (cut.depth / 2 + margin) - t0.z));
+          const made = (lens = makeLens(ctx, { spec: worldSpec.lens, fov0: def.camera?.fov ?? VIEW.fov, target: t0, reach, under: t0.y + baseDepth + cut.width * 0.012, drop: worldSpec.drop, e0: cut.e0, n0: cut.n0 }));
+          ctx.onFrame(() => made.frame());
+        }
+      }
 
       // ---- the hour's sky behind a posed camera (it stands in the island's air); the orbit keeps the void
       const sky = new Mesh(new SphereGeometry(1, 48, 24), new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false }));
@@ -1157,7 +1199,8 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
         if (!vantage) return;
         camera.up.set(...vantage.up);
         rolled = true;
-        ctx.rig.setFree(vantage.position, vantage.target, vantage.fov);
+        // (?world=: a posed camera at his lens, not the photograph's)
+        ctx.rig.setFree(vantage.position, vantage.target, worldSpec && view !== 'down' ? worldSpec.posedFov : vantage.fov);
       };
       if (view !== 'orbit') stand();
       const onResize = (): void => {
@@ -1257,6 +1300,7 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
         us.pxPerRad.value = heightPx / 2 / Math.tan((camera.fov * Math.PI) / 360);
         const cm = camera.matrixWorld.elements;
         us.camFwd.value.set(-cm[10], -cm[8], -cm[9]).normalize();
+        if (wr) wr.update(ctx, camera);
         if (drive) drive.frame(dt, frozen ?? t);
         if (bake && (bakedAt === null || (frozen === null && t - bakedAt > 10))) {
           bake.render(ctx.renderer as unknown as WebGPURenderer);
@@ -1282,7 +1326,8 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
         timings,
         info: () => ({
           cut: { flat: true, rect, eye, width: cut.width, depth: cut.depth },
-          backdrop: { ...spec, top: B.top, skylineDeg: B.skylineDeg, triangles: B.triangles, ms: Math.round(B.ms), baked: bake ? [bake.target.width, bake.target.height, bakes] : null },
+          backdrop: worldSpec ? null : { ...spec, top: B.top, skylineDeg: B.skylineDeg, triangles: B.triangles, ms: Math.round(B.ms), baked: bake ? [bake.target.width, bake.target.height, bakes] : null },
+          world: wr ? { floor: wr.spec.floor, drop: wr.spec.drop, near: wr.spec.near, far: wr.spec.far, lod: wr.ground.stats, lens: lens ? { ...lens.state } : null, cameraFov: camera.fov, cameraFar: camera.far } : null,
           sun: { utc, engineTowardSunENU: [ctx.sunDirection.z, ctx.sunDirection.x, ctx.sunDirection.y] },
           view,
           pose,
