@@ -40,8 +40,9 @@ export interface Lamp {
   triangles: number;
 }
 
-/** The beam's colour in the scene at full strength: what leaves the screen as a warm amber-white on snow. */
-const WARM: [number, number, number] = [1.3, 0.47, 0.125];
+/** The beam's colour in the scene at full strength: a musher's LED headlamp, a neutral white of about 5000 K at the
+ *  old amber's luminance. (It was 1.3, 0.47, 0.125, about 1900 K, a candle: it turned every coat brown.) */
+const WARM: [number, number, number] = [0.69, 0.61, 0.53];
 /** the beam: a flood and a spot inside it (degrees off its axis, outer and inner edge of each) */
 const FLOOD = [42, 6];
 const SPOT = [17, 4];
@@ -245,7 +246,7 @@ export function createLamp(
     const core = exp(r.mul(r).mul(-1 / (0.035 * 0.035)));
     const halo = exp(r.mul(-7)).mul(float(1).sub(smoothstep(0.55, 1, r)));
     const gain = pow(clamp(facing.mul(1.25).sub(0.15), 0, 1), 2);
-    const colour = vec3(3.2, 2.4, 1.4).mul(core.mul(4)).add(warm.mul(halo.mul(0.55)));
+    const colour = vec3(3.0, 2.8, 2.5).mul(core.mul(4)).add(warm.mul(halo.mul(0.55)));
     const inSlab = smoothstep(0, 0.3, float(half).sub(abs((uPos as N).x))).mul(smoothstep(0, 0.3, float(half).sub(abs((uPos as N).z))));
     point.colorNode = vec4(colour.mul(gain).mul(uOn as N).mul(inSlab), 1);
   }

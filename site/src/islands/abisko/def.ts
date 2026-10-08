@@ -358,10 +358,13 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       colliders.push({ box: [vx - 0.45, py - 0.5, vz - 0.45, vx + 0.45, py + 3.2, vz + 0.45] });
       ctx.world.add(aurora.object, bank.object, foot.object, pine.object, scrub.object, drift.object);
       if (team) ctx.world.add(team.object);
+      // the falling snow warms in the musher's headlamp
+      if (team) drift.snow.lamp(team.lamp.glow);
 
       const pieces: object[] = [ground, aurora, bank, foot, pine, scrub, drift, crack, ...(team ? [team] : [])];
-      // the team crosses once on arrival, a few seconds in (never at the still tier, where nothing runs)
-      let arrival = team && ctx.governor.tier < 4 ? 2.5 : -1;
+      // with ?team=cross the team crosses once on arrival, a few seconds in (never at the still tier, where nothing
+      // runs); by default it rests on the ice and a click sends it
+      let arrival = team && team.mode === 'cross' && ctx.governor.tier < 4 ? 2.5 : -1;
       ctx.onDispose(() => {
         // three draws every Sprite with one geometry of its own, shared by all sprites on the page. The
         // engine's sweep of the world would dispose it, and the next island's sprites (the stars ride on
