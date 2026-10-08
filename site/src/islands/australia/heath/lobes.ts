@@ -1,0 +1,368 @@
+// The shrubs' lobes (field.ts, LOBE records), drawn three ways from one instance buffer:
+//   core      a lumpy ellipsoid: the shrub's dense body, shaded as one rounded mass; near the camera it shrinks a
+//             little and darkens into the shaded inside of the shrub;
+//   clusters  in the middle distance, a few dozen cards over the core, each a clump of the kind's twigs and leaves
+//             (atlas.ts), turned to the eye and rooted toward the lobe's middle, so the outline is leafy and broken;
+//   sprigs    near the camera, a shell of two hundred twigs over the core, each a card of one twig and its leaves.
+// They hand over by dithered bands (common.ts): sprigs inside `near`, clusters from there out to `far`, the canopy
+// beyond. Lobes on the cliff (drapes, the slump and its curtain, anyone's clumps) are never canopy.
+import {
+  BufferAttribute,
+  BufferGeometry,
+  DoubleSide,
+  DynamicDrawUsage,
+  InstancedBufferGeometry,
+  InstancedInterleavedBuffer,
+  InterleavedBufferAttribute,
+  Mesh,
+  MeshStandardNodeMaterial,
+  type Texture,
+} from 'three/webgpu';
+import {
+  abs,
+  attribute,
+  cameraPosition,
+  cameraViewMatrix,
+  clamp,
+  cos,
+  cross,
+  distance,
+  dot,
+  float,
+  floor,
+  length,
+  max,
+  mix,
+  mod,
+  normalize,
+  positionGeometry,
+  positionWorld,
+  sin,
+  smoothstep,
+  step,
+  texture,
+  vec2,
+  vec3,
+} from 'three/tsl';
+import { COLS, tileOf } from './atlas';
+import { dither, farShare, nearShare, noiseTexture, placeHash, unpackColour, windPush, yawKind, yawed, type HeathUniforms, type N } from './common';
+import { KIND, LOBE } from './field';
+
+/** An icosphere: 12 vertices subdivided `detail` times, indexed. */
+export function icosphere(detail: number): { pos: Float32Array; index: Uint32Array } {
+  const t = (1 + Math.sqrt(5)) / 2;
+  const v: number[][] = [
+    [-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1],
+  ].map((p) => {
+    const l = Math.hypot(p[0], p[1], p[2]);
+    return [p[0] / l, p[1] / l, p[2] / l];
+  });
+  let f: number[][] = [
+    [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+    [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
+  ];
+  for (let s = 0; s < detail; s++) {
+    const cache = new Map<string, number>();
+    const mid = (a: number, b: number): number => {
+      const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+      let m = cache.get(key);
+      if (m === undefined) {
+        const p = [(v[a][0] + v[b][0]) / 2, (v[a][1] + v[b][1]) / 2, (v[a][2] + v[b][2]) / 2];
+        const l = Math.hypot(p[0], p[1], p[2]);
+        v.push([p[0] / l, p[1] / l, p[2] / l]);
+        m = v.length - 1;
+        cache.set(key, m);
+      }
+      return m;
+    };
+    const g: number[][] = [];
+    for (const [a, b, c] of f) {
+      const ab = mid(a, b);
+      const bc = mid(b, c);
+      const ca = mid(c, a);
+      g.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]);
+    }
+    f = g;
+  }
+  return { pos: new Float32Array(v.flat()), index: new Uint32Array(f.flat()) };
+}
+
+/** Cards spread over a lobe: a Fibonacci sphere from the top down to `low` (the buried bottom has none). */
+function cardGeometry(n: number, low: number, seedIn: number, sunk: number): BufferGeometry {
+  const anchor = new Float32Array(n * 4 * 4);
+  const corner = new Float32Array(n * 4 * 2);
+  const rnd = new Float32Array(n * 4 * 4);
+  const index = new Uint32Array(n * 6);
+  let seed = seedIn;
+  const r = () => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const cs: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (let k = 0; k < n; k++) {
+    const y = 1 - ((k + 0.5) / n) * (1 - low);
+    const rr = Math.sqrt(Math.max(0, 1 - y * y));
+    const phi = k * 2.399963 + r() * 0.5;
+    const depth = r() < sunk ? 0.1 + 0.35 * r() : r() * 0.05;
+    const a = [Math.cos(phi) * rr, y, Math.sin(phi) * rr];
+    const rec = [r() * 6.283, r() * 2 - 1, r() * 2 - 1, r()];
+    for (let q = 0; q < 4; q++) {
+      const v = k * 4 + q;
+      anchor.set([a[0], a[1], a[2], depth], v * 4);
+      corner.set(cs[q], v * 2);
+      rnd.set(rec, v * 4);
+    }
+    index.set([k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3], k * 6);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(n * 4 * 3), 3));
+  g.setAttribute('anchor', new BufferAttribute(anchor, 4));
+  g.setAttribute('corner', new BufferAttribute(corner, 2));
+  g.setAttribute('crand', new BufferAttribute(rnd, 4));
+  g.setIndex(new BufferAttribute(index, 1));
+  return g;
+}
+
+/** The lumps that break a lobe's round: the same at a direction whoever draws it (core, clusters, sprigs). */
+function lumpy(dir: N, seed: N): N {
+  const s = seed.mul(6.283);
+  return float(1)
+    .add(sin(dot(dir, vec3(0.83, 0.31, -0.46)).mul(2.9).add(s)).mul(0.11))
+    .add(sin(dot(dir, vec3(-0.27, 0.91, 0.31)).mul(5.3).add(s.mul(2.7))).mul(0.07))
+    .add(sin(dot(dir, vec3(0.41, -0.22, 0.88)).mul(8.9).add(s.mul(5.1))).mul(0.04));
+}
+
+/** The record's frame. */
+function lobeFrame() {
+  const iA: N = attribute('iA', 'vec4');
+  const iB: N = attribute('iB', 'vec4');
+  const { yaw, kind } = yawKind(iA.w);
+  const seed: N = placeHash(iA.x, iA.z);
+  const c = cos(yaw);
+  const s = sin(yaw);
+  const radii: N = vec3(iB.x, iB.z, iB.y);
+  return { iA, iB, kind, seed, c, s, radii };
+}
+
+/** The atlas's uv for a card corner (-1..1) in a kind's tile (the canvas is uploaded flipped: its top is v = 1). */
+function atlasUv(kind: N, cluster: boolean, corner: N): N {
+  // tileOf as nodes: ORDER in atlas.ts is OLEARIA, RHAGODIA, ALYXIA, LEUCOPOGON, CUSHION, MAT, SLUMP, DEAD (2..8 but
+  // CUSHION 1, MAT 6, SLUMP 7, DEAD 8): position in that list
+  const pos: N = mix(
+    mix(kind.sub(2), float(4), step(abs(kind.sub(1)), float(0.5))),
+    kind.sub(1),
+    step(5.5, kind),
+  );
+  void KIND;
+  const idx: N = pos.mul(2).add(cluster ? 1 : 0);
+  const col: N = mod(idx, COLS);
+  const row: N = floor(idx.div(COLS));
+  const inset = 3 / (256 * COLS);
+  const size = 1 / COLS - inset * 2;
+  const u0: N = col.div(COLS).add(inset);
+  const v0: N = float(1).sub(row.add(1).div(COLS)).add(inset);
+  return vec2(u0, v0).add(corner.mul(0.5).add(0.5).mul(size));
+}
+void tileOf;
+
+export interface LobeLayer {
+  meshes: Mesh[];
+  data: Float32Array;
+  count: number;
+  capacity: number;
+  set(count: number): void;
+  grow(capacity: number): void;
+}
+
+/** One instance buffer drawn by several meshes (each base geometry with its material). */
+function layer(parts: [BufferGeometry, MeshStandardNodeMaterial, string][], capacity: number): LobeLayer {
+  const make = (cap: number) => {
+    const data = new Float32Array(cap * LOBE);
+    const buffer = new InstancedInterleavedBuffer(data, LOBE, 1);
+    buffer.setUsage(DynamicDrawUsage);
+    const geos = parts.map(([base]) => {
+      const geo = new InstancedBufferGeometry();
+      for (const [name, attr] of Object.entries(base.attributes)) geo.setAttribute(name, attr);
+      geo.setIndex(base.index);
+      geo.setAttribute('iA', new InterleavedBufferAttribute(buffer, 4, 0));
+      geo.setAttribute('iB', new InterleavedBufferAttribute(buffer, 4, 4));
+      geo.instanceCount = 0;
+      return geo;
+    });
+    return { data, buffer, geos };
+  };
+  let st = make(capacity);
+  const meshes = parts.map(([, material, name], k) => {
+    const mesh = new Mesh(st.geos[k], material);
+    mesh.name = name;
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    mesh.castShadow = false;
+    mesh.visible = false;
+    return mesh;
+  });
+  const L: LobeLayer = {
+    meshes,
+    data: st.data,
+    count: 0,
+    capacity,
+    set(count: number) {
+      L.count = count;
+      for (const g of st.geos) g.instanceCount = count;
+      for (const m of meshes) m.visible = count > 0;
+      st.buffer.clearUpdateRanges();
+      st.buffer.addUpdateRange(0, count * LOBE);
+      st.buffer.needsUpdate = true;
+    },
+    grow(cap: number) {
+      if (cap <= L.capacity) return;
+      const old = st;
+      st = make(cap);
+      st.data.set(L.data.subarray(0, L.count * LOBE));
+      L.data = st.data;
+      L.capacity = cap;
+      meshes.forEach((m, k) => (m.geometry = st.geos[k]));
+      old.geos.forEach((g, k) => {
+        for (const n of ['iA', 'iB']) g.deleteAttribute(n);
+        for (const n of Object.keys(parts[k][0].attributes)) g.deleteAttribute(n);
+        g.setIndex(null);
+        g.dispose();
+      });
+    },
+  };
+  return L;
+}
+
+/** The core: a lumpy ellipsoid shaded as one mass. */
+function coreMaterial(U: HeathUniforms, canopy: boolean, name: string): MeshStandardNodeMaterial {
+  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.85 });
+  m.name = name;
+  const { iA, iB, seed, c, s, radii } = lobeFrame();
+  const dir: N = positionGeometry;
+  const dCam: N = distance(cameraPosition, iA.xyz);
+  const toSprigs: N = nearShare(U, dCam);
+  const toCanopy: N = canopy ? farShare(U, dCam) : float(0);
+  // a dead shrub is twigs: its body is a small dark knot
+  const { kind } = yawKind(iA.w);
+  const dead: N = step(abs(kind.sub(KIND.DEAD)), float(0.5));
+  const shape: N = lumpy(dir, seed).mul(mix(0.74, 0.96, toSprigs)).mul(mix(1, 0.4, dead));
+  const local: N = dir.mul(radii).mul(shape);
+  const up: N = clamp(dir.y.mul(0.5).add(0.5), 0, 1);
+  const push: N = windPush(U, iA.x, iA.z, seed).mul(0.015).mul(up).mul(iB.z);
+  const p: N = yawed(local, c, s).add(iA.xyz).add(vec3(U.windTo.x, 0, U.windTo.y).mul(push));
+  m.positionNode = mix(iA.xyz, p, step(toCanopy, float(0.999)));
+  const nW: N = yawed(normalize(dir.div(radii)), c, s).toVarying('vHeathCoreN');
+  const fadeV: N = toCanopy.toVarying('vHeathCoreFade');
+  const nearV: N = toSprigs.toVarying('vHeathCoreNear');
+  const colour: N = unpackColour(iB.w).toVarying('vHeathCoreColour');
+  const upV: N = up.toVarying('vHeathCoreUp');
+  const noise = noiseTexture();
+  const wp: N = positionWorld;
+  const fine: N = texture(noise, wp.xz.add(wp.y.mul(0.61)).div(0.9)).toVar();
+  const fine2: N = texture(noise, wp.zx.sub(wp.y.mul(0.47)).div(0.37)).toVar();
+  const leafy: N = fine.r.mul(0.55).add(fine2.g.mul(0.45)).toVar();
+  const bump: N = vec3(fine.g.sub(0.5), fine2.r.sub(0.5), fine.b.sub(0.5)).mul(0.45);
+  m.normalNode = (cameraViewMatrix as N).transformDirection(normalize(normalize(nW).add(bump)));
+  m.opacityNode = step(fadeV, dither());
+  m.alphaTest = 0.5;
+  // near the camera the core is what shows between the sprigs: the shrub's own deep shade
+  const inside: N = mix(0.45, 1, nearV);
+  m.colorNode = colour.mul(mix(0.72, 1.12, leafy)).mul(inside);
+  m.aoNode = mix(0.45, 1, smoothstep(0.05, 0.85, upV)).mul(mix(0.75, 1, leafy)).mul(inside);
+  return m;
+}
+
+/** Cards cut from the atlas: `cluster` cards face the eye (middle distance), sprig cards stand out of the lobe. */
+function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy: boolean, name: string): MeshStandardNodeMaterial {
+  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.72, side: DoubleSide });
+  m.name = name;
+  const { iA, iB, kind, seed, c, s, radii } = lobeFrame();
+  const A: N = attribute('anchor', 'vec4');
+  const cn: N = attribute('corner', 'vec2');
+  const cr: N = attribute('crand', 'vec4');
+  const dCam: N = distance(cameraPosition, iA.xyz);
+  const toSimple: N = nearShare(U, dCam);
+  const toCanopy: N = canopy ? farShare(U, dCam) : float(0);
+  const dir: N = A.xyz;
+  const shape: N = lumpy(dir, seed).mul(float(1).sub(A.w));
+  const nE: N = yawed(normalize(dir.div(radii)), c, s);
+  const at: N = yawed(dir.mul(radii).mul(shape), c, s).add(iA.xyz);
+  const reach: N = length(radii);
+  const toEye: N = normalize(cameraPosition.sub(at));
+  let right: N;
+  let up: N;
+  let size: N;
+  if (cluster) {
+    // rooted toward the lobe's middle: the card's up is the lobe's outward normal as seen
+    const seen: N = nE.sub(toEye.mul(dot(nE, toEye)));
+    const fallback: N = normalize(cross(toEye, cross(vec3(0, 1, 0), toEye)));
+    up = normalize(mix(fallback, seen, step(0.05, length(seen))));
+    right = normalize(cross(up, toEye));
+    size = clamp(reach.mul(0.62), 0.22, 1.2).mul(mix(0.8, 1.2, cr.w));
+  } else {
+    // a twig out of the lobe, tipped at random
+    up = normalize(nE.add(vec3(cr.y, cr.z.mul(0.5), cr.z.negate()).mul(0.7)));
+    const helper: N = mix(vec3(0, 1, 0), vec3(1, 0, 0), step(0.9, abs(up.y)));
+    const t0: N = normalize(cross(helper, up));
+    const b0: N = cross(up, t0);
+    right = t0.mul(cos(cr.x)).add(b0.mul(sin(cr.x)));
+    // a kind's twig is about its own length whatever the lobe (the cushion's and the mats' smaller)
+    const twig: N = mix(float(0.17), float(0.12), step(abs(kind.sub(KIND.CUSHION)), float(0.5)));
+    size = twig.mul(mix(0.75, 1.3, cr.w)).mul(clamp(reach.div(0.9), 0.85, 1.5));
+  }
+  const flutter: N = sin(U.time.mul(mix(5.5, 8.5, cr.w)).add(cr.x.mul(3))).mul(0.005).mul(U.windSpeed.div(3)).mul(U.sway);
+  const push: N = windPush(U, iA.x, iA.z, seed).mul(0.018).mul(clamp(dir.y.mul(0.5).add(0.5), 0, 1)).mul(iB.z);
+  const foot: N = cluster ? float(-0.35) : float(-0.12);
+  const p: N = at
+    .add(right.mul(cn.x.mul(size.mul(0.5))))
+    .add(up.mul(cn.y.mul(0.5).add(0.5).add(foot).mul(size)))
+    .add(cross(right, up).mul(flutter))
+    .add(vec3(U.windTo.x, 0, U.windTo.y).mul(push));
+  // a sprig is drawn only near; a cluster only between near and the canopy
+  const drawn: N = cluster ? step(float(0.001), toSimple).mul(step(toCanopy, float(0.999))) : step(toSimple, float(0.999));
+  m.positionNode = mix(iA.xyz, p, drawn);
+  const uv: N = atlasUv(kind, cluster, cn).toVarying(cluster ? 'vHeathClusterUv' : 'vHeathSprigUv');
+  const fadeA: N = toSimple.toVarying(cluster ? 'vHeathClusterNear' : 'vHeathSprigNear');
+  const fadeB: N = toCanopy.toVarying(cluster ? 'vHeathClusterFar' : 'vHeathSprigFar');
+  const nEV: N = nE.toVarying(cluster ? 'vHeathClusterNE' : 'vHeathSprigNE');
+  const faceV: N = cross(right, up).toVarying(cluster ? 'vHeathClusterF' : 'vHeathSprigF');
+  const colour: N = unpackColour(iB.w).toVarying(cluster ? 'vHeathClusterColour' : 'vHeathSprigColour');
+  // the inside of the shell is darker than its outside, and the underside darker than the top
+  const openV: N = clamp(dir.y.mul(0.45).add(0.6), 0, 1).mul(float(1).sub(A.w.mul(1.5))).toVarying(cluster ? 'vHeathClusterOpen' : 'vHeathSprigOpen');
+  const t: N = texture(atlas, uv);
+  const ign: N = dither();
+  const shown: N = cluster ? step(ign, fadeA).mul(step(fadeB, ign)) : step(fadeA, ign);
+  m.opacityNode = t.a.mul(shown);
+  m.alphaTest = 0.3;
+  m.alphaToCoverage = true;
+  const eye: N = normalize(cameraPosition.sub(positionWorld));
+  const face: N = normalize(faceV).mul(mix(float(-1), float(1), step(0, dot(faceV, eye))));
+  m.normalNode = (cameraViewMatrix as N).transformDirection(normalize(mix(normalize(nEV), face, cluster ? 0.2 : 0.4)));
+  // the atlas holds each leaf's lightness and tint as factors about grey, premultiplied by its outline
+  const factor: N = t.rgb.div(max(t.a, 0.02)).mul(2);
+  m.colorNode = colour.mul(factor);
+  m.aoNode = mix(0.38, 1, openV);
+  return m;
+}
+
+/** Core and clusters: the middle distance (and, near, the core under the sprigs). */
+export function simpleLobes(U: HeathUniforms, atlas: Texture, capacity: number, canopy: boolean, name: string): LobeLayer {
+  const ico = icosphere(1);
+  const base = new BufferGeometry();
+  base.setAttribute('position', new BufferAttribute(ico.pos, 3));
+  base.setIndex(new BufferAttribute(ico.index, 1));
+  return layer(
+    [
+      [base, coreMaterial(U, canopy, name + ' core'), name + ' core'],
+      [cardGeometry(22, -0.25, 5150, 0.2), cardMaterial(U, atlas, true, canopy, name + ' clusters'), name + ' clusters'],
+    ],
+    capacity,
+  );
+}
+
+/** The sprig shell, near the camera. */
+export function sprigLobes(U: HeathUniforms, atlas: Texture, capacity: number, name: string, cards = 200): LobeLayer {
+  return layer([[cardGeometry(cards, -0.45, 9091, 0.3), cardMaterial(U, atlas, false, false, name), name]], capacity);
+}

@@ -1,4 +1,233 @@
-// Australia's heath (round two; australia-log.md, the plan). A stub until its builder lands: def.ts calls build(ctx).
+// Australia's green (round two, item 4 of australia-log.md's plan): the clifftop heath, the plants trailing over its
+// edge, and the slump of dark shrubs at the cliff's foot. Called from def.ts's build.
+//
+// What grows where and why: heath/field.ts. How it is drawn, nearest first:
+//   within about 26 m   every plant whole: shrubs as shells of leaf sprigs over their dense dark inside (lobes.ts),
+//                       tussocks as every blade (tussock.ts);
+//   to about 210 m      shrubs as lumpy rounded lobes, tussocks as a few broad blades (to about 115 m);
+//   beyond              one sheet over the clifftop carrying every plant as its own rounded mass (canopy.ts).
+// Each hands over through a dithered band (heath/common.ts), so there is no pop as the camera moves in. The sheet,
+// lowered a little, is also every plant's shadow in the island's one shadow map. Drapes over the brink and the slump
+// are never canopy. Everything moves in the record's breeze (2.96 m/s from 199 degrees at 2:21 pm: a light breeze),
+// and the shrubs are built leaning away from it.
+//
+// Lab switches: ?heath=0 leaves it all out (the ground's own heath layer only), ?heath=canopy draws only the sheet,
+// ?heath=near draws the plants whole at every distance in reach (for looking, not for timing).
+//
+// For the cliff's and the stacks' builders: `plantClump(ctx, position, size, kind)` puts a clump on their own
+// meshes (a ledge, a stack's top), drawn with the cliff's lobes (never canopy).
+import { ClippingGroup, Vector3 } from 'three/webgpu';
 import type { IslandContext } from '../types';
+import { makeUniforms, releaseNoise } from './heath/common';
+import { drawAtlas } from './heath/atlas';
+import { buildCanopy } from './heath/canopy';
+import { KIND, LOBE, Records, TUFT, addShrub, grow, plantColour, type Clearing, type Lobes } from './heath/field';
+import { simpleLobes, sprigLobes } from './heath/lobes';
+import { Cells, Watch, gather } from './heath/stream';
+import { tuftLayer } from './heath/tussock';
 
-export function build(_ctx: IslandContext): void {}
+export { KIND } from './heath/field';
+
+/** The record's wind at his minute: 2.96 m/s from 199 degrees (Open-Meteo, 17 March 2026, 14:00 local). */
+const WIND_FROM = 199;
+const WIND_SPEED = 2.96;
+
+type ClumpKind = 'shrub' | 'dark' | 'cushion' | 'mat' | 'tussock' | number;
+
+interface Store {
+  lobes: Records;
+  tufts: Records;
+  refresh: (() => void) | null;
+  seed: number;
+}
+const stores = new WeakMap<IslandContext, Store>();
+function storeOf(ctx: IslandContext): Store {
+  let s = stores.get(ctx);
+  if (!s) {
+    s = { lobes: new Records(LOBE, 256), tufts: new Records(TUFT, 256), refresh: null, seed: 911 };
+    stores.set(ctx, s);
+  }
+  return s;
+}
+
+/** The unit vector (world x, z) a compass bearing points along on this slab. */
+function bearing(ctx: IslandContext, deg: number): [number, number] {
+  const up = ctx.def.heights?.meta.up_bearing_deg ?? ctx.def.extent?.upBearingDeg ?? 0;
+  const a = ((deg - up) * Math.PI) / 180;
+  return [Math.sin(a), -Math.cos(a)];
+}
+
+/**
+ * A clump of the heath's plants at a world position on someone else's mesh (a cliff ledge, a stack's top). `size` is
+ * the clump's radius in metres; `kind` is 'shrub' (a wind-shorn shrub of the clifftop's kinds), 'dark' (the slump's
+ * dark green), 'cushion', 'mat' (pigface and bower spinach, flat), 'tussock', or a KIND number. The position is the
+ * ground under the clump's middle; the clump is built on that height (it does not read the heightfield), so call it
+ * with points on your own surface. Safe to call before or after the heath's own build. Returns the records added.
+ */
+export function plantClump(ctx: IslandContext, position: [number, number, number] | Vector3, size: number, kind: ClumpKind = 'shrub'): number {
+  const s = storeOf(ctx);
+  const [x, y, z] = position instanceof Vector3 ? [position.x, position.y, position.z] : position;
+  let seed = (s.seed = (s.seed * 1103515245 + 12345) >>> 0);
+  const rand = () => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const [wx, wz] = bearing(ctx, WIND_FROM + 180);
+  const windYaw = Math.atan2(wz, wx);
+  const flat = () => y;
+  const before = s.lobes.count + s.tufts.count;
+  const k = typeof kind === 'number' ? kind : kind === 'dark' ? KIND.SLUMP : kind === 'cushion' ? KIND.CUSHION : kind === 'mat' ? KIND.MAT : kind === 'tussock' ? KIND.TUSSOCK : -1;
+  if (k === KIND.TUSSOCK) {
+    const n = Math.max(1, Math.round((size * size) / 0.12));
+    for (let q = 0; q < n; q++) {
+      const a = rand() * 6.283;
+      const r = q === 0 ? 0 : size * Math.sqrt(rand());
+      const h = 0.35 + 0.4 * rand();
+      s.tufts.push(x + Math.cos(a) * r, y, z + Math.sin(a) * r, rand() * 6.283 + 8 * Math.floor(rand() * 4), h, h * 0.7, 0.12, plantColour(KIND.TUSSOCK, rand() * 0.6, rand() * 2 - 1));
+    }
+  } else if (k === KIND.CUSHION) {
+    const rv = size * 0.75;
+    s.lobes.push(x, y + rv * 0.1, z, rand() * 6.283 + 8 * KIND.CUSHION, size, size * 0.95, rv, plantColour(KIND.CUSHION, rand(), rand() * 2 - 1));
+  } else if (k === KIND.MAT) {
+    const n = 1 + Math.floor(rand() * 2.5);
+    for (let q = 0; q < n; q++) {
+      const rv = 0.08 + 0.08 * rand();
+      s.lobes.push(x + (rand() - 0.5) * size, y - rv * 0.25, z + (rand() - 0.5) * size, rand() * 6.283 + 8 * KIND.MAT, size * 0.8, size * 0.6, rv, plantColour(KIND.MAT, rand(), rand() * 2 - 1));
+    }
+  } else {
+    const kk = k >= 0 ? k : [KIND.OLEARIA, KIND.RHAGODIA, KIND.ALYXIA, KIND.LEUCOPOGON][Math.floor(rand() * 4)];
+    addShrub(s.lobes, x, z, size, size * (0.6 + 0.4 * rand()), kk, windYaw, flat, rand);
+  }
+  s.refresh?.();
+  return s.lobes.count + s.tufts.count - before;
+}
+
+export async function build(ctx: IslandContext): Promise<void> {
+  const mode = ctx.query.get('heath');
+  if (!ctx.heightfield || mode === '0') return;
+  const hf = ctx.heightfield;
+  const windTo = bearing(ctx, WIND_FROM + 180);
+  // where he stood: nothing tall within 2.5 m, and only grass in front of him to the brink (his cover's foreground
+  // is a tuft of grass and a green mat)
+  const clearings: Clearing[] = [];
+  const door = ctx.def.descent;
+  if (door) {
+    const [px, , pz] = door.position;
+    const fx = door.target[0] - px;
+    const fz = door.target[2] - pz;
+    const fl = Math.hypot(fx, fz) || 1;
+    clearings.push({ x: px, z: pz, radius: 2.5, facing: [fx / fl, fz / fl], reach: 16, half: 0.55 });
+  }
+  const plants = grow(hf, { to: windTo, speed: WIND_SPEED }, ctx.water?.level ?? 0, clearings);
+  const U = makeUniforms(windTo, WIND_SPEED);
+  const canopy = buildCanopy(ctx, plants, U, windTo);
+
+  const group = new ClippingGroup();
+  group.name = 'australia heath';
+  group.clippingPlanes = ctx.cutPlanes;
+  ctx.world.add(group);
+  ctx.onDispose(() => releaseNoise());
+  group.add(canopy.shadow);
+  if (mode !== 'near') group.add(canopy.mesh);
+
+  // the clifftop's plants, streamed by cell
+  const bounds = plants.ground.bounds;
+  const heathCells = new Cells(plants.heath, LOBE, 12, bounds);
+  const tuftCells = new Cells(plants.tufts, TUFT, 12, bounds);
+  const atlas = drawAtlas();
+  ctx.onDispose(() => atlas.dispose());
+  const heathSimple = simpleLobes(U, atlas, 8192, mode !== 'near', 'australia heath lobes');
+  const heathSprigs = sprigLobes(U, atlas, 2048, 'australia heath sprigs');
+  const tuftLite = tuftLayer(U, 8192, true, 'australia heath tussocks (few blades)');
+  const tuftFull = tuftLayer(U, 2048, false, 'australia heath tussocks');
+  // the cliff's: drapes, the slump and its curtain, and anyone's clumps: simple at every distance, sprigs near
+  const cliffSimple = simpleLobes(U, atlas, 1024, false, 'australia heath cliff lobes');
+  const cliffSprigs = sprigLobes(U, atlas, 1024, 'australia heath cliff sprigs');
+  const cliffTuftLite = tuftLayer(U, 256, true, 'australia heath cliff tussocks (few blades)');
+  const cliffTuftFull = tuftLayer(U, 256, false, 'australia heath cliff tussocks');
+  for (const mesh of [heathSimple, heathSprigs, cliffSimple, cliffSprigs].flatMap((l) => l.meshes).concat([tuftLite, tuftFull, cliffTuftLite, cliffTuftFull].map((l) => l.mesh))) {
+    mesh.renderOrder = ctx.order.ground;
+    group.add(mesh);
+  }
+  const store = storeOf(ctx);
+  let cliffCells: Cells;
+  let cliffTuftCells: Cells;
+  const refresh = () => {
+    const own = plants.edge.count + plants.slump.count;
+    const extra = store.lobes.count;
+    const all = new Float32Array((own + extra) * LOBE);
+    all.set(plants.edge.data, 0);
+    all.set(plants.slump.data, plants.edge.count * LOBE);
+    all.set(store.lobes.data.subarray(0, extra * LOBE), own * LOBE);
+    const lobes: Lobes = { data: all, count: own + extra };
+    cliffSimple.grow(lobes.count + 16);
+    cliffSimple.data.set(all);
+    cliffSimple.set(lobes.count);
+    const slab: [number, number, number, number] = [-hf.width / 2, -hf.depth / 2, hf.width / 2, hf.depth / 2];
+    cliffCells = new Cells(lobes, LOBE, 12, slab);
+    const tl: Lobes = { data: store.tufts.data.subarray(0, store.tufts.count * TUFT), count: store.tufts.count };
+    cliffTuftLite.grow(tl.count + 16);
+    cliffTuftLite.data.set(tl.data);
+    cliffTuftLite.set(tl.count);
+    cliffTuftCells = new Cells(tl, TUFT, 12, slab);
+    watch.force = true;
+    ctx.requestFrame();
+  };
+  const watch = new Watch();
+  refresh();
+  store.refresh = refresh;
+  ctx.onDispose(() => {
+    store.refresh = null;
+    stores.delete(ctx);
+  });
+
+  const eye = new Vector3();
+  let gathered = { simple: 0, sprigs: 0, lite: 0, full: 0, cliffSprigs: 0, cliffFull: 0 };
+  const big = 1e6;
+  ctx.onFrame((_dt, t) => {
+    U.time.value = t;
+    if (!watch.check(ctx.camera)) return;
+    eye.copy(ctx.camera.position);
+    const near = U.near.value + 1;
+    const far = mode === 'near' ? big : U.far.value + 1;
+    const farT = mode === 'near' ? big : U.far.value * 0.55 + 1;
+    gathered = {
+      simple: mode === 'canopy' ? (heathSimple.set(0), 0) : gather(heathCells, eye, watch.frustum, far, heathSimple),
+      sprigs: mode === 'canopy' ? (heathSprigs.set(0), 0) : gather(heathCells, eye, watch.frustum, near, heathSprigs),
+      lite: mode === 'canopy' ? (tuftLite.set(0), 0) : gather(tuftCells, eye, watch.frustum, farT, tuftLite),
+      full: mode === 'canopy' ? (tuftFull.set(0), 0) : gather(tuftCells, eye, watch.frustum, near, tuftFull),
+      cliffSprigs: gather(cliffCells, eye, watch.frustum, near, cliffSprigs),
+      cliffFull: gather(cliffTuftCells, eye, watch.frustum, near, cliffTuftFull),
+    };
+  });
+  if (mode === 'near') {
+    U.near.value = 400;
+    U.far.value = 800;
+  }
+  // a weaker machine draws the whole plants less far; the still tier holds them still
+  const tierHook = (tier: number) => {
+    const k = tier >= 3 ? 0.5 : tier >= 2 ? 0.7 : 1;
+    if (mode !== 'near') {
+      U.near.value = 26 * k;
+      U.far.value = 210 * k;
+    }
+    U.sway.value = tier >= 4 ? 0 : 1;
+    watch.force = true;
+  };
+  tierHook(ctx.governor.tier);
+  ctx.onDispose(ctx.governor.onChange((tier) => tierHook(tier)));
+  ctx.shadows.invalidate();
+
+  if (typeof window !== 'undefined') {
+    (window as unknown as { __heath: unknown }).__heath = {
+      counts: plants.counts,
+      records: { heathLobes: plants.heath.count, tussocks: plants.tufts.count, edgeLobes: plants.edge.count, slumpLobes: plants.slump.count, clumps: store.lobes.count + store.tufts.count },
+      growMs: Math.round(plants.ms),
+      canopy: { triangles: canopy.triangles, megabytes: canopy.megabytes, raster: [canopy.nx, canopy.nz] },
+      drawn: () => ({ ...gathered, cliffSimple: cliffSimple.count }),
+      uniforms: { near: () => U.near.value, far: () => U.far.value },
+    };
+  }
+}

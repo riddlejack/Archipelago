@@ -1,0 +1,695 @@
+// Where the heath's plants stand: read from the ground at load (heights at runtime, so any cut), seeded, the same
+// at a point whoever asks.
+//
+// The mapped vegetation (DEECA's EVC mapping and the 1998 park plan, read in australia-log.md): Coastal Tussock
+// Grassland with patches of Coastal Headland Scrub under 0.5 m, about half shrubs, 15 to 35% tussocks, a tenth moss
+// and lichen. From the edge inland: a ragged soil-slip edge (no bare strip at cliffs this high), coast tussock grass
+// (Poa poiformis, about 1 m, bluish grey-green) with white-grey cushion bush (Leucophyta brownii, round cushions 0.3
+// to 1 m), Leucopogon heath about 1 m, and shrubs: Olearia (grey-green, to 2 m), Rhagodia (shiny green over grey),
+// wind-shorn Alyxia (dark green), all sheared into rounded clumps that lean away from the prevailing wind; bower
+// spinach and pigface trailing over the edge. At the cliff's foot the debris aprons are "vegetated bluffs": dense
+// dark-green shrubs on the talus under the overhang.
+//
+// A shrub is a few lobes (ellipsoids, half buried), low on the windward side and high on the leeward, so it is a
+// wind-shorn wedge; a cushion is one round lobe; a mat is a flat lobe or two; a tussock is a fountain of blades
+// (one record). Everything the canopy, the lobes and the cards draw comes from these records.
+import type { Heightfield } from '../../heightfield';
+
+export const KIND = {
+  TUSSOCK: 0,
+  CUSHION: 1,
+  OLEARIA: 2,
+  RHAGODIA: 3,
+  ALYXIA: 4,
+  LEUCOPOGON: 5,
+  MAT: 6,
+  SLUMP: 7,
+  DEAD: 8,
+} as const;
+export type Kind = (typeof KIND)[keyof typeof KIND];
+
+/** A lobe record: cx, cy, cz (world metres, the ellipsoid's centre), yaw + 8 * kind (yaw in radians, 0..2 pi: the
+ *  axis of `ra`), ra, rb (horizontal radii along and across the yaw), rv (vertical radius), colour (sRGB 0..255 packed
+ *  r + 256 g + 65536 b: the albedo as shown in his frames, before the tone curve's inverse). */
+export const LOBE = 8;
+/** A tuft record: x, y, z (the foot on the ground), yaw + 8 * (dead share, 0..1, quantised to 0..7), height, spread
+ *  (radius of the blades' tips), lean (metres the tips are carried downwind per metre of height), colour (packed). */
+export const TUFT = 8;
+
+/** The albedo of each kind as shown in his frames (sRGB), and how far a plant may wander from it. Read from the
+ *  cover (australia-20260317-003: the clifftop's lit tops 196,195,151 over 62,64,52 in its gaps; the slump in the
+ *  cliff's shade 19,24,25) and his heath frames 010, 015 and 018 (grey-green Olearia 104,110,86 lit; the bright
+ *  Rhagodia-Leucopogon greens 116,125,55 and 137,161,92; the cushion bush's silver 164,171,138; dark Alyxia 104,102,83
+ *  lit over 37,40,37). These are albedos: what the light of his minute and the neutral curve turn into those. */
+export const PALETTE: Record<number, { base: [number, number, number]; alt: [number, number, number] }> = {
+  [KIND.TUSSOCK]: { base: [122, 132, 110], alt: [168, 150, 104] }, // blue-grey green, straw
+  [KIND.CUSHION]: { base: [146, 152, 136], alt: [132, 140, 124] }, // silver grey
+  [KIND.OLEARIA]: { base: [110, 120, 98], alt: [124, 132, 108] }, // grey-green
+  [KIND.RHAGODIA]: { base: [92, 112, 66], alt: [106, 122, 72] }, // shiny green over grey
+  [KIND.ALYXIA]: { base: [62, 76, 52], alt: [72, 86, 56] }, // dark green
+  [KIND.LEUCOPOGON]: { base: [100, 114, 68], alt: [122, 132, 76] }, // mid green, yellow-green tips
+  [KIND.MAT]: { base: [88, 112, 62], alt: [104, 108, 64] }, // pigface green, a little reddened
+  [KIND.SLUMP]: { base: [50, 72, 42], alt: [60, 82, 46] }, // dark green thicket
+  [KIND.DEAD]: { base: [118, 110, 98], alt: [104, 98, 88] }, // grey dead twigs
+};
+
+export interface Lobes {
+  data: Float32Array;
+  count: number;
+}
+
+export interface Ground {
+  hf: Heightfield;
+  /** metres a sample */
+  cell: number;
+  /** per sample: slope in degrees */
+  slope: Float32Array;
+  /** per sample: 1 on the mainland's top (where the heath grows), else 0 */
+  top: Uint8Array;
+  /** per sample on the top: metres to the brink (the nearest sample off the top); else 0 */
+  brink: Float32Array;
+  /** per sample: the highest ground within about 6 m (for the foot of a wall) */
+  above: Float32Array;
+  /** the top's extent in world metres: x0, z0, x1, z1 */
+  bounds: [number, number, number, number];
+}
+
+export interface Plants {
+  ground: Ground;
+  /** shrubs, cushions and mats on the clifftop (the canopy draws these far off) */
+  heath: Lobes;
+  /** mats trailing over the brink, and the slump's curtain against the wall (always lobes, never canopy) */
+  edge: Lobes;
+  /** the thicket at the cliff's foot */
+  slump: Lobes;
+  /** tussocks */
+  tufts: Lobes;
+  /** shrubs (plants, not lobes), cushions, mats, tussocks, slump plants: for the report */
+  counts: Record<string, number>;
+  ms: number;
+}
+
+// ---- small seeded things
+export function hash2(i: number, j: number, s: number): number {
+  let h = (Math.imul(i | 0, 374761393) ^ Math.imul(j | 0, 668265263) ^ Math.imul(s | 0, 1274126177)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 2246822519) >>> 0;
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+function smooth(t: number): number {
+  return t * t * (3 - 2 * t);
+}
+/** Smooth value noise, 0..1, at (x, z) in lattice units. */
+export function vnoise(x: number, z: number, s: number): number {
+  const i = Math.floor(x);
+  const j = Math.floor(z);
+  const fx = smooth(x - i);
+  const fz = smooth(z - j);
+  const a = hash2(i, j, s);
+  const b = hash2(i + 1, j, s);
+  const c = hash2(i, j + 1, s);
+  const d = hash2(i + 1, j + 1, s);
+  return (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
+}
+/** Three octaves of value noise at a wavelength in metres, 0..1 (mean 0.5). */
+export function fbm(x: number, z: number, wavelength: number, s: number): number {
+  const u = x / wavelength;
+  const v = z / wavelength;
+  return (vnoise(u, v, s) * 0.57 + vnoise(u * 2.03 + 17.1, v * 2.03 - 9.3, s + 1) * 0.29 + vnoise(u * 4.1 - 3.7, v * 4.1 + 5.9, s + 2) * 0.14);
+}
+export function ramp(a: number, b: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return smooth(t);
+}
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A growable list of records. */
+export class Records {
+  data: Float32Array;
+  count = 0;
+  readonly stride: number;
+  constructor(stride: number, cap = 1024) {
+    this.stride = stride;
+    this.data = new Float32Array(cap * stride);
+  }
+  push(...v: number[]): void {
+    if ((this.count + 1) * this.stride > this.data.length) {
+      const d = new Float32Array(this.data.length * 2);
+      d.set(this.data);
+      this.data = d;
+    }
+    this.data.set(v, this.count * this.stride);
+    this.count++;
+  }
+  done(): Lobes {
+    return { data: this.data.subarray(0, this.count * this.stride), count: this.count };
+  }
+}
+
+export function packColour(r: number, g: number, b: number): number {
+  const c = (v: number) => Math.min(255, Math.max(0, Math.round(v)));
+  return c(r) + 256 * c(g) + 65536 * c(b);
+}
+
+/** A plant's colour: its kind's base drawn toward its alternative by `t`, lightened or darkened by `v` (-1..1). */
+export function plantColour(kind: number, t: number, v: number): number {
+  const p = PALETTE[kind] ?? PALETTE[KIND.OLEARIA];
+  const k = 1 + v * 0.13;
+  return packColour((p.base[0] + (p.alt[0] - p.base[0]) * t) * k, (p.base[1] + (p.alt[1] - p.base[1]) * t) * k, (p.base[2] + (p.alt[2] - p.base[2]) * t) * k);
+}
+
+// ---- the ground
+
+/** Van Herk / Gil-Werman running maximum over a window of 2r + 1 along one axis. */
+function runningMax(src: Float32Array, n: number, count: number, stride: number, step: number, r: number, out: Float32Array): void {
+  const w = 2 * r + 1;
+  const g = new Float32Array(n + w);
+  const h = new Float32Array(n + w);
+  for (let line = 0; line < count; line++) {
+    const base = line * stride;
+    const at = (k: number): number => (k < 0 || k >= n ? -Infinity : src[base + k * step]);
+    const m = n + 2 * r;
+    for (let k = 0; k < m; k++) {
+      const v = at(k - r);
+      g[k] = k % w === 0 ? v : Math.max(g[k - 1], v);
+    }
+    for (let k = m - 1; k >= 0; k--) {
+      const v = at(k - r);
+      h[k] = k % w === w - 1 || k === m - 1 ? v : Math.max(h[k + 1], v);
+    }
+    for (let k = 0; k < n; k++) out[base + k * step] = Math.max(h[k], g[k + 2 * r]);
+  }
+}
+
+export function readGround(hf: Heightfield): Ground {
+  const { nx, nz, y, width, depth } = hf;
+  const cell = width / (nx - 1);
+  const n = nx * nz;
+  const slope = new Float32Array(n);
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const i0 = Math.max(0, i - 1);
+      const i1 = Math.min(nx - 1, i + 1);
+      const j0 = Math.max(0, j - 1);
+      const j1 = Math.min(nz - 1, j + 1);
+      const gx = (y[j * nx + i1] - y[j * nx + i0]) / ((i1 - i0) * cell);
+      const gz = (y[j1 * nx + i] - y[j0 * nx + i]) / ((j1 - j0) * cell);
+      slope[j * nx + i] = (Math.atan(Math.hypot(gx, gz)) * 180) / Math.PI;
+    }
+  }
+  // the mainland: ground above 6 m joined to the far edge (as def.ts reads it); its top is where it is not a wall
+  const main = new Uint8Array(n);
+  const stack: number[] = [];
+  for (let i = 0; i < nx; i++) if (y[i] > 6) { main[i] = 1; stack.push(i); }
+  while (stack.length) {
+    const k = stack.pop()!;
+    const i = k % nx;
+    const j = (k - i) / nx;
+    if (i > 0 && !main[k - 1] && y[k - 1] > 6) { main[k - 1] = 1; stack.push(k - 1); }
+    if (i < nx - 1 && !main[k + 1] && y[k + 1] > 6) { main[k + 1] = 1; stack.push(k + 1); }
+    if (j > 0 && !main[k - nx] && y[k - nx] > 6) { main[k - nx] = 1; stack.push(k - nx); }
+    if (j < nz - 1 && !main[k + nx] && y[k + nx] > 6) { main[k + nx] = 1; stack.push(k + nx); }
+  }
+  const top = new Uint8Array(n);
+  for (let k = 0; k < n; k++) top[k] = main[k] && slope[k] < 50 && y[k] > 8 ? 1 : 0;
+  // metres to the brink: a two-pass chamfer distance from every top sample that touches one off the top (the slab's
+  // own border is not a brink: the heath runs on past the cut)
+  const INF = 1e9;
+  const brink = new Float32Array(n).fill(INF);
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      if (!top[k]) { brink[k] = 0; continue; }
+      if ((i > 0 && !top[k - 1]) || (i < nx - 1 && !top[k + 1]) || (j > 0 && !top[k - nx]) || (j < nz - 1 && !top[k + nx])) brink[k] = cell * 0.5;
+    }
+  }
+  const a = cell;
+  const d = cell * Math.SQRT2;
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      if (!top[k]) continue;
+      let v = brink[k];
+      if (i > 0) v = Math.min(v, brink[k - 1] + a);
+      if (j > 0) {
+        v = Math.min(v, brink[k - nx] + a);
+        if (i > 0) v = Math.min(v, brink[k - nx - 1] + d);
+        if (i < nx - 1) v = Math.min(v, brink[k - nx + 1] + d);
+      }
+      brink[k] = v;
+    }
+  }
+  for (let j = nz - 1; j >= 0; j--) {
+    for (let i = nx - 1; i >= 0; i--) {
+      const k = j * nx + i;
+      if (!top[k]) continue;
+      let v = brink[k];
+      if (i < nx - 1) v = Math.min(v, brink[k + 1] + a);
+      if (j < nz - 1) {
+        v = Math.min(v, brink[k + nx] + a);
+        if (i < nx - 1) v = Math.min(v, brink[k + nx + 1] + d);
+        if (i > 0) v = Math.min(v, brink[k + nx - 1] + d);
+      }
+      brink[k] = v;
+    }
+  }
+  // the highest ground within about 6 m (a square window), for the foot of a wall
+  const r = Math.max(1, Math.round(6 / cell));
+  const tmp = new Float32Array(n);
+  const above = new Float32Array(n);
+  runningMax(y, nx, nz, nx, 1, r, tmp);
+  runningMax(tmp, nz, nx, 1, nx, r, above);
+  let x0 = Infinity;
+  let z0 = Infinity;
+  let x1 = -Infinity;
+  let z1 = -Infinity;
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      if (!top[j * nx + i]) continue;
+      const x = i * cell - width / 2;
+      const z = j * cell - depth / 2;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (z < z0) z0 = z;
+      if (z > z1) z1 = z;
+    }
+  }
+  return { hf, cell, slope, top, brink, above, bounds: [x0, z0, x1, z1] };
+}
+
+/** Nearest sample's value of a per-sample array at (x, z). */
+function sampleAt<T extends { [k: number]: number }>(g: Ground, arr: T, x: number, z: number): number {
+  const { hf, cell } = g;
+  const i = Math.min(hf.nx - 1, Math.max(0, Math.round((x + hf.width / 2) / cell)));
+  const j = Math.min(hf.nz - 1, Math.max(0, Math.round((z + hf.depth / 2) / cell)));
+  return arr[j * hf.nx + i];
+}
+/** Bilinear brink distance (0 off the top). */
+function brinkAt(g: Ground, x: number, z: number): number {
+  const { hf, cell, brink } = g;
+  const u = Math.min(hf.nx - 1.001, Math.max(0, (x + hf.width / 2) / cell));
+  const v = Math.min(hf.nz - 1.001, Math.max(0, (z + hf.depth / 2) / cell));
+  const i = Math.floor(u);
+  const j = Math.floor(v);
+  const fu = u - i;
+  const fv = v - j;
+  const k = j * hf.nx + i;
+  const q = (b: number) => (b > 1e8 ? 0 : b);
+  const A = q(brink[k]) + (q(brink[k + 1]) - q(brink[k])) * fu;
+  const B = q(brink[k + hf.nx]) + (q(brink[k + hf.nx + 1]) - q(brink[k + hf.nx])) * fu;
+  return A + (B - A) * fv;
+}
+
+// ---- the plants
+
+export interface Wind {
+  /** unit vector the wind blows toward, world x and z */
+  to: [number, number];
+  speed: number;
+}
+
+interface Occupancy {
+  grid: Uint8Array;
+  nx: number;
+  nz: number;
+  x0: number;
+  z0: number;
+  res: number;
+}
+function occupancy(b: [number, number, number, number], res: number): Occupancy {
+  const x0 = b[0] - 4;
+  const z0 = b[1] - 4;
+  const nx = Math.ceil((b[2] + 4 - x0) / res) + 1;
+  const nz = Math.ceil((b[3] + 4 - z0) / res) + 1;
+  return { grid: new Uint8Array(nx * nz), nx, nz, x0, z0, res };
+}
+/** The share of a disc's samples already taken (nine points). */
+function taken(o: Occupancy, x: number, z: number, r: number): number {
+  let n = 0;
+  for (let k = 0; k < 9; k++) {
+    const a = (k * Math.PI * 2) / 8;
+    const rr = k === 8 ? 0 : r * 0.72;
+    const i = Math.round((x + Math.cos(a) * rr - o.x0) / o.res);
+    const j = Math.round((z + Math.sin(a) * rr - o.z0) / o.res);
+    if (i < 0 || j < 0 || i >= o.nx || j >= o.nz) continue;
+    if (o.grid[j * o.nx + i]) n++;
+  }
+  return n / 9;
+}
+function mark(o: Occupancy, x: number, z: number, r: number): void {
+  const i0 = Math.max(0, Math.floor((x - r - o.x0) / o.res));
+  const i1 = Math.min(o.nx - 1, Math.ceil((x + r - o.x0) / o.res));
+  const j0 = Math.max(0, Math.floor((z - r - o.z0) / o.res));
+  const j1 = Math.min(o.nz - 1, Math.ceil((z + r - o.z0) / o.res));
+  const r2 = r * r;
+  for (let j = j0; j <= j1; j++) {
+    const dz = j * o.res + o.z0 - z;
+    for (let i = i0; i <= i1; i++) {
+      const dx = i * o.res + o.x0 - x;
+      if (dx * dx + dz * dz <= r2) o.grid[j * o.nx + i] = 1;
+    }
+  }
+}
+
+const SEED = 20260317;
+
+/** The shrubs' kinds, weighted by how exposed the ground is (0 sheltered inland, 1 at the brink). */
+function shrubKind(x: number, z: number, e: number, u: number): number {
+  const w = [
+    [KIND.OLEARIA, (1.15 - 0.9 * e) * (0.25 + 1.5 * fbm(x, z, 23, SEED + 41))],
+    [KIND.RHAGODIA, (0.35 + 0.9 * e) * (0.25 + 1.5 * fbm(x, z, 19, SEED + 43))],
+    [KIND.ALYXIA, (0.45 + 0.7 * e) * (0.25 + 1.5 * fbm(x, z, 17, SEED + 47))],
+    [KIND.LEUCOPOGON, (1.0 - 0.4 * e) * (0.25 + 1.5 * fbm(x, z, 21, SEED + 53))],
+    [KIND.DEAD, 0.16],
+  ];
+  let sum = 0;
+  for (const [, v] of w) sum += v;
+  let t = u * sum;
+  for (const [k, v] of w) {
+    t -= v;
+    if (t <= 0) return k;
+  }
+  return KIND.LEUCOPOGON;
+}
+
+/** A place kept clear: where he stood (nothing within `radius`), and in front of it, along `facing` (a unit x, z) for
+ *  `reach` metres in a cone of `half` radians, only grass. */
+export interface Clearing {
+  x: number;
+  z: number;
+  radius: number;
+  facing?: [number, number];
+  reach?: number;
+  half?: number;
+}
+
+export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: Clearing[] = []): Plants {
+  const t0 = performance.now();
+  const g = readGround(hf);
+  const { cell } = g;
+  const W = hf.width;
+  const D = hf.depth;
+  const heightAt = hf.heightAt;
+  const rand = rng(SEED);
+  const heath = new Records(LOBE, 65536);
+  const edge = new Records(LOBE, 4096);
+  const slump = new Records(LOBE, 4096);
+  const tufts = new Records(TUFT, 65536);
+  const counts: Record<string, number> = { shrubs: 0, cushions: 0, mats: 0, tussocks: 0, drapes: 0, slump: 0, curtain: 0 };
+  const [wx, wz] = wind.to;
+  const windYaw = Math.atan2(wz, wx);
+  const occ = occupancy(g.bounds, 0.25);
+  const inSlab = (x: number, z: number, m: number) => Math.abs(x) < W / 2 - m && Math.abs(z) < D / 2 - m;
+  /** 1 where anything may grow, 0.5 where only grass may (in front of a vantage), 0 where nothing may */
+  const clear = (x: number, z: number): number => {
+    let v = 1;
+    for (const c of clearings) {
+      const dx = x - c.x;
+      const dz = z - c.z;
+      const d = Math.hypot(dx, dz);
+      if (d < c.radius) return 0;
+      if (c.facing && d < (c.reach ?? 0) && (dx * c.facing[0] + dz * c.facing[1]) / d > Math.cos(c.half ?? 0.4)) v = 0.5;
+    }
+    return v;
+  };
+
+  /** How much grows at (x, z) on the top, 0..1, and how exposed it is. Zero off the top. */
+  const site = (x: number, z: number) => {
+    if (!sampleAt(g, g.top, x, z)) return null;
+    const d = brinkAt(g, x, z);
+    const s = sampleAt(g, g.slope, x, z);
+    // the soil-slip edge: bare scallops where the cap has slumped away, a few metres deep, between stretches where
+    // the heath runs to the brink
+    const slipN = fbm(x, z, 15, SEED + 3);
+    const margin = 0.35 + 5.5 * ramp(0.56, 0.84, slipN) + 0.9 * fbm(x, z, 3.1, SEED + 4);
+    const atEdge = ramp(margin, margin + 1.6, d);
+    // tracks: two networks of thin meandering lines, and bare patches with moss and lichen
+    const p1 = Math.abs(fbm(x, z, 31, SEED + 5) - 0.5);
+    const p2 = Math.abs(fbm(x + 300, z - 170, 47, SEED + 6) - 0.5);
+    const path = ramp(0.006, 0.017, p1) * ramp(0.005, 0.014, p2);
+    const bare = ramp(0.6, 0.71, fbm(x, z, 8.5, SEED + 7));
+    const v = atEdge * path * (1 - 0.9 * bare);
+    const e = 1 - ramp(0, 22, d);
+    const steep = ramp(18, 42, s);
+    return { d, s, v, e, steep, margin };
+  };
+
+  // ---- shrubs: jittered grid; they may overlap a third, so they close into thickets with gaps between
+  const shrubStep = 1.35;
+  for (let z = g.bounds[1]; z <= g.bounds[3]; z += shrubStep) {
+    for (let x = g.bounds[0]; x <= g.bounds[2]; x += shrubStep) {
+      const px = x + (rand() - 0.5) * shrubStep;
+      const pz = z + (rand() - 0.5) * shrubStep;
+      const u = rand();
+      const st = site(px, pz);
+      if (!st || st.v <= 0.01 || clear(px, pz) < 1) continue;
+      const comm = fbm(px, pz, 42, SEED + 11) * 0.7 + fbm(px, pz, 13, SEED + 12) * 0.3;
+      const clump = fbm(px, pz, 6.5, SEED + 13);
+      const cover = 0.92 * st.v * (0.3 + 0.95 * ramp(0.24, 0.62, comm)) * (1 - 0.55 * st.steep) * (0.45 + 1.0 * clump);
+      const inland = 1 - st.e;
+      let R = (0.55 + 0.95 * rand() * rand() + 0.45 * inland * rand()) * (1 - 0.18 * st.e);
+      const p = Math.min(0.97, (cover * shrubStep * shrubStep) / (Math.PI * R * R * 0.8));
+      if (u > p) continue;
+      if (!inSlab(px, pz, 0.2)) continue;
+      if (taken(occ, px, pz, R) > 0.45) {
+        R *= 0.72;
+        if (taken(occ, px, pz, R) > 0.45) continue;
+      }
+      const kind = shrubKind(px, pz, st.e, rand());
+      const tall = kind === KIND.OLEARIA ? 1.25 : kind === KIND.ALYXIA ? 0.8 : kind === KIND.RHAGODIA ? 0.85 : 1;
+      const H = Math.max(0.3, R * (0.8 + 0.5 * rand()) * tall * (1 - 0.42 * st.e) * (1 - 0.25 * st.steep));
+      addShrub(heath, px, pz, R, H, kind, windYaw, heightAt, rand);
+      mark(occ, px, pz, R * 0.9);
+      counts.shrubs++;
+    }
+  }
+
+  // ---- cushion bush: round, white-grey, more toward the edge
+  const cStep = 1.2;
+  for (let z = g.bounds[1]; z <= g.bounds[3]; z += cStep) {
+    for (let x = g.bounds[0]; x <= g.bounds[2]; x += cStep) {
+      const px = x + (rand() - 0.5) * cStep;
+      const pz = z + (rand() - 0.5) * cStep;
+      const u = rand();
+      const st = site(px, pz);
+      if (!st || st.v <= 0.01 || clear(px, pz) < 1) continue;
+      const R = 0.16 + 0.32 * rand() * (0.6 + 0.4 * st.e);
+      const cover = 0.075 * st.v * (0.35 + 1.1 * st.e) * (0.4 + 1.2 * fbm(px, pz, 11, SEED + 21));
+      if (u > (cover * cStep * cStep) / (Math.PI * R * R)) continue;
+      if (!inSlab(px, pz, 0.2) || taken(occ, px, pz, R) > 0.12) continue;
+      const rv = R * (0.72 + 0.2 * rand());
+      const y0 = heightAt(px, pz);
+      heath.push(px, y0 + rv * 0.12, pz, rand() * 6.283 + 8 * KIND.CUSHION, R * (1.05 + 0.1 * rand()), R * (0.95 + 0.1 * rand()), rv, plantColour(KIND.CUSHION, rand(), rand() * 2 - 1));
+      mark(occ, px, pz, R);
+      counts.cushions++;
+    }
+  }
+
+  // ---- mats of pigface and bower spinach on the edge's lip, and trailing over it
+  const mStep = 1.0;
+  for (let z = g.bounds[1]; z <= g.bounds[3]; z += mStep) {
+    for (let x = g.bounds[0]; x <= g.bounds[2]; x += mStep) {
+      const px = x + (rand() - 0.5) * mStep;
+      const pz = z + (rand() - 0.5) * mStep;
+      const u = rand();
+      if (!sampleAt(g, g.top, px, pz)) continue;
+      const d = brinkAt(g, px, pz);
+      if (d > 7) continue;
+      const st = site(px, pz)!;
+      const patch = ramp(0.38, 0.62, fbm(px, pz, 9, SEED + 31));
+      const lip = ramp(0, 0.6, d) * (1 - ramp(st.margin + 1.2, st.margin + 4.5, d));
+      const cover = 0.6 * patch * lip;
+      const R = 0.35 + 0.6 * rand();
+      if (u > (cover * mStep * mStep) / (Math.PI * R * R)) continue;
+      if (!inSlab(px, pz, 0.2) || taken(occ, px, pz, R) > 0.45) continue;
+      const kindT = rand();
+      const n = 1 + Math.floor(rand() * 2.5);
+      for (let k = 0; k < n; k++) {
+        const ax = px + (rand() - 0.5) * R;
+        const az = pz + (rand() - 0.5) * R;
+        const rv = 0.09 + 0.1 * rand();
+        heath.push(ax, heightAt(ax, az) - rv * 0.25, az, rand() * 6.283 + 8 * KIND.MAT, R * (0.6 + 0.3 * rand()), R * (0.45 + 0.25 * rand()), rv, plantColour(KIND.MAT, kindT, rand() * 2 - 1));
+      }
+      mark(occ, px, pz, R * 0.8);
+      counts.mats++;
+    }
+  }
+
+  // ---- tussocks fill what is left
+  const tStep = 0.55;
+  for (let z = g.bounds[1]; z <= g.bounds[3]; z += tStep) {
+    for (let x = g.bounds[0]; x <= g.bounds[2]; x += tStep) {
+      const px = x + (rand() - 0.5) * tStep;
+      const pz = z + (rand() - 0.5) * tStep;
+      const u = rand();
+      const st = site(px, pz);
+      if (!st) continue;
+      const cl = clear(px, pz);
+      if (cl <= 0) continue;
+      const comm = fbm(px, pz, 42, SEED + 11) * 0.7 + fbm(px, pz, 13, SEED + 12) * 0.3;
+      // grass to the brink where the slip has not taken the edge, and in the shrubs' gaps
+      const v = Math.max(st.v, 0.55 * ramp(st.margin * 0.6, st.margin * 0.6 + 0.8, st.d) * ramp(0.006, 0.017, Math.abs(fbm(px, pz, 31, SEED + 5) - 0.5)));
+      const cover = v * (0.3 + 0.45 * (1 - ramp(0.3, 0.7, comm)) + 0.25 * st.steep + 0.12 * st.e) * (0.55 + fbm(px, pz, 5, SEED + 23));
+      const h = (0.45 + 0.5 * rand() * (1 - 0.35 * st.e)) * (cl < 1 ? 0.75 : 1);
+      const R = 0.2 + 0.12 * rand();
+      if (u > (cover * tStep * tStep) / (Math.PI * R * R)) continue;
+      if (!inSlab(px, pz, 0.2) || taken(occ, px, pz, R) > 0.0) continue;
+      const dead = Math.min(7, Math.floor((0.15 + 0.5 * rand() * rand() + 0.25 * st.e) * 8));
+      tufts.push(px, heightAt(px, pz), pz, rand() * 6.283 + 8 * dead, h, h * (0.55 + 0.35 * rand()), 0.06 + 0.1 * st.e, plantColour(KIND.TUSSOCK, rand() * 0.6, rand() * 2 - 1));
+      mark(occ, px, pz, R * 0.85);
+      counts.tussocks++;
+    }
+  }
+
+  // ---- drapes: where the lip's mats reach the brink and the face below is steep, a chain of flat lobes down it
+  drapes(g, edge, rand, counts, inSlab);
+
+  // ---- the slump at the cliff's foot
+  slumpAt(g, slump, edge, rand, counts, seaLevel, windYaw, inSlab);
+
+  return { ground: g, heath: heath.done(), edge: edge.done(), slump: slump.done(), tufts: tufts.done(), counts, ms: performance.now() - t0 };
+}
+
+/** One shrub as a few half-buried lobes: low on the windward side, high on the leeward, the whole elongated
+ *  downwind, so it is a wind-shorn wedge with a lumpy top and a broken outline. */
+export function addShrub(out: Records, px: number, pz: number, R: number, H: number, kind: number, windYaw: number, heightAt: (x: number, z: number) => number, rand: () => number): void {
+  const n = Math.max(2, Math.min(7, Math.round(1.6 + R * 3.2 + rand())));
+  const cw = Math.cos(windYaw);
+  const sw = Math.sin(windYaw);
+  const tint = rand();
+  const tone = rand() * 2 - 1;
+  for (let k = 0; k < n; k++) {
+    const a = rand() * Math.PI * 2;
+    const r = k === 0 ? 0 : R * 0.58 * Math.sqrt(rand());
+    const along = Math.cos(a) * r * 1.25;
+    const across = Math.sin(a) * r * 0.85;
+    const x = px + along * cw - across * sw;
+    const z = pz + along * sw + across * cw;
+    const s = Math.max(-1, Math.min(1, along / (R * 0.75)));
+    const hT = H * (0.6 + 0.4 * (s + 1) * 0.5) * (0.86 + 0.28 * rand());
+    const rh = R * (0.4 + 0.26 * rand()) * (k === 0 ? 1.15 : 1);
+    const rv = Math.max(hT * 0.58, (hT + 0.12) / 2);
+    const y = heightAt(x, z) + hT - rv;
+    const yaw = (((windYaw + (rand() - 0.5) * 0.9) % 6.283) + 6.283) % 6.283;
+    out.push(x, y, z, yaw + 8 * kind, rh * 1.12, rh * 0.9, rv, plantColour(kind, Math.min(1, tint + (rand() - 0.5) * 0.3), tone + (rand() - 0.5) * 0.25));
+  }
+}
+
+function drapes(g: Ground, edge: Records, rand: () => number, counts: Record<string, number>, inSlab: (x: number, z: number, m: number) => boolean): void {
+  const { hf, cell, top, brink } = g;
+  const { nx, nz, y } = hf;
+  for (let j = 2; j < nz - 2; j++) {
+    for (let i = 2; i < nx - 2; i++) {
+      // a brink sample: on the top, next to one off it; one in about every metre and a half of brink
+      const k = j * nx + i;
+      if (!top[k] || brink[k] > cell * 0.6) continue;
+      if (hash2(i, j, SEED + 71) > 0.3) continue;
+      const x = i * cell - hf.width / 2;
+      const z = j * cell - hf.depth / 2;
+      const patch = ramp(0.34, 0.58, fbm(x, z, 9, SEED + 31));
+      const slip = fbm(x, z, 15, SEED + 3);
+      if (rand() > patch * (1 - ramp(0.52, 0.72, slip))) continue;
+      // outward: down the ground's steepest fall, read over a metre either side
+      const gx = y[k + 2] - y[k - 2];
+      const gz = y[k + 2 * nx] - y[k - 2 * nx];
+      const gl = Math.hypot(gx, gz);
+      if (gl < 1e-3) continue;
+      const ox = -gx / gl;
+      const oz = -gz / gl;
+      const y0 = y[k];
+      // the face: step outward until the ground has dropped by 0.4 m, and it must keep dropping (a wall below)
+      let fx = x;
+      let fz = z;
+      let found = false;
+      for (let s = 0.05; s < 2.5; s += 0.05) {
+        if (hf.heightAt(x + ox * s, z + oz * s) < y0 - 0.4) { fx = x + ox * (s - 0.05); fz = z + oz * (s - 0.05); found = true; break; }
+      }
+      if (!found || hf.heightAt(fx + ox * 2, fz + oz * 2) > y0 - 2.5 || !inSlab(fx, fz, 1)) continue;
+      const yaw = (Math.atan2(oz, ox) + 6.283) % 6.283;
+      // a mat that has grown out over the lip and hangs down the face: thin, wide, overlapping its neighbours
+      const len = 0.7 + 1.3 * rand();
+      const wide = 0.5 + 0.5 * rand();
+      const kindT = rand();
+      const n = Math.max(1, Math.round(len / 0.7));
+      for (let q = 0; q < n; q++) {
+        const t = (q + 0.5) / n;
+        const cy = y0 + 0.08 - t * len;
+        // hang from the face as it is at this height: step out until the ground is below the lobe
+        let s = 0;
+        while (s < 3 && hf.heightAt(fx + ox * s, fz + oz * s) > cy) s += 0.05;
+        const lateral = (rand() - 0.5) * 0.25;
+        edge.push(fx + ox * (s + 0.02) - oz * lateral, cy, fz + oz * (s + 0.02) + ox * lateral, yaw + 8 * KIND.MAT, 0.09 + 0.04 * rand(), wide * (1 - 0.35 * t), (len / n) * 0.75 + 0.1, plantColour(KIND.MAT, kindT, rand() * 2 - 1));
+      }
+      // and the mat on the lip it grows from
+      edge.push(x + ox * 0.15, y0 - 0.03, z + oz * 0.15, yaw + 8 * KIND.MAT, 0.55, wide * 1.15, 0.11, plantColour(KIND.MAT, kindT, 0));
+      counts.drapes++;
+    }
+  }
+}
+
+function slumpAt(g: Ground, slump: Records, edge: Records, rand: () => number, counts: Record<string, number>, seaLevel: number, windYaw: number, inSlab: (x: number, z: number, m: number) => boolean): void {
+  const { hf, cell, top, above, slope } = g;
+  const { nx, nz, y } = hf;
+  // where the wall above is tall and the ground at its foot is dry and not too steep: the talus and the beach's back
+  const step = Math.max(1, Math.round(1.1 / cell));
+  for (let j = 0; j < nz; j += step) {
+    for (let i = 0; i < nx; i += step) {
+      const jj = Math.min(nz - 1, j + Math.floor(rand() * step));
+      const ii = Math.min(nx - 1, i + Math.floor(rand() * step));
+      const k = jj * nx + ii;
+      if (top[k]) continue;
+      const h = y[k];
+      if (h < seaLevel + 1.4 || h > 22) continue;
+      if (slope[k] > 62) continue;
+      const wall = above[k] - h;
+      if (wall < 14) continue;
+      const x = ii * cell - hf.width / 2;
+      const z = jj * cell - hf.depth / 2;
+      if (!inSlab(x, z, 2)) continue;
+      // patches along the foot: thick in places (the cover's lower right, photographs 10 and 14), none in others
+      const patch = ramp(0.42, 0.66, fbm(x, z, 26, SEED + 61)) * (0.55 + 0.45 * fbm(x, z, 7, SEED + 62));
+      // nearer the wall, thicker: the share of the 6 m window that is wall above this ground
+      const close = ramp(14, 30, wall);
+      if (rand() > patch * (0.35 + 0.65 * close)) continue;
+      const R = 0.7 + 1.3 * rand() * (0.5 + 0.5 * close);
+      const H = R * (0.9 + 0.8 * rand()) * (0.7 + 0.6 * close);
+      addShrub(slump, x, z, R, H, KIND.SLUMP, windYaw, hf.heightAt, rand);
+      counts.slump++;
+      // where it is thickest, the green climbs the wall behind it as a curtain (the cover's lower right)
+      if (patch > 0.62 && close > 0.6 && rand() < 0.35) {
+        // the wall's direction: up the steepest rise
+        const gx = hf.heightAt(x + 1.5, z) - hf.heightAt(x - 1.5, z);
+        const gz = hf.heightAt(x, z + 1.5) - hf.heightAt(x, z - 1.5);
+        const gl = Math.hypot(gx, gz);
+        if (gl < 1e-3) continue;
+        const ix = gx / gl;
+        const iz = gz / gl;
+        // the wall's foot: step in until the ground rises by 2 m
+        let wx = x;
+        let wz = z;
+        let hit = false;
+        for (let s = 0.2; s < 8; s += 0.2) {
+          if (hf.heightAt(x + ix * s, z + iz * s) > h + 2) { wx = x + ix * (s - 0.3); wz = z + iz * (s - 0.3); hit = true; break; }
+        }
+        if (!hit) continue;
+        const tall = 3 + 7 * rand() * close;
+        const yaw = (Math.atan2(-iz, -ix) + 6.283) % 6.283;
+        const n = Math.max(2, Math.round(tall / 1.1));
+        const kt = rand();
+        for (let q = 0; q < n; q++) {
+          const t = (q + 0.5) / n;
+          edge.push(wx - ix * 0.35, h + 0.5 + t * tall, wz - iz * 0.35, yaw + 8 * KIND.SLUMP, 0.45 + 0.2 * rand(), (0.9 + 0.8 * rand()) * (1 - 0.45 * t), 0.75 + 0.3 * rand(), plantColour(KIND.SLUMP, kt, rand() * 2 - 1));
+        }
+        counts.curtain++;
+      }
+    }
+  }
+}
