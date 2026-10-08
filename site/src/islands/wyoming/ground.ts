@@ -280,6 +280,8 @@ export interface GroundUniforms {
   /** The camera's forward in real space, and device pixels per radian: what the near earth measures a plant's size on screen by, as the sage does. */
   camFwd: N;
   pxPerRad: N;
+  /** Where the trees stand as geometry (trees/, mounted by plants.ts): east, north of their middle and their reach, metres; a reach of 0: none. */
+  treesAt: N;
   /** 1 when the sage stands on the ground as geometry; how closed its stand is; 0 turns the near earth off (earth.ts). */
   sageOn: N;
   stand: N;
@@ -313,6 +315,7 @@ export function makeUniforms(cut: Cut): GroundUniforms {
     groundE: uniform(new Vector3(0.06, 0.05, 0.04)),
     camFwd: uniform(new Vector3(0, 0, -1)),
     pxPerRad: uniform(3000),
+    treesAt: uniform(new Vector3()),
     sageOn: uniform(0),
     stand: uniform(1),
     nearOn: uniform(1),
@@ -466,6 +469,8 @@ export const PALETTE = {
   talus: [0.345, 0.335, 0.32], // paler than the rock by what the aprons under Moran are in the riders frame; by eye
   snow: [0.88, 0.89, 0.9], // riders (wyoming-20250809-003): the Skillet Glacier, 1996,362 +-5: 217, 217, 216
   ice: [0.6, 0.66, 0.7], // the grey of old ice; by eye
+  gold: [0.4, 0.315, 0.2], // cover (wyoming-20250811-026): the crest's dry grass in the sun, about sRGB 198, 176, 145
+  floor: [0.13, 0.105, 0.075], // a stand's floor between its trunks, needle litter: by eye
   forest: [0.024, 0.04, 0.024], // family (wyoming-20250808-004): pines, 183,611 +-14: 34, 42, 35; and 1907,575 +-14: 29, 40, 29
   forestLit: [0.034, 0.058, 0.03],
   brush: [0.036, 0.048, 0.03], // the range's open slopes under the tree line, between the forest and the willows; by eye against the riders frame
@@ -602,7 +607,13 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
 
   // the open ground: the sage and grass flat in the valley, greener on the range's lower slopes, turf above
   const sageMix = smoothstep(0.44, 0.86, n1.g.mul(0.35).add(n2.g.mul(0.2)).add(n3.r.mul(0.45)).add(n0.r.sub(0.5).mul(0.25)));
-  const flat = mix(c3(PALETTE.sage), c3(PALETTE.grass), sageMix).mul(float(0.8).add(n3.g.mul(0.28)).add(n0.g.sub(0.5).mul(0.3)));
+  const flat0 = mix(c3(PALETTE.sage), c3(PALETTE.grass), sageMix).mul(float(0.8).add(n3.g.mul(0.28)).add(n0.g.sub(0.5).mul(0.3)));
+  // the hills east of the river (ground well above the flat, or sloping off it) are grass country: dry gold grass,
+  // the sage scattered on it as grey-green flecks (plants.ts hillOpen is the same rule for the plants)
+  const hill = smoothstep(55, 110, P.z.add(tanSlope.mul(200)).add(n2.r.sub(0.5).mul(24))).mul(smoothstep(-4500, -3000, P.x));
+  const fleck = smoothstep(0.5, 0.64, n0.g.mul(0.55).add(n1.r.mul(0.45)));
+  const sward = c3(PALETTE.gold).mul(float(0.74).add(n1.g.mul(0.22)).add(n0.r.sub(0.5).mul(0.26)).add(n3.g.sub(0.5).mul(0.16)));
+  const flat = mix(flat0, mix(sward, c3(PALETTE.sage).mul(float(0.7).add(n0.b.mul(0.4))), fleck.mul(0.62)), hill);
   // (the range's open slopes under the tree line are brush and avalanche track, darker than the valley's willows)
   const meadow = mix(c3(PALETTE.meadow), c3(PALETTE.brush), wR).mul(float(0.8).add(n2.r.mul(0.5)));
   const turf = mix(c3(PALETTE.alpine), c3(PALETTE.talus).mul(0.72), smoothstep(0.35, 0.75, n1.r.mul(0.7).add(n2.g.mul(0.3)))).mul(float(0.85).add(n2.r.mul(0.3)));
@@ -611,7 +622,13 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
   const open = mix(mix(flat, meadow, meadowW), turf, max(high, lichen));
   // on the range the forest is stippled at the size of a crown: lit tops, dark between
   const crown = smoothstep(0.3, 0.7, n1.g);
-  const forest = mix(c3(PALETTE.forest), c3(PALETTE.forestLit), n1.g).mul(mix(float(0.75).add(n2.r.mul(0.5)), float(0.45).add(crown.mul(0.9)).mul(float(0.7).add(n2.r.mul(0.6))), wR));
+  const crownPaint = mix(c3(PALETTE.forest), c3(PALETTE.forestLit), n1.g).mul(mix(float(0.75).add(n2.r.mul(0.5)), float(0.45).add(crown.mul(0.9)).mul(float(0.7).add(n2.r.mul(0.6))), max(wR, 0.6)));
+  // where the trees stand as geometry (within their reach, and larger than their 1.6 px per metre cut) the paint is
+  // the stand's floor, not its crowns; it comes in over the first half of the size at which a tree stands whole
+  const stoodPx = U.pxPerRad.div(max(dot(P.sub(U.camReal), U.camFwd), 0.5));
+  // (and only where the stand is closed: plants.ts thins it from 120 m out, and there the crowns stay painted)
+  const stood = smoothstep(1.6, 2.5, stoodPx).mul(smoothstep(0, 1, U.treesAt.z)).mul(float(1).sub(smoothstep(120, 450, length(P.xy.sub(U.treesAt.xy))))).mul(float(1).sub(wR));
+  const forest = mix(crownPaint, c3(PALETTE.floor).mul(float(0.66).add(n1.r.mul(0.4)).add(n0.g.sub(0.5).mul(0.36)).add(n2.g.mul(0.14))), stood);
   const earth = c3(PALETTE.bare).mul(float(0.72).add(n1.r.mul(0.36)).add(n0.r.mul(0.2)));
   // late snow is white; the mapped ice is grey where its firn has gone
   const snowTone = mix(c3(PALETTE.snow), c3(PALETTE.ice), glacier.mul(smoothstep(0.6, 0.85, n2.g.add(n1.r.sub(0.5).mul(0.3)))).mul(0.4)).mul(float(0.95).add(n2.r.mul(0.08)));
@@ -623,7 +640,7 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
     .mul(float(1).sub(smoothstep(0.445, 0.6, tanSlope)))
     .mul(float(1).sub(smoothstep(0.06, 0.5, coverWide).mul(wooded)))
     .mul(float(1).sub(bare.mul(0.8)));
-  const near = nearEarth(P, t.noise, U, grow);
+  const near = nearEarth(P, t.noise, U, grow, hill);
   const nearW = near.weight.mul(openGround).mul(float(1).sub(trees)).mul(float(1).sub(rocky)).mul(float(1).sub(snow));
   albedo = mix(albedo, near.albedo, nearW);
   albedo = mix(albedo, forest, trees);

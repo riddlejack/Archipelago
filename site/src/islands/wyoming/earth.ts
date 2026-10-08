@@ -36,6 +36,8 @@ export const EARTH = {
   // crowns just inside its reach: mean linear 0.24, 0.24, 0.14 with its rabbitbrush in flower), so the paint takes over in their tone
   crown: [0.215, 0.228, 0.175],
   crownRabbit: [0.3, 0.29, 0.1],
+  // the hill's dry grass: his crest in the cover photograph is about sRGB (198, 176, 145) in the sun
+  gold: [0.43, 0.335, 0.21],
 } as const;
 
 export interface NearUniforms {
@@ -70,9 +72,10 @@ export interface Near {
 
 /**
  * `P`: the fragment's real (east, north, up). `grow`: 0..1, how much of the full stand of sage grows here (cover,
- * slope, forest edge: ground.ts). Returns the near albedo, its slope and its weight against the far material.
+ * slope, forest edge: ground.ts). `grass`: 0..1, the hill's grass country (dry gold grass, the sage scattered at
+ * about a third of its stand). Returns the near albedo, its slope and its weight against the far material.
  */
-export function nearEarth(P: N, noise: Texture, U: NearUniforms, grow: N): Near {
+export function nearEarth(P: N, noise: Texture, U: NearUniforms, grow: N, grass: N = float(0)): Near {
   const p = P.xy;
   const a = length(dFdx(P));
   const b = length(dFdy(P));
@@ -94,6 +97,19 @@ export function nearEarth(P: N, noise: Texture, U: NearUniforms, grow: N): Near 
   albedo = albedo.add(smoothstep(0.66, 0.74, g0.g).mul(seen(0.004)).mul(0.07));
   let slope: N = g0.ba.sub(0.5).mul(1.5).mul(seen(0.006)).add(g1.ba.sub(0.5).mul(0.7).mul(seen(0.04)));
 
+  // ---- the hill's dry grass: tufts over the silt (5 to 30 cm, thicker and thinner by the few metres), each a
+  // spray of pale blades (two sets of streaks 2 mm across and a hand long on crossing bearings); past the size
+  // of a tuft, its mean cover
+  const t1 = texture(noise, p.div(0.61).add(vec2(0.23, 0.47)));
+  const t2 = texture(noise, p.div(5.3).add(vec2(0.71, 0.13)));
+  const tuft = smoothstep(0.3, 0.52, t1.r.mul(0.6).add(t2.g.mul(0.4)).add(g2.r.sub(0.5).mul(0.2)));
+  const streaks = (kx: number, ky: number, ox: number, oy: number): N => texture(noise, vec2(p.x.mul(kx).add(p.y.mul(ky)).div(0.21), p.y.mul(kx).sub(p.x.mul(ky)).div(2.7)).add(vec2(ox, oy)));
+  const blade = streaks(0.94, 0.342, 0.1, 0.6).r.add(streaks(0.5, -0.866, 0.7, 0.2).g).mul(0.5).sub(0.5);
+  const swardTone = float(0.84).add(t2.r.sub(0.5).mul(0.3)).add(blade.mul(1.7).mul(seen(0.004))).add(t1.g.sub(0.5).mul(0.6).mul(seen(0.03))).add(grain.mul(1.2).mul(seen(0.006)));
+  const grassy = grass.mul(mix(float(0.8), tuft, seen(0.08)));
+  albedo = mix(albedo, c3(EARTH.gold).mul(swardTone), grassy);
+  slope = slope.add(t1.ba.sub(0.5).mul(1.3).mul(grassy).mul(seen(0.03)));
+
   // ---- hoof-worn trails, drawn: waving lines 45 m apart on one bearing (toward the gate), and a fainter set across
   const worn = (k: [number, number], wk: [number, number], amp: number, half: number, seed: number): N => {
     const ph = dot(p, vec2(wk[0], wk[1])).add(seed);
@@ -106,7 +122,7 @@ export function nearEarth(P: N, noise: Texture, U: NearUniforms, grow: N): Near 
   };
   const trail = max(worn([0.0494, 0.0494], [0.021, -0.013], 2.2, 0.21, 1.3), worn([-0.019, 0.047], [0.017, 0.012], 1.8, 0.17, 4.1).mul(0.7)).mul(seen(0.3));
   albedo = mix(albedo, c3(EARTH.dust).mul(float(1.1).add(grain.mul(1.5).mul(seen(0.006)))), trail.mul(0.6));
-  const loose = float(1).sub(trail.mul(0.8));
+  const loose = float(1).sub(trail.mul(0.8)).mul(float(1).sub(grassy.mul(0.7)));
 
   // ---- stones: one at most in each cell of a lattice and kept inside it; three lattices of unlike pitch
   const stones = (cell: number, r0: number, r1: number, share: number, ox: number, oy: number): void => {
@@ -171,7 +187,7 @@ export function nearEarth(P: N, noise: Texture, U: NearUniforms, grow: N): Near 
   const depth = max(dot(P.sub(U.camReal), U.camFwd), 0.5);
   const pxm = U.pxPerRad.div(depth);
   const paint = mix(float(1), float(1).sub(smoothstep(40, 50, pxm)), U.sageOn);
-  const keep = grow.mul(U.stand);
+  const keep = grow.mul(U.stand).mul(mix(float(1), float(0.3), grass));
   const leaf = texture(noise, p.div(0.97).add(vec2(0.11, 0.83)));
   const leafy = texture(noise, p.div(3.7).add(vec2(0.57, 0.39)));
   let crown: N = float(0);

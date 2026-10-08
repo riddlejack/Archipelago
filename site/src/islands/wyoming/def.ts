@@ -23,6 +23,8 @@
 //   ?sage=a|b|0                       the sage's look (a: the closed flat, the default; b: the open brush), or none.
 //                                     The true cut only: with ?cut=diorama the sage is left out (its plants are true
 //                                     size and the diorama's ground is not), and the ground paints its stand instead
+//   ?trees=1|0                        the trees (trees/) round the hill where he stood (off unless asked: see TREES_ON). The true cut only.
+//                                     &treeReach=<m> how far from the hill (1800), &treeTris= their triangle budget (900000)
 //   ?near=0                           the ground without the near earth (earth.ts)
 //   ?crest=<m>|0                      half-width of the open crest drawn where he stood (default 24; 0: the map's forest)
 //   ?about=centre                     the orbit turns about the slab's middle at every distance (by default its
@@ -50,7 +52,7 @@ import { AIR, AIR_RAYS, makeAir, type Air, type AirParams } from './air';
 import { CLOUDS, beamOfSun, makeClouds, type Clouds } from './clouds';
 import { makeHour, type Hour, type HourParams } from './sky';
 import { Ground, makeUniforms, type GroundNodes, type GroundUniforms, type LodOptions } from './ground';
-import { mountSage, type SageMount } from './plants';
+import { drawnTrail, mountSage, mountTrees, type SageMount, type TreeMount } from './plants';
 import { DATA, DEFAULT_SLAB, dioramaCut, displayToWorld, lift, pointToReal, toDisplay, trueCut, type Cut, type Rect } from './remap';
 import { Terrain, loadSheets } from './sheets';
 import { GATE_FALLBACK, PATCHES, downVantage, poseFor, poseVantage, readPoses, type Pose, type Vantage } from './views';
@@ -58,11 +60,17 @@ import { GATE_FALLBACK, PATCHES, downVantage, poseFor, poseVantage, readPoses, t
 // TSL's published types are narrower than its nodes (a number where a node is asked, a vec2 into a vec3):
 // the graph is checked by running it on both backends, not by the compiler.
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { normalize, positionLocal, vec3 } = TSL as any;
+const { float, mix, normalize, output, positionLocal, positionWorld, vec3, vec4 } = TSL as any;
 
 /** The rays photograph's instant: the island's own sun. */
 export const SUN_UTC = record.sun.rays_photograph.utc;
 const GATE_UTC = GATE_FALLBACK.utc as string;
+/**
+ * Whether the trees stand when the address does not say (?trees=0|1). OFF: mounted and standing with ?trees=1, but a
+ * frame from the hill holds some 10,000 trees, the module's triangle budget is spent on their 24-blade floor, and the
+ * near ones come out a tenth of their blades drawn three times the size (coarse triangles), below the bar.
+ */
+const TREES_ON = false;
 
 export interface WyomingWorld {
   cut: Cut;
@@ -284,6 +292,37 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
         const m = mount;
         ctx.onDispose(() => m.dispose());
       }
+      // ---- the trees, on the true ground only, round the hill where he stood (TREES_ON: the default without ?trees=)
+      let treeMount: TreeMount | null = null;
+      const treesArg = q.get('trees');
+      if (!diorama && !debug && (treesArg === null ? TREES_ON : treesArg !== '0')) {
+        const sd = ctx.sunDirection;
+        const toSun = (utc === SUN_UTC ? record.sun.rays_photograph.toward_sun_enu : [sd.z, sd.x, sd.y]) as [number, number, number];
+        // the sun's share of the light on level open ground, from the engine's key and fill
+        const key = ctx.sun.color.clone().multiplyScalar(ctx.sun.intensity * Math.max(0.05, toSun[2]));
+        const fill = ctx.fill.color.clone().multiplyScalar(ctx.fill.intensity);
+        const share = (k: 'r' | 'g' | 'b'): number => key[k] / Math.max(1e-6, key[k] + fill[k]);
+        const reach = num('treeReach', 1800);
+        treeMount = mountTrees(ctx.world, terrain, cut, {
+          at: raysAt,
+          reach,
+          sun: toSun,
+          sunShare: [share('r'), share('g'), share('b')],
+          crest,
+          trail: drawnTrail(raysAt, coverAt),
+          triangles: num('treeTris', 900_000),
+          // the island's air between the camera and a tree, and less light on it under the hour's cloud or in the ground's cast shadow
+          dress: (m) => {
+            const real = w.nodes.realOfWorld(positionWorld);
+            const sunHere = w.air.deck(real).a.mul(w.nodes.shadow(real.xy));
+            (m as unknown as { outputNode: unknown }).outputNode = vec4(w.air.apply(output.rgb.mul(mix(float(0.5), float(1), sunHere)), real), output.a);
+            m.needsUpdate = true;
+          },
+        });
+        U.treesAt.value.set(raysAt[0], raysAt[1], reach);
+        const tm = treeMount;
+        ctx.onDispose(() => tm.dispose());
+      }
       U.sageOn.value = mount ? 1 : 0;
       U.stand.value = sageArg === 'b' ? 0.55 : 1;
       U.nearOn.value = q.get('near') === '0' ? 0 : 1;
@@ -335,6 +374,7 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
         const yRef = over ? ground.displayHeight(camD[0], camD[1]) : 0;
         ground.update(camera, camD, camReal, yRef, ctx.renderer.domElement.height);
         if (mount) mount.update(_dt, frozen ?? t, camera);
+        if (treeMount) treeMount.update(_dt, frozen ?? t, camera, ctx.renderer.domElement.height);
         sky.visible = wantSky && ctx.rig.isFree && over && camD[2] - yRef < 6000;
         if (sky.visible) {
           sky.position.copy(camWorld);
@@ -356,6 +396,7 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
       (window as unknown as { __wyoming?: unknown }).__wyoming = {
         world: w,
         sage: mount,
+        trees: treeMount,
         timings,
         patches: PATCHES,
         /** What stands: the cut, the sun against the record's, the camera, the tiles. */
