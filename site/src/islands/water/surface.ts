@@ -492,6 +492,11 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
      * pixel (its footprint on the pattern, in the field's own units), so an edge is sharp at any zoom, and each
      * size gives way to its mean share as its waves pass under the pixel: from far off the foam is its amount.
      * Nothing here moves by itself: the pattern is fixed to the water.
+     * Credit: cutting lace from noise contours (threads where 1 - |2n - 1| nears 1, as wide as the amount; a
+     * sheet where a second field stands over a falling level; threads broken where foam is thin; pinholes), in
+     * place of even Voronoi cells, follows `laceLayer` and `lace` in shaders.js of reality-js (aiimpl/reality-js,
+     * MIT, copyright (c) 2026 ai_impl). Its noise is computed per pixel and re-forms on a clock; this one is a
+     * texture read at the water's own material coordinates and does not.
      */
     const lace = Fn(() => {
       const wetW: TslNode = max(vWet, 1e-4);
