@@ -1393,7 +1393,9 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
         // released: it goes to what the scroll says at a bounded pace, then is the scroll's again
         holdUntil = -2;
         const cur = titleO < 0 ? s : titleO;
-        o = cur + clamp(s - cur, -dt / FADE_MS, dt / FADE_MS);
+        // (above the cover the haze is no longer under it: a page that has gone back up out of the passage does not
+        // leave it standing on the open water for the length of its fade; it is the scroll's at once there)
+        o = a < tl.titleIn0 ? s : cur + clamp(s - cur, -dt / FADE_MS, dt / FADE_MS);
         if (Math.abs(o - s) < 0.001) {
           o = s;
           unfix();
