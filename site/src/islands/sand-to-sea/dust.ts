@@ -15,8 +15,9 @@
 //    turn"): a brink streams hard where a gust is passing and the pulse travels along it.
 //  - The air over the erg: dust thick and warm low over the dunes and thinning upward (a scale height of seven
 //    metres), in billows a hundred metres long that are carried down the wind at its speed, clear beyond the erg.
-//    Five translucent sheets draped over the ground at one to eighteen metres, each faded where the ground comes up
-//    to it and near the lens. From the orbit they are the moving plumes over the sand; from a dune they take the
+//    Three translucent sheets draped over the ground at one and a half to twelve metres, each faded where the ground
+//    comes up to it and near the lens, and not drawn at all for a lens down among the dunes (seen edge on they are
+//    faded out there anyway, and they were three milliseconds of its frame). From the orbit they are the moving plumes over the sand; from a dune they take the
 //    far crests toward warm haze, as his frame's far dune is taken.
 //  - And the drift: a few thousand large faint sprites launched from the brinks, for what blows beyond the sheet.
 //
@@ -120,7 +121,7 @@ const WISP: [number, number, number] = [0.48, 0.28, 0.15];
 const HG_G = 0.5;
 /** The air over the erg: the draped sheets' heights over the ground (metres), the dust's scale height, and the
  * vertical optical depth of the whole layer where a billow is thickest. */
-const AIR_SHEETS = [1, 3, 6, 11, 18];
+const AIR_SHEETS = [1.5, 5, 12];
 const AIR_SCALE = 7;
 const AIR_DEPTH = 0.32;
 /** The air's tone (fine dust, scene-linear): paler and less red than the wisps, toward the photographs' low white. */
@@ -636,7 +637,10 @@ export function createCrestPlumes(o: PlumeOptions) {
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
     // draped over the ground at the sheet's height (the ground read smooth in the vertex stage)
     const g0 = positionGeometry;
-    m.positionNode = vec3(g0.x, texture(smooth, groundUv!(g0.x, g0.z)).level(0).r.add(aL.x), g0.z);
+    // (a lens within 30 m of the ground sees the sheets edge on, where they are let go: then they are folded to
+    // nothing in the vertex stage and cost no pixels)
+    const lensUp = step(30, cameraPosition.y.sub(texture(smooth, groundUv!(cameraPosition.x, cameraPosition.z)).level(0).r));
+    m.positionNode = mix(vec3(x0, -1e4, z0), vec3(g0.x, texture(smooth, groundUv!(g0.x, g0.z)).level(0).r.add(aL.x), g0.z), lensUp);
     const p = positionWorld;
     const al = p.x.mul(u.wind.x).add(p.z.mul(u.wind.y)), ac = p.z.mul(u.wind.x).sub(p.x.mul(u.wind.y));
     // carried at the wind of its height (a log profile over sand, roughness 1 mm: two thirds of the 10 m wind at a
@@ -646,14 +650,13 @@ export function createCrestPlumes(o: PlumeOptions) {
     // billows a hundred metres and more down the wind, narrower across it, and streaks in them; each sheet its own
     // slice of the same air (so the layers do not print one pattern twice), all of it thicker in a gust
     const layerK = varying(aL.z);
-    const big = turning(noise.at(run.div(150), ac.div(80), 0.29, 0.61), u.time.mul(0.012).add(layerK.mul(0.21)));
-    const mid = turning(noise.at(run.div(46), ac.div(19), 0.83, 0.17), u.time.mul(0.03).add(layerK.mul(0.37)));
+    const big = turning(noise.at(run.div(110), ac.div(55), 0.29, 0.61), u.time.mul(0.012).add(layerK.mul(0.37)));
     const streak = turning(noise.at(run.div(90), ac.div(6), 0.41, 0.93), u.time.mul(0.05).add(layerK.mul(0.5)));
     const gust = gustAt(p.x, p.z);
     const plume = texture(plumeTex, vec2(p.x.sub(x0).div(x1 - x0), p.z.sub(z0).div(z1 - z0))).r;
     // the plumes are the low air's (the top sheets carry a thinner, wider haze)
     const plumeShare = varying(float(1).sub(smoothstep(4, 16, aL.x)).mul(0.75).add(0.25));
-    const billows = smoothstep(-0.45, 0.5, big.mul(1.0).add(mid.mul(0.55)).add(streak.mul(0.35)).add(gust.sub(0.5).mul(0.5)));
+    const billows = smoothstep(-0.45, 0.5, big.mul(1.15).add(streak.mul(0.4)).add(gust.sub(0.5).mul(0.5)));
     const dens = billows.mul(gust.mul(0.5).add(0.5)).mul(mix(float(0.35), plume.mul(1.6), plumeShare));
     // faded where the ground comes up to the sheet, near the lens, and over the rectangle's last 90 m
     const over = p.y.sub(groundAtNode(p.x, p.z));

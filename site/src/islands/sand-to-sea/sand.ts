@@ -19,7 +19,7 @@
 // one grown tile (noise.png, pipeline/island_sand_to_sea_noise.py), not computed.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, cameraPosition, cos, dFdx, dFdy, dot, exp, float, floor, fract, fwidth, length, max, min, mix,
+  Fn, If, cameraPosition, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix,
   normalWorld, normalize, positionWorld, pow, property, saturate, sin, smoothstep, sqrt, step, texture,
   transformNormalToView, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
@@ -314,7 +314,7 @@ export function sandSurface(o: SandOptions) {
   const [l0, l1] = SAND.wavelengths;
   const seen = (lambda: number) => smoothstep(1.3, 3.2, float(lambda).div(footprint));
   const w0 = seen(l0);
-  const w1 = seen(l1).mul(float(1).sub(smoothstep(2.0, 5.0, float(l0).div(footprint)))).mul(0.45).mul(u.forms);
+  const w1 = smoothstep(1.8, 3.6, float(l1).div(footprint)).mul(float(1).sub(smoothstep(2.0, 5.0, float(l0).div(footprint)))).mul(0.45).mul(u.forms);
   const shows = o.shows ?? float(1);
   const near0 = byExample(tex, p, reachX, reachY, o.windTo, 1, 0.75, w0.mul(rippled).mul(shows).mul(exemplarOn), 0.37);
   const far1 = byExample(tex, p, reachX, reachY, o.windTo, 5, 0.75, w1.mul(rippled).mul(shows).mul(exemplarOn), 17.21);
@@ -346,24 +346,36 @@ export function sandSurface(o: SandOptions) {
   // Sand on the move, two ways, both down the wind in gusts that travel with it.
   // Near the lens: the room's streamers, threads of saltating sand racing over the ripples (_sand-to-sea-glsl.ts,
   // streamers), here in metres on the ground. They are threads where a noise crosses nothing, never thinner than a
-  // pixel and a bit (their width is the noise's own footprint, fwidth, so they grey out instead of flickering), in
+  // pixel and a bit (their width follows the noise's own footprint, so they grey out instead of flickering), in
   // patches that come and go with the gusts, grainy along their length.
   const gustN = gustNoise(noise, along, across, u.time, u.windMs);
-  const gw = smoothstep(-0.3, 0.6, gustN).mul(0.7).add(0.65); // 0.65 at a lull, 1.35 in a 31 mph gust
-  const aa = along.sub(u.time.mul(u.windMs).mul(0.33).mul(gw)); // the grain cloud: a third of the 10 m wind
-  const bb = across.add(sin(aa.mul(0.5).add(noise.at(across.mul(0.25), 0.5, 0.17, 0.61).x.mul(8))).mul(0.45))
-    .add(turning(noise.at(aa.mul(0.1), across.mul(0.3), 0.73, 0.29), u.time.mul(0.12)).mul(2.2));
-  const n1 = turning(noise.at(aa.mul(0.03), bb.mul(0.32), 0.21, 0.83), u.time.mul(0.08)).mul(2.6);
-  const k1 = max(fwidth(n1).mul(1.3), 0.11);
-  const line1 = exp(n1.div(k1).pow(2).negate()).mul(min(float(1), float(0.16).div(k1)));
-  const n2 = turning(noise.at(aa.mul(0.045), bb.mul(0.7), 0.47, 0.09), u.time.mul(0.1).add(3)).mul(2.6);
-  const k2 = max(fwidth(n2).mul(1.3), 0.08);
-  const line2 = exp(n2.div(k2).pow(2).negate()).mul(min(float(1), float(0.12).div(k2))).mul(0.6);
-  const patchy = smoothstep(-0.2, 0.45, noise.at(aa.mul(0.045), across.mul(0.09), 0.61, 0.43).z.mul(2.6).add(gw.sub(1).mul(0.9)));
-  const grainy = smoothstep(-0.35, 0.6, noise.at(aa.div(footprint.mul(1.6).max(0.004)), bb.mul(2), 0.13, 0.57).y.mul(2.6));
   const exposed = saturate(float(1).sub(lee.mul(steep).mul(1.4))).mul(smoothstep(-0.25, 0.1, dot(N, wind3).negate().add(0.12)));
   const nearLens = float(1).sub(smoothstep(0.03, 0.09, footprint));
-  const threads = max(line1, line2).mul(patchy).mul(mix(0.6, 1.0, grainy)).mul(0.5).mul(exposed).mul(u.blow).mul(nearLens);
+  // (the threads' seven taps are read only near the lens: a branch, with everything it reads set down before it and
+  // its width worked out from the pixel's footprint, not fwidth, which may not be taken inside a branch)
+  const threads = Fn(() => {
+    const fp = property('float'), ex = property('float'), al = property('float'), acr = property('float'), g = property('float');
+    const out = property('float');
+    fp.assign(footprint); ex.assign(exposed.mul(nearLens).mul(u.blow)); al.assign(along); acr.assign(across); g.assign(gustN);
+    out.assign(0);
+    If(ex.greaterThan(0.002), () => {
+      const gw = smoothstep(-0.3, 0.6, g).mul(0.7).add(0.65); // 0.65 at a lull, 1.35 in a 31 mph gust
+      const aa = al.sub(u.time.mul(u.windMs).mul(0.33).mul(gw)); // the grain cloud: a third of the 10 m wind
+      const bb = acr.add(sin(aa.mul(0.5).add(noise.at(acr.mul(0.25), 0.5, 0.17, 0.61).x.mul(8))).mul(0.45))
+        .add(turning(noise.at(aa.mul(0.1), acr.mul(0.3), 0.73, 0.29), u.time.mul(0.12)).mul(2.2));
+      // (a noise of these frequencies changes by about 1.3 a metre across the threads and 0.15 along them)
+      const n1 = turning(noise.at(aa.mul(0.03), bb.mul(0.32), 0.21, 0.83), u.time.mul(0.08)).mul(2.6);
+      const k1 = max(fp.mul(1.7), 0.11);
+      const line1 = exp(n1.div(k1).pow(2).negate()).mul(min(float(1), float(0.16).div(k1)));
+      const n2 = turning(noise.at(aa.mul(0.045), bb.mul(0.7), 0.47, 0.09), u.time.mul(0.1).add(3)).mul(2.6);
+      const k2 = max(fp.mul(3.6), 0.08);
+      const line2 = exp(n2.div(k2).pow(2).negate()).mul(min(float(1), float(0.12).div(k2))).mul(0.6);
+      const patchy = smoothstep(-0.2, 0.45, noise.at(aa.mul(0.045), acr.mul(0.09), 0.61, 0.43).z.mul(2.6).add(gw.sub(1).mul(0.9)));
+      const grainy = smoothstep(-0.35, 0.6, noise.at(aa.div(fp.mul(1.6).max(0.004)), bb.mul(2), 0.13, 0.57).y.mul(2.6));
+      out.assign(max(line1, line2).mul(patchy).mul(mix(0.6, 1.0, grainy)).mul(0.5).mul(ex));
+    });
+    return out;
+  })();
   // From the air: long pale snakes a few metres wide (what the threads are from a hundred metres up), which melt
   // into the tone from very far.
   const run = along.sub(u.time.mul(u.windMs).mul(0.5));
