@@ -3,8 +3,9 @@
 // the engine hangs the skirts and the plinth from the same heights file and carries the camera, the void and the
 // governor. The sun is driven here from the morning's record, 06:00 to 08:30 CEST, out and back.
 //
-// Cuts for Jack to choose between (pipeline/island_high_places.py, cut.ts): `village` (the default), `capped` (the
-// bowl planed off at 760 m), and the earlier `bowl`, `town`, `lake`. `?cut=` picks one; `?cap=<m>` caps any cut.
+// Cuts for Jack to choose between (pipeline/island_high_places.py, cut.ts): `village` (the default: the old town),
+// `village-wide` (the village with the wall 650 m back), `capped` (the bowl planed off at 760 m), and the earlier
+// `bowl`, `town`, `lake`. `?cut=` picks one; `?cap=<m>` caps any cut.
 // Stand-ins on this island, by name: the lake's surface and its face on the cut (water-standin.ts) until the
 // engine's water and its mirror land; the lake's bed, which trees are broadleaved, and the high snow are drawn
 // (site/src/islands/SOURCES.md).
@@ -56,15 +57,19 @@ function cutCamera(cut: Cut): CutCamera {
     minDistance: size * (cut.name === 'town' ? 1.25 : 0.9),
     minElevation: cut.name === 'town' ? 27 : cut.name === 'lake' ? 16 : 12,
   };
+  if (cut.name === 'village-wide') {
+    // The wider village (E1): the town across the water from the lake (the camera east by north of it, looking west
+    // by south), low, as his stack photograph is; the town in the window's lower third and the wall rising behind it
+    // to the slab's cut edge, the lake under it giving them back. The orbit turns about a point 130 m over the
+    // church. Checked at 2000 x 1200 CSS px on the lab page: the lakefront from the church to the tripod spot 523 px,
+    // the Evangelical tower 101 px (its helm 56), water 0.28 of the slab's top in the window. At 1:1 the houses hold
+    // to about 600 m (nearer, their walls are flat paint and their roofs blocks): the closest the orbit comes.
+    const [cx, cz] = cut.fromMap(28.8, 46.1);
+    return { ...wide, azimuth: 15, elevation: 15, distance: 870, target: [cx, 130, cz], minDistance: 600, minElevation: 12 };
+  }
   if (cut.name !== 'village') return wide;
-  // The village: the town across the water from the lake (the camera east by north of it, looking west by south),
-  // low, as his stack photograph is; the town in the window's lower third and the wall rising behind it to the
-  // slab's cut edge, the lake under it giving them back. The orbit turns about a point 130 m over the church.
-  // Checked at 2000 x 1200 CSS px on the lab page: the lakefront from the church to the tripod spot 523 px, the
-  // Evangelical tower 101 px (its helm 56), water 0.28 of the slab's top in the window. At 1:1 the houses hold to
-  // about 600 m (nearer, their walls are flat paint and their roofs blocks): the closest the orbit comes.
-  const [cx, cz] = cut.fromMap(28.8, 46.1);
-  return { ...wide, azimuth: 15, elevation: 15, distance: 870, target: [cx, 130, cz], minDistance: 600, minElevation: 12 };
+  // The village: the old town from the lake side, the wall behind it, the slab whole under the islands page's words.
+  return { ...wide, azimuth: 15, elevation: 40, distance: 1400, target: [0, 60, 0], minDistance: 600, minElevation: 12 };
 }
 
 export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(location.search)) {
@@ -120,8 +125,8 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       minDistance: view.minDistance,
       minElevation: view.minElevation,
     },
-    // (the village: the base just under the deepest bed on its lake face, so that face is the water over a band of bed)
-    slab: { baseDepth: name === 'village' ? -cut.doc.min_m + 6 : Math.max(140, -cut.doc.min_m + size * 0.02) },
+    // (the villages: the base just under the deepest bed on the lake face, so that face is the water over a band of bed)
+    slab: { baseDepth: name === 'village' || name === 'village-wide' ? -cut.doc.min_m + 6 : Math.max(140, -cut.doc.min_m + size * 0.02) },
 
     ground: async (ctx) => {
       const group = new THREE.Group();

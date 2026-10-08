@@ -1,33 +1,33 @@
 {
   "$comment": "Written by pipeline/island_high_places.py; do not edit by hand.",
   "name": "high-places/village",
-  "says": "the village from the lake: the old town from its south end to beyond the tripod, the wall behind it cut in section 650 m back, the lake to about 400 m out",
-  "width": 1081,
-  "height": 1061,
+  "says": "the old town from the lake: the Marktplatz, the two churches, Maria am Berg, the lakefront row to beyond the tripod, the wall behind cut in section",
+  "width": 581,
+  "height": 561,
   "size_m": [
-    1080.0,
-    1060.0
+    580.0,
+    560.0
   ],
   "cell_m": [
     1.0,
     1.0
   ],
   "encoding": "uint16-le",
-  "min_m": -102.16,
-  "max_m": 570.112,
+  "min_m": -37.462,
+  "max_m": 370.4,
   "sea_level_m": 0,
   "lake_level_m_above_adria": 507.86,
   "up_bearing_deg": 270.0,
   "centre": {
-    "lat": 47.56238,
-    "lon": 13.648102
+    "lat": 47.56256,
+    "lon": 13.648235
   },
   "centre_map_m": [
-    -90.0,
-    20.0
+    -80.0,
+    40.0
   ],
   "layout": "row 0 is the far edge (-z, facing up_bearing_deg); column 0 is the left edge (-x); samples on the border",
-  "bin_sha256": "f03a03987e8dc49ef86e7e413c5a7ec296681b49b364902d459972374f0b3973",
+  "bin_sha256": "b79b623c855f54762d2e4bc274e4092ff96dec415ca9e03e1616914ae5341beb",
   "layers": {
     "canopy.png": "8-bit, same grid: height of trees over the ground in steps of 0.25 m (surface model minus terrain model; roofs, water and anything under 1.5 m removed)",
     "cover.png": "RGB, same grid: R bare rock (steep ground with no canopy), G how broadleaved the forest is (drawn), B 255 on a road or path (OSM ways by class), up to 150 within 4 m of a building (yard; less on a slope, where it is garden)",
@@ -38,8 +38,8 @@
   },
   "crown_sheets": {
     "cell_m": 0.5,
-    "width": 2160,
-    "height": 2120
+    "width": 1160,
+    "height": 1120
   },
   "sun": {
     "from": "06:00",
@@ -206,8 +206,8 @@
   },
   "places": {
     "vantage": {
-      "x": 230.0,
-      "z": 145.0,
+      "x": 210.0,
+      "z": 135.0,
       "heading_deg": 192.8,
       "pitch_deg": 2.3,
       "fov_v_deg": 26.8,
@@ -216,13 +216,13 @@
       "basis": "two churches in the stack photograph: the choir of Maria am Berg at the frame's right edge, 17.4 degrees right of the Evangelical tower, fixes an arc on the lake; on it, where the near boathouse is just out of frame and the foreground is water; 190 m from the tower, 29 m from the phone's GPS; good to about 8 m; Jack to confirm"
     },
     "vantage_gps": {
-      "x": 201.25,
-      "z": 143.43,
+      "x": 181.25,
+      "z": 133.43,
       "basis": "the tripod photograph's GPS (the phone, 22 minutes before the stack)"
     },
     "church": {
-      "x": 26.1,
-      "z": 118.8
+      "x": 6.1,
+      "z": 108.8
     }
   },
   "sources": [

@@ -1,5 +1,5 @@
 // The lab page's script: mounts the island on the page's canvas from the address's switches and hands the checks
-// a handle (window.__island). ?cut=village|capped|bowl|town|lake  ?minute=<0..150 after 06:00>  ?hold  ?view=<name>
+// a handle (window.__island). ?cut=village|village-wide|capped|bowl|town|lake  ?minute=<0..150 after 06:00>  ?hold  ?view=<name>
 // ?mirror=0  ?town=0  ?forest=0  ?scale=<render scale>  ?tripod=<east>,<north> (a candidate tripod spot, map metres)
 import { cutFrom } from './cut';
 import { mountHighPlaces } from './island';

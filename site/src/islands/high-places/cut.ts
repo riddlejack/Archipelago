@@ -2,9 +2,11 @@
 // (the bed under the lake included) and four rasters on the same grid. Everything here is in the slab's frame:
 // metres, y up from the lake's level, x to the right and +z toward the near edge, the origin at the slab's centre.
 //
-// The cuts: `village` (the default: the old town from the lake side, 1 m), `capped` (the bowl pulled in at the far
-// side and planed off at 760 m above the lake, where his photograph's frame ends and the forest meets the rock),
-// `bowl`, `town`, `lake`. A cap planes the ground off at a height: `capped` bakes its own (heights.json `cap_m`, also
+// The cuts: `village` (the default: the old town alone from the lake side, 580 x 550 m at 1 m, so that the islands
+// page shows it whole under its words), `village-wide` (the village from its south end to beyond the tripod with the
+// wall 650 m back, 1,080 m at 1 m: whole on the lab page, cropped on the islands page), `capped` (the bowl planed
+// off at 760 m above the lake, where his photograph's frame ends and the forest meets the rock), `bowl`, `town`,
+// `lake`. A cap planes the ground off at a height: `capped` bakes its own (heights.json `cap_m`, also
 // in heights.bin); on any other cut `?cap=<metres above the lake>` planes it at load (`?cap=0` or none: no cap).
 // Under `?cap=` only this island's ground, skirts and heightAt are planed; the engine's own copy of the heights
 // (ctx.heightfield, ctx.heightAt: the camera's lift and the pointer's pick) is not.
@@ -12,8 +14,8 @@
 // `?light=surface` loads the earlier raster, swept over the surface model (trees and roofs shading one another).
 import * as THREE from 'three/webgpu';
 
-export type CutName = 'village' | 'capped' | 'town' | 'bowl' | 'lake';
-export const CUTS: CutName[] = ['village', 'capped', 'bowl', 'town', 'lake'];
+export type CutName = 'village' | 'village-wide' | 'capped' | 'town' | 'bowl' | 'lake';
+export const CUTS: CutName[] = ['village', 'village-wide', 'capped', 'bowl', 'town', 'lake'];
 export const DEFAULT_CUT: CutName = 'village';
 export const BASE = '/_islands/high-places';
 

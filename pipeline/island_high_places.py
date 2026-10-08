@@ -216,15 +216,37 @@ def fetch(refresh=False, only=None, log=print):
 # The cuts Jack picks between. centre: x east, y north of ORIGIN; size: metres across (left to right, seen from
 # the near edge) and deep (near edge to far edge); up: the compass bearing the far edge faces; cell: metres per
 # height sample; master: which pair of windows it is cut from.
+# The village's map extent: north from, to; east from (the far edge, up the wall), to (out on the lake). North -250
+# to +330 holds the southernmost house of the old town (-241) and the tripod (55, 250) with 80 m to spare. The far
+# edge was pushed up the wall for as long as the islands page's checks held at the opening view (def.ts: the slab
+# whole and clear of the words through a full turn at a pull-back of 1.0, the houses across at least 700 CSS px, the
+# Evangelical spire at least 25 px, water at most half the slab's top). At 35 degrees, with the lake edge at +250:
+# far edge -300 at 1,600 m (spire 27.0 px, houses 777 px), -360 at 1,733 m (spire 24.7: fails), -420 at 1,920 m
+# (22.0: fails). With the lake edge pulled in to +200 (the tripod still 145 m from it, the bed 37 m deep there):
+# -300 at 1,579 m (27.4), -360 at 1,680 m (25.5, houses 752 px at azimuth 0, water 0.25), -420 at 1,868 m (22.4:
+# fails). So -360 and +200: the wall cut in section 370 m above the lake, as high as the slab carries
+VILLAGE_EXTENT = (-250.0, 330.0, -360.0, 200.0)
+
+
+def _facing_west(n0, n1, e0, e1):
+    """centre and size of a cut whose far edge faces west (up 270) over map north n0..n1 and east e0..e1."""
+    return {"centre": ((e0 + e1) / 2, (n0 + n1) / 2), "size": (n1 - n0, e1 - e0), "up": 270.0}
+
+
 CUTS = {
     # size is (left to right as seen from the near edge, depth toward the far edge); with up 270 the far edge faces
     # west, so size = (north-south, east-west) and the near edge is the lake side
-    # the village: map north -520..+560 (the old town's south end to beyond the tripod), east -620..+440 (the wall
-    # 650 m behind the shore, cut in section at 570 m above the lake, to 400 m out on the lake). The far edge was
-    # tried at east -420, -520 and -620: the default view's checks (def.ts) held at all three, so the wall is kept
-    # as big as the slab carries
-    "village": {"centre": (-90.0, 20.0), "size": (1080.0, 1060.0), "up": 270.0, "cell": 1.0, "master": "near",
-                "says": "the village from the lake: the old town from its south end to beyond the tripod, the wall behind it cut in section 650 m back, the lake to about 400 m out"},
+    # the village (the default, October 8, round two): the old town alone, so that on the islands page the slab is
+    # whole and below the words at its opening distance and the town is the subject. Map north and east from
+    # VILLAGE_EXTENT below: the Marktplatz, both churches, Maria am Berg's terrace, the lakefront row and the tripod
+    # with a margin, the wall behind the town cut in section at the far (west) edge, the lake about 150 m out
+    "village": {**_facing_west(*VILLAGE_EXTENT), "cell": 1.0, "master": "near",
+                "says": "the old town from the lake: the Marktplatz, the two churches, Maria am Berg, the lakefront row to beyond the tripod, the wall behind cut in section"},
+    # the wider village (E1, October 8): map north -520..+560 (the old town's south end to beyond the tripod), east
+    # -620..+440 (the wall 650 m behind the shore, cut in section at 570 m above the lake, to 400 m out on the lake).
+    # On the lab page it holds; on the islands page it cannot clear the words at the page's most (1.6x)
+    "village-wide": {"centre": (-90.0, 20.0), "size": (1080.0, 1060.0), "up": 270.0, "cell": 1.0, "master": "near",
+                     "says": "the village from the lake: the old town from its south end to beyond the tripod, the wall behind it cut in section 650 m back, the lake to about 400 m out"},
     "town": {"centre": (-100.0, -100.0), "size": (1300.0, 1100.0), "up": 270.0, "cell": 1.0, "master": "near",
              "says": "tight on the town: the lakefront, the two churches, the funicular, the wall above the Rudolfsturm"},
     "bowl": {"centre": (-50.0, -1200.0), "size": (3800.0, 2700.0), "up": 270.0, "cell": 2.0, "master": "near",
@@ -456,7 +478,7 @@ def _trees(M, log):
     return out
 
 
-CROWN_CELL = {"village": 0.5, "town": 0.5, "bowl": 1.5, "capped": 1.5}  # metres per texel of the crown sheets; the whole-lake cut has none
+CROWN_CELL = {"village": 0.5, "village-wide": 0.5, "town": 0.5, "bowl": 1.5, "capped": 1.5}  # metres per texel of the crown sheets; the whole-lake cut has none
 
 
 def _crown_sheet(name, M, trees, log):

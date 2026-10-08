@@ -9,7 +9,8 @@ const line = document.querySelector<HTMLElement>('[data-island-minute]');
 
 async function start() {
   if (!host) return;
-  // the cut: ?cut= when it names one, else the island's default (the village; def.ts)
+  // the cut: ?cut= when it names one (village, village-wide, capped, bowl, town, lake), else the island's default
+  // (the village; def.ts)
   const { def, places } = await loadHighPlaces(undefined, q);
   const handle = await mountIsland(host, def);
   const stand = (e?: number, n?: number) => handle.setCamera(places.tripod(e, n));
