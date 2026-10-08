@@ -450,7 +450,7 @@ def clouds_patch(src, check_dir, out_png):
     sat_clear = np.percentile(sat[sky], 80)
     a_s = 1 - sat / max(sat_clear, 1e-3)
     # only what is clearly cloud: a half-cloudy pixel of his sky beside the dome's own sky reads as a blotch
-    a = np.clip((np.minimum(a_l * 1.2, a_s * 1.4) - 0.2) / 0.5, 0, 1)
+    a = np.clip((np.minimum(a_l * 1.6, a_s * 1.4) - 0.1) / 0.5, 0, 1)
     a = a * a * (3 - 2 * a)
     a[~sky] = 0
     # soft: about a fifth of a degree
@@ -459,6 +459,16 @@ def clouds_patch(src, check_dir, out_png):
     for ax in (0, 1):
         a = sum(kk * np.roll(a, i - 8, axis=ax) for i, kk in enumerate(k))
     a[~sky] = 0
+    # eased away from his cliffs and headlands over about half a degree: the model's cliff stands elsewhere in
+    # the window, and his cliff's outline cut into the clouds would show as a slope in an open sky
+    land = (~sky & (elev > 0.3)).astype(np.float64)
+    k2 = np.exp(-0.5 * (np.arange(-40, 41) / 14.0) ** 2)
+    k2 /= k2.sum()
+    for ax in (0, 1):
+        pad = np.pad(land, [(40, 40) if i == ax else (0, 0) for i in (0, 1)], mode="edge")
+        land = sum(kk * np.take(pad, np.arange(i, i + land.shape[ax]), axis=ax) for i, kk in enumerate(k2))
+    a *= np.clip(1 - 3 * land, 0, 1)
+    print(f"  clouds: the frame's left third, cloud over half: {(a[:, : w // 3][sky[:, : w // 3]] > 0.5).mean():.2f}")
     # the patch: bearings across the frame, elevations from the horizon to its top edge, at the frame's own scale
     half = src["hfov"] / 2
     b0, b1 = src["bearing"] - half, src["bearing"] + half
