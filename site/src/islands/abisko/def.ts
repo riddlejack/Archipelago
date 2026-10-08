@@ -19,6 +19,7 @@ import { createEnv, type Env } from './env';
 import { createGround, type Ground } from './ground';
 import { createPine } from './pine';
 import { extremes, gOf, label, moment, SPAN_MIN, windAt } from './record';
+import { createDescent, type Descent, type DescentPhase } from './descent';
 import { createDogs, type Dogs } from './dogs';
 import { createScrub } from './scrub';
 import { createSpindrift } from './spindrift';
@@ -70,6 +71,17 @@ export interface AbiskoChecks {
   /** a click on the island at a world point (the engine's pick): on the ice it sends the team. True if it
    *  landed on the ice; a click on land or in the void does nothing. */
   click(point: { x: number; y: number; z: number } | null): boolean;
+  /** the door (descent.ts): the camera comes down to the vantage and, unless `cover` is false, a cloud bank
+   *  covers the window; resolves when the window is wholly cloud (uncovered: when the camera rests) */
+  descend(o?: { cover?: boolean }): Promise<void>;
+  /** the way back: the cloud thins and the camera rises to the orbit it left */
+  ascend(): Promise<void>;
+  /** 0 no cloud ... 1 the window is the even cloud */
+  covered(): number;
+  /** for the checks: where the descent is (path 0 on the orbit, 1 at the vantage), or null while not mounted */
+  descentState(): { phase: DescentPhase; path: number; cover: number } | null;
+  /** for the checks: the path sampled, from the orbit as it stands or a given one; rows as descent.ts gives them */
+  descentPath(n?: number, from?: { az: number; el: number; dist: number }): number[][];
 }
 
 export type AbiskoIslandDef = IslandDef & { abisko: AbiskoChecks };
@@ -130,6 +142,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
   let lightMoves = 0;
   let dogs: Dogs | null = null;
   let cracks: Crack | null = null;
+  let door: Descent | null = null;
   const runDogs = (): boolean => {
     const ok = dogs ? dogs.run() : false;
     if (ok) askFrame();
@@ -172,6 +185,14 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       askFrame();
       return true;
     },
+    descend(o) {
+      if (!door) throw new Error('abisko: the island is not mounted');
+      return door.descend(o);
+    },
+    ascend: () => (door ? door.ascend() : Promise.resolve()),
+    covered: () => door?.covered() ?? 0,
+    descentState: () => door?.state() ?? null,
+    descentPath: (n, from) => door?.samples(n, from) ?? [],
   };
 
   return {
@@ -289,6 +310,8 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       dogs = team;
       const crack = createCrack(terrain, env);
       cracks = crack;
+      // TEMP (ex-perf, the cost table): the pieces by hand; removed before the report
+      (globalThis as unknown as { __abiskoParts?: object }).__abiskoParts = { ctx, env, ground, aurora, pine, scrub, drift, crack, team };
       const { x: vx, z: vz } = terrain.doc.vantage;
       pine.object.position.set(vx, terrain.heightAt(vx, vz), vz);
       ctx.world.add(aurora.object, pine.object, scrub.object, drift.object);
@@ -337,6 +360,13 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       ctx.fill.groundColor.setRGB(0, 0, 0);
       ctx.fill.intensity = FILL_INTENSITY;
       light();
+
+      // the door: its frame hook goes in ahead of the island's, so the camera is on its path before any
+      // piece's update reads it
+      door = createDescent(ctx, env, () => (live ? live.views.vantage : { position: [0, 2, 10], target: [0, 2, 0] }));
+      ctx.onDispose(() => {
+        door = null;
+      });
 
       ctx.onFrame((dt, t) => {
         const now = moment(g);

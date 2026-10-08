@@ -8,6 +8,8 @@
 //   ?hold              hold the record there
 //   ?dogs=0            leave the sled team out (it crosses once on arrival and on a click on the ice)
 //   ?view=vantage|tree start at a free view (window.__abisko.vantage() and .tree() go there later)
+//   ?view=descend      run the descent 3 seconds after mount (window.__abisko.descend() and .ascend() later)
+//   ?arrival=literal   that descent uncovered: the camera rests at the vantage and no cloud rises
 // and the engine's own switches (?webgl, ?tier=0..4, ?rate=60, ?governor, ?orbit=a|b, ?aa=).
 ---
 
@@ -120,7 +122,7 @@
             handle.onPick((e) => {
               if (e.type === 'up' && a.click(e.point)) call?.setAttribute('data-gone', '');
             });
-            const checks: Pick<AbiskoChecks, 'setG' | 'label' | 'extremes' | 'vantage' | 'tree' | 'views' | 'lightMoves' | 'runDogs'> = {
+            const checks: Pick<AbiskoChecks, 'setG' | 'label' | 'extremes' | 'vantage' | 'tree' | 'views' | 'lightMoves' | 'runDogs' | 'descend' | 'ascend' | 'covered' | 'descentState' | 'descentPath'> = {
               setG: (g, hold = true) => a.setG(g, hold),
               label: a.label,
               extremes: a.extremes,
@@ -129,7 +131,13 @@
               views: a.views,
               lightMoves: a.lightMoves,
               runDogs: a.runDogs,
+              descend: a.descend,
+              ascend: a.ascend,
+              covered: a.covered,
+              descentState: a.descentState,
+              descentPath: a.descentPath,
             };
+            if (view === 'descend') setTimeout(() => void a.descend({ cover: q.get('arrival') !== 'literal' }), 3000);
             (window as unknown as { __abisko?: typeof checks }).__abisko = checks;
             const say = (): void => {
               if (minute) minute.textContent = a.label();
