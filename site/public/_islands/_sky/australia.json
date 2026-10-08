@@ -33,7 +33,8 @@
       1440,
       271
     ],
-    "cloud_share": 0.295
+    "layout": "stacked",
+    "cloud_share": 0.157
   },
   "sources": [
     {
