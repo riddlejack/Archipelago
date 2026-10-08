@@ -42,14 +42,14 @@ export interface Terrain {
 }
 
 /**
- * The unit vector (slab x, z) the record's wind blows toward. +x faces the bearing back_deg + 90 and +z the
- * bearing back_deg + 180 (pipeline/island_abisko.py to_geo), so a wind toward bearing b is (sin d, -cos d) with
- * d = b - back_deg. (The cut's own wind_local_deg has x mirrored, (-sin d, -cos d): night one's drifts in the
- * heights lie on that mirrored axis. The lake's snow here takes the record's.)
+ * The unit vector (slab x, z) the record's wind blows toward: the cut's wind_local_deg (the angle of +x toward
+ * +z), as def.ts gives env.uWind. +x faces the bearing back_deg + 90 and +z the bearing back_deg + 180
+ * (pipeline/island_abisko.py to_geo), so a wind toward bearing b is (sin d, -cos d) with d = b - back_deg; the
+ * bake writes that angle, and the drifts in the heights lie along it.
  */
 export function windToward(doc: CutDoc): [number, number] {
-  const d = ((doc.wind_from_deg + 180 - doc.back_deg) * Math.PI) / 180;
-  return [Math.sin(d), -Math.cos(d)];
+  const a = (doc.wind_local_deg * Math.PI) / 180;
+  return [Math.cos(a), Math.sin(a)];
 }
 
 export async function loadTerrain(binUrl: string, doc: CutDoc, depth = 7): Promise<Terrain> {

@@ -259,9 +259,11 @@ def surface(name, m, beyond=None):
     xs = np.linspace(-half, half, N, dtype=np.float32)
     X, Z = np.meshgrid(xs, xs)
     rng = np.random.default_rng(SEED)
-    # the wind's direction of travel in the slab's frame (angle of +x toward +z)
+    # the wind's direction of travel in the slab's frame (angle of +x toward +z). +x faces the bearing BACK_DEG + 90
+    # and +z the bearing BACK_DEG + 180 (to_geo), so a wind toward bearing b travels along (sin d, -cos d), d = b - BACK_DEG
     to_deg = WIND_FROM_DEG + 180.0
-    wind_local = math.degrees(math.atan2(-math.cos(math.radians(to_deg - BACK_DEG)), -math.sin(math.radians(to_deg - BACK_DEG))))
+    d_to = math.radians(to_deg - BACK_DEG)
+    wind_local = math.degrees(math.atan2(-math.cos(d_to), math.sin(d_to)))
 
     vx, vz = VANTAGE
     dx, dz = X - vx, Z - vz
