@@ -1,0 +1,42 @@
+{
+  "$comment": "Written by pipeline/island_heights.py; do not edit by hand.",
+  "name": "australia",
+  "width": 451,
+  "height": 301,
+  "size_m": [
+    900.0,
+    600.0
+  ],
+  "cell_m": [
+    2.0,
+    2.0
+  ],
+  "encoding": "uint16-le",
+  "min_m": -7.861,
+  "max_m": 71.035,
+  "sea_level_m": 0,
+  "up_bearing_deg": 40.0,
+  "centre": {
+    "lat": -38.66267,
+    "lon": 143.09965
+  },
+  "layout": "row 0 is the far edge (-z, facing up_bearing_deg); column 0 is the left edge (-x); samples on the border",
+  "bin_sha256": "1db3af4b7097400d85d0180f46bc7b98c5cfbfb24914de7461597c03f8070181",
+  "sources": [
+    {
+      "file": "pipeline/terrain_cache/islands/australia/dem.tif",
+      "dataset": "Digital Elevation Model (DEM) of Australia derived from LiDAR, 5 metre grid (Geoscience Australia)",
+      "licence": "Creative Commons Attribution 4.0 International",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/legalcode",
+      "notice": "\u00a9 Commonwealth of Australia (Geoscience Australia) 2025",
+      "surface": "bare earth, heights in metres above the Australian Height Datum; the sea is coded zero",
+      "url": "https://services.ga.gov.au/gis/services/DEM_LiDAR_5m_2025/MapServer/WCSServer?SERVICE=WCS&VERSION=1.0.0&REQUEST=GetCoverage&COVERAGE=1&CRS=EPSG:4283&BBOX=143.087,-38.675,143.112,-38.657&WIDTH=435&HEIGHT=399&FORMAT=GeoTIFF",
+      "fetched": "2026-10-08T03:15:06Z",
+      "sha256": "5a0cc60a4296709eb49c54d87825525c0e728e69edf8936aa1f9517498323fe6"
+    }
+  ],
+  "stand_ins": [
+    "The seabed is drawn, not measured: the source DEM codes the sea as zero. Off the mainland it is an equilibrium beach profile (depth = 0.16 d^(2/3) m at d metres from the shore); round each stack a rock platform 1.6 m down, deepening 0.22 m per metre.",
+    "Ground gentler than a slope of 0.55 is smoothed over about 6 m (survey striping and the stepped waterline of the grid); cliffs and stacks are smoothed over about 3 m, enough to take off the grid's stair-steps."
+  ]
+}
