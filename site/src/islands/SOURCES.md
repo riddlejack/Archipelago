@@ -108,3 +108,18 @@ The foam (`water/foam.ts`, and the FOAM part of `water/surface.ts`): the transpo
 | Jack's photograph `abisko-20250324-012` and `abisko-20250322-007` | The island's colours (sampled), the pine's outline (traced), the ice's colours | `pipeline/island_abisko_palette.py`, `tree-trace.ts`, `ground-tex.ts` | his own |
 
 Modelled, not measured: the lake bed under the ice (shaped from the shore), the ice's thickness on the cut face (0.8 m), the pine's place on the slab (a stand-in until Jack gives it).
+
+## Wyoming survey (appended by the island's survey executor, October 8, 2026)
+
+Fetched by `pipeline/wyoming_survey.py fetch` into `pipeline/terrain_cache/source/wyoming-survey/` (gitignored; `raw/manifest.json` holds each file's url, size and sha256). Plan phase: used for the two sheets in `docs/photography-run/islands/frames/`, not yet on the island.
+
+| Source | What is used | Where | Licence |
+| --- | --- | --- | --- |
+| USGS 3DEP 1 m DEM, project WY_GrandTetonNP_D22 (tiles x53y485, x53y486, x54y485, x54y486; published 2025-01-23; lidar flown 2022-09-23) | The bare earth of the ranch box inside the park (79% of it), its hillshade | `wyoming_survey.py` to `dem-1m.tif`, `hillshade-1m.tif` | Public domain (USGS) |
+| USGS 3DEP 1 m DEM, project WY_North_Converse_2020_D20 (same four tiles; published 2024-03-22; lidar flown May to August 2021) | The ground where D22 stops, south and east of the park line (21% of the box, the cover photograph's hilltop among it) | `dem-1m.tif` | Public domain (USGS) |
+| USGS 3DEP 1 m DEM, project WY_GrandTetonElkRefuge_2014 (published 2020-03-30) | Fetched as the last fallback; no cell of the box needed it | none | Public domain (USGS) |
+| USGS 3DEP lidar point cloud WY_GrandTetonNP_D22 (73 LAZ tiles; published 2025-01-14; flown 2022-09-23) | The 0.5 m height-above-ground model inside the park | `chm-0.5m.tif` | Public domain (USGS) |
+| USGS 3DEP lidar point cloud WY_North_Converse_2020_D20 (34 LAZ tiles; published 2023-04-07; flown 2021) | The same model outside the park | `chm-0.5m.tif` | Public domain (USGS) |
+| USDA FSA NAIP 2022, 0.6 m, four bands (six quarter quads, acquired 2022-07-19), via Microsoft Planetary Computer STAC collection `naip` | The imagery on both sheets | `naip.tif` | Public domain (USDA FSA) |
+| NPS Land Resources Division, NPS Boundary (TractsNet), unit GRTE (edited 2025-03-13; fetched 2026-10-08) | Grand Teton National Park's boundary line | `raw/nps/grte-boundary.geojson` | Public domain (NPS) |
+| OpenStreetMap via the Overpass API (fetched 2026-10-08) | Lines and labels only: the highway, paths and tracks, the Snake River, the ranch's buildings | `raw/osm/overpass.json` | ODbL 1.0, © OpenStreetMap contributors |
