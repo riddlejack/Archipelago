@@ -1,0 +1,4 @@
+# Baked sheets are pipeline output (pipeline/wyoming_island.py); regenerate, do not commit.
+*.png
+*.webp
+*.bin
