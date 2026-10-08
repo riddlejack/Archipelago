@@ -20,12 +20,15 @@
 //   nearer; the mid and near levels are meshes whose instance buffers are refilled from the
 //   cells at that level when the levels change. So the first view is five draw calls, and nothing is uploaded while
 //   the levels stand still.
-//   A figure's pose is baked into its geometry (three applies the instance matrix before a material's positionNode,
-//   so a pose cannot be bent in the vertex stage under the instance's turn): standing, or seated in its chair.
-//   The palm frond is fronds.ts's own geometry (its second variant) cut down: near, the rachis and every second
-//   leaflet's upper face (a leaf drawn from both sides by the material); mid, a ribbon for the rachis and a sawtooth
-//   through the leaflets' own bases and points, twelve teeth a side; far, the same sawtooth with four. A held frond
-//   is widened across (x 1.7 to 2.1): a 1.3 m frond is about twice as broad for its length as fronds.ts's 3.6 m ones.
+//   THE PEOPLE (wave A, item 3's gate) are MakeHuman figures from people.bin (people.ts; pipeline/holy_cities_people.py):
+//   four bodies, men and women of two ages, in five poses (standing on one leg, a palm held up, an olive sprig at the
+//   chest, seated, seated folding a palm), dressed by garment shells and coloured per person here from his frames -006
+//   and -009. Near is about 1,500 triangles, mid 400; far is one shape a pose of tens of triangles. Each figure's pose is
+//   baked into its geometry (three applies the instance matrix before a material's positionNode). The crowd appears
+//   when the file has loaded (`ready`).
+//   The palm frond is people.ts's, at its true size (frame -005: about 1.2 m, leaflets to about 0.3 m): it reads by its
+//   two faces (dark above, pale below, the end yellowed, as in his frame -006), not by being drawn wider. It is held in
+//   the figure's own hand at the anchor the pipeline wrote, leaving it the pose's way.
 //   Its motion is fronds.ts's vertex-stage model, copied (fronds.ts does not export it): the lean with the square of
 //   the local speed between the record's mean and its gust by a noise field carried downwind, each frond's own swing,
 //   the leaflets' shiver (scaled to the frond's length), the clicks' fronts. The pivot is the hand, not the ground.
@@ -34,12 +37,11 @@
 //   bend is past that lean. A look, and the probe's answer to whether the wind reads from the first view.
 //
 // WHAT IS FROM WHERE
-//   The clothes' colours: a k-means of Jack's frames -009 (the square full, 11:51) and -005 (the crowd with palms),
-//   weighted by eye. The chairs, the rows facing the basilica and the sectors: -20250414-004 (the square from the
+//   The clothes' colours: people.ts (k-means and named garments of his frames -009 and -006, where each is said there). The chairs, the rows facing the basilica and the sectors: -20250414-004 (the square from the
 //   dome) and -009. The olive sprigs: -010. Places: levels.ts (groundY), the oval (published.ts OVAL, Serlio's figure
 //   as levels.ts draws it), the corridors' inner faces (basilica-front.ts, the map's outlines), the bollards and
 //   lamps (square-map.ts), the fountains (square.ts).
-// ESTIMATED (all of it a guess unless named above): every proportion of a figure and a chair; the seat pitch
+// ESTIMATED (all of it a guess unless named above): the chair's proportions; the shares of bodies, sunglasses, hats and long coats; the seat pitch
 //   (0.56 m), the row pitch (0.95 m), sectors of 16 by 12 with 2.4 and 3 m aisles; the share seated (SEATED); how
 //   the standing crowd thins (STAND); who holds what; the frond's length when held (1.0 to 1.6 m) and how it is held;
 //   the sheen's colour and strength; the clear ring (inside the bollards, 27.5 m) and the aisles.
@@ -50,14 +52,17 @@ import {
   DoubleSide,
   DynamicDrawUsage,
   InstancedBufferAttribute,
+  InstancedInterleavedBuffer,
+  InterleavedBufferAttribute,
   InstancedMesh,
   Matrix4,
   MeshStandardNodeMaterial,
+  Quaternion,
   Vector3,
   type Material,
 } from 'three/webgpu';
 import {
-  abs,
+  fract,
   attribute,
   clamp,
   color,
@@ -89,20 +94,21 @@ import { bearingToWorld } from '../sun';
 import type { IslandContext, TslNode } from '../types';
 import { AXIS_BEARING, SLAB, site } from './frame';
 import { buildFronds } from './fronds';
-import { Mesh, ball, box, lathe, matMul, matScale, matTranslate, tube, type P2, type V3 } from './geom';
+import { Mesh, box, lathe, type V3 } from './geom';
 import { groundY } from './levels';
 import { OVAL } from './published';
 import { FOUNTAINS } from './square';
 import { MAP_BOLLARDS, MAP_LAMPS } from './square-map';
 import { FRONT, GUSTS, windClicks, windTime } from './wind';
 import { addProcession, type ProcessionInfo } from './probe-procession';
+import { BODIES, COATS, HATS, LEGS, POSES, SHIRTS, heldFrond, loadPeople, type People, type Pose } from './people';
 
 /** How many people are in the square: one number (the official figure will replace it). ?people= overrides. */
 export const PEOPLE = 25000;
 /** The share of PEOPLE seated (the rest stand, less the priests on the sagrato). ESTIMATED. */
 const SEATED = 0.6;
 /** Levels of detail: metres from the camera to a cell's nearest point. */
-const NEAR = 45;
+const NEAR = 28;
 const MID = 130;
 /** Palm fronds keep their mid level only this near; beyond it, out to MID, they are the far strips. */
 const FROND_MID = 110;
@@ -139,16 +145,7 @@ const pick = (table: readonly (readonly [number, number])[], r: number): number 
   return table[table.length - 1][0];
 };
 
-// --- the palette (sRGB), from Jack's frames ---------------------------------------------------------------------------
-/** Coats: k-means of -009 and -005 (black, charcoal, slate, navy, browns, greige, light grey, white, beige, denim,
- *  and the few pinks, magentas, reds and an orange), weights by eye from the same frames. */
-const COATS = [
-  [0x141215, 19], [0x2d2729, 14], [0x42444b, 10], [0x273464, 8], [0x57382f, 5], [0x6d5850, 5], [0x84736d, 5],
-  [0x9f8f89, 4], [0xafb1ba, 5], [0xe9e7e3, 6], [0xbfa98a, 5], [0x51699d, 4], [0xed5ba2, 1.4], [0x8f2055, 1],
-  [0xbc292a, 1.6], [0xd8673e, 0.6],
-] as const;
-const LEGS = [[0x1a1a1e, 30], [0x2b2f3a, 20], [0x3e4a66, 18], [0x55504a, 10], [0x8a8278, 8], [0xc9c0b0, 5], [0x121212, 9]] as const;
-const HATS = [[0xd9c9a2, 3], [0x1c1c1e, 3], [0x2c3e5a, 2], [0xe2e0da, 2], [0x6a5a48, 1]] as const;
+// --- the palette (sRGB): people.ts (COATS, SHIRTS, LEGS, HATS, sampled from his frames -006 and -009) ----------------
 const ALB = 0xece9e2;
 const CHAIR = 0x3b3d41;
 
@@ -230,6 +227,16 @@ export interface Who {
   hair: number;
   /** 0, or the hat's colour */
   hat: number;
+  /** 1 a cap, 2 a sun hat (when `hat`) */
+  hatKind: 0 | 1 | 2;
+  /** BODIES (people.ts): 0 a man of about 35, 1 of about 60, 2 a woman of about 30, 3 of about 60 */
+  body: number;
+  /** the V at the throat: a shirt, a jumper, a scarf, or the coat zipped */
+  shirt: number;
+  /** 1 sunglasses, 2 a long coat (its hem over the thighs), both 3 */
+  flags: number;
+  /** seated with a palm: folding it (his frame -002) rather than holding it up */
+  fold: boolean;
   /** 0 nothing, 1 a palm frond, 2 an olive sprig */
   holds: 0 | 1 | 2;
 }
@@ -239,13 +246,22 @@ export function layout(people = PEOPLE, seed = 413): { who: Who[]; seats: number
   const who: Who[] = [];
   const dress = (w: Partial<Who> & Pick<Who, 'a' | 's' | 'y' | 'yaw' | 'pose'>, white = false): Who => {
     const r = rand();
+    const old = rand() < 0.32, woman = !white && rand() < 0.5;
+    const coat = white ? ALB : pick(COATS, rand());
+    const hatOn = !white && rand() < (w.pose === 0 ? 0.06 : 0.04);
+    const hatKind: 1 | 2 = rand() < 0.55 ? 1 : 2;
     const p: Who = {
-      scale: 0.9 + 0.18 * rand(),
-      coat: white ? ALB : pick(COATS, rand()),
+      scale: 0.94 + 0.12 * rand(),
+      coat,
       legs: white ? ALB : pick(LEGS, rand()),
       skin: Math.pow(rand(), 1.6),
-      hair: rand() < 0.3 ? 0.85 + 0.15 * rand() : 0.5 * rand(),
-      hat: !white && rand() < (w.pose === 0 ? 0.07 : 0.05) ? pick(HATS, rand()) : 0,
+      hair: old && rand() < 0.6 ? 0.8 + 0.2 * rand() : 0.55 * rand(),
+      hat: hatOn ? pick(HATS[hatKind === 1 ? 'cap' : 'sun'], rand()) : 0,
+      hatKind: hatOn ? hatKind : 0,
+      body: (woman ? 2 : 0) + (old ? 1 : 0),
+      shirt: white ? ALB : rand() < 0.6 ? coat : pick(SHIRTS, rand()),
+      flags: white ? 2 : (rand() < (w.pose === 0 ? 0.24 : 0.16) ? 1 : 0) + (rand() < 0.35 ? 2 : 0),
+      fold: rand() < 0.35,
       holds: r < 0.5 ? 1 : r < 0.75 ? 2 : 0,
       ...w,
     };
@@ -317,82 +333,34 @@ export function layout(people = PEOPLE, seed = 413): { who: Who[]; seats: number
   return { who, seats: seats.length, seated, standing, clergy };
 }
 
-// --- figures ----------------------------------------------------------------------------------------------------------
-/** What colour a vertex takes (the geometry's `part`). */
-const PART = { legs: 0, coat: 1, skin: 2, hair: 3, shoes: 4, chair: 5 } as const;
+// --- the chairs and the hats (the people themselves are people.ts's) -----------------------------------------------------
 function tag(m: Mesh, part: number | ((p: V3) => number)): Mesh {
   m.t = [];
   for (let k = 0; k < m.p.length; k += 3) m.t.push(typeof part === 'number' ? part : part([m.p[k], m.p[k + 1], m.p[k + 2]]), 0);
   return m;
 }
 type Lod = 'near' | 'mid' | 'far';
-const DETAIL = { near: { body: 10, limb: 6, head: [10, 7] }, mid: { body: 5, limb: 3, head: [5, 3] } } as const;
-/** How far the body above the hip comes down onto a seat. */
-const DROP = 0.42;
-/** The hand that holds a frond (the figure faces +z, its right hand toward -x), standing and seated. */
-export const HAND: Record<0 | 1, V3> = { 0: [-0.215, 1.12, 0.24], 1: [-0.2, 0.74, 0.27] };
-
-function head(seg: number, rings: number, cy: number): Mesh {
-  const h = ball(0.1, 0, seg, rings).moved(matMul(matTranslate(0, cy, 0.008), matScale(0.9, 1.12, 1.0)));
-  return tag(h, ([, y, z]) => (y > cy + 0.03 || (z < -0.035 && y > cy - 0.07) ? PART.hair : PART.skin));
-}
+/** A dark grey plastic stacking chair (frames -002 and -20250414-004): seat, back, and legs near. */
 function chair(lod: Lod): Mesh {
   const m = new Mesh();
-  // (the seated figure's chair at mid is its back alone: the seat is under the sitter)
   if (lod !== 'mid') m.add(box(-0.22, 0.42, -0.2, 0.22, 0.455, 0.22, lod === 'far' ? ['y-', 'z+', 'z-', 'x+', 'x-'] : ['y-']));
   m.add(box(-0.21, 0.46, -0.245, 0.21, 0.86, -0.215, lod === 'near' ? ['y-'] : ['y-', 'x+', 'x-']));
   if (lod === 'near') for (const [x, z] of [[-0.19, 0.19], [0.19, 0.19], [-0.19, -0.21], [0.19, -0.21]]) m.add(box(x - 0.013, 0, z - 0.013, x + 0.013, 0.42, z + 0.013, ['y-', 'y+']));
-  return tag(m, PART.chair);
+  return tag(m, 0);
 }
-/** A figure in a coat, standing or seated, near or mid. */
-function figure(lod: 'near' | 'mid', seated: boolean): Mesh {
-  const d = DETAIL[lod];
+/** A hat on the crown (origin at the top of the hair, +y the head's up, +z its forward): a cap with its peak, or a
+ *  sun hat with a black band (frame -009). Part 2 is the hat's colour, 4 the band and the peak's underside. */
+function hat(kind: 1 | 2, lod: 'near' | 'mid'): Mesh {
+  const seg = lod === 'near' ? 14 : 7;
   const m = new Mesh();
-  const dy = seated ? DROP : 0;
-  for (const sx of [1, -1]) {
-    const x = 0.095 * sx;
-    const line: V3[] = seated ? [[x, 0.05, 0.46], [x, 0.48, 0.44], [x, 0.5, 0.04]] : lod === 'near' ? [[x, 0.05, 0.03], [x, 0.47, 0.01], [x, 0.84, 0]] : [[x, 0.05, 0.03], [x, 0.84, 0]];
-    m.add(tag(tube(line, (k) => (line.length === 2 ? [0.056, 0.08] : [0.052, 0.066, 0.082])[k], d.limb, [1, 0, 0]), PART.legs));
-    if (lod === 'near') m.add(tag(seated ? box(x - 0.048, 0, 0.36, x + 0.048, 0.085, 0.62, ['y-']) : box(x - 0.048, 0, -0.06, x + 0.048, 0.085, 0.2, ['y-']), PART.shoes));
-  }
-  const coat: P2[] =
-    lod === 'near'
-      ? seated ? [[0.17, 0.88], [0.155, 1.12], [0.19, 1.34], [0.17, 1.43], [0.06, 1.48]] : [[0.16, 0.72], [0.168, 0.95], [0.155, 1.12], [0.19, 1.34], [0.17, 1.43], [0.06, 1.48]]
-      : seated ? [[0.17, 0.88], [0.19, 1.36], [0.06, 1.48]] : [[0.16, 0.72], [0.155, 1.1], [0.19, 1.36], [0.06, 1.48]];
-  m.add(tag(lathe(coat.map(([r, y]) => [r, y - dy] as P2), { segments: d.body, crease: 50 }).moved(matScale(1, 1, 0.62)), PART.coat));
-  if (lod === 'near') m.add(tag(lathe([[0.05, 1.42 - dy], [0.048, 1.56 - dy]], { segments: 6 }), PART.skin));
-  m.add(head(d.head[0], d.head[1], 1.625 - dy));
-  const hand = HAND[seated ? 1 : 0];
-  const arms: V3[][] = seated
-    ? [[[0.2, 0.99, 0], [0.235, 0.72, -0.01], [0.13, 0.6, 0.24]], [[-0.2, 0.99, 0], [-0.235, 0.72, -0.02], hand]]
-    : [[[0.2, 1.41, 0], [0.235, 1.13, -0.01], [0.225, 0.87, 0.035]], [[-0.2, 1.41, 0], [-0.235, 1.13, -0.02], hand]];
-  for (const arm of arms) {
-    m.add(tag(tube(arm, (k) => [0.052, 0.046, 0.04][k], d.limb, [1, 0, 0]), PART.coat));
-    if (lod === 'near') m.add(tag(ball(0.042, 0, 6, 4).moved(matTranslate(...arm[2])), PART.skin));
-  }
-  if (seated) m.add(chair(lod));
-  return m;
-}
-/** The far figure: a three-sided body (trousers under the hem, the coat over it) and a head. */
-function figureFar(seated: boolean): Mesh {
-  const m = new Mesh();
-  if (seated) {
-    m.add(tag(lathe([[0.17, 0.46], [0.19, 0.92], [0.07, 1.05]], { segments: 3, crease: 80 }), PART.coat));
-    m.add(tag(box(-0.15, 0.4, 0.0, 0.15, 0.52, 0.44, ['y-', 'z-']), PART.legs));
-    m.add(tag(box(-0.21, 0.46, -0.245, 0.21, 0.86, -0.215, ['y-', 'x+', 'x-']), PART.chair));
+  if (kind === 1) {
+    m.add(tag(lathe([[0.104, -0.075], [0.104, -0.05], [0.09, -0.02], [0.055, 0.0], [0.0001, 0.008]], { segments: seg, crease: 50 }), 2));
+    m.add(tag(box(-0.075, -0.074, 0.06, 0.075, -0.066, 0.16, lod === 'near' ? [] : ['z-']), (p) => (p[1] < -0.07 ? 4 : 2)));
   } else {
-    m.add(tag(lathe([[0.1, 0], [0.12, 0.7], [0.17, 0.75], [0.19, 1.36], [0.07, 1.47]], { segments: 3, crease: 80 }), ([, y]) => (y < 0.72 ? PART.legs : PART.coat)));
+    m.add(tag(lathe([[0.175, -0.082], [0.168, -0.076], [0.11, -0.062], [0.108, -0.06], [0.106, -0.03], [0.098, 0.012], [0.0001, 0.018]], { segments: seg + 4, crease: 50 }), ([, y]) => (y > -0.062 && y < -0.035 ? 4 : 2)));
   }
-  m.add(head(3, 2, 1.6 - (seated ? DROP : 0)));
   return m;
 }
-/** A hat with a brim, its band at y = 0. */
-function hat(lod: 'near' | 'mid'): Mesh {
-  const prof: P2[] = [[0.1, -0.012], [0.172, -0.004], [0.172, 0.004], [0.1, 0.008], [0.092, 0.07], [0.08, 0.108], [0.0001, 0.114]];
-  return tag(lathe(prof, { segments: lod === 'near' ? 12 : 6, crease: 50 }), PART.coat);
-}
-/** Where a hat's band sits, standing and seated. */
-const HAT_Y = { 0: 1.69, 1: 1.69 - DROP } as const;
 
 function geometryOf(m: Mesh): BufferGeometry {
   m.finish();
@@ -401,7 +369,9 @@ function geometryOf(m: Mesh): BufferGeometry {
   g.setAttribute('normal', new BufferAttribute(new Float32Array(m.n), 3));
   const part = new Float32Array(m.vertices);
   for (let k = 0; k < part.length; k++) part[k] = m.t[k * 2];
-  g.setAttribute('part', new BufferAttribute(part, 1));
+  const pa = new Float32Array(m.vertices * 2).fill(1);
+  for (let k = 0; k < part.length; k++) pa[2 * k] = part[k];
+  g.setAttribute('pa', new BufferAttribute(pa, 2));
   g.setIndex(new BufferAttribute(new Uint32Array(m.i), 1));
   g.computeBoundingSphere();
   return g;
@@ -429,104 +399,6 @@ const vunit = (a: V3): V3 => {
   const l = Math.hypot(a[0], a[1], a[2]) || 1;
   return [a[0] / l, a[1] / l, a[2] / l];
 };
-
-/** fronds.ts's frond (its second variant, 3.55 m) cut to three levels. Its buffers are a rachis of 72 vertices (13
- *  rings of five, a tip, a foot ring and its middle) and then 84 leaflets of 28 vertices each (42 on one side, then
- *  42 on the other; each: upper face, half +1 then -1, seven vertices a half: crease and edge at three stations and
- *  the point; then the lower face the same). */
-function frondLevels(): { near: BufferGeometry; mid: BufferGeometry; far: BufferGeometry; length: number; leaflets: number } {
-  const v = buildFronds()[1];
-  const P = v.positions, N = v.normals, Lf = v.leaf, I = v.indices;
-  const nv = P.length / 3, RACHIS = 72, PER = 28;
-  const count = (nv - RACHIS) / PER;
-  const at = (i: number): V3 => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
-  const keep = (want: (i0: number) => boolean): Sheet => {
-    const map = new Map<number, number>();
-    const out: Sheet = { pos: [], nor: [], leaf: [], idx: [] };
-    const use = (i: number) => {
-      let j = map.get(i);
-      if (j === undefined) {
-        j = out.pos.length / 3;
-        map.set(i, j);
-        out.pos.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
-        out.nor.push(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]);
-        out.leaf.push(Lf[i * 3], Lf[i * 3 + 1], Lf[i * 3 + 2]);
-      }
-      return j;
-    };
-    for (let t = 0; t < I.length; t += 3) if (want(I[t])) out.idx.push(use(I[t]), use(I[t + 1]), use(I[t + 2]));
-    return out;
-  };
-  const whole = Number.isInteger(count) && count === 84;
-  // near: the rachis and every second leaflet's upper face (the material draws both sides)
-  const near = whole ? keep((i) => i < RACHIS || ((Math.floor((i - RACHIS) / PER) % 2 === 0) && (i - RACHIS) % PER < 14)) : keep(() => true);
-  // mid: a ribbon for the rachis (and the sawtooth below)
-  const mid: Sheet = { pos: [], nor: [], leaf: [], idx: [] };
-  const far: Sheet = { pos: [], nor: [], leaf: [], idx: [] };
-  const put = (s: Sheet, p: V3, n: V3, l: [number, number, number]) => {
-    s.pos.push(...p);
-    s.nor.push(...n);
-    s.leaf.push(...l);
-    return s.pos.length / 3 - 1;
-  };
-  const ringCentre = (r: number): V3 => {
-    const c: V3 = [0, 0, 0];
-    for (let k = 0; k < 5; k++) {
-      const p = at(r * 5 + k);
-      c[0] += p[0] / 5;
-      c[1] += p[1] / 5;
-      c[2] += p[2] / 5;
-    }
-    return c;
-  };
-  if (whole) {
-    const rings = [0, 3, 6, 9, 12];
-    let prev: [number, number] | null = null;
-    for (const r of rings) {
-      const c = ringCentre(r);
-      const side = vsub(at(r * 5), c);
-      const nrm = vunit(at(r * 5 + 1).map((x, k) => x - c[k]) as V3);
-      const a = put(mid, [c[0] + side[0], c[1] + side[1], c[2] + side[2]], nrm, [0, 0, 2]);
-      const b = put(mid, [c[0] - side[0], c[1] - side[1], c[2] - side[2]], nrm, [0, 0, 2]);
-      if (prev) mid.idx.push(prev[0], prev[1], b, prev[0], b, a);
-      prev = [a, b];
-    }
-    // mid and far: per side, a sawtooth through the leaflets' own bases and points (a tooth from one base out to a
-    // leaflet's point and back to the next base), twelve teeth a side at mid and four at far; it covers about half
-    // the envelope, as the leaflets do with the gaps between them
-    const teeth = (out: Sheet, n: number) => {
-      for (const side of [0, 1]) {
-        const base = (j: number) => RACHIS + (side * 42 + Math.min(41, Math.max(0, Math.round(j)))) * PER;
-        for (let k = 0; k < n; k++) {
-          const j0 = (41 * k) / n, j1 = (41 * (k + 1)) / n, jm = (j0 + j1) / 2;
-          const a0 = at(base(j0)), a1 = at(base(j1)), tip = at(base(jm) + 6);
-          const n0 = vunit(vcross(vsub(tip, a0), vsub(a1, a0)));
-          const nn = n0[1] < 0 ? (n0.map((x) => -x) as V3) : n0;
-          const ph = (k + 0.5) / n;
-          out.idx.push(put(out, a0, nn, [0, ph, 0.3]), put(out, tip, nn, [0.55, ph, 0.6]), put(out, a1, nn, [0, ph, 0.3]));
-        }
-      }
-    };
-    teeth(mid, 12);
-    teeth(far, 4);
-    const foot = ringCentre(0), first = at(RACHIS);
-    const across = vunit(vcross(vsub(first, foot), [0, 0, 1]));
-    const w = 0.025;
-    const nrm: V3 = [0, 0, 1];
-    const s0 = put(far, [foot[0] - across[0] * w, foot[1] - across[1] * w, foot[2] - across[2] * w], nrm, [0, 0, 2]);
-    const s1 = put(far, [foot[0] + across[0] * w, foot[1] + across[1] * w, foot[2] + across[2] * w], nrm, [0, 0, 2]);
-    const s2 = put(far, [first[0] + across[0] * w, first[1] + across[1] * w, first[2] + across[2] * w], nrm, [0, 0, 2]);
-    const s3 = put(far, [first[0] - across[0] * w, first[1] - across[1] * w, first[2] - across[2] * w], nrm, [0, 0, 2]);
-    far.idx.push(s0, s1, s2, s0, s2, s3);
-  }
-  return {
-    near: sheetGeometry(near),
-    mid: sheetGeometry(whole ? mid : near),
-    far: sheetGeometry(whole ? far : near),
-    length: 3.55,
-    leaflets: count,
-  };
-}
 
 /** An olive sprig as handed out that morning (frame -010): a twig about 0.55 m with narrow leaves along its upper
  *  part. Near: the twig and fourteen leaves; far: two crossed strips. Foot at the origin, +y up. */
@@ -584,18 +456,38 @@ function shown(cellState: TslNode, upTo: number): TslNode {
   return cellState.element(int(attribute('cell', 'float'))).lessThanEqual(float(upTo + 0.5));
 }
 
-function figureMaterial(cellState: TslNode | null, upTo = 0): Material {
-  const m = new MeshStandardNodeMaterial({ roughness: 0.86, metalness: 0 });
-  const part: TslNode = attribute('part', 'float');
+/** The people's material: each vertex's garment (people.ts PART) coloured from its person's `coat` (rgb, hair code),
+ *  `legs` (rgb, skin), `inner` (the V's rgb; flags: 1 sunglasses, 2 a long coat) and `extra` (a hat's rgb, the
+ *  crowd's density round them, which shades the lower body the way the press of people does in frame -009). */
+function figureMaterial(cellState: TslNode | null, upTo = 0, far = false): Material {
+  const m = new MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
+  const pa: TslNode = attribute('pa', 'vec2');
+  const part: TslNode = pa.x;
   const coat: TslNode = attribute('coat', 'vec4');
   const legs: TslNode = attribute('legs', 'vec4');
-  const skin = mix(color(0xe3c2ac), color(0x6b4636), legs.w);
-  const hair = mix(mix(color(0x16120f), color(0x5a4232), smoothstep(0, 0.5, coat.w)), color(0xb2aea6), smoothstep(0.6, 1, coat.w));
-  m.colorNode = select(
+  const inner: TslNode = attribute('inner', 'vec4');
+  const extra: TslNode = attribute('extra', 'vec4');
+  const skin = mix(color(0xe0bca6), color(0x6b4636), legs.w);
+  let hair: TslNode = mix(mix(color(0x16120f), color(0x5a4232), smoothstep(0, 0.5, coat.w)), color(0xb2aea6), smoothstep(0.6, 1, coat.w));
+  // far, the hat is the head's top
+  if (far) hair = select(extra.x.add(extra.y).add(extra.z).greaterThan(0.001), extra.xyz, hair);
+  const glasses = fract(inner.w.mul(0.5)).greaterThan(0.25), long = inner.w.greaterThan(1.5);
+  const eyes = select(glasses, color(0x0b0b0c), skin.mul(0.8));
+  const albedo = select(
     part.lessThan(0.5),
-    legs.xyz,
-    select(part.lessThan(1.5), coat.xyz, select(part.lessThan(2.5), skin, select(part.lessThan(3.5), hair, select(part.lessThan(4.5), color(0x1a1816), color(CHAIR))))),
+    skin,
+    select(part.lessThan(1.5), hair, select(part.lessThan(2.5), coat.xyz, select(part.lessThan(3.5), legs.xyz, select(part.lessThan(4.5), color(0x1a1816),
+      select(part.lessThan(5.5), inner.xyz, select(part.lessThan(6.5), select(long, coat.xyz, legs.xyz), eyes)))))),
   );
+  const press = float(1).sub(extra.w.mul(0.5).mul(float(1).sub(smoothstep(0.25, 1.45, attribute('position', 'vec3').y))));
+  const occ = pa.y.mul(0.8).add(0.2).mul(press);
+  m.colorNode = albedo.mul(occ.mul(0.35).add(0.65));
+  m.aoNode = occ;
+  if (cellState) m.positionNode = select(shown(cellState, upTo), positionLocal, vec3(0, -60, 0));
+  return m;
+}
+function chairMaterial(cellState: TslNode | null, upTo = 0): Material {
+  const m = new MeshStandardNodeMaterial({ roughness: 0.55, metalness: 0, color: CHAIR });
   if (cellState) m.positionNode = select(shown(cellState, upTo), positionLocal, vec3(0, -60, 0));
   return m;
 }
@@ -645,7 +537,7 @@ function frondMotion(wind: WindNow, down: [number, number]): { place: TslNode; s
   return { place, size: size.mul(stiff) };
 }
 
-function frondMaterial(kind: 'palm' | 'olive', wind: WindNow, down: [number, number], sheen: boolean, cellState: TslNode | null, upTo = 0): Material {
+function frondMaterial(kind: 'palm' | 'olive', wind: WindNow, down: [number, number], sheen: boolean, cellState: TslNode | null, upTo = 0, far = false): Material {
   const m = new MeshStandardNodeMaterial({ roughness: 0.72, metalness: 0, side: DoubleSide });
   const { place, size } = frondMotion(wind, down);
   m.positionNode = cellState ? select(shown(cellState, upTo), place, vec3(0, -60, 0)) : place;
@@ -656,20 +548,17 @@ function frondMaterial(kind: 'palm' | 'olive', wind: WindNow, down: [number, num
   const kin: TslNode = attribute('kin', 'vec4');
   let own: TslNode;
   if (kind === 'palm') {
-    // fronds.ts's colours: grey-green and matt, a paler streak beside the fold, the fold a pale line, a thin yellow
-    // margin, the end yellowed to straw, the rachis yellower; each frond its own shade
+    // his frame -006: the leaflets' upper faces a dark grey-green, their folded undersides pale and nearly silver, the
+    // leaflets' points and the frond's end dried yellow, the rachis yellow-green; each frond its own shade. Far, where
+    // a frond is a sawtooth, it is the mean of the two faces (both show on a folded leaflet), which is what reads.
+    const span: TslNode = attribute('span', 'float');
     const q = leaf.x, c = leaf.z;
     const rachis = step(1.5, c);
-    const side = abs(c);
-    const green = mix(color(0x62755c), color(0x84937a), leaf.y);
-    const streaked = mix(green, color(0x94a184), smoothstep(0.2, 0.45, c).mul(float(1).sub(smoothstep(0.55, 0.8, c))).mul(0.45));
-    const creased = mix(streaked, color(0xb6b68c), float(1).sub(smoothstep(0.04, 0.16, side)).mul(0.55));
-    const margined = mix(creased, color(0xa9a160), smoothstep(0.86, 0.96, side).mul(0.5));
-    const blade = mix(margined, color(0xcdbb7e), smoothstep(0.52, 0.92, q).mul(0.9));
-    const age = smoothstep(0.55, 1, kin.x);
-    own = mix(mix(blade, color(0x9ea06a), rachis), color(0xcdbb7e), age.mul(0.3)).mul(kin.y.mul(0.3).add(0.72));
-    // the leaflet's lower side is paler
-    own = select(frontFacing, own, mix(own, color(0xaeb39c), 0.35));
+    const upper = mix(color(0x33412a), color(0x4b5b39), leaf.y);
+    const under = mix(color(0x98a089), color(0xaeb39d), leaf.y);
+    let blade: TslNode = far ? mix(upper, under, 0.55) : select(frontFacing, upper, under);
+    blade = mix(blade, color(0xb8ae78), smoothstep(0.72, 1.0, q).mul(0.55));
+    own = mix(mix(blade, color(0xc6b56f), smoothstep(0.8, 1.0, span).mul(0.75)), color(0xa59d5f), rachis).mul(kin.y.mul(0.2).add(0.86));
   } else {
     // olive: dark grey-green above, silver below (frame -010)
     const upper = mix(color(0x667258), color(0x7d876c), kin.x);
@@ -704,7 +593,7 @@ interface Placed {
   level: Level;
   mesh: InstancedMesh;
   dynamic: boolean;
-  buffers: InstancedBufferAttribute[];
+  buffers: InstancedInterleavedBuffer[];
 }
 interface Sorted {
   kind: Kind;
@@ -729,9 +618,13 @@ export interface CrowdInfo {
   cells: number;
   wind: WindNow;
   sheen: boolean;
-  /** triangles of one instance at each level */
+  /** triangles of one instance at each level (filled when the people have loaded) */
   triangles: Record<string, number[]>;
   buildMs: number;
+  /** the people's file (people.ts) has loaded and the crowd is placed; rejects if it could not */
+  ready: Promise<void>;
+  /** bytes of people.bin */
+  peopleBytes: number;
   /** the cells at each level now, and instances drawn at each */
   census: () => { far: number; mid: number; near: number; drawn: Record<string, number[]> };
   procession: ProcessionInfo;
@@ -739,7 +632,8 @@ export interface CrowdInfo {
   pose: () => { position: number[]; target: number[]; fov: number };
 }
 
-/** Adds the probe's crowd (and its procession, probe-procession.ts) to the island. */
+/** Adds the probe's crowd (and its procession, probe-procession.ts) to the island. The people arrive with their file
+ *  (people.ts); `ready` says when. */
 export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdInfo {
   const t0 = performance.now();
   const q = ctx.query;
@@ -749,7 +643,45 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
   const [dwx, , dwz] = bearingToWorld(wind.from + 180, 0, UP_BEARING);
   const down: [number, number] = [dwx, dwz];
   const plan = layout(people);
+  const procession = addProcession(ctx, hour);
+  const census = { far: 0, mid: 0, near: 0, drawn: {} as Record<string, number[]> };
+  const info: CrowdInfo = {
+    people: plan.seated + plan.standing + plan.clergy,
+    seats: plan.seats,
+    seated: plan.seated,
+    emptySeats: plan.seats - plan.seated,
+    standing: plan.standing,
+    clergy: plan.clergy,
+    palms: 0,
+    olives: 0,
+    hats: 0,
+    cells: 0,
+    wind,
+    sheen,
+    triangles: {},
+    buildMs: 0,
+    ready: Promise.resolve(),
+    peopleBytes: 0,
+    census: () => census,
+    procession,
+    pose: () => {
+      const c = ctx.camera;
+      const d = c.getWorldDirection(new Vector3());
+      return { position: c.position.toArray(), target: c.position.clone().addScaledVector(d, 300).toArray(), fov: c.fov };
+    },
+  };
+  info.ready = loadPeople().then((lib) => {
+    Object.assign(info, place(ctx, lib, plan, wind, down, sheen));
+    info.peopleBytes = lib.bytes;
+    info.buildMs = Math.round(performance.now() - t0);
+  });
+  info.ready.catch((e) => console.warn('holy-cities crowd: people.bin did not load', e));
+  return info;
+}
 
+/** The crowd's meshes, from the people's file and the layout; every frame after, each cell's level from the camera. */
+function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>, wind: WindNow, down: [number, number], sheen: boolean): Partial<CrowdInfo> {
+  const q = ctx.query;
   // the cells, from every instance's place
   const NX = Math.ceil((SLAB.s1 - SLAB.s0) / CELL);
   const keyOf = (x: number, z: number) => Math.floor((x + (SLAB.s1 - SLAB.s0) / 2) / CELL) + NX * Math.floor((z + (SLAB.a1 - SLAB.a0) / 2) / CELL);
@@ -772,19 +704,18 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
   };
 
   const rand = rng(77);
-  const standing = { near: geometryOf(figure('near', false)), mid: geometryOf(figure('mid', false)), far: geometryOf(figureFar(false)) };
-  const seatedG = { near: geometryOf(figure('near', true)), mid: geometryOf(figure('mid', true)), far: geometryOf(figureFar(true)) };
   const chairG = { near: geometryOf(chair('near')), far: geometryOf(chair('far')) };
-  const hatG = { near: geometryOf(hat('near')), mid: geometryOf(hat('mid')) };
-  const frond = frondLevels();
+  const hatG = { 1: { near: geometryOf(hat(1, 'near')), mid: geometryOf(hat(1, 'mid')) }, 2: { near: geometryOf(hat(2, 'near')), mid: geometryOf(hat(2, 'mid')) } };
+  const frond = heldFrond();
   const olive = oliveLevels();
 
   // one value a cell (the slab holds at most 11 by 23 of them)
   const cellState = uniformArray(new Array(Math.ceil((SLAB.s1 - SLAB.s0) / CELL) * Math.ceil((SLAB.a1 - SLAB.a0) / CELL)).fill(0), 'float');
-  const figStatic = figureMaterial(cellState, 0);
+  const figFar = figureMaterial(cellState, 0, true);
   const figDynamic = figureMaterial(null);
-  const chairStatic = figureMaterial(cellState, 2);
-  const palmStatic = frondMaterial('palm', wind, down, sheen, cellState, 1);
+  const chairStatic = chairMaterial(cellState, 2);
+  const chairDynamic = chairMaterial(null);
+  const palmStatic = frondMaterial('palm', wind, down, sheen, cellState, 1, true);
   const palmDynamic = frondMaterial('palm', wind, down, sheen, null);
   const oliveStatic = frondMaterial('olive', wind, down, sheen, cellState, 2);
   const oliveDynamic = frondMaterial('olive', wind, down, sheen, null);
@@ -797,38 +728,52 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
     attrs: Object.fromEntries(Object.entries(attrs).map(([k, size]) => [k, { size, data: [] as number[] }])),
     grow,
   });
-  const FIG = { coat: 4, legs: 4 };
+  const FIG = { coat: 4, legs: 4, inner: 4, extra: 4 };
+  // far: one shape a pose for everyone in it; mid and near: each figure its own (capacity: a share of its people)
+  const farKinds = Object.fromEntries(POSES.map((p) => [p, kind(`far-${p}`, [{ geometry: lib.far[p], states: [0], capacity: 0, material: figFar, shadow: true }], FIG)])) as Record<Pose, Kind>;
+  const figKinds = lib.figures.map((f) => kind(f.name, [
+    { geometry: f.mid, states: [1, 2], capacity: -1, material: figDynamic },
+    { geometry: f.near, states: [3], capacity: -0.4, material: figDynamic },
+  ], FIG));
   const kinds = {
-    standing: kind('standing', [
-      { geometry: standing.far, states: [0], capacity: 0, material: figStatic, shadow: true },
-      { geometry: standing.mid, states: [1, 2], capacity: 16000, material: figDynamic },
-      { geometry: standing.near, states: [3], capacity: 5000, material: figDynamic },
-    ], FIG),
-    seated: kind('seated', [
-      { geometry: seatedG.far, states: [0], capacity: 0, material: figStatic, shadow: true },
-      { geometry: seatedG.mid, states: [1, 2], capacity: 16000, material: figDynamic },
-      { geometry: seatedG.near, states: [3], capacity: 5000, material: figDynamic },
-    ], FIG),
+    ...Object.fromEntries(POSES.map((p) => [`far-${p}`, farKinds[p]])),
+    ...Object.fromEntries(figKinds.map((k) => [k.name, k])),
     chairs: kind('chairs', [
       { geometry: chairG.far, states: [0, 1, 2], capacity: 0, material: chairStatic, shadow: true },
-      { geometry: chairG.near, states: [3], capacity: 4000, material: figDynamic },
+      { geometry: chairG.near, states: [3], capacity: -0.4, material: chairDynamic },
+    ], {}),
+    cap: kind('cap', [
+      { geometry: hatG[1].mid, states: [1, 2], capacity: -1, material: figDynamic },
+      { geometry: hatG[1].near, states: [3], capacity: -0.5, material: figDynamic },
     ], FIG),
-    hats: kind('hats', [
-      { geometry: hatG.mid, states: [1, 2], capacity: 3000, material: figDynamic },
-      { geometry: hatG.near, states: [3], capacity: 1500, material: figDynamic },
+    sunhat: kind('sunhat', [
+      { geometry: hatG[2].mid, states: [1, 2], capacity: -1, material: figDynamic },
+      { geometry: hatG[2].near, states: [3], capacity: -0.5, material: figDynamic },
     ], FIG),
     palms: kind('palms', [
       { geometry: frond.far, states: [0, 1], capacity: 0, material: palmStatic },
-      { geometry: frond.mid, states: [2], capacity: 10000, material: palmDynamic },
-      { geometry: frond.near, states: [3], capacity: 5000, material: palmDynamic },
+      { geometry: frond.mid, states: [2], capacity: -1, material: palmDynamic },
+      { geometry: frond.near, states: [3], capacity: -0.4, material: palmDynamic },
     ], { foot: 4, kin: 4 }, 2),
     olives: kind('olives', [
       { geometry: olive.far, states: [0, 1, 2], capacity: 0, material: oliveStatic },
-      { geometry: olive.near, states: [3], capacity: 3000, material: oliveDynamic },
+      { geometry: olive.near, states: [3], capacity: -0.4, material: oliveDynamic },
     ], { foot: 4, kin: 4 }, 1),
   };
+  const figIndex = new Map(lib.figures.map((f, i) => [`${f.body}-${f.pose}`, i]));
 
-  const M = new Matrix4(), F = new Matrix4(), R2 = new Matrix4(), P = new Vector3(), U = new Vector3(), S = new Vector3();
+  // how many people stand within a metre of each (the press that shades the lower body)
+  const near = new Map<number, number>();
+  const key2 = (a: number, s: number) => Math.floor(a) * 4096 + Math.floor(s + 2048);
+  for (const w of plan.who) if (w.pose !== 2) near.set(key2(w.a, w.s), (near.get(key2(w.a, w.s)) ?? 0) + 1);
+  const press = (w: Who) => {
+    let n = 0;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) n += near.get(key2(w.a + i, w.s + j)) ?? 0;
+    return Math.min(1, Math.max(0, (n - 1) / 9));
+  };
+
+  const M = new Matrix4(), F = new Matrix4(), R2 = new Matrix4(), P = new Vector3(), S = new Vector3();
+  const D = new Vector3(), Y = new Vector3(0, 1, 0), Qt = new Quaternion(), Xa = new Vector3(), Ya = new Vector3(), Za = new Vector3();
   const col = new Color();
   const push = (k: Kind, m: Matrix4, cell: number, attrs: Record<string, number[]>) => {
     k.matrices.push(...m.elements);
@@ -844,33 +789,40 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
     const x = wx(w.s), z = wz(w.a);
     const cell = cellOf(x, w.y, z);
     M.makeRotationY(w.yaw).scale(S.setScalar(w.scale)).setPosition(x, w.y, z);
-    const look = { coat: [...rgb(w.coat), w.hair], legs: [...rgb(w.legs), w.skin] };
-    if (w.pose === 2) {
-      push(kinds.chairs, M, cell, look);
-      continue;
-    }
-    push(w.pose === 1 ? kinds.seated : kinds.standing, M, cell, look);
-    if (w.hat) {
-      F.copy(M).multiply(R2.makeTranslation(0, HAT_Y[w.pose], 0.005));
-      push(kinds.hats, F, cell, { coat: [...rgb(w.hat), 0], legs: [0, 0, 0, 0] });
+    // every seat has its chair, taken or not
+    if (w.pose !== 0) push(kinds.chairs, M, cell, {});
+    if (w.pose === 2) continue;
+    const pose: Pose = w.pose === 0 ? (w.holds === 1 ? 'palm' : w.holds === 2 ? 'olive' : 'rest') : w.holds === 1 && w.fold ? 'fold' : 'seated';
+    const fi = figIndex.get(`${BODIES[w.body]}-${pose}`) ?? figIndex.get(`man-${pose}`)!;
+    const f = lib.figures[fi];
+    const look = {
+      coat: [...rgb(w.coat), w.hair],
+      legs: [...rgb(w.legs), w.skin],
+      inner: [...rgb(w.shirt), w.flags],
+      extra: [...(w.hat ? rgb(w.hat) : [0, 0, 0]), press(w)],
+    };
+    push(figKinds[fi], M, cell, look);
+    push(farKinds[pose], M, cell, look);
+    if (w.hat && w.hatKind) {
+      Za.fromArray(f.fwd);
+      Ya.fromArray(f.up);
+      Xa.crossVectors(Ya, Za).normalize();
+      Za.crossVectors(Xa, Ya);
+      F.copy(M).multiply(R2.makeBasis(Xa, Ya, Za).setPosition(f.crown[0], f.crown[1], f.crown[2]));
+      push(w.hatKind === 1 ? kinds.cap : kinds.sunhat, F, cell, { coat: [...rgb(w.hat), 0], legs: [0, 0, 0, 0], inner: [0, 0, 0, 0], extra: [0, 0, 0, 0] });
       hats++;
     }
-    if (w.holds) {
-      // held in the right hand, up and out at its own angle, the stalk through the fist
-      const len = w.holds === 1 ? 1.0 + 0.6 * rand() : OLIVE_LENGTH * (0.8 + 0.4 * rand());
-      const sc = len / (w.holds === 1 ? frond.length : OLIVE_LENGTH);
-      const yaw = w.yaw + (rand() - 0.5) * 2.4;
-      const tilt = (w.holds === 1 ? 0.05 : 0.15) + rand() * 0.5;
-      P.set(...HAND[w.pose]).applyMatrix4(M);
-      F.makeRotationY(yaw).multiply(R2.makeRotationX(tilt));
-      U.set(0, 1, 0).applyMatrix4(F);
-      P.addScaledVector(U, -0.12 * (w.holds === 1 ? 1 : 0.5));
-      // a held palm frond is about twice as broad for its length as fronds.ts's 3.6 m fronds (frame -005: a 1.2 m
-      // frond with leaflets of about 0.3 m), so it is widened across; an olive sprig is not
-      F.scale(S.set(sc * (w.holds === 1 ? 1.7 + 0.4 * rand() : 0.88 + 0.24 * rand()), sc, sc)).setPosition(P);
-      const k = w.holds === 1 ? kinds.palms : kinds.olives;
-      push(k, F, cell, { foot: [P.x, P.y, P.z, len], kin: [rand(), (0.8 + 0.45 * rand()) * (w.holds === 1 ? 1 : 1.6), 0, 0] });
-      if (w.holds === 1) palms++;
+    if (w.holds && f.hand && f.dir) {
+      // in the figure's hand (people.ts anchors), leaving it its own way: a frond turned about its rachis at random
+      const palm = w.holds === 1;
+      const len = palm ? 1.0 + 0.6 * rand() : OLIVE_LENGTH * (0.8 + 0.4 * rand());
+      D.fromArray(f.dir).add(S.set(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(palm ? 0.35 : 0.5)).normalize();
+      Qt.setFromUnitVectors(Y, D);
+      F.copy(M).multiply(R2.makeTranslation(f.hand[0], f.hand[1], f.hand[2])).multiply(R2.makeRotationFromQuaternion(Qt)).multiply(R2.makeRotationY((rand() - 0.5) * 2.6));
+      F.scale(S.setScalar(len / (palm ? frond.length : OLIVE_LENGTH)));
+      P.set(f.hand[0], f.hand[1], f.hand[2]).applyMatrix4(M);
+      push(palm ? kinds.palms : kinds.olives, F, cell, { foot: [P.x, P.y, P.z, len], kin: [rand(), (0.8 + 0.45 * rand()) * (palm ? 1 : 1.6), 0, 0] });
+      if (palm) palms++;
       else olives++;
     }
   }
@@ -887,23 +839,34 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
     k.cells.forEach((c, i) => (order[fill[c]++] = i));
     const matrices = new Float32Array(n * 16);
     for (let j = 0; j < n; j++) matrices.set(k.matrices.slice(order[j] * 16, order[j] * 16 + 16), j * 16);
-    const attrs = Object.entries(k.attrs).map(([name, { size, data }]) => {
-      const out = new Float32Array(n * size);
-      for (let j = 0; j < n; j++) for (let e = 0; e < size; e++) out[j * size + e] = data[order[j] * size + e];
-      return { name, size, data: out };
-    });
+    // the per-instance attributes interleaved in one buffer (WebGPU allows eight vertex buffers a draw)
+    const layoutA = Object.entries(k.attrs).map(([name, { size }]) => ({ name, size }));
+    const stride = layoutA.reduce((t, a) => t + a.size, 0);
+    const packed = new Float32Array(n * stride);
+    let off = 0;
+    for (const { size, data } of Object.values(k.attrs)) {
+      for (let j = 0; j < n; j++) for (let e = 0; e < size; e++) packed[j * stride + off + e] = data[order[j] * size + e];
+      off += size;
+    }
+    const attrs = stride ? [{ name: 'look', size: stride, data: packed }] : [];
     const cellAttr = new Float32Array(n);
     for (let j = 0; j < n; j++) cellAttr[j] = k.cells[order[j]];
     const placed: Placed[] = k.levels.map((level) => {
       const dynamic = !level.states.includes(0);
+      // a negative capacity is a share of the kind's instances
+      if (dynamic && level.capacity < 0) level.capacity = Math.ceil(n * -level.capacity) + 32;
       const cap = dynamic ? level.capacity : n;
       const g = level.geometry.clone();
       const mesh = new InstancedMesh(g, level.material, Math.max(1, cap));
-      const buffers: InstancedBufferAttribute[] = [];
+      const buffers: InstancedInterleavedBuffer[] = [];
       for (const a of attrs) {
-        const b = new InstancedBufferAttribute(dynamic ? new Float32Array(Math.max(1, cap) * a.size) : a.data, a.size);
+        const b = new InstancedInterleavedBuffer(dynamic ? new Float32Array(Math.max(1, cap) * a.size) : a.data, a.size, 1);
         if (dynamic) b.setUsage(DynamicDrawUsage);
-        g.setAttribute(a.name, b);
+        let o = 0;
+        for (const l of layoutA) {
+          g.setAttribute(l.name, new InterleavedBufferAttribute(b, l.size, o));
+          o += l.size;
+        }
         buffers.push(b);
       }
       if (dynamic) {
@@ -920,7 +883,7 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
         if (mesh.boundingSphere) mesh.boundingSphere.radius += k.grow ?? 0;
         mesh.visible = n > 0;
       }
-      mesh.name = `probe.crowd.${k.name}.${level.states.join('')}`;
+      mesh.name = `crowd.${k.name}.${level.states.join('')}`;
       mesh.castShadow = !!level.shadow;
       mesh.receiveShadow = true;
       mesh.renderOrder = ctx.order.ground;
@@ -962,7 +925,7 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
         p.mesh.instanceMatrix.needsUpdate = true;
         p.buffers.forEach((b) => {
           b.clearUpdateRanges();
-          b.addUpdateRange(0, Math.max(b.itemSize, n * b.itemSize));
+          b.addUpdateRange(0, Math.max(b.stride, n * b.stride));
           b.needsUpdate = true;
         });
       }
@@ -1013,24 +976,14 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
   assign();
   ctx.onFrame(assign);
 
-  const procession = addProcession(ctx, hour);
 
   const tris = (g: BufferGeometry) => (g.index ? g.index.count / 3 : 0);
   return {
-    people: plan.seated + plan.standing + plan.clergy,
-    seats: plan.seats,
-    seated: plan.seated,
-    emptySeats: plan.seats - plan.seated,
-    standing: plan.standing,
-    clergy: plan.clergy,
     palms,
     olives,
     hats,
     cells: nCells,
-    wind,
-    sheen,
     triangles: Object.fromEntries(Object.values(kinds).map((k) => [k.name, k.levels.map((l) => tris(l.geometry))])),
-    buildMs: Math.round(performance.now() - t0),
     census: () => {
       const n = [0, 0, 0, 0];
       for (let c = 0; c < nCells; c++) n[state[c]]++;
@@ -1040,12 +993,6 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
         near: n[3],
         drawn: Object.fromEntries(sorted.map((s) => [s.kind.name, s.placed.map((p) => (p.dynamic ? p.mesh.count : s.n))])),
       };
-    },
-    procession,
-    pose: () => {
-      const c = ctx.camera;
-      const d = c.getWorldDirection(new Vector3());
-      return { position: c.position.toArray(), target: c.position.clone().addScaledVector(d, 300).toArray(), fov: c.fov };
     },
   };
 }
