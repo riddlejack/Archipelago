@@ -13,7 +13,7 @@ export const SOURCES = {
   bark: 'wyoming-20250808-004 crop [740,200,110,110] darkest fifth (29,26,24), mean (79,73,67); wyoming-20250811-023 [585,810,22,30] (80,73,67)',
   deadWood: 'wyoming-20250808-004 crop [740,200,110,110] brightest fifth (153,142,130)',
   rabbitLeaf: 'wyoming-20250811-023 [390,920,90,35] mean (87,84,53), brightest fifth (109,106,67)',
-  rabbitFlower: 'the yellow heads in the foreground of the cover frame (the wrangler): mean (176,148,61), brightest fifth (206,177,100)',
+  rabbitFlower: 'wyoming-20250811-011 [300,1000,800,238] the yellow clusters: mean (186,146,46), brightest fifth (209,163,66), darkest fifth (163,129,23); the cover frame foreground heads mean (176,148,61)',
   earth: 'wyoming-20250811-023 [700,830,40,30] trail dust mean (147,136,129); wyoming-20250808-004 crop [820,520,140,70] mean (155,142,133)',
 } as const;
 
@@ -33,13 +33,15 @@ export const PALETTE = {
   innerTip: lin(136, 134, 104),
   stalkFoot: lin(150, 142, 112),
   stalkTip: lin(196, 188, 150),
-  rabbitFoot: lin(84, 96, 48),
-  rabbitTip: lin(132, 140, 72),
+  rabbitFoot: lin(92, 102, 68),
+  rabbitTip: lin(140, 150, 104),
+  /** rabbitbrush's young stems are felted, pale green-grey, not bark */
+  rabbitStem: lin(150, 156, 126),
   /** his rabbitbrush in the cover frame's foreground: mean (176,148,61), brightest fifth (206,177,100), darkest (150,123,37) */
-  flowerFoot: lin(152, 124, 42),
-  flowerTip: lin(200, 170, 88),
-  grassFoot: lin(132, 124, 82),
-  grassTip: lin(206, 190, 138),
+  flowerFoot: lin(168, 116, 12),
+  flowerTip: lin(214, 160, 22),
+  grassFoot: lin(112, 114, 64),
+  grassTip: lin(196, 180, 118),
   seedFoot: lin(178, 158, 110),
   seedTip: lin(204, 184, 136),
   dryFoot: lin(118, 106, 88),

@@ -210,7 +210,17 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
     const k = leafIn(dr, dc), more = k.alpha.greaterThan(leafA);
     own = select(more, k.own, own); leafKeel = select(more, k.keel, leafKeel); leafA = max(leafA, k.alpha);
   }
-  m.opacityNode = mix(float(1), leafA, cut);
+  // A sage leaf drawn as itself (not cut from a card) is big sagebrush's own: a wedge from a narrow foot, its broad tip
+  // cut into three rounded lobes (Artemisia tridentata). The tip's edge is a ramp a pixel wide, as the cut leaves' are.
+  const leafy = is(SAGE_LEAF).add(is(DRY_LEAF)).add(is(INNER_LEAF)).toVarying('vSageLeafy');
+  const uTip = lie.x.div(max(lie.y, 1e-4));
+  // (a rabbitbrush head the same way: a narrow cylinder of florets with a rounded top)
+  const head = is(RABBIT_FLOWER).toVarying('vSageHead');
+  const tipEdge = mix(float(0.8).add(cos(uTip.mul(3 * Math.PI)).mul(0.5).add(0.5).mul(0.2)), float(0.72).add(sqrt(max(float(1).sub(uTip.mul(uTip)), 0)).mul(0.28)), head);
+  // (and a head's sides run straight up from where the wedge reaches half its width: a narrow cylinder, not a chip)
+  const sides = mix(float(1), clamp(float(0.5).sub(abs(lie.x)).div(max(fwidth(lie.x), 1e-4)).add(0.5), 0, 1), head);
+  const tipA = mix(float(1), clamp(tipEdge.sub(lie.y).div(max(fwidth(lie.y), 1e-4)).add(0.5), 0, 1), clamp(leafy.add(head), 0, 1)).mul(sides);
+  m.opacityNode = mix(tipA, leafA, cut);
   // (three turns the ramp into coverage itself where the material asks for alpha to coverage: NodeMaterial, alphaTest)
   m.alphaTest = 0.01;
   m.alphaToCoverage = true;
@@ -221,7 +231,7 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   const pick = (c: Record<number, readonly [number, number, number]>) => Object.entries(c).reduce((sum: any, [k, v]) => (sum ? sum.add(c3(v).mul(is(Number(k)))) : c3(v).mul(is(Number(k)))), null as any);
   const foot = pick({ [SAGE_LEAF]: PALETTE.sageFoot, [SAGE_STALK]: PALETTE.stalkFoot, [RABBIT_LEAF]: PALETTE.rabbitFoot, [RABBIT_FLOWER]: PALETTE.flowerFoot, [GRASS_BLADE]: PALETTE.grassFoot, [GRASS_SEED]: PALETTE.seedFoot, [DRY_LEAF]: PALETTE.dryFoot, [INNER_LEAF]: PALETTE.innerFoot });
   const tip = pick({ [SAGE_LEAF]: PALETTE.sageTip, [SAGE_STALK]: PALETTE.stalkTip, [RABBIT_LEAF]: PALETTE.rabbitTip, [RABBIT_FLOWER]: PALETTE.flowerTip, [GRASS_BLADE]: PALETTE.grassTip, [GRASS_SEED]: PALETTE.seedTip, [DRY_LEAF]: PALETTE.dryTip, [INNER_LEAF]: PALETTE.innerTip });
-  const value = mix(val, float(0.5), calm).sub(0.5).mul(0.62).add(1).add(iTint.y.mul(0.19));
+  const value = mix(val, float(0.5), calm).sub(0.5).mul(0.45).add(1).add(iTint.y.mul(0.16));
   const hue = iTint.x.add(hash1(slot.mul(0.37).add(3.1)).sub(0.5).mul(mix(0.9, 0.3, calm)));
   // Bush to bush the brush is greyer (negative: the leaf's colour drawn part of the way to its own grey, a little
   // blue) or greener (positive: olive), and a bush in flower is paler and yellower towards its tips, by its share
@@ -292,7 +302,10 @@ export function woodMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   const live = mix(c3(PALETTE.barkDark), c3(PALETTE.barkLight), grain);
   const dead = mix(c3(PALETTE.deadDark), c3(PALETTE.deadLight), grain);
   const reach = mix(0.74, 1, t2.x).toVarying('vWoodSky');
-  m.colorNode = mix(live, dead, t2.y.toVarying('vWoodDead')).mul(mix(0.86, 1, reach));
+  // (2: a rabbitbrush stem, felted green-grey)
+  const deadV = t2.y.toVarying('vWoodDead');
+  const stemC = c3(PALETTE.rabbitStem).mul(grain.mul(0.16).add(0.92));
+  m.colorNode = mix(mix(live, dead, clamp(deadV, 0, 1)), stemC, step(1.5, deadV)).mul(mix(0.86, 1, reach));
   // shredded: a ribbon's edges are torn in long strips, each side its own, so a stem is not a clean band
   const uu = u.toVarying('vWoodU');
   const tear = (k: number) => mix(0.55, 1, smoothstep(-0.35, 0.3, mx_noise_float(vec2(t2.w.mul(91).add(k).toVarying('vWoodR' + k), st.y.mul(0.9)))));
@@ -334,7 +347,7 @@ export function shadeMaterial(lib: Library, U: SageUniforms, lift: number): THRE
     const pad = 0.5 / 64;
     return texture(lib.feet, vec2(tx.add(clamp(uv.x, pad, 1 - pad)).div(FOOT_COLS), ty.add(clamp(uv.y, pad, 1 - pad)).div(lib.feetRows))).mul(inside);
   };
-  const lit = float(1).sub(read(0.22).r.mul(0.92)).mul(float(1).sub(read(0.55).g.mul(0.92))).mul(float(1).sub(read(0.85).b.mul(0.92)));
+  const lit = float(1).sub(read(0.22).r.mul(0.84)).mul(float(1).sub(read(0.55).g.mul(0.84))).mul(float(1).sub(read(0.85).b.mul(0.84)));
   const open = float(1).sub(read(0).a.mul(float(1).sub(U.underCrown)));
   const k = U.sunShare.mul(lit).add(vec3(1).sub(U.sunShare).mul(open));
   m.colorNode = k;

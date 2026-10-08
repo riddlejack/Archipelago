@@ -31,8 +31,8 @@ const UNDER_SHARE = 0.2;
  * so nothing drawn is larger than a leaf. len: a leaf's length, metres; wide: half the FAN's width over its length.
  */
 const BODY = [
-  { frac: 0.2, least: 0.03, most: 0.06, spacing: 0.038, blades: 7, len: 0.029, wide: 0.3 },
-  { frac: 0.4, least: 0.06, most: 0.13, spacing: 0.047, blades: 7, len: 0.031, wide: 0.31 },
+  { frac: 0.2, least: 0.03, most: 0.06, spacing: 0.04, blades: 6, len: 0.02, wide: 0.42 },
+  { frac: 0.4, least: 0.06, most: 0.13, spacing: 0.05, blades: 6, len: 0.022, wide: 0.42 },
 ] as const;
 const PIPE = 2.3;
 /** the body's leaf area as the light meets it, over what its blades measure (the outer sprays' own figure is near three) */
@@ -275,7 +275,7 @@ function growShrub(params: PlantParams): Plant {
   const rabbit = params.species === 'rabbitbrush';
 
   // 1. the crown: lobes of different heights, one near the middle and the others round it, the crown reaching less on one side
-  const K = rabbit ? 1 + (W > 0.6 ? 1 : 0) + (r() < 0.4 ? 1 : 0) : clamp(Math.round((habit === 'cushion' ? 2.2 : 2.8) + W * 2.3 + gauss(r) * 0.8), 2, 8);
+  const K = rabbit ? 1 + (W > 0.6 ? 1 : 0) + (r() < 0.4 ? 1 : 0) : clamp(Math.round((habit === 'cushion' ? 2.8 : 3.4) + W * 2.8 + gauss(r) * 0.9), 3, 10);
   const lobes: Lobe[] = [];
   const a0 = r() * TAU, shy = r() * TAU, shyWide = range(r, 0.5, 1.3);
   // how far the crown is one mound (1) or several lobes standing apart round a small middle (0.6): bush to bush
@@ -289,7 +289,7 @@ function growShrub(params: PlantParams): Plant {
     if (!centre && away < shyWide) off *= range(r, 0.55, 0.8);
     const hr = Math.max(0.11, (W / 2 - off) * range(r, 0.82, 1.12) * (centre ? parts : 1));
     const top = H * (centre ? 1 : rabbit ? range(r, 0.8, 1) : range(r, 0.56, 0.97));
-    const under = rabbit ? top * range(r, 0.08, 0.2) : habit === 'cushion' ? top * range(r, 0.03, 0.12) : habit === 'leggy' ? top * range(r, 0.44, 0.6) : top * range(r, 0.26, 0.46);
+    const under = rabbit ? top * range(r, 0.08, 0.2) : habit === 'cushion' ? top * range(r, 0.02, 0.08) : habit === 'leggy' ? top * range(r, 0.24, 0.4) : top * range(r, 0.05, 0.2);
     const ry = Math.max(0.07, (top - under) / 2);
     lowest = Math.min(lowest, under);
     lobes.push({ cx: Math.cos(ang) * off, cy: top - ry, cz: Math.sin(ang) * off, rx: hr * range(r, 0.85, 1.15), ry, rz: hr * range(r, 0.85, 1.15) });
@@ -564,27 +564,27 @@ function growShrub(params: PlantParams): Plant {
     // the leaves: narrow wedges two to three centimetres long and four to six millimetres across the tip, crowded
     // up the shoot (a leaf every four or five millimetres), the lower ones standing out and the upper ones upright
     const lk = Math.sqrt(ls);
-    const nl = clamp(Math.round(s.len / (0.005 * lk)), 9, 30);
+    const nl = clamp(Math.round(s.len / (0.0062 * lk)), 7, 24);
     for (let i = 0; i < nl; i++) {
       const t = 0.08 + 0.92 * ((i + 0.5) / nl), phi = phase + i * 2.39996 + gauss(r) * 0.35;
-      const tilt = Math.max(0.1, (1.05 - 0.72 * t) * (1 + gauss(r) * 0.22));
+      const tilt = Math.max(0.25, (1.15 - 0.55 * t) * (1 + gauss(r) * 0.3));
       const e: V3 = [u[0] * Math.cos(phi) + v[0] * Math.sin(phi), u[1] * Math.cos(phi) + v[1] * Math.sin(phi), u[2] * Math.cos(phi) + v[2] * Math.sin(phi)];
       const ld = norm([s.d[0] * Math.cos(tilt) + e[0] * Math.sin(tilt), s.d[1] * Math.cos(tilt) + e[1] * Math.sin(tilt), s.d[2] * Math.cos(tilt) + e[2] * Math.sin(tilt)]);
-      const L = lk * (0.03 - 0.006 * t) * range(r, 0.8, 1.15);
+      const L = lk * (0.022 - 0.005 * t) * range(r, 0.6, 1.2);
       let side = norm(cross(ld, s.d));
-      const roll = gauss(r) * 0.45, c = cross(ld, side);
+      const roll = gauss(r) * 0.8, c = cross(ld, side);
       side = [side[0] * Math.cos(roll) + c[0] * Math.sin(roll), side[1] * Math.cos(roll) + c[1] * Math.sin(roll), side[2] * Math.cos(roll) + c[2] * Math.sin(roll)];
       const dry = s.depth > 0.35 && r() < 0.12;
-      B.add(at2(t), [ld[0] * L, ld[1] * L, ld[2] * L], L * range(r, 0.1, 0.13), side, s.n, s.sky * (0.72 + 0.28 * t), Math.min(1, s.depth + (1 - t) * 0.12), dry ? DRY_LEAF : SAGE_LEAF, 0.36 + 0.36 * t + sprayTone + gauss(r) * 0.07, g, 1 - t + r() * 0.7);
+      B.add(at2(t), [ld[0] * L, ld[1] * L, ld[2] * L], L * range(r, 0.2, 0.28), side, s.n, s.sky * (0.72 + 0.28 * t), Math.min(1, s.depth + (1 - t) * 0.12), dry ? DRY_LEAF : SAGE_LEAF, 0.48 + 0.16 * t + sprayTone + gauss(r) * 0.04, g, 1 - t + r() * 0.7);
     }
     // a flowering stalk from the spray's tip: a thin pale stem standing out of the crown, small heads close against
     // its upper half. Thin as a grass stem, no two the same height, leaning with the plant and each its own way.
     const patch = noise3(tipP[0] * 2.6 + 3, tipP[1] * 2.6, tipP[2] * 2.6 + 8, ns + 23);
-    const here = clamp((patch - 0.38) / 0.16, 0, 1);
-    if (flowers && s.inner === 0 && s.n[1] > 0.1 && r() < params.stalks * 0.85 * (0.3 + 0.7 * s.n[1]) * here) {
+    const here = clamp((patch - 0.22) / 0.2, 0, 1);
+    if (flowers && s.inner === 0 && s.n[1] > 0.05 && r() < params.stalks * 1.1 * (0.35 + 0.65 * s.n[1]) * here) {
       const sg = wait.length;
       const sd = norm([s.n[0] * 0.3 + plantLean[0] + gauss(r) * 0.24, 1, s.n[2] * 0.3 + plantLean[2] + gauss(r) * 0.24]);
-      const SL = (0.05 + 0.3 * r() ** 1.8) * (0.75 + 0.4 * params.stalks);
+      const SL = (0.08 + 0.26 * r() ** 1.4) * (0.8 + 0.35 * params.stalks);
       const from = at2(0.8), tip: V3 = [from[0] + sd[0] * SL, from[1] + sd[1] * SL, from[2] + sd[2] * SL];
       // a stalk comes into a thinned plant in its own turn, as a spray's leaves do: a far bush keeps its share of them, not all
       groupPos.push(from[0], from[1], from[2]); wait.push(Math.floor(r() * 14)); every.push(1);
@@ -592,13 +592,13 @@ function growShrub(params: PlantParams): Plant {
       const [su, sv] = basis(sd);
       const up: V3 = [s.n[0] * 0.35, 0.94, s.n[2] * 0.35];
       B.add(tip, [-sd[0] * SL, -sd[1] * SL, -sd[2] * SL], range(r, 0.0011, 0.0017), su, up, 1, own, SAGE_STALK, (old ? 0.22 : 0.5) + gauss(r) * 0.1, sg, -1);
-      const heads = old ? 0 : Math.round(SL * range(r, 22, 40));
+      const heads = old ? 0 : Math.round(SL * range(r, 40, 70));
       const ph = r() * TAU;
       for (let i = 0; i < heads; i++) {
         const t = 0.35 + 0.63 * ((i + r()) / heads), phi = ph + i * 2.39996, tilt = range(r, 0.3, 0.95);
         const e: V3 = [su[0] * Math.cos(phi) + sv[0] * Math.sin(phi), su[1] * Math.cos(phi) + sv[1] * Math.sin(phi), su[2] * Math.cos(phi) + sv[2] * Math.sin(phi)];
         const ld = norm([sd[0] * Math.cos(tilt) + e[0] * Math.sin(tilt), sd[1] * Math.cos(tilt) + e[1] * Math.sin(tilt), sd[2] * Math.cos(tilt) + e[2] * Math.sin(tilt)]);
-        const L = range(r, 0.006, 0.012);
+        const L = range(r, 0.004, 0.009);
         B.add([from[0] + sd[0] * SL * t, from[1] + sd[1] * SL * t, from[2] + sd[2] * SL * t], [ld[0] * L, ld[1] * L, ld[2] * L], L * 0.26, norm(cross(ld, sd)), up, 1, own, SAGE_STALK, 0.6 + gauss(r) * 0.1, sg, i * 0.5 + r() * 0.5);
       }
     }
@@ -664,17 +664,23 @@ function growGrass(params: PlantParams): Plant {
   const B = new Blades();
   const groupPos: number[] = [], wait: number[] = [];
   const baseR = W * 0.16;
-  const blades = Math.round(clamp(W * 420, 60, 230));
+  const blades = Math.round(clamp(W * 700, 100, 320));
   for (let i = 0; i < blades; i++) {
     const rr = Math.sqrt(r()) * baseR, az = r() * TAU;
     const out = rr / baseR;
-    const lean = clamp(0.08 + out * range(r, 0.25, 0.75) + gauss(r) * 0.1, 0.02, 1.15), la = az + gauss(r) * 0.5;
+    const lean = clamp(0.1 + out * range(r, 0.3, 0.95) + gauss(r) * 0.14, 0.02, 1.25), la = az + gauss(r) * 0.5;
     const d = norm([Math.cos(la) * Math.sin(lean), Math.cos(lean), Math.sin(la) * Math.sin(lean)]);
     const L = H * range(r, 0.5, 1.05) * (1 - 0.25 * out);
     const foot: V3 = [Math.cos(az) * rr, 0, Math.sin(az) * rr];
-    const tip: V3 = [foot[0] + d[0] * L, foot[1] + d[1] * L, foot[2] + d[2] * L];
+    // a blade arches: straight from the foot to past its middle, then bending out and down by its own weight
+    const k = range(r, 0.5, 0.65), mid: V3 = [foot[0] + d[0] * L * k, foot[1] + d[1] * L * k, foot[2] + d[2] * L * k];
+    const bend = range(r, 0.15, 0.7) * (0.4 + out);
+    const d2 = norm([d[0] + Math.cos(la) * bend, d[1] - bend * 0.8, d[2] + Math.sin(la) * bend]);
+    const tip: V3 = [mid[0] + d2[0] * L * (1 - k), mid[1] + d2[1] * L * (1 - k), mid[2] + d2[2] * L * (1 - k)];
     groupPos.push(foot[0], foot[1], foot[2]); wait.push(0);
-    B.add(tip, [-d[0] * L, -d[1] * L, -d[2] * L], range(r, 0.0016, 0.0027), norm(cross(d, [Math.cos(la + 1.3), 0.2, Math.sin(la + 1.3)])), norm([Math.cos(la) * 0.5, 1, Math.sin(la) * 0.5]), 1, 0, GRASS_BLADE, 0.5 + gauss(r) * 0.16, i, r());
+    const hw = range(r, 0.0006, 0.0012), sd = norm(cross(d, [Math.cos(la + 1.3), 0.2, Math.sin(la + 1.3)])), up = norm([Math.cos(la) * 0.5, 1, Math.sin(la) * 0.5]), tone = 0.5 + gauss(r) * 0.16;
+    B.add([mid[0] + d[0] * 0.01, mid[1] + d[1] * 0.01, mid[2] + d[2] * 0.01], [foot[0] - mid[0], foot[1] - mid[1], foot[2] - mid[2]], hw, sd, up, 1, 0, GRASS_BLADE, tone - 0.06, i, r());
+    B.add(tip, [mid[0] - tip[0], mid[1] - tip[1], mid[2] - tip[2]], hw * 0.75, sd, up, 1, 0, GRASS_BLADE, tone + 0.06, i, r());
   }
   const stalks = Math.round(params.stalks * range(r, 3, 10));
   for (let i = 0; i < stalks; i++) {
@@ -701,8 +707,97 @@ function growGrass(params: PlantParams): Plant {
   return { params, radius, top: B.top, blades: rec, bladeCount: count, wood: new Float32Array(0), woodCount: 0, woodRadii: new Float32Array(0), footprint: footprint([{ x: 0, y: 0, z: 0, rad: baseR * 1.6, a: 0.45 }], footHalf, H), footHalf };
 }
 
+
+/**
+ * Rubber rabbitbrush (Ericameria nauseosa) in flower, as "Yellow brush, dust and Mount Moran" (wyoming-20250811-011)
+ * and -025 have it: an upright rounded bush of many thin felted green-grey stems rising from a woody base and
+ * fanning a little (a vase); thread-like leaves up their upper part; and on the tip of every stem a dense
+ * flat-topped cluster of small yellow heads, the clusters crowding into a lumpy yellow cap over the whole crown
+ * (the stems' tips are spread over the crown's area, the middle as much as the edge: no dark heart from above).
+ * A head is a short narrow cylinder of florets; the leaf material draws it with a rounded top (materials.ts).
+ */
+function growRabbit(params: PlantParams): Plant {
+  const r = mulberry32((Math.imul(params.seed, 0x9e3779b1) ^ 0x7ab1b17) >>> 0);
+  const { height: H, width: W } = params;
+  const B = new Blades();
+  const groupPos: number[] = [], wait: number[] = [], every: number[] = [];
+  const seg: number[] = [];
+  const foot: { x: number; y: number; z: number; rad: number; a: number }[] = [];
+  const R = W / 2;
+  const stems = Math.round(clamp(W * 85, 30, 100));
+  const phase = r() * TAU, tone = gauss(r) * 0.08;
+  // the crown's top: flat across the middle, falling at the edge, one side a little higher
+  const tilt = range(r, -0.08, 0.08), tiltAz = r() * TAU;
+  const topAt = (x: number, z: number) => H * (1 - 0.32 * ((x * x + z * z) / (R * R)) ** 1.4 + tilt * (x * Math.cos(tiltAz) + z * Math.sin(tiltAz)) / R);
+  for (let i = 0; i < stems; i++) {
+    const az = phase + i * GOLDEN + gauss(r) * 0.15;
+    const rho = R * Math.sqrt((i + 0.5) / stems) * range(r, 0.8, 1.02);
+    const tx = Math.cos(az) * rho, tz = Math.sin(az) * rho;
+    const tip: V3 = [tx, topAt(tx, tz) * range(r, 0.84, 1.04), tz];
+    const fr = rho * range(r, 0.08, 0.18) + 0.01;
+    const a: V3 = [Math.cos(az + gauss(r) * 0.3) * fr, -0.02, Math.sin(az + gauss(r) * 0.3) * fr];
+    const d0 = norm([(tip[0] - a[0]) * 0.6, 1, (tip[2] - a[2]) * 0.6]);
+    const pts = limb(r, a, tip, d0, norm([(tip[0] - a[0]) * 0.15, 1, (tip[2] - a[2]) * 0.15]), 4, 0.035);
+    const ra = range(r, 0.0016, 0.0026), rb = ra * 0.5, rnd = r();
+    let along = 0;
+    for (let k = 0; k + 1 < pts.length / 3; k++) {
+      const f0 = k / (pts.length / 3 - 1), f1 = (k + 1) / (pts.length / 3 - 1);
+      const p0: V3 = [pts[k * 3], pts[k * 3 + 1], pts[k * 3 + 2]], p1: V3 = [pts[k * 3 + 3], pts[k * 3 + 4], pts[k * 3 + 5]];
+      seg.push(...p0, ra + (rb - ra) * f0, ...p1, ra + (rb - ra) * f1, 0.45 + 0.5 * (p1[1] / H), 2, along, rnd);
+      along += Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]);
+    }
+    const at = (t: number): V3 => {
+      const m = pts.length / 3 - 1, x = t * m, k = Math.min(m - 1, Math.floor(x)), f = x - k;
+      return [pts[k * 3] + (pts[k * 3 + 3] - pts[k * 3]) * f, pts[k * 3 + 1] + (pts[k * 3 + 4] - pts[k * 3 + 1]) * f, pts[k * 3 + 2] + (pts[k * 3 + 5] - pts[k * 3 + 2]) * f];
+    };
+    const sd = norm([tip[0] - at(0.8)[0], tip[1] - at(0.8)[1], tip[2] - at(0.8)[2]]);
+    const [u, v] = basis(sd);
+    const out = rho / R;
+    // thread-like leaves, ascending, up the stem's upper two thirds
+    const g = wait.length;
+    groupPos.push(tip[0], tip[1] * 0.7, tip[2]); wait.push(1); every.push(1);
+    const nl = Math.round(range(r, 50, 80));
+    for (let k = 0; k < nl; k++) {
+      const t = 0.12 + 0.82 * ((k + r()) / nl), phi = r() * TAU, lean = range(r, 0.18, 0.6);
+      const e: V3 = [u[0] * Math.cos(phi) + v[0] * Math.sin(phi), u[1] * Math.cos(phi) + v[1] * Math.sin(phi), u[2] * Math.cos(phi) + v[2] * Math.sin(phi)];
+      const ld = norm([sd[0] * Math.cos(lean) + e[0] * Math.sin(lean), sd[1] * Math.cos(lean) + e[1] * Math.sin(lean), sd[2] * Math.cos(lean) + e[2] * Math.sin(lean)]);
+      const L = range(r, 0.03, 0.06), p = at(t);
+      B.add([p[0] + ld[0] * L, p[1] + ld[1] * L, p[2] + ld[2] * L], [-ld[0] * L, -ld[1] * L, -ld[2] * L], range(r, 0.0007, 0.0011), norm(cross(ld, sd)), norm([tip[0], 0.6, tip[2]]), 0.5 + 0.45 * t, clamp(1 - out, 0, 1) * (1 - t) * 0.8, RABBIT_LEAF, 0.45 + 0.2 * t + tone + gauss(r) * 0.05, g, 1 - t + r() * 0.5);
+    }
+    // the cluster: a flat-topped corymb of small heads on the stem's tip
+    if (r() < 0.88) {
+      const cg = wait.length;
+      groupPos.push(tip[0], tip[1], tip[2]); wait.push(0); every.push(1);
+      const cr = range(r, 0.035, 0.065) * (0.8 + 0.4 * Math.min(1, W)), nh = Math.round((cr * cr * Math.PI) / 3.2e-5 * range(r, 0.8, 1.1));
+      const lean: V3 = [tip[0] / Math.max(R, 0.1) * 0.25, 1, tip[2] / Math.max(R, 0.1) * 0.25];
+      const hph = r() * TAU;
+      for (let k = 0; k < nh; k++) {
+        const q = Math.sqrt((k + 0.5) / nh), phi = hph + k * GOLDEN, dr = cr * q;
+        const hx = tip[0] + Math.cos(phi) * dr, hz = tip[2] + Math.sin(phi) * dr;
+        const hy = tip[1] + 0.01 - 0.35 * dr * dr / cr + gauss(r) * 0.004;
+        const hd = norm([lean[0] + Math.cos(phi) * q * 0.45 + gauss(r) * 0.12, 1, lean[2] + Math.sin(phi) * q * 0.45 + gauss(r) * 0.12]);
+        const L = range(r, 0.006, 0.0095);
+        B.add([hx - hd[0] * L * 0.6, hy - hd[1] * L * 0.6, hz - hd[2] * L * 0.6], [hd[0] * L, hd[1] * L, hd[2] * L], L * range(r, 0.3, 0.42), norm(cross(hd, [Math.cos(phi + 1), 0, Math.sin(phi + 1)])), norm([hd[0] * 0.5, 1, hd[2] * 0.5]), 0.85 + 0.15 * (1 - q), 0.1 * q, RABBIT_FLOWER, 0.5 + 0.25 * (1 - q) + tone + gauss(r) * 0.1, cg, q * 0.5 + r() * 0.5);
+        // the florets' top as the eye from above meets it: a small level fan on the head's top (a head is a cylinder, not a sliver)
+        const fa = phi + range(r, -1, 1), fl = L * range(r, 0.55, 0.8), top: V3 = [hx + hd[0] * L * 0.4, hy + hd[1] * L * 0.4, hz + hd[2] * L * 0.4];
+        B.add([top[0] - Math.cos(fa) * fl * 0.5, top[1] + gauss(r) * 0.0015, top[2] - Math.sin(fa) * fl * 0.5], [Math.cos(fa) * fl, range(r, -0.15, 0.25) * fl, Math.sin(fa) * fl], fl * range(r, 0.45, 0.6), [-Math.sin(fa), 0, Math.cos(fa)], [0, 1, 0], 0.95, 0.05 * q, RABBIT_FLOWER, 0.62 + 0.2 * (1 - q) + tone + gauss(r) * 0.08, cg, q * 0.5 + r() * 0.5);
+      }
+      foot.push({ x: tip[0], y: tip[1], z: tip[2], rad: cr * 1.15, a: 0.75 });
+    } else foot.push({ x: tip[0], y: tip[1], z: tip[2], rad: 0.03, a: 0.4 });
+  }
+  const { blades, count } = ordered(B, groupPos, wait, every);
+  const order: { o: number; rad: number }[] = [];
+  for (let o = 0; o < seg.length; o += WOOD_FLOATS) order.push({ o, rad: Math.max(seg[o + 3], seg[o + 7]) });
+  order.sort((p, q) => q.rad - p.rad);
+  const woodCount = Math.min(MAX_WOOD, order.length);
+  const wood = new Float32Array(woodCount * WOOD_FLOATS), woodRadii = new Float32Array(woodCount);
+  for (let i = 0; i < woodCount; i++) { for (let k = 0; k < WOOD_FLOATS; k++) wood[i * WOOD_FLOATS + k] = seg[order[i].o + k]; woodRadii[i] = order[i].rad; }
+  const radius = Math.max(B.reach, W * 0.4), footHalf = radius * 1.1;
+  return { params, radius, top: B.top, blades, bladeCount: count, wood, woodCount, woodRadii, footprint: footprint(foot, footHalf, H), footHalf };
+}
+
 export function grow(params: PlantParams): Plant {
-  return params.species === 'grass' ? growGrass(params) : growShrub(params);
+  return params.species === 'grass' ? growGrass(params) : params.species === 'rabbitbrush' ? growRabbit(params) : growShrub(params);
 }
 
 /** The plants of the flat: 44 sagebrush from knee-high cushions to old chest-high mounds, 4 rabbitbrush, 8 tufts of bunchgrass. */
@@ -714,22 +809,22 @@ export function specs(seed: number): PlantParams[] {
     const f = i / (SAGE - 1);
     const width = 0.5 * 3.9 ** f * range(r, 0.96, 1.04);
     const h = r() + (f - 0.5) * 0.5; // the small ones more often cushions, the old ones more often leggy
-    const habit: Habit = h < 0.27 ? 'cushion' : h < 0.74 ? 'round' : 'leggy';
-    const aspect = habit === 'cushion' ? range(r, 0.42, 0.58) : habit === 'leggy' ? range(r, 0.68, 0.95) : range(r, 0.54, 0.8);
+    const habit: Habit = h < 0.3 ? 'cushion' : h < 0.86 ? 'round' : 'leggy';
+    const aspect = habit === 'cushion' ? range(r, 0.42, 0.56) : habit === 'leggy' ? range(r, 0.62, 0.85) : range(r, 0.48, 0.7);
     const height = Math.max(0.28, Math.min(1.35, width * aspect * (width > 1.3 ? 0.85 : 1)));
     const d = r();
     const dead = d < 0.5 ? range(r, 0, 0.06) : d < 0.86 ? range(r, 0.1, 0.28) : range(r, 0.38, 0.6);
     // in a given August about half the bushes flower, some thickly and most thinly
-    const fl = r(), stalks = fl < 0.4 ? 0 : range(r, 0.2, 1) ** 1.6;
+    const fl = r(), stalks = fl < 0.12 ? 0 : range(r, 0.35, 1) ** 1.2;
     out.push({ seed: seed * 7919 + i * 104729 + 13, species: 'sage', habit, height, width, dead, stalks });
   }
-  for (let i = 0; i < 4; i++) {
-    const width = 0.45 + i * 0.15 + range(r, -0.02, 0.02);
-    out.push({ seed: seed * 6007 + i * 7727 + 5, species: 'rabbitbrush', habit: 'round', height: Math.min(0.8, width * range(r, 0.72, 0.9)), width, dead: 0, stalks: 1 });
+  for (let i = 0; i < 6; i++) {
+    const width = 0.42 + i * 0.13 + range(r, -0.03, 0.03);
+    out.push({ seed: seed * 6007 + i * 7727 + 5, species: 'rabbitbrush', habit: 'round', height: Math.min(1.05, width * range(r, 0.85, 1.1)), width, dead: 0, stalks: 1 });
   }
   for (let i = 0; i < 8; i++) {
     const width = 0.16 + (i / 7) * 0.22 + range(r, -0.01, 0.01);
-    out.push({ seed: seed * 4513 + i * 9173 + 3, species: 'grass', habit: 'round', height: range(r, 0.15, 0.24) + width * 0.3, width, dead: 0, stalks: range(r, 0.25, 1) });
+    out.push({ seed: seed * 4513 + i * 9173 + 3, species: 'grass', habit: 'round', height: range(r, 0.22, 0.34) + width * 0.4, width, dead: 0, stalks: range(r, 0.4, 1) });
   }
   return out;
 }
