@@ -18,6 +18,9 @@ import type { WaterSpec } from '../types';
 export const water: WaterSpec = {
   level: -0.14,
   swell: { height: 1.78, period: 8.65, from: 217 },
+  // the breaking gate for the measured lookout bed (1.5 to 8.5 m), as the core's wind-sea executor measured it against
+  // Sentinel-2 and his cover (foam cover by 50 m band from the waterline 0.66 / 0.29 / 0.25 / 0.25 / 0.09)
+  breaking: [0.12, 0.28],
   open: '+z',
   look: {
     absorption: [0.5, 0.16, 0.09],
