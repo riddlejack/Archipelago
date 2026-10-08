@@ -41,12 +41,37 @@
 //    - where the band is the lab's still (reduced motion, below 960 px) there is no dusk: the sky under the alpenglow
 //      photograph goes down to the night itself, and its last colour is laid a little way over the still's top edge.
 //
+//    THE EVENING ON THE LAKE'S WATER (October 8, 2026; Jack's ruling of October 7: the sunset's rows on the same
+//    water, the water going to glass at blue hour into the dusk). Where the lake is mounted the pane is not painted
+//    at all and there is no drawn sun: the lake's canvas runs on under #sunset to the top of the dusk's stage, and
+//    this module hands it the evening as it handed it the afternoon (evening(), on window.__night): the same record
+//    by the same rules, as a place on the page instead of a time of the scroll. A row of the page has the sky of the
+//    instant the pane showed with that row at the window's middle. What the water gives back there:
+//    - the sky at the height flat water looks to (22 degrees up in the afternoon, lower as the sun lowers), a facet
+//      that leans away the sky lower down and one that leans toward the eye the sky higher up (DRAWN, as the
+//      afternoon's);
+//    - the sky toward the sun (the aureole's colours above, by the sun's height: gold, then the measured pink of
+//      19:51), strongest in the sun's column and falling away to either side on a long tail, and the pink of the
+//      last light across the whole width as the sun reaches the horizon (DRAWN: how much of each, set against the
+//      pane's own brightness in the rail's column, measured);
+//    - under the alpenglow photograph the wind drops out (glass), and from its foot down the water turns to blue
+//      hour over a screen or so of the page and looks up as the pane did: a tenth of a screen above the stage every
+//      column gives back the altitude of the dusk scene's own top row there, in the scene's own evening sky, so the
+//      last row of water is the stage's first.
+//    The sun is its glitter on the water: its own colour by its height (gold, then red, nothing once it has set),
+//    the threshold its sparks need and how narrow its road is, row by row. sun(y) says where it stands in the window
+//    at a scroll position (its column, and the height the pane drew it at), for the haze that clears over it
+//    (_meteora.ts). The pane and its head are kept for a page without the lake's water (no WebGL2); with the water,
+//    the head (Meteora's pale going out) is laid only where the haze is its still picture and does not clear itself.
+//
 // 2. THE DUSK AND THE CLIMB: the lab's band as it is. The room adds only the run past its own stretch (setRest): the
 //    stage stays held to the foot of the page as the night behind everything that follows, under a veil.
 //    A title flung past (the afternoon's, the dusk's, the climb's) is held for the rest of its time, one at a time
 //    in the whole room and never on the way up (_held.ts).
 //
-// 3. THE RAIL over this part. Each block's ink is worked out from the sky painted under it: dark through the
+// 3. THE RAIL over this part. Each block's ink is worked out from what is painted under it (the pane's sky; on the
+//    lake's water, the evening's tables at the block's place on the page, the palest and the deepest a facet there
+//    gives back; the sunset's label is a block too): dark through the
 //    afternoon (the muted ink the lightest that still holds 4.6:1 there). Under the alpenglow photograph, as the sky
 //    goes down through the luminance where neither a dark nor a pale ink holds 4.5:1, each block is away: the lines
 //    go for good (they stay away while the dusk and the climb have the window), the room's title comes back white
@@ -111,6 +136,33 @@ const AURA_WARM = 0.3;
 /** the sun's height given to #sunset's warm February frames, and where it stands as the alpenglow photograph leaves */
 const WARM_GEO = 7;
 const PINK_GEO = 0.3;
+/** The evening on the lake's water. Its tables begin EVE_ABOVE of a window above #sunset (under Meteora's pale
+ *  ground) and hold EVE_NX places across the window and EVE_NY down the stretch. Flat water gives back the sky
+ *  EVE_FLAT degrees up with the sun high and EVE_LOW with it on the horizon; a whole lean of a facet is EVE_SPAN
+ *  degrees of sky. EVE_GLOW: how much of what flat water gives back in the sun's column is the sky toward the sun,
+ *  with the sun high and low; it is at half that EVE_REACH_PX rail widths to either side. EVE_PINK: how much is the
+ *  pink of the last light, the whole width. (A facet that leans away gives back more of both, one that leans toward
+ *  the eye less: the gold and the pink are in the ripple, on water that is still the sky's pale blue, as the pane's
+ *  rail column was: measured there at 2000 x 1200, mean about 180 200 229 through the warm rows.) EVE_NEED: the steepness a facet needs to spark (the lake's units), high
+ *  sun and low; EVE_ROAD: the share of the window its glitter reaches across, high and low. INK_KNEE: the water's
+ *  luminance between which the dark ink's knee behind words lets go. */
+const EVE_ABOVE = 2.3;
+/** ...and the afternoon's last hour is held down to this share of a window above #sunset, then runs on */
+const EVE_TURN = 1.3;
+/** ...and under the alpenglow photograph's foot the water has turned to the dusk scene's own sky by this share of a
+ *  window above the stage */
+const EVE_SCENE = 0.1;
+const EVE_NX = 33;
+const EVE_NY = 144;
+const EVE_FLAT = 22;
+const EVE_LOW = 18;
+const EVE_SPAN = 12;
+const EVE_GLOW = [0.26, 0.2];
+const EVE_REACH_PX = 2.4;
+const EVE_PINK = 0.1;
+const EVE_NEED = [1.5, 1.12];
+const EVE_ROAD = [0.9, 0.42];
+const INK_KNEE = [0.17, 0.25];
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (x: number) => {
@@ -359,6 +411,12 @@ function start(hosts: LayerHosts) {
   let aftLight: { skyHigh: number[]; skyLow: number[]; geoHigh: number; geoLow: number; knots: [number, number, number][]; aura: number[][]; core: number[][]; rail: number } | null = null;
   let aftKey = '';
   let bandTop = 0; // and of the stage's
+  let sunTopY = 0; // #sunset's top
+  let calm = [0, 1]; // the wind drops out of the water between these (page y: down the alpenglow photograph)
+  /** the evening's light, for the lake's water (lab/_high-places-dawn.ts, EveningLight): the same object until it changes */
+  let eveLight: { from: number; to: number; nx: number; ny: number; span: number; sky: Float32Array; rows: Float32Array; ground: [number, string][] } | null = null;
+  let eveDirty = true;
+  let eveGeo = NaN;
   let ownH = 1; // the band's own stretch
   let duskH = 0;
   let stillBand = false; // the band is the lab's still: one screen, no dusk
@@ -413,6 +471,7 @@ function start(hosts: LayerHosts) {
       rows.push(row);
     }
     cont = rows;
+    eveDirty = true;
   };
 
   const paleField = (): RGB => {
@@ -445,6 +504,8 @@ function start(hosts: LayerHosts) {
     // (from under the water's last, whole stretch, if the lake is there)
     top = feb ? Math.min(er.top, feb.getBoundingClientRect().bottom - SKY_UNDER) + y : er.top + y;
     const sunTop = sun.getBoundingClientRect().top + y;
+    sunTopY = sunTop;
+    eveDirty = true;
     inkTop = feb ? top + SKY_UNDER + 0.2 * HEAD_TOP : top;
     onWater = sun !== eve && typeof lake()?.railFoot === 'function';
     // (a window above #sunset, under Meteora's field: the pane is holding in the window when the field goes out)
@@ -463,6 +524,8 @@ function start(hosts: LayerHosts) {
     // the sky: from its top to the stage's
     put(sky, 'top', 'top', `${Math.round(skyTop - rr.top - y) - 1}px`);
     put(sky, 'height', 'height', `${Math.round(bandTop - skyTop) + 1}px`);
+    // (on the lake's water the pane is not painted)
+    put(pane, 'pane-d', 'display', onWater ? 'none' : '');
     paneH = pane.offsetHeight || vh;
     const pale = paleField();
     const stops = [0, 0.1, 0.24, 0.4, 0.55, 0.7, 0.85, 1].map((s) => `${css(pale, 1 - smooth((s - 0.08) / 0.92))} ${(s * 100).toFixed(0)}%`);
@@ -483,13 +546,19 @@ function start(hosts: LayerHosts) {
       if (r.top + y < sunTop) heldMs = Math.max(heldMs, ms);
       rows.push([r.top + y + r.height / 2, ms]);
     }
-    if (sun !== eve) rows.push([sunTop + 0.2 * vh, heldMs]);
+    // (on the lake's water the time is a place on the page: it begins to run on under Meteora's pale ground, so the
+    // turn from the afternoon's blue to the evening's gold is a long one and is over where the haze clears)
+    if (sun !== eve) rows.push([onWater ? sunTop - EVE_TURN * vh : sunTop + 0.2 * vh, heldMs]);
     // the last light holds while the alpenglow photograph is in the window: the sun is on the horizon as its foot
     // reaches the window's middle, and only then does the page look up into the dusk
     const lastEl = sun !== eve ? [...sun.querySelectorAll<HTMLElement>('[data-photo]')].pop() : null;
     // (a third of a screen past its foot: the photograph has all but left before the pink starts to go)
     const lastFoot = lastEl ? lastEl.getBoundingClientRect().bottom + y + 0.35 * vh : 0;
     if (lastFoot) rows.push([lastFoot, msAtGeo(PINK_GEO)]);
+    if (lastEl) {
+      const lr = lastEl.getBoundingClientRect();
+      calm = [lr.top + y + 0.2 * lr.height, lr.bottom + y];
+    } else calm = [bandTop - 2 * vh, bandTop - vh];
     rows.sort((a, b) => a[0] - b[0]);
     // (a later row is never earlier than the one above it)
     for (let i = 1; i < rows.length; i++) rows[i][1] = Math.max(rows[i][1], rows[i - 1][1]);
@@ -552,9 +621,10 @@ function start(hosts: LayerHosts) {
       }
     }
     // (a narrow page shows each photograph's caption under it: the last ones stand where the sky goes dark)
-    if (!stuck) {
+    // (and on the lake's water the sunset's own label, at any width)
+    if (!stuck || onWater) {
       // (the afternoon's own are the water's, where it runs on under them)
-      for (const el of [...(onWater ? [] : eve.querySelectorAll<HTMLElement>('.photo__caption')), ...(sun === eve ? [] : sun.querySelectorAll<HTMLElement>('.photo__caption'))]) {
+      for (const el of [...(onWater || stuck ? [] : eve.querySelectorAll<HTMLElement>('.photo__caption')), ...(sun === eve ? [] : sun.querySelectorAll<HTMLElement>(!onWater ? '.photo__caption' : stuck ? '.visit__label' : '.visit__label, .photo__caption'))]) {
         const r = el.getBoundingClientRect();
         if (r.height < 4 || r.width < 4) continue;
         const old = was.get(el);
@@ -619,6 +689,74 @@ function start(hosts: LayerHosts) {
   };
   /** The sky's own colour there (without the sun's light: the least it can be). */
   const colourAt = (s: Sky, x: number, y: number): number[] => skyAtAltitude(s.sky, altAt(s, x, y));
+
+  // --- the evening on the lake's water ------------------------------------------------------------------------------------
+  const PINK = mix(LAST_LIGHT, [236, 170, 168], 0.3);
+  /** the column the sun stands in, by its bearing: in the rail's on a wide page, drifting right */
+  const sunX = (az: number) => {
+    const u = clamp01((az - AZ0) / (AZ1 - AZ0));
+    return stuck && railW > 0 ? railW * (0.3 + 0.5 * u) : vw * (0.2 + 0.36 * u);
+  };
+  /** the sky's instant at a place on the page: the one the pane showed with that place at the window's middle */
+  const skyAtPage = (py: number): Sky => {
+    const p0 = calm[1];
+    if (pinnedMs !== null || py <= p0) return skyAtScroll(py - vh / 2);
+    // Under the alpenglow photograph's foot the turn to blue hour is a stretch of water, not a stretch of scroll: the
+    // sun goes evenly from where it stood at the foot to the dusk scene's own first instant, and the water looks up
+    // into the scene's sky, all the way down to just above the stage (a screen or so: a short turn would be a band).
+    const t = clamp01((py - p0) / Math.max(1, bandTop - EVE_SCENE * vh - p0));
+    const end = stillBand ? NIGHT_GEO : (climb.evening()?.geo ?? DUSK.startGeo);
+    const a = skyAtScroll(p0 - vh / 2);
+    const geo = lerp(a.geo, end, t);
+    return { geo, app: lerp(a.app, end, t), az: lerp(a.az, AZ1, t), k: smooth(t), sky: skyFor(geo) };
+  };
+  /** What the water gives back at a place on the page (x in the window, CSS px), by how the facet there leans: -1
+   *  away from the eye (the sky lower down), 0 flat, 1 toward the eye (the sky higher up). */
+  const waterAt = (x: number, py: number, lean: number, s: Sky = skyAtPage(py)): number[] => {
+    const low = smooth((14 - s.app) / 12);
+    const day = 1 - s.k;
+    const e0 = Math.max(0, lerp(EVE_FLAT, EVE_LOW, low) + lean * EVE_SPAN * day);
+    // (looking up into the dusk: the altitudes above the stage's own top edge, a window of them)
+    const e = s.k > 0 ? lerp(e0, altAt({ ...s, k: 1 }, stillBand ? 0.5 : x / vw, 1 - (bandTop - py) / vh), s.k) : e0;
+    let c: number[] = skyAtAltitude(s.sky, e);
+    const dx = (x - sunX(s.az)) / Math.max(120, EVE_REACH_PX * (stuck && railW > 0 ? railW : 0.3 * vw));
+    const g = (lerp(EVE_GLOW[0], EVE_GLOW[1], low) * smooth((s.app + 4.2) / 4.2) * day * (1 - 0.8 * lean)) / (1 + dx * dx);
+    c = mix(c, along(AURA, s.app), Math.min(1, g));
+    const p = (EVE_PINK * smooth((15 - s.app) / 11) * (1 - smooth((-0.4 - s.app) / 3.2)) * day * Math.max(0, 1 - 1.5 * lean)) / (1 + 0.2 * dx * dx);
+    return mix(c, PINK, Math.min(1, p));
+  };
+  const buildEvening = () => {
+    eveDirty = false;
+    if (!onWater) return (eveLight = null);
+    const from = Math.round(sunTopY - EVE_ABOVE * vh);
+    const to = bandTop;
+    const sky = new Float32Array(EVE_NX * EVE_NY * 3 * 4);
+    const rows = new Float32Array(EVE_NY * 8);
+    const ground: [number, string][] = [];
+    const xr = stuck && railW > 0 ? railW / 2 : vw * 0.3;
+    for (let j = 0; j < EVE_NY; j++) {
+      const py = from + ((to - from) * j) / (EVE_NY - 1);
+      const s = skyAtPage(py);
+      for (let z = 0; z < 3; z++) {
+        for (let i = 0; i < EVE_NX; i++) {
+          const c = waterAt((vw * i) / (EVE_NX - 1), py, z - 1, s);
+          const o = ((z * EVE_NY + j) * EVE_NX + i) * 4;
+          sky[o] = lin(c[0]);
+          sky[o + 1] = lin(c[1]);
+          sky[o + 2] = lin(c[2]);
+          sky[o + 3] = 1;
+        }
+      }
+      const low = smooth((14 - s.app) / 12);
+      const core = along(CORE, s.app);
+      const ca = smooth((s.app + 1.1) / 1.3) * (1 - s.k);
+      const L = lum(waterAt(xr, py, 0, s));
+      rows.set([lin(core[0]) * ca, lin(core[1]) * ca, lin(core[2]) * ca, lerp(EVE_NEED[0], EVE_NEED[1], low), sunX(s.az), 1 - smooth((py - calm[0]) / Math.max(1, calm[1] - calm[0])), smooth((L - INK_KNEE[0]) / (INK_KNEE[1] - INK_KNEE[0])), lerp(EVE_ROAD[0], EVE_ROAD[1], low)], j * 8);
+      if (j % 9 === 0 || j === EVE_NY - 1) ground.push([Math.round(py), css(waterAt(vw * 0.6, py, 0, s))]);
+    }
+    eveLight = { from, to, nx: EVE_NX, ny: EVE_NY, span: EVE_SPAN, sky, rows, ground };
+    return eveLight;
+  };
 
   const paint = (s: Sky) => {
     const layers: string[] = [];
@@ -734,10 +872,13 @@ function start(hosts: LayerHosts) {
       let lo = 1;
       let hi = 0;
       for (const yy of [y0, y1]) {
+        // (on the water: the place on the page under the block, the palest and the deepest a facet there gives back)
+        const sp = onWater ? skyAtPage(y + yy) : null;
         for (const xx of [b.x0, (b.x0 + b.x1) / 2, b.x1]) {
-          const L = lum(colourAt(s, xx / vw, (yy - pt) / paneH));
-          lo = Math.min(lo, L);
-          hi = Math.max(hi, L);
+          for (const L of sp ? [lum(waterAt(xx, y + yy, -1, sp)), lum(waterAt(xx, y + yy, 1, sp))] : [lum(colourAt(s, xx / vw, (yy - pt) / paneH))]) {
+            lo = Math.min(lo, L);
+            hi = Math.max(hi, L);
+          }
         }
       }
       // (the sun's light only lifts the afternoon's sky; by the time white type comes it has gone, and its pink
@@ -805,7 +946,17 @@ function start(hosts: LayerHosts) {
     if (y + vh > top - 4 && y < bandTop + 4) {
       if (!cont || !contKey) readCont();
       now = skyAtScroll(y);
-      if (y + vh > skyTop - 4) paint(now);
+      if (onWater) {
+        // the evening's tables, made again when the layout or the dusk scene's own instant changes; the head only
+        // where the haze does not clear itself
+        const g = Math.round((stillBand ? NIGHT_GEO : (climb.evening()?.geo ?? DUSK.startGeo)) * 40);
+        if (g !== eveGeo) {
+          eveGeo = g;
+          eveDirty = true;
+        }
+        if (eveDirty) buildEvening();
+        put(head, 'head-d', 'display', room.hasAttribute('data-haze-clears') ? 'none' : '');
+      } else if (y + vh > skyTop - 4) paint(now);
     }
     rail(y, now);
     // the climb's height, to the rail's section
@@ -853,6 +1004,24 @@ function start(hosts: LayerHosts) {
     climb,
     /** the afternoon's light, for the lake's water (lab/_high-places-dawn.ts) */
     afternoon: () => aftLight,
+    /** the evening's light, for the same water under #sunset (lab/_high-places-dawn.ts, EveningLight) */
+    evening: () => {
+      if (dirty) read();
+      if (onWater && eveDirty) buildEvening();
+      return eveLight;
+    },
+    /** where the sun stands in the window at a scroll position (CSS px): the column its glitter lies in on the water,
+     *  and the height the sky's window gives it (58 degrees at the top, the horizon at the foot); `app` its height */
+    sun: (y: number = window.scrollY) => {
+      if (dirty) read();
+      const s = skyAtScroll(y);
+      return { x: sunX(s.az), y: paneTop(y) + paneH * (1 - s.app / A_TOP), app: s.app };
+    },
+    /** what the water gives back at a place in the window now, as worked out (for the checks) */
+    water: (x: number, yWin: number, lean = 0) => {
+      const c = waterAt(x, window.scrollY + yWin, lean);
+      return { rgb: c.map(Math.round), lum: lum(c) };
+    },
     state: () => ({ top, skyTop, onWater, bandTop, ownH, duskH, vh, vw, paneH, railW, keys: keys.map((k) => [Math.round(k[0]), new Date(k[1] + record.utc_offset_hours * 3600000).toISOString().slice(11, 19)]), enterY, lastRowY, sky: now, climbing, fed, hook: !!hook, blocks: blocks.map((b) => ({ kind: b.kind, y0: Math.round(b.y0), y1: Math.round(b.y1), ink: b.ink, muted: b.muted, o: b.o })) }),
     /** the sky's colour and luminance at a place in the window, as worked out (for the checks) */
     at: (x: number, yWin: number) => {

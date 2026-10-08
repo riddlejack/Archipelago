@@ -102,14 +102,6 @@ const local = buildMode(process.env.PUBLISH) === 'local';
     border-color: color-mix(in oklab, var(--ink-muted) 55%, transparent);
   }
 
-  /* The foot. While the haze clears itself (lab/_high-places-haze.ts sets data-haze-clears on the room: where its
-     picture moves), the level gradient the sky lays under Meteora's foot to take the pale out (_night.ts,
-     .hp-sky__head) stands down: the pale is the haze's own there, and it thins and goes as haze. In the still
-     pictures the attribute is not set and that gradient is the way out, as it was. */
-  .room[data-room='high-places'][data-haze-clears] .hp-sky__head {
-    visibility: hidden;
-  }
-
   @media (max-width: 959px) {
     .room[data-room='high-places'] #meteora > .visit__label--sub {
       padding-top: 28px;

@@ -53,12 +53,18 @@
 //    passage's top meeting the foot of the window); from there the lake draws nothing. The lake lies under the
 //    haze's ground in the room (`under()`), so that ground covers its foot. The rail's lines are the lake's down to
 //    RAIL_TO of a screen under the passage's top, where the haze has already taken them.
+//    The evening (October 8, 2026; the ruled plan's joins 6 and 7): the same water runs on under #sunset to the top
+//    of the dusk's stage. Its box is one, from the band's foot to the stage; between the haze's closing and EVE_UNDER
+//    of a screen above #sunset, where Meteora's pale ground covers it, it draws nothing (`occluded`). From there it
+//    is drawn in the evening's light, already there when the haze at Meteora's foot thins over it; that light is
+//    the room's record, kept by _night.ts (`eveningLight`), which also gives the inks over that stretch: the water
+//    is held behind the sunset's label and captions as behind its own type (`typeHeld`).
 //
 // No layout is read in a scroll handler: the places are read once after each change of layout (read()), and each
 // frame works from the scroll position alone. Debug: the lab pieces' own (?still=, ?water=, ?tier=, ?at=);
 // window.__lake holds the two handles and state().
 import { STILL, anchor, mount as mountStill, type StillHandle } from '../../lab/_high-places-still';
-import { mount as mountDawn, reflectionRun, type AfternoonLight, type DawnHandle, type DawnHead } from '../../lab/_high-places-dawn';
+import { mount as mountDawn, reflectionRun, type AfternoonLight, type DawnHandle, type DawnHead, type EveningLight } from '../../lab/_high-places-dawn';
 import { registerRoomLayer, type LayerHosts } from '../../../components/room/layers';
 import { HELD_ZONE, heldTitle } from './_held';
 
@@ -127,6 +133,9 @@ const HAZE_STILL = 0.84;
 /** the rail's lines are the lake's to this share of a screen under the passage's top (each is away, ahead of the
  *  haze, by the time the haze's top line reaches it) */
 const RAIL_TO = 0.1;
+/** the evening's water is drawn from when the window's foot is this share of a screen above #sunset's top (the haze
+ *  at Meteora's foot is whole to about a screen above it, and thins from there) */
+const EVE_UNDER = 1.15;
 
 /** every block of type the room sets on the water: each takes its ink from the water under it */
 const ON_WATER = ['.visit__label', '.hs__kicker', '.hs__title', '.story-text p', '.lline__line', '.lline__how', '.hp-call__draft', '.hp-call__title', '.hp-call__line', '.photo__caption', '.hp-pic__sig'];
@@ -151,6 +160,9 @@ function start(hosts: LayerHosts) {
   // the afternoon, and the passage the haze rises in (the lake runs on under both, where they are)
   const eve = q('#hallstatt-evening');
   const hazeGap = q('#meteora [data-haze-gap]');
+  // the sunset's rows and the dusk's stage (the lake runs on under the one to the top of the other)
+  const sunset = q('#sunset');
+  const duskBand = q('[data-night] [data-climb]');
   const pin = q('[data-hold-pin]', band)!;
   const frameEl = q('.still__frame', band)!;
   const stage = q('.still', band)!;
@@ -327,6 +339,8 @@ function start(hosts: LayerHosts) {
   let water: DawnHandle | null = null;
   let still: StillHandle | null = null;
   let hazeTop = 1e12; // page y of the haze passage's top
+  let coverFrom = 1e12; // page y from which the haze's pale ground covers the water
+  let eveTop = 0; // page y from which the evening's water is uncovered (0: no evening)
   let placed = false; // the lake has been put under the room's other grounds
   const hazeLive = () => hazeGap?.dataset.hazeMode === 'live';
   let shown = false; // the scene is shown (the page has left the top)
@@ -483,7 +497,13 @@ function start(hosts: LayerHosts) {
     covers: COVERS,
     // (the stage covers the whole window from when the scene has it until it starts to leave; the haze, from when
     // it has closed and its own ground is under it)
-    occluded: (y) => (mode === 'live' && shown && y >= whole + 2 && y < pinEnd - 2) || (hazeLive() && y + window.innerHeight >= hazeTop + HAZE_COVER * window.innerHeight),
+    occluded: (y) => {
+      const h = window.innerHeight;
+      if (mode === 'live' && shown && y >= whole + 2 && y < pinEnd - 2) return true;
+      // (under Meteora's pale ground, to where the evening's water comes out from under it)
+      const hazed = hazeLive() ? y + h >= hazeTop + HAZE_COVER * h : eveTop > 0 && y >= coverFrom;
+      return hazed && (eveTop <= 0 || y + h < eveTop);
+    },
     // (the rail's lines are away until the stage's foot has gone by: the water is held down behind them only then)
     railShown: () => (mode === 'flat' ? 1 : railBack),
     // from the foot of the Hold still band (the stage's foot as it leaves) to where the haze has covered the water;
@@ -497,7 +517,12 @@ function start(hosts: LayerHosts) {
       hazeTop = g.top + window.scrollY;
       // (no haze drawn at all: its pale ground comes in down the whole passage, over the water)
       const hm = hazeGap.dataset.hazeMode;
-      return [from, g.top - hr.top + (hm === 'live' || hm === undefined ? (HAZE_COVER + 0.03) * h : hm === 'still' ? HAZE_STILL * h : g.height)];
+      const cover = g.top - hr.top + (hm === 'live' || hm === undefined ? (HAZE_COVER + 0.03) * h : hm === 'still' ? HAZE_STILL * h : g.height);
+      coverFrom = cover + hr.top + window.scrollY;
+      if (!sunset || !duskBand) return [from, cover];
+      // (on under Meteora, covered, and the sunset's rows, to the top of the dusk's stage)
+      eveTop = sunset.getBoundingClientRect().top + window.scrollY - EVE_UNDER * h;
+      return [from, duskBand.getBoundingClientRect().top - hr.top];
     },
     afternoon: (hr) => {
       if (!eve) return null;
@@ -509,6 +534,8 @@ function start(hosts: LayerHosts) {
       return { from, to, railTo: end + (g ? RAIL_TO * window.innerHeight : 0), stirTo: end };
     },
     afternoonLight: () => (window as unknown as { __night?: { afternoon?: () => AfternoonLight | null } }).__night?.afternoon?.() ?? null,
+    eveningLight: () => (window as unknown as { __night?: { evening?: () => EveningLight | null } }).__night?.evening?.() ?? null,
+    typeHeld: '#sunset .visit__label, #sunset .photo__caption',
     // the photograph at the water's head, whose reflection the water carries on
     head: pictureBox,
     // The dawn's clock (minutes after 06:00) at the window's middle: 06:40 at the top, the stack and its story by

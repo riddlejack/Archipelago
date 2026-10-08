@@ -47,6 +47,14 @@
 //    column, where the room's sky had it, at its real height.) A steep face that leans toward the eye, of the
 //    ripple in a catspaw or of a wake, shows a little of the lake's own depth through the sky: that is what a wake
 //    is seen by on water as bright as this.
+//  - The evening (uEve and its two tables): from a window above #sunset to the dusk's stage the same water gives
+//    back the evening of 27 April by its place on the page. What a facet gives back is read from a small table the
+//    room makes from its record (uEveSky: across the window, down the stretch, and by how the facet leans: the sky
+//    lower down and toward the sun, the sky flat water looks to, the sky higher up), so the gold, the pink of the
+//    last light and the blue of blue hour are the room's own colours by the room's own rule, and the last rows are
+//    the dusk stage's own top row. Row by row (uEveRow) the room also says the sun's own light and how thick its
+//    glitter lies, the column it stands in and how narrow its road is, how much wind is left on the water (none
+//    under the alpenglow photograph: glass) and how far the dark ink's knee still holds behind words.
 //    Type on the afternoon's water is dark: behind words there it is the water's darkest things that are lifted,
 //    with the same soft knee turned over (DARK_KNEE, DARK_FLOOR). Where the light is arriving, between the two
 //    shares uAftInk of the stretch, the water is too bright for the pale ink and not yet bright enough for the dark:
@@ -179,6 +187,10 @@ uniform vec4 uAftKx;        // ... and the column of the window its light stands
 uniform vec3 uAftSkyHi[5];  // the afternoon's sky 58, 30, 14, 6 and 0 degrees up, the sun uAftGeo.x degrees up (linear)
 uniform vec3 uAftSkyLo[5];  // and the sun uAftGeo.y degrees up
 uniform vec2 uAftGeo;
+uniform vec4 uEve;          // the evening: its tables run from page y .x to .y (CSS px); .z: 1 where there is one; .w: the degrees of sky a whole lean is
+uniform vec2 uEveN;         // the tables' columns across the window and rows down the stretch
+uniform highp sampler3D uEveSky; // what a facet gives back (linear): x across the window, y down the stretch, z the lean
+uniform sampler2D uEveRow;  // a row's own: the sun's light (rgb) and its glitter's threshold; its column (CSS px), the wind, the dark ink's knee, its road's reach
 uniform vec3 uAftAura[3];   // the sky toward the sun, the sun 38, 25 and 13 degrees up (linear)
 uniform vec3 uAftCore[2];   // the sun's own light, 30 and 13 degrees up (linear)
 uniform vec2 uAftGlow;      // how far to either side the sky toward the sun is at half its strength (CSS px), how much of it
@@ -260,6 +272,10 @@ float lakeF, headGlass;
 // how far this pixel is from the nearest photograph (CSS px; main() sets it), and how much of the lake's own depth a
 // steep face that leans toward the eye shows through the afternoon's sky (surface() sets it)
 float photoD, aftFace;
+// the evening at this place on the page (main() sets them): 1 where its tables are the water's light, the row's place
+// down them, and the row's own (uEveRow)
+float eveOn, eveV, eveNeed, eveWind, eveInk, eveReach;
+vec3 eveCore;
 float ss(float t) { t = clamp(t, 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 // a value along four places down the page
 float knot(vec4 ky, vec4 kv, float y) {
@@ -306,6 +322,13 @@ vec3 lakeLight(vec2 slope, vec3 fw, vec3 rt, float px, out vec3 R) {
     // The afternoon. The sky of 27 April at the height the facet looks to, drawn wider about the eye's own line:
     // flat water gives back the sky AFT_FLAT degrees up, a facet that leans toward the eye the deeper blue higher
     // up, one that leans away the paler sky low down.
+    if (eveOn > 0.5) {
+      // The evening: the room's own table, by where the facet's tilt looks (the same widening as the afternoon's).
+      float lean = clamp(AFT_WIDE * (degrees(asin(clamp(R.y, -1.0, 1.0))) - degrees(asin(uLakeSky.z))) / uEve.w, -1.0, 1.0);
+      vec3 c = texture(uEveSky, vec3((clamp(px / uVW, 0.0, 1.0) * (uEveN.x - 1.0) + 0.5) / uEveN.x, (eveV * (uEveN.y - 1.0) + 0.5) / uEveN.y, 0.5 + lean / 3.0)).rgb;
+      lakeF = 1.0 - aftFace;
+      return mix(uLakeDeep, c, lakeF);
+    }
     float m = clamp((uAftGeo.x - aftAlt) / max(uAftGeo.x - uAftGeo.y, 0.01), 0.0, 1.0);
     float e = AFT_FLAT + AFT_WIDE * (degrees(asin(clamp(R.y, -1.0, 1.0))) - degrees(asin(uLakeSky.z)));
     vec3 skyA = aftSky(e, m);
@@ -340,6 +363,8 @@ vec3 surface(vec2 pp, float gut, out vec3 glit, out vec3 glitA) {
   float dy = pp.y - uHead.z, dh = max(dy, 0.0);
   float gw = (dh - uHeadAt.z) / uHeadAt.w;
   float live = mix(1.0, gw < 0.0 ? HEAD_CALM * ss(dh / uHeadAt.z) : mix(HEAD_CALM, 1.0, ss(gw / HEAD_ROUGH)), uHead.w);
+  // (the evening's wind: it drops out of the water under the alpenglow photograph, ripple, swell and sparks alike)
+  if (eveOn > 0.5) live *= eveWind;
   float quiet = live * mix(1.0, 0.45, gut);
   // What the visitor stirs, first: the ripple lies on it.
   vec4 s = waterSim(vec2(pp.x, pp.y / uFore));
@@ -486,6 +511,13 @@ vec3 surface(vec2 pp, float gut, out vec3 glit, out vec3 glitA) {
       float need = mix(AFT_SPARK_LOW, AFT_SPARK_HIGH, clamp((aftAlt - 13.0) / 31.0, 0.0, 1.0)) + SPARK_FAR * min(abs(pp.x - aftX) / (SPARK_REACH * uVW), 1.0);
       vec3 core = mix(uAftCore[1], uAftCore[0], clamp((aftAlt - 13.0) / 17.0, 0.0, 1.0));
       glitA = core * (aftBody * 2.6 * shy * smoothstep(need, need + 0.34, steep));
+      // The evening's sun is low over the line the eye looks along: less steep facets turn it to the eye, and they
+      // gather toward its column as it lowers, a road down the water. Its light is the row's own (gold, then red,
+      // nothing once it has set).
+      if (eveOn > 0.5) {
+        float needE = eveNeed + SPARK_FAR * (SPARK_REACH / eveReach) * min(abs(pp.x - aftX) / (eveReach * uVW), 1.0);
+        glitA = eveCore * (2.6 * shy * smoothstep(needE, needE + 0.34, steep));
+      }
     }
   }
   return col;
@@ -522,6 +554,14 @@ void main() {
   aftBody = min(1.0, (1.0 - pow(1.0 - min(lead, 1.0), 1.7)) * 1.0015);
   aftAlt = knot(uAftKy, uAftKalt, pp.y);
   aftX = knot(uAftKy, uAftKx, pp.y);
+  eveOn = uEve.z > 0.5 && pp.y >= uEve.x ? 1.0 : 0.0;
+  eveV = clamp((pp.y - uEve.x) / max(uEve.y - uEve.x, 1.0), 0.0, 1.0);
+  eveWind = 1.0; eveInk = 1.0; eveNeed = 9.0; eveReach = 1.0; eveCore = vec3(0.0);
+  if (eveOn > 0.5) {
+    float v = (eveV * (uEveN.y - 1.0) + 0.5) / uEveN.y;
+    vec4 ra = texture(uEveRow, vec2(0.25, v)), rb = texture(uEveRow, vec2(0.75, v));
+    eveCore = ra.rgb; eveNeed = ra.a; aftX = rb.r; eveWind = rb.g; eveInk = rb.b; eveReach = max(rb.a, 0.05);
+  }
   vec3 glit, glitA;
   vec3 col = surface(pp, gut, glit, glitA);
   // Behind words (the rail's lines, held in the window; the words in the column) the brightest things are held down:
@@ -550,6 +590,8 @@ void main() {
       float way = (aftT - uAftInk.x) / (uAftInk.y - uAftInk.x);
       float Ld = L >= DARK_KNEE ? L : DARK_KNEE - (DARK_KNEE - DARK_FLOOR) * (1.0 - exp(-(DARK_KNEE - L) / (DARK_KNEE - DARK_FLOOR)));
       Lc = mix(mix(Lc, L, ss(way / 0.34)), Ld, ss((way - 0.66) / 0.34));
+      // (the evening: the dark ink's knee lets go as the sky goes down to blue hour, where the blocks are away)
+      if (eveOn > 0.5) Lc = mix(L, Ld, eveInk);
     }
     col *= mix(1.0, Lc / max(L, 1e-4), wordK);
   }

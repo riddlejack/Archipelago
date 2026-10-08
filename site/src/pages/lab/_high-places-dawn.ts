@@ -65,6 +65,15 @@
 // on the same light. The ripple there is still the dawn's (the same wind), drawn a quarter higher so that it shows
 // in that light.
 //
+// The evening (the ruled plan's joins 6 and 7, October 8, 2026): the same canvas runs on from a window above #sunset
+// to the top of the dusk's stage, drawing nothing between where Meteora's pale ground covers it (`occluded`). Its
+// light there is the room's record again, by the place on the page (`eveningLight`: _night.ts makes two small tables
+// from the sky's colours by the sun's height, the pink of 19:51 and the dusk scene's own evening sky, and the shader
+// reads what each facet gives back from them). The sun is its glitter, in the column the room says, gathering to a
+// road as it lowers; under the alpenglow photograph the wind drops out and the water is glass, giving back the sky of
+// blue hour down to the dusk stage's own top row. The inks over that stretch are _night.ts's, worked out from the
+// same tables; the water is held behind those blocks here (`typeHeld`, and the rail's own box).
+//
 // Inks: every block of `type` standing on the water is given the pale ink (data-water-ink="pale", --ink,
 // --ink-muted); behind words the shader holds the water's brightest things down (WORD_KNEE, WORD_TOP), so the ink
 // holds 4.5:1 on every painted pixel. Where the afternoon's light arrives a block keeps the pale ink until the water
@@ -424,6 +433,23 @@ export interface AfternoonLight {
   /** the rail's width, CSS px (0: no rail beside the column) */
   rail: number;
 }
+/** The evening's light on the water (photography/high-places/_night.ts makes it from the same record): two small
+ *  tables over the stretch `from` to `to` of the page (page y, CSS px), `ny` rows down it. `sky` (linear light, four
+ *  numbers a place: nx across the window, ny down, three leans: away from the eye, flat, toward it) is what a facet
+ *  gives back; `span` the degrees of sky between flat water and a whole lean. `rows` (two places a row, four numbers
+ *  each): the sun's own light and its glitter's threshold; the column it stands in (CSS px), the wind left on the
+ *  water (0: glass), how far the dark ink's knee holds behind words, the reach of its road (a share of the window).
+ *  `ground`: the flat water's colour at places down the stretch (page y, CSS colour), for the box under the canvas. */
+export interface EveningLight {
+  from: number;
+  to: number;
+  nx: number;
+  ny: number;
+  span: number;
+  sky: Float32Array;
+  rows: Float32Array;
+  ground: [number, string][];
+}
 export interface DawnOptions {
   /** the ground's top and foot, px from the host's top (read with the layout) */
   range: (hostRect: DOMRect) => [number, number];
@@ -445,6 +471,12 @@ export interface DawnOptions {
   afternoon?: (hostRect: DOMRect) => DawnAfternoon | null;
   /** the afternoon's sky and sun, from the room's record (asked every frame: return the same object until it changes) */
   afternoonLight?: () => AfternoonLight | null;
+  /** the evening's light, where the same water runs on under the sunset's rows to the dusk (asked every frame: the
+   *  same object until it changes) */
+  eveningLight?: () => EveningLight | null;
+  /** blocks of type on the ground whose ink another module gives (the sunset's label and captions: _night.ts): the
+   *  water is held behind them as behind its own, and their ink is left alone */
+  typeHeld?: string;
   /** true while something covers the whole window at this scroll (the stack's stage) */
   occluded?: (scrollY: number) => boolean;
   /** how much of the rail's lines the page shows at this scroll (0 away, 1 whole; default 1): the water is held
@@ -691,7 +723,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   let photos: [number, number, number, number][] = []; // the photographs, page px, as they are (the water's walls)
   let rects: [number, number, number, number][] = []; // page px
   let typeEls: HTMLElement[] = [];
-  let typeBox: { el: HTMLElement; top: number; bottom: number; left: number; right: number; sticky: boolean }[] = [];
+  let typeBox: { el: HTMLElement; top: number; bottom: number; left: number; right: number; sticky: boolean; foreign: boolean }[] = [];
   let marks: [number, number][] = [];
   let darkRange: [number, number] | null = null;
   let aft: DawnAfternoon | null = null; // the afternoon's places, page px
@@ -737,6 +769,8 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     rects = photos.map((r) => [r[0] + HOLE_IN, r[1] + HOLE_IN, r[2] - HOLE_IN, r[3] - HOLE_IN] as [number, number, number, number]);
     sim?.setObstacles(photos.map((r) => [r[0], r[1] / FORE, r[2], r[3] / FORE] as [number, number, number, number]));
     typeEls = [...host.querySelectorAll<HTMLElement>(opts.type)];
+    const foreign = new Set(opts.typeHeld ? host.querySelectorAll<HTMLElement>(opts.typeHeld) : []);
+    for (const el of foreign) if (!typeEls.includes(el)) typeEls.push(el);
     const words = document.createRange();
     typeBox = typeEls.map((el) => {
       const r = el.getBoundingClientRect();
@@ -763,7 +797,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
         t += parseFloat(cs.paddingTop) || 0;
         bt -= parseFloat(cs.paddingBottom) || 0;
       }
-      return { el, top: t, bottom: bt, left, right, sticky };
+      return { el, top: t, bottom: bt, left, right, sticky, foreign: foreign.has(el) };
     });
     // (a block hidden to the eye, a few px across, is no type on the ground)
     typeBox = typeBox.filter((b) => b.right - b.left > 4 && b.bottom - b.top > 4);
@@ -802,7 +836,9 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     }
     const low = lightOf ? lightOf.knots[lightOf.knots.length - 1][0] : aft.to + 1200;
     const at = (py: number) => `${Math.round(py - top)}px`;
-    box.style.background = `linear-gradient(to bottom, #596773 ${at(aft.from)}, #6f8aa6 ${at(aft.from + 0.4 * (aft.to - aft.from))}, #8fc3fd ${at(aft.to)}, #7bb5fc ${at(Math.max(low, aft.to + 1))})`;
+    // (and down the evening, the flat water's own colour as the room's record has it)
+    const eve = eveOf ? eveOf.ground.filter((g) => g[0] > Math.max(low, aft.to + 1)).map((g) => `, ${g[1]} ${at(g[0])}`).join('') : '';
+    box.style.background = `linear-gradient(to bottom, #596773 ${at(aft.from)}, #6f8aa6 ${at(aft.from + 0.4 * (aft.to - aft.from))}, #8fc3fd ${at(aft.to)}, #7bb5fc ${at(Math.max(low, aft.to + 1))}${eve})`;
   };
 
   // --- the inks: every block of type on the water has the pale ink; below the ground's foot it is the page's ----------
@@ -831,6 +867,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     const footWin = foot - y; // the foot in the window
     const railTo = railFoot() - y;
     for (const b of typeBox) {
+      if (b.foreign) continue;
       const t = b.sticky ? b.top : b.top - y;
       const bt = b.sticky ? b.bottom : b.bottom - y;
       const mid = y + (t + bt) / 2;
@@ -938,7 +975,8 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
       const pic = t?.closest?.(PICTURE) ?? null;
       if ((pic && pic !== canvas) || (stone && t?.closest?.(CONTROL))) return null;
       const py = e.clientY + window.scrollY;
-      if (py < top || py > (aft ? aft.stirTo : foot - FOOT_FADE * 0.6)) return null;
+      // (down to where the haze rises off it; and again on the evening's water, to the dusk's stage)
+      if (py < top || (py > (aft ? aft.stirTo : foot - FOOT_FADE * 0.6) && !(eveOf && py >= eveOf.from && py <= foot))) return null;
       // (the water's own px: the page's height divided by its slant, counted as the canvas counts the page)
       return { u: e.clientX, v: (py + footOff) / FORE, g: 1, lake: true };
     },
@@ -996,6 +1034,35 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
       reach: Math.max(120, GLOW_REACH * (l.rail || 0.3 * vw)),
     };
     return lightU;
+  };
+
+  // The evening's light: the room's two tables, handed to the GPU when the room hands over others (a single dark
+  // texel stands in each until then).
+  let eveOf: EveningLight | null = null;
+  const eveSkyTex = gl.createTexture()!;
+  gl.activeTexture(gl.TEXTURE8);
+  gl.bindTexture(gl.TEXTURE_3D, eveSkyTex);
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, 1, 1, 1, 0, gl.RGBA, gl.FLOAT, new Float32Array(4));
+  for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  const eveRowTex = floatTex(9, gl.RGBA16F, gl.RGBA, 1, 1, new Float32Array(4), false);
+  const evening = () => {
+    const e = (aft && opts.eveningLight?.()) || null;
+    if (e === eveOf) return eveOf;
+    eveOf = e;
+    if (e) {
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.activeTexture(gl.TEXTURE8);
+      gl.bindTexture(gl.TEXTURE_3D, eveSkyTex);
+      gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, e.nx, e.ny, 3, 0, gl.RGBA, gl.FLOAT, e.sky);
+      gl.activeTexture(gl.TEXTURE9);
+      gl.bindTexture(gl.TEXTURE_2D, eveRowTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, 2, e.ny, 0, gl.RGBA, gl.FLOAT, e.rows);
+    }
+    paintBox();
+    dirtyDraw = true;
+    return eveOf;
   };
 
   const draw = (y: number, now = performance.now()) => {
@@ -1109,6 +1176,16 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
       gl.uniform3fv(u('uAftCore[0]'), al.core);
       gl.uniform2f(u('uAftGlow'), al.reach, GLOW);
     } else gl.uniform2f(u('uAftGlow'), 1, 0);
+    // the evening: its stretch of the page and its two tables
+    const ev = al ? eveOf : null;
+    gl.uniform4f(u('uEve'), ev ? ev.from : 0, ev ? ev.to : 1, ev ? 1 : 0, ev ? ev.span : 1);
+    gl.uniform2f(u('uEveN'), ev ? ev.nx : 1, ev ? ev.ny : 1);
+    gl.activeTexture(gl.TEXTURE8);
+    gl.bindTexture(gl.TEXTURE_3D, eveSkyTex);
+    gl.uniform1i(u('uEveSky'), 8);
+    gl.activeTexture(gl.TEXTURE9);
+    gl.bindTexture(gl.TEXTURE_2D, eveRowTex);
+    gl.uniform1i(u('uEveRow'), 9);
     // the photographs on screen, in the window (the nearest the window's middle first)
     let n = 0;
     const list = rects.filter((r) => r[3] > ctop && r[1] < ctop + CH);
@@ -1149,6 +1226,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
       const was = lightU;
       light();
       if (lightU !== was) dirtyDraw = true;
+      evening();
     }
     inks(y);
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;

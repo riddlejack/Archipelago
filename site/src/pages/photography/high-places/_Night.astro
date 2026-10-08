@@ -173,7 +173,8 @@ const CLIMB_SCREENS = 2.2;
   }
   /* (on a narrow page each photograph's caption stands under it, on the sky: it is given its ink as the rail's
      blocks are, and is away while the sky under it is at the luminance neither ink holds on) */
-  .room[data-room='high-places'] #hallstatt-evening .photo__caption {
+  .room[data-room='high-places'] #hallstatt-evening .photo__caption,
+  .room[data-room='high-places'] #sunset :is(.visit__label, .photo__caption)[data-eve-ink] {
     opacity: var(--eve-o, 1);
   }
   /* (a block of the rail that is this part's changes ink at once: a change of tone, the night's pale to the
