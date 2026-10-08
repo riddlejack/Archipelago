@@ -18,11 +18,12 @@ import {
 
 export const SAND = {
   /** linear albedo of the lit sand; with the lab's sun and tone curve it lands on the photographs' lit face */
-  albedo: [0.80, 0.375, 0.085] as [number, number, number],
+  albedo: [0.80, 0.37, 0.07] as [number, number, number],
   /** ripples in one tile of ripples.png */
   wavesPerTile: 26,
-  /** ripple wavelengths in metres: the true one, then two larger ones that stand in for it from further off */
-  wavelengths: [0.11, 0.62, 3.4] as [number, number, number],
+  /** ripple wavelengths in metres: the true one (his frame's near ripples are 15 to 20 cm from crest to crest, measured on
+   * DSC_5106 from the lens' height), then two larger ones that stand in for it from further off */
+  wavelengths: [0.17, 0.62, 3.4] as [number, number, number],
 };
 
 /** Lattice cells across noise.png (the script's default; eight texels a cell). */
@@ -138,7 +139,7 @@ export function sandSurface(o: SandOptions) {
     wind: uniform(new THREE.Vector2(o.windTo[0], o.windTo[1])),
     sun: uniform(new THREE.Vector3(...o.sunDir)),
     albedo: uniform(new THREE.Color().setRGB(...SAND.albedo, THREE.LinearSRGBColorSpace)),
-    ripple: uniform(0.8), // strength of the ripple normals
+    ripple: uniform(0.6), // strength of the ripple normals
     swell: uniform(1.0), // the low swells on a dune's back, to the light
     sparkle: uniform(1.0),
     time: uniform(0), // seconds; the stage sets it each frame (and can hold it)
@@ -164,6 +165,8 @@ export function sandSurface(o: SandOptions) {
   const swellA = noise.at(along.div(34), across.div(85), 0.9062, 0.625).y.mul(0.2)
     .add(noise.at(along.div(9.5), across.div(27), 0.3457, 0.3672).x.mul(0.085));
   const swellB = noise.at(along.div(70), across.div(46), 0.0566, 0.4844).w.mul(0.1);
+  // (The rolls a lens standing on a back sees under its feet, a few metres long, are in the ground itself: the bake's
+  // ROLLS. Given to the light alone they did not bend the ripples' lines, and the back stayed a ruled flat sheet.)
   const gentle = smoothstep(0.82, 0.93, N0.y); // none on a slip face
   // the pixel's reach on the ground, across and down; the metres of ground one pixel covers are the larger of the
   // two (so a foreshortened slope counts as far)
@@ -199,8 +202,10 @@ export function sandSurface(o: SandOptions) {
     const tile = lambda * SAND.wavesPerTile;
     // crests bend a little over tens of wavelengths, differently at each size, so the three never line up (one tap
     // of the noise: two of its four are the bend's two parts)
+    // and waver over a dozen (a second tap): his crests are never ruled lines, each wanders half a wavelength
     const f = 1 / (lambda * 60);
-    const warp = noise.at(p.x.mul(f), p.z.mul(f), ou, ov).xy.mul(lambda * 2.2);
+    const waver = noise.at(p.x.mul(f * 5.5), p.z.mul(f * 5.5), ov, ou).z.mul(lambda * 1.5);
+    const warp = noise.at(p.x.mul(f), p.z.mul(f), ou, ov).xy.mul(lambda * 4.5).add(vec2(waver, 0));
     const uv = vec2(along, across).add(warp).div(tile);
     // the tap's reach: the pixel's reach on the ground laid along the wind and across it (the bend would add under a
     // tenth to it, and is left out)
@@ -224,7 +229,10 @@ export function sandSurface(o: SandOptions) {
   // tone: pale streaks combed down the wind, slow patches, troughs a touch darker than crests, slid sand a touch paler
   const streak = noise.at(along.div(120), across.div(9), 0.5645, 0.6348).z;
   const patch = noise.at(p.x.div(70), p.z.div(70), 0.4922, 0.7285).w;
-  const tone = float(1).add(streak.mul(0.045)).add(patch.mul(0.05)).add(rippleHeight.mul(0.13)).add(slip.mul(0.05));
+  // (the troughs: a lens low over the sand looks into each ripple's lee, which a flat sheet with a normal map cannot
+  // show it; so near the lens a trough is darker by a sixth than its crests. Tried and found: with the normals turned
+  // down and the troughs left to this alone (0.8 and 0.5) the ripples are hairlines ruled on a flat sheet)
+  const tone = float(1).add(streak.mul(0.045)).add(patch.mul(0.05)).add(rippleHeight.mul(mix(float(0.13), float(1.0), among))).add(slip.mul(0.05));
 
   // sand on the move: thin pale streamers snaking down the wind close to the ground, in gusts that travel with it.
   // They run over windward backs and crests and die in the lee. Near the ground the air moves at about half the
@@ -236,7 +244,10 @@ export function sandSurface(o: SandOptions) {
   const snakeB = float(1).sub(turning(noise.at(run.div(19), across.add(meander).div(1.7), 0.61, 0.13), u.time.mul(0.17).add(4)).abs());
   const gust = smoothstep(-0.25, 0.55, gustNoise(noise, along, across, u.time, u.windMs));
   const exposed = saturate(float(1).sub(lee.mul(steep).mul(1.4))).mul(smoothstep(-0.25, 0.1, dot(N, wind3).negate().add(0.12)));
-  const near = float(1).sub(smoothstep(6, 26, footprint)); // from very far the streamers melt into the tone
+  // from very far the streamers melt into the tone; and they are for the island seen from the air. A lens standing
+  // on the sand does not see them (his frame shows none on its near back: what blows there is too thin to see from
+  // beside it), and drawn there they are pale rays running to the horizon.
+  const near = float(1).sub(smoothstep(6, 26, footprint)).mul(smoothstep(0.07, 0.3, footprint));
   const streamers = pow(snakeA, 7).mul(0.75).add(pow(snakeB, 9).mul(0.45)).mul(gust).mul(exposed).mul(u.blow).mul(near);
 
   // grains that flash: sparse cells whose own facet happens to mirror the sun; cell size follows the pixel so they

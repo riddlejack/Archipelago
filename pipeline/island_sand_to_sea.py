@@ -707,6 +707,7 @@ LEE_DEG = (8.5, 14.0)     # the lee's mean slope, dune by dune; a cosine shoulde
                           # degrees): under the 25 degrees of his frame's sun, so a lee is dim and warm, and only its hollows are shaded
 JOIN_P = 4.0              # how softly neighbours join (a p-norm: the higher, the nearer a plain maximum)
 ROUND_M = 2.5             # the wind's last rounding of everything, metres (a Gaussian's sigma)
+ROLLS = (0.9, 1.4)        # the rolls on a dune's back: the range in metres of the short ones and of the long ones
 
 
 def dune_field(lay, xs, zs, din, wind, rng, thrown_wind=None):
@@ -1043,6 +1044,13 @@ def compose(lid, cape, osm, rec, bench=True, log=print):
     ud, vd = Xd * wind[0] + Zd * wind[1], -Xd * wind[1] + Zd * wind[0]
     hour = rec["wind"]["dunes"].get("hourToward")
     dunes, thrown = dune_field(lay, xd, zf, din_f, wind, rng, (hour[0], hour[2]) if hour else None)
+    # A dune's back is never one clean curve: low rolls ride on it, some ten and some thirty metres long, a few
+    # tenths of a metre high (slopes of two to five degrees). They are what a low sun pools on (the near back of
+    # DSC_5106: light on each rise, soft shade behind it) and what bends the ripples' lines as the ground under them
+    # tilts to the lens and away. From their own generator, so the slab's other draws are what they were.
+    rr = np.random.default_rng(SEED + 7001 + ord(lid))
+    rolls = (value_noise(rr, ud, vd, 9, 14) - 0.5) * ROLLS[0] + (value_noise(rr, ud, vd, 26, 34) - 0.5) * ROLLS[1]
+    dunes = (dunes + rolls * smoothstep(0, 55, din_f) * smoothstep(0.2, 2.0, dunes)).astype(np.float32)
     lumpy = value_noise(rng, Xd, Zd, 210, 210)
     floor = 0.25 + 3.2 * lumpy ** 2 + (value_noise(rng, ud, vd, 55, 150) - 0.5) * 1.2 * smoothstep(0.25, 0.6, lumpy)
     floor = np.clip(floor, 0, None) * smoothstep(0, 50, din_f - 80 * value_noise(rng, ud, vd, 150, 60))
