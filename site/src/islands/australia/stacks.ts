@@ -1,11 +1,15 @@
-// Australia's sea stacks as modelled rock. The heightfield's towers (ground above 6 m that is not joined to the
-// mainland) stay where they are, for the water and the picks; each stands inside a closed mesh built here.
+// Australia's sea stacks as modelled rock. Each stack was surveyed at the bake (stacks.json beside heights.json:
+// its centre, its top, its outline at a few heights) and its tower in the heightfield then drawn in to a slimmer,
+// lower core (pipeline/island_heights.py, --stack-cores 5,3). The core stays for the water and the picks; the stack is
+// a closed mesh built here on the surveyed outline, round the core.
 //
 // How a stack is made:
-//   - Rays from the tower's centre read its outline at any height (the farthest ground above that height).
-//   - The plan is a few big faces: two along the tower's long axis, one or two at each end, their corners
-//     rounded. A face's distance from the centre is the tower's support on its bearing, eased up the stack, so the
-//     faces carry the tower's own batter and the plan its own length and breadth.
+//   - The plan is a few big faces: two along the stack's long axis, one or two at each end, their corners
+//     rounded. A face's distance from the centre is the surveyed outline's support on its bearing, eased up the
+//     stack, less a share of the room the core leaves at that height: a face that takes all of it is battered, one
+//     that takes none stands sheer, so a stack tapers, more on one side than the other (it leans), a blade keeps
+//     its length and loses its breadth, and one side steps in at a line (a shoulder). Below 2 m there is no room:
+//     the foot is the surveyed one.
 //   - A few lines run up the stack (two to seven, following the coast's dip). Between two lines a face either
 //     follows the batter, or stands upright from the lower line, or leans out; where it then steps back at the
 //     upper line there is a tread, and where a sector stands out over the wall below (a proud band) a soffit.
@@ -15,8 +19,10 @@
 //   - Between the lines the wall is one smooth sheet (a slow swell, runnels down it, a few joints); the beds are
 //     the material's: tone and thin partings drawn per pixel from the height in the bed's own frame.
 //   - The foot is a low bench just above the water with a shallow undercut behind it, sweeping out to a flared
-//     wall; the top is broken ground over the tower's own top, higher to one side, a knob standing on it.
-//   - Nothing comes nearer the tower than 0.35 m: every vertex is held outside the tower's outline at its height.
+//     wall; the top is broken ground that falls from its high side and rounds off to its rim, a notch across
+//     it and a knob on it where the photograph has them; no higher than the surveyed top by more than 2 m.
+//   - Nothing comes nearer the core than 0.5 m: every vertex is held outside the core's outline at its height.
+//   - Columns stand closer round a corner than along a face, rows closer at a line than between two.
 // The rock is the island's limestone set (cliff_side) read from the side by world position; the cream and gold,
 // the stains under ledges and down runnels, the brown crown and the wet foot are painted per vertex, with the
 // hollows' share of the sky. Normals are made here: a ledge's edge is crisp where it has depth and smooth where
@@ -57,6 +63,8 @@ import {
   vec3,
 } from 'three/tsl';
 import type { IslandContext } from '../types';
+import surveyCoast from './stacks.json';
+import surveyNear from './near/stacks.json';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -64,12 +72,14 @@ type N = any;
 const TEXTURES = `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/_textures/cliff_side`;
 /** Metres between samples along a ray, and the least distance kept between the mesh and the tower. */
 const DS = 0.25;
-const MARGIN = 0.35;
-/** Metres between columns of vertices round a stack, and between rows up it. */
-const COLUMN = 0.33;
+const MARGIN = 0.5;
+/** Metres between columns of vertices along a face (and the turn between two round a corner), and between rows at a line and between two lines. */
+const COLUMN = 0.6;
+const TURN = 0.16;
 const ROW = 0.42;
-/** What the faces stand out beyond the tower's margin, so that a runnel or a hollow can be let into them. */
-const GIRTH = 0.5;
+const ROW_MID = 0.85;
+/** What the faces stand out beyond the surveyed outline, so that a runnel or a hollow can be let into them. */
+const GIRTH = 0.4;
 const TAU = Math.PI * 2;
 
 // Albedos (sRGB). The body is paler and far less orange than the mainland's wall: his stacks are cream and gold
@@ -82,8 +92,27 @@ const CROWN_STAIN = new Color(0x8e7a68);
 const CROWN = [new Color(0x6a5a4c), new Color(0x6e6a50), new Color(0xa8988a)];
 /** What a full stain leaves of the rock's colour. */
 const STAIN = [0.72, 0.7, 0.69];
-/** The knob on a stack's top, in metres, where the photograph shows one (towers in the order they are found). */
-const KNOB: Record<number, number> = { 4: 3 };
+
+interface Surveyed { key: string; x: number; z: number; top_m: number; reach_m: number; core_from_m: number; levels_m: number[]; outline_m: number[][] }
+interface Survey { bearings: number; draw_in_m: number; drop_m: number; stacks: Surveyed[] }
+/**
+ * What a stack makes of its room. `side` and `end`: the share its long faces and its ends take (1 is fully
+ * battered). `lean`: how much more the side away from `leanDir` takes than the side toward it. `step`: a shoulder,
+ * the side on bearing `dir` stepping in at `at` of the height. `fall`, `dome`: metres the top falls from its high
+ * side (bearing `tilt`) and rounds off toward its rim. `knob`, `notch`: metres. Bearings are from +x toward +z.
+ */
+interface Character { side: number; end: number; axis?: number; lean: number; leanDir?: number; step?: { dir: number; at: number }; fall: number; tilt?: number; dome: number; knob: number; notch: number }
+/** The stacks of the cover photograph, by the survey's key (the same stack in either cut). Seaward is +z. */
+const CHARACTER: Record<string, Partial<Character>> = {
+  // the far one: a thin blade end-on to the lookout, upright to seaward, a notch and a knob on top
+  '-38.66184,143.09514': { side: 1, end: 0.15, axis: 0.25, lean: 0.8, leanDir: 1.4, step: { dir: 4.5, at: 0.36 }, fall: 1.6, tilt: 1.2, dome: 0.3, knob: 1.5, notch: 2.2 },
+  // the tall one: a plinth, a shoulder to seaward at two fifths of its height, a narrow head to a peak
+  '-38.66215,143.09766': { side: 0.6, end: 0.55, lean: 0.45, leanDir: 5.2, step: { dir: 1.9, at: 0.42 }, fall: 4.5, tilt: 2.2, dome: 0.8, knob: 0, notch: 0 },
+  // the block: sheer to landward, stepped shoulders to seaward, a rounded top
+  '-38.66104,143.09569': { side: 0.35, end: 0.45, lean: 0.45, leanDir: 4.6, step: { dir: 1.3, at: 0.55 }, fall: 3.0, tilt: 1.0, dome: 1.4, knob: 0, notch: 1.2 },
+  // the low lump by the beach
+  '-38.66253,143.09969': { side: 0.9, end: 0.9, lean: 0.1, fall: 0.8, dome: 2.4, knob: 0, notch: 0 },
+};
 
 const h3 = (a: number, b: number, c: number): number => {
   let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
@@ -111,72 +140,18 @@ const smooth = (a: number, b: number, v: number): number => {
 /** How far the beds stand above their nominal height at (x, z): the mainland's dip, and a slow warp. */
 const dip = (x: number, z: number): number => -0.011 * x - 0.006 * z + 0.45 * Math.sin(x / 38 + 1.3) + 0.35 * Math.sin(z / 27 + 0.4);
 
-interface Tower { cx: number; cz: number; top: number; reach: number; id: number }
-
-/** The towers: ground above 6 m that the mainland (what reaches the far edge above 6 m) does not include. */
-function findTowers(ctx: IslandContext): Tower[] {
-  const hf = ctx.heightfield!;
-  const { nx, nz, y, width, depth } = hf;
-  const mark = new Uint8Array(nx * nz);
-  const flood = (seed: number[], tag: number): number[] => {
-    const cells: number[] = [];
-    const stack = seed.slice();
-    for (const k of stack) mark[k] = tag;
-    while (stack.length) {
-      const k = stack.pop()!;
-      cells.push(k);
-      const i = k % nx;
-      const j = (k - i) / nx;
-      const visit = (q: number): void => {
-        if (!mark[q] && y[q] > 6) {
-          mark[q] = tag;
-          stack.push(q);
-        }
-      };
-      if (i > 0) visit(k - 1);
-      if (i < nx - 1) visit(k + 1);
-      if (j > 0) visit(k - nx);
-      if (j < nz - 1) visit(k + nx);
-    }
-    return cells;
-  };
-  const far: number[] = [];
-  for (let i = 0; i < nx; i++) if (y[i] > 6) far.push(i);
-  flood(far, 1);
-  const towers: Tower[] = [];
-  for (let k = 0; k < nx * nz; k++) {
-    if (mark[k] || y[k] <= 6) continue;
-    const cells = flood([k], 2);
-    if (cells.length < 30) continue;
-    let sx = 0;
-    let sz = 0;
-    let top = -Infinity;
-    for (const c of cells) {
-      sx += c % nx;
-      sz += Math.floor(c / nx);
-      if (y[c] > top) top = y[c];
-    }
-    const cx = (sx / cells.length / (nx - 1) - 0.5) * width;
-    const cz = (sz / cells.length / (nz - 1) - 0.5) * depth;
-    let reach = 0;
-    for (const c of cells) {
-      const x = ((c % nx) / (nx - 1) - 0.5) * width;
-      const z = (Math.floor(c / nx) / (nz - 1) - 0.5) * depth;
-      reach = Math.max(reach, Math.hypot(x - cx, z - cz));
-    }
-    towers.push({ cx, cz, top, reach, id: towers.length });
-  }
-  return towers;
-}
+interface Tower { cx: number; cz: number; top: number; reach: number; id: number; s: Surveyed; survey: Survey }
 
 interface Arrays { pos: number[]; col: number[]; ao: number[]; bed: number[]; shift: number[]; group: number[]; index: number[] }
 interface Vert { r: number; y: number; ao: number; c: number[] }
-interface Face { phi: number; hug: Float32Array; from: number; mode: Uint8Array; y0: Float32Array; rate: Float32Array; cos: Float32Array }
+interface Face { phi: number; hug: Float32Array; from: number; w: Float32Array; mode: Uint8Array; y0: Float32Array; rate: Float32Array; cos: Float32Array }
 interface Slot { j: number; half: number; deep: number; y0: number; y1: number; fade: number }
 
 function buildStack(ctx: IslandContext, t: Tower, out: Arrays): void {
   const hf = ctx.heightfield!;
-  const seed = 101 + t.id * 37;
+  const S = t.s;
+  let seed = 101;
+  for (let i = 0; i < S.key.length; i++) seed = (Math.imul(seed, 31) + S.key.charCodeAt(i)) & 0xffff;
   const rnd = (a: number, b = 0): number => h3(a, b, seed);
   const steps = Math.ceil((t.reach + 14) / DS);
 
@@ -213,33 +188,57 @@ function buildStack(ctx: IslandContext, t: Tower, out: Arrays): void {
     return (a + 1) * DS;
   };
 
-  // ---- the tower as measured: its outline all round, its long axis, its least half-width
-  const NU = 240;
-  const uniform: Float32Array[] = [];
-  for (let u = 0; u < NU; u++) uniform.push(ray((u / NU) * TAU));
-  const support = (phi: number, y: number): number => {
+  // ---- the stack as surveyed: its outline at any height, its long axis, its least half-width; and the room the
+  // core leaves inside it (as the bake drew the core in, less the margin)
+  const NB = t.survey.bearings;
+  const NLV = S.levels_m.length;
+  const level = (y: number): number => {
+    const L = S.levels_m;
+    if (y <= L[0]) return 0;
+    if (y >= L[NLV - 1]) return NLV - 1;
+    let i = 0;
+    while (L[i + 1] < y) i++;
+    return i + (y - L[i]) / (L[i + 1] - L[i]);
+  };
+  const reachOf = (l: number, phi: number): number => {
     let h = 0;
-    for (let u = 0; u < NU; u++) {
-      const c = Math.cos((u / NU) * TAU - phi);
-      if (c > 0) h = Math.max(h, radius(uniform[u], y) * c);
+    for (let u = 0; u < NB; u++) {
+      const c = Math.cos((u / NB) * TAU - phi);
+      if (c > 0) h = Math.max(h, S.outline_m[l][u] * c);
     }
     return h;
   };
+  const support = (phi: number, y: number): number => {
+    const s = level(y);
+    const i = Math.floor(s);
+    return s > i ? reachOf(i, phi) * (1 - (s - i)) + reachOf(i + 1, phi) * (s - i) : reachOf(i, phi);
+  };
+  const room = (y: number): number => {
+    const y1 = S.core_from_m + 5;
+    const u = Math.min(1, Math.max(0, (y - S.core_from_m) / 5));
+    return Math.max(0, t.survey.draw_in_m * u * u * (3 - 2 * u) * (1 + 0.5 * Math.max(0, (y - y1) / Math.max(1, t.top - y1))) - 0.7 * u);
+  };
+  /** How much of its share of the room a face has taken by a height: none at the foot, all of it by the core's top. */
+  const grade = (y: number): number => Math.pow(Math.min(1, Math.max(0, (y - S.core_from_m) / Math.max(1, t.top - t.survey.drop_m - S.core_from_m))), 0.8);
+  const l6 = Math.max(0, S.levels_m.findIndex((v) => v >= 6));
   let sxx = 0;
   let szz = 0;
   let sxz = 0;
   let slim = Infinity;
-  for (let u = 0; u < NU; u++) {
-    const r = radius(uniform[u], 6);
-    const x = r * Math.cos((u / NU) * TAU);
-    const z = r * Math.sin((u / NU) * TAU);
+  for (let u = 0; u < NB; u++) {
+    const r = S.outline_m[l6][u];
+    const x = r * Math.cos((u / NB) * TAU);
+    const z = r * Math.sin((u / NB) * TAU);
     sxx += x * x;
     szz += z * z;
     sxz += x * z;
     slim = Math.min(slim, r);
   }
-  const axis = 0.5 * Math.atan2(2 * sxz, sxx - szz);
   const small = t.top < 15;
+  const ch: Character = { side: 0.3 + 0.3 * rnd(80), end: 0.25 + 0.3 * rnd(81), lean: 0.2 + 0.15 * rnd(82), fall: small ? 0.8 : 1.5 + 2 * rnd(83), dome: 1.2 + 1.2 * rnd(84), knob: 0, notch: rnd(85) < 0.4 ? 1.4 : 0, ...CHARACTER[S.key] };
+  if (!ch.step && !small) ch.step = { dir: rnd(86) * TAU, at: 0.35 + 0.3 * rnd(87) };
+  const axis = ch.axis ?? 0.5 * Math.atan2(2 * sxz, sxx - szz);
+  const leanDir = ch.leanDir ?? rnd(14) * TAU;
   const scale = Math.max(0.45, Math.min(1.25, slim / 9));
   const turn = (a: number): number => ((a % TAU) + TAU) % TAU;
   const apart = (a: number, b: number): number => {
@@ -268,7 +267,7 @@ function buildStack(ctx: IslandContext, t: Tower, out: Arrays): void {
     if (wide <= 1.75) break;
     bearings.push(bearings[at] + wide / 2);
   }
-  /** A face's distance from the centre by height: the tower's support there, eased over the four metres under it. */
+  /** A face's distance from the centre by height, before its taper: the survey's support there, eased over the four metres under it. */
   const TS = 0.5;
   const NT = Math.ceil((t.top + 6) / TS) + 1;
   const hugTable = (phi: number): Float32Array => {
@@ -279,7 +278,7 @@ function buildStack(ctx: IslandContext, t: Tower, out: Arrays): void {
       let a = 0;
       let n = 0;
       for (let k = Math.max(6, m - 8); k <= m; k++) { a += s[k]; n++; }
-      h[m] = (n ? a / n : s[m]) + MARGIN + GIRTH;
+      h[m] = (n ? a / n : s[m]) + GIRTH;
     }
     return h;
   };
@@ -288,7 +287,7 @@ function buildStack(ctx: IslandContext, t: Tower, out: Arrays): void {
     const i = Math.floor(s);
     return h[i] + (h[Math.min(NT - 1, i + 1)] - h[i]) * (s - i);
   };
-  const P = small ? 10 : 14 + 8 * rnd(9);
+  const P = small ? 10 : 20 + 10 * rnd(9);
 
   // ---- the breaks: a few lines up the stack (they follow the coast's dip), most faces passing most of them unbroken
   const yBase = 3.6;
@@ -314,21 +313,36 @@ function buildStack(ctx: IslandContext, t: Tower, out: Arrays): void {
   const NL = lines.length;
   const NQ = NL + 1;
 
-  const faces: Face[] = bearings.map((phi) => ({ phi, hug: hugTable(phi), from: 0, mode: new Uint8Array(NQ), y0: new Float32Array(NQ), rate: new Float32Array(NQ), cos: new Float32Array(0) }));
+  /** The share of the room a face on a bearing takes: the long faces and the ends their own, less toward the lean. */
+  const share = (phi: number): number => {
+    const along = Math.cos(phi - axis) ** 2;
+    return Math.min(1, Math.max(-0.12, ch.side + (ch.end - ch.side) * along - ch.lean * Math.cos(phi - leanDir) + (rnd(71, Math.round(phi * 40)) - 0.5) * 0.2));
+  };
+  const face = (phi: number, from: number, w = share(phi)): Face => ({ phi, hug: hugTable(phi), from, w: new Float32Array(NQ).fill(w), mode: new Uint8Array(NQ), y0: new Float32Array(NQ), rate: new Float32Array(NQ), cos: new Float32Array(0) });
+  const faces: Face[] = bearings.map((phi) => face(phi, 0));
+  // the shoulder: above its line the faces on that side take all their room, and one more cuts the corner off
+  if (ch.step && NL >= 2) {
+    let qs = 1;
+    for (let l = 1; l < NL; l++) if (Math.abs(lines[l] - ch.step.at * t.top) < Math.abs(lines[qs - 1] - ch.step.at * t.top)) qs = l + 1;
+    for (const f of faces) if (apart(f.phi, ch.step.dir) < 1.0) for (let q = 0; q < NQ; q++) f.w[q] = q < qs ? Math.min(f.w[q], 0.1) : 2;
+    faces.push(face(turn(ch.step.dir), qs, 2));
+  }
   // a corner or two cut off above a line: a shoulder with the corner's own tread
   if (!small) {
     const corners = bearings.map((a, i) => ({ mid: a + ((i + 1 < bearings.length ? bearings[i + 1] : bearings[0] + TAU) - a) / 2, gap: (i + 1 < bearings.length ? bearings[i + 1] : bearings[0] + TAU) - a }))
       .filter((c) => c.gap > 0.95).sort((a, b) => b.gap - a.gap);
     for (let m = 0; m < Math.min(corners.length, 1 + Math.floor(rnd(11) * 2)); m++) {
       const phi = turn(corners[m].mid + (rnd(12, m) - 0.5) * 0.2);
-      faces.push({ phi, hug: hugTable(phi), from: 1 + Math.floor(rnd(13, m) * (NQ - 1) * 0.85), mode: new Uint8Array(NQ), y0: new Float32Array(NQ), rate: new Float32Array(NQ), cos: new Float32Array(0) });
+      faces.push(face(phi, 1 + Math.floor(rnd(13, m) * (NQ - 1) * 0.85), Math.min(1, share(phi) + 0.3)));
     }
   }
+  /** What a face has given up of the surveyed outline at a height (a share over 1 is a shoulder: all the room at once). */
+  const taken = (f: Face, q: number, y: number): number => room(y) * (f.w[q] > 1.5 ? 1 : f.w[q] * grade(y));
   const faceH = (f: Face, q: number, y: number): number => {
     const m = f.mode[q];
-    if (m === 0) return hugAt(f.hug, y);
-    const h0 = hugAt(f.hug, f.y0[q]);
-    return m === 1 ? h0 : h0 + f.rate[q] * Math.max(0, y - f.y0[q]);
+    const at = m === 0 ? y : f.y0[q];
+    const h0 = Math.max(1.5, hugAt(f.hug, at) - taken(f, q, at));
+    return m === 2 ? h0 + f.rate[q] * Math.max(0, y - f.y0[q]) : h0;
   };
 
   // ---- columns: equal steps along the outline a little above the foot
@@ -337,30 +351,36 @@ function buildStack(ctx: IslandContext, t: Tower, out: Arrays): void {
     for (const f of faces) {
       if (f.from > 0) continue;
       const c = Math.cos(theta - f.phi);
-      if (c > 0.15) acc += Math.pow(hugAt(f.hug, 5) / c, -P);
+      if (c > 0.15) acc += Math.pow(faceH(f, 0, 5) / c, -P);
     }
     return Math.pow(acc, -1 / P);
   };
+  // (a column every COLUMN metres of the outline, and every TURN of its turning: close round a corner)
   const FINE = 1440;
   const arc = new Float32Array(FINE + 1);
+  let perimeter = 0;
   {
     let px = plain(0);
     let pz = 0;
+    let heading = NaN;
     for (let f = 1; f <= FINE; f++) {
       const th = (f / FINE) * TAU;
       const r = plain(th);
       const x = r * Math.cos(th);
       const z = r * Math.sin(th);
-      arc[f] = arc[f - 1] + Math.hypot(x - px, z - pz);
+      const d = Math.atan2(z - pz, x - px);
+      const turned = Number.isNaN(heading) ? 0 : apart(d, heading);
+      heading = d;
+      perimeter += Math.hypot(x - px, z - pz);
+      arc[f] = arc[f - 1] + Math.hypot(x - px, z - pz) / COLUMN + turned / TURN;
       px = x;
       pz = z;
     }
   }
-  const perimeter = arc[FINE];
-  const NA = Math.max(48, Math.round(perimeter / COLUMN));
+  const NA = Math.max(48, Math.round(arc[FINE]));
   const theta = new Float32Array(NA);
   for (let j = 0, f = 0; j < NA; j++) {
-    const want = (j / NA) * perimeter;
+    const want = (j / NA) * arc[FINE];
     while (f < FINE - 1 && arc[f + 1] < want) f++;
     theta[j] = ((f + (want - arc[f]) / Math.max(1e-6, arc[f + 1] - arc[f])) / FINE) * TAU;
   }
@@ -390,21 +410,32 @@ function buildStack(ctx: IslandContext, t: Tower, out: Arrays): void {
     Math.max(radius(rays[j], y), radius(rays[wrap(j - 1)], y), radius(rays[wrap(j + 1)], y)) + MARGIN;
 
   // ---- heights as the columns meet them: the visor over the foot, the lines, the rim
-  const tiltDir = rnd(60) * TAU;
-  // the top: one side of it stands higher, behind a step that crosses the stack; a knob where the photograph has one
-  const lifted = small ? 0.5 : (1.0 + 1.2 * rnd(61)) * scale;
-  const cutAt = (rnd(64) - 0.5) * 0.5 * slim;
-  const terrace = (x: number, z: number): number => smooth(-1.2, 1.2, (x - t.cx) * Math.cos(tiltDir) + (z - t.cz) * Math.sin(tiltDir) - cutAt);
-  const knob = { x: t.cx + Math.cos(tiltDir) * slim * 0.35, z: t.cz + Math.sin(tiltDir) * slim * 0.35, h: KNOB[t.id] ?? 0, r: (1.8 + 1.2 * rnd(63)) * Math.max(0.8, scale) };
+  // the top: it falls from its high side and rounds off toward its rim; a notch across it, a knob on it
+  const tiltDir = ch.tilt ?? rnd(60) * TAU;
+  const crest = { x: t.cx + Math.cos(tiltDir) * slim * 0.25, z: t.cz + Math.sin(tiltDir) * slim * 0.25 };
+  const knob = { x: crest.x, z: crest.z, h: ch.knob, r: (1.6 + 0.8 * rnd(63)) * Math.max(0.8, scale) };
   const knobAt = (x: number, z: number): number => 1 - smooth(0.55, 1, Math.hypot(x - knob.x, z - knob.z) / knob.r);
-  const topH = (x: number, z: number): number => t.top + 0.2 + lifted * terrace(x, z) + knob.h * knobAt(x, z);
+  const notchOff = (rnd(64) - 0.75) * slim * 0.7;
+  const notchAt = (x: number, z: number): number =>
+    1 - smooth(0.45, 0.95, Math.abs((x - t.cx) * Math.cos(tiltDir) + (z - t.cz) * Math.sin(tiltDir) - notchOff + 0.5 * noise2(x / 3, z / 3, seed + 75)));
+  const topH = (x: number, z: number): number => {
+    const a = (x - t.cx) * Math.cos(tiltDir) + (z - t.cz) * Math.sin(tiltDir);
+    const d = Math.hypot(x - crest.x, z - crest.z) / Math.max(3, slim);
+    const h = t.top - 0.4 - ch.fall * (1 - smooth(-slim * 0.7, slim * 0.4, a)) - ch.dome * Math.min(1.6, d * d) + knob.h * knobAt(x, z) - ch.notch * notchAt(x, z);
+    if (small) return h;
+    // (it falls in beds: treads and short risers)
+    const s = h / 1.15 + 0.3 * noise2(x / 6, z / 6, seed + 76);
+    return h + (Math.floor(s) + smooth(0.3, 0.7, s - Math.floor(s)) - s) * 1.15;
+  };
   const key: Float32Array[] = [];
   for (let k = 0; k <= NQ; k++) {
     const row = new Float32Array(NA);
     for (let j = 0; j < NA; j++) {
       if (k === 0) row[j] = yBase + (noise2(bx[j] / 7, bz[j] / 7, seed + 3) - 0.5) * 0.9;
       else if (k === NQ) {
-        const rt = radius(rays[j], t.top - 2) + MARGIN + GIRTH;
+        let acc = 0;
+        for (const f of faces) if (f.cos[j] > 0.15) acc += Math.pow(Math.max(1.5, hugAt(f.hug, t.top - 1.5) - taken(f, NQ - 1, t.top - 1.5)) / f.cos[j], -P);
+        const rt = Math.pow(acc, -1 / P);
         row[j] = Math.max(key[k - 1][j] + 1.4, topH(t.cx + cos[j] * rt, t.cz + sin[j] * rt) - 0.5 - 1.0 * noise2(bx[j] / 3, bz[j] / 3, seed + 5));
       } else row[j] = Math.max(key[k - 1][j] + 1.0, lines[k - 1] + dipj[j] + (noise2(bx[j] / 8 + k * 0.37, bz[j] / 8 - k * 0.21, seed + 9) - 0.5) * 1.0);
     }
@@ -412,7 +443,6 @@ function buildStack(ctx: IslandContext, t: Tower, out: Arrays): void {
   }
   // each face in each interval: it follows the tower's batter, or stands upright from the interval's foot, or
   // leans out; the side the stack leans to stands and leans, the other side is battered
-  const leanDir = rnd(14) * TAU;
   faces.forEach((f, i) => {
     const toward = Math.cos(f.phi - leanDir);
     for (let q = 0; q < NQ; q++) {
@@ -421,7 +451,8 @@ function buildStack(ctx: IslandContext, t: Tower, out: Arrays): void {
       f.y0[q] = low - 0.3;
       const r = rnd(20 + q, i);
       f.rate[q] = 0.04 + 0.07 * rnd(40 + q, i);
-      f.mode[q] = q === NQ - 1 || small ? 0 : toward > 0.35 ? (q > 0 && r < 0.15 ? 2 : r < 0.5 ? 1 : 0) : r < 0.06 ? 1 : 0;
+      // (most faces stand upright from a line to the next and step back there: the taper is taken in treads)
+      f.mode[q] = small ? 0 : q === NQ - 1 ? 1 : toward > 0.35 ? (q > 0 && r < 0.15 ? 2 : r < 0.6 ? 1 : 0) : r < 0.7 ? 1 : 0;
     }
   });
   // what stands out from a sector of the stack over some intervals: a plinth to a shoulder, a lower step, a proud band
@@ -459,23 +490,23 @@ function buildStack(ctx: IslandContext, t: Tower, out: Arrays): void {
   for (let j = 0; j < NA; j++) {
     const g = 1 - Math.abs(2 * noise2(bx[j] / 1.3, bz[j] / 1.3, seed + 33) - 1);
     runnel[j] = g * g * g;
-    flare[j] = (0.25 + 1.5 * Math.pow(noise2(bx[j] / 9, bz[j] / 9, seed + 6), 1.3)) * Math.max(0.6, scale);
+    flare[j] = (0.15 + 0.9 * Math.pow(noise2(bx[j] / 9, bz[j] / 9, seed + 6), 1.3)) * Math.max(0.6, scale);
   }
   const slots: Slot[] = [];
   for (let m = 0, n = small ? 1 : Math.round(perimeter / 16); m < n; m++) {
     const y0 = yBase + rnd(21, m) * (t.top - yBase) * 0.6;
-    slots.push({ j: Math.floor(rnd(22, m) * NA), half: 2, deep: 0.25 + rnd(23, m) * 0.3, y0, y1: y0 + 4 + rnd(24, m) * (t.top - yBase) * 0.5, fade: 1 });
+    slots.push({ j: Math.floor(rnd(22, m) * NA), half: 1.5, deep: 0.25 + rnd(23, m) * 0.3, y0, y1: y0 + 4 + rnd(24, m) * (t.top - yBase) * 0.5, fade: 1 });
   }
   if (!small) {
     const q = Math.floor(NQ / 2);
     const y = (key[q][0] + key[q + 1][0]) / 2;
-    let room = 0;
+    let spare = 0;
     let at = 0;
     for (let j = 0; j < NA; j++) {
       const s = polygon(j, q, y) + feat[q][j] - least(j, y);
-      if (s > room) { room = s; at = j; }
+      if (s > spare) { spare = s; at = j; }
     }
-    if (room > 0.9) slots.push({ j: at, half: Math.round((1.1 + 0.7 * rnd(25)) / COLUMN), deep: Math.min(room * 0.85, 2.0), y0: yBase + (0.15 + 0.4 * rnd(26)) * (t.top - yBase), y1: t.top + 9, fade: 2.5 });
+    if (spare > 0.9) slots.push({ j: at, half: Math.max(2, Math.round((1.1 + 0.7 * rnd(25)) / COLUMN)), deep: Math.min(spare * 0.85, 2.0), y0: yBase + (0.15 + 0.4 * rnd(26)) * (t.top - yBase), y1: t.top + 9, fade: 2.5 });
   }
   const grooves = (j: number, y: number): number => {
     const mask = smooth(0.35, 0.7, noise2(bx[j] / 6 + 3, bz[j] / 6 + y / 19, seed + 32));
@@ -628,10 +659,15 @@ function buildStack(ctx: IslandContext, t: Tower, out: Arrays): void {
   for (let q = 0; q < NQ; q++) {
     let tall = 0;
     for (let j = 0; j < NA; j++) tall = Math.max(tall, key[q + 1][j] - key[q][j]);
-    const n = Math.max(2, Math.ceil(tall / ROW));
+    // (rows ROW apart at the interval's foot and under its head, opening to ROW_MID between)
+    const up = [0];
+    for (let y = 0, s = ROW; y + s < tall / 2; s = Math.min(ROW_MID, s * 1.35)) up.push((y += s));
+    const fr = up.map((y) => y / tall);
+    if (tall / 2 - up[up.length - 1] > 0.3) fr.push(0.5);
+    for (let i = up.length - 1; i >= 0; i--) fr.push(1 - up[i] / tall);
     const welded = (j: number): boolean => Math.abs(stepAt[q][j]) < 0.06;
-    for (let k = q === 0 ? 1 : 0; k <= n; k++) {
-      const f = k / n;
+    for (let k = q === 0 ? 1 : 0; k < fr.length; k++) {
+      const f = fr[k];
       last = ring(k > 0 || q === 0, (j, v) => {
         const y0 = key[q][j] + rise[q][j];
         const y1 = key[q + 1][j];
@@ -676,7 +712,7 @@ function buildStack(ctx: IslandContext, t: Tower, out: Arrays): void {
   }
   const around = (x: number, z: number): number =>
     Math.max(hf.heightAt(x, z), hf.heightAt(x - 0.8, z), hf.heightAt(x + 0.8, z), hf.heightAt(x, z - 0.8), hf.heightAt(x, z + 0.8));
-  const rings = Math.max(6, Math.ceil(mean / 0.55));
+  const rings = Math.max(6, Math.ceil(mean / 0.75));
   for (let q = 1; q <= rings; q++) {
     const f = 1 - q / rings;
     ring(true, (j, v) => {
@@ -684,7 +720,7 @@ function buildStack(ctx: IslandContext, t: Tower, out: Arrays): void {
       const x = t.cx + cos[j] * v.r;
       const z = t.cz + sin[j] * v.r;
       const k = knobAt(x, z);
-      const e = terrace(x, z);
+      const e = ch.notch > 0 ? notchAt(x, z) : 0;
       const rubble = 0.1 + 0.5 * noise2(x / 1.6, z / 1.6, seed + 73) + 0.25 * noise2(x / 0.6, z / 0.6, seed + 74);
       const plane = topH(x, z);
       const f5 = Math.pow(f, 5);
@@ -843,7 +879,8 @@ function normals(a: Arrays): Float32Array {
 
 export async function build(ctx: IslandContext): Promise<void> {
   if (!ctx.heightfield || ctx.query.get('stacks') === '0') return;
-  const towers = findTowers(ctx);
+  const survey = (ctx.query.get('cut') === 'coast' ? surveyCoast : surveyNear) as unknown as Survey;
+  const towers: Tower[] = survey.stacks.map((s, id) => ({ cx: s.x, cz: s.z, top: s.top_m, reach: s.reach_m, id, s, survey }));
   if (towers.length === 0) return;
   const loader = new TextureLoader();
   const load = async (map: 'diff' | 'nor'): Promise<Texture> => {

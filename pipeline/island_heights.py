@@ -5,6 +5,7 @@
         terrain_cache/islands/<ID>/dem.tif with a manifest (URL, hash, licence, fetch time)
     python -m pipeline.island_heights bake --name ID --dem PATH --centre LAT,LON --size W,D
             --up-bearing DEG [--cell M] [--sea synth|keep] [--offshore FROM,SLOPE] [--sculpt cliffs] [--valid MIN,MAX] [--vertical K]
+            [--stack-cores IN,DROP]
             [--out DIR] [--preview PNG]
         offline: cuts a rectangle of ground, W metres across and D metres deep, centred on LAT,LON and turned so
         that its far edge faces the compass bearing DEG, from a north-up lat/lon float GeoTIFF (the GA crop above,
@@ -35,6 +36,13 @@ and stands in the drawn sea, its slumped skirt gone; its wall stands where the c
 and is stepped in tiers (near-vertical risers and ledges a couple of metres wide, broad on one side of the stack
 and gone on another). Nothing outside those bands moves. It is recorded in `stand_ins` (see `sculpt_cliffs`).
 The sculpt needs OpenCV (`opencv-python-headless`, in requirements.txt).
+
+`--stack-cores IN,DROP` (with `--sculpt cliffs`) is for an island that models its stacks as meshes of their own
+standing round the heightfield's towers. Each stack is surveyed as sculpted (its centre, its top, its outline at a
+few heights) into `stacks.json` beside `heights.json`, and then its tower is drawn in to a slimmer, lower core so
+that a mesh on the surveyed outline has room to taper, lean and break: nothing below 2 m (the sea meets the same
+rock; nothing below 6 m where a stack stands on the mainland's ground), IN metres in from its outline by 7 m up and half as much again by its top, and nowhere higher than DROP
+metres under its top. Only ground on a stack above 2 m moves. It is recorded in `stand_ins` (see `stack_cores`).
 """
 
 import argparse
@@ -240,6 +248,7 @@ def synth_sea(h, dx, dy, valid=(-50.0, 9000.0), log=print, parts=None):
     if parts is not None:
         parts["dean"] = _beach_depth(d_main)
         parts["stacks"] = stacks
+        parts["labels"] = labels
     tops = sorted((round(float(h[labels == k].max()), 1) for k in np.unique(labels[stacks])), reverse=True)
     log(f"sea: {int((~land).sum())} cells drawn, mainland {int(mainland.sum())} cells, {n_stacks} stacks, tops (m) {tops[:24]}")
     notes = [
@@ -491,8 +500,114 @@ def sculpt_cliffs(h, cell, sea=None, log=print):
 # --- bake ----------------------------------------------------------------------------------
 
 
+# --- stack cores ---------------------------------------------------------------------------
+#
+# `--stack-cores IN,DROP`. Lengths in metres.
+STACK_CORE_FROM_M = 2.0       # below this a stack's tower stays as surveyed: the sea meets the same rock
+STACK_CORE_FULL_M = 7.0       # by here it is drawn in by IN, and by half as much again at its top
+STACK_CORE_STEP_M = 0.25      # the core is made level by level
+STACK_MIN_TOP_M = 6.0         # a stack is offshore ground above this (as the island's mainland mask has it),
+STACK_MIN_AREA_M2 = 30.0      # at least this much of it
+STACK_BEARINGS = 96
+STACK_LEVELS_M = (1.0, 2.0, 3.0, 4.5, 6.0)   # the outline is read at these heights, then every 2 m to the top
+
+
+def stack_cores(h, cell, size, offshore, where, draw_in, drop, log=print):
+    """Survey each stack of the baked grid `h`, then draw its tower in (see the module's docstring). A stack is
+    ground above 6 m that is not joined above 6 m to the slab's far edge (the island's own rule). `offshore` is
+    true round the stacks and off the mainland; `where(x, z, cells)` gives a stack's key and its lat/lon.
+    Returns (heights, survey, notes)."""
+    import cv2
+    W_m, D_m = size
+    rows, cols = h.shape
+    n, label, stats, _ = cv2.connectedComponentsWithStats((h > STACK_MIN_TOP_M).astype(np.uint8), connectivity=4)
+    _, low = cv2.connectedComponents((h > 0.5).astype(np.uint8), connectivity=4)
+    mainland = set(int(v) for v in np.unique(label[0])) - {0}
+    out = h.copy()
+    found = []
+    step = cell / 2
+    th = np.arange(STACK_BEARINGS) / STACK_BEARINGS * 2 * math.pi
+    for k in range(1, n):
+        if k in mainland or stats[k, 4] * cell * cell < STACK_MIN_AREA_M2:
+            continue
+        tall = label == k
+        jj, ii = np.nonzero(tall)
+        ci, cj = float(ii.mean()), float(jj.mean())                      # the centre: of its ground above 6 m
+        cx, cz = (ci / (cols - 1) - 0.5) * W_m, (cj / (rows - 1) - 0.5) * D_m
+        top = float(h[tall].max())
+        reach = float(np.hypot((ii - ci) * cell, (jj - cj) * cell).max())
+        # a stack that stands in the sea is drawn in from 2 m up; one that stands on the mainland's ground, from
+        # where it parts from it
+        foot = low == int(np.bincount(low[tall]).argmax())
+        in_sea = bool(offshore[foot].mean() > 0.9 and not foot[0].any())
+        cells = foot if in_sea else tall
+        y0 = STACK_CORE_FROM_M if in_sea else STACK_MIN_TOP_M
+        y1 = y0 + STACK_CORE_FULL_M - STACK_CORE_FROM_M
+        levels = [v for v in STACK_LEVELS_M if v < top - 1.0]
+        levels += [float(v) for v in np.arange(8.0, top - 1.0, 2.0)] + [round(top - 0.3, 2)]
+        # the outline: along each bearing from the centre as far as the stack's foot (the platform, or ground that
+        # rises again: the next rock, the mainland), the farthest ground above each level
+        d = np.arange(0.0, reach + 30.0, step)
+        px = np.clip(ci + np.cos(th)[:, None] * d[None, :] / cell, 0, cols - 1.001)
+        pz = np.clip(cj + np.sin(th)[:, None] * d[None, :] / cell, 0, rows - 1.001)
+        i0, j0 = np.floor(px).astype(int), np.floor(pz).astype(int)
+        fx, fz = px - i0, pz - j0
+        along = (h[j0, i0] * (1 - fx) + h[j0, i0 + 1] * fx) * (1 - fz) + (h[j0 + 1, i0] * (1 - fx) + h[j0 + 1, i0 + 1] * fx) * fz
+        outline = np.zeros((len(levels), STACK_BEARINGS))
+        for u in range(STACK_BEARINGS):
+            a = along[u]
+            left = np.maximum.accumulate(a < STACK_MIN_TOP_M)
+            stop = (d > 2) & ((a < 1.0) | (left & (np.diff(a, prepend=a[0]) > 0.2 * step)))
+            end = int(np.argmax(stop)) if stop.any() else len(a)
+            for l, y in enumerate(levels):
+                over = np.nonzero(a[:end] > y)[0]
+                outline[l, u] = (over[-1] + 1) * step if over.size else 0.0
+        # the core: at each height the stack's plan there, drawn in
+        r0, r1, c0, c1 = max(0, jj.min() - 80), min(rows, jj.max() + 80), max(0, ii.min() - 80), min(cols, ii.max() + 80)
+        r0, r1 = (int(v) for v in (max(r0, np.nonzero(cells.any(1))[0].min() - 2), min(r1, np.nonzero(cells.any(1))[0].max() + 3)))
+        c0, c1 = (int(v) for v in (max(c0, np.nonzero(cells.any(0))[0].min() - 2), min(c1, np.nonzero(cells.any(0))[0].max() + 3)))
+        inwin = cells[r0:r1, c0:c1]
+        hk = np.where(inwin, h[r0:r1, c0:c1], 0.0)
+        core = np.minimum(hk, y0)
+        for y in np.arange(y0, top - drop + 1e-6, STACK_CORE_STEP_M):
+            u = np.clip((y - y0) / (y1 - y0), 0, 1)
+            s = draw_in * u * u * (3 - 2 * u) * (1 + 0.5 * max(0.0, (y - y1) / max(1.0, top - y1)))
+            inside = cv2.distanceTransform((hk > y).astype(np.uint8), cv2.DIST_L2, 5) * cell
+            core = np.where(inside > s, np.maximum(core, y), core)
+        core = np.minimum(core, hk)
+        out[r0:r1, c0:c1] = np.where(inwin, core, out[r0:r1, c0:c1])
+        key, lat, lon = where(cx, cz, (jj, ii))
+        found.append({
+            "key": key, "x": round(cx, 2), "z": round(cz, 2), "lat": round(lat, 6), "lon": round(lon, 6),
+            "top_m": round(top, 2), "reach_m": round(reach, 2), "area_m2": round(float(tall.sum()) * cell * cell, 1),
+            "stands": "sea" if in_sea else "ground", "core_from_m": y0, "core_top_m": round(float(core.max()), 2),
+            "levels_m": [round(v, 2) for v in levels], "outline_m": [[round(float(v), 2) for v in row] for row in outline],
+        })
+    if not found:
+        return h, None, []
+    moved = np.abs(out - h) > 0.01
+    log(f"stack cores: {len(found)} stacks drawn in {draw_in} m and {drop} m under their tops; {int(moved.sum())} cells moved, "
+        f"the most {float((h - out).max()):.1f} m; " + ", ".join(f"{s['key']} top {s['top_m']} core {s['core_top_m']}" for s in found))
+    survey = {
+        "$comment": "Written by pipeline/island_heights.py (--stack-cores); do not edit by hand.",
+        "frame": "x and z are the slab's metres (heights.json's layout). Bearing u of `bearings` is u/bearings of a turn "
+                 "from +x toward +z. outline_m[l][u] is how far from the stack's centre (x, z) its ground stood above "
+                 "levels_m[l] along bearing u, before its tower was drawn in.",
+        "bearings": STACK_BEARINGS, "draw_in_m": draw_in, "drop_m": drop, "stacks": found,
+    }
+    notes = [
+        f"Each stack's tower in this file is a core, not the stack: above {STACK_CORE_FROM_M:.0f} m (above {STACK_MIN_TOP_M:.0f} m "
+        "where a stack stands on the mainland's ground and not in the sea) it is drawn in from the "
+        f"sculpted stack's outline ({draw_in} m by {STACK_CORE_FULL_M:.0f} m up, half as much again by its top) and stops "
+        f"{drop} m under the stack's top, so that the island's modelled stacks, which stand round the cores, have room "
+        "to taper and lean. The stacks as sculpted (centre, top height, outline at a few heights) are in stacks.json "
+        "beside this file. Below that, and everywhere off the stacks, the ground is the same as without the draw-in."
+    ]
+    return out, survey, notes
+
+
 def bake(name, dem, centre, size, up_bearing, cell=2.0, sea="auto", vertical=1.0, out=None, preview=None,
-         valid=(-50.0, 9000.0), log=print, sculpt=None):
+         valid=(-50.0, 9000.0), log=print, sculpt=None, cores=None):
     lat_c, lon_c = centre
     W_m, D_m = size
     a, lon0, lat0, dlon, dlat = read_geotiff(dem)
@@ -538,8 +653,8 @@ def bake(name, dem, centre, size, up_bearing, cell=2.0, sea="auto", vertical=1.0
             f"rows {row.min():.0f}..{row.max():.0f} of {a.shape[0]}")
     h = sample_cubic(a, col, row)
     sculpted = None
+    drawn = None
     if sculpt == "cliffs":
-        drawn = None
         if parts:
             import cv2
             near = cv2.dilate(parts["stacks"].astype(np.uint8), _disc(35 / min(dx, dy)))
@@ -557,6 +672,25 @@ def bake(name, dem, centre, size, up_bearing, cell=2.0, sea="auto", vertical=1.0
         soft = cv2.GaussianBlur(h.astype(np.float32), (0, 0), 7.0 / cell_m).astype(np.float64)
         w = np.clip((-h - 3.0) / 3.0, 0, 1)
         h = np.where(h < 0, h * (1 - w) + np.minimum(soft, -3.0) * w, h)
+    survey = None
+    if cores:
+        if drawn is None:
+            raise IslandError("--stack-cores needs --sculpt cliffs and a drawn sea")
+
+        def where(cx, cz, cells):
+            # the same stack has the same key in every cut: the centre of its piece of land in the DEM
+            lat = lat_c + (-cx * math.sin(b) - cz * math.cos(b)) / m_lat
+            lon = lon_c + (cx * math.cos(b) - cz * math.sin(b)) / m_lon
+            ids = parts["labels"][ri[cells], ci[cells]]
+            ids = ids[ids > 0]
+            if ids.size == 0:
+                return f"{lat:.4f},{lon:.4f}", lat, lon
+            rr, cc = np.nonzero(parts["labels"] == int(np.bincount(ids).argmax()))
+            return f"{lat0 - rr.mean() * dlat:.5f},{lon0 + cc.mean() * dlon:.5f}", lat, lon
+
+        h, survey, more = stack_cores(h, min(W_m / (width - 1), D_m / (height - 1)), (W_m, D_m),
+                                      drawn["stacks"] & (drawn["dean"] > 0.05), where, cores[0], cores[1], log)
+        notes += more
     h = h * vertical
     lo, hi = float(h.min()), float(h.max())
     if hi - lo < 0.5:
@@ -586,6 +720,9 @@ def bake(name, dem, centre, size, up_bearing, cell=2.0, sea="auto", vertical=1.0
     }
     if sculpted:
         meta["sculpt"] = {"kind": sculpt, **sculpted}
+    if survey:
+        meta["stack_cores"] = {"draw_in_m": cores[0], "drop_m": cores[1], "stacks": len(survey["stacks"]), "survey": "stacks.json"}
+        (out / "stacks.json").write_text(json.dumps(survey, separators=(",", ":")) + "\n")
     (out / "heights.json").write_text(json.dumps(meta, indent=2) + "\n")
     log(f"{name}: {width} x {height} samples, {lo:.1f} to {hi:.1f} m, {len(q.tobytes())} bytes -> {out}")
     if preview:
@@ -620,6 +757,7 @@ def main(argv=None):
     b.add_argument("--vertical", type=float, default=1.0)
     b.add_argument("--offshore", help="FROM,SLOPE: beyond FROM metres from the shore the drawn seabed also falls SLOPE metres per metre")
     b.add_argument("--valid", default="-50,9000", help="MIN,MAX metres; DEM cells outside are treated as missing")
+    b.add_argument("--stack-cores", help="IN,DROP metres: survey the stacks into stacks.json and draw their towers in (see the docstring)")
     b.add_argument("--out")
     b.add_argument("--preview")
     args = p.parse_args(argv)
@@ -631,7 +769,8 @@ def main(argv=None):
                 OFFSHORE[:] = _pair(args.offshore, "--offshore")
             bake(args.name, Path(args.dem), _pair(args.centre, "--centre"), _pair(args.size, "--size"),
                  args.up_bearing, args.cell, args.sea, args.vertical, args.out, args.preview,
-                 tuple(_pair(args.valid, "--valid")), sculpt=args.sculpt)
+                 tuple(_pair(args.valid, "--valid")), sculpt=args.sculpt,
+                 cores=_pair(args.stack_cores, "--stack-cores") if args.stack_cores else None)
     except IslandError as e:
         print(f"island_heights: {e}", file=sys.stderr)
         return 1
