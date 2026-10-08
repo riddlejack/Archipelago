@@ -336,8 +336,11 @@
 //   vertical derivative (|k|, deep water's omega^2 = g k) as a 113-tap kernel of radius 6 fitted to |k| (within
 //   10% over waves 3 to 16 cells long), stepped at 60 Hz by the paper's leapfrog in one fragment pass over an RG
 //   float32 texture, on cells of about 1.25 m (Australia's solver cells two by two). So every length travels at
-//   its own speed: a stroke spreads into two trains that move apart and fade, a stone into a ring train, the
-//   long waves first. Damped by a (0.45 a second, `water.ripples.damping`), more for the shortest waves, in water
+//   its own speed: a stone spreads into a ring train, the long waves first. The pointer's wake goes in as a chain of
+//   splashes along its path (each a stone's shape, a few metres across and apart, dip and hump in turn, jittered
+//   a little), so a stroke throws rings that spread and fade, not a line: a trough along the path is a line
+//   source whose long waves keep their crests parallel to it and crossed the bay (?wake=line keeps that trough,
+//   for comparing). Damped by a (0.45 a second, `water.ripples.damping`), more for the shortest waves, in water
 //   under 2.5 m (the solver owns the swash) and near the cut (the sea goes on past it); land holds it at zero.
 //   The routing: the pointer's wake, the click's stone and `disturb` go to the ripples where the still water is
 //   deep and to the solver on the swash, by a weight from 1 m to 4 m of still depth (the solver's stone, wake and
