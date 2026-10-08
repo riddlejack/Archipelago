@@ -1,0 +1,5 @@
+# Baked by `python -m pipeline.island_high_places fetch` then `bake`, and `python -m pipeline.island_high_places_town bake`
+# (the sources are open and re-fetchable; see site/src/islands/SOURCES.md). The small records are committed.
+*.bin
+*.png
+buildings*.json

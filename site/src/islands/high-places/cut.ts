@@ -1,0 +1,117 @@
+// A cut of the Hallstatt bowl as the pipeline bakes it (pipeline/island_high_places.py): the engine's heightfield
+// (the bed under the lake included) and four rasters on the same grid. Everything here is in the slab's frame:
+// metres, y up from the lake's level, x to the right and +z toward the near edge, the origin at the slab's centre.
+import * as THREE from 'three/webgpu';
+
+export type CutName = 'town' | 'bowl' | 'lake';
+export const CUTS: CutName[] = ['bowl', 'town', 'lake'];
+export const BASE = '/_islands/high-places';
+
+export interface CutDoc {
+  name: string;
+  says: string;
+  width: number;
+  height: number;
+  size_m: [number, number];
+  cell_m: [number, number];
+  min_m: number;
+  max_m: number;
+  up_bearing_deg: number;
+  centre_map_m: [number, number];
+  sun: { from: string; step_min: number; alt_deg: number[]; az_deg: number[] };
+  places: { vantage: { x: number; z: number }; church: { x: number; z: number } };
+}
+
+export interface Cut {
+  name: CutName;
+  doc: CutDoc;
+  w: number;
+  h: number;
+  W: number;
+  D: number;
+  /** metres above the lake's level, row 0 the far edge; negative under the water */
+  ground: Float32Array;
+  /** tree height over the ground, metres */
+  canopy: Float32Array;
+  /** R rock, G broadleaf, B paved, A depth (0 land, else 1 + 253 * depth / 125 m) */
+  cover: THREE.DataTexture;
+  /** R when the sun arrives (v * 150 / 254 minutes after 06:00; 255 never), G canopy height / 64 m */
+  light: THREE.DataTexture;
+  depth: Uint8Array;
+  heightAt(x: number, z: number): number;
+  /** the island's map (metres east, north of the church's origin) to the slab's frame */
+  fromMap(e: number, n: number): [number, number];
+  /** a compass bearing as a unit vector on the slab (x, z) */
+  bearing(deg: number): [number, number];
+}
+
+async function pixels(url: string): Promise<{ data: Uint8ClampedArray; w: number; h: number }> {
+  const blob = await (await fetch(url)).blob();
+  const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const c = new OffscreenCanvas(bmp.width, bmp.height);
+  const g = c.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' })!;
+  g.drawImage(bmp, 0, 0);
+  return { data: g.getImageData(0, 0, bmp.width, bmp.height).data, w: bmp.width, h: bmp.height };
+}
+
+export async function loadCut(name: CutName): Promise<Cut> {
+  const dir = `${BASE}/${name}`;
+  const [doc, bin, can, cov, dep, lit] = await Promise.all([
+    fetch(`${dir}/heights.json`).then((r) => r.json() as Promise<CutDoc>),
+    fetch(`${dir}/heights.bin`).then((r) => r.arrayBuffer()),
+    pixels(`${dir}/canopy.png`),
+    pixels(`${dir}/cover.png`),
+    pixels(`${dir}/depth.png`),
+    pixels(`${dir}/light.png`),
+  ]);
+  const { width: w, height: h } = doc;
+  const [W, D] = doc.size_m;
+  const n = w * h;
+  const raw = new Uint16Array(bin);
+  const ground = new Float32Array(n);
+  const canopy = new Float32Array(n);
+  const depth = new Uint8Array(n);
+  const coverPx = new Uint8Array(n * 4);
+  const lightPx = new Uint8Array(n * 4);
+  const k = (doc.max_m - doc.min_m) / 65535;
+  for (let i = 0; i < n; i++) {
+    ground[i] = doc.min_m + raw[i] * k;
+    canopy[i] = can.data[i * 4] * 0.25;
+    depth[i] = dep.data[i * 4];
+    coverPx[i * 4] = cov.data[i * 4];
+    coverPx[i * 4 + 1] = cov.data[i * 4 + 1];
+    coverPx[i * 4 + 2] = cov.data[i * 4 + 2];
+    coverPx[i * 4 + 3] = depth[i];
+    lightPx[i * 4] = lit.data[i * 4];
+    lightPx[i * 4 + 1] = Math.min(255, can.data[i * 4]);
+    lightPx[i * 4 + 3] = 255;
+  }
+  const tex = (px: Uint8Array) => {
+    const t = new THREE.DataTexture(px, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+    t.colorSpace = THREE.NoColorSpace;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearFilter;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.needsUpdate = true;
+    return t;
+  };
+  const heightAt = (x: number, z: number) => {
+    const fi = Math.min(w - 1.001, Math.max(0, (x / W + 0.5) * (w - 1)));
+    const fj = Math.min(h - 1.001, Math.max(0, (z / D + 0.5) * (h - 1)));
+    const i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j;
+    const o = j * w + i;
+    return (ground[o] * (1 - a) + ground[o + 1] * a) * (1 - b) + (ground[o + w] * (1 - a) + ground[o + w + 1] * a) * b;
+  };
+  const up = THREE.MathUtils.degToRad(doc.up_bearing_deg);
+  const fx = Math.sin(up), fy = Math.cos(up), rx = Math.cos(up), ry = -Math.sin(up);
+  const fromMap = (e: number, nn: number): [number, number] => {
+    const dx = e - doc.centre_map_m[0], dy = nn - doc.centre_map_m[1];
+    return [dx * rx + dy * ry, -(dx * fx + dy * fy)];
+  };
+  const bearing = (deg: number): [number, number] => {
+    const b = THREE.MathUtils.degToRad(deg);
+    const e = Math.sin(b), nn = Math.cos(b);
+    return [e * rx + nn * ry, -(e * fx + nn * fy)];
+  };
+  return { name, doc, w, h, W, D, ground, canopy, depth, cover: tex(coverPx), light: tex(lightPx), heightAt, fromMap, bearing };
+}
