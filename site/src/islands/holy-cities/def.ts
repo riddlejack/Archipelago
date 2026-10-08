@@ -330,6 +330,11 @@ export function holyCities(search = ''): IslandDef {
         ctx.sun.intensity = 0.9;
       }
       if (flat) ctx.scene.background = new Color(0xffffff);
+      // lab probes, ?probe=a,b (each its own file, loaded only when asked for; any of them together)
+      const probes = q.get('probe')?.split(',') ?? [], probing: Promise<void>[] = [];
+      // ?probe=fountains: the fountains in the wind (probe-fountains.ts)
+      if (probes.includes('fountains')) probing.push(import('./probe-fountains').then((m) => void Object.assign(stats, { fountains: m.addFountains(ctx, HOURS[hour].utc) })));
+      if (probing.length) return Promise.all(probing).then(() => undefined);
     },
   };
 }
