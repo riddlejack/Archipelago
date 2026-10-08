@@ -497,6 +497,98 @@ def draw_extent(sv: Survey, eyes, log=print):
     ws._fit_jpeg(sheet, EXTENT_JPG, 1_950_000)
 
 
+# ---------------------------------------------------------------- 2. heights
+
+DEM_SOURCE = {
+    "dataset": "USGS 3D Elevation Program 1 m bare-earth DEM, project WY_GrandTetonNP_D22 (lidar flown 23 September 2022)",
+    "file": "pipeline/terrain_cache/source/wyoming-survey/dem-1m.tif (pipeline/wyoming_survey.py)",
+    "licence": "public domain (U.S. Government work); credit: U.S. Geological Survey",
+    "vertical": "NAVD88 (GEOID18), taken as ellipsoidal; NAD83(2011) taken as WGS84",
+}
+
+
+def hillshade(u, cell, az=315.0, alt=40.0):
+    gz, gx = np.gradient(u, cell)          # rows run east (z), columns north (x)
+    # slope toward east = d up / d east = gz; toward north = gx
+    nx, ny, nz = -gz, -gx, np.ones_like(u)
+    k = 1 / np.sqrt(nx ** 2 + ny ** 2 + nz ** 2)
+    a, b = math.radians(az), math.radians(alt)
+    s = (math.sin(a) * math.cos(b), math.cos(a) * math.cos(b), math.sin(b))  # east, north, up
+    return np.clip((nx * s[0] + ny * s[1] + nz * s[2]) * k, 0, 1)
+
+
+def check_heights(up_q, ten=10, seed=11, log=print):
+    """Ten DEM posts inside the wide cut, carried into the frame by the exact path (UTM -> NAD83 lat/lon -> ECEF ->
+    ENU: wyoming_island.Frame), against the sheet read back from disk (bilinear between its samples)."""
+    import rasterio
+    from pyproj import Transformer
+    from scipy.ndimage import map_coordinates
+    fr = frame()
+    tr = Transformer.from_crs(ws.UTM, "EPSG:4269", always_xy=True)
+    d = survey_doc("dem-1m.tif")
+    to = ws.ToNative(d)
+    rng = np.random.default_rng(seed)
+    out = []
+    with rasterio.open(SURVEY / "dem-1m.tif") as ds:
+        c_lo, r_lo = to(np.array([WIDE["west"], WIDE["east"]]), np.array([WIDE["north"], WIDE["south"]]))
+        while len(out) < ten:
+            c = int(rng.integers(int(min(c_lo)) + 2, int(max(c_lo)) - 2))
+            r = int(rng.integers(int(min(r_lo)) + 2, int(max(r_lo)) - 2))
+            h = float(ds.read(1, window=((r, r + 1), (c, c + 1)))[0, 0])
+            x, y = ds.transform * (c + 0.5, r + 0.5)
+            lon, lat = tr.transform(x, y)
+            e, n, u = fr.enu(lat, lon, h)
+            if not (WIDE["west"] <= e <= WIDE["east"] and WIDE["south"] <= n <= WIDE["north"]):
+                continue
+            ci, rj = LAT.ij(e, n)
+            us = float(map_coordinates(up_q, [[rj], [ci]], order=1)[0])
+            out.append({"utm": [round(x, 2), round(y, 2)], "dem_m": round(h, 3), "east": round(float(e), 3),
+                        "north": round(float(n), 3), "up_exact": round(float(u), 4), "up_sheet": round(us, 4),
+                        "up_by_affine_terms": round(float(up_of(h, e, n, d)), 4), "error_m": round(us - float(u), 4)})
+    err = np.array([p["error_m"] for p in out])
+    terms = np.array([p["up_by_affine_terms"] - p["up_exact"] for p in out])
+    res = {"what": check_heights.__doc__.replace("\n    ", " "), "points": out,
+           "max_abs_error_m": round(float(np.abs(err).max()), 4), "median_abs_error_m": round(float(np.median(np.abs(err))), 4),
+           "curvature_terms_vs_exact_max_abs_m": round(float(np.abs(terms).max()), 5)}
+    log(f"heights: ten DEM posts against the sheet: max |error| {res['max_abs_error_m']} m, median "
+        f"{res['median_abs_error_m']} m; the .enu.json up terms against ECEF: {res['curvature_terms_vs_exact_max_abs_m']} m")
+    return res
+
+
+def heights(args=None, log=print):
+    sv = Survey()
+    E, N = LAT.en()
+    h = sv.ground_h(E.ravel(), N.ravel(), order=3).reshape(LAT.H, LAT.W)
+    if not np.all(np.isfinite(h)):
+        raise CreekError(f"the DEM has {int((~np.isfinite(h)).sum())} empty samples on the lattice")
+    d = survey_doc("dem-1m.tif")
+    up = up_of(h, E, N, d)
+    meta, q = write_heights(
+        "ground", up, LAT,
+        says="the bare earth over the wide cut and a 20 m margin, 0.5 m: the lidar's ground, and over the wet channels "
+             "the surface the lidar saw there (water or the ground interpolated under it); the island's bed is bed.bin",
+        sources=[DEM_SOURCE],
+        stand_ins=[],
+        extra={"sampling": "an interpolating cubic spline (scipy map_coordinates, order 3) through the DEM's 1 m posts, "
+                           "each sample read where ground at its own height lands on the lattice (the .enu.json affine "
+                           "and height terms)"},
+        log=log)
+    _, back = read_heights("ground")
+    chk = check_heights(back, log=log)
+    doc = load_doc()
+    doc.setdefault("sheets", {})["ground"] = {
+        "file": "ground.json", "url": URL_BASE + "ground.json", "bin": meta["bin"], "bytes": meta["bin_bytes"],
+        "format": "the engine's heightfield (pipeline/island_heights.py): uint16 LE over min_m..max_m, samples on the "
+                  "border, row 0 the far (west) edge; on the lattice",
+        "why_this_format": "sheets.ts's 16-bit PNG (R high byte, G low) would hold it too, with this sheet's own u_min "
+                           "and step_m; the core asked for the engine's format for the bed and the water's first "
+                           "state, so every height sheet here is in it, on the one lattice",
+        "min_m": meta["min_m"], "max_m": meta["max_m"], "step_m": meta["step_m"]}
+    doc.setdefault("checks", {})["heights"] = chk
+    save_doc(doc, log)
+    return back
+
+
 # ---------------------------------------------------------------- main
 
 def main(argv=None):

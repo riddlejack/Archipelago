@@ -269,5 +269,158 @@
   },
   "scores_what": "crude 1 m cover over the rectangle from NAIP (19 July 2022) and the lidar height model: wet = NDWI > 0.12, bright, low; gravel = bright, NDVI < 0.05, under 0.6 m; trees over 4 m; open sage = under 1.2 m, NDVI < 0.15, not wet or gravel. Only for choosing; the sheets use the masks step's finer cover",
   "frame": "docs/photography-run/islands/frames/wyoming-creek-extent-2026-10-08.jpg"
+ },
+ "sheets": {
+  "ground": {
+   "file": "ground.json",
+   "url": "/_islands/wyoming/creek/ground.json",
+   "bin": "ground.bin",
+   "bytes": 1622802,
+   "format": "the engine's heightfield (pipeline/island_heights.py): uint16 LE over min_m..max_m, samples on the border, row 0 the far (west) edge; on the lattice",
+   "why_this_format": "sheets.ts's 16-bit PNG (R high byte, G low) would hold it too, with this sheet's own u_min and step_m; the core asked for the engine's format for the bed and the water's first state, so every height sheet here is in it, on the one lattice",
+   "min_m": 15.887,
+   "max_m": 27.8686,
+   "step_m": 0.00018282636114945954
+  }
+ },
+ "checks": {
+  "heights": {
+   "what": "Ten DEM posts inside the wide cut, carried into the frame by the exact path (UTM -> NAD83 lat/lon -> ECEF ->\nENU: wyoming_island.Frame), against the sheet read back from disk (bilinear between its samples).",
+   "points": [
+    {
+     "utm": [
+      538041.5,
+      4848135.5
+     ],
+     "dem_m": 2098.621,
+     "east": 1056.472,
+     "north": -252.602,
+     "up_exact": 18.034,
+     "up_sheet": 18.034,
+     "up_by_affine_terms": 18.034,
+     "error_m": -0.0
+    },
+    {
+     "utm": [
+      538319.5,
+      4847989.5
+     ],
+     "dem_m": 2104.52,
+     "east": 1333.855,
+     "north": -400.248,
+     "up_exact": 23.8732,
+     "up_sheet": 23.874,
+     "up_by_affine_terms": 23.8732,
+     "error_m": 0.0008
+    },
+    {
+     "utm": [
+      538232.5,
+      4847949.5
+     ],
+     "dem_m": 2103.626,
+     "east": 1246.572,
+     "north": -439.793,
+     "up_exact": 22.9945,
+     "up_sheet": 22.9956,
+     "up_by_affine_terms": 22.9945,
+     "error_m": 0.0011
+    },
+    {
+     "utm": [
+      538283.5,
+      4848174.5
+     ],
+     "dem_m": 2102.384,
+     "east": 1298.857,
+     "north": -214.919,
+     "up_exact": 21.7537,
+     "up_sheet": 21.7541,
+     "up_by_affine_terms": 21.7537,
+     "error_m": 0.0004
+    },
+    {
+     "utm": [
+      538188.5,
+      4848127.5
+     ],
+     "dem_m": 2101.046,
+     "east": 1203.53,
+     "north": -261.424,
+     "up_exact": 20.4327,
+     "up_sheet": 20.4318,
+     "up_by_affine_terms": 20.4327,
+     "error_m": -0.0009
+    },
+    {
+     "utm": [
+      538153.5,
+      4847821.5
+     ],
+     "dem_m": 2102.364,
+     "east": 1166.806,
+     "north": -567.443,
+     "up_exact": 21.7372,
+     "up_sheet": 21.7334,
+     "up_by_affine_terms": 21.7372,
+     "error_m": -0.0038
+    },
+    {
+     "utm": [
+      538214.5,
+      4848158.5
+     ],
+     "dem_m": 2101.753,
+     "east": 1229.72,
+     "north": -230.547,
+     "up_exact": 21.1357,
+     "up_sheet": 21.1334,
+     "up_by_affine_terms": 21.1357,
+     "error_m": -0.0023
+    },
+    {
+     "utm": [
+      538212.5,
+      4848134.5
+     ],
+     "dem_m": 2102.127,
+     "east": 1227.586,
+     "north": -254.553,
+     "up_exact": 21.5087,
+     "up_sheet": 21.5078,
+     "up_by_affine_terms": 21.5087,
+     "error_m": -0.0009
+    },
+    {
+     "utm": [
+      538301.5,
+      4847813.5
+     ],
+     "dem_m": 2105.751,
+     "east": 1314.865,
+     "north": -576.271,
+     "up_exact": 25.0951,
+     "up_sheet": 25.0994,
+     "up_by_affine_terms": 25.0951,
+     "error_m": 0.0043
+    },
+    {
+     "utm": [
+      538395.5,
+      4847941.5
+     ],
+     "dem_m": 2106.053,
+     "east": 1409.642,
+     "north": -448.704,
+     "up_exact": 25.3869,
+     "up_sheet": 25.3916,
+     "up_by_affine_terms": 25.3869,
+     "error_m": 0.0047
+    }
+   ],
+   "max_abs_error_m": 0.0047,
+   "median_abs_error_m": 0.001,
+   "curvature_terms_vs_exact_max_abs_m": 0.0
+  }
  }
 }
