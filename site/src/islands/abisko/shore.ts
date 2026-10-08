@@ -71,14 +71,22 @@ export function shapeLake(heights: Float32Array, meta: Uint8Array, n: number, si
       // wandering a little, the strongest furthest
       const across = -x * wz + z * wx;
       const along = x * wx + z * wz;
-      const streak = 0.5 + 0.32 * noise(across / 6.5, 3.1, 11) + 0.2 * noise(across / 2.3, 7.7, 12) + 0.1 * noise(across / 0.9, 1.3, 13) + 0.06 * noise(across / 0.8, along / 3, 14);
-      const tail = smooth(0.47, 0.54, streak + 0.1 * Math.exp(-F / 0.8) - F * 0.008) * (F < FETCH ? 1 : 0);
+      // (a tail wanders as it runs, more the further it has run; it thins as it goes, and its edges are feathered
+      // by the gusts: fine fingers of snow long down the wind, more of them toward its end)
+      const wander = (1.3 * noise(along / 9, 5.5, 31) + 0.45 * noise(along / 3.1, 8.1, 32)) * Math.min(1, F / 5);
+      const ac = across + wander;
+      const streak = 0.5 + 0.32 * noise(ac / 6.5, 3.1, 11) + 0.2 * noise(ac / 2.3, 7.7, 12) + 0.1 * noise(ac / 0.9 + along / 17, 1.3, 13);
+      const feather = (0.12 * noise(along / 1.1, ac / 0.18, 14) + 0.06 * noise(along / 0.35, ac / 0.07, 15)) * (0.35 + Math.min(1, F / 7));
+      // (and it breaks: the wind lifts it off the ice in places and lays it down again further on)
+      const lay = noise(along / 2.6, ac / 1.3, 33) + 0.5 * noise(along / 1.1, ac / 0.5, 34);
+      const tail = smooth(0.5, 0.55, streak + feather + 0.12 * Math.exp(-F / 0.8) - F * 0.011) * smooth(-0.32, -0.02, lay + 0.3 * Math.exp(-F / 2.5)) * (F < FETCH ? 1 : 0);
       const tailD = tail * (0.03 + 0.11 * Math.exp(-F / 4.5)) * (0.65 + 0.5 * streak);
       // against the bank where the wind blows onto it
       const drift = G < 9 ? Math.pow(Math.max(0, 1 - G / 2.4), 1.6) * (0.1 + 0.05 * noise(across / 2, 0.5, 15)) : 0;
       // the wind-packed fields far out: long down the wind, a few to a side
-      const fn = noise(along / 11, across / 2.6, 21) * 0.6 + noise(along / 4, across / 1.1, 22) * 0.3 + noise(x / 7, z / 7, 23) * 0.25;
-      const field = smooth(0.34, 0.44, fn);
+      const fn = noise(along / 11, across / 2.6, 21) * 0.6 + noise(along / 4, across / 1.1, 22) * 0.3 + noise(x / 7, z / 7, 23) * 0.25
+        + noise(along / 1.2, across / 0.3, 24) * 0.11 + noise(along / 0.4, across / 0.1, 25) * 0.05;
+      const field = smooth(0.43, 0.5, fn) * smooth(-0.3, 0.0, noise(along / 2.2, across / 1.1, 26) + 0.5 * noise(along / 0.9, across / 0.4, 27));
       const fieldD = field * (0.02 + 0.03 * smooth(0.5, 0.9, fn));
       // (soft maximum: where two meet the snow is one drift, not a seam)
       const k = 0.02;

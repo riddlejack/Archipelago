@@ -36,7 +36,7 @@ const DETAIL = detailDoc as { tile_m: number; span: number[]; albedo_sd: number 
 /** the scan on the lake's crust: a larger tile, so its grain is coarser; and how strong each grain is */
 const LAKE_TILE = 5.5;
 const LAND_GRAIN = 0.35;
-const LAKE_GRAIN = 0.9;
+const LAKE_GRAIN = 0.45;
 /** the scan's second octave on the land (metres a tile), and how loud its albedo's grain is told (log units per
  *  the scan's own): the cover's snow at 1:1 has a grain of about 4 levels in sRGB, sensor and snow together */
 const OCT2_M = 24;
@@ -47,7 +47,10 @@ const LAMP_POWER = 11;
 const LAMP_RELIEF = 0.7;
 /** the snow's colour over the light's own, fitted so the land's middle distance at the default orbit and minute
  *  (20 March 22:40) shows as the cover's middle distance, sRGB 30, 94, 64 */
-const SNOW_TINT = [0.84, 1.24, 0.86];
+const SNOW_TINT = [0.96, 1.25, 0.88];
+/** the lake's wind-packed snow: firmer and finer-grained than the land's, so paler under the same light (less of
+ *  the aurora's green, more of its white), as the packed snow on the lake in his daylight frames stands whiter than the land's */
+const LAKE_TINT = [1.6, 1.22, 1.55];
 /** his trail: where he stood, from the pine's foot (def.ts views.vantage), and a pace */
 const TRAIL_FROM = [-3.4, 9.2];
 const PACE = 0.72;
@@ -278,7 +281,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const det = vec3(0).toVar();
     If(pixMin.lessThan(0.25), () => {
       // (the coarse octave is relief more than colour: snow a hand across and more varies in its shape, not its white)
-      det.assign(stochasticDetail(detail, uv1, u1x, u1y, 31).mul(fine).add(stochasticDetail(detail, uv2, u2x, u2y, 57).mul(midK).mul(vec3(1.0, 1.0, 0.35))));
+      det.assign(stochasticDetail(detail, uv1, u1x, u1y, 31).mul(fine).add(stochasticDetail(detail, uv2, u2x, u2y, 57).mul(midK).mul(vec3(1.0, 1.0, 0.5))));
     });
     const slope = det.xy;
 
@@ -364,7 +367,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
           const crack = float(1).sub(smoothstep(0.0, 0.07, min(fract(sec), float(1).sub(fract(sec))))).mul(plate);
           const edge = float(1).sub(smoothstep(0.0, 0.05, q.sub(0.97))).mul(plate);
           // (a plate sinks a little toward the hole, its broken inner edge a face turned in and up)
-          const tilt = radial.mul(pr.z.mul(0.25).add(0.12)).add(vec2(pr.w.sub(0.5), pr.y.sub(0.5)).mul(0.2)).add(radial.mul(edge.mul(1.4)));
+          const tilt = radial.mul(pr.z.mul(0.12).add(0.05)).add(vec2(pr.w.sub(0.5), pr.y.sub(0.5)).mul(0.12)).add(radial.mul(edge.mul(1.4)));
           // the kicked-out snow: in front of the hole (down its own way), a fan of it to about twice its length
           const front = smoothstep(0.1, 0.7, dot(radial, hu)).mul(smoothstep(1.05, 1.25, q)).mul(float(1).sub(smoothstep(1.6, 2.3, q)));
           bSlope.assign(radial.mul(dDepth).mul(inside).add(tilt.mul(plate)));
@@ -372,7 +375,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
             .add(plate.mul(0.14)).add(edge.mul(0.3)).add(front.mul(0.06)));
           bVis.assign(float(1).sub(inside.mul(smoothstep(1.0, 0.4, q)).mul(0.22)).add(plate.mul(0.12)).add(front.mul(0.08)));
           // the lamp comes in low: the wall on its side throws its shadow over the floor, the far wall takes it
-          bLamp.assign(float(1).sub(float(1).sub(smoothstep(0.86, 0.98, q)).mul(smoothstep(-0.35, 0.25, dot(radial, lampXZ).mul(q).add(q.sub(0.7).mul(0.5)))).mul(0.85)));
+          bLamp.assign(float(1).sub(float(1).sub(smoothstep(0.86, 0.98, q)).mul(smoothstep(-0.35, 0.25, dot(radial, lampXZ).mul(q).add(q.sub(0.7).mul(0.5)))).mul(0.85)).mul(plate.mul(0.6).add(1)));
         });
       }
       // the lumps: one cell in so many holds one, many in the kicked-out band either side of the trail
@@ -388,11 +391,12 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
       const lump = float(1).sub(smoothstep(0.85, 1.0, ld)).mul(has).toVar();
       const foot = smoothstep(0.95, 1.05, ld).mul(float(1).sub(smoothstep(1.05, 1.5, ld))).mul(has);
       // (a lump is a broken bit of crust: a flat plate lying tilted, its edge rounded off)
-      const lt = vec2(lr.x.sub(0.5), fract(lr.y.mul(7.7)).sub(0.5)).mul(1.3);
+      const lt = vec2(lr.x.sub(0.5), fract(lr.y.mul(7.7)).sub(0.5)).mul(0.35);
       mSlope.assign(bSlope.mul(holeSeen).add(lt.add(lo.div(max(length(lo), 1e-4)).mul(smoothstep(0.55, 1.0, ld).mul(1.4))).mul(lump)));
-      mAlb.assign(mix(float(1), bAlb, holeSeen).mul(float(1).add(lump.mul(0.35)).sub(foot.mul(0.06))));
+      mAlb.assign(mix(float(1), bAlb, holeSeen).mul(float(1).add(lump.mul(0.6)).sub(foot.mul(0.06))));
       mVis.assign(mix(float(1), bVis, holeSeen).mul(float(1).add(lump.mul(0.1)).sub(foot.mul(0.15))));
-      mLamp.assign(mix(float(1), bLamp, holeSeen));
+      // (what stands proud, a lump or a plate, stands up into the lamp's low light: its top takes more of it)
+      mLamp.assign(mix(float(1), bLamp, holeSeen).mul(lump.mul(0.8).add(1)));
     });
     const nLandH = normalize(nLand.add(vec3(mSlope.x.negate(), 0, mSlope.y.negate())));
     const albedoLand = exp(det.z.mul(GRAIN_GAIN)).mul(mAlb);
@@ -404,14 +408,15 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const dl = lk.x.add(fray).toVar();
     // the slot: a click's crack and the black ice it opens (nothing on land)
     const click = clickAt(R.uvI).mul(land.oneMinus()).toVar();
-    const lakeCover = smoothstep(0.003, 0.008, dl).mul(click.z.oneMinus());
+    // (its edges feathered: snow a few millimetres thick lets the black ice show through)
+    const lakeCover = smoothstep(0.002, 0.016, dl).mul(click.z.oneMinus());
     // thin snow is grey with the ice under it; packed, it is the land's white
     const thick = smoothstep(0.004, 0.04, dl);
     // sastrugi in the packed fields: the wind's tile as relief, ridged down the wind
     const sas = lk.z.mul(smoothstep(0.012, 0.03, dl)).mul(near);
     const lakeSlope = g1.mul(0.05).add(g2.mul(0.012)).mul(sas).add(slope.mul(LAKE_GRAIN));
     const nLake = normalize(vec3(ng.x.div(ng.y).sub(lakeSlope.x), 1, ng.z.div(ng.y).sub(lakeSlope.y)));
-    const albedoLake = mix(float(0.5), float(1.1), thick).mul(t2.w.sub(0.5).mul(0.08).add(1));
+    const albedoLake = mix(float(0.75), float(1.1), thick).mul(t2.w.sub(0.5).mul(0.08).add(1));
 
     const nSnow = normalize(mix(nLake, nLandH, land)).toVar();
     const cover = mix(lakeCover, 1, land).toVar();
@@ -476,7 +481,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     }
 
     return {
-      nSnow, albedo: albedo.toVar(), tint: v3(SNOW_TINT), cover, crust: land.oneMinus().mul(sas).mul(0.6), ice, view,
+      nSnow, albedo: albedo.toVar(), tint: mix(v3(LAKE_TINT), v3(SNOW_TINT), land), cover, crust: land.oneMinus().mul(sas.mul(0.6).add(0.3)), ice, view,
       vis: mix(float(1), visForm.mul(mVis), land), lamp: lampE, lampDir: lDir,
       facetA: fa.n, facetB: fb.n, glintA: fa.k.mul(lf.oneMinus()).mul(gone).toVar(), glintB: fb.k.mul(lf).mul(gone).toVar(),
       dark, darkColour,

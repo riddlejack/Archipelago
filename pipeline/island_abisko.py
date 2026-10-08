@@ -370,7 +370,8 @@ def surface(name, m, beyond=None):
     rise = ramp * (1 - join) + smoothstep(0.0, width, sd) * join
     ground = np.where(land, base * rise + 0.18 * ramp, 0.0)
     drifts = field(rng, N, cell, 22, 7, wind_local) * 0.20 + field(rng, N, cell, 9, 3.2, wind_local) * 0.09
-    hummock = np.maximum(field(rng, N, cell, 2.6, 2.6, 0), -0.3) * 0.07
+    # (low: under the aurora a field of round bumps a few metres across reads as cloth from above; the wind's long drifts carry the forms)
+    hummock = np.maximum(field(rng, N, cell, 2.6, 2.6, 0), -0.3) * 0.028
     # the shore's pushed ice: low, and it comes and goes along the shore (a level even ridge reads as a kerb)
     along = np.clip(field(rng, N, cell, 11, 11, 0) * 0.9 + 0.35, 0, 1)
     ridge = np.exp(-((sd - 1.4) / 1.1) ** 2) * (0.07 + 0.2 * along) * (1 + 0.5 * field(rng, N, cell, 2.5, 2.5, 0))
