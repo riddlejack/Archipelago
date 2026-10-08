@@ -46,12 +46,12 @@ export const SLED = {
   bow: 1.2,
   /** the bridle's ring under the bow */
   bridle: [1.12, 0.2] as [number, number],
-  /** the headlamp at the brow of the musher's hood (the MakeHuman musher's, pipeline/abisko_figures.py) */
-  lamp: [-0.775, 1.737, 0] as V3,
+  /** the headlamp on the front of the musher's hood, above the ruff (the posed musher's, pipeline/abisko_figures.py) */
+  lamp: [-0.771, 1.675, 0] as V3,
   /** the way his head looks, radians up from level */
   look: LOOK,
-  /** Jack's eye at the viewfinder (the MakeHuman figure's right eye) */
-  eye: [0.182, 1.4435, 0.032] as V3,
+  /** Jack's eye at the viewfinder (the posed figure's right eye, 12 mm in front of the eyeball's centre) */
+  eye: [0.1657, 1.3996, 0.0316] as V3,
 };
 
 /** what a vertex is made of, for the material (dogs.ts): its grain, its sheen, its roughness */
@@ -325,11 +325,11 @@ export function sledMesh(): SledMesh {
     sweep(line([ex + 0.19, ly, ez], [ex + 0.236, ly, ez], 3), 0.084, 0.084, CAM, KIND.plastic, [0, 1, 0], { sq: 2, sides: 16, size: (t) => 1 + 0.12 * t, ends: false });
     sweep(line([ex + 0.2, ly, ez], [ex + 0.203, ly, ez]), 0.07, 0.07, LENS, KIND.lens, [0, 1, 0], { sq: 2, sides: 16 });
   }
-  // the musher's headlamp on the brow of his hood (the MakeHuman musher's head: centre, up, forward from
-  // pipeline/abisko_figures.py): a small black housing on its tilt bracket, the lens at its front, and the
+  // the musher's headlamp on the front of his hood above the ruff (the posed musher's head: centre, up, forward
+  // from pipeline/abisko_figures.py): a small black housing on its tilt bracket, the lens at its front, and the
   // elastic band round the hood; it sinks with his knees as his head does
   {
-    const C: V3 = [-0.9266, 1.6521, 0], U: V3 = [0.1395, 0.9902, 0], F: V3 = [0.9902, -0.1395, 0];
+    const C: V3 = [-0.9333, 1.6271, 0], U: V3 = [0.1395, 0.9902, 0], F: V3 = [0.9902, -0.1395, 0];
     const at = (f: number, u: number, z: number): V3 => [C[0] + F[0] * f + U[0] * u, C[1] + F[1] * f + U[1] * u, z];
     giving = true;
     const L = SLED.lamp;
@@ -342,7 +342,7 @@ export function sledMesh(): SledMesh {
     const band: V3[] = [];
     for (let i = 0; i <= 32; i++) {
       const a = (i / 32) * Math.PI * 2;
-      band.push(at(Math.cos(a) * 0.138 - 0.004, 0.084 - 0.03 * Math.max(0, -Math.cos(a)), Math.sin(a) * 0.12));
+      band.push(at(Math.cos(a) * 0.118, 0.07 - 0.02 * Math.max(0, -Math.cos(a)), Math.sin(a) * 0.127));
     }
     sweep(band, 0.004, 0.026, BLACK, KIND.rubber, U, { sides: 6, sq: 4, ends: false });
     giving = false;
