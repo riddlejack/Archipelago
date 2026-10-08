@@ -1,15 +1,21 @@
 // mountIsland: one island on the page's one renderer. The manual is the head of types.ts.
 import { Color, Group, Mesh, Plane, SRGBColorSpace, Scene, Vector3, type Material, type Object3D } from 'three/webgpu';
 import { CameraRig, ORBIT_PRESETS, resolveCollider, type RigCollider, type Vantage } from './camera';
+import { makePatches, type Patches } from './cdlod';
 import { IslandGovernor } from './governor';
 import { makeGround, type Ground } from './ground';
 import { loadHeightfield, type Heightfield } from './heightfield';
 import { makeLight } from './light';
 import { VOID_CENTRE, VOID_CORNER, acquireRenderer, beforeToneMapping, contextsMade, makeFrame, setTone, type Antialias } from './renderer';
-import { ORDER, PLINTH_FLOOR_SRGB, buildSlab, clayMaterial, groundGeometry } from './slab';
+import { ORDER, PLINTH_FLOOR_SRGB, SHADOW_LAYER, buildSlab, clayMaterial, groundGeometry } from './slab';
 import { bearingToWorld, sunPosition } from './sun';
+<<<<<<< HEAD
 import type { BenchResult, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandSky, IslandView, MountOptions, PickEvent } from './types';
 import { float, uniform, vec4 } from 'three/tsl';
+=======
+import type { BenchResult, DetailWindow, GroundSpec, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandView, MountOptions, PickEvent } from './types';
+import { float, sin, smoothstep, uniform, vec4 } from 'three/tsl';
+>>>>>>> core-r2-lod
 import { mountWater, type Water, type WaterChecks } from './water';
 import { makeSky, type Horizon, type SkyMapMeta, type WorldSky } from './sky';
 
@@ -181,6 +187,9 @@ async function build(
   const cssSize = (): [number, number] => [Math.max(1, window.innerWidth), Math.max(1, window.innerHeight)];
   let [cssW, cssH] = cssSize();
   const near = cam.near ?? Math.max(0.25, width * 2.5e-4);
+  // lab: ?closest=<metres> lets the camera come that close anywhere (for checking the ground at close range)
+  const closest = Number(q.get('closest'));
+  const labClosest = Number.isFinite(closest) && closest > 0 ? closest : null;
   const rig = new CameraRig(
     {
       fov: cam.fov ?? 32,
@@ -190,7 +199,7 @@ async function build(
       zoom: cam.zoom ?? 1,
       minElevation: cam.minElevation ?? 12,
       maxElevation: cam.maxElevation ?? 90,
-      minDistance: cam.minDistance ?? null,
+      minDistance: labClosest ?? cam.minDistance ?? null,
       maxDistance: cam.maxDistance ?? null,
       driftPeriod: preset?.driftPeriod ?? cam.driftPeriod ?? 150,
       target: cam.target ?? [0, (baseY + maxY) / 2, 0],
@@ -198,7 +207,7 @@ async function build(
       area: { hw: width / 2, hd: depth / 2 },
       near,
       clearance: cam.clearance ?? null,
-      limits: cam.limits,
+      limits: labClosest !== null ? (x, z) => ({ ...(cam.limits?.(x, z) ?? {}), minDistance: labClosest }) : cam.limits,
       close: cam.close,
       horizon: cam.horizon,
       lens: cam.lens,
@@ -423,12 +432,54 @@ async function build(
   // ---- the ground, the cut faces, the plinth
   // the sky first: the environment must be in place before the first material is compiled
   light.update(governor.spec.shadow);
+<<<<<<< HEAD
   if (sky && !night) sky.environment(scene, renderer);
   else light.environment(scene, renderer);
   if (sky) scene.fogNode = sky.fog;
+=======
+  light.environment(scene, renderer);
+  // The ground: the island's own (`ground`), or the engine's heightfield drawn as CDLOD patches (cdlod.ts) where the
+  // island asks for finer ground (detail windows, relief, or ?ground=patches), or the one mesh (slab.ts,
+  // groundGeometry; ?ground=mesh forces it).
+  // Lab switches: ?lod=<edge px>,<error px>,<quads a patch> (cdlod.ts, TUNE), ?ground=clay (the patches in step 1's
+  // clay, normals from the vertex stage), ?relief=test (sand
+  // ripples where the spec has no relief), ?detail=<url without extension> (a detail window: <url>.json holds
+  // name, rect, near and the heights' meta; <url>.bin the heights).
+  const groundAsked = q.get('ground');
+  let spec: GroundSpec | null = def.surface && groundAsked !== 'clay' ? (typeof def.surface === 'function' ? await def.surface(ctx) : def.surface) : null;
+  if (spec && !spec.relief && q.get('relief') === 'test') spec = { ...spec, relief: testRelief, reliefScale: 0.12 };
+  let patches: Patches | null = null;
+  // The patches are taken where they earn their keep: an island with detail windows or relief (or ?ground=patches,
+  // or a lab ?detail / ?relief=test). Elsewhere the one mesh stays: at the orbit the patches draw no fewer
+  // triangles and were not faster on a busy GPU (October 8), so nothing changes for an island that has not asked.
+  const wantPatches =
+    groundAsked === 'patches' || (def.detail?.length ?? 0) > 0 || !!spec?.relief || q.has('detail') || (groundAsked !== 'mesh' && q.get('relief') === 'test');
+  if (!def.ground && heightfield && groundAsked !== 'mesh' && wantPatches) {
+    const detail: DetailWindow[] = [...(def.detail ?? [])];
+    const labDetail = q.get('detail');
+    if (labDetail) {
+      const j = (await (await fetch(`${labDetail}.json`)).json()) as Omit<DetailWindow, 'bin'>;
+      detail.push({ name: j.name, rect: j.rect, near: j.near, meta: j.meta, bin: `${labDetail}.bin` });
+    }
+    patches = makePatches({
+      hf: heightfield,
+      detail,
+      datum,
+      reliefScale: spec?.relief ? (spec.reliefScale ?? 0.1) : null,
+      tune: q.get('lod')?.split(',').map(Number),
+      drawnShadow: q.get('shadow') === 'drawn',
+      casterGeometry: groundGeometry(heightfield, false),
+      changed: () => {
+        dirty = true;
+      },
+    });
+    const mine = patches;
+    disposeHooks.push(() => mine.dispose());
+  }
+>>>>>>> core-r2-lod
   let surface: Ground | null = null;
-  if (def.surface) {
-    surface = await makeGround(ctx, typeof def.surface === 'function' ? await def.surface(ctx) : def.surface);
+  if (spec) {
+    surface = await makeGround(ctx, spec, patches);
     ctx.surface = surface;
     disposeHooks.push(() => surface?.dispose());
   }
@@ -438,12 +489,27 @@ async function build(
   } else {
     if (!heightfield) throw new Error(`island ${def.id}: no heights and no ground()`);
     const own = def.groundMaterial ? await def.groundMaterial(ctx) : null;
-    const mesh = new Mesh(groundGeometry(heightfield, own !== null || !surface), own ?? surface?.material ?? clayMaterial());
-    mesh.name = 'island ground';
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.renderOrder = ORDER.ground;
-    ground = mesh;
+    const material = own ?? surface?.material ?? clayMaterial();
+    if (patches && (material as Material & { positionNode?: unknown }).positionNode) {
+      console.warn(`island ${def.id}: the ground's material has its own positionNode; the ground is drawn as one mesh`);
+      patches = null;
+    }
+    if (patches) {
+      // the engine's material reads its normal per pixel from a texture; any other takes the vertex stage's
+      const engines = surface !== null && material === surface.material;
+      patches.wear(material, { normals: !engines, relief: engines ? surface!.relief : null });
+      patches.mesh.renderOrder = ORDER.ground;
+      patches.caster.layers.set(SHADOW_LAYER);
+      world.add(patches.caster);
+      ground = patches.mesh;
+    } else {
+      const mesh = new Mesh(groundGeometry(heightfield, own !== null || !surface), material);
+      mesh.name = 'island ground';
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.renderOrder = ORDER.ground;
+      ground = mesh;
+    }
   }
   world.add(ground);
   const step = Math.max(width, depth) / 1024;
@@ -459,9 +525,16 @@ async function build(
     },
     plinth,
     def.slab?.cutMaterial ? await def.slab.cutMaterial(ctx) : (surface?.faces ?? null),
+    // lab: ?skirt=full, the cut faces as one column a border sample (before the lean skirt), for comparison
+    q.get('skirt') !== 'full',
   );
   world.add(parts.skirt, ...parts.body);
   if (parts.plinth) world.add(parts.plinth);
+  // the cut faces' top edge on the ground's edge as drawn (cdlod.ts); an island's face material with its own
+  // positionNode keeps the file's edge
+  if (patches && !patches.follow(parts.skirt.material as Material)) {
+    console.warn(`island ${def.id}: the cut faces' material has its own positionNode; their top edge follows the file's heights`);
+  }
 
   // ---- the sea (water/): the solver's textures and its plain surface
   let water: Water | null = null;
@@ -563,6 +636,10 @@ async function build(
 
   const draw = (dt: number): void => {
     updateView();
+    if (patches) {
+      patches.tick(view);
+      patches.update(camera, canvas.height);
+    }
     // The sea steps by the island time that has passed since the last drawn frame (none while paused, since t
     // stands still), and not at all on a still tier.
     if (water && !governor.spec.still) water.advance(t - seaTime);
@@ -924,6 +1001,7 @@ async function build(
     },
     contexts: contextsMade(),
     frames,
+    ground: patches ? { kind: 'patches', ...patches.info() } : { kind: def.ground ? 'own' : 'mesh' },
   });
 
   const handle: IslandHandle = {
@@ -1029,3 +1107,11 @@ async function build(
   };
   return handle;
 }
+
+/** Lab (?relief=test): sand ripples 12 cm apart and a centimetre high on low ground, for checking relief. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const testRelief = (g: any): any => {
+  const p = g.position;
+  const phase = p.x.mul(0.8).add(p.z.mul(0.6)).mul((2 * Math.PI) / 0.12).add(g.noise(2.5).r.mul(6));
+  return sin(phase).mul(0.006).mul(float(1).sub(smoothstep(2, 4, g.height))).mul(float(1).sub(smoothstep(0.1, 0.25, g.steep)));
+};

@@ -16,7 +16,9 @@ Written here, nothing ported:
 - `governor.ts` is a port of this repository's own room governor (`site/src/components/room/governor.ts`), not of third-party code.
 - `sun.ts` implements the low-precision solar position formulae published in the Astronomical Almanac (mean longitude and anomaly, ecliptic longitude, obliquity, sidereal time). Formulae, no code.
 - `light.ts`: the shadow filter (a nine-tap tent of hardware comparisons with receiver-plane depth bias, the method described by Isidoro, "Shadow Mapping: GPU-based Tips and Techniques", GDC 2006). Method, no code.
-- `camera.ts`, `slab.ts`, `heightfield.ts`, `engine.ts`, `renderer.ts` (apart from the row above): written for this site.
+- `cdlod.ts`: the ground as level-of-detail patches. The grid, the vertex morph between levels and the heights read in the vertex stage follow Filip Strugar, "Continuous Distance-Dependent Level of Detail for Rendering Heightmaps", Journal of Graphics, GPU, and Game Tools 14(4), 2009; the choice of level by screen-space geometric error and the skirts that close the joins follow Thatcher Ulrich, "Rendering Massive Terrains using Chunked Level of Detail Control", SIGGRAPH 2002 course notes. Methods, no code.
+- `ground.ts`, relief: the normal bent by a height's screen-space surface gradient follows Morten Mikkelsen, "Bump Mapping Unparametrized Surfaces on the GPU", 2010. Method, no code.
+- `camera.ts`, `slab.ts`, `heightfield.ts`, `engine.ts`, `renderer.ts` (apart from the row above): written for this site. (`slab.ts`'s lean cut faces are Abisko's `leanFaces`, moved into the engine.)
 
 ## Australia (`site/src/islands/australia/`)
 

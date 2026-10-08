@@ -28,9 +28,24 @@
 //                 heights: { bin, meta }
 //
 // THE SLAB
-//   The engine's ground is one mesh at the file's resolution. From its border, skirt quads drop straight down
-//   to a flat base (`slab.baseDepth` below the datum, by default 8% of the slab's width), so each cut face
-//   shows the ground's profile; a thin dark plinth, a little wider than the slab, lies under it.
+//   The engine's ground is drawn as level-of-detail patches (cdlod.ts; round two): one instanced grid of 16 x 16
+//   quads over a quadtree of the slab, re-chosen on each drawn frame the camera has moved. A patch is split while
+//   its quads are more than 12 device pixels across (above the file's spacing, or wherever relief or a loaded
+//   detail window has more to draw) or the file's samples lie more than a pixel off its grid, so a cliff keeps
+//   the file's spacing at the orbit, flat ground takes large quads, and a close view gets fine ones near the
+//   camera only. Heights are read in the vertex stage from a float texture; at the file's spacing and finer the
+//   ground is the old mesh's surface (each cell two triangles split along the diagonal whose ends are nearer in
+//   height). Children unfold from their parent's grid as the camera comes in (no pop); skirts close the
+//   sub-pixel joins between patches of other levels. The old mesh (positions only) casts the sun's shadow, and
+//   the patches take it on that surface. `?ground=mesh` draws the one mesh of round one instead, for comparing.
+//   heightAt (and so picks, the camera's clearance and the pan) stays bilinear between the file's samples, with
+//   loaded detail windows laid over it; the two surfaces differ by a quarter of a cell's twist at most.
+//   From its border the cut faces drop straight down to a flat base (`slab.baseDepth` below the datum, by default
+//   8% of the slab's width), so each cut face shows the ground's profile; a thin dark plinth, a little wider than
+//   the slab, lies under it. The faces are lean (Abisko's leanFaces, now every island's): one vertex per border
+//   sample along the top, a second row a little under it every 16 columns (fewer where the edge is steep) and one
+//   quad under that, so a costly face material is shaded about once a pixel. On the patches their top edge
+//   follows the ground's edge as drawn (a vertex stage on the faces' material), so the two never part.
 //   An island with its own ground (tiles, LOD, a displaced sheet) gives `ground(ctx)` and returns its object;
 //   the engine then builds only the skirts and the plinth, following `borderHeight(x, z)` (world y on the
 //   border; called after ground() has resolved, so it may read what ground() loaded). Without a heights file
@@ -60,9 +75,16 @@
 //   seen from above, from the near left corner; world y), `along` (metres along this face from its left end as
 //   seen from outside), `top` (world y of the ground above) and `depth` (metres below that ground). In TSL:
 //   `attribute('top', 'float')`, `attribute('depth', 'float')`, `attribute('along', 'float')`, `uv()`.
-//   An island whose material is its own but whose ground is the engine's heightfield mesh gives
-//   `groundMaterial(ctx)` (the mesh then carries `normal` and `uv`, 0..1 across x and along z); the lighter
-//   alternative to `ground(ctx)`. An island with its own ground mesh can wear the engine's material:
+//   An island whose material is its own but whose ground is the engine's heightfield gives `groundMaterial(ctx)`
+//   (the lighter alternative to `ground(ctx)`). On the patches it can read `positionWorld` (metres; the slab's
+//   0..1 is positionWorld.xz / [W, D] + 0.5), the ground's normal (`normalLocal`, `normalWorld`: central
+//   differences of the heights at the patch's quad size, never finer than the file's spacing), and nothing
+//   per vertex else: `uv()` is the patch's own 0..1, not the slab's. The engine sets its `positionNode` (and its
+//   `receivedShadowPositionNode` unless it has one); a material with its own positionNode is drawn on the old mesh.
+//   Relief (`surface.relief(g)`, metres): finer than any raster (sand ripples, rock bedding, drifted snow). Its
+//   slope bends the shading normal (whole while `reliefScale` spans 8 px, gone by 4) and, near the camera, its
+//   metres are laid into the patches along the normal (where a quad is a small share of `reliefScale`; none at
+//   the slab's border). Not in heightAt, not in the shadow's caster. Lab: ?relief=test lays 12 cm ripples. An island with its own ground mesh can wear the engine's material:
 //   `makeGround(ctx, spec)`. Which wins: `ground`, then `groundMaterial`, then `surface`, then clay.
 //   Tiers 2 and up drop the coarse scale, the sparkle and anisotropic filtering.
 //
@@ -388,7 +410,10 @@
 //   edgeSea() measures the swell the edge is given, surf(x0, x1) the foam's cover out from the waterline.
 //   ?manning=n (lab) sets the bed's friction (default 0.025), for weighing what damps the swell over a shelf.
 //   ?walls=off (the sea without its cut walls), ?walls=bands (the bands option on any sea, for the check: 0.8 m
-//   of ice over dark water under a flat top), ?mesh=full (the layered ground's mesh with two triangles at every
+//   of ice over dark water under a flat top), ?ground=mesh (the one mesh of round one in place of the patches), ?ground=clay
+//   (the patches in step 1's clay), ?lod=<edge px>,<error px>,<quads a patch> (cdlod.ts, TUNE), ?closest=<metres>
+//   (the camera may come that close anywhere), ?skirt=full (the cut faces before the lean skirt), ?shadow=drawn
+//   (the patches take the shadow where they are drawn), ?mesh=full (with ?ground=mesh, two triangles at every
 //   sample, for measuring against the one it draws: longer steps over flat ground, slab.ts, groundIndex).
 
 // ROUND TWO (the contract, landed 8 October 2026 with stubs; docs/photography-run/islands/core-log.md, the plan)
@@ -413,8 +438,12 @@
 //                         engine clamps to 10..90. (A lens that changes with distance moves the zoom's point a
 //                         little off the pointer.)
 //   camera.maxElevation   WORKS. Default 90 (straight down).
-//   detail                ACCEPTED. Finer heights rasters over rectangles, for the CDLOD ground.
-//   surface.relief(g)     ACCEPTED. Metres of relief finer than any raster, along the normal, near the camera.
+//   detail                WORKS (on the patches). Finer heights rasters over rectangles (engine format, the slab's
+//                         datum, laid over `rect`), fetched when the orbit's centre is inside one and the camera
+//                         within `near`, freed past 1.25 near or a quarter of near outside it. Read in place of
+//                         the file's (bilinear, blended in over 3 m inside the border, the finest winning; up to
+//                         four at once) by the patches, the ground's normal and heightAt. Lab: ?detail=<url>.
+//   surface.relief(g)     WORKS (on the patches). See THE GROUND'S MATERIAL; `surface.reliefScale` (default 0.1 m).
 //   sky, night, air       WORK. The sky dome, its colours by bearing, the light from it, the haze (the manual,
 //                         LIGHT, THE SKY DOME). Lab: ?sky=<name> on an island without one, ?horizon=true|lowered.
 //   exposureCheck         WORKS. A sunlit patch of the cover photograph (pixels of its 2200-wide rendition):
@@ -590,9 +619,15 @@ export interface GroundSpec {
   direct?: (g: GroundInputs) => TslNode;
   /** How dark the cut faces' rock is at the slab's base, as a multiplier. Default 0.5. */
   depthShade?: number;
-  /** ROUND TWO (accepted): metres of relief finer than any raster, added along the normal near the camera and faded
-   *  by the pixel's footprint (sand ripples, rock bedding, drifted snow). */
+  /** ROUND TWO (works): metres of relief finer than any raster (sand ripples, rock bedding, drifted snow), from the
+   *  ground at the point (`g.position`, `g.noise`, ...). On the patches it is laid into the geometry along the normal
+   *  near the camera, and its slope bends the shading normal; both fade by the pixel's footprint against
+   *  `reliefScale`, so far ground is untouched and nothing crawls (the manual, THE GROUND'S MATERIAL). Keep it
+   *  continuous and cheap: it runs once a vertex and once a pixel. */
   relief?: (g: GroundInputs) => TslNode;
+  /** The shortest wavelength in `relief`, metres. Default 0.1. The geometry takes the relief where a quad is a
+   *  small share of it; the normal while it spans eight pixels or more (gone by four). */
+  reliefScale?: number;
 }
 
 /** The engine's ground material, built from a GroundSpec (ground.ts). */
@@ -1083,6 +1118,9 @@ export interface IslandInfo {
   /** How many renderers (GPU contexts) this page has made. 1 is the mark. */
   contexts: number;
   frames: number;
+  /** How the ground is drawn: the CDLOD patches (with how many this frame, the levels, the finest quad in metres and
+   *  the detail windows loaded), the one mesh (?ground=mesh), or the island's own. */
+  ground?: { kind: 'patches' | 'mesh' | 'own'; patches?: number; levels?: number; quad0?: number; windows?: string[] };
 }
 
 export interface BenchResult {

@@ -207,6 +207,11 @@ export interface SlabShape {
   nz: number;
 }
 
+/** Columns of the cut faces under one quad below the lean skirt's second row (the most; fewer where the edge is steep). */
+const SKIRT_BLOCK = 16;
+/** Metres the second row lies under the lowest of the edge it serves (more where the edge's slope asks). */
+const SKIRT_UNDER = 0.25;
+
 /**
  * The four cut faces as one geometry: from each border sample straight down to the base. Normals point out of
  * the face. Attributes beside position and normal, for the cut faces' material (the engine's or an island's):
@@ -214,8 +219,20 @@ export interface SlabShape {
  *   along   metres along this face from its left end as seen from outside (it starts again on each face)
  *   top     world y of the ground above (the same on a column's two vertices)
  *   depth   metres below that ground: 0 on the top vertex, top - base on the bottom one
+ * and, for the engine (cdlod.ts makes the top edge follow the ground as drawn):
+ *   rim       which border a top vertex lies on (0 near, +z; 1 right, +x; 2 far, -z; 3 left, -x), -1 elsewhere
+ *   rimFloor  on a top vertex, the world y it may not go under (the second row it is joined to, and a little)
+ *
+ * Lean (the default; Abisko's leanFaces, moved here for every island): one column of two vertices per border
+ * sample used to drop the whole face's height, a sliver about two pixels wide, so a costly face material was
+ * shaded two to four times a pixel (Abisko measured +2.35 ms at 1,024 columns). Now a second row of vertices
+ * lies a little under the top every SKIRT_BLOCK columns: under it one quad per block; over it the edge's
+ * vertices are fanned from the row's two. The outline and every vertex along the ground's edge are unchanged.
+ * A row vertex lies under every edge it is fanned to (the line through each piece of the edge, carried to the
+ * row's place, so no fan triangle turns over), and where that would sink it more than half the face's height
+ * (a cliff cut across) the blocks there are halved until it does not. `lean` false gives the old columns.
  */
-export function skirtGeometry(s: SlabShape): BufferGeometry {
+export function skirtGeometry(s: SlabShape, lean = true): BufferGeometry {
   const { width: W, depth: D, baseY, nx, nz } = s;
   // the border walked anticlockwise seen from above: near edge left to right, right edge near to far, far edge
   // right to left, left edge far to near; seen from outside, every face then runs left to right
@@ -225,24 +242,120 @@ export function skirtGeometry(s: SlabShape): BufferGeometry {
     { n: [0, 0, -1], count: nx, at: (t) => [(0.5 - t) * W, -D / 2] },
     { n: [-1, 0, 0], count: nz, at: (t) => [-W / 2, (t - 0.5) * D] },
   ];
-  const verts = faces.reduce((a, f) => a + f.count * 2, 0);
+  const columns = faces.reduce((a, f) => a + f.count, 0);
+  // the rows: [column (index into the whole border), y]
+  const rows: [number, number][] = [];
+  const idx: number[] = [];
+  const floors = new Float32Array(columns).fill(-Infinity);
+  const tops = new Float32Array(columns);
+  const alongs = new Float32Array(columns);
+  {
+    let c = 0;
+    for (const f of faces) {
+      const length = f.n[0] !== 0 ? D : W;
+      for (let k = 0; k < f.count; k++, c++) {
+        const t = k / (f.count - 1);
+        const [x, z] = f.at(t);
+        tops[c] = s.borderHeight(x, z);
+        alongs[c] = t * length;
+      }
+    }
+  }
+  const rowAt = (column: number, y: number): number => {
+    rows.push([column, y]);
+    return columns * 2 + rows.length - 1;
+  };
+  let first = 0;
+  for (const f of faces) {
+    const a = first;
+    const b = first + f.count - 1;
+    first += f.count;
+    const top = (c: number): number => c * 2;
+    const foot = (c: number): number => c * 2 + 1;
+    if (!lean) {
+      for (let c = a; c < b; c++) idx.push(foot(c), foot(c + 1), top(c + 1), foot(c), top(c + 1), top(c));
+      continue;
+    }
+    // the bounds of the blocks, halved where a row would sink too near the base
+    const room = (c: number): number => tops[c] - baseY;
+    /** The highest a row at column j may lie to be under the edge from column lo to hi (fanned from it). */
+    const ceiling = (j: number, lo: number, hi: number): number => {
+      let y = Infinity;
+      for (let c = lo; c < hi; c++) {
+        const s0 = alongs[c] - alongs[j];
+        const s1 = alongs[c + 1] - alongs[j];
+        // the piece of edge from c to c + 1, its line at the row's place
+        const atRow = tops[c] - (s0 * (tops[c + 1] - tops[c])) / (s1 - s0);
+        y = Math.min(y, tops[c], tops[c + 1], atRow);
+      }
+      return y - SKIRT_UNDER;
+    };
+    let bounds: number[] = [];
+    for (let j = a; j < b; j += SKIRT_BLOCK) bounds.push(j);
+    bounds.push(b);
+    let ys: number[] = [];
+    for (let pass = 0; pass < 6; pass++) {
+      ys = bounds.map((j, q) => {
+        const lo = q > 0 ? bounds[q - 1] + ((j - bounds[q - 1]) >> 1) : j;
+        const hi = q < bounds.length - 1 ? j + ((bounds[q + 1] - j) >> 1) : j;
+        return ceiling(j, lo, Math.max(hi, lo));
+      });
+      // a row too near the base: halve the blocks either side of it
+      const next: number[] = [];
+      let split = false;
+      for (let q = 0; q < bounds.length; q++) {
+        next.push(bounds[q]);
+        if (q === bounds.length - 1) break;
+        const wide = bounds[q + 1] - bounds[q];
+        // (a row may sink at most half the face's height at its own column: lower, the fans are slivers again)
+        const low = ys[q] - baseY < 0.5 * room(bounds[q]) || ys[q + 1] - baseY < 0.5 * room(bounds[q + 1]);
+        if (low && wide > 1) {
+          next.push(bounds[q] + (wide >> 1));
+          split = true;
+        }
+      }
+      bounds = next;
+      if (!split) break;
+    }
+    const mid = bounds.map((j, q) => rowAt(j, Math.max(ys[q], baseY + Math.min(SKIRT_UNDER, room(j) * 0.25))));
+    const rowY = (q: number): number => rows[mid[q] - columns * 2][1];
+    for (let q = 0; q < bounds.length - 1; q++) {
+      const j = bounds[q];
+      const e = bounds[q + 1];
+      const mj = mid[q];
+      const me = mid[q + 1];
+      const h = j + ((e - j) >> 1);
+      // under the row: one quad
+      idx.push(foot(j), foot(e), me, foot(j), me, mj);
+      // over it: the edge's vertices fanned from the row's two, and the triangle between the fans
+      idx.push(mj, me, top(h));
+      for (let k = j; k < h; k++) idx.push(mj, top(k + 1), top(k));
+      for (let k = h; k < e; k++) idx.push(me, top(k + 1), top(k));
+      for (let k = j; k <= h; k++) floors[k] = Math.max(floors[k], rowY(q));
+      for (let k = h; k <= e; k++) floors[k] = Math.max(floors[k], rowY(q + 1));
+    }
+  }
+
+  const verts = columns * 2 + rows.length;
   const pos = new Float32Array(verts * 3);
   const nor = new Float32Array(verts * 3);
   const uv = new Float32Array(verts * 2);
-  const tops = new Float32Array(verts);
-  const alongs = new Float32Array(verts);
-  const depths = new Float32Array(verts);
-  const idx = new Uint32Array(faces.reduce((a, f) => a + (f.count - 1) * 6, 0));
+  const topA = new Float32Array(verts);
+  const alongA = new Float32Array(verts);
+  const depthA = new Float32Array(verts);
+  const edgeA = new Float32Array(verts).fill(-1);
+  const floorA = new Float32Array(verts).fill(baseY);
+  const runs = new Float32Array(columns);
   let v = 0;
-  let o = 0;
   let run = 0;
-  for (const f of faces) {
-    const first = v;
+  let c = 0;
+  faces.forEach((f, fi) => {
     const length = f.n[0] !== 0 ? D : W;
-    for (let k = 0; k < f.count; k++) {
+    for (let k = 0; k < f.count; k++, c++) {
       const t = k / (f.count - 1);
       const [x, z] = f.at(t);
-      const top = s.borderHeight(x, z);
+      const top = tops[c];
+      runs[c] = run + t * length;
       for (const yy of [top, baseY]) {
         pos[v * 3] = x;
         pos[v * 3 + 1] = yy;
@@ -250,32 +363,44 @@ export function skirtGeometry(s: SlabShape): BufferGeometry {
         nor[v * 3] = f.n[0];
         nor[v * 3 + 1] = 0;
         nor[v * 3 + 2] = f.n[2];
-        uv[v * 2] = run + t * length;
+        uv[v * 2] = runs[c];
         uv[v * 2 + 1] = yy;
-        tops[v] = top;
-        alongs[v] = t * length;
-        depths[v] = top - yy;
+        topA[v] = top;
+        alongA[v] = t * length;
+        depthA[v] = top - yy;
+        if (yy === top && v % 2 === 0) {
+          edgeA[v] = fi;
+          floorA[v] = Number.isFinite(floors[c]) ? floors[c] + 0.02 : baseY;
+        }
         v++;
       }
     }
     run += length;
-    for (let k = 0; k < f.count - 1; k++) {
-      const tl = first + k * 2;
-      const bl = tl + 1;
-      const tr = tl + 2;
-      const br = tl + 3;
-      idx[o++] = bl; idx[o++] = br; idx[o++] = tr;
-      idx[o++] = bl; idx[o++] = tr; idx[o++] = tl;
+  });
+  for (const [col, y] of rows) {
+    const t = pos[col * 6 + 1] - pos[col * 6 + 4] > 0 ? (pos[col * 6 + 1] - y) / (pos[col * 6 + 1] - pos[col * 6 + 4]) : 0;
+    for (let i = 0; i < 3; i++) {
+      pos[v * 3 + i] = pos[col * 6 + i] + (pos[col * 6 + 3 + i] - pos[col * 6 + i]) * t;
+      nor[v * 3 + i] = nor[col * 6 + i];
     }
+    pos[v * 3 + 1] = y;
+    uv[v * 2] = runs[col];
+    uv[v * 2 + 1] = y;
+    topA[v] = tops[col];
+    alongA[v] = alongs[col];
+    depthA[v] = tops[col] - y;
+    v++;
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(pos, 3));
   g.setAttribute('normal', new BufferAttribute(nor, 3));
   g.setAttribute('uv', new BufferAttribute(uv, 2));
-  g.setAttribute('top', new BufferAttribute(tops, 1));
-  g.setAttribute('along', new BufferAttribute(alongs, 1));
-  g.setAttribute('depth', new BufferAttribute(depths, 1));
-  g.setIndex(new BufferAttribute(idx, 1));
+  g.setAttribute('top', new BufferAttribute(topA, 1));
+  g.setAttribute('along', new BufferAttribute(alongA, 1));
+  g.setAttribute('depth', new BufferAttribute(depthA, 1));
+  g.setAttribute('rim', new BufferAttribute(edgeA, 1));
+  g.setAttribute('rimFloor', new BufferAttribute(floorA, 1));
+  g.setIndex(new BufferAttribute(new Uint32Array(idx), 1));
   g.computeBoundingBox();
   g.computeBoundingSphere();
   return g;
@@ -367,12 +492,12 @@ export interface SlabParts {
  * The cut faces, the cap under the slab and the plinth, as meshes that cast and take the sun's shadow. `faces`
  * is the cut faces' material (the ground's, or an island's own); without it, step 1's earth.
  */
-export function buildSlab(s: SlabShape, plinth: { margin: number; thickness: number } | null, faces: Material | null = null): SlabParts {
+export function buildSlab(s: SlabShape, plinth: { margin: number; thickness: number } | null, faces: Material | null = null, lean = true): SlabParts {
   const least = new Vector3();
   const slate = plinthMaterial(least);
   // The cut faces take the sun's shadow but do not cast it: a face turned from the sun shares its top edge with
   // the ground, and a caster that close reads as a dark rim along the slab's two far borders.
-  const skirt = new Mesh(skirtGeometry(s), faces ?? earthMaterial());
+  const skirt = new Mesh(skirtGeometry(s, lean), faces ?? earthMaterial());
   skirt.name = 'island skirt';
   skirt.castShadow = false;
   skirt.receiveShadow = true;
