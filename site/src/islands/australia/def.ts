@@ -203,7 +203,16 @@ const def: IslandDef = {
   id: 'australia',
   heights: NEAR ? { bin: binNear, meta: metaNear } : { bin: binLookout, meta: metaLookout },
   sun: { utc: '2026-03-17T03:21:33Z' },
-  // The neutral curve: his sand is bright and still peach, which ACES bleaches to beige (renderer.ts).
+  // The world (call 33): the sky his photographs see, by bearing (pipeline/island_sky.py: sea from 127 to 312, his
+  // cover's far-sea blue and its cumulus drifting on the record's wind; heath through haze landward); the air of that
+  // afternoon's coast: 25 km to the meteorological range (aerosol optical depth 0.03 at 14:00, very clean, but his
+  // frames 002 and 004 carry a salt haze off the surf that pales the far headlands); the exposure matched on sunlit
+  // sand in the cover (2200-wide rendition, 243,205,174 as shown).
+  sky: { map: '/_islands/_sky/australia.png' },
+  air: { visibility: 25000 },
+  exposureCheck: { photo: 'australia-20260317-003', patch: [900, 1100, 400, 200] },
+  // The neutral curve: his sand is bright and still peach, which ACES bleaches to beige (renderer.ts). Under the sky
+  // dome the exposure check asks for 1.69 times more light on his sand at any exposure set here (asked of the core).
   light: { tone: 'neutral', exposure: 1.5, sky: { ground: 0xad947b, intensity: 1 } },
   // The measured bed's deepest is 8.5 m on the lookout cut and 8.2 m on the near one. Truth stays (the bed is the
   // survey's), but a face cut 9 m deep was a hairline at 850 m (director, 16:20): the base lies 30 m down, so the
