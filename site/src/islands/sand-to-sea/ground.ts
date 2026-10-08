@@ -139,6 +139,8 @@ export function createGroundMaterial(o: GroundOptions) {
   // lit from shaded: it breaks into a dotted lattice along every brink. So direct light is faded out over the last
   // few degrees of incidence on the ground's own (unrippled) normal; it was next to nothing there anyway.
   const incidence = dot(macroNormal, sand.uniforms.sun);
-  m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(smoothstep(0.035, 0.2, incidence)));
+  // (over one to six degrees only: a back turned a little further from a low sun must keep the raking light that
+  // shows its ripples)
+  m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(smoothstep(0.02, 0.11, incidence)));
   return Object.assign(m, { sandUniforms: sand.uniforms });
 }
