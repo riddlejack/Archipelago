@@ -42,9 +42,22 @@
 //     page has gone on past it).
 //   - `data-still-run` on the title's box says the build is running or has run: the page's styles bring the
 //     title and the counter up on it. The title goes as the finished photograph arrives (this module's clock).
+//
+// Once the build is done (`auto`), two things follow, a moment after the finished photograph is whole:
+//   - The stack's canvas is never drawn again (the photograph covers it for the rest of the visit), so its
+//     context is let go: three frames and six means at 3600 x 968 (9 x 13.9 MB of textures), the canvas's own
+//     buffers (3600 x 968, two of them) and the 74 files held to rebuild them.
+//   - The finished photograph's own water answers the pointer (as Jack asked, October 7, 2026, the site's only photograph to do so): _high-places-reflect.ts, loaded then and not before, with one canvas of its
+//     own over the water ([data-still-reflect]) that is shown only while the water moves. Until the build is done
+//     the pointer does nothing; where the scene is the still photograph (reduced motion, below 960 px) it never
+//     does. This module tells it where the picture lies (layout) and when the scene is the still.
+// The lab's switch for that, ?reflect=1 (without `auto`): the scene is the finished photograph at once, no frames
+// and no title, its water answering the pointer. ?reflect=0 keeps the water off (with `auto` too).
 // Debug: ?still=ripple | glass | t:<seconds of stillness>;
 // &at=<seconds> pins the ripples' own clock; &fps=<frames a second> and &ease=<0 to 1> try another pace;
 // &cap=<megapixels> caps the canvas; &stilllog prints frame times; with `auto`, &pace= as above.
+
+import type { ReflectHandle } from './_high-places-reflect';
 
 // Printed by `pipeline/high_places_still.py --print-ts`; paste over the block in _high-places-still.ts.
 export const STILL = {
@@ -188,6 +201,8 @@ export interface StillHandle {
   ready(): boolean;
   /** `auto` only: the build has reached the finished photograph (it does not leave it again). */
   done(): boolean;
+  /** The finished photograph's water (_high-places-reflect.ts), once it is mounted: its state, for the checks. */
+  water(): Record<string, unknown> | null;
 }
 
 export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle {
@@ -197,6 +212,7 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
   const base = el.querySelector<HTMLImageElement>('[data-still-base]')!;
   const final = el.querySelector<HTMLImageElement>('[data-still-final]')!;
   const canvas = el.querySelector<HTMLCanvasElement>('[data-still-water]')!;
+  const waterEl = el.querySelector<HTMLCanvasElement>('[data-still-reflect]');
   const title = over.querySelector<HTMLElement>('[data-still-title]')!;
   const count = over.querySelector<HTMLElement>('[data-still-count]')!;
   // (the markup carries a first crop on the scene itself: the box that takes the properties now says where it is held)
@@ -216,6 +232,9 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
   const pinClock = q.has('at') ? Math.max(0, Number(q.get('at')) || 0) : null;
   const capMP = Math.min(MAX_MP, Number(q.get('cap')) || MAX_MP);
   const log = q.has('stilllog');
+  const reflectQ = q.get('reflect');
+  /** the lab's switch: the scene is the finished photograph at once, its water answering the pointer */
+  const photoOnly = !auto && reflectQ === '1';
   const fps = Math.min(12, Math.max(0.5, Number(q.get('fps')) || FPS));
   const ease = q.has('ease') ? clamp01(Number(q.get('ease')) || 0) : EASE;
   // `auto`: the pace's table, its length, and the build's own time at a time on its clock
@@ -270,8 +289,61 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
     final.style.opacity = '0';
     if (!base.src.includes('/final.')) base.src = url('final');
     title.style.opacity = '1';
+    count.style.opacity = '';
     count.textContent = countText(N);
     shownFinal = shownTitle = shownCount = -1;
+    // (the still photograph does not answer the pointer)
+    reflect?.enable(false);
+  };
+
+  // --- the finished photograph's own water (_high-places-reflect.ts), and the stack let go ------------------------
+  let reflect: ReflectHandle | null = null;
+  let reflectAsked = false;
+  let freed = photoOnly; // the stack's canvas has been let go (the lab's switch never makes it)
+  let dead = false;
+  /** the stage's box, the picture's corner in it and its size, as last laid out */
+  let geo: [number, number, number, number, number] | null = null;
+  const startReflect = () => {
+    if (reflectAsked || dead || !waterEl || reflectQ === '0') return;
+    reflectAsked = true;
+    void import('./_high-places-reflect').then(({ mountReflect }) => {
+      if (dead) return;
+      reflect = mountReflect({ stage: el, canvas: waterEl, photo: final });
+      if (!reflect) return;
+      if (geo) reflect.place(...geo);
+      reflect.enable(mode === 'live');
+    });
+  };
+  /** Once the build has arrived for good the stack's canvas is never drawn again (the finished photograph covers
+   *  it from then on): its context is let go, and with it its nine textures, its own buffers and the files held
+   *  to rebuild them. */
+  const freeStack = () => {
+    if (freed) return;
+    freed = true;
+    lost = true;
+    uploads.length = 0;
+    canvas.style.visibility = 'hidden';
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    gl = null;
+    texA = texB = texN = null;
+    texL.fill(null);
+    canvas.width = 1;
+    canvas.height = 1;
+    blobs.fill(null);
+    ladderBlobs.fill(null);
+  };
+  /** The build is done, the finished photograph is in and the scene is live: a moment later (the photograph has
+   *  been presented whole by then) the stack is let go and the photograph's water is mounted. */
+  let arriving = false;
+  const arrived = () => {
+    if (arriving || dead || !done || !finalReady || mode !== 'live' || (freed && reflectAsked)) return;
+    arriving = true;
+    window.setTimeout(() => {
+      arriving = false;
+      if (dead || mode !== 'live') return;
+      freeStack();
+      startReflect();
+    }, 400);
   };
 
   // --- the canvas ----------------------------------------------------------------------------------
@@ -350,7 +422,9 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
     vars.style.setProperty('--still-shore', `${Math.round(y0 + COUNT_ROW * s)}px`);
     // the title's measure follows the picture's size, so in a smaller window it stays on the pale haze
     vars.style.setProperty('--still-title-max', `${Math.round(Math.min(560, Math.max(330, 0.3 * STILL.w * s)))}px`);
-    if (mode !== 'live') return;
+    geo = [boxW, boxH, x0, y0, s];
+    reflect?.place(...geo);
+    if (mode !== 'live' || freed) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const top = Math.max(0, Math.floor((y0 + STILL.bandTop * s) * dpr) / dpr);
     const hCss = boxH - top;
@@ -385,7 +459,6 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
   let finalPainted = false;
   let readyAt = Infinity; // when the means and the finished photograph were all in hand
   let loading = false;
-  let dead = false;
 
   const decode = async (b: Blob): Promise<ImageBitmap> => {
     try {
@@ -402,7 +475,7 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
   const uploads: Array<() => void> = []; // texture uploads waiting for a frame: one per frame, so none runs long
 
   const load = async () => {
-    if (loading) return;
+    if (loading || photoOnly) return;
     loading = true;
     // the first paint is one image, and it goes first: nothing else is asked for until it is in
     base.fetchPriority = 'high';
@@ -417,13 +490,17 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
     }
     type Job = () => Promise<void>;
     const frameJob = (i: number): Job => async () => {
-      blobs[i] = await get(`water/${pad(i + 1)}`);
+      const blob = await get(`water/${pad(i + 1)}`);
+      if (freed) return;
+      blobs[i] = blob;
       while (avail < N && blobs[avail]) avail++;
       if (started) prepareNext();
       else maybeStart();
     };
     const meanJob = (j: number): Job => async () => {
-      ladderBlobs[j] = await get(`mean/${STILL.ladder[j]}`);
+      const blob = await get(`mean/${STILL.ladder[j]}`);
+      if (freed) return;
+      ladderBlobs[j] = blob;
       if (started && j !== texL.length - 1) void uploadLadder(j);
       else maybeStart();
     };
@@ -439,19 +516,21 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
       finalPainted = true;
       checkReady();
       maybeStart();
+      arrived(); // (a build the page completed before the photograph was in)
     };
     const jobs: Job[] = [finalJob, meanJob(texL.length - 1), frameJob(0), frameJob(1), frameJob(2), frameJob(3)];
     for (let j = 0; j < texL.length - 1; j++) jobs.push(meanJob(j));
     for (let i = 4; i < N; i++) jobs.push(frameJob(i));
     let next = 0;
     const worker = async () => {
-      while (next < jobs.length && !dead) {
+      // (once the stack has been let go no more of its frames are asked for)
+      while (next < jobs.length && !dead && !freed) {
         const job = jobs[next++];
         try {
           await job();
         } catch (e) {
           // a frame that cannot be fetched or decoded: the scene falls back to the still
-          if (!dead && mode === 'live') {
+          if (!dead && !freed && mode === 'live') {
             console.warn('hold still:', e);
             fail();
           }
@@ -464,7 +543,7 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
   // the water starts once the finished photograph's layer has had its first painting, the mean of all
   // frames is in (the crossfade is measured from it) and the first three frames are
   const maybeStart = () => {
-    if (!started && !starting && finalPainted && avail >= 3 && ladderBlobs[texL.length - 1]) void start();
+    if (!freed && !started && !starting && finalPainted && avail >= 3 && ladderBlobs[texL.length - 1]) void start();
   };
   const fail = () => {
     stop();
@@ -478,8 +557,9 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
   };
   const uploadLadder = async (j: number) => {
     const b = ladderBlobs[j];
-    if (!b) return;
+    if (!b || freed) return;
     const bmp = await decode(b);
+    if (freed) return bmp.close();
     uploads.push(() => {
       upload(texL[j], bmp);
       ladderOk[j] = true;
@@ -506,6 +586,7 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
     nextBusy = true;
     const want = iN;
     void decode(b).then((bmp) => {
+      if (freed) return bmp.close();
       uploads.push(() => {
         nextBusy = false;
         if (want !== iN) {
@@ -520,6 +601,7 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
     });
   };
   const start = async () => {
+    if (freed) return;
     starting = true;
     try {
       if (!gl && !initGL()) return fail();
@@ -533,7 +615,7 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
         clock = pinClock;
       }
       const [m, a, b] = await Promise.all([decode(ladderBlobs[texL.length - 1]!), decode(blobs[iA]!), decode(blobs[iB]!)]);
-      if (dead) return;
+      if (dead || freed) return;
       upload(texL[texL.length - 1], m);
       ladderOk[texL.length - 1] = true;
       upload(texA, a);
@@ -603,6 +685,7 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
     run(true);
     // (the page's styles take the counter off the finished photograph a moment after it is whole)
     over.toggleAttribute('data-still-done', true);
+    arrived();
   };
 
   /** The ripples come back over whatever is on screen. */
@@ -776,10 +859,10 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
 
     // again next frame unless nothing can change: the glass is whole, or the picture is pinned and still
     const settled = (building && b >= FINAL_TO) || (pin !== null && (pin >= LADDER_S / (STOPS.length - 1) || pinClock !== null));
-    if (!settled || uploads.length || !started) wake();
+    if (!settled || uploads.length || (!started && !freed)) wake();
     else last = 0;
   };
-  const canRun = () => mode === 'live' && visible && !document.hidden && !dead;
+  const canRun = () => mode === 'live' && visible && !document.hidden && !dead && !photoOnly;
   function wake() {
     if (!raf && canRun()) raf = requestAnimationFrame(frame);
   }
@@ -852,8 +935,34 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
 
   // --- going live ------------------------------------------------------------------------------------------
   let near = false;
+  /** The lab's switch (?reflect=1): the finished photograph at once, nothing over it, its water live. */
+  const goPhoto = () => {
+    mark('live');
+    done = true;
+    hold = true;
+    canvas.style.visibility = 'hidden';
+    title.style.opacity = '0';
+    count.style.opacity = '0';
+    final.style.opacity = finalReady ? '1' : '0';
+    reflect?.enable(true);
+    if (final.src) return;
+    base.src = url('final');
+    final.src = url('final');
+    void final
+      .decode()
+      .catch(() => {})
+      .then(() => {
+        if (dead) return;
+        finalReady = true;
+        if (mode === 'live') final.style.opacity = '1';
+        startReflect();
+      });
+  };
   const goLive = () => {
     mode = 'live';
+    if (photoOnly) return goPhoto();
+    reflect?.enable(true);
+    arrived();
     mark('loading');
     count.textContent = countText(1);
     shownCount = 1;
@@ -867,10 +976,10 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
       if (near) goStill();
       else mode = 'idle';
     } else if (!wantStill && mode !== 'live') {
-      if (mode === 'still') {
+      if (mode === 'still' && !photoOnly) {
         // a window widened past 960 px: the first frame under the canvas again
         base.src = url('scene-01');
-        canvas.style.visibility = revealed ? 'visible' : 'hidden';
+        canvas.style.visibility = revealed && !freed ? 'visible' : 'hidden';
       }
       goLive();
       reset();
@@ -934,11 +1043,12 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
   on(window, 'touchmove', moved, { passive: true });
   on(window, 'pointermove', pointer, { passive: true });
   on(canvas, 'webglcontextlost', (e: Event) => {
-    e.preventDefault();
+    if (!freed) e.preventDefault();
     lost = true;
     canvas.style.visibility = 'hidden';
   });
   on(canvas, 'webglcontextrestored', () => {
+    if (freed) return;
     // textures are gone: build them again from the blobs still in memory
     gl = null;
     if (!initGL()) return fail();
@@ -983,6 +1093,7 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
       dead = true;
       stop();
       for (const fn of cleanup) fn();
+      reflect?.destroy();
       const ext = gl?.getExtension('WEBGL_lose_context');
       ext?.loseContext();
     },
@@ -1003,12 +1114,13 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
     length: () => paceS,
     ready: () => mode === 'live' && (done || (started && performance.now() / 1000 >= readyAt)),
     done: () => done,
+    water: () => reflect?.state() ?? null,
     state() {
       return {
         hold, settling, auto, done, asked, begun: beganAt > 0, played: Math.round(played * 1000) / 1000, pace: Math.round(paceS * 1000) / 1000,
         mode, started, avail, ladderUp: ladderUp(), finalReady, visible, held, building, releasing,
         b: Math.round(b * 1000) / 1000, clock: Math.round(clock * 1000) / 1000, frameA: iA + 1, frameB: iB + 1,
-        final: shownFinal, title: shownTitle, count: shownCount,
+        final: shownFinal, title: shownTitle, count: shownCount, freed, reflect: reflect !== null,
         canvas: `${canvas.width}x${canvas.height}`, mp: Math.round((canvas.width * canvas.height) / 1e4) / 100,
         frames: times.length, worst: Math.round(worst * 10) / 10, running: raf !== 0,
         times: log ? times.map((t) => Math.round(t * 10) / 10).join(',') : '',

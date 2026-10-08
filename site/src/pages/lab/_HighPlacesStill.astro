@@ -13,6 +13,10 @@
 // every frame, the mean and the finished photograph. Below 960 px, where the scene is the still photograph,
 // it sits over the title as its kicker. Neither gets a backing.
 //
+// Over the finished photograph lies one more canvas (.still__reflect): the photograph's own water when the pointer
+// has stirred it, once the build is done (_high-places-reflect.ts places it on the picture's water and shows it only
+// while the water moves; at rest, and wherever the scene is the still photograph, it is not shown).
+//
 // The words are drafts for Jack (first person, from his approved story text); pass others as props.
 //
 // For a room (photography/high-places/_HoldStill.astro), all off by default:
@@ -57,6 +61,7 @@ const finalSrc = `${STILL.base}/final.avif?v=${STILL.v}`;
             <img class="still__img" data-still-base alt="Hallstatt across the lake, 28 April 2025, a few minutes after seven in the morning" decoding="async" />
             <canvas class="still__water" data-still-water aria-hidden="true" />
             <img class="still__img still__final" data-still-final alt="" decoding="async" />
+            <canvas class="still__reflect" data-still-reflect aria-hidden="true" />
             <noscript><img class="still__img" src={finalSrc} alt="Hallstatt across the lake, 28 April 2025" loading="lazy" /></noscript>
           </div>
         </section>
@@ -76,6 +81,7 @@ const finalSrc = `${STILL.base}/final.avif?v=${STILL.v}`;
       <img class="still__img" data-still-base alt="Hallstatt across the lake, 28 April 2025, a few minutes after seven in the morning" decoding="async" />
       <canvas class="still__water" data-still-water aria-hidden="true" />
       <img class="still__img still__final" data-still-final alt="" decoding="async" />
+      <canvas class="still__reflect" data-still-reflect aria-hidden="true" />
       <noscript><img class="still__img" src={finalSrc} alt="Hallstatt across the lake, 28 April 2025" loading="lazy" /></noscript>
       <div class="still__over">
         <div class="still__title" data-still-title data-announce>
@@ -141,6 +147,17 @@ const finalSrc = `${STILL.base}/final.avif?v=${STILL.v}`;
     opacity: 0;
     will-change: opacity;
     pointer-events: none;
+  }
+  /* the finished photograph's water while it moves; its place is set by its module, and it is shown only then
+     (inherit, not visible: a stage the page has put away stays away) */
+  .still__reflect {
+    position: absolute;
+    display: block;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .still__reflect[data-on] {
+    visibility: inherit;
   }
   .still__over {
     position: absolute;
