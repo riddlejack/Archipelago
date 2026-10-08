@@ -205,8 +205,9 @@ function findLine(terrain: Terrain, snow: (x: number, z: number) => number): Lin
 export function figureLight(env: Env, lamp: Lamp, albedo: N, shade: N = float(1)): N {
   const sky = env.uSkyLight as N;
   const up = normalWorld.y.mul(0.5).add(0.5);
-  // the whole sky is lit, and the snow throws some of it back up
-  const around = sky.mul(up.mul(0.7).add(0.3)).mul(0.18).mul(shade);
+  // the whole sky is lit, and the snow throws a good share of it back up (snow under a night sky sends back most
+  // of what it gets, so the undersides of dark cloth keep their shape rather than crush to black)
+  const around = sky.mul(up.mul(0.45).add(0.55)).mul(0.2).mul(shade);
   // fur and cloth catch the sky at their edges whatever their own colour: it is what parts a black dog from black ice
   const edge = pow(float(1).sub(clamp(dot(normalView, positionViewDirection), 0, 1)), 2.4).toVar();
   const rim = sky.mul(edge).mul(up.mul(0.6).add(0.4)).mul(0.5);

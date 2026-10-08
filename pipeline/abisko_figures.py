@@ -59,9 +59,9 @@ FIGURES = {
         ankle=lambda s: (-1.2, 0.15, s * 0.26), knee_pole=(1.0, 0.1, 0.25), toe=(1.0, -0.05, 0.0),
         hand=lambda s: (-0.905, 1.075, s * 0.2), elbow_pole=lambda s: (-0.6, -0.35, s * 1.0),
         coat_hem=0.2, ruff=True,
-        colour=dict(parka=(0.36, 0.05, 0.035), collar=(0.3, 0.04, 0.03), trousers=(0.03, 0.034, 0.045), boot=(0.11, 0.1, 0.09),
+        colour=dict(parka=(0.36, 0.05, 0.035), collar=(0.3, 0.04, 0.03), trousers=(0.055, 0.06, 0.075), boot=(0.11, 0.1, 0.09),
                     mitt=(0.42, 0.29, 0.14), cuff=(0.2, 0.13, 0.06), hood=(0.32, 0.045, 0.032), ruff=(0.3, 0.25, 0.18),
-                    face=(0.62, 0.43, 0.34), gaiter=(0.05, 0.055, 0.07)),
+                    face=(0.62, 0.43, 0.34), gaiter=(0.08, 0.085, 0.1)),
     ),
     "jack": dict(
         macro=dict(gender=1.0, age=0.45, muscle=0.5, weight=0.45, height=0.62, proportions=0.5),
@@ -69,8 +69,8 @@ FIGURES = {
         ankle=lambda s: (0.74, 0.6, s * 0.13), knee_pole=(0.6, 1.0, 0.15), toe=(0.55, 0.8, 0.0),
         hand=lambda s: (0.255, 1.385, 0.12) if s > 0 else (0.335, 1.355, 0.01), elbow_pole=lambda s: (0.1, -1.0, s * 0.9),
         coat_hem=0.06, ruff=False,
-        colour=dict(parka=(0.04, 0.115, 0.5), collar=(0.016, 0.03, 0.12), trousers=(0.016, 0.017, 0.022), boot=(0.05, 0.05, 0.055),
-                    mitt=(0.03, 0.03, 0.036), cuff=(0.016, 0.017, 0.022), hood=(0.035, 0.1, 0.45), ruff=(0.035, 0.1, 0.45),
+        colour=dict(parka=(0.04, 0.115, 0.5), collar=(0.025, 0.045, 0.15), trousers=(0.045, 0.048, 0.058), boot=(0.06, 0.06, 0.065),
+                    mitt=(0.05, 0.05, 0.056), cuff=(0.045, 0.048, 0.058), hood=(0.035, 0.1, 0.45), ruff=(0.035, 0.1, 0.45),
                     face=(0.62, 0.43, 0.34), gaiter=(0.62, 0.43, 0.34)),
     ),
 }
