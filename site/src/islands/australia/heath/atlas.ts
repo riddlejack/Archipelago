@@ -123,12 +123,14 @@ function twig(g: CanvasRenderingContext2D, x: number, y: number, a: number, len:
     }
   }
   if (s.shape === 4) return;
-  // leaves along it, alternating, smaller toward the tip
+  // leaves along it, alternating, smaller toward the tip; a back layer first, darker (leaves seen through the
+  // spray, in its own shade), then the front, lighter toward the tip of the twig
   const L = s.len * TILE * scale;
   const W = s.wid * TILE * scale;
   const sp = s.spacing * TILE * scale;
+  for (const layer of [0, 1]) {
   let side = r() < 0.5 ? 1 : -1;
-  for (let d = sp * 0.6; d < len; d += sp * (0.8 + 0.4 * r())) {
+  for (let d = sp * (0.6 + 0.5 * layer); d < len; d += sp * (0.8 + 0.4 * r()) * (layer === 0 ? 1.3 : 1)) {
     const t = d / len;
     const p = pts[Math.min(steps, Math.round(t * steps))];
     const shrink = 1 - 0.45 * t * t;
@@ -136,13 +138,14 @@ function twig(g: CanvasRenderingContext2D, x: number, y: number, a: number, len:
       if (r() < 0.12) continue;
       const sd = s.whorl === 1 ? side : s.whorl === 2 ? (w === 0 ? 1 : -1) : [1, -1, 0][w];
       const ang = p[2] + sd * s.angle * (0.8 + 0.4 * r()) + (sd === 0 ? (r() - 0.5) * 0.3 : 0);
-      const f = 0.78 + 0.45 * r();
+      const f = (layer === 0 ? 0.42 + 0.25 * r() : 0.7 + 0.55 * r()) * (0.82 + 0.3 * t);
       const pale = r() < s.pale;
       const red = r() < s.red;
       const fill = pale ? grey(1.18 + 0.1 * r(), 1, 1.02, 0.98) : red ? grey(f, 1.22, 0.9, 0.82) : grey(f, 1 + (r() - 0.5) * 0.08, 1, 1 + (r() - 0.5) * 0.1);
-      leaf(g, p[0], p[1], ang, L * shrink * (0.8 + 0.35 * r()), W * shrink * (0.85 + 0.3 * r()), s.shape, fill, s.shape === 1 ? grey(f * 1.12) : null);
+      leaf(g, p[0], p[1], ang + (layer === 0 ? (r() - 0.5) * 0.8 : 0), L * shrink * (0.8 + 0.35 * r()), W * shrink * (0.85 + 0.3 * r()), s.shape, fill, s.shape === 1 ? grey(f * 1.12) : null);
     }
     side = -side;
+  }
   }
   // the twig's own tip leaf
   if (depth >= 0) leaf(g, pts[steps][0], pts[steps][1], pts[steps][2], L * 0.6, W * 0.6, s.shape, grey(1.05), null);

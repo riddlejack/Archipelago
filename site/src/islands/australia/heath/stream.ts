@@ -1,7 +1,7 @@
 // Which records the camera can see: the field's records sorted into square cells, and the cells near the camera and
 // in its view copied, a cell at a time, into a draw's instance buffer. Nothing is worked out per plant here: each
 // plant's own hand-over is the shader's (common.ts), so this only has to include every plant that may be drawn.
-import { Frustum, Matrix4, Sphere, Vector3, type PerspectiveCamera } from 'three/webgpu';
+import { Vector3, type PerspectiveCamera } from 'three/webgpu';
 import type { Lobes } from './field';
 
 export class Cells {
@@ -67,11 +67,19 @@ export interface Target {
   grow(capacity: number): void;
 }
 
-const sphere = new Sphere();
 const centre = new Vector3();
 
-/** Copy every record of the cells within `radius` of `eye` and in `frustum` into `target`. */
-export function gather(cells: Cells, eye: Vector3, frustum: Frustum, radius: number, target: Target): number {
+/** The camera's view as a cone: its axis, and the half-angle of its window's diagonal (a frustum read from the
+ *  projection matrix is wrong under the engine's reversed depth, and a cone with a margin is all this needs). */
+export interface Cone {
+  eye: Vector3;
+  axis: Vector3;
+  half: number;
+}
+
+/** Copy every record of the cells within `radius` of the eye and in its view into `target`. */
+export function gather(cells: Cells, cone: Cone, radius: number, target: Target): number {
+  const eye = cone.eye;
   const s = cells.size;
   const i0 = Math.max(0, Math.floor((eye.x - radius - cells.x0) / s));
   const i1 = Math.min(cells.nx - 1, Math.floor((eye.x + radius - cells.x0) / s));
@@ -90,13 +98,16 @@ export function gather(cells: Cells, eye: Vector3, frustum: Frustum, radius: num
       const dx = Math.max(bx0 - eye.x, 0, eye.x - (bx0 + s));
       const dz = Math.max(bz0 - eye.z, 0, eye.z - (bz0 + s));
       const dy = Math.max(cells.yMin[c] - eye.y, 0, eye.y - cells.yMax[c]);
-      const d = Math.hypot(dx, dy, dz);
-      if (d > radius) continue;
+      if (Math.hypot(dx, dy, dz) > radius) continue;
       const h = (cells.yMax[c] - cells.yMin[c]) / 2;
-      centre.set(bx0 + s / 2, cells.yMin[c] + h, bz0 + s / 2);
-      // a margin that grows with distance, so a small turn of the camera does not show a missing cell
-      sphere.set(centre, Math.hypot(s / 2, s / 2, h) + 2 + 0.08 * d);
-      if (!frustum.intersectsSphere(sphere)) continue;
+      centre.set(bx0 + s / 2, cells.yMin[c] + h, bz0 + s / 2).sub(eye);
+      const dist = centre.length();
+      const rs = Math.hypot(s / 2, s / 2, h) + 2;
+      if (dist > rs) {
+        // a margin of about eight degrees (a small turn of the camera, the orbit's lens shift) so no cell is missed
+        const angle = Math.acos(Math.min(1, Math.max(-1, centre.dot(cone.axis) / dist)));
+        if (angle > cone.half + Math.asin(Math.min(1, rs / dist)) + 0.14) continue;
+      }
       if (n + k > target.capacity) target.grow(Math.max(target.capacity * 2, n + k + 1024));
       target.data.set(cells.data.subarray(cells.start[c] * st, (cells.start[c] + k) * st), n * st);
       n += k;
@@ -106,10 +117,9 @@ export function gather(cells: Cells, eye: Vector3, frustum: Frustum, radius: num
   return n;
 }
 
-/** The camera's frustum, and whether it has moved enough since the last gather to gather again. */
+/** The camera's view cone, and whether it has moved enough since the last gather to gather again. */
 export class Watch {
-  readonly frustum = new Frustum();
-  private readonly m = new Matrix4();
+  readonly cone: Cone = { eye: new Vector3(), axis: new Vector3(0, 0, -1), half: 1 };
   private readonly lastPos = new Vector3(Infinity, 0, 0);
   private readonly lastDir = new Vector3();
   private readonly dir = new Vector3();
@@ -117,7 +127,7 @@ export class Watch {
   private lastAspect = 0;
   force = true;
 
-  /** True when the camera has moved or turned enough to gather again; the frustum is then up to date. */
+  /** True when the camera has moved or turned enough to gather again; the cone is then up to date. */
   check(camera: PerspectiveCamera): boolean {
     camera.updateMatrixWorld();
     camera.getWorldDirection(this.dir);
@@ -129,8 +139,10 @@ export class Watch {
     this.lastDir.copy(this.dir);
     this.lastFov = camera.fov;
     this.lastAspect = camera.aspect;
-    this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    this.frustum.setFromProjectionMatrix(this.m, camera.coordinateSystem, camera.reversedDepth);
+    const t = Math.tan((camera.fov * Math.PI) / 360);
+    this.cone.eye.copy(camera.position);
+    this.cone.axis.copy(this.dir);
+    this.cone.half = Math.atan(t * Math.hypot(1, camera.aspect));
     return true;
   }
 }

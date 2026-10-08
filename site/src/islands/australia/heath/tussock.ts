@@ -74,7 +74,7 @@ export interface TuftLayer {
   grow(capacity: number): void;
 }
 
-function material(U: HeathUniforms, lite: boolean, name: string): MeshStandardNodeMaterial {
+function material(U: HeathUniforms, lite: boolean, name: string, lit?: (p: N) => N): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.8, side: DoubleSide });
   m.name = name;
   const iA: N = attribute('iA', 'vec4');
@@ -121,9 +121,9 @@ function material(U: HeathUniforms, lite: boolean, name: string): MeshStandardNo
   const nV: N = normalize(bn.mul(0.55).add(vec3(0, 1, 0).mul(0.45)).add(dirH.mul(0.25))).toVarying('vTuftN');
   const dead: N = step(h1, deadShare.mul(mix(0.6, 1.5, B.y.div(0.95))));
   const live: N = unpackColour(iB.w);
-  const straw: N = vec3(0.43, 0.34, 0.15).mul(mix(0.8, 1.15, h2));
+  const straw: N = vec3(0.36, 0.29, 0.13).mul(mix(0.8, 1.15, h2));
   // live blades dry toward their tips
-  const tip: N = smoothstep(0.55, 1, t).mul(0.55);
+  const tip: N = smoothstep(0.6, 1, t).mul(0.3);
   const colour: N = mix(mix(live, straw, tip.mul(0.6)), straw, dead).toVarying('vTuftColour');
   const aoV: N = mix(0.3, 1, smoothstep(0, 0.7, t)).toVarying('vTuftAO');
   const fadeA: N = toLite.toVarying('vTuftNear');
@@ -136,11 +136,12 @@ function material(U: HeathUniforms, lite: boolean, name: string): MeshStandardNo
   m.normalNode = (cameraViewMatrix as N).transformDirection(normalize(mix(nn, vec3(0, 1, 0), 0.3)));
   m.colorNode = colour;
   m.aoNode = aoV;
+  if (lit) (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = () => lit(positionWorld);
   void clamp;
   return m;
 }
 
-export function tuftLayer(U: HeathUniforms, capacity: number, lite: boolean, name: string, shadowed = false): TuftLayer {
+export function tuftLayer(U: HeathUniforms, capacity: number, lite: boolean, name: string, shadowed = false, lit?: (p: N) => N): TuftLayer {
   const base = bladeGeometry();
   const make = (cap: number) => {
     const geo = new InstancedBufferGeometry();
@@ -156,10 +157,10 @@ export function tuftLayer(U: HeathUniforms, capacity: number, lite: boolean, nam
     return { geo, buffer, data };
   };
   let { geo, buffer, data } = make(capacity);
-  const mesh = new Mesh(geo, material(U, lite, name));
+  const mesh = new Mesh(geo, material(U, lite, name, lit));
   mesh.name = name;
   mesh.frustumCulled = false;
-  mesh.receiveShadow = shadowed;
+  mesh.receiveShadow = shadowed || !!lit;
   mesh.castShadow = false;
   mesh.visible = false;
   const L: TuftLayer = {
@@ -179,7 +180,8 @@ export function tuftLayer(U: HeathUniforms, capacity: number, lite: boolean, nam
       if (cap <= L.capacity) return;
       const old = geo;
       ({ geo, buffer, data } = make(cap));
-      data.set(L.data.subarray(0, L.count * TUFT));
+      // (all of it: a gather may grow the buffer part-way through writing it)
+      data.set(L.data);
       L.data = data;
       L.capacity = cap;
       mesh.geometry = geo;

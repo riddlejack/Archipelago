@@ -145,10 +145,12 @@ export async function build(ctx: IslandContext): Promise<void> {
   const tuftCells = new Cells(plants.tufts, TUFT, 12, bounds);
   const atlas = drawAtlas();
   ctx.onDispose(() => atlas.dispose());
-  const heathSimple = simpleLobes(U, atlas, 8192, mode !== 'near', 'australia heath lobes');
-  const heathSprigs = sprigLobes(U, atlas, 2048, 'australia heath sprigs');
-  const tuftLite = tuftLayer(U, 8192, true, 'australia heath tussocks (few blades)');
-  const tuftFull = tuftLayer(U, 2048, false, 'australia heath tussocks');
+  // the clifftop's plants take the sun's shade from the canopy's own bake (canopy.ts), not from the shadow map
+  const lit = canopy.sunLit;
+  const heathSimple = simpleLobes(U, atlas, 8192, mode !== 'near', 'australia heath lobes', false, lit);
+  const heathSprigs = sprigLobes(U, atlas, 2048, 'australia heath sprigs', false, lit);
+  const tuftLite = tuftLayer(U, 8192, true, 'australia heath tussocks (few blades)', false, lit);
+  const tuftFull = tuftLayer(U, 2048, false, 'australia heath tussocks', false, lit);
   // the cliff's: drapes, the slump and its curtain, and anyone's clumps: simple at every distance, sprigs near
   // (these take the island's shadow: the slump stands in the cliff's shade at his minute)
   const cliffSimple = simpleLobes(U, atlas, 1024, false, 'australia heath cliff lobes', true);
@@ -215,12 +217,12 @@ export async function build(ctx: IslandContext): Promise<void> {
     const far = mode === 'near' ? big : U.far.value + 1;
     const farT = mode === 'near' ? big : U.far.value * 0.55 + 1;
     gathered = {
-      simple: mode === 'canopy' ? (heathSimple.set(0), 0) : gather(heathCells, eye, watch.frustum, far, heathSimple),
-      sprigs: mode === 'canopy' ? (heathSprigs.set(0), 0) : gather(heathCells, eye, watch.frustum, near, heathSprigs),
-      lite: mode === 'canopy' ? (tuftLite.set(0), 0) : gather(tuftCells, eye, watch.frustum, farT, tuftLite),
-      full: mode === 'canopy' ? (tuftFull.set(0), 0) : gather(tuftCells, eye, watch.frustum, near, tuftFull),
-      cliffSprigs: gather(cliffCells, eye, watch.frustum, near, cliffSprigs),
-      cliffFull: gather(cliffTuftCells, eye, watch.frustum, near, cliffTuftFull),
+      simple: mode === 'canopy' ? (heathSimple.set(0), 0) : gather(heathCells, watch.cone, far, heathSimple),
+      sprigs: mode === 'canopy' ? (heathSprigs.set(0), 0) : gather(heathCells, watch.cone, near, heathSprigs),
+      lite: mode === 'canopy' ? (tuftLite.set(0), 0) : gather(tuftCells, watch.cone, farT, tuftLite),
+      full: mode === 'canopy' ? (tuftFull.set(0), 0) : gather(tuftCells, watch.cone, near, tuftFull),
+      cliffSprigs: gather(cliffCells, watch.cone, near, cliffSprigs),
+      cliffFull: gather(cliffTuftCells, watch.cone, near, cliffTuftFull),
     };
   });
   if (mode === 'near') {

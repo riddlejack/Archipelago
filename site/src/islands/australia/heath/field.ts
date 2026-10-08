@@ -42,13 +42,13 @@ export const TUFT = 8;
  *  Rhagodia-Leucopogon greens 116,125,55 and 137,161,92; the cushion bush's silver 164,171,138; dark Alyxia 104,102,83
  *  lit over 37,40,37). These are albedos: what the light of his minute and the neutral curve turn into those. */
 export const PALETTE: Record<number, { base: [number, number, number]; alt: [number, number, number] }> = {
-  [KIND.TUSSOCK]: { base: [112, 126, 106], alt: [150, 140, 98] }, // blue-grey green, straw
+  [KIND.TUSSOCK]: { base: [100, 120, 104], alt: [138, 132, 96] }, // blue-grey green, straw
   [KIND.CUSHION]: { base: [126, 132, 118], alt: [116, 124, 108] }, // silver grey
-  [KIND.OLEARIA]: { base: [110, 120, 98], alt: [124, 132, 108] }, // grey-green
-  [KIND.RHAGODIA]: { base: [92, 112, 66], alt: [106, 122, 72] }, // shiny green over grey
-  [KIND.ALYXIA]: { base: [62, 76, 52], alt: [72, 86, 56] }, // dark green
-  [KIND.LEUCOPOGON]: { base: [100, 114, 68], alt: [122, 132, 76] }, // mid green, yellow-green tips
-  [KIND.MAT]: { base: [88, 112, 62], alt: [104, 108, 64] }, // pigface green, a little reddened
+  [KIND.OLEARIA]: { base: [120, 121, 100], alt: [132, 132, 108] }, // grey-green
+  [KIND.RHAGODIA]: { base: [104, 112, 70], alt: [116, 120, 74] }, // shiny green over grey
+  [KIND.ALYXIA]: { base: [72, 78, 56], alt: [82, 88, 60] }, // dark green
+  [KIND.LEUCOPOGON]: { base: [112, 116, 72], alt: [134, 134, 80] }, // mid green, yellow-green tips
+  [KIND.MAT]: { base: [96, 112, 64], alt: [112, 108, 66] }, // pigface green, a little reddened
   [KIND.SLUMP]: { base: [50, 72, 42], alt: [60, 82, 46] }, // dark green thicket
   [KIND.DEAD]: { base: [118, 110, 98], alt: [104, 98, 88] }, // grey dead twigs
 };
@@ -457,7 +457,7 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
     const p1 = Math.abs(fbm(x, z, 31, SEED + 5) - 0.5);
     const p2 = Math.abs(fbm(x + 300, z - 170, 47, SEED + 6) - 0.5);
     const path = ramp(0.006, 0.017, p1) * ramp(0.005, 0.014, p2);
-    const bare = ramp(0.6, 0.71, fbm(x, z, 8.5, SEED + 7));
+    const bare = ramp(0.67, 0.77, fbm(x, z, 8.5, SEED + 7));
     const v = atEdge * path * (1 - 0.9 * bare);
     const e = 1 - ramp(0, 22, d);
     const steep = ramp(18, 42, s);
@@ -465,7 +465,7 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
   };
 
   // ---- shrubs: jittered grid; they may overlap a third, so they close into thickets with gaps between
-  const shrubStep = 1.35;
+  const shrubStep = 1.25;
   for (let z = g.bounds[1]; z <= g.bounds[3]; z += shrubStep) {
     for (let x = g.bounds[0]; x <= g.bounds[2]; x += shrubStep) {
       const px = x + (rand() - 0.5) * shrubStep;
@@ -475,15 +475,16 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       if (!st || st.v <= 0.01 || clear(px, pz) < 1) continue;
       const comm = fbm(px, pz, 42, SEED + 11) * 0.7 + fbm(px, pz, 13, SEED + 12) * 0.3;
       const clump = fbm(px, pz, 6.5, SEED + 13);
-      const cover = 0.92 * st.v * (0.3 + 0.95 * ramp(0.24, 0.62, comm)) * (1 - 0.55 * st.steep) * (0.45 + 1.0 * clump);
+      // his heath (010, 018, the cover's clifftops) is closed: shrubs touching, soil only on tracks and slips
+      const cover = 1.7 * st.v * (0.62 + 0.5 * ramp(0.2, 0.6, comm)) * (1 - 0.45 * st.steep) * (0.7 + 0.6 * clump);
       const inland = 1 - st.e;
-      let R = (0.62 + 1.05 * rand() * rand() + 0.55 * inland * rand()) * (1 - 0.18 * st.e);
+      let R = (0.75 + 1.1 * rand() * rand() + 0.55 * inland * rand()) * (1 - 0.12 * st.e);
       const p = Math.min(0.97, (cover * shrubStep * shrubStep) / (Math.PI * R * R * 0.8));
       if (u > p) continue;
       if (!inSlab(px, pz, 0.2)) continue;
-      if (taken(occ, px, pz, R) > 0.45) {
+      if (taken(occ, px, pz, R) > 0.5) {
         R *= 0.72;
-        if (taken(occ, px, pz, R) > 0.45) continue;
+        if (taken(occ, px, pz, R) > 0.5) continue;
       }
       const kind = shrubKind(px, pz, st.e, rand());
       const tall = kind === KIND.OLEARIA ? 1.25 : kind === KIND.ALYXIA ? 0.8 : kind === KIND.RHAGODIA ? 0.85 : 1;
@@ -559,8 +560,8 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       const comm = fbm(px, pz, 42, SEED + 11) * 0.7 + fbm(px, pz, 13, SEED + 12) * 0.3;
       // grass to the brink where the slip has not taken the edge, and in the shrubs' gaps
       const v = Math.max(st.v, 0.55 * ramp(st.margin * 0.6, st.margin * 0.6 + 0.8, st.d) * ramp(0.006, 0.017, Math.abs(fbm(px, pz, 31, SEED + 5) - 0.5)));
-      const cover = v * (0.3 + 0.45 * (1 - ramp(0.3, 0.7, comm)) + 0.25 * st.steep + 0.12 * st.e) * (0.55 + fbm(px, pz, 5, SEED + 23));
-      const h = (0.45 + 0.5 * rand() * (1 - 0.35 * st.e)) * (cl < 1 ? 0.75 : 1);
+      const cover = v * (0.6 + 0.45 * (1 - ramp(0.3, 0.7, comm)) + 0.3 * st.steep + 0.2 * st.e) * (0.7 + fbm(px, pz, 5, SEED + 23));
+      const h = (0.4 + 0.4 * rand() * (1 - 0.35 * st.e)) * (cl < 1 ? 0.75 : 1);
       const R = 0.2 + 0.12 * rand();
       if (u > (cover * tStep * tStep) / (Math.PI * R * R)) continue;
       if (!inSlab(px, pz, 0.2) || taken(occ, px, pz, R) > 0.0) continue;
@@ -583,7 +584,7 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
 /** One shrub as a few half-buried lobes: low on the windward side, high on the leeward, the whole elongated
  *  downwind, so it is a wind-shorn wedge with a lumpy top and a broken outline. */
 export function addShrub(out: Records, px: number, pz: number, R: number, H: number, kind: number, windYaw: number, heightAt: (x: number, z: number) => number, rand: () => number): void {
-  const n = Math.max(2, Math.min(7, Math.round(1.6 + R * 3.2 + rand())));
+  const n = Math.max(2, Math.min(6, Math.round(1.3 + R * 2.4 + rand())));
   const cw = Math.cos(windYaw);
   const sw = Math.sin(windYaw);
   const tint = rand();
@@ -597,7 +598,7 @@ export function addShrub(out: Records, px: number, pz: number, R: number, H: num
     const z = pz + along * sw + across * cw;
     const s = Math.max(-1, Math.min(1, along / (R * 0.75)));
     const hT = H * (0.6 + 0.4 * (s + 1) * 0.5) * (0.86 + 0.28 * rand());
-    const rh = R * (0.4 + 0.26 * rand()) * (k === 0 ? 1.15 : 1);
+    const rh = R * (0.46 + 0.26 * rand()) * (k === 0 ? 1.15 : 1);
     const rv = Math.max(hT * 0.58, (hT + 0.12) / 2);
     const y = heightAt(x, z) + hT - rv;
     const yaw = (((windYaw + (rand() - 0.5) * 0.9) % 6.283) + 6.283) % 6.283;

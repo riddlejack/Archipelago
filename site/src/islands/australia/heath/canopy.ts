@@ -20,7 +20,6 @@ import {
   MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
   NoColorSpace,
-  RGFormat,
   RGBAFormat,
   SRGBColorSpace,
   UnsignedByteType,
@@ -43,6 +42,8 @@ export interface Canopy {
   nz: number;
   /** canopy height above the ground per texel (negative where bare) */
   H: Float32Array;
+  /** 1 where the sun reaches a world point (a TSL vec3 node), 0 in the canopy's own shade */
+  sunLit: (p: N) => N;
   triangles: number;
   megabytes: number;
 }
@@ -135,10 +136,40 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
     const s = d[o + 5] * 0.78;
     splat(d[o] + windTo[0] * lean, d[o + 2] + windTo[1] * lean, 1, 0, s, s, (q) => y + h * 0.8 * Math.pow(1 - q, 0.7), d[o + 7], TUFT_FAR, 0.35);
   }
+  // Where the canopy itself shades from the sun at his minute: for each texel, the height above the ground under which
+  // a point is in the shadow of the canopy and the ground up-sun of it (a march toward the sun over the raster, 3.5 m).
+  // One read of it shades the sheet, the lobes, the sprigs and the tussocks: a heightfield's own shadow, exact where
+  // the island's shadow map, a fifth of a metre to a texel with a bias made for the feet of walls, cannot be.
+  const sd = ctx.sunDirection;
+  const hl = Math.max(1e-4, Math.hypot(sd.x, sd.z));
+  const ux = sd.x / hl;
+  const uz = sd.z / hl;
+  const rise = (sd.y / hl) * RES;
+  const top = new Float32Array(n);
+  let gSum = 0;
+  for (let k = 0; k < n; k++) {
+    top[k] = G[k] + Math.max(0, H[k]);
+    gSum += G[k];
+  }
+  const gMid = gSum / n;
+  const S = new Float32Array(n);
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      let m = -1e9;
+      for (let st = 1; st <= 14; st++) {
+        const a2 = Math.round(i + ux * st);
+        const b2 = Math.round(j + uz * st);
+        if (a2 < 0 || b2 < 0 || a2 >= nx || b2 >= nz) break;
+        const v = top[b2 * nx + a2] - st * rise;
+        if (v > m) m = v;
+      }
+      S[j * nx + i] = Math.max(-2, m - G[j * nx + i]);
+    }
+  }
   // how open the canopy is: deep between taller neighbours it is dark
   const Hmax = runningMax2D(H, nx, nz, 3);
   const albedo = new Uint8Array(n * 4);
-  const halfH = new Uint16Array(n * 2);
+  const halfH = new Uint16Array(n * 4);
   for (let k = 0; k < n; k++) {
     const c = C[k];
     const b = Math.floor(c / 65536);
@@ -149,8 +180,10 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
     albedo[k * 4 + 2] = b;
     const ao = 1 - 0.8 * Math.min(1, Math.max(0, (Hmax[k] - H[k]) / 0.8));
     albedo[k * 4 + 3] = Math.round(Math.max(0, H[k]) > 0 ? ao * 255 : 255);
-    halfH[k * 2] = DataUtils.toHalfFloat(H[k]);
-    halfH[k * 2 + 1] = DataUtils.toHalfFloat(K[k]);
+    halfH[k * 4] = DataUtils.toHalfFloat(H[k]);
+    halfH[k * 4 + 1] = DataUtils.toHalfFloat(K[k]);
+    halfH[k * 4 + 2] = DataUtils.toHalfFloat(S[k]);
+    halfH[k * 4 + 3] = DataUtils.toHalfFloat(G[k] - gMid);
   }
   // colours bleed one texel into bare texels, so the filtered edge has the plant's colour, not black
   for (let pass = 0; pass < 2; pass++) {
@@ -169,7 +202,7 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
       }
     }
   }
-  const hTex = new DataTexture(halfH, nx, nz, RGFormat, HalfFloatType);
+  const hTex = new DataTexture(halfH, nx, nz, RGBAFormat, HalfFloatType);
   hTex.name = 'australia heath canopy height';
   hTex.colorSpace = NoColorSpace;
   hTex.magFilter = hTex.minFilter = LinearFilter;
@@ -260,6 +293,13 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
   const span = vec2(nx * RES, nz * RES);
   const uvAt = (xz: N): N => xz.sub(vec2(x0 - RES / 2, z0 - RES / 2)).div(span);
   const xz: N = positionWorld.xz;
+  // the sun's reach through the canopy at a world point (1 lit, 0 in the canopy's shade)
+  const sunLit = (p: N): N => {
+    const t: N = texture(hTex, uvAt(p.xz));
+    const above: N = p.y.sub(t.a.add(gMid));
+    return smoothstep(t.b.sub(0.22), t.b.add(0.06), above);
+  };
+
   const uv: N = uvAt(xz).toVar();
   const hk: N = texture(hTex, uv).toVar();
   const h: N = hk.r;
@@ -292,8 +332,11 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
   const crevice = mix(float(0.66), float(1.1), leafy);
   // the tops carry the season's new growth, a little yellower (the cover's lit tops), as the lobes' do
   const tops: N = smoothstep(0.55, 0.95, nW.y).mul(smoothstep(0.12, 0.5, h));
-  m.colorNode = a.rgb.mul(crevice).mul(mix(0.9, 1.1, lumpR)).mul(mix(vec3(1), vec3(1.12, 1.1, 0.92), tops));
+  // (lifted to the lobes' mean, so the hand-over at `far` is no step in brightness)
+  m.colorNode = a.rgb.mul(crevice).mul(mix(1.02, 1.24, lumpR)).mul(mix(vec3(1), vec3(1.16, 1.12, 0.92), tops));
   m.aoNode = a.a.mul(mix(0.75, 1, leafy));
+  // the sun's shade is the canopy's own, baked above, in place of the shadow map's (see the bake)
+  (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = () => vec3(smoothstep(hk.b.sub(0.22), hk.b.add(0.06), h));
   const mesh = new Mesh(geo, m);
   mesh.name = 'australia heath canopy';
   mesh.receiveShadow = true;
@@ -311,5 +354,5 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
   shadow.receiveShadow = false;
   shadow.frustumCulled = false;
 
-  return { mesh, shadow, x0, z0, nx, nz, H, triangles: idx.length / 3, megabytes: (n * 4 + n * 4) / 1e6 };
+  return { mesh, shadow, x0, z0, nx, nz, H, sunLit, triangles: idx.length / 3, megabytes: (n * 8 + n * 4) / 1e6 };
 }

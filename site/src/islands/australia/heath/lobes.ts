@@ -178,7 +178,7 @@ export interface LobeLayer {
 }
 
 /** One instance buffer drawn by several meshes (each base geometry with its material). */
-function layer(parts: [BufferGeometry, MeshStandardNodeMaterial, string][], capacity: number, shadowed: boolean): LobeLayer {
+function layer(parts: [BufferGeometry, MeshStandardNodeMaterial, string, boolean?][], capacity: number, shadowed: boolean): LobeLayer {
   const make = (cap: number) => {
     const data = new Float32Array(cap * LOBE);
     const buffer = new InstancedInterleavedBuffer(data, LOBE, 1);
@@ -195,11 +195,11 @@ function layer(parts: [BufferGeometry, MeshStandardNodeMaterial, string][], capa
     return { data, buffer, geos };
   };
   let st = make(capacity);
-  const meshes = parts.map(([, material, name], k) => {
+  const meshes = parts.map(([, material, name, own], k) => {
     const mesh = new Mesh(st.geos[k], material);
     mesh.name = name;
     mesh.frustumCulled = false;
-    mesh.receiveShadow = shadowed;
+    mesh.receiveShadow = own ?? shadowed;
     mesh.castShadow = false;
     mesh.visible = false;
     return mesh;
@@ -221,7 +221,8 @@ function layer(parts: [BufferGeometry, MeshStandardNodeMaterial, string][], capa
       if (cap <= L.capacity) return;
       const old = st;
       st = make(cap);
-      st.data.set(L.data.subarray(0, L.count * LOBE));
+      // (all of it: a gather may grow the buffer part-way through writing it)
+      st.data.set(L.data);
       L.data = st.data;
       L.capacity = cap;
       meshes.forEach((m, k) => (m.geometry = st.geos[k]));
@@ -237,7 +238,7 @@ function layer(parts: [BufferGeometry, MeshStandardNodeMaterial, string][], capa
 }
 
 /** The core: a lumpy ellipsoid shaded as one mass. */
-function coreMaterial(U: HeathUniforms, canopy: boolean, name: string): MeshStandardNodeMaterial {
+function coreMaterial(U: HeathUniforms, canopy: boolean, name: string, lit?: (p: N) => N): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.9 });
   m.name = name;
   const { iA, iB, seed, c, s, radii } = lobeFrame();
@@ -276,13 +277,14 @@ function coreMaterial(U: HeathUniforms, canopy: boolean, name: string): MeshStan
   const speck: N = mix(float(1), smoothstep(0.25, 0.75, tiny.r).mul(0.9).add(0.25), near);
   // the tops catch the light and carry the season's new growth, a little yellower (the cover's lit tops)
   const tops: N = smoothstep(0.55, 0.95, normalize(nW).y).mul(nearV);
-  m.colorNode = colour.mul(mix(0.72, 1.12, leafy)).mul(inside).mul(speck).mul(mix(vec3(1), vec3(1.12, 1.1, 0.92), tops));
+  m.colorNode = colour.mul(mix(0.72, 1.12, leafy)).mul(inside).mul(speck).mul(mix(vec3(1), vec3(1.16, 1.12, 0.92), tops));
   m.aoNode = mix(0.25, 1, smoothstep(0.1, 0.9, upV)).mul(mix(0.7, 1, leafy)).mul(inside);
+  if (lit) (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = () => lit(positionWorld);
   return m;
 }
 
 /** Cards cut from the atlas: `cluster` cards face the eye (middle distance), sprig cards stand out of the lobe. */
-function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy: boolean, name: string): MeshStandardNodeMaterial {
+function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy: boolean, name: string, lit?: (p: N) => N): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.8, side: DoubleSide });
   m.name = name;
   const { iA, iB, kind, seed, c, s, radii } = lobeFrame();
@@ -353,29 +355,34 @@ function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy
   // the atlas holds each leaf's lightness and tint as factors about grey, premultiplied by its outline
   const factor: N = t.rgb.div(max(t.a, 0.02)).mul(2);
   const tops: N = smoothstep(0.55, 0.95, normalize(nEV).y);
-  m.colorNode = colour.mul(factor).mul(mix(vec3(1), vec3(1.12, 1.1, 0.92), tops));
+  m.colorNode = colour.mul(factor).mul(mix(vec3(1), vec3(1.16, 1.12, 0.92), tops));
   // the sky reaches the top of the shell and hardly into it or under it (his 010: dark insides, bright tops)
-  m.aoNode = mix(0.16, 1, openV.mul(openV));
+  m.aoNode = mix(0.14, 0.85, openV.mul(openV));
+  // the sun's shade from the canopy's own bake (canopy.ts) in place of the shadow map, whose caster lies inside the
+  // shrub and whose bias would shade it whole
+  if (lit) (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = () => lit(positionWorld);
   return m;
 }
 
 /** Core and clusters: the middle distance (and, near, the core under the sprigs). */
-export function simpleLobes(U: HeathUniforms, atlas: Texture, capacity: number, canopy: boolean, name: string, shadowed = false): LobeLayer {
+export function simpleLobes(U: HeathUniforms, atlas: Texture, capacity: number, canopy: boolean, name: string, shadowed = false, lit?: (p: N) => N): LobeLayer {
   const ico = icosphere(1);
   const base = new BufferGeometry();
   base.setAttribute('position', new BufferAttribute(ico.pos, 3));
   base.setIndex(new BufferAttribute(ico.index, 1));
   return layer(
     [
-      [base, coreMaterial(U, canopy, name + ' core'), name + ' core'],
-      [cardGeometry(14, -0.25, 5150, 0.2), cardMaterial(U, atlas, true, canopy, name + ' clusters'), name + ' clusters'],
+      // (no clifftop lobe takes the island's shadow: the canopy's caster lies just under its surface, and the engine's
+      // bias, made to shade the foot of a wall, would count it as shade; their shade is their own form and the sky's)
+      [base, coreMaterial(U, canopy, name + ' core', lit), name + ' core'],
+      [cardGeometry(14, -0.25, 5150, 0.2), cardMaterial(U, atlas, true, canopy, name + ' clusters', lit), name + ' clusters'],
     ],
     capacity,
-    shadowed,
+    shadowed || !!lit,
   );
 }
 
 /** The sprig shell, near the camera. */
-export function sprigLobes(U: HeathUniforms, atlas: Texture, capacity: number, name: string, shadowed = false, cards = 220): LobeLayer {
-  return layer([[cardGeometry(cards, -0.45, 9091, 0.3), cardMaterial(U, atlas, false, false, name), name]], capacity, shadowed);
+export function sprigLobes(U: HeathUniforms, atlas: Texture, capacity: number, name: string, shadowed = false, lit?: (p: N) => N, cards = 220): LobeLayer {
+  return layer([[cardGeometry(cards, -0.45, 9091, 0.3), cardMaterial(U, atlas, false, false, name, lit), name]], capacity, shadowed || !!lit);
 }
