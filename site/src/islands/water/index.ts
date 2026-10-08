@@ -1,7 +1,8 @@
-// An island's sea: the solver (solver.ts, the scheme of reference.ts on the GPU), its plain surface
-// (surface.ts), the stepping, and the checks that read the textures back. Mounted by the engine when the
+// An island's sea: the solver (solver.ts, the scheme of reference.ts on the GPU), the foam field that rides it
+// (foam.ts), its surface (surface.ts), the stepping, and the checks that read the textures back. Mounted by the engine when the
 // island's def has `water`; the manual is in types.ts (WATER).
 import type { IslandContext, IslandWater, WaterSpec } from '../types';
+import { createFoam } from './foam';
 import { createSolver, type SwellComponent } from './solver';
 import { makeSurface } from './surface';
 import { mountWalls } from './walls';
@@ -45,6 +46,8 @@ export interface StillResult {
   /** Cells whose bits are not the first state's (with steps = 0: a render target that is not float32, or rows the wrong way up). */
   differing: number;
   nonFinite: number;
+  /** The most foam in any cell at the end. Pass: exactly 0 (a still sea makes none). */
+  maxFoam: number;
   pass: boolean;
   ms: number;
 }
@@ -75,6 +78,10 @@ export interface WaterStats {
   minDepth: number;
   maxBreak: number;
   nonFinite: number;
+  /** The foam field: the most in any cell, cells holding more than 0.1, and cells whose wetness is over 0.5. */
+  maxFoam: number;
+  foamCells: number;
+  wetGround: number;
 }
 /** window.__island.water. The two invariants leave the sea as it was at mount (still, time 0). */
 export interface WaterChecks {
@@ -83,6 +90,10 @@ export interface WaterChecks {
   stats: () => Promise<WaterStats>;
   /** Step the sea this many seconds off the frame loop (faster than real time), then ask for a frame. */
   run: (seconds: number) => Promise<number>;
+  /** The column of cells at world x where it crosses the waterline, from `span` cells seaward of the first dry
+   *  cell (going up the slab from the near edge) to `span` landward: z, bed, depth, foam and wetness, for
+   *  looking at the swash. */
+  column: (x: number, span?: number) => Promise<{ z: number[]; bed: number[]; depth: number[]; foam: number[]; wet: number[] }>;
 }
 
 export interface Water {
@@ -118,7 +129,10 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     swell: swellOf(spec, upBearing),
     forcing: spec.forcing ?? true,
   });
-  const surface = makeSurface(ctx, solver);
+  const foam = createFoam(ctx.renderer, ctx.backend, solver, spec.look);
+  // ?foam=off: the field is never stepped and its sheet is not drawn (for measuring what the foam costs)
+  const foaming = ctx.query.get('foam') !== 'off';
+  const surface = makeSurface(ctx, solver, foam, foaming);
   ctx.world.add(surface.mesh);
   mountWalls(ctx, solver, spec);
 
@@ -132,7 +146,11 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       n = MAX_STEPS;
       acc = 0;
     } else acc -= n * WATER_DT;
-    if (n > 0) solver.step(n);
+    if (n > 0) {
+      solver.step(n);
+      // the foam takes the frame's steps as one
+      if (foaming) foam.step(n * WATER_DT);
+    }
   };
 
   // ---- checks (doubles on the CPU, from the textures read back; reference.ts measure and volume)
@@ -169,11 +187,28 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     const r = await solver.readback();
     return measure(r.H, r.V);
   };
+  const readFoam = async () => {
+    const f = await foam.readback();
+    const m = { maxFoam: 0, foamCells: 0, wetGround: 0, nonFinite: 0 };
+    for (let k = 0; k < nx * ny; k++) {
+      const c = 4 * k;
+      if (!Number.isFinite(f[c] + f[c + 1] + f[c + 2] + f[c + 3])) m.nonFinite++;
+      if (f[c] > m.maxFoam) m.maxFoam = f[c];
+      if (f[c] > 0.1) m.foamCells++;
+      if (f[c + 1] > 0.5) m.wetGround++;
+    }
+    return m;
+  };
   /** Steps in runs of at most `chunk`, the GPU's queue drained between them. */
   const run = async (steps: number, chunk = 240): Promise<void> => {
     for (let done = 0; done < steps; ) {
       const n = Math.min(chunk, steps - done);
-      solver.step(n);
+      // the foam at 60 Hz, as a 60 Hz screen steps it
+      for (let k = 0; k < n; k += 2) {
+        const m = Math.min(2, n - k);
+        solver.step(m);
+        if (foaming) foam.step(m * WATER_DT);
+      }
       done += n;
       await solver.flush();
     }
@@ -189,6 +224,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       solver.setSeaEdge(edge);
       solver.setForcing(forcing);
       solver.reset();
+      foam.reset();
       acc = 0;
       busy = false;
       ctx.requestFrame();
@@ -200,8 +236,10 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         const t0 = performance.now();
         solver.setForcing(false);
         solver.reset();
+        foam.reset();
         await run(steps);
         const m = await read();
+        const f = await readFoam();
         return {
           backend: ctx.backend,
           steps,
@@ -210,8 +248,9 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
           maxOffLevel: m.maxOffLevel,
           maxSpeed: m.maxSpeed,
           differing: m.differing,
-          nonFinite: m.nonFinite,
-          pass: m.maxOffLevel === 0 && m.maxSpeed === 0 && m.differing === 0 && m.nonFinite === 0,
+          nonFinite: m.nonFinite + f.nonFinite,
+          maxFoam: f.maxFoam,
+          pass: m.maxOffLevel === 0 && m.maxSpeed === 0 && m.differing === 0 && m.nonFinite === 0 && f.maxFoam === 0 && f.nonFinite === 0,
           ms: Math.round(performance.now() - t0),
         };
       }),
@@ -223,6 +262,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         solver.setForcing(false);
         solver.setSeaEdge('wall');
         solver.reset({ tilt: 0.4 / (width / 2), x: 0, z: depth / 4, sigma: 6, amp: 3 });
+        foam.reset();
         const first = await read();
         const v0 = first.volume;
         let worst = 0;
@@ -258,6 +298,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       }),
     stats: async () => {
       const m = await read();
+      const f = await readFoam();
       return {
         time: solver.time,
         steps: solver.steps,
@@ -267,8 +308,29 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         wetCells: m.wetDeep,
         minDepth: m.minDepth,
         maxBreak: m.maxBreak,
-        nonFinite: m.nonFinite,
+        nonFinite: m.nonFinite + f.nonFinite,
+        maxFoam: f.maxFoam,
+        foamCells: f.foamCells,
+        wetGround: f.wetGround,
       };
+    },
+    column: async (x, span = 12) => {
+      const r = await solver.readback();
+      const f = await foam.readback();
+      const i = Math.max(0, Math.min(nx - 1, Math.floor(x / dx + nx / 2)));
+      let j0 = ny - 1;
+      while (j0 > 0 && r.H[4 * (j0 * nx + i)] - bed[j0 * nx + i] > hDry) j0--;
+      const out = { z: [] as number[], bed: [] as number[], depth: [] as number[], foam: [] as number[], wet: [] as number[] };
+      const r3 = (v: number): number => Math.round(v * 1000) / 1000;
+      for (let j = Math.min(ny - 1, j0 + span); j >= Math.max(0, j0 - span); j--) {
+        const k = j * nx + i;
+        out.z.push(r3((j + 0.5) * dx - depth / 2));
+        out.bed.push(r3(bed[k]));
+        out.depth.push(r3(r.H[4 * k] - bed[k]));
+        out.foam.push(r3(f[4 * k]));
+        out.wet.push(r3(f[4 * k + 1]));
+      }
+      return out;
     },
     run: async (seconds) => {
       if (busy) throw new Error('water: a check is running');
@@ -287,6 +349,8 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     surface: solver.H,
     velocity: solver.V,
     bed: solver.B,
+    foam: foam.T,
+    foamAt: foam.at,
     grid: [nx, ny],
     cell: dx,
     level: spec.level,
@@ -310,6 +374,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     checks,
     dispose: () => {
       solver.dispose();
+      foam.dispose();
       surface.dispose();
     },
   };

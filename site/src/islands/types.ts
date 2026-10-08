@@ -112,6 +112,13 @@
 //                wave envelope, the breaking measure (a foam source: smoothstep(0.06, 0.25, brk))
 //     velocity   T_v now: (u, v, qx, qy), the east and south faces' velocities in m/s and discharges in m2/s
 //     bed        BED: r is the bed at the cell's centre, world metres
+//     foam       the foam field (water/foam.ts): (foam, wet, ox, oz) of cell (i, j). foam: how much white water
+//                lies on it, 0 to 1.3 (a sheet from about 0.8, lace under it, threads under 0.3). wet: the wetness
+//                memory, 1 while water covers the cell, then falling away over `look.foaming.drying` seconds.
+//                ox, oz: metres from the cell to where its water came from (a pattern drawn at x + ox, z + oz
+//                rides the water).
+//     foamAt(xz) the same four at a world (x, z) node, between the four cell centres round it (four loads): for
+//                a ground's `wetness` (its .y), a toy that wants to know whether it is in white water (its .x)
 //     grid, cell, level     [nx, ny], the cell's side in metres, the still level
 //                Cell (i, j) has its centre at x = (i + 0.5) cell - W / 2, z = (j + 0.5) cell - D / 2. The
 //                textures are float32 with nearest filtering: read them with `.load`, not `.sample`.
@@ -123,8 +130,19 @@
 //   column that takes red first (Beer-Lambert over the solver's own depth), the drawn sky mirrored by Fresnel's
 //   rule, the sun's glint, the engine's shadow, and wind ripples at two scales carried by the flow. Two draws
 //   (a multiply, then an add), no copy of the frame, the same on both backends; a vertex every second cell.
-//   `def.water.look` (a WaterLook) holds an island's numbers: absorption, the deep colour, the wind, the ripples.
-//   Tier 1 and up shed the fine ripple scale; tier 2 and up its anisotropic filtering.
+//   Foam (water/foam.ts, a third pass a frame beside the solver's two, which it reads and never writes): white
+//   water is born where the solver's breaking measure is high, where fast water runs beside a wall and at the
+//   swash's moving edge; it is carried by the solver's velocity, lasts `look.foaming.life` seconds (longer in
+//   the surf than over deep water) and is left on the sand for a few seconds where the swash drains. The surface
+//   draws it a third time over the other two: a sheet where there is much, lace where there is less (contours
+//   of a tiling noise at three sizes, `look.lace`, read at the place the water came from, so the pattern rides
+//   the flow and is still when the water is), threads where there is little; under it the water is milky
+//   (`look.milk`). A still sea has none. The wetness memory is for the ground: `foamAt(g.position.xz).y` in a
+//   GroundSpec's `wetness` is sand that stays dark after the swash has gone.
+//   `def.water.look` (a WaterLook) holds an island's numbers: absorption, the deep colour, the wind, the ripples,
+//   the foam's sources and life, the lace's sizes.
+//   Tier 1 and up shed the fine ripple scale and the lace's finest; tier 2 and up their anisotropic filtering.
+//   The foam itself is at every tier.
 //   The cut walls (water/walls.ts). Where the slab's cut passes through the water, the water is cut too: on
 //   every stretch of the border whose bed is under the water, a translucent wall from the bed's profile (the
 //   land skirt's own top edge) up to the surface (the surface mesh's own edge, so its top moves with the waves
@@ -380,6 +398,27 @@ export interface WaterLook {
   refraction?: number;
   /** Foam's colour, as an albedo (sRGB). Default 0xeef1ee. */
   foam?: ColorRepresentation;
+  /** The foam field (water/foam.ts). */
+  foaming?: WaterFoaming;
+  /** The lace foam thins into: the repeats in metres of its three sizes, coarse to fine (default
+   *  [9.7, 2.6, 0.67]; holes are a fiftieth to a fifth of a repeat; lower tiers shed the third), and how far
+   *  a broad noise bends the pattern, metres (default 0.7; much more folds it like marbled paper). */
+  lace?: { tiles?: [number, number, number]; warp?: number };
+  /** Water that foam lies on or has just left: what its bubbles send back, as an albedo (sRGB). Default 0xa9d2d0. */
+  milk?: ColorRepresentation;
+}
+
+/** How an island's water foams (water/foam.ts, whose head says what each does). */
+export interface WaterFoaming {
+  /** Seconds foam lasts (to 1/e): in the surf and the swash, and over water deeper than 5 m. Default [6, 3]. */
+  life?: [number, number];
+  /** Foam a second from a breaking front, from water striking a wall, and at the swash's moving edge.
+   *  Defaults 3, 2.5, 0.9 (1 fills a cell in a second). */
+  breaking?: number;
+  impact?: number;
+  swash?: number;
+  /** Seconds the wetness memory lasts after the water has gone (to 1/e). Default 45. */
+  drying?: number;
 }
 
 /** One band of a water wall, from the top down. */
@@ -426,6 +465,10 @@ export interface IslandWater {
   surface: TslNode;
   velocity: TslNode;
   bed: TslNode;
+  /** The foam field, a texture node that follows its own ping-pong: (foam, wet, ox, oz) of a cell (the manual). */
+  foam: TslNode;
+  /** The foam field at a world (x, z) node (a vec2), between the four cell centres round it. */
+  foamAt: (xz: TslNode) => TslNode;
   /** [nx, ny]. */
   grid: [number, number];
   /** The cell's side, metres. */

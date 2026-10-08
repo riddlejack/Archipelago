@@ -1,0 +1,356 @@
+// The foam field and the wetness memory (step 3c): one more fragment pass beside the solver's two, over a
+// float32 texture of the solver's own cells, ping-ponged. It reads the solver's textures and writes only its
+// own: nothing here reaches the solver, so the sea is the same sea with or without it.
+//
+// A cell holds (foam, wet, ox, oz):
+//   foam   how much white water lies on the cell, 0 to FOAM_MAX. The surface (surface.ts) makes a solid sheet of
+//          it above about 0.8, lace between, threads under 0.3.
+//   wet    the wetness memory: it climbs to 1 in 0.4 s while water covers the cell and falls away over `drying`
+//          seconds after the water has gone. Never carried by the flow: it belongs to the ground.
+//   ox, oz metres: where the water now over this cell came from, less where it is (material coordinates, as an
+//          offset). The lace is drawn at (x + ox, z + oz), so the pattern rides the water, turns behind a stack
+//          and stretches along the shore without a crossfade, and stands still when the water does. It relaxes
+//          to zero over `REST` seconds, and faster where the pattern is strained (STRAIN), so that a shear draws
+//          the lace out into streaks but never winds it up like marbled paper.
+//
+// A step of `dt` seconds (index.ts gives it the solver's steps a frame took, as one):
+//   carried   foam and offset are read where the water was a step ago (semi-Lagrangian: back along the cell's
+//             own velocity, between the four cells there; a cell that has never been wet, a stack or the cliff,
+//             carries no weight, so nothing leaks into a wall or out of one)
+//   born      where the solver's breaking measure is high in the cell or beside it (smoothstep(0.12, 0.4, brk),
+//             taken over the cell's eight neighbours with less weight: a front is two or three cells wide);
+//             where fast water runs beside a wall (a dry neighbour whose ground stands over the water);
+//             and at the swash's moving edge (water a few centimetres deep that is moving)
+//   dies      at exp(-dt / life): `life` seconds in the surf, fewer over deep water, and in about a second on
+//             the film of a few centimetres that a spent swash leaves draining off the sand: the foam a tongue
+//             of swash carries up the beach is left at the top of its run and fades there
+//   stranded  a cell the water has left altogether keeps what foam it had where it lies, for `STRAND` seconds
+// With no forcing and a still sea every source is exactly 0 and the field stays exactly 0.
+//
+// Credits. The scheme of this pass (sources from a bore, an impact and an advancing edge; semi-Lagrangian
+// transport of foam; material coordinates carried by the same velocity and slowly restored; a wetness memory
+// that outlasts the water) follows src/simulation.js `transport` of Saltreach (iamtechartist/coastal-simulation,
+// MIT, copyright (c) 2026 Techartist). The sources here are the solver's own breaking measure and walls.
+// The lace's noise texture (laceTexture) is this file's; how the lace is cut from it is in surface.ts.
+import {
+  DataTexture,
+  FloatType,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  NearestFilter,
+  NoBlending,
+  NoColorSpace,
+  NodeMaterial,
+  QuadMesh,
+  RGBAFormat,
+  RenderTarget,
+  RepeatWrapping,
+  UnsignedByteType,
+  type WebGPURenderer,
+} from 'three/webgpu';
+import { Fn, If, clamp, float, floor, int, ivec2, length, max, min, mix, screenCoordinate, select, smoothstep, texture, uniform, vec2, vec4 } from 'three/tsl';
+import type { TslNode, WaterLook } from '../types';
+import type { Solver } from './solver';
+
+/** The most foam a cell holds: a little over 1, so that a fresh sheet stays whole for a moment. */
+export const FOAM_MAX = 1.3;
+/** A cell is under water when it holds more than this, metres. */
+const H_WET = 2e-3;
+/** Seconds over which the material coordinates relax to rest where the pattern is little strained. */
+const REST = 6;
+/** Strain (the offset's change a metre) the pattern may hold freely, and how hard more than that is let go
+ *  (a second, for each unit of excess squared): a shear of 1 a second settles at a strain of about 0.6. */
+const STRAIN: [number, number] = [0.3, 10];
+/** Seconds foam lasts on sand the water has left. */
+const STRAND = 2;
+/** Water thinner than the first of these is a film draining off the sand; by the second it is the sea. Metres. */
+const FILM: [number, number] = [0.03, 0.1];
+/** The breaking measure a front foams between. The measure is about a bore's height over twice the depth: the
+ *  reference's header gives 0.06 to 0.25, which in a metre of water is every ripple; these keep it to bores. */
+const BREAK: [number, number] = [0.12, 0.4];
+/** Seconds foam lasts on that film. */
+const FILM_LIFE = 1.2;
+/** The lace's noise: texels a side. */
+export const LACE = 256;
+
+/** The foam's numbers with their defaults (types.ts, WaterLook.foaming). */
+export function foamingOf(l: WaterLook | undefined) {
+  const f = l?.foaming;
+  return {
+    life: f?.life ?? ([6, 3] as [number, number]),
+    breaking: f?.breaking ?? 3,
+    impact: f?.impact ?? 2.5,
+    swash: f?.swash ?? 0.9,
+    drying: f?.drying ?? 45,
+  };
+}
+
+export interface Foam {
+  /** (foam, wet, ox, oz) now, as a texture node that follows the ping-pong: `.load(ivec2(i, j))`. */
+  readonly T: TslNode;
+  /** The field at a world (x, z) node, between the four cell centres round it. */
+  at: (xz: TslNode) => TslNode;
+  /** One step of `dt` seconds from the solver's textures as they stand. */
+  step: (dt: number) => void;
+  /** No foam, the wetness of the water as it stands, the offsets at rest. */
+  reset: () => void;
+  /** Four floats a cell, rows in cell order. */
+  readback: () => Promise<Float32Array>;
+  dispose: () => void;
+}
+
+export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2', solver: Solver, look: WaterLook | undefined): Foam {
+  const { nx, ny, dx } = solver;
+  const p = foamingOf(look);
+  const target = (name: string): RenderTarget => {
+    const t = new RenderTarget(nx, ny, { type: FloatType, format: RGBAFormat, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
+    t.texture.name = name;
+    return t;
+  };
+  const Pt = [target('water foam 0'), target('water foam 1')];
+  let cur = 0;
+  const P: TslNode = texture(Pt[0].texture);
+  const { H, V, B } = solver;
+  const F = (x: number): TslNode => float(x);
+
+  const U = {
+    dt: uniform(1 / 120),
+    dtdx: uniform(1 / 120 / dx),
+    keepSurf: uniform(1),
+    keepDeep: uniform(1),
+    keepStrand: uniform(1),
+    keepFilm: uniform(1),
+    keepWet: uniform(1),
+    keepRest: uniform(1),
+  };
+
+  const transport = Fn(() => {
+    const ij: TslNode = ivec2(screenCoordinate.xy).toVar();
+    const i = ij.x;
+    const j = ij.y;
+    const at = (di: number, dj: number): TslNode => ivec2(i.add(int(di)).clamp(int(0), int(nx - 1)), j.add(int(dj)).clamp(int(0), int(ny - 1)));
+    // the cell and its eight neighbours: the surface, the bed, the breaking measure
+    const eta: TslNode[] = [];
+    const zb: TslNode[] = [];
+    const brk: TslNode[] = [];
+    for (let dj = -1; dj <= 1; dj++) {
+      for (let di = -1; di <= 1; di++) {
+        const Hk: TslNode = H.load(at(di, dj)).toVar();
+        eta.push(Hk.x);
+        brk.push(Hk.z);
+        zb.push(B.load(at(di, dj)).r.toVar());
+      }
+    }
+    const hC: TslNode = eta[4].sub(zb[4]).toVar();
+    const own: TslNode = P.load(ij).toVar();
+    const out: TslNode = vec4(own.x.mul(U.keepStrand), own.y.mul(U.keepWet), own.zw.mul(U.keepRest)).toVar();
+
+    If(hC.greaterThan(H_WET), () => {
+      // the cell's own velocity: the mean of its two faces each way (no flow through the slab's edge)
+      const Vc: TslNode = V.load(ij).toVar();
+      const uW: TslNode = select(i.greaterThan(int(0)), V.load(at(-1, 0)).x, F(0));
+      const vN: TslNode = select(j.greaterThan(int(0)), V.load(at(0, -1)).y, F(0));
+      const vel: TslNode = vec2(Vc.x.add(uW), Vc.y.add(vN)).mul(0.5).toVar();
+      const speed: TslNode = length(vel).toVar();
+
+      // ---- carried: where this water was a step ago (never more than two cells off)
+      const px: TslNode = clamp(float(i).sub(clamp(vel.x.mul(U.dtdx), -2, 2)), 0, nx - 1).toVar();
+      const pz: TslNode = clamp(float(j).sub(clamp(vel.y.mul(U.dtdx), -2, 2)), 0, ny - 1).toVar();
+      const i0: TslNode = clamp(floor(px), 0, nx - 2).toVar();
+      const j0: TslNode = clamp(floor(pz), 0, ny - 2).toVar();
+      const fx: TslNode = px.sub(i0).toVar();
+      const fz: TslNode = pz.sub(j0).toVar();
+      const a: TslNode = ivec2(int(i0), int(j0)).toVar();
+      const P00: TslNode = P.load(a).toVar();
+      const P10: TslNode = P.load(a.add(ivec2(1, 0))).toVar();
+      const P01: TslNode = P.load(a.add(ivec2(0, 1))).toVar();
+      const P11: TslNode = P.load(a.add(ivec2(1, 1))).toVar();
+      // ground that has never been wet carries nothing
+      const known = (q: TslNode): TslNode => select(q.y.greaterThan(1e-4), F(1), F(0));
+      const w00: TslNode = F(1).sub(fx).mul(F(1).sub(fz)).mul(known(P00)).toVar();
+      const w10: TslNode = fx.mul(F(1).sub(fz)).mul(known(P10)).toVar();
+      const w01: TslNode = F(1).sub(fx).mul(fz).mul(known(P01)).toVar();
+      const w11: TslNode = fx.mul(fz).mul(known(P11)).toVar();
+      const ws: TslNode = w00.add(w10).add(w01).add(w11).toVar();
+      const carried: TslNode = P00.mul(w00).add(P10.mul(w10)).add(P01.mul(w01)).add(P11.mul(w11)).div(max(ws, 1e-6)).toVar();
+      const moved: TslNode = vec2(px.sub(float(i)), pz.sub(float(j))).mul(dx);
+      // how strained the pattern is here: the offset's change across the four cells (where all four are known)
+      const ddx: TslNode = P10.zw.sub(P00.zw).add(P11.zw.sub(P01.zw)).div(2 * dx);
+      const ddz: TslNode = P01.zw.sub(P00.zw).add(P11.zw.sub(P10.zw)).div(2 * dx);
+      const allKnown: TslNode = known(P00).mul(known(P10)).mul(known(P01)).mul(known(P11));
+      const excess: TslNode = max(length(vec4(ddx, ddz)).sub(STRAIN[0]), 0).mul(allKnown).toVar();
+      const slack: TslNode = U.keepRest.div(excess.mul(excess).mul(STRAIN[1]).mul(U.dt).add(1));
+
+      // ---- born
+      // a breaking front, with its neighbours' (edges 0.75, corners 0.5)
+      const share = [0.5, 0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 0.5];
+      let bore: TslNode = F(0);
+      for (let k = 0; k < 9; k++) {
+        const wetK = select(eta[k].sub(zb[k]).greaterThan(H_WET), F(share[k]), F(0));
+        bore = max(bore, smoothstep(BREAK[0], BREAK[1], brk[k]).mul(wetK));
+      }
+      // a wall beside the cell: a dry neighbour whose ground stands over this water
+      let wall: TslNode = F(0);
+      for (const k of [1, 3, 5, 7]) {
+        const dry = eta[k].sub(zb[k]).lessThanEqual(H_WET);
+        wall = max(wall, select(dry, smoothstep(0.25, 0.6, zb[k].sub(eta[4])), F(0)));
+      }
+      const wallV: TslNode = wall.toVar();
+      const impact: TslNode = wallV.mul(smoothstep(0.25, 1.1, speed));
+      // the swash's edge: a few centimetres of water on the move
+      const front: TslNode = smoothstep(0.01, 0.04, hC).mul(F(1).sub(smoothstep(0.15, 0.5, hC)));
+      const edge: TslNode = front.mul(smoothstep(0.2, 1.0, speed)).mul(F(1).sub(wallV));
+      // (the breaking measure is a rate over the depth, and runs away in a film: a front needs water to break in)
+      const born: TslNode = bore.mul(smoothstep(FILM[0], FILM[1], hC)).mul(p.breaking).add(impact.mul(p.impact)).add(edge.mul(p.swash));
+
+      // ---- dies: slowly in the surf, sooner over deep water, and at once on the film the swash leaves on the
+      // sand as it drains (the sand drinks it)
+      const keep: TslNode = mix(U.keepFilm, mix(U.keepSurf, U.keepDeep, smoothstep(1.5, 5, hC)), smoothstep(FILM[0] * 0.5, FILM[1], hC));
+      out.assign(
+        vec4(
+          clamp(carried.x.mul(keep).add(born.mul(U.dt)), 0, FOAM_MAX),
+          min(own.y.add(U.dt.mul(2.5)), 1),
+          carried.zw.add(moved).mul(slack),
+        ),
+      );
+    });
+    return out;
+  });
+
+  /** The first state: no foam, wet where the water lies. */
+  const first = Fn(() => {
+    const ij: TslNode = ivec2(screenCoordinate.xy).toVar();
+    const wet = H.load(ij).x.sub(B.load(ij).r).greaterThan(H_WET);
+    return vec4(0, select(wet, F(1), F(0)), 0, 0);
+  });
+
+  const quad = (name: string, node: TslNode): QuadMesh => {
+    const m = new NodeMaterial();
+    m.name = name;
+    m.fragmentNode = node;
+    m.blending = NoBlending;
+    m.depthTest = false;
+    m.depthWrite = false;
+    m.toneMapped = false;
+    return new QuadMesh(m);
+  };
+  const qStep = quad('water foam pass', transport());
+  const qFirst = quad('water foam first pass', first());
+
+  const into = (t: RenderTarget, q: QuadMesh): void => {
+    const was = renderer.getRenderTarget();
+    renderer.setRenderTarget(t);
+    q.render(renderer);
+    renderer.setRenderTarget(was);
+  };
+  const flip = (): void => {
+    cur = 1 - cur;
+    P.value = Pt[cur].texture;
+  };
+  const step = (dt: number): void => {
+    if (!(dt > 0)) return;
+    U.dt.value = dt;
+    U.dtdx.value = dt / dx;
+    U.keepSurf.value = Math.exp(-dt / p.life[0]);
+    U.keepDeep.value = Math.exp(-dt / p.life[1]);
+    U.keepStrand.value = Math.exp(-dt / STRAND);
+    U.keepFilm.value = Math.exp(-dt / FILM_LIFE);
+    U.keepWet.value = Math.exp(-dt / p.drying);
+    U.keepRest.value = Math.exp(-dt / REST);
+    into(Pt[1 - cur], qStep);
+    flip();
+  };
+  const reset = (): void => {
+    into(Pt[1 - cur], qFirst);
+    flip();
+  };
+  reset();
+
+  const at = (xz: TslNode): TslNode => {
+    const u: TslNode = clamp(xz.x.div(dx).add(nx / 2 - 0.5), 0, nx - 1).toVar();
+    const v: TslNode = clamp(xz.y.div(dx).add(ny / 2 - 0.5), 0, ny - 1).toVar();
+    const i0: TslNode = clamp(floor(u), 0, nx - 2).toVar();
+    const j0: TslNode = clamp(floor(v), 0, ny - 2).toVar();
+    const fx = u.sub(i0);
+    const fy = v.sub(j0);
+    const a: TslNode = ivec2(int(i0), int(j0)).toVar();
+    return mix(mix(P.load(a), P.load(a.add(ivec2(1, 0))), fx), mix(P.load(a.add(ivec2(0, 1))), P.load(a.add(ivec2(1, 1))), fx), fy);
+  };
+
+  return {
+    T: P,
+    at,
+    step,
+    reset,
+    readback: async () => {
+      const raw = (await renderer.readRenderTargetPixelsAsync(Pt[cur], 0, 0, nx, ny)) as unknown as Float32Array;
+      const stride = Math.floor(raw.length / ny);
+      const out = new Float32Array(4 * nx * ny);
+      for (let j = 0; j < ny; j++) {
+        const src = (backend === 'webgl2' ? ny - 1 - j : j) * stride;
+        out.set(raw.subarray(src, src + 4 * nx), j * 4 * nx);
+      }
+      return out;
+    },
+    dispose: () => {
+      for (const t of Pt) t.dispose();
+      for (const q of [qStep, qFirst]) (q.material as NodeMaterial).dispose();
+    },
+  };
+}
+
+/**
+ * The lace's noise: four fields that tile, one a channel, each a sum of 56 sines with whole numbers of cycles a
+ * tile (6 to 26: waves 10 to 43 texels long, in every direction), then ranked, so that every value from 0 to 1
+ * is as common as any other and a threshold t leaves the share 1 - t of the ground above it.
+ */
+export function laceTexture(): DataTexture {
+  const N = LACE;
+  const data = new Uint8Array(N * N * 4);
+  const field = new Float32Array(N * N);
+  const order = new Uint32Array(N * N);
+  let seed = 20261008;
+  const rnd = (): number => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  for (let ch = 0; ch < 4; ch++) {
+    field.fill(0);
+    for (let c = 0; c < 56; c++) {
+      const cycles = 6 * Math.pow(26 / 6, rnd());
+      const dir = rnd() * 2 * Math.PI;
+      const kx = Math.round(cycles * Math.cos(dir));
+      const kz = Math.round(cycles * Math.sin(dir));
+      const k = Math.hypot(kx, kz);
+      const phase = rnd() * 2 * Math.PI;
+      if (k < 1) continue;
+      // equal variance an octave, so every size of hole is there
+      const amp = Math.sqrt(-Math.log(1 - 0.98 * rnd())) / Math.sqrt(k);
+      const stepX = (2 * Math.PI * kx) / N;
+      const cs = Math.cos(stepX);
+      const sn = Math.sin(stepX);
+      for (let j = 0; j < N; j++) {
+        const p0 = (2 * Math.PI * kz * j) / N + phase;
+        let co = Math.cos(p0);
+        let si = Math.sin(p0);
+        const row = j * N;
+        for (let i = 0; i < N; i++) {
+          field[row + i] += amp * co;
+          const c2 = co * cs - si * sn;
+          si = si * cs + co * sn;
+          co = c2;
+        }
+      }
+    }
+    for (let q = 0; q < N * N; q++) order[q] = q;
+    order.sort((x, y) => field[x] - field[y]);
+    for (let r = 0; r < N * N; r++) data[4 * order[r] + ch] = Math.round((r / (N * N - 1)) * 255);
+  }
+  const t = new DataTexture(data, N, N, RGBAFormat, UnsignedByteType);
+  t.name = 'water lace';
+  t.colorSpace = NoColorSpace;
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.magFilter = LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
+}

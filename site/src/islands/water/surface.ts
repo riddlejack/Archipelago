@@ -11,7 +11,7 @@
 //   coverage fades in between 4 mm and 4 cm of that depth, so the sheet is gone before it meets the ground.
 //
 // The picture, per pixel (all in scene-linear light, before the tone curve):
-//   out = under * mix(1, T (1 - F) (1 - foam), cover) + cover * (scatter + F * sky + glint + foam)
+//   out = (under * mix(1, T (1 - F), cover) + cover * (scatter + F * sky + glint)) * (1 - foam) + foam * white
 //   T        exp(-absorption * L), per channel (Beer-Lambert). L is the light's path in the water: down from
 //            the sun and back up to the eye, depth * (1 / cos(sun, refracted) + 1 / cos(view, refracted)).
 //            The depth is the solver's own, exact over the ground: level less the heights under the pixel.
@@ -22,11 +22,15 @@
 //            (Bruneton, Neyret and Holzschuch 2010, "Real-time realistic ocean lighting": their fit).
 //   sky      the island's drawn sky in the mirror direction: light.ts skyTexture's upper half, in closed form.
 //   glint    the sun in a GGX lobe as wide as the slopes inside the pixel, so it never aliases.
-//   foam     where the solver's breaking measure is high; a placeholder until the foam field (foamCoverage).
+//   foam     the foam field's white water (foam.ts), cut into sheets, lace and threads (FOAM, below): a third
+//            draw over the other two, so the lace is worked out once a pixel and only where there is foam.
+//            Under foam the column is milky: T falls and `scatter` runs to the milk's colour.
 //
 // How `under` gets there (the route). `through`: two draws of the mesh, the first multiplying what is already
 // in the frame by the transmittance (blend: zero, source colour), the second adding the light. Exact per
 // channel, antialiased by the pass's own MSAA, the same on both backends, and no copy of the frame.
+// The foam is laid over that with ordinary coverage (its colour times its coverage, plus what is there times
+// the rest).
 // `copy`: one draw that reads three's copy of the frame so far (viewportSharedTexture) at a place moved by the
 // surface's slope: the bed's picture bends under the ripples. See the note at ROUTE below for which is used.
 //
@@ -51,6 +55,7 @@ import {
   NoColorSpace,
   NodeMaterial,
   OneFactor,
+  OneMinusSrcAlphaFactor,
   RGBAFormat,
   RedFormat,
   RepeatWrapping,
@@ -100,6 +105,7 @@ import {
   viewportSharedTexture,
 } from 'three/tsl';
 import type { IslandContext, TslNode, WaterLook } from '../types';
+import { FOAM_MAX, LACE, laceTexture, type Foam } from './foam';
 import type { Solver } from './solver';
 
 /** A cell is drawn as water when it holds more than this, metres. */
@@ -116,6 +122,10 @@ const RIPPLE_RANGE = 3;
 const FLOW_PERIOD = 2.6;
 /** Cells between the sheet's vertices (the address's ?wmesh overrides it, for measuring). */
 const MESH_STRIDE = 2;
+/** Foam lies on water deeper than this: it fades in between these depths, metres. */
+const FOAM_FADE: [number, number] = [0.002, 0.012];
+/** How much of the water's own colour gives way to the milk under thick foam. */
+const MILK = 0.9;
 /** The surface's own polish, as a GGX alpha squared: what is left when every ripple is resolved. */
 const POLISH = 0.0009;
 
@@ -129,6 +139,7 @@ const POLISH = 0.0009;
  * only known to be under water by the island's heights. So the bed's picture is tinted, not bent.
  */
 type Route = 'through' | 'copy';
+type Part = 'veil' | 'light' | 'whole' | 'foam';
 
 export interface WaterSurface {
   mesh: Mesh;
@@ -146,6 +157,9 @@ function lookOf(l: WaterLook | undefined) {
     wind: l?.wind ?? { speed: 3, from: 0 },
     refraction: l?.refraction ?? 1,
     foam: new Color(l?.foam ?? 0xeef1ee),
+    milk: new Color(l?.milk ?? 0xa9d2d0),
+    lace: l?.lace?.tiles ?? ([9.7, 2.6, 0.67] as [number, number, number]),
+    warp: l?.lace?.warp ?? 0.7,
   };
 }
 
@@ -236,7 +250,7 @@ class WaterLight extends LightingModel {
   }
 }
 
-export function makeSurface(ctx: IslandContext, solver: Solver): WaterSurface {
+export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foaming = true): WaterSurface {
   const { nx, ny, dx } = solver;
   const W = ctx.slab.width;
   const D = ctx.slab.depth;
@@ -316,6 +330,9 @@ export function makeSurface(ctx: IslandContext, solver: Solver): WaterSurface {
   const heading: [number, number] = [Math.sin(toward), -Math.cos(toward)];
   const rippleTex = rippleTexture(heading);
   const RIP: TslNode = texture(rippleTex);
+  const laceTex = laceTexture();
+  const LAC: TslNode = texture(laceTex);
+  const plainFoam = ctx.query.get('lace') === 'off';
   const [tileA, tileB] = look.tiles;
   // the second scale is the first turned, so the two never line up
   const turn = 0.31;
@@ -338,6 +355,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver): WaterSurface {
   /** 1 while the fine scale is laid, and while the bed's picture is bent (tiers shed them). */
   const uFine = uniform(1);
   const uBend = uniform(1);
+  /** 1 while the lace's finest scale is cut (tiers shed it; the foam itself stays). */
+  const uLaceFine = uniform(1);
   const sunColour = new Color();
   const wrap = (v: number): number => v - Math.floor(v);
   const perFrame = (): void => {
@@ -365,6 +384,9 @@ export function makeSurface(ctx: IslandContext, solver: Solver): WaterSurface {
     uFine.value = tier >= 1 ? 0 : 1;
     rippleTex.anisotropy = tier >= 2 ? 1 : 8;
     rippleTex.needsUpdate = true;
+    uLaceFine.value = tier >= 1 ? 0 : 1;
+    laceTex.anisotropy = tier >= 2 ? 2 : 8;
+    laceTex.needsUpdate = true;
   };
   if (ctx.governor.tier !== 0) setTier(ctx.governor.tier);
   const stopTier = ctx.governor.onChange((tier) => setTier(tier));
@@ -394,16 +416,19 @@ export function makeSurface(ctx: IslandContext, solver: Solver): WaterSurface {
   const absorb = vec3(look.absorption[0], look.absorption[1], look.absorption[2]);
   const deep = vec3(look.deep.r, look.deep.g, look.deep.b);
   const foamColour = vec3(look.foam.r, look.foam.g, look.foam.b);
+  const milkColour = vec3(look.milk.r, look.milk.g, look.milk.b);
 
   /**
    * One material of the surface. `part`: 'veil' multiplies the frame by the water's transmittance, 'light'
-   * adds what the water sends back (the two draws of the `through` route); 'whole' is the copy route's one draw.
+   * adds what the water sends back (the two draws of the `through` route); 'whole' is the copy route's one draw;
+   * 'foam' lays the white water over whichever went before (FOAM below).
    */
-  const make = (part: 'veil' | 'light' | 'whole'): NodeMaterial => {
+  const make = (part: Part): NodeMaterial => {
     const vWet: TslNode = varyingProperty('float', 'waterWet');
     const vEta: TslNode = varyingProperty('float', 'waterEta');
     const vSlope: TslNode = varyingProperty('vec2', 'waterSlope');
     const vFlow: TslNode = varyingProperty('vec2', 'waterFlow');
+    const vMilk: TslNode = varyingProperty('float', 'waterMilk');
 
     const material = new NodeMaterial();
     material.name = `water ${part}`;
@@ -447,29 +472,106 @@ export function makeSurface(ctx: IslandContext, solver: Solver): WaterSurface {
       vWet.assign(wet[4]);
       vEta.assign(wet[4].mul(eta[4]));
       // the cell's own velocity: its east and south faces'
-      if (part !== 'veil') vFlow.assign(solver.V.load(ivec2(i, j)).xy.mul(wet[4]));
+      if (part === 'light' || part === 'whole') vFlow.assign(solver.V.load(ivec2(i, j)).xy.mul(wet[4]));
+      // the foam over the cell, for the milk under it
+      if (part !== 'foam') vMilk.assign(foam.T.load(ivec2(i, j)).x.mul(wet[4]));
       return vec3(positionLocal.x, y, positionLocal.z);
     })();
 
     /**
-     * Foam's coverage at a world (x, z), 0..1. THE FOAM STEP SUPPLIES THIS: until the foam field exists it is the
-     * solver's breaking measure, read per pixel between the four cell centres round it, with the range the
-     * reference's header gives a foam source.
+     * FOAM: (coverage, shade) of the white water at the pixel, for the 'foam' draw. The foam field gives an
+     * amount and the place the water came from (foam.ts); the lace is cut from one tiling texture of four ranked
+     * noise fields (foam.ts laceTexture) read at that place, at four sizes:
+     *   a broad read (41 m) that bends the place by a couple of metres and makes the amount patchy
+     *   the lace proper (9.7 m a tile: holes 20 cm to 2 m), wrinkled by a finer read turned against it (2.6 m)
+     *   the finer read's own threads (holes 5 to 50 cm)
+     *   the finest (0.67 m, tier 0 only): pinholes in thin foam and the grain of a sheet
+     * Threads are contours of the noise (where a field crosses its middle), as wide as the amount allows; a
+     * sheet is where another field stands over a level that falls as the amount rises, so its holes are of
+     * every size and close one by one; thin foam's threads are broken by a fourth. Every cut is as wide as the
+     * pixel (its footprint on the pattern, in the field's own units), so an edge is sharp at any zoom, and each
+     * size gives way to its mean share as its waves pass under the pixel: from far off the foam is its amount.
+     * Nothing here moves by itself: the pattern is fixed to the water.
      */
-    const foamCoverage = (xz: TslNode): TslNode => {
-      const u: TslNode = clamp(xz.x.div(dx).add(nx / 2 - 0.5), 0, nx - 1).toVar();
-      const v: TslNode = clamp(xz.y.div(dx).add(ny / 2 - 0.5), 0, ny - 1).toVar();
-      const i0: TslNode = clamp(floor(u), 0, nx - 2).toVar();
-      const j0: TslNode = clamp(floor(v), 0, ny - 2).toVar();
-      const fx = u.sub(i0);
-      const fy = v.sub(j0);
-      const a: TslNode = ivec2(int(i0), int(j0)).toVar();
-      const b00 = solver.H.load(a).z;
-      const b10 = solver.H.load(a.add(ivec2(1, 0))).z;
-      const b01 = solver.H.load(a.add(ivec2(0, 1))).z;
-      const b11 = solver.H.load(a.add(ivec2(1, 1))).z;
-      return smoothstep(0.06, 0.25, mix(mix(b00, b10, fx), mix(b01, b11, fx), fy));
-    };
+    const lace = Fn(() => {
+      const wetW: TslNode = max(vWet, 1e-4);
+      const here: TslNode = positionWorld.xz;
+      const depth: TslNode = vEta.div(wetW).sub(groundAt(here));
+      const cover: TslNode = smoothstep(FOAM_FADE[0], FOAM_FADE[1], depth).mul(smoothstep(0, 0.12, vWet)).toVar();
+      const field: TslNode = foam.at(here).toVar();
+      const q: TslNode = here.add(field.zw).toVar();
+      const gx: TslNode = dFdx(q).toVar();
+      const gy: TslNode = dFdy(q).toVar();
+      const out: TslNode = vec2(0, 1).toVar();
+      if (plainFoam) {
+        const plain: TslNode = smoothstep(0.1, 0.5, field.x).mul(cover);
+        out.assign(vec2(plain, 1));
+        return out;
+      }
+      const [T1, T2, T3] = look.lace;
+      const T0 = 41;
+      // the pattern's metres under a pixel (the short way across it, or an eighth of the long way)
+      const lx: TslNode = length(gx);
+      const ly: TslNode = length(gy);
+      const foot: TslNode = max(min(lx, ly), max(lx, ly).div(8)).toVar();
+      /** One read of the noise at `tile` metres a repeat, turned by `turn` radians; never in the pixel's own
+       *  derivatives (the read sits in a branch), so they are handed over. */
+      const tap = (at: TslNode, tile: number, turn: number): TslNode => {
+        const c = Math.cos(turn) / tile;
+        const sn = Math.sin(turn) / tile;
+        const r = (v: TslNode): TslNode => vec2(v.x.mul(c).sub(v.y.mul(sn)), v.x.mul(sn).add(v.y.mul(c)));
+        return LAC.sample(r(at)).grad(r(gx), r(gy));
+      };
+      /** 1 while a size's waves (10 to 43 texels) are wider than the pixel, 0 once they are under it. */
+      const kept = (tile: number): TslNode => F(1).sub(smoothstep(1, 3.2, log2(max(foot.mul(LACE / tile), 1e-6))));
+      /** v over t, the cut as wide as `a` either side. */
+      const over = (v: TslNode, t: TslNode, a: TslNode): TslNode => smoothstep(t.sub(a), t.add(a), v);
+      If(field.x.mul(cover).greaterThan(0.012), () => {
+        const k1: TslNode = kept(T1).toVar();
+        const k2: TslNode = kept(T2).toVar();
+        const S0: TslNode = tap(q, T0, 0).toVar();
+        const cov: TslNode = clamp(field.x.mul(S0.b.mul(1.1).add(0.45)), 0, FOAM_MAX).toVar();
+        const qw: TslNode = q.add(S0.rg.sub(0.5).mul(look.warp)).toVar();
+        const S1: TslNode = tap(qw, T1, 0).toVar();
+        const S2: TslNode = tap(qw, T2, 1.1).toVar();
+        // a ranked field's slope is about 0.1 a texel; a contour's measure 1 - |2n - 1| has twice that
+        const per1 = (0.1 * LACE) / T1;
+        const per2 = (0.1 * LACE) / T2;
+        // threads: the lace proper, wrinkled by the finer read
+        const r1: TslNode = F(1).sub(S1.r.add(S2.r.sub(0.5).mul(0.25)).mul(2).sub(1).abs());
+        const w1: TslNode = clamp(cov.mul(0.42).add(0.015), 0, 0.5).toVar();
+        const a1: TslNode = max(foot.mul(k2.mul(0.25 * per2).add(per1)), 0.008);
+        const t1: TslNode = mix(w1, over(r1, F(1).sub(w1), a1), k1);
+        // and the finer read's own
+        const r2: TslNode = F(1).sub(S2.g.mul(2).sub(1).abs());
+        const w2: TslNode = clamp(cov.mul(0.34).add(0.01), 0, 0.45).toVar();
+        const t2: TslNode = mix(w2, over(r2, F(1).sub(w2), max(foot.mul(per2), 0.008)), k2);
+        // the sheet: the share s of the ground where a field stands over 1 - s
+        const s: TslNode = smoothstep(0.45, 0.8, cov).toVar();
+        const ab: TslNode = max(foot.mul(k2.mul(0.2 * per2).add(per1)).mul(0.5), 0.006).toVar();
+        // (the broad read's holes are metres across, and are what is left of the lace from the far orbit)
+        const sheetOf: TslNode = over(S1.b.add(S0.a.sub(0.5).mul(0.8)).add(S2.b.sub(0.5).mul(0.2)), mix(ab.add(1.3), ab.negate().sub(0.3), s), ab);
+        const whole: TslNode = mix(s, sheetOf, max(k1, kept(T0))).toVar();
+        // thin foam's threads are broken
+        const unbroken: TslNode = mix(clamp(cov.mul(0.8).add(0.44), 0, 1), smoothstep(0.5, 0.62, S1.a.add(cov.mul(0.8))), k1).toVar();
+        const white: TslNode = F(1).sub(F(1).sub(whole).mul(F(1).sub(t1.mul(unbroken))).mul(F(1).sub(t2.mul(unbroken).mul(0.85)))).toVar();
+        // lumps: the sheet's own light and dark
+        const lump: TslNode = S2.a.sub(0.5).mul(k2).mul(0.5).toVar();
+        If(uLaceFine.greaterThan(0.5), () => {
+          const k3: TslNode = kept(T3).toVar();
+          const S3: TslNode = tap(qw, T3, 2.3).toVar();
+          const a3: TslNode = max(foot.mul((0.05 * LACE) / T3), 0.01);
+          // pinholes, fewer as the foam thickens
+          white.mulAssign(mix(F(1), over(S3.r, F(0.2), a3), F(1).sub(s).mul(0.75).mul(k3)));
+          lump.addAssign(S3.a.sub(0.5).mul(k3).mul(0.3));
+        });
+        // under the threads, where there is foam enough, a thin veil of bubbles too small to draw
+        const veil: TslNode = smoothstep(0.2, 0.8, cov).mul(0.3);
+        const alpha: TslNode = mix(veil, F(1), white.mul(mix(0.86, 0.97, s))).mul(smoothstep(0.02, 0.1, cov)).mul(cover);
+        out.assign(vec2(alpha, clamp(lump.mul(1.1).add(mix(0.84, 0.94, s)), 0.3, 1.15)));
+      });
+      return out;
+    });
 
     const picture = (sunLit: TslNode | null): TslNode => {
       const wetW: TslNode = max(vWet, 1e-4);
@@ -482,7 +584,6 @@ export function makeSurface(ctx: IslandContext, solver: Solver): WaterSurface {
       const toEye: TslNode = cameraPosition.sub(positionWorld).toVar();
       const range: TslNode = length(toEye).toVar();
       const V: TslNode = toEye.div(range).toVar();
-      const white: TslNode = foamCoverage(here).toVar();
       const swell: TslNode = vSlope.toVar();
 
       // ---- the path through the water, by the level surface (a ripple must not flicker the colour)
@@ -490,6 +591,9 @@ export function makeSurface(ctx: IslandContext, solver: Solver): WaterSurface {
       const cosVt: TslNode = sqrt(F(1).sub(F(1).sub(cosV.mul(cosV)).div(INDEX * INDEX)));
       const path: TslNode = h.mul(uSunPath.add(F(1).div(cosVt)));
       const T: TslNode = exp(absorb.mul(path).negate()).toVar();
+      // the milk: water that foam has just left, or lies on, is full of bubbles; they send the light back
+      // before the column can colour it. None in water too thin to hold any.
+      const milk: TslNode = smoothstep(0.02, 0.6, vMilk.div(wetW)).mul(F(1).sub(exp(h.mul(-3)))).mul(MILK).toVar();
 
       if (part === 'veil') {
         // Fresnel by the swell's slope, every ripple inside the mean
@@ -498,7 +602,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver): WaterSurface {
         const sigma = look.slope * Math.SQRT1_2;
         const Fm = pow(F(1).sub(mu), 5 * Math.exp(-2.69 * sigma)).div(1 + 22.7 * Math.pow(sigma, 1.5));
         const Fr = F(F0).add(Fm.mul(1 - F0));
-        return mix(vec3(1, 1, 1), T.mul(F(1).sub(Fr)).mul(F(1).sub(white)), cover);
+        return mix(vec3(1, 1, 1), T.mul(F(1).sub(Fr)).mul(F(1).sub(milk)), cover);
       }
 
       // ---- ripples: a pixel's footprint on the water, metres (the short way across it, or an eighth of the long way)
@@ -574,8 +678,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver): WaterSurface {
       const crest: TslNode = F(1).add(clamp(level.sub(ctx.def.water?.level ?? 0), -1, 1.5).mul(look.crest));
       const arriving: TslNode = uSun.mul(lit).mul(max(dot(Ns, L), 0)).div(Math.PI).add(skyMean).toVar();
       const scatter: TslNode = deep.mul(arriving).mul(F(1).sub(T)).mul(F(1).sub(Fr)).mul(crest);
-      const foamLit: TslNode = foamColour.mul(arriving);
-      const sent: TslNode = mix(scatter.add(mirror).add(glint), foamLit, white).mul(cover);
+      const milky: TslNode = mix(scatter, milkColour.mul(arriving).mul(F(1).sub(Fr)), milk);
+      const sent: TslNode = milky.add(mirror).add(glint).mul(cover);
       if (part === 'light') return sent;
 
       // ---- the copy route: the frame so far, read where the bent ray lands. A ray through a surface of slope s
@@ -591,10 +695,28 @@ export function makeSurface(ctx: IslandContext, solver: Solver): WaterSurface {
       const c1: TslNode = VP.mul(vec4(positionWorld.x.add(moved.x), positionWorld.y, positionWorld.z.add(moved.y), 1)).toVar();
       const shift: TslNode = c1.xy.div(c1.w).sub(c0.xy.div(c0.w)).mul(vec2(0.5, -0.5));
       const under: TslNode = viewportSharedTexture(screenUV.add(shift)).rgb;
-      return under.mul(mix(vec3(1, 1, 1), T.mul(F(1).sub(Fr)).mul(F(1).sub(white)), cover)).add(sent);
+      return under.mul(mix(vec3(1, 1, 1), T.mul(F(1).sub(Fr)).mul(F(1).sub(milk)), cover)).add(sent);
     };
 
-    if (part === 'veil') {
+    if (part === 'foam') {
+      const white: TslNode = lace().toVar();
+      material.opacityNode = white.x;
+      // lit as a matt white thing lying on the swell: the sun (and its shadow) and the sky, times its own lumps
+      const lit = (sun: TslNode): TslNode => {
+        const Ns: TslNode = normalize(vec3(vSlope.x.negate(), 1, vSlope.y.negate()));
+        // its lumps shade themselves: a hollow has the sky's light and little of the sun's
+        const arriving: TslNode = uSun.mul(sun).mul(max(dot(Ns, uSunDir), 0)).mul(white.y).div(Math.PI).add(skyMean);
+        return foamColour.mul(arriving).mul(white.x);
+      };
+      material.setupLightingModel = () => new WaterLight(lit) as unknown as ReturnType<NodeMaterial['setupLightingModel']>;
+      // over what is there: the colour comes already multiplied by the coverage
+      material.blending = CustomBlending;
+      material.blendEquation = AddEquation;
+      material.blendSrc = OneFactor;
+      material.blendDst = OneMinusSrcAlphaFactor;
+      material.blendSrcAlpha = ZeroFactor;
+      material.blendDstAlpha = OneFactor;
+    } else if (part === 'veil') {
       material.colorNode = picture(null);
       material.blending = CustomBlending;
       material.blendEquation = AddEquation;
@@ -617,7 +739,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver): WaterSurface {
   };
 
   const materials: NodeMaterial[] = [];
-  const sheet = (part: 'veil' | 'light' | 'whole', order: number): Mesh => {
+  const sheet = (part: Part, order: number): Mesh => {
     const material = make(part);
     materials.push(material);
     const m = new Mesh(geometry, material);
@@ -635,6 +757,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver): WaterSurface {
     // the second draw rides on the first (the engine adds and frees one object)
     mesh.add(sheet('light', ctx.order.water + 0.5));
   }
+  if (foaming) mesh.add(sheet('foam', ctx.order.water + 0.75));
   mesh.name = 'water surface';
 
   return {
@@ -644,6 +767,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver): WaterSurface {
       stopTier();
       fineTex.dispose();
       rippleTex.dispose();
+      laceTex.dispose();
     },
   };
 }

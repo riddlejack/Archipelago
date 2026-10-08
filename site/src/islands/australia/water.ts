@@ -8,6 +8,10 @@
 // The absorption is set so that the island's sand shows through as those colours at about one, three and six
 // metres; `deep` is what is left when it no longer shows. The wind is the record's: 2.96 m/s from 199 degrees,
 // whose ripples have a mean square slope of 0.003 + 0.00512 * 2.96 = 0.018 (Cox and Munk), an rms of 0.135.
+//
+// The foam (step 3c) is read from the same photograph: behind each broken wave a sheet that has thinned to lace
+// and streaks by the time the next arrives 8.65 s later (so foam lasts 6 s in the surf), pale milky water where
+// it has just gone (143,184,181 as an albedo: greyer than the clear shallows), and sand that stays dark for most of a minute above the swash.
 import type { WaterSpec } from '../types';
 
 export const water: WaterSpec = {
@@ -19,5 +23,8 @@ export const water: WaterSpec = {
     deep: 0x2f5b8a,
     wind: { speed: 2.96, from: 199 },
     ripple: { slope: 0.135, tiles: [23, 5.3] },
+    foaming: { life: [6, 3], breaking: 3, impact: 2.5, swash: 0.9, drying: 45 },
+    lace: { tiles: [9.7, 2.6, 0.67], warp: 0.7 },
+    milk: 0x8fb8b5,
   },
 };

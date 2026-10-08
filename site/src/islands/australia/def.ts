@@ -135,8 +135,18 @@ function surface(ctx: IslandContext): GroundSpec {
 
   return {
     layers: [seabed, beach, rock, heath],
-    // until the water arrives: the band a swash would keep wet, just above the datum
-    wetness: (g) => smoothstep(-0.6, -0.1, g.height).mul(float(1).sub(smoothstep(0.25, 1.0, g.height.add(g.noise(11).r.sub(0.5).mul(0.5))))),
+    // The sea's wetness memory (the manual, WATER): sand the swash has covered stays dark and glossy while the
+    // memory lasts. Its edge is the memory's own, between the sea's cells, pushed about by two sizes of noise
+    // where it is neither wet nor dry, so the top of the band is soft and uneven. Below -0.6 m the bed is the
+    // seabed layer as step 3b measured it through the water, and is left alone.
+    wetness: (g) => {
+      const sea = ctx.water;
+      if (!sea) return smoothstep(-0.6, -0.1, g.height).mul(float(1).sub(smoothstep(0.25, 1.0, g.height.add(g.noise(11).r.sub(0.5).mul(0.5)))));
+      const wet: TslNode = sea.foamAt(g.position.xz).y.toVar();
+      const ragged = g.noise(2.5).r.sub(0.5).mul(0.3).add(g.noise(11).g.sub(0.5).mul(0.45));
+      const edge = wet.mul(float(1).sub(wet)).mul(4);
+      return smoothstep(-0.6, -0.1, g.height).mul(smoothstep(0.1, 0.62, wet.add(ragged.mul(edge))));
+    },
     depthShade: 0.5,
   };
 }
