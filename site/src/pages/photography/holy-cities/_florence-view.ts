@@ -1,5 +1,5 @@
 // Florence's ground: one WebGL canvas laid in the page (as Jerusalem's is, _candles-ground.ts), from the head of the
-// Duomo's track to 0.6 of a screen below Florence's last photograph. It draws, for the page's place in the frame it is
+// Duomo's track to the head of Elsewhere (footFor). It draws, for the page's place in the frame it is
 // drawn in and for nothing else (the eye's height is a pure function of scrollY: Jack's condition, October 7, 2026):
 //
 //   the descent   the cathedral from the bell tower (_florence-mesh.ts, _florence-glsl.ts FAR), in true perspective
@@ -20,6 +20,10 @@
 //                 that afternoon's sun at the head and in the piazza's shade toward the foot. Its panels, borders and
 //                 courses run the whole width of the window, set out from the gallery's bays; under the rail's
 //                 words its dark end is lifted so that they read (QUIET), and no plain pier is kept for them.
+//   the foot      under the last photograph: a dado of the white, a base course, and the plinth of the green. The
+//                 light falls down the dado and on down the plinth; the plinth's top is the one line at which the
+//                 ground crosses the rail's inks' mark (the inks split on it: _inks.ts), from one edge of the window
+//                 to the other; the plinth goes into Elsewhere's dark wall, which is whole under it by then.
 //   the sky       at infinity: it does not ride the page.
 //
 // THE FAR LENS (the licence is Jack's: the passage need not be wholly logical; the camera ends facing the
@@ -52,8 +56,9 @@ import { FOCAL_PX, PX_PER_M, WALL_M, registerShaftGround } from './_elevator';
 import { ARC_OFF, ARC_R, DRUM_FOOT, EYE, LANTERN_TOP, PLATFORM, PLATFORM_R, R0, RANGE, SPRING, domeSpan, sunVector, type V3 } from './_duomo-model';
 import { buildFarMesh, galleryAt, NAVE, STRIDE, type FarMesh } from './_florence-mesh';
 import { buildGallery, GAL, GSTRIDE, type GalleryMesh } from './_florence-gallery';
-import { CLAD_FS, DEPTH_FS, FAR_FS, FAR_VS, FOLK_FS, FOLK_VS, GAL_DEPTH_FS, GAL_FS, GAL_VS, GRID_FS, QUAD_VS, SKY_FS } from './_florence-glsl';
-import { bakeHills, bakeTextures, CARRARA_SIZE, CIRRUS_PERIOD, HILLS_TOP, program, type FlorenceTextures, type Prog } from './_florence-bake';
+import { CLAD_FS, DEPTH_FS, FAR_FS, FAR_VS, FOLK_FS, FOLK_VS, FOOT_LIGHT, GAL_DEPTH_FS, GAL_FS, GAL_VS, GRID_FS, QUAD_VS, SKY_FS } from './_florence-glsl';
+import { ELSE_WHOLE } from './_candles-wall';
+import { bakeHills, bakeTextures, CARRARA_SIZE, CIRRUS_PERIOD, CIRRUS_TE, HILLS_TOP, program, type FlorenceTextures, type Prog } from './_florence-bake';
 import { lite } from './_titles';
 
 /** The eye's level in the far view, as a share of the window's height from its top. */
@@ -65,18 +70,28 @@ export const DOME_SHARE = 0.72;
  * The eye's height (m) when the near gallery enters the window's foot: a little under the nave's eave (42.7 m). It was
  * 47.5, over the nave's ridge (Jack, October 7, asked for a lower pan). By here the drum
  * is whole and stands on the eye's level, the octagon's body, the exedra and the south tribune's half-dome are whole
- * under it, and the nave's roof and the head of its clerestory come in from the left. The pan stops here and not
- * lower because under it the clerestory, 20 to 40 m from the eye, would fill the left of the window, and it is
- * drawn for a far view (_florence-mesh.ts): its panels and its round windows are flat at that range.
+ * under it, and the nave's roof and the head of its clerestory come in from the left (that head is built for
+ * being seen there, 20 to 40 m from the eye: _florence-mesh.ts CLERESTORY). The pan stops here and not lower: under
+ * it the clerestory's panelled wall, which is drawn and not built, would fill the left of the window.
  */
 export const EYE_END = 42;
 /** The gallery: how far its cornice stands out, and its sill's foot under its top (m; _florence-gallery.ts's GAL). */
 export const GALLERY = { out: GAL.out, foot: GAL.foot } as const;
 /** From the gallery's top down to the first photograph's top (m): the gallery to its sill's foot, and a hand of marble. */
 export const GALLERY_OVER_FIRST = 1.31;
-/** The marble below Florence's last photograph, in screens, and its going at its foot (the room's gap is under it). */
-export const FOOT_SCREENS = 0.6;
-export const FOOT_FADE = 0.2;
+/** Where no section follows Florence (the lab page): the wall's foot ends this many screens under the last photograph. */
+export const FOOT_SCREENS = 0.9;
+/**
+ * The wall's foot (fourth round, October 7, 2026). Under the last photograph's closing courses a dado of the white,
+ * then the plinth: `plinth` screens of it stand whole over the line where Elsewhere's wall is whole under it, and from
+ * there it goes into that wall, gone a little over Elsewhere's label. `hand`: from the last photograph's foot to the
+ * dado's head, m (the shader's FOOT_HAND and its closing courses). `dadoMin`: the least dado there may be, m.
+ * `white` and `green`: what the shader paints at the full light of the piazza's shade, as the tone curve takes it
+ * in (linear, before the curve): the darkest of the dado's white (a joint on a grey vein) and the lightest of the
+ * plinth's green (a pale thread), read off headless frames at 2000 by 1200. The rail's inks are told the white's
+ * darkest above the plinth's top and the green's lightest under it.
+ */
+export const FOOT = { hand: 0.39, plinth: 0.22, dadoMin: 0.3, clear: 8, white: 0.45, green: 0.3 } as const;
 /** The piazza's shade: its edge stands this many screens above the last photograph's foot at the window's left, and rises this many px per px to the right. */
 export const SHADE = { above: 0.34, slant: -0.055, soft: 0.085 } as const;
 /**
@@ -88,12 +103,14 @@ export const SHADE = { above: 0.34, slant: -0.055, soft: 0.085 } as const;
  */
 export const FLANK = { lead: 0.72, stile: 0.025 } as const;
 /**
- * Under the rail's words the flank's dark end is lifted to a floor (_florence-glsl.ts QUIET): nothing painted behind
- * the rail's column is darker than `floor` (relative luminance), and the rail's inks are told `says`. The lift is
- * whole to `from` px left of the rail's edge (its words end 28 px short of that edge) and gone `past` px beyond it,
- * about a bay of the gallery: it has no edge of its own.
+ * Under the rail's words nothing of the flank is painted darker than `floor` (relative luminance), and the rail's inks
+ * are told `says`. Down the panels the inlay's dark end is lifted to it (_florence-glsl.ts quiet()): whole to `from`
+ * px left of the rail's edge (its words end 28 px short of that edge), gone `past` px beyond it. The gallery's bays
+ * behind the words are built for it instead (the end bays: _florence-gallery.ts; endBays() below says how many).
  */
 export const QUIET = { floor: 0.205, says: 0.2, from: 22, past: 300 } as const;
+/** The title's stretch is at least this many px of scroll (the time it takes to read does not shrink with the window): where the pan is steep (a low window) it is begun sooner, the lantern still coming up. */
+export const TITLE_PX = 500;
 
 const RENDER_PX = 12e6;
 const MARGIN = 0.1;
@@ -130,6 +147,33 @@ export interface FlorenceLayout {
   gutters?: [number, number][];
   /** the photographs' boxes: left and right in the window, top and foot in the document (the wall is not drawn under them) */
   photos?: [number, number, number, number][];
+  /** the head of what follows Florence (Elsewhere's section), document px: the wall's foot is set out up from it */
+  next?: number;
+}
+/** The wall's foot, document px: the dado's head, the plinth's top (the line), where the plinth begins to go, where it has gone. */
+export interface FlorenceFoot { dado: number; line: number; solid: number; end: number }
+export function footFor(g: FlorenceLayout, vh: number): FlorenceFoot {
+  const dado = g.foot + FOOT.hand * PX_PER_M;
+  const next = g.next !== undefined && g.next > g.foot ? g.next : g.foot + FOOT_SCREENS * vh;
+  // (Elsewhere's wall is whole from ELSE_WHOLE of a screen over its head: the plinth is whole to a little under that)
+  const end = Math.round(next - FOOT.clear);
+  const solid = Math.min(end - 24, Math.round(next - ELSE_WHOLE * vh) + 6);
+  const line = Math.round(Math.min(solid - 60, Math.max(dado + FOOT.dadoMin * PX_PER_M, solid - FOOT.plinth * vh)));
+  return { dado, line, solid, end };
+}
+/**
+ * How many of the gallery's bays, from its start, are end bays: as many as it takes for the arcade's face right of the
+ * last one's pier (the first stone that is not an end stone) to stand clear of the rail's words, seen from the eye
+ * (the face stands GAL.face out from the wall, so it is seen larger about the window's middle).
+ */
+export function endBays(wallStart: number, rail: number, W: number): number {
+  if (!(rail > 0)) return 0;
+  const M = WALL_M / (WALL_M - GAL.face);
+  for (let k = 1; k < 48; k++) {
+    const axis = wallStart + (GAL.lead + (k + 0.5) * GAL.pitch) * PX_PER_M;
+    if (W / 2 + (axis - W / 2) * M >= rail - QUIET.from) return k;
+  }
+  return 0;
 }
 export interface FlorenceOptions {
   /** the track: the canvas is hung from it, under its own words (it must be positioned and stack its own) */
@@ -235,6 +279,10 @@ export function planFor(g: FlorenceLayout, W: number, vh: number): FlorencePlan 
   const eyeClear = zb - (horizon - (g.titleBottom + 14)) / m + 0.8;
   const byGallery = galleryTop - 0.5 * vh - ((g.titleBottom + 48 - 0.5 * vh) * (WALL_M - GALLERY.out)) / WALL_M;
   plan.titleUntil = Math.max(plan.titleFrom + 1, Math.min(byGallery, scrollAt(eyeClear)));
+  // (its stretch at least TITLE_PX: in a low window the pan is steep, and the stretch was 392 px at 1280 by 720, read
+  // for 0.4 of a screen. It is begun sooner there, no sooner than the cross standing on the eye's level; at 1440 by 900
+  // and 2000 by 1200 the stretch is 575 and 892 px and is as it was)
+  plan.titleFrom = Math.max(scrollAt(LANTERN_TOP), Math.min(plan.titleFrom, plan.titleUntil - TITLE_PX));
   // Where along the flank the window stands. The wall is set out by the building (the gallery's bays, a stile under
   // every second corbel) and by nothing of the page; the one thing left free is how far along it the window's left
   // edge is, within one panel's width. It is taken so that the panels' upright borders and fine lines (the shader's
@@ -285,6 +333,11 @@ export function descent(p: FlorencePlan, s: number): number {
 }
 
 // --- the sky's and the marble's luminance, for the rail's inks (mirrors the shaders) ---------------------------------------
+/** The shaders' tone curve on a grey (linear in, relative luminance out). */
+const toneLum = (v: number): number => {
+  const c = 0.42 * v;
+  return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14));
+};
 const lin8 = (v: number) => (v <= 10.3 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
 const lum8 = (r: number, g: number, b: number) => 0.2126 * lin8(r) + 0.7152 * lin8(g) + 0.0722 * lin8(b);
 // (under the eye's level the haze over the town is the lightest thing the far view paints behind the rail: 0.147 in
@@ -300,10 +353,28 @@ function skyLum(te: number): number {
   }
   return SKY_STOPS[SKY_STOPS.length - 1][1];
 }
+/**
+ * The lightest the sky paints at a height, wherever its cirrus has drifted: what the rail's light ink has to be read
+ * against (the inks are told the lightest a ground paints where it is under their mark: _inks.ts). The cirrus lies
+ * between CIRRUS_TE's two heights and is as light as 0.181 in headless frames at 2000 by 1200; the far hills' haze
+ * just over and under the eye's level as light as 0.147. Both are said a little under the inks' mark (0.179): the sky
+ * is the light ink's everywhere, and the ink goes to white on them. (Until the fourth round, October 7, 2026, the
+ * blue alone was said, 0.05 to 0.12 where a wisp is 0.18.)
+ */
+const CIRRUS_MOST = 0.1785;
+const HAZE_MOST = 0.15;
+function skyMost(te: number): number {
+  const s = skyLum(te) * 1.02 + 0.003;
+  if (te > CIRRUS_TE[0] && te < CIRRUS_TE[1]) return Math.max(s, CIRRUS_MOST);
+  if (te > -0.05 && te <= CIRRUS_TE[0] + 0.01) return Math.max(s, HAZE_MOST);
+  return s;
+}
 /** What comes up behind the rail in the far view, both in the bell tower's shadow (relative luminance of painted pixels
- *  in headless frames at 2000 by 1200, October 7, 2026): the nave's roof (its median), and the head of the nave's
- *  clerestory under the roof's edge (the lightest of its white: the rail's ink is the light one there). */
-export const FAR_LUM = { roof: 0.02, nave: 0.13 };
+ *  in headless frames at 2000 by 1200, October 7, 2026), the lightest of each: the nave's roof (its tiles' pale
+ *  firings; its median is 0.02), and the head of the nave's clerestory under the roof's edge (its white: 0.13 until
+ *  the cornice was built, whose string's weathering looks up at the sky: 0.152). Where either stands in a row the sky
+ *  may still stand beside it in the rail's column, so the row is said the lightest of what is in it. */
+export const FAR_LUM = { roof: 0.06, nave: 0.155 };
 
 interface Walker { a: number; v: number; coat: V3; phase: number; hair: V3; tall: number; dark: number }
 const hex = (h: string): V3 => [0, 2, 4].map((i) => (parseInt(h.slice(1 + i, 3 + i), 16) / 255) ** 2.2) as V3;
@@ -354,6 +425,7 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
   let galVao: WebGLVertexArrayObject | null = null, galBufs: WebGLBuffer[] = [];
   let galTex: WebGLTexture | null = null;
   let galSize: [number, number] = [1, 1];
+  let galBlind = -1;
   const galLight = new Float32Array(16);
   const walkers: Walker[] = [];
   for (let i = 0; i < 46; i++) walkers.push({ a: hash(i, 1) * 2 * Math.PI, v: (hash(i, 2) < 0.5 ? -1 : 1) * (0.01 + 0.022 * hash(i, 3)), coat: COATS[Math.floor(hash(i, 4) * COATS.length)], phase: hash(i, 5) * 40, hair: HAIR[Math.floor(hash(i, 6) * HAIR.length)], tall: 0.9 + 0.16 * hash(i, 7), dark: hash(i, 8) });
@@ -516,11 +588,13 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
   /** The gallery for this window: its triangles and its own shadow map (made again only if the window has grown past it). */
   function gallery(): void {
     const need = (W - plan.wallStart) / PX_PER_M + 0.4;
-    if (galMesh && galMesh.length >= need && galMesh.length < need + 4) return;
+    const blind = endBays(plan.wallStart, geo.rail, W);
+    if (galMesh && galMesh.length >= need && galMesh.length < need + 4 && blind === galBlind) return;
+    galBlind = blind;
     for (const b of galBufs) gl.deleteBuffer(b);
     if (galVao) gl.deleteVertexArray(galVao);
     if (galTex) gl.deleteTexture(galTex);
-    galMesh = buildGallery(need + 0.7);
+    galMesh = buildGallery(need + 0.7, blind);
     galVao = gl.createVertexArray()!;
     gl.bindVertexArray(galVao);
     const vb = gl.createBuffer()!;
@@ -557,6 +631,7 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
   let W = 0, vh = 0, BH = 0, px = 1, tierSeen = -1;
   let hillsWant = 'x', hillsHave = '';
   let plan = planFor(geo, innerWidth, innerHeight);
+  let foot = footFor(geo, innerHeight);
   function size(): void {
     W = document.documentElement.clientWidth || innerWidth;
     vh = innerHeight;
@@ -575,10 +650,11 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
     canvas.style.height = `${BH}px`;
     canvas.style.left = `${-geo.trackLeft}px`;
     plan = planFor(geo, W, vh);
+    foot = footFor(geo, vh);
     hillsWant = [cw, ch, plan.f, plan.cx, plan.horizon].join(',');
   }
   const isStill = () => rm.matches || gov.tier >= 4 || lite();
-  const end = () => geo.foot + FOOT_SCREENS * vh;
+  const end = () => foot.end;
 
   // --- the frame ------------------------------------------------------------------------------------------------------------
   const t0 = performance.now();
@@ -771,6 +847,8 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
         gl.uniform3f(P.u.uSun, sunDir[0], sunDir[1], sunDir[2]);
         gl.uniform3f(P.u.uEye, E[0], E[1], E[2]);
         gl.uniform2f(P.u.uShadowPx, 1 / shadowSize, 1 / domeSize);
+        // (the south clerestory's face looks toward -y: the sun's ray from it, per metre out)
+        gl.uniform2f(P.u.uNaveSun, sunDir[0] / sunDir[1], -sunDir[2] / sunDir[1]);
         texUnit(P, 'uShadow', 0, shadowTex);
         texUnit(P, 'uShadowDome', 1, domeTex);
         texUnit(P, 'uNoise', 2, tx.noise);
@@ -831,7 +909,8 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       gl.uniform1f(clad.u.uPlain, geo.rail > 0 ? -1e5 : W + 100);
       gl.uniform3f(clad.u.uQuiet, quiet[0], quiet[1], quiet[2]);
       gl.uniform3f(clad.u.uShade, geo.foot - SHADE.above * vh - y, SHADE.slant, SHADE.soft * vh);
-      gl.uniform2f(clad.u.uFade, end() - FOOT_FADE * vh - y, end() - y);
+      gl.uniform3f(clad.u.uBase, foot.line - y, foot.solid - y, foot.end - y);
+      gl.uniform1f(clad.u.uEnd, galBlind > 0 ? GAL.lead + (galBlind + 0.5) * GAL.pitch : -1e5);
       if (geo.band) gl.uniform4f(clad.u.uBand, geo.band[0] - y, geo.band[1] - y, 0, 1);
       else gl.uniform4f(clad.u.uBand, 0, 0, 0, 0);
       gl.uniform1f(clad.u.uFoot, geo.foot - y);
@@ -916,7 +995,6 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
         gl.uniformMatrix4fv(gal.u.uGalLight, false, galLight);
         gl.uniform2f(gal.u.uGalShadowPx, 1 / galSize[0], 1 / galSize[1]);
         gl.uniform3f(gal.u.uSunW, sunWall[0], sunWall[1], sunWall[2]);
-        gl.uniform1f(gal.u.uPx, px);
         gl.uniform3f(gal.u.uQuiet, quiet[0], quiet[1], quiet[2]);
         texUnit(gal, 'uGalShadow', 0, galTex);
         texUnit(gal, 'uNoise', 2, tx.noise);
@@ -973,10 +1051,17 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       // the inks' mark, so it says the floor.
       const eyeRow = still ? ycWin + 0.35 * PX_PER_M : vh / 2;
       if (row >= Math.min(ycWin, eyeRow + ((ycWin - eyeRow) * WALL_M) / (WALL_M - GALLERY.out))) {
-        // (at its foot the marble goes: where less than half of it is left, the ground is whatever lies under it. Until
-        // then the inlay under the rail has gone into the white as fast as the wall has gone: the shader's `melt`)
-        const left = 1 - smooth(end() - FOOT_FADE * vh, end(), docY);
-        return left < 0.5 ? null : Math.max(QUIET.says * left, 0.195);
+        // The wall's foot (the shader's own arithmetic). Down the dado the white's darkest, as the light falls; under
+        // the plinth's top the green's lightest (the ground crosses the inks' mark on that line and nowhere else);
+        // from where the plinth begins to go, Elsewhere's wall is whole under it and its own ground answers (it says
+        // the most that wall paints, which is more than is left of the plinth by there).
+        if (docY >= foot.solid) return null;
+        if (docY >= foot.line) {
+          const deep = smooth(foot.line, foot.solid, docY);
+          return toneLum(FOOT.green * FOOT_LIGHT.fall * (1 + (FOOT_LIGHT.deep - 1) * deep * (2 - deep)));
+        }
+        if (docY > foot.dado) return toneLum(FOOT.white * (1 + (FOOT_LIGHT.fall - 1) * smooth(foot.dado, foot.line, docY)));
+        return QUIET.says;
       }
       // the far view: the sky by its height; the nave where it has come up behind the rail (its roof, and under the
       // roof's edge the head of its clerestory: both in the bell tower's shadow there, the roof nearly black, the
@@ -998,10 +1083,11 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
           if (eave !== null && row > eave - 3) wall = true;
           else if (ridge !== null && row > ridge) roof = true;
         }
-        if (wall) return FAR_LUM.nave;
-        if (roof) return FAR_LUM.roof;
+        const sky = skyMost((horizonWin - row) / plan.f);
+        if (wall) return Math.max(sky, FAR_LUM.nave);
+        if (roof) return Math.max(sky, FAR_LUM.roof);
       }
-      return skyLum((horizonWin - row) / plan.f);
+      return skyMost((horizonWin - row) / plan.f);
     },
   };
   const unregister = registerShaftGround(ground);

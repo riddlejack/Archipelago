@@ -66,8 +66,10 @@
 //     and the street's, the next from there to just under the last photograph, and its closing courses and the
 //     tiers below them stand in the open; the two tiers set to the page begin behind the sill and the label's
 //     course so that no border lies along a photograph's head. The borders are slim and drawn as stone long in
-//     the weather. Under the rail's words the scheme's dark end (the green, the red, the shade in the gallery's
-//     arches) is lifted to a floor so that the words keep 4.5:1 on every painted pixel (_florence-glsl.ts QUIET);
+//     the weather. Under the rail's words the panels' dark end (the green, the red) is lifted to a floor so
+//     that the words keep 4.5:1 on every painted pixel (_florence-glsl.ts quiet()); the gallery's bays behind the
+//     words are built for it instead (fourth round, October 7: end bays, their arches blind, their inlay and their
+//     red of paler marble, their shade open: _florence-gallery.ts; drawn, not from a source);
 //     in a window with no rail (captions lie on the wall there) the wall is the white alone. The white is Carrara's own (second round): a clean, faintly cool
 //     white with grey veining, lit as the eye has it standing close to a white wall in that sun, less given to the
 //     low sun's yellow than the far view is. The wall is not drawn under a photograph that has arrived and come to
@@ -75,6 +77,10 @@
 //   The light on the flank: the same sun (the flank looks toward 181.3°; the sun stood 44.8° west of that), so the
 //     gallery's shadows fall to the right and down. The piazza's shade at the foot is drawn: no survey of the
 //     buildings across the piazza is behind its edge.
+//   The wall's foot (fourth round, October 7). Under the last photograph's closing courses a dado of the white, a
+//     base course, and a plinth of the green, the light falling down them, the plinth going into Elsewhere's dark
+//     wall (_florence-view.ts footFor). Drawn: the cathedral's own base is not measured here, and the plinth's
+//     top is set to the page (it is the one line at which the ground crosses the rail's inks' mark).
 //   The sky: its blues from frame -004, top to horizon. The cirrus is after the wisps on -004's horizon; its drift is
 //     drawn. The far hills are after the low blue hills in -004's corners and -005's background: no hill in them is
 //     a real one, and the town under them is left in haze.
@@ -171,6 +177,8 @@ export interface DuomoGeometry {
   gutters?: [number, number][];
   /** the photographs' boxes: left and right in the window, top and foot in the document */
   photos?: [number, number, number, number][];
+  /** the head of the section that follows Florence, document px (the wall's foot is set out up from it) */
+  next?: number;
 }
 export interface DuomoOptions {
   /** The scene's track in the page: the canvas is made a child of it (it must be positioned and stack its own). */
@@ -207,6 +215,7 @@ export function mountDuomo(_host: HTMLElement, opts: DuomoOptions): DuomoHandle 
       titleRight: g.titleRight ?? g.trackLeft + 24 + Math.min(590, 0.33 * window.innerWidth),
       gutters: g.gutters,
       photos: g.photos,
+      next: g.next,
     };
   };
   // (another module looks for the old marble's element by this name: one is left, holding nothing)
@@ -236,8 +245,8 @@ export function mountDuomo(_host: HTMLElement, opts: DuomoOptions): DuomoHandle 
 /**
  * In the room (_light.ts): the track is `[data-hc-passage="duomo"]`, the first thing in #florence, and holds the
  * title; the rows of #florence follow it and those of #florence-street follow them. The picture runs from the track's
- * top to FOOT_SCREENS of a screen below #florence-street's last photograph (over the room's gap into Elsewhere, which
- * is left as it was).
+ * top, down the wall's foot under #florence-street's last photograph (a dado, the plinth), to the head of Elsewhere,
+ * over the room's gap (_florence-view.ts footFor).
  */
 export function duomoGround(ctx: LightContext): LightHandle {
   const sec = ctx.section('florence');
@@ -245,6 +254,8 @@ export function duomoGround(ctx: LightContext): LightHandle {
   const none: LightHandle = { relayout() {}, destroy() {} };
   if (!sec || !track) return none;
   const street = ctx.section('florence-street');
+  // (what follows Florence: the wall's foot, its plinth, stands over Elsewhere's head)
+  const after = ctx.section('elsewhere');
   const title = track.querySelector<HTMLElement>('[data-hc-title]');
   let suns: Record<string, DuomoSun> = {};
   try {
@@ -323,6 +334,7 @@ export function duomoGround(ctx: LightContext): LightHandle {
       titleRight,
       gutters,
       photos: photos.filter((r) => r.hides).map((r) => [r.left - window.scrollX, r.top, r.right - window.scrollX, r.bottom]),
+      next: after ? layTop(after) : undefined,
       vh,
     };
   };
@@ -372,7 +384,7 @@ export function duomoGround(ctx: LightContext): LightHandle {
   return {
     relayout() {
       read();
-      const now = [g.trackTop, g.trackLeft, g.firstPhoto, g.foot, g.rail, g.vh, g.band?.[0] ?? 0, g.titleBottom, g.titleRight].map((v) => Math.round(v ?? 0)).join(',');
+      const now = [g.trackTop, g.trackLeft, g.firstPhoto, g.foot, g.rail, g.vh, g.band?.[0] ?? 0, g.titleBottom, g.titleRight, g.next].map((v) => Math.round(v ?? 0)).join(',');
       if (now !== box) {
         box = now;
         h.relayout();

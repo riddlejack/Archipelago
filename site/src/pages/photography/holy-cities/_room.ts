@@ -303,9 +303,11 @@ function rowItems(rows: RowGroup['rows']): RoomItem[] {
 const BLACK: Oklch = { l: 0, c: 0, h: 0 };
 const ON_BLACK = new Set(['opener', 'jerusalem', 'holy-sepulchre', 'ending', 'colophon']);
 const LIGHT = new Set(['western-wall', 'old-city', 'vatican', 'palm-sunday', 'st-peters-dome', 'april-21', 'rome-street', 'florence', 'florence-street']);
-/** The gap before a section where the ground changes, in vh (default 70): shorter here, since nothing is drawn in
- *  them (black to the Wall's stone; Florence's marble to the dark of Elsewhere; that dark to the ending's black). */
-const GAP_VH: Record<string, number> = { 'western-wall': 45, elsewhere: 45, ending: 55 };
+/** The gap before a section where the ground changes, in vh (default 70): shorter where nothing is drawn in it (black
+ *  to the Wall's stone; Elsewhere's dark to the ending's black). Florence's into Elsewhere is longer (it was 45): the
+ *  foot of the cathedral's wall stands in it, a dado of the white with the light falling down it and the plinth of
+ *  the green going into Elsewhere's wall (_florence-view.ts footFor; Jack asked for a small gap and a gentler graded passage into Elsewhere). */
+const GAP_VH: Record<string, number> = { 'western-wall': 45, elsewhere: 78, ending: 55 };
 const ground = (id: string): Pick<RoomSection, 'ground' | 'groundColor' | 'gap'> => ({
   ground: LIGHT.has(id) ? 'light' : 'dark',
   ...(ON_BLACK.has(id) ? { groundColor: BLACK } : {}),

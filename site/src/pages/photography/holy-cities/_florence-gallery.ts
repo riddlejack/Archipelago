@@ -32,6 +32,16 @@
 //     lily, the Medici arms). The moulding of the cornice at the walk's edge and of the sill are drawn as an ogee
 //     under a fillet: their true sections are not in either source at a size to measure.
 //
+// THE END BAYS (fourth round, October 7, 2026). The rail's words lie over the gallery's first bays as it passes, and
+//   they need every painted pixel behind them light. Those bays are built for it, not veiled: `blind` bays from the
+//   gallery's start have their arches closed, each by one slab of the white set BLIND_BACK behind the arcade's face
+//   (the arch's own edge throws its shadow on it), solid behind it to the wall (its underside shows from below, where
+//   an open bay shows its vault); and every stone from the start to the first
+//   open arch's jamb is marked an end stone (its material's number is 8 more), which the shader reads: the inlay and
+//   the red members there are of paler marble and the shade is held up by the light thrown back into it
+//   (_florence-glsl.ts GAL_FS). The cornice, the string, the sill and the floor are jointed at that jamb. The open
+//   bays' stones keep their own numbers, so each looks as it did.
+//
 // The frame: x metres along the wall from the gallery's start (off the window's left: _florence-view.ts FLANK), y metres up from the walk's floor
 // (so everything is under 0), z metres into the wall from the wall plane (so everything stands at z <= 0). A vertex
 // is thirteen numbers: its place, its normal, two surface coordinates in metres, its material, its stone's own number,
@@ -39,7 +49,9 @@
 import type { P2, V3 } from './_duomo-model';
 
 /** Levels in metres under the walk's floor, the bay, the corbels' width and how far the cornice stands out. */
-export const GAL = { out: 0.62, pitch: 0.62, lead: -0.185, corbelW: 0.19, arch: 0.12, abacus: 0.56, corbel: 0.645, sill: 1.175, foot: 1.26 } as const;
+export const GAL = { out: 0.62, pitch: 0.62, lead: -0.185, corbelW: 0.19, arch: 0.12, abacus: 0.56, corbel: 0.645, sill: 1.175, foot: 1.26, face: 0.54, jamb: 0.21 } as const;
+/** An end stone's material is its own plus this (the shader's `endS`). */
+export const GEND = 8;
 /** Materials (the fragment shader's branches). */
 export const GMAT = { WHITE: 0, RED: 1, CHEEK: 2, ARCADE: 3, FLOOR: 4 } as const;
 export const GSTRIDE = 13;
@@ -52,9 +64,10 @@ export interface GalleryMesh {
   length: number;
 }
 
-const FRONT = 0.54;       // the arcade's face, out from the wall
+const FRONT = GAL.face;   // the arcade's face, out from the wall
 const BACK = 0.455;       // its back
-const JAMB = 0.21;        // an arch's half width
+const JAMB = GAL.jamb;    // an arch's half width
+const BLIND_BACK = 0.045; // a blind arch's slab stands this far behind the face
 const SPRING = 0.1;       // where it springs, over the abaci's tops
 const TIER_OUT = [0.5, 0.36, 0.215];
 
@@ -76,10 +89,13 @@ class G {
   i: number[] = [];
   n = 0;
   stone = 1;
+  /** what is added now is an end stone; and where along the wall the end stones stop (a profile drawn out across it is jointed there) */
+  end = false;
+  endX = -Infinity;
   /** a vertex: x, y, d (out from the wall), its normal in the same three, then the rest */
   add(x: number, y: number, d: number, nx: number, ny: number, nd: number, u: number, w: number, mat: number, seed: number, occ: number, ja = 1, jb = 1): number {
     const l = Math.hypot(nx, ny, nd) || 1;
-    this.v.push(x, y, -d, nx / l, ny / l, -nd / l, u, w, mat, seed, occ, ja, jb);
+    this.v.push(x, y, -d, nx / l, ny / l, -nd / l, u, w, mat + (this.end ? GEND : 0), seed, occ, ja, jb);
     return this.n++;
   }
   quad(a: number, b: number, c: number, d: number): void {
@@ -93,8 +109,13 @@ class G {
     const cuts: number[] = [x0];
     for (let x = x0 - phase + len; x < x1 - 0.05; x += len) if (x > x0 + 0.05) cuts.push(x);
     cuts.push(x1);
+    const was = this.end;
     for (let s = 0; s + 1 < cuts.length; s++) {
-      const xa = cuts[s], xb = cuts[s + 1], seed = this.stone++;
+      const seed = this.stone++;
+      // (a stone the end stones' line crosses is two stones there, of the one number: every other stone is as it was)
+      const split = this.endX > cuts[s] + 1e-4 && this.endX < cuts[s + 1] - 1e-4;
+      for (const [xa, xb] of split ? [[cuts[s], this.endX], [this.endX, cuts[s + 1]]] : [[cuts[s], cuts[s + 1]]]) {
+      this.end = xb <= this.endX + 1e-4;
       for (const r of runs) {
         const P = r.pts;
         const occ = (p: P2) => (typeof r.occ === 'number' ? r.occ : r.occ(p[0], p[1]));
@@ -105,9 +126,10 @@ class G {
         const run: number[] = [0];
         seg.forEach((g) => run.push(run[run.length - 1] + g.l));
         const j = r.joints === false ? [1, 1, 1, 1] : [0, xb - xa, xb - xa, 0];
+        const u0 = r.joints === false ? xa - x0 : 0;
         const put = (p: P2, n: P2, w: number): [number, number] => [
-          this.add(xa, p[1], p[0], 0, n[1], n[0], 0, w, r.mat, seed, occ(p), j[0], j[1]),
-          this.add(xb, p[1], p[0], 0, n[1], n[0], xb - xa, w, r.mat, seed, occ(p), j[2], j[3]),
+          this.add(xa, p[1], p[0], 0, n[1], n[0], u0, w, r.mat, seed, occ(p), j[0], j[1]),
+          this.add(xb, p[1], p[0], 0, n[1], n[0], u0 + xb - xa, w, r.mat, seed, occ(p), j[2], j[3]),
         ];
         if (r.smooth) {
           const ring = P.map((p, k) => {
@@ -122,7 +144,9 @@ class G {
           }
         }
       }
+      }
     }
+    this.end = was;
   }
   /** A flat piece in a plane of constant x: corners [d, y] in order round it; the normal is +x or -x. */
   cheek(x: number, pts: P2[], side: number, mat: number, seed: number, occ: (d: number, y: number) => number, uv: (d: number, y: number) => P2, ja = 1, jb = 1): void {
@@ -159,14 +183,17 @@ function archOutline(): { pts: P2[]; spring: number; tip: number } {
 }
 
 /**
- * The gallery from its start to `length` metres along the wall (the bays that fit, the last one whole).
+ * The gallery from its start to `length` metres along the wall (the bays that fit, the last one whole). Its first
+ * `blind` bays are the end bays: their arches closed, their stones marked (the header).
  */
-export function buildGallery(length: number): GalleryMesh {
+export function buildGallery(length: number, blind = 0): GalleryMesh {
   const g = new G();
   const { pitch: P, corbelW: CW } = GAL;
   const bays = Math.max(1, Math.ceil((length - GAL.lead) / P));
   const L = GAL.lead + (bays + 0.5) * P;
   const centre = (k: number) => GAL.lead + (k + 0.5) * P;
+  // the end stones stop at the first open arch's jamb
+  g.endX = blind > 0 ? centre(blind) + P / 2 - JAMB : -Infinity;
   const H = (GAL.sill - GAL.corbel) / 3;
   const top = GAL.abacus - GAL.arch;       // the arcade's height
 
@@ -207,12 +234,15 @@ export function buildGallery(length: number): GalleryMesh {
 
   // --- what closes the gallery's end at its start, off the window (it throws shadow; the eye never stands left of it) ---
   const endSeed = g.stone++;
+  g.end = blind > 0;
   g.cheek(0, [[0, 0], [GAL.out, 0], [GAL.out, -GAL.arch], [0, -GAL.arch]], -1, GMAT.WHITE, endSeed, () => 1, (d, y) => [d, -y]);
   g.cheek(0, [[0, -GAL.arch], [FRONT, -GAL.arch], [FRONT, -GAL.abacus], [0, -GAL.abacus]], -1, GMAT.WHITE, endSeed, () => 1, (d, y) => [d, -y]);
 
   const outline = archOutline();
   for (let k = 0; k <= bays; k++) {
     const xc = centre(k);
+    // (the corbel under the last end bay's pier is an end stone, and its abacus)
+    g.end = blind > 0 && k <= blind;
     // --- a corbel: three tiers, each one stone ------------------------------------------------------------------------------
     for (let j = 0; j < 3; j++) {
       // (the tier's face is drawn out across the corbel as one stone: its number is the next one, and its cheeks share it)
@@ -302,6 +332,9 @@ export function buildGallery(length: number): GalleryMesh {
     // --- the bay to this corbel's right: the arcade's face with its arch, the arch's reveal, the vault behind it -------------
     const xm = xc + P / 2, yb = -GAL.abacus;
     const pierSeed = [100000 + k, 100000 + k + 1];
+    const shut = k < blind;
+    g.end = shut;
+    let slabSeed = 0;
     for (const side of [-1, 1]) {
       const archSeed = g.stone++;
       const pSeed = pierSeed[side < 0 ? 0 : 1];
@@ -346,16 +379,20 @@ export function buildGallery(length: number): GalleryMesh {
           const tx = p1[0] - p0[0], ty = p1[1] - p0[1];
           if (q > a) run += Math.hypot(O[q][0] - O[q - 1][0], O[q][1] - O[q - 1][1]);
           const seed = q <= outline.spring && a === 0 ? pSeed : archSeed;
+          // (a blind arch's reveal goes back to its slab and no farther)
+          const back = shut ? FRONT - BLIND_BACK : BACK;
           ring.push([
-            g.add(X(O[q][0]), Y(O[q][1]), FRONT, side * -ty, tx, 0, run, 0, GMAT.WHITE, seed, 0.8),
-            g.add(X(O[q][0]), Y(O[q][1]), BACK, side * -ty, tx, 0, run, FRONT - BACK, GMAT.WHITE, seed, 0.5),
+            g.add(X(O[q][0]), Y(O[q][1]), FRONT, side * -ty, tx, 0, run, 0, GMAT.WHITE, seed, shut ? 0.9 : 0.8),
+            g.add(X(O[q][0]), Y(O[q][1]), back, side * -ty, tx, 0, run, FRONT - back, GMAT.WHITE, seed, shut ? 0.78 : 0.5),
           ]);
         }
         for (let q = 0; q + 1 < ring.length; q++) g.quad(ring[q][0], ring[q][1], ring[q + 1][1], ring[q + 1][0]);
       }
       // the vault behind: a plain pointed barrel back to the wall, a little wider than the arch
-      {
-        const seed = g.stone++;
+      const vaultSeed = g.stone++;
+      if (side < 0) slabSeed = vaultSeed;
+      if (!shut) {
+        const seed = vaultSeed;
         const hw = JAMB + 0.012, rise = 0.315, e = (rise * rise - hw * hw) / (2 * hw), R = hw + e;
         const sec: { p: P2; n: P2 }[] = [{ p: [hw, 0], n: [-1, 0] }];
         const amax = Math.acos(e / R);
@@ -375,6 +412,22 @@ export function buildGallery(length: number): GalleryMesh {
         for (let q = 0; q + 1 < ring.length; q++) g.quad(ring[q][0], ring[q][1], ring[q + 1][1], ring[q + 1][0]);
       }
     }
+    if (shut) {
+      // the slab that closes the arch: one stone of the white behind the whole opening (the face hides what of it is
+      // not in the arch), a little open to the sky's light (its coordinates begin well under a face's head: nothing
+      // drips on it from a ledge)
+      const d = FRONT - BLIND_BACK, hw = JAMB + 0.03, hi = top + 0.01;
+      const sv = (x: number, y: number) => g.add(xm + x, yb + y, d, 0, 0, 1, x, 0.5 + hi - y, GMAT.WHITE, slabSeed, 0.88 - 0.1 * Math.min(1, Math.max(0, (y - 0.2) / 0.2)));
+      g.quad(sv(-hw, 0), sv(hw, 0), sv(hw, hi), sv(-hw, hi));
+    }
+  }
+  g.end = blind > 0;
+  if (blind > 0) {
+    // what is behind the blind arches is stone to the wall: its underside at the arcade's foot, from the gallery's
+    // start to the first open bay's vault, seen from below between the abaci (where an open bay shows its vault)
+    const x1 = centre(blind) + P / 2 - JAMB - 0.012, yb = -GAL.abacus;
+    const uv = (x: number, d: number) => g.add(x, yb, d, 0, -1, 0, x, d, GMAT.WHITE, 200000, 0.62 + 0.25 * (d / FRONT));
+    g.quad(uv(0, 0), uv(x1, 0), uv(x1, FRONT), uv(0, FRONT));
   }
   // the arcade's face over the first corbel's left half, to the gallery's start
   {
@@ -383,6 +436,7 @@ export function buildGallery(length: number): GalleryMesh {
     const fv = (x: number, y: number) => g.add(x, yb + y, FRONT, 0, 0, 1, x - x1 - P / 2, y, GMAT.ARCADE, seed, 0.9, x, 1);
     if (x1 > 0.01) g.quad(fv(0, 0), fv(x1, 0), fv(x1, top), fv(0, top));
   }
+  g.end = false;
 
   // Every triangle wound so that its face looks the way its normals do.
   const idx = g.i;

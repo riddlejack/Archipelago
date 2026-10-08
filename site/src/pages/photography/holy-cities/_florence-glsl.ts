@@ -9,7 +9,8 @@
 //   DEPTH   the same triangles from the sun, once, for the shadow map.
 //   FOLK    the visitors on the lantern's gallery, a small upright card each, drawn as a figure.
 //   CLAD    the south flank's cladding at wall scale, page-anchored, the room's own camera (_elevator.ts): its three
-//           marbles, in the sun at the head and in the piazza's shade toward the foot.
+//           marbles, in the sun at the head and in the piazza's shade toward the foot; at the foot a dado of the
+//           white, a base course and the plinth of the green, the light falling down them.
 //   GAL     the gallery that crowns the aisle wall (_florence-gallery.ts), as triangles through the room's camera,
 //           with its own shadow map from the same sun.
 //
@@ -148,6 +149,12 @@ float cover(float mat, vec2 uv, float aux, float fw) {
     float d = length(uv - vec2(10.4857, 47.05)) - 2.95;
     return clamp(0.5 + d / max(fw, 1e-4), 0.0, 1.0);
   }
+  if (mat == 12.0) {
+    // the south clerestory's round windows (_florence-mesh.ts CLERESTORY)
+    float bay = uv.x < 21.75 ? 12.1 : uv.x < 41.3 ? 31.4 : uv.x < 61.05 ? 51.2 : 70.9;
+    float d = length(uv - vec2(bay, 35.1)) - 2.7;
+    return clamp(0.5 + d / max(fw, 1e-4), 0.0, 1.0);
+  }
   return 1.0;
 }`;
 
@@ -184,6 +191,10 @@ uniform sampler2DShadow uShadow;
 uniform sampler2DShadow uShadowDome;
 uniform vec2 uShadowPx;     // a texel of the cathedral's shadow map, and of the dome's
 uniform sampler2D uTile;
+uniform vec2 uNaveSun;      // the sun's ray from the south clerestory's face: metres west along the wall, and metres up, for each metre out from it
+// How fine the weather lies (marble()'s patches are metres across for a view from 100 m: the south clerestory's
+// head is seen from 20 to 40, and has them three times finer).
+float gW = 1.0;
 
 const vec3 WHITE = vec3(0.66, 0.60, 0.50);
 const vec3 GREEN = vec3(0.022, 0.036, 0.030);
@@ -216,12 +227,13 @@ vec3 marble(vec2 uv, vec2 size, float seed, float weather, float fw, out float j
   vec4 r = rnd(id);
   vec3 c = WHITE * (0.90 + 0.16 * r.x);
   c = mix(c, OCHRE, 0.3 * step(0.86, r.y) * weather);
-  vec4 n1 = nz(uv * vec2(1.25, 0.11) + seed * 1.7 + 3.1);
-  vec4 n2 = nz(uv * 0.42 + seed * 9.0);
-  vec4 n3 = nz(uv * 3.3 + seed * 5.0);
+  vec2 wv = uv * gW;
+  vec4 n1 = nz(wv * vec2(1.25, 0.11) + seed * 1.7 + 3.1);
+  vec4 n2 = nz(wv * 0.42 + seed * 9.0);
+  vec4 n3 = nz(wv * 3.3 + seed * 5.0);
   float st = ((n1.r - 0.44) * 3.4 + (n2.g - 0.46) * 2.0 + 0.12) * weather;
   c = mix(c, mix(OCHRE, STAIN, 0.65), 0.5 * smoothstep(0.0, 0.6, st));
-  vec4 n4 = nz(uv * 13.0 + seed * 3.0);
+  vec4 n4 = nz(wv * 13.0 + seed * 3.0);
   float crust = smoothstep(0.40, 0.45, st + 0.4 * (n3.b - 0.5) + 0.25 * (n4.r - 0.5) + 0.2 * (r.z - 0.5));
   c = mix(c, STAIN * (0.72 + 0.5 * n3.a), crust * 0.9);
   c = mix(c, SOOT, smoothstep(0.80, 0.86, st + 0.35 * (n3.g - 0.5) + 0.25 * (n4.g - 0.5)) * 0.8);
@@ -235,10 +247,15 @@ vec3 panel(vec3 under, vec2 p, vec2 a, vec2 b, float fw) {
   float w = min(0.3, (b.x - a.x) * 0.16);
   float in0 = 1.0 - smoothstep(-0.5 * fw, 0.5 * fw, d);
   float in1 = 1.0 - smoothstep(-0.5 * fw, 0.5 * fw, d + w);
-  vec3 c = mix(under, GREEN * (0.9 + 0.5 * nz(p * 3.0).a), in0);
+  vec3 green = GREEN * (0.9 + 0.5 * nz(p * 3.0).a);
+  // (seen close, on the south clerestory: the green's own mottle and its pale threads)
+  if (gW > 1.5) green = mix(green * (0.7 + 0.8 * nz(p * 23.0).g), vec3(0.085, 0.11, 0.095), 0.7 * smoothstep(0.6, 0.68, nz(p * vec2(7.0, 5.0)).b));
+  vec3 c = mix(under, green, in0);
   // the white field: slabs of its own, jointed
   float j;
-  vec3 field = marble(p + 7.0, vec2(0.95, 0.62), 31.0, 0.35, fw, j) * 1.04;
+  vec3 field = marble(p + 7.0, vec2(0.95, 0.62), 31.0, gW > 1.5 ? 0.22 : 0.35, fw, j) * 1.04;
+  // (and the field standing a finger back in its frame: the shade that lies along its edge)
+  if (gW > 1.5) field *= 1.0 - 0.2 * (1.0 - smoothstep(0.0, 0.035, -(d + w)));
   c = mix(c, field, in1);
   float pl = 1.0 - smoothstep(0.03, 0.03 + fw, abs(d + 2.1 * w));
   c = mix(c, PINK, pl * step(1.2, b.x - a.x) * 0.9 * (1.0 - smoothstep(0.04, 0.14, fw)));
@@ -247,7 +264,7 @@ vec3 panel(vec3 under, vec2 p, vec2 a, vec2 b, float fw) {
 // the cladding of the body, seen far off: stiles and green-framed panels in tiers, a green and a red course between them
 vec3 clad(vec2 uv, float fw, float seed) {
   float j;
-  vec3 c = marble(uv, vec2(1.3, 0.7), seed, 0.45, fw, j);
+  vec3 c = marble(uv, vec2(1.3, 0.7), seed, gW > 1.5 ? 0.28 : 0.45, fw, j);
   float TH = 4.7;
   float ty = mod(uv.y - 1.2, TH);
   float mx = mod(uv.x, 2.35);
@@ -448,6 +465,16 @@ void surface(out Surf s, float fw) {
       c *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.05, e)) * near;
       s.alb = c * (1.0 - 0.72 * jl);
       s.occ = part == 1.0 ? 0.7 : part == 3.0 ? (ax > 1.117 ? 0.45 : 0.9) : part == 4.0 ? 0.6 + 0.3 * smoothstep(1.25, 1.6, ax) : 1.0;
+    } else if (aux >= 300.0 && aux < 310.0) {
+      // the south clerestory's cornice (_florence-mesh.ts): 300 the string, 301 a bracket's foot and face, 302 its
+      // cheek, 303 the corona's soffit, 304 its face and top, 305 the ogee. Each bracket one stone; the corona in long
+      // ones. What looks down or stands under the corona holds the wet.
+      gW = 3.0;
+      bool br = aux == 301.0 || aux == 302.0;
+      s.alb = marble(uv, br ? vec2(0.7, 1.3) : vec2(1.4, 0.45), aux, aux == 303.0 ? 0.6 : 0.38, fw, j);
+      s.alb *= 0.95 + 0.1 * nz(uv * 11.0 + aux).a;
+      s.occ = aux == 303.0 ? 0.42 + 0.3 * smoothstep(0.1, 0.44, uv.y) : aux == 302.0 ? 0.55 + 0.3 * smoothstep(0.0, 0.36, uv.x) : aux == 301.0 ? 0.85 : 1.0;
+      gW = 1.0;
     } else if (aux == 60.0) {
       s.alb = vec3(0.50, 0.35, 0.19) * (0.8 + 0.4 * nz(uv * 6.0 + vPos.xy).r);
     } else if (aux == 40.0 || aux == 41.0) {
@@ -605,6 +632,37 @@ void surface(out Surf s, float fw) {
     } else {
       s.alb = clad(uv, fwc, aux);
     }
+  } else if (mat == 12.0) {
+    // The south clerestory, whose head is seen close as the pan ends (_florence-mesh.ts: its cornice and its round
+    // windows' mouldings are built; here the wall). The cladding's tiers as on the rest of the body, set so that the
+    // top one's panels close a hand under the string; round each window a white ring, a red band with white points
+    // and two green lines, as the drum's have; plain courses behind the brackets. Its weather three times finer.
+    gW = 3.0;
+    vec3 c = clad(uv + vec2(0.0, 2.3), fw, 2.0);
+    float bay = uv.x < 21.75 ? 12.1 : uv.x < 41.3 ? 31.4 : uv.x < 61.05 ? 51.2 : 70.9;
+    vec2 dd = uv - vec2(bay, 35.1);
+    float r = length(dd);
+    if (r < 3.8) {
+      float an = atan(dd.y, dd.x);
+      c = mix(c, WHITE * 1.03, 1.0 - smoothstep(3.55 - 0.5 * fw, 3.55 + 0.5 * fw, r));
+      float red = (1.0 - smoothstep(3.22 - 0.5 * fw, 3.22 + 0.5 * fw, r)) * smoothstep(2.8 - 0.5 * fw, 2.8 + 0.5 * fw, r);
+      float tooth = abs(fract(an / 6.2832 * 28.0) - 0.5) * 2.0;
+      float lim = 1.0 - (r - 2.8) / 0.42;
+      float aw = 0.5 * fw / max(r * 6.2832 / 56.0, 1e-3);
+      c = mix(c, mix(PINK, WHITE, 1.0 - smoothstep(lim - aw, lim + aw, tooth)), red);
+      float lines = (1.0 - smoothstep(0.03, 0.03 + fw, abs(r - 3.24))) + (1.0 - smoothstep(0.03, 0.03 + fw, abs(r - 2.77)));
+      c = mix(c, GREEN, clamp(lines, 0.0, 1.0));
+    }
+    if (uv.y > 41.0) {
+      float j;
+      c = marble(uv, vec2(1.0, 0.45), 7.0, 0.4, fw, j);
+    }
+    // the stone's own grain; the wet that stays under the string and behind the brackets
+    c *= 0.95 + 0.1 * nz(uv * 11.0).a;
+    c = mix(c, STAIN * 0.9, 0.22 * smoothstep(0.5, 0.68, nz(vec2(uv.x * 4.0, uv.y * 0.6)).r) * smoothstep(39.4, 41.0, uv.y));
+    s.alb = c;
+    s.occ = 1.0 - 0.5 * smoothstep(41.0, 41.75, uv.y);
+    gW = 1.0;
   } else if (mat == 4.0) {
     s.alb = vec3(0.016, 0.02, 0.028);
     float lead = 1.0 - smoothstep(0.0, 0.03 + fw, min(abs(fract(atan(uv.y, uv.x) / 6.2832 * 12.0) - 0.5) * length(uv) * 0.52, abs(length(uv) - 1.2)));
@@ -685,6 +743,25 @@ void surface(out Surf s, float fw) {
   }
 }
 
+// The sun on the south clerestory's head, computed: the cathedral's shadow map has 6 cm to a texel there and a bracket
+// is 30 wide. What the corona and the brackets keep off a place u m east of the façade, z up and d out from the
+// wall's face: the sun's ray from the place is uNaveSun.x m farther west and uNaveSun.y m higher for each metre out.
+float corniceSun(float u, float z, float d, float e) {
+  float s = 1.0;
+  // the corona's foot, 41.80 up, to 0.44 out
+  if (z < 41.8 && d < 0.44) s = smoothstep(-e, e, (41.8 - z) - (0.44 - d) * uNaveSun.y);
+  // the brackets: 0.30 wide from 0.025 in every 0.70, 41.28 to 41.80 up, 0.36 out
+  if (d < 0.355) {
+    for (int k = 0; k < 2; k++) {
+      float b0 = (floor(u / 0.7) - float(k)) * 0.7 + 0.025;
+      float ta = max(max((u - b0 - 0.3) / uNaveSun.x, (41.28 - z) / uNaveSun.y), 0.0);
+      float tb = min(min((u - b0) / uNaveSun.x, (41.8 - z) / uNaveSun.y), 0.36 - d);
+      s *= 1.0 - smoothstep(0.0, 2.0 * e, tb - ta);
+    }
+  }
+  return s;
+}
+
 void main() {
   float fw = max(max(fwidth(vUv.x), fwidth(vUv.y)), 1e-4);
   float cov = 1.0;
@@ -712,17 +789,20 @@ void main() {
   // the sun's shadow, four taps round the place: from the dome's own fine map where the place is in it, from the
   // whole cathedral's elsewhere
   vec3 Ng = normalize(vNrm);
+  // (the south clerestory's head: the bell tower's shadow from the map, read 0.64 m out from the wall's face, clear of
+  // the cornice's own; the cornice's and the brackets' computed)
+  bool head = vMat == 12.0 || (vMat == 1.0 && vAux >= 300.0 && vAux < 310.0);
   vec4 lp = uLightDome * vec4(vPos + Ng * 0.035, 1.0);
   vec3 sc = lp.xyz * 0.5 + 0.5;
   float sh = 0.0;
-  if (sc.x > 0.003 && sc.x < 0.997 && sc.y > 0.003 && sc.y < 0.997) {
+  if (!head && sc.x > 0.003 && sc.x < 0.997 && sc.y > 0.003 && sc.y < 0.997) {
     for (int i = 0; i < 4; i++) {
       vec2 of = (vec2(float(i & 1), float(i >> 1)) - 0.5) * uShadowPx.y;
       sh += texture(uShadowDome, vec3(sc.xy + of, sc.z - 0.0005));
     }
     sh *= 0.25;
   } else {
-    lp = uLight * vec4(vPos + Ng * 0.07, 1.0);
+    lp = uLight * vec4(head ? vec3(vPos.x, -11.14, vPos.z) : vPos + Ng * 0.07, 1.0);
     sc = lp.xyz * 0.5 + 0.5;
     for (int i = 0; i < 4; i++) {
       vec2 of = (vec2(float(i & 1), float(i >> 1)) - 0.5) * 1.5 * uShadowPx.x;
@@ -730,6 +810,7 @@ void main() {
     }
     sh *= 0.25;
     if (sc.x < 0.0 || sc.x > 1.0 || sc.y < 0.0 || sc.y > 1.0) sh = 1.0;
+    if (head) sh *= corniceSun(vPos.x + 107.7, vPos.z, -vPos.y - 10.5, max(length(dFdx(vPos)), length(dFdy(vPos))));
   }
   float lit = pow(max(ndl, 0.0), 1.25) * sh;
   vec3 E = SUN_C * lit;
@@ -818,6 +899,9 @@ void main() {
 // the wall (the wall plane is at WALL). The gallery's own frame (_florence-gallery.ts) is that with x from the
 // gallery's start and z from the wall plane.
 
+/** How much of the piazza's light is left on the wall at the dado's foot, and of that at the plinth's foot (the view's lumAt mirrors them). */
+export const FOOT_LIGHT = { fall: 0.84, deep: 0.3 } as const;
+
 /** The gallery's levels (m under its top), its bay and its corbels' width: _florence-gallery.ts's GAL, for the wall behind it. */
 const GAL_CONST = /* glsl */ `
 const float PPM = 420.0;
@@ -834,20 +918,43 @@ const float CW = 0.19;          // a corbel's width
 // view's, the eye a little more open and less given to the sun's warmth (so Carrara's white is white).
 const vec3 NEAR_WB = vec3(1.20, 1.31, 1.40);
 const vec3 FILL_C = vec3(0.50, 0.42, 0.34);
+// The end bays' marbles (_florence-gallery.ts): the green and the red there are of paler stone, the green toward
+// END_GREEN by END_MIX and the red toward END_RED by END_MIX_R (the red the less: in the sun it is then just over the
+// floor the rail's ink needs, a paler block of the same marble).
+const vec3 END_GREEN = vec3(0.40, 0.44, 0.37);
+const vec3 END_RED = vec3(0.60, 0.46, 0.39);
+const float END_MIX = 0.55;
+const float END_MIX_R = 0.3;
+// (and their shade is open: the sunlit white round about throws this much more light back into it than into an open bay's)
+const float END_FILL = 0.7;
+// The wall's foot (_florence-view.ts footFor; the numbers there mirror these): the last photograph's foot to the
+// closing courses' head; the base course's height; the plinth's green, weathered; how much of the light is left at
+// the dado's foot, and of that at the plinth's.
+const float FOOT_HAND = 0.05;
+const float BASE_H = 0.17;
+const vec3 PLINTH_C = vec3(0.44, 0.47, 0.42);
+const float FALL_K = ${FOOT_LIGHT.fall.toFixed(3)};
+const float DEEP_K = ${FOOT_LIGHT.deep.toFixed(3)};
 `;
 
 /**
- * Under the rail's words (the whole window is the flank now: nothing plain is kept for them). What is painted there is
- * lifted, in its dark end only, to a floor: a colour of relative luminance L goes to L + F (1 - L / 2.2F)^2 below
- * 2.2 F and is left alone above it (the white marble is: F is 0.205, the white in the piazza's shade about 0.39), its
- * hue kept. Nothing behind the rail's column is then darker than F, so the rail's dark ink has 4.5:1 on every painted
- * pixel; the order of the tones is kept (the green course is still darker than the panels' borders), which a plain
- * clamp would lose. Full strength over the words' column, gone a hand past the rail's edge, with no edge of its own.
+ * Under the rail's words (the whole window is the flank: nothing plain is kept for them). A colour of relative
+ * luminance L goes to L + F (1 - L / 2.2F)^2 below 2.2 F and is left alone above it (the white marble is: F is 0.205,
+ * the white in the piazza's shade about 0.39), its hue kept: nothing so treated is darker than F, so the rail's dark
+ * ink has 4.5:1 on every pixel of it, and the order of the tones is kept, which a plain clamp would lose. Two uses.
+ *   quiet()  the panels' inlay and the courses between tiers, under the gallery: over the words' column, gone a hand
+ *            past the rail's edge (fine lines and courses: as it was).
+ *   rest()   the gallery's end bays (fourth round, October 7, 2026): there the dark things are built light (the
+ *            arches blind, the inlay and the red of paler marble: _florence-gallery.ts), and what shade is left on
+ *            those stones is held over the floor by this, whole, on those stones and no others. It is not laid across
+ *            the window: where the end stones stop it stops, at a joint, and the open bays keep their full dark.
  */
 const QUIET = /* glsl */ `
 uniform vec3 uQuiet;     // the rail's words: the lift is whole to x (CSS px from the window's left), gone from y; z: the floor (0: none)
-vec3 quiet(vec3 c, float x) {
-  float w = (1.0 - smoothstep(uQuiet.x, uQuiet.y, x)) * step(0.001, uQuiet.z);
+vec3 lift(vec3 c, float w);
+vec3 quiet(vec3 c, float x) { return lift(c, (1.0 - smoothstep(uQuiet.x, uQuiet.y, x)) * step(0.001, uQuiet.z)); }
+vec3 rest(vec3 c) { return lift(c, step(0.001, uQuiet.z)); }
+vec3 lift(vec3 c, float w) {
   if (w <= 0.0) return c;
   // (the white marble is left without the sums: a colour whose encoded tones weigh 0.72 or more has a luminance of
   // 0.477 or more, over 2.2 F)
@@ -906,7 +1013,8 @@ uniform float uYc;       // the gallery's top on the wall plane, as a row of the
 uniform float uPier;     // where the gallery begins and the panels are set out from, CSS px from the window's left (off the window: under 0)
 uniform float uPlain;    // plain marble as far as this (under 0: none of it; past the window's right where captions lie on the wall)
 uniform vec3 uShade;     // the piazza's shade: the row its edge stands at on the window's left, its slant (rows per px), its softness (px)
-uniform vec2 uFade;      // the marble's foot: rows of the window between which it goes
+uniform vec3 uBase;      // the wall's foot, rows of the window: the plinth's top; where the plinth begins to go (Elsewhere's wall is whole under it from there); where it has gone
+uniform float uEnd;      // the gallery's end bays: the wall behind it is theirs left of this (m from the gallery's start; far under 0: none)
 uniform vec4 uBand;      // a plain course under a label: its rows in the window (top, foot), 0, on
 uniform float uFoot;     // the last photograph's foot, as a row of the window
 uniform float uPanel;    // how far along the wall the panels are stepped (m)
@@ -944,6 +1052,43 @@ float sdBox(vec2 p, vec2 a, vec2 b) { vec2 c = 0.5 * (a + b), h = 0.5 * (b - a);
 // --- the cladding: albedo and relief (metres out of the wall) at a place on the wall --------------------------------------
 // p: metres from the window's left, metres down from the gallery's top. px: metres a canvas pixel covers.
 struct Wall { vec3 alb; float h; float occ; vec3 white; };
+// The wall's foot, under the last tier's closing courses (fourth round, October 7, 2026: the tiers ran on and the
+// marble went out through a grey). A dado of the white alone, in the wall's own courses (wallAt); a base course of
+// the white standing a finger proud of it, its head chamfered back; and under that course's foot the plinth the
+// cathedral stands on, of the green long in the weather. That foot is the one line down here: the white over it,
+// the green under it, from one edge of the window to the other. q: metres under the plinth's top (from -BASE_H).
+Wall footAt(Wall W, vec2 p, float q, float px, bool tex) {
+  if (q < 0.0) {
+    float bx = p.x + 0.37;
+    float be = min(fract(bx / 1.74), 1.0 - fract(bx / 1.74)) * 1.74;
+    float bj = 1.0 - smoothstep(0.0012, 0.003 + px, be);
+    vec3 wb = vec3(0.7);
+    if (tex) {
+      vec4 slab = carraraAt(vec2(floor(bx / 1.74), 977.0));
+      wb = slab.rgb * (0.975 + 0.06 * slab.a) * (0.98 + 0.04 * nz(vec2(p.x * 11.0, p.y * 0.45)).r);
+    }
+    W.alb = wb * (1.0 - 0.08 * bj);
+    W.white = W.alb;
+    W.h = 0.022 * smoothstep(-BASE_H, -BASE_H + 0.03, q);
+    return W;
+  }
+  float crs = floor(q / 0.46);
+  float gx = p.x + hash11(crs * 5.1 + 2.0) * 3.0;
+  float glen = 1.5 + 0.5 * hash11(crs * 2.3 + 0.4);
+  float ge = min(min(fract(gx / glen), 1.0 - fract(gx / glen)) * glen, min(fract(q / 0.46), 1.0 - fract(q / 0.46)) * 0.46);
+  float gj = 1.0 - smoothstep(0.0015, 0.0035 + px, ge);
+  vec3 g = PLINTH_C;
+  if (tex) {
+    vec2 gid = vec2(floor(gx / glen), crs);
+    g = mix(greenAt(13.0 + gid.x * 3.0 + gid.y), PLINTH_C, 0.62) * (0.93 + 0.14 * rnd(gid + 40.0).x);
+    g *= 0.96 + 0.08 * nz(vec2(p.x * 9.0, p.y * 0.5)).g;
+  }
+  // (its joints are drawn and not cut: a joint's lip would catch the sky, and nothing of the plinth may come near the inks' mark)
+  W.alb = g * (1.0 - 0.4 * gj);
+  W.white = W.alb;
+  W.h = 0.022;
+  return W;
+}
 Wall wallAt(vec2 p, float px, bool tex) {
   Wall W;
   W.occ = 1.0;
@@ -955,6 +1100,9 @@ Wall wallAt(vec2 p, float px, bool tex) {
   vec2 sid = vec2(floor(sx / sl), row);
   float je = min(min(fract(sx / sl), 1.0 - fract(sx / sl)) * sl, min(fract(p.y / 0.64), 1.0 - fract(p.y / 0.64)) * 0.64);
   float joint = 1.0 - smoothstep(0.0012, 0.003 + px, je);
+  // (the dado at the wall's foot, and what is under it: its joints are tight and hold no dirt, so that the white's
+  // darkest there, as the light falls, is still light enough for the rail's dark ink)
+  float low = step((uFoot - uYc) / PPM + FOOT_HAND + 0.34, p.y);
   vec3 white = vec3(0.7);
   if (tex) {
     vec4 slab = carraraAt(sid);
@@ -965,15 +1113,15 @@ Wall wallAt(vec2 p, float px, bool tex) {
     vec4 down = nz(vec2(p.x * 2.6, p.y * 0.16));
     white *= mix(vec3(1.0), vec3(1.0, 0.975, 0.935), smoothstep(0.38, 0.7, broad.r));
     float runs = down.g * broad.b;
-    white = mix(white, vec3(0.44, 0.43, 0.41), 0.34 * smoothstep(0.25, 0.42, runs));
-    white *= 1.0 - 0.07 * (1.0 - smoothstep(0.0, 0.035, je));
+    white = mix(white, vec3(0.44, 0.43, 0.41), mix(0.34, 0.12, low) * smoothstep(0.25, 0.42, runs));
+    white *= 1.0 - mix(0.07, 0.02, low) * (1.0 - smoothstep(0.0, 0.035, je));
     // the rain's wash down the face
     white *= 0.97 + 0.06 * nz(vec2(p.x * 11.0, p.y * 0.45)).r;
   }
   // (the joints are fine and not deep: the rail's words lie across them, and keep 4.5:1 on a joint in the shade)
-  W.alb = white * (1.0 - 0.22 * joint);
+  W.alb = white * (1.0 - mix(0.22, 0.08, low) * joint);
   W.white = W.alb;
-  W.h = -0.0015 * joint;
+  W.h = -0.0015 * joint * (1.0 - low);
   float x = p.x - pier;
   // Behind the gallery (_florence-gallery.ts; after the photograph cited there): through the arches a field of the
   // green with a red course at its foot; between the corbels a white slab in a green border with a roundel inlaid in
@@ -1003,6 +1151,8 @@ Wall wallAt(vec2 p, float px, bool tex) {
     if (!tex) return W;
     vec3 c = W.alb;
     vec3 g = greenAt(11.0 + bay);
+    // (an end bay's inlay is of the paler green: END_GREEN)
+    if ((bay + 1.0) * CP + G_LEAD < uEnd) g = mix(g, END_GREEN, END_MIX);
     c = mix(c, g, inS);
     c = mix(c, W.alb, inF);
     // the roundel: 0.125 m in radius, green in white; its figure by the bay
@@ -1046,6 +1196,8 @@ Wall wallAt(vec2 p, float px, bool tex) {
     W.alb = c;
     return W;
   }
+  float q0 = p.y - (uBase.x - uYc) / PPM;
+  if (q0 >= -BASE_H) return footAt(W, p, q0, px, tex);
   if (p.x < uPlain / PPM) return W;   // (a window with no rail: the photographs' captions lie on the wall, which is the white alone)
   // a plain course under a label
   if (uBand.w > 0.5) {
@@ -1067,11 +1219,11 @@ Wall wallAt(vec2 p, float px, bool tex) {
   // (the two tiers set out to the page begin behind the sill and behind the label's course: their panels' top borders
   // would lie just under the photographs' heads and show as dashes in the gutters; the tiers in the open have theirs)
   float aTop = -0.1;
-  float yf = (uFoot - uYc) / PPM - base + 0.05;
+  float yf = (uFoot - uYc) / PPM - base + FOOT_HAND;
   float ty;
   if (uBand.w > 0.5 && y < (uBand.x - uYc) / PPM - base) { th = (uBand.x - uYc) / PPM - base - top; dv = 0.15; ty = y - top; }
   else if (y < yf + 0.34) { if (uBand.w > 0.5) top = (uBand.y - uYc) / PPM - base; th = yf + 0.34 - top; ty = y - top; }
-  else { top = yf + 0.34; ty = mod(y - top, th); aTop = 0.012; }
+  else return W;   // (the dado at the wall's foot: the white alone, in the wall's own courses; under it footAt())
   if (th < 0.8) return W;
   // between tiers: a red course, a white roll, a green course (over the label's course: the roll and the green alone)
   if (ty > th - dv) {
@@ -1148,16 +1300,24 @@ void main() {
     float hs = wallAt(wp + vec2(L.x, -L.y) * 0.012 / max(-L.z, 0.2), px, false).h;
     sun *= 1.0 - 0.75 * smoothstep(0.002, 0.008, hs - h0);
   }
-  // (under the rail's words, where the marble goes at its foot: the inlay goes into the white first, so that what is
-  // left of the wall there stays over the inks' mark until half of it is gone, as the white alone did)
-  float fade = 1.0 - smoothstep(uFade.x, uFade.y, XY.y);
-  float melt = (1.0 - smoothstep(uQuiet.x, uQuiet.y, XY.x)) * step(0.001, uQuiet.z) * clamp((1.0 - fade) * 2.0, 0.0, 1.0);
-  w0.alb = mix(w0.alb, w0.white, melt);
   vec3 c = lightOn(w0.alb, nw, sun, shade, occ);
-  if (uGallery > 0.5 && below < 0.0 && wp.x > uPier / PPM) c += w0.alb * NEAR_WB * FILL_C * occ * (0.45 + 0.55 * (1.0 - sun));
-  vec4 col = vec4(quiet(tone(c), XY.x), 1.0);
+  bool behind = uGallery > 0.5 && below < 0.0;
+  bool endW = behind && wp.x - uPier / PPM < uEnd;
+  if (behind && wp.x > uPier / PPM) c += w0.alb * NEAR_WB * FILL_C * occ * (0.45 + 0.55 * (1.0 - sun) + (endW ? END_FILL * (1.0 - sun) : 0.0));
+  // The wall's foot. The light falls down the dado (its rate nothing at the dado's head and at the plinth's top), the
+  // white no darker than the inks' dark side needs; it falls on down the plinth, all of which is under their mark;
+  // and from where Elsewhere's wall is whole under it the plinth goes, dark into dark. The same from one edge of the
+  // window to the other: nothing here is for the rail's column alone.
+  float dado = uFoot + (FOOT_HAND + 0.34) * PPM;
+  float fall = smoothstep(dado, uBase.x, XY.y);
+  float deep = smoothstep(uBase.x, uBase.y, XY.y);
+  c *= mix(1.0, FALL_K, fall) * mix(1.0, DEEP_K, deep * (2.0 - deep));
+  vec3 e = tone(c);
+  if (behind) { if (endW) e = rest(e); }
+  else if (XY.y < dado) e = quiet(e, XY.x);
+  vec4 col = vec4(e, 1.0);
   col.rgb += (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
-  o = col * fade;
+  o = col * (1.0 - smoothstep(uBase.y, uBase.z, XY.y));
 }`;
 
 // --- the gallery ------------------------------------------------------------------------------------------------------------
@@ -1207,7 +1367,6 @@ uniform sampler2D uRed;
 uniform mat4 uGalLight;
 uniform sampler2DShadow uGalShadow;
 uniform vec2 uGalShadowPx;
-uniform float uPx;           // canvas pixels to the CSS px
 ${NEAR_LIGHT}
 ${QUIET}
 float tri(vec2 p, vec2 a, vec2 b, vec2 c) {
@@ -1222,7 +1381,9 @@ float tri(vec2 p, vec2 a, vec2 b, vec2 c) {
   return -sqrt(d.x) * sign(d.y);
 }
 void main() {
-  float mat = vMat;
+  // (an end bay's stone: its material's number is 8 more)
+  bool endS = vMat > 7.5;
+  float mat = endS ? vMat - 8.0 : vMat;
   vec3 N = normalize(vNrm);
   float fw = max(max(fwidth(vUv.x), fwidth(vUv.y)), 1e-5);
   float sd = mod(vSeed, 4096.0);
@@ -1241,6 +1402,7 @@ void main() {
     // (the abaci's and the cornice's red is deeper than the wall's courses, clouded with cream)
     alb = rd * vec3(0.60, 0.50, 0.52);
     alb = mix(alb, vec3(0.50, 0.40, 0.33), 0.5 * smoothstep(0.50, 0.66, nz(mu * 3.1).g) * (0.4 + 0.6 * r.w));
+    if (endS) alb = mix(alb, END_RED, END_MIX_R);
   } else {
     alb = texture(uCarrara, mu * (1100.0 / 2048.0)).rgb;
     // (at arm's length the veining tells more than it does across the wall)
@@ -1306,9 +1468,10 @@ void main() {
     float d = min(d1, d2);
     float inside = 1.0 - smoothstep(-0.5 * fw, 0.5 * fw, d);
     // (sunk a finger deep: the edges toward the sun throw their shade into it)
-    vec3 g = texture(uGreen, mu * (1100.0 / 1024.0)).rgb * 0.42;
+    vec3 g = texture(uGreen, mu * (1100.0 / 1024.0)).rgb;
+    g = endS ? mix(g, END_GREEN, END_MIX) : g * 0.42;
     alb = mix(alb, g, inside);
-    alb *= 1.0 - 0.55 * inside * (1.0 - smoothstep(0.0, 0.012, -d));
+    alb *= 1.0 - (endS ? 0.3 : 0.55) * inside * (1.0 - smoothstep(0.0, 0.012, -d));
     occ *= 1.0 - 0.4 * inside;
     // a fine quirk round the arch's head and the frame
     float fr = min(top - 0.012 - q.y, hw - 0.012 - q.x);
@@ -1330,8 +1493,11 @@ void main() {
   float sun = galSun(P + N * 0.0025);
   vec3 c = lightOn(alb, N, sun, 0.0, occ) * 0.9;
   // what the sunlit stone round about throws back into the gallery's own shade
-  c += alb * NEAR_WB * FILL_C * occ * (0.22 + 0.78 * (1.0 - sun * step(0.0, dot(N, uSunW))));
-  c = quiet(tone(max(c, 0.0)), gl_FragCoord.x / uPx);
+  float unlit = 1.0 - sun * step(0.0, dot(N, uSunW));
+  if (endS) occ = mix(occ, 1.0, 0.3);
+  c += alb * NEAR_WB * FILL_C * occ * (0.22 + 0.78 * unlit + (endS ? END_FILL * unlit : 0.0));
+  c = tone(max(c, 0.0));
+  if (endS) c = rest(c);
   c += (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
   o = vec4(c, 1.0);
 }`;

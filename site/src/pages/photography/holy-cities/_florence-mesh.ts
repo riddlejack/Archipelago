@@ -23,21 +23,34 @@
 //   Not built, because the view never holds them (the frame's foot is 8.1° under the eye's level, and the eye is
 //     42.8 m up when the near gallery begins to take the window's foot and 42 m when its edge is there: the lowest
 //     thing then in the window is 32 m up at the octagon and 28.5 m at the tribune): the chapels round the tribunes,
-//     the aisle's wall below its roof, the sacristies under the exedrae, the façade, the pavement. The nave's
-//     clerestory is drawn for a far view: its head comes into the window's foot at the left, 20 to 40 m from the
-//     eye, and the pan stops before more of it does (_florence-view.ts EYE_END). The bell tower is here only as the
-//     thing that throws its shadow across the nave.
+//     the aisle's wall below its roof, the sacristies under the exedrae, the façade, the pavement. The bell tower is
+//     here only as the thing that throws its shadow across the nave.
+//   The south clerestory's head (fourth round, October 7, 2026). It comes into the window's foot at the left as the
+//     pan ends, 20 to 40 m from the eye, four times nearer than the drum, and was drawn for a far view (its brackets
+//     painted, its round windows flat rings). What is seen there is now built: the cornice under the roof's edge as
+//     a corona on brackets (each a block with a rounded foot, 0.30 m wide, one to 0.70 m, as they were painted) over
+//     a string; the round windows' mouldings stepping in to glass set back, as the drum's are; the wall its own
+//     material (MAT.NAVE), its weather drawn three times finer. Estimated, as the rest of the body's surfaces are:
+//     the cornice's section and the brackets' size are not measured (the Nelli/Sgrilli elevation gives the cornice's
+//     two heights, 41.0 and 42.8 m, and no more).
 import {
   ARC_R, ATTIC_R, BUTT_R, CONE_R, CORE_R, CORNICE_R, DRUM_FOOT, LANTERN_PARTS as LANT, PLATFORM, PLATFORM_R, R0, S8, SPRING, TOP_T, TOWER_H,
   arcR, arcZ, corner, cornerAngle, face, faceAngle, type P2, type V3,
 } from './_duomo-model';
 
 /** Materials (the fragment shader's branches). */
-export const MAT = { TILE: 0, MARBLE: 1, DRUM: 2, CLAD: 3, GLASS: 4, GILT: 5, LEAD: 6, RAIL: 7, LCORE: 8, FIN: 9, LATTIC: 10, PAN: 11 } as const;
+export const MAT = { TILE: 0, MARBLE: 1, DRUM: 2, CLAD: 3, GLASS: 4, GILT: 5, LEAD: 6, RAIL: 7, LCORE: 8, FIN: 9, LATTIC: 10, PAN: 11, NAVE: 12 } as const;
 export const STRIDE = 10;
 
 /** Where the nave's west end and its meeting with the octagon stand (m along the axis), and its walls (m from it). */
 export const NAVE = { west: -107.7, east: -R0 * Math.cos(Math.PI / 8), half: 10.5, eave: 42.8, ridge: 46.4, wallFoot: 31.8, aisle: 21.0, aisleTop: 30.3 } as const;
+/**
+ * The south clerestory's head (the shader's NAVE material and its corniceSun() have the same figures): the round
+ * windows' centres (m east of the façade, and up) and their opening's radius; the cornice from `from` m east of the
+ * façade (west of that it is never in the window): the brackets' pitch, their width and where in a pitch they begin,
+ * their foot and head, how far they and the corona over them stand out.
+ */
+export const CLERESTORY = { eyes: [12.1, 31.4, 51.2, 70.9], eyeZ: 35.1, eyeR: 2.7, from: 15.4, pitch: 0.7, bracket: 0.3, lead: 0.025, foot: 41.28, head: 41.8, out: 0.36, corona: 0.44 } as const;
 /** The south tribune: its centre, how far its five sides stand from it, where its half-dome springs and ends. */
 export const TRIBUNE = { cx: -0.4, cy: -27.3, apothem: 10.4, spring: 30.6, top: 40.8, foot: 21.1 } as const;
 /** The exedra on the octagon's south-west side. */
@@ -379,7 +392,54 @@ export function buildFarMesh(): FarMesh {
     const slope = Math.hypot(h + 0.45, ridge - eave);
     for (const s of [-1, 1]) {
       m.patch(24, 4, (a, b) => [lerp(xw, xe + 0.3, a), s * lerp(h + 0.45, 0, b), lerp(eave - 0.12, ridge, b)], (a, b) => [a * (xe - xw), b * slope], MAT.PAN, s < 0 ? 0 : 1, () => [0, s * 0.3, 1]);
-      m.patch(24, 4, (a, b) => [lerp(xw, xe, a), s * h, lerp(wallFoot, eave, b)], (a, b) => [a * (xe - xw), lerp(wallFoot, eave, b)], MAT.CLAD, 1, () => [0, s, 0]);
+      m.patch(24, 4, (a, b) => [lerp(xw, xe, a), s * h, lerp(wallFoot, eave, b)], (a, b) => [a * (xe - xw), lerp(wallFoot, eave, b)], s < 0 ? MAT.NAVE : MAT.CLAD, 1, () => [0, s, 0]);
+    }
+    // --- the south clerestory's head, as built (the header): the round windows' mouldings, the cornice --------------------
+    {
+      const C = CLERESTORY;
+      const nh: V3 = [0, -1, 0];
+      // (u m east of the façade, z up, `out` m out from the wall's face)
+      const fp = (u: number, z: number, out = 0): V3 => [xw + u, -(h + out), z];
+      for (const bay of C.eyes) {
+        const rp = (rad: number, an: number, out: number): V3 => fp(bay + Math.cos(an) * rad, C.eyeZ + Math.sin(an) * rad, out);
+        const centre = fp(bay, C.eyeZ, 0);
+        const steps: [number, number, number, number, number][] = [[C.eyeR, 0, 2.52, -0.16, 40], [2.52, -0.16, 2.36, -0.36, 40], [2.36, -0.36, 2.15, -1.3, 41]];
+        for (const [r0, o0, r1, o1, ax] of steps)
+          m.patch(40, 1, (a, b) => rp(lerp(r0, r1, b), a * 2 * Math.PI, lerp(o0, o1, b)), (a, b) => [a * 2 * Math.PI * r0, b * Math.hypot(r0 - r1, o0 - o1)], MAT.MARBLE, ax, (p) => {
+            const c = sub(centre, p);
+            return [c[0] + nh[0] * 0.5, c[1] + nh[1] * 0.5, c[2]];
+          });
+        m.patch(24, 1, (a, b) => rp(2.15 * b, a * 2 * Math.PI, -1.3), (a, b) => [Math.cos(a * 2 * Math.PI) * 2.15 * b, Math.sin(a * 2 * Math.PI) * 2.15 * b], MAT.GLASS, 1, () => nh);
+      }
+      const u0 = C.from, u1 = xe - xw;
+      // a level band of the cornice's section between two of its points [out, z], drawn out along the wall
+      const band = (pa: P2, pb: P2, aux: number, hint: V3, v0 = 0) => m.quad(fp(u0, pa[1], pa[0]), fp(u1, pa[1], pa[0]), fp(u1, pb[1], pb[0]), fp(u0, pb[1], pb[0]), MAT.MARBLE, aux, hint, u0, v0);
+      // the string under the brackets: its weathering, its face, its underside
+      band([0, 41.27], [0.07, 41.22], 300, [0, -0.5, 1]);
+      band([0.07, 41.22], [0.07, 41.02], 300, [0, -1, 0], 0.09);
+      band([0.07, 41.02], [0, 41.0], 300, [0, 0, -1], 0.29);
+      // the corona on the brackets: its soffit, its face, the ogee over it, the fillet, its top under the tiles' edge
+      band([0.02, C.head], [C.corona, C.head], 303, [0, 0, -1], 0.02);
+      band([C.corona, C.head], [C.corona, 42.16], 304, [0, -1, 0]);
+      m.patch(1, 6, (a, b) => fp(lerp(u0, u1, a), lerp(42.16, 42.44, b), lerp(C.corona, 0.52, b * b * (3 - 2 * b))), (a, b) => [lerp(u0, u1, a), 0.36 + 0.3 * b], MAT.MARBLE, 305, () => [0, -1, -0.35]);
+      band([0.52, 42.44], [0.52, 42.6], 304, [0, -1, 0], 0.66);
+      band([0.52, 42.6], [0.4, 42.72], 304, [0, 0, 1], 0.82);
+      // the brackets: the underside, the rounded foot, the face; a cheek each side
+      const r = 0.24, D = C.out, zf = C.foot, zt = C.head, w = C.bracket;
+      const turn = r * Math.PI / 2;
+      for (let n = Math.ceil(u0 / C.pitch); n * C.pitch + C.lead + w < u1; n++) {
+        const ub = n * C.pitch + C.lead;
+        m.quad(fp(ub, zf, 0), fp(ub + w, zf, 0), fp(ub + w, zf, D - r), fp(ub, zf, D - r), MAT.MARBLE, 301, [0, 0, -1]);
+        m.patch(1, 6, (a, b) => fp(ub + a * w, zf + r - r * Math.cos((b * Math.PI) / 2), D - r + r * Math.sin((b * Math.PI) / 2)), (a, b) => [a * w, D - r + b * turn], MAT.MARBLE, 301, (p) => [0, -(-p[1] - h - (D - r)), p[2] - (zf + r)]);
+        m.quad(fp(ub, zf + r, D), fp(ub + w, zf + r, D), fp(ub + w, zt, D), fp(ub, zt, D), MAT.MARBLE, 301, [0, -1, 0], 0, D - r + turn);
+        const side: P2[] = [[0, zf], [D - r, zf]];
+        for (let q = 1; q <= 6; q++) side.push([D - r + r * Math.sin((q * Math.PI) / 12), zf + r - r * Math.cos((q * Math.PI) / 12)]);
+        side.push([D, zt], [0, zt]);
+        for (const [x, sx] of [[ub, -1], [ub + w, 1]]) {
+          const ids = side.map(([o, z]) => m.add([xw + x, -(h + o), z], [sx, 0, 0], o, z, MAT.MARBLE, 302));
+          for (let q = 1; q + 1 < ids.length; q++) m.i.push(ids[0], ids[q], ids[q + 1]);
+        }
+      }
     }
     // the ridge's cap
     m.patch(24, 2, (a, b) => [lerp(xw, xe + 0.3, a), lerp(-0.22, 0.22, b), ridge + 0.1 - 0.12 * Math.abs(2 * b - 1)], (a, b) => [a * (xe - xw), b * 0.5], MAT.PAN, 2, () => [0, 0, 1]);
@@ -435,7 +495,7 @@ export function buildFarMesh(): FarMesh {
     const na = N(a), nb = N(b), nc = N(c);
     if (dot(g, [na[0] + nb[0] + nc[0], na[1] + nb[1] + nc[1], na[2] + nb[2] + nc[2]]) < 0) [b, c] = [c, b];
     const mat = m.v[a * STRIDE + 8];
-    (mat === MAT.RAIL || mat === MAT.FIN || mat === MAT.DRUM ? cutI : solidI).push(a, b, c);
+    (mat === MAT.RAIL || mat === MAT.FIN || mat === MAT.DRUM || mat === MAT.NAVE ? cutI : solidI).push(a, b, c);
   }
   m.i = [...solidI, ...cutI];
   const solid = solidI.length;
