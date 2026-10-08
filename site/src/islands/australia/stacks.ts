@@ -161,7 +161,9 @@ export async function build(ctx: IslandContext): Promise<void> {
     const p = BY_KEY.get(s.key);
     // (the foot's skin covers what the bake has standing out of the still water round each foot)
     if (flat && !p) continue;
-    if (p) add({ name: p.letter, s, bearings: survey.bearings, top: p.top_m - datum, photo: p, bands: p.bands, fitFrom: 2.0, stopAt: 0.05 }, true);
+    // (B's sea cave at its right foot: bands.json, 'cave mouth about 11 m wide, 5-7 m high'; its middle where
+    // colours.json boxes the notch's dark interior, u 1295)
+    if (p) add({ name: p.letter, s, bearings: survey.bearings, top: p.top_m - datum, photo: p, bands: p.bands, fitFrom: 2.0, stopAt: 0.05, cave: p.letter === 'B' ? { u: 1295, halfWidth: 5.5, height: 6.2 } : undefined }, true);
     else if (ANNEXES.has(s.key)) add({ name: s.key, s, bearings: survey.bearings, top: s.core_top_m + 0.45, bands: [], hug: true, stopAt: 0.05, coarse: 1.4 }, false);
     else add({ name: s.key, s, bearings: survey.bearings, top: s.top_m, bands: [], stopAt: 0.05, coarse: 1.6 }, false);
   }

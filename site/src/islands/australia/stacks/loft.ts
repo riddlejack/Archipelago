@@ -43,6 +43,8 @@ export interface StackInput {
   stopAt?: number;
   /** Rings and columns this many times further apart (a rock out of his frame, a low rock). Default 1. */
   coarse?: number;
+  /** A sea cave at the foot, centred where his photograph shows it (photo u), its half-width and height in metres. */
+  cave?: { u: number; halfWidth: number; height: number };
 }
 
 /** What the generator writes: everything of all the stacks in one buffer set. */
@@ -148,6 +150,7 @@ const PAL = {
   weed: SRGB(0x34331f),
   lichen: SRGB(0x6c675d),
   hug: SRGB(0x8f8a7e),
+  foot: SRGB(0x6a6863),
 };
 
 type Kind = 'ledge' | 'wider' | 'notch' | 'plates' | 'overhang' | 'flare' | 'recess' | 'cap' | 'foot';
@@ -164,6 +167,8 @@ function bandColour(bands: Band[], y: number, top: number): { c: [number, number
       if (/pitted|burrowed/.test(n)) return { c: PAL.pitted, pitted: 1, cap: 0 };
       if (/plates/.test(n)) return { c: PAL.plates, pitted: 0.1, cap: 0 };
       if (/cream/.test(n)) return { c: PAL.greyCream, pitted: 0.15, cap: 0 };
+      // (B's and A's foot bands are the spray's dark wet grey in his cover, up to 7.5 m on B)
+      if (/^wet foot/.test(n)) return { c: PAL.foot, pitted: 0.35, cap: 0 };
       if (/grey|foot/.test(n)) return { c: PAL.grey, pitted: 0.25, cap: 0 };
       if (/upper/.test(n)) return { c: PAL.yellowPale, pitted: 0, cap: 0 };
       return { c: PAL.yellow, pitted: 0.05, cap: 0 };
@@ -410,19 +415,20 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
   // B's cave at its right foot (bands.json: 'cave mouth about 11 m wide, 5-7 m high at the right foot'): on the face
   // toward the lookout, right of its middle
   let cave: { s0: number; hw: number; h: number; depth: number } | null = null;
-  if (cam && inp.bands.some((b) => /cave/.test(b.form))) {
-    const toEye = Math.atan2(cam.eye[2] - cz0, cam.eye[0] - cx0);
-    // right in the photo from the stack's centre is +lat; the cave faces the eye a little right of it
-    const lat = lateral(cam, cx0, cz0);
-    const want = Math.atan2(Math.sin(toEye) * 0.8 + lat[1] * 0.6, Math.cos(toEye) * 0.8 + lat[0] * 0.6);
+  if (cam && inp.cave) {
+    // the column that faces him where his photograph shows the cave's middle (colours.json: B's notch interior)
+    const o3 = new Float64Array(3);
+    cam.project(cx0, 3, cz0, o3);
+    const mid = o3[2];
     let best = 0;
-    let bd = 9;
+    let bd = Infinity;
     for (let j = 0; j < NA; j++) {
-      let d = Math.abs(theta[j] - ((want % TAU) + TAU) % TAU);
-      d = Math.min(d, TAU - d);
+      cam.project(bx[j], 3, bz[j], o3);
+      if (o3[2] > mid) continue;
+      const d = Math.abs(o3[0] - inp.cave.u);
       if (d < bd) { bd = d; best = j; }
     }
-    cave = { s0: girth[best], hw: 5.5, h: 6.2, depth: 5 };
+    cave = { s0: girth[best], hw: inp.cave.halfWidth, h: inp.cave.height, depth: 6 };
   }
 
   // the beds: each a little proud or a little back of its neighbours, the measured band edges among them
@@ -1075,6 +1081,11 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
           all += w;
         }
         ao = 0.3 + 0.7 * (open / all);
+        // in the cave: the sky comes in only at its mouth
+        if (cave && g.kind === 'side') {
+          const gg = gap(girth[j], cave.s0);
+          if (gg < cave.hw && y < cave.h) ao *= 0.35 + 0.65 * Math.max(gg / cave.hw, smooth(cave.h * 0.6, cave.h, y));
+        }
         // the sun, if the face is turned to it
         if (nx * sx + ny * sy + nz * sz > 0) {
           for (const t of sunPath) {
