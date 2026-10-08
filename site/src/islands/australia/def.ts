@@ -23,6 +23,7 @@ import meta from './heights.json';
 import bin from './heights.bin?url';
 import metaNear from './near/heights.json';
 import binNear from './near/heights.bin?url';
+import { descent } from './arrival';
 import { build } from './stacks';
 import { water } from './water';
 
@@ -193,6 +194,8 @@ const def: IslandDef = {
   // the checks' readback on WebGPU mishandles row padding at other widths; to fix in water/solver.ts)
   water: NEAR ? { ...water, grid: [832, 608] } : water,
   build,
+  // the door: his vantage for the cover photograph and the spray that closes over it (arrival.ts)
+  descent: descent(NEAR),
 };
 
 export default def;

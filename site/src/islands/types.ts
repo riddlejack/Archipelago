@@ -200,8 +200,38 @@
 //   farthest orbit. Depth is reversed-z in a float buffer on both backends (1 m holds at 35 km with a near
 //   plane of a few decimetres); where a WebGL2 context lacks EXT_clip_control the engine falls back to a
 //   logarithmic buffer if far / near asks for it, else to the ordinary one. `def.depth` forces a scheme.
-//   `ctx.rig.setFree(position, target, fov)` puts the camera anywhere (the orbit and the drift rest until
-//   setView or the pointer).
+//   `ctx.rig.setFree(position, target, fov, roll?)` puts the camera anywhere (the orbit and the drift rest until
+//   setView or the pointer). `roll` is degrees about the line of sight, positive turning the camera
+//   anticlockwise as seen from behind it (the horizon in the picture turns clockwise); a solved photograph pose
+//   has one. `ctx.rig.locked = true` keeps every pointer and the wheel from the camera and the picks.
+//
+// DESCENT (the door: ISLANDS.md, sections 1 and 9)
+//   `def.descent` is where he stood for the room's cover photograph and the cover that closes over the arrival:
+//     descent: { position, target, fov, roll?, eye?, seconds?, colour, cover(progress, ctx) }
+//   `handle.descend()` plays it by itself and resolves when it is over. From wherever the orbit (or a free
+//   vantage) is, the camera flies one path to the vantage in `seconds` (default 3.5): the orbit's own
+//   coordinates about its pivot, azimuth the short way round, eased with no speed and no acceleration at
+//   either end (the drift's or a throw's speed is carried in and dies away in the first third of a second, so
+//   nothing stops dead), with the point looked at, the field of view, the roll and the orbit's lens shift eased
+//   alongside; where the path would come within 12 m of the ground it is lifted in an arc (`ctx.heightAt`;
+//   an island's own meshes are not known to it). For its length the idle drift, every pointer, the wheel and
+//   the picks are off; the sea, the frame hooks and the governor run as ever.
+//   `cover(progress, ctx)` is called before the frame hooks on every frame of it, progress 0 to 1 on the clock
+//   (not eased), and once at mount with 0, after `build`, which is where an island makes what its cover is
+//   drawn with. `ctx.descent` reads the same number anywhere (0 outside a descent, 1 while it is held at the
+//   end). The cover is the island's: its own material (spray, cloud, dust, dark) thickening as the camera
+//   arrives until, at progress 1, the whole window is `colour`. The arrival is covered or framed, never a held
+//   3D match of the photograph. Light, exposure and the void are the island's to drive from the same number.
+//   At progress 1 the engine lays `colour` over the canvas (a plain layer in the host) and stops drawing, so
+//   the last picture is that colour exactly; the page shell hands it to the room (Room.astro's arrival), which
+//   opens under the same colour and clears it once its first screen is ready.
+//   `handle.ascend()` goes back: the layer off, the same path flown backwards in 0.6 of the time with `cover`
+//   called on the way down to 0, then the orbit as it was left, at rest, the hand free again.
+//   Reduced motion, or the still tier: no flight and no `cover` calls; the layer closes over 400 ms (and opens
+//   again the same way), `ctx.descent` going 0 to 1 with it.
+//   In the lab: on `/lab/island-<name>/` the Enter key, and `__island.descend()`, play the descent, hold two
+//   seconds and ascend; `__island.descentAt(p)` holds the camera and the cover at progress p for a frame to
+//   look at (`__island.ascend()` lets go); `?descent=literal` plays it with the cover and the layer left off.
 //
 // FRAMES
 //   `ctx.onFrame((dt, t) => ...)` runs before every drawn frame: dt seconds since the last drawn frame (capped
@@ -640,6 +670,28 @@ export interface IslandDef {
   water?: WaterSpec;
   /** Where an island adds its own meshes, sky and lights (to `ctx.world`), and its frame hooks. */
   build?: (ctx: IslandContext) => void | Promise<void>;
+  /** The door: where he stood for the cover photograph, and the cover that closes over the arrival (the manual, DESCENT). */
+  descent?: IslandDescent;
+}
+
+export interface IslandDescent {
+  /** The camera at the end, world metres. With `eye`, y is ignored. */
+  position: [number, number, number];
+  /** Metres above the ground at (x, z) for the camera to stand, in place of `position`'s y. */
+  eye?: number;
+  /** The point it looks at. */
+  target: [number, number, number];
+  /** Vertical field of view at the end, degrees. Default: the orbit's. */
+  fov?: number;
+  /** Degrees about the line of sight (the manual, CAMERA). Default 0. */
+  roll?: number;
+  /** How long the flight takes. Default 3.5. */
+  seconds?: number;
+  /** What the whole window is at progress 1, as shown: '#rrggbb'. The engine lays it over the canvas there and
+   *  the room opens under it. Left out: no layer, and the room opens as it always does. */
+  colour?: string;
+  /** Called on every frame of a descent with progress 0 to 1, and once at mount with 0 (build the cover there). */
+  cover?: (progress: number, ctx: IslandContext) => void;
 }
 
 export interface IslandContext {
@@ -690,6 +742,8 @@ export interface IslandContext {
   void: { centre: Color; corner: Color };
   /** The tone-mapping exposure. Writable from a frame hook. */
   exposure: number;
+  /** How far the descent has come, 0 to 1 on the clock: 0 outside one, 1 while it is held at its end. */
+  readonly descent: number;
 }
 
 export interface PickEvent {
@@ -747,7 +801,11 @@ export interface IslandHandle {
   onPick: (fn: (e: PickEvent) => void) => () => void;
   info: () => IslandInfo;
   setView: (v: { az?: number; el?: number; dist?: number }) => void;
-  setCamera: (c: { position: [number, number, number]; target: [number, number, number]; fov?: number }) => void;
+  setCamera: (c: { position: [number, number, number]; target: [number, number, number]; fov?: number; roll?: number }) => void;
+  /** Play the descent (the manual, DESCENT); resolves when the window is covered. Only on an island with `def.descent`. */
+  descend?: () => Promise<void>;
+  /** Back to the orbit as it was left; resolves when the hand is free again. */
+  ascend?: () => Promise<void>;
   pause: () => void;
   resume: () => void;
   bench: (n?: number) => Promise<BenchResult>;

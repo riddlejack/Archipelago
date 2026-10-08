@@ -1,6 +1,6 @@
 // mountIsland: one island on the page's one renderer. The manual is the head of types.ts.
 import { Color, Group, Mesh, Plane, SRGBColorSpace, Scene, Vector3, type Material, type Object3D } from 'three/webgpu';
-import { CameraRig, ORBIT_PRESETS } from './camera';
+import { CameraRig, ORBIT_PRESETS, type Vantage } from './camera';
 import { IslandGovernor } from './governor';
 import { makeGround, type Ground } from './ground';
 import { loadHeightfield, type Heightfield } from './heightfield';
@@ -24,11 +24,18 @@ interface IslandWindow {
   remount: () => Promise<IslandInfo>;
   /** The sea's checks (water/index.ts), or null for an island without one. */
   water: WaterChecks | null;
+  /** The lab's door: play the descent, hold two seconds, ascend. Resolves when the window is covered. */
+  descend: () => Promise<void>;
+  ascend: () => Promise<void>;
+  /** Hold the camera and the cover at progress p of the descent (ascend() lets go). */
+  descentAt: (p: number) => void;
 }
 
 let mounted: IslandHandle | null = null;
 /** The mounted island's sea, for window.__island.water. */
 let sea: Water | null = null;
+/** The mounted island's descent held at a progress, for window.__island.descentAt. */
+let holdDescent: ((p: number) => void) | null = null;
 
 /**
  * Intervals between animation frames while nothing is drawn yet: the display's own period, before the first
@@ -100,6 +107,16 @@ export async function mountIsland(host: HTMLElement, def: IslandDef, opts: Mount
     },
     get water() {
       return sea?.checks ?? null;
+    },
+    descend: async () => {
+      const h = need();
+      await h.descend?.();
+      setTimeout(() => void h.ascend?.(), 2000);
+    },
+    ascend: async () => need().ascend?.(),
+    descentAt: (p) => {
+      need();
+      holdDescent?.(p);
     },
   };
 
@@ -222,6 +239,8 @@ async function build(
 
   const frameHooks = new Set<(dt: number, t: number) => void>();
   const disposeHooks: (() => void)[] = [];
+  /** how far the descent has come (ctx.descent) */
+  let descentP = 0;
   let dirty = true; // a frame is owed whatever the tier (first frame, resize, setView, a hand, an island's request)
   const shown = (rgb: readonly number[]): Color => new Color().setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, SRGBColorSpace);
   const voidColours = {
@@ -272,6 +291,9 @@ async function build(
     },
     set exposure(e: number) {
       renderer.toneMappingExposure = e;
+    },
+    get descent() {
+      return descentP;
     },
   };
 
@@ -330,6 +352,11 @@ async function build(
   }
 
   if (def.build) await def.build(ctx);
+  // the descent's cover is made here, by its first call (the manual, DESCENT)
+  const door = def.descent ?? null;
+  const literal = q.get('descent') === 'literal';
+  const cover = door?.cover && !literal ? door.cover : null;
+  cover?.(0, ctx);
 
   // ---- the frame
   const aaAsked = q.get('aa');
@@ -401,7 +428,7 @@ async function build(
       governor.reset();
       dirty = true;
     }
-    if (paused && !dirty) return;
+    if (covered || (paused && !dirty && !flight)) return;
     // The cadence. Stride 1 draws on every animation frame. A longer stride (the 60 lock, tier 3) draws when
     // that many display periods have passed since the last drawn frame, by the frames' own timestamps: every
     // second frame on a display that keeps time, and after a missed frame the rhythm carries on from the new
@@ -412,7 +439,22 @@ async function build(
     if (due || dirty) {
       const dt = Math.min(0.1, lastDrawn ? (now - lastDrawn) / 1000 : 0);
       if (!paused) hoverPick(now);
-      const moving = paused ? false : rig.update(dt);
+      let moving = paused ? false : rig.update(dt);
+      let landed: (() => void) | null = null;
+      if (flight) {
+        // the descent's clock is the drawn frames' (dt is capped, so a long frame does not jump the camera)
+        const end = flight.dir > 0 ? 1 : 0;
+        descentP = Math.min(1, Math.max(0, descentP + (flight.dir * dt) / flight.seconds));
+        if (flight.fly) {
+          rig.fly(descentP);
+          cover?.(descentP, ctx);
+        }
+        if (descentP === end) {
+          landed = flight.done;
+          flight = null;
+        }
+        moving = true;
+      }
       if (!governor.spec.still || moving || dirty) {
         if (!paused) t += dt;
         dirty = false;
@@ -420,9 +462,112 @@ async function build(
         drew = true;
       }
       lastDrawn = now;
+      landed?.();
     }
     if (!paused) governor.tick(raw, now, drew);
   };
+
+  // ---- the descent (the manual, DESCENT)
+  let flight: { dir: 1 | -1; seconds: number; fly: boolean; done: () => void } | null = null;
+  let phase: 'orbit' | 'down' | 'held' | 'up' = 'orbit';
+  /** the layer is on at full: nothing is drawn under it */
+  let covered = false;
+  /** the camera flew (else the layer only closed: reduced motion, the still tier) */
+  let flew = false;
+  let passage: Promise<void> = Promise.resolve();
+  let layer: HTMLDivElement | null = null;
+  const flightSeconds = door?.seconds ?? 3.5;
+  const vantage = (): Vantage => {
+    const [x, y, z] = door!.position;
+    return { position: [x, door!.eye !== undefined ? heightAt(x, z) + door!.eye : y, z], target: door!.target, fov: door!.fov, roll: door!.roll };
+  };
+  const setLayer = (on: boolean, ms: number): void => {
+    if (!door?.colour || literal) return;
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.setAttribute('aria-hidden', 'true');
+      layer.style.cssText = `position:fixed;inset:0;pointer-events:none;opacity:0;background:${door.colour}`;
+      host.appendChild(layer);
+      void layer.offsetWidth;
+    }
+    layer.style.transition = ms ? `opacity ${ms}ms ease` : 'none';
+    layer.style.opacity = on ? '1' : '0';
+  };
+  const uncover = (): void => {
+    covered = false;
+    last = 0;
+    lastDrawn = 0;
+    governor.reset();
+  };
+  const fly = (dir: 1 | -1, seconds: number, moves: boolean): Promise<void> =>
+    new Promise<void>((done) => {
+      flight = { dir, seconds, fly: moves, done };
+    });
+  const descend = (): Promise<void> => {
+    if (!door || disposed || phase === 'held') return Promise.resolve();
+    if (phase !== 'orbit') return phase === 'down' ? passage : passage.then(descend);
+    phase = 'down';
+    rig.locked = true;
+    flew = !governor.spec.still && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (flew) rig.beginFlight(vantage(), flightSeconds, heightAt);
+    else setLayer(true, 400);
+    passage = fly(1, flew ? flightSeconds : 0.4, flew).then(() => {
+      if (disposed) return;
+      phase = 'held';
+      setLayer(true, 0);
+      covered = layer !== null;
+    });
+    return passage;
+  };
+  const ascend = (): Promise<void> => {
+    if (!door || disposed || phase === 'orbit') return Promise.resolve();
+    if (phase !== 'held') return phase === 'up' ? passage : passage.then(ascend);
+    phase = 'up';
+    uncover();
+    setLayer(false, flew ? 0 : 400);
+    passage = fly(-1, flew ? flightSeconds * 0.6 : 0.4, flew).then(() => {
+      if (disposed) return;
+      if (flew) rig.endFlight();
+      rig.locked = false;
+      phase = 'orbit';
+      dirty = true;
+    });
+    return passage;
+  };
+  /** setView and setCamera take the camera out of a held descent. */
+  const letGo = (): void => {
+    if (phase !== 'held') return;
+    if (covered) uncover();
+    setLayer(false, 0);
+    phase = 'orbit';
+    rig.locked = false;
+    descentP = 0;
+    cover?.(0, ctx);
+  };
+  if (door) {
+    holdDescent = (p) => {
+      if (phase === 'down' || phase === 'up') return;
+      if (phase === 'orbit') {
+        rig.locked = true;
+        rig.beginFlight(vantage(), flightSeconds, heightAt);
+        flew = true;
+        phase = 'held';
+      }
+      if (covered) uncover();
+      setLayer(false, 0);
+      descentP = Math.min(1, Math.max(0, p));
+      if (flew) rig.fly(descentP);
+      cover?.(descentP, ctx);
+      dirty = true;
+    };
+  }
+  // the lab's door: on /lab/island-<name>/ the Enter key plays the descent, holds two seconds and ascends
+  const onLabKey = (e: KeyboardEvent): void => {
+    if (e.key !== 'Enter' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    void (window as unknown as { __island?: IslandWindow }).__island?.descend();
+  };
+  const labDoor = door !== null && /^\/lab\/island-/.test(location.pathname);
+  if (labDoor) window.addEventListener('keydown', onLabKey);
 
   const stopTierWatch = governor.onChange(() => {
     rig.drift = !governor.spec.still;
@@ -612,13 +757,16 @@ async function build(
       return () => pickers.delete(fn);
     },
     setView: (v) => {
+      letGo();
       rig.setView(v);
       dirty = true;
     },
     setCamera: (c) => {
-      rig.setFree(c.position, c.target, c.fov);
+      letGo();
+      rig.setFree(c.position, c.target, c.fov, c.roll);
       dirty = true;
     },
+    ...(door ? { descend, ascend } : {}),
     pause: () => {
       paused = true;
       governor.reset();
@@ -661,6 +809,11 @@ async function build(
       document.removeEventListener('visibilitychange', onVisibility);
       dprQuery?.removeEventListener('change', onDpr);
       stopTierWatch();
+      if (labDoor) window.removeEventListener('keydown', onLabKey);
+      holdDescent = null;
+      flight?.done();
+      flight = null;
+      layer?.remove();
       rig.detach();
       governor.dispose();
       for (const fn of disposeHooks) {

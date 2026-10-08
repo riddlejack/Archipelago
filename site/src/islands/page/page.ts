@@ -31,8 +31,10 @@ import { ORDER, type IslandId } from './words';
 /** Each way, ms. The stylesheet's transitions read the same number (--fade). */
 const FADE_MS = 400;
 
-/** The descent is the engine's to add to its handle; until then there is none. */
-type Handle = IslandHandle & { descend?: () => Promise<void> };
+/** The descent is the engine's (types.ts, DESCENT): an island with `def.descent` has `handle.descend`. */
+type Handle = IslandHandle;
+/** What the room reads to open under the island's cover (Room.astro reads the same key). */
+const ARRIVAL_KEY = 'island-arrival';
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
@@ -198,10 +200,27 @@ export function startPage(): void {
     entering = true;
     root.dataset.entering = '';
     const href = hrefOf(wanted);
+    let colour: string | undefined;
     try {
-      if (handle && awake === wanted && up) await handle.descend?.();
+      if (handle?.descend && awake === wanted && up) {
+        // the words go down into the void as the island's cover closes (the last third of the descent)
+        const ms = reduced.matches ? 400 : (handle.ctx.def.descent?.seconds ?? 3.5) * 1000;
+        const voidWords = document.querySelector<HTMLElement>('[data-void]');
+        if (voidWords) {
+          voidWords.style.transition = reduced.matches ? `opacity ${ms}ms ease` : `opacity ${Math.round(ms * 0.3)}ms ease ${Math.round(ms * 0.6)}ms`;
+          voidWords.style.opacity = '0';
+        }
+        await handle.descend();
+        colour = handle.ctx.def.descent?.colour;
+      }
     } catch (e) {
       console.error(e);
+    }
+    // The room opens under the island's cover (Room.astro, the arrival): which room, the cover's colour, and when.
+    try {
+      if (colour) sessionStorage.setItem(ARRIVAL_KEY, JSON.stringify({ path: new URL(href, location.href).pathname, colour, t: Date.now() }));
+    } catch {
+      /* no storage: the room opens as it always does */
     }
     location.assign(href);
   }
@@ -210,6 +229,9 @@ export function startPage(): void {
     if (!e.persisted) return;
     entering = false;
     delete root.dataset.entering;
+    const voidWords = document.querySelector<HTMLElement>('[data-void]');
+    if (voidWords) voidWords.style.transition = voidWords.style.opacity = '';
+    void handle?.ascend?.();
   });
 
   // ---- hands

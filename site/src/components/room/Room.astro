@@ -224,6 +224,53 @@ const photoProps = (p: Photo, sizes = SIZES) => ({ photo: p, sig: sig.get(p.id)!
 const variants = local ? (room.variants ?? []) : [];
 ---
 
+{
+  /* The arrival (docs/photography-run/islands/ISLANDS.md, section 5). A visitor who came down from this room's
+     island finds the window under the island's own cover from the first paint: the islands page leaves a note in
+     sessionStorage as it navigates (the room's path, the cover's colour, the time). The cover clears over a second
+     once the first screen's photographs are decoded, and the room is there exactly as it always opens. Any other
+     way in (a link, a reload, a note for another room or older than eight seconds, reduced motion): this element
+     stays hidden and nothing else here runs. A room may put its own incoming ground in the slot. */
+}
+<div data-arrival hidden aria-hidden="true" style="position:fixed;inset:0;z-index:2147483000;pointer-events:none"><slot name="arrival" /></div>
+<script is:inline>
+  (() => {
+    const el = document.currentScript.previousElementSibling;
+    let note = null;
+    try {
+      note = JSON.parse(sessionStorage.getItem('island-arrival') || 'null');
+      sessionStorage.removeItem('island-arrival');
+    } catch {
+      return;
+    }
+    const slashed = (p) => String(p).replace(/\/?$/, '/');
+    if (!note || !el || slashed(note.path) !== slashed(location.pathname)) return;
+    if (!(Date.now() - note.t < 8000) || !/^#[0-9a-f]{6}$/i.test(note.colour)) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    el.style.background = note.colour;
+    el.hidden = false;
+    const clear = () => {
+      el.style.transition = 'opacity 1000ms ease-in-out';
+      el.style.opacity = '0';
+      setTimeout(() => (el.hidden = true), 1100);
+    };
+    const ready = () => {
+      const first = [...document.querySelectorAll('img')].filter((img) => {
+        const r = img.getBoundingClientRect();
+        return r.width > 0 && r.bottom > 0 && r.top < innerHeight;
+      });
+      const shown = first.map((img) =>
+        (img.complete ? Promise.resolve() : new Promise((done) => ['load', 'error'].forEach((type) => img.addEventListener(type, done, { once: true })))).then(() =>
+          img.decode ? img.decode().catch(() => undefined) : undefined,
+        ),
+      );
+      Promise.race([Promise.all(shown), new Promise((done) => setTimeout(done, 3000))]).then(() => requestAnimationFrame(() => requestAnimationFrame(clear)));
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready, { once: true });
+    else ready();
+  })();
+</script>
+
 <div
   class:list={['room', { 'room--wide': wide, 'room--grounds': hasGrounds }]}
   data-room={room.id}

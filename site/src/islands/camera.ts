@@ -7,6 +7,8 @@
 //   release  the orbit keeps the hand's speed, capped, and loses it in about half a second
 //   idle     after about 0.6 s without a hand the azimuth begins to turn by itself, easing in over 3 s,
 //            in the direction of the last throw
+//   flight   a scripted path from wherever the camera is to a vantage (the descent, engine.ts): beginFlight,
+//            fly(progress), endFlight. While `locked` no pointer and no wheel reaches the camera or the picks.
 //
 // Everything is integrated on the time between drawn frames (requestAnimationFrame timestamps) with
 // exponential smoothing, so 60 Hz, 120 Hz and a locked 60 feel the same. Angles are radians inside, degrees
@@ -74,6 +76,43 @@ const smooth = (t: number): number => {
   const c = Math.min(1, Math.max(0, t));
   return c * c * (3 - 2 * c);
 };
+/** A flight's ease: no speed and no acceleration at either end. */
+const glide = (t: number): number => {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * c * (c * (c * 6 - 15) + 10);
+};
+/** A flight carries the speed the orbit had when it began, and loses it over about this long, s. */
+const TAU_CARRY = 0.35;
+/** A flight keeps this far above the ground at its middle, m (none at its two ends, which are the caller's). */
+const FLIGHT_CLEAR = 12;
+
+/** A place to stand: the camera, the point it looks at, its vertical field of view (degrees) and its roll
+ *  (degrees about the line of sight; positive turns the camera anticlockwise as seen from behind it, so the
+ *  horizon in the picture turns clockwise). */
+export interface Vantage {
+  position: [number, number, number];
+  target: [number, number, number];
+  fov?: number;
+  roll?: number;
+}
+
+interface Flight {
+  seconds: number;
+  /** azimuth, elevation, log distance about the orbit's pivot: where it began, how far it goes, the speed it began with */
+  from: [number, number, number];
+  delta: [number, number, number];
+  speed: [number, number, number];
+  look0: Vector3;
+  look1: Vector3;
+  fov0: number;
+  fov1: number;
+  roll0: number;
+  roll1: number;
+  shift0: number;
+  lift: number;
+  /** what to go back to: the orbit as shown, or the free vantage */
+  back: { az: number; el: number; dist: number; free: { position: Vector3; target: Vector3; fov: number; roll: number } | null };
+}
 
 export class CameraRig {
   readonly camera: PerspectiveCamera;
@@ -89,6 +128,8 @@ export class CameraRig {
   private hover: { x: number; y: number } | null = null;
   /** Called when the hand has done something (the still tier draws on it). */
   onInput: (() => void) | null = null;
+  /** No pointer and no wheel moves the camera, and no press, click or hover is reported (a descent sets it). */
+  private isLocked = false;
 
   private o: RigOptions;
   private host: HTMLElement | null = null;
@@ -108,7 +149,12 @@ export class CameraRig {
   private pick: { id: number; x: number; y: number; live: boolean } | null = null;
   private lastMove = 0;
   private pinch = 0;
-  private free: { position: Vector3; target: Vector3; fov: number } | null = null;
+  private free: { position: Vector3; target: Vector3; fov: number; roll: number } | null = null;
+  private path: Flight | null = null;
+  /** the pose a flight has reached */
+  private flown = { position: new Vector3(), target: new Vector3(), fov: 32, roll: 0, shift: 0 };
+  /** the shown orbit's speed over the last update: radians, radians, log metres per second */
+  private shownSpeed: [number, number, number] = [0, 0, 0];
   private target = new Vector3();
   private off: (() => void)[] = [];
 
@@ -211,11 +257,12 @@ export class CameraRig {
   /** The projection for the orbit (shifted) or for a free vantage (a plain pinhole). */
   private lens(): void {
     const cam = this.camera;
-    cam.fov = this.free ? this.free.fov : this.o.fov;
-    if (this.free || this.shift === 0) {
+    const shift = this.path ? this.flown.shift : this.free ? 0 : this.shift;
+    cam.fov = this.path ? this.flown.fov : this.free ? this.free.fov : this.o.fov;
+    if (shift === 0) {
       cam.clearViewOffset();
       cam.aspect = this.aspect;
-    } else cam.setViewOffset(this.aspect, 1, 0, this.shift, this.aspect, 1);
+    } else cam.setViewOffset(this.aspect, 1, 0, shift, this.aspect, 1);
     cam.updateProjectionMatrix();
   }
 
@@ -232,9 +279,28 @@ export class CameraRig {
   get pressed(): boolean {
     return this.pointers.size > 0;
   }
+  get flying(): boolean {
+    return this.path !== null;
+  }
+  get locked(): boolean {
+    return this.isLocked;
+  }
+  /** Locking lets go of whatever the hand held: a press in progress is cancelled, a throw is dropped. */
+  set locked(on: boolean) {
+    if (on === this.isLocked) return;
+    this.isLocked = on;
+    if (!on) return;
+    if (this.pick?.live) this.onPointer?.({ type: 'cancel', x: this.pick.x, y: this.pick.y });
+    this.pick = null;
+    this.pointers.clear();
+    this.hover = null;
+    this.pinch = 0;
+    this.vAz = this.vEl = 0;
+  }
 
   /** Set the orbit at once (degrees, metres): no easing, no throw; the drift waits as after any input. */
   setView(v: { az?: number; el?: number; dist?: number }): void {
+    this.path = null;
     if (this.free) this.leaveFree();
     if (v.az !== undefined) this.az = this.tAz = v.az * RAD;
     if (v.el !== undefined) this.el = this.tEl = v.el * RAD;
@@ -247,10 +313,115 @@ export class CameraRig {
     this.place();
   }
 
-  /** A free vantage: the camera anywhere, looking at a point; the orbit and the drift rest until setView or a hand. */
-  setFree(position: [number, number, number], target: [number, number, number], fov?: number): void {
-    this.free = { position: new Vector3().fromArray(position), target: new Vector3().fromArray(target), fov: fov ?? this.o.fov };
+  /** A free vantage: the camera anywhere, looking at a point, rolled about its line of sight by `roll` degrees
+   *  (Vantage); the orbit and the drift rest until setView or a hand. */
+  setFree(position: [number, number, number], target: [number, number, number], fov?: number, roll = 0): void {
+    this.path = null;
+    this.free = { position: new Vector3().fromArray(position), target: new Vector3().fromArray(target), fov: fov ?? this.o.fov, roll };
     this.vAz = this.vEl = 0;
+    this.lens();
+    this.place();
+  }
+
+  /**
+   * A flight from wherever the camera is to a vantage, over `seconds`; fly(progress) then places it.
+   * The path is the orbit's own coordinates about its pivot (azimuth the short way round, elevation, distance)
+   * eased together with the point looked at, the field of view, the roll and the orbit's lens shift, so the
+   * first frame is the orbit's own picture and the last is the vantage's. The speed the orbit had (the drift, a
+   * throw) is carried in and dies away, so nothing stops dead at the start. `ground(x, z)` is the world's
+   * height: where the path would come within FLIGHT_CLEAR of it the whole path is lifted in an arc.
+   */
+  beginFlight(to: Vantage, seconds: number, ground?: (x: number, z: number) => number): void {
+    const from = this.camera.position.clone().sub(this.target);
+    const d0 = Math.max(1e-3, from.length());
+    const end = new Vector3().fromArray(to.position).sub(this.target);
+    const d1 = Math.max(1e-3, end.length());
+    const sph = (v: Vector3, d: number): [number, number, number] => [Math.atan2(v.x, v.z), Math.asin(Math.max(-1, Math.min(1, v.y / d))), Math.log(d)];
+    const a = this.free ? sph(from, d0) : ([this.az, this.el, Math.log(this.dist)] as [number, number, number]);
+    const b = sph(end, d1);
+    let turn = (b[0] - a[0]) % (2 * Math.PI);
+    if (turn > Math.PI) turn -= 2 * Math.PI;
+    if (turn <= -Math.PI) turn += 2 * Math.PI;
+    const speed: [number, number, number] = this.free ? [0, 0, 0] : [...this.shownSpeed];
+    const carried = TAU_CARRY * (1 - Math.exp(-seconds / TAU_CARRY));
+    const delta: [number, number, number] = [turn - speed[0] * carried, b[1] - a[1] - speed[1] * carried, b[2] - a[2] - speed[2] * carried];
+    this.path = {
+      seconds,
+      from: a,
+      delta,
+      speed,
+      look0: (this.free ? this.free.target : this.target).clone(),
+      look1: new Vector3().fromArray(to.target),
+      fov0: this.free ? this.free.fov : this.o.fov,
+      fov1: to.fov ?? this.o.fov,
+      roll0: this.free ? this.free.roll : 0,
+      roll1: to.roll ?? 0,
+      shift0: this.free ? 0 : this.shift,
+      lift: 0,
+      back: { az: this.az, el: this.el, dist: this.dist, free: this.free },
+    };
+    this.free = null;
+    this.vAz = this.vEl = 0;
+    if (ground) {
+      // the least arc (a half sine over the path) that clears the ground by the margin, which is itself an arc
+      const at = new Vector3();
+      let lift = 0;
+      for (let k = 1; k < 64; k++) {
+        const p = k / 64;
+        this.flightPosition(p, at);
+        const arc = Math.sin(Math.PI * glide(p));
+        const short = ground(at.x, at.z) + FLIGHT_CLEAR * arc - at.y;
+        if (short > 0) lift = Math.max(lift, short / Math.max(arc, 0.12));
+      }
+      this.path.lift = lift;
+    }
+    this.fly(0);
+  }
+
+  private flightPosition(p: number, out: Vector3): Vector3 {
+    const f = this.path!;
+    const e = glide(p);
+    const carry = TAU_CARRY * (1 - Math.exp((-p * f.seconds) / TAU_CARRY));
+    const az = f.from[0] + f.delta[0] * e + f.speed[0] * carry;
+    const el = f.from[1] + f.delta[1] * e + f.speed[1] * carry;
+    const dist = Math.exp(f.from[2] + f.delta[2] * e + f.speed[2] * carry);
+    const c = Math.cos(el);
+    return out.set(
+      this.target.x + dist * Math.sin(az) * c,
+      this.target.y + dist * Math.sin(el) + f.lift * Math.sin(Math.PI * e),
+      this.target.z + dist * Math.cos(az) * c,
+    );
+  }
+
+  /** Place the camera at `progress` (0 to 1) of the flight. */
+  fly(progress: number): void {
+    const f = this.path;
+    if (!f) return;
+    const p = Math.min(1, Math.max(0, progress));
+    const e = glide(p);
+    this.flightPosition(p, this.flown.position);
+    this.flown.target.lerpVectors(f.look0, f.look1, e);
+    this.flown.fov = f.fov0 + (f.fov1 - f.fov0) * e;
+    this.flown.roll = f.roll0 + (f.roll1 - f.roll0) * e;
+    this.flown.shift = f.shift0 * (1 - e);
+    this.lens();
+    this.place();
+  }
+
+  /** The flight is over: the camera is back where it left from (the orbit as it was shown, or the free
+   *  vantage), at rest; the drift waits as after any input. */
+  endFlight(): void {
+    const f = this.path;
+    if (!f) return;
+    this.path = null;
+    this.free = f.back.free;
+    this.az = this.tAz = f.back.az;
+    this.el = this.tEl = f.back.el;
+    this.dist = f.back.dist;
+    this.tLog = Math.log(f.back.dist);
+    this.vAz = this.vEl = 0;
+    this.shownSpeed = [0, 0, 0];
+    this.idle = 0;
     this.lens();
     this.place();
   }
@@ -262,7 +433,8 @@ export class CameraRig {
 
   /** Advance by dt seconds. True while the camera is moving or will move by itself. */
   update(dt: number): boolean {
-    if (this.free) return false;
+    if (this.free || this.path) return false;
+    const was: [number, number, number] = [this.az, this.el, Math.log(this.dist)];
     const pressed = this.pointers.size > 0;
     const minEl = this.o.minElevation * RAD;
     const maxEl = this.o.maxElevation * RAD;
@@ -318,6 +490,7 @@ export class CameraRig {
       this.el = this.tEl;
       this.dist = Math.exp(this.tLog);
     }
+    if (dt > 1e-4) this.shownSpeed = [(this.az - was[0]) / dt, (this.el - was[1]) / dt, (Math.log(this.dist) - was[2]) / dt];
     this.place();
     return active || pressed;
   }
@@ -332,9 +505,14 @@ export class CameraRig {
 
   private place(): void {
     const cam = this.camera;
-    if (this.free) {
+    if (this.path) {
+      cam.position.copy(this.flown.position);
+      cam.lookAt(this.flown.target);
+      if (this.flown.roll) cam.rotateZ(this.flown.roll * RAD);
+    } else if (this.free) {
       cam.position.copy(this.free.position);
       cam.lookAt(this.free.target);
+      if (this.free.roll) cam.rotateZ(this.free.roll * RAD);
     } else {
       const c = Math.cos(this.el);
       cam.position.set(
@@ -381,7 +559,7 @@ export class CameraRig {
    *  last call, else null: once a frame, for the 'move' pick. A finger never hovers. Moving over the island is
    *  not a hand on the camera: the drift and a free vantage carry on. */
   takeHover(): { x: number; y: number } | null {
-    const h = this.hover;
+    const h = this.isLocked ? null : this.hover;
     this.hover = null;
     return h;
   }
@@ -393,6 +571,7 @@ export class CameraRig {
   }
 
   private down(e: PointerEvent): void {
+    if (this.isLocked) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     try {
       this.host?.setPointerCapture(e.pointerId);
@@ -426,6 +605,7 @@ export class CameraRig {
   }
 
   private move(e: PointerEvent): void {
+    if (this.isLocked) return;
     const p = this.pointers.get(e.pointerId);
     if (!p) {
       if (this.pointers.size === 0 && e.buttons === 0 && e.pointerType !== 'touch') this.hover = { x: e.clientX, y: e.clientY };
@@ -494,6 +674,7 @@ export class CameraRig {
 
   private wheel(e: WheelEvent): void {
     e.preventDefault();
+    if (this.isLocked) return;
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
     // a trackpad pinch arrives as small deltas with ctrl held
     const d = e.deltaY * unit * (e.ctrlKey ? 0.01 : 0.0012);
@@ -503,6 +684,6 @@ export class CameraRig {
 
   /** The orbit as numbers for a report: degrees and metres. */
   view(): { az: number; el: number; dist: number; free: boolean } {
-    return { az: this.az / RAD, el: this.el / RAD, dist: this.dist, free: this.free !== null };
+    return { az: this.az / RAD, el: this.el / RAD, dist: this.dist, free: this.free !== null || this.path !== null };
   }
 }
