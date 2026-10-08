@@ -94,6 +94,11 @@ const UNDER_M = [8, 10] as const;
  * amount, beginning this many metres (of where the line of sight comes down) above where the rule is done.
  */
 const THIN_OVER_M = 70;
+/**
+ * A ray's light falls to 1/e of itself over this share of its own height on the way up (as exp(-x^1.5): under
+ * a fiftieth is left at that height, and nothing ends there).
+ */
+const TOP_FALL = 0.415;
 const SEGMENT_M = 0.7;
 const TAPER = 0.55;
 export const MAX_CURTAINS = 16;
@@ -312,8 +317,11 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
   const reachN = pnoiseN(u.div(23).add(seed.mul(8.7)), g.div(CLOCK.along), PERIOD.along).mul(0.58)
     .add(pnoiseN(u.div(8).add(seed.mul(3.1)), g.div(CLOCK.mid), PERIOD.mid).mul(0.42));
   const litK = uLit.element(int(at.z));
-  // (the sheets take footSeen ray by ray, in the fragment stage; the ribbons whole)
-  const w = litK.mul(weight).mul(patch).mul(presence).mul(ends).mul(who);
+  // (the sheets take their ends, who they are for and footSeen ray by ray, in the fragment stage; the ribbons
+  // whole)
+  const lightK = litK.mul(weight).mul(patch).mul(presence);
+  const endK = ends.mul(who);
+  const w = lightK.mul(endK);
 
   // the strip's two rows: under the lower border (room for its rays' feet, its glow and the pink fringe), and
   // over the tops; a stretch with no light at all is folded flat, so it costs nothing
@@ -324,9 +332,9 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
   const local = vec3(p.x, footH, p.y).add(RAY.mul(rel.div(ray.y)));
 
   // --- what the fragment stage needs, interpolated ---
-  const vA = varying(vec4(u.mul(s4.w).add(seed.mul(173.3)), rel, topRel, w));
+  const vA = varying(vec4(u.mul(s4.w).add(seed.mul(173.3)), rel, topRel, lightK));
   const vB = varying(vec4(normal, kind));
-  const vSeed = varying(vec4(seed, turn, footSeen, reachN));
+  const vSeed = varying(vec4(seed, turn, footSeen.mul(endK), reachN));
 
   // --- the fragment stage: the light of one sheet at one point ---
   const hueOf = (c: THREE.Color) => { const m = Math.max(c.r, c.g, c.b); return vec3(c.r / m, c.g / m, c.b / m); };
@@ -404,9 +412,30 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
     const coreDepth = mix(clamp(dh.mul(70), 0.5, 3.2), float(9), k);
     const core = exp(ab.div(coreDepth).negate()).mul(bundle.mul(0.75).add(0.3)).mul(f2.mul(0.5).add(f1.mul(0.3)).add(0.5)).mul(mix(float(1), detail, 0.3))
       .mul(k.mul(0.8).oneMinus()).mul(fromOver.mul(0.85).oneMinus());
-    const rayTop = top.mul(mix(strength.pow(0.7).mul(0.8).add(0.2), strength.mul(0.6).add(0.4), k));
-    const tails = exp(ab.div(rayTop.mul(0.5)).negate()).mul(smoothstep(rayTop.mul(0.5), rayTop, ab).oneMinus())
-      .mul(mix(strength.pow(1.3).mul(1.8).add(0.03), strength.mul(0.5).add(0.6).mul(detail.mul(0.5).add(0.5)), k));
+    // 0 at the lower border, 1 at the sheet's tops
+    const up = clamp(ab.div(top), 0, 1);
+    // The tops. A ray has no top. Its light falls away on the way up, slowly at first and then by a larger share
+    // every metre, and never along an edge; what differs from ray to ray is over how long. A strong ray's lasts
+    // longer, and every ray's lasts its own length besides, by up to a third more or near half less (the rays' own
+    // noises, as they stand before a quiet field evens them out: a quiet arc is even along its border and
+    // comes apart into rays as it rises). So no two neighbours are done at one height and a bundle has no top
+    // of its own; and the dark lanes between bundles, which are black at the border, are let fill a little on
+    // the way up and their sides widen, so two bundles never stand as two planks with a ruled slit between
+    // them. Where rays that differ so lie within a pixel (a stretch seen edge-on) the fade is the mean of
+    // theirs. Over all the rays the light at each height is what it was when a bundle's rays ended together
+    const own = clamp(f3.mul(0.34).add(f2.mul(0.36)).add(f1.mul(0.3)).sub(0.5).mul(1.9).add(0.5), 0, 1);
+    const strengthUp = smoothstep(up.mul(-0.4).add(0.22), up.mul(0.15).add(0.78), f3).mul(f4.mul(0.6).add(0.4)).mul(fine.mul(0.75).add(0.25));
+    const rayTop = top.mul(mix(strengthUp.pow(0.7).mul(0.8).add(0.2), strengthUp.mul(0.6).add(0.4), k)).mul(own.mul(0.75).add(0.55));
+    const upRay = ab.div(rayTop.mul(TOP_FALL));
+    const tails = exp(upRay.mul(upRay.sqrt()).negate())
+      .mul(mix(strengthUp.pow(1.3).mul(1.8).add(0.03), strengthUp.mul(0.5).add(0.6).mul(detail.mul(0.5).add(0.5)), k));
+    // what is left of the tallest is let go over the upper three fifths of the sheet, to nothing a little under
+    // the strip's own upper edge
+    const upper = smoothstep(top.mul(0.4), top.add(2.5), relV).oneMinus();
+    // a slow wander with height, pushed along by the bundles, for whatever must not end along a line that
+    // follows the rays
+    const wander = sin(relV.mul(0.29).add(f4.mul(9)).add(sd.mul(3))).add(sin(relV.mul(0.77).sub(f3.mul(6)).add(sd.mul(7)))).mul(0.5);
+    const holds = smoothstep(0.05, 0.6, strength);
     // the glow under the border belongs to the bundles over it, and it is gone within a few metres: an even
     // one, or a deep one, is a dim slab hanging under the curtain with an outline of its own
     const glow = exp(min(r, 0).div(k.mul(2).add(0.8))).mul(0.035).mul(rise.oneMinus())
@@ -423,7 +452,13 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
     const across = view.sub(RAY.mul(alongRay));
     const limb = abs(dot(across, vB.xyz)).div(length(across).max(1e-4));
     // (a veil is thicker than a band: its fold's outline is soft over several metres, not the side of a pane)
-    const limbSoft = smoothstep(0, k.mul(3).add(1).mul(THICK_M), limb.mul(limb).div(vSeed.y.max(0.004).mul(2)));
+    // Nor is that edge a line: how far before the limb a ray's light begins to go differs from ray to ray (the
+    // weak ones further off, a strong one nearly at it), grows on the way up, and wanders with height, so a
+    // fold's side is rays thinning out over several rays' width, sooner toward its tops, not a sheet's edge
+    // ruled up the sky beside its rays
+    const thick = k.mul(3).add(1).mul(THICK_M)
+      .mul(holds.oneMinus().mul(0.9).add(own.oneMinus().mul(0.8)).add(up.mul(1.2)).add(1.6)).mul(wander.mul(0.35).add(1));
+    const limbSoft = smoothstep(0, thick, limb.mul(limb).div(vSeed.y.max(0.004).mul(2)));
     // and from high over the curtains a sheet that runs away from the eye is only a bright spike beside the
     // island: there a sheet shows as it faces the eye, and the ribbon carries the rest
     const steep = smoothstep(0.55, 0.85, view.y.negate());
@@ -431,7 +466,7 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
     // the border's glow does not pile up along a sheet seen edge-on as the rays do (it would be a bright hem);
     // and an eye over the curtains, looking down the rays, sees the ribbon instead of most of the sheet
     const body = edge.mul(core.mul(0.5).mul(min(path, 1.15).div(path.max(1e-3))).add(tails.mul(0.55)))
-      .mul(smoothstep(top.mul(0.72), top.add(2), relV).oneMinus()).add(glow).mul(fromOver.mul(0.7).oneMinus());
+      .mul(upper).add(glow).mul(fromOver.mul(0.7).oneMinus());
     const near = smoothstep(6, 22, length(toFrag));
     // the ripple that runs along a curtain, faster and deeper when the field is restless
     const running = gnoiseN(uu0.div(9.5).sub(t.mul(0.21))).mul(restless.mul(0.22).add(0.1)).add(1);
@@ -446,9 +481,17 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
       smoothstep(BEYOND_M[0] * scale, (BEYOND_M[1] + THIN_OVER_M) * scale, rule.beyond(view)),
       smoothstep(OVER_RIM_M[0] * scale, (OVER_RIM_M[1] + THIN_OVER_M) * scale, rule.beyond(view, RIM_TOP_M * scale)),
     );
-    const endAt = smoothstep(0.05, 0.6, strength).mul(-0.38).add(vSeed.w.mul(0.24)).add(0.23);
-    const endSeen = endAt.max(0);
-    const reach = mix(min(smoothstep(endAt, endAt.add(0.6), max(down, step(0, view.y))), smoothstep(endSeen, endSeen.add(0.6), vSeed.z)), float(1), rule.inside);
+    const endAt = holds.mul(-0.38).add(vSeed.w.mul(0.24)).add(0.23);
+    // A curtain's own ends, for every eye: where it runs out along its length, where it passes out of the reach
+    // of the camera it is for, and where its foot sinks to the rule's line (all three come as one number from
+    // the vertex stage, 1 in the body of the curtain and 0 where it is out). Nothing is cut off there: all of
+    // the light goes down with that number, the weak light between the rays faster than the strong rays, and
+    // each ray's tops faster than its foot, a little sooner or later up the sheet. So a curtain ends as rays
+    // that grow dimmer and shorter over the whole of the stretch where it goes out, never along a side that
+    // follows them, and never as a few bright rays left standing with black between them
+    const going = vSeed.z.mul(vSeed.z.oneMinus().add(1));
+    const faster = holds.oneMinus().mul(1.1).add(own.oneMinus().mul(0.7)).add(up.mul(1.4)).add(wander.mul(0.3)).add(1).max(0.8);
+    const reach = min(mix(smoothstep(endAt, endAt.add(0.6), max(down, step(0, view.y))), float(1), rule.inside), going.pow(faster));
     const gain = intensity.pow(0.75).mul(0.75).add(0.34).mul(wV).mul(path).mul(near).mul(running).mul(reach);
 
     // colour, in display-linear light: the photograph's green, saturating toward its core as it brightens;
