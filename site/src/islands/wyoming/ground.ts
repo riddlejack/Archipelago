@@ -555,6 +555,16 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
   m.positionNode = vec3(lat.y.sub(U.origin.y), upD, lat.x.sub(U.origin.x));
   const P = vec3(real.xy, up).toVarying('wyReal');
 
+  m.colorNode = surfaceColour(t, U, air, o.debug, P);
+  return m;
+}
+
+/**
+ * The ground's fragment stage by itself: what the sheets say at a real point `P` (east, north, up: a varying), lit
+ * by the engine's sun and fill and seen through the air from U.camReal. For any mesh that carries real positions:
+ * the tiles above, and the flat cut's backdrop (flat.ts), whose camera in real space is held at the gate's eye.
+ */
+export function surfaceColour(t: GroundTextures, U: GroundUniforms, air: Air, debug: string | null | undefined, P: N): N {
   // ---- fragment: what the sheets say here
   const wR = rangeWeightNode(P.x);
   const uvR = uvOf(P, RANGE);
@@ -713,7 +723,7 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
   const lake = c3(PALETTE.water).mul(irradiance).mul(1 / Math.PI).mul(float(1).sub(fres)).add(mirror.mul(fres)).add(U.sunE.mul(glint));
   const surface = mix(land, lake, water);
 
-  if (o.debug === 'marks') {
+  if (debug === 'marks') {
     let c: N = vec3(0.09, 0.09, 0.09);
     for (const p of record.peaks.list) {
       const d = P.xy.sub(vec2(p.east_m, p.north_m));
@@ -721,13 +731,13 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
       const q = select(d.x.greaterThanEqual(0), select(d.y.greaterThanEqual(0), vec3(0.7, 0.7, 0.7), vec3(0.7, 0, 0)), select(d.y.greaterThanEqual(0), vec3(0, 0.7, 0), vec3(0, 0, 0.7)));
       c = select(inBox, q, c);
     }
-    m.colorNode = c;
-  } else if (o.debug === 'albedo') m.colorNode = mix(albedo, c3(PALETTE.water), water);
-  else if (o.debug === 'normal') m.colorNode = nReal.mul(0.5).add(0.5).mul(0.6);
-  else if (o.debug === 'masks') m.colorNode = vec3(lit.mul(0.6), mask.b.mul(0.6), snow.mul(0.6));
-  else if (o.debug === 'light') m.colorNode = surface;
-  else m.colorNode = air.apply(surface, P);
-  return m;
+    return c;
+  }
+  if (debug === 'albedo') return mix(albedo, c3(PALETTE.water), water);
+  if (debug === 'normal') return nReal.mul(0.5).add(0.5).mul(0.6);
+  if (debug === 'masks') return vec3(lit.mul(0.6), mask.b.mul(0.6), snow.mul(0.6));
+  if (debug === 'light') return surface;
+  return air.apply(surface, P);
 }
 
 // ---------------------------------------------------------------------------------------------------------

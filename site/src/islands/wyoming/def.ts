@@ -11,6 +11,11 @@
 // ADDRESS (on top of the engine's own switches, types.ts):
 //   ?view=gate|rays|riders|family|cover   the camera where a photograph was taken (views.ts, data/poses.json)
 //   ?view=down&e=&n=&ppm=             straight down on a real (east, north), ppm CSS px per metre
+//   ?cut=flat                         THE MUSEUM DIORAMA (flat.ts): a flat 150 x 200 m slab of the sage flat at the ranch gate at
+//                                     true scale, the range a relief backdrop on its far edge, true from the gate's eye.
+//                                     Its own switches: &relief= &wall= &curve= (the backdrop's depth and body, metres),
+//                                     &cols= &rows= (its lattice), &gate=0, &dens= (the sage's stand, 0..1), &thick= (the slab);
+//                                     ?view=gate|down, ?sky=, ?sage=a|b|0, ?sagePx=, ?az= &el= &dist=, ?t= as below
 //   ?cut=true                         the whole valley at true scale (36 x 37 km), to compare. Without it: THE HILL CUT
 //                                     (remap.ts), the hill where he stood true out to &R0= (200 m) and the valley and
 //                                     range folded onto a slab that reaches &slab=west,east,south,north metres from
@@ -58,6 +63,7 @@ import record from './data/record.json';
 import { AIR, AIR_RAYS, makeAir, type Air, type AirParams } from './air';
 import { CLOUDS, beamOfSun, makeClouds, type Clouds } from './clouds';
 import { makeHour, type Hour, type HourParams } from './sky';
+import { makeFlatDef } from './flat';
 import { Ground, makeUniforms, type GroundNodes, type GroundUniforms, type LodOptions } from './ground';
 import { drawnTrail, mountSage, mountTrees, type SageMount, type TreeMount, type Zone } from './plants';
 import { DATA, DEFAULT_SLAB, HILL_BACK, HILL_R0, HILL_SLAB, displayToWorld, hillCut, lift, pointToReal, toDisplay, trueCut, type Cut, type Reach, type Rect } from './remap';
@@ -116,6 +122,8 @@ export function setSheetsBase(url: string): void {
 
 export function makeDef(search: string = typeof location !== 'undefined' ? location.search : ''): IslandDef {
   const q = new URLSearchParams(search);
+  // the flat cut is its own small island on the same sheets and the same sage (flat.ts): nothing below is its
+  if (q.get('cut') === 'flat') return makeFlatDef(search, { poses: posesJson, sheetsBase });
   const num = (k: string, d: number): number => {
     const v = q.get(k);
     return v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d;
