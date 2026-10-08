@@ -19,6 +19,7 @@ import { bearingToWorld } from '../sun';
 import type { IslandContext, IslandDef } from '../types';
 import { createCrestPlumes, findBrinks } from './dust';
 import { type Layout, createGroundMaterial, slabToWorld } from './ground';
+import { type Arrival, createArrival } from './arrival';
 import { LIGHTHOUSE, createLighthouse } from './lighthouse';
 import { type WormToy, createWormToy } from './worm';
 
@@ -34,6 +35,7 @@ export interface SlabMeta {
   vantage: { x: number; z: number; groundY: number; hilltop?: { x: number; z: number; groundY: number } };
   composition: { duneField: { toX: number }; capeMeasuredFromX: number };
   sun: { formentorDusk: { azimuth: number; elevation: number } };
+  roads?: { measured?: boolean; points: [number, number, number][] }[];
 }
 
 /** What the lab page reads back after the mount (the vantage, the places), in world metres. */
@@ -50,6 +52,8 @@ export interface SandToSeaPlaces {
   uniforms: { sand: any; plumes: any } | null;
   /** the toy behind `?worm=1` (worm.ts), for the page to hand its clicks to; null without the switch */
   worm: WormToy | null;
+  /** the seam behind `?arrive=1` and `?arriveAt=` (arrival.ts), for the page to play and to lay his photograph under; null without the switch */
+  arrival: Arrival | null;
 }
 
 const json = async (url: string) => {
@@ -95,7 +99,7 @@ export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParam
   const TERRACE_Y = 210 - LIGHTHOUSE.lampHeight; // the charted focal plane less the lamp's height over the terrace
 
   const places: SandToSeaPlaces = {
-    layout, meta, upBearing: up, toWorld, ctx: null, uniforms: null, worm: null,
+    layout, meta, upBearing: up, toWorld, ctx: null, uniforms: null, worm: null, arrival: null,
     vantage: new THREE.Vector3(), lamp: new THREE.Vector3(),
   };
   let sandUniforms: any = null;
@@ -245,6 +249,18 @@ export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParam
         places.worm = createWormToy({
           ctx, layout, L, W, duneToX: meta.composition.duneField.toX, toWorld, groundMaterial: forWorm.material,
           normal: forWorm.normal, ripples: forWorm.ripples, noise: noiseTile!, windTo, windMs, ground: { tex: htex, min, size }, q,
+        });
+      }
+
+      // the seam, behind its switch: the camera down to the hill as night falls, the dark, his photograph (arrival.ts)
+      if (q.has('arrive') || q.has('arriveAt')) {
+        places.arrival = createArrival({
+          ctx, vantage: places.vantage, lamp: places.lamp, lampGlow: lh.lamp, dusk: meta.sun.formentorDusk, upBearing: up,
+          sand: sandUniforms, plumes: plumes.plumeUniforms,
+          roads: (meta.roads ?? []).filter((r) => r.measured).map((r) => r.points.map(([xs, zs, y]) => {
+            const [wx, wz] = toWorld(xs, zs);
+            return [wx, y, wz] as [number, number, number];
+          })),
         });
       }
 

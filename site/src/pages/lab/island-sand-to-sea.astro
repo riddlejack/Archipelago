@@ -8,6 +8,8 @@
 //   ?view=dunes          a low camera on the dunes, his lens, for the sand beside his dune photograph
 //   ?beside=dunes | lighthouse   his photograph on the left half of the window, the island on the right
 //   ?t=<seconds>         hold the clock    ?veil= ?blow= ?ripple= ?sun= ?fill= ?exp=   amounts, for looking
+//   ?arrive=1            the seam, played once 1.5 s after the island is up: the camera down to the hill as night
+//                        falls, the dark, his lighthouse photograph    ?arriveAt=0..1   the same, held at a progress
 //   and the engine's own: ?webgl ?tier= ?az= ?el=
 ---
 
@@ -56,11 +58,24 @@
         object-fit: cover;
         display: block;
       }
+      #arrival {
+        position: fixed;
+        inset: 0;
+        z-index: 3;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: none;
+        pointer-events: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
     </style>
   </head>
   <body>
     <div id="island"></div>
     <div id="beside"><img alt="" /></div>
+    <img id="arrival" alt="" draggable="false" />
     <script>
       import '../../islands/sand-to-sea/lab-page';
     </script>

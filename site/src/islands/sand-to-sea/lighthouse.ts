@@ -9,7 +9,10 @@
 // Local frame: origin at the tower's foot on the terrace, y up, +x north-east (bearing 45) and +z south-east (135),
 // so the house's front (door, stair, balustrade) faces -x, towards the hill he stood on.
 import * as THREE from 'three/webgpu';
-import { color, float, fract, mix, positionLocal, smoothstep, step, uniform, vec3 } from 'three/tsl';
+import {
+  attribute, cameraPosition, cameraWorldMatrix, color, cos, cross, dot, exp, float, fract, max, mix, positionLocal, sin, smoothstep, step,
+  uniform, uv, varying, vec3, vec4,
+} from 'three/tsl';
 
 /** The light's character from the seamark tags: four flashes of 0.2 s in a 20 s period. */
 export const FORMENTOR_LIGHT = {
@@ -174,4 +177,99 @@ export function createLighthouse(footDepth = 3) {
   add(new THREE.ConeGeometry(Math.hypot(A.w, A.d) / 2, 0.6, 4).rotateY(Math.PI / 4), white, A.x, A.height - 0.1, A.z);
 
   return Object.assign(g, { lamp, lampHeight: L.lampHeight, light: FORMENTOR_LIGHT });
+}
+
+/**
+ * The light in the air, for the seam (arrival.ts drives it): the optic's four beams, 59.4 degrees apart (3.3 s of a
+ * 20 s turn, which is what makes Fl(4) 20 s out of one lamp), as soft shafts, and the lantern's flare for the eye a
+ * beam points at. World space: add it to the island's world, not to the lighthouse's group. Additive, reads depth,
+ * writes none. `angle` is the first beam's heading (radians from +x towards +z), `power` the shafts'
+ * brightness, `flare` the flare's (the caller works out when a beam is on the eye).
+ */
+export function createBeam(lamp: THREE.Vector3) {
+  const U = { angle: uniform(0), power: uniform(0), flare: uniform(0), lamp: uniform(lamp.clone()) };
+  const g = new THREE.Group();
+  g.name = 'lighthouse beam';
+
+  // four ribbons, each turned about its own axis to face the eye; their vertices are placed in the vertex stage
+  const BEAMS = 4, SEG = 28, REACH = 1500, SPACING = (3.3 / FORMENTOR_LIGHT.period) * Math.PI * 2;
+  const along: number[] = [], idx: number[] = [], pos: number[] = [];
+  for (let b = 0; b < BEAMS; b++) {
+    for (let i = 0; i <= SEG; i++) {
+      const r = 1.2 + REACH * Math.pow(i / SEG, 2.2);
+      for (const side of [-1, 1]) { along.push(b * SPACING, r, side); pos.push(0, 0, 0); }
+      if (i < SEG) {
+        const k = (b * (SEG + 1) + i) * 2;
+        idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('beam', new THREE.Float32BufferAttribute(along, 3));
+  geo.setIndex(idx);
+  const shaft = new THREE.MeshBasicNodeMaterial({
+    transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  });
+  const B = attribute('beam', 'vec3');
+  const theta = U.angle.add(B.x);
+  const axis = vec3(cos(theta), float(-0.012), sin(theta)).normalize(); // trimmed a hair under level, to the sea horizon
+  const centre = U.lamp.add(axis.mul(B.y));
+  const toEye = cameraPosition.sub(centre);
+  const across = cross(axis, toEye).normalize();
+  const half = float(0.9).add(B.y.mul(0.03)); // the beam is about 3.6 degrees wide (a 0.2 s flash of an 18 degree a second turn)
+  shaft.positionNode = centre.add(across.mul(half).mul(B.z));
+  const s = varying(B.z);
+  const r = varying(B.y);
+  const eye = varying(toEye.normalize());
+  const near = varying(smoothstep(40.0, 280.0, toEye.length())); // a shaft that passes over the eye is not a wall of light
+  const ax = varying(axis);
+  // seen from the side a shaft is thin air; towards the eye it is a long column of lit air (and scatters forward)
+  const cosE = dot(ax, eye.normalize());
+  const sinE = max(float(1).sub(cosE.mul(cosE)), 0).sqrt();
+  const g1 = 0.25;
+  const forward = float(1 - g1 * g1).div(float(1 + g1 * g1).sub(cosE.mul(2 * g1)).pow(1.5));
+  const column = float(1).div(max(sinE, 0.45)).mul(smoothstep(0.03, 0.2, sinE)); // end-on the ribbon is nothing: the flare is the light
+  const profile = exp(s.mul(s).mul(-3.5)).mul(float(1).sub(s.mul(s)).pow(2));
+  const reach = exp(r.mul(-1 / 380)).mul(smoothstep(0.0, 9.0, r)).mul(smoothstep(REACH, REACH * 0.55, r));
+  shaft.colorNode = vec3(1.0, 0.9, 0.72).mul(U.power).mul(profile).mul(reach).mul(forward).mul(column).mul(near);
+  const shafts = new THREE.Mesh(geo, shaft);
+  shafts.frustumCulled = false;
+  g.add(shafts);
+
+  // the flare: a card facing the eye, a little in front of the lantern (so the gallery and the cupola do not cut it;
+  // the ground between still hides it), of constant size in the eye's angle
+  const glare = new THREE.MeshBasicNodeMaterial({
+    transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  });
+  const out = cameraPosition.sub(U.lamp);
+  const far = out.length();
+  const at = U.lamp.add(out.div(far).mul(6));
+  const right = cameraWorldMatrix.mul(vec4(1, 0, 0, 0)).xyz;
+  const up = cameraWorldMatrix.mul(vec4(0, 1, 0, 0)).xyz;
+  glare.positionNode = at.add(right.mul(positionLocal.x).add(up.mul(positionLocal.y)).mul(far.mul(0.085)));
+  const d = uv().sub(0.5).length().mul(2);
+  const core = exp(d.mul(d).mul(-1 / (0.045 * 0.045))).mul(6);
+  const bloom = exp(d.mul(d).mul(-1 / (0.16 * 0.16))).mul(0.9);
+  const halo = float(0.16).div(d.div(0.11).pow(2).add(1));
+  glare.colorNode = vec3(1.0, 0.92, 0.76).mul(core.add(bloom).add(halo)).mul(smoothstep(1.0, 0.45, d)).mul(U.flare);
+  const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), glare);
+  card.frustumCulled = false;
+  g.add(card);
+
+  /** How much of the light is on an eye at `eye`, 0..1: a beam's passage is a flash of about 0.2 s. */
+  const onEye = (eyePos: THREE.Vector3, angle: number) => {
+    const to = Math.atan2(eyePos.z - lamp.z, eyePos.x - lamp.x);
+    let sum = 0;
+    for (let b = 0; b < BEAMS; b++) {
+      let dlt = (angle + b * SPACING - to) % (Math.PI * 2);
+      if (dlt > Math.PI) dlt -= Math.PI * 2;
+      if (dlt < -Math.PI) dlt += Math.PI * 2;
+      sum += Math.exp(-((dlt / 0.0377) ** 2)); // 3.6 degrees across at half its height
+    }
+    return Math.min(1, sum);
+  };
+  /** Radians a second: one turn in the light's period. */
+  const turn = (Math.PI * 2) / FORMENTOR_LIGHT.period;
+  return Object.assign(g, { beamUniforms: U, onEye, turn });
 }

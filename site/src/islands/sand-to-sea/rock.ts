@@ -236,7 +236,9 @@ export function rockSurface(o: RockOptions) {
       const kind = saturate(m1.mul(1.6).add(grain.z).add(0.5));
       const dryLeaf = mix(vec3(0.1, 0.14, 0.045), vec3(0.29, 0.31, 0.19), smoothstep(0.2, 0.8, kind));
       const wetLeaf = mix(vec3(0.05, 0.11, 0.028), vec3(0.2, 0.24, 0.07), smoothstep(0.35, 0.8, kind)); // oleander, then reeds
-      const macchia = mix(mix(vec3(0.028, 0.042, 0.02), vec3(0.085, 0.105, 0.045), crown), vec3(0.11, 0.115, 0.05), kind.sub(0.5).mul(0.5).max(0));
+      // (its skirts no darker than this: in the cape's own shadow a deeper green fell under the tone curve's toe and
+      // printed thousands of pure-black pixels, which read as holes)
+      const macchia = mix(mix(vec3(0.052, 0.072, 0.036), vec3(0.095, 0.115, 0.05), crown), vec3(0.11, 0.115, 0.05), kind.sub(0.5).mul(0.5).max(0));
       const straw = smoothstep(0.15, 0.5, grain.x.add(m2.mul(0.6))).mul(float(1).sub(lush.mul(0.8))).mul(0.75);
       const leaf = mix(mix(mix(dryLeaf, macchia, smoothstep(0.35, 1.0, greenH)), wetLeaf, dampH.mul(q.z).mul(0.8)), vec3(0.4, 0.34, 0.16), straw)
         .mul(toneB)

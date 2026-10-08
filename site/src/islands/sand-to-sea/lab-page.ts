@@ -2,6 +2,7 @@
 // there). Mounts the island on the engine and, on request, puts the camera where one of Jack's photographs was taken
 // and the photograph beside it.
 import { mountIsland } from '../index';
+import { ARRIVAL_PHOTO } from './arrival';
 import { loadSandToSea } from './def';
 
 const q = new URLSearchParams(location.search);
@@ -64,6 +65,34 @@ async function start() {
     const dx = Math.sin(a), dz = -Math.cos(a);
     const drop = Math.tan((Number(q.get('pitch') ?? -4) * Math.PI) / 180) * 200;
     stand([wx, eye, wz], [wx + dx * 200, eye + drop, wz + dz * 200], 42.8);
+  }
+  // The seam (`?arrive=1` plays it once, 1.5 s after the island is up; `?arriveAt=0..1` holds it): the island's part
+  // is arrival.ts; the page's is his photograph over the window, under the island's dark. The photograph is laid
+  // with `lighten` (each pixel shows the brighter of the photograph and the drawn dark) and its own light is the
+  // progress's, so it comes up through one dark, the lamp first, and is whole and plain at the end.
+  const arrival = places.arrival;
+  if (arrival) {
+    const img = document.getElementById('arrival') as HTMLImageElement;
+    img.src = ARRIVAL_PHOTO.src;
+    await img.decode().catch(() => {});
+    arrival.onCover((c) => {
+      if (c.still) {
+        // no move on a still island or under reduced motion: the photograph is simply shown
+        img.style.mixBlendMode = 'normal';
+        img.style.filter = 'none';
+        img.style.display = 'block';
+        img.style.pointerEvents = 'auto';
+        img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease-in-out' });
+        return;
+      }
+      img.style.display = c.photo > 0 ? 'block' : 'none';
+      img.style.mixBlendMode = c.done ? 'normal' : 'lighten';
+      img.style.filter = c.photo < 1 ? `brightness(${c.photo.toFixed(4)})` : 'none';
+      img.style.pointerEvents = c.photo > 0 ? 'auto' : 'none';
+      if (c.done) handle.pause(); // nothing is drawn under the photograph any more
+    });
+    if (q.has('arriveAt')) arrival.hold(Number(q.get('arriveAt')));
+    else setTimeout(() => arrival.play(), 1500);
   }
   (window as any).__sandToSea = { places, handle };
 }
