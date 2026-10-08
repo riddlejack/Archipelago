@@ -1926,8 +1926,9 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     const sy = window.scrollY;
     const top = a.crown - sy; // the opening, in the window
     const bottom = a.sill - sy;
-    // (it kindles while it is still most of a screen away, so a dash down the page never finds it dark)
-    if (arrivedAt < 0 && visible && top < 1.8 * vh && bottom > -0.8 * vh) arrivedAt = now;
+    // (it kindles while it is still most of a screen away, so a dash down the page never finds it dark; a fling that
+    // lands on it before it has woken finds it lit, never black and never part-kindled: Jack, of a strip a fling found empty, saw only blankness)
+    if (arrivedAt < 0 && visible && top < 1.8 * vh && bottom > -0.8 * vh) arrivedAt = top < vh && bottom > 0 ? now - KINDLE_S * 1000 : now;
     onScreen = visible && !document.hidden && bottom > 0 && top < vh;
     // (drawn from a third of a window off: the wall may bring the opening in before the next frame)
     if (!(visible && !document.hidden && bottom > -0.35 * vh && top < 1.35 * vh)) {
@@ -1959,7 +1960,9 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     const dt = Math.min(0.05, dtMs / 1000);
     // the kindling, on the clock, on arrival
     const kpWas = kp;
-    kp = arrivedAt < 0 ? 0 : isStill || pinT !== null ? 1 : clamp01((now - arrivedAt) / (KINDLE_S * 1000));
+    // (the scroll may hurry it and never holds it back: it is whole by the time the crown is a third of a window in)
+    const hurried = bottom > 0 ? clamp01((vh - top) / (0.33 * vh)) : 0;
+    kp = arrivedAt < 0 ? 0 : isStill || pinT !== null ? 1 : Math.max(kp, hurried, clamp01((now - arrivedAt) / (KINDLE_S * 1000)));
     if (animate || (arrivedAt >= 0 && kp < 1)) request();
     // (back in reach: whatever the canvases kept while they were not drawn, they are drawn now; and with the clock
     // stopped, the frame the candles are lit in)
