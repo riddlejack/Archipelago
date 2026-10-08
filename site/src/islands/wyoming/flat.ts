@@ -1307,7 +1307,8 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
           bakedAt = t;
           bakes++;
         }
-        sky.visible = wantSky && posed && ctx.rig.isFree;
+        // &orbitSky=1 (a plan probe): the hour's sky behind the orbit too, standing in for the core's coloured sky
+        sky.visible = wantSky && ((posed && ctx.rig.isFree) || q.get('orbitSky') === '1');
         if (sky.visible) {
           sky.position.copy(camWorld);
           sky.scale.setScalar(camera.far * 0.5);
