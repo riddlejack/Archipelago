@@ -61,7 +61,7 @@ function surface(ctx: IslandContext): GroundSpec {
     arm: false,
     tile: b ? 20 : 30,
     coarse: 4.3,
-    relief: b ? 0.7 : 1,
+    relief: b ? 0.7 : 0.4,
     roughness: 0.9,
   };
   const seabed: GroundLayer = {
