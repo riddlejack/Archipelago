@@ -38,6 +38,18 @@
 // gap's foot down. Over the last stretch of the gap (uSettle, anchored to the page) the thin bank settles into
 // it: a place there shows a share of each, the same share whenever it is passed.
 //
+// The foot (mass(), clearing(); only where a room's ground gives way to another ground under it, uClear): over the
+// last of the ground the canvas takes the pale ground over from the page's field, in the field's own colours
+// (uField), so the two cannot be told apart, and from there the pale is haze again: two depths of it, far and near,
+// that thin and go as the page comes down. The front is the bank's own, turned over: it comes up the window, whole
+// above it and gone below, no line (it stands higher and lower along the window and comes to the near things
+// first), and a place opens when the front has come far enough for that place, by the body's own masses and wisps.
+// The backdrop's four layers go by the same front, each at its own depth and its own moments. While it is whole
+// the pale is flat, as the field is; where it is opening it is a bank's body, lit from where the low sun stands
+// (uSun) and in shade on its far side. The sun: nothing of it while the haze is whole; then a warm brightness in
+// the haze around its place, wide and soft; and its place is held back, the last of its neighbourhood to open, so
+// what stands under the canvas there is seen only once the haze over it has gone.
+//
 // Two sets of colours for the bank (rising off the water, and the afternoon's haze under the cover) and the turn
 // between them. Metal-safe: every smoothstep has its edges in order.
 
@@ -122,6 +134,16 @@ uniform vec4 uLight;   // towards the light: x right, y down; and the steps towa
 uniform vec4 uGlow;    // the sun in the haze: x, y (css px), radius (css px), strength
 uniform vec2 uFoot;    // a still bank's foot: y (css px) where it ends, and the fade above it
 uniform vec2 uHead;    // a still backdrop's head: y (css px) where it begins, and the fade below it
+// the foot, where the ground gives way
+uniform vec4 uClear;   // the front: y (css px), width (css px), on (0 or 1); and the page its masses are anchored to (css px)
+uniform vec4 uGnd;     // the ground the canvas takes over: it comes in from y to y (css px); the field's colours: the
+                       // window y of their first (css px), and their run (css px)
+uniform vec4 uSun;     // the low sun behind the haze: x, y (css px), how far its light has come (0..1), how far its
+                       // place is held back (0..1)
+uniform vec4 uMass;    // the two depths' drift (viewport heights): far, near; the mip bias their light reads them at: far, near
+uniform vec3 uGold;    // the low sun's light in the haze
+uniform vec3 uOpen;    // what the clearing opens on
+uniform sampler2D uField; // the field's colours down the page, a texel a stop
 
 vec4 T(vec2 p){ return texture2D(uNoise, p); }
 // (read blurred: b mip levels up)
@@ -303,6 +325,67 @@ vec4 back(vec4 C, vec4 P, vec4 Q, float tone, vec2 p, float hash, float turn, ve
   return vec4(c * al, al);
 }
 
+// --- the foot ---------------------------------------------------------------------------------------------------
+// How far the clearing has come at a place for a thing at depth near (0 far .. 1 near): 0 whole .. 1 gone. The
+// front comes up the window; it is no line, it comes to the near things first, and it is held back where the sun
+// stands behind the haze.
+float clearing(vec2 css, float near, float seed){
+  float x = css.x / uVH;
+  float fy = css.y + near * 0.1 * uVH + (wave(x * 1.3, seed + 0.9) - 0.5) * 0.12 * uVH + (wave(x * 0.47, seed + 3.1) - 0.5) * uClear.y * 0.4;
+  float th = clamp((fy - uClear.x) / uClear.y + 0.5, 0.0, 1.0);
+  // (about the sun's place the haze stands until the front has all but passed, then goes over the last of it)
+  vec2 s = (css - uSun.xy) / (0.2 * uVH);
+  return mix(min(1.0, th * 1.3), clamp((th - 0.62) / 0.33, 0.0, 1.0), uSun.w * exp(-dot(s, s))) * uClear.z;
+}
+// A place's own moment in the clearing (0 not yet .. 1 gone), where its body's noise is n (about 0..1, spread
+// wide: the places of a window go over most of the front's travel, not together).
+float moment(float th, float n){
+  float tau = 0.14 + 0.72 * clamp(n, 0.0, 1.0);
+  return smoothstep(tau - 0.14, tau + 0.14, th);
+}
+// The low sun's brightness in the haze at a place: wide, and closer about its place.
+float sunIn(vec2 css){
+  vec2 s = (css - uSun.xy) / uVH;
+  float d2 = dot(s, s);
+  return uSun.z * (0.5 * exp(-d2 / 0.16) + 0.42 * exp(-d2 / 0.014));
+}
+// The pale ground as haze, at one depth. Whole, it is the field's colour f, flat. Where the clearing has come it is
+// a bank's body: its masses open one by one, the fine wisps are left last, and it is lit from the sun's place.
+vec4 mass(vec2 css, float hash, vec3 f, float near, float seed, float freq, float flt, float drift, float bias){
+  float glow = sunIn(css);
+  float th = clearing(css, near, seed);
+  // (the far depth, seen where the near one has opened: a step toward the shade's blue, as distance has it)
+  vec3 base = mix(mix(f, uShadeB, (1.0 - near) * 0.2 * smoothstep(0.0, 0.3, th)), uGold, glow);
+  if (th <= 0.0) return vec4(base, 1.0);
+  vec2 p = vec2(css.x / uVH + drift, (css.y - uClear.w) / uVH);
+  vec2 q = vec2(p.x / flt, p.y);
+  vec2 w = (T(rt(cs(0.4 + seed), q) * freq * 0.11 + vec2(uTime * 0.0015, seed)).ba - 0.5) * (1.0 / freq);
+  vec2 r1 = cs(1.1 + seed), r2 = cs(2.3 + seed), r3 = cs(-0.7 + seed);
+  vec3 n = grain(q, w, freq, seed, 0.4, r1, r2, r3, uTime);
+  float lt = moment(th, 0.5 + (n.z - 0.5) * 2.7 + (n.y - 0.4) * 0.7);
+  if (lt <= 0.0) return vec4(base, 1.0);
+  // whole until its moment; then it thins through, its body's own relief deciding where first, and the fine
+  // wisps are what is left last
+  float body = 1.0 - 1.3 * lt + ((n.x - 0.5) * 1.1 + (n.y - 0.4) * 0.5) * smoothstep(0.0, 0.3, lt);
+  float al = smoothstep(0.0, 0.72, body + (hash - 0.5) * 0.01) * (1.0 - smoothstep(0.75, 1.0, lt));
+  if (al <= 0.0) return vec4(0.0);
+  // lit from the sun's place: its masses, read blurred, and its own relief, a short step that way
+  vec2 to = uSun.xy - css;
+  vec2 ld = to / (length(to) + 1.0);
+  vec2 lq = vec2(ld.x / flt, ld.y);
+  float lit = clamp((lumps(q, freq, seed, r2, bias) - lumps(q + lq * (0.13 / freq), freq, seed, r2, bias)) * 1.5, -0.2, 0.2);
+  vec3 nu = grain(q + lq * (0.1 / freq), w, freq, seed, 0.4, r1, r2, r3, uTime);
+  lit += clamp((n.x - nu.x) * 2.2, -0.3, 0.3);
+  // (the modelling comes in as the place opens: whole, the pale is flat)
+  float m = smoothstep(0.0, 0.35, lt);
+  vec3 shade = mix(base, uShadeB, 0.5);
+  vec3 bright = mix(mix(base, uLitB, 0.7), uGold, min(1.0, 0.25 + glow * 1.4));
+  vec3 c = lit < 0.0 ? mix(base, shade, -lit * 2.0 * m) : mix(base, bright, lit * 2.0 * m);
+  // the thin trailing parts take a little of what they open on
+  c = mix(c, uOpen, 0.22 * (1.0 - al) * (1.0 - al));
+  return vec4(c * al, al);
+}
+
 vec4 layer(vec4 A, vec4 B, vec4 C, vec4 D, vec4 TT, vec4 L, vec4 P, vec4 Q, float tone, vec2 css, float hash, float turn, float fill, float settle){
   float yc = (css.y - uCeil) / uVH;
   if (yc <= 0.0) return vec4(0.0);
@@ -316,6 +399,11 @@ vec4 layer(vec4 A, vec4 B, vec4 C, vec4 D, vec4 TT, vec4 L, vec4 P, vec4 Q, floa
   vec4 o = vec4(0.0);
   if (k < 0.999) o = bank(A, B, C, D, TT, L, p, smoothstep(0.0, 0.07, yc), th, hash, turn, fill, css) * (1.0 - k);
   if (k > 0.001) o += back(C, P, Q, tone, p, hash, turn, css) * k;
+  // at the foot the layer goes by the clearing's front, at its own depth and its own moments
+  if (uClear.z > 0.5 && o.a > 0.0) {
+    float ct = clearing(css, C.w, C.y);
+    if (ct > 0.0) o *= 1.0 - moment(ct, 0.5 + (T(vec2(p.x / P.y, p.y) * 0.31 + vec2(C.y, 0.19)).r - 0.5) * 2.7);
+  }
   return o;
 }
 
@@ -339,6 +427,20 @@ void main(){
   float ragged = wave(css.x / uVH * 1.6, 0.77) * uFoot.y * 0.9;
   o *= 1.0 - smoothstep(uFoot.x - uFoot.y, uFoot.x, css.y + ragged);
   o *= smoothstep(uHead.x, uHead.x + uHead.y, css.y - wave(css.x / uVH * 1.9, 0.31) * uHead.y * 0.6);
+  // the foot: under the four, the pale ground as the canvas has it, near then far (the bands have gone out over
+  // it above, as they always did: what thins and clears is the pale itself)
+  if (uClear.z > 0.5 && o.a < 0.998) {
+    float on = smoothstep(uGnd.x, uGnd.y, css.y);
+    if (on > 0.0) {
+      vec3 f = texture2D(uField, vec2(0.5, clamp((css.y - uGnd.z) / uGnd.w, 0.0, 1.0))).rgb;
+      vec4 g = mass(css, hash, f, 0.9, 0.71, 2.3, 1.15, uMass.y, uMass.w);
+      if (g.a < 0.998) {
+        vec4 g2 = mass(css, hash, f, 0.0, 0.23, 1.45, 1.4, uMass.x, uMass.z);
+        g += g2 * (1.0 - g.a);
+      }
+      o += g * on * (1.0 - o.a);
+    }
+  }
   o.rgb += (hash - 0.5) / 255.0 * o.a;
   gl_FragColor = o;
 }`;

@@ -96,6 +96,31 @@
 // title asks the room for its one card (`titleHeld`), lets go when another title is up, and is not held on the
 // way up.
 //
+// The foot (October 8, 2026; `clear`, a room's; Jack asked, October 7, of the foot of Meteora, that scrolling clear the haze and let the sun come through, first as a glow, then across the water). Until then the field ended on the section's foot
+// and the room's sky took its colour out in a level gradient, the sun's disc showing under a sheet that was still
+// whole above it. Where the picture moves, the pale ground now gives way as haze does:
+//   - behind the ground's last photographs the canvas takes the ground over from the page's field, in the field's
+//     own colours, stop for stop (a small texture), over a stretch where neither can be told from the other; the
+//     field then goes out under it, above the last photograph's foot, unseen. From there down the pale is the
+//     canvas's, whole and flat, the backdrop's bands running on over it, to as far below the ground's foot as the
+//     window reaches: what follows comes up on it;
+//   - the clearing is the passage's thinning front turned over: it comes up the window as the page comes down,
+//     CLEAR_PACE times as fast as the page, so the haze thins where it stands as well as riding up. Above it the
+//     pale is whole; under it the pale is a bank's body at two depths, opening mass by mass and wisp by wisp, each
+//     place at its own moment, the near depth first (the far one shows behind it, a step bluer), the bands by the
+//     same front at their four depths; below it nothing is left. The front is more than two windows wide, so the
+//     whole window thins together, further along the lower down. Its far end keeps to the foot of the ground's
+//     last photograph (CLEAR_QUIET) until that photograph has left the window, so the photographs keep a quiet
+//     pale ground behind and beside them; from there it goes faster;
+//   - the sun (`clear.sun`: the room says where it stands in the window). Nothing of it while the haze is whole.
+//     With the first of the thinning a warm brightness comes into the haze around its place, wide and soft, and the
+//     opening masses are lit from that side. Its own place is held back, the last of its neighbourhood to open, so
+//     the disc is seen only once the haze over it has gone, out of a brightness that was already there;
+//   - a pinned line is the page's again from where the first of the thinning has come up to it.
+// All of it is a function of the scroll; only the drift is on the clock. The still pictures and a page without
+// WebGL keep the ground as it was: the field to its foot, and the room's own way out of the pale under it. The
+// host carries data-haze-clears while the haze clears itself, for that way out to stand down.
+//
 // Standing in the haze (October 8, 2026): Meteora's ridges and pillars as flat silhouettes at four depths, outlines
 // traced from Jack's photographs of that afternoon (_high-places-pillars.ts, which says where they stand and how
 // they move). They are a fourth thing in the host: in the page, straight above the field and the panel and under
@@ -430,6 +455,43 @@ const SETTLE_END = 0.08;
 const BACK_STILL_CLOCK = 52;
 const BACK_STILL_HEAD = 0.4;
 
+// --- the foot: where a room's ground gives way to the ground under it ---------------------------------------------
+/** The clearing's front: its width (viewport heights: two windows and more, so the whole window thins together,
+ *  further along the lower down, and the haze at its top is well open before the last at its foot has gone), and how fast the line the pale is whole above comes up
+ *  the window against the page (1: with the page; faster, the haze thins where it stands as well as riding up):
+ *  CLEAR_PACE while the ground's last photograph is in the window, going to CLEAR_PACE_ON once it has left, over
+ *  about CLEAR_EASE of a screen. */
+const CLEAR_W = 2.2;
+const CLEAR_PACE = 2;
+const CLEAR_PACE_ON = 3.2;
+const CLEAR_EASE = 0.15;
+/** Where the line the pale is whole above stands at a scroll position, viewport heights from the top of the window
+ *  (d: viewport heights scrolled since it met the top of the window). */
+const wholeAt = (d: number) => -(CLEAR_PACE * d + ((CLEAR_PACE_ON - CLEAR_PACE) * Math.max(0, d) ** 2) / (Math.max(0, d) + CLEAR_EASE));
+/** From the front's middle to where the pale is whole above it, and gone below it (the shader's own numbers: half
+ *  its width, and how far it stands higher and lower along the window); the near things go CLEAR_NEAR sooner. */
+const CLEAR_ZONE = CLEAR_W / 2 + 0.06 + 0.2 * CLEAR_W;
+const CLEAR_NEAR = 0.1;
+/** Where the line the pale is whole above stands against the foot of the ground's last photograph while that
+ *  photograph is in the window (viewport heights under it; negative: above it). It is the front's far end: for a
+ *  fifth of a window under it only the first few places have begun to thin, and only in the near depth, with the
+ *  far one whole behind, so beside the photograph's last tenth the ground is still the flat pale. */
+const CLEAR_QUIET = -0.15;
+/** The page's field goes out, unseen under the canvas's ground, over the first of these, ending the second above
+ *  that photograph's foot; the canvas's ground has come in, in the field's own colours, over the first of the
+ *  other pair, ending the second above where the field begins to go (viewport heights). */
+const FIELD_OUT = [0.14, 0.02] as const;
+const GROUND_IN = [0.11, 0.03] as const;
+/** The low sun's light in the haze by default: between the aureole and the core the room's sky is drawn with at
+ *  that hour (photography/high-places/_night.ts). */
+const GOLD: RGB = [254, 239, 205];
+/** The pale as haze, two depths, far then near: drift (viewport heights a second at a wind of 1 m/s) and the
+ *  freq the shader draws each at. */
+const MASS = [
+  { v: 0.004, freq: 1.45 },
+  { v: 0.01, freq: 2.3 },
+] as const;
+
 export interface HazeOptions {
   /** the passage's stretch of the page */
   gap: HTMLElement;
@@ -466,6 +528,10 @@ export interface HazeOptions {
    *  when it may (take() over 0: its opacity), lets go when told, says when it is up in its own place at the top of
    *  the window (here), and is not held while the visitor is going up (up). */
   titleHeld?: (letGo: () => void) => { here(on: boolean): void; take(): number; drop(): void; up(): boolean };
+  /** The ground gives way at its foot to whatever the room has under it there (see "The foot" in the head). `under`:
+   *  about what it opens on, sRGB (the thinnest of the haze takes a little of it). `sun`: where the low sun stands
+   *  under the haze, px in the window, at a scroll position (null: none there). `light`: its light in the haze. */
+  clear?: { under: RGB; sun?: (scrollY: number) => { x: number; y: number } | null; light?: RGB };
 }
 export interface HazeHandle {
   destroy(): void;
@@ -557,6 +623,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   let gl: WebGLRenderingContext | null = null;
   let prog: WebGLProgram | null = null;
   let noise: WebGLTexture | null = null;
+  let fieldTex: WebGLTexture | null = null; // the field's colours down its last stretch, for the foot
   let lost = false;
   const U: Record<string, WebGLUniformLocation | null> = {};
   const initGL = (): boolean => {
@@ -608,9 +675,13 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       // read small, a band is the mean of what is under it, not a sample of it
       g.generateMipmap(g.TEXTURE_2D);
       g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
+      fieldTex = g.createTexture();
+      g.bindTexture(g.TEXTURE_2D, fieldTex);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 1, 1, 0, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+      for (const [k, v] of [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]]) g.texParameteri(g.TEXTURE_2D, k, v);
       prog = program(FRAG);
       g.useProgram(prog);
-      for (const u of ['uRes', 'uDpr', 'uVH', 'uTime', 'uNoise', 'uA', 'uB', 'uC', 'uD', 'uT', 'uL', 'uP', 'uQ', 'uBack', 'uBkTone', 'uFarA', 'uNearA', 'uShadeA', 'uLitA', 'uUnderA', 'uFarB', 'uNearB', 'uShadeB', 'uLitB', 'uUnderB', 'uBkFar', 'uBkNear', 'uBkLit', 'uCeil', 'uTurn', 'uFill', 'uFront', 'uSettle', 'uLight', 'uGlow', 'uFoot', 'uHead'])
+      for (const u of ['uRes', 'uDpr', 'uVH', 'uTime', 'uNoise', 'uA', 'uB', 'uC', 'uD', 'uT', 'uL', 'uP', 'uQ', 'uBack', 'uBkTone', 'uFarA', 'uNearA', 'uShadeA', 'uLitA', 'uUnderA', 'uFarB', 'uNearB', 'uShadeB', 'uLitB', 'uUnderB', 'uBkFar', 'uBkNear', 'uBkLit', 'uCeil', 'uTurn', 'uFill', 'uFront', 'uSettle', 'uLight', 'uGlow', 'uFoot', 'uHead', 'uClear', 'uGnd', 'uSun', 'uMass', 'uGold', 'uOpen', 'uField'])
         U[u] = g.getUniformLocation(prog, u);
       g.disable(g.BLEND);
       return true;
@@ -641,6 +712,17 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   let lightCss = cssRgb(light);
   let footRgb: RGB = FIELD.low as RGB;
   let holding = false;
+  // the foot (options.clear, where the picture moves), page px: the canvas's ground comes in from c0 to c1; the pale
+  // is whole to `quiet` until the front has come; the first of the thinning is at the foot of the window at
+  // `from`, the last of the haze has gone at `to`; tex0 and texRun place the field's colours
+  /** viewport heights scrolled, from the whole line meeting the top of the window, until the last of the haze has gone */
+  const goneAfter = () => {
+    let d = 0;
+    // (a place has gone when the front is 0.27 of its width past it: the shader's own number)
+    while (d < 4 && wholeAt(d) > -(2 * CLEAR_ZONE - 0.23 * CLEAR_W)) d += 0.005;
+    return d;
+  };
+  let gives = { on: false, c0: 0, c1: 0, quiet: 0, from: 0, to: 0, tex0: 0, texRun: 1 };
   let inks = { ink: '', muted: '', onField: 0, onHaze: 0, mutedOnHaze: 0, floor: '' };
   let pinned: Pinned[] = [];
   let titleTop = 0; // where the sticky title rests, window px
@@ -722,12 +804,14 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     backStill.style.height = hazeH < groundH ? `${hazeH}px` : '100%';
     // each row's first photograph (the one beside the rail), with its left-edge colours
     const firsts = new Map<number, { left: number; top: number; bottom: number; stops: Lch[] }>();
+    let lastBottom = -1; // the foot of the ground's last photograph, px below the ground's top
     for (const el of host.querySelectorAll<HTMLElement>('[data-photo]')) {
       const rec = REC.photos[el.dataset.photo ?? ''];
       if (!rec) continue;
       const r = settled(el.querySelector('img') ?? el);
       if (r.height < 2) continue;
       const row = { left: r.left, top: r.top - hr.top - top, bottom: r.bottom - hr.top - top, stops: rec.left };
+      if (row.top > 0 && row.bottom <= groundH + 2) lastBottom = Math.max(lastBottom, row.bottom);
       const key = Math.round(row.top / 8);
       const was = firsts.get(key);
       if (!was || row.left < was.left) firsts.set(key, row);
@@ -739,21 +823,52 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     light = sun[0];
     lightCss = cssRgb(light);
     footRgb = sun[sun.length - 1];
+    // The foot. Where the picture moves and the room's ground gives way (options.clear), the field goes out above
+    // the last photograph's foot, over a stretch where the canvas has the ground in the field's own colours (a
+    // texel a stop), and the canvas's ground is what thins and clears. Anywhere else the field runs to its foot.
+    const m = mode;
+    const clears = !!options.clear && m === 'live' && !!gl && !!fieldTex;
+    let out0 = Infinity; // the field goes out from here to here, px below its top
+    let out1 = Infinity;
+    if (clears) {
+      const lb = lastBottom > 0 ? lastBottom : groundH - 0.12 * H;
+      out1 = lb - FIELD_OUT[1] * H;
+      out0 = out1 - FIELD_OUT[0] * H;
+      const c1 = out0 - GROUND_IN[1] * H;
+      const c0 = c1 - GROUND_IN[0] * H;
+      const quiet = groundTop + Math.min(groundH, lb + CLEAR_QUIET * H);
+      const i0 = clamp(Math.floor(c0 / STEP) - 2, 0, stops - 2);
+      const n = stops - i0;
+      const px = new Uint8Array(n * 4);
+      for (let i = 0; i < n; i++) px.set([Math.round(sun[i0 + i][0]), Math.round(sun[i0 + i][1]), Math.round(sun[i0 + i][2]), 255], i * 4);
+      gl!.activeTexture(gl!.TEXTURE1);
+      gl!.bindTexture(gl!.TEXTURE_2D, fieldTex);
+      gl!.pixelStorei(gl!.UNPACK_ALIGNMENT, 1);
+      gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA, 1, n, 0, gl!.RGBA, gl!.UNSIGNED_BYTE, px);
+      gl!.activeTexture(gl!.TEXTURE0);
+      gives = { on: true, c0: groundTop + c0, c1: groundTop + c1, quiet, from: quiet - H / CLEAR_PACE, to: quiet + goneAfter() * H, tex0: groundTop + (i0 - 0.5) * STEP, texRun: n * STEP };
+    } else gives = { ...gives, on: false };
+    // (said on the host: a room's own way out of the pale, under the foot, stands down while the haze clears itself)
+    host.toggleAttribute('data-haze-clears', gives.on);
+    const stop = (i: number) => {
+      const o = clears ? 1 - smooth((i * STEP - out0) / Math.max(1, out1 - out0)) : 1;
+      return o >= 0.999 ? cssRgb(sun[i]) : `rgb(${sun[i].map((v) => Math.round(v)).join(' ')} / ${o.toFixed(3)})`;
+    };
     // the page's own ground: gradients in chunks
     const parts: string[] = [];
     const per = Math.round(CHUNK / STEP);
     for (let i0 = 0; i0 < stops - 1; i0 += per) {
+      if (i0 * STEP >= out1) break;
       const i1 = Math.min(stops - 1, i0 + per);
       const cs: string[] = [];
-      for (let i = i0; i <= i1; i += 2) cs.push(`${cssRgb(sun[Math.min(i, i1)])} ${(Math.min(i, i1) - i0) * STEP}px`);
-      if ((i1 - i0) % 2) cs.push(`${cssRgb(sun[i1])} ${(i1 - i0) * STEP}px`);
+      for (let i = i0; i <= i1; i += 2) cs.push(`${stop(Math.min(i, i1))} ${(Math.min(i, i1) - i0) * STEP}px`);
+      if ((i1 - i0) % 2) cs.push(`${stop(i1)} ${(i1 - i0) * STEP}px`);
       parts.push(`<div style="position:absolute;left:0;right:0;top:${i0 * STEP}px;height:${(i1 - i0) * STEP}px;background:linear-gradient(to bottom,${cs.join(',')})"></div>`);
     }
     fieldGround.innerHTML = parts.join('');
     // the silhouettes: from where the bank has thinned (a screen below the gap's top: nothing above that is ever
     // seen through it; under a still bank, from where it has closed) to the ground's foot. Laid here, when the
     // layout changes, and never touched on scroll
-    const m = mode;
     const pTop = gapTop - hostTop + (m === 'live' ? H : m === 'still' ? 0.66 * H : Math.max(0, gapH - 0.12 * H));
     pillars.layout({
       hostW: hr.width,
@@ -840,7 +955,8 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     G = gapH / Math.max(1, H);
     tl = timeline(G);
     measureGround(hr);
-    aEnd = (groundTop + hazeH - gapTop) / Math.max(1, H) + 1;
+    // (where the ground gives way, the haze is done when the last of it has gone, below the ground's foot)
+    aEnd = gives.on ? (gives.to - gapTop) / Math.max(1, H) + 1.02 : (groundTop + hazeH - gapTop) / Math.max(1, H) + 1;
     if (under) {
       // the room's dark under the passage: from above the gap's top (under what the page keeps there) to its foot
       const up = Math.max(0, vhOpt(options.darkAbove));
@@ -964,6 +1080,12 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     foot: [number, number];
     head: [number, number];
     glow: number;
+    /** the foot: the front (its y, its width, on, the page its masses ride), the canvas's ground (in from, whole
+     *  by, the field's colours' top and run), the low sun (x, y, its light, its hold), the two depths' drift */
+    clear: [number, number, number, number];
+    gnd: [number, number, number, number];
+    sun: [number, number, number, number];
+    mass: [number, number];
   }
   const draw = (w: number, h: number, dpr: number, pic: Pic) => {
     const g = gl!;
@@ -1032,13 +1154,40 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     g.uniform4f(U.uGlow, LIGHT[0] < 0 ? w * 0.2 : w * 0.8, h * 0.08, Math.max(w, h) * 0.5, pic.glow);
     g.uniform2f(U.uFoot, pic.foot[0], pic.foot[1]);
     g.uniform2f(U.uHead, pic.head[0], pic.head[1]);
+    g.activeTexture(g.TEXTURE1);
+    g.bindTexture(g.TEXTURE_2D, fieldTex);
+    g.uniform1i(U.uField, 1);
+    g.activeTexture(g.TEXTURE0);
+    g.uniform4f(U.uClear, pic.clear[0], pic.clear[1], pic.clear[2], pic.clear[3]);
+    g.uniform4f(U.uGnd, pic.gnd[0], pic.gnd[1], pic.gnd[2], pic.gnd[3]);
+    g.uniform4f(U.uSun, pic.sun[0], pic.sun[1], pic.sun[2], pic.sun[3]);
+    const bias = (freq: number) => LIGHT_MIP - Math.log2((freq * 0.275 * 1024) / Math.max(1, H * dpr));
+    g.uniform4f(U.uMass, pic.mass[0], pic.mass[1], bias(MASS[0].freq), bias(MASS[1].freq));
+    rgb('uGold', options.clear?.light ?? GOLD);
+    rgb('uOpen', options.clear?.under ?? light);
     g.drawArrays(g.TRIANGLES, 0, 3);
   };
 
   /** How much of the backdrop's rise a has: none under the bank, all of it once the bank has thinned. */
   const riseAt = (a: number) => smooth((a - tl.thinFrom) / (tl.thinTo - tl.thinFrom));
   /** The moving picture at a, clock t and rise-clock r (seconds): the passage, then the backdrop. */
+  /** The foot at a scroll position: nothing of it until the canvas's ground is near the window. The front's
+   *  middle stands CLEAR_ZONE under where the pale is whole, and that line comes up the window CLEAR_PACE times as
+   *  fast as the page (wholeAt), meeting `quiet` at the top of the window. The sun's light in the haze comes with the first
+   *  of the thinning, never before, and is whole by the time the front is near its place. */
+  const NO_FOOT: Pick<Pic, 'clear' | 'gnd' | 'sun'> = { clear: [0, 1, 0, 0], gnd: [0, 1, 0, 1], sun: [-1e6, -1e6, 0, 0] };
+  const footPic = (y: number): Pick<Pic, 'clear' | 'gnd' | 'sun'> => {
+    if (!gives.on || y + H < gives.c0 - 0.1 * H) return NO_FOOT;
+    const s = options.clear?.sun?.(y) ?? null;
+    return {
+      clear: [(CLEAR_ZONE + wholeAt((y - gives.quiet) / H)) * H, CLEAR_W * H, 1, gives.quiet - y],
+      gnd: [gives.c0 - y, gives.c1 - y, gives.tex0 - y, gives.texRun],
+      sun: s ? [s.x, s.y, smooth((y - gives.from) / Math.max(1, 0.55 * (gives.quiet - gives.from))), 1] : NO_FOOT.sun,
+    };
+  };
   const livePic = (a: number, t: number, r: number): Pic => ({
+    ...footPic(gapTop + (a - 1) * H),
+    mass: [t * MASS[0].v * EAST, t * MASS[1].v * EAST],
     lines: LAYERS.map((_, i) => H * lineAt(i, a)),
     ceil: H * (1 - a + LAYERS[0].m),
     drift: LAYERS.map((l) => (t * l.v + r * (l.u - l.v)) * EAST),
@@ -1073,6 +1222,8 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     foot: [still.foot, still.footFade],
     head: [-1e7, 1],
     glow: 0.5,
+    ...NO_FOOT,
+    mass: [0, 0],
   });
   /** The still backdrop: the thinned layers over the whole ground, in a canvas whose top is the ground's. */
   const backStillPic = (): Pic => ({
@@ -1091,6 +1242,8 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     foot: options.fadeBottom ? [hazeH, Math.max(1, vhOpt(options.fadeBottom))] : [1e7, 1],
     head: [0, BACK_STILL_HEAD * H],
     glow: 0,
+    ...NO_FOOT,
+    mass: [0, 0],
   });
   /** Draw the still backdrop once and keep it as a picture in the page. */
   const plotBack = () => {
@@ -1121,7 +1274,10 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   /** A line that has gone on below the ground's foot is the page's: nothing of the haze's is left on it. (On a page
    *  whose ground runs to its end, as the lab's, no pinned line gets there.) */
   const pastFoot = (p: Pinned) => {
-    if (window.scrollY + (p.top + p.bottom) / 2 < groundTop + groundH) return false;
+    // (where the ground gives way, a line is the page's from where the first of the thinning has come up to it:
+    // from there it stands on what the haze opens on, in that ground's own ink)
+    const opened = gives.on && p.bottom > (wholeAt((window.scrollY - gives.quiet) / Math.max(1, H)) - CLEAR_NEAR - 0.02) * H;
+    if (window.scrollY + (p.top + p.bottom) / 2 < groundTop + groundH && !opened) return false;
     if (p.o !== '') p.el.style.opacity = p.o = '';
     if (p.on !== '') {
       delete p.el.dataset.hazeOn;
@@ -1362,7 +1518,8 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     }
     setActive(true);
     // held by the page (another heavy canvas has the frames): nothing is drawn until it lets go
-    if (holding) {
+    // (not where the canvas has the ground: the page would move over a ground that stood still)
+    if (holding && !(gives.on && window.scrollY + H > gives.c0 - 0.1 * H)) {
       last = 0;
       if (titleBusy) wake();
       return;
@@ -1474,6 +1631,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
         delete p.el.dataset.hazeOn;
       }
       for (const p of ['--haze-ink', '--haze-ink-muted', '--haze-light', '--haze-foot']) host.style.removeProperty(p);
+      host.removeAttribute('data-haze-clears');
       under?.remove();
       gl?.getExtension('WEBGL_lose_context')?.loseContext();
       canvas.remove();
@@ -1541,6 +1699,8 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
         inkOnHaze: Math.round(inks.onHaze * 100) / 100,
         mutedOnHaze: Math.round(inks.mutedOnHaze * 100) / 100,
         backStill: `${backStill.width}x${backStill.height}`,
+        foot: gives.on ? `ground in ${Math.round(gives.c0)}..${Math.round(gives.c1)}, whole to ${Math.round(gives.quiet)}, thinning from ${Math.round(gives.from)}, gone by ${Math.round(gives.to)}` : 'off',
+        footWhole: gives.on ? Math.round(wholeAt((window.scrollY - gives.quiet) / Math.max(1, H)) * 1000) / 1000 : 'off',
         ...Object.fromEntries(Object.entries(pillars.state()).map(([k, v]) => [`pillars_${k}`, v])),
       };
     },

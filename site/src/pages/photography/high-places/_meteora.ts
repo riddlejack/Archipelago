@@ -16,9 +16,15 @@
 //      while the front passes under it, back dark with the passage's own title. The instrument is not in the
 //      list: it takes its ink and its fade from the lines beside it (_section.ts). A line that has gone on below
 //      the foot of #meteora is given back to the page (the part below sets its own).
-//    - The foot. The haze ends at the top of the drawn rock's band and goes out, unevenly, over the FOOT_FADE of
-//      a screen above it (`hazeTo`, `fadeBottom`): the drawing and everything to the foot of #meteora stand on
-//      the pale field alone, whose colour there is on the room as --haze-foot.
+//    - The foot (October 8, 2026). Where the picture moves, the pale ground gives way as haze: it thins and clears
+//      as the page comes down, from under the last row to the head of #sunset, and the low sun comes through it,
+//      first as a brightness in the haze, then itself (`clear`; the haze module's head says how). What it opens on
+//      is whatever the room has under it there: tonight the sky of _night.ts. Where the sun stands in the window is
+//      asked of that module (sunUnder() below), and the level gradient it lays under the foot to take the pale out
+//      stands down while the haze clears itself (_MeteoraMist.astro, on the room's data-haze-clears).
+//      In the still pictures the ground is as it was: the haze goes out, unevenly, over the FOOT_FADE of a screen
+//      above the section's foot (`fadeBottom`), the field ends on the foot, whose colour is on the room as
+//      --haze-foot, and _night.ts takes that colour out under it.
 // 2. The rock, drawn (lab/_high-places-rock.ts) in the `rock` slot (_MeteoraRock.astro). Its title stands in the
 //    drawing's pinned stage and goes with it. Flung past before it has been readable HOLD_MS, it is held at the top
 //    of the column, where its own place went out, on a card of the pale ground for the rest of that time, then
@@ -70,6 +76,9 @@ const FOOT_FADE = 0.5;
 const DARK_UNDER = 220;
 /** the afternoon's sky about where the haze's first bands cross it (the middle of the pane at 18:46, _night.ts) */
 const UNDER_SKY: RGB = [140, 186, 240];
+/** the sky's window in _night.ts: this many degrees at the pane's top, the horizon at its foot (its A_TOP, which it
+ *  does not export) */
+const SKY_TOP_DEG = 58;
 /** the rail's lines the haze passes behind; the room's title comes back with the passage's own */
 const PINNED = '.rail__title, .hp-rail__places, .hp-rail__parts li, .rail__now';
 const KEEP = '.rail__title';
@@ -88,6 +97,65 @@ export function lakeDark(): RGB {
   }
   const hue = a || b ? ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360 : 211;
   return lchToRgb([0.19, 0.03, hue]);
+}
+
+/** Where the low sun stands in the window under the haze's foot, at a scroll position: worked out from what
+ *  _night.ts says on window.__night, since it does not say the place itself. Its time keys (state().keys: the
+ *  window's middle line at a page height shows the sky of an instant) and sunAt() give the sun's height and bearing
+ *  down the page; its pane's place gives the height in the window (SKY_TOP_DEG at the pane's top, the horizon at
+ *  its foot); and the column the sun stands in is read off the knots it hands the lake's water (afternoon().knots:
+ *  a column for a bearing, a straight line between them). Read again when the layout changes, and twice a second
+ *  while it is asked. Null where that module is not there, or says none of this. */
+function sunUnder(): (y: number) => { x: number; y: number } | null {
+  type Night = {
+    state?: () => { keys: [number, string][]; skyTop: number; bandTop: number; paneH: number; vh: number; vw: number; railW: number };
+    sunAt?: (hhmm: string) => { app: number; az: number } | null;
+    afternoon?: () => { knots: [number, number, number][] } | null;
+  };
+  let table: { c: number; app: number; az: number }[] = [];
+  let pane = { skyTop: 0, bandTop: 0, paneH: 1, vh: 1 };
+  let col = { az0: 0, x0: 0, slope: 0, max: 0 };
+  let key = '';
+  let read = -1e9;
+  return (y) => {
+    const night = (window as unknown as { __night?: Night }).__night;
+    if (!night?.state || !night.sunAt) return null;
+    const k = `${window.innerWidth}x${window.innerHeight}x${document.documentElement.scrollHeight}`;
+    const now = performance.now();
+    if (k !== key || now - read > 500) {
+      key = k;
+      read = now;
+      const st = night.state();
+      table = [];
+      for (const [c, hhmm] of st.keys) {
+        const s = night.sunAt(hhmm);
+        if (s) table.push({ c, app: s.app, az: s.az });
+      }
+      pane = { skyTop: st.skyTop, bandTop: st.bandTop, paneH: st.paneH, vh: st.vh };
+      // the column: a straight line through the first and the last of the water's knots
+      const knots = night.afternoon?.()?.knots ?? [];
+      const azOf = (py: number) => table.find((t) => Math.abs(t.c - py) < 2)?.az;
+      const a = knots[0];
+      const b = knots[knots.length - 1];
+      const az0 = a ? azOf(a[0]) : undefined;
+      const az1 = b ? azOf(b[0]) : undefined;
+      const rail = st.railW > 0 ? st.railW : st.vw * 0.72;
+      col = az0 !== undefined && az1 !== undefined && az1 - az0 > 1 ? { az0, x0: a[2], slope: (b[2] - a[2]) / (az1 - az0), max: rail * 0.8 } : { az0: 0, x0: rail * 0.69, slope: 0, max: rail * 0.8 };
+    }
+    if (!table.length) return null;
+    // the sky's instant at this scroll, as the pane has it: between its keys, evenly with the page
+    const c = y + pane.vh / 2;
+    let app = table[0].app;
+    let az = table[0].az;
+    for (let i = 0; i + 1 < table.length; i++) {
+      if (c <= table[i].c) break;
+      const t = Math.min(1, Math.max(0, (c - table[i].c) / Math.max(1, table[i + 1].c - table[i].c)));
+      app = table[i].app + (table[i + 1].app - table[i].app) * t;
+      az = table[i].az + (table[i + 1].az - table[i].az) * t;
+    }
+    const paneTop = y < pane.skyTop ? pane.skyTop - y : y > pane.bandTop - pane.paneH ? pane.bandTop - pane.paneH - y : 0;
+    return { x: Math.min(col.max, col.x0 + col.slope * (az - col.az0)), y: paneTop + pane.paneH * (1 - app / SKY_TOP_DEG) };
+  };
 }
 
 function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
@@ -114,6 +182,8 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
     ground: section.querySelector<HTMLElement>(':scope > .visit__label--sub') ?? opener,
     groundTo: section,
     fadeBottom: (vh) => FOOT_FADE * vh,
+    // the foot: the pale gives way as haze, onto the evening's sky, the low sun coming through it
+    clear: { under: UNDER_SKY, sun: sunUnder() },
     feedGovernor: true,
     // the passage's title, held: the room's one card (_held.ts)
     titleHeld: heldTitle,
