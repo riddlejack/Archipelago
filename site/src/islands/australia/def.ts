@@ -122,16 +122,20 @@ function surface(ctx: IslandContext): GroundSpec {
     },
     wet: { darken: 0.45, roughness: 0.35 },
   };
+  // The ground under the heath's plants (heath.ts draws the plants): the clifftop's red-brown soil off the Hesse Clay
+  // cap with leaf litter and patches of moss and lichen (a tenth of the cover, the EVC's benchmark), as it shows on
+  // the cap's slope at the top right of his cover (157,138,116 lit) and on the tracks between the shrubs.
   const heath: GroundLayer = {
     name: 'heath',
-    texture: b ? 'leafy_grass' : 'aerial_grass_rock',
+    texture: b ? 'leafy_grass' : 'brown_mud_leaves_01',
     arm: false,
-    tile: b ? 6 : 15,
-    coarse: b ? 5 : 4.3,
-    close: b ? 2 : 3,
-    tint: 0x4f5232,
-    drift: 0x5c5440,
-    tone: 0.16,
+    tile: b ? 6 : 1.7,
+    coarse: b ? 5 : 4.6,
+    close: b ? 2 : 0.7,
+    tint: b ? 0x4f5232 : 0x6c5a4a,
+    drift: b ? 0x5c5440 : 0x58533e,
+    hue: b ? 0.25 : 0.4,
+    tone: 0.2,
     contrast: 0.8,
     roughness: 0.95,
     relief: 1,
@@ -201,9 +205,10 @@ const def: IslandDef = {
   sun: { utc: '2026-03-17T03:21:33Z' },
   // The neutral curve: his sand is bright and still peach, which ACES bleaches to beige (renderer.ts).
   light: { tone: 'neutral', exposure: 1.5, sky: { ground: 0xad947b, intensity: 1 } },
-  // The measured bed's deepest is 8.5 m on the lookout cut and 8.2 m on the near one; the base lies just under it,
-  // so the sea-side cut faces are a wall of water over a thin band of sand and reef; the land-side faces stay strata.
-  slab: { baseDepth: NEAR ? 8.75 : 9 },
+  // The measured bed's deepest is 8.5 m on the lookout cut and 8.2 m on the near one. Truth stays (the bed is the
+  // survey's), but a face cut 9 m deep was a hairline at 850 m (director, 16:20): the base lies 30 m down, so the
+  // sea-side faces read as a band of sea over the seabed's sand and the limestone beneath it, as a cross-section.
+  slab: { baseDepth: 30 },
   camera: NEAR ? { azimuth: 24, elevation: 25, zoom: 0.88 } : LOOKOUT_CAMERA,
   surface,
   // square cells and a width that is a multiple of 16 (the checks' readback on WebGPU mishandles row padding at
