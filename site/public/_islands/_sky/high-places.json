@@ -3,7 +3,7 @@
   "island": "high-places",
   "map": "high-places.png",
   "layout": "equirectangular 512 x 256, sRGB; row 0 the zenith, the last row the nadir; north at the centre column, east to its right",
-  "what": "the sky's colours above the horizon with the sun's glow taken out (circumsolar factor to the power glow_removed); under the horizon the photographs' own colours (sea, sand, lake, land), unmuted",
+  "what": "the sky's colours above the horizon with the sun's glow taken out (circumsolar factor to the power glow_removed), softened above the horizon only; under the horizon to 10 degrees: his lake per row: half the median of its blue water, half the median of every pixel under the horizon (the lit slope's light greens in it); below that its last row",
   "glow_removed": 0.6,
   "turbidity": 2.787,
   "visibility_m": 25000,
@@ -13,6 +13,9 @@
     "altitude": 10.53
   },
   "model": "Preetham, Shirley, Smits 1999, A Practical Analytic Model for Daylight (SIGGRAPH)",
+  "sea": null,
+  "band_depth": 10.0,
+  "clouds": null,
   "sources": [
     {
       "id": "hallstatt-apr-20250428-001",
@@ -30,6 +33,8 @@
       "pitch_used": 2.3,
       "sky_px": 30733,
       "ground_px": 542880,
+      "water_px": 191132,
+      "land_px": 330916,
       "anchors": []
     },
     {
@@ -37,7 +42,8 @@
       "bearing": 177.0,
       "hfov": 42.8,
       "hrow": 0.752,
-      "sure": "from the same tripod 19 minutes earlier, 30 mm: the Evangelical tower stands 16.6 degrees right of the axis; within about 5 degrees",
+      "no_sky": true,
+      "sure": "from the same tripod 19 minutes earlier, 30 mm: the Evangelical tower stands 16.6 degrees right of the axis; within about 5 degrees. Its sky is the morning haze over the mountains washed to white (taken as a tint it read as mauve), so only its lake is used",
       "utc": "2025-04-28T04:44:36Z",
       "sun": [
         77.0,
@@ -48,33 +54,119 @@
       "vfov": 29.28,
       "sky_px": 24852,
       "ground_px": 342720,
+      "water_px": 201975,
+      "land_px": 82902,
+      "anchors": []
+    },
+    {
+      "id": "hallstatt-apr-20250428-002",
+      "bearing": 184.0,
+      "hfov": 53.0,
+      "vfov": 67.3,
+      "hrow": 0.345,
+      "no_ground": true,
+      "sure": "his phone on the same tripod at 04:41 (portrait, the 26 mm-equivalent lens: 53 by 67 degrees); the Evangelical tower 0.18 of the frame right of its axis puts the axis 9 degrees left of 001's tower; within about 8 degrees. The clear dawn sky over the Dachstein's shoulder; the arm and the camera are below the horizon",
+      "utc": "2025-04-28T04:41:07Z",
+      "sun": [
+        76.4,
+        6.8
+      ],
+      "pitch_from_horizon_row": -11.66,
+      "pitch_used": -11.66,
+      "sky_px": 268977,
+      "ground_px": 1811520,
       "anchors": [
         [
           "sky",
-          160.3,
+          159.6,
           [
-            0.096,
-            0.206,
-            0.393
-          ]
+            0.23,
+            0.303,
+            0.388
+          ],
+          {
+            "low": [
+              0.23,
+              0.304,
+              0.389
+            ],
+            "at": 18.7,
+            "high": [
+              0.229,
+              0.303,
+              0.387
+            ],
+            "at_high": 20.0
+          }
         ],
         [
           "sky",
-          182.6,
+          171.8,
           [
-            0.476,
-            0.421,
-            0.453
-          ]
+            0.234,
+            0.308,
+            0.402
+          ],
+          {
+            "low": [
+              0.234,
+              0.308,
+              0.402
+            ],
+            "at": 19.6,
+            "high": [
+              0.234,
+              0.308,
+              0.404
+            ],
+            "at_high": 20.9
+          }
         ],
         [
           "sky",
-          193.7,
+          184.0,
           [
-            0.317,
-            0.31,
-            0.361
-          ]
+            0.244,
+            0.318,
+            0.424
+          ],
+          {
+            "low": [
+              0.244,
+              0.319,
+              0.425
+            ],
+            "at": 20.3,
+            "high": [
+              0.245,
+              0.317,
+              0.423
+            ],
+            "at_high": 21.5
+          }
+        ],
+        [
+          "sky",
+          196.2,
+          [
+            0.268,
+            0.351,
+            0.447
+          ],
+          {
+            "low": [
+              0.266,
+              0.351,
+              0.454
+            ],
+            "at": 20.2,
+            "high": [
+              0.268,
+              0.348,
+              0.444
+            ],
+            "at_high": 21.3
+          }
         ]
       ]
     },
@@ -83,7 +175,9 @@
       "bearing": 100.0,
       "hfov": 19.6,
       "hrow": 0.6,
-      "sure": "guessed: rays over the far shore from the sun above the frame's left edge, 21 minutes after the stack (sun at bearing 85); 30 degrees either way",
+      "sure": "guessed: rays over the far shore from the sun above the frame's left edge, 21 minutes after the stack (sun at bearing 85); 30 degrees either way. Its sky is the glare beside the sun, grey: neither its sky nor its dark backlit lake is used",
+      "no_ground": true,
+      "no_sky": true,
       "utc": "2025-04-28T05:24:41Z",
       "sun": [
         84.2,
@@ -94,27 +188,8 @@
       "vfov": 13.14,
       "sky_px": 437415,
       "ground_px": 552960,
-      "anchors": [
-        [
-          "sky",
-          95.1,
-          [
-            0.052,
-            0.078,
-            0.208
-          ]
-        ],
-        [
-          "sky",
-          104.9,
-          [
-            0.068,
-            0.098,
-            0.2
-          ]
-        ]
-      ]
+      "anchors": []
     }
   ],
-  "cells_over_one": 0
+  "cells_over_one": 1254
 }
