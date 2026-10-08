@@ -39,12 +39,17 @@ export interface Cut {
   canopy: Float32Array;
   /** R rock, G broadleaf, B paved, A depth (0 land, else 1 + 253 * depth / 125 m) */
   cover: THREE.DataTexture;
+  /** The forest's crowns, finer than the height grid (pipeline: _crown_sheet): the crowns' facing, and R beech or
+   *  spruce, G the tree's own shade, B height / 64 m. Absent on the whole-lake cut. */
+  crown?: { normal: THREE.Texture; kind: THREE.Texture };
   /** R when the sun arrives (v * 150 / 254 minutes after 06:00; 255 never), G canopy height / 64 m */
   light: THREE.DataTexture;
   depth: Uint8Array;
   heightAt(x: number, z: number): number;
   /** the island's map (metres east, north of the church's origin) to the slab's frame */
   fromMap(e: number, n: number): [number, number];
+  /** the slab's frame back to the island's map */
+  toMap(x: number, z: number): [number, number];
   /** a compass bearing as a unit vector on the slab (x, z) */
   bearing(deg: number): [number, number];
 }
@@ -68,6 +73,25 @@ export async function loadCut(name: CutName): Promise<Cut> {
     pixels(`${dir}/depth.png`),
     pixels(`${dir}/light.png`),
   ]);
+  const sheet = async (file: string) => {
+    try {
+      const t = await new THREE.TextureLoader().loadAsync(`${dir}/${file}`);
+      t.flipY = false; // row 0 is the far edge, as in the height grid
+      t.colorSpace = THREE.NoColorSpace;
+      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.magFilter = THREE.LinearFilter;
+      t.generateMipmaps = true;
+      t.anisotropy = 8;
+      t.needsUpdate = true;
+      return t;
+    } catch {
+      return null;
+    }
+  };
+  const [crownN, crownK] = (doc as { crown_sheets?: unknown }).crown_sheets
+    ? await Promise.all([sheet('crown-normal.webp'), sheet('crown-kind.webp')])
+    : [null, null];
   const { width: w, height: h } = doc;
   const [W, D] = doc.size_m;
   const n = w * h;
@@ -117,5 +141,12 @@ export async function loadCut(name: CutName): Promise<Cut> {
     const e = Math.sin(b), nn = Math.cos(b);
     return [e * rx + nn * ry, -(e * fx + nn * fy)];
   };
-  return { name, doc, w, h, W, D, ground, canopy, depth, cover: tex(coverPx), light: tex(lightPx), heightAt, fromMap, bearing };
+  const toMap = (x: number, z: number): [number, number] => {
+    const along = -z; // toward the far edge
+    return [doc.centre_map_m[0] + x * rx + along * fx, doc.centre_map_m[1] + x * ry + along * fy];
+  };
+  return {
+    name, doc, w, h, W, D, ground, canopy, depth, cover: tex(coverPx), light: tex(lightPx), heightAt, fromMap, toMap, bearing,
+    crown: crownN && crownK ? { normal: crownN, kind: crownK } : undefined,
+  };
 }

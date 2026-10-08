@@ -8,7 +8,7 @@ import { createCanopy, createGround } from './ground';
 import { createHeroes } from './heroes';
 import { COVER_MIN, createEnv, SPAN_MIN, type Env } from './light';
 import { createTown } from './town';
-import { createTrees } from './trees';
+import { createTrees, type Trees } from './trees';
 
 export interface HighPlacesOptions {
   canvas: HTMLCanvasElement;
@@ -41,11 +41,11 @@ export async function mountHighPlaces(o: HighPlacesOptions): Promise<HighPlaces>
   const env = createEnv(cut);
   const stage = await createStage(o.canvas, cut, env, { mirror: o.mirror, scale: o.scale });
   stage.scene.add((await createGround(cut, env)).object);
+  let trees: Trees | null = null;
   if (o.forest !== false) {
-    // near cuts: a tree for every surveyed crown over a dark understorey; the whole lake: the canopy as one surface
-    const trees = cut.name === 'lake' ? null : await createTrees(cut, env);
+    stage.scene.add(createCanopy(cut, env).object);
+    trees = cut.name === 'lake' ? null : await createTrees(cut, env);
     if (trees) stage.scene.add(trees.object);
-    else stage.scene.add(createCanopy(cut, env).object);
   }
   if (o.town !== false) {
     const town = await createTown(cut, env);
@@ -85,6 +85,7 @@ export async function mountHighPlaces(o: HighPlacesOptions): Promise<HighPlaces>
   env.setMinute(minute);
   stage.onFrame((dt, t) => {
     env.uTime.value = t;
+    trees?.follow(stage.camera);
     if (hold) return;
     // out to 08:30 and back to 06:00: the light's edge comes down the wall and climbs it again; no jump
     const near = 1 - 0.55 * Math.exp(-(((minute - COVER_MIN) / 9) ** 2));

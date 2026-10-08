@@ -95,7 +95,8 @@ export async function createTown(cut: Cut, env: Env): Promise<{ object: THREE.Ob
   const mat = townMaterial(env);
   const group = new THREE.Group();
   group.name = 'town';
-  for (const name of ['buildings', 'buildings-far']) {
+  // the 1 m window holds every building of the town and bowl cuts; the simpler far set is the whole lake's
+  for (const name of cut.name === 'lake' ? ['buildings', 'buildings-far'] : ['buildings']) {
     const g = await load(name, cut).catch(() => null);
     if (g) group.add(new THREE.Mesh(g, mat));
   }

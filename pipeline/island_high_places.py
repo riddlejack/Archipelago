@@ -225,13 +225,16 @@ CUTS = {
              "says": "the whole lake from Obertraun to Steeg between the Plassen and the Sarstein"},
 }
 VANTAGE_LL = (47.56419, 13.65001)  # the tripod photograph's GPS (content.json): the phone's place, not the tripod's
-# Where the tripod stood, as far as the stack photograph itself gives it (good to about 10 m). Five spots were
-# rendered beside the photograph: at this one the Evangelical tower fills the same share of the frame (so it is
-# about 161 m off), the ferry lies under the gable and the tower as it does in the photograph, and the whole
-# foreground is water. It is 8 m from the phone's GPS. Heading from where the tower sits in the frame, pitch from
-# the far waterline, the field from the 30 mm lens and the crop. Jack to confirm on the choices page.
-VANTAGE_XY = (46.0, 222.0)
-VANTAGE_VIEW = {"heading_deg": 192.0, "pitch_deg": 2.3, "fov_v_deg": 26.8, "eye_m": 1.0, "aspect": 5390 / 3390}
+# Where the tripod stood, from his two photographs of that morning (good to about 5 m). In the stack photograph
+# (30 mm on DX, a known field) the east end of Maria am Berg's choir stands 17.4 degrees right of the Evangelical
+# tower, and the near shore with its boathouses runs up the frame's right side. In the phone's ultrawide
+# photograph of the tripod the tripod stands a metre or two off a landing with a rail, the bank falling away to
+# the right, the two churches' towers some 25 degrees apart. The survey shows that landing: low ground reaching
+# out to (30, 240). So: a metre and a half off its tip, 175 m from the tower, 28 m from the phone's own GPS fix
+# (which lies out in the lake). Heading from where the tower sits in the stack's frame (0.85 degrees right of
+# centre), pitch from the far waterline. Jack to confirm on the choices page.
+VANTAGE_XY = (31.5, 239.0)
+VANTAGE_VIEW = {"heading_deg": 186.2, "pitch_deg": 2.3, "fov_v_deg": 26.8, "eye_m": 1.0, "aspect": 5390 / 3390}
 CHURCH_XY = (28.8, 46.1)  # the Evangelical church's tower
 LAKE_SEED_XY = (600.0, 0.0)  # open water off the town
 LAKE_TOL_M = 1.2  # about the level: the survey's water tilts
@@ -434,6 +437,84 @@ def _trees(M, log):
     return out
 
 
+CROWN_CELL = {"town": 0.5, "bowl": 1.5}  # metres per texel of the crown sheets; the whole-lake cut has none
+
+
+def _crown_sheet(name, M, trees, log):
+    """The forest of a cut as two pictures the canopy is shaded from, finer than its height grid. Every surveyed
+    tree is stamped as its crown (a dome for a beech, a cone for a spruce) at its surveyed place and height; where
+    crowns overlap the taller wins the ground. crown-normal: the crowns' own facing (xyz * 0.5 + 0.5, y up, row 0 the
+    far edge). crown-kind: R beech (255) or spruce (0), G the tree's own shade, B height / 64 m. Canopy that no
+    surveyed crown covers (scrub, hedges) keeps the survey's height at about half and the stand's kind."""
+    np, cv2 = _np()
+    from PIL import Image
+    c = CUTS[name]
+    cell = CROWN_CELL[name]
+    W, D = c["size"]
+    nx, nz = int(round(W / cell)), int(round(D / cell))
+    b = math.radians(c["up"])
+    fx, fy, rx, ry = math.sin(b), math.cos(b), math.cos(b), -math.sin(b)
+    dx, dy = trees[:, 0] - c["centre"][0], trees[:, 1] - c["centre"][1]
+    px = ((dx * rx + dy * ry) + W / 2) / cell - 0.5
+    pz = (-(dx * fx + dy * fy) + D / 2) / cell - 0.5
+    keep = np.nonzero((px > -24) & (px < nx + 24) & (pz > -24) & (pz < nz + 24))[0]
+    px, pz = px[keep].astype(np.float32), pz[keep].astype(np.float32)
+    h, rad = trees[keep, 3], trees[keep, 4]
+    kind, seed = trees[keep, 5], trees[keep, 6]
+    rp = (rad / cell).astype(np.float32)
+    R = np.ceil(rp).astype(np.int32)
+    ix, iz = np.round(px).astype(np.int64), np.round(pz).astype(np.int64)
+    H = np.zeros(nz * nx, np.float32)
+    own = np.full(nz * nx, -1, np.int32)
+
+    def stamps():
+        for rb in np.unique(R):
+            sel = np.nonzero(R == rb)[0]
+            for oz in range(-rb, rb + 1):
+                for ox in range(-rb, rb + 1):
+                    cx, cz = ix[sel] + ox, iz[sel] + oz
+                    d = np.hypot(cx - px[sel], cz - pz[sel]) / rp[sel]
+                    m = (d < 1) & (cx >= 0) & (cx < nx) & (cz >= 0) & (cz < nz)
+                    if not m.any():
+                        continue
+                    t, dd = sel[m], d[m]
+                    dome = 0.38 + 0.62 * np.sqrt(np.maximum(0, 1 - dd * dd))
+                    cone = 0.1 + 0.9 * (1 - dd)
+                    yield t, cz[m] * nx + cx[m], h[t] * np.where(kind[t] > 0.5, dome, cone)
+
+    for t, idx, hh in stamps():
+        np.maximum.at(H, idx, hh.astype(np.float32))
+    for t, idx, hh in stamps():
+        top = hh >= H[idx] - 1e-3
+        own[idx[top]] = t[top]
+    H, own = H.reshape(nz, nx), own.reshape(nz, nx)
+    xw = ((np.arange(nx) + 0.5) / nx - 0.5) * W
+    zw = ((np.arange(nz) + 0.5) / nz - 0.5) * D
+    X = c["centre"][0] + xw[None, :] * rx - zw[:, None] * fx
+    Y = c["centre"][1] + xw[None, :] * ry - zw[:, None] * fy
+    args = (M["cell"], M["x0"], M["y1"], X, Y, cell)
+    can = _sample(M["canopy"], *args)
+    stand = _sample(np.ascontiguousarray(M["cover"][..., 1]), *args) / 255.0
+    free = own < 0
+    H = np.where(free, can * 0.55, H)
+    H = np.where((can <= 0.2) & free, 0, H)
+    Hs = cv2.GaussianBlur(H, (0, 0), 0.6)
+    gz, gx = np.gradient(Hs, cell)
+    lim = 2.6  # steeper than this is a crown's rim: clamp, or the rim goes black on one side and white on the other
+    gx, gz = np.clip(gx, -lim, lim), np.clip(gz, -lim, lim)
+    k = 1 / np.sqrt(gx * gx + 1 + gz * gz)
+    nrm = np.stack([-gx * k, k, -gz * k], -1) * 0.5 + 0.5
+    kd = np.where(free, (stand > 0.5).astype(np.float32), kind[np.maximum(own, 0)])
+    sd = np.where(free, 0.5, seed[np.maximum(own, 0)])
+    kk = np.stack([kd, sd, np.clip(Hs / 64.0, 0, 1)], -1)
+    out = PUBLIC / name
+    Image.fromarray(np.clip(np.round(nrm * 255), 0, 255).astype(np.uint8), "RGB").save(out / "crown-normal.webp", quality=92, method=4)
+    Image.fromarray(np.clip(np.round(kk * 255), 0, 255).astype(np.uint8), "RGB").save(out / "crown-kind.webp", quality=90, method=4)
+    log(f"{name}: crown sheets {nx} x {nz} at {cell} m, {len(keep)} crowns, "
+        + ", ".join(f"{f} {(out / f).stat().st_size / 1e6:.2f} MB" for f in ("crown-normal.webp", "crown-kind.webp")))
+    return {"cell_m": cell, "width": nx, "height": nz}
+
+
 def _sun_table():
     """The sun over the lake every DAWN['step'] minutes: (minutes after the start, altitude, azimuth), degrees."""
     from datetime import timedelta
@@ -553,7 +634,7 @@ def bake(only=None, log=print):
     np, cv2 = _np()
     from PIL import Image
     osm = load_osm()
-    masters, light = {}, None
+    masters, light, trees = {}, None, None
     man = json.loads((SOURCE / "manifest.json").read_text())
     for name, c in CUTS.items():
         if only and name not in only:
@@ -561,7 +642,7 @@ def bake(only=None, log=print):
         if c["master"] not in masters:
             masters[c["master"]] = _master(c["master"], osm, log)
             if c["master"] == "near":
-                t = _trees(masters["near"], log)
+                t = trees = _trees(masters["near"], log)
                 PUBLIC.mkdir(parents=True, exist_ok=True)
                 (PUBLIC / "trees.bin").write_bytes(t.tobytes())
                 (PUBLIC / "trees.json").write_text(json.dumps({
@@ -593,6 +674,7 @@ def bake(only=None, log=print):
         first = cv2.GaussianBlur(first, (0, 0), max(0.8, 6.0 / c["cell"]))
         out = PUBLIC / name
         out.mkdir(parents=True, exist_ok=True)
+        crown = _crown_sheet(name, M, trees, log) if name in CROWN_CELL and trees is not None else None
         lo, hi = float(ground.min()), float(ground.max())
         q = np.round((ground - lo) / (hi - lo) * 65535).astype("<u2")
         (out / "heights.bin").write_bytes(q.tobytes())
@@ -619,14 +701,16 @@ def bake(only=None, log=print):
                 "canopy.png": f"8-bit, same grid: height of trees over the ground in steps of {CANOPY_STEP_M} m (surface model minus terrain model; roofs, water and anything under {CANOPY_MIN_M} m removed)",
                 "cover.png": "RGB, same grid: R bare rock (steep ground with no canopy), G how broadleaved the forest is (drawn), B 255 on a road or path (OSM ways by class), up to 150 within 4 m of a building (yard; less on a slope, where it is garden)",
                 "depth.png": "8-bit, same grid: 0 on land, else 1 + 253 * depth / 125 m",
+                "crown-normal.webp, crown-kind.webp": "on their own finer grid (crown_sheets): every surveyed tree stamped as its crown; the crowns' facing (xyz * 0.5 + 0.5), and R beech or spruce, G the tree's own shade, B height / 64 m",
                 "light.png": f"8-bit, same grid: when the sun first reaches the surface, value * {DAWN['minutes']} / 254 minutes after {DAWN['from']} CEST on 28 April 2025; 255: not within the span",
             },
+            "crown_sheets": crown,
             "sun": {"from": DAWN["from"], "zone": "CEST", "date": "2025-04-28", "step_min": DAWN["step"],
                     "alt_deg": [round(a, 3) for _, a, _ in light["table"]],
                     "az_deg": [round(z, 3) for _, _, z in light["table"]],
                     "engine": "NOAA solar position with refraction (pipeline/high_places_dawn.py)"},
             "places": {"vantage": {"x": round(vx, 2), "z": round(vz, 2), **VANTAGE_VIEW,
-                                   "basis": "from the stack photograph (the tower's share of the frame, the ferry under it, open water in front): 8 m from the phone's GPS, good to about 10 m; Jack to confirm"},
+                                   "basis": "from his two photographs of that morning: the stack (the choir of Maria am Berg 17.4 degrees right of the Evangelical tower, the near shore's boathouses up the right side) and the phone's ultrawide of the tripod (a metre or two off a landing with a rail, which the survey shows at 30, 240); good to about 5 m; Jack to confirm"},
                        "vantage_gps": {"x": round(gx, 2), "z": round(gz, 2), "basis": "the tripod photograph's GPS (the phone, 22 minutes before the stack)"},
                        "church": {"x": round(cx, 2), "z": round(cz, 2)}},
             "sources": [

@@ -2,10 +2,11 @@
 // finds the tops of the surface model over the terrain model), at its surveyed height. Spruce and beech in April:
 // which crown is which is drawn. Two instanced shapes; the colours are his, from the stack's hillside.
 import * as THREE from 'three/webgpu';
-import { attribute, float, mix, normalWorld, positionLocal, positionWorld, smoothstep } from 'three/tsl';
+import { attribute, float, mix, normalWorld, positionGeometry, positionLocal, positionWorld, smoothstep, uniform } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BASE, type Cut } from './cut';
 import { HIS, type Env } from './light';
+import { inNearField } from './near-field';
 
 const hash = (n: number) => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -82,72 +83,91 @@ function beech(lobes = 9, fine = 1, trunk = true) {
   return merged(parts);
 }
 
-export async function createTrees(cut: Cut, env: Env): Promise<{ object: THREE.Object3D; count: number } | null> {
+export interface Trees {
+  object: THREE.Object3D;
+  count: number;
+  /** stand the trees up (1) or fold them into the canopy (0), by where the camera looks from */
+  follow(camera: THREE.Camera): void;
+}
+
+/** The forest's crowns as shapes, for a camera that looks along the slopes. From above the forest is the canopy
+ *  surface with every crown in its shading (ground.ts) and these are folded away; as the camera comes down to
+ *  look at a wall from the side they stand up out of that surface, each at its surveyed place and height, and
+ *  give the wall its teeth. One plain shape per kind: they are never seen larger than a few dozen pixels. */
+export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } = {}): Promise<Trees | null> {
   const res = await fetch(`${BASE}/trees.bin`);
   if (!res.ok) return null;
   const t = new Float32Array(await res.arrayBuffer());
   const n = t.length / 7;
-  // Six sets: spruce and beech, each in full round the town (where a visitor comes close), rounded on the slopes
-  // the tripod looks at, and plain beyond (twenty triangles: a hundred thousand full trees were seventy million).
-  const NEAR_M = 400, MID_M = 1700;
-  const pick: number[][] = [[], [], [], [], [], []];
+  const pick: number[][] = [[], []];
   for (let i = 0; i < n; i++) {
     const e = t[i * 7], nn = t[i * 7 + 1];
     const [x, z] = cut.fromMap(e, nn);
     if (Math.abs(x) > cut.W / 2 - 1 || Math.abs(z) > cut.D / 2 - 1) continue;
-    const d = Math.hypot(e - 0, nn + 60);
-    const ring = d < NEAR_M ? 0 : d < MID_M ? 2 : 4;
-    pick[ring + (t[i * 7 + 5] > 0.5 ? 1 : 0)].push(i);
+    if (o.skipNear && inNearField(e, nn)) continue;
+    pick[t[i * 7 + 5] > 0.5 ? 1 : 0].push(i);
   }
   if (pick.every((p) => !p.length)) return null;
   const group = new THREE.Group();
   group.name = 'trees';
+  const uRise = uniform(0);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  const leafA = new THREE.Color(HIS.litLeafDeep), leafB = new THREE.Color(HIS.litLeaf), leafC = new THREE.Color(0x6f9a2c);
-  const nA = new THREE.Color(HIS.conifer), nB = new THREE.Color(0x2f6a48);
+  const leafA = new THREE.Color(HIS.litLeafDeep), leafB = new THREE.Color(HIS.litLeaf);
+  const nA = new THREE.Color(0x2c5a40), nB = new THREE.Color(0x3f7450);
   const c = new THREE.Color();
-  [spruce(6, 9), beech(7, 1), spruce(4, 7, false), beech(1, 1, false), spruce(2, 5, false), beech(1, 0, false)].forEach((geo, set) => {
-    const kind = set % 2;
-    const ids = pick[set];
+  // (thirty-six and twenty triangles: the mirror draws them a second time)
+  [spruce(3, 6, false), beech(1, 0, false)].forEach((geo, kind) => {
+    const ids = pick[kind];
     if (!ids.length) return;
     const tint = new Float32Array(ids.length * 3);
     const centre = new Float32Array(ids.length * 3);
+    const foot = new Float32Array(ids.length * 3);
     const mat = new THREE.MeshBasicNodeMaterial();
-    const hgt = positionLocal.y; // 0 at the foot, 1 at the top of the unit tree
-    const inside = mix(float(0.42), float(1.0), smoothstep(0.1, 0.95, hgt));
-    // foliage: the crown's lobes carry the shape; across them leaves break the light finely, deep in the crown
-    // is dark, and the whole takes the sun as one rounded mass (a lobe's own facing is only half of its normal)
-    const outer = attribute('out', 'float');
-    const f = kind === 1 ? 1.0 : 1.6;
+    // (three applies the instance's matrix before positionNode: fold toward the tree's own foot, not the origin)
+    mat.positionNode = mix(attribute('foot', 'vec3'), positionLocal, uRise);
+    const hgt = positionGeometry.y; // 0 at the foot, 1 at the top of the unit tree
+    const inside = mix(float(0.5), float(1.0), smoothstep(0.1, 0.9, hgt));
     const at = positionWorld.xz.add(positionWorld.y.mul(0.71));
-    const leafN = env.n(at.mul(f * 3.2));
-    const fleck = leafN.r;
-    const mass = env.n(at.mul(f * 0.7)).g;
-    const albedo = attribute('tint', 'vec3').mul(mix(0.74, 1.16, fleck)).mul(mix(0.82, 1.08, mass));
+    const leafN = env.n(at.mul(kind === 1 ? 3.2 : 5.0));
+    const albedo = attribute('tint', 'vec3').mul(mix(0.84, 1.1, leafN.r));
     const whole = positionWorld.sub(attribute('centre', 'vec3')).normalize();
-    const turn = leafN.gba.sub(0.5).mul(0.56);
-    const n = mix(normalWorld, whole, set < 2 ? 0.5 : 0.8).add(turn.mul(set < 2 ? 1 : 0.5)).normalize();
-    const deep = mix(float(0.36), float(1.0), smoothstep(0.35, 0.95, outer));
-    mat.colorNode = env.shade(albedo, n, inside.mul(deep)).mul(mix(0.55, 1.0, inside.mul(deep)));
+    const nrm = mix(normalWorld, whole, 0.8).add(leafN.gba.sub(0.5).mul(0.3)).normalize();
+    mat.colorNode = env.shade(albedo, nrm, inside).mul(mix(0.72, 1.0, inside));
     const mesh = new THREE.InstancedMesh(geo, mat, ids.length);
     ids.forEach((i, k) => {
       const [x, z] = cut.fromMap(t[i * 7], t[i * 7 + 1]);
       const h = t[i * 7 + 3], r = t[i * 7 + 4], s = t[i * 7 + 6];
       q.setFromAxisAngle(up, s * Math.PI * 2);
-      const gy = cut.heightAt(x, z) - 0.3, hh = h * (0.96 + 0.1 * hash(i));
-      m.compose(new THREE.Vector3(x, gy, z), q, new THREE.Vector3(r, hh, r));
+      const gy = cut.heightAt(x, z) - 0.3;
+      m.compose(new THREE.Vector3(x, gy, z), q, new THREE.Vector3(r, h, r));
       mesh.setMatrixAt(k, m);
-      centre[k * 3] = x; centre[k * 3 + 1] = gy + hh * (kind === 1 ? 0.6 : 0.4); centre[k * 3 + 2] = z;
+      centre[k * 3] = x; centre[k * 3 + 1] = gy + h * (kind === 1 ? 0.6 : 0.4); centre[k * 3 + 2] = z;
+      foot[k * 3] = x; foot[k * 3 + 1] = gy; foot[k * 3 + 2] = z;
+      // the same colours the canopy gives this tree: its kind, and its own shade by its seed
       const u = hash(i * 3 + 1);
-      if (kind === 1) c.copy(leafA).lerp(leafB, u).lerp(leafC, hash(i * 5 + 2) > 0.72 ? 0.7 : 0).multiplyScalar(0.6);
-      else c.copy(nA).lerp(nB, u).multiplyScalar(1.15);
+      if (kind === 1) c.copy(leafA).lerp(leafB, u).multiplyScalar(0.62 * (0.8 + 0.36 * s));
+      else c.copy(nA).lerp(nB, u).multiplyScalar(0.8 * (0.8 + 0.36 * s));
       tint[k * 3] = c.r; tint[k * 3 + 1] = c.g; tint[k * 3 + 2] = c.b;
     });
     geo.setAttribute('tint', new THREE.InstancedBufferAttribute(tint, 3));
     geo.setAttribute('centre', new THREE.InstancedBufferAttribute(centre, 3));
+    geo.setAttribute('foot', new THREE.InstancedBufferAttribute(foot, 3));
     mesh.instanceMatrix.needsUpdate = true;
     mesh.frustumCulled = false;
     group.add(mesh);
   });
-  return { object: group, count: pick.reduce((a, p) => a + p.length, 0) };
+  const gaze = new THREE.Vector3();
+  group.visible = false;
+  return {
+    object: group,
+    count: pick[0].length + pick[1].length,
+    follow(camera) {
+      // looking down more steeply than about 30 degrees the crowns are the canopy's; under about 18 they stand
+      camera.getWorldDirection(gaze);
+      const down = Math.asin(Math.min(1, Math.max(-1, -gaze.y))) * (180 / Math.PI);
+      const rise = 1 - THREE.MathUtils.smoothstep(down, 18, 30);
+      uRise.value = rise;
+      group.visible = rise > 0.01;
+    },
+  };
 }

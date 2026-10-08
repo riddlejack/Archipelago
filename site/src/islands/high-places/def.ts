@@ -13,8 +13,10 @@ import { BASE, loadCut, type Cut, type CutName } from './cut';
 import { createCanopy, createGround } from './ground';
 import { createHeroes } from './heroes';
 import { COVER_MIN, createEnv, SPAN_MIN, type Env } from './light';
+import { createMist, type Mist } from './mist';
+import { createNearField, inNearField } from './near-field';
 import { createTown } from './town';
-import { createTrees } from './trees';
+import { createTrees, type Trees } from './trees';
 import { createLake, createWaterWall } from './water-standin';
 
 export interface HighPlacesPlaces {
@@ -25,6 +27,8 @@ export interface HighPlacesPlaces {
   /** hold the morning at a minute after 06:00 */
   setMinute(m: number, hold?: boolean): void;
   label(): string;
+  /** the arrival's cover: 0 the morning's own mist, 1 the window is mist */
+  setArrive(p: number): void;
   /** the tripod's view from a map point (metres east and north of the origin): position, target, the lens's height in degrees */
   tripod(e?: number, n?: number): { position: [number, number, number]; target: [number, number, number]; fov: number };
 }
@@ -45,6 +49,7 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
     minute: () => minute,
     setMinute(m, h = true) { minute = m; hold = h; env.setMinute(m); },
     label: () => env.label(),
+    setArrive: (p) => mist?.setArrive(p),
     tripod(e, n) {
       const [x, z] = e === undefined || n === undefined ? [v.x, v.z] : cut.fromMap(e, n);
       // the lens is turned so the Evangelical tower stands where it does in the frame, 0.85 degrees right of centre
@@ -55,6 +60,9 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
     },
   };
   const size = Math.max(cut.W, cut.D);
+  const nearOn = name !== 'lake' && q.get('near') !== '0';
+  let trees: Trees | null = null;
+  let mist: Mist | null = null;
 
   const def: IslandDef = {
     id: 'high-places',
@@ -73,7 +81,12 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
       distance: Number(q.get('dist') ?? size * 1.85),
       near: size * 0.0004,
       far: size * 9,
-      minElevation: 6,
+      // The closest view is the closest that holds at device pixels (ISLANDS.md, section 9). Bowl: a house is a dozen
+      // pixels and a crown two or three texels at the nearest; under 12 degrees the far wall's trees are plain
+      // shapes seen large. Town: nearer than this the houses' walls are flat paint; lower, the plain trees stand.
+      // Widen each as its detail lands.
+      minDistance: size * (name === 'town' ? 1.25 : 0.9),
+      minElevation: name === 'town' ? 27 : name === 'bowl' ? 12 : 16,
     },
     slab: { baseDepth: Math.max(140, -cut.doc.min_m + size * 0.02) },
 
@@ -84,12 +97,14 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
       ground.object.renderOrder = ctx.order.ground;
       group.add(ground.object);
       if (q.get('forest') !== '0') {
-        // near cuts: a tree for every surveyed crown; the whole lake: the canopy as one surface
-        const trees = name === 'lake' ? null : await createTrees(cut, env);
+        // the forest is the surveyed canopy, every crown in its shading; along the lakefront the near field draws
+        // the trees themselves and the canopy is left open there
+        group.add(createCanopy(cut, env, { skip: nearOn ? inNearField : undefined }).object);
+        // and for a camera that looks along the slopes, the crowns stand up out of it (trees.ts)
+        trees = name === 'lake' ? null : await createTrees(cut, env, { skipNear: nearOn });
         if (trees) group.add(trees.object);
-        else group.add(createCanopy(cut, env).object);
       }
-      ctx.onDispose(() => { cut.cover.dispose(); cut.light.dispose(); });
+      ctx.onDispose(() => { cut.cover.dispose(); cut.light.dispose(); cut.crown?.normal.dispose(); cut.crown?.kind.dispose(); });
       return group;
     },
     borderHeight: (x, z) => cut.heightAt(x, z),
@@ -102,17 +117,27 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
         const heroes = createHeroes(cut, env);
         if (heroes) ctx.world.add(heroes.object);
       }
+      if (nearOn) {
+        const near = await createNearField(cut, env, q);
+        if (near) ctx.world.add(near.object);
+      }
       // STAND-INS for the engine's water
       const lake = createLake(cut, env, ctx.world, q.get('mirror') !== '0');
       lake.renderOrder = ctx.order.water;
       const wall = createWaterWall(cut, env);
       wall.renderOrder = ctx.order.water + 1;
       ctx.world.add(lake, wall);
+      if (q.get('mist') !== '0') {
+        mist = createMist(cut, env, ctx.order.afterWater);
+        ctx.world.add(mist.object);
+      }
 
       const gaze = new THREE.Vector3();
       let low = false;
       const give = () => {
         // the mirror only when the camera looks along the water (within about 20 degrees of level)
+        trees?.follow(ctx.camera);
+        mist?.follow(ctx.camera);
         ctx.camera.getWorldDirection(gaze);
         const down = Math.asin(Math.min(1, Math.max(-1, -gaze.y))) * (180 / Math.PI);
         low = low ? down < 24 : down < 21;

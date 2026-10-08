@@ -32,8 +32,10 @@
     "canopy.png": "8-bit, same grid: height of trees over the ground in steps of 0.25 m (surface model minus terrain model; roofs, water and anything under 1.5 m removed)",
     "cover.png": "RGB, same grid: R bare rock (steep ground with no canopy), G how broadleaved the forest is (drawn), B 255 on a road or path (OSM ways by class), up to 150 within 4 m of a building (yard; less on a slope, where it is garden)",
     "depth.png": "8-bit, same grid: 0 on land, else 1 + 253 * depth / 125 m",
+    "crown-normal.webp, crown-kind.webp": "on their own finer grid (crown_sheets): every surveyed tree stamped as its crown; the crowns' facing (xyz * 0.5 + 0.5), and R beech or spruce, G the tree's own shade, B height / 64 m",
     "light.png": "8-bit, same grid: when the sun first reaches the surface, value * 150 / 254 minutes after 06:00 CEST on 28 April 2025; 255: not within the span"
   },
+  "crown_sheets": null,
   "sun": {
     "from": "06:00",
     "zone": "CEST",
@@ -199,14 +201,14 @@
   },
   "places": {
     "vantage": {
-      "x": -1578.0,
-      "z": -554.0,
-      "heading_deg": 192.0,
+      "x": -1561.0,
+      "z": -568.5,
+      "heading_deg": 186.2,
       "pitch_deg": 2.3,
       "fov_v_deg": 26.8,
       "eye_m": 1.0,
       "aspect": 1.5899705014749264,
-      "basis": "from the stack photograph (the tower's share of the frame, the ferry under it, open water in front): 8 m from the phone's GPS, good to about 10 m; Jack to confirm"
+      "basis": "from his two photographs of that morning: the stack (the choir of Maria am Berg 17.4 degrees right of the Evangelical tower, the near shore's boathouses up the right side) and the phone's ultrawide of the tripod (a metre or two off a landing with a rail, which the survey shows at 30, 240); good to about 5 m; Jack to confirm"
     },
     "vantage_gps": {
       "x": -1578.75,

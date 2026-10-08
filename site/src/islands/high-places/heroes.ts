@@ -195,48 +195,72 @@ function mariaAmBerg(s: Site) {
   s.spire(waist, 53.2, [tc[0], tc[1], 60.4], ROOF, shingle);
 }
 
-/** The ferry "Hallstatt" at the quay under the church, still: where the survey shows an 18 m hull moored (its place
- *  and heading are the surface model's; its decks are the photograph's). It is the stack's content, not a toy. */
+/** The ferry "Hallstatt" at the quay under the church, still: where the survey shows an 18 m hull moored (its
+ *  place and the line it lies on are the surface model's). Built from the stack photograph: twenty metres, a white
+ *  hull with a red line at the water and another at the deck, a saloon glazed all round, an open upper deck under
+ *  an awning with the wheelhouse forward, a mast, the flag at the stern. It is the photograph's content, not a toy. */
 function ferry(s: Site) {
-  const white = col(0xeeeeea), glass = col(0x1c2a33), red = col(0xb23a2e), deck = col(0xcfd3d2);
-  // Of the three hulls the survey shows along the quay, the one that stands just left of the tower from the tripod,
-  // as the ferry does in the photograph; bow to the north-north-west.
+  const white = col(0xf2f2ee), offWhite = col(0xdfe2e0), glass = col(0x1f2f3a), red = col(0xb5332a), deck = col(0xc9cdcb);
   const c: [number, number] = [25.9, 116.3];
-  const b = 333;
-  const a = [Math.sin(THREE.MathUtils.degToRad(b)), Math.cos(THREE.MathUtils.degToRad(b))];
-  const at = (along: number): [number, number] => [c[0] + a[0] * along, c[1] + a[1] * along];
-  const box = (along: number, hl: number, hw: number, y0: number, y1: number, k: THREE.Color) => {
-    const r = rect(...at(along), b, hl, hw);
+  const b = 153; // the bow lies to the south-east: to the left, seen from the tripod
+  const rad = THREE.MathUtils.degToRad(b);
+  const a = [Math.sin(rad), Math.cos(rad)], n = [Math.cos(rad), -Math.sin(rad)];
+  const at = (along: number, across = 0): [number, number] => [c[0] + a[0] * along + n[0] * across, c[1] + a[1] * along + n[1] * across];
+  /** a box: centred `along` and `across` the keel, half length and half width, from y0 to y1, with its lid */
+  const box = (along: number, across: number, hl: number, hw: number, y0: number, y1: number, k: THREE.Color, lid = k) => {
+    const r = rect(...at(along, across), b, hl, hw);
     s.prism(r, y0, y1, PLAIN, k);
-    s.face(r.map(([e, n]) => [e, n, y1] as [number, number, number]), PLAIN, k, [...at(along), y0]);
+    s.face(r.map(([e, nn]) => [e, nn, y1] as [number, number, number]), PLAIN, lid, [...at(along, across), y0]);
+    s.face(r.map(([e, nn]) => [e, nn, y0] as [number, number, number]), PLAIN, k, [...at(along, across), y1]);
   };
-  // the hull: a waterline stripe, white topsides drawn in to the bow
-  const hull = (y0: number, y1: number, k: THREE.Color, grow: number) => {
-    const n = [Math.cos(THREE.MathUtils.degToRad(b)), -Math.sin(THREE.MathUtils.degToRad(b))];
-    const pt = (al: number, w: number): [number, number] => [c[0] + a[0] * al + n[0] * w, c[1] + a[1] * al + n[1] * w];
-    const ring: [number, number][] = [pt(-10.2, -2.5 - grow), pt(5.5, -2.7 - grow), pt(9.2, -1.5), pt(10.6, 0), pt(9.2, 1.5), pt(5.5, 2.7 + grow), pt(-10.2, 2.5 + grow)];
+  // the hull: a fine bow, a square stern; the red at the waterline, white topsides, the red line at the deck
+  const hull = (y0: number, y1: number, k: THREE.Color, grow: number, lid?: THREE.Color) => {
+    const ring: [number, number][] = [
+      at(-10, -2.45 - grow), at(4.6, -2.6 - grow), at(7.6, -1.9 - grow), at(9.4, -0.9 - grow * 0.5), at(10.2 + grow, 0),
+      at(9.4, 0.9 + grow * 0.5), at(7.6, 1.9 + grow), at(4.6, 2.6 + grow), at(-10, 2.45 + grow),
+    ];
     s.prism(ring, y0, y1, PLAIN, k);
-    s.face(ring.map(([e, nn]) => [e, nn, y1] as [number, number, number]), PLAIN, deck, [c[0], c[1], y0]);
+    if (lid) s.face(ring.map(([e, nn]) => [e, nn, y1] as [number, number, number]), PLAIN, lid, [c[0], c[1], y0]);
   };
-  hull(-0.3, 0.22, red, -0.05);
-  hull(0.22, 1.35, white, 0);
-  // the saloon with its band of windows, the upper deck over it, the wheelhouse forward, a mast and the flag aft
-  box(-1.2, 7.6, 2.3, 1.35, 3.2, white);
-  box(-1.2, 7.3, 2.34, 2.0, 2.85, glass);
-  box(-1.2, 8.2, 2.6, 3.2, 3.32, white);
-  box(3.6, 1.7, 1.7, 3.32, 5.2, white);
-  box(3.6, 1.55, 1.74, 4.1, 4.9, glass);
-  box(3.6, 2.1, 1.95, 5.2, 5.32, white);
-  box(-4.6, 4.2, 2.45, 3.32, 4.35, col(0xd9dcda));
-  box(-4.6, 4.3, 2.5, 4.35, 4.42, white);
-  box(4.2, 0.05, 0.05, 5.32, 7.4, white);
-  box(-9.6, 0.04, 0.04, 1.35, 4.2, white);
-  const n = [Math.cos(THREE.MathUtils.degToRad(b)), -Math.sin(THREE.MathUtils.degToRad(b))];
-  const fl = (y0: number, y1: number, k: THREE.Color) => {
-    const p0 = at(-9.64), p1 = at(-11.0);
-    s.face([[p0[0] + n[0] * 0.01, p0[1] + n[1] * 0.01, y0], [p1[0], p1[1], y0 - 0.25], [p1[0], p1[1], y1 - 0.25], [p0[0] + n[0] * 0.01, p0[1] + n[1] * 0.01, y1]], PLAIN, k, [c[0] + n[0] * 30, c[1] + n[1] * 30, y0]);
+  hull(-0.4, 0.2, red, 0.0);
+  hull(0.2, 1.42, white, 0.02);
+  hull(1.42, 1.52, red, 0.05);
+  hull(1.52, 1.62, white, 0.03, deck);
+  // the saloon, glazed: a pane to each bay between white posts, and across its forward end
+  const S0 = -7.4, S1 = 5.2, SW = 2.3;
+  box((S0 + S1) / 2, 0, (S1 - S0) / 2, SW, 1.62, 3.5, white);
+  const bays = 10, bay = (S1 - S0 - 0.5) / bays;
+  for (let i = 0; i < bays; i++) box(S0 + 0.25 + bay * (i + 0.5), 0, bay / 2 - 0.07, SW + 0.03, 2.12, 3.14, glass);
+  for (const off of [-1.15, 0, 1.15]) box(S1, off, 0.03, 0.5, 2.12, 3.14, glass);
+  // the upper deck: its floor stands out over the saloon; rails on thin stanchions down both sides and round the stern
+  box(-1.75, 0, 7.6, 2.62, 3.5, 3.6, white, deck);
+  const rail = (a0: number, a1: number, across: number) => {
+    for (const y of [4.02, 4.52]) box((a0 + a1) / 2, across, (a1 - a0) / 2, 0.02, y, y + 0.04, white);
+    for (let x = a0; x <= a1 + 1e-3; x += 1.1) box(x, across, 0.02, 0.02, 3.6, 4.56, white);
   };
-  fl(3.9, 4.2, red); fl(3.6, 3.9, white); fl(3.3, 3.6, red);
+  rail(-9.3, 2.2, -2.56);
+  rail(-9.3, 2.2, 2.56);
+  for (const y of [4.02, 4.52]) box(-9.3, 0, 0.02, 2.56, y, y + 0.04, white);
+  // the wheelhouse forward, glazed on three sides, under its own roof; the awning aft of it on posts
+  box(3.7, 0, 1.5, 1.55, 3.6, 5.5, white);
+  for (const x of [2.75, 3.7, 4.65]) box(x, 0, 0.4, 1.58, 4.35, 5.2, glass);
+  for (const off of [-0.95, 0, 0.95]) box(5.2, off, 0.03, 0.42, 4.35, 5.2, glass);
+  box(3.7, 0, 1.85, 1.85, 5.5, 5.6, white);
+  box(-3.6, 0, 5.4, 2.5, 5.42, 5.5, offWhite);
+  for (const x of [-8.8, -6.2, -3.6, -1.0, 1.6]) for (const off of [-2.42, 2.42]) box(x, off, 0.03, 0.03, 3.6, 5.42, white);
+  // the mast with its yard, a low rail round the foredeck and the stern, the staff and the flag (red, white, red)
+  box(3.2, 0, 0.04, 0.04, 5.6, 7.9, white);
+  box(3.2, 0, 0.03, 0.7, 6.7, 6.76, white);
+  for (const off of [-2.3, 2.3]) box(-8.7, off, 1.25, 0.02, 2.5, 2.54, white);
+  box(-9.95, 0, 0.02, 2.3, 2.5, 2.54, white);
+  for (const x of [-9.95, -8.7, -7.5]) for (const off of [-2.3, 2.3]) box(x, off, 0.02, 0.02, 1.62, 2.54, white);
+  box(-10.0, 0, 0.03, 0.03, 1.62, 4.3, white);
+  const stripe = (y0: number, y1: number, k: THREE.Color) => {
+    const p0 = at(-10.04), p1 = at(-11.4);
+    s.face([[...p0, y0], [...p1, y0 - 0.3], [...p1, y1 - 0.3], [...p0, y1]], PLAIN, k, [...at(-10.7, 30), y0]);
+    s.face([[...p0, y0], [...p1, y0 - 0.3], [...p1, y1 - 0.3], [...p0, y1]], PLAIN, k, [...at(-10.7, -30), y0]);
+  };
+  stripe(3.98, 4.26, red); stripe(3.7, 3.98, white); stripe(3.42, 3.7, red);
 }
 
 export function createHeroes(cut: Cut, env: Env): { object: THREE.Object3D } | null {

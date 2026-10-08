@@ -1,6 +1,7 @@
 // Headless frames of the island's lab page on the engine, at Jack's window (2000x1200 CSS px at 2x), through
 // Chrome's GPU.   node frames-engine.mjs <page url> <out dir> <name:query> [<name:query> ...]
-// e.g.  home:minute=63&hold   vantage:view=vantage&minute=63&hold   town:cut=town&minute=63&hold
+// A shot is name:query[:js]; the js runs with H = window.__highPlaces before the frame.
+// e.g.  home:minute=63&hold   vantage:view=vantage&minute=63&hold   'arrive:minute=63&hold:H.arriveAt(0.8)'
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { capture, launch, setViewport, sleep } from '../../../../../tools/page-checks/cdp.mjs';
@@ -23,7 +24,7 @@ const ev = async (expression) => {
 try {
   await setViewport(page, W, H, DPR);
   for (const shot of shots) {
-    const [name, query = ''] = shot.split(':');
+    const [name, query = '', ...js] = shot.split(':');
     const t0 = Date.now();
     try {
       await page.send('Page.navigate', { url: `${base}?${query}` });
@@ -35,6 +36,7 @@ try {
       if (state !== 'ok') { console.log(`${name}: ${state || 'the page never mounted'}`); continue; }
       await ev('window.__island.ready');
       await sleep(1200); // textures and the first frames
+      if (js.length) { await ev(`(async () => { const H = window.__highPlaces; ${js.join(':')} })()`); await sleep(500); }
       await ev('window.__island.pause()');
       await sleep(300);
       const info = await ev('JSON.stringify(window.__island.info())');

@@ -2,7 +2,7 @@
 // lake); the forest is a second surface standing on it, the survey's first return minus its bare earth, so every
 // crown is where a tree is. Colours are his: read from the stack photograph's lit and shaded hillside.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, dot, float, max, mix, normalWorld as meshNormal, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
+import { cameraPosition, dot, float, max, mix, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 import type { Cut } from './cut';
 import { HIS, srgb, type Env } from './light';
 
@@ -64,6 +64,14 @@ function normalTexture(cut: Cut, y: (i: number) => number) {
   return t;
 }
 
+const GROUND_N = new WeakMap<Cut, THREE.DataTexture>();
+/** The bare ground's facing at the file's resolution: made once for a cut, used by the ground and by the forest on it. */
+function groundNormal(cut: Cut) {
+  let t = GROUND_N.get(cut);
+  if (!t) GROUND_N.set(cut, (t = normalTexture(cut, (o) => cut.ground[o])));
+  return t;
+}
+
 // The shared CC0 ground sets (site/public/_islands/_textures, Poly Haven, credited in its manifest). Only their
 // relief of light and dark is taken, each divided by its own mean: the colours stay the photograph's.
 const SHARED = '/_islands/_textures';
@@ -93,7 +101,7 @@ export async function createGround(cut: Cut, env: Env) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setIndex(new THREE.BufferAttribute(quads(gw, gh), 1));
   geo.computeBoundingSphere();
-  const nTex = normalTexture(cut, (o) => cut.ground[o]);
+  const nTex = groundNormal(cut);
 
   const p = positionWorld;
   const uvS = env.slabUv(p.xz);
@@ -167,49 +175,84 @@ export async function createGround(cut: Cut, env: Env) {
   return { object: mesh, positions: pos };
 }
 
-/** The forest as one surface: for the whole-lake cut, where a tree is smaller than a pixel. */
-export function createCanopy(cut: Cut, env: Env) {
+/** A box mean of radius r cells, twice (near enough a Gaussian), by running sums. */
+function blurred(a: Float32Array, w: number, h: number, r: number) {
+  let src = a;
+  for (let pass = 0; pass < 2; pass++) {
+    const row = new Float32Array(w * h), out = new Float32Array(w * h);
+    for (let j = 0; j < h; j++) {
+      let acc = 0;
+      for (let i = -r; i < w; i++) {
+        if (i + r < w) acc += src[j * w + i + r];
+        if (i - r - 1 >= 0) acc -= src[j * w + i - r - 1];
+        if (i >= 0) row[j * w + i] = acc / (Math.min(w - 1, i + r) - Math.max(0, i - r) + 1);
+      }
+    }
+    for (let i = 0; i < w; i++) {
+      let acc = 0;
+      for (let j = -r; j < h; j++) {
+        if (j + r < h) acc += row[(j + r) * w + i];
+        if (j - r - 1 >= 0) acc -= row[(j - r - 1) * w + i];
+        if (j >= 0) out[j * w + i] = acc / (Math.min(h - 1, j + r) - Math.max(0, j - r) + 1);
+      }
+    }
+    src = out;
+  }
+  return src;
+}
+
+/** The forest. Its shape is the survey's canopy (the surface model less the terrain model) as a hull, smoothed
+ *  over about nine metres: crown by crown a height field is a field of spikes when seen from the side. Its trees
+ *  are in the shading: every surveyed crown stamped at its place and height (the crown sheets), beech or spruce
+ *  (drawn), each with its own lit side under the low sun and the dark between it and its neighbours.
+ *  `skip(east, north)`: map points where something else draws the trees (the near field), left open. */
+export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: number) => boolean } = {}) {
   const { w, h } = cut;
   const step = MESH_STEP[cut.name] ?? 1;
-  const { pos, gw, gh } = grid(cut, (i) => cut.ground[i] + cut.canopy[i], step);
-  // how far each crown stands above its neighbours: tops catch the sky, the gaps between crowns do not
-  const r = Math.max(1, Math.round(5 / cut.doc.cell_m[0]));
-  const ao = new Float32Array(gw * gh);
-  for (let j = 0, o = 0; j < gh; j++) {
-    for (let i = 0; i < gw; i++, o++) {
-      const ci = i * step, cj = j * step;
-      let sum = 0, n = 0;
-      for (let b = Math.max(0, cj - r); b <= Math.min(h - 1, cj + r); b += r) {
-        for (let a = Math.max(0, ci - r); a <= Math.min(w - 1, ci + r); a += r) { sum += cut.canopy[b * w + a]; n++; }
-      }
-      ao[o] = Math.min(1, Math.max(0, 0.62 + (cut.canopy[cj * w + ci] - sum / n) / 9));
-    }
-  }
-  const has = (i: number, j: number) => cut.canopy[j * step * w + i * step] > 0;
-  const idx = quads(gw, gh, (i, j) => has(i, j) || has(i + 1, j) || has(i, j + 1) || has(i + 1, j + 1));
+  const hull = blurred(cut.canopy, w, h, Math.max(1, Math.round(4.5 / cut.doc.cell_m[0])));
+  const { pos, gw, gh } = grid(cut, (i) => cut.ground[i] + hull[i] * 0.86, step);
+  const X = (i: number) => ((i * step) / (w - 1) - 0.5) * cut.W, Z = (j: number) => ((j * step) / (h - 1) - 0.5) * cut.D;
+  const has = (i: number, j: number) => hull[j * step * w + i * step] > 0.6;
+  const open = (i: number, j: number) => !!o.skip && o.skip(...cut.toMap(X(i), Z(j)));
+  const idx = quads(gw, gh, (i, j) => (has(i, j) || has(i + 1, j) || has(i, j + 1) || has(i + 1, j + 1)) && !open(i, j));
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('crown', new THREE.BufferAttribute(ao, 1));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
-  geo.computeVertexNormals();
   geo.computeBoundingSphere();
 
   const p = positionWorld;
-  const cov = texture(cut.cover, env.slabUv(p.xz));
-  const crown = attribute('crown', 'float');
-  // one tree is one kind: a crown-sized cell is broadleaf or conifer by the stand it is in (cover.g, drawn)
-  const cell = env.n(p.xz.mul(0.16)).r;
-  const kind = smoothstep(-0.08, 0.08, cov.g.sub(cell));
+  const uvS = env.slabUv(p.xz);
+  const cov = texture(cut.cover, uvS);
+  const gn = texture(groundNormal(cut), uvS).xyz.mul(2).sub(1);
+  const groundSlope = gn.xz.div(max(gn.y, 0.2));
   const tone = env.n(p.xz.mul(0.045).add(5.1)).g;
+  const leafN = env.n(p.xz.mul(1.7));
   const leaf = mix(srgb(HIS.litLeafDeep), srgb(HIS.litLeaf), tone).mul(0.62);
-  const needle = mix(srgb(HIS.conifer), srgb(0x2f6a48), tone).mul(0.55);
-  const twig = env.n(p.xz.mul(1.7)).b;
-  const albedo = mix(needle, leaf, kind).mul(mix(0.78, 1.1, twig));
-  const depthIn = mix(float(0.22), float(1.0), smoothstep(0.1, 0.85, crown));
+  const needle = mix(srgb(0x2c5a40), srgb(0x3f7450), tone).mul(0.8);
+  let albedo: any, n: any, depthIn: any;
+  if (cut.crown) {
+    const cn = texture(cut.crown.normal, uvS).xyz.mul(2).sub(1);
+    const ck = texture(cut.crown.kind, uvS);
+    const crownSlope = cn.xz.div(max(cn.y, 0.3)).mul(0.8);
+    // the slope carries the crowns: each takes the low sun on one side. A leaf's own facing breaks it a little.
+    const slope = groundSlope.add(crownSlope).add(vec2(leafN.r.sub(0.5), leafN.g.sub(0.5)).mul(0.35));
+    n = mix(vec3(slope.x, 1, slope.y).normalize(), vec3(0, 1, 0), 0.18).normalize();
+    // dark where a crown falls away to the gap beside it
+    // (gently: a hard rim round every crown reads as scales, not trees)
+    depthIn = mix(float(0.66), float(1.0), smoothstep(0.35, 0.9, cn.y));
+    albedo = mix(needle, leaf, ck.r).mul(mix(0.8, 1.16, ck.g)).mul(mix(0.9, 1.08, leafN.b));
+  } else {
+    // the whole lake: no crowns at this scale; stands of beech and spruce, soft-edged, the tallest leaning spruce
+    const tall = texture(cut.light, uvS).g.mul(64.0);
+    const cell = env.n(p.xz.mul(0.16));
+    const kind = smoothstep(-0.3, 0.3, cov.g.sub(0.5).mul(1.6).add(cell.r.sub(0.5).mul(0.5)).sub(smoothstep(24.0, 36.0, tall).mul(0.3)));
+    const slope = groundSlope.add(vec2(leafN.r.sub(0.5), leafN.g.sub(0.5)).mul(0.5));
+    n = mix(vec3(slope.x, 1, slope.y).normalize(), vec3(0, 1, 0), 0.3).normalize();
+    depthIn = mix(float(0.7), float(1.0), cell.b);
+    albedo = mix(needle, leaf, kind).mul(mix(0.9, 1.08, cell.g)).mul(mix(0.9, 1.08, leafN.b));
+  }
   const mat = new THREE.MeshBasicNodeMaterial();
-  // a crown is rough: its normal is the stand's slope as much as its own dome
-  const n = mix(meshNormal, vec3(0, 1, 0), 0.25).normalize();
-  mat.colorNode = env.shade(albedo, n, depthIn).mul(mix(0.55, 1.0, depthIn));
+  mat.colorNode = env.shade(albedo, n, depthIn).mul(mix(0.72, 1.0, depthIn));
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'canopy';
   return { object: mesh };

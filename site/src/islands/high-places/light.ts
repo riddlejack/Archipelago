@@ -20,7 +20,7 @@ export const HIS = {
 /** Four fields of smooth noise in one small tiling texture (32 cells across): a lookup in place of arithmetic.
  *  The island's materials ask for dozens of octaves a pixel; computed, they cost a 4000 px frame its rate. */
 function noiseTexture() {
-  const cells = 32, up = 8, size = cells * up;
+  const cells = 32, up = 16, size = cells * up;
   const px = new Uint8Array(size * size * 4);
   let seed = 20250428;
   const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
