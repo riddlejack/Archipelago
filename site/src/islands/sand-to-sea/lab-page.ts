@@ -19,6 +19,7 @@ async function start() {
   if (!host) return;
   const { def, places } = await loadSandToSea(layout, q);
   const handle = await mountIsland(host, def);
+  if (places.worm) handle.onPick(places.worm.pick); // `?worm=1`: a click on the dunes plants a thumper
   const beside = BESIDE[q.get('beside') ?? ''];
   if (beside) {
     const box = document.getElementById('beside')!;

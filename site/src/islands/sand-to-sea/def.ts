@@ -20,6 +20,7 @@ import type { IslandContext, IslandDef } from '../types';
 import { createCrestPlumes, findBrinks } from './dust';
 import { type Layout, createGroundMaterial, slabToWorld } from './ground';
 import { LIGHTHOUSE, createLighthouse } from './lighthouse';
+import { type WormToy, createWormToy } from './worm';
 
 const ROOT = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/sand-to-sea`;
 /** The dunes hour: the afternoon of the dune photographs, on the room's wind record. */
@@ -47,6 +48,8 @@ export interface SandToSeaPlaces {
   toWorld: (xs: number, zs: number) => [number, number];
   ctx: IslandContext | null;
   uniforms: { sand: any; plumes: any } | null;
+  /** the toy behind `?worm=1` (worm.ts), for the page to hand its clicks to; null without the switch */
+  worm: WormToy | null;
 }
 
 const json = async (url: string) => {
@@ -92,11 +95,13 @@ export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParam
   const TERRACE_Y = 210 - LIGHTHOUSE.lampHeight; // the charted focal plane less the lamp's height over the terrace
 
   const places: SandToSeaPlaces = {
-    layout, meta, upBearing: up, toWorld, ctx: null, uniforms: null,
+    layout, meta, upBearing: up, toWorld, ctx: null, uniforms: null, worm: null,
     vantage: new THREE.Vector3(), lamp: new THREE.Vector3(),
   };
   let sandUniforms: any = null;
   let noiseTile: THREE.Texture | null = null;
+  /** what the worm toy takes from the ground (only kept with `?worm`) */
+  let forWorm: { material: THREE.Material; normal: THREE.Texture; ripples: THREE.Texture } | null = null;
 
   const def: IslandDef = {
     id: 'sand-to-sea',
@@ -140,6 +145,7 @@ export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParam
         sunDir: ctx.sunDirection.toArray() as [number, number, number],
       });
       sandUniforms = material.sandUniforms;
+      if (q.has('worm')) forWorm = { material, normal, ripples };
       const mesh = new THREE.Mesh(groundGeometry(ctx.heightfield!), material);
       mesh.name = 'sand to sea ground';
       mesh.castShadow = mesh.receiveShadow = true;
@@ -232,6 +238,14 @@ export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParam
         ctx.onFrame(() => sky.position.copy(ctx.camera.position));
         ctx.scene.fogNode = fog(color(0xf3d7a8), densityFogFactor(float(Number(q.get('haze') ?? 0.00055))));
         ctx.onDispose(() => { ctx.scene.fogNode = null; });
+      }
+
+      // the one toy, behind its switch: a click on the dunes plants a thumper (worm.ts)
+      if (forWorm) {
+        places.worm = createWormToy({
+          ctx, layout, L, W, duneToX: meta.composition.duneField.toX, toWorld, groundMaterial: forWorm.material,
+          normal: forWorm.normal, ripples: forWorm.ripples, noise: noiseTile!, windTo, windMs, ground: { tex: htex, min, size }, q,
+        });
       }
 
       // the clock: `?t=` holds it (a capture wants the same frame twice)
