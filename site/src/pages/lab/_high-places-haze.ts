@@ -96,6 +96,13 @@
 // title asks the room for its one card (`titleHeld`), lets go when another title is up, and is not held on the
 // way up.
 //
+// Standing in the haze (October 8, 2026): Meteora's ridges and pillars as flat silhouettes at four depths, outlines
+// traced from Jack's photographs of that afternoon (_high-places-pillars.ts, which says where they stand and how
+// they move). They are a fourth thing in the host: in the page, straight above the field and the panel and under
+// this canvas, so the canvas's thin bands drift in front of them and the bank, while it is whole, hides them: the
+// thinning front is what uncovers them. This module lays them out when the layout changes (measureGround) and
+// takes the darkest of them into the inks. ?pillars=0 leaves them out.
+//
 // A change of picture (the governor's last tier taken or left, reduced motion, the window narrowed) empties the
 // canvas and puts it away before the other picture is set up, and the title is set afresh: nothing of the one is
 // ever shown in the other's place.
@@ -109,6 +116,7 @@
 import record from '../../atmosphere/records/generated/high-places/meteora.json';
 import { governor, TIER_MAX } from '../../components/room/governor';
 import { BAKE_FRAG, FRAG, VERT } from './_high-places-haze-glsl';
+import { canDrift, mount as mountPillars } from './_high-places-pillars';
 
 export type RGB = [number, number, number];
 type Lch = [number, number, number];
@@ -528,6 +536,10 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   canvas.width = canvas.height = 1;
   // the panel and the field under every other ground layer; the canvas over them all, under the host's content
   host.prepend(panel, field);
+  // Meteora's ridges and pillars, standing in the haze (_high-places-pillars.ts): in the page, straight above the
+  // field and the panel and under the canvas, so the canvas's thin bands drift in front of them and the bank,
+  // while it is whole, hides them: the thinning front is what uncovers them
+  const pillars = mountPillars(field);
   // (a room's own dark, under the panel: options.darkAbove)
   const under = options.darkAbove !== undefined ? document.createElement('div') : null;
   if (under) {
@@ -738,8 +750,29 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       parts.push(`<div style="position:absolute;left:0;right:0;top:${i0 * STEP}px;height:${(i1 - i0) * STEP}px;background:linear-gradient(to bottom,${cs.join(',')})"></div>`);
     }
     fieldGround.innerHTML = parts.join('');
+    // the silhouettes: from where the bank has thinned (a screen below the gap's top: nothing above that is ever
+    // seen through it; under a still bank, from where it has closed) to the ground's foot. Laid here, when the
+    // layout changes, and never touched on scroll
+    const m = mode;
+    const pTop = gapTop - hostTop + (m === 'live' ? H : m === 'still' ? 0.66 * H : Math.max(0, gapH - 0.12 * H));
+    pillars.layout({
+      hostW: hr.width,
+      H,
+      top: pTop,
+      height: top + groundH - pTop,
+      topDoc: hostTop + pTop,
+      stageFoot: gapTop - hostTop + gapH - pTop,
+      groundTop: top - pTop,
+      groundH,
+      colLeft: fr.left - hr.left,
+      pale: light,
+      lit: HAZE.back.lit as RGB,
+      sunLeft: LIGHT[0] < 0,
+      drift: m === 'live' && canDrift(),
+      stage: m === 'live',
+    });
     // the inks, from the darkest the backdrop can paint on the field: every layer over a place at its full
-    // strength, in the haze's shade
+    // strength, in the haze's shade; and the darkest silhouette, bare and under that much haze
     const most = 1 - BACK.reduce((t, b) => t * (1 - b.alpha), 1);
     let floor = 1;
     let floorRgb: RGB = light;
@@ -752,6 +785,13 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       }
       pale = Math.max(pale, lum(c));
     }
+    const sil = pillars.floor();
+    if (sil)
+      for (const d of [sil, mixRgb(sil, HAZE.shadeB, most)])
+        if (lum(d) < floor) {
+          floor = lum(d);
+          floorRgb = d;
+        }
     const ink = lchToRgb([0.22, 0.03, RIDGE_HUE]);
     let muted = ink;
     for (let L = 0.5; L >= 0.22; L -= 0.005) {
@@ -1438,6 +1478,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       gl?.getExtension('WEBGL_lose_context')?.loseContext();
       canvas.remove();
       panel.remove();
+      pillars.destroy();
       field.remove();
     },
     measure: relayout,
@@ -1500,6 +1541,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
         inkOnHaze: Math.round(inks.onHaze * 100) / 100,
         mutedOnHaze: Math.round(inks.mutedOnHaze * 100) / 100,
         backStill: `${backStill.width}x${backStill.height}`,
+        ...Object.fromEntries(Object.entries(pillars.state()).map(([k, v]) => [`pillars_${k}`, v])),
       };
     },
     probe() {
