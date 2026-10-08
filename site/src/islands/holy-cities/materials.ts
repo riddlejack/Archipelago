@@ -30,7 +30,7 @@
 // turns to it, a soft falloff), added as light the stone gives back. They throw no shadows: a cornice lit from
 // below shades nothing above it. Where they stand and how bright they are is drawn from how the place looks at
 // night, not from a lighting plan.
-import { ClampToEdgeWrapping, DataTexture, LinearFilter, MeshStandardNodeMaterial, RGBAFormat, UnsignedByteType, type Material, type Node } from 'three/webgpu';
+import { ClampToEdgeWrapping, DataTexture, LinearFilter, MeshStandardNodeMaterial, NearestFilter, RGBAFormat, UnsignedByteType, type Material, type Node } from 'three/webgpu';
 import {
   abs,
   atan,
@@ -66,7 +66,7 @@ import { BAY, C as ARM_C, LEVELS, R as ROW, U_E4 } from './colonnade-plan';
 import { DRUM } from './dome-plates';
 import { DOME_ALONG, FLOOR_Y, SLAB } from './frame';
 import { DISH, OVAL_HALF, OVAL_RIM_Y, RETTA, STEPS_FOOT_Y } from './levels';
-import { COARSE, FINE, GROUND } from './occlusion';
+import { COARSE, FINE, GROUND, PLASTER_CELLS } from './occlusion';
 import { OVAL, RISE } from './published';
 import type { MaterialId } from './types';
 import { FRONT, gustsHere, windClicks, windTime } from './wind';
@@ -177,23 +177,24 @@ function groundAt(p: V3): F {
   return select(d.lessThan(e), dish, out);
 }
 
-/** The ground's two rasters (occlusion.ts GROUND), as textures over the same bytes, refreshed once they are baked. */
-let rasters: { coarse: DataTexture; fine: DataTexture } | null = null;
-function groundRasters(): { coarse: DataTexture; fine: DataTexture } {
+/** The ground's rasters (occlusion.ts GROUND, PLASTER_CELLS), as textures over the same bytes, refreshed once baked. */
+let rasters: { coarse: DataTexture; fine: DataTexture; plaster: DataTexture } | null = null;
+function groundRasters(): { coarse: DataTexture; fine: DataTexture; plaster: DataTexture } {
   if (rasters) return rasters;
-  const make = (data: Uint8Array, w: number, h: number) => {
+  const make = (data: Uint8Array, w: number, h: number, nearest = false) => {
     const t = new DataTexture(data, w, h, RGBAFormat, UnsignedByteType);
-    t.magFilter = LinearFilter;
-    t.minFilter = LinearFilter;
+    t.magFilter = nearest ? NearestFilter : LinearFilter;
+    t.minFilter = nearest ? NearestFilter : LinearFilter;
     t.wrapS = t.wrapT = ClampToEdgeWrapping;
     t.generateMipmaps = false;
     t.needsUpdate = true;
     return t;
   };
-  const r = { coarse: make(GROUND.coarse, COARSE.nx, COARSE.nz), fine: make(GROUND.fine, FINE.nx, FINE.nz) };
+  const r = { coarse: make(GROUND.coarse, COARSE.nx, COARSE.nz), fine: make(GROUND.fine, FINE.nx, FINE.nz), plaster: make(PLASTER_CELLS, COARSE.nx, COARSE.nz, true) };
   GROUND.baked.push(() => {
     r.coarse.needsUpdate = true;
     r.fine.needsUpdate = true;
+    r.plaster.needsUpdate = true;
   });
   return (rasters = r);
 }
@@ -435,20 +436,53 @@ function plain(hex: number, roughness: number, metalness = 0): Stone {
   return stone(new MeshStandardNodeMaterial({ roughness, metalness }), color(hex).mul(mottle(6, 0.05)));
 }
 
-/** The neighbours' plaster: a plain wall, darker where its street or court is narrow, at its foot, and under its
- *  cornice (what faces down sees only the street). */
-function plaster(hex: number): Stone {
-  const st = plain(hex, 0.92);
+/** The neighbours' plaster: each mass its own colour (occlusion.ts PLASTER, as photographed, read a metre inside its
+ *  own wall from the plaster raster), darker where its street or court is narrow, at its foot, and under its cornice
+ *  (what faces down sees only the street). `hex` in place of the raster (the evening's one dark tone). */
+function plaster(hex?: number): Stone {
   const n = normalize(normalWorld);
+  let base: V3;
+  if (hex === undefined) {
+    const p = positionWorld.sub(n.mul(1.0));
+    const cell = vec2(floor(p.x.sub(COARSE.x0).div(COARSE.cell)).add(0.5).div(COARSE.nx), floor(p.z.sub(COARSE.z0).div(COARSE.cell)).add(0.5).div(COARSE.nz));
+    const srgb = texture(groundRasters().plaster, cell).rgb;
+    // sRGB to linear, then the gain from as photographed to albedo: the façade's shafts are 194,192,189 in DSC_6834
+    // and the travertine that renders them so is 211,209,206, 1.21 in linear light
+    base = pow(srgb, vec3(2.2)).mul(PLASTER_GAIN);
+  } else base = color(hex);
+  const st = stone(new MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 }), base.mul(mottle(6, 0.05)));
   st.material.aoNode = standingOpen(positionWorld, n).mul(float(1).sub(smoothstep(-0.2, -0.7, n.y).mul(0.55)));
   return st;
 }
+const PLASTER_GAIN = 1.21;
 
+/** The neighbours' window glass (part `context.front.glass`): dark grey-blue, set back in its reveal, glossy enough to
+ *  take a little of the overcast and more of it at a grazing angle, never black. */
+function glass(): Stone {
+  const st = stone(new MeshStandardNodeMaterial({ roughness: 0.14, metalness: 0 }), color(0x343c45));
+  st.material.aoNode = standingOpen(positionWorld, normalize(normalWorld));
+  return st;
+}
+/** The neighbours' shutters (persiane, parts `context.front.shutter.green` and `.brown`): matte painted wood. */
+function shutter(hex: number): Stone {
+  const st = plain(hex, 0.85);
+  st.material.aoNode = standingOpen(positionWorld, normalize(normalWorld));
+  return st;
+}
+
+/** The variants some parts take in place of their material. */
+type Variant = 'cotto' | 'coppi' | 'glass' | 'shutterGreen' | 'shutterBrown';
 /** Parts that take their own variant of their material (def.ts), by the part's name. */
-export const PART_VARIANTS: Record<string, 'cotto' | 'coppi'> = { 'basilica.facade.terrace': 'cotto', 'context.roof': 'coppi' };
+export const PART_VARIANTS: Record<string, Variant> = {
+  'basilica.facade.terrace': 'cotto',
+  'context.roof': 'coppi',
+  'context.front.glass': 'glass',
+  'context.front.shutter.green': 'shutterGreen',
+  'context.front.shutter.brown': 'shutterBrown',
+};
 
 /** The island's materials for an hour, and the variants some parts take by name (PART_VARIANTS). */
-export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust: number }): { byId: Record<MaterialId, Material>; variants: Record<'cotto' | 'coppi', Material> } {
+export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust: number }): { byId: Record<MaterialId, Material>; variants: Record<Variant, Material> } {
   // the gusts are drawn on the square only: the oval, and the straight square up to the steps
   const onSquare = (): F => {
     const o = w(0, 0, 0);
@@ -467,16 +501,16 @@ export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust:
     gilt: plain(0xd2a23c, 0.32, 1),
     bronze: plain(0x3f4a40, 0.5, 0.7),
     // the neighbours' walls: Roman ochre by day, kept low so that at dusk they stand back from the lit church
-    plaster: plaster(hour === 'evening' ? 0x6f665a : 0xc9ad84),
+    plaster: plaster(hour === 'evening' ? 0x6f665a : undefined),
     opening: plain(0x101216, 0.35),
     water: plain(0x5f8796, 0.12),
     strata: plain(0x5a4c40, 0.95),
     garden: plain(0x3d4a34, 0.95),
   };
-  const extra: Record<'cotto' | 'coppi', Stone> = { cotto: tile('cotto'), coppi: tile('coppi') };
+  const extra: Record<Variant, Stone> = { cotto: tile('cotto'), coppi: tile('coppi'), glass: glass(), shutterGreen: shutter(0x3f4b3c), shutterBrown: shutter(0x5b4434) };
   if (hour === 'evening') {
     const light = floods();
-    for (const v of Object.values(extra)) v.material.emissiveNode = v.colour.mul(light);
+    for (const [k, v] of Object.entries(extra)) v.material.emissiveNode = k === 'glass' ? vec3(1.0, 0.72, 0.4).mul(0.06) : v.colour.mul(light);
     for (const id of Object.keys(stones) as MaterialId[]) {
       const { material, colour } = stones[id];
       if (id === 'opening') {
@@ -499,5 +533,7 @@ export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust:
   }
   const out = {} as Record<MaterialId, Material>;
   for (const id of Object.keys(stones) as MaterialId[]) out[id] = stones[id].material;
-  return { byId: out, variants: { cotto: extra.cotto.material, coppi: extra.coppi.material } };
+  const variants = {} as Record<Variant, Material>;
+  for (const k of Object.keys(extra) as Variant[]) variants[k] = extra[k].material;
+  return { byId: out, variants };
 }

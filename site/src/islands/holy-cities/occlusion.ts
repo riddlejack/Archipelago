@@ -29,6 +29,11 @@
 //  - FINE, 0.25 m over the square: the contact of the small things the coarse cells cannot hold (the bollards, the
 //    lamp standards' blocks, the fountains' basins, the obelisk's platform), as the share of the sky each one leaves.
 // Geometry only, like the rest of this file; how dark it reads is the material's (materials.ts).
+//
+// THE NEIGHBOURS' PLASTER (round two, October 8). One colour per mapped mass, kept by whoever builds the neighbours
+// (PLASTER, below: the mass's id to its plaster as photographed) and painted into a third raster on the coarse cells,
+// each mass's outline less its courts, when the ground is baked; the plaster reads it a metre inside its own wall
+// (materials.ts). A raster, not a vertex attribute, because def.ts hands the engine only the attributes it knows.
 
 import { AXIS_BEARING, SLAB, bearing } from './frame';
 import { MAP_MASSES } from './context-map';
@@ -169,6 +174,20 @@ export const GROUND = {
   ms: 0,
 };
 
+/** The neighbours' plaster: a mapped mass's id (context-map.ts `id`) to its colour AS PHOTOGRAPHED under the palm
+ *  morning's overcast, sRGB 0xRRGGBB (materials.ts turns it into albedo by one gain). Set by the neighbours' builder
+ *  before the basilica is reckoned (buildIsland builds the context first). */
+export const PLASTER = new Map<string, number>();
+/** A mass with no entry, and everything that is not a mass: the palace at the square's mouth in DSC_7086 (-009, the
+ *  walls between its windows at 2040,410,18,40, 2125,470,15,20 and 2185,410,12,30 of the 2200 px rendition). */
+export const PLASTER_DEFAULT = 0xa89882;
+/** The plaster raster's bytes (RGBA, the coarse cells): the colour of the mass standing on each cell. */
+export const PLASTER_CELLS = (() => {
+  const a = new Uint8Array(COARSE.nx * COARSE.nz * 4);
+  for (let k = 0; k < a.length; k += 4) { a[k] = PLASTER_DEFAULT >> 16; a[k + 1] = (PLASTER_DEFAULT >> 8) & 255; a[k + 2] = PLASTER_DEFAULT & 255; a[k + 3] = 255; }
+  return a;
+})();
+
 /** Island frame (x east, z south) to the engine's world (x north of the axis, z east along it from the slab's centre). */
 const [AX, AZ] = bearing(AXIS_BEARING);
 const MID_A = (SLAB.a0 + SLAB.a1) / 2, MID_S = (SLAB.s0 + SLAB.s1) / 2;
@@ -200,13 +219,19 @@ function standing(parts: Part[]): { top: Float32Array; floor: Float32Array } {
     let a0 = Infinity, a1 = -Infinity, s0 = Infinity, s1 = -Infinity, g = 0;
     for (let k = 0; k < v.length; k += 2) { a0 = Math.min(a0, v[k]); a1 = Math.max(a1, v[k]); s0 = Math.min(s0, v[k + 1]); s1 = Math.max(s1, v[k + 1]); g += groundY(v[k], v[k + 1]); }
     const y = b.eave ?? g / (v.length / 2) + b.h;
+    const tint = PLASTER.get(b.id) ?? PLASTER_DEFAULT;
     for (let s = Math.floor(s0); s <= s1; s++) for (let a = Math.floor(a0); a <= a1; a++) {
       const pa = a + 0.5, ps = s + 0.5;
       let inside = false;
       b.rings.forEach((ring, r) => { if (inRing(pa, ps, v, ring)) inside = r === 0 ? true : false; });
       if (!inside) continue;
       const [x, z] = siteToWorld(pa, ps);
-      raise(Math.floor(x - x0), Math.floor(z - z0), y);
+      const i = Math.floor(x - x0), j = Math.floor(z - z0);
+      raise(i, j, y);
+      if (i >= 0 && j >= 0 && i < nx && j < nz) {
+        const o = (j * nx + i) * 4;
+        PLASTER_CELLS[o] = tint >> 16; PLASTER_CELLS[o + 1] = (tint >> 8) & 255; PLASTER_CELLS[o + 2] = tint & 255;
+      }
     }
   }
   // the colonnade: both arms between the first row's face and the fourth's back, at the terrace
