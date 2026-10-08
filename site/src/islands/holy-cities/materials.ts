@@ -297,8 +297,16 @@ function gustDust(): F {
  *  frame of the lower order on Palm Sunday (DSC_6834, overcast): shafts about 193,192,191, walls 181,174,169, the
  *  entablature's underside 125,111,99, the capitals 97,88,80, under a balcony 58,45,34. `shelter` is the model's
  *  own reckoning of where that is (occlusion.ts), with the surface's facing for the parts it does not cover. */
-/** The travertine's patina where it is set back: DSC_6834's walls between the columns. */
-const PATINA = 0xa18b78;
+/** The travertine's patina where it is set back: DSC_6834's walls between the columns (round two, the façade: resampled
+ *  less red and less saturated, its wall field 145,131,119 at 2043,597,30,60 and 141,126,113 at 762,314,16,300; the
+ *  frieze 141,130,117 at 1200,30,300,30 and the architrave 145,133,123 at 1300,120,200,40, against its shafts'
+ *  194,192,189). */
+const PATINA = 0x9c8a7c;
+/** The façade (FACADE: 116 m across, its front 32.4 m west of the slab's middle (world z), its wall plane a few metres behind, from the portico's floor up):
+ *  every flat face of it turned to the square carries the patina in part, the shafts (round) and the steps not. In
+ *  DSC_6834 the wall field, the architrave, the frieze and the attic are all a warm grey well under the shafts'
+ *  cream, not only where the bake finds them set back. */
+const FACADE_FIELD = { z0: -40, z1: -31.5, half: 61, share: 0.7 } as const;
 function travertine(): { stone: Stone; shelter: F } {
   const m = new MeshStandardNodeMaterial({ roughness: 0.86, metalness: 0 });
   const n = normalize(normalWorld);
@@ -334,7 +342,13 @@ function travertine(): { stone: Stone; shelter: F } {
   c = mix(c, color(0xbdb9b2), top.mul(0.25));
   // (not on the sagrato's steps, below the portico's floor: DSC_6834 has them a clean light grey, risers and treads)
   const stepsBelow = smoothstep(FLOOR_Y - 0.3, FLOOR_Y + 0.8, positionWorld.y);
-  c = mix(c, color(PATINA), smoothstep(0.005, 0.12, shelter).mul(float(1).sub(top)).mul(stepsBelow).mul(0.85));
+  // (how fast the normal turns across a pixel: a shaft's does, a flat face's does not; `length` is shadowed above)
+  const dn = fwidth(n);
+  const curved = smoothstep(0.002, 0.006, sqrt(dot(dn, dn)));
+  const field = smoothstep(FACADE_FIELD.z0 - 1, FACADE_FIELD.z0, positionWorld.z).mul(float(1).sub(smoothstep(FACADE_FIELD.z1, FACADE_FIELD.z1 + 1, positionWorld.z)))
+    .mul(float(1).sub(smoothstep(FACADE_FIELD.half - 1, FACADE_FIELD.half, abs(positionWorld.x)))).mul(smoothstep(FLOOR_Y - 0.5, FLOOR_Y + 0.5, positionWorld.y))
+    .mul(smoothstep(0.96, 0.995, n.z)).mul(float(1).sub(curved)).mul(FACADE_FIELD.share);
+  c = mix(c, color(PATINA), max(smoothstep(0.005, 0.12, shelter).mul(0.85), field).mul(float(1).sub(top)).mul(stepsBelow));
   c = mix(c, color(0x948a80), drip.mul(0.15));
   c = mix(c, color(0x7a6a5d), smoothstep(0.55, 1, crust).mul(0.5));
   c = c.mul(float(1).sub(joint.mul(0.28)));
