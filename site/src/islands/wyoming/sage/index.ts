@@ -11,6 +11,9 @@
 //   field.ts     where plants stand: seeded, the same at a point whoever asks, a cell at a time
 //   lod.ts       how many of a plant's blades a view keeps, and the triangle budget
 //   materials.ts leaves, wood and the shade on the ground, in TSL
+//   far.ts       the far level: a shrub smaller on screen than its own pictures (about 20 device px per metre for an
+//                old mound, 50 for a cushion) is one card painted from pictures of its library plant taken at load,
+//                in static blocks the script never touches again; the two levels share a band pixel by pixel
 // Nothing here knows the islands engine. An island mounted with another frame turns `object`; a point's size on
 // screen is taken through the object's own world matrix, so a turned or scaled mount needs nothing else.
 import * as THREE from 'three/webgpu';
@@ -18,7 +21,9 @@ import { CELL, Field, PLACED, P_E, P_HUE, P_N, P_PLANT, P_RADIUS, P_SCALE, P_SLO
 import { MAX_BLADES, MAX_WOOD } from './grow';
 import { buildLibrary, type Library } from './library';
 import { FEWEST, FULL, GRASS_CUT, SHRUB_CUT, packLod, solve, tierOf, tierSizes } from './lod';
-import { leafMaterial, makeUniforms, shadeMaterial, woodMaterial, type SageUniforms } from './materials';
+import { FAR_K0, bakedPx, leafMaterial, packYaw, makeUniforms, shadeMaterial, woodMaterial, type SageUniforms } from './materials';
+import { CHUNK, FarChunks, bakeFar, farMaterial, type FarAtlas } from './far';
+import { Batch, NAMES } from './batch';
 
 export type { Look, Trail } from './field';
 export { placeFromField, sampler, type FieldRasters, type Placement, type Raster } from './place';
@@ -54,6 +59,8 @@ export interface SageOptions {
   groundShade?: boolean;
   /** the plants already placed from mapped fields (placeFromField): density, trail and look's layers are then not used */
   placement?: Placement;
+  /** draw the shrubs under about 20 device px per metre as the far level's cards (far.ts; default true). minPx is then the cards' own cut. */
+  far?: boolean;
 }
 
 export interface SageStats {
@@ -70,6 +77,8 @@ export interface SageStats {
   pending: number;
   /** milliseconds the last update took on the CPU, and the last one that changed anything */
   updateMs: number;
+  /** the far level: its pictures' bake (ms of script), its cards built, and the triangles of the blocks in the last selection's view */
+  far: { ready: boolean; bakeMs: number; cards: number; triangles: number; atlas: [number, number] } | null;
   library: { plants: number; blades: number; wood: number; growMs: number; wallMs: number; bytes: number } | null;
 }
 
@@ -84,72 +93,11 @@ export interface Sage {
   setSun(east: number, north: number, up: number): void;
   uniforms: SageUniforms;
   stats(): SageStats;
-  /** for the study page: a factor on every plant's size on screen as the level of detail sees it (1: as it is) */
-  debug: { detail: number };
+  /** for the study page: a factor on every plant's size on screen as the level of detail sees it (1: as it is); the far level's pictures once taken */
+  debug: { detail: number; atlas?: FarAtlas };
   /** the triangle budget (SageOptions.triangles), which a mount may change between updates: an orbit that comes in close has more plants large on screen than its first view */
   budget: { triangles: number };
   dispose(): void;
-}
-
-const STRIDE = 12;
-const NAMES = ['iPos', 'iLod', 'iTint'];
-
-/** One draw: a base geometry, a count of blades (or segments) each instance draws, and the instances. */
-class Batch {
-  mesh: THREE.Mesh;
-  data: Float32Array;
-  count = 0;
-  private cap: number;
-  constructor(private readonly base: THREE.BufferGeometry, private readonly range: number, material: THREE.Material, private readonly names: string[], cap = 32) {
-    this.cap = cap;
-    this.data = new Float32Array(cap * STRIDE);
-    this.mesh = new THREE.Mesh(this.geometry(), material);
-    this.mesh.frustumCulled = false;
-    this.mesh.visible = false;
-  }
-  private geometry(): THREE.InstancedBufferGeometry {
-    const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', this.base.getAttribute('position'));
-    if (this.base.index) g.setIndex(this.base.index);
-    g.setDrawRange(0, this.range);
-    const buffer = new THREE.InstancedInterleavedBuffer(this.data, STRIDE, 1);
-    buffer.setUsage(THREE.DynamicDrawUsage);
-    this.names.forEach((name, k) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, 4, k * 4)));
-    g.instanceCount = 0;
-    return g;
-  }
-  /** the offset of a new instance's record in `data` */
-  next(): number {
-    if (this.count === this.cap) {
-      this.cap *= 2;
-      const d = new Float32Array(this.cap * STRIDE);
-      d.set(this.data);
-      this.data = d;
-      const old = this.mesh.geometry;
-      this.mesh.geometry = this.geometry();
-      // the shared base attributes stay: only this batch's own instance buffer goes
-      for (const name of this.names) old.deleteAttribute(name);
-      old.deleteAttribute('position'); old.setIndex(null);
-      old.dispose();
-    }
-    return this.count++ * STRIDE;
-  }
-  done() {
-    const g = this.mesh.geometry as THREE.InstancedBufferGeometry;
-    g.instanceCount = this.count;
-    this.mesh.visible = this.count > 0;
-    if (this.count > 0) {
-      const buffer = (g.getAttribute('iPos') as THREE.InterleavedBufferAttribute).data;
-      buffer.clearUpdateRanges();
-      buffer.addUpdateRange(0, this.count * STRIDE);
-      buffer.needsUpdate = true;
-    }
-  }
-  dispose() {
-    const g = this.mesh.geometry;
-    g.deleteAttribute('position'); g.setIndex(null);
-    g.dispose();
-  }
 }
 
 export function createSage(o: SageOptions): Sage {
@@ -157,8 +105,9 @@ export function createSage(o: SageOptions): Sage {
   object.name = 'sage';
   const U = makeUniforms();
   const allowed = { triangles: o.triangles ?? 1_150_000 };
+  const farWanted = o.far !== false;
   const shrubCut = o.minPx ?? SHRUB_CUT, grassCut = o.grassPx ?? (o.minPx !== undefined ? o.minPx * 2 : GRASS_CUT);
-  const debug = { detail: 1 };
+  const debug: { detail: number; atlas?: FarAtlas } = { detail: 1 };
   let lib: Library | null = null;
   let field: Field | null = null;
   let disposed = false;
@@ -201,7 +150,16 @@ export function createSage(o: SageOptions): Sage {
   const materials: THREE.Material[] = [];
   let viewportPx = 0;
   const size = new THREE.Vector2();
-  const probe = (renderer: unknown) => { viewportPx = (renderer as THREE.WebGPURenderer).getDrawingBufferSize(size).y; };
+  let renderer: THREE.WebGPURenderer | null = null;
+  const probe = (r: unknown) => { renderer = r as THREE.WebGPURenderer; viewportPx = renderer.getDrawingBufferSize(size).y; };
+  // a point drawn every frame, for the renderer (the far level's pictures are taken with it) and the buffer's height
+  const tap = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), new THREE.MeshBasicNodeMaterial({ colorWrite: false, depthWrite: false }));
+  tap.frustumCulled = false;
+  tap.onBeforeRender = probe;
+  object.add(tap);
+  let atlas: FarAtlas | null = null, far: FarChunks | null = null, farRho = 1;
+  /** a placed plant's yaw packed with its far pictures' ball (materials.ts packYaw) */
+  const yawW = (P: Float32Array, q: number): number => packYaw(P[q + P_YAW], atlas ? atlas.rho[P[q + P_PLANT]] * P[q + P_SCALE] : 0);
 
   const ready = buildLibrary(o.seed ?? 811).then((l) => {
     if (disposed) { l.dispose(); return; }
@@ -232,12 +190,28 @@ export function createSage(o: SageOptions): Sage {
   let lastKey = '';
   let vCell: Cell[] = [], vOff = new Int32Array(1024), vS = new Float32Array(1024), want = new Float32Array(1024), all = new Float32Array(1024);
   const centreUp = new Map<number, number>();
-  const stat: SageStats = { ready: false, plants: 0, grass: 0, triangles: { leaves: 0, wood: 0, shade: 0, total: 0 }, draws: 0, g: 1, cells: 0, pending: 0, updateMs: 0, library: null };
+  const stat: SageStats = { ready: false, plants: 0, grass: 0, triangles: { leaves: 0, wood: 0, shade: 0, total: 0 }, draws: 0, g: 1, cells: 0, pending: 0, updateMs: 0, library: null, far: null };
 
   const update = (_dt: number, t: number, camera: THREE.Camera, viewportHeightPx?: number) => {
     U.time.value = t;
     if (!lib || !field) return;
     const t0 = performance.now();
+    if (farWanted && !atlas && renderer) {
+      atlas = bakeFar(renderer, lib, U, { leaf: leafBase, wood: woodBase, leafSizes, woodSizes });
+      const sunUp0 = Math.max(0.26, U.sun.value.y);
+      far = new FarChunks(field, lib, atlas, farMaterial(atlas, U), o.groundShade !== false ? shadeMaterial(lib, U, 0.03, true) : null, shadeBase, () => Math.hypot(U.sun.value.x, U.sun.value.z) / sunUp0);
+      object.add(far.group);
+      farRho = 0;
+      for (let i = 0; i < atlas.rho.length; i++) if (atlas.tile[i] >= 0) farRho = Math.max(farRho, atlas.rho[i] * 1.18);
+      U.farOn.value = 1;
+      debug.atlas = atlas;
+      U.farCut.value = shrubCut;
+      lastKey = '';
+      stat.far = { ready: true, bakeMs: Math.round(atlas.ms), cards: 0, triangles: 0, atlas: [atlas.width, atlas.height] };
+    }
+    // with the far level drawn, a shrub is drawn as itself only while it is larger on screen than its own pictures
+    // (materials.ts FAR_K0); the largest ball in the library sets where a cell can hold one at all
+    const nearCut = far ? Math.max(shrubCut, bakedPx(farRho) * FAR_K0) : shrubCut;
     const hPx = viewportHeightPx ?? (viewportPx || (typeof window !== 'undefined' ? window.innerHeight * window.devicePixelRatio : 1200));
     const budget = allowed.triangles;
     object.updateWorldMatrix(true, false);
@@ -249,11 +223,14 @@ export function createSage(o: SageOptions): Sage {
     for (let i = 0; i < 16; i++) key += '|' + e[i].toPrecision(9);
     if (key === lastKey && stat.pending === 0) { stat.updateMs = performance.now() - t0; return; }
     lastKey = key;
+    // the split between the levels as this selection sees the view (materials.ts selSize): the w row of PV, and pixels per metre at w = 1
 
     // a metre of the sage's frame at a point, in device pixels: P[1][1] / w of half the viewport's height
     const worldScale = Math.hypot(object.matrixWorld.elements[0], object.matrixWorld.elements[1], object.matrixWorld.elements[2]);
     const pxK = 0.5 * hPx * Math.abs(camera.projectionMatrix.elements[5]) * worldScale * debug.detail;
     const ortho = camera.projectionMatrix.elements[15] === 1;
+    U.selRow.value.set(e[3], e[7], e[11], e[15]);
+    U.selPxK.value = pxK;
     // the four side planes of the view in the sage's frame (rows of PV: w +- x, w +- y), normalised
     for (let k = 0; k < 4; k++) {
       const s = k & 1 ? -1 : 1, r = k >> 1;
@@ -296,9 +273,9 @@ export function createSage(o: SageOptions): Sage {
         if (out) continue;
         if (!ortho) {
           const w = e[3] * cx + e[7] * cyUp + e[11] * -cn + e[15];
-          if (w < -(reach + 6) || pxK / Math.max(w - reach, 0.01) < shrubCut * 0.9 && w > reach) continue;
+          if (w < -(reach + 6) || pxK / Math.max(w - reach, 0.01) < Math.min(nearCut, grassCut) * 0.9 && w > reach) continue;
         }
-        if (!field.has(ci, cj) && performance.now() - t0 > 6) { pending++; continue; }
+        if (!field.has(ci, cj) && performance.now() - t0 > 4) { pending++; continue; }
         const cell = field.cell(ci, cj);
         cells++;
         const P = cell.plants;
@@ -312,7 +289,8 @@ export function createSage(o: SageOptions): Sage {
           const s = pxK / w;
           const p = lib.plants[P[q + P_PLANT]];
           const grass = p.params.species === 'grass';
-          if (s < (grass ? grassCut : shrubCut)) continue;
+          if (s < (grass ? grassCut : nearCut)) continue;
+          if (far && !grass && s < bakedPx(Math.round(atlas!.rho[P[q + P_PLANT]] * P[q + P_SCALE] * 512) / 512) * FAR_K0) continue;
           if (n === vS.length) {
             const grown = <T extends Float32Array | Int32Array>(a: T): T => { const b = new (a.constructor as new (n: number) => T)(a.length * 2); b.set(a); return b; };
             vOff = grown(vOff); vS = grown(vS); want = grown(want); all = grown(all);
@@ -363,14 +341,14 @@ export function createSage(o: SageOptions): Sage {
       const lo = woodKept(i, woodPx);
       if (lo) {
         const tier = tierOf(woodSizes, lo), b = wood[tier], w = b.next(), d = b.data;
-        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = P[q + P_YAW];
+        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
         d[w + 4] = p.woodRow; d[w + 5] = lo; d[w + 6] = 1; d[w + 7] = scale;
         d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = 0; d[w + 11] = p.params.height * scale;
         woodTris += woodSizes[tier] * 2;
       }
       if (shade) {
         const w = shade.next(), d = shade.data, tall = p.params.height * scale, footHalf = p.footHalf * scale;
-        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = P[q + P_YAW];
+        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
         d[w + 4] = p.tile; d[w + 5] = footHalf; d[w + 6] = tall; d[w + 7] = footHalf + tall * sunReach * 0.9 + 0.05;
         d[w + 8] = P[q + P_SLOPE_E]; d[w + 9] = -P[q + P_SLOPE_N]; d[w + 10] = 0; d[w + 11] = 0;
         shadeTris += 2;
@@ -384,20 +362,40 @@ export function createSage(o: SageOptions): Sage {
       const keep = Math.max(FEWEST, Math.min(all[i], want[i] * g));
       const tier = tierOf(leafSizes, keep), b = leaves[tier], w = b.next(), d = b.data;
       // near the cut a plant sinks away rather than vanishing
-      const cut = p.params.species === 'grass' ? grassCut : shrubCut;
-      const fade = Math.min(1, Math.max(0, (s / cut - 1) / 0.25));
+      // (with the far level, a shrub's leaving is the dissolve into its card instead)
+      const grassy = p.params.species === 'grass';
+      const cut = grassy ? grassCut : shrubCut;
+      const fade = far && !grassy ? 1 : Math.min(1, Math.max(0, (s / cut - 1) / 0.25));
       const scale = P[q + P_SCALE] * (0.25 + 0.75 * fade * fade * (3 - 2 * fade));
-      d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = P[q + P_YAW];
+      d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
       // the last 15% of the kept blades are shrinking away, so the kept area is that of about 0.925 of them
       d[w + 4] = p.row; d[w + 5] = keep; d[w + 6] = packLod(all[i], keep, s * P[q + P_SCALE]); d[w + 7] = scale;
       d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = P[q + P_STALKS]; d[w + 11] = p.params.height * scale;
       leafTris += leafSizes[tier];
     }
+    // the far level's blocks: with bounds of a slab's size, every block in them, nearest the camera first, a few
+    // milliseconds a call from load (so an orbit never waits on one); otherwise the blocks over the ground the view holds
+    if (far) {
+      const span = CELL * CHUNK, B = o.bounds;
+      const whole = B && (B[2] - B[0]) * (B[3] - B[1]) <= 1.5e6;
+      const miss = whole ? far.missing(B[0], B[2], B[1], B[3]) : x1 > x0 && z1 > z0 ? far.missing(x0, x1, -z1, -z0) : [];
+      if (miss.length) {
+        miss.sort((a, b) => Math.hypot((a[0] + 0.5) * span - camX, (a[1] + 0.5) * span + camZ) - Math.hypot((b[0] + 0.5) * span - camX, (b[1] + 0.5) * span + camZ));
+        const tf = performance.now();
+        let built = 0;
+        for (const [ci, cj] of miss) {
+          if (built > 0 && performance.now() - tf > 3) { pending++; continue; }
+          far.build(ci, cj);
+          built++;
+        }
+      }
+      stat.far!.cards = far.instances;
+    }
     let draws = 0;
     for (const b of leaves) { b.done(); if (b.count) draws++; }
     for (const b of wood) { b.done(); if (b.count) draws++; }
     if (shade) { shade.done(); if (shade.count) draws++; }
-    stat.plants = n; stat.grass = grassCount; stat.g = g; stat.cells = cells; stat.pending = pending; stat.draws = draws;
+    stat.plants = n; stat.grass = grassCount; stat.g = g; stat.cells = cells; stat.pending = pending + (farWanted && !atlas ? 1 : 0); stat.draws = draws;
     stat.triangles = { leaves: leafTris, wood: woodTris, shade: shadeTris, total: leafTris + woodTris + shadeTris };
     stat.updateMs = performance.now() - t0;
     (stat as SageStats & { changeMs?: number }).changeMs = stat.updateMs;
@@ -418,6 +416,9 @@ export function createSage(o: SageOptions): Sage {
       disposed = true;
       for (const b of [...leaves, ...wood, ...(shade ? [shade] : [])]) { object.remove(b.mesh); b.dispose(); }
       for (const m of materials) m.dispose();
+      if (far) { object.remove(far.group); far.dispose(); }
+      atlas?.dispose();
+      object.remove(tap); tap.geometry.dispose(); (tap.material as THREE.Material).dispose();
       leafBase.dispose(); woodBase.dispose(); shadeBase.dispose();
       lib?.dispose();
     },

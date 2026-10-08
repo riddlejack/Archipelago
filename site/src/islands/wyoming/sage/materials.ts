@@ -20,7 +20,7 @@ import { DRY_LEAF, GRASS_BLADE, GRASS_SEED, INNER_LEAF, RABBIT_FLOWER, RABBIT_LE
 // TSL's published types are narrower than its nodes: the graph is checked by running it on both backends.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const {
-  Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, clamp, cos, cross, dot, float, floor, fract, fwidth, ivec2, length, max, min, mix,
+  Fn, abs, attribute, cameraPosition, screenCoordinate, cameraProjectionMatrix, cameraWorldMatrix, clamp, cos, cross, dot, float, floor, fract, fwidth, ivec2, length, max, min, mix,
   modelViewMatrix, modelWorldMatrixInverse, mx_noise_float, normalize, positionGeometry, pow, select, sin, smoothstep, sqrt, texture, textureLoad,
   step, transformDirection, uniform, vec2, vec3, vec4,
 } = TSL as any;
@@ -38,7 +38,31 @@ export interface SageUniforms {
   sunShare: any;
   /** how dark the ground goes straight under a closed crown, of what the open sky gives it */
   underCrown: any;
+  /**
+   * The split between the plants drawn as themselves and the far level (far.ts), as the last selection saw the view:
+   * selRow the w row of its projection times view times the sage's own world matrix (w at a point of the sage's
+   * frame), selPxK device pixels per metre at w = 1 (a plant's size on screen is selPxK / w), farOn 1 once the far
+   * level is drawn (0: every plant is drawn as itself and nothing is dithered), farCut the size under which nothing is drawn.
+   */
+  selRow: any;
+  selPxK: any;
+  farOn: any;
+  farCut: any;
 }
+
+/**
+ * The far level's pictures are FAR_T device pixels across a plant's bounding ball (far.ts), so a small cushion's are
+ * finer to the metre than an old mound's. A plant is the far level's alone while it is smaller on screen than its
+ * own pictures (FAR_K0 of their pixels to the metre) and drawn as itself alone from FAR_K1 of them; between, the two
+ * share its pixels. Each plant's ball is in its instance, packed with its yaw (packYaw).
+ */
+export const FAR_T = 48, FAR_K0 = 1, FAR_K1 = 1.45;
+/** an instance's fourth number: the yaw (radians, 0..2pi) and the bounding ball's radius in the sage's metres, together */
+export const packYaw = (yaw: number, rho: number): number => yaw + 8 * Math.round(rho * 512);
+/** the device pixels to the metre of a plant's pictures, from its ball's radius in the sage's metres */
+export const bakedPx = (rho: number): number => FAR_T / (2 * Math.max(rho, 0.05));
+const yawOf = (w: any) => w.sub(floor(w.div(8)).mul(8));
+const rhoOf = (w: any) => floor(w.div(8)).div(512);
 
 export function makeUniforms(): SageUniforms {
   return {
@@ -48,6 +72,10 @@ export function makeUniforms(): SageUniforms {
     sun: uniform(new THREE.Vector3(-0.545, 0.755, 0.365)),
     sunShare: uniform(new THREE.Vector3(0.75, 0.72, 0.68)),
     underCrown: uniform(0.45),
+    selRow: uniform(new THREE.Vector4(0, 0, 0, 1)),
+    selPxK: uniform(1),
+    farOn: uniform(0),
+    farCut: uniform(1.5),
   };
 }
 
@@ -81,6 +109,29 @@ const record = (tex: THREE.Texture, slot: any, row0: any) => {
 };
 
 const hash1 = (x: any) => fract(sin(x.mul(12.9898)).mul(43758.5453));
+
+/** device pixels per metre at a foot (the sage's frame), as the last selection measured it */
+export const selSize = (U: SageUniforms, foot: any) => U.selPxK.div(max(dot(U.selRow.xyz, foot).add(U.selRow.w), 0.05));
+/** 0..1: how much of a plant at this size is the far level's (0 over FAR_K1 of its pictures' pixels to the metre, 1 under FAR_K0); 0 while the far level is off. w: the instance's packed yaw */
+export const farShare = (U: SageUniforms, s: any, w: any) => {
+  const k = s.div(float(FAR_T).div(max(rhoOf(w), 0.05).mul(2)));
+  const t = clamp(float(FAR_K1).sub(k).div(FAR_K1 - FAR_K0), 0, 1);
+  return t.mul(t).mul(float(3).sub(t.mul(2))).mul(U.farOn);
+};
+/** the yaw out of an instance's packed fourth number */
+export { yawOf };
+/** a plant's own number 0..1 from its foot, the same in every material that draws it */
+export const footHash = (foot: any) => fract(sin(dot(foot.xz, vec2(12.9898, 78.233)).mul(0.0137).add(foot.y.mul(0.31))).mul(43758.5453));
+/**
+ * The dissolve between a plant drawn as itself and its far card: each pixel a number 0..1 (interleaved gradient
+ * noise, turned by the plant's own number so neighbours do not share a pattern); the far card keeps the pixels
+ * under the far share, the plant itself the rest, so in the band between the two sizes every pixel is one or the other.
+ */
+export const dissolve = (share: any, own: any, far: boolean) => {
+  const px = floor(screenCoordinate.xy);
+  const h = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189).add(own));
+  return far ? step(h, share) : step(share, h);
+};
 /** four numbers 0..1 from one */
 const hash4 = (x: any) => fract(sin(vec4(0, 1.3, 2.7, 4.1).add(x.mul(12.9898))).mul(43758.5453));
 
@@ -136,7 +187,7 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   const wide = step01(corner), across = corner.sub(1.5).mul(2).mul(wide); // 0 at the point; -1, +1 at the wide end's corners
   const local = mid.add(half.mul(wide.mul(2).sub(1)).add(side.mul(across).mul(t1.w).mul(widK)).mul(shown));
 
-  const cy = cos(iPos.w), sy = sin(iPos.w);
+  const yaw = yawOf(iPos.w), cy = cos(yaw), sy = sin(yaw);
   const still = yawed(local.mul(iLod.w), cy, sy).add(iPos.xyz);
   // the free end of a blade trembles a little in a gust: a leaf's tip, a needle's point
   const free = mix(wide, float(1).sub(wide), needle);
@@ -220,7 +271,9 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   // (and a head's sides run straight up from where the wedge reaches half its width: a narrow cylinder, not a chip)
   const sides = mix(float(1), clamp(float(0.5).sub(abs(lie.x)).div(max(fwidth(lie.x), 1e-4)).add(0.5), 0, 1), head);
   const tipA = mix(float(1), clamp(tipEdge.sub(lie.y).div(max(fwidth(lie.y), 1e-4)).add(0.5), 0, 1), clamp(leafy.add(head), 0, 1)).mul(sides);
-  m.opacityNode = mix(tipA, leafA, cut);
+  // (the far level's share of this plant, by its size as the last selection saw it: the plant keeps the other pixels)
+  const nearKeep = dissolve(farShare(U, selSize(U, iPos.xyz), iPos.w).toVarying('vSageFar'), footHash(iPos.xyz).toVarying('vSageOwn'), false);
+  m.opacityNode = mix(tipA, leafA, cut).mul(nearKeep);
   // (three turns the ramp into coverage itself where the material asks for alpha to coverage: NodeMaterial, alphaTest)
   m.alphaTest = 0.01;
   m.alphaToCoverage = true;
@@ -281,7 +334,7 @@ export function woodMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   const slot = positionGeometry.x, u = positionGeometry.y, v = positionGeometry.z;
   const iPos = attribute('iPos', 'vec4'), iLod = attribute('iLod', 'vec4'), iTint = attribute('iTint', 'vec4');
   const [t0, t1, t2] = record(lib.wood, slot, iLod.x);
-  const cy = cos(iPos.w), sy = sin(iPos.w);
+  const yaw = yawOf(iPos.w), cy = cos(yaw), sy = sin(yaw);
   const sway = swayOffset(U);
   const end = (p: any) => { const w = yawed(p.mul(iLod.w), cy, sy).add(iPos.xyz); return w.add(sway(w, iPos.xyz, iTint.w, float(1))); };
   const a = end(t0.xyz), b = end(t1.xyz);
@@ -310,7 +363,8 @@ export function woodMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   const uu = u.toVarying('vWoodU');
   const tear = (k: number) => mix(0.55, 1, smoothstep(-0.35, 0.3, mx_noise_float(vec2(t2.w.mul(91).add(k).toVarying('vWoodR' + k), st.y.mul(0.9)))));
   const edge = select(uu.greaterThan(0), tear(0), tear(7));
-  m.opacityNode = clamp(edge.sub(abs(uu)).div(max(fwidth(uu), 1e-4)).add(0.5), 0, 1);
+  const nearKeep = dissolve(farShare(U, selSize(U, iPos.xyz), iPos.w).toVarying('vWoodFar'), footHash(iPos.xyz).toVarying('vWoodOwn'), false);
+  m.opacityNode = clamp(edge.sub(abs(uu)).div(max(fwidth(uu), 1e-4)).add(0.5), 0, 1).mul(nearKeep);
   m.alphaTest = 0.01;
   m.alphaToCoverage = true;
   // under a crown the wood is lit from below as much as from above, by the bright ground round the plant
@@ -326,17 +380,19 @@ export function woodMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
  * Geometry `position` = corner (-1..1, 0, -1..1). Instance attributes: iPos (foot, yaw), iFoot (tile, the tile's
  * half-width in metres, the crown's height, the square's half-width), iSlope (the ground's rise per metre east and south).
  */
-export function shadeMaterial(lib: Library, U: SageUniforms, lift: number): THREE.MeshBasicNodeMaterial {
+export function shadeMaterial(lib: Library, U: SageUniforms, lift: number, far = false): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
   m.blending = THREE.CustomBlending;
   m.blendEquation = THREE.AddEquation; m.blendSrc = THREE.DstColorFactor; m.blendDst = THREE.ZeroFactor;
   m.blendEquationAlpha = THREE.AddEquation; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor;
   m.toneMapped = false; m.fog = false;
   const iPos = attribute('iPos', 'vec4'), iFoot = attribute('iFoot', 'vec4'), iSlope = attribute('iSlope', 'vec4');
-  const off = vec2(positionGeometry.x, positionGeometry.z).mul(iFoot.w);
+  // (the far level's: only the plants smaller than their own pictures as the last selection saw them, the rest are the near plants' own; none under the cut)
+  const sz = selSize(U, iPos.xyz);
+  const off = vec2(positionGeometry.x, positionGeometry.z).mul(iFoot.w).mul(far ? step(sz.mul(max(rhoOf(iPos.w), 0.05).mul(2)), float(FAR_T * FAR_K0)).mul(step(U.farCut, sz)) : float(1));
   m.positionNode = vec3(iPos.x.add(off.x), iPos.y.add(off.x.mul(iSlope.x)).add(off.y.mul(iSlope.y)).add(lift), iPos.z.add(off.y));
   // back into the plant's own frame
-  const cy = cos(iPos.w), sy = sin(iPos.w);
+  const yaw = yawOf(iPos.w), cy = cos(yaw), sy = sin(yaw);
   const q = vec2(off.x.mul(cy).sub(off.y.mul(sy)), off.y.mul(cy).add(off.x.mul(sy))).toVarying('vShadeQ');
   const sunQ = vec2(U.sun.x.mul(cy).sub(U.sun.z.mul(sy)), U.sun.z.mul(cy).add(U.sun.x.mul(sy))).div(max(U.sun.y, 0.26)).toVarying('vShadeSun');
   const tile = iFoot.x.toVarying('vShadeTile'), half = iFoot.y.toVarying('vShadeHalf'), tall = iFoot.z.toVarying('vShadeTall');
