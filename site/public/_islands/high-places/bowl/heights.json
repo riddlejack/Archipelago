@@ -205,14 +205,14 @@
   },
   "places": {
     "vantage": {
-      "x": 1439.0,
-      "z": 81.5,
-      "heading_deg": 186.2,
+      "x": 1422.0,
+      "z": 96.0,
+      "heading_deg": 192.0,
       "pitch_deg": 2.3,
       "fov_v_deg": 26.8,
       "eye_m": 1.0,
       "aspect": 1.5899705014749264,
-      "basis": "from his two photographs of that morning: the stack (the choir of Maria am Berg 17.4 degrees right of the Evangelical tower, the near shore's boathouses up the right side) and the phone's ultrawide of the tripod (a metre or two off a landing with a rail, which the survey shows at 30, 240); good to about 5 m; Jack to confirm"
+      "basis": "from the stack photograph's composition (candidate spots rendered beside it: the tower's share of the frame, the ferry under the gable, the lakefront row at the right, open water in front); 8 m from the phone's GPS; good to about 10 m; Jack to confirm"
     },
     "vantage_gps": {
       "x": 1421.25,

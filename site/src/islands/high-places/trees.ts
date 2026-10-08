@@ -99,13 +99,14 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
   if (!res.ok) return null;
   const t = new Float32Array(await res.arrayBuffer());
   const n = t.length / 7;
-  const pick: number[][] = [[], []];
+  // two rings: rounder within a kilometre of the town (the slope the lakefront is seen against), plain beyond
+  const pick: number[][] = [[], [], [], []];
   for (let i = 0; i < n; i++) {
     const e = t[i * 7], nn = t[i * 7 + 1];
     const [x, z] = cut.fromMap(e, nn);
     if (Math.abs(x) > cut.W / 2 - 1 || Math.abs(z) > cut.D / 2 - 1) continue;
     if (o.skipNear && inNearField(e, nn)) continue;
-    pick[t[i * 7 + 5] > 0.5 ? 1 : 0].push(i);
+    pick[(Math.hypot(e, nn + 60) < 1000 ? 0 : 2) + (t[i * 7 + 5] > 0.5 ? 1 : 0)].push(i);
   }
   if (pick.every((p) => !p.length)) return null;
   const group = new THREE.Group();
@@ -115,9 +116,9 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
   const leafA = new THREE.Color(HIS.litLeafDeep), leafB = new THREE.Color(HIS.litLeaf);
   const nA = new THREE.Color(0x2c5a40), nB = new THREE.Color(0x3f7450);
   const c = new THREE.Color();
-  // (thirty-six and twenty triangles: the mirror draws them a second time)
-  [spruce(3, 6, false), beech(1, 0, false)].forEach((geo, kind) => {
-    const ids = pick[kind];
+  [spruce(5, 8, false), beech(1, 2, false), spruce(3, 6, false), beech(1, 0, false)].forEach((geo, set) => {
+    const kind = set % 2;
+    const ids = pick[set];
     if (!ids.length) return;
     const tint = new Float32Array(ids.length * 3);
     const centre = new Float32Array(ids.length * 3);
@@ -126,7 +127,7 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
     // (three applies the instance's matrix before positionNode: fold toward the tree's own foot, not the origin)
     mat.positionNode = mix(attribute('foot', 'vec3'), positionLocal, uRise);
     const hgt = positionGeometry.y; // 0 at the foot, 1 at the top of the unit tree
-    const inside = mix(float(0.5), float(1.0), smoothstep(0.1, 0.9, hgt));
+    const inside = mix(float(0.72), float(1.0), smoothstep(0.1, 0.9, hgt));
     const at = positionWorld.xz.add(positionWorld.y.mul(0.71));
     const leafN = env.n(at.mul(kind === 1 ? 3.2 : 5.0));
     const albedo = attribute('tint', 'vec3').mul(mix(0.84, 1.1, leafN.r));
@@ -139,7 +140,7 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
       const h = t[i * 7 + 3], r = t[i * 7 + 4], s = t[i * 7 + 6];
       q.setFromAxisAngle(up, s * Math.PI * 2);
       const gy = cut.heightAt(x, z) - 0.3;
-      m.compose(new THREE.Vector3(x, gy, z), q, new THREE.Vector3(r, h, r));
+      m.compose(new THREE.Vector3(x, gy, z), q, new THREE.Vector3(r * 0.8, h, r * 0.8));
       mesh.setMatrixAt(k, m);
       centre[k * 3] = x; centre[k * 3 + 1] = gy + h * (kind === 1 ? 0.6 : 0.4); centre[k * 3 + 2] = z;
       foot[k * 3] = x; foot[k * 3 + 1] = gy; foot[k * 3 + 2] = z;
@@ -160,7 +161,7 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
   group.visible = false;
   return {
     object: group,
-    count: pick[0].length + pick[1].length,
+    count: pick.reduce((a, p) => a + p.length, 0),
     follow(camera) {
       // looking down more steeply than about 30 degrees the crowns are the canopy's; under about 18 they stand
       camera.getWorldDirection(gaze);

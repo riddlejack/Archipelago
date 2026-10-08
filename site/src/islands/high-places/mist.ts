@@ -25,7 +25,8 @@ export function createMist(cut: Cut, env: Env, order: number): Mist {
   group.name = 'mist';
 
   // pale, a little of the sky's blue in it, warmed where the sun has reached the water
-  const tone = (xz: any) => mix(vec3(0.8, 0.83, 0.86), env.uSky, 0.3).mul(mix(float(0.92), float(1.12), env.sunlit(xz)));
+  // (mist is thin: it greys what is behind it; white and thick it reads as cotton wool)
+  const tone = (xz: any) => mix(vec3(0.7, 0.74, 0.78), env.uSky, 0.35).mul(mix(float(0.86), float(1.02), env.sunlit(xz)));
 
   const p = positionWorld;
   const drift = vec2(env.uTime.mul(0.9), env.uTime.mul(0.35)); // metres: a slow air off the land
@@ -37,7 +38,7 @@ export function createMist(cut: Cut, env: Env, order: number): Mist {
   // it lies where the cold air comes down off the land: along the shores, thin over the open lake
   const shore = float(1).sub(smoothstep(0.03, 0.4, depth));
   const want = wide.mul(0.8).add(shore.mul(0.3)).add(uArrive.mul(0.6));
-  const bank = smoothstep(0.56, 0.86, want);
+  const bank = smoothstep(0.46, 0.92, want);
   // only over the water, fading out at the shore, so no sheet is seen cutting the land
   const over = smoothstep(0.004, 0.03, depth);
   const low = p.y.div(-6.5).exp();
@@ -46,7 +47,7 @@ export function createMist(cut: Cut, env: Env, order: number): Mist {
   const edge = smoothstep(0.0, 0.06, uvS.x).mul(smoothstep(1.0, 0.94, uvS.x)).mul(smoothstep(0.0, 0.06, uvS.y)).mul(smoothstep(1.0, 0.94, uvS.y));
   const sheet = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
   sheet.colorNode = tone(p.xz);
-  sheet.opacityNode = bank.mul(over).mul(low).mul(near).mul(edge).mul(float(0.085).add(uArrive.mul(0.3)));
+  sheet.opacityNode = bank.mul(over).mul(low).mul(near).mul(edge).mul(float(0.05).add(uArrive.mul(0.33)));
   const geo = new THREE.PlaneGeometry(cut.W, cut.D).rotateX(-Math.PI / 2);
   for (let i = 0; i < SHEETS; i++) {
     const m = new THREE.Mesh(geo, sheet);
@@ -62,7 +63,7 @@ export function createMist(cut: Cut, env: Env, order: number): Mist {
     .add(env.n(screenUV.mul(vec2(7.0, 4.5)).sub(vec2(env.uTime.mul(0.02), 0))).g.mul(0.4));
   // (screenUV.y runs down the window: the foot of the window fills first)
   const from = wisp.mul(0.5).add(screenUV.y.oneMinus().mul(0.22));
-  veilMat.colorNode = tone(cameraPosition.xz).mul(mix(float(0.97), float(1.03), wisp));
+  veilMat.colorNode = tone(cameraPosition.xz).mul(1.14).mul(mix(float(0.97), float(1.03), wisp));
   veilMat.opacityNode = smoothstep(from, from.add(0.42), uArrive.mul(1.5));
   const veil = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), veilMat);
   veil.renderOrder = order + 50;

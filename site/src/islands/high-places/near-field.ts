@@ -20,7 +20,14 @@ export const BOUNDS = { e0: -70, e1: 90, n0: -80, n1: 290 };
 
 /** Does the near field draw the surveyed tree at this map point (metres east, north of the origin)? */
 export function inNearField(e: number, n: number): boolean {
-  return e > BOUNDS.e0 && e < BOUNDS.e1 && n > BOUNDS.n0 && n < BOUNDS.n1;
+  return e > BOUNDS.e0 && e < BOUNDS.e1 && n > BOUNDS.n0 && n < BOUNDS.n1 && (!fabric || fabric(e, n));
+}
+
+// Inside the bounds, only the town's own fabric (def.ts gives the test: within about 20 m of a house or a street).
+// The forest behind the town stays the canopy's: a straight-sided patch of modelled trees showed from the orbit.
+let fabric: ((e: number, n: number) => boolean) | null = null;
+export function setNearFabric(test: ((e: number, n: number) => boolean) | null) {
+  fabric = test;
 }
 
 // Trees named from the cover photograph (hallstatt-apr-20250428-001), by their index in trees.bin.

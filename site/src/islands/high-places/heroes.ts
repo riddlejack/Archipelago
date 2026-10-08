@@ -200,7 +200,8 @@ function mariaAmBerg(s: Site) {
  *  hull with a red line at the water and another at the deck, a saloon glazed all round, an open upper deck under
  *  an awning with the wheelhouse forward, a mast, the flag at the stern. It is the photograph's content, not a toy. */
 function ferry(s: Site) {
-  const white = col(0xf2f2ee), offWhite = col(0xdfe2e0), glass = col(0x1f2f3a), red = col(0xb5332a), deck = col(0xc9cdcb);
+  // (the saloon's panes are pale in his frame: they give back the bright lake; the wheelhouse's are dark)
+  const white = col(0xf2f2ee), offWhite = col(0xdfe2e0), glass = col(0x1f2f3a), pane = col(0x7f969b), red = col(0xb5332a), deck = col(0xc9cdcb);
   const c: [number, number] = [25.9, 116.3];
   const b = 153; // the bow lies to the south-east: to the left, seen from the tripod
   const rad = THREE.MathUtils.degToRad(b);
@@ -230,8 +231,8 @@ function ferry(s: Site) {
   const S0 = -7.4, S1 = 5.2, SW = 2.3;
   box((S0 + S1) / 2, 0, (S1 - S0) / 2, SW, 1.62, 3.5, white);
   const bays = 10, bay = (S1 - S0 - 0.5) / bays;
-  for (let i = 0; i < bays; i++) box(S0 + 0.25 + bay * (i + 0.5), 0, bay / 2 - 0.07, SW + 0.03, 2.12, 3.14, glass);
-  for (const off of [-1.15, 0, 1.15]) box(S1, off, 0.03, 0.5, 2.12, 3.14, glass);
+  for (let i = 0; i < bays; i++) box(S0 + 0.25 + bay * (i + 0.5), 0, bay / 2 - 0.06, SW + 0.03, 1.98, 3.24, pane);
+  for (const off of [-1.15, 0, 1.15]) box(S1, off, 0.03, 0.5, 1.98, 3.24, pane);
   // the upper deck: its floor stands out over the saloon; rails on thin stanchions down both sides and round the stern
   box(-1.75, 0, 7.6, 2.62, 3.5, 3.6, white, deck);
   const rail = (a0: number, a1: number, across: number) => {

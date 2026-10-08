@@ -14,7 +14,7 @@ import { createCanopy, createGround } from './ground';
 import { createHeroes } from './heroes';
 import { COVER_MIN, createEnv, SPAN_MIN, type Env } from './light';
 import { createMist, type Mist } from './mist';
-import { createNearField, inNearField } from './near-field';
+import { createNearField, inNearField, setNearFabric } from './near-field';
 import { createTown } from './town';
 import { createTrees, type Trees } from './trees';
 import { createLake, createWaterWall } from './water-standin';
@@ -99,10 +99,30 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
       if (q.get('forest') !== '0') {
         // the forest is the surveyed canopy, every crown in its shading; along the lakefront the near field draws
         // the trees themselves and the canopy is left open there
+        // (only in the town's own fabric, within about 20 m of a house or a street: a straight-sided hole in the
+        // forest behind the town showed from the orbit; there the near field's trees stand in the canopy)
+        const fabric = cut.cover.image.data as Uint8Array;
+        const built = (e: number, n: number) => {
+          const [x, z] = cut.fromMap(e, n);
+          const i = Math.round((x / cut.W + 0.5) * (cut.w - 1)), j = Math.round((z / cut.D + 0.5) * (cut.h - 1));
+          const r = Math.max(1, Math.round(10 / cut.doc.cell_m[0]));
+          for (const [di, dj] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [2 * r, 0], [-2 * r, 0], [0, 2 * r], [0, -2 * r]]) {
+            const a = Math.min(cut.w - 1, Math.max(0, i + di)), b = Math.min(cut.h - 1, Math.max(0, j + dj));
+            if (fabric[(b * cut.w + a) * 4 + 2] > 60) return true;
+          }
+          return false;
+        };
+        setNearFabric(nearOn ? built : null);
         group.add(createCanopy(cut, env, { skip: nearOn ? inNearField : undefined }).object);
         // and for a camera that looks along the slopes, the crowns stand up out of it (trees.ts)
         trees = name === 'lake' ? null : await createTrees(cut, env, { skipNear: nearOn });
-        if (trees) group.add(trees.object);
+        if (trees) {
+          // they are on a layer of their own that the lake's mirror does not draw: from where the mirror shows, the
+          // canopy under them gives the same picture, and they are most of the island's triangles
+          trees.object.traverse((o) => o.layers.set(1));
+          ctx.camera.layers.enable(1);
+          group.add(trees.object);
+        }
       }
       ctx.onDispose(() => { cut.cover.dispose(); cut.light.dispose(); cut.crown?.normal.dispose(); cut.crown?.kind.dispose(); });
       return group;
@@ -123,6 +143,7 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
       }
       // STAND-INS for the engine's water
       const lake = createLake(cut, env, ctx.world, q.get('mirror') !== '0');
+      (lake.userData as { mirrorCamera?: (c: THREE.Camera) => THREE.Camera }).mirrorCamera?.(ctx.camera).layers.disable(1);
       lake.renderOrder = ctx.order.water;
       const wall = createWaterWall(cut, env);
       wall.renderOrder = ctx.order.water + 1;

@@ -62,10 +62,12 @@ export function createLake(cut: Cut, env: Env, scene: THREE.Object3D, mirrorOn: 
   plain.colorNode = mix(body, env.uSky.mul(0.9), fres);
   plain.opacityNode = opacity;
   let mirrored: THREE.MeshBasicNodeMaterial | null = null;
+  let mirrorOf: ((c: THREE.Camera) => THREE.Camera) | null = null;
   if (mirrorOn) {
     const mirror = reflector({ resolutionScale: 0.6 });
     mirror.target.rotateX(-Math.PI / 2);
     scene.add(mirror.target);
+    mirrorOf = (c: THREE.Camera) => (mirror as unknown as { reflector: { getVirtualCamera(c: THREE.Camera): THREE.Camera } }).reflector.getVirtualCamera(c);
     mirrored = new THREE.MeshBasicNodeMaterial({ transparent: true });
     mirrored.colorNode = mix(body, mirror.rgb, fres);
     mirrored.opacityNode = opacity;
@@ -80,6 +82,8 @@ export function createLake(cut: Cut, env: Env, scene: THREE.Object3D, mirrorOn: 
     const want = low && mirrored ? mirrored : plain;
     if (mesh.material !== want) mesh.material = want;
   };
+  /** the camera the mirror is drawn with, for a given camera (to keep whole layers out of the reflection) */
+  if (mirrorOf) (mesh.userData as { mirrorCamera?: (c: THREE.Camera) => THREE.Camera }).mirrorCamera = mirrorOf;
   return mesh;
 }
 
