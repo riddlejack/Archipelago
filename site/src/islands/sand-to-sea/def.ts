@@ -1,7 +1,8 @@
 // Sand to sea: a composed slab, not a map. Dunes at one end, placed from the phone's GPS fix on the dune photographs
 // (30.24 N, 5.60 W, south-east of Zagora) and shaped by that afternoon's modelled wind; the foothills greening across
 // the middle; the last 830 m of Cap de Formentor, measured (IGN's 5 m model, OpenStreetMap), with the lighthouse, at
-// the sea end. By day: the sun of 3 April 2025, 16:00 GMT, at the dunes. The ground is this island's own
+// the sea end. By day: the sun of 3 April 2025, 16:43 GMT, at the dunes (the minute of his dune photograph, DSC_5106;
+// the wind is the record's for that minute, in the bake's meta.json). The ground is this island's own
 // (ground.ts: sand, stone, scrub laid by baked sheets); the engine hangs the skirts and the plinth from it.
 //
 // Two layouts for Jack to choose between (the same pieces): `a`, the arc left to right; `b`, the arc front to back.
@@ -24,8 +25,9 @@ import { LIGHTHOUSE, createLighthouse } from './lighthouse';
 import { type WormToy, createWormToy } from './worm';
 
 const ROOT = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/sand-to-sea`;
-/** The dunes hour: the afternoon of the dune photographs, on the room's wind record. */
-export const DUNES_UTC = '2025-04-03T16:00:00Z';
+/** The island's minute: his dune photograph's own (DSC_5106, 16:43 GMT; the sun stands 25 degrees up), the director's
+ * ruling of October 8. The wind is that minute's on the room's hourly record (the bake carries it between its hours). */
+export const DUNES_UTC = '2025-04-03T16:43:00Z';
 
 /** What the bake's meta.json holds that the island reads. */
 export interface SlabMeta {
@@ -110,7 +112,7 @@ export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParam
   const def: IslandDef = {
     id: 'sand-to-sea',
     heights: { bin: `${dir}/heights.bin`, meta: heights },
-    // (?utc= moves the sun, for looking: the dune photographs were taken at 16:43)
+    // (?utc= moves the sun, for looking)
     sun: { utc: q.get('utc') ?? DUNES_UTC, color: new THREE.Color().setRGB(1.0, 0.94, 0.84), intensity: Number(q.get('sun') ?? 2.7) },
     light: {
       exposure: Number(q.get('exp') ?? 0.85),

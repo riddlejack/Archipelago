@@ -76,7 +76,9 @@ LIGHTHOUSE_NODE = 274070169
 VIEWPOINT_NODE = 10278005332
 # Where Jack stood: the GPS in the EXIF of his tripod frame (IMG_1658), 6 April 2025.
 VANTAGE = {"lat": 39.9592222, "lon": 3.2093472, "source": "EXIF GPS of Jack's tripod frame IMG_1658, 6 April 2025"}
-DUNES = {"lat": 30.24, "lon": -5.60, "hour": "2025-04-03T16:00"}
+# `minute` is the dune photograph's own (DSC_5106, 16:43 GMT): the island's sun and wind are that minute's (the
+# director's ruling, October 8). `hour` is the record's hour before it, which the wind is read from and carried on.
+DUNES = {"lat": 30.24, "lon": -5.60, "hour": "2025-04-03T16:00", "minute": "2025-04-03T16:43"}
 FORMENTOR_FRAME_UTC = "2025-04-06T18:52"  # the lighthouse photograph
 
 X_BEARING = 45.0          # true bearing of +x; +z is 90 degrees anticlockwise of it (315)
@@ -274,11 +276,24 @@ def records():
         i = doc["hourly"]["time"].index(DUNES["hour"])
     except ValueError:
         raise IslandError(f"{ROOM / '_sand-wind.json'} has no hour {DUNES['hour']}") from None
-    frm = float(doc["hourly"]["wind_direction_10m"][i])
+    # The record is hourly: the frame's minute lies between two of its hours and takes its share of each (the
+    # direction the short way round).
+    hr = doc["hourly"]
+    k = (_utc(DUNES["minute"]) - _utc(DUNES["hour"])).total_seconds() / 3600.0
+    frm0, frm1 = float(hr["wind_direction_10m"][i]), float(hr["wind_direction_10m"][i + 1])
+    frm = round((frm0 + k * ((frm1 - frm0 + 180) % 360 - 180)) % 360, 1)
+
+    def between(key):
+        return round(float(hr[key][i]) * (1 - k) + float(hr[key][i + 1]) * k, 1)
+
     wind = {
-        "utc": DUNES["hour"] + "Z", "fromDeg": frm, "towardDeg": (frm + 180) % 360,
-        "mph": float(doc["hourly"]["wind_speed_10m"][i]), "gustMph": float(doc["hourly"]["wind_gusts_10m"][i]),
+        "utc": DUNES["minute"] + "Z", "fromDeg": frm, "towardDeg": (frm + 180) % 360,
+        "mph": between("wind_speed_10m"), "gustMph": between("wind_gusts_10m"),
         "toward": [round(v, 5) for v in slab_vector((frm + 180) % 360)],
+        "between": {"hours": [DUNES["hour"] + "Z", hr["time"][i + 1] + "Z"], "share": round(k, 3),
+                    "fromDeg": [frm0, frm1], "mph": [float(hr["wind_speed_10m"][i]), float(hr["wind_speed_10m"][i + 1])]},
+        # (the dunes were thrown along the hour's wind; the throw is kept, and turned to the minute's: dune_field)
+        "hourToward": [round(v, 5) for v in slab_vector((frm0 + 180) % 360)],
         "at": {"lat": DUNES["lat"], "lon": DUNES["lon"]}, "gridCell": doc.get("gridCell"),
         "modelled": True, "source": doc["source"], "url": doc["url"], "licence": doc["licence"], "fetched": doc["fetched"],
     }
@@ -301,9 +316,9 @@ def records():
         "temperatureF": n("temperatureF"), "humidity": n("humidity"),
         "modelled": True, "source": s("source"), "url": s("url"), "licence": s("licence"), "fetched": s("fetched"),
     }
-    when = _utc(DUNES["hour"])
+    when = _utc(DUNES["minute"])
     az, el = solar_position(when, DUNES["lat"], DUNES["lon"])
-    sun = {"utc": DUNES["hour"] + "Z", "lat": DUNES["lat"], "lon": DUNES["lon"], "azimuth": round(az, 2),
+    sun = {"utc": DUNES["minute"] + "Z", "lat": DUNES["lat"], "lon": DUNES["lon"], "azimuth": round(az, 2),
            "elevation": round(el, 2), "toSun": [round(v, 5) for v in slab_vector(az, el)],
            "method": "NOAA solar calculator (Meeus), with refraction"}
     fw = _utc(FORMENTOR_FRAME_UTC)
@@ -678,14 +693,38 @@ def _blur1(a, sigma):
     return cv2.GaussianBlur(a[None, :].astype(np.float32), (0, 0), sigmaX=sigma, sigmaY=0.01)[0]
 
 
-def dune_field(lay, xs, zs, din, wind, rng):
-    """A field of barchans and barchanoid ridges before any sand has slid.
+# The dunes' forms, after his photographs (DSC_5104, DSC_5106): low and rounded. A dune stands at about half the
+# height it was thrown with (a twentieth of its width, not a tenth), its lee is a soft shoulder that never reaches the
+# angle of repose, and neighbours run into one another without a crease.
+# A dune's height from the height it was thrown with, H: LOW[0] * H / (1 + H / LOW[1]). The small ones keep most of
+# theirs and the tallest lose most: thrown 6, 16, 30 and 50 m high they stand 4, 8, 11 and 14 m, which is the scale
+# of his frames (a far dune some 150 m across standing a few degrees over the hollow before it).
+LOW = (0.9, 22.0)
+BACK = 0.78               # its windward back's length as a share of the length it was thrown with
+BASE = 0.75               # the biggest dunes are the ground the others ride on: their share of the height under them
+BASE_LEE = 0.5            # and their lees are that much gentler than the others'
+LEE_DEG = (8.5, 14.0)     # the lee's mean slope, dune by dune; a cosine shoulder is steepest at pi / 2 times that (13 to 22
+                          # degrees): under the 25 degrees of his frame's sun, so a lee is dim and warm, and only its hollows are shaded
+JOIN_P = 4.0              # how softly neighbours join (a p-norm: the higher, the nearer a plain maximum)
+ROUND_M = 2.5             # the wind's last rounding of everything, metres (a Gaussian's sigma)
 
-    Each dune is its own crescent: a rounded windward back (the table above, steepest about 13 degrees along the wind) ending at
-    a brink that curves downwind into two arms, tallest at the middle and dying out at the arms' tips. Three
-    sizes are thrown (a few big, some middling, many small), the big ones only deep inside the field, with a
-    spacing rule loose enough that neighbours merge into wandering ridges. The slip faces are laid down
-    afterwards by repose_envelope. Returns (the sand's height over the dune base in metres, the dunes thrown)."""
+
+def dune_field(lay, xs, zs, din, wind, rng, thrown_wind=None):
+    """A field of low, rounded barchanoid dunes.
+
+    Where each dune stands is thrown as it was on night one (three sizes: a few big, some middling, many small, the
+    big ones only deep inside the field, with a spacing rule loose enough that neighbours merge into wandering
+    ridges), along `thrown_wind`, so the same draws are made and the slab downwind of the dunes is what it was. Its
+    form is then laid along `wind`: a crescent in plan, tallest at the middle and dying away at the arms; a hollow
+    toe, a straight back and a rounding crest to windward (the table above, steepest about seven degrees); a cosine
+    shoulder in the lee, steepest 13 to 22 degrees, so no face stands at repose and none is a plane. Neighbours are
+    joined softly; the few biggest are long low swells that the rest ride on (a compound field: relief at every
+    size, as a real erg has); and the whole is rounded once more. Returns (the sand's height over the dune base in metres, the
+    dunes thrown, with the heights they stand at)."""
+    turn = 0.0
+    if thrown_wind is not None:
+        turn = math.atan2(wind[1], wind[0]) - math.atan2(thrown_wind[1], thrown_wind[0])
+        wind = thrown_wind
     wx, wz = wind
     tt, ss, steep = windward_table()
     tan_max, tan_r = math.tan(math.radians(13.0)), math.tan(math.radians(REPOSE_DEG))
@@ -706,7 +745,7 @@ def dune_field(lay, xs, zs, din, wind, rng):
         i = int(np.clip(x / step, 0, len(xs) - 1))
         return float(din[j, i])
 
-    for count, wr, ratio, need, dr, link in classes:
+    for cls, (count, wr, ratio, need, dr, link) in enumerate(classes):
         placed, tries = 0, 0
         while placed < count and tries < 900:
             tries += 1
@@ -728,7 +767,7 @@ def dune_field(lay, xs, zs, din, wind, rng):
                 continue
             thrown.append({"x": x0, "z": z0, "a": a0, "b": b0, "w": w, "H": H, "len": length,
                            "depth": rng.uniform(*dr) * w, "skew": rng.uniform(-0.5, 0.5), "ang": ang0 + rng.uniform(-0.16, 0.16),
-                           "wob": rng.uniform(0, 6.28)})
+                           "wob": rng.uniform(0, 6.28), "cls": cls})
             placed += 1
             # now and then a neighbour joins it side on: two crescents sharing an arm make a wandering ridge
             side = 1 if rng.random() < 0.5 else -1
@@ -741,13 +780,20 @@ def dune_field(lay, xs, zs, din, wind, rng):
                     break
                 thrown.append({"x": x2, "z": z2, "a": a2, "b": b2, "w": w2, "H": H2, "len": H2 * steep / tan_max + H2 / tan_r,
                                "depth": rng.uniform(*dr) * w2, "skew": rng.uniform(-0.5, 0.5), "ang": ang0 + rng.uniform(-0.12, 0.12),
-                               "wob": rng.uniform(0, 6.28)})
+                               "wob": rng.uniform(0, 6.28), "cls": cls})
+    base = np.zeros_like(out)
     for d in thrown:
-        ca, sa = math.cos(d["ang"]), math.sin(d["ang"])
-        lw = d["H"] * steep / tan_max
-        r = max(lw + 10, d["depth"] * 1.6 + 10, d["w"] / 2 + 10)
+        big = d["cls"] == 0
+        # (which lee a dune has is read off a number it was thrown with: no new draw)
+        tan_lee = math.tan(math.radians(LEE_DEG[0] + (LEE_DEG[1] - LEE_DEG[0]) * ((d["wob"] * 7.13) % 1.0))) * (BASE_LEE if big else 1)
+        ca, sa = math.cos(d["ang"] + turn), math.sin(d["ang"] + turn)
+        H = LOW[0] * d["H"] / (1 + d["H"] / LOW[1])
+        lw = BACK * d["H"] * steep / tan_max
+        ll = H / tan_lee
+        r = max(lw + 10, d["depth"] * 1.6 + ll + 10, d["w"] / 2 + 10)
         i0, i1 = max(0, int((d["x"] - r) / step)), min(len(xs), int((d["x"] + r) / step) + 1)
         j0, j1 = max(0, int((d["z"] - r) / step)), min(len(zs), int((d["z"] + r) / step) + 1)
+        d["stands"] = H
         if i1 <= i0 or j1 <= j0:
             continue
         Xw, Zw = np.meshgrid(xs[i0:i1] - d["x"], zs[j0:j1] - d["z"])
@@ -755,12 +801,18 @@ def dune_field(lay, xs, zs, din, wind, rng):
         q = np.clip(b / (d["w"] / 2), -1, 1)
         aq = np.abs(q)
         crest = d["depth"] * (aq ** 1.6 + 0.3 * d["skew"] * q) + 0.035 * d["w"] * np.sin(4.4 * q + d["wob"])
-        hc = d["H"] * (1 - aq ** 2.2)                        # tallest at the middle, the arms thinning away
+        hc = H * (1 - aq ** 2.2) ** 1.3                      # tallest at the middle; the arms thin away to nothing, level
         length = np.maximum(lw * (1 - aq ** 2.6) ** 0.6, 4.0)  # a rounded nose upwind, not a point
         t = 1 + (a - crest) / length
         prof = np.interp(np.clip(t, 0, 1).ravel(), tt, ss).reshape(t.shape)
-        hgt = np.where((t <= 1) & (aq < 1), hc * prof, 0).astype(np.float32)
-        out[j0:j1, i0:i1] = np.maximum(out[j0:j1, i0:i1], hgt)
+        # the lee: a shoulder that leaves the crest level, is steepest half way down and comes to the floor level
+        u = np.clip((a - crest) / np.maximum(hc / tan_lee, 3.0), 0, 1)
+        prof = np.where(t <= 1, prof, 0.5 + 0.5 * np.cos(np.pi * u))
+        hgt = np.where(aq < 1, hc * prof, 0).astype(np.float32)
+        into = base if big else out
+        cur = into[j0:j1, i0:i1]
+        into[j0:j1, i0:i1] = (cur ** JOIN_P + hgt ** JOIN_P) ** (1 / JOIN_P)
+    out = cv2.GaussianBlur(out + BASE * base, (0, 0), ROUND_M / step)
     return out * smoothstep(0, 55, din), thrown
 
 
@@ -989,7 +1041,8 @@ def compose(lid, cape, osm, rec, bench=True, log=print):
     din_f, dout_f = up(d_in)[:, :n_d], up(d_out)[:, :n_d]
     Xd, Zd = xx_f[:, :n_d], zz_f[:, :n_d]
     ud, vd = Xd * wind[0] + Zd * wind[1], -Xd * wind[1] + Zd * wind[0]
-    dunes, thrown = dune_field(lay, xd, zf, din_f, wind, rng)
+    hour = rec["wind"]["dunes"].get("hourToward")
+    dunes, thrown = dune_field(lay, xd, zf, din_f, wind, rng, (hour[0], hour[2]) if hour else None)
     lumpy = value_noise(rng, Xd, Zd, 210, 210)
     floor = 0.25 + 3.2 * lumpy ** 2 + (value_noise(rng, ud, vd, 55, 150) - 0.5) * 1.2 * smoothstep(0.25, 0.6, lumpy)
     floor = np.clip(floor, 0, None) * smoothstep(0, 50, din_f - 80 * value_noise(rng, ud, vd, 150, 60))
@@ -1405,7 +1458,7 @@ def describe(c, rec, manifest, files, eng):
             "duneField": {"toX": round(c["field_edge"], 1), "baseY": list(PLATEAU), "reposeDeg": REPOSE_DEG,
                           "thickestSand": round(float(c["sand"].max()), 1),
                           "highestCrestY": round(float(h[sandy].max()), 1) if sandy.any() else None,
-                          "dunes": [{"x": round(d["x"], 1), "z": round(d["z"], 1), "width": round(d["w"], 1), "height": round(d["H"], 1)}
+                          "dunes": [{"x": round(d["x"], 1), "z": round(d["z"], 1), "width": round(d["w"], 1), "height": round(d.get("stands", d["H"]), 1)}
                                     for d in sorted(c["dunes"], key=lambda d: -d["H"])]},
             "wadi": {"bedWidthRange": [round(2 * float(wd["half"].min()), 1), round(2 * float(wd["half"].max()), 1)],
                      "braidAtZ": round(wd["braid_z"], 1),
@@ -1421,7 +1474,7 @@ def describe(c, rec, manifest, files, eng):
         "standIns": [
             f"Measured: the ground at x >= {xc:.0f} (IGN MDT05, 5 m, whole metres dequantised to within {manifest['dem'].get('dequantised_within_m', 0.5)} m, "
             "resampled by a cubic spline, rotated, no vertical exaggeration), and every road, path, wall, cliff line and building on it, from OpenStreetMap.",
-            "Drawn: everything at smaller x. The dunes (barchans and barchanoid ridges thrown across the modelled wind, slip faces at 33 degrees), "
+            "Drawn: everything at smaller x. The dunes (low rounded barchanoid ridges thrown across the modelled wind, their lees soft shoulders under the angle of repose), "
             "the wadi and its fan, the cove and its beach, the back bay, and the foothills: an apron from the wadi to the cape's shoulder, cut by a "
             "graded drainage with 36 degree ravine walls, crossed by three dipping rock ribs; the measured ground is faded in under them over the "
             "last 100 m or so before the cape.",

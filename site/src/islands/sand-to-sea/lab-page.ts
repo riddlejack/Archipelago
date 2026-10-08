@@ -54,16 +54,18 @@ async function start() {
     const drop = Math.tan((Number(q.get('pitch') ?? -2.6) * Math.PI) / 180) * dist;
     stand([v.x, v.y, v.z], [l.x, v.y + drop, l.z], 41.7);
   } else if (view === 'dunes') {
-    // a spot on the dunes in the slab's own metres, an eye 1.7 m up, looking `off` degrees left of the sun
-    const xs = Number(q.get('x') ?? 330), zs = Number(q.get('z') ?? 420);
+    // a spot on the dunes in the slab's own metres, an eye 1.7 m up, looking `off` degrees left of the sun.
+    // The defaults are the judging frame beside DSC_5106 (layout A): a low dune's top, looking up the wind as his
+    // frame does (the sun before the lens and to its right, the lees of the dunes ahead turned to the lens).
+    const xs = Number(q.get('x') ?? 468), zs = Number(q.get('z') ?? 778);
     const [wx, wz] = places.toWorld(xs, zs);
     const ctx = places.ctx!;
     const eye = ctx.heightAt(wx, wz) + Number(q.get('eye') ?? 1.7);
     const s = ctx.sunDirection;
     const sunAz = Math.atan2(s.x, -s.z); // clockwise from the far edge
-    const a = sunAz - (Number(q.get('off') ?? 62) * Math.PI) / 180;
+    const a = sunAz - (Number(q.get('off') ?? 42) * Math.PI) / 180;
     const dx = Math.sin(a), dz = -Math.cos(a);
-    const drop = Math.tan((Number(q.get('pitch') ?? -4) * Math.PI) / 180) * 200;
+    const drop = Math.tan((Number(q.get('pitch') ?? -1) * Math.PI) / 180) * 200;
     stand([wx, eye, wz], [wx + dx * 200, eye + drop, wz + dz * 200], 42.8);
   }
   // The seam (`?arrive=1` plays it once, 1.5 s after the island is up; `?arriveAt=0..1` holds it): the island's part
