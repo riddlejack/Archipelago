@@ -7,6 +7,7 @@ import { ROUTE, SLEEP, createRipples } from './ripples';
 import { GRAVITY, createSolver, type SwellComponent } from './solver';
 import { makeSurface } from './surface';
 import { mountWalls } from './walls';
+import { createWindSea, jonswap, seeded, spreadOf, type WindSea } from './windsea';
 
 /** The solver's fixed step: seconds of island time. One step a frame at 120 Hz, two at 60 Hz. */
 export const WATER_DT = 1 / 120;
@@ -24,7 +25,15 @@ const SPREAD: [number, number, number, number][] = [
   [0.12, 10.0 / 8.65, -7, 5.2],
 ];
 
-function swellOf(spec: WaterSpec, upBearing: number): SwellComponent[] {
+// ---- the swell's spectrum (round two, item 3): an irregular, directional sea at the open edge
+/** The spectrum's defaults: components, JONSWAP's peak enhancement (3.3 for swell), s in cos^2s(theta / 2) (20:
+ *  about 17 degrees either side), and the seed of its frequencies, directions and phases. */
+const SPECTRUM = { components: 32, gamma: 3.3, spread: 20, seed: 0x5e11 };
+/** No component comes in more than this far off straight in (degrees): the open edge takes the incoming
+ *  characteristic, which an oblique wave meets by the obliquity factor (solver.ts setSwell). */
+const SPECTRUM_OBLIQUE = 70;
+
+function swellOf(spec: WaterSpec, upBearing: number, plain = false): SwellComponent[] {
   const s = spec.swell;
   if (!s) return [];
   // The slab's -z faces `upBearing`; the swell travels toward `from + 180`. Degrees off -z, positive toward -x.
@@ -32,7 +41,66 @@ function swellOf(spec: WaterSpec, upBearing: number): SwellComponent[] {
   if (dir > 180) dir -= 360;
   if (dir <= -180) dir += 360;
   const m0 = (s.height / 4) * (s.height / 4);
-  return SPREAD.map(([share, ratio, off, phase]) => ({ amp: Math.sqrt(2 * m0 * share), period: s.period * ratio, dirDeg: dir + off, phase }));
+  if (plain || s.spectrum === false) return SPREAD.map(([share, ratio, off, phase]) => ({ amp: Math.sqrt(2 * m0 * share), period: s.period * ratio, dirDeg: dir + off, phase }));
+  // JONSWAP in frequency, cut into n bins of equal energy with a seeded frequency in each (by the energy, so no two
+  // components share a period and the sea never repeats inside a visit); directions drawn the same way from the
+  // cos^2s spread, in a seeded order; seeded phases. Every component holds m0 / n, so the energies sum to (Hs / 4)^2,
+  // and the groups come and go as they do in a real sea.
+  const o = { ...SPECTRUM, ...(typeof s.spectrum === 'object' ? s.spectrum : {}) };
+  const n = Math.max(1, Math.round(o.components));
+  const { rnd } = seeded(o.seed);
+  const wp = (2 * Math.PI) / s.period;
+  const quantiles = (f: (x: number) => number, x0: number, x1: number): ((u: number) => number) => {
+    const m = 4000;
+    const xs = new Float64Array(m + 1);
+    const cdf = new Float64Array(m + 1);
+    for (let k = 0; k <= m; k++) {
+      xs[k] = x0 + ((x1 - x0) * k) / m;
+      if (k > 0) cdf[k] = cdf[k - 1] + 0.5 * (f(xs[k - 1]) + f(xs[k])) * (xs[k] - xs[k - 1]);
+    }
+    return (u) => {
+      const want = u * cdf[m];
+      let k = 1;
+      while (k < m && cdf[k] < want) k++;
+      const t = (want - cdf[k - 1]) / Math.max(cdf[k] - cdf[k - 1], 1e-300);
+      return xs[k - 1] + t * (xs[k] - xs[k - 1]);
+    };
+  };
+  const omegaAt = quantiles((w) => jonswap(w, wp, 1, o.gamma), 0.6 * wp, 2.5 * wp);
+  const spread = spreadOf(o.spread);
+  const lim = (SPECTRUM_OBLIQUE * Math.PI) / 180;
+  const thetaAt = quantiles(spread, -lim, lim);
+  const order = Array.from({ length: n }, (_, k) => k);
+  for (let k = n - 1; k > 0; k--) {
+    const j = Math.floor(rnd() * (k + 1));
+    [order[k], order[j]] = [order[j], order[k]];
+  }
+  const amp = Math.sqrt((2 * m0) / n);
+  const out: SwellComponent[] = [];
+  for (let k = 0; k < n; k++) {
+    const w = omegaAt((k + rnd()) / n);
+    const theta = thetaAt((order[k] + rnd()) / n);
+    out.push({ amp, period: (2 * Math.PI) / w, dirDeg: dir + (theta * 180) / Math.PI, phase: 2 * Math.PI * rnd() });
+  }
+  return out;
+}
+
+/** The breaking gate (reference.ts THE GATE): the def's `breaking`, or the lab's ?breaking=e0,e1. */
+function gateOf(spec: WaterSpec, query: URLSearchParams): [number, number] {
+  const lab = query.get('breaking')?.split(',').map(Number);
+  if (lab && lab.length === 2 && lab.every(Number.isFinite) && lab[1] > lab[0]) return [lab[0], lab[1]];
+  return spec.breaking ?? [0.25, 0.45];
+}
+
+/** The wind sea's wind: `water.wind`, else the look's (whose fetch is open sea where the sea has an open edge and
+ *  the slab's longer side on closed water), or the lab's ?wind=speed,from. Null with ?windsea=off. */
+function windOf(spec: WaterSpec, query: URLSearchParams, slab: { width: number; depth: number }): { speed: number; from: number; fetch: number } | null {
+  if (query.get('windsea') === 'off') return null;
+  const lab = query.get('wind')?.split(',').map(Number);
+  const w = lab && lab.length >= 2 && lab.every(Number.isFinite) ? { speed: lab[0], from: lab[1] } : (spec.wind ?? spec.look?.wind ?? { speed: 3, from: 0 });
+  const open = spec.open !== null && spec.swell !== undefined;
+  const fetch = (w as { fetch?: number }).fetch ?? (open ? 100000 : Math.max(slab.width, slab.depth));
+  return { speed: w.speed, from: w.from, fetch };
 }
 
 export interface StillResult {
@@ -156,6 +224,24 @@ export interface WaterChecks {
   rippleDecay: (x?: number, z?: number, at?: number[]) => Promise<RippleDecayResult | null>;
   /** The ripple layer's h along the row of cells through z, from x0 to x1, millimetres (null without one). */
   rippleRow: (z: number, x0: number, x1: number) => Promise<number[] | null>;
+  /** The swell the open edge is given (what the solver's velocity pass sums there, in doubles), over `seconds` from
+   *  the start, every 0.25 s at every fourth wet column: its components, the significant height measured (4 x the
+   *  standard deviation), the highest crest over it, and how many times a minute a crest somewhere on the edge
+   *  stands over 0.9 Hs (a wave about 1.8 Hs high; counted once in any 2 s). Null with no swell. */
+  edgeSea: (seconds?: number) => EdgeSea | null;
+  /** The wind sea as built (null without one): its tiles, each tile's shortest wave and slope variance, the
+   *  variance left to roughness, its significant height and peak wavelength, passes a full update takes. */
+  windsea: () => { tiles: number[]; shortest: number[]; mss: number[]; residual: number; hs: number; peak: number; passes: number; live: number } | null;
+}
+export interface EdgeSea {
+  components: number;
+  hs: number;
+  maxCrest: number;
+  /** maxCrest / hs */
+  ratio: number;
+  bigPerMinute: number;
+  /** the same over 0.75 Hs (a wave about 1.5 Hs high) */
+  over75PerMinute: number;
 }
 
 export interface Water {
@@ -183,6 +269,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   }
   const upBearing = ctx.def.heights?.meta.up_bearing_deg ?? ctx.def.extent?.upBearingDeg ?? 0;
   const edge = spec.open === null ? 'wall' : 'open';
+  const swellComponents = swellOf(spec, upBearing, ctx.query.get('spectrum') === 'off');
   const solver = createSolver(ctx.renderer, ctx.backend, {
     nx,
     ny,
@@ -191,19 +278,36 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     level: spec.level,
     dt: WATER_DT,
     seaEdge: edge,
-    swell: swellOf(spec, upBearing),
+    swell: swellComponents,
     forcing: spec.forcing ?? true,
+    gate: gateOf(spec, ctx.query),
   });
   // the ripple layer (ripples.ts): on unless the def says false or the address ?ripples=off
   const rippleSpec = spec.ripples === false ? null : typeof spec.ripples === 'object' ? spec.ripples : {};
   const ripples = rippleSpec && ctx.query.get('ripples') !== 'off' ? createRipples(ctx.renderer, ctx.backend, { nx, ny, dx, bed, level: spec.level, damping: rippleSpec.damping, scale: ctx.query.get('ripcell') === 'fine' ? 1 : undefined }) : null;
   solver.setRoute(ripples ? ROUTE : null);
-  const foam = createFoam(ctx.renderer, ctx.backend, solver, spec.look, ripples);
+  // ---- the wind sea (windsea.ts): on wherever the island has wind (its own, or the look's), off with ?windsea=off
+  const wind = windOf(spec, ctx.query, ctx.slab);
+  let windsea: WindSea | null = null;
+  if (wind) {
+    const toward = ((wind.from + 180 - upBearing) * Math.PI) / 180;
+    // (x, z) of the heading is (sin, -cos) of the bearing off the slab's up: as an angle from +x toward +z
+    const heading = Math.atan2(-Math.cos(toward), Math.sin(toward));
+    const rms = spec.look?.ripple?.slope;
+    const size = Number(ctx.query.get('wsn')) || 256;
+    windsea = createWindSea(ctx.renderer, solver, width, depth, { speed: wind.speed, heading, fetch: wind.fetch, mss: rms !== undefined ? rms * rms : 0.003 + 0.00512 * wind.speed, gate: solver.gate, size });
+    windsea.white.value = solver.forcing ? 1 : 0;
+    if (ctx.governor.tier !== 0) windsea.setTier(ctx.governor.tier);
+  }
+  const ws = windsea;
+  const stopWind = ws ? ctx.onFrame(() => ws.update(solver.time)) : () => {};
+  const stopWindTier = ws ? ctx.governor.onChange((tier) => ws.setTier(tier)) : () => {};
+  const foam = createFoam(ctx.renderer, ctx.backend, solver, spec.look, ripples, windsea);
   // ?foam=off: the field is never stepped and its sheet is not drawn (for measuring what the foam costs)
   const foaming = ctx.query.get('foam') !== 'off';
-  const surface = makeSurface(ctx, solver, foam, foaming, ripples);
+  const surface = makeSurface(ctx, solver, foam, foaming, ripples, windsea);
   ctx.world.add(surface.mesh);
-  mountWalls(ctx, solver, spec, ripples);
+  mountWalls(ctx, solver, spec, ripples, windsea);
 
   let acc = 0;
   let busy = false;
@@ -223,6 +327,8 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     }
     // the ripples keep the solver's clock (and write what is drawn once a frame, after whatever the hand put in)
     ripples?.advance(n * WATER_DT);
+    // whitecaps only while the sea is forced (a still sea makes no foam)
+    if (windsea) windsea.white.value = solver.forcing ? 1 : 0;
   };
 
   // ---- the pointer on the water (the manual, WATER). Nothing at a still tier (which reduced motion holds).
@@ -401,6 +507,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     if (busy) throw new Error('water: a check is already running');
     busy = true;
     const forcing = solver.forcing;
+    if (windsea) windsea.white.value = 0;
     try {
       return await fn();
     } finally {
@@ -732,6 +839,62 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         };
       });
     },
+    edgeSea: (seconds = 300) => {
+      const comps = swellComponents;
+      if (!comps.length) return null;
+      // as solver.ts setSwell, with the ramp done
+      let sum = 0;
+      let wet = 0;
+      const lvl = Math.fround(spec.level);
+      for (let i = 0; i < nx; i++) {
+        const d = lvl - bed[(ny - 1) * nx + i];
+        if (d > 0) {
+          sum += d;
+          wet++;
+        }
+      }
+      const c = Math.sqrt(GRAVITY * (wet ? sum / wet : 1));
+      const cols: number[] = [];
+      for (let i = 0; i < nx; i += 4) if (lvl - bed[(ny - 1) * nx + i] > 0) cols.push((i + 0.5) * dx - width / 2);
+      const parts = comps.map((w) => {
+        const omega = (2 * Math.PI) / w.period;
+        const d = (w.dirDeg * Math.PI) / 180;
+        return { a: 0.5 * (1 + Math.cos(d)) * w.amp, kx: (-omega / c) * Math.sin(d), omega, phase: w.phase };
+      });
+      let s1 = 0;
+      let s2 = 0;
+      let count = 0;
+      let top = -Infinity;
+      const tops: number[] = [];
+      for (let t = 0; t <= seconds; t += 0.25) {
+        let most = -Infinity;
+        for (const x of cols) {
+          let z = 0;
+          for (const p of parts) z += p.a * Math.cos(p.kx * x + p.phase - p.omega * t);
+          s1 += z;
+          s2 += z * z;
+          count++;
+          if (z > most) most = z;
+        }
+        tops.push(most);
+        if (most > top) top = most;
+      }
+      const mean = s1 / count;
+      const hs = 4 * Math.sqrt(Math.max(0, s2 / count - mean * mean));
+      const perMinute = (over: number): number => {
+        let n = 0;
+        let last = -Infinity;
+        tops.forEach((m, k) => {
+          if (m > over * hs && k * 0.25 - last >= 2) {
+            n++;
+            last = k * 0.25;
+          }
+        });
+        return (n * 60) / seconds;
+      };
+      return { components: comps.length, hs, maxCrest: top, ratio: top / hs, bigPerMinute: perMinute(0.9), over75PerMinute: perMinute(0.75) };
+    },
+    windsea: () => (windsea ? { tiles: windsea.tiles, shortest: windsea.shortest, mss: windsea.mss, residual: windsea.residual, hs: windsea.hs, peak: windsea.peak, passes: windsea.passes, live: windsea.live } : null),
     run: async (seconds) => {
       if (busy) throw new Error('water: a check is running');
       busy = true;
@@ -782,6 +945,9 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       foam.dispose();
       ripples?.dispose();
       surface.dispose();
+      stopWind();
+      stopWindTier();
+      windsea?.dispose();
     },
   };
 }

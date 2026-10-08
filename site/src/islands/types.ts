@@ -539,7 +539,11 @@ export interface WaterSpec {
   grid?: [number, number];
   /** The swell of the island's record: significant height in metres, period in seconds, and the compass
    *  bearing it comes from. Left out: a still sea. */
-  swell?: { height: number; period: number; from: number };
+  swell?: { height: number; period: number; from: number; spectrum?: false | WaterSwellSpectrum };
+  /** The breaking gate (water/reference.ts THE GATE): a face's wave starts to break where its envelope stands e0
+   *  of the still depth over the tide level and is all bore by e1. Default [0.25, 0.45]. The lab's
+   *  ?breaking=e0,e1 overrides it. */
+  breaking?: [number, number];
   /** The edge that is open sea, or null for a closed tank. Only the near edge is built. Default '+z'. */
   open?: '+z' | null;
   /** Whether the swell is on from the first frame. Default true. */
@@ -564,6 +568,19 @@ export interface WaterSpec {
   domain?: [number, number, number, number];
   /** ROUND TWO (accepted): the domain's open edges (default: `open`). */
   openEdges?: ('+x' | '-x' | '+z' | '-z')[];
+}
+
+/** The swell at the open edge as a spectrum (the default; `spectrum: false` keeps round one's five fixed components):
+ *  JONSWAP in frequency round the record's period, a cos^2s spread round its bearing (no component more than 70
+ *  degrees off straight in), equal energies summing to (Hs / 4)^2, seeded phases (every visit the same sea). */
+export interface WaterSwellSpectrum {
+  /** Default 32 (each a cosine on the edge's cells only). */
+  components?: number;
+  /** JONSWAP's peak enhancement. Default 3.3. */
+  gamma?: number;
+  /** s in cos^2s(theta / 2). Default 20 (about 17 degrees either side). */
+  spread?: number;
+  seed?: number;
 }
 
 /** The sea's two answers to the pointer. Lengths in metres; the defaults are for a slab `W` metres wide. */
