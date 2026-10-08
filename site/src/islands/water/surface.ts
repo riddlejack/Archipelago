@@ -91,6 +91,7 @@ import {
   mod,
   normalize,
   positionLocal,
+  positionView,
   positionWorld,
   pow,
   reflect,
@@ -130,6 +131,9 @@ const MESH_STRIDE = 2;
 const FOAM_FADE: [number, number] = [0.002, 0.012];
 /** Foam on sand the water has just left is drawn this far over the sand, metres; ground that stands more than
  *  the second over the lowest bed beside it is a wall and carries none. */
+/** The least of the foam field the foam's draw shows: under it a pixel has no white water, and a triangle whose
+ *  every pixel is under it is not drawn at all (the foam's vertex stage, below). */
+const FOAM_SEEN = 0.012;
 const FILM_LIFT = 0.06;
 const FILM_WALL = 0.6;
 const FILM_REACH = 3;
@@ -568,7 +572,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const kept = (tile: number): TslNode => F(1).sub(smoothstep(1, 3.2, log2(max(foot.mul(LACE / tile), 1e-6))));
       /** v over t, the cut as wide as `a` either side. */
       const over = (v: TslNode, t: TslNode, a: TslNode): TslNode => smoothstep(t.sub(a), t.add(a), v);
-      If(field.x.mul(cover).greaterThan(0.012), () => {
+      If(field.x.mul(cover).greaterThan(FOAM_SEEN), () => {
         // ---- the axis the foam is drawn out along: the way its water has come (the offset; an axis has no
         // sign, so it is summed at twice its angle, and water going out and back keeps one axis), or the
         // swell's heading where the water has hardly moved. The noise is read in two of DRAW_BINS fixed frames,
@@ -792,6 +796,34 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     };
 
     if (part === 'foam') {
+      // Most of the sea has no foam, and a triangle of it still cost the draw its pixels (the heights and the
+      // field read, the shadow, the blend; under 4x MSAA once for each triangle touching a pixel): 1.7 ms of
+      // the default view's frame, about a fifth of it for a few bands of surf. So the foam's sheet is drawn
+      // only where there is foam: a vertex with none in reach is put beyond the far plane, on its own line of
+      // sight (clip z alone; w, and so every varying, is as it was). A triangle of three such vertices is
+      // clipped whole. One with one or two keeps its place on the screen and runs back behind the bed; it had
+      // nothing to draw anyway, because reach is every cell a pixel of a triangle at this vertex can read:
+      // `stride` cells to the next vertex and one more for the read between four cell centres.
+      const reach = stride + 1;
+      const beyond = (ctx.renderer as unknown as { reversedDepthBuffer?: boolean }).reversedDepthBuffer ? -1 : 2;
+      material.vertexNode = Fn(() => {
+        const k: TslNode = int(vertexIndex).toVar();
+        const jm: TslNode = k.div(int(mx)).toVar();
+        const im: TslNode = k.sub(jm.mul(int(mx)));
+        const i: TslNode = im.mul(int(stride)).clamp(int(0), int(nx - 1)).toVar();
+        const j: TslNode = jm.mul(int(stride)).clamp(int(0), int(ny - 1)).toVar();
+        const most: TslNode = F(0).toVar();
+        for (let dj = -reach; dj <= reach; dj++) {
+          for (let di = -reach; di <= reach; di++) {
+            most.assign(max(most, foam.T.load(ivec2(i.add(int(di)).clamp(int(0), int(nx - 1)), j.add(int(dj)).clamp(int(0), int(ny - 1)))).x));
+          }
+        }
+        const clip: TslNode = cameraProjectionMatrix.mul(positionView).toVar();
+        If(most.lessThanEqual(FOAM_SEEN), () => {
+          clip.z.assign(clip.w.abs().mul(beyond));
+        });
+        return clip;
+      })();
       const white: TslNode = lace().toVar();
       material.opacityNode = white.x;
       // lit as a matt white thing lying on the swell: the sun (and its shadow) and the sky, times its own lumps
