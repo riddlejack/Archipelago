@@ -345,6 +345,7 @@
 //   a full update of three tiles 0.45 ms (0.40 at ?wsn=128). ?windsea=off gives the old ripple texture; ?wind=12,199
 //   any wind in the lab; ?wsn=128 smaller tiles. window.__island.water.windsea() reads it, windseaCost() times it,
 //   edgeSea() measures the swell the edge is given, surf(x0, x1) the foam's cover out from the waterline.
+//   ?manning=n (lab) sets the bed's friction (default 0.025), for weighing what damps the swell over a shelf.
 //   ?walls=off (the sea without its cut walls), ?walls=bands (the bands option on any sea, for the check: 0.8 m
 //   of ice over dark water under a flat top), ?mesh=full (the layered ground's mesh with two triangles at every
 //   sample, for measuring against the one it draws: longer steps over flat ground, slab.ts, groundIndex).

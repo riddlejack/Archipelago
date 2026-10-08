@@ -288,6 +288,8 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     swell: swellComponents,
     forcing: spec.forcing ?? true,
     gate: gateOf(spec, ctx.query),
+    // (lab only: ?manning=n, the bed's friction, for weighing what damps the swell over a long shelf)
+    manning: Number(ctx.query.get('manning')) || undefined,
   });
   // the ripple layer (ripples.ts): on unless the def says false or the address ?ripples=off
   const rippleSpec = spec.ripples === false ? null : typeof spec.ripples === 'object' ? spec.ripples : {};
