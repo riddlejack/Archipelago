@@ -3,8 +3,9 @@
 //
 // The vantage, solved from the four stacks in the cover against VCDEM 2021 to 8 px RMS (pipeline/australia_vantage/
 // solve.json): GDA94 -38.664013, 143.104053, about 12 m back from the brink; the eye 49.87 m AHD, 1.45 m above the
-// survey's clifftop; the optical axis on bearing 292.85 at pitch -6.47; the pinhole equivalent of his lens at the
-// frame's centre, 29.3 degrees vertically; roll 0 (the solve's 1.23 is mostly Lightroom's crop rotation and its sign
+// survey's clifftop; the optical axis on bearing 292.85 at pitch -6.47, but his frame is a crop whose centre looks
+// along 295.71 at -6.71, and the camera looks there so the arrival is framed as his photograph is; the pinhole
+// equivalent of his lens at the frame's centre, 29.3 degrees vertically; roll 0 (the solve's 1.23 is mostly Lightroom's crop rotation and its sign
 // is unconfirmed). In a slab of bearing 40 a bearing B points along (sin(B - 40), -cos(B - 40)).
 //   ?cut=lookout  the vantage itself: x 399.05, z -161.76 (the bake's own lat/lon mapping), y 49.87.
 //   ?cut=near     the slab ends 323 m short of the vantage, so the camera stands on his line of sight where it
@@ -242,8 +243,8 @@ export function descent(cut: 'lookout' | 'near'): IslandDescent {
   let made: { ctx: IslandContext; update: (p: number) => void } | null = null;
   const spec: IslandDescent = {
     ...(cut === 'near'
-      ? { position: [253.65, 12.45, -74.52] as [number, number, number], target: [-31.19, -21.35, 13.38] as [number, number, number] }
-      : { position: [399.05, 49.87, -161.76] as [number, number, number], target: [114.21, 16.07, -73.86] as [number, number, number] }),
+      ? { position: [253.65, 12.45, -74.52] as [number, number, number], target: [-35.08, -22.6, -0.98] as [number, number, number] }
+      : { position: [399.05, 49.87, -161.76] as [number, number, number], target: [110.32, 14.82, -88.22] as [number, number, number] }),
     fov: 29.3,
     roll: 0,
     seconds: 3.5,
