@@ -193,3 +193,178 @@ export function clearTheWords(handle: IslandHandle, boxes: Box[] = textBoxes()):
   handle.setView({ az: view.az, dist: view.dist * share });
   return share;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The words on a coloured sky (an island with a sky dome; the void's islands keep the page's own inks).
+//
+// `ink` (the default): one pair of inks per island, chosen from the sky behind the words: dark where the sky is
+// light. `veil` (?text=veil): the page's light inks, and the sky darkened softly toward the window's top edge by
+// the engine (ctx.frame.veil, a full-width gradient in the dome itself: the island is not darkened, and there is
+// no box behind any title). Either way every word is measured against the sky behind it as the screen shows it
+// (ctx.sky.shown), at a grid of points over its box, through a whole turn of the orbit at its opening elevation,
+// and the choice is the one whose worst ratio is highest, at least 4.5:1 where it can be had.
+
+/** The page's inks (islands.astro :root), and the dark pair for a light sky. */
+const LIGHT = { ink: '#ebe7e0', muted: '#a8a39a' };
+const DARK = { ink: '#15181c', muted: '#3a3e44' };
+/** What each piece of writing is drawn in: the full ink or the muted one. */
+const WORDS: [string, 'ink' | 'muted'][] = [
+  ['.owner', 'muted'],
+  ['.room:not([hidden]) .room__name', 'ink'],
+  ['.room:not([hidden]) .room__enter', 'ink'],
+  ['.room:not([hidden]) .room__dates', 'muted'],
+  ['.room:not([hidden]) .room__glance', 'ink'],
+  ['.rooms a[aria-current]', 'ink'],
+  ['.rooms a:not([aria-current])', 'muted'],
+  ['.foot__standing', 'ink'],
+  ['.foot__credit', 'muted'],
+];
+
+export interface TextChoice {
+  mode: 'ink' | 'veil' | 'none';
+  ink: string;
+  muted: string;
+  veil: number;
+  /** The lowest contrast ratio of any word against the sky behind it, through the turn. */
+  worst: number;
+  /** Which word that was. */
+  at: string;
+}
+
+const hexRgb = (h: string): number[] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const relLum = (c: readonly number[]): number => {
+  const l = c.map((v) => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2];
+};
+const ratio = (a: number, b: number): number => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+const mixHex = (a: string, b: string, t: number): string => {
+  const x = hexRgb(a);
+  const y = hexRgb(b);
+  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
+};
+
+/** The bottom of the band the words take along the top (CSS px): every piece of writing in the window's upper half. */
+export function wordsBand(): number {
+  let bottom = 0;
+  for (const el of document.querySelectorAll<HTMLElement>('[data-clear]')) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0 && r.top < window.innerHeight * 0.35) bottom = Math.max(bottom, r.bottom);
+  }
+  return Math.round(bottom);
+}
+
+/** The sky's luminance behind each word, as the screen shows it, through a whole turn: one list per word. */
+function skyBehind(handle: IslandHandle, veilAt: (y: number) => number): { name: string; role: 'ink' | 'muted'; lum: (veil: number) => number[] }[] {
+  const shown = handle.ctx.sky.shown!;
+  const cam = handle.ctx.camera;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const words: { name: string; role: 'ink' | 'muted'; pts: [number, number][] }[] = [];
+  for (const [sel, role] of WORDS) {
+    for (const el of document.querySelectorAll<HTMLElement>(sel)) {
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      const pts: [number, number][] = [];
+      for (let i = 0; i <= 6; i++) for (let j = 0; j <= 2; j++) pts.push([r.left + (r.width * i) / 6, r.top + (r.height * j) / 2]);
+      words.push({ name: sel, role, pts });
+    }
+  }
+  const view = handle.info().view;
+  // per word, per point and azimuth: the direction behind it
+  const dirs: number[][][] = words.map(() => []);
+  for (let az = 0; az < 360; az += 15) {
+    if (!view.free) handle.setView({ az });
+    cam.updateMatrixWorld();
+    const Pi = cam.projectionMatrixInverse.elements;
+    const M = cam.matrixWorld.elements;
+    words.forEach((wd, k) => {
+      for (const [x, y] of wd.pts) {
+        const nx = (x / w) * 2 - 1;
+        const ny = 1 - (y / h) * 2;
+        // a point on the far side of the near plane, in view space, then its direction in the world
+        const v = apply(Pi, 0, nx, ny, 0.5);
+        const cw = Pi[3] * nx + Pi[7] * ny + Pi[11] * 0.5 + Pi[15];
+        const vx = v[0] / cw;
+        const vy = v[1] / cw;
+        const vz = v[2] / cw;
+        dirs[k].push([M[0] * vx + M[4] * vy + M[8] * vz, M[1] * vx + M[5] * vy + M[9] * vz, M[2] * vx + M[6] * vy + M[10] * vz, y]);
+      }
+    });
+  }
+  if (!view.free) handle.setView({ az: view.az });
+  return words.map((wd, k) => ({
+    name: wd.name,
+    role: wd.role,
+    lum: (veil: number) => dirs[k].map((d) => relLum(shown(d, veil > 0 ? veilAt(d[3]) : 1))),
+  }));
+}
+
+/** Choose the inks (or the veil) for the island now mounted, and set them. */
+export function inkTheWords(handle: IslandHandle, mode: 'ink' | 'veil'): TextChoice {
+  const root = document.documentElement;
+  const plain = (): TextChoice => {
+    root.style.removeProperty('--ink');
+    root.style.removeProperty('--ink-muted');
+    handle.ctx.frame.veil = 0;
+    return { mode: 'none', ink: LIGHT.ink, muted: LIGHT.muted, veil: 0, worst: NaN, at: '' };
+  };
+  if (!handle.ctx.sky.shown) return plain();
+  const top = handle.ctx.frame.top;
+  // the engine's veil (sky.ts): full over the band, easing to none by 1.6 times its depth
+  let amount = 0;
+  const veilAt = (y: number): number => {
+    const B = Math.max(1, top * 1.6);
+    const t = Math.min(1, Math.max(0, (y - 0.55 * B) / (0.45 * B)));
+    return 1 - amount * (1 - t * t * (3 - 2 * t));
+  };
+  const behind = skyBehind(handle, veilAt);
+  const worstFor = (inks: { ink: string; muted: string }, veil: number): { worst: number; at: string } => {
+    let worst = Infinity;
+    let at = '';
+    for (const b of behind) {
+      const L = relLum(hexRgb(inks[b.role]));
+      for (const s of b.lum(veil)) {
+        const r = ratio(L, s);
+        if (r < worst) {
+          worst = r;
+          at = b.name;
+        }
+      }
+    }
+    return { worst, at };
+  };
+  let inks = LIGHT;
+  let veil = 0;
+  if (mode === 'ink') {
+    const dark = worstFor(DARK, 0);
+    const light = worstFor(LIGHT, 0);
+    const scheme = dark.worst > light.worst ? DARK : LIGHT;
+    inks = { ...scheme };
+    // the muted ink a little nearer the full one until it holds 4.5:1 too
+    for (let t = 0.1; t <= 1.0001 && worstFor(inks, 0).worst < 4.5; t += 0.1) inks = { ink: scheme.ink, muted: mixHex(scheme.muted, scheme.ink, t) };
+  } else {
+    // the muted words a step nearer the full ink (a veil dark enough for the page's muted grey would be a band),
+    // then the least veil at which every light word holds 4.5:1
+    inks = { ink: LIGHT.ink, muted: mixHex(LIGHT.muted, LIGHT.ink, 0.5) };
+    let lo = 0;
+    let hi = 0.95;
+    amount = hi;
+    if (worstFor(inks, 1).worst >= 4.5) {
+      for (let i = 0; i < 12; i++) {
+        amount = (lo + hi) / 2;
+        if (worstFor(inks, 1).worst >= 4.5) hi = amount;
+        else lo = amount;
+      }
+      amount = hi;
+    }
+    veil = amount;
+  }
+  root.style.setProperty('--ink', inks.ink);
+  root.style.setProperty('--ink-muted', inks.muted);
+  handle.ctx.frame.veil = veil;
+  const w = worstFor(inks, veil);
+  return { mode, ink: inks.ink, muted: inks.muted, veil, worst: Math.round(w.worst * 100) / 100, at: w.at };
+}

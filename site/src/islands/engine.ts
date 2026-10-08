@@ -8,9 +8,10 @@ import { makeLight } from './light';
 import { VOID_CENTRE, VOID_CORNER, acquireRenderer, beforeToneMapping, contextsMade, makeFrame, setTone, type Antialias } from './renderer';
 import { ORDER, PLINTH_FLOOR_SRGB, buildSlab, clayMaterial, groundGeometry } from './slab';
 import { bearingToWorld, sunPosition } from './sun';
-import type { BenchResult, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandView, MountOptions, PickEvent } from './types';
+import type { BenchResult, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandSky, IslandView, MountOptions, PickEvent } from './types';
 import { float, uniform, vec4 } from 'three/tsl';
 import { mountWater, type Water, type WaterChecks } from './water';
+import { makeSky, type Horizon, type SkyMapMeta, type WorldSky } from './sky';
 
 interface IslandWindow {
   ready: Promise<void>;
@@ -210,7 +211,8 @@ async function build(
     def.heights ? loadHeightfield(def.heights.bin, def.heights.meta, datum) : Promise.resolve<Heightfield | null>(null),
   ]);
   const { renderer, canvas, backend } = shared;
-  const exposure = def.light?.exposure ?? 1;
+  // ?exposure=<e>: the lab's override (the exposure check prints the one that matches his photograph)
+  const exposure = Number(q.get('exposure')) || (def.light?.exposure ?? 1);
   renderer.toneMappingExposure = exposure;
   setTone(renderer, def.light?.tone ?? 'aces');
 
@@ -236,6 +238,62 @@ async function build(
     light.direction.fromArray(bearingToWorld(s.azimuth, s.altitude, meta?.up_bearing_deg ?? def.extent?.upBearingDeg ?? 0));
   } else {
     light.direction.set(-0.35, 0.8, 0.45).normalize();
+  }
+
+  // ---- the sky dome and the air (sky.ts): the island's `sky`, or the lab's ?sky=<name> on an island without one
+  // (its map from /_islands/_sky/<name>.png, the air its JSON suggests); ?horizon=true|lowered either way
+  const labSky = !def.sky && /^[a-z-]+$/.test(q.get('sky') ?? '') ? (q.get('sky') as string) : null;
+  const night = def.sky === 'night';
+  let skySpec: IslandSky | null = null;
+  let mapUrl: string | null = null;
+  if (def.sky === 'night') {
+    const z = new Color(def.night?.zenith ?? 0x05070a);
+    const h = new Color(def.night?.horizon ?? 0x0c1016);
+    skySpec = { stops: [{ bearing: 0, zenith: z, horizon: h, below: h, nadir: h.clone().multiplyScalar(0.6) }], sunGlow: 0 };
+  } else if (def.sky) {
+    skySpec = def.sky;
+    mapUrl = def.sky.map ?? null;
+  } else if (labSky) {
+    skySpec = {};
+    mapUrl = `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/_sky/${labSky}.png`;
+  }
+  let sky: WorldSky | null = null;
+  if (skySpec) {
+    const meta: SkyMapMeta = mapUrl
+      ? await fetch(mapUrl.replace(/\.png$/, '.json'))
+          .then((r) => (r.ok ? r.json() : {}))
+          .catch(() => ({}))
+      : {};
+    const asked = q.get('horizon');
+    const horizon: Horizon = asked === 'true' || asked === 'lowered' ? asked : (skySpec.horizon ?? 'true');
+    try {
+      sky = await makeSky(
+        {
+          sky: skySpec,
+          air: def.air ?? { visibility: (labSky && meta.visibility_m) || 30000 },
+          meta,
+          horizon,
+          upBearing: def.heights?.meta?.up_bearing_deg ?? def.extent?.upBearingDeg ?? 0,
+          exposure,
+          night,
+        },
+        mapUrl,
+        light.direction,
+      );
+    } catch (e) {
+      if (!labSky) throw e;
+      console.warn(`island ${def.id}: ?sky=${labSky}: ${(e as Error).message}; the void stays`);
+    }
+  }
+  /** The sun's colour and strength from the air, when the island gives neither and its sun is the record's. */
+  const physicalSun = !!sky && !night && def.sun?.color === undefined && def.sun?.intensity === undefined;
+  if (sky && !night) {
+    if (physicalSun) {
+      const s = sky.sunLight((Math.asin(Math.min(1, light.direction.y)) * 180) / Math.PI);
+      light.sun.color.setRGB(s.colour[0], s.colour[1], s.colour[2]);
+      light.sun.intensity = s.intensity;
+    }
+    if (def.light?.fill?.intensity === undefined) light.fill.intensity = 0;
   }
 
   const frameHooks = new Set<(dt: number, t: number) => void>();
@@ -317,15 +375,19 @@ async function build(
       fn(view);
       return () => viewHooks.delete(fn);
     },
-    sky: { at: () => skyHorizon, haze: () => noAir },
+    sky: sky
+      ? { at: sky.at, haze: sky.haze, shown: (d, scale) => sky!.shown(d, scale, renderer.toneMappingExposure) }
+      : { at: () => skyHorizon, haze: () => noAir, shown: null },
     sceneDepth: farDepth,
-    frame: { top: 0 },
+    frame: { top: 0, veil: 0 },
   };
 
   // ---- the ground, the cut faces, the plinth
   // the sky first: the environment must be in place before the first material is compiled
   light.update(governor.spec.shadow);
-  light.environment(scene, renderer);
+  if (sky && !night) sky.environment(scene, renderer);
+  else light.environment(scene, renderer);
+  if (sky) scene.fogNode = sky.fog;
   let surface: Ground | null = null;
   if (def.surface) {
     surface = await makeGround(ctx, typeof def.surface === 'function' ? await def.surface(ctx) : def.surface);
@@ -386,7 +448,23 @@ async function build(
   // ---- the frame
   const aaAsked = q.get('aa');
   const antialias: Antialias = aaAsked === 'fxaa' || aaAsked === 'none' ? aaAsked : 'msaa';
-  const frame = makeFrame(renderer, scene, camera, antialias);
+  const frame = makeFrame(renderer, scene, camera, antialias, sky?.background ?? null);
+  // the plinth under a sky: the air's colour below the slab, darkened (its albedo, and its floor as shown)
+  const plinthFloor = (e: number): number[] => {
+    if (!sky) return PLINTH_FLOOR_SRGB;
+    const acc = [0, 0, 0];
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * 2 * Math.PI;
+      const c = sky.shown([Math.cos(a) * 0.5, -0.866, Math.sin(a) * 0.5], 0.4, e);
+      for (let i = 0; i < 3; i++) acc[i] += c[i] / 8;
+    }
+    return acc;
+  };
+  if (sky && parts.plinth) {
+    const below = sky.colourAt([0, -0.9, 0.3]);
+    const lum = below[0] * 0.2126 + below[1] * 0.7152 + below[2] * 0.0722 || 1;
+    ((parts.plinth.material as unknown) as { color: Color }).color.setRGB((below[0] / lum) * 0.07, (below[1] / lum) * 0.07, (below[2] / lum) * 0.07);
+  }
   let shownExposure = NaN;
   let shownVoid = '';
   const asShown = { r: 0, g: 0, b: 0 };
@@ -401,7 +479,7 @@ async function build(
     shownExposure = e;
     shownVoid = voidKey();
     frame.setVoid(e, srgb255(voidColours.centre), srgb255(voidColours.corner));
-    parts.floor.fromArray(beforeToneMapping(PLINTH_FLOOR_SRGB, e));
+    parts.floor.fromArray(beforeToneMapping(plinthFloor(e), e));
   };
 
   const pixelRatio = (): number => Math.min(window.devicePixelRatio || 1, 2) * governor.spec.scale;
@@ -446,6 +524,13 @@ async function build(
     if (water && !governor.spec.still) water.advance(t - seaTime);
     seaTime = t;
     for (const fn of frameHooks) fn(dt, t);
+    if (sky) {
+      // the page's veil reaches a little below its words' band
+      const bottom = (ctx.frame.top * 1.6) / Math.max(1, cssH);
+      sky.update(light.direction, { amount: ctx.frame.top > 0 ? ctx.frame.veil : 0, bottom }, scene, renderer);
+      // ?sky= on an island that lights itself: its own fill would double the dome's light
+      if (labSky && !night) light.fill.intensity = 0;
+    }
     light.update(governor.spec.shadow);
     if (ctx.shadows.dynamic) light.invalidate();
     if (renderer.toneMappingExposure !== shownExposure || voidKey() !== shownVoid) setExposure(renderer.toneMappingExposure);
@@ -774,6 +859,8 @@ async function build(
     antialias: frame.antialias === 'msaa' ? 'msaa 4x' : frame.antialias,
     shadowMap: light.sun.shadow.mapSize.x,
     toneMapping: def.light?.tone === 'neutral' ? 'Khronos neutral' : 'ACES filmic',
+    exposure: renderer.toneMappingExposure,
+    sky: sky ? { source: night ? 'night' : (mapUrl ?? 'stops'), sun: [light.sun.color.r, light.sun.color.g, light.sun.color.b, light.sun.intensity] } : null,
     near: camera.near,
     far: camera.far,
     view: rig.view(),
@@ -879,6 +966,8 @@ async function build(
         }
       });
       light.dispose();
+      sky?.dispose();
+      scene.fogNode = null;
       scene.environment = null;
       scene.clear();
       canvas.remove();

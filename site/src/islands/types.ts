@@ -79,6 +79,34 @@
 //   `def.light.sky` asks for one, a small drawn sky (zenith, horizon, the ground's bounce, a glow round the
 //   sun) that lights every material from all round and is what smooth and wet ground reflects. With a sky
 //   the fill is 0 unless the island sets it.
+//   THE SKY DOME (sky.ts; `def.sky`, or on any island the lab's ?sky=<name>). In place of the void, a sky drawn
+//   as the scene's background from a direction map of his photographs' colours (pipeline/island_sky.py writes
+//   site/public/_islands/_sky/<island>.png and a JSON naming its sources; or `sky.stops`, colour bands by
+//   bearing), so it turns with the orbit. Each texel is the colour that comes out as the photograph's under the
+//   island's own curve and exposure; over it the clear sky's glow round the sun for the island's sun (the Perez
+//   circumsolar factor, Preetham 1999, to the power `sky.sunGlow`, default 0.6) and the sun's disc. Under the
+//   horizon: just below it his sea or land (a sea horizon from his vantage), then light, muted air by bearing,
+//   a little darker toward the nadir, where every bearing meets one colour. `horizon: 'lowered'` (or
+//   ?horizon=lowered) squeezes the dome so its horizon stands at -30 degrees: from the orbit the photograph's
+//   sky and sea stand behind the island. With a sky:
+//     the environment is the dome itself (its sky, and under the horizon the photographs' own ground, which is
+//     what lights the island from below), filtered at mount and again when the sun moves by half a degree; the
+//     fill goes to 0 unless the island sets `light.fill.intensity` (?sky= forces it to 0 every frame);
+//     the sun's colour and strength, unless `sun.color` or `sun.intensity` is given, come from its altitude
+//     through the air (Kasten and Young's air mass, Rayleigh and aerosol extinction from `air.visibility`) and
+//     the ratio of the direct sun to the zenith sky Preetham's model gives, times the dome's own zenith; an
+//     island that drives its own light from a hook keeps doing so;
+//     the air (`air.visibility`, default 30 km; ?sky= takes the map's JSON's) hazes every material that keeps
+//     fog on (scene.fogNode): exp(-3.912 d / V) of the surface comes through and the rest is the dome's colour
+//     behind it, glow included, so far ground fades into exactly the sky behind it; `air.mist` adds an
+//     exponential layer below its top (in its colour, or the dome's at the horizon). Additive and point-sprite
+//     materials should set `fog: false` (the haze would be added once per layer) and take ctx.sky.haze
+//     themselves if they want it;
+//     the plinth takes the air's colour below the slab, darkened, in place of slate;
+//     ctx.sky.at(dir), ctx.sky.haze(pos) and ctx.sky.shown(dir) answer from the dome (ROUND TWO).
+//   `sky: 'night'` (Abisko) draws the dome and the haze in `def.night`'s two colours, no glow, no disc, and
+//   leaves the light and the environment to the island. tools/page-checks/exposure.mjs renders an island from
+//   its descent's vantage and prints the exposure that matches his photograph on `exposureCheck.patch`.
 //   Tone mapping is ACES filmic unless the island asks for the neutral curve (`def.light.tone`; why, at the
 //   head of renderer.ts), output sRGB; the void is drawn so that it comes out the same whatever the curve and
 //   the exposure: a dark slate, or the island's own two colours (`def.void`: the window's centre
@@ -300,8 +328,10 @@
 //   camera.maxElevation   Works as before; its default becomes 90 (straight down) when the camera lands.
 //   detail                ACCEPTED. Finer heights rasters over rectangles, for the CDLOD ground.
 //   surface.relief(g)     ACCEPTED. Metres of relief finer than any raster, along the normal, near the camera.
-//   sky, night, air       ACCEPTED. The sky dome, its colours by bearing, the haze (call 33).
-//   exposureCheck         ACCEPTED. A sunlit patch of the cover photograph for the exposure check.
+//   sky, night, air       WORK. The sky dome, its colours by bearing, the light from it, the haze (the manual,
+//                         LIGHT, THE SKY DOME). Lab: ?sky=<name> on an island without one, ?horizon=true|lowered.
+//   exposureCheck         WORKS. A sunlit patch of the cover photograph (pixels of its 2200-wide rendition):
+//                         node tools/page-checks/exposure.mjs <url> <outDir> [name:x,y,w,h[/x,y,w,h] ...].
 //   water.wind, water.ripples, water.mirror, water.domain, water.openEdges
 //                         ACCEPTED. The wind sea, the ripple layer, the reflection, the solver's rectangle and its
 //                         open edges. (`water.open` stays as it is.)
@@ -309,12 +339,16 @@
 //   ctx.view, ctx.onView  WORK. Metres per device pixel at the orbit's centre, the camera's distance, the centre;
 //                         onView(fn) is called on a drawn frame when any of them has moved by 2% or more of the
 //                         distance (and once at once), for switching an island's own detail.
-//   ctx.sky.at(dir)       STUB. A TSL vec3, scene-linear: today the drawn sky's horizon colour whatever `dir` is.
-//   ctx.sky.haze(pos)     STUB. A TSL vec4 for a world position: rgb the light the air adds, a the share of the
-//                         surface that comes through (shade = colour * a + rgb). Today vec4(0, 0, 0, 1): no air.
+//   ctx.sky.at(dir)       WORKS with a sky: a TSL vec3, scene-linear, the dome's colour in a world direction (no
+//                         disc). Without one: the drawn sky's horizon colour whatever `dir` is.
+//   ctx.sky.haze(pos)     WORKS with a sky: a TSL vec4 for a world position: rgb the light the air adds, a the share
+//                         of the surface that comes through (shade = colour * a + rgb). Without one vec4(0, 0, 0, 1).
+//   ctx.sky.shown(dir)    WORKS with a sky (null without): the dome as the screen shows it, sRGB 0..255, on the CPU.
 //   ctx.sceneDepth        STUB. A TSL float, metres from the camera to the opaque scene at the pixel. Today a far
 //                         number (1e9), so a soft edge built on it shows no softening until it lands.
-//   ctx.frame.top         WORKS on lab pages (0). The page's words band, CSS px; the page sets it when it lands.
+//   ctx.frame.top         WORKS. The page's words band, CSS px: 0 on a lab page; the islands page sets it after each
+//                         mount (page/frame.ts). ctx.frame.veil: the sky darkened toward the top edge under the
+//                         page's light words (?text=veil); the page's default (?text=ink) chooses dark ink instead.
 //   tsl-helpers.ts        WORKS. filteredStep(edge, x), filteredPulse(a, b, x) and filteredPulsePeriodic(a, b, u,
 //                         period): a step, a band and a repeated band (windows, boards, tiles) box-filtered over the
 //                         pixel's footprint, so a pattern finer than a pixel greys to its mean share instead of
@@ -866,13 +900,21 @@ export interface IslandContext {
   readonly view: IslandView;
   /** ROUND TWO (works): called on a drawn frame when the view has moved by 2% of the distance or more, and once at once. */
   onView: (fn: (v: IslandView) => void) => () => void;
-  /** ROUND TWO (stubs): the sky's colour in a world direction (vec3, scene-linear), and the air at a world position
-   *  (vec4: rgb added, a transmitted; shade = colour * a + rgb). See the manual, ROUND TWO. */
-  sky: { at: (direction: TslNode) => TslNode; haze: (position: TslNode) => TslNode };
+  /** ROUND TWO (works): the sky's colour in a world direction (vec3, scene-linear), and the air at a world position
+   *  (vec4: rgb added, a transmitted; shade = colour * a + rgb). Without a sky: the drawn sky's horizon colour,
+   *  and no air. `shown`: the dome as the screen shows it in a world direction, sRGB 0..255, its light first
+   *  multiplied by `scale` (CPU; for the page's words); null without a sky. See the manual, LIGHT. */
+  sky: {
+    at: (direction: TslNode) => TslNode;
+    haze: (position: TslNode) => TslNode;
+    shown: ((direction: readonly number[], scale?: number) => [number, number, number]) | null;
+  };
   /** ROUND TWO (stub): metres from the camera to the opaque scene at the pixel, for transparent materials. */
   sceneDepth: TslNode;
-  /** ROUND TWO: the band the page's words take along the top, CSS px (0 on a lab page). */
-  frame: { top: number };
+  /** ROUND TWO (works): the band the page's words take along the top, CSS px (0 on a lab page), set by the page
+   *  after the mount; `veil`, 0 to 1, how much the sky is darkened at the window's top edge, easing to none a
+   *  little below that band (the page's light words on a light sky; 0 unless the page asks). */
+  frame: { top: number; veil: number };
 }
 
 export interface PickEvent {
@@ -905,6 +947,10 @@ export interface IslandInfo {
   antialias: string;
   shadowMap: number;
   toneMapping: string;
+  /** The tone-mapping exposure in force. */
+  exposure: number;
+  /** The sky dome: where its colours came from, and the sun's colour (linear) and strength it set; null without one. */
+  sky: { source: string; sun: [number, number, number, number] } | null;
   near: number;
   far: number;
   view: { az: number; el: number; dist: number; free: boolean };

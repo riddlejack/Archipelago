@@ -38,7 +38,7 @@ import {
 } from 'three/webgpu';
 import { float, interleavedGradientNoise, pass, renderOutput, screenCoordinate, screenUV, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
-import type { DepthScheme } from './types';
+import type { DepthScheme, TslNode } from './types';
 
 export type Backend = 'webgpu' | 'webgl2';
 export type Depth = Exclude<DepthScheme, 'auto'>;
@@ -197,6 +197,68 @@ export function setTone(renderer: WebGPURenderer, t: Tone): void {
   renderer.toneMapping = t === 'neutral' ? NeutralToneMapping : ACESFilmicToneMapping;
 }
 
+const linearToSrgb = (c: number): number => (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
+
+/** A scene-linear colour as the screen shows it under the curve in force at this exposure, sRGB 0..255. */
+export function shownFromScene(rgb: readonly number[], exposure: number): [number, number, number] {
+  const out = (tone === 'neutral' ? neutral : aces)(rgb as number[], exposure);
+  return [0, 1, 2].map((k) => 255 * linearToSrgb(Math.min(1, Math.max(0, out[k])))) as [number, number, number];
+}
+
+const inv3 = (m: number[][]): number[][] => {
+  const [a, b, c] = m[0];
+  const [d, e, f] = m[1];
+  const [g, h, i] = m[2];
+  const A = e * i - f * h;
+  const B = -(d * i - f * g);
+  const C = d * h - e * g;
+  const det = a * A + b * B + c * C;
+  return [
+    [A / det, -(b * i - c * h) / det, (b * f - c * e) / det],
+    [B / det, (a * i - c * g) / det, -(a * f - c * d) / det],
+    [C / det, -(a * h - b * g) / det, (a * e - b * d) / det],
+  ];
+};
+const ACES_IN_INV = inv3([[0.59719, 0.35458, 0.04823], [0.076, 0.90834, 0.01566], [0.0284, 0.13383, 0.83777]]);
+const ACES_OUT_INV = inv3([[1.60475, -0.53108, -0.07367], [-0.10208, 1.10813, -0.00605], [-0.00327, -0.07276, 1.07602]]);
+const mul3 = (m: number[][], v: number[]): number[] => m.map((r) => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]);
+
+/**
+ * The scene-linear colour that comes out as `srgb` (0..255) under the curve in force, in closed form (no
+ * iteration): for many colours at once (a sky map's every texel). Colours at the curve's ceiling are taken just
+ * under it. Agrees with beforeToneMapping to a few thousandths where both apply.
+ */
+export function sceneFromShown(srgb: readonly number[], exposure: number): [number, number, number] {
+  const o = [0, 1, 2].map((k) => Math.min(0.995, srgbToLinear(Math.min(255, Math.max(0, srgb[k])) / 255)));
+  if (tone === 'aces') {
+    const v = mul3(ACES_OUT_INV, o);
+    const x = v.map((y) => {
+      const t = Math.min(1.0, Math.max(0, y));
+      // (x^2 + 0.0245786 x - 0.000090537) / (0.983729 x^2 + 0.432951 x + 0.238081) = t, solved for x
+      const a = 1 - 0.983729 * t;
+      const b = 0.0245786 - 0.432951 * t;
+      const c = -(0.000090537 + 0.238081 * t);
+      return (-b + Math.sqrt(Math.max(0, b * b - 4 * a * c))) / (2 * a);
+    });
+    const rgb = mul3(ACES_IN_INV, x);
+    return rgb.map((c) => Math.max(0, (c * 0.6) / exposure)) as [number, number, number];
+  }
+  // neutral: undo the shoulder (the peak channel fixes it), then the toe
+  const c = o.slice();
+  const peakOut = Math.max(c[0], c[1], c[2]);
+  const start = 0.8 - 0.04;
+  const d = 1 - start;
+  if (peakOut >= start) {
+    const newPeak = Math.min(peakOut, 0.9999);
+    const peak = start - d + (d * d) / (1 - newPeak);
+    const g = 1 - 1 / (0.15 * (peak - newPeak) + 1);
+    for (let k = 0; k < 3; k++) c[k] = ((c[k] - newPeak * g) * peak) / (newPeak * (1 - g));
+  }
+  const least = Math.min(c[0], c[1], c[2]);
+  const m = least < 0.04 ? Math.sqrt(Math.max(0, least) / 6.25) : least + 0.04;
+  return c.map((v) => Math.max(0, (v - least + m) / exposure)) as [number, number, number];
+}
+
 /** The scene-linear colour that the tone curve turns into `srgb` (0..255) at this exposure: Newton on all three channels at once (the curve mixes them). */
 export function beforeToneMapping(srgb: number[], exposure: number): [number, number, number] {
   const want = srgb.map((c) => srgbToLinear(c / 255));
@@ -257,8 +319,11 @@ export interface Frame {
   dispose: () => void;
 }
 
-/** The frame's pipeline for a scene and a camera, with the void as the scene's background. */
-export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera, antialias: Antialias): Frame {
+/**
+ * The frame's pipeline for a scene and a camera, with the void as the scene's background, or `background` (the
+ * sky dome, sky.ts) in its place: then setVoid draws nothing.
+ */
+export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera, antialias: Antialias, background: TslNode | null = null): Frame {
   const stops = [uniform(new Vector3()), uniform(new Vector3()), uniform(new Vector3())];
   const aspect = uniform(1);
   // 0 at the window's centre, 1 in its corners
@@ -269,7 +334,7 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
   const w1 = t.mul(t.sub(1)).mul(-4);
   const w2 = t.mul(t.sub(0.5)).mul(2);
   const voidNode = stops[0].mul(w0).add(stops[1].mul(w1)).add(stops[2].mul(w2)).max(0);
-  scene.backgroundNode = voidNode;
+  scene.backgroundNode = background ?? voidNode;
 
   const scenePass = pass(scene, camera, { samples: antialias === 'msaa' ? 4 : 0 });
   let shown = renderOutput(scenePass);

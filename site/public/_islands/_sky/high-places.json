@@ -1,0 +1,147 @@
+{
+  "$comment": "Written by pipeline/island_sky.py; do not edit by hand. The engine's sky dome (site/src/islands/sky.ts) reads it.",
+  "island": "high-places",
+  "map": "high-places.png",
+  "layout": "equirectangular 512 x 256, sRGB; row 0 the zenith, the last row the nadir; north at the centre column, east to its right",
+  "what": "the sky's colours above the horizon with the sun's glow taken out (circumsolar factor to the power glow_removed); under the horizon the photographs' own colours (sea, sand, lake, land), unmuted",
+  "glow_removed": 0.6,
+  "turbidity": 2.787,
+  "visibility_m": 25000,
+  "sun": {
+    "utc": "2025-04-28T05:03:24Z",
+    "azimuth": 80.38,
+    "altitude": 10.53
+  },
+  "model": "Preetham, Shirley, Smits 1999, A Practical Analytic Model for Daylight (SIGGRAPH)",
+  "sources": [
+    {
+      "id": "hallstatt-apr-20250428-001",
+      "bearing": 192.8,
+      "pitch": 2.3,
+      "vfov": 26.8,
+      "hfov": 41.5,
+      "sure": "solved by the High places thread (two churches in the frame): within about 1 degree; the frame shows no sky (the mountains fill its top), only the lake and its reflection",
+      "utc": "2025-04-28T05:03:24Z",
+      "sun": [
+        80.4,
+        10.5
+      ],
+      "pitch_used": 2.3,
+      "sky_px": 30733,
+      "ground_px": 542880,
+      "anchors": [
+        [
+          "sky",
+          178.8,
+          [
+            0.002,
+            0.159,
+            0.255
+          ]
+        ],
+        [
+          "sky",
+          192.8,
+          [
+            0.011,
+            0.163,
+            0.189
+          ]
+        ],
+        [
+          "sky",
+          206.8,
+          [
+            0.048,
+            0.185,
+            0.22
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "hallstatt-apr-20250428-003",
+      "bearing": 177.0,
+      "hfov": 42.8,
+      "hrow": 0.752,
+      "sure": "from the same tripod 19 minutes earlier, 30 mm: the Evangelical tower stands 16.6 degrees right of the axis; within about 5 degrees",
+      "utc": "2025-04-28T04:44:36Z",
+      "sun": [
+        77.0,
+        7.4
+      ],
+      "pitch_from_horizon_row": 7.5,
+      "pitch_used": 7.5,
+      "vfov": 29.28,
+      "sky_px": 24852,
+      "ground_px": 342720,
+      "anchors": [
+        [
+          "sky",
+          160.3,
+          [
+            0.096,
+            0.206,
+            0.393
+          ]
+        ],
+        [
+          "sky",
+          182.6,
+          [
+            0.476,
+            0.421,
+            0.453
+          ]
+        ],
+        [
+          "sky",
+          193.7,
+          [
+            0.317,
+            0.31,
+            0.361
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "hallstatt-apr-20250428-005",
+      "bearing": 100.0,
+      "hfov": 19.6,
+      "hrow": 0.6,
+      "sure": "guessed: rays over the far shore from the sun above the frame's left edge, 21 minutes after the stack (sun at bearing 85); 30 degrees either way",
+      "utc": "2025-04-28T05:24:41Z",
+      "sun": [
+        84.2,
+        14.1
+      ],
+      "pitch_from_horizon_row": 1.32,
+      "pitch_used": 1.32,
+      "vfov": 13.14,
+      "sky_px": 437415,
+      "ground_px": 552960,
+      "anchors": [
+        [
+          "sky",
+          95.1,
+          [
+            0.052,
+            0.078,
+            0.208
+          ]
+        ],
+        [
+          "sky",
+          104.9,
+          [
+            0.068,
+            0.098,
+            0.2
+          ]
+        ]
+      ]
+    }
+  ],
+  "cells_over_one": 0
+}

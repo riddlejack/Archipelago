@@ -108,3 +108,13 @@ The foam (`water/foam.ts`, and the FOAM part of `water/surface.ts`): the transpo
 | Jack's photograph `abisko-20250324-012` and `abisko-20250322-007` | The island's colours (sampled), the pine's outline (traced), the ice's colours | `pipeline/island_abisko_palette.py`, `tree-trace.ts`, `ground-tex.ts` | his own |
 
 Modelled, not measured: the lake bed under the ice (shaped from the shore), the ice's thickness on the cut face (0.8 m), the pine's place on the slab (a stand-in until Jack gives it).
+
+## The world layer (`site/src/islands/sky.ts`, `pipeline/island_sky.py`)
+
+| Source | What is used | Where | Licence |
+| --- | --- | --- | --- |
+| A. J. Preetham, P. Shirley, B. Smits, "A Practical Analytic Model for Daylight", SIGGRAPH 1999 | The clear sky's shape for the record's sun (the Perez distribution with the paper's turbidity fits, the zenith's luminance and colour): the sky's gradient to the zenith in the maps, the glow round the sun in the dome, and the ratio of the direct sun to the zenith sky that sets the sun's strength | `pipeline/island_sky.py`, `sky.ts` | written from the paper's equations; no code ported |
+| F. Kasten, A. T. Young, "Revised optical air mass tables and approximation formula", Applied Optics 28, 1989 | The air mass the sun's light crosses at its altitude | `sky.ts` (sunThroughAir) | the published formula |
+| J. E. Hansen, L. D. Travis, "Light scattering in planetary atmospheres", Space Science Reviews 16, 1974 | The Rayleigh optical depth by wavelength (the sun's colour through the air) | `sky.ts` | the published fit |
+| H. Koschmieder (1924), the meteorological range | Visibility as extinction, 3.912 / V: the haze on the island and the aerosol depth (with an Angstrom exponent of 1.3 over a 1.2 km layer, an assumption) | `sky.ts`, `pipeline/island_sky.py` | the published relation |
+| Jack's photographs `australia-20260317-003`, `-005`, `-015`; `hallstatt-apr-20250428-001`, `-003`, `-005` | The sky's tint by bearing and the colours under the horizon (sampled; each bearing and how sure it is in the map's JSON) | `pipeline/island_sky.py` to `site/public/_islands/_sky/` | his own |
