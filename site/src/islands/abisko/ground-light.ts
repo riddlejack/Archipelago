@@ -66,7 +66,14 @@ const KEEP = 0.6;
  * photograph's exposure at the reference.
  */
 export const STAR_SHARE = 0.2;
+/** the snow's forward lobe at grazing, as a share of the open snow's level */
+const FWD = 0.9;
 export const SKY = hueOf([PALETTE.sky.r, PALETTE.sky.g, PALETTE.sky.b]);
+/** the cover's dark zenith, sRGB 46, 51, 54: what a hollow or a lee face sees more of, the curtain less */
+const ZENITH = hueOf([46, 51, 54].map(lin8));
+/** his lamp on the snow, as the cover shows it: what it adds to the aurora-lit snow at his feet (median sRGB 73,
+ *  116, 125 against 29, 94, 63 beyond the lamp's reach), a cold blue-white through the camera's white balance */
+const LAMP_HUE = hueOf([0.055, 0.065, 0.155]);
 /** the form light's height above the horizon (sine, cosine), and its bearing when the key stands overhead */
 const FORM_SIN = Math.sin((24 * Math.PI) / 180);
 const FORM_COS = Math.cos((24 * Math.PI) / 180);
@@ -91,6 +98,12 @@ export interface TopSurface {
   facetB: N;
   glintA: N;
   glintB: N;
+  /** how much of the sky the snow sees, 1 open and level (a crest more, a hollow less) */
+  vis: N;
+  /** his lamp on the snow: its irradiance here (the normal already counted; 0.8 is the aurora's at the reference),
+   *  and the way to it */
+  lamp: N;
+  lampDir: N;
   /** the far fell's dark cover (forest, rock): 0 none .. 1, and its colour beside snow's 1 */
   dark: N;
   darkColour: N;
@@ -116,7 +129,7 @@ export interface SnowLook {
 
 export const LOOKS: Record<'a' | 'b', SnowLook> = {
   // wind-packed: a firm terminator, the photograph's green shade, a sheen on the crust, few hard glints
-  a: { soft: 0.56, model: 2.6, wrap: 0.12, power: 1.3, shade: SHADE, shadeAt: [0.55, 0.9], sheen: 0.6, sheenPower: 22, glint: 5.5, glintCos: 0.9978 },
+  a: { soft: 0.56, model: 2.6, wrap: 0.12, power: 1.3, shade: mix(SHADE, ZENITH, 0.5), shadeAt: [0.5, 1.0], sheen: 0.6, sheenPower: 22, glint: 5.5, glintCos: 0.9978 },
   // powder: the light wraps well round, the shade goes blue and reaches up every flank turned from the light, no
   // sheen, many small glints
   b: { soft: 0.68, model: 1.7, wrap: 0.7, power: 0.85, shade: hueOf([0.38, 0.98, 1.45]), shadeAt: [0.74, 1.0], sheen: 0.0, sheenPower: 8, glint: 1.5, glintCos: 0.9915 },
@@ -155,12 +168,16 @@ export class TopLight extends THREE.LightingModel {
     const soft = pow(clamp(raking.mul(0.5).add(0.5), 0, 1), look.model).mul(1 / level0).mul(E0);
     const raw = dot(s.nSnow, L).toVar();
     const hard = pow(clamp(raw.add(look.wrap).div(1 + look.wrap), 0, 1), look.power).mul(1 / 0.9).mul(E);
-    const level = soft.mul(look.soft).add(hard.mul(1 - look.soft)).mul(1 - STAR_SHARE).toVar();
+    const level = soft.mul(look.soft).add(hard.mul(1 - look.soft)).mul(1 - STAR_SHARE).mul(s.vis).toVar();
     const rel = level.div(max(E0, 1e-3)).mul(1 / (1 - STAR_SHARE));
     // (the snow of his cover is matt: a lit crest is brighter, never whiter or bluer; the white-blue is the lamp's)
     const tint = mix(look.shade, SNOW, smoothstep(look.shadeAt[0], look.shadeAt[1], rel));
     const snowHue = mix(keyHue, tint, KEEP).toVar();
-    const snow = snowHue.mul(s.albedo).mul(s.tint).mul(level.mul(SNOW_LUM));
+    // snow scatters forward: seen low toward the light it is brighter and paler, a broad lobe about the mirror
+    // direction that grows toward grazing (the far snow from the orbit; never a highlight)
+    const nv = clamp(dot(s.nSnow, s.view), 0, 1);
+    const fwd = pow(clamp(dot(L.negate().reflect(s.nSnow), s.view), 0, 1), 3).mul(pow(nv.oneMinus(), 2)).mul(FWD).mul(s.vis);
+    const snow = snowHue.mul(s.albedo).mul(s.tint).mul(level.mul(SNOW_LUM)).add(mix(snowHue, ZENITH, 0.35).mul(fwd.mul(E0).mul(SNOW_LUM)));
     const dark = snowHue.mul(s.darkColour).mul(level.mul(SNOW_LUM));
     this.key = E0;
     this.hue = snowHue;
@@ -173,7 +190,12 @@ export class TopLight extends THREE.LightingModel {
     const gB = smoothstep(look.glintCos, 1.0, dot(s.facetB, H)).mul(s.glintB);
     const sheen = pow(clamp(dot(s.nSnow, H), 0, 1), look.sheenPower).mul(s.crust).mul(look.sheen * 0.16);
     const facing = clamp(raw.mul(3).add(0.5), 0, 1);
-    const snowSpec = BRIGHT.mul(gA.add(gB).mul(look.glint)).add(mix(SNOW, BRIGHT, 0.4).mul(sheen)).mul(E).mul(facing).mul(s.dark.oneMinus());
+    // (and the same facets toward his lamp, where it reaches: the sparkle at his feet)
+    const HL = normalize(s.lampDir.add(s.view)).toVar();
+    const gL = smoothstep(look.glintCos, 1.0, dot(s.facetA, HL)).mul(s.glintA).add(smoothstep(look.glintCos, 1.0, dot(s.facetB, HL)).mul(s.glintB));
+    const snowSpec = BRIGHT.mul(gA.add(gB).mul(look.glint)).add(mix(SNOW, BRIGHT, 0.4).mul(sheen)).mul(E).mul(facing)
+      .add(LAMP_HUE.mul(gL.mul(look.glint * 0.5)).mul(s.lamp))
+      .mul(s.dark.oneMinus());
     reflectedLight.directSpecular.addAssign(mix(ice.specular, snowSpec, s.cover));
   }
 
@@ -184,8 +206,11 @@ export class TopLight extends THREE.LightingModel {
     // when the key is down; under the key it takes the snow's own hue, so it adds no colour of its own.
     const up = s.nSnow.y.mul(0.5).add(0.5);
     const fill = irradiance.mul(0.3 / Math.PI);
-    const star = mix(SKY, this.hue, clamp(this.key, 0, 1)).mul(up.mul(STAR_SHARE * SNOW_LUM));
-    const snow = mix(look.shade.mul(luminance(fill)), fill, 0.4).add(star).mul(s.albedo).mul(s.tint);
+    // (the sky a hollow sees is less, and more of it the zenith's grey)
+    const star = mix(SKY, this.hue, clamp(this.key, 0, 1).mul(smoothstep(0.6, 1.1, s.vis))).mul(up.mul(STAR_SHARE * SNOW_LUM)).mul(s.vis);
+    // his lamp: the snow's own white under it, not the aurora's tint
+    const lamp = LAMP_HUE.mul(s.lamp.mul(SNOW_LUM)).mul(s.albedo).mul(s.dark.oneMinus());
+    const snow = mix(look.shade.mul(luminance(fill)), fill, 0.4).add(star).mul(s.albedo).mul(s.tint).add(lamp);
     const dark = fill.add(star).mul(s.darkColour);
     const ice = s.ice.indirect(fill, env, s.view);
     reflectedLight.indirectDiffuse.addAssign(mix(ice.diffuse, mix(snow, dark, s.dark), s.cover));

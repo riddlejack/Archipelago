@@ -19,6 +19,7 @@ import { clickAt, crackAt, iceFields, iceSection, iceSurface, liveTops, releaseI
 
 export { iceCracks } from './ice';
 import { farCamera, farGround, type Terrain } from './terrain';
+import { LAMP, LAMP_AIM } from './tree-trace';
 
 export interface Ground {
   object: THREE.Object3D;
@@ -31,14 +32,22 @@ export interface Ground {
 type N = any;
 
 /** the close snow's scan (data/snow-detail.json): its tile and its slopes' kept span */
-const DETAIL = detailDoc as { tile_m: number; span: number[] };
+const DETAIL = detailDoc as { tile_m: number; span: number[]; albedo_sd: number };
 /** the scan on the lake's crust: a larger tile, so its grain is coarser; and how strong each grain is */
 const LAKE_TILE = 5.5;
 const LAND_GRAIN = 0.35;
 const LAKE_GRAIN = 0.9;
+/** the scan's second octave on the land (metres a tile), and how loud its albedo's grain is told (log units per
+ *  the scan's own): the cover's snow at 1:1 has a grain of about 4 levels in sRGB, sensor and snow together */
+const OCT2_M = 24;
+const GRAIN_GAIN = 3.2;
+/** his lamp's strength on the snow: at 3 m, on level snow, about eight tenths of the aurora's light at the reference */
+const LAMP_POWER = 11;
+/** how much more of the scan's relief the low lamp finds than the high aurora (LAND_GRAIN) */
+const LAMP_RELIEF = 0.7;
 /** the snow's colour over the light's own, fitted so the land's middle distance at the default orbit and minute
  *  (20 March 22:40) shows as the cover's middle distance, sRGB 30, 94, 64 */
-const SNOW_TINT = [1.14, 1.42, 1.02];
+const SNOW_TINT = [0.84, 1.24, 0.86];
 /** his trail: where he stood, from the pine's foot (def.ts views.vantage), and a pace */
 const TRAIL_FROM = [-3.4, 9.2];
 const PACE = 0.72;
@@ -150,14 +159,13 @@ export async function loadSnowDetail(): Promise<SnowDetail> {
 }
 
 /**
- * The scan's slope at a world x, z: histogram-preserving stochastic tiling after Heitz and Neyret (2018). Three
- * taps of the Gaussianised tile, each at its own random offset, from the corners of a triangle grid; blended with
- * weights w and the spread restored, (sum w (G - 1/2)) / |w| + 1/2; read back through the LUT. No repeat shows,
- * and the blend has the scan's own spread at every weight. Returns the slope (d/dx, d/dz), unscaled.
+ * The scan at a uv (tiles): histogram-preserving stochastic tiling after Heitz and Neyret (2018). Three taps of
+ * the Gaussianised tile, each at its own random offset, from the corners of a triangle grid; blended with weights
+ * w and the spread restored, (sum w (G - 1/2)) / |w| + 1/2; read back through the LUT. No repeat shows, and the
+ * blend has the scan's own spread at every weight. Returns the slope (d/dx, d/dz, unscaled) and the albedo's
+ * log-luminance grain. The uv's screen gradients come from outside, so this can run inside an If().
  */
-function stochasticSlope(D: SnowDetail, uv: N): N {
-  const gx = dFdx(uv).toVar();
-  const gy = dFdy(uv).toVar();
+function stochasticDetail(D: SnowDetail, uv: N, gx: N, gy: N, salt: number): N {
   const st = uv.mul(3.4641016).toVar();
   const sk = vec2(st.x.sub(st.y.mul(0.57735027)), st.y.mul(1.15470054)).toVar();
   const base = floor(sk).toVar();
@@ -168,12 +176,13 @@ function stochasticSlope(D: SnowDetail, uv: N): N {
   const v1 = select(up, base.add(vec2(1, 1)), base);
   const v2 = select(up, base.add(vec2(1, 0)), base.add(vec2(0, 1)));
   const v3c = select(up, base.add(vec2(0, 1)), base.add(vec2(1, 0)));
-  const tap = (v: N, salt: number) => texture(D.tex, uv.add(cellRand(v, float(salt)).xy)).grad(gx, gy).xy;
-  const g = tap(v1, 31).sub(0.5).mul(w.x).add(tap(v2, 31).sub(0.5).mul(w.y)).add(tap(v3c, 31).sub(0.5).mul(w.z))
+  const tap = (v: N) => texture(D.tex, uv.add(cellRand(v, float(salt)).xy)).grad(gx, gy).xyz;
+  const g = tap(v1).sub(0.5).mul(w.x).add(tap(v2).sub(0.5).mul(w.y)).add(tap(v3c).sub(0.5).mul(w.z))
     .div(length(w)).add(0.5).toVar();
   const lx = texture(D.lut, vec2(g.x, 0.5)).x;
   const ly = texture(D.lut, vec2(g.y, 0.5)).y;
-  return vec2(lx.sub(0.5).mul(2 * DETAIL.span[0]), ly.sub(0.5).mul(2 * DETAIL.span[1]).negate());
+  const la = texture(D.lut, vec2(g.z, 0.5)).z;
+  return vec3(lx.sub(0.5).mul(2 * DETAIL.span[0]), ly.sub(0.5).mul(2 * DETAIL.span[1]).negate(), la.sub(0.5).mul(2 * DETAIL.span[2]));
 }
 
 /** the terrain's rasters at a world x, z (texel centres on the grid's vertices) */
@@ -216,6 +225,12 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
   // the fells cut's true-scale ground reaches this far from the pine (null in the shore cut: all of it is)
   const nearM = (terrain.doc as { near_m?: number | null }).near_m ?? null;
   const fells = terrain.doc.cut === 'fells';
+  // his lamp in the world: the pine stands at the vantage on the ground, unturned (def.ts)
+  const { x: vx0, z: vz0 } = terrain.doc.vantage;
+  const pineY = terrain.heightAt(vx0, vz0);
+  const lampAt = [vx0 + LAMP[0], pineY + LAMP[1], vz0 + LAMP[2]];
+  const aim = [vx0 + LAMP_AIM[0] - lampAt[0], pineY + LAMP_AIM[1] - lampAt[1], vz0 + LAMP_AIM[2] - lampAt[2]];
+  const lampAxis = aim.map((c) => c / Math.hypot(aim[0], aim[1], aim[2]));
 
   const surface = (): TopSurface => {
     const xz = positionWorld.xz.toVar();
@@ -247,11 +262,25 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const nu = F.windN;
     const fld = texture(F.wind, R.uvI.mul((nu - 1) / nu).add(0.5 / nu)).toVar();
 
-    // ---- the close grain: the scan, on the land at its own 2 m and fine, on the lake's crust coarser ----
+    // ---- the snow's grain: the scan (snow_02) at its own 2 m (on the lake's crust coarser), and on the land again,
+    // turned, at OCT2_M: snow is much the same at a hand's width and an arm's, and the coarse octave is what the
+    // orbit sees of its pits and lumps. Its slopes go to the light, its albedo's grain to the eye. Worked out where a
+    // pixel is under 25 cm; beyond, the mipmaps have it flat. (The uv gradients are taken out here.)
     const tileM = mix(float(LAKE_TILE), float(DETAIL.tile_m), land);
-    const slope = stochasticSlope(detail, xz.div(tileM)).toVar();
-    // (gone well before the grain is finer than a pixel: it would only shimmer)
-    const grain = float(1).sub(smoothstep(0.0025, 0.012, pixMin)).toVar();
+    const uv1 = xz.div(tileM).toVar();
+    const uv2 = vec2(xz.x.mul(0.8).sub(xz.y.mul(0.6)), xz.x.mul(0.6).add(xz.y.mul(0.8))).div(OCT2_M).toVar();
+    const u1x = dFdx(uv1).toVar();
+    const u1y = dFdy(uv1).toVar();
+    const u2x = dFdx(uv2).toVar();
+    const u2y = dFdy(uv2).toVar();
+    const fine = float(1).sub(smoothstep(0.004, 0.02, pixMin)).toVar();
+    const midK = float(1).sub(smoothstep(0.12, 0.25, pixMin)).mul(land).toVar();
+    const det = vec3(0).toVar();
+    If(pixMin.lessThan(0.25), () => {
+      // (the coarse octave is relief more than colour: snow a hand across and more varies in its shape, not its white)
+      det.assign(stochasticDetail(detail, uv1, u1x, u1y, 31).mul(fine).add(stochasticDetail(detail, uv2, u2x, u2y, 57).mul(midK).mul(vec3(1.0, 1.0, 0.35))));
+    });
+    const slope = det.xy;
 
     // ---- the land's snow ----
     // the drifts are low and soft: their slopes are told a little louder, so the forms read under a high light
@@ -262,42 +291,111 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const hAt = (du: number, dv: number) => texture(terrain.heightTex, R.uvM.add(vec2(du, dv))).x;
     const sx = hAt(-hd, 0).sub(hAt(hd, 0)).div(0.6).mul(lean);
     const sz = hAt(0, -hd).sub(hAt(0, hd)).div(0.6).mul(lean);
-    const nLand = normalize(vec3(sx.sub(slope.x.mul(LAND_GRAIN).mul(grain)), 1, sz.sub(slope.y.mul(LAND_GRAIN).mul(grain))));
-    // a crest stands a little brighter, a hollow holds a little shade (the sky it sees is less): the heights' own forms
-    const stand = form.x.sub(0.5).mul(0.14).add(form.y.sub(0.5).mul(0.2)).mul(near);
+    const nLand = normalize(vec3(sx.sub(slope.x.mul(LAND_GRAIN)), 1, sz.sub(slope.y.mul(LAND_GRAIN))));
+    // how much of the sky a point sees: a crest more, a hollow less (the heights' own forms, a metre and several
+    // across). The light takes it: a hollow is darker and, with less of the curtain in it, nearer the sky's grey.
+    const visForm = clamp(form.x.sub(0.5).mul(0.2).add(form.y.sub(0.5).mul(0.24)).mul(near).add(1), 0.7, 1.2);
 
-    // His boot holes (all in the cover): a trail from where he stood to the pine's foot, a pace apart, left and
-    // right of the line, each a hole a hand deep: its walls in shade, its rim broken crust standing bright. Drawn
-    // where it is seen (a pixel under 1.5 cm), by the nearest pace's own numbers, so the cost is one hole a pixel.
+    // His lamp (the pine's: tree-trace.ts LAMP, where he stood, aimed at the fork). The beam is on the trunk; the
+    // snow takes its spill, wide and soft, falling with the square of the distance and gone by twenty metres. It is
+    // what makes the cover's foreground the blue-white it is (ground-light.ts LAMP_HUE).
+    const toLamp = v3(lampAt).sub(positionWorld).toVar();
+    const dLamp = length(toLamp).toVar();
+    const lDir = toLamp.div(dLamp).toVar();
+    // His boot holes (all in the cover): a trail from where he stood to the pine's foot and back, a pace apart, left
+    // and right of each line. Each hole is a pit a hand deep with a ragged outline (its radius goes round in a few
+    // lobes by the hole's own numbers), steep walls in shade, a rounded floor; round its edge the crust he broke
+    // stands in plates, tilted out, their broken edges bright, dark cracks between them; and in front of it the
+    // snow his boot kicked out lies in lumps. Lumps of broken crust lie thinly over the rest of the snow too.
+    // Drawn where it is seen (a pixel under 1.5 cm), by the nearest pace's own numbers: a hole or two a pixel.
     const tA = vec2(terrain.doc.vantage.x + TRAIL_FROM[0], terrain.doc.vantage.z + TRAIL_FROM[1]);
     const tB = vec2(terrain.doc.vantage.x, terrain.doc.vantage.z);
     const tL = Math.hypot(TRAIL_FROM[0], TRAIL_FROM[1]) - 0.55;
     const tD = tB.sub(tA).normalize();
     const tP = vec2(tD.y.negate(), tD.x);
-    const rel = xz.sub(tA);
-    const k = clamp(floor(dot(rel, tD).div(PACE).add(0.5)), 0, Math.floor(tL / PACE)).toVar();
-    const hr = cellRand(vec2(k, 7), float(41)).toVar();
-    const side = step(0.5, fract(k.mul(0.5))).mul(2).sub(1);
-    const hc = tA.add(tD.mul(k.mul(PACE).add(hr.x.sub(0.5).mul(0.22)))).add(tP.mul(side.mul(0.15).add(hr.y.sub(0.5).mul(0.12))));
-    const ho = xz.sub(hc);
-    // its frame: turned a little off the line, a boot's length by its width
-    const ha = hr.z.sub(0.5).mul(0.5);
-    const hu = normalize(tD.add(tP.mul(ha))).toVar();
-    const hs = hr.w.mul(0.3).add(0.85);
-    const e = vec2(dot(ho, hu).div(hs.mul(0.17)), dot(ho, vec2(hu.y.negate(), hu.x)).div(hs.mul(0.105))).toVar();
-    const hdist = length(e).toVar();
     const holeSeen = float(1).sub(smoothstep(0.006, 0.015, pixMin)).mul(land).toVar();
-    const inHole = float(1).sub(smoothstep(0.8, 0.95, hdist)).mul(holeSeen).toVar();
-    // the rim: a broken ring of crust, bright on the side the light comes from, ragged by the hole's own numbers
-    // (broken in two or three places round the ring: crust that fell in)
-    const turn = atan(e.y, e.x).mul(0.477).add(hr.x.mul(3.0));
-    const whole = smoothstep(0.25, 0.4, abs(fract(turn).sub(0.5)).mul(2).add(hr.y.mul(0.3)));
-    const rimK = smoothstep(0.84, 0.96, hdist).mul(float(1).sub(smoothstep(1.02, 1.12, hdist))).mul(whole).mul(holeSeen).toVar();
-    // the bowl's slope (toward the centre) for the light, a little of it
-    const bowl = e.div(max(hdist, 0.05)).mul(inHole).mul(smoothstep(0.15, 0.8, hdist)).mul(2.4);
-    const bw = hu.mul(bowl.x).add(vec2(hu.y.negate(), hu.x).mul(bowl.y)).mul(0.35);
-    const nLandH = normalize(nLand.add(vec3(bw.x.negate(), 0, bw.y.negate())));
-    const albedoLand = clamp(float(1).add(stand), 0.7, 1.3).mul(float(1).sub(inHole.mul(smoothstep(0.85, 0.2, hdist)).mul(0.45))).add(rimK.mul(0.35));
+    const lumpSeen = float(1).sub(smoothstep(0.0035, 0.009, pixMin)).mul(land).toVar();
+    // what the marks hand on: a slope (d/dx, d/dz), the albedo's factor, the sky the snow sees, and a bright edge
+    const mSlope = vec2(0).toVar();
+    const mAlb = float(1).toVar();
+    const mVis = float(1).toVar();
+    const mLamp = float(1).toVar();
+    If(holeSeen.greaterThan(0), () => {
+      const across = dot(xz.sub(tA), tP).toVar();
+      const bestQ = float(9).toVar();
+      const bSlope = vec2(0).toVar();
+      const bAlb = float(1).toVar();
+      const bVis = float(1).toVar();
+      const bLamp = float(1).toVar();
+      const lampXZ = normalize(lDir.xz).toVar();
+      for (let pass = 0; pass < 2; pass++) {
+        // there (to the right of the line) and back (to the left), each its own numbers
+        const off = tP.mul(pass === 0 ? 0.24 : -0.24);
+        const rel = xz.sub(tA).sub(off);
+        const k = clamp(floor(dot(rel, tD).div(PACE).add(pass === 0 ? 0.5 : 0.0)), 0, Math.floor(tL / PACE)).toVar();
+        const hr = cellRand(vec2(k, 7 + pass * 13), float(41)).toVar();
+        const hr2 = cellRand(vec2(k, 19 + pass * 13), float(43)).toVar();
+        const side = step(0.5, fract(k.mul(0.5))).mul(2).sub(1);
+        const hc = tA.add(off).add(tD.mul(k.mul(PACE).add(pass === 0 ? 0 : PACE * 0.5).add(hr.x.sub(0.5).mul(0.24))))
+          .add(tP.mul(side.mul(0.13).add(hr.y.sub(0.5).mul(0.14))));
+        const ho = xz.sub(hc).toVar();
+        const hu = normalize(tD.add(tP.mul(hr.z.sub(0.5).mul(0.6)))).mul(pass === 0 ? 1 : -1).toVar();
+        const hv = vec2(hu.y.negate(), hu.x);
+        const hs = hr.w.mul(0.3).add(0.85).toVar();
+        const e = vec2(dot(ho, hu).div(hs.mul(0.17)), dot(ho, hv).div(hs.mul(0.11))).toVar();
+        const th = atan(e.y, e.x).toVar();
+        const rr = sin(th.mul(2).add(hr2.x.mul(6.283))).mul(0.15).add(sin(th.mul(3).add(hr2.y.mul(6.283))).mul(0.1))
+          .add(sin(th.mul(7).add(hr2.z.mul(6.283))).mul(0.05)).add(1);
+        const q = length(e).div(rr).toVar();
+        If(q.lessThan(bestQ), () => {
+          bestQ.assign(q);
+          // the pit: a steep wall from 0.72 to 1 of the outline, a floor a hand down, rounded
+          const radial = ho.div(max(length(ho), 1e-4)).toVar();
+          const perM = float(1).div(hs.mul(0.14)); // dq per metre, about
+          const wall = smoothstep(0.7, 1.0, q).mul(float(1).sub(smoothstep(1.0, 1.06, q)));
+          const dDepth = float(1).sub(smoothstep(0.72, 1.0, q)).mul(q).mul(0.06).add(wall.mul(wall.oneMinus()).mul(4.4)).mul(0.11).mul(perM);
+          const inside = float(1).sub(smoothstep(0.92, 1.02, q)).toVar();
+          // the rim's plates: seven sectors round the hole, most holding a plate of crust tilted out
+          const sec = fract(th.div(6.2832).add(hr.x)).mul(7).toVar();
+          const sid = floor(sec);
+          const pr = cellRand(vec2(k.mul(7).add(sid), 3 + pass), float(47)).toVar();
+          const outer = pr.y.mul(0.28).add(1.1).add(sin(th.mul(13).add(pr.z.mul(9))).mul(0.04));
+          const plate = smoothstep(0.95, 0.99, q).mul(float(1).sub(smoothstep(outer.sub(0.03), outer, q))).mul(step(0.32, pr.x)).toVar();
+          const crack = float(1).sub(smoothstep(0.0, 0.07, min(fract(sec), float(1).sub(fract(sec))))).mul(plate);
+          const edge = float(1).sub(smoothstep(0.0, 0.05, q.sub(0.97))).mul(plate);
+          // (a plate sinks a little toward the hole, its broken inner edge a face turned in and up)
+          const tilt = radial.mul(pr.z.mul(0.25).add(0.12)).add(vec2(pr.w.sub(0.5), pr.y.sub(0.5)).mul(0.2)).add(radial.mul(edge.mul(1.4)));
+          // the kicked-out snow: in front of the hole (down its own way), a fan of it to about twice its length
+          const front = smoothstep(0.1, 0.7, dot(radial, hu)).mul(smoothstep(1.05, 1.25, q)).mul(float(1).sub(smoothstep(1.6, 2.3, q)));
+          bSlope.assign(radial.mul(dDepth).mul(inside).add(tilt.mul(plate)));
+          bAlb.assign(float(1).sub(inside.mul(smoothstep(0.95, 0.3, q)).mul(0.12)).mul(float(1).sub(crack.mul(0.4)))
+            .add(plate.mul(0.14)).add(edge.mul(0.3)).add(front.mul(0.06)));
+          bVis.assign(float(1).sub(inside.mul(smoothstep(1.0, 0.4, q)).mul(0.22)).add(plate.mul(0.12)).add(front.mul(0.08)));
+          // the lamp comes in low: the wall on its side throws its shadow over the floor, the far wall takes it
+          bLamp.assign(float(1).sub(float(1).sub(smoothstep(0.86, 0.98, q)).mul(smoothstep(-0.35, 0.25, dot(radial, lampXZ).mul(q).add(q.sub(0.7).mul(0.5)))).mul(0.85)));
+        });
+      }
+      // the lumps: one cell in so many holds one, many in the kicked-out band either side of the trail
+      const band = float(1).sub(smoothstep(0.35, 0.75, abs(across))).mul(step(-0.2, dot(xz.sub(tA), tD))).mul(step(dot(xz.sub(tA), tD), tL + 0.2));
+      const lc = xz.div(0.11).toVar();
+      const lid = floor(lc);
+      const lr = cellRand(lid, float(53)).toVar();
+      const lo = lc.sub(lid).sub(lr.xy.mul(0.5).add(0.25)).mul(0.11).toVar(); // metres from its centre
+      const lrad = lr.z.mul(lr.z).mul(0.035).add(0.014);
+      const lth = atan(lo.y, lo.x);
+      const ld = length(lo).div(lrad.mul(sin(lth.mul(3).add(lr.w.mul(6.28))).mul(0.18).add(sin(lth.mul(5).add(lr.x.mul(6.28))).mul(0.1)).add(1))).toVar();
+      const has = step(fract(lr.w.mul(17.3).add(lr.x.mul(5.1))), mix(float(0.012), float(0.3), band).mul(float(1).sub(smoothstep(1.15, 0.9, bestQ)))).mul(lumpSeen);
+      const lump = float(1).sub(smoothstep(0.85, 1.0, ld)).mul(has).toVar();
+      const foot = smoothstep(0.95, 1.05, ld).mul(float(1).sub(smoothstep(1.05, 1.5, ld))).mul(has);
+      // (a lump is a broken bit of crust: a flat plate lying tilted, its edge rounded off)
+      const lt = vec2(lr.x.sub(0.5), fract(lr.y.mul(7.7)).sub(0.5)).mul(1.3);
+      mSlope.assign(bSlope.mul(holeSeen).add(lt.add(lo.div(max(length(lo), 1e-4)).mul(smoothstep(0.55, 1.0, ld).mul(1.4))).mul(lump)));
+      mAlb.assign(mix(float(1), bAlb, holeSeen).mul(float(1).add(lump.mul(0.35)).sub(foot.mul(0.06))));
+      mVis.assign(mix(float(1), bVis, holeSeen).mul(float(1).add(lump.mul(0.1)).sub(foot.mul(0.15))));
+      mLamp.assign(mix(float(1), bLamp, holeSeen));
+    });
+    const nLandH = normalize(nLand.add(vec3(mSlope.x.negate(), 0, mSlope.y.negate())));
+    const albedoLand = exp(det.z.mul(GRAIN_GAIN)).mul(mAlb);
 
     // ---- the snow lying on the lake ----
     const lk = texture(terrain.lakeTex, R.uvM).toVar();
@@ -311,12 +409,20 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const thick = smoothstep(0.004, 0.04, dl);
     // sastrugi in the packed fields: the wind's tile as relief, ridged down the wind
     const sas = lk.z.mul(smoothstep(0.012, 0.03, dl)).mul(near);
-    const lakeSlope = g1.mul(0.05).add(g2.mul(0.012)).mul(sas).add(slope.mul(LAKE_GRAIN).mul(grain));
+    const lakeSlope = g1.mul(0.05).add(g2.mul(0.012)).mul(sas).add(slope.mul(LAKE_GRAIN));
     const nLake = normalize(vec3(ng.x.div(ng.y).sub(lakeSlope.x), 1, ng.z.div(ng.y).sub(lakeSlope.y)));
     const albedoLake = mix(float(0.5), float(1.1), thick).mul(t2.w.sub(0.5).mul(0.08).add(1));
 
     const nSnow = normalize(mix(nLake, nLandH, land)).toVar();
     const cover = mix(lakeCover, 1, land).toVar();
+
+    // (a headlamp lights the ground ahead of him, not at his feet)
+    const spill = smoothstep(-0.1, 0.9, dot(lDir.negate(), v3(lampAxis)));
+    // (it comes in low, so it finds the crust's relief the high aurora does not: a face toward it bright, one turned
+    // away left to the aurora's green, as at his feet in the cover)
+    const nLampN = normalize(nSnow.add(vec3(slope.x.negate(), 0, slope.y.negate()).mul(LAMP_RELIEF).mul(land)));
+    const lampE = spill.mul(mLamp).mul(LAMP_POWER).div(dLamp.mul(dLamp).add(4)).mul(smoothstep(20, 11, dLamp))
+      .mul(clamp(dot(nLampN, lDir).mul(1.1).add(0.02), 0, 1)).toVar();
 
     // glints: facets fixed to the snow, a few pixels each whatever the distance, most cells empty
     const cell = 0.0042;
@@ -371,6 +477,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
 
     return {
       nSnow, albedo: albedo.toVar(), tint: v3(SNOW_TINT), cover, crust: land.oneMinus().mul(sas).mul(0.6), ice, view,
+      vis: mix(float(1), visForm.mul(mVis), land), lamp: lampE, lampDir: lDir,
       facetA: fa.n, facetB: fb.n, glintA: fa.k.mul(lf.oneMinus()).mul(gone).toVar(), glintB: fb.k.mul(lf).mul(gone).toVar(),
       dark, darkColour,
     };
