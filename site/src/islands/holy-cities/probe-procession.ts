@@ -1,4 +1,4 @@
-// PROBE (behind ?probe=crowd, with probe-crowd.ts): the Palm Sunday procession and the altar's canopy on the sagrato.
+// PROBE (behind ?probe=crowd, with probe-crowd.ts): the Palm Sunday procession (the altar's canopy is square-dress.ts's).
 //
 // WHAT IT IS
 //   About a hundred clergy in two files walking up the central aisle from the obelisk to the foot of the altar at the
@@ -19,7 +19,7 @@
 //   figure, the palm's height (2.7 m at its top) and plaiting, the canopy's size (21 by 9.6 m, 7.4 m clear) and its
 //   posts, the altar's size. The steps follow basilica-front.ts (25 steps from the floor to the foot, the top step
 //   173.3 m west of the obelisk).
-import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh as ThreeMesh, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu';
 import { attribute, color, mix, select } from 'three/tsl';
 import type { IslandContext, TslNode } from '../types';
 import { DOME_ALONG, FLOOR_Y, SLAB } from './frame';
@@ -174,7 +174,7 @@ export interface ProcessionInfo {
   held: boolean;
   /** the head's place now, metres along the axis (negative west of the obelisk) */
   head: () => number;
-  triangles: { priest: number; cardinal: number; canopy: number };
+  triangles: { priest: number; cardinal: number };
 }
 
 /** Adds the procession and the canopy to the island's world. */
@@ -249,28 +249,6 @@ export function addProcession(ctx: IslandContext, _hour: string): ProcessionInfo
     place(clock);
   });
 
-  // the canopy over the altar, and the altar (frame -001)
-  const white = new MeshStandardNodeMaterial({ color: 0xf0eee8, roughness: 0.62, metalness: 0 });
-  const site = (a0: number, a1: number, s0: number, s1: number, y0: number, y1: number): Mesh => box(WORLD_X0 - Math.max(s0, s1), y0, Math.min(a0, a1) + WORLD_Z0, WORLD_X0 - Math.min(s0, s1), y1, Math.max(a0, a1) + WORLD_Z0);
-  const canopy = new Mesh();
-  const Y = SAGRATO_Y;
-  canopy.add(site(-173.4, -183.4, -10.6, 10.6, Y + 7.4, Y + 8.25));
-  for (const a of [-173.9, -182.9]) for (const s of [-10.1, 10.1]) canopy.add(site(a - 0.14, a + 0.14, s - 0.14, s + 0.14, Y, Y + 7.4));
-  canopy.add(site(-178.4, -179.6, -1.75, 1.75, Y, Y + 1.02));
-  canopy.add(site(-177.9, -178.2, -3.3, -3.18, Y, Y + 2.6));
-  canopy.add(site(-177.9, -178.2, -3.75, -2.7, Y + 2.1, Y + 2.2));
-  canopy.finish();
-  const cg = new BufferGeometry();
-  cg.setAttribute('position', new BufferAttribute(new Float32Array(canopy.p), 3));
-  cg.setAttribute('normal', new BufferAttribute(new Float32Array(canopy.n), 3));
-  cg.setIndex(new BufferAttribute(new Uint32Array(canopy.i), 1));
-  cg.computeBoundingSphere();
-  const cm = new ThreeMesh(cg, white);
-  cm.name = 'probe.canopy';
-  cm.castShadow = true;
-  cm.receiveShadow = true;
-  ctx.world.add(cm);
-
   const firstFile = files[0];
   return {
     figures: RANKS * 2,
@@ -279,6 +257,6 @@ export function addProcession(ctx: IslandContext, _hour: string): ProcessionInfo
     clock: () => clock,
     held,
     head: () => at(firstFile, Math.min(firstFile.head + WALK * clock, firstFile.L[firstFile.L.length - 1]))[0],
-    triangles: { priest: kinds[0].g.index!.count / 3, cardinal: kinds[1].g.index!.count / 3, canopy: canopy.triangles },
+    triangles: { priest: kinds[0].g.index!.count / 3, cardinal: kinds[1].g.index!.count / 3 },
   };
 }
