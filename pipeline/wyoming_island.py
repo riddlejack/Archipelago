@@ -7,10 +7,13 @@ CLI, not an enrich stage (the tiles are large and gitignored; the sheets are git
     PIPELINE_MODULE=pipeline.wyoming_island pipeline/run.sh check [--previews DIR]
         offline: reads the written sheets back from disk, repeats the checks, and (with --previews) writes
         hillshades, the snow over a hillshade and the land cover in colour, to look at
+    Both take --sheets DIR and --record PATH, so a bake can be staged beside the live one and checked there.
 
 Needs numpy, Pillow and astronomy-engine (pipeline/.venv has them). It also needs what wyoming_range.py's `fetch`
 caches: the USGS 3DEP tile and OpenStreetMap's glaciers. It reads site/src/pages/lab/_wyoming-range.json (the
-peaks, and the skyline its checks compare against) and site/src/pages/photography/wyoming/_weather.json.
+peaks, and the skyline its checks compare against), site/src/pages/photography/wyoming/_weather.json, and
+site/src/islands/wyoming/data/poses.json (wyoming_island_poses.py: where five photographs were taken, and the
+named summits round the valley; Mount Leidy, the cover photograph's landmark, is taken from it).
 
 The frame. East, north, up at the ranch gate (GATE below: the phone's GPS in IMG_2360, as _wyoming-range.json
 holds it to five places), metres, the origin on the ground there (its height is the DEM's). Every position goes
@@ -25,9 +28,18 @@ the ground whose east and north are the texel's centre: for each centre the lati
 (five Newton steps, to under a millimetre) so that the ground there, at its own height, lands on the centre. At
 20 km a mountain's height moves its east and north by about 7 m, so this is not a map projection of the DEM.
 
+The slab runs from 30,000 m west of the gate to 13,500 m east of it, and from 18,000 m north to 19,000 m south:
+the Teton crest in the west, and in the east the hill the cover photograph was taken from (2.3 km south-east of
+the gate) with what that photograph looks at, out to Mount Leidy (12.9 km from the gate, 10.6 km from the hill).
+All of it is one 10 m grid of texel centres; every sheet is a block of that grid or a mean of it.
+
     site/public/_islands/wyoming/
-    range-h.png     10 m, the Teton front and crest. `up` in 16 bits: R high byte, G low byte, B 0;
-                    up = U_MIN + (R * 256 + G) * U_STEP. The DEM sampled bicubically (Catmull-Rom).
+    range-h.png     10 m, the Teton front and crest (east -26,000 to -13,000, the slab's whole height). `up` in
+                    16 bits: R high byte, G low byte, B 0; up = U_MIN + (R * 256 + G) * U_STEP. The DEM sampled
+                    bicubically (Catmull-Rom).
+    near-h.png      10 m, the ground the five solved photographs were taken on (east -6,000 to +7,000, north
+                    -9,000 to +3,000): the hill, the drainage the cover photograph looks into, the ranch flat,
+                    the river. The same grid, sampling and packing as range-h.
     slab-h.png      30 m, the whole slab, the same packing: the mean of the nine 10 m texels each cell covers.
                     The slab is 37,000 m north to south, which 30 does not divide: the sheet runs 20 m past
                     the south edge (to north = -19,020), and slab-cover with it, so the two share one extent.
@@ -36,8 +48,17 @@ the ground whose east and north are the texel's centre: for each centre the lati
     slab-cover.png  10 m, slab-h's extent, 8 bits: the ESA WorldCover 2021 class of each texel, the class code
                     itself as the grey value (10 tree ... 90 wetland), nearest neighbour.
     site/src/islands/wyoming/data/record.json
-                    the frame, every sheet, the sources, the gate, the peaks in the frame, the sun at the rays
-                    photograph's minute, that afternoon's modelled wind and cloud, and the checks' numbers.
+                    the frame, every sheet, the sources, the gate, the peaks in the frame and Mount Leidy beside
+                    them, the sun at the rays photograph's minute, that afternoon's modelled wind and cloud,
+                    and the checks' numbers.
+
+The ground at a point is read from the first height sheet that covers it: near-h, then range-h, then slab-h
+(`_ground_up`; the record says so under `ground`). near-h and range-h do not meet; each meets slab-h at its
+edges, where the checks give the step between the 10 m ground and the 30 m mean (`overlap`, `overlap_near`).
+
+The slab first ended at east +6,000. The 10 m grid is solved in two blocks split there, each on its own crop of
+the DEM, and the west block is solved exactly as the whole slab once was: so widening the slab left range-h.png
+and range-snow.png as they were byte for byte, and left the values of slab-h and slab-cover west of the split.
 
 The older record (_wyoming-range.json) is not in this frame. Its bearings are great-circle bearings on a sphere
 with geodetic latitudes; the true azimuth on the ellipsoid differs from them by +0.08 degree at Static Peak to
@@ -45,7 +66,9 @@ with geodetic latitudes; the true azimuth on the ellipsoid differs from them by 
 distance; the tangent plane's is 0.3% longer). The checks therefore compare three ways: against that record as
 it stands, against the same summits recomputed on WGS84 by Vincenty's formula (independent of this module's
 frame), and with this module's skyline carried into the record's convention. Where range-h lies is tested apart
-from all three: against some 60,000 of the DEM's own posts, read 5 m to each side as well (`registration`).
+from all three: against some 60,000 of the DEM's own posts, read 5 m to each side as well (`registration`), and
+near-h the same way (`registration_near`). The five photographs' spots in poses.json are read from the sheets
+and set against the ground heights that solve found on the DEM (`frames`).
 
 The land cover fallback the brief allows (canopy height from the Copernicus surface model less 3DEP's bare
 earth) was not needed and is not written: `build` stops if the WorldCover tile is not cached.
@@ -72,6 +95,7 @@ SHEETS_DIR = paths.REPO_ROOT / "site" / "public" / "_islands" / "wyoming"
 RECORD = paths.REPO_ROOT / "site" / "src" / "islands" / "wyoming" / "data" / "record.json"
 OLD_RECORD = wr.OUT_DIR / wr.OUT_JSON
 WEATHER = paths.REPO_ROOT / "site" / "src" / "pages" / "photography" / "wyoming" / "_weather.json"
+POSES = paths.REPO_ROOT / "site" / "src" / "islands" / "wyoming" / "data" / "poses.json"
 
 # The ranch gate: the phone's GPS in IMG_2360, to the seven places Jack's brief gives. _wyoming-range.json
 # holds the same point rounded to five (0.4 m away); `build` refuses a gate that does not round to it.
@@ -82,9 +106,14 @@ WGS84_A = 6378137.0
 WGS84_F = 1 / 298.257223563
 WGS84_E2 = WGS84_F * (2 - WGS84_F)
 
-# The slab and the range inside it: edges, metres east and north of the gate.
-SLAB = {"west": -30000.0, "east": 6000.0, "north": 18000.0, "south": -19000.0}
+# The slab, and the two blocks of it kept at 10 m: edges, metres east and north of the gate.
+SLAB = {"west": -30000.0, "east": 13500.0, "north": 18000.0, "south": -19000.0}
 RANGE = {"west": -26000.0, "east": -13000.0, "north": 18000.0, "south": -19000.0}
+NEAR = {"west": -6000.0, "east": 7000.0, "north": 3000.0, "south": -9000.0}
+# Where the slab first ended. The 10 m grid is solved west of this exactly as it was then (its own crop of the
+# DEM, its own arrays) and east of it apart, so the sheets of the range do not change by a byte when the slab
+# grows eastward. Move the slab's east edge, not this.
+SLAB_SPLIT_EAST = 6000.0
 CELL = 10.0
 SLAB_K = 3  # slab-h's texel is SLAB_K x SLAB_K texels of the 10 m grid
 U_MIN = -300.0
@@ -95,8 +124,16 @@ EYE_M = wr.EYE_M
 K_REFRACTION = wr.K_REFRACTION
 R_EARTH = wr.R_EARTH
 
-FILES = {"range_h": "range-h.png", "slab_h": "slab-h.png", "range_snow": "range-snow.png", "slab_cover": "slab-cover.png"}
+FILES = {"range_h": "range-h.png", "slab_h": "slab-h.png", "near_h": "near-h.png", "range_snow": "range-snow.png",
+         "slab_cover": "slab-cover.png"}
 URL_BASE = "/_islands/wyoming/"
+# The height sheets in the order the ground is read from them: the first that covers a point is its ground.
+GROUND_ORDER = ("near_h", "range_h", "slab_h")
+
+# The cover photograph's landmark: the cone on its skyline. Its name and coordinate come from poses.json's
+# `summits` (Wikidata) by this id; its top is the DEM's highest post within top_within_m of that coordinate,
+# as wyoming_island_poses.summit_table finds it.
+COVER_LANDMARK = {"qid": "Q20714882", "frame": "cover", "top_within_m": 300.0}
 
 WORLDCOVER = {
     "dataset": "ESA WorldCover 10 m 2021 v200 (land cover map)",
@@ -123,7 +160,7 @@ WIND_BLEND = ("2025-08-11T15:45-06:00", 0.75)  # the instant, and how far it lie
 
 # Check b: the bearings the skyline is compared on, and the pass marks the brief sets (degrees).
 SKY_FROM, SKY_TO, SKY_STEP = 246.0, 291.0, 0.1
-PASS = {"peak_deg": 0.03, "skyline_median_deg": 0.01, "skyline_max_deg": 0.05}
+PASS = {"peak_deg": 0.03, "skyline_median_deg": 0.01, "skyline_max_deg": 0.05, "frame_ground_m": 1.5}
 
 
 class IslandError(Exception):
@@ -432,7 +469,8 @@ def _unpng(data: bytes):
 
 
 def load_sheets(rec, sheets_dir=SHEETS_DIR):
-    """The four sheets from disk as the record describes them, each hashed against it."""
+    """Every sheet the record describes, from disk, each hashed against it; the height sheets (range_h, near_h,
+    slab_h: the keys ending _h) as `up` in metres. A record written before near-h has none, and none is loaded."""
     out = {}
     for key, s in rec["sheets"].items():
         data = (Path(sheets_dir) / s["file"]).read_bytes()
@@ -459,21 +497,45 @@ def _usgs(cfg):
     return wr.read_usgs(tif), meta
 
 
-def bake(cfg, log=print):
-    """The four sheets as arrays, the frame, and what was measured on the way."""
-    full, dem_meta = _usgs(cfg)
-    gate_h = float(sample_cubic(full, np.array([GATE["lat"]]), np.array([GATE["lon"]]))[0])
-    frame = Frame(GATE["lat"], GATE["lon"], gate_h)
-    log(f"island: the gate stands at {gate_h:.2f} m in 3DEP")
+def _block(edges):
+    """The columns and rows of the slab's 10 m grid a rectangle covers: (first row, past the last, first column,
+    past the last)."""
+    return (int(round((SLAB["north"] - edges["north"]) / CELL)), int(round((SLAB["north"] - edges["south"]) / CELL)),
+            int(round((edges["west"] - SLAB["west"]) / CELL)), int(round((edges["east"] - SLAB["west"]) / CELL)))
 
-    # the slab's 10 m grid: SLAB_K divides its rows, so it runs past the south edge by up to 20 m
-    nx = int(round((SLAB["east"] - SLAB["west"]) / CELL))
-    ny = int(math.ceil((SLAB["north"] - SLAB["south"]) / (CELL * SLAB_K))) * SLAB_K
-    if nx % SLAB_K:
-        raise IslandError("the slab's width is not a whole number of slab-h texels")
-    east = SLAB["west"] + (np.arange(nx) + 0.5) * CELL
-    north = SLAB["north"] - (np.arange(ny) + 0.5) * CELL
-    corners_e = np.array([SLAB["west"], SLAB["east"], SLAB["west"], SLAB["east"]])
+
+def _dem_top(g: wr.NGrid, lat, lon, within_m):
+    """The DEM's highest post within `within_m` of a coordinate, as wyoming_island_poses.summit_table moves a
+    Wikidata summit: its latitude, longitude and height, and how far it was moved (metres)."""
+    mx, my = terrain.metres_per_degree(lat)
+    r, c = g.rc(lat, lon)
+    rr, cc = int(round(float(r))), int(round(float(c)))
+    k = int(math.ceil(within_m / min(g.dlon * mx, g.dlat * my))) + 1
+    if rr - k < 0 or cc - k < 0 or rr + k >= g.h or cc + k >= g.w:
+        raise IslandError("the landmark's summit is too near the DEM's edge")
+    win = g.z[rr - k:rr + k + 1, cc - k:cc + k + 1]
+    yy, xx = np.mgrid[-k:k + 1, -k:k + 1]
+    dm = np.hypot(xx * g.dlon * mx, yy * g.dlat * my)
+    iy, ix = np.unravel_index(int(np.argmax(np.where(dm <= within_m, win, -1e9))), win.shape)
+    tlat, tlon = float(g.lat0 - (rr - k + iy) * g.dlat), float(g.lon0 + (cc - k + ix) * g.dlon)
+    return tlat, tlon, float(win[iy, ix]), float(math.hypot((tlon - lon) * mx, (tlat - lat) * my))
+
+
+def _landmark(full: wr.NGrid, poses):
+    """The cover photograph's landmark from poses.json's summits, and its top in the DEM."""
+    s = next((q for q in poses["summits"]["items"] if q["qid"] == COVER_LANDMARK["qid"]), None)
+    if s is None:
+        raise IslandError(f"{POSES.name} holds no summit {COVER_LANDMARK['qid']}")
+    tlat, tlon, tz, moved = _dem_top(full, s["lat"], s["lon"], COVER_LANDMARK["top_within_m"])
+    return {"summit": s, "source": poses["summits"]["source"], "fetched_at": poses["summits"].get("fetched_at"),
+            "top": {"lat": tlat, "lon": tlon, "dem_m": tz, "moved_m": moved}}
+
+
+def _solve_block(full: wr.NGrid, frame: Frame, east, north, west_edge, east_edge, log):
+    """The slab's 10 m grid between two east edges (texel centres `east`, every row `north`), on its own crop of
+    the DEM: the crop, then latitude, longitude, height and `up` of each texel's ground, and the worst miss."""
+    nx, ny = len(east), len(north)
+    corners_e = np.array([west_edge, east_edge, west_edge, east_edge])
     corners_n = np.array([SLAB["north"], SLAB["north"], SLAB["north"] - ny * CELL, SLAB["north"] - ny * CELL])
     cla, clo = [], []
     for up in (-400.0, 2400.0):
@@ -481,7 +543,8 @@ def bake(cfg, log=print):
         cla += list(la)
         clo += list(lo)
     g = full.crop(min(cla), min(clo), max(cla), max(clo), margin=60)
-    log(f"island: 3DEP crop {g.w} x {g.h} cells, {float(g.z.min()):.0f} to {float(g.z.max()):.0f} m")
+    log(f"island: east {west_edge:.0f} to {east_edge:.0f}: 3DEP crop {g.w} x {g.h} cells, "
+        f"{float(g.z.min()):.0f} to {float(g.z.max()):.0f} m")
 
     lat = np.zeros((ny, nx))
     lon = np.zeros((ny, nx))
@@ -496,14 +559,45 @@ def bake(cfg, log=print):
         miss = max(miss, float(m.max()))
     log(f"island: {nx} x {ny} texels of the 10 m grid solved; the worst misses its centre by {miss * 1000:.4f} mm; "
         f"up {float(up.min()):.1f} to {float(up.max()):.1f} m")
+    return g, lat, lon, hgt, up, miss
 
-    # range-h: the block of the 10 m grid over the range; slab-h: the mean of each SLAB_K x SLAB_K block
-    c0 = int(round((RANGE["west"] - SLAB["west"]) / CELL))
-    c1 = int(round((RANGE["east"] - SLAB["west"]) / CELL))
-    j0 = int(round((SLAB["north"] - RANGE["north"]) / CELL))
-    j1 = int(round((SLAB["north"] - RANGE["south"]) / CELL))
+
+def bake(cfg, log=print):
+    """The five sheets as arrays, the frame, and what was measured on the way."""
+    if not POSES.is_file():
+        raise IslandError(f"{POSES.name} is not there; pipeline/wyoming_island_poses.py writes it")
+    poses = json.loads(POSES.read_text(encoding="utf-8"))
+    full, dem_meta = _usgs(cfg)
+    gate_h = float(sample_cubic(full, np.array([GATE["lat"]]), np.array([GATE["lon"]]))[0])
+    frame = Frame(GATE["lat"], GATE["lon"], gate_h)
+    log(f"island: the gate stands at {gate_h:.2f} m in 3DEP")
+    landmark = _landmark(full, poses)
+
+    # the slab's 10 m grid: SLAB_K divides its rows, so it runs past the south edge by up to 20 m
+    nx = int(round((SLAB["east"] - SLAB["west"]) / CELL))
+    ny = int(math.ceil((SLAB["north"] - SLAB["south"]) / (CELL * SLAB_K))) * SLAB_K
+    split = int(round((SLAB_SPLIT_EAST - SLAB["west"]) / CELL))
+    if nx % SLAB_K or split % SLAB_K or not 0 < split < nx:
+        raise IslandError("the slab's width, or its split, is not a whole number of slab-h texels")
+    east = SLAB["west"] + (np.arange(nx) + 0.5) * CELL
+    north = SLAB["north"] - (np.arange(ny) + 0.5) * CELL
+    # two blocks, the west one as the slab was first solved (see SLAB_SPLIT_EAST); `g` is that block's crop
+    g, lat, lon, hgt, up, miss = _solve_block(full, frame, east[:split], north, SLAB["west"], SLAB_SPLIT_EAST, log)
+    _, la, lo, h, u, m = _solve_block(full, frame, east[split:], north, SLAB_SPLIT_EAST, SLAB["east"], log)
+    lat, lon, hgt, up = (np.concatenate(p, axis=1) for p in ((lat, la), (lon, lo), (hgt, h), (up, u)))
+    miss = max(miss, m)
+    del la, lo, h, u
+
+    # range-h, near-h: blocks of the 10 m grid; slab-h: the mean of each SLAB_K x SLAB_K block
+    j0, j1, c0, c1 = _block(RANGE)
     range_u = up[j0:j1, c0:c1]
+    nj0, nj1, nc0, nc1 = _block(NEAR)
+    if not (0 <= nj0 < nj1 <= ny and 0 <= nc0 < nc1 <= nx):
+        raise IslandError("near-h leaves the slab")
+    near_u = up[nj0:nj1, nc0:nc1]
     slab_u = up.reshape(ny // SLAB_K, SLAB_K, nx // SLAB_K, SLAB_K).mean(axis=(1, 3))
+    nla, nlo = lat[nj0:nj1, nc0:nc1], lon[nj0:nj1, nc0:nc1]
+    g_near = full.crop(float(nla.min()), float(nlo.min()), float(nla.max()), float(nlo.max()), margin=60)
 
     # the snow, on the DEM's own cells as wyoming_range computes it, then read at the range's texels
     rla, rlo = lat[j0:j1, c0:c1], lon[j0:j1, c0:c1]
@@ -552,13 +646,15 @@ def bake(cfg, log=print):
     level_err = float(np.abs(approx - up).max())
 
     return {
-        "dem": g,
+        "dem": g, "dem_near": g_near, "poses": poses, "landmark": landmark,
         "frame": frame, "dem_meta": dem_meta, "osm": osm, "glaciers": {"names": gl_names, "outlines": gl_n},
         "worldcover_meta": wmeta, "miss_m": miss, "cover_shares": shares, "lakes": lakes,
         "level": {"r_north_m": r_north, "r_east_m": r_east, "max_error_m": level_err},
-        "floats": {"range_h": range_u, "slab_h": slab_u},
-        "arrays": {"range_h": pack16(range_u), "slab_h": pack16(slab_u), "range_snow": range_snow, "slab_cover": slab_cover},
+        "floats": {"range_h": range_u, "slab_h": slab_u, "near_h": near_u},
+        "arrays": {"range_h": pack16(range_u), "slab_h": pack16(slab_u), "near_h": pack16(near_u),
+                   "range_snow": range_snow, "slab_cover": slab_cover},
         "grids": {"range_h": (RANGE["west"], RANGE["north"], CELL), "slab_h": (SLAB["west"], SLAB["north"], CELL * SLAB_K),
+                  "near_h": (NEAR["west"], NEAR["north"], CELL),
                   "range_snow": (RANGE["west"], RANGE["north"], CELL), "slab_cover": (SLAB["west"], SLAB["north"], CELL)},
     }
 
@@ -566,10 +662,10 @@ def bake(cfg, log=print):
 # --- the checks ------------------------------------------------------------------------------
 
 
-def registration(g: wr.NGrid, frame: Frame, rh: Sheet, posts=200000, seed=3, shift=5.0):
-    """Where range-h lies, from the DEM's own posts: each post carried into the frame at its own height and the
-    sheet read there (bilinear), and again `shift` metres to each side. The mean square against the shift is
-    a bowl; its lowest point is how far the sheet's ground is displaced (east, north positive)."""
+def registration(g: wr.NGrid, frame: Frame, rh: Sheet, posts=200000, seed=3, shift=5.0, name="range-h"):
+    """Where a 10 m height sheet lies, from the DEM's own posts: each post carried into the frame at its own
+    height and the sheet read there (bilinear), and again `shift` metres to each side. The mean square against
+    the shift is a bowl; its lowest point is how far the sheet's ground is displaced (east, north positive)."""
     rng = np.random.default_rng(seed)
     r = rng.integers(2, g.h - 2, posts)
     c = rng.integers(2, g.w - 2, posts)
@@ -580,7 +676,7 @@ def registration(g: wr.NGrid, frame: Frame, rh: Sheet, posts=200000, seed=3, shi
     z, east, west, north, south = ms(0, 0), ms(shift, 0), ms(-shift, 0), ms(0, shift), ms(0, -shift)
     low = lambda a, b, c_: 0.5 * (a - c_) / (a - 2 * b + c_) * shift
     d = rh.sample(e, n) - u
-    return {"_readme": ("range-h against the DEM's own posts (each carried into the frame at its height, the sheet read "
+    return {"_readme": (f"{name} against the DEM's own posts (each carried into the frame at its height, the sheet read "
                         "there bilinearly): the root mean square in metres as it lies and read 5 m to each side, and the "
                         "shift at which it would be least."),
             "posts": int(m.sum()), "rms_m": round(math.sqrt(z), 3), "mean_m": round(float(d.mean()), 4),
@@ -637,9 +733,105 @@ def _view(e, n, u):
 
 
 def _ground_up(sheets, e, n):
-    """`up` from the sheets as the brief reads them: range-h where it covers, slab-h elsewhere."""
-    rh, sh = sheets["range_h"], sheets["slab_h"]
-    return np.where(rh.covers(e, n), rh.sample(e, n), sh.sample(e, n))
+    """`up` of the ground from the sheets: near-h where it covers, then range-h where it covers, slab-h
+    elsewhere (GROUND_ORDER). Sheets written before near-h have none, and are read as they were."""
+    u = sheets[GROUND_ORDER[-1]].sample(e, n)
+    for key in reversed(GROUND_ORDER[:-1]):
+        if key in sheets:
+            u = np.where(sheets[key].covers(e, n), sheets[key].sample(e, n), u)
+    return u
+
+
+def _ground_from(sheets, e, n):
+    """Which sheet `_ground_up` reads a point's ground from."""
+    return next(k for k in GROUND_ORDER if k in sheets and (k == GROUND_ORDER[-1] or bool(sheets[k].covers(e, n))))
+
+
+def _sheet_top(s: Sheet, e, n, reach=3):
+    """A sheet's highest texel within `reach` texels of a point: its east, north, up, and how far it is."""
+    c, r = s.cr(e, n)
+    ci, ri = int(round(float(c))), int(round(float(r)))
+    win = s.a[ri - reach:ri + reach + 1, ci - reach:ci + reach + 1]
+    wy, wx = np.unravel_index(int(np.argmax(win)), win.shape)
+    te = float(s.west + (ci - reach + wx + 0.5) * s.cell)
+    tn = float(s.north - (ri - reach + wy + 0.5) * s.cell)
+    return {"east_m": round(te, 1), "north_m": round(tn, 1), "up_m": round(float(win[wy, wx]), 2),
+            "from_summit_m": round(math.hypot(te - e, tn - n), 1)}
+
+
+def landmark_in_frame(frame: Frame, sheets, lm):
+    """The cover photograph's landmark as the record holds it: poses.json's summit, its top in the DEM carried
+    into the frame, and the sheets read there."""
+    s, top = lm["summit"], lm["top"]
+    e, n, u_dem = (float(v) for v in frame.enu(top["lat"], top["lon"], top["dem_m"]))
+    if not bool(sheets["slab_h"].covers(e, n)):
+        raise IslandError(f"{s['name']} is not on the slab")
+    key = _ground_from(sheets, e, n)
+    u = float(_ground_up(sheets, np.array(e), np.array(n)))
+    az, el, d = (float(v) for v in _view(e, n, u))
+    return {
+        "_readme": ("The cone on the skyline of the cover photograph (poses.json, frame `cover`), east of the gate and not "
+                    "one of the range's peaks. name, qid, gnis_id, lat, lon, source: poses.json's `summits` (Wikidata's "
+                    "coordinate; that table carries no height). top: the highest 3DEP post within top_within_m of that "
+                    "coordinate, as the poses solve places the summit; height_m is that post. east_m, north_m: the top in "
+                    "the frame; up_of_dem_post_m: the post itself; up_m: the sheets read there (bilinear) and read_from "
+                    "the sheet that gave it; sheet_top: that sheet's highest texel within three texels. azimuth_deg, "
+                    "elevation_deg, distance_m: from the eye 1.7 m over the gate, with the checks' refraction."),
+        "name": s["name"], "qid": s["qid"], "gnis_id": s.get("gnis_id"), "landmark_of": COVER_LANDMARK["frame"],
+        "lat": s["lat"], "lon": s["lon"], "source": lm["source"], "fetched_at": lm["fetched_at"],
+        "height_m": round(top["dem_m"], 1), "height_from": "USGS 3DEP 1/3 arc-second, the highest post at the summit",
+        "top": {"lat": round(top["lat"], 6), "lon": round(top["lon"], 6), "dem_m": round(top["dem_m"], 1),
+                "from_coordinate_m": round(top["moved_m"], 1), "top_within_m": COVER_LANDMARK["top_within_m"]},
+        "east_m": round(e, 2), "north_m": round(n, 2), "up_m": round(u, 2), "read_from": key,
+        "up_of_dem_post_m": round(u_dem, 2), "sheet_top": _sheet_top(sheets[key], e, n),
+        "azimuth_deg": round(az, 4), "elevation_deg": round(el, 4), "distance_m": round(d, 1),
+    }
+
+
+def frames_on_ground(frame: Frame, sheets, poses, lm_doc):
+    """Each solved photograph's spot (poses.json: lat, lon, and the ground height its solve read from the DEM) read
+    from the sheets; and the cover photograph's landmark from the cover's spot."""
+    rows = []
+    for f in poses["frames"]:
+        h = float(f["ground_m"])
+        for _ in range(3):  # the ground the sheets hold at this latitude and longitude, at its own height
+            e, n, _u = (float(v) for v in frame.enu(f["lat"], f["lon"], h))
+            u = float(_ground_up(sheets, np.array(e), np.array(n)))
+            h = float(frame.geodetic(e, n, u)[2])
+        r_ = lambda v, places: round(v, places) + 0.0  # no minus zero in the record
+        row = {"slug": f["slug"], "east_m": r_(e, 1), "north_m": r_(n, 1), "up_m": r_(u, 2),
+               "read_from": _ground_from(sheets, e, n), "ground_m": round(h, 2), "poses_ground_m": f["ground_m"],
+               "difference_m": r_(h - f["ground_m"], 2)}
+        if "enu" in f:
+            q = f["enu"]
+            row["minus_poses_enu_m"] = [r_(e - q["east_m"], 1), r_(n - q["north_m"], 1), r_(u - q["ground_up_m"], 2)]
+        rows.append(row)
+    worst = max(rows, key=lambda r: abs(r["difference_m"]))
+    out = {"_readme": ("Where each photograph was taken as poses.json solves it (lat, lon), carried into the frame and the "
+                       "ground read there from the sheets (the first of ground.precedence that covers it, bilinear), as a "
+                       "height above sea level, against the ground height that solve read from 3DEP (to 0.1 m). "
+                       "minus_poses_enu_m: this east, north, up less poses.json's own `enu`."),
+           "pass_m": PASS["frame_ground_m"], "max_abs_m": abs(worst["difference_m"]), "worst": worst["slug"],
+           "passes": bool(abs(worst["difference_m"]) <= PASS["frame_ground_m"]), "spots": rows}
+    cover = next((f for f in poses["frames"] if f["slug"] == COVER_LANDMARK["frame"]), None)
+    if cover is not None and lm_doc is not None:
+        c = next(r for r in rows if r["slug"] == cover["slug"])
+        de, dn = lm_doc["east_m"] - c["east_m"], lm_doc["north_m"] - c["north_m"]
+        s, az = _vincenty(cover["lat"], cover["lon"], lm_doc["top"]["lat"], lm_doc["top"]["lon"])
+        seen = next((q for q in cover.get("peaks", []) if q.get("qid") == lm_doc["qid"]), None)
+        out["cover_to_landmark"] = {
+            "_readme": ("From the cover photograph's spot to the landmark's top: in the frame (horizontal distance, azimuth "
+                        "from the frame's north), on WGS84 by Vincenty's formula (geodesic distance, azimuth at the spot), "
+                        "and as poses.json's solve states it."),
+            "landmark": lm_doc["name"], "frame_distance_m": round(math.hypot(de, dn), 1),
+            "frame_azimuth_deg": round(math.degrees(math.atan2(de, dn)) % 360, 3),
+            "wgs84_distance_m": round(s, 1), "wgs84_azimuth_deg": round(az, 3),
+            "poses": None if seen is None else {"bearing_deg": seen["bearing_deg"], "distance_km": seen["distance_km"],
+                                                "lat": seen["lat"], "lon": seen["lon"], "dem_m": seen["dem_m"]},
+            "same_top_as_poses": None if seen is None else bool(
+                abs(seen["lat"] - lm_doc["top"]["lat"]) < 2e-6 and abs(seen["lon"] - lm_doc["top"]["lon"]) < 2e-6
+                and abs(seen["dem_m"] - lm_doc["top"]["dem_m"]) < 0.06)}
+    return out
 
 
 def peaks_in_frame(frame: Frame, sheets, old):
@@ -698,7 +890,7 @@ def skyline(sheets, az_deg, r_from=400.0, r_to=36000.0, step=5.0):
 
 
 def run_checks(frame: Frame, sheets, old, pk):
-    """Checks a and b, the overlap of the two height sheets, and which way round the sheets are."""
+    """Checks a and b, the overlap of each 10 m height sheet with slab-h, and which way round the sheets are."""
     rh_cell = sheets["range_h"].cell
 
     def worst(key, i):
@@ -753,8 +945,10 @@ def run_checks(frame: Frame, sheets, old, pk):
                 "over_0.05": int((np.abs(d) > PASS["skyline_max_deg"]).sum()),
                 "passes": bool(np.median(np.abs(d)) <= PASS["skyline_median_deg"] and np.abs(d).max() <= PASS["skyline_max_deg"])}
 
+    through = ("near-h where it covers, then range-h where it covers, and slab-h" if "near_h" in sheets
+               else "range-h where it covers and slab-h")
     b = {
-        "_readme": ("The skyline from the same eye, rays marched 5 m a step through range-h where it covers and slab-h "
+        "_readme": (f"The skyline from the same eye, rays marched 5 m a step through {through} "
                     "elsewhere, azimuths 246 to 291 every 0.1, against the older record's skyline; degrees. `literal`: "
                     "this frame's azimuth read as that record's bearing. `old_convention`: each skyline point carried to "
                     "latitude, longitude and height and seen as that record sees it (its spherical bearing and distance, "
@@ -773,28 +967,10 @@ def run_checks(frame: Frame, sheets, old, pk):
                      for k in np.argsort(-np.abs(conv))[:12]]},
     }
 
-    # the overlap of the two height sheets: range-h averaged down to slab-h's texels
+    # the overlap of the height sheets: each 10 m sheet averaged down to slab-h's texels, and the step at its edges
+    # (range-h runs the slab's whole height, so only its east and west edges are met inside the slab)
     rh, sh = sheets["range_h"], sheets["slab_h"]
-    k = int(round(sh.cell / rh.cell))
-    c_first = int(math.ceil((rh.west - sh.west) / sh.cell - 1e-9))
-    c_last = int(math.floor((rh.east - sh.west) / sh.cell + 1e-9))
-    r_last = min(int(math.floor((sh.north - rh.south) / sh.cell + 1e-9)), sh.h)
-    j = int(round((sh.west + c_first * sh.cell - rh.west) / rh.cell))
-    block = rh.a[:r_last * k, j:j + (c_last - c_first) * k]
-    mean = block.reshape(r_last, k, c_last - c_first, k).mean(axis=(1, 3))
-    diff = mean - sh.a[:r_last, c_first:c_last]
-    # and the step a reader meets where range-h ends: range-h's edge texels against slab-h read bilinearly there
-    nn = rh.north - (np.arange(rh.h) + 0.5) * rh.cell
-    edges = {}
-    for name, col in (("east_edge", rh.w - 1), ("west_edge", 0)):
-        ee = np.full(rh.h, rh.west + (col + 0.5) * rh.cell)
-        dd = rh.a[:, col] - sh.sample(ee, nn)
-        edges[name] = {"east_m": float(ee[0]), "rms_m": round(float(np.sqrt((dd * dd).mean())), 2),
-                       "max_abs_m": round(float(np.abs(dd).max()), 2)}
-    overlap = {"_readme": ("range-h averaged down to slab-h's texels against slab-h, metres; then, where range-h ends, its "
-                           "edge texels against slab-h read bilinearly at the same points (the step a reader must blend)."),
-               "texels": int(diff.size), "rms_m": round(float(np.sqrt((diff * diff).mean())), 4),
-               "max_abs_m": round(float(np.abs(diff).max()), 4), **edges}
+    overlap = _overlap(rh, sh, "range-h", ("east_edge", "west_edge"))
 
     # which way round: the Grand Teton south of Mount Moran, both west of the gate, in the sheet's own rows and columns
     byname = {q["name"]: q for q in pk}
@@ -806,7 +982,45 @@ def run_checks(frame: Frame, sheets, old, pk):
               "grand_south_of_moran": bool(row(gt) > row(mm) and gt["north_m"] < mm["north_m"]),
               "both_west_of_gate": bool(gt["east_m"] < 0 and mm["east_m"] < 0),
               "highest_texel_of_range_h_is_the_grand": bool(abs(float(rh.a.max()) - gt["sheet_top"]["up_m"]) < 0.05)}
-    return {"a_peaks": a, "b_skyline": b, "overlap": overlap, "orientation": orient}, (az, ang, se, sn)
+    out = {"a_peaks": a, "b_skyline": b, "overlap": overlap, "orientation": orient}
+    if "near_h" in sheets:
+        out["overlap_near"] = _overlap(sheets["near_h"], sh, "near-h", ("east_edge", "west_edge", "north_edge", "south_edge"))
+    return out, (az, ang, se, sn)
+
+
+def _overlap(fine: Sheet, sh: Sheet, name, edge_names):
+    """A 10 m height sheet against slab-h: the sheet averaged down to the slab-h texels it wholly covers, and the
+    step a reader meets where the sheet ends (its edge texels against slab-h read bilinearly at the same points)."""
+    k = int(round(sh.cell / fine.cell))
+    c_first = int(math.ceil((fine.west - sh.west) / sh.cell - 1e-9))
+    c_last = int(math.floor((fine.east - sh.west) / sh.cell + 1e-9))
+    r_first = int(math.ceil((sh.north - fine.north) / sh.cell - 1e-9))
+    r_last = min(int(math.floor((sh.north - fine.south) / sh.cell + 1e-9)), sh.h)
+    j = int(round((sh.west + c_first * sh.cell - fine.west) / fine.cell))
+    i = int(round((fine.north - (sh.north - r_first * sh.cell)) / fine.cell))
+    block = fine.a[i:i + (r_last - r_first) * k, j:j + (c_last - c_first) * k]
+    mean = block.reshape(r_last - r_first, k, c_last - c_first, k).mean(axis=(1, 3))
+    diff = mean - sh.a[r_first:r_last, c_first:c_last]
+    nn = fine.north - (np.arange(fine.h) + 0.5) * fine.cell
+    ee = fine.west + (np.arange(fine.w) + 0.5) * fine.cell
+    edges = {}
+    for edge in edge_names:
+        if edge in ("east_edge", "west_edge"):
+            col = fine.w - 1 if edge == "east_edge" else 0
+            at = np.full(fine.h, fine.west + (col + 0.5) * fine.cell)
+            dd = fine.a[:, col] - sh.sample(at, nn)
+            where = {"east_m": float(at[0])}
+        else:
+            row = 0 if edge == "north_edge" else fine.h - 1
+            at = np.full(fine.w, fine.north - (row + 0.5) * fine.cell)
+            dd = fine.a[row, :] - sh.sample(ee, at)
+            where = {"north_m": float(at[0])}
+        edges[edge] = {**where, "rms_m": round(float(np.sqrt((dd * dd).mean())), 2),
+                       "max_abs_m": round(float(np.abs(dd).max()), 2)}
+    return {"_readme": (f"{name} averaged down to slab-h's texels against slab-h, metres; then, where {name} ends, its "
+                        "edge texels against slab-h read bilinearly at the same points (the step a reader must blend)."),
+            "texels": int(diff.size), "rms_m": round(float(np.sqrt((diff * diff).mean())), 4),
+            "max_abs_m": round(float(np.abs(diff).max()), 4), **edges}
 
 
 # --- the sun, the wind -----------------------------------------------------------------------
@@ -943,10 +1157,14 @@ def build(cfg, sheets_dir=SHEETS_DIR, record_path=RECORD, log=print):
                          "step is the most rounding can leave), the 8-bit sheets byte for byte.")
 
     pk = peaks_in_frame(frame, sheets, old)
+    landmark = landmark_in_frame(frame, sheets, b["landmark"])
     checks, _ = run_checks(frame, sheets, old, pk)
     checks = {"a_peaks": checks["a_peaks"], "b_skyline": checks["b_skyline"], "c_decode": decode,
-              "overlap": checks["overlap"], "orientation": checks["orientation"],
+              "overlap": checks["overlap"], "overlap_near": checks["overlap_near"], "orientation": checks["orientation"],
               "registration": registration(b["dem"], frame, sheets["range_h"]),
+              "registration_near": registration(b["dem_near"], frame, sheets["near_h"], name="near-h"),
+              # through the frame as the record states it (the origin's height to the millimetre), as `check` repeats it
+              "frames": frames_on_ground(Frame(frame.lat0, frame.lon0, round(frame.h0, 3)), sheets, b["poses"], landmark),
               "snow_at_named_glaciers": named_glaciers(b["dem"], frame, b["osm"], sheets["range_snow"]),
               "solve_worst_miss_mm": round(b["miss_m"] * 1000, 5),
               "still_water": {"_readme": ("The DEM's height under WorldCover's permanent water, the four decimetres that hold "
@@ -964,6 +1182,8 @@ def build(cfg, sheets_dir=SHEETS_DIR, record_path=RECORD, log=print):
         "slab_h": _sheet_doc("slab_h", sheets["slab_h"], pngs["slab_h"], {
             **h_extra, "sampling": "the mean of the 3 x 3 texels of the 10 m grid each texel covers (range-h's own values where they overlap)",
             "_readme": "37,000 m is not a multiple of 30: the last row runs 20 m past the slab's south edge (to north -19,020)."}),
+        "near_h": _sheet_doc("near_h", sheets["near_h"], pngs["near_h"], {
+            **h_extra, "sampling": "3DEP sampled bicubically (Catmull-Rom) at each texel centre's own ground"}),
         "range_snow": _sheet_doc("range_snow", sheets["range_snow"], pngs["range_snow"], {
             "holds": "snow, 0..1 as v / 255: the mapped glaciers and snowfields and the modelled late snow",
             "packing": "8-bit grey", "grid": "range_h's",
@@ -1021,19 +1241,28 @@ def build(cfg, sheets_dir=SHEETS_DIR, record_path=RECORD, log=print):
                 "max_error_deg": older_err},
         },
         "sheets": sheet_docs,
+        "ground": {
+            "_readme": ("The ground at a point is read from the first sheet of `precedence` that covers it (covers: bilinear "
+                        "sampling stands on four of that sheet's own texels, that is, the point lies within its `centres`); "
+                        "slab_h covers the whole slab. near_h and range_h do not overlap. Where a 10 m sheet ends, the 30 m "
+                        "mean beside it stands off by the steps in checks.overlap (range_h) and checks.overlap_near (near_h)."),
+            "precedence": list(GROUND_ORDER)},
         "gate": {"label": GATE["label"], "lat": frame.lat0, "lon": frame.lon0, "height_m": round(frame.h0, 3),
                  "east_m": 0.0, "north_m": 0.0, "up_m": 0.0, "eye_above_ground_m": EYE_M,
-                 "slab_h_reads_m": round(float(sheets["slab_h"].sample(np.array(0.0), np.array(0.0))), 2)},
+                 "slab_h_reads_m": round(float(sheets["slab_h"].sample(np.array(0.0), np.array(0.0))), 2),
+                 "near_h_reads_m": round(float(sheets["near_h"].sample(np.array(0.0), np.array(0.0))), 2)},
         "peaks": {
             "_readme": ("The older record's peaks (Wikidata's names and heights; lat, lon: the highest 3DEP post at the summit). "
                         "east_m, north_m: that post in the frame; up_m: range-h read there (bilinear); up_of_dem_post_m: the "
                         "post itself; sheet_top: range-h's highest texel within three texels. azimuth_deg, elevation_deg: from "
-                        "the eye 1.7 m over the gate, with the checks' refraction."),
-            "list": peaks_doc},
+                        "the eye 1.7 m over the gate, with the checks' refraction. cover_landmark is not on the range "
+                        "and not in the list: see its own note."),
+            "list": peaks_doc,
+            "cover_landmark": landmark},
         "sun": sun,
         "wind": wind,
         "sources": {
-            "dem": {"name": u["dataset"], "use": "range-h, slab-h, the gate's height, the snow model",
+            "dem": {"name": u["dataset"], "use": "range-h, near-h, slab-h, the gate's height, the snow model",
                     "tile": dm["tile"], "url": dm["url"], "sha256": dm["sha256"], "bytes": dm["bytes"],
                     "last_modified": dm.get("last_modified"), "fetched_at": dm["fetched_at"], "licence": u["licence"],
                     "licence_url": u["licence_url"], "surface": u["surface"], "vertical_datum": u["vertical_datum"],
@@ -1047,7 +1276,8 @@ def build(cfg, sheets_dir=SHEETS_DIR, record_path=RECORD, log=print):
                            "sha256": wm["sha256"], "bytes": wm["bytes"], "last_modified": wm.get("last_modified"),
                            "fetched_at": wm["fetched_at"], "licence": wm["licence"], "licence_url": wm["licence_url"],
                            "notice": wm["notice"], "doi": wm["doi"]},
-            "peaks": {"name": "Wikidata", "use": "peak names, coordinates and heights, by way of _wyoming-range.json",
+            "peaks": {"name": "Wikidata", "use": ("peak names, coordinates and heights, by way of _wyoming-range.json; the "
+                                                  "cover landmark's name and coordinate, by way of poses.json's summits"),
                       "licence": terrain.WIKIDATA["licence"], "licence_url": terrain.WIKIDATA["licence_url"]},
             "weather": {"name": wsource["name"], "use": "wind and cloud", "url": wsource["url"], "sha256": wsource["sha256"],
                         "fetched_at": wsource["fetched"], "licence": wsource["licence"], "licence_url": wsource["licenceUrl"],
@@ -1062,7 +1292,7 @@ def build(cfg, sheets_dir=SHEETS_DIR, record_path=RECORD, log=print):
         _write(Path(sheets_dir) / FILES[key], data, log)
     _write(Path(record_path), text.encode("utf-8"), log)
     total = sum(len(d) for d in pngs.values())
-    log(f"island: the four sheets are {total} bytes together")
+    log(f"island: the {len(pngs)} sheets are {total} bytes together")
     _report(doc, log)
     return doc
 
@@ -1094,10 +1324,31 @@ def _report(doc, log):
     log(f"check c: {json.dumps({k: v for k, v in c['c_decode'].items() if k != '_readme'})}")
     o = c["overlap"]
     log(f"overlap: rms {o['rms_m']} m, max {o['max_abs_m']} m over {o['texels']} texels; east edge {o['east_edge']}; west edge {o['west_edge']}")
+    if "overlap_near" in c:
+        o = c["overlap_near"]
+        log(f"overlap, near-h: rms {o['rms_m']} m, max {o['max_abs_m']} m over {o['texels']} texels; "
+            + "; ".join(f"{k.replace('_', ' ')} {o[k]}" for k in ("east_edge", "west_edge", "north_edge", "south_edge")))
     log(f"orientation: {json.dumps(c['orientation'])}")
     if "registration" in c:
         log(f"registration: {json.dumps({k: v for k, v in c['registration'].items() if k != '_readme'})}")
         log(f"snow at named glaciers: {json.dumps(c['snow_at_named_glaciers'])}")
+    if "registration_near" in c:
+        log(f"registration, near-h: {json.dumps({k: v for k, v in c['registration_near'].items() if k != '_readme'})}")
+    if "frames" in c:
+        f = c["frames"]
+        log(f"frames (pass {f['pass_m']} m): the sheets' ground less the poses' at each spot: "
+            + ", ".join(f"{r['slug']} {r['difference_m']:+.2f} ({r['read_from']})" for r in f["spots"])
+            + f": {'pass' if f['passes'] else 'FAIL'}")
+        if "cover_to_landmark" in f:
+            t = f["cover_to_landmark"]
+            log(f"frames: cover to {t['landmark']}: {t['frame_distance_m']} m at {t['frame_azimuth_deg']} in the frame, "
+                f"{t['wgs84_distance_m']} m at {t['wgs84_azimuth_deg']} on WGS84; poses.json: {json.dumps(t['poses'])}; "
+                f"the same top as poses: {t['same_top_as_poses']}")
+    lm = doc.get("peaks", {}).get("cover_landmark")
+    if lm:
+        log(f"landmark: {lm['name']} east {lm['east_m']}, north {lm['north_m']}, up {lm['up_m']} from {lm['read_from']} "
+            f"(the DEM's post {lm['up_of_dem_post_m']}; sheet top {lm['sheet_top']}); {lm['height_m']} m; from the gate "
+            f"{lm['distance_m']} m at {lm['azimuth_deg']}, elevation {lm['elevation_deg']}")
     log(f"check a: sheet top over one texel from the summit: {a['sheet_top_over_one_texel']}")
     log(f"check b: azimuths whose skyline ground is west of range-h: {b['skyline_ground_west_of_range_h']}")
     log(f"solve: worst miss {c['solve_worst_miss_mm']} mm; still water: {json.dumps(c['still_water']['levels'])}")
@@ -1139,19 +1390,44 @@ def previews(rec, sheets, out: Path, log=print):
     save(grey(shade_r[r0:r0 + 1200]), "range-h-hillshade-grand.png")
     save(grey(shade_r), "range-h-hillshade-whole.png")
 
-    shade_s = hillshade(sh.a, sh.cell)
+    # the slab and near-h under the rays photograph's sun: from the south-west, 49 degrees up
+    nh, lm = sheets.get("near_h"), rec["peaks"].get("cover_landmark")
+    shade_s = hillshade(sh.a, sh.cell, alt_deg=49.0)
     im = Image.fromarray(grey(shade_s)).convert("RGB")
     d = ImageDraw.Draw(im)
     marks = [("gate", 0.0, 0.0)] + [(n, peaks[n]["east_m"], peaks[n]["north_m"]) for n in ("Grand Teton", "Mount Moran")]
+    if lm:
+        marks.append((lm["name"], lm["east_m"], lm["north_m"]))
     for name, e, n in marks:
         x, y = (e - sh.west) / sh.cell, (sh.north - n) / sh.cell
         d.ellipse([x - 5, y - 5, x + 5, y + 5], outline=(255, 60, 40), width=2)
-        d.text((x + 9, y - 6), name, fill=(255, 60, 40))
-    x0, x1 = (rh.west - sh.west) / sh.cell, (rh.east - sh.west) / sh.cell
-    d.rectangle([x0, 0, x1, (sh.north - rh.south) / sh.cell], outline=(60, 160, 255))
+        d.text((x + 9, y - 6) if x + 100 < im.width else (x - 9 - d.textlength(name), y - 6), name, fill=(255, 60, 40))
+    for s in (rh, nh):
+        if s is not None:
+            d.rectangle([(s.west - sh.west) / sh.cell, (sh.north - s.north) / sh.cell,
+                         (s.east - sh.west) / sh.cell, (sh.north - s.south) / sh.cell], outline=(60, 160, 255))
     im.save(out / "slab-h-hillshade.png")
-    log(f"island: preview {out / 'slab-h-hillshade.png'} ({im.width} x {im.height}; red: gate and two peaks, blue: range-h)")
+    log(f"island: preview {out / 'slab-h-hillshade.png'} ({im.width} x {im.height}; red: the gate, two peaks"
+        f"{' and ' + lm['name'] if lm else ''}; blue: the 10 m sheets)")
     save(grey(shade_s), "slab-h-hillshade-plain.png")
+
+    if nh is not None:
+        shade_n = grey(hillshade(nh.a, nh.cell, alt_deg=49.0))
+        save(shade_n, "near-h-hillshade-plain.png")
+        im = Image.fromarray(shade_n).convert("RGB")
+        d = ImageDraw.Draw(im)
+        spots = [("gate", 0.0, 0.0)] if not POSES.is_file() else [
+            (f["slug"], *(float(v) for v in Frame(rec["frame"]["origin"]["lat"], rec["frame"]["origin"]["lon"],
+                                                  rec["frame"]["origin"]["height_m"]).enu(f["lat"], f["lon"], f["ground_m"])[:2]))
+            for f in json.loads(POSES.read_text(encoding="utf-8"))["frames"]]
+        pts = [(name, (e - nh.west) / nh.cell, (nh.north - n) / nh.cell) for name, e, n in spots]
+        for i, (name, x, y) in enumerate(pts):
+            d.ellipse([x - 5, y - 5, x + 5, y + 5], outline=(255, 60, 40), width=2)
+            # a label to the right; of spots that stand together, the westernmost's goes to its left
+            close = [px for j, (_, px, py) in enumerate(pts) if j != i and abs(x - px) < 60 and abs(y - py) < 20]
+            d.text((x - 9 - d.textlength(name), y - 6) if close and x < min(close) else (x + 9, y - 6), name, fill=(255, 60, 40))
+        im.save(out / "near-h-hillshade.png")
+        log(f"island: preview {out / 'near-h-hillshade.png'} ({im.width} x {im.height}; red: where the photographs were taken)")
 
     s = sn.a.astype(np.float64) / 255.0
     base = grey(shade_r).astype(np.float64)
@@ -1189,9 +1465,13 @@ def check(sheets_dir=SHEETS_DIR, record_path=RECORD, previews_dir=None, log=prin
     frame = Frame(o["lat"], o["lon"], o["height_m"])
     pk = peaks_in_frame(frame, sheets, old)
     checks, _ = run_checks(frame, sheets, old, pk)
+    # a record written before near-h has no landmark and no frames check, and none is made for it
+    lm = rec["peaks"].get("cover_landmark")
+    if lm is not None and POSES.is_file():
+        checks["frames"] = frames_on_ground(frame, sheets, json.loads(POSES.read_text(encoding="utf-8")), lm)
     doc = {**rec, "checks": {**rec["checks"], **checks}}
-    for key in ("a_peaks", "b_skyline", "overlap", "orientation"):
-        if json.loads(json.dumps(checks[key])) != rec["checks"][key]:
+    for key in checks:
+        if json.loads(json.dumps(checks[key])) != rec["checks"].get(key):
             log(f"island: check {key} from the files on disk differs from the record's")
     _report(doc, log)
     if previews_dir:

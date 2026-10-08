@@ -50,13 +50,13 @@
   "slab_h": {
    "file": "slab-h.png",
    "url": "/_islands/wyoming/slab-h.png",
-   "bytes": 2047124,
-   "sha256": "0b55ff28c30c1279a4522efac8d9644b5cba9d636fc9b48911a10ddd9d093694",
-   "width": 1200,
+   "bytes": 2516310,
+   "sha256": "32e1c55b2f0c56bb5bc3d7a2f1767157e4b9cd47b966f49b4abb9abea625ad5b",
+   "width": 1450,
    "height": 1234,
    "metres_per_texel": 30.0,
-   "edges": {"west": -30000.0, "east": 6000.0, "north": 18000.0, "south": -19020.0},
-   "centres": {"west": -29985.0, "east": 5985.0, "north": 17985.0, "south": -19005.0},
+   "edges": {"west": -30000.0, "east": 13500.0, "north": 18000.0, "south": -19020.0},
+   "centres": {"west": -29985.0, "east": 13485.0, "north": 17985.0, "south": -19005.0},
    "holds": "up, metres",
    "packing": "16 bits in an 8-bit RGB PNG: v = R * 256 + G (B is 0); up = u_min + v * step_m = u_min + v / 65535 * (u_max - u_min). In a shader with r, g in 0..1: up = u_min + (r * 65280.0 + g * 255.0) * step_m. Load without colour conversion or premultiplied alpha; linear filtering of R and G separately is exact.",
    "u_min": -300.0,
@@ -64,6 +64,23 @@
    "step_m": 0.04,
    "sampling": "the mean of the 3 x 3 texels of the 10 m grid each texel covers (range-h's own values where they overlap)",
    "_readme": "37,000 m is not a multiple of 30: the last row runs 20 m past the slab's south edge (to north -19,020)."
+  },
+  "near_h": {
+   "file": "near-h.png",
+   "url": "/_islands/wyoming/near-h.png",
+   "bytes": 1692833,
+   "sha256": "e5a292da52627b1560ea481261138df62f1bc136b2c83fc445bee8273805f44b",
+   "width": 1300,
+   "height": 1200,
+   "metres_per_texel": 10.0,
+   "edges": {"west": -6000.0, "east": 7000.0, "north": 3000.0, "south": -9000.0},
+   "centres": {"west": -5995.0, "east": 6995.0, "north": 2995.0, "south": -8995.0},
+   "holds": "up, metres",
+   "packing": "16 bits in an 8-bit RGB PNG: v = R * 256 + G (B is 0); up = u_min + v * step_m = u_min + v / 65535 * (u_max - u_min). In a shader with r, g in 0..1: up = u_min + (r * 65280.0 + g * 255.0) * step_m. Load without colour conversion or premultiplied alpha; linear filtering of R and G separately is exact.",
+   "u_min": -300.0,
+   "u_max": 2321.4,
+   "step_m": 0.04,
+   "sampling": "3DEP sampled bicubically (Catmull-Rom) at each texel centre's own ground"
   },
   "range_snow": {
    "file": "range-snow.png",
@@ -83,13 +100,13 @@
   "slab_cover": {
    "file": "slab-cover.png",
    "url": "/_islands/wyoming/slab-cover.png",
-   "bytes": 801315,
-   "sha256": "0358754f08ca7ff08f049c00527697d9e558d3aa06320ecd416d4dd9b98a903d",
-   "width": 3600,
+   "bytes": 937295,
+   "sha256": "20e9503779e3b690a4003ee52bd7e2f6e0184e5349b1e0dcae92d82158700421",
+   "width": 4350,
    "height": 3702,
    "metres_per_texel": 10.0,
-   "edges": {"west": -30000.0, "east": 6000.0, "north": 18000.0, "south": -19020.0},
-   "centres": {"west": -29995.0, "east": 5995.0, "north": 17995.0, "south": -19015.0},
+   "edges": {"west": -30000.0, "east": 13500.0, "north": 18000.0, "south": -19020.0},
+   "centres": {"west": -29995.0, "east": 13495.0, "north": 17995.0, "south": -19015.0},
    "holds": "land cover class: the grey value is the WorldCover code itself",
    "packing": "8-bit grey; read with nearest filtering",
    "grid": "slab_h's extent at 10 m (three texels to each of slab_h's)",
@@ -106,19 +123,23 @@
     "100": "moss and lichen"
    },
    "share": {
-    "10": 0.4281,
-    "20": 0.0002,
-    "30": 0.3791,
-    "40": 0.0008,
-    "50": 0.0011,
-    "60": 0.0884,
-    "70": 0.0015,
-    "80": 0.0856,
+    "10": 0.4717,
+    "20": 0.0001,
+    "30": 0.3646,
+    "40": 0.0007,
+    "50": 0.001,
+    "60": 0.0751,
+    "70": 0.0012,
+    "80": 0.0715,
     "90": 0.0,
-    "100": 0.0151
+    "100": 0.014
    },
    "_readme": "ESA WorldCover 2021 at 10 m, nearest neighbour at each texel's ground. The year is 2021, the season its own. It calls the sage flat grassland (30); shrubland (20) is almost absent from the slab."
   }
+ },
+ "ground": {
+  "_readme": "The ground at a point is read from the first sheet of `precedence` that covers it (covers: bilinear sampling stands on four of that sheet's own texels, that is, the point lies within its `centres`); slab_h covers the whole slab. near_h and range_h do not overlap. Where a 10 m sheet ends, the 30 m mean beside it stands off by the steps in checks.overlap (range_h) and checks.overlap_near (near_h).",
+  "precedence": ["near_h", "range_h", "slab_h"]
  },
  "gate": {
   "label": "the ranch gate, Moosehead Ranch: the phone's GPS in IMG_2360",
@@ -129,10 +150,11 @@
   "north_m": 0.0,
   "up_m": 0.0,
   "eye_above_ground_m": 1.7,
-  "slab_h_reads_m": -0.21
+  "slab_h_reads_m": -0.21,
+  "near_h_reads_m": 0.0
  },
  "peaks": {
-  "_readme": "The older record's peaks (Wikidata's names and heights; lat, lon: the highest 3DEP post at the summit). east_m, north_m: that post in the frame; up_m: range-h read there (bilinear); up_of_dem_post_m: the post itself; sheet_top: range-h's highest texel within three texels. azimuth_deg, elevation_deg: from the eye 1.7 m over the gate, with the checks' refraction.",
+  "_readme": "The older record's peaks (Wikidata's names and heights; lat, lon: the highest 3DEP post at the summit). east_m, north_m: that post in the frame; up_m: range-h read there (bilinear); up_of_dem_post_m: the post itself; sheet_top: range-h's highest texel within three texels. azimuth_deg, elevation_deg: from the eye 1.7 m over the gate, with the checks' refraction. cover_landmark is not on the range and not in the list: see its own note.",
   "list": [
    {
     "name": "Static Peak",
@@ -530,7 +552,30 @@
     "distance_m": 23841.9,
     "old_record": {"bearing_deg": 311.313, "angle_deg": 3.223}
    }
-  ]
+  ],
+  "cover_landmark": {
+   "_readme": "The cone on the skyline of the cover photograph (poses.json, frame `cover`), east of the gate and not one of the range's peaks. name, qid, gnis_id, lat, lon, source: poses.json's `summits` (Wikidata's coordinate; that table carries no height). top: the highest 3DEP post within top_within_m of that coordinate, as the poses solve places the summit; height_m is that post. east_m, north_m: the top in the frame; up_of_dem_post_m: the post itself; up_m: the sheets read there (bilinear) and read_from the sheet that gave it; sheet_top: that sheet's highest texel within three texels. azimuth_deg, elevation_deg, distance_m: from the eye 1.7 m over the gate, with the checks' refraction.",
+   "name": "Mount Leidy",
+   "qid": "Q20714882",
+   "gnis_id": "1600889",
+   "landmark_of": "cover",
+   "lat": 43.72533611,
+   "lon": -110.40550556,
+   "source": "Wikidata (CC0): mountains within 50 km of the gate, coordinates P625, GNIS id P590",
+   "fetched_at": "2026-10-08T03:35:53Z",
+   "height_m": 3146.5,
+   "height_from": "USGS 3DEP 1/3 arc-second, the highest post at the summit",
+   "top": {"lat": 43.725139, "lon": -110.405972, "dem_m": 3146.5, "from_coordinate_m": 43.5, "top_within_m": 300.0},
+   "east_m": 10831.76,
+   "north_m": -6931.45,
+   "up_m": 1041.17,
+   "read_from": "slab_h",
+   "up_of_dem_post_m": 1053.01,
+   "sheet_top": {"east_m": 10845.0, "north_m": -6945.0, "up_m": 1042.84, "from_summit_m": 18.9},
+   "azimuth_deg": 122.6159,
+   "elevation_deg": 4.6287,
+   "distance_m": 12859.7
+  }
  },
  "sun": {
   "_readme": "The sun's centre from the gate: azimuth from true north through east, altitude raised by refraction for air at 78.6 kPa and 15 C (wyoming_range.sun_at, astronomy-engine); toward_sun_enu is the unit vector from the gate to the sun at the apparent altitude.",
@@ -620,7 +665,7 @@
  "sources": {
   "dem": {
    "name": "USGS 3D Elevation Program (3DEP) 1/3 arc-second DEM, seamless 1 x 1 degree GeoTIFF",
-   "use": "range-h, slab-h, the gate's height, the snow model",
+   "use": "range-h, near-h, slab-h, the gate's height, the snow model",
    "tile": "USGS_13_n44w111",
    "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n44w111/USGS_13_n44w111.tif",
    "sha256": "4b2b5a46a724e8b0f1324d0b74089be62ec09e4e0791ff0f52cd43829579b12f",
@@ -664,7 +709,7 @@
   },
   "peaks": {
    "name": "Wikidata",
-   "use": "peak names, coordinates and heights, by way of _wyoming-range.json",
+   "use": "peak names, coordinates and heights, by way of _wyoming-range.json; the cover landmark's name and coordinate, by way of poses.json's summits",
    "licence": "CC0 1.0 (Wikidata structured data)",
    "licence_url": "https://www.wikidata.org/wiki/Wikidata:Licensing"
   },
@@ -706,7 +751,7 @@
    "summit_lowered_max_m": 3.94
   },
   "b_skyline": {
-   "_readme": "The skyline from the same eye, rays marched 5 m a step through range-h where it covers and slab-h elsewhere, azimuths 246 to 291 every 0.1, against the older record's skyline; degrees. `literal`: this frame's azimuth read as that record's bearing. `old_convention`: each skyline point carried to latitude, longitude and height and seen as that record sees it (its spherical bearing and distance, its angle), against that record at that bearing.",
+   "_readme": "The skyline from the same eye, rays marched 5 m a step through near-h where it covers, then range-h where it covers, and slab-h elsewhere, azimuths 246 to 291 every 0.1, against the older record's skyline; degrees. `literal`: this frame's azimuth read as that record's bearing. `old_convention`: each skyline point carried to latitude, longitude and height and seen as that record sees it (its spherical bearing and distance, its angle), against that record at that bearing.",
    "azimuths": 451,
    "pass_median_deg": 0.01,
    "pass_max_deg": 0.05,
@@ -755,6 +800,7 @@
   "c_decode": {
    "range_h": {"max_abs_m": 0.02, "step_m": 0.04, "within_one_step": true},
    "slab_h": {"max_abs_m": 0.02, "step_m": 0.04, "within_one_step": true},
+   "near_h": {"max_abs_m": 0.02, "step_m": 0.04, "within_one_step": true},
    "range_snow": {"exact": true},
    "slab_cover": {"exact": true},
    "_readme": "Each PNG decoded again: the height sheets against the float array that was packed (metres; half a step is the most rounding can leave), the 8-bit sheets byte for byte."
@@ -766,6 +812,16 @@
    "max_abs_m": 0.0311,
    "east_edge": {"east_m": -13005.0, "rms_m": 0.44, "max_abs_m": 5.88},
    "west_edge": {"east_m": -25995.0, "rms_m": 1.53, "max_abs_m": 14.56}
+  },
+  "overlap_near": {
+   "_readme": "near-h averaged down to slab-h's texels against slab-h, metres; then, where near-h ends, its edge texels against slab-h read bilinearly at the same points (the step a reader must blend).",
+   "texels": 173200,
+   "rms_m": 0.0121,
+   "max_abs_m": 0.0311,
+   "east_edge": {"east_m": 6995.0, "rms_m": 1.06, "max_abs_m": 5.33},
+   "west_edge": {"east_m": -5995.0, "rms_m": 0.67, "max_abs_m": 4.04},
+   "north_edge": {"north_m": 2995.0, "rms_m": 0.4, "max_abs_m": 2.79},
+   "south_edge": {"north_m": -8995.0, "rms_m": 1.22, "max_abs_m": 5.32}
   },
   "orientation": {
    "grand_teton_col_row": [487, 2312],
@@ -786,6 +842,92 @@
    "best_shift_east_m": -0.009,
    "best_shift_north_m": -0.017
   },
+  "registration_near": {
+   "_readme": "near-h against the DEM's own posts (each carried into the frame at its height, the sheet read there bilinearly): the root mean square in metres as it lies and read 5 m to each side, and the shift at which it would be least.",
+   "posts": 168824,
+   "rms_m": 0.151,
+   "mean_m": -0.0007,
+   "rms_read_5m_east": 0.918,
+   "rms_read_5m_west": 0.918,
+   "rms_read_5m_north": 0.927,
+   "rms_read_5m_south": 0.925,
+   "best_shift_east_m": -0.001,
+   "best_shift_north_m": -0.005
+  },
+  "frames": {
+   "_readme": "Where each photograph was taken as poses.json solves it (lat, lon), carried into the frame and the ground read there from the sheets (the first of ground.precedence that covers it, bilinear), as a height above sea level, against the ground height that solve read from 3DEP (to 0.1 m). minus_poses_enu_m: this east, north, up less poses.json's own `enu`.",
+   "pass_m": 1.5,
+   "max_abs_m": 0.15,
+   "worst": "cover",
+   "passes": true,
+   "spots": [
+    {
+     "slug": "gate",
+     "east_m": 0.0,
+     "north_m": 0.0,
+     "up_m": 0.0,
+     "read_from": "near_h",
+     "ground_m": 2080.49,
+     "poses_ground_m": 2080.5,
+     "difference_m": -0.01,
+     "minus_poses_enu_m": [0.0, 0.0, -0.01]
+    },
+    {
+     "slug": "rays",
+     "east_m": 1450.9,
+     "north_m": -1600.4,
+     "up_m": 216.77,
+     "read_from": "near_h",
+     "ground_m": 2297.63,
+     "poses_ground_m": 2297.6,
+     "difference_m": 0.03,
+     "minus_poses_enu_m": [0.0, 0.0, 0.03]
+    },
+    {
+     "slug": "cover",
+     "east_m": 1580.9,
+     "north_m": -1670.4,
+     "up_m": 188.74,
+     "read_from": "near_h",
+     "ground_m": 2269.65,
+     "poses_ground_m": 2269.5,
+     "difference_m": 0.15,
+     "minus_poses_enu_m": [0.0, 0.0, 0.15]
+    },
+    {
+     "slug": "riders",
+     "east_m": -1650.5,
+     "north_m": 0.2,
+     "up_m": -27.06,
+     "read_from": "near_h",
+     "ground_m": 2053.64,
+     "poses_ground_m": 2053.6,
+     "difference_m": 0.04,
+     "minus_poses_enu_m": [0.0, 0.0, 0.05]
+    },
+    {
+     "slug": "two",
+     "east_m": -1200.1,
+     "north_m": 1600.7,
+     "up_m": -29.05,
+     "read_from": "near_h",
+     "ground_m": 2051.76,
+     "poses_ground_m": 2051.8,
+     "difference_m": -0.04,
+     "minus_poses_enu_m": [0.0, 0.0, -0.04]
+    }
+   ],
+   "cover_to_landmark": {
+    "_readme": "From the cover photograph's spot to the landmark's top: in the frame (horizontal distance, azimuth from the frame's north), on WGS84 by Vincenty's formula (geodesic distance, azimuth at the spot), and as poses.json's solve states it.",
+    "landmark": "Mount Leidy",
+    "frame_distance_m": 10642.2,
+    "frame_azimuth_deg": 119.627,
+    "wgs84_distance_m": 10636.7,
+    "wgs84_azimuth_deg": 119.64,
+    "poses": {"bearing_deg": 119.727, "distance_km": 10.62, "lat": 43.725139, "lon": -110.405972, "dem_m": 3146.5},
+    "same_top_as_poses": true
+   }
+  },
   "snow_at_named_glaciers": {
    "Falling Ice Glacier": {"texels": 1199, "mean_snow": 0.943, "east_m": -18517, "north_m": 5135},
    "Middle Teton Glacier": {"texels": 1682, "mean_snow": 0.957, "east_m": -21448, "north_m": -6145},
@@ -800,10 +942,10 @@
   "still_water": {
    "_readme": "The DEM's height under WorldCover's permanent water, the four decimetres that hold the most texels: a lake is one height.",
    "levels": [
-    {"height_m": 2055.4, "texels": 719020, "share_of_water": 0.6301},
-    {"height_m": 2068.2, "texels": 49055, "share_of_water": 0.043},
-    {"height_m": 2096.7, "texels": 41086, "share_of_water": 0.036},
-    {"height_m": 2095.6, "texels": 32609, "share_of_water": 0.0286}
+    {"height_m": 2055.4, "texels": 719020, "share_of_water": 0.6244},
+    {"height_m": 2068.2, "texels": 49160, "share_of_water": 0.0427},
+    {"height_m": 2096.7, "texels": 41089, "share_of_water": 0.0357},
+    {"height_m": 2095.6, "texels": 32610, "share_of_water": 0.0283}
    ]
   }
  }
