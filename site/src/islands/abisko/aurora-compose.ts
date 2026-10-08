@@ -21,6 +21,7 @@ import {
 import { beforeAcesN, codeValueN } from './aurora-maths';
 import { skyRule } from './aurora-rule';
 import { PALETTE } from './env';
+import type { F } from './tsl-types';
 
 export interface Compose {
   /** goes into the island's world */
@@ -47,7 +48,7 @@ export const uSumResY = uniform(SUM_RES[1]);
  * curtains' antialiasing, their lower borders' softness and their cores' depth are all sized by it, so the light
  * keeps the look it has at full scale. Build it outside any If().
  */
-export const frameWidth = (v: Parameters<typeof dFdx>[0]) => abs(dFdx(v)).add(abs(dFdy(v)).mul(uSumResY));
+export const frameWidth = (v: F): F => abs(dFdx(v)).add(abs(dFdy(v)).mul(uSumResY)) as unknown as F;
 
 /** `scale` is the slab's width over 60 m. */
 export function createCompose(scale: number): Compose {

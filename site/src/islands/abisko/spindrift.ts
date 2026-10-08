@@ -1,24 +1,95 @@
+// Snow moving in the air: the spindrift blown low over the ground, and the snow falling (snowfall.ts), one object
+// and one budget. The island's def hangs `object` in the world and calls `update` every frame.
+//
 // Spindrift: snow blown low over the ground in long snaking streamers, down the modelled wind of the record's
-// hour (env.uWind, env.uWindSpeed). Two thin sheets riding the ground a hand's breadth and a forearm above it;
-// the streamers are a pattern carried along the wind in the fragment stage. Nothing is simulated.
+// hour (env.uWind, env.uWindSpeed), as in his frame of snow streaming over dark ice (abisko-20250322-003). Two thin
+// sheets riding the ground a hand's breadth and a forearm above it; the streamers are a pattern carried along the
+// wind in the fragment stage. Nothing is simulated. The pattern is read from a small tiling noise baked once on
+// the CPU (four fields in one texture), not worked out per pixel: the sheets cover the slab, and four Perlin
+// evaluations a pixel on two of them were 1.3 ms of the frame.
 import * as THREE from 'three/webgpu';
-import { cameraPosition, float, Fn, mx_noise_float, positionLocal, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, float, Fn, positionLocal, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { Env } from './env';
+import { createSnowfall, type Snowfall } from './snowfall';
 import { farCamera, farGround, type Terrain } from './terrain';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
 
 export interface Spindrift {
   object: THREE.Object3D;
   update(dt: number, t: number): void;
-  /** frees the far grid (the engine frees the sheets' own geometry and materials with the world) */
+  /** the falling snow, for the checks and for the headlamp (`snow.lamp(glow)`) */
+  snow: Snowfall;
+  /** frees the far grid and the baked noise (the engine frees the sheets' own geometry and materials with the world) */
   dispose(): void;
 }
 
 /** Wind speed in m/s at which drift starts to lift, and at which it runs in full streamers. */
 const LIFT_MS = 1.5;
 const FULL_MS = 5.5;
+/** the baked noise: texels a side, and lattice cells a side (it tiles) */
+const NOISE_TEX = 128;
+const NOISE_CELLS = 8;
+
+/** Four periodic gradient-noise fields (about -0.7..0.7, stored as 0.5 + n / 2), one per channel, tiling. */
+function bakeNoise(): THREE.DataTexture {
+  const S = NOISE_TEX;
+  const C = NOISE_CELLS;
+  let seed = 0x9e3779b9;
+  const rnd = () => {
+    seed = (seed ^ (seed << 13)) >>> 0;
+    seed = (seed ^ (seed >>> 17)) >>> 0;
+    seed = (seed ^ (seed << 5)) >>> 0;
+    return seed / 4294967296;
+  };
+  const data = new Uint8Array(S * S * 4);
+  const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+  for (let ch = 0; ch < 4; ch++) {
+    const gx = new Float32Array(C * C);
+    const gy = new Float32Array(C * C);
+    for (let i = 0; i < C * C; i++) {
+      const a = rnd() * Math.PI * 2;
+      gx[i] = Math.cos(a);
+      gy[i] = Math.sin(a);
+    }
+    const dotG = (ix: number, iy: number, fx: number, fy: number) => {
+      const k = (((iy % C) + C) % C) * C + (((ix % C) + C) % C);
+      return gx[k] * fx + gy[k] * fy;
+    };
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const px = ((x + 0.5) / S) * C;
+        const py = ((y + 0.5) / S) * C;
+        const ix = Math.floor(px);
+        const iy = Math.floor(py);
+        const fx = px - ix;
+        const fy = py - iy;
+        const u = fade(fx);
+        const v = fade(fy);
+        const n00 = dotG(ix, iy, fx, fy);
+        const n10 = dotG(ix + 1, iy, fx - 1, fy);
+        const n01 = dotG(ix, iy + 1, fx, fy - 1);
+        const n11 = dotG(ix + 1, iy + 1, fx - 1, fy - 1);
+        const n = (n00 + (n10 - n00) * u) + ((n01 + (n11 - n01) * u) - (n00 + (n10 - n00) * u)) * v;
+        data[(y * S + x) * 4 + ch] = Math.max(0, Math.min(255, Math.round((0.5 + n * 0.5) * 255)));
+      }
+    }
+  }
+  const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.name = 'spindrift noise';
+  tex.needsUpdate = true;
+  return tex;
+}
 
 export function createSpindrift(terrain: Terrain, env: Env): Spindrift {
   const object = new THREE.Group();
+  object.name = 'spindrift';
   const seg = env.tier >= 3 ? 96 : 192;
   const geo = new THREE.PlaneGeometry(terrain.size, terrain.size, seg, seg);
   geo.rotateX(-Math.PI / 2); // uv (0, 1) is now z = -half: flip v to the rasters' row 0
@@ -27,6 +98,9 @@ export function createSpindrift(terrain: Terrain, env: Env): Spindrift {
   const far = env.tier >= 3 ? null : farGround(geo, seg + 1);
   // metres the pattern has travelled down the wind (integrated on the CPU so a change of wind never jumps it)
   const uTravel = uniform(0);
+  const noiseTex = bakeNoise();
+  /** one noise field (channel 0..3) at p, in lattice cells (the baked one's own units), -0.7..0.7 */
+  const noise = (p: N, ch: 'x' | 'y' | 'z' | 'w'): N => (texture(noiseTex, p.div(NOISE_CELLS)) as N)[ch].mul(2).sub(1);
 
   const sheet = (lift: number, strength: number, seed: number) => {
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
@@ -42,13 +116,13 @@ export function createSpindrift(terrain: Terrain, env: Env): Spindrift {
       const across = p.dot(vec2(w.y.negate(), w.x));
       const a = along.sub(uTravel);
       // a slow meander, so the streamers snake instead of running ruled
-      const sway = mx_noise_float(vec2(a.mul(0.035).add(seed), across.mul(0.05))).mul(1.6);
+      const sway = noise(vec2(a.mul(0.035).add(seed), across.mul(0.05)), 'x').mul(1.6);
       const b = across.add(sway);
-      const long = mx_noise_float(vec2(a.mul(0.09), b.mul(0.85).add(seed * 3.1)));
-      const fine = mx_noise_float(vec2(a.mul(0.24).add(long.mul(0.8)), b.mul(2.6).add(seed * 7.7)));
+      const long = noise(vec2(a.mul(0.09), b.mul(0.85).add(seed * 3.1)), 'y');
+      const fine = noise(vec2(a.mul(0.24).add(long.mul(0.8)), b.mul(2.6).add(seed * 7.7)), 'z');
       const body = long.mul(0.62).add(fine.mul(0.38));
       // gusts: broad patches that travel at about two thirds of the wind
-      const gust = mx_noise_float(vec2(along.sub(uTravel.mul(0.66)).mul(0.03).add(seed * 1.9), across.mul(0.055)));
+      const gust = noise(vec2(along.sub(uTravel.mul(0.66)).mul(0.03).add(seed * 1.9), across.mul(0.055)), 'w');
       const run = smoothstep(float(LIFT_MS), float(FULL_MS), env.uWindSpeed as unknown as ReturnType<typeof float>);
       // more of it over the ice, where nothing holds the snow
       const shore = texture(terrain.metaTex, ruv).r.sub(0.502).mul(64);
@@ -73,17 +147,31 @@ export function createSpindrift(terrain: Terrain, env: Env): Spindrift {
     }
     return mesh;
   };
-  object.add(sheet(0.07, 0.5, 1.3));
-  if (env.tier < 3) object.add(sheet(0.3, 0.28, 4.1));
+  const sheets = new THREE.Group();
+  sheets.name = 'spindrift sheets';
+  sheets.add(sheet(0.07, 0.5, 1.3));
+  if (env.tier < 3) sheets.add(sheet(0.3, 0.28, 4.1));
+  object.add(sheets);
+
+  const snow = createSnowfall(terrain, env);
+  object.add(snow.object);
+
+  const update = (dt: number, t: number): void => {
+    uTravel.value = (uTravel.value as number) + dt * (env.uWindSpeed.value as number);
+    snow.update(dt, t);
+  };
+  // for the checks: move the drift and the snow on by dt seconds while the island is paused
+  object.userData.advance = (dt: number) => update(dt, 0);
 
   return {
     object,
-    update(dt) {
-      uTravel.value = (uTravel.value as number) + dt * (env.uWindSpeed.value as number);
-    },
+    snow,
+    update,
     dispose() {
-      for (const c of object.children) (c as THREE.Mesh).geometry = geo;
+      for (const c of sheets.children) (c as THREE.Mesh).geometry = geo;
       far?.dispose();
+      noiseTex.dispose();
+      snow.dispose();
     },
   };
 }
