@@ -1,0 +1,159 @@
+// Wyoming island: the air between the camera and the ground, and the sky behind a camera that stands in it.
+//
+// The air thins with height: its density is exp(-up / H) of what it is at the gate. Along a straight ray from the
+// camera C to a point P the amount of air passed has a closed form, with a = C.up / H, b = P.up / H, L = |P - C|:
+//     column = L * (exp(-a) - exp(-b)) / (b - a)          (L * exp(-a) where the ray is level)
+// Two things scatter: molecules (Rayleigh: blue far more than red) and haze (Mie: grey, thrown forward). With
+// tau = (betaR + betaM) * column per channel, what reaches the camera is
+//     seen = ground * exp(-tau) + airlight * (1 - exp(-tau))
+// where airlight is the sun scattered toward the camera (each scatterer's phase function for the angle between
+// the view and the sun) plus what the sky lends. Everything is in real space (remap.ts), so the diorama cut
+// has the true cut's air from its saddle.
+//
+// H is the island's own, not the Earth's 8 km: the slab is a piece of the valley with the valley's air lying
+// on it. From the valley floor a ray to the range runs 20 km through it and the range goes blue; from the orbit
+// the camera looks down through 1.5 km of it and the slab stays clear (at 27 degrees the valley floor is seen
+// through an optical depth of 0.05 in red, 0.07 in green, 0.14 in blue). The same formula serves a camera
+// looking straight down (b - a is then large and the column is H * exp(-b) / sin(elevation)).
+//
+// The numbers. A fit to the gate photograph (wyoming-20250808-002, the phone, 8 August 13:26) on the five range
+// patches of views.ts with that hour's sun, the scattering held to what real air does, lands at a mean CIE76
+// difference of 7.8 and a bright, milky range: the phone lifts and cyans its far ground more than air can. His
+// D7500 frames of the same range (riders: Mount Moran from 18 km) show a darker, bluer mass whose relief reads.
+// The air here keeps the fit's Rayleigh (the air's own at 2,100 m), takes less haze and less airlight than the
+// fit, and keeps only part of the airlight's swing toward the sun, so that at the island's own hour (15:44, the
+// east faces in shade) the range is a blue-grey mass with its relief, not a pale cut-out. checks: patches.py.
+import { Vector3 } from 'three/webgpu';
+import * as TSL from 'three/tsl';
+
+// TSL's published types are narrower than its nodes (a number where a node is asked, a vec2 into a vec3):
+// the graph is checked by running it on both backends, not by the compiler.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const { abs, dot, exp, float, length, max, mix, pow, select, uniform, vec3 } = TSL as any;
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type N = any;
+
+export interface AirParams {
+  /** Scale height of the island's air, metres. */
+  H: number;
+  /** Rayleigh scattering per metre at the gate's height: red, green, blue. */
+  rayleigh: [number, number, number];
+  /** Haze scattering per metre at the gate's height. */
+  mie: number;
+  /** Haze's forward throw (Henyey-Greenstein g). */
+  g: number;
+  /** The sun's light scattered into the view, per unit of the sun's luminance. */
+  gain: number;
+  /**
+   * How much of the scatterers' own phase functions the airlight keeps (0: the same in every direction; 1: single
+   * scattering, half as bright again toward an afternoon sun). Many scatterings flatten it.
+   */
+  anisotropy: number;
+  /** What the sky lends the airlight, as a share of the fill's sky colour. */
+  ambient: number;
+  /** The sky straight up, per unit of the sun's luminance: red, green, blue. */
+  zenith: [number, number, number];
+  /**
+   * The colour of sunlight once the air has scattered it, per unit of the sun's luminance. The engine's key light
+   * is warm (it is the sun as it falls on the ground); air lit by many scatterings is not.
+   */
+  tint: [number, number, number];
+  /**
+   * A camera that has left the island's air sees less of it than the column says: above `top` metres the column
+   * is thinned, over `fade` metres, toward `clear` of itself. (The closed form alone leaves the orbit an optical
+   * depth of 0.14 in blue, which lies on the dark forests as a blue cast; 1 puts it back.)
+   */
+  clear: number;
+  top: number;
+  fade: number;
+}
+
+export const AIR: AirParams = {
+  H: 1500,
+  rayleigh: [5.2e-6, 12.1e-6, 29.7e-6],
+  mie: 4.0e-6,
+  g: 0.6,
+  gain: 0.19,
+  anisotropy: 0.3,
+  ambient: 0.02,
+  zenith: [0.012, 0.045, 0.15],
+  tint: [0.55, 1.0, 1.14],
+  clear: 0.25,
+  top: 2500,
+  fade: 4000,
+};
+
+export interface AirUniforms {
+  camReal: N;
+  sun: N;
+  /** The sun's colour times its intensity, and the fill's sky colour times its intensity. */
+  sunE: N;
+  skyE: N;
+}
+
+export interface Air {
+  params: AirParams;
+  betaR: N;
+  betaM: N;
+  H: N;
+  gain: N;
+  ambient: N;
+  zenith: N;
+  tint: N;
+  anisotropy: N;
+  clear: N;
+  /** The airlight for a unit view direction (real space, from the camera). */
+  airlight: (view: N) => N;
+  /** What the camera sees of `rgb` at the real point P (east, north, up). */
+  apply: (rgb: N, P: N) => N;
+  /** The sky in a unit direction (real space). */
+  sky: (dir: N) => N;
+}
+
+export function makeAir(U: AirUniforms, p: AirParams = AIR): Air {
+  const betaR = uniform(new Vector3(...p.rayleigh));
+  const betaM = uniform(p.mie);
+  const H = uniform(p.H);
+  const gain = uniform(p.gain);
+  const ambient = uniform(p.ambient);
+  const zenith = uniform(new Vector3(...p.zenith));
+  const tint = uniform(new Vector3(...p.tint));
+  const g = p.g;
+  // the sun's strength without its colour
+  const sunLum = dot(U.sunE, vec3(0.2126, 0.7152, 0.0722));
+
+  const anisotropy = uniform(p.anisotropy);
+  const airlight = (view: N): N => {
+    const c = dot(view, U.sun);
+    const pr = c.mul(c).add(1).mul(0.75);
+    const pm = float(1 - g * g).div(pow(max(float(1 + g * g).sub(c.mul(2 * g)), 1e-4), 1.5));
+    const phase = betaR.mul(pr).add(vec3(betaM).mul(pm)).div(betaR.add(betaM));
+    return tint.mul(sunLum).mul(gain).mul(mix(vec3(1), phase, anisotropy)).add(U.skyE.mul(ambient));
+  };
+
+  const clear = uniform(p.clear);
+  const apply = (rgb: N, P: N): N => {
+    const d = P.sub(U.camReal);
+    const L = length(d);
+    const view = d.div(max(L, 1e-3));
+    const a = U.camReal.z.div(H);
+    const b = P.z.div(H);
+    const x = b.sub(a);
+    const ea = exp(a.negate().min(40));
+    const column = L.mul(select(abs(x).lessThan(1e-3), ea, ea.sub(exp(b.negate().min(40))).div(x)));
+    const left = mix(clear, float(1), exp(max(U.camReal.z.sub(p.top), 0).div(-p.fade)));
+    const T = exp(betaR.add(betaM).mul(column.mul(left)).negate());
+    return mix(airlight(view), rgb, T);
+  };
+
+  const sky = (dir: N): N => {
+    // the airlight where the view runs level, falling to the zenith's blue above; a little of the haze's glow
+    // about the horizon is already in the airlight
+    const up = max(dir.z, 0);
+    const k = pow(float(1).sub(up), 6);
+    return mix(zenith.mul(sunLum), airlight(dir), k);
+  };
+
+  return { params: p, betaR, betaM, H, gain, ambient, zenith, tint, anisotropy, clear, airlight, apply, sky };
+}
