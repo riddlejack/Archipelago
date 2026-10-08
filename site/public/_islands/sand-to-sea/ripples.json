@@ -1,0 +1,8 @@
+{
+ "what": "Tileable wind-ripple tile for the dune sand: RGB tangent-space normal (x downwind), A height",
+ "method": "anisotropic Swift-Hohenberg stripes grown from noise, skewed through their local phase; no photograph read",
+ "size": 1024,
+ "wavesPerTile": 26,
+ "seed": 20250403,
+ "normalSteepness": 0.34
+}

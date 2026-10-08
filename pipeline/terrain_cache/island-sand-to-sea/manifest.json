@@ -1,0 +1,40 @@
+{
+  "island": "sand-to-sea",
+  "bbox_swne": [
+    39.946,
+    3.186,
+    39.972,
+    3.226
+  ],
+  "dem": {
+    "file": "formentor-mdt05.tif",
+    "sha256": "047a70b50b8188af255c76057b7dc4c68dde0784aea6714770dd050d42902535",
+    "bytes": 1026330,
+    "url": "https://servicios.idee.es/wcs-inspire/mdt?service=WCS&version=2.0.1&request=GetCoverage&coverageId=Elevacion4258_5&subset=Lat(39.946,39.972)&subset=Long(3.186,3.226)&format=image/tiff",
+    "fetched_at": "2026-10-08T03:40:46Z",
+    "grid": {
+      "width": 888,
+      "height": 577
+    },
+    "min_m": 0,
+    "max_m": 299,
+    "dataset": "Modelo Digital del Terreno MDT05 (IGN/CNIG, PNOA LiDAR), INSPIRE elevation WCS, coverage Elevacion4258_5",
+    "licence": "Creative Commons Attribution 4.0 International",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "notice": "MDT05 2015 CC-BY 4.0 scne.es",
+    "surface": "bare earth, whole metres above mean sea level; the sea is coded zero"
+  },
+  "osm": {
+    "file": "formentor-osm.json",
+    "sha256": "8538ebc755c6eff710c172e8acdf276b375178d5e5e204dda3874704b932618b",
+    "bytes": 267764,
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "query": "[out:json][timeout:90];(way[\"highway\"](39.946,3.186,39.972,3.226);way[\"building\"](39.946,3.186,39.972,3.226);way[\"man_made\"](39.946,3.186,39.972,3.226);way[\"natural\"](39.946,3.186,39.972,3.226);way[\"barrier\"](39.946,3.186,39.972,3.226);node[\"man_made\"=\"lighthouse\"](39.946,3.186,39.972,3.226);node[\"natural\"=\"peak\"](39.946,3.186,39.972,3.226);node[\"tourism\"=\"viewpoint\"](39.946,3.186,39.972,3.226););out body geom;",
+    "timestamp_osm_base": "2026-10-08T03:39:07Z",
+    "fetched_at": "2026-10-08T03:40:49Z",
+    "elements": 129,
+    "licence": "Open Database License 1.0 (ODbL)",
+    "licence_url": "https://www.openstreetmap.org/copyright",
+    "notice": "© OpenStreetMap contributors"
+  }
+}
