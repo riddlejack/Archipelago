@@ -68,8 +68,14 @@ function cutCamera(cut: Cut): CutCamera {
     return { ...wide, azimuth: 15, elevation: 15, distance: 870, target: [cx, 130, cz], minDistance: 600, minElevation: 12 };
   }
   if (cut.name !== 'village') return wide;
-  // The village: the old town from the lake side, the wall behind it, the slab whole under the islands page's words.
-  return { ...wide, azimuth: 15, elevation: 40, distance: 1400, target: [0, 60, 0], minDistance: 600, minElevation: 12 };
+  // The village: the old town from the lake side (the camera east by south, square to the lakefront's run), the
+  // wall rising behind it to the slab's cut edge. The orbit turns about the slab's centre 93 m up, the height that
+  // seats the slab lowest under the islands page's words; 1,680 m is the least distance at which the whole slab
+  // stays inside the window (18 px clear of its edges) and clear of every word through a full turn at 35 degrees,
+  // so the page's pull-back is 1.0. Measured on the page at 2000 x 1200 CSS px: the houses across 794 px (752 at
+  // azimuth 0, 648 at 15), the Evangelical spire 25.5 px (the tower 46.5), water 0.25 of the slab's top. At 40
+  // degrees the least distance is 1,715 m and the spire 23 px; at 45, 1,771 m.
+  return { ...wide, azimuth: -10, elevation: 35, distance: 1680, target: [0, 93, 0], minDistance: 600, minElevation: 12 };
 }
 
 export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(location.search)) {
