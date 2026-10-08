@@ -25,6 +25,14 @@ const hash = (p: TslNode) => fract(sin(dot(p, vec2(12.9898, 78.233))).mul(43758.
 
 /** A row's stagger out of a few fixed phases (fractions of the period along u), one to each row of height `rh` in
  *  turn: each phase's pattern is weighted by a filtered band selecting its rows. */
+/** A line's width as drawn: its own `w` metres, widened to about a pixel and a half while the pixel is small beside
+ *  the period it repeats in (so a seam reads as a crisp line from the tripod, as it did), and back to `w` as the
+ *  period comes down toward a pixel (so far off the pattern greys to its true share and nothing flickers). The
+ *  band is still box-filtered at whatever width it is given. */
+function lineWidth(w: number, footprint: TslNode, period: number, from = 0.3, to = 0.85): TslNode {
+  return mix(footprint.mul(1.4).add(w), float(w), smoothstep(from, to, footprint.div(period)));
+}
+
 function staggered(phases: number[], rh: number, v: TslNode, pattern: (phase: number) => TslNode): TslNode {
   const n = phases.length;
   let out: TslNode = float(0);
@@ -53,7 +61,8 @@ export function edgeMaterial(env: Env) {
     const eachK = mix(float(0.5), each, cellContrast(fa.div(BW)));
     const far = float(1).sub(smoothstep(0.3, 0.85, fa.div(BW)));
     // the seam: about a centimetre and a third of dark at each board's edge
-    const seam = filteredPulsePeriodic(0, 0.013, along.add(0.0065), BW);
+    const sw = lineWidth(0.013, fa, BW);
+    const seam = filteredPulsePeriodic(0, sw, along.add(sw.mul(0.5)), BW);
     const grain = env.n(vec2(a.mul(21.0).add(id.mul(1.7)), b.mul(1.25).add(each.mul(9.0)))).r;
     const knot = smoothstep(0.84, 0.9, env.n(vec2(a.mul(19.0).add(id.mul(3.3)), b.mul(7.5))).b);
     const blotch = env.n(vec2(a, b).mul(0.33).add(seed.mul(40.0))).g;
@@ -75,7 +84,8 @@ export function edgeMaterial(env: Env) {
   const row = floor(m.y.div(CH));
   const rowPhase = mix(mix(float(PH[0]), float(PH[1]), step(0.5, fract(row.div(3)).mul(3))), float(PH[2]), step(1.5, fract(row.div(3)).mul(3)));
   const sEach = mix(float(0.5), hash(vec2(floor(m.x.div(SWD).add(rowPhase)), row)), cellContrast(max(fu.div(SWD), fv.div(CH))));
-  const sGap = staggered(PH, CH, m.y, (ph) => filteredPulsePeriodic(0, 0.014, m.x.add(ph * SWD + 0.007), SWD));
+  const gw = lineWidth(0.014, fu, SWD);
+  const sGap = staggered(PH, CH, m.y, (ph) => filteredPulsePeriodic(0, gw, m.x.add(gw.mul(0.5)).add(ph * SWD), SWD));
   const butt = filteredRampPeriodic(0.7 * CH, CH, m.y, CH);
   const moss = smoothstep(0.55, 0.82, env.n(m.mul(0.45).add(seed.mul(13.0))).g);
   let shingle: TslNode = tint.mul(mix(0.7, 1.22, sEach)).mul(mix(0.86, 1.1, env.n(vec2(m.x.mul(3.0), m.y.mul(0.45))).r));
@@ -87,8 +97,8 @@ export function edgeMaterial(env: Env) {
   const RIB = 0.1;
   const rFar = float(1).sub(smoothstep(0.25, 0.7, fu.div(RIB)));
   const rib = sin(m.x.mul((Math.PI * 2) / RIB)).mul(0.5).add(0.5);
-  const lapV = filteredPulsePeriodic(0, 0.016, m.y, 1.9);
-  const lapU = filteredPulsePeriodic(0, 0.016, m.x, 0.9);
+  const lapV = filteredPulsePeriodic(0, lineWidth(0.016, fv.mul(0.54), 1.9, 0.15, 0.5), m.y, 1.9);
+  const lapU = filteredPulsePeriodic(0, lineWidth(0.016, fu.mul(0.54), 0.9, 0.15, 0.5), m.x, 0.9);
   const rust = smoothstep(0.56, 0.84, env.n(vec2(m.x.mul(1.3).add(seed.mul(9.0)), m.y.mul(0.22))).b);
   let sheet: TslNode = tint.mul(mix(float(0.91), mix(float(0.66), float(1.16), rib), rFar)).mul(mix(0.9, 1.08, env.n(m.mul(0.8)).g));
   sheet = mix(sheet, srgb(0x5c4332).mul(mix(0.7, 1.0, mix(float(0.5), rib, rFar))), rust.mul(0.55));
@@ -106,8 +116,9 @@ export function edgeMaterial(env: Env) {
   const bEach = mix(float(0.5), hash(bid), keep), bWarm = mix(float(0.5), hash(bid.add(3.7)), keep);
   const jFar = float(1).sub(smoothstep(0.3, 0.9, fw.div(SH)));
   // joints a couple of centimetres wide, along the courses and between the blocks
-  const jH = filteredPulsePeriodic(0, 0.019, m.y.add(0.0095), SH);
-  const jU = staggered(SPH, SH, m.y, (ph) => filteredPulsePeriodic(0, 0.019, m.x.add(ph * SL + 0.0095), SL));
+  const jw = lineWidth(0.019, fw.mul(0.72), SH, 0.22, 0.65);
+  const jH = filteredPulsePeriodic(0, jw, m.y.add(jw.mul(0.5)), SH);
+  const jU = staggered(SPH, SH, m.y, (ph) => filteredPulsePeriodic(0, jw, m.x.add(jw.mul(0.5)).add(ph * SL), SL));
   const joint = jH.add(jU).sub(jH.mul(jU));
   // each block's upper arris catches the sky, its lower one lies in the joint's shadow
   const arrisTop = filteredRampPeriodic(SH - 0.05, SH - 0.012, m.y, SH);
