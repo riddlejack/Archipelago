@@ -1,7 +1,7 @@
 // Sand to sea island: the slab's ground as one material. The composed ground comes with sheets that say what each
 // metre is (pipeline/island_sand_to_sea.py: masks.png = loose sand, vegetation, wetness; aux.png = road, building
-// footprints, the cape's measured rock; normal.png = the ground's own normal at half a metre, so crest lines stay
-// crisp on a 2 m mesh). Here the sand (sand.ts) and the stone with what grows on it (rock.ts) are laid by those
+// footprints, the cape's measured rock; normal.png = the ground's own normal at half a metre, so crest lines and the
+// 50 cm survey's rock stay crisp on a 2 m mesh; on the cape the vegetation channel is the survey's own canopy). Here the sand (sand.ts) and the stone with what grows on it (rock.ts) are laid by those
 // sheets, and the greening between the two ends is told where it stands: how far along the arc, how near water,
 // how near the dunes' sand. The noises that break the sheets' edges are read from the grown noise tile (noise.png;
 // sand.ts has the taps).
@@ -12,7 +12,14 @@ import {
 import { rockSurface } from './rock';
 import { SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, sandSurface } from './sand';
 
-export type Layout = 'a' | 'b';
+/** The cuts: `t` the Tinfou-sized cut (the default), `a` the arc left to right, `b` the arc front to back. */
+export type Layout = 'a' | 'b' | 't';
+
+/** How a cut lies on the engine's slab: `t` lies as `a` does (the arc left to right, the far edge facing bearing 315).
+ * Code that only needs the orientation (the worm's) is handed this. */
+export function orientation(layout: Layout): 'a' | 'b' {
+  return layout === 'b' ? 'b' : 'a';
+}
 
 
 export interface GroundOptions {
@@ -41,19 +48,24 @@ export interface GroundOptions {
 
 /**
  * The composed slab's own coordinates (x along the arc from the dune end, z across from the front edge) from a world
- * position. Layout A lies with the arc left to right: world x = xs - L/2, world z = W/2 - zs. Layout B has the dune
- * end nearest: world x = W/2 - zs, world z = L/2 - xs.
+ * position. Layouts T and A lie with the arc left to right: world x = xs - L/2, world z = W/2 - zs. Layout B has
+ * the dune end nearest: world x = W/2 - zs, world z = L/2 - xs.
  */
 export function slabCoords(layout: Layout, L: number, W: number) {
   const p = positionWorld;
-  return layout === 'a'
+  return orientation(layout) === 'a'
     ? { xs: p.x.add(L / 2), zs: float(W / 2).sub(p.z) }
     : { xs: float(L / 2).sub(p.z), zs: float(W / 2).sub(p.x) };
 }
 
 /** The same, for a point in JS. */
 export function slabToWorld(layout: Layout, L: number, W: number, xs: number, zs: number): [number, number] {
-  return layout === 'a' ? [xs - L / 2, W / 2 - zs] : [W / 2 - zs, L / 2 - xs];
+  return orientation(layout) === 'a' ? [xs - L / 2, W / 2 - zs] : [W / 2 - zs, L / 2 - xs];
+}
+
+/** And back: the slab's own metres from a world point. */
+export function worldToSlab(layout: Layout, L: number, W: number, x: number, z: number): [number, number] {
+  return orientation(layout) === 'a' ? [x + L / 2, W / 2 - z] : [L / 2 - z, W / 2 - x];
 }
 
 function sheet(t: THREE.Texture, srgb = false) {
@@ -73,7 +85,7 @@ export function createGroundMaterial(o: GroundOptions) {
   const M = texture(sheet(o.masks), uvS);
   const A = texture(sheet(o.aux), uvS);
   const nS = texture(sheet(o.normal), uvS).xyz.mul(2).sub(1);
-  const macroNormal = normalize(o.layout === 'a' ? vec3(nS.x, nS.y, nS.z.negate()) : vec3(nS.z.negate(), nS.y, nS.x.negate()));
+  const macroNormal = normalize(orientation(o.layout) === 'a' ? vec3(nS.x, nS.y, nS.z.negate()) : vec3(nS.z.negate(), nS.y, nS.x.negate()));
 
   const noise = noiseTaps(o.noise);
   const p = positionWorld;

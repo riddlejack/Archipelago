@@ -6,7 +6,7 @@ import { ARRIVAL_PHOTO } from './arrival';
 import { loadSandToSea } from './def';
 
 const q = new URLSearchParams(location.search);
-const layout = q.get('layout') === 'b' ? 'b' : 'a';
+const layout = q.get('layout') === 'b' ? 'b' : q.get('layout') === 'a' ? 'a' : 't';
 const host = document.getElementById('island');
 /** His photographs for the left half of the window: the file, and the frame's own height in degrees (30 mm on the
  * D7500: 28.3 on the lighthouse frame's crop, 20.6 on the dune frame's). The photograph fills the half by its height,
@@ -48,17 +48,22 @@ async function start() {
   };
   const view = q.get('view');
   if (view === 'hill') {
-    // the frame's centre is 3.4 degrees under the horizon and on the tower
+    // the frame's centre is on the tower and half a degree under the level: laid beside the island its sea horizon
+    // falls at mid-height (it dips 0.43 degrees from 178 m), so the two halves share one horizon. (It was -2.6, which
+    // stood the island's lighthouse 2 degrees higher than his.)
     const v = places.vantage, l = places.lamp;
     const dist = Math.hypot(l.x - v.x, l.z - v.z);
-    const drop = Math.tan((Number(q.get('pitch') ?? -2.6) * Math.PI) / 180) * dist;
+    const drop = Math.tan((Number(q.get('pitch') ?? -0.5) * Math.PI) / 180) * dist;
     stand([v.x, v.y, v.z], [l.x, v.y + drop, l.z], 41.7);
   } else if (view === 'dunes') {
     // a spot on the dunes in the slab's own metres, an eye 1.7 m up, looking `off` degrees left of the sun.
-    // The defaults are the judging frame beside DSC_5106 (layout A): a low rise 80 m down the wind from a dune's
-    // crest, looking nearly up the wind as his frame does (the sun before the lens and to its right, the dune's lee
-    // and the sheet coming off it turned to the lens, a hollow in soft shade between, the ripples at a slant).
-    const xs = Number(q.get('x') ?? 452), zs = Number(q.get('z') ?? 724);
+    // The defaults are the judging frame beside DSC_5106: a low rise down the wind from a dune's crest, looking
+    // nearly up the wind as his frame does (the sun before the lens and to its right, the dune's lee and the sheet
+    // coming off it turned to the lens, a hollow in soft shade between, the ripples at a slant). On the Tinfou cut
+    // the bake places it (meta.json, composition.judging: 85 m down the wind of the big dune's brink, on the low
+    // domes); on layout A it is x 452, z 724.
+    const judging = places.meta.composition.judging;
+    const xs = Number(q.get('x') ?? judging?.x ?? 452), zs = Number(q.get('z') ?? judging?.z ?? 724);
     const [wx, wz] = places.toWorld(xs, zs);
     const ctx = places.ctx!;
     const eye = ctx.heightAt(wx, wz) + Number(q.get('eye') ?? 1.7);

@@ -1,11 +1,13 @@
 // Sand to sea: a composed slab, not a map. Dunes at one end, placed from the phone's GPS fix on the dune photographs
-// (30.24 N, 5.60 W, south-east of Zagora) and shaped by that afternoon's modelled wind; the foothills greening across
-// the middle; the last 830 m of Cap de Formentor, measured (IGN's 5 m model, OpenStreetMap), with the lighthouse, at
-// the sea end. By day: the sun of 3 April 2025, 16:43 GMT, at the dunes (the minute of his dune photograph, DSC_5106;
+// (30.24 N, 5.60 W, south-east of Zagora, the Tinfou patch) and shaped by that afternoon's modelled wind; the
+// foothills greening across the middle; the end of Cap de Formentor, measured (Spain's 2024 50 cm LiDAR survey,
+// OpenStreetMap registered on it), with the lighthouse, at the sea end. By day: the sun of 3 April 2025, 16:43 GMT, at the dunes (the minute of his dune photograph, DSC_5106;
 // the wind is the record's for that minute, in the bake's meta.json). The ground is this island's own
 // (ground.ts: sand, stone, scrub laid by baked sheets); the engine hangs the skirts and the plinth from it.
 //
-// Two layouts for Jack to choose between (the same pieces): `a`, the arc left to right; `b`, the arc front to back.
+// Three cuts for Jack to choose between: `t` (the default), the Tinfou-sized cut, 1.44 x 0.72 km: the real dune patch
+// at its true size, his Atlas valley in terraces down to a cove, the cape from 205 m behind his hill; `a`, the arc
+// left to right, 2.0 x 0.96 km; `b`, the arc front to back. `?layout=a|b` for the older two.
 // Everything baked is under site/public/_islands/sand-to-sea/<layout>/ (pipeline/island_sand_to_sea.py); the tiles the
 // materials read (ripples, rock, noise) are beside the layouts.
 //
@@ -19,7 +21,7 @@ import { groundGeometry } from '../slab';
 import { bearingToWorld } from '../sun';
 import type { IslandContext, IslandDef } from '../types';
 import { createCrestPlumes, findBrinks } from './dust';
-import { type Layout, createGroundMaterial, slabToWorld } from './ground';
+import { type Layout, createGroundMaterial, orientation, slabToWorld, worldToSlab } from './ground';
 import { type Arrival, createArrival } from './arrival';
 import { LIGHTHOUSE, createLighthouse } from './lighthouse';
 import { type WormToy, createWormToy } from './worm';
@@ -33,9 +35,13 @@ export const DUNES_UTC = '2025-04-03T16:43:00Z';
 export interface SlabMeta {
   size: { L: number; W: number };
   wind: { dunes: { fromDeg: number; towardDeg: number; mph: number; gustMph: number } };
-  lighthouse: { x: number; z: number; groundY: number };
+  lighthouse: {
+    x: number; z: number; groundY: number;
+    /** what the 50 cm survey says (pipeline/island_sand_to_sea_cape.py, lighthouse_facts) */
+    survey?: { towerTopY: number; houseFloorY: number; houseRoofY: number; towerX: number; towerZ: number; towerWorld: [number, number, number] };
+  };
   vantage: { x: number; z: number; groundY: number; hilltop?: { x: number; z: number; groundY: number } };
-  composition: { duneField: { toX: number }; capeMeasuredFromX: number };
+  composition: { duneField: { toX: number }; capeMeasuredFromX: number; judging?: { x: number; z: number } };
   sun: { formentorDusk: { azimuth: number; elevation: number } };
   roads?: { measured?: boolean; points: [number, number, number][] }[];
 }
@@ -47,6 +53,12 @@ export interface SandToSeaPlaces {
   upBearing: number;
   /** where he stood, eye height included */
   vantage: THREE.Vector3;
+  /** how the vantage was found from the phone's fix (the derivation in build(), for the log and the choices page) */
+  vantageWalk: {
+    eyeY: number; fixGroundY: number; toward: 'lighthouse' | 'hilltop' | 'none'; metres: number;
+    /** with the light-trail solve: how far it lies from the walk's end, and its eye */
+    solvedApartM?: number; solvedEyeY?: number;
+  } | null;
   /** the lamp */
   lamp: THREE.Vector3;
   toWorld: (xs: number, zs: number) => [number, number];
@@ -89,7 +101,7 @@ async function loadData(url: string) {
   return t;
 }
 
-export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParams(location.search)) {
+export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParams(location.search)) {
   const dir = `${ROOT}/${layout}`;
   const [heights, meta] = (await Promise.all([json(`${dir}/heights.json`), json(`${dir}/meta.json`)])) as [any, SlabMeta];
   const { L, W } = meta.size;
@@ -98,16 +110,34 @@ export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParam
   const w3 = bearingToWorld(meta.wind.dunes.towardDeg, 0, up);
   const windTo: [number, number] = [w3[0], w3[2]];
   const windMs = meta.wind.dunes.mph * 0.44704;
-  const TERRACE_Y = 210 - LIGHTHOUSE.lampHeight; // the charted focal plane less the lamp's height over the terrace
+  // The house's floor. From the 50 cm survey: the bare earth under the house, 173.0 m (the surface model has its roof
+  // at 178.0 and the tower's top at 199.3). Before the survey it was the charted focal plane (210 m) less the lamp's
+  // measured height over the terrace (21.8 m): 188.2 m, which stood the house on 9 m of masonry over the 5 m model's
+  // 179 m; the chart's 210 m is some 12 m over the surveyed tower.
+  const TERRACE_Y = meta.lighthouse.survey?.houseFloorY ?? 210 - LIGHTHOUSE.lampHeight;
 
   const places: SandToSeaPlaces = {
     layout, meta, upBearing: up, toWorld, ctx: null, uniforms: null, worm: null, arrival: null,
-    vantage: new THREE.Vector3(), lamp: new THREE.Vector3(),
+    vantage: new THREE.Vector3(), lamp: new THREE.Vector3(), vantageWalk: null,
   };
   let sandUniforms: any = null;
   let noiseTile: THREE.Texture | null = null;
   /** what the worm toy takes from the ground (only kept with `?worm`) */
   let forWorm: { material: THREE.Material; normal: THREE.Texture; ripples: THREE.Texture } | null = null;
+
+  /** The camera's ground and colliders need the context; `limits` is called before `build` hands it over. */
+  let ctx0: IslandContext | null = null;
+  /** Boxes round the lighthouse complex, from the survey (the house's 19.7 m square round the tower, up to its roof;
+   * the tower, its gallery about 7 m across, up to its top), else from the OSM node and the old model's heights. */
+  function lighthouseColliders() {
+    const sv = meta.lighthouse.survey;
+    const [ox, oz] = toWorld(meta.lighthouse.x, meta.lighthouse.z);
+    const [tx, tz] = sv ? [sv.towerWorld[0], sv.towerWorld[2]] : [ox, oz];
+    const floor = TERRACE_Y, roof = sv?.houseRoofY ?? TERRACE_Y + 5, top = sv?.towerTopY ?? TERRACE_Y + LIGHTHOUSE.lampHeight + 3;
+    const box = (cx: number, cz: number, half: number, y0: number, y1: number) =>
+      ({ box: [cx - half, y0, cz - half, cx + half, y1, cz + half] as [number, number, number, number, number, number] });
+    return [box(tx, tz, 10.6, floor - 1, roof + 1.5), box(tx, tz, 4.2, floor - 1, top + 1.5)];
+  }
 
   const def: IslandDef = {
     id: 'sand-to-sea',
@@ -126,15 +156,33 @@ export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParam
     },
     camera: {
       fov: 30,
-      azimuth: Number(q.get('az') ?? (layout === 'a' ? -14 : 0)),
+      azimuth: Number(q.get('az') ?? (layout === 'b' ? 0 : -14)),
       elevation: Number(q.get('el') ?? 30),
       // the slab is long and low: stand nearer than the engine's default, which fits the slab's whole box
-      distance: Number(q.get('dist') ?? Math.max(L, W) * (layout === 'a' ? 1.42 : 1.75)),
-      // The nearest view is the nearest that holds (ISLANDS section 9): from closer than this the scrub is a stain
-      // and the 2 m ground shows its facets. Widen it as detail lands.
-      minDistance: Math.max(L, W) * (layout === 'a' ? 0.8 : 1.0),
-      minElevation: 16,
+      distance: Number(q.get('dist') ?? Math.max(L, W) * (layout === 'b' ? 1.75 : 1.42)),
+      // (the opening's nearest view; `limits` below sets it by place)
+      minDistance: Math.max(L, W) * (layout === 'b' ? 1.0 : 0.8),
+      minElevation: 14,
       target: [0, 35, 0],
+      // The closest view that holds, by place (ISLANDS section 9; the core's round-two camera): on the erg down to a
+      // dune's crest at a few metres; over the valley and the drawn hills (their relief is the survey's, transplanted)
+      // about 45 m; on the measured cape what the 50 cm ground holds, about 35 m from the rock; over open sea 60 m.
+      limits: (x, z) => {
+        const [xs] = worldToSlab(layout, L, W, x, z);
+        const s = (a: number, b: number, v: number) => {
+          const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+          return t * t * (3 - 2 * t);
+        };
+        const ergTo = meta.composition.duneField.toX + 30, capeFrom = meta.composition.capeMeasuredFromX;
+        let d = 6 + (45 - 6) * s(ergTo - 20, ergTo + 40, xs);
+        d += (35 - d) * s(capeFrom - 40, capeFrom + 10, xs);
+        if (ctx0 && ctx0.heightAt(x, z) < -2) d = Math.max(d, 60);
+        return { minDistance: q.has('mind') ? Number(q.get('mind')) : d };
+      },
+      // low angles once close: a crest at eye height, the surf at the cliff foot
+      close: { distance: 160, minElevation: 2 },
+      clearance: 2.5,
+      colliders: lighthouseColliders(),
     },
     slab: { baseDepth: 85 },
 
@@ -148,7 +196,7 @@ export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParam
       noiseTile = noise;
       const material = createGroundMaterial({
         layout, L, W, masks, aux, normal, ripples, rockTile, rockTone, noise, windTo, windMs,
-        capeFromX: meta.composition.capeMeasuredFromX,
+        capeFromX: meta.composition.capeMeasuredFromX, duneToX: layout === 't' ? meta.composition.duneField.toX : undefined,
         sunDir: ctx.sunDirection.toArray() as [number, number, number],
       });
       sandUniforms = material.sandUniforms;
@@ -163,6 +211,7 @@ export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParam
     build: (ctx) => {
       const hf = ctx.heightfield!;
       places.ctx = ctx;
+      ctx0 = ctx;
 
       // the ground's height as a texture (row 0 the far edge), for the veil and the stand-in sea
       const htex = new THREE.DataTexture(hf.y, hf.nx, hf.nz, THREE.RedFormat, THREE.FloatType);
@@ -172,8 +221,9 @@ export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParam
       const size: [number, number] = [hf.width, hf.depth];
 
       // the veil off the crests: brinks inside the dune field only
-      const duneEnd = meta.composition.duneField.toX + 70;
-      const inDunes = (x: number, z: number) => (layout === 'a' ? x + L / 2 : L / 2 - z) < duneEnd;
+      // (on the Tinfou cut the valley's terrace risers lie 20 m past the patch: no brinks are looked for there)
+      const duneEnd = meta.composition.duneField.toX + (layout === 't' ? 20 : 70);
+      const inDunes = (x: number, z: number) => worldToSlab(layout, L, W, x, z)[0] < duneEnd;
       const emitters = findBrinks(ctx.heightAt, [min[0] + 4, min[1] + 4], [-min[0] - 4, -min[1] - 4], windTo, 3, inDunes);
       const plumes = createCrestPlumes({
         emitters, count: Number(q.get('plumes') ?? 60000), windTo, windMs, noise: noiseTile!,
@@ -186,31 +236,51 @@ export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParam
       if (q.has('ripple') && sandUniforms) sandUniforms.ripple.value = Number(q.get('ripple'));
       places.uniforms = { sand: sandUniforms, plumes: plumes.plumeUniforms };
 
-      // the lighthouse on its terrace (188 m: the focal plane less the lamp's measured height)
+      // the lighthouse at OpenStreetMap's node, its group's origin where lighthouse.ts asks (LIGHTHOUSE.groupY, 188.2
+      // m: everything inside it stands at its surveyed height less that); the lamp from its own frame
+      const LH = LIGHTHOUSE as typeof LIGHTHOUSE & { groupY?: number; lampLocal?: THREE.Vector3; vantageLocal?: THREE.Vector3 };
+      const GROUP_Y = LH.groupY ?? 210 - LIGHTHOUSE.lampHeight;
       const [lx, lz] = toWorld(meta.lighthouse.x, meta.lighthouse.z);
-      const lh = createLighthouse(Math.max(3, TERRACE_Y - ctx.heightAt(lx, lz) + 4));
-      lh.position.set(lx, TERRACE_Y, lz);
+      const lh = createLighthouse(Math.max(3, GROUP_Y - ctx.heightAt(lx, lz) + 4));
+      lh.position.set(lx, GROUP_Y, lz);
       lh.rotation.y = ((up - 315) * Math.PI) / 180; // the model's +x is bearing 45, as layout A's world x is
       ctx.world.add(lh);
-      places.lamp.set(lx, TERRACE_Y + LIGHTHOUSE.lampHeight, lz);
+      lh.updateMatrixWorld(true);
+      if (LH.lampLocal) places.lamp.copy(lh.localToWorld(LH.lampLocal.clone()));
+      else places.lamp.set(lx, GROUP_Y + LIGHTHOUSE.lampHeight, lz);
 
-      // where he stood. The phone's fix on the tripod frame is on the knoll's slope at 183 m; the long exposure's own
-      // geometry (its sea horizon crosses the house 2.9 m above the terrace, 346 m away) puts the lens 5.6 m above
-      // the terrace, about 194 m: some 10 m up the slope from the fix. So: from the fix towards the knoll's top,
-      // the first ground that carries a tripod at that height. (Derived; the choices page asks him.)
+      // where he stood (a check, where the lighthouse's own solve is given: below). The long exposure's own geometry (its sea horizon crosses the house 2.9 m above the terrace,
+      // 346 m away) puts the lens 5.6 m above the house's floor. On the 50 cm survey that is 178.6 m, and the phone's
+      // fix on the tripod frame lies on the knoll's slope at 183.3 m, so the lens stood a little down the slope from
+      // the fix: from the fix towards the lighthouse, the first ground that carries a tripod (1.5 m) at that height.
+      // (On the 5 m model the floor was 188.2 and the walk went the other way, up towards the hilltop. Derived either
+      // way; the choices page asks him.)
       const EYE_Y = TERRACE_Y + 5.6;
       const fix = toWorld(meta.vantage.x, meta.vantage.z);
       let [vx, vz] = fix;
+      const fixY = ctx.heightAt(fix[0], fix[1]) + 1.5;
       const top = meta.vantage.hilltop ? toWorld(meta.vantage.hilltop.x, meta.vantage.hilltop.z) : null;
-      if (top) {
-        const d = Math.hypot(top[0] - fix[0], top[1] - fix[1]);
+      const goal = fixY > EYE_Y ? [lx, lz] : top;
+      let walked = 0;
+      if (goal && Math.abs(fixY - EYE_Y) > 0.25) {
+        const d = Math.hypot(goal[0] - fix[0], goal[1] - fix[1]);
         for (let step = 0; step <= Math.min(d, 60); step += 0.5) {
-          const x = fix[0] + ((top[0] - fix[0]) / d) * step, z = fix[1] + ((top[1] - fix[1]) / d) * step;
-          vx = x; vz = z;
-          if (ctx.heightAt(x, z) + 1.5 >= EYE_Y) break;
+          const x = fix[0] + ((goal[0] - fix[0]) / d) * step, z = fix[1] + ((goal[1] - fix[1]) / d) * step;
+          vx = x; vz = z; walked = step;
+          const y = ctx.heightAt(x, z) + 1.5;
+          if (fixY > EYE_Y ? y <= EYE_Y : y >= EYE_Y) break;
         }
       }
+      places.vantageWalk = { eyeY: EYE_Y, fixGroundY: fixY - 1.5, toward: !goal || walked === 0 ? 'none' : fixY > EYE_Y ? 'lighthouse' : 'hilltop', metres: walked };
       places.vantage.set(vx, ctx.heightAt(vx, vz) + 1.5, vz);
+      // The lighthouse's builder solved his vantage from the frame's light trails on the road (lighthouse-plan.json:
+      // eye 178.76 m, 12 m north of the fix, the frame's centre at bearing 47.5 and 0.5 degrees down): where it is
+      // given it is used, and the walk above stays as the check (it lands within a few metres and 0.2 m of it).
+      if (LH.vantageLocal) {
+        const solved = lh.localToWorld(LH.vantageLocal.clone());
+        places.vantageWalk = { ...places.vantageWalk!, solvedApartM: Math.hypot(solved.x - vx, solved.z - vz), solvedEyeY: solved.y };
+        places.vantage.copy(solved);
+      }
 
       // STAND-IN: the sea as a flat sheet, clear over the shallows and blue with depth, until the engine's water
       // (matt on purpose: a flat sheet with a mirror's gloss throws one blown glare at the low sun)
@@ -250,7 +320,7 @@ export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParam
       // the one toy, behind its switch: a click on the dunes plants a thumper (worm.ts)
       if (forWorm) {
         places.worm = createWormToy({
-          ctx, layout, L, W, duneToX: meta.composition.duneField.toX, toWorld, groundMaterial: forWorm.material,
+          ctx, layout: orientation(layout), L, W, duneToX: meta.composition.duneField.toX, toWorld, groundMaterial: forWorm.material,
           normal: forWorm.normal, ripples: forWorm.ripples, noise: noiseTile!, windTo, windMs, ground: { tex: htex, min, size }, q,
         });
       }
