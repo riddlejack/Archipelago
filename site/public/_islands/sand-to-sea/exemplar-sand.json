@@ -1,0 +1,101 @@
+{
+ "what": "Dune sand exemplars from Jack's DSC_5107 (top) and DSC_5106 (bottom), stacked: R, G slope along columns and rows; B height; A albedo (log); each patch's downwind direction in (column, row) is frames[i].downwind",
+ "method": "plane fitted so the ripple spacing is uniform; rectified at true scale; shading split from albedo; height by linear shape from shading along the wind; see pipeline/island_sand_to_sea_exemplar.py",
+ "patches": 2,
+ "width": 2048,
+ "height": 512,
+ "metresPerTexel": 0.005,
+ "patchMetres": [
+  10.24,
+  2.56
+ ],
+ "rippleSpacingM": 0.17,
+ "rippleIndex": 15.0,
+ "slopeRange": 0.2578,
+ "heightRange": 0.01096,
+ "albedoRange": 0.1742,
+ "albedoStd": [
+  0.0423,
+  0.0311
+ ],
+ "frames": [
+  {
+   "frame": "5107",
+   "file": "DSC_5107__A94EC861-2C11-4E08-B632-43659C62751C.jpg",
+   "rowsOf5107": [
+    0.846,
+    1.0
+   ],
+   "registration": null,
+   "windows": 420,
+   "planeNormalCamera": [
+    0.0011,
+    0.9925,
+    -0.1222
+   ],
+   "lensOverPlaneM": 5.17,
+   "spacingSpreadIQR": 0.168,
+   "rippleAxisOnPlaneDeg": -50.3,
+   "downwind": [
+    0.6391,
+    0.7691
+   ],
+   "heightFlipped": false,
+   "skew": {
+    "shading": -0.634,
+    "height": -0.058,
+    "slopeDownwind": -0.631
+   },
+   "a0": -5.306,
+   "b0": 14.681,
+   "pxPerMetreMin": 116.795,
+   "pxPerMetreMedian": 153.721,
+   "distanceM": 16.779
+  },
+  {
+   "frame": "5106",
+   "file": "DSC_5106__35F2C1B1-3A3F-402B-A2F7-D73F6B2485DE.jpg",
+   "rowsOf5107": [
+    0.6,
+    0.846
+   ],
+   "registration": {
+    "roll": -1.15,
+    "about": [
+     2784.0,
+     1300.0
+    ],
+    "scale": 1.005,
+    "shift": [
+     -150.0,
+     49.6
+    ]
+   },
+   "windows": 778,
+   "planeNormalCamera": [
+    -0.0002,
+    0.9968,
+    -0.0804
+   ],
+   "lensOverPlaneM": 4.17,
+   "spacingSpreadIQR": 0.177,
+   "rippleAxisOnPlaneDeg": -34.5,
+   "downwind": [
+    0.8244,
+    0.566
+   ],
+   "heightFlipped": false,
+   "skew": {
+    "shading": -0.782,
+    "height": -0.053,
+    "slopeDownwind": -0.779
+   },
+   "a0": -6.246,
+   "b0": 18.0,
+   "pxPerMetreMin": 67.989,
+   "pxPerMetreMedian": 91.052,
+   "distanceM": 19.757
+  }
+ ],
+ "note": "alpha is data: decode without premultiplying"
+}
