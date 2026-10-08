@@ -2,7 +2,7 @@
 
 CLI (plan phase: writes nothing under site/ but SOURCES.md, which it does not touch either; see below):
 
-    PIPELINE_MODULE=pipeline.wyoming_survey pipeline/run.sh fetch        network: the raw files (about 6 GB)
+    PIPELINE_MODULE=pipeline.wyoming_survey pipeline/run.sh fetch        network: the raw files (about 10 GB)
     PIPELINE_MODULE=pipeline.wyoming_survey pipeline/run.sh build        offline: mosaics, hillshade, height model
     PIPELINE_MODULE=pipeline.wyoming_survey pipeline/run.sh map          offline: the where-sheet, from poses.json
     PIPELINE_MODULE=pipeline.wyoming_survey pipeline/run.sh candidates -1650,0 -1200,1600,300 ...
@@ -19,7 +19,7 @@ box, with its worst error. NAD83 is taken as WGS84 and NAVD88 heights as ellipso
     pipeline/terrain_cache/source/wyoming-survey/       (gitignored)
     raw/dem/        USGS 3DEP 1 m DEM tiles: WY_GrandTetonNP_D22 first, then WY_North_Converse_2020_D20,
                     then WY_GrandTetonElkRefuge_2014, where the one before has no data
-    raw/lpc/        USGS 3DEP lidar point cloud tiles, WY_GrandTetonNP_D22 (LAZ)
+    raw/lpc/        USGS 3DEP lidar point cloud tiles (LAZ), WY_GrandTetonNP_D22 and WY_North_Converse_2020_D20
     raw/naip/       USDA NAIP quarter quads, the latest year Planetary Computer holds for the box (COG)
     raw/nps/        Grand Teton National Park's boundary, NPS Land Resources Division (GeoJSON)
     raw/osm/        OpenStreetMap (ODbL) buildings, roads, rivers and streams in the box, for labels only
