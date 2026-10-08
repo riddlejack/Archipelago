@@ -1,0 +1,451 @@
+{
+  "$comment": "Written by pipeline/island_textures.py; do not edit by hand.",
+  "licence": "CC0 1.0 Universal",
+  "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "source": "Poly Haven (polyhaven.com)",
+  "textures": {
+    "aerial_beach_01": {
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "maps": {
+        "arm": {
+          "bytes": 621072,
+          "file": "aerial_beach_01/arm.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/aerial_beach_01/aerial_beach_01_arm_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "7140e1c225c7d315d5bdb41f60b8c8ffb1bd749630fa76674288095c23bc05fe"
+        },
+        "diff": {
+          "bytes": 322516,
+          "file": "aerial_beach_01/diff.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/aerial_beach_01/aerial_beach_01_diff_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "0251a9ff67e26abd2197b85f419cb8959ee0273c4b6f6d22d3e9f50cd0ac93b6"
+        },
+        "nor": {
+          "bytes": 1206412,
+          "file": "aerial_beach_01/nor.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/aerial_beach_01/aerial_beach_01_nor_gl_2k.png",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "d0642ec423f35149bc32615b410c9f13ab2d3c2cc2f541c7d030ef615d80e93f"
+        }
+      },
+      "name": "Aerial Beach 01",
+      "page": "https://polyhaven.com/a/aerial_beach_01",
+      "resolution": "2k",
+      "tile_m": [
+        30.0,
+        30.0
+      ]
+    },
+    "aerial_beach_02": {
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "maps": {
+        "arm": {
+          "bytes": 212346,
+          "file": "aerial_beach_02/arm.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/aerial_beach_02/aerial_beach_02_arm_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "b992bbcc83d5795e110069bef52705e697f8e85d9aee300170255f3ea9abafdc"
+        },
+        "diff": {
+          "bytes": 621846,
+          "file": "aerial_beach_02/diff.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/aerial_beach_02/aerial_beach_02_diff_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "bf1e089281d8e42e18b2646ca0f81b51ac74b6904145ad8b08bd3c218408d3d2"
+        },
+        "nor": {
+          "bytes": 1899538,
+          "file": "aerial_beach_02/nor.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/aerial_beach_02/aerial_beach_02_nor_gl_2k.png",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "6c46d3e3567284f4213849d04b50bff2ecce072531e53cd18557d54652fd2503"
+        }
+      },
+      "name": "Aerial Beach 02",
+      "page": "https://polyhaven.com/a/aerial_beach_02",
+      "resolution": "2k",
+      "tile_m": [
+        20.0,
+        20.0
+      ]
+    },
+    "aerial_grass_rock": {
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "maps": {
+        "arm": {
+          "bytes": 855946,
+          "file": "aerial_grass_rock/arm.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/aerial_grass_rock/aerial_grass_rock_arm_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "82739f7638e1d1c16ec2a10c5b932847490f7a2067f7dfbf6fcf958efc527c62"
+        },
+        "diff": {
+          "bytes": 1430252,
+          "file": "aerial_grass_rock/diff.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/aerial_grass_rock/aerial_grass_rock_diff_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "9700d1a0b0264c3c66c692e205f0833bcc2aded4ea8f677f2404d2322d3fc9c2"
+        },
+        "nor": {
+          "bytes": 1983212,
+          "file": "aerial_grass_rock/nor.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/aerial_grass_rock/aerial_grass_rock_nor_gl_2k.png",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "a97b2e0ee5f6cb4f1fa02589797cb6d374390218ec350e990f5315e5c5c08bb2"
+        }
+      },
+      "name": "Aerial Grass Rock",
+      "page": "https://polyhaven.com/a/aerial_grass_rock",
+      "resolution": "2k",
+      "tile_m": [
+        15.0,
+        15.0
+      ]
+    },
+    "cliff_side": {
+      "authors": [
+        "Dario Barresi",
+        "James Ray Cock",
+        "Jenelle van Heerden"
+      ],
+      "maps": {
+        "arm": {
+          "bytes": 237422,
+          "file": "cliff_side/arm.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cliff_side/cliff_side_arm_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "f344c2fc2c76df8284c39917ae3a5bec365da0fa7305e9a07b0485c78189c5ec"
+        },
+        "diff": {
+          "bytes": 1164006,
+          "file": "cliff_side/diff.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cliff_side/cliff_side_diff_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "2bea376dd677bb60c8b57fc57da464159cbabc6ebd88f8d4e3dc8d13cb9944e9"
+        },
+        "nor": {
+          "bytes": 1505462,
+          "file": "cliff_side/nor.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/cliff_side/cliff_side_nor_gl_2k.png",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "5a9ccd4a3a7ee0287f98016bcdf62aaccb29e28df18d37e57970b5d9daf29515"
+        }
+      },
+      "name": "Cliff Side",
+      "page": "https://polyhaven.com/a/cliff_side",
+      "resolution": "2k",
+      "tile_m": [
+        1.83,
+        1.83
+      ]
+    },
+    "damp_beach_sand": {
+      "authors": [
+        "Dimitrios Savva"
+      ],
+      "maps": {
+        "arm": {
+          "bytes": 855904,
+          "file": "damp_beach_sand/arm.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/damp_beach_sand/damp_beach_sand_arm_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "0f0ae69144ccb526d096c5721946394b1ee4560bac424b875b5b2aff91c15900"
+        },
+        "diff": {
+          "bytes": 1185116,
+          "file": "damp_beach_sand/diff.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/damp_beach_sand/damp_beach_sand_diff_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "ddb711a613e7f52882d1429fe591a2bfdb80e60f94ac6a82a1fbea40b669ba8e"
+        },
+        "nor": {
+          "bytes": 1692968,
+          "file": "damp_beach_sand/nor.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/damp_beach_sand/damp_beach_sand_nor_gl_2k.png",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "b31029117cd14e85fc4cb41b68501405ce858cc9bef16940752f025ae375ea3d"
+        }
+      },
+      "name": "Damp Beach Sand",
+      "page": "https://polyhaven.com/a/damp_beach_sand",
+      "resolution": "2k",
+      "tile_m": [
+        2.0,
+        2.0
+      ]
+    },
+    "leafy_grass": {
+      "authors": [
+        "Charlotte Baglioni"
+      ],
+      "maps": {
+        "arm": {
+          "bytes": 1167868,
+          "file": "leafy_grass/arm.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/leafy_grass/leafy_grass_arm_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "31306f7c09f0782afc6154fa5c22e23352d1045f8281f44f1261d4bb0640d6f2"
+        },
+        "diff": {
+          "bytes": 1925664,
+          "file": "leafy_grass/diff.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/leafy_grass/leafy_grass_diff_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "c47ca08a4f7d6486f8f79edbb320f94d9e65ac6912ae054b98256cbfb27d184a"
+        },
+        "nor": {
+          "bytes": 3190594,
+          "file": "leafy_grass/nor.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/leafy_grass/leafy_grass_nor_gl_2k.png",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "f16c4b96399a56a1508a5e40a4be45795298b9c1a0d226723670704899ee8026"
+        }
+      },
+      "name": "Leafy Grass",
+      "page": "https://polyhaven.com/a/leafy_grass",
+      "resolution": "2k",
+      "tile_m": [
+        2.0,
+        2.0
+      ]
+    },
+    "marble_cliff_03": {
+      "authors": [
+        "Amal Kumar"
+      ],
+      "maps": {
+        "arm": {
+          "bytes": 353754,
+          "file": "marble_cliff_03/arm.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/marble_cliff_03/marble_cliff_03_arm_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "ecab18ed8c0e6994ab4238297f6f73e8d29c35cd2776d3e9f29a6d975e61dbba"
+        },
+        "diff": {
+          "bytes": 981392,
+          "file": "marble_cliff_03/diff.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/marble_cliff_03/marble_cliff_03_diff_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "ac76851ab14abd9b31535ba7f49470a2f2eac4a1e08413c5c8579a7836be742d"
+        },
+        "nor": {
+          "bytes": 1065808,
+          "file": "marble_cliff_03/nor.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/marble_cliff_03/marble_cliff_03_nor_gl_2k.png",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "9a80a2c7b604d96d5666a2ae9bf55038f2af92d4fb248a4e9ae8a8cccdbb8ad2"
+        }
+      },
+      "name": "Marble Cliff 03",
+      "page": "https://polyhaven.com/a/marble_cliff_03",
+      "resolution": "2k",
+      "tile_m": [
+        5.748,
+        5.748
+      ]
+    },
+    "snow_02": {
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "maps": {
+        "arm": {
+          "bytes": 191076,
+          "file": "snow_02/arm.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/snow_02/snow_02_arm_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "cbe539765caf5784c13f4af272c7228aec6f0a20cc96eddc237888c14fa33f54"
+        },
+        "diff": {
+          "bytes": 629366,
+          "file": "snow_02/diff.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/snow_02/snow_02_diff_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "9331db50f4f9c0f26698e269b9347a3a0e58d611c281c15a2e1fa317fbdd00f7"
+        },
+        "nor": {
+          "bytes": 2323170,
+          "file": "snow_02/nor.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/snow_02/snow_02_nor_gl_2k.png",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "bff2a028a2565e76489bb8792a85e3e62dffaa23eac287ecb681327589e4e35e"
+        }
+      },
+      "name": "Snow 02",
+      "page": "https://polyhaven.com/a/snow_02",
+      "resolution": "2k",
+      "tile_m": [
+        2.0,
+        2.0
+      ]
+    },
+    "snow_field_aerial": {
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "maps": {
+        "arm": {
+          "bytes": 897488,
+          "file": "snow_field_aerial/arm.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/snow_field_aerial/snow_field_aerial_arm_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "3d0b1880b6daaebb4fa6a75bf3feffdfd111176c76f6ec0243b007b84d9d6696"
+        },
+        "diff": {
+          "bytes": 1664522,
+          "file": "snow_field_aerial/diff.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/snow_field_aerial/snow_field_aerial_col_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "ce9ca20e20b37b92892fc5b13ad4999ce562c59ee471224aa5c263fb03787366"
+        },
+        "nor": {
+          "bytes": 1265492,
+          "file": "snow_field_aerial/nor.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/snow_field_aerial/snow_field_aerial_nor_gl_2k.png",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "1e2d3ed3e84dff1084b8becdcde4b40bcb5ee63847db19ce3dbf8dc45ebee168"
+        }
+      },
+      "name": "Snow Field Aerial",
+      "page": "https://polyhaven.com/a/snow_field_aerial",
+      "resolution": "2k",
+      "tile_m": [
+        80.0,
+        80.0
+      ]
+    },
+    "worn_rock_natural_01": {
+      "authors": [
+        "Dimitrios Savva",
+        "Rob Tuytel"
+      ],
+      "maps": {
+        "arm": {
+          "bytes": 342298,
+          "file": "worn_rock_natural_01/arm.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/worn_rock_natural_01/worn_rock_natural_01_arm_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "b400213519633910a171c500c17ec54efccee6afdd8dff837a6538daffe8d750"
+        },
+        "diff": {
+          "bytes": 1167000,
+          "file": "worn_rock_natural_01/diff.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/worn_rock_natural_01/worn_rock_natural_01_diff_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "2c04fe68676c89820406fd95368c6c4a255b1967c348b5118cf8b33d1459fb8f"
+        },
+        "nor": {
+          "bytes": 1589876,
+          "file": "worn_rock_natural_01/nor.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/worn_rock_natural_01/worn_rock_natural_01_nor_gl_2k.png",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "836253690b79db3babb64cd3a15188ff5c91d34eca36ce23f62e7aa9e544e44d"
+        }
+      },
+      "name": "Worn Rock Natural 01",
+      "page": "https://polyhaven.com/a/worn_rock_natural_01",
+      "resolution": "2k",
+      "tile_m": [
+        2.0,
+        2.0
+      ]
+    }
+  }
+}
