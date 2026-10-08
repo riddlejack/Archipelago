@@ -2,7 +2,7 @@
 // sheet that gives the scene back (three's planar reflector), and the water's face on the cut. Both are the
 // engine's to draw once its water lands; they are here so the bowl reads as a lake and the mirror can be judged.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, float, mix, positionWorld, pow, reflector, smoothstep, texture } from 'three/tsl';
+import { attribute, cameraPosition, float, mix, positionWorld, pow, reflector, smoothstep, texture, uniform } from 'three/tsl';
 import type { Cut } from './cut';
 import { srgb, type Env } from './light';
 
@@ -62,6 +62,7 @@ export function createLake(cut: Cut, env: Env, scene: THREE.Object3D, mirrorOn: 
   const plain = new THREE.MeshBasicNodeMaterial({ transparent: true });
   plain.colorNode = mix(body, env.uSky.mul(0.9), fres);
   plain.opacityNode = opacity;
+  const uMirror = uniform(0);
   let mirrored: THREE.MeshBasicNodeMaterial | null = null;
   let mirrorOf: ((c: THREE.Camera) => THREE.Camera) | null = null;
   if (mirrorOn) {
@@ -70,7 +71,8 @@ export function createLake(cut: Cut, env: Env, scene: THREE.Object3D, mirrorOn: 
     scene.add(mirror.target);
     mirrorOf = (c: THREE.Camera) => (mirror as unknown as { reflector: { getVirtualCamera(c: THREE.Camera): THREE.Camera } }).reflector.getVirtualCamera(c);
     mirrored = new THREE.MeshBasicNodeMaterial({ transparent: true });
-    mirrored.colorNode = mix(body, mirror.rgb, fres);
+    // (`uMirror` 0: the same picture as the plain lake, so the change of material at 0 cannot be seen)
+    mirrored.colorNode = mix(body, mix((env.uSky as any).mul(0.9), mirror.rgb, uMirror), fres);
     mirrored.opacityNode = opacity;
   }
   const mat = mirrored ?? plain;
@@ -78,9 +80,12 @@ export function createLake(cut: Cut, env: Env, scene: THREE.Object3D, mirrorOn: 
   mesh.renderOrder = 100;
   mesh.name = 'lake (stand-in)';
   // The mirror is a second drawing of the whole island. From above the lake gives back almost nothing (Fresnel),
-  // so it is drawn only when the camera looks along the water: `low` true.
-  (mesh.userData as { setMirror?: (low: boolean) => void }).setMirror = (low: boolean) => {
-    const want = low && mirrored ? mirrored : plain;
+  // so it is drawn only when the camera looks along the water. It comes in by degrees (`amount` 0..1): switched
+  // in one frame, a fifth of the far water changed from sky to hillside at once, and that was a pop.
+  (mesh.userData as { setMirror?: (amount: number | boolean) => void }).setMirror = (amount: number | boolean) => {
+    const a = typeof amount === 'number' ? Math.min(1, Math.max(0, amount)) : amount ? 1 : 0;
+    uMirror.value = a;
+    const want = a > 0.002 && mirrored ? mirrored : plain;
     if (mesh.material !== want) mesh.material = want;
   };
   /** the camera the mirror is drawn with, for a given camera (to keep whole layers out of the reflection) */

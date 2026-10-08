@@ -282,7 +282,7 @@ export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: numb
   // where the survey's own canopy (2 m cells) is thin and at the last everywhere: under standing trees what
   // shows between them is the ground in their shade (createGround), and the rock where they stand on rock.
   const canopyM = texture(cut.light, uvS).g.mul(64.0);
-  const need = mix(float(-2.0), float(46.0), forestRise.mul(forestRise));
+  const need = mix(float(-2.0), float(70.0), forestRise.mul(forestRise)); // (the sheet holds heights to 64 m)
   mat.opacityNode = smoothstep(need.sub(1.5), need.add(1.5), canopyM);
   mat.alphaTest = 0.5;
   mat.alphaToCoverage = true;

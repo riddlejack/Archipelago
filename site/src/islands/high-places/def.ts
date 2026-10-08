@@ -32,6 +32,8 @@ export interface HighPlacesPlaces {
   label(): string;
   /** the arrival's cover: 0 the morning's own mist, 1 the window is mist */
   setArrive(p: number): void;
+  /** the arrival's forest: 0 as the camera's tilt has it, 1 its trees standing whatever the tilt */
+  setStand(k: number): void;
   /** the tripod's view from a map point (metres east and north of the origin): position, target, the lens's height in degrees */
   tripod(e?: number, n?: number): { position: [number, number, number]; target: [number, number, number]; fov: number };
 }
@@ -53,6 +55,7 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
     setMinute(m, h = true) { minute = m; hold = h; env.setMinute(m); },
     label: () => env.label(),
     setArrive: (p) => mist?.setArrive(p),
+    setStand: (k) => trees?.stand(k),
     tripod(e, n) {
       const [x, z] = e === undefined || n === undefined ? [v.x, v.z] : cut.fromMap(e, n);
       // the lens is turned so the Evangelical tower stands where it does in the frame, 0.85 degrees right of centre
@@ -117,10 +120,12 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
           return false;
         };
         setNearFabric(nearOn ? built : null);
+        // The trees first (trees.ts): they stand wherever the camera is lower than about 40 degrees, and in
+        // making them it is settled which crown is a spruce and which a beech; the canopy's sheet is restamped
+        // to agree, so a crown keeps its kind as the trees fold into the canopy under a camera overhead.
+        trees = name === 'lake' ? null : await createTrees(cut, env, { skipNear: nearOn });
         canopy = createCanopy(cut, env, { skip: nearOn ? inNearField : undefined }).object;
         group.add(canopy);
-        // and for a camera that looks along the slopes, the crowns stand up out of it (trees.ts)
-        trees = name === 'lake' ? null : await createTrees(cut, env, { skipNear: nearOn });
         // (they are cards now, two triangles a tree, and the lake's mirror draws them too: under standing trees
         // the canopy is only the dark between them, and the mirror must give the same hillside back)
         if (trees) group.add(trees.object);
@@ -160,7 +165,6 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
       }
 
       const gaze = new THREE.Vector3();
-      let low = false;
       const give = () => {
         // the mirror only when the camera looks along the water (within about 20 degrees of level)
         trees?.follow(ctx.camera);
@@ -169,8 +173,8 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
         mist?.follow(ctx.camera);
         ctx.camera.getWorldDirection(gaze);
         const down = Math.asin(Math.min(1, Math.max(-1, -gaze.y))) * (180 / Math.PI);
-        low = low ? down < 24 : down < 21;
-        (lake.userData as { setMirror?: (l: boolean) => void }).setMirror?.(low);
+        // (in over six degrees of tilt; where it starts, the lake gives back the sky alone and so does the mirror)
+        (lake.userData as { setMirror?: (a: number) => void }).setMirror?.(1 - THREE.MathUtils.smoothstep(down, 19, 25));
         // the engine's own light (its skirts take it): the island's sun, kept above the slab; it reaches the lake's
         // level only late in the morning, so until then it lights nothing of the engine's
         ctx.sunDirection.set(env.sunDir.x, Math.max(0.06, env.sunDir.y), env.sunDir.z).normalize();

@@ -191,11 +191,58 @@ function treeAtlas() {
   return (ATLAS = t);
 }
 
+/** The canopy's own sheet of crowns (crown-kind, baked: R beech or spruce, drawn stand by stand) written again from
+ *  the kinds settled here, crown by crown, the taller winning where two overlap: the forest seen from overhead and
+ *  the trees that stand out of it under a lower camera are then the same trees. Must run before the canopy's
+ *  material is made (def.ts makes the trees first). */
+function restampKinds(cut: Cut, tops: { x: number; z: number; hgt: number; conifer: boolean; id: number }[], bin: Float32Array) {
+  const sheet = cut.crown?.kind;
+  const img = sheet?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
+  if (!sheet || !img || !img.width) return;
+  const nx = img.width, nz = img.height;
+  const cv = new OffscreenCanvas(nx, nz);
+  const g = cv.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' });
+  if (!g) return;
+  g.drawImage(img, 0, 0);
+  const px = g.getImageData(0, 0, nx, nz).data;
+  const cell = cut.W / nx;
+  const best = new Float32Array(nx * nz);
+  for (const q of tops) {
+    const rad = bin[q.id * 7 + 4] / cell;
+    const cx = (q.x + cut.W / 2) / cell - 0.5, cz = (q.z + cut.D / 2) / cell - 0.5;
+    const R = Math.ceil(rad);
+    for (let dz = -R; dz <= R; dz++) {
+      for (let dx = -R; dx <= R; dx++) {
+        const i = Math.round(cx) + dx, j = Math.round(cz) + dz;
+        if (i < 0 || j < 0 || i >= nx || j >= nz) continue;
+        const d = Math.hypot(i - cx, j - cz) / rad;
+        if (d >= 1) continue;
+        const hh = q.hgt * (1 - 0.6 * d);
+        if (hh <= best[j * nx + i]) continue;
+        best[j * nx + i] = hh;
+        px[(j * nx + i) * 4] = q.conifer ? 0 : 255;
+      }
+    }
+  }
+  const out = new THREE.DataTexture(new Uint8Array(px.buffer.slice(0)), nx, nz, THREE.RGBAFormat, THREE.UnsignedByteType);
+  out.colorSpace = THREE.NoColorSpace;
+  out.wrapS = out.wrapT = THREE.ClampToEdgeWrapping;
+  out.minFilter = THREE.LinearMipmapLinearFilter;
+  out.magFilter = THREE.LinearFilter;
+  out.generateMipmaps = true;
+  out.anisotropy = 8;
+  out.needsUpdate = true;
+  sheet.dispose();
+  cut.crown!.kind = out;
+}
+
 export interface Trees {
   object: THREE.Object3D;
   count: number;
   /** stand the trees up (1) or fold them into the canopy (0), by where the camera looks from */
   follow(camera: THREE.Camera): void;
+  /** a floor under that, 0..1: the arrival stands the trees up before the camera comes down among them */
+  stand(k: number): void;
 }
 
 /** The forest's trees, standing. From high above the forest is the canopy surface with every crown in its
@@ -263,6 +310,7 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
     near[cellOf(x, z)] = all.length;
     all.push({ x, z, hgt, conifer, id: i, fill: false });
   }
+  restampKinds(cut, all, t);
   const STEP = 6;
   for (let jz = 0; jz * STEP < D - 2; jz++) {
     for (let ix = 0; ix * STEP < W - 2; ix++) {
@@ -379,6 +427,8 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
   if (beeches.length) group.add(stand(beeches, whole));
 
   const gaze = new THREE.Vector3();
+  const reach = Math.max(cut.W, cut.D);
+  let floor = 0;
   group.visible = false;
   return {
     object: group,
@@ -388,9 +438,14 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
       // crowns are better told by the canopy's own shading, and by 65 degrees the trees are folded into it.
       camera.getWorldDirection(gaze);
       const down = Math.asin(Math.min(1, Math.max(-1, -gaze.y))) * (180 / Math.PI);
-      const rise = 1 - THREE.MathUtils.smoothstep(down, 40, 65);
+      const byTilt = 1 - THREE.MathUtils.smoothstep(down, 40, 65);
+      // That holds from the orbit's distance only. Nearer than the orbit lets a hand come (the arrival, a named
+      // view over the roofs) the canopy is a blurred sheet whatever the angle, and the trees stand.
+      const near = 1 - THREE.MathUtils.smoothstep(camera.position.length(), reach * 0.55, reach * 0.85);
+      const rise = Math.max(byTilt, near, floor);
       forestRise.value = rise;
       group.visible = rise > 0.01;
     },
+    stand(k) { floor = Math.min(1, Math.max(0, k)); },
   };
 }

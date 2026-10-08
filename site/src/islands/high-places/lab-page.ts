@@ -40,15 +40,23 @@ async function start() {
   const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
   const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
   let start: [number, number, number] | null = null;
+  let minute0: number | null = null;
   /** the arrival at t in 0..1 along its way */
   const arriveAt = (t: number) => {
     if (!start) start = camera.position.toArray() as [number, number, number];
+    if (minute0 === null) minute0 = places.minute();
     const k = ease(t), kt = ease(Math.min(1, t / 0.6)); // the eye turns to the church before the body gets there
     handle.setCamera({
       position: [lerp(start[0], end.position[0], k), lerp(start[1], end.position[1], k), lerp(start[2], end.position[2], k)],
       target: [lerp(home[0], end.target[0], kt), lerp(home[1], end.target[1], kt), lerp(home[2], end.target[2], kt)],
       fov: lerp(def.camera?.fov ?? 30, end.fov, k),
     });
+    // the light arrives at the stack's minute with the camera, carried there from wherever the morning stood
+    // (set in one frame at the click, the whole island's light jumped: a cut)
+    places.setMinute(lerp(minute0, 63, ease(Math.min(1, t / 0.5))), true);
+    // from a camera overhead the forest is its canopy: its trees stand up over the first third, while the camera
+    // is still far off, and not as it comes down among them
+    places.setStand(ease(Math.min(1, t / 0.3)));
     const s = Math.min(1, Math.max(0, (t - 0.55) / 0.37));
     places.setArrive(literal ? 0 : s * s * (3 - 2 * s));
     if (cover) cover.style.opacity = !literal && t >= 1 ? '1' : '0';
@@ -61,7 +69,7 @@ async function start() {
     if (began) return;
     began = performance.now();
     start = camera.position.toArray() as [number, number, number];
-    places.setMinute(63, true); // the light arrives at the stack's minute
+    minute0 = places.minute();
     const stop = places.ctx!.onFrame(() => {
       const t = Math.min(1, (performance.now() - began) / (DESCENT_S * 1000));
       arriveAt(t);
@@ -72,6 +80,9 @@ async function start() {
     if (!began) return;
     began = 0;
     start = null;
+    minute0 = null;
+    places.setStand(0);
+    if (!q.has('hold')) places.setMinute(places.minute(), false); // the morning runs on from the stack's minute
     places.setArrive(0);
     if (cover) cover.style.opacity = '0';
     const enter = document.getElementById('enter');

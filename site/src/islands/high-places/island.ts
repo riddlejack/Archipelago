@@ -43,8 +43,8 @@ export async function mountHighPlaces(o: HighPlacesOptions): Promise<HighPlaces>
   stage.scene.add((await createGround(cut, env)).object);
   let trees: Trees | null = null;
   if (o.forest !== false) {
+    trees = cut.name === 'lake' ? null : await createTrees(cut, env); // (first: it restamps the canopy's kinds)
     stage.scene.add(createCanopy(cut, env).object);
-    trees = cut.name === 'lake' ? null : await createTrees(cut, env);
     if (trees) stage.scene.add(trees.object);
   }
   if (o.town !== false) {
