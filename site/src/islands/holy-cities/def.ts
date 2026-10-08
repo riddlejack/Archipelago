@@ -263,23 +263,41 @@ export const HOURS: Record<Hour, { utc: string }> = {
  *    the stone DSC_6834's clean shafts of the lower order 695,300,50,300 and 955,300,45,300: 193,189,186 and
  *              200,197,193 (the façade faces the sun's side, 29 degrees off it). The exposure is set so that the
  *              same shafts come out at that value and hue from 110 m (materials.ts holds the stone's albedo).
- *  The key is the sun dimmed by the deck (a disc seen through altostratus: soft shadows, its direction kept), and the
- *  drawn sky is most of the light: its glow round the sun is the deck's bright side. Estimated, the split between
- *  them: about a quarter of the light on level stone comes straight from the sun. */
+ *  The light (October 8, round two, after the core's dome landed; the gate a luminance histogram of the first view,
+ *  the slab only, against DSC_7159 from the dome, and the shafts at 1:1 against DSC_6834). Under an overcast the
+ *  stone is modelled from above: the deck overhead is several times brighter than near the horizon (the CIE overcast
+ *  has its zenith three times its horizon), so what faces up (the paving, the sagrato, the colonnade's walk, the
+ *  roofs) is lit well beyond what stands upright, and the city round about gives little back. The dome's stops
+ *  carry that: overhead his clipped cool white (in scene light about 3.5 times the horizon's), at the horizon the
+ *  pale cool grey his DSC_7086 shows just over the colonnade, a luminous line over a darker, cooler city haze. The
+ *  bounce from below (`light.sky.ground`) is the city's: dark and neutral, about a fifth of the horizon sky. The key
+ *  is the sun through a thinner part of the deck from its true bearing, a little firmer than night one's, but held
+ *  soft: his shafts in DSC_6834 are lit nearly flat across their width (187 to 194 over three quarters of it), which a
+ *  strong key would not give, and his frames show no cast shadows. The dome shows his sky; its light on the stone
+ *  (`ENV`, the scene's environment intensity) and the exposure are set together so that the shafts come out at his
+ *  value from 110 m. First view, the slab's luminance p5/25/50/75/95 (sRGB levels): 97/132/146/158/207 before
+ *  (shafts 222,219,213), 88/118/139/151/196 now (shafts 195,193,189; his 194,192,189); DSC_7159 55/106/137/163/204.
+ *  The middle half is still narrower than his (33 levels against 57): the light does not give that without a hard
+ *  key his frames do not show (at a sun of 3.5 it reaches 50, with p95 at 174 and every shadow crisp); his range is
+ *  the materials' (dark setts against white travertine, windows, roofs, the crowd). */
 const PALM = {
-  sun: { color: 0xfffaf2, intensity: 1.5 },
-  light: { exposure: 1, tone: 'neutral', sky: { zenith: 0xf3f5f6, horizon: 0xc4cad0, ground: 0x8e8a83, intensity: 1, glow: 1.1 } },
+  sun: { color: 0xfffaf2, intensity: 1.7 },
+  light: { exposure: 0.87, tone: 'neutral', sky: { zenith: 0xf3f5f6, horizon: 0xc4cad0, ground: 0x77756f, intensity: 1, glow: 1.1 } },
+  /** the sky's light on the stone against the dome as shown (scene.environmentIntensity) */
+  env: 0.465,
   // the void as shown until the core's sky lands: the deck's pearl at the window's middle, its grey at the corners
   void: { centre: 0xe2e7ea, corner: 0xb4bcc3 },
-  // the sky by bearing (the core draws it when its piece lands): pearl overhead everywhere; the horizon brightest and
-  // warmest on the sun's side (117 degrees, over the Tiber), a cooler grey toward the basilica (west) as DSC_6834's
-  // corner has it, DSC_7086's paler cool white to the north
+  // the sky by bearing, as shown (sampled again from DSC_7086 and DSC_6834: cool, nearly white, clipped in blue).
+  // Overhead the clipped white everywhere; the horizon brightest and a touch warmer on the sun's side (117 degrees,
+  // over the Tiber), DSC_7086's pale cool grey to the north, DSC_6834's cooler grey toward the basilica (west).
+  // Under the horizon a cool blue-grey haze over the city (the engine's air takes it from about 2 degrees down,
+  // cooler and darker toward the nadir), so the horizon reads as a luminous line and looking down reads as air
   sky: {
     stops: [
-      { bearing: 0, zenith: 0xeef1f3, horizon: 0xe3e9ee, below: 0xb9bec2, nadir: 0x8e8a83 },
-      { bearing: 117, zenith: 0xf1f2f2, horizon: 0xeeefec, below: 0xc2c3c0, nadir: 0x8e8a83 },
-      { bearing: 200, zenith: 0xeef1f3, horizon: 0xe4e8ea, below: 0xbabdbf, nadir: 0x8e8a83 },
-      { bearing: 288, zenith: 0xebeff2, horizon: 0xd8e1e8, below: 0xb1b8be, nadir: 0x8e8a83 },
+      { bearing: 0, zenith: 0xf4f9fd, horizon: 0xe4ebf1, below: 0xdee6ee, nadir: 0xa0aab4 },
+      { bearing: 117, zenith: 0xf7fafc, horizon: 0xebeeef, below: 0xe3e8ec, nadir: 0xa5abb1 },
+      { bearing: 200, zenith: 0xf4f9fd, horizon: 0xe5eaee, below: 0xdde4eb, nadir: 0xa1a9b1 },
+      { bearing: 288, zenith: 0xf2f8fd, horizon: 0xdde6ee, below: 0xd5dfea, nadir: 0x9ba6b2 },
     ],
     sunGlow: 0.5,
   },
@@ -507,6 +525,8 @@ export function holyCities(search = ''): IslandDef {
         ctx.sun.color.set(0xf4f1ea);
         ctx.sun.intensity = 0.9;
       }
+      // the sky's light on the stone, set with the exposure on his shafts (PALM)
+      if (hour === 'palm') (ctx.scene as unknown as { environmentIntensity: number }).environmentIntensity = PALM.env;
       if (flat) ctx.scene.background = new Color(0xffffff);
       // lab probes, ?probe=a,b (each its own file, loaded only when asked for; any of them together)
       const probes = q.get('probe')?.split(',') ?? [], probing: Promise<void>[] = [];
