@@ -4,7 +4,7 @@
         network: a crop of Geoscience Australia's 5 m LiDAR DEM (WCS, CC BY 4.0), kept as
         terrain_cache/islands/<ID>/dem.tif with a manifest (URL, hash, licence, fetch time)
     python -m pipeline.island_heights bake --name ID --dem PATH --centre LAT,LON --size W,D
-            --up-bearing DEG [--cell M] [--sea synth|keep] [--sculpt cliffs] [--valid MIN,MAX] [--vertical K]
+            --up-bearing DEG [--cell M] [--sea synth|keep] [--offshore FROM,SLOPE] [--sculpt cliffs] [--valid MIN,MAX] [--vertical K]
             [--out DIR] [--preview PNG]
         offline: cuts a rectangle of ground, W metres across and D metres deep, centred on LAT,LON and turned so
         that its far edge faces the compass bearing DEG, from a north-up lat/lon float GeoTIFF (the GA crop above,
@@ -68,6 +68,13 @@ GA = {
 DEAN_A = 0.16
 STACK_PLATFORM_M = 1.6
 STACK_APRON = 0.22
+# Beyond OFFSHORE[0] metres from the shore the drawn seabed also falls OFFSHORE[1] metres per metre (bake
+# --offshore FROM,SLOPE), so the slab's sea edge is deep enough for its cut face to be a wall of water.
+OFFSHORE = [0.0, 0.0]
+
+
+def _beach_depth(d):
+    return DEAN_A * np.power(d, 2 / 3) + OFFSHORE[1] * np.maximum(0.0, d - OFFSHORE[0])
 MAINLAND_MIN_CELLS = 400
 SPECK_TOP_M = 1.0  # offshore 'land' lower than this is wave-swept rock or noise: drawn as sea
 # Smoothing of the source before it is resampled: gentle ground (survey striping, the stepped waterline) is
@@ -224,14 +231,14 @@ def synth_sea(h, dx, dy, valid=(-50.0, 9000.0), log=print, parts=None):
         mainland = labels == int(np.argmax(np.where(keep, sizes, 0)))
     stacks = land & ~mainland
     d_main = _distance(mainland, dx, dy)
-    depth = DEAN_A * np.power(d_main, 2 / 3)
+    depth = _beach_depth(d_main)
     n_stacks = int(len({int(v) for v in np.unique(labels[stacks])}))
     if stacks.any():
         d_stack = _distance(stacks, dx, dy)
         depth = np.minimum(depth, STACK_PLATFORM_M + STACK_APRON * d_stack)
     out = np.where(land, np.where(bad, 0.0, h), -depth)
     if parts is not None:
-        parts["dean"] = DEAN_A * np.power(d_main, 2 / 3)
+        parts["dean"] = _beach_depth(d_main)
         parts["stacks"] = stacks
     tops = sorted((round(float(h[labels == k].max()), 1) for k in np.unique(labels[stacks])), reverse=True)
     log(f"sea: {int((~land).sum())} cells drawn, mainland {int(mainland.sum())} cells, {n_stacks} stacks, tops (m) {tops[:24]}")
@@ -240,6 +247,9 @@ def synth_sea(h, dx, dy, valid=(-50.0, 9000.0), log=print, parts=None):
         f"equilibrium beach profile (depth = {DEAN_A} d^(2/3) m at d metres from the shore); round each stack a "
         f"rock platform {STACK_PLATFORM_M} m down, deepening {STACK_APRON} m per metre.",
     ]
+    if OFFSHORE[1]:
+        notes[0] += (f" Beyond {OFFSHORE[0]:.0f} m from the shore it also falls {OFFSHORE[1]} m per metre, so the "
+                     "slab's sea edge is deep enough for its cut face to be a wall of water.")
     return out, notes
 
 
@@ -600,6 +610,7 @@ def main(argv=None):
     b.add_argument("--sea", choices=("auto", "synth", "keep"), default="auto")
     b.add_argument("--sculpt", choices=("cliffs",), help="steep ground into walls and flat-topped stacks (see the docstring)")
     b.add_argument("--vertical", type=float, default=1.0)
+    b.add_argument("--offshore", help="FROM,SLOPE: beyond FROM metres from the shore the drawn seabed also falls SLOPE metres per metre")
     b.add_argument("--valid", default="-50,9000", help="MIN,MAX metres; DEM cells outside are treated as missing")
     b.add_argument("--out")
     b.add_argument("--preview")
@@ -608,6 +619,8 @@ def main(argv=None):
         if args.cmd == "fetch-ga":
             fetch_ga(args.name, _pair(args.bbox, "--bbox"), args.refresh)
         else:
+            if args.offshore:
+                OFFSHORE[:] = _pair(args.offshore, "--offshore")
             bake(args.name, Path(args.dem), _pair(args.centre, "--centre"), _pair(args.size, "--size"),
                  args.up_bearing, args.cell, args.sea, args.vertical, args.out, args.preview,
                  tuple(_pair(args.valid, "--valid")), sculpt=args.sculpt)

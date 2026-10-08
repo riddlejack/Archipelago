@@ -157,6 +157,9 @@ const def: IslandDef = {
   sun: { utc: '2026-03-17T03:21:33Z' },
   // The neutral curve: his sand is bright and still peach, which ACES bleaches to beige (renderer.ts).
   light: { tone: 'neutral', exposure: 1.5, sky: { ground: 0xad947b, intensity: 1 } },
+  // The drawn seabed falls to about 18 m at the sea edge and the base lies just under it, so the sea-side cut
+  // faces are a wall of water over a thin band of sand and rock; the land-side faces stay strata.
+  slab: { baseDepth: 22 },
   surface,
   water,
   build,
