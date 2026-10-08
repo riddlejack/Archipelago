@@ -35,11 +35,10 @@ export const GLANCE: Record<IslandId, string> = {
 
 export const OWNER = 'Jack Riddle';
 
-/** STAND-IN. The standing line. The current home page has none; this is his own sentence from the brainstorm
- *  (docs/ideation/2026-10-07-homepage-brainstorm.verbatim.md, message 1), set as a sentence. */
-export const STANDING = 'The photographs are mine and real; everything else on the site is drawn live in code.';
+/** The standing line, as Jack ruled it on October 5, 2026 (docs/photography-run/rooms/REVIEW-2026-10-05.md: the line every rail and the home page carry). His sentence; not to be reworded. */
+export const STANDING = 'Photographs by Jack Riddle. Everything else is drawn live in code.';
 
-/** STAND-IN. The one credit to Perego, in the form the Sand to sea room credits Villeneuve under the worm
+/** STAND-IN (draft, kept as worded by the director's ruling of October 8). The one credit to Perego, in the form the Sand to sea room credits Villeneuve under the worm
  *  ("Inspired by Dune: Part Two (Denis Villeneuve, 2024).", sand-to-sea/_Colophon.astro). His piece has no title;
  *  "a three.js island with water" is the builder's description of it. */
 export const CREDIT = 'Inspired by a three.js island with water (Marco Ludovico Perego, 2026).';
