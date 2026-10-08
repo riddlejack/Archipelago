@@ -91,6 +91,8 @@ Not measured, and said so in `heights.json` (`stand_ins`): the steepness of ever
 
 Colours of the sand, the rock and the heath are read from Jack's cover photograph (australia-20260317-003); the beds, joints, stains and the wet band are drawn.
 
+The water (`water/reference.ts`, `water/solver.ts`): the shallow-water scheme is written from G. S. Stelling and S. P. A. Duinmeijer, "A staggered conservative scheme for every Froude number in rapidly varied shallow water flows", Int. J. Numer. Meth. Fluids 43 (2003): the staggered layout, the upwinded face depth, the momentum-conserving advection. Read, with two ideas carried over and no code: Saltreach (`iamtechartist/coastal-simulation`, MIT, © 2026 Techartist): the face depth above the higher of two beds, and a foam source that asks for water arriving at a front. Read as the alternative and not used: `lisyarus/webgpu-shallow-water` (MIT, © 2024 Nikita Lisitsa). The switch between breaking and non-breaking equations on wave height over depth is the idea of Tonelli and Petti (Coastal Engineering 56, 2009) and Tissier et al. (Coastal Engineering 67, 2012). `cankilic-gh/shore-water` has no licence and was not opened. Swell and sea level: Open-Meteo Marine, 17 March 2026 (CC BY 4.0), from the room's record.
+
 ## Abisko (`site/src/islands/abisko/`)
 
 | Source | What is used | Where | Licence |
