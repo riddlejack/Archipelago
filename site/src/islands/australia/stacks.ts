@@ -3,20 +3,24 @@
 //
 // How a stack is made:
 //   - Rays from the tower's centre read its outline at any height (the farthest ground above that height).
-//   - The body is a polygon of seven to ten faces of its own bearings, each face a plane pushed out to touch the
-//     tower (its support on that bearing), held for a tier of three to seven beds and then let in to touch again,
-//     the tiers breaking at different beds on different faces: walls are upright, and set back at other heights
-//     on every side.
-//   - The beds are the coast's (one sequence of partings for every stack, dipping as the mainland's beds dip),
-//     thin soft ones cut back and hard ones standing proud, each by its own amount on each face; blocks between
-//     staggered joints stand in and out a little, and a few joints run on through many beds.
-//   - Every bed is its own strip of vertices (so a ledge is a crisp edge and its tread a level face), with rows
-//     where its shoulders round. The foot is a notch cut by the sea, its roof one to three metres up; the top is
-//     a low crown of rubble over the tower's own top.
+//   - The plan is a few big faces: two along the tower's long axis, one or two at each end, their corners
+//     rounded. A face's distance from the centre is the tower's support on its bearing, eased up the stack, so the
+//     faces carry the tower's own batter and the plan its own length and breadth.
+//   - A few lines run up the stack (two to seven, following the coast's dip). Between two lines a face either
+//     follows the batter, or stands upright from the lower line, or leans out; where it then steps back at the
+//     upper line there is a tread, and where a sector stands out over the wall below (a proud band) a soffit.
+//     Most faces pass most lines unbroken: a line is a ledge only on the faces that break at it. A plinth stands
+//     out from one sector up to a shoulder, a corner is cut off above another line, and one cleft is let into the
+//     corner with the most room.
+//   - Between the lines the wall is one smooth sheet (a slow swell, runnels down it, a few joints); the beds are
+//     the material's: tone and thin partings drawn per pixel from the height in the bed's own frame.
+//   - The foot is a low bench just above the water with a shallow undercut behind it, sweeping out to a flared
+//     wall; the top is broken ground over the tower's own top, higher to one side, a knob standing on it.
 //   - Nothing comes nearer the tower than 0.35 m: every vertex is held outside the tower's outline at its height.
-// The rock is the island's limestone set (cliff_side) read from the side by world position, each bed from its
-// own place in the scan, so nothing repeats up a wall; a bed's tone, the stains, the brown crown and the wet
-// foot are painted per vertex, with the hollows' share of the sky. ?stacks=0 leaves the towers bare.
+// The rock is the island's limestone set (cliff_side) read from the side by world position; the cream and gold,
+// the stains under ledges and down runnels, the brown crown and the wet foot are painted per vertex, with the
+// hollows' share of the sky. Normals are made here: a ledge's edge is crisp where it has depth and smooth where
+// it has none. ?stacks=0 leaves the towers bare.
 import {
   BufferAttribute,
   BufferGeometry,
@@ -46,6 +50,7 @@ import {
   normalWorldGeometry,
   normalize,
   positionWorld,
+  sin,
   smoothstep,
   texture,
   vec2,
@@ -60,21 +65,25 @@ const TEXTURES = `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islan
 /** Metres between samples along a ray, and the least distance kept between the mesh and the tower. */
 const DS = 0.25;
 const MARGIN = 0.35;
-/** Metres between columns of vertices round a stack. */
+/** Metres between columns of vertices round a stack, and between rows up it. */
 const COLUMN = 0.33;
-/** What the body stands out beyond the tower's margin, so that a soft bed can be cut back into it. */
-const GIRTH = 0.3;
+const ROW = 0.42;
+/** What the faces stand out beyond the tower's margin, so that a runnel or a hollow can be let into them. */
+const GIRTH = 0.5;
 const TAU = Math.PI * 2;
 
-// Albedos (sRGB). The body is paler and far less orange than the mainland's wall: his stacks are cream in sun
-// and grey in shade.
-const BODY = new Color(0xd2ccb9);
-const BODY_WARM = new Color(0xd6c8ac);
-const SOFT = new Color(0xb4ad9f);
+// Albedos (sRGB). The body is paler and far less orange than the mainland's wall: his stacks are cream and gold
+// in sun and grey in shade.
+const BODY = new Color(0xd0c6ae);
+const BODY_WARM = new Color(0xd6c094);
 const FOOT = new Color(0xa4abae);
-const WET = new Color(0x5f6a74);
+const WET = new Color(0x5c5d5e);
 const CROWN_STAIN = new Color(0x8e7a68);
 const CROWN = [new Color(0x6a5a4c), new Color(0x6e6a50), new Color(0xa8988a)];
+/** What a full stain leaves of the rock's colour. */
+const STAIN = [0.72, 0.7, 0.69];
+/** The knob on a stack's top, in metres, where the photograph shows one (towers in the order they are found). */
+const KNOB: Record<number, number> = { 4: 3 };
 
 const h3 = (a: number, b: number, c: number): number => {
   let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
@@ -99,25 +108,6 @@ const smooth = (a: number, b: number, v: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** The coast's beds: partings from a little above the sea up, thin soft beds between thicker hard ones. */
-interface Bed { y: number; soft: boolean; proud: number; tone: number }
-function strata(): Bed[] {
-  const beds: Bed[] = [];
-  let y = -6;
-  let lastSoft = true;
-  for (let k = 0; y < 80; k++) {
-    const soft = !lastSoft && h3(k, 1, 11) < 0.36;
-    const thick = soft ? 0.5 + h3(k, 2, 11) * 0.5 : 1.1 + Math.pow(h3(k, 3, 11), 1.6) * 2.5;
-    const r = h3(k, 4, 11);
-    const proud = soft ? -(0.12 + 0.24 * r) : r > 0.86 ? 0.22 + h3(k, 5, 11) * 0.3 : (r - 0.4) * 0.04;
-    // groups of about four beds share a slower tone
-    const group = 0.9 + 0.16 * h3(Math.floor(k / 4), 6, 11);
-    beds.push({ y, soft, proud, tone: (soft ? 0.89 : 0.93 + 0.13 * h3(k, 7, 11)) * group });
-    y += thick;
-    lastSoft = soft;
-  }
-  return beds;
-}
 /** How far the beds stand above their nominal height at (x, z): the mainland's dip, and a slow warp. */
 const dip = (x: number, z: number): number => -0.011 * x - 0.006 * z + 0.45 * Math.sin(x / 38 + 1.3) + 0.35 * Math.sin(z / 27 + 0.4);
 
@@ -179,9 +169,12 @@ function findTowers(ctx: IslandContext): Tower[] {
   return towers;
 }
 
-interface Arrays { pos: number[]; col: number[]; ao: number[]; bed: number[]; shift: number[]; index: number[] }
+interface Arrays { pos: number[]; col: number[]; ao: number[]; bed: number[]; shift: number[]; group: number[]; index: number[] }
+interface Vert { r: number; y: number; ao: number; c: number[] }
+interface Face { phi: number; hug: Float32Array; from: number; mode: Uint8Array; y0: Float32Array; rate: Float32Array; cos: Float32Array }
+interface Slot { j: number; half: number; deep: number; y0: number; y1: number; fade: number }
 
-function buildStack(ctx: IslandContext, t: Tower, beds: Bed[], out: Arrays): void {
+function buildStack(ctx: IslandContext, t: Tower, out: Arrays): void {
   const hf = ctx.heightfield!;
   const seed = 101 + t.id * 37;
   const rnd = (a: number, b = 0): number => h3(a, b, seed);
@@ -220,7 +213,7 @@ function buildStack(ctx: IslandContext, t: Tower, beds: Bed[], out: Arrays): voi
     return (a + 1) * DS;
   };
 
-  // ---- the body's faces
+  // ---- the tower as measured: its outline all round, its long axis, its least half-width
   const NU = 240;
   const uniform: Float32Array[] = [];
   for (let u = 0; u < NU; u++) uniform.push(ray((u / NU) * TAU));
@@ -232,102 +225,130 @@ function buildStack(ctx: IslandContext, t: Tower, beds: Bed[], out: Arrays): voi
     }
     return h;
   };
-  // (their bearings unevenly spaced, a wide face beside a narrow one: a round tower must not come out a regular prism)
-  const K = 7 + Math.floor(rnd(1) * 3);
-  const gaps: number[] = [];
-  let turn = 0;
-  for (let i = 0; i < K; i++) {
-    gaps.push(0.75 + 0.8 * rnd(3, i));
-    turn += gaps[i];
+  let sxx = 0;
+  let szz = 0;
+  let sxz = 0;
+  let slim = Infinity;
+  for (let u = 0; u < NU; u++) {
+    const r = radius(uniform[u], 6);
+    const x = r * Math.cos((u / NU) * TAU);
+    const z = r * Math.sin((u / NU) * TAU);
+    sxx += x * x;
+    szz += z * z;
+    sxz += x * z;
+    slim = Math.min(slim, r);
   }
-  const faces: number[] = [];
-  for (let i = 0, a = rnd(2) * TAU; i < K; i++) {
-    faces.push(a);
-    a += (gaps[i] / turn) * TAU;
-  }
+  const axis = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+  const small = t.top < 15;
+  const scale = Math.max(0.45, Math.min(1.25, slim / 9));
+  const turn = (a: number): number => ((a % TAU) + TAU) % TAU;
+  const apart = (a: number, b: number): number => {
+    const d = Math.abs(turn(a - b));
+    return Math.min(d, TAU - d);
+  };
 
-  // ---- this stack's beds: the notch's roof, the coast's partings above it, the crown's rim
+  // ---- the plan: a few big faces, the two long ones along the tower's axis, its ends one face or two
+  let bearings: number[] = [axis + Math.PI / 2 + (rnd(3, 0) - 0.5) * 0.4, axis - Math.PI / 2 + (rnd(3, 1) - 0.5) * 0.4];
+  for (let e = 0; e < 2; e++) {
+    const mid = axis + e * Math.PI + (rnd(6, e) - 0.5) * 0.5;
+    if (small || rnd(4, e) < 0.55) {
+      const spread = 0.45 + 0.3 * rnd(5, e);
+      bearings.push(mid - spread, mid + spread * (0.7 + 0.6 * rnd(8, e)));
+    } else bearings.push(mid);
+  }
+  for (;;) {
+    // (no corner sharper than a face 100 degrees from its neighbour makes)
+    bearings = bearings.map(turn).sort((a, b) => a - b);
+    let wide = 0;
+    let at = -1;
+    for (let i = 0; i < bearings.length; i++) {
+      const gap = (i + 1 < bearings.length ? bearings[i + 1] : bearings[0] + TAU) - bearings[i];
+      if (gap > wide) { wide = gap; at = i; }
+    }
+    if (wide <= 1.75) break;
+    bearings.push(bearings[at] + wide / 2);
+  }
+  /** A face's distance from the centre by height: the tower's support there, eased over the four metres under it. */
+  const TS = 0.5;
+  const NT = Math.ceil((t.top + 6) / TS) + 1;
+  const hugTable = (phi: number): Float32Array => {
+    const s = new Float32Array(NT);
+    for (let m = 0; m < NT; m++) s[m] = support(phi, Math.max(3, m * TS));
+    const h = new Float32Array(NT);
+    for (let m = 0; m < NT; m++) {
+      let a = 0;
+      let n = 0;
+      for (let k = Math.max(6, m - 8); k <= m; k++) { a += s[k]; n++; }
+      h[m] = (n ? a / n : s[m]) + MARGIN + GIRTH;
+    }
+    return h;
+  };
+  const hugAt = (h: Float32Array, y: number): number => {
+    const s = Math.min(NT - 1, Math.max(0, y / TS));
+    const i = Math.floor(s);
+    return h[i] + (h[Math.min(NT - 1, i + 1)] - h[i]) * (s - i);
+  };
+  const P = small ? 10 : 14 + 8 * rnd(9);
+
+  // ---- the breaks: a few lines up the stack (they follow the coast's dip), most faces passing most of them unbroken
+  const yBase = 3.6;
   const lift = dip(t.cx, t.cz);
-  const topY = t.top - 0.5;
-  const part: number[] = [2.0];
-  const own: Bed[] = [];
-  let first = beds.findIndex((b) => b.y + lift > 3.4);
-  own.push(beds[Math.max(0, first - 1)]);
-  for (; beds[first].y + lift < topY - 0.7; first++) {
-    part.push(beds[first].y + lift);
-    own.push(beds[first]);
-  }
-  part.push(topY);
-  const NB = own.length;
-  // the lowest bed is hard rock whatever the sequence says: it carries the notch's roof
-  own[0] = { ...own[0], soft: false, proud: 0.1 };
-
-  // each face's plane, bed by bed: held for a tier, then let in to the tower again
-  const plane: Float32Array[] = [];
-  for (let i = 0; i < K; i++) {
-    const H = new Float32Array(NB);
-    let k = 0;
-    while (k < NB) {
-      // (near the top the tiers are a bed or two: the crown steps in as the tower's does)
-      const len = k === 0 ? 2 + Math.floor(rnd(5, i) * 4) : NB - k <= 4 ? 1 + Math.floor(rnd(6, i * 31 + k) * 2) : 3 + Math.floor(rnd(6, i * 31 + k) * 5);
-      const h = support(faces[i], k === 0 ? 1.0 : part[k] - 1.2);
-      const end = Math.min(NB, k + len);
-      // a tier is a little hollow in its middle and ends under a bed that stands out over it
-      const cornice = 0.25 + rnd(9, i * 17 + k) * 0.5;
-      // and stands out by its own amount, so two tiers meet at a ledge or an overhang even where the tower is upright
-      const out = k === 0 ? 0 : Math.pow(rnd(11, i * 23 + k), 2) * 1.1;
-      const hollow = rnd(10, i * 19 + k) * GIRTH;
-      for (let q = k; q < end; q++) {
-        const b = own[q];
-        const f = end - k > 1 ? (q - k) / (end - k - 1) : 1;
-        H[q] = h + MARGIN + GIRTH + out - hollow * Math.sin(Math.PI * Math.min(1, f * 1.15)) + (q === end - 1 && end - k > 1 ? cornice : 0) +
-          b.proud * (b.soft ? 0.4 + 0.6 * rnd(7, i * 131 + q) : 1) + (b.soft ? 0 : (rnd(8, i * 57 + q) - 0.5) * 0.03);
+  const lines: number[] = [];
+  let band = -1;
+  {
+    const lo = yBase + 2.6;
+    const hi = t.top - 4.5;
+    if (hi - lo < 3) lines.push(yBase + 0.45 * (t.top - 1.5 - yBase));
+    else {
+      const n = Math.max(2, Math.min(6, Math.round((hi - lo) / 7)));
+      for (let l = 0; l < n; l++) lines.push(lo + ((hi - lo) * (l + 0.12 + 0.76 * rnd(7, l))) / n);
+      // a proud band wants a second line close above its first
+      const b = Math.floor(rnd(8) * (n - 1));
+      const y = lines[b] + 1.3 + 1.2 * rnd(10);
+      if (lines[b + 1] - y > 2.2) {
+        lines.splice(b + 1, 0, y);
+        band = b + 1;
       }
-      k = end;
     }
-    plane.push(H);
   }
-  const core = (theta: number, k: number): number => {
-    let r = Infinity;
-    for (let i = 0; i < K; i++) {
-      const c = Math.cos(theta - faces[i]);
-      if (c > 0.12) r = Math.min(r, plane[i][k] / c);
+  const NL = lines.length;
+  const NQ = NL + 1;
+
+  const faces: Face[] = bearings.map((phi) => ({ phi, hug: hugTable(phi), from: 0, mode: new Uint8Array(NQ), y0: new Float32Array(NQ), rate: new Float32Array(NQ), cos: new Float32Array(0) }));
+  // a corner or two cut off above a line: a shoulder with the corner's own tread
+  if (!small) {
+    const corners = bearings.map((a, i) => ({ mid: a + ((i + 1 < bearings.length ? bearings[i + 1] : bearings[0] + TAU) - a) / 2, gap: (i + 1 < bearings.length ? bearings[i + 1] : bearings[0] + TAU) - a }))
+      .filter((c) => c.gap > 0.95).sort((a, b) => b.gap - a.gap);
+    for (let m = 0; m < Math.min(corners.length, 1 + Math.floor(rnd(11) * 2)); m++) {
+      const phi = turn(corners[m].mid + (rnd(12, m) - 0.5) * 0.2);
+      faces.push({ phi, hug: hugTable(phi), from: 1 + Math.floor(rnd(13, m) * (NQ - 1) * 0.85), mode: new Uint8Array(NQ), y0: new Float32Array(NQ), rate: new Float32Array(NQ), cos: new Float32Array(0) });
     }
-    return r;
-  };
-  // buttresses: blocks that stand out from a face, from the foot up to a shoulder (and a lower step above it)
-  const pads: { phi: number; half: number; to: number; r: Float32Array }[] = [];
-  for (let m = 0, n = 3 + Math.floor(rnd(12) * 4); m < n; m++) {
-    const phi = rnd(13, m) * TAU;
-    // (the first is the stack's shoulder: wide, deep, to about half its height)
-    const deep = m === 0 ? 1.8 + rnd(15, m) : 0.7 + Math.pow(rnd(15, m), 1.5) * 1.9;
-    const to = Math.max(1, Math.floor(NB * (m === 0 ? 0.4 + 0.3 * rnd(16, m) : 0.2 + 0.65 * rnd(16, m))));
-    const r = new Float32Array(NB);
-    for (let k = 0; k <= Math.min(NB - 1, to); k++) r[k] = core(phi, k) + deep * (k <= to * 0.55 ? 1 : 0.5);
-    pads.push({ phi, half: m === 0 ? 3.5 + rnd(14, m) * 2.5 : 1.6 + rnd(14, m) * 3.4, to, r });
   }
-  const body = (theta: number, k: number): number => {
-    let r = core(theta, k);
-    for (const p of pads) {
-      if (k > p.to) continue;
-      const d = theta - p.phi;
-      const c = Math.cos(d);
-      if (c < 0.3) continue;
-      const face = p.r[k] / c;
-      if (Math.abs(face * Math.sin(d)) < p.half && face > r) r = face;
-    }
-    return r;
+  const faceH = (f: Face, q: number, y: number): number => {
+    const m = f.mode[q];
+    if (m === 0) return hugAt(f.hug, y);
+    const h0 = hugAt(f.hug, f.y0[q]);
+    return m === 1 ? h0 : h0 + f.rate[q] * Math.max(0, y - f.y0[q]);
   };
 
-  // ---- columns: equal steps along the lowest bed's outline
+  // ---- columns: equal steps along the outline a little above the foot
+  const plain = (theta: number): number => {
+    let acc = 0;
+    for (const f of faces) {
+      if (f.from > 0) continue;
+      const c = Math.cos(theta - f.phi);
+      if (c > 0.15) acc += Math.pow(hugAt(f.hug, 5) / c, -P);
+    }
+    return Math.pow(acc, -1 / P);
+  };
   const FINE = 1440;
   const arc = new Float32Array(FINE + 1);
   {
-    let px = body(0, 0);
+    let px = plain(0);
     let pz = 0;
     for (let f = 1; f <= FINE; f++) {
       const th = (f / FINE) * TAU;
-      const r = body(th, 0);
+      const r = plain(th);
       const x = r * Math.cos(th);
       const z = r * Math.sin(th);
       arc[f] = arc[f - 1] + Math.hypot(x - px, z - pz);
@@ -346,226 +367,340 @@ function buildStack(ctx: IslandContext, t: Tower, beds: Bed[], out: Arrays): voi
   const cos = new Float32Array(NA);
   const sin = new Float32Array(NA);
   const rays: Float32Array[] = [];
-  // where each column stands on the lowest bed, for noise fixed to the world
+  // where each column stands on the outline, for noise fixed to the world; and the dip there
   const bx = new Float32Array(NA);
   const bz = new Float32Array(NA);
+  const dipj = new Float32Array(NA);
   for (let j = 0; j < NA; j++) {
     cos[j] = Math.cos(theta[j]);
     sin[j] = Math.sin(theta[j]);
     rays.push(ray(theta[j]));
-    const r = body(theta[j], 0);
+    const r = plain(theta[j]);
     bx[j] = t.cx + cos[j] * r;
     bz[j] = t.cz + sin[j] * r;
+    dipj[j] = dip(bx[j], bz[j]) - lift;
+  }
+  for (const f of faces) {
+    f.cos = new Float32Array(NA);
+    for (let j = 0; j < NA; j++) f.cos[j] = Math.cos(theta[j] - f.phi);
   }
   const wrap = (j: number): number => ((j % NA) + NA) % NA;
   /** The least radius a vertex of column j may have at height y. */
   const least = (j: number, y: number): number =>
     Math.max(radius(rays[j], y), radius(rays[wrap(j - 1)], y), radius(rays[wrap(j + 1)], y)) + MARGIN;
 
-  // partings as the columns meet them: the dip's change across the stack, and a ripple of their own
-  const py: Float32Array[] = [];
-  for (let k = 0; k <= NB; k++) {
+  // ---- heights as the columns meet them: the visor over the foot, the lines, the rim
+  const tiltDir = rnd(60) * TAU;
+  // the top: one side of it stands higher, behind a step that crosses the stack; a knob where the photograph has one
+  const lifted = small ? 0.5 : (1.0 + 1.2 * rnd(61)) * scale;
+  const cutAt = (rnd(64) - 0.5) * 0.5 * slim;
+  const terrace = (x: number, z: number): number => smooth(-1.2, 1.2, (x - t.cx) * Math.cos(tiltDir) + (z - t.cz) * Math.sin(tiltDir) - cutAt);
+  const knob = { x: t.cx + Math.cos(tiltDir) * slim * 0.35, z: t.cz + Math.sin(tiltDir) * slim * 0.35, h: KNOB[t.id] ?? 0, r: (1.8 + 1.2 * rnd(63)) * Math.max(0.8, scale) };
+  const knobAt = (x: number, z: number): number => 1 - smooth(0.55, 1, Math.hypot(x - knob.x, z - knob.z) / knob.r);
+  const topH = (x: number, z: number): number => t.top + 0.2 + lifted * terrace(x, z) + knob.h * knobAt(x, z);
+  const key: Float32Array[] = [];
+  for (let k = 0; k <= NQ; k++) {
     const row = new Float32Array(NA);
     for (let j = 0; j < NA; j++) {
-      if (k === 0) row[j] = part[0] + (noise2(bx[j] / 9, bz[j] / 9, seed + 3) - 0.5) * 1.5 + (noise2(bx[j] / 2.5, bz[j] / 2.5, seed + 4) - 0.5) * 0.5;
-      else if (k === NB) row[j] = part[k] + (noise2(bx[j] / 5, bz[j] / 5, seed + 5) - 0.5) * 0.9;
-      else row[j] = part[k] + dip(bx[j], bz[j]) - lift + (noise2(bx[j] / 8 + k * 0.37, bz[j] / 8 - k * 0.21, seed + 9) - 0.5) * 0.8 + (noise2(bx[j] / 2.5 + k * 0.3, bz[j] / 2.5, seed + 10) - 0.5) * 0.22;
-      if (k > 0) row[j] = Math.max(row[j], py[k - 1][j] + (k === 1 ? 0.7 : 0.3));
+      if (k === 0) row[j] = yBase + (noise2(bx[j] / 7, bz[j] / 7, seed + 3) - 0.5) * 0.9;
+      else if (k === NQ) {
+        const rt = radius(rays[j], t.top - 2) + MARGIN + GIRTH;
+        row[j] = Math.max(key[k - 1][j] + 1.4, topH(t.cx + cos[j] * rt, t.cz + sin[j] * rt) - 0.5 - 1.0 * noise2(bx[j] / 3, bz[j] / 3, seed + 5));
+      } else row[j] = Math.max(key[k - 1][j] + 1.0, lines[k - 1] + dipj[j] + (noise2(bx[j] / 8 + k * 0.37, bz[j] / 8 - k * 0.21, seed + 9) - 0.5) * 1.0);
     }
-    py.push(row);
+    key.push(row);
   }
+  // each face in each interval: it follows the tower's batter, or stands upright from the interval's foot, or
+  // leans out; the side the stack leans to stands and leans, the other side is battered
+  const leanDir = rnd(14) * TAU;
+  faces.forEach((f, i) => {
+    const toward = Math.cos(f.phi - leanDir);
+    for (let q = 0; q < NQ; q++) {
+      let low = Infinity;
+      for (let j = 0; j < NA; j++) low = Math.min(low, key[q][j]);
+      f.y0[q] = low - 0.3;
+      const r = rnd(20 + q, i);
+      f.rate[q] = 0.04 + 0.07 * rnd(40 + q, i);
+      f.mode[q] = q === NQ - 1 || small ? 0 : toward > 0.35 ? (q > 0 && r < 0.15 ? 2 : r < 0.5 ? 1 : 0) : r < 0.06 ? 1 : 0;
+    }
+  });
+  // what stands out from a sector of the stack over some intervals: a plinth to a shoulder, a lower step, a proud band
+  const features: { at: number; half: number; q0: number; q1: number; amp: number }[] = [];
+  if (NQ >= 3) {
+    const shoulder = Math.max(0, Math.floor(rnd(41) * (NQ - 2)));
+    features.push({ at: rnd(42) * TAU, half: 0.9 + 0.8 * rnd(43), q0: 0, q1: shoulder, amp: (1.2 + 1.4 * rnd(44)) * scale });
+    const step = Math.max(0, Math.floor(rnd(45) * (NQ - 2)));
+    features.push({ at: rnd(46) * TAU, half: 0.6 + 0.6 * rnd(47), q0: 0, q1: step, amp: (0.6 + 0.7 * rnd(48)) * scale });
+    if (band >= 0) features.push({ at: rnd(49) * TAU, half: 0.5 + 0.6 * rnd(50), q0: band, q1: band, amp: (0.45 + 0.4 * rnd(51)) * scale });
+  } else features.push({ at: rnd(42) * TAU, half: 1.3, q0: 0, q1: 0, amp: 0.55 });
+  const feat: Float32Array[] = [];
+  for (let q = 0; q < NQ; q++) {
+    const row = new Float32Array(NA);
+    for (const f of features) {
+      if (q < f.q0 || q > f.q1) continue;
+      // (it stands out more here and less there along its length, and dies out at its ends)
+      for (let j = 0; j < NA; j++) row[j] += f.amp * (0.4 + 0.8 * noise2(bx[j] / 5 + q * 3.1, bz[j] / 5, seed + 35)) * (1 - smooth(f.half - 0.14, f.half + 0.04, apart(theta[j], f.at)));
+    }
+    feat.push(row);
+  }
+  const polygon = (j: number, q: number, y: number): number => {
+    let acc = 0;
+    for (const f of faces) {
+      if (q < f.from) continue;
+      const c = f.cos[j];
+      if (c > 0.15) acc += Math.pow(faceH(f, q, y) / c, -P);
+    }
+    return Math.pow(acc, -1 / P);
+  };
 
-  // joints that run on through many beds
-  const masters: { j: number; from: number; to: number; deep: number }[] = [];
-  for (let m = 0; m < Math.round(perimeter / 11); m++) {
-    const from = 1 + Math.floor(rnd(20, m) * NB * 0.7);
-    masters.push({ j: Math.floor(rnd(21, m) * NA), from, to: from + 3 + Math.floor(rnd(22, m) * NB * 0.6), deep: 0.22 + rnd(23, m) * 0.3 });
+  // ---- what is cut into the faces: runnels down them, a few joints, one cleft where the plan has room for it
+  const runnel = new Float32Array(NA);
+  const flare = new Float32Array(NA);
+  for (let j = 0; j < NA; j++) {
+    const g = 1 - Math.abs(2 * noise2(bx[j] / 1.3, bz[j] / 1.3, seed + 33) - 1);
+    runnel[j] = g * g * g;
+    flare[j] = (0.25 + 1.5 * Math.pow(noise2(bx[j] / 9, bz[j] / 9, seed + 6), 1.3)) * Math.max(0.6, scale);
   }
-
-  // ---- each bed's wall: its radius at every column (before the shoulders), and what hollows it
-  const notch = new Float32Array(NA);
-  for (let j = 0; j < NA; j++) notch[j] = least(j, 1.0);
-  for (let pass = 0; pass < 2; pass++) {
-    // the notch's back wall, eased along itself (never inward)
-    const was = notch.slice();
-    for (let j = 0; j < NA; j++) notch[j] = Math.max(was[j], (was[wrap(j - 1)] + was[j] + was[wrap(j + 1)]) / 3);
+  const slots: Slot[] = [];
+  for (let m = 0, n = small ? 1 : Math.round(perimeter / 16); m < n; m++) {
+    const y0 = yBase + rnd(21, m) * (t.top - yBase) * 0.6;
+    slots.push({ j: Math.floor(rnd(22, m) * NA), half: 2, deep: 0.25 + rnd(23, m) * 0.3, y0, y1: y0 + 4 + rnd(24, m) * (t.top - yBase) * 0.5, fade: 1 });
   }
-  const wall: Float32Array[] = [];
-  const groove: Float32Array[] = [];
-  for (let k = 0; k < NB; k++) {
-    const b = own[k];
-    const r = new Float32Array(NA);
-    const g = new Float32Array(NA);
-    const blockLen = 2.4 + rnd(30, k) * 3.8;
-    const blockOff = rnd(31, k) * 50;
+  if (!small) {
+    const q = Math.floor(NQ / 2);
+    const y = (key[q][0] + key[q + 1][0]) / 2;
+    let room = 0;
+    let at = 0;
     for (let j = 0; j < NA; j++) {
-      const u = (j / NA) * perimeter + blockOff;
-      const block = Math.floor(u / blockLen);
-      let v = body(theta[j], k);
-      // how proud a bed stands changes along a face: ledges widen and die out
-      if (!b.soft) v += (noise2(bx[j] / 7, bz[j] / 7, seed + 40 + Math.floor(k / 3)) - 0.5) * 0.16 + (rnd(32, block * 97 + k) - 0.5) * 0.04;
-      // a soft bed's groove and a proud bed's ledge come and go along the wall
-      if (b.soft || b.proud > 0.15) v -= smooth(0.35, 0.75, noise2(bx[j] / 6 + k * 1.7, bz[j] / 6, seed + 41)) * b.proud * 0.9;
-      // the visor over the notch
-      if (k < 2) v = Math.max(v, notch[j] + (0.6 + 1.3 * noise2(bx[j] / 8, bz[j] / 8, seed + 6)) * (k === 0 ? 1 : 0.45));
-      // a joint between two blocks
-      if (!b.soft && part[k + 1] - part[k] > 1.4 && Math.floor((u - (perimeter / NA)) / blockLen) !== block && rnd(33, block * 53 + k) < 0.28) {
-        v -= 0.1;
-        g[j] = 0.4;
-      }
-      for (const m of masters) {
-        if (k < m.from || k > m.to) continue;
-        const d = wrap(j - m.j);
-        if (d === 0) { v -= m.deep; g[j] = 1; }
-        else if (d === 1 || d === NA - 1) { v -= m.deep * 0.45; g[j] = Math.max(g[j], 0.5); }
-      }
-      r[j] = v;
+      const s = polygon(j, q, y) + feat[q][j] - least(j, y);
+      if (s > room) { room = s; at = j; }
     }
-    wall.push(r);
-    groove.push(g);
+    if (room > 0.9) slots.push({ j: at, half: Math.round((1.1 + 0.7 * rnd(25)) / COLUMN), deep: Math.min(room * 0.85, 2.0), y0: yBase + (0.15 + 0.4 * rnd(26)) * (t.top - yBase), y1: t.top + 9, fade: 2.5 });
+  }
+  const grooves = (j: number, y: number): number => {
+    const mask = smooth(0.35, 0.7, noise2(bx[j] / 6 + 3, bz[j] / 6 + y / 19, seed + 32));
+    let g = runnel[j] * 0.16 * mask * (0.6 + 0.4 * smooth(t.top * 0.3, t.top * 0.7, y)) * (1 - smooth(t.top - 3, t.top - 0.5, y));
+    for (const m of slots) {
+      if (y < m.y0 || y > m.y1) continue;
+      let d = Math.abs(j - m.j - Math.round(1.6 * Math.sin(y / 2.7 + m.y0)));
+      d = Math.min(d, NA - d);
+      if (d < m.half) g += m.deep * (1 - d / m.half) * smooth(m.y0, m.y0 + m.fade, y) * (1 - smooth(m.y1 - m.fade, m.y1, y));
+    }
+    return g;
+  };
+  /** The stack's radius at column j, in interval q, at height y. */
+  const R = (j: number, q: number, y: number): number => {
+    const x = bx[j];
+    const z = bz[j];
+    const swell = (noise2(x / 11 + y / 19, z / 11 - y / 15, seed + 30) - 0.5) * 0.9 + (noise2(x / 3.7 - y / 7, z / 3.7 + y / 6, seed + 31) - 0.5) * 0.3;
+    const foot = 1 - smooth(key[0][j], key[0][j] + 4 + 3 * noise2(x / 5, z / 5, seed + 34), y);
+    const brow = smooth(key[NQ][j] - 1.6, key[NQ][j], y);
+    const r = polygon(j, q, y) + feat[q][j] + swell + flare[j] * foot * foot - grooves(j, y) - 0.2 * brow * brow;
+    return Math.max(r, least(j, y - 0.45));
+  };
+
+  // ---- the lines' steps: how far the wall under each stands out beyond the wall over it, and the tread's rise
+  const stepAt: Float32Array[] = [new Float32Array(NA)];
+  const rise: Float32Array[] = [new Float32Array(NA)];
+  for (let l = 1; l <= NL; l++) {
+    const d = new Float32Array(NA);
+    const up = new Float32Array(NA);
+    for (let j = 0; j < NA; j++) {
+      d[j] = R(j, l - 1, key[l][j]) - R(j, l, key[l][j]);
+      up[j] = d[j] > 0 ? Math.min(0.6 * d[j], 0.8) : 0;
+    }
+    stepAt.push(d);
+    rise.push(up);
+  }
+  stepAt.push(new Float32Array(NA));
+  const streak = new Float32Array(NA);
+  const reach = new Float32Array(NA);
+  for (let j = 0; j < NA; j++) {
+    streak[j] = 0.3 + 0.7 * smooth(0.3, 0.7, noise2(bx[j] / 0.9, bz[j] / 0.9, seed + 67));
+    reach[j] = Math.pow(noise2(bx[j] / 2.3, bz[j] / 2.3, seed + 68), 2);
   }
 
   // ---- rows
   const base = out.pos.length / 3;
+  const su = rnd(52) * 7.13;
+  const sv = rnd(53) * 5.71;
   let rows = 0;
-  let count = 0;
   const lin = (c: Color, m: number, o: number[]): void => { o[0] = c.r * m; o[1] = c.g * m; o[2] = c.b * m; };
   const tmp = [0, 0, 0];
-  const rgb = [0, 0, 0];
-  /** One ring of vertices. `join` ties it to the ring before; without it the ring starts a new face (a crisp edge). */
-  const ring = (join: boolean, shiftU: number, shiftV: number, at: (j: number) => { r: number; y: number; ao: number; bed: number }, colour: (j: number, y: number, o: number[]) => void): void => {
+  const v: Vert = { r: 0, y: 0, ao: 1, c: [0, 0, 0] };
+  /** One ring of vertices. `join` ties it to the ring before. A column where `weld` says so shades with ring `to`'s vertex. */
+  const ring = (join: boolean, at: (j: number, v: Vert) => void, weld?: (j: number) => boolean, to = 0): number => {
+    const first = base + rows * NA;
     for (let j = 0; j < NA; j++) {
-      const p = at(j);
-      out.pos.push(t.cx + cos[j] * p.r, p.y, t.cz + sin[j] * p.r);
-      colour(j, p.y, rgb);
-      out.col.push(rgb[0], rgb[1], rgb[2]);
-      out.ao.push(p.ao);
-      out.bed.push(p.bed);
-      out.shift.push(shiftU, shiftV);
+      v.ao = 1;
+      at(j, v);
+      out.pos.push(t.cx + cos[j] * v.r, v.y, t.cz + sin[j] * v.r);
+      out.col.push(v.c[0], v.c[1], v.c[2]);
+      out.ao.push(v.ao);
+      out.bed.push(v.y - dipj[j]);
+      out.shift.push(su, sv);
+      out.group.push(weld && weld(j) ? to + j : first + j);
     }
     if (join) {
-      const a0 = base + (rows - 1) * NA;
-      const c0 = base + rows * NA;
+      const a0 = first - NA;
       for (let j = 0; j < NA; j++) {
         const j1 = (j + 1) % NA;
-        out.index.push(a0 + j, c0 + j, a0 + j1, a0 + j1, c0 + j, c0 + j1);
-        count += 2;
+        out.index.push(a0 + j, first + j, a0 + j1, a0 + j1, first + j, first + j1);
       }
     }
     rows++;
+    return first;
   };
 
-  /** The rock's colour at a column and height, before the bed's own tone. */
-  const rock = (j: number, y: number, tone: number, soft: boolean, o: number[]): void => {
-    const warm = smooth(4, 26, y) * 0.8;
-    const blotch = 0.93 + 0.14 * noise2(bx[j] / 9 + y / 14, bz[j] / 9 - y / 11, seed + 60);
-    lin(soft ? SOFT : BODY, tone * blotch, o);
-    if (!soft) { lin(BODY_WARM, tone * blotch, tmp); for (let c = 0; c < 3; c++) o[c] += (tmp[c] - o[c]) * warm; }
-    // streaks down the wall from the crown, and the crown's brown let down it raggedly
+  /** The rock's paint at a column and height: cream to gold, the stains, the crown's brown let down, the wet foot. */
+  const rock = (j: number, y: number, stain: number, o: number[]): void => {
+    const x = bx[j];
+    const z = bz[j];
+    const blotch = 0.93 + 0.14 * noise2(x / 9 + y / 14, z / 9 - y / 11, seed + 60);
+    const warm = smooth(0.25, 0.75, noise2(x / 13 - y / 9, z / 13 + y / 21, seed + 66)) * (0.35 + 0.65 * smooth(4, 22, y));
+    lin(BODY, blotch, o);
+    lin(BODY_WARM, blotch, tmp);
+    for (let c = 0; c < 3; c++) o[c] += (tmp[c] - o[c]) * warm;
+    // weather runs down from the top, further in streaks; the upper third is greyer for it
     const under = t.top - y;
-    const streak = smooth(0.52, 0.8, noise2(bx[j] / 1.1, bz[j] / 1.1, seed + 61) * 0.6 + noise2(bx[j] / 4, bz[j] / 4, seed + 62) * 0.4);
-    const run = streak * (1 - smooth(4, 34, under)) * 0.3;
-    for (let c = 0; c < 3; c++) o[c] *= 1 - run;
-    const crown = 1 - smooth(0.3, 0.8 + 7 * Math.pow(noise2(bx[j] / 5, bz[j] / 5, seed + 63), 2) + streak * 4, under);
-    lin(CROWN_STAIN, tone, tmp);
-    for (let c = 0; c < 3; c++) o[c] += (tmp[c] - o[c]) * crown * 0.65;
-    // the foot: greyer where the spray reaches, dark and wet in the notch
-    const spray = 1 - smooth(2, 5 + 12 * Math.pow(noise2(bx[j] / 9, bz[j] / 9, seed + 64), 1.5), y);
-    lin(FOOT, tone * blotch, tmp);
-    for (let c = 0; c < 3; c++) o[c] += (tmp[c] - o[c]) * spray * 0.6;
-    const wet = 1 - smooth(0.9, 2.6 + noise2(bx[j] / 3, bz[j] / 3, seed + 65), y);
+    const run = smooth(0.52, 0.8, noise2(x / 1.1, z / 1.1, seed + 61) * 0.6 + noise2(x / 4, z / 4, seed + 62) * 0.4);
+    // dark patches that cling along the beds, more of them higher up
+    const patch = smooth(0.55, 0.75, noise2(x / 6 + y / 9, z / 6 + y / 1.3, seed + 59)) * (0.3 + 0.7 * smooth(0.15 * t.top, 0.6 * t.top, y));
+    const weather = Math.min(1, stain + 0.75 * patch + run * (1 - smooth(3, 0.7 * t.top, under)) * 0.8 + 0.35 * (1 - smooth(0, 0.45 * t.top, under)) * noise2(x / 6 + y / 5, z / 6, seed + 69));
+    for (let c = 0; c < 3; c++) o[c] *= 1 - weather * (1 - STAIN[c]);
+    const crown = 1 - smooth(0.3, 0.8 + 7 * Math.pow(noise2(x / 5, z / 5, seed + 63), 2) + run * 4, t.top - 0.3 - y);
+    lin(CROWN_STAIN, 1, tmp);
+    for (let c = 0; c < 3; c++) o[c] += (tmp[c] - o[c]) * crown * 0.7;
+    // the foot: greyer where the spray reaches, dark and wet in the first metres
+    const spray = 1 - smooth(2, 5 + 10 * Math.pow(noise2(x / 9, z / 9, seed + 64), 1.5), y);
+    lin(FOOT, blotch, tmp);
+    for (let c = 0; c < 3; c++) o[c] += (tmp[c] - o[c]) * spray * 0.55;
+    const wet = 1 - smooth(1.2, 3.0 + 1.6 * noise2(x / 3, z / 3, seed + 65), y);
     lin(WET, 1, tmp);
     for (let c = 0; c < 3; c++) o[c] += (tmp[c] - o[c]) * wet * 0.85;
   };
 
-  // the foot: closed underneath, a wall down into the seabed, the notch, its roof
+  // the foot: closed underneath; a skirt down into the seabed; a low bench just above the water; a shallow
+  // undercut behind it, sweeping out to the wall
   const floorY = Math.min(-3, hf.minY) - 2;
-  const none = { r: 0, y: 0, ao: 0, bed: 0 };
-  const wetRock = (j: number, y: number, o: number[]): void => rock(j, y, 0.95, false, o);
-  ring(false, 0, 0, () => ({ ...none, y: floorY }), wetRock);
-  ring(true, 0, 0, (j) => ({ r: notch[j], y: floorY, ao: 0.55, bed: floorY }), wetRock);
-  ring(false, 0.31, 0.17, (j) => ({ r: notch[j], y: floorY, ao: 0.7, bed: floorY }), wetRock);
-  ring(true, 0.31, 0.17, (j) => ({ r: notch[j], y: py[0][j] - 1.1, ao: 0.7, bed: -1.1 }), wetRock);
-  ring(true, 0.31, 0.17, (j) => ({ r: notch[j] + 0.12, y: py[0][j], ao: 0.5, bed: 0 }), wetRock);
-  ring(false, 0.31, 0.17, (j) => ({ r: notch[j] + 0.12, y: py[0][j], ao: 0.5, bed: 0 }), wetRock);
+  const bodyV = new Float32Array(NA);
+  const back = new Float32Array(NA);
+  const shelf = new Float32Array(NA);
+  const lobe = rnd(27) * TAU;
+  for (let j = 0; j < NA; j++) {
+    bodyV[j] = R(j, 0, key[0][j]);
+    // (the water's sheet climbs a cell or two up the tower's foot: the heel stands outside that)
+    back[j] = Math.max(bodyV[j] - 0.75 * flare[j] - 0.2 - 0.5 * noise2(bx[j] / 6, bz[j] / 6, seed + 7), least(j, 0.3) + 0.9);
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    const was = back.slice();
+    for (let j = 0; j < NA; j++) back[j] = Math.max(was[j], (was[wrap(j - 1)] + was[j] + was[wrap(j + 1)]) / 3);
+  }
+  for (let j = 0; j < NA; j++) {
+    shelf[j] = 0.1 + 1.6 * Math.pow(noise2(bx[j] / 7, bz[j] / 7, seed + 8), 2.2) * Math.max(0.6, scale) + 1.2 * scale * (1 - smooth(0.3, 1.1, apart(theta[j], lobe)));
+  }
+  const ground = (j: number, r: number, y: number): number => Math.max(y, hf.heightAt(t.cx + cos[j] * r, t.cz + sin[j] * r) + 0.15);
+  const benchY = (j: number): number => 0.05 + 0.35 * noise2(bx[j] / 3, bz[j] / 3, seed + 12);
+  const wetRock = (j: number, v: Vert): void => rock(j, v.y, 0, v.c);
+  ring(false, (j, v) => { v.r = 0; v.y = floorY; wetRock(j, v); });
+  ring(true, (j, v) => { v.r = back[j] + shelf[j] + 0.5; v.y = floorY; wetRock(j, v); });
+  ring(false, (j, v) => { v.r = back[j] + shelf[j] + 0.5; v.y = floorY; wetRock(j, v); });
+  ring(true, (j, v) => { v.r = back[j] + shelf[j] + 0.35; v.y = -0.9; wetRock(j, v); });
+  ring(true, (j, v) => { v.r = back[j] + shelf[j] + 0.08; v.y = ground(j, v.r, benchY(j) - 0.22); v.ao = 0.9; wetRock(j, v); });
+  ring(true, (j, v) => { v.r = back[j] + shelf[j] - Math.min(0.25, 0.4 * shelf[j]); v.y = ground(j, v.r, benchY(j)); wetRock(j, v); });
+  ring(true, (j, v) => { v.r = back[j] + 0.35 * shelf[j]; v.y = ground(j, v.r, benchY(j) + 0.3); v.ao = 0.85; wetRock(j, v); });
+  const heel = new Float32Array(NA);
+  ring(true, (j, v) => { v.r = back[j]; v.y = heel[j] = ground(j, v.r, benchY(j) + 1.0); v.ao = 0.6; wetRock(j, v); });
+  const UNDER = 7;
+  for (let k = 1; k <= UNDER; k++) {
+    const f = k / UNDER;
+    ring(true, (j, v) => {
+      v.y = heel[j] + (key[0][j] - heel[j]) * f;
+      const sweep = Math.pow(smooth(0.25, 1, f), 1.4);
+      v.r = k === UNDER ? bodyV[j] : Math.max(back[j] + (bodyV[j] - back[j]) * sweep, least(j, v.y - 0.3));
+      v.ao = 1 - 0.5 * (1 - sweep) * smooth(0.15, 0.9, bodyV[j] - back[j]) - 0.1 * (1 - f);
+      rock(j, v.y, 0, v.c);
+    });
+  }
 
-  // the beds
-  const radiusAt = (k: number, j: number, y: number, inset: number): number => Math.max(wall[k][j] - inset, least(j, y - 0.45));
-  let topInset = 0;
-  for (let k = 0; k < NB; k++) {
-    const b = own[k];
-    const thick = part[k + 1] - part[k];
-    const su = rnd(50, k) * 7.13;
-    const sv = rnd(51, k) * 5.71;
-    const profile = b.soft || thick < 1 ? [[0, 0.03], [0.5, 0], [1, 0.03]] : [[0, 0.02], [0.2, 0], [0.74, 0.01 + rnd(52, k) * 0.02], [1, 0.03 + rnd(53, k) * 0.05]];
-    topInset = profile[profile.length - 1][1];
-    const lower = k > 0 ? wall[k - 1] : null;
-    const upper = k < NB - 1 ? wall[k + 1] : null;
-    const at = (j: number, f: number, inset: number): { r: number; y: number; ao: number; bed: number } => {
-      const y = py[k][j] + (py[k + 1][j] - py[k][j]) * f;
-      const r = radiusAt(k, j, y, inset);
-      // a bed cut back between two that stand out sees less sky; so does a joint, a bed's foot on a ledge and
-      // its top under an overhang
-      const outer = Math.max(lower ? lower[j] : r, upper ? upper[j] : r);
-      let ao = 1 - 0.38 * smooth(0.08, 0.8, outer - r) - 0.42 * groove[k][j];
-      if (lower && f < 0.3) ao -= 0.22 * smooth(0.08, 0.5, lower[j] - r) * (1 - f / 0.3);
-      if (upper && f > 0.7) ao -= 0.3 * smooth(0.05, 0.4, upper[j] - r) * ((f - 0.7) / 0.3);
-      if (k === 0) ao = Math.min(ao, 0.6 + 0.4 * f);
-      return { r, y, ao: Math.max(0.4, ao), bed: part[k] + thick * f };
-    };
-    const paint = (j: number, y: number, o: number[]): void => rock(j, y, b.tone * (1 - 0.1 * groove[k][j]), b.soft, o);
-    if (k === 0) {
-      // the notch's roof, out to the lowest bed
-      ring(true, 0.31, 0.17, (j) => ({ ...at(j, 0, profile[0][1]), ao: 0.6 }), wetRock);
+  // the body, interval by interval, a tread or a soffit at each line
+  let last = 0;
+  for (let q = 0; q < NQ; q++) {
+    let tall = 0;
+    for (let j = 0; j < NA; j++) tall = Math.max(tall, key[q + 1][j] - key[q][j]);
+    const n = Math.max(2, Math.ceil(tall / ROW));
+    const welded = (j: number): boolean => Math.abs(stepAt[q][j]) < 0.06;
+    for (let k = q === 0 ? 1 : 0; k <= n; k++) {
+      const f = k / n;
+      last = ring(k > 0 || q === 0, (j, v) => {
+        const y0 = key[q][j] + rise[q][j];
+        const y1 = key[q + 1][j];
+        v.y = y0 + (y1 - y0) * f;
+        v.r = R(j, q, v.y);
+        const cut = grooves(j, v.y);
+        let ao = 1 - Math.min(0.22, cut * 0.7);
+        let stain = Math.min(0.35, cut * 0.9);
+        // under the line above: its shade if it overhangs, what runs off it down the wall
+        const over = stepAt[q + 1][j];
+        if (q < NQ - 1 && Math.abs(over) > 0.12) {
+          const below = y1 - v.y;
+          if (over < 0) ao -= 0.45 * smooth(0.12, 0.6, -over) * (1 - smooth(0, 1 + 2.5 * -over, below));
+          stain += smooth(0.12, 0.6, Math.abs(over)) * streak[j] * (1 - smooth(0.2, 1.5 + 6 * reach[j], below));
+        }
+        // the foot of a wall that stands on a tread
+        if (q > 0 && stepAt[q][j] > 0.12 && v.y - y0 < 0.6) ao -= 0.18 * (1 - (v.y - y0) / 0.6);
+        v.ao = Math.max(0.42, ao);
+        rock(j, v.y, Math.min(1, stain), v.c);
+      }, k === 0 ? welded : undefined, last);
     }
-    profile.forEach(([f, inset], q) => ring(q > 0, su, sv, (j) => at(j, f, inset), paint));
-    if (k < NB - 1) {
-      // the tread (or the overhang's soffit) to the next bed
-      const next = own[k + 1];
-      const nextInset = next.soft || part[k + 2] - part[k + 1] < 1 ? 0.03 : 0.02;
-      const ledge = (j: number, y: number, o: number[]): void => rock(j, y, (b.tone + next.tone) * 0.5 * 1.04, false, o);
-      ring(false, su + 0.4, sv, (j) => ({ ...at(j, 1, profile[profile.length - 1][1]), ao: 0.9 }), ledge);
-      ring(true, su + 0.4, sv, (j) => {
-        const y = py[k + 1][j];
-        const r = radiusAt(k + 1, j, y, nextInset);
-        const here = radiusAt(k, j, y, profile[profile.length - 1][1]);
-        return { r, y, ao: r < here ? 0.62 : 0.5, bed: part[k + 1] };
-      }, ledge);
+    if (q < NQ - 1) {
+      const l = q + 1;
+      const a = last;
+      const weld = (j: number): boolean => Math.abs(stepAt[l][j]) < 0.06;
+      const tread = (j: number, v: Vert): void => {
+        v.ao = stepAt[l][j] < 0 ? 0.55 : 0.85;
+        rock(j, v.y, 0, v.c);
+        for (let c = 0; c < 3; c++) v.c[c] *= 0.94;
+      };
+      ring(false, (j, v) => { v.y = key[l][j]; v.r = R(j, q, v.y); tread(j, v); }, weld, a);
+      ring(true, (j, v) => { v.y = key[l][j] + rise[l][j]; v.r = R(j, l, v.y); tread(j, v); }, weld, a);
     }
   }
 
-  // the crown: rubble and scrub over the tower's own top
-  const rim = (j: number): number => radiusAt(NB - 1, j, py[NB][j], topInset);
+  // the top: broken ground over the tower's own top, scrub over it
+  const rim = new Float32Array(NA);
+  let mean = 0;
+  for (let j = 0; j < NA; j++) {
+    rim[j] = R(j, NQ - 1, key[NQ][j]);
+    mean += rim[j] / NA;
+  }
   const around = (x: number, z: number): number =>
     Math.max(hf.heightAt(x, z), hf.heightAt(x - 0.8, z), hf.heightAt(x + 0.8, z), hf.heightAt(x, z - 0.8), hf.heightAt(x, z + 0.8));
-  let mean = 0;
-  for (let j = 0; j < NA; j++) mean += rim(j) / NA;
-  const rings = Math.max(6, Math.ceil(mean / 0.5));
-  const crown = (j: number, y: number, o: number[], f: number): void => {
-    const x = t.cx + cos[j] * rim(j) * f;
-    const z = t.cz + sin[j] * rim(j) * f;
-    const a = noise2(x / 2.2, z / 2.2, seed + 70);
-    const b = noise2(x / 1.5, z / 1.5, seed + 71);
-    const c = CROWN[0].clone().lerp(CROWN[1], smooth(0.35, 0.65, a)).lerp(CROWN[2], smooth(0.55, 0.9, b) * 0.45);
-    lin(c, 0.85 + 0.3 * noise2(x / 5, z / 5, seed + 72), o);
-    void y;
-  };
-  for (let q = 0; q <= rings; q++) {
+  const rings = Math.max(6, Math.ceil(mean / 0.55));
+  for (let q = 1; q <= rings; q++) {
     const f = 1 - q / rings;
-    ring(q > 0, 0.7, 0.3, (j) => {
-      const r = rim(j) * f;
-      if (q === 0) return { r, y: py[NB][j], ao: 0.85, bed: part[NB] };
-      const x = t.cx + cos[j] * r;
-      const z = t.cz + sin[j] * r;
-      const rubble = noise2(x / 1.6, z / 1.6, seed + 73) * 0.55 + noise2(x / 0.6, z / 0.6, seed + 74) * 0.3;
-      const y = Math.max(around(x, z) + MARGIN + 0.1, py[NB][j]) + (0.12 + rubble * 1.2 + 0.9 * Math.pow(noise2(x / 4.5, z / 4.5, seed + 75), 2)) * (1 - Math.pow(f, 4)) + 0.2 * (1 - f * f);
-      return { r, y, ao: 0.8 + 0.2 * rubble, bed: part[NB] + 1 };
-    }, (j, y, o) => crown(j, y, o, f));
+    ring(true, (j, v) => {
+      v.r = rim[j] * f;
+      const x = t.cx + cos[j] * v.r;
+      const z = t.cz + sin[j] * v.r;
+      const k = knobAt(x, z);
+      const e = terrace(x, z);
+      const rubble = 0.1 + 0.5 * noise2(x / 1.6, z / 1.6, seed + 73) + 0.25 * noise2(x / 0.6, z / 0.6, seed + 74);
+      const plane = topH(x, z);
+      const f5 = Math.pow(f, 5);
+      v.y = Math.max(around(x, z) + MARGIN + 0.1, plane + (key[NQ][j] - plane) * f5) + rubble * (1 - f5);
+      v.ao = 0.8 + 0.2 * rubble;
+      const a = noise2(x / 2.2, z / 2.2, seed + 70);
+      const b = noise2(x / 1.5, z / 1.5, seed + 71);
+      const c = CROWN[0].clone().lerp(CROWN[1], smooth(0.35, 0.65, a)).lerp(CROWN[2], smooth(0.55, 0.9, b) * 0.45);
+      // (the knob's sides are bare rock)
+      if ((knob.h > 0 && k > 0.04 && k < 0.96) || (e > 0.06 && e < 0.94)) c.lerp(BODY, 0.75);
+      lin(c, 0.85 + 0.3 * noise2(x / 5, z / 5, seed + 72), v.c);
+    });
   }
-  void count;
 }
 
-/** The limestone set from the side by world position, the vertex paint, the hollows. */
+/** The limestone set from the side by world position, the beds as colour and fine relief, the vertex paint, the hollows. */
 function material(diff: Texture, nor: Texture): MeshStandardNodeMaterial {
   const LUMA = vec3(0.2126, 0.7152, 0.0722);
   const low = Math.max(0, Math.log2(((diff.image as { width?: number } | null)?.width ?? 2048) / 8));
@@ -578,12 +713,44 @@ function material(diff: Texture, nor: Texture): MeshStandardNodeMaterial {
     const sum = bx.add(bz).add(by).max(1e-4);
     return { n, bx: bx.div(sum), by: by.div(sum), bz: bz.div(sum) };
   };
-  /** The three planes' coordinates in metres: two walls (the bed's own slide along them) and the top. */
+  /** The three planes' coordinates in metres: two walls and the top. */
   const planes = (): N[] => {
     const wp = positionWorld;
     return [vec2(wp.z, wp.y), vec2(wp.x, wp.y), vec2(wp.x, wp.z.negate())];
   };
-  const SCALES: [number, number, number][] = [[9, 0.42, 0.9], [31, 0.25, 0.45]]; // metres a repeat covers, contrast, relief
+  const SCALES: [number, number, number][] = [[9, 0.32, 0.8], [31, 0.2, 0.4]]; // metres a repeat covers, contrast, relief
+
+  /**
+   * The beds where the fragment is: groups of them and single beds as tone, and partings as thin lines with a
+   * groove's relief, each coming and going along the wall. All of it is band-limited by the pixel's own height in
+   * metres: from far off the beds are colour, close to they are fine relief.
+   */
+  const beds = (): { tone: N; line: N; tilt: N } => {
+    const wp = positionWorld;
+    const v = attribute('bed', 'float').add(sin(wp.x.mul(0.9).add(wp.z.mul(1.3))).mul(0.05)).add(sin(wp.x.mul(0.23).sub(wp.z.mul(0.31))).mul(0.12));
+    const fw = fwidth(v).max(1e-4);
+    const lattice = (cell: number, salt: number, soft: number): { tone: N; d: N; n: N } => {
+      const s = v.div(cell).add(4096);
+      const n = floor(s);
+      // one parting in each cell, at its own height in it; d is metres above it
+      const d = fract(s).sub(hash(n.add(salt)).mul(0.6).add(0.2)).mul(cell);
+      const aa = max(fw.mul(0.75), float(soft));
+      return { tone: mix(hash(n.add(salt + 7)), hash(n.add(salt + 8)), smoothstep(aa.negate(), aa, d)), d, n };
+    };
+    const group = lattice(4.3, 911, 0.5);
+    const bed = lattice(1.25, 1301, 0.012);
+    const along = sin(wp.x.mul(0.21).add(bed.n.mul(2.4))).mul(sin(wp.z.mul(0.19).add(bed.n.mul(1.3))));
+    const strength = smoothstep(0.3, 0.95, hash(bed.n.add(77))).mul(smoothstep(-0.45, 0.35, along));
+    const w = max(fw.mul(1.2), float(0.035));
+    const near = float(1).sub(smoothstep(w.mul(0.3), w, bed.d.abs()));
+    const line = float(1).sub(near.mul(strength).mul(float(1).sub(smoothstep(0.05, 0.16, fw))).mul(0.42));
+    // (a few beds are soft and dark)
+    const tone = group.tone.mul(0.14).add(0.93).mul(bed.tone.mul(0.14).add(0.93)).mul(smoothstep(0.08, 0.2, bed.tone).mul(0.2).add(0.8));
+    const wn = max(fw.mul(1.5), float(0.06));
+    const tilt = bed.d.div(wn).clamp(-1, 1).mul(float(1).sub(smoothstep(wn.mul(0.4), wn, bed.d.abs()))).mul(strength)
+      .mul(float(1).sub(smoothstep(0.03, 0.1, fw))).mul(-0.9);
+    return { tone, line, tilt };
+  };
 
   const colour = Fn(() => {
     const { bx, by, bz } = weights();
@@ -599,13 +766,15 @@ function material(diff: Texture, nor: Texture): MeshStandardNodeMaterial {
     d.addAssign(detail(mx, SCALES[0][0], SCALES[0][1]).mul(detail(mx, SCALES[1][0], SCALES[1][1])).mul(bx));
     d.addAssign(detail(mz, SCALES[0][0], SCALES[0][1]).mul(detail(mz, SCALES[1][0], SCALES[1][1])).mul(bz));
     d.addAssign(detail(my, SCALES[0][0], SCALES[0][1]).mul(by));
+    const b = beds();
     // laminations inside a bed, parallel to its partings; they fade out under a pixel
     const v = attribute('bed', 'float').div(0.34).add(4096);
-    const seen = float(1).sub(smoothstep(0.25, 0.7, fwidth(v))).mul(float(1).sub(by));
+    const seen = float(1).sub(smoothstep(0.25, 0.7, fwidth(v)));
     const w = max(fwidth(v).mul(1.5), float(0.2));
     const k = smoothstep(float(1).sub(w), float(1), fract(v));
     const lam = mix(hash(floor(v).add(1301)), hash(floor(v).add(1302)), k);
-    return attribute('tint', 'vec3').mul(d).mul(mix(float(1), lam.mul(0.3).add(0.85), seen));
+    const wall = float(1).sub(by);
+    return attribute('tint', 'vec3').mul(d).mul(mix(float(1), lam.mul(0.2).add(0.9), seen.mul(wall))).mul(mix(float(1), b.tone.mul(b.line), wall));
   });
 
   const normal = Fn(() => {
@@ -621,6 +790,7 @@ function material(diff: Texture, nor: Texture): MeshStandardNodeMaterial {
       push.addAssign(bump(mz, scale, vec3(1, 0, 0), vec3(0, 1, 0)).mul(bz).mul(relief));
     }
     push.addAssign(bump(my, SCALES[0][0], vec3(1, 0, 0), vec3(0, 0, -1)).mul(by));
+    push.addAssign(vec3(0, 1, 0).mul(beds().tilt.mul(float(1).sub(by))));
     return (cameraViewMatrix as N).transformDirection(normalize(n.add(push)));
   });
 
@@ -630,10 +800,45 @@ function material(diff: Texture, nor: Texture): MeshStandardNodeMaterial {
   m.normalNode = normal();
   m.roughnessNode = float(0.96);
   m.aoNode = attribute('ao', 'float');
-  // The sun reaches less far into a joint or a cut-back bed than the sky does. (The shadow map cannot say so: a
+  // The sun reaches less far into a joint or under a ledge than the sky does. (The shadow map cannot say so: a
   // joint a third of a metre wide is one of its texels, and its sunward wall would light up on a face in shade.)
   (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = (shadow: N) => vec3(shadow).mul(smoothstep(0.42, 0.8, attribute('ao', 'float')));
   return m;
+}
+
+/** Vertex normals: each triangle's (weighted by its area) gathered at its corners' groups. */
+function normals(a: Arrays): Float32Array {
+  const p = a.pos;
+  const acc = new Float32Array(p.length);
+  for (let i = 0; i < a.index.length; i += 3) {
+    const ia = a.index[i] * 3;
+    const ib = a.index[i + 1] * 3;
+    const ic = a.index[i + 2] * 3;
+    const ux = p[ib] - p[ia];
+    const uy = p[ib + 1] - p[ia + 1];
+    const uz = p[ib + 2] - p[ia + 2];
+    const wx = p[ic] - p[ia];
+    const wy = p[ic + 1] - p[ia + 1];
+    const wz = p[ic + 2] - p[ia + 2];
+    const nx = uy * wz - uz * wy;
+    const ny = uz * wx - ux * wz;
+    const nz = ux * wy - uy * wx;
+    for (let c = 0; c < 3; c++) {
+      const g = a.group[a.index[i + c]] * 3;
+      acc[g] += nx;
+      acc[g + 1] += ny;
+      acc[g + 2] += nz;
+    }
+  }
+  const out = new Float32Array(p.length);
+  for (let v = 0; v < a.group.length; v++) {
+    const g = a.group[v] * 3;
+    const l = Math.hypot(acc[g], acc[g + 1], acc[g + 2]) || 1;
+    out[v * 3] = acc[g] / l;
+    out[v * 3 + 1] = acc[g + 1] / l;
+    out[v * 3 + 2] = acc[g + 2] / l;
+  }
+  return out;
 }
 
 export async function build(ctx: IslandContext): Promise<void> {
@@ -658,9 +863,8 @@ export async function build(ctx: IslandContext): Promise<void> {
     nor.dispose();
   });
 
-  const beds = strata();
-  const a: Arrays = { pos: [], col: [], ao: [], bed: [], shift: [], index: [] };
-  for (const t of towers) buildStack(ctx, t, beds, a);
+  const a: Arrays = { pos: [], col: [], ao: [], bed: [], shift: [], group: [], index: [] };
+  for (const t of towers) buildStack(ctx, t, a);
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(a.pos), 3));
   geometry.setAttribute('tint', new BufferAttribute(new Float32Array(a.col), 3));
@@ -668,7 +872,7 @@ export async function build(ctx: IslandContext): Promise<void> {
   geometry.setAttribute('bed', new BufferAttribute(new Float32Array(a.bed), 1));
   geometry.setAttribute('shift', new BufferAttribute(new Float32Array(a.shift), 2));
   geometry.setIndex(new BufferAttribute(new Uint32Array(a.index), 1));
-  geometry.computeVertexNormals();
+  geometry.setAttribute('normal', new BufferAttribute(normals(a), 3));
   geometry.computeBoundingSphere();
 
   const mesh = new Mesh(geometry, material(diff, nor));
