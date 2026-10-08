@@ -41,21 +41,20 @@
 // and 36.5, valley 47.5 and 48.1, sunk 46.4 and 48.9. The cost is the true cut's whole ground material (forty
 // lookups, the air, the hour's shafts) over half the window, its triangles held to the budget (it asks for more).
 // No pure-black pixel at 1000 x 600, tier 2, the farthest zoom (three views a floor).
-import { DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, PerspectiveCamera, Vector3 } from 'three/webgpu';
+import { Group, PerspectiveCamera, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { IslandContext } from '../types';
 import record from './data/record.json';
-import { makeAir, type AirParams } from './air';
+import type { AirParams } from './air';
+import { FAR, makeFar, type FarSpec, type Floor } from './far';
+export type { Floor };
 import type { Clouds } from './clouds';
-import { Ground, makeUniforms, type GroundTextures, type GroundUniforms, type LodStats } from './ground';
-import { DEFAULT_SLAB, REFRACTION, trueCut, type Cut, type Rect } from './remap';
+import type { Ground, GroundTextures, GroundUniforms, LodStats } from './ground';
+import { REFRACTION, type Cut } from './remap';
 import type { Derived, Terrain } from './sheets';
-import { makeHour } from './sky';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { float, length, max, min, positionWorld, smoothstep, vec2 } = TSL as any;
 
-export type Floor = 'haze' | 'valley' | 'sunk';
 
 export interface WorldSpec {
   floor: Floor;
@@ -76,6 +75,8 @@ export interface WorldSpec {
   lens: LensSpec | null;
   /** A posed camera's vertical field of view with the world on, degrees. */
   posedFov: number;
+  /** &farMat=far|full|mask|albedo (far.ts). */
+  material: FarSpec['material'];
 }
 
 export interface LensSpec {
@@ -105,11 +106,12 @@ export function readWorld(q: URLSearchParams): WorldSpec | null {
   return {
     floor,
     drop: floor === 'sunk' ? num('drop', 40) : 0,
-    near: num('near', 1500),
-    far: num('far', 6000),
+    near: num('near', FAR.near),
+    far: num('far', FAR.far),
     hole: num('hole', 0),
-    rim: num('rim', 2000),
-    budget: num('ringBudget', 2.0e6),
+    rim: num('rim', FAR.rim),
+    budget: num('ringBudget', FAR.budget),
+    material: (['full', 'mask', 'albedo'].includes(q.get('farMat') ?? '') ? q.get('farMat') : 'far') as FarSpec['material'],
     horizon: q.get('ringHorizon') === '1',
     farPlane: num('farPlane', 60000),
     lens:
@@ -139,6 +141,8 @@ export interface WorldRing {
   uniforms: GroundUniforms;
   /** Every frame, after the lens rule: the light's numbers and the tiles for this camera. */
   update: (ctx: IslandContext, camera: PerspectiveCamera) => LodStats;
+  /** The checks: the skyline marched from the sheets for a camera, device rows per column. */
+  skyline: (camera: PerspectiveCamera, width: number, height: number) => Float32Array;
   dispose: () => void;
 }
 
@@ -151,172 +155,27 @@ export interface RingOptions {
   air: AirParams;
   clouds: Clouds | null;
   debug: string | null;
+  /** The island (for the core's dome, when it has one: the floor dissolves into exactly what is drawn behind). */
+  ctx?: IslandContext;
 }
 
-/**
- * The true cut's ground over the valley's rectangle, hung in the flat cut's world: the gate at the origin, the
- * ground at its own height (less `drop`). The slab's own ground and its textures are the flat's; this ground makes
- * the textures the flat then shares (flat.ts), so nothing is held twice.
- */
+/** The world round the flat cut's slab: far.ts, hung in the flat's frame (the gate at the origin). */
 export function makeRing(o: RingOptions): WorldRing {
-  const { terrain, flat, spec } = o;
-  const R: Rect = { ...DEFAULT_SLAB };
-  const cut = trueCut(R, [flat.saddle[0], flat.saddle[1], flat.saddle[2]]);
-  const U = makeUniforms(cut);
-  const air = makeAir(U, o.air);
-  if (o.clouds) {
-    // the hour's cloud on this ground as on the flat's: the same field, seen from this camera
-    const hour = makeHour(o.clouds, U, air);
-    air.deck = hour.deck;
-    air.fill = hour.fill;
-    air.shafts = hour.shafts;
-    air.sky = hour.soft;
-  }
-  const ground = new Ground(terrain, o.derived, cut, U, air, { tau: 1, flat: 0.35, budget: spec.budget, budgetFar: spec.budget, horizon: spec.horizon }, { debug: o.debug, diorama: false });
-
-  // ---- where it is drawn: the floor, and its fade at the data's edges (by the fragment's real place)
-  const m = (ground.object.children[0] as Mesh).material as MeshBasicNodeMaterial;
-  const rect = flat.rect;
-  const e = positionWorld.z.add(flat.e0);
-  const n = positionWorld.x.add(flat.n0);
-  // horizontal metres from the slab's rectangle
-  const dx = max(max(float(rect.west).sub(e), e.sub(rect.east)), 0);
-  const dn = max(max(float(rect.south).sub(n), n.sub(rect.north)), 0);
-  const d = length(vec2(dx, dn));
-  const edge = min(min(e.sub(R.west), float(R.east).sub(e)), min(n.sub(R.south), float(R.north).sub(n)));
-  let opacity: any = smoothstep(0, Math.max(1, spec.rim), edge);
-  if (spec.floor === 'haze') opacity = opacity.mul(smoothstep(spec.near, Math.max(spec.near + 1, spec.far), d));
-  m.opacityNode = opacity;
-  m.transparent = true;
-  m.needsUpdate = true;
-  // NOTHING ON THE WORLD'S GROUND AT LARGE DISCARDS. A material that can discard loses the GPU's early depth test for
-  // every fragment it draws (measured at the first view: the valley floor with its hole cut that way 125 ms a frame,
-  // the same ground sunk with no hole 47). So the haze floor's near ring is left out tile by tile (a tile wholly inside
-  // it is not drawn), and the tiles that cross its edge, or touch the slab on the valley floor, are drawn with a
-  // second material that cuts them there (`sort`, after every choice of tiles). (Faded by opacity alone, a crossing
-  // tile's unseen part still wrote depth and hid the hill behind it.)
-  let hole: { mat: MeshBasicNodeMaterial; parts: { from: InstancedBufferGeometry; to: InstancedBufferGeometry; tile: InstancedBufferAttribute }[] } | null = null;
-  const CUT = 384;
-  if (spec.floor !== 'sunk') {
-    const mat = new MeshBasicNodeMaterial();
-    mat.name = 'wyoming world ground (round the slab)';
-    mat.positionNode = m.positionNode;
-    mat.colorNode = m.colorNode;
-    mat.opacityNode = opacity;
-    mat.transparent = true;
-    mat.maskNode = d.greaterThan(spec.floor === 'haze' ? spec.near : spec.hole);
-    const parts = (ground.object.children as Mesh[]).map((src) => {
-      const from = src.geometry as InstancedBufferGeometry;
-      const to = new InstancedBufferGeometry();
-      to.setIndex(from.getIndex());
-      to.setAttribute('position', from.getAttribute('position'));
-      to.setAttribute('normal', from.getAttribute('normal'));
-      const tile = new InstancedBufferAttribute(new Float32Array(CUT * 4), 4);
-      tile.setUsage(DynamicDrawUsage);
-      to.setAttribute('tile', tile);
-      to.instanceCount = 0;
-      const mesh = new Mesh(to, mat);
-      mesh.name = `${src.name} round the slab`;
-      mesh.frustumCulled = false;
-      mesh.castShadow = mesh.receiveShadow = false;
-      mesh.matrixAutoUpdate = false;
-      ground.object.add(mesh);
-      return { from, to, tile };
-    });
-    hole = { mat, parts };
-  }
-  /** Horizontal metres from the slab's rectangle to a tile's (display = real) square: nearest, farthest. */
-  const reachOf = (e0: number, n0: number, size: number): [number, number] => {
-    const gap = (a0: number, a1: number, b0: number, b1: number): number => Math.max(0, b0 - a1, a0 - b1);
-    const near = Math.hypot(gap(e0, e0 + size, rect.west, rect.east), gap(n0, n0 + size, rect.south, rect.north));
-    let far = 0;
-    for (const ce of [e0, e0 + size]) for (const cn of [n0, n0 + size]) far = Math.max(far, Math.hypot(Math.max(0, rect.west - ce, ce - rect.east), Math.max(0, rect.south - cn, cn - rect.north)));
-    return [near, far];
-  };
-  // (a tile's flange hangs 0.6 of a sample and 2 m more past its square: counted in, so no flange is left out of a hole's tiles)
-  const sort = (): void => {
-    const draws = ground.object.children.slice(0, 2) as Mesh[];
-    draws.forEach((mesh, k) => {
-      const g = mesh.geometry as InstancedBufferGeometry;
-      const attr = g.getAttribute('tile') as InstancedBufferAttribute;
-      const a = attr.array as Float32Array;
-      const out = hole ? hole.parts[k] : null;
-      const b = out ? (out.tile.array as Float32Array) : null;
-      let kept = 0;
-      let moved = 0;
-      for (let i = 0; i < g.instanceCount; i++) {
-        const o = i * 4;
-        const size = a[o + 2];
-        const pad = (size / 32) * 0.6 + 2;
-        const [near, far] = reachOf(a[o] - pad, a[o + 1] - pad, size + 2 * pad);
-        if (spec.floor === 'haze' && far < spec.near) continue;
-        if (b && near <= (spec.floor === 'haze' ? spec.near : spec.hole + 1) && moved < CUT) {
-          b.set(a.subarray(o, o + 4), moved * 4);
-          moved++;
-          continue;
-        }
-        if (kept !== i) a.copyWithin(kept * 4, o, o + 4);
-        kept++;
-      }
-      g.instanceCount = kept;
-      attr.needsUpdate = true;
-      if (out) {
-        out.to.instanceCount = moved;
-        out.tile.needsUpdate = true;
-      }
-    });
-  };
-
-  // ---- hung in the flat's world: the ground's own world is (north' - n0, up, east' - e0) of its rectangle
-  const object = new Group();
-  object.name = 'wyoming world';
-  object.add(ground.object);
-  ground.object.position.set(cut.n0 - flat.n0, -spec.drop, cut.e0 - flat.e0);
-  ground.object.updateMatrixWorld(true);
-
-  // the camera as the ground's own frame sees it (Ground.update culls and sweeps in that frame)
-  const proxy = new PerspectiveCamera();
-  proxy.matrixAutoUpdate = false;
-  const shift = new Matrix4().makeTranslation(-(cut.n0 - flat.n0), spec.drop, -(cut.e0 - flat.e0));
-  const at = new Vector3();
-  const update = (ctx: IslandContext, camera: PerspectiveCamera): LodStats => {
-    const s = ctx.sunDirection;
-    U.sun.value.set(s.z, s.x, s.y);
-    U.sunE.value.set(ctx.sun.color.r, ctx.sun.color.g, ctx.sun.color.b).multiplyScalar(ctx.sun.intensity);
-    U.skyE.value.set(ctx.fill.color.r, ctx.fill.color.g, ctx.fill.color.b).multiplyScalar(ctx.fill.intensity);
-    U.groundE.value.set(ctx.fill.groundColor.r, ctx.fill.groundColor.g, ctx.fill.groundColor.b).multiplyScalar(ctx.fill.intensity);
-    proxy.fov = camera.fov;
-    proxy.aspect = camera.aspect;
-    proxy.near = camera.near;
-    proxy.far = camera.far;
-    proxy.projectionMatrix.copy(camera.projectionMatrix);
-    proxy.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
-    proxy.matrixWorld.multiplyMatrices(shift, camera.matrixWorld);
-    proxy.matrixWorldInverse.copy(proxy.matrixWorld).invert();
-    at.setFromMatrixPosition(camera.matrixWorld);
-    // real space (the true cut's display space is real space): east, north, and up over the lowered ground
-    const camE = at.z + flat.e0;
-    const camN = at.x + flat.n0;
-    const camU = at.y + spec.drop;
-    const inside = camE > R.west && camE < R.east && camN > R.south && camN < R.north;
-    const yRef = inside ? terrain.heightAt(camE, camN) : 0;
-    const before = ground.stats;
-    const stats = ground.update(proxy, [camE, camN, camU], [camE, camN, camU], yRef, ctx.renderer.domElement.height);
-    // (a new choice of tiles: sort it; an unchanged one was sorted when it was made)
-    if (stats !== before && spec.floor !== 'sunk') sort();
-    return stats;
-  };
-
-  return {
-    spec,
-    cut,
-    ground,
-    object,
-    textures: ground.textures,
-    uniforms: U,
-    update,
-    dispose: () => ground.dispose(),
-  };
+  const core = o.ctx && o.ctx.sky && o.ctx.sky.shown ? o.ctx.sky : null;
+  const { spec } = o;
+  const w = makeFar({
+    terrain: o.terrain,
+    derived: o.derived,
+    rect: o.flat.rect,
+    e0: o.flat.e0,
+    n0: o.flat.n0,
+    spec: { floor: spec.floor, drop: spec.drop, near: spec.near, far: spec.far, hole: spec.hole, rim: spec.rim, budget: spec.budget, horizon: spec.horizon, material: spec.material },
+    air: o.air,
+    clouds: o.clouds,
+    behind: core ? (d: any): any => core.at(TSL.vec3(d.y, d.z, d.x)) : null,
+    debug: o.debug,
+  });
+  return { spec, cut: w.cut, ground: w.ground, object: w.object, textures: w.textures, uniforms: w.uniforms, update: w.update, skyline: w.skyline, dispose: w.dispose };
 }
 
 // ---------------------------------------------------------------------------------------------------------

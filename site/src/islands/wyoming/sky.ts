@@ -64,6 +64,7 @@ export const HOUR: HourParams = {
 export interface Hour {
   params: HourParams;
   dome: (dir: N) => N;
+  behind: (dir: N) => N;
   /** The same sky without the field: what still water mirrors. */
   soft: (dir: N) => N;
   deck: (P: N) => N;
@@ -88,9 +89,13 @@ export function makeHour(clouds: Clouds, U: AirUniforms, air: Air, p: HourParams
   const overcast = uniform(new Vector3(...p.overcast));
   const C = U.camReal;
   const lit = makeShafts(clouds, C, air.H);
-  const shafts = (view: N, reach: N): N => vec3(...p.shaftTint).mul(sunLum).mul(shaft).mul(lit(view, reach));
+  // SHAFTS ONLY IN THE AIR ABOVE THE HORIZON (his rays frame: columns standing in front of the range, none crossing
+  // the ground or the haze below the horizon; the probe drew them falling through the white floor under the slab)
+  const above = (view: N): N => smoothstep(-0.002, 0.012, view.z);
+  const shafts = (view: N, reach: N): N => vec3(...p.shaftTint).mul(sunLum).mul(shaft).mul(lit(view, reach)).mul(above(view));
 
-  const dome = (dir: N): N => {
+  /** The dome without its shafts: what the far world's floor dissolves into (far.ts), and the dome below the horizon. */
+  const behind = (dir: N): N => {
     const m = float(1).div(max(dir.z, 0.012));
     const far = m.mul(float(clouds.params.deck).sub(C.z));
     const f = clouds.at(C.xy.add(dir.xy.mul(far)));
@@ -99,10 +104,12 @@ export function makeHour(clouds: Clouds, U: AirUniforms, air: Air, p: HourParams
     const cloud = mix(bright, belly, smoothstep(0.12, 0.6, f.a).mul(smoothstep(0.3, 0.9, f.g).mul(0.5).add(0.5)));
     const v = clouds.at(C.xy.add(dir.xy.mul(m.mul(float(clouds.params.veil).sub(C.z)))).mul(0.37)).b;
     const seen = mix(mix(veilLo, veilHi, smoothstep(0.3, 0.7, v)), cloud, cover);
-    return mix(horizon, seen, exp(far.div(-p.vis))).add(shafts(dir, min(far, 60000)));
+    // (under the horizon a ray meets no deck: there the dome is the horizon's haze, evenly)
+    return mix(horizon, mix(horizon, seen, exp(far.div(-p.vis))), smoothstep(-0.004, 0.006, dir.z));
   };
+  const dome = (dir: N): N => behind(dir).add(shafts(dir, min(float(1).div(max(dir.z, 0.012)).mul(float(clouds.params.deck).sub(C.z)), 60000)));
   const soft = (dir: N): N => mix(horizon, mix(veilLo, veilHi, 0.5), smoothstep(0, 0.5, dir.z));
   const deck = (P: N): N => vec4(overcast.mul(sunLum), veilSun.mul(mix(float(p.under), float(1), clouds.at(clouds.over(P)).r)));
 
-  return { params: p, dome, soft, deck, shafts: (view, reach) => shafts(view, reach), fill, shaft, veilSun, overcast };
+  return { params: p, dome, behind, soft, deck, shafts: (view, reach) => shafts(view, reach), fill, shaft, veilSun, overcast };
 }

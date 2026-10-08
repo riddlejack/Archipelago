@@ -87,6 +87,9 @@ import { makeLens, makeRing, readWorld, type WorldRing } from './world';
 const { abs, attribute, clamp, dFdx, dFdy, dot, float, floor, fract, length, max, min, mix, normalize, positionLocal, smoothstep, step, texture, uv, vec2, vec3 } = TSL as any;
 type N = any;
 
+/** The round-two instant (far.ts, world.ts): 11 August 2025, 16:41 MDT. */
+const WORLD_UTC = '2025-08-11T22:41:00Z';
+
 /** The slab, metres from the gate: 90 across, 120 deep, the gate photograph's eye at its centre; and the wider cut (?slab=wide). */
 export const FLAT_SLAB: Rect = { west: -60, east: 60, south: -45, north: 45 };
 export const FLAT_WIDE: Rect = { west: -100, east: 100, south: -75, north: 75 };
@@ -921,7 +924,9 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
   const frozen = q.has('t') ? num('t', 0) : null;
   const sunArg = q.get('sun');
   const SUN_UTC = record.sun.rays_photograph.utc;
-  const utc = !sunArg ? SUN_UTC : sunArg === 'gate' ? (GATE_FALLBACK.utc as string) : sunArg;
+  // THE INSTANT. With ?world= the island's round-two hour: 11 August 2025, 4:41 pm (his frames 007 to 023 from the
+  // sage flat; the sun at azimuth 250.4, altitude 39.9, nearly behind the Grand); &sun=rays for the rays frame's 3:44
+  const utc = !sunArg ? (q.get('world') && q.get('world') !== '0' ? WORLD_UTC : SUN_UTC) : sunArg === 'rays' ? SUN_UTC : sunArg === 'gate' ? (GATE_FALLBACK.utc as string) : sunArg;
   const poses = deps.poses ? readPoses(deps.poses) : {};
   const gate: Pose = poseFor('gate', poses) ?? GATE_FALLBACK;
 
@@ -1015,7 +1020,7 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
       lap('slopes, shadow, openness ms');
       // ?world=: the world's ground is made first (its cloud field with it), and the slab shares its textures
       if (worldSpec && rays) clouds = makeClouds({ ...CLOUDS, beam: q.get('beam') === 'sun' ? beamOfSun() : CLOUDS.beam });
-      const R = (ring = worldSpec ? makeRing({ terrain: T, derived, flat: cut, spec: worldSpec, air, clouds, debug }) : null);
+      const R = (ring = worldSpec ? makeRing({ terrain: T, derived, flat: cut, spec: worldSpec, air, clouds, debug, ctx }) : null);
       const textures = (tex = R ? R.textures : makeTextures(sheets, derived));
       ctx.onDispose(() => {
         if (R) R.dispose();
@@ -1308,7 +1313,8 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
           bakes++;
         }
         // &orbitSky=1 (a plan probe): the hour's sky behind the orbit too, standing in for the core's coloured sky
-        sky.visible = wantSky && ((posed && ctx.rig.isFree) || q.get('orbitSky') === '1');
+        // (?world=: the hour's sky stands behind the world unless the core draws its own dome)
+        sky.visible = wantSky && ((posed && ctx.rig.isFree) || q.get('orbitSky') === '1' || (!!wr && !(ctx.sky && ctx.sky.shown) && q.get('orbitSky') !== '0'));
         if (sky.visible) {
           sky.position.copy(camWorld);
           sky.scale.setScalar(camera.far * 0.5);
@@ -1342,6 +1348,8 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
         }),
         heightAt: groundAt,
         clouds: () => clouds,
+        // (?world=: the skyline marched from the sheets for the camera as it stands, device rows per column)
+        skyline: (stride = 4) => (wr ? Array.from(wr.skyline(camera, ctx.renderer.domElement.width, ctx.renderer.domElement.height, stride)).map((v) => (Number.isNaN(v) ? -1 : Math.round(v * 100) / 100)) : null),
       };
     },
   };
