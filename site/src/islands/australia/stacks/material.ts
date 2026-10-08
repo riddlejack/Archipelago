@@ -99,9 +99,8 @@ export function surfAlbedo(ctx: IslandContext): TslNode {
     const n = normalize(normalWorldGeometry);
     const out = normalize(vec2(n.x, n.z).add(vec2(1e-4, 0)));
     const xz = positionWorld.xz;
-    const a = sea.foamAt(xz.add(out.mul(4))).x;
-    const b = sea.foamAt(xz.add(out.mul(14))).x;
-    const f = clamp(a.mul(0.5).add(b.mul(0.5)).mul(0.9).add(0.12), 0, 1);
+    const a = sea.foamAt(xz.add(out.mul(7))).x;
+    const f = clamp(a.mul(0.9).add(0.12), 0, 1);
     return mix(water, foam, f);
   })();
 }
@@ -147,17 +146,18 @@ export function rockMaterial(ctx: IslandContext, tex: RockTextures, o: RockOptio
     const { bx, by, bz } = weights();
     const [mx, mz, my] = planes();
     const pitted = mark.x;
-    // the beds' grain on the walls (cliff_side at 4.7 and 13 m a repeat), the pits over it (worn rock at 1.6 and 5 m)
-    // (cliff_side's own beds are far more regular than these stacks': a faint lamination only, at 9 and 23 m a repeat)
-    const bed = (m: N): N => grain(tex.bedDiff, m, 9.1, [0.13, 0.37], 0.14).mul(grain(tex.bedDiff, m, 23, [0.61, 0.07], 0.1));
-    const pit = (m: N, c: N): N => grain(tex.pitDiff, m, 1.6, [0.29, 0.71], c).mul(grain(tex.pitDiff, m, 5.1, [0.83, 0.19], c.mul(0.6)));
-    const pc = pitted.mul(0.95).add(0.3);
-    // weathering streaks run down the walls (the worn set stretched six times along the vertical, faint)
-    const streak = (m: N): N => grain(tex.pitDiff, vec2(m.x.div(3.1), m.y.div(14)), 1, [0.47, 0.11], 0.35);
+    // the beds' grain on the walls: cliff_side at 9.1 m a repeat, faint (its own beds are far more regular than these
+    // stacks'); the pits over it: worn rock at 1.6 m; weathering streaks: the worn set stretched along the vertical.
+    // Eleven fetches in all (each grain is the set's sample over its own blurred mean, two fetches; the streak one).
+    const bed = (m: N): N => grain(tex.bedDiff, m, 9.1, [0.13, 0.37], 0.16);
+    const pit = (m: N, c: N): N => grain(tex.pitDiff, m, 1.6, [0.29, 0.71], c);
+    const pc = pitted.mul(1.1).add(0.38);
+    const LUMA_MEAN = 0.293; // the set's mean linear luminance
+    const streak = (m: N): N => vec3(dot(texture(tex.pitDiff, vec2(m.x.div(3.1), m.y.div(14)).add(vec2(0.47, 0.11))).rgb, LUMA).div(LUMA_MEAN).clamp(0.5, 1.6).pow(0.3));
     const d = vec3(0).toVar();
     d.addAssign(bed(mx).mul(pit(mx, pc)).mul(streak(mx)).mul(bx));
     d.addAssign(bed(mz).mul(pit(mz, pc)).mul(streak(mz)).mul(bz));
-    d.addAssign(pit(my, float(0.7)).mul(grain(tex.bedDiff, my, 7.3, [0.4, 0.4], 0.4)).mul(by));
+    d.addAssign(pit(my, float(0.8)).mul(by));
     // the partings at the geometry's bed edges: thin dark lines, fading to their share as they fall under a pixel
     const bc = shade.w;
     const wall = float(1).sub(by);
