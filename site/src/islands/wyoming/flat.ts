@@ -949,7 +949,7 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
     base: num('wall', BACKDROP.base * size),
     curve: num('curve', BACKDROP.curve * size),
   };
-  const rays = q.get('sky') !== 'plain' && !debug;
+  const rays = q.get('deck') !== 'plain' && !debug;
   const AIR0 = rays ? AIR_RAYS : AIR;
   const air: AirParams = { ...AIR0, H: num('H', AIR0.H), mie: AIR0.mie * num('haze', 1), gain: AIR0.gain * num('gain', 1) };
   const baseDepth = num('thick', Math.max(4, 9 * size));
@@ -1187,7 +1187,7 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
       sky.renderOrder = -1;
       sky.visible = false;
       ctx.world.add(sky);
-      const wantSky = q.get('sky') !== '0' && !debug;
+      const wantSky = q.get('deck') !== '0' && !debug;
 
       // ---- the posed camera
       let pose: Pose | null = null;

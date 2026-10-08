@@ -17,7 +17,7 @@
 //                                     Its own switches: &relief= &wall= &curve= (the backdrop's depth and body, metres),
 //                                     &cols= &rows= (its lattice), &canopy= (the valley's trees on it, metres; 0: bare ground),
 //                                     &bake=0|1 (its paint as a baked picture), &brush=0 (no painted brush at its foot), &gate=0, &dens= (the sage's stand, 0..1), &thick= (the slab);
-//                                     ?view=gate|down, ?sky=, ?sage=a|b|0, ?sagePx=, ?az= &el= &dist=, ?t= as below
+//                                     ?view=gate|down, ?deck=, ?sage=a|b|0, ?sagePx=, ?az= &el= &dist=, ?t= as below
 //   ?cut=creek                        THE CREEK CUT (creek.ts): the sage flat by Spread Creek, 420 x 400 m from the 1 m survey,
 //                                     the range at its true place as the world round it (&cut2=1 the tighter cut); its head has its switches
 //   ?cut=true                         the whole valley at true scale (36 x 37 km), to compare. ?cut=hill: THE HILL CUT
@@ -32,7 +32,7 @@
 //   ?t=<seconds>                      freeze island time (and the drift)      ?zoom=  the orbit's start, of the fitted distance
 //   ?west= &east= &south= &north=     the true cut's slab, metres from the gate
 //   ?tau= &flat= &budget= &budgetFar= &horizon=0   level of detail (ground.ts)
-//   ?sky=rays|plain|0                 the hour's sky. rays (the default): the cloud of the rays photograph's minute, one
+//   ?deck=rays|plain|0                the hour's sky. rays (the default): the cloud of the rays photograph's minute, one
 //                                     field (clouds.ts) that is the sky from below (sky.ts), the sun's patches on the
 //                                     ground, the shafts in the air (shafts.ts), under that hour's air (air.ts AIR_RAYS).
 //                                     plain: the same minute under a clear sky, the thin air. 0: rays, and no sky drawn
@@ -185,7 +185,7 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
   // (the horizon sweep is the true cut's: its steps are the real ground's, and on the hill cut's rim one of them is a kilometre)
   const lod: LodOptions = { tau: num('tau', 1), flat: num('flat', 0.35), budget: num('budget', diorama ? (view === 'orbit' ? 1.5e6 : 4.0e6) : 3.2e6), budgetFar: num('budgetFar', Math.min(diorama ? 1.5e6 : 2.0e6, num('budget', 3.2e6))), horizon: q.get('horizon') !== '0' && !diorama };
   // the hour's sky: the rays photograph's cloud, or the same minute clear (the flat outputs of ?debug stay clear)
-  const rays = q.get('sky') !== 'plain' && !debug;
+  const rays = q.get('deck') !== 'plain' && !debug;
   const AIR0 = rays ? AIR_RAYS : AIR;
   const air: AirParams = {
     ...AIR0,
@@ -319,7 +319,7 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
       sky.renderOrder = -1;
       sky.visible = false;
       ctx.world.add(sky);
-      const wantSky = q.get('sky') !== '0' && !debug;
+      const wantSky = q.get('deck') !== '0' && !debug;
 
       // ---- the posed camera
       const poses = posesJson ? readPoses(posesJson) : {};
