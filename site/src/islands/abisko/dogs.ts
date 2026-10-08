@@ -411,7 +411,8 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
     sledMat.colorNode = albedo;
     sledMat.roughnessNode = float(0.85).sub(is(KIND.wood).mul(0.45)).sub(is(KIND.plastic).mul(0.5)).sub(is(KIND.metal).mul(0.5)).add(is(KIND.fur).mul(0.1)).sub(is(KIND.bag).mul(0.12));
     sledMat.metalnessNode = is(KIND.metal).mul(0.85);
-    sledMat.emissiveNode = figureLight(env, lamp, albedo, (attribute('aShade', 'float') as N).toVarying());
+    // the headlamp's lens, lit
+    sledMat.emissiveNode = figureLight(env, lamp, albedo, (attribute('aShade', 'float') as N).toVarying()).add(vec3(5, 3.4, 1.9).mul(is(KIND.lamp)).mul(lamp.on));
     sledMat.maskNode = onStage(half);
   }
   const sled = new THREE.Mesh(sledGeo, sledMat);

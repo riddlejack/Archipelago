@@ -31,6 +31,8 @@ export interface Lamp {
   toward(p: N): N;
   /** open snow's colour in the scene as the ground lights it this frame */
   snowNow: N;
+  /** how far the lamp is on, 0..1 (its lens glows by it) */
+  on: N;
   /** the lamp at `pos`, pointed at `aim`; strength 0 off .. 1 */
   set(pos: THREE.Vector3, aim: THREE.Vector3, strength: number): void;
   /** what stands in the beam: body k (0..3 the pairs from the wheel dogs forward, 4 the sled) is at x, z */
@@ -184,7 +186,45 @@ export function createLamp(
   sheen.renderOrder = 161;
   object.add(sheen);
 
-  // ---- the lamp itself: a point, and the glare round it ----
+  // ---- the beam in the air ----
+  // The night air holds a little of the lamp's light: a cone from the lens down the beam, drawn additively,
+  // brightest along its axis and soft at every edge (its sides fade as they turn edge-on to the eye, it fades
+  // in over the first half metre so it never starts as a hard tip, falls away with distance as the pool does,
+  // and fades out above the snow it lands on, so it never meets the ground in a line).
+  const air = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  air.blending = THREE.CustomBlending;
+  air.blendSrc = THREE.OneFactor;
+  air.blendDst = THREE.OneFactor;
+  air.blendSrcAlpha = THREE.ZeroFactor;
+  air.blendDstAlpha = THREE.OneFactor;
+  const uGroundY = uniform(0);
+  {
+    const p = positionWorld;
+    const rel = p.sub(uPos).toVar();
+    const along = max(dot(rel, uAxis), 0).toVar();
+    const off = length(rel.sub((uAxis as N).mul(along))).div(along.mul(Math.tan((SPOT[0] * Math.PI) / 180)).add(0.01));
+    const toEye = normalize(cameraPosition.sub(p));
+    // the sheet's own slant to the eye: the middle of the cone as seen is the deepest air
+    const n = normalize(rel.sub((uAxis as N).mul(along)));
+    const deep = pow(float(1).sub(abs(dot(n, toEye))), 2.2).oneMinus().mul(smoothstep(1.05, 0.2, off));
+    const fall = float(1).div(along.div(5).mul(along.div(5)).add(1)).mul(smoothstep(0.03, 0.6, along)).mul(smoothstep(9, 4, along));
+    const above = smoothstep(uGroundY, (uGroundY as N).add(0.7), p.y);
+    air.colorNode = vec4(warm.mul(deep.mul(fall).mul(above).mul(uOn).mul(0.05)).mul(inside(p)), 1);
+  }
+  const BEAM_L = 9;
+  const coneGeo = new THREE.ConeGeometry(Math.tan((SPOT[0] * Math.PI) / 180) * BEAM_L * 1.15, BEAM_L, 28, 1, true).translate(0, -BEAM_L / 2, 0);
+  const cone = new THREE.Mesh(coneGeo, air);
+  cone.frustumCulled = false;
+  cone.matrixAutoUpdate = false;
+  cone.renderOrder = 205;
+  object.add(cone);
+  const qy = new THREE.Quaternion(), down = new THREE.Vector3(0, -1, 0), one = new THREE.Vector3(1, 1, 1);
+
+  // ---- the glare at the lens ----
+  // The lens itself is a lit disc on the housing (dogs-sled.ts, KIND.lamp). The glare round it is the eye's:
+  // it keeps one size on the screen at any distance (no disc in the world to come close to), it is only seen
+  // when the lens looks toward the eye, and it has no edge: a small hot core in a halo that falls away to
+  // nothing well inside its square.
   const point = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   point.blending = THREE.CustomBlending;
   point.blendSrc = THREE.OneFactor;
@@ -193,20 +233,19 @@ export function createLamp(
   point.blendDstAlpha = THREE.OneFactor;
   {
     const away = length(cameraPosition.sub(uPos));
-    // the glare is the eye's as much as the lamp's: it keeps some size at the orbit's distance
-    const size = away.mul(0.0105).add(0.6);
+    const size = away.mul(0.045).add(0.02);
     const right = cameraWorldMatrix.mul(vec4(1, 0, 0, 0)).xyz;
     const upv = cameraWorldMatrix.mul(vec4(0, 1, 0, 0)).xyz;
     const corner = (positionGeometry as N).xy;
-    point.positionNode = (uPos as N).add(right.mul(corner.x.mul(size))).add(upv.mul(corner.y.mul(size)));
-    const facing = dot(uAxis, normalize(cameraPosition.sub(uPos))).toVarying();
+    // a hair in front of the lens toward the eye, so the hood it sits on does not cut it
+    const toEye = normalize(cameraPosition.sub(uPos));
+    point.positionNode = (uPos as N).add(toEye.mul(0.03)).add(right.mul(corner.x.mul(size))).add(upv.mul(corner.y.mul(size)));
+    const facing = dot(uAxis, toEye).toVarying();
     const r = length(uv().sub(0.5)).mul(2);
-    const core = exp(r.mul(r).mul(-1 / (0.05 * 0.05)));
-    const body = exp(r.mul(r).mul(-1 / (0.21 * 0.21)));
-    const veil = pow(clamp(float(1).sub(r), 0, 1), 3);
-    // from the front the lamp looks back at the eye; from behind there is only its glow past his hood
-    const gain = smoothstep(-0.5, 0.75, facing).mul(0.8).add(0.2).add(pow(clamp(facing, 0, 1), 6).mul(1.6));
-    const colour = vec3(3.2, 2.4, 1.4).mul(core.mul(5)).add(warm.mul(body.mul(1.1).add(veil.mul(0.5))));
+    const core = exp(r.mul(r).mul(-1 / (0.035 * 0.035)));
+    const halo = exp(r.mul(-7)).mul(float(1).sub(smoothstep(0.55, 1, r)));
+    const gain = pow(clamp(facing.mul(1.25).sub(0.15), 0, 1), 2);
+    const colour = vec3(3.2, 2.4, 1.4).mul(core.mul(4)).add(warm.mul(halo.mul(0.55)));
     const inSlab = smoothstep(0, 0.3, float(half).sub(abs((uPos as N).x))).mul(smoothstep(0, 0.3, float(half).sub(abs((uPos as N).z))));
     point.colorNode = vec4(colour.mul(gain).mul(uOn as N).mul(inSlab), 1);
   }
@@ -220,14 +259,19 @@ export function createLamp(
     glow,
     toward,
     snowNow,
+    on: uOn,
     set(pos, aim, strength) {
       (uPos.value as THREE.Vector3).copy(pos);
       (uAxis.value as THREE.Vector3).subVectors(aim, pos).normalize();
       uOn.value = strength;
+      uGroundY.value = aim.y;
+      cone.visible = strength > 0.001;
+      cone.matrix.compose(pos, qy.setFromUnitVectors(down, uAxis.value as THREE.Vector3), one);
+      cone.matrixWorldNeedsUpdate = true;
     },
     body(k, x, z) {
       bodies[k].set(x, z);
     },
-    triangles: sheet.triangles * 2 + 2,
+    triangles: sheet.triangles * 2 + 2 + 56,
   };
 }

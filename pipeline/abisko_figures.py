@@ -281,14 +281,30 @@ def build(name, f):
                 hood.faces.new([vm[v.index] for v in fc.verts])
             except ValueError:
                 pass
-    # the opening's rim, sampled every centimetre or so along its edges
-    rim = []
+    # the opening's rim, in order round the face, eased into a smooth loop
+    hood.verts.index_update()
+    hood.verts.ensure_lookup_table()
+    nb = {}
     for e in hood.edges:
-        if e.is_boundary:
-            a, b = e.verts[0].co, e.verts[1].co
-            if (a - centre).dot(fwd) > -0.02 and (b - centre).dot(fwd) > -0.02:
-                k = max(1, int((b - a).length / 0.01))
-                rim += [a.lerp(b, i / k) for i in range(k)]
+        if e.is_boundary and all((v.co - centre).dot(up) > -0.135 and (v.co - centre).dot(fwd) > -0.04 for v in e.verts):
+            a, b = e.verts
+            nb.setdefault(a.index, []).append(b)
+            nb.setdefault(b.index, []).append(a)
+    hood.verts.ensure_lookup_table()
+    rim, seen = [], set()
+    for start in list(nb):
+        if start in seen:
+            continue
+        loop, cur, prev = [], hood.verts[start], None
+        while cur is not None and cur.index not in seen:
+            seen.add(cur.index)
+            loop.append(cur.co.copy())
+            nxt = [v for v in nb.get(cur.index, []) if v is not prev and v.index not in seen]
+            prev, cur = cur, (nxt[0] if nxt else None)
+        if len(loop) > len(rim):
+            rim = loop
+    for _ in range(8):
+        rim = [(rim[i - 1] + rim[i] * 2 + rim[(i + 1) % len(rim)]) / 4 for i in range(len(rim))]
     hood_me = bpy.data.meshes.new("hood")
     hood.to_mesh(hood_me)
     hood.free()
@@ -306,11 +322,23 @@ def build(name, f):
     m.offset = 1
     parts.append(hood_o)
     if f["ruff"]:
-        # the ruff: a ring of fur round the hood's opening, fullest at the top and sides
+        # the ruff: a soft roll of fur swept round the hood's opening, standing a little forward of it
         rb = bmesh.new()
-        for i, c in enumerate(rim):
-            r = 0.027 + 0.004 * math.sin(i * 0.9) ** 2
-            bmesh.ops.create_icosphere(rb, subdivisions=2, radius=r, matrix=Matrix.Translation(c + fwd * 0.014 + (c - centre).normalized() * 0.008))
+        n = len(rim)
+
+        rings = []
+        for i in range(n):
+            c = rim[i] + fwd * 0.016
+            t = (rim[(i + 1) % n] - rim[i - 1]).normalized()
+            out = (rim[i] - centre)
+            out = (out - t * out.dot(t)).normalized()
+            side = t.cross(out)
+            r = 0.028
+            rings.append([rb.verts.new(c + (out * math.cos(a) * 1.15 + side * math.sin(a)) * r) for a in [k * math.tau / 10 for k in range(10)]])
+        for i in range(n):
+            A, B = rings[i], rings[(i + 1) % n]
+            for k in range(10):
+                rb.faces.new([A[k], A[(k + 1) % 10], B[(k + 1) % 10], B[k]])
         ruff_me = bpy.data.meshes.new("ruff")
         rb.to_mesh(ruff_me)
         rb.free()
@@ -399,7 +427,7 @@ def build(name, f):
         for v in rv:
             # tufts of fur, a couple of centimetres across
             p = v.co
-            v.co += v.normal * (0.0035 * math.sin(190 * p.x + 160 * p.y) * math.sin(150 * p.z + 1.3) + 0.002 * math.sin(310 * p.y - 270 * p.z))
+            v.co += v.normal * (0.0022 * math.sin(260 * p.x + 210 * p.y) * math.sin(230 * p.z + 1.3) + 0.0014 * math.sin(380 * p.y - 330 * p.z))
     bm.to_mesh(me)
     bm.free()
     sm = fig.modifiers.new("smooth", "SMOOTH")

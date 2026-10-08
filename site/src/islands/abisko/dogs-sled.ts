@@ -47,7 +47,7 @@ export const SLED = {
   /** the bridle's ring under the bow */
   bridle: [1.12, 0.2] as [number, number],
   /** the headlamp at the brow of the musher's hood (the MakeHuman musher's, pipeline/abisko_figures.py) */
-  lamp: [-0.797, 1.712, 0] as V3,
+  lamp: [-0.775, 1.737, 0] as V3,
   /** the way his head looks, radians up from level */
   look: LOOK,
   /** Jack's eye at the viewfinder (the MakeHuman figure's right eye) */
@@ -55,7 +55,7 @@ export const SLED = {
 };
 
 /** what a vertex is made of, for the material (dogs.ts): its grain, its sheen, its roughness */
-export const KIND = { cloth: 0, wood: 1, plastic: 2, rubber: 3, metal: 4, bag: 5, fur: 6, lens: 7 } as const;
+export const KIND = { cloth: 0, wood: 1, plastic: 2, rubber: 3, metal: 4, bag: 5, fur: 6, lens: 7, lamp: 8 } as const;
 
 // varnished ash, as the stanchions and rails behind his team are in his frame of 24 March (abisko-20250324-015)
 const ASH: RGB = [0.52, 0.36, 0.19];
@@ -324,6 +324,28 @@ export function sledMesh(): SledMesh {
     sweep(line([ex + 0.104, ly, ez], [ex + 0.19, ly, ez], 8), 0.072, 0.072, (_p, t) => (t > 0.3 && t < 0.75 && Math.floor(t * 40) % 2 ? BLACK : CAM), KIND.rubber, [0, 1, 0], { sq: 2, sides: 16 });
     sweep(line([ex + 0.19, ly, ez], [ex + 0.236, ly, ez], 3), 0.084, 0.084, CAM, KIND.plastic, [0, 1, 0], { sq: 2, sides: 16, size: (t) => 1 + 0.12 * t, ends: false });
     sweep(line([ex + 0.2, ly, ez], [ex + 0.203, ly, ez]), 0.07, 0.07, LENS, KIND.lens, [0, 1, 0], { sq: 2, sides: 16 });
+  }
+  // the musher's headlamp on the brow of his hood (the MakeHuman musher's head: centre, up, forward from
+  // pipeline/abisko_figures.py): a small black housing on its tilt bracket, the lens at its front, and the
+  // elastic band round the hood; it sinks with his knees as his head does
+  {
+    const C: V3 = [-0.9266, 1.6521, 0], U: V3 = [0.1395, 0.9902, 0], F: V3 = [0.9902, -0.1395, 0];
+    const at = (f: number, u: number, z: number): V3 => [C[0] + F[0] * f + U[0] * u, C[1] + F[1] * f + U[1] * u, z];
+    giving = true;
+    const L = SLED.lamp;
+    const back = (d: number): V3 => [L[0] - F[0] * d, L[1] - F[1] * d, 0];
+    sweep(line(back(0.042), back(0.006)), 0.058, 0.036, LAMP_BODY, KIND.plastic, U, { sq: 5 });
+    sweep(line(back(0.05), back(0.036)), 0.03, 0.03, LAMP_BODY, KIND.plastic, U, { sq: 3 });
+    sweep(line(back(0.008), back(0.002)), 0.03, 0.03, STEEL, KIND.metal, U, { sq: 2, sides: 14 });
+    sweep(line(back(0.003), back(0.0)), 0.025, 0.025, LENS, KIND.lamp, U, { sq: 2, sides: 14 });
+    // the band: round the hood a little above the brow, under the lamp at the front
+    const band: V3[] = [];
+    for (let i = 0; i <= 32; i++) {
+      const a = (i / 32) * Math.PI * 2;
+      band.push(at(Math.cos(a) * 0.138 - 0.004, 0.084 - 0.03 * Math.max(0, -Math.cos(a)), Math.sin(a) * 0.12));
+    }
+    sweep(band, 0.004, 0.026, BLACK, KIND.rubber, U, { sides: 6, sq: 4, ends: false });
+    giving = false;
   }
   grain = [0, 1, 0];
   kind = KIND.cloth;
