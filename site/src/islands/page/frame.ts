@@ -198,7 +198,8 @@ export function clearTheWords(handle: IslandHandle, boxes: Box[] = textBoxes()):
 // The words on a coloured sky (an island with a sky dome; the void's islands keep the page's own inks).
 //
 // `ink` (the default): one pair of inks per island, chosen from the sky behind the words: dark where the sky is
-// light. `veil` (?text=veil): the page's light inks, and the sky darkened softly toward the window's top edge by
+// light (and where it is not light enough everywhere through the turn, the sky lifted softly toward the top
+// edge behind them, ctx.frame.veil below 0: the least that holds). `veil` (?text=veil): the page's light inks, and the sky darkened softly toward the window's top edge by
 // the engine (ctx.frame.veil, a full-width gradient in the dome itself: the island is not darkened, and there is
 // no box behind any title). Either way every word is measured against the sky behind it as the screen shows it
 // (ctx.sky.shown), at a grid of points over its box, through a whole turn of the orbit at its opening elevation,
@@ -298,7 +299,7 @@ function skyBehind(handle: IslandHandle, veilAt: (y: number) => number): { name:
   return words.map((wd, k) => ({
     name: wd.name,
     role: wd.role,
-    lum: (veil: number) => dirs[k].map((d) => relLum(shown(d, veil > 0 ? veilAt(d[3]) : 1))),
+    lum: (veil: number) => dirs[k].map((d) => relLum(shown(d, veil !== 0 ? veilAt(d[3]) : 1))),
   }));
 }
 
@@ -313,11 +314,11 @@ export function inkTheWords(handle: IslandHandle, mode: 'ink' | 'veil'): TextCho
   };
   if (!handle.ctx.sky.shown) return plain();
   const top = handle.ctx.frame.top;
-  // the engine's veil (sky.ts): full over the band, easing to none by 1.6 times its depth
+  // the engine's veil (sky.ts, engine.ts): full to 0.3 of 2.4 times the band's depth, easing to none there
   let amount = 0;
   const veilAt = (y: number): number => {
-    const B = Math.max(1, top * 1.6);
-    const t = Math.min(1, Math.max(0, (y - 0.55 * B) / (0.45 * B)));
+    const B = Math.max(1, top * 2.4);
+    const t = Math.min(1, Math.max(0, (y - 0.3 * B) / (0.7 * B)));
     return 1 - amount * (1 - t * t * (3 - 2 * t));
   };
   const behind = skyBehind(handle, veilAt);
@@ -343,8 +344,27 @@ export function inkTheWords(handle: IslandHandle, mode: 'ink' | 'veil'): TextCho
     const light = worstFor(LIGHT, 0);
     const scheme = dark.worst > light.worst ? DARK : LIGHT;
     inks = { ...scheme };
+    if (scheme === DARK) {
+      // dark words on a sky that is not light enough everywhere through the turn: the sky lifted softly toward
+      // the top edge behind them (the veil's gradient the other way), the least that holds 4.5:1
+      inks = { ink: DARK.ink, muted: mixHex(DARK.muted, DARK.ink, 0.5) };
+      if (worstFor(inks, 0).worst < 4.5) {
+        let lo = 0;
+        let hi = 0.9;
+        amount = -hi;
+        if (worstFor(inks, 1).worst >= 4.5) {
+          for (let i = 0; i < 12; i++) {
+            amount = -(lo + hi) / 2;
+            if (worstFor(inks, 1).worst >= 4.5) hi = -amount;
+            else lo = -amount;
+          }
+          amount = -hi;
+        }
+        veil = amount;
+      }
+    }
     // the muted ink a little nearer the full one until it holds 4.5:1 too
-    for (let t = 0.1; t <= 1.0001 && worstFor(inks, 0).worst < 4.5; t += 0.1) inks = { ink: scheme.ink, muted: mixHex(scheme.muted, scheme.ink, t) };
+    for (let t = 0.1; t <= 1.0001 && worstFor(inks, veil ? 1 : 0).worst < 4.5; t += 0.1) inks = { ink: inks.ink, muted: mixHex(scheme.muted, scheme.ink, Math.max(t, scheme === DARK ? 0.5 : 0)) };
   } else {
     // the muted words a step nearer the full ink (a veil dark enough for the page's muted grey would be a band),
     // then the least veil at which every light word holds 4.5:1

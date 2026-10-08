@@ -276,6 +276,13 @@ async function build(
           upBearing: def.heights?.meta?.up_bearing_deg ?? def.extent?.upBearingDeg ?? 0,
           exposure,
           night,
+          bounce:
+            def.light?.sky?.ground !== undefined
+              ? (() => {
+                  const g = new Color(def.light.sky.ground).multiplyScalar(def.light.sky.intensity ?? 1);
+                  return [g.r, g.g, g.b] as [number, number, number];
+                })()
+              : null,
         },
         mapUrl,
         light.direction,
@@ -525,9 +532,10 @@ async function build(
     seaTime = t;
     for (const fn of frameHooks) fn(dt, t);
     if (sky) {
-      // the page's veil reaches a little below its words' band
-      const bottom = (ctx.frame.top * 1.6) / Math.max(1, cssH);
-      sky.update(light.direction, { amount: ctx.frame.top > 0 ? ctx.frame.veil : 0, bottom }, scene, renderer);
+      // the page's veil (or lift) eases out well below its words' band, so it never reads as a line
+      const bottom = (ctx.frame.top * 2.4) / Math.max(1, cssH);
+      const halfDiagonal = Math.hypot(box.hw, box.hd);
+      sky.update(light.direction, { amount: ctx.frame.top > 0 ? ctx.frame.veil : 0, bottom }, view.distance - halfDiagonal, scene, renderer);
       // ?sky= on an island that lights itself: its own fill would double the dome's light
       if (labSky && !night) light.fill.intensity = 0;
     }

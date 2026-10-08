@@ -89,8 +89,9 @@
 //   a little darker toward the nadir, where every bearing meets one colour. `horizon: 'lowered'` (or
 //   ?horizon=lowered) squeezes the dome so its horizon stands at -30 degrees: from the orbit the photograph's
 //   sky and sea stand behind the island. With a sky:
-//     the environment is the dome itself (its sky, and under the horizon the photographs' own ground, which is
-//     what lights the island from below), filtered at mount and again when the sun moves by half a degree; the
+//     the environment is the dome itself (its sky, and under the horizon the photographs' own ground, easing to
+//     `light.sky.ground` where the island gives one: a far map cannot know the sand at a cliff's foot), filtered
+//     at mount and again when the sun moves by half a degree; the
 //     fill goes to 0 unless the island sets `light.fill.intensity` (?sky= forces it to 0 every frame);
 //     the sun's colour and strength, unless `sun.color` or `sun.intensity` is given, come from its altitude
 //     through the air (Kasten and Young's air mass, Rayleigh and aerosol extinction from `air.visibility`) and

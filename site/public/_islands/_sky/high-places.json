@@ -20,7 +20,8 @@
       "pitch": 2.3,
       "vfov": 26.8,
       "hfov": 41.5,
-      "sure": "solved by the High places thread (two churches in the frame): within about 1 degree; the frame shows no sky (the mountains fill its top), only the lake and its reflection",
+      "no_sky": true,
+      "sure": "solved by the High places thread (two churches in the frame): within about 1 degree; the frame shows no sky (the mountains fill its top: what passes the sky test there is lit slope, so its sky is not used), only the lake and its reflection",
       "utc": "2025-04-28T05:03:24Z",
       "sun": [
         80.4,
@@ -29,35 +30,7 @@
       "pitch_used": 2.3,
       "sky_px": 30733,
       "ground_px": 542880,
-      "anchors": [
-        [
-          "sky",
-          178.8,
-          [
-            0.002,
-            0.159,
-            0.255
-          ]
-        ],
-        [
-          "sky",
-          192.8,
-          [
-            0.011,
-            0.163,
-            0.189
-          ]
-        ],
-        [
-          "sky",
-          206.8,
-          [
-            0.048,
-            0.185,
-            0.22
-          ]
-        ]
-      ]
+      "anchors": []
     },
     {
       "id": "hallstatt-apr-20250428-003",

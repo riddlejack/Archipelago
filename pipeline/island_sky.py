@@ -26,8 +26,9 @@ How a map is made:
 5. Bearings no photograph saw take the tint and the ground colours by linear interpolation round the compass
    between the nearest bins either side; the whole map is then softened (about 5 degrees across, 1 up).
 6. Under the horizon the colours are the photographs' own (the engine mutes them to air for the background and
-   keeps them for the light they give); below a frame's lowest row its last colour carries on, and from -30
-   degrees all bearings ease to one darker colour at the nadir.
+   keeps them for the light they give); below a frame's lowest row its last colour carries on, and from -15
+   degrees all bearings ease to one darker colour, reached at -60 (looking straight down, no bearing's colour
+   reads as a streak).
 
 The physical sky: A. J. Preetham, P. Shirley, B. Smits, "A Practical Analytic Model for Daylight", SIGGRAPH 1999
 (the Perez distribution with the paper's turbidity fits; written here from the paper's equations).
@@ -89,9 +90,9 @@ ISLANDS = {
         "visibility_m": 25000,
         "photos": [
             {
-                "id": "hallstatt-apr-20250428-001", "bearing": 192.8, "pitch": 2.3, "vfov": 26.8, "hfov": 41.5,
+                "id": "hallstatt-apr-20250428-001", "bearing": 192.8, "pitch": 2.3, "vfov": 26.8, "hfov": 41.5, "no_sky": True,
                 "sure": "solved by the High places thread (two churches in the frame): within about 1 degree; the frame shows "
-                "no sky (the mountains fill its top), only the lake and its reflection",
+                "no sky (the mountains fill its top: what passes the sky test there is lit slope, so its sky is not used), only the lake and its reflection",
             },
             {
                 "id": "hallstatt-apr-20250428-003", "bearing": 177.0, "hfov": 42.8, "hrow": 0.752,
@@ -365,7 +366,7 @@ def build(name: str, check_dir: str | None):
             # the sky's tint: per channel, the median of the photograph over the physical sky in its cells
             sb, se, sv = skyp
             m = (ang(sb, src["bearing"]) >= edges[i]) & (ang(sb, src["bearing"]) <= edges[i + 1])
-            if m.sum() > 400:
+            if m.sum() > 400 and not src.get("no_sky"):
                 # the blue between the clouds: the darker 30 per cent of the bin's sky
                 lm = luminance(sv[m])
                 keep = lm <= np.percentile(lm, 30)
@@ -412,7 +413,7 @@ def build(name: str, check_dir: str | None):
     G = np.transpose(G, (1, 0, 2))
     nadir = np.mean(G[-1], axis=0) * 0.75
     for r in range(H // 2):
-        t = np.clip((-rows_below[r] - 30) / 55, 0, 1)
+        t = np.clip((-rows_below[r] - 15) / 45, 0, 1)
         t = t * t * (3 - 2 * t)
         G[r] = G[r] * (1 - t) + nadir * t
     full = np.concatenate([sky, G], axis=0)

@@ -25,7 +25,8 @@
 // dome's own zenith, so sun and sky stay in the photograph's proportion.
 //
 // THE AIR. On every material that keeps fog on (scene.fogNode): a share exp(-3.912 d / V) of the surface comes
-// through, and the rest is the dome's own colour in the view direction (so far ground fades into exactly the
+// through (d the path from the slab's near side: the orbit's distance less the slab's half-diagonal is not
+// counted, since from the orbit the camera stands far off a diorama; from his vantage d is the whole path), and the rest is the dome's own colour in the view direction (so far ground fades into exactly the
 // sky behind it, glow round the sun included); `air.mist`, an exponential layer below its top, over that.
 //
 // Credits: A. J. Preetham, P. Shirley, B. Smits, "A Practical Analytic Model for Daylight", SIGGRAPH 1999 (the
@@ -59,6 +60,7 @@ import {
   cos,
   dot,
   exp,
+  normalize,
   float,
   fract,
   length,
@@ -74,6 +76,7 @@ import {
   texture,
   uniform,
   uv,
+  varying,
   vec2,
   vec3,
   vec4,
@@ -98,7 +101,7 @@ export type Horizon = 'true' | 'lowered';
 
 /** Under the horizon, by choice: how much of the photographs' hue shows through the air, its saturation, how much it darkens toward the nadir. */
 const AIR: Record<Horizon, { hue: number; sat: number; dark: number; lower: number }> = {
-  true: { hue: 0.5, sat: 0.8, dark: 0.2, lower: 0 },
+  true: { hue: 0.4, sat: 0.65, dark: 0.18, lower: 0 },
   lowered: { hue: 0.85, sat: 0.9, dark: 0.3, lower: -0.5 },
 };
 
@@ -222,6 +225,9 @@ export interface WorldSkyOptions {
   exposure: number;
   /** Night: the dome and the haze only, no glow, no disc, the light left to the island. */
   night?: boolean;
+  /** The island's own word for what its ground gives back (`light.sky.ground` times its intensity, linear): the
+   *  environment's lower half eases to it, since a far map cannot know the sand at a cliff's foot. */
+  bounce?: [number, number, number] | null;
 }
 
 export interface WorldSky {
@@ -242,7 +248,7 @@ export interface WorldSky {
   /** Give the scene the dome as its environment (at mount, and when the sun has moved). */
   environment: (scene: Scene, renderer: WebGPURenderer) => void;
   /** Per drawn frame: the sun's direction (world, toward the light) and the page's veil. True when the environment was redrawn. */
-  update: (sun: Vector3, veil: { amount: number; bottom: number }, scene: Scene, renderer: WebGPURenderer) => boolean;
+  update: (sun: Vector3, veil: { amount: number; bottom: number }, hazeStart: number, scene: Scene, renderer: WebGPURenderer) => boolean;
   dispose: () => void;
 }
 
@@ -299,9 +305,13 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
   const uSat = uniform(air.sat);
   const uDark = uniform(air.dark);
   const uDisc = uniform(new Vector3());
+  const uBounce = uniform(new Vector3(...(o.bounce ?? [0, 0, 0])));
+  const uBounceOn = uniform(o.bounce ? 1 : 0);
   const uVeil = uniform(0);
   const uVeilBottom = uniform(0.2);
   const uBeta = uniform(3.912 / visibility);
+  /** Metres of the view's path that are not air: the orbit's distance less the slab's half-diagonal (see haze). */
+  const uHazeStart = uniform(0);
   const mist = o.air.mist;
   const uMistTop = uniform(mist?.top ?? -1e9);
   const uMistDensity = uniform(mist?.density ?? 0);
@@ -332,14 +342,18 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
     const gamma = acos(cg);
     const G = float(1).add(exp(gamma.mul(Dy)).mul(Cy)).add(cg.mul(cg).mul(Ey)).div(G90);
     const above = smoothstep(-0.03, 0.03, sp);
-    const glow = pow(max(G, 0.0001), uGlow.mul(mix(0.5, 1, above)));
+    // under the horizon the glow is the air's forward scatter only: weaker, and gone toward the nadir
+    const glow = pow(max(G, 0.0001), uGlow.mul(mix(float(0.3).mul(float(1).sub(sp.negate().clamp(0, 1))), 1, above)));
     // under the horizon: just below it the photographs' own sea or land (a sea horizon from his vantage); further
     // down air, its hue from the photographs, mostly the horizon's haze, a little darker toward the nadir
     const depth = sp.negate().clamp(0, 1);
     const grey = dot(at, lumW);
     const hue = mix(vec3(grey), at, uSat);
-    const airC = mix(haze, hue, uHue).mul(float(1).sub(uDark.mul(smoothstep(0, 1, depth))));
-    const below = light ? at : mix(at, airC, smoothstep(0.03, 0.2, depth));
+    // the horizon's haze differs by bearing; toward the nadir it gives way to the map's own colour there, which is
+    // one colour for every bearing (else the bearings would meet at the nadir as a fan)
+    const hazeD = mix(haze, at, smoothstep(0.3, 0.9, depth));
+    const airC = mix(hazeD, hue, uHue).mul(float(1).sub(uDark.mul(smoothstep(0, 1, depth))));
+    const below = light ? mix(at, uBounce, uBounceOn.mul(smoothstep(0, 0.3, depth))) : mix(at, airC, smoothstep(0.01, 0.08, depth));
     let c = mix(below, at, above).mul(glow);
     if (disc) {
       // the disc: 0.27 degrees in radius, its edge a hundredth of a degree soft
@@ -388,16 +402,18 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
     const cg = Math.min(1, Math.max(-1, Math.sin(a0) * ce * sv.x + sp * sv.y - Math.cos(a0) * ce * sv.z));
     const G = (1 + Cy * Math.exp(Dy * Math.acos(cg)) + Ey * cg * cg) / G90;
     const above = smooth(-0.03, 0.03, sp);
-    const glow = Math.pow(Math.max(G, 0.0001), (uGlow.value as number) * (0.5 + 0.5 * above));
+    const glow = Math.pow(Math.max(G, 0.0001), (uGlow.value as number) * (0.3 * (1 - Math.min(1, Math.max(0, -sp))) * (1 - above) + above));
     const depth = Math.min(1, Math.max(0, -sp));
     const grey = tA[0] * 0.2126 + tA[1] * 0.7152 + tA[2] * 0.0722;
     const w = uHue.value as number;
     const dark = 1 - (uDark.value as number) * smooth(0, 1, depth);
-    const toAir = smooth(0.03, 0.2, depth);
+    const toAir = smooth(0.01, 0.08, depth);
+    const toNadir = smooth(0.3, 0.9, depth);
     const out: [number, number, number] = [0, 0, 0];
     for (let c = 0; c < 3; c++) {
       const hue = grey + (tA[c] - grey) * (uSat.value as number);
-      const airC = (tH[c] + (hue - tH[c]) * w) * dark;
+      const hz = tH[c] + (tA[c] - tH[c]) * toNadir;
+      const airC = (hz + (hue - hz) * w) * dark;
       const below = tA[c] + (airC - tA[c]) * toAir;
       out[c] = (below + (tA[c] - below) * above) * glow;
     }
@@ -415,14 +431,20 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
   const sunLight = (altitude: number): { colour: [number, number, number]; intensity: number } => sunThroughAir(altitude, visibility, zenithLum());
 
   // ---- the air
-  const haze = (position: TslNode): TslNode => {
+  const haze = (position: TslNode, perVertex = false): TslNode => {
     const p = position as ReturnType<typeof vec3>;
     const v = p.sub(cameraPosition);
     const dist = length(v);
     const dir = v.div(max(dist, 1e-4));
-    const tAir = exp(dist.mul(uBeta).negate());
-    const behind = dome(dir, false);
+    // the colour behind: per pixel for an island's own call; for the scene's fog, per vertex (it changes slowly
+    // across a triangle, and per pixel it cost about 2.5 ms a frame at 4000 x 2400)
+    // The air between the slab's near side and the point: from the orbit the camera stands kilometres off a
+    // diorama, and that distance is not air he would have looked through; from his vantage (or close in) the
+    // start is 0 and the haze is the whole path's.
+    const tAir = exp(max(dist.sub(uHazeStart), 0).mul(uBeta).negate());
+    const behind = perVertex ? varying(dome(normalize(positionWorld.sub(cameraPosition)), false)) : dome(dir, false);
     const rgb = behind.mul(float(1).sub(tAir));
+    if (!mist) return vec4(rgb, tAir);
     // the mist: the share of the path below its top, at its density
     const y0 = cameraPosition.y;
     const y1 = p.y;
@@ -434,12 +456,12 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
     return vec4(rgb.mul(tMist).add(mistC.mul(float(1).sub(tMist))), tAir.mul(tMist));
   };
   const fog = Fn(() => {
-    const h = haze(positionWorld);
+    const h = haze(positionWorld, true);
     return vec4(output.rgb.mul(h.a).add(h.rgb), output.a);
   })();
 
   // ---- the background: the dome with its disc, the page's veil darkening the sky toward the top edge
-  const veil = float(1).sub(uVeil.mul(float(1).sub(smoothstep(uVeilBottom.mul(0.55), uVeilBottom, screenUV.y))));
+  const veil = float(1).sub(uVeil.mul(float(1).sub(smoothstep(uVeilBottom.mul(0.3), uVeilBottom, screenUV.y))));
   const background = dome(positionLocal, !o.night).mul(veil);
 
   // ---- the environment: the dome drawn into a small target and filtered
@@ -491,8 +513,9 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
   sunDisc();
 
   let lastEnv = -Infinity;
-  const update = (sunDir: Vector3, v: { amount: number; bottom: number }, scene: Scene, renderer: WebGPURenderer): boolean => {
+  const update = (sunDir: Vector3, v: { amount: number; bottom: number }, hazeStart: number, scene: Scene, renderer: WebGPURenderer): boolean => {
     exposureNow = renderer.toneMappingExposure;
+    uHazeStart.value = Math.max(0, hazeStart);
     uVeil.value = v.amount;
     uVeilBottom.value = Math.max(0.01, v.bottom);
     const sv = uSun.value as Vector3;
