@@ -14,7 +14,7 @@ import { ROW_SLOTS, SHADE_COLS, type Library } from './library';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const {
-  Fn, abs, attribute, fwidth, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, clamp, cos, cross, dot, float, floor, fract, ivec2, length, max, min, mix,
+  Fn, abs, attribute, dFdx, dFdy, fwidth, log2, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, clamp, cos, cross, dot, float, floor, fract, ivec2, length, max, min, mix,
   modelViewMatrix, modelWorldMatrixInverse, mx_noise_float, normalize, positionGeometry, pow, select, sin, smoothstep, sqrt, step, texture, textureLoad,
   transformDirection, uniform, vec2, vec3, vec4,
 } = TSL as any;
@@ -480,8 +480,14 @@ export function sprayMaterial(lib: Library, U: TreeUniforms): THREE.MeshLambertN
   const uLoc = mix(across.mul(0.5).add(0.5), across.mul(-0.5).add(0.5), flip);
   const uvA = vec2(tc.add(uLoc).div(ATLAS_COLS), tr.add(wide).div(ATLAS_ROWS)).toVarying('vSprayUv');
   const leaf = texture(lib.atlas, uvA);
-  m.opacityNode = leaf.a;
-  m.alphaTest = 0.04;
+  // Alpha sharpened to a pixel-wide edge (alpha to coverage turns it into covered samples), the leaves crisp at any
+  // distance; and raised with the mip level first, so a far card's coverage holds where its averaged alpha falls
+  // (the foliage would thin with distance otherwise).
+  const texel = uvA.mul(vec2(lib.atlas.image.width, lib.atlas.image.height));
+  const lod = max(log2(max(length(dFdx(texel)), length(dFdy(texel)))), 0);
+  const aRaised = leaf.a.mul(lod.mul(0.25).add(1));
+  m.opacityNode = clamp(aRaised.sub(0.5).div(max(fwidth(leaf.a), 1e-4)).add(0.5), 0, 1);
+  // (no discard: alpha to coverage masks the samples, depth with them)
   m.alphaToCoverage = true;
 
   const value = mix(val, float(0.5), calm.mul(0.7)).sub(0.5).mul(0.5).add(1).add(iTint.y.mul(0.1));
@@ -491,8 +497,8 @@ export function sprayMaterial(lib: Library, U: TreeUniforms): THREE.MeshLambertN
   const sunSide = smoothstep(-0.7, 0.7, dot(crownW, U.sun));
   const through = float(1).sub(deep);
   const hfrac = still.y.sub(iPos.y).div(iTint.w).clamp(0, 1), crowd = iTint.z;
-  const sunReach = max(pow(through, mix(2.2, 0.7, sunSide)).mul(mix(0.7, 1, facing)).mul(mix(float(1), smoothstep(0.08, 0.7, hfrac), crowd.mul(0.8))), 0.05);
-  const skyReach = mix(0.25, 1, sky).mul(mix(0.75, 1, facing)).mul(mix(float(1), mix(0.5, 1, hfrac), crowd));
+  const sunReach = max(pow(through, mix(1.6, 0.55, sunSide)).mul(mix(0.75, 1, facing)).mul(mix(float(1), smoothstep(0.08, 0.7, hfrac), crowd.mul(0.8))), 0.08);
+  const skyReach = mix(0.38, 1, sky).mul(mix(0.8, 1, facing)).mul(mix(float(1), mix(0.5, 1, hfrac), crowd));
   const tint = value.mul(leanC);
   m.colorNode = leaf.rgb.mul(tint.mul(sunReach).toVarying('vSprayShade'));
   m.aoNode = skyReach.div(sunReach).toVarying('vSpraySky');

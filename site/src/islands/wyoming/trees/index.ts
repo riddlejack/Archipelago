@@ -30,15 +30,15 @@ export type { Kind } from './grow';
 
 /** device pixels per metre at which a tree keeps every blade (a twig is then about 20 px long) */
 export const FULL = 130;
-/** a broadleaf tree's sprays keep every blade from this many device pixels per metre (a spray card is then about 17 px long): its count falls with its size on screen from here */
-export const FULL_BROAD = 56;
+/** a broadleaf tree's sprays keep every blade from this many device pixels per metre (a spray card is then about 39 px long; drawn larger it is cut from a clump tile): its count falls with its size on screen from here */
+export const FULL_BROAD = 130;
 /** below this many device pixels per metre a tree is not drawn (a 15 m tree is then 24 px tall) */
 export const TREE_CUT = 0.6;
 /** below this many device pixels per metre a tree is its far form alone (materials.ts, spireMaterial); under SPIRE_UNDER kept blades it has both */
 export const FAR_LO = 6;
 const FEWEST = 24, SPIRE_UNDER = 400, K_MOST = 1.2;
 /** a segment is a tube (tubeMaterial) while its radius is at least this many device pixels, a ribbon below; at most TUBE_MAX of a tree's */
-const TUBE_PX = 2.5, TUBE_MAX = 768;
+const TUBE_PX = 4, TUBE_MAX = 768;
 
 export interface TreesOptions {
   /** ground height, metres up, at (east, north) */
@@ -62,7 +62,10 @@ export interface TreesOptions {
   shadowMap?: boolean;
   /** draw each tree's shade on the ground (default true) */
   groundShade?: boolean;
-  /** which library: 'hill' (conifers and aspen, the default) or 'grove' (cottonwood, spruce, willow: library.ts) */
+  /**
+   * which library: 'hill' (conifers and aspen) or 'grove' (cottonwood, spruce, willow: library.ts). Default: 'grove'
+   * for a placed list with no field of kinds (the lidar's trees: creek.ts, grove.ts), 'hill' for a field.
+   */
   set?: TreeSet;
 }
 
@@ -237,7 +240,8 @@ export function createTrees(o: TreesOptions): Trees {
   const probe = (renderer: unknown) => { viewportPx = (renderer as THREE.WebGPURenderer).getDrawingBufferSize(size).y; };
 
   const cot0 = Math.hypot(U.sun.value.x, U.sun.value.z) / Math.max(0.2, U.sun.value.y);
-  const ready = buildLibrary(seed, cot0, 8, o.set ?? 'hill').then((l) => {
+  const set: TreeSet = o.set ?? (o.place?.length && !o.kind ? 'grove' : 'hill');
+  const ready = buildLibrary(seed, cot0, 8, set).then((l) => {
     if (disposed) { l.dispose(); return; }
     lib = l;
     field = new Field(l.trees, { conifer: l.conifers, aspen: l.aspens, cottonwood: l.cottonwoods, willow: l.willows }, { seed, heightAt: o.heightAt, density: o.density, kind: o.kind, bounds: o.bounds });
@@ -403,7 +407,8 @@ export function createTrees(o: TreesOptions): Trees {
       }
       return s;
     };
-    let woodPx = 0.45;
+    // (0.45 px where it can be afforded; a broadleaf grove's twigs are a ribbon each and are let go sooner: 0.7)
+    let woodPx = L.cottonwoods.length ? 0.7 : 0.45;
     if (woodTotal(woodPx) > budget * 0.125) {
       let lo = woodPx, hi = 8;
       for (let k = 0; k < 10; k++) { const mid = Math.sqrt(lo * hi); if (woodTotal(mid) > budget * 0.125) lo = mid; else hi = mid; }

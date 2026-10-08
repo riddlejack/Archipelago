@@ -19,6 +19,7 @@
 // degrees of turn, at most every 400 ms), never every frame, for a lens 1.25 times wider than the camera's so a
 // turn does not show the edges before the next choice. The clock (wind, flutter) runs every frame on the GPU.
 import * as THREE from 'three/webgpu';
+import { crowding } from './field';
 import { createTrees, type Kind, type Placement, type Trees, type TreesStats } from './index';
 
 export interface GroveTree {
@@ -68,25 +69,6 @@ export interface Grove {
 }
 
 const kindOf = (t: GroveTree): Kind => (t.class === 'conifer' ? 'conifer' : t.class === 'deciduous' && t.height >= 4.5 ? 'cottonwood' : 'willow');
-
-/** How closed in each tree stands: the share of its ring (its radius plus 3 m) that taller-than-half neighbours take. */
-function crowding(list: GroveTree[]): number[] {
-  const cell = 12, grid = new Map<number, number[]>();
-  const key = (i: number, j: number) => i * 92821 + j;
-  list.forEach((t, k) => { const g = key(Math.floor(t.east / cell), Math.floor(t.north / cell)); (grid.get(g) ?? grid.set(g, []).get(g)!).push(k); });
-  return list.map((t) => {
-    const reach = t.radius + 3;
-    let cover = 0;
-    const i0 = Math.floor((t.east - reach - 8) / cell), i1 = Math.floor((t.east + reach + 8) / cell), j0 = Math.floor((t.north - reach - 8) / cell), j1 = Math.floor((t.north + reach + 8) / cell);
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const k of grid.get(key(i, j)) ?? []) {
-      const o = list[k];
-      if (o === t || o.height < t.height * 0.5) continue;
-      const d = Math.hypot(o.east - t.east, o.north - t.north);
-      if (d < reach + o.radius) cover += Math.min(1, (reach + o.radius - d) / (2 * o.radius + 1e-3)) * Math.min(1, o.radius / reach);
-    }
-    return Math.min(1, Math.max(0, (cover - 0.4) / 1.6));
-  });
-}
 
 export function mountGrove(o: GroveOptions): Grove {
   const minH = o.minHeight ?? 1.5;

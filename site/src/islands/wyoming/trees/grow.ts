@@ -387,14 +387,14 @@ function cottonwood(P: TreeParams) {
       }
       if (level === 3 && !dead) {
         // sprays along the outer three quarters of a twig and a bunch at its end, where the crown's clumps are
-        for (let d = r() * 0.02; d < step; d += range(r, 0.014, 0.024)) {
+        for (let d = r() * 0.02; d < step; d += range(r, 0.018, 0.03)) {
           const s = s0 + d / L;
           if (s < 0.2) continue;
           const px = x + dx * d, py = y + dy * d, pz = z + dz * d;
-          if (clump(px, py, pz) < 0.34) continue;
+          if (clump(px, py, pz) < 0.42) continue;
           spray(px, py, pz, dx, dy, dz, 1);
         }
-        if (i === n - 1 && clump(qx, qy, qz) > 0.3) for (let k = 0; k < 8; k++) spray(qx, qy, qz, dx, dy, dz, 0.9);
+        if (i === n - 1 && clump(qx, qy, qz) > 0.36) for (let k = 0; k < 7; k++) spray(qx, qy, qz, dx, dy, dz, 0.9);
       }
       x = qx; y = qy; z = qz;
     }

@@ -16,7 +16,14 @@ export const CELL = 32;
 const PITCH = 3.3;
 
 export interface Placement {
-  east: number; north: number; kind: Kind;
+  /** a placed tree's kind ('spruce' is the conifer of the grove's library). With `class` it may be left out. */
+  east: number; north: number; kind?: Kind | 'spruce';
+  /**
+   * The lidar's class instead of a kind (pipeline/wyoming_creek.py trees.bin: 0 conifer, 1 deciduous, 2 willow,
+   * 3 shrub; or those names): a conifer is a spruce, a deciduous tree a narrowleaf cottonwood (a willow clump under
+   * 4.5 m), a willow or a shrub a willow clump.
+   */
+  class?: number | string;
   /** metres; absent: as the field would have it */ height?: number;
   /** the crown's radius, metres (the lidar's): the library tree nearest in height and in crown is taken, and its crown stretched to it (0.75 to 1.35) */
   radius?: number;
@@ -25,6 +32,41 @@ export interface Placement {
   /** 0..1: how closed in by neighbours it stands (its lower crown shaded, its ground shade weakened); absent: 0 */
   crowd?: number;
   /** a library index, to ask for one tree */ tree?: number; yawDeg?: number;
+}
+
+/** A placement's kind: from its class where it has one, else its kind ('spruce' a conifer; in the grove's library an aspen a cottonwood or a willow clump). */
+export function kindFor(t: Placement, grove: boolean): Kind {
+  const c = t.class;
+  const tall = (t.height ?? 12) >= 4.5;
+  if (c !== undefined) {
+    const name = typeof c === 'number' ? ['conifer', 'deciduous', 'willow', 'shrub'][c] : c;
+    if (name === 'conifer') return 'conifer';
+    if (name === 'deciduous') return tall ? 'cottonwood' : 'willow';
+    return 'willow';
+  }
+  const k = t.kind ?? 'conifer';
+  if (k === 'spruce') return 'conifer';
+  if (k === 'aspen' && grove) return tall ? 'cottonwood' : 'willow';
+  return k;
+}
+
+/** How closed in each tree stands: the share of its ring (its radius plus 3 m) that taller-than-half neighbours take, 0..1. */
+export function crowding(list: { east: number; north: number; height: number; radius: number }[]): number[] {
+  const cell = 12, grid = new Map<number, number[]>();
+  const key = (i: number, j: number) => i * 92821 + j;
+  list.forEach((t, k) => { const g = key(Math.floor(t.east / cell), Math.floor(t.north / cell)); const a = grid.get(g); if (a) a.push(k); else grid.set(g, [k]); });
+  return list.map((t) => {
+    const reach = t.radius + 3;
+    let cover = 0;
+    const i0 = Math.floor((t.east - reach - 8) / cell), i1 = Math.floor((t.east + reach + 8) / cell), j0 = Math.floor((t.north - reach - 8) / cell), j1 = Math.floor((t.north + reach + 8) / cell);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const k of grid.get(key(i, j)) ?? []) {
+      const o = list[k];
+      if (o === t || o.height < t.height * 0.5) continue;
+      const d = Math.hypot(o.east - t.east, o.north - t.north);
+      if (d < reach + o.radius) cover += Math.min(1, (reach + o.radius - d) / (2 * o.radius + 1e-3)) * Math.min(1, o.radius / reach);
+    }
+    return Math.min(1, Math.max(0, (cover - 0.4) / 1.6));
+  });
 }
 
 export interface FieldOptions {
@@ -86,14 +128,20 @@ export class Field {
     T[q + P_CROWD] = crowd; T[q + P_RADIUS] = p.radius * c.scale * c.stretch; T[q + P_TALL] = p.top * c.scale;
   }
 
-  /** explicit trees (a study page; the single trees of a photograph) as one cell of their own */
+  /** explicit trees (a study page; the single trees of a photograph; the lidar's crowns) as one cell of their own */
   placed(list: Placement[]): Cell {
+    // In the grove's library (no aspens in it) a placed aspen is what the valley's broadleaf trees are: a narrowleaf
+    // cottonwood, or a willow clump under 4.5 m; and a stand's trees are crowded by the list itself where not told.
+    const grove = this.lists.aspen.length === 0 && this.lists.cottonwood.length > 0;
+    const kinds = list.map((t) => kindFor(t, grove));
+    const crowd = crowding(list.map((t) => ({ east: t.east, north: t.north, height: t.height ?? 12, radius: t.radius ?? (t.height ?? 12) * 0.22 })));
     const T = new Float32Array(list.length * PLACED);
     list.forEach((t, i) => {
       const h = (k: number) => hash2(i, k, this.o.seed + 77);
-      const want = t.height ?? (t.tree !== undefined ? 0 : t.kind === 'aspen' ? 9 : 14);
-      const chosen = t.tree === undefined && (t.radius !== undefined || t.kind === 'cottonwood' || t.kind === 'willow') ? this.chooseFor(t.kind, want, t.radius ?? want * 0.22, h(11)) : undefined;
-      this.put(T, i, t.east, t.north, t.kind === 'aspen', want, t.crowd ?? 0, h, t.tree, t.yawDeg !== undefined ? (t.yawDeg * Math.PI) / 180 : undefined, chosen, t.up);
+      const kind = kinds[i];
+      const want = t.height ?? (t.tree !== undefined ? 0 : kind === 'aspen' ? 9 : 14);
+      const chosen = t.tree === undefined && (t.radius !== undefined || grove || kind === 'cottonwood' || kind === 'willow') ? this.chooseFor(kind, want, t.radius ?? want * (kind === 'conifer' ? 0.16 : 0.24), h(11)) : undefined;
+      this.put(T, i, t.east, t.north, kind === 'aspen', want, t.crowd ?? crowd[i], h, t.tree, t.yawDeg !== undefined ? (t.yawDeg * Math.PI) / 180 : undefined, chosen, t.up);
     });
     return { trees: T, count: list.length, shade: null, shadeKey: -1 };
   }
