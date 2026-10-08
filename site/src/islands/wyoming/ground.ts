@@ -49,6 +49,7 @@ import * as TSL from 'three/tsl';
 import record from './data/record.json';
 import type { Air } from './air';
 import { nearEarth } from './earth';
+import { rangeRock, SKY_ON_RANGE } from './rock';
 import { DATA, NEAR, RANGE, REFRACTION, REFRACTION_FADE, stretch, toRealEN, type Cut, type Rect } from './remap';
 import { BLEND, FINE, type Derived, type Grid, type Sheets, type Terrain } from './sheets';
 
@@ -120,14 +121,14 @@ function slopeTexture(d: Float32Array, w: number, h: number, name: string): Data
   return dataTexture(out, w, h, RGFormat, HalfFloatType, true, name);
 }
 
-/** R snow, G the sun's cast shadow (255 lit), B openness to the sky. */
-function maskTexture(snow: Uint8Array | null, shadow: Uint8Array, open: Uint8Array, w: number, h: number, name: string): DataTexture {
+/** R the mapped ice, G the sun's cast shadow (255 lit), B openness to the sky, A how well the ground holds late snow (snow.ts; the range's sheet alone has R and A). */
+function maskTexture(snow: Uint8Array | null, shadow: Uint8Array, open: Uint8Array, w: number, h: number, name: string, late: Uint8Array | null = null): DataTexture {
   const out = new Uint8Array(w * h * 4);
   for (let k = 0; k < w * h; k++) {
     out[k * 4] = snow ? snow[k] : 0;
     out[k * 4 + 1] = shadow[k];
     out[k * 4 + 2] = open[k];
-    out[k * 4 + 3] = 255;
+    out[k * 4 + 3] = late ? late[k] : 255;
   }
   return dataTexture(out, w, h, RGBAFormat, UnsignedByteType, true, name);
 }
@@ -244,7 +245,7 @@ export function makeTextures(s: Sheets, d: Derived): GroundTextures {
     slabH: heightTexture(slab.data, slab.w, slab.h, 'wyoming slab-h'),
     rangeSlope: slopeTexture(d.rangeSlope, range.w, range.h, 'wyoming range slope'),
     slabSlope: slopeTexture(d.slabSlope, slab.w, slab.h, 'wyoming slab slope'),
-    rangeMask: maskTexture(s.snow, d.rangeShadow, d.rangeOpen, range.w, range.h, 'wyoming range mask'),
+    rangeMask: maskTexture(d.rangeIce, d.rangeShadow, d.rangeOpen, range.w, range.h, 'wyoming range mask', d.rangeLate),
     slabMask: maskTexture(null, d.slabShadow, d.slabOpen, slab.w, slab.h, 'wyoming slab mask'),
     cover: coverTexture(s.cover, s.coverGrid),
     noise: noiseTexture(),
@@ -467,6 +468,7 @@ export const PALETTE = {
   ice: [0.6, 0.66, 0.7], // the grey of old ice; by eye
   forest: [0.024, 0.04, 0.024], // family (wyoming-20250808-004): pines, 183,611 +-14: 34, 42, 35; and 1907,575 +-14: 29, 40, 29
   forestLit: [0.034, 0.058, 0.03],
+  brush: [0.036, 0.048, 0.03], // the range's open slopes under the tree line, between the forest and the willows; by eye against the riders frame
   meadow: [0.07, 0.085, 0.04], // riders: the willows of the middle ground, 2000,760 +-30: 66, 70, 40
   sage: [0.165, 0.165, 0.12], // riders: a sunlit bush, 860,1640 +-30: 140, 129, 110 (a warm grade); family: 1834,978 +-22: 100, 99, 90 (backlit)
   grass: [0.225, 0.2, 0.12], // riders: dry grass, 1120,1240 +-24: 170, 144, 109; drawn nearer the sage than it is, the flat kept quiet until the sage stands on it
@@ -558,7 +560,11 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
   const tanSlope = length(slope0);
   const steep = smoothstep(0.78, 1.12, tanSlope.add(n2.r.sub(0.5).mul(0.3))); // about 38 to 48 degrees
   const wall = smoothstep(1.3, 2.1, tanSlope.add(n2.g.sub(0.5).mul(0.4))); // 52 to 65 degrees
-  const high = smoothstep(820, 1040, P.z.add(n3.r.sub(0.5).mul(260)).add(n2.r.sub(0.5).mul(90))); // the tree line, about 3,000 m
+  // on the range the tree line breaks into the gullies: avalanche chutes are open far below it, spurs wooded a little above
+  const hollow = float(1).sub(mask.b);
+  const chute = smoothstep(0.2, 0.5, hollow.add(n2.g.sub(0.5).mul(0.12))).mul(wR);
+  const spur = smoothstep(0.9, 1, mask.b).mul(wR);
+  const high = smoothstep(820, 1040, P.z.add(n3.r.sub(0.5).mul(260)).add(n2.r.sub(0.5).mul(90)).add(chute.mul(380)).sub(spur.mul(150))); // the tree line, about 3,000 m
   const mountain = smoothstep(60, 220, P.z.add(n3.g.sub(0.5).mul(120)));
 
   // covers, their edges set by the breakup so that a 10 m map does not draw 10 m stairs
@@ -569,21 +575,18 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
   const cpa = P.xy.sub(U.crestA);
   const cd = length(cpa.sub(cba.mul(clamp(dot(cpa, cba).div(max(dot(cba, cba), 1)), 0, 1)))).add(n1.r.sub(0.5).mul(16));
   const wooded = float(1).sub(float(1).sub(smoothstep(U.crestR.mul(0.6), U.crestR.mul(1.2).add(0.01), cd)).mul(smoothstep(0.5, 1, U.crestR)));
-  const trees = smoothstep(0.4, 0.56, cover.r.add(edge)).mul(float(1).sub(steep)).mul(float(1).sub(high)).mul(wooded);
+  // (on the range the 10 m cover's single cells are not drawn: a stand is read from its 80 m mean)
+  const coverWide = texture(t.cover, uvS).bias(3).r;
+  const trees = smoothstep(0.4, 0.56, mix(cover.r, coverWide, wR).add(edge)).mul(float(1).sub(steep)).mul(float(1).sub(high)).mul(wooded).mul(float(1).sub(chute.mul(0.8)));
   const bare = smoothstep(0.42, 0.6, cover.g.add(edge));
   const lichen = smoothstep(0.4, 0.6, cover.a.add(edge));
 
-  // snow: the sheet's glaciers (0.55 and up) and its modelled late snow (below), cut to patches by the breakup
-  // and by the ground itself: none on walls, more in hollows (the openness is low there)
-  const hollow = float(1).sub(mask.b);
-  const snowRaw = maskR.r.mul(wR);
-  const glacier = smoothstep(0.5, 0.6, snowRaw);
-  // the late snow lies where the sheet's model puts any: the breakup scales it (so none appears where there is
-  // none), hollows hold a little more, walls shed it, and the mapped ice is broken at its lower edges
-  const snowField = snowRaw.mul(float(0.3).add(n2.r.mul(0.8)).add(n1.g.mul(0.4))).mul(float(0.4).add(hollow.mul(2.2)));
-  // the mapped ice is its outline on the map, not its extent that August: its lower half is broken up
-  const ice = smoothstep(0.2, 0.5, snowRaw.sub(0.55).div(0.45).add(n2.r.sub(0.5).mul(0.7)).add(hollow.mul(0.5)));
-  const snow = smoothstep(0.15, 0.185, snowField.mul(mix(float(1), ice, glacier))).mul(float(1).sub(wall.mul(0.9)));
+  // snow (snow.ts): the mapped glaciers, and late snow where the ground's own shape holds it. Both are 10 m
+  // fields whose line is crossed sharply; the breakup at 0.4 to 12 m and 3 to 100 m moves the line, so an edge is
+  // ragged at the size of a boulder and a streak a few metres wide survives; walls shed the late snow
+  const glacier = smoothstep(0.5, 0.62, maskR.r.mul(wR).add(n1.r.sub(0.5).mul(0.12)).add(n2.g.sub(0.5).mul(0.1)));
+  const lateSnow = smoothstep(0.46, 0.54, maskR.a.mul(wR).add(n1.g.sub(0.5).mul(0.2)).add(n2.r.sub(0.5).mul(0.14))).mul(float(1).sub(wall));
+  const snow = max(glacier, lateSnow);
 
   // rock: by slope and height; walls darker and streaked down the fall line, aprons of talus paler
   const streak = nV.r.mul(0.6).add(nV2.g.mul(0.4));
@@ -592,28 +595,33 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
   const gullies = mix(float(1), float(0.55), steep.mul(smoothstep(0.48, 0.7, streak)));
   const face = mix(c3(PALETTE.rock), c3(PALETTE.cliff), wall.mul(0.55));
   const apron = smoothstep(0.5, 0.74, tanSlope).mul(float(1).sub(steep)).mul(max(high, bare));
-  const rock = mix(face, c3(PALETTE.talus), apron.mul(0.8)).mul(mottle).mul(gullies);
+  // the range's own rock (rock.ts) inside the range's block; east of it the rock above, as it was
+  const R = rangeRock({ P, slope: slope0, steep, wall, apron, noise: t.noise, n1, n2, n3 });
+  const rock = mix(mix(face, c3(PALETTE.talus), apron.mul(0.8)).mul(mottle).mul(gullies), R.albedo, wR);
   const rocky = max(steep, high.mul(smoothstep(0.42, 0.7, tanSlope.add(n2.r.sub(0.5).mul(0.3))))).mul(mountain);
 
   // the open ground: the sage and grass flat in the valley, greener on the range's lower slopes, turf above
   const sageMix = smoothstep(0.44, 0.86, n1.g.mul(0.35).add(n2.g.mul(0.2)).add(n3.r.mul(0.45)).add(n0.r.sub(0.5).mul(0.25)));
   const flat = mix(c3(PALETTE.sage), c3(PALETTE.grass), sageMix).mul(float(0.8).add(n3.g.mul(0.28)).add(n0.g.sub(0.5).mul(0.3)));
-  const meadow = c3(PALETTE.meadow).mul(float(0.8).add(n2.r.mul(0.5)));
+  // (the range's open slopes under the tree line are brush and avalanche track, darker than the valley's willows)
+  const meadow = mix(c3(PALETTE.meadow), c3(PALETTE.brush), wR).mul(float(0.8).add(n2.r.mul(0.5)));
   const turf = mix(c3(PALETTE.alpine), c3(PALETTE.talus).mul(0.72), smoothstep(0.35, 0.75, n1.r.mul(0.7).add(n2.g.mul(0.3)))).mul(float(0.85).add(n2.r.mul(0.3)));
   // the greener slopes are the range's: east of the valley a hill of this height is sage and dry grass (his rays and cover frames)
   const meadowW = mountain.mul(float(1).sub(high)).mul(float(1).sub(smoothstep(-10000, -7000, P.x)));
   const open = mix(mix(flat, meadow, meadowW), turf, max(high, lichen));
-  const forest = mix(c3(PALETTE.forest), c3(PALETTE.forestLit), n1.g).mul(float(0.75).add(n2.r.mul(0.5)));
+  // on the range the forest is stippled at the size of a crown: lit tops, dark between
+  const crown = smoothstep(0.3, 0.7, n1.g);
+  const forest = mix(c3(PALETTE.forest), c3(PALETTE.forestLit), n1.g).mul(mix(float(0.75).add(n2.r.mul(0.5)), float(0.45).add(crown.mul(0.9)).mul(float(0.7).add(n2.r.mul(0.6))), wR));
   const earth = c3(PALETTE.bare).mul(float(0.72).add(n1.r.mul(0.36)).add(n0.r.mul(0.2)));
   // late snow is white; the mapped ice is grey where its firn has gone
-  const snowTone = mix(c3(PALETTE.snow), c3(PALETTE.ice), glacier.mul(smoothstep(0.45, 0.7, n2.g.add(n1.r.sub(0.5).mul(0.3)))));
+  const snowTone = mix(c3(PALETTE.snow), c3(PALETTE.ice), glacier.mul(smoothstep(0.6, 0.85, n2.g.add(n1.r.sub(0.5).mul(0.3)))).mul(0.4)).mul(float(0.95).add(n2.r.mul(0.08)));
 
   let albedo: N = mix(open, earth, bare.mul(float(1).sub(mountain.mul(0.6))));
   // near the camera the open ground is earth.ts's: the earth itself, and the sage as paint beyond the plants
   const openGround = float(1).sub(max(high, lichen)).mul(float(1).sub(meadowW)).mul(float(1).sub(water));
   const grow = openGround
     .mul(float(1).sub(smoothstep(0.445, 0.6, tanSlope)))
-    .mul(float(1).sub(smoothstep(0.06, 0.5, texture(t.cover, uvS).bias(3).r).mul(wooded)))
+    .mul(float(1).sub(smoothstep(0.06, 0.5, coverWide).mul(wooded)))
     .mul(float(1).sub(bare.mul(0.8)));
   const near = nearEarth(P, t.noise, U, grow);
   const nearW = near.weight.mul(openGround).mul(float(1).sub(trees)).mul(float(1).sub(rocky)).mul(float(1).sub(snow));
@@ -624,7 +632,11 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
 
   // ---- the normal, real space: the sheets' slope, tilted by the breakup (more on rock, less under snow and trees)
   const rough = mix(float(0.3), float(1.7), rocky).mul(float(1).sub(snow.mul(0.6)));
-  const tilt = n0.ba.sub(0.5).mul(0.45).add(n1.ba.sub(0.5).mul(rough)).add(n2.ba.sub(0.5).mul(rough.mul(0.85))).add(nV.ba.sub(0.5).mul(wall).mul(0.9));
+  const tiltEast = n0.ba.sub(0.5).mul(0.45).add(n1.ba.sub(0.5).mul(rough)).add(n2.ba.sub(0.5).mul(rough.mul(0.85))).add(nV.ba.sub(0.5).mul(wall).mul(0.9));
+  // the range: its ribs and fractures on rock, crowns on the forest
+  const rockW = rocky.mul(float(1).sub(snow)).mul(wR);
+  const tiltRange = n1.ba.sub(0.5).mul(rough.mul(0.6).add(trees.mul(1.3))).add(n2.ba.sub(0.5).mul(rough.mul(0.85))).add(R.tilt.mul(rockW));
+  const tilt = mix(tiltEast, tiltRange, wR);
   // a lake lies on the level surface, which is not a plane in this frame (record: frame.level_surface)
   const level = vec2(P.x.div(-record.frame.level_surface.r_east_m), P.y.div(-record.frame.level_surface.r_north_m));
   const slope = mix(slope0.add(mix(tilt, near.slope.add(n0.ba.sub(0.5).mul(0.3)), nearW)), level, water);
@@ -643,8 +655,11 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
   const lean = normalize(vec3(U.sun.xy.mul(-0.45), 1));
   const hemi = mix(U.groundE, U.skyE, dot(nReal, lean).mul(0.5).add(0.5));
   // the sheets cannot hold a gully's own walls: where the ground is shut in, half of that is taken off the sun too
-  const cavity = mix(float(1), smoothstep(0.2, 0.85, mask.b), 0.5);
-  const irradiance = U.sunE.mul(nl.mul(lit).mul(cavity)).add(hemi.mul(openSky));
+  // (on the range more of it: a couloir's walls stand over it; and the rock's own gullies and fractures, rock.ts)
+  const cavity = mix(float(1), smoothstep(0.2, 0.85, mask.b), mix(float(0.5), float(0.8), wR));
+  const sunSeen = mix(float(1), R.sun, rockW);
+  const skySeen = mix(float(1), R.sky, rockW).mul(mix(float(1), float(SKY_ON_RANGE), wR.mul(mountain)));
+  const irradiance = U.sunE.mul(nl.mul(lit).mul(cavity).mul(sunSeen)).add(hemi.mul(openSky).mul(skySeen));
   const land = albedo.mul(irradiance).mul(1 / Math.PI);
   // still water: a little of its own colour, the sky by Fresnel, the sun's glint
   const V = normalize(U.camReal.sub(P));

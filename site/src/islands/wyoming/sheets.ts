@@ -11,6 +11,7 @@
 // record's `checks.overlap` says the two differ by up to 5.9 m and 14.6 m: no step where they meet.
 import record from './data/record.json';
 import { DATA, NEAR, RANGE, type Rect } from './remap';
+import { hollows, lateSnow } from './snow';
 
 export const BLEND = 600;
 
@@ -214,7 +215,7 @@ export function slopes(s: HeightSheet): Float32Array {
 }
 
 /** The mean of a (2r+1) square about every texel (edges: the mean of what is there), by running sums. */
-function boxMean(src: Float32Array, w: number, h: number, r: number): Float32Array {
+export function boxMean(src: Float32Array, w: number, h: number, r: number): Float32Array {
   const tmp = new Float32Array(w * h);
   const out = new Float32Array(w * h);
   for (let j = 0; j < h; j++) {
@@ -249,8 +250,11 @@ function boxMean(src: Float32Array, w: number, h: number, r: number): Float32Arr
  * How open each texel is to the sky, 0..255 (255: open ground or a crest). Not a horizon integral: how far the
  * ground lies under the mean of its surroundings at two radii (about 50 m and 250 m), which darkens gullies,
  * couloirs and the feet of walls and leaves ridges alone. It only ever multiplies the sky's fill light.
+ *
+ * `deeper`, for the range: metres each texel lies under its nearest surroundings (snow.ts, `hollows`: a 70 m
+ * window). A couloir is narrower than the 50 m radius can see; this closes it to the sky as well.
  */
-export function openness(s: HeightSheet): Uint8Array {
+export function openness(s: HeightSheet, deeper?: Float32Array): Uint8Array {
   const { w, h, data, cell } = s;
   const r1 = Math.max(2, Math.round(50 / cell));
   const r2 = Math.max(6, Math.round(250 / cell));
@@ -264,7 +268,8 @@ export function openness(s: HeightSheet): Uint8Array {
     const b = Math.max(0, m2[k] - data[k]) * k2;
     // ridges and spurs catch a little more of the sky than a plain does: kept in the top eighth of the range
     const up = Math.min(1, Math.max(0, data[k] - m2[k]) * k2) * 0.12;
-    out[k] = Math.round(255 * Math.min(1, Math.max(0.22, 0.88 - a - b + up)));
+    const c = deeper ? Math.min(0.3, Math.max(0, deeper[k]) * 0.03) : 0;
+    out[k] = Math.round(255 * Math.min(1, Math.max(0.22, 0.88 - a - b - c + up)));
   }
   return out;
 }
@@ -536,6 +541,9 @@ export interface Derived {
   /** 0..255, 255 open to the sky. */
   rangeOpen: Uint8Array;
   slabOpen: Uint8Array;
+  /** On range-h's grid, 0..255 (snow.ts): the mapped glaciers, their edges eased; and how well the ground holds late snow (128: it lies). */
+  rangeIce: Uint8Array;
+  rangeLate: Uint8Array;
 }
 
 export class Terrain {
@@ -614,16 +622,21 @@ export class Terrain {
   /** Slopes, the cast shadow for `sun` (toward the sun: east, north, up) and openness, for both sheets. */
   derive(sun: [number, number, number]): Derived {
     const { range, slab, near } = this.sheets;
+    const rangeSlope = slopes(range);
+    const hol = hollows(range);
+    const snow = lateSnow(range, rangeSlope, this.sheets.snow, hol);
     return {
       nearSlope: slopes(near),
       nearShadow: castShadow(near, sun),
       nearOpen: openness(near),
-      rangeSlope: slopes(range),
+      rangeSlope,
       slabSlope: slopes(slab),
       rangeShadow: castShadow(range, sun),
       slabShadow: castShadow(slab, sun),
-      rangeOpen: openness(range),
+      rangeOpen: openness(range, hol.c3),
       slabOpen: openness(slab),
+      rangeIce: snow.ice,
+      rangeLate: snow.late,
     };
   }
 }
