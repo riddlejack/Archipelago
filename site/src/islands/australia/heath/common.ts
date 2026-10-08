@@ -1,5 +1,5 @@
 // What the heath's materials share: the wind and the clock, the distances at which one level of detail hands over
-// to the next, the dither that makes each hand-over a band rather than a pop, colour unpacking and a small tiling
+// to the next, the per-plant threshold that makes each hand-over a band rather than a pop, colour unpacking and a small tiling
 // noise. TSL only, no If() blocks (the black-pixel hazard, ISLANDS.md section 9), both backends.
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, UnsignedByteType, Vector2 } from 'three/webgpu';
 import { cos, dot, float, floor, fract, mod, pow, screenCoordinate, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
@@ -42,6 +42,15 @@ export const nearShare = (U: HeathUniforms, d: N): N => smoothstep(U.near.sub(U.
 export const farShare = (U: HeathUniforms, d: N, k: N | number = 1): N => smoothstep(U.far.sub(U.farBand).mul(k), U.far.mul(k), d);
 /** Tussocks are small: they hand over to the canopy at this share of the shrubs' distance. */
 export const TUFT_FAR = 0.55;
+
+/** A plant's own hand-over threshold, 0..1 exclusive, from its record's first size (a lobe's `ra`, a tussock's
+ *  height): the same number on the GPU (`plantHash`) and in the canopy's bake (`plantHashJs`), so where a plant
+ *  stops being drawn whole the canopy's patch of it starts, at the same distance, with no pixel dither. */
+export const plantHash = (size: N): N => floor(fract(size.mul(97)).mul(254)).add(0.5).div(255);
+export function plantHashByte(size: number): number {
+  const f = Math.fround(Math.fround(size) * 97);
+  return Math.floor((f - Math.floor(f)) * 254);
+}
 
 /** Interleaved gradient noise at the pixel (Jimenez 2014): a dither threshold, 0..1, even over any small window. */
 export function dither(): N {

@@ -1,7 +1,7 @@
 // The heath far off: one sheet draped over the clifftop that carries every plant of the field as its own rounded
 // mass (the top of its lobes, from field.ts), with bare soil and tracks between them where the ground shows through.
 // It is what the orbit sees; near the camera it hands over to the plants themselves (lobes.ts, tussock.ts) through a
-// dithered band, so there is no pop. A copy of the sheet a little lower is the heath's shadow caster: the plants
+// band, plant by plant (each plant's patch appears where the plant stops being drawn), so there is no pop. A copy of the sheet a little lower is the heath's shadow caster: the plants
 // shade the ground and one another at every distance from one shadow map that is drawn once.
 //
 // Rasters at 0.25 m over the clifftop: the canopy's height above the ground (half float, filtered: its slope is the
@@ -21,13 +21,15 @@ import {
   MeshStandardNodeMaterial,
   NoColorSpace,
   RGBAFormat,
+  RedFormat,
+  NearestFilter,
   SRGBColorSpace,
   UnsignedByteType,
   ClampToEdgeWrapping,
 } from 'three/webgpu';
 import { attribute, cameraPosition, cameraViewMatrix, distance, float, fwidth, length, max, mix, normalize, positionWorld, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
 import type { IslandContext } from '../../types';
-import { TUFT_FAR, dither, farShare, noiseTexture, type HeathUniforms, type N } from './common';
+import { TUFT_FAR, farShare, noiseTexture, plantHashByte, type HeathUniforms, type N } from './common';
 import { LOBE, TUFT, type Plants } from './field';
 
 export const RES = 0.25;
@@ -87,10 +89,12 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
   const C = new Float32Array(n);
   /** the share of the shrubs' hand-over distance at which this texel's plant hands over (tussocks are small) */
   const K = new Float32Array(n).fill(1);
+  /** whose patch a texel is: the plant's hand-over threshold (common.ts, plantHash) */
+  const P = new Uint8Array(n);
   /** what casts: the shrubs' lobes a little lowered, a tussock only a small dark heart (it is mostly air) */
   const HS = new Float32Array(n).fill(-3);
 
-  const splat = (cx: number, cz: number, ca: number, sa: number, ra: number, rb: number, top: (q: number) => number, col: number, kk: number, cast: number) => {
+  const splat = (cx: number, cz: number, ca: number, sa: number, ra: number, rb: number, top: (q: number) => number, col: number, kk: number, cast: number, who: number) => {
     const R = Math.max(ra, rb);
     const i0 = Math.max(0, Math.floor((cx - R - x0) / RES));
     const i1 = Math.min(nx - 1, Math.ceil((cx + R - x0) / RES));
@@ -112,6 +116,7 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
           H[k] = h;
           C[k] = col;
           K[k] = kk;
+          P[k] = who;
         }
       }
     }
@@ -124,7 +129,7 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
     const yaw = yk - 8 * Math.floor(yk / 8);
     const cy = d[o + 1];
     const rv = d[o + 6];
-    splat(d[o], d[o + 2], Math.cos(yaw), Math.sin(yaw), d[o + 4], d[o + 5], (q) => cy + rv * Math.sqrt(1 - q), d[o + 7], 1, 0.7);
+    splat(d[o], d[o + 2], Math.cos(yaw), Math.sin(yaw), d[o + 4], d[o + 5], (q) => cy + rv * Math.sqrt(1 - q), d[o + 7], 1, 0.7, plantHashByte(d[o + 4]));
   }
   const T = plants.tufts;
   for (let r = 0; r < T.count; r++) {
@@ -134,7 +139,7 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
     const lean = d[o + 6] * h * 0.5;
     const y = d[o + 1];
     const s = d[o + 5] * 0.78;
-    splat(d[o] + windTo[0] * lean, d[o + 2] + windTo[1] * lean, 1, 0, s, s, (q) => y + h * 0.8 * Math.pow(1 - q, 0.7), d[o + 7], TUFT_FAR, 0.35);
+    splat(d[o] + windTo[0] * lean, d[o + 2] + windTo[1] * lean, 1, 0, s, s, (q) => y + h * 0.8 * Math.pow(1 - q, 0.7), d[o + 7], TUFT_FAR, 0.35, plantHashByte(h));
   }
   // Where the canopy itself shades from the sun at his minute: for each texel, the height above the ground under which
   // a point is in the shadow of the canopy and the ground up-sun of it (a march toward the sun over the raster, 3.5 m).
@@ -216,9 +221,27 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
   aTex.wrapS = aTex.wrapT = ClampToEdgeWrapping;
   aTex.generateMipmaps = false;
   aTex.needsUpdate = true;
+  // (bled one texel like the colour, so a patch's filtered edge keeps its plant)
+  for (let j = 1; j < nz - 1; j++) {
+    for (let i = 1; i < nx - 1; i++) {
+      const k = j * nx + i;
+      if (H[k] > 0) continue;
+      let best = -1;
+      for (const q of [k - 1, k + 1, k - nx, k + nx]) if (H[q] > 0 && (best < 0 || H[q] > H[best])) best = q;
+      if (best >= 0) P[k] = P[best];
+    }
+  }
+  const pTex = new DataTexture(P, nx, nz, RedFormat, UnsignedByteType);
+  pTex.name = 'australia heath canopy plant';
+  pTex.colorSpace = NoColorSpace;
+  pTex.magFilter = pTex.minFilter = NearestFilter;
+  pTex.wrapS = pTex.wrapT = ClampToEdgeWrapping;
+  pTex.generateMipmaps = false;
+  pTex.needsUpdate = true;
   ctx.onDispose(() => {
     hTex.dispose();
     aTex.dispose();
+    pTex.dispose();
   });
 
   // ---- the sheet: a vertex on every heightfield sample of the raster, lifted by the highest canopy round it
@@ -311,8 +334,8 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
   // leaf clusters (about 14 cm) and lumps (about 45 cm), each fading out as it falls under a couple of pixels, so
   // far off the sheet is the plants' own masses and their light and shade, not a speckle
   const foot: N = length(fwidth(xz));
-  const fineOn: N = float(1).sub(smoothstep(0.03, 0.09, foot));
-  const lumpOn: N = float(1).sub(smoothstep(0.1, 0.3, foot));
+  const fineOn: N = float(1).sub(smoothstep(0.1, 0.25, foot));
+  const lumpOn: N = float(1).sub(smoothstep(0.3, 0.8, foot));
   const fine: N = texture(noise, xz.div(1.1)).toVar();
   const lump: N = texture(noise, xz.div(3.7)).toVar();
   const leafy: N = mix(float(0.5), fine.r.mul(0.6).add(fine.g.mul(0.4)), fineOn).toVar();
@@ -320,7 +343,9 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
   // the outline: the canopy's own edge, made ragged by the leaves
   const cover: N = smoothstep(0.02, 0.09, h.add(leafy.sub(0.5).mul(0.12)).add(lumpR.sub(0.5).mul(0.05)));
   const d: N = distance(cameraPosition, positionWorld);
-  m.opacityNode = cover.mul(step(dither(), farShare(U, d, hk.g)));
+  // a plant's patch shows from the distance at which the plant itself stops being drawn (lobes.ts, tussock.ts)
+  const who: N = texture(pTex, uv).r.mul(255).add(0.5).div(255);
+  m.opacityNode = cover.mul(step(who, farShare(U, d, hk.g)));
   m.alphaTest = 0.5;
   // the surface's slope: the ground's and the canopy's, and the leaves' clusters as bumps
   const gx = g.x.negate().div(max(g.y, 0.2));
@@ -329,7 +354,7 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
   const nW: N = normalize(vec3(gx.add(dHx).negate(), 1, gz.add(dHz).negate()).add(bump)).toVar();
   m.normalNode = (cameraViewMatrix as N).transformDirection(nW);
   const a: N = texture(aTex, uv).toVar();
-  const crevice = mix(float(0.66), float(1.1), leafy);
+  const crevice = mix(float(0.5), float(1.18), smoothstep(0.26, 0.74, leafy));
   // the tops carry the season's new growth, a little yellower (the cover's lit tops), as the lobes' do
   const tops: N = smoothstep(0.55, 0.95, nW.y).mul(smoothstep(0.12, 0.5, h));
   // (lifted to the lobes' mean, so the hand-over at `far` is no step in brightness)

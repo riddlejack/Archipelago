@@ -1,7 +1,7 @@
 // Coast tussock grass (Poa poiformis): a fountain of thin blades, bluish grey-green, a share of them straw-dead, the
 // tips carried downwind by the wind they grew in and swaying in the record's breeze. One instance record per tussock
 // (field.ts, TUFT). Two draws: every blade near the camera; a fifth of them, wider, in the middle distance; the canopy
-// far off. Each hands over by a dithered band (common.ts).
+// far off. Each hands over blade by blade, and to the canopy tussock by tussock (common.ts).
 import {
   BufferAttribute,
   BufferGeometry,
@@ -14,7 +14,7 @@ import {
   MeshStandardNodeMaterial,
 } from 'three/webgpu';
 import { attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, distance, dot, float, fract, max, mix, normalize, positionWorld, pow, sin, smoothstep, step, vec3 } from 'three/tsl';
-import { TUFT_FAR, dither, farShare, nearShare, placeHash, unpackColour, windPush, yawKind, type HeathUniforms, type N } from './common';
+import { TUFT_FAR, farShare, nearShare, placeHash, plantHash, unpackColour, windPush, yawKind, type HeathUniforms, type N } from './common';
 import { TUFT } from './field';
 
 export const BLADES = 120;
@@ -113,7 +113,10 @@ function material(U: HeathUniforms, lite: boolean, name: string, lit?: (p: N) =>
     .add(vec3(0, yr, 0))
     .add(vec3(U.windTo.x, 0, U.windTo.y).mul(lean.mul(yr).add(push)));
   const p: N = centre.add(across.mul(S.y.mul(width.mul(0.5))));
-  const gone: N = lite ? max(step(float(0.999), toCanopy), step(toLite, float(0.001))) : step(float(0.999), toLite);
+  // the full plant loses its blades one by one through the near band and the few broad ones come in the same way;
+  // far off the whole tussock hands over to the canopy at its own distance, where the canopy's patch of it appears
+  const hb: N = fract(h1.mul(7.77).add(h2.mul(3.1)).add(0.13));
+  const gone: N = lite ? max(step(plantHash(iB.x), toCanopy), float(1).sub(step(hb, toLite))) : step(hb, toLite);
   m.positionNode = mix(p, iA.xyz, gone);
   // light: the blade's own face, leaning on the sky's up so a blade seen edge-on is not black
   const tangent: N = dirH.mul(sin(th)).add(vec3(0, cos(th), 0));
@@ -126,11 +129,6 @@ function material(U: HeathUniforms, lite: boolean, name: string, lit?: (p: N) =>
   const tip: N = smoothstep(0.6, 1, t).mul(0.3);
   const colour: N = mix(mix(live, straw, tip.mul(0.6)), straw, dead).toVarying('vTuftColour');
   const aoV: N = mix(0.3, 1, smoothstep(0, 0.7, t)).toVarying('vTuftAO');
-  const fadeA: N = toLite.toVarying('vTuftNear');
-  const fadeB: N = toCanopy.toVarying('vTuftFar');
-  const ign: N = dither();
-  m.opacityNode = lite ? step(ign, fadeA).mul(step(fadeB, ign)) : step(fadeA, ign);
-  m.alphaTest = 0.5;
   const toEye: N = normalize(cameraPosition.sub(positionWorld));
   const nn: N = normalize(nV).mul(mix(float(-1), float(1), step(0, dot(nV, toEye))));
   m.normalNode = (cameraViewMatrix as N).transformDirection(normalize(mix(nn, vec3(0, 1, 0), 0.3)));

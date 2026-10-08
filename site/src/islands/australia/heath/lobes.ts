@@ -4,7 +4,7 @@
 //   clusters  in the middle distance, a few dozen cards over the core, each a clump of the kind's twigs and leaves
 //             (atlas.ts), turned to the eye and rooted toward the lobe's middle, so the outline is leafy and broken;
 //   sprigs    near the camera, a shell of two hundred twigs over the core, each a card of one twig and its leaves.
-// They hand over by dithered bands (common.ts): sprigs inside `near`, clusters from there out to `far`, the canopy
+// They hand over through bands, card by card and lobe by lobe (common.ts): sprigs inside `near`, clusters from there out to `far`, the canopy
 // beyond. Lobes on the cliff (drapes, the slump and its curtain, anyone's clumps) are never canopy.
 import {
   BufferAttribute,
@@ -46,7 +46,7 @@ import {
   vec3,
 } from 'three/tsl';
 import { COLS, tileOf } from './atlas';
-import { dither, farShare, nearShare, noiseTexture, placeHash, unpackColour, windPush, yawKind, yawed, type HeathUniforms, type N } from './common';
+import { farShare, nearShare, noiseTexture, placeHash, plantHash, unpackColour, windPush, yawKind, yawed, type HeathUniforms, type N } from './common';
 import { KIND, LOBE } from './field';
 
 /** The share of the canopy's distance out to which the cluster cards are drawn. */
@@ -257,9 +257,9 @@ function coreMaterial(U: HeathUniforms, canopy: boolean, name: string, lit?: (p:
   const up: N = clamp(dir.y.mul(0.5).add(0.5), 0, 1);
   const push: N = windPush(U, iA.x, iA.z, seed).mul(0.015).mul(up).mul(iB.z);
   const p: N = yawed(local, c, s).add(iA.xyz).add(vec3(U.windTo.x, 0, U.windTo.y).mul(push));
-  m.positionNode = mix(iA.xyz, p, step(toCanopy, float(0.999)));
+  // each lobe hands over to the canopy at its own distance in the band (the canopy's patch of it appears there)
+  m.positionNode = mix(p, iA.xyz, step(plantHash(iB.x), toCanopy));
   const nW: N = yawed(normalize(dir.div(radii)), c, s).toVarying('vHeathCoreN');
-  const fadeV: N = toCanopy.toVarying('vHeathCoreFade');
   const nearV: N = toSprigs.toVarying('vHeathCoreNear');
   const colour: N = unpackColour(iB.w).toVarying('vHeathCoreColour');
   const upV: N = up.toVarying('vHeathCoreUp');
@@ -269,18 +269,17 @@ function coreMaterial(U: HeathUniforms, canopy: boolean, name: string, lit?: (p:
   const fine2: N = texture(noise, wp.zx.sub(wp.y.mul(0.47)).div(0.37)).toVar();
   // leaf-sized speckle (about 3 cm), for the inside seen between the sprigs near the camera
   const tiny: N = texture(noise, wp.xz.add(wp.y.mul(0.83)).div(0.21)).toVar();
-  const leafy: N = fine.r.mul(0.55).add(fine2.g.mul(0.45)).toVar();
+  // clumps of leaves with dark gaps between them (about 10 and 4 cm), so a shrub reads as foliage, not dough
+  const leafy: N = smoothstep(0.26, 0.74, fine.r.mul(0.55).add(fine2.g.mul(0.45))).toVar();
   const near: N = float(1).sub(nearV);
-  const bump: N = vec3(fine.g.sub(0.5), fine2.r.sub(0.5), fine.b.sub(0.5)).mul(mix(0.45, 1.6, near)).add(vec3(tiny.g.sub(0.5), 0, tiny.b.sub(0.5)).mul(near.mul(2)));
+  const bump: N = vec3(fine.g.sub(0.5), fine2.r.sub(0.5), fine.b.sub(0.5)).mul(mix(1.1, 1.6, near)).add(vec3(tiny.g.sub(0.5), 0, tiny.b.sub(0.5)).mul(near.mul(2)));
   m.normalNode = (cameraViewMatrix as N).transformDirection(normalize(normalize(nW).add(bump)));
-  m.opacityNode = step(fadeV, dither());
-  m.alphaTest = 0.5;
   // near the camera the core is what shows between the sprigs: the shrub's own deep shade, leaves in it
   const inside: N = mix(0.42, 1, nearV);
   const speck: N = mix(float(1), smoothstep(0.25, 0.75, tiny.r).mul(0.9).add(0.25), near);
   // the tops catch the light and carry the season's new growth, a little yellower (the cover's lit tops)
   const tops: N = smoothstep(0.55, 0.95, normalize(nW).y).mul(nearV);
-  m.colorNode = colour.mul(mix(0.72, 1.12, leafy)).mul(inside).mul(speck).mul(mix(vec3(1), vec3(1.16, 1.12, 0.92), tops));
+  m.colorNode = colour.mul(mix(0.5, 1.2, leafy)).mul(inside).mul(speck).mul(mix(vec3(1), vec3(1.16, 1.12, 0.92), tops));
   m.aoNode = mix(0.25, 1, smoothstep(0.1, 0.9, upV)).mul(mix(0.7, 1, leafy)).mul(inside);
   if (lit) (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = () => lit(positionWorld);
   return m;
@@ -341,20 +340,23 @@ function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy
   const facing: N = cluster
     ? step(float(-0.3), dot(nE, toEye)).mul(step(dot(nE, toEye), float(0.62)))
     : step(float(-0.25), dot(nE, toEye));
-  const drawn: N = (cluster ? step(float(0.001), toSimple).mul(step(toCanopy, float(0.999))) : step(toSimple, float(0.999))).mul(facing);
+  // each card comes or goes at its own point in a band (a dissolve by card, not a dither by pixel)
+  const h1: N = fract(cr.w.mul(13.37).add(cr.x.mul(0.517)));
+  const h2: N = fract(cr.w.mul(29.71).add(cr.y.mul(3.3)).add(0.5));
+  const drawn: N = (cluster ? step(h1, toSimple).mul(float(1).sub(step(h2, toCanopy))) : float(1).sub(step(h1, toSimple))).mul(facing);
   m.positionNode = mix(iA.xyz, p, drawn);
   const uv: N = atlasUv(kind, cluster ? float(1) : step(cr.w, float(0.68)), cn).toVarying(cluster ? 'vHeathClusterUv' : 'vHeathSprigUv');
-  const fadeA: N = toSimple.toVarying(cluster ? 'vHeathClusterNear' : 'vHeathSprigNear');
-  const fadeB: N = toCanopy.toVarying(cluster ? 'vHeathClusterFar' : 'vHeathSprigFar');
   const nEV: N = nE.toVarying(cluster ? 'vHeathClusterNE' : 'vHeathSprigNE');
   const faceV: N = cross(right, up).toVarying(cluster ? 'vHeathClusterF' : 'vHeathSprigF');
   const colour: N = unpackColour(iB.w).toVarying(cluster ? 'vHeathClusterColour' : 'vHeathSprigColour');
   // the inside of the shell is darker than its outside, and the underside darker than the top
   const openV: N = clamp(dir.y.mul(0.6).add(0.42), 0, 1).mul(float(1).sub(A.w.mul(1.8))).toVarying(cluster ? 'vHeathClusterOpen' : 'vHeathSprigOpen');
   const t: N = texture(atlas, uv);
-  const ign: N = dither();
-  const shown: N = cluster ? step(ign, fadeA).mul(step(fadeB, ign)) : step(fadeA, ign);
-  m.opacityNode = t.a.mul(shown);
+  // a card seen edge-on is a smear of its texture: it thins away as it turns from the eye (the shell is full enough
+  // without it), and is gone side-on
+  const eyeDir: N = normalize(cameraPosition.sub(positionWorld));
+  const edgeOn: N = cluster ? float(1) : smoothstep(0.12, 0.38, abs(dot(normalize(faceV), eyeDir)));
+  m.opacityNode = t.a.mul(edgeOn);
   m.alphaTest = 0.3;
   m.alphaToCoverage = true;
   const eye: N = normalize(cameraPosition.sub(positionWorld));

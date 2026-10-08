@@ -6,7 +6,8 @@
 //                       tussocks as every blade (tussock.ts);
 //   to about 210 m      shrubs as lumpy rounded lobes, tussocks as a few broad blades (to about 115 m);
 //   beyond              one sheet over the clifftop carrying every plant as its own rounded mass (canopy.ts).
-// Each hands over through a dithered band (heath/common.ts), so there is no pop as the camera moves in. The sheet,
+// Each hands over through a band in which every plant, card and blade changes at its own distance (a dissolve, no
+// pixel dither; heath/common.ts), so there is no pop as the camera moves in. The sheet,
 // lowered a little, is also every plant's shadow in the island's one shadow map. Drapes over the brink and the slump
 // are never canopy. Everything moves in the record's breeze (2.96 m/s from 199 degrees at 2:21 pm: a light breeze),
 // and the shrubs are built leaning away from it.
@@ -251,6 +252,8 @@ export async function build(ctx: IslandContext): Promise<void> {
       canopy: { triangles: canopy.triangles, megabytes: canopy.megabytes, raster: [canopy.nx, canopy.nz] },
       drawn: () => ({ ...gathered, cliffSimple: cliffSimple.count }),
       uniforms: { near: () => U.near.value, far: () => U.far.value },
+      /** lab: plantClump at a world point, as the cliff's and stacks' builders call it */
+      clump: (p: [number, number, number], size: number, kind: ClumpKind) => plantClump(ctx, p, size, kind),
     };
   }
 }
