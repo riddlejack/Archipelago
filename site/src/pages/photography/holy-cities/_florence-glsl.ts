@@ -1507,3 +1507,17 @@ export const GRID_FS = /* glsl */ `#version 300 es
 precision highp float;
 out vec4 o;
 void main() { o = vec4(vec3(mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0)), 1.0); }`;
+
+/**
+ * The far cathedral in a canvas of its own (_florence-view.ts, October 8, 2026): after its stone is drawn with the
+ * alpha left alone, one quad at the far plane, passed only where something nearer has been drawn (the depth test is
+ * each sample's own), writes alpha 1 there and nothing else. An edge then goes out as its share of the pixel,
+ * colour and alpha alike, and lies over the sky's canvas as it lay over the sky.
+ */
+export const COVER_VS = /* glsl */ `#version 300 es
+layout(location = 0) in vec2 aPos;
+void main() { gl_Position = vec4(aPos * 2.0 - 1.0, 1.0, 1.0); }`;
+export const COVER_FS = /* glsl */ `#version 300 es
+precision mediump float;
+out vec4 o;
+void main() { o = vec4(0.0, 0.0, 0.0, 1.0); }`;

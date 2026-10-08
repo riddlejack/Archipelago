@@ -26,6 +26,38 @@
 //                 to the other; the plinth goes into Elsewhere's dark wall, which is whole under it by then.
 //   the sky       at infinity: it does not ride the page.
 //
+// SINCE OCTOBER 8, 2026 THE FAR VIEW IS IN TWO CANVASES OF ITS OWN, FIXED TO THE WINDOW. A canvas laid in the page and
+// put back at the window by script trails the compositor's scroll by a frame or more, and a thing in it whose speed
+// on screen is r of the page's stands (1 - r) of that lag from its place. The sky does not move at all, so it stood
+// the whole lag off (0 to 18 px at 120 Hz in a 1,200 px/s scroll: Jack saw the sky jitter round the tower).
+// The picture is now three layers that make the one the single canvas made (GATE_A):
+//   the sky   its haze, hills and cirrus, in a canvas fixed to the window inside a box laid in the page over the
+//             stretch where the far view can show (from the track's top to a little under the gallery's edge as it
+//             enters the window's foot) and clipped to itself: a clip-path clips a fixed child on the compositor.
+//             Painted again only when the cirrus has moved, 30 times a second at most.
+//   the far   cathedral and its visitors, in a second fixed canvas over the sky in the same box, a tenth of a window
+//             larger above and below, painted by script for the frame's eye as before. Its speed against the page
+//             runs from nearly the page's own at the head to a twenty-fifth of it at the gallery, so neither a fixed
+//             canvas nor a page-laid one keeps it. It is given the compositor's own correction: an animation tied to
+//             the page's scroll moves the canvas by G(scrollY), the height in the window of a point at the dome's
+//             distance, and script moves its wrapper by -G of the scrollY the picture was painted for (keys(), gAt()).
+//             At rest the two cancel; while the page is ahead of script the picture stands as far up or down as the
+//             cathedral has gone since, on whole device pixels (G is stepped), so it is as sharp moving as at rest.
+//             What that leaves: the camera is level and only its height changes with the scroll (not its lens or
+//             its bearing), so between two frames a thing D from the eye goes up by the eye's fall times f / D, and
+//             one shift is right for one depth. G is taken for 83 m (FAR_DEPTH): the dome's outline against the sky
+//             (99 m off) and the nearest of its face (72 m) are then each 0.16 of the correction off, opposite
+//             ways. The nave's roof is nearer and is off by more of it, but it shows only late in the pan, where the
+//             correction is itself a few hundredths of the lag.
+//   the near  layer, the cladding and the gallery, which ride the page or nearly: the page-laid canvas as attached
+//             and painted before, clear wherever neither is, so the far layers show from underneath.
+// One WebGL context paints all three, as it painted the one (its textures, shadow maps and programs are made once), on
+// a canvas that is not in the page; each layer's frame is handed whole to that layer's canvas (the room has many
+// canvases and a browser keeps only so many WebGL contexts alive). The far view's two canvases are let go where its
+// stretch cannot show. The still (below) is one picture in the page-laid canvas, as it was. ?far=script, and a
+// browser that cannot tie an animation to the scroll, give the one canvas exactly as it was on October 7, to
+// compare. What follows describes the picture, which has not changed.
+//
 // THE FAR LENS (the licence is Jack's: the passage need not be wholly logical; the camera ends facing the
 // flank). The far view keeps the old composition's bearing and its upright uprights: the axis looks from the tower
 // toward the dome's axis, bearing 72.5°, level, the frame raised (a view camera's rising front) so that the eye's
@@ -48,15 +80,16 @@
 // pixels of the page (the track's own top is not on one), so a canvas pixel is a screen pixel; ?fgrid draws a
 // one-pixel chequer to see it. The governor's tiers lower the canvas's scale and nothing else.
 //
-// Budget: one canvas, idle off screen and whenever neither the page nor its own clock moves it (under the
-// photographs nothing here has a clock). Debug: ?t=<s> pins the clock, ?tier=0..4, ?fpx=<megapixels> the canvas's
+// Budget: one WebGL context, idle off screen and whenever neither the page nor its own clock moves it (under the
+// photographs nothing here has a clock; at rest in the descent the clock paints the sky and the far cathedral
+// again and leaves the near layer). Debug: ?t=<s> pins the clock, ?tier=0..4, ?fpx=<megapixels> the canvas's
 // budget, ?fgrid. window.__duomo.state() says what was drawn, the GPU's time for a frame and for each part of it.
 import { governor } from '../../../components/room/governor';
 import { FOCAL_PX, PX_PER_M, WALL_M, registerShaftGround } from './_elevator';
 import { ARC_OFF, ARC_R, DRUM_FOOT, EYE, LANTERN_TOP, PLATFORM, PLATFORM_R, R0, RANGE, SPRING, domeSpan, sunVector, type V3 } from './_duomo-model';
 import { buildFarMesh, galleryAt, NAVE, STRIDE, type FarMesh } from './_florence-mesh';
 import { buildGallery, GAL, GSTRIDE, type GalleryMesh } from './_florence-gallery';
-import { CLAD_FS, DEPTH_FS, FAR_FS, FAR_VS, FOLK_FS, FOLK_VS, FOOT_LIGHT, GAL_DEPTH_FS, GAL_FS, GAL_VS, GRID_FS, QUAD_VS, SKY_FS } from './_florence-glsl';
+import { CLAD_FS, COVER_FS, COVER_VS, DEPTH_FS, FAR_FS, FAR_VS, FOLK_FS, FOLK_VS, FOOT_LIGHT, GAL_DEPTH_FS, GAL_FS, GAL_VS, GRID_FS, QUAD_VS, SKY_FS } from './_florence-glsl';
 import { ELSE_WHOLE } from './_candles-wall';
 import { bakeHills, bakeTextures, CARRARA_SIZE, CIRRUS_PERIOD, CIRRUS_TE, HILLS_TOP, program, type FlorenceTextures, type Prog } from './_florence-bake';
 import { lite } from './_titles';
@@ -114,6 +147,27 @@ export const TITLE_PX = 500;
 
 const RENDER_PX = 12e6;
 const MARGIN = 0.1;
+/**
+ * The far view in layers (the head's October 8 paragraph). Its two canvases are kept from FAR_KEEP of a window before
+ * their stretch of the page can show; the far cathedral is painted FAR_REACH of a window under the gallery's edge (the
+ * compositor moves the page before script runs again); while its stretch is still off the window it is painted again
+ * only when the page has gone a tenth of a window or the cathedral FAR_STALE of one up or down it. The sky is painted
+ * again when its cirrus has moved, FAR_EVERY ms apart at the least.
+ */
+const FAR_KEEP = 0.5;
+const FAR_REACH = 0.25;
+const FAR_STALE = 0.04;
+const FAR_EVERY = 31;
+/**
+ * The one depth (m from the eye) the compositor's correction of the far cathedral is right for. The camera is level and
+ * only its height changes with the scroll, so between two frames a thing D off goes up the window by the eye's fall
+ * times f / D: one shift of the canvas is right for one depth. This is the depth at which the dome's outline against
+ * the sky (on its axis, RANGE off) and the nearest of its face (R0 nearer) are off by the same share of the
+ * correction, opposite ways: 0.16 of it (their harmonic mean, 83 m). With the axis's own depth the outline was right
+ * and the tiles of the near face 0.38 of the correction off, 4 px at the median over the lantern and dome in a
+ * 1,200 px/s scroll at 60 Hz.
+ */
+const FAR_DEPTH = (2 * RANGE * (RANGE - R0)) / (2 * RANGE - R0);
 const STILL_T = 30;
 const TIER_K = [1, 0.85, 0.7, 0.6, 0.6];
 const SHADOW_SIZE = 2560;
@@ -390,6 +444,9 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
   const grid = q.has('fgrid');
   const rm = matchMedia('(prefers-reduced-motion: reduce)');
   const gov = governor();
+  /** The far view in layers (the head's October 8 paragraph), chosen once: not with ?far=script, and not where the
+   *  browser cannot tie an animation to the scroll or hand a drawn frame from one canvas to another. */
+  const split = q.get('far') !== 'script' && typeof CSS !== 'undefined' && CSS.supports('animation-timeline: scroll()') && typeof OffscreenCanvas !== 'undefined' && 'transferToImageBitmap' in OffscreenCanvas.prototype && typeof ImageBitmapRenderingContext !== 'undefined';
 
   // the canvas, laid in the page: hung from the track's top, under the track's own words and under every photograph
   const holder = document.createElement('div');
@@ -399,9 +456,35 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
   const canvas = document.createElement('canvas');
   canvas.style.cssText = 'position:absolute;left:0;top:0;display:block;pointer-events:none;will-change:transform;visibility:hidden;';
   holder.appendChild(canvas);
-  const glx = canvas.getContext('webgl2', { antialias: true, alpha: true, depth: true, stencil: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
+  // In layers everything is still drawn by one WebGL context, on a canvas that is not in the page (the stage); each
+  // layer's frame is handed whole from it to that layer's canvas (the sky's, the far cathedral's, and `canvas`, which
+  // is then the near layer). With ?far=script the stage is `canvas` itself, as it always was.
+  const stage: HTMLCanvasElement | OffscreenCanvas = split ? new OffscreenCanvas(2, 2) : canvas;
+  const glx = (stage as HTMLCanvasElement).getContext('webgl2', { antialias: true, alpha: true, depth: true, stencil: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
   if (!glx) return none;
   const gl: WebGL2RenderingContext = glx;
+  // The far view's box: laid in the page under `canvas`, over the stretch of the page where the far view can show,
+  // and clipped to itself (a clip-path clips a child fixed to the window, on the compositor). In it the sky's canvas,
+  // fixed to the window, and over that the far cathedral's, fixed to the window in a wrapper.
+  const farBox = document.createElement('div');
+  farBox.dataset.florenceFar = '';
+  farBox.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;clip-path:inset(0);visibility:hidden;';
+  const skyCanvas = document.createElement('canvas');
+  const farWrap = document.createElement('div');
+  const farCanvas = document.createElement('canvas');
+  const keyStyle = document.createElement('style');
+  skyCanvas.style.cssText = farCanvas.style.cssText = 'position:absolute;left:0;top:0;display:block;pointer-events:none;';
+  skyCanvas.style.position = 'fixed';
+  farWrap.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;will-change:transform;';
+  skyCanvas.width = skyCanvas.height = farCanvas.width = farCanvas.height = 2;
+  farWrap.appendChild(farCanvas);
+  farBox.append(keyStyle, skyCanvas, farWrap);
+  const nearOut = split ? canvas.getContext('bitmaprenderer') : null;
+  const skyOut = split ? skyCanvas.getContext('bitmaprenderer') : null;
+  const farOut = split ? farCanvas.getContext('bitmaprenderer') : null;
+  if (split) holder.insertBefore(farBox, canvas);
+  /** The stage's frame, handed whole to a layer's canvas. */
+  const present = (out: ImageBitmapRenderingContext | null) => out?.transferFromImageBitmap((stage as OffscreenCanvas).transferToImageBitmap());
   o.track.appendChild(holder);
 
   const sunDir = sunVector(o.sun.azimuth, o.sun.altitude);
@@ -412,7 +495,7 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
 
   // --- what is made once, ahead of need ------------------------------------------------------------------------------------
   let ready = false, failed = false;
-  let sky: Prog, far: Prog, farCut: Prog, depthP: Prog, folk: Prog, clad: Prog, gal: Prog, galDepth: Prog, gridP: Prog;
+  let sky: Prog, far: Prog, farCut: Prog, depthP: Prog, folk: Prog, clad: Prog, gal: Prog, galDepth: Prog, gridP: Prog, coverP: Prog;
   let mesh: FarMesh;
   let tx: FlorenceTextures;
   let quadVao: WebGLVertexArrayObject, farVao: WebGLVertexArrayObject, folkVao: WebGLVertexArrayObject;
@@ -498,6 +581,7 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       gal = program(gl, GAL_VS, GAL_FS, ['aPos', 'aNrm', 'aUv', 'aMat', 'aJoint']);
       galDepth = program(gl, GAL_VS, GAL_DEPTH_FS, ['aPos', 'aNrm', 'aUv', 'aMat', 'aJoint']);
       if (grid) gridP = program(gl, QUAD_VS, GRID_FS, ['aPos']);
+      if (split) coverP = program(gl, COVER_VS, COVER_FS, ['aPos']);
     } catch (err) {
       console.error(err);
       failed = true;
@@ -632,6 +716,49 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
   let hillsWant = 'x', hillsHave = '';
   let plan = planFor(geo, innerWidth, innerHeight);
   let foot = footFor(geo, innerHeight);
+  // the far view's stretch of the page (document px), and the cathedral's travel over it
+  let boxTop = 0, boxEnd = 0;
+  let keyMade = '', keyN = 0, keyCount = 0;
+  /**
+   * G: the height in the window (CSS px, from where it stands when the gallery arrives) of a point FAR_DEPTH from the
+   * eye, for a scrollY; taken on whole device pixels, for the device pixel's row the scrollY is nearest. The far cathedral's canvas is given it twice. Once as an animation tied to the page's scroll, which the
+   * compositor runs (keys()): a step wherever G goes to its next device pixel, half a device pixel of scroll from the
+   * places the page can rest at. Once the other way on its wrapper, by script, for the scrollY its picture was
+   * painted for. At rest the two cancel to nothing, exactly; while the page is ahead of script the canvas stands
+   * G(now) - G(painted) from where it was painted, on whole device pixels, so its picture is never resampled.
+   * (Steps, not straight lines between a few keyframes: the compositor counts a scroll timeline's time in whole
+   * microseconds, 16 to the px, and a sloping line read a sixteenth of a px of scroll early left the canvas a
+   * twentieth of a px from its place at rest at some offsets, every edge in it a twentieth mixed with the row above.)
+   */
+  const gAt = (y: number): number => {
+    const dp = devicePixelRatio || 1;
+    return Math.round((((descent(plan, Math.round(y * dp) / dp - geo.trackTop) - EYE_END) * plan.f) / FAR_DEPTH) * dp) / dp;
+  };
+  /** The animation's keyframes: from a little before the cross can enter the window's foot (above that the cathedral
+   *  is under the window, and the canvas is held) to the foot of the far view's box. Made again when the layout has changed. */
+  function keys(): void {
+    const dp = devicePixelRatio || 1;
+    const n0 = Math.floor((geo.trackTop + plan.sCross - FAR_REACH * vh) * dp), n1 = Math.ceil((boxEnd + 1) * dp);
+    const made = [n0, n1, dp, geo.trackTop, plan.sEase, plan.sWall, plan.rate, plan.f].join(',');
+    if (made === keyMade || !(n1 > n0)) return;
+    keyMade = made;
+    const from = (n0 - 0.5) / dp, to = (n1 + 0.5) / dp;
+    let was = gAt(n0 / dp);
+    const css = [`0%{transform:translateY(${was}px)}`];
+    for (let n = n0 + 1; n <= n1; n++) {
+      const g = gAt(n / dp);
+      if (g === was) continue;
+      was = g;
+      css.push(`${((((n - 0.5) / dp - from) / (to - from)) * 100).toFixed(6)}%{transform:translateY(${g}px)}`);
+    }
+    css.push(`100%{transform:translateY(${was}px)}`);
+    keyCount = css.length;
+    const name = `florence-far-${++keyN}`;
+    keyStyle.textContent = `@keyframes ${name}{${css.join('')}}`;
+    farCanvas.style.animation = `${name} 1ms step-end both`;
+    farCanvas.style.setProperty('animation-timeline', 'scroll(root block)');
+    farCanvas.style.setProperty('animation-range', `${from}px ${to}px`);
+  }
   function size(): void {
     W = document.documentElement.clientWidth || innerWidth;
     vh = innerHeight;
@@ -640,9 +767,10 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
     tierSeen = gov.tier;
     px = Math.min(dpr, Math.sqrt(budget / Math.max(1, W * BH))) * TIER_K[Math.min(4, gov.tier)];
     const cw = Math.max(2, Math.round(W * px)), ch = Math.max(2, Math.round(BH * px));
-    if (canvas.width !== cw || canvas.height !== ch) {
-      canvas.width = cw;
-      canvas.height = ch;
+    if (stage.width !== cw || stage.height !== ch) {
+      stage.width = canvas.width = cw;
+      stage.height = canvas.height = ch;
+      lastY = NaN;
     }
     // (the scale the canvas is really drawn at, so that its pixels lie on the screen's)
     px = cw / W;
@@ -652,6 +780,25 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
     plan = planFor(geo, W, vh);
     foot = footFor(geo, vh);
     hillsWant = [cw, ch, plan.f, plan.cx, plan.horizon].join(',');
+    if (!split) return;
+    // The far view's box: from the device pixel's row the track's top is in (the first the sky has ever been painted
+    // on) to a little under the lowest the far view shows on the page, which is the gallery's edge as it enters the
+    // window's foot; the flank's marble is whole over all of it from the gallery's top down.
+    const dp = devicePixelRatio || 1, m = Math.round(MARGIN * vh);
+    boxTop = Math.floor(geo.trackTop * dp) / dp;
+    boxEnd = Math.min(plan.galleryTop + Math.ceil(((0.5 * GALLERY.out) / WALL_M) * vh) + 8, geo.firstPhoto - 2);
+    farBox.style.left = `${-geo.trackLeft}px`;
+    farBox.style.top = `${boxTop - geo.trackTop}px`;
+    farBox.style.width = `${W}px`;
+    farBox.style.height = `${Math.max(0, boxEnd - boxTop)}px`;
+    for (const e of [skyCanvas, farWrap, farCanvas]) {
+      e.style.width = `${W}px`;
+      e.style.height = `${BH}px`;
+    }
+    skyCanvas.style.top = farWrap.style.top = `${-m}px`;
+    keys();
+    skyDue = true;
+    farY = NaN;
   }
   const isStill = () => rm.matches || gov.tier >= 4 || lite();
   const end = () => foot.end;
@@ -659,6 +806,19 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
   // --- the frame ------------------------------------------------------------------------------------------------------------
   const t0 = performance.now();
   let raf = 0, lastDraw = 0, lastY = NaN, lastNow = 0, shown = false;
+  // the layers: whether the far view's two canvases are kept, whether the sky is owed a painting and when it had its
+  // last, the scrollY the far cathedral was painted for, whether the near layer is known to be clear
+  let farKept = false, skyDue = true, skyAt = 0, farY = NaN, nearBlank = false;
+  /** Let the far view's canvases go (their pictures and their pixels): where its stretch of the page cannot show. */
+  function dropFar(): void {
+    farKept = false;
+    farBox.style.visibility = 'hidden';
+    skyOut?.transferFromImageBitmap(null);
+    farOut?.transferFromImageBitmap(null);
+    skyCanvas.width = skyCanvas.height = farCanvas.width = farCanvas.height = 2;
+    skyDue = true;
+    farY = NaN;
+  }
   let drawn: Record<string, unknown> = {};
   const proj = new Float32Array(16), gproj = new Float32Array(16);
   // the GPU's own time for a frame, where the browser gives it: the whole frame's, and the far view's alone
@@ -686,11 +846,18 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
     }
     const y = warm ? warmY : window.scrollY;
     if (innerHeight !== vh || (document.documentElement.clientWidth || innerWidth) !== W || gov.tier !== tierSeen) size();
-    const bandTop = Math.round(y) - Math.round(MARGIN * vh);
+    const m = Math.round(MARGIN * vh);
+    const bandTop = Math.round(y) - m;
     const mine = bandTop + BH > geo.trackTop && bandTop < end();
+    const still = isStill();
+    // in layers (not the still, which is one picture laid in the page): the far view's canvases are kept from a
+    // little before their stretch of the page can show
+    const layered = split && !still && !warm;
+    const keep = layered && y + vh > boxTop - FAR_KEEP * vh && y < boxEnd + FAR_KEEP * vh;
     // made ahead: once the track is within three screens
     if (!warm && !ready && !failed && y + 4 * vh > geo.trackTop && y < end() + vh) prepare();
-    if (!mine || !ready) {
+    if (farKept && !warm && !(keep && ready)) dropFar();
+    if ((!mine && !keep) || !ready) {
       if (shown && !warm) {
         shown = false;
         canvas.style.visibility = 'hidden';
@@ -698,7 +865,6 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       if (!warm) lastNow = 0;
       return;
     }
-    const still = isStill();
     const s = y - geo.trackTop;
     const topWin = bandTop - y;
     // the near gallery, through the room's camera
@@ -710,31 +876,38 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
     const farFoot = Math.max(edgeTop, ycWin);
     const farOn = farFoot > topWin;
     const nearOn = nearTop < topWin + BH;
+    // (in layers: the far view's stretch of the page is in the window, and the gallery has not gone over its top)
+    const inBox = keep && y + vh > boxTop && farFoot > 0;
     // its own clock: only the far view has one
-    const moving = farOn && !still && pinT === null;
+    const moving = (layered ? inBox : farOn && !still) && pinT === null;
     const started = performance.now();
     const t = pinT ?? (still ? STILL_T : STILL_T + (now - t0) / 1000);
+    let rest = false;
     if (!warm) {
       if (moving) raf = requestAnimationFrame(frame);
       if (o.reportFrames && moving && lastNow) gov.frame(now - lastNow, now);
       lastNow = moving ? now : 0;
       if (y === lastY && moving && now - lastDraw < 31) return;
+      // (in layers, a frame for the clock alone leaves the near layer as it is)
+      rest = layered && moving && y === lastY;
       lastY = y;
       lastDraw = now;
-      if (!shown) {
-        shown = true;
-        canvas.style.visibility = 'visible';
+      if (shown !== mine) {
+        shown = mine;
+        canvas.style.visibility = mine ? 'visible' : 'hidden';
       }
       // (the canvas is laid on whole pixels of the page. The track's own top is not on one, 24,699.375 here; the browser
       // paints the holder at the nearest device pixel to it, and the canvas is moved from there)
       const dp = devicePixelRatio || 1;
-      canvas.style.transform = `translate3d(0,${bandTop - Math.round(geo.trackTop * dp) / dp}px,0)`;
+      if (mine && !rest) canvas.style.transform = `translate3d(0,${bandTop - Math.round(geo.trackTop * dp) / dp}px,0)`;
     }
 
     // which part of the frame the GPU's clock is on this time (one query at a time is all WebGL gives): the whole frame
     // most times, and each part in its turn
     const turn = warm ? 0 : frames++ % 8;
-    const timing = !warm && tq && query === null && !gl.getParameter(tq.GPU_DISJOINT_EXT) ? (turn === 1 ? 'sky' : turn === 3 ? 'far' : turn === 5 ? 'near' : turn === 7 ? 'gallery' : 'all') : null;
+    // (in layers a frame is handed on between its parts, and a query cannot be held across that: each part in its
+    // turn, and the frame's time is said as the far cathedral's, the cladding's and the gallery's together)
+    const timing = !warm && tq && query === null && !gl.getParameter(tq.GPU_DISJOINT_EXT) ? (layered ? ['far', 'near', 'gallery', 'sky'][turn % 4] : turn === 1 ? 'sky' : turn === 3 ? 'far' : turn === 5 ? 'near' : turn === 7 ? 'gallery' : 'all') : null;
     const begin = (what: string) => {
       if (timing === what && tq) {
         query = gl.createQuery();
@@ -754,7 +927,13 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
             if (what === 'all') {
               gpuMs = ms;
               gpuMax = Math.max(gpuMax, ms);
-            } else (part as Record<string, number>)[what] = ms;
+            } else {
+              (part as Record<string, number>)[what] = ms;
+              if (layered) {
+                gpuMs = Math.max(0, part.far) + Math.max(0, part.near) + Math.max(0, part.gallery);
+                gpuMax = Math.max(gpuMax, gpuMs);
+              }
+            }
           }
           gl.deleteQuery(qy);
           query = null;
@@ -762,27 +941,28 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       };
       setTimeout(poll, 4);
     };
-    begin('all');
-    const cw = canvas.width, ch = canvas.height;
-    const rows = (r0: number, r1: number) => {
-      // a band of the window's rows as a scissor box
-      const a = clamp((r0 - topWin) / BH), b = clamp((r1 - topWin) / BH);
+    const cw = stage.width, ch = stage.height;
+    const rows = (r0: number, r1: number, top = topWin) => {
+      // a band of the window's rows as a scissor box (in a canvas whose top stands at `top` in the window)
+      const a = clamp((r0 - top) / BH), b = clamp((r1 - top) / BH);
       gl.scissor(0, Math.floor(ch * (1 - b)), cw, Math.max(0, Math.ceil(ch * (1 - a)) - Math.floor(ch * (1 - b))));
     };
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, cw, ch);
-    gl.disable(gl.SCISSOR_TEST);
-    gl.colorMask(true, true, true, true);
-    gl.depthMask(true);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.SCISSOR_TEST);
+    const wipe = () => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, cw, ch);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.colorMask(true, true, true, true);
+      gl.depthMask(true);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.SCISSOR_TEST);
+    };
     const lineT = geo.trackTop - y; // above this row of the window nothing is mine
-    let eye = 0, horizonWin = 0;
-    if (farOn) {
-      eye = still ? plan.eyeStill : descent(plan, s);
-      horizonWin = still ? plan.horizon + (plan.stillTop - y) : plan.horizon;
-      rows(lineT, farFoot + 1);
+    const eye = still ? plan.eyeStill : descent(plan, s);
+    const horizonWin = still ? plan.horizon + (plan.stillTop - y) : plan.horizon;
+    // The three parts of the picture, each into the rows the scissor has. The sky and the far cathedral are told
+    // where the top of the canvas they are painted for stands in the window.
+    const paintSky = (top: number) => {
       // the sky: the hills' strip is made for the window as it stands while the page moves (the horizon's row then
       // keeps its place in the canvas, and a texel of the strip is a pixel)
       begin('sky');
@@ -799,7 +979,7 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       gl.useProgram(sky.p);
       gl.uniform2f(sky.u.uRes, cw, ch);
       gl.uniform1f(sky.u.uPx, px);
-      gl.uniform1f(sky.u.uTop, topWin);
+      gl.uniform1f(sky.u.uTop, top);
       gl.uniform1f(sky.u.uHoriz, horizonWin);
       gl.uniform1f(sky.u.uF, plan.f);
       gl.uniform1f(sky.u.uCx, plan.cx);
@@ -812,11 +992,13 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       gl.bindVertexArray(quadVao);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       finish('sky');
+    };
+    const paintFar = (top: number) => {
       // the cathedral: a level camera at the eye's height, the frame raised so that its level is the horizon's row
       begin('far');
       const E: V3 = [EYE[0], EYE[1], eye];
       const ax = (2 * plan.cx) / W - 1, bx = (2 * plan.f) / W;
-      const ay = 1 - (2 * (horizonWin - topWin)) / BH, by = (2 * plan.f) / BH;
+      const ay = 1 - (2 * (horizonWin - top)) / BH, by = (2 * plan.f) / BH;
       const nearZ = 1.5, farZ = 700;
       const Az = (farZ + nearZ) / (farZ - nearZ), Bz = (-2 * farZ * nearZ) / (farZ - nearZ);
       const fE = fwd[0] * E[0] + fwd[1] * E[1], rE = right[0] * E[0] + right[1] * E[1];
@@ -885,8 +1067,8 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       gl.colorMask(true, true, true, true);
       gl.disable(gl.DEPTH_TEST);
       finish('far');
-    }
-    if (nearOn) {
+    };
+    const paintNear = () => {
       gallery();
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, cw, ch);
@@ -1009,18 +1191,97 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
         gl.disable(gl.DEPTH_TEST);
         finish('gallery');
       }
+    };
+    const close = () => {
+      gl.disable(gl.SCISSOR_TEST);
+      if (grid) {
+        gl.disable(gl.DEPTH_TEST);
+        gl.disable(gl.BLEND);
+        gl.useProgram(gridP.p);
+        gl.bindVertexArray(quadVao);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+      gl.bindVertexArray(null);
+    };
+    if (!layered) {
+      // one picture in one canvas, in painter's order
+      begin('all');
+      wipe();
+      if (farOn) {
+        rows(lineT, farFoot + 1);
+        paintSky(topWin);
+        paintFar(topWin);
+      }
+      if (nearOn) paintNear();
+      close();
+      finish('all');
+      if (!warm && nearOut) {
+        present(nearOut);
+        nearBlank = false;
+      }
+    } else {
+      if (keep) {
+        if (!farKept) {
+          farKept = true;
+          farBox.style.visibility = 'visible';
+        }
+        if (skyCanvas.width !== cw || skyCanvas.height !== ch) {
+          skyCanvas.width = farCanvas.width = cw;
+          skyCanvas.height = farCanvas.height = ch;
+          skyDue = true;
+          farY = NaN;
+        }
+        // the sky, whole: when its cirrus has moved (or its canvas, its hills or its lens are new)
+        if (skyDue || hillsHave !== hillsWant || (inBox && pinT === null && now - skyAt >= FAR_EVERY)) {
+          wipe();
+          rows(-m, BH - m, -m);
+          paintSky(-m);
+          gl.bindVertexArray(null);
+          present(skyOut);
+          skyDue = false;
+          skyAt = now;
+        }
+        // the far cathedral, for this frame's eye: every frame while its stretch is in the window; before that, when
+        // what was painted has gone stale
+        if (farY !== farY || inBox || Math.abs(y - farY) > MARGIN * vh || Math.abs(gAt(y) - gAt(farY)) > FAR_STALE * vh) {
+          wipe();
+          rows(-m, farFoot + 1 + FAR_REACH * vh, -m);
+          gl.disable(gl.BLEND);
+          paintFar(-m);
+          // (alpha 1 on every sample that has stone in it: _florence-glsl.ts COVER_FS)
+          gl.enable(gl.DEPTH_TEST);
+          gl.depthFunc(gl.GREATER);
+          gl.depthMask(false);
+          gl.colorMask(false, false, false, true);
+          gl.useProgram(coverP.p);
+          gl.bindVertexArray(quadVao);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          gl.depthFunc(gl.LESS);
+          gl.depthMask(true);
+          gl.colorMask(true, true, true, true);
+          gl.disable(gl.DEPTH_TEST);
+          gl.bindVertexArray(null);
+          present(farOut);
+          farWrap.style.transform = `translate3d(0,${-gAt(y)}px,0)`;
+          farY = y;
+        }
+      }
+      // the near layer: the cladding and the gallery, clear wherever neither is
+      if (mine && !rest) {
+        if (nearOn) {
+          wipe();
+          paintNear();
+          close();
+          present(nearOut);
+          nearBlank = false;
+        } else if (!nearBlank) {
+          nearOut?.transferFromImageBitmap(null);
+          nearBlank = true;
+        }
+      }
+      gl.disable(gl.SCISSOR_TEST);
     }
-    gl.disable(gl.SCISSOR_TEST);
-    if (grid) {
-      gl.disable(gl.DEPTH_TEST);
-      gl.disable(gl.BLEND);
-      gl.useProgram(gridP.p);
-      gl.bindVertexArray(quadVao);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    }
-    gl.bindVertexArray(null);
-    finish('all');
-    if (!warm) drawn = { s: Math.round(s), eye: farOn ? +eye.toFixed(3) : null, far: farOn, near: nearOn, still, t: +t.toFixed(2), ms: +(performance.now() - started).toFixed(2) };
+    if (!warm) drawn = { s: Math.round(s), eye: farOn || keep ? +eye.toFixed(3) : null, far: layered ? keep : farOn, near: nearOn, still, layers: layered, t: +t.toFixed(2), ms: +(performance.now() - started).toFixed(2) };
   }
   const wake = () => {
     if (!raf) raf = requestAnimationFrame(frame);
@@ -1132,8 +1393,9 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       failed,
       tier: gov.tier,
       px: +px.toFixed(3),
-      canvas: [canvas.width, canvas.height],
-      megapixels: +((canvas.width * canvas.height) / 1e6).toFixed(2),
+      canvas: [stage.width, stage.height],
+      megapixels: +((stage.width * stage.height) / 1e6).toFixed(2),
+      layers: split ? { kept: farKept, sky: [skyCanvas.width, skyCanvas.height], far: [farCanvas.width, farCanvas.height], near: [canvas.width, canvas.height], box: [boxTop, boxEnd], drawnFor: farY, g: farKept ? +gAt(farY).toFixed(3) : null, keyframes: keyCount } : null,
       triangles: ready ? mesh.drawn / 3 : 0,
       galleryTriangles: galMesh ? galMesh.indices.length / 3 : 0,
       gpuMs: +gpuMs.toFixed(2),

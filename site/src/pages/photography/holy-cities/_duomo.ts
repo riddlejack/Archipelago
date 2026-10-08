@@ -124,9 +124,10 @@
 //   The track (DUOMO_SCREENS long, the title pinned in it) opens Florence's first section; the rows follow it. The
 //   canvas hangs from the track's top (under the track's own words, under every photograph and the rail) and covers
 //   the window and a margin, placed and drawn again for the page's place each frame the page moves. Above the
-//   track's top it paints nothing (LINES.florenceTop(): that join is Rome's). The title shows from the lantern
-//   standing in the window until the gallery's edge comes under its lines, in a light ink on the deep sky, its lines
-//   kept left of the dome.
+//   track's top it paints nothing (LINES.florenceTop(): that join is Rome's). Since October 8 the sky and the far
+//   cathedral are in two canvases of their own, fixed to the window under that one (_florence-view.ts's head). The
+//   title shows from the lantern standing in the window until the gallery's edge comes under its lines, in a light
+//   ink on the deep sky, its lines kept left of the dome.
 //
 // HOUSE RULES KEPT
 //   Behind the photographs; nothing is drawn over one and nothing answers the pointer. Idle when off screen, when the
