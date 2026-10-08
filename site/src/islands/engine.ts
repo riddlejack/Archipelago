@@ -1,10 +1,10 @@
 // mountIsland: one island on the page's one renderer. The manual is the head of types.ts.
-import { Group, Mesh, Scene, Vector3, type Material, type Object3D } from 'three/webgpu';
+import { Color, Group, Mesh, SRGBColorSpace, Scene, Vector3, type Material, type Object3D } from 'three/webgpu';
 import { CameraRig, ORBIT_PRESETS } from './camera';
 import { IslandGovernor } from './governor';
 import { loadHeightfield, type Heightfield } from './heightfield';
 import { makeLight } from './light';
-import { acquireRenderer, beforeToneMapping, contextsMade, makeFrame, type Antialias } from './renderer';
+import { VOID_CENTRE, VOID_CORNER, acquireRenderer, beforeToneMapping, contextsMade, makeFrame, type Antialias } from './renderer';
 import { ORDER, PLINTH_FLOOR_SRGB, buildSlab, clayMaterial, groundGeometry } from './slab';
 import { bearingToWorld, sunPosition } from './sun';
 import type { BenchResult, IslandContext, IslandDef, IslandHandle, IslandInfo, MountOptions, PickEvent } from './types';
@@ -210,6 +210,12 @@ async function build(
 
   const frameHooks = new Set<(dt: number, t: number) => void>();
   const disposeHooks: (() => void)[] = [];
+  let dirty = true; // a frame is owed whatever the tier (first frame, resize, setView, a hand, an island's request)
+  const shown = (rgb: readonly number[]): Color => new Color().setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, SRGBColorSpace);
+  const voidColours = {
+    centre: def.void?.centre !== undefined ? new Color(def.void.centre) : shown(VOID_CENTRE),
+    corner: def.void?.corner !== undefined ? new Color(def.void.corner) : shown(VOID_CORNER),
+  };
   const borderHeight = def.borderHeight ?? null;
   const heightAt = (x: number, z: number): number => (heightfield ? heightfield.heightAt(x, z) : borderHeight ? borderHeight(x, z) : 0);
   const ctx: IslandContext = {
@@ -236,6 +242,16 @@ async function build(
     },
     order: ORDER,
     shadows: { dynamic: false, invalidate: light.invalidate },
+    requestFrame: () => {
+      dirty = true;
+    },
+    void: voidColours,
+    get exposure() {
+      return renderer.toneMappingExposure;
+    },
+    set exposure(e: number) {
+      renderer.toneMappingExposure = e;
+    },
   };
 
   // ---- the ground, the cut faces, the plinth
@@ -275,10 +291,19 @@ async function build(
   const antialias: Antialias = aaAsked === 'fxaa' || aaAsked === 'none' ? aaAsked : 'msaa';
   const frame = makeFrame(renderer, scene, camera, antialias);
   let shownExposure = NaN;
-  /** The void and the plinth's floor are fixed as shown, so both are drawn anew for an exposure. */
+  let shownVoid = '';
+  const asShown = { r: 0, g: 0, b: 0 };
+  /** A colour as the screen shows it, sRGB 0..255. */
+  const srgb255 = (c: Color): number[] => {
+    c.getRGB(asShown, SRGBColorSpace);
+    return [asShown.r * 255, asShown.g * 255, asShown.b * 255];
+  };
+  const voidKey = (): string => `${voidColours.centre.getHexString()}${voidColours.corner.getHexString()}`;
+  /** The void and the plinth's floor are fixed as shown, so both are drawn anew for an exposure or a new void. */
   const setExposure = (e: number): void => {
     shownExposure = e;
-    frame.setExposure(e);
+    shownVoid = voidKey();
+    frame.setVoid(e, srgb255(voidColours.centre), srgb255(voidColours.corner));
     parts.floor.fromArray(beforeToneMapping(PLINTH_FLOOR_SRGB, e));
   };
 
@@ -296,7 +321,6 @@ async function build(
 
   let disposed = false;
   let paused = false;
-  let dirty = true; // a frame is owed whatever the tier (first frame, resize, setView, a hand)
   let resize = false;
   let last = 0;
   let lastDrawn = 0;
@@ -309,7 +333,7 @@ async function build(
     for (const fn of frameHooks) fn(dt, t);
     light.update(governor.spec.shadow);
     if (ctx.shadows.dynamic) light.invalidate();
-    if (renderer.toneMappingExposure !== shownExposure) setExposure(renderer.toneMappingExposure);
+    if (renderer.toneMappingExposure !== shownExposure || voidKey() !== shownVoid) setExposure(renderer.toneMappingExposure);
     frame.render();
     frames++;
     drawCalls = renderer.info.render.drawCalls;
@@ -567,7 +591,8 @@ async function build(
       const seen = new Set<Material>();
       world.traverse((o) => {
         const m = o as Mesh;
-        m.geometry?.dispose();
+        // every Sprite shares one geometry of three's own: freeing it would break the next island's sprites
+        if (!(o as { isSprite?: boolean }).isSprite) m.geometry?.dispose();
         const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
         for (const mat of mats) {
           if (!seen.has(mat)) {

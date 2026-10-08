@@ -13,8 +13,9 @@
 // void's slow gradient does not band in 8 bits. ?aa=fxaa and ?aa=none are kept for measuring against MSAA.
 //
 // The void: a dark slate radial gradient, rgb 30,34,40 at the window's centre to 9,11,14 in its corners as
-// shown, whatever the exposure. It is the scene's background (so an island's additive sky adds onto it), which
-// puts it before tone mapping; the three colours it is drawn with are found by inverting the tone curve here.
+// shown, whatever the exposure (an island may give its own two colours, and change them frame by frame). It is
+// the scene's background (so an island's additive sky adds onto it), which puts it before tone mapping; the
+// three colours it is drawn with are found by inverting the tone curve here.
 import {
   ACESFilmicToneMapping,
   PCFShadowMap,
@@ -135,6 +136,11 @@ const VOID_SRGB: [number, number, number][] = [
   [17.5, 20.5, 25],
   [9, 11, 14],
 ];
+/** The default void's centre and corner, sRGB 0..255. */
+export const VOID_CENTRE: readonly number[] = VOID_SRGB[0];
+export const VOID_CORNER: readonly number[] = VOID_SRGB[2];
+/** Where the halfway colour lies between the corner's and the centre's, per channel: the default void's own shape. */
+const VOID_MID = VOID_SRGB[1].map((m, c) => (m - VOID_SRGB[2][c]) / (VOID_SRGB[0][c] - VOID_SRGB[2][c]));
 
 const srgbToLinear = (c: number): number => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
@@ -197,8 +203,11 @@ export interface Frame {
   render: () => void;
   /** The window's shape changed. */
   setAspect: (aspect: number) => void;
-  /** The exposure changed: draw the void so that it still comes out the same. */
-  setExposure: (exposure: number) => void;
+  /**
+   * The exposure or the void's colours changed: draw the void so that it comes out as `centre` at the window's
+   * centre and `corner` in its corners (sRGB 0..255 as shown; the default slate when left out).
+   */
+  setVoid: (exposure: number, centre?: readonly number[], corner?: readonly number[]) => void;
   antialias: Antialias;
   dispose: () => void;
 }
@@ -236,8 +245,9 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
     setAspect: (a) => {
       aspect.value = a;
     },
-    setExposure: (e) => {
-      VOID_SRGB.forEach((c, i) => stops[i].value.fromArray(beforeToneMapping(c, e)));
+    setVoid: (e, centre = VOID_CENTRE, corner = VOID_CORNER) => {
+      const mid = VOID_MID.map((t, c) => corner[c] + (centre[c] - corner[c]) * t);
+      [centre, mid, corner].forEach((c, i) => stops[i].value.fromArray(beforeToneMapping(c as number[], e)));
     },
     dispose: () => {
       pipeline.dispose();

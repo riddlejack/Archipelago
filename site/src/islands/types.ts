@@ -47,7 +47,10 @@
 //   `ctx.fill` is a HemisphereLight, the low sky light that keeps faces turned from the sun dark, not black
 //   (`def.light.fill`). `def.light.exposure` is the tone-mapping exposure. No environment map is forced.
 //   Tone mapping is ACES filmic for every island, output sRGB; the void is drawn so that it comes out the
-//   same slate whatever the exposure.
+//   same whatever the exposure: a dark slate, or the island's own two colours (`def.void`: the window's centre
+//   and its corners, as shown). Both can be driven from a frame hook: `ctx.exposure = 0.7` and
+//   `ctx.void.centre.set(0x05070a)` (two three Colors; write to them, the engine redraws the void when they
+//   change). A descent from day to dusk does both.
 //   Shadows: materials are FrontSide and three draws their back faces into the shadow map, so closed meshes
 //   need no bias. A single-sheet mesh (a card, a leaf) needs `material.shadowSide = DoubleSide`.
 //   Meshes that stand above the highest ground (a dome, trees) are taken into the map by `slab.headroom`.
@@ -79,6 +82,8 @@
 //   at 0.1), t seconds of island time (it stops while the page is hidden or paused). Return value: unsubscribe.
 //   `ctx.governor` is the tier governor (governor.ts); `ctx.governor.onChange(fn)` tells an island when to
 //   shed its own cost. At tier 4 the island is a still: frame hooks run only while the pointer moves the camera.
+//   `ctx.requestFrame()` asks for one drawn frame (hooks included) whatever the tier, and while paused: for an
+//   island whose picture changed by something other than the camera (a record's minute, a toy).
 //
 // PICKS
 //   `handle.onPick(fn)`: 'down' on every primary pointer press, 'up' when it is released without having become
@@ -98,6 +103,7 @@
 //   camera.ts), ?aa=msaa|fxaa|none (default msaa).
 
 import type {
+  Color,
   ColorRepresentation,
   DirectionalLight,
   Group,
@@ -175,6 +181,8 @@ export interface IslandDef {
   };
   /** Default 'auto': reversed-z where the backend has it. All islands on a page should agree (one renderer). */
   depth?: DepthScheme;
+  /** The void behind the island as shown: the window's centre and its corners. Default: slate, 30,34,40 to 9,11,14. */
+  void?: { centre?: ColorRepresentation; corner?: ColorRepresentation };
   slab?: {
     /** How far below the datum the flat base lies, metres. Default: 8% of the slab's width. */
     baseDepth?: number;
@@ -225,6 +233,12 @@ export interface IslandContext {
     /** Redraw the shadow map on the next frame. */
     invalidate: () => void;
   };
+  /** Ask for one drawn frame (frame hooks run), whatever the tier and while paused. */
+  requestFrame: () => void;
+  /** The void's two colours as shown. Write to them (`.set`, `.setRGB`, `.lerp`); the engine redraws the void. */
+  void: { centre: Color; corner: Color };
+  /** The tone-mapping exposure. Writable from a frame hook. */
+  exposure: number;
 }
 
 export interface PickEvent {
