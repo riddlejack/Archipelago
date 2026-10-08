@@ -26,22 +26,25 @@ export const PALETTE = {
   violet: new THREE.Color(0.42, 0.3, 0.8),
 };
 
+/** a float uniform, as `uniform(0)` makes it: a `Node<'float'>` whose `.value` is a number */
+type UFloat = THREE.UniformNode<'float', number>;
+
 export interface Env {
   /** 0 full ... 4 a still */
   tier: number;
   /** seconds on the stage's clock */
-  uTime: ReturnType<typeof uniform>;
+  uTime: UFloat;
   /** the record at this frame, each 0 to 1, already eased */
-  uIntensity: ReturnType<typeof uniform>;
-  uRestless: ReturnType<typeof uniform>;
-  uActivity: ReturnType<typeof uniform>;
+  uIntensity: UFloat;
+  uRestless: UFloat;
+  uActivity: UFloat;
   /** replayed minutes along the four nights (the curtains' shapes run on this, not on real time) */
-  uMinute: ReturnType<typeof uniform>;
+  uMinute: UFloat;
   /** the light the aurora throws on the ground: colour times strength, linear */
-  uSkyLight: ReturnType<typeof uniform>;
+  uSkyLight: THREE.UniformNode<'color', THREE.Color>;
   /** unit vector the wind blows toward, in the slab's x and z, and its speed in m/s */
-  uWind: ReturnType<typeof uniform>;
-  uWindSpeed: ReturnType<typeof uniform>;
+  uWind: THREE.UniformNode<'vec2', THREE.Vector2>;
+  uWindSpeed: UFloat;
 }
 
 export function createEnv(tier: number): Env {

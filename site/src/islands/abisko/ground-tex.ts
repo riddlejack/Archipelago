@@ -454,3 +454,83 @@ export function formField(heights: Float32Array, n: number, size: number, windDe
   }
   return out;
 }
+
+/**
+ * The till's grain, a tile (it wraps): what a cut face shows finer than the stones it draws one by one. RGBA8.
+ * R  grit: sand and granules, a sharp even grain with a few pale and a few dark specks in it
+ * G  pebbles: small stones lying unevenly, in pockets, each lit from the +u, +v side with its shadow under it;
+ *    a multiplier, 0.5 the matrix between them
+ * B  fibre: streaks drawn out along u (the peat)
+ * A  mottle: soft patches a twelfth of the tile across and finer
+ */
+export function tillGrain(n = 512, seed = 97): Uint8Array {
+  const data = new Uint8Array(n * n * 4);
+  const rand = rng(seed);
+  const s = n / 512;
+  // --- pebbles, splatted: an ellipse each, turned, domed, a shadow on the side away from the light ---
+  const peb = new Float32Array(n * n).fill(1);
+  const near = new Float32Array(n * n).fill(9);
+  const LX = 0.555;
+  const LY = 0.832;
+  const tries = Math.round(24000 * s * s);
+  for (let t = 0; t < tries; t++) {
+    const cx = rand() * n;
+    const cy = rand() * n;
+    const size = rand();
+    const tone = rand();
+    const turn = (rand() - 0.5) * 2.6;
+    const flat = 0.5 + rand() * 0.45;
+    // pockets: stony here, clean there
+    const pocket = noise((cx / n) * 5, (cy / n) * 5, seed + 3, 5, 5) + 0.5 * noise((cx / n) * 13, (cy / n) * 13, seed + 4, 13, 13);
+    if (pocket < -0.25 + 0.5 * size) continue;
+    const a = (0.9 + 2.3 * size * size * size) * s; // long half-axis, texels
+    const b = a * flat;
+    const lum = tone < 0.22 ? 0.5 + rand() * 0.2 : tone < 0.72 ? 0.9 + rand() * 0.3 : 1.3 + rand() * 0.4;
+    const co = Math.cos(turn);
+    const si = Math.sin(turn);
+    const reach = Math.ceil(a * 1.9 + 1);
+    for (let dj = -reach; dj <= reach; dj++) {
+      for (let di = -reach; di <= reach; di++) {
+        const i = Math.floor(cx) + di;
+        const j = Math.floor(cy) + dj;
+        const ox = i + 0.5 - cx;
+        const oy = j + 0.5 - cy;
+        const ex = (ox * co + oy * si) / a;
+        const ey = (oy * co - ox * si) / b;
+        const d = Math.hypot(ex, ey);
+        if (d > 1.9) continue;
+        const o = (((j % n) + n) % n) * n + (((i % n) + n) % n);
+        const len = Math.hypot(ox, oy) || 1;
+        const toLight = (ox * LX + oy * LY) / len;
+        if (d < 1) {
+          if (d >= near[o]) continue;
+          near[o] = d;
+          // a soft rim so a pebble a texel or two across still has a shape
+          const body = lum * (1 + 0.42 * d * d * toLight);
+          const k = Math.min(1, (1 - d) * a * 1.2);
+          peb[o] = 1 + (body - 1) * k;
+        } else if (near[o] > 1) {
+          peb[o] = Math.min(peb[o], 1 - 0.34 * Math.exp(-(d - 1) * 4.5) * (0.5 - 0.5 * toLight));
+        }
+      }
+    }
+  }
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const o = (j * n + i) * 4;
+      const u = i / n;
+      const v = j / n;
+      let grit = 0.5 + 0.34 * noise(u * 300, v * 300, seed + 11, 300, 300) + 0.26 * noise(u * 128, v * 128, seed + 12, 128, 128);
+      const speck = rand();
+      if (speck < 0.014) grit = 0.93; else if (speck < 0.034) grit = 0.1;
+      const fibre = 0.5 + 0.42 * noise(u * 12, v * 150, seed + 21, 12, 150) + 0.3 * noise(u * 34, v * 256, seed + 22, 34, 256);
+      const mottle = 0.5 + 0.3 * noise(u * 12, v * 12, seed + 31, 12, 12) + 0.2 * noise(u * 29, v * 29, seed + 32, 29, 29)
+        + 0.14 * noise(u * 67, v * 67, seed + 33, 67, 67);
+      data[o] = Math.round(Math.min(1, Math.max(0, grit)) * 255);
+      data[o + 1] = Math.round(Math.min(1, Math.max(0, peb[j * n + i] * 0.5)) * 255);
+      data[o + 2] = Math.round(Math.min(1, Math.max(0, fibre)) * 255);
+      data[o + 3] = Math.round(Math.min(1, Math.max(0, mottle)) * 255);
+    }
+  }
+  return data;
+}

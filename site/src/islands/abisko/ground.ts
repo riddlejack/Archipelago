@@ -8,12 +8,12 @@
 // its own geometry: neither reads anything but the world position, the normal and the terrain's rasters.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, atan, cameraPosition, clamp, dFdx, dFdy, dot, exp, exp2, float, floor, fract, fwidth, length, log2, luminance, max, min, mix,
-  mx_noise_float, normalWorldGeometry, normalize, positionWorld, select, sin, smoothstep, sqrt, step, texture, uint, vec2, vec3, vec4,
+  Fn, If, abs, atan, cameraPosition, clamp, dFdx, dFdy, dot, exp, exp2, float, floor, fract, fwidth, length, log2, luminance, max, min, mix,
+  mx_noise_float, mx_noise_vec3, normalWorldGeometry, normalize, positionWorld, select, sin, smoothstep, sqrt, step, texture, uint, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Env } from './env';
 import { FaceLight, LOOKS, TopLight, beforeTone, type TopSurface } from './ground-light';
-import { crackField, crustTile, formField, lyingSnow, snowTile, windField, type Cracks, type Relief } from './ground-tex';
+import { crackField, crustTile, formField, lyingSnow, snowTile, tillGrain, windField, type Cracks, type Relief } from './ground-tex';
 import { farCamera, farGround, type Terrain } from './terrain';
 
 export interface Ground {
@@ -148,6 +148,8 @@ interface Shared {
   crack: Cracks;
   form: THREE.DataTexture;
   lying: THREE.DataTexture;
+  /** the till's grain, a tile (ground-tex.ts tillGrain): made when a cut face first asks for it */
+  till?: THREE.DataTexture;
   looks: Partial<Record<'a' | 'b', Fields>>;
 }
 
@@ -158,6 +160,7 @@ function release(terrain: Terrain): void {
   s.cracks.dispose();
   s.form.dispose();
   s.lying.dispose();
+  s.till?.dispose();
   for (const f of Object.values(s.looks)) {
     f?.tile.dispose();
     f?.wind.dispose();
@@ -198,7 +201,7 @@ function fieldsFor(terrain: Terrain, look: 'a' | 'b'): Fields {
 /** the terrain's rasters at a world x, z (texel centres on the grid's vertices) */
 function rasters(terrain: Terrain, xz: N) {
   const n = terrain.n;
-  const uvI = clamp(xz.div(terrain.size).add(0.5), 0, 1).toVar();
+  const uvI: N = clamp(xz.div(terrain.size).add(0.5), 0, 1).toVar(); // (a vec2: clamp's typing says float)
   const uvM = uvI.mul((n - 1) / n).add(0.5 / n).toVar();
   const meta = texture(terrain.metaTex, uvM).toVar();
   return {
@@ -541,11 +544,21 @@ const SEC = {
   waterDeep: shown(9, 28, 52),
   peat: shown(40, 31, 25),
   peatLight: shown(74, 57, 43),
+  peatFibre: shown(96, 72, 50),
   silt: shown(62, 64, 62),
-  till: shown(104, 93, 81),
+  // the till's matrix: grey-brown clay, greyer silt, sand in lenses, damp bands, a little iron at their edges
+  clay: shown(106, 94, 81),
+  clayGrey: shown(98, 95, 88),
+  sand: shown(142, 124, 97),
+  damp: shown(63, 54, 46),
+  rust: shown(121, 82, 52),
   tillFoot: shown(58, 53, 49),
-  stoneA: shown(132, 124, 113),
-  stoneB: shown(168, 157, 140),
+  // its stones: grey gneiss, pale quartzite, dark amphibolite, a rusty sandstone, a green-grey schist
+  gneiss: shown(121, 117, 110),
+  quartzite: shown(164, 157, 144),
+  amphibolite: shown(60, 61, 64),
+  sandstone: shown(131, 100, 76),
+  schist: shown(98, 106, 95),
   rock: shown(84, 75, 68),
   rockLight: shown(138, 125, 108),
   rockDark: shown(46, 41, 38),
@@ -557,6 +570,17 @@ export function cutFaceMaterial(terrain: Terrain, _env: Env): THREE.Material {
   const size = terrain.size;
   const half = size / 2;
   const foot = terrain.depth;
+  // the till's grain: a tile about 5 m across, a whole number of them round the slab (so the last corner joins);
+  // laid again finer, and again coarser and turned, each still a whole number round
+  if (!S.till) {
+    S.till = reliefTexture({ n: 512, data: tillGrain(512), grad: 1 }, true);
+    S.till.anisotropy = 2; // (the faces are seen nearly square on or not at all)
+  }
+  const tillTex = S.till;
+  const tiles = Math.round((4 * size) / 5);
+  const tileM = (4 * size) / tiles;
+  const k2 = Math.round(tiles * 2.625) / tiles;
+  const k3 = Math.round(tiles * 0.4167) / tiles;
 
   const surface = () => {
     const p = positionWorld;
@@ -607,58 +631,170 @@ export function cutFaceMaterial(terrain: Terrain, _env: Env): THREE.Material {
     // (a little light comes down through the ice: the water is palest under it, and never black)
     const water = mix(v3(SEC.waterDeep), v3(SEC.water), exp(max(dw, 0).mul(-1 / 1.6))).mul(w3.mul(0.06).add(1));
     const isWater = float(1).sub(smoothstep(aa.negate(), aa, y.add(0.8).add(w3.mul(0.008))));
-    // --- the ground: peat and frozen soil, till with stones under it; bedrock under the far fells ---
-    const peatT = mix(float(0.16), w1.mul(0.24).add(w2.mul(0.16)).add(0.66), landK);
-    const fibre = mx_noise_float(vec2(q.mul(2.2), y.mul(46)));
-    const lens = float(1).sub(smoothstep(0.0, 0.05, abs(mx_noise_float(vec2(q.mul(0.9).add(40), y.mul(17))).sub(0.42))));
-    // fibrous, with thin pale lenses of ice in it
-    let peat = mix(mix(v3(SEC.silt), v3(SEC.peat), landK), v3(SEC.peatLight), clamp(fibre.mul(0.6).add(0.3), 0, 1).mul(0.75));
-    peat = mix(peat, v3(SEC.snowDeep), lens.mul(landK).mul(0.35));
+    // --- the ground: peat and frozen soil over glacial till; bedrock under the far fells ---
+    // The till is what the ice left: clay, silt, sand and stones of every size, unsorted. Its matrix and its
+    // pockets are fields of the place in three dimensions, so the four corners join; its stones go by the metres
+    // along the faces, each from its cell's own numbers; what is finer than a stone comes from the grain tile,
+    // mipmapped, so the grit is sharp near and still far.
+    const P3 = vec3(p.x, y, p.z).toVar();
+    const guv = vec2(q, y).div(tileM).toVar();
+    const g1 = texture(tillTex, guv).toVar();
+    const g2 = texture(tillTex, guv.mul(k2).add(vec2(0.37, 0.61))).toVar();
+    const g3 = texture(tillTex, vec2(guv.y, guv.x).mul(k3).add(vec2(0.23, 0))).toVar();
+    // the beds' own height: tilted and wandering, never level
+    const dipY = y.add(mx_noise_float(xz.mul(0.085).add(vec2(3.3, 9.1))).mul(1.3)).add(w1.mul(0.35)).toVar();
+    // stony pockets and clean patches
+    const pocket = mx_noise_float(vec3(p.x.mul(0.17), dipY.mul(0.42), p.z.mul(0.17)).add(vec3(31, 7, 13))).toVar();
+    // (two fields from one lattice: the clay's patches, and a second say in where the stones lie)
+    const patch = mx_noise_vec3(P3.mul(0.55).add(vec3(5, 19, 44))).toVar();
+    const pocket2 = patch.y;
+    const m1 = patch.x;
+    const mottle = m1.mul(0.5).add(g3.a.sub(0.5).mul(1.3)).add(g1.a.sub(0.5).mul(0.7)).toVar();
+    // sand in lenses along the beds; damp bands, darker, broken, with iron at their edges
+    // (one field lying along the beds: sand where it runs high, damp where it runs low, so the two never cross)
+    const bedF = mx_noise_float(vec3(p.x.mul(0.36), dipY.mul(1.7), p.z.mul(0.36)).add(vec3(21, 0, 5))).toVar();
+    const lensK = smoothstep(0.38, 0.54, bedF.add(g1.a.sub(0.5).mul(0.45)).add(g3.a.sub(0.5).mul(0.3)).add(min(pocket2.mul(0.5).sub(m1.mul(0.35)), 0.06))).toVar();
+    const dampF = bedF.negate().add(g3.a.sub(0.5).mul(0.7)).add(g1.a.sub(0.5).mul(0.35)).add(m1.mul(0.15)).toVar();
+    const dampK = smoothstep(0.3, 0.62, dampF).mul(float(1).sub(lensK)).toVar();
+    const rustK = smoothstep(0.14, 0.3, dampF).mul(float(1).sub(smoothstep(0.3, 0.5, dampF))).mul(float(1).sub(lensK));
+    let matrix: N = mix(v3(SEC.clayGrey), v3(SEC.clay), smoothstep(-0.3, 0.25, m1.add(pocket2.mul(0.7))));
+    matrix = matrix.mul(mottle.mul(0.3).add(1));
+    matrix = mix(matrix, v3(SEC.sand).mul(g1.a.mul(0.3).add(0.85)), lensK.mul(0.4));
+    matrix = mix(matrix, v3(SEC.rust), rustK.mul(0.3));
+    matrix = mix(matrix, v3(SEC.damp).mul(mottle.mul(0.2).add(1)), dampK.mul(0.5));
+    // grit and pebbles in it, thick in the pockets, thin in the sand
+    const stony = clamp(pocket.mul(2.2).add(0.5), 0.12, 1).mul(float(1).sub(lensK.mul(0.75))).toVar();
+    matrix = matrix.mul(g1.r.mul(0.34).add(0.83)).mul(g2.r.mul(0.24).add(0.88))
+      .mul(mix(float(1), g1.g.mul(2), stony)).mul(mix(float(1), g2.g.mul(2), stony.mul(0.7).add(0.2))).toVar();
 
-    // stones: one to a cell of a grid along the face at most, most cells empty where the till is fine; each a
-    // lumpy oval lying nearly flat, lit a little from above left, sat in a dark line of the matrix
-    const beds = smoothstep(-0.25, 0.35, mx_noise_float(vec2(q.mul(0.21), y.mul(0.9).add(q.mul(0.12))))).toVar();
-    const stones = (cs: number, salt: number, wrapN: number, share: N) => {
-      const c = vec2(q, y.add(40)).div(cs);
-      // a stone reaches at most 0.55 of a cell from its centre, so only the four cells nearest can cover a point
-      const id0 = floor(c.sub(0.5));
-      const f = c.sub(id0);
-      const best = float(9).toVar();
+    // Stones: at most one to a cell of a grid along the face, most cells empty outside the pockets. Each is its
+    // own shape, a few flats cut round a centre and rounded by its own amount (angular to river-worn), turned and
+    // drawn out by its own numbers; it stands a little proud of the face, lit from the upper left (the faces are
+    // read from outside, where the metres along them run to the left), with its shadow in the matrix under it.
+    const facePx = max(min(fwidth(q), 0.25), fwidth(y)).toVar(); // metres of the face to a pixel
+    const stoneLayer = (uv: N, cell: number, salt: number, share: N, flats: number, r0 = 0.08, r1 = 0.2, even = false, cy0 = 0.25, cy1 = 0.75, row: number | null = null, where: N = null) => {
+      const wrapN = Math.round((4 * size) / cell);
+      const cs = (4 * size) / wrapN;
+      const c = uv.div(cs);
+      // a stone and its shadow reach at most 0.75 of a cell from its centre, so only the four cells nearest can touch a point
+      const id0 = floor(c.sub(0.5)).toVar();
+      const f = c.sub(id0).toVar();
+      const shareV = float(share).toVar();
+      const best4 = float(6561).toVar(); // the fourth power of the distance to the nearest stone, in its radii
       const who = vec4(0).toVar();
-      const off = vec2(0).toVar();
+      const who2 = vec4(0).toVar();
+      const loc = vec2(0).toVar(); // the point in the stone's own frame, in its radii
+      const out = vec2(0, 1).toVar(); // which way its side faces here, along the face
+      const radB = float(1).toVar();
+      const cells = () => {
       for (let dy = 0; dy <= 1; dy++) {
         for (let dx = 0; dx <= 1; dx++) {
-          const id = id0.add(vec2(dx, dy));
-          const r = cellRand(vec2(id.x.sub(floor(id.x.div(wrapN)).mul(wrapN)), id.y), float(salt));
-          const o = f.sub(vec2(dx, dy)).sub(r.xy.mul(0.7).add(0.15)); // from the stone's centre to here
-          const rad = r.z.mul(r.z).mul(r.z).mul(0.34).add(0.1);
-          const tilt = r.w.sub(0.5).mul(0.6);
-          const e = vec2(o.x.add(o.y.mul(tilt)), o.y.mul(r.w.mul(0.8).add(1.2)));
-          const ang = atan(e.y, e.x);
-          const lump = sin(ang.mul(3).add(r.x.mul(40))).mul(0.13).add(sin(ang.mul(5).add(r.y.mul(40))).mul(0.07)).add(1);
-          // most cells hold no stone where the till is fine
-          const d = length(e).div(rad.mul(lump)).add(step(share, fract(r.z.mul(13.7))).mul(9));
-          const better = d.lessThan(best);
-          who.assign(select(better, r, who));
-          off.assign(select(better, e.div(rad), off));
-          best.assign(min(best, d));
+          const id = id0.add(vec2(dx, dy)).toVar();
+          const r = cellRand(vec2(id.x.sub(floor(id.x.div(wrapN)).mul(wrapN)), id.y), float(salt)).toVar();
+          // (four more numbers for the cell, stirred from the first four)
+          const r2 = fract(r.wzyx.mul(vec4(17.31, 23.17, 29.53, 31.71)).add(r.yxwz.mul(7.13))).toVar();
+          const o = f.sub(vec2(dx, dy)).sub(vec2(r.x.mul(0.5).add(0.25), r.y.mul(cy1 - cy0).add(cy0))).toVar();
+          const rad = (even ? r.z : r.z.mul(r.z)).mul(r1).add(r0).toVar(); // of a cell: most small, a few large (or evenly between)
+          // most cells hold no stone, and most points are nowhere near their cell's: the stone is only worked out
+          // within 2.4 of its radii (its body reaches 2.1 at the most, its shadow is gone by there)
+          let near: N = fract(r.z.mul(13.7).add(r2.y)).lessThan(shareV).and(dot(o, o).lessThan(rad.mul(rad).mul(5.76)));
+          if (row !== null) near = near.and(abs(id.y.sub(row)).lessThan(0.5));
+          If(near, () => {
+            // its lie: turned up to 52 degrees either way; drawn out along its own axis, the same area
+            const lie: N = normalize(vec2(1, r.w.sub(0.5).mul(2.6)));
+            const co: N = lie.x;
+            const si: N = lie.y;
+            const sx = r2.x.mul(r2.x).mul(0.37).add(1.03);
+            const e = vec2(o.x.mul(co).add(o.y.mul(si)).div(sx), o.y.mul(co).sub(o.x.mul(si)).mul(sx)).div(rad).toVar();
+            // the flats joined by a 4-norm (worn round) or an 8-norm (angular), by the stone's own number
+            let a4: N = float(0);
+            let a8: N = float(0);
+            let g: N = vec2(0);
+            for (let i = 0; i < flats; i++) {
+              const hi = fract(r2.y.mul(13.7 + 9.1 * i).add(r2.z.mul(5.3 + 3.9 * i)));
+              // (the flats face evenly round the stone's own frame, each turned a little by its own number)
+              const a0 = (i * 6.2832) / flats + salt * 0.7;
+              const n = vec2(Math.cos(a0), Math.sin(a0)).add(vec2(-Math.sin(a0), Math.cos(a0)).mul(hi.sub(0.5).mul(0.6)));
+              const rho = fract(hi.mul(7.7).add(r.x)).mul(0.45).add(0.55);
+              const di = max(dot(e, n).div(rho), 0);
+              const d2 = di.mul(di);
+              const d4 = d2.mul(d2);
+              a4 = a4.add(d4);
+              a8 = a8.add(d4.mul(d4));
+              g = g.add(n.mul(mix(d2, d4.mul(d2), r2.w).mul(di).div(rho)));
+            }
+            const d = mix(a4, sqrt(a8), r2.w).toVar();
+            const gv = g.toVar();
+            If(d.lessThan(best4), () => {
+              best4.assign(d);
+              who.assign(r);
+              who2.assign(r2);
+              loc.assign(e);
+              out.assign(vec2(co.mul(gv.x).div(sx).sub(si.mul(gv.y).mul(sx)), si.mul(gv.x).div(sx).add(co.mul(gv.y).mul(sx))));
+              radB.assign(rad);
+            });
+          });
         }
       }
-      const edge = fwidth(best).mul(0.9).add(0.015);
+      };
+      // (a layer that only lies in one place is not looked for anywhere else)
+      if (where) If(where, cells); else cells();
+      const best = sqrt(sqrt(best4)).toVar();
+      const edge = min(facePx.mul(1.1).div(radB.mul(cs)), 0.6); // a pixel, in the stone's radii
       const inside = float(1).sub(smoothstep(float(1).sub(edge), 1, best));
-      const round = dot(off, vec2(-0.5, 0.8)).mul(0.17).add(0.93).sub(smoothstep(0.72, 1, best).mul(0.22));
-      const seat = smoothstep(1.0, 1.0 + 0.22, best).mul(0.3).add(0.7); // the matrix darkens against a stone
-      return { inside, seat, colour: mix(v3(SEC.stoneA), v3(SEC.stoneB), fract(who.w.mul(7.3))).mul(round).mul(who.x.mul(0.45).add(0.74)) };
+      const side = out.div(max(length(out), 1e-5));
+      // a flat cut top, rounded shoulders
+      const nrm = normalize(vec3(side.mul(smoothstep(0.55, 1, best).mul(1.0)), 1));
+      const lit = clamp(dot(nrm, vec3(0.497, 0.745, 0.447)), 0, 1).div(0.447);
+      const shade = clamp(lit.mul(0.5).add(0.5), 0.45, 1.4);
+      const away = clamp(dot(side, vec2(-0.555, -0.832)).mul(0.5).add(0.5), 0, 1);
+      const seat = float(1).sub(exp(max(best.sub(1), 0).mul(-5.5)).mul(away.mul(0.8).add(0.2)).mul(0.52));
+      // which rock, its own lightness, its foliation, a vein across a few
+      const t = who2.x;
+      let rockC: N = mix(v3(SEC.gneiss), v3(SEC.quartzite), step(0.42, t));
+      rockC = mix(rockC, v3(SEC.amphibolite), step(0.56, t));
+      rockC = mix(rockC, v3(SEC.sandstone), step(0.76, t));
+      rockC = mix(rockC, v3(SEC.schist), step(0.9, t));
+      const fdir = normalize(who2.yz.sub(0.5).add(0.003));
+      const fol = sin(dot(loc, fdir).mul(who2.z.mul(7).add(5)).add(who.y.mul(40))).mul(0.1).mul(float(1).sub(step(0.56, t)));
+      const vein = float(1).sub(smoothstep(0.03, 0.1, abs(dot(loc, vec2(fdir.y, fdir.x.negate())).sub(who.x.sub(0.5))))).mul(step(0.72, who2.w));
+      // (and a dark crack through a few others; every stone's face mottled and speckled by the grain where it lies)
+      const crack = float(1).sub(smoothstep(0.02, 0.07, abs(dot(loc, fdir).sub(who.y.sub(0.5).mul(0.8))))).mul(step(who2.w, 0.3));
+      const colour = mix(rockC.mul(who.x.mul(0.36).add(0.82)).mul(fol.add(1)), v3(SEC.quartzite), vein.mul(0.45))
+        .mul(shade).mul(g2.r.mul(0.44).add(0.78)).mul(g2.a.mul(0.5).add(0.75)).mul(float(1).sub(crack.mul(0.4)));
+      return { inside, seat, colour };
     };
-    const big = stones(0.6, 3, Math.round((4 * size) / 0.6), beds.mul(0.5).add(0.12));
-    const small = stones(0.16, 5, Math.round((4 * size) / 0.16), beds.mul(0.45).add(0.2));
-    const grit = mx_noise_float(vec2(q.mul(37), y.mul(37)));
-    const bedding = mx_noise_float(vec2(q.mul(0.5), y.mul(11).add(w2.mul(1.4))));
-    let till = v3(SEC.till).mul(grit.mul(0.2).add(1).add(bedding.mul(0.2)).add(w3.mul(0.1)));
-    till = mix(till.mul(small.seat), small.colour.mul(grit.mul(0.1).add(1)), small.inside);
-    till = mix(till.mul(big.seat), big.colour.mul(grit.mul(0.12).add(1)), big.inside);
+    const wq = vec2(m1, pocket2).mul(0.25); // (the cells pushed about by fields already to hand, so no grid shows)
+    const suv = vec2(q, y.add(40)).add(wq).toVar();
+    const rich = pocket.add(pocket2.mul(0.4)).toVar();
+    // boulders 0.3 to 0.6 m across, few and in the pockets; cobbles 0.09 to 0.3 m; small cobbles 0.04 to 0.13 m
+    const big = stoneLayer(suv, 1.25, 3, smoothstep(-0.08, 0.22, rich).mul(0.62).add(0.1), 5, 0.12, 0.12, true);
+    const mid = stoneLayer(suv.add(vec2(0, 7.3)), 0.55, 5, smoothstep(-0.2, 0.2, rich).mul(0.85).add(0.09).mul(float(1).sub(lensK.mul(0.6))), 5);
+    const small = stoneLayer(suv.add(vec2(0, 3.1)), 0.24, 7, smoothstep(-0.22, 0.18, rich).mul(0.8).add(0.14).mul(float(1).sub(lensK.mul(0.5))), 4);
+    // (a stone in a bank carries a film of the matrix)
+    const film = (c: N) => mix(c, matrix, 0.14);
+    let till: N = mix(matrix.mul(small.seat), film(small.colour), small.inside);
+    till = mix(till.mul(mid.seat), film(mid.colour), mid.inside);
+    till = mix(till.mul(big.seat), film(big.colour), big.inside);
     till = till.mul(mix(float(0.72), float(1), smoothstep(-foot, -1.2, y.add(w1.mul(0.6)))));
     till = mix(till, v3(SEC.tillFoot), smoothstep(-foot + 2.2, -foot, y).mul(0.4));
+    // the lake's bed is the same till, wet: darker and a little colder, with cobbles lying along its top
+    const wet = float(1).sub(landK).mul(float(1).sub(farK)).toVar();
+    const cob = stoneLayer(vec2(q, under.negate()), 0.45, 9, pocket2.mul(0.7).add(0.78), 5, 0.15, 0.17, false, 0.5, 0.8, -1,
+      wet.greaterThan(0.004).and(abs(under.sub(0.2)).lessThan(0.6)));
+    till = till.mul(mix(float(1), cob.seat, wet)).mul(mix(vec3(1), vec3(0.9, 0.93, 0.97), wet));
+
+    // peat: dark, fibrous along its lie, humified in patches, with thin lenses of ice; its base ragged
+    const peatT = mix(float(0.16), w1.mul(0.24).add(w2.mul(0.16)).add(0.66), landK);
+    const fibre = g1.b.mul(0.55).add(g2.b.mul(0.45)).toVar();
+    const fibreK = smoothstep(0.4, 0.66, fibre.add(g2.r.sub(0.5).mul(0.2)));
+    let peat: N = mix(mix(v3(SEC.silt), v3(SEC.peat), landK), v3(SEC.peatLight), fibreK.mul(0.8));
+    peat = mix(peat, v3(SEC.peatFibre), smoothstep(0.62, 0.76, fibre).mul(landK).mul(0.4));
+    peat = peat.mul(g3.a.mul(0.5).add(0.7)).mul(g2.r.mul(0.2).add(0.9));
+    const frost = smoothstep(0.5, 0.62, mx_noise_float(vec2(q.mul(2.6).add(40), y.mul(27).add(w2.mul(3)).add(w3.mul(1.6)))).add(g1.a.sub(0.5).mul(0.5)));
+    peat = mix(peat, v3(SEC.snowDeep), frost.mul(landK).mul(0.28));
+    const rag = g1.a.sub(0.5).mul(0.3).add(g3.a.sub(0.5).mul(0.34)).add(w3.mul(0.05)).mul(mix(float(0.3), float(1), landK));
+    const grit = mx_noise_float(vec2(q.mul(37), y.mul(37)));
     // bedrock: beds dipping gently, a few paler, jointed across
     const dip = y.add(q.mul(0.16)).add(w1.mul(0.25));
     const strata = mx_noise_float(vec2(q.mul(0.12), dip.mul(3.1))).mul(0.6).add(mx_noise_float(vec2(q.mul(0.4), dip.mul(11))).mul(0.4));
@@ -670,7 +806,7 @@ export function cutFaceMaterial(terrain: Terrain, _env: Env): THREE.Material {
     const pale = smoothstep(0.34, 0.5, mx_noise_float(vec2(q.mul(0.07).add(21), dip.mul(1.7))));
     let rock = mix(v3(SEC.rock), v3(SEC.rockLight), clamp(smoothstep(0.05, 0.6, strata).mul(0.4).add(pale.mul(0.6)), 0, 1)).mul(grit.mul(0.14).add(1));
     rock = mix(rock, v3(SEC.rockDark), max(parting.mul(0.55), joint.mul(0.5))).mul(mix(float(0.7), float(1), smoothstep(-foot, 0.5, y)));
-    const inPeat = float(1).sub(smoothstep(peatT.sub(0.03), peatT.add(0.03), under.add(w3.mul(0.05))));
+    const inPeat = float(1).sub(smoothstep(peatT.sub(0.015), peatT.add(0.015), under.add(rag)));
     // The section is the shore's own (snowpack, peat, till with its stones) all the way out. Bedrock comes up
     // under the fells only: the till over it is deeper than the slab under the flats, and thins to under a metre
     // on the fells, with a weathered, uneven top.
@@ -690,6 +826,8 @@ export function cutFaceMaterial(terrain: Terrain, _env: Env): THREE.Material {
     const snowRim = float(1).sub(smoothstep(0.02, 0.05, down)).mul(float(1).sub(isGround));
     const iceRim = float(1).sub(smoothstep(0.012, 0.03, abs(y.add(0.012)))).mul(float(1).sub(landK)).mul(float(1).sub(isGround));
     colour = mix(colour, v3(SEC.rim), max(snowRim, iceRim.mul(0.8)));
+    // the bed's cobbles, wet, some standing a little proud of it into the water
+    colour = mix(colour, mix(cob.colour, matrix, 0.14).mul(vec3(0.74, 0.78, 0.84)), cob.inside.mul(wet));
     return { colour: colour.toVar(), normal: nf };
   };
 
@@ -705,7 +843,7 @@ function plinthMaterial(env: Env, halfW: number, yTop: number): THREE.Material {
   const mat = new THREE.MeshBasicNodeMaterial();
   const p = positionWorld;
   const n = normalWorldGeometry;
-  const sky = vec3(env.uSkyLight);
+  const sky = vec3(env.uSkyLight as N); // (a colour uniform is a vec3 in the shader; vec3()'s typing wants it told)
   // the sky's hue, and its strength only loosely (the edge is a line of light, not a measure of it)
   const hue = mix(sky.div(max(luminance(sky), 1e-4)), vec3(0.8, 1, 1.1), 0.6);
   const strength = clamp(luminance(sky).mul(2.2), 0.2, 1);
