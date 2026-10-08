@@ -18,6 +18,8 @@
 //                                     &cols= &rows= (its lattice), &canopy= (the valley's trees on it, metres; 0: bare ground),
 //                                     &bake=0|1 (its paint as a baked picture), &brush=0 (no painted brush at its foot), &gate=0, &dens= (the sage's stand, 0..1), &thick= (the slab);
 //                                     ?view=gate|down, ?sky=, ?sage=a|b|0, ?sagePx=, ?az= &el= &dist=, ?t= as below
+//   ?cut=creek                        THE CREEK CUT (creek.ts): the sage flat by Spread Creek, 420 x 400 m from the 1 m survey,
+//                                     the range at its true place as the world round it (&cut2=1 the tighter cut); its head has its switches
 //   ?cut=true                         the whole valley at true scale (36 x 37 km), to compare. ?cut=hill: THE HILL CUT
 //                                     (remap.ts), the hill where he stood true out to &R0= (200 m) and the valley and
 //                                     range folded onto a slab that reaches &slab=west,east,south,north metres from
@@ -65,6 +67,7 @@ import record from './data/record.json';
 import { AIR, AIR_RAYS, makeAir, type Air, type AirParams } from './air';
 import { CLOUDS, beamOfSun, makeClouds, type Clouds } from './clouds';
 import { makeHour, type Hour, type HourParams } from './sky';
+import { makeCreekDef } from './creek';
 import { makeFlatDef } from './flat';
 import { Ground, makeUniforms, type GroundNodes, type GroundUniforms, type LodOptions } from './ground';
 import { drawnTrail, mountSage, mountTrees, type SageMount, type TreeMount, type Zone } from './plants';
@@ -128,6 +131,8 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
   // is its own small island on the same sheets and the same sage (flat.ts): nothing below is its.
   // ?cut=hill and ?cut=true are the two cuts below.
   const cutArg = q.get('cut');
+  // ?cut=creek: the sage flat by Spread Creek with the range as the world round it (creek.ts)
+  if (cutArg === 'creek') return makeCreekDef(search, { poses: posesJson, sheetsBase });
   if (cutArg !== 'hill' && cutArg !== 'true') return makeFlatDef(search, { poses: posesJson, sheetsBase });
   const num = (k: string, d: number): number => {
     const v = q.get(k);
