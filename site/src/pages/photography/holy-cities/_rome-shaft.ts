@@ -832,8 +832,10 @@ export function romeShaft(ctx: LightContext): LightHandle {
       // the head, over the rail: the fronds (the cover's, and the stand's from its highest tips to the rail: under
       // the rail's lines they are drawn pale, none of their pixels under 0.25); the cloud; the sky between
       if (docY < lay.head.rail && !saintsOn) {
-        if (docY < lay.head.c1) return cover === 'fronds' ? FROND_LUM : CLOUD_LUM;
-        return docY < lay.head.tips ? 0.72 : FROND_LUM;
+        // (from a little inside the cover's foot down, the frame's left wing stands behind the rail's lines, pale as
+        // every frond there is: _rome-fronds.ts. Before the frame the sky was said from c1 to the tips: 0.72.)
+        if (docY < lay.head.c1 - 0.45 * lay.head.vh) return cover === 'fronds' ? FROND_LUM : CLOUD_LUM;
+        return FROND_LUM;
       }
       // the sky (a saint against it, if they are shown); the pedestal; the entablature in the cornice's shade; the
       // shaft; the base and the steps; the river wall

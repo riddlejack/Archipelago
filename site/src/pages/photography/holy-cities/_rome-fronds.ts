@@ -10,7 +10,21 @@
 //     rail's own skyline for the eye's height), one raised two metres, a thinner one higher still. The raised ranks
 //     are carried on long stalks that run on down behind the rail (paintPole), so no stalk ends in the mass. From
 //     the rail to about twelve feet they are dense; over that their tips thin against the sky as they did on the old
-//     landing, and when the tips are about the window's middle the far arm's saints stand behind them.
+//     landing, and when the tips are about the window's middle the far arm's saints stand behind them. None stands
+//     higher than the head's `tips` line however the wind takes it (the few that did are stood lower), and a crest
+//     of the middle and far sizes stands with its tips just under that line, so the stand is many fronds from a
+//     tenth of a window under its highest tip, not a few tips for half a window.
+//   The frame (October 7, 2026; Jack: fronds along the top and the bottom, framing the Vatican as it moves). Between the cover's last blade and the stand's tips
+//     the far arm stands in open sky, and the title after it. Down both sides of that opening the stand goes on up
+//     to the cover's foot: the wings, fronds leaning in at the window's two edges (each on its stalk, which runs on
+//     to the edge or to behind the rail, so none ends on the sky), as far in as leaves the arm's columns and the
+//     title's clear with the wind's swing allowed for; above the opening and under it they lean further in, and
+//     round its corners. So no window between the cover and the stand holds the arm alone: the cover's blades over
+//     it, the wings at its sides, the stand's crest under it, each riding the page past it. The cover's last third
+//     of a window has more hanging blades than the rest of it, for the same reason; those of the cover's that a
+//     gust would swing down behind the title's words are stiffer and hung a little higher. In a window too narrow
+//     for a wing beside the arm, that wing is left out. Under ?cover=cloud the wings and the crest are the same
+//     and the deck's underside is the frame's top.
 //   The cover out of Jerusalem (the default; ?cover=cloud puts the cloud there instead and none of these). A mass of
 //     the same fronds two windows and more deep, every one rooted at one of the window's two sides: its stalk runs
 //     on from its foot and off by that edge, so none ends inside the mass or on the sky. They point up where the
@@ -48,7 +62,7 @@ import { FOCAL_PX, WALL_M } from './_elevator';
 import type { LightContext, LightHandle } from './_light';
 import { makeFrond, pose, paint, rng, BOX, type Frond, type Kind, type Pose } from './_palms-fronds';
 import { windAt, MPH, type WindNow } from './_palms-wind';
-import { coverKind, headLayout, RAIL_M, type Head } from './_rome-head';
+import { ARM_X, coverKind, headLayout, RAIL_M, type Head } from './_rome-head';
 import { Z_RAIL_BACK, Z_RAIL_FRONT } from './_rome-shaft-glsl';
 import { announce, lite } from './_titles';
 
@@ -178,12 +192,23 @@ export function romeFronds(ctx: LightContext): LightHandle {
   let items: Item[] = [];
   let builtFor = '';
   let railEdge = 0;
+  /** the frame's wings: the left one keeps left of sideL, the right one right of sideR (css px across the window) */
+  let sideL = 0;
+  let sideR = 0;
+  /** the title's words across the window, css px (left, right) */
+  let words: [number, number] = [0, 0];
+  /** the stand's highest reach over the rail, with its wings, px (for when any of it is near the screen) */
+  let standUp = 0;
+  /** how many of the cover's blades were stiffened or hung higher for the title */
+  let lifted = 0;
   let photos: { left: number; top: number; right: number; bottom: number }[] = [];
   let allocated = false;
 
   // --- the fronds ------------------------------------------------------------------------------------------------
   const P: Pose = { x: 0, y: 0, L: 0, lean: 0, bend: 0, push: 0, gust: 0, t: 0, lk: 0.85, px: 0, py: 0, pr: 0, pk: 0 };
   const pad = (L: number) => 0.2 * L + 14; // a stem's bare foot, before its first leaflets
+  /** every blade's tip of a posed frond (pose()'s `tips`): for where a wing's fronds may stand */
+  const TIPS = new Float32Array(1200);
   /** How far a frond reaches from its base at rest and swung either way: fills up, down, left, right. */
   function measure(it: Item, swing: number): void {
     let up = 0, down = 0, left = 0, right = 0;
@@ -237,12 +262,16 @@ export function romeFronds(ctx: LightContext): LightHandle {
 
   function build(): void {
     let U = 1200 * head.scale; // the old scene's window height, at the elevation's scale: sizes are shares of it
-    const key = `${W}|${U.toFixed(1)}|${Math.round(head.cd - head.c0)}|${Math.round(head.c1 - head.cd)}|${Math.round(head.c0 - head.fringe)}|${Math.round(railEdge)}|${cover}`;
+    const key = `${W}|${U.toFixed(1)}|${Math.round(head.cd - head.c0)}|${Math.round(head.c1 - head.cd)}|${Math.round(head.c0 - head.fringe)}|${Math.round(railEdge)}|${cover}|${Math.round(head.rail - head.c1)}|${Math.round(head.rail - head.tips)}|${Math.round(sideL)}|${Math.round(sideR)}|${Math.round(words[1])}`;
     if (key === builtFor) return;
     builtFor = key;
     items = [];
+    lifted = 0;
     const wide = W / (2000 * head.scale);
     const SWING = 0.42;
+    /** The most the wind bends a frond at its tip, before its own stiffness: a 20 mph gust half across the view
+     *  (0.29) and the sway's swing on it (0.09). The frame's edges are placed for a frond bent this far either way. */
+    const GUST_BEND = 0.38;
     /** One frond at a place; `order` decides who is painted over whom within a set. Left out where it would stand
      *  dark under the rail's lines. */
     const put = (R: () => number, kind: Kind, layer: number, set: 0 | 1, line: number, x: number, dy: number, size: number, lean: number, pale = false): Item | null => {
@@ -313,9 +342,105 @@ export function romeFronds(ctx: LightContext): LightHandle {
       }
       return list;
     };
-    items.push(...stalked(rank(4131, 1, LINE.rail, -0.95 * U, 0.08 * U, 0.8, false, [0, 1])));
-    items.push(...stalked(rank(20250413, 1, LINE.rail, -0.665 * U, 0.07 * U, 1, false)));
+    // The stand's ceiling: no frond of it reaches higher over the rail than this, swung upright or not (the head's
+    // `tips` line, less a little). The few of the raised ranks that would are stood lower by what they are over, each
+    // to a ceiling a little its own, so their tips do not make a line.
+    const TOP = head.rail - head.tips - 0.03 * U;
+    const RC = rng(5150);
+    const under = (list: Item[]): Item[] => {
+      for (const it of list) {
+        const over = it.up - 6 - it.dy - (TOP - RC() * 0.09 * U);
+        if (over > 0) it.dy += over;
+      }
+      return list;
+    };
+    // The crest: the middle and far sizes, two to one, and a near one in seven, their tips within a sixth of a window
+    // under the ceiling and most of them near it; carried on stalks as the raised ranks are. Behind every other
+    // frond of the stand.
+    const crest = (seed: number, n: number): Item[] => {
+      const R = rng(seed);
+      const out: Item[] = [];
+      for (let i = 0; i < n; i++) {
+        const layer = i % 7 === 3 ? 2 : i % 3 === 2 ? 0 : 1;
+        const kinds = layer === 2 ? NEAR : layer ? MID : FAR;
+        const kind = kinds[Math.floor(R() * kinds.length)];
+        const fx = -0.03 + 1.06 * ((i + 0.15 + R() * 0.7) / n);
+        const sz = layer === 2 ? 1.18 + R() * 0.24 : layer ? 0.74 + R() * 0.32 : 0.52 + R() * 0.18;
+        let lean = (R() - 0.5) * 2 * 0.18;
+        if (kind === 'woven') lean *= 0.6;
+        const drop = R() * R() * 0.17 * U;
+        const it = put(R, kind, layer, 1, LINE.rail, fx * W, 0, sz, lean);
+        if (!it) continue;
+        it.dy = it.up - 6 - (TOP - drop);
+        out.push(it);
+      }
+      return out.sort((a, b) => a.f.layer - b.f.layer);
+    };
+    // A wing: the stand gone on up one side of the window, its fronds' tips from a quarter of a window inside the
+    // cover's foot down to a third of a window inside the stand, one every twenty-second of a window, each leaning
+    // in. Between the cover's last blade and the stand's ceiling (the opening's height: where the far arm and the
+    // title pass) every blade of it keeps to its own side, `room` px from the edge, in the gustiest gust (posed bent
+    // GUST_BEND either way), and it stands as far in as that leaves: a small upright one whole inside the edge, of
+    // a large or leaning one only its inner leaflets in the window. Above the opening and under it a wing's fronds
+    // lean further in, across the cover's foot and the stand's crest: the opening's corners. Each is carried on its
+    // stalk, which runs on from its foot to the window's edge or to behind the rail, whichever it meets first, so
+    // none ends on the sky. They are stiffer than the stand's (held nearer the hand), so they keep nearer their
+    // side. The middle and far sizes by turns, and at the right (where the rail's lines are not) a near one now and
+    // then; palms more than the stand has, so a wing is of the cover's green.
+    const inward = (it: Item, right: boolean, ya: number, yb: number): number => {
+      let m = -1e9;
+      for (const b of [-1, 0, 1]) {
+        P.x = 0; P.y = 0; P.L = it.L; P.lean = it.lean; P.bend = b * GUST_BEND * it.flex; P.push = 0; P.gust = b ? 1 : 0; P.t = 0; P.pr = 0;
+        const n = pose(it.f, P, TIPS);
+        for (let i = 0; i < n; i += 2) {
+          if (TIPS[i + 1] < ya || TIPS[i + 1] > yb) continue;
+          const x = right ? -TIPS[i] : TIPS[i];
+          if (x > m) m = x;
+        }
+      }
+      return m + 14 + (it.f.kind === 'woven' ? 0.03 * it.L : 0);
+    };
+    const wing = (seed: number, right: boolean, room: number): Item[] => {
+      const out: Item[] = [];
+      if (room < 0.13 * U) return out;
+      const R = rng(seed);
+      const yc = head.c1 - head.rail, yt = -TOP;
+      // (its highest tips keep under the line the cover is whole to: nothing of it shows while the window is wholly cover)
+      const y0 = Math.max(yc - 0.27 * U, head.cd - head.rail + 0.13 * U), y1 = yt + 0.32 * U;
+      const n = Math.max(3, Math.round((y1 - y0) / (0.045 * U)));
+      const sgn = right ? -1 : 1;
+      for (let i = 0; i < n; i++) {
+        const ty = y0 + ((i + 0.1 + R() * 0.8) / n) * (y1 - y0);
+        const layer = right && i % 4 === 1 ? 2 : i % 2 ? 0 : 1;
+        const kinds = layer === 2 ? NEAR : layer ? MID : FAR;
+        let kind = kinds[Math.floor(R() * kinds.length)];
+        const corner = ty < yc - 0.04 * U || ty > yt + 0.03 * U;
+        if (kind !== 'palm' && (corner || R() < 0.45)) kind = 'palm'; // (and a plaited palm is carried upright)
+        const sz = layer === 2 ? 0.95 + R() * 0.3 : layer ? 0.74 + R() * 0.32 : 0.5 + R() * 0.2;
+        const it = put(R, kind, layer, 1, LINE.rail, right ? W + 60 : -60, 0, sz, 0);
+        const r1 = R(), r2 = R(), r3 = R();
+        if (!it) continue;
+        it.flex *= 0.6;
+        it.lean = sgn * (corner ? 0.42 + 0.4 * r1 : kind === 'woven' ? 0.04 + 0.2 * r1 : 0.06 + 0.44 * r1 * r1);
+        it.dy = ty + 0.93 * it.L * Math.cos(it.lean);
+        // its foot this far outside the edge (inside it: negative)
+        const off = Math.max(-0.55 * room, inward(it, right, yc - 0.02 * U - it.dy, yt + 0.02 * U - it.dy) - room * (1 - 0.18 * r3), corner ? (0.012 + 0.02 * r2) * U : -1e9);
+        it.x = right ? W + off : -off;
+        it.pole = Math.min((Math.max(0, -off) + 46) / Math.max(0.02, Math.sin(Math.abs(it.lean))), (36 - it.dy) / Math.cos(it.lean));
+        it.sag = (r2 - 0.5) * 0.03 * it.pole;
+        measure(it, SWING);
+        out.push(it);
+      }
+      return out.sort((a, b) => a.f.layer - b.f.layer);
+    };
+    items.push(...stalked(crest(60413, Math.round(28 * wide))));
+    items.push(...stalked(under(rank(4131, 1, LINE.rail, -0.95 * U, 0.08 * U, 0.8, false, [0, 1]))));
+    items.push(...stalked(under(rank(20250413, 1, LINE.rail, -0.665 * U, 0.07 * U, 1, false))));
     items.push(...rank(13042025, 1, LINE.rail, 0, 0, 1, false));
+    items.push(...wing(1304, false, sideL));
+    items.push(...wing(2504, true, W - sideR));
+    standUp = 0;
+    for (const it of items) standUp = Math.max(standUp, it.up - it.dy);
 
     // ---- the cover: every frond of it is rooted at one of the window's two sides. Where one stands (its tip
     // anywhere across the window and down the cover) its stalk runs on from its foot and off by that edge, so none
@@ -331,12 +456,12 @@ export function romeFronds(ctx: LightContext): LightHandle {
       const R = rng(7707);
       const span0 = -fr + 16, span1 = len + ft - 16;
       const made: Item[] = [];
-      const place = (layer: number, n: number, kinds: Kind[], size: [number, number]) => {
+      const place = (layer: number, n: number, kinds: Kind[], size: [number, number], from = span0) => {
         for (let i = 0; i < n; i++) {
           let kind = kinds[Math.floor(R() * kinds.length)];
           const sz = size[0] + R() * (size[1] - size[0]);
-          // where its tip is: spread evenly down the cover, anywhere across
-          const ty = span0 + ((i + R()) / n) * (span1 - span0);
+          // where its tip is: spread evenly down the cover (or down its foot, from `from`), anywhere across
+          const ty = from + ((i + R()) / n) * (span1 - from);
           const tx = (0.02 + 0.96 * ((i * 0.6180339887 + R() * 0.35) % 1)) * W;
           const v = (ty - span0) / (span1 - span0);
           // how far it is turned from upright, by where down the cover its tip is
@@ -372,6 +497,35 @@ export function romeFronds(ctx: LightContext): LightHandle {
       place(0, Math.round(78 * wide * k), FAR, [0.48, 0.7]);
       place(1, Math.round(50 * wide * k), MID, [0.74, 1.06]);
       place(2, Math.round(26 * wide * k), NEAR, [1.12, 1.56]);
+      // the frame's top: more hanging blades through the foot's last third of a window, so the cover's last blades
+      // over the far arm are many (placed after the rest: the cover is the same fronds as it was, and these)
+      const tail = span1 - 0.3 * U;
+      place(0, Math.round(8 * wide), FAR, [0.48, 0.7], tail);
+      place(1, Math.round(7 * wide), MID, [0.74, 1.06], tail);
+      place(2, Math.round(5 * wide), NEAR, [1.12, 1.4], tail);
+      // The title comes up as the cover's last blade leaves its place (`stretch` below: the line c1 a hand over its
+      // top). A hanging blade swings lower as a gust straightens it. Any of the cover's that would then reach under
+      // c1 in the title's columns is made as stiff as a plaited palm (it swings a third as far), and hung higher by
+      // what it is still over, so none is ever behind the words.
+      const floor = len + ft + 0.012 * UE;
+      const xa = words[0] - 0.03 * UE, xb = words[1] + 0.03 * UE;
+      const lowest = (it: Item): number => {
+        let low = -1e9;
+        for (const b of [-1, 0, 1]) {
+          P.x = it.x; P.y = 0; P.L = it.L; P.lean = it.lean; P.bend = b * GUST_BEND * it.flex; P.push = 0; P.gust = b ? 1 : 0; P.t = 0; P.pr = 0;
+          const n = pose(it.f, P, TIPS);
+          for (let i = 0; i < n; i += 2) if (TIPS[i] > xa && TIPS[i] < xb && TIPS[i + 1] > low) low = TIPS[i + 1];
+        }
+        return it.dy + low;
+      };
+      for (const it of made) {
+        if (xb <= xa || it.x - it.left > xb || it.x + it.right < xa || it.dy + it.down < floor) continue;
+        if (lowest(it) <= floor) continue;
+        it.flex = Math.min(it.flex, 0.45);
+        const over = lowest(it) - floor;
+        if (over > 0) it.dy -= over;
+        lifted++;
+      }
       items.push(...made.sort((a, b) => a.f.layer - b.f.layer));
       U = UE;
     }
@@ -421,6 +575,18 @@ export function romeFronds(ctx: LightContext): LightHandle {
     const text = ctx.railText();
     railEdge = text.length ? Math.max(...text.map((r) => r.right)) : 0;
     photos = ctx.photos('old-city', 'palm-sunday');
+    // the frame's wings keep outside the far arm's columns and the title's (and a hand's breadth more)
+    words = [W, 0];
+    if (title) {
+      for (const el of title.children) {
+        const g = document.createRange();
+        g.selectNodeContents(el);
+        const q = g.getBoundingClientRect();
+        if (q.width > 0) words = [Math.min(words[0], q.left), Math.max(words[1], q.right)];
+      }
+    }
+    sideL = Math.max(0, Math.min(words[0] - 22, W / 2 + ARM_X[0] - 22));
+    sideR = Math.min(W, W / 2 + ARM_X[1] + 28);
     // the title stands on open sky: from where the cover's last blade has gone up past it to where the stand's
     // highest tips come up under it (its box where it is pinned)
     if (title) {
@@ -464,8 +630,8 @@ export function romeFronds(ctx: LightContext): LightHandle {
 
   // --- what is on screen --------------------------------------------------------------------------------------------
   let sy = window.scrollY;
-  /** the fronds' reach down the page: from the cover's first tips (or the stand's, under the cloud) to the rail */
-  const span = (): [number, number] => [cover === 'fronds' ? head.fringe : head.tips - 40, head.rail + 0.12 * VH];
+  /** the fronds' reach down the page: from the cover's first tips (or the stand's and its wings', under the cloud) to the rail */
+  const span = (): [number, number] => [cover === 'fronds' ? head.fringe : Math.min(head.tips, head.rail - standUp) - 40, head.rail + 0.12 * VH];
   const near = (by: number) => { const [a, b] = span(); return sy + VH > a - by && sy < b + by; };
   const live = () => !document.hidden && near(0.3 * VH);
   const moving = () => !still() && pinT === null && live();
@@ -748,7 +914,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
     moving: () => moving(),
     state: () => ({
       megapixels: bands.flatMap((b) => b.strips.map((t) => (t.c.width * t.c.height) / 1e6)), pxPerCss: px, tier: gov.tier, still: still(), cover,
-      fronds: items.length, stand: items.filter((i) => i.set === 1).length, painted, pictures, drawMs: cost, phases, period, head, stretch, dismissed,
+      fronds: items.length, stand: items.filter((i) => i.set === 1).length, standUp, sides: [sideL, sideR], words, lifted, painted, pictures, drawMs: cost, phases, period, head, stretch, dismissed,
       photo: aimed, mph: pinWind ?? now.speed * MPH, gustMph: now.gust * MPH, from: now.from, cloud: now.cloud, running: raf !== 0,
     }),
   };

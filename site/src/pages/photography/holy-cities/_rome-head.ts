@@ -11,8 +11,20 @@
 //            position from c0 to cd less a window: at Jack's window a full window of scroll and a little over. Under
 //            it Jerusalem's stone ends and Rome's sky begins.
 //   cd..c1   the cover's foot: hanging blades (or the deck's underside in wisps) thinning on the sky
-//   c1..tips open sky, the far arm of the colonnade at the eye's level; the title stands here
-//   tips     the highest tips of the fronds that rise from behind the near balustrade
+//   c1..tips THE FRAME (October 7, 2026, after Jack: a moving frame round the Vatican, with no dead space at its centre). Sky, with the far arm of the colonnade
+//            at the eye's level, and round it fronds: the cover's last blades over it, the stand's tips under it, and
+//            down both sides of the window the stand's fronds gone on up to the cover's foot (the wings:
+//            _rome-fronds.ts), which keep outside the arm's columns and the title's. So the fronds are one passage:
+//            the cover, the frame, the stand. The opening is as tall as its two tenants need and no taller. They
+//            ride the page and the arm does not (it stands 190 px tall at the window's middle), so the arm is clear
+//            of every blade for the opening's height less those 190 px: at Jack's window about 0.57 of a window of
+//            scroll. The title is pinned 90 px down the window and 234 px tall, and stands on clear sky from when
+//            the cover's last blade is a hand over it to when the stand's tips are a hand under it: skyGap less
+//            0.245 of a window (0.465). What the window can hold of the cover's blades and the stand's tips at
+//            once, over and under the arm, is therefore a window less the opening: about an eighth of it each.
+//            The wings are what makes the frame through the rest.
+//   tips     the highest tips of the fronds that rise from behind the near balustrade (none stands higher, however
+//            the wind takes it; from a tenth of a window under this line they are many)
 //   dense    from here down to the rail they are dense: no sky between them
 //   rail     the top of the near balustrade's rail, RAIL_ABOVE of a window over the first photograph
 //   first    the top of Palm Sunday's first photograph (the cardinals)
@@ -32,10 +44,15 @@ export const HEAD = {
   railAbove: 0.25,
   /** the fronds are dense from the rail to this height above it, metres (where a saint's head would be, and a little) */
   denseM: 3.7,
-  /** their highest tips, metres above the rail */
-  tipsM: 5.6,
-  /** open sky between the cover's last blade and the highest tip, windows */
-  skyGap: 0.75,
+  /** their highest tips, metres above the rail (5.6 until October 7, 2026: a few tips stood that high and the sky
+   *  under them was open for half a window more than it looked) */
+  tipsM: 5.0,
+  /** the frame's opening: sky between the cover's last blade and the highest tip, windows (0.75 before the frame). At
+   *  Jack's window the far arm is clear in it for 0.57 of a window of scroll and the title up for 0.465. */
+  skyGap: 0.71,
+  /** and never less than the title needs to stand on clear sky for this much of a window of scroll (its own height
+   *  and a hand over and under it more: in a small window the title is nearly as tall and the window shorter) */
+  titleUp: 0.45,
   /** the cover's foot: its blades (its wisps) thin over this much, windows */
   footFringe: 0.4,
   /** the cover is whole from this far below the Old City's last photograph, windows (Jerusalem's stone ends at 0.6) */
@@ -45,8 +62,14 @@ export const HEAD = {
 } as const;
 
 /** The palms track's length, windows: what the lines above come to at Jack's window (2000 x 1200) with the cover
- *  whole for a window of scroll and forty pixels over. _HolyCities.astro sets the track to this. */
-export const HEAD_SCREENS = 5.8;
+ *  whole for a window of scroll and forty pixels over. _HolyCities.astro sets the track to this. (5.8 before the
+ *  frame; less now by the stand's tips, 0.6 m lower, and the opening, 0.04 of a window shorter.) */
+export const HEAD_SCREENS = 5.55;
+
+/** The far arm's place across the window, px from the window's middle: its left end and its right, as painted (it is
+ *  240 m off: neither the window's size nor the elevation's scale moves it by a pixel that matters). Measured on
+ *  the painted pixels at 2000 x 1200: 748 to 1638. The frame's wings keep outside it. */
+export const ARM_X = [-252, 638] as const;
 
 export type Cover = 'fronds' | 'cloud';
 /** Which cover out of Jerusalem: the fronds (the default), or the cloud with ?cover=cloud. Jack rules between them. */
@@ -129,7 +152,8 @@ export function headLayout(room: HTMLElement, skyQ: number | null = null, small 
     rail = styl - RAIL_M * m;
   }
   const tips = rail - HEAD.tipsM * m;
-  const c1 = tips - HEAD.skyGap * vh;
+  const titleH = track?.querySelector<HTMLElement>('[data-hc-title]')?.offsetHeight ?? 0;
+  const c1 = tips - Math.max(HEAD.skyGap * vh, HEAD.titleUp * vh + titleH + 70);
   const c0 = oc + HEAD.coverTop * vh;
   // (a page too short for all of it keeps the cover's foot under its head: the sky between gives way first)
   const cd = Math.max(c0 + 0.6 * vh, c1 - HEAD.footFringe * vh);
