@@ -17,14 +17,17 @@
 // is the island's toy. `?door=click` makes a click on the slab the door instead, for comparison.
 //
 // THE FRAME. The words stand in the void and the island must never pass under them: frame.ts, after each mount.
+// Then the page tells the engine where its words' band ends (ctx.frame.top) and, on an island with a sky dome,
+// chooses the words' inks from the sky behind them (`?text=ink`, the default: dark ink on a light sky) or asks the
+// engine to darken the sky toward the top edge under light words (`?text=veil`); frame.ts, inkTheWords.
 //
-// Address: ?island=<name> (abisko, australia, sand-to-sea, high-places, holy-cities, wyoming), ?door=click,
+// Address: ?island=<name> (abisko, australia, sand-to-sea, high-places, holy-cities, wyoming), ?door=click, ?text=veil,
 // ?frame=off (each island as its thread framed it, words or no words), ?fail=<name> (that island's load fails:
 // for the check), and the engine's and the islands' own switches.
 // Checks: window.__islandsPage { state(), idle(), go(name) }; the engine's window.__island is the mounted island's.
 import { mountIsland } from '../index';
 import type { IslandHandle } from '../types';
-import { clearTheWords } from './frame';
+import { clearTheWords, inkTheWords, wordsBand, type TextChoice } from './frame';
 import { LOAD } from './load';
 import { ORDER, type IslandId } from './words';
 
@@ -69,6 +72,8 @@ export function startPage(): void {
   let failed = false;
   /** how far back the page moved the island's orbit to clear the words (frame.ts): 1 is not at all */
   let moved = 1;
+  /** the words' inks (or veil) chosen for the island's sky (frame.ts) */
+  let text: TextChoice | null = null;
   /** the room whose words are up (the page's HTML shows the first before this runs); null while they are down */
   let said: number | null = wanted;
   let waiters: (() => void)[] = [];
@@ -109,6 +114,10 @@ export function startPage(): void {
     const h = handle;
     handle = null;
     awake = null;
+    // the page's own inks again, until the next island's sky says otherwise
+    root.style.removeProperty('--ink');
+    root.style.removeProperty('--ink-muted');
+    text = null;
     if (h) {
       try {
         await h.dispose();
@@ -149,6 +158,10 @@ export function startPage(): void {
           }
           // the island out from under the words through its whole turn (frame.ts)
           moved = q.get('frame') === 'off' ? 1 : clearTheWords(h);
+          // the words' band for the engine, and the words' inks on a coloured sky (frame.ts; ?text=ink|veil)
+          h.ctx.frame.top = wordsBand();
+          text = inkTheWords(h, q.get('text') === 'veil' ? 'veil' : 'ink');
+          if (text.mode !== 'none') h.ctx.requestFrame();
           if (doorClick) {
             h.onPick((e) => {
               if (e.type === 'up' && e.point) void enter();
@@ -303,7 +316,7 @@ export function startPage(): void {
 
   // ---- checks
   (window as unknown as { __islandsPage?: unknown }).__islandsPage = {
-    state: () => ({ wanted: ORDER[wanted], awake: awake === null ? null : ORDER[awake], mounted: !!handle, up, running, entering, failed, moved, descent: !!handle?.descend }),
+    state: () => ({ wanted: ORDER[wanted], awake: awake === null ? null : ORDER[awake], mounted: !!handle, up, running, entering, failed, moved, descent: !!handle?.descend, text, band: handle?.ctx.frame.top ?? 0 }),
     idle: (): Promise<void> => (running ? new Promise<void>((r) => waiters.push(r)) : Promise.resolve()),
     go: (name: IslandId) => choose(ORDER.indexOf(name)),
   };
