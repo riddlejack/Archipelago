@@ -50,6 +50,9 @@ export interface NearUniforms {
   /** How closed the stand is: 1 the closed flat (look a), about 0.55 the open brush (look b). */
   stand: N;
   nearOn: N;
+  /** Where the module's plants stand at all (east, north, radius), and the size on screen under which it draws no shrub. */
+  zone: N;
+  sageCut: N;
 }
 
 const c3 = (c: readonly number[]): N => vec3(c[0], c[1], c[2]);
@@ -186,7 +189,9 @@ export function nearEarth(P: N, noise: Texture, U: NearUniforms, grow: N, grass:
   // ---- the sage as paint, where the module's plants have stopped: px per metre as the module measures it
   const depth = max(dot(P.sub(U.camReal), U.camFwd), 0.5);
   const pxm = U.pxPerRad.div(depth);
-  const paint = mix(float(1), float(1).sub(smoothstep(40, 50, pxm)), U.sageOn);
+  // (and, with the hill cut, only inside its true circle: beyond it the stand is always paint)
+  const planted = U.sageOn.mul(float(1).sub(smoothstep(U.zone.z.sub(14), U.zone.z.sub(2), length(P.xy.sub(U.zone.xy)))));
+  const paint = mix(float(1), float(1).sub(smoothstep(U.sageCut, U.sageCut.mul(1.25), pxm)), planted);
   const keep = grow.mul(U.stand).mul(mix(float(1), float(0.3), grass));
   const leaf = texture(noise, p.div(0.97).add(vec2(0.11, 0.83)));
   const leafy = texture(noise, p.div(3.7).add(vec2(0.57, 0.39)));

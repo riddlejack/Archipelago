@@ -7,6 +7,7 @@
 //   ?view=down&e=<east>&n=<north>&ppm=<px>  straight down on a real (east, north) from high above through a narrow
 //                                           lens (it stands in for an orthographic camera), `ppm` CSS px per
 //                                           metre at the ground; west is up, as in the orbit at azimuth 0
+//                                           (the hill cut: e and n default to the saddle, ppm to 4)
 //
 // Conventions are the poses file's: heading in degrees clockwise from true north; pitch positive above the
 // horizon; roll positive when the camera is turned anticlockwise about its axis seen from behind (the horizon

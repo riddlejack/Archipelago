@@ -119,6 +119,15 @@ export function drawnTrail(rays: [number, number], cover: [number, number], gate
   return { points, width: 0.9 };
 }
 
+/** Where plants stand as geometry: within `r` metres of `at` (the hill cut's true circle), thinning out over its last 12 m. */
+export interface Zone {
+  at: [number, number];
+  r: number;
+}
+const inZone = (z: Zone | undefined): ((e: number, n: number) => number) => (z ? (e, n) => 1 - smooth01((Math.hypot(e - z.at[0], n - z.at[1]) - (z.r - 14)) / 12) : () => 1);
+const zoneBounds = (z: Zone | undefined, b: [number, number, number, number]): [number, number, number, number] =>
+  z ? [Math.max(b[0], z.at[0] - z.r), Math.max(b[1], z.at[1] - z.r), Math.min(b[2], z.at[0] + z.r), Math.min(b[3], z.at[1] + z.r)] : b;
+
 export interface SageMount {
   sage: Sage;
   look: Look;
@@ -131,18 +140,20 @@ export interface SageMount {
  * The sage on the island: `parent` is the island's world (x north, y up, z east, the slab's centre at the origin).
  * Wind: the record's blend at 15:45. Sun: toward the sun in real space (east, north, up).
  */
-export function mountSage(parent: Object3D, terrain: Terrain, cut: Cut, o: { look: Look; sun: [number, number, number]; rays: [number, number]; cover: [number, number]; crest?: { a: [number, number]; b: [number, number]; r: number } }): SageMount {
+export function mountSage(parent: Object3D, terrain: Terrain, cut: Cut, o: { look: Look; sun: [number, number, number]; rays: [number, number]; cover: [number, number]; crest?: { a: [number, number]; b: [number, number]; r: number }; zone?: Zone; minPx?: number; triangles?: number }): SageMount {
   const r: Rect = cut.rect;
   const trail = drawnTrail(o.rays, o.cover);
   const wind = record.wind.at_1545;
   const sage = createSage({
     heightAt: (e, n) => terrain.heightAt(e, n),
-    density: sageDensity(terrain, o.crest),
+    density: ((d, z) => (e: number, n: number) => d(e, n) * z(e, n))(sageDensity(terrain, o.crest), inZone(o.zone)),
     trail,
     look: o.look,
     wind: { speed: wind.speed_ms, fromDeg: wind.from_deg },
     sun: o.sun,
-    bounds: [r.west + 20, r.south + 20, r.east - 20, r.north - 20],
+    bounds: zoneBounds(o.zone, [r.west + 20, r.south + 20, r.east - 20, r.north - 20]),
+    minPx: o.minPx,
+    triangles: o.triangles,
   });
   // the module's x east, y up, z south onto the world's x north, y up, z east: a quarter turn about y, and the
   // gate (its origin) put where the world has it
@@ -170,7 +181,7 @@ export function mountSage(parent: Object3D, terrain: Terrain, cut: Cut, o: { loo
  * tree; none on water, bare or built ground, on ground steeper than about 37 degrees, on the trail, or in the open
  * crest (a few at its edges). Kept on a 6 m grid.
  */
-export function treeDensity(terrain: Terrain, o: { at: [number, number]; reach: number; crest?: { a: [number, number]; b: [number, number]; r: number }; trail?: Trail }): (east: number, north: number) => number {
+export function treeDensity(terrain: Terrain, o: { at: [number, number]; reach: number; crest?: { a: [number, number]; b: [number, number]; r: number }; trail?: Trail; zone?: Zone }): (east: number, north: number) => number {
   const G = 6;
   const cache = new Map<number, number>();
   const hill = hillOpen(terrain);
@@ -209,7 +220,8 @@ export function treeDensity(terrain: Terrain, o: { at: [number, number]; reach: 
     if (toTrail) v *= smooth01((toTrail(e, n) - 4) / 5);
     // closed within 120 m of the hill, a tenth of that past 640 m (cores and single trees over the ground's painted
     // crowns): a tree is never fewer than 24 blades, and a closed stand to the reach is more trees than a frame affords
-    const thin = 1 - 0.9 * smooth01((far - 120) / 520);
+    // (inside the hill cut's true circle the stand is closed throughout: it is all the trees there are)
+    const thin = o.zone ? 1 : 1 - 0.9 * smooth01((far - 120) / 520);
     return v * slope * thin * (1 - smooth01((far - o.reach * 0.9) / (o.reach * 0.1)));
   };
   return (e, n) => {
@@ -261,16 +273,16 @@ export interface TreeMount {
  * eased: a tree's shade multiplies the ground under it, the shades of a closed stand lie four and five deep, and at
  * the true share its floor goes black. `dress`: given each lit material once (the island's air and cast shadow).
  */
-export function mountTrees(parent: Object3D, terrain: Terrain, cut: Cut, o: { at: [number, number]; reach: number; sun: [number, number, number]; sunShare: [number, number, number]; crest?: { a: [number, number]; b: [number, number]; r: number }; trail?: Trail; triangles?: number; dress?: (m: Material) => void }): TreeMount {
+export function mountTrees(parent: Object3D, terrain: Terrain, cut: Cut, o: { at: [number, number]; reach: number; sun: [number, number, number]; sunShare: [number, number, number]; crest?: { a: [number, number]; b: [number, number]; r: number }; trail?: Trail; triangles?: number; dress?: (m: Material) => void; zone?: Zone }): TreeMount {
   const r: Rect = cut.rect;
   const wind = record.wind.at_1545;
   const trees = createTrees({
     heightAt: (e, n) => terrain.heightAt(e, n),
-    density: treeDensity(terrain, o),
+    density: ((d, z) => (e: number, n: number) => d(e, n) * z(e, n))(treeDensity(terrain, o), inZone(o.zone)),
     kind: aspenShare(terrain),
     wind: { speed: wind.speed_ms, fromDeg: wind.from_deg },
     sun: o.sun,
-    bounds: [Math.max(r.west + 20, o.at[0] - o.reach), Math.max(r.south + 20, o.at[1] - o.reach), Math.min(r.east - 20, o.at[0] + o.reach), Math.min(r.north - 20, o.at[1] + o.reach)],
+    bounds: zoneBounds(o.zone, [Math.max(r.west + 20, o.at[0] - o.reach), Math.max(r.south + 20, o.at[1] - o.reach), Math.min(r.east - 20, o.at[0] + o.reach), Math.min(r.north - 20, o.at[1] + o.reach)]),
     triangles: o.triangles,
   });
   trees.uniforms.sunShare.value.set(Math.min(0.5, o.sunShare[0]), Math.min(0.5, o.sunShare[1]), Math.min(0.5, o.sunShare[2]));

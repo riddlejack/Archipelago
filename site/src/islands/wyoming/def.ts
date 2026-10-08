@@ -1,4 +1,6 @@
-// Wyoming: the valley below the Tetons as an island, the range its far wall (the far edge faces west).
+// Wyoming: the sage hill where he rode, below the Tetons, as an island: the hill at true scale and the valley and the
+// range folded in round it by forced perspective, the range standing on the far rim (the far edge faces west) at the
+// elevation angle and with the skyline the hill sees (remap.ts, the hill cut). ?cut=true is the whole valley at true scale.
 // 39.5 x 33 km of USGS 3DEP ground (10 m on the range block and on the hill, the ranch flat and the river; 30 m elsewhere), ESA WorldCover and mapped ice
 // (data/record.json has every source), under the sun of the rays photograph: 11 August 2025, 3:44:47 pm.
 //
@@ -9,8 +11,14 @@
 // ADDRESS (on top of the engine's own switches, types.ts):
 //   ?view=gate|rays|riders|family|cover   the camera where a photograph was taken (views.ts, data/poses.json)
 //   ?view=down&e=&n=&ppm=             straight down on a real (east, north), ppm CSS px per metre
-//   ?cut=true|diorama  &R0= &s=       the forced-perspective cut and its two lengths (remap.ts); &back= how far
-//                      &saddle=e,n    west of the saddle the slab reaches, &saddle= the point it is true from
+//   ?cut=true                         the whole valley at true scale (36 x 37 km), to compare. Without it: THE HILL CUT
+//                                     (remap.ts), the hill where he stood true out to &R0= (200 m) and the valley and
+//                                     range folded onto a slab that reaches &slab=west,east,south,north metres from
+//                                     the saddle (470,300,300,380); &back= the real east coordinate its far rim stands
+//                                     on (-26000); &saddle=e,n another seat. A posed camera seats the saddle at its
+//                                     own eye; the orbit's and ?view=down's seat is the cover photograph's eye
+//   ?az= &el= &dist=  &te= &tn= &tu=  the hill cut's first view, and its orbit's centre from the saddle (metres)
+//   ?sagePx=                          device pixels per metre under which no shrub is drawn (7 in the orbit, 40 posed)
 //   ?sun=<utc>|gate                   another instant for the sun (gate: the gate photograph's, 8 August 13:26)
 //   ?t=<seconds>                      freeze island time (and the drift)      ?zoom=  the orbit's start, of the fitted distance
 //   ?west= &east= &south= &north=     the true cut's slab, metres from the gate
@@ -21,9 +29,8 @@
 //                                     plain: the same minute under a clear sky, the thin air. 0: rays, and no sky drawn
 //                                     behind a posed camera.  &beam=sun: the gaps' light on the true sun (clouds.ts)
 //   ?sage=a|b|0                       the sage's look (a: the closed flat, the default; b: the open brush), or none.
-//                                     The true cut only: with ?cut=diorama the sage is left out (its plants are true
-//                                     size and the diorama's ground is not), and the ground paints its stand instead
-//   ?trees=1|0                        the trees (trees/) round the hill where he stood (on unless ?trees=0: see TREES_ON). The true cut only.
+//                                     With the hill cut it stands inside the true circle; beyond it the ground paints its stand
+//   ?trees=1|0                        the trees (trees/) round the hill where he stood (on unless ?trees=0: see TREES_ON); with the hill cut, inside the true circle.
 //                                     &treeReach=<m> how far from the hill (1800), &treeTris= their triangle budget (900000)
 //   ?near=0                           the ground without the near earth (earth.ts)
 //   ?crest=<m>|0                      half-width of the open crest drawn where he stood (default 24; 0: the map's forest)
@@ -52,8 +59,8 @@ import { AIR, AIR_RAYS, makeAir, type Air, type AirParams } from './air';
 import { CLOUDS, beamOfSun, makeClouds, type Clouds } from './clouds';
 import { makeHour, type Hour, type HourParams } from './sky';
 import { Ground, makeUniforms, type GroundNodes, type GroundUniforms, type LodOptions } from './ground';
-import { drawnTrail, mountSage, mountTrees, type SageMount, type TreeMount } from './plants';
-import { DATA, DEFAULT_SLAB, dioramaCut, displayToWorld, lift, pointToReal, toDisplay, trueCut, type Cut, type Rect } from './remap';
+import { drawnTrail, mountSage, mountTrees, type SageMount, type TreeMount, type Zone } from './plants';
+import { DATA, DEFAULT_SLAB, HILL_BACK, HILL_R0, HILL_SLAB, displayToWorld, hillCut, lift, pointToReal, toDisplay, trueCut, type Cut, type Reach, type Rect } from './remap';
 import { Terrain, loadSheets } from './sheets';
 import { GATE_FALLBACK, PATCHES, downVantage, poseFor, poseVantage, readPoses, type Pose, type Vantage } from './views';
 
@@ -71,6 +78,12 @@ const GATE_UTC = GATE_FALLBACK.utc as string;
  * near ones come out a tenth of their blades drawn three times the size (coarse triangles), below the bar.
  */
 const TREES_ON = true;
+
+/**
+ * The hill cut's first view and the orbit's limits. `target`: metres east, north and up of the saddle, the point
+ * the orbit turns about. `sagePx`: device pixels per metre under which no shrub is drawn.
+ */
+const HILL_VIEW = { azimuth: -24, elevation: 12, distance: 320, minElevation: 9, maxElevation: 40, minDistance: 250, maxDistance: 620, target: [-55, 0, 4] as [number, number, number], sagePx: 7 };
 
 export interface WyomingWorld {
   cut: Cut;
@@ -117,20 +130,42 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
   const slab: Rect = { west: num('west', DEFAULT_SLAB.west), east: num('east', DEFAULT_SLAB.east), south: num('south', DEFAULT_SLAB.south), north: num('north', DEFAULT_SLAB.north) };
   // the saddle is the gate view's own eye unless the address names another place (then: the ground there plus
   // `eye` metres, read once the sheets are in)
-  const gate = poseFor('gate', posesJson ? readPoses(posesJson) : {}) ?? GATE_FALLBACK;
+  const poses0 = posesJson ? readPoses(posesJson) : {};
+  const gate = poseFor('gate', poses0) ?? GATE_FALLBACK;
   const sad = q.has('saddle') ? (q.get('saddle') as string).split(',').map(Number) : null;
-  const eye = num('eye', gate.eye);
-  const saddle: [number, number, number] = sad ? [sad[0] || 0, sad[1] || 0, record.gate.slab_h_reads_m + eye] : [gate.east, gate.north, gate.up ?? record.gate.slab_h_reads_m + eye];
-  const diorama = q.get('cut') === 'diorama';
-  const cut = diorama ? dioramaCut(slab, DATA, saddle, num('R0', 1500), num('s', 2500), num('back', 24500)) : trueCut(slab, saddle);
+  // THE CUT. The island is the hill cut (remap.ts): the hill where he stood at true scale, the valley and the range
+  // folded in round it. Its saddle is the eye of the cover photograph ("A wrangler above the valley": where the
+  // descent ends), so that camera's picture is the true cut's; a camera posed where another photograph was taken
+  // seats the saddle at its own eye (the same construction about that spot), so each posed picture is true as well.
+  // ?cut=true is the whole valley at true scale (the saddle then only names the gate).
+  const diorama = q.get('cut') !== 'true';
+  const hillPose: Pose = poses0.cover ?? { ...GATE_FALLBACK, name: 'cover', east: 1568.5, north: -1745.4, eye: 2.4, up: undefined };
+  const seat: Pose = diorama ? (view !== 'orbit' && view !== 'down' ? poseFor(view, poses0) : null) ?? hillPose : gate;
+  const eye = num('eye', seat.eye);
+  const saddle: [number, number, number] = sad ? [sad[0] || 0, sad[1] || 0, (diorama ? 188 : record.gate.slab_h_reads_m) + eye] : [seat.east, seat.north, seat.up ?? (diorama ? 188 : record.gate.slab_h_reads_m) + eye];
+  const reachArg = (q.get('slab') ?? '').split(',').map(Number);
+  const hillSlab = (reachArg.length === 4 && reachArg.every((v) => Number.isFinite(v) && v > 0) ? reachArg : HILL_SLAB) as Reach;
+  const cut = diorama ? hillCut(DATA, saddle, num('R0', HILL_R0), hillSlab, num('back', HILL_BACK)) : trueCut(slab, saddle);
 
   // highest ground as drawn: the peaks through the cut
   let top = 0;
   for (const p of record.peaks.list) top = Math.max(top, (toDisplay(cut, p.sheet_top.east_m, p.sheet_top.north_m, p.sheet_top.up_m) as number[])[2]);
   const reach = Math.max(cut.width, cut.depth);
-  const baseDepth = Math.max(diorama ? 260 : 600, reach * 0.035);
+  // The hill cut's ground lies round its saddle's height (the hill is 190 m over the gate, the engine's datum): its
+  // lowest is the foot of the hill's north-east face, some 60 m under the eye, and the highest thing on it a ridge
+  // 2 km south that stands 9.5 degrees over the eye (taller on the slab than the range at 4.7). The base is put
+  // under that, which is a NEGATIVE depth below the datum.
+  // (measured on the island's own seat: the lowest ground 70.5 m under the eye, the highest 47.4 m over it, the rim
+  // from 7 m under to 26 m over; another seat or another slab takes wider guesses)
+  const own = diorama && seat === hillPose && !sad && hillSlab === HILL_SLAB && !q.has('R0');
+  const lowest = diorama ? saddle[2] - (own ? 74 : 85) : -200;
+  const baseDepth = diorama ? -(lowest - (own ? 14 : 30)) : Math.max(600, reach * 0.035);
+  if (diorama) top = Math.max(top, saddle[2] + (own ? 50 : 0.17 * Math.hypot(Math.max(hillSlab[0], hillSlab[1]), Math.max(hillSlab[2], hillSlab[3]))));
 
-  const lod: LodOptions = { tau: num('tau', 1), flat: num('flat', 0.35), budget: num('budget', 3.2e6), budgetFar: num('budgetFar', Math.min(2.0e6, num('budget', 3.2e6))), horizon: q.get('horizon') !== '0' };
+  // (the hill cut's orbit is given 1.5 million triangles of ground; a posed camera, which looks along the squeezed apron
+  // at the rim and is the skyline's check, 4 million)
+  // (the horizon sweep is the true cut's: its steps are the real ground's, and on the hill cut's rim one of them is a kilometre)
+  const lod: LodOptions = { tau: num('tau', 1), flat: num('flat', 0.35), budget: num('budget', diorama ? (view === 'orbit' ? 1.5e6 : 4.0e6) : 3.2e6), budgetFar: num('budgetFar', Math.min(diorama ? 1.5e6 : 2.0e6, num('budget', 3.2e6))), horizon: q.get('horizon') !== '0' && !diorama };
   // the hour's sky: the rays photograph's cloud, or the same minute clear (the flat outputs of ?debug stay clear)
   const rays = q.get('sky') !== 'plain' && !debug;
   const AIR0 = rays ? AIR_RAYS : AIR;
@@ -153,8 +188,8 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
     id: 'wyoming',
     extent: {
       size: [cut.width, cut.depth],
-      min: -200,
-      max: top * 1.02 + 6,
+      min: lowest,
+      max: diorama ? top + 6 : top * 1.02 + 6,
       lat: record.gate.lat,
       lon: record.gate.lon,
       upBearingDeg: 270,
@@ -162,15 +197,37 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
     datum: 0,
     // the engine's key at its own strength, a little whiter than its default: at 49 degrees the sun is not yet warm
     sun: { utc, color: 0xfffaf0 },
-    camera: {
-      fov: 32,
-      azimuth: num('az', -12),
-      elevation: num('el', 27),
-      driftPeriod: frozen === null ? 300 : 0,
-      near: diorama ? 0.3 : 0.5,
-      // a hand can bring the orbit down to the hill (see `about` in build): 300 m from its top
-      ...(diorama ? {} : { minDistance: 300 }),
-    },
+    camera: diorama
+      ? {
+          // THE FIRST VIEW: from the south-east and low, up the open crest he rode (the map's forest on both its flanks):
+          // the sage and the trail in front, the hilltop, and the range on the far rim behind it.
+          // The orbit turns about a point a little west of the saddle and under it, so the hill sits in the lower
+          // half of the window; it opens well inside the fitted distance (the slab's near corners are outside the
+          // window) and a hand can pull back to the whole slab. The nearest distance and the lowest angle are what
+          // the sage and the near earth hold at device pixels (ISLANDS section 9).
+          fov: 32,
+          azimuth: num('az', HILL_VIEW.azimuth),
+          elevation: num('el', HILL_VIEW.elevation),
+          // (nearer than 250 m the conifers by the camera are flat blades; lower than 9 degrees the near earth smears.
+          // Farther than 620 m or higher than 40 degrees the slab is seen as the bowl it is: the apron's rings of
+          // squeezed land cover and the range's back, which no camera on the hill sees)
+          minElevation: HILL_VIEW.minElevation,
+          maxElevation: HILL_VIEW.maxElevation,
+          minDistance: HILL_VIEW.minDistance,
+          maxDistance: HILL_VIEW.maxDistance,
+          driftPeriod: frozen === null ? 300 : 0,
+          near: 0.3,
+          target: [saddle[1] + num('tn', HILL_VIEW.target[1]) - cut.n0, saddle[2] + num('tu', HILL_VIEW.target[2]), saddle[0] + num('te', HILL_VIEW.target[0]) - cut.e0],
+        }
+      : {
+          fov: 32,
+          azimuth: num('az', -12),
+          elevation: num('el', 27),
+          driftPeriod: frozen === null ? 300 : 0,
+          near: 0.5,
+          // a hand can bring the orbit down to the hill (see `about` in build): 300 m from its top
+          minDistance: 300,
+        },
     slab: { baseDepth },
 
     ground: async (ctx: IslandContext) => {
@@ -184,7 +241,7 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
       lap('fetch and decode ms');
       const terrain = new Terrain(sheets);
       const saddleGround = terrain.heightAt(saddle[0], saddle[1]);
-      cut.saddle[2] = sad || gate.up === undefined ? saddleGround + eye : Math.max(saddleGround + 0.8, gate.up);
+      cut.saddle[2] = sad || seat.up === undefined ? saddleGround + eye : Math.max(saddleGround + 0.8, seat.up);
       lap('bounds and roughness ms');
       // the engine's sun, as a real-space vector: world x is north, y up, z east
       const s = ctx.sunDirection;
@@ -254,7 +311,13 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
       const css = (): [number, number] => [Math.max(1, window.innerWidth), Math.max(1, window.innerHeight)];
       const stand = (): void => {
         const [cw, ch] = css();
-        if (view === 'down') vantage = downVantage(num('e', 0), num('n', 0), num('ppm', 1), cut, groundAt, ch, camera.far * 0.6);
+        if (view === 'down') {
+          // (with the hill cut the camera hangs no higher than twelve times the half-frame, 300 m at least: from the
+          // 2 km the far plane allows, the hour's air between turned the ground lilac and the trees blue)
+          const ppm = num('ppm', diorama ? 4 : 1);
+          const hang = diorama ? Math.min(camera.far * 0.6, Math.max(300, (ch / ppm / 2) * 12)) : camera.far * 0.6;
+          vantage = downVantage(num('e', diorama ? saddle[0] : 0), num('n', diorama ? saddle[1] : 0), ppm, cut, groundAt, ch, hang);
+        }
         else {
           pose = poseFor(view, poses);
           vantage = pose ? poseVantage(pose, cut, groundAt, cw, ch) : null;
@@ -267,14 +330,20 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
       if (view !== 'orbit') stand();
       // the engine fits the slab for a whole turn; the orbit starts nearer, the slab filling the window when the
       // range is its far wall (a corner may touch the window's side as it turns)
-      else if (!q.has('dist')) ctx.rig.setView({ dist: ctx.rig.fittedDistance * num('zoom', 0.85) });
+      else if (!q.has('dist')) ctx.rig.setView({ dist: diorama && !q.has('zoom') ? HILL_VIEW.distance : ctx.rig.fittedDistance * num('zoom', 0.85) });
+      else ctx.rig.setView({ dist: num('dist', HILL_VIEW.distance) });
       const onResize = (): void => {
         if (rolled && ctx.rig.isFree) stand();
       };
       window.addEventListener('resize', onResize);
       ctx.onDispose(() => window.removeEventListener('resize', onResize));
 
-      // ---- the sage, on the true ground only: its plants are true size and the diorama's ground is squeezed
+      // ---- the sage, on true ground only: its plants are true size, so with the hill cut they stand inside its true
+      // circle and the squeezed apron beyond is the ground's painted stand. From the orbit a shrub is 8 to 20 device
+      // pixels to the metre, so the module's cut is brought down from 40 (it thins a plant to a dozen cut cards there)
+      const zone: Zone | undefined = diorama ? { at: [saddle[0], saddle[1]], r: cut.R0 } : undefined;
+      // (a posed camera stands among the plants: the module's own cut, and its cells near the camera first)
+      const sagePx = num('sagePx', diorama && (view === 'orbit' || view === 'down') ? HILL_VIEW.sagePx : 40);
       const sageArg = q.get('sage') ?? 'a';
       const raysAt: [number, number] = poses.rays ? [poses.rays.east, poses.rays.north] : [1450.9, -1600.4];
       const coverAt: [number, number] = poses.cover ? [poses.cover.east, poses.cover.north] : [1580.9, -1670.4];
@@ -285,24 +354,24 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
       U.crestB.value.set(crest.b[0], crest.b[1]);
       U.crestR.value = crest.r;
       let mount: SageMount | null = null;
-      if (!diorama && sageArg !== '0' && !debug) {
+      if (sageArg !== '0' && !debug) {
         const sd = ctx.sunDirection;
         const toSun = (utc === SUN_UTC ? record.sun.rays_photograph.toward_sun_enu : [sd.z, sd.x, sd.y]) as [number, number, number];
-        mount = mountSage(ctx.world, terrain, cut, { look: sageArg === 'b' ? 'b' : 'a', sun: toSun, rays: raysAt, cover: coverAt, crest });
+        mount = mountSage(ctx.world, terrain, cut, { look: sageArg === 'b' ? 'b' : 'a', sun: toSun, rays: raysAt, cover: coverAt, crest, zone, minPx: sagePx, triangles: q.has('sageTris') ? num('sageTris', 1.15e6) : undefined });
         const m = mount;
         ctx.onDispose(() => m.dispose());
       }
-      // ---- the trees, on the true ground only, round the hill where he stood (TREES_ON: the default without ?trees=)
+      // ---- the trees, on true ground only, round the hill where he stood (TREES_ON: the default without ?trees=)
       let treeMount: TreeMount | null = null;
       const treesArg = q.get('trees');
-      if (!diorama && !debug && (treesArg === null ? TREES_ON : treesArg !== '0')) {
+      if (!debug && (treesArg === null ? TREES_ON : treesArg !== '0')) {
         const sd = ctx.sunDirection;
         const toSun = (utc === SUN_UTC ? record.sun.rays_photograph.toward_sun_enu : [sd.z, sd.x, sd.y]) as [number, number, number];
         // the sun's share of the light on level open ground, from the engine's key and fill
         const key = ctx.sun.color.clone().multiplyScalar(ctx.sun.intensity * Math.max(0.05, toSun[2]));
         const fill = ctx.fill.color.clone().multiplyScalar(ctx.fill.intensity);
         const share = (k: 'r' | 'g' | 'b'): number => key[k] / Math.max(1e-6, key[k] + fill[k]);
-        const reach = num('treeReach', 1800);
+        const reach = num('treeReach', diorama ? cut.R0 + 400 : 1800);
         treeMount = mountTrees(ctx.world, terrain, cut, {
           at: raysAt,
           reach,
@@ -310,20 +379,30 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
           sunShare: [share('r'), share('g'), share('b')],
           crest,
           trail: drawnTrail(raysAt, coverAt),
-          triangles: num('treeTris', 900_000),
+          triangles: num('treeTris', diorama ? 600_000 : 900_000),
+          zone,
           // the island's air between the camera and a tree, and less light on it under the hour's cloud or in the ground's cast shadow
+          // Worked out at the VERTICES and carried across each card (the air is `seen = haze + rgb * through`): a
+          // stand's foliage is alpha-cut cards many deep, and the air per fragment (its ten shafts, the cloud, the cut's
+          // inverse) made the first view's frame 2.3 times the bare ground's. With the hill cut a tree stands on true
+          // ground, so its real place is its world place.
           dress: (m) => {
-            const real = w.nodes.realOfWorld(positionWorld);
-            const sunHere = w.air.deck(real).a.mul(w.nodes.shadow(real.xy));
-            (m as unknown as { outputNode: unknown }).outputNode = vec4(w.air.apply(output.rgb.mul(mix(float(0.5), float(1), sunHere)), real), output.a);
+            const real = cut.box ? vec3(positionWorld.z.add(U.origin.x), positionWorld.x.add(U.origin.y), positionWorld.y) : w.nodes.realOfWorld(positionWorld);
+            const lit = mix(float(0.5), float(1), w.air.deck(real).a.mul(w.nodes.shadow(real.xy))).toVarying('wyTreeLit');
+            const haze = w.air.apply(vec3(0, 0, 0), real).toVarying('wyTreeHaze');
+            const through = w.air.apply(vec3(1, 1, 1), real).sub(w.air.apply(vec3(0, 0, 0), real)).toVarying('wyTreeThrough');
+            (m as unknown as { outputNode: unknown }).outputNode = vec4(haze.add(output.rgb.mul(lit).mul(through)), output.a);
             m.needsUpdate = true;
           },
         });
-        U.treesAt.value.set(raysAt[0], raysAt[1], reach);
+        // (the ground paints a stand's floor where the trees stand whole: with the hill cut that is the true circle, about the saddle)
+        if (zone) U.treesAt.value.set(zone.at[0], zone.at[1], reach);
+        else U.treesAt.value.set(raysAt[0], raysAt[1], reach);
         const tm = treeMount;
         ctx.onDispose(() => tm.dispose());
       }
       U.sageOn.value = mount ? 1 : 0;
+      U.sageCut.value = sagePx;
       U.stand.value = sageArg === 'b' ? 0.55 : 1;
       U.nearOn.value = q.get('near') === '0' ? 0 : 1;
 
@@ -369,7 +448,10 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
         U.groundE.value.set(ctx.fill.groundColor.r, ctx.fill.groundColor.g, ctx.fill.groundColor.b).multiplyScalar(ctx.fill.intensity);
         camWorld.setFromMatrixPosition(camera.matrixWorld);
         const camD: [number, number, number] = [camWorld.z + cut.e0, camWorld.x + cut.n0, camWorld.y];
-        const camReal = pointToReal(cut, camD[0], camD[1], camD[2]);
+        // The camera in real space. With the hill cut it is where it is drawn: an orbit camera 400 m from the hill is
+        // 400 m from the hill for the air, the near earth and the sage's painted stand, and the range is its 21 km
+        // off (stretched through the cut, a camera past the true circle would stand hundreds of kilometres away).
+        const camReal: [number, number, number] = cut.box ? camD : pointToReal(cut, camD[0], camD[1], camD[2]);
         const over = camD[0] > cut.rect.west && camD[0] < cut.rect.east && camD[1] > cut.rect.south && camD[1] < cut.rect.north;
         const yRef = over ? ground.displayHeight(camD[0], camD[1]) : 0;
         ground.update(camera, camD, camReal, yRef, ctx.renderer.domElement.height);
@@ -401,7 +483,7 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
         patches: PATCHES,
         /** What stands: the cut, the sun against the record's, the camera, the tiles. */
         info: () => ({
-          cut: { diorama: cut.diorama, R0: cut.R0, s: cut.s, saddle: cut.saddle, rect: cut.rect, width: cut.width, depth: cut.depth },
+          cut: { diorama: cut.diorama, R0: cut.R0, box: cut.box, saddle: cut.saddle, rect: cut.rect, width: cut.width, depth: cut.depth },
           sun: { utc, engineTowardSunENU: [ctx.sunDirection.z, ctx.sunDirection.x, ctx.sunDirection.y], recordTowardSunENU: utc === SUN_UTC ? recSun : null, offDegrees: sunOff },
           view,
           pose,

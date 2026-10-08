@@ -42,6 +42,7 @@ import {
   UnsignedByteType,
   Vector2,
   Vector3,
+  Vector4,
   type PerspectiveCamera,
   type Texture,
 } from 'three/webgpu';
@@ -50,13 +51,13 @@ import record from './data/record.json';
 import type { Air } from './air';
 import { nearEarth } from './earth';
 import { rangeRock, SKY_ON_RANGE } from './rock';
-import { DATA, NEAR, RANGE, REFRACTION, REFRACTION_FADE, stretch, toRealEN, type Cut, type Rect } from './remap';
+import { DATA, NEAR, RANGE, REFRACTION, REFRACTION_FADE, sFor, stretch, toRealEN, type Cut, type Rect } from './remap';
 import { BLEND, FINE, type Derived, type Grid, type Sheets, type Terrain } from './sheets';
 
 // TSL's published types are narrower than its nodes (a number where a node is asked, a vec2 into a vec3):
 // the graph is checked by running it on both backends, not by the compiler.
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { abs, attribute, clamp, dot, exp, float, fract, length, max, min, mix, normalize, pow, reflect, select, smoothstep, texture, uniform, vec2, vec3 } = TSL as any;
+const { abs, attribute, clamp, dot, exp, float, fract, length, log, max, min, mix, normalize, pow, reflect, select, smoothstep, texture, uniform, vec2, vec3 } = TSL as any;
 
 // TSL's types are looser than its nodes; the graph below is checked by running it on both backends.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -261,6 +262,13 @@ export interface GroundUniforms {
   R0: N;
   s: N;
   dio: N;
+  /** The hill cut's two boxes, reach from the saddle (west, east, south, north): the slab's and the real ground's (remap.ts). */
+  boxD: N;
+  boxR: N;
+  /** Where plants stand as geometry: east, north and a radius, metres (the hill cut's true circle; the true cut: everywhere). */
+  zone: N;
+  /** Device pixels per metre under which the sage module draws no shrub (sage/lod.ts): the ground's painted stand takes over there. */
+  sageCut: N;
   rectMin: N;
   rectMax: N;
   origin: N;
@@ -302,6 +310,10 @@ export function makeUniforms(cut: Cut): GroundUniforms {
     R0: uniform(cut.R0),
     s: uniform(cut.s),
     dio: uniform(cut.diorama ? 1 : 0),
+    boxD: uniform(new Vector4(...(cut.box ? cut.box.display : [1, 1, 1, 1]))),
+    boxR: uniform(new Vector4(...(cut.box ? cut.box.real : [2, 2, 2, 2]))),
+    zone: uniform(new Vector3(cut.saddle[0], cut.saddle[1], cut.diorama ? cut.R0 : 1e9)),
+    sageCut: uniform(40),
     rectMin: uniform(new Vector2(cut.rect.west, cut.rect.south)),
     rectMax: uniform(new Vector2(cut.rect.east, cut.rect.north)),
     origin: uniform(new Vector2(cut.e0, cut.n0)),
@@ -351,11 +363,22 @@ export interface GroundNodes {
   open: (realEN: N) => N;
 }
 
-export function makeNodes(t: GroundTextures, U: GroundUniforms): GroundNodes {
+/** remap.ts `sFor`, as a node: the squeeze's length on the bearing of `dv` (from the saddle; `r` its length). */
+export function sOf(U: GroundUniforms, dv: N, r: N): N {
+  const side = (b: N): N => r.div(max(max(max(dv.x.negate().div(b.x), dv.x.div(b.y)), max(dv.y.negate().div(b.z), dv.y.div(b.w))), 1e-9));
+  const t1 = side(U.boxD).sub(U.R0);
+  const q = max(side(U.boxR).sub(U.R0).div(t1), 1.0001);
+  let l: N = log(q).add(2);
+  for (let i = 0; i < 3; i++) l = log(q.mul(l).add(1));
+  return t1.div(l);
+}
+
+export function makeNodes(t: GroundTextures, U: GroundUniforms, boxed = false): GroundNodes {
   const toReal = (d: N): N => {
     const dv = d.sub(U.saddle.xy);
     const rd = length(dv);
-    const far = U.R0.add(U.s.mul(exp(min(rd.sub(U.R0).div(U.s), 30)).sub(1)));
+    const s = boxed ? sOf(U, dv, rd) : U.s;
+    const far = U.R0.add(s.mul(exp(min(rd.sub(U.R0).div(s), 30)).sub(1)));
     // q = r / r': 1 inside R0 and with the true cut, more beyond
     const q = select(U.dio.greaterThan(0.5).and(rd.greaterThan(U.R0)), far.div(max(rd, 1)), float(1));
     return vec3(U.saddle.xy.add(dv.mul(q)), float(1).div(q));
@@ -512,14 +535,15 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
   if (o.diorama) {
     // Where the cut has squeezed the ground, neighbouring vertices along the line of sight from the saddle stand
     // many real metres apart (2.5 m of lattice is 23 m of the Grand's east face) and a crest falls between them.
-    // The vertex takes the highest elevation angle, as the saddle sees it, of five places along its own stretch
+    // The vertex takes the highest elevation angle, as the saddle sees it, of nine places along its own stretch
     // of that line: from the saddle the skyline keeps its height; from anywhere else a ridge is a metre fatter.
     const dv = real.xy.sub(U.saddle.xy);
     const r = length(dv);
     const dir = dv.div(max(r, 1));
-    const span = g.mul(slide.add(1)).mul(float(1).add(max(r.sub(U.R0), 0).div(U.s)));
+    const span = g.mul(slide.add(1)).mul(float(1).add(max(r.sub(U.R0), 0).div(sOf(U, dv, r))));
     let tan: N = lifted.sub(U.saddle.z).div(max(r, 1));
-    for (const f of [-0.4, -0.2, 0.2, 0.4]) {
+    // (nine places, edge to edge of its stretch: on the hill cut's rim a lattice step is 80 m of the range's face, and the sheets' posts are 10 m apart)
+    for (const f of [-0.5, -0.375, -0.25, -0.125, 0.125, 0.25, 0.375, 0.5]) {
       const rr = r.add(span.mul(f));
       const at = U.saddle.xy.add(dir.mul(rr));
       const h = nodes.height(at);
@@ -627,7 +651,8 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
   // the stand's floor, not its crowns; it comes in over the first half of the size at which a tree stands whole
   const stoodPx = U.pxPerRad.div(max(dot(P.sub(U.camReal), U.camFwd), 0.5));
   // (and only where the stand is closed: plants.ts thins it from 120 m out, and there the crowns stay painted)
-  const stood = smoothstep(1.6, 2.5, stoodPx).mul(smoothstep(0, 1, U.treesAt.z)).mul(float(1).sub(smoothstep(120, 450, length(P.xy.sub(U.treesAt.xy))))).mul(float(1).sub(wR));
+  // (and, with the hill cut, only inside its true circle: no tree stands on squeezed ground)
+  const stood = smoothstep(1.6, 2.5, stoodPx).mul(smoothstep(0, 1, U.treesAt.z)).mul(float(1).sub(smoothstep(120, 450, length(P.xy.sub(U.treesAt.xy))))).mul(float(1).sub(wR)).mul(float(1).sub(smoothstep(U.zone.z.sub(14), U.zone.z.sub(2), length(P.xy.sub(U.zone.xy)))));
   const forest = mix(crownPaint, c3(PALETTE.floor).mul(float(0.66).add(n1.r.mul(0.4)).add(n0.g.sub(0.5).mul(0.36)).add(n2.g.mul(0.14))), stood);
   const earth = c3(PALETTE.bare).mul(float(0.72).add(n1.r.mul(0.36)).add(n0.r.mul(0.2)));
   // late snow is white; the mapped ice is grey where its firn has gone
@@ -785,7 +810,7 @@ export class Ground {
     this.lod = lod;
     this.textures = makeTextures(terrain.sheets, derived);
     this.uniforms = U;
-    this.nodes = makeNodes(this.textures, this.uniforms);
+    this.nodes = makeNodes(this.textures, this.uniforms, !!cut.box);
     const material = groundMaterial(this.textures, this.uniforms, this.nodes, air, mat);
     this.object = new Group();
     this.object.name = 'wyoming ground';
@@ -804,7 +829,8 @@ export class Ground {
     }
 
     // the lattice stands on range-h's texel centres (5 m off the ten-metre lines) in both cuts
-    this.g0 = cut.diorama ? 2.5 : 10;
+    // (the hill cut's finest lattice is 16 cm: its far rim holds the range 470 m from the saddle, where a device pixel of the gate photograph's lens is 17 cm)
+    this.g0 = cut.diorama ? 0.15625 : 10;
     const leaf = this.g0 * PATCH;
     const span = Math.max(cut.rect.east - cut.rect.west, cut.rect.north - cut.rect.south);
     this.levels = Math.max(1, Math.ceil(Math.log2(span / leaf)));
@@ -850,12 +876,24 @@ export class Ground {
       if (p[2] < kMin) kMin = p[2];
       if (p[2] > kMax) kMax = p[2];
     }
-    // the nearest point to the saddle has the largest k
+    // the nearest point to the saddle has the largest k; and with s following the bearing a side's middle may reach
+    // farther than its corners, so the sides' middles and the tile's own are asked too
     if (c.diorama) {
       const ne = Math.min(e, Math.max(w, c.saddle[0]));
       const nn = Math.min(n, Math.max(s, c.saddle[1]));
       toRealEN(c, ne, nn, p);
       kMax = Math.max(kMax, p[2]);
+      const me = (w + e) / 2;
+      const mn = (s + n) / 2;
+      for (const [qe, qn] of [[me, mn], [w, mn], [e, mn], [me, s], [me, n]]) {
+        toRealEN(c, qe, qn, p);
+        if (p[0] < rw) rw = p[0];
+        if (p[0] > re) re = p[0];
+        if (p[1] < rs) rs = p[1];
+        if (p[1] > rn) rn = p[1];
+        if (p[2] < kMin) kMin = p[2];
+        if (p[2] > kMax) kMax = p[2];
+      }
     }
     // samples g apart in display space stand farther apart on the real ground: by 1 / k across the line of
     // sight and by dr / dr' = 1 + (r - R0) / s along it
@@ -863,7 +901,10 @@ export class Ground {
     let along = 1;
     if (c.diorama) {
       const rFar = Math.max(Math.hypot(rw - c.saddle[0], rs - c.saddle[1]), Math.hypot(re - c.saddle[0], rn - c.saddle[1]), Math.hypot(rw - c.saddle[0], rn - c.saddle[1]), Math.hypot(re - c.saddle[0], rs - c.saddle[1]));
-      along = 1 + Math.max(0, rFar - c.R0) / c.s;
+      // the shortest s the tile's bearings have (its middle's and its corners')
+      let sMin = sFor(c, (w + e) / 2 - c.saddle[0], (s + n) / 2 - c.saddle[1]);
+      for (let q = 0; q < 4; q++) sMin = Math.min(sMin, sFor(c, (q & 1 ? e : w) - c.saddle[0], (q & 2 ? n : s) - c.saddle[1]));
+      along = 1 + Math.max(0, rFar - c.R0) / sMin;
     }
     const st = this.terrain.stats({ west: rw, east: re, south: rs, north: rn }, g * Math.max(along, 1 / kMin));
     const su = c.saddle[2];
@@ -1158,8 +1199,10 @@ export class Ground {
       // the step is SWEEP_STEP on the real ground: shorter in display space where the cut has squeezed it
       let step = SWEEP_STEP;
       if (c.diorama) {
-        const rd = Math.hypot(camD[0] + midSin * d - se, camD[1] + midCos * d - sn);
-        step = Math.max(2, SWEEP_STEP / (1 + Math.max(0, stretch(c, rd) - c.R0) / c.s));
+        const sde = camD[0] + midSin * d - se;
+        const sdn = camD[1] + midCos * d - sn;
+        const ss = sFor(c, sde, sdn);
+        step = Math.max(2, SWEEP_STEP / (1 + Math.max(0, stretch(c, Math.hypot(sde, sdn), ss) - c.R0) / ss));
       }
       // nothing on the slab stands higher than this above the camera: a ray whose horizon is over it is done
       const ceiling = (topY + bend * far * far - camU) / d;
@@ -1177,7 +1220,7 @@ export class Ground {
           const dn = nd - sn;
           const rd = Math.sqrt(de * de + dn * dn);
           if (rd > c.R0) {
-            const q = stretch(c, rd) / rd;
+            const q = stretch(c, rd, sFor(c, de, dn)) / rd;
             e = se + de * q;
             n = sn + dn * q;
             k = 1 / q;

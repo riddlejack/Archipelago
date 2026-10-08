@@ -40,6 +40,8 @@ export interface SageOptions {
   seed?: number;
   /** nothing stands outside [east0, north0, east1, north1] */
   bounds?: [number, number, number, number];
+  /** device pixels per metre under which a shrub is not drawn (default 40, lod.ts SHRUB_CUT); a tuft of grass at twice it */
+  minPx?: number;
   /** the most triangles the sage submits in a frame, leaves, wood and ground shade together (default 1,150,000) */
   triangles?: number;
   /** put the plants into the sun's shadow map and let them take it. Only where the map is finer than a few centimetres a texel. */
@@ -147,6 +149,7 @@ export function createSage(o: SageOptions): Sage {
   object.name = 'sage';
   const U = makeUniforms();
   const budget = o.triangles ?? 1_150_000;
+  const shrubCut = o.minPx ?? SHRUB_CUT, grassCut = o.minPx !== undefined ? o.minPx * 2 : GRASS_CUT;
   const debug = { detail: 1 };
   let lib: Library | null = null;
   let field: Field | null = null;
@@ -261,12 +264,12 @@ export function createSage(o: SageOptions): Sage {
     corner.set(camera.matrixWorld.elements[12], camera.matrixWorld.elements[13], camera.matrixWorld.elements[14], 1).applyMatrix4(inv);
     const camX = corner.x, camZ = corner.z;
     if (!ortho) {
-      const far = pxK / SHRUB_CUT;
+      const far = pxK / shrubCut;
       if (!finite) { x0 = camX - far; x1 = camX + far; z0 = camZ - far; z1 = camZ + far; }
       x0 = Math.max(x0, camX - far); x1 = Math.min(x1, camX + far); z0 = Math.max(z0, camZ - far); z1 = Math.min(z1, camZ + far);
     }
     if (o.bounds) { x0 = Math.max(x0, o.bounds[0]); x1 = Math.min(x1, o.bounds[2]); z0 = Math.max(z0, -o.bounds[3]); z1 = Math.min(z1, -o.bounds[1]); }
-    const visibleAtAll = ortho ? pxK >= SHRUB_CUT : true;
+    const visibleAtAll = ortho ? pxK >= shrubCut : true;
 
     // ---- which plants, and how large each is on screen
     let n = 0, cells = 0, pending = 0, grassCount = 0;
@@ -284,7 +287,7 @@ export function createSage(o: SageOptions): Sage {
         if (out) continue;
         if (!ortho) {
           const w = e[3] * cx + e[7] * cyUp + e[11] * -cn + e[15];
-          if (w < -(reach + 6) || pxK / Math.max(w - reach, 0.01) < SHRUB_CUT * 0.9 && w > reach) continue;
+          if (w < -(reach + 6) || pxK / Math.max(w - reach, 0.01) < shrubCut * 0.9 && w > reach) continue;
         }
         if (!field.has(ci, cj) && performance.now() - t0 > 6) { pending++; continue; }
         const cell = field.cell(ci, cj);
@@ -300,7 +303,7 @@ export function createSage(o: SageOptions): Sage {
           const s = pxK / w;
           const p = lib.plants[P[q + P_PLANT]];
           const grass = p.params.species === 'grass';
-          if (s < (grass ? GRASS_CUT : SHRUB_CUT)) continue;
+          if (s < (grass ? grassCut : shrubCut)) continue;
           if (n === vS.length) {
             const grown = <T extends Float32Array | Int32Array>(a: T): T => { const b = new (a.constructor as new (n: number) => T)(a.length * 2); b.set(a); return b; };
             vOff = grown(vOff); vS = grown(vS); want = grown(want); all = grown(all);
@@ -372,7 +375,7 @@ export function createSage(o: SageOptions): Sage {
       const keep = Math.max(FEWEST, Math.min(all[i], want[i] * g));
       const tier = tierOf(leafSizes, keep), b = leaves[tier], w = b.next(), d = b.data;
       // near the cut a plant sinks away rather than vanishing
-      const cut = p.params.species === 'grass' ? GRASS_CUT : SHRUB_CUT;
+      const cut = p.params.species === 'grass' ? grassCut : shrubCut;
       const fade = Math.min(1, Math.max(0, (s / cut - 1) / 0.25));
       const scale = P[q + P_SCALE] * (0.25 + 0.75 * fade * fade * (3 - 2 * fade));
       d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = P[q + P_YAW];
