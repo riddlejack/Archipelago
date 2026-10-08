@@ -212,7 +212,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       fov: 32,
       azimuth: 28,
       elevation: 13,
-      distance: 130,
+      distance: 116,
       minElevation: 8,
       maxElevation: 75,
       // the closest view is the closest that holds beside his photographs (ISLANDS section 9): at 80 m the pine is
@@ -221,7 +221,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       maxDistance: 190,
       // the orbit turns about a point well above the snow, so the island sits in the lower half of the window
       // and the sky above its far rim has the upper half
-      target: [0, 11, 0],
+      target: [0, 7.5, 0],
       far: 900,
     },
 

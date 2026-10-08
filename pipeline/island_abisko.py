@@ -199,7 +199,8 @@ def cut(name, m):
     # the shore's pushed ice: low, and it comes and goes along the shore (a level even ridge reads as a kerb)
     along = np.clip(field(rng, N, cell, 11, 11, 0) * 0.9 + 0.35, 0, 1)
     ridge = np.exp(-((sd - 1.4) / 1.1) ** 2) * (0.07 + 0.2 * along) * (1 + 0.5 * field(rng, N, cell, 2.5, 2.5, 0))
-    snow_land = (drifts + hummock + ridge) * detail
+    # the shore's ridge belongs to the true-scale shore only: squeezed, it ringed the far lake's edge
+    snow_land = (drifts + hummock) * detail + ridge * np.clip((ratio - 0.85) / 0.1, 0, 1)
     # the wind's hollow round the pine's foot, and the low drift in its lee
     tr = np.hypot(X - vx, Z - vz)
     cw, sw = math.cos(math.radians(wind_local)), math.sin(math.radians(wind_local))

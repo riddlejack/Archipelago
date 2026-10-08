@@ -2,7 +2,7 @@
 // hour (env.uWind, env.uWindSpeed). Two thin sheets riding the ground a hand's breadth and a forearm above it;
 // the streamers are a pattern carried along the wind in the fragment stage. Nothing is simulated.
 import * as THREE from 'three/webgpu';
-import { float, Fn, mx_noise_float, positionLocal, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, float, Fn, mx_noise_float, positionLocal, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { Env } from './env';
 import { farCamera, farGround, type Terrain } from './terrain';
 
@@ -54,8 +54,12 @@ export function createSpindrift(terrain: Terrain, env: Env): Spindrift {
       const shore = texture(terrain.metaTex, ruv).r.sub(0.502).mul(64);
       const open = smoothstep(4, -3, shore).mul(0.55).add(0.45);
       const edge = smoothstep(0, 2.2, float(half).sub(p.x.abs())).mul(smoothstep(0, 2.2, float(half).sub(p.y.abs())));
-      const alpha = smoothstep(0.12, 0.62, body).mul(smoothstep(-0.25, 0.35, gust)).mul(run.mul(0.75).add(0.25)).mul(open).mul(edge).mul(strength);
-      const lit = (env.uSkyLight as unknown as ReturnType<typeof vec3>).mul(1.5).add(vec3(0.02, 0.03, 0.034));
+      // seen from steeply above, a sheet a hand's breadth over the snow is only marks on it: it thins there, and
+      // reads as drift where the eye is low enough to see along it
+      const steep = cameraPosition.sub(positionWorld).normalize().y;
+      const low = smoothstep(0.75, 0.2, steep).mul(0.8).add(0.2);
+      const alpha = smoothstep(0.12, 0.62, body).mul(smoothstep(-0.25, 0.35, gust)).mul(run.mul(0.75).add(0.25)).mul(open).mul(edge).mul(low).mul(strength);
+      const lit = (env.uSkyLight as unknown as ReturnType<typeof vec3>).mul(1.0).add(vec3(0.016, 0.025, 0.03));
       return vec4(lit, alpha);
     })();
     const mesh = new THREE.Mesh<THREE.BufferGeometry>(geo, m);
@@ -69,8 +73,8 @@ export function createSpindrift(terrain: Terrain, env: Env): Spindrift {
     }
     return mesh;
   };
-  object.add(sheet(0.07, 0.78, 1.3));
-  if (env.tier < 3) object.add(sheet(0.3, 0.42, 4.1));
+  object.add(sheet(0.07, 0.5, 1.3));
+  if (env.tier < 3) object.add(sheet(0.3, 0.28, 4.1));
 
   return {
     object,
