@@ -18,12 +18,16 @@
 // The arch (October 7, 2026; the opening and the ending in the room, _candles-wall.ts archPlan). The lab page keeps
 // BACK_FS and CANDLE_FS as they were.
 //   NAVE   the church through the arch, its own shader (NAVE_FS). Since October 8, 2026 it is the nave alone, from
-//          one camera that never moves (level, on the arch's axis, the horizon at the window's middle, the eye's
-//          height uCam.z), whole across a canvas fixed to the window: no wall, no reveal and no outline here. The
-//          opening's outline is cut by the page (a clip-path on the element the canvas is fixed in, _candles.ts), so
-//          the wall and its opening pass over the picture and no script places anything by the scroll. (Before that
-//          the eye's height changed with the page, every ray first passed the wall, and the canvas was put back at the
-//          window by script each frame: it shook, a frame of scroll behind the page.) The church is built of the
+//          one camera (level, on the arch's axis, the horizon at the window's middle, the eye's height uCam.z),
+//          whole across a picture fixed to the window: no wall, no reveal and no outline here. The opening's outline
+//          is cut by the page (a clip-path on the element the canvas is fixed in, _candles.ts), so the wall and its
+//          opening pass over the picture and no script places anything by the scroll. (Before that every ray first
+//          passed the wall, and the canvas was put back at the window by script each frame: it shook, a frame of
+//          scroll behind the page.) Since the evening of October 7, 2026 the eye's height follows the page again, a
+//          little (_candles.ts), and this pass, which is the heavy one, is drawn thirty times a second at most into
+//          a target of its own (the base: the stone alone, uWhole 0) with a second output: for each pixel, how far
+//          what is seen there moves on the screen for a metre of the eye's height (the lens over its distance, css
+//          px), and how much of the flames the floor there throws back. The church is built of the
 //          wall's own stone and drawn at the screen's own pixels (the second round of October 7: too blurry and dated, and the pieces read apart and are to be made one). Columns in drums on
 //          moulded bases under bell capitals and chamfered abaci (their feet and heads are distance fields the ray is
 //          walked to), an arcade wall a wall thick with voussoired arches and their soffits, a string course, a
@@ -34,6 +38,10 @@
 //          arcade's shadow in the aisles. No outline is drawn and none is stepped: where a face ends inside a pixel
 //          (edgeCov; for a column, how near the ray passes) the pixel is shared with the face beside or behind it.
 //          Opaque everywhere.
+//   WARP   the base brought to the nave's canvas for the eye of the frame being drawn (WARP_FS): each pixel is
+//          taken from the row of the base that the eye's rise since has moved to it, and the air's light and the
+//          flames on the floor, which belong to the stands and not to the stone behind them, are added as this
+//          frame's eye sees them. Cheap, so the camera is right in every frame while the stone is drawn in few.
 //   REVEAL the wall's thickness round the opening (REVEAL_FS: the same text with REVEAL defined, which leaves the
 //          church out), on a canvas of its own laid in the page over the opening and painted only when its light
 //          changes. It is the wall's own stone (the blocks, the baked surface and the colour of
@@ -336,6 +344,13 @@ void main(){
 }`;
 /** How many lights the nave's shader takes (the stands down the nave, the hanging lamps, the trays on the sill). */
 export const NAVE_LIGHTS = 40;
+// The stands' flames lying on the nave's worn floor (NAVE_FS, WARP_FS): glow, the floor's light in the glows' target
+// (.a: each stand's streak toward the viewer); sheen, the floor's polish where the pixel is floor; under, css px
+// under the horizon.
+const FLOOR_LIGHT = /* glsl */ `
+uniform vec3 cFloor, cShaft; // the flames' colours where the worn floor throws them back
+vec3 floorLight(float glow, float sheen, float under){ return (cFloor + cShaft * glow) * glow * sheen * smoothstep(0.25, 8.0, under); }
+`;
 
 // ---- NAVE: the church through the arch. One ray a pixel, cast against real solids; every edge is found on the
 // ray itself and shared out between the two faces that meet in the pixel, so nothing is stepped at any density.
@@ -369,9 +384,10 @@ uniform float uCx;       // the vanishing point's x (css px)
 uniform vec4 uLightB[${NAVE_LIGHTS}]; // the column whose shadow a light throws on the floor: x, z (m; far away if none); -; -
 uniform vec4 uRows;      // the two rows of columns: the left's x, the right's x, the left's first z, the right's first z (m)
 uniform float uBay;      // from one column to the next (m)
-uniform vec3 cFloor, cShaft; // the flames' colours where the worn floor throws them back
+uniform float uWhole;    // 1: the picture is finished here (drawn straight onto the canvas); 0: the stone alone, for the base (WARP_FS finishes it)
+layout(location = 1) out vec4 oShift; // .r: css px this pixel's stone moves down the screen for a metre the eye rises; .g: the floor's sheen there
 #endif
-out vec4 o;
+layout(location = 0) out vec4 o;
 ${NOISE}
 float tri(vec2 p){ return hash12(p) + hash12(p + 17.31) - 1.0; }
 float vnoise(vec2 p){ return vnoise(p, 0.0); }
@@ -380,6 +396,8 @@ float fbm(vec2 p){ return 0.55 * vnoise(p) + 0.28 * vnoise(p * 2.13 + 5.1) + 0.1
 ${ARCH_SDF}
 ${ARCH_STONES}
 ${STONE_FACE}
+#else
+${FLOOR_LIGHT}
 #endif
 ${STONE_SHADE}
 
@@ -950,8 +968,8 @@ vec3 expose(vec3 c) {
 }
 
 #ifndef REVEAL
-// The colour of what the ray has met.
-vec3 shade(Hit h, float floorGlow, vec2 p) {
+// The colour of what the ray has met, and (sheen) how much of the stands' flames it throws back toward the eye.
+vec3 shade(Hit h, out float sheen) {
   Surf s;
   surf(h, s);
   float ppm = uArch2.y;
@@ -996,24 +1014,26 @@ vec3 shade(Hit h, float floorGlow, vec2 p) {
   // (a stain that reads as soot on a block of the wall would read as a blotch on a round shaft: fainter there)
   info.y = mix(0.52, info.y, s.kind > 1.5 || h.id > 59.5 ? 0.4 : 0.75);
   vec3 c = stoneShade(s.q, info, n, dir, (E * uExpo.x + uExpo.y * vec3(1.0, 0.5, 0.2)) * s.ao * dark);
-  c = expose(c);
-  if (s.kind < 0.5) {
-    // worn paving: the stands' flames lie on it in streaks, more where it is polished
-    float gloss = 0.35 + 1.1 * smoothstep(0.35, 0.8, fbm(s.P.xz * 1.7 + 9.0));
-    c += (cFloor + cShaft * floorGlow) * floorGlow * gloss * uExpo.z * smoothstep(0.25, 8.0, p.y - uCam.x) * (0.55 + 0.45 * info.x);
-  }
-  return c;
+  // worn paving: the stands' flames lie on it in streaks, more where it is polished (floorLight)
+  sheen = s.kind < 0.5 ? (0.35 + 1.1 * smoothstep(0.35, 0.8, fbm(s.P.xz * 1.7 + 9.0))) * uExpo.z * (0.55 + 0.45 * info.x) : 0.0;
+  return expose(c);
 }
 
 // The church along this pixel's ray: the nearest face, and at an edge the face beside or behind it for the rest.
-vec3 church(vec2 p, float floorGlow) {
+// off: how far off (m) the face is that has most of the pixel; sheen: the pixel's share of floor, by its polish.
+vec3 church(out float off, out float sheen) {
   vec3 c = vec3(0.0);
   float w = 1.0, skip = -1.0, skipT = 0.0;
+  off = 1e6;
+  sheen = 0.0;
   for (int k = 0; k < 2; k++) {
     Hit h = trace(skip, skipT);
     if (h.id < 0.0) break;
     float cv = k == 0 ? h.cov : 1.0;
-    c += w * cv * shade(h, floorGlow, p);
+    if (k == 0 || w > 0.5) off = h.t;
+    float sh;
+    c += w * cv * shade(h, sh);
+    sheen += w * cv * sh;
     w *= 1.0 - cv;
     if (w < 0.004) break;
     skip = h.id;
@@ -1022,8 +1042,8 @@ vec3 church(vec2 p, float floorGlow) {
   return c;
 }
 
-// The nave alone, whole across its canvas: the camera never moves and nothing of the wall is drawn or cut here (the
-// opening's outline is the page's, a clip-path on the element this canvas is fixed in: _candles.ts).
+// The nave alone, whole across its picture, for one height of the eye: nothing of the wall is drawn or cut here (the
+// opening's outline is the page's, a clip-path on the element the nave's canvas is fixed in: _candles.ts).
 void main(){
   vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uRes;
   vec3 rd = vec3((p.x - uCx) / uCam.y, (uCam.x - p.y) / uCam.y, 1.0);
@@ -1036,10 +1056,16 @@ void main(){
   gRa = 0.5 * uBay - 0.44;
   gCv = 0.2 * gX; gRv = gXI + gCv;
   gZE = gZ0 + (NCOL - 1.0) * uBay;
-  vec4 g = texture(uGlow, vUv);
-  vec3 c = g.rgb + church(p, g.a);
-  c += tri(gl_FragCoord.xy) * (0.9 / 255.0) * step(0.0005, max(c.r, c.g));
+  float off, sheen;
+  vec3 c = church(off, sheen);
+  if (uWhole > 0.5) {
+    vec4 g = texture(uGlow, vUv);
+    c += g.rgb + floorLight(g.a, sheen, p.y - uCam.x);
+    c += tri(gl_FragCoord.xy) * (0.9 / 255.0) * step(0.0005, max(c.r, c.g));
+  }
   o = vec4(max(c, 0.0), 1.0);
+  // (a point h metres over the floor at z metres stands (eye - h) * lens / z px under the horizon)
+  oShift = vec4(uCam.y / off, sheen, 0.0, 1.0);
 }
 #else
 
@@ -1137,6 +1163,64 @@ void main(){
 #endif`;
 export const NAVE_FS = naveFs(false);
 export const REVEAL_FS = naveFs(true);
+
+/**
+ * The base (NAVE_FS with uWhole 0: the stone as one eye saw it, and for each pixel how far it moves for a metre of
+ * the eye's height and how polished its floor is) brought to the canvas for another eye, a little higher or lower,
+ * and finished there (drawn with BACK_VS). The eye moves straight up and down and looks level, so a thing stays in
+ * its column of pixels and only its row changes: by the eye's rise times its own shift. Each pixel of the canvas
+ * asks which row of the base has come to it:
+ *   - from the row it would be itself had nothing moved, corrected twice by the shift found there (the eye moves a
+ *     few centimetres between two bases, a pixel or a few on the screen, so that settles): this finds what was
+ *     there, or near it;
+ *   - one look at the farthest row anything that shows can have come from (uSeek.y: the shift of stone at the
+ *     wall's back). If what stands there is nearer than a level floor or ceiling would account for, a near thing
+ *     may have moved over this pixel since the base, and it is sought from that side: left to the first search,
+ *     which looks no farther than the far thing behind, a near thing's leading edge would stand where it was until
+ *     the next base. The nearer of the two finds has the pixel;
+ *   - where no row answers (a near thing has moved off a far one, and the search goes to and fro between the two),
+ *     the far one's side: its stone is what was uncovered.
+ * Then what is not the stone's: the light in the air round each stand and its flames on the floor, from the glows'
+ * target, which is drawn for this frame's eye (baked into the base they went with the stone behind them, not with
+ * their stand), and the grain.
+ */
+export const WARP_FS = /* glsl */ `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec2 vUv;
+uniform sampler2D uBase;   // the stone as the base's eye saw it
+uniform sampler2D uShift;  // .r: css px a pixel's stone moves down the screen for a metre the eye rises; .g: the floor's sheen there
+uniform sampler2D uGlow;   // this frame's glows
+uniform vec3 uMap;         // the canvas in the base: its foot (v), its height (v); the eye's rise since, in v to a unit of uShift
+uniform vec3 uSeek;        // a row found: within this (v); the largest shift that shows; the share of (that less a pixel's own) a level face accounts for
+uniform vec2 uPic;         // the picture's height, the horizon's y (css px)
+out vec4 o;
+${HASH}
+${FLOOR_LIGHT}
+vec2 at(float v){ return texture(uShift, vec2(vUv.x, v)).rg; }
+void main(){
+  float v0 = uMap.x + vUv.y * uMap.y, v = v0;
+  vec2 hit;
+  if (uMap.z == 0.0) hit = at(v);
+  else {
+    v = v0 + uMap.z * at(v).r;
+    v = v0 + uMap.z * at(v).r;
+    hit = at(v);
+    bool found = abs(v0 + uMap.z * hit.r - v) < uSeek.x;
+    float k = at(v0 + uMap.z * uSeek.y).r;
+    if (k > hit.r + uSeek.z * (uSeek.y - hit.r) + 1.0) {
+      float w = v0 + uMap.z * k;
+      for (int i = 0; i < 2; i++) w = v0 + uMap.z * at(w).r;
+      vec2 other = at(w);
+      if (abs(v0 + uMap.z * other.r - w) < uSeek.x && (other.r > hit.r || !found)) { v = w; hit = other; found = true; }
+    }
+    if (!found) { v = v0 + uMap.z * hit.r; hit = at(v); }
+  }
+  vec4 g = texture(uGlow, vUv);
+  vec3 c = texture(uBase, vec2(vUv.x, v)).rgb + g.rgb + floorLight(g.a, hit.g, (1.0 - vUv.y) * uPic.x - uPic.y);
+  c += tri(gl_FragCoord.xy) * (0.9 / 255.0) * step(0.0005, max(c.r, c.g));
+  o = vec4(max(c, 0.0), 1.0);
+}`;
 
 export const CANDLE_VS = /* glsl */ `#version 300 es
 precision highp float;
