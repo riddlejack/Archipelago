@@ -44,7 +44,32 @@ export interface HighPlacesPlaces {
 const RATE = 1.9;
 
 /** The orbit each cut opens on, and the closest view that holds on it (ISLANDS.md, section 9). */
-interface CutCamera { azimuth: number; elevation: number; distance: number; target: [number, number, number]; minDistance: number; minElevation: number }
+interface CutCamera {
+  azimuth: number; elevation: number; distance: number; target: [number, number, number]; minDistance: number; minElevation: number;
+  limits?: (x: number, z: number) => { minDistance?: number; minElevation?: number };
+  close?: { distance: number; minElevation: number };
+}
+
+/**
+ * The villages' closest view by where the orbit's centre is (the engine's camera.limits), judged at 1:1 on
+ * 8 October 2026 before round two's house kit: over the lakefront row (its 36 modelled houses, with their windows,
+ * shutters and galleries, and Maria am Berg above them) the houses hold to 250 m, their walls and galleries crisp,
+ * the paving and the grass soft; over the rest of the town the survey-fitted houses hold to 400 m (nearer, their
+ * walls read as flat paint); the forest's cards and the lake look the same at 400 m as at 600, so 400 there too.
+ * Eased across `band` metres outside the row, so a pan or a zoom along the shore never jumps.
+ */
+const NEAREST = { row: 250, elsewhere: 400, band: 100 };
+/** Lower angles once close: from the lake at 5 degrees and 250 to 300 m the town stands over its reflection as in his
+ *  photograph (judged at 1:1); the default 12 holds farther out, where a low camera sees mostly the slab's sides. */
+const CLOSE = { distance: 450, minElevation: 5 };
+/** The lakefront row in the island's map (metres east and north): the modelled houses' centroids and 6 to 8 m. */
+const ROW_MAP = { e0: -52, n0: -22, e1: 42, n1: 222 };
+const smooth01 = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
+function villageNearest(cut: Cut, x: number, z: number): number {
+  const [e, n] = cut.toMap(x, z);
+  const out = Math.hypot(Math.max(ROW_MAP.e0 - e, 0, e - ROW_MAP.e1), Math.max(ROW_MAP.n0 - n, 0, n - ROW_MAP.n1));
+  return NEAREST.row + (NEAREST.elsewhere - NEAREST.row) * smooth01(out / NEAREST.band);
+}
 
 function cutCamera(cut: Cut): CutCamera {
   const size = Math.max(cut.W, cut.D);
@@ -62,10 +87,13 @@ function cutCamera(cut: Cut): CutCamera {
     // by south), low, as his stack photograph is; the town in the window's lower third and the wall rising behind it
     // to the slab's cut edge, the lake under it giving them back. The orbit turns about a point 130 m over the
     // church. Checked at 2000 x 1200 CSS px on the lab page: the lakefront from the church to the tripod spot 523 px,
-    // the Evangelical tower 101 px (its helm 56), water 0.28 of the slab's top in the window. At 1:1 the houses hold
-    // to about 600 m (nearer, their walls are flat paint and their roofs blocks): the closest the orbit comes.
+    // the Evangelical tower 101 px (its helm 56), water 0.28 of the slab's top in the window. The closest view by
+    // place is the village's (villageNearest; E1 held the whole cut at 600 m).
     const [cx, cz] = cut.fromMap(28.8, 46.1);
-    return { ...wide, azimuth: 15, elevation: 15, distance: 870, target: [cx, 130, cz], minDistance: 600, minElevation: 12 };
+    return {
+      ...wide, azimuth: 15, elevation: 15, distance: 870, target: [cx, 130, cz], minDistance: NEAREST.elsewhere, minElevation: 12,
+      limits: (x, z) => ({ minDistance: villageNearest(cut, x, z) }), close: CLOSE,
+    };
   }
   if (cut.name !== 'village') return wide;
   // The village: the old town from the lake side (the camera east by south, square to the lakefront's run), the
@@ -75,7 +103,10 @@ function cutCamera(cut: Cut): CutCamera {
   // so the page's pull-back is 1.0. Measured on the page at 2000 x 1200 CSS px: the houses across 794 px (752 at
   // azimuth 0, 648 at 15), the Evangelical spire 25.5 px (the tower 46.5), water 0.25 of the slab's top. At 40
   // degrees the least distance is 1,715 m and the spire 23 px; at 45, 1,771 m.
-  return { ...wide, azimuth: -10, elevation: 35, distance: 1680, target: [0, 93, 0], minDistance: 600, minElevation: 12 };
+  return {
+    ...wide, azimuth: -10, elevation: 35, distance: 1680, target: [0, 93, 0], minDistance: NEAREST.elsewhere, minElevation: 12,
+    limits: (x, z) => ({ minDistance: villageNearest(cut, x, z) }), close: CLOSE,
+  };
 }
 
 export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(location.search)) {
@@ -135,6 +166,11 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       clearance: 12,
       minDistance: view.minDistance,
       minElevation: view.minElevation,
+      limits: view.limits,
+      close: view.close,
+      // straight down holds (judged at 1:1 on the village, 8 October): the stand-in lake from above is smooth still
+      // water with no blotches (the mist thinned by its path, E3), the town reads as roofs, streets and the quay
+      maxElevation: 90,
     },
     // (the villages: the base just under the deepest bed on the lake face, so that face is the water over a band of bed)
     slab: { baseDepth: name === 'village' || name === 'village-wide' ? -cut.doc.min_m + 6 : Math.max(140, -cut.doc.min_m + size * 0.02) },
