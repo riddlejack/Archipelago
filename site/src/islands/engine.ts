@@ -1,6 +1,6 @@
 // mountIsland: one island on the page's one renderer. The manual is the head of types.ts.
 import { Color, Group, Mesh, Plane, SRGBColorSpace, Scene, Vector3, type Material, type Object3D } from 'three/webgpu';
-import { CameraRig, ORBIT_PRESETS, type Vantage } from './camera';
+import { CameraRig, ORBIT_PRESETS, resolveCollider, type RigCollider, type Vantage } from './camera';
 import { IslandGovernor } from './governor';
 import { makeGround, type Ground } from './ground';
 import { loadHeightfield, type Heightfield } from './heightfield';
@@ -179,6 +179,7 @@ async function build(
   const cam = def.camera ?? {};
   const cssSize = (): [number, number] => [Math.max(1, window.innerWidth), Math.max(1, window.innerHeight)];
   let [cssW, cssH] = cssSize();
+  const near = cam.near ?? Math.max(0.25, width * 2.5e-4);
   const rig = new CameraRig(
     {
       fov: cam.fov ?? 32,
@@ -187,18 +188,24 @@ async function build(
       distance: cam.distance ?? null,
       zoom: cam.zoom ?? 1,
       minElevation: cam.minElevation ?? 12,
-      maxElevation: cam.maxElevation ?? 75,
+      maxElevation: cam.maxElevation ?? 90,
       minDistance: cam.minDistance ?? null,
       maxDistance: cam.maxDistance ?? null,
       driftPeriod: preset?.driftPeriod ?? cam.driftPeriod ?? 150,
       target: cam.target ?? [0, (baseY + maxY) / 2, 0],
       box,
+      area: { hw: width / 2, hd: depth / 2 },
+      near,
+      clearance: cam.clearance ?? null,
+      limits: cam.limits,
+      close: cam.close,
+      horizon: cam.horizon,
+      lens: cam.lens,
     },
     cssW / cssH,
   );
   const camera = rig.camera;
   const reach = Math.hypot(box.hw, box.hd, box.y1 - box.y0);
-  const near = cam.near ?? Math.max(0.25, width * 2.5e-4);
   const farFor = (): number => cam.far ?? rig.maxDistance + reach * 1.5;
   camera.near = near;
   camera.far = farFor();
@@ -249,9 +256,10 @@ async function build(
     corner: def.void?.corner !== undefined ? new Color(def.void.corner) : shown(VOID_CORNER),
   };
   // ROUND TWO (the manual): what the camera reaches, the sky's stubs, the page's band
-  const view: IslandView = { metresPerPixel: 1, distance: 1, centre: new Vector3() };
+  const view: IslandView = { metresPerPixel: 1, distance: 1, centre: new Vector3(), azimuth: 0, elevation: 0 };
   const viewHooks = new Set<(v: IslandView) => void>();
-  const told = { distance: NaN, centre: new Vector3() };
+  const told = { distance: NaN, centre: new Vector3(), azimuth: NaN, elevation: NaN };
+  const look = new Vector3();
   const skyHorizon = uniform(new Color(def.light?.sky?.horizon ?? 0x94a3b5).multiplyScalar(def.light?.sky?.intensity ?? 1));
   const noAir = vec4(0, 0, 0, 1);
   const farDepth = float(1e9);
@@ -261,10 +269,24 @@ async function build(
     view.distance = Math.max(1e-6, camera.position.distanceTo(view.centre));
     const devicePx = Math.max(1, cssH * Math.min(window.devicePixelRatio || 1, 2));
     view.metresPerPixel = (2 * view.distance * Math.tan((camera.fov * Math.PI) / 360)) / devicePx;
+    // the orbit's own angles; off the orbit, the line of sight's (degrees)
+    const v = rig.view();
+    if (!v.free) {
+      view.azimuth = v.az;
+      view.elevation = v.el;
+    } else {
+      camera.getWorldDirection(look);
+      view.elevation = (Math.asin(Math.max(-1, Math.min(1, -look.y))) * 180) / Math.PI;
+      if (Math.hypot(look.x, look.z) > 1e-6) view.azimuth = (Math.atan2(-look.x, -look.z) * 180) / Math.PI;
+    }
   };
   measureView();
   const borderHeight = def.borderHeight ?? null;
   const heightAt = (x: number, z: number): number => (heightfield ? heightfield.heightAt(x, z) : borderHeight ? borderHeight(x, z) : 0);
+  // the camera keeps clear of the surface over the slab (the manual, CAMERA): the ground, or the sea's still level
+  // where the bed lies under it; a pan's centre rides the same surface
+  const stillLevel = def.water && q.get('water') !== 'off' ? def.water.level : null;
+  rig.ground = stillLevel === null ? heightAt : (x, z) => Math.max(heightAt(x, z), stillLevel);
   const ctx: IslandContext = {
     def,
     renderer,
@@ -313,6 +335,13 @@ async function build(
     },
     view,
     onView: (fn) => {
+      if (viewHooks.size === 0) {
+        // the first hook is told the view now: the next call is when it has moved from this one
+        told.distance = view.distance;
+        told.centre.copy(view.centre);
+        told.azimuth = view.azimuth;
+        told.elevation = view.elevation;
+      }
       viewHooks.add(fn);
       fn(view);
       return () => viewHooks.delete(fn);
@@ -377,6 +406,8 @@ async function build(
   }
 
   if (def.build) await def.build(ctx);
+  // what the camera never enters, read once now that the island's meshes stand
+  rig.colliders = (cam.colliders ?? []).map(resolveCollider).filter((c): c is RigCollider => c !== null);
   // the descent's cover is made here, by its first call (the manual, DESCENT)
   const door = def.descent ?? null;
   const literal = q.get('descent') === 'literal';
@@ -427,14 +458,18 @@ async function build(
   let triangles = 0;
   let seaTime = 0;
 
-  /** ctx.view, and the island's onView hooks when the view has moved by 2% of the distance. */
+  /** ctx.view, and the island's onView hooks when the view has moved by 2% of the distance, or turned by a degree. */
   const updateView = (): void => {
     measureView();
     if (viewHooks.size === 0) return;
     const moved = Math.max(Math.abs(view.distance - told.distance), view.centre.distanceTo(told.centre));
-    if (!(moved < 0.02 * view.distance)) {
+    const turnAz = Math.abs(((((view.azimuth - told.azimuth) % 360) + 540) % 360) - 180);
+    const turned = Math.max(turnAz, Math.abs(view.elevation - told.elevation));
+    if (!(moved < 0.02 * view.distance) || !(turned < 1)) {
       told.distance = view.distance;
       told.centre.copy(view.centre);
+      told.azimuth = view.azimuth;
+      told.elevation = view.elevation;
       for (const fn of viewHooks) fn(view);
     }
   };
@@ -477,6 +512,7 @@ async function build(
     if (due || dirty) {
       const dt = Math.min(0.1, lastDrawn ? (now - lastDrawn) / 1000 : 0);
       if (!paused) hoverPick(now);
+      rig.frameTop = ctx.frame.top;
       let moving = paused ? false : rig.update(dt);
       let landed: (() => void) | null = null;
       if (flight) {
@@ -678,6 +714,11 @@ async function build(
     water?.pointer(e);
     for (const fn of pickers) fn(e);
   };
+  // the wheel and a pinch zoom toward what is under the pointer: the sea's still surface, else the ground
+  rig.pickAt = (cx, cy) => {
+    const point = pointUnder(cx, cy);
+    return waterUnder(point) ?? point;
+  };
   rig.onPointer = (p) => {
     if (pickers.size === 0 && !water) return;
     const point = pointUnder(p.x, p.y);
@@ -736,6 +777,7 @@ async function build(
   governor.prime(probe.stop());
   light.update(governor.spec.shadow);
   setExposure(exposure);
+  rig.frameTop = ctx.frame.top;
   rig.update(0);
   draw(0);
   dirty = false;
