@@ -4,11 +4,17 @@
 // whole flight is a function of the clock and its own seed (no simulation state, so it is the same on WebGPU and the
 // WebGL2 fallback, and the stage can hold or step the clock exactly). Lit by the one sun: dust scatters light forward,
 // so the veil glows when the camera looks towards the sun and is only a faint tan haze with the sun behind.
+//
+// What is one value for a whole sprite (its fade, its gust, the light it scatters) is worked out once at its corners
+// and carried to its pixels; only the soft disc is drawn per pixel. Near a crest the quads lie dozens deep, and before
+// this each of their pixels worked the sprite's whole flight out again. The gusts are the sand's own (sand.ts,
+// gustNoise), read from the same noise tile, so a brink streams while the streamers under it run.
 import * as THREE from 'three/webgpu';
 import {
   cameraPosition, cross, dot, float, fract, instancedBufferAttribute, max, mix, mx_noise_float, normalize, pow,
-  smoothstep, texture, uniform, uv, vec2, vec3,
+  smoothstep, texture, uniform, uv, varying, vec2, vec3,
 } from 'three/tsl';
+import { gustNoise, noiseTaps } from './sand';
 
 export interface PlumeOptions {
   /** brink points: x, y, z in world metres and a strength 0..1, four numbers each */
@@ -23,6 +29,8 @@ export interface PlumeOptions {
   sunDir: [number, number, number];
   /** the ground's height as a texture (metres in .r) over a rectangle, so a sprite never sinks into the slope */
   ground?: { tex: THREE.Texture; min: [number, number]; size: [number, number] };
+  /** noise.png, the tile the sand reads its gusts from (sand.ts): the veil reads the same gusts */
+  noise: THREE.Texture;
   seed?: number;
 }
 
@@ -85,7 +93,7 @@ export function createCrestPlumes(o: PlumeOptions) {
   // the wind comes in gusts that travel down the slab; a brink only streams while one is passing
   const along = aEmit.x.mul(u.wind.x).add(aEmit.z.mul(u.wind.y));
   const across = aEmit.z.mul(u.wind.x).sub(aEmit.x.mul(u.wind.y));
-  const gust = smoothstep(-0.3, 0.5, mx_noise_float(vec3(along.sub(u.time.mul(u.windMs)).div(260), across.div(170), u.time.mul(0.02))));
+  const gust = smoothstep(-0.3, 0.5, gustNoise(noiseTaps(o.noise), along, across, u.time, u.windMs));
 
   const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
   m.positionNode = pos;
@@ -93,7 +101,10 @@ export function createCrestPlumes(o: PlumeOptions) {
   const d = uv().sub(0.5).length().mul(2);
   const soft = pow(smoothstep(1.0, 0.0, d), 1.6);
   const fade = smoothstep(0.0, 0.07, age).mul(pow(float(1).sub(age), 1.4));
-  m.opacityNode = soft.mul(fade).mul(gust.mul(0.55).add(0.45)).mul(aEmit.w.mul(0.6).add(0.4)).mul(u.amount).mul(0.13);
+  // a sprite within a few metres of the lens would show as a soft disc: it thins out before it gets there
+  const clear = smoothstep(7, 30, cameraPosition.sub(pos).length());
+  const strength = varying(fade.mul(gust.mul(0.55).add(0.45)).mul(aEmit.w.mul(0.6).add(0.4)).mul(clear)); // one for the sprite
+  m.opacityNode = soft.mul(strength).mul(u.amount).mul(0.1);
   // forward scattering (Henyey-Greenstein, g about 0.6): brightest when the sun is behind the veil
   const toEye = normalize(cameraPosition.sub(pos));
   const c = dot(toEye, u.sun.negate());
@@ -101,7 +112,8 @@ export function createCrestPlumes(o: PlumeOptions) {
   const hg = float(1 - g * g).div(pow(float(1 + g * g).sub(c.mul(2 * g)), 1.5));
   // (in the photographs the veil is the sand's own tan, a shade darker than the pale sky behind it, and only glows
   // close to the sun's direction)
-  m.colorNode = vec3(0.74, 0.5, 0.25).add(u.sunColor.mul(vec3(0.9, 0.7, 0.45)).mul(hg).mul(0.3));
+  // (and from above, over a lit back, it must not read as a dark fur along the brink: its own tone is the lit sand's)
+  m.colorNode = varying(vec3(0.86, 0.6, 0.31).add(u.sunColor.mul(vec3(0.9, 0.7, 0.45)).mul(hg).mul(0.3))); // one for the sprite
   m.fog = false;
 
   const sprites = new THREE.Sprite(m);

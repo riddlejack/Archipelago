@@ -5,7 +5,8 @@
 // (ground.ts: sand, stone, scrub laid by baked sheets); the engine hangs the skirts and the plinth from it.
 //
 // Two layouts for Jack to choose between (the same pieces): `a`, the arc left to right; `b`, the arc front to back.
-// Everything baked is under site/public/_islands/sand-to-sea/<layout>/ (pipeline/island_sand_to_sea.py).
+// Everything baked is under site/public/_islands/sand-to-sea/<layout>/ (pipeline/island_sand_to_sea.py); the tiles the
+// materials read (ripples, rock, noise) are beside the layouts.
 //
 // Stand-ins on this island, by name: the sea (a flat sheet coloured by depth until the engine's water lands), and
 // the stone's tile if rock.png has not been baked (a flat grey).
@@ -67,6 +68,18 @@ async function loadOr(url: string, rgba: [number, number, number, number]) {
   }
 }
 
+/**
+ * A tile whose four channels are all data, alpha included (noise.png): decoded as it is in the file. An image element
+ * may hand its pixels over multiplied by alpha, which would grind the other three wherever alpha is low.
+ */
+async function loadData(url: string) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`sand to sea: ${url} answered ${r.status}`);
+  const t = new THREE.Texture(await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+  t.needsUpdate = true;
+  return t;
+}
+
 export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParams(location.search)) {
   const dir = `${ROOT}/${layout}`;
   const [heights, meta] = (await Promise.all([json(`${dir}/heights.json`), json(`${dir}/meta.json`)])) as [any, SlabMeta];
@@ -83,6 +96,7 @@ export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParam
     vantage: new THREE.Vector3(), lamp: new THREE.Vector3(),
   };
   let sandUniforms: any = null;
+  let noiseTile: THREE.Texture | null = null;
 
   const def: IslandDef = {
     id: 'sand-to-sea',
@@ -104,18 +118,24 @@ export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParam
       elevation: Number(q.get('el') ?? 30),
       // the slab is long and low: stand nearer than the engine's default, which fits the slab's whole box
       distance: Number(q.get('dist') ?? Math.max(L, W) * (layout === 'a' ? 1.42 : 1.75)),
+      // The nearest view is the nearest that holds (ISLANDS section 9): from closer than this the scrub is a stain
+      // and the 2 m ground shows its facets. Widen it as detail lands.
+      minDistance: Math.max(L, W) * (layout === 'a' ? 0.8 : 1.0),
+      minElevation: 16,
       target: [0, 35, 0],
     },
     slab: { baseDepth: 85 },
 
     ground: async (ctx) => {
-      const [masks, aux, normal, ripples, rockTile, rockTone] = await Promise.all([
+      const [masks, aux, normal, ripples, rockTile, rockTone, noise] = await Promise.all([
         load(`${dir}/masks.png`), load(`${dir}/aux.png`), load(`${dir}/normal.png`), load(`${ROOT}/ripples.png`),
         loadOr(`${ROOT}/rock.png`, [128, 128, 255, 128]), loadOr(`${ROOT}/rock-tone.png`, [128, 128, 128, 255]),
+        loadData(`${ROOT}/noise.png`),
       ]);
-      ctx.onDispose(() => [masks, aux, normal, ripples, rockTile, rockTone].forEach((t) => t.dispose()));
+      ctx.onDispose(() => [masks, aux, normal, ripples, rockTile, rockTone, noise].forEach((t) => t.dispose()));
+      noiseTile = noise;
       const material = createGroundMaterial({
-        layout, L, W, masks, aux, normal, ripples, rockTile, rockTone, windTo, windMs,
+        layout, L, W, masks, aux, normal, ripples, rockTile, rockTone, noise, windTo, windMs,
         capeFromX: meta.composition.capeMeasuredFromX,
         sunDir: ctx.sunDirection.toArray() as [number, number, number],
       });
@@ -143,7 +163,7 @@ export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParam
       const inDunes = (x: number, z: number) => (layout === 'a' ? x + L / 2 : L / 2 - z) < duneEnd;
       const emitters = findBrinks(ctx.heightAt, [min[0] + 4, min[1] + 4], [-min[0] - 4, -min[1] - 4], windTo, 3, inDunes);
       const plumes = createCrestPlumes({
-        emitters, count: Number(q.get('plumes') ?? 60000), windTo, windMs,
+        emitters, count: Number(q.get('plumes') ?? 60000), windTo, windMs, noise: noiseTile!,
         sunDir: ctx.sunDirection.toArray() as [number, number, number], ground: { tex: htex, min, size },
       });
       plumes.renderOrder = ctx.order.afterWater;

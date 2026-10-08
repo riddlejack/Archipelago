@@ -2,12 +2,13 @@
 // metre is (pipeline/island_sand_to_sea.py: masks.png = loose sand, vegetation, wetness; aux.png = road, building
 // footprints, the cape's measured rock; normal.png = the ground's own normal at half a metre, so crest lines stay
 // crisp on a 2 m mesh). Here the sand (sand.ts) and the stone with its scrub (rock.ts) are laid by those sheets.
+// The noises that break the sheets' edges are read from the grown noise tile (noise.png; sand.ts has the taps).
 import * as THREE from 'three/webgpu';
 import {
-  float, mix, mx_noise_float, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3,
+  float, mix, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3,
 } from 'three/tsl';
 import { rockSurface } from './rock';
-import { SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, sandSurface } from './sand';
+import { SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, sandSurface } from './sand';
 
 export type Layout = 'a' | 'b';
 
@@ -23,6 +24,8 @@ export interface GroundOptions {
   ripples: THREE.Texture;
   rockTile: THREE.Texture;
   rockTone: THREE.Texture;
+  /** noise.png: four independent noises (sand.ts, noiseTaps) */
+  noise: THREE.Texture;
   /** the composed slab's x from which the ground is the measured cape */
   capeFromX: number;
   /** unit vectors in the engine's world */
@@ -67,18 +70,23 @@ export function createGroundMaterial(o: GroundOptions) {
   const nS = texture(sheet(o.normal), uvS).xyz.mul(2).sub(1);
   const macroNormal = normalize(o.layout === 'a' ? vec3(nS.x, nS.y, nS.z.negate()) : vec3(nS.z.negate(), nS.y, nS.x.negate()));
 
-  const sand = sandSurface({ ripples: o.ripples, windTo: o.windTo, sunDir: o.sunDir, windMs: o.windMs, macroNormal });
+  const noise = noiseTaps(o.noise);
+  // where the sand lies: the sheet's edge broken a little, so a sand sheet thins over stone instead of ending on a line
+  const p = positionWorld;
+  const ragged = noise.at(p.x.div(6.5), p.z.div(6.5), 0.25, 0.95).z.mul(0.14).add(noise.at(p.x.div(1.4), p.z.div(1.4), 0.69, 0.33).w.mul(0.05));
+  const sandK = smoothstep(0.38, 0.62, M.r.add(ragged));
+
+  // (each surface is told how much of it shows, and does not read its tiles where that is nothing)
+  const sand = sandSurface({ ripples: o.ripples, noise: o.noise, windTo: o.windTo, sunDir: o.sunDir, windMs: o.windMs, macroNormal, shows: sandK });
   // The foothills' ochre gives way to the cape's limestone over a few hundred metres and along no line: the bake's
   // own weight (aux.b) steps where the measured ground begins, which would draw a ruled edge down a cliff.
   const p0 = positionWorld;
-  const turn = mx_noise_float(vec3(p0.x.div(75), p0.y.div(40), p0.z.div(75))).mul(130).add(mx_noise_float(vec3(p0.x.div(17), p0.y.div(11), p0.z.div(17))).mul(28));
+  const turn = noise.solid(p0, 75, 40, 0.13, 0.47).mul(130).add(noise.solid(p0, 17, 11, 0.63, 0.81).mul(28));
   const limestone = smoothstep(o.capeFromX - 330, o.capeFromX + 60, xs.add(turn));
-  const rock = rockSurface({ tile: o.rockTile, tone: o.rockTone, macroNormal, limestone, vegetation: M.g });
+  const rock = rockSurface({
+    tile: o.rockTile, tone: o.rockTone, noise: o.noise, macroNormal, limestone, vegetation: M.g, shows: float(1).sub(sandK),
+  });
 
-  // where the sand lies: the sheet's edge broken a little, so a sand sheet thins over stone instead of ending on a line
-  const p = positionWorld;
-  const ragged = mx_noise_float(vec3(p.x.div(6.5), p.z.div(6.5), 2.2)).mul(0.14).add(mx_noise_float(vec3(p.x.div(1.4), p.z.div(1.4), 8.8)).mul(0.05));
-  const sandK = smoothstep(0.38, 0.62, M.r.add(ragged));
   const wet = M.b.mul(smoothstep(-1.5, 0.3, p.y)); // only the land's wetness; under the sea it is the sea's business
   const road = smoothstep(0.35, 0.65, A.r);
   const kerb = smoothstep(0.12, 0.3, A.r).mul(float(1).sub(smoothstep(0.38, 0.6, A.r))); // the mask's own edge

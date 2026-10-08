@@ -1,0 +1,68 @@
+{
+ "what": "Tileable noise for the ground's materials: four independent channels (R, G, B, A), each 0.5 + 0.5 x noise",
+ "method": "MaterialX gradient noise (Perlin's lattice, 16 gradients, quintic fade, x 0.982) on a lattice that wraps; each channel a level slice 0.25 of a cell above a layer; no photograph read",
+ "size": 512,
+ "cells": 64,
+ "texelsPerCell": 8.0,
+ "seed": 20250403,
+ "level": 0.25,
+ "std": [
+  0.2684,
+  0.2675,
+  0.2679,
+  0.2655
+ ],
+ "range": [
+  -0.877,
+  0.873
+ ],
+ "largestCorrelationBetweenChannels": 0.0212,
+ "seamOverLargestStepInside": 0.374,
+ "note": "alpha is data: decode without premultiplying",
+ "anchors": {
+  "swellA": {
+   "channel": "y",
+   "ou": 0.9062,
+   "ov": 0.625,
+   "alike": 0.811
+  },
+  "swellAfine": {
+   "channel": "x",
+   "ou": 0.3457,
+   "ov": 0.3672,
+   "alike": 0.825
+  },
+  "swellB": {
+   "channel": "w",
+   "ou": 0.0566,
+   "ov": 0.4844,
+   "alike": 0.925
+  },
+  "stand": {
+   "channel": "w",
+   "ou": 0.7656,
+   "ov": 0.5312,
+   "alike": 0.997
+  },
+  "standNear": {
+   "channel": "y",
+   "ou": 0.1133,
+   "ov": 0.3027,
+   "alike": 0.83
+  },
+  "streak": {
+   "channel": "z",
+   "ou": 0.5645,
+   "ov": 0.6348,
+   "alike": 0.618
+  },
+  "patch": {
+   "channel": "w",
+   "ou": 0.4922,
+   "ov": 0.7285,
+   "alike": 0.718
+  },
+  "groundPoints": 942
+ },
+ "anchorsFor": "the sand's still noises at the dune vantage (lab page ?view=dunes&x=220&z=300&off=-60): channel and start, in tiles, of the stretch of the tile most like the computed noise there; `alike` 1 is the same. Copied into sand.ts."
+}

@@ -6,10 +6,14 @@
 // laid across the modelled wind and read at three sizes that hand over to one another with distance, so the sand has
 // its corduroy whether the camera is a metre or a kilometre away; none on a slip face (sand that has just slid has no
 // ripples); long pale streaks down the wind; a soft sheen at a glancing angle and a few grains that flash.
+//
+// Every slow noise here (the swells, where the ripples stand, the bends in their crests, the streaks, the streamers
+// and the gusts) is read from one grown tile (noise.png, pipeline/island_sand_to_sea_noise.py), not computed: it is
+// the same gradient noise, made once. Computed for every pixel, the ground's thirty noises were two thirds of its frame.
 import * as THREE from 'three/webgpu';
 import {
-  cameraPosition, cross, dFdx, dFdy, dot, float, floor, fract, length, max, mix, mx_noise_float, normalWorld, normalize,
-  positionWorld, pow, saturate, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3,
+  Fn, If, cameraPosition, cos, cross, dFdx, dFdy, dot, float, floor, fract, length, max, mix, normalWorld, normalize,
+  positionWorld, pow, property, saturate, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 
 export const SAND = {
@@ -21,9 +25,92 @@ export const SAND = {
   wavelengths: [0.11, 0.62, 3.4] as [number, number, number],
 };
 
+/** Lattice cells across noise.png (the script's default; eight texels a cell). */
+export const NOISE_CELLS = 64;
+
+/**
+ * The ground's noises, read from the grown tile. `at(u, v)` takes a point in lattice cells (what mx_noise_float took)
+ * and gives four independent noises about zero, each with that function's spread (standard deviation 0.27), so one
+ * tap serves a use that wants two or four. A feature d metres long is u = metres / d; the tile then repeats every
+ * 64 d, which for all but the finest detail is wider than the ground it lies on. `ou`, `ov` start a use somewhere
+ * else on the tile (in tiles), so no two uses show one pattern.
+ * The tile is read at its full size whatever the distance, as the computed noise was (a noise finer than a pixel
+ * stays a grain, it is not averaged away: the scrub's mats keep their ragged edge from across the slab), so it has
+ * no smaller copies, and a tap may sit anywhere: after a step from bed to bed, or in the veil's vertex stage.
+ */
+export function noiseTaps(tile: THREE.Texture) {
+  tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
+  tile.colorSpace = THREE.NoColorSpace;
+  tile.flipY = false;
+  tile.generateMipmaps = false;
+  tile.minFilter = tile.magFilter = THREE.LinearFilter;
+  tile.needsUpdate = true;
+  const at = (u: any, v: any, ou = 0, ov = 0): any =>
+    texture(tile, vec2(u, v).div(NOISE_CELLS).add(vec2(ou, ov))).level(0).mul(2).sub(1);
+  /**
+   * A noise of all three axes from the flat tile: `across` metres a cell on the map, `up` metres a cell in height.
+   * The map's pattern turns over with height (the four channels in turn), so a cliff, which has no width on the
+   * map, still changes down its face, and a slope is not combed along its fall. It comes round again every four
+   * cells of height, which a ground that is one sheet can never show.
+   */
+  const solid = (p: any, across: number, up: number, ou = 0, ov = 0): any =>
+    turning(at(p.x.div(across), p.z.div(across), ou, ov), p.y.div(up));
+  return { at, solid };
+}
+
+/**
+ * A noise that changes where it stands (what a walk along the computed noise's third axis did): the tap's four
+ * channels taken in turn, each giving way to the next over one unit of `c`, with weights whose squares sum to one,
+ * so the spread holds while the pattern turns over.
+ */
+export function turning(tap: any, c: any) {
+  const away = fract(c.sub(vec4(0, 1, 2, 3)).mul(0.25).add(0.5)).mul(4).sub(2); // each channel's distance from its turn, -2..2
+  return dot(tap, max(cos(away.mul(Math.PI / 2)), 0));
+}
+
+/**
+ * The gusts: fronts some 260 m deep and 170 m wide that travel down the wind at the record's speed and slowly change.
+ * A noise about zero. The sand's streamers and the veil off the crests (dust.ts) both read it, so a brink streams
+ * while the streamers under it run.
+ */
+export function gustNoise(noise: ReturnType<typeof noiseTaps>, along: any, across: any, time: any, windMs: any) {
+  return turning(noise.at(along.sub(time.mul(windMs)).div(260), across.div(170), 0.47, 0.23), time.mul(0.02));
+}
+
+/**
+ * One tap of a tile, taken only where `counts` is above nothing; elsewhere the tile is not read and the tap is `idle`.
+ * A tap whose weight is nothing costs as much as any other, and the dearest are ones nobody sees: a side of the
+ * stone that a flat ground does not face is read edge-on, at the sampler's full anisotropy. A shader may not measure
+ * a pixel's reach inside a branch, so the tap is handed it: `dx` and `dy`, how far `uv` moves over one pixel across
+ * and one down. The filtering is then an ordinary tap's.
+ * Two things about the reach, both found by drawing a frame with every tap taken and one with the branches and
+ * taking the difference (they must agree to a level in 255):
+ *  - Derive it from the ground's own reach (dFdx and dFdy of the world position, which the weights use as well),
+ *    never from dFdx(uv) of a point nothing else measures. A measure used only inside the branch is moved inside it
+ *    by the GPU's compiler, where it is wrong beside any pixel that does not take the branch.
+ *  - It and the point are set down by assignment before the branch, not left to `toVar` for the shader's writer to
+ *    place. Two taps may share them, and what is first worked out inside one tap's branch is not there for the other
+ *    when the first is not taken: the stone's scrub came out wrong wherever its middle tone was skipped.
+ */
+export function tapWhere(t: THREE.Texture, uv: any, dx: any, dy: any, counts: any, idle: [number, number, number, number]): any {
+  return Fn(() => {
+    const at = property('vec2'), gx = property('vec2'), gy = property('vec2'), out = property('vec4');
+    at.assign(uv);
+    gx.assign(dx);
+    gy.assign(dy);
+    out.assign(vec4(...idle));
+    If(counts.greaterThan(0), () => {
+      out.assign(texture(t, at).grad(gx, gy));
+    });
+    return out;
+  })();
+}
+
 export interface SandOptions {
   /** ripples.png: RGB tangent normal (x downwind), A height */
   ripples: THREE.Texture;
+  /** noise.png: four independent noises (see noiseTaps) */
+  noise: THREE.Texture;
   /** unit vector on the ground (x, z) the wind blows towards */
   windTo: [number, number];
   /** unit vector to the sun, world space (for the grains that flash) */
@@ -32,6 +119,8 @@ export interface SandOptions {
   windMs?: number;
   /** a world-space normal node to use instead of the mesh's own (a baked normal map with crisper crests) */
   macroNormal?: any;
+  /** 0..1 how much of this ground is sand to the eye (left out: all of it); where it is 0 the ripples are not read */
+  shows?: any;
 }
 
 /** The sand as nodes (colour, world normal, flash), for a ground that is sand in one place and rock in another. */
@@ -57,6 +146,7 @@ export function sandSurface(o: SandOptions) {
     windMs: uniform(o.windMs ?? 8), // metres a second at 10 m (the record's)
   };
 
+  const noise = noiseTaps(o.noise);
   const p = positionWorld;
   const N0 = normalize(o.macroNormal ?? normalWorld);
   const along = p.x.mul(u.wind.x).add(p.z.mul(u.wind.y)); // metres downwind
@@ -64,44 +154,55 @@ export function sandSurface(o: SandOptions) {
   // A dune's back is never one clean curve: low swells a few metres to a few tens of metres long ride on it, lying
   // across the wind, and they are what the light pools in (the soft dark and light of the photographs' foregrounds).
   // They are given to the light only (a slope of a few degrees), not to the mesh.
+  // (Where each of the sand's seven still noises starts on the tile, and which channel it reads, is noise.json's
+  // `anchors`: the stretch of the tile most like the noise as it was computed, on the ground the dune vantage's
+  // frame shows. So the sand beside his photograph keeps its large swells and the stretches where its ripples stand
+  // (alike 0.8 to 1.0 there; the streaks and patches of tone less, 0.6 to 0.7); everywhere else the pattern is new.
+  // Bake the tile again and these must be copied again.)
   const wind3 = vec3(u.wind.x, 0, u.wind.y);
   const side3 = vec3(u.wind.y.negate(), 0, u.wind.x);
-  const swellA = mx_noise_float(vec3(along.div(34), across.div(85), 1.3)).mul(0.2)
-    .add(mx_noise_float(vec3(along.div(9.5), across.div(27), 4.6)).mul(0.085));
-  const swellB = mx_noise_float(vec3(along.div(70), across.div(46), 8.2)).mul(0.1);
+  const swellA = noise.at(along.div(34), across.div(85), 0.9062, 0.625).y.mul(0.2)
+    .add(noise.at(along.div(9.5), across.div(27), 0.3457, 0.3672).x.mul(0.085));
+  const swellB = noise.at(along.div(70), across.div(46), 0.0566, 0.4844).w.mul(0.1);
   const gentle = smoothstep(0.82, 0.93, N0.y); // none on a slip face
   const N = normalize(N0.add(wind3.mul(swellA).add(side3.mul(swellB)).mul(gentle).mul(u.swell)));
-  // metres of ground one pixel covers (the larger of the two screen directions, so a foreshortened slope counts as far)
-  const footprint = max(length(dFdx(p)), length(dFdy(p))).max(1e-4);
+  // the pixel's reach on the ground, across and down; the metres of ground one pixel covers are the larger of the
+  // two (so a foreshortened slope counts as far)
+  const reachX = dFdx(p), reachY = dFdy(p);
+  const footprint = max(length(reachX), length(reachY)).max(1e-4);
 
   // where there are ripples: not on a slip face (steep and facing downwind), thinner on anything steep
   const lee = saturate(dot(N, wind3).mul(3.0));
   const steep = smoothstep(0.90, 0.845, N.y); // 26 to 32 degrees
   const slip = steep.mul(lee);
   // and not everywhere alike: the ripples stand up in some stretches and lie nearly flat in others
-  const stand = smoothstep(-0.55, 0.35, mx_noise_float(vec3(p.x.div(46), p.z.div(46), 21.9)));
-  const standNear = mx_noise_float(vec3(along.div(7), across.div(13), 30.7)).mul(0.5).add(0.5);
+  const stand = smoothstep(-0.55, 0.35, noise.at(p.x.div(46), p.z.div(46), 0.7656, 0.5312).w);
+  const standNear = noise.at(along.div(7), across.div(13), 0.1133, 0.3027).y.mul(0.5).add(0.5);
   const rippled = float(1).sub(slip).mul(mix(0.35, 1.0, stand)).mul(mix(0.55, 1.0, standNear));
 
-  const octave = (lambda: number, seed: number) => {
-    const tile = lambda * SAND.wavesPerTile;
-    // crests bend a little over tens of wavelengths, differently at each size, so the three never line up
-    const f = 1 / (lambda * 60);
-    const warp = vec2(
-      mx_noise_float(vec3(p.x.mul(f), p.z.mul(f), seed)),
-      mx_noise_float(vec3(p.z.mul(f), p.x.mul(f), seed + 11.3)),
-    ).mul(lambda * 3.2);
-    return texture(tex, vec2(along, across).add(warp).div(tile));
-  };
-  const [l0, l1, l2] = SAND.wavelengths;
-  const t0 = octave(l0, 1.7);
-  const t1 = octave(l1, 5.1);
-  const t2 = octave(l2, 9.4);
   // a size shows once its ripple is a few pixels wide, and gives way as the next size down comes in
+  const [l0, l1, l2] = SAND.wavelengths;
   const seen = (lambda: number) => smoothstep(1.3, 3.2, float(lambda).div(footprint));
   const w0 = seen(l0);
   const w1 = seen(l1).mul(float(1).sub(smoothstep(2.0, 5.0, float(l0).div(footprint)))).mul(0.6);
   const w2 = seen(l2).mul(float(1).sub(smoothstep(2.0, 5.0, float(l1).div(footprint)))).mul(0.28);
+  // the tile at one size, read only where that size is seen (at most two of the three at any distance), where the
+  // ripples stand, and where there is sand
+  const octave = (lambda: number, weight: any, ou: number, ov: number) => {
+    const tile = lambda * SAND.wavesPerTile;
+    // crests bend a little over tens of wavelengths, differently at each size, so the three never line up (one tap
+    // of the noise: two of its four are the bend's two parts)
+    const f = 1 / (lambda * 60);
+    const warp = noise.at(p.x.mul(f), p.z.mul(f), ou, ov).xy.mul(lambda * 3.2);
+    const uv = vec2(along, across).add(warp).div(tile);
+    // the tap's reach: the pixel's reach on the ground laid along the wind and across it (the bend would add under a
+    // tenth to it, and is left out)
+    const onWind = (r: any) => vec2(r.x.mul(u.wind.x).add(r.z.mul(u.wind.y)), r.z.mul(u.wind.x).sub(r.x.mul(u.wind.y))).div(tile);
+    return tapWhere(tex, uv, onWind(reachX), onWind(reachY), weight.mul(rippled).mul(o.shows ?? 1), [0.5, 0.5, 1, 0.5]);
+  };
+  const t0 = octave(l0, w0, 0.17, 0.43);
+  const t1 = octave(l1, w1, 0.51, 0.91);
+  const t2 = octave(l2, w2, 0.79, 0.27);
   const slopeXY = t0.xy.mul(2).sub(1).mul(w0)
     .add(t1.xy.mul(2).sub(1).mul(w1))
     .add(t2.xy.mul(2).sub(1).mul(w2))
@@ -114,18 +215,19 @@ export function sandSurface(o: SandOptions) {
   const n = normalize(T.mul(slopeXY.x).add(B.mul(slopeXY.y)).add(N));
 
   // tone: pale streaks combed down the wind, slow patches, troughs a touch darker than crests, slid sand a touch paler
-  const streak = mx_noise_float(vec3(along.div(120), across.div(9), 3.3));
-  const patch = mx_noise_float(vec3(p.x.div(70), p.z.div(70), 7.7));
+  const streak = noise.at(along.div(120), across.div(9), 0.5645, 0.6348).z;
+  const patch = noise.at(p.x.div(70), p.z.div(70), 0.4922, 0.7285).w;
   const tone = float(1).add(streak.mul(0.045)).add(patch.mul(0.05)).add(rippleHeight.mul(0.13)).add(slip.mul(0.05));
 
   // sand on the move: thin pale streamers snaking down the wind close to the ground, in gusts that travel with it.
   // They run over windward backs and crests and die in the lee. Near the ground the air moves at about half the
-  // record's 10 m speed; the gust fronts travel at the full speed.
+  // record's 10 m speed; the gust fronts travel at the full speed. (The tile slides under the ground at those speeds,
+  // and each noise turns over where it stands at the rate it had when it was computed.)
   const run = along.sub(u.time.mul(u.windMs).mul(0.5));
-  const meander = mx_noise_float(vec3(along.div(55), across.div(40), u.time.mul(0.05))).mul(9);
-  const snakeA = float(1).sub(mx_noise_float(vec3(run.div(42), across.add(meander).div(3.6), u.time.mul(0.11))).abs());
-  const snakeB = float(1).sub(mx_noise_float(vec3(run.div(19), across.add(meander).div(1.7), u.time.mul(0.17).add(4))).abs());
-  const gust = smoothstep(-0.25, 0.55, mx_noise_float(vec3(along.sub(u.time.mul(u.windMs)).div(260), across.div(170), u.time.mul(0.02))));
+  const meander = turning(noise.at(along.div(55), across.div(40), 0.31, 0.77), u.time.mul(0.05)).mul(9);
+  const snakeA = float(1).sub(turning(noise.at(run.div(42), across.add(meander).div(3.6), 0.05, 0.37), u.time.mul(0.11)).abs());
+  const snakeB = float(1).sub(turning(noise.at(run.div(19), across.add(meander).div(1.7), 0.61, 0.13), u.time.mul(0.17).add(4)).abs());
+  const gust = smoothstep(-0.25, 0.55, gustNoise(noise, along, across, u.time, u.windMs));
   const exposed = saturate(float(1).sub(lee.mul(steep).mul(1.4))).mul(smoothstep(-0.25, 0.1, dot(N, wind3).negate().add(0.12)));
   const near = float(1).sub(smoothstep(6, 26, footprint)); // from very far the streamers melt into the tone
   const streamers = pow(snakeA, 7).mul(0.75).add(pow(snakeB, 9).mul(0.45)).mul(gust).mul(exposed).mul(u.blow).mul(near);

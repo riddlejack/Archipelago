@@ -89,10 +89,16 @@ export function createLighthouse(footDepth = 3) {
   const DROP = 3.3; // the lower terrace is a storey under the upper one
   for (let i = 0; i < 10; i++) add(new THREE.BoxGeometry(0.36, 0.34, stairHalf * 2), stone, fx - 0.18 - i * 0.36, -0.17 - i * (DROP / 10), 0);
   // the lower terrace: wider, running out in front (south-west) and round the sides, with its own balustrade
-  const lw = tw + 13, ld = td + 15;
-  const lcx = -3.5; // it reaches further forward than back
-  const lowFoot = Math.max(1, footDepth - DROP) + 16; // its corners stand over falling ground: carry the wall down
-  add(new THREE.BoxGeometry(ld, lowFoot, lw), stone, lcx, -DROP - lowFoot / 2, 0);
+  const lw = tw + 7, ld = td + 9;
+  const lcx = -2.5; // it reaches further forward than back
+  // Under the lower terrace the frames show rough rubble walling and then the rock itself, not dressed stone: a
+  // battered foot in the rock's own grey, so the terraces grow out of the headland instead of standing on a box.
+  const rubble = new THREE.MeshStandardNodeMaterial({ color: 0x8d877b, roughness: 0.95 });
+  const lowFoot = Math.max(1, footDepth - DROP) + 6;
+  const foot = new THREE.CylinderGeometry(Math.hypot(ld, lw) / 2, Math.hypot(ld, lw) / 2 + lowFoot * 0.55, lowFoot, 4, 1).rotateY(Math.PI / 4);
+  foot.scale(ld / Math.max(ld, lw), 1, lw / Math.max(ld, lw));
+  add(new THREE.BoxGeometry(ld, 1.2, lw), stone, lcx, -DROP - 0.6, 0);
+  add(foot, rubble, lcx, -DROP - 1.2 - lowFoot / 2, 0);
   const lowRail = (len: number, x: number, z: number, alongZ: boolean) => {
     add(new THREE.BoxGeometry(alongZ ? 0.28 : len, 0.14, alongZ ? len : 0.28), white, x, -DROP + 0.98, z);
     add(new THREE.BoxGeometry(alongZ ? 0.24 : len, 0.86, alongZ ? len : 0.24), white, x, -DROP + 0.45, z);
