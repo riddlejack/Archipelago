@@ -1,16 +1,17 @@
 // The bowl's ground and its forest. The ground is the laser survey's bare earth (with the drawn bed under the
 // lake); the forest is a second surface standing on it, the survey's first return minus its bare earth, so every
-// crown is where a tree is. The ground's colours are read from the stack photograph; the forest's are leaf colours
-// measured on his photographs (light.ts, LEAF), and its sun side and shade come from the light.
+// crown is where a tree is. The rock's colours are read from the stack photograph; the meadows' and the forest's are
+// grass and leaf colours measured on his photographs (light.ts, GRASS and LEAF), and their sun side and shade come
+// from the light.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, dot, float, floor, fract, fwidth, hash, max, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, dot, exp, float, floor, fract, fwidth, hash, max, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 import { BASE, type Cut } from './cut';
-import { LEAF, leafNode, srgb, type Env } from './light';
+import { GRASS, GREENUP, LEAF, leafNode, srgb, type Env } from './light';
 import { forestRise } from './trees';
 
 /** How many height samples to a mesh vertex: the ground's shape needs far fewer triangles than its shading, which
  *  is carried at the file's full resolution by a normal texture. */
-export const MESH_STEP: Record<string, number> = { village: 2, town: 2, bowl: 2, capped: 2, lake: 2 };
+export const MESH_STEP: Record<string, number> = { village: 2, 'village-wide': 2, town: 2, bowl: 2, capped: 2, lake: 2 };
 
 function grid(cut: Cut, y: (i: number) => number, step = 1) {
   const { w, h, W, D } = cut;
@@ -101,6 +102,54 @@ async function loadShared() {
   return out;
 }
 
+/** The meadows are parcels, each grazed, cut and manured its own way, so each has its own tone. A baked tile of them
+ *  (made once for the page): a jittered grid of points, nearest wins (polygons, like parcels; a little longer one
+ *  way than the other), 512 texels over FIELD_M metres, each parcel three even random numbers: R its value, G from
+ *  lush green to dandelion yellow, B how late it greens. Sampled turned 23 degrees to the slab, under smooth noise
+ *  of other periods, so no repeat lines up in view. A lookup, not arithmetic. */
+const FIELD_M = 1400;
+let FIELDS: THREE.DataTexture | null = null;
+function fieldTile() {
+  if (FIELDS) return FIELDS;
+  const size = 512, cells = 24, cs = size / cells;
+  let seed = 4280428;
+  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const pts = new Float32Array(cells * cells * 2), val = new Uint8Array(cells * cells * 4);
+  for (let i = 0; i < cells * cells; i++) {
+    pts[i * 2] = 0.08 + 0.84 * rnd();
+    pts[i * 2 + 1] = 0.08 + 0.84 * rnd();
+    for (let c = 0; c < 4; c++) val[i * 4 + c] = Math.round(rnd() * 255);
+  }
+  const px = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const gy = (y + 0.5) / cs, cy = Math.floor(gy);
+    for (let x = 0; x < size; x++) {
+      const gx = (x + 0.5) / cs, cx = Math.floor(gx);
+      let best = 1e9, k = 0;
+      for (let dj = -1; dj <= 1; dj++) {
+        for (let di = -1; di <= 1; di++) {
+          const i = (cx + di + cells) % cells, j = (cy + dj + cells) % cells, q = j * cells + i;
+          const dx = cx + di + pts[q * 2] - gx, dy = (cy + dj + pts[q * 2 + 1] - gy) * 1.5;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < best) { best = d2; k = q; }
+        }
+      }
+      px.set(val.subarray(k * 4, k * 4 + 4), (y * size + x) * 4);
+    }
+  }
+  const t = new THREE.DataTexture(px, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.colorSpace = THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return (FIELDS = t);
+}
+
+/** `?probe=meadow`: the ground drawn as a mask for measuring the meadows (R grass, G 0.5 in full sun, B 1). */
+const PROBE = typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('probe') ?? '';
+
 /** Where a cap planed the ground off: the surface as the survey had it, in metres above the cap (negative below
  *  it), on the height grid; null without a cap. `capped` bakes its cap into its own heights, so its unplaned
  *  surface is the bowl's (the same grid); under `?cap=` it is the cut's own file. Null too if that cannot be read
@@ -185,17 +234,26 @@ export async function createGround(cut: Cut, env: Env) {
     .mul(mix(float(1), mix(0.74, 1.0, smoothstep(0.22, 0.4, joints)), mid))
     .mul(mix(float(1), mix(0.9, 1.06, fine), close))
     .mul(mix(float(1), float(0.6), run.mul(0.7)));
-  // meadow and verge: April grass in the valley; above the trees dull alpine turf, and old snow lying in the
-  // hollows of the high ground at the end of April (drawn: by height and slope, not surveyed)
+  // Meadow and verge: the grass of the end of April (light.ts, GRASS), parcel by parcel (fieldTile), new green in
+  // the valley, greener or yellower field by field and damp or dry patch by patch, and last year's straw higher up
+  // where the new growth has not come yet (GREENUP); old snow lying in the hollows of the high ground (drawn: by
+  // height and slope, not surveyed). Its sun side and shade are the light's, as the forest's (below).
   const near = env.n(p.xz.mul(0.9));
   const tuft = near.a;
   const patch = wide.g.mul(0.4).add(env.n(p.xz.mul(0.05).add(3.7)).r.mul(0.6));
-  const meadow = mix(srgb(0x4f7a22), srgb(0x86a83a), patch).mul(mix(0.82, 1.08, tuft));
-  const turf = mix(srgb(0x4b5a2c), srgb(0x6f7442), patch).mul(mix(0.8, 1.05, tuft));
-  const high = smoothstep(520.0, 900.0, p.y.add(patch.mul(160.0)));
+  const field = texture(fieldTile(), vec2(p.x.mul(0.9205).sub(p.z.mul(0.3907)), p.x.mul(0.3907).add(p.z.mul(0.9205))).div(FIELD_M));
+  const blot = env.n(p.xz.mul(0.083).add(5.1));
+  const v3 = (c: readonly number[]) => vec3(c[0], c[1], c[2]);
+  const kindK = field.g.mul(0.7).add(blot.g.mul(0.3));
+  const blade = mix(mix(v3(GRASS.lush), v3(GRASS.spring), smoothstep(0.12, 0.5, kindK)), v3(GRASS.flush), smoothstep(0.6, 0.95, kindK).mul(0.5));
+  const late = field.b.sub(0.5).mul(GREENUP.jitter).add(wide.r.sub(0.5).mul(90.0));
+  const green = float(1).sub(smoothstep(GREENUP.band[0], GREENUP.band[1], p.y.add(late)));
+  const meadow = mix(v3(GRASS.straw), blade, green)
+    .mul(exp(field.r.sub(0.5).mul(0.32).add(blot.r.sub(0.5).mul(0.18))))
+    .mul(mix(0.88, 1.07, tuft));
   const drift = wide.b;
   const snow = smoothstep(980.0, 1250.0, p.y.add(drift.mul(260.0))).mul(smoothstep(0.62, 0.86, normalWorld.y)).mul(float(1).sub(rock.mul(0.6)));
-  const grass = mix(mix(meadow, turf, high), vec3(0.86, 0.9, 0.94), snow);
+  const grass = mix(meadow, vec3(0.86, 0.9, 0.94), snow);
   const floor = srgb(0x3a4424); // under the trees
   const road = mix(srgb(0x7d7a73), srgb(0x979389), tuft);
   const grit = env.n(p.xz.mul(3.1)).b;
@@ -221,6 +279,10 @@ export async function createGround(cut: Cut, env: Env) {
   const yardD = mix(float(1), tex.cobble(p.xz), close.mul(0.8));
   const rockAmt = max(smoothstep(0.25, 0.7, rock), steep.mul(float(1).sub(smoothstep(0.02, 0.1, can))));
   const yardAmt = smoothstep(0.2, 0.5, paved);
+  // how much of the ground here is the meadow's grass (what the ground's mixes below leave of it)
+  const grassShare = float(1).sub(max(smoothstep(0.25, 0.7, rock), steep)).mul(float(1).sub(smoothstep(0.02, 0.12, can)))
+    .mul(float(1).sub(rockAmt)).mul(float(1).sub(yardAmt)).mul(float(1).sub(smoothstep(0.72, 0.92, paved)))
+    .mul(float(1).sub(under)).mul(float(1).sub(snow));
   const detail = mix(mix(grassD, rockD, rockAmt), yardD, yardAmt);
   const surface = mix(land.mul(mix(detail, tex.snow(p.xz), snow.mul(float(1).sub(rockAmt)))), bed, under);
   // Where a cap planed the ground off, the top is a section through the mountain like the slab's sides (earthBeds):
@@ -251,9 +313,15 @@ export async function createGround(cut: Cut, env: Env) {
   // under the forest the ground is in the trees' shade: the floor of a closed stand, lit by what sky gets down
   // between the crowns and by a fleck or two of sun (the same rule as the leaves over it)
   const shadeUnder = smoothstep(0.045, 0.16, can).mul(float(1).sub(rockAmt.mul(0.5))).mul(float(1).sub(planedK));
-  const inSun = env.shade(albedo, normalWorld);
+  // The meadows are lit by the forest's rule (light.ts, foliage): the sun's colour through the morning's air by the
+  // facing, and as their blades stand up the low sun comes a long way round (wrap); the sky's fill in shade, and a
+  // little of the sky given back off the blades, most seen along the ground. That is what makes a meadow in shade at
+  // dawn a cool, muted green. The rest of the ground by the plain rule.
+  const grassK = grassShare.mul(float(1).sub(planedK));
+  const inSun = mix(env.shade(albedo, normalWorld), env.foliage(albedo, normalWorld, { wrap: 0.5, sheen: 0.025 }), grassK);
   const inShade = env.foliage(vec3(LEAF.floor[0], LEAF.floor[1], LEAF.floor[2]), normalWorld, { ao: 0.45, sun: env.sunlit(p.xz).mul(0.12), sheen: 0.012 });
   mat.colorNode = mix(inSun, inShade, shadeUnder.mul(0.85)).mul(sunk);
+  if (PROBE === 'meadow') mat.colorNode = vec3(grassK.mul(float(1).sub(shadeUnder)), env.sunlit(p.xz).mul(smoothstep(0.04, 0.06, dot(normalWorld, env.uSun as any))).mul(0.5), 1);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'ground';
   return { object: mesh, positions: pos };

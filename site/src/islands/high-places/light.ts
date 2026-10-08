@@ -197,6 +197,28 @@ export const LEAF = {
   /** the forest floor under a closed stand: litter, moss and the stems */
   floor: [0.05, 0.056, 0.038],
 } as const;
+/** The meadows' grass at the end of April: linear albedo in the island's light, as LEAF. One colour a blade; the
+ *  light makes its sun side and its shade (Env.foliage, as the forest). Measured on his photographs, not drawn:
+ *  - `spring`, the hay meadows and lawns of the valley in new growth: the meadows of the Obertraun valley floor in
+ *    frame -006 (28 April, daylight, from above the lake; the smooth green ground between the woods and houses,
+ *    3,700 px), taken back through the island's tone curve: red to green 0.77, blue to green 0.59 there, against
+ *    0.66 for the forest beside them at the same distance; less the same 2.5 km of air (the forest's own blue to
+ *    green being about 0.33: LEAF), blue to green 0.30. Its value, 0.15: there a meadow is 1.17 times as bright
+ *    as the forest beside it under the same sun (through that much haze, so if anything more), and on the island
+ *    a lit meadow comes out 1.2 times the forest beside it (the village's default view at 07:03);
+ *  - `lush` (damp or well-manured fields, a deeper green) and `flush` (dandelion in flower: the meadows of the
+ *    valleys at 500 to 900 m are yellow with it at the end of April) as spreads either side of it;
+ *  - `straw`, last year's grass, flattened by the snow, where the new growth has not come up yet: a buff brown.
+ *  Above about 900 m (390 m over the lake) the grass greens about a week later for every 100 m (GREENUP), so at the
+ *  end of April it is new green below that, half green at about 1,100 m and still straw above about 1,300 m. */
+export const GRASS = {
+  spring: [0.1283, 0.1666, 0.05],
+  lush: [0.0904, 0.137, 0.0384],
+  flush: [0.1731, 0.1822, 0.0401],
+  straw: [0.1403, 0.1252, 0.0776],
+} as const;
+/** New grass below, straw above, in metres above the lake (508 m); jittered field by field by `jitter`. */
+export const GREENUP = { band: [390, 800], jitter: 140 } as const;
 /** half-widths of the even spreads, in natural logs: value, red to green, blue to green (sd times 1.73) */
 const SPREAD = [0.16, 0.087, 0.21] as const;
 /** Beech in full leaf below (metres above the lake, 508 m), in bud above, jittered crown by crown. Larch is a week
