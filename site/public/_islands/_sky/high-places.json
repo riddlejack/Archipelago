@@ -3,10 +3,17 @@
   "island": "high-places",
   "map": "high-places.png",
   "layout": "equirectangular 512 x 256, sRGB; row 0 the zenith, the last row the nadir; north at the centre column, east to its right",
-  "what": "the sky's colours above the horizon with the sun's glow taken out (circumsolar factor to the power glow_removed), softened above the horizon only; under the horizon to 10 degrees: his lake per row: half the median of its blue water, half the median of every pixel under the horizon (the lit slope's light greens in it); below that its last row",
+  "what": "the sky's colours above the horizon with the sun's glow taken out (circumsolar factor to the power glow_removed), softened above the horizon only; under the horizon to 10 degrees: his lake per row: 0.85 of the median of its blue water, 0.15 of the median of every pixel under the horizon (the lit slope's light greens in it), through the air from 300 m up; below that its last row",
   "glow_removed": 0.6,
-  "turbidity": 2.787,
-  "visibility_m": 25000,
+  "sun_glow": 0.25,
+  "air_under": {
+    "from_band": 0.6,
+    "sat": 0.85,
+    "haze_at": 8.0,
+    "band_at": 6.0
+  },
+  "turbidity": 3.269,
+  "visibility_m": 20000,
   "sun": {
     "utc": "2025-04-28T05:03:24Z",
     "azimuth": 80.38,
@@ -80,21 +87,21 @@
           "sky",
           159.6,
           [
-            0.23,
-            0.303,
-            0.388
+            0.258,
+            0.356,
+            0.486
           ],
           {
             "low": [
-              0.23,
-              0.304,
-              0.389
+              0.26,
+              0.358,
+              0.489
             ],
             "at": 18.7,
             "high": [
-              0.229,
-              0.303,
-              0.387
+              0.257,
+              0.353,
+              0.484
             ],
             "at_high": 20.0
           }
@@ -103,21 +110,21 @@
           "sky",
           171.8,
           [
-            0.234,
-            0.308,
-            0.402
+            0.262,
+            0.36,
+            0.503
           ],
           {
             "low": [
-              0.234,
-              0.308,
-              0.402
+              0.263,
+              0.361,
+              0.505
             ],
             "at": 19.6,
             "high": [
-              0.234,
-              0.308,
-              0.404
+              0.261,
+              0.358,
+              0.5
             ],
             "at_high": 20.9
           }
@@ -126,21 +133,21 @@
           "sky",
           184.0,
           [
-            0.244,
-            0.318,
-            0.424
+            0.273,
+            0.372,
+            0.528
           ],
           {
             "low": [
-              0.244,
-              0.319,
-              0.425
+              0.273,
+              0.373,
+              0.532
             ],
             "at": 20.3,
             "high": [
-              0.245,
-              0.317,
-              0.423
+              0.273,
+              0.369,
+              0.525
             ],
             "at_high": 21.5
           }
@@ -149,21 +156,21 @@
           "sky",
           196.2,
           [
-            0.268,
-            0.351,
-            0.447
+            0.3,
+            0.412,
+            0.56
           ],
           {
             "low": [
-              0.266,
-              0.351,
-              0.454
+              0.299,
+              0.413,
+              0.571
             ],
             "at": 20.2,
             "high": [
-              0.268,
-              0.348,
-              0.444
+              0.301,
+              0.406,
+              0.554
             ],
             "at_high": 21.3
           }
@@ -191,5 +198,5 @@
       "anchors": []
     }
   ],
-  "cells_over_one": 1254
+  "cells_over_one": 234
 }

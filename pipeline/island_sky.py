@@ -94,7 +94,22 @@ ISLANDS = {
     "high-places": {
         "place": (47.56419, 13.65001),
         "sun_utc": "2025-04-28T05:03:24Z",
-        "visibility_m": 25000,
+        # its thread's air (about 20 km: the far shore's mountains keep their shape but go blue)
+        "visibility_m": 20000,
+        # for this island he asked for blues and pale greens. The sky by elevation is his phone frame's own
+        # (002, the clear pale blue over the Dachstein's shoulder, 12 to 23 degrees up) at every bearing; under what
+        # it saw, its lowest colour carried down with the clear sky's own brightening toward the horizon (at most
+        # `lift`) and `haze` of its grey at the horizon, none from `haze_to` degrees up; over it the model's
+        # deepening to the zenith. The dawn's warmth only as a band low toward the sun's bearing: the clear sky's
+        # colour toward the sun over its colour away from it, kept to the lowest degrees (e^(-elevation / band)),
+        # its brightening held to `warm` times, and the engine puts back `sun_glow` of the circumsolar factor (not 0.6: a broad cream aureole)
+        "sky_profile": {"from": "hallstatt-apr-20250428-002", "lift": 1.12, "haze": 0.18, "haze_to": 8.0, "band": 3.0, "warm": 1.25},
+        "sun_glow": 0.25,
+        # under the horizon: his lake's blue water, with a breath of all of it (the lit slope's light greens)
+        "lake_blue": 0.85,
+        "lake_haze": True,
+        # and the engine's air under the horizon nearer that band's colour and less muted than its default (sky.ts AIR)
+        "air_under": {"from_band": 0.6, "sat": 0.85, "haze_at": 8.0, "band_at": 6.0},
         # the sky's hue from his phone's frame at 04:41 (the clear sky the D7500's frames burn to white or grey), by
         # elevation as it saw it; the physical sky for the sun at 07:03 gives the shape and the warmth toward the
         # sun's bearing, where no frame of his tints it
@@ -352,6 +367,7 @@ def blur(m, sx_deg, sy_deg):
     return res
 
 
+CLOUD_LAND = (0.8, 0.6, 1.0)  # degrees: land over the horizon from which a column's clouds fade, over how much, eased across
 BAND_DEPTH = 10.0  # degrees under the horizon the photographs' sea or land is written to; the engine eases it into air
 EYE = 300.0  # metres: the eye's height for the haze over far land (the orbit's, over the shore; from his lookout's
 # 50 m the land under the horizon is behind him)
@@ -459,6 +475,9 @@ def clouds_patch(src, check_dir, out_png):
     for ax in (0, 1):
         a = sum(kk * np.roll(a, i - 8, axis=ax) for i, kk in enumerate(k))
     a[~sky] = 0
+    # the cloud's own share, kept for the unmixing below: the fades that follow say where his clouds are shown, not
+    # how much of a pixel is cloud (unmixed by a faded share, a cloud's edge blew to white in blocks)
+    a_cloud = a.copy()
     # eased away from his cliffs and headlands over about half a degree: the model's cliff stands elsewhere in
     # the window, and his cliff's outline cut into the clouds would show as a slope in an open sky
     land = (~sky & (elev > 0.3)).astype(np.float64)
@@ -468,6 +487,20 @@ def clouds_patch(src, check_dir, out_png):
         pad = np.pad(land, [(40, 40) if i == ax else (0, 0) for i in (0, 1)], mode="edge")
         land = sum(kk * np.take(pad, np.arange(i, i + land.shape[ax]), axis=ax) for i, kk in enumerate(k2))
     a *= np.clip(1 - 3 * land, 0, 1)
+    # and gone from the columns where his land stands over the horizon (his cliff, his far coast's cliffs): a cloud
+    # there is cut along their outline, and in the dome, where no cliff stands in front of it, that cut reads as a
+    # cloud smeared into a wedge with a ruled edge. Per column, the elevation the sky's walk stopped at; over
+    # CLOUD_LAND[0] degrees of it the column's clouds fade out by CLOUD_LAND[1], eased across about CLOUD_LAND[2]
+    # degrees of bearing so no cloud ends in a vertical line
+    stop = np.argmax(~sky, axis=0)
+    stop_el = np.where((~sky).any(axis=0), elev[stop, np.arange(w)], -90.0)
+    keep = np.clip(1 - (stop_el - CLOUD_LAND[0]) / CLOUD_LAND[1], 0, 1)
+    sg = CLOUD_LAND[2] * w / src["hfov"]
+    kc = np.exp(-0.5 * (np.arange(-int(3 * sg), int(3 * sg) + 1) / sg) ** 2)
+    kc /= kc.sum()
+    keep = np.convolve(np.pad(keep, len(kc) // 2, mode="edge"), kc, mode="valid")
+    a *= keep[None, :]
+    print(f"  clouds: columns behind his land {(keep < 0.5).mean():.2f} of the frame")
     print(f"  clouds: the frame's left third, cloud over half: {(a[:, : w // 3][sky[:, : w // 3]] > 0.5).mean():.2f}")
     # the patch: bearings across the frame, elevations from the horizon to its top edge, at the frame's own scale
     half = src["hfov"] / 2
@@ -496,7 +529,7 @@ def clouds_patch(src, check_dir, out_png):
     # pixel it halos them with his blue where it differs from the dome's
     tint = np.mean(lin[sky & (a > 0.9)], axis=0) if (sky & (a > 0.9)).sum() > 50 else np.array([1.0, 1.0, 1.0])
     tint = tint / max(luminance(tint), 1e-3)
-    own_l = np.clip((lum - (1 - a) * clear[:, None]) / np.maximum(a, 0.25), 0, 1 / tint.max())
+    own_l = np.clip((lum - (1 - a_cloud) * clear[:, None]) / np.maximum(a_cloud, 0.25), 0, 1 / tint.max())
     own = own_l[..., None] * tint[None, None, :]
     rgb = linear_to_srgb(own[py, px])
     alpha = np.where(inside, a[py, px], 0)
@@ -505,15 +538,62 @@ def clouds_patch(src, check_dir, out_png):
         t = np.clip(t, 0, 1)
         return t * t * (3 - 2 * t)
     alpha *= ease((PB - b0) / 3) * ease((b1 - PB) / 3) * ease((e1 - PE) / 1.2) * ease((PE - 0.3) / 0.6)
-    out = np.dstack([rgb * 255, alpha * 255]).round().clip(0, 255).astype(np.uint8)
-    Image.fromarray(out, "RGBA").save(out_png, optimize=True)
+    # opaque, the colour over the cloud's share (as grey): a browser reads a PNG's alpha through a canvas that
+    # stores colour premultiplied in 8 bits, and a faint cloud's colour came back in rainbow steps
+    col = (rgb * 255).round().clip(0, 255)
+    col = np.where(alpha[..., None] > 0, col, 0)
+    out = np.concatenate([col, np.repeat((alpha * 255).round().clip(0, 255)[..., None], 3, axis=-1)], axis=0).astype(np.uint8)
+    Image.fromarray(out, "RGB").save(out_png, optimize=True)
     if check_dir:
         chk = (srgb * 255).astype(np.uint8).copy()
         chk[..., 0] = np.maximum(chk[..., 0], (a * 255).astype(np.uint8))
         Image.fromarray(chk).save(Path(check_dir) / f"{src['id']}-clouds-check.png")
     cover = float((alpha > 0.5).mean())
     print(f"  clouds from {src['id']}: patch {pw} x {ph}, bearings {b0:.1f} to {b1:.1f}, up to {e1:.2f} degrees, cloud over half: {cover:.2f}")
-    return {"bearing": [round(b0, 3), round(b1, 3)], "elevation": [0.0, round(e1, 3)], "size": [pw, ph], "cloud_share": round(cover, 3)}
+    return {"bearing": [round(b0, 3), round(b1, 3)], "elevation": [0.0, round(e1, 3)], "size": [pw, ph], "layout": "stacked",
+            "cloud_share": round(cover, 3)}
+
+
+def sky_from_profile(sky, prof_sky, sp, D, sun, T, bearings, sun_az):
+    """The sky by elevation from one photograph of clear sky, at every bearing (see the island's `sky_profile`)."""
+    NB = H // 2
+    rows = (0.5 - (np.arange(NB) + 0.5) / H) * 180  # each row's elevation, the zenith's first
+    _, pe, pv = prof_sky
+    prof = np.full((NB, 3), np.nan)
+    for r in range(NB):
+        sel = np.abs(pe - rows[r]) <= 90 / H
+        if sel.sum() > 200:
+            prof[r] = np.median(pv[sel], axis=0)
+    seen = np.flatnonzero(~np.isnan(prof[:, 0]))
+    r_hi, r_lo = int(seen.min()), int(seen.max())
+    for r in range(r_hi, r_lo + 1):
+        if np.isnan(prof[r, 0]):
+            prof[r] = prof[r - 1]
+    # the clear sky away from the sun (more than 90 degrees of bearing from it): its luminance per row
+    away = np.abs((bearings - sun_az + 180) % 360 - 180) > 90
+    P = preetham_rgb(D, sun, T)[:NB]
+    Pa = np.median(P[:, away], axis=1)  # per row, rgb
+    La = luminance(Pa)
+    for r in range(r_lo + 1, NB):
+        c = prof[r_lo] * min(sp["lift"], La[r] / La[r_lo])
+        hz = sp["haze"] * float(np.clip(1 - rows[r] / sp["haze_to"], 0, 1))
+        prof[r] = c * (1 - hz) + luminance(c) * hz
+    out = np.empty_like(sky)
+    # over what it saw: the map's own sky (the model's deepening) brought to the profile's colour at its top
+    k = prof[r_hi] / np.mean(sky[r_hi], axis=0)
+    out[:r_hi] = sky[:r_hi] * k
+    out[r_hi:] = prof[r_hi:, None, :]
+    # the dawn's warmth low toward the sun only: there the sky eases to the clear sky's own colour (brought to the
+    # profile's brightness away from the sun, its brightening held to `warm` times), by how much brighter the clear
+    # sky is there than away from the sun and by e^(-elevation / band)
+    Rl = (luminance(P) / luminance(Pa)[:, None])[..., None]
+    Lp = luminance(prof)[:, None, None]
+    model = P / luminance(Pa)[:, None, None] * Lp * np.minimum(Rl, sp["warm"]) / Rl
+    wgt = np.exp(-np.maximum(rows, 0) / sp["band"])[:, None, None] * np.clip(Rl - 1, 0, 1)
+    out = out * (1 - wgt) + model * wgt
+    print(f"  sky from {sp['from']}: seen {rows[r_lo]:.1f} to {rows[r_hi]:.1f} degrees; horizon "
+          f"{np.round(linear_to_srgb(np.clip(prof[-1], 0, 1)) * 255)}, at 15 {np.round(linear_to_srgb(np.clip(prof[int((90 - 15) / 180 * H)], 0, 1)) * 255)}")
+    return out
 
 
 def build(name: str, check_dir: str | None, out_dir: Path = OUT, out_name: str | None = None):
@@ -530,6 +610,7 @@ def build(name: str, check_dir: str | None, out_dir: Path = OUT, out_name: str |
     # the physical sky for the island's sun, with the glow the engine puts back taken out
     Pdg = preetham_rgb(D, sun, T) / (glow_factor(D, sun, T) ** GLOW)[..., None]
     sky_anchor_b, sky_anchor_k = [], []
+    prof_sky = None
     water_px, land_px, lake_px = [], [], []
     footprint = np.zeros((H, W), dtype=bool)
     sources = []
@@ -538,6 +619,8 @@ def build(name: str, check_dir: str | None, out_dir: Path = OUT, out_name: str |
         utc = photo_utc(src["id"]) or spec["sun_utc"]
         paz, palt = sun_position(utc, lat, lon)
         note, skyp, grp, (fb, fe) = sample_photo(src, direction(paz, palt), T)
+        if src["id"] == spec.get("sky_profile", {}).get("from"):
+            prof_sky = skyp
         col, row = map_cells(fb, fe)
         footprint[row, col] = True
         lo = float(np.min(ang(fb, src["bearing"])))
@@ -602,6 +685,9 @@ def build(name: str, check_dir: str | None, out_dir: Path = OUT, out_name: str |
         t = np.clip((E[r, 0] - 45) / 45, 0, 1)
         t = t * t * (3 - 2 * t)
         sky[r] = (K * (1 - t) + Kmean * t) * Pdg[r]
+    sp = spec.get("sky_profile")
+    if sp:
+        sky = sky_from_profile(sky, prof_sky, sp, D, sun, T, bearings, az)
     # softened above the horizon only (the horizon stays a line)
     pad = np.concatenate([sky, np.repeat(sky[-1:], NB, axis=0)], axis=0)
     sky = blur(pad, 5.0, 1.0)[:NB]
@@ -625,10 +711,18 @@ def build(name: str, check_dir: str | None, out_dir: Path = OUT, out_name: str |
     kind = spec.get("band", "sea" if spec.get("sea") else "lake")
     if kind == "lake":
         # half his lake's blue (its water's median) and half all of it (the light greens of the lit slope's reflection)
-        prof = 0.5 * pooled(lake_px, None) + 0.5 * pooled(water_px, None)
+        x = spec.get("lake_blue", 0.5)
+        prof = (1 - x) * pooled(lake_px, None) + x * pooled(water_px, None)
         under[:] = prof[:, None, :]
-        notes_under = ("his lake per row: half the median of its blue water, half the median of every pixel under the horizon "
-                       "(the lit slope's light greens in it)")
+        if spec.get("lake_haze"):
+            # the far lake through the air from EYE metres up, as the land is (below); the air's colour the sky's
+            # where the engine reads its haze (over the low warm band: the lake toward the sun is not gold)
+            depress = np.maximum(-rows_below, 0.2)
+            tr = np.exp(-3.912 * (EYE / np.tan(depress * RAD)) / spec["visibility_m"])[:, None, None]
+            r_air = int((90 - spec.get("air_under", {}).get("haze_at", 2.0)) / 180 * H)
+            under = under * tr + sky[r_air][None, :, :] * (1 - tr)
+        notes_under = ("his lake per row: %g of the median of its blue water, %g of the median of every pixel under the horizon "
+                       "(the lit slope's light greens in it)%s" % (x, 1 - x, ", through the air from %d m up" % EYE if spec.get("lake_haze") else ""))
     else:
         seap = pooled(water_px, 40)
         far = int(round(3.5 / 180 * H))
@@ -663,6 +757,8 @@ def build(name: str, check_dir: str | None, out_dir: Path = OUT, out_name: str |
         "what": "the sky's colours above the horizon with the sun's glow taken out (circumsolar factor to the power glow_removed), "
         "softened above the horizon only; under the horizon to %g degrees: %s; below that its last row" % (BAND_DEPTH, notes_under),
         "glow_removed": GLOW,
+        **({"sun_glow": spec["sun_glow"]} if "sun_glow" in spec else {}),
+        **({"air_under": spec["air_under"]} if "air_under" in spec else {}),
         "turbidity": round(T, 3),
         "visibility_m": spec["visibility_m"],
         "sun": {"utc": spec["sun_utc"], "azimuth": round(az, 2), "altitude": round(alt, 2)},

@@ -12,8 +12,9 @@
 //
 // Under the horizon the dome is air, not ground (see AIR below): the map's band of his sea or land holds from the
 // horizon (a sharp line: the sky and the ground are read from the map apart) and gives way to light, muted air
-// that meets one colour at the nadir. His frame's clouds, where the map's JSON names a patch, lie over the sky on
-// a plane drifting on the record's wind. With 'lowered' the dome is tilted about the camera's right axis, so its
+// that meets one colour at the nadir. His frame's clouds, where the map's JSON names a patch, lie over the sky as
+// one bank moved whole on the record's wind (CLOUDS below), each cloud in its own shape. With 'lowered'
+// the dome is tilted about the camera's right axis, so its
 // horizon is a great circle lying straight across the window (LOWERED below).
 //
 // THE LIGHT. The environment is the dome itself, drawn into a 256 x 128 target and filtered into the
@@ -95,10 +96,24 @@ const GLOW_DEFAULT = 0.6;
 /** What pipeline/island_sky.py writes beside a map. */
 export interface SkyMapMeta {
   glow_removed?: number;
+  /** The share of the circumsolar factor the engine puts back, where it differs from what was taken out (a map
+   *  that keeps the dawn's warmth to a low band of its own, High places'): `sky.sunGlow` still wins. */
+  sun_glow?: number;
+  /** The air under the horizon for this map, where it differs from AIR's: how far toward the band's colour, and
+   *  its saturation, the elevation (degrees) its haze is read at and the depression its band is read at (High places': his lake's teal-blue through
+   *  the haze, not a grey; the haze read over its low warm band, so the air toward the sun is not peach). */
+  air_under?: { from_band?: number; sat?: number; haze_at?: number; band_at?: number };
   turbidity?: number;
   visibility_m?: number;
   /** His frame's clouds, cut from its sky: a patch by bearing and elevation (pipeline/island_sky.py). */
-  clouds?: { map: string; bearing: [number, number]; elevation: [number, number] } | null;
+  clouds?: {
+    map: string;
+    bearing: [number, number];
+    elevation: [number, number];
+    /** 'stacked': an opaque image, the colour over the cloud's share as grey (a PNG's own alpha comes back from
+     *  the browser's canvas premultiplied in 8 bits, a faint cloud's colour in rainbow steps); else RGBA */
+    layout?: 'stacked';
+  } | null;
 }
 
 export type Horizon = 'true' | 'lowered';
@@ -122,6 +137,14 @@ const LOWERED = { above: 0.62, climbFrom: 50, knee: 4 };
 const CLOUD_BASE = 1000;
 /** The clouds drift from his frame's arrangement for half this either way (s), then fade and begin again there. */
 const CLOUD_LOOP = 1200;
+/**
+ * His clouds are a picture of bodies standing over the horizon, not a painting on the plane of their base: laid on
+ * that plane, a cloud a degree high at 3 degrees is 12 km deep, and any drift shears it into a smear. So the patch
+ * moves whole, as one bank on its base at the distance `foot` of its height up is seen at: the wind's crossing
+ * part turns its bearing, its approach scales it about its foot on the horizon (nearer, larger and higher, never
+ * by more than `scale` either way), and every cloud keeps its aspect at every bearing and elevation.
+ */
+const CLOUDS = { foot: 0.35, scale: 1.6 };
 
 // ---------------------------------------------------------------------------------------------------------------
 // the physical sky's numbers
@@ -284,8 +307,9 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
   ]);
   const visibility = Math.max(100, o.air.visibility);
   const T = o.meta.turbidity ?? turbidityFor(visibility);
-  const glowPower = o.night ? 0 : (o.sky.sunGlow ?? o.meta.glow_removed ?? GLOW_DEFAULT);
+  const glowPower = o.night ? 0 : (o.sky.sunGlow ?? o.meta.sun_glow ?? o.meta.glow_removed ?? GLOW_DEFAULT);
   const lowered = o.horizon === 'lowered';
+  const airK = { fromBand: o.meta.air_under?.from_band ?? AIR.fromBand, sat: o.meta.air_under?.sat ?? AIR.sat };
 
   // ---- the map in light: each texel what comes out as the photograph's colour (rows from the nadir up)
   const base = new Float32Array(MW * MH * 3);
@@ -323,8 +347,9 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
   // ---- his frame's clouds in light (rows from the horizon up), and their place
   let clouds: DataTexture | null = null;
   let cloudBase: Float32Array | null = null;
+  const stacked = cloudMeta?.layout === 'stacked';
   const cw = cloudSrc?.w ?? 1;
-  const ch = cloudSrc?.h ?? 1;
+  const ch = (cloudSrc?.h ?? 1) / (stacked ? 2 : 1);
   if (cloudSrc && cloudMeta) {
     cloudBase = new Float32Array(cw * ch * 4);
     const ch16 = new Uint16Array(cw * ch * 4);
@@ -332,7 +357,7 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
       for (let i = 0; i < cw; i++) {
         const p = ((ch - 1 - j) * cw + i) * 4;
         const q = (j * cw + i) * 4;
-        const a = cloudSrc.data[p + 3] / 255;
+        const a = stacked ? cloudSrc.data[p + ch * cw * 4] / 255 : cloudSrc.data[p + 3] / 255;
         const L = a > 0 ? sceneFromShown([cloudSrc.data[p], cloudSrc.data[p + 1], cloudSrc.data[p + 2]], o.exposure) : [0, 0, 0];
         for (let c = 0; c < 3; c++) {
           cloudBase[q + c] = L[c];
@@ -354,7 +379,10 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
   }
   const cb0 = cloudMeta?.bearing[0] ?? 0;
   const cbSpan = (cloudMeta?.bearing[1] ?? 1) - cb0;
-  const ceTop = (cloudMeta?.elevation[1] ?? 1) * RAD;
+  const ceTopDeg = cloudMeta?.elevation[1] ?? 1;
+  const cbMid = cb0 + cbSpan / 2;
+  // the patch's clouds stand on their base at the distance its lower third is seen at (CLOUDS.foot of its height)
+  const cloudR = 1 / Math.tan(Math.max(0.5, ceTopDeg * CLOUDS.foot) * RAD);
 
   // ---- the glow's numbers
   const [, , Cy, Dy, Ey] = perezY(T);
@@ -372,8 +400,9 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
   /** the lowered horizon's tilt: the camera's right axis (world) and the angle (radians) */
   const uTiltAxis = uniform(new Vector3(1, 0, 0));
   const uTilt = uniform(0);
-  /** the clouds' drift on the plane of their base (world x, z, in base heights) and the loop's fade */
-  const uDrift = uniform(new Vector3());
+  /** the clouds' patch moved whole: the bearing its middle stands at now (degrees) and its scale by nearness */
+  const uCloudAt = uniform(cbMid);
+  const uCloudScale = uniform(1);
   const uCloudFade = uniform(1);
   /** the air at the nadir: every bearing's air, averaged (set below from the CPU twin) */
   const uNadir = uniform(new Vector3());
@@ -390,8 +419,8 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
   /** the map's rows either side of the horizon: the sky and the ground are read apart, so the horizon is a line */
   const vSkyMin = 0.5 + 0.5 / MH;
   const vGroundMax = 0.5 - 0.5 / MH;
-  const vHaze = 0.5 + 2 / 180;
-  const vBand = 0.5 - 2 / 180;
+  const vHaze = 0.5 + (o.meta.air_under?.haze_at ?? 2) / 180;
+  const vBand = 0.5 - (o.meta.air_under?.band_at ?? 2) / 180;
 
   /**
    * The dome in a world direction; `disc`: with the sun's disc; `light`: under the horizon the photographs' own
@@ -435,23 +464,21 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
       // easing out toward the nadir, where every bearing meets their mean
       const haze = texture(map, vec2(u, vHaze)).rgb;
       const band = texture(map, vec2(u, vBand)).rgb;
-      const tint = mix(haze, band, AIR.fromBand);
-      const airB = mix(vec3(dot(tint, lumW)), tint, AIR.sat);
+      const tint = mix(haze, band, airK.fromBand);
+      const airB = mix(vec3(dot(tint, lumW)), tint, airK.sat);
       const w = pow(float(1).sub(depth.mul(depth)).max(0), 0.75);
       const air = mix(uNadir, airB, w).mul(float(1).sub(smoothstep(0, 1, depth).mul(AIR.dark)));
       below = mix(groundC, air, smoothstep(AIR.band0, AIR.band1, depth));
     }
     let c = mix(below, skyC, above).mul(glow);
     if (cloud && clouds) {
-      // his clouds on the plane of their base, carried by the wind: the point of the plane seen in this direction,
-      // less the drift, looked up in the patch (so clouds low over the horizon hardly move, as from the shore)
-      const q = vec2(d.x, d.z).div(s.max(0.004));
-      const qs = q.sub(vec2(uDrift.x, uDrift.z));
-      const ds = vec3(qs.x, 1, qs.y).normalize();
-      const bs = atan(ds.x, ds.z.negate()).add(uUp).mul(180 / PI);
-      const du = fract(bs.sub(cb0).add(540).div(360)).mul(360).sub(180);
+      // his clouds as he saw them, moved whole: the patch's bearings and elevations shifted by the drift's bearing
+      // and scaled about its foot on the horizon by its nearness (CLOUDS below), so every cloud keeps its own shape
+      const bs = atan(d.x, d.z.negate()).add(uUp).mul(180 / PI);
+      const db = fract(bs.sub(uCloudAt).add(540).div(360)).mul(360).sub(180);
+      const du = db.div(uCloudScale).add(cbMid - cb0);
       const cu = du.div(cbSpan);
-      const cv = asin(ds.y).div(ceTop);
+      const cv = el.mul(180 / PI).div(uCloudScale).div(ceTopDeg);
       const inside = smoothstep(0, 0.002, cu).mul(smoothstep(1, 0.998, cu)).mul(smoothstep(0, 0.004, cv)).mul(smoothstep(1, 0.996, cv));
       const cc = texture(clouds, vec2(cu.clamp(0, 1), cv.clamp(0, 1)));
       c = mix(c, cc.rgb, cc.a.mul(inside).mul(above).mul(uCloudFade).mul(smoothstep(0.0, 0.01, s)));
@@ -556,30 +583,26 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
     const above = s > 0 ? 1 : s < 0 ? 0 : 0.5;
     const depth = Math.min(1, Math.max(0, -s));
     const glow = Math.pow(Math.max(G, 0.0001), (uGlow.value as number) * (0.3 * (1 - depth) * (1 - above) + above));
-    const tint = [0, 1, 2].map((c) => tH[c] + (tB[c] - tH[c]) * AIR.fromBand);
+    const tint = [0, 1, 2].map((c) => tH[c] + (tB[c] - tH[c]) * airK.fromBand);
     const grey = tint[0] * 0.2126 + tint[1] * 0.7152 + tint[2] * 0.0722;
     const w = Math.pow(Math.max(0, 1 - depth * depth), 0.75);
     const dark = 1 - AIR.dark * smooth(0, 1, depth);
     const toAir = smooth(AIR.band0, AIR.band1, depth);
     const out: [number, number, number] = [0, 0, 0];
     for (let c = 0; c < 3; c++) {
-      const airB = grey + (tint[c] - grey) * AIR.sat;
+      const airB = grey + (tint[c] - grey) * airK.sat;
       const air = (nadirC[c] + (airB - nadirC[c]) * w) * dark;
       const below = tG[c] + (air - tG[c]) * toAir;
       tA[c] = (below + (tS[c] - below) * above) * glow;
       out[c] = tA[c];
     }
     if (withClouds && cloudBase && s > 0.004) {
-      // at the frame's own arrangement (the drift is a few degrees an hour near the horizon)
-      const q = [d[0] / s, d[2] / s];
-      const dr = uDrift.value as Vector3;
-      const qx = q[0] - dr.x;
-      const qz = q[1] - dr.z;
-      const m = Math.hypot(qx, 1, qz);
-      const bs = (Math.atan2(qx / m, -qz / m) + (uUp.value as number)) / RAD;
-      const du = ((((bs - cb0 + 540) / 360) % 1) + 1) % 1 * 360 - 180;
-      const cu = du / cbSpan;
-      const cv = Math.asin(1 / m) / ceTop;
+      // the same as the nodes: the patch moved whole (its bearing shifted, scaled about its foot)
+      const k = uCloudScale.value as number;
+      const bs = (a0 + (uUp.value as number)) / RAD;
+      const db = ((((bs - (uCloudAt.value as number) + 540) / 360) % 1) + 1) % 1 * 360 - 180;
+      const cu = (db / k + cbMid - cb0) / cbSpan;
+      const cv = el / RAD / k / ceTopDeg;
       if (cu >= 0 && cu <= 1 && cv >= 0 && cv <= 1) {
         sampleCloud(cu, cv, tC);
         const a = tC[3] * (uCloudFade.value as number) * smooth(0, 0.01, s);
@@ -596,9 +619,9 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
       const u = (k + 0.5) / N;
       sample(u, vHaze, tH);
       sample(u, vBand, tB);
-      const tint = [0, 1, 2].map((c) => tH[c] + (tB[c] - tH[c]) * AIR.fromBand);
+      const tint = [0, 1, 2].map((c) => tH[c] + (tB[c] - tH[c]) * airK.fromBand);
       const grey = tint[0] * 0.2126 + tint[1] * 0.7152 + tint[2] * 0.0722;
-      for (let c = 0; c < 3; c++) acc[c] += (grey + (tint[c] - grey) * AIR.sat) / N;
+      for (let c = 0; c < 3; c++) acc[c] += (grey + (tint[c] - grey) * airK.sat) / N;
     }
     nadirC[0] = acc[0];
     nadirC[1] = acc[1];
@@ -719,7 +742,12 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
       // from his frame's arrangement, half a loop either way, fading out and back in at the turn
       const tc = (((t + CLOUD_LOOP / 2) % CLOUD_LOOP) + CLOUD_LOOP) % CLOUD_LOOP;
       const lived = tc - CLOUD_LOOP / 2;
-      (uDrift.value as Vector3).set((windX * lived) / CLOUD_BASE, 0, (windZ * lived) / CLOUD_BASE);
+      // the bank's middle on the plane of its base (world x, z, in base heights), carried by the wind
+      const b = (cbMid - o.upBearing) * RAD;
+      const px = Math.sin(b) * cloudR + (windX * lived) / CLOUD_BASE;
+      const pz = -Math.cos(b) * cloudR + (windZ * lived) / CLOUD_BASE;
+      uCloudAt.value = Math.atan2(px, -pz) / RAD + o.upBearing;
+      uCloudScale.value = Math.min(CLOUDS.scale, Math.max(1 / CLOUDS.scale, cloudR / Math.max(1e-3, Math.hypot(px, pz))));
       uCloudFade.value = smooth(0, 45, tc) * (1 - smooth(CLOUD_LOOP - 45, CLOUD_LOOP, tc));
     }
     const sv = uSun.value as Vector3;
